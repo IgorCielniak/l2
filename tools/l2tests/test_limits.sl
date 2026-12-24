@@ -1,5 +1,5 @@
 # Runaway compiles end in a diagnostic, in the compiler under test
-# (support.sl's l2c-path): compile-time recursion (--ct-max-depth), a
+# (support.sl's compiler-path): compile-time recursion (--ct-max-depth), a
 # macro that expands into itself, a macro bomb (--max-expansions), and big
 # inputs (a 5 MB string, a 300k-token line, deeply nested blocks, 2000
 # inline words each copying the one before it) compile.
@@ -74,7 +74,7 @@ test-each "a runaway or big compile"
     with n nn c cn in
         n @ nn @ ".sl" str_cat n @ nn @ limit-source write-scratch
         with p pn in
-            l2c p @ pn @ cmd_arg "--no-cache --no-artifact" args
+            l2s p @ pn @ cmd_arg "--no-cache --no-artifact" args
             n @ nn @ "bomb" streq if "--max-expansions 20000" args end
             run
         end

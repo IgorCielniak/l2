@@ -32,9 +32,9 @@ word main
     3 for 2 upto drop end r@ puti space end cr
 
     [ 5 3 9 1 7 3 2 8 6 4 0 11 15 14 13 12 10 19 18 17 16 ] with l in
-        l @ arr_data l @ arr_len &desc sort_by
+        l @ arr_data l @ arr_len q( desc ) sort_by
         l @ arr_len upto l @ arr_data swap cell@ puti space end cr
-        12345 l @ arr_data l @ arr_len &cmp sort_by puti cr
+        12345 l @ arr_data l @ arr_len q( cmp ) sort_by puti cr
         l @ arr_len upto l @ arr_data swap cell@ puti space end cr
         l @ arr_data l @ arr_len 3 lower_bound puti space
         l @ arr_data l @ arr_len 3 upper_bound puti space
@@ -52,7 +52,7 @@ word main
         r @ 8 1 cell! r @ 9 104 cell!
         r @ 10 2 cell! r @ 11 105 cell!
         # (the sentinel shows the sort leaves the stack as it found it)
-        12345 r @ 6 16 &by_first sort_records puti space
+        12345 r @ 6 16 q( by_first ) sort_records puti space
         12 upto r @ swap cell@ puti space end cr
         r @ 12 cells free
     end

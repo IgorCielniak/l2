@@ -33,49 +33,49 @@ end
 compile-only
 
 # Store a value under a key, replacing any earlier value.
-# [*, key | value] -> [*]
+#ct-store-set [*, key | value] -> [*]
 word ct-store-set
 	__ct-store-map rot rot map-set _ct-store-save
 end
 compile-only
 
 # The value stored under a key and 1, or nil and 0.
-# [* | key] -> [*, value | found]
+#ct-store-get [* | key] -> [*, value | found]
 word ct-store-get
 	__ct-store-map swap map-get
 end
 compile-only
 
 # The value stored under a key, or the given default.
-# [*, key | default] -> [* | value]
+#ct-store-get-or [*, key | default] -> [* | value]
 word ct-store-get-or
 	swap ct-store-get if nip else drop end
 end
 compile-only
 
 # Whether a key is stored.
-# [* | key] -> [* | flag]
+#ct-store-has? [* | key] -> [* | flag]
 word ct-store-has?
 	__ct-store-map swap map-has?
 end
 compile-only
 
 # Remove a key (nothing happens when it is absent).
-# [* | key] -> [*]
+#ct-store-remove [* | key] -> [*]
 word ct-store-remove
 	__ct-store-map swap map-delete drop _ct-store-save
 end
 compile-only
 
 # The stored keys, sorted.
-# [*] -> [* | keys]
+#ct-store-keys [*] -> [* | keys]
 word ct-store-keys
 	__ct-store-map map-keys
 end
 compile-only
 
 # Remove every key.
-# [*] -> [*]
+#ct-store-clear [*] -> [*]
 word ct-store-clear
 	map-new _ct-store-save
 end

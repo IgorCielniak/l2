@@ -28,7 +28,7 @@ word main
     123 "1 drop" get_stack_top eval_env puti cr
 
     # eval_env: string result export path
-    "\"env-ok\"" get_stack_top eval_env write_buf cr
+    "\"env-ok\"" get_stack_top eval_env puts
 
     # eval_program: isolated program execution with output
     "import stdlib.sl word main 42 puti cr end" eval_program drop

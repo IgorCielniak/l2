@@ -1,0 +1,7 @@
+{
+  "description": "the leak checker's trace names a private word with _ad in its name as it is (not as the byte 0xad)",
+  "expect_compile_error": true,
+  "compile_args": [
+    "--leak-check"
+  ]
+}

@@ -226,6 +226,50 @@ test "hover, definition, references and rename"
     7 result "stack after `2`: `[n 2]`" assert-contains
 end
 
+test "loop names in hover and completion"
+    begin-session
+    "ws/loops.sl" "import stdlib.sl\nword loops\n    3 for idx in\n        idx puti\n    end\n    2 5 range jj in\n        1 if idx else jj puti end\n    end\n    4 upto kk in kk end\nend\n" write-scratch 2drop
+    "loops.sl" open-doc
+    2 "textDocument/hover" "loops.sl" 3 9 at request
+    3 "textDocument/hover" "loops.sl" 2 11 at request
+    4 "textDocument/hover" "loops.sl" 6 14 at request
+    5 "textDocument/hover" "loops.sl" 6 22 at request
+    6 "textDocument/completion" "loops.sl" 3 8 at request
+    7 "textDocument/completion" "loops.sl" 6 8 at request
+    8 "textDocument/completion" "loops.sl" 9 0 at request
+    end-session
+    2 result "loop index" assert-contains
+    3 result "loop index" assert-contains
+    4 result "loop index" assert-not-contains
+    5 result "loop index" assert-contains
+    6 result
+    2dup "{\"label\":\"idx\",\"kind\":6,\"detail\":\"loop index\"}" assert-contains
+    2dup "{\"label\":\"jj\",\"kind\":6," assert-not-contains
+    "{\"label\":\"kk\",\"kind\":6," assert-not-contains
+    7 result
+    2dup "{\"label\":\"jj\",\"kind\":6,\"detail\":\"loop index\"}" assert-contains
+    "{\"label\":\"idx\",\"kind\":6," assert-not-contains
+    8 result
+    2dup "{\"label\":\"idx\",\"kind\":6," assert-not-contains
+    2dup "{\"label\":\"jj\",\"kind\":6," assert-not-contains
+    "{\"label\":\"kk\",\"kind\":6," assert-not-contains
+end
+
+test "workspace symbols by stack effect (effect:)"
+    begin-session
+    "main.sl" open-doc
+    2 "workspace/symbol" "{\"query\":\"effect:[*  |   anything] -> [*|else]\"}" request
+    3 "workspace/symbol" "{\"query\":\"effect:[*, a | b] -> [* | c]\"}" request
+    4 "workspace/symbol" "{\"query\":\"effect:nonsense\"}" request
+    end-session
+    2 result
+    2dup "{\"name\":\"sq\",\"kind\":12," assert-contains
+    2dup "{\"name\":\"twice\",\"kind\":12," assert-contains
+    "{\"name\":\"main\"," assert-not-contains
+    3 result "{\"name\":\"sq\"," assert-not-contains
+    4 result "[]" assert-str=
+end
+
 test "symbols, formatting, completion, signature help, folding, tokens and hints"
     begin-session
     "ws/messy.sl" "import stdlib.sl\nword  f\n1   2 +\nend\n" write-scratch 2drop
@@ -261,8 +305,18 @@ test "symbols, formatting, completion, signature help, folding, tokens and hints
     "\"label\":\"__" assert-not-contains
     7 result "{\"signatures\":[{\"label\":\"sq [* | n] -> [* | n2]\",\"parameters\":[{\"label\":\"n\"}]}],\"activeSignature\":0,\"activeParameter\":0}" assert-str=
     8 result "[{\"startLine\":3,\"endLine\":5},{\"startLine\":7,\"endLine\":10}]" assert-str=
-    # import (keyword), the comment, word twice, 2 *, end, ...
-    9 result "{\"data\":[0,0,6,0,0,2,0,26,6,0,1,0,4,0,0,0,5,5,1,0,1,4,1,4,0,0,2,1,1,0,1,0,3,0,0," assert-starts-with
+    # import (keyword), the comment, word twice, 2 * (an :asm word), end, ...
+    9 result "{\"data\":[0,0,6,0,0,2,0,26,6,0,1,0,4,0,0,0,5,5,1,0,1,4,1,4,0,0,2,1,10,0,1,0,3,0,0," assert-starts-with
+end
+
+test "semantic tokens: compile-time words, :asm words and locals"
+    begin-session
+    "ws/kinds.sl" "word ct 1 end immediate\nword f\n    with a in a @ end\n    3 for i in i drop end\n    ct\nend\n" write-scratch 2drop
+    "kinds.sl" open-doc
+    2 "textDocument/semanticTokens/full" "{\"textDocument\":" "kinds.sl" doc str_cat "}" str_cat request
+    end-session
+    # ct (9) at its definition and use; a and i (11) declared and read
+    2 result "{\"data\":[0,0,4,0,0,0,5,2,9,0,0,3,1,4,0,0,2,3,0,0,0,4,9,0,0,1,0,4,0,0,0,5,1,1,0,1,4,4,0,0,0,5,1,11,0,0,2,2,0,0,0,3,1,11,0,0,4,3,0,0,1,4,1,4,0,0,2,3,0,0,0,4,1,11,0,0,2,2,0,0,0,3,1,11,0,0,7,3,0,0,1,4,2,9,0,1,0,3,0,0]}" assert-str=
 end
 
 test "diagnostics and their quick fixes"

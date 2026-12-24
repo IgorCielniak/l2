@@ -1,4 +1,4 @@
-# --check-rstack's static check, in l2c (or $L2C): every stdlib and libs
+# --check-rstack's static check, in l2s (or $L2C): every stdlib and libs
 # module is free of return stack warnings, and the kinds of bug it exists
 # for are reported (the old find / rfind, toint and emit_strs).
 #
@@ -12,7 +12,7 @@ import ./support.sl
 # order.
 word rstack-warnings
     with s sn in
-        l2c s @ sn @ cmd_arg "-o" cmd_arg s @ sn @ ".out" str_cat cmd_arg
+        l2s s @ sn @ cmd_arg "-o" cmd_arg s @ sn @ ".out" str_cat cmd_arg
         "--check-rstack --no-cache" args run
         out+err lines
         with sl in

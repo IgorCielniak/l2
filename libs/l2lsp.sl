@@ -11,7 +11,13 @@
 # rename (of words defined in the workspace), document and workspace
 # symbols, formatting (libs/l2fmt.sl), folding ranges, semantic tokens,
 # inlay hints (the stack after each line of a word) and code actions, and
-# publishes diagnostics when the client is quiet.
+# publishes diagnostics when the client is quiet.  A workspace/symbol
+# query that starts with `effect:` and holds a stack effect
+# (`effect:[* | ptr, int] -> [* | int]`) finds the documented words whose
+# effect has that shape: the same number of inputs and outputs, names
+# ignored, `*` the rest, spaces free (as `l2 docs --effect`).  Completion
+# and hover know the names of `for`, `upto` and `range` loops inside their
+# bodies.
 #
 # The analysis reads the source: the document's tokens, and the
 # definitions of it and of the files it imports (followed as the compilers
@@ -1343,6 +1349,131 @@ word _ls_stack_at
     end
 end
 
+#__ls_pop [* | sl] -> [*]
+# Drops the last string of the list, when there is one.
+word __ls_pop
+    dup strlist_len 0 > if dup dup strlist_len 1 - 2 * da_truncate drop end
+    drop
+end
+
+#__ls_loop_name [*, k | off] -> [*, addr | len]
+# The name of the loop the `for`, `upto` or `range` token k of the open
+# document starts (`N for NAME in`) when the loop's `in` ends by the
+# offset, else "".
+word __ls_loop_name
+    with k off in
+        0 k @ __ll_next
+        with k1 in
+            0 _ll_ftoks ll_ntoks
+            with n in
+                k1 @ n @ >= if "" ret end
+                0 k1 @ __ll_next
+                with k2 in
+                    k2 @ n @ >= if "" ret end
+                    0 k1 @ __ll_tok_kind LK_WORD ==
+                    0 k2 @ __ll_tok_text "in" streq and
+                    0 _ll_ftoks k2 @ 1 ll_tok off @ <= and
+                    0 k1 @ __ll_tok_text __ls_keyword? not and if
+                        0 k1 @ __ll_tok_text
+                    else
+                        ""
+                    end
+                end
+            end
+        end
+    end
+end
+
+#__ls_loop_names [* | offset] -> [* | names]
+# The names of the loops (`N for NAME in`, `N upto NAME in`, `A B range
+# NAME in`) whose bodies the offset of the open document is in, as a new
+# string list (pointing into the document's text).
+word __ls_loop_names
+    with off in
+        strlist_new 0 0 0
+        with stk k pend done in
+            0 _ll_ftoks ll_ntoks
+            with n in
+                while k @ n @ < done @ not and do
+                    0 _ll_ftoks k @ 0 ll_tok off @ >= if
+                        1 done swap !
+                    else
+                        0 k @ __ll_tok_kind LK_WORD == if
+                            0 k @ __ll_tok_text
+                            with a n2 in
+                                a @ n2 @ "end" streq a @ n2 @ "again" streq or if stk @ __ls_pop end
+                                a @ n2 @ "word" streq if stk @ 0 da_truncate drop stk @ "" strlist_push stk swap ! end
+                                a @ n2 @ "elif" streq if pend @ 1 + pend swap ! end
+                                a @ n2 @ "if" streq if
+                                    pend @ 0 > if pend @ 1 - pend swap ! else stk @ "" strlist_push stk swap ! end
+                                end
+                                a @ n2 @ "while" streq a @ n2 @ "begin" streq or
+                                a @ n2 @ "match" streq or a @ n2 @ "with" streq or if stk @ "" strlist_push stk swap ! end
+                                a @ n2 @ "for" streq a @ n2 @ "upto" streq or a @ n2 @ "range" streq or if
+                                    stk @ k @ off @ __ls_loop_name strlist_push stk swap !
+                                end
+                            end
+                        end
+                        k @ 1 + k swap !
+                    end
+                end
+            end
+            strlist_new
+            with out in
+                stk @ strlist_len for
+                    stk @ stk @ strlist_len r@ - strlist_get
+                    dup if out @ -rot strlist_push out swap ! else 2drop end
+                end
+                stk @ strlist_free
+                out @
+            end
+        end
+    end
+end
+
+#__ls_loop_decl? [* | i] -> [* | flag]
+# Whether token i of the open document is the name a loop declares (`for
+# NAME in`).
+word __ls_loop_decl?
+    with i in
+        i @ 1 < if 0 ret end
+        0 i @ __ll_tok_kind LK_WORD != if 0 ret end
+        0 i @ 1 - __ll_tok_text
+        with a n in
+            a @ n @ "for" streq a @ n @ "upto" streq or a @ n @ "range" streq or not if 0 ret end
+            i @ 1 + 0 _ll_ftoks ll_ntoks >= if 0 ret end
+            0 i @ 1 + __ll_tok_text "in" streq
+        end
+    end
+end
+
+#__ls_loop_local? [* | i] -> [* | flag]
+# Whether token i of the open document is a loop name inside the loop's
+# body, or where it is declared.
+word __ls_loop_local?
+    with i in
+        0 i @ __ll_tok_kind LK_WORD != if 0 ret end
+        i @ __ls_loop_decl? if 1 ret end
+        0 _ll_ftoks i @ 0 ll_tok __ls_loop_names
+        with names in
+            names @ 0 i @ __ll_tok_text strlist_has?
+            names @ strlist_free
+        end
+    end
+end
+
+#__ls_md_hover [*, sb | i] -> [* | result]
+# A hover with the buffer's Markdown (freed) over token i.
+word __ls_md_hover
+    with sb i in
+        json_new_object
+        json_new_object "kind" "markdown" json_new_str json_set "value" sb @ strbuf_detach json_new_str json_set
+        with r c in
+            r @ "contents" c @ json_set "range" 0 i @ __ls_tok_range json_set
+        end
+    end
+end
+
 #ls_hover [* | params] -> [* | result]
 word ls_hover
     with p in
@@ -1350,6 +1481,10 @@ word ls_hover
         p @ lsp_param_pos __ls_tok_at
         with i in
             i @ 0 < if 0 ret end
+            i @ __ls_loop_local? if
+                256 strbuf_new "`" strbuf_append 0 i @ __ll_tok_text strbuf_append
+                "`: loop index (of `for`, `upto` or `range`)" strbuf_append i @ __ls_md_hover ret
+            end
             1024 strbuf_new
             with sb in
                 i @ __ls_lookup
@@ -1384,11 +1519,7 @@ word ls_hover
                     end
                 end
                 sb @ strbuf_len 0 == if sb @ strbuf_free 0 ret end
-                json_new_object
-                json_new_object "kind" "markdown" json_new_str json_set "value" sb @ strbuf_detach json_new_str json_set
-                with r c in
-                    r @ "contents" c @ json_set "range" 0 i @ __ls_tok_range json_set
-                end
+                sb @ i @ __ls_md_hover
             end
         end
     end
@@ -1463,6 +1594,16 @@ word ls_completion
             "with" "with ${1:x} in\n    $0\nend" __ls_snippet
             "match" "match\n    $0\nend" __ls_snippet arr swap !
             p @ lsp_param_uri __ls_analyse if
+                # (the loops' names the position is inside)
+                ll_doc_text @ ll_doc_n @ p @ lsp_param_pos lsp_offset __ls_loop_names
+                with ln in
+                    ln @ strlist_len for
+                        arr @ json_new_object "label" ln @ ln @ strlist_len r@ - strlist_get json_new_str json_set
+                        "kind" 6 json_new_int json_set "detail" "loop index" json_new_str json_set
+                        json_push arr swap !
+                    end
+                    ln @ strlist_free
+                end
                 # (each name once, its newest definition, sorted)
                 ll_ndefs da_new 0
                 with ids d in
@@ -1472,7 +1613,7 @@ word ls_completion
                         end
                         d d @ 1 + !
                     end
-                    ids @ &__ls_cmp_names da_sort_by drop
+                    ids @ q( __ls_cmp_names ) da_sort_by drop
                     d 0 !
                     while d @ ids @ da_len < do
                         ids @ d @ da_get
@@ -1727,54 +1868,159 @@ word ls_document_symbols
     end
 end
 
+#__ls_shape [*, addr | len] -> [*, nin, nout | ok]
+# The numbers of inputs and outputs of the first `[...] -> [...]` in the
+# text (names ignored, `*` the rest), ok 0 when there is none or a side
+# is not known (`...`).
+word __ls_shape
+    __ll_effect_in not if 2drop 0 0 0 ret end
+    with a n in
+        a @ n @ "" __ll_items
+        with ins outs ok in
+            ok @ not if 0 0 0 ret end
+            ins @ strlist_len outs @ strlist_len
+            ins @ strlist_free outs @ strlist_free
+            a @ n @ str_free
+            1
+        end
+    end
+end
+
+#__ls_headers [*, addr | len] -> [*, names | shapes]
+# The documented words of a file's text: each `#NAME [..] -> [..]` line's
+# name (a string list) and its inputs and outputs (a dyn_arr, a pair each).
+word __ls_headers
+    strlist_new 16 da_new 0
+    with a n names shapes at in
+        while at @ n @ < do
+            a @ at @ + n @ at @ - 10 index_of_byte
+            with e in
+                e @ 0 < if n @ at @ - e swap ! end
+                a @ at @ + e @ ltrim
+                with la ln in
+                    ln @ 1 > if la @ c@ 35 == else 0 end if
+                        la @ 1 + ln @ 1 - 32 index_of_byte
+                        with sp in
+                            sp @ 1 > la @ 1 + c@ 91 != and if
+                                la @ 1 + sp @ + ln @ 1 - sp @ - ltrim __ls_shape
+                                with ni no ok in
+                                    ok @ if
+                                        shapes @ ni @ da_push no @ da_push shapes swap !
+                                        names @ la @ 1 + sp @ strlist_push names swap !
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                at @ e @ + 1 + at swap !
+            end
+        end
+        names @ shapes @
+    end
+end
+
+#__ls_shape_is? [*, names, shapes, nin, nout, addr | len] -> [* | flag]
+# Whether the documented word has that many inputs and outputs.
+word __ls_shape_is?
+    with names shapes ni no a n in
+        names @ strlist_len for
+            names @ names @ strlist_len r@ - strlist_get a @ n @ streq if
+                shapes @ names @ strlist_len r@ - 2 * da_get ni @ ==
+                shapes @ names @ strlist_len r@ - 2 * 1 + da_get no @ == and ret
+            end
+        end
+        0
+    end
+end
+
+#__ls_symbols_in [*, arr, ua, un, ta, tn, qa, qn | mode] -> [* | arr]
+# Adds the definitions of a file's text to the array: the names holding
+# the query, or in mode 1 (an `effect:SHAPE` query) the documented words
+# whose effect has the shape.
+word __ls_symbols_in
+    with arr ua un ta tn qa qn mode in
+        0 0 0 0 0
+        with qi qo names shapes ok in
+            mode @ if
+                qa @ 7 + qn @ 7 - __ls_shape ok swap ! qo swap ! qi swap !
+                ok @ not if arr @ ret end
+                ta @ tn @ __ls_headers shapes swap ! names swap !
+            end
+            ta @ tn @ ll_tokens
+            with toks in
+                0
+                while dup toks @ ll_ntoks 1 - < arr @ json_len 1000 < and do
+                    dup with ti in
+                        toks @ ti @ 4 ll_tok LK_WORD == toks @ ti @ 1 + 4 ll_tok LK_WORD == and if
+                            ta @ tn @ toks @ ti @ ll_text __ls_symbol_keyword
+                            with kind in
+                                kind @ 0 >= if
+                                    ta @ tn @ toks @ ti @ 1 + ll_text
+                                    with na nn in
+                                        mode @ if
+                                            names @ shapes @ qi @ qo @ na @ nn @ __ls_shape_is?
+                                        else
+                                            na @ nn @ to_lower qa @ qn @ index_of 0 >= qn @ 0 == or
+                                        end
+                                        if
+                                            arr @ ua @ un @ ta @ tn @ toks @ ti @ 1 + na @ nn @ kind @ __ls_symbol_add arr swap !
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    1 +
+                end
+                drop
+                toks @ da_free
+            end
+            mode @ if names @ strlist_free shapes @ da_free end
+            arr @
+        end
+    end
+end
+
+#__ls_symbol_add [*, arr, ua, un, ta, tn, toks, i, name, name_len | kind] -> [* | arr]
+# Adds the symbol of token i (the name of a definition) to the array.
+word __ls_symbol_add
+    with arr ua un ta tn toks i na nn kind in
+        toks @ i @ 0 ll_tok
+        with at in
+            ta @ tn @ at @ lsp_position ta @ tn @ at @ nn @ + lsp_position lsp_range
+            ua @ un @ rot lsp_location
+            with loc in
+                arr @ json_new_object "name" na @ nn @ json_new_str json_set
+                "kind" kind @ json_new_int json_set "location" loc @ json_set
+                json_push
+            end
+        end
+    end
+end
+
 #ls_workspace_symbols [* | params] -> [* | result]
 # The definitions in the workspace's files (and the open documents) whose
-# names hold the query (case aside), up to 1000.
+# names hold the query (case aside), up to 1000; for a query `effect:`
+# and a stack effect (`effect:[* | ptr, int] -> [* | int]`) the documented
+# words whose effect has that shape (the same number of inputs and
+# outputs; names ignored, `*` the rest, spaces free).
 word ls_workspace_symbols
     with p in
         p @ "query" json_get json_str to_lower
         json_new_array __ls_texts
         with qa qn arr uris texts in
-            0
-            while dup uris @ strlist_len < arr @ json_len 1000 < and do
-                texts @ over strlist_get uris @ 3 pick strlist_get
-                with ta tn ua un in
-                    ta @ tn @ ll_tokens
-                    with toks in
-                        0
-                        while dup toks @ ll_ntoks 1 - < do
-                            toks @ over 4 ll_tok LK_WORD == toks @ 2 pick 1 + 4 ll_tok LK_WORD == and if
-                                ta @ tn @ toks @ 3 pick ll_text __ls_symbol_keyword
-                                with kind in
-                                    kind @ 0 >= if
-                                        ta @ tn @ toks @ 3 pick 1 + ll_text
-                                        with na nn in
-                                            na @ nn @ to_lower qa @ qn @ index_of 0 >= qn @ 0 == or if
-                                                toks @ over 1 + 0 ll_tok
-                                                with at in
-                                                    ta @ tn @ at @ lsp_position ta @ tn @ at @ nn @ + lsp_position lsp_range
-                                                    ua @ un @ rot lsp_location
-                                                    with loc in
-                                                        arr @ json_new_object "name" na @ nn @ json_new_str json_set
-                                                        "kind" kind @ json_new_int json_set "location" loc @ json_set
-                                                        json_push arr swap !
-                                                    end
-                                                end
-                                            end
-                                        end
-                                    end
-                                end
-                            end
-                            1 +
-                        end
-                        drop
-                        toks @ da_free
-                    end
+            qa @ qn @ "effect:" starts_with?
+            with mode in
+                0
+                while dup uris @ strlist_len < arr @ json_len 1000 < and do
+                    arr @ uris @ 2 pick strlist_get texts @ 4 pick strlist_get qa @ qn @ mode @
+                    __ls_symbols_in arr swap !
+                    1 +
                 end
-                1 +
+                drop
+                arr @
             end
-            drop
-            arr @
         end
     end
 end
@@ -2217,11 +2463,14 @@ const ST_STRING 5
 const ST_COMMENT 6
 const ST_TYPE 7
 const ST_PROPERTY 8
+const ST_COMPTIME 9     # a word marked immediate or compile-only
+const ST_ASM 10         # an :asm word
+const ST_LOCAL 11       # a with's name or a named loop's, in its block
 
 #__ls_legend [*] -> [* | legend]
 word __ls_legend
     json_new_object "tokenTypes"
-    "keyword function macro variable number string comment type property" split_ws
+    "keyword function macro variable number string comment type property compileTime asm local" split_ws
     json_new_array
     with sl arr in
         0
@@ -2236,10 +2485,188 @@ word __ls_legend
     json_set "tokenModifiers" json_new_array json_set
 end
 
+global __ls_sem_locals  # per token of the document: 1 for a local's name (ls_semantic_tokens's)
+global __ls_sem_ct      # per definition: 0 not known yet, 1 runtime, 2 compile-time
+
+#__ls_opener? [*, addr | len] -> [* | flag]
+# Whether the word opens a block that an end closes (if aside).
+word __ls_opener?
+    "word while for upto range with let match struct cstruct cunion begin private" 2swap __ls_word_in?
+end
+
+#__ls_word_in? [*, list, list_len, word | word_len] -> [* | flag]
+# Whether the word is one of the list's (split at whitespace).
+word __ls_word_in?
+    2swap split_ws
+    with a n sl in
+        sl @ a @ n @ strlist_index_of 0 >= sl @ strlist_free
+    end
+end
+
+#__ls_tok_is? [*, file, i, word | word_len] -> [* | flag]
+# Whether token i of the file is that word.
+word __ls_tok_is?
+    with f i a n in
+        i @ f @ _ll_ftoks ll_ntoks >= if 0 ret end
+        f @ i @ __ll_tok_kind LK_WORD != if 0 ret end
+        f @ i @ __ll_tok_text a @ n @ streq
+    end
+end
+
+#__ls_def_end [*, file | i] -> [* | e]
+# The end of the definition whose name is token i (-1 for none): the
+# blocks inside counted, elif taking back the if after it.
+word __ls_def_end
+    with f i in
+        0 i @ 1 +
+        with depth j in
+            while j @ f @ _ll_ftoks ll_ntoks < do
+                f @ j @ __ll_tok_kind LK_WORD == if
+                    f @ j @ __ll_tok_text
+                    with a n in
+                        a @ n @ "end" streq a @ n @ "again" streq or a @ n @ "elif" streq or if
+                            depth @ 0 == if j @ ret end
+                            depth depth @ 1 - !
+                        elif a @ n @ __ls_opener? a @ n @ "if" streq or if
+                            depth depth @ 1 + !
+                        end
+                    end
+                end
+                j j @ 1 + !
+            end
+            -1
+        end
+    end
+end
+
+#__ls_def_ct? [* | def] -> [* | flag]
+# Whether the definition is a word marked immediate or compile-only after
+# its end (found once a request).
+word __ls_def_ct?
+    with d in
+        while __ls_sem_ct @ da_len d @ <= do __ls_sem_ct @ 0 da_push __ls_sem_ct! end
+        __ls_sem_ct @ d @ da_get
+        dup 0 == if
+            drop 1
+            d @ 2 ll_def LD_WORD == if
+                d @ 3 ll_def
+                with f in
+                    f @ f @ d @ 4 ll_def ll_tok_index __ls_def_end
+                    with e in
+                        e @ 0 >= if
+                            f @ e @ 1 + "immediate" __ls_tok_is? f @ e @ 1 + "compile-only" __ls_tok_is? or
+                            f @ e @ 2 + "immediate" __ls_tok_is? or f @ e @ 2 + "compile-only" __ls_tok_is? or
+                            if drop 2 end
+                        end
+                    end
+                end
+            end
+            dup __ls_sem_ct @ swap d @ da_set
+        end
+        2 ==
+    end
+end
+
+#__ls_word_at? [*, file | i] -> [* | flag]
+# Whether the file has a word token i.
+word __ls_word_at?
+    with f i in
+        i @ 0 < i @ f @ _ll_ftoks ll_ntoks >= or if 0 ret end
+        f @ i @ __ll_tok_kind LK_WORD ==
+    end
+end
+
+#__ls_cut [*, addr, len | ch] -> [*, addr | len]
+# The text up to its first ch (all of it without one).
+word __ls_cut
+    with a n ch in
+        0
+        with j in
+            while j @ n @ < if a @ j @ + c@ ch @ != else 0 end do j j @ 1 + ! end
+            a @ j @
+        end
+    end
+end
+
+#__ls_local? [*, locals, addr | len] -> [* | flag]
+# Whether the word names one of the locals: as it is, as NAME.part or as
+# NAME! .
+word __ls_local?
+    with sl a n in
+        sl @ a @ n @ strlist_index_of 0 >= if 1 ret end
+        sl @ a @ n @ 46 __ls_cut strlist_index_of 0 >= if 1 ret end
+        n @ 1 > if a @ n @ 1 - + c@ 33 == if sl @ a @ n @ 1 - strlist_index_of 0 >= ret end end
+        0
+    end
+end
+
+#__ls_mark_locals [*] -> [* | flags]
+# Per token of the document (8 bytes each), 1 where it names a local:
+# a with's or let's names (to its in), a named for, upto or range's (NAME
+# in), and their uses in the block. Macro bodies are skipped.
+word __ls_mark_locals
+    0 _ll_ftoks ll_ntoks dup 8 * 8 + halloc strlist_new 16 da_new 0 0
+    with nt flags locs blk i def in
+        nt @ upto flags @ swap 8 * + 0 ! end
+        while i @ nt @ < do
+            0 i @ __ls_word_at? if
+                0 i @ __ll_tok_text
+                with a n in
+                    a @ n @ "with" streq a @ n @ "let" streq or if
+                        blk @ locs @ strlist_len da_push blk swap !
+                        i i @ 1 + !
+                        while 0 i @ __ls_word_at? if 0 i @ "in" __ls_tok_is? not else 0 end do
+                            locs @ 0 i @ __ll_tok_text 58 __ls_cut strlist_push locs swap !
+                            flags @ i @ 8 * + 1 !
+                            i i @ 1 + !
+                        end
+                        i i @ 1 + !
+                    elif a @ n @ "for" streq a @ n @ "upto" streq or a @ n @ "range" streq or if
+                        blk @ locs @ strlist_len da_push blk swap !
+                        0 i @ 1 + __ls_word_at? 0 i @ 2 + "in" __ls_tok_is? and if
+                            locs @ 0 i @ 1 + __ll_tok_text strlist_push locs swap !
+                            flags @ i @ 1 + 8 * + 1 !
+                            i i @ 3 + !
+                        else
+                            i i @ 1 + !
+                        end
+                    elif a @ n @ "macro" streq if
+                        while i @ nt @ < if 0 i @ __ll_tok_kind LK_PUNCT == if 0 i @ __ll_tok_text ";" streq not else 1 end else 0 end do
+                            i i @ 1 + !
+                        end
+                        i i @ 1 + !
+                    elif a @ n @ "end" streq a @ n @ "again" streq or a @ n @ "elif" streq or if
+                        blk @ da_len if blk @ da_pop with b2 v in locs @ v @ 2 * da_truncate locs swap ! blk b2 @ ! end end
+                        i i @ 1 + !
+                    elif a @ n @ __ls_opener? a @ n @ "if" streq or if
+                        blk @ locs @ strlist_len da_push blk swap !
+                        a @ n @ "word" streq a @ n @ "struct" streq or a @ n @ "cstruct" streq or a @ n @ "cunion" streq or def swap !
+                        i i @ 1 + !
+                    elif "const global sized_global :asm field cfield extern callback import" a @ n @ __ls_word_in? if
+                        def 1 ! i i @ 1 + !
+                    else
+                        def @ if
+                            def 0 !
+                        elif locs @ a @ n @ __ls_local? if
+                            flags @ i @ 8 * + 1 !
+                        end
+                        i i @ 1 + !
+                    end
+                end
+            else
+                i i @ 1 + !
+            end
+        end
+        locs @ strlist_free blk @ da_free
+        flags @
+    end
+end
+
 #__ls_token_type [* | i] -> [* | type]
 # The semantic type of the document's token i, or -1.
 word __ls_token_type
     with i in
+        __ls_sem_locals @ if __ls_sem_locals @ i @ 8 * + @ if ST_LOCAL ret end end
         0 i @ __ll_tok_kind
         with kind in
             kind @ LK_COMMENT == if ST_COMMENT ret end
@@ -2255,6 +2682,8 @@ word __ls_token_type
                     d @ 2 ll_def
                     with k in
                         k @ LD_MACRO == if ST_MACRO ret end
+                        k @ LD_ASM == if ST_ASM ret end
+                        k @ LD_WORD == __ls_sem_ct @ 0 != and if d @ __ls_def_ct? if ST_COMPTIME ret end end
                         k @ LD_CONST == k @ LD_GLOBAL == or if ST_VARIABLE ret end
                         k @ LD_STRUCT == if ST_TYPE ret end
                         k @ LD_FIELD == if ST_PROPERTY ret end
@@ -2273,6 +2702,8 @@ word ls_semantic_tokens
     with p in
         json_new_array
         p @ lsp_param_uri __ls_analyse if
+            __ls_mark_locals __ls_sem_locals!
+            __ls_sem_ct @ if __ls_sem_ct @ da_clear __ls_sem_ct! else 16 da_new __ls_sem_ct! end
             0 _ll_ftoks 0 0 0
             with arr toks pl pc i in
                 while i @ toks @ ll_ntoks < do
@@ -2293,6 +2724,7 @@ word ls_semantic_tokens
                     end
                     i i @ 1 + !
                 end
+                __ls_sem_locals @ hfree 0 __ls_sem_locals!
                 arr @
             end
         end

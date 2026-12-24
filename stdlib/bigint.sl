@@ -231,12 +231,8 @@ word big_to_str
                     b @ 16 + i @ 8 * + @
                     i @ n @ 1 - == if td @ else 9 end
                     with v k in
-                        while k @ 0 > do
-                            at at @ 1 - !
-                            v @ 10 % 48 + p @ at @ + swap c!
-                            v v @ 10 / !
-                            k k @ 1 - !
-                        end
+                        at at @ k @ - !
+                        p @ at @ + v @ 10 k @ uint>buf drop
                     end
                     i i @ 1 + !
                 end

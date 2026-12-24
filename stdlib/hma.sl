@@ -313,7 +313,7 @@ word __h_region_add
             nip dup _h_region_size@ swap 0 __h_spare!
         else
             drop
-            dup alloc
+            dup try_alloc
             dup 0 < if drop drop ret end
         end
     end
@@ -378,10 +378,10 @@ end
 
 # ---- Init / Shutdown ----
 
-# hinit [* | heap_bytes] -> [*]
 # A heap of its own: one in use before is let go of, its blocks left as
 # they are (the static region too, then: it stays theirs, and this heap
 # and the later ones map their regions).
+#hinit [* | heap_bytes] -> [*]
 word hinit
     0 __h_free_head!
     0 __h_regions!
@@ -396,8 +396,8 @@ word hinit
     1 __h_init_flag!
 end
 
-# hshutdown [*] -> [*]
 # Releases all allocator regions and resets allocator state.
+#hshutdown [*] -> [*]
 word hshutdown
     _h_regions@
     while dup 0 != do
@@ -628,11 +628,30 @@ word __hfree_locked __hma_lock _tls_lock __hfree __hma_lock _tls_unlock end noin
 #__hrealloc_locked [*, ptr | new_size] -> [* | new_ptr]
 word __hrealloc_locked __hma_lock _tls_lock __hrealloc __hma_lock _tls_unlock end noinline
 
-#halloc [* | size] -> [* | ptr]
-# A block of at least size bytes (0 when none can be had); on success the
-# allocation count goes up.  Safe from any number of threads.
-word halloc
+#try_halloc [* | size] -> [* | ptr]
+# A block of at least size bytes, or -12 (-ENOMEM) when none can be had; never ends the program.
+# On success the allocation count goes up.  Safe from any number of threads.
+word try_halloc
     _threads_on? if __halloc_locked else __halloc end
+    dup 0 == if drop -12 end
+end noinline
+
+#__halloc_failed [* | size] -> [* | ptr]
+word __halloc_failed
+    dup 0 <= if drop 0 ret end     # no bytes asked: no block, as before
+    _oom_call
+    dup try_halloc
+    dup 0 < if drop "halloc" _oom_die else nip end
+end
+
+#halloc [* | size] -> [* | ptr]
+# A block of at least size bytes; on success the allocation count goes up.  When none can be
+# had the out-of-memory handler (oom_handler) is called, if one is set, and the allocation is
+# tried again; then the program ends with a message on standard error (try_halloc returns -12
+# instead).  Safe from any number of threads.
+word halloc
+    dup try_halloc
+    dup 0 < if drop __halloc_failed else nip end
 end noinline
 
 #hfree [* | ptr] -> [*]
@@ -642,15 +661,37 @@ word hfree
     _threads_on? if __hfree_locked else __hfree end
 end noinline
 
-#hrealloc [*, ptr | new_size] -> [* | new_ptr]
-# As C's realloc: when no block of the new size can be had, the result is
-# 0 and the old block stays allocated (keep a copy of ptr to free it).
-word hrealloc
+#__hrealloc_any [*, ptr | new_size] -> [* | new_ptr]
+word __hrealloc_any
     _threads_on? if __hrealloc_locked else __hrealloc end
 end noinline
 
-# halloc_dump [*] -> [*]
+#try_hrealloc [*, ptr | new_size] -> [* | new_ptr]
+# hrealloc that never ends the program: 0 when no block of the new size can be had (the old
+# block stays allocated), and for a new_size of 0, which frees it.
+word try_hrealloc __hrealloc_any end
+
+#__hrealloc_failed [*, ptr | size] -> [* | new_ptr]
+word __hrealloc_failed
+    _oom_call
+    dup >r
+    __hrealloc_any
+    dup 0 == if drop r> "hrealloc" _oom_die end
+    rdrop
+end
+
+#hrealloc [*, ptr | new_size] -> [* | new_ptr]
+# As C's realloc: a block of new_size bytes holding the old one's first bytes (0 for a new_size
+# of 0, which frees it).  When none can be had the out-of-memory handler is called, if one is
+# set, and it is tried again; then the program ends with a message on standard error.
+word hrealloc
+    dup 0 == if __hrealloc_any ret end
+    2dup __hrealloc_any
+    dup 0 == if drop __hrealloc_failed else nip nip end
+end noinline
+
 # Debug helper: print free list blocks and sizes.
+#halloc_dump [*] -> [*]
 word halloc_dump
     "free list:" puts
     __h_free_head@

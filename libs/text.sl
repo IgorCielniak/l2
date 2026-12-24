@@ -34,7 +34,7 @@
 # those undo and redo make, with [*, pos, deleted_len, ins_addr | ins_len]:
 # what an LSP client or a compiler needs to follow the text.
 #
-# Buffer layout (128 bytes):
+# Buffer layout (176 bytes):
 #   [tb +  0] the original text      [tb +  8] its length
 #   [tb + 16] the append buffer (a strbuf)
 #   [tb + 24] the pieces (a dyn_arr of piece records)
@@ -46,6 +46,13 @@
 #   [tb + 104] the file's mtime (ns) when read or saved   [tb + 112] its size
 #   [tb + 120] the undo node saved last (0: the root, when opened)
 #   [tb + 128] where the lines start, as far as known (a dyn_arr; 0 none)
+#   [tb + 136] 1 when the file's lines end in CR LF (tb_save writes them so)
+#   [tb + 144] the length of the original text when it is a mapping of the
+#              file (a large file is mapped, not read), else 0
+#   [tb + 152] 1 when the piece index is current (any change to the pieces
+#              clears it; a lookup rebuilds it)
+#   [tb + 160] the index: where each piece starts (a dyn_arr; 0 none yet)
+#   [tb + 168] the index: the newlines before each piece (a dyn_arr)
 # Piece (32 bytes): [+0] 0 the original, 1 the append buffer, [+8] start,
 #   [+16] length, [+24] its newlines.
 # Mark (16 bytes): [+0] position, [+8] gravity.
@@ -96,37 +103,157 @@ word __tb_npieces 24 + @ da_len end
 word __tb_pget swap 24 + @ swap da_get end
 
 #__tb_nl [*, addr | len] -> [* | n]
-# The newlines in the bytes.
-word __tb_nl 10 count_byte end
+# The newlines in the bytes (16 at a time).
+:asm __tb_nl {
+    mov rcx, [r12]
+    mov rsi, [r12 + 8]
+    xor eax, eax
+    mov edx, 10
+    movd xmm0, edx
+    punpcklbw xmm0, xmm0
+    punpcklwd xmm0, xmm0
+    pshufd xmm0, xmm0, 0
+.vec:
+    cmp rcx, 16
+    jb .tail
+    movdqu xmm1, [rsi]
+    pcmpeqb xmm1, xmm0
+    pmovmskb edx, xmm1
+    popcnt edx, edx
+    add rax, rdx
+    add rsi, 16
+    sub rcx, 16
+    jmp .vec
+.tail:
+    test rcx, rcx
+    jz .done
+    cmp byte [rsi], 10
+    jne .next
+    inc rax
+.next:
+    inc rsi
+    dec rcx
+    jmp .tail
+.done:
+    add r12, 8
+    mov [r12], rax
+}
+;
+
+#__tb_index [* | tb] -> [*]
+# Makes the piece index current: where each piece starts and the newlines
+# before it, for the lookups by position and line (binary searches).
+word __tb_index
+    with tb in
+        tb @ 152 + @ if ret end
+        tb @ 160 + @ 0 == if
+            tb @ 160 + 64 da_new !
+            tb @ 168 + 64 da_new !
+        end
+        tb @ 160 + @ da_clear drop
+        tb @ 168 + @ da_clear drop
+        0 0
+        with at nl in
+            tb @ __tb_npieces upto
+                tb @ swap __tb_pget
+                with p in
+                    tb @ 160 + @ at @ da_push tb @ 160 + swap !
+                    tb @ 168 + @ nl @ da_push tb @ 168 + swap !
+                    at at @ p @ 16 + @ + !
+                    nl nl @ p @ 24 + @ + !
+                end
+            end
+        end
+        tb @ 152 + 1 !
+    end
+end
+
+#__tb_piece_at [*, tb | pos] -> [*, i | at]
+# The piece pos is in (the last one starting at or before pos), and where
+# it starts.  pos must be inside the text.
+word __tb_piece_at
+    with tb pos in
+        tb @ __tb_index
+        0 tb @ __tb_npieces 1 -
+        with lo hi in
+            while lo @ hi @ < do
+                lo @ hi @ + 1 + 2 /
+                dup tb @ 160 + @ swap da_get pos @ <= if lo swap ! else 1 - hi swap ! end
+            end
+            lo @ dup tb @ 160 + @ swap da_get
+        end
+    end
+end
+
+#__tb_shift [*, arr, from | dx] -> [*]
+# Adds dx to the elements of the dyn_arr from index `from` on.
+:asm __tb_shift {
+    mov rdx, [r12]
+    mov rcx, [r12 + 8]
+    mov rsi, [r12 + 16]
+    add r12, 24
+    mov rdi, [rsi + 16]
+    mov rax, [rsi]
+    sub rax, rcx
+    jbe .done
+    lea rdi, [rdi + rcx * 8]
+.loop:
+    add [rdi], rdx
+    add rdi, 8
+    dec rax
+    jnz .loop
+.done:
+}
+;
+
+#__tb_ix_add [*, tb, i, at | nl] -> [*]
+# A piece entering the index at i (the index kept current): starts at `at`,
+# with nl newlines before it.
+word __tb_ix_add
+    with tb i at nl in
+        tb @ 152 + @ 0 == if ret end
+        tb @ 160 + @ i @ at @ da_insert tb @ 160 + swap !
+        tb @ 168 + @ i @ nl @ da_insert tb @ 168 + swap !
+    end
+end
+
+#__tb_ix_shift [*, tb, from, dn | dl] -> [*]
+# The pieces from index `from` on moved dn bytes and dl newlines (the index
+# kept current).
+word __tb_ix_shift
+    with tb from dn dl in
+        tb @ 152 + @ 0 == if ret end
+        tb @ 160 + @ from @ dn @ __tb_shift
+        tb @ 168 + @ from @ dl @ __tb_shift
+    end
+end
 
 #__tb_split [*, tb | pos] -> [* | i]
 # The index of the piece starting at pos, splitting the piece pos is in
 # (the number of pieces for the end of the text).
 word __tb_split
-    0 0 with tb pos i at in
-        begin
-            i @ tb @ __tb_npieces >= if i @ ret end
+    with tb pos in
+        pos @ tb @ tb_len >= if tb @ __tb_npieces ret end
+        tb @ pos @ __tb_piece_at
+        with i at in
+            at @ pos @ == if i @ ret end
             tb @ i @ __tb_pget
             with p in
-                at @ pos @ == if i @ ret end
-                at @ p @ 16 + @ + pos @ > if
-                    # split p at pos - at
-                    pos @ at @ -
-                    with k in
-                        tb @ p @ __tb_ptext drop k @ __tb_nl
-                        with lnl in
-                            p @ @ p @ 8 + @ k @ + p @ 16 + @ k @ - p @ 24 + @ lnl @ - __tb_piece
-                            p @ 16 + k @ !
-                            p @ 24 + lnl @ !
-                            tb @ 24 + @ i @ 1 + rot da_insert tb @ 24 + swap !
-                        end
+                # split p at pos - at
+                pos @ at @ -
+                with k in
+                    tb @ p @ __tb_ptext drop k @ __tb_nl
+                    with lnl in
+                        p @ @ p @ 8 + @ k @ + p @ 16 + @ k @ - p @ 24 + @ lnl @ - __tb_piece
+                        p @ 16 + k @ !
+                        p @ 24 + lnl @ !
+                        tb @ 24 + @ i @ 1 + rot da_insert tb @ 24 + swap !
+                        tb @ i @ 1 + pos @ tb @ 168 + @ i @ da_get lnl @ + __tb_ix_add
                     end
-                    i @ 1 + ret
                 end
-                at at @ p @ 16 + @ + !
             end
-            i i @ 1 + !
-        again
+            i @ 1 +
+        end
     end
 end
 
@@ -155,18 +282,21 @@ end
 #__tb_from [*, addr | len] -> [* | tb]
 # A buffer whose original text is the string (the buffer owns it).
 word __tb_from
-    144 halloc
+    176 halloc
     with a n tb in
-        144 for tb @ 144 r@ - + 0 c! end
+        176 for tb @ 176 r@ - + 0 c! end
         tb @ a @ !
         tb @ 8 + n @ !
         tb @ 16 + 64 strbuf_new !
         tb @ 24 + 8 da_new !
-        n @ 0 > if
-            tb @ 24 + dup @ 0 0 n @ a @ n @ __tb_nl __tb_piece da_push !
+        a @ n @ __tb_nl
+        with nl in
+            n @ 0 > if
+                tb @ 24 + dup @ 0 0 n @ nl @ __tb_piece da_push !
+            end
+            tb @ 40 + nl @ !
         end
         tb @ 32 + n @ !
-        tb @ 40 + a @ n @ __tb_nl !
         tb @ 48 + 4 da_new !
         0 __tb_node
         tb @ 56 + over ! tb @ 64 + over ! tb @ 120 + swap !
@@ -225,17 +355,69 @@ word tb_crlf? 136 + @ end
 # Whether tb_save ends the lines with CR LF.
 word tb_set_crlf swap 136 + swap ! end
 
+const __TB_MAP_MIN 4194304     # files this large are mapped, not read
+
+#__tb_map [*, path_addr | path_len] -> [*, addr | len]
+# A large file mapped read-only (private), or 0 0 when it is small, not a
+# plain file, or cannot be mapped.
+word __tb_map
+    with p pn in
+        p @ pn @ file_size
+        dup __TB_MAP_MIN < if drop 0 0 ret end
+        p @ pn @ O_RDONLY O_CLOEXEC bor 0 open_file
+        dup 0 < if 2drop 0 0 ret end
+        with size fd in
+            0 size @ PROT_READ MAP_PRIVATE fd @ 0 syscall.mmap
+            fd @ syscall.close drop
+            dup 0 < if drop 0 0 ret end
+            size @
+        end
+    end
+end
+
+#__tb_crlf_text? [*, addr | len] -> [* | flag]
+# Whether every line of the text ends in CR LF (what __tb_crlf converts).
+word __tb_crlf_text?
+    with a n in
+        # (the first line ending says: none of the usual files is CR LF)
+        a @ n @ 10 index_of_byte
+        dup 1 < if drop 0 ret end
+        a @ over + 1 - c@ 13 != if drop 0 ret end
+        drop
+        a @ n @ __tb_nl
+        with nl in
+            0 n @ upto
+                dup a @ + c@ 10 == if dup 0 > if a @ over + 1 - c@ 13 == else 0 end if swap 1 + swap end end drop
+            end
+            nl @ ==
+        end
+    end
+end
+
 #tb_open [*, path_addr | path_len] -> [*, tb | res]
 # A buffer of the file (an empty one when there is no file: res -2, and
 # saving creates it), and 0 or a negative errno.  A file whose every line
-# ends in CR LF is read without the CRs (tb_crlf?).
+# ends in CR LF is read without the CRs (tb_crlf?).  A large file whose
+# lines do not end in CR LF is mapped, not read: opening costs no copy of
+# it and the text is paged in as it is used.
 word tb_open
     with p pn in
-        p @ pn @ file_read
-        with a n ok in
-            ok @ if a @ n @ __tb_crlf >r __tb_from dup r> tb_set_crlf 0 else
-                a @ if a @ n @ str_free end
-                tb_new n @
+        p @ pn @ __tb_map
+        with ma mn in
+            ma @ mn @ __tb_crlf_text? ma @ and if
+                ma @ mn @ syscall.munmap drop
+                0 ma swap !
+            end
+            ma @ if
+                ma @ mn @ __tb_from dup 144 + mn @ ! 0
+            else
+                p @ pn @ file_read
+                with a n ok in
+                    ok @ if a @ n @ __tb_crlf >r __tb_from dup r> tb_set_crlf 0 else
+                        a @ if a @ n @ str_free end
+                        tb_new n @
+                    end
+                end
             end
         end
         over 88 + p @ pn @ str_copy >r ! r> 2 pick 96 + swap !
@@ -260,15 +442,25 @@ word __tb_free_edits
 end
 
 #__tb_free_tree [* | node] -> [*]
+# Frees the tree (not recursively: a long chain of changes is as deep as
+# it is long).
 word __tb_free_tree
-    with n in
-        n @ 8 + @
-        with cs in
-            cs @ da_len upto cs @ swap da_get __tb_free_tree end
-            cs @ da_free
+    16 da_new swap da_push
+    with todo in
+        while todo @ da_len 0 > do
+            todo @ todo @ da_len 1 - da_get
+            todo @ todo @ da_len 1 - da_truncate drop
+            with n in
+                n @ 8 + @
+                with cs in
+                    cs @ da_len upto todo @ cs @ 2 pick da_get da_push todo swap ! drop end
+                    cs @ da_free
+                end
+                n @ __tb_free_edits
+                n @ hfree
+            end
         end
-        n @ __tb_free_edits
-        n @ hfree
+        todo @ da_free
     end
 end
 
@@ -280,8 +472,9 @@ word tb_free
         tb @ 24 + @ dup da_len upto over swap da_get hfree end da_free
         tb @ 48 + @ dup da_len upto over swap da_get hfree end da_free
         tb @ 80 + @ dup da_len upto over swap da_get qfree end da_free
+        tb @ 160 + @ if tb @ 160 + @ da_free tb @ 168 + @ da_free end
         tb @ 64 + @ __tb_free_tree
-        tb @ @ tb @ 8 + @ str_free
+        tb @ 144 + @ if tb @ @ tb @ 144 + @ syscall.munmap drop else tb @ @ tb @ 8 + @ str_free end
         tb @ 16 + @ strbuf_free
         tb @ 88 + @ if tb @ 88 + @ tb @ 96 + @ str_free end
         tb @ 128 + @ if tb @ 128 + @ da_free end
@@ -345,18 +538,12 @@ word tb_text 0 over tb_len tb_slice end
 #tb_byte [*, tb | pos] -> [* | byte]
 # The byte at pos, or -1 outside the text.
 word tb_byte
-    0 with tb pos at in
+    with tb pos in
         pos @ 0 < pos @ tb @ tb_len >= or if -1 ret end
-        tb @ __tb_npieces upto
-            tb @ swap __tb_pget
-            with p in
-                at @ p @ 16 + @ + pos @ > if
-                    tb @ p @ __tb_ptext drop pos @ at @ - + c@ ret
-                end
-                at at @ p @ 16 + @ + !
-            end
+        tb @ pos @ __tb_piece_at
+        with i at in
+            tb @ tb @ i @ __tb_pget __tb_ptext drop pos @ at @ - + c@
         end
-        -1
     end
 end
 
@@ -450,18 +637,14 @@ end
 #__tb_line_of_scan [*, tb | pos] -> [* | line]
 # The line pos is on, counting the newlines before it.
 word __tb_line_of_scan
-    0 0 with tb pos at line in
-        tb @ __tb_npieces upto
-            tb @ swap __tb_pget
-            with p in
-                at @ p @ 16 + @ + pos @ > if
-                    tb @ p @ __tb_ptext drop pos @ at @ - __tb_nl line @ + ret
-                end
-                line line @ p @ 24 + @ + !
-                at at @ p @ 16 + @ + !
-            end
+    with tb pos in
+        pos @ tb @ tb_len >= if tb @ 40 + @ ret end
+        pos @ 0 < if 0 ret end
+        tb @ pos @ __tb_piece_at
+        with i at in
+            tb @ tb @ i @ __tb_pget __tb_ptext drop pos @ at @ - __tb_nl
+            tb @ 168 + @ i @ da_get +
         end
-        line @
     end
 end
 
@@ -535,6 +718,11 @@ word __tb_delete
                 tb @ 24 + @ i @ da_remove
                 with arr p in
                     tb @ 40 + dup @ p @ 24 + @ - !
+                    tb @ 152 + @ if
+                        tb @ 160 + @ i @ da_remove 2drop
+                        tb @ 168 + @ i @ da_remove 2drop
+                        tb @ i @ 0 p @ 16 + @ - 0 p @ 24 + @ - __tb_ix_shift
+                    end
                     p @ hfree
                 end
             end
@@ -560,6 +748,7 @@ word __tb_insert
                     tb @ i @ 1 - __tb_pget
                     with p in
                         p @ @ 1 == p @ 8 + @ p @ 16 + @ + start @ == and if
+                            tb @ i @ n @ nl @ __tb_ix_shift
                             p @ 16 + dup @ n @ + !
                             p @ 24 + dup @ nl @ + !
                             tb @ 32 + dup @ n @ + !
@@ -567,6 +756,10 @@ word __tb_insert
                             ret
                         end
                     end
+                end
+                tb @ 152 + @ if
+                    tb @ i @ pos @ i @ tb @ 168 + @ da_len < if tb @ 168 + @ i @ da_get else tb @ 40 + @ end __tb_ix_add
+                    tb @ i @ 1 + n @ nl @ __tb_ix_shift
                 end
                 tb @ 24 + @ i @ 1 start @ n @ nl @ __tb_piece da_insert tb @ 24 + swap !
             end
@@ -973,25 +1166,191 @@ end
 #  Searching
 # ---------------------------------------------------------------------------
 
+#__tb_search [*, a, n, b | bn] -> [* | at]
+# Where the bn bytes at b first occur in the n bytes at a (index_of's
+# answer, 16 start positions at a time: the first and the last byte of
+# the needle are compared, the rest where both match), or -1.
+:asm __tb_search {
+    push rbx
+    push rbp
+    mov r9, [r12]
+    mov rdx, [r12 + 8]
+    mov r8, [r12 + 16]
+    mov rsi, [r12 + 24]
+    add r12, 24
+    xor ecx, ecx
+    test r9, r9
+    jz .found
+    cmp r8, r9
+    jb .none
+    movzx eax, byte [rdx]
+    movd xmm0, eax
+    punpcklbw xmm0, xmm0
+    punpcklwd xmm0, xmm0
+    pshufd xmm0, xmm0, 0
+    movzx eax, byte [rdx + r9 - 1]
+    movd xmm1, eax
+    punpcklbw xmm1, xmm1
+    punpcklwd xmm1, xmm1
+    pshufd xmm1, xmm1, 0
+    lea r10, [r9 - 1]
+    mov r11, r8
+    sub r11, r9
+.vec:
+    lea rax, [rcx + 15]
+    cmp rax, r11
+    ja .scalar
+    movdqu xmm2, [rsi + rcx]
+    pcmpeqb xmm2, xmm0
+    lea rax, [rsi + rcx]
+    movdqu xmm3, [rax + r10]
+    pcmpeqb xmm3, xmm1
+    pand xmm2, xmm3
+    pmovmskb eax, xmm2
+.bits:
+    test eax, eax
+    jz .nextvec
+    bsf edi, eax
+    push rax
+    lea rbx, [rsi + rcx]
+    add rbx, rdi
+    xor ebp, ebp
+.cmp:
+    mov al, [rdx + rbp]
+    cmp al, [rbx + rbp]
+    jne .miss
+    inc rbp
+    cmp rbp, r9
+    jb .cmp
+    pop rax
+    add rcx, rdi
+    jmp .found
+.miss:
+    pop rax
+    lea edi, [rax - 1]
+    and eax, edi
+    jmp .bits
+.nextvec:
+    add rcx, 16
+    jmp .vec
+.scalar:
+    cmp rcx, r11
+    ja .none
+    lea rbx, [rsi + rcx]
+    xor ebp, ebp
+.scmp:
+    mov al, [rdx + rbp]
+    cmp al, [rbx + rbp]
+    jne .snext
+    inc rbp
+    cmp rbp, r9
+    jb .scmp
+    jmp .found
+.snext:
+    inc rcx
+    jmp .scalar
+.none:
+    mov rcx, -1
+.found:
+    pop rbp
+    pop rbx
+    mov [r12], rcx
+}
+;
+
+#__tb_keep_tail [*, tail, win, addr, len | keep] -> [*]
+# Appends the last keep bytes (at most) of the string to the buffer tail,
+# then cuts tail to its last keep bytes (win is scratch space).
+word __tb_keep_tail
+    with tail win a n keep in
+        n @ keep @ min
+        with k in
+            tail @ a @ n @ + k @ - k @ strbuf_append drop
+        end
+        tail @ strbuf_str
+        with ta tl in
+            tl @ keep @ > if
+                win @ strbuf_reset drop
+                win @ ta @ tl @ + keep @ - keep @ strbuf_append drop
+                tail @ strbuf_reset drop
+                tail @ win @ strbuf_str strbuf_append drop
+            end
+        end
+    end
+end
+
 #tb_find [*, tb, from, addr | len] -> [* | pos]
-# The first position from `from` on where the string is, or -1.
+# The first position from `from` on where the string is, or -1.  The
+# pieces are searched where they are, with no copy of the text: only the
+# bytes around a join of two pieces are copied, to find a match across it.
 word tb_find
     with tb from a n in
         n @ 0 == if from @ ret end
-        tb @ from @ tb @ tb_len from @ - tb_slice
-        with t tn in
-            t @ tn @ a @ n @ index_of
-            dup 0 >= if from @ + end
-            t @ tn @ str_free
+        from @ 0 max from swap !
+        n @ 64 + strbuf_new n @ 64 + strbuf_new 0
+        with tail win at in
+            tb @ __tb_npieces upto
+                with i in
+                    tb @ i @ __tb_pget
+                    with p in
+                        p @ 16 + @
+                        with pl in
+                            at @ pl @ + from @ > if
+                                tb @ p @ __tb_ptext drop
+                                from @ at @ - 0 max
+                                with pa sk in
+                                    pa @ sk @ + pl @ sk @ -
+                                    with ra rl in
+                                        # (a match across the join with the text before)
+                                        tail @ strbuf_len 0 > if
+                                            win @ strbuf_reset drop
+                                            win @ tail @ strbuf_str strbuf_append drop
+                                            win @ ra @ rl @ n @ 1 - min strbuf_append drop
+                                            win @ strbuf_str a @ n @ __tb_search
+                                            dup 0 >= if
+                                                at @ sk @ + tail @ strbuf_len - + tail @ strbuf_free win @ strbuf_free
+                                                ret
+                                            end
+                                            drop
+                                        end
+                                        ra @ rl @ a @ n @ __tb_search
+                                        dup 0 >= if
+                                            at @ sk @ + + tail @ strbuf_free win @ strbuf_free
+                                            ret
+                                        end
+                                        drop
+                                        # (the last n - 1 bytes of the text so far)
+                                        n @ 1 > if tail @ win @ ra @ rl @ n @ 1 - __tb_keep_tail end
+                                    end
+                                end
+                            end
+                            at at @ pl @ + !
+                        end
+                    end
+                end
+            end
+            tail @ strbuf_free win @ strbuf_free
+            -1
         end
     end
 end
 
 #tb_regex_find [*, tb, from | re] -> [*, start | end]
 # The first match of the compiled regex (regex.sl) from `from` on: its
-# start and end, or -1 -1.
+# start and end, or -1 -1.  The regex runs over contiguous text: the text
+# of an unedited buffer (one piece) is searched where it is, an edited one
+# is copied first.
 word tb_regex_find
     with tb from re in
+        # (one piece, as after opening a file: searched in place, no copy)
+        tb @ __tb_npieces 1 == if
+            tb @ tb @ 0 __tb_pget __tb_ptext
+            with t tn in
+                re @ t @ tn @ from @ regex_search_from
+                if re @ 0 regex_group else -1 -1 end
+            end
+            ret
+        end
         tb @ tb_text
         with t tn in
             re @ t @ tn @ from @ regex_search_from

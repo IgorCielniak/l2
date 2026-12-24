@@ -67,11 +67,11 @@ word main
     "tr" cmd_new "a-z" cmd_arg "A-Z" cmd_arg dup cmd_spawn_pipes
     with pid in_fd out_fd in
         in_fd @ "hello, pipes\n" write_all puti cr
-        in_fd @ syscall.close drop
+        in_fd @ close drop
         out_fd @ 64 alloc 2dup 64 read_all
         with buf n in buf @ n @ write_buf buf @ 64 free end
         drop
-        out_fd @ syscall.close drop
+        out_fd @ close drop
         pid @ wait_code puti cr
     end
     cmd_free
@@ -88,5 +88,23 @@ word main
     dup SIGTERM kill puti cr
     0 waitpid nip dup wifsignaled puti dup wtermsig puti exit_code puti cr
     cmd_free
+    # a group: the time limit kills the whole tree (the grandchild's pid
+    # is written to a file, one per test process; it must be gone afterwards)
+    "sh" cmd_new "-c" cmd_arg "sleep 30 & echo $! > /tmp/l2_pgrp_test_pid_$PPID; wait" cmd_arg
+    300 cmd_timeout cmd_group dup cmd_run puti cr cmd_free
+    "sleep 0.1" run_shell drop
+    "kill -0 $(cat /tmp/l2_pgrp_test_pid_$PPID) 2>/dev/null; echo $?; rm -f /tmp/l2_pgrp_test_pid_$PPID" shell_output puti 32 putc 2dup show str_free
+    # kill_tree ends a group's members
+    "sh" cmd_new "-c" cmd_arg "sleep 30 & wait" cmd_arg cmd_group dup cmd_spawn
+    "sleep 0.1" run_shell drop
+    dup SIGKILL kill_tree puti 32 putc
+    0 waitpid nip dup wifsignaled puti dup wtermsig puti cr drop
+    cmd_free
+
+    # cmd_wait_status: the wait status, and -110 past the time limit
+    "sh" cmd_new "-c" cmd_arg "exit 3" cmd_arg dup -1 -1 -1 cmd_spawn_fds
+    over swap cmd_wait_status dup wifexited puti wexitstatus puti cr cmd_free
+    "sleep" cmd_new "30" cmd_arg 200 cmd_timeout dup -1 -1 -1 cmd_spawn_fds
+    over swap cmd_wait_status puti cr cmd_free
     0
 end

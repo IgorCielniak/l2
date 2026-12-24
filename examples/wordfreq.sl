@@ -91,7 +91,7 @@ end
 #print_top [* | n] -> [*]
 # Prints the n best ranked words with their counts.
 word print_top
-    &by_rank sm_new_cmp                      # n map
+    q( by_rank ) sm_new_cmp                      # n map
     0 while dup counts @ da_len < do        # every id, ranked as it goes in
         swap over 0 sm_set swap 1 +
     end drop

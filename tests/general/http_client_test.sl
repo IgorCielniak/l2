@@ -46,7 +46,7 @@ word show
     dup 0 < if "error " write_buf puti cr ret end
     dup http_resp_status puti 32 putc
     dup "x-thing" http_resp_header puti 91 putc write_buf 93 putc 32 putc
-    dup http_resp_body write_buf cr
+    dup http_resp_body puts
     http_resp_free
 end
 

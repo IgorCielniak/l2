@@ -60,12 +60,12 @@ word session
                 cres @ 1 == sres @ 1 == and if
                     c @ tls_version write_buf " " write_buf
                     c @ tls_cipher nip 0 > puti " " write_buf
-                    c @ text @ tls_peer_subject write_buf cr
+                    c @ text @ tls_peer_subject puts
                     s @ text @ tls_peer_subject "[" write_buf write_buf "]" puts
                     c @ "GET / HTTP/1.0\r\n" tls_write_all puti cr
                     s @ buf @ 64 tls_read buf @ swap write_buf
                     s @ "hello over TLS" tls_write puti cr
-                    c @ buf @ 64 tls_read buf @ swap write_buf cr
+                    c @ buf @ 64 tls_read buf @ swap puts
                     # nothing more to read yet
                     c @ buf @ 64 tls_read puti cr
                     # the server closes: the client reads the end

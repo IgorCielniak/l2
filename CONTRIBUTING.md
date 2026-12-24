@@ -22,7 +22,7 @@ once, below, which takes a C++ compiler). The tests also need NASM (2.16.03 for 
 comparisons with nasm's output, which the own assembler reproduces) and a C
 compiler (the corpus's cases with a C file, `--libc`, `cimport`); `gdb` is used by
 the debugger tests when installed. Python 3 is needed only for the Python
-bindings, `libs/l2.py`, and gdb's helper, `tools/gdb/l2.py`; no test needs it.
+bindings, `libs/l2.py`; no test needs it.
 `l2s` builds programs with its own assembler and ELF writer by default (`ld` links
 the ones that call C or are libraries), so most of its builds do not run NASM;
 `--backend nasm` (or `L2_BACKEND=nasm`), the `--debug` build of an object or a
@@ -223,16 +223,13 @@ repository's root; it shows the build's warnings (a stack-effect warning in a su
 is nearly always a bug in it).
 
 The compiler a suite tests is `selfhost/l2s` and l2s's library (`build/libl2s.*`)
-(`L2_TARGET=l2s`, the default); `L2C`, `L2_LIB` and `L2_LIB_STATIC` name each on
-its own. A test whose build is missing is skipped, unless `L2_REQUIRE_TARGET=1`
-(the matrix sets it): then it fails. (`L2_TARGET=l2c` names main.c's retired
-`build/l2c` and `build/libl2c.*`, which only `make l2c` builds; no matrix runs it,
-the recorded results are l2s's, and it is not maintained.)
+; `L2C`, `L2_LIB` and `L2_LIB_STATIC` name each on its own. A test whose build is
+missing is skipped, unless `L2_REQUIRE_TARGET=1` (the matrix sets it): then it fails.
 
 `tools/l2tests/support.sl` gives every suite:
 
-- the compiler under test as a command (`l2c`, `l2c-in DIR`, `l2c-path`: l2s,
-  whatever the words' names; `lib-so`, `lib-a`, `l2s?`, `target-env`,
+- the compiler under test as a command (`l2s`, `l2s-in DIR`, `compiler-path`;
+  `lib-so`, `lib-a`, `target-env`,
   `require`), other programs (`python-in DIR`, `have?`, `nasm-reference?`,
   `require-nasm-reference`);
 - a run (`args`, `run`, with 600 s unless the command has its own `cmd_timeout`)
@@ -286,7 +283,7 @@ It builds `selfhost/l2s` (from the seed when there is none) and `libl2`
 `--compiler selfhost/l2s` in each mode above (also at `-O0`, `-O2` and `-O3`, with
 `-O3 --leak-check`, and with the nasm and keystone backends), each in a build
 directory of its own (`build/matrix/NAME`, removed when it passes), and every
-tracked `tools/l2tests/test_*.sl` (built by `l2s`, with `L2_TARGET=l2s`); each
+tracked `tools/l2tests/test_*.sl` (built by `l2s`); each
 suite's output goes to `build/matrix/logs/NAME.log` while it runs, kept when it does
 not pass. It prints a table and exits 1 when a suite fails; `-v` prints every
 suite's output, `--timeout` limits each suite (1800 s by default). The matrix sets
@@ -376,7 +373,9 @@ l2c.
 
 The encoder's instruction table comes from NASM's `x86/insns.dat`
 (`build/gen_x86_table --nasm-src DIR`, a NASM 2.16.03 source tree; build it
-with `selfhost/l2s tools/gen_x86_table.sl -o build/gen_x86_table`), and
+with `selfhost/l2s tools/gen_x86_table.sl -o build/gen_x86_table`; it rewrites the
+two table texts in `selfhost/l2s_ssa_c.sl`, and `--check` tells whether they are
+up to date), and
 CI's nasm is 2.16.03. NASM 3 encodes some instructions differently (fewer
 prefixes, shorter forms such as `cdqe` for `movsxd rax, eax`, other jump sizes,
 operand sizes it assumes), so the byte-for-byte comparisons with nasm

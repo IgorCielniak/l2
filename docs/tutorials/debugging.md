@@ -39,7 +39,9 @@ selfhost/l2s typo.sl --check --diagnostics-format json
 `--diagnostics-format sarif` writes a SARIF log instead, which code review tools
 read. `--check` compiles without writing anything, the quickest way to get the
 diagnostics. `./l2 lsp` is a language server that shows them in an editor, and
-its hover shows the stack after the token under the cursor.
+its hover shows the stack after the token under the cursor. lev, the editor in
+the tree (`./l2 lev`), shows them after each `:w` with its own analysis, or
+through `l2 lsp` after `:set l2lsp` (`:help lsp` in lev).
 
 ## Start with the warnings
 
@@ -389,9 +391,7 @@ A `--debug` build carries DWARF: each word is a function of its own name, each
 instruction has its source line, and the frame information lets gdb walk the
 words' frames. gdb works as it does with C: `break WORD`, `break FILE.sl:LINE`,
 `run`, `bt`, `step` (into a word), `next` (over one), `finish`, `list`.
-`tools/gdb/l2.py` adds commands that read L2's own stacks. `./l2 debug FILE.sl`
-builds with `--debug` and starts gdb with the script loaded; with plain gdb, load it
-with `-x tools/gdb/l2.py`.
+`./l2 debug FILE.sl` builds with `--debug` and starts gdb on the program.
 
 ```l2
 import stdlib.sl
@@ -422,16 +422,12 @@ A session:
 
 ```text
 $ selfhost/l2s sumsq.sl --debug -o sumsq
-$ gdb -q -x tools/gdb/l2.py ./sumsq
+$ gdb -q ./sumsq
 (gdb) break sumsq.sl:17
 Breakpoint 1 at 0x400243: file sumsq.sl, line 17.
 (gdb) run
 Breakpoint 1, main () at sumsq.sl:17
 17          sumsq
-(gdb) l2-stack
-data stack: 2 cells
-  [0] 4 (0x4)
-  [1] 3 (0x3)
 (gdb) step
 sumsq () at sumsq.sl:10
 10          sq
@@ -448,25 +444,20 @@ sumsq () at sumsq.sl:11
 11          swap sq
 (gdb) next
 12          +
-(gdb) l2-stack
-data stack: 2 cells
-  [0] 9 (0x9)
-  [1] 16 (0x10)
 (gdb) continue
 25
 [Inferior 1 (process 25508) exited normally]
 ```
 
-`l2-stack` prints the data stack, top first (`[0]` is the top). `finish` returned
-to line 11: the call on line 10 was the last instruction of that line. `next` ran
-`swap sq` and stopped before `+`, with 3² and 4² on the stack.
+`finish` returned to line 11: the call on line 10 was the last instruction of that
+line. `next` ran `swap sq` and stopped before `+`.
 
 A crash under gdb stops at the faulting instruction, and the source line usually
 says what was wrong:
 
 ```text
 $ selfhost/l2s crash.sl --debug -o crash
-$ gdb -q -x tools/gdb/l2.py ./crash
+$ gdb -q ./crash
 (gdb) run
 small: 6
 
@@ -477,31 +468,12 @@ Program received signal SIGSEGV, Segmentation fault.
 #0  0x00000000004001c5 in sum-list () at crash.sl:6
 #1  0x0000000000400282 in report () at crash.sl:14
 #2  0x0000000000400460 in main () at crash.sl:19
-(gdb) l2-stack
-data stack: 5 cells
-  [0] 0 (0x0)
-  [1] 0 (0x0)
-  [2] 0 (0x0)
-  [3] 4 (0x4)
-  [4] 4202521 (0x402019)  <str_2>
 ```
 
-Line 6 is `0 over @ for`, and the stack shows the cell `@` was given: the list
-address, 0. Below it are `"none"`'s address and length (4); `<str_2>` says the
-address is a string literal's.
-
-The other commands of `l2.py`:
-
-| Command | Shows |
-|---|---|
-| `l2-stack [N]` | the data stack, top first |
-| `l2-rstack [N]` | the return stack: `for` counters, `>r` cells, `with` frames |
-| `l2-bt [N]` | the words being run, from the frame table (also in builds without `--debug`) |
-| `l2-break WORD` | a breakpoint at a word, for names gdb's own `break` does not take |
-| `l2-word ADDR` | the word whose code holds an address (`l2-word $pc`) |
+Line 6 is `0 over @ for`: `@` was given the list address, 0.
 
 gdb's `break` takes most word names as they are (`break sum-list`); quote one that
-gdb would read as an expression, or use `l2-break`. `--crash-handler` builds also
+gdb would read as an expression. `--crash-handler` builds also
 carry the function names (not the lines), so `bt` names the words there too, and
 `perf record --call-graph dwarf ./prog` follows them.
 

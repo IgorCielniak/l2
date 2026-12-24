@@ -80,11 +80,11 @@ word ct-executing?
 	CT
 end
 
-# meta-runtime-get-source
-# at compile time: [* | name] -> [*, src | src_len]   ("" 0 when unavailable)
-# at runtime:      [*, name_ptr | name_len] -> [*, src_ptr | src_len]   (0 0 when unavailable)
-# Both answer for the final selected definition only; the runtime lookup
-# needs --source-embed.
+# The source of the final selected definition named name, as text: [*, name_ptr
+# | name_len] -> [*, src_ptr | src_len] (0 0 when unavailable); the lookup
+# needs --source-embed.  At compile time the name is one cell, [* | name] ->
+# [*, src | src_len].
+#meta-runtime-get-source [*, name_ptr | name_len] -> [*, src_ptr | src_len]
 word meta-runtime-get-source
 	CT 1 ==
 	if
@@ -129,7 +129,7 @@ compile-only
 
 # Tokens for a list of lexemes, all anchored at the current parser token
 # (so errors in generated code point at the user's code).
-# [* | lexemes] -> [* | tokens]
+#meta-tokens [* | lexemes] -> [* | tokens]
 word meta-tokens
 	list-new swap                       # out lexemes
 	begin
@@ -154,16 +154,27 @@ word meta-peek-lexeme
 end
 compile-only
 
+# The next token for meta-collect-until and -including; at the end of the input an error naming
+# the stop lexeme, at the call.
+#meta-consume-until-stop [* | stopLexeme] -> [* | token]
+word meta-consume-until-stop
+	ct-parser-eof? if
+		"end of input before the stop lexeme '" swap string-append "'" string-append ct-parser-error
+	end
+	drop ct-parser-consume
+end
+compile-only
+
 # Collect lexemes until stop token is reached (excluding the stop token).
-# [* | stopLexeme] -> [* | tokens]
+#meta-collect-until [* | stopLexeme] -> [* | tokens]
 word meta-collect-until
 	>r
 	list-new
-	ct-parser-consume
+	r@ meta-consume-until-stop
 	dup token-lexeme r@ string-equal? not
 	while do
 		list-append
-		ct-parser-consume
+		r@ meta-consume-until-stop
 		dup token-lexeme r@ string-equal? not
 	end
 	drop
@@ -172,15 +183,15 @@ end
 compile-only
 
 # Collect lexemes until stop token is reached (including the stop token).
-# [* | stopLexeme] -> [* | tokens]
+#meta-collect-until-including [* | stopLexeme] -> [* | tokens]
 word meta-collect-until-including
 	>r
 	list-new
-	ct-parser-consume
+	r@ meta-consume-until-stop
 	dup token-lexeme r@ string-equal? not
 	while do
 		list-append
-		ct-parser-consume
+		r@ meta-consume-until-stop
 		dup token-lexeme r@ string-equal? not
 	end
 	list-append
@@ -193,7 +204,7 @@ compile-only
 # ---------------------------------------------------------------------------
 
 # Register a named reader rewrite that replaces one lexeme with another.
-# [*, name, from | to] -> [* | handle]
+#meta-reader-replace-word [*, name, from | to] -> [* | handle]
 word meta-reader-replace-word
 	meta-list1
 	swap
@@ -204,7 +215,7 @@ end
 compile-only
 
 # Register a named grammar rewrite that replaces one lexeme with another.
-# [*, name, from | to] -> [* | handle]
+#meta-grammar-replace-word [*, name, from | to] -> [* | handle]
 word meta-grammar-replace-word
 	meta-list1
 	swap
@@ -215,7 +226,7 @@ end
 compile-only
 
 # Remove a previous registration (a RewriteHandle, or nil for none).
-# [* | handle-or-nil] -> [*]
+#meta-rewrite-drop-previous [* | handle-or-nil] -> [*]
 word meta-rewrite-drop-previous
 	dup nil? if drop exit end
 	ct-rewrite-remove drop
@@ -224,7 +235,7 @@ compile-only
 
 # Replace a previously registered reader rewrite (handle or nil) with a
 # one-lexeme rule.
-# [*, previous, name, from | to] -> [* | handle]
+#meta-reader-upsert-word [*, previous, name, from | to] -> [* | handle]
 word meta-reader-upsert-word
 	>r >r >r
 	meta-rewrite-drop-previous
@@ -235,7 +246,7 @@ compile-only
 
 # Replace a previously registered grammar rewrite (handle or nil) with a
 # one-lexeme rule.
-# [*, previous, name, from | to] -> [* | handle]
+#meta-grammar-upsert-word [*, previous, name, from | to] -> [* | handle]
 word meta-grammar-upsert-word
 	>r >r >r
 	meta-rewrite-drop-previous
@@ -245,7 +256,7 @@ end
 compile-only
 
 # Create a reader-stage alias from alias lexeme to target lexeme.
-# [*, alias | target] -> [* | handle]
+#meta-reader-alias [*, alias | target] -> [* | handle]
 word meta-reader-alias
 	over swap
 	meta-reader-replace-word
@@ -253,7 +264,7 @@ end
 compile-only
 
 # Create a grammar-stage alias from alias lexeme to target lexeme.
-# [*, alias | target] -> [* | handle]
+#meta-grammar-alias [*, alias | target] -> [* | handle]
 word meta-grammar-alias
 	over swap
 	meta-grammar-replace-word
@@ -265,7 +276,7 @@ compile-only
 # ---------------------------------------------------------------------------
 
 # Define a two-parameter macro that expands to "$lhs $rhs <op>".
-# [*, name | op] -> [*]
+#meta-macro-register-binary-op [*, name | op] -> [*]
 word meta-macro-register-binary-op
 	`macro $(over meta-token) ( lhs rhs ) \` \$lhs \$rhs $(dup meta-token) \` emit ;` emit
 	drop drop
@@ -301,7 +312,7 @@ end
 compile-only
 
 # Emit the definition `word <name> <value> end`.
-# [*, name | value] -> [*]
+#meta-define-const [*, name | value] -> [*]
 word meta-define-const
 	`word $(over meta-token) $(dup meta-token) end` emit
 	drop drop
@@ -309,7 +320,7 @@ end
 compile-only
 
 # Emit the alias definition `word <name> <target> end`.
-# [*, name | targetWord] -> [*]
+#meta-define-alias [*, name | targetWord] -> [*]
 word meta-define-alias
 	meta-define-const
 end
@@ -320,7 +331,7 @@ compile-only
 # ---------------------------------------------------------------------------
 
 # Inject one lexeme token at the current parser position.
-# [* | lexeme] -> [*]
+#meta-inject-lexeme [* | lexeme] -> [*]
 word meta-inject-lexeme
 	meta-token
 	meta-list1
@@ -329,7 +340,7 @@ end
 compile-only
 
 # Inject two lexeme tokens in order at the current parser position.
-# [*, first | second] -> [*]
+#meta-inject-lexeme-pair [*, first | second] -> [*]
 word meta-inject-lexeme-pair
 	meta-token
 	swap
@@ -343,7 +354,7 @@ compile-only
 
 # Replace a previously registered reader rewrite (handle or nil) with a
 # rule built from full pattern/replacement lists.
-# [*, previous, name, patternList | replacementList] -> [* | handle]
+#meta-reader-upsert-seq [*, previous, name, patternList | replacementList] -> [* | handle]
 word meta-reader-upsert-seq
 	>r >r >r
 	meta-rewrite-drop-previous
@@ -354,7 +365,7 @@ compile-only
 
 # Replace a previously registered grammar rewrite (handle or nil) with a
 # rule built from full pattern/replacement lists.
-# [*, previous, name, patternList | replacementList] -> [* | handle]
+#meta-grammar-upsert-seq [*, previous, name, patternList | replacementList] -> [* | handle]
 word meta-grammar-upsert-seq
 	>r >r >r
 	meta-rewrite-drop-previous
@@ -364,7 +375,7 @@ end
 compile-only
 
 # Define a one-parameter macro that expands to "$x <op>".
-# [*, name | op] -> [*]
+#meta-macro-register-unary-op [*, name | op] -> [*]
 word meta-macro-register-unary-op
 	`macro $(over meta-token) ( x ) \` \$x $(dup meta-token) \` emit ;` emit
 	drop drop
@@ -372,7 +383,7 @@ end
 compile-only
 
 # Define a constant word only when the target name is currently missing.
-# [*, name | value] -> [*]
+#meta-define-const-if-missing [*, name | value] -> [*]
 word meta-define-const-if-missing
 	>r
 	dup ct-definition-exists?
@@ -387,7 +398,7 @@ end
 compile-only
 
 # Define an alias word only when the target name is currently missing.
-# [*, name | targetWord] -> [*]
+#meta-define-alias-if-missing [*, name | targetWord] -> [*]
 word meta-define-alias-if-missing
 	>r
 	dup ct-definition-exists?
@@ -402,28 +413,28 @@ end
 compile-only
 
 # Return 1 when the parser has no remaining unread tokens.
-# [*] -> [* | flag]
+#meta-parser-at-end? [*] -> [* | flag]
 word meta-parser-at-end?
 	ct-parser-remaining 0 ==
 end
 compile-only
 
 # Return the source line of the current parser token.
-# [*] -> [* | line]
+#meta-current-line [*] -> [* | line]
 word meta-current-line
 	ct-parser-current token-line
 end
 compile-only
 
 # Return the source column of the current parser token.
-# [*] -> [* | column]
+#meta-current-column [*] -> [* | column]
 word meta-current-column
 	ct-parser-current token-column
 end
 compile-only
 
 # Consume the next lexeme and assert it is a valid identifier.
-# [*] -> [* | identifierLexeme]
+#meta-next-ident-lexeme [*] -> [* | identifierLexeme]
 word meta-next-ident-lexeme
 	meta-next-lexeme
 	dup identifier?
@@ -436,7 +447,7 @@ end
 compile-only
 
 # Consume the next lexeme and assert it matches an expected token.
-# [* | expected] -> [*]
+#meta-expect-lexeme [* | expected] -> [*]
 word meta-expect-lexeme
 	>r
 	meta-next-lexeme

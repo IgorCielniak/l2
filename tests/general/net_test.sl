@@ -14,7 +14,7 @@ word show_v4
     ipv4_parse if
         16 alloc
         with ip buf in
-            ip @ buf @ ipv4_format write_buf cr
+            ip @ buf @ ipv4_format puts
             buf @ 16 free
         end
     else
@@ -33,7 +33,7 @@ word show_v6
         else
             "invalid"
         end
-        write_buf cr
+        puts
         buf @ 64 free
     end
 end
@@ -46,7 +46,7 @@ word show_sa
         sa @ ta @ tl @ port @ sockaddr_ip! if
             sa @ sockaddr_family puti " " write_buf
             sa @ sockaddr_len puti " " write_buf
-            sa @ buf @ sockaddr_format write_buf cr
+            sa @ buf @ sockaddr_format puts
         else
             "invalid" puts
         end
@@ -74,15 +74,15 @@ word udp_pair
             fb @ 0 sock_readable? puti cr
             fa @ "ping" sb @ sock_sendto puti cr
             fb @ 1000 sock_readable? puti cr
-            fb @ buf @ 64 from @ sock_recvfrom buf @ swap write_buf cr
+            fb @ buf @ 64 from @ sock_recvfrom buf @ swap puts
             from @ sa @ sockaddr_equal? puti cr
             from @ sockaddr_family puti cr
             fb @ "pong!" from @ sock_sendto puti cr
-            fa @ buf @ 64 0 sock_recvfrom buf @ swap write_buf cr
+            fa @ buf @ 64 0 sock_recvfrom buf @ swap puts
             # connected: sock_send and sock_recv
             fa @ sb @ sock_connect puti cr
             fa @ "hello" sock_send puti cr
-            fb @ buf @ 64 sock_recv buf @ swap write_buf cr
+            fb @ buf @ 64 sock_recv buf @ swap puts
             fb @ 0 sock_readable? puti cr
             fa @ sock_close fb @ sock_close
         end
@@ -108,11 +108,11 @@ word tcp6_round_trip
                 conn @ peer @ sock_peer puti cr
                 peer @ text @ sockaddr_format
                 # "[::1]:" and the client's port
-                drop 6 write_buf cr
+                drop 6 puts
                 client @ "over six" write_all puti cr
-                conn @ buf @ 64 syscall.read buf @ swap write_buf cr
+                conn @ buf @ 64 syscall.read buf @ swap puts
                 conn @ "and back" write_all drop
-                client @ buf @ 64 syscall.read buf @ swap write_buf cr
+                client @ buf @ 64 syscall.read buf @ swap puts
                 client @ sock_close conn @ sock_close
             end
             server @ sock_close

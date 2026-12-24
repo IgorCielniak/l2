@@ -15,9 +15,8 @@ import tz.sl
 import encoding.sl
 import process.sl
 
-#show [*, addr | len] -> [*]
+#puts [*, addr | len] -> [*]
 # Prints the string and a newline.
-word show write_buf cr end
 
 #tmp-path [*, addr | len] -> [*, addr | len]
 # /tmp/l2_stdlib_more_PID_NAME, a new string.
@@ -35,7 +34,7 @@ word files
     end
     # the first byte through getc, then the rest of standard input
     getc getc_buffer c@ swap puti 32 putc puti cr
-    read_stdin puti 32 putc 2dup show str_free
+    read_stdin puti 32 putc 2dup puts str_free
 end
 
 word errors
@@ -84,8 +83,8 @@ word times
     end
     0 sleep_seconds
     monotonic_ns swap - 2000000 >= puti cr
-    "%Y-%m-%d %H:%M:%S %z" 0 3600 time_format 2dup show str_free
-    "%F %T %%" 1700000000 0 time_format 2dup show str_free
+    "%Y-%m-%d %H:%M:%S %z" 0 3600 time_format 2dup puts str_free
+    "%F %T %%" 1700000000 0 time_format 2dup puts str_free
 end
 
 #tzif [*] -> [*, addr | len]
@@ -150,7 +149,7 @@ word processes
     "a b" strbuf_append_shell_quoted 32 strbuf_append_char
     "it's" strbuf_append_shell_quoted 32 strbuf_append_char
     "" strbuf_append_shell_quoted
-    dup strbuf_str show strbuf_free
+    dup strbuf_str puts strbuf_free
     "/bin/sh" drop "-c" drop "exit 7" drop argv3
     with argv in
         fork dup 0 == if

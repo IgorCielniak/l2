@@ -12,7 +12,7 @@ word show puti 32 putc end
 # Prints the length and the elements, front to back.
 word dump_dq
     dup dq_len puti ": " write_buf
-    dup &show dq_each cr
+    dup q( show ) dq_each cr
 end
 
 word main
@@ -45,7 +45,7 @@ word main
     0 while dup 100 < do swap over dq_push_front swap 1 + end drop
     dup dq_len puti 32 putc dup dq_cap puti 32 putc
     dup dq_front puti 32 putc dup dq_back puti cr      # 110 128 99 999
-    0 over &+ dq_each puti cr                  # 4950 + 9945
+    0 over q( + ) dq_each puti cr                  # 4950 + 9945
     dq_clear dump_dq                           # 0:
     dq_pop_front puti 32 putc dq_pop_back puti cr      # 0 0
     7 dq_push_front dump_dq                    # 1: 7

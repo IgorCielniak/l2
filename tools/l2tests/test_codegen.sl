@@ -1,5 +1,5 @@
 # What the code generator of the compiler under test (support.sl's
-# l2c-path) does with small words, by -O level: small words are inlined
+# compiler-path) does with small words, by -O level: small words are inlined
 # (not with -O0, --fast-build, --no-auto-inline or `noinline`), -O2 inlines
 # larger ones and copies a word for a constant argument, a branch's tail
 # call is a jump, --strip and --small make smaller executables, and the
@@ -23,7 +23,7 @@ end
 # the root; the test fails when the compiler does.
 word compile
     with s sn o on f fn in
-        l2c s @ sn @ cmd_arg "-o" cmd_arg o @ on @ cmd_arg "--no-cache" cmd_arg f @ fn @ args run
+        l2s s @ sn @ cmd_arg "-o" cmd_arg o @ on @ cmd_arg "--no-cache" cmd_arg f @ fn @ args run
         "compiling with '" f @ fn @ str_cat "'" str_cat ok
     end
 end
@@ -256,7 +256,7 @@ end
 test "an operator without the stdlib is an unknown word at -O0"
     "b.sl" BARE write-scratch
     with src srcn in
-        l2c src @ srcn @ cmd_arg "-o" cmd_arg "b0" scratch-path cmd_arg "--no-cache" cmd_arg "-O0" cmd_arg run
+        l2s src @ srcn @ cmd_arg "-o" cmd_arg "b0" scratch-path cmd_arg "--no-cache" cmd_arg "-O0" cmd_arg run
         code 0 assert!=
         out+err "[emission-unknown-word]" assert-contains
         out+err "unknown word '+'" assert-contains
@@ -282,7 +282,7 @@ end
 test "a stack word without the stdlib is a compile-only word at -O0"
     "s.sl" BARE_STACK write-scratch
     with src srcn in
-        l2c src @ srcn @ cmd_arg "-o" cmd_arg "s0" scratch-path cmd_arg "--no-cache" cmd_arg "-O0" cmd_arg run
+        l2s src @ srcn @ cmd_arg "-o" cmd_arg "s0" scratch-path cmd_arg "--no-cache" cmd_arg "-O0" cmd_arg run
         code 0 assert!=
         out+err "[emission-compile-only-word]" assert-contains
         out+err "word 'swap' is compile-time only" assert-contains

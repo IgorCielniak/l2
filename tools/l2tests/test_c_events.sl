@@ -1,4 +1,4 @@
-# The event stream of the compiler under test (support.sl's l2c-path):
+# The event stream of the compiler under test (support.sl's compiler-path):
 # --events-stream, --events-filter, --no-events and --no-events-json, the
 # compile-time words that emit events, subscribe to them and switch the
 # stream.  Each test compiles a program in its scratch directory.
@@ -22,7 +22,7 @@ end
 word prog
     "prog.sl" 2swap write-scratch
     with p pn in
-        scratch l2c-in p @ pn @ cmd_arg "--no-artifact" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg
+        scratch l2s-in p @ pn @ cmd_arg "--no-artifact" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg
     end
 end
 
@@ -427,7 +427,7 @@ word program-events
     with p pn in
         p @ pn @ root-path
         with own ownn in
-            l2c p @ pn @ cmd_arg "--no-artifact" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg
+            l2s p @ pn @ cmd_arg "--no-artifact" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg
             "--events-stream" cmd_arg "events.jsonl" scratch-path cmd_arg run
             code 0 assert=
             256 strbuf_new

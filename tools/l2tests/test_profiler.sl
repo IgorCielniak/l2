@@ -1,5 +1,5 @@
 # The runtime profiler and profile-guided inlining in the compiler under
-# test (support.sl's l2c-path): --profile builds sample where they run into
+# test (support.sl's compiler-path): --profile builds sample where they run into
 # l2prof.out (also with the own assembler), tools/l2prof.sl attributes the
 # samples to words and writes the hot ones (--hot), --hot-words inlines
 # them, and `l2 prof` does it in one command.  The builds also record the
@@ -138,9 +138,9 @@ test-each "profile and hot words" ( "nasm" ) ( "native" )
     with b bn in
         "p.sl" PROGRAM write-scratch
         with src srcn in
-            "p_" target-name str_cat "_" str_cat b @ bn @ str_cat scratch-path
+            "p_" "l2s" str_cat "_" str_cat b @ bn @ str_cat scratch-path
             with exe exen in
-                scratch l2c-in src @ srcn @ exe @ exen @ b @ bn @ "" profile-build
+                scratch l2s-in src @ srcn @ exe @ exen @ b @ bn @ "" profile-build
                 exe @ exen @ in-scratch
                 code 0 assert= out "180000600\n" assert-str=
                 "l2prof.out" scratch-path file_size 80 assert>
@@ -155,10 +155,10 @@ test-each "profile and hot words" ( "nasm" ) ( "native" )
                 "l2prof.out" scratch-path unlink drop
             end
             # --hot-words inlines the hot word
-            scratch l2c-in src @ srcn @ cmd_arg "--no-cache --emit-asm -o -" args 300000 cmd_timeout run
+            scratch l2s-in src @ srcn @ cmd_arg "--no-cache --emit-asm -o -" args 300000 cmd_timeout run
             "--emit-asm" ok
             out "call w_slow" assert-contains
-            scratch l2c-in src @ srcn @ cmd_arg "--no-cache --emit-asm -o - --hot-words" args
+            scratch l2s-in src @ srcn @ cmd_arg "--no-cache --emit-asm -o - --hot-words" args
             "hot.txt" scratch-path cmd_arg 300000 cmd_timeout run
             "--emit-asm --hot-words" ok
             out "call w_slow" assert-not-contains
@@ -216,8 +216,8 @@ test-each "call chains" ( "-O0" "nasm" ) ( "-O0" "native" ) ( "-O3" "nasm" ) ( "
         with src srcn in
             "c" lv @ lvn @ str_cat "_" str_cat b @ bn @ str_cat scratch-path
             with exe exen in
-                l2c-path "the compiler under test" require
-                l2c-path cmd_new scratch cmd_cwd src @ srcn @ exe @ exen @ b @ bn @ lv @ lvn @ profile-build
+                compiler-path "the compiler under test" require
+                compiler-path cmd_new scratch cmd_cwd src @ srcn @ exe @ exen @ b @ bn @ lv @ lvn @ profile-build
                 exe @ exen @ in-scratch
                 "the program" ok
                 "l2prof.out" read-scratch
@@ -314,7 +314,7 @@ test "the frame table of an :asm word"
     "f.sl" FRAMES write-scratch
     with src srcn in
         strlist_new
-        "selfhost/l2s" root-path add-built l2c-path add-built
+        "selfhost/l2s" root-path add-built compiler-path add-built
         with built in
             built @ strlist_len 0 == if "no compiler built" skip-test end
             built @ strlist_len upto
@@ -357,7 +357,7 @@ end
 
 test "the two formats of l2prof.out"
     # l2prof.out of the Python compiler's builds (an address a sample) and
-    # of l2c's and l2s's (a header, then each sample's chain), read with
+    # of l2s's (a header, then each sample's chain), read with
     # any program's symbols (the tool's own).
     l2prof-cmd drop
     "l2prof" scratch-path

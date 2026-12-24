@@ -1,5 +1,5 @@
 # Compile-time code tools and limits, in the compiler under test
-# (support.sl's l2c-path): --ct-time-limit and --ct-memory-limit end a
+# (support.sl's compiler-path): --ct-time-limit and --ct-memory-limit end a
 # runaway compile with a diagnostic (the time compile-time code's CPU
 # time); --ct-profile counts the words
 # compile-time code runs; --ct-break reports the stack and the calls;
@@ -99,7 +99,8 @@ word main go 0 end
             breaks @ 0 strlist_get "[ct-break] sq: stack [3] calls go -> twice -> sq" assert-str=
         end
     end
-    err profile-calls "go=1\nsq=4\ntwice=2\n" assert-str=
+    # (mem.sl's __oom_data runs once, at its import)
+    err profile-calls "go=1\nmem.sl:__oom_data=1\nsq=4\ntwice=2\n" assert-str=
 end
 
 #cached? [*, source | source_len] -> [* | flag]
@@ -126,7 +127,7 @@ word main e 0 end
     write-scratch 2drop
     # a file compile-time code opens is an input
     "" "fo.sl" cached? +flag "fo.sl" cached? +flag "01" assert-str=
-    "data.txt" "changed for " target-name str_cat "\n" str_cat write-scratch 2drop
+    "data.txt" "changed for " "l2s" str_cat "\n" str_cat write-scratch 2drop
     "" "fo.sl" cached? +flag "fo.sl" cached? +flag "01" assert-str=
     # the environment and output make a build uncacheable
     "" "env.sl" cached? +flag "env.sl" cached? +flag "00" assert-str=

@@ -240,7 +240,7 @@ end
 word repository-files
     strlist_new __fmt_files!
     "stdlib" sl-files "libs" sl-files "examples" sl-files
-    "tests" root-path &__fmt_visit walk drop
+    "tests" root-path q( __fmt_visit ) walk drop
     "extra_tests" sl-files
     __fmt_files @
 end
@@ -252,7 +252,7 @@ end
 # a lexer error).
 word tokens
     with p pn in
-        l2c p @ pn @ cmd_arg "--emit-tokens" cmd_arg target-env 60000 cmd_timeout run
+        l2s p @ pn @ cmd_arg "--emit-tokens" cmd_arg target-env 60000 cmd_timeout run
         code 0 != if "" 0 ret end
         256 strbuf_new
         out lines
@@ -268,7 +268,7 @@ end
 
 @timeout 900000
 test "the repository's tokens are kept"
-    l2c-path "the compiler under test (L2C, or tools/build_l2_lib.sh)" require
+    compiler-path "the compiler under test (L2C, or tools/build_l2_lib.sh)" require
     repository-files
     with files in
         files @ strlist_len 100 assert>

@@ -3345,15 +3345,16 @@ word docs-line
             end
             ret
         end
-        # (a definition: inline word, word, :asm or macro, then its name)
+        # (a definition: inline word, inline :asm, word, :asm or macro, then its name)
         ra @ rn @
         while dup 0 > if over c@ dup 32 == swap 9 == or else 0 end do 1 - swap 1 + swap end
         0 0
         with t tl ka kn in
-            t @ tl @ "inline word " starts_with? if ka t @ 12 + ! kn tl @ 12 - ! else
-            t @ tl @ "word " starts_with? if ka t @ 5 + ! kn tl @ 5 - ! else
-            t @ tl @ ":asm " starts_with? if ka t @ 5 + ! kn tl @ 5 - ! else
-            t @ tl @ "macro " starts_with? if ka t @ 6 + ! kn tl @ 6 - ! end end end end
+            t @ tl @ "inline word " starts_with? if ka t @ 12 + ! kn tl @ 12 - !
+            elif t @ tl @ "inline :asm " starts_with? if ka t @ 12 + ! kn tl @ 12 - !
+            elif t @ tl @ "word " starts_with? if ka t @ 5 + ! kn tl @ 5 - !
+            elif t @ tl @ ":asm " starts_with? if ka t @ 5 + ! kn tl @ 5 - !
+            elif t @ tl @ "macro " starts_with? if ka t @ 6 + ! kn tl @ 6 - ! end
             ka @ if
                 while kn @ 0 > if ka @ c@ isc-space? else 0 end do ka ka @ 1 + ! kn kn @ 1 - ! end
                 0
@@ -44882,8 +44883,8 @@ end
 #lk-demangle [*, addr | n] -> [*, addr' | n']
 # A word's name from its label, as l2c's lk_demangle
 # (w_, or a renamed definition's ? and a letter, taken off; a _ before a
-# digit too; _ and two lowercase hex digits of a byte not a letter, digit or
-# _ undone; -O3's register body wr_ as w_); another label as it is.
+# digit too; _ and two lowercase hex digits of an ASCII byte not a letter,
+# digit or _ undone; -O3's register body wr_ as w_); another label as it is.
 word lk-demangle
     with a n in
         n @ 3 > if a @ 3 "wr_" s= else 0 end if
@@ -44913,7 +44914,9 @@ word lk-demangle
                 end
                 if
                     a @ i @ 1 + + c@ hex_digit_value 4 shl a @ i @ 2 + + c@ hex_digit_value bor
-                    dup is_alnum? over '_' == or if
+                    # (a byte from 0x80 up is a name's own _ and two letters:
+                    # __h_region_add's _ad)
+                    dup is_alnum? over '_' == or over 0x80 >= or if
                         drop a @ i @ + c@ pool-byte i i @ 1 + !
                     else
                         pool-byte i i @ 3 + !
@@ -51647,7 +51650,7 @@ word repl-run
             end
         end
     end
-    rp @ 40 + @ &rp-complete le_set_completer
+    rp @ 40 + @ q( rp-complete ) le_set_completer
     ct-tb-n @
     with s in
         "\e[32m\e[1m" tb-rp-c "l2> " tb-append "\e[0m" tb-rp-c

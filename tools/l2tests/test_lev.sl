@@ -52,7 +52,7 @@ word lev
             __lev_args @ if __lev_args @ strlist_len upto __lev_args @ swap strlist_get cmd_arg end end
             fa @ fn @ cmd_arg
             # (its L2 tree, and the compiler under test for :check)
-            "--compiler" cmd_arg l2c-path cmd_arg "L2_ROOT" root cmd_env
+            "--compiler" cmd_arg compiler-path cmd_arg "L2_ROOT" root cmd_env
             # (the clipboard lev's own, its state in the scratch directory)
             "LEV_CLIPBOARD" "internal" cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env
             __lev_init @ if "-u" cmd_arg __lev_init @ dup strlen cmd_arg end
@@ -1704,6 +1704,341 @@ test "the help: :help, F1, topics, keys and commands looked up, q"
     0 __lev_init!
 end
 
+global __lev_fake           # the fake language server this test built (a path), or 0
+
+#fake-lsp [*, opts | opts_len] -> [*]
+# The fake language server (lev_fake_lsp.sl), built into the scratch
+# directory the first time, lev's server for .fk files (run with the
+# options, its log lsp.log; the scratch directory their root, marked by
+# fake.root): lev's init script from now on.
+word fake-lsp
+    with oa on in
+        __lev_fake @ 0 == if
+            "fake_lsp" scratch-path str_copy drop __lev_fake!
+            l2s "tools/l2tests/lev_fake_lsp.sl" root-path cmd_arg "--no-cache" cmd_arg
+            "--temp-dir" cmd_arg "fake-build" scratch-path cmd_arg
+            "-o" cmd_arg __lev_fake @ dup strlen cmd_arg target-env 300000 cmd_timeout run
+            code 0 != if "building lev_fake_lsp.sl failed:\n" err str_cat fail-test end
+        end
+        "fake.root" "" write-scratch 2drop
+        "lsp.log" scratch-path unlink drop
+        256 strbuf_new "\"fake\" \".fk\" \"" strbuf_append __lev_fake @ dup strlen strbuf_append
+        " --log " strbuf_append "lsp.log" scratch-path strbuf_append 32 strbuf_append_char oa @ on @ strbuf_append
+        "\" lsp-server\n\"fake\" \"fake.root\" lsp-root\n" strbuf_append
+        strbuf_detach init
+    end
+end
+
+#lsp-log [*] -> [*, addr | len]
+# What the fake server logged.
+word lsp-log "lsp.log" read-scratch end
+
+test "language servers: started for a file, initialize, shutdown and exit at the end, a missing one said once"
+    "" fake-lsp
+    "a.fk" "def foo\n" "" "6x40" lev
+    lsp-log "initialize\ninitialized\n" assert-contains
+    lsp-log "end 0\n" assert-contains
+    # (one server for the files of a root, the nearest directory with a marker)
+    "sub" mkdir-scratch 2drop
+    "sub/b.fk" "x\n" write-scratch 2drop
+    "a.fk" "def foo\n" ":e sub/b.fk\r:l2 g_lsp_servers @ da_len puti\r" "6x40" lev last-row "1" assert-str=
+    "a.fk" "def foo\n" ":l2 g_lsp_servers @ 0 da_get dup Ls.root@ swap Ls.rootn@ write_buf\r" "6x300" lev
+    last-row scratch assert-str=
+    # (:lsp: the servers)
+    "a.fk" "def foo\n" ":lsp\r" "16x100" lev out "fake: running (pid" assert-contains
+    out "c (.c .h .cc .cpp .cxx .c++ .hpp .hh .hxx .h++ .m .mm): clangd" assert-contains
+    # (no server for other files)
+    "lsp.log" scratch-path unlink drop
+    "t.txt" "x\n" "" "6x40" lev "lsp.log" scratch-path exists? 0 assert=
+    "\"fake\" \".fk\" \"no-such-lsp-xyz --stdio\" lsp-server\n" init
+    "a.fk" "def foo\n" "" "6x60" lev last-row "lsp (fake): no-such-lsp-xyz not found" assert-str=
+    "a.fk" "def foo\n" ":e sub/b.fk\r:e a.fk\r" "6x60" lev last-row "lsp (fake): no-such-lsp-xyz not found" assert-not-contains
+    "a.fk" "def foo\n" ":lsp\r" "16x100" lev out "fake: not running (:lsp restart)" assert-contains
+    0 __lev_init!
+end
+
+test "language servers: one that ends started again"
+    "--die die" fake-lsp
+    "a.fk" "def foo\n" "jk" "6x60" lev
+    lsp-log "initialize\ninitialized\ndied\ninitialize\ninitialized\n" assert-contains
+    "lsp.log" scratch-path unlink drop "die" scratch-path unlink drop
+    "a.fk" "def foo\n" "j:lsp\r" "16x100" lev out "fake: running (pid" assert-contains
+    0 __lev_init!
+end
+
+#sync-same [*, keys | keys_len] -> [*]
+# The keys (then :w) on a.fk: the text the fake server has is the file's.
+word sync-same
+    with ka kn in
+        "a.fk" "é one bad\ntwo 😀 x\nthree meh\n" ka @ kn @ "\n:w\r" str_cat "6x40" lev
+        "a.fk.srv" read-scratch "a.fk" read-scratch assert-str=
+    end
+end
+
+test "language servers: the text's changes (as ranges, whole), didSave, didClose, diagnostics, ]d [d"
+    "" fake-lsp
+    # (the changes as ranges in UTF-16, the text the server has the buffer's)
+    "AXü\e" sync-same
+    "jAüy\e0ffré" sync-same
+    "jddpkJu" sync-same
+    ":%s/o/0/g\r" sync-same
+    ":%s/e/\\r/g\r" sync-same
+    "ggdGu^R" sync-same
+    "50ix\e" sync-same
+    lsp-log "didOpen v1\n" assert-contains lsp-log "didChange v2\n" assert-contains lsp-log "didSave\n" assert-contains
+    # (more than 64 changes at once: the whole text)
+    ":%s/x/yy/g\r" sync-same
+    # (whole texts, for a server that wants them)
+    "--full" fake-lsp
+    "AXü\e" sync-same
+    "jddp" sync-same
+    # (:bd: didClose)
+    "" fake-lsp
+    "a.fk" "x\n" ":e t.txt\r:bd a.fk\r" "6x40" lev lsp-log "didClose\n" assert-contains
+    # (diagnostics: the message on the cursor's line, ]d [d)
+    "a.fk" "x bad\nok\nyy meh\n" "" "6x40" lev last-row "bad word" assert-str=
+    "a.fk" "x bad\nok\nyy meh\n" "]d" "6x40" lev last-row "meh word" assert-str= out "3:4" assert-contains
+    "a.fk" "x bad\nok\nyy meh\n" "G[d" "6x40" lev out "1:3" assert-contains
+    "a.fk" "x bad\nok\nyy meh\n" ":l2 cbuf Buf.diags@ da_len puti\r" "6x40" lev last-row "2" assert-str=
+    # (as the text changes)
+    "a.fk" "x\n" "obad\e" "6x40" lev last-row "bad word" assert-str=
+    "a.fk" "x bad\n" "dd" "6x40" lev last-row "" assert-str=
+    # (a diagnostic's place underlined: undercurl, red, tui.sl's 576)
+    "a.fk" "x bad\n" "" 0 5 cell-attr-keys "6x40" lev last-row "576" assert-str=
+    0 __lev_init!
+end
+
+#nav-text [*] -> [*, addr | len]
+word nav-text "def foo\ndecl foo\n😀 foo é foo\n" end
+
+test "language servers: K, gd, gD, gr (its list), a server that crashes started again"
+    "" fake-lsp
+    # (K: the hover in a box; the place in UTF-16 past 😀)
+    "a.fk" nav-text "jjwK" "10x40" lev out "│hover foo│" assert-contains
+    "a.fk" nav-text "jjwwwK" "10x40" lev out "│hover foo│" assert-contains
+    "a.fk" nav-text "jjwKl" "10x40" lev out "│hover foo│" assert-not-contains
+    lsp-log "hover\n" assert-contains
+    # (gd, gD: to the definition, the declaration; Ctrl-O back)
+    "a.fk" nav-text "jjwgd" "10x40" lev out "1:5  All" assert-contains
+    "a.fk" nav-text "jjwgD" "10x40" lev out "2:6  All" assert-contains
+    "a.fk" nav-text "jjwgd^O" "10x40" lev out "3:4  All" assert-contains
+    "a.fk" nav-text "jgd" "10x40" lev last-row "no definitions found" assert-str=
+    # (gr: the references on the quickfix list, in its window)
+    "a.fk" nav-text "jjwgr" "12x40" lev
+    out " 1 a.fk:1:5: def foo
+ 2 a.fk:2:6: decl foo
+ 3 a.fk:3:6: 😀 foo é foo
+ 4 a.fk:3:13: 😀 foo é foo
+ [Quickfix List]" assert-contains
+    last-row "(1 of 4) def foo" assert-str=
+    # (a server that crashes: said, started again, the documents opened again)
+    "a.fk" "crash foo\n" "K" "10x60" lev last-row "lsp (fake): it ended (exit code 3); started again" assert-str=
+    "a.fk" "crash foo\n" "KwK" "10x60" lev out "│hover foo│" assert-contains
+    lsp-log "hover\ncrashed\ninitialize\ninitialized\ndidOpen v2\n" assert-contains lsp-log "didOpen v2\ninlayHint\nsemanticTokens\nhover\n" assert-contains
+    0 __lev_init!
+end
+
+#line1 [*] -> [*, addr | len]
+# The screen's first row without its line number (" 1 ").
+word line1
+    out
+    with a n in a @ 3 + a @ 3 + n @ 3 - 10 index_of_byte dup 0 < if drop n @ 3 - end rtrim end
+end
+
+test "language servers: completion (Ctrl-N, a trigger character, snippets, Tab), signature help"
+    "" fake-lsp
+    # (Ctrl-N: the server's candidates that start with what is typed, in a list)
+    "a.fk" "x\n" "ial^N" "8x40" lev
+    out " 1 alpha(x, y)x
+~  ┌───────────────┐
+~  │alpha  fn alpha│
+~  │alps  var      │
+~  └───────────────┘" assert-contains
+    lsp-log "completion\n" assert-contains
+    "a.fk" "x\n" "ial^N^N^Y\e" "8x40" lev line1 "alpsx" assert-str=
+    # (Ctrl-Y on a snippet: Tab goes through its places, what is typed takes their place)
+    "a.fk" "x\n" "ial^N^Yab\tcd\tZ\e" "8x40" lev line1 "alpha(ab, cd)Zx" assert-str=
+    "a.fk" "x\n" "ial^N^Y\tq\e" "8x40" lev line1 "alpha(x, q)x" assert-str=
+    "a.fk" "x\n" "ial^N^Ya^?b\e" "8x40" lev line1 "alpha(b, y)x" assert-str=
+    # (an item's textEdit)
+    "a.fk" "x\n" "ib^N^Y\e" "8x40" lev line1 "beta_editx" assert-str=
+    # (a trigger character: the list, nothing chosen)
+    "a.fk" "x\n" "ix." "8x40" lev out "│beta  fn beta  │" assert-contains line1 "x.x" assert-str=
+    # (signature help on ( and , with the active parameter; ) and Esc let it go)
+    "a.fk" "x\n" "if(a," "8x40" lev last-row "-- INSERT --  f(a, b)" assert-str=
+    "a.fk" "x\n" "if(a,\e:l2 g_lsp_sig_s @ puti 32 putc g_lsp_sig_e @ puti\r" "8x40" lev last-row "5 6" assert-str=
+    "a.fk" "x\n" "if(a)" "8x40" lev last-row "-- INSERT --" assert-str=
+    "a.fk" "x\n" "if(a^K" "8x40" lev last-row "-- INSERT --  f(a, b)" assert-str=
+    lsp-log "signatureHelp\n" assert-contains
+    0 __lev_init!
+end
+
+test "language servers: :rename (in the buffers and on the disk), :action (an edit, a command, resolved), :fmt"
+    "" fake-lsp
+    # (rename: the buffer's, one change; other.fk not open: on the disk)
+    "other.fk" "zz foo\n" write-scratch 2drop
+    "a.fk" "foo x\nfoo\n" ":rename bar\r" "8x40" lev
+    out " 1 bar x\n 2 bar\n" assert-contains last-row "renamed in 2 files" assert-str=
+    "other.fk" read-scratch "zz bar\n" assert-str=
+    "a.fk" "foo x\nfoo\n" ":rename bar\ru" "8x40" lev line1 "foo x" assert-str=
+    # (other.fk open: its buffer the server's, the file kept)
+    "other.fk" "zz foo\n" write-scratch 2drop
+    "a.fk" "foo x\n" ":e other.fk\r:b a.fk\r:rename bar\r:b other.fk\r" "8x40" lev
+    last-row "renamed in 1 file" assert-not-contains line1 "zz foo" assert-str=
+    "other.fk" read-scratch "zz foo\n" assert-str=
+    "a.fk" "foo x\n" ":rename\r" "8x40" lev last-row "rename: a new name" assert-str=
+    # (:action: a menu of the server's actions)
+    "a.fk" "bad bad\nbad\n" ":action\r" "12x50" lev
+    out "│  Insert header" assert-contains out "│  Lazy" assert-contains out "│  Replace bad with good" assert-contains
+    lsp-log "codeAction\n" assert-contains
+    # (an edit, for the cursor's line or the lines given; one change)
+    "a.fk" "bad bad\nbad\n" ":action\rRepl\r" "8x50" lev out " 1 good good\n 2 bad\n" assert-contains
+    "a.fk" "bad bad\nbad\n" ":%action\rRepl\r" "8x50" lev out " 1 good good\n 2 good\n" assert-contains
+    "a.fk" "bad bad\nbad\n" ":%action\rRepl\ru" "8x50" lev line1 "bad bad" assert-str=
+    # (a command: the server's applyEdit made; one resolved first)
+    "a.fk" "bad\n" ":action\rInsert\r" "8x50" lev out " 1 header\n 2 bad\n" assert-contains
+    lsp-log "executeCommand\n" assert-contains
+    "a.fk" "bad\n" ":action\rLazy\r" "8x50" lev line1 "lazy bad" assert-str=
+    lsp-log "resolve\n" assert-contains
+    # (:fmt: the server's edits, one change, the cursor kept on its line)
+    "a.fk" "a  \nb \nc\n" "jj:fmt\r:w\r" "8x40" lev out "3:1" assert-contains
+    "a.fk" read-scratch "a\nb\nc\n" assert-str=
+    "a.fk" "a  \nb \nc\n" ":fmt\ru:w\r" "8x40" lev "a.fk" read-scratch "a  \nb \nc\n" assert-str=
+    "a.fk" "a\n" ":fmt\r" "8x40" lev last-row "already formatted" assert-str=
+    lsp-log "formatting\n" assert-contains
+    0 __lev_init!
+end
+
+test "language servers: inlay hints, semantic tokens, :symbols, :wsymbols"
+    "" fake-lsp
+    # (hints after the line's end, dim and italic: tui.sl's 2308; :set nohints)
+    "a.fk" "let x = 1\nfn 23\n" "" "8x40" lev out " 1 let x = 1 : int\n" assert-contains
+    "a.fk" "let x = 1\nfn 23\n" "" 0 14 cell-attr-keys "8x40" lev last-row "2308" assert-str=
+    "a.fk" "let x = 1\nfn 23\n" ":set nohints\r" "8x40" lev out " 1 let x = 1\n" assert-contains
+    "a.fk" "let x = 1\nfn 23\n" ":set nohints\r:set hints\r" "8x40" lev out " 1 let x = 1 : int\n" assert-contains
+    # (asked for again as the text changes)
+    "a.fk" "let x = 1\n" "Olet yy\e" "8x40" lev out " 1 let yy : int\n 2 let x = 1 : int\n" assert-contains
+    lsp-log "inlayHint\n" assert-contains
+    # (tokens: the legend's keyword yellow, number magenta; :set nosemantic)
+    "a.fk" "😀 fn 23\n" "" 0 6 cell-attr-keys "8x40" lev last-row "1024" assert-str=
+    "a.fk" "😀 fn 23\n" "" 0 9 cell-attr-keys "8x40" lev last-row "1536" assert-str=
+    "a.fk" "😀 fn 23\n" "" 0 8 cell-attr-keys "8x40" lev last-row "0" assert-str=
+    "a.fk" "😀 fn 23\n" ":set nosemantic\r" 0 6 cell-attr-keys "8x40" lev last-row "0" assert-str=
+    "a.fk" "x\n" "O😀 fn\e" 0 6 cell-attr-keys "8x40" lev last-row "1024" assert-str=
+    lsp-log "semanticTokens\n" assert-contains
+    # (:symbols, :wsymbols: pickers; to the one chosen)
+    "a.fk" "x\ndef foo\ndef bar\n" ":symbols\r" "10x40" lev
+    out "│  bar (function) 3" assert-contains out "│  foo (function) 2" assert-contains
+    "a.fk" "x\ndef foo\ndef bar\n" ":symbols\rbar\r" "10x40" lev out "3:5  All" assert-contains
+    "a.fk" "x\ndef foo\ndef bar\n" ":wsymbols ba\r" "10x40" lev
+    out "│  bar (function) a.fk:3" assert-contains out "foo (function)" assert-not-contains
+    "a.fk" "x\ndef foo\ndef bar\n" ":wsymbols\rfoo\r" "10x40" lev out "2:5  All" assert-contains
+    lsp-log "documentSymbol\n" assert-contains lsp-log "workspaceSymbol\n" assert-contains
+    "t.txt" "x\n" ":symbols\r" "10x40" lev last-row "symbols: no language server with symbols" assert-str=
+    0 __lev_init!
+end
+
+test "language servers: L2 files through one with :set l2lsp, else analysed in lev"
+    "" fake-lsp
+    "\"l2\" \".sl\" \"" __lev_fake @ dup strlen str_cat " --log " str_cat "lsp.log" scratch-path str_cat "\" lsp-server\n" str_cat init
+    "p.sl" "import stdlib.sl\nword main bad 0 end\n" "jw" "8x40" lev
+    "lsp.log" scratch-path exists? assert-false
+    "p.sl" "import stdlib.sl\nword main bad 0 end\n" ":set l2lsp\rj" "8x40" lev last-row "bad word" assert-str=
+    "p.sl" "import stdlib.sl\nword main bad 0 end\n" ":set l2lsp\rjwwK" "8x40" lev out "│hover bad│" assert-contains
+    lsp-log "didOpen v1\n" assert-contains
+    0 __lev_init!
+end
+
+test "grapheme clusters: drawn whole in their cells, the cursor, x and Backspace by cluster"
+    # (e and a combining accent, a flag, a skin tone, a family: one cell or two each)
+    "g.txt" "éx 🇵🇱y 👍🏽z 👨‍👩‍👧w\n" ":l2 draw g_scr @ 0 3 tui_cell_text g_scr @ 0 6 tui_cell_text str_cat g_scr @ 0 14 tui_cell_text str_cat message\r" "4x40" lev
+    last-row "é🇵🇱👨‍👩‍👧" assert-str=
+    "g.txt" "éx 🇵🇱y 👍🏽z 👨‍👩‍👧w\n" "" "4x40" lev out " 1 éx 🇵🇱y 👍🏽z 👨‍👩‍👧w\n" assert-contains
+    "g.txt" "éx 🇵🇱y 👍🏽z 👨‍👩‍👧w\n" "lllx" "4x40" lev out " 1 éx y 👍🏽z" assert-contains out "1:4 " assert-contains
+    "g.txt" "éx 🇵🇱y 👍🏽z 👨‍👩‍👧w\n" "x" "4x40" lev out " 1 x 🇵🇱y" assert-contains
+    "g.txt" "éx 🇵🇱y 👍🏽z 👨‍👩‍👧w\n" "$i^?^?\e" "4x40" lev out " 1 éx 🇵🇱y 👍🏽zw\n" assert-contains
+    "g.txt" "éx 🇵🇱y 👍🏽z 👨‍👩‍👧w\n" "$h" "4x40" lev out "1:12 " assert-contains
+end
+
+test "an L2 file: the stack after each line as virtual text (:set stackhints, stackline)"
+    "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" ":set stackhints\r" "10x40" lev
+    out " 4     3 dup [x x]\n 5     + puti []\n 6     0 [0]\n" assert-contains
+    "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" ":set stackhints stackline\r5G" "10x40" lev
+    out " 4     3 dup\n 5     + puti []\n 6     0\n" assert-contains
+    "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" "" "10x40" lev out " 4     3 dup\n" assert-contains
+    # (as the text changes; dim and italic)
+    "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" ":set stackhints\r4GA 1\e" "10x40" lev out " 4     3 dup 1 [x x 1]\n 5     + puti [x]\n" assert-contains
+    "q.sl" "import stdlib.sl\n\nword main\n    3 dup\n    + puti\n    0\nend\n" ":set stackhints\r" 3 14 cell-attr-keys "10x40" lev last-row "2308" assert-str=
+end
+
+#kinds-prog [*] -> [*, addr | len]
+word kinds-prog "import stdlib.sl\nmacro twice2 `2 *` emit ;\n:asm nop2 {\n} ;\nword ctw 1 end compile-only\nword main\n    3 with a b in a @ twice2 nop2 end\n    3 for k in k drop end\n    ctw 0\nend\n" end
+
+test "an L2 file: words coloured by kind (macros, :asm words, compile-time words, locals), :set nowordkinds"
+    # (tui.sl's attributes: bright magenta 3584, bright green 2816, bright red 2560,
+    # bright cyan italic 3844)
+    "k.sl" kinds-prog "" 6 25 cell-attr-keys "14x40" lev last-row "3584" assert-str=
+    "k.sl" kinds-prog "" 6 32 cell-attr-keys "14x40" lev last-row "2816" assert-str=
+    "k.sl" kinds-prog "" 8 7 cell-attr-keys "14x40" lev last-row "2560" assert-str=
+    "k.sl" kinds-prog "" 6 14 cell-attr-keys "14x40" lev last-row "3844" assert-str=
+    "k.sl" kinds-prog "" 6 21 cell-attr-keys "14x40" lev last-row "3844" assert-str=
+    "k.sl" kinds-prog "" 7 13 cell-attr-keys "14x40" lev last-row "3844" assert-str=
+    "k.sl" kinds-prog "" 7 18 cell-attr-keys "14x40" lev last-row "3844" assert-str=
+    # (the definition's name keeps its colour)
+    "k.sl" kinds-prog "" 4 8 cell-attr-keys "14x40" lev last-row "3329" assert-str=
+    "k.sl" kinds-prog ":set nowordkinds\r" 6 25 cell-attr-keys "14x40" lev last-row "0" assert-str=
+    # (the same from l2lsp's semantic tokens, the definition's name too; ctw's
+    # use there is underlined as an error)
+    "k.sl" kinds-prog ":set l2lsp\r" 6 32 cell-attr-keys "14x40" lev last-row "2816" assert-str=
+    "k.sl" kinds-prog ":set l2lsp\r" 4 8 cell-attr-keys "14x40" lev last-row "2560" assert-str=
+    "k.sl" kinds-prog ":set l2lsp\r" 6 21 cell-attr-keys "14x40" lev last-row "3844" assert-str=
+    "k.sl" kinds-prog ":set l2lsp\r" 7 18 cell-attr-keys "14x40" lev last-row "3844" assert-str=
+end
+
+#asm-prog [*] -> [*, addr | len]
+word asm-prog "import stdlib.sl\n\nword twice\n    2 *\n    dup drop\nend\n\nword main\n    3 twice\n    puti cr 0\nend\n" end
+
+test "an L2 file: :asm, the word's machine code in a pane, its cursor and the source's together"
+    # (the word whose body the cursor is in; its size and -O level at the top)
+    "a.sl" asm-prog "4G:asm\r" "16x100" lev
+    out "│ 1 ; twice  " assert-contains out " bytes  -O2\n" assert-contains
+    out "│ 2     ; a.sl:4  2 *\n" assert-contains out "│ [asm]" assert-contains
+    out "imul qword [r12]" assert-contains
+    # (the source's line moved to: the pane's cursor on its code; and back)
+    "a.sl" asm-prog "4G:asm\r" "16x100" lev out "[asm]                                   2:5" assert-contains
+    "a.sl" asm-prog "4G:asm\rj" "16x100" lev out "│10     ; a.sl:5  dup drop" assert-contains
+    "a.sl" asm-prog "4G:asm\rj" "16x100" lev out "[asm]                                  10:5" assert-contains
+    "a.sl" asm-prog "4G:asm\r^Wl8j" "16x100" lev out " a.sl                                   5:5" assert-contains
+    # (the word a token names; -O0 to -O3; built again at :w; another window's size)
+    "a.sl" asm-prog "9Gw:asm -O0\r" "16x100" lev out "│ 1 ; twice  " assert-contains out " bytes  -O0\n" assert-contains
+    "a.sl" asm-prog "4G:asm\r^Wl:asm -O3\r" "16x100" lev out " bytes  -O3\n" assert-contains
+    "a.sl" asm-prog "4G:asm\r5Go    7 drop\e:w\r" "20x100" lev out "; a.sl:6  7 drop" assert-contains
+    "a.sl" asm-prog "4G:asm\r^W>" "16x100" lev out "│ 1 ; twice  " assert-contains
+    # (a build error in the pane; outside a word, or not L2)
+    "a.sl" "import stdlib.sl\nword main bad 0 end\n" "2G:asm main\r" "12x100" lev
+    out "│ 1 ; main  -O2: the build failed\n" assert-contains out "unknown word 'bad" assert-contains
+    "a.sl" asm-prog ":asm\r" "12x100" lev last-row "asm: no word here" assert-str=
+    "t.txt" "x\n" ":asm\r" "12x100" lev last-row "asm: not an L2 file" assert-str=
+    # (its copy and the files it built removed)
+    "." scratch-path listdir
+    with dl in 0 dl @ dl_len upto dl @ swap dl_name ".lev-" starts_with? or end assert-false dl @ dl_free end
+end
+
+test "an L2 file: :effect, the words with a stack effect's shape in a picker"
+    "q.sl" "import stdlib.sl\n\n#twice [* | a] -> [* | b]\nword twice 2 * end\n\n#pair [* | a] -> [*, b | c]\nword pair dup end\n" ":effect [* | x] -> [* | y]\r" "16x80" lev
+    out "│  twice  [* | a] -> [* | b]  q.sl" assert-contains out "pair  [" assert-not-contains
+    out "│  neg  [* | x] -> [* | -x]  core.sl" assert-contains
+    "q.sl" "import stdlib.sl\n\n#twice [* | a] -> [* | b]\nword twice 2 * end\n\n#pair [* | a] -> [*, b | c]\nword pair dup end\n" ":effect [*|n]->[*,a|b]\rpair\r" "16x80" lev out "7:6" assert-contains
+    "q.sl" "import stdlib.sl\n" ":effect nothing\r" "16x80" lev last-row "effect: a stack effect, as [* | ptr, int] -> [* | int]" assert-str=
+    "q.sl" "import stdlib.sl\n" ":effect [* | a, ...] -> [*]\r" "16x80" lev last-row "effect: a stack effect, as [* | ptr, int] -> [* | int]" assert-str=
+    # (with :set l2lsp: the server's workspace/symbol, effect:EFFECT)
+    "" fake-lsp
+    "\"l2\" \".sl\" \"" __lev_fake @ dup strlen str_cat " --log " str_cat "lsp.log" scratch-path str_cat "\" lsp-server\n" str_cat init
+    "q.sl" "import stdlib.sl\n" ":set l2lsp\r:effect [* | a] -> [* | b]\r" "16x80" lev
+    lsp-log "query effect:[* | a] -> [* | b]\n" assert-contains
+    0 __lev_init!
+end
+
 test "on a pseudo-terminal"
     "script" have? not if "no script" skip-test end
     "timeout" have? not if "no timeout" skip-test end
@@ -1731,9 +2066,7 @@ test "on a pseudo-terminal: a script's exit, a fault and Ctrl-C give the termina
         sh
         out "rc=137" assert-contains out "\e[?1049l" assert-contains
         # (a fault and a runaway script stopped, lev goes on: l2s's eval
-        # library, where a script's code is the editor's; l2c's runs it in
-        # its VM)
-        target "l2c" streq if ret end
+        # library, where a script's code is the editor's)
         # (Ctrl-C a key until the script runs: sent well after it starts)
         "(sleep 0.5; printf ':l2 0 @\\r'; sleep 2; printf ':l2 begin again\\r'; sleep 2; printf '\\003'; sleep 0.5; printf 'ihi\\033:wq\\r'; sleep 0.5) | "
         "timeout 20 script -qfec \"stty rows 20 cols 60; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " " str_cat p @ pn @ str_cat " -u NONE t.txt\" /dev/null" str_cat
@@ -1781,7 +2114,7 @@ test "the keys fuzzed: no crash, no hang (a fixed seed; LEV_FUZZ_RUNS and LEV_FU
                 "--screen" cmd_arg rows @ int>str str_copy 2dup >r >r "x" str_cat cols @ int>str str_cat r> r> str_free
                 with sa sn in sa @ sn @ cmd_arg sa @ sn @ str_free end
                 "--keys" cmd_arg ka @ kn @ cmd_arg "-u" cmd_arg "NONE" cmd_arg "e.txt" cmd_arg
-                "--compiler" cmd_arg l2c-path cmd_arg "L2_ROOT" root cmd_env
+                "--compiler" cmd_arg compiler-path cmd_arg "L2_ROOT" root cmd_env
                 "LEV_CLIPBOARD" "internal" cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env
                 scratch cmd_cwd
                 dup cmd_capture

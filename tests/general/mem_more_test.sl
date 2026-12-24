@@ -26,8 +26,8 @@ word data_stack
     with low high in
         low @ high @ < puti 32 putc
         high @ low @ - stack_soft_limit_bytes == puti 32 putc
-        stack_pointer dup low @ >= swap high @ <= and puti 32 putc
-        stack_pointer is_stack_addr? puti cr
+        get_stack_top dup low @ >= swap high @ <= and puti 32 putc
+        get_stack_top is_stack_addr? puti cr
     end
 end
 
@@ -42,8 +42,12 @@ word native_stack
         # from ours)
         high @ sp @ - abs 64 < puti 32 putc
         limit @ -1 == if low @ 0 == else high @ low @ - limit @ == end puti 32 putc
-        # an address on the stack counts only when there is a limit
-        native_stack_pointer is_native_stack_addr? limit @ -1 != == puti 32 putc
+        # the stack pointer, the frames of the callers and the argument and
+        # environment strings count, with a limit or without
+        native_stack_pointer is_native_stack_addr? puti 32 putc
+        sp @ 1024 + is_native_stack_addr? puti 32 putc
+        0 argv@ is_native_stack_addr? puti 32 putc
+        envp @ is_native_stack_addr? puti 32 putc
         # an address on the heap never does
         16 alloc dup is_native_stack_addr? puti 16 free
         cr

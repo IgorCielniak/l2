@@ -1,5 +1,5 @@
-# libl2's contexts (l2_ctx_*) in the target's shared library (lib-so:
-# build/libl2c.so, or l2s's build/libl2s.so): separate definitions, the
+# libl2's contexts (l2_ctx_*) in the shared library (lib-so:
+# build/libl2s.so): separate definitions, the
 # sandbox and evals from threads (tools/c_api/ctx_threads.c, built with
 # cc), l2_cli and l2_ks_assemble (tools/c_api/cli_asm.c), the arguments
 # the C API refuses and contexts kept apart (tools/c_api/api_edges.c),
@@ -60,8 +60,7 @@ test "l2_cli and l2_ks_assemble from C"
     "cli_asm" scratch-path cmd_new "prog.sl" scratch-path cmd_arg "prog" scratch-path cmd_arg
     300000 cmd_timeout run
     code 0 assert=
-    # (the compile's [info] line between: the child's, on the same stdout;
-    # libl2c without keystone has no l2_ks_assemble)
+    # (the compile's [info] line between: the child's, on the same stdout)
     out "before\n" assert-starts-with
     out "cli: 0\ncli missing: 1\n" assert-contains
     # (--version: the tree's commit, as the tree's l2s prints it, with the

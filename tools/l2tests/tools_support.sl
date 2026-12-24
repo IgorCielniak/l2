@@ -18,7 +18,7 @@ import ./support.sl
 # The compiler under test run in the scratch directory with the arguments
 # (split at spaces), not yet run: give it more (cmd_arg, cmd_env) first.
 word comp-cmd
-    with a an in scratch l2c-in a @ an @ args end
+    with a an in scratch l2s-in a @ an @ args end
 end
 
 #comp [*, args | args_len] -> [*]

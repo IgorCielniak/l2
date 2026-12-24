@@ -1,5 +1,5 @@
 # nasm in parallel parts, in the compiler under test (support.sl's
-# l2c-path): with --backend nasm, an executable's word definitions that
+# compiler-path): with --backend nasm, an executable's word definitions that
 # can move are assembled by concurrent nasm processes and joined with
 # ld -r (each label another part uses aliased as __l2_part_NAME).  A large
 # program is split by itself; L2_NASM_PARALLEL=force splits one of any

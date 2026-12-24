@@ -2,7 +2,7 @@
 # order) and a hand-made argument through task_data_sp and
 # task_set_data_sp; task_set_ret_sp (0: the task has not run);
 # task_set_status (a task marked done never runs, and sched_add takes its
-# slot); sched_add, sched_max_tasks (doubled when full) and sched_task@;
+# slot); sched_add, sched_max_tasks (doubled when full) and sched_task;
 # sched_current_idx, sched_set_current_idx (current_task follows it),
 # sched_main_sp and sched_main_ret seen from a running task; await_fd
 # for reading and for writing on a pipe while another task runs; and
@@ -36,7 +36,7 @@ word where
     sched_current
     with s in
         s @ sched_current_idx puti 32 putc
-        current_task s @ s @ sched_current_idx sched_task@ == puti 32 putc
+        current_task s @ s @ sched_current_idx sched_task == puti 32 putc
         s @ sched_main_sp 0 != puti 32 putc
         s @ sched_main_ret 0 != puti cr
     end
@@ -57,7 +57,7 @@ word tasks
             t @ 4096 task_set_ret_sp t @ task_ret_sp puti 32 putc
             t @ 0 task_set_ret_sp t @ task_ret_sp puti cr
             s @ t @ sched_add drop
-            s @ 0 sched_task@ t @ == puti cr
+            s @ 0 sched_task t @ == puti cr
         end
         # an argument pushed by hand: the cell under the data stack pointer
         &adder task_new
@@ -71,21 +71,21 @@ word tasks
         s @ sched_max_tasks puti 32 putc s @ sched_task_count puti cr
         s @ sched_run drop
         # every task done; their slots stay counted
-        s @ 0 sched_task@ task_status TASK_DONE == puti 32 putc
-        s @ 0 sched_task@ task_ret_sp 0 == puti 32 putc
+        s @ 0 sched_task task_status TASK_DONE == puti 32 putc
+        s @ 0 sched_task task_ret_sp 0 == puti 32 putc
         s @ sched_task_count puti cr
         # current_task follows the index (the scheduler is still the one run last)
         s @ 1 sched_set_current_idx
         s @ sched_current_idx puti 32 putc
-        current_task s @ 1 sched_task@ == puti cr
+        current_task s @ 1 sched_task == puti cr
         s @ sched_free
     end
     # a task marked done before it runs: skipped, and its slot taken
     2 sched_new
     with s in
         s @ &never sched_spawn drop
-        s @ 0 sched_task@ TASK_DONE task_set_status
-        s @ 0 sched_task@ task_status puti 32 putc
+        s @ 0 sched_task TASK_DONE task_set_status
+        s @ 0 sched_task task_status puti 32 putc
         s @ sched_run drop
         s @ &where sched_spawn drop
         s @ sched_task_count puti cr
@@ -102,7 +102,7 @@ word reader
     current_task task_status TASK_RUNNING == puti 32 putc
     16 alloc
     with buf in
-        pipe_r @ buf @ 16 syscall.read buf @ swap write_buf cr
+        pipe_r @ buf @ 16 syscall.read buf @ swap puts
         buf @ 16 free
     end
 end
@@ -125,7 +125,7 @@ word waiting
         dup &reader sched_spawn drop
         dup &writer sched_spawn drop
         sched_run sched_free
-        pipe_r @ syscall.close drop pipe_w @ syscall.close drop
+        pipe_r @ close drop pipe_w @ close drop
         fds @ 16 free
     end
 end
@@ -141,7 +141,7 @@ word server
         c @ F_GETFL 0 syscall.fcntl O_NONBLOCK band 0 != puti cr
         16 alloc
         with buf in
-            c @ buf @ 16 async_read buf @ swap write_buf cr
+            c @ buf @ 16 async_read buf @ swap puts
             buf @ 16 free
         end
         c @ sock_close

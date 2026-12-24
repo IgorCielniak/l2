@@ -3,13 +3,13 @@
 #   sm_new
 #   30 300 sm_set 10 100 sm_set 20 200 sm_set
 #   20 sm_get drop puti cr          # 200 (sm_get leaves the value and a found flag)
-#   &print_pair sm_each             # 10 100, 20 200, 30 300: in key order
+#   q( print_pair ) sm_each             # 10 100, 20 200, 30 300: in key order
 #   15 sm_lower sm_node_key ...     # the first entry with a key >= 15: 20
 #   20 sm_remove drop
 #   sm_free
 #
 # Keys and values are cells.  Keys are ordered as signed integers, or by a
-# comparison word given to sm_new_cmp: it takes two keys a b and leaves a
+# comparison quotation given to sm_new_cmp: it takes two keys a b and leaves a
 # number, negative when a sorts first, 0 when they are equal, positive
 # otherwise (so keys can be pointers to strings, records, ...).
 #
@@ -22,7 +22,7 @@
 #
 # Map layout (232 bytes, hma.sl):
 #   [sm + 0]   number of entries
-#   [sm + 8]   comparison word (0: signed integer order)
+#   [sm + 8]   comparison quotation (0: signed integer order)
 #   [sm + 16]  random state for node heights
 #   [sm + 24]  levels in use
 #   [sm + 32]  head node
@@ -32,6 +32,7 @@
 import stdlib.sl
 import hma.sl
 import math.sl
+import quot.sl
 
 const SM_MAX_LEVEL 24
 const SM_SIZE 232
@@ -57,7 +58,7 @@ word sm_node_value! swap 8 + swap ! end
 word sm_node_next 24 + @ end
 
 #sm_new_cmp [* | cmp] -> [* | sm]
-# An empty map ordered by the comparison word at cmp (0: signed integers).
+# An empty map ordered by the comparison quotation cmp (0: signed integers).
 word sm_new_cmp
     with cmp in
         SM_SIZE halloc
@@ -82,7 +83,7 @@ word __sm_cmp
     8 + @ dup 0 == if
         drop cmp
     else
-        call
+        qcall
     end
 end
 
@@ -258,7 +259,7 @@ word sm_floor
 end
 
 #sm_each [*, sm | fn] -> [*]
-# Calls the word at fn with each entry in key order: the key and the value
+# Calls the quotation fn with each entry in key order: the key and the value
 # on top of the caller's stack, which fn takes.  fn may delete the entry it
 # was given, but no other, and must not add entries.
 word sm_each
@@ -266,7 +267,7 @@ word sm_each
         s @ sm_first
         while dup 0 != do
             dup 24 + @ >r
-            dup @ swap 8 + @ fn @ call
+            dup @ swap 8 + @ fn @ qcall
             r>
         end
         drop

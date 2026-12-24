@@ -31,7 +31,7 @@
 # program with its own main calls `run-tests`, which leaves the exit
 # status).  Build the file and run it; `--help` lists the options:
 #
-#   l2c tests.sl -o tests && ./tests              # every test, a process each, in parallel
+#   l2s tests.sl -o tests && ./tests              # every test, a process each, in parallel
 #   ./tests -j 1 -v 'strings/*'                    # one at a time, a line each, a suite
 #   ./tests --format tap                           # or json, junit (-o FILE to write it)
 #   L2TEST_OPTS="-x --seed 7" ./tests              # options from the environment too
@@ -1563,7 +1563,7 @@ word __l2t_wait
             pid @ __l2t_tmp 0 0 syscall.wait4
             -4 != if break end
         again
-        __l2t_tmp @ 4294967295 band
+        __l2t_tmp u32@
     end
 end
 
@@ -3296,7 +3296,7 @@ word __l2t_reap
     begin
         -1 __l2t_wstatus 1 0 syscall.wait4
         dup 0 <= if drop break end
-        __l2t_wstatus @ 4294967295 band
+        __l2t_wstatus u32@
         swap __l2t_by_pid dup if swap __l2t_complete else 2drop end
         1 +
     again

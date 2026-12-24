@@ -1,6 +1,5 @@
-# libl2's scalar-evaluation C API (l2_eval_ex, l2_eval) of the target's
-# shared library (support.sl's lib-so: build/libl2c.so, or l2s's
-# build/libl2s.so, which has the same API).  Each test builds a small L2
+# libl2's scalar-evaluation C API (l2_eval_ex, l2_eval) of the
+# shared library (support.sl's lib-so: build/libl2s.so).  Each test builds a small L2
 # program calling the API through extern, linked with that library, and
 # checks what it prints.
 #
@@ -31,7 +30,7 @@ word main
 " b @ bn @ str_cat "\n    0\nend\n" str_cat
         "api.sl" 2swap write-scratch
         with p pn in
-            l2c p @ pn @ cmd_arg "-o" cmd_arg "api" scratch-path cmd_arg
+            l2s p @ pn @ cmd_arg "-o" cmd_arg "api" scratch-path cmd_arg
             "-l" cmd_arg lib @ libn @ cmd_arg "--no-cache" cmd_arg run
             code 0 assert=
             code 0 != if err fail-test end

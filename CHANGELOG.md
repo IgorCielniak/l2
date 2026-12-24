@@ -56,6 +56,41 @@ l2c's said `(l2c)`).
   too. Without them a data stack overflow wrote over the handler's tables
   and the program's data below the stack before it faulted, and the report
   was garbage.
+- stdlib: `strlen` reads eight bytes at a time (about 9 times faster on a long string); `isatty` needs no
+  allocation (one system call); `term_goto` writes its escape sequence at once, `fmt.sl`'s padding in
+  one fill; the digit loops of bufio, fmt and bigint use `uint>buf`; `gen_pull` is a word over
+  `gen_next` (no second copy of its code); json.sl has no heap-parse branches (a parse is always in
+  an arena); the hand-written 32-bit reads (`open_pipe`, `socketpair`, `pty_open`, test.sl, l2prof)
+  use `u32@`.
+- stdlib: sma.sl finds a block by a hash table (`sfree` of 20000 blocks took 2.3 s, now a few
+  milliseconds); fixed: a freed block's entry stayed in the table and the last live one was
+  forgotten (the entries were copied the wrong way), and a resize of the table read its new size
+  from under its own arguments.
+- stdlib: regex.sl: back-references `\1` to `\9` (what a group matched; the match fails when the group
+  took no part in it; either case with REGEX_ICASE); one to a group not opened yet is an error.
+- stdlib: `da_foreach` and `strlist_foreach`, block words like `foreach` over a dynamic array and a
+  string list (the element, or addr and len, on top); `da_foreach NAME in ... end` names the index.
+- stdlib: the words that take a callback (`map`, `sort_by`, `sort_records`, `da_each`, `da_map`,
+  `da_filter`, `da_sort_by`, `dq_each`, `walk`, `gen_each`, `hm_each`, `iset_each`, `sset_each`,
+  `smap_each`, `sm_each`, `sm_new_cmp`, `strlist_each`, `once`, `le_set_completer`) take a quotation,
+  run with `qcall`: `q( name )`, a static block that is never freed, not `&name`.
+- stdlib: tls.sl's result codes (`TLS_WANT_READ`, `TLS_WANT_WRITE`, `TLS_ERROR_SSL`,
+  `TLS_ERROR_SYSCALL`, `TLS_ERROR`) are -2001 to -2005, not -1 to -6, which were errno numbers
+  (dns.sl's `DNS_E_` codes are -1001 to -1007).
+- stdlib: `sized_global`, `stack-effect` and `rstack-effect` reject a malformed number
+  (`12x`) with an error at the token; `meta-collect-until` and `-including` name the stop
+  lexeme at the end of the input; `br_read` keeps the error of a direct large read.
+- stdlib: `is_native_stack_addr?` counts the frames of the callers and the argument,
+  environment and program-path strings as on the stack, and with no stack limit
+  (`ulimit -s unlimited`) takes the range from the stack pointer up, not false.
+- stdlib: `getc` retries a read interrupted by a signal and returns -errno on an error (-1 is
+  only the end of the input); `write_buf`, `ewrite_buf`, `putc` and `puti` write all they are
+  given, retrying short writes and EINTR and waiting for the descriptor on EAGAIN.
+- stdlib: `alloc`, `realloc`, `halloc` and `hrealloc` no longer return a failure: when no
+  memory can be had they call the out-of-memory handler (`&word oom_handler!`, a word
+  `[*] -> [*]`) if one is set, try once more, then print `out of memory: N bytes in WORD` to
+  standard error and exit with status 1. `try_alloc` (address or -errno), `try_halloc`
+  (pointer or -12) and `try_hrealloc` (0 on failure, the old block kept) never end the program.
 - l2s: a `struct` field's width is honoured. `field NAME 1`, `2`, `4` or `8`,
   or `field NAME TYPE` with TYPE one of `i8 u8 i16 u16 i32 u32 i64 u64 ptr f32
   f64`: its `@` and `!` read and write that width (zero-extended, the signed

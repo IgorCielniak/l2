@@ -28,7 +28,7 @@
 #
 # Results: tls_handshake, tls_read and tls_write return a count (1 for a
 # finished handshake) or a negative code (TLS_WANT_READ, TLS_WANT_WRITE,
-# TLS_ERROR_SSL, TLS_ERROR_SYSCALL, TLS_ERROR); tls_read returns 0 when the
+# TLS_ERROR_SSL, TLS_ERROR_SYSCALL, TLS_ERROR: -2001 to -2005, no errno); tls_read returns 0 when the
 # peer closed the connection.  tls_verify_result tells why a certificate
 # was refused (an X509_V_ERR_ code: 18 self-signed, 19 self-signed in the
 # chain, 20 unknown issuer, 10 expired, 62 host name mismatch) and
@@ -43,11 +43,13 @@ import net.sl
 
 flags "-l libssl.so.3|libssl.so.4 -l libcrypto.so.3|libcrypto.so.4"
 
-const TLS_WANT_READ -2
-const TLS_WANT_WRITE -3
-const TLS_ERROR_SSL -1
-const TLS_ERROR_SYSCALL -5
-const TLS_ERROR -6
+# The codes are -2001 to -2005, clear of Linux's errno numbers (-1 to -133) and of dns.sl's
+# DNS_E_ codes (-1001 to -1007).
+const TLS_WANT_READ -2001
+const TLS_WANT_WRITE -2002
+const TLS_ERROR_SSL -2003
+const TLS_ERROR_SYSCALL -2004
+const TLS_ERROR -2005
 # room for tls_error_string and tls_peer_subject
 const TLS_TEXT_SIZE 256
 

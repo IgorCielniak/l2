@@ -1,5 +1,5 @@
 # The --sysv-wrappers flag of the compiler under test (support.sl's
-# l2c-path): compiling with `--artifact obj|static|shared --sysv-wrappers`
+# compiler-path): compiling with `--artifact obj|static|shared --sysv-wrappers`
 # emits System V ABI wrapper functions under the generated `l2_<word>`
 # names.  Each wrapper takes an argument count followed by its L2 stack
 # arguments:
@@ -276,11 +276,11 @@ end
 #compile [*, source, source_len, out, out_len, artifact, artifact_len, extra | extra_len] -> [*]
 # Compiles SOURCE to OUT (both in the scratch directory) as the artifact,
 # with the extra arguments, the build directory tmp (not the outputs':
-# l2c copies its NAME.o there to -o, and fails when -o is that file),
+# the compiler copies its NAME.o there to -o, and fails when -o is that file),
 # from the root, with the target's settings.
 word compile
     with s sn o on a an e en in
-        l2c s @ sn @ scratch-path cmd_arg "-o" cmd_arg o @ on @ scratch-path cmd_arg
+        l2s s @ sn @ scratch-path cmd_arg "-o" cmd_arg o @ on @ scratch-path cmd_arg
         "--artifact" cmd_arg a @ an @ cmd_arg "--temp-dir" cmd_arg "tmp" scratch-path cmd_arg
         e @ en @ args target-env run
     end

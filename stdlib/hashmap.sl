@@ -20,12 +20,9 @@
 
 import mem.sl
 import math.sl
+import quot.sl
 
 # ── Hash function ─────────────────────────────────────────────
-
-#__hm_hash [* | key] -> [* | hash]
-# Integer hash (math.sl's SplitMix64 finalizer)
-word __hm_hash mix64 end
 
 # ── Accessors ─────────────────────────────────────────────────
 
@@ -198,7 +195,7 @@ end
     jae .done
     cmp byte [r14 + rcx], 1
     jne .skip
-    mov rax, [rdi + rcx*8]  ; the key, hashed as __hm_hash does
+    mov rax, [rdi + rcx*8]  ; the key, hashed as math.sl's mix64 does
     push rdx
     push rcx
     mov rcx, rax
@@ -263,19 +260,20 @@ end
 # ── Public API ────────────────────────────────────────────────
 
 #hm_set [*, hm, key | val] -> [* | hm]
-# Insert or update a key-value pair. Returns the (possibly moved) hm.
+# Insert or update a key-value pair. Returns hm: the same address, as the header
+# stays where it is when the map grows.
 word hm_set
     >r >r   # r0 = val, r1 = key, stack: [* | hm]
     # Return stack: [... | val | key] (key on top, 0 rpick=key, 1 rpick=val)
 
     # Check load: count * 10 >= capacity * 7 → rehash; with the
-    # tombstones → rebuild at the same size
+    # tombstones → rebuild at the same size when they are most of it
+    # (the live entries under half), else double (a rebuild at the same
+    # size of a map this full would come again within a few inserts)
     dup hm_len 10 * over hm_cap 7 * >= if
         __hm_rehash
-    else
-        dup hm_len over 40 + @ + 10 * over hm_cap 7 * >= if
-            dup hm_cap __hm_resize
-        end
+    elif dup hm_len over 40 + @ + 10 * over hm_cap 7 * >= if
+        dup hm_len 2 * over hm_cap >= if __hm_rehash else dup hm_cap __hm_resize end
     end
 
     # Probe for key (r@ = key, top of return stack)
@@ -355,7 +353,7 @@ word hm_clear
 end
 
 #hm_each [*, hm | fn] -> [*]
-# Calls the word at fn with each live entry, in slot order: the key and
+# Calls the quotation fn with each live entry, in slot order: the key and
 # the value on top of the caller's stack, which fn takes (so it can
 # accumulate below them).  fn may delete entries but must not add any
 # (that can rehash the map).
@@ -365,7 +363,7 @@ word hm_each
             hm @ hm_flags i @ + c@ 1 == if
                 hm @ hm_keys i @ 8 * + @
                 hm @ hm_vals i @ 8 * + @
-                fn @ call
+                fn @ qcall
             end
             i i @ 1 + !
         end

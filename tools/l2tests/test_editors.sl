@@ -830,7 +830,7 @@ end
 word copy-tree
     2dup mkdir_p drop
     __copy_ton! __copy_to! __copy_fromn! __copy_from!
-    __copy_from @ __copy_fromn @ &__copy_visit walk drop
+    __copy_from @ __copy_fromn @ q( __copy_visit ) walk drop
 end
 
 #ts-dir [*] -> [*, addr | len]
@@ -867,6 +867,30 @@ test "tree-sitter test: the corpus"
     end
 end
 
+test "tree-sitter indents: elif and else are branches of the if block"
+    "tree-sitter-l2/queries/indents.scm" ed-path read-file
+    2dup "(if_block)" assert-contains
+    2dup "\"elif\"" assert-contains
+    "\"else\"" assert-contains
+end
+
+@timeout 900000
+test "tree-sitter parse: the sample's elif chains are one if block"
+    "tree-sitter" need
+    ts-dir
+    with d dn in
+        "sample.sl" sample write-scratch
+        with sp spn in
+            "tree-sitter" cmd_new "parse" cmd_arg sp @ spn @ cmd_arg d @ dn @ cmd_cwd 120000 cmd_timeout run
+            code 0 assert=
+            code 0 != if err fail-test end
+            out "ERROR" assert-not-contains
+            out "MISSING" assert-not-contains
+            out "elif_clause" assert-contains
+        end
+    end
+end
+
 global __sl_files
 
 #__sl_visit [*, path, path_len | type] -> [*]
@@ -892,7 +916,7 @@ word repository-sl-files
             with nm nmn in
                 nm @ nmn @ "build" streq nm @ nmn @ ".claude" streq or nm @ nmn @ ".git" streq or not if
                     nm @ nmn @ root-path
-                    2dup is_dir? if &__sl_visit walk drop else DT_REG __sl_visit end
+                    2dup is_dir? if q( __sl_visit ) walk drop else DT_REG __sl_visit end
                 end
             end
         end

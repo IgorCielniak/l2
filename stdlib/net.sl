@@ -337,7 +337,7 @@ word ipv6_format
     with a buf in
         a @ __v6_mapped? if
             buf @ "::ffff:" memcpy +
-            a @ 12 + @ 4294967295 band ntohl __put_ipv4
+            a @ 12 + u32@ ntohl __put_ipv4
         else
             a @ __v6_zero_run
             with bs bl in
@@ -394,7 +394,7 @@ word sockaddr_len sockaddr_family AF_INET6 == if 28 else 16 end end
 
 #sockaddr_ip4 [* | sa] -> [* | ip]
 # The IPv4 address of an AF_INET socket address (host byte order).
-word sockaddr_ip4 4 + @ 4294967295 band ntohl end
+word sockaddr_ip4 4 + u32@ ntohl end
 
 #sockaddr_ip6 [* | sa] -> [* | addr]
 # The address of the 16 bytes of an AF_INET6 socket address.
@@ -619,7 +619,7 @@ word socketpair
     0 with type fds in
         AF_UNIX type @ 0 fds syscall.socketpair
         dup 0 < if dup ret end
-        drop fds @ 4294967295 band fds @ 32 shr
+        drop fds u32@ fds 4 + u32@
     end
 end
 

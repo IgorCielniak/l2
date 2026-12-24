@@ -36,10 +36,10 @@ word main
             16 alloc
             with buf in
                 conn @ buf @ 16 syscall.read
-                buf @ swap write_buf cr
+                buf @ swap puts
                 conn @ "pong" write_all drop
                 client @ buf @ 16 syscall.read
-                buf @ swap write_buf cr
+                buf @ swap puts
                 buf @ 16 free
             end
             # writing to a peer that closed: -EPIPE, not SIGPIPE

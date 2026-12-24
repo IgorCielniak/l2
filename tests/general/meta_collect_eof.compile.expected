@@ -1,0 +1,9 @@
+error[ct-parser-error-raised]: end of input before the stop lexeme 'stopper'
+  --> meta_collect_eof.sl:9:1
+    |
+  9 | collect 1 2 3
+    | ^^^^^^^
+    | = note: compile-time stack: collect -> meta-collect-until -> meta-consume-until-stop -> ct-parser-error
+    | = note: raised by compile-time code at: stdlib/meta.sl:162:80
+
+1 error(s) emitted

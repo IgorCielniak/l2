@@ -487,6 +487,57 @@ x
 " assert-str=
 end
 
+test "grapheme clusters: width, cells, wrapping and the line editor"
+    "word main
+    \"é\" tui_width puti 32 putc \"👩‍👩‍👧\" tui_width puti 32 putc \"🇵🇱\" tui_width puti 32 putc \"❤️\" tui_width puti 32 putc
+    \"aéb\" tui_width puti 32 putc \"🇵🇱🇵🇱\" tui_width puti cr
+    \"ééé\" 2 tui_fit puti drop 32 putc \"👩‍👩‍👧👩‍👩‍👧\" 3 tui_fit puti drop cr
+    2 12 tui_screen_new
+    with scr in
+        scr @ 0 0 \"aé👩‍👩‍👧🇵🇱❤️z\" 0 tui_put puti cr
+        scr @ 0 1 tui_cell drop puti 32 putc scr @ 0 1 tui_cell_text write_buf 32 putc scr @ 0 1 tui_cell_text nip puti cr
+        scr @ 0 2 tui_cell_text nip puti 32 putc scr @ 0 3 tui_cell drop puti 32 putc scr @ 0 4 tui_cell_text nip puti cr
+        scr @ 0 0 12 TUI_BOLD tui_attr_range
+        scr @ 0 1 tui_cell nip TUI_BOLD == puti cr
+        scr @ 1 3 \"ééé\" 0 6 tui_put_pad drop
+        scr @ tui_text write_buf
+        scr @ 0 0 \"👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧\" 0 5 tui_put_clip puti cr
+    end
+    \"x👩‍👩‍👧y🇵🇱\" 6 tui_wrap
+    with rows in rows @ da_len puti cr end
+    tui_input_new
+    with inp in
+        inp @ \"aé👩‍👩‍👧🇵🇱❤️\" tui_input_set
+        inp @ tui_input_cursor puti cr
+        inp @ TUI_KEY_LEFT tui_input_key drop inp @ tui_input_cursor puti cr
+        inp @ TUI_KEY_LEFT tui_input_key drop inp @ tui_input_cursor puti cr
+        inp @ TUI_KEY_BACKSPACE tui_input_key drop inp @ tui_input_text nip puti 32 putc inp @ tui_input_cursor puti cr
+        inp @ TUI_KEY_RIGHT tui_input_key drop inp @ tui_input_cursor puti cr
+        inp @ TUI_KEY_BACKSPACE tui_input_key drop inp @ tui_input_text nip puti 32 putc inp @ tui_input_cursor puti cr
+        inp @ tui_input_free
+    end
+    0
+end
+" tui-prog
+    out "1 2 2 2 3 4
+6 18
+9
+101 é 3
+18 0 8
+1
+aé👩‍👩‍👧🇵🇱❤️z
+   ééé
+4
+3
+36
+30
+22
+18 4
+12
+10 4
+" assert-str=
+end
+
 test "keys from an event loop (libs/tui_ev.sl)"
     "import " "libs/tui_ev.sl" root-path str_cat "
 import gvars.sl
@@ -711,8 +762,24 @@ test "l2docs: the split screen, the themes, the position"
     "--theme none" l2docs ok
     "--theme light --screen 10x100 --keys j" l2docs ok
     out "L2 docs" assert-contains
+    "--theme 16 --screen 10x100 --keys j" l2docs ok
+    out "L2 docs" assert-contains
     "--theme purple" l2docs
-    code 0 assert!= err "--theme takes dark, light or none" assert-contains
+    code 0 assert!= err "--theme takes dark, light, 16 or none" assert-contains
+end
+
+test "l2docs: --effect lists the words of an effect's shape"
+    # (names ignored, * the rest, spaces free: the same inputs and outputs)
+    __tui_l2docs "l2docs" _sup_tool dup strlen cmd_new "--root" cmd_arg root cmd_arg
+    "--effect" cmd_arg "[*,   a | b] -> [* |   c]" cmd_arg "--list" cmd_arg root cmd_cwd run
+    code 0 assert=
+    out "\n+ " assert-contains
+    out "\nswap " assert-not-contains
+    out "\nstrlen " assert-not-contains
+    "--effect [*|a,b]->[*|c] --list" l2docs ok
+    out "\n+ " assert-contains
+    "--effect nonsense" l2docs
+    code 0 assert!= err "--effect takes a stack effect" assert-contains
 end
 
 test "l2docs: navigation (files, marks, go to, the references' links)"

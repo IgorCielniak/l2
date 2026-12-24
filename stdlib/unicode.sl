@@ -30,6 +30,7 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 import unicode_tables.sl
+import quot.sl
 
 # The property cell's fields (see tools/gen_unicode.sl).
 const GCB_OTHER 0
@@ -280,13 +281,13 @@ end
 # ---------------------------------------------------------------------------
 
 #__utf8_map [*, addr, len | fn] -> [*, addr | len]
-# A new string of each code point mapped by the word ([* | cp] -> [* | cp]).
+# A new string of each code point mapped by the quotation ([* | cp] -> [* | cp]).
 word __utf8_map
     with s n f in
         n @ 8 + strbuf_new
         s @ n @
         while dup 0 > do
-            utf8_next f @ call
+            utf8_next f @ qcall
             >r rot r> strbuf_append_utf8 -rot
         end
         2drop strbuf_detach
@@ -296,16 +297,16 @@ end
 #utf8_upper [*, addr | len] -> [*, addr | len]
 # A copy of the string in upper case (simple mappings; free it with
 # str_free).
-word utf8_upper &uc_upper __utf8_map end
+word utf8_upper q( uc_upper ) __utf8_map end
 
 #utf8_lower [*, addr | len] -> [*, addr | len]
 # A copy of the string in lower case (simple mappings; free it with
 # str_free).
-word utf8_lower &uc_lower __utf8_map end
+word utf8_lower q( uc_lower ) __utf8_map end
 
 #utf8_fold [*, addr | len] -> [*, addr | len]
 # A copy of the string case folded (free it with str_free).
-word utf8_fold &uc_fold __utf8_map end
+word utf8_fold q( uc_fold ) __utf8_map end
 
 #utf8_eq_ci [*, a, alen, b | blen] -> [* | flag]
 # 1 when the strings are equal after simple case folding.

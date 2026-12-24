@@ -146,9 +146,9 @@ word sched_main_ret 32 + @ end
 # when it is full.
 word sched_max_tasks 40 + @ end
 
-#sched_task@ [*, sched | i] -> [* | task]
+#sched_task [*, sched | i] -> [* | task]
 # Task i; i is not checked against sched_task_count.
-word sched_task@ 8 * swap sched_tasks_ptr + @ end
+word sched_task 8 * swap sched_tasks_ptr + @ end
 
 # ── The running scheduler (one at a time) ────────────────────
 
@@ -171,7 +171,7 @@ word sched_current __async_sched_ptr end
 #current_task [*] -> [* | task]
 # The task the running scheduler is running now (call it from a task).
 word current_task
-    __async_sched_ptr dup sched_current_idx sched_task@
+    __async_sched_ptr dup sched_current_idx sched_task
 end
 
 # ── Task creation ─────────────────────────────────────────────
@@ -235,7 +235,7 @@ word sched_free
     dup sched_task_count
     0
     while 2dup > do
-        2 pick over sched_task@ task_free
+        2 pick over sched_task task_free
         1 +
     end
     2drop
@@ -271,7 +271,7 @@ word sched_add
     with sched task in
         -1
         0 while dup sched @ sched_task_count < do
-            sched @ over sched_task@ task_status TASK_DONE == if
+            sched @ over sched_task task_status TASK_DONE == if
                 nip sched @ sched_task_count        # found = i; ends the loop
             else
                 1 +
@@ -279,7 +279,7 @@ word sched_add
         end
         drop
         dup 0 >= if
-            sched @ over sched_task@ task_free
+            sched @ over sched_task task_free
             8 * sched @ sched_tasks_ptr + task @ !
         else
             drop
@@ -440,7 +440,7 @@ word _sched_any
     with sched status in
         0
         0 while dup sched @ sched_task_count < do
-            sched @ over sched_task@ task_status status @ == if
+            sched @ over sched_task task_status status @ == if
                 nip 1 swap
             end
             1 +
@@ -465,7 +465,7 @@ word __sched_poll
         # Gather a pollfd (fd, events) for each waiting task.
         0
         0 while dup sched @ sched_task_count < do
-            sched @ over sched_task@
+            sched @ over sched_task
             dup task_status TASK_WAITING == if
                 dup 56 + @ swap 64 + @ 32 shl bor
                 2 pick 8 * sched @ 56 + @ + swap !
@@ -484,7 +484,7 @@ word __sched_poll
                 0 while dup n @ < do
                     dup 8 * sched @ 56 + @ + @ 48 shr 65535 band
                     0 != if
-                        sched @ over 8 * sched @ 64 + @ + @ sched_task@
+                        sched @ over 8 * sched @ 64 + @ + @ sched_task
                         TASK_READY !
                     end
                     1 +
@@ -502,7 +502,7 @@ end
 word _sched_round
     0
     while 2dup swap sched_task_count < do
-        2dup sched_task@ dup task_status TASK_READY == if
+        2dup sched_task dup task_status TASK_READY == if
             >r 2dup sched_set_current_idx r> __async_resume
         else
             drop

@@ -1,5 +1,5 @@
 # The compiler's own assembler (--backend native) against NASM, for the
-# compiler under test (support.sl's l2c-path):
+# compiler under test (support.sl's compiler-path):
 #
 # * Executables: each test program's executable, as the own assembler and
 #   ELF writer lay it out, has the .text NASM makes of the program's
@@ -110,7 +110,7 @@ word rel root "/" str_cat strip_prefix drop end
 # code, out and err give what it did.
 word build
     with s sn f fn o on t tn in
-        l2c target-env s @ sn @ cmd_arg "--no-cache" cmd_arg f @ fn @ args
+        l2s target-env s @ sn @ cmd_arg "--no-cache" cmd_arg f @ fn @ args
         "-o" cmd_arg o @ on @ cmd_arg "--temp-dir" cmd_arg t @ tn @ cmd_arg run
     end
 end
@@ -343,7 +343,7 @@ end
 # The program's assembly (--emit-asm), or "" when it does not compile.
 word emit-asm
     with s sn t tn in
-        l2c target-env s @ sn @ cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg
+        l2s target-env s @ sn @ cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg
         t @ tn @ "p.asm" path_join cmd_arg run
         code 0 != if "" ret end
         t @ tn @ "p.asm" path_join file_read not if 2drop "" end
@@ -646,21 +646,21 @@ word need-nasm "nasm" have? not if "nasm is not installed" skip-test end end
 
 @timeout 1800000
 test-each "objects are nasm's" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
-    l2c-path "the compiler under test" require
+    compiler-path "the compiler under test" require
     need-nasm require-nasm-reference
     &compare-object check-programs
 end
 
 @timeout 1800000
 test-each "text is nasm's" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
-    l2c-path "the compiler under test" require
+    compiler-path "the compiler under test" require
     need-nasm require-nasm-reference
     &compare-exe check-programs
 end
 
 @timeout 600000
 test "random instructions"
-    l2c-path "the compiler under test" require
+    compiler-path "the compiler under test" require
     need-nasm
     "L2_OWN_ASM_SEED" 1 env-int "L2_OWN_ASM_COUNT" 3000 env-int random-instructions
     scratch compare-instructions
@@ -679,7 +679,7 @@ word native-build
     with s sn f fn in
         "n.sl" s @ sn @ write-scratch
         with p pn in
-            l2c target-env p @ pn @ cmd_arg "--no-cache --backend native --no-stack-check" args
+            l2s target-env p @ pn @ cmd_arg "--no-cache --backend native --no-stack-check" args
             f @ fn @ args "-o" cmd_arg "n" scratch-path cmd_arg "--temp-dir" cmd_arg scratch cmd_arg run
         end
     end
@@ -717,19 +717,19 @@ word value-program
 end
 
 test "xchg eax, eax zero-extends (not 90, a nop)"
-    l2c-path "the compiler under test" require
+    compiler-path "the compiler under test" require
     "import stdlib.sl\n:asm zz {\n    mov rax, -1\n    xchg eax, eax\n    sub r12, 8\n    mov [r12], rax\n}\n;\nword main zz puti cr 0 end\n"
     native-run "4294967295\n" assert-str=
 end
 
 test "a label defined again where it is: taken, as nasm takes it"
-    l2c-path "the compiler under test" require
+    compiler-path "the compiler under test" require
     "import stdlib.sl\n:asm zz {\n    jmp foo\nfoo:\nbar:\nfoo:\n    mov rax, 7\n    sub r12, 8\n    mov [r12], rax\n}\n;\nword main zz puti cr 0 end\n"
     native-run "7\n" assert-str=
 end
 
 test "a label defined again elsewhere: left to nasm, which refuses it"
-    l2c-path "the compiler under test" require
+    compiler-path "the compiler under test" require
     need-nasm
     "import stdlib.sl\n:asm zz {\nfoo:\n    nop\nfoo:\n    ret\n}\n;\nword main zz 0 end\n"
     "--no-asm-opt" native-build
@@ -738,7 +738,7 @@ test "a label defined again elsewhere: left to nasm, which refuses it"
 end
 
 test "expressions: precedence, %define from its line on, escapes in `...` constants"
-    l2c-path "the compiler under test" require
+    compiler-path "the compiler under test" require
     strlist_new
     "%define ZV 1" strlist_push "ZV" strlist_push "%define ZV 2" strlist_push "ZV" strlist_push
     "2*-3" strlist_push "1<<2+1" strlist_push "1<<2*3" strlist_push "1 << 3 << 2" strlist_push
@@ -772,7 +772,7 @@ word data-program
 end
 
 test "data: escapes in `...` strings, dw/dd/dq strings padded, align's fill"
-    l2c-path "the compiler under test" require
+    compiler-path "the compiler under test" require
     data-program native-run
     # (\101 \x7 g \x \u00e9 \U0001F600 \400 \777 \8 \e \? 0; 'abcde' 0 0 0;
     # `abc` 0; 'ab' and six 0; a ` ; b 0; seven 0xee; 1, three 0x90; 2,
@@ -794,14 +794,14 @@ word text-program
 end
 
 test "code: [rel NUMBER] is absolute, align's fill, alignb's zeros"
-    l2c-path "the compiler under test" require
+    compiler-path "the compiler under test" require
     text-program native-run
     "40 72 139 4 37 0 16 0 0 204 204 204 204 204 204 204 204 85 144 144 144 144 144 144 144 102 65 65 65 65 65 65 65 119 0 0 0 0 0 0 0 "
     " " "\n" replace assert-str=
 end
 
 test "compile-time .data at its alignment"
-    l2c-path "the compiler under test" require
+    compiler-path "the compiler under test" require
     # (data used at compile time before, so the later .data starts where
     # 16-alignment puts it)
     "import stdlib.sl\nword __d1\n    \"zc_x: db 1, 2, 3\" ct-output-append-data\nend\nimmediate compile-only\n__d1\n"
@@ -826,7 +826,7 @@ word reloc-program
 end
 
 test "an imm32 of a 32-bit operation: R_X86_64_32"
-    l2c-path "the compiler under test" require
+    compiler-path "the compiler under test" require
     reloc-program "--artifact obj --no-dce" native-build
     code 0 assert=
     fell-back "" assert-str=
@@ -858,7 +858,7 @@ word dollar-program
 end
 
 test "$ is its line's position, [abs LABEL] absolute under default rel"
-    l2c-path "the compiler under test" require
+    compiler-path "the compiler under test" require
     # (zd_b - zd_a; mov rax, [abs zd_a]'s first bytes 48 8b 04 25, no
     # rip-relative form; zd_a holds its own address; mov rax, $ and lea
     # rax, [rel $] give the instruction's own address)
@@ -867,7 +867,7 @@ end
 
 @timeout 600000
 test "strings, alignments, relocations, $: objects as nasm's"
-    l2c-path "the compiler under test" require
+    compiler-path "the compiler under test" require
     need-nasm require-nasm-reference
     "data.sl" data-program write-scratch "data" scratch-path 2dup mkdir_p drop compare-object
     CMP_OK assert= "" assert-str=
@@ -902,13 +902,13 @@ test-each "an instruction NASM refuses, without nasm: the reason"
     ( "jmp $$" "$$ (its section's start) in jmp $$" )
     ( "times 2 dq $" "$ in times (each repeat its own position): times 2 dq $" )
     with ins insn why whyn in
-        l2c-path "the compiler under test" require
+        compiler-path "the compiler under test" require
         "n.sl" "import stdlib.sl\n:asm zz {\n    " ins @ insn @ str_cat "\n}\n;\nword main zz 0 end\n" str_cat
         write-scratch
         with p pn in
             # (PATH without nasm, as on a machine that has none; the build
             # stops before it would run anything else)
-            l2c target-env p @ pn @ cmd_arg "--no-cache --no-stack-check -o" args "n" scratch-path cmd_arg
+            l2s target-env p @ pn @ cmd_arg "--no-cache --no-stack-check -o" args "n" scratch-path cmd_arg
             "--temp-dir" cmd_arg scratch cmd_arg "PATH" scratch cmd_env run
         end
         code 1 assert=

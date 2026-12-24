@@ -1,4 +1,4 @@
-# The runtime checks, in the compiler under test (support.sl's l2c-path)
+# The runtime checks, in the compiler under test (support.sl's compiler-path)
 # and with the nasm and native backends: --crash-handler names the signal,
 # the word and its callers; --stack-guard turns a stack overflow into a
 # crash it can name; --check-dstack stops a word whose data stack lacks the
@@ -47,7 +47,7 @@ word build
         with s sn in
             n @ nn @ scratch-path
             with e en in
-                l2c s @ sn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg f @ fn @ args run
+                l2s s @ sn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg f @ fn @ args run
                 "compiling with '" f @ fn @ str_cat "'" str_cat ok
                 e @ en @
             end
@@ -103,7 +103,7 @@ test "--stack-size"
     err "data stack overflow" assert-contains
     "big" "--stack-size 1048576" build "a b c d e" run-with
     rc 0 assert=
-    l2c "crash.sl" scratch-path cmd_arg "--no-artifact --stack-size 100" args run
+    l2s "crash.sl" scratch-path cmd_arg "--no-artifact --stack-size 100" args run
     code 0 assert!=
     err "multiple of 16" assert-contains
 end
@@ -126,7 +126,7 @@ word main argc 1 - &worker swap thread_spawn thread_join drop 0 end
     with s sn in
         "t" scratch-path
         with e en in
-            l2c s @ sn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache --crash-handler --stack-guard" args run
+            l2s s @ sn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache --crash-handler --stack-guard" args run
             "compiling t.sl" ok
             e @ en @ "a" run-with
             rc 136 assert=
@@ -156,17 +156,17 @@ test-each "a library" ( "shared" ) ( "static" ) ( "obj" )
             "--check-dstack" "--debug"
             2 for
                 with f fn in
-                    l2c s @ sn @ cmd_arg "--artifact" cmd_arg a @ an @ cmd_arg
+                    l2s s @ sn @ cmd_arg "--artifact" cmd_arg a @ an @ cmd_arg
                     "-o" cmd_arg "out" scratch-path cmd_arg "--no-cache" cmd_arg f @ fn @ cmd_arg run
                     f @ fn @ ok
                 end
             end
-            l2c s @ sn @ cmd_arg "--artifact" cmd_arg a @ an @ cmd_arg
+            l2s s @ sn @ cmd_arg "--artifact" cmd_arg a @ an @ cmd_arg
             "-o" cmd_arg "out" scratch-path cmd_arg "--no-cache --coverage" args run
             code 0 assert!=
             err "--coverage requires --artifact exe" assert-contains
             a @ an @ "shared" streq if
-                l2c s @ sn @ cmd_arg "--artifact" cmd_arg a @ an @ cmd_arg
+                l2s s @ sn @ cmd_arg "--artifact" cmd_arg a @ an @ cmd_arg
                 "--check-dstack --no-cache --emit-asm -o" args "out.asm" scratch-path cmd_arg run
                 "--emit-asm" ok
                 "out.asm" read-scratch "__l2_dstack_fail:" assert-contains

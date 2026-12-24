@@ -81,7 +81,7 @@ word reader_tests
     with r buf in
         r @ buf @ 8 read_exact
         dup puti cr
-        buf @ swap write_buf cr
+        buf @ swap puts
         buf @ 8 free
         r @
     end

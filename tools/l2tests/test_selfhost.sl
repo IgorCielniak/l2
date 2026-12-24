@@ -4,7 +4,7 @@
 # integers, strings; source on stdin) and selfhost/l2s.sl (the whole
 # language; the source file named):
 #
-# * stage 0 (built by the compiler under test, support.sl's l2c-path:
+# * stage 0 (built by the compiler under test, support.sl's compiler-path:
 #   selfhost/l2s unless L2C names another, with its own assembler)
 #   compiles the compiler to stage 1, stage 1 compiles it again, and the
 #   two assembly texts are the same;
@@ -144,9 +144,9 @@ word shell
     end
 end
 
-#q [*, addr | len] -> [*, addr | len]
+#shq [*, addr | len] -> [*, addr | len]
 # The text quoted for sh.
-word q shell_quote end
+word shq shell_quote end
 
 #line-list [*, addr | len] -> [* | sl]
 # The text's lines (as Python's splitlines: no empty last line).
@@ -210,14 +210,14 @@ global g_l2s_failn
 
 #tools-ok? [*] -> [* | flag]
 # Whether the compiler under test, nasm and ld are there.
-word tools-ok? l2c-path exists? "nasm" have? and "ld" have? and end
+word tools-ok? compiler-path exists? "nasm" have? and "ld" have? and end
 
 #need-tools [*] -> [*]
 # Skips the test without the compiler under test (fails it instead under
 # L2_REQUIRE_TARGET=1, as support.sl's require does), and without nasm or
 # ld (whatever L2_REQUIRE_TARGET says: they are not the target).
 word need-tools
-    l2c-path "the compiler under test (L2C, or ./build.sh)" require
+    compiler-path "the compiler under test (L2C, or ./build.sh)" require
     "nasm" have? "ld" have? and not if "needs nasm and ld" skip-test end
 end
 
@@ -304,10 +304,10 @@ word bootstrap
         d @ dn @ mkdir_p drop
         s @ sn @ root-path
         with src srcn in
-            root l2c-path cmd-in src @ srcn @ cmd_arg "--no-cache" cmd_arg "--backend" cmd_arg "native" cmd_arg
+            root compiler-path cmd-in src @ srcn @ cmd_arg "--no-cache" cmd_arg "--backend" cmd_arg "native" cmd_arg
             "-o" cmd_arg d @ dn @ "stage0" path_join cmd_arg
             "--temp-dir" cmd_arg d @ dn @ "tmp_stage0" path_join cmd_arg run
-            code if l2c-path " " str_cat s @ sn @ str_cat " failed:\n" str_cat err str_cat ret end
+            code if compiler-path " " str_cat s @ sn @ str_cat " failed:\n" str_cat err str_cat ret end
             d @ dn @ "stage0" path_join src @ srcn @ bp @ compile-file
             code if "stage 0 failed on " s @ sn @ str_cat ":\n" str_cat err str_cat ret end
             d @ dn @ "stage1.asm" path_join out file_write drop
@@ -396,9 +396,9 @@ word boot-asm "stage1.asm" path_join read-at end
 # when it fails.
 word build-with
     with s sn o on f fn in
-        root l2c-path cmd-in s @ sn @ cmd_arg "--no-cache" cmd_arg f @ fn @ args
+        root compiler-path cmd-in s @ sn @ cmd_arg "--no-cache" cmd_arg f @ fn @ args
         "-o" cmd_arg o @ on @ cmd_arg "--temp-dir" cmd_arg o @ on @ "_tmp" str_cat cmd_arg run
-        code if l2c-path " " str_cat s @ sn @ str_cat " failed:\n" str_cat err str_cat fail-test end
+        code if compiler-path " " str_cat s @ sn @ str_cat " failed:\n" str_cat err str_cat fail-test end
     end
 end
 
@@ -759,7 +759,7 @@ word files-under
     with d dn x xn in
         strlist_new g_walk_sl!
         g_walk_sfx x @ ! g_walk_sfxn xn @ !
-        d @ dn @ root-path &__collect walk drop
+        d @ dn @ root-path q( __collect ) walk drop
         g_walk_sl @ strlist_sort
     end
 end
@@ -1771,7 +1771,7 @@ end
 # root's stdlib beside it: the stdlib l2s's --docs and the REPL's :doc
 # read.
 word beside-stdlib
-    scratch "cp " s1 q str_cat " l2s && ln -s " str_cat "stdlib" root-path q str_cat " stdlib" str_cat shell
+    scratch "cp " s1 shq str_cat " l2s && ln -s " str_cat "stdlib" root-path shq str_cat " stdlib" str_cat shell
 end
 
 # --docs (the whole stdlib's listing: its summary, brief), a query and a

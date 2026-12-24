@@ -6,21 +6,21 @@ const TCGETS 0x5401
 #isatty [* | fd] -> [* | flag]
 # 1 when fd refers to a terminal, otherwise 0 (also for a closed or invalid
 # fd, as libc's isatty).
-word isatty
-    >r                           # save fd
-
-    60 alloc                     # push addr
-    r@ TCGETS 2 pick 3 16 syscall    # ioctl(fd, TCGETS, addr): addr result
-
-    # Free buffer
-    swap 60 free                 # free(addr, size)
-
-    # TCGETS succeeds (returns 0) only on a terminal; any error
-    # (-ENOTTY, -EBADF, ...) means "not a terminal".
-    0 ==
-
-    rdrop
-end
+# (a 64-byte buffer on the native stack for the termios the call fills)
+:asm isatty {
+    sub rsp, 64
+    mov rdi, [r12]
+    mov esi, 0x5401
+    mov rdx, rsp
+    mov eax, 16
+    syscall
+    add rsp, 64
+    xor ecx, ecx
+    test rax, rax
+    sete cl
+    mov [r12], rcx
+}
+;
 
 #term_raw_on [*, orig | work] -> [*]
 # Saves the terminal settings of stdin in `orig` (64 bytes) and switches it

@@ -19,6 +19,8 @@
 
 import stdlib.sl
 import hma.sl
+import arr.sl
+import quot.sl
 
 #pq_new [*] -> [* | pq]
 # A new, empty queue with room for 8 entries (it grows as needed); free
@@ -173,6 +175,27 @@ word pq_pop
         q @ pq_len 0 > if
             q @ 0 __pq_entry q @ q @ pq_len __pq_entry __pq_swap_entries
             q @ 0 __pq_sift_down
+        end
+    end
+end
+
+#pq_clear [* | pq] -> [* | pq]
+# Removes every entry (the capacity stays); the insertion numbers start
+# again, so the order of equal priorities is that of the pushes after it.
+word pq_clear
+    dup 8 + 0 !
+    dup 24 + 0 !
+end
+
+#pq_each [*, pq | fn] -> [*]
+# Calls the quotation fn (q( word )) with each entry's priority and value on top
+# of the caller's stack ([* | priority, value] -> [*]), in no particular
+# order (the heap's), leaving the queue as it is: fn must not push, pop or
+# clear it.
+word pq_each
+    with q fn in
+        q @ pq_len upto
+            q @ swap __pq_entry dup __pq_prio@ swap __pq_value@ fn @ qcall
         end
     end
 end

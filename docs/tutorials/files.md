@@ -21,7 +21,7 @@ import errno.sl
 import strbuf.sl
 
 word main
-  "/tmp/l2-files-1" let path:str in
+  "/tmp/files-" temp_file close ignore let path:str in
     path "one\ntwo\n" file_write puti cr       # the bytes written, or a negative errno
     path "three\n" file_append ignore
     path file_read if
@@ -32,6 +32,7 @@ word main
     path file_size puti " bytes" puts
     path unlink ignore
     path exists? puti cr
+    path str_free
   end
   0
 end
@@ -45,6 +46,9 @@ three
 14 bytes
 0
 ```
+
+`temp_file` makes a new, empty file: the text you give it and a few random characters are its name. It
+leaves the path, a new string, and the open file, which is closed here at once.
 
 | Word | Effect |
 |---|---|
@@ -87,10 +91,13 @@ word count-lines
 end
 
 word main
-  "/tmp/l2-files-2" "one\ntwo\nthree" file_write ignore
-  "/tmp/l2-files-2" count-lines puti cr
-  "/tmp/l2-files-2" unlink ignore
-  "/tmp/l2-files-2" count-lines ENOENT neg == puti cr
+  "/tmp/files-" temp_file close ignore let path:str in
+    path "one\ntwo\nthree" file_write ignore
+    path count-lines puti cr
+    path unlink ignore
+    path count-lines ENOENT neg == puti cr
+    path str_free
+  end
   0
 end
 ```

@@ -453,14 +453,17 @@ end
 
 word main
   5 retry puti cr
-  "/tmp/l2-errors-2" "1\n2\n39\n" file_write ignore
-  "/tmp/l2-errors-2" show-sum
-  "/tmp/l2-errors-2" "1\ntwo\n" file_write ignore
-  halloc_count
-  "/tmp/l2-errors-2" show-sum
-  halloc_count swap - puti " blocks leaked" puts
-  "/tmp/l2-errors-2" unlink ignore
-  "/tmp/l2-errors-2" show-sum
+  "/tmp/errors-" temp_file close ignore let path:str in
+    path "1\n2\n39\n" file_write ignore
+    path show-sum
+    path "1\ntwo\n" file_write ignore
+    halloc_count
+    path show-sum
+    halloc_count swap - puti " blocks leaked" puts
+    path unlink ignore
+    path show-sum
+    path str_free
+  end
   0
 end
 ```

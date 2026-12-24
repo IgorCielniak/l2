@@ -5,7 +5,7 @@
 # L2, kept in the C-like shape it was first translated in from the retired
 # l2c; selfhost/l2s_ssa.sl gives it its C world.
 
-# -- the globals (9000 bytes)
+# -- the globals (9040 bytes)
 inline word emit_inline_ops cglob @ 0 + end
 inline word emit_tail_calls cglob @ 8 + end
 inline word emit_no_string_dedup cglob @ 16 + end
@@ -77,6 +77,14 @@ inline word ir_match_string__cmp cglob @ 5704 + end
 inline word ir_build_ops__mmap_args cglob @ 5840 + end
 inline word ir_move_up_ok__stamp cglob @ 5888 + end
 inline word ir_edge_copy__ret cglob @ 5896 + end
+# (the value numbering's hash of its table: each chain's last key, each
+# key's one before it and its hash, the mask of the chains)
+inline word g_ir_gvn_heads cglob @ 9000 + end
+inline word g_ir_gvn_links cglob @ 9008 + end
+inline word g_ir_gvn_mask cglob @ 9016 + end
+# (L2_IR_OFF, read once: 1 when read, and its value)
+inline word g_ir_off_read cglob @ 9024 + end
+inline word g_ir_off cglob @ 9032 + end
 inline word ir_reg_name_bit__regs cglob @ 5928 + end
 inline word ir_asm_text_clobbers__plain cglob @ 6408 + end
 inline word ir_asm_text_clobbers__implicit cglob @ 6824 + end
@@ -145,7 +153,7 @@ inline word Definition.fx 88 end
 inline word Definition.gotos 152 end
 inline word Definition.l2s_entry 176 end
 inline word Definition.l2s_refused 184 end
-inline word AsmDefinition.size 240 end
+inline word AsmDefinition.size 256 end
 inline word AsmDefinition.name 0 end
 inline word AsmDefinition.body 8 end
 inline word AsmDefinition.immediate 16 end
@@ -169,6 +177,8 @@ inline word AsmDefinition.rasm_in 208 end
 inline word AsmDefinition.rasm_out 216 end
 inline word AsmDefinition.rasm 224 end
 inline word AsmDefinition.l2s_entry 232 end
+inline word AsmDefinition.twice_body 240 end
+inline word AsmDefinition.twice 248 end
 inline word StackEffect.size 64 end
 inline word StackEffect.comment 0 end
 inline word StackEffect.exact 8 end
@@ -222,7 +232,7 @@ inline word Fx.net 8 end
 inline word Fx.needs 16 end
 
 word cglob-init
-    cglob 9000 halloc dup 9000 0 fill-bytes !
+    cglob 9040 halloc dup 9040 0 fill-bytes !
     sc_bodies "mov rax, [r12]\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 16 + "add r12, 8" drop ! sc_bodies 24 + 1 ! sc_bodies 32 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov [r12], rbx\nmov [r12 + 8], rax" drop ! sc_bodies 40 + 2 ! sc_bodies 48 + "mov rax, [r12 + 8]\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 56 + 3 ! sc_bodies 64 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\nmov [r12], rcx\nmov [r12 + 8], rax\nmov [r12 + 16], rbx" drop ! sc_bodies 72 + 4 ! sc_bodies 80 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\nmov [r12], rbx\nmov [r12 + 8], rcx\nmov [r12 + 16], rax" drop ! sc_bodies 88 + 5 ! sc_bodies 96 + "mov rax, [r12]\nadd r12, 8\nmov [r12], rax" drop ! sc_bodies 104 + 6 ! sc_bodies 112 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nsub r12, 8\nmov [r12], rax\nmov [r12 + 8], rbx\nmov [r12 + 16], rax" drop ! sc_bodies 120 + 7 ! sc_bodies 128 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nsub r12, 8\nmov [r12], rbx\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 136 + 8 ! sc_bodies 144 + "add r12, 16" drop ! sc_bodies 152 + 9 ! sc_bodies 160 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\nmov rdx, [r12 + 24]\nmov [r12], rcx\nmov [r12 + 8], rdx\nmov [r12 + 16], rax\nmov [r12 + 24], rbx" drop ! sc_bodies 168 + 10 ! sc_bodies 176 + "mov rax, [r12 + 16]\nmov rbx, [r12 + 24]\nsub r12, 8\nmov [r12], rbx\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 184 + 11 ! sc_bodies 192 + "mov rax, [r12]\nadd r12, 8\nadd qword [r12], rax" drop ! sc_bodies 200 + 12 ! sc_bodies 208 + "mov rax, [r12]\nadd r12, 8\nsub qword [r12], rax" drop ! sc_bodies 216 + 13 ! sc_bodies 224 + "mov rax, [r12]\nadd r12, 8\nimul qword [r12]\nmov [r12], rax" drop ! sc_bodies 232 + 14 ! sc_bodies 240 + "mov rax, [r12]\nadd r12, 8\nand qword [r12], rax" drop ! sc_bodies 248 + 15 ! sc_bodies 256 + "mov rax, [r12]\nadd r12, 8\nor qword [r12], rax" drop ! sc_bodies 264 + 16 ! sc_bodies 272 + "mov rax, [r12]\nadd r12, 8\nxor qword [r12], rax" drop ! sc_bodies 280 + 17 ! sc_bodies 288 + "mov rcx, [r12]\nadd r12, 8\nshl qword [r12], cl" drop ! sc_bodies 296 + 18 ! sc_bodies 304 + "mov rcx, [r12]\nadd r12, 8\nsal qword [r12], cl" drop ! sc_bodies 312 + 18 ! sc_bodies 320 + "mov rcx, [r12]\nadd r12, 8\nshr qword [r12], cl" drop ! sc_bodies 328 + 19 ! sc_bodies 336 + "mov rcx, [r12]\nadd r12, 8\nsar qword [r12], cl" drop ! sc_bodies 344 + 20 ! sc_bodies 352 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsete bl\nmov [r12], rbx" drop ! sc_bodies 360 + 21 ! sc_bodies 368 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetne bl\nmov [r12], rbx" drop ! sc_bodies 376 + 22 ! sc_bodies 384 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetl bl\nmov [r12], rbx" drop ! sc_bodies 392 + 23 ! sc_bodies 400 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetg bl\nmov [r12], rbx" drop ! sc_bodies 408 + 24 ! sc_bodies 416 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetle bl\nmov [r12], rbx" drop ! sc_bodies 424 + 25 ! sc_bodies 432 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetge bl\nmov [r12], rbx" drop ! sc_bodies 440 + 26 ! sc_bodies 448 + "mov rax, [r12]\ntest rax, rax\nsetz al\nmovzx rax, al\nmov [r12], rax" drop ! sc_bodies 456 + 27 ! sc_bodies 464 + "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\ncqo\nidiv rbx\nmov [r12], rax" drop ! sc_bodies 472 + 28 ! sc_bodies 480 + "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\ncqo\nidiv rbx\nmov [r12], rdx" drop ! sc_bodies 488 + 29 ! sc_bodies 496 + "mov rax, [r12]\nneg rax\nmov [r12], rax" drop ! sc_bodies 504 + 30 ! sc_bodies 512 + "not qword [r12]" drop ! sc_bodies 520 + 31 ! sc_bodies 528 + "inc qword [r12]" drop ! sc_bodies 536 + 32 ! sc_bodies 544 + "dec qword [r12]" drop ! sc_bodies 552 + 33 ! sc_bodies 560 + "mov rax, [r12]\nmov rax, [rax]\nmov [r12], rax" drop ! sc_bodies 568 + 34 ! sc_bodies 576 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\nadd r12, 8\nmov [rbx], rax" drop ! sc_bodies 584 + 35 ! sc_bodies 592 + "mov rax, [r12]\nmovzx rax, byte [rax]\nmov [r12], rax" drop ! sc_bodies 600 + 36 ! sc_bodies 608 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\nadd r12, 8\nmov [rbx], al" drop ! sc_bodies 616 + 37 ! sc_bodies 624 + "mov rax, [r13]\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 632 + 38 ! sc_bodies 640 + "mov rax, [r12]\nadd r12, 8\nsub r13, 8\nmov [r13], rax" drop ! sc_bodies 648 + 39 ! sc_bodies 656 + "mov rax, [r13]\nadd r13, 8\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 664 + 40 ! sc_bodies 672 + "add r13, 8" drop ! sc_bodies 680 + 41 ! sc_bodies 688 + "mov rcx, [r12]\nadd r12, 8\nmov rax, [r12 + rcx * 8]\nsub r12, 8\nmov [r12], rax" drop ! sc_bodies 696 + 42 ! sc_bodies 704 + "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nadd [rdx], rax" drop ! sc_bodies 712 + 43 ! sc_bodies 720 + "mov rax, [r12]\nmovzx eax, word [rax]\nmov [r12], rax" drop ! sc_bodies 728 + 44 ! sc_bodies 736 + "mov rax, [r12]\nmov eax, dword [rax]\nmov [r12], rax" drop ! sc_bodies 744 + 45 ! sc_bodies 752 + "mov rax, [r12]\nmovsxd rax, dword [rax]\nmov [r12], rax" drop ! sc_bodies 760 + 46 ! sc_bodies 768 + "mov rax, [r12]\nmovsx rax, word [rax]\nmov [r12], rax" drop ! sc_bodies 776 + 47 ! sc_bodies 784 + "mov rax, [r12]\nmovsx rax, byte [rax]\nmov [r12], rax" drop ! sc_bodies 792 + 48 ! sc_bodies 800 + "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nmov [rdx], ax" drop ! sc_bodies 808 + 49 ! sc_bodies 816 + "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 16\nmov [rdx], eax" drop ! sc_bodies 824 + 50 ! sc_bodies 832 + "mov rax, [r12]\nmov rdx, [r12 + 8]\nadd r12, 8\nmov rax, [rdx + rax * 8]\nmov [r12], rax" drop ! sc_bodies 840 + 51 ! sc_bodies 848 + "mov rax, [r12]\nmov rcx, [r12 + 8]\nmov rdx, [r12 + 16]\nadd r12, 24\nmov [rdx + rcx * 8], rax" drop ! sc_bodies 856 + 52 !
     sc_shuffles 8 + 1 ! sc_shuffles 16 + 2 ! sc_shuffles 72 + 1 ! sc_shuffles 80 + 1 ! sc_shuffles 144 + 2 ! sc_shuffles 152 + 2 ! sc_shuffles 160 + 2 ! sc_shuffles 168 + 1 ! sc_shuffles 216 + 3 ! sc_shuffles 224 + 2 ! sc_shuffles 232 + 3 ! sc_shuffles 248 + 1 ! sc_shuffles 288 + 4 ! sc_shuffles 296 + 3 ! sc_shuffles 304 + 3 ! sc_shuffles 312 + 1 ! sc_shuffles 320 + 2 ! sc_shuffles 360 + 5 ! sc_shuffles 368 + 3 ! sc_shuffles 376 + 3 ! sc_shuffles 384 + 2 ! sc_shuffles 400 + 1 ! sc_shuffles 432 + 6 ! sc_shuffles 440 + 2 ! sc_shuffles 448 + 1 ! sc_shuffles 456 + 1 ! sc_shuffles 504 + 7 ! sc_shuffles 512 + 2 ! sc_shuffles 520 + 3 ! sc_shuffles 528 + 1 ! sc_shuffles 544 + 1 ! sc_shuffles 576 + 8 ! sc_shuffles 584 + 2 ! sc_shuffles 592 + 4 ! sc_shuffles 608 + 1 ! sc_shuffles 624 + 1 ! sc_shuffles 648 + 9 ! sc_shuffles 656 + 2 ! sc_shuffles 720 + 10 ! sc_shuffles 728 + 4 ! sc_shuffles 736 + 4 ! sc_shuffles 744 + 2 ! sc_shuffles 752 + 3 ! sc_shuffles 768 + 1 ! sc_shuffles 792 + 11 ! sc_shuffles 800 + 4 ! sc_shuffles 808 + 6 ! sc_shuffles 824 + 1 ! sc_shuffles 832 + 2 ! sc_shuffles 840 + 3 ! sc_shuffles 856 + 1 !
     fold_bodies "mov rax, [r12]\nadd r12, 8\nadd qword [r12], rax" drop ! fold_bodies 16 + 2 ! fold_bodies 24 + "mov rax, [r12]\nadd r12, 8\nsub qword [r12], rax" drop ! fold_bodies 32 + 1 ! fold_bodies 40 + 2 ! fold_bodies 48 + "mov rax, [r12]\nadd r12, 8\nimul qword [r12]\nmov [r12], rax" drop ! fold_bodies 56 + 2 ! fold_bodies 64 + 2 ! fold_bodies 72 + "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\ncqo\nidiv rbx\nmov [r12], rax" drop ! fold_bodies 80 + 3 ! fold_bodies 88 + 2 ! fold_bodies 96 + "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\ncqo\nidiv rbx\nmov [r12], rdx" drop ! fold_bodies 104 + 4 ! fold_bodies 112 + 2 ! fold_bodies 120 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsete bl\nmov [r12], rbx" drop ! fold_bodies 128 + 5 ! fold_bodies 136 + 2 ! fold_bodies 144 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetne bl\nmov [r12], rbx" drop ! fold_bodies 152 + 6 ! fold_bodies 160 + 2 ! fold_bodies 168 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetl bl\nmov [r12], rbx" drop ! fold_bodies 176 + 7 ! fold_bodies 184 + 2 ! fold_bodies 192 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetg bl\nmov [r12], rbx" drop ! fold_bodies 200 + 8 ! fold_bodies 208 + 2 ! fold_bodies 216 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetle bl\nmov [r12], rbx" drop ! fold_bodies 224 + 9 ! fold_bodies 232 + 2 ! fold_bodies 240 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetge bl\nmov [r12], rbx" drop ! fold_bodies 248 + 10 ! fold_bodies 256 + 2 ! fold_bodies 264 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ntest rax, rax\nsetnz cl\ntest rbx, rbx\nsetnz dl\nmovzx rcx, cl\nmovzx rdx, dl\nand rcx, rdx\nmov [r12], rcx" drop ! fold_bodies 272 + 11 ! fold_bodies 280 + 2 ! fold_bodies 288 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ntest rax, rax\nsetnz cl\ntest rbx, rbx\nsetnz dl\nmovzx rcx, cl\nmovzx rdx, dl\nor rcx, rdx\nmov [r12], rcx" drop ! fold_bodies 296 + 12 ! fold_bodies 304 + 2 ! fold_bodies 312 + "mov rax, [r12]\ntest rax, rax\nsetz al\nmovzx rax, al\nmov [r12], rax" drop ! fold_bodies 320 + 13 ! fold_bodies 328 + 1 ! fold_bodies 336 + "mov rax, [r12]\nneg rax\nmov [r12], rax" drop ! fold_bodies 344 + 14 ! fold_bodies 352 + 1 ! fold_bodies 360 + "mov rax, [r12]\ntest rax, rax\njge .done\nneg rax\n.done:\nmov [r12], rax" drop ! fold_bodies 368 + 15 ! fold_bodies 376 + 1 ! fold_bodies 384 + "mov rax, [r12]\nxor rax, 1\nmov [r12], rax" drop ! fold_bodies 392 + 16 ! fold_bodies 400 + 1 ! fold_bodies 408 + "mov rax, [r12]\nadd r12, 8\nand qword [r12], rax" drop ! fold_bodies 416 + 17 ! fold_bodies 424 + 2 ! fold_bodies 432 + "mov rax, [r12]\nadd r12, 8\nor qword [r12], rax" drop ! fold_bodies 440 + 18 ! fold_bodies 448 + 2 ! fold_bodies 456 + "mov rax, [r12]\nadd r12, 8\nxor qword [r12], rax" drop ! fold_bodies 464 + 19 ! fold_bodies 472 + 2 ! fold_bodies 480 + "not qword [r12]" drop ! fold_bodies 488 + 20 ! fold_bodies 496 + 1 ! fold_bodies 504 + "mov rcx, [r12]\nadd r12, 8\nshl qword [r12], cl" drop ! fold_bodies 512 + 21 ! fold_bodies 520 + 2 ! fold_bodies 528 + "mov rcx, [r12]\nadd r12, 8\nsal qword [r12], cl" drop ! fold_bodies 536 + 21 ! fold_bodies 544 + 2 ! fold_bodies 552 + "mov rcx, [r12]\nadd r12, 8\nshr qword [r12], cl" drop ! fold_bodies 560 + 22 ! fold_bodies 568 + 2 ! fold_bodies 576 + "mov rcx, [r12]\nadd r12, 8\nsar qword [r12], cl" drop ! fold_bodies 584 + 23 ! fold_bodies 592 + 2 ! fold_bodies 600 + "mov rcx, [r12]\nadd r12, 8\nrol qword [r12], cl" drop ! fold_bodies 608 + 24 ! fold_bodies 616 + 2 ! fold_bodies 624 + "mov rcx, [r12]\nadd r12, 8\nror qword [r12], cl" drop ! fold_bodies 632 + 25 ! fold_bodies 640 + 2 ! fold_bodies 648 + "inc qword [r12]" drop ! fold_bodies 656 + 26 ! fold_bodies 664 + 1 ! fold_bodies 672 + "dec qword [r12]" drop ! fold_bodies 680 + 27 ! fold_bodies 688 + 1 ! fold_bodies 696 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\ncmovg rbx, rax\nmov [r12], rbx" drop ! fold_bodies 704 + 28 ! fold_bodies 712 + 2 ! fold_bodies 720 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\ncmovl rbx, rax\nmov [r12], rbx" drop ! fold_bodies 728 + 29 ! fold_bodies 736 + 2 ! fold_bodies 744 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetb bl\nmov [r12], rbx" drop ! fold_bodies 752 + 31 ! fold_bodies 760 + 2 ! fold_bodies 768 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nseta bl\nmov [r12], rbx" drop ! fold_bodies 776 + 32 ! fold_bodies 784 + 2 ! fold_bodies 792 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetbe bl\nmov [r12], rbx" drop ! fold_bodies 800 + 33 ! fold_bodies 808 + 2 ! fold_bodies 816 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\nmov rbx, 0\nsetae bl\nmov [r12], rbx" drop ! fold_bodies 824 + 34 ! fold_bodies 832 + 2 ! fold_bodies 840 + "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\nxor edx, edx\ndiv rbx\nmov [r12], rax" drop ! fold_bodies 848 + 35 ! fold_bodies 856 + 2 ! fold_bodies 864 + "mov rbx, [r12]\nadd r12, 8\nmov rax, [r12]\nxor edx, edx\ndiv rbx\nmov [r12], rdx" drop ! fold_bodies 872 + 36 ! fold_bodies 880 + 2 ! fold_bodies 888 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\ncmova rbx, rax\nmov [r12], rbx" drop ! fold_bodies 896 + 37 ! fold_bodies 904 + 2 ! fold_bodies 912 + "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\ncmovb rbx, rax\nmov [r12], rbx" drop ! fold_bodies 920 + 38 ! fold_bodies 928 + 2 ! fold_bodies 936 + "mov rax, [r12]\nmov rbx, [r12 + 8]\nmov rcx, [r12 + 16]\ncmp rcx, rbx\ncmovl rcx, rbx\ncmp rcx, rax\ncmovg rcx, rax\nmov [r12 + 16], rcx\nadd r12, 16" drop ! fold_bodies 944 + 30 ! fold_bodies 952 + 3 !
@@ -560,7 +570,7 @@ word sc_word_op
         word_ @ 120 + @ not if 1 else word_ @ 112 + @ 0 != end if 1 else word_ @ 120 + @ 8 + @ not end if
             -1 ret
         end
-        word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_auto_inline_ok 0 != end not if
+        word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_inline_text_ok 0 != end not if
             -1 ret
         end
         word_ @ 120 + @ asm_def_info
@@ -750,11 +760,122 @@ word asm_label_prefix
     end
 end
 
+#asm_line_rsp [* | line] -> [* | r]
+# 1: the line of :asm text reads [rsp ...] (an operand after its first);
+# 2: it moves rsp (push, pop, call, enter, leave, or rsp its first
+# operand); else 0.  (The line is changed: its comment cut.)
+word asm_line_rsp
+    0 0 0 0 0
+    with line semi a comma m op in
+        semi line @ 59 c-strchr !
+        semi @ if semi @ 0 c! end
+        a line @ !
+        while a @ c@ dup 32 == swap 9 == or do a dup @ 1 + ! end
+        comma a @ 44 c-strchr !
+        m a @ "[rsp" drop c-strstr !
+        m @ if comma @ if m @ comma @ u> else 0 end else 0 end if 1 ret end
+        a @ "push" drop 4 c-strncmp 0 == if 2 ret end
+        a @ "pop" drop 3 c-strncmp 0 == if 2 ret end
+        a @ "call" drop 4 c-strncmp 0 == if 2 ret end
+        a @ "enter" drop 5 c-strncmp 0 == if 2 ret end
+        a @ "leave" drop 5 c-strncmp 0 == if 2 ret end
+        op a @ !
+        while op @ c@ dup 0 != swap dup 32 != swap 9 != and and do op dup @ 1 + ! end
+        while op @ c@ dup 32 == swap 9 == or do op dup @ 1 + ! end
+        op @ "rsp" drop 3 c-strncmp 0 == if
+            op @ 3 + c@ dup 0 == over 44 == or over 32 == or swap 9 == or if 2 ret end
+        end
+        0
+    end
+end
+
+#asm_has_rsp_operand [* | text] -> [* | flag]
+# Whether the text has a "[rsp" in it.
+:asm asm_has_rsp_operand {
+    mov rsi, [r12]
+    xor eax, eax
+.next:
+    movzx ecx, byte [rsi]
+    test ecx, ecx
+    jz .done
+    inc rsi
+    cmp ecx, 91
+    jne .next
+    cmp byte [rsi], 114
+    jne .next
+    cmp byte [rsi + 1], 115
+    jne .next
+    cmp byte [rsi + 2], 112
+    jne .next
+    mov eax, 1
+.done:
+    mov [r12], rax
+} ;
+
+#asm_saves_return [* | text] -> [* | r]
+# Whether :asm text reads its return address or the stack pointer it was
+# called with ([rsp ...] read before rsp moves), as a setjmp's (jb-set,
+# get_addr): a word that can return twice.
+word asm_saves_return
+    0 0 0 0 0
+    with text p eol n line r in
+        text @ not if 0 ret end
+        text @ asm_has_rsp_operand not if 0 ret end
+        p text @ !
+        while p @ c@ sx8 do
+            eol p @ 10 c-strchr !
+            n eol @ if eol @ p @ - else p @ c-strlen end !
+            line p @ n @ ct_strndup !
+            r line @ asm_line_rsp !
+            line @ c-free
+            r @ 1 == if 1 ret end
+            r @ 2 == if 0 ret end
+            p eol @ if eol @ 1 + else p @ n @ + end !
+        end
+        0
+    end
+end
+
+#asm_saves_return_cached [* | def] -> [* | r]
+# asm_saves_return of an :asm definition's text, kept with the text it
+# was found for.
+word asm_saves_return_cached
+    with def in
+        def @ AsmDefinition.twice_body + @ def @ AsmDefinition.body + @ != if
+            def @ AsmDefinition.twice + def @ AsmDefinition.body + @ asm_saves_return !
+            def @ AsmDefinition.twice_body + def @ AsmDefinition.body + @ !
+        end
+        def @ AsmDefinition.twice + @
+    end
+end
+
+#ir_returns_twice [* | word_] -> [* | r]
+# Whether a call of the word can return twice: marked returns-twice, or
+# an :asm word called (not copied in) whose text saves its return address.
+word ir_returns_twice
+    with word_ in
+        word_ @ Word.returns_twice + @ if 1 ret end
+        word_ @ 120 + @ if word_ @ 112 + @ not else 0 end if word_ @ 96 + @ not else 0 end if word_ @ 120 + @ 8 + @ 0 != else 0 end if
+            word_ @ 120 + @ asm_saves_return_cached ret
+        end
+        0
+    end
+end
+
 #asm_auto_inline_ok [* | def] -> [* | r]
 word asm_auto_inline_ok
     with def in
         # (--leak-check: the :asm words stay calls, named in a report's chain)
         opt-leak @ if 0 ret end
+        def @ asm_inline_text_ok ret
+    end
+end
+
+#asm_inline_text_ok [* | def] -> [* | r]
+# Whether an :asm word's text may be copied in (--leak-check or not: the
+# stack ops, as pick, and the labels pushed are the form's own ops).
+word asm_inline_text_ok
+    with def in
         def @ not if 1 else def @ 8 + @ not end if
             0 ret
         end
@@ -1012,6 +1133,29 @@ word ir_frames_same
     end
 end
 
+#ir_zero120 [* | p] -> [*]
+# A value's 120 bytes cleared.
+:asm ir_zero120 {
+    mov rax, [r12]
+    add r12, 8
+    xor edx, edx
+    mov [rax], rdx
+    mov [rax + 8], rdx
+    mov [rax + 16], rdx
+    mov [rax + 24], rdx
+    mov [rax + 32], rdx
+    mov [rax + 40], rdx
+    mov [rax + 48], rdx
+    mov [rax + 56], rdx
+    mov [rax + 64], rdx
+    mov [rax + 72], rdx
+    mov [rax + 80], rdx
+    mov [rax + 88], rdx
+    mov [rax + 96], rdx
+    mov [rax + 104], rdx
+    mov [rax + 112], rdx
+} ;
+
 #ir_value [*, b, kind, x, y | k] -> [* | r]
 word ir_value
     0 0
@@ -1036,7 +1180,7 @@ word ir_value
             b @ 8 + b @ 8 + @ b @ 24 + @ 120 * c-xrealloc !
         end
         v b @ 8 + @ b @ 16 + dup @ swap over 1 + ! 120 * + !
-        v @ 0 120 c-memset drop
+        v @ ir_zero120
         v @ kind @ ci32!
         v @ 4 + b @ 240 + @ ci32!
         v @ 8 + x @ ci32!
@@ -1612,15 +1756,13 @@ end
 
 #ir_calloc [*, n | size] -> [* | r]
 word ir_calloc
-    0 0
-    with n size bytes p in
+    0
+    with n size bytes in
         bytes n @ size @ * !
         bytes @ 0 == if
             bytes 1 !
         end
-        p bytes @ c-xmalloc !
-        p @ 0 bytes @ c-memset drop
-        p @ ret
+        bytes @ c-zalloc ret
     end
 end
 
@@ -1992,7 +2134,7 @@ word ir_flatten
                     b @ tx-begin "calls the inline word " tx-append word_ @ @ tx-cstr ", not inlined" tx-append tx-string ir_fail
                     0 cstk fp__ @ ! ret
                 end
-                word_ @ Word.returns_twice + @ if g_ir_regmode @ else 0 end if
+                word_ @ ir_returns_twice if g_ir_regmode @ else 0 end if
                     b @ tx-begin "calls " tx-append word_ @ @ tx-cstr ", which returns twice (as get_addr)" tx-append tx-string ir_fail
                     0 cstk fp__ @ ! ret
                 end
@@ -2116,7 +2258,7 @@ word ir_label_word
         word_ @ 120 + @ not if 1 else word_ @ 112 + @ 0 != end if 1 else word_ @ 120 + @ 8 + @ not end if
             0 ret
         end
-        word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_auto_inline_ok 0 != end not if
+        word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_inline_text_ok 0 != end not if
             0 ret
         end
         word_ @ 120 + @ asm_def_info
@@ -2791,18 +2933,18 @@ word ir_call
             b @ ir_jump_word
             ret
         end
-        word_ @ Word.returns_twice + @ if b @ 304 + ci32@ 0 >= else 0 end if
+        word_ @ ir_returns_twice if b @ 304 + ci32@ 0 >= else 0 end if
             b @ tx-begin "calls " tx-append word_ @ @ tx-cstr ", which returns twice, in a `with` block" tx-append tx-string ir_fail
             ret
         end
-        rw word_ @ Word.returns_twice + @ if 0 else word_ @ @ ir_reg_effect end !
+        rw word_ @ ir_returns_twice if 0 else word_ @ @ ir_reg_effect end !
         rw @ if
             b @ word_ @ rw @ ir_rcall
             ret
         end
         in_ 0 !
         out_ 0 !
-        word_ @ 120 + @ if word_ @ Word.returns_twice + @ not else 0 end if word_ @ 112 + @ not else 0 end if word_ @ 32 + @ not else 0 end if word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_auto_inline_ok 0 != end else 0 end if word_ @ in_ out_ ir_callable 0 != else 0 end if
+        word_ @ 120 + @ if word_ @ ir_returns_twice not else 0 end if word_ @ 112 + @ not else 0 end if word_ @ 32 + @ not else 0 end if word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_auto_inline_ok 0 != end else 0 end if word_ @ in_ out_ ir_callable 0 != else 0 end if
             ra word_ @ 120 + @ in_ @ out_ @ ir_asm_regs !
             ra @ if
                 b @ ra @ in_ @ out_ @ ir_rasm
@@ -2852,7 +2994,7 @@ word ir_call
         end
         inl word_ @ 120 + @ if word_ @ 112 + @ not else 0 end if word_ @ 32 + @ not else 0 end if word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_auto_inline_ok 0 != end else 0 end !
         called dynamic @ not if inl @ not else 0 end if word_ @ 120 + @ 0 != else 0 end if word_ @ 112 + @ not else 0 end if word_ @ 32 + @ not else 0 end if word_ @ 120 + @ 8 + @ in_ @ out_ @ 1 ir_asm_contained 0 != else 0 end !
-        word_ @ Word.returns_twice + @ if
+        word_ @ ir_returns_twice if
             inl 0 !
             called 0 !
         end
@@ -2914,8 +3056,8 @@ word ir_call
         cv @ 40 + m @ !
         # (one that returns twice: called by its label, marked for the
         # check after the passes)
-        cv @ 113 + word_ @ Word.returns_twice + @ 0 != c!
-        word_ @ Word.returns_twice + @ if
+        cv @ 113 + word_ @ ir_returns_twice 0 != c!
+        word_ @ ir_returns_twice if
             cv @ 24 + b @ @ word_ @ @ c-emit_word_label !
         elif word_ @ 32 + @ if
             cv @ 88 + word_ @ !
@@ -5828,7 +5970,11 @@ end
 word ir_pass_off
     0 0 0
     with name off n at in
-        off "L2_IR_OFF" drop c-getenv !
+        g_ir_off_read @ not if
+            g_ir_off "L2_IR_OFF" drop c-getenv !
+            g_ir_off_read 1 !
+        end
+        off g_ir_off @ !
         off @ not if 1 else off @ c@ sx8 not end if
             0 ret
         end
@@ -5875,6 +6021,98 @@ word ir_addr_base
     end
 end
 
+#ir_gvn_hash [* | key] -> [* | h]
+# A hash of a value numbering key's 80 bytes.
+:asm ir_gvn_hash {
+    mov rsi, [r12]
+    xor eax, eax
+    mov rdx, 0x9E3779B97F4A7C15
+    xor ecx, ecx
+.next:
+    xor rax, [rsi + rcx * 8]
+    imul rax, rdx
+    inc ecx
+    cmp ecx, 10
+    jb .next
+    mov rcx, rax
+    shr rcx, 29
+    xor rax, rcx
+    mov [r12], rax
+} ;
+
+#ir_gvn_same [*, a | b] -> [* | flag]
+# Whether two value numbering keys' 80 bytes are the same.
+:asm ir_gvn_same {
+    mov rsi, [r12]
+    mov rdi, [r12 + 8]
+    add r12, 8
+    xor ecx, ecx
+.next:
+    mov rax, [rsi + rcx * 8]
+    cmp rax, [rdi + rcx * 8]
+    jne .differ
+    inc ecx
+    cmp ecx, 10
+    jb .next
+    mov qword [r12], 1
+    jmp .done
+.differ:
+    mov qword [r12], 0
+.done:
+} ;
+
+#ir_gvn_push [*, table, len, cap, key | val] -> [*]
+# A key and its value put on the value numbering's table (entries j and
+# j + 1), the key first in its hash's chain.
+word ir_gvn_push
+    0 0
+    with table len cap key val j h in
+        len @ @ 2 + cap @ @ u> if
+            cap @ cap @ @ if cap @ @ 2 * else 64 end !
+            table @ table @ @ cap @ @ 80 * c-xrealloc !
+            g_ir_gvn_links g_ir_gvn_links @ cap @ @ 8 * c-xrealloc !
+        end
+        j len @ @ !
+        table @ @ j @ 80 * + key @ 80 memmove
+        table @ @ j @ 1 + 80 * + val @ 80 memmove
+        len @ j @ 2 + !
+        h key @ ir_gvn_hash g_ir_gvn_mask @ band !
+        g_ir_gvn_links @ j @ 3 shl + g_ir_gvn_heads @ h @ 3 shl + @ !
+        g_ir_gvn_links @ j @ 1 + 3 shl + h @ !
+        g_ir_gvn_heads @ h @ 3 shl + j @ !
+    end
+end
+
+#ir_gvn_pop [*, len | mark] -> [*]
+# The table's entries from mark on taken off (out of their chains too).
+word ir_gvn_pop
+    0
+    with len mark j in
+        j len @ @ !
+        while j @ mark @ > do
+            j dup @ 2 - !
+            g_ir_gvn_heads @ g_ir_gvn_links @ j @ 1 + 3 shl + @ 3 shl + g_ir_gvn_links @ j @ 3 shl + @ !
+        end
+        len @ mark @ !
+    end
+end
+
+#ir_gvn_find [*, table | key] -> [* | r]
+# The value of the table's last entry whose key has key's bytes (-1: none).
+word ir_gvn_find
+    0
+    with table key j in
+        j g_ir_gvn_heads @ key @ ir_gvn_hash g_ir_gvn_mask @ band 3 shl + @ !
+        while j @ 0 >= do
+            table @ @ j @ 80 * + key @ ir_gvn_same if
+                table @ @ j @ 1 + 80 * + 4 + ci32@ ret
+            end
+            j g_ir_gvn_links @ j @ 3 shl + @ !
+        end
+        -1
+    end
+end
+
 #ir_gvn_keep_loads [*, b, repl, store, old, epoch, table, len | cap] -> [*]
 word ir_gvn_keep_loads
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -5904,10 +6142,6 @@ word ir_gvn_keep_loads
             so @ ssz @ + lo @ <= if 1 else lo @ lsz @ + so @ <= end not if
                 j dup @ 2 + ! continue
             end
-            len @ @ 2 + cap @ @ u> if
-                cap @ cap @ @ if cap @ @ 2 * else 64 end !
-                table @ table @ @ cap @ @ 80 * c-xrealloc !
-            end
             fp__ @ 80 + table @ @ j @ 1 + 80 * + 80 memmove
             sv b @ 8 + @ fp__ @ 84 + ci32@ 120 * + !
             sv @ ci32@ 3 == if 1 else sv @ ci32@ 4 == end if 1 else sv @ ci32@ 6 == end if 1 else sv @ ci32@ 7 == end if 1 else sv @ ci32@ 8 == end if
@@ -5920,8 +6154,7 @@ word ir_gvn_keep_loads
                 end
             end
             fp__ @ 40 + epoch @ !
-            table @ @ len @ dup @ swap over 1 + ! 80 * + fp__ @ 80 memmove
-            table @ @ len @ dup @ swap over 1 + ! 80 * + fp__ @ 80 + 80 memmove
+            table @ len @ cap @ fp__ @ fp__ @ 80 + ir_gvn_push
             j dup @ 2 + !
         end
         cstk fp__ @ !
@@ -5931,8 +6164,8 @@ end
 #ir_gvn_block [*, b, d, children, blk, repl, table, len, cap, epoch_end | next_epoch] -> [*]
 word ir_gvn_block
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0 0 0 0 0 0 0
-    with b d children blk repl table len cap epoch_end next_epoch mark epoch t i id v x old x_2 commutative x_3 x_4 found j e q x_5 y m j_2 e_2 i_2 i_3 i_4 i_5 fp__ in
+    0 0 0 0 0 0
+    with b d children blk repl table len cap epoch_end next_epoch mark epoch t i id v x old x_2 commutative x_3 x_4 found q x_5 y m i_2 i_3 i_4 i_5 fp__ in
         cstk @ fp__ over ! 480 + cstk swap !
         mark len @ @ !
         epoch 0 !
@@ -5970,14 +6203,9 @@ word ir_gvn_block
                     fp__ @ 16 + v @ 36 + ci32@ ci32!
                     fp__ @ 32 + v @ 40 + @ !
                     fp__ @ 40 + epoch @ !
-                    len @ @ 2 + cap @ @ u> if
-                        cap @ cap @ @ if cap @ @ 2 * else 64 end !
-                        table @ table @ @ cap @ @ 80 * c-xrealloc !
-                    end
-                    table @ @ len @ dup @ swap over 1 + ! 80 * + fp__ @ 80 memmove
                     fp__ @ 80 + 0 80 c-memset drop
                     fp__ @ 84 + v @ 12 + ci32@ ci32!
-                    table @ @ len @ dup @ swap over 1 + ! 80 * + fp__ @ 80 + 80 memmove
+                    table @ len @ cap @ fp__ @ fp__ @ 80 + ir_gvn_push
                 end
                 i dup @ 1 + ! continue
             end
@@ -6020,14 +6248,7 @@ word ir_gvn_block
             found -1 !
             v @ ci32@ 15 == if
                 fp__ @ 160 + 14 ci32!
-                j 0 !
-                while j @ 1 + len @ @ u< do
-                    e table @ @ j @ 80 * + !
-                    e @ ci32@ fp__ @ 160 + ci32@ == if e @ 4 + ci32@ fp__ @ 164 + ci32@ == else 0 end if e @ 8 + ci32@ fp__ @ 168 + ci32@ == else 0 end if e @ 12 + ci32@ fp__ @ 172 + ci32@ == else 0 end if e @ 24 + @ fp__ @ 184 + @ == else 0 end if e @ 16 + ci32@ fp__ @ 176 + ci32@ == else 0 end if e @ 32 + @ fp__ @ 192 + @ == else 0 end if e @ 48 + @ fp__ @ 208 + @ == else 0 end if e @ 40 + @ fp__ @ 200 + @ == else 0 end if e @ 20 + ci32@ fp__ @ 180 + ci32@ == else 0 end if e @ 56 + fp__ @ 216 + 24 c-memcmp 0 == else 0 end if
-                        found table @ @ j @ 1 + 80 * + 4 + ci32@ !
-                    end
-                    j dup @ 2 + !
-                end
+                found table @ fp__ @ 160 + ir_gvn_find !
                 fp__ @ 160 + 15 ci32!
                 found @ 0 < if g_ir_gvn_mod_div @ 0 != else 0 end if g_ir_gvn_mod_div @ id @ + c@ sx8 0 != else 0 end if
                     q b @ 14 v @ 8 + ci32@ v @ 12 + ci32@ 0 ir_value !
@@ -6038,14 +6259,9 @@ word ir_gvn_block
                     v b @ 8 + @ id @ 120 * + !
                     fp__ @ 240 + fp__ @ 160 + 80 memmove
                     fp__ @ 240 + 14 ci32!
-                    len @ @ 2 + cap @ @ u> if
-                        cap @ cap @ @ if cap @ @ 2 * else 64 end !
-                        table @ table @ @ cap @ @ 80 * c-xrealloc !
-                    end
-                    table @ @ len @ dup @ swap over 1 + ! 80 * + fp__ @ 240 + 80 memmove
                     fp__ @ 320 + 0 80 c-memset drop
                     fp__ @ 324 + q @ ci32!
-                    table @ @ len @ dup @ swap over 1 + ! 80 * + fp__ @ 320 + 80 memmove
+                    table @ len @ cap @ fp__ @ 240 + fp__ @ 320 + ir_gvn_push
                     found q @ !
                 end
                 found @ 0 >= if
@@ -6064,14 +6280,7 @@ word ir_gvn_block
                     i dup @ 1 + ! continue
                 end
             end
-            j_2 0 !
-            while j_2 @ 1 + len @ @ u< do
-                e_2 table @ @ j_2 @ 80 * + !
-                e_2 @ ci32@ fp__ @ 160 + ci32@ == if e_2 @ 4 + ci32@ fp__ @ 164 + ci32@ == else 0 end if e_2 @ 8 + ci32@ fp__ @ 168 + ci32@ == else 0 end if e_2 @ 12 + ci32@ fp__ @ 172 + ci32@ == else 0 end if e_2 @ 24 + @ fp__ @ 184 + @ == else 0 end if e_2 @ 16 + ci32@ fp__ @ 176 + ci32@ == else 0 end if e_2 @ 32 + @ fp__ @ 192 + @ == else 0 end if e_2 @ 48 + @ fp__ @ 208 + @ == else 0 end if e_2 @ 40 + @ fp__ @ 200 + @ == else 0 end if e_2 @ 20 + ci32@ fp__ @ 180 + ci32@ == else 0 end if e_2 @ 56 + fp__ @ 216 + 24 c-memcmp 0 == else 0 end if
-                    found table @ @ j_2 @ 1 + 80 * + 4 + ci32@ !
-                end
-                j_2 dup @ 2 + !
-            end
+            found table @ fp__ @ 160 + ir_gvn_find !
             found @ 0 >= if
                 repl @ id @ 3 shl + found @ !
                 v @ 0 ci32!
@@ -6080,14 +6289,9 @@ word ir_gvn_block
                 v @ 80 + 0 ci32!
                 i dup @ 1 + ! continue
             end
-            len @ @ 2 + cap @ @ u> if
-                cap @ cap @ @ if cap @ @ 2 * else 64 end !
-                table @ table @ @ cap @ @ 80 * c-xrealloc !
-            end
-            table @ @ len @ dup @ swap over 1 + ! 80 * + fp__ @ 160 + 80 memmove
             fp__ @ 400 + 0 80 c-memset drop
             fp__ @ 404 + id @ ci32!
-            table @ @ len @ dup @ swap over 1 + ! 80 * + fp__ @ 400 + 80 memmove
+            table @ len @ cap @ fp__ @ 160 + fp__ @ 400 + ir_gvn_push
             i dup @ 1 + !
         end
         t @ 56 + ci32@ 2 == if
@@ -6120,7 +6324,7 @@ word ir_gvn_block
             b @ d @ children @ children @ blk @ 24 * + @ i_5 @ 3 shl + @ repl @ table @ len @ cap @ epoch_end @ next_epoch @ ir_gvn_block
             i_5 dup @ 1 + !
         end
-        len @ mark @ !
+        len @ mark @ ir_gvn_pop
         cstk fp__ @ !
     end
 end
@@ -6508,7 +6712,18 @@ word ir_gvn
         table 0 !
         len 0 !
         cap 0 !
+        g_ir_gvn_mask 63 !
+        while g_ir_gvn_mask @ room @ u< do
+            g_ir_gvn_mask dup @ 2 * 1 + !
+        end
+        g_ir_gvn_heads g_ir_gvn_mask @ 1 + 8 * c-xmalloc !
+        g_ir_gvn_heads @ g_ir_gvn_mask @ 1 + 8 * 255 fill-bytes
+        g_ir_gvn_links 0 !
         b @ fp__ @ children @ fp__ @ 32 + @ @ repl @ table len cap epoch_end @ next_epoch ir_gvn_block
+        g_ir_gvn_heads @ c-free
+        g_ir_gvn_heads 0 !
+        g_ir_gvn_links @ c-free
+        g_ir_gvn_links 0 !
         oi 0 !
         while oi @ b @ 64 + @ u< do
             t b @ 32 + @ b @ 56 + @ oi @ 3 shl + @ 352 * + !

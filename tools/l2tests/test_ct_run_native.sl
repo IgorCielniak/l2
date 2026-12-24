@@ -189,6 +189,15 @@ test "--leak-check at -O3 names the :asm word that made the munmap"
     assert-contains
 end
 
+# -O3 --leak-check: pick, called below a register word's cells (as fmt.sl's
+# argument reader), still reads its caller's cells: the stack ops stay the
+# form's own ops.
+test "--leak-check at -O3 runs printf's arguments right"
+    "pick_o3.sl" "import stdlib/stdlib.sl\nimport fmt.sl\nword main 5 7 \"%d of %d\\n\" printf 0 end\n" write-scratch
+    "--leak-check -O3" ct-run
+    program-output "5 of 7\n" assert-str=
+end
+
 # The dynamic loader's and libc's own mappings are not the program's.
 test "--leak-check leaves out libc's mappings"
     "libc.sl" "import stdlib/stdlib.sl\nextern labs 1 1\nword main -5 labs puti cr 0 end\n" write-scratch 2drop

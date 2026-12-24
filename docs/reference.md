@@ -272,7 +272,7 @@ it.
 A word written in NASM syntax. The body between the braces is copied into the
 program's assembly, followed by a `ret`. The compiler's own assembler, the default
 backend, takes every x86-64 instruction nasm takes in 64-bit mode; `--backend nasm`
-assembles with nasm and links with ld instead. See
+assembles with nasm instead. See
 [Calling convention](#calling-convention) for the registers it may use. `:asm NAME (effects string-io) { ... } ;` marks a
 body that takes a string (address and length) when it runs at compile time, where
 a string is otherwise one value.
@@ -349,6 +349,17 @@ when the function takes or returns a `float` or `double`); a program whose exter
 are all in the raw form needs `-lc`, and other libraries need `-l`. An extern has
 priority 1, so it replaces an L2 word of the same name (see the README). See
 [tutorials/calling_c.md](tutorials/calling_c.md).
+
+The compiler links such a program itself, `--linker own` (the default): a
+dynamically linked executable (or PIE, or shared library) whose calls of C
+functions go through a lazy PLT, whose references to C data (`stdout`,
+`environ`) are copy relocations, and which needs the shared libraries it was
+given (`DT_NEEDED`; an archive's members are linked in, a linker script such as
+`libc.so`'s is read). What it cannot link (thread-local storage, text
+relocations of a shared library, an `-Wl` option it does not know) goes to `ld`
+(`cc` with `--libc`), or is an error with `--linker own`. `--linker ld` links
+with ld (cc with `--libc`, ar for `--artifact static`), `--linker cc` with cc;
+`L2_LINKER` gives the default (`own`, `ld` or `cc`).
 
 ### `callback`
 

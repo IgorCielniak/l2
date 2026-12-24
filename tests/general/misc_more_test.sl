@@ -50,8 +50,9 @@ word main
     -5 3 div_round puti space 7 -2 div_round puti space 1 3 div_round puti cr
     0 mix64 puti space 1 mix64 puti space 1 mix64 2 mix64 != puti cr
 
-    # Unix sockets: listen, connect, accept, a timeout, shutdown
-    "l2-unix-" mkdtemp drop
+    # Unix sockets: listen, connect, accept, a timeout, shutdown (the path
+    # is under /tmp, short: a deep $TMPDIR would pass the 108-byte limit)
+    "/tmp/l2u-" mkdtemp drop
     let d dn in
         d dn "sock" path_join
         let pa pn in

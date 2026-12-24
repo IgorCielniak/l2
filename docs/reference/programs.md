@@ -34,7 +34,9 @@ line. The path is searched for in the importing file's directory, then `.`,
 next to the importer that hides a stdlib module of the same name is reported; write
 `import ./name.sl` to mean the local one. A file never imports itself: in a file
 `build.sl`, `import build.sl` is the library's, and `.` and the compiler's own
-directory, which may have another project's, are searched last.
+directory, which may have another project's, are searched last. Nor is a program
+(a file that defines `main`) taken for a stdlib module of its name: next to a build
+script, `import build.sl` is the library's too, and `./build.sl` names the script.
 
 `import PATH as P` puts the names the file defines under the prefix `P.`: its words,
 `:asm` words, macros, constants, externs and structs (with their generated words),

@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: `import build.sl` in a file next to or under a project's build script (or in the working directory's) took the script for the library ("redefining word main"): a file that defines `main` no longer hides a stdlib module of its name. `./build.sl` still names the script.
+- Fixed: a program built with `--source-embed` whose text, or a module it imports, reads a loop's index (`for NAME in`) had none of its words in eval.
 - The documentation has a map, docs/README.md. The language reference is a folder of chapters, docs/reference/, each to be read alone; the compile-time reference is its chapter compile_time_api.md; the Q&A and the philosophy are docs/faq.md and docs/philosophy.md. `./build.sh install` installs all of docs/, `l2 docs` reads the chapters, and test_docs_links checks every link.
 - Fixed: an `as` right after a checkpoint (`#: [* | n:Cents]` and then `as int`) changed the kind the checkpoint saw: it warned where it held, and said nothing where it did not. The kind warnings write "a User", not "an User".
 - New tutorials: docs/tutorials/kinds.md (a till: kinds, enums, bits, C handles) and docs/tutorials/structs.md (a scene: structs, variants, `derive`, one of your own).

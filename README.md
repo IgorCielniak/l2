@@ -396,7 +396,9 @@ paths, and finally the compiler's own directory and its `stdlib/`, so `import
 stdlib.sl` works from any directory. A file next to the importer therefore wins over a
 stdlib module of the same name; when that happens the compiler warns (`` `import async.sl`
 finds tests/async.sl, next to it, which hides stdlib/async.sl``). Write `import
-./async.sl` when the local file is the one meant.
+./async.sl` when the local file is the one meant. A local file that defines `main`
+is a program, not a module, and does not win: next to a project's `build.sl`, `import
+build.sl` is the stdlib's.
 
 An import can put the file's names under a prefix:
 

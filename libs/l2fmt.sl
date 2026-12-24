@@ -36,7 +36,7 @@ import diff.sl
 global __lf_quote       # the closing byte of a quotation open at a line's end (0: none)
 global __lf_stack       # the open blocks: what closes each ('e' end, ';', '}', ')'; 'M' a match, 'C' its clause, 'b' a begin)
 global __lf_from        # the line each opened on (a line opening several is one level)
-global __lf_asm         # inside an :asm body (until its `}`)
+global __lf_asm         # 1 inside an :asm body (until its `}`), 2 between an :asm word's name and its `{`
 global __lf_pieces      # a line's pieces: kind (0 a token, 1 a quotation's text), offset, length
 global __lf_out         # the formatted text
 global __lf_loops       # 1 when `upto` and `range` open blocks (the text defines no word of the name)
@@ -568,9 +568,10 @@ word __lf_line
 end
 
 #__lf_asm_start [*, line | i] -> [*]
-# After `:asm` (token i of the line): the body's start, when the line opens
-# it and does not close it (its tokens from there joined by spaces hold a
-# `{` with no `}` after it).
+# After `:asm` (token i of the line), or on a later line of its head: the
+# body's start, when the line opens it and does not close it (its tokens
+# from there joined by spaces hold a `{` with no `}` after it); without a
+# `{` the head (a declaration of operands over several lines) goes on.
 word __lf_asm_start
     let a i in
         64 strbuf_new
@@ -587,7 +588,7 @@ word __lf_asm_start
             sb strbuf_data sb strbuf_len
             let s sn in
                 s sn '{' index_of_byte
-                dup 0 < if drop 0 __lf_asm! else
+                dup 0 < if drop 2 __lf_asm! else
                     let b in
                         s b + 1 + sn b - 1 - '}' __lf_has_byte? not __lf_asm!
                     end
@@ -595,6 +596,14 @@ word __lf_asm_start
             end
             sb strbuf_free
         end
+    end
+end
+
+#__lf_head_ends? [*, addr | len] -> [* | flag]
+# A line's first token that is not of an :asm word's head: a definition's.
+word __lf_head_ends?
+    let t tn in
+        t tn "word" streq t tn "end" streq or t tn "inline" streq or t tn ":asm" streq or t tn "import" streq or
     end
 end
 
@@ -628,7 +637,7 @@ word __lf_format_line
     let ra rn in
         # (inside an :asm body: as it is; a `}` before any `;`, or at the
         # line's start, ends it)
-        __lf_asm @ if
+        __lf_asm @ 1 == if
             ra rn __lf_rstrip __lf_line
             ra rn __lf_asm_closes?
             ra rn __lf_strip dup 0 > if drop c@ '}' == else 2drop 0 end
@@ -669,6 +678,10 @@ word __lf_format_line
                     __lf_quot @ if t tn ")" streq __lf_top ')' == and or end
                     t tn "=>" streq __lf_depth 0 > and __lf_top 'M' != and or
                     if __lf_depth 0 > if level __lf_open_level ! end end
+                    # (an :asm word's head going on: one level in, but its `{`)
+                    __lf_asm @ 2 == if
+                        t tn __lf_head_ends? if 0 __lf_asm! elif t c@ '{' != if level level @ 1 + ! end
+                    end
                 end
             end
             # (the pieces joined by one space, the comment after the spaces
@@ -712,6 +725,10 @@ word __lf_format_line
             # (the blocks this line opens and closes)
             0
             with i in
+                __lf_asm @ 2 == first @ 0 >= and if
+                    la @ first @ __lf_asm_start
+                    i __lf_npieces !
+                end
                 while i @ __lf_npieces < do
                     i @ __lf_kind 0 == if
                         la @ i @ __lf_text

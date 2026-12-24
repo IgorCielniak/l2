@@ -5,7 +5,7 @@
 #
 #   build/asm_same --old SIDE --new SIDE [--old-cc CC] [--new-cc CC]
 #                  [--tree DIR] [-j N] [--flags "ARGS"] [--dce]
-#                  [--in-place] [--messages] [--timeout S] [-v] [--list]
+#                  [--in-place] [--messages] [--code] [--timeout S] [-v] [--list]
 #                  [PROGRAM...]
 #
 #   build/asm_same --old . --new /tmp/migrated          # rewritten sources
@@ -59,7 +59,10 @@
 # compiler's <cc> and the run's directory <tmp> (as they are in the
 # assembly too when that alone made it differ: --debug's %line lines name
 # the files by their absolute paths, and its .debug_line holds them as db
-# bytes, which are compared as the text they are).  A program in one tree
+# bytes, which are compared as the text they are).  With --code the
+# comments and the spacing of the assembly are no difference: an :asm
+# body's are copied into it as they are written, so a rewrite of :asm words
+# that keeps their instructions is checked with it.  A program in one tree
 # only, one that fails on one side only, one built in different ways and
 # one that ran past --timeout (120 s) differ.  Each one that differs is
 # printed as "DIFF PATH" and where its texts first differ, then the
@@ -115,6 +118,7 @@ global g_build0n       # (--old's and --new's trees are copied unless they are o
 global g_build1
 global g_build1n
 global g_in_place      # 1 for --in-place: no copies
+global g_code          # 1 for --code: comments and spacing are no difference
 global g_messages      # 1 for --messages: a build's output compared too
 global g_progs         # the programs (Prog records), how many
 global g_n
@@ -1065,6 +1069,57 @@ word subst
     end
 end
 
+#asm-joint? [* | byte] -> [* | flag]
+# A byte that needs no space around it in assembly.
+word asm-joint?
+    "[]()+-*/,:" rot index_of_byte 0 >=
+end
+
+#code-only [*, addr | len] -> [*, addr | len]
+# The assembly without its comments (from a ; outside quotes), its blank
+# lines and the spaces that mean nothing (at a line's ends and around
+# punctuation; other runs of them one space): a new string, the text given
+# freed.
+word code-only
+    let a n in
+        n 16 + strbuf_new
+        # (at: the byte read; q: the quote it is in, or 0; sp: a space was
+        # read since the last byte written; last: that byte, 10 at a line's
+        # start)
+        0 0 0 10
+        with at q sp last in
+            while at @ n < do
+                a at @ + c@
+                let c in
+                    c 10 == if
+                        last @ 10 != if 10 strbuf_append_char end
+                        q 0 ! sp 0 ! last 10 !
+                    elif q @ 0 != if
+                        c strbuf_append_char last c !
+                        c '\\' == q @ '`' == and at @ 1 + n < and if
+                            at @ 1 + at swap !
+                            a at @ + c@ strbuf_append_char
+                        elif c q @ == if
+                            q 0 !
+                        end
+                    elif c ';' == if
+                        at a at @ + n at @ - 10 index_of_byte dup 0 < if drop n at @ - end at @ + 1 - !
+                    elif c 32 <= if
+                        sp 1 !
+                    else
+                        sp @ last @ 10 != and last @ asm-joint? not and c asm-joint? not and if 32 strbuf_append_char end
+                        c strbuf_append_char last c ! sp 0 !
+                        c '"' == c 39 == or c '`' == or if q c ! end
+                    end
+                end
+                at at @ 1 + !
+            end
+        end
+        a n str_free
+        strbuf_detach
+    end
+end
+
 #texts-same? [*, a, a_len, b | b_len] -> [* | flag]
 word texts-same?
     let a an b bn in an bn == if a b an memeq else 0 end end
@@ -1210,7 +1265,10 @@ word compare-asm
     let i in
         i 0 build Build.mode@ i 1 build Build.mode@ != if i modes-differ ret end
         i 0 "out.asm" in-build-dir slurp i 1 "out.asm" in-build-dir slurp
-        2over 2over texts-same? not if 2swap 0 normalize 2swap 1 normalize end
+        2over 2over texts-same? not if
+            2swap 0 normalize 2swap 1 normalize
+            g_code @ if code-only 2swap code-only 2swap end
+        end
         let a an b bn in
             a an b bn texts-same? if
                 g_messages @ if i messages-same? not if a an str_free b bn str_free ret end end
@@ -1528,6 +1586,7 @@ word main
         "dce" 0 "build without --no-dce: compare only the words main reaches" ap_flag
         "in-place" 0 "build in the trees, not in copies of them (a program holding its source's path then differs)" ap_flag
         "messages" 0 "compare the compiler's output of the builds that succeed too (its warnings and notes)" ap_flag
+        "code" 0 "compare the instructions and the data alone: comments and spacing are no difference" ap_flag
         "timeout" 0 "seconds a build may take (default: 120)" ap_option
         "verbose" 'v' "print every program and its result" ap_flag
         "list" 0 "print the programs and their options; build nothing" ap_flag
@@ -1542,6 +1601,7 @@ word main
             ap "dce" ap_flag? g_dce!
             ap "in-place" ap_flag? g_in_place!
             ap "messages" ap_flag? g_messages!
+            ap "code" ap_flag? g_code!
             ap "flags" "" ap_get_or split_ws g_flags!
             ap program-set new-programs
             ap "list" ap_flag? if list-programs 0 ret end

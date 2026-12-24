@@ -131,6 +131,14 @@ test "let blocks"
     "word main\n    1 2 let a n:int in\n        a n +\n        n!\n    end\n    0\nend\n" assert-str=
 end
 
+test "an :asm word's declaration of its operands over several lines, its body kept"
+    ":asm f [*, a:rax,\nb:rbx |   c:rcx]\n ->\n [* | d:rax]\n  {\n  add   rax, rbx ; x\n.l:\n} ;\nword main\n1 2 3 f\nend\n" format
+    ":asm f [*, a:rax,\n    b:rbx | c:rcx]\n    ->\n    [* | d:rax]\n{\n  add   rax, rbx ; x\n.l:\n} ;\nword main\n    1 2 3 f\nend\n" assert-str=
+    # (one line; the brace alone on its line)
+    ":asm g  [* |  a:rax] ->  [*] { } ;\n:asm h\n{\n   ret\n}\n;\nword main\n1 g\nend\n" format
+    ":asm g [* | a:rax] -> [*] { } ;\n:asm h\n{\n   ret\n}\n;\nword main\n    1 g\nend\n" assert-str=
+end
+
 test "static-assert at the top level is a block"
     "static-assert\nN 1 ==\n\"one\"\nend\nword f\n1 static-assert\nend\ncompile-only\n" format
     "static-assert\n    N 1 ==\n    \"one\"\nend\nword f\n    1 static-assert\nend\ncompile-only\n" assert-str=

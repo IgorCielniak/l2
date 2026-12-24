@@ -556,33 +556,17 @@ immediate compile-only
 _uc_reserve
 
 #_uc_props [*] -> [* | addr]
-:asm _uc_props {
-    lea rax, [rel uc_props_tbl]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm _uc_props [*] -> [* | addr:rax] { lea rax, [rel uc_props_tbl] }
 ;
 
 #_uc_upper [*] -> [* | addr]
-:asm _uc_upper {
-    lea rax, [rel uc_upper_tbl]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm _uc_upper [*] -> [* | addr:rax] { lea rax, [rel uc_upper_tbl] }
 ;
 
 #_uc_lower [*] -> [* | addr]
-:asm _uc_lower {
-    lea rax, [rel uc_lower_tbl]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm _uc_lower [*] -> [* | addr:rax] { lea rax, [rel uc_lower_tbl] }
 ;
 
 #_uc_fold [*] -> [* | addr]
-:asm _uc_fold {
-    lea rax, [rel uc_fold_tbl]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm _uc_fold [*] -> [* | addr:rax] { lea rax, [rel uc_fold_tbl] }
 ;

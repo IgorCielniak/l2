@@ -51,11 +51,7 @@ const GCB_LVT 13
 #__uc_find [*, table, n | key] -> [* | cell]
 # The last of the n ascending cells that is not greater than key (the
 # first cell when none is).
-:asm __uc_find {
-    mov rdx, [r12]
-    mov rcx, [r12 + 8]
-    mov rsi, [r12 + 16]
-    add r12, 16
+:asm __uc_find [*, table:rsi, n:rcx | key:rdx] -> [* | cell:rax] {
     xor eax, eax
 .loop:
     mov r8, rcx
@@ -73,7 +69,6 @@ const GCB_LVT 13
     jmp .loop
 .done:
     mov rax, [rsi + rax * 8]
-    mov [r12], rax
 }
 ;
 

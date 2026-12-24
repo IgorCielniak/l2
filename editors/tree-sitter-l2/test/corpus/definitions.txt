@@ -68,6 +68,33 @@ Asm definition
     body: (asm_body)))
 
 ================================================================================
+Asm definition with declared operands
+================================================================================
+
+:asm keep [*, x | y:int:rax] -> [*, x | z:rax] { inc rax } ;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (asm_definition
+    name: (word)
+    operands: (asm_operands
+      (asm_side
+        (asm_operand
+          name: (name))
+        (asm_operand
+          name: (name)
+          kind: (kind)
+          register: (register)))
+      (asm_side
+        (asm_operand
+          name: (name))
+        (asm_operand
+          name: (name)
+          register: (register))))
+    body: (asm_body)))
+
+================================================================================
 Asm definition with effects
 ================================================================================
 

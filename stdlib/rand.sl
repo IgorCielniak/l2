@@ -47,8 +47,7 @@ end
 
 #xs64_next [* | rng] -> [* | x]
 # The next 64-bit output of an xorshift64* generator.
-:asm xs64_next {
-    mov rdi, [r12]
+:asm xs64_next [* | rng:rdi] -> [* | x:rax] {
     mov rax, [rdi + 8]
     mov rdx, rax
     shr rdx, 12
@@ -62,14 +61,12 @@ end
     mov [rdi + 8], rax
     mov rdx, 0x2545F4914F6CDD1D
     imul rax, rdx
-    mov [r12], rax
 }
 ;
 
 #pcg32_next [* | rng] -> [* | x]
 # The next 32-bit output (0 .. 2^32-1) of a PCG32 generator (XSH RR).
-:asm pcg32_next {
-    mov rdi, [r12]
+:asm pcg32_next [* | rng:rdi] -> [* | x:rax] {
     mov rax, [rdi + 8]     ; the old state
     mov rdx, 6364136223846793005
     mov rcx, rax
@@ -84,7 +81,6 @@ end
     shr rcx, 59            ; the rotation
     ror edx, cl
     mov eax, edx
-    mov [r12], rax
 }
 ;
 
@@ -186,7 +182,7 @@ end
 #rng_entropy [*] -> [* | seed]
 # 64 bits from the kernel (getrandom), or, when that fails, from the
 # real-time clock in nanoseconds.  For seeding the generators.
-:asm rng_entropy {
+:asm rng_entropy [*] -> [* | seed:rax] {
     sub rsp, 16
     mov rax, 318           ; getrandom
     mov rdi, rsp
@@ -206,7 +202,5 @@ end
 .done:
     mov rax, [rsp]
     add rsp, 16
-    sub r12, 8
-    mov [r12], rax
 }
 ;

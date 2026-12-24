@@ -1350,4 +1350,45 @@ test-each "async.sl: what ends the program when a task is freed"
         out "d\n" assert-str=
         err msg mn assert-contains
     end
+
+# ---------------------------------------------------------------------------
+#  --emit-structs
+# ---------------------------------------------------------------------------
+
+test "--emit-structs lists the structs and their fields"
+    "geo.sl" "struct Point field x i32 field y i32 end
+struct __Own field a 3 end
+" write-scratch 2drop
+    "sts.sl" "import geo.sl as geo
+struct Node field id 8 field w f32 field name 24 field prev ptr end
+cstruct C cfield a int cfield s char* cfield arr int 4 cfield next struct C * end
+cunion U
+    cfield i int    # a comment
+    cfield c struct C
+    cfield e struct C 2
+end
+word main 0 end
+" write-scratch 2drop
+    scratch l2s-in "sts.sl" cmd_arg "--emit-structs" cmd_arg run
+    err "" assert-str= code 0 assert=
+    out "struct geo.Point 8 1 struct
+field geo.Point.x 0 4 - i32
+field geo.Point.y 4 4 - i32
+struct geo.geo.sl:__Own 3 1 struct
+field geo.geo.sl:__Own.a 0 3 - 3
+struct Node 44 1 struct
+field Node.id 0 8 - 8
+field Node.w 8 4 - f32
+field Node.name 12 24 - 24
+field Node.prev 36 8 - ptr
+struct C 40 8 cstruct
+field C.a 0 4 - int
+field C.s 8 8 - char*
+field C.arr 16 16 4 int
+field C.next 32 8 - struct C *
+struct U 80 8 cunion
+field U.i 0 4 - int
+field U.c 0 40 - struct C
+field U.e 0 80 2 struct C
+" assert-str=
 end

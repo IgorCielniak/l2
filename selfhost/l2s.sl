@@ -57209,9 +57209,9 @@ word rc-plain?
 end
 
 #rc-auto? [*] -> [* | flag]
-# :asm words copied into their callers when small (not
-# --no-auto-inline).
-word rc-auto? opt-noai @ not end
+# :asm words copied into their callers when small (not --no-auto-inline,
+# not --leak-check, which names them).
+word rc-auto? opt-noai @ not opt-leak @ not and end
 
 #rc-cache? [*] -> [* | flag]
 # The stack cache writes the code (not -O0, --no-peephole or
@@ -57359,8 +57359,7 @@ end
 word rc-asm-inline?
     dup 112 + @ 16 band not if drop 0 ret end
     dup 112 + @ 128 band if drop 1 ret end
-    # (--leak-check names the words of call sites: a small body stays a call)
-    rc-auto? opt-leak @ not and if rc-ainfo 2 band 0 != else drop 0 end
+    rc-auto? if rc-ainfo 2 band 0 != else drop 0 end
 end
 
 #rc-asm-line [*, addr | n] -> [*]

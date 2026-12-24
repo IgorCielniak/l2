@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: `-l :FILE` (the exact file name, as ld's) reached the linker as `-l::FILE`, which none finds.
 - The own linker defines `__start_NAME` and `__stop_NAME` for a section named as a C identifier, whose parts it keeps together, as ld does (they were undefined, 0 when weak).
 - Fixed in the own linker: C constructors and destructors with a priority (`.init_array.N`, `.fini_array.N`) ran in the inputs' order; they are sorted as ld sorts them. Old `.ctors` and `.dtors` sections are left to ld (they were not run).
 - `-W unreachable` no longer reports the closing `end` of a `let`, `with`, `defer`, `arena-scope`, `try` or `finally` after a call that does not return; a word written after the block is still reported.

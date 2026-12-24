@@ -1373,7 +1373,11 @@ word lk-lib
             a @ 1 + n @ 1 -
             with fa fn in
                 fa @ fn @ lk-find
-                dup 0 == if drop msg-error "cannot find -l:" msg fa @ fn @ msg msg-out ret end
+                dup 0 == if
+                    drop
+                    lk-cc? if "cannot find -l:" fa @ fn @ lk-unsupported-s ret end
+                    msg-error "cannot find -l:" msg fa @ fn @ msg msg-out ret
+                end
                 fa @ fn @ depth @ lk-input
             end
             ret

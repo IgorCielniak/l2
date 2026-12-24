@@ -744,6 +744,33 @@ long sum(void) { long s = 0; for (const long *p = __start_regs; p < __stop_regs;
     "own" start-stop "ld" start-stop
 end
 
+#exact-lib [*, linker | len] -> [*]
+# libex.so.1 (which -lex does not find) named exactly, as :FILE and
+# FILE, linked by the linker.
+word exact-lib
+    with l ln in
+        "p.sl --no-cache --force -L . -l :libex.so.1 -Wl,-rpath,. -o p --linker " l @ ln @ str_cat build
+        "p" exe-out "7\n" assert-str=
+        "p.sl --no-cache --force -L. -l:libex.so.1 -Wl,-rpath,. -o p --linker " l @ ln @ str_cat build
+        "p" exe-out "7\n" assert-str=
+        "p.sl --no-cache --force -L . -l libex.so.1 -Wl,-rpath,. -o p --linker " l @ ln @ str_cat build
+        "p" exe-out "7\n" assert-str=
+        "p.sl --no-cache --force -L . -l :arch.o -o p --linker " l @ ln @ str_cat build
+        "p" exe-out "7\n" assert-str=
+        "p.sl --no-cache --force -L . -l :nosuch.so.1|:libex.so.1 -Wl,-rpath,. -o p --linker " l @ ln @ str_cat build
+        "p" exe-out "7\n" assert-str=
+    end
+end
+
+# (-l :FILE was passed on as -l::FILE)
+test "-l :FILE, the exact file name, by the own linker, ld and cc"
+    need-tools
+    "ex.c" "long ex_get(void) { return 7; }\n" write-scratch 2drop
+    "cc -O2 -shared -fPIC -Wl,-soname,libex.so.1 ex.c -o libex.so.1 && cc -O2 -c ex.c -o arch.o" sh-ok
+    "p.sl" "import stdlib.sl\nextern long ex_get()\nword main ex_get puti cr 0 end\n" write-scratch 2drop
+    "own" exact-lib "ld" exact-lib "cc" exact-lib
+end
+
 # (cc has directories and libraries of its own: gcc's, with libstdc++.so
 # and libgcc)
 test "--libc: what only cc finds is left to it"

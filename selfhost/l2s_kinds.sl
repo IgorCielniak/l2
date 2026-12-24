@@ -568,13 +568,15 @@ end
 # the literal 0's, bit 26 a word's address or quotation (the entry's number
 # from bit 32 on), bit 27 the address of a frame's cell (its frame's number
 # from bit 32 on, the cell from 48 on), bit 28 a literal's that is as large
-# as the bits of a float (0x3ff0000000000000 for 1.0).
+# as the bits of a float (0x3ff0000000000000 for 1.0), bit 29 a literal's
+# under 65536 (as a mask it takes an address's offset in its page).
 
 inline word KC-LIT 0x1000000 end
 inline word KC-ZERO 0x2000000 end
 inline word KC-WORD 0x4000000 end
 inline word KC-CELL 0x8000000 end
 inline word KC-BITS 0x10000000 end
+inline word KC-SMALL 0x20000000 end
 
 # A signature: the inputs' count, the outputs', then 32 bytes a cell (the
 # inputs', then the outputs'): its kind, the input whose kind an output
@@ -1326,10 +1328,15 @@ word kc-one
     end
 end
 
+#kc-band? [* | op] -> [* | flag]
+# Whether the operator is band.
+word kc-band? dup 8 + @ swap 16 + @ "band" s= end
+
 #kc-literal [* | n] -> [* | c]
 # An integer literal's kind.
 word kc-literal
     dup 0 == if drop K-INT KC-LIT bor KC-ZERO bor ret end
+    dup 0 > over 65536 < and if drop K-INT KC-LIT bor KC-SMALL bor ret end
     dup 0 < if neg dup 0 > if 2 * end end
     dup 0 < swap 0x10000000000000 >= or if K-INT KC-LIT bor KC-BITS bor else K-INT KC-LIT bor end
 end
@@ -1689,7 +1696,7 @@ word kw-op-kind
                     rule 2 == if K-PTR ret end
                     rule 3 == if ip if K-PTR else o 7 a b 0 kw-warn 0 end ret end
                     rule 5 == if ip if K-INT else o 7 a b 0 kw-warn 0 end ret end
-                    rule 7 == if K-PTR ret end
+                    rule 7 == if a b bor KC-SMALL band o kc-band? and if K-INT else K-PTR end ret end
                     rule 6 == if K-PTR ret end
                     o 7 a b 0 kw-warn 0 ret
                 end

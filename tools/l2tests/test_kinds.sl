@@ -292,7 +292,7 @@ test-each "what fits" ( "1 \"hi\" fd_w drop" ) ( "3 let n in n \"hi\" fd_w drop 
     ( "0 let i in while i 9 < do i num i 1 + i! end end" ) ( "mk 5 for dup point 8 + end addr" )
     ( "1.5 2.5 f+ 0.0 f< num" ) ( "mk Point.r@ let r in r r f* f>s 2drop end" ) ( "5 untold point" )
     ( "&main addr 'a' num" ) ( "1.5 2.5 * 0.5 < num" ) ( "\"abc\" for dup c@ num 1 + end drop" )
-    ( "mk 4 shr 7 % num mk 16 % num mk 15 band addr" )
+    ( "mk 4 shr 7 % num mk 16 % num mk -16 band addr mk 15 band num 15 mk band num mk 1 bor addr" )
     ( "3 as Fd dup 3 == swap dup == 2drop" ) ( "mk as int num mk as Other other" )
     ( "0 let p in 8 for p if p 8 + @ p! else mk p! end end end" )
     ( "mk let a in a a! 3 let a in a num end end" ) ( "0 0 with a b in a mk ! b a ! b @ @ point end" )

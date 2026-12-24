@@ -337,6 +337,37 @@ ends at a call of a word marked `noreturn` and at the compile-time built-ins tha
 abort or raise (`ct-parser-error`, `ct-diagnostic-error`, ...). In compile-time
 code, `>r`, `r>`, `r@`, `rdrop`, `rpick` and `rswap` have their usual effects.
 
+### Kinds: `kind` and `as`
+
+A kind says what a stack cell holds. Kinds make no code: a program with them compiles
+to the same assembly as without.
+
+```
+kind Fd int                 # an int of its own: a file descriptor
+kind Span (ptr int)         # a tuple: two cells
+#fd_read [*, fd:Fd, buf:ptr | n:int] -> [* | got:int]
+let p:Point n:int in ... end
+3 as Fd                     # the value on top taken as an Fd
+```
+
+The built-in kinds are `int`, `ptr`, `flag`, `float`, `byte`, `str` (the tuple `(ptr int)`:
+an address and a length) and `any`. The name of a `struct`, `cstruct` or `cunion` is the
+kind of a pointer to one.
+
+- `kind NAME BASE` declares a kind over another one, `kind NAME (K1 K2 ...)` a tuple, at the
+  top level, before the kind is used in a `kind`, a `let` or after `as` (an effect comment
+  may name one declared later). Declaring a name again as the same kind is accepted.
+- `VALUE as KIND` in a word takes the top cell (the top N of a tuple of N) as of that kind.
+  In a program that has a word or a local named `as` it is that one.
+- In an effect comment an item is `NAME` or `NAME:KIND`; one of a tuple stands for its cells:
+  `[* | s:str]` is two.
+- In a `let`, `NAME:KIND`; a kind of two cells is a local of two, as `str`
+  ([below](#let-locals)).
+
+`l2s --emit-kinds FILE` lists a program's kinds, a line each: `NAME FORM BASE CELLS PARTS`
+(`Span tuple Span 2 ptr,int`). A wrong declaration or an unknown name in a `kind`, a `let`
+or after `as` is `error[parser-kind-invalid]`.
+
 ### `extern`
 
 ```
@@ -1150,7 +1181,7 @@ needs `x @`. `NAME!` sets it (`x 1 + x!`); `NAME!` exists only inside its block.
 leave them as they leave `with` blocks.
 
 A name may carry a kind after a colon: `let p:Point n:int in`. The kind is
-recorded for tools and does not change the code, except `str`: `s:str` takes two
+a [kind](#kinds-kind-and-as) and does not change the code, except one of two cells: `s:str` takes two
 cells (address and length), `s` pushes both, `s.ptr` and `s.len` push one each and
 `s!` sets both. A malformed block (no `in`, no names, a name twice, a `:` without a
 kind, a word that is not an identifier) stops the compile with

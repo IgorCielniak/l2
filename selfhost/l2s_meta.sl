@@ -12,23 +12,10 @@
 # Without a subscriber (and without --events-stream) each is one look at
 # the subscriptions.
 
-inline :asm pg-phase { lea rax, [rel l2s_vars + 0x4c00]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the phase whose event is published (0: none, 1 parsed, 2 checked,
-#        3 emitted, 4 built)
-inline :asm pg-srcs { lea rax, [rel l2s_vars + 0x4c08]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the source added in this round (a list of pg-src records; 0: none)
-inline :asm pg-nadd { lea rax, [rel l2s_vars + 0x4c10]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the sources added so far
-inline :asm pg-late { lea rax, [rel l2s_vars + 0x4c18]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the last record added (the round limit's place)
+global pg-phase     # the phase whose event is published (0: none, 1 parsed, 2 checked, 3 emitted, 4 built)
+global pg-srcs      # the source added in this round (a list of pg-src records; 0: none)
+global pg-late      # the last record added (the round limit's place)
+global pg-file-rec  # compile-text's text is this added source's (0: another text)
 
 # A source added: its text (a string), the handler that added it (a
 # string), the file and line of the call, and the file record it is read
@@ -148,7 +135,6 @@ end
 # The added source read as the file "<added by HANDLER>" (then
 # "<added by HANDLER #2>" and so on).
 word pg-read
-    pg-nadd pg-nadd @ 1 + !
     ct-tb-n @ 1
     with r s k in
         begin
@@ -167,11 +153,6 @@ word pg-read
         pg-file-rec 0 !
     end
 end
-
-inline :asm pg-file-rec { lea rax, [rel l2s_vars + 0x4c20]
-    sub r12, 8
-    mov [r12], rax
-} ;    # compile-text's text is this added source's (0: another text)
 
 #pg-emitted [* | from] -> [*]
 # What a handler emitted (ct-eb from from on), read as the input's.

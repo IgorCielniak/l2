@@ -941,6 +941,178 @@ end
 #kc-get [* | entry] -> [* | id]
 word kc-get dict - 128 / dup kc-tabc @ < if 8 * kc-tab @ + @ else drop 0 end end
 
+# ---- Effects given by compile-time code (ct-definition-set-kinds)
+
+global ks-tab           # by name: 40 bytes each, the name (address, length), the effect's text
+                        # (address, length), the next of its hash chain (from 1, 0: none)
+global ks-n
+global ks-tabc
+global ks-buckets       # 256 cells
+
+#ks-find [*, addr | n] -> [* | rec]
+# The name's (0: none).
+word ks-find
+    ks-n @ 0 == if 2drop 0 ret end
+    over over ks-bucket @
+    let a n i in
+        while i do
+            i 1 - 40 * ks-tab @ +
+            let r in
+                r @ r 8 + @ a n s= if r ret end
+                r 32 + @ i!
+            end
+        end
+        0
+    end
+end
+
+#ks-bucket [*, addr | n] -> [* | addr]
+word ks-bucket 0xcbf29ce484222325 -rot fnv-bytes dup 32 shr bxor 255 band 8 * ks-buckets @ + end
+
+#ks-put [*, addr, n, text | text_n] -> [*]
+# The name's effect, instead of the one it had.
+word ks-put
+    c-copy-n
+    let a n t tn in
+        ks-buckets @ 0 == if ks-buckets 2048 halloc dup 2048 0 fill-bytes ! end
+        a n ks-find dup if let r in r 16 + t ! r 24 + tn ! end ret end drop
+        ks-n @ ks-tabc @ == if
+            ks-tabc @ 2 * 64 max
+            let cap in
+                cap 40 * halloc
+                let m in
+                    ks-n @ if m ks-tab @ ks-n @ 40 * memmove ks-tab @ hfree end
+                    ks-tab m !
+                end
+                ks-tabc cap !
+            end
+        end
+        ks-n @ 40 * ks-tab @ + a n ks-bucket
+        let r b in
+            r a n c-copy ! r 8 + n ! r 16 + t ! r 24 + tn ! r 32 + b @ !
+            ks-n ks-n @ 1 + !
+            b ks-n @ !
+        end
+    end
+end
+
+#ks-read [* | entry] -> [* | flag]
+# fx-read for a word whose effect compile-time code gave (0: it did not).
+word ks-read
+    dup @ over 8 + @ ks-find
+    let e r in
+        r 0 == if 0 ret end
+        fx-clear
+        kd-file e lw-rec 8 + @ !
+        r 16 + @ r 24 + @ 0 fx-line-from drop
+        1
+    end
+end
+
+#ks-const [* | entry] -> [*]
+# A const with an effect given: its value's kind.
+word ks-const
+    let e in
+        e @ e 8 + @ ks-find 0 == if ret end
+        e kf-build
+        let s in
+            s if s 8 + @ 1 == s @ 0 == and else 0 end if e s 0 kf-cell @ kc-id kc-set end
+        end
+    end
+end
+
+#b-def-set-kinds [*] -> [*]
+# ct-definition-set-kinds [*, name | text] -> [* | ok]: the word's effect is
+# the text's, as if a comment above it said so (ok 0: no effect in it).
+word b-def-set-kinds
+    "ct-definition-set-kinds" cpop-string-for str-text
+    "ct-definition-set-kinds" cpop-string-for str-text
+    let t tn a n in
+        fx-clear
+        t tn 0 fx-line-from drop
+        fx-ok @ 0 == if 0 cpush-int ret end
+        a n t tn ks-put
+        a n find-name
+        let e in
+            e if
+                # (what was known of it goes)
+                e fx-forget
+                e 112 + dup @ 0xc00000000000 bnot band !
+                e dict - 128 / dup ft-tabc @ < if 16 * ft-tab @ + 0 ! else drop end
+                e 32 + @ dup 1 == swap 4 == or if e ks-const end
+            end
+        end
+        1 cpush-int
+    end
+end
+
+#kf-tb-cells [*, sig, from | n] -> [*]
+# A side of a signature: "*, a:int | b", appended to ct-tb.
+word kf-tb-cells
+    let s from n in
+        '*' tb-byte
+        0
+        let i in
+            while i n < do
+                s from i + kf-cell
+                let c in
+                    c @ kc-id dup if kd-cells else drop 1 end
+                    let w in
+                        i w + n >= if " | " else ", " end tb-append
+                        c kf-short tb-append
+                        c @ kc-id if ':' tb-byte c @ kc-id kd-name tb-append end
+                        i w + i!
+                    end
+                end
+            end
+        end
+    end
+end
+
+#kf-short [* | cell] -> [*, addr | n]
+# The cell's name; a C parameter's, x for one without.
+word kf-short
+    dup 8 + @ -2 != if kf-name dup 0 == if 2drop "x" end ret end
+    dup 16 + @ swap 24 + @
+    let a n in
+        n
+        while dup 0 > if a over + 1 - c@ c-word? else 0 end do 1 - end
+        let at in
+            0 at for i in a i + c@ c-word? or end
+            at n < and if a at + n at - else "x" end
+        end
+    end
+end
+
+#b-def-kinds [*] -> [*]
+# ct-definition-kinds [* | name] -> [* | text]: the word's effect with its
+# kinds, as a comment would give it; nil when it is not known.
+word b-def-kinds
+    "ct-definition-kinds" cpop-string-for str-text find-name
+    let e in
+        e 0 == if 7 0 cpush ret end
+        ct-tb-n @
+        let st in
+            e 32 + @ dup 1 == swap 4 == or if
+                e kc-get 0 == if 7 0 cpush ret end
+                "[*] -> [* | x:" tb-append e kc-get kd-name tb-append
+            else
+                kf-quiet 1 !
+                e kf-build dup 2 < if drop e kf-field end
+                kf-quiet 0 !
+                let s in
+                    s 2 < if 7 0 cpush ret end
+                    '[' tb-byte s 0 s @ 0xffffffff band kf-tb-cells
+                    s @ 32 shr if " ..." tb-append end
+                    "] -> [" tb-append s s @ 0xffffffff band s 8 + @ kf-tb-cells
+                end
+            end
+            ']' tb-byte
+            1 st tb-take cpush
+        end
+    end
+end
+
 # ---- The enums of C headers
 
 global ce-int           # the type of a typedef of an enum in tdefs: this "int"

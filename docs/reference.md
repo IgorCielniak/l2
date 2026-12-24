@@ -796,6 +796,9 @@ blue
 1
 ```
 
+The generated words have [kinds](#kinds-kind-and-as): `Color.red` is a `Color`, `Color.name` takes
+one, `Shape.rect` takes its fields' kinds and leaves a `Shape`.
+
 The form records each type in `ct_store.sl`'s store, for tools and the kinds:
 `"enum.types"` lists the names, `"enum.type:NAME"` is a map (`form`, `name`,
 `members`: maps of `name`, `full` and `value`), and `"enum.case:NAME.MEMBER"` names
@@ -1534,7 +1537,7 @@ end
 `import scopes_builtin.sl` (imported by nothing else) makes the three forms words
 written with the compile-time API, as `control.sl` writes `if` and the loops. A
 program builds to the same code with the same messages either way
-(`tools/l2tests/test_scopes_builtin.sl` builds the corpus so). The compiler's own
+(`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so). The compiler's own
 forms stay the default, and compile-time code always has the compiler's own `let`.
 
 A definition of one of the names after the import takes its place. It is an

@@ -27097,7 +27097,7 @@ word cth-mremap
     end
 end
 
-#cth-syscall [*, nr, a0, a1, a2:ptr, a3, a4 | a5] -> [*, result | handled]
+#cth-syscall [*, nr:int, a0, a1, a2, a3, a4 | a5] -> [*, result | handled]
 # mmap, munmap or mremap compile-time code makes, served by the heap
 # (handled 1, the call's result) when it is one of its (else 0: made as
 # it is).
@@ -32455,7 +32455,7 @@ word rw-tw-key
     end
 end
 
-#rw-loop-sequence [*, end:ptr | after] -> [* | list]
+#rw-loop-sequence [*, end:int | after] -> [* | list]
 # The sequence the rewrite would make, as l2c's report has it: a run on a
 # list's whole list; the parser's tokens (those read before the match,
 # the input's after it to its end).
@@ -58341,7 +58341,7 @@ word tb-pv-op
     end
 end
 
-#tb-pv-loop [*, addr:ptr | n:int] -> [*]
+#tb-pv-loop [*, addr | n:int] -> [*]
 # A for loop's labels as l2c's op holds them ({'loop': L, 'end':
 # E}; l2c takes its end label right after its loop label).
 word tb-pv-loop
@@ -59320,7 +59320,7 @@ word tb-ir-loop-side
     end
 end
 
-#tb-ir-loop [*, addr:ptr | n:int] -> [*]
+#tb-ir-loop [*, addr | n:int] -> [*]
 # A for loop's labels as l2c's --emit-ir writes them (its end
 # label taken right after its loop label).
 word tb-ir-loop
@@ -65890,7 +65890,7 @@ end
 # A label's name in quotes, as Python's repr.
 word tb-vb-label '\'' tb-byte tb-vb-lname '\'' tb-byte end
 
-#tb-vb-end [*, loop | end:ptr] -> [*]
+#tb-vb-end [*, loop | end:int] -> [*]
 # A for loop's end label's name: one named by its prefix alone has
 # l2c's number after the loop label's (an unrolled copy's: its
 # original's, with the copy's __unrU_K).

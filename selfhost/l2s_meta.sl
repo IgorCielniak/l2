@@ -2253,9 +2253,9 @@ word cpop-place
         elif k 11 == if
             v lw-rec let r in r 8 + @ r 32 + @ r lw-col 4 ret end
         elif k 8 == if
-            v "file" map-lookup drop
-            # (or an origin, as ct-def-place gives)
+            # (an origin, as ct-def-place gives)
             v "start_line" map-lookup nip nip if v v "path" map-lookup drop origin-place ret end
+            v "file" map-lookup drop
             let fk fp in
                 # (a node's: its token's)
                 fk 1 != if

@@ -45,17 +45,17 @@ word sig_blocked?
     end
 end
 
-#signalfd_new [* | sig:int] -> [* | fd:int]
+#signalfd_new [* | sig:int] -> [* | fd:Fd]
 # Blocks the signal and gives a descriptor (nonblocking, close-on-exec)
 # that is readable while one waits, or a negative errno.
 word signalfd_new
-    dup sig_block dup 0 < if nip ret end drop
+    dup sig_block dup 0 < if nip as Fd ret end drop
     1 swap 1 - shl
     with m in -1 m 8 SFD_NONBLOCK SFD_CLOEXEC bor syscall.signalfd4 end
 end
 must-use
 
-#signalfd_read [* | fd] -> [* | sig:int]
+#signalfd_read [* | fd:Fd] -> [* | sig:int]
 # The next waiting signal, read (and so no longer waiting): its number, 0
 # when none waits, or a negative errno.
 word signalfd_read

@@ -337,9 +337,10 @@ data stack traffic. A small body (as for inlining: no label, jump, `ret`, `call`
 or `loop`, nothing of `rsp`, `rbp`, `r12` or `r13`, up to 8 lines) is copied in
 place; a larger one is called at a second entry `wr_NAME`, which `-O3` writes
 after `w_NAME`: the body without the loads and the stores. The registers the
-body changes are read from its code. An xmm operand travels in a general
-register the compiler picks (one the body does not name) and is moved to and
-from its xmm register around the body. A call is made this way when the word
+body changes are read from its code. An xmm operand
+stays in an xmm register when it is a double the compiler keeps in one (below);
+else it travels in a general register the compiler picks (one the body does not
+name) and is moved to and from its xmm register around the body. A call is made this way when the word
 loads at most 6 inputs, leaves at most one new value, and its body leaves `rbx`
 and `r14` alone; otherwise it is called as any `:asm` word. The body may use the
 native stack for room of its own (`sub rsp, 32`, `[rsp + 8]` in it, `lea` or `mov`
@@ -462,6 +463,15 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
   difference is an `int`) and on two different kinds; an address and an offset make a `ptr`, and `%` and
   `shr` of an address an `int`.
   Comparisons take two of a family, or a literal. `if`, `while` and `for` warn on a float.
+- After a test of a value against 0 (`dup 0 == if`, `dup 0 < if`, `dup if`, `p 0 == if` of a
+  local) an address is 0 or an `int` in the branch where it is none, and a kind over `int`
+  below 0 has no kind there: `open_file dup 0 < if ret end` may return the errno as an `int`.
+- A C function's integer parameter (`int`, `long`, `size_t`, ...) takes a kind over `int` too,
+  as C has no such kinds: an `Fd` goes to `extern int isatty(int fd)`. An L2 word's `n:int`
+  does not take it.
+- `linux.sl` (so `stdlib.sl`) has `kind Fd int`, a file descriptor, which the words of
+  `io.sl`, `fs.sl`, `net.sl` and the others take and leave. A program's own descriptors are
+  made over it: `kind Socket Fd`.
 - Compile-time words, words whose effect varies (`...`) and those the stack check gives up
   on are not checked.
 
@@ -2682,6 +2692,16 @@ results in `rax`, `rdx`, `rcx`, `rsi`, and it keeps `rbx` and `r14`. Its usual
 entry, which everything else calls, follows the rules above and moves the cells in
 and out. `--ir-report` says which words have one.
 
+At `-O3` doubles stay in xmm registers from one operation to the next: the results of
+float.sl's `f+ f- f* f/ fsqrt fneg fabs`, `int>float`, comparisons and the like, and of
+other `:asm` words with declared xmm operands, in locals, across loops and joins. A call
+takes every xmm register, so a double that is needed after one is kept in the word's
+frame meanwhile. The results are bit for bit those of `-O0`: nothing is reordered or
+fused, and a NaN keeps its bits. A program that may change how doubles are rounded (an
+`:asm` body with `ldmxcsr`, or an extern `fesetround`, `fesetenv`, `feupdateenv` or
+`feholdexcept`) gets none of this, and with `--debug` every local stays in memory at
+`-O3` too, where `l2 db`'s `rstack` shows it.
+
 ### What an `:asm` body may use
 
 An `:asm` body may change `rax`, `rbx`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`-`r11`,
@@ -3047,6 +3067,7 @@ effect comment.
 | `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`); DEFLATE decoding (`inflate`, `zlib_decompress`, `gunzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
 | `term.sl`, `termios.sl` | ANSI terminal sequences, colours and styles (`term_sgr`, `SGR_RED`, ...), the terminal's size and whether to use colour (`term_size`, `term_color?`); raw terminal input and `isatty` |
 | `linedit.sl` | reading a line from a terminal, edited in place (`le_new`, `le_read`): the usual Emacs keys, a history kept in a file (`le_history_file`, `le_history_save`) and Tab completion from a word the program gives (`le_set_completer`); a plain read when not on a terminal |
+| `live.sl`, `live_client.sl` | `--live` (a program that takes new definitions while it runs): the program's side, which `--live` imports itself, and the client's: `live_send` sends a text to the program of a PID, `live_connect` and `live_answer` do so without waiting |
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](tutorials/build.md)) |
 | `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
 | `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); see [tutorials/data_and_strings.md](tutorials/data_and_strings.md#code-as-a-value-quotations) |

@@ -959,14 +959,14 @@ word be16! 2dup 8 shr c! swap 1 + swap c! end
 :asm i16@ [* | addr:ptr:rax] -> [* | x:int:rax] { movsx rax, word [rax] }
 ;
 
-#u32@ [* | addr:ptr] -> [* | x:int]
+#u32@ [* | addr:ptr] -> [* | x]
 # The 32-bit value at addr, zero-extended.
-:asm u32@ [* | addr:ptr:rax] -> [* | x:int:rax] { mov eax, dword [rax] }
+:asm u32@ [* | addr:ptr:rax] -> [* | x:rax] { mov eax, dword [rax] }
 ;
 
-#i32@ [* | addr:ptr] -> [* | x:int]
+#i32@ [* | addr:ptr] -> [* | x]
 # The 32-bit value at addr, sign-extended.
-:asm i32@ [* | addr:ptr:rax] -> [* | x:int:rax] { movsxd rax, dword [rax] }
+:asm i32@ [* | addr:ptr:rax] -> [* | x:rax] { movsxd rax, dword [rax] }
 ;
 
 #i8@ [* | addr:ptr] -> [* | x:int]

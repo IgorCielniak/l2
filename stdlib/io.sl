@@ -2,14 +2,14 @@
 
 import linux.sl
 
-#read [*, fd, buf:ptr | len:int] -> [* | bytes_read:int] || [* | neg_errno:int]
+#read [*, fd:Fd, buf:ptr | len:int] -> [* | bytes_read:int] || [* | neg_errno:int]
 # The read system call: bytes read (0 at the end of the input), or a negative errno.
 word read
     syscall.read
 end
 must-use
 
-#open_pipe [*] -> [*, read_fd:int | write_fd:int]
+#open_pipe [*] -> [*, read_fd:Fd | write_fd:Fd]
 # A new pipe: bytes written to write_fd are read from read_fd.  Both ends
 # are closed on exec.  On failure both are the negative errno.
 word open_pipe
@@ -48,7 +48,7 @@ word io-transfer-step
     end
 end
 
-#read_all [*, fd, buf:ptr | len:int] -> [* | bytes_read:int] || [* | neg_errno:int]
+#read_all [*, fd:Fd, buf:ptr | len:int] -> [* | bytes_read:int] || [* | neg_errno:int]
 # Reads until len bytes arrived or the input ended (one read() can return
 # less, e.g. from a pipe or terminal).
 word read_all
@@ -67,7 +67,7 @@ word read_all
 end
 must-use
 
-#write_all [*, fd, buf:ptr | len:int] -> [* | bytes_written:int] || [* | neg_errno:int]
+#write_all [*, fd:Fd, buf:ptr | len:int] -> [* | bytes_written:int] || [* | neg_errno:int]
 # Writes all len bytes, retrying partial writes.
 word write_all
     with fd buf len in
@@ -85,12 +85,12 @@ word write_all
 end
 must-use
 
-#close [* | fd] -> [* | res:int]
+#close [* | fd:Fd] -> [* | res:int]
 # Closes the descriptor: 0, or a negative errno.
 word close syscall.close end
 must-use
 
-#seek [*, fd, offset:int | whence:int] -> [* | pos:int]
+#seek [*, fd:Fd, offset:int | whence:int] -> [* | pos:int]
 # Moves the descriptor's file offset (whence SEEK_SET, SEEK_CUR or
 # SEEK_END, from linux.sl): the new offset from the start, or a negative
 # errno.

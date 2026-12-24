@@ -67,7 +67,7 @@ const ASYNC_BLOCK_SIZE 57344
 
 #__async_guard [* | addr] -> [*]
 # Makes the page at addr inaccessible (mprotect PROT_NONE).
-word __async_guard ASYNC_GUARD_SIZE 0 3 10 syscall drop end
+word __async_guard ASYNC_GUARD_SIZE 0 syscall.mprotect drop end
 
 # Task status values
 const TASK_READY 0

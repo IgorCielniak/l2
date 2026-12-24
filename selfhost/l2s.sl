@@ -904,11 +904,11 @@ word heap-init
     # (--repl: private, each input's process a copy of the prompt's)
     0
     argc for argv argc r@ - 8 * + @ dup strlen "--repl" s= or end
-    argv @ 1 2 319 syscall
+    argv @ 1 syscall.memfd_create
     with repl fd in
-        fd @ 0 >= repl @ and if fd @ 1 3 syscall drop fd -1 ! end
+        fd @ 0 >= repl @ and if fd @ syscall.close drop fd -1 ! end
         fd @ 0 >= if
-            fd @ 0x79f800000 2 77 syscall 0 != if fd @ 1 3 syscall drop fd -1 ! end
+            fd @ 0x79f800000 syscall.ftruncate 0 != if fd @ syscall.close drop fd -1 ! end
         end
         # (reserved, nothing usable in it yet)
         0x20000000 0x79f800000 0 0x4022 -1 0 syscall.mmap
@@ -926,7 +926,7 @@ word heap-init
                 r @ 0x34f800000 + 0x10000000 7 0x11 fd @ 0x34f800000 syscall.mmap r @ 0x34f800000 + == and
                 r @ 0x35f800000 + 0x40000000 3 0x11 fd @ 0x35f800000 syscall.mmap r @ 0x35f800000 + == and
                 r @ 0x39f800000 + 0x400000000 3 0x11 fd @ 0x39f800000 syscall.mmap r @ 0x39f800000 + == and
-                if mem-fd fd @ ! drop 1 else fd @ 1 3 syscall drop end
+                if mem-fd fd @ ! drop 1 else fd @ syscall.close drop end
             end
             not if
                 r @ 0x34f800000 3 0x4032 -1 0 syscall.mmap r @ ==
@@ -1679,7 +1679,7 @@ end
 word lstat-dir?
     144 ct-alloc
     with p st in
-        p @ st @ 2 6 syscall 0 < if 0 ret end
+        p @ st @ syscall.newlstat 0 < if 0 ret end
         st @ 24 + @ 0xf000 band 0x4000 ==
     end
 end
@@ -1694,7 +1694,7 @@ word dir-names
         32768 ct-alloc
         with fd buf in
             begin
-                fd @ buf @ 32768 3 217 syscall
+                fd @ buf @ 32768 syscall.getdents64
                 dup 0 < if p @ swap clean-fail end
                 dup 0 == if drop break end
                 0
@@ -1856,7 +1856,7 @@ word annotate-here
                 f @ file-abs-path norm-path str-text
                 256 ct-alloc
                 with pa pn cw in
-                    cw @ 256 2 79 syscall 0 > if
+                    cw @ 256 syscall.getcwd 0 > if
                         cw @ dup strlen
                         with ca cn in
                             pn @ cn @ > if pa @ cn @ ca @ cn @ s= pa @ cn @ + c@ '/' == and else 0 end if
@@ -1889,12 +1889,12 @@ word rm-tree
                 l @ l @ @ r@ - list-text p @ rot rot path-in
                 with q in
                     q @ lstat-dir? if q @ rm-tree else
-                        q @ 1 87 syscall dup 0 < if q @ swap clean-fail end drop
+                        q @ syscall.unlink dup 0 < if q @ swap clean-fail end drop
                     end
                 end
             end
         end
-        p @ 1 84 syscall dup 0 < if p @ swap clean-fail end drop
+        p @ syscall.rmdir dup 0 < if p @ swap clean-fail end drop
     end
 end
 
@@ -1966,7 +1966,7 @@ word clean-temp
     opt-tmp @ dup 0 == if drop "build" c-string drop end
     144 ct-alloc
     with src d st in
-        d @ st @ 2 4 syscall 0 < if
+        d @ st @ syscall.newstat 0 < if
             ct-tb-n @
             with s in
                 "[info] " tb-append d @ dup strlen tb-append " does not exist: nothing to remove\n" tb-append
@@ -1987,7 +1987,7 @@ word clean-temp
                             q @ lstat-dir? if
                                 a @ n @ ".l2cache" s= if q @ rm-tree cache 1 ! end
                             else
-                                q @ 1 87 syscall dup 0 < if q @ swap clean-fail end drop
+                                q @ syscall.unlink dup 0 < if q @ swap clean-fail end drop
                                 removed removed @ 1 + !
                             end
                         end
@@ -1997,7 +1997,7 @@ word clean-temp
             # ("[info] removed N files and the build cache from DIR, and
             # DIR, left empty", or "nothing to remove in DIR")
             ct-tb-n @
-            removed @ cache @ + all @ @ == if d @ 1 84 syscall 0 == else 0 end
+            removed @ cache @ + all @ @ == if d @ syscall.rmdir 0 == else 0 end
             with s gone in
                 removed @ cache @ or if
                     "[info] removed " tb-append
@@ -2052,7 +2052,7 @@ end
 word ws-file
     144 ct-alloc
     with p st in
-        p @ st @ 2 6 syscall 0 < if ret end
+        p @ st @ syscall.newlstat 0 < if ret end
         ct-tb-n @
         with s in
             p @ dup strlen tb-append ' ' tb-byte st @ 88 + @ tb-dec '.' tb-byte
@@ -2080,7 +2080,7 @@ word ws-walk
         32768 ct-alloc
         with fd buf in
             begin
-                fd @ buf @ 32768 3 217 syscall
+                fd @ buf @ 32768 syscall.getdents64
                 dup 0 > not if drop break end
                 0
                 with got off in
@@ -2155,7 +2155,7 @@ end
 # A descriptor for the build's embedded files, and the environment with
 # L2S_WATCH_FD naming it (the environment as it is when there is none).
 word watch-env
-    "embeds" drop 0 2 319 syscall
+    "embeds" drop 0 syscall.memfd_create
     let fd in
         fd 0 < if fd envp ret end
         0 while dup 8 * envp + @ do 1 + end
@@ -2177,12 +2177,12 @@ word watch-told
     let fd buf n in
         fd 0 < if 0 ret end
         while 1 do
-            fd buf n + 8388607 n - n 4 17 syscall
+            fd buf n + 8388607 n - n syscall.pread64
             dup 1 < if drop break end
             n + n!
         end
-        fd 0 2 77 syscall drop
-        fd 0 0 3 8 syscall drop
+        fd 0 syscall.ftruncate drop
+        fd 0 0 syscall.lseek drop
         n
     end
 end
@@ -2262,7 +2262,7 @@ word watch-run
         ct-tb-n @
         with s in
             ia @ c@ '/' != if
-                s @ ct-tb + 4096 2 79 syscall 0 > if
+                s @ ct-tb + 4096 syscall.getcwd 0 > if
                     while ct-tb ct-tb-n @ + c@ 0 != do ct-tb-n ct-tb-n @ 1 + ! end
                     '/' tb-byte
                 end
@@ -2279,19 +2279,19 @@ word watch-run
             dup dup strlen "--watch" s= if drop else cv @ k @ 8 * + swap ! k k @ 1 + ! end
         end
         cv @ k @ 8 * + 0 !
-        cwd @ 4096 2 79 syscall drop
+        cwd @ 4096 syscall.getcwd drop
         begin
             src @ seen @ ws-take 0
             with sn tn in
                 0
                 with files in
-                    0 57 syscall
+                    syscall.fork
                     dup 0 == if
-                        drop exe @ cv @ env @ 3 59 syscall drop
-                        127 1 60 syscall
+                        drop exe @ cv @ env @ syscall.execve drop
+                        127 syscall.exit
                     end
                     ts @ 0 !
-                    ts @ 0 0 4 61 syscall drop
+                    ts @ 0 0 syscall.wait4 drop
                     ts @ @ 0xffff band
                     dup 0x7f band 0 == if 8 shr 255 band else 0x7f band 128 + end
                     # (the files it embedded, as they were when it read them)
@@ -2315,7 +2315,7 @@ word watch-run
                     with ca cn in
                         begin
                             ts @ 0 ! ts @ 8 + 300000000 !
-                            ts @ 0 2 35 syscall drop
+                            ts @ 0 syscall.nanosleep drop
                             src @ now @ ws-take drop
                             told @ tn @ ws-embeds ws-n @
                             with nn in
@@ -2521,7 +2521,7 @@ end
 word reg-file?
     144 ct-alloc
     with p st in
-        p @ st @ 2 4 syscall 0 < if 0 ret end
+        p @ st @ syscall.newstat 0 < if 0 ret end
         st @ 24 + @ 0xf000 band 0x8000 ==
     end
 end
@@ -3056,7 +3056,7 @@ word lg-map-try
         with a in
             a @ 0 < if 0 ret end
             # (left out of a core dump: a crash's dump walks none of it)
-            a @ n @ 16 3 28 syscall drop
+            a @ n @ 16 syscall.madvise drop
             lg-buf-cell a @ !
             lg-guard-page a @ n @ + 4096 - !
             lg-guard-page @ 4096 0 syscall.mprotect drop
@@ -3064,7 +3064,7 @@ word lg-map-try
             # (and the texts beside the ops, a cell each: pv-ensure's else)
             0 n @ 6 / 3 0x4022 -1 0 syscall.mmap
             dup 0 < if drop else
-                dup n @ 6 / 16 3 28 syscall drop
+                dup n @ 6 / 16 syscall.madvise drop
                 pv-side swap ! pv-sidec n @ 48 / !
             end
             1
@@ -11349,7 +11349,7 @@ word compile-begin-event
             dup 1 + ct-alloc
             with sz buf in
                 fd @ buf @ sz @ read-full drop
-                fd @ 0 0 3 8 syscall drop
+                fd @ 0 0 syscall.lseek drop
                 pl @ "bytes" 0 a @ n @ buf @ sz @ root-text-size map-sput
             end
             pp-empty @ not if "compile.begin" pl @ ev-publish end
@@ -23103,23 +23103,23 @@ word sh-out
         args @ 16 + cmd @ !
         args @ 24 + 0 !
         cs-free args @ 32 + !
-        cs-free @ 1 22 syscall 0 < if 0 0 -1 ret end
+        cs-free @ syscall.pipe 0 < if 0 0 -1 ret end
         cs-free @ @ dup 0xffffffff band swap 32 shr
         cs-free cs-free @ 8 + !
         with rfd wfd in
-            0 57 syscall
+            syscall.fork
             dup 0 == if
                 drop
-                wfd @ 1 2 33 syscall drop
-                rfd @ 1 3 syscall drop
-                wfd @ 1 3 syscall drop
-                path @ args @ envp 3 59 syscall drop
-                127 1 60 syscall
+                wfd @ 1 syscall.dup2 drop
+                rfd @ syscall.close drop
+                wfd @ syscall.close drop
+                path @ args @ envp syscall.execve drop
+                127 syscall.exit
             end
             with pid in
-                wfd @ 1 3 syscall drop
+                wfd @ syscall.close drop
                 pid @ 0 < if
-                    rfd @ 1 3 syscall drop
+                    rfd @ syscall.close drop
                     0 0 -1 ret
                 end
                 cs-free @
@@ -23129,10 +23129,10 @@ word sh-out
                         dup 0 <= if drop break end
                         cs-free @ + cs-free swap !
                     again
-                    rfd @ 1 3 syscall drop
+                    rfd @ syscall.close drop
                     cs-free @ 8 + -8 band
                     dup 0 !
-                    pid @ swap 0 0 4 61 syscall drop
+                    pid @ swap 0 0 syscall.wait4 drop
                     start @ cs-done
                     cs-free @ 8 + -8 band @ 0xffffffff band
                     dup 0x7f band if drop -1 else 8 shr 255 band end
@@ -23148,7 +23148,7 @@ end
 # and the Python compiler print theirs.
 word print-version
     cs-free @ 0 == if cs-free cs-base ! end
-    l2s-exe pool-free @ 4096 3 89 syscall
+    l2s-exe pool-free @ 4096 syscall.readlink
     # (not a link: the path itself)
     dup 0 <= if drop l2s-exe pool-free @ over strlen dup >r copy-bytes r> end
     pool-free @ swap over swap dir-length
@@ -23193,7 +23193,7 @@ word c-preprocess
     # (for the build cache: the headers it includes, from cc's make rule)
     bc-on @ if
         ct-tb-n @
-        with s in "/tmp/l2s-deps-" tb-append 0 39 syscall tb-dec s @ tb-cstr end
+        with s in "/tmp/l2s-deps-" tb-append syscall.getpid tb-dec s @ tb-cstr end
     else 0 end
     with pa pn ra rn dp in
         # (the command, then sh's arguments, in the scratch)
@@ -23214,23 +23214,23 @@ word c-preprocess
             args @ 24 + 0 !
             cs-free args @ 32 + !
             # pipe, fork; the child's output into the pipe
-            cs-free @ 1 22 syscall 0 < if ra @ rn @ ret end
+            cs-free @ syscall.pipe 0 < if ra @ rn @ ret end
             cs-free @ @ dup 0xffffffff band swap 32 shr
             cs-free cs-free @ 8 + !
             with rfd wfd in
-                0 57 syscall
+                syscall.fork
                 dup 0 == if
                     drop
-                    wfd @ 1 2 33 syscall drop
-                    rfd @ 1 3 syscall drop
-                    wfd @ 1 3 syscall drop
-                    path @ args @ envp 3 59 syscall drop
-                    127 1 60 syscall
+                    wfd @ 1 syscall.dup2 drop
+                    rfd @ syscall.close drop
+                    wfd @ syscall.close drop
+                    path @ args @ envp syscall.execve drop
+                    127 syscall.exit
                 end
                 with pid in
-                    wfd @ 1 3 syscall drop
+                    wfd @ syscall.close drop
                     pid @ 0 < if
-                        rfd @ 1 3 syscall drop
+                        rfd @ syscall.close drop
                         ra @ rn @ ret
                     end
                     cs-free @
@@ -23240,11 +23240,11 @@ word c-preprocess
                             dup 0 <= if drop break end
                             cs-free @ + cs-free swap !
                         again
-                        rfd @ 1 3 syscall drop
+                        rfd @ syscall.close drop
                         cs-free @ 8 + -8 band
                         dup 0 !
-                        pid @ swap 0 0 4 61 syscall drop
-                        dp @ if dp @ bc-note-deps dp @ 1 87 syscall drop end
+                        pid @ swap 0 0 syscall.wait4 drop
+                        dp @ if dp @ bc-note-deps dp @ syscall.unlink drop end
                         cs-free @ 8 + -8 band @ 0xffffffff band
                         start @ cs-done
                         with status oa on in
@@ -23383,7 +23383,7 @@ word tb-real-path
     ct-tb-n @
     with fd s in
         "/proc/self/fd/" tb-append fd @ tb-dec 0 tb-byte
-        ct-tb s @ + ct-tb s @ + 8192 + 4096 3 89 syscall
+        ct-tb s @ + ct-tb s @ + 8192 + 4096 syscall.readlink
         with n in
             ct-tb-n s @ !
             n @ 0 > if ct-tb s @ + 8192 + n @ tb-shown end
@@ -23398,7 +23398,7 @@ word tb-shown
     with a n in
         ct-tb ct-tb-n @ + 16384 +
         with c in
-            c @ 4096 2 79 syscall 0 > if
+            c @ 4096 syscall.getcwd 0 > if
                 0
                 with k in
                     while c @ k @ + c@ 0 != do k k @ 1 + ! end
@@ -26619,7 +26619,7 @@ word cth-syscall
         mem-fd @ 0 < cth-block @ 0 == or if 0 0 ret end
         # (a process compile-time code forked maps memory of its own: the
         # heap's list is this process's)
-        0 39 syscall cth-pid @ != if 0 0 ret end
+        syscall.getpid cth-pid @ != if 0 0 ret end
         nr @ 9 == if a0 @ a1 @ a2 @ a3 @ cth-mmap ret end
         nr @ 11 == if a0 @ a1 @ cth-munmap ret end
         nr @ 25 == if a0 @ a1 @ a2 @ a3 @ cth-mremap ret end
@@ -26641,7 +26641,7 @@ word cth-fork
     with nr a0 a1 a2 a3 a4 a5 in
         cth-vars 0x68 +
         with pb in
-            pb @ 0x80000 2 293 syscall 0 < if
+            pb @ 0x80000 syscall.pipe2 0 < if
                 a0 @ a1 @ a2 @ a3 @ a4 @ a5 @ 6 nr @ syscall 1 ret
             end
             pb @ @ 0xffffffff band pb @ @ 32 shr
@@ -26671,22 +26671,22 @@ end
 word cth-private
     cth-vars 0x68 +
     with pb in
-        "l2s\0" drop 1 2 319 syscall
+        "l2s\0" drop 1 syscall.memfd_create
         dup 0 < if drop ret end
         mem-fd @
         with new old in
-            new @ 0x79f800000 2 77 syscall 0 != if new @ syscall.close drop ret end
+            new @ 0x79f800000 syscall.ftruncate 0 != if new @ syscall.close drop ret end
             0
             with off in
                 begin
-                    old @ off @ 3 3 8 syscall
+                    old @ off @ 3 syscall.lseek
                     dup 0 < if drop break end
-                    old @ over 4 3 8 syscall
+                    old @ over 4 syscall.lseek
                     with d h in
                         pb @ d @ ! pb @ 8 + d @ !
                         while
                             pb @ @ h @ < if
-                                old @ pb @ new @ pb @ 8 + h @ pb @ @ - 0 6 326 syscall 0 >
+                                old @ pb @ new @ pb @ 8 + h @ pb @ @ - 0 syscall.copy_file_range 0 >
                             else 0 end
                         do end
                         off h @ !
@@ -26707,7 +26707,7 @@ word cth-private
                 helper-in @ syscall.close drop helper-out @ syscall.close drop
                 helper-in 0 ! helper-out 0 !
             end
-            0 39 syscall cth-pid swap !
+            syscall.getpid cth-pid swap !
         end
     end
 end
@@ -26772,7 +26772,7 @@ word cth-init
         cth-free cth-free-max 16 * zero-pages !
         cth-nfree 0 !
         l2s-base @ 0x39f800000 + dup cth-next swap ! 0x400000000 + cth-end swap !
-        0 39 syscall cth-pid swap !
+        syscall.getpid cth-pid swap !
     end
     # (in each region: libl2s's contexts have one each, their labels too)
     "__l2s_systrap" cth-trap sym-add
@@ -27742,20 +27742,20 @@ word ct-code-of
     dup 104 + @
     with e r in
         r @ 32 + @ 0 == e @ 88 + @ -1 != and mute-fd @ 0 == and if
-            1 1 32 syscall
+            1 syscall.dup
             dup 0 >= if
-                "/dev/null" drop 1 0 3 2 syscall
+                "/dev/null" drop 1 0 syscall.open
                 dup 0 >= if
                     with sv nf in
-                        nf @ 1 2 33 syscall drop
-                        nf @ 1 3 syscall drop
+                        nf @ 1 syscall.dup2 drop
+                        nf @ syscall.close drop
                         mute-fd sv @ 1 + !
                         r @ ct-code
                         unmute
                     end
                     ret
                 end
-                drop 1 3 syscall drop
+                drop syscall.close drop
             else
                 drop
             end
@@ -27770,7 +27770,7 @@ inline :asm mute-fd [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3628] } ;   
 # stdout back (see ct-code-of).
 word unmute
     mute-fd @ if
-        mute-fd @ 1 - dup 1 2 33 syscall drop 1 3 syscall drop
+        mute-fd @ 1 - dup 1 syscall.dup2 drop syscall.close drop
         mute-fd 0 !
     end
 end
@@ -35392,18 +35392,18 @@ word sh-run
             args @ 8 + c0 @ !
             args @ 16 + p @ !
             args @ 24 + 0 !
-            0 57 syscall
+            syscall.fork
             dup 0 == if
                 drop
-                path @ args @ envp 3 59 syscall drop
-                127 1 60 syscall
+                path @ args @ envp syscall.execve drop
+                127 syscall.exit
             end
             with pid in
                 pid @ 0 < if
                     -1 ret
                 end
                 args @ 32 + dup 0 !
-                pid @ swap 0 0 4 61 syscall drop
+                pid @ swap 0 0 syscall.wait4 drop
                 args @ 32 + @ 0xffff band
             end
         end
@@ -35418,7 +35418,7 @@ word asm-tmp
         p @ "/tmp/l2s-ct-" cmd-str 1 -
         ct-tb-n @
         with q s in
-            0 39 syscall tb-dec
+            syscall.getpid tb-dec
             k @ if ".bin" else ".s" end tb-append
             q @ ct-tb s @ + ct-tb-n @ s @ - cmd-str drop
             ct-tb-n s @ !
@@ -35464,7 +35464,7 @@ word asm-nasm
             ct-tb s @ + ct-tb-n @ s @ - sh-run
             ct-tb-n s @ !
         end
-        0 asm-tmp drop 1 87 syscall drop
+        0 asm-tmp drop syscall.unlink drop
         0 ==
     end
 end
@@ -35491,7 +35491,7 @@ word asm-read
                 end
             again
             fd @ syscall.close drop
-            1 asm-tmp drop 1 87 syscall drop
+            1 asm-tmp drop syscall.unlink drop
             got @ room @ >= if
                 -1 ret
             end
@@ -35770,10 +35770,10 @@ word asm-init
     data-next asm-data-base !
     # (what compile-time code writes to stdout goes to stderr: stdout is
     # the assembly's, unless none is written)
-    asm-out @ if 1 1 32 syscall else -1 end
+    asm-out @ if 1 syscall.dup else -1 end
     dup 0 >= if
         out-fd swap !
-        2 1 2 33 syscall drop
+        2 1 syscall.dup2 drop
     else
         drop
     end
@@ -36465,12 +36465,12 @@ word fault-init
     asm-scr
     with a in
         a @ fault-stack ! a @ 8 + 0 ! a @ 16 + 0x10000 !
-        a @ 0 2 131 syscall drop
+        a @ 0 syscall.sigaltstack drop
         # (SA_ONSTACK, SA_RESTORER, SA_SIGINFO: the handler does not
         # return; it is told the address)
         a @ &fault-entry ! a @ 8 + 0x0c000004 ! a @ 16 + &fault-entry ! a @ 24 + 0 !
-        11 a @ 0 8 4 13 syscall drop
-        7 a @ 0 8 4 13 syscall drop
+        11 a @ 0 8 syscall.rt_sigaction drop
+        7 a @ 0 8 syscall.rt_sigaction drop
     end
 end
 
@@ -36506,7 +36506,7 @@ word ct-timer
     100000 * 32 ct-alloc
     with us a in
         a @ 0 ! a @ 8 + us @ ! a @ 16 + 0 ! a @ 24 + us @ !
-        2 a @ 0 3 38 syscall drop
+        2 a @ 0 syscall.setitimer drop
     end
 end
 
@@ -36553,7 +36553,7 @@ word ct-limits-begin
                 # SA_SIGINFO: on fault-init's stack, a system call it
                 # stops goes on)
                 a @ &prof-entry ! a @ 8 + 0x5c000004 ! a @ 16 + &prof-restorer ! a @ 24 + 0 !
-                27 a @ 0 8 4 13 syscall drop
+                27 a @ 0 8 syscall.rt_sigaction drop
             end
             1 ct-timer
         end
@@ -37490,8 +37490,8 @@ word helper-cache-path
                 dup strlen pool-append "/.cache" pool-str
             end
             # (each directory made, as needed)
-            0 pool-byte start @ 0x1c0 2 83 syscall drop pool-free pool-free @ 1 - !
-            "/l2s" pool-str 0 pool-byte start @ 0x1c0 2 83 syscall drop pool-free pool-free @ 1 - !
+            0 pool-byte start @ 0x1c0 syscall.mkdir drop pool-free pool-free @ 1 - !
+            "/l2s" pool-str 0 pool-byte start @ 0x1c0 syscall.mkdir drop pool-free pool-free @ 1 - !
             "/helper-" pool-str
             ct-tb-n @
             with s in
@@ -37564,7 +37564,7 @@ word helper-init
     begin
         # (kept from an earlier run when its source is the same)
         helper-text 2dup helper-cache-path helper-bin swap !
-        helper-bin @ dup if 1 2 21 syscall 0 == else drop 0 end if
+        helper-bin @ dup if 1 syscall.access 0 == else drop 0 end if
             2drop break
         end
         # (written by l2s itself, with its own assembler)
@@ -37579,7 +37579,7 @@ word helper-init
                     ca @ cn @ pool-append "." pool-str
                     ct-tb-n @
                     with s in
-                        0 39 syscall tb-dec
+                        syscall.getpid tb-dec
                         ct-tb s @ + ct-tb-n @ s @ - pool-append
                         ct-tb-n s @ !
                     end
@@ -37607,31 +37607,31 @@ word helper-init
         1 asm-tmp drop helper-bin swap ! helper-tmp 1 !
     else
         helper-tmp 0 !
-        1 asm-tmp drop 1 87 syscall drop
+        1 asm-tmp drop syscall.unlink drop
     end
     # (two pipes: requests, replies)
     # (close-on-exec: the helper has only its own ends, as 3, 4 and 5,
     # and sees the end of its requests when l2s ends)
     helper-io
     with b in
-        b @ 0x80000 2 293 syscall drop
-        b @ 8 + 0x80000 2 293 syscall drop
+        b @ 0x80000 syscall.pipe2 drop
+        b @ 8 + 0x80000 syscall.pipe2 drop
         b @ @ 0xffffffff band b @ @ 32 shr b @ 8 + @ 0xffffffff band b @ 8 + @ 32 shr
         with qr qw pr pw in
             helper-bin @ asm-cmd
             with path args in
                 args @ path @ ! args @ 8 + 0 !
-                0 57 syscall
+                syscall.fork
                 dup 0 == if
                     drop
-                    mem-fd @ 100 2 33 syscall drop
-                    qr @ 101 2 33 syscall drop
-                    pw @ 102 2 33 syscall drop
-                    100 3 2 33 syscall drop
-                    101 4 2 33 syscall drop
-                    102 5 2 33 syscall drop
-                    path @ args @ envp 3 59 syscall drop
-                    127 1 60 syscall
+                    mem-fd @ 100 syscall.dup2 drop
+                    qr @ 101 syscall.dup2 drop
+                    pw @ 102 syscall.dup2 drop
+                    100 3 syscall.dup2 drop
+                    101 4 syscall.dup2 drop
+                    102 5 syscall.dup2 drop
+                    path @ args @ envp syscall.execve drop
+                    127 syscall.exit
                 end
                 dup 0 < if
                     "cannot call C functions at compile time: cannot start the helper" fail-tok
@@ -37649,7 +37649,7 @@ word helper-init
             pr @ b @ 16 read-full not if
                 "cannot call C functions at compile time: the helper did not start" fail-tok
             end
-            helper-tmp @ if helper-bin @ 1 87 syscall drop end
+            helper-tmp @ if helper-bin @ syscall.unlink drop end
         end
     end
 end
@@ -39408,7 +39408,7 @@ word file-abs-path
         ct-tb-n @
         with s in
             f @ @ c@ '/' != if
-                s @ ct-tb + 4096 2 79 syscall 0 > if
+                s @ ct-tb + 4096 syscall.getcwd 0 > if
                     s @ ct-tb +
                     0
                     with p m in
@@ -44291,7 +44291,7 @@ word run-argv0
         a @ c@ '/' == if
             # (the working directory read past the pool's end, the name
             # made after it)
-            start @ 0x1000 + 4096 2 79 syscall drop
+            start @ 0x1000 + 4096 syscall.getcwd drop
             start @ 0x1000 + dup strlen
             with ca cn in
                 cn @ 0 > n @ cn @ 1 + > and if
@@ -44375,18 +44375,18 @@ word run-program
             # as l2c's)
             cx-rt 1 !
             ct-exec-wanted? if "main" ct-exec-begin else -1 end
-            0 57 syscall
+            syscall.fork
             dup 0 == if
                 drop
-                fd @ 1 != if fd @ 1 2 33 syscall drop end
-                bin @ av @ envp 3 59 syscall drop
-                127 1 60 syscall
+                fd @ 1 != if fd @ 1 syscall.dup2 drop end
+                bin @ av @ envp syscall.execve drop
+                127 syscall.exit
             end
             with pid in
                 0
                 pid @ 0 >= if
                     drop av @ 0x7f8 + dup 0 !
-                    pid @ swap 0 0 4 61 syscall drop
+                    pid @ swap 0 0 syscall.wait4 drop
                     av @ 0x7f8 + @
                     # (a signal's status as the shell reports it: 128 + its
                     # number)
@@ -44395,7 +44395,7 @@ word run-program
             end
             swap dup 0 >= if ct-exec-end else drop end
             cx-rt 0 !
-            bin @ 1 87 syscall drop
+            bin @ syscall.unlink drop
         end
     end
 end
@@ -44539,7 +44539,7 @@ end
 word lk-site
     lk-regs @
     with rg in
-        lk-mem @ lk-scan @ 1024 rg @ 152 + @ 4 17 syscall
+        lk-mem @ lk-scan @ 1024 rg @ 152 + @ syscall.pread64
         dup 0 < if drop 0 end 8 /
         with words in
             words @ 2 + 8 * lk-alloc
@@ -44872,7 +44872,7 @@ word lk-record
             res @ 0 == lk-mem @ 0 >= and if
                 nr @ 53 == if a3 @ else a0 @ end
                 with at in
-                    lk-mem @ lk-scan @ 8 at @ 4 17 syscall 8 == if
+                    lk-mem @ lk-scan @ 8 at @ syscall.pread64 8 == if
                         "socketpair"
                         nr @ 293 == if drop drop "pipe2" end
                         nr @ 22 == if drop drop "pipe" end
@@ -44993,7 +44993,7 @@ word lk-load-names
             with text in
                 fd @ text @ size @ read-full drop
                 fd @ syscall.close drop
-                0 asm-tmp drop 1 87 syscall drop
+                0 asm-tmp drop syscall.unlink drop
                 # (a line each: "ADDRESS T NAME\n", 21 bytes at least)
                 size @ 21 / 2 + 24 * lk-alloc lk-fn swap !
                 text @ dup size @ +
@@ -45403,7 +45403,7 @@ word lk-inherited
     4096 lk-alloc
     with fd buf in
         begin
-            fd @ buf @ 4096 3 217 syscall
+            fd @ buf @ 4096 syscall.getdents64
             dup 0 <= if
                 drop fd @ syscall.close drop ret
             end
@@ -45459,28 +45459,28 @@ word lk-run
     24 lk-alloc 16 lk-alloc
     with path args st in
         args @ run-argv0 ! args @ 8 + 0 !
-        0 57 syscall
+        syscall.fork
         dup 0 == if
             drop
             # (the program's stdout is l2s's)
             out-fd @ 1 != if
-                out-fd @ 1 2 33 syscall drop
+                out-fd @ 1 syscall.dup2 drop
             end
-            0 0 0 0 4 101 syscall drop
-            path @ args @ envp 3 59 syscall drop
-            127 1 60 syscall
+            0 0 0 0 syscall.ptrace drop
+            path @ args @ envp syscall.execve drop
+            127 syscall.exit
         end
         with pid in
             pid @ 0 < if
                 "--leak-check: cannot trace the program here" l2s-die
             end
-            pid @ st @ 0 0 4 61 syscall drop
+            pid @ st @ 0 0 syscall.wait4 drop
             st @ @ 0xff band 0x7f != if
                 "--leak-check: cannot trace the program here" l2s-die
             end
             # (TRACESYSGOOD, EXITKILL and TRACEEXEC: an exec's stop is an
             # event, so a plain SIGTRAP is the program's own, an int3's)
-            0x4200 pid @ 0 0x100011 4 101 syscall drop
+            0x4200 pid @ 0 0x100011 syscall.ptrace drop
             pid @ lk-inherited
             ct-tb-n @
             with s in
@@ -45490,9 +45490,9 @@ word lk-run
             0 0 0 0 0 0 0 0 0 0 1
             with incall pending pnr pa0 pa1 pa2 pa3 psite deliver code go in
                 while go @ do
-                    24 pid @ 0 deliver @ 4 101 syscall drop
+                    24 pid @ 0 deliver @ syscall.ptrace drop
                     deliver 0 !
-                    pid @ st @ 0 0 4 61 syscall 0 < if
+                    pid @ st @ 0 0 syscall.wait4 0 < if
                         go 0 !
                     else
                         st @ @ 0xffffffff band
@@ -45510,7 +45510,7 @@ word lk-run
                                         # (a signal for the program, not an event's stop)
                                         sv @ 16 shr 0 == if deliver stop @ ! end
                                     else
-                                        12 pid @ 0 lk-regs @ 4 101 syscall drop
+                                        12 pid @ 0 lk-regs @ syscall.ptrace drop
                                         lk-regs @
                                         with rg in
                                             incall @ not if
@@ -45541,7 +45541,7 @@ word lk-run
                 end
                 lk-report-maps lk-report-fds or
                 dup lk-issues swap !
-                1 asm-tmp drop 1 87 syscall drop
+                1 asm-tmp drop syscall.unlink drop
                 if 1 else code @ 0xff band end
             end
         end
@@ -45620,7 +45620,7 @@ end
 #now-ns [*] -> [* | ns]
 # The time, in nanoseconds.
 word now-ns
-    asm-scr dup 0 swap 2 228 syscall drop
+    asm-scr dup 0 swap syscall.clock_gettime drop
     dup @ 1000000000 * swap 8 + @ +
 end
 
@@ -46120,7 +46120,7 @@ word publish-def
             ct-tb-n @
             with s in
                 lf @ @ c@ '/' != if
-                    s @ ct-tb + 4096 2 79 syscall 0 > if
+                    s @ ct-tb + 4096 syscall.getcwd 0 > if
                         s @ ct-tb +
                         0
                         with p m in
@@ -51311,7 +51311,7 @@ word rp-write
         dup 0 < if drop 0 ret end
         with fd in
             fd @ a @ n @ write-all
-            fd @ 1 3 syscall drop
+            fd @ syscall.close drop
         end
         1
     end
@@ -51346,7 +51346,7 @@ word rp-wait
     with pid st in
         st @ 0 !
         begin
-            pid @ st @ 0 0 4 61 syscall
+            pid @ st @ 0 0 syscall.wait4
             -4 != if break end
         again
         st @ @
@@ -51380,12 +51380,12 @@ word rp-compile
                 end
                 av @ k @ 8 * + 0 !
             end
-            0 57 syscall
+            syscall.fork
             dup 0 == if
                 drop
-                "/dev/null" c-copy 1 0 3 2 syscall
-                dup 0 >= if 1 2 33 syscall drop else drop end
-                l2s-exe av @ envp 3 59 syscall drop
+                "/dev/null" c-copy 1 0 syscall.open
+                dup 0 >= if 1 syscall.dup2 drop else drop end
+                l2s-exe av @ envp syscall.execve drop
                 127 exit
             end
             dup 0 < if drop 0 ret end
@@ -51495,7 +51495,7 @@ word rp-restart
                     env @ k @ 8 * + s @ tb-take str-text drop ! k k @ 1 + !
                 end
                 env @ k @ 8 * + 0 !
-                l2s-exe argv env @ 3 59 syscall drop
+                l2s-exe argv env @ syscall.execve drop
                 "\e[31m" "[repl] cannot restart" rp-say
             end
         end
@@ -51507,8 +51507,8 @@ end
 word rp-same-file?
     144 ct-alloc 144 ct-alloc
     with p q sp sq in
-        p @ sp @ 2 4 syscall 0 != if 0 ret end
-        q @ sq @ 2 4 syscall 0 != if 0 ret end
+        p @ sp @ syscall.newstat 0 != if 0 ret end
+        q @ sq @ syscall.newstat 0 != if 0 ret end
         sp @ @ sq @ @ == sp @ 8 + @ sq @ 8 + @ == and
     end
 end
@@ -51521,9 +51521,9 @@ word rp-edit
         0 rp-write-source
         fn @ if fa @ fn @ c-copy else rp @ 56 + @ end
         with target in
-            target @ 0 2 21 syscall 0 != if
+            target @ 0 syscall.access 0 != if
                 target @ oa-mkdirs
-                target @ 0x441 420 syscall.open dup 0 >= if 1 3 syscall drop else drop end
+                target @ 0x441 420 syscall.open dup 0 >= if syscall.close drop else drop end
             end
             ct-tb-n @
             with s in
@@ -51534,9 +51534,9 @@ word rp-edit
             with cmd av in
                 av @ "sh" c-copy ! av @ 8 + "-c" c-copy ! av @ 16 + cmd @ !
                 av @ 24 + "sh" c-copy ! av @ 32 + target @ ! av @ 40 + 0 !
-                0 57 syscall
+                syscall.fork
                 dup 0 == if
-                    drop "/bin/sh" c-copy av @ envp 3 59 syscall drop 127 exit
+                    drop "/bin/sh" c-copy av @ envp syscall.execve drop 127 exit
                 end
                 dup 0 < if drop 0x7f00 else rp-wait end
                 with st in
@@ -51558,7 +51558,7 @@ end
 # when it succeeds; when it fails (an error ends l2s) the parent, as it
 # was before, goes on (0, its stack emptied, as l2c's after an error).
 word rp-fork
-    0 57 syscall
+    syscall.fork
     dup 0 == if drop 1 ret end
     dup 0 < if drop 1 ret end
     rp-wait
@@ -51578,7 +51578,7 @@ word rp-load
         with p in
             144 ct-alloc
             with st in
-                p @ st @ 2 4 syscall 0 == if st @ 24 + @ 0xf000 band 0x8000 == else 0 end
+                p @ st @ syscall.newstat 0 == if st @ 24 + @ 0xf000 band 0x8000 == else 0 end
             end
             not if "\e[31m" "[repl] file not found: " pa @ pn @ "" rp-say-word ret end
             rp-fork if
@@ -52248,7 +52248,7 @@ word embed-abs
     ct-tb-n @
     let a n s in
         a c@ '/' != if
-            ct-tb s + 4096 2 79 syscall 0 > if
+            ct-tb s + 4096 syscall.getcwd 0 > if
                 while ct-tb ct-tb-n @ + c@ do ct-tb-n ct-tb-n @ 1 + ! end
                 '/' tb-byte
             end
@@ -54334,7 +54334,7 @@ word tried+
         ct-tb-n @
         with p in
             da @ c@ '/' != dn @ 0 == or if
-                ct-tb ct-tb-n @ + 4096 2 79 syscall 0 > if
+                ct-tb ct-tb-n @ + 4096 syscall.getcwd 0 > if
                     0
                     with m in
                         while ct-tb ct-tb-n @ + m @ + c@ 0 != do
@@ -54841,7 +54841,7 @@ word add-own-dirs
         end
     else
         drop
-        "/proc/self/exe" drop pool-free @ 4096 3 89 syscall
+        "/proc/self/exe" drop pool-free @ 4096 syscall.readlink
         dup 0 <= if
             drop ret
         end
@@ -54854,7 +54854,7 @@ word add-own-dirs
                     pool-free @
                     with dc in
                         a @ dk @ pool-append "stdlib/stdlib.sl" pool-append 0 pool-byte
-                        dc @ 0 2 21 syscall 0 == dfound swap !
+                        dc @ 0 syscall.access 0 == dfound swap !
                         pool-free dc @ !
                     end
                     dfound @ not if a @ dk @ 1 - dir-length dk swap ! end
@@ -58894,7 +58894,7 @@ word tb-abs-path
         a @ c@ '/' != if
             ct-tb-n @
             with s in
-                s @ ct-tb + 4096 2 79 syscall 0 > if
+                s @ ct-tb + 4096 syscall.getcwd 0 > if
                     0
                     with m in
                         while s @ ct-tb + m @ + c@ 0 != do m m @ 1 + ! end
@@ -63141,13 +63141,13 @@ word real-path-of
     ct-tb-n @
     with a n s in
         a @ n @ tb-append 0 tb-byte
-        ct-tb s @ + 0x200000 0 3 2 syscall
+        ct-tb s @ + 0x200000 0 syscall.open
         with fd in
             ct-tb-n s @ !
             fd @ 0 < if 0 0 ret end
             "/proc/self/fd/" tb-append fd @ tb-dec 0 tb-byte
-            ct-tb s @ + ct-tb s @ + 8192 + 4096 3 89 syscall
-            fd @ 1 3 syscall drop
+            ct-tb s @ + ct-tb s @ + 8192 + 4096 syscall.readlink
+            fd @ syscall.close drop
             ct-tb-n s @ !
             dup 0 > if ct-tb s @ + 8192 + swap else drop 0 0 end
         end
@@ -69877,7 +69877,7 @@ end
 #oa-now [*] -> [* | ns]
 # The monotonic clock.
 word oa-now
-    1 oa-cls @ 256 + 2 228 syscall drop
+    1 oa-cls @ 256 + syscall.clock_gettime drop
     oa-cls @ 256 + @ 1000000000 * oa-cls @ 264 + @ +
 end
 
@@ -74087,8 +74087,8 @@ word oa-write-file
                 mode @ 420 != if
                     144 halloc
                     with st in
-                        dup st @ 2 5 syscall 0 == if
-                            st @ 24 + u32@ 0xf000 band 0x8000 == if dup mode @ 2 91 syscall drop end
+                        dup st @ syscall.newfstat 0 == if
+                            st @ 24 + u32@ 0xf000 band 0x8000 == if dup mode @ syscall.fchmod drop end
                         end
                         st @ hfree
                     end
@@ -74099,8 +74099,8 @@ word oa-write-file
             dup a @ n @ write-all
             syscall.close drop
             # (chmod, as l2c's fopen and chmod leave it, whatever the umask)
-            mode @ 420 != if tmp @ mode @ 2 90 syscall drop end
-            tmp @ path @ 2 82 syscall drop
+            mode @ 420 != if tmp @ mode @ syscall.chmod drop end
+            tmp @ path @ syscall.rename drop
         end
     end
 end
@@ -74114,7 +74114,7 @@ word oa-mkdirs
         pn @ for
             pa @ pn @ r@ - + c@ '/' == pn @ r@ - 0 > and if
                 pa @ pn @ r@ - pool-append 0 pool-byte
-                start @ 0x1ed 2 83 syscall drop
+                start @ 0x1ed syscall.mkdir drop
                 pool-free start @ !
             end
         end
@@ -74309,7 +74309,7 @@ word tool-on-path?
                         p @ q @ p @ - pool-append
                         q @ p @ == if "." pool-str end
                         '/' pool-byte a @ n @ pool-append 0 pool-byte
-                        dup 1 2 21 syscall
+                        dup 1 syscall.access
                         swap pool-free swap !
                         0 == if 1 ret end
                         q @ c@ 0 == if break end
@@ -74922,11 +74922,11 @@ word write-temp-asm
         tn @ for
             ta @ tn @ r@ - + c@ '/' == tn @ r@ - 0 > and if
                 ta @ tn @ r@ - pool-append 0 pool-byte
-                start @ 0x1ed 2 83 syscall drop
+                start @ 0x1ed syscall.mkdir drop
                 pool-free start @ !
             end
         end
-        ta @ 0x1ed 2 83 syscall drop
+        ta @ 0x1ed syscall.mkdir drop
         # (<stem>.lock there held to the end, as l2c's and the Python
         # compiler's: builds of sources of one name in one directory wait
         # for each other, not write over each other's files)
@@ -74934,7 +74934,7 @@ word write-temp-asm
             ta @ tn @ pool-append "/" pool-str input-stem pool-str ".lock" pool-str 0 pool-byte
             start @ 0x80042 420 syscall.open
             dup 0 >= if
-                dup 2 2 73 syscall 0 == if stem-lock 1 ! drop else syscall.close drop end
+                dup 2 syscall.flock 0 == if stem-lock 1 ! drop else syscall.close drop end
             else
                 drop
             end
@@ -77426,7 +77426,7 @@ end
 #tb-identity [* | path] -> [* | flag]
 # The file's identity (its times, size and inode; flag: it is there).
 word tb-identity
-    statbuf 2 4 syscall 0 < if 0 ret end
+    statbuf syscall.newstat 0 < if 0 ret end
     statbuf 88 + @ tb-dec '.' tb-byte statbuf 96 + @ tb-dec ':' tb-byte
     statbuf 48 + @ tb-dec ':' tb-byte
     statbuf 104 + @ tb-dec '.' tb-byte statbuf 112 + @ tb-dec ':' tb-byte
@@ -77479,7 +77479,7 @@ end
 # The file holds exactly the bytes.
 word bc-same?
     with p a n in
-        p @ statbuf 2 4 syscall 0 < if 0 ret end
+        p @ statbuf syscall.newstat 0 < if 0 ret end
         statbuf 48 + @ n @ != if 0 ret end
         p @ bc-read
         with b bn in
@@ -77494,9 +77494,9 @@ end
 # File a's modification time is before b's (or either is not there).
 word mtime-before?
     with a b in
-        a @ statbuf 2 4 syscall 0 < if 1 ret end
+        a @ statbuf syscall.newstat 0 < if 1 ret end
         statbuf 88 + @ statbuf 96 + @
-        b @ statbuf 2 4 syscall 0 < if 2drop 1 ret end
+        b @ statbuf syscall.newstat 0 < if 2drop 1 ret end
         with as an in
             as @ statbuf 88 + @ != if as @ statbuf 88 + @ < ret end
             an @ statbuf 96 + @ <
@@ -77505,7 +77505,7 @@ word mtime-before?
 end
 
 #file-there? [* | path] -> [* | flag]
-word file-there? 0 2 21 syscall 0 == end
+word file-there? 0 syscall.access 0 == end
 
 #bc-note [*, kind, addr | n] -> [*]
 # What the compile read ('f' a file) or looked for and did not find
@@ -77707,11 +77707,11 @@ word bc-mkdirs
         pn @ for
             pa @ pn @ r@ - + c@ '/' == pn @ r@ - 0 > and if
                 pa @ pn @ r@ - pool-append 0 pool-byte
-                start @ 0x1ed 2 83 syscall drop
+                start @ 0x1ed syscall.mkdir drop
                 pool-free start @ !
             end
         end
-        pa @ 0x1ed 2 83 syscall drop
+        pa @ 0x1ed syscall.mkdir drop
     end
 end
 
@@ -77790,7 +77790,7 @@ end
 word bc-begin
     # (--watch's build reads its sources: it tells the files they embed)
     bc-wanted? watch-fd 0 < and not if ret end
-    4096 halloc dup 4096 2 79 syscall 0 < if drop ret end
+    4096 halloc dup 4096 syscall.getcwd 0 < if drop ret end
     bc-cwd swap !
     ct-tb-n @
     with s in
@@ -77881,8 +77881,8 @@ word bc-load
                 obuf code ! on got @ !
             end
             # (used now: the least recently used entries go first)
-            -100 ap @ 0 0 4 280 syscall drop
-            -100 bc-man @ 0 0 4 280 syscall drop
+            -100 ap @ 0 0 syscall.utimensat drop
+            -100 bc-man @ 0 0 syscall.utimensat drop
         end
         1
     end
@@ -78067,7 +78067,7 @@ word bc-prune
                 while i @ l @ @ < do
                     l @ i @ list-text bc-dir @ rot rot path-in
                     with p in
-                        p @ statbuf 2 6 syscall 0 == if
+                        p @ statbuf syscall.newlstat 0 == if
                             statbuf 24 + @ 0xf000 band 0x8000 == if
                                 t @ n @ 16 * + p @ !
                                 t @ n @ 16 * + 8 + statbuf 88 + @ 1000000000 * statbuf 96 + @ + !
@@ -78103,9 +78103,9 @@ word bc-prune
                     while i @ n @ < total @ limit @ 4 * 5 / > and do
                         t @ i @ 16 * + @
                         with p in
-                            p @ statbuf 2 6 syscall 0 == if
+                            p @ statbuf syscall.newlstat 0 == if
                                 statbuf 48 + @
-                                p @ 1 87 syscall 0 == if total total @ rot - ! else drop end
+                                p @ syscall.unlink 0 == if total total @ rot - ! else drop end
                             end
                         end
                         i i @ 1 + !
@@ -78397,7 +78397,7 @@ word write-interface
                 with s2 in
                     "/proc/self/fd/" tb-append fd @ tb-dec s2 @ tb-cstr
                 end
-                ct-tb ct-tb-n @ + 4096 3 89 syscall
+                ct-tb ct-tb-n @ + 4096 syscall.readlink
                 dup 0 > if ct-tb-n ct-tb-n @ rot + ! else drop out-path @ dup strlen tb-append end
                 fd @ syscall.close drop
             end
@@ -79582,7 +79582,7 @@ word np-cpus
     128 halloc
     with m in
         m @ 128 0 fill-bytes
-        0 128 m @ 3 204 syscall
+        0 128 m @ syscall.sched_getaffinity
         dup 1 < if drop m @ hfree 1 ret end
         0 0
         with nb c i in
@@ -79937,7 +79937,7 @@ word real-path
         ct-tb-n @
         with s in
             "/proc/self/fd/" tb-append fd @ tb-dec 0 tb-byte
-            ct-tb s @ + buf @ 4095 3 89 syscall
+            ct-tb s @ + buf @ 4095 syscall.readlink
             ct-tb-n s @ !
         end
         fd @ syscall.close drop
@@ -80053,8 +80053,8 @@ word build-run-script
             in-path @ dup strlen
             while dup 0 > if 2dup + 1 - c@ '/' != else 0 end do 1 - end
             let env a len in
-                len if a len c-copy 1 80 syscall drop end
-                av @ av env 3 59 syscall
+                len if a len c-copy syscall.chdir drop end
+                av @ av env syscall.execve
             end
             drop
             2 "[error] cannot run the build script's program " write-all

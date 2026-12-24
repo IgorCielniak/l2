@@ -9031,7 +9031,7 @@ word token-esc?
             # (a [] right after it: part of it, as of a word)
             tok-len @ 2 + dup ct-alloc
             let n m in
-                m tok @ tok-len @ copy-bytes m tok-len @ + dup '[' c! 1 + ']' c!
+                tok @ m tok-len @ copy-bytes m tok-len @ + dup '[' c! 1 + ']' c!
                 m n e ao-note
                 tok m ! tok-len n !
             end

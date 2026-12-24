@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s: `ct-parser-set-pos` and the other words that move the parser reach every position before it, also those inside a quotation, a constant's value, a `with`'s names and an `:asm` body ("l2s cannot move to position"). Gone back, `ct-parser-remaining`, `ct-parser-peek` and `ct-parser-consume` count and give the same tokens again, and the parser left there reads them.
+- l2s: the tokens of an `:asm` word's operand declaration count as tokens read (`ct-parser-get-pos`).
+- l2s: an import's name after `as` that no source could write (made by a rule) is refused with its own error.
 - l2s: a rewriting rule, a macro or compile-time code can give any token: one with quotes, backticks, spaces, newlines or control characters in it is read as that token (it was an error, or read as several), and one that only starts with a quote is a word, not an "unterminated string literal". A rule can give a quotation (`` "`" ... "`" ``).
 - Fixed: a control character (bytes 1 to 31 that are no white space) in a source file ended the reading there ("unclosed definition at EOF") or hid the text after it; it is a character of a word.
 - Fixed: at `-O3` an `:asm` word whose operand is in rbx or r14, but whose code does not name that register, overwrote a value the caller's caller kept there. Such a word is now called as an ordinary one; the stdlib's hot words use other registers.

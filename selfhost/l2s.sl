@@ -8945,6 +8945,26 @@ word esc-end
     end
 end
 
+#ao-note [*, text, n | addr] -> [*]
+# The place and origin of a token's text made here: those at addr.
+word ao-note
+    o-init
+    ao-n @ o-max >= if 2drop drop ret end
+    dup ao-find
+    let m n a o in
+        ao-n @ 32 * ao-tab @ +
+        let q in
+            q m ! q 24 + n 1 max !
+            o if o 8 + @ 0 == else 0 end if
+                q 8 + 0 ! q 16 + o 16 + @ !
+            else
+                q 8 + 1 ! q 16 + a !
+            end
+        end
+        ao-add
+    end
+end
+
 #esc-text [*, addr | end] -> [*, text | n]
 # The token the escape (addr to end) holds, its text kept: the same one
 # each time it is read.
@@ -8972,23 +8992,7 @@ word esc-text
                 end
                 esc-tab @ esc-n @ 24 * + dup a ! dup 8 + m ! 16 + n !
                 esc-n esc-n @ 1 + !
-                # (its place and origin: the escape's)
-                o-init
-                ao-n @ o-max < if
-                    a ao-find
-                    let o in
-                        ao-n @ 32 * ao-tab @ +
-                        let q in
-                            q m ! q 24 + n 1 max !
-                            o if o 8 + @ 0 == else 0 end if
-                                q 8 + 0 ! q 16 + o 16 + @ !
-                            else
-                                q 8 + 1 ! q 16 + a !
-                            end
-                        end
-                        ao-add
-                    end
-                end
+                m n a ao-note
                 m n
             end
         end
@@ -9016,6 +9020,16 @@ word token-esc?
         e 0 == if 0 ret end
         cur @ e esc-text tok-len swap ! tok swap !
         cur e !
+        skip-brackets
+        cur @ e != if
+            # (a [] right after it: part of it, as of a word)
+            tok-len @ 2 + dup ct-alloc
+            let n m in
+                m tok @ tok-len @ copy-bytes m tok-len @ + dup '[' c! 1 + ']' c!
+                m n e ao-note
+                tok m ! tok-len n !
+            end
+        end
         tok-count @ tok-log-put tok-count tok-count @ 1 + ! tok-pc swap !
         pl-off @ if pl-invalid else pl-base end
         1
@@ -9114,14 +9128,18 @@ inline :asm tok-pc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1cf8] } ;
 word quote-log
     tok @ tok-len @ tok-line @ lex-keep
     with t n l st in
-        # (no position in it is one the reader can be put at)
-        pl-off @ pl-off 1 !
-        tok-len 1 ! tok-log-put tok-count tok-count @ 1 + ! pl-invalid
+        # (put at a position in it, the reader goes on past its end, in the
+        # input it is in)
+        pl-in @ pl-off @
+        pl-in over if 0 else t @ n @ + 1 - pl-quote end !
+        pl-off 1 !
+        tok-len 1 ! tok-log-put tok-count tok-count @ 1 + !
         cur t @ 1 + ! src-end t @ n @ + 1 - ! lineno l @ ! mfloor mdepth @ !
+        pl-invalid
         begin token tok-len @ 0 == if break end again
         tok t @ n @ + 1 - ! tok-len 1 ! tok-line lineno @ !
         tok-log-put tok-count tok-count @ 1 + !
-        pl-off swap !
+        pl-off swap ! pl-in swap !
         # (its tokens stay counted)
         st @ lex-back-counted
     end
@@ -9267,7 +9285,7 @@ end
 # made, when they are its).
 word pl-frame
     pl-fr @ pl-frame? if pl-fr @ ret end
-    32 ct-alloc
+    40 ct-alloc dup 32 + 0 !
     with r in
         r @ src-end @ ! r @ 8 + mdepth @ ! r @ 16 + mfloor @ ! r @ 24 + file @ !
         pl-fr r @ !
@@ -9275,10 +9293,61 @@ word pl-frame
     end
 end
 
+global pl-top       # the log is of the input up to this position too (compile-time code went back; 0: no further than the reader)
+global pl-in        # in a quotation read as a token: its positions' record (0: none)
+
+#pl-quote [* | close] -> [* | rec]
+# The record of the positions in the quotation being read, whose closing
+# backtick is at close: the reader's, and the backtick.
+word pl-quote
+    pl-frame 40 ct-alloc
+    let c from m in from m 32 copy-bytes m 32 + c ! m end
+end
+
 #pl-invalid [*] -> [*]
-# The position is no place the reader can be put at.
+# The position is no place the reader can be put at (but one in a
+# quotation, see pl-in).
 word pl-invalid
-    tok-count @ log-at 24 + 0 !
+    tok-count @ log-at 24 +
+    pl-in @ if dup cur @ ! dup 8 + lineno @ ! 16 + pl-in @ ! else 0 ! end
+end
+
+#pl-here [*] -> [*]
+# The position is where the reader is (unless none is noted).
+word pl-here pl-off @ if pl-invalid else pl-base end end
+
+#tok-log-made [*] -> [*]
+# The token read logged, one the source does not have there as it is read (a
+# constant's value, an :asm body's text; a with's cells are too).
+word tok-log-made
+    tok-log-put
+    tok-count @ log-at 16 + dup @ 1 48 shl bor !
+    tok-count tok-count @ 1 + !
+end
+
+#pos-made? [* | pos] -> [* | flag]
+# The log has such a token at the position.
+word pos-made?
+    dup tok-count @ pl-top @ max < if log-at 16 + @ 48 shr 0 != else drop 0 end
+end
+
+#log-tok [* | pos] -> [*]
+# The token of the log at the position, as the reader's last.
+word log-tok
+    log-at
+    let e in
+        tok e @ ! tok-len e 8 + @ 0xffffffff band ! tok-line e 8 + @ 32 shr !
+        e 16 + @ 62 shr 0 == if ret end
+        ct-tb-n @
+        e 16 + @ 62 shr match
+            [1] => "swap" tb-append
+            [2] => "!" tb-append
+            [_] => "__wl_0_" tb-append e 16 + @ 48 shr 0x3fff band tb-dec
+        end
+        tb-take str-text
+        2dup e @ ao-note
+        tok-len swap ! tok swap !
+    end
 end
 
 #pl-base [*] -> [*]
@@ -9308,6 +9377,7 @@ word pl-push
     tok-count @ log-at 24 +
     with s in
         s @ @ 0 == if ret end
+        tok-count @ pl-top @ < if pl-top 0 ! end
         ptop-n ptop-n @ 1 + !
         ptop-n @ ptop-at
         with t in
@@ -9373,10 +9443,9 @@ word const-log
         with l f in
             f @ if tok-line l @ ! file f @ ! end
         end
-        tok-log-put
-        tok-count tok-count @ 1 + !
-        pl-invalid
+        tok-log-made
         tok-line otl @ ! file of @ !
+        pl-here
     end
 end
 
@@ -15474,6 +15543,7 @@ word compile-with
                 3 r@ 1 - tok-log-with 1 0 tok-log-with 2 0 tok-log-with
             end
             tok ot @ ! tok-len on @ ! tok-line otl @ ! file of @ !
+            pl-here
         end
         wl @ wc @ with-end-check
         n @ wl @ wc @ frame-enter
@@ -21711,6 +21781,21 @@ word ns-eof-check
     dg-first
 end
 
+#alias-read [*] -> [*]
+# The name after an import's as.  Written before each name of the file, in
+# its text: one no source can have (made by compile-time code) is refused.
+word alias-read
+    token
+    tok @ esc-place if
+        ct-tb-n @
+        let s in
+            "[import-malformed] '" tb-append tok @ tok-len @ tb-append "' cannot be an import's name after as: it is no word" tb-append
+            s tb-take str-text fail-tok
+        end
+    end
+    alias tok @ ! alias-len tok-len @ !
+end
+
 #alias-rename [*, start | end] -> [*, start' | end']
 # The text with the file's names as ALIAS.NAME,
 # written after it.
@@ -24171,8 +24256,7 @@ word compile-cimport
             end
         end
         tok-line @ as-on-line? if
-            token
-            alias tok @ ! alias-len tok-len @ !
+            alias-read
             ce-aliases
             start @ src-free @ alias-rename
             alias-len 0 !
@@ -34151,6 +34235,7 @@ end
 # A token read to look ahead of ct-parser-consume: a quotation whole, but
 # the backtick that closes the one it is in alone.
 word ahead-token
+    made-next if ret end
     raw-bq 1 ! token raw-bq 0 !
     tok-len @ 1 == if tok @ c@ '`' == tok @ bq-close @ != and else 0 end if
         cur tok @ ! tok-count tok-count @ 1 - ! token
@@ -34271,6 +34356,8 @@ word remaining-count
     rem-rec @ 0 == if rem-rec 64 REM_MAX 16 * + zero-pages ! end
     tok-count @ lex-state 0 -1
     with tc c e l d mf t n tl cnt k in
+        # (gone back: the log has those up to where it was)
+        tc @ pl-top @ < if pl-top @ pos-state if cnt pl-top @ tc @ - ! end end
         begin
             # (in the file's own text, which stays as it is)
             mdepth @ mfloor @ == file @ 0 != and if src-end @ file @ 32 + @ == else 0 end if
@@ -41967,9 +42054,68 @@ end
 # in it, as l2c's parser reads its list of tokens), and on reading the
 # tokens up to it.
 
+#pos-last [* | pos] -> [*]
+# The position is q's: the token before it the last read.
+word pos-last
+    let q in
+        q 0 > if q 1 - log-tok else tok cur @ ! tok-len 0 ! tok-line lineno @ ! end
+        tok-count q !
+    end
+end
+
+#cell-name [* | pos] -> [* | pos']
+# A with's cell (__wl_0_K) at the position: its name's, which the parser
+# reads for it (K names after the first, the cells the other way round after
+# the in).  Any other position as it is.
+word cell-name
+    dup log-at 16 + @
+    let q f in
+        f 62 shr 3 != if q ret end
+        f 48 shr 0x3fff band dup
+        let k last in
+            q while dup 3 - log-at 16 + @ 48 shr last 1 + 0xc000 bor == do 3 - last 1 + last! end
+            2 - last - k +
+        end
+    end
+end
+
+#pos-settle [*] -> [*]
+# Compile-time code leaves the reader where it is, or puts text before it:
+# at tokens the source does not have (see tok-log-made), they are read as
+# text before the rest.
+word pos-settle
+    tok-count @ dup pos-made? swap pl-top @ < and not if pl-top 0 ! ret end
+    ct-tb-n @ pl-off @ pl-off 1 ! tok-count @ dup
+    let s off q v in
+        while v pos-made? do v cell-name log-tok tok @ tok-len @ tb-token ' ' tb-byte v 1 + v! end
+        pl-off off !
+        pl-top 0 !
+        s tb-take str-text over +
+        v pos-state drop q pos-last
+        # (as injected text, at the line of its first token)
+        lineno @ lineno q log-at 8 + @ 32 shr !
+        let start stop line in
+            start stop push-input
+            mdepth @ 0x7fffffffffff band dup 16 + line ! 40 + 1 !
+        end
+    end
+end
+
+#made-next [*] -> [* | flag]
+# The next token of compile-time code that went back is one the source does
+# not have: taken from the log (the reader is already past them).
+word made-next
+    tok-count @ pl-top @ < if tok-count @ pos-made? else 0 end not if 0 ret end
+    tok-count @ dup log-tok 1 +
+    let q in
+        # (the last of them: the reader as it was after them)
+        q pos-made? if tok-count q ! else q pos-state drop end
+    end
+    1
+end
+
 #pos-state [* | pos] -> [* | flag]
-# The reader put back in its state at the position (none kept there,
-# in a token l2s reads as one that l2c's reader reads as several: 0).
+# The reader put back in its state at the position (0: none is known).
 word pos-state
     with q in
         q @ 0 < if
@@ -41977,9 +42123,12 @@ word pos-state
         end
         q @ log-at 24 +
         with s in
-            s @ @ 0 == if
-                0 ret
+            # (before tokens the source does not have: the reader as it
+            # was after them, see made-next)
+            q @ pos-made? if
+                q @ while dup pos-made? do 1 + end pos-state dup if q @ pos-last end ret
             end
+            s @ @ 0 == if 0 ret end
             s @ 8 + @ 32 shr dup if
                 ptop-at
                 with t in
@@ -41992,19 +42141,12 @@ word pos-state
                 s @ 16 + @
                 with r in
                     src-end r @ @ ! mdepth r @ 8 + @ ! mfloor r @ 16 + @ ! file r @ 24 + @ !
+                    # (in a quotation: ct-parser-consume takes its end alone)
+                    r @ 32 + @ dup if bq-close swap ! else drop end
                 end
             end
         end
-        # (the token before it the last read)
-        q @ 0 > if
-            q @ 1 - log-at
-            with e in
-                tok e @ @ ! tok-len e @ 8 + @ 0xffffffff band ! tok-line e @ 8 + @ 32 shr !
-            end
-        else
-            tok cur @ ! tok-len 0 ! tok-line lineno @ !
-        end
-        tok-count q @ !
+        q @ pos-last
         # (in a finished import's text: its importer's read after it, the
         # state kept at the position)
         mdepth @ mfloor @ == file @ 0 != and if
@@ -42046,9 +42188,11 @@ word pos-move
         end
         q @ old @ < if
             q @ pos-state if
+                pl-top pl-top @ old @ max !
                 ret
             end
         else
+            q @ pl-top @ <= if q @ pos-state if at-end 0 ! ret end end
             q @ old @ remaining-count + == if
                 at-end 1 ! ret
             end
@@ -42185,6 +42329,7 @@ word b-session-rollback
     dup 16 + @ ptop-drop
     8 + @
     with q in
+        pl-top 0 !
         q @ pos-state not if
             "ct-parser-session-rollback" q @ pos-move
         end
@@ -47694,6 +47839,7 @@ end
 word ct-flush
     with s in
         ct-eb-n @ s @ > if
+            pl-top @ if pos-settle end
             ct-eb s @ + ct-eb-n @ s @ - ct-str
             s @ ct-eb-n @ 2 pick 8 + eo-read
             ct-eb-n s @ !
@@ -47723,6 +47869,7 @@ word ct-invoke
         # (--preview: the stack the word leaves, for its event)
         pv-snap @ pv-snap 0 !
         e @ ct-call
+        pl-top @ if emit-direct @ not if pos-settle end end
         dup if pv-stack pv-after swap ! end
         pv-snap swap !
         xa-n swap !
@@ -48921,6 +49068,7 @@ end
 # List (popped): its tokens read next.
 word b-inject
     flush-direct o-init
+    pl-top @ if pos-settle end
     2 cpop-kind ct-tb-n @ tr-n @ -1
     with l s r0 pl in
         l @ @ for
@@ -50427,6 +50575,7 @@ word b-consume
     flush-direct
     # (a backtick is a token of its own, as l2c's reader gives it: its
     # parser, not its reader, makes a quotation of what is between two)
+    made-next if 3 tok-value cpush ret end
     raw-bq 1 !
     token
     raw-bq 0 !
@@ -55022,7 +55171,15 @@ word compile-asm
     ad-cur 0 !
     token
     "[" tok= if
+        cur @ lineno @
         asm-decl-read
+        # (its tokens counted and logged, as any)
+        cur @ lineno @
+        let c l e el in
+            cur c ! lineno l !
+            while cur @ e < do token end
+            cur e ! lineno el !
+        end
         token
     end
     "(" tok= if
@@ -55067,6 +55224,7 @@ word compile-asm
         cur @ over -
         2dup asm-body-log
         adv
+        pl-here
     end
     ad-cur @ if ad-apply end
     over over force-inline @ if il-own end say-asm-lines
@@ -55175,7 +55333,8 @@ word asm-body-log
                     end
                     tok b @ ! tok-len a @ n @ + b @ - ! tok-line l @ !
                 end
-                tok-log-put tok-count tok-count @ 1 + ! pl-invalid
+                # (one token to l2c)
+                tok-log-made pl-here
             end
         end
         tok cur @ ! tok-len 1 ! tok-line lineno @ !
@@ -55404,8 +55563,7 @@ word compile-import
     end
     # as P, on the line
     tok-line @ as-on-line? if
-        token
-        alias tok @ ! alias-len tok-len @ !
+        alias-read
     end
     # only NAME..., on the line
     tok-line @ ns-only-read

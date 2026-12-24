@@ -38011,7 +38011,7 @@ word asm-run
         # (in a word native code called: the native stacks it was called
         # with, its values going on from where the native ones are)
         ctx-native? if
-            0 ctx-cur @ @ ctx-cur @ 8 + @
+            0 ctx-cur @ dup Ctx.nsp@ swap Ctx.nrsp@
         else
             rt-syms
         end
@@ -38094,7 +38094,7 @@ word asm-run
                     # below the values: the native stack goes on from there)
                     ctx-native? if
                         dup top > if
-                            ctx-cur @ swap ! ct-sp ct-floor @ ! ret
+                            ctx-cur @ swap Ctx.nsp! ct-sp ct-floor @ ! ret
                         end
                     end
                     dup top > over lo < or if

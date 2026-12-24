@@ -342,7 +342,7 @@ L2's own.)
 ## Next steps
 
 - [Embedding L2](embedding.md): C and Python programs that run L2.
-- [The reference](../reference/c.md#a-librarys-c-header): libraries written in L2 that C
-  programs link.
+- [A C library written in L2](c_library.md): the other direction, a library that C programs
+  link. [The reference](../reference/c.md#a-librarys-c-header) has all its rules.
 - `--linker cc` and `--linker ld` link with the tools of your system instead of the
   compiler's own linker.

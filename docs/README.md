@@ -43,6 +43,7 @@ the tests, so what you see is what you get.
 **L2 and C**
 
 - [Calling C](tutorials/calling_c.md)
+- [A C library written in L2](tutorials/c_library.md): a C program that uses your words
 - [Running L2 text from a program](tutorials/embedding.md): `eval`, from L2, C and Python
 
 **Code that writes code**

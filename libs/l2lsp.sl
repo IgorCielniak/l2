@@ -250,6 +250,8 @@ const LD_EXTERN 5
 const LD_STRUCT 6
 const LD_FIELD 7        # a word a struct makes
 const LD_CALLBACK 8
+const LD_ENUM 9         # enum.sl's: an enum's, bits' or variant's type
+const LD_MEMBER 10      # and its member or case
 
 global ll_paths         # the files' paths (a string list)
 global ll_texts         # their texts (a string list)
@@ -543,6 +545,221 @@ word __ll_simple
     end
 end
 
+#__ll_ident? [*, addr | len] -> [* | flag]
+# Whether the text is a name as enum.sl's forms take it (letters, digits
+# and _, not a digit first).
+word __ll_ident?
+    let a n in
+        n 0 == if 0 ret end
+        a c@ is_digit? if 0 ret end
+        n for a n r@ - + c@ dup is_alnum? swap 95 == or not if 0 ret end end
+        1
+    end
+end
+
+#__ll_listed? [*, addr | len] -> [* | flag]
+# Whether the token can stand in the body of an enum.sl form: a name, a
+# number, or a variant's name:kind.
+word __ll_listed?
+    let a n in
+        a n __ll_number? if 1 ret end
+        a n 58 index_of_byte
+        dup 0 < if drop a n __ll_ident? ret end
+        let k in
+            a k __ll_ident? a k 1 + + n k 1 + - __ll_ident? and
+        end
+    end
+end
+
+#__ll_form? [*, file | i] -> [* | flag]
+# Whether token i starts one of enum.sl's forms (enum, bits, variant): the
+# first of its line, before a name, and, when it is not in the first
+# column (in a private block), with only names and numbers up to its end.
+word __ll_form?
+    let f i in
+        f i __ll_tok_kind LK_WORD != if 0 ret end
+        f i __ll_tok_text
+        let a n in
+            a n "enum" streq a n "bits" streq or a n "variant" streq or not if 0 ret end
+        end
+        i 0 > if f _ll_ftoks i 1 - 2 ll_tok f _ll_ftoks i 2 ll_tok == if 0 ret end end
+        f _ll_ftoks ll_ntoks
+        let nt in
+            f i __ll_next
+            dup nt >= if drop 0 ret end
+            dup f swap __ll_tok_text __ll_ident? not if drop 0 ret end
+            f _ll_ftoks i 3 ll_tok 0 == if drop 1 ret end
+            f swap __ll_next
+            while dup nt < do
+                dup f swap __ll_tok_text
+                let a n in
+                    a n "end" streq if drop 1 ret end
+                    a n __ll_listed? not if drop 0 ret end
+                end
+                f swap __ll_next
+            end
+            drop 0
+        end
+    end
+end
+
+#__ll_tdef [*, prefix, prefix_len, file, at, keyword, base, base_len, suffix, suffix_len, kind, effect | effect_len] -> [*]
+# A word one of enum.sl's forms makes, BASE then SUFFIX, located at token
+# at.
+word __ll_tdef
+    let pa pn f at kw ba bn sa sn k ea en in
+        pa pn ba bn sa sn str_cat __ll_name k f at kw ea en __ll_add_def
+    end
+end
+
+#__ll_type_words [*, prefix, prefix_len, file, at, keyword, type, type_len, form | form_len] -> [*]
+# The words of an enum's, a bits' or a variant's type.
+word __ll_type_words
+    let pa pn f at kw ta tn ka kn in
+        pa pn f at kw ta tn ".count" LD_FIELD "[*] -> [* | n]" __ll_tdef
+        ka kn "variant" streq if
+            pa pn f at kw ta tn ".size" LD_FIELD "[*] -> [* | bytes]" __ll_tdef
+            pa pn f at kw ta tn ".tag" LD_FIELD "[* | v] -> [* | tag]" __ll_tdef
+            pa pn f at kw ta tn ".free" LD_FIELD "[* | v] -> [*]" __ll_tdef
+            ret
+        end
+        pa pn f at kw ta tn ".name" LD_FIELD "[* | v] -> [*, addr | len]" __ll_tdef
+        ka kn "bits" streq if
+            pa pn f at kw ta tn ".all" LD_FIELD "[*] -> [* | bits]" __ll_tdef
+            pa pn f at kw ta tn ".bit" LD_FIELD "[* | i] -> [*, bit, addr | len]" __ll_tdef
+        end
+    end
+end
+
+#__ll_case [*, prefix, prefix_len, file, keyword, type, type_len | i] -> [*]
+# The words of the variant's case named at token i: the constructor and
+# .at (their effects from the fields), .tag, .size and the fields' @ and
+# !.
+word __ll_case
+    let pa pn f kw ta tn i in
+        f _ll_ftoks i 0 ll_tok
+        ta tn "." str_cat f i __ll_tok_text str_cat
+        f _ll_ftoks ll_ntoks
+        f i __ll_next
+        "[*" str_copy 0
+        let at na nn nt j ea en last in
+            # (the fields: ", NAME" each, the last one's place kept)
+            while j nt < if f j __ll_tok_text 2dup "end" streq -rot "case" streq or not else 0 end do
+                f j __ll_tok_text
+                let xa xn in
+                    xa xn __ll_listed? if
+                        en last!
+                        ea en ", " str_cat xa xn str_cat en! ea!
+                        xa xn 58 index_of_byte dup 0 < if drop xn end
+                        let k in
+                            na nn "." str_cat xa k str_cat
+                            let wa wn in
+                                pa pn f f _ll_ftoks j 0 ll_tok kw wa wn "@" LD_FIELD "[* | v] -> [* | value]" __ll_tdef
+                                pa pn f f _ll_ftoks j 0 ll_tok kw wa wn "!" LD_FIELD "[*, v | value] -> [*]" __ll_tdef
+                            end
+                        end
+                    end
+                end
+                f j __ll_next j!
+            end
+            pa pn f at kw na nn ".at" LD_FIELD ea en " | ptr] -> [* | v]" str_cat __ll_tdef
+            pa pn f at kw na nn ".tag" LD_FIELD "[*] -> [* | tag]" __ll_tdef
+            pa pn f at kw na nn ".size" LD_FIELD "[*] -> [* | bytes]" __ll_tdef
+            last if ea last " | " str_cat ea last 2 + + en last 2 + - str_cat else ea en end
+            "] -> [* | v]" str_cat
+            let ca cn in
+                pa pn f at kw na nn "" LD_MEMBER ca cn __ll_tdef
+            end
+        end
+    end
+end
+
+#__ll_form [*, prefix, prefix_len, file | i] -> [*]
+# The definitions of enum.sl's enum, bits or variant at token i: the type
+# and its words, the members' constants, or a variant's cases' words.
+word __ll_form
+    let pa pn f i in
+        f i __ll_tok_text f _ll_ftoks i 0 ll_tok f i __ll_next
+        let ka kn kw s in
+            f s __ll_tok_text
+            let ta tn in
+                pa pn ta tn __ll_name LD_ENUM f f _ll_ftoks s 0 ll_tok kw 0 0 __ll_add_def
+                pa pn f f _ll_ftoks s 0 ll_tok kw ta tn ka kn __ll_type_words
+                f s __ll_next
+                let j in
+                    while j f _ll_ftoks ll_ntoks < do
+                        f j __ll_tok_text
+                        let xa xn in
+                            xa xn "end" streq if ret end
+                            ka kn "variant" streq if
+                                xa xn "case" streq if
+                                    f j __ll_next j!
+                                    j f _ll_ftoks ll_ntoks >= if ret end
+                                    pa pn f kw ta tn j __ll_case
+                                end
+                            elif xa xn __ll_ident? if
+                                pa pn f f _ll_ftoks j 0 ll_tok kw ta tn "." str_cat xa xn LD_MEMBER "[*] -> [* | c]" __ll_tdef
+                            end
+                        end
+                        f j __ll_next j!
+                    end
+                end
+            end
+        end
+    end
+end
+
+#__ll_form_text [* | def] -> [*, addr | len]
+# The source of the form that defines the type or member, from its keyword
+# to its end (a part of the file's text).
+word __ll_form_text
+    let d in
+        d 3 ll_def dup _ll_ftoks ll_ntoks over d 5 ll_def ll_tok_index
+        let f nt i in
+            i
+            while dup nt 1 - < if f over __ll_tok_text "end" streq not else 0 end do f swap __ll_next end
+            nt 1 - min
+            f __ll_ftext drop d 5 ll_def + swap
+            f _ll_ftoks swap 1 ll_tok d 5 ll_def -
+        end
+    end
+end
+
+#__ll_member_value [* | def] -> [*, value | ok]
+# The value of an enum's or a bits' member, counted from the form's start
+# (ok 0: a variant's case, or no value).
+word __ll_member_value
+    let d in
+        d 3 ll_def dup _ll_ftoks ll_ntoks over d 5 ll_def ll_tok_index
+        let f nt i in
+            f i __ll_tok_text "variant" streq if 0 0 ret end
+            f i __ll_tok_text "bits" streq
+            f f i __ll_next __ll_next
+            let bits j in
+                bits 0
+                let next val in
+                    while j nt < do
+                        f j __ll_tok_text parse_int if
+                            dup val! bits if 2 * else 1 + end next!
+                        else
+                            drop next val! bits if next 2 * else next 1 + end next!
+                            f f j __ll_next
+                            let j2 in
+                                f _ll_ftoks j 0 ll_tok d 4 ll_def == if
+                                    j2 nt < if f j2 __ll_tok_text parse_int if 1 ret end drop end
+                                    val 1 ret
+                                end
+                            end
+                        end
+                        f j __ll_next j!
+                    end
+                end
+            end
+        end
+        0 0
+    end
+end
+
 #__ll_scan [*, prefix, prefix_len | file] -> [*]
 # The definitions of the file (under the prefix), its imports read where
 # they are.
@@ -565,6 +782,7 @@ word __ll_scan
                         ta tn "cstruct" streq ta tn "cunion" streq or if pa pn f i 1 __ll_struct drop end
                         ta tn "import" streq if f i __ll_import end
                     end
+                    f i __ll_form? if pa pn f i __ll_form end
                 end
                 i 1 +
             end
@@ -917,6 +1135,7 @@ word __ll_toplevel?
             a n "cstruct" streq or a n "cunion" streq or a n "import" streq or
             a n "cimport" streq or a n "compile-time" streq or a n "priority" streq or
         end
+        f i __ll_form? or
     end
 end
 
@@ -1677,8 +1896,15 @@ word ls_hover
                 i __ls_lookup
                 let d in
                     d 0 >= if
-                        sb "```l2\n" strbuf_append d ll_def_name strbuf_append " " strbuf_append
-                        d ll_effect strbuf_append "\n```" strbuf_append drop
+                        d 2 ll_def LD_ENUM == if
+                            sb "```l2\n" strbuf_append d __ll_form_text strbuf_append "\n```" strbuf_append drop
+                        else
+                            sb "```l2\n" strbuf_append d ll_def_name strbuf_append " " strbuf_append
+                            d ll_effect strbuf_append "\n```" strbuf_append drop
+                        end
+                        d 2 ll_def LD_MEMBER == if
+                            d __ll_member_value if sb "\n\n= " strbuf_append swap int>str strbuf_append drop else drop end
+                        end
                         d ll_doc
                         let da dn in
                             dn if sb "\n\n" strbuf_append da dn strbuf_append drop end
@@ -1744,6 +1970,8 @@ word __ls_item_kind
     dup LD_MACRO == if drop 15 ret end
     dup LD_CONST == if drop 21 ret end
     dup LD_GLOBAL == if drop 6 ret end
+    dup LD_ENUM == if drop 13 ret end
+    dup LD_MEMBER == if drop 20 ret end
     LD_STRUCT == if 22 ret end
     3
 end
@@ -1753,6 +1981,8 @@ end
 word __ls_symbol_kind
     dup LD_CONST == if drop 14 ret end
     dup LD_GLOBAL == if drop 13 ret end
+    dup LD_ENUM == if drop 10 ret end
+    dup LD_MEMBER == if drop 22 ret end
     LD_STRUCT == if 23 ret end
     12
 end
@@ -1782,7 +2012,10 @@ word ls_completion
             "let" "let ${1:x} in\n    $0\nend" __ls_snippet
             "defer" "defer\n    $0\nend" __ls_snippet
             "arena-scope" "arena-scope\n    $0\nend" __ls_snippet
-            "match" "match\n    $0\nend" __ls_snippet arr swap !
+            "match" "match\n    $0\nend" __ls_snippet
+            "enum" "enum ${1:Name} $0 end" __ls_snippet
+            "bits" "bits ${1:Name} $0 end" __ls_snippet
+            "variant" "variant ${1:Name}\n    case ${2:name} $0\nend" __ls_snippet arr swap !
             p lsp_param_uri __ls_analyse if
                 # (the loops' names the position is inside)
                 ll_doc_text @ ll_doc_n @ p lsp_param_pos lsp_offset __ls_loop_names
@@ -2160,6 +2393,9 @@ word __ls_symbols_in
                     dup let ti in
                         toks ti 4 ll_tok LK_WORD == toks ti 1 + 4 ll_tok LK_WORD == and if
                             ta @ tn @ toks ti ll_text __ls_symbol_keyword
+                            # (enum.sl's forms: only in the first column, the
+                            # words may be a program's own)
+                            dup 10 == toks ti 3 ll_tok 0 != and if drop -1 end
                             let kind in
                                 kind 0 >= if
                                     ta @ tn @ toks ti 1 + ll_text
@@ -2239,6 +2475,7 @@ word __ls_symbol_keyword
         a n "const" streq if 14 ret end
         a n "global" streq a n "sized_global" streq or if 13 ret end
         a n "struct" streq a n "cstruct" streq or a n "cunion" streq or if 23 ret end
+        a n "enum" streq a n "bits" streq or a n "variant" streq or if 10 ret end
         -1
     end
 end
@@ -2806,10 +3043,56 @@ word __ls_local?
     end
 end
 
+#__ls_clause? [* | i] -> [* | flag]
+# Whether token i of the document is the case of a match clause that names
+# its fields (`[Shape.rect w h] =>`).
+word __ls_clause?
+    let i in
+        i 0 == if 0 ret end
+        0 i 1 - "[" __ls_tok_is? not if 0 ret end
+        0 i 1 + "|" __ls_tok_is? if 0 ret end
+        i __ls_lookup dup 0 < if drop 0 ret end
+        2 ll_def LD_MEMBER != if 0 ret end
+        i 1 +
+        while 0 over __ls_word_at? do 1 + end
+        dup i 1 + > swap 0 swap "]" __ls_tok_is? and
+    end
+end
+
+#__ls_mark_form [*, flags | i] -> [* | j]
+# The flags of the enum.sl form at token i (see __ls_mark_locals); the
+# token its end is at + 1.
+word __ls_mark_form
+    let flags i in
+        0 i "variant" __ls_tok_is? 0 _ll_ftoks ll_ntoks 0 i __ll_next
+        let var nt j in
+            flags i 8 * + ST_KEYWORD 2 + !
+            flags j 8 * + ST_TYPE 2 + !
+            0 j __ll_next j!
+            while j nt < if 0 j "end" __ls_tok_is? not else 0 end do
+                0 j __ls_word_at? if
+                    var 0 j "case" __ls_tok_is? and if
+                        flags j 8 * + ST_KEYWORD 2 + !
+                        0 j __ll_next j!
+                        j nt < if flags j 8 * + ST_VARIABLE 2 + ! end
+                    elif 0 j __ll_tok_text __ll_number? if
+                    else
+                        flags j 8 * + var if ST_PROPERTY else ST_VARIABLE end 2 + !
+                    end
+                end
+                0 j __ll_next j!
+            end
+            j 1 + nt min
+        end
+    end
+end
+
 #__ls_mark_locals [*] -> [* | flags]
 # Per token of the document (8 bytes each), 1 where it names a local:
 # a with's or let's names (to its in), a named for, upto or range's (NAME
-# in), and their uses in the block. Macro bodies are skipped.
+# in), a variant's fields' a match clause names, and their uses in the
+# block. Macro bodies are skipped. The tokens of enum.sl's forms have
+# their semantic type, 2 added.
 word __ls_mark_locals
     0 _ll_ftoks ll_ntoks dup 8 * 8 + halloc strlist_new 16 da_new 0 0
     with nt flags locs blk i def in
@@ -2818,7 +3101,16 @@ word __ls_mark_locals
             0 i @ __ls_word_at? if
                 0 i @ __ll_tok_text
                 with a n in
-                    a @ n @ "with" streq a @ n @ "let" streq or if
+                    0 i @ __ll_form? if
+                        flags @ i @ __ls_mark_form i swap !
+                    elif i @ __ls_clause? if
+                        i i @ 1 + !
+                        while 0 i @ __ls_word_at? do
+                            locs @ 0 i @ __ll_tok_text strlist_push locs swap !
+                            flags @ i @ 8 * + 1 !
+                            i i @ 1 + !
+                        end
+                    elif a @ n @ "with" streq a @ n @ "let" streq or if
                         blk @ locs @ strlist_len da_push blk swap !
                         i i @ 1 + !
                         while 0 i @ __ls_word_at? if 0 i @ "in" __ls_tok_is? not else 0 end do
@@ -2872,7 +3164,12 @@ end
 # The semantic type of the document's token i, or -1.
 word __ls_token_type
     let i in
-        __ls_sem_locals @ if __ls_sem_locals @ i 8 * + @ if ST_LOCAL ret end end
+        __ls_sem_locals @ if
+            __ls_sem_locals @ i 8 * + @
+            dup 1 == if drop ST_LOCAL ret end
+            dup if 2 - ret end
+            drop
+        end
         0 i __ll_tok_kind
         let kind in
             kind LK_COMMENT == if ST_COMMENT ret end
@@ -2891,7 +3188,8 @@ word __ls_token_type
                         k LD_ASM == if ST_ASM ret end
                         k LD_WORD == __ls_sem_ct @ 0 != and if d __ls_def_ct? if ST_COMPTIME ret end end
                         k LD_CONST == k LD_GLOBAL == or if ST_VARIABLE ret end
-                        k LD_STRUCT == if ST_TYPE ret end
+                        k LD_STRUCT == k LD_ENUM == or if ST_TYPE ret end
+                        k LD_MEMBER == if ST_VARIABLE ret end
                         k LD_FIELD == if ST_PROPERTY ret end
                         ST_FUNCTION
                     end

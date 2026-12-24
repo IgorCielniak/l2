@@ -3,6 +3,8 @@
   (asm_definition)
   (macro_definition)
   (struct_definition)
+  (enum_definition)
+  (variant_definition)
   (if_block)
   (else_clause)
   (elif_clause)

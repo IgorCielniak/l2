@@ -6,7 +6,8 @@
 # What it changes, and nothing else:
 # - indentation: 4 spaces for each line whose blocks are still open (the
 #   blocks a line opens are one level).  A block is a definition (`word
-#   ... end`, `macro ... ;`, `struct`/`cstruct`/`cunion ... end`, `{ ... }`)
+#   ... end`, `macro ... ;`, `struct`/`cstruct`/`cunion ... end`, enum.sl's
+#   `enum`/`bits`/`variant ... end` at the top level, `{ ... }`)
 #   or a control structure (`if`, `for`, `while`, `begin ... again`,
 #   `with`, `match`, arr.sl's loops, the test library's `test`,
 #   `test-each`, `property` and fixtures, a word the text makes a block
@@ -355,11 +356,17 @@ word __lf_elif_take
 end
 
 #__lf_track [*, addr | len] -> [*]
-# The blocks the token opens or closes (a definition's name, and the word
-# after block-opener, are names: they open nothing).
+# The blocks the token opens or closes (a definition's name, the word
+# after block-opener, and what an enum, bits or variant lists are names:
+# they open nothing).
 word __lf_track
     let a n in
         __lf_named @ if 0 __lf_named! ret end
+        __lf_top 'N' == if a n __lf_end? if __lf_pop end ret end
+        # (enum.sl's forms, at the top level: a word of that name opens none)
+        __lf_top 0 == __lf_top 'P' == or if
+            a n "enum" streq a n "bits" streq or a n "variant" streq or if 'N' __lf_push 1 __lf_named! ret end
+        end
         a n "word" streq a n "block-opener" streq or if 1 __lf_named! end
         # (an elif: the first if after it in its block, the blocks of the
         # condition between them closed, continues its chain, opening no
@@ -1000,10 +1007,11 @@ word __lf_usage
 What it changes, and nothing else:
 - indentation: 4 spaces for each line whose blocks are still open (the blocks
   a line opens are one level).  A block is a definition (`word ... end`,
-  `macro ... ;`, `struct`/`cstruct`/`cunion ... end`, `{ ... }`) or a control
-  structure (`if`, `for`, `while`, `begin ... again`, `with`, `match`, the
-  stdlib's loops, the test library's `test`, `test-each`, `property` and
-  fixtures, a word the file makes a block opener ... `end`); `else`, a closer
+  `macro ... ;`, `struct`/`cstruct`/`cunion ... end`, `enum`/`bits`/`variant
+  ... end` at the top level, `{ ... }`) or a control structure (`if`, `for`,
+  `while`, `begin ... again`, `with`, `match`, the stdlib's loops, the test
+  library's `test`, `test-each`, `property` and fixtures, a word the file
+  makes a block opener ... `end`); `else`, a closer
   and a `do` that start a line sit at the level of their block's opening
   line; a match clause's body is one level in from its `[PATTERN] =>`.
 - spacing: runs of spaces and tabs between tokens become one space; the

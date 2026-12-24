@@ -128,7 +128,7 @@ end
 test-each "random programs that combine the block words" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 )
     let shard in
         "L2_FUZZ_SECONDS" 0 env-int 1000000000 *
-        "L2_FUZZ_SEED" DEFAULT_SEED 2 pick if monotonic_ns 1000 / 1000000000 % 1000 * + end env-int
+        dup if monotonic_ns 1000 / 1000000000 % 1000 * else DEFAULT_SEED end let other in "L2_FUZZ_SEED" other env-int end
         "L2_FUZZ_PROGRAMS" DEFAULT_PROGRAMS env-int
         monotonic_ns 256 strbuf_new 0 shard
         let time seed programs start sb bad i in

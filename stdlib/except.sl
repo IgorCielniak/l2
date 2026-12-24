@@ -428,7 +428,7 @@ word throw_msg 1 -rot err_new throw end
 noreturn
 
 #__fin_push [* | err] -> [*]
-# A finally part's pending error (1: none) is kept.
+# A finally part's pending error is kept.
 word __fin_push
     __exc_mem @ dup if dup 64 + @ __exc_mem swap ! else drop __rec_fresh end
     tuck swap !

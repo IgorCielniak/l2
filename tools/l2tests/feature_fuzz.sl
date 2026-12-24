@@ -380,6 +380,11 @@ word ff-member-value
     match [0] => 0 [1] => 5 [2] => 6 [3] => 1 [4] => 2 [_] => 16 end
 end
 
+#pat-kind [* | kind] -> [* | kind]
+# A pattern's kind, a range with a guard as the range (after it, it can
+# never be selected: a warning).
+word pat-kind dup 6 == if drop 2 end end
+
 #o-match [*, n | walk] -> [*]
 # The value matched on, and the clauses, each body by the quotation; the
 # clauses after a `_` and a pattern twice are not valid.
@@ -397,7 +402,7 @@ word o-match
                 p nx 7 == n 1 kid nx 7 == != p nx 5 != and if bad end
                 i for j in
                     n j 2 * 1 + kid let q in
-                        p nx q nx == p ny q ny == and p nz q nz == and if bad end
+                        p nx pat-kind q nx pat-kind == p ny q ny == and p nz q nz == and if bad end
                     end
                 end
                 p o-pat
@@ -1451,7 +1456,7 @@ word m-pats
                 # (not a pattern the match has)
                 1 n nlen 2 / for j in
                     n j 2 * 1 + kid let q in
-                        q nx k == q ny y == and q nz z == and if drop 0 end
+                        q nx pat-kind k pat-kind == q ny y == and q nz z == and if drop 0 end
                     end
                 end
                 if

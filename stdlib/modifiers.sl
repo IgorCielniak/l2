@@ -146,14 +146,27 @@ end
 compile-only
 
 #_md-syntax-text [* | syntax] -> [* | text]
-# Its tokens' texts, joined by spaces.
+# Its tokens' texts, joined by spaces (none in `q(`, which reads as another
+# word than `q (`).
 word _md-syntax-text
-    syntax>list list-new
+    syntax>list ""
     let toks out in
-        toks list-length for
-            out toks toks list-length r@ - list-get token-lexeme list-append drop
+        toks list-length for i in
+            toks i list-get
+            let t in
+                i 0 > if
+                    t token-lexeme "(" string-equal? if
+                        toks i 1 - list-get
+                        dup token-lexeme "q" string-equal?
+                        over token-line t token-line == and
+                        swap token-column 1 + t token-column == and
+                    else 0 end
+                    not if out " " string-append out! end
+                end
+                out t token-lexeme string-append out!
+            end
         end
-        out " " string-join
+        out
     end
 end
 compile-only

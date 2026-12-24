@@ -19,7 +19,7 @@
 # the slots of finished tasks are reused.  `with` locals live on the task's
 # own return stack, so they are safe in code that yields.
 #
-# Task layout (128 bytes):
+# Task layout (144 bytes):
 #   [task +  0]  status       0=ready, 1=running, 2=done, 3=waiting
 #   [task +  8]  data_sp      saved data stack pointer (r12)
 #   [task + 16]  ret_sp       saved native stack pointer (0 until it first runs)
@@ -38,6 +38,8 @@
 #   [task + 112] its chain of scopes with defers (except.sl's), while it
 #                does not run; the scheduler's while it does
 #   [task + 120] its innermost arena-scope (arena.sl's), the same way
+#   [task + 128] the generator it runs (gen.sl's), the same way
+#   [task + 136] its innermost finally part (except.sl's), the same way
 #
 # Scheduler layout (80 bytes):
 #   [sched +  0]  task_count    [sched +  8]  current_idx
@@ -72,6 +74,8 @@ const TASK_READY 0
 const TASK_RUNNING 1
 const TASK_DONE 2
 const TASK_WAITING 3
+# A task's record's size.
+const TASK_SIZE 144
 
 # poll()'s events (POLLIN, POLLOUT) and fcntl's F_GETFL, F_SETFL are in
 # linux.sl.
@@ -182,7 +186,7 @@ end
 #task_new [* | fn_ptr] -> [* | task]
 # A ready task that will run the given word.
 word task_new
-    128 map_alloc ASYNC_BLOCK_SIZE map_alloc
+    TASK_SIZE map_alloc ASYNC_BLOCK_SIZE map_alloc
     with fn task base in
         base @ __async_guard
         base @ ASYNC_GUARD_SIZE + ASYNC_STACK_SIZE + __async_guard
@@ -213,7 +217,7 @@ end
 # Frees a task and its stacks.
 word task_free
     dup task_stack_base ASYNC_BLOCK_SIZE map_free
-    128 map_free
+    TASK_SIZE map_free
 end
 
 # ── Scheduler creation ───────────────────────────────────────
@@ -354,6 +358,14 @@ end
     mov rdi, [rax + 120]
     mov [rdx + 32], rdi
     mov [rax + 120], rsi
+    mov rsi, [rdx + 56]         ; the generator running (gen.sl)
+    mov rdi, [rax + 128]
+    mov [rdx + 56], rdi
+    mov [rax + 128], rsi
+    mov rsi, [rdx + 12312]      ; the innermost finally part (except.sl)
+    mov rdi, [rax + 136]
+    mov [rdx + 12312], rdi
+    mov [rax + 136], rsi
     mov rsi, [rax + 16]
     test rsi, rsi
     jz .first_run
@@ -395,6 +407,10 @@ end
     mov [rdx + 24], rsi
     mov rsi, [rax + 120]
     mov [rdx + 32], rsi
+    mov rsi, [rax + 128]
+    mov [rdx + 56], rsi
+    mov rsi, [rax + 136]
+    mov [rdx + 12312], rsi
     mov r12, [rcx + 24]
     mov r13, [rcx + 48]
     mov rbp, [rcx + 72]
@@ -402,7 +418,7 @@ end
     ret
 } ;
 
-#yield [*] -> [*]
+#yield [*] -> [*]  R: [*] -> [*]
 # Task side: saves this task's stacks and returns to the scheduler, which
 # resumes the other ready tasks before this one runs again.
 :asm yield {
@@ -444,6 +460,14 @@ end
     mov rdi, [rax + 120]
     mov [rdx + 32], rdi
     mov [rax + 120], rsi
+    mov rsi, [rdx + 56]         ; the generator running (gen.sl)
+    mov rdi, [rax + 128]
+    mov [rdx + 56], rdi
+    mov [rax + 128], rsi
+    mov rsi, [rdx + 12312]      ; the innermost finally part (except.sl)
+    mov rdi, [rax + 136]
+    mov [rdx + 12312], rdi
+    mov [rax + 136], rsi
     cmp qword [rax], 1
     jne .keep_status            ; a waiting task stays waiting
     mov qword [rax], 0          ; ready

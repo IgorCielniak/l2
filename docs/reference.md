@@ -1193,8 +1193,8 @@ A scope whose defers may not all have run where it is left (one inside an `if`),
 or with a defer and a call that may throw, keeps a frame of three cells on the return
 stack, as a `with` block does: the previous scope on the thread's chain, the code
 running its defers on a throw, and a mask of the defers that ran. A call may throw
-when it is `throw`'s, a call through a pointer or a quotation, a call of a word not
-yet defined, or of a word with such a call, whether except.sl is imported yet or not.
+when it is `throw`'s, a call through a pointer or a quotation, gen.sl's `gen_next`, a
+call of a word not yet defined, or of a word with such a call, whether except.sl is imported yet or not.
 Linking such a scope takes nine instructions after the frame's four at its start (no
 call), one instruction per defer and six at each way out; other scopes cost nothing
 beyond their defers' code. `r@` in a loop body with such a
@@ -2184,7 +2184,7 @@ effect comment.
 | `linedit.sl` | reading a line from a terminal, edited in place (`le_new`, `le_read`): the usual Emacs keys, a history kept in a file (`le_history_file`, `le_history_save`) and Tab completion from a word the program gives (`le_set_completer`); a plain read when not on a terminal |
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](tutorials/build.md)) |
 | `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
-| `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of with locals), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); see [tutorials/data_and_strings.md](tutorials/data_and_strings.md#code-as-a-value-quotations) |
+| `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); see [tutorials/data_and_strings.md](tutorials/data_and_strings.md#code-as-a-value-quotations) |
 | `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |

@@ -1,0 +1,20 @@
+  inner left
+task-throws caught 1
+task-waits caught 2
+  let left
+task-throws caught 5
+  task-throws left
+  task-waits left
+pending 11
+pending 12
+pending 13
+100
+200
+101
+201
+102
+202
+1
+main caught 3
+0
+main left

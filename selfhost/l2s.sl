@@ -80444,49 +80444,97 @@ word np-skip-blank
     end
 end
 
-# A buffer (32 bytes): its bytes, their count, its room, and whether a
-# line was put (np-ln: a newline before each but the first).
-
-#np-buf [*] -> [* | b]
-word np-buf
-    32 halloc
-    dup 256 halloc !
-    dup 8 + 0 ! dup 16 + 256 ! dup 24 + 0 !
+# A w_ block that can move.
+struct NpBlock
+    field start int     # where it is in the text
+    field end int
+    field lines int
 end
 
-#np-put [*, b, a | n:int] -> [*]
-word np-put
-    let b a n in
-        b 8 + @ n + b 16 + @ > if
-            b 16 + @ 2 * b 8 + @ n + max
-            dup halloc
-            dup b @ b 8 + @ memcpy 2drop
-            b @ hfree
-            b swap !
-            b 16 + swap !
-        end
-        b @ b 8 + @ + a n memcpy 2drop
-        b 8 + dup @ n + !
+# The plan being made.
+struct NpPlan
+    field a ptr         # the text (a newline put first, for the scan)
+    field n int
+    field globals ptr   # the names of the globals, and the externs (sets)
+    field externs ptr
+    field equs ptr      # NAME equ NUMBER's values (a map of Text)
+    field owners ptr    # who defines each label (its part + 1; a map)
+    field defines NpBuf*    # the header's %defines (Text)
+    field note_a ptr    # the .note.GNU-stack section's line
+    field note_n int
+    field blocks NpBuf* # the blocks that can move (NpBlock)
+    field lines int     # the code's lines,
+    field moving int    # the blocks'
+    field parts int     # the parts at most
+    field part ptr      # each block's part
+    field used ptr      # the parts used
+    field nused int
+    field bodies ptr    # each part's text (NpBuf)
+    field reads ptr     # the names each part reads (sets)
+    field imports ptr   # the labels it takes from another (NpImports)
+    field aliased ptr   # the labels aliased (a set)
+    field first int     # where the first w_ block is
+end
+
+# The labels a part takes from others.
+struct NpImports
+    field names Text*
+    field count int
+end
+
+# A text being written.
+struct NpBuf
+    field a ptr
+    field n int
+    field room int
+    field lined int     # a line was put (np-ln: a newline before each but the first)
+end
+
+#np-buf [*] -> [* | b:NpBuf]
+word np-buf
+    NpBuf.size halloc
+    let b:NpBuf in
+        256 halloc b.a! 0 b.n! 256 b.room! 0 b.lined!
+        b
     end
 end
 
-#np-putc [*, b | c] -> [*]
+#np-put [*, b:NpBuf, a:ptr | n:int] -> [*]
+word np-put
+    let b:NpBuf a n in
+        b.n@ n + b.room@ > if
+            b.room@ 2 * b.n@ n + max
+            dup halloc
+            dup b.a@ b.n@ memcpy 2drop
+            b.a@ hfree
+            b.a!
+            b.room!
+        end
+        b.a@ b.n@ + a n memcpy 2drop
+        b.n@ n + b.n!
+    end
+end
+
+#np-putc [*, b:NpBuf | c] -> [*]
 word np-putc with b c in b @ c 1 np-put end end
 
-#np-ln [*, b, a | n:int] -> [*]
+#np-cell [*, b:NpBuf | v] -> [*]
+word np-cell with b v in b @ v 8 np-put end end
+
+#np-ln [*, b:NpBuf, a:ptr | n:int] -> [*]
 # A line: a newline before it, but for the buffer's first.
 word np-ln
-    let b a n in
-        b 24 + @ if b '\n' np-putc end
-        b 24 + 1 !
+    let b:NpBuf a n in
+        b.lined@ if b '\n' np-putc end
+        1 b.lined!
         b a n np-put
     end
 end
 
-#np-text [* | b] -> [*, a | n:int]
-word np-text dup @ swap 8 + @ end
+#np-text [* | b:NpBuf] -> [*, a:ptr | n:int]
+word np-text dup NpBuf.a@ swap NpBuf.n@ end
 
-#np-uncomment [*, t, s:ptr | e] -> [* | b]
+#np-uncomment [*, t, s:int | e] -> [* | b]
 # t[s, e) without its comments (; to the line's end), in a new buffer.
 word np-uncomment
     np-buf
@@ -80524,7 +80572,7 @@ word np-idents
     end
 end
 
-#np-last [*, t, s:ptr | e] -> [*, a | n:int]
+#np-last [*, t, s:int | e] -> [*, a | n:int]
 # The mnemonic the last code line of t[s, e) starts with (after any
 # label), lower or upper case; ":" for a line that is only a label, ""
 # for none.
@@ -80566,40 +80614,47 @@ end
 # ret or jmp.
 word np-exit? 2dup "ret" np-ieq? -rot "jmp" np-ieq? or end
 
-#np-slots [* | sm] -> [*, slots | n:int]
-# The map's slots (32 bytes each: a hash, 2 or more for an entry; the
-# key's address and length; the value).
+# A slot of a map (smap).
+struct NpSlot
+    field hash int      # 2 or more for an entry
+    field a ptr         # the key
+    field n int
+    field val 8
+end
+
+#np-slots [* | sm] -> [*, slots:NpSlot | n:int]
+# The map's slots.
 word np-slots dup 16 + @ swap 8 + @ end
 
 #np-keys [* | sm] -> [*, recs | n:int]
-# The map's keys (16 bytes each: address, length), sorted (byte order).
+# The map's keys (Text), sorted (byte order).
 word np-keys
     np-slots
-    let sl n in
-        n 16 * 16 max halloc 0
-        let recs k in
+    let sl:NpSlot n in
+        n 1 max Text.size * halloc 0
+        let recs:Text k in
             0
             let i in
                 while i n < do
-                    sl i 32 * +
-                    dup @ 2 >= if
-                        dup 8 + @ recs k 16 * + swap !
-                        16 + @ recs k 16 * + 8 + swap !
+                    sl i NpSlot.[]
+                    dup NpSlot.hash@ 2 >= if
+                        recs k Text.[]
+                        let e:NpSlot r:Text in e.a@ r.at! e.n@ r.len! end
                         k 1 + k!
                     else drop end
                     i 1 + i!
                 end
             end
-            recs k 16 &np-str<= np-msort
+            recs k Text.size &np-str<= np-msort
             recs k
         end
     end
 end
 
-#np-str<= [*, x | y] -> [* | flag:flag]
+#np-str<= [*, x:Text | y:Text] -> [* | flag:flag]
 # The record x's string before y's or the same (byte order).
 word np-str<=
-    let x y in x @ x 8 + @ y @ y 8 + @ strcmp 0 <= end
+    let x:Text y:Text in x.at@ x.len@ y.at@ y.len@ strcmp 0 <= end
 end
 
 #np-cell<= [*, x | y] -> [* | flag:flag]
@@ -80651,20 +80706,11 @@ word np-msort
     end
 end
 
-# The plan's state (np-plan's cx, 176 bytes): +0 the text (a newline put
-# first, for the scan), +8 its length, +16 the globals, +24 the externs,
-# +32 NAME equ NUMBER's values (16-byte records), +40 who defines each
-# label (its part + 1), +48 the header's %defines (16-byte records), +56
-# and +64 the .note.GNU-stack section's line, +72 the blocks that can
-# move (24 bytes: start, end, lines), +80 the code's lines, +88 the
-# blocks', +96 the parts at most, +112 each block's part, +120 the parts
-# used and +128 their count, +136 each part's text, +144 the names each
-# part reads, +152 the labels it takes from another (records, count),
-# +160 the labels aliased, +168 where the first w_ block is.
-
-#np-rec [*, buf:ptr, a | n:int] -> [*]
-# A 16-byte record of the text put.
-word np-rec with b a n in b @ a 8 np-put b @ n 8 np-put end end
+#np-rec [*, buf:NpBuf, a:ptr | n:int] -> [*]
+# A Text put.
+word np-rec
+    let b a n in b a np-cell b n np-cell end
+end
 
 #np-names-into [*, set, a | n:int] -> [*]
 # A global's or extern's names (NAME[:kind], ...) in the set.
@@ -80709,13 +80755,13 @@ word np-kw-index
     end
 end
 
-#np-directives [* | cx] -> [* | ok:flag]
+#np-directives [* | cx:NpPlan] -> [* | ok:flag]
 # The header's %defines, the sections, globals and externs; 0 for
 # anything else (a [directive], another %, an unknown section, default,
 # bits, cpu, absolute, org): the file is assembled whole.
 word np-directives
-    let cx in
-        cx @ cx 8 + @
+    let cx:NpPlan in
+        cx.a@ cx.n@
         let t n in
             0
             let p in
@@ -80733,8 +80779,8 @@ word np-directives
                                             kind '[' == if 0 ret end
                                             kind '%' == if
                                                 ln 8 >= if la 8 "%define " np-ieq? else 0 end
-                                                p cx 168 + @ < and not if 0 ret end
-                                                cx 48 + @ la ln np-rec
+                                                p cx.first@ < and not if 0 ret end
+                                                cx.defines@ la ln np-rec
                                             else
                                                 kw 5 >= if 0 ret end
                                                 0
@@ -80750,12 +80796,12 @@ word np-directives
                                                             let note in
                                                                 note na nn ".text" s= or na nn ".data" s= or
                                                                 na nn ".bss" s= or na nn ".rodata" s= or not if 0 ret end
-                                                                note if cx 56 + la ! cx 64 + ln ! end
+                                                                note if la cx.note_a! ln cx.note_n! end
                                                             end
                                                         end
                                                     else
                                                         b ln >= if 0 ret end
-                                                        kw 3 == if cx 16 + @ else cx 24 + @ end
+                                                        kw 3 == if cx.globals@ else cx.externs@ end
                                                         la b + ln b - np-names-into
                                                     end
                                                 end
@@ -80778,11 +80824,11 @@ end
 # A space or a tab at t[q].
 word np-blank? let t q n in q n < if t q + c@ dup 32 == swap 9 == or else 0 end end end
 
-#np-equs [* | cx] -> [*]
+#np-equs [* | cx:NpPlan] -> [*]
 # Each NAME equ NUMBER (put in the parts that read NAME; the last one's).
 word np-equs
-    let cx in
-        cx @ cx 8 + @
+    let cx:NpPlan in
+        cx.a@ cx.n@
         let t n in
             0
             let p in
@@ -80824,8 +80870,9 @@ word np-equs
                                                                 t q n np-skip-blank q!
                                                                 q n < if t q + c@ ';' == else 0 end if t q n np-eol q! end
                                                                 q n < if t q + c@ '\n' == else 1 end if
-                                                                    cx 32 + @ t s + ne s -
-                                                                    16 halloc dup t vs + ! dup 8 + ve vs - !
+                                                                    cx.equs@ t s + ne s -
+                                                                    Text.size halloc
+                                                                    let v:Text in t vs + v.at! ve vs - v.len! v end
                                                                     smap_set drop
                                                                 end
                                                             end
@@ -80900,12 +80947,12 @@ word np-unmovable?
     end
 end
 
-#np-movable? [*, cx, s:ptr | e] -> [* | flag:flag]
+#np-movable? [*, cx:NpPlan, s:int | e] -> [* | flag:flag]
 # The block t[s, e) can move: without $$, quotes, a directive of
 # np-unmovable?'s, a global's label, or an extern's name.
 word np-movable?
-    let cx s e in
-        cx @ s e np-uncomment
+    let cx:NpPlan s e in
+        cx.a@ s e np-uncomment
         let b in
             b np-text
             let ca cn in
@@ -80924,20 +80971,20 @@ word np-movable?
                         end
                     again
                 end
-                cx 16 + @ np-slots
-                let sl k in
+                cx.globals@ np-slots
+                let sl:NpSlot k in
                     0
                     let j in
                         while j k < do
-                            sl j 32 * +
-                            dup @ 2 >= if
-                                dup 8 + @ swap 16 + @
+                            sl j NpSlot.[]
+                            dup NpSlot.hash@ 2 >= if
+                                dup NpSlot.a@ swap NpSlot.n@
                                 let na nn in
                                     np-buf
                                     let nb in
                                         nb na nn np-put nb ':' np-putc
                                         ca cn nb np-text contains?
-                                        nb @ hfree nb hfree
+                                        nb NpBuf.a@ hfree nb hfree
                                         if 0 ret end
                                     end
                                 end
@@ -80946,19 +80993,19 @@ word np-movable?
                         end
                     end
                 end
-                cx 24 + @ smap_len if
+                cx.externs@ smap_len if
                     64 smap_new_borrowed
                     let seen in
                         ca cn seen np-idents
                         seen np-slots
-                        let sl k in
+                        let sl:NpSlot k in
                             0
                             let j in
                                 while j k < do
-                                    sl j 32 * +
-                                    dup @ 2 >= if
-                                        dup 8 + @ swap 16 + @
-                                        cx 24 + @ -rot smap_has? nip if 0 ret end
+                                    sl j NpSlot.[]
+                                    dup NpSlot.hash@ 2 >= if
+                                        dup NpSlot.a@ swap NpSlot.n@
+                                        cx.externs@ -rot smap_has? nip if 0 ret end
                                     else drop end
                                     j 1 + j!
                                 end
@@ -80972,14 +81019,14 @@ word np-movable?
     end
 end
 
-#np-segments [* | cx] -> [*]
+#np-segments [* | cx:NpPlan] -> [*]
 # The text's segments between boundaries (w_NAME:, _start:, a section)
 # counted; the w_ blocks of the text section that may move noted (nothing
 # runs into them: the code before ends in ret or jmp; and they do not run
 # out, ending in one too).
 word np-segments
-    let cx in
-        cx @ cx 8 + @
+    let cx:NpPlan in
+        cx.a@ cx.n@
         1 0 0 0 0 0
         let t n term seca secn prev pna pnn in
             0
@@ -80991,25 +81038,25 @@ word np-segments
                         let bk ba bn in
                             bk 0 != atend or if
                                 prev atend if n else p end
-                                with ss se in
-                                    0 ss @
-                                    with lines i in
-                                        while i @ se @ < do
-                                            t i @ + c@ '\n' == if lines lines @ 1 + ! end
-                                            i i @ 1 + !
+                                let ss se in
+                                    0 ss
+                                    let lines i in
+                                        while i se < do
+                                            t i + c@ '\n' == if lines 1 + lines! end
+                                            i 1 + i!
                                         end
-                                        cx 80 + dup @ lines @ + !
-                                        t ss @ se @ np-last
+                                        cx.lines@ lines + cx.lines!
+                                        t ss se np-last
                                         let la ln in
                                             pnn if
                                                 la ln np-exit?
                                                 let ex in
-                                                    term ex and if cx 16 + @ pna pnn smap_has? nip not else 0 end if
-                                                        cx ss @ se @ np-movable? if
-                                                            cx 72 + @ ss 8 np-put
-                                                            cx 72 + @ se 8 np-put
-                                                            cx 72 + @ lines 8 np-put
-                                                            cx 88 + dup @ lines @ + !
+                                                    term ex and if cx.globals@ pna pnn smap_has? nip not else 0 end if
+                                                        cx ss se np-movable? if
+                                                            cx.blocks@ ss np-cell
+                                                            cx.blocks@ se np-cell
+                                                            cx.blocks@ lines np-cell
+                                                            cx.moving@ lines + cx.moving!
                                                         end
                                                     end
                                                     ex term!
@@ -81037,24 +81084,24 @@ word np-segments
     end
 end
 
-#np-balance [* | cx] -> [* | ok:flag]
+#np-balance [* | cx:NpPlan] -> [* | ok:flag]
 # Each block in a part: the largest first, each to the part with the
 # fewest lines so far (part 0 starts with all that stays); 0 when one
 # part has them all.
 word np-balance
-    let cx in
-        cx 72 + @ dup @ swap 8 + @ 24 / cx 96 + @
+    let cx:NpPlan in
+        cx.blocks@ np-text NpBlock.size / cx.parts@
         let blocks nb np in
             np 8 * halloc nb 1 max 8 * halloc nb 1 max 8 * halloc np 8 * halloc
             let loads order asg inuse in
                 loads np 8 * 0 fill-bytes
                 inuse np 8 * 0 fill-bytes
-                loads cx 80 + @ cx 88 + @ - !
+                loads cx.lines@ cx.moving@ - !
                 # (more lines first, then the earlier)
                 0
                 let i in
                     while i nb < do
-                        order i 8 * + 0x7fffffff blocks i 24 * + 16 + @ - 32 shl i bor !
+                        order i 8 * + 0x7fffffff blocks as NpBlock i NpBlock.[] NpBlock.lines@ - 32 shl i bor !
                         i 1 + i!
                     end
                 end
@@ -81069,7 +81116,7 @@ word np-balance
                                 c 1 + c!
                             end
                             asg idx 8 * + part !
-                            loads part 8 * + dup @ blocks idx 24 * + 16 + @ + !
+                            loads part 8 * + dup @ blocks as NpBlock idx NpBlock.[] NpBlock.lines@ + !
                             inuse part 8 * + 1 !
                         end
                         i 1 + i!
@@ -81082,9 +81129,9 @@ word np-balance
                         inuse c 8 * + @ if used k 8 * + c ! k 1 + k! end
                         c 1 + c!
                     end
-                    cx 112 + asg !
-                    cx 120 + used !
-                    cx 128 + k !
+                    asg cx.part!
+                    used cx.used!
+                    k cx.nused!
                     loads hfree order hfree inuse hfree
                     k 2 >=
                 end
@@ -81093,31 +81140,31 @@ word np-balance
     end
 end
 
-#np-bodies [* | cx] -> [*]
+#np-bodies [* | cx:NpPlan] -> [*]
 # Each part's text: the blocks given it, part 0's all the rest.
 word np-bodies
-    let cx in
-        cx @ cx 8 + @ cx 72 + @ dup @ swap 8 + @ 24 / cx 112 + @ cx 96 + @
+    let cx:NpPlan in
+        cx.a@ cx.n@ cx.blocks@ np-text NpBlock.size / cx.part@ cx.parts@
         let t n blocks nb asg np in
             np 8 * halloc
             let bodies in
                 bodies np 8 * 0 fill-bytes
                 0
                 let u in
-                    while u cx 128 + @ < do
-                        bodies cx 120 + @ u 8 * + @ 8 * + np-buf !
+                    while u cx.nused@ < do
+                        bodies cx.used@ u 8 * + @ 8 * + np-buf !
                         u 1 + u!
                     end
                 end
                 0 0
                 let pos i in
                     while i nb < do
-                        asg i 8 * + @ blocks i 24 * +
-                        let part bl in
+                        asg i 8 * + @ blocks as NpBlock i NpBlock.[]
+                        let part bl:NpBlock in
                             part if
-                                bodies @ t pos + bl @ pos - np-put
-                                bodies part 8 * + @ t bl @ + bl 8 + @ bl @ - np-put
-                                bl 8 + @ pos!
+                                bodies @ t pos + bl.start@ pos - np-put
+                                bodies part 8 * + @ t bl.start@ + bl.end@ bl.start@ - np-put
+                                bl.end@ pos!
                             end
                         end
                         i 1 + i!
@@ -81126,27 +81173,27 @@ word np-bodies
                 end
                 # (less the newline put first for the scan)
                 bodies @
-                let b0 in
-                    b0 @ dup 1 + b0 8 + @ 1 - memmove
-                    b0 8 + dup @ 1 - !
+                let b0:NpBuf in
+                    b0.a@ dup 1 + b0.n@ 1 - memmove
+                    b0.n@ 1 - b0.n!
                 end
-                cx 136 + bodies !
+                bodies cx.bodies!
             end
         end
     end
 end
 
-#np-owners [* | cx] -> [* | ok:flag]
+#np-owners [* | cx:NpPlan] -> [* | ok:flag]
 # Which part defines each label (0: one is defined twice, the file is
 # assembled whole).
 word np-owners
-    let cx in
+    let cx:NpPlan in
         0
         let u in
-            while u cx 128 + @ < do
-                cx 120 + @ u 8 * + @
+            while u cx.nused@ < do
+                cx.used@ u 8 * + @
                 let part in
-                    cx 136 + @ part 8 * + @ np-text 0
+                    cx.bodies@ part 8 * + @ np-text 0
                     let b len p in
                         while p len < do
                             b p len np-skip-blank
@@ -81157,8 +81204,8 @@ word np-owners
                                         q 1 + q!
                                         while q len < if b q + c@ np-idc? else 0 end do q 1 + q! end
                                         q len < if b q + c@ ':' == else 0 end if
-                                            cx 40 + @ b s + q s - smap_has? nip if 0 ret end
-                                            cx 40 + @ b s + q s - part 1 + smap_set drop
+                                            cx.owners@ b s + q s - smap_has? nip if 0 ret end
+                                            cx.owners@ b s + q s - part 1 + smap_set drop
                                         end
                                     end
                                 end
@@ -81174,43 +81221,43 @@ word np-owners
     end
 end
 
-#np-imports [* | cx] -> [*]
+#np-imports [* | cx:NpPlan] -> [*]
 # The names each part reads, and those of them another part defines (its
 # imports, sorted; aliased).
 word np-imports
-    let cx in
-        cx 96 + @ 8 * halloc cx 96 + @ 16 * halloc
-        let ment imps in
+    let cx:NpPlan in
+        cx.parts@ 8 * halloc cx.parts@ NpImports.size * halloc
+        let ment imps:NpImports in
             0
             let u in
-                while u cx 128 + @ < do
-                    cx 120 + @ u 8 * + @ 256 smap_new_borrowed
+                while u cx.nused@ < do
+                    cx.used@ u 8 * + @ 256 smap_new_borrowed
                     let part set in
                         ment part 8 * + set !
                         # (the uncommented text kept: the names are its)
-                        cx 136 + @ part 8 * + @ np-text 0 swap np-uncomment
+                        cx.bodies@ part 8 * + @ np-text 0 swap np-uncomment
                         np-text set np-idents
                         set np-keys
-                        let recs k in
-                            k 16 * 16 max halloc 0 0
-                            let out m i in
+                        let recs:Text k in
+                            k 1 max Text.size * halloc 0 0
+                            let out:Text m i in
                                 while i k < do
-                                    recs i 16 * +
-                                    let r in
-                                        cx 40 + @ r @ r 8 + @ smap_get
+                                    recs i Text.[]
+                                    let r:Text in
+                                        cx.owners@ r text-of smap_get
                                         let smx own found in
                                             found if own 1 - part != else 0 end if
-                                                out m 16 * + r @ !
-                                                out m 16 * + 8 + r 8 + @ !
+                                                out m Text.[] r.at@ Text.at!
+                                                out m Text.[] r.len@ Text.len!
                                                 m 1 + m!
-                                                cx 160 + @ r @ r 8 + @ 1 smap_set drop
+                                                cx.aliased@ r text-of 1 smap_set drop
                                             end
                                         end
                                     end
                                     i 1 + i!
                                 end
-                                imps part 16 * + out !
-                                imps part 16 * + 8 + m !
+                                imps part NpImports.[]
+                                let im:NpImports in out im.names! m im.count! end
                             end
                             recs hfree
                         end
@@ -81218,50 +81265,50 @@ word np-imports
                     u 1 + u!
                 end
             end
-            cx 144 + ment !
-            cx 152 + imps !
+            ment cx.reads!
+            imps cx.imports!
         end
     end
 end
 
-#np-owner [*, cx, a | n:int] -> [* | part+1]
+#np-owner [*, cx:NpPlan, a | n:int] -> [* | part+1]
 # Who defines the label (0: none).
-word np-owner let cx a n in cx 40 + @ a n smap_get drop nip end end
+word np-owner let cx:NpPlan a n in cx.owners@ a n smap_get drop nip end end
 
-#np-texts [* | cx] -> [* | parts]
+#np-texts [* | cx:NpPlan] -> [* | parts]
 # The parts' texts (a buffer each, in the order of the parts used): part
 # 0's the header's, the others' the header's %defines, the equs they
 # read and a text section; the imports' externs and %defines, the
 # aliases' globals, the text, and the aliases' equs.
 word np-texts
-    let cx in
-        cx 160 + @ np-keys
-        cx 128 + @ 8 * halloc
-        let al aln res in
+    let cx:NpPlan in
+        cx.aliased@ np-keys
+        cx.nused@ 8 * halloc
+        let al:Text aln res in
             0
             let u in
-                while u cx 128 + @ < do
-                    cx 120 + @ u 8 * + @ np-buf
-                    let part out in
+                while u cx.nused@ < do
+                    cx.used@ u 8 * + @ np-buf
+                    let part out:NpBuf in
                         part if
-                            cx 48 + @ np-text 16 / 0
+                            cx.defines@ np-text Text.size / 0
                             let hd hn i in
                                 while i hn < do
-                                    out hd i 16 * + @ hd i 16 * + 8 + @ np-ln
+                                    out hd as Text i Text.[] text-of np-ln
                                     i 1 + i!
                                 end
                             end
-                            cx 144 + @ part 8 * + @ np-keys 0
-                            let recs k i in
+                            cx.reads@ part 8 * + @ np-keys 0
+                            let recs:Text k i in
                                 while i k < do
-                                    recs i 16 * +
-                                    let r in
-                                        cx 32 + @ r @ r 8 + @ smap_get
+                                    recs i Text.[]
+                                    let r:Text in
+                                        cx.equs@ r text-of smap_get
                                         let smx v found in
                                             found if
-                                                out r @ r 8 + @ np-ln
+                                                out r text-of np-ln
                                                 out " equ " np-put
-                                                out v @ v 8 + @ np-put
+                                                out v as Text text-of np-put
                                             end
                                         end
                                     end
@@ -81270,10 +81317,10 @@ word np-texts
                                 recs hfree
                             end
                         end
-                        cx 152 + @ part 16 * + dup @ swap 8 + @ 0
-                        let ir ik i in
+                        cx.imports@ as NpImports part NpImports.[] dup NpImports.names@ swap NpImports.count@ 0
+                        let ir:Text ik i in
                             while i ik < do
-                                ir i 16 * + dup @ swap 8 + @
+                                ir i Text.[] text-of
                                 let na nn in
                                     out "extern __l2_part_" np-ln out na nn np-put
                                     out "%define " np-ln out na nn np-put
@@ -81285,7 +81332,7 @@ word np-texts
                         0
                         let i in
                             while i aln < do
-                                al i 16 * + dup @ swap 8 + @
+                                al i Text.[] text-of
                                 let na nn in
                                     cx na nn np-owner part 1 + == if
                                         out "global __l2_part_" np-ln out na nn np-put out ":hidden" np-put
@@ -81295,14 +81342,14 @@ word np-texts
                             end
                         end
                         part if out "section .text" np-ln end
-                        out 24 + @ if out '\n' np-putc end
-                        out 24 + 1 !
-                        out cx 136 + @ part 8 * + @ np-text np-put
-                        part cx 64 + @ 0 != and if out cx 56 + @ cx 64 + @ np-ln end
+                        out.lined@ if out '\n' np-putc end
+                        1 out.lined!
+                        out cx.bodies@ part 8 * + @ np-text np-put
+                        part cx.note_n@ 0 != and if out cx.note_a@ cx.note_n@ np-ln end
                         0
                         let i in
                             while i aln < do
-                                al i 16 * + dup @ swap 8 + @
+                                al i Text.[] text-of
                                 let na nn in
                                     cx na nn np-owner part 1 + == if
                                         out "__l2_part_" np-ln out na nn np-put
@@ -81329,32 +81376,32 @@ end
 # any size).
 word np-plan
     let a n np force in
-        n 2 + halloc 176 halloc
-        let t cx in
+        n 2 + halloc NpPlan.size halloc
+        let t cx:NpPlan in
             t '\n' c!
             t 1 + a n memcpy 2drop
-            cx 176 0 fill-bytes
-            cx t !
-            cx 8 + n 1 + !
-            cx 16 + 64 smap_new_borrowed !
-            cx 24 + 64 smap_new_borrowed !
-            cx 32 + 64 smap_new_borrowed !
-            cx 40 + 4096 smap_new_borrowed !
-            cx 48 + np-buf !
-            cx 72 + np-buf !
-            cx 96 + np !
-            cx 160 + 256 smap_new_borrowed !
-            t n 1 + "\nw_" index_of dup 0 < if drop 0x7fffffffffffffff end cx 168 + swap !
+            cx NpPlan.size 0 fill-bytes
+            t cx.a!
+            n 1 + cx.n!
+            64 smap_new_borrowed cx.globals!
+            64 smap_new_borrowed cx.externs!
+            64 smap_new_borrowed cx.equs!
+            4096 smap_new_borrowed cx.owners!
+            np-buf cx.defines!
+            np-buf cx.blocks!
+            np cx.parts!
+            256 smap_new_borrowed cx.aliased!
+            t n 1 + "\nw_" index_of dup 0 < if drop 0x7fffffffffffffff end cx.first!
             cx np-directives not if 0 0 ret end
             cx np-equs
             cx np-segments
-            cx 88 + @ 0 == if 0 0 ret end
-            force not cx 88 + @ 1500 < and if 0 0 ret end
+            cx.moving@ 0 == if 0 0 ret end
+            force not cx.moving@ 1500 < and if 0 0 ret end
             cx np-balance not if 0 0 ret end
             cx np-bodies
             cx np-owners not if 0 0 ret end
             cx np-imports
-            cx np-texts cx 128 + @
+            cx np-texts cx.nused@
         end
     end
 end

@@ -434,6 +434,16 @@ test "l2s --build runs a build script"
     "build" scratch-path exists? 0 assert=
 end
 
+test "arguments commented out leave the environment"
+    "proj" mkdir-scratch 2drop
+    "proj/build.sl" "word main 4 end\n" write-scratch 2drop
+    # (the cache is where XDG_CACHE_HOME says)
+    "." "--/strip --/force --build proj --/temp-dir x" build-in-dir
+    code 4 assert= err "" assert-str=
+    ".cache/l2s" scratch-path is_dir? assert-true
+    "build" scratch-path exists? 0 assert=
+end
+
 test "l2s --build's errors"
     "empty" mkdir-scratch 2drop
     "." "--build empty" build-in-dir
@@ -496,4 +506,143 @@ test "examples/build_demo"
     out "all\ntest\nclean\n" assert-str=
     "." "build demo -- clean" l2-in
     code 0 assert= "demo/build" scratch-path exists? assert-false
+end
+
+#meta-in [*, args | args_len] -> [*]
+# Runs l2s in w (in the scratch directory) with the arguments, some text
+# its stdin, its cache in the scratch directory.
+word meta-in
+    let a an in
+        "w" scratch-path l2s-in a an args
+        "XDG_CACHE_HOME" ".cache" scratch-path cmd_env "L2S" compiler-path path_abs cmd_env
+        "a line\n" cmd_stdin
+        run
+    end
+end
+
+#fresh-w [*] -> [*]
+# w, new, with the programs the command lines name.
+word fresh-w
+    "rm -rf '" "w" scratch-path str_cat "'" str_cat sh-ok
+    "w" mkdir-scratch 2drop
+    "w/a.sl" "import stdlib.sl\nimport fs.sl\nword main argc puti cr argc 1 > if 1 arg puts end 0 fd_read_all ignore write_buf\n#ifdef BIG\n7\n#else\n3\n#endif\nend\n"
+    write-scratch 2drop
+    "w/bad.sl" "import stdlib.sl\nword main nosuchword 0 end\n" write-scratch 2drop
+    "w/warn.sl" "import stdlib.sl\nword main 1 while 1 do end 0 end\n" write-scratch 2drop
+    "w/lib.sl" "#three [*] -> [* | n]\nword three 3 end\nexport three\n" write-scratch 2drop
+    "w/crash.sl" "import stdlib.sl\nword main 0 @ end\n" write-scratch 2drop
+end
+
+#w-files [*] -> [*, addr | len]
+# What is in w but the build cache, with checksums.
+word w-files
+    "cd '" "w" scratch-path str_cat "' && find . -name .l2cache -prune -o -type f -print | sort | xargs -d '\\n' sha256sum" str_cat
+    "sh" cmd_new "-c" cmd_arg -rot cmd_arg run
+    code 0 assert= out str_copy
+end
+
+test-each "the default metaprogram is the plain command line"
+    ( "a.sl" ) ( "a.sl -o app" ) ( "-O0 a.sl -o app" ) ( "a.sl -O3 -o app" ) ( "a.sl --run" )
+    ( "a.sl --run -- one two" ) ( "a.sl --run -- --metaprogram x" ) ( "a.sl -DBIG --run" )
+    ( "a.sl -D BIG --script" ) ( "a.sl --emit-asm -o -" ) ( "a.sl --emit-asm" ) ( "a.sl --check" )
+    ( "a.sl --no-artifact" ) ( "a.sl --debug -o app" ) ( "a.sl --strip -o app" ) ( "a.sl --linker ld -o app" )
+    ( "lib.sl --artifact shared" ) ( "lib.sl --artifact static -o out/libx.a" ) ( "lib.sl --artifact obj" )
+    ( "bad.sl" ) ( "bad.sl --diagnostics-format json" ) ( "warn.sl -W all" ) ( "warn.sl -W all --Werror" )
+    ( "crash.sl --run" ) ( "a.sl --run --/strip" ) ( "a.sl bad.sl" ) ( "a.sl --nosuch" ) ( "a.sl -o" )
+    ( "a.sl --repl --run" ) ( "nofile.sl" ) ( "--version" ) ( "--check" ) ( "a.sl -p nosuch" ) ( "" ) ( "--repl" )
+    ( "a.sl -p test --run" ) ( "a.sl --emit-model m.json" ) ( "--explain undefined-word" )
+    let a an in
+        fresh-w a an meta-in
+        code out str_copy err str_copy w-files
+        let c oa on ea en fa fn in
+            fresh-w
+            "--metaprogram default " a an str_cat meta-in
+            code c assert= out oa on assert-str= err ea en assert-str=
+            w-files fa fn assert-str=
+        end
+    end
+end
+
+test "a metaprogram decides what is compiled"
+    fresh-w
+    "w/tools/both.sl" "import stdlib.sl\nimport meta/default.sl as default\n
+word main
+    \"L2S\" getenv drop puts getcwd path_base puts
+    default.default-args
+    let sl in
+        sl strlist_len for i in sl i strlist_get puts end
+        sl \"-o\" strlist_push \"with spaces\" strlist_push default.default-main
+        10 +
+    end
+end\n" "w/tools" mkdir-scratch 2drop write-scratch 2drop
+    compiler-path path_abs "\nw\n" str_cat
+    let ha hn in
+        "a.sl --metaprogram tools/both.sl -O2" meta-in
+        code 10 assert= out ha hn "a.sl\n-O2\n[info] built with spaces\n" str_cat assert-str= err "" assert-str=
+        "w/with spaces" scratch-path is_file? assert-true
+        "--metaprogram=tools/both.sl bad.sl" meta-in
+        code 11 assert= err "nosuchword" assert-contains
+        # (another metaprogram among the arguments: it is the compiler's)
+        "--metaprogram default --metaprogram tools/both.sl a.sl" meta-in
+        code 10 assert= out ha hn "a.sl\n[info] built with spaces\n" str_cat assert-str=
+    end
+    # (a comment, and one after --)
+    "a.sl --/metaprogram nosuch --run -- --metaprogram nosuch" meta-in
+    code 3 assert= out "--metaprogram" assert-contains
+end
+
+test "--metaprogram's errors"
+    fresh-w
+    "--metaprogram defalt a.sl" meta-in
+    code 1 assert= err "[error] --metaprogram: 'defalt' not found; did you mean 'default'?\ntried:\n" assert-starts-with
+    "a.sl --metaprogram" meta-in
+    code 2 assert= err "[error] argument --metaprogram: expected one argument\n" assert-str=
+    # (--help with another option: that option's help, as for every option)
+    "--metaprogram default --help" meta-in
+    code 0 assert= out "--metaprogram FILE\n" assert-starts-with
+    "--metaprogram bad.sl a.sl" meta-in
+    code 1 assert= err "nosuchword" assert-contains
+end
+
+test "a compilation through a metaprogram"
+    fresh-w
+    "w/meta.sl" "import stdlib.sl\nimport meta/default.sl as default\n
+word main default.default-args \"-W\" strlist_push \"all\" strlist_push default.default-main end\n" write-scratch 2drop
+    "w/warn.sl" "import stdlib.sl\nword main 5 0 while dup 9 < do 1 + end drop 5 drop 0 ret 4 end\n" write-scratch 2drop
+    # (several at once share the metaprogram's program)
+    8 da_new
+    6 for i in
+        "w/warn.sl" comp-in "w/out" i int>str str_cat compilation-output
+        "w/meta.sl" compilation-metaprogram da_push
+    end
+    let jobs in
+        jobs 6 compilation-run-all 0 assert=
+        jobs da_len for i in
+            jobs i da_get
+            let c in
+                c compilation-status 0 assert=
+                c compilation-warnings 0 > assert-true
+                c compilation-artifact-path is_file? assert-true
+                c compilation-free
+            end
+        end
+    end
+end
+
+test "compilation-exec writes to the program's terminal"
+    fresh-w
+    "w/exec.sl" "import stdlib.sl\nimport build.sl\n
+word main
+    compilation-new \"a.sl\" compilation-add-file \"my app\" compilation-output
+    \"--run\" compilation-argument \"--\" compilation-argument \"x y\" compilation-argument
+    let c in
+        c compilation-exec puti cr
+        c compilation-log puts c compilation-diagnostic-count puti cr
+        c compilation-free
+    end
+    compilation-new \"no such dir/l2s\" compilation-compiler compilation-exec puti cr
+    0
+end\n" write-scratch 2drop
+    "exec.sl --run" meta-in
+    code 0 assert= out "[info] built a.out\n[info] built my app\n2\nx y\na line\n3\n\n0\n127\n" assert-str=
 end

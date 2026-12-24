@@ -3,6 +3,7 @@
   (asm_definition)
   (macro_definition)
   (struct_definition)
+  (static_assert)
   (if_block)
   (else_clause)
   (elif_clause)

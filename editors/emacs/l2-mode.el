@@ -160,7 +160,7 @@
 
 (defconst l2-directives
   '("ifdef" "ifndef" "elsedef" "endif" "define" "flags" "priority" "compile-time"
-    "label" "goto" "stack-effect" "frontend" "block-opener" "on-event" "emit-event")
+    "label" "goto" "stack-effect" "frontend" "block-opener" "on-event" "emit-event" "static-assert")
   "Directives.")
 
 (defconst l2-builtins
@@ -465,6 +465,8 @@ taken: an if there continues its chain, an end there closes it."
           (aset state 4 (cons (length (aref state 0)) (aref state 4)))))
        ((and (equal token "if") (l2--elif-take state)))
        ((equal token "match") (l2--push state ?M))
+       ;; (at the top level; after a condition in a definition it is a word)
+       ((and (equal token "static-assert") (null (aref state 0))) (l2--push state ?e))
        ((equal token "begin") (l2--push state ?b))
        ((l2--opener-p token) (l2--push state ?e))
        ((equal token "macro") (l2--push state ?\;))

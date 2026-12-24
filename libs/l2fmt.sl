@@ -369,6 +369,9 @@ word __lf_track
         a n "match" streq if 'M' __lf_push ret end
         # (a private block, at the top level: its definitions one level in)
         a n "private" streq __lf_depth 0 == and if 'P' __lf_push ret end
+        # (static-assert CODE "message" end, at the top level: after a
+        # condition in a definition it is a word)
+        a n "static-assert" streq __lf_top dup 0 == swap 'P' == or and if 'e' __lf_push ret end
         # (a begin's block closes with again: the compilers count no `end` for it)
         a n "begin" streq if 'b' __lf_push ret end
         a n __lf_opener? if 'e' __lf_push ret end

@@ -1575,6 +1575,25 @@ module can take either version of a library whose file name changes with it (as
 `ifdef NAME ... elsedef ... endif` and `ifndef NAME ... endif` keep or drop the
 source between them before it is parsed. They nest.
 
+### `static-assert`
+
+`static-assert CODE "message" end` at the top level runs CODE at compile time, as a
+compile-only word's body, and stops the compilation with the message when the
+condition it leaves is false (0). It adds nothing to the program. CODE may use the
+words, constants and structs defined above it:
+
+```
+struct Header
+    field magic 4
+    field size 8
+end
+static-assert Header.size 12 == "Header is 12 bytes in the file" end
+```
+
+`error[static-assertion-failed]: static assertion failed: Header is 12 bytes in the
+file` names the line. In compile-time code, `condition static-assert` is a word that
+does the same without a message.
+
 ### l2s built with `L2S_FULL_EVAL`
 
 `selfhost/l2s selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o l2s-full` (build.sh and

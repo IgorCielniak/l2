@@ -122,6 +122,11 @@ test "let blocks"
     "word main\n    1 2 let a n:int in\n        a n +\n        n!\n    end\n    0\nend\n" assert-str=
 end
 
+test "static-assert at the top level is a block"
+    "static-assert\nN 1 ==\n\"one\"\nend\nword f\n1 static-assert\nend\ncompile-only\n" format
+    "static-assert\n    N 1 ==\n    \"one\"\nend\nword f\n    1 static-assert\nend\ncompile-only\n" assert-str=
+end
+
 # An `if` after an `else`, on its line too, is a block of its own, which
 # its own `end` closes.
 test "an if after an else on its line"

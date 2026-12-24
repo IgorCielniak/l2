@@ -49,7 +49,7 @@
 
 ((word) @keyword.directive
   (#any-of? @keyword.directive
-    "label" "goto" "stack-effect" "frontend" "block-opener" "on-event" "emit-event"
+    "label" "goto" "stack-effect" "frontend" "block-opener" "on-event" "emit-event" "static-assert"
     "ifdef" "ifndef" "elsedef" "endif" "define"))
 
 ; ----------------------------------------------------------------------
@@ -87,6 +87,7 @@
   "flags"
   "priority"
   "compile-time"
+  "static-assert"
 ] @keyword.directive
 
 (modifier) @keyword.modifier

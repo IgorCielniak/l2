@@ -6,6 +6,7 @@
   (word_definition)
   (macro_definition)
   (struct_definition)
+  (static_assert)
   (if_block)
   (for_block)
   (while_block)

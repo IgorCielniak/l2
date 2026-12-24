@@ -2902,7 +2902,6 @@ inline :asm lg-mtn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xbf8] } ;     
 # A lint's (0: none of that name).
 word lint-bit
     with a n in
-        a @ n @ "self-recursion" s= if 1 ret end
         a @ n @ "unreachable" s= if 2 ret end
         a @ n @ "idiom" s= if 4 ret end
         a @ n @ "unused" s= if 64 ret end
@@ -6440,8 +6439,8 @@ word lint-word
     lint-on @ 256 == if lint-word-must-use ret end
     dup lw-rec
     with e r in
-        r @ 16 + @ r @ 24 + @ 0 0 0 0 0
-        with p q da dn rep br dop in
+        r @ 16 + @ r @ 24 + @ 0 0 0 0
+        with p q da dn rep dop in
             while p @ q @ < do
                 p @ @ p @ p @ 48 + q @ < if p @ 48 + else 0 end
                 with k o x in
@@ -6455,15 +6454,6 @@ word lint-word
                             rep 1 !
                         end
                     end end
-                    k @ 4 == k @ 5 == or k @ 7 == or k @ 10 == or k @ 9 == or if br 1 ! end
-                    k @ 3 == if
-                        o @ 8 + @ o @ 16 + @ e @ @ e @ 8 + @ s= br @ not and 1 lint? and if
-                            ct-tb-n @ lint-s swap !
-                            "'" tb-append e @ @ e @ 8 + @ tb-append
-                            "' calls itself before any branch or return: it never returns" tb-append
-                            "self-recursion" o @ e @ 8 + @ lint-at-op
-                        end
-                    end
                     k @ 9 == if
                         "ret" dn swap ! da swap ! rep 0 ! dop o @ !
                     else k @ 3 == if o @ 8 + @ o @ 16 + @ exit-word? else 0 end if

@@ -117,6 +117,14 @@ test "modifiers.sl's checks"
     "modifier 'traced' takes words, not the :asm word 'a'" lib-error
 end
 
+test "a wrap-modifier before a definition"
+    "wrap" "import stdlib.sl\nimport modifiers.sl\nword d \"w\" \"\\\"[{name}\\\" puts\" \"\\\"{name}]\\\" puts\" wrap-modifier end\ncompile-only compile-time d\nw\nword a 1 puti cr end w\ntraced\nword b 2 puti cr end\nword main a b 0 end\n" "-o wrap" build
+    code 0 assert=
+    "wrap" exe
+    out "[a\n[a\n1\na]\na]\n2\n" assert-str=
+    err "> b\n< b\n" assert-str=
+end
+
 #pure-src [*] -> [*, addr | len]
 # A pure fib and a main that calls it with a literal.
 word pure-src

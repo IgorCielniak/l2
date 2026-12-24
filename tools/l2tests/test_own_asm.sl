@@ -755,6 +755,12 @@ test "a %define's value with equ in it makes its line an equ"
     native-run "42\n" assert-str=
 end
 
+test "NAME equ LABEL: the name is a label where the label is"
+    compiler-path "the compiler under test" require
+    "import stdlib.sl\n:asm zz {\n    jmp zb\n    mov rax, 1\nza:\n    mov rax, 42\n    sub r12, 8\n    mov [r12], rax\nzb equ za\n}\n;\nword main zz puti cr 0 end\n"
+    native-run "42\n" assert-str=
+end
+
 #data-program [*] -> [*, addr | len]
 # Strings and alignments in .data (zq, 16-aligned), and a main printing
 # its first 57 bytes, one a line.

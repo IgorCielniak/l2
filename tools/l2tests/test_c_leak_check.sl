@@ -7,7 +7,7 @@
 # mode runs: a tests/**/X.sl with an X.expected, no X.c or X.stdin, not
 # in a build directory, whose meta file asks for none of compile_only,
 # expect_compile_error, expected_exit, args, compile_args, libs,
-# native_only, use_l2.  Each is run from the root as `L2C X.sl --leak-check
+# native_only, use_l2, nor sets ct_run_main false.  Each is run from the root as `L2C X.sl --leak-check
 # --temp-dir DIR`; its report is the lines of stdout then stderr without
 # the compiler's and the assembler's warnings and notes, addresses (0x...)
 # written as 0x?, DIR as <tmp> and the root as <root>, then "exit STATUS".
@@ -40,6 +40,7 @@ word programs
                     m "libs" meta? not and
                     m "native_only" meta? not and
                     m "use_l2" meta? not and
+                    m "ct_run_main" json_get dup 0 == if drop 1 else json_bool end and
                     t tn ".c" with-suffix exists? not and
                     t tn ".stdin" with-suffix exists? not and
                     if sl @ t tn strlist_push sl swap ! end

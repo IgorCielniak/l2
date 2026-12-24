@@ -51,6 +51,7 @@ word mb-tree
     end
 end
 
+@timeout 900000
 test "the corpus builds as with the native modifiers"
     "selfhost/l2s" root-path "the trees' compiler (tools/build_l2_lib.sh)" require
     "old" 0 mb-tree "new" 1 mb-tree

@@ -1,0 +1,4 @@
+{
+  "description": "ct-definition-set-body keeps the effect comment and allows defer; register-source may mark a word runtime-only (main at compile time is left out: it calls that word)",
+  "ct_run_main": false
+}

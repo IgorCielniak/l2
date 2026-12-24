@@ -1000,10 +1000,55 @@ immediate compile-only
 " "coll a ( b ) c )" snip
 end
 
+#mod-snip [*, name, name_len, handler, handler_len, body | body_len] -> [*]
+# A snippet whose prelude defines the suffix modifier mx, its handler hx
+# the code given (the handle on the stack), and a word w (1 +) with it.
+word mod-snip
+    let n nn h hn b bn in
+        n nn
+        "word hx " h hn str_cat " end\ncompile-only\n" str_cat
+        "word dx \"mx\" \"hx\" \"suffix\" nil ct-modifier-define end\ncompile-only\ncompile-time dx\n" str_cat
+        "#w [* | a] -> [* | b]\nword w 1 + end mx\n" str_cat
+        b bn snip
+    end
+end
+
+#w-handle [*] -> [*, addr | len]
+# Code pushing w's handle.
+word w-handle "\"w\" ct-definition-get-by-name drop \"handle\" map-get drop " end
+
+#snippets-31 [*] -> [*]
+# Adds the snippets of: user-defined modifiers and the handle words.
+word snippets-31
+    "ct-modifier-define" "drop" "4 w puti cr" mod-snip
+    "ct-def-name" "ct-def-name puts cr" "0 puti cr" mod-snip
+    "ct-def-kind" "ct-def-kind puts cr" "0 puti cr" mod-snip
+    "ct-def-place" "ct-def-place source-origin-start-line puti cr" "0 puti cr" mod-snip
+    "ct-def-tokens" "ct-def-tokens syntax-length puti cr" "0 puti cr" mod-snip
+    "ct-def-effect" "ct-def-effect puti puti cr" "0 puti cr" mod-snip
+    "ct-def-priority" "ct-def-priority puti cr" "0 puti cr" mod-snip
+    "ct-def-flag?" "\"inline\" ct-def-flag? puti cr" "0 puti cr" mod-snip
+    "ct-def-set-flag" "\"noinline\" 1 ct-def-set-flag" w-handle "\"noinline\" ct-def-flag? puti cr" str_cat mod-snip
+    "ct-def-set-priority" "3 ct-def-set-priority" w-handle "ct-def-priority puti cr" str_cat mod-snip
+    "ct-def-rename" "\"w2\" ct-def-rename" "4 w2 puti cr" mod-snip
+    "ct-def-set-body" "`10 +` ct-def-set-body" "4 w puti cr" mod-snip
+    "ct-def-set-effect" "2 1 ct-def-set-effect" w-handle "ct-def-effect puti puti cr" str_cat mod-snip
+    "ct-def-wrap" "`\"<\" puts` `\">\" puts` ct-def-wrap" "4 w puti cr" mod-snip
+    "ct-def-tag" "\"k\" 7 ct-def-tag" w-handle "ct-tags-of \"k\" map-get drop puti cr" str_cat mod-snip
+    "ct-tags-of" "dup \"a\" 1 ct-def-tag ct-tags-of \"a\" map-get drop puti cr" "0 puti cr" mod-snip
+    "ct-defs-tagged" "\"t\" 1 ct-def-tag" "\"t\" ct-defs-tagged list-length puti cr" mod-snip
+    "ct-modifier-error" "drop \"no\" ct-modifier-error" "0 puti cr" mod-snip
+    "ct-modifier-warning" "drop \"careful\" ct-modifier-warning" "1 puti cr" mod-snip
+    "ct-modifier-later" "\"hl\" ct-modifier-later end\ncompile-only\nword hl ct-def-name puts cr" "0 puti cr" mod-snip
+    "ct-modifier-name" "drop ct-modifier-name puts cr" "0 puti cr" mod-snip
+    "ct-modifier-place" "drop ct-modifier-place puts cr" "0 puti cr" mod-snip
+    "ct-parser-warning" "word pw \"heads up\" ct-parser-warning end\nimmediate compile-only" "pw 1 puti cr" snip
+end
+
 #snippets [*] -> [*]
 # Fills the table: every snippet, in order.
 word snippets
-    snippets-1 snippets-2 snippets-3 snippets-4 snippets-5 snippets-6 snippets-7 snippets-8 snippets-9 snippets-10 snippets-11 snippets-12 snippets-13 snippets-14 snippets-15 snippets-16 snippets-17 snippets-18 snippets-19 snippets-20 snippets-21 snippets-22 snippets-23 snippets-24 snippets-25 snippets-26 snippets-27 snippets-28 snippets-29 snippets-30
+    snippets-1 snippets-2 snippets-3 snippets-4 snippets-5 snippets-6 snippets-7 snippets-8 snippets-9 snippets-10 snippets-11 snippets-12 snippets-13 snippets-14 snippets-15 snippets-16 snippets-17 snippets-18 snippets-19 snippets-20 snippets-21 snippets-22 snippets-23 snippets-24 snippets-25 snippets-26 snippets-27 snippets-28 snippets-29 snippets-30 snippets-31
 end
 
 #table [*] -> [*, names, preludes | bodies]

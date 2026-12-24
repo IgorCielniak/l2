@@ -1,0 +1,6 @@
+{
+  "description": "the till of docs/tutorials/kinds.md: kinds over int and ptr, an enum, bits, a stack checkpoint, C's FILE as a kind",
+  "run_example": true,
+  "args": ["/dev/null"],
+  "expected_exit": 2
+}

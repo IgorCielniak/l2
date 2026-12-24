@@ -1,0 +1,625 @@
+# Structs, variants and derive
+
+This tutorial builds `scene`. It reads the shapes of a picture as JSON, leaves out the ones that
+are there twice, adds up their area and writes the picture as SVG. You will describe your data
+once, as types, and let the compiler write the words that print it, compare it and turn it into
+JSON and back.
+
+The whole program is [examples/tutorials/scene.sl](../../examples/tutorials/scene.sl). It uses
+`let` and `match` ([control_flow.md](control_flow.md)) and the kinds of [kinds.md](kinds.md).
+
+## A record
+
+A *struct* is a piece of memory with named parts. Each field has a type. On a `let` name with
+the struct's kind, `v.x@` reads a field and `5 v.x!` sets it:
+
+```l2
+import stdlib.sl
+
+struct Vec
+  field x i32
+  field y i32
+end
+
+word main
+  Vec.size alloc
+  let v:Vec in
+    3 v.x!  4 v.y!
+    v.x@ v.y@ + puti cr
+    v Vec.size free
+  end
+  Vec.size puti cr
+  0
+end
+```
+
+```output
+7
+8
+```
+
+`v` is the record's address, one cell. `alloc` gives the memory, and `Vec.size` is the number of
+bytes a `Vec` takes. The memory holds old bytes at first, so set every field.
+
+The types are `i8`, `u8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `ptr`, `f32` and `f64`, and the
+name of another struct or kind. The fields lie one after the other, with nothing in between. (When
+C reads the record too, use `cstruct`: see [calling_c.md](calling_c.md).)
+
+Without a `let` name, the same words have the struct's name. The address comes first, then
+the value: `v Vec.x@` and `v 5 Vec.x!`.
+
+## Words for a type
+
+A *method* is a word like any other. Give it the type's name and a dot, and the type as the kind
+of its input:
+
+```l2
+import stdlib.sl
+
+struct Vec field x i32 field y i32 end
+
+#Vec.new [*, x | y] -> [* | v:Vec]
+word Vec.new
+  Vec.size alloc
+  let x y v:Vec in x v.x! y v.y! v end
+end
+
+#Vec.add [*, v:Vec | by:Vec] -> [*]
+# Moves v.
+word Vec.add
+  let v:Vec by:Vec in
+    v.x@ by.x@ + v.x!
+    v.y@ by.y@ + v.y!
+  end
+end
+
+#Vec.free [* | v:Vec] -> [*]
+word Vec.free Vec.size free end
+
+word main
+  10 20 Vec.new 1 2 Vec.new
+  let place step in
+    3 for place step Vec.add end
+    place Vec.x@ puti ' ' putc place Vec.y@ puti cr
+    place Vec.free step Vec.free
+  end
+  0
+end
+```
+
+```output
+13 26
+```
+
+The dot is only a letter of the name. But the kinds are checked: a `Box` given to
+`Vec.add` is a warning.
+
+## A struct in a struct
+
+A field whose type is a struct holds the whole struct. The dots go on, `b.min.x@`:
+
+```l2
+import stdlib.sl
+
+struct Vec field x i32 field y i32 end
+
+struct Box
+  field min Vec
+  field max Vec
+end
+
+#Vec.set [*, v:Vec, x | y] -> [*]
+word Vec.set let v:Vec x y in x v.x! y v.y! end end
+
+word main
+  Box.size alloc
+  let b:Box in
+    b.min.addr 10 20 Vec.set
+    b.max.addr 50 80 Vec.set
+    b.max.x@ b.min.x@ - puti cr
+    b Box.size free
+  end
+  Box.size puti cr
+  0
+end
+```
+
+```output
+40
+16
+```
+
+`b.min.addr` is the address of the inner `Vec`. It is a `Vec` like any other, so `Vec.set`
+takes it. There is no `b.min@`: a whole struct does not fit in a cell, and the compiler says so.
+
+A field `next Node*` is different. It holds only the address of a `Node`, one cell, and may be 0.
+Use it for lists and trees, where a record points to others.
+
+## Arrays
+
+A number after the type makes the field an array. `i p.f@[]` reads element `i`, `i v p.f![]` sets
+it, and `i p.f[]` gives its address:
+
+```l2
+import stdlib.sl
+
+struct Vec field x i32 field y i32 end
+
+struct Path
+  field count i64
+  field weight u8 4
+  field points Vec 4
+end
+
+word main
+  Path.size alloc
+  let p:Path in
+    p.points.count p.count!
+    p.count@ for i in
+      i 10 i * p.weight![]
+      i p.points[] let v:Vec in i v.x! i i * v.y! end
+    end
+    3 p.weight@[] puti cr
+    3 p.points[] Vec.y@ puti cr
+    p Path.size free
+  end
+  0
+end
+```
+
+```output
+30
+9
+```
+
+`p.points.count` is the size you wrote in the struct, 4. No index is checked, so stay below it.
+
+For an array of structs with no struct around it, `Vec.[]` finds an element:
+
+```l2
+import stdlib.sl
+
+struct Vec field x i32 field y i32 end
+
+const N 1000
+
+word main
+  N Vec.size * alloc as Vec
+  let all in
+    N for i in all i Vec.[] let v:Vec in i v.x! 1 v.y! end end
+    0 N for i in all i Vec.[] Vec.x@ + end puti cr
+    all N Vec.size * free
+  end
+  0
+end
+```
+
+```output
+499500
+```
+
+When you do not know the number before, use the growing arrays of
+[containers.md](containers.md).
+
+## Variants: one of several shapes
+
+A circle has a radius, and a rectangle has a size. A *variant* is a type with several cases, and
+each case has its own fields:
+
+```l2
+import stdlib.sl
+import enum.sl
+
+variant Shape
+  case circle r:int
+  case rect w:int h:int
+  case dot
+end
+
+#Shape.area [* | s:Shape] -> [* | n]
+word Shape.area
+  match
+    [Shape.circle r] => r r * 314 * 100 /
+    [Shape.rect w h] => w h *
+    [Shape.dot] => 0
+  end
+end
+
+word main
+  10 Shape.circle dup Shape.area puti cr Shape.free
+  3 4 Shape.rect dup Shape.area puti cr Shape.free
+  0
+end
+```
+
+```output
+314
+12
+```
+
+`Shape.rect` makes a value: a new record with the case and its fields. `match` looks at the case
+and gives the fields names. `_` skips one. You cannot read the radius of a rectangle by mistake,
+because the name `r` is only there in the clause of the circle.
+
+And you cannot forget a case. Without the clause for `dot`:
+
+<!-- file: shapes.sl -->
+
+```l2
+# docs:skip-check (it has a mistake on purpose)
+import stdlib.sl
+import enum.sl
+
+variant Shape
+  case circle r:int
+  case rect w:int h:int
+  case dot
+end
+
+#Shape.area [* | s:Shape] -> [* | n]
+word Shape.area
+  match
+    [Shape.circle r] => r r * 314 * 100 /
+    [Shape.rect w h] => w h *
+  end
+end
+
+word main 3 4 Shape.rect Shape.area puti cr 0 end
+```
+
+```bash
+l2s shapes.sl -o shapes
+```
+
+```text
+warning[ct-warning-raised]: match on Shape (line 13) has no clause for dot and no [_] clause
+  --> /home/you/shapes.sl:16:3
+     |
+  16 |   end
+     |   ^^^
+
+1 warning(s) emitted
+[info] built shapes
+```
+
+A field of a case is one cell. To put a struct there, use its name as the kind. The cell is
+then the struct's address. This is the type of `scene`:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/scene.sl)
+variant Shape
+  case circle at:Vec r:int
+  case rect at:Vec size:Vec
+end
+derive show eq json
+```
+
+## derive: words you do not write
+
+The last line above asks the compiler for words. `derive.sl` reads the fields of a type and makes
+them:
+
+| `derive` | makes | Effect |
+|---|---|---|
+| `show` | `T.show` | `[*, sb \| v] -> [* \| sb]`: the value as text, added to a string buffer |
+| `eq` | `T.eq` | `[*, a \| b] -> [* \| flag]`: whether all fields are equal |
+| `hash` | `T.hash` | `[* \| v] -> [* \| n]`: a number, the same for equal values |
+| `json` | `T.json` | `[* \| v] -> [* \| node]`: a node of `json.sl` |
+| | `T.from-json` | `[* \| node] -> [*, v \| ok]`: a new value; `ok` is 0 when the JSON does not fit |
+
+`printf` has `%v` for a value with a `show` word. You do not name the type: the compiler knows it
+from the kind.
+
+```l2
+import stdlib.sl
+import derive.sl
+import fmt.sl
+
+struct Vec field x i32 field y i32 end derive show eq hash
+struct Box field min Vec field max Vec end derive show
+
+word main
+  Vec.size alloc Vec.size alloc Box.size alloc
+  let a:Vec b:Vec box:Box in
+    3 a.x! 4 a.y!
+    3 b.x! 4 b.y!
+    a "a is %v\n" printf
+    a b == a b Vec.eq "same address: %d, same fields: %d\n" printf
+    a Vec.hash b Vec.hash == puti cr
+    0 box.min.x! 0 box.min.y! 7 box.max.x! 9 box.max.y!
+    box "%v\n" printf
+    a Vec.size free b Vec.size free box Box.size free
+  end
+  0
+end
+```
+
+```output
+a is Vec(x: 3, y: 4)
+same address: 0, same fields: 1
+1
+Box(min: Vec(x: 0, y: 0), max: Vec(x: 7, y: 9))
+```
+
+`==` compares the addresses, and `Vec.eq` what is there. `Box.show` calls `Vec.show`, so `Vec`
+needs its own `derive show`. When you want another text, write the word `Vec.show` yourself:
+`derive` keeps yours.
+
+`scene` finds the shapes that are there twice with `Shape.eq`:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/scene.sl)
+#known? [*, shapes | s:Shape] -> [* | flag]
+word known?
+  let shapes s in
+    shapes da_len for i in
+      shapes i da_get as Shape s Shape.eq if 1 ret end
+    end
+  end
+  0
+end
+```
+
+## JSON in and out
+
+`derive json` works in both directions:
+
+```l2
+import stdlib.sl
+import derive.sl
+import json.sl
+import fmt.sl
+
+struct Vec field x i32 field y i32 end derive show json
+
+#try-vec [*, addr | len] -> [*]
+word try-vec
+  json_parse let node in
+    node Vec.from-json if
+      let v:Vec in v "%v\n" printf v hfree end
+    else
+      drop "no Vec" puts
+    end
+    node json_free
+  end
+end
+
+word main
+  "{\"x\": 1, \"y\": 2}" try-vec
+  "{\"x\": 1}" try-vec
+  "{\"x\": 1, \"y\": \"two\"}" try-vec
+  "{\"x\": 1, \"y\": 5000000000}" try-vec
+  0
+end
+```
+
+```output
+Vec(x: 1, y: 2)
+no Vec
+no Vec
+no Vec
+```
+
+The last number does not fit an `i32`. So after `from-json` you have a complete `Vec`, or nothing:
+no other check of the fields' types is needed. A struct that `from-json` made is on the heap, and
+`hfree` frees it.
+
+A shape owns the `Vec`s its fields point to. `scene` frees them with the shape:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/scene.sl)
+#Shape.release [* | s:Shape] -> [*]
+# Frees the shape and the Vecs it points to.
+word Shape.release
+  let s:Shape in
+    s match
+      [Shape.circle at _] => at hfree
+      [Shape.rect at size] => at hfree size hfree
+    end
+    s Shape.free
+  end
+end
+```
+
+## The whole program
+
+Here is `scene` with a good picture and some bad shapes in it:
+
+```bash
+cat examples/tutorials/scene.stdin
+l2s examples/tutorials/scene.sl -o scene
+./scene < examples/tutorials/scene.stdin > picture.svg || echo "exit status $?"
+cat picture.svg
+```
+
+```text
+[
+  {"case": "rect", "at": {"x": 10, "y": 10}, "size": {"x": 80, "y": 40}},
+  {"case": "circle", "at": {"x": 100, "y": 50}, "r": 20},
+  {"case": "circle", "at": {"x": 100, "y": 50}, "r": 20},
+  {"case": "circle", "at": {"x": 30, "y": 60}, "r": -5},
+  {"case": "star", "at": {"x": 1, "y": 1}}
+]
+[info] built scene
+scene: Shape.rect(at: Vec(x: 10, y: 10), size: Vec(x: 80, y: 40))
+scene: Shape.circle(at: Vec(x: 100, y: 50), r: 20)
+scene: Shape.circle(at: Vec(x: 100, y: 50), r: 20) is there twice
+scene: Shape.circle(at: Vec(x: 30, y: 60), r: -5) has no size
+scene: element 4 is no shape
+scene: Box(min: Vec(x: 10, y: 10), max: Vec(x: 120, y: 70))
+scene: area 4456
+exit status 1
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 10 110 60">
+  <rect x="10" y="10" width="80" height="40"/>
+  <circle cx="100" cy="50" r="20"/>
+</svg>
+```
+
+Look at `load` in the source: `%v` prints any shape there, whatever its case. When you add a case
+to `Shape`, the compiler goes with you. `derive` makes its text, its JSON and its comparison, and
+each `match` without a clause for it is a warning.
+
+## A derive of your own
+
+`derive` can learn new names. Say that your structs often go into CSV files. `derive csv` shall
+make a word `T.csv` that adds the fields to a string buffer, with commas between them.
+
+The word that makes it runs while the program is compiled. It gets the type as a map, with `name`
+and the list `fields`, and leaves the source of the new word as a string.
+`derive-register` gives it a name:
+
+```l2
+import stdlib.sl
+import derive.sl
+import strbuf.sl
+
+# csv-of [* | type] -> [* | text]
+word csv-of
+  let type in
+    type "name" map-get drop
+    let name in
+      "word " name ".csv let sb v in sb " string-append string-append
+      type "fields" map-get drop
+      let fields in
+        fields list-length for i in
+          i 0 > if "\",\" strbuf_append " string-append end
+          "v " name "." fields i list-get "name" map-get drop "@ strbuf_append_int "
+          string-append string-append string-append string-append string-append
+        end
+      end
+      "end end" string-append
+    end
+  end
+end
+compile-only
+
+derive-register csv csv-of
+
+struct Vec field x i32 field y i32 end derive csv
+struct Sale field day i32 field count i32 field cents i64 end derive csv
+
+word main
+  Vec.size alloc Sale.size alloc 64 strbuf_new
+  let v:Vec s:Sale sb in
+    3 v.x! 4 v.y!
+    12 s.day! 2 s.count! 599 s.cents!
+    sb v Vec.csv "\n" strbuf_append s Sale.csv strbuf_str puts
+    sb strbuf_free v Vec.size free s Sale.size free
+  end
+  0
+end
+```
+
+```output
+3,4
+12,2,599
+```
+
+For `Vec` it leaves this text, and the compiler reads it as if you had written it:
+
+```
+word Vec.csv let sb v in sb v Vec.x@ strbuf_append_int "," strbuf_append v Vec.y@ strbuf_append_int end end
+```
+
+A field's map has `type`, `kind`, `size` and `offset` too, so a better `csv-of` can put quotes
+around strings and leave out what it does not know. `csv-of` runs in the compiler, where text is
+one value and not an address and a length: [macros.md](macros.md) tells more about such code.
+
+## Common mistakes
+
+- **`v x v.x!`**. On a `let` name the value alone comes before the store: `x v.x!`. The long form
+  takes the address first: `v x Vec.x!`.
+- **A `let` name without its kind.** `let v in v.x@` is an unknown word. Write `let v:Vec in`,
+  or give the word that made the value an effect with `v:Vec`.
+- **A field read before it was set.** `alloc` does not clear. `v Vec.size memzero` does.
+- **`free` for what `from-json` or a variant's constructor made.** Structs of `from-json` go to
+  `hfree`, and variants to `Shape.free`.
+
+## Exercises
+
+1. Add a word `Box.has? [*, b:Box, x | y] -> [* | flag]`. Is the edge inside?
+2. Add a case `line from:Vec to:Vec` to `scene`. Compile, and follow the warnings.
+3. Write `derive zero`, which makes `T.zero [* | v:T] -> [*]`. It sets every field to 0.
+
+### Solutions
+
+1. With the edge inside:
+
+```l2
+import stdlib.sl
+
+struct Vec field x i32 field y i32 end
+struct Box field min Vec field max Vec end
+
+#Box.has? [*, b:Box, x | y] -> [* | flag]
+word Box.has?
+  let b:Box x y in
+    x b.min.x@ >= x b.max.x@ <= and
+    y b.min.y@ >= and y b.max.y@ <= and
+  end
+end
+
+word main
+  Box.size alloc
+  let b:Box in
+    0 b.min.x! 0 b.min.y! 10 b.max.x! 5 b.max.y!
+    b 10 5 Box.has? puti b 11 5 Box.has? puti cr
+    b Box.size free
+  end
+  0
+end
+```
+
+```output
+10
+```
+
+2. The compiler names five words: `Shape.area` (a line has none: 0), `Shape.ok?`,
+   `Shape.into-box` (its two ends), `Shape.print-svg`, and `Shape.release`, which frees both
+   ends. `load` and `known?` need no change.
+
+3. The text of the word is a store for each field:
+
+```l2
+import stdlib.sl
+import derive.sl
+
+# zero-of [* | type] -> [* | text]
+word zero-of
+  let type in
+    type "name" map-get drop
+    let name in
+      "word " name ".zero let v in " string-append string-append
+      type "fields" map-get drop
+      let fields in
+        fields list-length for i in
+          "v 0 " name "." fields i list-get "name" map-get drop "! "
+          string-append string-append string-append string-append string-append
+        end
+      end
+      "end end" string-append
+    end
+  end
+end
+compile-only
+
+derive-register zero zero-of
+
+struct Vec field x i32 field y i32 end derive zero
+
+word main
+  Vec.size alloc
+  let v:Vec in v Vec.zero v.x@ v.y@ + puti cr v Vec.size free end
+  0
+end
+```
+
+```output
+0
+```
+
+## Next steps
+
+- [containers.md](containers.md): growing arrays and maps of records.
+- [macros.md](macros.md): more code that runs in the compiler.
+- [calling_c.md](calling_c.md): `cstruct`, for records that C reads.

@@ -1,0 +1,578 @@
+# Kinds: telling the compiler what a cell holds
+
+This tutorial builds `till`, the till of a small cafe. It reads orders, prints a receipt and
+adds the sales to a log file with C's stdio. A price, a count, a drink and an open file are all
+just 64-bit cells, and it is easy to mix them up. *Kinds* give each of them a name of its own.
+The compiler then tells you when you put one in the place of another.
+
+The whole program is [examples/tutorials/till.sl](../../examples/tutorials/till.sl). Read
+[getting_started.md](getting_started.md) first, and [control_flow.md](control_flow.md) for
+`let` and `match`.
+
+## A mistake nobody sees
+
+This word takes a user and an amount. Both are numbers:
+
+<!-- file: charge1.sl -->
+
+```l2
+import stdlib.sl
+
+#charge [*, user | amount] -> [*]
+word charge
+  let user amount in "user " write_buf user puti " pays " write_buf amount puti cr end
+end
+
+word main
+  1250 7 charge
+  0
+end
+```
+
+```output
+user 1250 pays 7
+```
+
+User 7 had to pay 1250. The two cells came in the wrong order, and nobody noticed: the
+program compiles without a word, and it runs.
+
+## A kind of its own
+
+`kind NAME BASE` makes a new kind over another one. An item of an effect comment is `name` or
+`name:kind`. `as` says which kind the value on top of the stack is:
+
+<!-- file: charge2.sl -->
+
+```l2
+# docs:skip-check (it has a mistake on purpose)
+import stdlib.sl
+
+kind User int
+kind Cents int
+
+#charge [*, user:User | amount:Cents] -> [*]
+word charge
+  let user amount in "user " write_buf user puti " pays " write_buf amount puti cr end
+end
+
+word main
+  1250 as Cents 7 as User charge
+  0
+end
+```
+
+Now the compiler sees the mistake:
+
+```bash
+l2s charge2.sl -o charge2
+```
+
+```text
+warning[warning-kinds]: 'charge' takes user:User, but gets a Cents; write `as User` if it is one
+  --> /home/you/charge2.sl:13:27
+     |
+  13 |   1250 as Cents 7 as User charge
+     |                           ^^^^^^
+warning[warning-kinds]: 'charge' takes amount:Cents, but gets a User; write `as Cents` if it is one
+  --> /home/you/charge2.sl:13:27
+     |
+  13 |   1250 as Cents 7 as User charge
+     |                           ^^^^^^
+
+2 warning(s) emitted
+[info] built charge2
+```
+
+Each warning names the word that was called, the input that does not fit, and what it got
+instead. Put the two in the right order, and the warnings are gone.
+
+It is only a warning: the program is built. `--check` looks at a program without building it,
+and makes these warnings errors. Use it in your editor and in CI:
+
+<!-- varies: charge2.sl -->
+
+```bash
+l2s --check charge2.sl > report.txt 2>&1 || echo "status $?"
+tail -n 1 report.txt
+```
+
+```text
+status 1
+2 error(s) emitted
+```
+
+Kinds cost nothing. They make no code, and the program is the same one as without them.
+
+## What fits where
+
+You do not have to write a kind everywhere. A cell of which the compiler does not know the
+kind fits everywhere, so old code goes on to work. The rules are short:
+
+- A number you write in the source fits every kind over `int`: `7 1250 charge` has no warning.
+- Any other `int` does not. Say what it is: `n as Cents`.
+- A kind does not fit `int` either, and not another kind over `int`.
+- `+`, `-`, comparisons and the other operators want two of the same kind, or a literal.
+- `if` and `while` take every kind but a `float`.
+
+```l2
+import stdlib.sl
+
+kind Cents int
+
+#show [* | c:Cents] -> [*]
+word show
+  let c in c 100 / puti '.' putc c 100 % let r in r 10 < if '0' putc end r puti end cr end
+end
+
+#read-price [*] -> [* | n:int]
+word read-price 305 end
+
+word main
+  250 show                        # a literal
+  read-price as Cents show        # an int from elsewhere
+  read-price as Cents 95 + show   # Cents and a literal: Cents again
+  0
+end
+```
+
+```output
+2.50
+3.05
+4.00
+```
+
+`as` checks nothing when the program runs, and it changes no bit of the value. It is your
+word that the value is one. So write `as` in few places: where data enters the program,
+and where you change one unit into another. If you find yourself writing `as` on every line,
+the kind is too fine.
+
+`till` multiplies a count and a price. That is such a change: three times 2.50 is 7.50, but the
+compiler cannot know it. The word takes both as plain numbers, and gives the result its kind:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/till.sl)
+#line-price [*, n:Count, item:Item | e:Extra] -> [* | c:Cents]
+word line-price
+  extras-price swap price +       #: [*, n:Count | each:Cents]
+  as int swap as int * as Cents
+end
+```
+
+The comment that starts with `#:` is a *checkpoint*. It says what is on the stack at that place,
+the top one last. The compiler checks it, the number of cells and their kinds. Write one
+where you had to think about the stack: the next reader will have to think there too.
+
+<!-- file: area.sl -->
+
+```l2
+# docs:skip-check (it has a mistake on purpose)
+import stdlib.sl
+
+#frame [*, w:int | h:int] -> [*, area:int | edge:int]
+word frame
+  over over *         #: [*, w, h | area]
+  -rot + 2 *          #: [* | edge]
+end
+
+word main 3 4 frame puti cr puti cr 0 end
+```
+
+```bash
+l2s area.sl -o area
+```
+
+```text
+warning[warning-stack-checkpoint]: the stack has 2 cells here, not 1: [*, int | int]
+  --> /home/you/area.sl:7:23
+    |
+  7 |   -rot + 2 *          #: [* | edge]
+    |                       ^^^^^^^^^^^^^
+
+1 warning(s) emitted
+[info] built area
+```
+
+The first checkpoint holds. The second one forgot `area`.
+
+## Enums: one of a few
+
+`enum` of `enum.sl` names a few values. The enum's name is a kind too:
+
+```l2
+import stdlib.sl
+import enum.sl
+
+enum Item coffee tea cake end
+
+#price [* | item:Item] -> [* | cents]
+word price
+  match
+    [Item.coffee] => 250
+    [Item.tea] => 200
+    [Item.cake] => 320
+  end
+end
+
+word main
+  Item.tea price puti cr
+  Item.cake Item.name puts
+  Item.count for i in i as Item Item.name write_buf ' ' putc end cr
+  0
+end
+```
+
+```output
+200
+cake
+coffee tea cake 
+```
+
+`Item.name` gives the member's name, and `Item.count` how many there are. The loop's `i` is an
+`int`, so it needs `as Item`. Here a literal does not help: `1 price` is a warning, because
+`Item.tea` says more than `1`.
+
+`match` helps as well. When you add a member and forget a clause, the compiler tells you:
+
+<!-- file: menu.sl -->
+
+```l2
+# docs:skip-check (it has a mistake on purpose)
+import stdlib.sl
+import enum.sl
+
+enum Item coffee tea cake juice end
+
+#price [* | item:Item] -> [* | cents]
+word price
+  match
+    [Item.coffee] => 250
+    [Item.tea] => 200
+    [Item.cake] => 320
+  end
+end
+
+word main Item.tea price puti cr 0 end
+```
+
+```bash
+l2s menu.sl -o menu
+```
+
+```text
+warning[ct-warning-raised]: match on Item (line 9) has no clause for juice and no [_] clause
+  --> /home/you/menu.sl:13:3
+     |
+  13 |   end
+     |   ^^^
+
+1 warning(s) emitted
+[info] built menu
+```
+
+## Bits: any of a few
+
+`bits` is an enum for things that go together. Its members are 1, 2, 4 and so on. `bor` puts
+them together, and `band` asks for one:
+
+```l2
+import stdlib.sl
+import enum.sl
+
+bits Extra milk sugar takeaway end
+
+#extras-price [* | e:Extra] -> [* | cents]
+word extras-price
+  let e in
+    0
+    e Extra.milk band if 30 + end
+    e Extra.takeaway band if 20 + end
+  end
+end
+
+word main
+  Extra.milk Extra.takeaway bor
+  let e in
+    e Extra.name puts
+    e extras-price puti cr
+    e Extra.sugar band if "sugar" puts else "no sugar" puts end
+  end
+  0
+end
+```
+
+```output
+milk|takeaway
+50
+no sugar
+```
+
+What `bor` and `band` of two `Extra` leave is an `Extra` again. To compare an `Item` with an
+`Extra` is a warning, as it is to pass one where the other is asked.
+
+## Data from outside
+
+The orders are text. Somewhere a word must turn a text into an `Item`, and this is the place
+for `as`. After it, the rest of the program works with real items:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/till.sl)
+#item-named [* | name:str] -> [*, item:Item | ok:flag]
+word item-named
+  let name:str in
+    Item.count for i in
+      i as Item Item.name name streq if i as Item 1 ret end
+    end
+  end
+  Item.coffee 0
+end
+```
+
+`str` is a kind of two cells, an address and a length. `name:str` in the comment counts as two
+inputs, and `let name:str` is one local for both. The word cannot leave a wrong item without
+saying so: `ok` is 0 for a name that is not on the menu.
+
+## Handles: the Fd
+
+The kernel gives an open file a small number, a *file descriptor*. `stdlib.sl` has
+`kind Fd int` for it, and the words of `io.sl`, `fs.sl` and `net.sl` take and leave an `Fd`:
+
+<!-- file: fd.sl -->
+
+```l2
+# docs:skip-check (it has a mistake on purpose)
+import stdlib.sl
+import fs.sl
+
+#finish [*, fd:Fd | n:int] -> [*]
+# Says how many bytes were written, and closes the file.
+word finish let fd n in fd puti " bytes" puts n close ignore end end
+
+word main
+  "/tmp/l2-kinds" O_WRONLY O_CREAT bor 0o644 open_file
+  dup 0 < if neg ret end
+  let fd in fd fd "hello" write_all finish end
+  0
+end
+```
+
+```bash
+l2s fd.sl -o fd
+```
+
+```text
+warning[warning-kinds]: 'close' takes fd:Fd, but gets an int; write `as Fd` if it is one
+  --> /home/you/fd.sl:7:49
+    |
+  7 | word finish let fd n in fd puti " bytes" puts n close ignore end end
+    |                                                 ^^^^^
+
+1 warning(s) emitted
+[info] built fd
+```
+
+The names in `finish` are mixed up. At run time the word would close the descriptor whose number
+is the count of the bytes. `puti` prints any cell, so it says nothing about its part of the
+mistake: a word can only check what its comment asks for.
+
+`open_file` leaves an `Fd`, or a negative error number. After the test `dup 0 <` the compiler
+knows that the cell in the branch is no descriptor, so `neg` is fine there.
+
+## Handles of a C library
+
+C libraries give out *opaque* pointers: `FILE *`, `sqlite3 *`. You hand them back, and never
+look behind them. A kind over `ptr` with the C type's name is made for that. `extern` with C's
+own declaration then uses it:
+
+```l2
+import stdlib.sl
+
+kind FILE ptr
+
+extern FILE *fopen(const char *path, const char *mode)
+extern int fputs(const char *text, FILE *f)
+extern int fclose(FILE *f)
+
+word main
+  "/tmp/l2-kinds.txt" drop "w" drop fopen
+  let f in
+    f 0 == if "cannot open the file" eputs 1 ret end
+    "from L2\n" drop f fputs drop
+    f fclose drop
+  end
+  "written" puts
+  0
+end
+```
+
+```output
+written
+```
+
+`f` has the kind `FILE`, because that is what `fopen` returns. Another library's handle in
+its place is a warning:
+
+<!-- file: handles.sl -->
+
+```l2
+# docs:skip-check (it has a mistake on purpose)
+import stdlib.sl
+
+kind FILE ptr
+kind DIR ptr
+
+extern DIR *opendir(const char *path)
+extern int fclose(FILE *f)
+
+word main
+  "/tmp" drop opendir fclose drop
+  0
+end
+```
+
+```bash
+l2s handles.sl -o handles
+```
+
+```text
+warning[warning-kinds]: 'fclose' takes FILE *f, but gets a DIR
+  --> /home/you/handles.sl:11:23
+     |
+  11 |   "/tmp" drop opendir fclose drop
+     |                       ^^^^^^
+
+1 warning(s) emitted
+[info] built handles
+```
+
+One thing is not caught. A plain `ptr`, such as a string's address, fits every kind over `ptr`
+and every struct, and they fit `ptr`. Kinds tell a `FILE` from a `DIR`, not a `FILE` from an
+address of which you said nothing. And `0` fits, as C's `NULL` does, so test what `fopen` gave you.
+
+## The whole program
+
+`sell` uses all of it. Its inputs are a `Count`, an `Item` and an `Extra`, and no two of them can
+change places without a warning:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/till.sl)
+#sell [*, n:Count, item:Item | e:Extra] -> [*]
+# Prints the order's line, adds it to the total and to the log.
+word sell
+  let n item e in
+    n item e line-price let price in
+      n puti ' ' putc item Item.name write_buf
+      e if " with " write_buf e Extra.name write_buf end
+      "  " write_buf price cents-print cr
+      price total+!
+      log @ as File "%ld %s %ld\n" drop n item Item.name drop price 3 fprintf drop
+    end
+  end
+end
+```
+
+`log` is a global. `@` leaves a cell of no known kind, so the program says `as File` there.
+Without it the line compiles too, but the compiler could not help you any more.
+
+```bash
+cat examples/tutorials/till.stdin
+l2s examples/tutorials/till.sl -o till
+./till sales.log < examples/tutorials/till.stdin || echo "$? bad lines"
+cat sales.log
+```
+
+```text
+2 coffee milk,sugar
+1 cake
+3 juice
+1 tea takeaway
+1 tea salt
+[info] built till
+2 coffee with milk|sugar  5.60
+1 cake  3.20
+line 3: not an order
+1 tea with takeaway  2.20
+line 5: not an order
+total 11.00
+2 bad lines
+2 coffee 560
+1 cake 320
+1 tea 220
+```
+
+## When a kind warning comes
+
+1. Read what the word takes and what it got. Most often two values are in the wrong order,
+   and the warnings come in pairs.
+2. Is the value right, but its kind is not known to the compiler? It comes from a text, from a
+   file, from a calculation. Say it with `as`, once, where it is made.
+3. Do you change one unit into another? Take it as an `int`, calculate, and give the result its
+   kind, in a word of its own, as `line-price` does.
+4. Do two words disagree about what a cell is? Then one effect comment is wrong. Correct the
+   comment. `as` would only hide it.
+
+`l2s --explain warning-kinds` has the rules in short. `-W no-kinds` turns the warnings off, for
+one build of code that is not yours. `l2s --emit-kinds FILE` lists the kinds of a program.
+
+## Exercises
+
+1. Make a word `tip [*, total:Cents | percent:Percent] -> [* | c:Cents]`, with a kind of its own
+   for the percentage. What must you write `as` for?
+2. Temperatures: make the kinds `Celsius` and `Kelvin` over `float`, and a word that turns
+   one into the other.
+3. Add an `Item` to `till.sl` and compile it. Which words does the compiler send you to?
+
+### Solutions
+
+1. The product is no longer a price and not a percentage, so all of it is a calculation with
+   plain numbers:
+
+```l2
+import stdlib.sl
+
+kind Cents int
+kind Percent int
+
+#tip [*, total:Cents | percent:Percent] -> [* | c:Cents]
+word tip as int swap as int * 100 / as Cents end
+
+word main
+  1100 as Cents 15 as Percent tip puti cr
+  0
+end
+```
+
+```output
+165
+```
+
+2. A kind over `float` keeps the `float`'s operators: with `float.sl`, `+` adds two of them.
+
+```l2
+import stdlib.sl
+import float.sl
+
+kind Celsius float
+kind Kelvin float
+
+#kelvin [* | c:Celsius] -> [* | k:Kelvin]
+word kelvin as float 273.15 + as Kelvin end
+
+word main
+  20.0 as Celsius kelvin fputln
+  0
+end
+```
+
+```output
+293.150000
+```
+
+3. To `price`, whose `match` has no clause for it. Every other word goes over `Item.count`
+   and `Item.name`, so it knows the new item already.
+
+## Next steps
+
+- [structs.md](structs.md): records whose fields have kinds, and variants.
+- [calling_c.md](calling_c.md): more on `extern`, and C's structs.
+- [errors.md](errors.md): negative results, and what to do with them.
+- [the reference](../reference/README.md): every rule of the kind check.

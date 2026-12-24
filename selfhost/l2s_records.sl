@@ -504,6 +504,22 @@ struct CodeSlot
     field entry Entry*
 end
 
+# The label of an unrolled copy (rc-lsfx, by label; its name is the copied
+# label's with __unrN_M).
+struct CopyLabel
+    field of int            # the label it copies, + 1 (0: not a copy's)
+    field loop int          # N, the loop's number
+    field copy int          # and M, the copy's
+end
+
+# Where a token is (wtop, pd-tok).
+struct TokenPlace
+    field at ptr
+    field len int
+    field line int
+    field file File*
+end
+
 # The text of a frontend's tokens (fe-rg).
 struct FrontText
     field start ptr

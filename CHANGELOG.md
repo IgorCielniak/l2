@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A program with an eval no longer carries l2s's command line: the static library (`build/libl2s.a`, `build/libl2.a`) has all of libs/l2.h but `l2_cli`, whose words were a fifth of its code. With the shorter symbol table such a program is 4.4 MB instead of 9.5. `libl2.so` has `l2_cli` as before; for an L2 program that calls it, `make libl2s-full` (or `tools/build_libl2s.sh --full`) builds `build/libl2s-full.a`, and `L2S_LIB=build/libl2s-full.a` makes l2s link it.
+- Removed: `make libl2s-l2`, `tools/build_libl2s.sh --l2-only` and `build/libl2s-l2.a`, the library without its C API: `build/libl2s.a` is now almost as small.
 - An executable, object or library has only its words in the symbol table, not the labels of the code blocks inside them, which were most of it: l2s itself is 5.3 MB instead of 9.3, a program with an eval less than half of what it was. perf, and gdb without debugging information, name the code by its words. `--debug` keeps the labels, `--strip` leaves out the whole table as before. nasm's objects leave out the same ones (with binutils' objcopy).
 - Fixed: a macro's backtick argument in the body of `foreach`, `foreachwith`, `da_foreach`, `upto` or `range` (an unterminated quotation error); `ct-parser-eof?` and `ct-parser-peek` read a quotation `ct-parser-consume` is in as it does.
 - Fixed: at `-O3` a program that read a string literal or an embedded file at a constant offset alone (`"abc" + c@`) did not build (its label was not defined).

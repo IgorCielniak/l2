@@ -35,7 +35,7 @@ cc -O2 host.c $(pkg-config --cflags --libs libl2) -o host
 ```
 
 `libl2.a` is for L2 programs (below): it expects the runtime an L2 program
-brings, so a C program links the shared library.
+brings, so a C program links the shared library. It has all of `l2.h` but `l2_cli`.
 
 The library compiles eval'd code to native code in memory and runs it on the
 caller's stacks; main.c's retired library runs it in its compile-time VM.
@@ -403,7 +403,7 @@ The self-hosted compiler's library, `selfhost/libl2s.sl`, is `libl2`
 
 ```bash
 bash tools/build_libl2s.sh      # build/libl2s.a and build/libl2s.so, with selfhost/l2s
-make libl2s-l2                  # build/libl2s-l2.a: for L2 programs only, without the C API
+make libl2s-full                # build/libl2s-full.a: the static library with l2_cli too
 ```
 
 It compiles eval'd text with l2s itself into memory and runs it as native code, so
@@ -412,11 +412,13 @@ it in its compile-time VM). The first eval starts the session, which compiles th
 stdlib (about 15 ms); each eval after it costs some microseconds. Eval'd code goes
 through l2s's optimizer (folding, inlining small words, an earlier eval's too, tail
 jumps, the asm pass), and the library has only the words its entry points reach
-(`--library-dce`), not l2s's command line.
+(`--library-dce`). Only `l2_cli` reaches l2s's command line: `build/libl2s.so` has
+it, `build/libl2s.a` does not, and `build/libl2s-full.a` is the static library for an
+L2 program that calls it.
 
 An L2 program reaches it through `stdlib/eval.sl`, without the C API. l2s links
 `build/libl2s.a` into a program that imports it (`L2S_LIB` names another archive,
-such as `build/libl2s-l2.a`); another compiler links it with
+such as `build/libl2s-full.a`); another compiler links it with
 `-l build/libl2s.a`:
 
 ```l2

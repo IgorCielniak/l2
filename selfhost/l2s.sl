@@ -1231,8 +1231,8 @@ inline :asm cg-lfix [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31b8] } 
 inline :asm rw-rules [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31c0] } ;     # rewrite rules, each stage's
 inline :asm rw-caps [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31c8] } ;      # a match's captures: name, sequence?, start, count
 inline :asm tw [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x32a0] } ;           # tokens read ahead for rewrites
-inline :asm lp-tab [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31d0] } ;       # language packs (48 bytes each)
-inline :asm hk-tab [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31d8] } ;       # token hooks (48 bytes each)
+inline :asm lp-tab [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31d0] } ;       # language packs (Pack)
+inline :asm hk-tab [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31d8] } ;       # token hooks (Hook)
 inline :asm hk-run [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31e0] } ;       # the hooks being run, in order
 inline :asm own-tab [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31e8] } ;      # each definition's pack, 0 or -1
 inline :asm labs [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31f0] } ;         # label or goto, name, length, line
@@ -21095,7 +21095,7 @@ end
 # when another unit has the string); an aliased copy's other names become
 # ALIAS.NAME, and a name an `import X only` brings in, X's unit string and
 # a dot before it.  Each is a prefix put in the text (anames' entries:
-# private? at 24, the prefix at 32 and 40).
+# AliasName).
 
 inline :asm ns-units [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4430] } ;     # the units, 64 bytes each: device, inode, path (address, length),
         # alias (address, length), its string (address, length)

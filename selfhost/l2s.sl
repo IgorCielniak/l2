@@ -12386,7 +12386,7 @@ word li-rfx-find
             ret
         end
         e.flags@ 16 band 0 == if 0 ret end
-        e.asmtext@ dup 0 == if ret end
+        e.asmtext@ dup 0 == if drop 0 ret end
         str-text rs-asm-effect drop
     end
 end
@@ -13386,7 +13386,7 @@ word dfr-add
         dfr-n @ dfr-cap @ >= if dfr-cap @ 2 * dfr-cap! dfr-tab @ dfr-cap @ Defer.size * hrealloc dfr-tab! end
         dfr-n @ dfr-rec
         let r:Defer in
-            cl not if r lex-save end
+            cl not if r.at.addr lex-save end
             tok-count @ r.tokens!
             ctl-n @ s.block@ > r.in_block!
             s.count@ r.bit!
@@ -13521,7 +13521,7 @@ word dfr-expand
             2 r.close@ cpush b-inject
             sb-pa cur @ ! sb-pe src-end @ ! 1 dfr-rep!
         else
-            r lex-load
+            r.at.addr lex-load
         end
         tok-count r.tokens@ !
         r.locals@ onl dfr-hide
@@ -20555,12 +20555,6 @@ struct Range
     field end ptr
 end
 
-# Names, their number first (a macro's parameters, bo-names).
-struct Names
-    field count int
-    field items Text 1      # count of them
-end
-
 # A token of a C constant expression (ctoks).
 struct CToken
     field kind int          # 0 a number, 1 a name, 2 an operator
@@ -20866,7 +20860,9 @@ struct LoopSeen
     field rule Rule*        # 0: at the start
 end
 
-struct LoopState
+# What the rules did in their loops (rw-lp-block): the windows of tokens they
+# went over, and the loops told.
+struct RuleLoops
     field wins LoopWin 2    # each stage's
     field reports List*
     field run LoopWin*      # the windows of a run on a list
@@ -26864,7 +26860,7 @@ word ct-find-param
         cg-params @ @ for
             cg-params @ @ r@ -
             let i in
-                cg-params @ i Names.items[] dup Text.at@ swap Text.len@ a n s= if
+                cg-params @ i Names.name[] dup Text.at@ swap Text.len@ a n s= if
                     i ret
                 end
             end
@@ -32004,7 +32000,7 @@ word bo-find
         0
         let b:Names i in
             while i b.count@ < do
-                i b.items[] dup Text.at@ swap Text.len@ a n s= if i ret end
+                i b.name[] dup Text.at@ swap Text.len@ a n s= if i ret end
                 i 1 + i!
             end
             -1
@@ -32059,12 +32055,12 @@ word b-block-opener
         bo-names @ 0 == if 1032 halloc dup 0 ! bo-names swap ! end
         # (as many as given, as l2c's: room for twice as many at 64, 128, ...)
         bo-names @ @ dup 64 >= over dup 1 - band 0 == and if
-            2 * Text.size * Names.items.offset + bo-names @ swap hrealloc bo-names swap !
+            2 * Text.size * Names.name.offset + bo-names @ swap hrealloc bo-names swap !
         else
             drop
         end
         n halloc dup a n memcpy 2drop
-        bo-names @ dup Names.count@ Names.items[]
+        bo-names @ dup Names.count@ Names.name[]
         dup rot Text.at! n Text.len!
         bo-names @ dup Names.count@ 1 + Names.count!
     end
@@ -33161,11 +33157,11 @@ end
 
 inline :asm rw-lp [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x630] } ;   # loop detection's state (rw-lp-block)
 
-#rw-lp-block [*] -> [* | state:LoopState]
+#rw-lp-block [*] -> [* | state:RuleLoops]
 # Loop detection's state, made once (as l2c's RwRun).
 word rw-lp-block
     rw-lp @ 0 == if
-        LoopState.size ct-alloc dup LoopState.size 0 fill-bytes rw-lp swap !
+        RuleLoops.size ct-alloc dup RuleLoops.size 0 fill-bytes rw-lp swap !
     end
     rw-lp @
 end
@@ -33173,7 +33169,7 @@ end
 #rw-win [* | stage] -> [* | win:LoopWin]
 # The stage's loop window (a run on a list's while one runs).
 word rw-win
-    rw-lp-block rw-sim @ if LoopState.run@ else LoopState.wins.addr end swap LoopWin.[]
+    rw-lp-block rw-sim @ if RuleLoops.run@ else RuleLoops.wins.addr end swap LoopWin.[]
 end
 
 #rw-seen-new [*, key, step | rule:Rule] -> [* | seen:LoopSeen]
@@ -33329,7 +33325,7 @@ word rw-loop-fail
                 end
             end
             m "sequence" 2 en after rw-loop-sequence map-sput
-            rw-lp-block LoopState.reports.addr
+            rw-lp-block RuleLoops.reports.addr
             dup @ 0 == if dup list-make ! end
             @ 8 m list-push
         end
@@ -34327,12 +34323,12 @@ end
 # ct-rewrite-run-on-list's result and patches.
 word rw-simulate
     let st l lim in
-        rw-sim @ rw-slist @ rw-spos @ rw-scount @ rw-slimit @ rw-spatches @ rw-lp-block LoopState.run@
+        rw-sim @ rw-slist @ rw-spos @ rw-scount @ rw-slimit @ rw-spatches @ rw-lp-block RuleLoops.run@
         let osim ol op oc olim opat owin in
             rw-sim 1 ! rw-slist l list-copy ! rw-spos 0 ! rw-scount 0 ! rw-slimit lim !
             rw-spatches list-make !
             # (its own loop windows, as l2c's run)
-            LoopState.wins.size ct-alloc dup LoopState.wins.size 0 fill-bytes rw-lp-block swap LoopState.run!
+            RuleLoops.wins.size ct-alloc dup RuleLoops.wins.size 0 fill-bytes rw-lp-block swap RuleLoops.run!
             while rw-spos @ rw-slist @ @ < do
                 sim-window
                 st rw-apply not if
@@ -34342,7 +34338,7 @@ word rw-simulate
             2 rw-slist @ cpush 2 rw-spatches @ cpush
             rw-sim osim ! rw-slist ol ! rw-spos op ! rw-scount oc ! rw-slimit olim !
             rw-spatches opat !
-            rw-lp-block owin LoopState.run!
+            rw-lp-block owin RuleLoops.run!
         end
     end
 end
@@ -51996,8 +51992,8 @@ word ct-builtin
                  "[rewrite-control-invalid] ct-rewrite-set-loop-detection: enabled must be an integer or boolean"
                  0 cpop-int-as 0 != !
         [190] => rw-init rw-loopdet @ cpush-int
-        [191] => rw-lp-block LoopState.reports@ dup 0 == if drop list-make end 2 swap deep-copy cpush
-        [192] => rw-lp-block LoopState.reports@ dup if dup @ swap 0 ! else drop 0 end cpush-int
+        [191] => rw-lp-block RuleLoops.reports@ dup 0 == if drop list-make end 2 swap deep-copy cpush
+        [192] => rw-lp-block RuleLoops.reports@ dup if dup @ swap 0 ! else drop 0 end cpush-int
         [193] => b-rw-max-steps
         [194] => rw-init rw-max @ cpush-int
         [195] => b-rw-set-pipeline

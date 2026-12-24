@@ -11752,7 +11752,7 @@ word ir_intervals
                 L @ 40 + @ v_2 @ 3 shl + pos @ !
                 iv b @ 8 + @ v_2 @ 120 * + !
                 dk 0 !
-                iv @ ci32@ 14 == if 1 else iv @ ci32@ 15 == end if b @ iv @ 12 + ci32@ dk ir_is_const 0 != else 0 end if dk @ 2 >= else 0 end if dk @ 2147483647 <= else 0 end if dk @ dk @ 1 - band 0 == else 0 end if
+                iv @ ci32@ 14 == if 1 else iv @ ci32@ 15 == end if b @ iv @ 12 + ci32@ dk ir_is_const 0 != else 0 end if dk @ ir_neg_pow2 if dk dk @ neg ! end dk @ 2 >= else 0 end if dk @ 2147483647 <= else 0 end if dk @ dk @ 1 - band 0 == else 0 end if
                     L @ 416 + bi @ !
                     L @ 440 + @ v_2 @ + L @ iv @ 8 + ci32@ ir_nonneg_here if 1 else 2 end 255 band c!
                     iv b @ 8 + @ v_2 @ 120 * + !
@@ -13403,15 +13403,24 @@ word ir_nonneg_here
     end
 end
 
+#ir_neg_pow2 [* | k] -> [* | flag]
+# Whether k is -2^s for an s of 1 to 30.
+word ir_neg_pow2
+    dup -2 > if drop 0 ret end
+    dup -1073741824 < if drop 0 ret end
+    neg dup 1 - band 0 ==
+end
+
 #ir_emit_div [*, L | v] -> [*]
 word ir_emit_div
-    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    with L v val mod d k pos x in_rax s q t multiplier shift divisor mem x_2 res in
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    with L v val mod d k pos x in_rax s q t multiplier shift divisor mem x_2 res negk lea_ok in
         val L @ @ 8 + @ v @ 120 * + !
         mod val @ ci32@ 15 == !
         d L @ v @ ir_dest !
         k 0 !
-        L @ @ val @ 12 + ci32@ k ir_is_const if k @ 2 >= else 0 end if k @ ir_imm32 0 != else 0 end if
+        # by -2^s: x % -2^s is x % 2^s, x / -2^s the negated x / 2^s
+        L @ @ val @ 12 + ci32@ k ir_is_const if k @ ir_neg_pow2 if k k @ neg ! negk mod @ not ! end k @ 2 >= else 0 end if k @ ir_imm32 0 != else 0 end if
             pos L @ 440 + @ v @ + c@ 1 == if 1 else L @ val @ 8 + ci32@ ir_nonneg_here 0 != end !
             x L @ val @ 8 + ci32@ "r11" drop ir_src !
             in_rax x @ "rax" drop c-strcmp not !
@@ -13427,6 +13436,7 @@ word ir_emit_div
                 s dup @ 1 + !
             end
             q "rax" drop !
+            lea_ok k @ k @ 1 - band 0 == if mod @ else 0 end if d @ "rax" drop c-strcmp 0 != if 1 else x @ "r11" drop c-strcmp 0 != end else 0 end !
             k @ k @ 1 - band 0 == if pos @ 0 != else 0 end if
                 d @ x @ c-strcmp 0 != if
                     L @ 8 + @ tx-begin "    mov " tx-append d @ tx-cstr ", " tx-append x @ tx-cstr tx-string c-emit_line
@@ -13436,6 +13446,26 @@ word ir_emit_div
                 else
                     L @ 8 + @ tx-begin "    shr " tx-append d @ tx-cstr ", " tx-append s @ tx-int tx-string c-emit_line
                 end
+                q 0 !
+            elif lea_ok @ if
+                # x % 2^s: the bias (2^s - 1 for x < 0) in t, then
+                # (x + bias) & (2^s - 1) - bias
+                t d @ "rax" drop c-strcmp 0 != if "rax" drop else "r11" drop end !
+                in_rax @ if t @ "rax" drop c-strcmp not else 0 end not if
+                    L @ 8 + @ tx-begin "    mov " tx-append t @ tx-cstr ", " tx-append x @ tx-cstr tx-string c-emit_line
+                end
+                s @ 1 > if
+                    L @ 8 + @ tx-begin "    sar " tx-append t @ tx-cstr ", 63" tx-append tx-string c-emit_line
+                end
+                L @ 8 + @ tx-begin "    shr " tx-append t @ tx-cstr ", " tx-append 64 s @ - tx-int tx-string c-emit_line
+                x @ c@ sx8 91 == if
+                    L @ 8 + @ tx-begin "    mov " tx-append d @ tx-cstr ", " tx-append x @ tx-cstr tx-string c-emit_line
+                    L @ 8 + @ tx-begin "    add " tx-append d @ tx-cstr ", " tx-append t @ tx-cstr tx-string c-emit_line
+                else
+                    L @ 8 + @ tx-begin "    lea " tx-append d @ tx-cstr ", [" tx-append x @ tx-cstr " + " tx-append t @ tx-cstr "]" tx-append tx-string c-emit_line
+                end
+                L @ 8 + @ tx-begin "    and " tx-append d @ tx-cstr ", " tx-append k @ 1 - tx-int tx-string c-emit_line
+                L @ 8 + @ tx-begin "    sub " tx-append d @ tx-cstr ", " tx-append t @ tx-cstr tx-string c-emit_line
                 q 0 !
             else
                 k @ k @ 1 - band 0 == if
@@ -13494,6 +13524,9 @@ word ir_emit_div
                         L @ 8 + @ tx-begin "    sub " tx-append d @ tx-cstr ", rax" tx-append tx-string c-emit_line
                     end
                 end
+            end
+            negk @ if
+                L @ 8 + @ tx-begin "    neg " tx-append d @ tx-cstr tx-string c-emit_line
             end
             x @ c-free
             L @ v @ d @ ir_store_dest

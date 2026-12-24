@@ -229,6 +229,25 @@ test "-O3: an if nested in an else is compiled as an elif"
     assert-str=
 end
 
+# (a sign's bias added and taken off again, an and, a negation: no idiv)
+test "-O3: % and / by a power of 2 or its negation"
+    "p2.sl" "import stdlib.sl
+word m 8 % end noinline
+word mn -8 % end noinline
+word dn -8 / end noinline
+word main -13 m puti cr -13 mn puti cr -13 dn puti cr 13 dn puti cr 0 end
+" write-scratch
+    with src srcn in
+        src @ srcn @ "p2" scratch-path "-O3" compile
+        "p2" scratch-path stdout-of "-5\n-5\n1\n-1\n" assert-str=
+        src @ srcn @ "p2.asm" scratch-path "-O3 --emit-asm" compile
+        "p2.asm" read-scratch "wr_m" "wr_main:" body
+        2dup "idiv" assert-not-contains
+        2dup "and rax, 7" assert-contains
+        "neg rax" assert-contains
+    end
+end
+
 const GLOBALS "import stdlib.sl
 import gvars.sl
 global g1

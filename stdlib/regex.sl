@@ -8,6 +8,10 @@
 #
 #   "limit=42" "=\\d+$" regex_matches?                # 1
 #
+# Text held in pieces is searched without joining them: regex_search_pieces
+# (an array of address, length pairs) and regex_search_chunks (a quotation
+# that hands the chunks out), both as regex_search_from.
+#
 # The syntax is Python's re module's, on bytes:
 #   .            any byte but a newline (any byte with REGEX_DOTALL)
 #   [abc] [a-z] [^...]   a set of bytes (escapes and \d \w \s inside)
@@ -43,6 +47,7 @@ import strbuf.sl
 import str.sl
 import arr.sl
 import gvars.sl
+import quot.sl
 
 const REGEX_ICASE 1
 const REGEX_MULTILINE 2
@@ -118,6 +123,16 @@ global __rx_stk
 global __rx_scap
 global __rx_top
 global __rx_t
+# The text in chunks (0 for contiguous text): 3 cells a chunk (where it starts in
+# the text, its address, its length), their number, the one found last.
+# The matcher reads a byte straight (the bytes of contiguous text) when the
+# position is under __rx_nf (ahead) or over __rx_pf (behind); with chunks
+# neither holds, and __rx_slow looks the chunk up.
+global __rx_nf
+global __rx_pf
+global __rx_ch
+global __rx_cn
+global __rx_ci
 global __rx_n
 global __rx_pc
 global __rx_sp
@@ -899,16 +914,55 @@ word __rx_push
     __rx_top dup @ 1 + !
 end
 
+#__rx_cent [* | pos] -> [* | entry]
+# The chunk holding the position (a position of the text).
+word __rx_cent
+    let p in
+        __rx_ch @ __rx_ci @ 24 * + let e in
+            p e @ >= if p e @ e 16 + @ + < if e ret end end
+        end
+        0 __rx_cn @ 1 - with lo hi in
+            while lo @ hi @ < do
+                lo @ hi @ + 1 + 2 / let mid in
+                    __rx_ch @ mid 24 * + @ p <= if lo mid ! else hi mid 1 - ! end
+                end
+            end
+            lo @ __rx_ci!
+        end
+        __rx_ch @ __rx_ci @ 24 * +
+    end
+end
+
+#__rx_cbyte [* | pos] -> [* | c]
+# The byte at a position of the chunked text.
+word __rx_cbyte
+    dup __rx_cent
+    let p e in p e @ - e 8 + @ + c@ end
+end
+
+#__rx_byte [* | pos] -> [* | c]
+# The byte at a position of the text (0 to its length - 1).
+inline word __rx_byte
+    __rx_ch @ if __rx_cbyte else __rx_t @ + c@ end
+end
+
+#__rx_slow [* | pos] -> [* | c]
+# The byte at a position, -1 outside the text.
+word __rx_slow
+    dup 0 < over __rx_n @ >= or if drop -1 ret end
+    __rx_byte
+end
+
 #__rx_cur [*] -> [* | c]
 # The byte at the position, -1 at the end.
 word __rx_cur
-    __rx_sp @ __rx_n @ < if __rx_t @ __rx_sp @ + c@ else -1 end
+    __rx_sp @ dup __rx_nf @ < if __rx_t @ + c@ else __rx_slow end
 end
 
 #__rx_prev [*] -> [* | c]
 # The byte before the position, -1 at the start.
 word __rx_prev
-    __rx_sp @ 0 > if __rx_t @ __rx_sp @ + 1 - c@ else -1 end
+    __rx_sp @ dup __rx_pf @ > if 1 - __rx_t @ + c@ else 1 - __rx_slow end
 end
 
 #__rx_adv [* | ok] -> [* | r]
@@ -939,7 +993,7 @@ word __rx_bref
                 __rx_sp @ len + __rx_n @ > if 0 ret end
                 0 with i in
                     while i @ len < do
-                        __rx_t @ s i @ + + c@ __rx_t @ __rx_sp @ i @ + + c@
+                        s i @ + __rx_byte __rx_sp @ i @ + __rx_byte
                         ic if __rx_fold swap __rx_fold swap end
                         != if 0 ret end
                         i i @ 1 + !
@@ -1124,6 +1178,35 @@ end
 }
 ;
 
+#__rx_cskip [*, re, kind | p] -> [* | pos]
+# __rx_skip over text in chunks (kind 1, 2 or 4, p inside the text): each
+# chunk from the one holding p is skipped in as the contiguous text is.
+word __rx_cskip
+    let re kind p in
+        p __rx_cent __rx_ci @
+        with e i in
+            p e @ @ - with loc in
+                while i @ __rx_cn @ < do
+                    e __rx_ch @ i @ 24 * + !
+                    e @ 8 + @ loc @ + e @ 16 + @ loc @ -
+                    let a len in
+                        kind 4 == if
+                            a len re 72 + @ 0 __re_set_skip
+                            dup len < if e @ @ loc @ + + ret end drop
+                        else
+                            a len kind 1 == if re 64 + @ else 10 end index_of_byte
+                            dup 0 >= if e @ @ loc @ + + kind 2 == if 1 + end ret end drop
+                        end
+                    end
+                    loc 0 !
+                    i i @ 1 + !
+                end
+            end
+        end
+        __rx_n @ 1 +
+    end
+end
+
 #__rx_skip [*, re | pos] -> [* | pos]
 # The first position from pos where a match can start (past the end when
 # none can).
@@ -1133,6 +1216,13 @@ word __rx_skip
         dup 0 == if drop p ret end
         dup 3 == if drop p 0 == if 0 else __rx_n @ 1 + end ret end
         p __rx_n @ >= if drop p ret end
+        __rx_ch @ if
+            dup 2 == if
+                p 0 == if drop 0 ret end
+                p 1 - __rx_byte 10 == if drop p ret end
+            end
+            re swap p __rx_cskip ret
+        end
         dup 4 == if drop __rx_t @ __rx_n @ re 72 + @ p __re_set_skip ret end
         1 == if
             __rx_t @ p + __rx_n @ p - re 64 + @ index_of_byte
@@ -1159,6 +1249,12 @@ word __regex_search_from_locked __re_lock _tls_lock __regex_search_from __re_loc
 #__regex_search_from [*, re, text, text_len | start] -> [* | found]
 # regex_search_from without the lock.
 word __regex_search_from
+    0 __rx_ch! __regex_search_run
+end
+
+#__regex_search_run [*, re, text, text_len | start] -> [* | found]
+# The search itself, over the text (or the chunks in __rx_ch).
+word __regex_search_run
     let re t n st in
         re @ __rx_prog!
         re 32 + @ __rx_caps!
@@ -1166,6 +1262,7 @@ word __regex_search_from
         re 40 + @ __rx_stk!
         re 48 + @ __rx_scap!
         t __rx_t! n __rx_n!
+        __rx_ch @ if 0 __rx_nf! 9223372036854775807 __rx_pf! else n __rx_nf! 0 __rx_pf! end
         0 __rx_steps!
         n 64 * 50000000 + __rx_limit!
         0
@@ -1178,6 +1275,115 @@ word __regex_search_from
         again
         re 40 + __rx_stk @ !
         re 48 + __rx_scap @ !
+    end
+end
+
+#__regex_search_chunks [*, re, table, count, len | start] -> [* | found]
+# regex_search_chunks over a chunk table (see __rx_ch), no lock.
+word __regex_search_chunks
+    let re tab cn len st in
+        tab __rx_ch! cn __rx_cn! 0 __rx_ci!
+        re 0 len st __regex_search_run
+        0 __rx_ch!
+    end
+end
+
+#__regex_search_chunks_locked [*, re, table, count, len | start] -> [* | found]
+word __regex_search_chunks_locked __re_lock _tls_lock __regex_search_chunks __re_lock _tls_unlock end noinline
+
+#__rx_room [* | tab] -> [* | tab']
+# The chunk table with room for one more chunk (0 when out of memory).
+word __rx_room
+    dup @ over 16 + @ < if ret end
+    dup 16 + @ 2 * 24 * 24 + hrealloc
+    dup 0 == if ret end
+    dup 16 + dup @ 2 * !
+end
+
+#__rx_put [*, tab, addr | len] -> [* | tab']
+# Appends a chunk to a chunk table (header: the number of chunks, the total
+# length, the capacity; then 3 cells a chunk).  An empty chunk is left out.
+# 0 when out of memory.
+word __rx_put
+    let tab0 a l in
+        l 0 > not if tab0 ret end
+        tab0 __rx_room dup 0 == if ret end
+        let tab in
+            tab @ 24 * tab 24 + +
+            let e in
+                e tab 8 + @ ! e 8 + a ! e 16 + l !
+            end
+            tab dup @ 1 + !
+            tab 8 + dup @ l + !
+            tab
+        end
+    end
+end
+
+#__rx_table [* | capacity] -> [* | tab]
+# An empty chunk table (0 when out of memory).
+word __rx_table
+    let cap in
+        cap 24 * 24 + halloc
+        dup 0 == if ret end
+        let tab in
+            tab 0 ! tab 8 + 0 ! tab 16 + cap !
+            tab
+        end
+    end
+end
+
+#__rx_run_chunks [*, re, tab | start] -> [* | found]
+# Searches the chunk table, frees it.
+word __rx_run_chunks
+    let re tab st in
+        tab 0 == if 0 ret end
+        re tab 24 + tab @ tab 8 + @ st
+        _threads_on? if __regex_search_chunks_locked else __regex_search_chunks end
+        tab hfree
+    end
+end
+
+#regex_search_pieces [*, re, pieces, count | start] -> [* | found]
+# regex_search_from over text held in pieces: an array of count (address,
+# length) pairs, 2 cells each, in text order (empty pieces are fine), as if
+# they were joined, without joining them.  ^, $, \\b, look-behind,
+# back-references and the first-byte skipping work across the borders of the
+# pieces; regex_group gives positions in the joined text.  The pieces must
+# stay as they are during the search.
+word regex_search_pieces
+    let re ps cn st in
+        cn 1 max __rx_table
+        with tab in
+            cn upto
+                tab @ over 16 * ps + dup @ swap 8 + @ __rx_put tab swap !
+                drop
+            end
+            re tab @ st __rx_run_chunks
+        end
+    end
+end
+
+#regex_search_chunks [*, re, reader | start] -> [* | found]
+# regex_search_from over text a quotation hands out in chunks: reader is
+# called as [* | i] -> [*, addr | len] for i = 0, 1, ... and gives an
+# address of 0 past the last chunk (an empty chunk is skipped).  It runs
+# once for each chunk before the search; the chunks must stay where they
+# are until the search is done.  Otherwise as regex_search_pieces.
+word regex_search_chunks
+    let re q st in
+        8 __rx_table
+        with tab in
+            0 with i in
+                while tab @ 0 != do
+                    i @ q qcall
+                    over 0 == if 2drop break end
+                    tab @ -rot __rx_put tab swap !
+                    i i @ 1 + !
+                end
+            end
+            re tab @ st __rx_run_chunks
+        end
     end
 end
 

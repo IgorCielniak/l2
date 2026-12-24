@@ -100,6 +100,11 @@ const GEN_DONE 3
 # The generator's record's size.
 const GEN_SIZE 344
 
+# What gen_free throws in a generator that has not finished, to run its
+# finally parts (except.sl's _caught, which knows the number, gives it to no
+# catch part).
+const __GEN_CLOSING -0x67656e636c6f7365
+
 #__gen_left [* | frame] -> [*]
 # A throw's walk of the defers' scopes comes to the generator's outermost
 # frame: no try of the generator's catches it.  The generator is done, and
@@ -399,7 +404,7 @@ word __gen_closed 2 end
 # else its defers one by one; both come to its outermost frame, __gen_left.
 word __gen_unwind
     tls 16 + @
-    dup tls 56 + @ 224 + != if _GEN_CLOSING swap 88 + @ call end
+    dup tls 56 + @ 224 + != if __GEN_CLOSING swap 88 + @ call end
     drop
     while 1 do
         tls 24 + @ dup 8 - @ tls 24 + swap ! dup 16 - @ call
@@ -409,12 +414,12 @@ noreturn
 
 #__gen_close [* | gen] -> [* | err]
 # Ends what a suspended generator has open: the error that left it, or
-# _GEN_CLOSING.
+# __GEN_CLOSING.
 word __gen_close
     let gen in
         # the try around it is gen_free's: what is thrown comes back here
         gen 224 + 64 + tls 16 + @ !
-        gen 224 + 112 + _GEN_CLOSING !
+        gen 224 + 112 + __GEN_CLOSING !
         gen 216 + &__gen_closed !
         tls 16 + gen 224 + !
         # it goes on in __gen_unwind, its gen_yield's place the return address
@@ -423,7 +428,7 @@ word __gen_close
         gen gen_next
         tls 16 + gen 224 + 64 + @ !
         dup 1 == if "gen_free: the generator yields in a defer or finally part, or after a catch part, while it is freed" die end
-        0 == if drop _GEN_CLOSING end
+        0 == if drop __GEN_CLOSING end
     end
 end
 noinline
@@ -435,7 +440,7 @@ noinline
 # freed.
 word gen_free
     dup @ GEN_RUNNING == if "gen_free: the generator is running" die end
-    _GEN_CLOSING
+    __GEN_CLOSING
     let gen err in
         gen @ GEN_SUSPENDED == if
             gen 160 + @ gen 192 + != gen 144 + @ gen 192 + @ != or if gen __gen_close err! end
@@ -444,7 +449,7 @@ word gen_free
         gen 224 + 88 + @
         gen 24 + @ GEN_BLOCK_SIZE map_free
         gen GEN_SIZE map_free
-        err _GEN_CLOSING == if drop else err swap call drop end
+        err __GEN_CLOSING == if drop else err swap call drop end
     end
 end
 

@@ -50,9 +50,9 @@ word mixed
         try
             defer "in the try" say end
             arena-scope
-                defer arena_current 0 != puti " in the arena-scope" puts end
+                defer "in the arena-scope " write_buf arena_current 0 != puti cr end
                 try
-                    100 alloc drop
+                    1 arena_redirect 100 alloc drop
                     1 gen_yield
                 finally
                     "inner finally" say
@@ -97,6 +97,10 @@ end
 
 # ---- Errors ----
 
+#throwing [*, value | n] -> [*]
+# Yields the value, its defer throws n.
+word throwing let v n in defer n thr end v gen_yield end end
+
 #two [*] -> [*]
 word two
     defer "two's first" say end
@@ -108,15 +112,15 @@ end
 #replaced [*] -> [*]
 # The later error goes on.
 word replaced
-    defer 32 thr end
-    try defer 31 thr end 1 gen_yield finally "finally" say end
+    defer "replaced's" say end
+    try 1 31 throwing finally 32 thr end
 end
 
 #handles [*] -> [*]
 # A catch part is given a defer's error, and the generator goes on.
 word handles
     defer "handles'" say end
-    try defer 41 thr end 1 gen_yield catch "handled " write_buf puti cr end
+    try 1 41 throwing catch "handled " write_buf puti cr end
     "to its end" say
 end
 

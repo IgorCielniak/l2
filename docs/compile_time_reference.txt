@@ -1378,7 +1378,7 @@
   ct-def-priority  [* | handle] -> [* | priority]
   ct-def-flag?     [*, handle | flag] -> [* | on]
     flag: inline, preserve, noinline, noreturn, returns-twice,
-    must-use, pure, wrapping, immediate, compile-only, runtime-only,
+    must-use, pure, wrapping, takes-format, immediate, compile-only, runtime-only,
     and implicit-compile-only (one that is compile-only because it calls
     a compile-only word; it cannot be set).
   ct-tags-of       [* | handle] -> [* | map]       tag -> value

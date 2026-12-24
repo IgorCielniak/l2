@@ -19,7 +19,7 @@
 
 # A macro's expansion.
 struct DwExp
-    field region ptr        # its region (see xr-add)
+    field region Region*
     field up int            # the expansion it was called in (an id, 0: none)
     field name ptr          # the macro's name
     field len int
@@ -166,15 +166,15 @@ word dw-enter
     end
 end
 
-#dw-in? [*, addr:ptr | region] -> [* | flag:flag]
-word dw-in? let a r in a r @ >= a r 8 + @ < and end end
+#dw-in? [*, addr:ptr | region:Region] -> [* | flag:flag]
+word dw-in? let a r:Region in a r.start@ >= a r.end@ < and end end
 
-#dw-given? [*, addr:ptr | region] -> [* | flag:flag]
+#dw-given? [*, addr:ptr | region:Region] -> [* | flag:flag]
 # The byte an expansion's token was made from is after the call's name in
 # the same text: the macro read it there.
 word dw-given?
-    let a r in
-        r 48 + @
+    let a r:Region in
+        r.trig@
         let t in
             a t <= if 0 ret end
             a addr-file
@@ -185,19 +185,19 @@ word dw-given?
     end
 end
 
-#dw-made-from [*, addr:ptr | region] -> [* | addr:ptr]
+#dw-made-from [*, addr:ptr | region:Region] -> [* | addr:ptr]
 # What the region's token at the address was made from (0: no text).
 word dw-made-from
-    let a r in
-        r 72 + @
+    let a r:Region in
+        r.template@
         dup -1 == if drop a ao-template ret end
-        dup -2 == if drop r 88 + @ a r @ - + end
+        dup -2 == if drop r.copied@ a r.start@ - + end
     end
 end
 
-#dw-rewrite? [* | region] -> [* | flag:flag]
+#dw-rewrite? [* | region:Region] -> [* | flag:flag]
 # The region is no macro's: a rewrite's or a token hook's.
-word dw-rewrite? 64 + @ 0 == end
+word dw-rewrite? Region.entry@ 0 == end
 
 #dw-def-at [*] -> [* | addr:ptr]
 # Where the name of the definition being compiled was written.
@@ -212,7 +212,7 @@ word dw-of
         64 for
             a addr-file if a 0 ret end
             a xr-find
-            let r in
+            let r:Region in
                 r 0 == if
                     any not if 0 0 ret end
                     a ao-template
@@ -222,7 +222,7 @@ word dw-of
                     end
                 # (a macro that makes the definition itself is not called in it)
                 elif dw-def-at r dw-in? if a 0 ret
-                elif r dw-rewrite? if r 48 + @ a! 1 any!
+                elif r dw-rewrite? if r.trig@ a! 1 any!
                 else
                     a r dw-made-from
                     let t in
@@ -236,26 +236,26 @@ word dw-of
     end
 end
 
-#dw-id [* | region] -> [* | id:int]
+#dw-id [* | region:Region] -> [* | id:int]
 # The macro's expansion's record.
 word dw-id
-    let r in
+    let r:Region in
         dw-len @ DwExp.size /
         while dup 0 > do
             dup dw-rec DwExp.region@ r == if ret end
             1 -
         end
         drop
-        r 80 + @
+        r.parent@
         let p in
-            p if p dw-id else r 48 + @ 1 dw-of nip end
+            p if p dw-id else r.trig@ 1 dw-of nip end
         end
-        r 64 + @ def-name-at dw-place r 48 + @ dw-place
+        r.entry@ def-name-at dw-place r.trig@ dw-place
         let up da dn dl ca cn cl in
             dw-ptr DwExp.size oa-room
             dw-ptr @ dw-len @ +
             let q:DwExp in
-                r q.region! up q.up! r 32 + @ q.name! r 40 + @ q.len!
+                r q.region! up q.up! r.name@ q.name! r.name_len@ q.len!
                 da q.path! dn q.path_len! dl q.line!
                 ca q.cpath! cn q.cpath_len! cl q.cline! 0 q.fn! 0 q.used!
             end

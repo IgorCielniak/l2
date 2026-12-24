@@ -71,7 +71,8 @@ struct Ref
     field by Entry*         # the definition it is in
     field why int           # 0 a word used before its definition, 3 an op of no code,
                             # 4 a runtime-only word called at compile time
-    field data ptr
+    field data 8            # of why 3 the op's data (a string's record); of a word
+                            # 1 when its address is taken (`&word`), no call
 end
 
 # A struct, cstruct or cunion read (sr-tab, its id its number there; see
@@ -123,6 +124,10 @@ struct Text
     field at ptr
     field len int
 end
+
+#text-of [* | t:Text] -> [*, a:ptr | n:int]
+# The text's bytes.
+inline word text-of dup Text.at@ swap Text.len@ end
 
 # A name and what it stands for (map-set's entries: cknown, tdefs, ce-names).
 struct NameTo

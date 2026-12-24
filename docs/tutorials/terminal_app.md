@@ -219,7 +219,7 @@ import stdlib.sl
 import examples/tutorials/todo/app.sl
 
 word main
-  "/tmp/l2-todo-items.txt" let path:str in
+  "/tmp/todo-" temp_file close ignore let path:str in
     path "[x] buy milk\nwrite a letter\n" file_write ignore
     path App.new let app:App in
       app "call Ann" Item.new App.add
@@ -227,7 +227,7 @@ word main
       app App.free
     end
     path file_read drop let text:str in text write_buf text str_free end
-    path unlink ignore
+    path unlink ignore  path str_free
   end
   0
 end
@@ -401,13 +401,13 @@ word press
 end
 
 word main
-  "/tmp/l2-todo-keys.txt" let path:str in
+  "/tmp/todo-" temp_file close ignore let path:str in
     path App.new let app:App in
       app "abuy milk\racall Ann" press
       app "\r\e[A " press
       app App.free
     end
-    path unlink ignore
+    path unlink ignore  path str_free
   end
   0
 end

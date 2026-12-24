@@ -221,3 +221,53 @@ word main 0 end
 " write-scratch rstack-warnings show
     "" assert-str=
 end
+
+const RUNTIME "import stdlib.sl
+#frame [* | n] -> [*]  R: [*] -> [*, saved | n]
+word frame 7 >r >r end noinline
+#unframe [*] -> [*, a | b]  R: [*, a | b] -> [*]
+word unframe r> r> swap end noinline
+#bad [* | n] -> [*]
+word bad >r end noinline
+#odd [*] -> [*]  R: ?
+word odd 1 >r end noinline
+word after-odd odd rdrop end noinline
+#sq [* | n] -> [* | m]
+word sq dup * end noinline
+word main
+    5 frame unframe + puti cr
+    3 sq puti cr
+    after-odd
+    argc 2 == if 9 bad end
+    0
+end
+"
+
+#run-checked [*, flags, flags_len, args | args_len] -> [*, addr | len]
+# RUNTIME built with --check-rstack and the flags, run with the
+# arguments: its exit code, stdout and stderr, as one text.
+word run-checked
+    let f fn a an in
+        "rt.sl" RUNTIME write-scratch
+        let s sn in
+            l2s s sn cmd_arg "-o" cmd_arg "rt" scratch-path cmd_arg
+            "--check-rstack --no-cache " f fn str_cat args run
+            code 0 assert=
+            "rt" scratch-path cmd_new a an args 30000 cmd_timeout run
+            rc int>s "\n" str_cat out str_cat err str_cat
+        end
+    end
+end
+
+# The checks around the code -O3's SSA form writes: the same reports as
+# -O2's (r13 checked at each way out, its R: effect's change made; a word
+# calling one of R: ? not checked).
+test-each "-O3: the return stack checks at run time as -O2's" ( "" ) ( "a" )
+    let a an in
+        "-O3" a an run-checked
+        "-O2" a an run-checked
+        2over 2over assert-str=
+        2drop
+        an if "return stack changed by word: bad\n" else "0\n12\n9\n" end assert-contains
+    end
+end

@@ -170,6 +170,7 @@ word l2s-suites
         "l2s leak-check mode" "" "--leak-check" suite-of
         "l2s -O3 leak-check mode" "" "--flags=-O3 --leak-check" suite-of
         "l2s return-stack check" "env L2_CHECK_RSTACK=1" "" suite-of
+        "l2s -O3 return-stack check" "env L2_CHECK_RSTACK=1" "--flags=-O3" suite-of
         # (the own assembler is l2s's default too: nasm and ld when asked for)
         "l2s nasm backend" "env L2_BACKEND=nasm" "" suite-of
         "l2s -O3 nasm backend" "env L2_BACKEND=nasm" "--flags=-O3" suite-of

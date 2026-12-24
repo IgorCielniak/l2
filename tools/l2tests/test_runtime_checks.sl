@@ -84,6 +84,26 @@ test-each "the checks" ( "nasm" "--debug" ) ( "native" "--stack-guard" )
     end
 end
 
+# -O3's SSA form writes the checks too (with --check-rstack's), with the
+# reports of -O2's.
+test "-O3: the checks as -O2's"
+    "o2" "-O2 --crash-handler --check-dstack --check-rstack --stack-guard" build
+    "o3" "-O3 --crash-handler --check-dstack --check-rstack --stack-guard" build
+    let e2 e2n e3 e3n in
+        e3 e3n "" run-with
+        rc 0 assert= out "5\n" assert-str= err "" assert-str=
+        e3 e3n "a" run-with
+        rc 136 assert=
+        err "error: arithmetic error in word boom\n  called from main\n  called from _start\n" assert-contains
+        # (stderr: the depth of the data stack is -O3's)
+        e3 e3n "a b c" run-with rc int>s err str_cat
+        e2 e2n "a b c" run-with rc int>s err str_cat assert-str=
+        e3 e3n "a b c d" run-with rc int>s err str_cat
+        e2 e2n "a b c d" run-with rc int>s err str_cat assert-str=
+        err "error: data stack underflow in word: takes3\n" assert-str=
+    end
+end
+
 test "--crash-handler alone guards the stacks"
     # (its tables sat below the data stack, which an unguarded overflow
     # wrote over: the report was garbage)

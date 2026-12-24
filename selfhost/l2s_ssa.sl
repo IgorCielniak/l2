@@ -1830,6 +1830,178 @@ word ssa-plain?
     opt-o3 @ opt-o0 @ opt-noai @ or not and opt-nopass @ 2 band 0 == and
 end
 
+# ---- --check-rstack and --check-dstack: each word's checks around its code --
+
+#ssa-chk? [*] -> [* | flag]
+# A plain build with the stack checks: -O3's, whose words get them at their
+# labels (see ssa-chk-enter), not as the parser reads them.
+word ssa-chk? opt-rs @ opt-ds @ or if ssa-plain? else 0 end end
+
+#ssa-rq-calls? [*, entry | depth] -> [* | flag]
+# The word calls one whose R: effect is `R: ?` (in the inline words it
+# copies too): it is not checked, as the parser's checks leave it.
+word ssa-rq-calls?
+    with e dp in
+        dp @ 16 > if 0 ret end
+        e @ rc-rec dup @ swap 8 + @ 0
+        with p n i in
+            while i @ n @ < do
+                p @ i @ 32 * +
+                with o in
+                    o @ @ 7 == if
+                        o @ rc-res
+                        with c in
+                            c @ if
+                                c @ rq-word? if 1 ret end
+                                c @ 32 + @ 2 == if c @ dp @ 1 + ssa-rq-calls? if 1 ret end end
+                            end
+                        end
+                    elif o @ @ 5 == if
+                        o @ 8 + @
+                        with c in
+                            c @ rq-word? if 1 ret end
+                            c @ dp @ 1 + ssa-rq-calls? if 1 ret end
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        0
+    end
+end
+
+#ssa-chk-say [*, out | s] -> [*]
+# A line of the checks: into the output (out 0), the code after the
+# program's (-1, see ssa-chk-stubs) or the SSA form's text.
+word ssa-chk-say
+    with out s in
+        out @ 0 == if s @ dup c-strlen say
+        elif out @ -1 == if
+            s @ c-strlen
+            with n in
+                g_chk_n @ n @ + 1 + g_chk_cap @ > if
+                    g_chk_n @ n @ + 1 + g_chk_cap @ 2 * max 4096 max
+                    with c in g_chk_txt g_chk_txt @ c @ c-xrealloc ! g_chk_cap c @ ! end
+                end
+                g_chk_txt @ g_chk_n @ + s @ n @ memmove
+                g_chk_txt @ g_chk_n @ + n @ + 10 c!
+                g_chk_n g_chk_n @ n @ + 1 + !
+            end
+        else out @ s @ c-emit_line end
+        s @ ca-free
+    end
+end
+
+#ssa-chk-stubs [*] -> [*]
+# Where the words' --check-rstack checks return to (see ssa-chk-enter):
+# after the program's code (past __l2_text_end, which names no word for
+# the crash handler's walk).
+word ssa-chk-stubs
+    ssa-ready @ not if ret end
+    g_chk_n @ 0 == if ret end
+    g_chk_txt @ g_chk_n @ put-bytes
+    g_chk_n 0 !
+end
+
+#ssa-chk-db [*, out | entry] -> [*]
+# "db" the name's bytes and 10 (after the call of a failed check's
+# routine, which prints them).
+word ssa-chk-db
+    with out e in
+        tx-begin "    db " tx-append
+        e @ @ e @ 8 + @
+        with a n in
+            0
+            with i in
+                while i @ n @ < do a @ i @ + c@ tx-int "," tx-append i i @ 1 + ! end
+            end
+        end
+        "10" tx-append tx-string out @ swap ssa-chk-say
+    end
+end
+
+#ssa-chk-needs [* | entry] -> [* | n]
+# The cells its effect comment says it takes (the parser's fx-needs, read
+# from its file).
+word ssa-chk-needs
+    lw-rec
+    with r in
+        r @ @ 0 == r @ 8 + @ 0 == or if 0 ret end
+        file @ file r @ 8 + @ ! r @ @ fx-needs swap file swap !
+    end
+end
+
+#ssa-chk-enter [*, entry | out] -> [*]
+# The checks at the word's label (just written): --check-dstack's of the
+# cells its effect comment says it takes, then --check-rstack's, which
+# calls the code after it (its body) and checks r13 when it returns (its
+# R: effect's change made), so every way out of the body is checked; as
+# the parser's checks, not of _start, nor with an R: effect not known or a
+# call of a word of `R: ?`.  A word with a register body has them there
+# (out: its text), not in the code moving its cells (out 0, the output).
+word ssa-chk-enter
+    with e out in
+        # (the program's code, written from its ops)
+        ssa-chk? rc-off @ and not if ret end
+        e @ @ e @ 8 + @ "_start" s= if ret end
+        # (a word's: not an :asm word's, an inline word's or a callback's)
+        e @ 32 + @ 0 != e @ 112 + @ 0x200000 band 0 != or if ret end
+        ssa-ready @ not if ret end
+        ssa-dict @ e @ ssa-name c-dictionary_lookup
+        dup if Word.definition + @ end
+        dup if Definition.l2s_entry + @ e @ == end
+        not if ret end
+        out @ 0 == if
+            g_ir_reg e @ ssa-name strmap_get
+            dup if IrRegWord.in + @ 0 >= end
+            if ret end
+        end
+        opt-ds @ if
+            e @ ssa-chk-needs new-label
+            with nd lab in
+                tx-begin
+                nd @ 0 > if "    lea rax, [r12 + " tx-append nd @ 8 * 1 - tx-int "]" tx-append
+                else "    lea rax, [r12 - 1]" tx-append end
+                tx-string out @ swap ssa-chk-say
+                out @ "    lea rcx, [rel dstack_top]" drop str_dup ssa-chk-say
+                out @ "    sub rax, rcx" drop str_dup ssa-chk-say
+                tx-begin "    cmp rax, " tx-append opt-dsz @ dup 0 == if drop 65536 end tx-int tx-string out @ swap ssa-chk-say
+                tx-begin "    jae L2DK" tx-append lab @ tx-int tx-string out @ swap ssa-chk-say
+                out @ "    call __l2_dstack_fail" drop str_dup ssa-chk-say
+                out @ e @ ssa-chk-db
+                tx-begin "L2DK" tx-append lab @ tx-int ":" tx-append tx-string out @ swap ssa-chk-say
+            end
+        end
+        opt-rs @ if
+            e @ fx-rdecl
+            fx-rok @ fx-rkn @ not and if ret end
+            fx-rok @ if fx-rout @ fx-rin @ - else 0 end
+            # (after the effect read: the callees' are read then)
+            e @ 0 ssa-rq-calls? if drop ret end
+            new-label
+            with net lab in
+                # (r13 as it is to be at the returns, then where they go:
+                # the check, out of the words' code; r11 is free at a call)
+                out @ "    push r13" drop str_dup ssa-chk-say
+                net @ 0 > if tx-begin "    sub qword [rsp], " tx-append net @ 8 * tx-int tx-string out @ swap ssa-chk-say end
+                net @ 0 < if tx-begin "    add qword [rsp], " tx-append 0 net @ - 8 * tx-int tx-string out @ swap ssa-chk-say end
+                tx-begin "    lea r11, [rel L2RC" tx-append lab @ tx-int "]" tx-append tx-string out @ swap ssa-chk-say
+                out @ "    push r11" drop str_dup ssa-chk-say
+                tx-begin "L2RC" tx-append lab @ tx-int ":" tx-append tx-string -1 swap ssa-chk-say
+                -1 "    cmp r13, [rsp]" drop str_dup ssa-chk-say
+                tx-begin "    jne L2RS" tx-append lab @ tx-int tx-string -1 swap ssa-chk-say
+                -1 "    lea rsp, [rsp + 8]" drop str_dup ssa-chk-say
+                -1 "    ret" drop str_dup ssa-chk-say
+                tx-begin "L2RS" tx-append lab @ tx-int ":" tx-append tx-string -1 swap ssa-chk-say
+                -1 "    call __rstack_fail" drop str_dup ssa-chk-say
+                -1 e @ ssa-chk-db
+                rs-used 1 !
+            end
+        end
+    end
+end
+
 #ssa-def-make [* | entry] -> [* | Definition]
 # The definition of a word of code, its ops l2c's.
 word ssa-def-make
@@ -2274,13 +2446,13 @@ end
 
 #ssa-on? [*] -> [* | flag]
 # The SSA form writes the definitions' code: -O3 of an optimized
-# plain build, as l2c's (not -O0, --no-peephole, --no-auto-inline, the
-# debug build or the stack checks).
+# plain build, as l2c's (not -O0, --no-peephole, --no-auto-inline or the
+# debug build).
 word ssa-on?
     opt-o3 @ not if 0 ret end
     opt-o0 @ opt-noai @ or if 0 ret end
     opt-nopass @ 2 band if 0 ret end
-    opt-debug @ opt-rs @ or opt-ds @ or if 0 ret end
+    opt-debug @ if 0 ret end
     rc-plain?
 end
 
@@ -2326,6 +2498,9 @@ word ssa-setup
     g_ir_enabled 1 !
     g_ir_report opt-irrep @ !
     g_ir_annot opt-annot @ !
+    # (--check-dstack: a word's cells on the data stack when it is called,
+    # for its check)
+    g_ir_noreg opt-ds @ !
     g_ir_dump opt-irdump @ !
     stdout 1 !
     # (l2c's built-in syscall: l2s's first word)

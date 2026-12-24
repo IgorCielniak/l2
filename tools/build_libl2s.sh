@@ -7,13 +7,19 @@
 # the stdlib from (this checkout by default; make install gives its share
 # directory).
 #
-# --l2-only builds build/libl2s-l2.a alone instead: the library for L2
-# programs without its C API (libs/l2.h's SysV entry points, -D
-# L2S_NO_CAPI), which an L2 program reaches only through stdlib/eval.sl's
-# words; l2s links it in for them when L2S_LIB names it.
+# build/libl2s.a is linked into every program with an eval, so it is the
+# compiler alone: all of libs/l2.h but l2_cli, which runs l2s's whole
+# command line.  build/libl2s.so has it; --full builds build/libl2s-full.a
+# alone instead, the static library with it, for a program that calls
+# l2_cli (L2S_LIB names it for l2s to link).  Which words a library holds
+# follows from its entries (--library-dce).
 set -e
-l2_only=0
-if [ "${1:-}" = "--l2-only" ]; then l2_only=1; shift; fi
+full=0
+case "${1:-}" in
+    "") ;;
+    --full) full=1 ;;
+    *) echo "[error] unknown option '$1' (--full)" >&2; exit 2 ;;
+esac
 root=$(cd "$(dirname "$0")/.." && pwd)
 l2s=${L2S:-$root/selfhost/l2s}
 out=${L2S_OUT:-$root/build}
@@ -36,7 +42,7 @@ quiet5='[note] word l2s-exe: using priority 1 over 0'
 build() {
     local err status=0
     exec 3>&1
-    err=$("$l2s" "$root/selfhost/libl2s.sl" -I "$gen" -W redefine "$@" 2>&1 1>&3) || status=$?
+    err=$("$l2s" "$root/selfhost/$1" -I "$gen" -W redefine "${@:2}" 2>&1 1>&3) || status=$?
     exec 3>&-
     if [ -n "$err" ]; then printf '%s\n' "$err" | grep -v -x -F -e "$quiet" -e "$quiet2" -e "$quiet3" -e "$quiet4" -e "$quiet5" >&2 || true; fi
     if [ "$status" = 0 ] && printf '%s\n' "$err" | grep -q '^warning\[warning-redefine\]'; then
@@ -45,11 +51,13 @@ build() {
     fi
     return $status
 }
-# (--library-dce: the words the C and L2 entry points reach, not l2s's
-# command line; -O3: the library compiles what it is given faster)
-if [ "$l2_only" = 1 ]; then
-    build -O3 --artifact static --extern-runtime --library-dce -D L2S_NO_CAPI -o "$out/libl2s-l2.a"
+# (--library-dce: the words the C and L2 entry points reach; -O3: the library compiles what it is given faster)
+if [ "$full" = 1 ]; then
+    build libl2s.sl -O3 --artifact static --extern-runtime --library-dce -D L2S_CLI -o "$out/libl2s-full.a"
     exit 0
 fi
-build -O3 --artifact static --extern-runtime --library-dce -o "$out/libl2s.a"
-build -O3 --artifact shared -l c -l m --library-dce -o "$out/libl2s.so"
+build libl2s.sl -O3 --artifact static --extern-runtime --library-dce -o "$out/libl2s.a"
+# (--live's: the library and the words that take definitions into a running
+# program, selfhost/libl2s_live.sl)
+build libl2s_live.sl -O1 --artifact static --extern-runtime --library-dce -o "$out/libl2s-live.a"
+build libl2s.sl -O3 --artifact shared -l c -l m --library-dce -D L2S_CLI -o "$out/libl2s.so"

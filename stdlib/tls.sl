@@ -108,7 +108,7 @@ extern int X509_NAME_add_entry_by_txt(void* name, const char* field, int type, c
 extern char* X509_NAME_oneline(void* name, char* buf, int size)
 extern int X509_sign(void* x509, void* pkey, void* md)
 
-#__tls_cstr [*, addr | len] -> [* | cstr]
+#__tls_cstr [*, addr:ptr | len:int] -> [* | cstr:ptr]
 # A NUL-terminated copy of the string (free it with __tls_cstr_free).
 word __tls_cstr
     dup 1 + alloc
@@ -119,22 +119,22 @@ word __tls_cstr
     end
 end
 
-#__tls_cstr_free [* | cstr] -> [*]
+#__tls_cstr_free [* | cstr:ptr] -> [*]
 # Frees a string from __tls_cstr.
 word __tls_cstr_free dup strlen 1 + free end
 
-#__tls_cstring [* | cstr] -> [*, addr | len]
+#__tls_cstring [* | cstr:ptr] -> [*, addr:ptr | len:int]
 # A C string as an L2 string ("" for NULL).
 word __tls_cstring dup 0 == if 0 else dup strlen end end
 
-#__tls_ctx [* | method] -> [* | ctx]
+#__tls_ctx [* | method:ptr] -> [* | ctx:ptr]
 # A context for the method, accepting TLS 1.2 and later; 0 on failure.
 word __tls_ctx
     SSL_CTX_new
     dup 0 != if dup 123 771 0 SSL_CTX_ctrl drop end
 end
 
-#tls_client_ctx [*] -> [* | ctx]
+#tls_client_ctx [*] -> [* | ctx:ptr]
 # A client context verifying servers against the system's trusted CAs; 0
 # on failure.
 word tls_client_ctx
@@ -145,23 +145,23 @@ word tls_client_ctx
     end
 end
 
-#tls_server_ctx [*] -> [* | ctx]
+#tls_server_ctx [*] -> [* | ctx:ptr]
 # A server context; give it a certificate (tls_ctx_cert_files or
 # tls_ctx_self_signed).  0 on failure.
 word tls_server_ctx TLS_server_method __tls_ctx end
 
-#tls_ctx_free [* | ctx] -> [*]
+#tls_ctx_free [* | ctx:ptr] -> [*]
 # Releases the context (SSL_CTX_free).
 word tls_ctx_free SSL_CTX_free end
 
-#tls_ctx_verify [*, ctx | flag] -> [*]
+#tls_ctx_verify [*, ctx:ptr | flag:flag] -> [*]
 # 1: the peer must present a certificate that verifies (a client context's
 # default; a server's then refuses a client with none, and needs the CAs
 # to check them with: tls_ctx_trust_file); 0: anything is accepted (no
 # protection against impostors).
 word tls_ctx_verify 0 != if 3 else 0 end 0 SSL_CTX_set_verify end
 
-#tls_ctx_trust_file [*, ctx, path_addr | path_len] -> [* | ok]
+#tls_ctx_trust_file [*, ctx:ptr, path_addr:ptr | path_len:int] -> [* | ok:flag]
 # Trusts the CA certificates of a PEM file.
 word tls_ctx_trust_file
     __tls_cstr
@@ -171,7 +171,7 @@ word tls_ctx_trust_file
     end
 end
 
-#tls_ctx_cert_files [*, ctx, cert_addr, cert_len, key_addr | key_len] -> [* | ok]
+#tls_ctx_cert_files [*, ctx:ptr, cert_addr:ptr, cert_len:int, key_addr:ptr | key_len:int] -> [* | ok:flag]
 # The certificate chain and private key the context presents, from PEM
 # files; 1 when both load and match.
 word tls_ctx_cert_files
@@ -184,7 +184,7 @@ word tls_ctx_cert_files
     end
 end
 
-#tls_ctx_self_signed [*, ctx, cn_addr | cn_len] -> [* | ok]
+#tls_ctx_self_signed [*, ctx:ptr, cn_addr:ptr | cn_len:int] -> [* | ok:flag]
 # Gives the context a new P-256 key and a self-signed certificate for the
 # common name cn (a host name), valid from an hour ago for a day.
 word tls_ctx_self_signed
@@ -215,7 +215,7 @@ word tls_ctx_self_signed
     end
 end
 
-#tls_ctx_trust_ctx [*, ctx | other] -> [* | ok]
+#tls_ctx_trust_ctx [*, ctx:ptr | other:ptr] -> [* | ok:flag]
 # Trusts the certificate the other context presents (a test server's
 # self-signed one, for instance).
 word tls_ctx_trust_ctx
@@ -225,7 +225,7 @@ word tls_ctx_trust_ctx
     end
 end
 
-#tls_new_client [*, ctx, fd, host_addr | host_len] -> [* | ssl]
+#tls_new_client [*, ctx:ptr, fd:Fd, host_addr:ptr | host_len:int] -> [* | ssl:ptr]
 # A client connection over the connected socket fd, for the host name
 # (sent as SNI, and the name the certificate must carry when verifying;
 # an empty name skips both): the handshake is still to be done
@@ -259,7 +259,7 @@ word tls_new_client
 end
 must-use
 
-#tls_new_server [*, ctx | fd] -> [* | ssl]
+#tls_new_server [*, ctx:ptr | fd:Fd] -> [* | ssl:ptr]
 # A server connection over the accepted socket fd, the handshake still to
 # be done.  0 on failure.
 word tls_new_server
@@ -273,7 +273,7 @@ word tls_new_server
 end
 must-use
 
-#__tls_result [*, ssl | ret] -> [* | res]
+#__tls_result [*, ssl:ptr | ret:int] -> [* | res:int]
 # ret when positive, 0 for a closed connection, else the negative code.
 word __tls_result
     dup 0 > if nip else
@@ -287,7 +287,7 @@ word __tls_result
     end
 end
 
-#tls_handshake [* | ssl] -> [* | res]
+#tls_handshake [* | ssl:ptr] -> [* | res:int]
 # Runs (or goes on with) the handshake: 1 when it is done, else a negative
 # code (TLS_WANT_READ / TLS_WANT_WRITE: call again when the socket is
 # ready).
@@ -295,10 +295,10 @@ word tls_handshake
     # (SSL_get_error reads the error queue: nothing old in it)
     ERR_clear_error
     dup SSL_do_handshake
-    dup 1 == if nip else __tls_result dup 0 == if drop TLS_ERROR end end
+    dup 1 == if nip elif __tls_result dup 0 == if drop TLS_ERROR end
 end
 
-#tls_connect [*, ctx, fd, host_addr | host_len] -> [*, ssl | res]
+#tls_connect [*, ctx:ptr, fd:Fd, host_addr:ptr | host_len:int] -> [*, ssl:ptr | res:int]
 # tls_new_client and its handshake on a blocking socket: the connection
 # and 1, or the connection (0 if none was made) and a negative code;
 # tls_verify_result and tls_error_string tell what failed, tls_free frees
@@ -308,14 +308,14 @@ word tls_connect
     dup 0 == if TLS_ERROR else dup tls_handshake end
 end
 
-#tls_accept [*, ctx | fd] -> [*, ssl | res]
+#tls_accept [*, ctx:ptr | fd:Fd] -> [*, ssl:ptr | res:int]
 # tls_new_server and its handshake on a blocking socket, as tls_connect.
 word tls_accept
     tls_new_server
     dup 0 == if TLS_ERROR else dup tls_handshake end
 end
 
-#tls_read [*, ssl, buf | len] -> [* | n]
+#tls_read [*, ssl:ptr, buf:ptr | len:int] -> [* | n:int]
 # Reads up to len bytes (2^31 - 1 at most at a time): how many, 0 when the
 # peer closed the connection, or a negative code.
 word tls_read
@@ -324,7 +324,7 @@ word tls_read
     2 pick -rot SSL_read __tls_result
 end
 
-#tls_write [*, ssl, buf | len] -> [* | n]
+#tls_write [*, ssl:ptr, buf:ptr | len:int] -> [* | n:int]
 # Writes the bytes (all of them on a blocking socket): how many, or a
 # negative code.
 word tls_write
@@ -336,15 +336,15 @@ word tls_write
     end
 end
 
-#__tls_wait [*, ssl | events] -> [* | res]
+#__tls_wait [*, ssl:ptr | events:int] -> [* | res:int]
 # Waits until the connection's socket has one of the events: 0 (also when
 # a signal interrupts it), or the negative errno of a wait that failed.
 word __tls_wait
-    swap SSL_get_fd swap -1 sock_wait
+    swap SSL_get_fd as Fd swap -1 sock_wait
     dup -4 == if drop 0 end 0 min
 end
 
-#tls_write_all [*, ssl, buf | len] -> [* | n]
+#tls_write_all [*, ssl:ptr, buf:ptr | len:int] -> [* | n:int]
 # tls_write until every byte is written, waiting on the socket while it
 # would block: len, or a negative code (a failed wait's errno).
 word tls_write_all
@@ -364,34 +364,34 @@ word tls_write_all
     end
 end
 
-#tls_shutdown [* | ssl] -> [* | res]
+#tls_shutdown [* | ssl:ptr] -> [* | res:int]
 # Sends the close notification (SSL_shutdown's result: 0 when the peer's
 # has not arrived yet, 1 when it has).
 word tls_shutdown SSL_shutdown end
 
-#tls_free [* | ssl] -> [*]
+#tls_free [* | ssl:ptr] -> [*]
 # Frees the connection (its socket stays open).
 word tls_free SSL_free end
 
-#tls_close [* | ssl] -> [*]
+#tls_close [* | ssl:ptr] -> [*]
 # tls_shutdown and tls_free.
 word tls_close dup SSL_shutdown drop SSL_free end
 
-#tls_verify_result [* | ssl] -> [* | code]
+#tls_verify_result [* | ssl:ptr] -> [* | code:int]
 # 0 when the peer's certificate verified, else the X509_V_ERR_ code.
 word tls_verify_result SSL_get_verify_result end
 
-#tls_version [* | ssl] -> [*, addr | len]
+#tls_version [* | ssl:ptr] -> [*, addr:ptr | len:int]
 # The protocol version, such as "TLSv1.3".
 word tls_version SSL_get_version __tls_cstring end
 
-#tls_cipher [* | ssl] -> [*, addr | len]
+#tls_cipher [* | ssl:ptr] -> [*, addr:ptr | len:int]
 # The cipher suite in use ("" before the handshake).
 word tls_cipher
     SSL_get_current_cipher dup 0 == if 0 else SSL_CIPHER_get_name __tls_cstring end
 end
 
-#tls_peer_subject [*, ssl | buf] -> [*, addr | len]
+#tls_peer_subject [*, ssl:ptr | buf:ptr] -> [*, addr:ptr | len:int]
 # The subject of the peer's certificate in one line ("/CN=example.com"),
 # written to buf (TLS_TEXT_SIZE bytes); "" when there is none.
 word tls_peer_subject
@@ -405,7 +405,7 @@ word tls_peer_subject
     end
 end
 
-#tls_error_string [* | buf] -> [*, addr | len]
+#tls_error_string [* | buf:ptr] -> [*, addr:ptr | len:int]
 # OpenSSL's last error as text, written to buf (TLS_TEXT_SIZE bytes; ""
 # when there is none); the error queue is cleared.
 word tls_error_string

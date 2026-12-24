@@ -227,7 +227,7 @@ word build-mc
     end
 end
 
-test-each "--check-memory" ( "nasm" ) ( "native" )
+test-each "--check-memory" ( "nasm" ) ( "native" ) ( "native -O3" )
     let b bn in
         MC_SOURCE "mc" "--check-memory --backend " b bn str_cat build-mc
         let e en in

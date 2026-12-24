@@ -66,6 +66,12 @@ test "make install and make uninstall"
             out "(l2s)" assert-contains
             p pn "bin/l2" path_join cmd_new "stack" cmd_arg "p.sl" cmd_arg "main" cmd_arg w wn cmd_cwd run
             code 0 assert= out "\"installed\"  [addr len]" assert-contains
+            # (--live: the library the installed l2s links to it)
+            "work/v.sl" "import stdlib.sl\nimport time.sl\nword v 1 end\nword main 500 for v 2 == if 2 puti cr 500 sleep_ms 0 ret end 20 sleep_ms end 1 end\n" write-scratch 2drop
+            "cd work && mkdir -m 700 rt && export XDG_RUNTIME_DIR=/proc/self/cwd/rt && P='" p pn str_cat "'
+$P/bin/l2s v.sl --live --no-cache -o v >/dev/null && { ./v & } && p=$! && sleep 0.3
+sed -i 's/v 1 end/v 2 end/' v.sl && $P/bin/l2 live $p v.sl && wait $p" str_cat sh-ok
+            out+err "live: replaced 'v'" assert-contains
             # (the installed explorer: the installed stdlib and texts)
             p pn "bin/l2" path_join cmd_new "docs" cmd_arg "str_cat" cmd_arg w wn cmd_cwd run
             code 0 assert= out "str_cat " assert-contains out p pn "share/l2/stdlib/str.sl:" path_join assert-contains

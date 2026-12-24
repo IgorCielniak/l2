@@ -3716,15 +3716,14 @@ test "eval library"
             names @ "w_libcli" strlist_has? assert-true
             names @ "w_main" strlist_has? assert-true
         end
-        # (--l2-only: libl2s-l2.a, the library for L2 programs without the
-        # C API, the same for them; without l2_cli, fewer words than l2s's,
-        # main not among them; a library's size is no measure, its dynamic
-        # symbol table holding every word's name)
-        root "bash" cmd-in "tools/build_libl2s.sh" root-path cmd_arg "--l2-only" cmd_arg "L2S" s1 cmd_env
+        # (libl2s.a, linked into the programs with an eval: without l2_cli,
+        # so fewer words than l2s's, main not among them; --full:
+        # libl2s-full.a, the static library with it)
+        root "bash" cmd-in "tools/build_libl2s.sh" root-path cmd_arg "--full" cmd_arg "L2S" s1 cmd_env
         "L2S_OUT" lib @ libn @ cmd_env 1800000 cmd_timeout run ran-ok
         # (the stdlib's exit under the library's own is no news)
         err "[note]" assert-not-contains
-        scratch "nm" cmd-in "--defined-only" cmd_arg lib @ libn @ "libl2s-l2.a" path_join cmd_arg run ran-ok
+        scratch "nm" cmd-in "--defined-only" cmd_arg lib @ libn @ "libl2s.a" path_join cmd_arg run ran-ok
         out nm-words
         scratch "nm" cmd-in s1 cmd_arg run ran-ok out nm-words
         with names words in
@@ -3732,26 +3731,25 @@ test "eval library"
             names @ "w_main" strlist_has? assert-false
             names @ strlist_len words @ strlist_len 9 * 10 / assert<
         end
-        scratch "nm" cmd-in "--defined-only" cmd_arg lib @ libn @ "libl2s-l2.a" path_join cmd_arg run ran-ok
-        out line-list strlist_new
-        with sl defined in
-            sl @ strlist_len upto
-                sl @ swap strlist_get split_ws
-                with f in
-                    f @ strlist_len if f @ dup strlist_len 1 - strlist_get defined @ -rot strlist_push defined swap ! end
-                    f @ strlist_free
-                end
-            end
-            defined @ "l2s_eval" strlist_has? assert-true
-            "eval_env l2_eval l2_compile l2_ctx_eval l2_source_catalog_lookup" 32 split_char
-            with cs in cs @ strlist_len upto cs @ swap strlist_get defined @ -rot strlist_has? assert-false end end
+        # (all of libs/l2.h's entries but l2_cli; that one too in the full
+        # library and the shared one)
+        lib @ libn @ "libl2s.a" path_join c-entries
+        lib @ libn @ "libl2s-full.a" path_join c-entries
+        lib @ libn @ "libl2s.so" path_join c-entries
+        with core full so in
+            core @ "l2_cli" strlist_has? assert-false
+            core @ "eval_env l2_eval l2_compile l2_ctx_eval l2_ks_assemble l2_source_catalog_lookup" has-each
+            full @ "l2_cli" strlist_has? assert-true
+            full @ strlist_len core @ strlist_len 1 + assert=
+            core @ so @ all-in
+            full @ so @ all-in
         end
         "evlib.sl" evlib-source write-scratch 2drop
         # (the program's words given by its text again, or by its word
         # table: the stdlib's names in the table are the session's own
         # words, no redefinition; nor is the top-level word of a text after
         # a failed one)
-        "libl2s.a --source-embed" "libl2s.a --word-table" "libl2s-l2.a --source-embed" "libl2s-l2.a --word-table"
+        "libl2s.a --source-embed" "libl2s.a --word-table" "libl2s-full.a --source-embed" "libl2s-full.a --word-table"
         4 for
             32 str_cut drop
             with lb lbn o on in
@@ -3791,6 +3789,48 @@ test "eval library"
         assert-str=
         err "[eval-sandboxed] 'syscall' is not allowed" assert-contains
     end
+end
+
+#c-entries [*, lib | len] -> [* | sl]
+# The library's exported functions that are libs/l2.h's or stdlib/eval.sl's
+# entries (nm's T lines: l2_NAME, l2s_NAME, eval and eval_NAME).
+word c-entries
+    with l ln in
+        scratch "nm" cmd-in "--defined-only" cmd_arg "-g" cmd_arg l @ ln @ cmd_arg run ran-ok
+    end
+    out line-list strlist_new
+    with sl names in
+        sl @ strlist_len upto
+            sl @ swap strlist_get split_ws
+            with f in
+                f @ strlist_len 3 == if f @ 1 strlist_get "T" streq else 0 end if
+                    f @ 2 strlist_get
+                    2dup "l2" starts_with? if 1 else 2dup "eval" starts_with? end
+                    if names @ -rot strlist_push names swap ! else 2drop end
+                end
+                f @ strlist_free
+            end
+        end
+        names @
+    end
+end
+
+#has-each [*, sl, names | names_len] -> [*]
+# Each of the names (spaces between) is in the list, else the test fails.
+word has-each
+    32 split_char
+    with sl names in
+        names @ strlist_len upto
+            names @ swap strlist_get
+            2dup sl @ -rot strlist_has? if 2drop else "no entry " 2swap str_cat fail-test end
+        end
+    end
+end
+
+#all-in [*, sl | in] -> [*]
+# Each of the first list's strings is in the second.
+word all-in
+    with sl in2 in sl @ " " join in2 @ -rot has-each end
 end
 
 #nm-words [*, addr | len] -> [* | sl]

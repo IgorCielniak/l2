@@ -23,12 +23,12 @@ const EFD_SEMAPHORE 1
 const EFD_NONBLOCK 2048
 const EFD_CLOEXEC 524288
 
-#poller_new [*] -> [* | ep]
+#poller_new [*] -> [* | ep:Fd]
 # A new poller (close-on-exec), or a negative errno.
 word poller_new EPOLL_CLOEXEC syscall.epoll_create1 end
 must-use
 
-#__poller_ctl [*, ep, op, fd, events | data] -> [* | res]
+#__poller_ctl [*, ep:Fd, op:int, fd:Fd, events:int | data] -> [* | res:int]
 word __poller_ctl
     let ep op fd ev data in
         16 alloc
@@ -38,7 +38,7 @@ word __poller_ctl
     end
 end
 
-#poller_add [*, ep, fd, events | data] -> [* | res]
+#poller_add [*, ep:Fd, fd:Fd, events:int | data] -> [* | res:int]
 # Watches fd for events (EPOLLIN, EPOLLOUT, ... from linux.sl, or'd;
 # EPOLLERR and EPOLLHUP always count), with a cell of data given back with
 # them: 0 or a negative errno.
@@ -47,19 +47,19 @@ word poller_add
 end
 must-use
 
-#poller_mod [*, ep, fd, events | data] -> [* | res]
+#poller_mod [*, ep:Fd, fd:Fd, events:int | data] -> [* | res:int]
 # Changes the events and data of a watched fd.
 word poller_mod
     let ep fd ev data in ep EPOLL_CTL_MOD fd ev data __poller_ctl end
 end
 
-#poller_remove [*, ep | fd] -> [* | res]
+#poller_remove [*, ep:Fd | fd:Fd] -> [* | res:int]
 # Stops watching fd.
 word poller_remove
     let ep fd in ep EPOLL_CTL_DEL fd 0 0 __poller_ctl end
 end
 
-#poller_wait [*, ep, buf, max | timeout_ms] -> [* | n]
+#poller_wait [*, ep:Fd, buf:ptr, max:int | timeout_ms:int] -> [* | n:int]
 # Waits until a watched descriptor has events, or timeout_ms passes (-1:
 # no limit, 0: do not wait): how many events were written to buf (max of
 # them at most; read them with poll_event), 0 when the time ran out, or a
@@ -74,13 +74,13 @@ word poller_wait
     end
 end
 
-#poll_event [*, buf | i] -> [*, events | data]
+#poll_event [*, buf:ptr | i:int] -> [*, events:int | data]
 # Event i of the buffer poller_wait filled: its events and its data.
 word poll_event
     POLL_EVENT_SIZE * + dup u32@ swap 4 + @
 end
 
-#wait_fd [*, fd, events | timeout_ms] -> [* | revents]
+#wait_fd [*, fd:Fd, events:int | timeout_ms:int] -> [* | revents:int]
 # Waits until fd has one of the events (POLLIN, POLLOUT from linux.sl) or
 # timeout_ms passes (-1: no limit): the events it has (POLLERR, POLLHUP
 # or POLLNVAL, 32, too), 0 when the time ran out, or a negative errno.
@@ -97,7 +97,7 @@ word wait_fd
     end
 end
 
-#timerfd_new [*] -> [* | fd]
+#timerfd_new [*] -> [* | fd:Fd]
 # A timer on the monotonic clock (nonblocking, close-on-exec), stopped; a
 # poller can watch it for EPOLLIN.
 word timerfd_new
@@ -105,7 +105,7 @@ word timerfd_new
 end
 must-use
 
-#timerfd_set [*, fd, first_ns | interval_ns] -> [* | res]
+#timerfd_set [*, fd:Fd, first_ns:int | interval_ns:int] -> [* | res:int]
 # Starts the timer: it expires first_ns from now and then every
 # interval_ns (0: once); a first_ns of 0 stops it.
 word timerfd_set
@@ -118,7 +118,7 @@ word timerfd_set
     end
 end
 
-#timerfd_read [* | fd] -> [* | n]
+#timerfd_read [* | fd:Fd] -> [* | n:int]
 # How many times the timer expired since the last read (0 when none, as
 # the timer is nonblocking), or a negative errno.
 word timerfd_read
@@ -128,14 +128,14 @@ word timerfd_read
     end
 end
 
-#eventfd_new [* | initial] -> [* | fd]
+#eventfd_new [* | initial:int] -> [* | fd:Fd]
 # An event counter starting at initial (nonblocking, close-on-exec).
 word eventfd_new
     EFD_NONBLOCK EFD_CLOEXEC bor syscall.eventfd2
 end
 must-use
 
-#eventfd_signal [*, fd | n] -> [* | res]
+#eventfd_signal [*, fd:Fd | n:int] -> [* | res:int]
 # Adds n to the counter: 0 or a negative errno.
 word eventfd_signal
     with fd n in
@@ -144,7 +144,7 @@ word eventfd_signal
     end
 end
 
-#eventfd_read [* | fd] -> [* | n]
+#eventfd_read [* | fd:Fd] -> [* | n:int]
 # The counter's value, which it is reset to 0 by (0 when it was 0
 # already), or a negative errno.
 word eventfd_read timerfd_read end

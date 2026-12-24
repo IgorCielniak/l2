@@ -20,23 +20,23 @@ const SIG_BLOCK 0
 const SIG_UNBLOCK 1
 const SIG_SETMASK 2
 
-#__sig_mask [*, how | sig] -> [* | res]
+#__sig_mask [*, how:int | sig:int] -> [* | res:int]
 word __sig_mask
     1 swap 1 - shl
     with how m in how @ m 0 8 syscall.rt_sigprocmask end
 end
 
-#sig_block [* | sig] -> [* | res]
+#sig_block [* | sig:int] -> [* | res:int]
 # Blocks the signal (it waits instead of being delivered): 0 or a negative
 # errno.
 word sig_block SIG_BLOCK swap __sig_mask end
 must-use
 
-#sig_unblock [* | sig] -> [* | res]
+#sig_unblock [* | sig:int] -> [* | res:int]
 # Unblocks the signal: one that waits is delivered now.
 word sig_unblock SIG_UNBLOCK swap __sig_mask end
 
-#sig_blocked? [* | sig] -> [* | flag]
+#sig_blocked? [* | sig:int] -> [* | flag:flag]
 # 1 when the calling thread blocks the signal.
 word sig_blocked?
     0 with sig m in
@@ -45,17 +45,17 @@ word sig_blocked?
     end
 end
 
-#signalfd_new [* | sig] -> [* | fd]
+#signalfd_new [* | sig:int] -> [* | fd:Fd]
 # Blocks the signal and gives a descriptor (nonblocking, close-on-exec)
 # that is readable while one waits, or a negative errno.
 word signalfd_new
-    dup sig_block dup 0 < if nip ret end drop
+    dup sig_block dup 0 < if nip as Fd ret end drop
     1 swap 1 - shl
     with m in -1 m 8 SFD_NONBLOCK SFD_CLOEXEC bor syscall.signalfd4 end
 end
 must-use
 
-#signalfd_read [* | fd] -> [* | sig]
+#signalfd_read [* | fd:Fd] -> [* | sig:int]
 # The next waiting signal, read (and so no longer waiting): its number, 0
 # when none waits, or a negative errno.
 word signalfd_read

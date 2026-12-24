@@ -3,10 +3,10 @@ import math.sl
 import strbuf.sl
 import arr.sl
 
-#nanosleep [* | ts_ptr] -> [*]
+#nanosleep [* | ts_ptr:ptr] -> [*]
 # Sleeps for the struct timespec (seconds, nanoseconds) at ts_ptr
 # (nanosleep); a signal can end the sleep early.
-:asm nanosleep [* | ts_ptr:rdi] -> [*] {
+:asm nanosleep [* | ts_ptr:ptr:rdi] -> [*] {
     ; nanosleep(ts_ptr, NULL)
     mov rax, 35
     xor rsi, rsi
@@ -14,10 +14,10 @@ import arr.sl
 }
 ;
 
-#sleep_ns [* | nanoseconds] -> [*]
+#sleep_ns [* | nanoseconds:int] -> [*]
 # Sleeps for the given number of nanoseconds (none for 0 or less: a
 # deadline already past), the rest of it after a signal's handler ran.
-:asm sleep_ns [* | nanoseconds:rax] -> [*] {
+:asm sleep_ns [* | nanoseconds:int:rax] -> [*] {
     test rax, rax
     jle .done
     mov rcx, 1000000000
@@ -38,10 +38,10 @@ import arr.sl
 }
 ;
 
-#sleep_seconds [* | seconds] -> [*]
+#sleep_seconds [* | seconds:int] -> [*]
 # Sleeps for the given number of seconds, the rest of them after a
 # signal's handler ran.
-:asm sleep_seconds [* | seconds:rax] -> [*] {
+:asm sleep_seconds [* | seconds:int:rax] -> [*] {
     sub rsp, 16
     mov [rsp], rax
     mov qword [rsp + 8], 0
@@ -56,9 +56,9 @@ import arr.sl
 }
 ;
 
-#monotonic_ns [*] -> [* | nanoseconds]
+#monotonic_ns [*] -> [* | nanoseconds:int]
 # The CLOCK_MONOTONIC time in nanoseconds, or a negative errno.
-:asm monotonic_ns [*] -> [* | ns:rax] {
+:asm monotonic_ns [*] -> [* | ns:int:rax] {
     sub rsp, 16
     mov rax, 228            ; clock_gettime
     mov rdi, 1              ; CLOCK_MONOTONIC
@@ -86,9 +86,9 @@ import arr.sl
 # 00:00:00 UTC (negative before it), as Unix counts them (no leap seconds).
 # ---------------------------------------------------------------------------
 
-#realtime [*] -> [*, seconds | nanoseconds]
+#realtime [*] -> [*, seconds:int | nanoseconds:int]
 # The wall clock (CLOCK_REALTIME): seconds since 1970 and nanoseconds.
-:asm realtime [*] -> [*, seconds:rax | ns:rcx] {
+:asm realtime [*] -> [*, seconds:int:rax | ns:int:rcx] {
     sub rsp, 16
     mov rax, 228            ; clock_gettime
     xor edi, edi            ; CLOCK_REALTIME
@@ -100,38 +100,38 @@ import arr.sl
 }
 ;
 
-#realtime_ns [*] -> [* | nanoseconds]
+#realtime_ns [*] -> [* | nanoseconds:int]
 # The wall clock in nanoseconds since 1970.
 word realtime_ns
     realtime swap 1000000000 * +
 end
 
-#timer_start [*] -> [* | t0]
+#timer_start [*] -> [* | t0:int]
 # A start time for elapsed_ns, elapsed_us and elapsed_ms (the monotonic
 # clock, which wall clock changes do not move).
 word timer_start monotonic_ns end
 
-#elapsed_ns [* | t0] -> [* | nanoseconds]
+#elapsed_ns [* | t0:int] -> [* | nanoseconds:int]
 # The time since timer_start gave t0.
 word elapsed_ns monotonic_ns swap - end
 
-#elapsed_us [* | t0] -> [* | microseconds]
+#elapsed_us [* | t0:int] -> [* | microseconds:int]
 # The microseconds since timer_start gave t0.
 word elapsed_us elapsed_ns 1000 / end
 
-#elapsed_ms [* | t0] -> [* | milliseconds]
+#elapsed_ms [* | t0:int] -> [* | milliseconds:int]
 # The milliseconds since timer_start gave t0.
 word elapsed_ms elapsed_ns 1000000 / end
 
-#sleep_us [* | microseconds] -> [*]
+#sleep_us [* | microseconds:int] -> [*]
 # Sleeps for the given number of microseconds (see sleep_ns).
 word sleep_us 1000 * sleep_ns end
 
-#sleep_ms [* | milliseconds] -> [*]
+#sleep_ms [* | milliseconds:int] -> [*]
 # Sleeps for the given number of milliseconds (see sleep_ns).
 word sleep_ms 1000000 * sleep_ns end
 
-#days_from_civil [*, year, month | day] -> [* | days]
+#days_from_civil [*, year:int, month:int | day:int] -> [* | days:int]
 # The number of days from 1970-01-01 to the date (month 1-12, day 1-31).
 word days_from_civil
     with y m d in
@@ -150,7 +150,7 @@ word days_from_civil
     end
 end
 
-#civil_from_days [* | days] -> [*, year, month | day]
+#civil_from_days [* | days:int] -> [*, year:int, month:int | day:int]
 # The date that many days after 1970-01-01 (before it when negative).
 word civil_from_days
     719468 +
@@ -177,14 +177,14 @@ word civil_from_days
     end
 end
 
-#weekday [* | days] -> [* | weekday]
+#weekday [* | days:int] -> [* | weekday:int]
 # The day of the week of a day count from civil_from_days: 0 is Sunday,
 # 6 Saturday (1970-01-01 was a Thursday, 4).
 word weekday
     4 + 7 % dup 0 < if 7 + end
 end
 
-#unix>utc [* | seconds] -> [*, year, month, day, hour, minute | second]
+#unix>utc [* | seconds:int] -> [*, year:int, month:int, day:int, hour:int, minute:int | second:int]
 # The UTC date and time of a Unix time.
 word unix>utc
     dup 86400 floordiv
@@ -196,7 +196,7 @@ word unix>utc
     end
 end
 
-#utc>unix [*, year, month, day, hour, minute | second] -> [* | seconds]
+#utc>unix [*, year:int, month:int, day:int, hour:int, minute:int | second:int] -> [* | seconds:int]
 # The Unix time of a UTC date and time.
 word utc>unix
     let h mi s in
@@ -205,7 +205,7 @@ word utc>unix
     end
 end
 
-#utc_format [*, buf | seconds] -> [*, addr | len]
+#utc_format [*, buf:ptr | seconds:int] -> [*, addr:ptr | len:int]
 # Writes the UTC time as "YYYY-MM-DD HH:MM:SS" at buf (19 bytes; a year
 # past 9999 takes more digits, one before year 0 a '-' too: 32 bytes are
 # always enough) and gives that text.
@@ -230,9 +230,9 @@ end
 immediate compile-only
 __time_reserve
 
-#__time_utc_buf [*] -> [* | addr]
+#__time_utc_buf [*] -> [* | addr:ptr]
 # The static 32-byte buffer utc_string writes to.
-:asm __time_utc_buf [*] -> [* | addr:rax] {
+:asm __time_utc_buf [*] -> [* | addr:ptr:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
@@ -242,7 +242,7 @@ __time_reserve
 }
 ;
 
-#utc_string [* | seconds] -> [*, addr | len]
+#utc_string [* | seconds:int] -> [*, addr:ptr | len:int]
 # The UTC time as "YYYY-MM-DD HH:MM:SS", in a static buffer that the next
 # call overwrites.
 word utc_string
@@ -253,7 +253,7 @@ end
 #  Formatting and parsing
 # ---------------------------------------------------------------------------
 
-#__tm_num [*, sb, n | width] -> [* | sb]
+#__tm_num [*, sb:ptr, n:int | width:int] -> [* | sb:ptr]
 # Appends n in decimal with zeros before it up to width digits (a '-'
 # first when n < 0).
 word __tm_num
@@ -266,7 +266,7 @@ word __tm_num
 end
 wrapping
 
-#__tm_name [*, sb, i, names | max] -> [* | sb]
+#__tm_name [*, sb:ptr, i:int, names:ptr | max:int] -> [* | sb:ptr]
 # Appends name i of a table of names 9 bytes each (spaces after a shorter
 # one dropped), at most max bytes of it.
 word __tm_name
@@ -279,13 +279,13 @@ word __tm_name
     end
 end
 
-#__tm_wdays [*] -> [*, addr | len]
+#__tm_wdays [*] -> [*, addr:ptr | len:int]
 word __tm_wdays "Sunday   Monday   Tuesday  WednesdayThursday Friday   Saturday " end
 
-#__tm_months [*] -> [*, addr | len]
+#__tm_months [*] -> [*, addr:ptr | len:int]
 word __tm_months "January  February March    April    May      June     July     August   SeptemberOctober  November December " end
 
-#__tm_offset [*, sb, offset | colon] -> [* | sb]
+#__tm_offset [*, sb:ptr, offset:int | colon:flag] -> [* | sb:ptr]
 # Appends a UTC offset in seconds as +HHMM (+HH:MM when colon is nonzero).
 word __tm_offset
     let sb off colon in
@@ -299,7 +299,7 @@ word __tm_offset
     end
 end
 
-#strbuf_append_time [*, sb, fmt_addr, fmt_len, seconds | offset] -> [* | sb]
+#strbuf_append_time [*, sb:ptr, fmt_addr:ptr, fmt_len:int, seconds:int | offset:int] -> [* | sb:ptr]
 # Appends a Unix time, shown offset seconds east of UTC (0 for UTC;
 # local_offset for local time), as C's strftime does with the format:
 #   %Y year      %m month 01-12   %d day 01-31   %e day, space-padded
@@ -364,7 +364,7 @@ word strbuf_append_time
     end
 end
 
-#time_format [*, fmt_addr, fmt_len, seconds | offset] -> [*, addr | len]
+#time_format [*, fmt_addr:ptr, fmt_len:int, seconds:int | offset:int] -> [*, addr:ptr | len:int]
 # strbuf_append_time's text as a new string (free it with str_free).
 word time_format
     with f fn t off in
@@ -372,7 +372,7 @@ word time_format
     end
 end
 
-#rfc3339 [*, seconds | offset] -> [*, addr | len]
+#rfc3339 [*, seconds:int | offset:int] -> [*, addr:ptr | len:int]
 # The time as RFC 3339 text, offset seconds east of UTC: 2026-12-17T09:30:00Z
 # for an offset of 0, 2026-12-17T10:30:00+01:00 for 3600; a new string
 # (free it with str_free).
@@ -381,7 +381,7 @@ word rfc3339
     2swap time_format
 end
 
-#__tm_digits [*, addr, len, i | n] -> [* | value]
+#__tm_digits [*, addr:ptr, len:int, i:int | n:int] -> [* | value:int]
 # The n decimal digits at addr + i, or -1 when the text is shorter or one
 # of them is not a digit.
 word __tm_digits
@@ -394,7 +394,7 @@ word __tm_digits
     end
 end
 
-#iso8601>unix [*, addr | len] -> [*, seconds | ok]
+#iso8601>unix [*, addr:ptr | len:int] -> [*, seconds:int | ok:flag]
 # Reads an ISO 8601 / RFC 3339 time: YYYY-MM-DD, then optionally T (or t,
 # or a space) and HH:MM, :SS, a fraction of a second (dropped) and Z or an
 # offset +HH:MM (+HHMM, +HH); a time without one is UTC.  ok is 0 (and

@@ -23,7 +23,7 @@ import blk.sl
 import arr.sl
 import quot.sl
 
-#pq_new_in [* | A] -> [* | pq]
+#pq_new_in [* | A:ptr] -> [* | pq:ptr]
 # As pq_new, its memory from the allocator A (blk.sl; 0 is pq_new's own): the
 # queue keeps it for its growth and pq_free.
 word pq_new_in
@@ -38,7 +38,7 @@ word pq_new_in
 end
 must-use
 
-#pq_new [*] -> [* | pq]
+#pq_new [*] -> [* | pq:ptr]
 # A new, empty queue with room for 8 entries (it grows as needed); free
 # it with pq_free.
 word pq_new
@@ -51,11 +51,11 @@ word pq_new
 end
 must-use
 
-#pq_allocator [* | pq] -> [* | A]
+#pq_allocator [* | pq:ptr] -> [* | A:ptr]
 # The allocator the queue's memory comes from (0: blk.sl's).
 word pq_allocator 32 + @ end
 
-#pq_free [* | pq] -> [*]
+#pq_free [* | pq:ptr] -> [*]
 # Frees the queue and its entries.
 word pq_free
     dup 32 + @ 0 == if
@@ -66,15 +66,15 @@ word pq_free
     dup pq_allocator swap 40 a_free
 end
 
-#pq_len [* | pq] -> [* | n]
+#pq_len [* | pq:ptr] -> [* | n:int]
 # The number of entries.
 word pq_len 8 + @ end
 
-#pq_empty? [* | pq] -> [* | bool]
+#pq_empty? [* | pq:ptr] -> [* | bool:flag]
 # 1 when the queue has no entries, else 0.
 word pq_empty? pq_len 0 == end
 
-#__pq_entry [*, pq | i] -> [* | addr]
+#__pq_entry [*, pq:ptr | i:int] -> [* | addr:ptr]
 # The address of entry i in heap order (entry 0 comes out next); i is
 # not checked.
 word __pq_entry
@@ -83,26 +83,26 @@ end
 
 # Entry fields.
 
-#__pq_prio@ [* | entry] -> [* | prio]
+#__pq_prio@ [* | entry:ptr] -> [* | prio]
 # The entry's priority.
 word __pq_prio@ @ end
-#__pq_seq@ [* | entry] -> [* | seq]
+#__pq_seq@ [* | entry:ptr] -> [* | seq:int]
 # The entry's insertion number, which orders equal priorities.
 word __pq_seq@ 8 + @ end
-#__pq_value@ [* | entry] -> [* | value]
+#__pq_value@ [* | entry:ptr] -> [* | value]
 # The entry's value.
 word __pq_value@ 16 + @ end
-#__pq_prio! [*, entry | prio] -> [*]
+#__pq_prio! [*, entry:ptr | prio] -> [*]
 # Sets the entry's priority; the heap order is not restored.
 word __pq_prio! ! end
-#__pq_seq! [*, entry | seq] -> [*]
+#__pq_seq! [*, entry:ptr | seq:int] -> [*]
 # Sets the entry's insertion number; the heap order is not restored.
 word __pq_seq! swap 8 + swap ! end
-#__pq_value! [*, entry | value] -> [*]
+#__pq_value! [*, entry:ptr | value] -> [*]
 # Sets the entry's value.
 word __pq_value! swap 16 + swap ! end
 
-#__pq_before [*, a | b] -> [* | bool]
+#__pq_before [*, a:ptr | b:ptr] -> [* | bool:flag]
 # 1 when entry a comes out before entry b.
 word __pq_before
     let a b in
@@ -114,7 +114,7 @@ word __pq_before
     end
 end
 
-#__pq_swap_entries [*, a | b] -> [*]
+#__pq_swap_entries [*, a:ptr | b:ptr] -> [*]
 # Exchanges the contents of entries a and b.
 word __pq_swap_entries
     let a b in
@@ -129,7 +129,7 @@ word __pq_swap_entries
     end
 end
 
-#__pq_sift_up [*, pq | i] -> [*]
+#__pq_sift_up [*, pq:ptr | i:int] -> [*]
 # Moves entry i toward the root while it comes out before its parent
 # (restores the heap order after a push).
 word __pq_sift_up
@@ -144,12 +144,12 @@ word __pq_sift_up
     end
 end
 
-#__pq_sift_down [*, pq | i] -> [*]
+#__pq_sift_down [*, pq:ptr | i:int] -> [*]
 # Moves entry i down, swapping it with the child that comes out first,
 # while that child comes out before it (restores the order after a pop).
 word __pq_sift_down
     with q i in
-        while 1 do
+        begin
             i @ 2 * 1 +
             dup q @ pq_len >= if drop break end
             # The child that comes out first.
@@ -159,11 +159,11 @@ word __pq_sift_down
             dup q @ swap __pq_entry q @ i @ __pq_entry __pq_before not if drop break end
             q @ over __pq_entry q @ i @ __pq_entry __pq_swap_entries
             i swap !
-        end
+        again
     end
 end
 
-#pq_push [*, pq, priority | value] -> [* | pq]
+#pq_push [*, pq:ptr, priority | value] -> [* | pq:ptr]
 # Adds value with the given priority, doubling the entry array when it
 # is full; returns pq (the same address).
 word pq_push
@@ -183,14 +183,14 @@ word pq_push
     end
 end
 
-#pq_peek [* | pq] -> [*, priority | value]
+#pq_peek [* | pq:ptr] -> [*, priority | value]
 # The entry pq_pop would return, left in the queue.  The queue must not be
 # empty (check pq_empty?).
 word pq_peek
     0 __pq_entry dup __pq_prio@ swap __pq_value@
 end
 
-#pq_pop [* | pq] -> [*, pq, priority | value]
+#pq_pop [* | pq:ptr] -> [*, pq:ptr, priority | value]
 # Removes and returns the entry with the smallest priority; pq stays on the
 # stack under it, as da_pop leaves its array.  The queue must not be empty
 # (check pq_empty?).
@@ -205,7 +205,7 @@ word pq_pop
     end
 end
 
-#pq_clear [* | pq] -> [* | pq]
+#pq_clear [* | pq:ptr] -> [* | pq:ptr]
 # Removes every entry (the capacity stays); the insertion numbers start
 # again, so the order of equal priorities is that of the pushes after it.
 word pq_clear
@@ -213,7 +213,7 @@ word pq_clear
     dup 24 + 0 !
 end
 
-#pq_each [*, pq | fn] -> [*]
+#pq_each [*, pq:ptr | fn:ptr] -> [*]
 # Calls the quotation fn (q( word )) with each entry's priority and value on top
 # of the caller's stack ([* | priority, value] -> [*]), in no particular
 # order (the heap's), leaving the queue as it is: fn must not push, pop or

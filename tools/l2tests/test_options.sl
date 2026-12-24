@@ -576,7 +576,7 @@ test "--docs --docs-query lists the matching words"
     l2s "--docs --docs-query strlist_has" args "" cmd_stdin run
     code 0 assert=
     out "strlist_has?" assert-contains
-    out "[*, sl, addr | len] -> [* | flag]" assert-contains
+    out "[*, sl:ptr, addr:ptr | len:int] -> [* | flag:flag]" assert-contains
     out "stdlib/str.sl:" assert-contains
 end
 
@@ -671,6 +671,29 @@ word main 9007199254740993.0 drop 12345678901234567.0 drop 0.30000000000000001 d
         "flt" s sn "--preview --no-artifact" build
         code 0 assert=
         out "    9007199254740992.0\n    drop\n    12345678901234568.0\n    drop\n    0.3\n" assert-contains
+    end
+end
+
+test "--preview and --macro-preview show a token no source could have as it is"
+    # (one a rule gives: the compiler reads it from an escape of its own)
+    "import stdlib.sl
+word eat ct-parser-consume drop end immediate compile-only
+macro pass (x) `eat $x` emit ;
+word setup
+    list-new \"odd\" list-append list-new \"pass\" list-append \"\\\"half end\" list-append ct-rewrite-add-grammar drop
+end compile-only
+compile-time setup
+word main odd 0 end
+" let s sn in
+        "od" s sn "--preview --no-artifact" build
+        code 0 assert=
+        out "consumed: \"half end\n" assert-contains
+        out 1 index_of_byte -1 assert=
+        "od" s sn "--macro-preview --no-artifact" build
+        code 0 assert=
+        err "expand: pass \"half end" assert-contains
+        err "expand: eat \"half end" assert-contains
+        err 1 index_of_byte -1 assert=
     end
 end
 

@@ -3,11 +3,11 @@ import errno.sl
 
 const TCGETS 0x5401
 
-#isatty [* | fd] -> [* | flag]
+#isatty [* | fd:Fd] -> [* | flag:flag]
 # 1 when fd refers to a terminal, otherwise 0 (also for a closed or invalid
 # fd, as libc's isatty).
 # (a 64-byte buffer on the native stack for the termios the call fills)
-:asm isatty [* | fd:rdi] -> [* | flag:rcx] {
+:asm isatty [* | fd:Fd:rdi] -> [* | flag:flag:rcx] {
     sub rsp, 64
     mov esi, 0x5401
     mov rdx, rsp
@@ -20,11 +20,11 @@ const TCGETS 0x5401
 }
 ;
 
-#term_raw_on [*, orig | work] -> [*]
+#term_raw_on [*, orig:ptr | work:ptr] -> [*]
 # Saves the terminal settings of stdin in `orig` (64 bytes) and switches it
 # to raw input: no echo, no line buffering, reads return at once.  `work`
 # (64 bytes) is scratch space.  term_raw_off restores `orig`.
-:asm term_raw_on [*, orig:r15 | work:r14] -> [*] {
+:asm term_raw_on [*, orig:ptr:r15 | work:ptr:r14] -> [*] {
     ; stack: orig (NOS), work (TOS)
     ; ioctl(0, TCGETS, orig)
     mov rax, 16
@@ -58,9 +58,9 @@ const TCGETS 0x5401
 }
 ;
 
-#term_raw_off [* | orig] -> [*]
+#term_raw_off [* | orig:ptr] -> [*]
 # Restores the stdin terminal settings term_raw_on saved in `orig`.
-:asm term_raw_off [* | orig:r14] -> [*] {
+:asm term_raw_off [* | orig:ptr:r14] -> [*] {
     mov rax, 16
     mov rdi, 0
     mov rsi, 21506
@@ -69,10 +69,10 @@ const TCGETS 0x5401
 }
 ;
 
-#stdin_nonblock_on [* | old_flags_ptr] -> [*]
+#stdin_nonblock_on [* | old_flags_ptr:ptr] -> [*]
 # Makes reads from stdin non-blocking; the previous file status flags are
 # saved at old_flags_ptr (8 bytes) for stdin_nonblock_off.
-:asm stdin_nonblock_on [* | old_flags_ptr:r14] -> [*] {
+:asm stdin_nonblock_on [* | old_flags_ptr:ptr:r14] -> [*] {
     ; old_flags = fcntl(0, F_GETFL, 0)
     mov rax, 72
     mov rdi, 0
@@ -91,9 +91,9 @@ const TCGETS 0x5401
 }
 ;
 
-#stdin_nonblock_off [* | old_flags_ptr] -> [*]
+#stdin_nonblock_off [* | old_flags_ptr:ptr] -> [*]
 # Restores the stdin file status flags stdin_nonblock_on saved.
-:asm stdin_nonblock_off [* | old_flags_ptr:r14] -> [*] {
+:asm stdin_nonblock_off [* | old_flags_ptr:ptr:r14] -> [*] {
     mov rax, 72
     mov rdi, 0
     mov rsi, 4

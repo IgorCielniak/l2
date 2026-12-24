@@ -64,7 +64,7 @@ const SIGSTOP 19
 
 const WNOHANG 1
 
-#signal_name [* | sig] -> [*, addr | len]
+#signal_name [* | sig:int] -> [*, addr:ptr | len:int]
 # The name of a Linux signal ("SIGTERM" for 15), or "" for a number that
 # names none.
 word signal_name
@@ -112,10 +112,10 @@ end
 immediate compile-only
 __process_reserve
 
-#__proc_scratch [*] -> [* | addr]
+#__proc_scratch [*] -> [* | addr:ptr]
 # The static 64-byte scratch memory (two pipes, a wait status, a struct
 # sigaction) the process words pass to system calls.
-:asm __proc_scratch [*] -> [* | addr:rax] {
+:asm __proc_scratch [*] -> [* | addr:ptr:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
@@ -129,11 +129,11 @@ __process_reserve
 #  The environment and process ids
 # ---------------------------------------------------------------------------
 
-#getpid [*] -> [* | pid]
+#getpid [*] -> [* | pid:int]
 # This program's process id.
 word getpid syscall.getpid end
 
-#getppid [*] -> [* | pid]
+#getppid [*] -> [* | pid:int]
 # The parent's process id.
 word getppid syscall.getppid end
 
@@ -141,18 +141,18 @@ word getppid syscall.getppid end
 #  Raw process calls
 # ---------------------------------------------------------------------------
 
-#fork [*] -> [* | pid]
+#fork [*] -> [* | pid:int]
 # 0 in the child, the child's pid in the parent, or a negative errno.
 word fork syscall.fork end
 must-use
 
-#execve [*, path, argv | envp] -> [* | err]
+#execve [*, path:ptr, argv:ptr | envp:ptr] -> [* | err:int]
 # Replaces the program (path: a C string; argv, envp: NULL-terminated
 # arrays of C strings); returns only on failure, with a negative errno.
 word execve syscall.execve end
 must-use
 
-#waitpid [*, pid | options] -> [*, pid | status]
+#waitpid [*, pid:int | options:int] -> [*, pid:int | status:int]
 # Waits for a child (pid -1: any child; options WNOHANG or 0): its pid (or
 # 0 with WNOHANG when none ended, or a negative errno) and its wait status.
 word waitpid
@@ -167,30 +167,30 @@ word waitpid
 end
 must-use
 
-#wifexited [* | status] -> [* | flag]
+#wifexited [* | status:int] -> [* | flag:flag]
 # 1 when the child exited (rather than being ended by a signal).
 word wifexited 127 band 0 == end
 
-#wexitstatus [* | status] -> [* | code]
+#wexitstatus [* | status:int] -> [* | code:int]
 # The status the child passed to exit.
 word wexitstatus 8 shr 255 band end
 
-#wifsignaled [* | status] -> [* | flag]
+#wifsignaled [* | status:int] -> [* | flag:flag]
 # 1 when a signal ended the child.
 word wifsignaled 127 band dup 0 != swap 127 != and end
 
-#wtermsig [* | status] -> [* | sig]
+#wtermsig [* | status:int] -> [* | sig:int]
 # The signal that ended the child.
 word wtermsig 127 band end
 
-#exit_code [* | status] -> [* | code]
+#exit_code [* | status:int] -> [* | code:int]
 # A wait status as a shell reports it: the exit status, or 128 plus the
 # signal that ended the child.
 word exit_code
     dup wifexited if wexitstatus else wtermsig 128 + end
 end
 
-#wait_code [* | pid] -> [* | code]
+#wait_code [* | pid:int] -> [* | code:int]
 # Waits for the child and gives its exit code (a negative errno when the
 # wait fails).
 word wait_code
@@ -198,13 +198,13 @@ word wait_code
 end
 must-use
 
-#pidfd_open [* | pid] -> [* | fd]
+#pidfd_open [* | pid:int] -> [* | fd:Fd]
 # A descriptor for the child (close-on-exec): readable (POLLIN, EPOLLIN)
 # once it has ended, so a poller can wait for it; a negative errno.
 word pidfd_open 0 syscall.pidfd_open end
 must-use
 
-#pidfd_reap [* | pidfd] -> [* | code]
+#pidfd_reap [* | pidfd:Fd] -> [* | code:int]
 # Waits for the child of a pidfd to end (at once when it has) and gives
 # its exit code; a negative errno.
 word pidfd_reap
@@ -223,7 +223,7 @@ must-use
 #  Commands
 # ---------------------------------------------------------------------------
 
-#cmd_arg [*, cmd, addr | len] -> [* | cmd]
+#cmd_arg [*, cmd:ptr, addr:ptr | len:int] -> [* | cmd:ptr]
 # Adds an argument.
 word cmd_arg
     let cmd a n in
@@ -233,7 +233,7 @@ word cmd_arg
     end
 end
 
-#cmd_new [*, prog_addr | prog_len] -> [* | cmd]
+#cmd_new [*, prog_addr:ptr | prog_len:int] -> [* | cmd:ptr]
 # A command running the program (looked up in PATH when it has no '/');
 # the name is also its argv[0].
 word cmd_new
@@ -244,13 +244,13 @@ word cmd_new
 end
 must-use
 
-#__cmd_free_field [* | addr] -> [*]
+#__cmd_free_field [* | addr:ptr] -> [*]
 # Frees the strbuf at the address, when there is one.
 word __cmd_free_field
     @ dup if strbuf_free else drop end
 end
 
-#cmd_free [* | cmd] -> [*]
+#cmd_free [* | cmd:ptr] -> [*]
 # Frees the command and its copies of the program name, the arguments
 # and the other settings.
 word cmd_free
@@ -261,7 +261,7 @@ word cmd_free
     hfree
 end
 
-#__cmd_env_add [*, cmd, name_addr, name_len, value_addr, value_len | set] -> [* | cmd]
+#__cmd_env_add [*, cmd:ptr, name_addr:ptr, name_len:int, value_addr:ptr, value_len:int | set:flag] -> [* | cmd:ptr]
 # Adds an environment change: NAME=value when set is nonzero, else NAME.
 word __cmd_env_add
     let cmd na nn va vn set in
@@ -274,16 +274,16 @@ word __cmd_env_add
     end
 end
 
-#cmd_env [*, cmd, name_addr, name_len, value_addr | value_len] -> [* | cmd]
+#cmd_env [*, cmd:ptr, name_addr:ptr, name_len:int, value_addr:ptr | value_len:int] -> [* | cmd:ptr]
 # Sets an environment variable for the command (its other variables are
 # the program's).
 word cmd_env 1 __cmd_env_add end
 
-#cmd_unset_env [*, cmd, name_addr | name_len] -> [* | cmd]
+#cmd_unset_env [*, cmd:ptr, name_addr:ptr | name_len:int] -> [* | cmd:ptr]
 # Removes an environment variable from the command's environment.
 word cmd_unset_env 0 0 0 __cmd_env_add end
 
-#__cmd_set_field [*, cmd, offset, addr | len] -> [* | cmd]
+#__cmd_set_field [*, cmd:ptr, offset:int, addr:ptr | len:int] -> [* | cmd:ptr]
 # Replaces the strbuf at cmd + offset with a NUL-terminated copy of the
 # bytes.
 word __cmd_set_field
@@ -296,17 +296,17 @@ word __cmd_set_field
     end
 end
 
-#cmd_cwd [*, cmd, dir_addr | dir_len] -> [* | cmd]
+#cmd_cwd [*, cmd:ptr, dir_addr:ptr | dir_len:int] -> [* | cmd:ptr]
 # Runs the command in the directory (the child exits with 127 when it
 # cannot change to it).
 word cmd_cwd 32 -rot __cmd_set_field end
 
-#cmd_stdin [*, cmd, addr | len] -> [* | cmd]
+#cmd_stdin [*, cmd:ptr, addr:ptr | len:int] -> [* | cmd:ptr]
 # Gives the command the bytes as its stdin (a copy, in an anonymous
 # file), when no pipe is asked for its stdin.
 word cmd_stdin 40 -rot __cmd_set_field end
 
-#cmd_timeout [*, cmd | ms] -> [* | cmd]
+#cmd_timeout [*, cmd:ptr | ms:int] -> [* | cmd:ptr]
 # A time limit for cmd_run, cmd_output and cmd_capture: a command still
 # running after ms milliseconds is killed (SIGKILL) and its code is -110
 # (ETIMEDOUT).  0 means no limit.
@@ -314,7 +314,7 @@ word cmd_timeout
     0 max over 48 + swap !
 end
 
-#cmd_group [* | cmd] -> [* | cmd]
+#cmd_group [* | cmd:ptr] -> [* | cmd:ptr]
 # Runs the command in a process group of its own (its pid is the group's
 # id), so that a time limit, or kill_tree, ends the command's whole tree
 # of processes and not only the command.
@@ -322,13 +322,13 @@ word cmd_group
     dup 56 + 1 !
 end
 
-#cmd_tied [* | cmd] -> [* | cmd]
+#cmd_tied [* | cmd:ptr] -> [* | cmd:ptr]
 # Ties the command's life to the program's: it is killed (SIGKILL) when
 # the thread that starts it ends, however that ends (killed too).  Not the
 # processes the command starts.
 word cmd_tied dup 64 + 1 ! end
 
-#_cmd_argv [* | cmd] -> [* | argv]
+#_cmd_argv [* | cmd:ptr] -> [* | argv:ptr]
 # A NULL-terminated array pointing to the command's strings (free it with
 # hfree).
 word _cmd_argv
@@ -345,7 +345,7 @@ word _cmd_argv
     end
 end
 
-#__cmd_runnable? [* | cpath] -> [* | flag]
+#__cmd_runnable? [* | cpath:ptr] -> [* | flag:flag]
 # 1 when the C string names an executable regular file (not a directory).
 word __cmd_runnable?
     dup 1 syscall.access 0 == if
@@ -359,7 +359,7 @@ word __cmd_runnable?
     end
 end
 
-#which [*, name_addr | name_len] -> [*, path_addr, path_len | ok]
+#which [*, name_addr:ptr | name_len:int] -> [*, path_addr:ptr, path_len:int | ok:flag]
 # Where the shell would find the program: the first directory of PATH
 # (or /usr/local/bin:/usr/bin:/bin without one) holding an executable
 # regular file of that name, as a new string (free it with str_free); ok
@@ -400,7 +400,7 @@ word which
     end
 end
 
-#_cmd_path [* | cmd] -> [* | path]
+#_cmd_path [* | cmd:ptr] -> [* | path:ptr]
 # The program to run, as a new C string (free it with hfree): the name
 # itself when it has a '/', else what which finds; 0 when it finds none.
 word _cmd_path
@@ -413,14 +413,14 @@ word _cmd_path
     end
 end
 
-#__cmd_name_len [* | cstr] -> [* | n]
+#__cmd_name_len [* | cstr:ptr] -> [* | n:int]
 # The length of the name in NAME=value (or of all of a C string without
 # '=').
 word __cmd_name_len
     dup dup strlen 61 index_of_byte dup 0 < if drop strlen else nip end
 end
 
-#__cmd_changed? [*, cmd, cstr | from] -> [* | flag]
+#__cmd_changed? [*, cmd:ptr, cstr:ptr | from:int] -> [* | flag:flag]
 # 1 when an environment change, from index `from` on, names the variable
 # of the C string cstr (NAME=value or NAME).
 word __cmd_changed?
@@ -442,7 +442,7 @@ word __cmd_changed?
     end
 end
 
-#_cmd_envp [* | cmd] -> [* | envp]
+#_cmd_envp [* | cmd:ptr] -> [* | envp:ptr]
 # The environment for the command: the program's, or with the changes a
 # new NULL-terminated array (free it with hfree when it is not envp).
 word _cmd_envp
@@ -479,7 +479,7 @@ word _cmd_envp
     end
 end
 
-#__cmd_stdin_fd [* | cmd] -> [*, fd | res]
+#__cmd_stdin_fd [* | cmd:ptr] -> [*, fd:Fd | res:int]
 # An anonymous file holding the command's stdin text, read from its
 # start (fd -1 without a text) and 0, or -1 and a negative errno.
 word __cmd_stdin_fd
@@ -495,7 +495,7 @@ word __cmd_stdin_fd
     end
 end
 
-#_cmd_child [* | cmd] -> [*]
+#_cmd_child [* | cmd:ptr] -> [*]
 # In the child, before execve: no signal blocked, as execve keeps the
 # mask (the program may have some blocked, evloop.sl's ev_signal does,
 # and a command that knows nothing of it could not be ended by a SIGTERM);
@@ -509,12 +509,12 @@ word _cmd_child
     else drop end
 end
 
-#_cmd_fork [* | cmd] -> [* | pid]
+#_cmd_fork [* | cmd:ptr] -> [* | pid:int]
 # fork for a command; a tied one's cell keeps this process's pid for
 # _cmd_child.
 word _cmd_fork 64 + dup @ if getpid ! else drop end fork end
 
-#_cmd_fork3 [*, cmd, in_fd, out_fd | err_fd] -> [* | pid]
+#_cmd_fork3 [*, cmd:ptr, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [* | pid:int]
 # Starts the command: in the child, in_fd, out_fd and err_fd (when not -1)
 # become its stdin, stdout and stderr (the command's stdin text, when it
 # has one, for an in_fd of -1).  The child's pid, or a negative errno.
@@ -549,13 +549,13 @@ word _cmd_fork3
     end
 end
 
-#_cmd_deadline [* | cmd] -> [* | deadline]
+#_cmd_deadline [* | cmd:ptr] -> [* | deadline:int]
 # When the command's time is up (monotonic_ns), 0 without a limit.
 word _cmd_deadline
     48 + @ dup if 1000000 * monotonic_ns + end
 end
 
-#__cmd_kill [*, cmd | pid] -> [*]
+#__cmd_kill [*, cmd:ptr | pid:int] -> [*]
 # Kills the child with SIGKILL, and its whole process group when the
 # command has one.
 word __cmd_kill
@@ -563,20 +563,20 @@ word __cmd_kill
     9 syscall.kill drop
 end
 
-#__cmd_kill_wait [*, cmd | pid] -> [*]
+#__cmd_kill_wait [*, cmd:ptr | pid:int] -> [*]
 # Kills the child (and its group) and collects it.
 word __cmd_kill_wait
     dup >r __cmd_kill r> 0 waitpid ignore ignore
 end
 
-#__cmd_code [* | status] -> [* | code]
+#__cmd_code [* | status:int] -> [* | code:int]
 # An exit code for the wait status; the negative values (a time limit, an
 # errno) stay.
 word __cmd_code
     dup 0 >= if exit_code end
 end
 
-#__cmd_wait_status [*, cmd, pid | deadline] -> [* | status]
+#__cmd_wait_status [*, cmd:ptr, pid:int | deadline:int] -> [* | status:int]
 # Waits for the child: its wait status; past the deadline (when not 0) it
 # is killed (with its group, when the command has one) and the status is
 # -110; a negative errno when the wait fails.
@@ -597,11 +597,11 @@ word __cmd_wait_status
     end
 end
 
-#__cmd_wait [*, cmd, pid | deadline] -> [* | code]
+#__cmd_wait [*, cmd:ptr, pid:int | deadline:int] -> [* | code:int]
 # __cmd_wait_status as an exit code.
 word __cmd_wait __cmd_wait_status __cmd_code end
 
-#__cmd_reap [*, cmd, pid, dl | res] -> [* | status]
+#__cmd_reap [*, cmd:ptr, pid:int, dl:int | res:int] -> [* | status:int]
 # Ends a command whose output was read with the result res (_cmd_read):
 # its wait status (as __cmd_wait_status gives it), or for a failed read
 # (res negative) the command is killed and res is the status.
@@ -612,7 +612,7 @@ word __cmd_reap
     drop __cmd_wait_status
 end
 
-#_cmd_read [*, fd | deadline] -> [*, addr, len | res]
+#_cmd_read [*, fd:Fd | deadline:int] -> [*, addr:ptr, len:int | res:int]
 # Reads the descriptor to its end, or until the deadline (when not 0), as
 # a new string.  res is 0 when the input ended (or the deadline passed),
 # or the negative errno of a poll or a read that failed (what was read is
@@ -644,17 +644,17 @@ word _cmd_read
     end
 end
 
-#__cmd_fork [*, cmd, in_fd | out_fd] -> [* | pid]
+#__cmd_fork [*, cmd:ptr, in_fd:Fd | out_fd:Fd] -> [* | pid:int]
 # _cmd_fork3 keeping the program's stderr.
 word __cmd_fork -1 _cmd_fork3 end
 
-#cmd_spawn [* | cmd] -> [* | pid]
+#cmd_spawn [* | cmd:ptr] -> [* | pid:int]
 # Starts the command with the program's stdin and stdout: its pid (wait
 # for it with wait_code), or a negative errno.
 word cmd_spawn -1 -1 __cmd_fork end
 must-use
 
-#cmd_spawn_fds [*, cmd, in_fd, out_fd | err_fd] -> [* | pid]
+#cmd_spawn_fds [*, cmd:ptr, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [* | pid:int]
 # Starts the command with the descriptors as its stdin, stdout and stderr
 # (-1 for the program's own; the command's stdin text, when it has one,
 # for an in_fd of -1): its pid (wait for it with wait_code or waitpid),
@@ -662,7 +662,7 @@ must-use
 word cmd_spawn_fds _cmd_fork3 end
 must-use
 
-#cmd_run [* | cmd] -> [* | code]
+#cmd_run [* | cmd:ptr] -> [* | code:int]
 # Runs the command and waits for it: its exit code (-110 when its time
 # limit ran out).
 word cmd_run
@@ -671,7 +671,7 @@ word cmd_run
     swap __cmd_wait
 end
 
-#cmd_wait_status [*, cmd | pid] -> [* | status]
+#cmd_wait_status [*, cmd:ptr | pid:int] -> [* | status:int]
 # Waits for a command started with cmd_spawn_fds (or cmd_spawn) within its
 # time limit (counted from now): the wait status (wifsignaled, wtermsig
 # and wexitstatus read it); past the limit the command is killed, with its
@@ -682,7 +682,7 @@ word cmd_wait_status
 end
 must-use
 
-#cmd_exec [* | cmd] -> [* | err]
+#cmd_exec [* | cmd:ptr] -> [* | err:int]
 # Replaces the program with the command, in its directory and with its
 # environment (its stdin text and time limit are not used): returns only
 # when it cannot, with a negative errno (-2 when the program is not
@@ -705,7 +705,7 @@ word cmd_exec
 end
 must-use
 
-#cmd_spawn_pipes [* | cmd] -> [*, pid, stdin_fd | stdout_fd]
+#cmd_spawn_pipes [* | cmd:ptr] -> [*, pid:int, stdin_fd:Fd | stdout_fd:Fd]
 # Starts the command with pipes as its stdin and stdout: write its input
 # to stdin_fd (close it to end the input), read its output from stdout_fd,
 # then close it and wait for pid.  On failure pid is a negative errno and
@@ -731,7 +731,7 @@ word cmd_spawn_pipes
 end
 must-use
 
-#cmd_output [* | cmd] -> [*, addr, len | code]
+#cmd_output [* | cmd:ptr] -> [*, addr:ptr, len:int | code:int]
 # Runs the command with its stdout captured: the output as a new string
 # (free it with str_free) and the exit code.  On failure the string is
 # empty and the code a negative errno.
@@ -758,7 +758,7 @@ word cmd_output
 end
 must-use
 
-#cmd_capture [* | cmd] -> [*, out_addr, out_len, err_addr, err_len | code]
+#cmd_capture [* | cmd:ptr] -> [*, out_addr:ptr, out_len:int, err_addr:ptr, err_len:int | code:int]
 # Runs the command with its stdout and its stderr captured: each as a new
 # string (free them with str_free) and the exit code.  On failure both
 # strings are empty and the code a negative errno.  The stderr goes to an
@@ -800,19 +800,19 @@ word cmd_capture
 end
 must-use
 
-#__shell_cmd [*, addr | len] -> [* | cmd]
+#__shell_cmd [*, addr:ptr | len:int] -> [* | cmd:ptr]
 # The command /bin/sh -c TEXT.
 word __shell_cmd
     "/bin/sh" cmd_new "-c" cmd_arg -rot cmd_arg
 end
 
-#run_shell [*, cmd_addr | cmd_len] -> [* | code]
+#run_shell [*, cmd_addr:ptr | cmd_len:int] -> [* | code:int]
 # Runs a shell command line (/bin/sh -c) and gives its exit code.
 word run_shell
     __shell_cmd dup cmd_run swap cmd_free
 end
 
-#shell_output [*, cmd_addr | cmd_len] -> [*, addr, len | code]
+#shell_output [*, cmd_addr:ptr | cmd_len:int] -> [*, addr:ptr, len:int | code:int]
 # Runs a shell command line with its stdout captured, as cmd_output.
 word shell_output
     __shell_cmd dup cmd_output
@@ -826,23 +826,23 @@ end
 #  Signals
 # ---------------------------------------------------------------------------
 
-#kill [*, pid | sig] -> [* | res]
+#kill [*, pid:int | sig:int] -> [* | res:int]
 # Sends a signal to a process: 0 or a negative errno.
 word kill syscall.kill end
 must-use
 
-#kill_tree [*, pid | sig] -> [* | res]
+#kill_tree [*, pid:int | sig:int] -> [* | res:int]
 # Sends a signal to the process group whose id is pid (the pid of a
 # command started with cmd_group): every process of its tree, unless some
 # left the group.  0 or a negative errno.
 word kill_tree swap 0 swap - swap kill end
 must-use
 
-#raise [* | sig] -> [* | res]
+#raise [* | sig:int] -> [* | res:int]
 # Sends a signal to this process.
 word raise getpid swap kill end
 
-#__sig_restorer [*] -> [* | addr]
+#__sig_restorer [*] -> [* | addr:ptr]
 # The code a signal handler returns to: the rt_sigreturn system call.
 :asm __sig_restorer {
     lea rax, [rel .restore]
@@ -856,12 +856,12 @@ word raise getpid swap kill end
 }
 ;
 
-#__sig_action [*, sig | handler] -> [* | res]
+#__sig_action [*, sig:int | handler] -> [* | res:int]
 # rt_sigaction with the handler (or SIG_DFL 0 / SIG_IGN 1), SA_RESTART,
 # and nothing blocked.
 word __sig_action 0 _sig_action_flags end
 
-#_sig_action_flags [*, sig, handler | flags] -> [* | res]
+#_sig_action_flags [*, sig:int, handler | flags:int] -> [* | res:int]
 # __sig_action with more flags (SA_ONSTACK).
 word _sig_action_flags
     __proc_scratch 24 +
@@ -874,20 +874,20 @@ word _sig_action_flags
     end
 end
 
-#signal_handle [*, sig | handler] -> [* | res]
+#signal_handle [*, sig:int | handler:ptr] -> [* | res:int]
 # Runs handler, a C function pointer, when the signal arrives: an L2 word
 # declared with `callback void NAME(int sig)`, passed as NAME.cb.
 # Interrupted system calls are restarted.  0 or a negative errno.
 word signal_handle __sig_action end
 must-use
 
-#signal_handle_onstack [*, sig | handler] -> [* | res]
+#signal_handle_onstack [*, sig:int | handler:ptr] -> [* | res:int]
 # signal_handle, the handler run on the thread's alternate signal stack
 # (signal_stack) when it has one: so it runs also when the signal is the
 # native stack's overflow.
 word signal_handle_onstack 134217728 _sig_action_flags end
 
-#signal_stack [*] -> [* | res]
+#signal_stack [*] -> [* | res:int]
 # Gives the calling thread an alternate signal stack of 64 KiB unless it
 # has one (threads.sl's threads do; a crash handler's), for the handlers
 # signal_handle_onstack installs.  0 or a negative errno.
@@ -905,12 +905,12 @@ word signal_stack
 end
 must-use
 
-#signal_ignore [* | sig] -> [* | res]
+#signal_ignore [* | sig:int] -> [* | res:int]
 # Makes the process ignore the signal (SIG_IGN): 0 or a negative errno.
 word signal_ignore 1 __sig_action end
 must-use
 
-#signal_default [* | sig] -> [* | res]
+#signal_default [* | sig:int] -> [* | res:int]
 # Restores the default action.
 word signal_default 0 __sig_action end
 
@@ -918,7 +918,7 @@ word signal_default 0 __sig_action end
 #  Quoting for the shell
 # ---------------------------------------------------------------------------
 
-#__shell_safe? [* | byte] -> [* | flag]
+#__shell_safe? [* | byte:byte] -> [* | flag:flag]
 # 1 for a byte a shell word can hold unquoted: letters, digits and
 # @ % + = : , . / - _
 word __shell_safe?
@@ -929,7 +929,7 @@ word __shell_safe?
     over 45 == or swap 95 == or
 end
 
-#strbuf_append_shell_quoted [*, sb, addr | len] -> [* | sb]
+#strbuf_append_shell_quoted [*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 # Appends the string as one word for /bin/sh: as it is when every byte is
 # safe unquoted (and it is not empty), else in single quotes, each ' as
 # '\''.
@@ -950,7 +950,7 @@ word strbuf_append_shell_quoted
     end
 end
 
-#shell_quote [*, addr | len] -> [*, addr | len]
+#shell_quote [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The string as one word for /bin/sh (see strbuf_append_shell_quoted), a
 # new string (free it with str_free).
 word shell_quote

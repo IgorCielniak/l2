@@ -85,7 +85,7 @@ test "diagnostics as records, the artifact and the times"
         c compilation-warnings 2 assert=
         c compilation-errors 0 assert=
         c diag-lines
-        "warning warning-idiom w.sl:3:13 3 0 0 `dup drop` does nothing\nwarning warning-unused w.sl:3:1 4 0 0 'unused' is never used\n"
+        "warning warning-unused w.sl:3:1 4 0 0 'unused' is never used\nwarning warning-idiom w.sl:3:13 3 0 0 `dup drop` does nothing\n"
         assert-str=
         c 0 compilation-diagnostic diagnostic-path "w.sl" scratch-path assert-str=
         c compilation-log "" assert-str=
@@ -216,6 +216,173 @@ test "compilation-run-all: one at a time, the same output"
     code 0 assert=
     out "failed 2\n0 slow 2500 from slow\n0 fast 2500 from fast\n1 bad 2500 from bad\n2  0 \n" assert-str=
     err "from slow" index_of err "from fast" index_of assert<
+end
+
+#jobs-prog [*] -> [*]
+# Writes and builds jobs, which runs waitc on the outputs its arguments
+# name (those with no -; the last from source text), as many at once as
+# its -j N says, and prints the number that failed.
+word jobs-prog
+    "jobs.sl" "import stdlib.sl
+import build.sl
+word main
+    8 da_new
+    let list in
+        argc 1 - for i in
+            i 1 + arg
+            let a n in
+                a c@ '-' == if else
+                    compilation-new \"./waitc\" compilation-compiler a n compilation-output
+                    \"word x 1 end\" compilation-add-source
+                    0 compilation-opt list swap da_push list!
+                end
+            end
+        end
+        list build-jobs compilation-run-all \"failed \" write_buf puti cr
+        list da_len for i in list i da_get compilation-free end
+    end
+    0
+end
+" write-scratch 2drop
+    "jobs.sl --no-cache -o jobs" comp ok
+end
+
+#wait-compiler [*, body | body_len] -> [*]
+# Writes waitc, a stand-in compiler: the shell text run with the output's
+# name (-o) in $out and the source file's in $src.
+word wait-compiler
+    "#!/bin/sh
+out=; src=
+while [ $# -gt 0 ]; do
+    case \"$1\" in -o) out=$2; shift;; --time-report*|--diagnostics-format) shift;; -*) ;; *) src=$1;; esac
+    shift
+done
+" 2swap str_cat "\n" str_cat
+    let a n in "waitc" a n write-scratch 493 chmod ignore end
+end
+
+#most-at-once [*] -> [* | n]
+# From waitc's log (a + when one starts, a - when it ends): the most that
+# ran at once.
+word most-at-once
+    0 0 "log" read-scratch
+    let now most a n in
+        n for i in
+            a i + c@ dup '+' == if now 1 + now! end '-' == if now 1 - now! end
+            now most max most!
+        end
+        most
+    end
+end
+
+test "compilation-run-all: as many at once as the memory has room for"
+    "printf + >> log; sleep 0.2; printf - >> log" wait-compiler
+    jobs-prog
+    # (256 MB counted for each: two in 600 MB, one when there is no room;
+    # -j N is taken as it is)
+    "L2_BUILD_MEMORY" "600" "" 2 build-cpus min
+    "L2_BUILD_MEMORY" "1" "" 1
+    "L2_BUILD_MEMORY" "1" "-j3" 3
+    3 for
+        let k kn v vn j jn want in
+            "log" "" write-scratch 2drop
+            "jobs" prog j jn args "a b c d e" args k kn v vn cmd_env run
+            code 0 assert=
+            out "failed 0\n" assert-str=
+            most-at-once want assert=
+        end
+    end
+end
+
+#gone? [*, file | file_len] -> [* | flag]
+# The process whose id the scratch file holds has ended (or is a zombie).
+word gone?
+    read-scratch trim
+    let a n in
+        "/proc/" a n str_cat "/stat" str_cat file_read
+        let s sn there in
+            there not if 1 ret end
+            s sn ") Z" contains?
+        end
+    end
+end
+
+#wait-for [*, files | files_len] -> [* | ok]
+# Waits until the scratch files (names split at spaces) are there and not
+# empty, 10 s at most.
+word wait-for
+    split_ws
+    let sl in
+        1000 for
+            1 sl strlist_len for i in sl i strlist_get scratch-path file_size 0 > and end
+            if 1 ret end
+            10 sleep_ms
+        end
+        0
+    end
+end
+
+#wait-gone [*, files | files_len] -> [*]
+# Each file's process ends (2 s at most), else the test fails.
+word wait-gone
+    split_ws
+    let sl in
+        sl strlist_len for i in
+            200 for sl i strlist_get gone? if break end 10 sleep_ms end
+            sl i strlist_get gone? not if "still running: " sl i strlist_get str_cat fail-test end
+        end
+    end
+end
+
+test-each "compilation-run-all: a signal ends all it started" ( SIGINT ) ( SIGTERM ) ( SIGHUP )
+    # (only the script gets the signal; each compiler has a child of its own)
+    "echo $src > $out.src; sleep 60 & echo $! > $out.child; echo $$ > $out.pid; wait" wait-compiler
+    jobs-prog
+    let sig in
+        # (a run started with & ignores SIGINT, and its children with it)
+        sig signal_default 0 assert=
+        "jobs" prog "-j2 a b c" args cmd_spawn
+        let pid in
+            "a.pid b.pid" wait-for assert-true
+            pid sig kill 0 assert=
+            pid 0 waitpid nip
+            let st in
+                st wifsignaled assert-true
+                st wtermsig sig assert=
+            end
+        end
+    end
+    "a.pid a.child b.pid b.child" wait-gone
+    "c.pid" scratch-path exists? assert-false
+    "a.src" read-scratch trim exists? assert-false
+end
+
+test "compilation-run-all: a second signal kills what the first did not end"
+    "trap '' INT; echo $$ > $out.pid; while :; do sleep 0.05; done" wait-compiler
+    jobs-prog
+    SIGINT signal_default 0 assert=
+    "jobs" prog "-j2 a b" args cmd_spawn
+    let pid in
+        "a.pid b.pid" wait-for assert-true
+        pid SIGINT kill 0 assert=
+        200 sleep_ms
+        "a.pid" gone? assert-false
+        pid SIGINT kill 0 assert=
+        pid 0 waitpid nip wtermsig SIGINT assert=
+    end
+    "a.pid b.pid" wait-gone
+end
+
+test "the compilers end with a script that is killed"
+    "echo $$ > $out.pid; while :; do sleep 0.05; done" wait-compiler
+    jobs-prog
+    "jobs" prog "-j2 a b" args cmd_spawn
+    let pid in
+        "a.pid b.pid" wait-for assert-true
+        pid SIGKILL kill 0 assert=
+        pid 0 waitpid 2drop
+    end
+    "a.pid b.pid" wait-gone
 end
 
 #sl-of [*, text | text_len] -> [* | sl]

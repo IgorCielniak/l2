@@ -394,11 +394,11 @@ end
 #c-result [*, c, status, stage, stagen, msg, msgn, det | detn] -> [*]
 # Records the case's result (detn -1: no details).
 word c-result
-    let c st sg sgn m mn d dn in
-        c st Case.status!
-        c sg Case.stage! c sgn Case.stage_len!
-        c m Case.msg! c mn Case.msg_len!
-        c d Case.det! c dn Case.det_len!
+    let c:Case st sg sgn m mn d dn in
+        st c.status!
+        sg c.stage! sgn c.stage_len!
+        m c.msg! mn c.msg_len!
+        d c.det! dn c.det_len!
     end
 end
 
@@ -463,7 +463,7 @@ end
 #meta-fail [*, c, msg | msgn] -> [*]
 # Marks the metadata wrong.
 word meta-fail
-    let c m mn in c m Case.merr! c mn Case.merr_len! end
+    let c:Case m mn in m c.merr! mn c.merr_len! end
 end
 
 #meta-str [*, c, node, key, keyn | strip] -> [*, addr, len | present]
@@ -517,14 +517,14 @@ end
 #read-meta-env [*, c | node] -> [*]
 # The "env" member: NAME value pairs in the case's env list.
 word read-meta-env
-    let c e in
+    let c:Case e in
         e json_type JSON_OBJECT != if
             c "env must be an object of key/value pairs" meta-fail ret
         end
         e json_len for
             e json_len r@ -
             let i in
-                c Case.env@ e i json_key_at str_copy strlist_push
+                c.env@ e i json_key_at str_copy strlist_push
                 e i json_at dup json_type JSON_INT == if
                     json_int int>s
                 else
@@ -546,7 +546,7 @@ end
 # named without its =VALUE is it with any); "--leak-check" is this program's
 # option of that name.
 word read-meta-skip-flags
-    let c e in
+    let c:Case e in
         e json_type JSON_OBJECT != if
             c "skip_flags must be an object of option/reason pairs" meta-fail ret
         end
@@ -563,7 +563,7 @@ word read-meta-skip-flags
                         end
                     end
                     if
-                        c 1 Case.skip!
+                        1 c.skip!
                         e i json_at json_str str_copy c swap Case.skipwhy_len! c swap Case.skipwhy!
                     end
                 end
@@ -575,9 +575,9 @@ end
 #read-meta [* | c] -> [*]
 # Sets the case's configuration from its .meta.json (TestCaseConfig).
 word read-meta
-    let c in
-        c -1 Case.stdin_len! c -1 Case.ctrm! c -1 Case.tmo!
-        c -1 Case.outre_len! c -1 Case.errre_len! c -1 Case.cre_len!
+    let c:Case in
+        -1 c.stdin_len! -1 c.ctrm! -1 c.tmo!
+        -1 c.outre_len! -1 c.errre_len! -1 c.cre_len!
         c strlist_new Case.env! c strlist_new Case.requires!
         c strlist_new Case.libs! c strlist_new Case.cargs! c strlist_new Case.events!
         c ".meta.json" c-file slurp not if 2drop ret end
@@ -898,11 +898,11 @@ end
 word new-case
     let s sn in
         Case.size alloc dup Case.size memzero
-        let c in
-            c s Case.src! c sn Case.src_len!
+        let c:Case in
+            s c.src! sn c.src_len!
             c read-meta
             s sn g_docdir @ g_docdirn @ under? c swap Case.doc!
-            c Case.doc@ if
+            c.doc@ if
                 "docs/" s sn stem str_cat
             else
                 s sn g_root @ g_rootn @ under? if
@@ -911,17 +911,17 @@ word new-case
                 2dup ".sl" ends_with? if 3 - end str_copy
             end
             c swap Case.name_len! c swap Case.name!
-            s sn g_examples @ g_examplesn @ under? c Case.doc@ or c swap Case.example!
-            c Case.example@ if
+            s sn g_examples @ g_examplesn @ under? c.doc@ or c swap Case.example!
+            c.example@ if
                 c run-example? not if
-                    c 1 Case.conly!
-                    0 c Case.cargs@ strlist_len for
-                        c Case.cargs@ c Case.cargs@ strlist_len r@ - strlist_get "--check" streq if drop 1 end
+                    1 c.conly!
+                    0 c.cargs@ strlist_len for
+                        c.cargs@ c.cargs@ strlist_len r@ - strlist_get "--check" streq if drop 1 end
                     end
-                    not if c Case.cargs@ "--check" strlist_push c swap Case.cargs! end
+                    not if c.cargs@ "--check" strlist_push c swap Case.cargs! end
                 else
                     c ".expected" c-file exists not c ".stderr" c-file exists not and
-                    c Case.outre_len@ 0 < and c Case.errre_len@ 0 < and if c 1 Case.smoke! end
+                    c.outre_len@ 0 < and c.errre_len@ 0 < and if 1 c.smoke! end
                 end
             end
             c
@@ -1286,10 +1286,10 @@ end
 # _format_process_output: the outputs, stripped, under "stdout:" and
 # "stderr:", or "(no output)".
 word format-proc
-    let p in
+    let p:Proc in
         256 strbuf_new
-        p Proc.out_len@ if "stdout:\n" strbuf_append p p-out trim strbuf_append end
-        p Proc.err_len@ if
+        p.out_len@ if "stdout:\n" strbuf_append p p-out trim strbuf_append end
+        p.err_len@ if
             dup strbuf_len if "\n\n" strbuf_append end
             "stderr:\n" strbuf_append p p-err trim strbuf_append
         end
@@ -1821,20 +1821,20 @@ end
 
 #script-mode? [* | c] -> [* | flag]
 word script-mode?
-    let c in
+    let c:Case in
         g_script @ not if 0 ret end
-        c Case.ext_len@ 0 != c Case.ctrm@ 0 == or if 0 ret end
-        c Case.xcerr@ c Case.conly@ or not
+        c.ext_len@ 0 != c.ctrm@ 0 == or if 0 ret end
+        c.xcerr@ c.conly@ or not
     end
 end
 
 #ctrm? [* | c] -> [* | flag]
 # Whether the case's main runs at compile time under --ct-run-main.
 word ctrm?
-    let c in
-        c Case.ctrm@ 0 >= if g_ctrm @ c Case.ctrm@ and ret end
+    let c:Case in
+        c.ctrm@ 0 >= if g_ctrm @ c.ctrm@ and ret end
         g_ctrm @ not if 0 ret end
-        c Case.xcerr@ not
+        c.xcerr@ not
     end
 end
 
@@ -1877,11 +1877,11 @@ end
 
 #leak-mode? [* | c] -> [* | flag]
 word leak-mode?
-    let c in
+    let c:Case in
         g_leak @ not if 0 ret end
-        c Case.ext_len@ 0 != c Case.ctrm@ 0 == or if 0 ret end
-        c Case.conly@ c Case.xcerr@ or if 0 ret end
-        c Case.xexit@ 0 != if 0 ret end
+        c.ext_len@ 0 != c.ctrm@ 0 == or if 0 ret end
+        c.conly@ c.xcerr@ or if 0 ret end
+        c.xexit@ 0 != if 0 ret end
         c runtime-args strlist_len 0 ==
     end
 end
@@ -1897,12 +1897,12 @@ end
 # The environment of the case's commands: this program's, the case's
 # "env".
 word case-env
-    let c in
+    let c:Case in
         g_base_env @
-        c Case.env@ strlist_len 2 / for
-            c Case.env@ strlist_len 2 / r@ - 2 *
+        c.env@ strlist_len 2 / for
+            c.env@ strlist_len 2 / r@ - 2 *
             let i in
-                c Case.env@ i strlist_get c Case.env@ i 1 + strlist_get env-set
+                c.env@ i strlist_get c.env@ i 1 + strlist_get env-set
             end
         end
     end
@@ -1932,8 +1932,8 @@ end
 #collect-output [* | p] -> [*, addr | len]
 # _collect_compile_output: stdout, then stderr on a line of its own.
 word collect-output
-    let p in
-        p p-out p Proc.err_len@ if
+    let p:Proc in
+        p p-out p.err_len@ if
             dup 0 > if 2dup + 1 - c@ 10 != if "\n" str_cat end end
             p p-err str_cat
         end
@@ -1979,34 +1979,34 @@ end
 #compile [*, c, libs, src | srcn] -> [* | proc]
 # Runs the compiler on the case (_compile).
 word compile
-    let c libs s sn in
+    let c:Case libs s sn in
         strlist_new g_compiler @ g_compilern @ strlist_push
         # (a case compiled with --check builds nothing: no output path)
         s sn strlist_push
-        c Case.cargs@ "--check" strlist_index_of 0 < if "-o" strlist_push c c-binary strlist_push end
+        c.cargs@ "--check" strlist_index_of 0 < if "-o" strlist_push c c-binary strlist_push end
         "--no-cache" strlist_push
         g_build_default @ not if "--temp-dir" strlist_push g_build @ g_buildn @ strlist_push end
-        c Case.libs@ strlist_len for
-            c Case.libs@ c Case.libs@ strlist_len r@ - strlist_get
+        c.libs@ strlist_len for
+            c.libs@ c.libs@ strlist_len r@ - strlist_get
             let l ln in
                 # (libl2 named by its path is the library the use_l2 cases link,
                 # which comes with the use_l2 ones)
-                l ln "build/libl2.a" streq l ln "build/libl2eval.a" streq or c Case.usel2@ and
+                l ln "build/libl2.a" streq l ln "build/libl2eval.a" streq or c.usel2@ and
                 not if "-l" strlist_push l ln strlist_push end
             end
         end
         libs strlist_len for
             "-l" strlist_push libs libs strlist_len r@ - strlist_get strlist_push
         end
-        c Case.cargs@ strs-push
+        c.cargs@ strs-push
         c flags-push
-        c Case.events@ strlist_len if
+        c.events@ strlist_len if
             "--events-stream" strlist_push
             g_build @ g_buildn @ c c-stub ".events.jsonl" str_cat path_join strlist_push
         end
         c leak-mode? if "--leak-check" strlist_push else
             c script-mode? if "--ct-run-main" strlist_push "--no-artifact" strlist_push else
-                c ctrm? c Case.conly@ not and if "--ct-run-main" strlist_push end
+                c ctrm? c.conly@ not and if "--ct-run-main" strlist_push end
             end
         end
         c ct-mode?
@@ -2086,8 +2086,8 @@ end
 # library --libl2 chose): the libraries to link; ok 0 when that failed (the
 # note says why).
 word native-libs
-    let c in
-        c Case.usel2@ if
+    let c:Case in
+        c.usel2@ if
             libl2-path
             2dup exists not if
                 "l2 library missing after build: " 2swap str_cat 0 -1 check 0 0 ret
@@ -2124,8 +2124,8 @@ end
 # _compile_doc_example_fallback: a documentation example of top-level code
 # compiled again as the body of a word, or 0.
 word doc-fallback
-    let c p libs in
-        c Case.doc@ not if 0 ret end
+    let c:Case p libs in
+        c.doc@ not if 0 ret end
         p p-err "\n" p p-out s+3 "top-level literals or word references are not supported yet" contains? not if 0 ret end
         c c-src slurp drop lines strlist_new 256 strbuf_new
         with ls imps body in
@@ -2161,8 +2161,8 @@ end
 #events-error [* | c] -> [*, addr, len | failed]
 # _check_expected_events: which expected events the event stream lacks.
 word events-error
-    let c in
-        c Case.events@ strlist_len 0 == if 0 0 0 ret end
+    let c:Case in
+        c.events@ strlist_len 0 == if 0 0 0 ret end
         g_build @ g_buildn @ c c-stub ".events.jsonl" str_cat path_join
         2dup slurp not if
             2drop "event stream was not written: [Errno 2] No such file or directory: '" 2swap "'" s+3 1 ret
@@ -2185,8 +2185,8 @@ word events-error
             bad @ if "event stream contains invalid JSON: " json_error str_cat 1 ret end
             strlist_new
             with missing in
-                c Case.events@ strlist_len for
-                    c Case.events@ c Case.events@ strlist_len r@ - strlist_get
+                c.events@ strlist_len for
+                    c.events@ c.events@ strlist_len r@ - strlist_get
                     let e en in
                         0 types @ strlist_len for
                             types @ types @ strlist_len r@ - strlist_get e en streq if drop 1 end
@@ -2204,8 +2204,8 @@ end
 #run-external [* | c] -> [*, proc | ok]
 # Builds the C caller of the case's library and runs it (_run_external_caller).
 word run-external
-    let c in
-        c Case.ext@ c Case.ext_len@
+    let c:Case in
+        c.ext@ c.ext_len@
         over c@ '/' != if c c-src path_dir 2swap path_join end
         2dup exists not if "external caller not found: " 2swap str_cat 0 -1 check 0 0 ret end
         find-cc not if 2drop 2drop "no C compiler found (expected one of: cc, gcc, clang)" 0 -1 check 0 0 ret end
@@ -2287,12 +2287,12 @@ end
 #expected-compile-failure [*, c | proc] -> [*]
 # _handle_expected_compile_failure.
 word expected-compile-failure
-    let c p in
-        p Proc.code@ 0 == if
+    let c p:Proc in
+        p.code@ 0 == if
             c "compile" "expected compilation to fail" p format-proc fail ret
         end
         c "compile" c ".compile.expected" c-file
-        p Proc.err_len@ if p p-err else p p-out end 1 0 compare
+        p.err_len@ if p p-err else p p-out end 1 0 compare
         dup Status.failed == if drop c "compile" fail-check ret end
         Status.updated == if c Status.updated "compile" g_note @ g_noten @ 0 -1 c-result ret end
         c Status.passed "compile" "expected failure observed" 0 -1 c-result
@@ -2325,11 +2325,11 @@ end
 #run-case [* | c] -> [*]
 # Runs the case and records its result (_run_case).
 word run-case
-    let c in
-        c Case.merr_len@ if c "meta" c Case.merr@ c Case.merr_len@ 0 -1 fail ret end
+    let c:Case in
+        c.merr_len@ if c "meta" c.merr@ c.merr_len@ 0 -1 fail ret end
         strlist_new
-        c Case.requires@ strlist_len for
-            c Case.requires@ c Case.requires@ strlist_len r@ - strlist_get
+        c.requires@ strlist_len for
+            c.requires@ c.requires@ strlist_len r@ - strlist_get
             2dup requirement-met? if 2drop else strlist_push end
         end
         dup strlist_len if
@@ -2337,9 +2337,9 @@ word run-case
             let m mn in c Status.skipped "deps" m mn 0 -1 c-result end ret
         end
         drop
-        c Case.skip@ if
+        c.skip@ if
             c Status.skipped "skip"
-            c Case.skipwhy_len@ if c Case.skipwhy@ c Case.skipwhy_len@ else "skipped via metadata" end
+            c.skipwhy_len@ if c.skipwhy@ c.skipwhy_len@ else "skipped via metadata" end
             0 -1 c-result ret
         end
         c native-libs not if drop c "fixture" g_note @ g_noten @ 0 -1 fail ret end
@@ -2348,13 +2348,13 @@ word run-case
             script @ leak @ or
             c libs @ c c-src compile
             with ctexec p in
-                c Case.xcerr@ not p @ Proc.code@ 0 != and ctexec @ not and if
+                c.xcerr@ not p @ Proc.code@ 0 != and ctexec @ not and if
                     c p @ libs @ doc-fallback dup if
                         dup Proc.code@ 0 == if p swap ! else drop end
                     else drop end
                 end
-                c Case.xcerr@ if c p @ expected-compile-failure ret end
-                c ctrm? p @ Proc.code@ c Case.xexit@ == and c c-binary exists and
+                c.xcerr@ if c p @ expected-compile-failure ret end
+                c ctrm? p @ Proc.code@ c.xexit@ == and c c-binary exists and
                 let ctrun in
                     p @ Proc.code@ 0 != ctexec @ not and ctrun not and if
                         c "compile" "compiler exited " p @ Proc.code@ int>s str_cat p @ format-proc fail ret
@@ -2365,8 +2365,8 @@ word run-case
                     c p @ compile-output-check
                     dup Status.failed == if drop c "compile" fail-check ret end
                     Status.updated == g_noten @ and if notes @ g_note @ g_noten @ strlist_push notes swap ! end
-                    c Case.cre_len@ 0 >= if
-                        "compile output" c Case.cre@ c Case.cre_len@ p @ collect-output check-regex
+                    c.cre_len@ 0 >= if
+                        "compile output" c.cre@ c.cre_len@ p @ collect-output check-regex
                         Status.failed == if c "compile" fail-check ret end
                     end
                 end
@@ -2384,7 +2384,7 @@ word run-case
                     dup Status.failed == if drop c "asm" fail-check ret end
                     Status.updated == g_noten @ and if notes @ g_note @ g_noten @ strlist_push notes swap ! end
                 end
-                c Case.conly@ if
+                c.conly@ if
                     notes @ strlist_len if
                         c Status.updated "compile" notes @ "; " join 0 -1 c-result
                     else
@@ -2392,7 +2392,7 @@ word run-case
                     end
                     ret
                 end
-                c Case.ext_len@ if
+                c.ext_len@ if
                     c run-external not if drop c "external-run" g_note @ g_noten @ 0 -1 fail ret end
                 else
                     ctexec @ if
@@ -2401,18 +2401,18 @@ word run-case
                         c run-binary
                     end
                 end
-                let r in
-                    r Proc.code@ c Case.xexit@ != if
-                        c "run" "expected exit " c Case.xexit@ int>s ", got " s+3 r Proc.code@ int>s str_cat
+                let r:Proc in
+                    r.code@ c.xexit@ != if
+                        c "run" "expected exit " c.xexit@ int>s ", got " s+3 r.code@ int>s str_cat
                         r format-proc fail ret
                     end
-                    c Case.outre_len@ 0 >= if
-                        "stdout" c Case.outre@ c Case.outre_len@ r p-out check-regex
+                    c.outre_len@ 0 >= if
+                        "stdout" c.outre@ c.outre_len@ r p-out check-regex
                     else
                         c c-stub "nob_test" streq if
                             c r p-out nob-check
                         else
-                            c Case.smoke@ c ".expected" c-file exists not and if
+                            c.smoke@ c ".expected" c-file exists not and if
                                 passed
                             else
                                 c "stdout" c ".expected" c-file r p-out 1 0 compare
@@ -2421,10 +2421,10 @@ word run-case
                     end
                     dup Status.failed == if drop c "stdout" fail-check ret end
                     Status.updated == g_noten @ and if notes @ g_note @ g_noten @ strlist_push notes swap ! end
-                    c Case.errre_len@ 0 >= if
-                        "stderr" c Case.errre@ c Case.errre_len@ r p-err check-regex
+                    c.errre_len@ 0 >= if
+                        "stderr" c.errre@ c.errre_len@ r p-err check-regex
                     else
-                        c Case.smoke@ c ".stderr" c-file exists not and if
+                        c.smoke@ c ".stderr" c-file exists not and if
                             r p-err trim nip if
                                 "unexpected stderr output during smoke run" r p-err check Status.failed
                             else passed end
@@ -2437,7 +2437,7 @@ word run-case
                     notes @ strlist_len if
                         c Status.updated "compare" notes @ "; " join 0 -1 c-result ret
                     end
-                    c Status.passed "run" c Case.smoke@ if "smoke-run ok" else "ok" end 0 -1 c-result
+                    c Status.passed "run" c.smoke@ if "smoke-run ok" else "ok" end 0 -1 c-result
                 end
             end
         end
@@ -2450,7 +2450,7 @@ word nob-check
     let c o on in
         strlist_new "ls" strlist_push c case-env 0 -1 -1 run
         dup Proc.code@ if
-            let q in "ls exited " q Proc.code@ int>s str_cat q format-proc check end Status.failed ret
+            let q:Proc in "ls exited " q.code@ int>s str_cat q format-proc check end Status.failed ret
         end
         p-out crlf>lf sort-lines o on crlf>lf sort-lines
         let e en a an in
@@ -2518,21 +2518,21 @@ end
 #print-result [* | c] -> [*]
 # _print_result.
 word print-result
-    let c in
-        c Case.status@
+    let c:Case in
+        c.status@
         dup Status.passed == if " OK " "92" tag end
         dup Status.updated == if "UPD" "94" tag end
         dup Status.skipped == if "SKIP" "93" tag end
         Status.failed == if "ERR" "91" tag end
         " " out c c-name out
-        c Case.status@ Status.failed == c Case.det_len@ 0 > and if
-            " (" out c Case.stage@ c Case.stage_len@ out ") " out c Case.msg@ c Case.msg_len@ out
+        c.status@ Status.failed == c.det_len@ 0 > and if
+            " (" out c.stage@ c.stage_len@ out ") " out c.msg@ c.msg_len@ out
         else
-            c Case.msg_len@ if " " out c Case.msg@ c Case.msg_len@ out end
+            c.msg_len@ if " " out c.msg@ c.msg_len@ out end
         end
         cr
-        c Case.status@ Status.failed == c Case.det_len@ 0 > and if
-            c Case.det@ c Case.det_len@ 4 indent out cr
+        c.status@ Status.failed == c.det_len@ 0 > and if
+            c.det@ c.det_len@ 4 indent out cr
         end
     end
 end
@@ -2575,11 +2575,11 @@ word print-summary
                 cr "Failures:" out cr
                 n for
                     cs n r@ - da_get
-                    let c in
-                        c Case.status@ Status.failed == if
-                            "- " out c c-name out " (" out c Case.stage@ c Case.stage_len@ out ") " out
-                            c Case.msg@ c Case.msg_len@ out cr
-                            c Case.det_len@ 0 > if c Case.det@ c Case.det_len@ 4 indent out cr end
+                    let c:Case in
+                        c.status@ Status.failed == if
+                            "- " out c c-name out " (" out c.stage@ c.stage_len@ out ") " out
+                            c.msg@ c.msg_len@ out cr
+                            c.det_len@ 0 > if c.det@ c.det_len@ 4 indent out cr end
                         end
                     end
                 end
@@ -2598,12 +2598,12 @@ word print-durations
             k for top k r@ - 8 * + 0 ! end
             n for
                 cs n r@ - da_get
-                let c in
+                let c:Case in
                     # insert c among the k slowest
                     -1 k for
                         top k r@ - 8 * + @
                         dup 0 == if drop dup 0 < if drop k r@ - end else
-                            Case.ns@ c Case.ns@ < over 0 < and if drop k r@ - end
+                            Case.ns@ c.ns@ < over 0 < and if drop k r@ - end
                         end
                     end
                     let at in
@@ -2634,10 +2634,10 @@ word print-listing
         let w in
             n for
                 cs n r@ - da_get
-                let c in
+                let c:Case in
                     c c-name out
-                    w c Case.name_len@ - for " " out end
-                    c Case.desc_len@ if " - " out c Case.desc@ c Case.desc_len@ out end
+                    w c.name_len@ - for " " out end
+                    c.desc_len@ if " - " out c.desc@ c.desc_len@ out end
                     cr
                 end
             end
@@ -2658,14 +2658,14 @@ end
 #send-result [*, c | fd] -> [*]
 # Writes the case's result to the descriptor (in the case's process).
 word send-result
-    let c fd in
+    let c:Case fd in
         256 strbuf_new
-        c Case.status@ put-cell c Case.ns@ put-cell
-        c Case.build_us@ put-cell c Case.run_us@ put-cell
-        c Case.stage_len@ put-cell c Case.msg_len@ put-cell c Case.det_len@ put-cell
-        c Case.stage@ c Case.stage_len@ strbuf_append
-        c Case.msg@ c Case.msg_len@ strbuf_append
-        c Case.det_len@ 0 > if c Case.det@ c Case.det_len@ strbuf_append end
+        c.status@ put-cell c.ns@ put-cell
+        c.build_us@ put-cell c.run_us@ put-cell
+        c.stage_len@ put-cell c.msg_len@ put-cell c.det_len@ put-cell
+        c.stage@ c.stage_len@ strbuf_append
+        c.msg@ c.msg_len@ strbuf_append
+        c.det_len@ 0 > if c.det@ c.det_len@ strbuf_append end
         dup strbuf_str
         let sb a n in
             0 while dup n < do
@@ -2679,7 +2679,7 @@ end
 #receive-result [*, c | fd] -> [*]
 # Reads the case's result back (in the runner).
 word receive-result
-    let c fd in
+    let c:Case fd in
         fd 0 2 syscall.lseek 0 max
         dup 1 + alloc
         let size buf in
@@ -2699,7 +2699,7 @@ word receive-result
                 dn 0 > if
                     buf 56 + sn + mn + dn str_copy c swap Case.det_len! c swap Case.det!
                 else
-                    c dn Case.det_len!
+                    dn c.det_len!
                 end
             end
         end
@@ -2735,7 +2735,9 @@ word l2s-newest
     g_root @ g_rootn @ "selfhost/l2s_kinds.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_structs.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_overflow.sl" path_join file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/l2s_header.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_dwarf.sl" path_join file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/l2s_live.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s" path_join file_mtime_ns max
 end
 
@@ -2885,9 +2887,9 @@ word run-cases
                                     pids @ g_jobs @ r@ - 8 * + @ pid == if
                                         g_jobs @ r@ - let slot in
                                             cs idxs @ slot 8 * + @ da_get
-                                            let c in
+                                            let c:Case in
                                                 c fds @ slot 8 * + @ receive-result
-                                                c 1 Case.done!
+                                                1 c.done!
                                             end
                                             fds @ slot 8 * + @ syscall.close drop
                                             pids @ slot 8 * + 0 !

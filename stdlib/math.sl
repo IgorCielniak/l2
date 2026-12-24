@@ -24,37 +24,37 @@ import stdlib.sl
 const INT_MAX 9223372036854775807
 const INT_MIN -9223372036854775808
 
-#signum [* | x] -> [* | sign]
+#signum [* | x:int] -> [* | sign:int]
 # -1, 0 or 1.
 word signum
     dup 0 > swap 0 < -
 end
 
-#cmp [*, a | b] -> [* | n]
+#cmp [*, a | b] -> [* | n:int]
 # -1 when a < b, 0 when they are equal, 1 when a > b (signed).
 word cmp
     2dup < if 2drop -1 else > end
 end
 
-#align_up [*, x | n] -> [* | y]
+#align_up [*, x | n:int] -> [* | x]
 # x rounded up to a multiple of n, a power of two.
 word align_up
     1 - swap over + swap bnot band
 end
 
-#align_down [*, x | n] -> [* | y]
+#align_down [*, x | n:int] -> [* | x]
 # x rounded down to a multiple of n, a power of two.
 word align_down
     neg band
 end
 
-#div_ceil [*, a | b] -> [* | q]
+#div_ceil [*, a:int | b:int] -> [* | q:int]
 # a / b rounded up, for a >= 0 and b > 0.
 word div_ceil
     swap over + 1 - swap /
 end
 
-#floordiv [*, a | b] -> [* | q]
+#floordiv [*, a:int | b:int] -> [* | q:int]
 # a / b rounded down (toward minus infinity), not toward 0 as `/`.
 word floordiv
     with a b in
@@ -64,7 +64,7 @@ word floordiv
     end
 end
 
-#floormod [*, a | b] -> [* | r]
+#floormod [*, a:int | b:int] -> [* | r:int]
 # The remainder of floordiv: 0 or with b's sign.
 word floormod
     with a b in
@@ -72,7 +72,7 @@ word floormod
     end
 end
 
-#ipow [*, base | exp] -> [* | power]
+#ipow [*, base:int | exp:int] -> [* | power:int]
 # base to the power exp, wrapping like *.  A negative exp gives the integer
 # part of 1 / base^-exp: 0, except for the bases 1 and -1.
 word ipow
@@ -99,10 +99,10 @@ word ipow
 end
 wrapping
 
-#gcd [*, a | b] -> [* | g]
+#gcd [*, a:int | b:int] -> [* | g:int]
 # The greatest common divisor of |a| and |b| (gcd 0 0 is 0).  The result is
 # unsigned: gcd of INT_MIN and 0 is 2^63.
-:asm gcd [*, a:rax | b:rcx] -> [* | g:rax] {
+:asm gcd [*, a:int:rax | b:int:rcx] -> [* | g:int:rax] {
     mov rdx, rax
     neg rdx
     cmovns rax, rdx        ; |a| (INT_MIN stays 2^63)
@@ -121,7 +121,7 @@ wrapping
 }
 ;
 
-#lcm [*, a | b] -> [* | l]
+#lcm [*, a:int | b:int] -> [* | l:int]
 # The least common multiple of |a| and |b| (0 when either is 0), wrapping
 # when it does not fit.
 word lcm
@@ -135,9 +135,9 @@ word lcm
 end
 wrapping
 
-#isqrt [* | n] -> [* | root]
+#isqrt [* | n:int] -> [* | root:int]
 # The integer square root of unsigned n: the largest r with r*r <= n.
-:asm isqrt [* | n:r8] -> [* | root:rsi] {
+:asm isqrt [* | n:int:r8] -> [* | root:int:rsi] {
     xor esi, esi
     test r8, r8
     jz .done               ; isqrt 0 is 0
@@ -163,9 +163,9 @@ wrapping
 
 # ── Saturating arithmetic: results clamped to the range ────────
 
-#sat+ [*, a | b] -> [* | c]
+#sat+ [*, a:int | b:int] -> [* | c:int]
 # a + b clamped to INT_MIN .. INT_MAX.
-:asm sat+ [*, a:rcx | b:rax] -> [* | r:rcx] {
+:asm sat+ [*, a:int:rcx | b:int:rax] -> [* | r:int:rcx] {
     mov rdx, rcx
     add rcx, rax
     jno .ok
@@ -176,9 +176,9 @@ wrapping
 }
 ;
 
-#sat- [*, a | b] -> [* | c]
+#sat- [*, a:int | b:int] -> [* | c:int]
 # a - b clamped to INT_MIN .. INT_MAX.
-:asm sat- [*, a:rcx | b:rax] -> [* | r:rcx] {
+:asm sat- [*, a:int:rcx | b:int:rax] -> [* | r:int:rcx] {
     mov rdx, rcx
     sub rcx, rax
     jno .ok
@@ -189,9 +189,9 @@ wrapping
 }
 ;
 
-#sat* [*, a | b] -> [* | c]
+#sat* [*, a:int | b:int] -> [* | c:int]
 # a * b clamped to INT_MIN .. INT_MAX.
-:asm sat* [*, a:rcx | b:rax] -> [* | c:rcx] {
+:asm sat* [*, a:int:rcx | b:int:rax] -> [* | c:int:rcx] {
     mov rdx, rcx
     imul rcx, rax
     jno .ok
@@ -203,9 +203,9 @@ wrapping
 }
 ;
 
-#usat+ [*, a | b] -> [* | c]
+#usat+ [*, a:int | b:int] -> [* | c:int]
 # Unsigned a + b, at most 2^64-1 (-1).
-:asm usat+ [*, a:rcx | b:rax] -> [* | r:rax] {
+:asm usat+ [*, a:int:rcx | b:int:rax] -> [* | r:int:rax] {
     add rax, rcx
     jnc .ok
     mov rax, -1
@@ -213,9 +213,9 @@ wrapping
 }
 ;
 
-#usat- [*, a | b] -> [* | c]
+#usat- [*, a:int | b:int] -> [* | c:int]
 # Unsigned a - b, at least 0.
-:asm usat- [*, a:rcx | b:rax] -> [* | c:rcx] {
+:asm usat- [*, a:int:rcx | b:int:rax] -> [* | c:int:rcx] {
     sub rcx, rax
     jnc .ok
     xor ecx, ecx
@@ -223,9 +223,9 @@ wrapping
 }
 ;
 
-#usat* [*, a | b] -> [* | c]
+#usat* [*, a:int | b:int] -> [* | c:int]
 # Unsigned a * b, at most 2^64-1 (-1).
-:asm usat* [*, a:rcx | b:rax] -> [* | r:rax] {
+:asm usat* [*, a:int:rcx | b:int:rax] -> [* | r:int:rax] {
     mul rcx
     jno .ok
     mov rax, -1
@@ -235,65 +235,71 @@ wrapping
 
 # ── Checked arithmetic: the wrapped result and an overflow flag ─
 
-#checked+ [*, a | b] -> [*, c | overflow]
+#checked+ [*, a:int | b:int] -> [*, c:int | overflow:flag]
 # a + b (wrapped) and 1 when the signed sum overflowed, else 0.
-:asm checked+ [*, a:rcx | b:rax] -> [*, r:rcx | overflow:rax] {
+:asm checked+ [*, a:int:rcx | b:int:rax] -> [*, r:int:rcx | overflow:flag:rax] {
     add rcx, rax
     seto al
     movzx eax, al
 }
 ;
 
-#checked- [*, a | b] -> [*, c | overflow]
+#checked- [*, a:int | b:int] -> [*, c:int | overflow:flag]
 # a - b (wrapped) and 1 when the signed difference overflowed, else 0.
-:asm checked- [*, a:rcx | b:rax] -> [*, r:rcx | overflow:rax] {
+:asm checked- [*, a:int:rcx | b:int:rax] -> [*, r:int:rcx | overflow:flag:rax] {
     sub rcx, rax
     seto al
     movzx eax, al
 }
 ;
 
-#checked* [*, a | b] -> [*, c | overflow]
+#checked* [*, a:int | b:int] -> [*, c:int | overflow:flag]
 # a * b (wrapped) and 1 when the signed product overflowed, else 0.
-:asm checked* [*, a:rcx | b:rax] -> [*, r:rcx | overflow:rax] {
-    imul rcx, rax
+:asm checked* {
+    mov rcx, [r12 + 8]
+    imul rcx, [r12]
     seto al
     movzx eax, al
+    mov [r12 + 8], rcx
+    mov [r12], rax
 }
 ;
 
-#uchecked+ [*, a | b] -> [*, c | overflow]
+#uchecked+ [*, a:int | b:int] -> [*, c:int | overflow:flag]
 # Unsigned a + b (wrapped) and 1 when it carried out of 64 bits.
-:asm uchecked+ [*, a:rcx | b:rax] -> [*, r:rcx | overflow:rax] {
+:asm uchecked+ [*, a:int:rcx | b:int:rax] -> [*, r:int:rcx | overflow:flag:rax] {
     add rcx, rax
     setc al
     movzx eax, al
 }
 ;
 
-#uchecked- [*, a | b] -> [*, c | overflow]
+#uchecked- [*, a:int | b:int] -> [*, c:int | overflow:flag]
 # Unsigned a - b (wrapped) and 1 when b was larger than a.
-:asm uchecked- [*, a:rcx | b:rax] -> [*, r:rcx | overflow:rax] {
+:asm uchecked- [*, a:int:rcx | b:int:rax] -> [*, r:int:rcx | overflow:flag:rax] {
     sub rcx, rax
     setc al
     movzx eax, al
 }
 ;
 
-#uchecked* [*, a | b] -> [*, c | overflow]
+#uchecked* [*, a:int | b:int] -> [*, c:int | overflow:flag]
 # Unsigned a * b (wrapped) and 1 when the product needs more than 64 bits.
-:asm uchecked* [*, a:rcx | b:rax] -> [*, r:rax | overflow:rcx] {
-    mul rcx
+:asm uchecked* {
+    mov rax, [r12]
+    mul qword [r12 + 8]
     seto cl
     movzx ecx, cl
+    mov [r12 + 8], rax
+    mov [r12], rcx
 }
 ;
 
 # ── Bits ──────────────────────────────────────────────────────
 
-#popcount [* | x] -> [* | n]
+#popcount [* | x:int] -> [* | n:int]
 # The number of 1 bits.
-:asm popcount [* | x:rax] -> [* | n:rax] {
+:asm popcount [* | x:int:rax] -> [* | n:int:rax] {
     mov rdx, rax
     shr rdx, 1
     mov rcx, 0x5555555555555555
@@ -316,9 +322,9 @@ wrapping
 }
 ;
 
-#clz [* | x] -> [* | n]
+#clz [* | x:int] -> [* | n:int]
 # The number of 0 bits above the highest 1 bit: 64 for 0.
-:asm clz [* | x:rdx] -> [* | n:rax] {
+:asm clz [* | x:int:rdx] -> [* | n:int:rax] {
     bsr rax, rdx
     mov ecx, 127
     cmovz eax, ecx         ; x = 0: 127 xor 63 is 64
@@ -326,35 +332,35 @@ wrapping
 }
 ;
 
-#ctz [* | x] -> [* | n]
+#ctz [* | x:int] -> [* | n:int]
 # The number of 0 bits below the lowest 1 bit: 64 for 0.
-:asm ctz [* | x:rdx] -> [* | n:rax] {
+:asm ctz [* | x:int:rdx] -> [* | n:int:rax] {
     bsf rax, rdx
     mov ecx, 64
     cmovz eax, ecx
 }
 ;
 
-#ilog2 [* | x] -> [* | n]
+#ilog2 [* | x:int] -> [* | n:int]
 # The position of the highest 1 bit of unsigned x (floor of log2 x), -1
 # for 0.
-:asm ilog2 [* | x:rdx] -> [* | n:rax] {
+:asm ilog2 [* | x:int:rdx] -> [* | n:int:rax] {
     bsr rax, rdx
     mov rcx, -1
     cmovz rax, rcx
 }
 ;
 
-#is_pow2? [* | x] -> [* | flag]
+#is_pow2? [* | x:int] -> [* | flag:flag]
 # 1 when unsigned x is a power of two (exactly one bit set).
 word is_pow2?
     dup 0 != swap dup 1 - band 0 == and
 end
 wrapping
 
-#next_pow2 [* | x] -> [* | p]
+#next_pow2 [* | x:int] -> [* | p:int]
 # The smallest power of two >= unsigned x (1 for 0); 0 when that is 2^64.
-:asm next_pow2 [* | x:rdx] -> [* | p:rax] {
+:asm next_pow2 [* | x:int:rdx] -> [* | p:int:rax] {
     mov eax, 1
     cmp rdx, 1
     jbe .done
@@ -371,7 +377,7 @@ wrapping
 }
 ;
 
-#div_round [*, a | b] -> [* | q]
+#div_round [*, a:int | b:int] -> [* | q:int]
 # a / b rounded to the nearest integer, halves away from zero.
 word div_round
     with a b in
@@ -382,7 +388,7 @@ word div_round
     end
 end
 
-#mix64 [* | x] -> [* | y]
+#mix64 [* | x] -> [* | y:int]
 # The SplitMix64 finalizer: a bijection that spreads every bit of x over
 # all of y (for hashing integers and seeding generators).
 word mix64

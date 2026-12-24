@@ -43,9 +43,8 @@
 import stdlib.sl
 import hma.sl
 import gvars.sl
-import lambda.sl
 
-#qcall [*, ... | q] -> [*, ...]
+#qcall [*, ... | q:ptr] -> [*, ...]
 # Pushes q's cells, the first deepest, and runs its code (the code's ret
 # returns to qcall's caller).
 :asm qcall {
@@ -67,11 +66,11 @@ import lambda.sl
 }
 ;
 
-#_quot_static [*, code | block] -> [* | q]
+#_quot_static [*, code:ptr | block:ptr] -> [* | q]
 # The static block of a q( ... ): its code set (its count and kind are 0).
 word _quot_static tuck swap ! end
 
-#__quot_new [*, code | n] -> [* | q]
+#__quot_new [*, code:ptr | n:int] -> [* | q:ptr]
 # A heap quotation of the code and n cells (not set).
 word __quot_new
     dup 8 * 24 + halloc
@@ -80,11 +79,11 @@ word __quot_new
     dup 16 + 1 !
 end
 
-#quot [* | word_ptr] -> [* | q]
+#quot [* | word_ptr:ptr] -> [* | q]
 # A quotation running the word.
 word quot 0 __quot_new end
 
-#curry [*, x | q] -> [* | q']
+#curry [*, x | q:ptr] -> [* | q':ptr]
 # A quotation pushing x, then running q (q's code, with x before q's cells).
 word curry
     dup @ over 8 + @ 1 + __quot_new
@@ -97,11 +96,11 @@ word curry
     end
 end
 
-#__compose_run [*, ..., q1 | q2] -> [*, ...]
+#__compose_run [*, ..., q1:ptr | q2:ptr] -> [*, ...]
 # A composed quotation's code: q1, then q2.
 word __compose_run >r qcall r> qcall end
 
-#compose [*, q1 | q2] -> [* | q']
+#compose [*, q1:ptr | q2:ptr] -> [* | q':ptr]
 # A quotation running q1, then q2.
 word compose
     &__compose_run 2 __quot_new
@@ -112,28 +111,28 @@ word compose
     end
 end
 
-#qfree [* | q] -> [*]
+#qfree [* | q:ptr] -> [*]
 # Frees a quotation made by curry, compose or quot (a static one is kept).
 word qfree
     dup 16 + @ 1 == if hfree else drop end
 end
 
-#qlen [* | q] -> [* | n]
+#qlen [* | q:ptr] -> [* | n:int]
 # How many cells the quotation holds.
 word qlen 8 + @ end
 
-#box_new [* | x] -> [* | box]
+#box_new [* | x] -> [* | box:ptr]
 # A cell on the heap holding x: quotations given the box share it.
 word box_new 8 halloc tuck swap ! end
 must-use
 
-#box@ [* | box] -> [* | x]
+#box@ [* | box:ptr] -> [* | x]
 word box@ @ end
 
-#box! [*, box | x] -> [*]
+#box! [*, box:ptr | x] -> [*]
 word box! ! end
 
-#box_free [* | box] -> [*]
+#box_free [* | box:ptr] -> [*]
 word box_free hfree end
 
 #__q-body [*] -> [* | tokens]

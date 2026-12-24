@@ -13,11 +13,11 @@ word main
 
     # D (split)
     16 halloc dup r@ 16 + swap ! drop
-    r@ 16 + @ r@ 8 + @ == "split reuse" swap assert_msg
+    r@ 16 + @ r@ 8 + @ == "split reuse" rot assert_msg
 
     # E (remainder)
     16 halloc dup r@ 24 + swap ! drop
-    r@ 24 + @ r@ 16 + @ 32 + == "split remainder" swap assert_msg
+    r@ 24 + @ r@ 16 + @ 32 + == "split remainder" rot assert_msg
 
     # free D/E
     r@ 16 + @ hfree
@@ -25,7 +25,7 @@ word main
 
     # F (coalesce)
     64 halloc dup r@ 32 + swap ! drop
-    r@ 32 + @ r@ 8 + @ == "coalesce reuse" swap assert_msg
+    r@ 32 + @ r@ 8 + @ == "coalesce reuse" rot assert_msg
     r@ 32 + @ hfree
 
     # realloc test
@@ -33,12 +33,12 @@ word main
     r@ 40 + @ dup 111 ! dup 8 + 222 ! drop
 
     r@ 40 + @ 64 hrealloc dup r@ 40 + swap ! drop
-    r@ 40 + @ @ 111 == "realloc grow v0" swap assert_msg
-    r@ 40 + @ 8 + @ 222 == "realloc grow v1" swap assert_msg
+    r@ 40 + @ @ 111 == "realloc grow v0" rot assert_msg
+    r@ 40 + @ 8 + @ 222 == "realloc grow v1" rot assert_msg
 
     r@ 40 + @ 16 hrealloc dup r@ 40 + swap ! drop
-    r@ 40 + @ @ 111 == "realloc shrink v0" swap assert_msg
-    r@ 40 + @ 8 + @ 222 == "realloc shrink v1" swap assert_msg
+    r@ 40 + @ @ 111 == "realloc shrink v0" rot assert_msg
+    r@ 40 + @ 8 + @ 222 == "realloc shrink v1" rot assert_msg
     r@ 40 + @ hfree
 
     # free A

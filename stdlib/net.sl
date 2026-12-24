@@ -40,18 +40,18 @@ const SOCKADDR_TEXT_SIZE 56
 # the longest IPv6 text (INET6_ADDRSTRLEN, with room for a NUL)
 const IPV6_TEXT_SIZE 46
 
-#htons [* | x] -> [* | y]
+#htons [* | x:int] -> [* | y:int]
 # Swaps the two low bytes (16-bit host to network byte order).
 word htons
     dup 255 band 8 shl swap 8 shr 255 band bor
 end
 
-#ntohs [* | x] -> [* | y]
+#ntohs [* | x:int] -> [* | y:int]
 # The same as htons: swaps the two low bytes (16-bit network to host
 # byte order).
 word ntohs htons end
 
-#htonl [* | x] -> [* | y]
+#htonl [* | x:int] -> [* | y:int]
 # Reverses the four low bytes (32-bit host to network byte order).
 word htonl
     dup 255 band 24 shl
@@ -60,12 +60,12 @@ word htonl
     swap 24 shr 255 band bor
 end
 
-#ntohl [* | x] -> [* | y]
+#ntohl [* | x:int] -> [* | y:int]
 # The same as htonl: reverses the four low bytes (32-bit network to host
 # byte order).
 word ntohl htonl end
 
-#ipv4 [*, a, b, c | d] -> [* | ip]
+#ipv4 [*, a:int, b:int, c:int | d:int] -> [* | ip:int]
 # The address a.b.c.d in host byte order.
 word ipv4
     255 band
@@ -74,7 +74,7 @@ word ipv4
     swap 255 band 24 shl bor
 end
 
-#sockaddr_in! [*, addr, ip | port] -> [*]
+#sockaddr_in! [*, addr:ptr, ip:int | port:int] -> [*]
 # Writes a 16-byte struct sockaddr_in for ip:port at addr.
 word sockaddr_in!
     let sa ip port in
@@ -86,7 +86,7 @@ word sockaddr_in!
     end
 end
 
-#tcp_listen [*, ip, port | backlog] -> [* | fd] || [* | neg_errno]
+#tcp_listen [*, ip:int, port:int | backlog:int] -> [* | fd:Fd] || [* | neg_errno:int]
 # A TCP socket listening on ip:port, with SO_REUSEADDR set so a restarted
 # server can bind the port again at once.
 word tcp_listen
@@ -118,7 +118,7 @@ word tcp_listen
 end
 must-use
 
-#tcp_connect [*, ip | port] -> [* | fd] || [* | neg_errno]
+#tcp_connect [*, ip:int | port:int] -> [* | fd:Fd] || [* | neg_errno:int]
 # A TCP socket connected to ip:port.
 word tcp_connect
     let ip port in
@@ -140,7 +140,7 @@ word tcp_connect
 end
 must-use
 
-#tcp_accept [* | fd] -> [* | client_fd] || [* | neg_errno]
+#tcp_accept [* | fd:Fd] -> [* | client_fd:Fd] || [* | neg_errno:int]
 # Waits for the next connection on a listening socket (the new socket
 # closed on exec, as every socket of this file's).
 word tcp_accept
@@ -148,7 +148,7 @@ word tcp_accept
 end
 must-use
 
-#sock_close [* | fd] -> [*]
+#sock_close [* | fd:Fd] -> [*]
 # Closes the socket fd, ignoring errors.
 word sock_close
     syscall.close drop
@@ -158,13 +158,13 @@ end
 #  Address text: IPv4 dotted quads and IPv6 (RFC 4291, RFC 5952)
 # ---------------------------------------------------------------------------
 
-#_hex_at [*, addr, len | i] -> [* | v]
+#_hex_at [*, addr:ptr, len:int | i:int] -> [* | v:int]
 # The hex value of the byte at index i, or -1 (past the end too).
 word _hex_at
     2dup <= if drop 2drop -1 else nip + c@ hex_digit_value end
 end
 
-#__num_at [*, addr, len, i, base | max] -> [*, value | next]
+#__num_at [*, addr:ptr, len:int, i:int, base:int | max:int] -> [*, value:int | next:int]
 # Up to max digits of base (10 or 16) from index i: their value and the
 # index after them (i itself when there is no digit).
 word __num_at
@@ -180,7 +180,7 @@ word __num_at
     end
 end
 
-#ipv4_parse [*, addr | len] -> [*, ip | ok]
+#ipv4_parse [*, addr:ptr | len:int] -> [*, ip:int | ok:flag]
 # Parses a dotted quad (four decimal numbers up to 255, without leading
 # zeros): the address in host byte order and 1, or 0 0.
 word ipv4_parse
@@ -206,7 +206,7 @@ word ipv4_parse
     end
 end
 
-#__v6_dotted? [*, addr, len | i] -> [* | flag]
+#__v6_dotted? [*, addr:ptr, len:int | i:int] -> [* | flag:flag]
 # 1 when a '.' comes before the next ':' from index i.
 word __v6_dotted?
     with s n i in
@@ -218,7 +218,7 @@ word __v6_dotted?
     end
 end
 
-#ipv6_parse [*, addr, len | out] -> [* | ok]
+#ipv6_parse [*, addr:ptr, len:int | out:ptr] -> [* | ok:flag]
 # Parses an IPv6 address in text form into 16 bytes at out (network
 # order): eight groups of up to four hex digits, one "::" standing for a
 # run of zero groups, and the last 32 bits possibly a dotted quad (as in
@@ -287,7 +287,7 @@ word ipv6_parse
     end
 end
 
-#__put_ipv4 [*, p | ip] -> [* | next]
+#__put_ipv4 [*, p:ptr | ip:int] -> [* | next:ptr]
 # Writes ip (host byte order) as a dotted quad at p.
 word __put_ipv4
     let ip in
@@ -298,13 +298,13 @@ word __put_ipv4
     end
 end
 
-#ipv4_format [*, ip | buf] -> [*, addr | len]
+#ipv4_format [*, ip:int | buf:ptr] -> [*, addr:ptr | len:int]
 # The dotted quad of ip (host byte order), written to buf (16 bytes).
 word ipv4_format
     dup rot __put_ipv4 over -
 end
 
-#__v6_zero_run [* | a] -> [*, start | len]
+#__v6_zero_run [* | a:ptr] -> [*, start:int | len:int]
 # The first longest run of zero groups in the 16-byte address at a, when
 # it is at least two groups long; else -1 0.
 word __v6_zero_run
@@ -324,14 +324,14 @@ word __v6_zero_run
     end
 end
 
-#__v6_mapped? [* | a] -> [* | flag]
+#__v6_mapped? [* | a:ptr] -> [* | flag:flag]
 # 1 for an IPv4-mapped address (::ffff:a.b.c.d).
 word __v6_mapped?
     dup @ 0 == over 8 + c@ 0 == and over 9 + c@ 0 == and
     over 10 + c@ 255 == and swap 11 + c@ 255 == and
 end
 
-#ipv6_format [*, a | buf] -> [*, addr | len]
+#ipv6_format [*, a:ptr | buf:ptr] -> [*, addr:ptr | len:int]
 # The text of the 16-byte address at a, as RFC 5952 recommends: lowercase
 # hex without leading zeros, the first longest run of two or more zero
 # groups written "::", and an IPv4-mapped address as ::ffff:a.b.c.d.
@@ -368,7 +368,7 @@ end
 #  Socket addresses of either family
 # ---------------------------------------------------------------------------
 
-#sockaddr_in6! [*, sa, ip6 | port] -> [*]
+#sockaddr_in6! [*, sa:ptr, ip6:ptr | port:int] -> [*]
 # Writes a 28-byte struct sockaddr_in6 for [ip6]:port at sa (ip6: the
 # address of 16 bytes).
 word sockaddr_in6!
@@ -379,31 +379,31 @@ word sockaddr_in6!
     end
 end
 
-#sockaddr_family [* | sa] -> [* | family]
+#sockaddr_family [* | sa:ptr] -> [* | family:int]
 # AF_INET or AF_INET6.
 word sockaddr_family @ 65535 band end
 
-#sockaddr_port [* | sa] -> [* | port]
+#sockaddr_port [* | sa:ptr] -> [* | port:int]
 # The port of a socket address of either family (host byte order).
 word sockaddr_port 2 + be16@ end
 
-#sockaddr_set_port [*, sa | port] -> [*]
+#sockaddr_set_port [*, sa:ptr | port:int] -> [*]
 # Changes the port of a socket address of either family.
 word sockaddr_set_port swap 2 + swap be16! end
 
-#sockaddr_len [* | sa] -> [* | len]
+#sockaddr_len [* | sa:ptr] -> [* | len:int]
 # The size of the address: 28 for IPv6, else 16.
 word sockaddr_len sockaddr_family AF_INET6 == if 28 else 16 end end
 
-#sockaddr_ip4 [* | sa] -> [* | ip]
+#sockaddr_ip4 [* | sa:ptr] -> [* | ip:int]
 # The IPv4 address of an AF_INET socket address (host byte order).
 word sockaddr_ip4 4 + u32@ ntohl end
 
-#sockaddr_ip6 [* | sa] -> [* | addr]
+#sockaddr_ip6 [* | sa:ptr] -> [* | addr:ptr]
 # The address of the 16 bytes of an AF_INET6 socket address.
 word sockaddr_ip6 8 + end
 
-#sockaddr_ip! [*, sa, text_addr, text_len | port] -> [* | ok]
+#sockaddr_ip! [*, sa:ptr, text_addr:ptr, text_len:int | port:int] -> [* | ok:flag]
 # A socket address from an IPv4 or IPv6 address in text form and a port:
 # 1, or 0 when the text is neither.
 word sockaddr_ip!
@@ -426,7 +426,7 @@ word sockaddr_ip!
     end
 end
 
-#sockaddr_equal? [*, sa | sb] -> [* | flag]
+#sockaddr_equal? [*, sa:ptr | sb:ptr] -> [* | flag:flag]
 # 1 when two socket addresses have the same family, address and port.
 word sockaddr_equal?
     let a b in
@@ -442,7 +442,7 @@ word sockaddr_equal?
     end
 end
 
-#sockaddr_format [*, sa | buf] -> [*, addr | len]
+#sockaddr_format [*, sa:ptr | buf:ptr] -> [*, addr:ptr | len:int]
 # "a.b.c.d:port" or "[ipv6]:port", written to buf (SOCKADDR_TEXT_SIZE
 # bytes).
 word sockaddr_format
@@ -463,34 +463,34 @@ end
 #  Sockets of either family, and UDP
 # ---------------------------------------------------------------------------
 
-#sock_open [*, family | type] -> [* | fd] || [* | neg_errno]
+#sock_open [*, family:int | type:int] -> [* | fd:Fd] || [* | neg_errno:int]
 # A socket: AF_INET or AF_INET6, SOCK_STREAM or SOCK_DGRAM (closed on exec:
 # a program started from this one does not inherit it).
 word sock_open SOCK_CLOEXEC bor 0 syscall.socket end
 must-use
 
-#sock_bind [*, fd | sa] -> [* | res]
+#sock_bind [*, fd:Fd | sa:ptr] -> [* | res:int]
 # Binds the socket to the address (port 0: one the kernel picks): 0 or a
 # negative errno.
 word sock_bind dup sockaddr_len syscall.bind end
 must-use
 
-#sock_connect [*, fd | sa] -> [* | res]
+#sock_connect [*, fd:Fd | sa:ptr] -> [* | res:int]
 # Connects the socket to the address (for UDP: sets where sock_send goes
 # and from where it receives): 0 or a negative errno.
 word sock_connect dup sockaddr_len syscall.connect end
 must-use
 
-#sock_listen [*, fd | backlog] -> [* | res]
+#sock_listen [*, fd:Fd | backlog:int] -> [* | res:int]
 # Makes the socket accept connections, queueing up to backlog of them:
 # 0 or a negative errno.
 word sock_listen syscall.listen end
 must-use
 
-#sock_setopt [*, fd, level, option | value] -> [* | res]
+#sock_setopt [*, fd:Fd, level:int, option:int | value:int] -> [* | res:int]
 # setsockopt with an int value (SOL_SOCKET SO_REUSEADDR 1, IPPROTO_IPV6
 # IPV6_V6ONLY 1, ...): 0 or a negative errno.
-:asm sock_setopt [*, fd:rdi, level:rsi, option:rdx | value:rax] -> [* | res:rax] {
+:asm sock_setopt [*, fd:Fd:rdi, level:int:rsi, option:int:rdx | value:int:rax] -> [* | res:int:rax] {
     sub rsp, 16
     mov [rsp], eax
     mov r10, rsp
@@ -502,7 +502,7 @@ must-use
 ;
 must-use
 
-#sock_sendto [*, fd, buf, len | sa] -> [* | n] || [* | neg_errno]
+#sock_sendto [*, fd:Fd, buf:ptr, len:int | sa:ptr] -> [* | n:int] || [* | neg_errno:int]
 # Sends a datagram to the address (sa 0: to the connected peer).  A peer
 # that closed its end gives -EPIPE (-32), not the SIGPIPE that would end
 # the program (MSG_NOSIGNAL).
@@ -515,15 +515,15 @@ word sock_sendto
 end
 must-use
 
-#sock_send [*, fd, buf | len] -> [* | n] || [* | neg_errno]
+#sock_send [*, fd:Fd, buf:ptr | len:int] -> [* | n:int] || [* | neg_errno:int]
 # Sends on a connected socket.
 word sock_send 0 sock_sendto end
 must-use
 
-#sock_recvfrom [*, fd, buf, len | sa] -> [* | n] || [* | neg_errno]
+#sock_recvfrom [*, fd:Fd, buf:ptr, len:int | sa:ptr] -> [* | n:int] || [* | neg_errno:int]
 # Receives a datagram (waiting for one) into buf: its length, with the
 # sender's address written to sa (SOCKADDR_SIZE bytes; 0: not wanted).
-:asm sock_recvfrom [*, fd:rdi, buf:rsi, len:rdx | sa:r8] -> [* | n:rax] {
+:asm sock_recvfrom [*, fd:Fd:rdi, buf:ptr:rsi, len:int:rdx | sa:ptr:r8] -> [* | n:int:rax] {
     sub rsp, 16
     mov qword [rsp], 28         ; the room at sa
     xor r9d, r9d
@@ -539,14 +539,14 @@ must-use
 ;
 must-use
 
-#sock_recv [*, fd, buf | len] -> [* | n] || [* | neg_errno]
+#sock_recv [*, fd:Fd, buf:ptr | len:int] -> [* | n:int] || [* | neg_errno:int]
 # Receives from a socket, not asking for the sender.
 word sock_recv 0 sock_recvfrom end
 must-use
 
-#__sock_name [*, fd, sa | nr] -> [* | res]
+#__sock_name [*, fd:Fd, sa:ptr | nr:int] -> [* | res:int]
 # getsockname (51) or getpeername (52) into sa.
-:asm __sock_name [*, fd:rdi, sa:rsi | nr:rax] -> [* | res:rax] {
+:asm __sock_name [*, fd:Fd:rdi, sa:ptr:rsi | nr:int:rax] -> [* | res:int:rax] {
     sub rsp, 16
     mov qword [rsp], 28
     mov rdx, rsp
@@ -555,17 +555,17 @@ must-use
 }
 ;
 
-#sock_name [*, fd | sa] -> [* | res]
+#sock_name [*, fd:Fd | sa:ptr] -> [* | res:int]
 # The socket's own address, written to sa (SOCKADDR_SIZE bytes): 0 or a
 # negative errno.
 word sock_name 51 __sock_name end
 must-use
 
-#sock_peer [*, fd | sa] -> [* | res]
+#sock_peer [*, fd:Fd | sa:ptr] -> [* | res:int]
 # The address of a connected socket's peer, written to sa.
 word sock_peer 52 __sock_name end
 
-#sock_local_port [* | fd] -> [* | port] || [* | neg_errno]
+#sock_local_port [* | fd:Fd] -> [* | port:int] || [* | neg_errno:int]
 # The port the socket is bound to (the one the kernel picked for port 0).
 word sock_local_port
     SOCKADDR_SIZE alloc
@@ -577,11 +577,11 @@ word sock_local_port
 end
 must-use
 
-#sock_wait [*, fd, events | timeout_ms] -> [* | revents] || [* | neg_errno]
+#sock_wait [*, fd:Fd, events:int | timeout_ms:int] -> [* | revents:int] || [* | neg_errno:int]
 # poll() on one descriptor (events: 1 readable, 4 writable; timeout -1:
 # no limit): the events that happened (8 error, 16 hang-up), 0 when the
 # time ran out.
-:asm sock_wait [*, fd:rcx, events:rax | timeout_ms:rdx] -> [* | revents:rax] {
+:asm sock_wait [*, fd:Fd:rcx, events:int:rax | timeout_ms:int:rdx] -> [* | revents:int:rax] {
     sub rsp, 16
     mov [rsp], ecx
     mov [rsp + 4], ax
@@ -599,11 +599,11 @@ must-use
 ;
 must-use
 
-#sock_readable? [*, fd | timeout_ms] -> [* | flag]
+#sock_readable? [*, fd:Fd | timeout_ms:int] -> [* | flag:flag]
 # 1 when data (or an end of input) can be read within timeout_ms.
 word sock_readable? 1 swap sock_wait 0 > end
 
-#socketpair [* | type] -> [*, fd1 | fd2]
+#socketpair [* | type:int] -> [*, fd1:Fd | fd2:Fd]
 # Two connected Unix-domain sockets of the type (SOCK_STREAM or
 # SOCK_DGRAM, with SOCK_CLOEXEC bor to close them on exec): what is
 # written to one is read from the other.  On failure both are the
@@ -617,7 +617,7 @@ word socketpair
 end
 must-use
 
-#sock_send_all [*, fd, buf | len] -> [* | res]
+#sock_send_all [*, fd:Fd, buf:ptr | len:int] -> [* | res:int]
 # Sends all len bytes on the connected socket fd, as many sends as it
 # takes: len, or a negative errno (-32, EPIPE, when nothing more could be
 # sent).
@@ -635,7 +635,7 @@ word sock_send_all
 end
 must-use
 
-#sock_recv_exact [*, fd, buf, len | timeout_ms] -> [* | res]
+#sock_recv_exact [*, fd:Fd, buf:ptr, len:int | timeout_ms:int] -> [* | res:int]
 # Reads len bytes from the socket fd into buf, waiting up to timeout_ms in
 # all (-1: no limit): len; fewer when the connection closed first; -110
 # (ETIMEDOUT) when the time ran out; or a negative errno.
@@ -654,12 +654,12 @@ word sock_recv_exact
                 end
             end
         end
-        res @ 0 < if res @ else res @ 0 > if got @ else n @ end end
+        res @ 0 < if res @ elif res @ 0 > if got @ else n @ end
     end
 end
 must-use
 
-#__sock_bound [*, sa, type | backlog] -> [* | fd] || [* | neg_errno]
+#__sock_bound [*, sa:ptr, type:int | backlog:int] -> [* | fd:Fd] || [* | neg_errno:int]
 # A socket of sa's family bound to sa (with SO_REUSEADDR for SOCK_STREAM),
 # listening with backlog when that is not negative.
 word __sock_bound
@@ -685,17 +685,17 @@ word __sock_bound
     end
 end
 
-#udp_bind_sa [* | sa] -> [* | fd] || [* | neg_errno]
+#udp_bind_sa [* | sa:ptr] -> [* | fd:Fd] || [* | neg_errno:int]
 # A UDP socket bound to the address.
 word udp_bind_sa SOCK_DGRAM -1 __sock_bound end
 must-use
 
-#tcp_listen_sa [*, sa | backlog] -> [* | fd] || [* | neg_errno]
+#tcp_listen_sa [*, sa:ptr | backlog:int] -> [* | fd:Fd] || [* | neg_errno:int]
 # tcp_listen for a socket address of either family.
 word tcp_listen_sa SOCK_STREAM swap __sock_bound end
 must-use
 
-#tcp_connect_sa [* | sa] -> [* | fd] || [* | neg_errno]
+#tcp_connect_sa [* | sa:ptr] -> [* | fd:Fd] || [* | neg_errno:int]
 # tcp_connect for a socket address of either family.
 word tcp_connect_sa
     let sa in
@@ -710,7 +710,7 @@ word tcp_connect_sa
 end
 must-use
 
-#udp_bind [*, ip | port] -> [* | fd] || [* | neg_errno]
+#udp_bind [*, ip:int | port:int] -> [* | fd:Fd] || [* | neg_errno:int]
 # A UDP socket bound to ip:port (IPv4, host byte order; port 0: any).
 word udp_bind
     SOCKADDR_SIZE alloc
@@ -722,7 +722,7 @@ word udp_bind
 end
 must-use
 
-#udp6_bind [*, ip6 | port] -> [* | fd] || [* | neg_errno]
+#udp6_bind [*, ip6:ptr | port:int] -> [* | fd:Fd] || [* | neg_errno:int]
 # A UDP socket bound to [ip6]:port (ip6: the address of 16 bytes).
 word udp6_bind
     SOCKADDR_SIZE alloc
@@ -734,7 +734,7 @@ word udp6_bind
 end
 must-use
 
-#tcp6_listen [*, ip6, port | backlog] -> [* | fd] || [* | neg_errno]
+#tcp6_listen [*, ip6:ptr, port:int | backlog:int] -> [* | fd:Fd] || [* | neg_errno:int]
 # A TCP socket listening on [ip6]:port.
 word tcp6_listen
     SOCKADDR_SIZE alloc
@@ -746,7 +746,7 @@ word tcp6_listen
 end
 must-use
 
-#tcp6_connect [*, ip6 | port] -> [* | fd] || [* | neg_errno]
+#tcp6_connect [*, ip6:ptr | port:int] -> [* | fd:Fd] || [* | neg_errno:int]
 # A TCP socket connected to [ip6]:port.
 word tcp6_connect
     SOCKADDR_SIZE alloc
@@ -766,7 +766,7 @@ const SHUT_RD 0
 const SHUT_WR 1
 const SHUT_RDWR 2
 
-#__unix_sa [*, path_addr | path_len] -> [* | sa]
+#__unix_sa [*, path_addr:ptr | path_len:int] -> [* | sa:ptr]
 # A sockaddr_un for the path in a new 112-byte block (free it with
 # hfree), or 0 for a path of 108 bytes or more.
 word __unix_sa
@@ -779,7 +779,7 @@ word __unix_sa
     end
 end
 
-#unix_listen [*, path_addr, path_len | backlog] -> [* | fd] || [* | neg_errno]
+#unix_listen [*, path_addr:ptr, path_len:int | backlog:int] -> [* | fd:Fd] || [* | neg_errno:int]
 # A Unix stream socket bound to the path (which must not exist yet) and
 # listening with backlog: its descriptor, or a negative errno (-36 for a
 # path of 108 bytes or more).
@@ -801,7 +801,7 @@ word unix_listen
 end
 must-use
 
-#unix_connect [*, path_addr | path_len] -> [* | fd] || [* | neg_errno]
+#unix_connect [*, path_addr:ptr | path_len:int] -> [* | fd:Fd] || [* | neg_errno:int]
 # A Unix stream socket connected to the path: its descriptor, or a
 # negative errno.
 word unix_connect
@@ -821,7 +821,7 @@ word unix_connect
 end
 must-use
 
-#sock_set_timeout [*, fd | ms] -> [* | res]
+#sock_set_timeout [*, fd:Fd | ms:int] -> [* | res:int]
 # A time limit for each receive and send on the socket (0: none): a call
 # that waits longer fails with -11 (EAGAIN).  0 or a negative errno.
 word sock_set_timeout
@@ -838,13 +838,13 @@ word sock_set_timeout
 end
 must-use
 
-#tcp_nodelay [*, fd | flag] -> [* | res]
+#tcp_nodelay [*, fd:Fd | flag:flag] -> [* | res:int]
 # Turns Nagle's algorithm off (flag 1: small writes go out at once) or on.
 word tcp_nodelay
     0 != >r SOL_TCP TCP_NODELAY r> sock_setopt
 end
 
-#sock_shutdown [*, fd | how] -> [* | res]
+#sock_shutdown [*, fd:Fd | how:int] -> [* | res:int]
 # Ends the reading (SHUT_RD), the writing (SHUT_WR: the peer reads the
 # end) or both (SHUT_RDWR) of a connection: 0 or a negative errno.
 word sock_shutdown syscall.shutdown end

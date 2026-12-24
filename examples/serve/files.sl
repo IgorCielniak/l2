@@ -18,7 +18,7 @@ import arena.sl
 import ./request.sl
 
 # A descriptor of a file or a directory; -1 for none.
-kind File int
+kind File Fd
 
 # ---------------------------------------------------------------------------
 #  stat

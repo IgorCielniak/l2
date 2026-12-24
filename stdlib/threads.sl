@@ -113,50 +113,50 @@ const FUTEX_WAKE_PRIVATE 129
 #  Atomics
 # ---------------------------------------------------------------------------
 
-#atomic_load [* | addr] -> [* | x]
+#atomic_load [* | addr:ptr] -> [* | x]
 # Reads the cell at addr (an aligned load: atomic, and not reordered with
 # later loads and stores).
-:asm atomic_load [* | addr:rax] -> [* | x:rax] { mov rax, [rax] }
+:asm atomic_load [* | addr:ptr:rax] -> [* | x:rax] { mov rax, [rax] }
 ;
 
-#atomic_store [*, addr | x] -> [*]
+#atomic_store [*, addr:ptr | x] -> [*]
 # Writes x to the cell at addr, ordered with every load and store around
 # it (xchg).
-:asm atomic_store [*, addr:rdi | x:rax] -> [*] { xchg [rdi], rax }
+:asm atomic_store [*, addr:ptr:rdi | x:rax] -> [*] { xchg [rdi], rax }
 ;
 
-#atomic_add [*, addr | n] -> [* | old]
+#atomic_add [*, addr:ptr | n:int] -> [* | old:int]
 # Adds n to the cell at addr (lock xadd); the value before.
-:asm atomic_add [*, addr:rdi | n:rax] -> [* | old:rax] { lock xadd [rdi], rax }
+:asm atomic_add [*, addr:ptr:rdi | n:int:rax] -> [* | old:int:rax] { lock xadd [rdi], rax }
 ;
 
-#atomic_sub [*, addr | n] -> [* | old]
+#atomic_sub [*, addr:ptr | n:int] -> [* | old:int]
 # Subtracts n from the cell at addr; the value before.
-:asm atomic_sub [*, addr:rdi | n:rax] -> [* | old:rax] {
+:asm atomic_sub [*, addr:ptr:rdi | n:int:rax] -> [* | old:int:rax] {
     neg rax
     lock xadd [rdi], rax
 }
 ;
 
-#atomic_xchg [*, addr | x] -> [* | old]
+#atomic_xchg [*, addr:ptr | x] -> [* | old]
 # Stores x in the cell at addr; the value it replaced.
-:asm atomic_xchg [*, addr:rdi | n:rax] -> [* | old:rax] { xchg [rdi], rax }
+:asm atomic_xchg [*, addr:ptr:rdi | n:int:rax] -> [* | old:rax] { xchg [rdi], rax }
 ;
 
-#atomic_cas [*, addr, expected | new] -> [* | flag]
+#atomic_cas [*, addr:ptr, expected | new] -> [* | flag:flag]
 # When the cell at addr holds expected, stores new there and leaves 1;
 # else leaves 0 and the cell unchanged (lock cmpxchg).
-:asm atomic_cas [*, addr:rdi, expected:rax | new:rcx] -> [* | flag:rax] {
+:asm atomic_cas [*, addr:ptr:rdi, expected:rax | new:rcx] -> [* | flag:flag:rax] {
     lock cmpxchg [rdi], rcx
     sete al
     movzx eax, al
 }
 ;
 
-#atomic_cmpxchg [*, addr, expected | new] -> [* | old]
+#atomic_cmpxchg [*, addr:ptr, expected | new] -> [* | old]
 # atomic_cas that leaves the value the cell held: expected when new was
 # stored.
-:asm atomic_cmpxchg [*, addr:rdi, expected:rax | new:rcx] -> [* | expected] {
+:asm atomic_cmpxchg [*, addr:ptr:rdi, expected:rax | new:rcx] -> [* | expected] {
     lock cmpxchg [rdi], rcx
 }
 ;
@@ -175,7 +175,7 @@ const FUTEX_WAKE_PRIVATE 129
 #  Futexes: the kernel's wait queues on a 32-bit value
 # ---------------------------------------------------------------------------
 
-#__sync_unaligned [* | addr] -> [*]
+#__sync_unaligned [* | addr:ptr] -> [*]
 # Ends the program: the address is no mutex's, condition variable's,
 # semaphore's or futex's, as the kernel waits only on an aligned 32-bit
 # word (EINVAL: a loop round the wait would spin for ever).
@@ -186,19 +186,19 @@ word __sync_unaligned
 end
 noreturn
 
-#__sync_at [* | addr] -> [* | addr]
+#__sync_at [* | addr:ptr] -> [* | addr:ptr]
 # The address checked (see __sync_unaligned).
 inline word __sync_at dup 3 band if __sync_unaligned end end
 
-#futex_wait [*, addr | expected] -> [* | res]
+#futex_wait [*, addr:ptr | expected:int] -> [* | res:int]
 # Sleeps while the 32-bit value at addr (a multiple of 4, else the program
 # ends with an error) is expected, until a futex_wake on addr: 0 when
 # woken, -11 (EAGAIN) when the value differed, -4 (EINTR) for a signal.
 # It may also return 0 without a wake.
 word futex_wait swap __sync_at swap __futex_wait end
 
-#__futex_wait [*, addr | expected] -> [* | res]
-:asm __futex_wait [*, addr:rdi | n:rdx] -> [* | res:rax] {
+#__futex_wait [*, addr:ptr | expected:int] -> [* | res:int]
+:asm __futex_wait [*, addr:ptr:rdi | n:int:rdx] -> [* | res:int:rax] {
     mov esi, 128
     xor r10d, r10d
     mov eax, 202
@@ -206,9 +206,9 @@ word futex_wait swap __sync_at swap __futex_wait end
 }
 ;
 
-#futex_wake [*, addr | count] -> [* | woken]
+#futex_wake [*, addr:ptr | count:int] -> [* | woken:int]
 # Wakes up to count threads sleeping in futex_wait on addr; how many woke.
-:asm futex_wake [*, addr:rdi | n:rdx] -> [* | res:rax] {
+:asm futex_wake [*, addr:ptr:rdi | n:int:rdx] -> [* | res:int:rax] {
     mov esi, 129
     mov eax, 202
     syscall
@@ -219,15 +219,15 @@ word futex_wait swap __sync_at swap __futex_wait end
 #  Threads
 # ---------------------------------------------------------------------------
 
-#__thread_pages [* | bytes] -> [* | bytes]
+#__thread_pages [* | bytes:int] -> [* | bytes:int]
 # Rounds up to whole 4096-byte pages, at least one.
 word __thread_pages 4096 max 4095 + -4096 band end
 
-#__thread_guard [* | addr] -> [*]
+#__thread_guard [* | addr:ptr] -> [*]
 # Makes the page at addr inaccessible.
 word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
 
-#__thread_clone [* | t] -> [* | tid] || [* | neg_errno]
+#__thread_clone [* | t:ptr] -> [* | tid:int] || [* | neg_errno:int]
 # Starts the thread of block t: clone(2) onto its native stack, where the
 # child sets up its alternate signal stack, switches to its data and
 # return stacks and runs the word.  When
@@ -320,11 +320,11 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
 }
 ;
 
-#__thread_wait [* | t] -> [*]
+#__thread_wait [* | t:ptr] -> [*]
 # Waits until the thread of block t has ended (its thread id cell is 0).
 # The kernel's wake at thread exit is a shared futex, so this waits on
 # one (FUTEX_WAIT without the private flag).
-:asm __thread_wait [* | t:rdi] -> [*] {
+:asm __thread_wait [* | t:ptr:rdi] -> [*] {
 .check:
     mov edx, [rdi]
     test edx, edx
@@ -338,7 +338,7 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
 }
 ;
 
-#thread_spawn_sized [*, fn, arg, data_bytes, return_bytes | native_bytes] -> [* | handle] || [* | neg_errno]
+#thread_spawn_sized [*, fn:ptr, arg, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | handle:ptr] || [* | neg_errno:int]
 # thread_spawn with stacks of the given sizes (rounded up to whole pages).
 word thread_spawn_sized
     __thread_pages rot __thread_pages rot __thread_pages rot
@@ -395,7 +395,7 @@ word thread_spawn_sized
 end
 must-use
 
-#thread_spawn [*, fn | arg] -> [* | handle] || [* | neg_errno]
+#thread_spawn [*, fn:ptr | arg] -> [* | handle:ptr] || [* | neg_errno:int]
 # Runs the word at fn (a word pointer, &name) in a new thread, with arg on
 # its data stack.  A handle for thread_join and thread_free, or a negative
 # errno when the thread could not be made.
@@ -404,24 +404,24 @@ word thread_spawn
 end
 must-use
 
-#thread_join [* | handle] -> [* | value]
+#thread_join [* | handle:ptr] -> [* | value]
 # Waits for the thread to end: the cell its word left on top of its stack
 # (0 when it left none).  It may be called again (the same value).
 word thread_join dup __thread_wait 24 + @ end
 
-#thread_done? [* | handle] -> [* | flag]
+#thread_done? [* | handle:ptr] -> [* | flag:flag]
 # 1 when the thread has ended (thread_join will not wait).
 word thread_done? atomic_load 0 == end
 
-#thread_free [* | handle] -> [*]
+#thread_free [* | handle:ptr] -> [*]
 # Waits for the thread to end and unmaps its stacks.
 word thread_free dup __thread_wait dup 32 + @ map_free end
 
-#thread_id [* | handle] -> [* | tid]
+#thread_id [* | handle:ptr] -> [* | tid:int]
 # The thread's id (as gettid returns it in the thread).
 word thread_id 64 + @ end
 
-#thread_self_id [*] -> [* | tid]
+#thread_self_id [*] -> [* | tid:int]
 # The id of the calling thread (the process id in the main thread).
 word thread_self_id syscall.gettid end
 
@@ -430,21 +430,21 @@ word thread_self_id syscall.gettid end
 word thread_yield syscall.sched_yield drop end
 
 ifdef __L2_CHECK_MEMORY
-#exit_process [* | code] -> [*]
+#exit_process [* | code:int] -> [*]
 # Ends the whole program, every thread, with the exit code (exit_group),
 # after memcheck.sl's last checks; `exit` ends only the calling thread.
 word exit_process _mc_at_exit syscall.exit_group drop end
 elsedef
-#exit_process [* | code] -> [*]
+#exit_process [* | code:int] -> [*]
 # Ends the whole program, every thread, with the exit code (exit_group);
 # `exit` ends only the calling thread.
 word exit_process syscall.exit_group drop end
 endif
 
-#cpu_count [*] -> [* | n]
+#cpu_count [*] -> [* | n:int]
 # The number of CPUs this process may run on (sched_getaffinity), at
 # least 1.
-:asm cpu_count [*] -> [* | n:rcx] {
+:asm cpu_count [*] -> [* | n:int:rcx] {
     sub rsp, 128
     xor edi, edi
     mov esi, 128
@@ -472,29 +472,29 @@ endif
 #  Mutexes: 0 unlocked, 1 locked, 2 locked with threads waiting
 # ---------------------------------------------------------------------------
 
-#mutex_init [* | addr] -> [*]
+#mutex_init [* | addr:ptr] -> [*]
 # Makes the cell at addr an unlocked mutex.  (A mutex, a condition
 # variable and a semaphore are at an address that is a multiple of 4, as a
 # global's is: at another one these words and the waits end the program
 # with an error.)
 word mutex_init __sync_at 0 ! end
 
-#mutex_new [*] -> [* | mutex]
+#mutex_new [*] -> [* | mutex:ptr]
 # An unlocked mutex.
 word mutex_new 8 map_alloc end
 must-use
 
-#mutex_free [* | mutex] -> [*]
+#mutex_free [* | mutex:ptr] -> [*]
 # Frees a mutex from mutex_new.
 word mutex_free 8 map_free end
 
-#mutex_lock [* | mutex] -> [*]
+#mutex_lock [* | mutex:ptr] -> [*]
 # Takes the mutex, waiting while another thread holds it.  It does not
 # nest: the thread holding it must not lock it again.
 word mutex_lock __sync_at __mutex_lock end
 
-#__mutex_lock [* | mutex] -> [*]
-:asm __mutex_lock [* | mutex:rdi] -> [*] {
+#__mutex_lock [* | mutex:ptr] -> [*]
+:asm __mutex_lock [* | mutex:ptr:rdi] -> [*] {
     mov ecx, 1
     xor eax, eax
     lock cmpxchg [rdi], ecx     ; 0 -> 1: taken at once
@@ -514,12 +514,12 @@ word mutex_lock __sync_at __mutex_lock end
 }
 ;
 
-#mutex_trylock [* | mutex] -> [* | flag]
+#mutex_trylock [* | mutex:ptr] -> [* | flag:flag]
 # Takes the mutex when it is free (1), else leaves 0 at once.
 word mutex_trylock __sync_at __mutex_trylock end
 
-#__mutex_trylock [* | mutex] -> [* | flag]
-:asm __mutex_trylock [* | mutex:rdi] -> [* | flag:rax] {
+#__mutex_trylock [* | mutex:ptr] -> [* | flag:flag]
+:asm __mutex_trylock [* | mutex:ptr:rdi] -> [* | flag:flag:rax] {
     mov ecx, 1
     xor eax, eax
     lock cmpxchg [rdi], ecx
@@ -528,9 +528,9 @@ word mutex_trylock __sync_at __mutex_trylock end
 }
 ;
 
-#mutex_unlock [* | mutex] -> [*]
+#mutex_unlock [* | mutex:ptr] -> [*]
 # Releases the mutex (held by this thread), waking a waiting thread.
-:asm mutex_unlock [* | mutex:rdi] -> [*] {
+:asm mutex_unlock [* | mutex:ptr:rdi] -> [*] {
     xor ecx, ecx
     xchg [rdi], ecx
     cmp ecx, 2
@@ -543,7 +543,7 @@ word mutex_trylock __sync_at __mutex_trylock end
 }
 ;
 
-#mutex_locked? [* | mutex] -> [* | flag]
+#mutex_locked? [* | mutex:ptr] -> [* | flag:flag]
 # 1 while some thread holds the mutex (it may change at once).
 word mutex_locked? atomic_load 0 != end
 
@@ -551,20 +551,20 @@ word mutex_locked? atomic_load 0 != end
 #  Condition variables: a 32-bit sequence number bumped by each signal
 # ---------------------------------------------------------------------------
 
-#cond_init [* | addr] -> [*]
+#cond_init [* | addr:ptr] -> [*]
 # Makes the cell at addr a condition variable.
 word cond_init __sync_at 0 ! end
 
-#cond_new [*] -> [* | cond]
+#cond_new [*] -> [* | cond:ptr]
 # A new condition variable; free it with cond_free.
 word cond_new 8 map_alloc end
 must-use
 
-#cond_free [* | cond] -> [*]
+#cond_free [* | cond:ptr] -> [*]
 # Frees a condition variable from cond_new.
 word cond_free 8 map_free end
 
-#__cond_wait [*, cond, mutex | timeout_ns] -> [* | res]
+#__cond_wait [*, cond:ptr, mutex:ptr | timeout_ns:int] -> [* | res:int]
 # Unlocks the mutex, sleeps until the condition variable is signalled (or
 # the timeout passes, when it is not negative), locks the mutex again:
 # futex_wait's result (-110 when the time ran out).
@@ -618,18 +618,18 @@ word cond_free 8 map_free end
 }
 ;
 
-#cond_wait [*, cond | mutex] -> [*]
+#cond_wait [*, cond:ptr | mutex:ptr] -> [*]
 # With the mutex held: releases it, sleeps until cond_signal or
 # cond_broadcast (or a spurious wake), and holds the mutex again.
 word cond_wait __sync_at swap __sync_at swap -1 __cond_wait drop end
 
-#cond_wait_ms [*, cond, mutex | ms] -> [* | flag]
+#cond_wait_ms [*, cond:ptr, mutex:ptr | ms:int] -> [* | flag:flag]
 # cond_wait for at most ms milliseconds: 0 when the time ran out, else 1.
 word cond_wait_ms 1000000 * -rot __sync_at swap __sync_at swap rot __cond_wait -110 != end
 
-#cond_signal [* | cond] -> [*]
+#cond_signal [* | cond:ptr] -> [*]
 # Wakes one thread waiting on the condition variable.
-:asm cond_signal [* | cond:rdi] -> [*] {
+:asm cond_signal [* | cond:ptr:rdi] -> [*] {
     lock inc dword [rdi]
     mov esi, 129                ; FUTEX_WAKE_PRIVATE one
     mov edx, 1
@@ -638,9 +638,9 @@ word cond_wait_ms 1000000 * -rot __sync_at swap __sync_at swap rot __cond_wait -
 }
 ;
 
-#cond_broadcast [* | cond] -> [*]
+#cond_broadcast [* | cond:ptr] -> [*]
 # Wakes every thread waiting on the condition variable.
-:asm cond_broadcast [* | cond:rdi] -> [*] {
+:asm cond_broadcast [* | cond:ptr:rdi] -> [*] {
     lock inc dword [rdi]
     mov esi, 129                ; FUTEX_WAKE_PRIVATE all
     mov edx, 2147483647
@@ -653,27 +653,27 @@ word cond_wait_ms 1000000 * -rot __sync_at swap __sync_at swap rot __cond_wait -
 #  Semaphores: the count in the low 32 bits, sleeping threads in the high
 # ---------------------------------------------------------------------------
 
-#sem_init [*, addr | count] -> [*]
+#sem_init [*, addr:ptr | count:int] -> [*]
 # Makes the cell at addr a semaphore holding count (its low 32 bits),
 # with no thread waiting.
 word sem_init 4294967295 band swap __sync_at swap ! end
 
-#sem_new [* | count] -> [* | sem]
+#sem_new [* | count:int] -> [* | sem:ptr]
 # A semaphore holding count.
 word sem_new 8 map_alloc dup rot sem_init end
 must-use
 
-#sem_free [* | sem] -> [*]
+#sem_free [* | sem:ptr] -> [*]
 # Frees a semaphore from sem_new.
 word sem_free 8 map_free end
 
-#sem_value [* | sem] -> [* | count]
+#sem_value [* | sem:ptr] -> [* | count:int]
 # The semaphore's count now (another thread may change it at once).
 word sem_value atomic_load 4294967295 band end
 
-#sem_post [* | sem] -> [*]
+#sem_post [* | sem:ptr] -> [*]
 # Adds one to the count, waking a thread waiting in sem_wait.
-:asm sem_post [* | sem:rdi] -> [*] {
+:asm sem_post [* | sem:ptr:rdi] -> [*] {
     lock inc dword [rdi]
     mov eax, [rdi + 4]          ; anyone sleeping?
     test eax, eax
@@ -686,12 +686,12 @@ word sem_value atomic_load 4294967295 band end
 }
 ;
 
-#sem_wait [* | sem] -> [*]
+#sem_wait [* | sem:ptr] -> [*]
 # Takes one from the count, waiting while it is 0.
 word sem_wait __sync_at __sem_wait end
 
-#__sem_wait [* | sem] -> [*]
-:asm __sem_wait [* | sem:rdi] -> [*] {
+#__sem_wait [* | sem:ptr] -> [*]
+:asm __sem_wait [* | sem:ptr:rdi] -> [*] {
     mov eax, [rdi]
 .fast:
     test eax, eax
@@ -723,9 +723,9 @@ word sem_wait __sync_at __sem_wait end
 }
 ;
 
-#sem_trywait [* | sem] -> [* | flag]
+#sem_trywait [* | sem:ptr] -> [* | flag:flag]
 # Takes one from the count when it is not 0 (1), else leaves 0 at once.
-:asm sem_trywait [* | sem:rdi] -> [* | flag:rax] {
+:asm sem_trywait [* | sem:ptr:rdi] -> [* | flag:flag:rax] {
     mov eax, [rdi]
 .try:
     test eax, eax
@@ -755,9 +755,9 @@ immediate compile-only
 
 __threads_emit_data
 
-#__heap_mutex [*] -> [* | mutex]
+#__heap_mutex [*] -> [* | mutex:ptr]
 # The static mutex heap_lock takes.
-:asm __heap_mutex [*] -> [* | mutex:rax] { lea rax, [rel l2_heap_mutex] }
+:asm __heap_mutex [*] -> [* | mutex:ptr:rax] { lea rax, [rel l2_heap_mutex] }
 ;
 
 #heap_lock [*] -> [*]
@@ -770,16 +770,16 @@ word heap_lock __heap_mutex mutex_lock end
 # Releases the lock heap_lock took.
 word heap_unlock __heap_mutex mutex_unlock end
 
-#thread_halloc [* | size] -> [* | ptr]
+#thread_halloc [* | size:int] -> [* | ptr:ptr]
 # halloc (safe in threads itself).
 word thread_halloc halloc end
 must-use
 
-#thread_hfree [* | ptr] -> [*]
+#thread_hfree [* | ptr:ptr] -> [*]
 # hfree (safe in threads itself).
 word thread_hfree hfree end
 
-#thread_hrealloc [*, ptr | new_size] -> [* | new_ptr]
+#thread_hrealloc [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
 # hrealloc (safe in threads itself).
 word thread_hrealloc hrealloc end
 must-use
@@ -788,9 +788,9 @@ must-use
 #  Printing from threads: each line in one write
 # ---------------------------------------------------------------------------
 
-#__thread_writeln [*, fd, addr | len] -> [*]
+#__thread_writeln [*, fd:Fd, addr:ptr | len:int] -> [*]
 # Writes the string and a newline to fd with one writev.
-:asm __thread_writeln [*, fd:rdi, addr:rsi | len:rdx] -> [*] {
+:asm __thread_writeln [*, fd:Fd:rdi, addr:ptr:rsi | len:int:rdx] -> [*] {
     sub rsp, 48
     mov [rsp], rsi
     mov [rsp + 8], rdx
@@ -806,19 +806,19 @@ must-use
 }
 ;
 
-#thread_puts [*, addr | len] -> [*]
+#thread_puts [*, addr:ptr | len:int] -> [*]
 # The string and a newline on stdout, in one write: lines printed by
 # several threads do not mix.
 word thread_puts 1 -rot __thread_writeln end
 
-#thread_eputs [*, addr | len] -> [*]
+#thread_eputs [*, addr:ptr | len:int] -> [*]
 # thread_puts on stderr.
 word thread_eputs 2 -rot __thread_writeln end
 
-#thread_putsi [*, addr, len | n] -> [*]
+#thread_putsi [*, addr:ptr, len:int | n:int] -> [*]
 # The string, the number n in decimal and a newline on stdout, in one
 # write (the digits are made on the thread's own native stack).
-:asm thread_putsi [*, addr:rsi, len:rdx | n:rbx] -> [*] {
+:asm thread_putsi [*, addr:ptr:rsi, len:int:rdx | n:int:rbx] -> [*] {
     sub rsp, 64
     mov [rsp], rsi              ; the text
     mov [rsp + 8], rdx
@@ -861,7 +861,7 @@ word thread_eputs 2 -rot __thread_writeln end
 }
 ;
 
-#thread_puti [* | n] -> [*]
+#thread_puti [* | n:int] -> [*]
 # The number in decimal and a newline on stdout, in one write.
 word thread_puti >r "" r> thread_putsi end
 
@@ -879,7 +879,7 @@ word thread_puti >r "" r> thread_putsi end
 #   [ch + 16]  "not full"          [ch + 48]  the number of cells in it
 #   [ch + 24]  the queue           [ch + 56]  1 once closed
 
-#chan_new [* | cap] -> [* | ch]
+#chan_new [* | cap:int] -> [* | ch:ptr]
 # A new channel holding up to cap cells (at least 1).
 word chan_new
     1 max
@@ -895,7 +895,7 @@ word chan_new
 end
 must-use
 
-#chan_put [*, ch | x] -> [* | ok]
+#chan_put [*, ch:ptr | x] -> [* | ok:flag]
 # Adds x at the end of the queue, waiting while it is full: 1, or 0 when
 # the channel is closed.
 word chan_put
@@ -913,7 +913,7 @@ word chan_put
     end
 end
 
-#chan_get [* | ch] -> [*, x | ok]
+#chan_get [* | ch:ptr] -> [*, x | ok:flag]
 # Takes the cell at the front of the queue, waiting while it is empty: x
 # and 1, or 0 0 once the channel is closed and empty.
 word chan_get
@@ -932,7 +932,7 @@ word chan_get
     end
 end
 
-#chan_try_get [* | ch] -> [*, x | ok]
+#chan_try_get [* | ch:ptr] -> [*, x | ok:flag]
 # chan_get without waiting: 0 0 when the queue is empty.
 word chan_try_get
     let ch in
@@ -947,11 +947,11 @@ word chan_try_get
     end
 end
 
-#chan_len [* | ch] -> [* | n]
+#chan_len [* | ch:ptr] -> [* | n:int]
 # The number of cells waiting in the queue.
 word chan_len 48 + atomic_load end
 
-#chan_close [* | ch] -> [*]
+#chan_close [* | ch:ptr] -> [*]
 # Closes the channel: waiting puts fail, gets drain the queue and then
 # fail.
 word chan_close
@@ -964,7 +964,7 @@ word chan_close
     end
 end
 
-#chan_free [* | ch] -> [*]
+#chan_free [* | ch:ptr] -> [*]
 # Frees the channel (no thread may still use it).
 word chan_free
     let ch in
@@ -979,12 +979,12 @@ end
 #  Wait groups, once and read-write locks
 # ---------------------------------------------------------------------------
 
-#wg_new [*] -> [* | wg]
+#wg_new [*] -> [* | wg:ptr]
 # A wait group: a count that wg_wait waits to see at 0.
 word wg_new 32 map_alloc dup 8 + mutex_init dup 16 + cond_init end
 must-use
 
-#wg_add [*, wg | n] -> [*]
+#wg_add [*, wg:ptr | n:int] -> [*]
 # Adds n to the count (one per task to wait for).
 word wg_add
     let wg n in
@@ -995,11 +995,11 @@ word wg_add
     end
 end
 
-#wg_done [* | wg] -> [*]
+#wg_done [* | wg:ptr] -> [*]
 # One task is done: the count goes down by 1.
 word wg_done -1 wg_add end
 
-#wg_wait [* | wg] -> [*]
+#wg_wait [* | wg:ptr] -> [*]
 # Waits until the count is 0.
 word wg_wait
     let wg in
@@ -1009,11 +1009,11 @@ word wg_wait
     end
 end
 
-#wg_free [* | wg] -> [*]
+#wg_free [* | wg:ptr] -> [*]
 # Frees the wait group.
 word wg_free 32 map_free end
 
-#once [*, flag | fn] -> [*]
+#once [*, flag:ptr | fn:ptr] -> [*]
 # Calls the quotation fn the first time any thread gets here with this flag
 # (a cell holding 0 to start); later and concurrent callers wait until that
 # call has returned.
@@ -1030,12 +1030,12 @@ word once
     end
 end
 
-#rw_new [*] -> [* | rw]
+#rw_new [*] -> [* | rw:ptr]
 # A read-write lock: many readers, or one writer.
 word rw_new 32 map_alloc dup 16 + mutex_init dup 24 + cond_init end
 must-use
 
-#rw_read_lock [* | rw] -> [*]
+#rw_read_lock [* | rw:ptr] -> [*]
 # Waits while a writer holds the lock, then holds it for reading.
 word rw_read_lock
     let rw in
@@ -1046,7 +1046,7 @@ word rw_read_lock
     end
 end
 
-#rw_read_unlock [* | rw] -> [*]
+#rw_read_unlock [* | rw:ptr] -> [*]
 # Gives back a read hold.
 word rw_read_unlock
     let rw in
@@ -1057,7 +1057,7 @@ word rw_read_unlock
     end
 end
 
-#rw_write_lock [* | rw] -> [*]
+#rw_write_lock [* | rw:ptr] -> [*]
 # Waits until no one holds the lock, then holds it for writing.
 word rw_write_lock
     let rw in
@@ -1068,7 +1068,7 @@ word rw_write_lock
     end
 end
 
-#rw_write_unlock [* | rw] -> [*]
+#rw_write_unlock [* | rw:ptr] -> [*]
 # Gives back the write hold.
 word rw_write_unlock
     let rw in
@@ -1079,6 +1079,6 @@ word rw_write_unlock
     end
 end
 
-#rw_free [* | rw] -> [*]
+#rw_free [* | rw:ptr] -> [*]
 # Frees the lock.
 word rw_free 32 map_free end

@@ -29,7 +29,7 @@ const __INF_DSYM 2624
 const __INF_LENS 2864
 const __INF_OFFS 5424
 
-#__inf_bits [*, s | n] -> [* | value]
+#__inf_bits [*, s:ptr | n:int] -> [* | value:int]
 # The next n bits (n <= 32), the first one lowest; 0 and the error set
 # when the input runs out.
 word __inf_bits
@@ -46,7 +46,7 @@ word __inf_bits
     end
 end
 
-#__inf_build [*, s, counts, syms, lens | n] -> [* | left]
+#__inf_build [*, s:ptr, counts:ptr, syms:ptr, lens:ptr | n:int] -> [* | left:int]
 # Builds a canonical Huffman code from n code lengths: 0 for a complete
 # code, more than 0 for an incomplete one, less for an over-subscribed one.
 word __inf_build
@@ -79,7 +79,7 @@ word __inf_build
     end
 end
 
-#__inf_decode [*, s, counts | syms] -> [* | symbol]
+#__inf_decode [*, s:ptr, counts:ptr | syms:ptr] -> [* | symbol:int]
 # The next symbol of a code, read bit by bit; -1 for a code that is not
 # in it (or input that ran out).
 word __inf_decode
@@ -105,7 +105,7 @@ word __inf_decode
     end
 end
 
-#__inf_copy [*, s, len | dist] -> [* | ok]
+#__inf_copy [*, s:ptr, len:int | dist:int] -> [* | ok:flag]
 # Copies len bytes from dist bytes back in the output (they may overlap
 # the bytes being written); 0 when dist reaches before its start.
 word __inf_copy
@@ -130,7 +130,7 @@ word __inf_copy
     end
 end
 
-#__inf_codes [*, s, lcounts, lsyms, dcounts | dsyms] -> [* | ok]
+#__inf_codes [*, s:ptr, lcounts:ptr, lsyms:ptr, dcounts:ptr | dsyms:ptr] -> [* | ok:flag]
 # Decodes a block's symbols up to its end.
 word __inf_codes
     let s lc ls dc ds in
@@ -163,7 +163,7 @@ word __inf_codes
     end
 end
 
-#__inf_fixed [* | s] -> [* | ok]
+#__inf_fixed [* | s:ptr] -> [* | ok:flag]
 # A block with the fixed codes.
 word __inf_fixed
     let s in
@@ -184,7 +184,7 @@ word __inf_fixed
     end
 end
 
-#__inf_order [* | i] -> [* | n]
+#__inf_order [* | i:int] -> [* | n:int]
 # Which code length the i-th code-length code gives: 16 17 18 0 8 7 9 6
 # 10 5 11 4 12 3 13 2 14 1 15.
 word __inf_order
@@ -193,7 +193,7 @@ word __inf_order
     4 - dup 1 band if 1 - 1 shr 7 swap - else 1 shr 8 + end
 end
 
-#__inf_check [*, left, counts | n] -> [* | ok]
+#__inf_check [*, left:int, counts:ptr | n:int] -> [* | ok:flag]
 # Whether a code built for a block may be used: a complete one, or an
 # incomplete one of a single code.
 word __inf_check
@@ -204,7 +204,7 @@ word __inf_check
     end
 end
 
-#__inf_dynamic [* | s] -> [* | ok]
+#__inf_dynamic [* | s:ptr] -> [* | ok:flag]
 # A block with codes of its own.
 word __inf_dynamic
     let s in
@@ -251,7 +251,7 @@ word __inf_dynamic
     end
 end
 
-#__inf_stored [* | s] -> [* | ok]
+#__inf_stored [* | s:ptr] -> [* | ok:flag]
 # A block stored as it is.
 word __inf_stored
     let s in
@@ -271,7 +271,7 @@ word __inf_stored
     end
 end
 
-#__inflate [*, addr | len] -> [*, out_addr, out_len, used | ok]
+#__inflate [*, addr:ptr | len:int] -> [*, out_addr:ptr, out_len:int, used:int | ok:flag]
 # Raw DEFLATE data decoded: the output (a new string; 0 0 when not ok)
 # and how many input bytes it took (the last one whole).
 word __inflate
@@ -300,14 +300,14 @@ word __inflate
     end
 end
 
-#inflate [*, addr | len] -> [*, addr, len | ok]
+#inflate [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ok:flag]
 # Raw DEFLATE data decoded, as a new string (free it with str_free); 0 0 0
 # for data that is cut short or malformed.
 word inflate
     __inflate nip
 end
 
-#zlib_decompress [*, addr | len] -> [*, addr, len | ok]
+#zlib_decompress [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ok:flag]
 # zlib data (a two-byte header, DEFLATE data, the Adler-32 of the output)
 # decoded, as inflate; data with a preset dictionary is refused.
 word zlib_decompress
@@ -327,7 +327,7 @@ word zlib_decompress
     end
 end
 
-#__gz_member [*, sb, addr | len] -> [* | used]
+#__gz_member [*, sb:ptr, addr:ptr | len:int] -> [* | used:int]
 # Decodes one gzip member onto sb: the bytes it took, or 0 when it is not
 # a whole member or fails its checks.
 word __gz_member
@@ -364,7 +364,7 @@ word __gz_member
     end
 end
 
-#gunzip [*, addr | len] -> [*, addr, len | ok]
+#gunzip [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ok:flag]
 # gzip data (one member or more, one after another) decoded, as inflate.
 word gunzip
     let a n in

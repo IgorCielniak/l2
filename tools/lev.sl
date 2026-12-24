@@ -119,7 +119,9 @@
 # it and the screen): :term [CMD] (a shell, or sh -c CMD), :repl
 # [FILE] (the compiler's REPL), :run (the L2 file built and run), :test
 # [ARGS] (`l2 test`); :[range]send types the lines (the definition at the
-# cursor without a range) to the REPL's window, starting one.  In such a window i a I A o O type to the program (Esc
+# cursor without a range) to the REPL's window, starting one.  :attach PID
+# chooses a running program built with l2s --live, and :patch puts the
+# definition at the cursor into it while it runs.  In such a window i a I A o O type to the program (Esc
 # back to normal mode, Ctrl-\ sends an Esc) and Enter on a line naming a
 # place (FILE:LINE[:COL], as the compilers' errors do) goes there.  :doc
 # [WORD] shows a word's effect, place, comment and source in a window.
@@ -173,6 +175,7 @@ import poll.sl
 import except.sl
 import time.sl
 import plugins/registry.sl
+import live_client.sl
 
 extern eval 2 0
 extern eval_file 2 0
@@ -558,6 +561,13 @@ global g_chk_pathn
 global g_chk_code               # ... its exit code
 global g_chk_w                  # ... the loop's watchers of its output and its end
 global g_chk_cw
+global g_live_pid               # the program :attach chose (0: none)
+global g_live_fd                # :patch's answer is read from there + 1 (0: none waited for),
+global g_live_w                 # the loop's watcher of it,
+global g_live_out               # what has come,
+global g_live_buf               # the buffer the definition is in (0: gone since),
+global g_live_line              # its first line (from 0)
+global g_live_chg               # and the changes the text had
 global g_chk_next               # ... the buffer to check after it (0: none)
 global g_changed_at             # when a text last changed (monotonic_ns)
 global g_hooks                  # the scripts' hooks (on): records of an event's name and a quotation
@@ -908,16 +918,16 @@ word set-want g_win @ g_want_end @ if -1 else cur-col end Win.want! end
 # A buffer of the text; its changes counted and the last one's place kept.
 word buf-new
     Buf.size halloc
-    let tb b in
-        b tb Buf.tb!
-        b 0 Buf.last!
-        b 0 Buf.hl_line! b 0 Buf.hl_state! b 0 Buf.hl_marks! b 0 Buf.hl_dirty!
+    let tb b:Buf in
+        tb b.tb!
+        0 b.last!
+        0 b.hl_line! 0 b.hl_state! 0 b.hl_marks! 0 b.hl_dirty!
         b 240 halloc dup 240 0 memset Buf.marks!
-        b 4 da_new Buf.diags! b -1 Buf.diag_chg!
-        b 0 Buf.term! b 0 Buf.name! b 0 Buf.namen! b 0 Buf.seen! b 0 Buf.folds!
-        b 0 Buf.dir! b 0 Buf.dirn! b 0 Buf.lastpos! b -1 Buf.lastins! b -1 Buf.rec_seq! b 0 Buf.rec_on! b 0 Buf.ro!
-        b 0 Buf.git_base! b 0 Buf.git_basen! b 0 Buf.git_state! b 0 Buf.git_signs! b -1 Buf.git_chg!
-        b 0 Buf.lsp!
+        b 4 da_new Buf.diags! -1 b.diag_chg!
+        0 b.term! 0 b.name! 0 b.namen! 0 b.seen! 0 b.folds!
+        0 b.dir! 0 b.dirn! 0 b.lastpos! -1 b.lastins! -1 b.rec_seq! 0 b.rec_on! 0 b.ro!
+        0 b.git_base! 0 b.git_basen! 0 b.git_state! 0 b.git_signs! -1 b.git_chg!
+        0 b.lsp!
         b buf-listen
         g_bufs b push
         b
@@ -938,7 +948,7 @@ end
 # on it at its start, its marks a-z unset, its places in the jump list
 # kept where they were (as far as the new text goes).
 word buf-retext
-    let b tb in
+    let b:Buf tb in
         all-wins
         let ws in
             ws da_len upto
@@ -947,7 +957,7 @@ word buf-retext
                 drop
             end
         end
-        28 upto 8 * b Buf.marks@ + dup @ if b Buf.tb@ over @ tb_mark_free end 0 ! end
+        28 upto 8 * b.marks@ + dup @ if b.tb@ over @ tb_mark_free end 0 ! end
         # (the jump list's marks go with the old text: new ones in the new)
         g_jumps @ da_len 2 / upto
             2 *
@@ -957,14 +967,14 @@ word buf-retext
                 end
             end
         end
-        g_group_tb @ b Buf.tb@ == if 0 g_group_tb! end
+        g_group_tb @ b.tb@ == if 0 g_group_tb! end
         g_mc_buf @ b == if mc-clear end
         # (a selection in the old text: let go)
         g_vanchor @ cbuf b == and if 0 g_vanchor! visual? if g_mode M_NORMAL ! end end
         b folds-clear
-        b Buf.tb@ tb_free
-        b tb Buf.tb!
-        b 1 Buf.hl_dirty!
+        b.tb@ tb_free
+        tb b.tb!
+        1 b.hl_dirty!
         b buf-listen
         b lsp-retext
         1 g_changes+!
@@ -1119,11 +1129,11 @@ end
 # A window on the buffer, its cursor at the start.
 word win-new
     Win.size halloc
-    let b w in
-        w b Win.buf!
-        w b Buf.tb@ 0 0 tb_mark_new Win.cur!
-        w 0 Win.want! w 0 Win.top! w 0 Win.left!
-        w 0 Win.row! w 0 Win.col! w 1 Win.h! w 1 Win.w! w 0 Win.alt!
+    let b:Buf w:Win in
+        b w.buf!
+        w b.tb@ 0 0 tb_mark_new Win.cur!
+        0 w.want! 0 w.top! 0 w.left!
+        0 w.row! 0 w.col! 1 w.h! 1 w.w! 0 w.alt!
         g_wins w push
         w
     end
@@ -1133,15 +1143,15 @@ end
 # Shows the buffer in the window, the cursor where it was when a window
 # last left it (the buffer it showed: its alternate, Ctrl-^).
 word win-show
-    let w b in
-        w Win.buf@ b != if
-            w Win.buf@ w Win.cur@ tb_mark_pos Buf.lastpos!
-            w Win.buf@ dup g_help @ != swap g_qf_buf @ != and if w w Win.buf@ Win.alt! end
+    let w:Win b:Buf in
+        w.buf@ b != if
+            w.buf@ w.cur@ tb_mark_pos Buf.lastpos!
+            w.buf@ dup g_help @ != swap g_qf_buf @ != and if w w.buf@ Win.alt! end
         end
-        w Win.buf@ Buf.tb@ w Win.cur@ tb_mark_free
-        w b Win.buf!
-        w b Buf.tb@ b Buf.lastpos@ 0 max b Buf.tb@ tb_len min 0 tb_mark_new Win.cur!
-        w 0 Win.want! w 0 Win.top! w 0 Win.left!
+        w.buf@ Buf.tb@ w.cur@ tb_mark_free
+        b w.buf!
+        w b.tb@ b.lastpos@ 0 max b.tb@ tb_len min 0 tb_mark_new Win.cur!
+        0 w.want! 0 w.top! 0 w.left!
         w buf-shown
         # (its file written by something else meanwhile: read again, or said)
         b disk-check
@@ -1151,10 +1161,10 @@ end
 #node-new [*, kind | win] -> [* | node]
 word node-new
     Node.size halloc
-    let k w n in
-        n k Node.kind! n w Node.win! n 4 da_new Node.kids! n 0 Node.up!
-        n 1 Node.wt! n 0 Node.row! n 0 Node.col! n 0 Node.h! n 0 Node.w!
-        w if w n Win.node! end
+    let k w:Win n:Node in
+        k n.kind! w n.win! n 4 da_new Node.kids! 0 n.up!
+        1 n.wt! 0 n.row! 0 n.col! 0 n.h! 0 n.w!
+        w if n w.node! end
         n
     end
 end
@@ -1162,10 +1172,10 @@ end
 #node-replace [*, old | new] -> [*]
 # Puts the node new where old is in the layout.
 word node-replace
-    let o n in
-        n o Node.up@ Node.up!
-        o Node.up@ 0 == if g_root n ! ret end
-        o Node.up@ Node.kids@
+    let o:Node n in
+        n o.up@ Node.up!
+        o.up@ 0 == if g_root n ! ret end
+        o.up@ Node.kids@
         let kids in kids n kids o da_find da_set end
     end
 end
@@ -1176,22 +1186,22 @@ word node-ext swap dup Node.h@ swap Node.w@ rot NK_ROWS == if drop else nip end 
 
 #node-ext! [*, node, axis | n] -> [*]
 word node-ext!
-    let n ax v in ax NK_ROWS == if n v Node.h! else n v Node.w! end end
+    let n:Node ax v in ax NK_ROWS == if v n.h! else v n.w! end end
 end
 
 #node-min [*, node | axis] -> [* | n]
 # The node's least height (NK_ROWS) or width (NK_COLS): its windows' least
 # sizes, and the │ between the ones side by side.
 word node-min
-    let n ax in
-        n Node.kind@ NK_WIN == if ax NK_ROWS == if WIN_MIN_H else WIN_MIN_W end ret end
-        n Node.kids@ 0
+    let n:Node ax in
+        n.kind@ NK_WIN == if ax NK_ROWS == if WIN_MIN_H else WIN_MIN_W end ret end
+        n.kids@ 0
         with kids m in
             kids @ da_len upto
                 kids @ swap da_get ax node-min
-                n Node.kind@ ax == if m @ + else m @ max end m swap !
+                n.kind@ ax == if m @ + else m @ max end m swap !
             end
-            n Node.kind@ NK_COLS == ax NK_COLS == and if m @ kids @ da_len 1 - + ret end
+            n.kind@ NK_COLS == ax NK_COLS == and if m @ kids @ da_len 1 - + ret end
             m @
         end
     end
@@ -1201,13 +1211,13 @@ end
 # The windows the node has one above another (NK_ROWS) or side by side
 # (NK_COLS), at the most.
 word node-count
-    let n ax in
-        n Node.kind@ NK_WIN == if 1 ret end
-        n Node.kids@ 0
+    let n:Node ax in
+        n.kind@ NK_WIN == if 1 ret end
+        n.kids@ 0
         with kids m in
             kids @ da_len upto
                 kids @ swap da_get ax node-count
-                n Node.kind@ ax == if m @ + else m @ max end m swap !
+                n.kind@ ax == if m @ + else m @ max end m swap !
             end
             m @
         end
@@ -1217,11 +1227,11 @@ end
 #shares-fix [* | node] -> [*]
 # The node's children's shares made the room each has now.
 word shares-fix
-    let n in
-        n Node.kind@ NK_WIN == if ret end
-        n Node.kids@
+    let n:Node in
+        n.kind@ NK_WIN == if ret end
+        n.kids@
         let kids in
-            kids da_len upto kids swap da_get dup n Node.kind@ node-ext 1 max Node.wt! end
+            kids da_len upto kids swap da_get dup n.kind@ node-ext 1 max Node.wt! end
         end
     end
 end
@@ -1262,14 +1272,14 @@ end
 # say, each given its least size when the room holds them all: each
 # child's height (width) set.
 word share-out
-    let n room in
-        n Node.kids@ n Node.kind@ 0 0 0
+    let n:Node room in
+        n.kids@ n.kind@ 0 0 0
         with kids ax tot cum prev in
             kids @ da_len upto kids @ swap da_get Node.wt@ 1 max tot @ + tot swap ! end
             kids @ da_len upto
                 kids @ swap da_get
-                let kid in
-                    cum @ kid Node.wt@ 1 max + cum swap !
+                let kid:Node in
+                    cum @ kid.wt@ 1 max + cum swap !
                     room cum @ * tot @ /
                     let to in kid ax @ to prev @ - node-ext! prev to ! end
                 end
@@ -1284,27 +1294,27 @@ end
 # window's last row its status line), columns the width (a column of │
 # between two).
 word layout
-    let n r c h w in
-        n r Node.row! n c Node.col! n h Node.h! n w Node.w!
-        n Node.kind@ NK_WIN == if
-            n Node.win@
-            let win in
-                win r Win.row! win c Win.col!
+    let n:Node r c h w in
+        r n.row! c n.col! h n.h! w n.w!
+        n.kind@ NK_WIN == if
+            n.win@
+            let win:Win in
+                r win.row! c win.col!
                 win h 1 - 1 max Win.h! win w 1 max Win.w!
             end
             ret
         end
-        n Node.kids@
+        n.kids@
         let kids in
-            n Node.kind@ NK_ROWS == if
+            n.kind@ NK_ROWS == if
                 n h share-out
                 r
                 with at in
                     kids da_len upto
                         kids swap da_get
-                        let kid in
-                            kid at @ c kid Node.h@ w layout
-                            at at @ kid Node.h@ + !
+                        let kid:Node in
+                            kid at @ c kid.h@ w layout
+                            at at @ kid.h@ + !
                         end
                     end
                 end
@@ -1314,9 +1324,9 @@ word layout
                 with at in
                     kids da_len upto
                         kids swap da_get
-                        let kid in
-                            kid r at @ h kid Node.w@ layout
-                            at at @ kid Node.w@ + 1 + !
+                        let kid:Node in
+                            kid r at @ h kid.w@ layout
+                            at at @ kid.w@ + 1 + !
                         end
                     end
                 end
@@ -1336,24 +1346,24 @@ end
 # Rows in rows (columns in columns) given up: the node's children put in
 # its place in its parent, sharing its share.
 word node-merge
-    let n in
-        n Node.kind@ NK_WIN == if ret end
-        n Node.up@ dup 0 == if drop ret end
-        let p in
-            p Node.kind@ n Node.kind@ != if ret end
-            n Node.kids@ 0
+    let n:Node in
+        n.kind@ NK_WIN == if ret end
+        n.up@ dup 0 == if drop ret end
+        let p:Node in
+            p.kind@ n.kind@ != if ret end
+            n.kids@ 0
             with kids tot in
                 kids @ da_len upto kids @ swap da_get Node.wt@ 1 max tot @ + tot swap ! end
-                p Node.kids@ dup n da_find
+                p.kids@ dup n da_find
                 let at in
                     at da_remove 2drop
                     kids @ da_len upto
                         let j in
                             kids @ j da_get
-                            let kid in
-                                kid kid Node.wt@ 1 max n Node.wt@ * tot @ / 1 max Node.wt!
-                                kid p Node.up!
-                                p Node.kids@ at j + kid da_insert p swap Node.kids!
+                            let kid:Node in
+                                kid kid.wt@ 1 max n.wt@ * tot @ / 1 max Node.wt!
+                                p kid.up!
+                                p.kids@ at j + kid da_insert p swap Node.kids!
                             end
                         end
                     end
@@ -1370,27 +1380,27 @@ end
 # child replaced by it.
 word node-detach
     layout-all
-    let leaf in
-        leaf Node.up@
-        let par in
+    let leaf:Node in
+        leaf.up@
+        let par:Node in
             par shares-fix
-            par Node.kids@ dup leaf da_find
+            par.kids@ dup leaf da_find
             let kids i in
                 kids i da_remove 2drop
                 kids i kids da_len 1 - min da_get
-                dup Node.wt@ leaf Node.wt@ + par Node.kind@ NK_COLS == if 1 + end Node.wt!
+                dup Node.wt@ leaf.wt@ + par.kind@ NK_COLS == if 1 + end Node.wt!
             end
-            par Node.kids@ da_len 1 == if
-                par Node.kids@ 0 da_get
+            par.kids@ da_len 1 == if
+                par.kids@ 0 da_get
                 let only in
-                    only par Node.wt@ Node.wt!
+                    only par.wt@ Node.wt!
                     par only node-replace
-                    par Node.kids@ da_free par hfree
+                    par.kids@ da_free par hfree
                     only node-merge
                 end
             end
         end
-        leaf 0 Node.up!
+        0 leaf.up!
     end
 end
 
@@ -1418,31 +1428,31 @@ word win-split
             ret
         end
         b win-new
-        let nw in
+        let nw:Win in
             b cbuf == if
-                nw Win.cur@ cpos tb_mark_set nw g_win @ Win.top@ Win.top!
+                nw.cur@ cpos tb_mark_set nw g_win @ Win.top@ Win.top!
                 nw g_win @ Win.want@ Win.want! nw g_win @ Win.left@ Win.left!
             end
             g_win @ Win.node@
-            let old in
+            let old:Node in
                 old kind node-ext kind NK_COLS == if 1 - end 2 max
                 NK_WIN nw node-new
-                let room leaf in
+                let room leaf:Node in
                     leaf room 2 / Node.wt!
-                    old Node.up@ dup if Node.kind@ kind == else drop 0 end if
-                        old Node.up@
-                        let par in
+                    old.up@ dup if Node.kind@ kind == else drop 0 end if
+                        old.up@
+                        let par:Node in
                             par shares-fix
-                            par Node.kids@ dup old da_find leaf da_insert par swap Node.kids!
+                            par.kids@ dup old da_find leaf da_insert par swap Node.kids!
                         end
-                        leaf old Node.up@ Node.up!
+                        leaf old.up@ Node.up!
                     else
                         kind 0 node-new
-                        let par in
-                            par old Node.wt@ Node.wt!
+                        let par:Node in
+                            par old.wt@ Node.wt!
                             old par node-replace
-                            par Node.kids@ leaf da_push old da_push par swap Node.kids!
-                            leaf par Node.up! old par Node.up!
+                            par.kids@ leaf da_push old da_push par swap Node.kids!
+                            par leaf.up! par old.up!
                         end
                     end
                     old room room 2 / - Node.wt!
@@ -1476,12 +1486,12 @@ end
 # room given to the one next to it, which becomes the current one when it
 # was.
 word win-close
-    let w in
+    let w:Win in
         g_wins @ da_len 2 < if ret end
-        w Win.node@
-        let leaf in
+        w.node@
+        let leaf:Node in
             # (the window that gets the room)
-            leaf Node.up@ Node.kids@
+            leaf.up@ Node.kids@
             let kids in
                 kids leaf da_find
                 dup 1 + kids da_len < if 1 + else 1 - end
@@ -1489,11 +1499,11 @@ word win-close
             end
             g_win @ w == if g_win! else drop end
             leaf node-detach
-            leaf Node.kids@ da_free leaf hfree
+            leaf.kids@ da_free leaf hfree
         end
         g_wins @ dup w da_find da_remove 2drop
         w win-forget
-        w Win.buf@ Buf.tb@ w Win.cur@ tb_mark_free
+        w.buf@ Buf.tb@ w.cur@ tb_mark_free
         w hfree
     end
 end
@@ -1503,8 +1513,8 @@ end
 # the window's: its own node, or the columns (rows) it is in; 0 when the
 # window has the whole height (width).
 word win-axis-node
-    let w ax in
-        w Win.node@
+    let w:Win ax in
+        w.node@
         while dup Node.up@ dup if Node.kind@ ax != else drop 0 end do Node.up@ end
         dup Node.up@ if ret end
         drop 0
@@ -1515,9 +1525,9 @@ end
 # Up to need taken from the node's share, down to its least size: the need
 # left.
 word share-take
-    let o ax need in
-        o Node.wt@ o ax node-min - need min 0 max
-        let t in o o Node.wt@ t - Node.wt! need t - end
+    let o:Node ax need in
+        o.wt@ o ax node-min - need min 0 max
+        let t in o o.wt@ t - Node.wt! need t - end
     end
 end
 
@@ -1527,8 +1537,8 @@ end
 # after it first, the nearest first, then from the ones before; the room
 # it gives up given to the next one (the one before, for the last).
 word node-resize
-    let c n in
-        c Node.up@ dup Node.kind@ over Node.kids@
+    let c:Node n in
+        c.up@ dup Node.kind@ over Node.kids@
         let p ax kids in
             p shares-fix
             kids c da_find kids da_len 0 0
@@ -1540,8 +1550,8 @@ word node-resize
                 end
                 n tot @ others @ - min c ax node-min max
                 let to in
-                    to c Node.wt@ -
-                    c to Node.wt!
+                    to c.wt@ -
+                    to c.wt!
                     with d in
                         d @ 0 > if
                             k @ i @ 1 + - upto i @ 1 + + kids swap da_get ax d @ share-take d swap ! end
@@ -1585,13 +1595,13 @@ end
 # The windows under the node given the same room, as far as it goes: each
 # child's share the windows it has along the node's way.
 word node-equalize
-    let n in
-        n Node.kind@ NK_WIN == if ret end
-        n Node.kids@
+    let n:Node in
+        n.kind@ NK_WIN == if ret end
+        n.kids@
         let kids in
             kids da_len upto
                 kids swap da_get
-                dup dup n Node.kind@ node-count Node.wt!
+                dup dup n.kind@ node-count Node.wt!
                 node-equalize
             end
         end
@@ -1606,20 +1616,20 @@ end
 word win-exchange
     let n in
         g_win @ Win.node@ dup Node.up@
-        let leaf p in
+        let leaf:Node p:Node in
             p 0 == if ret end
-            p Node.kids@ dup leaf da_find over da_len
+            p.kids@ dup leaf da_find over da_len
             let kids i k in
-                n if n 1 - else i k 1 - < if i 1 + else i 1 - end end
+                n if n 1 - elif i k 1 - < if i 1 + else i 1 - end
                 let j in
                     j 0 < j k >= or j i == or if ret end
                     kids j da_get
-                    let o in
-                        o Node.kind@ NK_WIN != if ret end
-                        leaf Node.win@ o Node.win@
-                        let a b in
-                            leaf b Node.win! b leaf Win.node!
-                            o a Node.win! a o Win.node!
+                    let o:Node in
+                        o.kind@ NK_WIN != if ret end
+                        leaf.win@ o.win@
+                        let a:Win b:Win in
+                            b leaf.win! leaf b.node!
+                            a o.win! o a.node!
                             g_win b !
                         end
                     end
@@ -1636,9 +1646,9 @@ end
 word win-rotate
     let dir n in
         g_win @ Win.node@ Node.up@
-        let p in
+        let p:Node in
             p 0 == if ret end
-            p Node.kids@
+            p.kids@
             with kids in
                 kids @ da_len upto
                     kids @ swap da_get Node.kind@ NK_WIN != if "cannot rotate: a window beside it is split" say-err ret end
@@ -1664,7 +1674,7 @@ word win-to-edge
     let kind first in
         g_wins @ da_len 2 < if ret end
         g_win @ Win.node@
-        let leaf in
+        let leaf:Node in
             leaf node-detach
             g_root @ Node.kind@ kind == if
                 g_root @ shares-fix
@@ -1674,13 +1684,13 @@ word win-to-edge
                 leaf g_root @ Node.up!
             else
                 kind 0 node-new
-                let par in
+                let par:Node in
                     g_root @
-                    let old in
-                        leaf 1 Node.wt! old 1 Node.wt!
-                        par Node.kids@ first if leaf da_push old da_push else old da_push leaf da_push end
+                    let old:Node in
+                        1 leaf.wt! 1 old.wt!
+                        par.kids@ first if leaf da_push old da_push else old da_push leaf da_push end
                         par swap Node.kids!
-                        leaf par Node.up! old par Node.up!
+                        par leaf.up! par old.up!
                         g_root par !
                     end
                 end
@@ -1950,10 +1960,10 @@ end
 # open hooks run on it.
 word buf-shown
     dup Win.buf@
-    let w b in
-        b Buf.seen@ b term? or if ret end
-        b 1 Buf.seen!
-        b Buf.tb@ tb_path nip 0 == if ret end
+    let w b:Buf in
+        b.seen@ b term? or if ret end
+        1 b.seen!
+        b.tb@ tb_path nip 0 == if ret end
         b lsp-attach
         b rec-notice
         g_win @
@@ -2069,10 +2079,10 @@ word xmap-find
         0
         g_xmaps @ da_len upto
             g_xmaps @ swap da_get
-            let r in
-                r Xmap.mode@ m == if
-                    r Xmap.lhs@ ks keys-starts? if
-                        r Xmap.lhs@ da_len ks da_len == if drop r 2 ret end
+            let r:Xmap in
+                r.mode@ m == if
+                    r.lhs@ ks keys-starts? if
+                        r.lhs@ da_len ks da_len == if drop r 2 ret end
                         drop 1
                     end
                 end
@@ -2084,9 +2094,9 @@ end
 
 #xmap-free [* | map] -> [*]
 word xmap-free
-    let r in
-        r Xmap.lhs@ da_free r Xmap.rhs@ da_free
-        r Xmap.lt@ r Xmap.ltn@ str_free r Xmap.rt@ r Xmap.rtn@ str_free
+    let r:Xmap in
+        r.lhs@ da_free r.rhs@ da_free
+        r.lt@ r.ltn@ str_free r.rt@ r.rtn@ str_free
         r hfree
     end
 end
@@ -2100,9 +2110,9 @@ word xmap-remove
         while i @ 0 > do
             i i @ 1 - !
             g_xmaps @ i @ da_get
-            let r in
-                r Xmap.mode@ m @ band
-                ks @ if r Xmap.lhs@ ks @ keys-starts? r Xmap.lhs@ da_len ks @ da_len == and and end
+            let r:Xmap in
+                r.mode@ m @ band
+                ks @ if r.lhs@ ks @ keys-starts? r.lhs@ da_len ks @ da_len == and and end
                 if
                     g_xmaps @ i @ da_remove drop g_xmaps!
                     r xmap-free
@@ -2120,13 +2130,13 @@ end
 word xmap-add
     let m la ln ra rn nore in
         Xmap.size halloc
-        let r in
-            r m Xmap.mode!
+        let r:Xmap in
+            m r.mode!
             r la ln parse-keys Xmap.lhs! r ra rn parse-keys Xmap.rhs!
-            la ln str_copy let xa xn in r xa Xmap.lt! r xn Xmap.ltn! end
-            ra rn str_copy let xa xn in r xa Xmap.rt! r xn Xmap.rtn! end
-            r nore Xmap.nore!
-            m r Xmap.lhs@ xmap-remove drop
+            la ln str_copy let xa xn in xa r.lt! xn r.ltn! end
+            ra rn str_copy let xa xn in xa r.rt! xn r.rtn! end
+            nore r.nore!
+            m r.lhs@ xmap-remove drop
             g_xmaps r push
         end
     end
@@ -2251,15 +2261,15 @@ word map-list
         with ks sb k in
             g_xmaps @ da_len upto
                 g_xmaps @ swap da_get
-                let r in
-                    r Xmap.mode@ m band r Xmap.lhs@ ks @ keys-starts? and if
+                let r:Xmap in
+                    r.mode@ m band r.lhs@ ks @ keys-starts? and if
                         k @ if sb @ 10 strbuf_append_char drop end
                         k k @ 1 + !
-                        sb @ r Xmap.mode@ xm-letter strbuf_append_char "  " strbuf_append
-                        r Xmap.lt@ r Xmap.ltn@ strbuf_append
-                        12 r Xmap.ltn@ - 1 max sb-spaces
-                        r Xmap.nore@ if "* " else "  " end strbuf_append
-                        r Xmap.rt@ r Xmap.rtn@ strbuf_append drop
+                        sb @ r.mode@ xm-letter strbuf_append_char "  " strbuf_append
+                        r.lt@ r.ltn@ strbuf_append
+                        12 r.ltn@ - 1 max sb-spaces
+                        r.nore@ if "* " else "  " end strbuf_append
+                        r.rt@ r.rtn@ strbuf_append drop
                     end
                 end
             end
@@ -3072,7 +3082,7 @@ word tobj-quote
         with off st e i in
             while i @ n < e @ 0 < and do
                 a i @ + c@ qc == if i @ 0 > if a i @ + 1 - c@ 92 != else 1 end else 0 end if
-                    st @ 0 < if st i @ ! else i @ off @ >= if e i @ ! else st -1 ! end end
+                    st @ 0 < if st i @ ! elif i @ off @ >= if e i @ ! else st -1 ! end
                 end
                 i i @ 1 + !
             end
@@ -4521,7 +4531,7 @@ word blk-op
                 visual-end l1 l2 op 62 == if 1 else -1 end shift-lines l1 first-nonblank cpos! ret
             end
             op 126 == op 85 == or op 117 == or if
-                op 126 == if 0 else op 85 == if 1 else 2 end end
+                op 126 == if 0 elif op 85 == if 1 else 2 end
                 let how in
                     l2 l1 - 1 + upto l1 + c1 c2 blk-span how op-case end
                 end
@@ -4860,9 +4870,9 @@ word win-at
     let r c in
         g_wins @ da_len upto
             g_wins @ swap da_get
-            let w in
-                r w Win.row@ >= r w Win.row@ w Win.h@ + <= and
-                c w Win.col@ >= and c w Win.col@ w Win.w@ + < and if w ret end
+            let w:Win in
+                r w.row@ >= r w.row@ w.h@ + <= and
+                c w.col@ >= and c w.col@ w.w@ + < and if w ret end
             end
         end
         0
@@ -5308,7 +5318,7 @@ word insert-key
         k @ 21 == if cline first-nonblank cpos min dup cpos swap - swap dup cpos! swap del ret end
         k @ TUI_KEY_F1 == if TUI_KEY_ESC insert-key "" help-open ret end
         k @ TUI_KEY_DELETE == if
-            cpos cline lend < if cpos dup next-char over - del else cpos tlen < if cpos 1 del end end ret
+            cpos cline lend < if cpos dup next-char over - del elif cpos tlen < if cpos 1 del end ret
         end
         k @ TUI_KEY_LEFT == if cpos cline lstart > if cpos prev-char cpos! end set-want ret end
         k @ TUI_KEY_RIGHT == if cpos next-char cpos! set-want ret end
@@ -6023,10 +6033,11 @@ end
 # stays valid), its places off the jump list, the windows that showed it
 # showing another; a terminal's program sent SIGHUP.
 word buf-delete
-    let b in
+    let b:Buf in
         b lsp-detach
         b g_asm_src @ == if 0 g_asm_src! end
         b check-forget
+        b g_live_buf @ == if 0 g_live_buf! end
         b buf-other
         let o in
             # (o is in the list before b leaves it)
@@ -6035,9 +6046,9 @@ word buf-delete
             let ws in
                 ws da_len upto
                     ws swap da_get
-                    let w in
-                        w Win.buf@ b == if w o win-show end
-                        w Win.alt@ b == if w 0 Win.alt! end
+                    let w:Win in
+                        w.buf@ b == if w o win-show end
+                        w.alt@ b == if 0 w.alt! end
                     end
                 end
             end
@@ -6049,7 +6060,7 @@ word buf-delete
             nj 1 - swap - 2 *
             let i in
                 g_jumps @ i da_get b == if
-                    b Buf.tb@ g_jumps @ i 1 + da_get tb_mark_free
+                    b.tb@ g_jumps @ i 1 + da_get tb_mark_free
                     g_jumps @ i 1 + da_remove 2drop g_jumps @ i da_remove 2drop
                     g_jidx @ i 2 / > if -1 g_jidx+! end
                 end
@@ -6060,7 +6071,7 @@ word buf-delete
         b g_mc_buf @ == if mc-clear end
         b g_qf_buf @ == if 0 g_qf_buf! end
         b g_help @ == if 0 g_help! end
-        b term? if b Buf.term@ dup Term.done@ not if Term.pid@ SIGHUP kill ignore else drop end end
+        b term? if b.term@ dup Term.done@ not if Term.pid@ SIGHUP kill ignore else drop end end
     end
 end
 
@@ -6116,8 +6127,8 @@ word ex-bdelete
     else
         cbuf
     end
-    let b in
-        g_bang @ not b Buf.tb@ tb_modified? and b term? not and if
+    let b:Buf in
+        g_bang @ not b.tb@ tb_modified? and b term? not and if
             "no write since last change in " b buf-name str_cat " (add ! to override)" str_cat say-err-str ret
         end
         b buf-delete
@@ -6133,9 +6144,9 @@ word buf-seq Buf.tb@ tb_undo_seq end
 # file's absolute path with % for / (a new string; "" for a buffer with no
 # file, or none of lev's own).
 word rec-path
-    let b in
-        b term? b dir? or b qf? or b help? or b Buf.name@ 0 != or if "" str_copy ret end
-        b Buf.tb@ tb_path nip 0 == if "" str_copy ret end
+    let b:Buf in
+        b term? b dir? or b qf? or b help? or b.name@ 0 != or if "" str_copy ret end
+        b.tb@ tb_path nip 0 == if "" str_copy ret end
         b buf-abs
         let a n in
             n upto a + dup c@ 47 == if 37 c! else drop end end
@@ -6189,9 +6200,9 @@ word rec-taken? rec-read if str_free rec-other? else drop 2drop 0 end end
 # The buffer's text written as a recovery copy at the path: 0 or a
 # negative errno.
 word rec-put
-    let b pa pn in
+    let b:Buf pa pn in
         pa pn path_dir mkdir_p drop
-        b Buf.tb@ tb_text
+        b.tb@ tb_text
         let ta tn in
             tn 256 + strbuf_new "lev-recover " strbuf_append rec-pid strbuf_append_int 10 strbuf_append_char
             b buf-abs 2dup >r >r strbuf_append r> r> str_free 10 strbuf_append_char
@@ -6206,19 +6217,19 @@ end
 # The buffer's recovery copy written when its text changed since (and it
 # has changes not saved), removed when it has none.
 word rec-write
-    let b in
-        b Buf.tb@ tb_modified? not if
-            b Buf.rec_on@ if b rec-path 2dup unlink drop str_free b 0 Buf.rec_on! b -1 Buf.rec_seq! end
+    let b:Buf in
+        b.tb@ tb_modified? not if
+            b.rec_on@ if b rec-path 2dup unlink drop str_free 0 b.rec_on! -1 b.rec_seq! end
             ret
         end
-        b buf-seq b Buf.rec_seq@ == if ret end
+        b buf-seq b.rec_seq@ == if ret end
         b rec-path
         let pa pn in
             pn if
                 # (another lev's copy of the file left as it is)
                 pa pn rec-taken? not if
                     b pa pn rec-put ignore
-                    b 1 Buf.rec_on! b b buf-seq Buf.rec_seq!
+                    1 b.rec_on! b b buf-seq Buf.rec_seq!
                 end
             end
             pa pn str_free
@@ -6337,9 +6348,9 @@ end
 # The changes of buffer number i written, and where they are said
 # (CRASH_NONE, CRASH_SAVED or CRASH_LOST).
 word crash-write
-    let b i in
+    let b:Buf i in
         b term? b dir? or b qf? or b help? or if CRASH_NONE ret end
-        b Buf.tb@ tb_modified? not if CRASH_NONE ret end
+        b.tb@ tb_modified? not if CRASH_NONE ret end
         b i crash-path
         let pa pn own in
             # (first written, then said)
@@ -6352,7 +6363,7 @@ word crash-write
                     ": " crash-say res strerror crash-say CRASH_LOST ret
                 end
             end
-            b Buf.name@ 0 == b Buf.tb@ tb_path nip 0 == and if " (it has no file)" crash-say end
+            b.name@ 0 == b.tb@ tb_path nip 0 == and if " (it has no file)" crash-say end
             ": its changes are in " crash-say pa pn crash-say
             own if " (:recover takes them back)" crash-say end
             CRASH_SAVED
@@ -6461,7 +6472,7 @@ end
 # A file opened that has a recovery copy: said (another lev's that runs,
 # or one to take with :recover); one with the file's text removed.
 word rec-notice
-    let b in
+    let b:Buf in
         b rec-path
         let pa pn in
             pn if
@@ -6470,7 +6481,7 @@ word rec-notice
                         pid rec-other? if
                             b buf-name "another lev (pid " pid int>str str_cat ") has " str_cat 2swap str_cat " open too" str_cat say-err-str
                         else
-                            b Buf.tb@ tb_text 2dup ta tn streq -rot str_free
+                            b.tb@ tb_text 2dup ta tn streq -rot str_free
                             if pa pn unlink drop
                             else b buf-name " has a recovery copy (:recover takes it, :recover! drops it)" str_cat say-err-str end
                         end
@@ -6509,8 +6520,8 @@ end command "recover"
 # The buffer's file read again (its changes dropped), the current
 # window's cursor kept on its line.
 word buf-reload
-    let b in
-        b Buf.tb@ tb_path str_copy b cbuf == if cline else 0 end
+    let b:Buf in
+        b.tb@ tb_path str_copy b cbuf == if cline else 0 end
         let a n l in
             b a n tb_open drop buf-retext
             a n str_free
@@ -6524,12 +6535,12 @@ end
 # A file's buffer whose file something else wrote: read again when it has
 # no changes of its own, else a warning.
 word disk-check
-    let b in
+    let b:Buf in
         b 0 == if ret end
         b term? b dir? or if ret end
-        b Buf.tb@ tb_changed_on_disk? not if ret end
-        b Buf.tb@ tb_path is_file? not if ret end
-        b Buf.tb@ tb_modified? if
+        b.tb@ tb_changed_on_disk? not if ret end
+        b.tb@ tb_path is_file? not if ret end
+        b.tb@ tb_modified? if
             b buf-name "the file changed on disk: " 2swap str_cat " (:e! reads it, :w! writes over it)" str_cat say-err-str ret
         end
         b buf-reload
@@ -6663,9 +6674,9 @@ word ex-ls
             i 0 > if "  " strbuf_append end
             i 1 + strbuf_append_int
             g_bufs @ i da_get
-            let b in
+            let b:Buf in
                 b ls-mark strbuf_append
-                b Buf.tb@ tb_modified? if "+" else " " end strbuf_append
+                b.tb@ tb_modified? if "+" else " " end strbuf_append
                 b buf-name strbuf_append
             end
         end
@@ -7791,9 +7802,9 @@ word ex-wall
     with ok n in
         g_bufs @ da_len upto
             g_bufs @ swap da_get
-            let b in
-                b Buf.name@ 0 == b Buf.tb@ tb_modified? and if
-                    b Buf.tb@ tb_path nip 0 == if
+            let b:Buf in
+                b.name@ 0 == b.tb@ tb_modified? and if
+                    b.tb@ tb_path nip 0 == if
                         "a changed buffer has no file (:w FILE in it)" say-err ok 0 !
                     else
                         b buf-write if n n @ 1 + ! else ok 0 ! end
@@ -8279,8 +8290,8 @@ word ex-jumps
         jump-count upto
             let i in
                 i jump-at
-                let b pos in
-                    b Buf.tb@ pos over tb_len min
+                let b:Buf pos in
+                    b.tb@ pos over tb_len min
                     let tb p in
                         tb p tb_line_of
                         let l in
@@ -8331,8 +8342,8 @@ end
 #rec-forget [* | buf] -> [*]
 # The buffer's recovery copy removed (its file is to be another).
 word rec-forget
-    let b in
-        b Buf.rec_on@ if b rec-path 2dup unlink drop str_free b 0 Buf.rec_on! b -1 Buf.rec_seq! end
+    let b:Buf in
+        b.rec_on@ if b rec-path 2dup unlink drop str_free 0 b.rec_on! -1 b.rec_seq! end
     end
 end
 
@@ -8420,10 +8431,10 @@ word paths-moved
         g_qf @ da_len upto
             let i in
                 g_qf @ i da_get
-                let e in
-                    e Qf.path@ e Qf.pathn@ str_free
+                let e:Qf in
+                    e.path@ e.pathn@ str_free
                     sl g_bufs @ da_len i + strlist_get path-from-cwd
-                    let pa pn in e pa Qf.path! e pn Qf.pathn! end
+                    let pa pn in pa e.path! pn e.pathn! end
                 end
             end
         end
@@ -8897,6 +8908,9 @@ word define-command-docs
     "run" ":run" "the L2 file (written first when it changed) built and run, in a window" doc-cmd
     "test" ":test [ARGS]" "l2 test, the project's tests, in a window" doc-cmd
     "send" ":[range]send" "type the lines (without a range: the definition at the cursor) to the REPL's window, starting the REPL when none runs" doc-cmd
+    "attach" ":attach [PID]" "the running program (built with l2s --live) :patch sends to; without PID the only one that runs, or which it is" doc-cmd
+    "detach" ":detach" "no program is attached any more" doc-cmd
+    "patch" ":[range]patch" "the definition at the cursor (or the lines) compiled and put into the attached program while it runs; its errors shown in place (]d [d)" doc-cmd
     "docs" ":docs [QUERY]" "the documentation explorer, l2docs, in a window; its E opens the entry's file here" doc-cmd
     "db" ":db [ARGS]" "the L2 file built with --debug and run in l2db, in a window that takes the keys; its stops shown in the file's window" doc-cmd
     "break" ":break" "a breakpoint at the cursor's line, in the debugger's window" doc-cmd
@@ -9335,7 +9349,7 @@ word normal-key
         g_op @ if g_pend @ da_len 1 == k @ g_op @ == and if g_pend @ da_clear drop op-lines ret end end
         # (the maps :nmap :vmap :omap made, first: their keys, or held for one)
         g_xskip @ 0 g_xskip! not g_noremap @ 0 == and if
-            g_op @ if XM_O else g_mode @ M_NORMAL == if XM_N else XM_V end end g_pend @ xmap-find
+            g_op @ if XM_O elif g_mode @ M_NORMAL == if XM_N else XM_V end g_pend @ xmap-find
             let r kind in
                 kind 2 == if g_pend @ da_clear drop 0 g_xheld! r xmap-run ret end
                 kind 1 == if 1 g_xheld! map-wait ret end
@@ -9370,7 +9384,7 @@ word normal-key
             g_op @ 0 == g_umode @ and g_mode @ M_NORMAL == and if g_umode @ ea en km-prefix? or end
             ea en str_free
             # (keys held for a map that they are not: typed again, the first without the maps)
-            if 0 g_xheld! else g_xheld @ g_pend @ da_len 1 > and if pend-retype else reset-op end end
+            if 0 g_xheld! elif g_xheld @ g_pend @ da_len 1 > and if pend-retype else reset-op end
         end
     end
 end
@@ -9985,9 +9999,9 @@ end
 # The jump list's last entry removed (its mark freed).
 word jump-drop-last
     g_jumps @ da_pop swap da_pop
-    let m arr b in
+    let m arr b:Buf in
         g_jumps arr !
-        b Buf.tb@ m tb_mark_free
+        b.tb@ m tb_mark_free
     end
 end
 
@@ -10026,9 +10040,9 @@ word jump-push
     g_jumps cbuf push g_jumps ctb cpos 0 tb_mark_new push
     jump-count 100 > if
         g_jumps @ 0 da_remove swap 0 da_remove
-        let b arr m in
+        let b:Buf arr m in
             g_jumps arr !
-            b Buf.tb@ m tb_mark_free
+            b.tb@ m tb_mark_free
         end
     end
     jump-count g_jidx!
@@ -10389,9 +10403,9 @@ end
 word asm-buf
     g_asm_buf @ if g_asm_buf @ ret end
     "" tb_from dup tb_mark_saved buf-new
-    let b in
+    let b:Buf in
         "[asm]" str_copy
-        let xa xn in b xa Buf.name! b xn Buf.namen! end
+        let xa xn in xa b.name! xn b.namen! end
         b g_asm_buf!
         64 strbuf_new g_asm_word! 256 strbuf_new g_asm_base! 256 strbuf_new g_asm_copy!
         g_asm_o @ 0 == if 2 g_asm_o! end
@@ -10640,15 +10654,15 @@ word ex-fix
     dup 0 == if drop "fix: no diagnostic on this line" say-err ret end
     dup Diag.frep@ 0 == if drop "fix: the compiler has none for it" say-err ret end
     cbuf Buf.diag_chg@ cbuf buf-seq != if drop "fix: the text changed since the check (:check)" say-err ret end
-    let d in
-        d Diag.fline@ lstart d Diag.fcol@ +
+    let d:Diag in
+        d.fline@ lstart d.fcol@ +
         let p in
-            p d Diag.flen@ del
-            p d Diag.frep@ d Diag.frepn@ ins
+            p d.flen@ del
+            p d.frep@ d.frepn@ ins
             p cpos! set-want
         end
-        d Diag.frepn@ 0 == if "fix: deleted" say ret end
-        "fix: " d Diag.frep@ d Diag.frepn@ str_cat say-str
+        d.frepn@ 0 == if "fix: deleted" say ret end
+        "fix: " d.frep@ d.frepn@ str_cat say-str
     end
 end command "fix"
 
@@ -10656,8 +10670,8 @@ end command "fix"
 # Each token NAME (and &NAME) of the buffer's text renamed: one change for
 # u.  How many.
 word rename-in
-    let b na nn ra rn in
-        b Buf.tb@ tb_text
+    let b:Buf na nn ra rn in
+        b.tb@ tb_text
         let ta tn in
             ta tn ll_tokens 16 da_new
             with toks at in
@@ -10691,14 +10705,14 @@ word rename-in
                 at @ da_len
                 let count in
                     count if
-                        b Buf.tb@ tb_group_begin
+                        b.tb@ tb_group_begin
                         count
                         while dup 0 > do
                             1 -
-                            b Buf.tb@ at @ 2 pick da_get nn ra rn tb_replace
+                            b.tb@ at @ 2 pick da_get nn ra rn tb_replace
                         end
                         drop
-                        b Buf.tb@ tb_group_end
+                        b.tb@ tb_group_end
                     end
                     at @ da_free
                     count
@@ -10847,7 +10861,7 @@ word jstr json_get dup if json_str else drop "" end end
 # The compiler's JSON lines: the buffer's diagnostics (those in its file;
 # the others at its first line).
 word diags-parse
-    let b oa on in
+    let b:Buf oa on in
         b diags-clear
         oa on lines
         let sl in
@@ -10857,14 +10871,14 @@ word diags-parse
                 let r in
                     r if
                         Diag.size halloc
-                        let d in
+                        let d:Diag in
                             d r "line" jint 1 - 0 max Diag.line!
                             d r "column" jint 1 - 0 max Diag.col!
                             d r "length" jint 1 max Diag.len!
                             r "severity" jstr
                             sev-code d swap Diag.sev!
                             r "message" jstr str_copy d swap Diag.msgn! d swap Diag.msg!
-                            d 0 Diag.frep! d 0 Diag.frepn!
+                            0 d.frep! 0 d.frepn!
                             r "fixes" json_get dup if dup json_len 0 > if 0 json_at else drop 0 end end
                             let f in
                                 f if
@@ -10876,9 +10890,9 @@ word diags-parse
                             end
                             # (a place in another file: at the first line)
                             r "path" jstr g_chk_path @ g_chk_pathn @ streq not if
-                                d 0 Diag.line! d 0 Diag.col! d 1 Diag.len!
+                                0 d.line! 0 d.col! 1 d.len!
                             end
-                            b Buf.diags@ d da_push b swap Buf.diags!
+                            b.diags@ d da_push b swap Buf.diags!
                         end
                         r json_free
                     end
@@ -10964,7 +10978,7 @@ word check-start cbuf check-buf end
 # One runs at a time: that of an older text of the buffer is ended,
 # another buffer's is waited for.
 word check-buf
-    let b in
+    let b:Buf in
         g_chk_pid @ if
             g_chk_buf @ b != if b g_chk_next! ret end
             g_chk_chg @ b buf-seq == if ret end
@@ -10978,7 +10992,7 @@ word check-buf
             pa pn path_base_of strbuf_append strbuf_detach
             2dup pa pn path_dir 2swap path_join 2swap str_free
             let xa xn in
-                b Buf.tb@ tb_text
+                b.tb@ tb_text
                 let ta tn in xa xn ta tn file_write ta tn str_free end
                 0 < if xa xn str_free pa pn str_free ret end
                 g_chk_path xa ! g_chk_pathn xn !
@@ -11229,11 +11243,11 @@ end
 word lsp-conf-new
     2dup lsp-conf-find dup if nip nip ret end drop
     LsConf.size halloc
-    let a n c in
+    let a n c:LsConf in
         a n str_copy c swap LsConf.namen! c swap LsConf.name!
         c strlist_new LsConf.exts! c strlist_new LsConf.markers!
         "" str_copy c swap LsConf.cmdn! c swap LsConf.cmd!
-        c 0 LsConf.said!
+        0 c.said!
         g_lsp_confs c push
         c
     end
@@ -11261,18 +11275,18 @@ end
 word lsp-server
     let na nn ea en ca cn in
         na nn lsp-conf-new
-        let c in
+        let c:LsConf in
             ea en lsp-words
             let exts in
                 g_lsp_confs @ da_len upto
                     g_lsp_confs @ swap da_get
                     dup c != if dup LsConf.exts@ exts 0 lsp-sl-without LsConf.exts! else drop end
                 end
-                c LsConf.exts@ lsp-sl-free c exts LsConf.exts!
+                c.exts@ lsp-sl-free exts c.exts!
             end
-            c LsConf.cmd@ c LsConf.cmdn@ str_free
+            c.cmd@ c.cmdn@ str_free
             ca cn trim str_copy c swap LsConf.cmdn! c swap LsConf.cmd!
-            c 0 LsConf.said!
+            0 c.said!
         end
     end
 end
@@ -11336,11 +11350,11 @@ word lsp-l2-conf? dup LsConf.name@ swap LsConf.namen@ "l2" streq end
 # Whether the buffer may have a server: a file's (not a terminal's, a
 # directory's listing, the help or the quickfix list).
 word lsp-buf-ok?
-    let b in
+    let b:Buf in
         b 0 == if 0 ret end
         b term? b dir? or b help? or b qf? or if 0 ret end
-        b Buf.name@ if 0 ret end
-        b Buf.tb@ tb_path nip 0 >
+        b.name@ if 0 ret end
+        b.tb@ tb_path nip 0 >
     end
 end
 
@@ -11356,9 +11370,9 @@ word lsp-conf-for
             en 0 == if 0 ret end
             g_lsp_confs @ da_len upto
                 g_lsp_confs @ swap da_get
-                let c in
-                    c LsConf.exts@ ea en strlist_index_of 0 >= if
-                        c LsConf.cmdn@ 0 == if 0 ret end
+                let c:LsConf in
+                    c.exts@ ea en strlist_index_of 0 >= if
+                        c.cmdn@ 0 == if 0 ret end
                         c lsp-l2-conf? g_lsp_l2 @ not and if 0 ret end
                         c ret
                     end
@@ -11374,15 +11388,15 @@ end
 # directory up from its own with one of the configuration's markers or
 # .git, else its own (a new string).
 word lsp-root-of
-    let c pa pn in
+    let c:LsConf pa pn in
         pa pn path_dir str_copy
         let da dn in
             da dn
             begin
                 let xa xn in
-                    c LsConf.markers@ strlist_len 1 +
+                    c.markers@ strlist_len 1 +
                     upto
-                        dup c LsConf.markers@ strlist_len < if c LsConf.markers@ swap strlist_get else drop ".git" end
+                        dup c.markers@ strlist_len < if c.markers@ swap strlist_get else drop ".git" end
                         xa xn 2swap path_join
                         2dup exists? -rot str_free
                         if xa xn str_copy da dn str_free ret end
@@ -11401,8 +11415,8 @@ end
 #lsp-log-add [*, ls, addr | len] -> [*]
 # Text on the server's log (its last 16 KiB kept).
 word lsp-log-add
-    let s a n in
-        s Ls.log@ a n strbuf_append
+    let s:Ls a n in
+        s.log@ a n strbuf_append
         dup strbuf_len 16384 > if
             dup strbuf_len 16384 -
             let sb cut in
@@ -11449,11 +11463,11 @@ word lsp-deadline monotonic_ns g_lsp_wait_ms @ 1000000 * + end
 # killed and not started again, so that the keys after it do not each wait
 # for it.
 word lsp-hung
-    let s in
-        s Ls.pid@ 0 > if s Ls.pid@ SIGKILL kill ignore s Ls.pid@ 1000 lsp-reap drop end
-        s LS_OFF Ls.state!
+    let s:Ls in
+        s.pid@ 0 > if s.pid@ SIGKILL kill ignore s.pid@ 1000 lsp-reap drop end
+        LS_OFF s.state!
         s 0 lsp-ended
-        s LS_FAILED Ls.state!
+        LS_FAILED s.state!
         s "it does not answer: stopped (:lsp restart starts it again)" lsp-say-err
     end
 end
@@ -11501,9 +11515,9 @@ end
 # The server's stdin has room: more written; the watcher ends with the
 # text.
 word lsp-on-room
-    let s in
-        s Ls.w_in@ dup if ev_cancel else drop end
-        s 0 Ls.w_in!
+    let s:Ls in
+        s.w_in@ dup if ev_cancel else drop end
+        0 s.w_in!
         s lsp-try-write
     end
 end
@@ -11526,9 +11540,9 @@ end
 #lsp-send-now [*, ls | node] -> [*]
 # The message (a JSON node, taken) written to the server.
 word lsp-send-now
-    let s m in
-        s Ls.infd@ 0 < if m json_free ret end
-        s Ls.wbuf@ m lsp-frame drop
+    let s:Ls m in
+        s.infd@ 0 < if m json_free ret end
+        s.wbuf@ m lsp-frame drop
         s lsp-try-write
     end
 end
@@ -11536,9 +11550,9 @@ end
 #lsp-send [*, ls | node] -> [*]
 # The message (taken) to the server, held until initialize is answered.
 word lsp-send
-    let s m in
-        s Ls.state@ LS_READY == if s m lsp-send-now ret end
-        s Ls.state@ LS_INIT == if s Ls.queue@ m lsp-frame drop ret end
+    let s:Ls m in
+        s.state@ LS_READY == if s m lsp-send-now ret end
+        s.state@ LS_INIT == if s.queue@ m lsp-frame drop ret end
         m json_free
     end
 end
@@ -11550,11 +11564,11 @@ word lsp-msg json_new_object "jsonrpc" "2.0" json_new_str json_set end
 #lsp-notify [*, ls, method, method_len | params] -> [*]
 # A notification (the params a node, taken; 0 for none).
 word lsp-notify
-    let s a n p in
+    let s:Ls a n p in
         lsp-msg "method" a n json_new_str json_set
         p if "params" p json_set end
         s swap lsp-send
-        s 0 Ls.synced!
+        0 s.synced!
     end
 end
 
@@ -11593,21 +11607,21 @@ end
 # server is not running).
 word lsp-request
     g_lsp_rdata @ g_lsp_rdatan @ 0 g_lsp_rdata! 0 g_lsp_rdatan!
-    let s k a n p b da dn in
+    let s:Ls k a n p b da dn in
         # (the buffer's changes first)
         b if b lsp-flush-doc end
-        s Ls.state@ dup LS_READY != swap LS_INIT != and k LQ_INIT != and if
+        s.state@ dup LS_READY != swap LS_INIT != and k LQ_INIT != and if
             p if p json_free end
             da if da dn str_free end
             0 ret
         end
-        s Ls.next_id@ 1 + s over Ls.next_id!
+        s.next_id@ 1 + s over Ls.next_id!
         Lreq.size halloc
-        let id r in
-            r id Lreq.id! r k Lreq.kind! r b Lreq.buf! r g_changes @ Lreq.chg!
+        let id r:Lreq in
+            id r.id! k r.kind! b r.buf! r g_changes @ Lreq.chg!
             r b if b cbuf == if cpos else -1 end else -1 end Lreq.pos!
-            r da Lreq.data! r dn Lreq.datan!
-            s Ls.reqs@ r da_push s swap Ls.reqs!
+            da r.data! dn r.datan!
+            s.reqs@ r da_push s swap Ls.reqs!
             lsp-msg "id" id json_new_int json_set "method" a n json_new_str json_set
             p if "params" p json_set end
             k LQ_INIT == if s swap lsp-send-now else s swap lsp-send end
@@ -11619,9 +11633,9 @@ end
 #lsp-req-find [*, ls | id] -> [* | index]
 # The index of the request waiting with that id, -1 for none.
 word lsp-req-find
-    let s id in
-        s Ls.reqs@ da_len upto
-            s Ls.reqs@ over da_get Lreq.id@ id == if ret end
+    let s:Ls id in
+        s.reqs@ da_len upto
+            s.reqs@ over da_get Lreq.id@ id == if ret end
             drop
         end
         -1
@@ -11631,12 +11645,12 @@ end
 #lsp-req-data [*, ls, id, addr | len] -> [*]
 # A string (copied) the answer of the request needs.
 word lsp-req-data
-    let s id a n in
+    let s:Ls id a n in
         s id lsp-req-find
         dup 0 < if drop ret end
-        s Ls.reqs@ swap da_get
+        s.reqs@ swap da_get
         a n str_copy
-        let r xa xn in r xa Lreq.data! r xn Lreq.datan! end
+        let r:Lreq xa xn in xa r.data! xn r.datan! end
     end
 end
 
@@ -11644,16 +11658,16 @@ end
 # The requests of that kind for the buffer not answered yet: cancelled
 # ($/cancelRequest), their answers not waited for.
 word lsp-cancel
-    let s k b in
-        s Ls.reqs@ da_len
+    let s:Ls k b in
+        s.reqs@ da_len
         with i in
             while i @ 0 > do
                 i i @ 1 - !
-                s Ls.reqs@ i @ da_get
-                let r in
-                    r Lreq.kind@ k == r Lreq.buf@ b == and if
-                        s Ls.reqs@ i @ da_remove 2drop
-                        s "$/cancelRequest" json_new_object "id" r Lreq.id@ json_new_int json_set lsp-notify
+                s.reqs@ i @ da_get
+                let r:Lreq in
+                    r.kind@ k == r.buf@ b == and if
+                        s.reqs@ i @ da_remove 2drop
+                        s "$/cancelRequest" json_new_object "id" r.id@ json_new_int json_set lsp-notify
                         r lsp-req-free
                     end
                 end
@@ -11666,25 +11680,25 @@ end
 # The server's output read and handled until the request is answered, or
 # the server ends; one that takes longer than g_lsp_wait_ms is stopped.
 word lsp-wait
-    let s id in
+    let s:Ls id in
         s id g_lsp_wait_ms @ lsp-wait-ms
-        s id lsp-req-find 0 >= s Ls.outfd@ 0 >= and if s lsp-hung end
+        s id lsp-req-find 0 >= s.outfd@ 0 >= and if s lsp-hung end
     end
 end
 
 #lsp-wait-ms [*, ls, id | ms] -> [*]
 # lsp-wait, for up to ms milliseconds.
 word lsp-wait-ms
-    let s id ms in
+    let s:Ls id ms in
         id 0 == if ret end
         monotonic_ns ms 1000000 * +
         let dl in
             begin
                 s id lsp-req-find 0 < if break end
-                s Ls.outfd@ 0 < if break end
+                s.outfd@ 0 < if break end
                 dl monotonic_ns - 1000000 / 1 +
                 dup 1 < if drop break end
-                s Ls.outfd@ POLLIN rot wait_fd drop
+                s.outfd@ POLLIN rot wait_fd drop
                 s lsp-read-avail
             again
         end
@@ -11694,10 +11708,10 @@ end
 #lsp-ask [*, ls, kind, method, method_len, params | buf] -> [* | id]
 # lsp-request, and without a terminal its answer waited for.
 word lsp-ask
-    let s k a n p b in
+    let s:Ls k a n p b in
         s k a n p b lsp-request
         # (asked while a message is handled: the round trip after the key waits)
-        g_lsp_in @ if s 0 Ls.synced! ret end
+        g_lsp_in @ if 0 s.synced! ret end
         g_headless @ if s over lsp-wait end
     end
 end
@@ -11740,13 +11754,13 @@ end
 #lsp-rbuf-cut [* | ls] -> [*]
 # What is done with of what the server wrote dropped.
 word lsp-rbuf-cut
-    let s in
-        s Ls.rbuf@
+    let s:Ls in
+        s.rbuf@
         let sb in
-            s Ls.rpos@ 0 > if
-                sb strbuf_data dup s Ls.rpos@ + sb strbuf_len s Ls.rpos@ - memmove
-                sb sb strbuf_len s Ls.rpos@ - 0 max strbuf_truncate drop
-                s 0 Ls.rpos!
+            s.rpos@ 0 > if
+                sb strbuf_data dup s.rpos@ + sb strbuf_len s.rpos@ - memmove
+                sb sb strbuf_len s.rpos@ - 0 max strbuf_truncate drop
+                0 s.rpos!
             end
         end
     end
@@ -11824,16 +11838,16 @@ end
 # What the server wrote on stderr, on its log.
 word lsp-on-err
     4096 alloc
-    let s buf in
+    let s:Ls buf in
         begin
-            s Ls.errfd@ 0 < if break end
-            s Ls.errfd@ buf 4096 syscall.read
+            s.errfd@ 0 < if break end
+            s.errfd@ buf 4096 syscall.read
             let got in
                 got 0 > if
                     s buf got lsp-log-add
                 elif got 0 == if
-                    s Ls.w_err@ dup if ev_cancel else drop end s 0 Ls.w_err!
-                    s Ls.errfd@ close ignore s -1 Ls.errfd!
+                    s.w_err@ dup if ev_cancel else drop end 0 s.w_err!
+                    s.errfd@ close ignore -1 s.errfd!
                     break
                 elif got -4 != if
                     break
@@ -11851,15 +11865,15 @@ word lsp-nonblock dup F_GETFL 0 syscall.fcntl O_NONBLOCK bor F_SETFL swap syscal
 # The watchers of the server's descriptors cancelled, the descriptors
 # closed.
 word lsp-close-fds
-    let s in
-        s Ls.w_out@ dup if ev_cancel else drop end s 0 Ls.w_out!
-        s Ls.w_err@ dup if ev_cancel else drop end s 0 Ls.w_err!
-        s Ls.w_in@ dup if ev_cancel else drop end s 0 Ls.w_in!
-        s Ls.infd@ 0 >= if s Ls.infd@ close ignore end s -1 Ls.infd!
-        s Ls.outfd@ 0 >= if s Ls.outfd@ close ignore end s -1 Ls.outfd!
-        s Ls.errfd@ 0 >= if s lsp-on-err end
-        s Ls.errfd@ 0 >= if s Ls.errfd@ close ignore end s -1 Ls.errfd!
-        s Ls.wbuf@ strbuf_reset drop s Ls.rbuf@ strbuf_reset drop s 0 Ls.rpos! s Ls.queue@ strbuf_reset drop
+    let s:Ls in
+        s.w_out@ dup if ev_cancel else drop end 0 s.w_out!
+        s.w_err@ dup if ev_cancel else drop end 0 s.w_err!
+        s.w_in@ dup if ev_cancel else drop end 0 s.w_in!
+        s.infd@ 0 >= if s.infd@ close ignore end -1 s.infd!
+        s.outfd@ 0 >= if s.outfd@ close ignore end -1 s.outfd!
+        s.errfd@ 0 >= if s lsp-on-err end
+        s.errfd@ 0 >= if s.errfd@ close ignore end -1 s.errfd!
+        s.wbuf@ strbuf_reset drop s.rbuf@ strbuf_reset drop 0 s.rpos! s.queue@ strbuf_reset drop
     end
 end
 
@@ -11867,11 +11881,11 @@ end
 # The server's requests not answered and its initialize's answer
 # dropped; its documents not open in it any more.
 word lsp-forget
-    let s in
-        s Ls.reqs@ da_len upto s Ls.reqs@ swap da_get lsp-req-free end
-        s Ls.reqs@ da_clear drop
-        s Ls.init@ if s Ls.init@ json_free end
-        s 0 Ls.init! s 0 Ls.caps! s 0 Ls.sync! s 16 Ls.enc!
+    let s:Ls in
+        s.reqs@ da_len upto s.reqs@ swap da_get lsp-req-free end
+        s.reqs@ da_clear drop
+        s.init@ if s.init@ json_free end
+        0 s.init! 0 s.caps! 0 s.sync! 16 s.enc!
         s lsp-docs-closed
     end
 end
@@ -11901,15 +11915,15 @@ end
 # The server's output ended: on a terminal the loop tells its end
 # (lsp-ended); without one, waited for (one that runs on is stopped).
 word lsp-eof
-    let s in
-        s Ls.w_out@ dup if ev_cancel else drop end s 0 Ls.w_out!
-        s Ls.outfd@ 0 >= if s Ls.outfd@ close ignore end s -1 Ls.outfd!
-        s Ls.w_child@ 0 == if
-            s Ls.pid@ 0 > if
+    let s:Ls in
+        s.w_out@ dup if ev_cancel else drop end 0 s.w_out!
+        s.outfd@ 0 >= if s.outfd@ close ignore end -1 s.outfd!
+        s.w_child@ 0 == if
+            s.pid@ 0 > if
                 monotonic_ns
-                s Ls.pid@ 2000 lsp-reap
+                s.pid@ 2000 lsp-reap
                 let t0 code in
-                    monotonic_ns t0 - 2000000000 < if s code lsp-ended else s 0 Ls.pid! s lsp-hung end
+                    monotonic_ns t0 - 2000000000 < if s code lsp-ended else 0 s.pid! s lsp-hung end
                 end
             end
         end
@@ -11955,17 +11969,17 @@ end
 #lsp-init-params [* | ls] -> [* | node]
 # initialize's params: lev, the root, what the client does.
 word lsp-init-params
-    let s in
-        s Ls.root@ s Ls.rootn@ lsp_path_to_uri
+    let s:Ls in
+        s.root@ s.rootn@ lsp_path_to_uri
         let ua un in
             json_new_object
             "processId" getpid json_new_int json_set
             "clientInfo" json_new_object "name" "lev" json_new_str json_set json_set
             "rootUri" ua un json_new_str json_set
-            "rootPath" s Ls.root@ s Ls.rootn@ json_new_str json_set
+            "rootPath" s.root@ s.rootn@ json_new_str json_set
             "workspaceFolders" json_new_array
                 json_new_object "uri" ua un json_new_str json_set
-                "name" s Ls.root@ s Ls.rootn@ path_base json_new_str json_set json_push
+                "name" s.root@ s.rootn@ path_base json_new_str json_set json_push
             json_set
             "capabilities" lsp-client-caps json_set
             ua un str_free
@@ -12047,15 +12061,15 @@ end
 # The command the server runs as, split at spaces (a strlist of new
 # strings): l2's `l2 lsp` the tree's build/l2lsp when it has one.
 word lsp-cmd-parts
-    let s in
-        s Ls.conf@
-        let c in
-            c lsp-l2-conf? c LsConf.cmd@ c LsConf.cmdn@ "l2 lsp" streq and if
+    let s:Ls in
+        s.conf@
+        let c:LsConf in
+            c lsp-l2-conf? c.cmd@ c.cmdn@ "l2 lsp" streq and if
                 ll_root @ ll_root_n @ "build/l2lsp" path_join
                 2dup is_file? if strlist_new -rot strlist_push ret end
                 str_free
             end
-            c LsConf.cmd@ c LsConf.cmdn@ lsp-words
+            c.cmd@ c.cmdn@ lsp-words
         end
     end
 end
@@ -12117,21 +12131,21 @@ end
 # initialize answered: its capabilities kept, initialized sent, the
 # documents opened, then what waited sent.
 word lsp-on-init
-    let s r in
+    let s:Ls r in
         1 g_lsp_keep! s g_lsp_msg @ Ls.init!
         r "capabilities" json_get
         let caps in
-            s caps Ls.caps!
+            caps s.caps!
             caps "textDocumentSync" json_get
             dup json_type JSON_OBJECT == if "change" json_get end
             json_int s swap Ls.sync!
             caps "positionEncoding" json_get json_str "utf-8" streq if 8 else 16 end s swap Ls.enc!
         end
-        s LS_READY Ls.state!
+        LS_READY s.state!
         s "initialized" json_new_object lsp-notify
         s lsp-open-docs
-        s Ls.wbuf@ s Ls.queue@ strbuf_str strbuf_append drop
-        s Ls.queue@ strbuf_reset drop
+        s.wbuf@ s.queue@ strbuf_str strbuf_append drop
+        s.queue@ strbuf_reset drop
         s lsp-try-write
     end
 end
@@ -12143,8 +12157,8 @@ word lsp-err-text "message" json_get json_str end
 #lsp-answered [*, ls, req | result] -> [*]
 # The answer to a request (its result; 0 for null), done as its kind says.
 word lsp-answered
-    let s r res in
-        r Lreq.kind@
+    let s r:Lreq res in
+        r.kind@
         dup LQ_INIT == if drop s res lsp-on-init
         elif dup LQ_SYNC == if drop
         elif dup LQ_SHUTDOWN == if drop
@@ -12157,21 +12171,21 @@ end
 # An answer from the server: done as the request it answers asked (an
 # error said, but for a cancelled or stale request's).
 word lsp-answer
-    let s id m in
+    let s:Ls id m in
         s id lsp-req-find
         dup 0 < if drop ret end
-        s Ls.reqs@ swap da_remove nip
-        let r in
+        s.reqs@ swap da_remove nip
+        let r:Lreq in
             m "error" json_get
             let e in
                 e if
-                    r Lreq.kind@ LQ_INIT == if
-                        s LS_FAILED Ls.state!
+                    r.kind@ LQ_INIT == if
+                        LS_FAILED s.state!
                         s "initialize failed: " e lsp-err-text str_cat lsp-say-err-str
                     else
                         e "code" json_get json_int
                         let c in
-                            c -32800 != c -32801 != and r Lreq.kind@ LQ_SYNC != and if
+                            c -32800 != c -32801 != and r.kind@ LQ_SYNC != and if
                                 s e lsp-err-text lsp-say-err
                             end
                         end
@@ -12206,7 +12220,7 @@ end
 # A request from the server answered: an edit applied, the configuration
 # (none: nulls), what lev need not do (null), anything else an error.
 word lsp-server-request
-    let s id a n p in
+    let s:Ls id a n p in
         a n "workspace/applyEdit" streq if
             s p "edit" json_get lsp-apply-wsedit
             let ok in s id json_new_object "applied" ok json_new_bool json_set lsp-reply-to end
@@ -12218,10 +12232,10 @@ word lsp-server-request
             s id rot lsp-reply-to ret
         end
         a n "workspace/workspaceFolders" streq if
-            s Ls.root@ s Ls.rootn@ lsp_path_to_uri
+            s.root@ s.rootn@ lsp_path_to_uri
             let ua un in
                 json_new_array json_new_object "uri" ua un json_new_str json_set
-                "name" s Ls.root@ s Ls.rootn@ path_base json_new_str json_set json_push
+                "name" s.root@ s.rootn@ path_base json_new_str json_set json_push
                 ua un str_free
             end
             s id rot lsp-reply-to ret
@@ -12271,15 +12285,15 @@ end
 word lsp-new
     let c ra rn in
         Ls.size halloc
-        let s in
-            s c Ls.conf!
+        let s:Ls in
+            c s.conf!
             ra rn str_copy s swap Ls.rootn! s swap Ls.root!
-            s 0 Ls.pid! s -1 Ls.infd! s -1 Ls.outfd! s -1 Ls.errfd!
-            s 4096 strbuf_new Ls.rbuf! s 0 Ls.rpos! s 256 strbuf_new Ls.wbuf! s 256 strbuf_new Ls.queue!
-            s LS_OFF Ls.state! s 0 Ls.next_id! s 8 da_new Ls.reqs!
-            s 0 Ls.init! s 0 Ls.caps! s 0 Ls.sync! s 16 Ls.enc!
-            s 0 Ls.w_out! s 0 Ls.w_err! s 0 Ls.w_in! s 0 Ls.w_child! s 0 Ls.timer!
-            s 0 Ls.deaths! s 256 strbuf_new Ls.log! s 1 Ls.synced!
+            0 s.pid! -1 s.infd! -1 s.outfd! -1 s.errfd!
+            s 4096 strbuf_new Ls.rbuf! 0 s.rpos! s 256 strbuf_new Ls.wbuf! s 256 strbuf_new Ls.queue!
+            LS_OFF s.state! 0 s.next_id! s 8 da_new Ls.reqs!
+            0 s.init! 0 s.caps! 0 s.sync! 16 s.enc!
+            0 s.w_out! 0 s.w_err! 0 s.w_in! 0 s.w_child! 0 s.timer!
+            0 s.deaths! s 256 strbuf_new Ls.log! 1 s.synced!
             g_lsp_servers s push
             s
         end
@@ -12308,10 +12322,10 @@ end
 # Whether the server takes requests (started again first when it ended;
 # while it starts, they wait for it).
 word lsp-up?
-    let s in
+    let s:Ls in
         s 0 == if 0 ret end
-        s Ls.state@ LS_DEAD == if s lsp-start end
-        s Ls.state@ dup LS_READY == swap LS_INIT == or
+        s.state@ LS_DEAD == if s lsp-start end
+        s.state@ dup LS_READY == swap LS_INIT == or
     end
 end
 
@@ -12319,20 +12333,20 @@ end
 # The server asked to end (shutdown, then exit), waited for a second,
 # then killed.
 word lsp-stop
-    let s in
-        s Ls.timer@ if s Ls.timer@ ev_cancel s 0 Ls.timer! end
-        s Ls.state@ LS_READY == if
+    let s:Ls in
+        s.timer@ if s.timer@ ev_cancel 0 s.timer! end
+        s.state@ LS_READY == if
             s LQ_SHUTDOWN "shutdown" 0 0 lsp-request
             s swap 1000 lsp-wait-ms
             s "exit" 0 lsp-notify
         end
-        s Ls.w_child@ dup if ev_cancel else drop end s 0 Ls.w_child!
-        s Ls.infd@ 0 >= if s Ls.infd@ close ignore s -1 Ls.infd! end
-        s Ls.pid@ 0 > if s Ls.pid@ 1000 lsp-reap drop end
-        s 0 Ls.pid!
+        s.w_child@ dup if ev_cancel else drop end 0 s.w_child!
+        s.infd@ 0 >= if s.infd@ close ignore -1 s.infd! end
+        s.pid@ 0 > if s.pid@ 1000 lsp-reap drop end
+        0 s.pid!
         s lsp-close-fds
         s lsp-forget
-        s LS_OFF Ls.state!
+        LS_OFF s.state!
     end
 end
 
@@ -12388,11 +12402,11 @@ word lsp-of lsp-doc dup if Ldoc.ls@ end end
 # The buffer given to its language's server (started on its first file;
 # one for each project root), unless it has one or none is for it.
 word lsp-attach
-    let b in
+    let b:Buf in
         b 0 == if ret end
-        b Buf.lsp@ if ret end
+        b.lsp@ if ret end
         b lsp-conf-for
-        let c in
+        let c:LsConf in
             c 0 == if ret end
             b buf-abs
             let pa pn in
@@ -12402,16 +12416,16 @@ word lsp-attach
                     ra rn str_free
                 end
                 Ldoc.size halloc
-                let s d in
-                    d s Ldoc.ls!
+                let s:Ls d:Ldoc in
+                    s d.ls!
                     pa pn lsp_path_to_uri d swap Ldoc.urin! d swap Ldoc.uri!
-                    b lsp-ext c LsConf.name@ c LsConf.namen@ lsp-lang-id str_copy d swap Ldoc.langn! d swap Ldoc.lang!
-                    d 0 Ldoc.ver! d 0 Ldoc.open! d 64 strbuf_new Ldoc.shadow!
-                    d 0 Ldoc.pend! d 0 Ldoc.npend! d 0 Ldoc.full! d 1 Ldoc.dirty!
+                    b lsp-ext c.name@ c.namen@ lsp-lang-id str_copy d swap Ldoc.langn! d swap Ldoc.lang!
+                    0 d.ver! 0 d.open! d 64 strbuf_new Ldoc.shadow!
+                    0 d.pend! 0 d.npend! 0 d.full! 1 d.dirty!
                     d 16 da_new Ldoc.sem! d 16 da_new Ldoc.semx! d 8 da_new Ldoc.hints!
                     d 64 strbuf_new Ldoc.djs!
-                    b d Buf.lsp!
-                    s Ls.state@ LS_READY == if b lsp-doc-open end
+                    d b.lsp!
+                    s.state@ LS_READY == if b lsp-doc-open end
                 end
                 pa pn str_free
             end
@@ -12432,21 +12446,21 @@ end
 #lsp-detach [* | buf] -> [*]
 # The buffer's document closed in its server (didClose) and dropped.
 word lsp-detach
-    let b in
+    let b:Buf in
         b lsp-doc
-        let d in
+        let d:Ldoc in
             d 0 == if ret end
-            d Ldoc.open@ d Ldoc.ls@ Ls.state@ LS_READY == and if
-                d Ldoc.ls@ "textDocument/didClose"
-                json_new_object "textDocument" json_new_object "uri" d Ldoc.uri@ d Ldoc.urin@ json_new_str json_set json_set
+            d.open@ d.ls@ Ls.state@ LS_READY == and if
+                d.ls@ "textDocument/didClose"
+                json_new_object "textDocument" json_new_object "uri" d.uri@ d.urin@ json_new_str json_set json_set
                 lsp-notify
             end
-            d Ldoc.uri@ d Ldoc.urin@ str_free d Ldoc.lang@ d Ldoc.langn@ str_free
-            d Ldoc.shadow@ strbuf_free d Ldoc.pend@ if d Ldoc.pend@ json_free end
-            d lsp-hints-clear d Ldoc.hints@ da_free d Ldoc.sem@ da_free d Ldoc.semx@ da_free
-            d Ldoc.djs@ strbuf_free
+            d.uri@ d.urin@ str_free d.lang@ d.langn@ str_free
+            d.shadow@ strbuf_free d.pend@ if d.pend@ json_free end
+            d lsp-hints-clear d.hints@ da_free d.sem@ da_free d.semx@ da_free
+            d.djs@ strbuf_free
             d hfree
-            b 0 Buf.lsp!
+            0 b.lsp!
         end
     end
 end
@@ -12471,9 +12485,9 @@ word lsp-docs-closed
     let arr in
         arr da_len upto
             arr swap da_get lsp-doc
-            let d in
-                d 0 Ldoc.open!
-                d Ldoc.pend@ if d Ldoc.pend@ json_free end d 0 Ldoc.pend! d 0 Ldoc.npend!
+            let d:Ldoc in
+                0 d.open!
+                d.pend@ if d.pend@ json_free end 0 d.pend! 0 d.npend!
             end
         end
         arr da_free
@@ -12505,9 +12519,9 @@ end
 # request it answers, if only with an error: what it sent before is read
 # then, its diagnostics as they are).
 word lsp-sync
-    let s in
-        s Ls.synced@ s Ls.state@ LS_READY != or if ret end
-        s 1 Ls.synced!
+    let s:Ls in
+        s.synced@ s.state@ LS_READY != or if ret end
+        1 s.synced!
         s LQ_SYNC "lev/sync" 0 0 lsp-ask drop
     end
 end
@@ -12541,10 +12555,10 @@ word lsp-status
     let sb in
         g_lsp_servers @ da_len upto
             g_lsp_servers @ swap da_get
-            let s in
+            let s:Ls in
                 sb s lsp-name strbuf_append ": " strbuf_append s lsp-state-name strbuf_append
-                s Ls.pid@ if " (pid " strbuf_append s Ls.pid@ strbuf_append_int 41 strbuf_append_char end
-                " in " strbuf_append s Ls.root@ s Ls.rootn@ strbuf_append 10 strbuf_append_char drop
+                s.pid@ if " (pid " strbuf_append s.pid@ strbuf_append_int 41 strbuf_append_char end
+                " in " strbuf_append s.root@ s.rootn@ strbuf_append 10 strbuf_append_char drop
             end
         end
         g_lsp_servers @ da_len 0 == if sb "no server started\n" strbuf_append drop end
@@ -12552,12 +12566,12 @@ word lsp-status
         g_lsp_l2 @ not if "no" strbuf_append end "l2lsp):\n" strbuf_append drop
         g_lsp_confs @ da_len upto
             g_lsp_confs @ swap da_get
-            let c in
-                sb "  " strbuf_append c LsConf.name@ c LsConf.namen@ strbuf_append " (" strbuf_append
-                c LsConf.exts@ lsp-sl-join
+            let c:LsConf in
+                sb "  " strbuf_append c.name@ c.namen@ strbuf_append " (" strbuf_append
+                c.exts@ lsp-sl-join
                 let ja jn in ja jn strbuf_append ja jn str_free end
                 "): " strbuf_append
-                c LsConf.cmdn@ if c LsConf.cmd@ c LsConf.cmdn@ else "none" end strbuf_append 10 strbuf_append_char drop
+                c.cmdn@ if c.cmd@ c.cmdn@ else "none" end strbuf_append 10 strbuf_append_char drop
             end
         end
         sb strbuf_detach
@@ -12567,9 +12581,9 @@ end
 #lsp-restart [* | ls] -> [*]
 # :lsp restart: the server stopped and started again.
 word lsp-restart
-    let s in
+    let s:Ls in
         s 0 == if "lsp: no server for this buffer" say-err ret end
-        s lsp-stop s 0 Ls.deaths! s Ls.conf@ 0 LsConf.said!
+        s lsp-stop 0 s.deaths! s.conf@ 0 LsConf.said!
         s lsp-start
     end
 end
@@ -12577,10 +12591,10 @@ end
 #lsp-show-log [* | ls] -> [*]
 # :lsp log: what the server wrote on stderr and logged, over the windows.
 word lsp-show-log
-    let s in
+    let s:Ls in
         s 0 == if "lsp: no server for this buffer" say-err ret end
-        s Ls.log@ strbuf_len 0 == if "lsp: the log is empty" say ret end
-        s Ls.log@ strbuf_str popup
+        s.log@ strbuf_len 0 == if "lsp: the log is empty" say ret end
+        s.log@ strbuf_str popup
     end
 end
 
@@ -12641,10 +12655,10 @@ end command "action"
 word lsp-reconsider
     g_bufs @ da_len upto
         g_bufs @ swap da_get
-        let b in
-            b Buf.lsp@ if
+        let b:Buf in
+            b.lsp@ if
                 b lsp-conf-for 0 == if b lsp-detach b diags-clear end
-            elif b Buf.seen@ if
+            elif b.seen@ if
                 b lsp-attach
             end
         end
@@ -12782,16 +12796,16 @@ word lsp-jpos dup "line" json_get json_int swap "character" json_get json_int en
 #lsp-jbyte [*, ls, buf | position] -> [* | pos]
 # The place in the buffer's text of a Position.
 word lsp-jbyte
-    let s b p in s Ls.enc@ b Buf.tb@ p lsp-jpos lsp-byte end
+    let s:Ls b:Buf p in s.enc@ b.tb@ p lsp-jpos lsp-byte end
 end
 
 #lsp-td [* | doc] -> [* | node]
 # {"uri": URI}.
-word lsp-td let d in json_new_object "uri" d Ldoc.uri@ d Ldoc.urin@ json_new_str json_set end end
+word lsp-td let d:Ldoc in json_new_object "uri" d.uri@ d.urin@ json_new_str json_set end end
 
 #lsp-vtd [* | doc] -> [* | node]
 # {"uri": URI, "version": VERSION}.
-word lsp-vtd let d in d lsp-td "version" d Ldoc.ver@ json_new_int json_set end end
+word lsp-vtd let d:Ldoc in d lsp-td "version" d.ver@ json_new_int json_set end end
 
 #lsp-uri-buf [*, uri | uri_len] -> [* | buf]
 # The buffer whose document has the URI, 0 for none.
@@ -12810,25 +12824,25 @@ end
 #lsp-doc-open [* | buf] -> [*]
 # The buffer's document opened in its server (didOpen, with its text).
 word lsp-doc-open
-    let b in
+    let b:Buf in
         b lsp-doc
-        let d in
+        let d:Ldoc in
             d 0 == if ret end
-            d Ldoc.open@ d Ldoc.ls@ Ls.state@ LS_READY != or if ret end
+            d.open@ d.ls@ Ls.state@ LS_READY != or if ret end
             d dup Ldoc.ver@ 1 + Ldoc.ver!
-            b Buf.tb@ tb_text
+            b.tb@ tb_text
             let ta tn in
-                d Ldoc.shadow@ strbuf_reset ta tn strbuf_append drop
-                d Ldoc.ls@ "textDocument/didOpen"
+                d.shadow@ strbuf_reset ta tn strbuf_append drop
+                d.ls@ "textDocument/didOpen"
                 json_new_object "textDocument"
-                    d lsp-vtd "languageId" d Ldoc.lang@ d Ldoc.langn@ json_new_str json_set
+                    d lsp-vtd "languageId" d.lang@ d.langn@ json_new_str json_set
                     "text" ta tn json_new_str json_set
                 json_set
                 lsp-notify
                 ta tn str_free
             end
-            d Ldoc.pend@ if d Ldoc.pend@ json_free end
-            d 1 Ldoc.open! d 0 Ldoc.full! d 0 Ldoc.pend! d 0 Ldoc.npend! d 1 Ldoc.dirty!
+            d.pend@ if d.pend@ json_free end
+            1 d.open! 0 d.full! 0 d.pend! 0 d.npend! 1 d.dirty!
             lsp-arm
         end
     end
@@ -12845,9 +12859,9 @@ end
 #lsp-go-full [* | doc] -> [*]
 # The document's whole text sent next, not its changes.
 word lsp-go-full
-    let d in
-        d Ldoc.pend@ if d Ldoc.pend@ json_free end
-        d 0 Ldoc.pend! d 0 Ldoc.npend! d 1 Ldoc.full!
+    let d:Ldoc in
+        d.pend@ if d.pend@ json_free end
+        0 d.pend! 0 d.npend! 1 d.full!
     end
 end
 
@@ -12856,24 +12870,24 @@ end
 # range of the text as the server has it and the text there (once 64
 # wait, or for a server that takes whole texts: the whole text).
 word lsp-changed
-    let b pos dl ia na in
-        b Buf.lsp@
-        let d in
-            d Ldoc.open@ not if ret end
-            d Ldoc.ls@ Ls.sync@
+    let b:Buf pos dl ia na in
+        b.lsp@
+        let d:Ldoc in
+            d.open@ not if ret end
+            d.ls@ Ls.sync@
             let sy in
                 sy 0 == if ret end
                 lsp-arm
-                d 1 Ldoc.dirty!
-                d Ldoc.full@ if ret end
-                sy 1 == d Ldoc.npend@ 64 >= or if d lsp-go-full ret end
-                d Ldoc.shadow@
+                1 d.dirty!
+                d.full@ if ret end
+                sy 1 == d.npend@ 64 >= or if d lsp-go-full ret end
+                d.shadow@
                 let sb in
-                    d Ldoc.ls@ Ls.enc@ sb strbuf_str pos lsp-text-pos
-                    d Ldoc.ls@ Ls.enc@ sb strbuf_str pos dl + lsp-text-pos
+                    d.ls@ Ls.enc@ sb strbuf_str pos lsp-text-pos
+                    d.ls@ Ls.enc@ sb strbuf_str pos dl + lsp-text-pos
                     lsp_range
                     let r in json_new_object "range" r json_set "text" ia na json_new_str json_set end
-                    d Ldoc.pend@ dup 0 == if drop json_new_array end swap json_push d swap Ldoc.pend!
+                    d.pend@ dup 0 == if drop json_new_array end swap json_push d swap Ldoc.pend!
                     d dup Ldoc.npend@ 1 + Ldoc.npend!
                     # (the server's text as it will be)
                     pos sb strbuf_len min
@@ -12902,26 +12916,26 @@ end
 #lsp-flush-doc [* | buf] -> [*]
 # The buffer's changes not sent yet sent (didChange).
 word lsp-flush-doc
-    let b in
+    let b:Buf in
         b lsp-doc
-        let d in
+        let d:Ldoc in
             d 0 == if ret end
-            d Ldoc.open@ not if ret end
-            d Ldoc.full@ not d Ldoc.pend@ 0 == and if ret end
+            d.open@ not if ret end
+            d.full@ not d.pend@ 0 == and if ret end
             d dup Ldoc.ver@ 1 + Ldoc.ver!
-            d Ldoc.full@ if
-                d Ldoc.pend@ if d Ldoc.pend@ json_free end
-                b Buf.tb@ tb_text
+            d.full@ if
+                d.pend@ if d.pend@ json_free end
+                b.tb@ tb_text
                 let ta tn in
                     json_new_array json_new_object "text" ta tn json_new_str json_set json_push d swap Ldoc.pend!
-                    d Ldoc.shadow@ strbuf_reset ta tn strbuf_append drop
+                    d.shadow@ strbuf_reset ta tn strbuf_append drop
                     ta tn str_free
                 end
             end
-            d Ldoc.ls@ "textDocument/didChange"
-            json_new_object "textDocument" d lsp-vtd json_set "contentChanges" d Ldoc.pend@ json_set
+            d.ls@ "textDocument/didChange"
+            json_new_object "textDocument" d lsp-vtd json_set "contentChanges" d.pend@ json_set
             lsp-notify
-            d 0 Ldoc.pend! d 0 Ldoc.npend! d 0 Ldoc.full!
+            0 d.pend! 0 d.npend! 0 d.full!
         end
     end
 end
@@ -12936,18 +12950,18 @@ end
 # After :w: the buffer's server told (didSave; its text too when it asks
 # for it), the buffer given one when its file is new.
 word lsp-saved
-    let b in
-        b Buf.lsp@ 0 == if b Buf.seen@ if b lsp-attach end ret end
+    let b:Buf in
+        b.lsp@ 0 == if b.seen@ if b lsp-attach end ret end
         b lsp-flush-doc
         b lsp-doc
-        let d in
-            d Ldoc.open@ not if ret end
+        let d:Ldoc in
+            d.open@ not if ret end
             json_new_object "textDocument" d lsp-td json_set
-            d Ldoc.ls@ Ls.caps@ "textDocumentSync" json_get "save" json_get "includeText" json_get json_bool if
-                b Buf.tb@ tb_text
+            d.ls@ Ls.caps@ "textDocumentSync" json_get "save" json_get "includeText" json_get json_bool if
+                b.tb@ tb_text
                 let ta tn in "text" ta tn json_new_str json_set ta tn str_free end
             end
-            let ps in d Ldoc.ls@ "textDocument/didSave" ps lsp-notify end
+            let ps in d.ls@ "textDocument/didSave" ps lsp-notify end
         end
     end
 end
@@ -12969,7 +12983,7 @@ end
 word lsp-on-diags
     let s p in
         p "uri" json_get json_str lsp-uri-buf
-        let b in
+        let b:Buf in
             b 0 == if ret end
             b lsp-of s != if ret end
             b diags-clear
@@ -12979,23 +12993,23 @@ word lsp-on-diags
                     ds swap json_at
                     let dj in
                         Diag.size halloc
-                        let dg in
+                        let dg:Diag in
                             dj "range" json_get
                             let r in
                                 s b r "start" json_get lsp-jbyte s b r "end" json_get lsp-jbyte
                                 let sp ep in
-                                    b Buf.tb@ sp tb_line_of
+                                    b.tb@ sp tb_line_of
                                     let l in
-                                        dg l Diag.line!
-                                        dg sp b Buf.tb@ l tb_line_start - Diag.col!
-                                        ep b Buf.tb@ l tb_line_end min sp - 1 max dg swap Diag.len!
+                                        l dg.line!
+                                        dg sp b.tb@ l tb_line_start - Diag.col!
+                                        ep b.tb@ l tb_line_end min sp - 1 max dg swap Diag.len!
                                     end
                                 end
                             end
                             dj "severity" json_get json_int dup 0 == if drop 1 end 3 min dg swap Diag.sev!
                             dj "message" json_get json_str lsp-one-line dg swap Diag.msgn! dg swap Diag.msg!
-                            dg 0 Diag.frep! dg 0 Diag.frepn! dg 0 Diag.fline! dg 0 Diag.fcol! dg 0 Diag.flen!
-                            b Buf.diags@ dg da_push b swap Buf.diags!
+                            0 dg.frep! 0 dg.frepn! 0 dg.fline! 0 dg.fcol! 0 dg.flen!
+                            b.diags@ dg da_push b swap Buf.diags!
                         end
                     end
                 end
@@ -13020,10 +13034,10 @@ word lsp-cap
         b lsp-buf-ok? not if 0 ret end
         b lsp-attach
         b lsp-of
-        let s in
+        let s:Ls in
             s lsp-up? not if 0 ret end
-            s Ls.state@ LS_INIT == if s ret end
-            s Ls.caps@ ca cn json_get
+            s.state@ LS_INIT == if s ret end
+            s.caps@ ca cn json_get
             dup 0 == if drop 0 ret end
             lsp-cap-on? not if 0 ret end
             s
@@ -13034,8 +13048,8 @@ end
 #lsp-tdpos [*, buf | pos] -> [* | node]
 # {"textDocument": ..., "position": ...} of the place in the buffer.
 word lsp-tdpos
-    let b p in
-        b lsp-of Ls.enc@ b Buf.tb@ p lsp-pos-of
+    let b:Buf p in
+        b lsp-of Ls.enc@ b.tb@ p lsp-pos-of
         let l c in
             json_new_object "textDocument" b lsp-doc lsp-td json_set "position" l c lsp_pos json_set
         end
@@ -13056,8 +13070,8 @@ end
 # Whether the answer comes too late: the buffer, the cursor or the text
 # not as they were when it was asked.
 word lsp-stale?
-    let r in
-        r Lreq.buf@ cbuf != r Lreq.pos@ cpos != or r Lreq.chg@ g_changes @ != or
+    let r:Lreq in
+        r.buf@ cbuf != r.pos@ cpos != or r.chg@ g_changes @ != or
     end
 end
 
@@ -13170,12 +13184,12 @@ end
 # A Location on the quickfix list: its file, line, column and the line's
 # text.
 word lsp-qf-add
-    let s ua un r in
+    let s:Ls ua un r in
         ua un lsp_uri_to_path
         let pa pn in
             pa pn lsp-text-of
             let tb made in
-                s Ls.enc@ tb r "start" json_get lsp-jpos lsp-byte
+                s.enc@ tb r "start" json_get lsp-jpos lsp-byte
                 let p in
                     tb p tb_line_of
                     let l in
@@ -13196,13 +13210,13 @@ end
 #lsp-jump [*, ls, uri, uri_len | range] -> [*]
 # To the Location (its file opened in the window; a jump, Ctrl-O back).
 word lsp-jump
-    let s ua un r in
+    let s:Ls ua un r in
         ua un lsp_uri_to_path
         let pa pn in
             jump-push
             pa pn buf-open
             dup cbuf != if g_win @ swap win-show else drop end
-            s Ls.enc@ ctb r "start" json_get lsp-jpos lsp-byte cpos! clamp-normal set-want
+            s.enc@ ctb r "start" json_get lsp-jpos lsp-byte cpos! clamp-normal set-want
             pa pn str_free
         end
     end
@@ -13219,17 +13233,17 @@ word lsp-locs-at over json_type JSON_OBJECT == if drop else json_at end end
 # gd gD gr's answer: to the one place, or the places on the quickfix list
 # (its window open for more than one).
 word lsp-on-locs
-    let s r res in
-        r Lreq.kind@
+    let s r:Lreq res in
+        r.kind@
         dup LQ_REFS == if drop "references" elif LQ_DECL == if "declarations" else "definitions" end
         let ka kn in
             res lsp-locs-n 0 == if
                 "no " ka kn str_cat " found" str_cat say-err-str ret
             end
-            r Lreq.kind@ LQ_REFS != res lsp-locs-n 1 == and if
+            r.kind@ LQ_REFS != res lsp-locs-n 1 == and if
                 s res 0 lsp-locs-at lsp-loc lsp-jump ret
             end
-            64 strbuf_new ka kn strbuf_append " of " strbuf_append r Lreq.data@ r Lreq.datan@ strbuf_append
+            64 strbuf_new ka kn strbuf_append " of " strbuf_append r.data@ r.datan@ strbuf_append
             strbuf_detach 2dup qf-clear str_free
             res lsp-locs-n upto s res rot lsp-locs-at lsp-loc lsp-qf-add end
             qf-done
@@ -13257,7 +13271,7 @@ global g_lsp_sig_e
 #lsp-tbyte [*, ls, tb | position] -> [* | pos]
 # The place in the text of a Position.
 word lsp-tbyte
-    let s tb p in s Ls.enc@ tb p lsp-jpos lsp-byte end
+    let s:Ls tb p in s.enc@ tb p lsp-jpos lsp-byte end
 end
 
 #lsp-apply-edits [*, ls, tb, edits | group] -> [* | n]
@@ -13754,7 +13768,7 @@ end
 # The signature shown under the windows while insert mode lasts, its
 # active parameter in bold.
 word lsp-on-sig
-    let s r res in
+    let s:Ls r res in
         g_mode @ M_INSERT != if ret end
         r lsp-stale? if ret end
         g_lsp_sig @ 0 == if 64 strbuf_new g_lsp_sig! end
@@ -13775,8 +13789,8 @@ word lsp-on-sig
                             la ln pl json_str index_of
                             dup 0 >= if dup g_lsp_sig_s! pl json_str nip + g_lsp_sig_e! else drop end
                         elif pl json_type JSON_ARRAY == if
-                            la ln pl 0 json_at json_int s Ls.enc@ 8 == if nip nip else lsp-u16-off end g_lsp_sig_s!
-                            la ln pl 1 json_at json_int s Ls.enc@ 8 == if nip nip else lsp-u16-off end g_lsp_sig_e!
+                            la ln pl 0 json_at json_int s.enc@ 8 == if nip nip else lsp-u16-off end g_lsp_sig_s!
+                            la ln pl 1 json_at json_int s.enc@ 8 == if nip nip else lsp-u16-off end g_lsp_sig_e!
                         end
                     end
                 end
@@ -13882,8 +13896,8 @@ word lsp-op-rename
                 "lsp: cannot rename " oa on str_cat say-err-str
             else
                 oa on buf-find
-                let b in
-                    b if b lsp-detach b Buf.tb@ na nn tb_set_path b lsp-attach end
+                let b:Buf in
+                    b if b lsp-detach b.tb@ na nn tb_set_path b lsp-attach end
                 end
             end
             oa on str_free na nn str_free
@@ -13974,9 +13988,9 @@ end
 #lsp-range-of [*, buf, from | to] -> [* | node]
 # The Range of the places in the buffer.
 word lsp-range-of
-    let b p q in
-        b lsp-of Ls.enc@ b Buf.tb@ p lsp-pos-of
-        b lsp-of Ls.enc@ b Buf.tb@ q lsp-pos-of
+    let b:Buf p q in
+        b lsp-of Ls.enc@ b.tb@ p lsp-pos-of
+        b lsp-of Ls.enc@ b.tb@ q lsp-pos-of
         lsp_range
     end
 end
@@ -13991,12 +14005,12 @@ end
 #lsp-format [* | ls] -> [*]
 # :fmt through the server (with a range of lines, those when it can).
 word lsp-format
-    let s in
+    let s:Ls in
         json_new_object "textDocument" cbuf lsp-doc lsp-td json_set
         "options" json_new_object "tabSize" g_tabstop @ json_new_int json_set
         "insertSpaces" g_expand @ 0 != json_new_bool json_set json_set
         let p in
-            g_ra @ 0 >= s Ls.caps@ "documentRangeFormattingProvider" json_get lsp-cap-on? and if
+            g_ra @ 0 >= s.caps@ "documentRangeFormattingProvider" json_get lsp-cap-on? and if
                 p "range" lsp-ex-range json_set drop
                 s LQ_FORMAT "textDocument/rangeFormatting" p cbuf lsp-ask drop
             else
@@ -14009,8 +14023,8 @@ end
 #lsp-on-format [*, ls, req | result] -> [*]
 # The server's edits made (one change; the cursor kept on its line).
 word lsp-on-format
-    let s r res in
-        r Lreq.buf@ cbuf != r Lreq.chg@ g_changes @ != or if ret end
+    let s r:Lreq res in
+        r.buf@ cbuf != r.chg@ g_changes @ != or if ret end
         res json_len 0 == if "already formatted" say ret end
         cline
         let l in
@@ -14071,9 +14085,9 @@ end
 #lsp-on-actions [*, ls, req | result] -> [*]
 # The actions (those not disabled) in a menu; the one chosen made.
 word lsp-on-actions
-    let s r res in
+    let s r:Lreq res in
         lsp-acts-free
-        r Lreq.buf@ cbuf != if ret end
+        r.buf@ cbuf != if ret end
         strlist_new
         with sl in
             res json_len upto
@@ -14121,10 +14135,10 @@ end
 # A code action made: its edit, then its command (one with neither asked
 # for in full first, when the server can and resolve is 1).
 word lsp-act-run
-    let s a rs in
+    let s:Ls a rs in
         a "command" json_get json_type JSON_STRING == if s a lsp-exec ret end
         a "edit" json_get 0 == a "command" json_get 0 == and if
-            rs s Ls.caps@ "codeActionProvider" json_get "resolveProvider" json_get json_bool and if
+            rs s.caps@ "codeActionProvider" json_get "resolveProvider" json_get json_bool and if
                 s LQ_RESOLVE "codeAction/resolve" a lsp-clone cbuf lsp-ask drop
             end
             ret
@@ -14152,16 +14166,16 @@ word lsp-whole-range Buf.tb@ tb_line_count 0 0 rot 0 lsp_range end
 word lsp-refresh-doc
     let b in
         b lsp-doc
-        let d in
-            d 0 Ldoc.dirty!
-            d Ldoc.ls@
-            let s in
-                g_lsp_hints @ s Ls.caps@ "inlayHintProvider" json_get lsp-cap-on? and if
+        let d:Ldoc in
+            0 d.dirty!
+            d.ls@
+            let s:Ls in
+                g_lsp_hints @ s.caps@ "inlayHintProvider" json_get lsp-cap-on? and if
                     s LQ_HINTS b lsp-cancel
                     json_new_object "textDocument" d lsp-td json_set "range" b lsp-whole-range json_set
                     let p in s LQ_HINTS "textDocument/inlayHint" p b lsp-ask drop end
                 end
-                g_lsp_sem @ s Ls.caps@ "semanticTokensProvider" json_get "full" json_get lsp-cap-on? and if
+                g_lsp_sem @ s.caps@ "semanticTokensProvider" json_get "full" json_get lsp-cap-on? and if
                     s LQ_SEM b lsp-cancel
                     json_new_object "textDocument" d lsp-td json_set
                     let p in s LQ_SEM "textDocument/semanticTokens/full" p b lsp-ask drop end
@@ -14179,8 +14193,8 @@ word lsp-refresh-all
         g_bufs @ swap da_get
         let b in
             b lsp-doc
-            let d in
-                d if d Ldoc.open@ d Ldoc.dirty@ and d Ldoc.ls@ Ls.state@ LS_READY == and if
+            let d:Ldoc in
+                d if d.open@ d.dirty@ and d.ls@ Ls.state@ LS_READY == and if
                     b lsp-refresh-doc
                 end end
             end
@@ -14204,10 +14218,10 @@ end
 # The hints kept (line, byte column, text; by line), shown at their
 # lines' ends.
 word lsp-on-hints
-    let s r res in
-        r Lreq.chg@ g_changes @ != if ret end
-        r Lreq.buf@ lsp-doc
-        let d in
+    let s r:Lreq res in
+        r.chg@ g_changes @ != if ret end
+        r.buf@ lsp-doc
+        let d:Ldoc in
             d 0 == if ret end
             d lsp-hints-clear
             16 da_new
@@ -14219,13 +14233,13 @@ word lsp-on-hints
                     end
                 end
                 keys @ da_sort keys swap !
-                d Ldoc.hints@
+                d.hints@
                 keys @ da_len upto
                     keys @ swap da_get 1048575 band res swap json_at
                     let h in
-                        s r Lreq.buf@ h "position" json_get lsp-jbyte
+                        s r.buf@ h "position" json_get lsp-jbyte
                         let p in
-                            r Lreq.buf@ Buf.tb@ p tb_line_of da_push
+                            r.buf@ Buf.tb@ p tb_line_of da_push
                             p da_push
                             h lsp-label let ha hn in ha da_push hn da_push end
                         end
@@ -14264,8 +14278,8 @@ end
 #lsp-sem-class [*, ls | type] -> [* | class]
 # The highlighting class of a token type of the server's legend.
 word lsp-sem-class
-    let s t in
-        s Ls.caps@ "semanticTokensProvider" json_get "legend" json_get "tokenTypes" json_get t json_at json_str
+    let s:Ls t in
+        s.caps@ "semanticTokensProvider" json_get "legend" json_get "tokenTypes" json_get t json_at json_str
         let a n in
             a n "keyword" streq a n "modifier" streq or if HL_KEYWORD ret end
             a n "string" streq a n "regexp" streq or if HL_STRING ret end
@@ -14286,12 +14300,12 @@ end
 # The tokens kept (line, byte column, bytes, class), with the index of
 # each line's first, for draw-line.
 word lsp-on-sem
-    let s r res in
-        r Lreq.chg@ g_changes @ != if ret end
-        r Lreq.buf@ dup lsp-doc swap Buf.tb@
-        let d tb in
+    let s:Ls r:Lreq res in
+        r.chg@ g_changes @ != if ret end
+        r.buf@ dup lsp-doc swap Buf.tb@
+        let d:Ldoc tb in
             d 0 == if ret end
-            d Ldoc.sem@ da_clear d Ldoc.semx@ da_clear
+            d.sem@ da_clear d.semx@ da_clear
             res "data" json_get 0 0 0 0
             with ts ix data line ch la ln in
                 data @ json_len 5 / upto
@@ -14309,8 +14323,8 @@ word lsp-on-sem
                                 # (the lines up to it start at the tokens so far)
                                 while ix @ da_len line @ <= do ix @ ts @ da_len 4 / da_push ix swap ! end
                             end
-                            s Ls.enc@ 8 == if ch @ else la @ ln @ ch @ lsp-u16-off end
-                            s Ls.enc@ 8 == if ch @ data @ j 2 + json_at json_int + else la @ ln @ ch @ data @ j 2 + json_at json_int + lsp-u16-off end
+                            s.enc@ 8 == if ch @ else la @ ln @ ch @ lsp-u16-off end
+                            s.enc@ 8 == if ch @ data @ j 2 + json_at json_int + else la @ ln @ ch @ data @ j 2 + json_at json_int + lsp-u16-off end
                             let b0 b1 in
                                 s data @ j 3 + json_at json_int lsp-sem-class
                                 let c in
@@ -14336,8 +14350,8 @@ word lsp-sem-line
         b lsp-doc 0 == if b l n kinds-line ret end
         g_lsp_sem @ not if 0 ret end
         b lsp-doc dup 0 == if drop 0 ret end
-        let d in
-            d Ldoc.semx@
+        let d:Ldoc in
+            d.semx@
             let ix in
                 l 1 + ix da_len >= if 0 ret end
                 ix l da_get ix l 1 + da_get
@@ -14349,7 +14363,7 @@ word lsp-sem-line
                     t1 t0 - upto
                         t0 + 4 *
                         let j in
-                            d Ldoc.sem@ j 1 + da_get d Ldoc.sem@ j 2 + da_get d Ldoc.sem@ j 3 + da_get
+                            d.sem@ j 1 + da_get d.sem@ j 2 + da_get d.sem@ j 3 + da_get
                             with c0 k c in
                                 k @ upto
                                     c0 @ + dup n < if g_semb @ strbuf_data swap + c @ c! else drop end
@@ -14457,12 +14471,12 @@ end
 #lsp-on-syms [*, ls, req | result] -> [*]
 # The symbols in a picker; the one chosen jumped to.
 word lsp-on-syms
-    let s r res in
+    let s r:Lreq res in
         lsp-syms-free
         strlist_new g_lsp_syms! strlist_new g_lsp_syms_uri! 16 da_new g_lsp_syms_pos!
         s g_lsp_syms_ls!
-        r Lreq.buf@ lsp-doc
-        let d in d Ldoc.uri@ d Ldoc.urin@ 0 0 res lsp-doc-syms end
+        r.buf@ lsp-doc
+        let d:Ldoc in d.uri@ d.urin@ 0 0 res lsp-doc-syms end
         g_lsp_syms @ strlist_len 0 == if lsp-syms-free "no symbols" say ret end
         strlist_new
         with sl in
@@ -14470,7 +14484,7 @@ word lsp-on-syms
                 g_lsp_syms @ swap strlist_get str_copy
                 let xa xn in sl @ xa xn strlist_push sl swap ! end
             end
-            sl @ r Lreq.kind@ LQ_DSYM == if "symbols" else "workspace symbols" end &lsp-sym-chosen quot pick-from
+            sl @ r.kind@ LQ_DSYM == if "symbols" else "workspace symbols" end &lsp-sym-chosen quot pick-from
         end
     end
 end
@@ -14516,8 +14530,8 @@ end command "wsymbols"
 #lsp-answered-more [*, ls, req | result] -> [*]
 # lsp-answered's kinds after initialize's.
 word lsp-answered-more
-    let s r res in
-        r Lreq.kind@
+    let s r:Lreq res in
+        r.kind@
         dup LQ_HOVER == if drop s r res lsp-on-hover
         elif dup LQ_DEF == over LQ_DECL == or over LQ_REFS == or if drop s r res lsp-on-locs
         elif dup LQ_COMPLETE == if drop s r res lsp-on-complete
@@ -14544,7 +14558,7 @@ end
 word qf-clear
     g_qf @ da_len upto
         g_qf @ swap da_get
-        let e in e Qf.path@ e Qf.pathn@ str_free e Qf.text@ e Qf.textn@ str_free e hfree end
+        let e:Qf in e.path@ e.pathn@ str_free e.text@ e.textn@ str_free e hfree end
     end
     g_qf @ da_clear drop 0 g_qf_i!
     g_qf_title @ strbuf_reset -rot strbuf_append drop
@@ -14556,12 +14570,12 @@ end
 word qf-add
     let pa pn l c ta tn in
         Qf.size halloc
-        let e in
+        let e:Qf in
             pa pn str_copy
-            let xa xn in e xa Qf.path! e xn Qf.pathn! end
+            let xa xn in xa e.path! xn e.pathn! end
             ta tn trim str_copy
-            let xa xn in e xa Qf.text! e xn Qf.textn! end
-            e l Qf.line! e c Qf.col!
+            let xa xn in xa e.text! xn e.textn! end
+            l e.line! c e.col!
             g_qf e push
         end
     end
@@ -14590,10 +14604,10 @@ word qf-text
     256 strbuf_new
     g_qf @ da_len upto
         g_qf @ swap da_get
-        let e in
-            e Qf.path@ e Qf.pathn@ rel-path strbuf_append 58 strbuf_append_char
-            e Qf.line@ strbuf_append_int 58 strbuf_append_char e Qf.col@ strbuf_append_int
-            ": " strbuf_append e Qf.text@ e Qf.textn@ strbuf_append 10 strbuf_append_char
+        let e:Qf in
+            e.path@ e.pathn@ rel-path strbuf_append 58 strbuf_append_char
+            e.line@ strbuf_append_int 58 strbuf_append_char e.col@ strbuf_append_int
+            ": " strbuf_append e.text@ e.textn@ strbuf_append 10 strbuf_append_char
         end
     end
     strbuf_detach
@@ -14618,9 +14632,9 @@ word qf-buf
     qf-text
     let a n in
         a n tb_from dup tb_mark_saved buf-new
-        let b in
+        let b:Buf in
             "[Quickfix List]" str_copy
-            let xa xn in b xa Buf.name! b xn Buf.namen! end
+            let xa xn in xa b.name! xn b.namen! end
             g_qf_buf b !
         end
         a n str_free
@@ -14658,21 +14672,21 @@ word qf-go
         i 0 < if "no entry before the first" say-err ret end
         g_qf_i i !
         qf-window dup if
-            let qw in qw Win.cur@ qw Win.buf@ Buf.tb@ i tb_line_start tb_mark_set end
+            let qw:Win in qw.cur@ qw.buf@ Buf.tb@ i tb_line_start tb_mark_set end
         else drop end
         g_qf @ i da_get
-        let e in
+        let e:Qf in
             # (the jump in the window the entry is shown in: Ctrl-O there
             # goes back in it, not to the list)
             qf-target g_win!
             jump-push
-            e Qf.path@ e Qf.pathn@ buf-open
+            e.path@ e.pathn@ buf-open
             dup cbuf != if g_win @ swap win-show else drop end
-            e Qf.line@ 1 - 0 max nlines 1 - min
-            let l in l lstart e Qf.col@ 1 max 1 - + l lend min cpos! end
+            e.line@ 1 - 0 max nlines 1 - min
+            let l in l lstart e.col@ 1 max 1 - + l lend min cpos! end
             clamp-normal set-want
             64 strbuf_new 40 strbuf_append_char i 1 + strbuf_append_int " of " strbuf_append
-            g_qf @ da_len strbuf_append_int ") " strbuf_append e Qf.text@ e Qf.textn@ strbuf_append
+            g_qf @ da_len strbuf_append_int ") " strbuf_append e.text@ e.textn@ strbuf_append
             strbuf_detach say-str
         end
     end
@@ -14862,10 +14876,10 @@ end
 #grep-buf [*, buf | re] -> [*]
 # The buffer's lines the regex matches on the quickfix list.
 word grep-buf
-    let b re in
-        b Buf.tb@ tb_text
+    let b:Buf re in
+        b.tb@ tb_text
         let ta tn in
-            b Buf.tb@ tb_path dup 0 == if 2drop b buf-name end ta tn re grep-text
+            b.tb@ tb_path dup 0 == if 2drop b buf-name end ta tn re grep-text
             ta tn str_free
         end
     end
@@ -14963,9 +14977,9 @@ word ex-cdiag
     let ds in
         ds da_len upto
             ds swap da_get
-            let d in
+            let d:Diag in
                 cbuf Buf.tb@ tb_path dup 0 == if 2drop cbuf buf-name end
-                d Diag.line@ 1 + d Diag.col@ 1 + d Diag.msg@ d Diag.msgn@ qf-add
+                d.line@ 1 + d.col@ 1 + d.msg@ d.msgn@ qf-add
             end
         end
     end
@@ -15268,24 +15282,24 @@ end
 
 #fold-lines [*, buf | fold] -> [*, first | last]
 word fold-lines
-    let b f in
-        b Buf.tb@ f Fold.m1@ tb_mark_pos tb_line_of
-        b Buf.tb@ f Fold.m2@ tb_mark_pos tb_line_of
+    let b:Buf f:Fold in
+        b.tb@ f.m1@ tb_mark_pos tb_line_of
+        b.tb@ f.m2@ tb_mark_pos tb_line_of
     end
 end
 
 #fold-free [*, buf | fold] -> [*]
 word fold-free
-    let b f in b Buf.tb@ dup f Fold.m1@ tb_mark_free f Fold.m2@ tb_mark_free f hfree end
+    let b:Buf f:Fold in b.tb@ dup f.m1@ tb_mark_free f.m2@ tb_mark_free f hfree end
 end
 
 #folds-clear [* | buf] -> [*]
 # Every fold of the buffer deleted.
 word folds-clear
-    let b in
-        b Buf.folds@ 0 == if ret end
-        b Buf.folds@ da_len upto b swap b Buf.folds@ swap da_get fold-free end
-        b Buf.folds@ da_clear drop
+    let b:Buf in
+        b.folds@ 0 == if ret end
+        b.folds@ da_len upto b swap b.folds@ swap da_get fold-free end
+        b.folds@ da_clear drop
     end
 end
 
@@ -15293,16 +15307,16 @@ end
 # The folds whose lines went (a change took the first past the last, or
 # left one line) deleted.
 word folds-fix
-    let b in
-        b Buf.folds@ 0 == if ret end
-        b Buf.folds@ da_len
+    let b:Buf in
+        b.folds@ 0 == if ret end
+        b.folds@ da_len
         while dup 0 > do
             1 -
-            b Buf.folds@ over da_get
+            b.folds@ over da_get
             let f in
                 b f fold-lines >= if
                     b f fold-free
-                    b Buf.folds@ over da_remove 2drop
+                    b.folds@ over da_remove 2drop
                 end
             end
         end
@@ -15330,24 +15344,24 @@ word fold-add cbuf -rot 1 fold-add-to end
 #fold-add-to [*, buf, first, last | closed] -> [*]
 # fold-add on the buffer, the fold closed or open.
 word fold-add-to
-    let b l1 l2 cl in
-        b Buf.folds@ 0 == if b 4 da_new Buf.folds! end
+    let b:Buf l1 l2 cl in
+        b.folds@ 0 == if b 4 da_new Buf.folds! end
         # (one over the same lines already: closed, not made twice)
-        b Buf.folds@ da_len upto
-            b Buf.folds@ swap da_get
-            let f in
-                b f fold-lines l2 == swap l1 == and if f cl Fold.closed! ret end
+        b.folds@ da_len upto
+            b.folds@ swap da_get
+            let f:Fold in
+                b f fold-lines l2 == swap l1 == and if cl f.closed! ret end
             end
         end
         Fold.size halloc
-        b Buf.tb@
-        let f tb in
+        b.tb@
+        let f:Fold tb in
             # (both pushed on by text put at them: lines put above the fold
             # stay out of it, lines put above its last line in it)
             f tb tb l1 tb_line_start 1 tb_mark_new Fold.m1!
             f tb tb l2 tb_line_start 1 tb_mark_new Fold.m2!
-            f cl Fold.closed!
-            b Buf.folds@ f da_push b swap Buf.folds!
+            cl f.closed!
+            b.folds@ f da_push b swap Buf.folds!
         end
     end
 end
@@ -15355,14 +15369,14 @@ end
 #fold-closed-at [*, buf | line] -> [*, first, last | found]
 # The outermost closed fold that has the line: its lines.
 word fold-closed-at
-    let b l in
-        b Buf.folds@ 0 == if 0 0 0 ret end
+    let b:Buf l in
+        b.folds@ 0 == if 0 0 0 ret end
         -1 -1
         with r1 r2 in
-            b Buf.folds@ da_len upto
-                b Buf.folds@ swap da_get
-                let f in
-                    f Fold.closed@ if
+            b.folds@ da_len upto
+                b.folds@ swap da_get
+                let f:Fold in
+                    f.closed@ if
                         b f fold-lines
                         let a z in
                             a l <= z l >= and a z < and if
@@ -15381,14 +15395,14 @@ end
 # The innermost fold that has the line (closed 1: only closed ones; 0:
 # only open ones; -1: any), 0 for none.
 word fold-inner
-    let b l want in
-        b Buf.folds@ 0 == if 0 ret end
+    let b:Buf l want in
+        b.folds@ 0 == if 0 ret end
         0 1000000000
         with best size in
-            b Buf.folds@ da_len upto
-                b Buf.folds@ swap da_get
-                let f in
-                    want 0 < f Fold.closed@ want == or if
+            b.folds@ da_len upto
+                b.folds@ swap da_get
+                let f:Fold in
+                    want 0 < f.closed@ want == or if
                         b f fold-lines
                         let a z in
                             a l <= z l >= and z a - size @ < and if best f ! size z a - ! end
@@ -15405,14 +15419,14 @@ end
 # The outermost fold that has the line (closed as fold-inner's), 0 for
 # none.
 word fold-outer
-    let b l want in
-        b Buf.folds@ 0 == if 0 ret end
+    let b:Buf l want in
+        b.folds@ 0 == if 0 ret end
         0 -1
         with best size in
-            b Buf.folds@ da_len upto
-                b Buf.folds@ swap da_get
-                let f in
-                    want 0 < f Fold.closed@ want == or if
+            b.folds@ da_len upto
+                b.folds@ swap da_get
+                let f:Fold in
+                    want 0 < f.closed@ want == or if
                         b f fold-lines
                         let a z in
                             a l <= z l >= and z a - size @ > and if best f ! size z a - ! end
@@ -15427,9 +15441,9 @@ end
 
 #any-closed? [* | buf] -> [* | flag]
 word any-closed?
-    let b in
-        b Buf.folds@ 0 == if 0 ret end
-        b Buf.folds@ da_len upto b Buf.folds@ swap da_get Fold.closed@ if 1 ret end end
+    let b:Buf in
+        b.folds@ 0 == if 0 ret end
+        b.folds@ da_len upto b.folds@ swap da_get Fold.closed@ if 1 ret end end
         0
     end
 end
@@ -15469,11 +15483,11 @@ end
 #folds-open-at [*, buf | line] -> [*]
 # The folds that have the line opened.
 word folds-open-at
-    let b l in
-        b Buf.folds@ 0 == if ret end
-        b Buf.folds@ da_len upto
-            b Buf.folds@ swap da_get
-            let f in b f fold-lines l >= swap l <= and if f 0 Fold.closed! end end
+    let b:Buf l in
+        b.folds@ 0 == if ret end
+        b.folds@ da_len upto
+            b.folds@ swap da_get
+            let f:Fold in b f fold-lines l >= swap l <= and if 0 f.closed! end end
         end
     end
 end
@@ -15485,7 +15499,7 @@ word c-fold
         cbuf folds-fix
         cbuf Buf.folds@ 0 == if "no fold here" say-err ret end
         cbuf cline
-        let b l in
+        let b:Buf l in
             b l -1 fold-inner 0 == if "no fold here" say-err ret end
             h 0 == if b l 1 fold-outer dup if 0 Fold.closed! else drop end ret end
             h 1 == if b l 0 fold-inner dup if 1 Fold.closed! b l disp-start lstart cpos! else drop end ret end
@@ -15495,7 +15509,7 @@ word c-fold
             end
             h 3 == if
                 b l -1 fold-inner
-                let f in b f fold-free b Buf.folds@ dup f da_find da_remove 2drop end
+                let f in b f fold-free b.folds@ dup f da_find da_remove 2drop end
                 ret
             end
             h 4 == if b l folds-open-at ret end
@@ -15508,10 +15522,10 @@ end
 #folds-set-at [*, buf, line | closed] -> [*]
 # The folds that have the line closed (1) or opened (0).
 word folds-set-at
-    let b l c in
-        b Buf.folds@ da_len upto
-            b Buf.folds@ swap da_get
-            let f in b f fold-lines l >= swap l <= and if f c Fold.closed! end end
+    let b:Buf l c in
+        b.folds@ da_len upto
+            b.folds@ swap da_get
+            let f:Fold in b f fold-lines l >= swap l <= and if c f.closed! end end
         end
     end
 end
@@ -15628,10 +15642,10 @@ end command "folddefs"
 # Whether the buffer is a file's (not a terminal's, the help's, the
 # quickfix list's or one with no file).
 word git-file?
-    let b in
+    let b:Buf in
         b term? b help? or b qf? or if 0 ret end
-        b Buf.name@ if 0 ret end
-        b Buf.tb@ tb_path nip 0 >
+        b.name@ if 0 ret end
+        b.tb@ tb_path nip 0 >
     end
 end
 
@@ -15652,10 +15666,10 @@ word git-name Buf.tb@ tb_path path_base end
 #git-forget [* | buf] -> [*]
 # What git said of the buffer forgotten (asked again when it is drawn).
 word git-forget
-    let b in
-        b Buf.git_base@ if b Buf.git_base@ b Buf.git_basen@ str_free end
-        b 0 Buf.git_base! b 0 Buf.git_basen! b 0 Buf.git_state! b -1 Buf.git_chg!
-        b Buf.git_signs@ if b Buf.git_signs@ da_free b 0 Buf.git_signs! end
+    let b:Buf in
+        b.git_base@ if b.git_base@ b.git_basen@ str_free end
+        0 b.git_base! 0 b.git_basen! 0 b.git_state! -1 b.git_chg!
+        b.git_signs@ if b.git_signs@ da_free 0 b.git_signs! end
     end
 end
 
@@ -15666,9 +15680,9 @@ word git-forget-all g_bufs @ da_len upto g_bufs @ swap da_get git-forget end end
 # The buffer's file as git's index has it (git show :./NAME), once: none
 # when it is not in one (or git is not there).
 word git-fetch
-    let b in
-        b Buf.git_state@ if ret end
-        b 1 Buf.git_state!
+    let b:Buf in
+        b.git_state@ if ret end
+        1 b.git_state!
         g_git @ not if ret end
         b git-file? not if ret end
         b git-cmd "show" cmd_arg
@@ -15677,7 +15691,7 @@ word git-fetch
         dup cmd_capture
         let cmd oa on ea en code in
             cmd cmd_free ea en str_free
-            code 0 == if b oa Buf.git_base! b on Buf.git_basen! else oa on str_free end
+            code 0 == if oa b.git_base! on b.git_basen! else oa on str_free end
         end
     end
 end
@@ -15686,14 +15700,14 @@ end
 # Each line's sign (a dyn_arr of GS_ values, 0 for none; 0 when the file
 # is not in git's index), made again when the text changed.
 word git-signs
-    let b in
+    let b:Buf in
         b git-fetch
-        b Buf.git_base@ 0 == if 0 ret end
-        b Buf.git_chg@ g_changes @ == b Buf.git_signs@ 0 != and if b Buf.git_signs@ ret end
-        b Buf.git_signs@ if b Buf.git_signs@ da_free end
-        b Buf.tb@ tb_text
+        b.git_base@ 0 == if 0 ret end
+        b.git_chg@ g_changes @ == b.git_signs@ 0 != and if b.git_signs@ ret end
+        b.git_signs@ if b.git_signs@ da_free end
+        b.tb@ tb_text
         let ta tn in
-            b Buf.git_base@ b Buf.git_basen@ lines ta tn lines
+            b.git_base@ b.git_basen@ lines ta tn lines
             let la lb in
                 lb strlist_len 1 max dup da_new
                 with n signs in
@@ -15741,7 +15755,7 @@ word git-signs
             ta tn str_free
         end
         b g_changes @ Buf.git_chg!
-        b Buf.git_signs@
+        b.git_signs@
     end
 end
 
@@ -15767,12 +15781,12 @@ end
 #draw-sign [*, win, row | line] -> [*]
 # The line's sign in the gutter's first column.
 word draw-sign
-    let w r l in
+    let w:Win r l in
         cbuf l git-sign-at
         let sg in
             sg 0 == if ret end
             sg sign-look tui_color TUI_BOLD bor
-            let a n at in g_scr @ r w Win.col@ a n at tui_put drop end
+            let a n at in g_scr @ r w.col@ a n at tui_put drop end
         end
     end
 end
@@ -15916,9 +15930,9 @@ word ex-gdiff
         let da dn in
             dn 0 == if da dn str_free "gdiff: no changes" say ret end
             da dn tb_from dup tb_mark_saved buf-new
-            let b in
+            let b:Buf in
                 "[gdiff] " cbuf git-name str_cat
-                let na nn in b na Buf.name! b nn Buf.namen! end
+                let na nn in na b.name! nn b.namen! end
                 NK_ROWS b win-split
             end
             da dn str_free
@@ -15981,8 +15995,8 @@ end
 word ses-fold
     let pa pn l1 l2 cl in
         pa pn buf-open
-        let b in
-            b Buf.tb@ tb_line_count 1 -
+        let b:Buf in
+            b.tb@ tb_line_count 1 -
             let last in
                 l1 0 >= l1 l2 <= and l2 last <= and if b l1 l2 cl fold-add-to end
             end
@@ -15993,9 +16007,9 @@ end
 #ses-win? [* | node] -> [* | flag]
 # Whether the node has a window a session makes again (a file's).
 word ses-win?
-    let n in
-        n Node.kind@ NK_WIN == if n Node.win@ Win.buf@ git-file? ret end
-        n Node.kids@ da_len upto n Node.kids@ swap da_get ses-win? if 1 ret end end
+    let n:Node in
+        n.kind@ NK_WIN == if n.win@ Win.buf@ git-file? ret end
+        n.kids@ da_len upto n.kids@ swap da_get ses-win? if 1 ret end end
         0
     end
 end
@@ -16112,12 +16126,12 @@ end
 #ses-emit [*, sb | node] -> [* | sb]
 # The script that makes the node's windows again in the current one.
 word ses-emit
-    let sb n in
-        n Node.kind@ NK_WIN == if
-            n Node.win@
-            let w in
-                w Win.buf@ git-file? not if sb "# (a window of no file)\n" strbuf_append ret end
-                w Win.buf@ Buf.tb@ w Win.cur@ tb_mark_pos
+    let sb n:Node in
+        n.kind@ NK_WIN == if
+            n.win@
+            let w:Win in
+                w.buf@ git-file? not if sb "# (a window of no file)\n" strbuf_append ret end
+                w.buf@ Buf.tb@ w.cur@ tb_mark_pos
                 let tb p in
                     tb p tb_line_of
                     let l in
@@ -16126,7 +16140,7 @@ word ses-emit
                         sb 32 strbuf_append_char
                         l strbuf_append_int 32 strbuf_append_char
                         p tb l tb_line_start - strbuf_append_int 32 strbuf_append_char
-                        w Win.top@ strbuf_append_int " ses-edit\n" strbuf_append
+                        w.top@ strbuf_append_int " ses-edit\n" strbuf_append
                     end
                 end
             end
@@ -16134,13 +16148,13 @@ word ses-emit
         end
         # (the windows of no file left out: a split of one is that one)
         8 da_new
-        n Node.kids@ da_len upto n Node.kids@ swap da_get dup ses-win? if da_push else drop end end
+        n.kids@ da_len upto n.kids@ swap da_get dup ses-win? if da_push else drop end end
         let kids in
             kids da_len 0 == if kids da_free sb ret end
             kids da_len 1 == if sb kids 0 da_get ses-emit kids da_free ret end
             kids da_len upto kids swap da_get Node.wt@ sb swap strbuf_append_int 32 strbuf_append_char drop end
             sb kids da_len strbuf_append_int
-            n Node.kind@ NK_ROWS == if " ses-rows\n" else " ses-cols\n" end strbuf_append drop
+            n.kind@ NK_ROWS == if " ses-rows\n" else " ses-cols\n" end strbuf_append drop
             kids da_len upto
                 let i in
                     i if sb "ses-next\n" strbuf_append drop end
@@ -16173,20 +16187,20 @@ word ses-text
     "# lev's session: lev -S FILE, or :source FILE\nses-start\n" strbuf_append
     g_bufs @ da_len upto
         g_bufs @ swap da_get
-        let b in
+        let b:Buf in
             b git-file? if
-                b Buf.tb@ tb_path ses-path
+                b.tb@ tb_path ses-path
                 let pa pn in
                     pa pn l2-string " ses-buffer\n" strbuf_append
                     # (its folds)
-                    b Buf.folds@ if
-                        b Buf.folds@ da_len upto
-                            b Buf.folds@ swap da_get
-                            let f in
+                    b.folds@ if
+                        b.folds@ da_len upto
+                            b.folds@ swap da_get
+                            let f:Fold in
                                 pa pn l2-string 32 strbuf_append_char
                                 b f fold-lines
                                 let f1 f2 in f1 strbuf_append_int 32 strbuf_append_char f2 strbuf_append_int 32 strbuf_append_char end
-                                f Fold.closed@ strbuf_append_int " ses-fold\n" strbuf_append
+                                f.closed@ strbuf_append_int " ses-fold\n" strbuf_append
                             end
                         end
                     end
@@ -16287,11 +16301,11 @@ word win-under
     let r c in
         g_wins @ da_len upto
             g_wins @ swap da_get
-            let w in
-                r w Win.row@ >= c w Win.col@ >= and if
-                    r w Win.row@ w Win.h@ + < c w Win.col@ w Win.w@ + < and if w 1 ret end
-                    r w Win.row@ w Win.h@ + == c w Win.col@ w Win.w@ + < and if w 2 ret end
-                    c w Win.col@ w Win.w@ + == r w Win.row@ w Win.h@ + <= and if w 3 ret end
+            let w:Win in
+                r w.row@ >= c w.col@ >= and if
+                    r w.row@ w.h@ + < c w.col@ w.w@ + < and if w 1 ret end
+                    r w.row@ w.h@ + == c w.col@ w.w@ + < and if w 2 ret end
+                    c w.col@ w.w@ + == r w.row@ w.h@ + <= and if w 3 ret end
                 end
             end
         end
@@ -16344,20 +16358,20 @@ word mouse-drag
     let r c in
         g_mdrag @ 0 == if ret end
         g_mdrag_win @ g_wins @ over da_find 0 < if drop 0 g_mdrag! ret end
-        let w in
+        let w:Win in
             g_mdrag @ 2 == if
-                g_win @ g_win w ! NK_ROWS r w Win.row@ - 1 max win-resize g_win!
+                g_win @ g_win w ! NK_ROWS r w.row@ - 1 max win-resize g_win!
                 ret
             end
             g_mdrag @ 3 == if
-                g_win @ g_win w ! NK_COLS c w Win.col@ - 1 max win-resize g_win!
+                g_win @ g_win w ! NK_COLS c w.col@ - 1 max win-resize g_win!
                 ret
             end
             w g_win @ != if ret end
             cbuf term? if ret end
             # (in the text: a selection from the click, as v makes one)
             visual? not g_mode @ M_NORMAL == and if M_VISUAL c-visual end
-            r w Win.row@ max w Win.row@ w Win.h@ + 1 - min c mouse-pos cpos!
+            r w.row@ max w.row@ w.h@ + 1 - min c mouse-pos cpos!
             set-want
         end
     end
@@ -16450,7 +16464,7 @@ end
 word tab-load
     let i in
         g_tabs @ i da_get
-        let t in g_root t Tab.root@ ! g_wins t Tab.wins@ ! g_win t Tab.win@ ! end
+        let t:Tab in g_root t.root@ ! g_wins t.wins@ ! g_win t.win@ ! end
         g_tab i !
     end
 end
@@ -16500,7 +16514,7 @@ word wins-free
     let ws r in
         ws da_len upto
             ws swap da_get
-            let w in w win-forget w Win.buf@ Buf.tb@ w Win.cur@ tb_mark_free w hfree end
+            let w:Win in w win-forget w.buf@ Buf.tb@ w.cur@ tb_mark_free w hfree end
         end
         ws da_free
         r node-free
@@ -16509,9 +16523,9 @@ end
 
 #node-free [* | node] -> [*]
 word node-free
-    let n in
-        n Node.kids@ da_len upto n Node.kids@ swap da_get node-free end
-        n Node.kids@ da_free n hfree
+    let n:Node in
+        n.kids@ da_len upto n.kids@ swap da_get node-free end
+        n.kids@ da_free n hfree
     end
 end
 
@@ -16522,8 +16536,8 @@ word tab-close
         tabs? not if "the last tab page" say-err ret end
         tab-save
         g_tabs @ i da_get
-        let t in
-            t Tab.wins@ t Tab.root@ wins-free
+        let t:Tab in
+            t.wins@ t.root@ wins-free
             g_tabs @ i da_remove 2drop t hfree
         end
         # (the current one again; when it was the one closed, the one before
@@ -16576,10 +16590,10 @@ end
 word tab-name
     let i in
         g_tabs @ i da_get Tab.win@ Win.buf@
-        let b in
+        let b:Buf in
             32 strbuf_new i 1 + strbuf_append_int 32 strbuf_append_char
             b buf-name path_base strbuf_append
-            b Buf.tb@ tb_modified? if " +" strbuf_append end
+            b.tb@ tb_modified? if " +" strbuf_append end
             strbuf_detach
         end
     end
@@ -16660,10 +16674,10 @@ word mc? g_mc @ da_len 0 > end
 
 #mc-rec-free [* | rec] -> [*]
 word mc-rec-free
-    let c in
-        g_mc_buf @ Buf.tb@ c Mc.pos@ tb_mark_free
-        c Mc.anchor@ if g_mc_buf @ Buf.tb@ c Mc.anchor@ tb_mark_free end
-        c Mc.reg@ if c Mc.reg@ strbuf_free end
+    let c:Mc in
+        g_mc_buf @ Buf.tb@ c.pos@ tb_mark_free
+        c.anchor@ if g_mc_buf @ Buf.tb@ c.anchor@ tb_mark_free end
+        c.reg@ if c.reg@ strbuf_free end
         c hfree
     end
 end
@@ -16701,11 +16715,11 @@ end
 word mc-push
     mc? not if g_win @ g_mc_win! g_mc_buf cbuf ! end
     Mc.size halloc
-    let c in
+    let c:Mc in
         c ctb cpos 0 tb_mark_new Mc.pos!
         c g_vanchor @ Mc.anchor! 0 g_vanchor!
         c g_win @ Win.want@ Mc.want!
-        c 0 Mc.reg! c 0 Mc.regl!
+        0 c.reg! 0 c.regl!
         g_mc @ c da_push g_mc!
     end
 end
@@ -16715,13 +16729,13 @@ end
 word mc-pop
     mc? not if ret end
     g_mc @ da_pop nip
-    let c in
-        c Mc.pos@ tb_mark_pos cpos!
+    let c:Mc in
+        c.pos@ tb_mark_pos cpos!
         g_vanchor @ if ctb g_vanchor @ tb_mark_free end
-        g_vanchor c Mc.anchor@ !
+        g_vanchor c.anchor@ !
         g_vanchor @ 0 == visual? and if g_mode M_NORMAL ! end
-        g_win @ c Mc.want@ Win.want!
-        c 0 Mc.anchor! c mc-rec-free
+        g_win @ c.want@ Win.want!
+        0 c.anchor! c mc-rec-free
     end
     mc? not if mc-gone end
 end
@@ -16838,27 +16852,27 @@ word mc-replay
             g_mc @ da_len upto
                 stop @ if drop continue end
                 g_mc @ swap da_get
-                let c in
-                    c Mc.pos@ tb_mark_pos cpos!
-                    g_vanchor c Mc.anchor@ !
-                    g_win @ c Mc.want@ Win.want!
+                let c:Mc in
+                    c.pos@ tb_mark_pos cpos!
+                    g_vanchor c.anchor@ !
+                    g_win @ c.want@ Win.want!
                     g_mode m0 !
                     # (visual mode without a selection here: one of its character)
                     g_vanchor @ 0 == visual? and if ctb cpos 0 tb_mark_new g_vanchor! end
-                    c Mc.reg@ if
-                        g_regs @ 0 da_get strbuf_reset c Mc.reg@ strbuf_str strbuf_append drop
-                        g_reglines @ c Mc.regl@ 0 da_set
+                    c.reg@ if
+                        g_regs @ 0 da_get strbuf_reset c.reg@ strbuf_str strbuf_append drop
+                        g_reglines @ c.regl@ 0 da_set
                     end
                     reset-op
                     ks if ks da_len upto ks swap da_get handle-one end else mc-cmp-apply end
                     reset-op
                     g_mc_gen @ gen0 @ != if stop 1 ! continue end
                     ctb tb0 @ != g_win @ w0 @ != or if mc-clear stop 1 ! continue end
-                    c Mc.pos@ cpos tb_mark_set
+                    c.pos@ cpos tb_mark_set
                     c g_vanchor @ Mc.anchor!
                     c g_win @ Win.want@ Mc.want!
-                    c Mc.reg@ 0 == if c 32 strbuf_new Mc.reg! end
-                    c Mc.reg@ strbuf_reset g_regs @ 0 da_get strbuf_str strbuf_append drop
+                    c.reg@ 0 == if c 32 strbuf_new Mc.reg! end
+                    c.reg@ strbuf_reset g_regs @ 0 da_get strbuf_str strbuf_append drop
                     c g_reglines @ 0 da_get Mc.regl!
                     g_regs @ 0 da_get strbuf_reset ra @ rn @ strbuf_append drop
                     g_reglines @ rl @ 0 da_set
@@ -16880,7 +16894,7 @@ word mc-replay
             visual? not if
                 g_mc @ da_len upto
                     g_mc @ swap da_get
-                    let c in c Mc.anchor@ if ctb c Mc.anchor@ tb_mark_free c 0 Mc.anchor! end end
+                    let c:Mc in c.anchor@ if ctb c.anchor@ tb_mark_free 0 c.anchor! end end
                 end
             end
             ra @ rn @ str_free
@@ -16979,9 +16993,9 @@ word mc-taken?
         cpos p == g_vanchor @ if g_vanchor @ tb_mark_pos p == or end if 1 ret end
         g_mc @ da_len upto
             g_mc @ swap da_get
-            let c in
-                c Mc.pos@ tb_mark_pos p ==
-                c Mc.anchor@ if c Mc.anchor@ tb_mark_pos p == or end
+            let c:Mc in
+                c.pos@ tb_mark_pos p ==
+                c.anchor@ if c.anchor@ tb_mark_pos p == or end
                 if 1 ret end
             end
         end
@@ -17161,8 +17175,8 @@ word mc-toggle-at
         g_mc @ da_len upto
             let i in
                 g_mc @ i da_get
-                let c in
-                    c Mc.pos@ tb_mark_pos p == if
+                let c:Mc in
+                    c.pos@ tb_mark_pos p == if
                         c mc-rec-free g_mc @ i da_remove 2drop
                         mc? not if mc-gone end
                         mc? if mc-status else "one cursor again" say end
@@ -17248,12 +17262,12 @@ word mc-draw-prep
     1 g_mc_draw!
     g_mc @ da_len upto
         g_mc @ swap da_get
-        let c in
-            c Mc.pos@ tb_mark_pos
+        let c:Mc in
+            c.pos@ tb_mark_pos
             let p in
                 g_mc_dpos @ p da_push g_mc_dpos!
-                c Mc.anchor@ visual? and if
-                    c Mc.anchor@ tb_mark_pos
+                c.anchor@ visual? and if
+                    c.anchor@ tb_mark_pos
                     let a in
                         g_mode @ M_VLINE == if a p range-lines else a p min a p max next-char end
                         let s e in g_mc_dsel @ s da_push e da_push g_mc_dsel! end
@@ -17482,27 +17496,27 @@ word l2-file? Buf.tb@ tb_path ".sl" ends_with? end
 # A change at pos: what the highlighting knows after its line is forgotten
 # (at the next draw).
 word hl-touch
-    let b p in
-        b Buf.hl_dirty@ dup 0 == swap p 1 + > or if b p 1 + Buf.hl_dirty! end
+    let b:Buf p in
+        b.hl_dirty@ dup 0 == swap p 1 + > or if b p 1 + Buf.hl_dirty! end
     end
 end
 
 #hl-sync [* | buf] -> [*]
 # The states known for lines after the first change forgotten.
 word hl-sync
-    let b in
-        b Buf.hl_dirty@ 0 == if ret end
-        b Buf.tb@ dup b Buf.hl_dirty@ 1 - over tb_len min tb_line_of
+    let b:Buf in
+        b.hl_dirty@ 0 == if ret end
+        b.tb@ dup b.hl_dirty@ 1 - over tb_len min tb_line_of
         let tb c in
-            b Buf.hl_marks@ dup if
+            b.hl_marks@ dup if
                 while dup da_len 1 > if dup da_len 1 - 256 * c > else 0 end do da_pop drop end
                 b swap Buf.hl_marks!
             else
                 drop
             end
-            b Buf.hl_line@ c > if b -1 Buf.hl_line! end
+            b.hl_line@ c > if -1 b.hl_line! end
         end
-        b 0 Buf.hl_dirty!
+        0 b.hl_dirty!
     end
 end
 
@@ -17512,16 +17526,16 @@ end
 # lines between highlighted.
 word hl-state-at
     cbuf
-    let l b in
+    let l b:Buf in
         b hl-sync
-        b Buf.hl_marks@ 0 == if b 16 da_new 0 da_push Buf.hl_marks! end
-        b Buf.hl_marks@ dup da_len 1 - l 256 / min
+        b.hl_marks@ 0 == if b 16 da_new 0 da_push Buf.hl_marks! end
+        b.hl_marks@ dup da_len 1 - l 256 / min
         let ms k in
             k 256 * ms k da_get
         end
         with from st in
-            b Buf.hl_line@ from @ > b Buf.hl_line@ l <= and if
-                from b Buf.hl_line@ ! st b Buf.hl_state@ !
+            b.hl_line@ from @ > b.hl_line@ l <= and if
+                from b.hl_line@ ! st b.hl_state@ !
             end
             from @
             while dup l < do
@@ -17529,13 +17543,13 @@ word hl-state-at
                     i ltext
                     let a n in a n st @ hl-next-state st swap ! a n str_free end
                     i 1 +
-                    dup 256 % 0 == over 256 / b Buf.hl_marks@ da_len == and if
-                        b Buf.hl_marks@ st @ da_push b swap Buf.hl_marks!
+                    dup 256 % 0 == over 256 / b.hl_marks@ da_len == and if
+                        b.hl_marks@ st @ da_push b swap Buf.hl_marks!
                     end
                 end
             end
             drop
-            b l Buf.hl_line! b st @ Buf.hl_state!
+            l b.hl_line! b st @ Buf.hl_state!
             st @
         end
     end
@@ -17565,17 +17579,17 @@ end
 word scroll-to-cursor
     g_mode @ M_INSERT == if cbuf cline folds-open-at end
     g_win @ cline cur-col
-    let w l c in
-        w cbuf w Win.top@ disp-start Win.top!
-        l w Win.top@ < if w cbuf l disp-start Win.top! end
-        cbuf w Win.top@ l disp-rows w Win.h@ > if w cbuf l w Win.h@ 1 - disp-back Win.top! end
-        w Win.w@ w gutter - 1 max
+    let w:Win l c in
+        w cbuf w.top@ disp-start Win.top!
+        l w.top@ < if w cbuf l disp-start Win.top! end
+        cbuf w.top@ l disp-rows w.h@ > if w cbuf l w.h@ 1 - disp-back Win.top! end
+        w.w@ w gutter - 1 max
         let tw in
             # (the cursor's character all in view: a wide one's two columns)
             cpos tlen < if cline ltext cpos cline lstart - cur-cluster-width else 1 end
             let cw in
-                c w Win.left@ < if w c Win.left! end
-                c cw + w Win.left@ tw + > if w c cw + tw - Win.left! end
+                c w.left@ < if c w.left! end
+                c cw + w.left@ tw + > if w c cw + tw - Win.left! end
             end
         end
     end
@@ -17594,12 +17608,12 @@ end
 # The row of a terminal's screen the line of its buffer shows (-1: none;
 # the line went off the screen, or the buffer is no terminal's).
 word term-row
-    let b l in
+    let b:Buf l in
         b term? not if -1 ret end
-        b Buf.term@
-        let t in
-            l b Buf.tb@ t Term.hist@ tb_line_of -
-            dup 0 < over t Term.vt@ vt_rows >= or if drop -1 end
+        b.term@
+        let t:Term in
+            l b.tb@ t.hist@ tb_line_of -
+            dup 0 < over t.vt@ vt_rows >= or if drop -1 end
         end
     end
 end
@@ -17706,16 +17720,16 @@ end
 #draw-line [*, win, row, line, sel_s | sel_e] -> [*]
 # A line of text in the window's row: highlighted, the selection reversed.
 word draw-line
-    let w r l ss se in
-        w Win.col@ w gutter + w Win.col@ w Win.w@ + w Win.left@
+    let w:Win r l ss se in
+        w.col@ w gutter + w.col@ w.w@ + w.left@
         l ltext l lstart
         let x0 xe left a n ls in
             a n line-matches
-            w Win.buf@ l2-file?
+            w.buf@ l2-file?
             dup if l hl-state-at a n rot hl-line drop end
-            w Win.buf@ help? if drop a n help-hl 1 end
-            w Win.buf@ l term-row
-            w Win.buf@ l n lsp-sem-line
+            w.buf@ help? if drop a n help-hl 1 end
+            w.buf@ l term-row
+            w.buf@ l n lsp-sem-line
             let hl tr sm in
                 0 0
                 with p col in
@@ -17727,7 +17741,7 @@ word draw-line
                                 sm if g_semb @ strbuf_data p @ + c@ else 0 end
                                 dup if hl-attr else drop
                                     hl if g_hl @ strbuf_data p @ + c@ hl-attr else
-                                        tr 0 >= if w Win.buf@ Buf.term@ Term.vt@ tr col @ vt_cell vt_cell_attr vt-attr else 0 end
+                                        tr 0 >= if w.buf@ Buf.term@ Term.vt@ tr col @ vt_cell vt_cell_attr vt-attr else 0 end
                                     end
                                 end
                                 ls p @ + ss >= ls p @ + se < and if TUI_REVERSE bor end
@@ -17767,7 +17781,7 @@ word draw-line
                         col @ left - x0 + dup xe < if g_scr @ r rot 32 0 TUI_BLACK tui_fg TUI_CYAN tui_bg tui_set else drop end
                     end
                     # (a language server's inlay hints after the end)
-                    w Win.buf@ l r col @ left - x0 + x0 max xe draw-hints
+                    w.buf@ l r col @ left - x0 + x0 max xe draw-hints
                 end
             end
             a n str_free
@@ -17780,11 +17794,11 @@ end
 # directory and the marks after it ([+] [dos] [RO]).
 word status-need
     Win.buf@
-    let b in
+    let b:Buf in
         b buf-name path_base_of tui_width 2 +
-        b Buf.tb@ tb_modified? if 4 + end
-        b Buf.tb@ tb_crlf? if 6 + end
-        b Buf.ro@ if 5 + end
+        b.tb@ tb_modified? if 4 + end
+        b.tb@ tb_crlf? if 6 + end
+        b.ro@ if 5 + end
     end
 end
 
@@ -17793,10 +17807,10 @@ end
 # (to "…" and its end) when the text would be wider, left out when there
 # is no room for more than its marks ([+] [dos] [RO]), which stay.
 word status-text
-    let w wd in
-        w Win.buf@ buf-name
-        1 w Win.buf@ Buf.tb@ tb_modified? if 4 + end w Win.buf@ Buf.tb@ tb_crlf? if 6 + end
-        w Win.buf@ Buf.ro@ if 5 + end
+    let w:Win wd in
+        w.buf@ buf-name
+        1 w.buf@ Buf.tb@ tb_modified? if 4 + end w.buf@ Buf.tb@ tb_crlf? if 6 + end
+        w.buf@ Buf.ro@ if 5 + end
         let a n extra in
             # (the columns left for the name, one kept free after it)
             wd extra - 1 - 0 max
@@ -17813,9 +17827,9 @@ word status-text
             end
             # (no name: its marks right after the space)
             dup strbuf_len 1 == extra 1 > and if strbuf_reset end
-            w Win.buf@ Buf.tb@ tb_modified? if " [+]" strbuf_append end
-            w Win.buf@ Buf.tb@ tb_crlf? if " [dos]" strbuf_append end
-            w Win.buf@ Buf.ro@ if " [RO]" strbuf_append end
+            w.buf@ Buf.tb@ tb_modified? if " [+]" strbuf_append end
+            w.buf@ Buf.tb@ tb_crlf? if " [dos]" strbuf_append end
+            w.buf@ Buf.ro@ if " [RO]" strbuf_append end
             strbuf_detach
         end
     end
@@ -17854,7 +17868,7 @@ end
 
 #draw-win [* | win] -> [*]
 word draw-win
-    let w in
+    let w:Win in
         g_win @
         w g_win!
         let saved in
@@ -17862,25 +17876,25 @@ word draw-win
             w gutter sel-range w saved != if 2drop -1 -1 end
             w saved == g_mode @ M_VBLOCK == and if blk-rect else -1 -1 0 0 end
             cbuf folds-fix
-            cbuf w Win.top@ disp-start
+            cbuf w.top@ disp-start
             with gw ss se bl1 bl2 bc1 bc2 nl in
-                w Win.h@ upto
+                w.h@ upto
                     let i in
                         nl @
                         let l in
                             nl cbuf l disp-next !
-                            w Win.row@ i +
+                            w.row@ i +
                             let r in
-                                g_scr @ r w Win.col@ 1 w Win.w@ 32 0 tui_fill
+                                g_scr @ r w.col@ 1 w.w@ 32 0 tui_fill
                                 l nlines < cbuf l fold-closed-at nip nip and if
                                     w r l gw @ draw-fold-line
-                                else l nlines < if
+                                elif l nlines < if
                                     gw @ if
                                         # (int>str's buffer is static: not freed)
                                         l 1 + int>str
                                         l diag-at-line dup if Diag.sev@ diag-color tui_color TUI_BOLD bor else drop TUI_BRIGHT TUI_BLACK + tui_color end
                                         let na nn at in
-                                            g_scr @ r w Win.col@ gw @ nn - 1 - + na nn at tui_put drop
+                                            g_scr @ r w.col@ gw @ nn - 1 - + na nn at tui_put drop
                                         end
                                         w r l draw-sign
                                     end
@@ -17888,25 +17902,25 @@ word draw-win
                                     l bl1 @ >= l bl2 @ <= and if l bc1 @ bc2 @ blk-span else ss @ se @ end
                                     draw-line
                                 else
-                                    g_scr @ r w Win.col@ "~" TUI_BLUE tui_color tui_put drop
-                                end end
+                                    g_scr @ r w.col@ "~" TUI_BLUE tui_color tui_put drop
+                                end
                             end
                         end
                     end
                 end
             end
             # the status line
-            w Win.row@ w Win.h@ +
+            w.row@ w.h@ +
             w saved == if TUI_REVERSE TUI_BOLD bor else TUI_REVERSE end
             let r at in
-                g_scr @ r w Win.col@ 1 w Win.w@ 32 at tui_fill
+                g_scr @ r w.col@ 1 w.w@ 32 at tui_fill
                 64 strbuf_new
                 cline 1 + strbuf_append_int 58 strbuf_append_char cur-col 1 + strbuf_append_int
                 "  " strbuf_append
-                nlines w Win.h@ <= if "All" strbuf_append else
-                    w Win.top@ 0 == if "Top" strbuf_append else
-                        w Win.top@ w Win.h@ + nlines >= if "Bot" strbuf_append else
-                            w Win.top@ 100 * nlines w Win.h@ - / strbuf_append_int 37 strbuf_append_char
+                nlines w.h@ <= if "All" strbuf_append else
+                    w.top@ 0 == if "Top" strbuf_append else
+                        w.top@ w.h@ + nlines >= if "Bot" strbuf_append else
+                            w.top@ 100 * nlines w.h@ - / strbuf_append_int 37 strbuf_append_char
                         end
                     end
                 end
@@ -17916,10 +17930,10 @@ word draw-win
                     pa pn tui_width
                     with pw in
                         # (the position only where the file's own name and its marks fit too)
-                        pw @ w status-need + w Win.w@ <= if g_scr @ r w Win.col@ w Win.w@ + pw @ - pa pn at tui_put drop else pw 0 ! end
+                        pw @ w status-need + w.w@ <= if g_scr @ r w.col@ w.w@ + pw @ - pa pn at tui_put drop else pw 0 ! end
                         # (the name in what is left, cut to fit)
-                        w w Win.w@ pw @ - status-text
-                        let sa sn in g_scr @ r w Win.col@ sa sn at w Win.w@ pw @ - tui_put_pad sa sn str_free end
+                        w w.w@ pw @ - status-text
+                        let sa sn in g_scr @ r w.col@ sa sn at w.w@ pw @ - tui_put_pad sa sn str_free end
                     end
                     pa pn str_free
                 end
@@ -17932,16 +17946,16 @@ end
 #draw-seps [* | node] -> [*]
 # The │ between windows side by side.
 word draw-seps
-    let n in
-        n Node.kind@ NK_WIN == if ret end
-        n Node.kids@
+    let n:Node in
+        n.kind@ NK_WIN == if ret end
+        n.kids@
         let kids in
             kids da_len upto
                 kids swap da_get
-                let kid in
+                let kid:Node in
                     kid draw-seps
-                    n Node.kind@ NK_COLS == kid kids da_last != and if
-                        g_scr @ kid Node.row@ kid Node.col@ kid Node.w@ + kid Node.h@ TUI_REVERSE tui_vline
+                    n.kind@ NK_COLS == kid kids da_last != and if
+                        g_scr @ kid.row@ kid.col@ kid.w@ + kid.h@ TUI_REVERSE tui_vline
                     end
                 end
             end
@@ -17956,8 +17970,8 @@ word draw-info
     let rows cols in
         cline diag-at-line
         dup if
-            let d in
-                g_scr @ rows 1 - 0 d Diag.msg@ d Diag.msgn@ d Diag.sev@ diag-color tui_color cols 14 - 0 max tui_put_pad
+            let d:Diag in
+                g_scr @ rows 1 - 0 d.msg@ d.msgn@ d.sev@ diag-color tui_color cols 14 - 0 max tui_put_pad
             end
             ret
         end
@@ -18127,9 +18141,9 @@ word term? Buf.term@ 0 != end
 # Text at the end of the terminal's buffer (counted as saved), the cursors
 # at the end going on with it.
 word term-append
-    let b a n in
+    let b:Buf a n in
         n 0 == if ret end
-        b Buf.tb@
+        b.tb@
         let tb in
             tb tb_len
             let old in
@@ -18152,9 +18166,9 @@ end
 # The window shows the terminal's buffer, its cursor on the screen's text
 # (not in the lines that went off it), so it goes on with the program's.
 word term-at-cursor?
-    let w b in
-        w Win.buf@ b != if 0 ret end
-        w Win.cur@ tb_mark_pos b Buf.term@ Term.hist@ >=
+    let w:Win b:Buf in
+        w.buf@ b != if 0 ret end
+        w.cur@ tb_mark_pos b.term@ Term.hist@ >=
     end
 end
 
@@ -18171,13 +18185,13 @@ end
 # screen they show the screen from its top.
 word term-redraw
     dup Buf.term@
-    let b t in
-        b Buf.tb@ t Term.vt@
+    let b:Buf t:Term in
+        b.tb@ t.vt@
         let tb v in
             # (the program's questions answered)
             v vt_take_reply
             let ra rn in
-                rn 0 > t Term.fd@ 0 >= and if t Term.fd@ ra rn write_all ignore end
+                rn 0 > t.fd@ 0 >= and if t.fd@ ra rn write_all ignore end
                 ra rn str_free
             end
             # (the windows that follow, as they were: on the screen's text, or typing to it)
@@ -18191,14 +18205,14 @@ word term-redraw
                 sa sn na nn str_cat
                 let ca cn in
                     # (the parts the old text and the new share, at their start and end)
-                    t Term.scr@ t Term.scrn@
+                    t.scr@ t.scrn@
                     let oa on in
                         0 while dup on < over cn < and if oa over + c@ ca 2 pick + c@ == else 0 end do 1 + end
                         0 while dup on 3 pick - < over cn 4 pick - < and
                             if oa on + over - 1 - c@ ca cn + 2 pick - 1 - c@ == else 0 end do 1 + end
                         let pre suf in
                             on pre - suf - cn pre - suf - or if
-                                tb t Term.hist@ pre + on pre - suf - ca pre + cn pre - suf - tb_replace
+                                tb t.hist@ pre + on pre - suf - ca pre + cn pre - suf - tb_replace
                             end
                         end
                         oa if oa on str_free end
@@ -18206,13 +18220,13 @@ word term-redraw
                     ca cn str_free
                 end
                 sa sn str_free
-                t t Term.hist@ sn + Term.hist!
-                t na Term.scr! t nn Term.scrn! t cur Term.scur!
+                t t.hist@ sn + Term.hist!
+                na t.scr! nn t.scrn! cur t.scur!
                 tb tb_mark_saved
                 follow da_len upto
                     follow swap da_get
                     dup Win.cur@ b term-cursor tb_mark_set
-                    v vt_alt? if dup tb t Term.hist@ tb_line_of Win.top! end
+                    v vt_alt? if dup tb t.hist@ tb_line_of Win.top! end
                     drop
                 end
                 follow da_free
@@ -18279,8 +18293,8 @@ end
 # Output of the program: drawn on its screen (vt.sl), and the buffer
 # brought up to it.
 word term-feed
-    let b a n in
-        b Buf.term@ Term.vt@ a n vt_feed
+    let b:Buf a n in
+        b.term@ Term.vt@ a n vt_feed
         b term-redraw
         b term-requests
     end
@@ -18289,23 +18303,23 @@ end
 #term-ended [*, buf | code] -> [*]
 # The program ended: its exit code at the end of the buffer.
 word term-ended
-    let b code in
-        b Buf.term@
-        let t in
-            t Term.done@ if ret end
-            t 1 Term.done! t code Term.code!
+    let b:Buf code in
+        b.term@
+        let t:Term in
+            t.done@ if ret end
+            1 t.done! code t.code!
             git-forget-all
-            t Term.w@ if t Term.w@ ev_cancel t 0 Term.w! end
+            t.w@ if t.w@ ev_cancel 0 t.w! end
             # (what it wrote and was not read yet: read to the end, 4 MB at most)
-            t Term.fd@ 0 >= if
+            t.fd@ 0 >= if
                 1024 upto drop
-                    t Term.fd@ POLLIN 0 wait_fd 0 <= if break end
+                    t.fd@ POLLIN 0 wait_fd 0 <= if break end
                     b term-read 0 <= if break end
                 end
             end
-            t Term.fd@ 0 >= if t Term.fd@ close ignore t -1 Term.fd! end
+            t.fd@ 0 >= if t.fd@ close ignore -1 t.fd! end
             64 strbuf_new
-            b Buf.tb@ dup tb_len 0 > if dup tb_len 1 - tb_byte 10 != if 10 strbuf_append_char end else drop end
+            b.tb@ dup tb_len 0 > if dup tb_len 1 - tb_byte 10 != if 10 strbuf_append_char end else drop end
             "[exited " strbuf_append code strbuf_append_int "]" strbuf_append
             dup strbuf_str b -rot term-append strbuf_free
             # (typing to it ends)
@@ -18319,8 +18333,8 @@ end
 # its output ended).
 word term-read
     4096 alloc
-    let b buf in
-        b Buf.term@ Term.fd@ buf 4096 read
+    let b:Buf buf in
+        b.term@ Term.fd@ buf 4096 read
         dup 0 > if b buf 2 pick term-feed end
         buf 4096 free
     end
@@ -18332,18 +18346,18 @@ end
 # went on for ten seconds.
 word term-pump
     dup Buf.term@ monotonic_ns 10000000000 +
-    let b t dl in
-        t Term.done@ if ret end
-        t Term.wait@
+    let b t:Term dl in
+        t.done@ if ret end
+        t.wait@
         with ms in
-            while t Term.fd@ POLLIN ms @ wait_fd 0 > do
+            while t.fd@ POLLIN ms @ wait_fd 0 > do
                 b term-read 0 <= if
-                    b t Term.pid@ 2000 lsp-reap term-ended ret
+                    b t.pid@ 2000 lsp-reap term-ended ret
                 end
                 monotonic_ns dl >= if break end
                 ms 150 !
             end
-            t 0 Term.wait!
+            0 t.wait!
         end
     end
 end
@@ -18366,7 +18380,7 @@ word term-start
             cmd rows cols pty_spawn
             let pid fd in
                 cmd cmd_free
-                pid 0 == if "cannot start the program: " fd strerror str_cat say-err-str ret end
+                pid 0 == if "cannot start the program: " fd as int strerror str_cat say-err-str ret end
                 tb_new buf-new
                 Term.size halloc dup Term.size 0 memset
                 with b t in
@@ -18391,12 +18405,12 @@ end
 #term-send [*, buf, addr | len] -> [*]
 # Bytes to the program, as typed.
 word term-send
-    let b a n in
-        b Buf.term@
-        let t in
-            t Term.done@ if ret end
-            t Term.fd@ a n write_all ignore
-            t 3000 Term.wait!
+    let b:Buf a n in
+        b.term@
+        let t:Term in
+            t.done@ if ret end
+            t.fd@ a n write_all ignore
+            3000 t.wait!
         end
     end
 end
@@ -18522,13 +18536,13 @@ end
 # The program told the window's size when it changed.
 word term-resize
     dup Win.buf@ Buf.term@
-    let w t in
-        t Term.done@ if ret end
-        t Term.rows@ w Win.h@ != t Term.cols@ w Win.w@ != or if
-            t w Win.h@ Term.rows! t w Win.w@ Term.cols!
-            t Term.vt@ w Win.h@ 1 max w Win.w@ 1 max vt_resize
-            t Term.fd@ w Win.h@ 1 max w Win.w@ 1 max pty_resize drop
-            w Win.buf@ term-redraw
+    let w:Win t:Term in
+        t.done@ if ret end
+        t.rows@ w.h@ != t.cols@ w.w@ != or if
+            t w.h@ Term.rows! t w.w@ Term.cols!
+            t.vt@ w.h@ 1 max w.w@ 1 max vt_resize
+            t.fd@ w.h@ 1 max w.w@ 1 max pty_resize drop
+            w.buf@ term-redraw
         end
     end
 end
@@ -18596,9 +18610,9 @@ word running-term
         0
         g_bufs @ da_len upto
             g_bufs @ swap da_get
-            let b in
+            let b:Buf in
                 b term? if
-                    b Buf.term@ Term.done@ not b buf-name na nn starts_with? and if drop b end
+                    b.term@ Term.done@ not b buf-name na nn starts_with? and if drop b end
                 end
             end
         end
@@ -18696,6 +18710,193 @@ word ex-send
     end
     "sent to the REPL" say
 end command "send"
+
+#live-pids [*] -> [*, how-many | pid]
+# How many sockets of programs built with --live there are, and the last
+# one's PID.
+word live-pids
+    "XDG_RUNTIME_DIR" getenv not if 2drop 0 0 ret end
+    0 0
+    let d dn k pid in
+        d dn listdir
+        let dl in
+            dl 0 < if 0 0 ret end
+            dl dl_len upto
+                dl swap dl_name
+                2dup "l2-live-" starts_with? if 8 - swap 8 + swap parse_int else 2drop 0 0 end
+                if
+                    # (not one whose program was killed)
+                    dup 0 kill 0 < if drop else pid! k 1 + k! end
+                else drop end
+            end
+            dl dl_free
+        end
+        k pid
+    end
+end
+
+#ex-attach [*] -> [*]
+# :attach [PID]: the program :patch sends to.
+word ex-attach
+    ex-arg dup if
+        parse_int not if drop "attach: a PID" say-err ret end
+    else
+        2drop
+        g_live_pid @ dup 0 == if
+            drop live-pids
+            swap 1 != if drop "attach: which one? (l2 live lists the programs built with --live)" say-err ret end
+        end
+    end
+    g_live_pid!
+    "attached to process " g_live_pid @ int>str str_cat say-str
+end command "attach"
+
+word ex-detach 0 g_live_pid! "detached" say end command "detach"
+
+#live-place [*, line | len] -> [*, path, path_len, line, column | flag]
+# The place in a line `  --> PATH:LINE:COLUMN` (from 1).
+word live-place
+    trim
+    let a n in
+        a n "--> " starts_with? not if 0 0 0 0 0 ret end
+        a 4 + a! n 4 - n!
+        a n 58 last_index_of_byte
+        let i in
+            i 0 <= if 0 0 0 0 0 ret end
+            a i 58 last_index_of_byte
+            let j in
+                j 0 <= if 0 0 0 0 0 ret end
+                a j
+                a j 1 + + i j 1 + - parse_int drop
+                a i 1 + + n i 1 + - parse_int drop
+                1
+            end
+        end
+    end
+end
+
+#live-diag [*, message, len, line | column] -> [*]
+# A diagnostic of the buffer's (line and column from 0).
+word live-diag
+    Diag.size halloc
+    let m mn line col d in
+        d line Diag.line! d col Diag.col! d 1 Diag.len!
+        d m mn "warning" index_of 0 >= if 2 else 1 end Diag.sev!
+        d m mn str_copy d swap Diag.msgn! Diag.msg!
+        d 0 Diag.frep! d 0 Diag.frepn!
+        g_live_buf @ Buf.diags@ d da_push g_live_buf @ swap Buf.diags!
+    end
+end
+
+#live-diags [*, reply | len] -> [*]
+# What the program answered, on the buffer: each message with the place
+# that follows it (one in another file, or with none, at the definition).
+word live-diags
+    g_live_buf @ diags-clear
+    g_live_buf @ g_live_chg @ Buf.diag_chg!
+    g_live_buf @ buf-abs
+    let pa pn in
+        lines
+        0 0
+        let sl m mn in
+            sl strlist_len upto
+                sl swap strlist_get
+                let a n in
+                    # (the messages start their lines; what is indented says
+                    # more about one)
+                    n 0 > if a c@ 32 != else 0 end if
+                        mn 0 > if m mn g_live_line @ 0 live-diag end
+                        a n "live: replaced" starts_with? a n "live: new word" starts_with? or
+                        a n "emitted" ends_with? or if 0 mn! else a m! n mn! end
+                    elif mn 0 > if
+                        a n live-place
+                        let p k line col ok in
+                            ok if
+                                m mn
+                                p k pa pn streq if line 1 - 0 max col 1 - 0 max else g_live_line @ 0 end
+                                live-diag
+                                0 mn!
+                            end
+                        end
+                    end
+                end
+            end
+            mn 0 > if m mn g_live_line @ 0 live-diag end
+            sl strlist_free
+        end
+        pa pn str_free
+    end
+end
+
+#live-done [*] -> [*]
+# The answer is read: shown, its errors in place.
+word live-done
+    g_live_w @ if g_live_w @ ev_cancel 0 g_live_w! end
+    g_live_fd @ 1 - close ignore 0 g_live_fd!
+    g_live_out @ strbuf_str live_answer
+    let r rn status in
+        g_live_buf @ if r rn live-diags end
+        # (its first line; the program that ended says nothing)
+        r rn 2dup 10 index_of_byte dup 0 < if drop else nip end
+        dup 0 == if 2drop "live: nothing changed" end
+        status if say-err else say end
+    end
+    g_headless @ not if draw g_scr @ tui_render end
+end
+
+#live-read [*] -> [* | ended]
+# What has come of the answer, read (until it would block).
+word live-read
+    4096 alloc
+    let buf in
+        begin
+            g_live_fd @ 1 - buf 4096 read
+            dup 0 <= if buf 4096 free 0 == ret end
+            g_live_out @ buf rot strbuf_append drop
+        again
+    end
+end
+
+#ex-patch [*] -> [*]
+# :[range]patch: the definition at the cursor (or the lines) compiled by the
+# attached program and put into it while it runs.
+word ex-patch
+    cbuf l2-file? not if "patch: not an L2 file" say-err ret end
+    g_live_fd @ if "patch: the one before is not answered yet" say-err ret end
+    g_live_pid @ 0 == if ex-attach g_live_pid @ 0 == if ret end end
+    g_ra @ 0 < if def-lines else ex-range end
+    let l1 l2 in
+        256 strbuf_new
+        l1
+        while dup l2 <= do
+            dup ltext 3 pick -rot strbuf_append 10 strbuf_append_char drop
+            1 +
+        end
+        drop
+        cbuf buf-abs
+        let sb pa pn in
+            g_live_pid @ pa pn l1 1 + sb strbuf_str live_connect
+            sb strbuf_free pa pn str_free
+        end
+        let fd in
+            fd 0 < if
+                "patch: no program built with --live is process " g_live_pid @ int>str str_cat say-err-str
+                0 g_live_pid! ret
+            end
+            g_live_out @ 0 == if 256 strbuf_new g_live_out! end
+            g_live_out @ strbuf_reset drop
+            g_live_fd fd 1 + ! g_live_buf cbuf ! g_live_line l1 ! g_live_chg cbuf buf-seq !
+            g_headless @ if
+                # (no loop: waited for)
+                live-read drop live-done
+            else
+                "sent to the program" say
+                fd dup F_GETFL 0 syscall.fcntl O_NONBLOCK bor F_SETFL swap syscall.fcntl drop
+                g_live_w g_loop @ fd EPOLLIN q( drop live-read if live-done end ) ev_on_fd !
+            end
+        end
+    end
+end command "patch"
 
 #ex-build-run [*] -> [*]
 # :run: the buffer (an L2 file) written when it changed, then built and run
@@ -18978,8 +19179,8 @@ word ex-expand
                         sn 0 == if "expand: no macro on this line" say else
                             sa sn 10 index_of_byte 0 < if sa sn str_copy say-str else
                                 sa sn tb_from buf-new
-                                let b in
-                                    b Buf.tb@ tb_mark_saved
+                                let b:Buf in
+                                    b.tb@ tb_mark_saved
                                     "[expand]" str_copy b swap Buf.namen! b swap Buf.name!
                                     NK_ROWS b win-split
                                 end
@@ -19017,8 +19218,8 @@ word ex-doc
             strbuf_detach
             let ta tn in
                 ta tn tb_from buf-new
-                let b in
-                    b Buf.tb@ tb_mark_saved
+                let b:Buf in
+                    b.tb@ tb_mark_saved
                     "[doc] " a n str_cat b swap Buf.namen! b swap Buf.name!
                     NK_ROWS b win-split
                 end
@@ -19382,7 +19583,7 @@ end
 word mode-km
     let a n in
         g_umodes @ a n smap_get rot drop if ret end
-        drop "no mode " a n str_cat throw_msg 0
+        drop "no mode " a n str_cat throw_msg
     end
 end
 
@@ -19458,8 +19659,8 @@ end
 word pane
     let na nn ta tn in
         ta tn tb_from buf-new
-        let b in
-            b Buf.tb@ tb_mark_saved
+        let b:Buf in
+            b.tb@ tb_mark_saved
             na nn str_copy b swap Buf.namen! b swap Buf.name!
             NK_ROWS b win-split
         end
@@ -21280,7 +21481,7 @@ word stdin-buf
     let a n tb in a n str_free tb end
     buf-new
     "[stdin]" str_copy
-    let b na nn in b na Buf.name! b nn Buf.namen! b end
+    let b:Buf na nn in na b.name! nn b.namen! b end
     # (the keys: the terminal, as stdin was a pipe)
     "/dev/tty" O_RDWR 0 open_file dup 0 >= if dup 0 syscall.dup2 drop close ignore else drop end
 end

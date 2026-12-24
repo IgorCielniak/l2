@@ -945,6 +945,7 @@ word heap-init
         let r in
             l2s-base r !
             tables-place
+            bk-mask 2047 !
             0
             fd 0 >= if
                 # (the memfd's views, in place of the reservation)
@@ -9228,13 +9229,51 @@ end
 # (not inlined: a call on one way of its `if` makes the SSA form build
 # each word inlining it again for each copy, l2s 25% slower to compile)
 #s= [*, a1, n1, a2:ptr | n2:int] -> [* | flag:flag]
-word s=
-    rot over == if
-        memeq
-    else
-        drop drop drop 0
-    end
-end noinline
+:asm s= [*, a:ptr:rsi, n:int:rcx, b:ptr:rdi | m:int:rdx] -> [* | same:flag:rax] {
+    xor eax, eax
+    cmp rcx, rdx
+    jne .done
+    cmp rcx, 8
+    jl .short
+.cells:                     ; a cell at a time from the end, the last one at the start
+    mov r8, [rsi + rdx - 8]
+    cmp r8, [rdi + rdx - 8]
+    jne .done
+    sub rdx, 8
+    cmp rdx, 8
+    jg .cells
+    mov r8, [rsi]
+    cmp r8, [rdi]
+    sete al
+    jmp .done
+.short:
+    cmp rcx, 4
+    jl .bytes
+    mov r8d, [rsi]
+    cmp r8d, [rdi]
+    jne .done
+    mov r8d, [rsi + rdx - 4]
+    cmp r8d, [rdi + rdx - 4]
+    sete al
+    jmp .done
+.bytes:                     ; the first, the last and the middle one of 1 to 3
+    test rcx, rcx
+    jle .same
+    movzx r8d, byte [rsi]
+    cmp r8b, [rdi]
+    jne .done
+    movzx r8d, byte [rsi + rdx - 1]
+    cmp r8b, [rdi + rdx - 1]
+    jne .done
+    shr rdx, 1
+    movzx r8d, byte [rsi + rdx]
+    cmp r8b, [rdi + rdx]
+    jne .done
+.same:
+    mov eax, 1
+.done:
+}
+;
 
 word tok= tok @ tok-len @ s= end
 
@@ -10818,37 +10857,109 @@ struct ArgPlace
     field how int           # see put-extern-call
 end
 
+inline :asm bk-mask [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b08] } ;    # the hash chains of the dictionary in use, less 1
+
 #bucket [*, addr:ptr | n:int] -> [* | chain]
 # The address of the name's hash chain.
-word bucket
-    let a n in
-        0
-        n for
-            31 * a n + r@ - c@ +
-        end
-        0xffff band 8 * buckets +
-    end
-end
-wrapping
+:asm bucket [*, addr:ptr:rsi | n:int:rcx] -> [* | chain:rax] {
+    xor eax, eax
+    test rcx, rcx
+    jle .hashed
+.byte:
+    imul eax, eax, 31
+    movzx edx, byte [rsi]
+    add eax, edx
+    inc rsi
+    dec rcx
+    jnz .byte
+.hashed:
+    and rax, [rel l2s_vars + 0x4b08]    ; bk-mask
+    shl rax, 3
+    add rax, [rel l2s_vars + 0x3058]    ; buckets
+}
+;
 
-#find-name [*, addr:ptr | n:int] -> [* | entry:Entry]
-# The definition of that name that is seen (0: none).
-word find-name
-    over over bucket @
-    let a n e:Entry in
-        begin
-            e 0 == if
-                0 ret
-            end
-            e.seen@ if
-                e.name@ e.name_len@ a n s= if
-                    e ret
+#buckets-grow [*] -> [*]
+# Eight times the hash chains (of the 65536 there is room for: few at
+# first, so that a small program touches few pages of them), each entry in
+# its new chain, in the order it had.
+word buckets-grow
+    bk-mask @ 1 +
+    let n in
+        bk-mask n 8 * 65536 min 1 - !
+        n for
+            buckets r@ 1 - 8 * +
+            let b in
+                # (the chain, last first, then put back at the heads)
+                b @ 0
+                let e:Entry prev in
+                    b 0 !
+                    while e 0 != do e.next@ prev e.next! e prev! e! end
+                    prev e!
+                    while e 0 != do
+                        e.next@
+                        e.name@ e.name_len@ bucket
+                        let h in h @ e.next! h e ! end
+                        e!
+                    end
                 end
             end
-            e.next@ e!
-        again
+        end
     end
 end
+
+#find-name [*, addr:ptr | n:int] -> [* | entry:Entry]
+# The definition of that name that is seen (0: none).  (In assembly: most
+# of what the compiler looks up is looked up here.  The offsets are
+# Entry's: name 0, name_len 8, next 64, seen 80.)
+:asm find-name [*, addr:ptr:rsi | n:int:rcx] -> [* | entry:Entry:rax] {
+    xor eax, eax
+    mov r8, rsi
+    mov rdx, rcx
+    test rdx, rdx
+    jle .hashed
+.byte:
+    imul eax, eax, 31
+    movzx r9d, byte [r8]
+    add eax, r9d
+    inc r8
+    dec rdx
+    jnz .byte
+.hashed:
+    and rax, [rel l2s_vars + 0x4b08]    ; bk-mask
+    mov rdx, [rel l2s_vars + 0x3058]    ; buckets
+    mov rax, [rdx + rax * 8]
+.entry:
+    test rax, rax
+    jz .done
+    cmp [rax + 8], rcx
+    jne .next
+    cmp qword [rax + 80], 0
+    je .next
+    mov rdi, [rax]
+    mov rdx, rcx
+.cell:
+    cmp rdx, 8
+    jb .rest
+    mov r8, [rsi + rdx - 8]
+    cmp r8, [rdi + rdx - 8]
+    jne .next
+    sub rdx, 8
+    jmp .cell
+.rest:
+    test rdx, rdx
+    jz .done
+    movzx r8d, byte [rsi + rdx - 1]
+    cmp r8b, [rdi + rdx - 1]
+    jne .next
+    dec rdx
+    jmp .rest
+.next:
+    mov rax, [rax + 64]
+    jmp .entry
+.done:
+}
+;
 
 #find-word [*] -> [* | entry:Entry]
 # The token's definition that is seen (0: none).
@@ -10857,6 +10968,7 @@ word find-word tok @ tok-len @ find-name end
 #add-word [*] -> [* | entry:Entry]
 # The token as a new definition, not seen yet.
 word add-word
+    nwords @ bk-mask @ > if bk-mask @ 65535 < if buckets-grow end end
     dict nwords @ Entry.[]
     tok @ tok-len @ bucket
     let e:Entry b in
@@ -55459,7 +55571,8 @@ word ad-side
                                     s tb-take ia ilen il ad-fail
                                 end
                             end
-                            o if cnt r.outs[] else cnt r.ins[] end
+                            o if cnt r ad-out OperandOut.size else cnt r ad-in OperandIn.size end 0 fill-bytes
+                            o if cnt r ad-out else cnt r ad-in end
                             let it:OperandIn in
                                 0
                                 let c in
@@ -55525,7 +55638,7 @@ word ad-reverse
             0
             let i in
                 while i n 2 / < do
-                    o if i r.outs[] n 1 - i - r.outs[] else i r.ins[] n 1 - i - r.ins[] end
+                    o if i r ad-out n 1 - i - r ad-out else i r ad-in n 1 - i - r ad-in end
                     let x y in
                         sz 8 / for
                             x r@ 1 - 8 * + y r@ 1 - 8 * +
@@ -55546,7 +55659,7 @@ word ad-input
         0
         let k in
             while k r.nins@ < do
-                k r.ins[] dup OperandIn.name@ swap OperandIn.name_len@ a n s= if k ret end
+                k r ad-in dup OperandIn.name@ swap OperandIn.name_len@ a n s= if k ret end
                 k 1 + k!
             end
         end
@@ -55582,7 +55695,7 @@ word ad-check
                 r.nins@ r@ -
                 let k in
                     k for
-                        k r@ - r.ins[] k r.ins[]
+                        k r@ - r ad-in k r ad-in
                         let a:OperandIn b:OperandIn in
                             a.name@ a.name_len@ b.name@ b.name_len@ s= if
                                 ct-tb-n @
@@ -55601,12 +55714,12 @@ word ad-check
             r.nouts@ for
                 r.nouts@ r@ -
                 let j in
-                    j r.outs[]
+                    j r ad-out
                     let it:OperandOut in
                         r it.name@ it.name_len@ ad-input
                         let k in
                             k 0 >= if
-                                k r.ins[]
+                                k r ad-in
                                 let ik:OperandIn in
                                     it.reg@ 0 < if
                                         k it.input!
@@ -55638,7 +55751,7 @@ word ad-check
                 r.nouts@ r@ -
                 let j in
                     j for
-                        j r@ - r.outs[] j r.outs[]
+                        j r@ - r ad-out j r ad-out
                         let a:OperandOut b:OperandOut in
                             a.cell@ 0 < b.cell@ 0 < and a.reg@ b.reg@ == and
                             a.name@ a.name_len@ b.name@ b.name_len@ s= not and if r a b "outputs" ct-str ad-clash end
@@ -55650,11 +55763,45 @@ word ad-check
     end
 end
 
+global ad-scr       # the declaration being read: its record, with room for the most operands
+
+#ad-scratch [*] -> [* | rec:AsmDecl]
+# A record of no operand yet, with room for ad-max of each side.
+word ad-scratch
+    ad-scr @ 0 == if AsmDecl.size OperandIn.size OperandOut.size + ad-max * + halloc ad-scr! end
+    ad-scr @ AsmDecl.size 0 fill-bytes
+    ad-scr @
+    let r:AsmDecl in
+        r AsmDecl.size + r.ins!
+        r.ins@ ad-max OperandIn.[] as OperandOut r.outs!
+        r
+    end
+end
+
+#ad-kept [* | rec:AsmDecl] -> [* | rec':AsmDecl]
+# The scratch record's copy, as long as its operands are.
+word ad-kept
+    let r:AsmDecl in
+        r.nins@ OperandIn.size * r.nouts@ OperandOut.size *
+        let ni no in
+            AsmDecl.size ni + no + ct-alloc
+            let q:AsmDecl in
+                r q AsmDecl.size copy-bytes
+                q AsmDecl.size + q.ins!
+                q.ins@ ni + q.outs!
+                r.ins@ q.ins@ ni copy-bytes
+                r.outs@ q.outs@ no copy-bytes
+                q
+            end
+        end
+    end
+end
+
 #asm-decl-read [*] -> [*]
 # The declaration of an :asm word, from after its [ (the reader past it):
 # its record, ad-cur.
 word asm-decl-read
-    AsmDecl.size ct-alloc dup AsmDecl.size 0 fill-bytes
+    ad-scratch
     cur @ 1 -
     let r:AsmDecl st in
         -1 r.wrat!
@@ -55699,7 +55846,7 @@ word asm-decl-read
         st cur @ st - ct-str r.decl!
         r 0 ad-reverse r 1 ad-reverse
         r ad-check
-        ad-cur r !
+        r ad-kept ad-cur swap !
     end
 end
 
@@ -55898,7 +56045,7 @@ word ad-check-kept
         0
         let j in
             while j r.nouts@ < do
-                j r.outs[]
+                j r ad-out
                 let it:OperandOut in
                     it.input@ 0 >= it.cell@ 0 < and if a n it.reg@ ad-changes? else 0 end if
                         ct-tb-n @
@@ -55943,7 +56090,7 @@ word ad-stores
         0 0
         let c j in
             while j r.nouts@ < do
-                j r.outs[] OperandOut.cell@ 0 < if c 1 + c! end
+                j r ad-out OperandOut.cell@ 0 < if c 1 + c! end
                 j 1 + j!
             end
             c
@@ -55986,7 +56133,7 @@ word ad-lower
             # (one input dropped: popped once it is read; more: after all the
             # loads, at once)
             while k r.nins@ < do
-                k r.ins[] OperandIn.reg@ dup 0 >= if k base - 8 * 0 ad-move else drop end
+                k r ad-in OperandIn.reg@ dup 0 >= if k base - 8 * 0 ad-move else drop end
                 k 1 + k!
                 k 1 == d 1 == and if 8 ad-r12 1 base! end
             end
@@ -55995,7 +56142,7 @@ word ad-lower
             d 0 < if d 8 * ad-r12 end
             0 k!
             while k r.nouts@ < do
-                k r.outs[]
+                k r ad-out
                 let it:OperandOut in
                     it.cell@ 0 < if it.reg@ k 8 * 1 ad-move end
                 end
@@ -56025,12 +56172,12 @@ word ad-free?
         0
         let i in
             while i r.nins@ < do
-                i r.ins[] OperandIn.gen@ g == if 0 ret end
+                i r ad-in OperandIn.gen@ g == if 0 ret end
                 i 1 + i!
             end
             0 i!
             while i r.nouts@ < do
-                i r.outs[] OperandOut.gen@ g == if 0 ret end
+                i r ad-out OperandOut.gen@ g == if 0 ret end
                 i 1 + i!
             end
         end
@@ -56069,7 +56216,7 @@ word ad-gp
         0
         let i in
             while i r.nins@ < do
-                i r.ins[]
+                i r ad-in
                 let it:OperandIn in
                     it.reg@ 16 >= if
                         r a n ad-pick dup 0 < if drop 0 ret end
@@ -56080,10 +56227,10 @@ word ad-gp
             end
             0 i!
             while i r.nouts@ < do
-                i r.outs[]
+                i r ad-out
                 let it:OperandOut in
                     it.input@ 0 >= if
-                        it.input@ r.ins[] OperandIn.gen@ it.gen!
+                        it.input@ r ad-in OperandIn.gen@ it.gen!
                     elif it.reg@ 16 >= if
                         r a n ad-pick dup 0 < if drop 0 ret end
                         it.gen!
@@ -56105,7 +56252,7 @@ word ad-mid-make
         0
         let i in
             while i r.nins@ < do
-                i r.ins[]
+                i r ad-in
                 let it:OperandIn in
                     it.reg@ 16 >= if
                         "movq " pool-append it.reg@ ad-name pool-append ", " pool-append
@@ -56126,7 +56273,7 @@ word ad-mid-make
             end
             0 i!
             while i r.nouts@ < do
-                i r.outs[]
+                i r ad-out
                 let it:OperandOut in
                     it.input@ 0 < it.reg@ 16 >= and if
                         "movq " pool-append it.gen@ ad-name pool-append ", " pool-append
@@ -56238,13 +56385,13 @@ word ad-wr?
         0 0
         let c v in
             while v r.nins@ < do
-                v r.ins[] OperandIn.reg@ 0 >= if c 1 + c! end
+                v r ad-in OperandIn.reg@ 0 >= if c 1 + c! end
                 v 1 + v!
             end
             c 6 > if 0 ret end
             0 c! 0 v!
             while v r.nouts@ < do
-                v r.outs[] OperandOut.input@ 0 < if c 1 + c! end
+                v r ad-out OperandOut.input@ 0 < if c 1 + c! end
                 v 1 + v!
             end
             c 1 > if 0 ret end

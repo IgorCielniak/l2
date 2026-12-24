@@ -843,6 +843,7 @@ word lib-heap-init
     let r in
         l2s-base r !
         tables-place
+        bk-mask 2047 !
         r 0x34f800000 3 0x4032 -1 0 syscall.mmap r ==
         r 0x34f800000 + 0x10000000 7 0x4032 -1 0 syscall.mmap r 0x34f800000 + == and
         r 0x35f800000 + 0x40000000 3 0x4032 -1 0 syscall.mmap r 0x35f800000 + == and

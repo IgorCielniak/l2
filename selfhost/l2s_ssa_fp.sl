@@ -131,14 +131,14 @@ word ir_fp_decl
     0 0 0 0
     let r:AsmDecl ra:IrAsmRegs ni no k c in
         while k r.nins@ < do
-            k r.ins[] OperandIn.reg@
+            k r ad-in OperandIn.reg@
             dup 30 >= if drop ret end
             16 >= if ni 1 + ni! end
             k 1 + k!
         end
         0 k!
         while k r.nouts@ < do
-            k r.outs[]
+            k r ad-out
             let it:OperandOut in
                 it.input@ 0 < if
                     it.reg@ 30 >= if ret end
@@ -159,7 +159,7 @@ word ir_fp_decl
                     m 1023 == if 0x3ffffff m! end
                     0 k!
                     while k r.nins@ < do
-                        k r.ins[] OperandIn.reg@
+                        k r ad-in OperandIn.reg@
                         let g in
                             g 0 >= if
                                 g 16 >= if c g 6 - ra.arg_reg![] end
@@ -171,7 +171,7 @@ word ir_fp_decl
                     end
                     0 k!
                     while k r.nouts@ < do
-                        k r.outs[]
+                        k r ad-out
                         let it:OperandOut in
                             it.input@ 0 < it.reg@ 16 >= and if it.reg@ 6 - ra.out_reg! end
                         end

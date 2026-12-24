@@ -2645,7 +2645,7 @@ word ssa-decl-ra
             0 0
             let k c in
                 while k r.nins@ < do
-                    k r.ins[]
+                    k r ad-in
                     let it:OperandIn in
                         it.reg@ 0 >= if
                             c 6 >= if ra c-free 0 ret end
@@ -2661,7 +2661,7 @@ word ssa-decl-ra
                 c ra.nargs!
                 0 k! 0 c!
                 while k r.nouts@ < do
-                    k r.outs[]
+                    k r ad-out
                     let it:OperandOut in
                         it.input@ 0 >= if
                             k it.input@ ra.out_from![]

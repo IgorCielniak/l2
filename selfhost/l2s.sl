@@ -15295,6 +15295,8 @@ word call-entry
             "    call LA" type e @ dict - 128 / put-dec nl ret
         end
         "    call " type e @ @ e @ 8 + @ put-name nl
+        # (no tail position, see tail-jumps)
+        e @ rc-kept-call? if "    nop" say end
     end
 end
 
@@ -43392,6 +43394,19 @@ end
 # ---- l2c's run-time checks (--check-rstack, --check-dstack, --stack-guard,
 # --crash-handler): its routines, as l2c writes them
 
+#debug-names? [*] -> [* | flag]
+# The program can name the word an address is in (--debug, whose crash
+# handler has the table): L2_DEBUG_NAMES is defined then, for except.sl.
+word debug-names? opt-debug @ opt-lib @ opt-repl @ or opt-ctmain @ or not and if opt-ch @ 0 != else 0 end end
+
+#rc-kept-call? [* | entry] -> [* | flag]
+# With those names, a call of a word that does not return stays a call
+# where a jump would do: the word it is in is on the stack, for a throw's
+# report and a backtrace.
+word rc-kept-call?
+    debug-names? if 112 + @ 0x800000000 band 0 != else drop 0 end
+end
+
 word rt-guard-page
     "__l2_guard_page:\n    add rdi, 4095\n    and rdi, -4096\n    mov rsi, 4096\n    xor edx, edx\n    mov rax, 10\n    syscall\n    ret\n" type
 end
@@ -63393,7 +63408,7 @@ word rc-call
             # (the builtin syscall takes the literals before it)
             sc-act @ if e @ dict == sc-flush sc-forget end
             e @ dict == if rc-syscall ret end
-            e @ rc-word-kind? rc-tail? and if
+            e @ rc-word-kind? rc-tail? and e @ rc-kept-call? not and if
                 "    jmp " type a @ n @ put-name nl
                 rc-ei @ 1 + rc-en @ < if
                     rc-ep @ rc-ei @ 1 + 32 * + @ 14 == if rc-ei rc-ei @ 1 + ! end
@@ -63404,6 +63419,8 @@ word rc-call
             sc-act @ if sc-settle end
         end
         "    call " type a @ n @ put-name nl
+        # (no tail position, see tail-jumps)
+        e @ if e @ rc-kept-call? if "    nop" say end end
     end
 end
 
@@ -81601,6 +81618,7 @@ word l2s-main
         # overflow faults at its stack's end and leaves the handler's tables
         # and the program's data whole)
         opt-ch @ opt-lib @ not and if opt-sg 1 ! end
+        debug-names? if "L2_DEBUG_NAMES" add-define end
         # (--check: everything that is checked without running the program,
         # nothing written: every definition's words, as --check-references,
         # and the return stack's effects, as --check-rstack, with the stack

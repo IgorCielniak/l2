@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A throw nothing catches names the word that threw it in a `--debug` program: `  thrown in word NAME` after `uncaught error: ...` (the first throw, when `rethrow` or a `finally` threw the error again). There a call of a word that does not return is never a jump, so backtraces have its caller.
 - `enum`, `bits` and `variant` (enum.sl) in a `private` block are the file's own, and `import FILE as P` (or `only NAME`) renames them as it does structs: `P.Shape.circle`, also in a `match`.
 - `embed NAME "path"`: the bytes of a file in the program's read-only data, `NAME [*] -> [*, addr | len]`, a NUL after them; the path is searched as an import's, and the build cache and `--watch` follow the file. The own assembler takes `section .rodata` and `incbin "path"[, skip[, length]]` for it. A generated inline word whose text has a block scope is read to its own end (the scan for `defer` went past it).
 - `private` and `import ... as P` leave the text of a string over several lines alone: definitions and a `private` block in it counted as the file's, and its names were renamed.

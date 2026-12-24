@@ -1,0 +1,464 @@
+# Regular expressions, quotations and JSON
+
+This tutorial builds `weblog`. It reads the log of a web server and tells for each page
+how often it was asked for, how often that failed, and how many bytes were sent. You
+will find text with regular expressions, hand code to other words with quotations, and
+read and write JSON.
+
+The whole program is [examples/tutorials/weblog.sl](../../examples/tutorials/weblog.sl).
+It uses `let` ([control_flow.md](control_flow.md)), strings ([strings.md](strings.md)),
+arrays and maps ([containers.md](containers.md)) and structs ([structs.md](structs.md)).
+
+## Finding text: regular expressions
+
+A line of the log looks like this:
+
+```text
+203.0.113.7 - - [24/Dec/2026:10:00:01 +0000] "GET /docs?page=2 HTTP/1.1" 200 8000
+```
+
+We want the path, the status and the number of bytes. `regex.sl` has regular
+expressions in the syntax of Python's `re`. `regex_compile` makes a pattern ready for
+use, `regex_search` looks for it, and `regex_group` tells where a part in parentheses
+was found, as two places in the text, start and end:
+
+```l2
+import stdlib.sl
+import str.sl
+import regex.sl
+
+#group [*, re, text:str | n:int] -> [* | s:str]
+# What group n matched in the text.
+word group
+    let re text:str n in
+        re n regex_group over - swap text.ptr + swap
+    end
+end
+
+word main
+    "\"[A-Z]+ ([^ ?\"]+)[^\"]*\" (\\d{3}) (\\d+|-)" 0 regex_compile
+    "- [24/Dec/2026] \"GET /docs?page=2 HTTP/1.1\" 200 8000"
+    let re line:str in
+        re line regex_search if
+            re line 1 group puts
+            re line 2 group puts
+            re line 3 group puts
+        else
+            "no match" puts
+        end
+        re regex_free
+    end
+    0
+end
+```
+
+```output
+/docs
+200
+8000
+```
+
+In an L2 string `\\` is one backslash and `\"` a quote, so the pattern is
+`"[A-Z]+ ([^ ?"]+)[^"]*" (\d{3}) (\d+|-)`. Group 0 is the whole match.
+
+The number before `regex_compile` holds the options: `REGEX_ICASE` ignores case,
+`REGEX_MULTILINE` lets `^` and `$` fit at each line, and `REGEX_DOTALL` lets `.` fit a
+newline. Join two with `bor`. For a pattern that is wrong `regex_compile` leaves 0, and
+`regex_error` says why. When the pattern comes from a user, test for it:
+
+```l2
+import stdlib.sl
+import regex.sl
+
+word main
+    "(a|b" 0 regex_compile 0 == if regex_error puts end
+    "2026-12-24" "^\\d{4}-\\d\\d-\\d\\d$" regex_matches? puti cr
+    0
+end
+```
+
+```output
+missing ), unterminated subpattern
+1
+```
+
+`regex_matches?` compiles, searches and frees in one go. Use it for a single test, not
+in a loop.
+
+### All matches
+
+`regex_search_from` starts at a place you give. Go on from the end of each match to find
+them all. `regex_replace` changes them all, and `\1` in the new text is group 1:
+
+```l2
+import stdlib.sl
+import str.sl
+import regex.sl
+
+word main
+    "(\\d+)-(\\d+)-(\\d+)" 0 regex_compile
+    "from 2026-12-24 to 2027-01-06"
+    0 let re text:str at in
+        while re text at regex_search_from do
+            re 0 regex_group nip at!        # the end of this match
+            at puti cr
+        end
+        re text "\\3.\\2.\\1" regex_replace 2dup puts str_free
+        re regex_free
+    end
+    0
+end
+```
+
+```output
+15
+29
+from 24.12.2026 to 06.01.2027
+```
+
+`regex_find_all` gives all matches as a list of strings, and `regex_split` the text
+between them.
+
+## Counting pages
+
+Each page has a record, and a map finds the record by the path:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/weblog.sl)
+struct Page
+    field path ptr
+    field len i64
+    field hits i64
+    field errors i64
+    field bytes i64
+end
+```
+
+`page-of` makes the record the first time it sees a path. Then a line is counted in a
+few words. `line` is a part of the input buffer and is gone with the next line, so
+`page-of` keeps a copy of the path:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/weblog.sl)
+#add-line [*, re, skip | line:str] -> [*]
+# Counts a line of the log; one of another form is reported.
+word add-line
+    let re skip line:str in
+        re line regex_search not if line "weblog: not a log line: %s\n" eprintf ret end
+        skip re line 1 group skipped? if ret end
+        re line 1 group page-of let p:Page in
+            p.hits@ 1 + p.hits!
+            p.bytes@ re line 3 group parse_int drop + p.bytes!
+            re line 2 group parse_int drop 400 >= if p.errors@ 1 + p.errors! end
+        end
+    end
+end
+```
+
+The third group may be `-`. `parse_int` then leaves 0 and the flag 0, and dropping the
+flag gives the 0 we want.
+
+## Code as a value: quotations
+
+A *quotation* is code you can put on the stack, keep and give to another word. `q( ... )`
+makes one, and `qcall` runs it:
+
+```l2
+import stdlib.sl
+import quot.sl
+
+#twice [*, ... | q] -> [*, ...]
+word twice let q in q qcall q qcall end end
+
+word main
+    3 q( dup * ) twice puti cr          # (3 * 3) * (3 * 3)
+    10 let step in
+        q( step | step @ + ) let add in
+            1 add twice puti cr
+            add qfree
+        end
+    end
+    0
+end
+```
+
+```output
+81
+21
+```
+
+The second quotation takes `step` with it: the names before the `|` are copied into the
+quotation when it is made. In the quotation such a name pushes an *address*, so
+`step @` reads it, also when `step` was a `let` name. Such a quotation has memory of its own, and `qfree` frees it.
+A quotation without names has nothing to free.
+
+Many words of the standard library take a quotation. In `weblog` one says how to sort,
+and another what to do with each page:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/weblog.sl)
+#by-hits [*, a:Page | b:Page] -> [* | n]
+# The page with more hits first; of two alike, the one with the smaller path.
+word by-hits
+    let a:Page b:Page in
+        b.hits@ a.hits@ cmp
+        dup 0 == if drop a Page.name b Page.name strcmp end
+    end
+end
+
+#ranked [*] -> [* | arr]
+# The pages in a new array, the busiest first.
+word ranked
+    16 da_new
+    pages @ q( nip nip da_push ) smap_each
+    q( by-hits ) da_sort_by
+end
+```
+
+`smap_each` runs its quotation with a key (two cells) and a value on the stack. Below
+them is what was there before, here the array. So `nip nip` throws the key away and
+`da_push` adds the page to the array.
+
+The words of `dyn_arr.sl` and `arr.sl` for this are:
+
+| Word | The quotation takes | and leaves |
+|---|---|---|
+| `da_each` | an element | nothing |
+| `da_map` | an element | the new element |
+| `da_filter` | an element | 1 to keep it |
+| `da_sort_by` | two elements | below 0 when the first comes first |
+
+```l2
+import stdlib.sl
+import dyn_arr.sl
+import quot.sl
+
+word main
+    8 da_new 10 for i in i da_push end
+    let numbers in
+        numbers q( 3 % 0 == ) da_filter
+        let threes in
+            threes q( dup * ) da_map
+            let squares in
+                squares q( puti 32 putc ) da_each cr
+                0 squares q( + ) da_each puti cr
+                squares da_free
+            end
+            threes da_free
+        end
+        numbers da_free
+    end
+    0
+end
+```
+
+```output
+0 9 36 81 
+126
+```
+
+The last `da_each` adds: the sum is on the stack below the elements.
+
+`da_filter` and `da_map` make new arrays. When you only want to go through one, a plain
+loop (`da_foreach ... end`) is as good. A quotation is better when the *caller* decides
+what happens.
+
+## Reading JSON
+
+The rules of `weblog` are a JSON file:
+
+```bash
+cat examples/tutorials/weblog/rules.json
+```
+
+```text
+{
+  "skip": ["^/static/", "\\.ico$"],
+  "top": 3,
+  "format": "table"
+}
+```
+
+`json_parse` turns the text into a tree of nodes, or leaves 0 when it is no JSON.
+`json_get` takes the member of an object, `json_at` an element of an array, and
+`json_int`, `json_str` and `json_bool` the value of a node:
+
+```l2
+import stdlib.sl
+import json.sl
+import fmt.sl
+
+word main
+    "{\"top\": 3, \"skip\": [\"a\", \"b\"]}" json_parse
+    let node in
+        node "top" json_get json_int "top %d\n" printf
+        node "skip" json_get
+        let list in
+            list json_len for i in list i json_at json_str puts end
+        end
+        node "colour" json_get json_str "colour is \"%s\"\n" printf
+        node json_free
+    end
+    "{\"top\": 3,}" json_parse 0 == if
+        json_error json_error_line "%s at line %d, column %d\n" printf
+    end
+    0
+end
+```
+
+```output
+top 3
+a
+b
+colour is ""
+expected a string key at line 1, column 11
+```
+
+A member that is missing gives the node 0, and every word takes 0 for a node: the number
+is 0, the string empty, the length 0. So you need no test on the way. `json_type` tells
+what a node is, when it matters.
+
+A string from `json_str` lies in the tree. Use it, or copy it, before `json_free`.
+
+In `weblog` the patterns to skip are compiled as they are read:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/weblog.sl)
+#patterns [* | list] -> [* | skip]
+# The regular expressions of a JSON array, compiled; a bad one ends the
+# program.
+word patterns
+    let list in
+        4 da_new
+        list json_len for i in
+            list i json_at json_str 0 regex_compile
+            dup 0 == if
+                drop list i json_at json_str regex_error "weblog: bad pattern %s: %s\n" eprintf
+                1 exit
+            end
+            da_push
+        end
+    end
+end
+```
+
+When the JSON has the shape of a struct of yours, you do not need any of this: see
+`derive json` in [structs.md](structs.md#json-in-and-out).
+
+## Writing JSON
+
+`json_new_object`, `json_new_array`, `json_new_str` and `json_new_int` make nodes.
+`json_set` puts a node into an object and `json_push` one into an array. Both leave the
+object or array, so the calls follow each other:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/weblog.sl)
+#page-json [* | p:Page] -> [* | node]
+word page-json
+    let p:Page in
+        json_new_object
+        "path" p Page.name json_new_str json_set
+        "hits" p.hits@ json_new_int json_set
+        "errors" p.errors@ json_new_int json_set
+        "bytes" p.bytes@ json_new_int json_set
+    end
+end
+```
+
+A node belongs to the object or array it was put into: one `json_free` of the outermost
+frees all. `json_to_str` gives the text in one line as a new string, and
+`json_emit_pretty` writes it with line breaks into a string buffer.
+
+## The whole program
+
+```bash
+l2s examples/tutorials/weblog.sl -o weblog
+./weblog examples/tutorials/weblog/rules.json < examples/tutorials/weblog.stdin
+```
+
+```text
+[info] built weblog
+weblog: not a log line: the disk is nearly full
+path              hits  errors    bytes
+/docs                3       0    16000
+/login               2       1      128
+/                    1       0     5120
+```
+
+With `"json"` as the format, and only one page:
+
+```bash
+echo '{"format": "json", "top": 1}' > one.json
+./weblog one.json < examples/tutorials/weblog.stdin 2> /dev/null
+echo '{"skip": ["("]}' > bad.json
+./weblog bad.json < examples/tutorials/weblog.stdin || echo "exit $?"
+```
+
+```text
+[
+  {
+    "path": "/docs",
+    "hits": 3,
+    "errors": 0,
+    "bytes": 16000
+  }
+]
+weblog: bad pattern (: missing ), unterminated subpattern
+exit 1
+```
+
+## Exercises
+
+1. Write `dates` (`[* | text:str] -> [* | n:int]`): how many dates such as `2026-12-24`
+   are in a text.
+2. Write `count-if` (`[*, arr | q] -> [* | n:int]`): for how many elements of an array the
+   quotation leaves a true flag.
+
+### Solutions
+
+```l2
+import stdlib.sl
+import str.sl
+import regex.sl
+import dyn_arr.sl
+import quot.sl
+
+#dates [* | text:str] -> [* | n:int]
+word dates
+    "\\b\\d{4}-\\d\\d-\\d\\d\\b" 0 regex_compile
+    let text:str re in
+        re text regex_find_all
+        let found in found strlist_len found strlist_free end
+        re regex_free
+    end
+end
+
+#count-if [*, arr | q] -> [* | n:int]
+word count-if
+    0 let arr q n in
+        arr da_foreach q qcall if n 1 + n! end end
+        n
+    end
+end
+
+word main
+    "2026-12-24, 2027-01-06 and 12-24" dates puti cr
+    8 da_new 10 for i in i da_push end
+    let numbers in
+        numbers q( 6 > ) count-if puti cr
+        numbers da_free
+    end
+    0
+end
+```
+
+```output
+2
+3
+```
+
+## Next steps
+
+- [Structs, variants and `derive`](structs.md): types with JSON made for you.
+- [Files and processes](files.md): reading more than standard input.
+- `l2 docs path:regex.sl` lists the words of a module.

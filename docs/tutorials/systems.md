@@ -334,7 +334,7 @@ delimiter byte, `br_int` reads a decimal number after skipping white space, and
 ## Command-line arguments
 
 `argc` and `argv@` give the raw arguments (see
-[getting started](getting_started.md#command-line-arguments)). `argparse.sl`
+[getting started](getting_started.md#arguments-input-and-the-exit-status)). `argparse.sl`
 parses options: declare them, parse, then ask for the values by name.
 
 `ap_parse` parses the program's own arguments. An argument with a `/` after its

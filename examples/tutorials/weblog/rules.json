@@ -1,0 +1,5 @@
+{
+  "skip": ["^/static/", "\\.ico$"],
+  "top": 3,
+  "format": "table"
+}

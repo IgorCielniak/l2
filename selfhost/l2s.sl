@@ -6521,11 +6521,11 @@ word macro-refs-of
     dup Entry.ct@
     let e:Entry r:CtBody in
         r.code@ dup 0 == if drop r ct-compile end
-        dup 8 + @ 0
-        let code n i in
+        dup CgCode.count@ 0
+        let code:CgCode n i in
             while i n < do
-                code 16 + i 16 * + dup @ 26 == if
-                    8 + @ str-text
+                code.ops.addr i CgOp.[] dup CgOp.op@ 26 == if
+                    CgOp.arg@ str-text
                     dup 1 > if over c@ '&' == else 0 end if 1 - swap 1 + swap end
                     let a k in
                         a k "exit" s= a k "CT" s= or
@@ -20607,19 +20607,6 @@ end
 struct OriginNode
     field origin int        # the origin's number
     field next int          # the next node's (0: none)
-end
-
-# An operation of a compiled body (see cg-op).
-struct CgOp
-    field op int
-    field arg 8
-end
-
-# A compiled body.
-struct CgCode
-    field cells int         # its frame's
-    field count int
-    field ops CgOp 1        # count of them
 end
 
 # A block open in the body being compiled (ctb-tab).

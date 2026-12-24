@@ -207,13 +207,10 @@ inline :asm _threads_on? [*] -> [* | flag:rax] { mov rax, [rel l2_tls_on] }
 
 #argv@ [* | n] -> [* | ptr]
 # The n-th argument's address, a NUL-terminated string (use strlen for its length).
-:asm argv@ {
+:asm argv@ [* | n:rcx] -> [* | ptr:rax] {
     extern sys_argv
-    mov rbx, [r12]      ; n
     mov rax, [rel sys_argv]
-    mov rax, [rax + rbx*8]
-    mov [r12], rax
-    ret
+    mov rax, [rax + rcx*8]
 }
 ;
 
@@ -445,17 +442,7 @@ pure
 
 #3dup [*, x1, x2 | x3] -> [*, x1, x2, x3, x1, x2 | x3]
 # Copies the top three values.
-:asm 3dup {
-    mov rax, [r12]         ; c (top)
-    mov rbx, [r12 + 8]     ; b
-    mov rcx, [r12 + 16]    ; a
-    sub r12, 8             ; make room
-    mov [r12], rcx         ; push a
-    sub r12, 8             ; make room
-    mov [r12], rbx         ; push b
-    sub r12, 8             ; make room
-    mov [r12], rax         ; push c
-}
+:asm 3dup [*, a:rcx, b:rsi | c:rax] -> [*, a, b, c, a, b | c] { }
 ;
 pure
 
@@ -770,9 +757,7 @@ endif
 
 #cells [* | n] -> [* | bytes]
 # The size of n cells: n * 8.
-:asm cells {
-    shl qword [r12], 3
-}
+:asm cells [* | n:rax] -> [* | bytes:rax] { shl rax, 3 }
 ;
 
 #cell@ [*, addr | i] -> [* | x]
@@ -793,35 +778,17 @@ endif
 
 #mmap [*, addr, len, prot, flags, fd | offset] -> [* | result]
 # The mmap system call: the mapping's address, or a negative errno.
-:asm mmap {
-    mov r9, [r12]          ; offset
-    add r12, 8
-    mov r8, [r12]          ; fd
-    add r12, 8
-    mov r10, [r12]         ; flags
-    add r12, 8
-    mov rdx, [r12]         ; prot
-    add r12, 8
-    mov rsi, [r12]         ; len
-    add r12, 8
-    mov rdi, [r12]         ; addr
+:asm mmap [*, addr:rdi, len:rsi, prot:rdx, flags:r10, fd:r8 | offset:r9] -> [* | res:rax] {
     mov rax, 9             ; syscall: mmap
     syscall
-    mov [r12], rax         ; the result, where addr was
 }
 ;
 
 #munmap [*, addr | len] -> [* | res]
 # The munmap system call: 0, or a negative errno.
-:asm munmap {
-    mov rsi, [r12]         ; len
-    add r12, 8
-    mov rdi, [r12]         ; addr
-    add r12, 8
+:asm munmap [*, addr:rdi | len:rsi] -> [* | res:rax] {
     mov rax, 11            ; syscall: munmap
     syscall
-    sub r12, 8
-    mov [r12], rax         ; return value
 }
 ;
 
@@ -1165,25 +1132,16 @@ pure
 
 #u/mod [*, x1 | x2] -> [*, rem | quot]
 # The remainder and the quotient of x1 / x2 as unsigned numbers.
-:asm u/mod {
-    mov rbx, [r12]         ; divisor
-    mov rax, [r12 + 8]     ; dividend
+:asm u/mod [*, a:rax | b:rcx] -> [*, r:rdx | q:rax] {
     xor edx, edx           ; zero-extend
-    div rbx                ; divide
-    mov [r12 + 8], rdx     ; remainder
-    mov [r12], rax         ; quotient
+    div rcx                ; divide
 }
 ;
 pure
 
 #um* [*, x1 | x2] -> [*, lo | hi]
 # The full 128-bit product: the low cell, then the high cell on top.
-:asm um* {
-    mov rax, [r12]         ; x2
-    mul qword [r12 + 8]    ; rdx:rax = x1 * x2
-    mov [r12 + 8], rax     ; low
-    mov [r12], rdx         ; high
-}
+:asm um* [*, a:rcx | b:rax] -> [*, low:rax | high:rdx] { mul rcx }
 ;
 pure
 
@@ -1234,26 +1192,26 @@ pure
 # A pseudo-random number in 0..32767 (a linear congruential generator seeded from the time,
 # or by srand).
 :asm rand [*] -> [* | n:rax] {
-    lea rbx, [rel __tls_main]
+    lea r8, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls3
-    mov rbx, [gs:8]
+    mov r8, [gs:8]
 .tls3:
-    add rbx, 8             ; its state: the thread block's second cell
-    mov rax, [rbx]         ; state
+    add r8, 8             ; its state: the thread block's second cell
+    mov rax, [r8]         ; state
     test rax, rax
     jne .seeded
     ; seed with time()
     mov rax, 201           ; syscall: time
     xor rdi, rdi
     syscall
-    mov [rbx], rax
+    mov [r8], rax
 .seeded:
-    mov rax, [rbx]
+    mov rax, [r8]
     mov rcx, 1103515245
     imul rax, rcx
     add rax, 12345
-    mov [rbx], rax
+    mov [r8], rax
     shr rax, 16
     and rax, 0x7fff
 }

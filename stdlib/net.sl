@@ -523,12 +523,7 @@ must-use
 #sock_recvfrom [*, fd, buf, len | sa] -> [* | n] || [* | neg_errno]
 # Receives a datagram (waiting for one) into buf: its length, with the
 # sender's address written to sa (SOCKADDR_SIZE bytes; 0: not wanted).
-:asm sock_recvfrom {
-    mov r8, [r12]               ; sa or 0
-    mov rdx, [r12 + 8]          ; len
-    mov rsi, [r12 + 16]         ; buf
-    mov rdi, [r12 + 24]         ; fd
-    add r12, 24
+:asm sock_recvfrom [*, fd:rdi, buf:rsi, len:rdx | sa:r8] -> [* | n:rax] {
     sub rsp, 16
     mov qword [rsp], 28         ; the room at sa
     xor r9d, r9d
@@ -540,7 +535,6 @@ must-use
     mov eax, 45                 ; recvfrom
     syscall
     add rsp, 16
-    mov [r12], rax
 }
 ;
 must-use
@@ -587,11 +581,7 @@ must-use
 # poll() on one descriptor (events: 1 readable, 4 writable; timeout -1:
 # no limit): the events that happened (8 error, 16 hang-up), 0 when the
 # time ran out.
-:asm sock_wait {
-    mov rdx, [r12]              ; timeout
-    mov rax, [r12 + 8]          ; events
-    mov rcx, [r12 + 16]         ; fd
-    add r12, 16
+:asm sock_wait [*, fd:rcx, events:rax | timeout_ms:rdx] -> [* | revents:rax] {
     sub rsp, 16
     mov [rsp], ecx
     mov [rsp + 4], ax
@@ -605,7 +595,6 @@ must-use
     movzx eax, word [rsp + 6]
 .result:
     add rsp, 16
-    mov [r12], rax
 }
 ;
 must-use

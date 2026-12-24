@@ -30,10 +30,7 @@ import quot.sl
 
 #__smap_hash [*, addr | len] -> [* | hash]
 # The key's hash (FNV-1a, its bits mixed), 2 to 2^63 - 1.
-:asm __smap_hash {
-    mov rcx, [r12]         ; len
-    mov rsi, [r12 + 8]     ; addr
-    add r12, 8
+:asm __smap_hash [*, addr:rsi | len:rcx] -> [* | hash:rax] {
     mov rax, 0xcbf29ce484222325
     mov rdx, 0x100000001b3
     test rcx, rcx
@@ -54,7 +51,6 @@ import quot.sl
     jae .done
     add rax, 2
 .done:
-    mov [r12], rax
 }
 ;
 

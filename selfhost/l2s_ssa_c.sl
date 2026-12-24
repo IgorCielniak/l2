@@ -840,8 +840,7 @@ end
 
 #asm_has_rsp_operand [* | text] -> [* | flag]
 # Whether the text has a "[rsp" in it.
-:asm asm_has_rsp_operand {
-    mov rsi, [r12]
+:asm asm_has_rsp_operand [* | text:rsi] -> [* | flag:rax] {
     xor eax, eax
 .next:
     movzx ecx, byte [rsi]
@@ -858,7 +857,6 @@ end
     jne .next
     mov eax, 1
 .done:
-    mov [r12], rax
 } ;
 
 #asm_saves_return [* | text] -> [* | r]
@@ -1184,9 +1182,7 @@ end
 
 #ir_zero120 [* | p] -> [*]
 # A value's 120 bytes cleared.
-:asm ir_zero120 {
-    mov rax, [r12]
-    add r12, 8
+:asm ir_zero120 [* | p:rax] -> [*] {
     xor edx, edx
     mov [rax], rdx
     mov [rax + 8], rdx
@@ -6239,8 +6235,7 @@ end
 
 #ir_gvn_hash [* | key] -> [* | h]
 # A hash of a value numbering key's 80 bytes.
-:asm ir_gvn_hash {
-    mov rsi, [r12]
+:asm ir_gvn_hash [* | key:rsi] -> [* | h:rax] {
     xor eax, eax
     mov rdx, 0x9E3779B97F4A7C15
     xor ecx, ecx
@@ -6253,7 +6248,6 @@ end
     mov rcx, rax
     shr rcx, 29
     xor rax, rcx
-    mov [r12], rax
 } ;
 
 #ir_gvn_same [*, a | b] -> [* | flag]
@@ -12486,6 +12480,12 @@ word ir_asm_regs_read
         end
         fp__ @ 116 + ci32@ 0 >= if
             fp__ @ 128 + dup ci32@ 1 fp__ @ 116 + ci32@ shl bor ci32!
+        end
+        # (an operand in rbx or r14: a register body keeps them for its
+        # caller, and saves only the ones its own values are in)
+        fp__ @ 128 + ci32@ 129 band if
+            fp__ @ 536 + @ c-free
+            0 cstk fp__ @ ! ret
         end
         fp__ @ 120 + fp__ @ 536 + @ !
         out_r 136 c-xmalloc !

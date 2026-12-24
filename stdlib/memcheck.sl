@@ -116,7 +116,7 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 #_mc_take [*] -> [*]
 # Takes _mc_lock (core.sl's _tls_lock, but before threads.sl's threads run
 # too: C's threads take it).
-:asm _mc_take {
+:asm _mc_take [*] -> [*] {
     lea rdi, [rel _mc_lock_global]
     mov ecx, 1
     xor eax, eax
@@ -139,7 +139,7 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 
 #_mc_drop [*] -> [*]
 # Releases it.
-:asm _mc_drop {
+:asm _mc_drop [*] -> [*] {
     lea rdi, [rel _mc_lock_global]
     xor ecx, ecx
     xchg [rdi], ecx
@@ -157,11 +157,7 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 
 #_mc_fill [*, addr, n | byte] -> [*]
 # n bytes at addr set to byte.
-:asm _mc_fill {
-    mov rax, [r12]
-    mov rcx, [r12 + 8]
-    mov rdi, [r12 + 16]
-    add r12, 24
+:asm _mc_fill [*, addr:rdi, n:rcx | byte:rax] -> [*] {
     test rcx, rcx
     jle .done
     rep stosb
@@ -171,11 +167,7 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 
 #_mc_diff [*, addr, n | byte] -> [* | index]
 # The index of the first of the n bytes at addr that is not byte, or -1.
-:asm _mc_diff {
-    mov rax, [r12]
-    mov rcx, [r12 + 8]
-    mov rdi, [r12 + 16]
-    add r12, 16
+:asm _mc_diff [*, addr:rdi, n:rcx | byte:rax] -> [* | index:rdx] {
     mov rdx, -1
     test rcx, rcx
     jle .done
@@ -185,17 +177,12 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
     lea rdx, [rdi - 1]
     sub rdx, rsi
 .done:
-    mov [r12], rdx
 }
 ;
 
 #_mc_rdiff [*, addr, n | byte] -> [* | index]
 # The index of the last of the n bytes at addr that is not byte, or -1.
-:asm _mc_rdiff {
-    mov rax, [r12]
-    mov rcx, [r12 + 8]
-    mov rdi, [r12 + 16]
-    add r12, 16
+:asm _mc_rdiff [*, addr:rdi, n:rcx | byte:rax] -> [* | index:rdx] {
     mov rdx, -1
 .loop:
     test rcx, rcx
@@ -205,16 +192,12 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
     je .loop
     mov rdx, rcx
 .done:
-    mov [r12], rdx
 }
 ;
 
 #_mc_write [*, addr | n] -> [*]
 # The bytes to standard error.
-:asm _mc_write {
-    mov rdx, [r12]
-    mov rsi, [r12 + 8]
-    add r12, 16
+:asm _mc_write [*, addr:rsi | n:rdx] -> [*] {
     mov edi, 2
     mov eax, 1
     syscall
@@ -637,19 +620,13 @@ word _mc_busy _mc_c? if drop ret end tls 49424 + swap ! end
 
 #_mc_hook! [* | xt] -> [*]
 # The word core.sl's @ and ! call on an access to a marked page.
-:asm _mc_hook! {
-    mov rax, [r12]
-    add r12, 8
-    mov [rel __l2_mc_hook], rax
-}
+:asm _mc_hook! [* | xt:rax] -> [*] { mov [rel __l2_mc_hook], rax }
 ;
 
 #_mc_mark [* | page] -> [*]
 # One more node of the page in core.sl's map (a count by its number's low
 # 16 bits, 255 for good): an access to a page with one is looked up.
-:asm _mc_mark {
-    mov rax, [r12]
-    add r12, 8
+:asm _mc_mark [* | page:rax] -> [*] {
     and eax, 0xffff
     lea rcx, [rel __l2_mc_map]
     cmp byte [rcx + rax], 255
@@ -661,9 +638,7 @@ word _mc_busy _mc_c? if drop ret end tls 49424 + swap ! end
 
 #_mc_unmark [* | page] -> [*]
 # One node less.
-:asm _mc_unmark {
-    mov rax, [r12]
-    add r12, 8
+:asm _mc_unmark [* | page:rax] -> [*] {
     and eax, 0xffff
     lea rcx, [rel __l2_mc_map]
     cmp byte [rcx + rax], 255
@@ -1327,11 +1302,7 @@ preserve :asm _mc_c_entry {
 
 #_mc_c_real [*, a, b | k] -> [* | result]
 # The C library's own malloc and the like (k as _mc_c_entry's r10).
-:asm _mc_c_real {
-    mov rcx, [r12]
-    mov rsi, [r12 + 8]
-    mov rdi, [r12 + 16]
-    add r12, 16
+:asm _mc_c_real [*, a:rdi, b:rsi | k:rcx] -> [* | result:rax] {
     mov rax, [rel _mc_c_tab_global]
     push rbp
     mov rbp, rsp
@@ -1339,7 +1310,6 @@ preserve :asm _mc_c_entry {
     call [rax + rcx * 8]
     mov rsp, rbp
     pop rbp
-    mov [r12], rax
 }
 ;
 

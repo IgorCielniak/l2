@@ -104,9 +104,7 @@ word __tb_pget swap 24 + @ swap da_get end
 
 #__tb_nl [*, addr | len] -> [* | n]
 # The newlines in the bytes (16 at a time).
-:asm __tb_nl {
-    mov rcx, [r12]
-    mov rsi, [r12 + 8]
+:asm __tb_nl [*, addr:rsi | len:rcx] -> [* | n:rax] {
     xor eax, eax
     mov edx, 10
     movd xmm0, edx
@@ -135,8 +133,6 @@ word __tb_pget swap 24 + @ swap da_get end
     dec rcx
     jmp .tail
 .done:
-    add r12, 8
-    mov [r12], rax
 }
 ;
 

@@ -127,36 +127,20 @@ const FUTEX_WAKE_PRIVATE 129
 
 #atomic_add [*, addr | n] -> [* | old]
 # Adds n to the cell at addr (lock xadd); the value before.
-:asm atomic_add {
-    mov rax, [r12]
-    mov rdi, [r12 + 8]
-    add r12, 8
-    lock xadd [rdi], rax
-    mov [r12], rax
-}
+:asm atomic_add [*, addr:rdi | n:rax] -> [* | old:rax] { lock xadd [rdi], rax }
 ;
 
 #atomic_sub [*, addr | n] -> [* | old]
 # Subtracts n from the cell at addr; the value before.
-:asm atomic_sub {
-    mov rax, [r12]
-    mov rdi, [r12 + 8]
-    add r12, 8
+:asm atomic_sub [*, addr:rdi | n:rax] -> [* | old:rax] {
     neg rax
     lock xadd [rdi], rax
-    mov [r12], rax
 }
 ;
 
 #atomic_xchg [*, addr | x] -> [* | old]
 # Stores x in the cell at addr; the value it replaced.
-:asm atomic_xchg {
-    mov rax, [r12]
-    mov rdi, [r12 + 8]
-    add r12, 8
-    xchg [rdi], rax
-    mov [r12], rax
-}
+:asm atomic_xchg [*, addr:rdi | n:rax] -> [* | old:rax] { xchg [rdi], rax }
 ;
 
 #atomic_cas [*, addr, expected | new] -> [* | flag]
@@ -214,28 +198,20 @@ inline word __sync_at dup 3 band if __sync_unaligned end end
 word futex_wait swap __sync_at swap __futex_wait end
 
 #__futex_wait [*, addr | expected] -> [* | res]
-:asm __futex_wait {
-    mov rdx, [r12]
-    mov rdi, [r12 + 8]
-    add r12, 8
+:asm __futex_wait [*, addr:rdi | n:rdx] -> [* | res:rax] {
     mov esi, 128
     xor r10d, r10d
     mov eax, 202
     syscall
-    mov [r12], rax
 }
 ;
 
 #futex_wake [*, addr | count] -> [* | woken]
 # Wakes up to count threads sleeping in futex_wait on addr; how many woke.
-:asm futex_wake {
-    mov rdx, [r12]
-    mov rdi, [r12 + 8]
-    add r12, 8
+:asm futex_wake [*, addr:rdi | n:rdx] -> [* | res:rax] {
     mov esi, 129
     mov eax, 202
     syscall
-    mov [r12], rax
 }
 ;
 
@@ -753,8 +729,7 @@ word sem_wait __sync_at __sem_wait end
 
 #sem_trywait [* | sem] -> [* | flag]
 # Takes one from the count when it is not 0 (1), else leaves 0 at once.
-:asm sem_trywait {
-    mov rdi, [r12]
+:asm sem_trywait [* | sem:rdi] -> [* | flag:rax] {
     mov eax, [rdi]
 .try:
     test eax, eax
@@ -762,10 +737,9 @@ word sem_wait __sync_at __sem_wait end
     lea ecx, [rax - 1]
     lock cmpxchg [rdi], ecx
     jnz .try
-    mov qword [r12], 1
+    mov eax, 1
     jmp .done
 .fail:
-    mov qword [r12], 0
 .done:
 }
 ;

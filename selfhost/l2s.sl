@@ -56316,7 +56316,7 @@ end
 
 global md-stale   # how many bodies were replaced
 
-#def-made? [* | entry] -> [* | flag]
+#def-made? [* | entry] -> [* | flag:flag]
 # Not written in a file as it is: a macro or compile-time code made it.
 word def-made?
     dup 112 + @ 0x8000000000000 band if drop 1 ret end
@@ -56386,7 +56386,7 @@ word md-stale-made
     end
 end
 
-#md-made-free? [* | entry] -> [* | flag]
+#md-made-free? [* | entry] -> [* | flag:flag]
 # A word that was made, its name too, and that is not marked yet.
 word md-made-free?
     let m in
@@ -56396,7 +56396,7 @@ word md-made-free?
     end
 end
 
-#pm-made-same? [*, record | record'] -> [* | flag]
+#pm-made-same? [*, record | record'] -> [* | flag:flag]
 # Both made at one place (record 0: none is known).
 word pm-made-same?
     let a b in

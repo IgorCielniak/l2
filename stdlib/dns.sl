@@ -190,7 +190,7 @@ end
 #__dns_rdsize [* | qtype:int] -> [* | size:int]
 # The size of an A (4) or AAAA (16) record's data; 0 for other types.
 word __dns_rdsize
-    dup DNS_A == if drop 4 else DNS_AAAA == if 16 else 0 end end
+    dup DNS_A == if drop 4 elif DNS_AAAA == if 16 else 0 end
 end
 
 #__dns_lower [* | byte:byte] -> [* | byte:byte]

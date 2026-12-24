@@ -654,7 +654,7 @@ word sock_recv_exact
                 end
             end
         end
-        res @ 0 < if res @ else res @ 0 > if got @ else n @ end end
+        res @ 0 < if res @ elif res @ 0 > if got @ else n @ end
     end
 end
 must-use

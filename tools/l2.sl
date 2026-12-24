@@ -153,12 +153,12 @@ end
 # The nearest project.sl in the working directory or a parent.
 word find-project
     getcwd
-    while 1 do
+    begin
         2dup "project.sl" path_join 2dup is_file? if 2swap 2drop 1 ret end
         2drop
         2dup "/" streq if 2drop 0 0 0 ret end
         path_dir
-    end
+    again
 end
 
 #sl-remove [*, sl | i] -> [* | sl]

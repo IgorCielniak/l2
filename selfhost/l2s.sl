@@ -14331,30 +14331,45 @@ end
 
 #dfr-run [*, scope | all] -> [*]
 # The scope's defers so far compiled, the latest first: those that may
-# not have run (all: each) tested with the mask.
+# not have run (all: each) tested with the mask.  A linked scope is on the
+# chain until its last defer is to run, each one's bit cleared before it:
+# when one throws, the throw runs those left.
 word dfr-run
     with s all in
         s @ dsc-tab @ - 72 / 1 + dup dsc-n @ < if dsc-rec @ else drop dfr-n @ end
         s @ @
         with hi lo in
+            hi @ lo @ > not if all @ not if s @ dfr-unlink end end
             hi @ lo @ - for
                 lo @ r@ 1 - +
                 dup dfr-rec
                 with i r in
+                    i @ lo @ == hi @ lo @ 1 + > all @ not or and if s @ dfr-unlink end
                     all @ r @ 64 + @ or s @ 16 + @ 0 != and if
                         new-label
                         with no in
                             s @ 2 dfr-cell "@" dfr-call 1 r @ 72 + @ shl dfr-lit "band" dfr-call
                             no @ 1 pv-name 4 no @ lg-lab no @ branch
+                            i @ lo @ > if s @ r @ dfr-ran end
                             i @ dfr-expand
                             6 no @ lg-lab no @ def-label
                         end
                     else
+                        i @ lo @ > if s @ r @ dfr-ran end
                         i @ dfr-expand
                     end
                 end
             end
         end
+    end
+end
+
+#dfr-ran [*, scope | defer] -> [*]
+# The defer's bit cleared in a linked scope's mask.
+word dfr-ran
+    with s r in
+        s @ 24 + @ not if ret end
+        s @ 2 dfr-cell "dup" dfr-call "@" dfr-call 1 r @ 72 + @ shl bnot dfr-lit "band" dfr-call "!" dfr-call
     end
 end
 
@@ -14391,7 +14406,6 @@ word dfr-leave
         k @ for
             to @ r@ 1 - + dsc-rec
             with s in
-                s @ dfr-unlink
                 s @ 0 dfr-run
             end
         end
@@ -14404,7 +14418,6 @@ end
 word dfr-scope-close
     dsc-n @ 1 - dsc-rec
     with s in
-        s @ dfr-unlink
         s @ 0 dfr-run
         s @ 24 + @ if
             new-label
@@ -14419,6 +14432,11 @@ word dfr-scope-close
                 "    add r12, 8" say
                 "    push r13" say
                 "    lea r13, [rbp - 24]" say
+                dfr-n @ s @ @ - 1 > if
+                    # (on the chain again until the last defer: see dfr-run)
+                    dfr-tls-rcx
+                    "    mov [rcx + 24], rbp" say
+                end
                 s @ 1 dfr-run
                 "    pop r13" say
                 "    pop rbp" say

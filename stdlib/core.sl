@@ -63,7 +63,8 @@ inline :asm jmp {
 # stack's, and its native stack's top (threads.sl's threads' do).
 # The block's cells (asm finds the block as `tls` does: see rand):
 #   0 the async scheduler running   8 rand's state   16 the innermost try
-#   24 the chain of scopes with defers (except.sl's throw runs them)   32 -
+#   24 the chain of scopes with defers (except.sl's throw runs them)   32 the
+#   innermost arena-scope (arena.sl's; alloc, free and realloc read it)
 #   40 getc's byte   48 catch_runtime_error's wait status   56 the generator
 #   running; the buffers from 64 (the TLS_ constants); at TLS_DSTACK the
 #   bounds of the data stack the code runs on (lowest address, top), 0 0

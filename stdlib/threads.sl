@@ -383,7 +383,7 @@ word thread_spawn_sized
     __thread_pages rot __thread_pages rot __thread_pages rot
     with fn arg ds rs ns in
         __thread_tls_on
-        ds @ rs @ + ns @ + 110592 + dup alloc
+        ds @ rs @ + ns @ + 110592 + dup map_alloc
         with size t in
             t @ 0 < if
                 t @
@@ -422,7 +422,7 @@ word thread_spawn_sized
                     t @ size @ + 72 - arg @ !
                     t @ __thread_clone
                     dup 0 < if
-                        t @ size @ free
+                        t @ size @ map_free
                     else
                         t @ 64 + swap !
                         t @
@@ -452,7 +452,7 @@ word thread_done? atomic_load 0 == end
 
 #thread_free [* | handle] -> [*]
 # Waits for the thread to end and unmaps its stacks.
-word thread_free dup __thread_wait dup 32 + @ free end
+word thread_free dup __thread_wait dup 32 + @ map_free end
 
 #thread_id [* | handle] -> [* | tid]
 # The thread's id (as gettid returns it in the thread).
@@ -510,11 +510,11 @@ word mutex_init 0 ! end
 
 #mutex_new [*] -> [* | mutex]
 # An unlocked mutex.
-word mutex_new 8 alloc end
+word mutex_new 8 map_alloc end
 
 #mutex_free [* | mutex] -> [*]
 # Frees a mutex from mutex_new.
-word mutex_free 8 free end
+word mutex_free 8 map_free end
 
 #mutex_lock [* | mutex] -> [*]
 # Takes the mutex, waiting while another thread holds it.  It does not
@@ -585,11 +585,11 @@ word cond_init 0 ! end
 
 #cond_new [*] -> [* | cond]
 # A new condition variable; free it with cond_free.
-word cond_new 8 alloc end
+word cond_new 8 map_alloc end
 
 #cond_free [* | cond] -> [*]
 # Frees a condition variable from cond_new.
-word cond_free 8 free end
+word cond_free 8 map_free end
 
 #__cond_wait [*, cond, mutex | timeout_ns] -> [* | res]
 # Unlocks the mutex, sleeps until the condition variable is signalled (or
@@ -691,11 +691,11 @@ word sem_init 4294967295 band ! end
 
 #sem_new [* | count] -> [* | sem]
 # A semaphore holding count.
-word sem_new 8 alloc dup rot sem_init end
+word sem_new 8 map_alloc dup rot sem_init end
 
 #sem_free [* | sem] -> [*]
 # Frees a semaphore from sem_new.
-word sem_free 8 free end
+word sem_free 8 map_free end
 
 #sem_value [* | sem] -> [* | count]
 # The semaphore's count now (another thread may change it at once).
@@ -926,7 +926,7 @@ word thread_puti >r "" r> thread_putsi end
 # A new channel holding up to cap cells (at least 1).
 word chan_new
     1 max
-    dup 8 * 64 + alloc
+    dup 8 * 64 + map_alloc
     let cap ch in
         ch mutex_new !
         ch 8 + cond_new !
@@ -1013,7 +1013,7 @@ word chan_free
         ch @ mutex_free
         ch 8 + @ cond_free
         ch 16 + @ cond_free
-        ch ch 32 + @ 8 * 64 + free
+        ch ch 32 + @ 8 * 64 + map_free
     end
 end
 
@@ -1023,7 +1023,7 @@ end
 
 #wg_new [*] -> [* | wg]
 # A wait group: a count that wg_wait waits to see at 0.
-word wg_new 32 alloc dup 8 + mutex_init dup 16 + cond_init end
+word wg_new 32 map_alloc dup 8 + mutex_init dup 16 + cond_init end
 
 #wg_add [*, wg | n] -> [*]
 # Adds n to the count (one per task to wait for).
@@ -1052,7 +1052,7 @@ end
 
 #wg_free [* | wg] -> [*]
 # Frees the wait group.
-word wg_free 32 free end
+word wg_free 32 map_free end
 
 #once [*, flag | fn] -> [*]
 # Calls the quotation fn the first time any thread gets here with this flag
@@ -1073,7 +1073,7 @@ end
 
 #rw_new [*] -> [* | rw]
 # A read-write lock: many readers, or one writer.
-word rw_new 32 alloc dup 16 + mutex_init dup 24 + cond_init end
+word rw_new 32 map_alloc dup 16 + mutex_init dup 24 + cond_init end
 
 #rw_read_lock [* | rw] -> [*]
 # Waits while a writer holds the lock, then holds it for reading.
@@ -1121,4 +1121,4 @@ end
 
 #rw_free [* | rw] -> [*]
 # Frees the lock.
-word rw_free 32 free end
+word rw_free 32 map_free end

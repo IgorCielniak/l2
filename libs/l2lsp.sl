@@ -1781,6 +1781,7 @@ word ls_completion
             "with" "with ${1:x} in\n    $0\nend" __ls_snippet
             "let" "let ${1:x} in\n    $0\nend" __ls_snippet
             "defer" "defer\n    $0\nend" __ls_snippet
+            "arena-scope" "arena-scope\n    $0\nend" __ls_snippet
             "match" "match\n    $0\nend" __ls_snippet arr swap !
             p lsp_param_uri __ls_analyse if
                 # (the loops' names the position is inside)

@@ -870,3 +870,195 @@ test "defer's errors"
     err "error[parser-defer-invalid]: 'defer' without 'end'" assert-contains
     "word w 1 with defer in end end" "invalid variable name" let-error
 end
+
+# ---- arena-scope blocks -----------------------------------------------------
+
+#arena-prog [*] -> [*, addr | len]
+# arena-scope left by its end, ret, continue, break and a throw; nested
+# scopes; alloc, free and realloc taken by the arena; arena_quot.
+word arena-prog
+"import stdlib.sl
+import except.sl
+import arena.sl
+
+#nscopes [*] -> [* | n]
+word nscopes
+    0 tls 32 + @ while dup 0 != do @ swap 1 + swap end drop
+end
+
+#fill [* | n] -> [* | sum]
+word fill
+    arena-scope
+        let n in
+            arena_current n 8 * arena_alloc
+            n for i in dup i 8 * + i ! end
+            0 n for i in over i 8 * + @ + end nip
+        end
+    end
+end
+
+#early [* | x] -> [* | x]
+word early
+    arena-scope
+        arena_current 16 arena_alloc drop
+        nscopes puti cr
+        dup 0 < if ret end
+        1 +
+    end
+end
+
+#looped [*] -> [*]
+word looped
+    4 for i in
+        arena-scope
+            arena_current 100 arena_alloc drop
+            i 1 == if continue end
+            i 3 == if break end
+            nscopes puti \" \" puts
+        end
+    end
+    cr
+end
+
+#risky [* | x] -> [*]
+word risky
+    arena-scope
+        defer \"  risky's defer\" puts cr end
+        arena-scope
+            nscopes puti cr
+            dup 0 < if throw end
+            drop
+        end
+    end
+end
+
+#redirect [*] -> [*]
+word redirect
+    arena-scope
+        1 arena_redirect
+        4096 alloc
+        dup arena_owns? puti cr
+        dup 7 !
+        dup 4096 8192 realloc
+        dup @ puti cr
+        dup arena_owns? puti cr
+        8192 free
+        drop
+        arena-scope
+            64 alloc arena_owns? puti cr
+        end
+    end
+    64 alloc dup arena_owns? puti cr 64 free
+end
+
+word main
+    10 fill puti cr
+    5 early puti cr
+    -5 early puti cr
+    looped
+    nscopes puti cr
+    try 1 risky catch err? drop end
+    try -3 risky catch \"caught \" puts puti cr end
+    nscopes puti cr
+    redirect
+    nscopes puti cr
+    q( 2 3 + arena_current 0 != puti cr ) arena_quot puti cr
+    nscopes puti cr
+    0
+end
+"
+end
+
+test "arena-scope: an arena of its own, freed at each way out"
+    "arena" arena-prog "45
+1
+6
+1
+-5
+1 
+1 
+
+0
+2
+  risky's defer
+
+2
+  risky's defer
+
+caught 
+-3
+0
+1
+7
+1
+1
+0
+0
+1
+5
+0
+" "-O0" run-at
+    "arena" arena-prog "45
+1
+6
+1
+-5
+1 
+1 
+
+0
+2
+  risky's defer
+
+2
+  risky's defer
+
+caught 
+-3
+0
+1
+7
+1
+1
+0
+0
+1
+5
+0
+" "-O2" run-at
+    "arena" arena-prog "45
+1
+6
+1
+-5
+1 
+1 
+
+0
+2
+  risky's defer
+
+2
+  risky's defer
+
+caught 
+-3
+0
+1
+7
+1
+1
+0
+0
+1
+5
+0
+" "-O3" run-at
+end
+
+test "arena-scope's errors"
+    "word w arena-scope end end" "error[parser-defer-invalid]: 'arena-scope' needs arena.sl" let-error
+    "bad" "import stdlib.sl\nimport arena.sl\narena-scope end\nword main 0 end" "-o bad" build
+    code 1 assert=
+    err "unknown word 'arena-scope' outside a definition" assert-contains
+end

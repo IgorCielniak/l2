@@ -122,11 +122,39 @@ word __alloc_failed
     dup 0 < if drop "alloc" _oom_die else nip end
 end
 
+#map_alloc [* | size] -> [* | addr]
+# size bytes of fresh zeroed memory (an anonymous mapping); free them with size map_free.  When
+# none can be had the out-of-memory handler is called, if one is set, and the mapping tried
+# again; then the program ends with a message on standard error (try_alloc returns -errno
+# instead).
+word map_alloc
+    dup
+    0      # addr hint (NULL)
+    swap   # size
+    3      # prot (PROT_READ | PROT_WRITE)
+    34     # flags (MAP_PRIVATE | MAP_ANON)
+    -1     # fd
+    0      # offset
+    mmap
+    dup 0 < if __alloc_failed else nip end
+end
+
+#map_free [*, addr | size] -> [*]
+# Releases memory map_alloc gave (the same size).
+word map_free
+    munmap drop
+end
+
+# alloc, free and realloc are map_alloc's, map_free's and map_realloc's, but in an
+# arena-scope whose arena takes them (arena.sl's arena_redirect): the thread block's
+# cell 32 is the innermost arena-scope's record, whose cells 16, 24 and 32 are then the
+# words that do (0: not taken).
+
 #alloc [* | size] -> [* | addr]
-# size bytes of fresh zeroed memory (an anonymous mapping); free them with size free.  When none
-# can be had the out-of-memory handler is called, if one is set, and the mapping tried again;
-# then the program ends with a message on standard error (try_alloc returns -errno instead).
+# size bytes of zeroed memory, freed with size free: map_alloc's, or the current arena's in
+# an arena-scope that takes alloc (then 8-byte aligned, and gone at the scope's end).
 word alloc
+    tls 32 + @ dup if 16 + @ dup if call ret end end drop
     dup
     0      # addr hint (NULL)
     swap   # size
@@ -139,8 +167,9 @@ word alloc
 end
 
 #free [*, addr | size] -> [*]
-# Releases memory alloc gave (the same size).
+# Releases memory alloc gave (the same size): nothing for memory of an arena-scope's arena.
 word free
+    tls 32 + @ dup if 24 + @ dup if call ret end end drop
     munmap drop
 end
 
@@ -508,11 +537,30 @@ word __realloc_failed
     end
 end
 
-#realloc [*, addr, old_len | new_len] -> [* | new_addr]
+#map_realloc [*, addr, old_len | new_len] -> [* | new_addr]
 # A block of new_len bytes holding the old one's first bytes (as many as both have; old_len
-# bytes at addr, from alloc: the mapping is resized with mremap, moved when it must be, and its
-# new bytes are 0); the old block is gone.  Memory that cannot be had is as in alloc.
+# bytes at addr, from map_alloc: the mapping is resized with mremap, moved when it must be, and
+# its new bytes are 0); the old block is gone.  Memory that cannot be had is as in map_alloc.
+word map_realloc
+    with addr old new in
+        addr @ 0 > old @ 0 > and new @ 0 > and if
+            addr @ old @ new @ 1 _mremap     # MREMAP_MAYMOVE
+            dup 0 < if drop addr @ old @ new @ __realloc_failed end
+            # a shrink keeps the rest of its last page: zeroed, for a later growth
+            new @ old @ < if dup new @ + new @ neg 4095 band memzero end
+        else
+            new @ map_alloc
+            dup addr @ old @ new @ min memcpy 2drop
+            addr @ old @ map_free
+        end
+    end
+end
+
+#realloc [*, addr, old_len | new_len] -> [* | new_addr]
+# map_realloc for alloc's memory; in an arena-scope that takes alloc, a block of the arena
+# (the old one's bytes copied, the new ones 0) when the old one is the arena's or new.
 word realloc
+    tls 32 + @ dup if 32 + @ dup if call ret end end drop
     with addr old new in
         addr @ 0 > old @ 0 > and new @ 0 > and if
             addr @ old @ new @ 1 _mremap     # MREMAP_MAYMOVE

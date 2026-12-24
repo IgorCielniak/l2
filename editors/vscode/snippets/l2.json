@@ -103,6 +103,15 @@
     ],
     "description": "Code run where the scope it is in is left (latest first)"
   },
+  "arena-scope": {
+    "prefix": "arena-scope",
+    "body": [
+      "arena-scope",
+      "    $0",
+      "end"
+    ],
+    "description": "A block with an arena of its own (arena.sl), freed where it is left"
+  },
   "match": {
     "prefix": "match",
     "body": [

@@ -272,7 +272,7 @@ end
 word __lf_opener?
     let a n in
         a n "word" streq a n "if" streq or a n "for" streq or a n "while" streq or
-        a n "begin" streq or a n "with" streq or a n "let" streq or a n "defer" streq or a n "match" streq or
+        a n "begin" streq or a n "with" streq or a n "let" streq or a n "defer" streq or a n "arena-scope" streq or a n "match" streq or
         a n "struct" streq or a n "cstruct" streq or a n "cunion" streq or
         # (the stdlib's loops: arr.sl, gen.sl)
         a n "foreach" streq or a n "foreachwith" streq or a n "foreach_gen" streq or

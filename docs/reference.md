@@ -1034,6 +1034,54 @@ done
 done
 ```
 
+### `arena-scope`
+
+```
+arena-scope BODY end
+```
+
+runs BODY with an arena of its own (arena.sl, which must be imported): `arena_current` is
+it until the block ends, and it is freed (`arena_free`) wherever the block is left, as a
+`defer`'s body would run: its end, `ret`, `?ret`, `break`, `continue`, and a throw that
+leaves it (with except.sl imported before the code). The block is a scope for `defer` as a
+`with` block is. Scopes nest: the inner one is current until it ends, then the outer one
+again. `1 arena_redirect` in a scope makes `alloc`, `free` and `realloc` (mem.sl) take the
+arena's memory until the scope ends, in the scopes inside it too: alloc gives the arena's
+memory (zeroed, 8-byte aligned), free of it does nothing (other memory is unmapped), realloc
+of it copies into a new block of the arena. That is for code whose alloc'd memory dies with
+the scope; `map_alloc`, `map_free` and `map_realloc` are never taken (blk.sl's large blocks
+and the thread, task and generator stacks use them). `arena_owns?` tells whether an address
+is in a scope's arena. Each thread and each async task has its own current scope. The block
+costs a call at its start and one at each way out, plus a frame as `defer`'s when a call in
+it may throw. `q arena_quot` calls a quotation in an arena-scope.
+
+```l2
+import stdlib.sl
+import arena.sl
+
+#total [* | n] -> [* | sum]
+word total
+  arena-scope
+    let n in
+      arena_current n 8 * arena_alloc
+      n for i in dup i 8 * + i 1 + ! end
+      0 n for i in over i 8 * + @ + end nip
+    end
+  end
+end
+
+word main
+  100 total puti cr
+  arena_current puti cr
+  0
+end
+```
+
+```output
+5050
+0
+```
+
 ## Quotations and macros
 
 A backtick quotation, `` `1 2 +` ``, is a compile-time value (Syntax) holding the
@@ -1356,9 +1404,10 @@ caught outside a generator puts back the ones of the `try`.
 | `cells` | `[* \| n] -> [* \| bytes]`: n * 8 |
 | `cell@` | `[*, addr \| i] -> [* \| x]`: cell i of the array at addr |
 | `cell!` | `[*, addr, i \| x] -> [*]` |
-| `alloc` | `[* \| size] -> [* \| addr]`: zeroed memory (`mmap`) |
-| `free` | `[*, addr \| size] -> [*]` (`munmap`) |
+| `alloc` | `[* \| size] -> [* \| addr]`: zeroed memory (`mmap`; the arena's in an `arena-scope` that takes it) |
+| `free` | `[*, addr \| size] -> [*]` (`munmap`; nothing for an arena-scope's memory) |
 | `realloc` | `[*, addr, old_len \| new_len] -> [* \| new_addr]` |
+| `map_alloc`, `map_free`, `map_realloc` | the same, always mappings (never an arena-scope's) |
 | `memcpy` | `[*, dst, src \| len] -> [*, dst \| len]`: the regions must not overlap |
 | `memmove` | `[*, dst, src \| len] -> [*]`: the regions may overlap |
 | `memcmp` | `[*, a, b \| len] -> [* \| n]`: 0 when equal, else the difference of the first differing bytes (unsigned) |
@@ -1525,7 +1574,7 @@ effect comment.
 | `blk.sl` (allocators) | an allocator is a record of three quotations, alloc `[* \| size] -> [* \| ptr]`, free `[*, ptr \| size] -> [*]` and realloc `[*, ptr, old \| new] -> [* \| ptr']`: `allocator_new`, `allocator_hma`, `arena_allocator`, `pool_allocator`, `slab_allocator`, `allocator_free`; the containers' `da_new_in`, `hm_new_in`, `pq_new_in`, `dq_new_in` and `strbuf_new_in` (allocator last) keep it for their growth and free (`da_allocator`, `hm_allocator`, `pq_allocator`, `dq_allocator`, `strbuf_allocator` read it; 0 is the default, blk.sl's) |
 | `hashmap.sl`, `smap.sl`, `set.sl`, `sortedmap.sl`, `deque.sl`, `pq.sl`, `intern.sl` | hash maps keyed by cells; maps keyed by strings (copies of the keys, or the caller's); sets of integers and of strings, an ordered map, a double-ended queue, a priority queue (`pq_pop` leaves the queue on the stack, as `da_pop` does), string interning; dyn_arr, hashmap, pq, deque and strbuf take their blocks from blk.sl |
 | `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror` (either sign) |
-| `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl`, `slab.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once; pools of fixed-size objects; a small simple allocator; size classes for many small blocks (`slab_alloc`, `slab_free`, `slab_reset` to give it all back) |
+| `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl`, `slab.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once (and `arena-scope`'s: `arena_current`, `arena_redirect`, `arena_owns?`, `arena_quot`); pools of fixed-size objects; a small simple allocator; size classes for many small blocks (`slab_alloc`, `slab_free`, `slab_reset` to give it all back) |
 | `gvars.sl` | `global` and `sized_global` (see [Globals](#globals)) |
 | `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks, sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |

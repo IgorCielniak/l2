@@ -19,7 +19,7 @@
 # the slots of finished tasks are reused.  `with` locals live on the task's
 # own return stack, so they are safe in code that yields.
 #
-# Task layout (120 bytes):
+# Task layout (128 bytes):
 #   [task +  0]  status       0=ready, 1=running, 2=done, 3=waiting
 #   [task +  8]  data_sp      saved data stack pointer (r12)
 #   [task + 16]  ret_sp       saved native stack pointer (0 until it first runs)
@@ -37,6 +37,7 @@
 #                while it does not run; the scheduler's while it does
 #   [task + 112] its chain of scopes with defers (except.sl's), while it
 #                does not run; the scheduler's while it does
+#   [task + 120] its innermost arena-scope (arena.sl's), the same way
 #
 # Scheduler layout (80 bytes):
 #   [sched +  0]  task_count    [sched +  8]  current_idx
@@ -181,7 +182,7 @@ end
 #task_new [* | fn_ptr] -> [* | task]
 # A ready task that will run the given word.
 word task_new
-    120 alloc ASYNC_BLOCK_SIZE alloc
+    128 map_alloc ASYNC_BLOCK_SIZE map_alloc
     with fn task base in
         base @ __async_guard
         base @ ASYNC_GUARD_SIZE + ASYNC_STACK_SIZE + __async_guard
@@ -211,8 +212,8 @@ end
 #task_free [* | task] -> [*]
 # Frees a task and its stacks.
 word task_free
-    dup task_stack_base ASYNC_BLOCK_SIZE free
-    120 free
+    dup task_stack_base ASYNC_BLOCK_SIZE map_free
+    128 map_free
 end
 
 # ── Scheduler creation ───────────────────────────────────────
@@ -221,12 +222,12 @@ end
 # A scheduler with room for max_tasks tasks to begin with.
 word sched_new
     1 max
-    80 alloc
+    80 map_alloc
     let cap sched in
         sched 40 + cap !
-        sched 16 + cap 8 * alloc !
-        sched 56 + cap 8 * alloc !
-        sched 64 + cap 8 * alloc !
+        sched 16 + cap 8 * map_alloc !
+        sched 56 + cap 8 * map_alloc !
+        sched 64 + cap 8 * map_alloc !
         sched
     end
 end
@@ -241,10 +242,10 @@ word sched_free
         1 +
     end
     2drop
-    dup sched_tasks_ptr over sched_max_tasks 8 * free
-    dup 56 + @ over sched_max_tasks 8 * free
-    dup 64 + @ over sched_max_tasks 8 * free
-    80 free
+    dup sched_tasks_ptr over sched_max_tasks 8 * map_free
+    dup 56 + @ over sched_max_tasks 8 * map_free
+    dup 64 + @ over sched_max_tasks 8 * map_free
+    80 map_free
 end
 
 #__sched_grow [* | sched] -> [* | sched]
@@ -252,15 +253,15 @@ end
 word __sched_grow
     let sched in
         sched sched_max_tasks
-        dup 2 * 8 * alloc
+        dup 2 * 8 * map_alloc
         let old_cap tasks in
             tasks sched sched_tasks_ptr old_cap 8 * memcpy 2drop
-            sched sched_tasks_ptr old_cap 8 * free
+            sched sched_tasks_ptr old_cap 8 * map_free
             sched 16 + tasks !
-            sched 56 + @ old_cap 8 * free
-            sched 64 + @ old_cap 8 * free
-            sched 56 + old_cap 16 * alloc !
-            sched 64 + old_cap 16 * alloc !
+            sched 56 + @ old_cap 8 * map_free
+            sched 64 + @ old_cap 8 * map_free
+            sched 56 + old_cap 16 * map_alloc !
+            sched 64 + old_cap 16 * map_alloc !
             sched 40 + old_cap 2 * !
         end
         sched
@@ -349,6 +350,10 @@ end
     mov rdi, [rax + 112]
     mov [rdx + 24], rdi
     mov [rax + 112], rsi
+    mov rsi, [rdx + 32]         ; the innermost arena-scope (arena.sl)
+    mov rdi, [rax + 120]
+    mov [rdx + 32], rdi
+    mov [rax + 120], rsi
     mov rsi, [rax + 16]
     test rsi, rsi
     jz .first_run
@@ -388,6 +393,8 @@ end
     mov [rdx + 49416], rsi
     mov rsi, [rax + 112]
     mov [rdx + 24], rsi
+    mov rsi, [rax + 120]
+    mov [rdx + 32], rsi
     mov r12, [rcx + 24]
     mov r13, [rcx + 48]
     mov rbp, [rcx + 72]
@@ -433,6 +440,10 @@ end
     mov rdi, [rax + 112]
     mov [rdx + 24], rdi
     mov [rax + 112], rsi
+    mov rsi, [rdx + 32]         ; the innermost arena-scope (arena.sl)
+    mov rdi, [rax + 120]
+    mov [rdx + 32], rdi
+    mov [rax + 120], rsi
     cmp qword [rax], 1
     jne .keep_status            ; a waiting task stays waiting
     mov qword [rax], 0          ; ready

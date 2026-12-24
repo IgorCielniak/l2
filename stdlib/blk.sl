@@ -38,20 +38,20 @@ word blk_big? BLK_BIG > end
 #blk_alloc [* | size] -> [* | ptr]
 # A block of size bytes, its contents undefined (zeroed when it is a mapping).
 word blk_alloc
-    dup blk_big? if alloc else halloc end
+    dup blk_big? if map_alloc else halloc end
 end
 
 #blk_alloc0 [* | size] -> [* | ptr]
 # A block of size bytes, zeroed.
 word blk_alloc0
-    dup blk_big? if alloc ret end
+    dup blk_big? if map_alloc ret end
     dup halloc dup rot memzero
 end
 
 #blk_free [*, ptr | size] -> [*]
 # Frees a block from blk_alloc, blk_alloc0 or blk_realloc, given its size.
 word blk_free
-    dup blk_big? if free else drop hfree end
+    dup blk_big? if map_free else drop hfree end
 end
 
 #blk_realloc [*, ptr, old | new] -> [* | ptr']
@@ -60,7 +60,7 @@ end
 word blk_realloc
     with p old new in
         old @ blk_big? new @ blk_big? and if
-            p @ old @ new @ realloc ret
+            p @ old @ new @ map_realloc ret
         end
         old @ blk_big? not new @ blk_big? not and if
             p @ new @ hrealloc ret

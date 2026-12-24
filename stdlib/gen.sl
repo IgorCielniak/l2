@@ -68,7 +68,7 @@ const GEN_DONE 3
 #gen_new [* | fn_ptr] -> [* | gen]
 # A generator that will run the word at fn_ptr.
 word gen_new
-    144 alloc GEN_BLOCK_SIZE alloc
+    144 map_alloc GEN_BLOCK_SIZE map_alloc
     with fn gen base in
         base @ __gen_guard
         base @ GEN_GUARD_SIZE + GEN_STACK_SIZE + __gen_guard
@@ -110,8 +110,8 @@ word gen_done? @ GEN_DONE == end
 #gen_free [* | gen] -> [*]
 # Frees a generator and its stacks (it need not have finished).
 word gen_free
-    dup 24 + @ GEN_BLOCK_SIZE free
-    144 free
+    dup 24 + @ GEN_BLOCK_SIZE map_free
+    144 map_free
 end
 
 #gen_next [* | gen] -> [*, value | 1] || [*, 0 | 0]

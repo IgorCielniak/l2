@@ -12,6 +12,7 @@
   (with_block)
   (let_block)
   (defer_block)
+  (arena_scope_block)
   (match_block)
   (loop_block)
   (try_block)

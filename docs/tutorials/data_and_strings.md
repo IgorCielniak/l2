@@ -1055,6 +1055,39 @@ end
 kept
 ```
 
+An `arena-scope BODY end` block gives the code in it an arena of its own,
+`arena_current`, freed wherever the block is left (its end, `ret`, `break`, a throw):
+
+```l2
+import stdlib.sl
+import arena.sl
+
+#words [* | n] -> [*]
+word words
+  arena-scope
+    let n in
+      n for i in
+        arena_current "word-" arena_strdup write_buf i puti cr
+      end
+    end
+  end
+end
+
+word main
+  2 words
+  0
+end
+```
+
+```output
+word-0
+word-1
+```
+
+With `1 arena_redirect` in the block, `alloc` and `free` themselves take the arena's
+memory until it ends (free of it does nothing), for code that allocates scratch memory
+it does not keep.
+
 `json.sl` puts each parsed document in an arena of its own, which is why freeing a
 large parsed tree costs one call; `json_parse_in` parses into an arena you give it.
 

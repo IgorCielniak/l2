@@ -39,7 +39,7 @@
   (#any-of? @keyword.exception "try" "catch" "finally" "throw" "rethrow" "throw_msg"))
 
 ((word) @keyword
-  (#any-of? @keyword "end" "with" "let" "defer" "in" "match" "when" "=>"))
+  (#any-of? @keyword "end" "with" "let" "defer" "arena-scope" "in" "match" "when" "=>"))
 
 ((word) @keyword.return
   (#any-of? @keyword.return "ret" "exit"))
@@ -127,6 +127,7 @@
   "with"
   "let"
   "defer"
+  "arena-scope"
   "in"
   "match"
   "when"

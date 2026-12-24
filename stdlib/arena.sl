@@ -8,6 +8,9 @@
 #   arena_reset                         # forget everything, keep the first chunk
 #   arena_free                          # give all the memory back
 #
+#   arena-scope ... end                 # a block with an arena of its own
+#   q( ... ) arena_quot                 # the same for a quotation
+#
 # arena_alloc only moves a pointer, so it is much cheaper than halloc, and
 # nothing is freed one by one: arena_reset and arena_free drop every
 # allocation at once.  When a chunk is full the arena maps a new one (an
@@ -28,10 +31,28 @@
 #   [ar + 16]  end of that chunk
 #   [ar + 24]  size of new chunks
 # The first allocation starts at first chunk + 48.
+#
+# `arena-scope BODY end` (a block of the language, which needs this file)
+# runs BODY with an arena of its own: arena_current is it, and it is freed
+# where the block is left (its end, ret, break, continue, or a throw that
+# leaves it: see defer, which this is built on).  Scopes nest, the inner
+# one current until it ends.  `1 arena_redirect` in one makes alloc,
+# free and realloc (mem.sl) take the arena's memory until the scope ends,
+# and in the scopes inside it: alloc's memory is the arena's (zeroed, 8-byte
+# aligned), free of it does nothing, realloc of it copies.  Only for code
+# whose alloc'd memory is not kept past the scope: map_alloc, map_free and
+# map_realloc are not taken (blk.sl's large blocks, threads.sl's,
+# async.sl's and gen.sl's stacks and records use them).  The scope's record
+# is in its arena (thread block cell 32 the innermost; each async task has
+# its own):
+#   [rec + 0]   the scope around it (0 for none)
+#   [rec + 8]   its arena
+#   [rec + 16]  alloc's, free's and realloc's words when it takes them, else 0
 
 import stdlib.sl
 import hma.sl
 import blk.sl
+import quot.sl
 
 #__arena_chunk [*, heap | size] -> [* | chunk]
 # A chunk of size bytes (a multiple of 16), from the heap or mapped, its
@@ -228,3 +249,104 @@ word arena_allocator
         q( a | a @ swap arena_alloc ) q( 2drop ) q( a | a @ __arena_realloc ) allocator_new
     end
 end
+
+#arena_scope_open [*] -> [*]
+# A new arena (chunks of 64 KiB) the thread's current one, until
+# arena_scope_close; alloc taken by it when it is by the current one.
+# arena-scope compiles these two; a program ends when there is no memory.
+word arena_scope_open
+    65536 arena_new
+    dup 0 == if 65536 "arena-scope" _oom_die end
+    dup 40 arena_alloc
+    tls 32 + @
+    let a r p in
+        r p !
+        r 8 + a !
+        p if
+            r 16 + p 16 + @ ! r 24 + p 24 + @ ! r 32 + p 32 + @ !
+        else
+            r 16 + 0 ! r 24 + 0 ! r 32 + 0 !
+        end
+        tls 32 + r !
+    end
+end
+
+#arena_scope_close [*] -> [*]
+# The current arena freed, the one before it current again.
+word arena_scope_close
+    tls 32 + @
+    dup @ tls 32 + swap !
+    8 + @ arena_free
+end
+
+#arena_current [*] -> [* | arena]
+# The innermost arena-scope's arena, 0 outside one.
+word arena_current
+    tls 32 + @ dup if 8 + @ end
+end
+
+#arena_owns? [* | addr] -> [* | flag]
+# 1 when addr is in the memory of an arena-scope's arena (the current
+# one's or one around it).
+word arena_owns?
+    let p in
+        tls 32 + @
+        while dup 0 != do
+            dup 8 + @ @
+            while dup 0 != do
+                dup p u<= over dup __arena_chunk_size + p u> and if 2drop 1 ret end
+                @
+            end
+            drop
+            @
+        end
+        drop 0
+    end
+end
+
+#__arena_scope_alloc [* | size] -> [* | addr]
+# alloc in an arena-scope that takes it.
+word __arena_scope_alloc
+    arena_current over arena_zalloc
+    dup 0 == if drop "alloc" _oom_die 0 ret end
+    nip
+end
+
+#__arena_scope_free [*, addr | size] -> [*]
+# free in an arena-scope that takes it: nothing for the arenas' memory.
+word __arena_scope_free
+    over arena_owns? if 2drop ret end
+    map_free
+end
+
+#__arena_scope_realloc [*, addr, old | new] -> [* | addr']
+# realloc in an arena-scope that takes it: a block of the arena with the
+# old one's first bytes, when that is the arenas' or new (else map_realloc).
+word __arena_scope_realloc
+    let p o n in
+        p 0 > o 0 > and if p arena_owns? not if p o n map_realloc ret end end
+        n __arena_scope_alloc
+        p 0 > o 0 > and if dup p o n min memcpy 2drop end
+    end
+end
+
+#arena_redirect [* | flag] -> [*]
+# alloc, free and realloc take the current arena's memory (flag 1) or not
+# (0) until the arena-scope ends; outside one the program ends.
+word arena_redirect
+    tls 32 + @
+    dup 0 == if "arena_redirect outside an arena-scope" die end
+    swap if
+        dup 16 + &__arena_scope_alloc ! dup 24 + &__arena_scope_free ! 32 + &__arena_scope_realloc !
+    else
+        dup 16 + 0 ! dup 24 + 0 ! 32 + 0 !
+    end
+end
+
+#arena_quot [*, ... | q] -> [*, ...]
+# Calls q in an arena-scope (with except.sl imported before this file, a
+# throw out of q ends it too).
+word arena_quot
+    arena-scope qcall end
+end
+

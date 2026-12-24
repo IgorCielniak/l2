@@ -9668,7 +9668,7 @@ end
 #block-opener? [*, addr | len] -> [* | flag]
 # Whether the word opens a block that an end closes (if aside).
 word block-opener?
-    let a n in "word while for upto range with let defer match struct cstruct cunion begin private" a n word-in? end
+    let a n in "word while for upto range with let defer arena-scope match struct cstruct cunion begin private" a n word-in? end
 end
 
 #def-end-tok [*, toks, text, text_len | i] -> [* | e]

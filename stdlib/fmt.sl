@@ -430,7 +430,7 @@ word sprintf
     strbuf_detach
 end
 
-#dprintf [*, fd:int, args ..., fmt_addr:ptr | fmt_len:int] -> [*]
+#dprintf [*, fd, args ..., fmt_addr:ptr | fmt_len:int] -> [*]
 # Writes the formatted text to the descriptor fd.
 word dprintf
     64 strbuf_new dup >r _fmt_into r>

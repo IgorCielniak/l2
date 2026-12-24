@@ -225,7 +225,7 @@ word tls_ctx_trust_ctx
     end
 end
 
-#tls_new_client [*, ctx:ptr, fd:int, host_addr:ptr | host_len:int] -> [* | ssl:ptr]
+#tls_new_client [*, ctx:ptr, fd, host_addr:ptr | host_len:int] -> [* | ssl:ptr]
 # A client connection over the connected socket fd, for the host name
 # (sent as SNI, and the name the certificate must carry when verifying;
 # an empty name skips both): the handshake is still to be done
@@ -259,7 +259,7 @@ word tls_new_client
 end
 must-use
 
-#tls_new_server [*, ctx:ptr | fd:int] -> [* | ssl:ptr]
+#tls_new_server [*, ctx:ptr | fd] -> [* | ssl:ptr]
 # A server connection over the accepted socket fd, the handshake still to
 # be done.  0 on failure.
 word tls_new_server
@@ -298,7 +298,7 @@ word tls_handshake
     dup 1 == if nip else __tls_result dup 0 == if drop TLS_ERROR end end
 end
 
-#tls_connect [*, ctx:ptr, fd:int, host_addr:ptr | host_len:int] -> [*, ssl:ptr | res:int]
+#tls_connect [*, ctx:ptr, fd, host_addr:ptr | host_len:int] -> [*, ssl:ptr | res:int]
 # tls_new_client and its handshake on a blocking socket: the connection
 # and 1, or the connection (0 if none was made) and a negative code;
 # tls_verify_result and tls_error_string tell what failed, tls_free frees
@@ -308,7 +308,7 @@ word tls_connect
     dup 0 == if TLS_ERROR else dup tls_handshake end
 end
 
-#tls_accept [*, ctx:ptr | fd:int] -> [*, ssl:ptr | res:int]
+#tls_accept [*, ctx:ptr | fd] -> [*, ssl:ptr | res:int]
 # tls_new_server and its handshake on a blocking socket, as tls_connect.
 word tls_accept
     tls_new_server

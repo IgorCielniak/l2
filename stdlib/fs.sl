@@ -345,7 +345,7 @@ word file_read_into
 end
 must-use
 
-#fd_read_all [* | fd:int] -> [*, addr:ptr, len:int | res:int]
+#fd_read_all [* | fd] -> [*, addr:ptr, len:int | res:int]
 # Everything that can be read from fd until the end of its input, as a new
 # string (free it with str_free).  res is 0 when the input ended, or the
 # negative errno of a read that failed; the string holds what was read

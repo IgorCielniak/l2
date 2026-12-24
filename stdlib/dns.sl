@@ -384,7 +384,7 @@ end
 }
 ;
 
-#dns_query_send [*, fd:int, sa:ptr, id:int, name_addr:ptr, name_len:int | qtype:int] -> [* | res:int]
+#dns_query_send [*, fd, sa:ptr, id:int, name_addr:ptr, name_len:int | qtype:int] -> [* | res:int]
 # Sends a query (dns_query_build) from the UDP socket fd to the server at
 # sa: the bytes sent, DNS_E_NAME, or a negative errno.
 word dns_query_send
@@ -397,7 +397,7 @@ word dns_query_send
 end
 must-use
 
-#dns_response_recv [*, fd:int, sa:ptr, id:int, qtype:int, out:ptr, max:int | timeout_ms:int] -> [* | n:int]
+#dns_response_recv [*, fd, sa:ptr, id:int, qtype:int, out:ptr, max:int | timeout_ms:int] -> [* | n:int]
 # Waits up to timeout_ms on the UDP socket fd for the server at sa to
 # answer the query with this id, and takes its answers as dns_answers
 # does.  Datagrams from elsewhere, or with another id, are ignored.
@@ -434,7 +434,7 @@ end
 #  Queries over TCP (for an answer too large for a datagram)
 # ---------------------------------------------------------------------------
 
-#__dns_recv_exact [*, fd:int, buf:ptr, len:int | timeout_ms:int] -> [* | res:int]
+#__dns_recv_exact [*, fd, buf:ptr, len:int | timeout_ms:int] -> [* | res:int]
 # sock_recv_exact with DNS's errors: len, DNS_E_TIMEOUT, DNS_E_FORMAT (the
 # connection closed first) or a negative errno.
 word __dns_recv_exact
@@ -444,7 +444,7 @@ word __dns_recv_exact
     rdrop
 end
 
-#dns_tcp_query_send [*, fd:int, id:int, name_addr:ptr, name_len:int | qtype:int] -> [* | res:int]
+#dns_tcp_query_send [*, fd, id:int, name_addr:ptr, name_len:int | qtype:int] -> [* | res:int]
 # Sends a query (dns_query_build) on the connected TCP socket fd, after
 # its length in two bytes as DNS over TCP has it: the bytes sent,
 # DNS_E_NAME, or a negative errno.
@@ -461,7 +461,7 @@ word dns_tcp_query_send
 end
 must-use
 
-#dns_tcp_response_recv [*, fd:int, id:int, qtype:int, out:ptr, max:int | timeout_ms:int] -> [* | n:int]
+#dns_tcp_response_recv [*, fd, id:int, qtype:int, out:ptr, max:int | timeout_ms:int] -> [* | n:int]
 # Reads the length-prefixed answer to the query with this id from the TCP
 # socket fd, waiting up to timeout_ms, and takes its answers as
 # dns_answers does; DNS_E_TIMEOUT when it did not come.

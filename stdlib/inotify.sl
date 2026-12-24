@@ -50,7 +50,7 @@ const IN_CLOEXEC 524288
 word inotify_new IN_NONBLOCK IN_CLOEXEC bor syscall.inotify_init1 end
 must-use
 
-#inotify_add [*, fd:int, path_addr:ptr, path_len:int | mask:int] -> [* | wd:int]
+#inotify_add [*, fd, path_addr:ptr, path_len:int | mask:int] -> [* | wd:int]
 # Watches the file or directory for the events in mask: a watch
 # descriptor (the same one again for a path already watched), or a
 # negative errno.
@@ -62,11 +62,11 @@ word inotify_add
 end
 must-use
 
-#inotify_remove [*, fd:int | wd:int] -> [* | res:int]
+#inotify_remove [*, fd | wd:int] -> [* | res:int]
 # Stops a watch (an IN_IGNORED event for it follows).
 word inotify_remove syscall.inotify_rm_watch end
 
-#inotify_read [*, fd:int, buf:ptr | cap:int] -> [* | n:int]
+#inotify_read [*, fd, buf:ptr | cap:int] -> [* | n:int]
 # Reads the waiting events into buf: their bytes (whole events; 4096
 # bytes always hold one), 0 when none waits, or a negative errno.
 word inotify_read

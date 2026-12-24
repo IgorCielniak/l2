@@ -140,7 +140,7 @@ word tcp_connect
 end
 must-use
 
-#tcp_accept [* | fd:int] -> [* | client_fd:int] || [* | neg_errno:int]
+#tcp_accept [* | fd] -> [* | client_fd:int] || [* | neg_errno:int]
 # Waits for the next connection on a listening socket (the new socket
 # closed on exec, as every socket of this file's).
 word tcp_accept
@@ -148,7 +148,7 @@ word tcp_accept
 end
 must-use
 
-#sock_close [* | fd:int] -> [*]
+#sock_close [* | fd] -> [*]
 # Closes the socket fd, ignoring errors.
 word sock_close
     syscall.close drop
@@ -469,28 +469,28 @@ end
 word sock_open SOCK_CLOEXEC bor 0 syscall.socket end
 must-use
 
-#sock_bind [*, fd:int | sa:ptr] -> [* | res:int]
+#sock_bind [*, fd | sa:ptr] -> [* | res:int]
 # Binds the socket to the address (port 0: one the kernel picks): 0 or a
 # negative errno.
 word sock_bind dup sockaddr_len syscall.bind end
 must-use
 
-#sock_connect [*, fd:int | sa:ptr] -> [* | res:int]
+#sock_connect [*, fd | sa:ptr] -> [* | res:int]
 # Connects the socket to the address (for UDP: sets where sock_send goes
 # and from where it receives): 0 or a negative errno.
 word sock_connect dup sockaddr_len syscall.connect end
 must-use
 
-#sock_listen [*, fd:int | backlog:int] -> [* | res:int]
+#sock_listen [*, fd | backlog:int] -> [* | res:int]
 # Makes the socket accept connections, queueing up to backlog of them:
 # 0 or a negative errno.
 word sock_listen syscall.listen end
 must-use
 
-#sock_setopt [*, fd:int, level:int, option:int | value:int] -> [* | res:int]
+#sock_setopt [*, fd, level:int, option:int | value:int] -> [* | res:int]
 # setsockopt with an int value (SOL_SOCKET SO_REUSEADDR 1, IPPROTO_IPV6
 # IPV6_V6ONLY 1, ...): 0 or a negative errno.
-:asm sock_setopt [*, fd:int:rdi, level:int:rsi, option:int:rdx | value:int:rax] -> [* | res:int:rax] {
+:asm sock_setopt [*, fd:rdi, level:int:rsi, option:int:rdx | value:int:rax] -> [* | res:int:rax] {
     sub rsp, 16
     mov [rsp], eax
     mov r10, rsp
@@ -502,7 +502,7 @@ must-use
 ;
 must-use
 
-#sock_sendto [*, fd:int, buf:ptr, len:int | sa:ptr] -> [* | n:int] || [* | neg_errno:int]
+#sock_sendto [*, fd, buf:ptr, len:int | sa:ptr] -> [* | n:int] || [* | neg_errno:int]
 # Sends a datagram to the address (sa 0: to the connected peer).  A peer
 # that closed its end gives -EPIPE (-32), not the SIGPIPE that would end
 # the program (MSG_NOSIGNAL).
@@ -515,15 +515,15 @@ word sock_sendto
 end
 must-use
 
-#sock_send [*, fd:int, buf:ptr | len:int] -> [* | n:int] || [* | neg_errno:int]
+#sock_send [*, fd, buf:ptr | len:int] -> [* | n:int] || [* | neg_errno:int]
 # Sends on a connected socket.
 word sock_send 0 sock_sendto end
 must-use
 
-#sock_recvfrom [*, fd:int, buf:ptr, len:int | sa:ptr] -> [* | n:int] || [* | neg_errno:int]
+#sock_recvfrom [*, fd, buf:ptr, len:int | sa:ptr] -> [* | n:int] || [* | neg_errno:int]
 # Receives a datagram (waiting for one) into buf: its length, with the
 # sender's address written to sa (SOCKADDR_SIZE bytes; 0: not wanted).
-:asm sock_recvfrom [*, fd:int:rdi, buf:ptr:rsi, len:int:rdx | sa:ptr:r8] -> [* | n:int:rax] {
+:asm sock_recvfrom [*, fd:rdi, buf:ptr:rsi, len:int:rdx | sa:ptr:r8] -> [* | n:int:rax] {
     sub rsp, 16
     mov qword [rsp], 28         ; the room at sa
     xor r9d, r9d
@@ -539,14 +539,14 @@ must-use
 ;
 must-use
 
-#sock_recv [*, fd:int, buf:ptr | len:int] -> [* | n:int] || [* | neg_errno:int]
+#sock_recv [*, fd, buf:ptr | len:int] -> [* | n:int] || [* | neg_errno:int]
 # Receives from a socket, not asking for the sender.
 word sock_recv 0 sock_recvfrom end
 must-use
 
-#__sock_name [*, fd:int, sa:ptr | nr:int] -> [* | res:int]
+#__sock_name [*, fd, sa:ptr | nr:int] -> [* | res:int]
 # getsockname (51) or getpeername (52) into sa.
-:asm __sock_name [*, fd:int:rdi, sa:ptr:rsi | nr:int:rax] -> [* | res:int:rax] {
+:asm __sock_name [*, fd:rdi, sa:ptr:rsi | nr:int:rax] -> [* | res:int:rax] {
     sub rsp, 16
     mov qword [rsp], 28
     mov rdx, rsp
@@ -555,17 +555,17 @@ must-use
 }
 ;
 
-#sock_name [*, fd:int | sa:ptr] -> [* | res:int]
+#sock_name [*, fd | sa:ptr] -> [* | res:int]
 # The socket's own address, written to sa (SOCKADDR_SIZE bytes): 0 or a
 # negative errno.
 word sock_name 51 __sock_name end
 must-use
 
-#sock_peer [*, fd:int | sa:ptr] -> [* | res:int]
+#sock_peer [*, fd | sa:ptr] -> [* | res:int]
 # The address of a connected socket's peer, written to sa.
 word sock_peer 52 __sock_name end
 
-#sock_local_port [* | fd:int] -> [* | port:int] || [* | neg_errno:int]
+#sock_local_port [* | fd] -> [* | port:int] || [* | neg_errno:int]
 # The port the socket is bound to (the one the kernel picked for port 0).
 word sock_local_port
     SOCKADDR_SIZE alloc
@@ -577,11 +577,11 @@ word sock_local_port
 end
 must-use
 
-#sock_wait [*, fd:int, events:int | timeout_ms:int] -> [* | revents:int] || [* | neg_errno:int]
+#sock_wait [*, fd, events:int | timeout_ms:int] -> [* | revents:int] || [* | neg_errno:int]
 # poll() on one descriptor (events: 1 readable, 4 writable; timeout -1:
 # no limit): the events that happened (8 error, 16 hang-up), 0 when the
 # time ran out.
-:asm sock_wait [*, fd:int:rcx, events:int:rax | timeout_ms:int:rdx] -> [* | revents:int:rax] {
+:asm sock_wait [*, fd:rcx, events:int:rax | timeout_ms:int:rdx] -> [* | revents:int:rax] {
     sub rsp, 16
     mov [rsp], ecx
     mov [rsp + 4], ax
@@ -599,7 +599,7 @@ must-use
 ;
 must-use
 
-#sock_readable? [*, fd:int | timeout_ms:int] -> [* | flag:flag]
+#sock_readable? [*, fd | timeout_ms:int] -> [* | flag:flag]
 # 1 when data (or an end of input) can be read within timeout_ms.
 word sock_readable? 1 swap sock_wait 0 > end
 
@@ -617,7 +617,7 @@ word socketpair
 end
 must-use
 
-#sock_send_all [*, fd:int, buf:ptr | len:int] -> [* | res:int]
+#sock_send_all [*, fd, buf:ptr | len:int] -> [* | res:int]
 # Sends all len bytes on the connected socket fd, as many sends as it
 # takes: len, or a negative errno (-32, EPIPE, when nothing more could be
 # sent).
@@ -635,7 +635,7 @@ word sock_send_all
 end
 must-use
 
-#sock_recv_exact [*, fd:int, buf:ptr, len:int | timeout_ms:int] -> [* | res:int]
+#sock_recv_exact [*, fd, buf:ptr, len:int | timeout_ms:int] -> [* | res:int]
 # Reads len bytes from the socket fd into buf, waiting up to timeout_ms in
 # all (-1: no limit): len; fewer when the connection closed first; -110
 # (ETIMEDOUT) when the time ran out; or a negative errno.
@@ -821,7 +821,7 @@ word unix_connect
 end
 must-use
 
-#sock_set_timeout [*, fd:int | ms:int] -> [* | res:int]
+#sock_set_timeout [*, fd | ms:int] -> [* | res:int]
 # A time limit for each receive and send on the socket (0: none): a call
 # that waits longer fails with -11 (EAGAIN).  0 or a negative errno.
 word sock_set_timeout
@@ -838,13 +838,13 @@ word sock_set_timeout
 end
 must-use
 
-#tcp_nodelay [*, fd:int | flag:flag] -> [* | res:int]
+#tcp_nodelay [*, fd | flag:flag] -> [* | res:int]
 # Turns Nagle's algorithm off (flag 1: small writes go out at once) or on.
 word tcp_nodelay
     0 != >r SOL_TCP TCP_NODELAY r> sock_setopt
 end
 
-#sock_shutdown [*, fd:int | how:int] -> [* | res:int]
+#sock_shutdown [*, fd | how:int] -> [* | res:int]
 # Ends the reading (SHUT_RD), the writing (SHUT_WR: the peer reads the
 # end) or both (SHUT_RDWR) of a connection: 0 or a negative errno.
 word sock_shutdown syscall.shutdown end

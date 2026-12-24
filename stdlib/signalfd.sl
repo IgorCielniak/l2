@@ -55,7 +55,7 @@ word signalfd_new
 end
 must-use
 
-#signalfd_read [* | fd:int] -> [* | sig:int]
+#signalfd_read [* | fd] -> [* | sig:int]
 # The next waiting signal, read (and so no longer waiting): its number, 0
 # when none waits, or a negative errno.
 word signalfd_read

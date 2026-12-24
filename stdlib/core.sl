@@ -776,9 +776,9 @@ endif
 :asm cell! [*, addr:ptr:rdx, i:int:rcx | x:rax] -> [*] { mov [rdx + rcx * 8], rax }
 ;
 
-#mmap [*, addr:ptr, len:int, prot:int, flags:int, fd:int | offset:int] -> [* | result]
+#mmap [*, addr:ptr, len:int, prot:int, flags:int, fd | offset:int] -> [* | result]
 # The mmap system call: the mapping's address, or a negative errno.
-:asm mmap [*, addr:ptr:rdi, len:int:rsi, prot:int:rdx, flags:int:r10, fd:int:r8 | offset:int:r9] -> [* | res:rax] {
+:asm mmap [*, addr:ptr:rdi, len:int:rsi, prot:int:rdx, flags:int:r10, fd:r8 | offset:int:r9] -> [* | res:rax] {
     mov rax, 9             ; syscall: mmap
     syscall
 }

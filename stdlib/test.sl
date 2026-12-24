@@ -1548,7 +1548,7 @@ word __l2t_memfd
     "l2t" drop 1 syscall.memfd_create
 end
 
-#__l2t_slurp [* | fd:int] -> [*, addr:ptr | len:int]
+#__l2t_slurp [* | fd] -> [*, addr:ptr | len:int]
 # The whole content of a file, from its start, as a new string (str_free
 # frees it).
 word __l2t_slurp
@@ -1556,7 +1556,7 @@ word __l2t_slurp
     fd_read_all 0 < if "test.sl: cannot read back what a test wrote" die end
 end
 
-#__l2t_capture [*, fn:ptr | fd:int] -> [*, addr:ptr | len:int]
+#__l2t_capture [*, fn:ptr | fd] -> [*, addr:ptr | len:int]
 # Runs fn with the descriptor fd (1 or 2) sent to a new file, then pushes
 # what fn wrote there.
 word __l2t_capture
@@ -1574,7 +1574,7 @@ word __l2t_capture
     end
 end
 
-#__l2t_out_is [*, expected:ptr, expected_len:int, fn:ptr, loc:ptr, loc_len:int, expr:ptr, expr_len:int, fd:int, kind:ptr | kind_len:int] -> [*]
+#__l2t_out_is [*, expected:ptr, expected_len:int, fn:ptr, loc:ptr, loc_len:int, expr:ptr, expr_len:int, fd, kind:ptr | kind_len:int] -> [*]
 # assert-stdout / assert-stderr.
 word __l2t_out_is
     with e en fn la ll ea el fd ka kl in

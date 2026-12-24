@@ -42,7 +42,7 @@ word log_level __log_state @ dup 0 == if drop LOG_INFO else 1 - end end
 # Writes messages of this level and above (LOG_OFF: none).
 word log_set_level 1 + __log_state swap ! end
 
-#log_set_fd [* | fd:int] -> [*]
+#log_set_fd [* | fd] -> [*]
 # Writes the messages to fd (2, stderr, at the start).
 word log_set_fd 1 + __log_state 8 + swap ! end
 

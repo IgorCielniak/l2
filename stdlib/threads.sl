@@ -788,9 +788,9 @@ must-use
 #  Printing from threads: each line in one write
 # ---------------------------------------------------------------------------
 
-#__thread_writeln [*, fd:int, addr:ptr | len:int] -> [*]
+#__thread_writeln [*, fd, addr:ptr | len:int] -> [*]
 # Writes the string and a newline to fd with one writev.
-:asm __thread_writeln [*, fd:int:rdi, addr:ptr:rsi | len:int:rdx] -> [*] {
+:asm __thread_writeln [*, fd:rdi, addr:ptr:rsi | len:int:rdx] -> [*] {
     sub rsp, 48
     mov [rsp], rsi
     mov [rsp + 8], rdx

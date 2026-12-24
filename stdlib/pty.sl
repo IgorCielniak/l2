@@ -51,7 +51,7 @@ word pty_open
 end
 must-use
 
-#pty_resize [*, fd:int, rows:int | cols:int] -> [* | res:int]
+#pty_resize [*, fd, rows:int | cols:int] -> [* | res:int]
 # Sets the size of the pseudo-terminal (either descriptor); the program on
 # it gets SIGWINCH.  0 or a negative errno.
 word pty_resize
@@ -62,7 +62,7 @@ word pty_resize
     end
 end
 
-#pty_size [* | fd:int] -> [*, rows:int | cols:int]
+#pty_size [* | fd] -> [*, rows:int | cols:int]
 # The size of the pseudo-terminal (or terminal), or 0 0.
 word pty_size
     0 with fd ws in
@@ -116,7 +116,7 @@ word pty_spawn
 end
 must-use
 
-#pty_read_all [*, fd:int | ms:int] -> [*, addr:ptr | len:int]
+#pty_read_all [*, fd | ms:int] -> [*, addr:ptr | len:int]
 # What the master reads until the program's side closes (EIO), or ms
 # milliseconds pass with nothing to read (-1: no limit), as a new string
 # (free it with str_free).

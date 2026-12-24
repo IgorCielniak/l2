@@ -3,11 +3,11 @@ import errno.sl
 
 const TCGETS 0x5401
 
-#isatty [* | fd:int] -> [* | flag:flag]
+#isatty [* | fd] -> [* | flag:flag]
 # 1 when fd refers to a terminal, otherwise 0 (also for a closed or invalid
 # fd, as libc's isatty).
 # (a 64-byte buffer on the native stack for the termios the call fills)
-:asm isatty [* | fd:int:rdi] -> [* | flag:flag:rcx] {
+:asm isatty [* | fd:rdi] -> [* | flag:flag:rcx] {
     sub rsp, 64
     mov esi, 0x5401
     mov rdx, rsp

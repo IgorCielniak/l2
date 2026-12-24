@@ -78106,6 +78106,20 @@ end
 # emits, their ops once optimized: basic blocks (split at labels, branches,
 # jumps and for loops) as HTML tables, the edges between them, a legend.
 
+# An edge between two blocks (by their numbers).
+struct CfgEdge
+    field from int
+    field to int
+    field label int     # see cfg-edge-text
+end
+
+# The definition written:
+global cfg-ops          # its ops (their addresses)
+global cfg-n
+global cfg-block        # the block each one is in
+global cfg-edges        # the edges (CfgEdge)
+global cfg-ne
+
 #rc-dl-slot [* | entry] -> [* | addr:ptr]
 # Where the places of the definition's ops are kept.
 word rc-dl-slot
@@ -78123,18 +78137,18 @@ word rc-dl-slot
     end
 end
 
-#cfg-same-place [* | op] -> [* | place]
+#cfg-same-place [* | op:CodeOp] -> [* | place]
 # The place of a label, jump or branch read near the one the pass copied
 # last that is the same as op (-1: none).
 word cfg-same-place
-    let o in
-        o @ 8 - 3 u< not if -1 ret end
+    let o:CodeOp in
+        o.kind@ 8 - 3 u< not if -1 ret end
         rc-lln @ 4 - 0 max
         let i in
             while i rc-wn @ < i rc-lln @ 8 + < and do
-                rc-wp @ i 32 * +
-                let w in
-                    w @ o @ == w 8 + @ o 8 + @ == and w 16 + @ o 16 + @ == and if
+                rc-wp @ as CodeOp i CodeOp.[]
+                let w:CodeOp in
+                    w.kind@ o.kind@ == w.x@ o.x@ == and w.y@ o.y@ == and if
                         rc-wl @ i 8 * + @ ret
                     end
                 end
@@ -78280,36 +78294,36 @@ word tb-idec
     dup 0 < if '-' tb-byte 0 swap - end tb-dec
 end
 
-#tb-cfg-op [* | op] -> [*]
+#tb-cfg-op [* | op:CodeOp] -> [*]
 # The op, as l2c's graph shows it.
 word tb-cfg-op
-    dup @
-    let o k in
+    dup CodeOp.kind@
+    let o:CodeOp k in
         k 3 == if
-            o 24 + @ 3 == if o 16 + @ str-text tb-append ret end
-            o 24 + @ 2 == if
-                "push " tb-append o 16 + @ dup if str-text tb-append else drop "<float>" tb-append end ret
+            o.z@ 3 == if o.y@ str-text tb-append ret end
+            o.z@ 2 == if
+                "push " tb-append o.y@ dup if str-text tb-append else drop "<float>" tb-append end ret
             end
-            "push " tb-append o 8 + @ tb-idec ret
+            "push " tb-append o.x@ tb-idec ret
         end
-        k 7 == if o 8 + @ o 16 + @ tb-append ret end
+        k 7 == if o.x@ o.y@ tb-append ret end
         k 8 == if "branch_zero" tb-append ret end
         k 9 == if "jump" tb-append ret end
-        k 10 == if '.' tb-byte o 8 + @ tb-lname ':' tb-byte ret end
+        k 10 == if '.' tb-byte o.x@ tb-lname ':' tb-byte ret end
         k 11 == if "for" tb-append ret end
         k 12 == if "end  (for)" tb-append ret end
         k 13 == if "for_drop" tb-append ret end
         k 14 == if "ret" tb-append ret end
-        k 16 == if "push " tb-append o 8 + @ strings entry dup @ swap 8 + @ tb-py-str ret end
-        k 17 == if "__wl_" tb-append o 8 + @ tb-dec "_" tb-append o 16 + @ tb-dec ret end
-        k 18 == if "__with_enter_" tb-append o 8 + @ tb-dec ret end
+        k 16 == if "push " tb-append o.x@ strings entry as Text text-of tb-py-str ret end
+        k 17 == if "__wl_" tb-append o.x@ tb-dec "_" tb-append o.y@ tb-dec ret end
+        k 18 == if "__with_enter_" tb-append o.x@ tb-dec ret end
         k 19 == if "__with_leave" tb-append ret end
-        k 20 == if "push " tb-append o 16 + @ tb-idec ret end
-        k 0 == o 24 + @ 1 == and if "list_begin" tb-append ret end
-        k 0 == o 24 + @ 2 == and if "list_end" tb-append ret end
-        k 0 == o 24 + @ 4096 u>= and if o 24 + @ str-text tb-append ret end
-        k 22 == o 8 + @ 1 == and o 16 + @ 0 != and if '&' tb-byte o 16 + @ str-text tb-append ret end
-        k 22 == o 8 + @ 2 == and if o 16 + @ dup @ swap 8 + @ tb-append ret end
+        k 20 == if "push " tb-append o.y@ tb-idec ret end
+        k 0 == o.z@ 1 == and if "list_begin" tb-append ret end
+        k 0 == o.z@ 2 == and if "list_end" tb-append ret end
+        k 0 == o.z@ 4096 u>= and if o.z@ str-text tb-append ret end
+        k 22 == o.x@ 1 == and o.y@ 0 != and if '&' tb-byte o.y@ str-text tb-append ret end
+        k 22 == o.x@ 2 == and if o.y@ as Text text-of tb-append ret end
         "op" tb-append k tb-dec
     end
 end
@@ -78330,15 +78344,15 @@ word cfg-edge-text
     end
 end
 
-#cfg-lab-ix [*, ops, n:int | label] -> [* | i:int]
+#cfg-lab-ix [* | label] -> [* | i:int]
 # The index of the label's op (-1: none).
 word cfg-lab-ix
-    let ops n l in
+    let l in
         0
         let i in
-            while i n < do
-                ops i 8 * + @
-                dup @ 10 == swap 8 + @ l == and if i ret end
+            while i cfg-n @ < do
+                cfg-ops @ i 8 * + @ as CodeOp
+                dup CodeOp.kind@ 10 == swap CodeOp.x@ l == and if i ret end
                 i 1 + i!
             end
         end
@@ -78346,44 +78360,39 @@ word cfg-lab-ix
     end
 end
 
-#cfg-edge+ [*, from:int, ip, label, edges, ne, n:ptr | bof] -> [*]
-# An edge from the block to the block op ip is in (none past the ops);
-# edges, ne, n and bof: the addresses of the caller's.
+#cfg-edge+ [*, from:int, ip | label:int] -> [*]
+# An edge from the block to the block op ip is in (none past the ops).
 word cfg-edge+
-    let b ip lab eg ne n bof in
-        ip 0 >= ip n @ < and if
-            eg @ ne @ 24 * +
-            let g in g b ! g 8 + bof @ ip 8 * + @ ! g 16 + lab ! end
-            ne ne @ 1 + !
+    let b ip lab in
+        ip 0 >= ip cfg-n @ < and if
+            cfg-edges @ as CfgEdge cfg-ne @ CfgEdge.[]
+            let g:CfgEdge in b g.from! cfg-block @ ip 8 * + @ g.to! lab g.label! end
+            1 cfg-ne+!
         end
     end
 end
 
-#cfg-edge> [*, a | b] -> [* | flag:flag]
+#cfg-edge> [*, a:CfgEdge | b:CfgEdge] -> [* | flag:flag]
 # Edge a sorts after edge b (by from, to, label).
 word cfg-edge>
-    let a b in
-        a @ b @ != if a @ b @ > ret end
-        a 8 + @ b 8 + @ != if a 8 + @ b 8 + @ > ret end
-        a 16 + @ b 16 + @ >
+    let a:CfgEdge b:CfgEdge in
+        a.from@ b.from@ != if a.from@ b.from@ > ret end
+        a.to@ b.to@ != if a.to@ b.to@ > ret end
+        a.label@ b.label@ >
     end
 end
 
-#cfg-edge-swap [*, a | b] -> [*]
+#cfg-edge-swap [*, a:CfgEdge | b:CfgEdge] -> [*]
 word cfg-edge-swap
-    let a b in
-        3 for
-            r@ 1 - 8 *
-            let o in
-                a o + @ b o + @ a o + swap ! b o + swap !
-            end
-        end
+    let a:CfgEdge b:CfgEdge in
+        a.from@ a.to@ a.label@ b.from@ b.to@ b.label@
+        a.label! a.to! a.from! b.label! b.to! b.from!
     end
 end
 
-#tb-cfg-name [* | entry] -> [*]
+#tb-cfg-name [* | entry:Entry] -> [*]
 # The definition's name as an identifier.
-word tb-cfg-name dup @ swap 8 + @ tb-dot-id end
+word tb-cfg-name dup Entry.name@ swap Entry.name_len@ tb-dot-id end
 
 #tb-cfg-header [*, block, entry?, exit?, loop? | place] -> [*]
 # A block's title (HTML-escaped).
@@ -78395,9 +78404,9 @@ word tb-cfg-header
         ex if " (exit)" tb-append end
         lp if " (loop)" tb-append end
         pc 0x7fffffffffff band
-        let f in
+        let f:File in
             f if
-                "  [" tb-append f @ f 8 + @
+                "  [" tb-append f.path@ f.path_len@
                 let fa fn in
                     fn
                     let k in
@@ -78414,11 +78423,11 @@ word tb-cfg-header
     end
 end
 
-#tb-cfg-row [*, i:int | op] -> [*]
+#tb-cfg-row [*, i:int | op:CodeOp] -> [*]
 # An op's row.
 word tb-cfg-row
-    let i o in
-        o @
+    let i o:CodeOp in
+        o.kind@
         dup 8 == over 9 == or over 11 == or over 12 == or if
             drop "<TR><TD ALIGN=\"LEFT\" BGCOLOR=\"#fff9c4\"><FONT COLOR=\"#f57f17\" FACE=\"Courier New\">" tb-append
         else 10 == if
@@ -78441,20 +78450,21 @@ word tb-cfg-row
     end
 end
 
-#tb-cfg-def [* | entry] -> [*]
+#tb-cfg-def [* | entry:Entry] -> [*]
 # The definition's cluster.
 word tb-cfg-def
-    dup rc-rec dup @ swap 8 + @
+    dup rc-rec dup CodeOps.at@ swap CodeOps.count@
     2 pick opt-cfg @ if rc-dl-slot @ else drop 0 end
-    let e p n0 pl in
+    let e:Entry p:CodeOp n0 pl in
         # (l2c's ops: not the definition's label, its end, or one read
         # inside it)
-        n0 2 * 8 * 8 + halloc n0 2 * 8 * 8 + halloc 0 n0 32 * 64 + halloc
-        with ops lns n vops in
+        n0 2 * 8 * 8 + halloc cfg-ops! 0 cfg-n!
+        n0 2 * 8 * 8 + halloc n0 2 + CodeOp.size * halloc
+        let lns vops:CodeOp in
             # (l2c's match_select and match_leave; the calls of inline
             # words whose ops are copied, after them)
-            vops @ n0 32 * 64 + 0 fill-bytes
-            vops @ 24 + "match_select" ct-str ! vops @ 56 + "match_leave" ct-str !
+            vops n0 2 + CodeOp.size * 0 fill-bytes
+            "match_select" ct-str vops.z! "match_leave" ct-str vops 1 CodeOp.[] swap CodeOp.z!
             0
             let i in
                 while i n0 < do
@@ -78463,89 +78473,90 @@ word tb-cfg-def
                         mk 1 == if i 1 + i! continue end
                         mk 4 == if
                             pl i 8 * + @ -8 band
-                            vops @ 64 + i 32 * +
-                            let ie vo in
-                                vo 7 ! vo 8 + ie @ ! vo 16 + ie 8 + @ !
-                                ops @ n @ 8 * + vo !
-                                lns @ n @ 8 * + 0 !
-                                n n @ 1 + !
+                            vops i 2 + CodeOp.[]
+                            let ie:Entry vo:CodeOp in
+                                7 vo.kind! ie.name@ vo.x! ie.name_len@ vo.y!
+                                cfg-ops @ cfg-n @ 8 * + vo !
+                                lns cfg-n @ 8 * + 0 !
+                                1 cfg-n+!
                             end
                             i 1 + i! continue
                         end
                         mk 1 > if
-                            ops @ n @ 8 * + vops @ mk 2 - 32 * + !
-                            lns @ n @ 8 * + pl i 8 * + @ -8 band !
-                            n n @ 1 + !
+                            cfg-ops @ cfg-n @ 8 * + vops mk 2 - CodeOp.[] !
+                            lns cfg-n @ 8 * + pl i 8 * + @ -8 band !
+                            1 cfg-n+!
                             mk 2 == if i 1 + i! continue end
                         end
                     end
-                    p i 32 * +
+                    p i CodeOp.[]
                     # (a list's end: its copy loop and push one op; a C
                     # call or a word's address one, to its op 23)
-                    dup @ 0 == over 24 + @ 2 == and over @ 22 == or if
-                        ops @ n @ 8 * + over !
-                        lns @ n @ 8 * + pl if pl i 8 * + @ else 0 end !
-                        n n @ 1 + !
-                        @ 22 == if 23 else 1 end
+                    dup CodeOp.kind@ 0 == over CodeOp.z@ 2 == and over CodeOp.kind@ 22 == or if
+                        cfg-ops @ cfg-n @ 8 * + over !
+                        lns cfg-n @ 8 * + pl if pl i 8 * + @ else 0 end !
+                        1 cfg-n+!
+                        CodeOp.kind@ 22 == if 23 else 1 end
                         let stop in
-                            while i 1 + n0 < if p i 32 * + @ stop != else 0 end do i 1 + i! end
+                            while i 1 + n0 < if p i CodeOp.[] CodeOp.kind@ stop != else 0 end do i 1 + i! end
                         end
                         i 1 + i!
                         continue
                     end
-                    dup @ dup 4 == over 15 == or over 5 == or over 21 == or swap 23 == or if
+                    dup CodeOp.kind@ dup 4 == over 15 == or over 5 == or over 21 == or swap 23 == or if
                         drop
                     else
-                        ops @ n @ 8 * + swap !
-                        lns @ n @ 8 * + pl if pl i 8 * + @ else 0 end !
-                        n n @ 1 + !
+                        cfg-ops @ cfg-n @ 8 * + swap !
+                        lns cfg-n @ 8 * + pl if pl i 8 * + @ else 0 end !
+                        1 cfg-n+!
                     end
                     i 1 + i!
                 end
             end
             "    subgraph cluster_" tb-append e tb-cfg-name
-            " {\n        label=<<B>" tb-append e @ e 8 + @ tb-dot-esc
+            " {\n        label=<<B>" tb-append e.name@ e.name_len@ tb-dot-esc
             "</B>>;\n        labeljust=l;\n        style=dashed; color=\"#9e9e9e\";\n        fontname=\"Helvetica\"; fontsize=12;\n" tb-append
-            n @ 0 == if
+            cfg-n @ 0 == if
                 "        " tb-append e tb-cfg-name "_empty [shape=box, label=\"(empty)\"];\n    }\n" tb-append
-                ops @ hfree lns @ hfree vops @ hfree
+                cfg-ops @ hfree lns hfree vops hfree
                 ret
             end
-            n @ 8 * 8 + halloc n @ 8 * 8 + halloc n @ 8 + halloc n @ 8 * 16 + halloc n @ 8 * 8 + halloc
-            n @ 48 * 48 + halloc 0 0 0
-            with pair stk lead start bof edges ne nb sp in
+            cfg-n @ 8 * 8 + halloc cfg-block!
+            cfg-n @ 1 + 2 * CfgEdge.size * halloc cfg-edges! 0 cfg-ne!
+            cfg-n @ 8 * 8 + halloc cfg-n @ 8 * 8 + halloc cfg-n @ 8 + halloc cfg-n @ 8 * 16 + halloc 0 0
+            let pair stk lead start nb sp in
                 # (each for and its end paired)
                 0
                 let i in
-                    while i n @ < do
-                        pair @ i 8 * + -1 !
-                        ops @ i 8 * + @ @
-                        dup 11 == if stk @ sp @ 8 * + i ! sp sp @ 1 + ! end
-                        12 == sp @ 0 > and if
-                            sp sp @ 1 - !
-                            stk @ sp @ 8 * + @
-                            let b in pair @ b 8 * + i ! pair @ i 8 * + b ! end
+                    while i cfg-n @ < do
+                        pair i 8 * + -1 !
+                        cfg-ops @ i 8 * + @ CodeOp.kind@
+                        dup 11 == if stk sp 8 * + i ! sp 1 + sp! end
+                        12 == sp 0 > and if
+                            sp 1 - sp!
+                            stk sp 8 * + @
+                            let b in pair b 8 * + i ! pair i 8 * + b ! end
                         end
                         i 1 + i!
                     end
                 end
                 # (the blocks' leaders)
-                lead @ n @ 1 + 0 fill-bytes
-                lead @ 1 c!
+                lead cfg-n @ 1 + 0 fill-bytes
+                lead 1 c!
                 0
                 let i in
-                    while i n @ < do
-                        ops @ i 8 * + @
-                        dup @
-                        let o k in
-                            k 10 == if lead @ i + 1 c! end
+                    while i cfg-n @ < do
+                        cfg-ops @ i 8 * + @
+                        dup CodeOp.kind@
+                        let o:CodeOp k in
+                            k 10 == if lead i + 1 c! end
                             k 8 == k 9 == or if
-                                ops @ n @ o 8 + @ cfg-lab-ix dup 0 >= if lead @ + 1 c! else drop end
-                                lead @ i 1 + + 1 c!
+                                o.x@ cfg-lab-ix dup 0 >= if lead + 1 c! else drop end
+                                lead i 1 + + 1 c!
                             end
                             k 11 == k 12 == or if
-                                pair @ i 8 * + @ dup 0 >= if lead @ + 1 + 1 c! else drop end
-                                lead @ i 1 + + 1 c!
+                                pair i 8 * + @ dup 0 >= if lead + 1 + 1 c! else drop end
+                                lead i 1 + + 1 c!
                             end
                         end
                         i 1 + i!
@@ -78553,19 +78564,19 @@ word tb-cfg-def
                 end
                 0
                 let i in
-                    while i n @ < do
-                        lead @ i + c@ if start @ nb @ 8 * + i ! nb nb @ 1 + ! end
+                    while i cfg-n @ < do
+                        lead i + c@ if start nb 8 * + i ! nb 1 + nb! end
                         i 1 + i!
                     end
                 end
-                start @ nb @ 8 * + n @ !
+                start nb 8 * + cfg-n @ !
                 0
                 let b in
-                    while b nb @ < do
-                        start @ b 8 * + @
+                    while b nb < do
+                        start b 8 * + @
                         let i in
-                            while i start @ b 1 + 8 * + @ < do
-                                bof @ i 8 * + b !
+                            while i start b 1 + 8 * + @ < do
+                                cfg-block @ i 8 * + b !
                                 i 1 + i!
                             end
                         end
@@ -78575,28 +78586,28 @@ word tb-cfg-def
                 # (the edges: from, to, label)
                 0
                 let b in
-                    while b nb @ < do
-                        start @ b 1 + 8 * + @ 1 -
-                        dup ops @ swap 8 * + @
-                        dup @
-                        let last o k in
+                    while b nb < do
+                        start b 1 + 8 * + @ 1 -
+                        dup cfg-ops @ swap 8 * + @
+                        dup CodeOp.kind@
+                        let last o:CodeOp k in
                             k 8 == if
-                                ops @ n @ o 8 + @ cfg-lab-ix b swap 7 edges ne n bof cfg-edge+
-                                b last 1 + 6 edges ne n bof cfg-edge+
+                                o.x@ cfg-lab-ix b swap 7 cfg-edge+
+                                b last 1 + 6 cfg-edge+
                             else k 9 == if
-                                ops @ n @ o 8 + @ cfg-lab-ix b swap 3 edges ne n bof cfg-edge+
+                                o.x@ cfg-lab-ix b swap 3 cfg-edge+
                             else k 11 == if
-                                b last 1 + 1 edges ne n bof cfg-edge+
-                                pair @ last 8 * + @ dup 0 >= if
-                                    b swap 1 + 0 edges ne n bof cfg-edge+
+                                b last 1 + 1 cfg-edge+
+                                pair last 8 * + @ dup 0 >= if
+                                    b swap 1 + 0 cfg-edge+
                                 else drop end
                             else k 12 == if
-                                pair @ last 8 * + @ dup 0 >= if
-                                    b swap 1 + 4 edges ne n bof cfg-edge+
+                                pair last 8 * + @ dup 0 >= if
+                                    b swap 1 + 4 cfg-edge+
                                 else drop end
-                                b last 1 + 2 edges ne n bof cfg-edge+
+                                b last 1 + 2 cfg-edge+
                             else
-                                b last 1 + 5 edges ne n bof cfg-edge+
+                                b last 1 + 5 cfg-edge+
                             end end end end
                         end
                         b 1 + b!
@@ -78605,34 +78616,34 @@ word tb-cfg-def
                 # (sorted by from, to and label)
                 1
                 let i in
-                    while i ne @ < do
+                    while i cfg-ne @ < do
                         i
                         let j in
-                            while j 0 > if edges @ j 1 - 24 * + edges @ j 24 * + cfg-edge> else 0 end do
-                                edges @ j 1 - 24 * + edges @ j 24 * + cfg-edge-swap
+                            while j 0 > if cfg-edges @ as CfgEdge j 1 - CfgEdge.[] cfg-edges @ as CfgEdge j CfgEdge.[] cfg-edge> else 0 end do
+                                cfg-edges @ as CfgEdge j 1 - CfgEdge.[] cfg-edges @ as CfgEdge j CfgEdge.[] cfg-edge-swap
                                 j 1 - j!
                             end
                         end
                         i 1 + i!
                     end
                 end
-                nb @ 8 + halloc nb @ 8 + halloc
+                nb 8 + halloc nb 8 + halloc
                 let back succ in
-                    back nb @ 8 + 0 fill-bytes succ nb @ 8 + 0 fill-bytes
+                    back nb 8 + 0 fill-bytes succ nb 8 + 0 fill-bytes
                     0
                     let i in
-                        while i ne @ < do
-                            edges @ i 24 * +
-                            let g in
-                                g 16 + @ 4 == g 16 + @ 3 == g 8 + @ g @ <= and or if back g 8 + @ + 1 c! end
-                                succ g @ + 1 c!
+                        while i cfg-ne @ < do
+                            cfg-edges @ as CfgEdge i CfgEdge.[]
+                            let g:CfgEdge in
+                                g.label@ 4 == g.label@ 3 == g.to@ g.from@ <= and or if back g.to@ + 1 c! end
+                                succ g.from@ + 1 c!
                             end
                             i 1 + i!
                         end
                     end
                     0
                     let b in
-                        while b nb @ < do
+                        while b nb < do
                             b 0 == succ b + c@ 0 == back b + c@ 0 !=
                             let en ex lp in
                                 "        " tb-append e tb-cfg-name "_b" tb-append b tb-dec
@@ -78642,20 +78653,20 @@ word tb-cfg-def
                                 en if "#1b5e20" else ex if "#b71c1c" else lp if "#0d47a1" else "#212121" end end end tb-append
                                 "\"><B>" tb-append
                                 # (the place of its first op not a label)
-                                0 start @ b 8 * + @
+                                0 start b 8 * + @
                                 let pc i in
-                                    while pc 0 == i start @ b 1 + 8 * + @ < and do
-                                        ops @ i 8 * + @ @ 10 != if lns @ i 8 * + @ pc! end
+                                    while pc 0 == i start b 1 + 8 * + @ < and do
+                                        cfg-ops @ i 8 * + @ CodeOp.kind@ 10 != if lns i 8 * + @ pc! end
                                         i 1 + i!
                                     end
-                                    pc 0 == if lns @ start @ b 8 * + @ 8 * + @ pc! end
+                                    pc 0 == if lns start b 8 * + @ 8 * + @ pc! end
                                     b en ex lp pc -8 band tb-cfg-header
                                 end
                                 "</B></FONT></TD></TR>" tb-append
-                                start @ b 8 * + @
+                                start b 8 * + @
                                 let i in
-                                    while i start @ b 1 + 8 * + @ < do
-                                        i ops @ i 8 * + @ tb-cfg-row
+                                    while i start b 1 + 8 * + @ < do
+                                        i cfg-ops @ i 8 * + @ tb-cfg-row
                                         i 1 + i!
                                     end
                                 end
@@ -78668,52 +78679,54 @@ word tb-cfg-def
                 end
                 0
                 let i in
-                    while i ne @ < do
-                        edges @ i 24 * +
-                        let g in
-                            "        " tb-append e tb-cfg-name "_b" tb-append g @ tb-dec " -> " tb-append
-                            e tb-cfg-name "_b" tb-append g 8 + @ tb-dec " [" tb-append
-                            g 16 + @ cfg-edge-text tb-append "];\n" tb-append
+                    while i cfg-ne @ < do
+                        cfg-edges @ as CfgEdge i CfgEdge.[]
+                        let g:CfgEdge in
+                            "        " tb-append e tb-cfg-name "_b" tb-append g.from@ tb-dec " -> " tb-append
+                            e tb-cfg-name "_b" tb-append g.to@ tb-dec " [" tb-append
+                            g.label@ cfg-edge-text tb-append "];\n" tb-append
                         end
                         i 1 + i!
                     end
                 end
                 "    }\n" tb-append
-                pair @ hfree stk @ hfree lead @ hfree start @ hfree bof @ hfree edges @ hfree
+                pair hfree stk hfree lead hfree start hfree cfg-block @ hfree cfg-edges @ hfree
             end
-            ops @ hfree lns @ hfree vops @ hfree
+            cfg-ops @ hfree lns hfree vops hfree
         end
     end
 end
 
-#cfg-emitted? [* | entry] -> [* | flag:flag]
+#cfg-emitted? [* | entry:Entry] -> [* | flag:flag]
 # A definition l2c's graph shows: a word the program reaches, not :asm,
 # not inline unless kept whole (preserve).
 word cfg-emitted?
-    let e in
-        e 112 + @ 16 band if 0 ret end
+    let e:Entry in
+        e.flags@ 16 band if 0 ret end
         # (a callback's entry: an :asm word of l2c's)
-        e 112 + @ 0x200000 band if 0 ret end
-        e 32 + @
-        dup 0 == swap 2 == e 112 + @ 0x800200 band 0 != and or not if 0 ret end
-        e rc-rec 8 + @ 0 == if 0 ret end
-        reached e dict - 128 / + c@ 0 !=
+        e.flags@ 0x200000 band if 0 ret end
+        e.kind@
+        dup 0 == swap 2 == e.flags@ 0x800200 band 0 != and or not if 0 ret end
+        e rc-rec CodeOps.count@ 0 == if 0 ret end
+        reached e dict - Entry.size / + c@ 0 !=
     end
 end
 
-#cfg-def-tree [*, entry | any] -> [*]
+#cfg-def-tree [* | entry:Entry] -> [* | any:flag]
 # The definitions read while it was (each before the one it is in, as
-# l2c's forms), then it; any set when one is shown.
+# l2c's forms), then it; whether one is shown.
 word cfg-def-tree
-    let e any in
-        e rc-rec dup @ swap 8 + @
-        let p n in
+    0
+    let e:Entry any in
+        e rc-rec dup CodeOps.at@ swap CodeOps.count@
+        let p:CodeOp n in
             n for
-                p n r@ - 32 * +
-                dup @ 5 == if 8 + @ any cfg-def-tree else drop end
+                p n r@ - CodeOp.[]
+                dup CodeOp.kind@ 5 == if CodeOp.x@ cfg-def-tree if 1 any! end else drop end
             end
         end
-        e cfg-emitted? if e tb-cfg-def any 1 ! end
+        e cfg-emitted? if e tb-cfg-def 1 any! end
+        any
     end
 end
 
@@ -78740,12 +78753,12 @@ word cfg-write
     let s in
         "digraph l2_cfg {\n    rankdir=TB;\n    newrank=true;\n    compound=true;\n    fontname=\"Helvetica\";\n    node [shape=plaintext, fontname=\"Courier New\", fontsize=10];\n    edge [fontname=\"Helvetica\", fontsize=9];\n" tb-append
         0 0
-        with any i in
-            while i @ rc-ns @ < do
-                rc-slots @ i @ 24 * + 16 + @ any cfg-def-tree
-                i i @ 1 + !
+        let any i in
+            while i rc-ns @ < do
+                rc-slots @ i 24 * + 16 + @ cfg-def-tree if 1 any! end
+                i 1 + i!
             end
-            any @ if
+            any if
                 "    subgraph cluster_legend {\n        label=<<B>Legend</B>>;\n        fontname=\"Helvetica\"; fontsize=10;\n        style=solid; color=\"#bdbdbd\";\n        node [shape=box, fontname=\"Helvetica\", fontsize=9, width=1.3, height=0.3];\n        edge [style=invis];\n        leg_entry [label=\"entry\", style=filled, fillcolor=\"#c8e6c9\", fontcolor=\"#1b5e20\"];\n        leg_exit  [label=\"exit\",  style=filled, fillcolor=\"#ffcdd2\", fontcolor=\"#b71c1c\"];\n        leg_loop  [label=\"loop header\", style=filled, fillcolor=\"#bbdefb\", fontcolor=\"#0d47a1\"];\n        leg_norm  [label=\"basic block\", style=filled, fillcolor=\"#e0e0e0\", fontcolor=\"#212121\"];\n        leg_entry -> leg_exit -> leg_loop -> leg_norm;\n    }\n}" tb-append
             else
                 "    empty [shape=box, label=\"(no definitions)\"];\n}" tb-append

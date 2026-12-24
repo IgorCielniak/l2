@@ -1355,7 +1355,7 @@ end
 word copy-entry
     with f fn t tn ty in
         ty @ DT_UNKNOWN == if
-            f @ fn @ is_symlink? if DT_LNK else f @ fn @ is_dir? if DT_DIR else DT_REG end end
+            f @ fn @ is_symlink? if DT_LNK elif f @ fn @ is_dir? if DT_DIR else DT_REG end
             ty swap !
         end
         ty @ DT_LNK == if f @ fn @ t @ tn @ copy-link ret end

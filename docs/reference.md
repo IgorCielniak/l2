@@ -2112,7 +2112,7 @@ In a handler of these events the program can be read. A definition is the handle
 |---|---|---|
 | `ct-program-defs` | `[*] -> [* \| list]` | the program's definitions, one for each name: by file, in the order the files were read, then by line |
 | `ct-program-types` | `[*] -> [* \| list]` | the types: maps `{name form size align file line fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type}`, an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
-| `ct-program-imports` | `[*] -> [* \| list]` | the imports: maps `{path resolved file line own?}` |
+| `ct-program-imports` | `[*] -> [* \| list]` | the imports: maps `{path resolved file line column own?}` |
 | `ct-program-files` | `[*] -> [* \| list]` | the paths of the files read, the program's own first |
 | `ct-def-callees` | `[* \| h] -> [* \| list]` | the definitions it calls, each once, by their first call |
 | `ct-def-callers` | `[* \| h] -> [* \| list]` | the definitions that call it |
@@ -2236,7 +2236,8 @@ word main 21 2 * puti cr 0 end
 `ct-def-ops [* | h] -> [* | list]` gives the operations the compiler made of the body,
 macros expanded and blocks turned into branches and labels: maps `{op data line column
 file}` as `ct-definition-body` gives them, with the place each came from (nil for a word
-whose new body is not read yet).
+whose new body is not read yet). Those of a macro of another file are at its call. A
+`const` has one, its literal.
 
 ### The model as JSON
 
@@ -2255,6 +2256,69 @@ and `ct-diagnostic-note` report at the call. `--ct-time-limit` and
 `--ct-memory-limit` hold in every phase. A build with a `program.built` handler is
 not kept in the build cache, since a cached build would not run it. Code evaluated by
 libl2 or the REPL has no `program.*` events.
+
+### Lints
+
+`-W NAME` turns a lint on, `-W all` (and `--lint`) those l2s comes with, `-W no-NAME` one
+off again; `--Werror` makes their warnings errors. A lint is a plugin,
+`plugins/lint/NAME.sl`, looked for as `-p` looks for one and loaded only when it is
+asked for; a name that is none is `plugin-not-found`. These come with l2s:
+
+| Lint | Finds |
+|---|---|
+| `self-recursion` | a word that calls itself before any branch or return |
+| `unreachable` | code after a `ret`, or after a call that does not return |
+| `idiom` | code that does nothing (`dup drop`, `swap swap`, an empty `for`), conditions that never change |
+| `exit-code` | `exit` with a number the kernel cuts to 8 bits |
+| `main-effect` | a `main` documented to leave more than its exit code |
+| `unused` | words and structs of the program that nothing uses. A word that a macro, an enum or a variant made and named is left out, and one with the tag `used` |
+| `unused-import` | an import of which the file names nothing |
+| `syscall-names` | a system call by its number (`3 1 syscall`) that has a name in linux.sl (`syscall.write`) |
+| `stack-juggling` | three or more of `rot -rot swap over pick` in a row: `let` names the cells |
+| `else-if` | `else COND if ... end end`, which `elif` writes with one `end` (not where COND itself has an `if`) |
+
+`must-use`, `kinds` and `implicit-compile-only` are on by default and part of the compiler.
+
+A lint of your own is a file `plugins/lint/NAME.sl` in the working directory or an `-I`
+directory. Its `plugin-init` names a word that is given the program's own definitions once
+the code is made:
+
+```sl
+# plugins/lint/exit-zero.sl: l2s -W exit-zero app.sl
+import core.sl
+
+#run [* | defs] -> [*]
+word run
+  let defs in
+    defs list-length for i in
+      defs i list-get "%int exit" ct-def-find-ops let found in
+        found list-length for k in
+          found k list-get 0 list-get let op in
+            op "data" map-get drop 0 == if
+              "exit-zero" "`0 exit`: end main with 0" op ct-lint-warn
+            end
+          end
+        end
+      end
+    end
+  end
+end compile-only
+
+word plugin-init "exit-zero" "run" ct-lint-define end compile-only
+```
+
+| Word | Effect | What it does |
+|---|---|---|
+| `ct-lint-define` | `[*, name \| word] -> [*]` | the word (a string) `[* \| defs] -> [*]` runs when the lint is on |
+| `ct-lint-warn` | `[*, name, message \| place] -> [*]` | the warning `warning-NAME`. The place is a definition, a token, a node of `ct-def-tree`, an operation of `ct-def-ops`, what `ct-def-place` gives, or a map `{file line column length}` |
+| `ct-def-find-ops` | `[*, h \| pattern] -> [* \| list]` | the places in the word's operations where the pattern matches, each the list of its operations (with their `index`). A pattern is names separated by spaces, `a\|b` for either; `%int`, `%any`, `%end` and `%KIND` (`%ret`, `%label`, `%for_begin`, ...) stand for any operation of the kind, `%exit` for a `ret` or a call that does not return |
+| `ct-file-words` | `[* \| path] -> [* \| map]` | how many times each word is in the file, without comments and strings (`&f` is an `f`) |
+| `ct-source-token` | `[* \| place] -> [* \| str]` | the token in the source at the place |
+| `ct-def-made-by` | `[* \| h] -> [* \| map]` | what made a definition that is not written in a file: `{name file line column named?}`, the last whether its name is written in the program (a macro's argument); else nil |
+
+The warnings of all lints are told together, sorted by their places. The files a lint
+imports are shared with the program, as any plugin's: in a program without the stdlib the
+words of core.sl are there when a lint is on.
 
 ### One loop instead of handlers
 
@@ -2991,4 +3055,5 @@ effect comment.
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](#bodies-as-trees-and-new-bodies)) |
+| `plugins/lint/*.sl` | the lints of `-W NAME` (see [Lints](#lints)) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](#plugins)) |

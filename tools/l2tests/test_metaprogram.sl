@@ -908,3 +908,69 @@ word main 6 w v puti cr 0 end\n" replacing "-o q" build
     code 0 assert=
     "q" exe out "7\n99\n4\n" assert-str=
 end
+
+test "core.sl imported as a name"
+    "c.sl" "import core.sl as c\nword main 3 4 c.* 12 c.- end\n" write-scratch
+    let p pn in scratch l2s-in p pn cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "c" cmd_arg run end
+    code 0 assert=
+    "c" exe code 0 assert=
+end
+
+# A map with many keys finds them by an index, made when it has 16.
+test "a compile-time map with thousands of keys"
+    "big" "word big
+    map-new let m in
+        3000 for i in m i int>string i map-set drop m i i 3 * map-set drop end
+        m map-length puti cr
+        m \"2999\" map-get puti puti cr
+        m 2999 map-get puti puti cr
+        m 3000 map-get puti drop cr
+        m \"5\" map-delete puti drop m \"5\" map-has? puti m \"6\" map-get puti puti cr
+        m \"5\" 77 map-set drop m \"5\" map-get puti puti cr
+        m map-clone let c in c \"x\" 1 map-set drop m \"x\" map-has? puti c \"x\" map-has? puti c \"99\" map-has? puti cr end
+        m map-clear \"6\" map-has? puti
+        40 for i in m i int>string i map-set drop end m \"32\" map-get puti puti cr
+    end
+end compile-only
+compile-time big
+word main 0 end\n" "--check" build
+    code 0 assert=
+    out "6000\n12999\n18997\n0\n1016\n177\n011\n0132\n" assert-str=
+end
+
+test "the operation of a const, and what made a definition"
+    "k" "import enum.sl
+enum Dir up down end
+macro three () `word made 3 end` emit ;
+three
+const K 42
+const S \"ab\"
+word look
+    drop
+    \"K\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-ops 0 list-get
+    dup \"op\" map-get drop puts dup \"data\" map-get drop puti cr \"line\" map-get drop puti cr
+    \"S\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-ops 0 list-get \"op\" map-get drop puts
+    \"made\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-made-by
+    dup \"name\" map-get drop puts dup \"line\" map-get drop puti cr \"named?\" map-get drop puti cr
+    \"look\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-made-by nil? puti cr
+end on-event \"program.checked\"
+word main 0 end\n" "--check" build
+    code 0 assert=
+    out "int\n42\n6\nliteral\nthree\n5\n0\n1\n" assert-str=
+end
+
+# The operations of a macro of another file are at its call, not at lines
+# counted on from it.
+test "the places of another file's macro"
+    "lib.sl" "macro lines 0 `\n    1\n    2 +\n` emit ;\n" write-scratch 2drop
+    "ml" "import ./lib.sl
+word w 7 lines + end
+word look
+    drop \"w\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-ops let ops in
+        ops list-length for i in ops i list-get \"line\" map-get drop puti end cr
+    end
+end on-event \"program.checked\"
+word main w drop 0 end\n" "--check" build
+    code 0 assert=
+    out "33333\n" assert-str=
+end

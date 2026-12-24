@@ -866,7 +866,7 @@ runner, `l2test` and the examples read their command lines the same way.
 ### The compiler, l2s
 
 `selfhost/l2s` is built from [selfhost/l2s.sl](selfhost/l2s.sl) (with
-`l2s_ssa.sl` and `l2s_ssa_c.sl`) by the seed (see [The seed](#the-seed)), and it
+the files it imports) by the seed (see [The seed](#the-seed)), and it
 builds its library and the tools:
 
 ```bash

@@ -32,7 +32,7 @@ What the tree looks like
   struct_definition (struct / cstruct / cunion with field_declaration),
   enum_definition (enum / bits: name, member, value), variant_definition
   (variant_case with name and field),
-  const_declaration, embed_declaration, import_statement, cimport_statement,
+  const_declaration, embed_declaration, kind_declaration, import_statement, cimport_statement,
   extern_declaration, callback_declaration (c_parameters),
   preprocessor_directive (ifdef ifndef elsedef endif define),
   flags_directive, priority_directive, compile_time, modifier (immediate,

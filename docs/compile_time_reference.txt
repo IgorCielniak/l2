@@ -729,6 +729,17 @@
     value), "let-str" (a let block's NAME:str: its two cells), "for" (a
     loop's index), or nil when it is no local there. (l2s only.)
 
+  ct-kind-define       [*, name, form | parts] -> [*]
+    Declare a kind, as `kind` does: form is "distinct", "enum" or
+    "bits" (its base is in parts), "pointer" (["ptr"]) or "tuple" (its
+    cells' kinds). parts is a list of names of one-cell kinds. The same
+    declaration again is accepted, another of that name is an error.
+
+  ct-kind-info         [* | name] -> [* | map]
+    The kind's name, form ("any", "int", "ptr", "float" or one of the
+    above), base, cells (how many) and parts (its cells' kinds, or its
+    base), or nil when there is none.
+
   ct-parser-register-block-opener   [* | name] -> [*]
   ct-parser-unregister-block-opener [* | name] -> [*]
     Edit the lexemes counted as block openers by `with` nesting and

@@ -93,6 +93,9 @@ const TLS_SIGINFO2 44160
 const TLS_SLEEP 44288
 const TLS_BW_STDOUT 45056
 const TLS_DSTACK 49408
+# What gen.sl's gen_free throws in a generator that has not finished, to run
+# its finally parts (no catch part is given it: except.sl's _caught).
+const _GEN_CLOSING -0x67656e636c6f7365
 const TLS_HDR_SELF 0
 const TLS_HDR_BLOCK 8
 const TLS_HDR_CAPTURE 16

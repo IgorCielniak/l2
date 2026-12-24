@@ -13906,10 +13906,15 @@ word dfr-ahead?
     end
 end
 
+#gen-switch? [*, addr | n] -> [* | flag]
+# gen.sl's gen_next or gen_yield.
+word gen-switch? 2dup "gen_next" s= rot rot "gen_yield" s= or end
+
 #dfr-throws? [*] -> [* | flag]
 # A call at the token may throw: throw itself, a word that calls one that
 # may (0x80000000000 of its flags), the definition being read, a macro, a
-# call of a pointer or quotation, gen.sl's gen_next (which runs one).
+# call of a pointer or quotation, gen.sl's gen_next (which runs one) and
+# gen_yield (gen_free ends the generator there).
 word dfr-throws?
     "call" tok= "qcall" tok= or "jmp" tok= or "?fail" tok= or if 1 ret end
     tok @ tok-len @ find-name
@@ -13917,7 +13922,7 @@ word dfr-throws?
     dup cur-def @ == if drop 1 ret end
     dup 32 + @ 5 == if drop 1 ret end
     dup 8 + @ 5 == if dup @ 5 "throw" s= if drop 1 ret end end
-    dup @ over 8 + @ "gen_next" s= if drop 1 ret end
+    dup 8 + @ dup 8 == swap 9 == or if dup @ over 8 + @ gen-switch? if drop 1 ret end end
     112 + @ 0x80000000000 band 0 !=
 end
 
@@ -13990,7 +13995,7 @@ word dfr-taint
         if
             e @ 8 + @
             dup 5 == if drop e @ @ 5 "throw" s= e @ @ 5 "qcall" s= or
-            elif dup 8 == if drop e @ @ 8 "gen_next" s=
+            elif dup 8 == over 9 == or if drop e @ @ e @ 8 + @ gen-switch?
             elif dup 4 == if drop e @ @ 4 "call" s=
             else drop 0 end
             not if ret end

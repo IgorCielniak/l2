@@ -71,14 +71,16 @@ import hma.sl
 #        keep it per task and generator): a record, its first cell the
 #        pending error (1 is none: 1 is never an address), at +64 the
 #        finally part around it
-#   +32  the records, 112 bytes each:
+#   +32  the records, 120 bytes each:
 #         rbx, rbp, r12, r13, r14, r15, rsp, the address to go on at,
 #         the record around it, the chain of defers' scopes, the finally
 #         part running, throw's address (for gen.sl: set by the throw to
-#         it), and at +96 the data stack's bounds (core.sl's TLS_DSTACK)
+#         it), at +96 the data stack's bounds (core.sl's TLS_DSTACK) and at
+#         +112 the error thrown to it (a defer run on the way may catch
+#         errors of its own, or let other code run and throw)
 const __EXC_RECORDS 32
 const __EXC_MAX 256
-const __EXC_REC_SIZE 112
+const __EXC_REC_SIZE 120
 
 
 #__exc_mem [*] -> [* | addr]
@@ -259,10 +261,11 @@ noreturn
 
 #throw [* | err] -> [*]
 # Ends the innermost try's body with the error (see the top of the file).
+# The try stays the innermost while the defers run: one that throws goes on
+# to its catch part with the new error, past the defers that ran.
 word throw
     tls 16 + @ dup 0 == if drop __uncaught end
-    swap __exc_mem 8 + swap !
-    dup 64 + @ tls 16 + swap !
+    dup 112 + rot !
     dup 88 + &throw !
     # (the defers of the scopes left, the innermost first)
     while tls 24 + @ over 72 + @ != do
@@ -274,6 +277,8 @@ word throw
     end
     dup 96 + @ tls TLS_DSTACK + swap !
     dup 104 + @ tls TLS_DSTACK + 8 + swap !
+    dup 112 + @ __exc_mem 8 + swap !
+    dup 64 + @ tls 16 + swap !
     dup __rec_free
     __try_resume
 end

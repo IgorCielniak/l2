@@ -123,7 +123,7 @@ const GEN_SIZE 216
     mov r13, [rax + 88]
     mov rbp, [rax + 96]
     mov rsp, [rax + 64]
-    mov rsi, [rcx + 12296]      ; the error
+    mov rsi, [rdx + 112]        ; the error (the try's)
     sub r12, 8
     mov [r12], rsi
     jmp [rdx + 88]

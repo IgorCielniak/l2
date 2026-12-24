@@ -146,6 +146,10 @@
     The event the running handler was given (the innermost one's), nil
     outside a handler.
 
+  ct-plugin-arg       [*] -> [* | arg]
+    The ARG of the plugin (`-p NAME=ARG`) whose plugin-init runs, a
+    string; nil when it was given none, and at any other time.
+
   ct-event-emit       [*, name | payload] -> [* | 1]
     Publish an event; payload is a map or nil (an empty map).
 

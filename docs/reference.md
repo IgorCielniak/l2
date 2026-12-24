@@ -1590,7 +1590,8 @@ a compile-only word `[* | handle] -> [*]`; `place` is `"prefix"` (written before
 `word` or `:asm`, as `inline` is), `"suffix"` (after the definition's `end` or
 `;`, as `noinline` is) or `"both"`; `kinds` is a list of `"word"` and `":asm"`,
 or nil for both. A modifier name at the top level is the modifier; anywhere else
-it is an ordinary call of whatever has that name. Its arguments, if any, follow
+it is an ordinary call of whatever has that name (and so is one that is only a
+suffix, not on the line of a definition's end, when a word has its name). Its arguments, if any, follow
 it, and its handler reads them with the parser words (`next-token`, ...).
 
 A suffix handler runs when it is read, the definition just before it complete. A
@@ -1620,8 +1621,8 @@ What the handler can do with the handle:
 | `ct-modifier-error`, `ct-modifier-warning` | an error or a warning (`warning-modifier`) at the modifier |
 | `ct-modifier-name`, `ct-modifier-place` | the running modifier's name, and `"prefix"` or `"suffix"` |
 
-A handler can also define words (`ct-definition-register-source`, `emit`) and
-subscribe to compiler events (`ct-event-subscribe`). A program with no modifier of its
+A handler can also define words (`ct-definition-register-source`, `emit`: read after
+the definition's last modifier) and subscribe to compiler events (`ct-event-subscribe`). A program with no modifier of its
 own pays nothing for them.
 
 ```l2
@@ -2099,6 +2100,85 @@ word main answer puti cr 0 end
 
 Several loops run in the order they were started. A compile that fails does not go
 on in them.
+
+### Plugins
+
+`-p NAME[=ARG]` (`--plugin`, repeatable) loads a file of compile-time code before the
+program, whose source stays as it is. A NAME with a `/` or ending in `.sl` is a path;
+another is `plugins/NAME.sl`, looked for as an import is (in the working directory,
+`stdlib/`, the `-I` directories and the compiler's own stdlib). The file is read as
+`import PATH as NAME`, so its words are `NAME.w` and take none of the program's names
+(those of the files it imports are shared, as any import's). Then its `plugin-init
+[*] -> [*]` runs, if it has one: it subscribes to events, defines modifiers.
+`ct-plugin-arg [*] -> [* | arg]` gives it ARG, or nil.
+
+```sl
+# rules.sl: l2s -p ./rules.sl program.sl
+import stdlib.sl
+
+#check-all [* | event] -> [*]
+word check-all
+  drop ct-program-defs
+  let defs in
+    defs list-length for
+      defs r@ 1 - list-get
+      let h in
+        h ct-def-own? if
+          h ct-def-name string-length 40 > if h ct-def-name " is a long name" string-append ct-diagnostic-warning end
+        end
+      end
+    end
+  end
+end compile-only
+
+word plugin-init "program.checked" "check-all" nil ct-event-subscribe drop end compile-only
+```
+
+A handler named in a string (`ct-event-subscribe`, `ct-modifier-define`,
+`ct-modifier-later`) is first looked for among the words of the file whose code names
+it, so a file works the same as a plugin, imported, or imported `as` a name. A plugin
+that is not found is `plugin-not-found`; `-p` in a `flags` line is `plugin-invalid`
+(plugins are loaded before the files are read). `--repl` loads plugins too.
+
+Two come with the stdlib:
+
+- `test` runs the program's tests, whatever its `main`: those of `test.sl`'s forms, and
+  every word with `test` after its end (on that line), which another build leaves a
+  word nothing calls. `l2s -p test app.sl --run -- --format tap` (or `json`, `junit`).
+
+  ```sl
+  import test.sl
+  word adds 2 2 + 4 assert= end test
+  ```
+- `registry` makes a table of commands from the words themselves. A program that needs
+  the table imports it (`import plugins/registry.sl`), and then builds without `-p`.
+  `command "NAME" ["DOC"]` follows a definition (more than once for more names); the
+  program calls `command-find [*, name | len] -> [*, fn | found]`, and
+  `command-count`, `command-name`, `command-help` and `command-fn` (by index, in the
+  order of the source) for a list.
+
+```l2
+import stdlib.sl
+import plugins/registry.sl
+
+word greet "hello" puts end command "greet" "say hello"
+word leave "bye" puts end command "leave" "say goodbye" command "quit" "the same"
+
+word main
+  "leave" command-find if call else drop end
+  command-count for
+    command-count r@ - dup command-name write_buf ": " write_buf command-help puts
+  end
+  0
+end
+```
+
+```output
+bye
+greet: say hello
+leave: say goodbye
+quit: the same
+```
 
 ## Modules and directives
 
@@ -2597,3 +2677,4 @@ effect comment.
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
+| `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](#plugins)) |

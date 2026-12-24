@@ -59,7 +59,13 @@
 #   before-all BODY end          runs once, in the runner, before the suite's
 #   after-all BODY end           first test (after its last); the tests'
 #                                processes inherit what it set up
-# Modifiers, written before `test` (or test-each, property):
+#   word NAME BODY end test      the word NAME is a test, "NAME", in a build
+#                                with -p test (plugins/test.sl), which runs
+#                                the tests whatever main the program has;
+#                                else it is a word nothing calls.  `test` is
+#                                on the line of the definition's end
+# Modifiers, written before `test` (or test-each, property, a word that is a
+# test):
 #   @skip ["REASON"]  @xfail ["REASON"]  @todo ["REASON"]  @only
 #   @timeout MS       @runs N (a property's cases)
 #
@@ -522,6 +528,27 @@ word test
     `word $(r>)` emit
 end
 immediate compile-only
+
+#_l2t-tested [* | h] -> [*]
+# The modifier test, after a word's end: `word NAME BODY end test`
+# declares the test "NAME" that runs the word, when the plugin test is
+# loaded (l2s -p test); without it the word stays as it is, called by
+# nothing.
+word _l2t-tested
+    "l2t.plugin" ct-store-has? not if drop __l2t-done ret end
+    let h in
+        ct-parser-current
+        dup h ct-def-name __l2t-strtok 0 nil h ct-def-name __l2t-record
+        __l2t-done
+    end
+end
+compile-only
+
+#__l2t-modifier [*] -> [*]
+word __l2t-modifier "test" "_l2t-tested" "suffix" nil ct-modifier-define end
+immediate
+compile-only
+__l2t-modifier
 
 #__l2t-rows [*] -> [* | rows]
 # The `( ... )` groups that follow, as a list of token lists.

@@ -26,7 +26,6 @@
 #                                 --stack-guard with --crash-handler,
 #                                 --check-rstack, the crash report,
 #                                 --leak-check, --ir-report and --dump-ir
-#   docs/tutorials/testing.md     the test runner's reports
 #
 #   selfhost/l2s tools/l2tests/test_tutorials.sl -o build/l2tests/test_tutorials
 #   build/l2tests/test_tutorials
@@ -314,12 +313,12 @@ word check-parts
 end
 
 test-each "transcripts"
-    ( "getting_started.md" ) ( "data.md" ) ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "systems.md" ) ( "networking.md" ) ( "threads.md" ) ( "kinds.md" ) ( "structs.md" ) ( "macros.md" ) ( "ct_dsl.md" ) ( "calling_c.md" )
+    ( "getting_started.md" ) ( "data.md" ) ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "systems.md" ) ( "networking.md" ) ( "threads.md" ) ( "kinds.md" ) ( "structs.md" ) ( "macros.md" ) ( "ct_dsl.md" ) ( "calling_c.md" ) ( "testing.md" )
     run-transcripts
 end
 
 test-each "parts"
-    ( "getting_started.md" ) ( "data.md" ) ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "systems.md" ) ( "networking.md" ) ( "threads.md" ) ( "kinds.md" ) ( "structs.md" ) ( "macros.md" ) ( "ct_dsl.md" ) ( "calling_c.md" )
+    ( "getting_started.md" ) ( "data.md" ) ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "systems.md" ) ( "networking.md" ) ( "threads.md" ) ( "kinds.md" ) ( "structs.md" ) ( "macros.md" ) ( "ct_dsl.md" ) ( "calling_c.md" ) ( "testing.md" )
     check-parts
 end
 
@@ -443,78 +442,4 @@ test "embedding"
     "build/libl2.so" root-path "libl2 (./build.sh libs)" require
     "build/libl2s.a" root-path "l2s's library (./build.sh libs)" require
     "embedding.md" run-transcripts
-end
-
-# ---------------------------------------------------------------------------
-#  testing.md
-# ---------------------------------------------------------------------------
-
-#run-test-file [*, name, name_len, marker, marker_len, args | args_len] -> [*]
-# Builds testing.md's example holding the marker as NAME.sl and runs it
-# with the arguments, in the scratch directory.
-word run-test-file
-    let n nn m mn a an in
-        n nn "testing.md" m mn example "-o " n nn str_cat build
-        code 0 assert=
-        n nn a an exe
-    end
-end
-
-test "testing: a first test file"
-    "double_test" "doubles zero" "" run-test-file
-    code 0 assert=
-    out "..\n2 passed in " assert-starts-with
-end
-
-test "testing: failed checks"
-    "sum_test" "hello warld" "" run-test-file
-    code 1 assert=
-    # (the summary's time is left out)
-    out "testing.md" "hello warld" 1 shown " in " shows
-    out "0 passed, 2 failed in " assert-contains
-end
-
-test "testing: output, exits and crashes"
-    "out_test" "captures what it wrote" "-v" run-test-file
-    code 0 assert=
-    out "3 passed" assert-contains
-end
-
-test "testing: a suite with fixtures"
-    "suite_test" "suite \"buffers\"" "-v" run-test-file
-    code 0 assert=
-    out "buffers/appends" assert-contains
-    out "buffers/starts empty" assert-contains
-    out "2 passed" assert-contains
-end
-
-test "testing: test-each and properties"
-    "rows_test" "test-each \"lengths\"" "-v" run-test-file
-    code 0 assert=
-    out "doubles (-3 -6)" assert-contains
-    out "5 passed" assert-contains
-    "props_test" "property \"short strings stay short\"" "" run-test-file
-    code 0 assert=
-    out "2 passed" assert-contains
-end
-
-test "testing: a worked example"
-    "wc_test" "suite \"count-words\"" "--no-timing" run-test-file
-    code 1 assert=
-    # (the properties' seed is left out)
-    out "testing.md" "suite \"count-words\"" 1 shown "(seed " shows
-    out "5 passed, 1 failed (seed " assert-contains
-end
-
-test "testing: modifiers"
-    "mod_test" "@todo \"the progress bar" "" run-test-file
-    code 0 assert=
-    out "sxt.\n" assert-starts-with
-end
-
-test "testing: a program with its own main"
-    "main_test" "\"setting up\" puts" "" run-test-file
-    code 0 assert=
-    out "setting up\n." assert-starts-with
-    out "1 passed" assert-contains
 end

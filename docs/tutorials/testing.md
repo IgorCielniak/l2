@@ -1,321 +1,249 @@
-# Testing L2 code
+# Testing
 
-`stdlib/test.sl` is a unit-test framework. You declare tests at the top level of a
-file. The compiler collects them while it reads the file, and the program it builds
-runs them. Each test runs in a process of its own, and several run at once, so a
-crash, an `exit` or an endless loop fails that one test and the rest go on. This
-tutorial starts with one test and works up to suites with fixtures, tables of
-inputs, generated inputs, reports for CI, and tests that drive the compiler. The
-last section covers `tools/l2test.sl`, the runner of this repository's own test
-corpus, written in L2.
+A test runs a piece of your code and checks what comes out. `test.sl` makes that easy: you
+write the checks next to each other in a file, and the program built from the file runs them
+and says which ones fail.
 
-## A first test
+This tutorial tests one word, finds a mistake in it, and then goes through what else
+`test.sl` can do.
+
+## The first tests
+
+`count-words` should count the words of a text:
+
+<!-- file: words.sl -->
 
 ```l2
 import stdlib.sl
-import test.sl
 
-word double 2 * end
-
-test "doubles a number"
-    21 double 42 assert=
-end
-
-test "doubles zero"
-    0 double 0 assert=
+#count-words [* | text:str] -> [* | n:int]
+word count-words
+    0 0 let text:str n inside in
+        text.len for i in
+            text.ptr i + c@ 32 == if
+                0 inside!
+            elif inside not if
+                n 1 + n!
+                1 inside!
+            end
+        end
+        n
+    end
 end
 ```
 
-A test is `test "NAME" BODY end`. Its body is the body of a word. The file has no
-`main`, so `test.sl` gives it one that runs the tests. Build the file and run the
-program:
+<!-- file: words_test.sl -->
+
+```l2
+# docs:skip-check (imports the file above)
+import stdlib.sl
+import test.sl
+import words.sl
+
+test "no words"
+    "" count-words 0 assert=
+end
+
+test "two words"
+    "two words" count-words 2 assert=
+end
+
+test "words on two lines"
+    "one\ntwo" count-words 2 assert=
+end
+```
 
 ```bash
-selfhost/l2s double_test.sl -o double_test && ./double_test
+l2 run words_test.sl
 ```
+
+<!-- varies: failed in -->
 
 ```text
-..
-2 passed in 0.30ms
+..F
+
+FAIL words on two lines (words_test.sl:14)
+  words_test.sl:15: assert= failed
+      "one\ntwo" count-words 2 assert=
+      expected: 2
+        actual: 1
+
+2 passed, 1 failed in 3.28ms
 ```
 
-Each test prints a character, in the order of the file: `.` passed, `F` failed, `s` skipped, `x`
-failed as expected (`@xfail`), `X` passed although marked `@xfail`, `t` is still to
-do (`@todo`). A summary line follows, with the run's time (`--no-timing` leaves it
-out) and, when properties ran, the seed of their inputs. The program exits with
-status 1 when a test failed or passed against its `@xfail`, with 0 otherwise, and
-with 2 for a mistake on the command line.
+- A test is a name and code. The file has no `main`: `test.sl` gives it one that runs the
+  tests.
+- `assert=` takes the value you got and then the value you expect.
+- The first line has a character for each test, `.` or `F`. The report shows the check that
+  failed, with its line. The program ends with status 1.
 
-## Checks and their messages
+A line break is not a space, so the two lines are one word. Compare with `32 <=` instead of
+`32 ==`: then every control character ends a word too.
 
-A check takes the actual value first and the expected value second. A failed check
-does not stop the test. The test records the failure and goes on, and it fails at
-the end. Each message names the file and line and shows the line's source:
-
-```l2
-import stdlib.sl
-import test.sl
-
-test "a sum"
-    2 2 + 5 assert=
-end
-
-test "a greeting"
-    "hello warld" "hello world" assert-str=
-end
+```bash
+sed -i 's/32 ==/32 <=/' words.sl
+l2 run words_test.sl
 ```
+
+<!-- varies: passed in -->
 
 ```text
-FAIL a sum (sum_test.sl:4)
-  sum_test.sl:5: assert= failed
-      2 2 + 5 assert=
-      expected: 5
-        actual: 4
-
-FAIL a greeting (sum_test.sl:8)
-  sum_test.sl:9: assert-str= failed
-      "hello warld" "hello world" assert-str=
-      expected: "hello world"
-        actual: "hello warld"
-                        ^ at byte 7
-
-0 passed, 2 failed in 0.30ms
+...
+3 passed in 2.85ms
 ```
 
-When both strings span several lines, the message is a line diff instead of a caret.
-The checks are:
+Each test runs in a process of its own, and several run at once. A test that crashes, calls
+`exit` or never ends (60 seconds are the limit) fails, and the others go on. So one test
+cannot use what another has left in memory.
+
+## Checks
 
 | Check | Passes when |
 |---|---|
-| `a b assert=`, `assert!=`, `assert<`, `assert<=`, `assert>`, `assert>=` | the integers compare so |
-| `flag assert-true`, `flag assert-false` | the flag is nonzero / zero |
-| `x lo hi assert-in-range` | lo <= x <= hi |
-| `s1 s2 assert-str=`, `assert-str!=` | the strings are equal / differ |
-| `text part assert-contains`, `assert-not-contains` | part occurs / does not occur in text |
-| `s prefix assert-starts-with`, `s suffix assert-ends-with` | the string starts / ends so |
-| `s pattern assert-match` | the regular expression (`regex.sl`, Python's syntax) matches somewhere |
-| `a b len assert-mem=` | len bytes are the same |
-| `x y eps assert-float~` | the doubles are within eps |
+| `a b assert=`, also `assert!=` `assert<` `assert<=` `assert>` `assert>=` | the numbers compare so |
+| `flag assert-true`, `flag assert-false` | the flag is not 0, is 0 |
+| `x low high assert-in-range` | x is from low to high |
+| `s1 s2 assert-str=`, `assert-str!=` | the strings are equal, or not |
+| `text part assert-contains`, `assert-not-contains` | the part is in the text, or not |
+| `text part assert-starts-with`, `assert-ends-with` | the text starts, or ends, with it |
+| `text pattern assert-match` | the regular expression fits somewhere |
+| `x y eps assert-float~` | the floats differ by no more than eps |
 
-`x y eps assert-float~` also passes for two equal values, so `inf` matches `inf`.
+A check that fails does not end the test, so one run shows all that is wrong.
+`"why" fail-test` fails the test and ends it, and `"why" skip-test` ends it as skipped.
 
-`"why" fail-test` fails the test and ends it. `"why" skip-test` ends it as skipped,
-unless a check failed before it: then the test fails, with the reason added to the
-message. `abort-test` ends it, and `test-failed?` tells whether a check has failed
-so far.
-
-## Output, exits and crashes
-
-Code that writes or ends the process goes in parentheses after the check:
+Some checks run code, in parentheses after them. Use these for code that prints, ends the
+program or crashes:
 
 ```l2
 import stdlib.sl
 import test.sl
 
 word greet "hello" puts end
-word warn "careful" eputs end
-word fatal "fatal error" eputs 3 exit end
+word give-up "fatal error" eputs 3 exit end
 
-test "greets and warns"
+test "prints"
     "hello\n" assert-stdout ( greet )
-    "careful\n" assert-stderr ( warn )
+    "fatal error\n" assert-stderr ( 3 assert-exits ( give-up ) )
 end
 
-test "fails loudly"
-    3 assert-exits ( fatal )
-    assert-raises ( 0 @ drop )                  # a crash counts
+test "crashes"
+    assert-raises ( 0 @ drop )
 end
 
-test "captures what it wrote"
-    capture-stdout ( greet ) "hell" assert-starts-with
-end
-```
-
-`assert-raises`, `assert-exits` and `assert-signal` run their code in a child
-process, on a copy of the stack, so the test itself goes on. `fail-test`,
-`abort-test` or `skip-test` in that code ends the child, not the test (after
-`fail-test` its status is 1, and its message is on the child's stderr, which the
-failure report shows). `capture-stdout` and `capture-stderr` push what the code
-wrote, as a new string. Free it with `str_free` when that matters. When the test
-ends inside the captured code, the output goes back where it went before.
-
-Outside these checks, a test fails when it:
-
-- crashes;
-- calls `exit`;
-- runs past its time limit (60 s by default, `@timeout MS` for one test, `--timeout`
-  for all; 0 is no limit);
-- leaves the data stack or the return stack other than it found them, or takes
-  values from the data stack that it was not given.
-
-The message tells which of these happened, for example:
-
-```text
-FAIL takes (t.sl:13)
-  t.sl:13: the test took 2 values from the data stack that it was not given
-```
-
-## Suites and fixtures
-
-`suite "NAME"` groups the tests after it, up to the next `suite` or `end-suite`. Their
-names become `NAME/TEST`. A suite can have fixtures:
-
-```l2
-import stdlib.sl
-import test.sl
-
-suite "buffers"
-
-before-each 64 strbuf_new end           # the test gets the buffer...
-after-each strbuf_free end              # ...and leaves it for after-each
-
-test "appends"
-    dup "ab" strbuf_append strbuf_str "ab" assert-str=
-end
-
-test "starts empty"
-    dup strbuf_len 0 assert=
-end
-
-end-suite
-```
-
-`before-each` runs before each test of the suite. What it leaves on the stack is
-there for the test, which must leave it for `after-each`. `before-all` and
-`after-all` run once, in the runner, before the suite's first test and after its
-last. The tests' processes inherit what `before-all` set up, such as a file, a
-directory or shared memory. A check in `before-all` or `after-all` that fails is
-reported as `FAIL a check of a before-all or after-all`, with its message, and
-fails the run.
-
-## Tables and properties
-
-`test-each` runs one body over rows of values. Each row becomes a test of its own,
-named after its values:
-
-```l2
-import stdlib.sl
-import test.sl
-
-test-each "doubles" ( 1 2 ) ( 2 4 ) ( -3 -6 )
-    swap 2 * assert=
-end
-
-test-each "lengths" ( "abc" 3 ) ( "" 0 )
-    rot drop assert=
-end
-```
-
-`property` runs its body on generated inputs, 100 cases by default (`@runs N`). When
-a case fails (a check, `fail-test`, or taking values it was not given), the runner
-shrinks the input to a small one that still fails, and reports it with the seed
-that reproduces the run (`--seed N`):
-
-```l2
-import stdlib.sl
-import test.sl
-
-property "addition commutes" ( -1000 1000 gen-int ) ( -1000 1000 gen-int )
-    2dup + -rot swap + assert=
-end
-
-property "short strings stay short" ( 0 8 gen-string )
-    nip 8 assert<=
-end
-```
-
-The generators are `lo hi gen-int`, `gen-bool`, `gen-char` (printable ASCII) and
-`min max gen-string` (an address and a length). A failure looks like this:
-
-```text
-FAIL small (props.sl:16)
-  props.sl:16: property falsified after 2 of 100 cases (seed 3, shrunk in 3 steps)
-      input: 51
-  props.sl:17: too big
-```
-
-for `property "small" ( 0 100 gen-int ) dup 50 > if "too big" fail-test end drop end`:
-the first failing input was shrunk to 51, the smallest that still fails.
-
-## A worked example
-
-A word that counts the words of a text, and its tests. The rows of `test-each`
-cover the cases you think of; the property checks a rule over inputs you did not
-think of:
-
-```l2
-import stdlib.sl
-import test.sl
-
-# count-words [*, addr | len] -> [* | n]
-# The words of a text: runs of bytes other than spaces.
-word count-words
-  with a n in
-    0 0                                    # count, inside-a-word flag
-    0 while dup n @ < do                   # count in i
-      a @ over + c@ 32 == if
-        nip 0 swap                         # a space: outside a word
-      else
-        over not if rot 1 + -rot end       # a word starts here
-        nip 1 swap
-      end
-      1 +
+test "part of the output"
+    capture-stdout ( greet ) let out:str in
+        out "ell" assert-contains
+        out str_free
     end
-    2drop
-  end
 end
+```
 
-suite "count-words"
+A test also fails when it leaves something on the stack, or takes what is not its own.
 
-test-each "counts" ( "" 0 ) ( "one" 1 ) ( "two words" 2 ) ( "  padded  " 1 )
-    >r count-words r> assert=
+## Many cases
+
+`test-each` runs the same code for rows of values. Each row is a test of its own:
+
+<!-- file: rows_test.sl -->
+
+```l2
+import stdlib.sl
+import test.sl
+
+test-each "length" ( "" 0 ) ( "abc" 3 ) ( "a b" 3 )
+    let text:str n in text.len n assert= end
 end
-
-test "counts words across lines"
-    "one\ntwo" count-words 2 assert=
-end
-
-property "at most one word per two bytes" ( 0 40 gen-string )
-    dup 1 + 2 / >r count-words r> assert<=
-end
-
-end-suite
 ```
 
 ```bash
-selfhost/l2s wc_test.sl -o wc_test && ./wc_test --no-timing
+l2 run rows_test.sl -v --no-timing
 ```
 
 ```text
-....F.
+PASS  length ("" 0)
+PASS  length ("abc" 3)
+PASS  length ("a b" 3)
 
-FAIL count-words/counts words across lines (wc_test.sl:28)
-  wc_test.sl:29: assert= failed
-      "one\ntwo" count-words 2 assert=
+3 passed
+```
+
+`property` makes the values itself. You write a rule that must hold for *every* input, and
+it tries 100 of them. This rule for a word `middle` is wrong for one kind of input:
+
+<!-- file: middle_test.sl -->
+
+```l2
+import stdlib.sl
+import test.sl
+
+#middle [*, a:int | b:int] -> [* | c:int]
+# The number half way from a to b.
+word middle let a b in b a - 2 / a + end end
+
+property "the middle does not depend on the order" ( 0 100 gen-int ) ( 0 100 gen-int )
+    let a b in a b middle b a middle assert= end
+end
+```
+
+```bash
+l2 run middle_test.sl --seed 3 --no-timing
+```
+
+```text
+F
+
+FAIL the middle does not depend on the order (middle_test.sl:8)
+  middle_test.sl:8: property falsified after 2 of 100 cases (seed 3, shrunk in 7 steps)
+      input: 0, 3
+  middle_test.sl:9: assert= failed
+      let a b in a b middle b a middle assert=
       expected: 2
         actual: 1
 
-5 passed, 1 failed (seed 1573835005)
+0 passed, 1 failed (seed 3)
 ```
 
-- Each row is pushed before the body runs: `"two words" 2` is the string's address
-  and length, then the expected count. The body moves the expected value away
-  (`>r`), counts, and compares; `-v` names the rows, as
-  `count-words/counts ("two words" 2)`.
-- The newline is not a space, so "one\ntwo" is one word. Changing `32 ==` to
-  `32 <=` (a space or a control byte ends a word) makes every test pass:
+When an input fails, the runner tries smaller ones, and reports a small one that still fails.
+Here the reason is easy to see: half of 3 is no whole number, and the result is always
+rounded towards the first number. `--seed` gives the same inputs again; without it they are
+new in each run, and the report names the seed.
+The other generators are `gen-bool`, `gen-char` and `min max gen-string`.
 
-  ```text
-  ......
-  6 passed (seed 550091913)
-  ```
+## Preparing and cleaning up
 
-- `./wc_test 'count-words/counts*'` runs only the rows and the test whose names
-  start so, and `--seed N` repeats the property's inputs of an earlier run.
+A `suite` groups the tests after it. `before-each` runs before each of them, and what it
+leaves on the stack is there for the test. `after-each` takes it back:
 
-## Marking tests
+```l2
+import stdlib.sl
+import test.sl
 
-Write a modifier before `test`, `test-each` or `property`:
+suite "string buffers"
+
+before-each 64 strbuf_new end
+after-each strbuf_free end
+
+test "is empty at first"
+    dup strbuf_len 0 assert=
+end
+
+test "grows"
+    let sb in
+        sb "ab" strbuf_append strbuf_str "ab" assert-str=
+        sb
+    end
+end
+
+end-suite
+```
+
+`before-all` and `after-all` run once for the suite, for a file or a directory that all the
+tests read.
+
+## Marks
+
+Write a mark before `test`, `test-each` or `property`:
 
 ```l2
 import stdlib.sl
@@ -324,193 +252,126 @@ import test.sl
 @skip "needs the network"
 test "fetches a page" 1 1 assert= end
 
-@xfail "the parser does not handle this yet"
+@xfail "nested comments do not work yet"
 test "parses nested comments" 1 2 assert= end
-
-@todo "the progress bar is not drawn yet"
-test "reports progress" 0 assert-true end
 
 @timeout 500
 test "is fast" 1 1 assert= end
 ```
 
-| Modifier | Effect |
+| Mark | Meaning |
 |---|---|
-| `@skip` | the test does not run |
-| `@xfail` | the test is expected to fail; if it passes, it is reported as XPASS |
-| `@todo` | the test is not finished: it runs, and a failure is reported as TODO without failing the run |
-| `@only` | in a file with any `@only` tests, only those run |
-| `@timeout MS` | a time limit for this test (0: none) |
-| `@runs N` | the number of cases for a property |
+| `@skip "WHY"` | do not run it |
+| `@xfail "WHY"` | it has to fail; the run fails when it passes |
+| `@todo "WHY"` | it may fail |
+| `@only` | run only the tests with this mark |
+| `@timeout MS` | another time limit |
+| `@runs N` | try N inputs, for a property |
 
-## Running and reporting
-
-The program takes options and name patterns. A pattern is a glob or a part of the
-name. An option's value follows it, as the next argument or after an `=`
-(`--seed 7`, `--seed=7`). `--help` lists all the options:
+## Running
 
 ```bash
-./tests                          # everything, a process each, as many at once as CPUs
-./tests -j 1 -v 'buffers/*'      # one at a time, a line each, one suite
-./tests -x                       # stop starting tests after the first failure
-./tests --list                   # the names, without running them
-./tests --format tap             # or json, junit; -o FILE writes the report to a file
-./tests --no-fork                # in this process (for a debugger; a crash ends the run)
-./tests --slowest=10 --show-output   # the ten slowest; what passing tests wrote
-L2TEST_OPTS="-q --seed 7" ./tests
+l2s words_test.sl -o words_test
+./words_test -v 'two*'
+./words_test --list
 ```
 
-With `--no-fork` the tests run one after the other in the runner's own process,
-with no time limits; a test that takes values it was not given still fails on its
-own, without taking the runner's.
+<!-- varies: ms | [info] -->
 
-Options in `L2TEST_OPTS` come before the command line's, which suits CI. An option
-with a `/` after its dashes is commented out: `L2TEST_OPTS="-v --/seed 7"` runs
-without the seed (the value goes with the option). The human
-report is colored on a terminal and plain when `NO_COLOR` is set or the output is not
-a terminal. The TAP, JSON and JUnit reports hold the same results and messages for
-other tools.
+```text
+[info] built words_test
+PASS  two words  (4.93ms)
 
-A program with its own `main` calls `run-tests`. It runs the tests with the
-program's command line and leaves the exit status:
+1 passed in 5.00ms
+no words
+two words
+words on two lines
+```
+
+- A name, or a pattern with `*`, picks tests. `-x` stops at the first failure.
+- `--format junit` (or `tap`, `json`) writes a report for other tools, `-o FILE` into a file.
+- `--no-fork` runs the tests in one process, for a debugger.
+- A file with a `main` of its own calls `run-tests` in it, which leaves the exit status.
+- `--help` lists the other options. `L2TEST_OPTS` holds options for every run.
+
+## Tests next to the code
+
+You can also keep a test beside the word that it checks. Write it as a word, with `test`
+after its `end`:
+
+<!-- file: app.sl -->
 
 ```l2
 import stdlib.sl
 import test.sl
 
-test "works" 1 1 assert= end
-
-word main
-    "setting up" puts
-    run-tests
-end
-```
-
-The tests also run under `--ct-run-main` and `--script`, where the compiler runs
-`main` itself (`--ct-argv ARG` passes the runner its options).
-
-## Tests in the program itself
-
-A program with a `main` of its own can hold its tests beside the words they check:
-write them as words, with `test` after the `end`.
-
-```l2
-import stdlib.sl
-import test.sl
-
-#double [* | x] -> [* | y]
+#double [* | x:int] -> [* | y:int]
 word double 2 * end
 
 word doubles
-  4 double 8 assert=
-  0 double 0 assert=
+    4 double 8 assert=
+    0 double 0 assert=
 end test
 
 word main 21 double puti cr 0 end
 ```
 
-```output
-42
+```bash
+l2 run app.sl
+l2s -p test app.sl --run
 ```
 
-A plain build leaves these words out, as nothing calls them. `l2s -p test app.sl --run`
-loads the plugin `test`, which makes a program that runs them instead of `main`; the
-runner's options go after `--` (`-- --format tap`).
-
-## Tests that drive the compiler
-
-The suites in `tools/l2tests` test the compilers themselves (every check of the
-compilers from the outside is one of them). `tools/l2tests/support.sl` gives them
-a few words:
-
-- `l2s` (`l2s-in` to run in a given directory)
-  makes a command running the compiler under test (`selfhost/l2s`, or what `L2C`
-  names), and `cmd_arg` and `args` add its arguments.
-- `run` runs the command. `code`, `out` and `err` then give its exit code, stdout
-  and stderr, and `out+err` both.
-- `write-scratch` writes a file into the test's own scratch directory and gives
-  its path, `read-scratch` reads one back, and `scratch` and `scratch-path` name
-  that directory and paths in it. `root` and `root-path` name the repository and
-  paths in it.
-- `golden` compares a text with the one recorded in `tools/goldens/NAME.json`
-  (`L2_UPDATE_GOLDENS=1` records it instead).
-
-The commands run with `NO_COLOR=1`. A test looks like this:
+<!-- varies: passed in -->
 
 ```text
-test "compiles"
-    "prog.sl" "import stdlib.sl\nword main 0 end\n" write-scratch
-    with p pn in
-        l2s p @ pn @ cmd_arg "--no-artifact" cmd_arg run
+42
+[info] built a.out
+.
+1 passed in 5.88ms
+```
+
+The normal program does not contain the tests. `-p test` builds one that runs them instead
+of `main`.
+
+`l2 test` is another way: it runs each program in the directory `tests/` of a project and
+compares what it prints with the file `NAME.expected`.
+
+## Exercises
+
+1. Write a property for `count-words`: a text of n characters has at most (n + 1) / 2 words.
+2. `middle` can overflow when a and b are far apart. Write a test that shows it.
+
+### Solutions
+
+```l2
+import stdlib.sl
+import test.sl
+
+#count-words [* | text:str] -> [* | n:int]
+word count-words
+    0 0 let text:str n inside in
+        text.len for i in
+            text.ptr i + c@ 32 <= if 0 inside!
+            elif inside not if n 1 + n! 1 inside! end
+        end
+        n
     end
-    code 0 assert=
-    err "error" assert-not-contains
+end
+
+word middle let a b in b a - 2 / a + end end
+
+property "at most a word for every two characters" ( 0 40 gen-string )
+    let text:str in text count-words text.len 1 + 2 / assert<= end
+end
+
+@xfail "b - a does not fit into 64 bits"
+test "the middle of two numbers far apart"
+    -9000000000000000000 9000000000000000000 middle 0 assert=
 end
 ```
 
-`support.sl` defines `main`: it runs the tests, then removes the scratch
-directories.
-
-`tools/l2tests/run.sh` builds every suite with `selfhost/l2s` (or the compiler `L2C`
-names, which the suites then test too) and runs it from the repository's root:
-
-```bash
-tools/l2tests/run.sh                                  # every suite
-tools/l2tests/run.sh tools/l2tests/test_lints.sl -- -v 'explain*'
-```
-
-`./build.sh matrix` (`tools/matrix.sl`) runs each suite as a row of the matrix. A suite of this kind
-starts processes, so its time goes to the compilers it runs. Its tests run at once,
-and a long loop split over a few rows of `test-each` runs at once too.
-
-## The corpus runner
-
-`tools/l2test.sl` runs the corpus under `tests/`, the examples and the
-documentation's examples, with each case in a process of its own and several at
-once (it replaced `test.py`, the runner in Python):
-
-```bash
-selfhost/l2s tools/l2test.sl -o build/l2test
-build/l2test --compiler selfhost/l2s --build-dir build/matrix/mine
-build/l2test --compiler selfhost/l2s -j 8 general/ 'ct/*'
-build/l2test --compiler selfhost/l2s --ct-run-main -x
-build/l2test --compiler selfhost/l2s --durations 10     # the ten slowest cases
-```
-
-`build/l2test --help` lists its options, which were `test.py`'s; without `--compiler`
-it tests `$L2C`, else `selfhost/l2s`. `tools/l2tests/run.sh tools/l2test.sl -- ARGS`
-builds it and runs it with ARGS (`./build.sh test` does that with `--compiler
-selfhost/l2s`).
-
-It differed from `test.py` in these ways:
-
-- A failure's diff is its own line diff, not difflib's.
-- Regular expressions go through `regex.sl`. The corpus's expressions are in the
-  syntax both read.
-- A library named in `requires` is looked for as a file: `libNAME.a` or `.so`
-  in `tools/vendor`, or the system's library directories; a case whose library is missing is skipped.
-- The summary ends with the run's time.
-- A program's output is read until the program ends, not until every process that
-  inherited its output closes it.
-
-## Common mistakes
-
-- Writing the expected value first: `5 x assert=` reports `expected: x, actual:
-  5`. The actual value goes first.
-- Leaving a value on the stack, or taking one more than the test was given: the
-  test fails even when every check passed. A fixture's values are the test's to
-  leave for `after-each`, not to drop.
-- Calling `exit`, or code that exits, outside `assert-exits`: the test fails with
-  the exit status instead of checking it.
-- Expecting `skip-test` to hide a failure: after a failed check it fails the test.
-- Relying on the order of tests or on state one test leaves for another: each test
-  runs in a process of its own, several at once, so nothing a test changes in
-  memory reaches the next. Shared setup goes in `before-all` or `before-each`.
-- Debugging with `--no-fork` and forgetting that a crash then ends the whole run.
-
 ## Next steps
 
-- [macros.md](macros.md) and [ct_dsl.md](ct_dsl.md) show how declarations such as
-  `test` and `property` are built from compile-time code.
-- `stdlib/test.sl`'s header lists every declaration, modifier, check and option in
-  one place.
+- [Finding bugs](debugging.md): when a test fails and you do not see why.
+- `l2 docs path:test.sl` lists all checks and declarations.
+- [CONTRIBUTING.md](../../CONTRIBUTING.md) tells how L2 itself is tested.

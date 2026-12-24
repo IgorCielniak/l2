@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib/metaprogram.sl: `compiler-loop NAME` runs a compile-only word beside the compile, which takes the `program.*` events with `compiler-next-message` in one loop. `ct-event-current` gives the event whose handler runs; the events after the parse say whether they are the `last` of the compile.
 - l2lsp: completion, hover ("made by `mk` at FILE:LINE") and definition know the words compile-time code makes, from the last compile that got through its checks.
 - l2s: handlers of the `program.*` events can read the program: `ct-program-defs`, `ct-program-types`, `ct-program-imports`, `ct-program-files`, `ct-def-callees`, `ct-def-callers`, `ct-def-reached?`, `ct-def-own?`; `--emit-model FILE` writes it as JSON, with what made each definition that compile-time code, a struct or a macro made. The macros nothing expanded stay for these handlers.
 - `--emit-effects` (and `l2 effects`) finds the cells a word takes when it calls an `:asm` word whose code does not tell them: by that word's effect comment (`halloc` and its callers had too few).

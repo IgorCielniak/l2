@@ -79,8 +79,10 @@
 # of it is left out.
 
 # (a with block's frame is on the return stack: compile-time code's
-# recursion, to --ct-max-depth's 1000 calls, takes more than 64 KiB of it)
-flags "--rstack-size 4194304"
+# recursion, to --ct-max-depth's 1000 calls, takes more than 64 KiB of it;
+# INL_MAX inline words in one another take 2.8 MB of it, and 80 KB of the
+# data stack)
+flags "--rstack-size 4194304 --stack-size 1048576"
 
 # Built with -D L2S_FULL_EVAL, l2s carries its own word table (every word
 # kept): compile-time code calls its words as l2s.NAME and compiles text
@@ -12244,12 +12246,14 @@ end
 global inl-on       # an inline word's body is read in place of its call
 global inl-end      # the label past the copy its ret goes to (0: no ret read yet)
 global inl-wd       # the with frames open around the copy
+global inl-dep      # how many copies are open, one in the other
+const INL_MAX 10000 # the most
 
 #li-reset [*] -> [*]
 # Nothing open (the parse starts again after an error).
 word li-reset
     li-n 0 ! li-floor 0 ! li-dflr 0 ! li-svn 0 ! li-nlab 0 ! li-lflr 0 ! li-rd 0 ! li-unk 0 !
-    li-dead 0 ! li-used 0 ! li-kept 0 ! inl-on 0 ! cli-n 0 ! cli-floor 0 ! cli-kept 0 !
+    li-dead 0 ! li-used 0 ! li-kept 0 ! inl-on 0 ! inl-dep 0 ! cli-n 0 ! cli-floor 0 ! cli-kept 0 !
 end
 
 #li-enter [*] -> [*]
@@ -13956,7 +13960,14 @@ word expand-inline-read
         rw-off @ lab-x @ lab-n @ lab-floor @
         # (its tokens are not the input's: l2c copies the word's ops)
         tok-count @
-        with cix oc oe ol of ob ofl omf ocb orw olx oln olf otc in
+        # (all in the frame: a cell more on the data stack for each copy open
+        # is one that a long chain of inline words has no room for)
+        li-floor @ inl-on @ inl-end @ inl-wd @
+        with cix oc oe ol of ob ofl omf ocb orw olx oln olf otc olif oion oie oiw in
+            inl-dep inl-dep @ 1 + !
+            inl-dep @ INL_MAX > if
+                "[emission-inline-invalid] inline words use one another more than 10000 deep: make one of them a plain word" fail-tok
+            end
             e @ 104 + @ dup if rw-for-record else drop end
             lab-x new-label 1 + ! lab-floor lab-n @ !
             mfloor mdepth @ !
@@ -13968,13 +13979,12 @@ word expand-inline-read
             src-end cur @ pool >= cur @ pool-free @ < and if pool-free @ else file @ 32 + @ end !
             brk -1 !
             floor nlocals @ !
-            li-floor @ li-floor li-n @ !
-            inl-on @ inl-end @ inl-wd @
+            li-floor li-n @ !
             inl-on 1 ! inl-end 0 ! inl-wd wdepth @ !
             -1 0 0 block-body expect-end
             inl-end @ if inl-end @ def-label end
-            inl-wd swap ! inl-end swap ! inl-on swap !
-            li-floor swap !
+            inl-wd oiw @ ! inl-end oie @ ! inl-on oion @ ! li-floor olif @ !
+            inl-dep inl-dep @ 1 - !
             cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! brk ob @ ! floor ofl @ ! mfloor omf @ !
             e @ lab-check
             ctl-base ocb @ ! rw-off orw @ !

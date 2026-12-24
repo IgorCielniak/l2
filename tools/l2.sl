@@ -83,7 +83,7 @@ word fail eputs 1 exit end
 
 #set-root [*] -> [*]
 word set-root
-    "/proc/self/exe" realpath drop path_dir
+    "/proc/self/exe" realpath ignore path_dir
     2dup "stdlib" path_join is_dir? not if path_dir end
     str_copy g_rootn! g_root!
 end
@@ -624,7 +624,7 @@ word sync-dep
             ln upd not and if la ln str_copy 1 else pa @ pn @ ra rn ref-commit end
             not if
                 # (a clone made for a REF it lacks goes again)
-                2drop fresh @ if pa @ pn @ rm_tree drop end
+                2drop fresh @ if pa @ pn @ rm_tree ignore end
                 "l2: " na nn str_cat ": no " str_cat
                 rn if "'" ra rn str_cat "'" str_cat else "default branch" str_copy end str_cat
                 " in " str_cat ua un str_cat fail
@@ -811,7 +811,7 @@ word cmd-add
                 end
                 # (cloned first: a URL or REF that does not work changes nothing)
                 pa pn path_dir na nn ua un ra rn 0 0 0 sync-dep str_free
-                pa pn file_read drop
+                pa pn file_read ignore
                 let ta tn in
                     # (the include path set before the first import: a flags
                     # pragma counts from where it is)
@@ -844,7 +844,7 @@ word cmd-add
                         end
                         str_free
                     else
-                        2drop ga gn "deps/\n" file_write drop
+                        2drop ga gn "deps/\n" file_write ignore
                     end
                 end
                 pa pn 0 strlist_new sync-deps drop
@@ -864,7 +864,7 @@ word cmd-remove
     project-or-fail
     let na nn pa pn in
         pa pn dep-lines na nn triple-find 0 < if "l2 remove: no dependency named " na nn str_cat fail end
-        pa pn file_read drop
+        pa pn file_read ignore
         let ta tn in
             ta tn lines tn strbuf_new
             let ls sb in
@@ -895,7 +895,7 @@ word cmd-remove
                     dl @ 0 < if dl 0 ! end
                     dl @ if dl @ dl_len else 0 end upto
                         dl @ swap dl_name
-                        2dup locks -rot triple-find 0 < if ea en 2swap path_join rm_tree drop else 2drop end
+                        2dup locks -rot triple-find 0 < if ea en 2swap path_join rm_tree ignore else 2drop end
                     end
                     dl @ if dl @ dl_free end
                 end
@@ -1076,7 +1076,7 @@ word run-test
             pa pn 3 - ".expected" str_cat
             let xa xn in
                 xa xn is_file? if
-                    xa xn file_read drop oa on streq not if
+                    xa xn file_read ignore oa on streq not if
                         "FAIL " pa pn str_cat " (output differs from " str_cat xa xn path_base str_cat ")" str_cat
                         puts 1 ret
                     end

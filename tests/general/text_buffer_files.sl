@@ -9,12 +9,12 @@ import regex.sl
 import libs/text.sl
 
 word main
-    "tbtest" mkdtemp drop
+    "tbtest" mkdtemp ignore
     let d dn in
         d dn "a.txt" path_join
         let p pn in
-            p pn "one\ntwo\nthree\n" file_write drop
-            p pn 416 chmod drop
+            p pn "one\ntwo\nthree\n" file_write ignore
+            p pn 416 chmod ignore
             p pn tb_open
             let tb res in
                 res puti " " write_buf tb tb_line_count puti " " write_buf
@@ -25,9 +25,9 @@ word main
                 tb tb_save puti " " write_buf
                 tb tb_modified? puti " " write_buf
                 p pn file_mode 511 band puti cr
-                p pn file_read drop 2dup write_buf str_free
+                p pn file_read ignore 2dup write_buf str_free
                 tb tb_changed_on_disk? puti " " write_buf
-                p pn "changed elsewhere, longer\n" file_write drop
+                p pn "changed elsewhere, longer\n" file_write ignore
                 tb tb_changed_on_disk? puti cr
                 # searching
                 tb 0 "three" tb_find puti " " write_buf

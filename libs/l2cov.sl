@@ -388,7 +388,7 @@ word __lc_stdlib
     "L2_ROOT" getenv if
         "stdlib" path_join
     else
-        2drop "/proc/self/exe" realpath drop path_dir path_dir "stdlib" path_join
+        2drop "/proc/self/exe" realpath ignore path_dir path_dir "stdlib" path_join
     end
     2dup realpath 0 == if 2swap 2drop else 2drop end
 end
@@ -433,7 +433,7 @@ word l2cov_run
         pos @ 0 strlist_get
         pos @ strlist_len 1 > if pos @ 1 strlist_get else "l2cov.out" end
         __lc_load not if
-            1 __lc_out @ strbuf_data __lc_out @ strbuf_len write_all drop 1 ret
+            1 __lc_out @ strbuf_data __lc_out @ strbuf_len write_all ignore 1 ret
         end
         __lc_index
         on @ 0 >= if
@@ -457,7 +457,7 @@ word l2cov_run
                 " lines (" __lc_append ran @ total @ __lc_percent "%)" __lc_put
             end
         end
-        1 __lc_out @ strbuf_data __lc_out @ strbuf_len write_all drop
+        1 __lc_out @ strbuf_data __lc_out @ strbuf_len write_all ignore
         0
     end
 end

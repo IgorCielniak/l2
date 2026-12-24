@@ -229,6 +229,7 @@ end
 | `inline word NAME ... end` | every call gets a copy of the body; the word itself is emitted only when its address is taken (`&NAME`) or it is `main` (a recursive inline word is an error) |
 | `preserve word ...`, `inline preserve word ...`, `preserve :asm ...` | the word is emitted even when nothing calls it (for `&NAME`, `--word-table`, C callers) |
 | `word ... end noinline` | the word is never inlined automatically (see the README's optimization levels) |
+| `word ... end must-use`, `:asm ... ; must-use` | its result must be used: `-W must-use` warns where a drop (`drop`, `2drop`) right after a call throws it away, and `--check` makes that an error; `ignore` drops it on purpose (the stdlib's I/O, file, network and process words returning a negative errno are marked so) |
 | `word ... end noreturn`, `:asm ... ; noreturn` | a call of the word ends its path: the stack effect check, `--check-rstack` and the `unreachable` lint go no further (the stdlib's `exit`, `die`, `abort` and `abort_msg` are marked so) |
 | `word ... end returns-twice`, `:asm ... ; returns-twice` | a call of the word may be gone on from again later, with the registers put back (as C's `setjmp`: core's `get_addr`, except.sl's `try`); `-O3` compiles a word calling it with its stacks in memory across the call, or as `-O2` does when the code after the call reads a value made before it or the call is inside a `with` block |
 | `word ... end immediate` | the word runs when the parser meets it, inside a definition or at the top level, instead of being compiled into the caller |
@@ -1177,7 +1178,7 @@ What the handler can do with the handle:
 | `ct-def-place` | where it is: a source origin (`source-origin-start-line`, ...) |
 | `ct-def-tokens` | a word's body (a Syntax value without `word NAME` and `end`); nil for `:asm` |
 | `ct-def-effect` | `[* \| h] -> [*, in \| out]`: its stack effect's counts, nil nil when it has none |
-| `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `immediate`, `compile-only`, `runtime-only`) is set |
+| `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `immediate`, `compile-only`, `runtime-only`) is set |
 | `ct-def-set-flag` | `[*, h, flag \| on] -> [*]`: sets or clears a flag |
 | `ct-def-set-priority`, `ct-def-rename` | `[*, h \| n]`, `[*, h \| name]` |
 | `ct-def-set-effect` | `[*, h, in \| out] -> [*]`: the effect the stack check takes for it |
@@ -1266,7 +1267,7 @@ read before one.
 
 `import modifiers_builtin.sl` (imported by nothing else) makes the built-in
 modifiers (`inline`, `preserve`, `priority`, `noinline`, `noreturn`,
-`returns-twice`, `immediate`, `compile-only`, `runtime-only`, `runtime`) ones
+`returns-twice`, `must-use`, `immediate`, `compile-only`, `runtime-only`, `runtime`) ones
 written with the API, as `control.sl` writes `if` and the loops: a program builds
 to the same code with the same messages either way
 (`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so).
@@ -1718,6 +1719,7 @@ These are the words of `stdlib/core.sl`, `mem.sl` and `io.sl`, which
 |---|---|
 | `dup` | `[* \| x] -> [*, x \| x]` |
 | `drop` | `[* \| x] -> [*]` |
+| `ignore` | `[* \| x] -> [*]`: `drop`, for a must-use result dropped on purpose |
 | `swap` | `[*, a \| b] -> [*, b \| a]` |
 | `over` | `[*, a \| b] -> [*, a, b \| a]` |
 | `rot` | `[*, a, b \| c] -> [*, b, c \| a]` |

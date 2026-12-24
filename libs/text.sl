@@ -1425,10 +1425,10 @@ word tb_save
                 ?ret
                 drop
                 mode 0 >= if
-                    p pn mode 4095 band chmod drop
+                    p pn mode 4095 band chmod ignore
                     p pn 0 _fs_cpath dup 0 > if uid gid syscall.chown end drop
                 else
-                    p pn 420 chmod drop
+                    p pn 420 chmod ignore
                 end
                 tb __tb_stat
                 tb 120 + tb __tb_here !

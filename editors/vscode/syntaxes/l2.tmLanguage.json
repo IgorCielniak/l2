@@ -560,7 +560,7 @@
           }
         },
         {
-          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(immediate|compile\\-only|runtime|runtime\\-only|inline|preserve|noinline|noreturn)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(immediate|compile\\-only|runtime|runtime\\-only|inline|preserve|noinline|noreturn|must\\-use)(?![^\\s()\\[\\]{};,#\\\"'`])",
           "captures": {
             "1": {
               "name": "storage.modifier.l2"

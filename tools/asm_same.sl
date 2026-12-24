@@ -664,7 +664,7 @@ word start
                 la ln str_free
             end
             let fd in
-                fd 0 < if fd else i s fd spawn fd close drop end
+                fd 0 < if fd else i s fd spawn fd close ignore end
                 dup 0 < if b swap Build.code! i s ended ret end
                 b swap Build.pid!
                 g_live @ i 2 * s + da_push g_live!
@@ -770,7 +770,7 @@ word check-time
             let b in
                 b Build.late@ not now b Build.start@ - g_timeout @ 1000000000 * > and if
                     b 1 Build.late!
-                    b Build.pid@ SIGKILL kill drop
+                    b Build.pid@ SIGKILL kill ignore
                 end
             end
         end
@@ -780,9 +780,9 @@ end
 #stop-all [*] -> [*]
 # Interrupted: the builds killed, the run's directory removed, exit 130.
 word stop-all
-    g_live @ da_len upto g_live @ swap da_get k-build Build.pid@ SIGKILL kill drop end
-    begin -1 0 waitpid drop 0 <= if break end again
-    g_tmp @ g_tmpn @ rm_tree drop
+    g_live @ da_len upto g_live @ swap da_get k-build Build.pid@ SIGKILL kill ignore end
+    begin -1 0 waitpid ignore 0 <= if break end again
+    g_tmp @ g_tmpn @ rm_tree ignore
     "asm_same: interrupted" eputs 130 exit
 end
 
@@ -1238,7 +1238,7 @@ end
 word tidy
     let i in
         i prog Prog.result@ RES_DIFF == if ret end
-        2 upto i swap build-dir 2dup rm_tree drop str_free end
+        2 upto i swap build-dir 2dup rm_tree ignore str_free end
     end
 end
 
@@ -1301,7 +1301,7 @@ word copy-entry
         end
         ty @ DT_LNK == if f @ fn @ t @ tn @ copy-link ret end
         ty @ DT_DIR == if f @ fn @ t @ tn @ 0 copy-tree ret end
-        ty @ DT_REG == if f @ fn @ t @ tn @ copy_file drop end
+        ty @ DT_REG == if f @ fn @ t @ tn @ copy_file ignore end
     end
 end
 
@@ -1550,7 +1550,7 @@ word main
             set-builds
             "/dev/null" O_RDONLY O_CLOEXEC bor 0 open_file g_null!
             16 da_new g_live!
-            SIGINT on-stop.cb signal_handle drop SIGTERM on-stop.cb signal_handle drop
+            SIGINT on-stop.cb signal_handle ignore SIGTERM on-stop.cb signal_handle ignore
             build-order
             flush
             run-all
@@ -1559,14 +1559,14 @@ word main
             RES_DIFF count
             2 upto
                 let s in
-                    s side-build s side-root streq not if s side-build rm_tree drop end
+                    s side-build s side-root streq not if s side-build rm_tree ignore end
                 end
             end
             dup if
                 "the programs that differ are kept in " g_tmp @ g_tmpn @ str_cat
                 ": old/PATH/ and new/PATH/ (out.asm, and the compiler's output in *.log)" str_cat puts
             else
-                g_tmp @ g_tmpn @ rm_tree drop
+                g_tmp @ g_tmpn @ rm_tree ignore
             end
             0 != if 1 else 0 end
         end

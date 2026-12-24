@@ -245,10 +245,10 @@ word __lsp_send
         m json_free
         "Content-Length: " sb strbuf_len int>str str_cat "\r\n\r\n" str_cat
         let ha hn in
-            1 ha hn write_all drop
+            1 ha hn write_all ignore
             ha hn str_free
         end
-        1 sb strbuf_data sb strbuf_len write_all drop
+        1 sb strbuf_data sb strbuf_len write_all ignore
         sb strbuf_free
     end
 end

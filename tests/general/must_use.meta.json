@@ -1,0 +1,4 @@
+{
+  "description": "must-use: a drop of the result warns, ignore does not",
+  "compile_args": ["-W", "must-use"]
+}

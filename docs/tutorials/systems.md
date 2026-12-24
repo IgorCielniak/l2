@@ -149,7 +149,7 @@ word count-lines
         end
         2drop
         br @ br_free
-        fd @ syscall.close drop
+        fd @ syscall.close ignore
         n @
     end
 end
@@ -158,8 +158,8 @@ word main
     getpid "/tmp/l2-ls-demo-%d" sprintf
     with dir dlen in
         dir @ dlen @ "sub/deeper" path_join 2dup mkdir_p drop str_free
-        dir @ dlen @ "b.txt" path_join 2dup "one\ntwo\nthree\n" file_write drop
-        dir @ dlen @ "a.txt" path_join 2dup "x" file_write drop
+        dir @ dlen @ "b.txt" path_join 2dup "one\ntwo\nthree\n" file_write ignore
+        dir @ dlen @ "a.txt" path_join 2dup "x" file_write ignore
         dir @ dlen @ list
         2over count-lines "b.txt has %d lines\n" printf
         2dup count-lines "a.txt has %d lines\n" printf
@@ -594,10 +594,10 @@ word through
         cmd @ cmd_spawn_pipes
         with pid in_fd out_fd in
             pid @ 0 < if pid @ ret end
-            in_fd @ text @ tlen @ write_all drop
-            in_fd @ syscall.close drop          # end of input: sort can finish
+            in_fd @ text @ tlen @ write_all ignore
+            in_fd @ syscall.close ignore          # end of input: sort can finish
             out_fd @ buf @ 4096 read_all
-            out_fd @ syscall.close drop
+            out_fd @ syscall.close ignore
             pid @ wait_code "sort exited with %d\n" printf
         end
     end
@@ -657,7 +657,7 @@ word main
             m @ -1 pty_read_all
             2dup "\r" "" replace 2dup write_buf str_free str_free
             pid @ wait_code puti cr
-            m @ close drop
+            m @ close ignore
         end
         cmd @ cmd_free
     end
@@ -720,7 +720,7 @@ signal number in a global, and let the main loop act on it.
 
 System calls interrupted by a handled signal are restarted. A program that writes
 to a pipe whose reader has gone is killed by `SIGPIPE` unless it does
-`SIGPIPE signal_ignore drop`; the write then returns -32 (`EPIPE`). On a socket,
+`SIGPIPE signal_ignore ignore`; the write then returns -32 (`EPIPE`). On a socket,
 `net.sl`'s `sock_send` and `sock_sendto` ask the kernel for `EPIPE` instead of the
 signal, so a server is not killed by a client that hung up.
 
@@ -786,7 +786,7 @@ word client
     dup 0 < if "connect failed" puts 1 exit end
     64 alloc
     with fd buf in
-        fd @ "hello, server" write_all drop
+        fd @ "hello, server" write_all ignore
         fd @ buf @ 64 sock_recv
         "client got: " write_buf buf @ swap write_buf cr
         fd @ sock_close
@@ -804,7 +804,7 @@ word serve-one
         conn @ buf @ 64 sock_recv
         with n in
             "server got: " write_buf buf @ n @ write_buf cr
-            conn @ buf @ n @ to_upper! write_all drop
+            conn @ buf @ n @ to_upper! write_all ignore
         end
         conn @ sock_close
         buf @ 64 free
@@ -876,7 +876,7 @@ word main
         256 strbuf_new
         "GET " strbuf_append 3 arg strbuf_append " HTTP/1.0\r\nHost: " strbuf_append
         1 arg strbuf_append "\r\nConnection: close\r\n\r\n" strbuf_append
-        dup strbuf_str fd @ -rot write_all drop
+        dup strbuf_str fd @ -rot write_all ignore
         strbuf_free
         4096 alloc
         with buf in
@@ -1192,9 +1192,9 @@ import stdlib.sl
 #write-report [* | fd] -> [*]
 word write-report
     let fd in
-        defer fd syscall.close drop "log closed" puts end   # runs last
+        defer fd syscall.close ignore "log closed" puts end   # runs last
         defer "report done" puts end                         # runs first
-        fd "report\n" write_all drop
+        fd "report\n" write_all ignore
         "report written" puts
     end
 end
@@ -1423,7 +1423,7 @@ word scan-path
         failed 1 !
         ret
     end
-    dup >r -rot scan r> syscall.close drop
+    dup >r -rot scan r> syscall.close ignore
 end
 
 word main

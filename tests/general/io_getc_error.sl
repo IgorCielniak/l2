@@ -4,13 +4,13 @@ import ../../stdlib/stdlib.sl
 
 word main
     open_pipe let r w in
-        w "A" write_all drop
-        w close drop
+        w "A" write_all ignore
+        w close ignore
         r 0 syscall.dup2 drop
-        r close drop
+        r close ignore
         getc puti cr       # 65
         getc puti cr       # -1: the end
-        0 close drop
+        0 close ignore
         getc puti cr       # -9: EBADF
     end
     0

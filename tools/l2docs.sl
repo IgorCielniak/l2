@@ -132,7 +132,7 @@ word root-path root 2swap path_join end
 # else the working directory.
 word find-root
     "L2_ROOT" getenv if dup 0 > if ret end end 2drop
-    "/proc/self/exe" realpath drop path_dir
+    "/proc/self/exe" realpath ignore path_dir
     2dup "stdlib" path_join is_dir? if ret end
     path_dir
     2dup "stdlib" path_join is_dir? if ret end
@@ -3640,7 +3640,7 @@ end
 # when it is there, else the name, for the PATH: a new string.
 word tool-path
     let na nn in
-        "/proc/self/exe" realpath drop
+        "/proc/self/exe" realpath ignore
         let ea en in
             ea en path_dir na nn path_join
             ea en str_free
@@ -4252,7 +4252,7 @@ word main
                     let va vn in
                         a n "--root" streq if va vn str_copy g_rootn! g_root! i i @ 2 + ! continue end
                         a n "--path" streq if
-                            va vn realpath drop g_extra @ -rot strlist_push g_extra! i i @ 2 + ! continue
+                            va vn realpath ignore g_extra @ -rot strlist_push g_extra! i i @ 2 + ! continue
                         end
                         a n "--tab" streq if
                             va vn tab-named dup 0 < if "l2docs: unknown tab " va vn str_cat die end

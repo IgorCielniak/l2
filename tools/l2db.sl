@@ -180,8 +180,8 @@ end
 #kill-it [*] -> [*]
 word kill-it
     g_pid @ not if ret end
-    g_pid @ 9 kill drop
-    g_pid @ 0 waitpid 2drop
+    g_pid @ 9 kill ignore
+    g_pid @ 0 waitpid ignore drop
     0 g_pid!
 end
 
@@ -192,7 +192,7 @@ word start
     fork
     dup 0 == if
         drop PT_TRACEME 0 0 0 pt drop
-        g_prog @ cmd_exec drop
+        g_prog @ cmd_exec ignore
         "l2db: cannot run the program" eputs 127 exit
     end
     dup 0 < if drop "l2db: fork failed" say 0 ret end

@@ -12,9 +12,9 @@ word spawn_to_pipe
     "sh" cmd_new "-c" cmd_arg "echo out; echo err >&2; exit 5" cmd_arg
     dup -1 wfd wfd cmd_spawn_fds
     swap cmd_free
-    wfd close drop
-    rfd fd_read_all drop 2dup write_buf str_free
-    rfd close drop
+    wfd close ignore
+    rfd fd_read_all ignore 2dup write_buf str_free
+    rfd close ignore
     wait_code puti cr
   end
 end

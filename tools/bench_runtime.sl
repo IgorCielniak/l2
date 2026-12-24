@@ -140,14 +140,14 @@ word main
         ap "flags" "" ap_get_or split_ws
         ap "ab" ap_get not if 2drop 0 0 end
         ap "vs-flags" ap_get
-        ap "compiler" ap_get if realpath drop else 2drop 0 0 end
+        ap "compiler" ap_get if realpath ignore else 2drop 0 0 end
         ap "max-regression" ap_get if parse_int drop else 2drop -1 end
         let runs flags aba abn va vn vs ca cn maxr in
             abn vs and if "bench_runtime: --ab and --vs-flags both name the base" fail-run end
             vs if va vn split_ws else 0 end
-            json_new_object 0 abn if aba abn realpath drop else 0 0 end
+            json_new_object 0 abn if aba abn realpath ignore else 0 0 end
             with vflags results failed bra brn in
-                "l2-bench-run-" mkdtemp drop br_tmp_n! br_tmp!
+                "l2-bench-run-" mkdtemp ignore br_tmp_n! br_tmp!
                 "tools/bench/runtime" br_root @ br_root_n @ 2swap path_join
                 let da dn in
                     da dn listdir
@@ -234,11 +234,11 @@ word main
                         drop
                     end
                 end
-                br_tmp @ br_tmp_n @ rm_tree drop
+                br_tmp @ br_tmp_n @ rm_tree ignore
                 ap "json" ap_get if
                     let ja jn in
                         256 strbuf_new results @ 2 json_emit_pretty 10 strbuf_append_char strbuf_str
-                        ja jn 2swap file_write drop
+                        ja jn 2swap file_write ignore
                     end
                 else
                     2drop

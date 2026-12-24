@@ -57,7 +57,7 @@ word each_name
 end
 
 #__make [*, addr | len] -> [*]
-word __make "" file_write drop end
+word __make "" file_write ignore end
 
 #__remove [*, addr | len] -> [*]
 word __remove unlink drop end

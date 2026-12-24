@@ -1259,7 +1259,7 @@ word prune-goldens
                     gone @ if
                         doc @ json-sort drop
                         4096 strbuf_new doc @ 1 json_emit_pretty 10 strbuf_append_char strbuf_str
-                        "test_c_vm_parity" golden-path 2swap file_write drop
+                        "test_c_vm_parity" golden-path 2swap file_write ignore
                     end
                 end
             else drop end

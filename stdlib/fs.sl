@@ -212,6 +212,7 @@ end
 word file_size
     __fs_stat dup 0 == if drop _fs_stat_buf 48 + @ end
 end
+must-use
 
 #file_mtime [*, addr | len] -> [* | seconds]
 # The time of the last change of the contents (seconds since 1970), or a
@@ -219,12 +220,14 @@ end
 word file_mtime
     __fs_stat dup 0 == if drop _fs_stat_buf 88 + @ end
 end
+must-use
 
 #file_mode [*, addr | len] -> [* | mode]
 # The type and permission bits (st_mode), or a negative errno.
 word file_mode
     __fs_stat dup 0 == if drop _fs_stat_buf 24 + u32@ end
 end
+must-use
 
 # ---------------------------------------------------------------------------
 #  Changing the file system
@@ -291,6 +294,7 @@ word open_file
     2swap 0 _fs_cpath dup 0 < if nip nip ret end
     -rot syscall.open
 end
+must-use
 
 #file_read [*, path_addr | path_len] -> [*, addr, len | ok]
 # The whole file as a new string (NUL-terminated; free it with str_free).
@@ -319,6 +323,7 @@ word file_read
         sb strbuf_detach 1
     end
 end
+must-use
 
 #file_read_into [*, path_addr, path_len, buf | cap] -> [* | n]
 # Reads the file into buf, at most cap bytes (no allocation): the number of
@@ -342,6 +347,7 @@ word file_read_into
         end
     end
 end
+must-use
 
 #fd_read_all [* | fd] -> [*, addr, len | res]
 # Everything that can be read from fd until the end of its input, as a new
@@ -362,6 +368,7 @@ word fd_read_all
         sb strbuf_detach rot
     end
 end
+must-use
 
 #read_stdin [*] -> [*, addr, len | res]
 # fd_read_all of standard input.
@@ -387,6 +394,7 @@ end
 word file_write
     O_WRONLY O_CREAT bor O_TRUNC bor __fs_write
 end
+must-use
 
 #file_append [*, path_addr, path_len, data_addr | data_len] -> [* | res]
 # Appends the data to the file, creating it if needed.
@@ -526,6 +534,7 @@ word listdir
         dl dup __dl_sort
     end
 end
+must-use
 
 # ---------------------------------------------------------------------------
 #  The working directory and absolute paths
@@ -547,6 +556,7 @@ word chdir
     0 _fs_cpath ?ret
     syscall.chdir
 end
+must-use
 
 #is_absolute? [*, addr | len] -> [* | flag]
 # 1 when the path starts with '/'.
@@ -626,6 +636,7 @@ word realpath
         end
     end
 end
+must-use
 
 #__fs_parts [*, addr | len] -> [* | sl]
 # The names between the slashes of a path, none empty, as a string list
@@ -696,6 +707,7 @@ word file_mtime_ns
         drop _fs_stat_buf 88 + @ 1000000000 * _fs_stat_buf 96 + @ +
     end
 end
+must-use
 
 #chmod [*, addr, len | mode] -> [* | res]
 # Sets the permission bits of the file (0o644 = 420): 0 or a negative
@@ -704,6 +716,7 @@ word chmod
     -rot 0 _fs_cpath dup 0 < if nip ret end
     swap syscall.chmod
 end
+must-use
 
 # ---------------------------------------------------------------------------
 #  Copying, removing and walking trees
@@ -737,6 +750,7 @@ word copy_file
         end
     end
 end
+must-use
 
 #rm_tree [*, addr | len] -> [* | res]
 # Removes the file, or the directory and everything in it (symbolic links
@@ -762,6 +776,7 @@ word rm_tree
         end
     end
 end
+must-use
 
 #walk [*, addr, len | fn] -> [* | res]
 # Calls the quotation fn [*, path_addr, path_len | type] -> [*] for every
@@ -798,6 +813,7 @@ word walk
         res @
     end
 end
+must-use
 
 # ---------------------------------------------------------------------------
 #  Temporary files and safe writes
@@ -842,6 +858,7 @@ word mkdtemp
         p pn __fs_tmp_name -17
     end
 end
+must-use
 
 #temp_file [*, prefix_addr | prefix_len] -> [*, addr, len | fd]
 # Creates and opens (read and write, permissions 0600) a new file named
@@ -859,6 +876,7 @@ word temp_file
         p pn __fs_tmp_name -17
     end
 end
+must-use
 
 #file_write_atomic [*, path_addr, path_len, data_addr | data_len] -> [* | res]
 # Writes the file so that readers see the old contents or the new, never a
@@ -884,3 +902,4 @@ word file_write_atomic
         end
     end
 end
+must-use

@@ -112,6 +112,32 @@ merges or removes any (`0 +` with nothing below it is still reported). Under
 code (`warning-stack-effect`, `warning-stack-check`, `warning-extern-type-check`,
 `warning-return-stack`) and the line of the word, or of the call.
 
+### Results that must be used
+
+The stdlib's I/O, file, network and process words that return a negative errno on
+failure (`close`, `open_file`, `sock_send`, `kill`, ...) are marked `must-use`.
+`-W must-use` (and `-W all`) warns where such a result is dropped right after the
+call, and `--check` (what lev and the language server run) makes that an error.
+Handle the result, or drop it with `ignore`, which is `drop` saying so:
+
+```l2
+import stdlib.sl
+
+word main
+    open_pipe                          # read_fd write_fd, or negative errnos
+    over 0 < if "no pipe" puts 2drop 1 ret end
+    close ignore close ignore          # closed or not, go on
+    "closed" puts
+    0
+end
+```
+
+```output
+closed
+```
+
+Your own words take it too: `word fetch ... end must-use`.
+
 ### Watching the stack word by word
 
 `l2 stack FILE WORD` prints the stack after each token of a word, with the names

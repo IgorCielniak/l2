@@ -181,7 +181,7 @@ word did-save
     lsp_param_uri
     let ua un in
         ua un lsp_doc if
-            ua un lsp_uri_to_path ".srv" str_cat 2swap file_write drop
+            ua un lsp_uri_to_path ".srv" str_cat 2swap file_write ignore
         else 2drop end
     end
 end
@@ -195,7 +195,7 @@ word initialized
     "--die" opt not if 2drop ret end
     let pa pn in
         pa pn exists? if ret end
-        pa pn "" file_write drop
+        pa pn "" file_write ignore
         "died" log
         3 exit
     end
@@ -353,7 +353,7 @@ word do-rename
                             oa on lsp_path_to_uri
                             let ua un in
                                 ua un lsp_doc nip nip not oa on is_file? and if
-                                    oa on file_read drop
+                                    oa on file_read ignore
                                     let ta tn in
                                         json_new_object "textDocument" json_new_object "uri" ua un json_new_str json_set
                                         "version" json_new_null json_set json_set

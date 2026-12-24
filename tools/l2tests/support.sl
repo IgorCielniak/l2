@@ -204,7 +204,7 @@ word have? which nip nip end
 # nasm's version ("2.16.03"), or "" when it is not installed.
 word nasm-version
     "nasm" have? not if "" ret end
-    "nasm" cmd_new "-v" cmd_arg dup cmd_output drop rot cmd_free
+    "nasm" cmd_new "-v" cmd_arg dup cmd_output ignore rot cmd_free
     split_ws
     let sl in
         sl strlist_len 2 > if sl 0 strlist_get "NASM" streq else 0 end
@@ -326,7 +326,7 @@ word _sup_wait
             over 0 < if 2drop drop -1 ret end
             2drop
             monotonic_ns dl >= if
-                drop pid 9 syscall.kill drop pid 0 waitpid 2drop -1 ret
+                drop pid 9 syscall.kill drop pid 0 waitpid ignore drop -1 ret
             end
             dup sleep_ns 2 * 20000000 min
         again
@@ -350,7 +350,7 @@ word __sup_capture
         out_r syscall.close drop
         let pid a n st in
             err 0 0 syscall.lseek drop
-            err fd_read_all drop
+            err fd_read_all ignore
             err syscall.close drop
             let b m in a n b m st end
         end

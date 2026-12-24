@@ -116,6 +116,7 @@ word tcp_listen
         end
     end
 end
+must-use
 
 #tcp_connect [*, ip | port] -> [* | fd] || [* | neg_errno]
 # A TCP socket connected to ip:port.
@@ -137,6 +138,7 @@ word tcp_connect
         end
     end
 end
+must-use
 
 #tcp_accept [* | fd] -> [* | client_fd] || [* | neg_errno]
 # Waits for the next connection on a listening socket (the new socket
@@ -144,6 +146,7 @@ end
 word tcp_accept
     0 0 SOCK_CLOEXEC syscall.accept4
 end
+must-use
 
 #sock_close [* | fd] -> [*]
 # Closes the socket fd, ignoring errors.
@@ -464,21 +467,25 @@ end
 # A socket: AF_INET or AF_INET6, SOCK_STREAM or SOCK_DGRAM (closed on exec:
 # a program started from this one does not inherit it).
 word sock_open SOCK_CLOEXEC bor 0 syscall.socket end
+must-use
 
 #sock_bind [*, fd | sa] -> [* | res]
 # Binds the socket to the address (port 0: one the kernel picks): 0 or a
 # negative errno.
 word sock_bind dup sockaddr_len syscall.bind end
+must-use
 
 #sock_connect [*, fd | sa] -> [* | res]
 # Connects the socket to the address (for UDP: sets where sock_send goes
 # and from where it receives): 0 or a negative errno.
 word sock_connect dup sockaddr_len syscall.connect end
+must-use
 
 #sock_listen [*, fd | backlog] -> [* | res]
 # Makes the socket accept connections, queueing up to backlog of them:
 # 0 or a negative errno.
 word sock_listen syscall.listen end
+must-use
 
 #sock_setopt [*, fd, level, option | value] -> [* | res]
 # setsockopt with an int value (SOL_SOCKET SO_REUSEADDR 1, IPPROTO_IPV6
@@ -499,6 +506,7 @@ word sock_listen syscall.listen end
     mov [r12], rax
 }
 ;
+must-use
 
 #sock_sendto [*, fd, buf, len | sa] -> [* | n] || [* | neg_errno]
 # Sends a datagram to the address (sa 0: to the connected peer).  A peer
@@ -511,10 +519,12 @@ word sock_sendto
         syscall.sendto
     end
 end
+must-use
 
 #sock_send [*, fd, buf | len] -> [* | n] || [* | neg_errno]
 # Sends on a connected socket.
 word sock_send 0 sock_sendto end
+must-use
 
 #sock_recvfrom [*, fd, buf, len | sa] -> [* | n] || [* | neg_errno]
 # Receives a datagram (waiting for one) into buf: its length, with the
@@ -539,10 +549,12 @@ word sock_send 0 sock_sendto end
     mov [r12], rax
 }
 ;
+must-use
 
 #sock_recv [*, fd, buf | len] -> [* | n] || [* | neg_errno]
 # Receives from a socket, not asking for the sender.
 word sock_recv 0 sock_recvfrom end
+must-use
 
 #__sock_name [*, fd, sa | nr] -> [* | res]
 # getsockname (51) or getpeername (52) into sa.
@@ -564,6 +576,7 @@ word sock_recv 0 sock_recvfrom end
 # The socket's own address, written to sa (SOCKADDR_SIZE bytes): 0 or a
 # negative errno.
 word sock_name 51 __sock_name end
+must-use
 
 #sock_peer [*, fd | sa] -> [* | res]
 # The address of a connected socket's peer, written to sa.
@@ -579,6 +592,7 @@ word sock_local_port
         sa SOCKADDR_SIZE free
     end
 end
+must-use
 
 #sock_wait [*, fd, events | timeout_ms] -> [* | revents] || [* | neg_errno]
 # poll() on one descriptor (events: 1 readable, 4 writable; timeout -1:
@@ -605,6 +619,7 @@ end
     mov [r12], rax
 }
 ;
+must-use
 
 #sock_readable? [*, fd | timeout_ms] -> [* | flag]
 # 1 when data (or an end of input) can be read within timeout_ms.
@@ -622,6 +637,7 @@ word socketpair
         drop fds u32@ fds 4 + u32@
     end
 end
+must-use
 
 #sock_send_all [*, fd, buf | len] -> [* | res]
 # Sends all len bytes on the connected socket fd, as many sends as it
@@ -639,6 +655,7 @@ word sock_send_all
         res @ 0 < if res @ else n @ end
     end
 end
+must-use
 
 #sock_recv_exact [*, fd, buf, len | timeout_ms] -> [* | res]
 # Reads len bytes from the socket fd into buf, waiting up to timeout_ms in
@@ -662,6 +679,7 @@ word sock_recv_exact
         res @ 0 < if res @ else res @ 0 > if got @ else n @ end end
     end
 end
+must-use
 
 #__sock_bound [*, sa, type | backlog] -> [* | fd] || [* | neg_errno]
 # A socket of sa's family bound to sa (with SO_REUSEADDR for SOCK_STREAM),
@@ -691,10 +709,12 @@ end
 #udp_bind_sa [* | sa] -> [* | fd] || [* | neg_errno]
 # A UDP socket bound to the address.
 word udp_bind_sa SOCK_DGRAM -1 __sock_bound end
+must-use
 
 #tcp_listen_sa [*, sa | backlog] -> [* | fd] || [* | neg_errno]
 # tcp_listen for a socket address of either family.
 word tcp_listen_sa SOCK_STREAM swap __sock_bound end
+must-use
 
 #tcp_connect_sa [* | sa] -> [* | fd] || [* | neg_errno]
 # tcp_connect for a socket address of either family.
@@ -709,6 +729,7 @@ word tcp_connect_sa
         end
     end
 end
+must-use
 
 #udp_bind [*, ip | port] -> [* | fd] || [* | neg_errno]
 # A UDP socket bound to ip:port (IPv4, host byte order; port 0: any).
@@ -720,6 +741,7 @@ word udp_bind
         sa SOCKADDR_SIZE free
     end
 end
+must-use
 
 #udp6_bind [*, ip6 | port] -> [* | fd] || [* | neg_errno]
 # A UDP socket bound to [ip6]:port (ip6: the address of 16 bytes).
@@ -731,6 +753,7 @@ word udp6_bind
         sa SOCKADDR_SIZE free
     end
 end
+must-use
 
 #tcp6_listen [*, ip6, port | backlog] -> [* | fd] || [* | neg_errno]
 # A TCP socket listening on [ip6]:port.
@@ -742,6 +765,7 @@ word tcp6_listen
         sa SOCKADDR_SIZE free
     end
 end
+must-use
 
 #tcp6_connect [*, ip6 | port] -> [* | fd] || [* | neg_errno]
 # A TCP socket connected to [ip6]:port.
@@ -753,6 +777,7 @@ word tcp6_connect
         sa SOCKADDR_SIZE free
     end
 end
+must-use
 
 const SOL_TCP 6
 const TCP_NODELAY 1
@@ -795,6 +820,7 @@ word unix_listen
         end
     end
 end
+must-use
 
 #unix_connect [*, path_addr | path_len] -> [* | fd] || [* | neg_errno]
 # A Unix stream socket connected to the path: its descriptor, or a
@@ -814,6 +840,7 @@ word unix_connect
         end
     end
 end
+must-use
 
 #sock_set_timeout [*, fd | ms] -> [* | res]
 # A time limit for each receive and send on the socket (0: none): a call
@@ -830,6 +857,7 @@ word sock_set_timeout
         tv 16 free
     end
 end
+must-use
 
 #tcp_nodelay [*, fd | flag] -> [* | res]
 # Turns Nagle's algorithm off (flag 1: small writes go out at once) or on.
@@ -841,3 +869,4 @@ end
 # Ends the reading (SHUT_RD), the writing (SHUT_WR: the peer reads the
 # end) or both (SHUT_RDWR) of a connection: 0 or a negative errno.
 word sock_shutdown syscall.shutdown end
+must-use

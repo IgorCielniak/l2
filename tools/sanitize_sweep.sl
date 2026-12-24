@@ -89,7 +89,7 @@ end
 # tests/**/*.sl, then tools/diagnostic_cases/*.sl, each sorted.
 word programs
     strlist_new sw_found!
-    "tests" root-path q( visit ) walk drop
+    "tests" root-path q( visit ) walk ignore
     sw_found @ strlist_sort
     let sl in
         sl strlist_len upto
@@ -145,7 +145,7 @@ word job
                 "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file
                 let cmd efd nfd in
                     cmd nfd nfd efd cmd_spawn_fds
-                    efd close drop nfd close drop
+                    efd close ignore nfd close ignore
                     cmd cmd_free
                 end
             end
@@ -165,7 +165,7 @@ word run-all
                     0 > if running running @ 1 + ! end
                     next next @ 1 + !
                 else
-                    -1 0 waitpid 2drop
+                    -1 0 waitpid ignore drop
                     running running @ 1 - !
                 end
             end
@@ -248,7 +248,7 @@ word main
                 2dup "--" starts_with? if
                     2drop
                 else
-                    realpath drop strlist_new add-program given 1 !
+                    realpath ignore strlist_new add-program given 1 !
                 end
             end
             1 +
@@ -260,7 +260,7 @@ word main
             res 0 < if "cannot make a temporary directory" puts 2 ret end
             ta tn leaks @ run-all
             ta tn findings
-            ta tn rm_tree drop
+            ta tn rm_tree ignore
             let found in
                 found strlist_len upto found swap strlist_get puts end
                 sw_files @ strlist_len puti " programs, " write_buf found strlist_len puti " findings" puts

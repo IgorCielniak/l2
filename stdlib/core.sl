@@ -284,6 +284,19 @@ inline :asm _threads_on? {
 }
 ;
 
+#ignore [* | x] -> [*]
+# Discards the top value on purpose: the result of a must-use word (its
+# drop is the must-use lint's), as `drop` does.
+:asm ignore {
+    add r12, 8             ; remove top of stack
+}
+;
+
+# must-use for a compiler that does not have the modifier (the seed, until
+# it is made again): nothing.  One that has it never runs this.
+word must-use end
+immediate compile-only
+
 #depth [*] -> [* | n]
 # The number of values on the data stack (before this one): the stack the
 # code runs on (stack_bounds).

@@ -1,0 +1,22 @@
+warning[warning-must-use]: the result of 'status' is dropped: handle it, or drop it with `ignore`
+  --> must_use.sl:28:12
+     |
+  28 |     status drop
+     |            ^^^^
+warning[warning-must-use]: the result of 'two' is dropped: handle it, or drop it with `ignore`
+  --> must_use.sl:30:9
+     |
+  30 |     two 2drop
+     |         ^^^^^
+warning[warning-must-use]: the result of 'late' is dropped: handle it, or drop it with `ignore`
+  --> must_use.sl:32:10
+     |
+  32 |     late drop
+     |          ^^^^
+warning[warning-must-use]: the result of 'close' is dropped: handle it, or drop it with `ignore`
+  --> must_use.sl:33:21
+     |
+  33 |     open_pipe close drop close ignore
+     |                     ^^^^
+
+4 warning(s) emitted

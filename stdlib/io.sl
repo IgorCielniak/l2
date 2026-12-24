@@ -7,6 +7,7 @@ import linux.sl
 word read
     syscall.read
 end
+must-use
 
 #open_pipe [*] -> [*, read_fd | write_fd]
 # A new pipe: bytes written to write_fd are read from read_fd.  Both ends
@@ -18,6 +19,7 @@ word open_pipe
         drop fds u32@ fds 4 + u32@
     end
 end
+must-use
 
 #input [*, buf | len] -> [* | bytes_read] || [* | neg_errno]
 # Reads up to len bytes of standard input into buf: bytes read, or a negative errno.
@@ -26,6 +28,7 @@ word input
         FD_STDIN buf @ len @ read
     end
 end
+must-use
 
 # One step of read_all / write_all: the new (total, go) pair for a
 # syscall result n.  EINTR retries; 0 or an error ends the loop, and an
@@ -62,6 +65,7 @@ word read_all
         end
     end
 end
+must-use
 
 #write_all [*, fd, buf | len] -> [* | bytes_written] || [* | neg_errno]
 # Writes all len bytes, retrying partial writes.
@@ -79,16 +83,19 @@ word write_all
         end
     end
 end
+must-use
 
 #close [* | fd] -> [* | res]
 # Closes the descriptor: 0, or a negative errno.
 word close syscall.close end
+must-use
 
 #seek [*, fd, offset | whence] -> [* | pos]
 # Moves the descriptor's file offset (whence SEEK_SET, SEEK_CUR or
 # SEEK_END, from linux.sl): the new offset from the start, or a negative
 # errno.
 word seek syscall.lseek end
+must-use
 
 #getc_buffer [*] -> [* | addr]
 # The one-byte buffer getc reads into (a cell of the thread's block).
@@ -119,6 +126,7 @@ word getc
         drop -1
     end
 end
+must-use
 
 #geti [*] -> [* | integer]
 # Reads a decimal integer from standard input: spaces and tabs first are

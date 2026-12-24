@@ -434,7 +434,7 @@ end
 word hd-field-align
     let f:FieldRec in
         f hd-inner dup if 1 - sr-ent hd-align
-        else drop f hd-fits? if f.bytes@ else 1 end end
+        elif drop f hd-fits? if f.bytes@ else 1 end
     end
 end
 

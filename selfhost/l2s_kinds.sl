@@ -374,7 +374,7 @@ word b-kind-define
         form str-text
         match
             ["distinct"] => 4 ["pointer"] => 5 ["tuple"] => 6 ["enum"] => 7 ["bits"] => 8
-            [_] => "[ct-argument-type] ct-kind-define: a form is distinct, pointer, tuple, enum or bits" fail-tok 0
+            [_] => "[ct-argument-type] ct-kind-define: a form is distinct, pointer, tuple, enum or bits" fail-tok
         end
         parts @ dup 0 == over 64 > or
         let f n bad in
@@ -2636,12 +2636,12 @@ word kw-place
             w kw-checkpoint? w.what@ 13 != and if w cp-msg-place ret end
             w.what@ dup 0 == over 13 == or if
                 drop w.x@ w.y@
-            else 2 == if
+            elif 2 == if
                 w.x@ w.y@
             else
                 w.entry@ lw-rec
                 let r:Def in r.file@ r.line@ r lw-col 4 ret end
-            end end
+            end
             let a n in
                 a addr-place
                 let f at in f f at file-line-of at col-of n end
@@ -3100,7 +3100,7 @@ word ft-sig
                 r.key@ e.name@ e.body@ 31 * + == if r.sig@ dup if ret end drop end
                 e.name@ e.body@ 31 * + r.key!
                 kf-quiet 1 !
-                e effect-of if 1 else e kf-build dup 0 == if drop e kf-field end end
+                e effect-of if 1 elif e kf-build dup 0 == if drop e kf-field end
                 kf-quiet 0 !
                 dup r.sig!
             end

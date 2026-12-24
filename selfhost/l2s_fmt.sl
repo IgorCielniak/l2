@@ -626,10 +626,10 @@ word fv-make
                     end
                 end
                 words if " end" tb-append end
-            else fv-lost @ if
+            elif fv-lost @ if
                 # (its error is the program's)
                 " " tb-append fv-lost @ Ref.name@ fv-lost @ Ref.name_len@ tb-append
-            end end
+            end
             " end\n" tb-append
             s tb-take str-text fv-compile
         end

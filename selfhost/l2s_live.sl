@@ -113,7 +113,7 @@ word live-path
         ct-tb-n @
         let s in
             n 0 > if a c@ '/' != else 1 end if
-                s ct-tb + 4096 2 79 syscall
+                s ct-tb + 4096 syscall.getcwd
                 dup 0 > if 1 - ct-tb-n s rot + ! '/' tb-byte else drop end
             end
             a n tb-append

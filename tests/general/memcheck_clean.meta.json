@@ -1,0 +1,4 @@
+{
+  "description": "--check-memory: hma, sma, blk mappings, arenas and the containers used within their blocks report nothing",
+  "compile_args": ["--check-memory"]
+}

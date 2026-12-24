@@ -145,9 +145,24 @@ word stuck
   cr
 end
 
+#free-tasks [*] -> [*]
+# Gives back the records with what they point to, the array and the map.
+word free-tasks
+  tasks @ da_foreach
+    let t in
+      t Task.name@ t Task.len@ str_free
+      t Task.users@ da_free
+      t Task.size free
+    end
+  end
+  tasks @ da_free
+  ids @ smap_free
+end
+
 word main
   16 da_new tasks!
   16 smap_new ids!
+  defer free-tasks end
   0 4096 br_new
   let reader in
     while reader br_line do

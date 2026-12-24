@@ -519,6 +519,37 @@ test-each "the peephole takes the stack words without the stdlib" ( "" ) ( "-O2"
     end
 end
 
+# (jcc over a jmp made one jcc: not when the jmp is through a register or
+# memory, which no jcc is)
+test-each "a jump through a register or memory after a conditional one" ( "" ) ( "-O0" ) ( "-O3" ) ( "--backend nasm" )
+    with f fn in
+        "j.sl" "import stdlib.sl
+:asm by-reg { lea rax, [rel .out]
+ cmp qword [r12], 7
+ jne .on
+ jmp rax
+.on:
+ mov qword [r12], 1
+.out:
+ nop
+} ; noinline
+:asm by-mem { lea rax, [rel .out]
+ push rax
+ mov rax, rsp
+ cmp qword [r12], 7
+ jne .on
+ jmp [rax]
+.on:
+ mov qword [r12], 1
+.out:
+ pop rax
+} ; noinline
+word main 7 by-reg 5 by-reg 7 by-mem 5 by-mem + + + 16 != end
+" write-scratch "j" scratch-path f @ fn @ compile
+        "j" scratch-path exit-of 0 assert=
+    end
+end
+
 test "a stack word without the stdlib is a compile-only word at -O0"
     "s.sl" BARE_STACK write-scratch
     let src srcn in

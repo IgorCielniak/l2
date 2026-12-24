@@ -1,0 +1,4 @@
+{
+  "description": "hma.sl at its limits: hinit with live blocks, sizes below 0 or too large",
+  "skip_flags": {"--check-memory": "its output is the heap's own layout (block sizes, regions, headers), which guard bytes and the quarantine change"}
+}

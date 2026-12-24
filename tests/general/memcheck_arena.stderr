@@ -1,0 +1,7 @@
+memcheck: overrun: a block of 40 bytes from arena_alloc written past its end, at byte 40
+  allocated by arena_alloc in round <- main
+  found when the arena was released by arena_release in round <- main
+memcheck: underrun: a block of 24 bytes from arena_alloc_aligned written before its start, at byte -1
+  allocated by arena_alloc_aligned in main
+  found when the arena was reset by arena_reset in main
+memcheck: 2 errors

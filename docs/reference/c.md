@@ -43,8 +43,8 @@ pointer a `ptr`, C's integer types and the names in `_t` an `int`; `uintptr_t`, 
 unknown names have none. The extra arguments of a variadic function are not checked.
 
 A program that calls a function declared in C form is linked with libc (and libm
-when the function takes or returns a `float` or `double`); a program whose externs
-are all in the raw form needs `-lc`, and other libraries need `-l`. An extern has
+when the function takes or returns a `float` or `double`), and so is one whose externs
+are all in the raw form; other libraries need `-l`. An extern has
 priority 1, so it replaces an L2 word of the same name (see the README). See
 [tutorials/calling_c.md](../tutorials/calling_c.md).
 

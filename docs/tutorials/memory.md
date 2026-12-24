@@ -326,8 +326,7 @@ exit 1
 
 It sees mappings, not heap blocks: the heap's first megabyte is a static
 region, so a forgotten `str_free` makes no system call to notice. That is what
-`halloc_count` is for. [debugging.md](debugging.md#leaks-memory-and-file-descriptors)
-has more.
+`halloc_count` is for.
 
 ## Overruns and use after free
 

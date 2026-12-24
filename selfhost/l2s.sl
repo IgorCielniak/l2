@@ -42354,6 +42354,8 @@ word put-check-routines
         "__l2_text_end:" say
     end
     ssa-chk-stubs
+    # (what --check-memory's walk goes past: stdlib/memcheck.sl's _mc_chain)
+    mc-on? if "__l2_checks_end:" say end
 end
 
 #put-start-checks [*] -> [*]
@@ -73956,6 +73958,7 @@ word pf-init
         "%endmacro" 23 pf-class! "%rep" 24 pf-class! "%endrep" 25 pf-class!
     end
     pf-saved @ 128 + 0 ! pf-saved @ 136 + -1 ! pf-saved @ 144 + 0 !
+    pf-saved @ 152 + 0 !
     pf-items oa-unbuf pf-names oa-unbuf pf-ntext oa-unbuf pf-dnames oa-unbuf
     pf-hash @ dup if hfree else drop end
     8192 halloc dup 8192 0 memset_bytes pf-hash swap !
@@ -74220,6 +74223,9 @@ word pf-insn
                 else ma @ c@ 32 bor 'j' == mn @ 4 >= if ma @ 4 oa-key "loop" oa-key == else 0 end or if
                     k cl @ 21 == if 4 else 5 end !
                     a @ n @ pf-target drop nm swap !
+                    # (a tail call of a word that has -O3's return stack
+                    # check: the called word's return address is the check's)
+                    pf-saved @ 152 + @ a @ n @ "w" starts? and if d -16 ! end
                 else cl @ 9 == if
                     k 3 !
                     a @ n @ pf-target if f 2 ! end nm swap !
@@ -74260,6 +74266,7 @@ word pf-insn
                     end end end end
                 else
                     r1 @ 0 >= cl @ 16 != and if f 1 r1 @ shl 32 shl ! end
+                    cl @ 19 == if a @ n @ "r11, [rel L2RC" starts? if pf-saved @ 152 + 1 ! end end
                     cl @ 20 == r2 @ 4 == and r1 @ 0 >= and if a @ c@ 'r' == else 0 end if
                         f f @ r1 @ 1 + 8 shl bor !
                     end
@@ -74356,6 +74363,7 @@ word pf-parse
                     0 0 0 0 0 pf-push
                 end
                 a @ c@ '.' != if pf-scope-a a @ ! pf-scope-n k @ ! end
+                a @ c@ 'w' == if pf-saved @ 152 + 0 ! end
                 pf-rax -1 !
                 a a @ k @ + 1 + ! n n @ k @ - 1 - !
                 while n @ 0 > if a @ c@ pf-space? else 0 end do a a @ 1 + ! n n @ 1 - ! end
@@ -74380,6 +74388,9 @@ word pf-parse
                     else cl @ 3 == cl @ 4 == or if
                         pa @ pn @ cl @ 2 - pf-global
                     else pf-intext @ 0 == if
+                    # (a je over the next instruction, see put-list-begin and
+                    # rc-c-stacks: rsp the same both ways)
+                    else cl @ 5 == if a @ n @ "db 0x74, 0x09" s= else 0 end if
                     else cl @ 5 == cl @ 6 == or if
                         pf-dnames 8 + @ 8 /
                         with first in
@@ -74394,7 +74405,7 @@ word pf-parse
                         end
                     else
                         a @ m @ cl @ pa @ pn @ pf-insn
-                    end end end end end end
+                    end end end end end end end
                 end
             end
         end
@@ -74513,7 +74524,7 @@ word pf-pass
                         else k @ 4 == k @ 5 == or if
                             cur @ -3 != if
                                 e @ 24 + @ dup 0 >= if
-                                    at @ swap cur @ pf-reach if changed 1 ! end
+                                    at @ swap cur @ dup 0 >= if e @ 16 + @ + end pf-reach if changed 1 ! end
                                 else
                                     drop ind cur @ !
                                 end

@@ -339,6 +339,8 @@ test-each "compilation-run-all: a signal ends all it started" ( SIGINT ) ( SIGTE
     "echo $src > $out.src; sleep 60 & echo $! > $out.child; echo $$ > $out.pid; wait" wait-compiler
     jobs-prog
     let sig in
+        # (a run started with & ignores SIGINT, and its children with it)
+        sig signal_default 0 assert=
         "jobs" prog "-j2 a b c" args cmd_spawn
         let pid in
             "a.pid b.pid" wait-for assert-true
@@ -358,6 +360,7 @@ end
 test "compilation-run-all: a second signal kills what the first did not end"
     "trap '' INT; echo $$ > $out.pid; while :; do sleep 0.05; done" wait-compiler
     jobs-prog
+    SIGINT signal_default 0 assert=
     "jobs" prog "-j2 a b" args cmd_spawn
     let pid in
         "a.pid b.pid" wait-for assert-true

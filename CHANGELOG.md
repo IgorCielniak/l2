@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 editor NAME` installs L2 support in vim, nvim, emacs, vscode or helix, with the language server: one command, nothing downloaded. `make install` installs editors/ for it. The VS Code extension has its own LSP client (editors/vscode/client.js), so it needs no npm; Neovim, Emacs (eglot) and Vim's LSP plugins find the server by themselves.
+- editors/: `returns-twice`, `private` blocks, `VALUE as KIND`, `import ... only NAMES` and a local's `:KIND` are highlighted (and `private` indented) in every editor.
 - `l2s --check` takes less than half the time (tools/lev.sl 1.15 s of CPU before, 0.47 s now; a small program on the stdlib 0.08 s before, 0.05 s now): it no longer makes the program's code, a definition's effect comment is read once and not at each call of it, and smaller savings. The errors and warnings are the same.
 - l2lsp answers requests while the compiler checks a document; a change ends the check of the text before, and a document is checked once nothing was typed for 150 ms. lsp.sl: `lsp_on_wait` (a handler for a descriptor or a time while the server waits for a message), `lsp_ending?`. lev: a `:w` while the check of the text before runs ends that one (it was not checked itself), and another file's waits for its turn.
 - Fixed: `flags "--ct-run-main"` in a source compiled to an object or a library ran the object as a program (a crash); it is the error it is on the command line, and `--check` checks the file.

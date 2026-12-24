@@ -16,6 +16,7 @@ import process.sl
 import hash.sl
 import errno.sl
 import plugins/registry.sl
+import ../libs/l2editor.sl
 
 #usage [*] -> [*, addr | len]
 word usage
@@ -48,6 +49,8 @@ word usage
                                        inferred effects (l2s --emit-effects); --write adds them
     l2 stack FILE WORD                 the stack after each token of WORD (names from effect comments)
     l2 lsp                             the language server (LSP on stdin/stdout) for editors
+    l2 editor NAME                     L2 support installed in an editor, with the language
+                                       server: vim, nvim, emacs, vscode or helix
     l2 docs [OPTIONS] [QUERY]          the documentation explorer: the library's words, the
                                        language and compile-time references (a listing
                                        when not on a terminal; --help lists its options)
@@ -1616,6 +1619,7 @@ word cmd-tokens "--emit-tokens" words cmd-compile end command "tokens"
 word cmd-fmt "l2fmt" cmd-tool end command "fmt"
 word cmd-docs "l2docs" cmd-tool end command "docs"
 word cmd-lev "lev" cmd-tool end command "lev"
+word cmd-editor root l2editor_run end command "editor"
 word cmd-repl "--repl" cmd-flag end command "repl"
 word cmd-explain "--explain" cmd-flag end command "explain"
 word cmd-clean "--clean" cmd-flag end command "clean"

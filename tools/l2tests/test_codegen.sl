@@ -282,6 +282,151 @@ end
 
 # (a match of 7 values from -3 to 6, an elif chain of 5 tests of one
 # value, a match in a loop; 5 values 10 times apart stay a chain)
+# (the string is written when -O3 names only a place in it)
+test "-O3: a string literal read at an offset only"
+    "at.sl" "import stdlib.sl\nword at \"abcdefgh\" drop + c@ end\nword main \"abcdefgh\" drop 2 + c@ puti cr argc 4 + \"xyzuvwst\" drop + c@ puti cr 0 end\n" write-scratch
+    let src srcn in
+        src srcn "at" scratch-path "-O3" compile
+        "at" scratch-path stdout-of "99\n119\n" assert-str=
+    end
+end
+
+# (its text and NUL: what is outside them is read as it is)
+test "-O3: a load of a string literal's bytes is the constant"
+    "lit.sl" "import stdlib.sl
+word first \"abcdefgh\" drop c@ end noinline
+word cell \"abcdefgh\" drop @ end noinline
+word nul \"abcdefgh\" drop 1 + @ end noinline
+word last \"zy\" drop dup c@ swap 2 + c@ end noinline
+word past \"q1w2e3r4\" drop 2 + @ drop end noinline
+word after \"q\" drop 2 + c@ end noinline
+word at \"abcdefgh\" drop + c@ end noinline
+word digit? let s n in s c@ '7' == if n else 0 n - end end end
+word seven \"7up\" digit? end noinline
+word main first puti cr cell puti cr nul puti cr last puti cr puti cr past after drop 3 at puti cr seven puti cr 0 end
+" write-scratch
+    let src srcn in
+        src srcn "lit" scratch-path "-O3" compile
+        "lit" scratch-path stdout-of
+        src srcn "lit0" scratch-path "-O0" compile
+        2dup "lit0" scratch-path stdout-of assert-str=
+        "97\n7523094288207667809\n29387087063311202\n0\n122\n100\n3\n" assert-str=
+        src srcn "lit.asm" scratch-path "-O3 --emit-asm" compile
+        "lit.asm" read-scratch
+        let a an in
+            a an "first" "    ret" word-body "[rel S" assert-not-contains
+            a an "cell" "    ret" word-body "[rel S" assert-not-contains
+            a an "nul" "    ret" word-body "[rel S" assert-not-contains
+            a an "seven" "    ret" word-body "[rel S" assert-not-contains
+            a an "after" "    ret" word-body "[rel S" assert-contains
+            a an "at" "    ret" word-body "[rel S" assert-contains
+        end
+    end
+end
+
+# (SIGSEGV at the store, at each level and in a library)
+test-each "a store into a string literal faults" ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "-O2 --small" ) ( "-O2 --debug" )
+    let o on in
+        "wl.sl" "import stdlib.sl\nword main \"abc\" drop argc 1 > if dup 65 c! end 3 puts 1.5 drop 0 end\n" write-scratch
+        let src srcn in
+            src srcn "wl" scratch-path o on compile
+            "wl" scratch-path stdout-of "abc\n" assert-str=
+            "wl" scratch-path cmd_new "x" cmd_arg run code 139 assert=
+        end
+    end
+end
+
+# (the SSA form knows core.sl's bodies by their text, registers too: `and`
+# written with others was copied in, seven instructions for one)
+test "-O3: core's and, or, min, max and comparisons are the form's own operations"
+    "kn.sl" "import stdlib.sl
+word f let a b in a 3 > b 5 < and a b == or a b <= or end end noinline
+word g let a b in a b min a 3 max + a b umin + end end noinline
+word main 4 2 f puti cr 1 2 g puti cr 0 end
+" write-scratch
+    let src srcn in
+        src srcn "kn" scratch-path "-O3" compile
+        "kn" scratch-path stdout-of "1\n5\n" assert-str=
+        src srcn "kn.asm" scratch-path "-O3 --emit-asm" compile
+        "kn.asm" read-scratch
+        let a an in
+            a an "f" "w_main:" word-body
+            2dup "setnz" assert-not-contains "[r12" assert-not-contains
+            a an "g" "w_main:" word-body "[r12" assert-not-contains
+        end
+    end
+end
+
+# (a body with a label is not copied: called at wr_NAME, or at w_NAME when
+# it looks at the native stack above its own room)
+test "-O3: an :asm word with room of its own on the native stack has a register entry"
+    "room.sl" "import stdlib.sl
+:asm own [*, a:rdi | b:rsi] -> [* | c:rax] {
+    sub rsp, 32
+    mov [rsp], rdi
+    mov [rsp + 24], rsi
+    lea rcx, [rsp + 32]
+    mov rdx, rsp
+    sub rcx, rdx
+    test rdi, rdi
+    jz .z
+    add rcx, [rdx]
+.z:
+    mov rax, [rsp + 24]
+    lea rax, [rax + rcx]
+    add rsp, 32
+} ;
+:asm above [* | a:rdi] -> [* | c:rax] {
+    sub rsp, 8
+    mov rax, [rsp + 8]
+    test rdi, rdi
+    jz .z
+    mov rax, rdi
+.z:
+    add rsp, 8
+} ;
+:asm bare [* | a:rdi] -> [* | c:rax] {
+    mov rax, [rsp]
+    test rdi, rdi
+    jz .z
+    mov rax, rdi
+.z:
+} ;
+:asm moved [* | a:rdi] -> [* | c:rax] {
+    sub rsp, 8
+    mov rcx, rsp
+    and rsp, -64
+    mov rax, rdi
+    test rdi, rdi
+    jz .z
+    inc rax
+.z:
+    mov rsp, rcx
+    add rsp, 8
+} ;
+word use over over own swap above + swap bare + dup moved + end noinline
+word main 5 7 use puti cr 0 7 own puti cr 0 end
+" write-scratch
+    let src srcn in
+        src srcn "room" scratch-path "-O3" compile
+        "room" scratch-path stdout-of
+        src srcn "room0" scratch-path "-O0" compile
+        2dup "room0" scratch-path stdout-of assert-str=
+        "113\n39\n" assert-str=
+        src srcn "room.asm" scratch-path "-O3 --emit-asm" compile
+        "room.asm" read-scratch
+        let a an in
+            a an "call wr_own" assert-contains
+            a an "call w_own" assert-not-contains
+            a an "call w_above" assert-contains
+            a an "call w_bare" assert-contains
+            a an "call w_moved" assert-contains
+            a an "call wr_putc" assert-contains
+            a an "call w_putc" assert-not-contains
+        end
+    end
+end
+
 test "-O3: a dense match or elif chain is a jump table"
     "jt.sl" "import stdlib.sl
 word cls

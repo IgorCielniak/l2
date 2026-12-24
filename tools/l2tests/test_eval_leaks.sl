@@ -50,3 +50,25 @@ test "the memory kept per eval"
         end
     end
 end
+
+test "eval'd code that fills the stack a C host lends it ends that eval, not the host"
+    "cc" have? not if "needs cc" skip-test end
+    lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
+    "host.c" "#include \"l2.h\"
+#include <stdio.h>
+int main(int n, char **v) {
+    for (int i = 1; i < n; i++) { int r = l2_eval_cstr(v[i]); printf(\"%d %d\\n\", l2_eval_last_failed(), r); fflush(stdout); }
+    return 0;
+}
+" write-scratch 2drop
+    let lib libn in
+        "cc" cmd_new "-o" cmd_arg "host" scratch-path cmd_arg "host.c" scratch-path cmd_arg
+        "-I" "libs" root-path str_cat cmd_arg lib libn cmd_arg
+        "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-ldl" cmd_arg run
+        code 0 assert=
+    end
+    "host" scratch-path cmd_new "1 2 +" cmd_arg "word f begin 1 again end f" cmd_arg "3 4 +" cmd_arg run
+    code 0 assert=
+    out "0 3\n1 -1\n0 7\n" assert-str=
+    err "[error] eval: bad memory access" assert-contains
+end

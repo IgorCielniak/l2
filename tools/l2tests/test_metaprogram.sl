@@ -95,9 +95,9 @@ word main three four + puti cr 0 end
     err "\"payload\":{\"added\":[\"<DefinitionHandle " assert-contains
     err ">\"],\"round\":2}" assert-contains
     "program.parsed" err-times 2 assert=
-    err "\"payload\":{\"round\":1,\"warnings\":0}" assert-contains
+    err "\"payload\":{\"last\":0,\"round\":1,\"warnings\":0}" assert-contains
     err "\"words\":" assert-contains
-    err "\"payload\":{\"artifact\":\"" scratch str_cat "/pay\",\"kind\":\"exe\"}" str_cat assert-contains
+    err "\"payload\":{\"artifact\":\"" scratch str_cat "/pay\",\"kind\":\"exe\",\"last\":1}" str_cat assert-contains
     "pay" exe
     out "7\n" assert-str=
     "pay" "word tell \"kind\" event-payload-get drop ct-diagnostic-note end on-event \"program.built\"\nword main 0 end\n" "--artifact static -o pay.a" build

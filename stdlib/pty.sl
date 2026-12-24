@@ -90,7 +90,7 @@ word pty_spawn
                     m close drop s close drop
                     0 -2 ret
                 end
-                fork
+                cmd _cmd_fork
                 dup 0 == if
                     drop
                     # a session of its own, the slave its terminal
@@ -100,6 +100,7 @@ word pty_spawn
                     cmd 32 + @ if
                         cmd 32 + @ strbuf_data syscall.chdir 0 < if 127 exit end
                     end
+                    cmd _cmd_child
                     path argv env execve drop
                     127 exit
                 end

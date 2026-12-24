@@ -1053,6 +1053,8 @@ word snippets-31
     "ct-modifier-place" "drop ct-modifier-place puts cr" "0 puti cr" mod-snip
     "ct-parser-local-kind" "word lk ct-parser-consume token-lexeme ct-parser-local-kind dup nil? if drop \"-\" end puts end\nimmediate compile-only"
         "1 2 \"s\" let a s:str in 4 with b in 2 for i in lk a lk b lk s lk i lk s.len lk nope end end end" snip
+    "ct-kind-define" "word kd \"Meters\" \"int\" ct-kind-define end\nimmediate compile-only" "kd 1 puti cr" snip
+    "ct-kind-info" "word ki \"str\" ct-kind-info repr puts \"NoSuch\" ct-kind-info repr puts end\nimmediate compile-only" "ki 1 puti cr" snip
     "ct-program-add-source" "word pa drop \"pw\" ct-definition-exists? not if \"word pw 9 end\" ct-program-add-source end end on-event \"program.parsed\"" "1 puti cr" snip
     "ct-program-defs" "word pm drop ct-program-defs list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-program-files" "word pm drop ct-program-files list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip

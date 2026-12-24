@@ -282,7 +282,8 @@ word pg-phase-run
 end
 
 #program-checked [*] -> [*]
-# program.checked {round, warnings}, after the stack checks.
+# program.checked {round, warnings, last}, after the stack checks; last: no other
+# phase follows (as the later ones').
 word program-checked
     dg-errs @ 0 > if ret end
     "program.checked" ev-wanted? not if ret end
@@ -290,12 +291,13 @@ word program-checked
     let pl in
         pl "round" 0 1 map-sput
         pl "warnings" 0 dg-warns @ map-sput
+        pl "last" 0 "--check" given? opt-ir @ or opt-eff @ or 0 != map-sput
         2 pl pg-phase-run
     end
 end
 
 #program-emitted [*] -> [*]
-# program.emitted {words, bytes}, once the code nothing reaches is
+# program.emitted {words, bytes, last}, once the code nothing reaches is
 # dropped: the words written and the assembly's length.  Not for --check.
 word program-emitted
     dg-errs @ 0 > if ret end
@@ -309,12 +311,13 @@ word program-emitted
         end
         pl @ "words" 0 n @ map-sput
         pl @ "bytes" 0 on @ map-sput
+        pl @ "last" 0 opt-noart @ opt-asm @ or 0 != map-sput
         3 pl @ pg-phase-run
     end
 end
 
 #program-built [*] -> [*]
-# program.built {artifact, kind}, the artifact written (its absolute path;
+# program.built {artifact, kind, last}, the artifact written (its absolute path;
 # exe, shared, static, obj or module).
 word program-built
     opt-asm @ if ret end
@@ -323,6 +326,7 @@ word program-built
     let pl in
         pl "artifact" 1 out-path @ dup strlen abs-path-str map-sput
         pl "kind" 1 art-text ct-str map-sput
+        pl "last" 0 1 map-sput
         4 pl pg-phase-run
     end
     # (what its handlers told)

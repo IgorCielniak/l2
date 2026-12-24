@@ -99,16 +99,13 @@ must-use
 
 #getc_buffer [*] -> [* | addr]
 # The one-byte buffer getc reads into (a cell of the thread's block).
-:asm getc_buffer {
+:asm getc_buffer [*] -> [* | addr:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
     mov rax, [gs:8]
 .tls1:
     add rax, 40
-    sub r12, 8
-    mov [r12], rax
-    ret
 }
 ;
 
@@ -151,10 +148,7 @@ end
 
 #write_buf [*, addr | len] -> [*]
 # Writes len bytes at addr to standard output.
-:asm write_buf (effects string-io) {
-    mov rdx, [r12]        ; len
-    mov rsi, [r12 + 8]    ; addr
-    add r12, 16           ; pop len + addr
+:asm write_buf [*, addr:rsi | len:rdx] -> [*] (effects string-io) {
 .wbagain:
     test rdx, rdx          ; nothing left (or a length of 0 or less)
     jle .wbend
@@ -186,16 +180,12 @@ end
     pop rsi
     jmp .wbagain
 .wbend:
-    ret
 }
 ;
 
 #ewrite_buf [*, addr | len] -> [*]
 # Writes len bytes at addr to standard error.
-:asm ewrite_buf (effects string-io) {
-    mov rdx, [r12]        ; len
-    mov rsi, [r12 + 8]    ; addr
-    add r12, 16           ; pop len + addr
+:asm ewrite_buf [*, addr:rsi | len:rdx] -> [*] (effects string-io) {
 .ewagain:
     test rdx, rdx          ; nothing left (or a length of 0 or less)
     jle .ewend
@@ -227,15 +217,12 @@ end
     pop rsi
     jmp .ewagain
 .ewend:
-    ret
 }
 ;
 
 #putc [* | char] -> [*]
 # Writes one byte to standard output.
-:asm putc {
-    mov rax, [r12]
-    add r12, 8
+:asm putc [* | char:rax] -> [*] {
     sub rsp, 16
     mov [rsp], al
     mov rsi, rsp
@@ -272,15 +259,12 @@ end
     jmp .pcagain
 .pcend:
     add rsp, 16
-    ret
 }
 ;
 
 #puti [* | int] -> [*]
 # Writes a signed integer in decimal to standard output (no newline).
-:asm puti {
-    mov rax, [r12]      ; get int
-    add r12, 8          ; pop
+:asm puti [* | int:rax] -> [*] {
     mov rbx, rax
     mov r8, 0           ; sign flag
     cmp rbx, 0
@@ -353,15 +337,12 @@ end
     jmp .piagain
 .piend:
     add rsp, 32
-    ret
 }
 ;
 
 #putu [* | uint] -> [*]
 # Writes an unsigned integer in decimal to standard output (no newline).
-:asm putu {
-    mov rbx, [r12]      ; get uint
-    add r12, 8          ; pop
+:asm putu [* | uint:rbx] -> [*] {
     sub rsp, 32
     lea rsi, [rsp + 32]
     mov rcx, 0
@@ -393,7 +374,6 @@ end
     mov rdx, rcx        ; length
     syscall
     add rsp, 32
-    ret
 }
 ;
 

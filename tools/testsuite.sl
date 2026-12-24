@@ -13,7 +13,7 @@
 # arguments.  Then ./build.sh brings l2s (to its fixed point, from the
 # seed), the libraries, the tools and build/l2matrix up to date (--no-build
 # skips it), and the matrix runs: build/l2matrix.  The other options (-j
-# N, --only TEXT, --changed, --timeout S, --list, -v) are the matrix's, passed to it;
+# N, --only TEXT, --changed, --no-cache, --timeout S, --list, -v) are the matrix's, passed to it;
 # --target l2s is taken and changes nothing (l2c, retired, has no matrix).
 # The exit status is 0 when every suite passed, 1 when one did not, 2 for
 # a wrong option.
@@ -140,7 +140,7 @@ word usage
     "usage: bin/test [--target l2s] [--no-build] [MATRIX OPTIONS]" puts
     "  --target l2s the compiler whose matrix runs: l2s, the only one" puts
     "  --no-build   do not run ./build.sh first" puts
-    "  -j N, --only TEXT, --changed, --timeout S, --list, -v: the matrix's (build/l2matrix --help)" puts
+    "  -j N, --only TEXT, --changed, --no-cache, --timeout S, --list, -v: the matrix's (build/l2matrix --help)" puts
 end
 
 #set-target [*, addr | len] -> [*]

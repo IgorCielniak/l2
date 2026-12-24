@@ -89,8 +89,15 @@ end
 compile-only
 
 #_md-wrap-h [* | h] -> [*]
-# A wrap-modifier's: the word wrapped in its texts.
+# A wrap-modifier's: the word wrapped once it is read (it names the word).
 word _md-wrap-h
+    "_md-wrap-do" ct-modifier-later
+end
+compile-only
+
+#_md-wrap-do [* | h] -> [*]
+# The word wrapped in the wrap-modifier's texts.
+word _md-wrap-do
     "wrap" _md-stored
     let h w in
         h

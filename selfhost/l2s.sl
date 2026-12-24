@@ -70129,6 +70129,18 @@ struct OaBuf
     field cap int       # its room
 end
 
+# A symbol.
+struct OaSym
+    field name int      # its name (an offset in oa-names)
+    field len int
+    field hash int
+    field flags int     # 1 a label defined, 2 global, 4 extern, 8 an equ, 16 a relocation names it
+    field sect int      # 1 .text, 2 .data, 3 .bss, 5 and more: see oa-gname
+    field val int       # the offset in its section (in .text the layout's address)
+    field seq int       # its label's place among the items (l2c's defined_at)
+    field equ int       # an equ's value; writing an object, its index in the symbol table
+end
+
 inline :asm oa-why [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1900] } ;       # why the own assembler cannot build
                                         # the program (a C string; 0: it can)
 inline :asm oa-obj [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1918] } ;       # 1: a relocatable object is made
@@ -70228,6 +70240,10 @@ inline :asm opt-backend [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c88] } 
 inline :asm opt-verbose [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c90] } ;  # -v, --verbose
 inline :asm oa-alias [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4830] } ;       # NAME equ LABEL's: a block, its count then (label, name) symbol pairs
 inline :asm oa-hasequ [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1c98] } ;    # a line looks like an equ
+
+#oa-sym@ [* | id] -> [* | e:OaSym]
+# The symbol's entry.
+inline word oa-sym@ OaSym.size * oa-syms OaBuf.a@ + end
 
 inline word o0 oa-ops @ end
 inline word o1 oa-ops @ 80 + end
@@ -70370,7 +70386,7 @@ end
 #oa-name [* | id] -> [*, a | n]
 # A symbol's name.
 word oa-name
-    64 * oa-syms OaBuf.a@ +
+    oa-sym@
     dup @ oa-names OaBuf.a@ + swap 8 + @
 end
 
@@ -71304,12 +71320,7 @@ end
 
 # ---- Symbols
 #
-# A symbol: its name (an offset in oa-names, a length), its hash, flags (1
-# a label defined, 2 global, 4 extern, 8 an equ, 16 a relocation names it),
-# its section (1 .text, 2 .data, 3 .bss), its value (the offset in its
-# section; in .text the layout's address), the seq of its label (l2c's
-# defined_at), and an equ's value (or, writing an object, its index in the
-# symbol table).
+# A symbol (OaSym) is known by its number in oa-syms.
 
 #oa-rehash [*] -> [*]
 # The hash table, its size doubled, the symbols put in it again.
@@ -71319,11 +71330,11 @@ word oa-rehash
     dup 8 * halloc dup 0 == if "out of memory" l2s-die end
     dup 2 pick 8 * 0 memset_bytes oa-hash swap !
     1 - oa-hmask swap !
-    oa-syms OaBuf.n@ 64 /
+    oa-syms OaBuf.n@ OaSym.size /
     let n in
         0
         while dup n < do
-            dup 64 * oa-syms OaBuf.a@ + 16 + @ 0x9e3779b1 * 16 shr oa-hmask @ band
+            dup oa-sym@ OaSym.hash@ 0x9e3779b1 * 16 shr oa-hmask @ band
             begin
                 dup 8 * oa-hash @ + @ 0 == if break end
                 1 + oa-hmask @ band
@@ -71349,9 +71360,9 @@ word oa-sym-look
                 oa-hash @ i 8 * + @
                 dup 0 == if drop break end
                 1 -
-                dup 64 * oa-syms OaBuf.a@ +
-                dup 16 + @ h == over 8 + @ n1 n2 + == and if
-                    @ oa-names OaBuf.a@ +
+                dup oa-sym@
+                dup OaSym.hash@ h == over OaSym.len@ n1 n2 + == and if
+                    OaSym.name@ oa-names OaBuf.a@ +
                     dup a1 n1 memeq swap n1 + a2 n2 memeq and if ret end
                 else
                     drop
@@ -71360,26 +71371,26 @@ word oa-sym-look
                 i 1 + oa-hmask @ band i!
             again
             cr not if -1 ret end
-            oa-syms OaBuf.n@ 64 /
+            oa-syms OaBuf.n@ OaSym.size /
             let id in
-                oa-syms 64 oa-room
+                oa-syms OaSym.size oa-room
                 oa-names n1 n2 + oa-room
-                oa-syms OaBuf.a@ id 64 * +
-                let e in
-                    e oa-names OaBuf.n@ !
-                    e 8 + n1 n2 + !
-                    e 16 + h !
-                    e 24 + 0 !
-                    e 32 + 0 !
-                    e 40 + -1 !
-                    e 48 + -1 !
-                    e 56 + 0 !
+                id oa-sym@
+                let e:OaSym in
+                    oa-names OaBuf.n@ e.name!
+                    n1 n2 + e.len!
+                    h e.hash!
+                    0 e.flags!
+                    0 e.sect!
+                    -1 e.val!
+                    -1 e.seq!
+                    0 e.equ!
                 end
                 oa-names a1 n1 oa-put
                 oa-names a2 n2 oa-put
-                oa-syms dup OaBuf.n@ 64 + OaBuf.n!
+                oa-syms dup OaBuf.n@ OaSym.size + OaBuf.n!
                 oa-hash @ i 8 * + id 1 + !
-                oa-syms OaBuf.n@ 64 / 2 * oa-hmask @ > if oa-rehash end
+                oa-syms OaBuf.n@ OaSym.size / 2 * oa-hmask @ > if oa-rehash end
                 id
             end
         end
@@ -71398,7 +71409,7 @@ word oa-qsym
                 n 2 < if 1 else a 1 + c@ '.' != end
                 oa-scope @ 0 >= and if
                     # (room first: the scope's name is in oa-names)
-                    oa-names oa-scope @ 64 * oa-syms OaBuf.a@ + 8 + @ n + oa-room
+                    oa-names oa-scope @ oa-sym@ OaSym.len@ n + oa-room
                     oa-scope @ oa-name a n 1 oa-sym-look ret
                 end
             end
@@ -71406,10 +71417,6 @@ word oa-qsym
         0 0 a n 1 oa-sym-look
     end
 end
-
-#oa-sym@ [* | id] -> [* | e]
-# The symbol's entry.
-inline word oa-sym@ 64 * oa-syms OaBuf.a@ + end
 
 # ---- Numbers and operands (l2c's asm_int, asm_value, asm_parse_operand)
 
@@ -71600,7 +71607,7 @@ word oa-equ-get
     oa-nequ @ 0 == if 2drop 0 0 ret end
     0 0 2swap 0 oa-sym-look
     dup 0 < if drop 0 0 ret end
-    oa-sym@ dup 24 + @ 8 band if 56 + @ 1 else drop 0 0 end
+    oa-sym@ dup OaSym.flags@ 8 band if OaSym.equ@ 1 else drop 0 0 end
 end
 
 #oa-sum [*, a | n] -> [*, value | ok]
@@ -72052,8 +72059,8 @@ end
 # The label defined here, in the section read.
 word oa-label
     dup oa-sym@
-    let id e in
-        e 24 + @ 1 band if
+    let id e:OaSym in
+        e.flags@ 1 band if
             id e oa-label-here? if ret end
             # (l2c's words: "the label NAME is defined twice")
             oa-why @ if ret end
@@ -72061,12 +72068,12 @@ word oa-label
             "the label " pool-str id oa-name pool-str " is defined twice" pool-str 0 pool-byte
             oa-why r> ! ret
         end
-        e 24 + dup @ 1 bor !
-        e 32 + oa-sect @ !
-        e 48 + oa-seq @ !
-        oa-sect @ 2 == if e 40 + oa-db OaBuf.n@ ! end
-        oa-sect @ 3 == if e 40 + oa-bssn @ ! end
-        oa-sect @ 5 >= if e 40 + oa-gb OaBuf.n@ oa-sect @ 5 - oa-gstart - ! end
+        e.flags@ 1 bor e.flags!
+        oa-sect @ e.sect!
+        oa-seq @ e.seq!
+        oa-sect @ 2 == if oa-db OaBuf.n@ e.val! end
+        oa-sect @ 3 == if oa-bssn @ e.val! end
+        oa-sect @ 5 >= if oa-gb OaBuf.n@ oa-sect @ 5 - oa-gstart - e.val! end
         oa-sect @ 1 == if 3 id 0 0 oa-item end
         oa-seq oa-seq @ 1 + !
         # (NAME equ LABEL: NAME a label here too)
@@ -73465,7 +73472,7 @@ word oa-names-dir
                 fl 4 == if over c@ '$' == if 1 - swap 1 + swap end end
                 rot fl bor -rot
                 dup 0 > if
-                    0 0 2swap 1 oa-sym-look oa-sym@ 24 + dup @ rot bor !
+                    0 0 2swap 1 oa-sym-look oa-sym@ dup OaSym.flags@ rot bor OaSym.flags!
                 else
                     2drop drop
                 end
@@ -73873,7 +73880,7 @@ word oa-parse
                                     continue
                                 end
                                 0 0 la nl 1 oa-sym-look oa-sym@
-                                dup 24 + dup @ 8 bor ! 56 + swap !
+                                dup dup OaSym.flags@ 8 bor OaSym.flags! swap OaSym.equ!
                                 oa-nequ oa-nequ @ 1 + !
                             end
                         else
@@ -73935,7 +73942,7 @@ end
 # The item is a jump to a label of .text whose size the passes choose.
 word oa-lay-jump?
     dup @ 0xff band 2 == if
-        dup 24 + @ 0x20000 band 0 != swap 8 + @ oa-sym@ 32 + @ 1 == and
+        dup 24 + @ 0x20000 band 0 != swap 8 + @ oa-sym@ OaSym.sect@ 1 == and
     else
         drop 0
     end
@@ -73969,7 +73976,7 @@ word oa-lay-ents
             end
             dup 3 == if
                 run if 1 run oa-lent 0 run! end
-                it 8 + @ dup 32 shl 3 bor swap oa-sym@ 40 + @ oa-lent
+                it 8 + @ dup 32 shl 3 bor swap oa-sym@ OaSym.val@ oa-lent
             end
             dup 4 == if
                 run if 1 run oa-lent 0 run! end
@@ -73981,7 +73988,7 @@ word oa-lay-ents
         run if 1 run oa-lent end
     end
     # a jump's label by its entry's number (oa-llab: the number by id)
-    oa-syms OaBuf.n@ 64 / 8 *
+    oa-syms OaBuf.n@ OaSym.size / 8 *
     oa-llab 8 + 0 !
     oa-llab swap oa-room
     oa-lents @ dup oa-lents 8 + @ +
@@ -74129,7 +74136,7 @@ word oa-lay-back
             while k ne < do
                 p @ k 4 shl +
                 dup @ 0xff band 3 == if
-                    dup @ 32 shr oa-sym@ 40 +
+                    dup @ 32 shr oa-sym@ OaSym.val.addr
                     p 32 + @ k 7 shr 8 * + @ rot 8 + @ + !
                 else
                     drop
@@ -74352,8 +74359,8 @@ word oa-layout
                     while f fe < do
                         f 24 + @ 16 shr 1 band f 8 + @ 0 >= and if
                             f 8 + @ oa-sym@
-                            dup 24 + @ 1 band if
-                                48 + @ f 24 + @ 32 shr > if 1 + end
+                            dup OaSym.flags@ 1 band if
+                                OaSym.seq@ f 24 + @ 32 shr > if 1 + end
                             else
                                 drop
                             end
@@ -74363,16 +74370,16 @@ word oa-layout
                 end
                 8 shl 1 bor it swap !
             end
-            dup 3 == if it 8 + @ oa-sym@ 40 + -1 ! end
+            dup 3 == if it 8 + @ oa-sym@ -1 OaSym.val! end
             dup 2 == if
                 it 8 + @ oa-sym@ it 24 + @
-                let e c in
-                    oa-obj @ oa-inmem @ or e 32 + @ 1 != and e 24 + @ 1 band 0 == or if
+                let e:OaSym c in
+                    oa-obj @ oa-inmem @ or e.sect@ 1 != and e.flags@ 1 band 0 == or if
                         c 0xff band 0x10000 bor c 0xff band if 6 else 5 end 8 shl bor c!
                     else
-                        e 24 + @ 1 band if c 0x20000 bor c! end
+                        e.flags@ 1 band if c 0x20000 bor c! end
                     end
-                    oa-obj @ not e 24 + @ 1 band 0 == and if c 0xff band 2 8 shl bor c! end
+                    oa-obj @ not e.flags@ 1 band 0 == and if c 0xff band 2 8 shl bor c! end
                     it 24 + c !
                 end
             end
@@ -74388,7 +74395,7 @@ word oa-layout
             let c0 in
                 c0 0xff band
                 dup 1 == if addr it 16 + @ + c0 8 shr + addr! end
-                dup 3 == if it 8 + @ oa-sym@ 40 + addr ! end
+                dup 3 == if it 8 + @ oa-sym@ addr OaSym.val! end
                 dup 2 == if
                     it 24 + @
                     let c in
@@ -74396,9 +74403,9 @@ word oa-layout
                         c 0x20000 band if
                             drop 2
                             it 8 + @ oa-sym@
-                            let e in
-                                e 32 + @ 1 == e 40 + @ 0 >= and if
-                                    e 40 + @ it 16 + @ + addr 2 + - oa-fits8 not if
+                            let e:OaSym in
+                                e.sect@ 1 == e.val@ 0 >= and if
+                                    e.val@ it 16 + @ + addr 2 + - oa-fits8 not if
                                         drop c 0xff band if 6 else 5 end
                                     end
                                 end
@@ -74435,8 +74442,8 @@ end
 # A label's address (in an object its offset in its section;
 # -1: not a label).
 word oa-addr
-    oa-sym@ dup 24 + @ 1 band 0 == if drop -1 ret end
-    dup 40 + @ swap 32 + @
+    oa-sym@ dup OaSym.flags@ 1 band 0 == if drop -1 ret end
+    dup OaSym.val@ swap OaSym.sect@
     dup 1 == if drop ret end
     dup 4 == if drop ret end
     dup 9 == if drop oa-obj @ not if oa-raddr @ + end ret end
@@ -74464,7 +74471,7 @@ word oa-unknown "unknown label " rot oa-name oa-fail2 end
 # A relocation in the section written.
 word oa-reloc
     let o t s a in
-        s oa-sym@ 24 + dup @ 16 bor !
+        s oa-sym@ dup OaSym.flags@ 16 bor OaSym.flags!
         oa-rvar @ 32 oa-room
         oa-rvar @ @ oa-rvar @ 8 + @ +
         dup o ! dup 8 + t ! dup 16 + s ! 24 + a !
@@ -74489,7 +74496,7 @@ word oa-patch
                         va 0 < if s oa-unknown ret end
                         vb 0 < if aux oa-unknown ret end
                         oa-obj @ if
-                            s oa-sym@ 32 + @ aux oa-sym@ 32 + @ != if
+                            s oa-sym@ OaSym.sect@ aux oa-sym@ OaSym.sect@ != if
                                 s oa-name " - " aux oa-name oa-fail3
                                 "needs two labels of one section" oa-why @ 0 == if oa-fail else 2drop end
                                 ret
@@ -74504,7 +74511,7 @@ word oa-patch
                     k 2 == if m a p d + - z oa-store else m a z oa-store end
                     ret
                 end
-                s oa-addr s oa-sym@ 24 + @
+                s oa-addr s oa-sym@ OaSym.flags@
                 let sv sf in
                     oa-obj @ not if
                         # (an undefined weak extern is 0, as a linker
@@ -74525,7 +74532,7 @@ word oa-patch
                     end
                     # (an object)
                     k 2 == if
-                        sf 1 band s oa-sym@ 32 + @ 1 == and if
+                        sf 1 band s oa-sym@ OaSym.sect@ 1 == and if
                             sv a + p d + -
                             z 1 == if dup oa-fits8 not if drop "a loop or jrcxz out of range" oa-fail ret end end
                             m swap z oa-store ret
@@ -74555,8 +74562,8 @@ word oa-jump-out
         it 24 + @ it 8 + @ it 16 + @
         let jc s disp in
             jc 8 shr 0xff band jc 0xff band 1 - oa-taddr @ o + s oa-addr s oa-sym@
-            let size cc p sv e in
-                oa-obj @ if e 32 + @ 1 == sv 0 >= and else sv 0 >= end
+            let size cc p sv e:OaSym in
+                oa-obj @ if e.sect@ 1 == sv 0 >= and else sv 0 >= end
                 let known in
                     size 2 == if
                         known if sv disp + p 2 + - else 0 end
@@ -74577,8 +74584,8 @@ word oa-jump-out
                             m fo + swap 4 oa-store ret
                         end
                         oa-obj @ not if ret end
-                        e 24 + @ 5 band 0 == if s oa-unknown ret end
-                        p fo + cc 0 < e 24 + @ 4 band or if 4 else 2 end s disp 4 - oa-reloc
+                        e.flags@ 5 band 0 == if s oa-unknown ret end
+                        p fo + cc 0 < e.flags@ 4 band or if 4 else 2 end s disp 4 - oa-reloc
                     end
                 end
             end
@@ -74663,13 +74670,13 @@ end
 #oa-check-globals [*] -> [*]
 # Every global a label or an extern.
 word oa-check-globals
-    oa-syms OaBuf.a@ dup oa-syms OaBuf.n@ +
-    let e ee in
+    oa-syms OaBuf.a@ as OaSym dup oa-syms OaBuf.n@ +
+    let e:OaSym ee in
         while e ee < do
-            e 24 + @ dup 2 band swap 5 band 0 == and if
-                "global " e @ oa-names OaBuf.a@ + e 8 + @ " is not defined" oa-fail3 ret
+            e.flags@ dup 2 band swap 5 band 0 == and if
+                "global " e.name@ oa-names OaBuf.a@ + e.len@ " is not defined" oa-fail3 ret
             end
-            e 64 + e!
+            e OaSym.size + e!
         end
     end
 end
@@ -74679,7 +74686,7 @@ end
 # needs the linker).
 word oa-check-sym
     dup 0 < if drop ret end
-    dup oa-sym@ 24 + @
+    dup oa-sym@ OaSym.flags@
     dup 1 band if 2drop ret end
     4 band if drop "extern functions" oa-fail ret end
     oa-unknown
@@ -74719,8 +74726,8 @@ word oa-cmp
             x oa-addr y oa-addr 2dup != if < if -1 else 1 end ret end 2drop
         end
         oa-sortm @ 1 == if
-            x oa-sym@ 32 + @ y oa-sym@ 32 + @ 2dup != if < if -1 else 1 end ret end 2drop
-            x oa-sym@ 40 + @ y oa-sym@ 40 + @ 2dup != if < if -1 else 1 end ret end 2drop
+            x oa-sym@ OaSym.sect@ y oa-sym@ OaSym.sect@ 2dup != if < if -1 else 1 end ret end 2drop
+            x oa-sym@ OaSym.val@ y oa-sym@ OaSym.val@ 2dup != if < if -1 else 1 end ret end 2drop
         end
         x oa-name y oa-name
         let xa xn ya yn in
@@ -74783,7 +74790,7 @@ end
 word oa-collect
     let t in
         oa-ids 0 OaBuf.n!
-        oa-syms OaBuf.n@ 64 /
+        oa-syms OaBuf.n@ OaSym.size /
         0
         let n id in
             while id n < do
@@ -74828,7 +74835,7 @@ end
 # and a debugger or a profiler names the code by its words; nm-drop is
 # nasm's).
 word oa-plain-label?
-    dup oa-sym@ 24 + @
+    dup oa-sym@ OaSym.flags@
     dup 1 band 0 == if 2drop 0 ret end
     swap oa-name 2dup '.' oa-chr 0 >= if 2drop drop 0 ret end
     rot 2 band opt-debug @ or if 2drop 1 ret end
@@ -74838,19 +74845,19 @@ end
 #oa-local-label? [* | id] -> [* | flag]
 # Such a label, not global.
 word oa-local-label?
-    dup oa-plain-label? over oa-sym@ 24 + @ 2 band 0 == and swap oa-sym@ 32 + @ 5 < and
+    dup oa-plain-label? over oa-sym@ OaSym.flags@ 2 band 0 == and swap oa-sym@ OaSym.sect@ 5 < and
 end
 
 #oa-global-label? [* | id] -> [* | flag]
 # A global label.
 word oa-global-label?
-    oa-sym@ 24 + @ 3 band 3 ==
+    oa-sym@ OaSym.flags@ 3 band 3 ==
 end
 
 #oa-used-extern? [* | id] -> [* | flag]
 # An extern not defined that a relocation names (or global).
 word oa-used-extern?
-    oa-sym@ 24 + @ dup 4 band swap dup 1 band 0 == swap 18 band 0 != and and
+    oa-sym@ OaSym.flags@ dup 4 band swap dup 1 band 0 == swap 18 band 0 != and and
 end
 
 #oa-le [*, v | n] -> [*]
@@ -74931,7 +74938,7 @@ word oa-write-exe
     let strip in
         0 0 "_start" 0 oa-sym-look
         dup 0 < if drop "no _start" oa-fail ret end
-        dup oa-sym@ 24 + @ 1 band 0 == if drop "no _start" oa-fail ret end
+        dup oa-sym@ OaSym.flags@ 1 band 0 == if drop "no _start" oa-fail ret end
         oa-taddr @ 0x400000 - oa-tend @ 0x400000 - oa-doff @ oa-db OaBuf.n@
         let start toff tend doff dlen in
             # (the image: .text and .data in place, then the tables)
@@ -75089,7 +75096,7 @@ word oa-def-global? oa-global-label? end
 # A global symbol's binding (weak with :weak) and type (a function's with
 # :function, an object's with :data).
 word oa-bind
-    oa-sym@ 24 + @
+    oa-sym@ OaSym.flags@
     dup 0x100 band if 0x20 else 0x10 end
     over 0x200 band if 2 bor end
     swap 0x400 band if 1 bor end
@@ -75114,7 +75121,7 @@ word oa-write-obj
     let n i in
         while i n < do
             oa-ids OaBuf.a@ i 8 * + @
-            dup oa-name 0 3 pick oa-sym@ 32 + @ 4 pick oa-sym@ 40 + @ oa-put-sym drop
+            dup oa-name 0 3 pick oa-sym@ OaSym.sect@ 4 pick oa-sym@ OaSym.val@ oa-put-sym drop
             i 1 + i!
         end
     end
@@ -75126,8 +75133,8 @@ word oa-write-obj
         let n i in
             while i n < do
                 oa-ids OaBuf.a@ i 8 * + @
-                dup oa-sym@ 48 + oa-symtab OaBuf.n@ 24 / !
-                dup oa-name 2 pick oa-bind 3 pick oa-sym@ 32 + @ 4 pick oa-sym@ 40 + @ oa-put-sym drop
+                dup oa-sym@ oa-symtab OaBuf.n@ 24 / OaSym.seq!
+                dup oa-name 2 pick oa-bind 3 pick oa-sym@ OaSym.sect@ 4 pick oa-sym@ OaSym.val@ oa-put-sym drop
                 i 1 + i!
             end
         end
@@ -75136,7 +75143,7 @@ word oa-write-obj
         let n i in
             while i n < do
                 oa-ids OaBuf.a@ i 8 * + @
-                dup oa-sym@ 48 + oa-symtab OaBuf.n@ 24 / !
+                dup oa-sym@ oa-symtab OaBuf.n@ 24 / OaSym.seq!
                 dup oa-name rot oa-bind 0 0 oa-put-sym
                 i 1 + i!
             end
@@ -75225,14 +75232,14 @@ word oa-relas
             while r re < do
                 r @ lo - hi lo - u< if
                     r 16 + @ oa-sym@
-                    let e in
+                    let e:OaSym in
                         b r @ lo - 8 oa-le-in
-                        e 24 + @ 1 band if
+                        e.flags@ 1 band if
                             # (a DWARF section's symbol after the first three)
-                            b e 32 + @ dup 5 >= if 5 - oa-grank 4 + end 32 shl r 8 + @ bor 8 oa-le-in
-                            b r 24 + @ e 40 + @ + 8 oa-le-in
+                            b e.sect@ dup 5 >= if 5 - oa-grank 4 + end 32 shl r 8 + @ bor 8 oa-le-in
+                            b r 24 + @ e.val@ + 8 oa-le-in
                         else
-                            b e 48 + @ 32 shl r 8 + @ bor 8 oa-le-in
+                            b e.seq@ 32 shl r 8 + @ bor 8 oa-le-in
                             b r 24 + @ 8 oa-le-in
                         end
                     end
@@ -75478,21 +75485,21 @@ inline :asm oa-resolver [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2808] } 
 # oa-resolver finds for them (absolute: their section 4).
 word oa-flat-resolve
     oa-resolver @ 0 == if ret end
-    oa-syms OaBuf.a@ dup oa-syms OaBuf.n@ +
-    let e ee in
+    oa-syms OaBuf.a@ as OaSym dup oa-syms OaBuf.n@ +
+    let e:OaSym ee in
         while e ee < do
-            e 24 + @ 9 band 0 == if
-                e @ oa-names OaBuf.a@ + e 8 + @ oa-resolver @ call
+            e.flags@ 9 band 0 == if
+                e.name@ oa-names OaBuf.a@ + e.len@ oa-resolver @ call
                 if
-                    e 40 + swap !
-                    e 32 + 4 !
+                    e.val!
+                    4 e.sect!
                     # (an extern found is a label at that address)
-                    e 24 + dup @ 1 bor -5 band !
+                    e.flags@ 1 bor -5 band e.flags!
                 else
                     drop
                 end
             end
-            e 64 + e!
+            e OaSym.size + e!
         end
     end
 end

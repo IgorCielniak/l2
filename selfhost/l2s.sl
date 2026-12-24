@@ -79,8 +79,10 @@
 # of it is left out.
 
 # (a with block's frame is on the return stack: compile-time code's
-# recursion, to --ct-max-depth's 1000 calls, takes more than 64 KiB of it)
-flags "--rstack-size 4194304"
+# recursion, to --ct-max-depth's 1000 calls, takes more than 64 KiB of it;
+# and so does of the data stack an inline word that copies one that copies
+# one ..., some 1500 deep)
+flags "--rstack-size 4194304 --stack-size 1048576"
 
 # Built with -D L2S_FULL_EVAL, l2s carries its own word table (every word
 # kept): compile-time code calls its words as l2s.NAME and compiles text

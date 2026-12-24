@@ -1,0 +1,4 @@
+{
+  "description": "a program's own _start after code with a linked scope (native only: eval has no _start)",
+  "native_only": true
+}

@@ -1,6 +1,7 @@
-/* libl2 contexts made, used and freed one after another: the mappings of
- * each (over a TiB of address space, most of it reserved only) are let go of
- * (tools/l2tests/test_l2_ctx.sl builds and runs it). */
+/* libl2 contexts made, used and freed one after another: 50 rounds leave the
+ * address space as large as it was (each context maps over a TiB, most of it
+ * reserved only, and has a heap of its own; tools/l2tests/test_l2_ctx.sl
+ * builds and runs it). */
 #include <stdio.h>
 #include <string.h>
 #include "l2.h"
@@ -21,10 +22,13 @@ static int one(long k) {
     return bad;
 }
 int main(void) {
-    int bad = one(1) + one(2);
+    int bad = 0;
+    for (long k = 1; k <= 5; k++) bad += one(k);
     long before = pages();
-    for (long k = 3; k < 40; k++) bad += one(k);
+    for (long k = 6; k <= 55; k++) bad += one(k);
+    long kept = pages() - before;
     printf("failed: %d\n", bad);
-    printf("kept: %s\n", pages() - before < 1048576 ? "nothing" : "mappings");
+    if (kept <= 256) printf("kept: nothing\n");
+    else printf("kept: %ld pages\n", kept);
     return 0;
 }

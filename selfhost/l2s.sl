@@ -164,11 +164,13 @@ import smap.sl
 } ;
 
 
-# l2s's variables: a cell each, in its bss
-# (l2s_vars_end: libl2s keeps all of them for each of its contexts)
-word l2s-vars-decl "l2s_vars: resb 0x4ae0\nl2s_vars_end:" ct-output-append-bss end
+# l2s's variables: a cell each, in its bss, and the globals of its files
+# (libl2s keeps all of them for each of its contexts: from l2s_vars to
+# l2s_vars_end, and from l2s-globals to l2s-globals-end)
+word l2s-vars-decl "l2s_vars: resb 0x4ae0" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
+global l2s-globals
 
 # ---- Memory ----------------------------------------------------------------
 #
@@ -28938,8 +28940,8 @@ end
 # trap (at code-limit + 0x200).
 word cth-init
     cth-block @ 0 == if
-        0 0x60000 3 0x22 -1 0 syscall.mmap cth-block swap !
-        0 cth-free-max 16 * 3 0x22 -1 0 syscall.mmap cth-free swap !
+        cth-block 0x60000 zero-pages !
+        cth-free cth-free-max 16 * zero-pages !
         cth-nfree 0 !
         l2s-base @ 0x39f800000 + dup cth-next swap ! 0x400000000 + cth-end swap !
         0 39 syscall cth-pid swap !
@@ -38430,7 +38432,7 @@ end
 # The body's slot of asm-need-tab, its results read once.
 word asm-body-slot
     asm-need-tab @ 0 == if
-        0 32768 3 0x22 -1 0 syscall.mmap asm-need-tab swap !
+        asm-need-tab 32768 zero-pages !
     end
     dup 4 shr 1023 band 32 * asm-need-tab @ +
     with b slot in
@@ -82829,3 +82831,9 @@ import l2s_kinds.sl
 
 # The own linker
 import l2s_elf.sl
+
+# (the last: see l2s-vars-decl)
+global l2s-globals-end
+word l2s-vars-end "l2s_vars_end:" ct-output-append-bss end
+compile-only
+compile-time l2s-vars-end

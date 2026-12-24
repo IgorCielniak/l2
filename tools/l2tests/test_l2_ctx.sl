@@ -46,7 +46,7 @@ thread 3: 400
     err "[eval-sandboxed] an :asm definition is not allowed" assert-contains
 end
 
-test "contexts freed keep no mappings"
+test "50 contexts used and freed leave the address space as it was"
     "cc" have? not if "needs cc" skip-test end
     need-lib
     let lib libn in

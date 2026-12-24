@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- printf's `%v` prints a value by its kind, known to the compiler where the format is a literal: numbers, addresses and strings, a type with `derive show` as that writes it, an enum's or a bit set's value by its name. All of fmt.sl's words take it, in evals and the REPL too. The new modifier `takes-format` gives it to a word of one's own.
+- Fixed: in the REPL a `match` in a word of the program, or in the input's code, read the input's tokens and not the value on the stack, so `printf` and others failed there.
 - `l2s --live`: a development build whose words can be given new definitions while it runs, by its own user only (a socket of mode 0600 in `XDG_RUNTIME_DIR`; the kernel says who connected). `l2 live PID FILE` sends a file, `:attach PID` in the REPL what is typed, `:patch` in lev the definition at the cursor, with the errors in place. Another stack effect or struct layout is refused. A build without `--live` is byte for byte what it was. New stdlib/live.sl and live_client.sl.
 - `l2_build_*` in libs/l2.h (libl2.so, libl2s-full.a): programs compiled from texts in memory, imports among them, their diagnostics as structs, with a timeout; the compile runs in a child process, which a crash or an endless loop in compile-time code does not leave. stdlib/l2build.sl has the same words for L2 programs.
 - Fixed: an installed l2s could not link a program that uses eval.sl: its library was not looked for where `./build.sh install` puts it.

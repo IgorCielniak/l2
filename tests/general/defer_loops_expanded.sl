@@ -40,7 +40,12 @@ word main
     1 leaves puti cr
     9 leaves puti cr
     # thrown out of
-    try &two gen_new foreach_gen drop defer "gen" puts end 5 throw end drop catch puti cr end
+    try
+        &two gen_new let g in
+            defer g gen_free end
+            g foreach_gen drop defer "gen" puts end 5 throw end drop
+        end
+    catch puti cr end
     try 2 upto drop defer "upto" puts end 6 throw end catch puti cr end
     try thrice defer "macro" puts end 7 throw end catch puti cr end
     try five defer v puti cr end 8 throw end catch puti cr end

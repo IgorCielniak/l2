@@ -101,6 +101,7 @@ word __sm_height
     end
     drop
 end
+wrapping
 
 #__sm_search [*, sm | key] -> [* | node]
 # Records the last node before key on each level in the map's scratch

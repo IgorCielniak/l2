@@ -14,6 +14,7 @@ word rnd
     dup seed!
     33 shr swap %
 end
+wrapping
 
 #check_sorted [*, addr | len] -> [* | ok]
 word check_sorted

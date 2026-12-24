@@ -13,6 +13,7 @@ word products
         x 17 * bxor
     end
 end noinline
+wrapping
 
 # in place: the product's register is the factor's (1 + s * c: imul)
 #in_place [* | x] -> [* | y]

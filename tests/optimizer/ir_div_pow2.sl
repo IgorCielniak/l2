@@ -30,7 +30,7 @@ word mpos dup 0 < if drop 0 else -16 % end end noinline
 #both [* | x] -> [* | v]
 word both dup 8 % swap 8 / + end noinline
 #many [*, a, b, c, d, e | f] -> [* | v]
-word many let a b c d e f in a 8 % b 4 % + c -2 % + d 16 / + e -4 / + f 32 % + a * b + c + d + e + f + end end noinline
+word many let a b c d e f in a 8 % b 4 % + c -2 % + d 16 / + e -4 / + f 32 % + a * b + c + d + e + f + end end noinline wrapping
 #t [* | x] -> [*]
 word t
     let x in
@@ -40,6 +40,7 @@ word t
         x x 3 + x 5 - x 7 * x neg x 11 + many puti cr
     end
 end
+wrapping
 #main [*] -> [* | code]
 word main
     -13 t 13 t 0 t -1 t 1 t 9223372036854775807 t -9223372036854775807 1 - t -4611686018427387904 t 4611686018427387903 t -1073741824 t 1073741825 t

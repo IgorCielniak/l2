@@ -26,3 +26,4 @@ word main
   -9223372036854775808 7 % puti cr
   bss_wide
 end
+wrapping

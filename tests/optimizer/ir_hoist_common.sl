@@ -24,6 +24,7 @@ end noinline
 word split
     dup 0 < if dup 7 / neg 1000 * swap 7 % + else dup 7 / 100 * swap 7 % - end
 end noinline
+wrapping
 
 # in a loop's body, on both ways of a test of the count
 #looped [*, a | n] -> [* | s]

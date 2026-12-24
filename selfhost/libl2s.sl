@@ -1104,6 +1104,8 @@ word lib-compile-body
     dup ev-check-refs
     ev-check-taints
     m-on @ rc-assemble-at rc-off 0 !
+    # (each text is assembled on its own: its labels are no other's)
+    m-on @ il-alias il-nn 0 ! il-vn 0 !
     m-nwords @ rename-labels-from
     ev-epilogue
     ev-assemble

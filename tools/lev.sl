@@ -9761,7 +9761,8 @@ end
 #kinds-of [*] -> [* | kinds]
 # The current L2 buffer's words coloured by kind (made once a change):
 # locals (with's names, a named for, upto or range's, where they are
-# seen), and the words naming macros, :asm words and compile-time words.
+# seen, the operands an :asm word declares), and the words naming macros,
+# :asm words and compile-time words.
 word kinds-of
     g_kinds_buf @ cbuf == g_kinds_chg @ g_changes @ == and g_kinds @ 0 != and if g_kinds @ ret end
     g_kinds @ 0 == if 64 da_new g_kinds! 64 da_new g_kinds_ct! end
@@ -9804,7 +9805,19 @@ word kinds-of
                         blk @ locs @ strlist_len da_push blk swap !
                         "word struct cstruct cunion" xa @ xn @ word-in? def swap !
                         i i @ 1 + !
-                    elif "const global sized_global :asm field cfield extern callback import" xa @ xn @ word-in? if
+                    elif xa @ xn @ ":asm" streq if
+                        # (the operands it declares)
+                        toks @ i @ ll_asm_decl_end
+                        let j in
+                            j i @ - 2 - 0 max upto k in
+                                i @ 2 + k +
+                                let o in
+                                    ta @ tn @ toks @ o ll_asm_operand? if toks @ o 0 ll_tok toks @ o 1 ll_tok HL_LOCAL kinds-add end
+                                end
+                            end
+                            i j !
+                        end
+                    elif "const global sized_global field cfield extern callback import" xa @ xn @ word-in? if
                         def 1 ! i i @ 1 + !
                     else
                         def @ if

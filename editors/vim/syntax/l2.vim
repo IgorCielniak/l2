@@ -66,7 +66,14 @@ syn region l2MacroParams matchgroup=l2Delimiter start=/(/ end=/)/ contained onel
 syn match l2Param /[^ \t()]\+/ contained
 
 syn keyword l2Define :asm nextgroup=l2AsmName skipwhite
-syn match l2AsmName /[^ \t(){}]\+/ contained nextgroup=l2AsmEffects,l2AsmBody skipwhite skipnl
+syn match l2AsmName /[^ \t(){}\[\]]\+/ contained nextgroup=l2AsmOperands,l2AsmEffects,l2AsmBody skipwhite skipnl
+" [*, a:rax | b:rbx] -> [* | c:rax]: the operands and their registers
+syn region l2AsmOperands matchgroup=l2Delimiter start=/\[/ end=/\]/ contained contains=l2AsmOperand
+      \ nextgroup=l2AsmArrow,l2AsmEffects,l2AsmBody skipwhite skipnl
+syn match l2AsmArrow /->/ contained nextgroup=l2AsmOperands skipwhite skipnl
+syn match l2AsmOperand /[^][ \t|,:*]\+/ contained nextgroup=l2AsmRegister,l2AsmKind
+syn match l2AsmKind /:\zs[^][ \t|,:]\+/ contained nextgroup=l2AsmRegister
+syn match l2AsmRegister /:\zs\%(r[a-ds][xip]\|r\d\+\|xmm\d\+\)\>/ contained
 syn region l2AsmEffects matchgroup=l2Delimiter start=/(/ end=/)/ contained contains=l2AsmEffect
       \ nextgroup=l2AsmBody skipwhite skipnl
 syn match l2AsmEffect /[^ \t()]\+/ contained
@@ -162,6 +169,10 @@ hi def link l2DefName       Function
 hi def link l2MacroName     Macro
 hi def link l2Param         Identifier
 hi def link l2AsmName       Function
+hi def link l2AsmArrow      Operator
+hi def link l2AsmOperand    Identifier
+hi def link l2AsmKind       Type
+hi def link l2AsmRegister   Special
 hi def link l2AsmEffect     Special
 hi def link l2AsmBrace      Delimiter
 hi def link l2AsmComment    Comment

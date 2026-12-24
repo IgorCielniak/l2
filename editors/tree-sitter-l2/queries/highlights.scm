@@ -197,6 +197,15 @@
 (asm_effects
   (word) @attribute)
 
+(asm_operand
+  name: (name) @variable.parameter)
+
+(asm_operand
+  kind: (kind) @type)
+
+(asm_operand
+  register: (register) @variable.builtin)
+
 (import_statement
   path: (path) @string.special.path)
 

@@ -230,7 +230,7 @@
       "name": "entity.name.function.pointer.l2"
     },
     "asm-definition": {
-      "comment": ":asm NAME [( effects )] { raw assembly } ;",
+      "comment": ":asm NAME [operands] [( effects )] { raw assembly } ;",
       "begin": "(?:(?<![^\\s()\\[\\]{};,\\\"'`])(inline|preserve)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+)?(?<![^\\s()\\[\\]{};,\\\"'`])(:asm)(?![^\\s()\\[\\]{};,#\\\"'`])(?:\\s+([^\\s()\\[\\]{};,#\\\"'`]+))?",
       "beginCaptures": {
         "1": {
@@ -247,6 +247,41 @@
       "patterns": [
         {
           "include": "#comments"
+        },
+        {
+          "comment": "[*, a:rax | b:rbx] -> [* | c:rax]",
+          "begin": "\\[",
+          "end": "\\]",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.brackets.begin.l2"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.brackets.end.l2"
+            }
+          },
+          "patterns": [
+            {
+              "match": "([^\\s\\[\\]{}|,:*][^\\s\\[\\]{}|,:]*)(?::([^\\s\\[\\]{}|,:]+(?=:)))?(?::([^\\s\\[\\]{}|,:]+))?",
+              "captures": {
+                "1": {
+                  "name": "variable.parameter.l2"
+                },
+                "2": {
+                  "name": "storage.type.l2"
+                },
+                "3": {
+                  "name": "variable.language.register.asm.l2"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "match": "->",
+          "name": "keyword.operator.arrow.l2"
         },
         {
           "begin": "\\(",

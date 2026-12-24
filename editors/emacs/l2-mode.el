@@ -97,6 +97,11 @@
                     (>= (line-end-position) pos))
             head))))))
 
+(defun l2--asm-decl-end ()
+  "Where the operands an :asm word declares end on this line: its { or (."
+  (save-excursion
+    (if (re-search-forward "[{(]" (line-end-position) t) (1- (point)) (line-end-position))))
+
 (defun l2--propertize-asm (start end)
   "Mark the ; comments of :asm bodies between START and END."
   (goto-char (or (l2--asm-head-before start) start))
@@ -219,6 +224,12 @@
      (1 font-lock-keyword-face)
      (2 font-lock-variable-name-face)
      (3 font-lock-keyword-face))
+    ;; :asm NAME [*, a:rax | b:rbx] -> [* | c:rax]: the operands' registers
+    (,(concat "\\_<:asm\\_>[ \t]+" l2--name-re "[ \t]*\\[")
+     ("\\([^][ \t|,:*>-][^][ \t|,:]*\\)\\(?::\\([^][ \t|,]*\\)\\)?"
+      (l2--asm-decl-end) nil
+      (1 font-lock-variable-name-face)
+      (2 font-lock-type-face nil t)))
     ;; :asm NAME (effects ...)
     (,(concat "\\_<:asm\\_>[ \t]+" l2--name-re "[ \t]*(\\([^)\n]*\\))")
      (1 font-lock-builtin-face))
@@ -346,8 +357,8 @@ defines them, and those it registers).")
 
 (defun l2--new-state ()
   "The state at the start of a file:
-[stack quote asm from elif line-id named]."
-  (vector nil nil nil nil nil 0 nil))
+[stack quote asm from elif line-id named head]."
+  (vector nil nil nil nil nil 0 nil nil))
 
 (defun l2--push (state closer)
   "Open a block closed by CLOSER in STATE."
@@ -489,6 +500,14 @@ one ([PATTERN] ... =>) or holds the match's `end'."
                    (or (member "=>" tokens) (member "when" tokens))))
       (l2--pop state))))
 
+(defun l2--asm-open (text level state)
+  "Move STATE past TEXT, an :asm word's head at LEVEL.
+Its body opens, or without a { the head goes on (the operands it declares)."
+  (let ((brace (string-match "{" text)))
+    (aset state 7 (unless brace level))
+    (when (and brace (not (string-match-p "}" text (1+ brace))))
+      (aset state 2 level))))
+
 (defun l2--step (line state)
   "The level of LINE (nil: keep its indentation); STATE moves past it."
   (aset state 5 (1+ (aref state 5)))
@@ -506,6 +525,13 @@ one ([PATTERN] ... =>) or holds the match's `end'."
       nil)
      ((not (string-match-p "[^ \t]" line))
       (l2--level state (length (aref state 0))))
+     ((and (aref state 7)
+           (or (not (string-match-p "\\`[ \t]*\\(?:word\\|inline\\|:asm\\|end\\|import\\)[ \t]" line))
+               (aset state 7 nil)))
+      (let ((level (aref state 7))
+            (tokens (l2--split line state)))
+        (l2--asm-open (mapconcat #'identity tokens " ") level state)
+        (if (string-prefix-p "{" (or (car tokens) "")) level (1+ level))))
      (t
       (let* ((tokens (l2--split line state))
              (depth (progn (l2--clause-start state tokens) (length (aref state 0))))
@@ -523,10 +549,7 @@ one ([PATTERN] ... =>) or holds the match's `end'."
             (cond
              ((equal token ":asm")
               ;; :asm NAME { body } ;  -- the body is not L2.
-              (let* ((text (mapconcat #'identity rest " "))
-                     (brace (string-match "{" text)))
-                (when (and brace (not (string-match-p "}" text (1+ brace))))
-                  (aset state 2 level)))
+              (l2--asm-open (mapconcat #'identity rest " ") level state)
               (setq rest nil))
              (t
               (l2--track token state)
@@ -547,7 +570,7 @@ Only the lines that can change the state are looked at."
       (while (and (< (point) to)
                   (re-search-forward (cond ((aref state 2) l2--asm-end-re)
                                            ((aref state 1) (char-to-string (aref state 1)))
-                                           ((aref state 6) "^")
+                                           ((or (aref state 6) (aref state 7)) "^")
                                            (t changes))
                                      to t))
         (beginning-of-line)

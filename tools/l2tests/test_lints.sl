@@ -608,6 +608,55 @@ word plugin-init \"places\" \"run\" ct-lint-define end compile-only
     err "at 1" assert-contains
 end
 
+test "-W syscall-names"
+    "s.sl" "import stdlib.sl
+import linux.sl
+const SYS 1
+word main
+    1 \"a\" swap 1 3 1 syscall drop
+    1 \"a\" swap 1 1 syscall3 drop
+    1 \"a\" swap 1 syscall.write drop
+    1 \"a\" swap 1 3 SYS syscall drop
+    0 2 60 syscall drop
+    0
+end
+" "-W syscall-names" check-scratch
+    code 0 assert=
+    err "`3 1 syscall` is `syscall.write` (linux.sl)" count_of 1 assert=
+    err "`1 syscall3` is `syscall.write` (linux.sl)" count_of 1 assert=
+    err "2 warning(s) emitted" assert-contains
+end
+
+test "-W stack-juggling"
+    "j.sl" "import stdlib.sl
+word f rot swap rot over 2drop 2drop end
+word g swap over end
+word main 1 2 3 f 4 5 g drop 2drop 0 end
+" "-W stack-juggling" check-scratch
+    err "`rot swap rot over` moves the cells about: name them with `let`" assert-contains
+    err "j.sl:2:8" assert-contains
+    err "1 warning(s) emitted" assert-contains
+end
+
+test "-W else-if"
+    "e.sl" "import stdlib.sl
+word f
+    let x in
+        x 1 == if 10 else x 2 == if 20 else x 3 == if 30 else 0 end end end
+        x 4 == if drop 1 else
+            x 5 == if drop 2 end
+        end
+        x if drop 3 elif x 4 == if drop 4 end
+        x if drop 5 else x if drop 6 end drop 7 end
+    end
+end
+word main 1 f puti cr 0 end
+" "-W else-if" check-scratch
+    err "`else ... if ... end end` is `elif ... if ... end`" count_of 2 assert=
+    err "e.sl:4:22" assert-contains
+    err "e.sl:4:40" assert-contains
+end
+
 # A word of the program with the name of a built-in the lint calls: the
 # lint's words are checked with the built-in's effect.
 test "a program's word named as a built-in"

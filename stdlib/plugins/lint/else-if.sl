@@ -1,0 +1,64 @@
+# else-if - a lint: `else COND if ... end end`, which `elif` writes with one end
+#
+#   l2s -W else-if app.sl
+#
+# An else part that is a condition and an if, begun on the line of the else.
+# An if on a line of its own under the else is left alone.
+
+import ../../core.sl
+import ../../tree.sl
+
+#run [* | defs] -> [*]
+word run
+    let defs in
+        defs list-length for i in
+            defs i list-get ct-def-tree let tree in
+                tree nil? not if
+                    tree tree-nodes let nodes in
+                        nodes list-length for k in nodes k list-get check end
+                    end
+                end
+            end
+        end
+    end
+end
+compile-only
+
+#check [* | node] -> [*]
+word check
+    let n in
+        n "if" node-op-is? not if ret end
+        n "parts" map-get not if drop ret end
+        let parts in
+            parts list-length for i in
+                parts i list-get let p in
+                    p "else" node-op-is? if p nested end
+                end
+            end
+        end
+    end
+end
+compile-only
+
+#node-op-is? [*, node | op] -> [* | flag]
+word node-op-is? swap node-op string-equal? end
+compile-only
+
+#nested [* | else-part] -> [*]
+word nested
+    let p in
+        p "children" map-get not if drop ret end
+        let cs in
+            cs list-length 0 == if ret end
+            cs cs list-length 1 - list-get let last in
+                last "if" node-op-is? if last "line" map-get drop p "line" map-get drop == else 0 end if
+                    "else-if" "`else ... if ... end end` is `elif ... if ... end`" p ct-lint-warn
+                end
+            end
+        end
+    end
+end
+compile-only
+
+word plugin-init "else-if" "run" ct-lint-define end
+compile-only

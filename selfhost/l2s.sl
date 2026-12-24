@@ -7633,6 +7633,7 @@ word macro-refs-of
                         a @ k @ "exit" s= a @ k @ "CT" s= or
                         k @ 4 >= if a @ 4 "__wl" s= else 0 end or
                         k @ 7 >= if a @ 7 "__with_" s= else 0 end or
+                        k @ 13 > if a @ 13 "__loop_index_" s= else 0 end or
                         a @ k @ ct-builtin-id 0 != or a @ c@ '`' == or
                         not if a @ k @ find-name 0 == else 0 end if
                             ct-tb-n @
@@ -7702,13 +7703,14 @@ word refs-of
                 p @ @ dup 3 == swap 12 == or if
                     p @ 8 + @ p @ 16 + @
                     with a n in
-                        # (not l2s's names of a with's words, nor CT, the
+                        # (not l2s's names of a with's and a for's words, nor CT, the
                         # compile-time built-ins and quotations, words in l2c)
                         a @ n @ "exit" s= a @ n @ "get_addr" s= or a @ n @ "CT" s= or
                         # (a list's [ and ] in a compile-time body's ops, see pv-line-log)
                         a @ n @ "[" s= or a @ n @ "]" s= or
                         n @ 4 >= if a @ 4 "__wl" s= else 0 end or
                         n @ 7 >= if a @ 7 "__with_" s= else 0 end or
+                        n @ 13 > if a @ 13 "__loop_index_" s= else 0 end or
                         a @ n @ ct-builtin-id 0 != or a @ c@ '`' == or
                         not if a @ n @ find-name 0 == else 0 end if
                             ct-tb-n @

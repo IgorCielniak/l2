@@ -172,13 +172,18 @@ word body-of
     end
 end
 
+#answered [*, path, path_len | status] -> [*, addr | len]
+# "PATH: STATUS".  (A check of it says which path failed, and the test goes on
+# to where it ends the server, as fail-test would not.)
+word answered int>s ": " 2swap str_cat str_cat end
+
 #gives [*, path, path_len, status, body | body_len] -> [*]
 # GET of the path is answered with the status and the body.
 word gives
     let p pn st b bn in
         p pn get
         let a n in
-            a n status-of st != if p pn " is answered: " str_cat a n str_cat fail-test end
+            p pn a n status-of answered p pn st answered assert-str=
             a n body-of b bn assert-str=
         end
     end
@@ -190,7 +195,7 @@ word refused
     let p pn st in
         p pn get
         let a n in
-            a n status-of st != if p pn " is answered: " str_cat a n str_cat fail-test end
+            p pn a n status-of answered p pn st answered assert-str=
             a n "secret" assert-not-contains
             a n "root:" assert-not-contains
             a n "hidden" assert-not-contains

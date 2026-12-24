@@ -79,9 +79,9 @@ word open_beneath
         arena_current path arena_strdup drop
         arena_current OpenHow.size arena_alloc
         let name how:OpenHow in
-            how flags OpenHow.flags!
-            how 0 OpenHow.mode!
-            how RESOLVE_BENEATH RESOLVE_NO_MAGICLINKS bor OpenHow.resolve!
+            flags how.flags!
+            0 how.mode!
+            RESOLVE_BENEATH RESOLVE_NO_MAGICLINKS bor how.resolve!
             root name how OpenHow.size 4 SYS_openat2 syscall
         end
     end
@@ -136,20 +136,20 @@ word look
                 let mem in
                     defer mem allocator_free end
                     256 mem strbuf_new_in
-                    l Listing.path@ l Listing.path_len@ strbuf_append
+                    l.path@ l.path_len@ strbuf_append
                     '/' strbuf_append_char name strbuf_append
-                    let path in l Listing.root@ path strbuf_str O_PATH O_CLOEXEC bor open_beneath end
+                    let path in l.root@ path strbuf_str O_PATH O_CLOEXEC bor open_beneath end
                 end
                 dup 0 < if drop 0 ret end
                 let target in
-                    target l Listing.info.addr syscall.fstat 0 ==
+                    target l.info.addr syscall.fstat 0 ==
                     target close ignore
                 end
             end
             ret
         end
         # (listdir's names have a NUL after them)
-        l Listing.folder@ name drop l Listing.info.addr AT_SYMLINK_NOFOLLOW syscall.newfstatat 0 ==
+        l.folder@ name drop l.info.addr AT_SYMLINK_NOFOLLOW syscall.newfstatat 0 ==
     end
 end
 
@@ -160,24 +160,24 @@ end
 # out, so the page never shows a link that would be refused.
 word entries
     let l:Listing in
-        l Listing.names@ l Listing.entry.addr
+        l.names@ l.entry.addr
         let names e:Entry in
             2 for pass in
                 names dl_len for i in
                     names i dl_name names i dl_type
                     let name:str type in
-                        name "." starts_with? l Listing.hidden@ not and if continue end
+                        name "." starts_with? l.hidden@ not and if continue end
                         # (the kernel often says what a name is: no need to ask twice)
                         type DT_REG == pass 0 == and type DT_DIR == pass 1 == and or if continue end
                         l name type look not if continue end
-                        l Listing.info.addr
+                        l.info.addr
                         let st:Stat in
                             st folder? pass 0 == != if continue end
                             st folder? st regular? or not if continue end
-                            e name.ptr Entry.name! e name.len Entry.name_len!
-                            e st folder? Entry.folder!
-                            e st Stat.size@ Entry.size!
-                            e st Stat.modified.sec@ Entry.modified!
+                            name.ptr e.name! name.len e.name_len!
+                            st folder? e.folder!
+                            st.size@ e.size!
+                            st.modified.sec@ e.modified!
                         end
                         e gen_yield
                     end

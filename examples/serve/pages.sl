@@ -84,14 +84,14 @@ word append_row
         # (./ before the name: "a:b" would be an address of its own)
         "<tr><td><a href=\"./" strbuf_append
         e Entry.text append_url
-        e Entry.folder@ if '/' strbuf_append_char end
+        e.folder@ if '/' strbuf_append_char end
         "\">" strbuf_append
         e Entry.text append_html
-        e Entry.folder@ if '/' strbuf_append_char end
+        e.folder@ if '/' strbuf_append_char end
         "</a></td><td class=n>" strbuf_append
-        e Entry.folder@ not if e Entry.size@ append_size end
+        e.folder@ not if e.size@ append_size end
         "</td><td class=n>" strbuf_append
-        "%Y-%m-%d %H:%M" e Entry.modified@ 0 strbuf_append_time
+        "%Y-%m-%d %H:%M" e.modified@ 0 strbuf_append_time
         "</td></tr>\n" strbuf_append
     end
 end
@@ -102,7 +102,7 @@ end
 word append_listing
     let l:Listing sb in
         sb "<table>\n<tr><th>Name</th><th class=n>Size</th><th class=n>Changed (UTC)</th></tr>\n" strbuf_append drop
-        l Listing.path@ l Listing.path_len@ "." streq not if
+        l.path@ l.path_len@ "." streq not if
             sb "<tr><td><a href=\"../\">../</a></td><td></td><td></td></tr>\n" strbuf_append drop
         end
         &entries l gen_new_arg
@@ -118,7 +118,7 @@ end
 word listing_page
     let sb l:Listing in
         l sb
-        l Listing.path@ l Listing.path_len@ 2dup "." streq if 2drop "/" end
+        l.path@ l.path_len@ 2dup "." streq if 2drop "/" end
         q( append_listing ) append_page
     end
 end

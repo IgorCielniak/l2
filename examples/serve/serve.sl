@@ -33,6 +33,7 @@ import async.sl
 import http.sl
 import http_async.sl
 import signalfd.sl
+import quot.sl
 import process.sl
 import argparse.sl
 import term.sl
@@ -113,20 +114,20 @@ word conn_new
     Conn.size halloc
     let s:Socket c:Conn in
         c Conn.size memzero
-        c s Conn.socket!
-        c -1 as File Conn.file!
-        c server Server.limits.head@ http_request_new Conn.request!
+        s c.socket!
+        -1 as File c.file!
+        server Server.limits.head@ http_request_new c.request!
         c server Server.limits.read_ms@ allow
         SOCKADDR_SIZE halloc
         let address in
             defer address hfree end
             address SOCKADDR_SIZE memzero
             s address sock_peer 0 >= if
-                c address c Conn.peer.addr sockaddr_format nip Conn.peer_len!
-                c address loopback? Conn.here!
+                address c.peer.addr sockaddr_format nip c.peer_len!
+                address loopback? c.here!
             end
         end
-        c server Server.conns@ Conn.next!
+        server Server.conns@ c.next!
         server c Server.conns!
         server Server.open.addr 1 +!
         c
@@ -149,6 +150,17 @@ word loopback?
     end
 end
 
+#each_conn [* | q] -> [*]
+# Calls the quotation [* | c:Conn] -> [*] with each open connection.
+word each_conn
+    server Server.conns@
+    let q c:Conn in
+        while c 0 != do
+            c c.next@ c! q qcall
+        end
+    end
+end
+
 #conn_free [* | c:Conn] -> [*]
 # Closes what the connection has open and takes it off the list.
 word conn_free
@@ -156,11 +168,11 @@ word conn_free
         # (the cell that points at c: the list's head, or a next)
         server Server.conns.addr
         while dup @ c != do @ Conn.next.addr end
-        c Conn.next@ !
+        c.next@ !
         server Server.open.addr -1 +!
-        c Conn.file@ 0 >= if c Conn.file@ close ignore end
-        c Conn.socket@ sock_close
-        c Conn.request@ http_request_free
+        c.file@ 0 >= if c.file@ close ignore end
+        c.socket@ sock_close
+        c.request@ http_request_free
         c hfree
     end
 end
@@ -176,7 +188,7 @@ const FILE_PIECE 262144
 # n more bytes are out: the client gets time for the next ones.
 word count_sent
     let c:Conn n in
-        c Conn.sent.addr n +!
+        c.sent.addr n +!
         server Server.sent.addr n +!
         c server Server.limits.idle_ms@ allow
     end
@@ -189,7 +201,7 @@ word send_text
         while text.len 0 > do
             text.len TEXT_PIECE min
             let n in
-                c Conn.socket@ text.ptr n async_write_all n != if 0 ret end
+                c.socket@ text.ptr n async_write_all n != if 0 ret end
                 c n count_sent
                 text n - swap n + swap text!
             end
@@ -202,21 +214,24 @@ end
 # A part of the connection's file, from the system's memory to the socket:
 # none of it passes through the program's.
 word send_file
-    with c first count in
-        while count @ 0 > do
-            c @ Conn.socket@ c @ Conn.file@ first count @ FILE_PIECE min syscall.sendfile
-            dup EAGAIN neg == if
-                drop c @ Conn.socket@ await_writable
-            elif dup EINTR neg == if
-                drop
-            elif dup 0 <= if
-                # (an error; or the file has become shorter than was said)
-                drop 0 ret
-            else
-                # (sendfile has moved first on)
-                count over neg +!
-                c @ swap count_sent
-                yield
+    let c:Conn start count in
+        # (a let name is its value, a with name the cell it is in, which is
+        # what sendfile wants: it moves `first` on by itself)
+        start with first in
+            while count 0 > do
+                c.socket@ c.file@ first count FILE_PIECE min syscall.sendfile
+                dup EAGAIN neg == if
+                    drop c.socket@ await_writable
+                elif dup EINTR neg == if
+                    drop
+                elif dup 0 <= if
+                    # (an error; or the file has become shorter than was said)
+                    drop 0 ret
+                else
+                    count over - count!
+                    c swap count_sent
+                    yield
+                end
             end
         end
         1
@@ -256,8 +271,8 @@ word reply_room arena_current Reply.size arena_alloc end
 # caller adds lines of its own and gives it to send_head.
 word head_new
     let c:Conn s:Status type:str size in
-        c s Conn.status!
-        c size Conn.size!
+        s c.status!
+        size c.size!
         1024 strbuf_new s status_line type size http_response_head
         "X-Content-Type-Options: nosniff\r\n" strbuf_append
     end
@@ -276,10 +291,10 @@ end
 word send_head
     let c:Conn sb in
         defer sb strbuf_free end
-        c Conn.method@ Method.head == c Conn.status@ Status.not_modified == or if c 0 Conn.size! end
+        c.method@ Method.head == c.status@ Status.not_modified == or if 0 c.size! end
         sb "\r\n" strbuf_append strbuf_str
         let text:str in
-            c Conn.socket@ text async_write_all text.len == c Conn.size@ 0 > and
+            c.socket@ text async_write_all text.len == c.size@ 0 > and
         end
     end
 end
@@ -299,9 +314,9 @@ end
 # Which bytes of the file these are.
 word append_content_range
     let part:Part in
-        "Content-Range: bytes " strbuf_append part Part.first@ strbuf_append_int
-        '-' strbuf_append_char part Part.first@ part Part.count@ + 1 - strbuf_append_int
-        '/' strbuf_append_char part Part.size@ strbuf_append_int "\r\n" strbuf_append
+        "Content-Range: bytes " strbuf_append part.first@ strbuf_append_int
+        '-' strbuf_append_char part.first@ part.count@ + 1 - strbuf_append_int
+        '/' strbuf_append_char part.size@ strbuf_append_int "\r\n" strbuf_append
     end
 end
 
@@ -337,15 +352,15 @@ word send_reply
                 "Cache-Control" "no-store" append_header
                 c swap send_head if c text strbuf_str send_text drop end
             [Reply.file part type] =>
-                c part Part.whole@ if Status.ok else Status.partial end
-                type dup strlen part Part.count@ head_new
-                part Part.modified@ append_validity
-                part Part.whole@ not if part append_content_range end
-                c swap send_head if c part Part.first@ part Part.count@ send_file drop end
+                c part.whole@ if Status.ok else Status.partial end
+                type dup strlen part.count@ head_new
+                part.modified@ append_validity
+                part.whole@ not if part append_content_range end
+                c swap send_head if c part.first@ part.count@ send_file drop end
             [Reply.unchanged part type] =>
                 # (the first lines the file would have, and no file)
-                c Status.not_modified type dup strlen part Part.size@ head_new
-                part Part.modified@ append_validity
+                c Status.not_modified type dup strlen part.size@ head_new
+                part.modified@ append_validity
                 c swap send_head drop
             [Reply.no_range size] =>
                 c Status.bad_range "text/plain" 0 head_new
@@ -369,7 +384,7 @@ word refuse reply_room Reply.refuse.at end
 #header [*, c:Conn, name:str] -> [* | value:str]
 # A line of the request, "" when it has none of that name.
 word header
-    let c:Conn name:str in c Conn.request@ name http_header drop end
+    let c:Conn name:str in c.request@ name http_header drop end
 end
 
 #asked_folder? [* | c:Conn] -> [* | flag]
@@ -381,13 +396,13 @@ word asked_folder? Conn.request@ http_path "/" ends_with? end
 word reply_file
     arena_current Part.size arena_alloc
     let c:Conn st:Stat name:str part:Part in
-        st Stat.modified.sec@ st Stat.size@
+        st.modified.sec@ st.size@
         let modified size in
-            part modified Part.modified!
-            part size Part.size!
-            part 1 Part.whole!
-            part 0 Part.first!
-            part size Part.count!
+            modified part.modified!
+            size part.size!
+            1 part.whole!
+            0 part.first!
+            size part.count!
             c "If-Modified-Since" header read_http_date modified >= if
                 part name content_type drop reply_room Reply.unchanged.at ret
             end
@@ -396,14 +411,14 @@ word reply_file
             c "If-Range" header
             let same:str in
                 same.len 0 > if same read_http_date modified != else 0 end
-                c Conn.method@ Method.head == or if "" else c "Range" header end
+                c.method@ Method.head == or if "" else c "Range" header end
             end
             size read_range match
                 [Extent.outside] => 2drop size reply_room Reply.no_range.at ret
                 [Extent.part] =>
-                    part swap Part.count!
-                    part swap Part.first!
-                    part 0 Part.whole!
+                    part.count!
+                    part.first!
+                    0 part.whole!
                 [Extent.whole] => 2drop
             end
             part name content_type drop reply_room Reply.file.at
@@ -419,7 +434,7 @@ word reply_moved
     let c:Conn mem path:str in
         256 mem strbuf_new_in
         '/' strbuf_append_char path append_url '/' strbuf_append_char
-        c Conn.request@ http_query
+        c.request@ http_query
         let query:str in
             query.len 0 > if '?' strbuf_append_char query strbuf_append end
         end
@@ -439,8 +454,8 @@ word reply_index
             let index in
                 index st syscall.fstat 0 == if st regular? else 0 end
                 not if index close ignore 0 0 ret end
-                c Conn.file@ close ignore
-                c index as File Conn.file!
+                c.file@ close ignore
+                index as File c.file!
                 c st name reply_file 1
             end
         end
@@ -453,18 +468,18 @@ word reply_listing
     let c:Conn mem path:str in
         # (its descriptor's name: the directory that was opened, whatever has
         # its old name by now)
-        64 mem strbuf_new_in "/proc/self/fd/" strbuf_append c Conn.file@ strbuf_append_int strbuf_str
+        64 mem strbuf_new_in "/proc/self/fd/" strbuf_append c.file@ strbuf_append_int strbuf_str
         listdir
         dup 0 < if open_error_status refuse ret end
         arena_current Listing.size arena_alloc
         let names l:Listing in
             defer names dl_free end
-            l server Server.root@ Listing.root!
-            l c Conn.file@ Listing.folder!
-            l path.ptr Listing.path!
-            l path.len Listing.path_len!
-            l names Listing.names!
-            l server Server.hidden@ Listing.hidden!
+            server Server.root@ l.root!
+            c.file@ l.folder!
+            path.ptr l.path!
+            path.len l.path_len!
+            names l.names!
+            server Server.hidden@ l.hidden!
             4096 mem strbuf_new_in l listing_page reply_room Reply.page.at
         end
     end
@@ -478,8 +493,8 @@ word reply_path
         server Server.root@ path READ_ONLY open_beneath
         dup 0 < if open_error_status refuse ret end
         # (from here on it is closed with the connection)
-        c swap as File Conn.file!
-        c Conn.file@ st syscall.fstat 0 < if Status.broken refuse ret end
+        as File c.file!
+        c.file@ st syscall.fstat 0 < if Status.broken refuse ret end
         st folder? if
             c asked_folder? not if c mem path reply_moved ret end
             c mem path reply_index if ret end drop
@@ -495,12 +510,12 @@ end
 #decide [*, c:Conn | mem] -> [* | r:Reply]
 word decide
     let c:Conn mem in
-        c c Conn.request@ http_method method_of Conn.method!
-        c Conn.method@ Method.other == if Status.not_allowed refuse ret end
-        c Conn.request@ http_path "/_status" streq if
+        c.request@ http_method method_of c.method!
+        c.method@ Method.other == if Status.not_allowed refuse ret end
+        c.request@ http_path "/_status" streq if
             c may_see_status? if 4096 mem strbuf_new_in status_page reply_room Reply.page.at ret end
         end
-        256 mem strbuf_new_in c Conn.request@ http_path server Server.hidden@ append_file_path
+        256 mem strbuf_new_in c.request@ http_path server Server.hidden@ append_file_path
         let path status in
             status Status.ok != if status refuse ret end
             c mem path strbuf_str reply_path
@@ -530,7 +545,7 @@ end
 # proxy here speaks for someone else, and says so.
 word may_see_status?
     let c:Conn in
-        c Conn.here@ c "X-Forwarded-For" header nip 0 == and c "Forwarded" header nip 0 == and
+        c.here@ c "X-Forwarded-For" header nip 0 == and c "Forwarded" header nip 0 == and
     end
 end
 
@@ -546,12 +561,12 @@ end
 #append_conn_row [*, sb | c:Conn] -> [* | sb]
 word append_conn_row
     let c:Conn in
-        "<tr><td>" strbuf_append c Conn.peer.addr c Conn.peer_len@ append_html
-        "</td><td>" strbuf_append c Conn.phase@ Phase.name strbuf_append
+        "<tr><td>" strbuf_append c.peer.addr c.peer_len@ append_html
+        "</td><td>" strbuf_append c.phase@ Phase.name strbuf_append
         "</td><td>" strbuf_append
-        c Conn.phase@ Phase.reading != if c Conn.request@ http_path append_html end
-        "</td><td class=n>" strbuf_append c Conn.sent@ append_size
-        " of " strbuf_append c Conn.size@ append_size
+        c.phase@ Phase.reading != if c.request@ http_path append_html end
+        "</td><td class=n>" strbuf_append c.sent@ append_size
+        " of " strbuf_append c.size@ append_size
         "</td></tr>\n" strbuf_append
     end
 end
@@ -560,20 +575,16 @@ end
 word append_status
     let s:Server sb in
         sb "<meta http-equiv=refresh content=2>\n<p>Up " strbuf_append
-        monotonic_ns s Server.began@ - append_seconds
-        "; " strbuf_append s Server.sent@ append_size " sent.</p>\n<p>Answers:" strbuf_append
+        monotonic_ns s.began@ - append_seconds
+        "; " strbuf_append s.sent@ append_size " sent.</p>\n<p>Answers:" strbuf_append
         Server.answers.count for i in
-            s Server.answers.addr i 8 * + @
+            i s.answers@[]
             let n in
                 n 0 > if ' ' strbuf_append_char i strbuf_append_int "xx: " strbuf_append n strbuf_append_int end
             end
         end
         "</p>\n<table>\n<tr><th>Client</th><th>Is</th><th>Path</th><th class=n>Sent</th></tr>\n" strbuf_append
-        s Server.conns@
-        while dup 0 != do
-            tuck append_conn_row swap Conn.next@
-        end
-        drop
+        q( append_conn_row ) each_conn
         "</table>" strbuf_append
     end
 end
@@ -602,26 +613,33 @@ word append_plain
     end
 end
 
+#count_answer [* | s:Status] -> [*]
+word count_answer
+    100 / let i in
+        server i server i Server.answers@[] 1 + Server.answers![]
+    end
+end
+
 #log_answer [* | c:Conn] -> [*]
 # Counts the answer and, unless --quiet, writes a line for it:
 # 12:34:56 127.0.0.1:50312 GET /a.txt 200 1.2 kB 0.4 ms
 word log_answer
     let c:Conn in
-        c Conn.status@ 100 / 8 * server Server.answers.addr + 1 +!
+        c.status@ count_answer
         server Server.quiet@ if ret end
         realtime_ns 1000000000 /
         let now in 256 strbuf_new "%T " now now local_offset strbuf_append_time end
-        c Conn.peer.addr c Conn.peer_len@ strbuf_append ' ' strbuf_append_char
+        c.peer.addr c.peer_len@ strbuf_append ' ' strbuf_append_char
         # (a request that was not understood has neither)
-        c Conn.request@ http_method append_plain ' ' strbuf_append_char
-        c Conn.request@ http_path append_plain ' ' strbuf_append_char
-        server Server.colour@ if c Conn.status@ status_colour strbuf_append_sgr end
-        c Conn.status@ strbuf_append_int
+        c.request@ http_method append_plain ' ' strbuf_append_char
+        c.request@ http_path append_plain ' ' strbuf_append_char
+        server Server.colour@ if c.status@ status_colour strbuf_append_sgr end
+        c.status@ strbuf_append_int
         server Server.colour@ if SGR_RESET strbuf_append_sgr end
-        ' ' strbuf_append_char c Conn.sent@ append_size
-        c Conn.sent@ c Conn.size@ < if " (cut, of " strbuf_append c Conn.size@ append_size ')' strbuf_append_char end
+        ' ' strbuf_append_char c.sent@ append_size
+        c.sent@ c.size@ < if " (cut, of " strbuf_append c.size@ append_size ')' strbuf_append_char end
         ' ' strbuf_append_char
-        monotonic_ns c Conn.began@ - 100000 / 1 strbuf_append_fixed " ms\n" strbuf_append
+        monotonic_ns c.began@ - 100000 / 1 strbuf_append_fixed " ms\n" strbuf_append
         let sb in
             sb strbuf_str write_buf
             sb strbuf_free
@@ -638,12 +656,12 @@ end
 # the client went away without asking (browsers open connections early).
 word read_request
     let c:Conn in
-        c Conn.request@
+        c.request@
         let request in
-            request c Conn.socket@ http_read_async
+            request c.socket@ http_read_async
             let parsed in
                 request http_raw nip 0 == if 0 as Status 0 ret end
-                c Conn.late@ if Status.timeout 1 ret end
+                c.late@ if Status.timeout 1 ret end
                 request http_headers_done? not if
                     request http_room nip 0 == if Status.head_too_big 1 ret end
                     0 as Status 0 ret
@@ -660,10 +678,10 @@ end
 # for a second.
 word drain
     let c:Conn in
-        c Phase.closing Conn.phase!
-        c Conn.socket@ SHUT_WR sock_shutdown ignore
+        Phase.closing c.phase!
+        c.socket@ SHUT_WR sock_shutdown ignore
         c 1000 allow
-        while c Conn.socket@ c Conn.request@ http_buf HEAD_LIMIT async_read 0 > do end
+        while c.socket@ c.request@ http_buf HEAD_LIMIT async_read 0 > do end
     end
 end
 
@@ -675,12 +693,12 @@ word client
         c read_request
         let status:Status wanted in
             wanted not if ret end
-            c Phase.answering Conn.phase!
-            c monotonic_ns Conn.began!
+            Phase.answering c.phase!
+            monotonic_ns c.began!
             c server Server.limits.idle_ms@ allow
             status Status.ok == if c answer else c status send_refusal end
             c log_answer
-            c Conn.status@ 400 >= if c drain end
+            c.status@ 400 >= if c drain end
         end
     end
 end
@@ -692,7 +710,7 @@ word turn_away
     let s:Socket in
         s Status.busy status_line "text/plain" "" 1 http_respond ignore
         s sock_close
-        server Server.answers.addr 5 8 * + 1 +!
+        Status.busy count_answer
     end
 end
 
@@ -710,42 +728,32 @@ word acceptor
     again
 end
 
+#cut [* | c:Conn] -> [*]
+# Ends a connection from outside its task.  Shutting the socket wakes the
+# task, whose read or write then fails: it closes everything itself.
+word cut Conn.socket@ SHUT_RDWR sock_shutdown ignore end
+
 #stop [*] -> [*]
 # Ctrl-C: no new connections, and those with no request yet end.
 word stop
     server 1 Server.stopping!
     server Server.listener@ SHUT_RDWR sock_shutdown ignore
-    server Server.conns@
-    while dup 0 != do
-        dup Conn.phase@ Phase.answering != if dup Conn.socket@ SHUT_RDWR sock_shutdown ignore end
-        Conn.next@
-    end
-    drop
+    q( dup Conn.phase@ Phase.answering != if cut else drop end ) each_conn
     server Server.open@ 0 > if "ending when the transfers do; Ctrl-C again cuts them" eputs end
 end
 
-#cut_all [*] -> [*]
-word cut_all
-    server Server.conns@
-    while dup 0 != do
-        dup Conn.socket@ SHUT_RDWR sock_shutdown ignore
-        Conn.next@
-    end
-    drop
-end
-
 #cut_late [* | c:Conn] -> [*]
-# Ends a connection whose time is up.  Shutting its socket wakes its task,
-# whose read or write then fails: the task closes everything itself.  One
-# that did not finish its request can still be told so.
+# Ends a connection when its time is up.  One that did not finish its
+# request can still be told so: only its reading is shut.
 word cut_late
     let c:Conn in
-        c Conn.phase@ Phase.reading == c Conn.late@ not and if
-            c 1 Conn.late!
-            c Conn.socket@ SHUT_RD sock_shutdown ignore
+        c.deadline@ now_ms >= if ret end
+        c.phase@ Phase.reading == c.late@ not and if
+            1 c.late!
+            c.socket@ SHUT_RD sock_shutdown ignore
             c 1000 allow
         else
-            c Conn.socket@ SHUT_RDWR sock_shutdown ignore
+            c cut
         end
     end
 end
@@ -757,17 +765,9 @@ const TICK_MS 200
 word keeper
     while server Server.stopping@ server Server.open@ 0 == and not do
         server Server.interrupt@ signalfd_read 0 > server Server.terminate@ signalfd_read 0 > or if
-            server Server.stopping@ if cut_all else stop end
+            server Server.stopping@ if q( cut ) each_conn else stop end
         end
-        now_ms
-        let now in
-            server Server.conns@
-            while dup 0 != do
-                dup Conn.deadline@ now < if dup cut_late end
-                Conn.next@
-            end
-            drop
-        end
+        q( cut_late ) each_conn
         TICK_MS async_sleep_ms
     end
 end
@@ -866,7 +866,7 @@ end
 word run_server
     16 sched_new &acceptor sched_spawn &keeper sched_spawn
     sched_run sched_free
-    0 6 for i in server Server.answers.addr i 8 * + @ + end
+    0 Server.answers.count for i in server i Server.answers@[] + end
     puti " answers, " write_buf
     64 strbuf_new server Server.sent@ append_size
     let sb in sb strbuf_str write_buf " sent" puts sb strbuf_free end

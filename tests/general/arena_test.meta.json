@@ -1,0 +1,4 @@
+{
+  "description": "arena.sl: alignment, chunks, copies, aligned allocations, mark, release and reset",
+  "skip_flags": {"--check-memory": "it prints the blocks' distances and chunk counts, which guard bytes change"}
+}

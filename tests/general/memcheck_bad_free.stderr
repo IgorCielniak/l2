@@ -1,0 +1,9 @@
+memcheck: invalid free: hfree of an address that is no block's start
+  freed by hfree in main
+memcheck: mismatched free: a block of 32 bytes from salloc, an sma block, freed as an hma block
+  allocated by salloc in main
+  freed by hfree in main
+memcheck: mismatched free: a block of 300000 bytes from blk_alloc, a blk mapping, freed as an hma block
+  allocated by blk_alloc in main
+  freed by blk_free in main
+memcheck: 3 errors

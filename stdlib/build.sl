@@ -66,7 +66,7 @@
 # length and lists of notes and helps (diagnostic-severity, ...).
 #
 # A build script is a program: `l2 build` compiles and runs the build.sl
-# of a directory, with the arguments after --.
+# of a directory, with the arguments after --, as does `l2s --build`.
 
 import stdlib.sl
 import str.sl

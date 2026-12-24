@@ -252,18 +252,19 @@ Mersenne Twister, so they make the programs the Python tests made) and
 | `test_options`, `test_c_flags`, `test_cli_tools`, `test_link_modes`, `test_limits`, `test_ct_tools`, `test_ct_run_native`, `test_import_shadow`, `test_library_references`, `test_sysv_wrappers`, `test_modules`, `test_install` | the command-line options, the tools around them (`l2`, the REPL, `make install`), `--ct-run-main` and `--script`, imports, `--artifact` and `--c-abi` |
 | `test_build_cache`, `test_c_build_cache`, `test_cache_notices` | the build cache, its keys and its size limit |
 | `test_lints`, `test_c_diagnostics`, `test_c_stack_check`, `test_rstack_check`, `test_c_leak_check`, `test_c_previews`, `test_c_events`, `test_c_ct_scenarios`, `test_c_vm_parity` | diagnostics, lints, the stack and leak checks, previews, events and the compile-time VM, against the recorded results |
-| `test_codegen`, `test_stack_cache`, `test_ir`, `test_fold_property`, `test_diff_fuzz`, `test_optimizer_mutation` | the optimizer: inlining, random programs at each level, the SSA form, folding, every rule pinned |
+| `test_codegen`, `test_stack_cache`, `test_ir`, `test_fold_property`, `test_diff_fuzz`, `test_feature_fuzz`, `test_optimizer_mutation` | the optimizer: inlining, random programs at each level, the SSA form, folding, every rule pinned |
 | `test_own_asm`, `test_x86_encoder` | the own assembler against nasm |
 | `test_debug_frame`, `test_debug_info`, `test_gdb`, `test_runtime_checks`, `test_profiler`, `test_coverage` | `--debug`, `--crash-handler` and the run-time checks, gdb, the profiler and coverage |
 | `test_l2_api`, `test_l2_ctx`, `test_c_frontend`, `test_eval_parity`, `test_eval_leaks` | `libl2`: its C API, contexts, frontends, eval against the compiled programs, memory |
 | `test_selfhost` | `l2s_min.sl` and `l2s.sl` compile themselves to a fixed point; l2s's options, code, library and programs |
 | `test_seed` | the seed, as its executable and as its assembly through nasm and ld, builds `l2s.sl` to `selfhost/l2s` |
 | `test_l2fmt`, `test_editors`, `test_examples_run`, `test_tutorials` | `l2 fmt`, the editor support, the interactive examples, and the tutorials' examples the corpus only compiles |
+| `test_matrix` | `tools/matrix.sl`'s `--changed` (what is left out and when, in a repository of its own) and `tools/l2test.sl`'s failures and summary |
 | `test_migrate` | `build/l2migrate` (`tools/migrate.sl`) and its rule `elif` on fixtures, with `selfhost/l2s`'s reports |
 | `test_tui` | `libs/tui.sl` (keys, the screen, wrapping, the widgets) and `l2 docs` (its listing, its screens driven by `--keys`, a pseudo-terminal run) |
 
 The randomized suites take their seeds and sizes from the environment
-(`L2_FUZZ_SEED`, `L2_FUZZ_ITERATIONS`, `L2_STACK_CACHE_SEED`, `L2_STACK_CACHE_N`,
+(`L2_FUZZ_SEED`, `L2_FUZZ_ITERATIONS`, `L2_FUZZ_PROGRAMS`, `L2_FUZZ_SECONDS`, `L2_STACK_CACHE_SEED`, `L2_STACK_CACHE_N`,
 `L2_IR_SEED`, `L2_IR_N`, `L2_FOLD_SEED`, `L2_FOLD_COUNT`, `L2_OWN_ASM_SEED`,
 `L2_X86_SEED`, `L2_X86_FUZZ`, ...; each suite's header lists its own).
 
@@ -321,6 +322,7 @@ way (`test_c_leak_check`); one with stack-effect warnings needs them recorded
 | `test_c_vm_parity` | every compile-time word of the library's VM, snippet by snippet |
 | `test_c_flags`, `test_c_previews`, `test_c_events`, `test_lints`, `test_modules` | the flags, previews, the program's own events, lints and `.l2i` interfaces |
 | `test_diff_fuzz` | random programs: the same behaviour at `-O0`, `-O1`, `-O2` and `-O3`, with every fourth one's output recorded for the default seed; random token soup and block nests: the diagnostics recorded |
+| `test_feature_fuzz` | random programs that combine defer, let, with, match, try, arena-scope, generators, quotations, enums, variants and the loops (`feature_fuzz.sl`): they print what the generator worked out, at every level and under the stack checks; a failing one is made small; `L2_FUZZ_SECONDS=N` runs new seeds for N seconds in each shard |
 
 l2s's diagnostic tables (codes, help, `--explain`), the compile-time built-ins'
 effects and its `--help` text are edited by hand in `selfhost/l2s.sl` (they were
@@ -437,6 +439,14 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
 - `build/bench_runtime --flags=-O3 --vs-flags=-O2`: the run time
   of the programs `l2s -O3` builds against `-O2` (CI fails a program more than
   10% slower with `-O3`).
+- `build/bench_history record` and `build/bench_history trend`
+  (`make build/bench_history`, `tools/bench_history.sl`): one run of the compile
+  and benchmark CPU times appended to `tools/bench/speed_history.jsonl`, and the
+  drift over several runs, which the gates above do not see. Record a run after
+  each batch of changes and commit the line with it.
+- The nightly CI job (`.forgejo/workflows/nightly.yml`): `./bin/test`, the
+  fuzzers with a new seed (`tools/nightly_fuzz.sh [SEED]`) and the speed history
+  of the runner, kept on the branch `speed-history`.
 - `build/asm_same --old . --new ../rewritten` (`tools/asm_same.sl`, which
   `./build.sh` builds): that a mechanical rewrite of the sources, or a change
   to the compiler (`--old OLD_L2S --new selfhost/l2s`, on one tree's sources),

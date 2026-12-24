@@ -3104,6 +3104,12 @@ word ir_call
             b @ tx-begin "calls " tx-append word_ @ @ tx-cstr ", which returns twice, in a `with` block" tx-append tx-string ir_fail
             ret
         end
+        # (the cells are taken off the return stack after the call, and what
+        # runs until its second return writes over them)
+        word_ @ ir_returns_twice if b @ 288 + @ sx32 0 > else 0 end if
+            b @ tx-begin "calls " tx-append word_ @ @ tx-cstr ", which returns twice, over cells on the return stack" tx-append tx-string ir_fail
+            ret
+        end
         rw word_ @ ir_returns_twice if 0 else word_ @ @ ir_reg_effect end !
         rw @ if
             b @ word_ @ rw @ ir_rcall

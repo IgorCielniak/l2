@@ -50,7 +50,7 @@
 # Under -O3 a word holding a try is compiled with its stacks in memory
 # across the try (its _try_save returns twice, as C's setjmp), or as at
 # -O2 when the code after the try reads a value made before it or the try
-# is inside a `with` block; every level keeps the registers a caller
+# is inside a `with` block or a `for` loop, or over cells `>r` moved; every level keeps the registers a caller
 # relies on across a call (rbx, r14, r15) as they were at try.
 
 import stdlib.sl
@@ -69,7 +69,7 @@ import hma.sl
 #   +16  how many records were ever taken
 #   +24  the innermost finally part running (0: none; async.sl and gen.sl
 #        keep it per task and generator): a record, its first cell the
-#        pending error (1 is none: 1 is never an address), at +64 the
+#        pending error (__EXC_NONE: none), at +64 the
 #        finally part around it
 #   +32  the records, 120 bytes each:
 #         rbx, rbp, r12, r13, r14, r15, rsp, the address to go on at,
@@ -81,6 +81,8 @@ import hma.sl
 const __EXC_RECORDS 32
 const __EXC_MAX 256
 const __EXC_REC_SIZE 120
+# (no pending error: not a code, not an address)
+const __EXC_NONE -9223372036854775808
 
 
 #__exc_mem [*] -> [* | addr]
@@ -105,25 +107,22 @@ word exc_depth
     drop
 end
 
-#__rec_new [*] -> [* | rec]
-# A record, off the free list or a new one.
-word __rec_new
-    __exc_mem @ dup 0 != if
-        dup 64 + @ __exc_mem swap !
-    else
-        drop
-        __exc_mem 16 + @ dup __EXC_MAX >= if
-            drop "try: more than 256 tries and finally parts run at once" die
-        end
-        dup 1 + __exc_mem 16 + swap !
-        __EXC_REC_SIZE * __exc_mem __EXC_RECORDS + +
+#__rec_fresh [*] -> [* | rec]
+# A record never taken before (the free list has none).
+word __rec_fresh
+    __exc_mem 16 + @ dup __EXC_MAX >= if
+        drop "try: more than 256 tries and finally parts run at once" die
     end
+    dup 1 + __exc_mem 16 + swap !
+    __EXC_REC_SIZE * __exc_mem __EXC_RECORDS + +
 end
+noinline
 
 #_try_push [*] -> [* | rec]
-# A record for a try being entered, made the innermost.
+# A record for a try being entered, made the innermost.  (Not inlined, so
+# that a try's own code stays short.)
 word _try_push
-    __rec_new
+    __exc_mem @ dup if dup 64 + @ __exc_mem swap ! else drop __rec_fresh end
     dup 64 + tls 16 + @ !
     dup 72 + tls 24 + @ !
     dup 80 + __exc_mem 24 + @ !
@@ -131,6 +130,7 @@ word _try_push
     dup 104 + tls TLS_DSTACK + 8 + @ !
     tls 16 + over !
 end
+noinline
 
 #_try_save [* | rec] -> [* | flag]
 # Saves the registers in rec and pushes 1; a throw to rec comes back
@@ -246,8 +246,124 @@ word eval_guard &exc_depth &_try_push &_try_pop &_caught &err_msg &err_free end
 # The error (kept) has that code.
 word err_is? over err_code == end
 
+ifdef L2_DEBUG_NAMES
+# With --debug the report names the word that threw.  Cells of the state's
+# block after the records:
+#   +30752  1 when the error the next throw is given was thrown before
+#           (rethrow's, a finally part's, a generator's): the first throw's
+#           place is kept
+#   +30760  the native stack's 12 cells at the last throw, from the return
+#           address into throw on (0s past the stack's end)
+
+#__exc_note [*] -> [*]
+# At throw's start: keeps the place it was called from.
+:asm __exc_note {
+    lea rax, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rax, [gs:8]
+.tls1:
+    add rax, 43040              ; TLS_EXC + 30752
+    xor ecx, ecx
+    xchg rcx, [rax]
+    test rcx, rcx
+    jnz .kept
+.copy:
+    lea rsi, [rsp + rcx * 8]
+    test esi, 4095
+    jnz .read
+    ; (a page the stack may end at: rt_sigprocmask of no known "how" only
+    ; tells whether the cell can be read, -EFAULT)
+    push rax
+    push rcx
+    mov eax, 14
+    mov edi, -1
+    xor edx, edx
+    mov r10d, 8
+    syscall
+    mov rdi, rax
+    pop rcx
+    pop rax
+    xor edx, edx
+    cmp rdi, -14
+    je .end
+.read:
+    mov rdx, [rsp + rcx * 8]
+    mov [rax + rcx * 8 + 8], rdx
+    inc rcx
+    cmp rcx, 12
+    jb .copy
+    jmp .kept
+.end:
+    mov [rax + rcx * 8 + 8], rdx
+    inc rcx
+    cmp rcx, 12
+    jb .end
+.kept:
+}
+;
+
+#__exc_again [*] -> [*]
+# The next throw's error was thrown before.
+word __exc_again __exc_mem 30752 + 1 ! end
+
+#__exc_caller [*, addr | cell] -> [*, name, name_len, addr | cell]
+# The word the address is in (--debug's table; a length of 0: none), and
+# the return address of its caller among the cells kept (0: not known), its
+# cell the last one read before.
+:asm __exc_caller {
+    mov r8, [r12 + 8]
+    dec r8
+    call __l2_crash_word
+    push rsi
+    push rdx
+    call __l2_crash_frame
+    pop rdx
+    pop rsi
+    mov rdi, [r12]
+    sub r12, 16
+    mov [r12 + 24], rsi
+    mov [r12 + 16], rdx
+    mov qword [r12 + 8], 0
+    test rax, rax
+    js .done
+    shr rax, 3
+    lea rdi, [rdi + rax + 1]
+    mov [r12], rdi
+    cmp rdi, 12
+    jae .done
+    lea rcx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rcx, [gs:8]
+.tls1:
+    mov rcx, [rcx + rdi * 8 + 43048]
+    mov [r12 + 8], rcx
+.done:
+}
+;
+
+#__exc_thrower [*] -> [*, addr | len]
+# The name of the word that threw the last error: the first on the way out
+# of throw that is not one of throw's own (len 0: not known).
+word __exc_thrower
+    __exc_mem 30760 + @ 0
+    let at cell in
+        while at do
+            at cell __exc_caller cell! at!
+            let a n in
+                n 0 == if break end
+                a n "throw" streq a n "throw_msg" streq or a n "rethrow" streq or not if a n ret end
+            end
+        end
+        ""
+    end
+end
+endif
+
 #__uncaught [* | err] -> [*]
-# No try runs: reports the error and exits 70.
+# No try runs: reports the error (with --debug, and the word that threw it)
+# and exits 70.
 word __uncaught
     "uncaught error: " ewrite_buf
     dup err_msg ewrite_buf
@@ -255,6 +371,11 @@ word __uncaught
         " (" ewrite_buf dup 0 < if "-" ewrite_buf end dup abs uint>str ewrite_buf ")" ewrite_buf
     end
     drop ecr
+ifdef L2_DEBUG_NAMES
+    # (compile-time code has no such names)
+    CT not if __exc_thrower else 0 0 end
+    dup if "  thrown in word " ewrite_buf ewrite_buf ecr else 2drop end
+endif
     70 exit
 end
 noreturn
@@ -264,9 +385,16 @@ noreturn
 # The try stays the innermost while the defers run: one that throws goes on
 # to its catch part with the new error, past the defers that ran.
 word throw
+ifdef L2_DEBUG_NAMES
+    __exc_note
+endif
     tls 16 + @ dup 0 == if drop __uncaught end
     dup 112 + rot !
+ifdef L2_DEBUG_NAMES
+    dup 88 + &rethrow !
+elsedef
     dup 88 + &throw !
+endif
     # (the defers of the scopes left, the innermost first)
     while tls 24 + @ over 72 + @ != do
         tls 24 + @ dup 8 - @ tls 24 + swap ! dup 16 - @ call
@@ -286,7 +414,12 @@ noreturn
 
 #rethrow [* | err] -> [*]
 # Throws the error again (from a catch part, to the try around it).
-word rethrow throw end
+word rethrow
+ifdef L2_DEBUG_NAMES
+    __exc_again
+endif
+    throw
+end
 noreturn
 
 #throw_msg [*, addr | len] -> [*]
@@ -295,17 +428,25 @@ word throw_msg 1 -rot err_new throw end
 noreturn
 
 #__fin_push [* | err] -> [*]
-# A finally part's pending error (1: none) is kept.
+# A finally part's pending error is kept.
 word __fin_push
-    __rec_new
+    __exc_mem @ dup if dup 64 + @ __exc_mem swap ! else drop __rec_fresh end
     tuck swap !
     dup 64 + __exc_mem 24 + @ !
     __exc_mem 24 + swap !
 end
+noinline
 
 #_fin_none [*] -> [*]
-# The body before a finally part ended normally: no error is pending.
-word _fin_none _try_pop 1 __fin_push end
+# The body before a finally part ended normally: no error is pending (the
+# try's record is the finally part's).
+word _fin_none
+    tls 16 + @
+    dup 64 + @ tls 16 + swap !
+    dup __EXC_NONE !
+    dup 64 + __exc_mem 24 + @ !
+    __exc_mem 24 + swap !
+end
 
 #_fin_caught [*] -> [*]
 # The body before a finally part threw: its error is pending.
@@ -317,7 +458,10 @@ word _fin_end
     __exc_mem 24 + @
     dup 64 + @ __exc_mem 24 + swap !
     dup @ swap __rec_free
-    dup 1 == if drop else throw end
+ifdef L2_DEBUG_NAMES
+    dup __EXC_NONE != if __exc_again end
+endif
+    dup __EXC_NONE == if drop else throw end
 end
 
 #try [*] -> [*]

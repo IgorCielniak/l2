@@ -1,0 +1,5 @@
+{
+  "description": "--check-memory: overruns of blocks never freed, found at exit (by exit 3, whose status stays)",
+  "compile_args": ["--check-memory"],
+  "expected_exit": 3
+}

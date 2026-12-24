@@ -37910,7 +37910,7 @@ inline :asm asm-need-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x437
 # check of a compile-time call; kept by the body's record (a body given
 # anew is another record).
 word asm-need
-    Entry.asmtext@ dup 0 == if ret end
+    Entry.asmtext@ dup 0 == if drop 0 ret end
     asm-body-slot BodyFacts.need@
 end
 
@@ -37921,7 +37921,7 @@ end
 # native call's bookkeeping (the VM's lock let go, its context put back).
 # A word in it that only looks like one of those keeps it out (safe).
 word asm-plain?
-    Entry.asmtext@ dup 0 == if ret end
+    Entry.asmtext@ dup 0 == if drop 0 ret end
     asm-body-slot BodyFacts.plain@
 end
 

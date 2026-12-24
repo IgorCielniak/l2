@@ -948,7 +948,7 @@ word lib-init
     lib-dirs
     ev-asm-out "L2S_EVAL_ASM" lib-getenv 0 != !
     file 0 !
-    top-list 0x80000 zero-pages !
+    "top-list" grow-table top-list swap !
     st-grow
     asm-init
     ndefs @ base-ndefs swap !
@@ -1009,12 +1009,12 @@ word lib-prelude-text
         ct-tb-n s @ !
     end
     source-embed dup 0 > if
-        2 1 32 syscall
-        "/dev/null" drop 1 0 3 2 syscall
+        2 syscall.dup
+        "/dev/null" drop 1 0 syscall.open
         with ea en saved null in
-            null @ 0 >= if null @ 2 2 33 syscall drop null @ 1 3 syscall drop end
+            null @ 0 >= if null @ 2 syscall.dup2 drop null @ syscall.close drop end
             ea @ en @ "<host>" lib-compile 2drop
-            saved @ 0 >= if saved @ 2 2 33 syscall drop saved @ 1 3 syscall drop end
+            saved @ 0 >= if saved @ 2 syscall.dup2 drop saved @ syscall.close drop end
         end
     else
         2drop
@@ -1634,11 +1634,11 @@ word ceval
                 dup 0 < if 2drop before @ hfree ev-failed 1 ! t @ ret end
                 n swap ! a swap !
             end
-            prog-mode @ if 1 1 32 syscall 2 1 2 33 syscall drop else -1 end
+            prog-mode @ if 1 syscall.dup 2 1 syscall.dup2 drop else -1 end
             a @ n @ pa @ pn @ lib-compile
             ev-snap
             with saved run ok read in
-                saved @ 0 >= if saved @ 1 2 33 syscall drop saved @ 1 3 syscall drop end
+                saved @ 0 >= if saved @ 1 syscall.dup2 drop saved @ syscall.close drop end
                 ok @ if
                     lib-flush
                     ev-args
@@ -1816,7 +1816,7 @@ word libcli
                     arr @ n @ ec @ + 1 + 8 * + 0 !
                     # (the host's buffered output written first)
                     "fflush" drop c-dlsym dup if 0 swap c-call1 end drop
-                    0 57 syscall
+                    syscall.fork
                     dup 0 == if
                         drop
                         lib-unguard
@@ -1829,7 +1829,7 @@ word libcli
                     with pid st in
                         st @ 0 !
                         begin
-                            pid @ st @ 0 0 4 61 syscall
+                            pid @ st @ 0 0 syscall.wait4
                             dup -4 != if
                                 0 < if 1 ret end
                                 break
@@ -1895,7 +1895,7 @@ end
 # (a and n left below it: the C entry takes the top).
 word libprogram
     lib-init
-    0 57 syscall
+    syscall.fork
     dup 0 == if
         drop
         lock-adopt
@@ -1913,7 +1913,7 @@ word libprogram
             # value from it empty fails, as l2c's eval_program's does, not
             # reading the memory above)
             lib-stk-top -4096 band
-            dup 4096 0 3 10 syscall drop
+            dup 4096 0 syscall.mprotect drop
             ev-args
             swap lib-run drop
             0 exit
@@ -1931,7 +1931,7 @@ word libprogram
     with pid st in
         pid @ 0 < if 1 ret end
         st @ 0 !
-        pid @ st @ 0 0 4 61 syscall drop
+        pid @ st @ 0 0 syscall.wait4 drop
         st @ @ 0x7f band 0 != if
             st @ @ 0x7f band 11 == if
                 "error: eval_program: main ended on a fault (a stack underflow, or a bad address)\n" 2 -rot write-all

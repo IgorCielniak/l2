@@ -255,10 +255,13 @@ wrapping
 
 #checked* [*, a:int | b:int] -> [*, c:int | overflow:flag]
 # a * b (wrapped) and 1 when the signed product overflowed, else 0.
-:asm checked* [*, a:int:rcx | b:int:rax] -> [*, r:int:rcx | overflow:flag:rax] {
-    imul rcx, rax
+:asm checked* {
+    mov rcx, [r12 + 8]
+    imul rcx, [r12]
     seto al
     movzx eax, al
+    mov [r12 + 8], rcx
+    mov [r12], rax
 }
 ;
 
@@ -282,10 +285,13 @@ wrapping
 
 #uchecked* [*, a:int | b:int] -> [*, c:int | overflow:flag]
 # Unsigned a * b (wrapped) and 1 when the product needs more than 64 bits.
-:asm uchecked* [*, a:int:rcx | b:int:rax] -> [*, r:int:rax | overflow:flag:rcx] {
-    mul rcx
+:asm uchecked* {
+    mov rax, [r12]
+    mul qword [r12 + 8]
     seto cl
     movzx ecx, cl
+    mov [r12 + 8], rax
+    mov [r12], rcx
 }
 ;
 

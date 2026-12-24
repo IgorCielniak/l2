@@ -133,7 +133,7 @@ end
 word __le_write
     with a n in
         while n @ 0 > do
-            1 a @ n @ 3 1 syscall
+            1 a @ n @ syscall.write
             dup -4 == if drop else
                 dup 0 <= if drop ret end
                 with w in a a @ w @ + ! n n @ w @ - ! end
@@ -148,7 +148,7 @@ word __le_getc
     0
     with c in
         begin
-            0 c 1 3 0 syscall
+            0 c 1 syscall.read
             dup 1 == if drop c @ 255 band ret end
             -4 != if -1 ret end
         again
@@ -240,7 +240,7 @@ word le_history_file
         end
         p @ pn @ str_copy drop
         with z in
-            z @ 0 0 3 2 syscall
+            z @ 0 0 syscall.open
             with fd in
                 fd @ 0 >= if
                     0 0 0
@@ -253,11 +253,11 @@ word le_history_file
                                     cap nc @ !
                                 end
                             end
-                            fd @ b @ n @ + 4096 3 0 syscall
+                            fd @ b @ n @ + 4096 syscall.read
                             dup 0 <= if drop break end
                             n swap n @ + !
                         again
-                        fd @ 1 3 syscall drop
+                        fd @ syscall.close drop
                         0
                         with s in
                             0
@@ -296,14 +296,14 @@ word le_history_save
                     p @ i @ + c@ '/' == if
                         p @ i @ str_copy
                         with da dn in
-                            da @ 493 2 83 syscall drop
+                            da @ 493 syscall.mkdir drop
                             da @ dn @ str_free
                         end
                     end
                     i i @ 1 + !
                 end
             end
-            p @ 577 420 3 2 syscall
+            p @ 577 420 syscall.open
             with fd in
                 fd @ 0 < if ret end
                 le @ 80 + @ 1000 - 0 max
@@ -311,11 +311,11 @@ word le_history_save
                     from @ le @ 80 + @ < if
                         le @ 56 + @ from @ 8 * + @
                         with off in
-                            fd @ le @ 32 + @ off @ + le @ 40 + @ off @ - 3 1 syscall drop
+                            fd @ le @ 32 + @ off @ + le @ 40 + @ off @ - syscall.write drop
                         end
                     end
                 end
-                fd @ 1 3 syscall drop
+                fd @ syscall.close drop
             end
         end
     end
@@ -490,7 +490,7 @@ end
 word __le_cols
     80 8 alloc
     with width ws in
-        1 0x5413 ws @ 3 16 syscall 0 == if
+        1 0x5413 ws @ syscall.ioctl 0 == if
             ws @ 2 + c@ ws @ 3 + c@ 8 shl bor
             dup 0 > if width swap ! else drop end
         end
@@ -563,7 +563,7 @@ end
 # The terminal in raw mode (its settings kept at 184).
 word __le_raw
     with le in
-        0 0x5401 le @ 184 + 3 16 syscall drop
+        0 0x5401 le @ 184 + syscall.ioctl drop
         le @ 248 + le @ 184 + 64 memmove
         le @ 248 +
         with t in
@@ -572,14 +572,14 @@ word __le_raw
             t @ 22 + 0 c!
             t @ 23 + 1 c!
         end
-        0 0x5403 le @ 248 + 3 16 syscall drop
+        0 0x5403 le @ 248 + syscall.ioctl drop
     end
 end
 
 #__le_cooked [* | le:ptr] -> [*]
 # The terminal's settings put back.
 word __le_cooked
-    0 0x5403 rot 184 + 3 16 syscall drop
+    0 0x5403 rot 184 + syscall.ioctl drop
 end
 
 #__le_read_plain [*, le:ptr, prompt:ptr | prompt_len:int] -> [*, addr:ptr | n:int]

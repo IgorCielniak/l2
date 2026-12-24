@@ -815,6 +815,7 @@ word value-option-c?
         a @ n @ "--diagnostics-format" s= or a @ n @ "--error-limit" s= or
         a @ n @ "--docs-query" s= or a @ n @ "--macro-expansion-limit" s= or
         a @ n @ "--ct-argv" s= or a @ n @ "--events-stream" s= or a @ n @ "--events-filter" s= or
+        a @ n @ "--linker" s= or
     end
 end
 
@@ -42209,7 +42210,7 @@ word value-option?
         a @ n @ "--max-expansions" s= or a @ n @ "--explain" s= or a @ n @ "--ct-argv" s= or
         a @ n @ "--diagnostics-format" s= or
         a @ n @ "--events-stream" s= or a @ n @ "--events-filter" s= or
-        a @ n @ "--macro-profile" s= or
+        a @ n @ "--macro-profile" s= or a @ n @ "--linker" s= or
     end
 end
 
@@ -42264,6 +42265,7 @@ word long-value
         oa @ on @ "--error-limit" s= if oa @ on @ va @ vn @ 1 option-count-cli dg-max swap ! ret end
         oa @ on @ "--events-stream" s= if evs-pa va @ ! ret end
         oa @ on @ "--temp-dir" s= if opt-tmp va @ ! ret end
+        oa @ on @ "--linker" s= if va @ vn @ lk-option ret end
         # (l2c's choice of its assembler: nasm, or the own one, oa-step)
         oa @ on @ "--backend" s= if
             va @ vn @ "nasm" s= if opt-backend 1 ! ret end
@@ -44194,6 +44196,8 @@ word build-program
         end
         oa-free
         if
+            # (the own linker's, unless ld links it)
+            lk-ct-link if ret end
             ct-tb-n @
             with s in
                 "ld -z noexecstack -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
@@ -44218,19 +44222,25 @@ word build-program
     ct-tb-n @
     with s in
         "nasm -f elf64 -o '" tb-append 1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append
-        # (-z noexecstack: nasm's object has no .note.GNU-stack, and ld
-        # warns of an executable stack when it links libraries with one)
-        "' && ld -z noexecstack -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
-        # (linked as the program is: its -l libraries, archives and objects)
-        ".o'" tb-append tb-link-args
-        " -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2; s=$?; rm -f '" tb-append
-        1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append "'; exit $s" tb-append
+        # (the own linker links the object after, unless ld does)
+        lk-choice 2 < if
+            "' >&2; s=$?; rm -f '" tb-append 0 asm-tmp tb-append "'; exit $s" tb-append
+        else
+            # (-z noexecstack: nasm's object has no .note.GNU-stack, and ld
+            # warns of an executable stack when it links libraries with one)
+            "' && ld -z noexecstack -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
+            # (linked as the program is: its -l libraries, archives and objects)
+            ".o'" tb-append tb-link-args
+            " -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2; s=$?; rm -f '" tb-append
+            1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append "'; exit $s" tb-append
+        end
         ct-tb s @ + ct-tb-n @ s @ - sh-run
         ct-tb-n s @ !
         0 != if
             "the program to run cannot be built (nasm, ld)" l2s-die
         end
     end
+    lk-choice 2 < if lk-ct-link drop end
 end
 
 #tb-ct-argv [*] -> [*]
@@ -71565,7 +71575,7 @@ end
 # option it has none of is an error (exit 2).
 word option-help
     dup help-name-len
-    oh-texts 0
+    oh-texts-all 0
     with na nn ta tn i in
         while i @ tn @ < do
             # (a line "~~~ NAMES": its names, space-separated)
@@ -71702,10 +71712,14 @@ endif
     "  --backend NAME      native (the default), nasm or keystone; L2_BACKEND" say
     "                      when not given.  native: l2s's own assembler (l2c's" say
     "                      native encoder) writes a static executable itself, any" say
-    "                      other build an object that ld or ar takes; what it" say
+    "                      other build an object the linker takes; what it" say
     "                      cannot assemble goes to nasm (with a line saying why" say
     "                      when native was asked for)" say
     "                      (keystone always does: l2s has no keystone encoder)" say
+    "  --linker NAME       own (the default), ld or cc; L2_LINKER when not given." say
+    "                      own: l2s's own linker writes executables, shared" say
+    "                      libraries and archives; ld or cc link what it cannot" say
+    "                      (with a line saying why at -v), unless own was asked for" say
     "  --hot-words FILE    the words FILE lists (one per line; l2prof --hot" say
     "                      writes it) are inlined at their calls when up to 32" say
     "                      ops, as words called with a constant at -O2" say
@@ -76960,9 +76974,7 @@ word write-output
             with own oa on2 s in
                 # (the tools on PATH, or l2c's report of the one missing)
                 own @ not if "nasm" tool-check end
-                art-kind @ 2 == if "ar" tool-check end
-                art-kind @ 1 == art-kind @ 0 == opt-libc @ not and or if "ld" tool-check end
-                art-kind @ 0 == opt-libc @ and if "cc" tool-check end
+                lk-tools
                 # (nasm when the object is older than the assembly, an align
                 # in code padded with long nops as l2c's: without
                 # --debug in the assembly's directory with its bare name, so
@@ -77004,6 +77016,8 @@ word write-output
                     end
                     "assemble (nasm)" now-ns vb-t0 @ - v1-line
                 end
+                # (the own linker, l2s_elf.sl's, unless ld, cc or ar link it)
+                op @ lk-link if
                 art-kind @ 3 == if
                     # (-o naming the object itself, as TEMP_DIR/STEM.o:
                     # nothing to copy)
@@ -77061,6 +77075,7 @@ word write-output
                 0 != if
                     # (the tool's own message said, then l2c's)
                     2 "[error] command failed\n" write-all 1 exit
+                end
                 end
                 "link" now-ns vb-t0 @ - v1-line
             end
@@ -77500,3 +77515,6 @@ end
 
 # -O3's SSA form (l2c's, translated)
 import l2s_ssa.sl
+
+# The own linker
+import l2s_elf.sl

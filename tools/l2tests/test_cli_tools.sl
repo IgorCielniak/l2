@@ -236,8 +236,9 @@ test-each "a missing tool" ( "nasm" "ld" ) ( "ld" "nasm" )
             p @ pn @ which drop bin @ binn @ p @ pn @ path_join symlink
             "ok.sl --no-cache -o ok --temp-dir t-" m @ mn @ str_cat comp-cmd cache-env
             "PATH" bin @ binn @ cmd_env
-            # (nasm's backend: l2s's default is its own assembler, no tool)
-            "L2_BACKEND" "nasm" cmd_env run
+            # (nasm's backend: l2s's default is its own assembler, no tool;
+            # ld's linker: l2s's default is its own)
+            "L2_BACKEND" "nasm" cmd_env "L2_LINKER" "ld" cmd_env run
         end
         rc 1 assert=
         err "[error] failed to exec " m @ mn @ str_cat ": No such file or directory" str_cat assert-contains

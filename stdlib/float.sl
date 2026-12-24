@@ -61,18 +61,12 @@ import stdlib.sl
 
 #int>float [* | x] -> [* | xf]
 # The integer x as a double (rounded when it needs more than 53 bits).
-:asm int>float {
-    cvtsi2sd xmm0, qword [r12]
-    movq [r12], xmm0
-} ;
+:asm int>float [* | n:rax] -> [* | x:xmm0] { cvtsi2sd xmm0, rax } ;
 
 #float>int [* | xf] -> [* | x]
 # The double truncated toward zero to an integer (a NaN, or a value past the
 # range of an integer, gives -2^63).
-:asm float>int {
-    cvttsd2si rax, [r12]
-    mov [r12], rax
-} ;
+:asm float>int [* | x:xmm0] -> [* | n:rax] { cvttsd2si rax, xmm0 } ;
 
 #f<= [*, x1 | x2] -> [* | flag]
 # 1 if the double x1 <= x2, else 0 (0 for a NaN).
@@ -113,9 +107,7 @@ const F_E 0x4005bf0a8b145769
 
 #fabs [* | x] -> [* | |x|]
 # x without its sign.
-:asm fabs {
-    btr qword [r12], 63
-} ;
+:asm fabs [* | x:rax] -> [* | y:rax] { btr rax, 63 } ;
 
 #fsqrt [* | x] -> [* | root]
 # The square root of x (NaN for x < 0).
@@ -123,37 +115,29 @@ const F_E 0x4005bf0a8b145769
 
 #fmin [*, x1 | x2] -> [* | x3]
 # The smaller of x1 and x2; when one is a NaN, the other.
-:asm fmin {
-    movq xmm0, [r12]      ; x2
-    add r12, 8
-    movq xmm1, [r12]      ; x1
+:asm fmin [*, a:xmm1 | b:xmm0] -> [* | m:xmm1] {
     ucomisd xmm1, xmm1
     jp .second
     ucomisd xmm0, xmm0
     jp .done
     minsd xmm1, xmm0
-    movq [r12], xmm1
     jmp .done
 .second:
-    movq [r12], xmm0
+    movapd xmm1, xmm0
 .done:
 } ;
 
 #fmax [*, x1 | x2] -> [* | x3]
 # The larger of x1 and x2; when one is a NaN, the other.
-:asm fmax {
-    movq xmm0, [r12]      ; x2
-    add r12, 8
-    movq xmm1, [r12]      ; x1
+:asm fmax [*, a:xmm1 | b:xmm0] -> [* | m:xmm1] {
     ucomisd xmm1, xmm1
     jp .second
     ucomisd xmm0, xmm0
     jp .done
     maxsd xmm1, xmm0
-    movq [r12], xmm1
     jmp .done
 .second:
-    movq [r12], xmm0
+    movapd xmm1, xmm0
 .done:
 } ;
 

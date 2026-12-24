@@ -208,10 +208,7 @@ end
 
 #__json_hash [*, addr | len] -> [* | hash]
 # The key's hash (FNV-1a, its bits mixed).
-:asm __json_hash {
-    mov rcx, [r12]         ; len
-    mov rsi, [r12 + 8]     ; addr
-    add r12, 8
+:asm __json_hash [*, addr:rsi | len:rcx] -> [* | hash:rax] {
     mov rax, 0xcbf29ce484222325
     mov rdx, 0x100000001b3
     test rcx, rcx
@@ -227,7 +224,6 @@ end
     mov rdx, rax
     shr rdx, 32
     xor rax, rdx
-    mov [r12], rax
 }
 ;
 
@@ -659,9 +655,7 @@ end
 #__json_text_int [*, addr | len] -> [*, value | ok]
 # The decimal integer (with an optional minus sign) and 1, or 0 0 when it
 # does not fit in a cell.
-:asm __json_text_int {
-    mov rcx, [r12]         ; len
-    mov rsi, [r12 + 8]     ; addr
+:asm __json_text_int [*, addr:rsi | len:rcx] -> [*, value:rax | ok:rcx] {
     xor eax, eax           ; minus the magnitude so far
     xor r8d, r8d           ; negative?
     test rcx, rcx
@@ -689,12 +683,11 @@ end
     neg rax
     jo .too_big
 .store:
-    mov [r12 + 8], rax
-    mov qword [r12], 1
+    mov ecx, 1
     jmp .end
 .too_big:
-    mov qword [r12 + 8], 0
-    mov qword [r12], 0
+    xor eax, eax
+    xor ecx, ecx
 .end:
 }
 ;

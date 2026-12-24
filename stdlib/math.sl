@@ -101,10 +101,7 @@ end
 #gcd [*, a | b] -> [* | g]
 # The greatest common divisor of |a| and |b| (gcd 0 0 is 0).  The result is
 # unsigned: gcd of INT_MIN and 0 is 2^63.
-:asm gcd {
-    mov rax, [r12 + 8]     ; a
-    mov rcx, [r12]         ; b
-    add r12, 8
+:asm gcd [*, a:rax | b:rcx] -> [* | g:rax] {
     mov rdx, rax
     neg rdx
     cmovns rax, rdx        ; |a| (INT_MIN stays 2^63)
@@ -120,7 +117,6 @@ end
     mov rcx, rdx
     jmp .loop
 .done:
-    mov [r12], rax
 }
 ;
 
@@ -139,8 +135,8 @@ end
 
 #isqrt [* | n] -> [* | root]
 # The integer square root of unsigned n: the largest r with r*r <= n.
-:asm isqrt {
-    mov r8, [r12]          ; n
+:asm isqrt [* | n:r8] -> [* | root:rsi] {
+    xor esi, esi
     test r8, r8
     jz .done               ; isqrt 0 is 0
     bsr rcx, r8
@@ -159,7 +155,6 @@ end
     mov rsi, rax
     jmp .loop
 .found:
-    mov [r12], rsi
 .done:
 }
 ;
@@ -168,35 +163,27 @@ end
 
 #sat+ [*, a | b] -> [* | c]
 # a + b clamped to INT_MIN .. INT_MAX.
-:asm sat+ {
-    mov rax, [r12]         ; b
-    add r12, 8
-    mov rcx, [r12]         ; a
+:asm sat+ [*, a:rcx | b:rax] -> [* | r:rcx] {
+    mov rdx, rcx
     add rcx, rax
     jno .ok
-    mov rdx, [r12]
     sar rdx, 63            ; -1 when a < 0
     mov rcx, 0x7fffffffffffffff
     xor rcx, rdx           ; INT_MAX, or INT_MIN when a < 0
 .ok:
-    mov [r12], rcx
 }
 ;
 
 #sat- [*, a | b] -> [* | c]
 # a - b clamped to INT_MIN .. INT_MAX.
-:asm sat- {
-    mov rax, [r12]         ; b
-    add r12, 8
-    mov rcx, [r12]         ; a
+:asm sat- [*, a:rcx | b:rax] -> [* | r:rcx] {
+    mov rdx, rcx
     sub rcx, rax
     jno .ok
-    mov rdx, [r12]
     sar rdx, 63            ; -1 when a < 0
     mov rcx, 0x7fffffffffffffff
     xor rcx, rdx
 .ok:
-    mov [r12], rcx
 }
 ;
 
@@ -216,14 +203,11 @@ end
 
 #usat+ [*, a | b] -> [* | c]
 # Unsigned a + b, at most 2^64-1 (-1).
-:asm usat+ {
-    mov rax, [r12]
-    add r12, 8
-    add rax, [r12]
+:asm usat+ [*, a:rcx | b:rax] -> [* | r:rax] {
+    add rax, rcx
     jnc .ok
     mov rax, -1
 .ok:
-    mov [r12], rax
 }
 ;
 
@@ -239,14 +223,11 @@ end
 
 #usat* [*, a | b] -> [* | c]
 # Unsigned a * b, at most 2^64-1 (-1).
-:asm usat* {
-    mov rax, [r12]
-    add r12, 8
-    mul qword [r12]
+:asm usat* [*, a:rcx | b:rax] -> [* | r:rax] {
+    mul rcx
     jno .ok
     mov rax, -1
 .ok:
-    mov [r12], rax
 }
 ;
 
@@ -254,69 +235,55 @@ end
 
 #checked+ [*, a | b] -> [*, c | overflow]
 # a + b (wrapped) and 1 when the signed sum overflowed, else 0.
-:asm checked+ {
-    mov rax, [r12]
-    add [r12 + 8], rax
+:asm checked+ [*, a:rcx | b:rax] -> [*, r:rcx | overflow:rax] {
+    add rcx, rax
     seto al
     movzx eax, al
-    mov [r12], rax
 }
 ;
 
 #checked- [*, a | b] -> [*, c | overflow]
 # a - b (wrapped) and 1 when the signed difference overflowed, else 0.
-:asm checked- {
-    mov rax, [r12]
-    sub [r12 + 8], rax
+:asm checked- [*, a:rcx | b:rax] -> [*, r:rcx | overflow:rax] {
+    sub rcx, rax
     seto al
     movzx eax, al
-    mov [r12], rax
 }
 ;
 
 #checked* [*, a | b] -> [*, c | overflow]
 # a * b (wrapped) and 1 when the signed product overflowed, else 0.
-:asm checked* {
-    mov rcx, [r12 + 8]
-    imul rcx, [r12]
+:asm checked* [*, a:rcx | b:rax] -> [*, r:rcx | overflow:rax] {
+    imul rcx, rax
     seto al
     movzx eax, al
-    mov [r12 + 8], rcx
-    mov [r12], rax
 }
 ;
 
 #uchecked+ [*, a | b] -> [*, c | overflow]
 # Unsigned a + b (wrapped) and 1 when it carried out of 64 bits.
-:asm uchecked+ {
-    mov rax, [r12]
-    add [r12 + 8], rax
+:asm uchecked+ [*, a:rcx | b:rax] -> [*, r:rcx | overflow:rax] {
+    add rcx, rax
     setc al
     movzx eax, al
-    mov [r12], rax
 }
 ;
 
 #uchecked- [*, a | b] -> [*, c | overflow]
 # Unsigned a - b (wrapped) and 1 when b was larger than a.
-:asm uchecked- {
-    mov rax, [r12]
-    sub [r12 + 8], rax
+:asm uchecked- [*, a:rcx | b:rax] -> [*, r:rcx | overflow:rax] {
+    sub rcx, rax
     setc al
     movzx eax, al
-    mov [r12], rax
 }
 ;
 
 #uchecked* [*, a | b] -> [*, c | overflow]
 # Unsigned a * b (wrapped) and 1 when the product needs more than 64 bits.
-:asm uchecked* {
-    mov rax, [r12]
-    mul qword [r12 + 8]
+:asm uchecked* [*, a:rcx | b:rax] -> [*, r:rax | overflow:rcx] {
+    mul rcx
     seto cl
     movzx ecx, cl
-    mov [r12 + 8], rax
-    mov [r12], rcx
 }
 ;
 

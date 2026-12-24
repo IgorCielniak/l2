@@ -12454,6 +12454,12 @@ word ir_asm_regs_read
         fp__ @ 116 + ci32@ 0 >= if
             fp__ @ 128 + dup ci32@ 1 fp__ @ 116 + ci32@ shl bor ci32!
         end
+        # (an operand in rbx or r14: a register body keeps them for its
+        # caller, and saves only the ones its own values are in)
+        fp__ @ 128 + ci32@ 129 band if
+            fp__ @ 536 + @ c-free
+            0 cstk fp__ @ ! ret
+        end
         fp__ @ 120 + fp__ @ 536 + @ !
         out_r 136 c-xmalloc !
         out_r @ fp__ @ 136 memmove

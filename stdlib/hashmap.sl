@@ -112,12 +112,7 @@ end
 
 #__hm_probe [*, hm | key] -> [*, slot_idx | found_flag]
 # Linear probe. Returns slot index and 1 if found, or first empty slot and 0.
-:asm __hm_probe {
-    ; TOS = key, NOS = hm
-    push r14                 ; save callee-saved reg
-    mov rdi, [r12]          ; key
-    mov rsi, [r12 + 8]      ; hm ptr
-
+:asm __hm_probe [*, hm:rsi | key:rdi] -> [*, slot:rax | found:rcx] {
     ; Hash the key
     mov rax, rdi
     mov rcx, rax
@@ -134,63 +129,49 @@ end
     shr rcx, 31
     xor rax, rcx
     ; rax = hash
-
     mov r8, [rsi + 8]       ; capacity
     mov r9, r8
     dec r9                   ; mask = cap - 1
     and rax, r9              ; idx = hash & mask
-
     mov r10, [rsi + 16]     ; keys_ptr
     mov r11, [rsi + 32]     ; flags_ptr
-
-    ; r14 = first tombstone slot (-1 = none)
-    mov r14, -1
-
+    ; rdx = first tombstone slot (-1 = none)
+    mov rdx, -1
 .loop:
     movzx ecx, byte [r11 + rax]   ; flags[idx]
-
     cmp ecx, 0              ; empty?
     je .empty
-
     cmp ecx, 2              ; tombstone?
     je .tombstone
-
     ; live: check key match
     cmp rdi, [r10 + rax*8]
     je .found
-
     ; advance
     inc rax
     and rax, r9
     jmp .loop
-
 .tombstone:
     ; remember first tombstone
-    cmp r14, -1
+    cmp rdx, -1
     jne .skip_save
-    mov r14, rax
+    mov rdx, rax
 .skip_save:
     inc rax
     and rax, r9
     jmp .loop
-
 .empty:
     ; Use first tombstone if available
-    cmp r14, -1
+    cmp rdx, -1
     je .use_empty
-    mov rax, r14
+    mov rax, rdx
 .use_empty:
     ; Return: slot=rax, found=0
-    mov [r12 + 8], rax      ; overwrite hm slot with idx
-    mov qword [r12], 0      ; found = 0
-    pop r14
-    ret
-
+    xor ecx, ecx
+    jmp .done
 .found:
     ; Return: slot=rax, found=1
-    mov [r12 + 8], rax
-    mov qword [r12], 1
-    pop r14
+    mov ecx, 1
+.done:
 } ;
 
 # ── Internal: rehash ──────────────────────────────────────────

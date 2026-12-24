@@ -376,6 +376,14 @@ uncaught error: Permission denied (-13)
 exit 70
 ```
 
+Built with `--debug`, the report also names the word that threw (the first one, when a
+`catch` or a `finally` threw the error again):
+
+```text
+uncaught error: Permission denied (-13)
+  thrown in word main
+```
+
 For a small script that is often good enough. `die` (`[*, addr | len] -> [*]`) prints
 `error: ` and a message, and ends the program with status 1. `dief` of `fmt.sl` formats
 the message as `printf` does.

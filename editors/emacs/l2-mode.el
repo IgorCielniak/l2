@@ -186,6 +186,9 @@
      (1 font-lock-keyword-face)
      (2 font-lock-function-name-face)
      (3 font-lock-variable-name-face nil t))
+    (,(concat "\\_<\\(embed\\)\\_>[ \t]+\\(" l2--name-re "\\)[ \t]+\"")
+     (1 font-lock-keyword-face)
+     (2 font-lock-constant-face))
     (,(concat "\\_<\\(const\\)\\_>[ \t]+\\(" l2--name-re "\\)")
      (1 font-lock-keyword-face)
      (2 font-lock-constant-face))
@@ -653,7 +656,7 @@ end, fend, else, elif, catch, finally, again, do, =>, ; or }."
 (defvar l2-imenu-generic-expression
   `(("Words" ,(concat "^[ \t]*\\(?:inline[ \t]+\\)?\\(?:word\\|:asm\\)[ \t]+\\(" l2--name-re "\\)") 1)
     ("Macros" ,(concat "^[ \t]*macro[ \t]+\\(" l2--name-re "\\)") 1)
-    ("Constants" ,(concat "^[ \t]*const[ \t]+\\(" l2--name-re "\\)") 1)
+    ("Constants" ,(concat "^[ \t]*\\(?:const\\|embed\\)[ \t]+\\(" l2--name-re "\\)") 1)
     ("Enums" ,(concat "^[ \t]*\\(?:enum\\|variant\\)[ \t]+\\(" l2--name-re "\\)") 1)
     ("Bit sets" ,(concat "^bits[ \t]+\\(" l2--name-re "\\)") 1)
     ("Structs" ,(concat "^[ \t]*\\(?:struct\\|cstruct\\|cunion\\)[ \t]+\\(" l2--name-re "\\)") 1))

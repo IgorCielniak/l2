@@ -9804,7 +9804,7 @@ word kinds-of
                         blk @ locs @ strlist_len da_push blk swap !
                         "word struct cstruct cunion" xa @ xn @ word-in? def swap !
                         i i @ 1 + !
-                    elif "const global sized_global :asm field cfield extern callback import" xa @ xn @ word-in? if
+                    elif "const global sized_global :asm field cfield extern callback import embed" xa @ xn @ word-in? if
                         def 1 ! i i @ 1 + !
                     else
                         def @ if
@@ -17165,7 +17165,7 @@ word keyword?
         n 0 == n 13 > or if 0 ret end
         g_keywords @ 0 == if
             64 smap_new
-            "word end if else elif while do for with let defer arena-scope in begin again ret break continue import const global struct field macro inline :asm try catch finally upto range q( ) priority extern cstruct test until repeat static-assert"
+            "word end if else elif while do for with let defer arena-scope in begin again ret break continue import const embed global struct field macro inline :asm try catch finally upto range q( ) priority extern cstruct test until repeat static-assert"
             split_ws
             let sl in
                 sl strlist_len upto sl swap strlist_get 1 smap_set end
@@ -17181,7 +17181,7 @@ end
 # A word followed by the name it defines.
 word definer?
     let a n in
-        a n "word" streq a n "macro" streq or a n "const" streq or
+        a n "word" streq a n "macro" streq or a n "const" streq or a n "embed" streq or
         a n "global" streq or a n "struct" streq or a n "field" streq or
         a n "inline" streq or a n "sized_global" streq or
     end

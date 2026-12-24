@@ -60,6 +60,7 @@
   ":asm"
   "macro"
   "const"
+  "embed"
   "extern"
   "callback"
 ] @keyword.function
@@ -245,6 +246,9 @@
   name: (word) @function.macro)
 
 (const_declaration
+  name: (word) @constant)
+
+(embed_declaration
   name: (word) @constant)
 
 (struct_definition

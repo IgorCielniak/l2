@@ -832,6 +832,9 @@ Common options:
   [Optimization levels](#optimization-levels)); `-O3` is the one for release builds
   (`l2 build --release`); the last `-O` given counts
 - `--run`: Run the program once built (the arguments after `--` are its own)
+- `--build [DIR|FILE] [-- ARGS]`: Compile a build script (`DIR/build.sl`, `FILE`, else
+  `./build.sl`) and run it in its directory, as `l2 build` does (see
+  [docs/tutorials/build.md](docs/tutorials/build.md))
 - `--debug`, `--crash-handler`, `--profile`, `--coverage`: builds for gdb, crash
   reports, profiles and coverage (see [Debugging & Profiling](#debugging--profiling))
 - `--backend nasm`: Assemble with nasm instead of the own assembler

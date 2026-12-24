@@ -1070,6 +1070,7 @@ global plg-paths    # the files read of them: NAME, path, real path (strings)
 global plg-files    # how many file records they read: the input's is after them
 global plg-arg      # the argument of the plugin whose plugin-init runs (0: none)
 global plg-tok      # NAME, looked for
+global plg-meta     # 1: a metaprogram is looked for, not a plugin
 
 #plg-add [*, addr | n] -> [*]
 # An option -p's value.
@@ -1158,7 +1159,8 @@ word plg-tried tried+ 0 end
 word plg-see
     ct-tb-n @
     let s in
-        dup 0 == if drop drop "./" end tb-append "/plugins" tb-append
+        dup 0 == if drop drop "./" end tb-append
+        plg-meta @ if "/meta" else "/plugins" end tb-append
         s tb-cstr
     end
     let p in
@@ -1185,7 +1187,7 @@ end
 word plg-unfound
     ct-tb-n @
     let nm s in
-        "[plugin-not-found] plugin '" tb-append nm str-text tb-append "' not found" tb-append
+        plg-meta @ if "[error] --metaprogram: '" else "[plugin-not-found] plugin '" end tb-append nm str-text tb-append "' not found" tb-append
         plg-best 0 ! plg-bestd nm @ 3 / 1 + 3 min 1 + ! plg-tok nm !
         nm str-text plg-is-path? not if
             &plg-see plg-dirs
@@ -1193,12 +1195,14 @@ word plg-unfound
         end
         "\ntried:" tb-append
         nm str-text plg-is-path? if "" tried+ else &plg-tried plg-dirs end
+        plg-meta @ if '\n' tb-byte 2 ct-tb s + ct-tb-n @ s - write-all 1 exit end
         s tb-take str-text fail
     end
 end
 
 #plg-find [* | name] -> [* | path]
-# The plugin's file (an error when there is none).
+# The plugin's file (plg-meta: the metaprogram's), an error when there is
+# none.
 word plg-find
     let nm in
         plg-found 0 !
@@ -1208,7 +1212,7 @@ word plg-find
         else
             ct-tb-n @
             let s in
-                "plugins/" tb-append nm str-text tb-append ".sl" tb-append
+                plg-meta @ if "meta/" else "plugins/" end tb-append nm str-text tb-append ".sl" tb-append
                 s tb-take str-text tok-len swap ! tok swap !
             end
             &plg-try plg-dirs
@@ -1288,4 +1292,77 @@ word plg-load
     end
     plg-files nfiles @ !
     last-def 0 ! last-entry 0 !
+end
+
+# ---- --metaprogram FILE ----------------------------------------------------
+# FILE is a program, compiled into the cache as --build's script is, and run
+# with the command line's other arguments in place of the compiler, whose
+# status is its own: it decides what is compiled (stdlib/build.sl's
+# compilations, run with $L2S).
+
+global opt-meta     # the source is a metaprogram
+
+#meta-given [*] -> [*, value | i]
+# The --metaprogram before `--`: its index in argv, and its value (C
+# strings; 0 0: none, or no value after it).
+word meta-given
+    1
+    let i in
+        while i argc < do
+            argv i 8 * + @ dup strlen
+            let a n in
+                a n "--" s= if 0 0 ret end
+                a n "--metaprogram=" starts_with? if a 14 + i ret end
+                a n "--metaprogram" s= if
+                    i 1 + argc < if argv i 1 + 8 * + @ i else 0 0 end ret
+                end
+                a n value-option-c? if i 1 + i! end
+            end
+            i 1 + i!
+        end
+        0 0
+    end
+end
+
+#meta-begin [*] -> [*, input | i]
+# With --metaprogram, its file as the input, the arguments after it left
+# for it and none read as l2s's own (i: argc); else 0 1.
+word meta-begin
+    meta-given
+    let v i in
+        i 0 == if 0 1 ret end
+        argv i 8 * + @ strlen 13 > if 1 else 2 end
+        let k in
+            while i k + argc < do
+                argv i 8 * + argv i k + 8 * + @ !
+                i 1 + i!
+            end
+            argc k - keep-args
+        end
+        opt-meta 1 ! opt-build 1 ! opt-run 1 ! run-from 1 !
+        v argc
+    end
+end
+
+#meta-path [* | name] -> [* | path]
+# The metaprogram's file: a path, or meta/NAME.sl where imports are.
+word meta-path
+    plg-meta 1 !
+    dup strlen ct-str plg-find
+    plg-meta 0 !
+    str-text c-copy
+end
+
+#build-lock [* | dir] -> [*]
+# Held until the program compiled into the directory runs: others that
+# want it at the same time wait, and find it up to date.
+word build-lock
+    ct-tb-n @
+    let s in
+        dup strlen tb-append "/lock" tb-append
+        s tb-take str-text c-copy dup oa-mkdirs
+        # (O_CREAT | O_RDWR | O_CLOEXEC; LOCK_EX)
+        0x80042 420 syscall.open
+        dup 0 >= if 2 2 73 syscall drop else drop end
+    end
 end

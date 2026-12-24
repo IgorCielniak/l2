@@ -43,10 +43,10 @@ word main
     Shade.light_blue Shade.name puts
     Sign.minus Sign.name puts
     Big.b Big.name puts
-    1 Color.name nip show 99 Color.name nip show -1 Color.name nip show cr
+    1 as Color Color.name nip show 99 as Color Color.name nip show -1 as Color Color.name nip show cr
     Color.red Color.name drop Color.red Color.name drop == show cr
     Color.red temperature Color.blue temperature
     Sign.minus sign-text Sign.zero sign-text Sign.plus sign-text
-    7 for k in k Color.name nip 0 > if k Color.name write_buf 32 putc end end cr
+    7 for k in k as Color Color.name nip 0 > if k as Color Color.name write_buf 32 putc end end cr
     0
 end

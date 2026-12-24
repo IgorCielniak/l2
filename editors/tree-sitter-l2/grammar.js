@@ -25,8 +25,9 @@
 /// <reference types="tree-sitter-cli/dsl" />
 // @ts-check
 
-// Characters that end a word (the compiler's separators, quotes, comments).
-const WORD_BODY = /[^\s#"'`()\[\]{};,]+/;
+// A word ends at the compiler's separators, quotes and comments; a [] right
+// after it is a part of it (S.tags[], an element of an array).
+const WORD_BODY = /[^\s#"'`()\[\]{};,]+(\[\])?/;
 
 module.exports = grammar({
   name: 'l2',
@@ -64,6 +65,7 @@ module.exports = grammar({
       $.priority_directive,
       $.compile_time,
       $.static_assert,
+      $.private_block,
       $.modifier,
       $._atom,
       ']',
@@ -132,7 +134,7 @@ module.exports = grammar({
     // `(` word of the body.
     parameters: $ => prec(1, seq('(', repeat($.word), ')')),
 
-    // struct NAME field x 8 ... end, cstruct / cunion NAME cfield x i64 ... end
+    // struct NAME field x 8 field p Point* field tags u32 16 ... end, cstruct / cunion NAME cfield x i64 ... end
     struct_definition: $ => seq(
       field('kind', choice('struct', 'cstruct', 'cunion')),
       field('name', $.word),
@@ -236,6 +238,9 @@ module.exports = grammar({
     // code, after a condition, it is a word)
     static_assert: $ => seq('static-assert', repeat($._item), $._closing_end),
 
+    // private ... end: definitions of the file's own
+    private_block: $ => seq('private', repeat($._top_level_item), $._closing_end),
+
     // Written after a definition (`immediate`, `compile-only`, ...) or
     // before one (`inline word`, `preserve word`).
     modifier: _ => choice(
@@ -247,6 +252,7 @@ module.exports = grammar({
       'preserve',
       'noinline',
       'noreturn',
+      'returns-twice',
       'must-use',
       'pure',
     ),

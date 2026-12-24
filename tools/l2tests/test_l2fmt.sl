@@ -223,6 +223,11 @@ test "try, catch and finally; defer"
     "word g\n    defer h\n    end\n    1 if\n        2\n    end\nend\n" assert-str=
 end
 
+test "a [] right after a word stays there"
+    "word f\nlet p:S in\n2  p.t@[]  3 S.t[]\t[ ] f[1]\nend\nend\n" format
+    "word f\n    let p:S in\n        2 p.t@[] 3 S.t[] [ ] f[1]\n    end\nend\n" assert-str=
+end
+
 # '"' and '`' are characters: they start no string; the spaces ending a
 # line inside a string are the string's.
 test "character literals and the spaces in a string"

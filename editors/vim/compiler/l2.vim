@@ -15,7 +15,7 @@ endif
 let s:cpo_save = &cpo
 set cpo&vim
 
-CompilerSet makeprg=l2\ check\ %:S
+execute 'CompilerSet makeprg=' . escape(shellescape(get(g:, 'l2_command', 'l2')), ' \|"') . '\ check\ %:S'
 CompilerSet errorformat=
       \%Eerror[%*[^]]]:\ %m,
       \%Eerror:\ %m,

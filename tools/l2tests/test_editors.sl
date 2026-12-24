@@ -6,7 +6,8 @@
 # regexes), the Vim runtime files (load cleanly, highlight the main
 # constructs, indent a sample, typed lines and formatted stdlib files as
 # `l2 fmt` does) and the Emacs mode (balanced; with emacs: byte-compiles
-# cleanly, indents as `l2 fmt` does).  Parts whose tools (node, cc,
+# cleanly, indents as `l2 fmt` does), and `l2 editor`, which installs them
+# (into a scratch home).  Parts whose tools (node, cc,
 # tree-sitter, vim, nvim, emacs) are missing are skipped.
 #
 # The formatter is tools/l2fmt.sl, built by the compiler under test and
@@ -18,7 +19,7 @@
 #   selfhost/l2s tools/l2tests/test_editors.sl -o build/l2tests/test_editors
 #   build/l2tests/test_editors
 
-import ./support.sl
+import ./tools_support.sl
 import dyn_arr.sl
 import regex.sl
 
@@ -81,6 +82,7 @@ word loops
         a @ b @ +
     end
     1 if 2 else 3 end drop
+    0 1 Row.cells@[] drop
 end
 
 macro twice (x)
@@ -134,6 +136,19 @@ word main
     [1 2 3] drop
     0
 end
+
+import str.sl as s only contains? starts_with?
+
+private
+    word hidden 1 end
+end
+
+word later
+    let n:int in
+        n as Fd
+    end
+end
+returns-twice
 "
 end
 
@@ -1032,7 +1047,8 @@ test "VS Code: the manifest"
             manifest "activationEvents" jget "onLanguage:l2" array-has? assert-true
             contributes "configuration" jget "properties" jget "l2.serverCommand" jget
             "default" jstr "l2" assert-str=
-            manifest "dependencies" jget "vscode-languageclient" key-of? assert-true
+            # (nothing from npm: `l2 editor vscode` packs these files alone)
+            manifest "dependencies" key-of? assert-false
             contributes "commands" json_get
             dup 0 == if drop 0 else "command" "l2.restartServer" find-by end
             0 assert!=
@@ -1309,9 +1325,93 @@ end
 
 test "VS Code: the extension's script parses"
     "node" need
-    "node" cmd_new "--check" cmd_arg "extension.js" vscode-path cmd_arg run
-    code 0 assert=
-    code 0 != if err fail-test end
+    "node" cmd_new "--check" cmd_arg "extension.js" vscode-path cmd_arg run ok
+    "node" cmd_new "--check" cmd_arg "client.js" vscode-path cmd_arg run ok
+end
+
+#vscode-stub [*] -> [*, addr | len]
+# Runs the extension (node stub.js EXTENSION L2LSP ARG...) against the real
+# server, with a stand-in for VS Code's API: a document with an error is
+# opened, hovered, asked for its symbols, corrected, and the extension
+# stopped.  A line for each step.
+word vscode-stub
+    "'use strict';
+const Module = require('module');
+const [extension, command, ...args] = process.argv.slice(2);
+const made = (...names) => class { constructor(...a) { names.forEach((n, i) => { this[n] = a[i]; }); } };
+const event = () => { const on = new Set(); const f = (h) => { on.add(h); return { dispose: () => on.delete(h) }; }; f.fire = (e) => on.forEach((h) => h(e)); return f; };
+const providers = {}, documents = [], commands = {};
+let shown = null;
+const config = { serverCommand: command, serverArgs: args };
+const register = (name) => (selector, provider) => { providers[name] = provider; return { dispose: () => delete providers[name] }; };
+const vscode = {
+  Position: made('line', 'character'), Range: made('start', 'end'), Location: made('uri', 'range'),
+  TextEdit: made('range', 'newText'), Diagnostic: made('range', 'message', 'severity'), Hover: made('contents', 'range'),
+  MarkdownString: made('value'), SemanticTokensLegend: made('types', 'modifiers'), SemanticTokens: made('data'),
+  DocumentSymbol: made('name', 'detail', 'kind', 'range', 'selectionRange'), CodeActionKind: { QuickFix: 'quickfix' },
+  SymbolInformation: made('name', 'kind', 'containerName', 'location'),
+  CompletionItem: made('label', 'kind'), CompletionList: made('items', 'isIncomplete'), SnippetString: made('value'),
+  Uri: { parse: (s) => ({ scheme: s.split(':')[0], toString: () => s }) },
+  commands: { registerCommand: (name, run) => { commands[name] = run; return { dispose() {} }; } },
+  window: {
+    createOutputChannel: () => ({ append() {}, appendLine() {}, dispose() {} }),
+    showErrorMessage: (text) => console.log('error: ' + text),
+  },
+  workspace: {
+    textDocuments: documents,
+    getConfiguration: () => ({ get: (key, other) => (key in config ? config[key] : other) }),
+    onDidOpenTextDocument: event(), onDidChangeTextDocument: event(), onDidSaveTextDocument: event(),
+    onDidCloseTextDocument: event(), onDidChangeConfiguration: event(),
+  },
+  languages: new Proxy({
+    match: (selector, document) => (document.languageId === 'l2' ? 10 : 0),
+    createDiagnosticCollection: () => ({ set: (uri, list) => { if (shown) { shown(list); } }, delete() {}, clear() {}, dispose() {} }),
+  }, { get: (own, name) => own[name] || register(name) }),
+};
+const load = Module._load;
+Module._load = (name, ...rest) => (name === 'vscode' ? vscode : load(name, ...rest));
+const { activate, deactivate } = require(extension);
+const diagnosed = () => new Promise((resolve) => { shown = resolve; });
+(async () => {
+  let text = 'import stdlib.sl\\n\\n#twice [* | n] -> [* | n]\\n# Two of n.\\nword twice 2 * end\\n\\nword main 4 twcie puti 0 end\\n';
+  const document = { uri: vscode.Uri.parse('file://' + process.cwd() + '/vs.sl'), languageId: 'l2', version: 1, getText: () => text };
+  documents.push(document);
+  let answer = diagnosed();
+  await activate({ subscriptions: [] });
+  let list = await answer;
+  console.log('diagnostics: ' + list.length + ' severity ' + list[0].severity + ' line ' + list[0].range.start.line + ' ' + list[0].message);
+  const hover = await providers.registerHoverProvider.provideHover(document, new vscode.Position(4, 6));
+  console.log('hover: ' + /Two of n/.test(hover.contents.value));
+  const symbols = await providers.registerDocumentSymbolProvider.provideDocumentSymbols(document);
+  console.log('symbols: ' + symbols.map((s) => s.name).join(' '));
+  const items = await providers.registerCompletionItemProvider.provideCompletionItems(document, new vscode.Position(6, 14));
+  console.log('completion: ' + items.items.some((i) => i.label === 'twice'));
+  answer = diagnosed();
+  text = text.replace('twcie', 'twice');
+  document.version = 2;
+  const change = new vscode.Range(new vscode.Position(6, 12), new vscode.Position(6, 17));
+  vscode.workspace.onDidChangeTextDocument.fire({ document, contentChanges: [{ range: change, text: 'twice' }] });
+  console.log('corrected: ' + (await answer).length);
+  await commands['l2.restartServer']();
+  console.log('restarted: ' + ('registerHoverProvider' in providers));
+  await deactivate();
+  console.log('stopped: ' + Object.keys(providers).length);
+  config.serverCommand = '/no/such/l2';
+  await commands['l2.restartServer']();
+})().catch((err) => { console.log('failed: ' + err.stack); process.exit(1); });
+"
+end
+
+test "VS Code: the client and the language server"
+    "node" need
+    "stub.js" vscode-stub write-scratch
+    let s sn in
+        "node" cmd_new s sn cmd_arg "extension.js" vscode-path cmd_arg
+        l2lsp-path cmd_arg "--root" cmd_arg root cmd_arg "--compiler" cmd_arg compiler-path cmd_arg
+        scratch cmd_cwd 120000 cmd_timeout run ok
+    end
+    out "diagnostics: 1 severity 0 line 6 " assert-contains
+    out "hover: true\nsymbols: twice main\ncompletion: true\ncorrected: 0\nrestarted: true\nstopped: 0\nerror: L2: could not start the language server (/no/such/l2" assert-contains
 end
 
 # ---------------------------------------------------------------------------
@@ -1335,6 +1435,14 @@ end
 # the syntax group expected there.
 word probes
     strlist_new
+    "only contains?\t0\tl2ImportOnly" strlist_push
+    "only contains?\t5\tl2ImportName" strlist_push
+    "private\t0\tl2Keyword" strlist_push
+    "let n:int\t4\tl2Local" strlist_push
+    "let n:int\t6\tl2LocalKind" strlist_push
+    "as Fd\t0\tl2Keyword" strlist_push
+    "as Fd\t3\tl2TypeName" strlist_push
+    "returns-twice\t0\tl2Modifier" strlist_push
     "word classify\t0\tl2Define" strlist_push
     "word classify\t5\tl2DefName" strlist_push
     "# a comment\t0\tl2Comment" strlist_push
@@ -1353,6 +1461,7 @@ word probes
     "(x)\t1\tl2Param" strlist_push
     "with a b\t5\tl2Local" strlist_push
     "struct Point\t7\tl2TypeName" strlist_push
+    "Row.cells@[]\t11\tl2ArrayWord" strlist_push
     "enum Key\t0\tl2Structure" strlist_push
     "enum Key\t5\tl2TypeName" strlist_push
     "enum Side\t0\tl2Structure" strlist_push
@@ -1849,4 +1958,181 @@ test "Emacs: indents as the formatter does"
         code 0 != if err fail-test end
         o on read-file sample assert-str=
     end
+end
+
+# ---------------------------------------------------------------------------
+#  All of them: the language's words
+# ---------------------------------------------------------------------------
+
+#text-words [*, text | text_len] -> [* | sl]
+# The text's runs of letters, digits, _ and - (a \\- is a -), sorted, each
+# once.
+word text-words
+    "\\\\-" "-" replace
+    let ta tn in
+        strlist_new -1
+        let from in
+            tn 1 + upto
+                let i in
+                    i tn < if ta i + c@ dup word-byte? swap 45 == or else 0 end if
+                        from 0 < if i from! end
+                    elif from 0 >= if
+                        ta from + i from - strlist_push -1 from!
+                    end
+                end
+            end
+        end
+    end
+    uniq
+end
+
+test-each "every keyword of the language server is known" ( "vim/syntax/l2.vim" ) ( "emacs/l2-mode.el" ) ( "vscode/syntaxes/l2.tmLanguage.json" ) ( "tree-sitter-l2/grammar.js" )
+    # (the tree-sitter grammar's, or its queries': exit is a plain word)
+    ed-path read-file "tree-sitter-l2/queries/highlights.scm" ed-path read-file
+    let fa fn qa qn in
+        fa fn "module.exports" contains? if fa fn qa qn str_cat else fa fn end
+    end
+    text-words
+    # (the keywords: the string in __ls_keywords)
+    "libs/l2lsp.sl" root-path read-file
+    2dup "word __ls_keywords\n    \"" index_of dup 0 < if "no __ls_keywords in libs/l2lsp.sl" fail-test end
+    "word __ls_keywords\n    \"" nip + /rest
+    2dup "\"" index_of nip
+    let known ka kn in
+        # (global and sized_global are gvars.sl's words, not keywords)
+        ka kn ":asm" "asm" replace " sized_global" "" replace " global" "" replace " private only" str_cat split_ws
+        known minus "" assert-str=
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  l2 editor: the installation
+# ---------------------------------------------------------------------------
+#
+# Into a home directory in the scratch directory, with only the scratch
+# directory's bin and the system's on the PATH; the editors' commands that
+# may be missing here are stand-ins in bin.
+
+#l2-editor [*, args | args_len] -> [*]
+# `l2 editor ARGS` run in the scratch directory.
+word l2-editor
+    let a an in
+        "l2" root-path cmd_new "editor" cmd_arg a an args scratch cmd_cwd
+        "HOME" "home" scratch-path cmd_env "XDG_DATA_HOME" "" cmd_env "XDG_CONFIG_HOME" "" cmd_env
+        "PATH" "bin" scratch-path ":/usr/bin:/bin" str_cat cmd_env 300000 cmd_timeout run
+    end
+end
+
+#stand-in [*, name, name_len, script | script_len] -> [*]
+# A command of that name, a shell script.
+word stand-in
+    let na nn sa sn in
+        "bin" mkdir-scratch 2drop
+        "bin/" na nn str_cat "#!/bin/sh\n" sa sn str_cat write-scratch 493 chmod ignore
+    end
+end
+
+#tree-sitter-stand-in [*] -> [*]
+# A tree-sitter whose generate writes an empty parser.
+word tree-sitter-stand-in
+    "parser.h" tslexer-stub write-scratch
+    let ha hn in
+        "tree-sitter" "test \"$1\" = generate && test -f grammar.js && mkdir -p src/tree_sitter && cp '" ha hn str_cat
+        "' src/tree_sitter/ && echo 'int l2_parser;' > src/parser.c\n" str_cat stand-in
+    end
+end
+
+#there [*, name | name_len] -> [*]
+# The file is in the scratch directory.
+word there 2dup scratch-path is_file? if 2drop else " is missing" str_cat fail-test end end
+
+test "l2 editor: the usage"
+    "" l2-editor ok out "usage: l2 editor NAME" assert-contains
+    "ed" l2-editor code 2 assert= err "no editor 'ed'" assert-contains
+end
+
+test "l2 editor vim: installed as a package that loads, its server registered"
+    "vim" l2-editor ok
+    "home/.vim/pack/l2/start/l2/old.vim" "" write-scratch 2drop
+    "vim" l2-editor ok
+    "home/.vim/pack/l2/start/l2/old.vim" scratch-path exists? assert-false
+    "home/.vim/pack/l2/start/l2/syntax/l2.vim" there
+    "vim" need
+    "x.sl" "word main 0 end\n" write-scratch 2drop
+    "rc.vim" "set nocompatible
+let &runtimepath .= ',' . getcwd() . '/lsp'
+filetype plugin indent on
+syntax on
+" write-scratch 2drop
+    "lsp/autoload" mkdir-scratch 2drop
+    "lsp/autoload/lsp.vim" "function! lsp#register_server(server) abort
+  let g:server = a:server
+endfunction
+" write-scratch 2drop
+    "vim" cmd_new "-u" cmd_arg "rc.vim" cmd_arg "-i" cmd_arg "NONE" cmd_arg "-n" cmd_arg "-es" cmd_arg
+    "-c" cmd_arg "doautocmd User lsp_setup" cmd_arg "-c" cmd_arg
+    "call writefile([b:current_syntax, g:server.name . ' ' . join(g:server.cmd), &formatprg], 'vim.txt') | qa!" cmd_arg
+    "x.sl" cmd_arg scratch cmd_cwd "HOME" "home" scratch-path cmd_env "" cmd_stdin 60000 cmd_timeout run
+    "l2" root-path
+    let l ln in
+        "vim.txt" read-scratch "l2\nl2 " l ln str_cat " lsp\n'" str_cat l ln str_cat "' fmt -\n" str_cat assert-str=
+    end
+end
+
+test "l2 editor nvim: the runtime files, the parser and its queries"
+    "nvim" l2-editor ok
+    "home/.local/share/nvim/site/pack/l2/start/l2/lua/l2.lua" there
+    c-compiler not if "no C compiler" skip-test end 2drop
+    tree-sitter-stand-in
+    # (l2 on the PATH: the copy names it so)
+    "l2" "" stand-in
+    "nvim" l2-editor ok
+    "home/.local/share/nvim/site/pack/l2/start/l2/parser/l2.so" there
+    "home/.local/share/nvim/site/pack/l2/start/l2/queries/l2/highlights.scm" there
+    "home/.local/share/nvim/site/pack/l2/start/l2/plugin/l2.vim" read-scratch "'l2_command', 'l2')" assert-contains
+end
+
+test "l2 editor helix: its languages.toml gets one entry and keeps the rest"
+    "home/.config/helix/languages.toml" "[[language]]\nname = \"x\"\n"
+    let na nn ta tn in
+        "home/.config/helix" mkdir-scratch 2drop
+        na nn ta tn write-scratch 2drop
+        "helix" l2-editor ok "helix" l2-editor ok
+        na nn read-scratch
+        let ga gn in
+            ga gn ta tn starts_with? assert-true
+            ga gn "name = \"l2\"" count_of 1 assert=
+            ga gn "command = \"" "l2" root-path str_cat "\"\nargs = [\"lsp\"]" str_cat assert-contains
+        end
+    end
+    c-compiler not if "no C compiler" skip-test end 2drop
+    tree-sitter-stand-in
+    "helix" l2-editor ok
+    "home/.config/helix/runtime/grammars/l2.so" there
+    "home/.config/helix/runtime/queries/l2/highlights.scm" there
+end
+
+test "l2 editor emacs: the mode as a package, with the l2 command"
+    "emacs" "f=$(echo \"$3\" | sed 's/.*package-install-file \"\\([^\"]*\\)\".*/\\1/')\ncp \"$f\" installed.el\n" stand-in
+    "emacs" l2-editor ok
+    "installed.el" read-scratch "(defcustom l2-command \"" "l2" root-path str_cat "\"" str_cat assert-contains
+end
+
+test "l2 editor vscode: a .vsix with the extension"
+    "code" "test \"$1\" = --install-extension && cp \"$2\" installed.vsix\n" stand-in
+    "vscode" l2-editor ok
+    "vscode --vsix l2.vsix" l2-editor ok
+    "installed.vsix" read-scratch "l2.vsix" read-scratch assert-str=
+    "python3" need
+    "python3 -m zipfile -t l2.vsix && python3 -m zipfile -e l2.vsix x" sh-ok
+    "x/extension.vsixmanifest" read-scratch "Id=\"l2\"" assert-contains
+    "x/[Content_Types].xml" there
+    "x/extension/package.json" scratch-path json-file
+    let m in
+        m "main" jstr "x/extension" scratch-path 2swap path_join is_file? assert-true
+        m "contributes" jget "configuration" jget "properties" jget "l2.serverCommand" jget
+        "default" jstr "l2" root-path assert-str=
+        m "contributes" jget "grammars" jget 0 json_at "path" jstr "x/extension" scratch-path 2swap path_join is_file? assert-true
+    end
+    "x/extension/client.js" read-scratch "client.js" vscode-path read-file assert-str=
 end

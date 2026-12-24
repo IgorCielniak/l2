@@ -302,7 +302,7 @@ end
 word main 0 end
 " "-o badtype" build
     code 1 assert=
-    err "error[parser-struct-invalid]: invalid field size 'u17' in struct 'P': a number of bytes or a type (i8 u8 i16 u16 i32 u32 i64 u64 ptr f32 f64)" assert-contains
+    err "error[parser-struct-invalid]: invalid type 'u17' of the field 'x' in struct 'P': a number of bytes, a type (i8 u8 i16 u16 i32 u32 i64 u64 ptr f32 f64), a struct, NAME* or a kind" assert-contains
     # (a struct in a definition: its own error, the field's type read)
     "badtype" "import stdlib.sl
 word w
@@ -1377,4 +1377,19 @@ field U.i 0 4 - int
 field U.c 0 40 - struct C
 field U.e 0 80 2 struct C
 " assert-str=
+end
+
+test-each "async.sl: what ends the program when a task is freed"
+    ( "defer \"d\" puts yield end yield" "error: yield: no scheduler runs this code (nor can a task that is freed wait)" )
+    ( "defer \"d\" puts 5 async_sleep_ms end yield" "error: async.sl: no scheduler runs this code (nor can a task that is freed wait)" )
+    ( "\"d\" puts sched_current 0 sched_task task_free" "error: task_free: the task is running" )
+    let b bn msg mn in
+        "tf" "import stdlib.sl\nimport except.sl\nimport async.sl\nword a " b bn str_cat " end\nword k sched_current 0 sched_task task_free end\nword main 2 sched_new &a sched_spawn &k sched_spawn sched_run sched_free 0 end\n" str_cat
+        "-o tf" build
+        code 0 assert=
+        "tf" exe
+        code 1 assert=
+        out "d\n" assert-str=
+        err msg mn assert-contains
+    end
 end

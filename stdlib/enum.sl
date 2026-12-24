@@ -606,6 +606,73 @@ compile-only
 #  enum
 # ---------------------------------------------------------------------------
 
+#__en-side [* | items] -> [* | text]
+# A side of an effect comment: "[*, a:int | b:ptr]".
+word __en-side
+    "[*"
+    let items out in
+        items list-length for k in
+            out k 1 + items list-length == if " | " else ", " end string-append items k list-get string-append out!
+        end
+        out "]" string-append
+    end
+end
+compile-only
+
+#__en-kinds [*, word, inputs | outputs] -> [*]
+# Gives a generated word its effect, with kinds: the two lists' items are
+# written NAME:KIND.
+word __en-kinds
+    >r __en-side " -> " string-append r> __en-side string-append ct-definition-set-kinds drop
+end
+compile-only
+
+#__en-words [*, name | form] -> [*]
+# The effects of the words every type of the form has.
+word __en-words
+    over ":" swap string-append
+    let name form of in
+        form "variant" string-equal? if
+            name ".tag" string-append list-new "s" of string-append list-append list-new "tag:int" list-append __en-kinds
+            name ".free" string-append list-new "s" of string-append list-append list-new __en-kinds
+            ret
+        end
+        name ".name" string-append list-new "v" of string-append list-append list-new "s:str" list-append __en-kinds
+        form "bits" string-equal? if
+            name ".all" string-append list-new list-new "v" of string-append list-append __en-kinds
+            name ".bit" string-append list-new "i:int" list-append
+            list-new "bit" of string-append list-append "s:str" list-append __en-kinds
+        end
+    end
+end
+compile-only
+
+#__en-case-words [*, name | case] -> [*]
+# The effects of the words of a variant's case.
+word __en-case-words
+    "s:" 2 pick string-append rot drop
+    let c self in
+        c "full" map-get drop c "fields" map-get drop list-new
+        let full fs items in
+            fs list-length for k in
+                fs k list-get
+                let f in
+                    f "kind" map-get drop dup "" string-equal? not if ":" swap string-append end
+                    let of in
+                        items f "name" map-get drop of string-append list-append items!
+                        full "." string-append f "name" map-get drop string-append
+                        dup "@" string-append list-new self list-append list-new "x" of string-append list-append __en-kinds
+                        "!" string-append list-new self list-append "x" of string-append list-append list-new __en-kinds
+                    end
+                end
+            end
+            full items list-new self list-append __en-kinds
+            full ".at" string-append items "p:ptr" list-append list-new self list-append __en-kinds
+        end
+    end
+end
+compile-only
+
 #__en-record [*, name | record] -> [*]
 # Stores the type's record and its members' "enum.case:" keys, declares
 # its kind, and turns the match checks on.
@@ -621,8 +688,12 @@ word __en-record
         let ms in
             ms list-length for k in
                 "enum.case:" ms k list-get "full" map-get drop string-append name ct-store-set
+                rec "form" map-get drop "variant" string-equal? if name ms k list-get __en-case-words else
+                    ms k list-get "full" map-get drop list-new list-new "v:" name string-append list-append __en-kinds
+                end
             end
         end
+        name rec "form" map-get drop __en-words
     end
     __en-hooks-on
 end

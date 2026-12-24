@@ -38,6 +38,7 @@ import fs.sl
 import smap.sl
 import dyn_arr.sl
 import process.sl
+import poll.sl
 import json.sl
 import ./lsp.sl
 import ./l2fmt.sl
@@ -219,6 +220,8 @@ word __ll_word_end
         do
             1 +
         end
+        # (a [] right after a word is a part of it: S.tags[])
+        dup 1 + n < if a over + c@ 91 == a 2 pick 1 + + c@ 93 == and if 2 + end end
         LK_WORD
     end
 end
@@ -2843,45 +2846,125 @@ word __ls_where
     end
 end
 
-#__ls_compile [*, path, path_len, text | text_len] -> [*, model, model_len, out | out_len]
-# The compiler's diagnostics of the text (in a copy beside the path, so
-# its imports resolve as the file's): its output's lines, and its model of
-# the program (--emit-model's, empty when it failed); new strings.
-word __ls_compile
-    let pa pn ta tn in
-        pa pn path_dir ".l2lsp-" getpid int>str str_cat "-" str_cat ls_seq @ int>str str_cat ".sl" str_cat
-        path_join
+# The compiler's run on a document, one at a time, while the client is
+# served: a change of the document ends it (it is run again once the client
+# is quiet).
+global ls_job_pid       # the compiler (0: none runs), the end of the pipe it writes to,
+global ls_job_fd
+global ls_job_out       # what it wrote (a strbuf),
+global ls_job_uri       # the document's URI, the copy checked and the model's file (strings)
+global ls_job_uri_n
+global ls_job_copy
+global ls_job_copy_n
+global ls_job_model
+global ls_job_model_n
+global ls_changed       # when a document was last typed in (monotonic_ns; 0: opened or saved since)
+
+const __LS_QUIET_MS 150     # a document is checked once nothing was typed for that long
+const __LS_LIMIT_MS 120000  # a compiler running longer is ended
+
+#__ls_job_start [*, uri | uri_len] -> [* | pid]
+# The compiler started on the open document (its text in a copy beside its
+# file, so its imports resolve as the file's), told to write the program's
+# model (--emit-model) too; 0 or below when it cannot.
+word __ls_job_start
+    2dup lsp_doc not if 2drop 2drop 0 ret end
+    2over __ls_path
+    let ua un ta tn pa pn in
+        pa pn path_dir ".l2lsp-" getpid int>str str_cat "-" str_cat ls_seq @ int>str str_cat ".sl" str_cat path_join
         1 ls_seq+!
-        let xa xn in
-            xa xn ta tn file_write 0 < if "" str_copy "" str_copy ret end
-            xa xn ".json" str_cat
-            let ma mn in
-            ls_compiler @ ls_compiler_n @ cmd_new xa xn cmd_arg "--check" cmd_arg "--artifact" cmd_arg "obj" cmd_arg
-            "--diagnostics-format" cmd_arg "json" cmd_arg "--emit-model" cmd_arg ma mn cmd_arg pa pn path_dir cmd_cwd 120000 cmd_timeout
-            dup cmd_capture
-            let cmd oa on ea en code in
-                cmd cmd_free xa xn unlink drop
-                ma mn file_read if
-                    let ja jn in ja jn xa xn pa pn replace ja jn str_free end
-                else
-                    2drop "" str_copy
-                end
-                ma mn unlink drop ma mn str_free
-                oa on "\n" str_cat ea en str_cat
-                oa on str_free ea en str_free
-                code 0 < if
-                    str_free "{" "\"severity\":\"error\",\"message\":\"l2lsp: the compiler did not run: " str_cat
-                    ls_compiler @ ls_compiler_n @ str_cat "\",\"line\":1,\"column\":1,\"length\":1}" str_cat
-                end
-                # (the copy's path, the document's in the records)
-                let ra rn in
-                    ra rn xa xn pa pn replace ra rn str_free
-                end
-                xa xn str_free
-            end
-            end
+        2dup ls_job_copy_n! ls_job_copy! ".json" str_cat ls_job_model_n! ls_job_model!
+        ua un str_copy ls_job_uri_n! ls_job_uri!
+        256 strbuf_new ls_job_out! -1 ls_job_fd! 0 ls_job_pid!
+        ls_job_copy @ ls_job_copy_n @ ta tn file_write 0 < if pa pn str_free __ls_job_end 0 ret end
+        ls_compiler @ ls_compiler_n @ cmd_new ls_job_copy @ ls_job_copy_n @ cmd_arg "--check" cmd_arg
+        "--artifact" cmd_arg "obj" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg
+        "--emit-model" cmd_arg ls_job_model @ ls_job_model_n @ cmd_arg pa pn path_dir cmd_cwd cmd_tied
+        pa pn str_free
+        open_pipe
+        let cmd r w in
+            r 0 < if cmd cmd_free r ret end
+            cmd -1 w w cmd_spawn_fds
+            w close ignore cmd cmd_free
+            dup 0 < if r close ignore ret end
+            r ls_job_fd! dup ls_job_pid!
         end
     end
+end
+
+#__ls_job_end [*] -> [*]
+# The compiler's run over: ended if it still runs, its files removed.
+word __ls_job_end
+    ls_job_uri @ 0 == if ret end
+    ls_job_pid @ 0 > if
+        ls_job_pid @ SIGKILL kill ignore
+        ls_job_pid @ 0 waitpid ignore ignore
+        0 0 0 lsp_on_wait
+    end
+    ls_job_fd @ 0 >= if ls_job_fd @ close ignore end
+    ls_job_copy @ ls_job_copy_n @ unlink drop ls_job_model @ ls_job_model_n @ unlink drop
+    ls_job_copy @ ls_job_copy_n @ str_free ls_job_model @ ls_job_model_n @ str_free
+    ls_job_uri @ ls_job_uri_n @ str_free ls_job_out @ strbuf_free
+    0 ls_job_pid! 0 ls_job_uri! 0 ls_job_out! -1 ls_job_fd!
+end
+
+#__ls_job_read [*] -> [* | going]
+# What the compiler wrote, read once (waiting for it): 0 at its end.
+word __ls_job_read
+    ls_job_out @ 65536 strbuf_reserve ls_job_out!
+    ls_job_fd @ ls_job_out @ strbuf_data ls_job_out @ strbuf_len + 65536 syscall.read
+    dup -4 == if drop 1 ret end
+    dup 0 <= if drop 0 ret end
+    ls_job_out @ 8 + swap over @ + !
+    1
+end
+
+#__ls_job_result [* | ran] -> [*, model, model_len, out | out_len]
+# The compiler's diagnostics (its output's lines) and its model of the
+# program (empty when it failed), of the document and not its copy; new
+# strings.
+word __ls_job_result
+    ls_job_uri @ ls_job_uri_n @ __ls_path
+    let ran pa pn in
+        ls_job_model @ ls_job_model_n @ file_read if
+            2dup ls_job_copy @ ls_job_copy_n @ pa pn replace 2swap str_free
+        else
+            2drop "" str_copy
+        end
+        ran if
+            ls_job_out @ strbuf_str ls_job_copy @ ls_job_copy_n @ pa pn replace
+        else
+            "{" "\"severity\":\"error\",\"message\":\"l2lsp: the compiler did not run: " str_cat
+            ls_compiler @ ls_compiler_n @ str_cat "\",\"line\":1,\"column\":1,\"length\":1}" str_cat
+        end
+        pa pn str_free
+    end
+end
+
+#__ls_job_done [* | ran] -> [*]
+# The compiler ended (or could not run, or ran too long): its diagnostics
+# sent.
+word __ls_job_done
+    let ran in
+        # (its exit status: 127 when its program could not be started)
+        ran ls_job_pid @ 0 > and if ls_job_pid @ wait_code 0 ls_job_pid! dup 0 < swap 127 == or not ran! end
+        ls_job_uri @ ls_job_uri_n @ ran __ls_job_result
+    end
+    __ls_publish
+    __ls_job_end
+end
+
+#__ls_job_ready [* | ready] -> [*]
+# lsp_on_wait's handler as the compiler runs: its output read, and at its
+# end the next document checked.
+word __ls_job_ready
+    if
+        __ls_job_read if ls_job_fd @ __LS_LIMIT_MS &__ls_job_ready lsp_on_wait ret end
+        1 __ls_job_done
+    else
+        0 __ls_job_done
+    end
+    ls_idle
 end
 
 #__ls_word_named [*, message | message_len] -> [* | def]
@@ -2897,18 +2980,17 @@ word __ls_word_named
     end
 end
 
-#__ls_publish [*, uri | uri_len] -> [*]
-# The compiler's diagnostics of the open document, sent; their fixes kept
-# for code actions.
+#__ls_publish [*, uri, uri_len, model, model_len, out | out_len] -> [*]
+# The compiler's output and model for the open document (both freed): its
+# diagnostics sent, their fixes kept for code actions.
 word __ls_publish
-    with ua un in
-        ua @ un @ lsp_doc not if 2drop ret end
+    with ua un ma mn oa on in
+        ua @ un @ lsp_doc not if 2drop ma @ mn @ str_free oa @ on @ str_free ret end
         ua @ un @ __ls_analyse drop
         ua @ un @ __ls_path
         with ta tn pa pn in
-            pa @ pn @ ta @ tn @ __ls_compile
             json_new_array json_new_array
-            with ma mn oa on diags kept in
+            with diags kept in
                 oa @ on @ lines
                 with sl in
                     0
@@ -3023,7 +3105,7 @@ word ls_code_action
         p lsp_param_uri
         with arr ua un in
             # (the fixes come from the document's current diagnostics)
-            ls_dirty @ ua @ un @ strlist_has? if ls_idle end
+            ls_dirty @ ua @ un @ strlist_has? ua @ un @ __ls_job_of? or if __ls_settle end
             ls_diags @ ua @ un @ smap_get rot drop not if drop arr @ ret end
             p "range" json_get
             let kept rg in
@@ -3570,13 +3652,37 @@ word ls_initialize
     end
 end
 
-#ls_did_change [* | params] -> [*]
-# The document's diagnostics, put off until the client is quiet.
-word ls_did_change
-    lsp_param_uri
+#__ls_mark [*, uri | uri_len] -> [*]
+# The document's diagnostics are to be made again.
+word __ls_mark
     let ua un in
         ls_dirty @ ua un strlist_has? not if ls_dirty @ ua un str_copy strlist_push ls_dirty! end
     end
+end
+
+#__ls_job_of? [*, uri | uri_len] -> [* | flag]
+# The compiler runs on that document.
+word __ls_job_of?
+    ls_job_uri @ if ls_job_uri @ ls_job_uri_n @ streq else 2drop 0 end
+end
+
+#ls_did_change [* | params] -> [*]
+# The document's diagnostics, put off until the client is quiet; the
+# compiler's run on its text before is ended.
+word ls_did_change
+    lsp_param_uri
+    2dup __ls_job_of? if __ls_job_end end
+    __ls_mark
+    monotonic_ns ls_changed!
+end
+
+#ls_did_open [* | params] -> [*]
+# A document opened or saved: its diagnostics made as soon as no message
+# waits (a compiler that runs has its text already).
+word ls_did_open
+    lsp_param_uri
+    2dup __ls_job_of? if 2drop else __ls_mark end
+    0 ls_changed!
 end
 
 #ls_did_close [* | params] -> [*]
@@ -3584,6 +3690,7 @@ end
 word ls_did_close
     lsp_param_uri
     let ua un in
+        ua un __ls_job_of? if __ls_job_end end
         "textDocument/publishDiagnostics"
         json_new_object "uri" ua un json_new_str json_set "diagnostics" json_new_array json_set
         lsp_notify
@@ -3591,22 +3698,51 @@ word ls_did_close
     end
 end
 
-#ls_idle [*] -> [*]
-# The diagnostics of the documents that changed.
-word ls_idle
-    ls_dirty @ strlist_len 0 == if ret end
-    ls_dirty @ strlist_new ls_dirty!
-    let sl in
-        0
-        while dup sl strlist_len < do
-            sl over strlist_get 2dup lsp_doc nip nip if __ls_publish else 2drop end
-            1 +
-        end
-        drop
-        sl strlist_len for sl r@ 1 - strlist_get str_free end
-        sl strlist_free
+#__ls_next [*] -> [* | started]
+# The compiler started on the first document that changed (1 when it runs).
+word __ls_next
+    while ls_dirty @ strlist_len 0 > do
+        ls_dirty @ 0 strlist_get
+        ls_dirty @ 0 da_remove drop 0 da_remove drop ls_dirty!
+        2dup lsp_doc nip nip not if str_free continue end
+        2dup __ls_job_start -rot str_free
+        0 > if 1 ret end
+        ls_job_uri @ if 0 __ls_job_done end
     end
+    0
 end
+
+#__ls_settle [*] -> [*]
+# Every document that changed checked, waiting for the compiler.
+word __ls_settle
+    begin
+        ls_job_uri @ 0 == if __ls_next not if ret end end
+        1
+        begin
+            ls_job_fd @ 1 __LS_LIMIT_MS wait_fd 0 <= if drop 0 break end
+            __ls_job_read not if break end
+        again
+        __ls_job_done
+    again
+end
+
+#ls_idle [*] -> [*]
+# No message waits: the documents that changed checked, one after another,
+# the client served meanwhile; all of them to their end before shutdown.
+word ls_idle
+    lsp_ending? if __ls_settle ret end
+    ls_job_uri @ ls_dirty @ strlist_len 0 == or if ret end
+    ls_changed @ if
+        __LS_QUIET_MS monotonic_ns ls_changed @ - 1000000 / -
+        dup 0 > if -1 swap &__ls_quiet lsp_on_wait ret end
+        drop
+    end
+    __ls_next if ls_job_fd @ __LS_LIMIT_MS &__ls_job_ready lsp_on_wait end
+end
+
+#__ls_quiet [* | ready] -> [*]
+# lsp_on_wait's handler for the pause after a change.
+word __ls_quiet drop ls_idle end
 
 #__ls_version [*] -> [*, addr | len]
 # The compiler's version (the commit it is built from), or "unknown".
@@ -3645,9 +3781,9 @@ word ls_serve
     "textDocument/foldingRange" &ls_folding lsp_on_request
     "textDocument/semanticTokens/full" &ls_semantic_tokens lsp_on_request
     "textDocument/inlayHint" &ls_inlay_hints lsp_on_request
-    "textDocument/didOpen" &ls_did_change lsp_on_notify
+    "textDocument/didOpen" &ls_did_open lsp_on_notify
     "textDocument/didChange" &ls_did_change lsp_on_notify
-    "textDocument/didSave" &ls_did_change lsp_on_notify
+    "textDocument/didSave" &ls_did_open lsp_on_notify
     "textDocument/didClose" &ls_did_close lsp_on_notify
     &ls_idle lsp_on_idle
     json_new_object
@@ -3667,6 +3803,7 @@ word ls_serve
     lsp_capabilities
     "l2lsp" __ls_version lsp_server_info
     lsp_run
+    __ls_job_end
 end
 # ---------------------------------------------------------------------------
 #  The command line

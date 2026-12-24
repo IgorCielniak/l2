@@ -521,22 +521,8 @@ end
 # 1 for the words that open a block closed by `end` (`if` aside; except.sl's
 # `try` too).
 word __fw-opener-lex?
-    dup "for" string-equal? if drop 1 exit end
-    dup "try" string-equal? if drop 1 exit end
-    dup "while" string-equal? if drop 1 exit end
-    dup "with" string-equal? if drop 1 exit end
-    dup "let" string-equal? if drop 1 exit end
-    dup "defer" string-equal? if drop 1 exit end
-    dup "arena-scope" string-equal? if drop 1 exit end
-    dup "match" string-equal? if drop 1 exit end
-    dup "foreach" string-equal? if drop 1 exit end
-    dup "foreachwith" string-equal? if drop 1 exit end
-    dup "upto" string-equal? if drop 1 exit end
-    dup "range" string-equal? if drop 1 exit end
-    dup "da_foreach" string-equal? if drop 1 exit end
-    dup "strlist_foreach" string-equal? if drop 1 exit end
-    dup "foreach_gen" string-equal? if drop 1 exit end
-    drop 0
+    " for try while with let defer arena-scope match foreach foreachwith upto range da_foreach strlist_foreach foreach_gen "
+    " " rot string-append " " string-append string-contains?
 end
 compile-only
 

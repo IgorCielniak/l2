@@ -471,9 +471,6 @@ inline :asm fault-addr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x37f0] } ;
     mov rcx, 0x2ef000000
     add rcx, rax
     mov [rel l2s_vars + 0x32d8], rcx
-    mov rcx, 0x2f3000000
-    add rcx, rax
-    mov [rel l2s_vars + 0x32e0], rcx
     mov rcx, 0x2f7000000
     add rcx, rax
     mov [rel l2s_vars + 0x32e8], rcx
@@ -642,7 +639,6 @@ word tables-guard
     l2s-base @ 0x2eaffe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x2eeffe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x2f2ffe000 + 4096 0 syscall.mprotect drop
-    l2s-base @ 0x2f6ffe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x2faffe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x2feffe000 + 4096 0 syscall.mprotect drop
     l2s-base @ 0x302ffe000 + 4096 0 syscall.mprotect drop
@@ -762,7 +758,6 @@ word guard-table
     dup 0x2eaffe000 >= over 0x2eafff000 < and if drop "pend-buf" ret end
     dup 0x2eeffe000 >= over 0x2eefff000 < and if drop "own-c" ret end
     dup 0x2f2ffe000 >= over 0x2f2fff000 < and if drop "edges" ret end
-    dup 0x2f6ffe000 >= over 0x2f6fff000 < and if drop "sfields" ret end
     dup 0x2faffe000 >= over 0x2fafff000 < and if drop "gen-at" ret end
     dup 0x2feffe000 >= over 0x2fefff000 < and if drop "shadows" ret end
     dup 0x302ffe000 >= over 0x302fff000 < and if drop "fx-lines" ret end
@@ -3140,6 +3135,7 @@ word lg-const
                 k @ v @ n @ l @ c @ lg-at
                 file f @ !
             end
+            kc-tabc @ if 2 e @ kc-get 0 0 0 kd-note end
         end
     end
 end
@@ -4835,7 +4831,7 @@ word fx-analyse
     kw-report
 end
 
-inline :asm opt-eff [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x17b0] } ;      # --emit-effects (1), --emit-kinds (2)
+inline :asm opt-eff [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x17b0] } ;      # --emit-effects (1), --emit-kinds (2), --emit-structs (3)
 
 #fx-source-name [*, addr | n] -> [*, addr' | n']
 # A definition's name as its source writes it: a private name without the
@@ -12703,14 +12699,14 @@ word gen-switch? 2dup "gen_next" s= rot rot "gen_yield" s= or end
 # A call at the token may throw: throw itself, a word that calls one that
 # may (0x80000000000 of its flags), the definition being read, a macro, a
 # call of a pointer or quotation, gen.sl's gen_next (which runs one) and
-# gen_yield (gen_free ends the generator there).
+# gen_yield (gen_free ends the generator there), async.sl's yield (task_free).
 word dfr-throws?
     "call" tok= "qcall" tok= or "jmp" tok= or "?fail" tok= or if 1 ret end
     tok @ tok-len @ find-name
     dup 0 == if drop dfr-unknown-call? ret end
     dup cur-def @ == if drop 1 ret end
     dup 32 + @ 5 == if drop 1 ret end
-    dup 8 + @ 5 == if dup @ 5 "throw" s= if drop 1 ret end end
+    dup 8 + @ 5 == if dup @ 5 "throw" s= over @ 5 "yield" s= or if drop 1 ret end end
     dup 8 + @ dup 8 == swap 9 == or if dup @ over 8 + @ gen-switch? if drop 1 ret end end
     112 + @ 0x80000000000 band 0 !=
 end
@@ -12783,7 +12779,7 @@ word dfr-taint
         e @ 112 + @ 0x80000000000 band 0 ==
         if
             e @ 8 + @
-            dup 5 == if drop e @ @ 5 "throw" s= e @ @ 5 "qcall" s= or
+            dup 5 == if drop e @ @ 5 "throw" s= e @ @ 5 "qcall" s= or e @ @ 5 "yield" s= or
             elif dup 8 == over 9 == or if drop e @ @ e @ 8 + @ gen-switch?
             elif dup 4 == if drop e @ @ 4 "call" s=
             else drop 0 end
@@ -14245,6 +14241,7 @@ word call-entry
                 e @ ct-use ret
             end
             kind @ 7 == if
+                lg-mute @ ft-ev @ 2 == or not if e @ ft-called end
                 # (its text noted for -O3's SSA form: the call it is)
                 rc-st? if on @ e @ put-extern-call e @ ssa-ext-note 23 0 0 rc-put ret end
                 e @ put-extern-call ret
@@ -18598,6 +18595,7 @@ word type-code
         a @ n @ "char" s= a @ n @ "signed char" s= or a @ n @ "int8_t" s= or a @ n @ "i8" s= or if 15 ret end
         a @ n @ "unsigned char" s= a @ n @ "uint8_t" s= or a @ n @ "u8" s= or
         a @ n @ "bool" s= or a @ n @ "_Bool" s= or if 16 ret end
+        a @ n @ "enum" s= n @ 5 > if a @ 5 "enum " s= else 0 end or if 11 ret end
         # (struct NAME, or another name, maybe a cstruct's: found when the
         # function is called, as l2c finds it when it writes the call)
         n @ 7 >= if a @ 7 "struct " s= else 0 end
@@ -19688,21 +19686,31 @@ word field-width-error
     end
 end
 
-#gen-fields [* | nf] -> [*]
-# The words of each of a struct's fields (sfields): its size, its offset,
+#gen-fields [*] -> [*]
+# The words of each field of the struct being read: its size, its offset,
 # its @ and ! (or its .addr)
 word gen-fields
-    0
-    with nf off in
-        nf @ for
-            nf @ r@ - 32 * sfields +
-            with r in
-                r @ @ r @ 8 + @ ".size" r @ 16 + @ gen-value
-                r @ @ r @ 8 + @ ".offset" off @ gen-value
-                r @ @ r @ 8 + @ r @ 24 + @ gen-access-of
-                off off @ r @ 16 + @ + !
-            end
+    sf-n @ sf-first @ - for i in
+        sf-first @ i + sf-ent
+        let f in
+            f @ f 8 + @ ".size" f sf-size gen-value
+            f @ f 8 + @ ".offset" f 16 + @ gen-value
+            f @ f 8 + @ f 32 + @ gen-access-of
         end
+    end
+end
+
+#field-read [* | off] -> [* | off']
+# The type of a struct's field, its name the token, read: the field at the
+# offset off added, the offset after it.
+word field-read
+    tok @ tok-len @
+    token
+    field-width
+    let off fa fn size acc ok in
+        ok not if struct-name @ struct-name-len @ field-width-error end
+        fa fn off size acc -1 -1 tok @ tok-len @ sf-add
+        off size +
     end
 end
 
@@ -19712,9 +19720,9 @@ word compile-struct
         "struct without a name" fail
     end
     struct-name tok @ ! struct-name-len tok-len @ !
-    gen-place
-    0 0
-    with off nf in
+    gen-place sr-begin
+    0
+    with off in
         begin
             token
             tok-len @ 0 == if
@@ -19727,27 +19735,14 @@ word compile-struct
                 "expected field or end" fail-tok
             end
             token
-            tok @ tok-len @
-            token field-width not if
-                struct-name @ struct-name-len @ field-width-error
-            end
-            3 pick 3 pick tok @ tok-len @ 0 kd-field
-            with fa fn size kind in
-                nf @ 32 * sfields +
-                with r in
-                    r @ fa @ ! r @ 8 + fn @ ! r @ 16 + size @ ! r @ 24 + kind @ !
-                end
-                nf nf @ 1 + !
-                off off @ size @ + !
-            end
+            off @ field-read off swap !
         again
-        struct-name @ struct-name-len @ kd-struct
-        struct-name @ struct-name-len @ pm-struct
+        off @ 1 0 sr-end
         # (the struct's size first, then each field's words, as l2c's)
         pool-free @
         with start in
             "" ".size" off @ gen-value
-            nf @ gen-fields
+            gen-fields
             gen-at 24 + start @ ! gen-at 32 + pool-free @ !
             start @ pool-free @ push-input
         end
@@ -19772,7 +19767,6 @@ inline :asm rd-line [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb40] } ;    
 inline :asm et-a [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb48] } ;         # ct-word-ahead?: the last end
 inline :asm et-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb50] } ;
 inline :asm et-l [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb58] } ;       # the header's name of the last cimport
-inline :asm sfields [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x32e0] } ;      # a struct's fields: name (address, length), size
 inline :asm gen-at [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x32e8] } ;       # where the words of text the compiler makes are
                                         # (a struct's name): address, file, line, and
                                         # the text (start, end)
@@ -19817,7 +19811,7 @@ word compile-cstruct
         "[parser-struct-invalid] cstruct name missing after 'cstruct'" end fail
     end
     struct-name tok @ ! struct-name-len tok-len @ !
-    gen-place
+    gen-place sr-begin
     pool-free @ 0 1 0
     with indef union start off maxalign usize in
         nctypes @ ctypes entry
@@ -19842,11 +19836,10 @@ word compile-cstruct
             token
             tok @ tok-len @
             token
-            "struct" tok= not if 2dup tok @ tok-len @ 0 kd-field end
+            tok @ tok-len @ sf-ctype
             # (its class: a nested cstruct's index, -1 INTEGER, -2 SSE)
             "struct" tok= if
                 token
-                2dup kd-cfield
                 # (a pointer, struct NAME* or struct NAME *: 8 bytes, NAME
                 # not looked up, as l2c's: the struct itself or one
                 # declared later)
@@ -19856,8 +19849,9 @@ word compile-cstruct
                     pn @ 0 > if pa @ c@ '*' == else 0 end
                 end
                 dup if token end
+                sf-ctype-end
                 or if
-                    8 8 -1
+                    sf-acc 1 ! 8 8 -1
                 else
                     tok @ tok-len @ ctypes nctypes @ find-in
                     dup -1 == if
@@ -19868,6 +19862,7 @@ word compile-cstruct
                             s @ tb-take str-text fail
                         end
                     end
+                    sf-st tok @ tok-len @ sr-find !
                     dup ctypes entry dup 16 + @ swap 24 + @ rot
                 end
             else
@@ -19877,11 +19872,12 @@ word compile-cstruct
                 tok-len @ 0 > if tok @ tok-len @ + 1 - c@ '*' != else 0 end and
                 if -2 else -1 end
             end
-            1
+            1 sf-counted 0 !
             peek-token
             with pa pn in
                 pn @ 0 > if pa @ c@ digit-value 10 < else 0 end if
                     drop token parse-number drop
+                    sf-counted 1 !
                     # (0: no elements, as C's flexible array member: the
                     # type's alignment, no room)
                     dup 0 < if
@@ -19938,6 +19934,7 @@ word compile-cstruct
                         end
                     end
                 end
+                fa @ fn @ off @ size @ sf-acc @ sf-counted @ if count @ else -1 end sf-st @ sf-ta @ sf-tn @ sf-add
                 size size @ count @ * !
                 fa @ fn @ ".size" size @ gen-value
                 fa @ fn @ ".offset" off @ gen-value
@@ -19953,13 +19950,12 @@ word compile-cstruct
                 end
             end
         again
-        struct-name @ struct-name-len @ kd-struct
-        struct-name @ struct-name-len @ pm-struct
         union @ if usize @ else off @ end
         maxalign @ 1 > if
             maxalign @ + 1 - maxalign @ / maxalign @ *
         end
         with total in
+            total @ maxalign @ union @ 1 + sr-end
             nctypes @ ctypes entry
             dup struct-name @ !
             dup 8 + struct-name-len @ !
@@ -20428,6 +20424,27 @@ word add-aname
     nanames nanames @ 1 + !
 end
 
+#ns-decl-end [*, addr | end] -> [* | addr']
+# After the parameters of the C declaration that starts there, on its line
+# (addr when it has none): their `const` and `struct` define nothing.
+word ns-decl-end
+    over 0
+    let p e q depth in
+        while q e < do
+            q c@
+            let c in
+                q 1 + q!
+                c '(' == if depth 1 + depth!
+                elif c ')' == depth 0 > and if
+                    depth 1 - depth!
+                    depth 0 == if q ret end
+                elif c '\n' == c '#' == or depth 0 == and if break end
+            end
+        end
+        p
+    end
+end
+
 #alias-names [*, start | end] -> [*]
 # The names the text defines.
 word alias-names
@@ -20482,6 +20499,7 @@ word alias-names
                                 end
                             end
                         end
+                        p p @ e @ ns-decl-end !
                     end
                 end
             end
@@ -20791,6 +20809,7 @@ word ns-names
                         else
                             2drop
                         end
+                        p p @ e @ ns-decl-end !
                     end
                     s @ t @ over - "extern" s= if
                         0 p @ 0
@@ -20825,6 +20844,7 @@ word ns-names
                                 end
                             end
                         end
+                        p p @ e @ ns-decl-end !
                     end
                 end
             end
@@ -21678,7 +21698,8 @@ word c-enum-typedef
         with nm nmend in
             nmend @ dl @ == nmend @ nm @ > and d @ dl @ nm @ byte-at c-alpha? and if
                 tdefs ntdefs d @ nm @ + nmend @ nm @ - map-get 0 == if
-                    tdefs ntdefs d @ nm @ + nmend @ nm @ - "int" map-set
+                    ce-int @ 0 == if ce-int "int" c-copy ! end
+                    tdefs ntdefs d @ nm @ + nmend @ nm @ - ce-int @ 3 map-set
                 end
             end
         end
@@ -21731,6 +21752,10 @@ word c-typedef-word
         if wa @ wn @ ret end
         wa @ wn @ c-resolve not if drop drop wa @ wn @ ret end
         with ra rn in
+            ce-keep @ if
+                rn @ 5 >= if ra @ 5 "enum " s= else 0 end if ra @ rn @ ret end
+                tdefs ntdefs wa @ wn @ map-get 16 + @ ce-int @ == if "enum " cs-str wa @ wn @ ret end
+            end
             rn @ 7 >= if ra @ 7 "struct " s= else 0 end
             rn @ 6 >= if ra @ 6 "union " s= else 0 end or
             if wa @ wn @ ret end
@@ -21912,7 +21937,9 @@ end
 # preprocessed header text: `RET NAME(PARAMS);`, then those with a
 # function-pointer parameter (see c-fnptr-externs).
 word c-externs
+    ce-keep 1 !
     1 c-clean c-strip
+    ce-keep 0 !
     0 0
     with t n last p in
         while p @ n @ < do
@@ -22573,7 +22600,7 @@ word c-put-const
     with a n v in
         a @ n @ c-const-name? if
             cemitted ncemitted a @ n @ map-get 0 == if
-                cemitted ncemitted a @ n @ 0 0 map-set
+                cemitted ncemitted a @ n @ ce-kind @ 0 map-set
                 "priority -1 const " co-str a @ n @ co-str ' ' co-byte v @ co-dec '\n' co-byte
             end
         end
@@ -22603,6 +22630,7 @@ word c-consts
                     end
                     t @ n @ k @ byte-at ' ' == if k k @ 1 + ! end
                     t @ n @ k @ byte-at '{' != if break end
+                    t @ n @ i @ k @ c-enum-kind
                     k @ 1 +
                     while t @ n @ 2 pick byte-at dup '}' != swap '{' != and over n @ < and do 1 + end
                     with close in
@@ -22616,11 +22644,29 @@ word c-consts
             i i @ 1 + !
         end
     end
+    ce-kind 0 !
     ndnames @ for
         dnames ndnames @ r@ - 16 * + dup @ swap 8 + @
         with na nn in
             na @ nn @ cenv ncenv na @ nn @ map-get 16 + @ c-put-const
         end
+    end
+end
+
+#c-enum-kind [*, addr, n, at | brace] -> [*]
+# The kind of the enum at `at`, its { at brace: its tag, and its name when
+# a typedef names it.
+word c-enum-kind
+    let t n at b in
+        t at + 5 + b at - 5 - 0 max c-trim
+        while t n b byte-at dup '}' != swap 0 != and do b 1 + b! end
+        b 1 + b!
+        while t n b byte-at ' ' == do b 1 + b! end
+        b
+        while t n 2 pick byte-at c-word? do 1 + end
+        at 8 >= if t at + 8 - 8 "typedef " s= else 0 end
+        let e typed in t b + typed if e b - else 0 end end
+        ce-define
     end
 end
 
@@ -23591,6 +23637,7 @@ word compile-cimport
     dup 0 < if
         import-unresolved
     end
+    kd-init ce-from kd-n @ !
     cs-free cs-base !
     co-free co-base !
     with pa pn fd in
@@ -23609,6 +23656,7 @@ word compile-cimport
                 ta @ tn @ c-externs
                 ta @ tn @ c-structs
                 ra @ rn @ ta @ tn @ c-consts
+                ce-others
                 '\n' co-byte
             end
         end
@@ -23630,6 +23678,7 @@ word compile-cimport
         tok-line @ as-on-line? if
             token
             alias tok @ ! alias-len tok-len @ !
+            ce-aliases
             start @ src-free @ alias-rename
             alias-len 0 !
         else
@@ -42614,6 +42663,7 @@ word long-option?
         a @ n @ "--emit-ir" s= if opt-ir 1 ! opt-prev 1 ! 1 ret end
         a @ n @ "--emit-effects" s= if opt-eff 1 ! 1 ret end
         a @ n @ "--emit-kinds" s= if opt-eff 2 ! 1 ret end
+        a @ n @ "--emit-structs" s= if opt-eff 3 ! 1 ret end
         a @ n @ "--ir-report" s= if opt-irrep dup @ 1 bor ! 1 ret end
         a @ n @ "--o3-fallbacks" s= if opt-irrep dup @ 2 bor ! 1 ret end
         # (read by the checks of the options together)
@@ -52685,6 +52735,7 @@ word compile-const
             pub-quiet 1 !
             e @ publish
         end
+        ce-from @ if e @ ce-const end
     end
 end
 
@@ -52922,8 +52973,9 @@ word struct-in-def
         "[parser-struct-invalid] struct name missing after 'struct'" fail
     end
     token
+    struct-name tok @ ! struct-name-len tok-len @ ! sr-begin
     tok @ tok-len @ tok-line @ tok-column 0
-    with na nn nl nc nf in
+    with na nn nl nc off in
         begin
             token
             tok-len @ 0 == if
@@ -52953,30 +53005,22 @@ word struct-in-def
                         s @ tb-take str-text fail
                     end
                 end
-                token
-                field-width not if
-                    na @ nn @ field-width-error
-                end
-                nf @ 32 * sfields +
-                with size kind r in
-                    r @ fa @ ! r @ 8 + fn @ ! r @ 16 + size @ ! r @ 24 + kind @ !
-                end
-                nf nf @ 1 + !
             end
+            off @ field-read off swap !
         again
         # (its words' definitions, at its name)
         tok na @ ! tok-len nn @ ! tok-line nl @ !
         # (l2c's recovery from the error reads on at the words of its
         # fields, at the top level: they are made, and the definition's end
         # has nothing to close)
-        nf @ 0 > if
+        sf-n @ sf-first @ > if
             # (the error's notes the parser's now, not those of the text
             # read next)
             context-notes nt-pre nt-n @ ! dg-noctx 1 !
-            struct-name na @ ! struct-name-len nn @ ! gen-place
+            gen-place
             pool-free @
             with start in
-                nf @ gen-fields
+                gen-fields
                 gen-at 24 + start @ ! gen-at 32 + pool-free @ !
                 start @ pool-free @ push-input
             end
@@ -81204,8 +81248,12 @@ word l2s-main
     end
     pm-emit
     # (--emit-effects: what the check found, nothing built)
-    # (--emit-kinds: the kinds)
-    opt-eff @ if ecap-end opt-eff @ 2 == if kd-emit else fx-emit-effects end 0 exit end
+    # (--emit-kinds: the kinds; --emit-structs: the structs)
+    opt-eff @ if
+        ecap-end
+        opt-eff @ match [2] => kd-emit [3] => sr-emit [_] => fx-emit-effects end
+        0 exit
+    end
     vb-start
     # (the optimizer runs where l2c's does, before the call-site checks)
     "optimize" tr-in
@@ -81322,6 +81370,9 @@ import l2s_ssa.sl
 
 # The kinds
 import l2s_kinds.sl
+
+# The structs read
+import l2s_structs.sl
 
 # The own linker
 import l2s_elf.sl

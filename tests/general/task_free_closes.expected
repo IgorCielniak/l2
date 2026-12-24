@@ -1,0 +1,81 @@
+nothing
+1
+1
+  the killer goes on
+defers
+inner's defer 7
+  second
+  first
+1
+1
+  the killer goes on
+mixed
+  inner finally
+in the arena-scope 1
+  outer finally
+  in the try
+  outermost
+1
+1
+  the killer goes on
+generators
+1
+  leaf's
+  branch's
+  the task's
+1
+1
+  the killer goes on
+generators in a try
+1
+  leaf's
+  branch's
+  the task's
+  after the generators
+1
+1
+  the killer goes on
+tries in both
+1
+  leaf's
+  leaf's finally
+  freed
+1
+1
+  the killer goes on
+only a try
+  finally
+1
+1
+  the killer goes on
+a defer throws
+caught inside 5
+  goes on
+  still runs
+from task_free 6
+1
+1
+  the killer goes on
+sched_free
+  inner finally
+in the arena-scope 1
+  outer finally
+  in the try
+  outermost
+inner's defer 7
+  second
+  first
+sched_free, a defer throws
+caught inside 5
+  goes on
+  still runs
+inner's defer 7
+  second
+  first
+from sched_free 6
+one that never ran
+one that waits
+  waited
+1
+1
+  the killer goes on

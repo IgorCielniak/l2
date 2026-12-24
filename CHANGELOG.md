@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- An executable, object or library has only its words in the symbol table, not the labels of the code blocks inside them, which were most of it: l2s itself is 5.3 MB instead of 9.3, a program with an eval less than half of what it was. perf, and gdb without debugging information, name the code by its words. `--debug` keeps the labels, `--strip` leaves out the whole table as before. nasm's objects leave out the same ones (with binutils' objcopy).
 - Fixed: a macro's backtick argument in the body of `foreach`, `foreachwith`, `da_foreach`, `upto` or `range` (an unterminated quotation error); `ct-parser-eof?` and `ct-parser-peek` read a quotation `ct-parser-consume` is in as it does.
 - Fixed: at `-O3` a program that read a string literal or an embedded file at a constant offset alone (`"abc" + c@`) did not build (its label was not defined).
 - `l2 editor NAME` installs L2 support in vim, nvim, emacs, vscode or helix, with the language server: one command, nothing downloaded. `make install` installs editors/ for it. The VS Code extension has its own LSP client (editors/vscode/client.js), so it needs no npm; Neovim, Emacs (eglot) and Vim's LSP plugins find the server by themselves.

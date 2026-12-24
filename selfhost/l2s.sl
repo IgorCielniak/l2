@@ -3125,7 +3125,7 @@ word lg-guard
             let g:MatchGuard in
                 0 g.next! gs g.ops! lg-n @ g.ops_end!
                 lg-mtn lg-mtn @ 3 + !
-                m.first@ 0 == if g m.first! else g m.last@ MatchGuard.next! end
+                m.first@ 0 == if g m.first! else m.last@ g MatchGuard.next! end
                 g m.last!
             end
             lg-gn lg-n @ !

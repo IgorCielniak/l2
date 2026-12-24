@@ -65921,6 +65921,28 @@ word hot-word?
     end
 end
 
+#rc-rets-caller? [*, entry | depth] -> [* | flag]
+# An inline word whose ret returns from the word it is copied into (its
+# own, or one of an inline word it calls, depth more deep).
+word rc-rets-caller?
+    with e d in
+        e @ rc-flag-inline? not if 0 ret end
+        d @ 0 == if 1 ret end
+        e @ rc-rec dup @ swap 8 + @
+        with p n in
+            n @ for
+                p @ r@ 1 - 32 * +
+                dup @ 14 == if drop 1 ret end
+                dup @ 7 == if
+                    rc-res dup if d @ 1 - rc-rets-caller? end
+                    if 1 ret end
+                else drop end
+            end
+        end
+        0
+    end
+end
+
 #rc-auto-inline? [* | entry] -> [* | flag]
 # A small word copied into its callers (as l2c's
 # auto-inlining: up to rc-inline-ops ops of plain code, not noinline).
@@ -65957,6 +65979,9 @@ word rc-auto-inline?
                                 c @ lim @ > if 0 ret end
                                 k @ 20 == k @ 22 == or not if k @ 7 == if
                                     o @ 8 + @ o @ 16 + @ rc-name-id dup 46 >= swap 48 <= and if 0 ret end
+                                    # (a copied inline word's ret would return from
+                                    # this word's caller)
+                                    o @ rc-res dup if 16 rc-rets-caller? end if 0 ret end
                                 else
                                     k @ 3 == k @ 8 >= k @ 13 <= and or k @ 16 >= k @ 19 <= and or not if 0 ret end
                                 end end

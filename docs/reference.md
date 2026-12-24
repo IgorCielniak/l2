@@ -1249,6 +1249,271 @@ too long`, at the modifier. Its handler reads the body in `leaf-do`, which
 `ct-modifier-later` runs at once after a definition and once the definition is
 read before one.
 
+### `modifiers.sl`
+
+`import modifiers.sl` gives modifiers made with the API, and words that make more
+(each written before a definition or after its end):
+
+| Modifier or word | Effect |
+|---|---|
+| `tag KEY VALUE` | tags the definition (`ct-tags-of`, `ct-defs-tagged`); VALUE is a string's text, an integer or a word |
+| `hot` | inline at every call (made by `flags-modifier`) |
+| `traced`, `timed` | `> NAME` and `< NAME` on stderr where the word starts and is left; `NAME: N ns` on stderr each time it is left |
+| `leaf`, `nosys` | an error (`definition-modifier-error`) when the word calls a word that is not inline or `:asm`; when a chain of its calls reaches a `syscall` |
+| `flags-modifier [*, name \| flags]` | a modifier setting the flags (space-separated) |
+| `wrap-modifier [*, name, before \| after]` | a modifier wrapping words in the two texts (strings or nil; `{name}` is the word's name) |
+| `check-modifier [*, name \| checker]` | a modifier running the word `checker [* \| handle] -> [*]` on the definition once it is read; it reports with `ct-modifier-error` or `ct-modifier-warning` |
+
+### Worked examples
+
+Each is a whole program. `test` tags words, and compile-time code after them
+defines a word calling each:
+
+```l2
+import stdlib.sl
+
+#test-h [* | h] -> [*]
+# test: the word ([*] -> [* | flag]) is one of the tests run-tests runs.
+word test-h "test" 1 ct-def-tag end
+compile-only
+word defs "test" "test-h" "suffix" list-new "word" list-append ct-modifier-define end
+compile-only
+compile-time defs
+
+word adds 1 2 + 3 == end test
+word subtracts 5 3 - 3 == end test
+
+#gen-run-tests [*] -> [*]
+# Defines run-tests: each test's name with "ok" or "FAIL".
+word gen-run-tests
+  "test" ct-defs-tagged "word run-tests\n"
+  let tests src in
+    tests list-length for
+      tests tests list-length r@ - list-get ct-def-name
+      let n in
+        src n string-append " if \"" string-append n string-append " ok\" else \"" string-append
+        n string-append " FAIL\" end puts\n" string-append src!
+      end
+    end
+    src "end\n" string-append ct-definition-register-source drop
+  end
+end
+compile-only
+compile-time gen-run-tests
+
+word main run-tests 0 end
+```
+
+```output
+adds ok
+subtracts FAIL
+```
+
+`export "CNAME"` names the word CNAME too, kept even when nothing calls it; with
+`--artifact shared --c-abi`, the library's header has `l2_CNAME`:
+
+```l2
+import stdlib.sl
+
+#string-arg [*] -> [* | text]
+# The next token, a string literal: its text.
+word string-arg
+  ct-parser-consume dup token-lexeme string-length 1 - 1 swap token-slice token-lexeme
+end
+compile-only
+
+#export-h [* | h] -> [*]
+# export "CNAME": the word is also CNAME, kept in a program or library
+# even when nothing calls it (--c-abi gives it the C function l2_CNAME).
+word export-h
+  string-arg
+  let h c in
+    "preserve word " c string-append " " string-append h ct-def-name string-append " end\n" string-append
+    ct-definition-register-source drop
+  end
+end
+compile-only
+word defs "export" "export-h" "suffix" list-new "word" list-append ct-modifier-define end
+compile-only
+compile-time defs
+
+word add-two + end export "sum2"
+
+word main 2 3 sum2 puti cr 0 end
+```
+
+```output
+5
+```
+
+`command "NAME"` collects words under names, and `dispatch` runs one:
+
+```l2
+import stdlib.sl
+
+#command-h [* | h] -> [*]
+# command "NAME": the word runs when dispatch is given NAME.
+word command-h
+  ct-parser-consume token-lexeme "command" swap ct-def-tag
+end
+compile-only
+word defs "command" "command-h" "suffix" list-new "word" list-append ct-modifier-define end
+compile-only
+compile-time defs
+
+word greet "hello" puts end command "hi"
+word leave "bye" puts end command "bye"
+
+#gen-dispatch [*] -> [*]
+# Defines dispatch [*, addr | len] -> [*]: the command's word run, or
+# "unknown command" printed.
+word gen-dispatch
+  "command" ct-defs-tagged "word dispatch\n"
+  let cmds src in
+    cmds list-length for
+      cmds cmds list-length r@ - list-get
+      let h in
+        src "  2dup " string-append h ct-tags-of "command" map-get drop string-append
+        " streq if 2drop " string-append h ct-def-name string-append " ret end\n" string-append src!
+      end
+    end
+    src "  2drop \"unknown command\" puts\nend\n" string-append ct-definition-register-source drop
+  end
+end
+compile-only
+compile-time gen-dispatch
+
+word main
+  "hi" dispatch
+  "bye" dispatch
+  "help" dispatch
+  0
+end
+```
+
+```output
+hello
+bye
+unknown command
+```
+
+`memoize` renames the word and defines one of its name that looks a table up
+first. The raw word's own calls of `fib` are calls of the new one (a call is of
+the name's definition when the program is written out), so `fib` runs 41 times
+for `40 fib`:
+
+```l2
+import stdlib.sl
+import gvars.sl
+
+#memoize-h [* | h] -> [*]
+# memoize: a word [* | n] -> [* | r] keeps its results for n 0..1023 in a
+# table; the word is renamed NAME-raw, and NAME looks the table up first.
+word memoize-h
+  dup ct-def-name
+  let h n in
+    h n "-raw" string-append ct-def-rename
+    "sized_global " n string-append "-memo 8192\n" string-append
+    "word " string-append n string-append "\n" string-append
+    "  dup 0 >= over 1024 < and if\n" string-append
+    "    dup 8 * " string-append n string-append "-memo + @ dup if nip 1 - ret end drop\n" string-append
+    "    dup " string-append n string-append "-raw tuck 1 + swap 8 * " string-append n string-append "-memo + swap !\n" string-append
+    "    ret\n  end\n  " string-append n string-append "-raw\nend\n" string-append
+    "(memoize)" ct-tokenizer-run ct-parser-inject
+  end
+end
+compile-only
+word defs "memoize" "memoize-h" "suffix" list-new "word" list-append ct-modifier-define end
+compile-only
+compile-time defs
+
+global calls
+
+#fib [* | n] -> [* | fib(n)]
+word fib 1 calls+! dup 2 < if ret end dup 1 - fib swap 2 - fib + end memoize
+
+word main
+  40 fib puti cr
+  calls @ puti cr
+  0
+end
+```
+
+```output
+102334155
+41
+```
+
+`traced` here is made by `wrap-modifier`, printing on stdout (modifiers.sl's
+prints on stderr); defining a modifier's name again replaces it:
+
+```l2
+import stdlib.sl
+import modifiers.sl
+
+#defs [*] -> [*]
+word defs
+  "traced" "\"> {name}\" puts" "\"< {name}\" puts" wrap-modifier
+end
+compile-only
+compile-time defs
+
+#clamp [* | n] -> [* | m]
+word clamp dup 9 > if drop 9 ret end end traced
+
+word main
+  12 clamp puti cr
+  3 clamp puti cr
+  0
+end
+```
+
+```output
+> clamp
+< clamp
+9
+> clamp
+< clamp
+3
+```
+
+`deprecated "TEXT"` renames the word and defines an immediate word of its name
+that warns at each use (`ct-parser-warning`, at the parser's input) and compiles
+a call of the renamed one: here `warning[ct-warning-raised]: old-add is
+deprecated: use +` at `old-add` in `main`:
+
+```l2
+import stdlib.sl
+
+#deprecated-h [* | h] -> [*]
+# deprecated "TEXT": each use of the word warns "NAME is deprecated: TEXT".
+word deprecated-h
+  ct-parser-consume token-lexeme
+  let h text in
+    h ct-def-name
+    let n in
+      h n "-old" string-append ct-def-rename
+      "word " n string-append " \"" string-append n string-append " is deprecated: \" " string-append
+      text string-append " string-append ct-parser-warning `" string-append n string-append
+      "-old` emit end\nimmediate compile-only\n" string-append
+      ct-definition-register-source drop
+    end
+  end
+end
+compile-only
+word defs "deprecated" "deprecated-h" "suffix" list-new "word" list-append ct-modifier-define end
+compile-only
+compile-time defs
+
+word old-add + end deprecated "use +"
+
+word main 2 3 old-add puti cr 0 end
+```
+
+```output
+5
+```
+
 ## Modules and directives
 
 ### `import`
@@ -1689,6 +1954,7 @@ effect comment.
 | `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror` (either sign) |
 | `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl`, `slab.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once (and `arena-scope`'s: `arena_current`, `arena_redirect`, `arena_owns?`, `arena_quot`); pools of fixed-size objects; a small simple allocator; size classes for many small blocks (`slab_alloc`, `slab_free`, `slab_reset` to give it all back) |
 | `gvars.sl` | `global` and `sized_global` (see [Globals](#globals)) |
+| `modifiers.sl` | modifiers of your own made easy: `tag`, `hot`, `traced`, `timed`, `leaf`, `nosys`, `flags-modifier`, `wrap-modifier`, `check-modifier` (see [modifiers.sl](#modifierssl)) |
 | `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks, sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |

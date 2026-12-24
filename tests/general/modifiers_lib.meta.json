@@ -1,0 +1,4 @@
+{
+  "description": "modifiers.sl's modifiers (tag, hot, traced, timed, leaf, nosys) and ones flags-modifier, wrap-modifier and check-modifier make",
+  "stderr_regex": "^> half\\n< half\\nspin: [0-9]+ ns\\n$"
+}

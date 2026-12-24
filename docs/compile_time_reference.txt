@@ -1027,6 +1027,10 @@
     Like ct-parser-error, at a 1-based line and column of the file
     the parser is currently reading.
 
+  ct-parser-warning       [* | message] -> [*]
+    A warning (ct-warning-raised) at the parser's current input, as
+    ct-parser-error's place: an immediate word's use, for one.
+
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   § 11A  DIAGNOSTICS
@@ -1167,6 +1171,9 @@
     Parse a fragment of word and :asm definitions and register
     them in order, returning their handles. Nothing is registered
     when the fragment fails to parse. Needs an active compilation.
+    A word followed by immediate or compile-only is so at once: the
+    input after the call can use it (its code is compiled after the
+    input).
 
   ct-definition-predeclare-all  [*] -> [*]            [immediate]
     Register every later top-level `word` in the parse stream now,
@@ -1248,6 +1255,9 @@
   ct-def-tag           [*, handle, tag | value] -> [*]
   ct-defs-tagged       [* | tag] -> [* | handles]
     The definitions tagged so, in the order tagged.
+
+  stdlib/modifiers.sl has modifiers made so (tag, hot, traced, timed,
+  leaf, nosys) and flags-modifier, wrap-modifier and check-modifier.
 
   Errors: definition-modifier-invalid (a modifier with no definition,
   a kind it does not take, a handler that is not defined or leaves the

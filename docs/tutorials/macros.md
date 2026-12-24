@@ -492,6 +492,13 @@ tagged ones later (`ct-def-tag`, `ct-defs-tagged`), and report at the modifier
 definition is read: it reads it in a word that `ct-modifier-later` names. The
 reference's "User-defined modifiers" lists them all.
 
+`stdlib/modifiers.sl` has ready ones (`tag`, `hot`, `traced`, `timed`, `leaf`,
+`nosys`) and words that make the common kinds in one line:
+`"logged" nil "\"done {name}\" puts" wrap-modifier` makes the `logged` above,
+without its argument; `flags-modifier` sets flags, and `check-modifier` runs a
+check of yours on each definition. The reference's worked examples go further:
+`test`, `export "cname"`, `command "name"`, `memoize` and `deprecated "use X"`.
+
 ## Next steps
 
 The next step is a whole language extension: see [ct_dsl.md](ct_dsl.md). The

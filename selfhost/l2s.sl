@@ -39832,6 +39832,13 @@ word rs-check
     pl-off @ pl-off 1 ! >r rs-check-read r> pl-off swap !
 end
 
+#rs-ct-flag [*, entry | bit] -> [*]
+# A registered word made compile-time code: immediate (1) or compile-only (4).
+word rs-ct-flag
+    over 32 + 6 !
+    swap 112 + dup @ rot bor !
+end
+
 # ct-definition-register-source: the text's words defined (seen at once by
 # compile-time code), their code compiled after the input; their handles
 word b-register-source-read
@@ -39894,6 +39901,16 @@ word b-register-source-read
                     # (its text, for ct-definition-source, as l2c keeps it)
                     ent @ tok-len @ 0 != and if
                         ent @ kw @ tok @ tok-len @ + ds-note
+                    end
+                    # (immediate and compile-only after it: so at once, for
+                    # the input read before its code is compiled)
+                    ent @ if
+                        begin
+                            peek-token
+                            2dup "immediate" s= if 2drop token ent @ 1 rs-ct-flag
+                            elif 2dup "compile-only" s= if 2drop token ent @ 4 rs-ct-flag
+                            else 2drop break end
+                        again
                     end
                 end
             end
@@ -40107,6 +40124,21 @@ word b-diag-warning
     ct-reread @ if drop ret end
     with m in
         "warning" "ct-warning-raised" m @ diag-record
+    end
+end
+
+#b-parser-warning [*] -> [*]
+# ct-parser-warning [* | message] -> [*]: a warning (ct-warning-raised) at
+# the parser's input, as ct-parser-error's place.
+word b-parser-warning
+    "ct-parser-warning" cpop-string-for
+    ct-reread @ if drop ret end
+    with m in
+        dsp-file @ file-abs-path str-text
+        with pa pn in
+            "warning" "ct-warning-raised" m @ str-text pa @ pn @ dsp-line @ dsp @ col-of dsp @ dsp-len @ cp-count dg-render
+        end
+        dg-warns dg-warns @ 1 + !
     end
 end
 
@@ -48357,6 +48389,7 @@ word ct-builtin-id
         ["ct-def-set-flag"] => 361 ["ct-def-set-priority"] => 362 ["ct-def-rename"] => 363
         ["ct-def-set-body"] => 364 ["ct-def-wrap"] => 365 ["ct-def-tag"] => 366
         ["ct-def-set-effect"] => 367 ["ct-defs-tagged"] => 368
+        ["ct-parser-warning"] => 369
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -49371,7 +49404,7 @@ word add-builtins
         "ct-def-rename ct-def-set-body ct-def-set-effect ct-def-set-flag " pa @ pn @ l @ add-builtin-names
         "ct-def-set-priority ct-def-tag ct-def-tokens ct-def-wrap ct-defs-tagged " pa @ pn @ l @ add-builtin-names
         "ct-modifier-define ct-modifier-error ct-modifier-later ct-modifier-name " pa @ pn @ l @ add-builtin-names
-        "ct-modifier-place ct-modifier-warning ct-tags-of " pa @ pn @ l @ add-builtin-names
+        "ct-modifier-place ct-modifier-warning ct-parser-warning ct-tags-of " pa @ pn @ l @ add-builtin-names
         "ct-diagnostic-error-at ct-diagnostic-list ct-diagnostic-note " pa @ pn @ l @ add-builtin-names
         "ct-diagnostic-raise ct-diagnostic-warning ct-event-emit " pa @ pn @ l @ add-builtin-names
         "ct-event-emit-object ct-event-enabled? ct-event-set-enabled " pa @ pn @ l @ add-builtin-names
@@ -51267,7 +51300,7 @@ word ct-builtin
         [353] => 0 b-def-read [354] => 1 b-def-read [355] => 2 b-def-read [356] => 3 b-def-read
         [357] => 4 b-def-read [358] => 5 b-def-read [359] => 6 b-def-read [360] => 7 b-def-read
         [361] => 0 b-def-write [362] => 1 b-def-write [363] => 2 b-def-write [364] => 3 b-def-write
-        [365] => 4 b-def-write [366] => 5 b-def-write [367] => 6 b-def-write [368] => b-defs-tagged
+        [365] => 4 b-def-write [366] => 5 b-def-write [367] => 6 b-def-write [368] => b-defs-tagged [369] => b-parser-warning
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end

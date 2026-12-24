@@ -1,5 +1,7 @@
 # User-defined modifiers (ct-modifier-define) in l2s: their errors, at the
-# modifier.  What the handle does is tests/general/modifier_api.sl's.
+# modifier, and modifiers.sl's checks failing.  What the handle does is
+# tests/general/modifier_api.sl's, modifiers.sl's helpers
+# tests/general/modifiers_lib.sl's.
 #
 #   selfhost/l2s tools/l2tests/test_modifiers.sl -o build/l2tests/test_modifiers
 #   build/l2tests/test_modifiers
@@ -87,4 +89,30 @@ test "a modifier is one only at the top level"
     code 0 assert=
     "bad" exe
     out "5\n" assert-str=
+end
+
+#lib-error [*, src, src_len, message | message_len] -> [*]
+# The source, after an import of modifiers.sl, fails to compile with the
+# message.
+word lib-error
+    let s sn m mn in
+        "bad" "import stdlib.sl\nimport modifiers.sl\n" s sn str_cat "\nword main 0 end\n" str_cat "-o bad" build
+        code 1 assert=
+        err m mn assert-contains
+    end
+end
+
+test "modifiers.sl's checks"
+    "word helper 1 + end\nword w helper end leaf"
+    "error[definition-modifier-error]: a leaf word calls no other word; this one calls 'helper'" lib-error
+    "word helper 1 + end\nleaf\nword w helper end"
+    "a leaf word calls no other word; this one calls 'helper'" lib-error
+    "word talks \"hi\" puts end nosys"
+    "error[definition-modifier-error]: a nosys word reaches no syscall; this one does: puts -> write_buf" lib-error
+    "word c drop \"too big\" ct-modifier-error end compile-only\nword d \"big\" \"c\" check-modifier end compile-only compile-time d\nword w 1 end big"
+    "error[definition-modifier-error]: too big" lib-error
+    "word c drop \"[my-code] mine\" ct-modifier-error end compile-only\nword d \"big\" \"c\" check-modifier end compile-only compile-time d\nword w 1 end big"
+    "error[my-code]: mine" lib-error
+    ":asm a { } ; traced"
+    "modifier 'traced' takes words, not the :asm word 'a'" lib-error
 end

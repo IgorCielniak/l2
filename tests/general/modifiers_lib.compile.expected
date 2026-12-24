@@ -1,0 +1,27 @@
+warning[warning-modifier]: not small
+  --> modifiers_lib.sl:40:31
+     |
+  40 | word four 1 2 + 1 + end noted small
+     |                               ^^^^^
+note[ct-note-raised]: w: net
+  --> modifiers_lib.sl:50:17
+     |
+  50 |                 ct-diagnostic-note
+     |                 ^
+note[ct-note-raised]: v: core
+  --> modifiers_lib.sl:50:17
+     |
+  50 |                 ct-diagnostic-note
+     |                 ^
+note[ct-note-raised]: weight is the integer 3
+  --> modifiers_lib.sl:55:39
+     |
+  55 |     3 == if "weight is the integer 3" ct-diagnostic-note end
+     |                                       ^
+note[ct-note-raised]: tri is inline and kept
+  --> modifiers_lib.sl:57:33
+     |
+  57 |     if "tri is inline and kept" ct-diagnostic-note end
+     |                                 ^
+
+1 warning(s) emitted

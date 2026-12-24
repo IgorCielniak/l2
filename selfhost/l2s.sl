@@ -68251,12 +68251,29 @@ word ao-rule-b
     end
 end
 
-# C: code after jmp, ret or ud2, up to the next label.
+#ao-reached? [* | i] -> [* | flag]
+# The line may be reached, or be data that is read, whatever is before it:
+# a label, also with something after it on the line, or another section.
+word ao-reached?
+    dup ao-label? if drop 1 ret end
+    ao-line ao-trim
+    let a n in
+        a n "section" starts? a n "segment" starts? or if 1 ret end
+        n for
+            a n + r@ - c@
+            dup ':' == if drop 1 ret end
+            ao-label-char? not if 0 ret end
+        end
+        0
+    end
+end
+
+# C: code after jmp, ret or ud2, up to the next label or section.
 word ao-rule-c
     0 0
     with i dead in
         while i @ ao-ln @ < do
-            i @ ao-label? if dead 0 ! end
+            dead @ if i @ ao-reached? if dead 0 ! end end
             i @ ao-code-line? if
                 i @ ao-parse-line
                 with parsed in

@@ -3,6 +3,8 @@
 # sandbox and evals from threads (tools/c_api/ctx_threads.c, built with
 # cc), contexts freed (tools/c_api/ctx_many.c), l2_cli and l2_ks_assemble (tools/c_api/cli_asm.c), the arguments
 # the C API refuses and contexts kept apart (tools/c_api/api_edges.c),
+# compiles from texts in memory (tools/c_api/build.c, and stdlib's
+# l2build.sl from L2),
 # and the Python bindings (libs/l2.py, run as a Python program with
 # L2_LIB naming that library).
 #
@@ -141,6 +143,98 @@ ctx b module: 0 2
     end
     out "done\n" assert-ends-with
     err "'noreturn' must follow a definition" assert-contains
+end
+
+# Programs compiled from texts in memory (l2_build_*): imports among the
+# texts, diagnostics, and compile-time code that crashes, exits or never ends,
+# in a child the host is not told of.
+test "builds from C: l2_build_*"
+    "cc" have? not if "needs cc" skip-test end
+    need-lib
+    let lib libn in
+        "cc" cmd_new "-Wall" cmd_arg "-Werror" cmd_arg "-o" cmd_arg "builds" scratch-path cmd_arg
+        "tools/c_api/build.c" root-path cmd_arg "-I" "libs" root-path str_cat cmd_arg
+        lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg run
+        code 0 assert=
+        code 0 != if err fail-test end
+    end
+    "builds" scratch-path cmd_new scratch cmd_arg 300000 cmd_timeout run
+    code 0 assert=
+    out "app: 0, 0 diagnostics
+12
+eval: 0 5
+error: 1, 1 diagnostics
+  main.sl:3:19+1: error [emission-unknown-word] unknown word 'nope'
+again: 1, 1 diagnostics
+  main.sl:3:19+1: error [emission-unknown-word] unknown word 'nope'
+json: {\"severity\":\"error\",\"code\":\"emission-unk
+beyond: 0 0
+prints: 0, 0 diagnostics
+output: 15 from the build
+endless: -2, 0 diagnostics
+crash: failed
+exit: 0
+missing: 1, 1 diagnostics
+  (none):0:0+0: error [] failed to read none.sl
+refused: -1 -1 -1
+children: 0 -1
+eval: 0 6
+" assert-str=
+end
+
+# The same from L2 (stdlib/l2build.sl), in a program that evals too: its
+# words are not the build's.
+test "builds from L2: l2build.sl"
+    need-lib 2drop
+    "b.sl" "import stdlib.sl
+import eval.sl
+import l2build.sl
+word run-it
+    let b in
+        b l2_build_run puti cr
+        b l2_build_diags for i in
+            b i l2_build_diag
+            let d in
+                d BuildDiag.line@ puti \":\" write_buf d BuildDiag.column@ puti \" \" write_buf
+                d BuildDiag.message@ dup strlen puts
+            end
+        end
+        b l2_build_output puts
+    end
+end
+word main
+    \"word mine 41 end mine 1 +\" eval drop puti cr
+    l2_build_new
+    let b in
+        b \"main.sl\" \"import util.sl\\nword main twelve mine 0 end\" l2_build_source
+        b \"util.sl\" \"import stdlib.sl\\nword twelve 12 end\" l2_build_source
+        b \"--check\" l2_build_option
+        b 60000 l2_build_timeout
+        b run-it
+        b 0 l2_build_diag 0 != puti b 1 l2_build_diag puti cr
+        b l2_build_free
+    end
+    l2_build_new
+    let b in
+        b \"main.sl\" \"import stdlib.sl\\nword hi \\\"hi\\\" puts end\\ncompile-time hi\\nword main 0 end\" l2_build_source
+        b \"--check\" l2_build_option
+        b run-it
+        b l2_build_free
+    end
+    0 l2_build_free
+    \"mine\" eval drop puti cr
+    0
+end
+" write-scratch
+    let p pn in
+        compiler-path cmd_new p pn cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "b" scratch-path cmd_arg
+        "L2S_LIB" lib-so cmd_env run
+        code 0 assert=
+        code 0 != if err fail-test end
+    end
+    "b" scratch-path cmd_new scratch cmd_cwd 300000 cmd_timeout run
+    code 0 assert=
+    out "42\n1\n2:18 unknown word 'mine'\n\n10\n0\nhi\n\n41\n" assert-str=
 end
 
 test "the Python bindings"

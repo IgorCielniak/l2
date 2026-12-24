@@ -18,7 +18,9 @@
 #
 # The thread has descriptors, a directory and a signal mask of its own: it
 # keeps none of the program's files or pipes open and handles none of its
-# signals.  It ends with the program's last thread.
+# signals.  It ends with the program's last thread (`exit` ends only the one
+# calling it) and removes the socket's file; a program ended by a signal or
+# exit_process leaves it, and `l2 live` removes it.
 
 import stdlib.sl
 import gvars.sl

@@ -1,4 +1,4 @@
-# Enums and bit sets, written as compile-time code.
+# Enums, bit sets and variants, written as compile-time code.
 #
 #   import enum.sl
 #   enum Color red green 5 blue end
@@ -19,19 +19,32 @@
 # names of p's bits joined with `|` ("read|exec"), any other bits as a hex
 # number, "0" for 0, in a buffer of Perm's that the next call overwrites.
 #
+#   variant Shape case circle r:int case rect w:int h:int end
+#
+# defines a type whose value is the address of a record, [tag, fields ...]:
+# Shape.rect [*, w | h] -> [* | s] (on the heap), Shape.rect.at
+# [*, w, h | ptr] -> [* | ptr] (at ptr), Shape.rect.w@ and Shape.rect.w!,
+# Shape.rect.tag, Shape.rect.size, Shape.tag [* | s] -> [* | tag],
+# Shape.size (the largest record's bytes), Shape.count and Shape.free.  A
+# `match` whose first clause names a Shape goes by the tag, and a clause's
+# names ([Shape.rect w h] =>) are the case's fields, as let locals.
+#
 # Every form records itself in ct_store.sl's store, for tools and the kinds:
 #   "enum.types"          the type names, in the order they were declared
-#   "enum.type:NAME"      a map: form ("enum" or "bits"), name, members (a
-#                         list of maps: name, the full name, value); a bits
-#                         type's also has ops, the words that take two of it
-#                         and give one (bor band bxor)
+#   "enum.type:NAME"      a map: form ("enum", "bits" or "variant"), name,
+#                         members (a list of maps: name, the full name,
+#                         value; a variant's cases, the value the tag, also
+#                         fields: maps of name and kind); a bits type's also
+#                         has ops, the words that take two of it and give
+#                         one (bor band bxor)
 #   "enum.case:FULLNAME"  the type a member belongs to (Color.red -> Color)
-# Color and Perm are to be kinds of their own, distinct from int, once kinds
-# exist.
+# Color, Perm and Shape are to be kinds of their own, distinct from int, once
+# kinds exist.
 
 import stdlib.sl
 import ct_store.sl
 import gvars.sl
+import hma.sl
 
 # ---------------------------------------------------------------------------
 #  Shared helpers
@@ -269,9 +282,224 @@ word __en-enum-open
 end
 compile-only
 
+# ---------------------------------------------------------------------------
+#  Compiling a match on a variant
+# ---------------------------------------------------------------------------
+# match [Shape.circle r] => A [Shape.rect w h] => B end is compiled as
+#   let M in M @ match
+#     [0] => M Shape.circle.r@ let r in A end
+#     [1] => M Shape.rect.w@ M Shape.rect.h@ let w h in B end
+#   end end
+# (M a fresh name): the `match` hook writes the first clause, the clause
+# hook each next one at the match's depth (closing the clause's let first)
+# and the end.  A clause that binds no field has no let.
+
+#__en-case [*, st | lexeme] -> [* | case]
+# The case of the state's variant whose full name is lexeme, or nil.
+word __en-case
+    let st lx in
+        "enum.type:" st "type" map-get drop string-append ct-store-get drop "members" map-get drop
+        let ms in
+            ms list-length for k in
+                ms k list-get dup "full" map-get drop lx string-equal? if ret end drop
+            end
+        end
+        nil
+    end
+end
+compile-only
+
+#__en-vcases [*, st | pat] -> [* | text]
+# A clause of cases without fields' names, `[C1 | C2 ...]`: `[T1 | T2 ...]`.
+word __en-vcases
+    "["
+    let st pat out in
+        pat list-length for k in
+            pat k list-get
+            let tok in
+                k 2 % 1 == if
+                    tok token-lexeme "|" string-equal? not if
+                        "a clause of a match on a variant with alternatives names only cases: '"
+                        tok token-lexeme string-append "' is not |" string-append tok __en-err
+                    end
+                    out " | " string-append out!
+                else
+                    st tok token-lexeme __en-case
+                    dup nil? if
+                        drop st "type" map-get drop " has no case '" string-append tok token-lexeme string-append
+                        "'" string-append tok __en-err
+                    end
+                    let c in
+                        st "seen" map-get drop c "full" map-get drop list-append drop
+                        out c "value" map-get drop int>string string-append out!
+                    end
+                end
+            end
+        end
+        out "] =>" string-append
+    end
+end
+compile-only
+
+#__en-vbind [*, st, ct, c | pat] -> [* | text]
+# A clause of one case and the names of all its fields or none: `[TAG] =>`,
+# then the fields read into a let of those names (`_` skips one).
+word __en-vbind
+    "" "" list-new
+    let st ct c pat pro names used in
+        st "seen" map-get drop c "full" map-get drop list-append drop
+        c "fields" map-get drop
+        let fs in
+            pat list-length 1 - dup 0 > swap fs list-length != and if
+                c "full" map-get drop " has " string-append fs list-length int>string string-append
+                " field(s)" string-append
+                fs list-length for k in
+                    k 0 == if ": " else " " end string-append fs k list-get "name" map-get drop string-append
+                end
+                "; a clause names all of them or none" string-append ct __en-err
+            end
+            pat list-length 1 - for k in
+                pat k 1 + list-get
+                let b in
+                    b token-lexeme
+                    let s in
+                        s "_" string-equal? not if
+                            s identifier? not if
+                                "a clause names a field with an identifier or _, not '" s string-append
+                                "'" string-append b __en-err
+                            end
+                            used s list-contains? if "the name '" s string-append "' is in the clause twice" string-append b __en-err end
+                            used s list-append drop
+                            fs k list-get
+                            let f in
+                                pro st "local" map-get drop string-append " " string-append
+                                c "full" map-get drop string-append "." string-append
+                                f "name" map-get drop string-append "@ " string-append pro!
+                                names " " string-append s string-append
+                                f "kind" map-get drop
+                                dup string-length 0 > if ":" swap string-append string-append else drop end
+                                names!
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        "[" c "value" map-get drop int>string string-append "] =>" string-append
+        names string-length 0 > if
+            st "let" 1 map-set drop
+            " " string-append pro string-append "let" string-append names string-append " in" string-append
+        end
+    end
+end
+compile-only
+
+#__en-vclause [*, st | tok] -> [* | text]
+# Reads the pattern of a clause of a match on a variant after its `[`
+# (tok), and the `=>`: the text of the clause of the match on the tag
+# that stands for it.  The state records the cases, a [_] clause and
+# whether the clause opens a let.
+word __en-vclause
+    let st tok in
+        st "default" map-get drop if "a match's [_] clause must be its last" tok __en-err end
+        "]" ct-parser-collect-until not if drop "a clause's pattern has no ]" tok __en-err end
+        ct-parser-eof? if drop "a clause's pattern has no => after it" tok __en-err end
+        ct-parser-consume
+        let pat arrow in
+            arrow token-lexeme "=>" string-equal? not if
+                arrow token-lexeme "when" string-equal? if
+                    "a clause of a match on a variant takes no when guard" arrow __en-err
+                end
+                "expected => after a clause's pattern, not '" arrow token-lexeme string-append "'" string-append
+                arrow __en-err
+            end
+            pat list-empty? if "a clause's pattern is empty" tok __en-err end
+            st "let" 0 map-set drop
+            pat 0 list-get
+            let ct in
+                ct token-lexeme "_" string-equal? if
+                    pat list-length 1 > if "a [_] clause has nothing after its _" ct __en-err end
+                    st "default" 1 map-set drop
+                    "[*] =>" ret
+                end
+                pat list-length 1 > if pat 1 list-get token-lexeme "|" string-equal? else 0 end if
+                    st pat __en-vcases ret
+                end
+                st ct token-lexeme __en-case
+                dup nil? if
+                    drop st "type" map-get drop " has no case '" string-append ct token-lexeme string-append
+                    "'" string-append ct __en-err
+                end
+                st ct rot pat __en-vbind
+            end
+        end
+    end
+end
+compile-only
+
+#__en-vdepth [* | st] -> [* | st]
+# The depth of the clause's body: the match's, its let and the match on
+# the tag, and the clause's let.
+word __en-vdepth
+    dup "base" map-get drop 2 + over "let" map-get drop + "depth" swap map-set
+end
+compile-only
+
+#__en-variant-open [*, tok | type] -> [*]
+# A match on a variant starts at its `match` (tok, consumed): the first
+# clause read and its text written.
+word __en-variant-open
+    over "variant" -rot __en-new-state
+    "local" "variant_match" gensym map-set
+    "skip" 0 map-set "skip[" 0 map-set
+    ct-parser-consume
+    let tok st br in
+        st br __en-vclause
+        st __en-vdepth __en-push-state
+        "let " st "local" map-get drop string-append " in " string-append
+        st "local" map-get drop string-append " @ match " string-append swap string-append
+        tok swap __en-syntax emit
+    end
+end
+compile-only
+
+#__en-variant-step [*, st | tok] -> [* | handled]
+# The clause hook in a match on a variant: a clause's `[` (the next
+# clause written, after the end of the last one's let) or the match's end.
+# The `end` and `[` it writes come back to it first: "skip" and "skip["
+# count them.
+word __en-variant-step
+    let st tok in
+        tok token-lexeme "end" string-equal? if
+            st "skip" map-get drop 0 > if
+                st "skip" st "skip" map-get drop 1 - map-set __en-set-state 0 ret
+            end
+            st "depth" map-get drop ct-control-depth == not if 0 ret end
+            st __en-check-end __en-pop-state
+            st "let" map-get drop if "end end end" else "end end" end
+            tok swap __en-syntax emit 1 ret
+        end
+        st "skip[" map-get drop 0 > if
+            st "skip[" st "skip[" map-get drop 1 - map-set __en-set-state 0 ret
+        end
+        st "depth" map-get drop ct-control-depth == not if 0 ret end
+        0 __en-scan nip 0 == if 0 ret end
+        st "let" map-get drop
+        let open in
+            st tok __en-vclause
+            open if "end " swap string-append st "skip" 1 map-set drop end
+            st "skip[" 1 map-set drop
+            st __en-vdepth __en-set-state
+            tok swap __en-syntax emit
+        end
+        1
+    end
+end
+compile-only
+
 #__en-at-match [* | token] -> [* | handled]
 # At `match`: a match whose first clause names a member of a type is
-# checked.
+# checked (an enum's) or compiled (a variant's).
 word __en-at-match
     0 ct-parser-peek dup nil? if 2drop 0 ret end
     token-lexeme "[" string-equal? not if drop 0 ret end
@@ -280,13 +508,14 @@ word __en-at-match
     dup "enum.type:" swap string-append ct-store-get drop "form" map-get drop
     let tok type form in
         form "enum" string-equal? if tok type __en-enum-open 0 ret end
+        form "variant" string-equal? if tok type __en-variant-open 1 ret end
     end
     0
 end
 compile-only
 
 #__en-at-clause [* | token] -> [* | handled]
-# Inside a checked match: a clause's `[` and the match's
+# Inside a checked or compiled match: a clause's `[` and the match's
 # `end` at its depth.
 word __en-at-clause
     __en-states
@@ -294,6 +523,7 @@ word __en-at-clause
         sts list-empty? if 0 ret end
         sts list-last
         let st in
+            st "form" map-get drop "variant" string-equal? if st tok __en-variant-step ret end
             st "depth" map-get drop ct-control-depth == not if 0 ret end
             tok token-lexeme "end" string-equal? if
                 st __en-check-end __en-pop-state 0 ret
@@ -593,6 +823,165 @@ word bits
                 t swap __en-syntax
                 name map-new "form" "bits" map-set "name" name map-set "members" ms __en-plain map-set
                 "ops" "bor band bxor" " " string-split map-set
+                __en-record
+                emit
+            end
+        end
+    end
+end
+immediate
+compile-only
+
+# ---------------------------------------------------------------------------
+#  variant
+# ---------------------------------------------------------------------------
+
+#__en-verr [*, t, message | tok] -> [*]
+# Stops the compile with "variant T: message" at tok.
+word __en-verr
+    >r swap "variant " swap token-lexeme string-append ": " string-append swap string-append r> __en-err
+end
+compile-only
+
+#__en-field [*, t, c, tok | fields] -> [* | field]
+# A field of case c: `name` or `name:kind` (a one-cell kind), a name the
+# case's fields do not have yet.
+word __en-field
+    let t c tok fs in
+        tok token-lexeme ":" string-split
+        let parts in
+            parts list-length 2 > parts 0 list-get identifier? not or
+            parts list-length 2 == if parts 1 list-get identifier? not or end
+            if
+                t "the field '" tok token-lexeme string-append "' of case " string-append c string-append
+                " is not a name or name:kind" string-append tok __en-verr
+            end
+            parts list-length 2 == if parts 1 list-get else "" end
+            let kind in
+                kind "str" string-equal? if
+                    t "a field is one cell, and a str takes two: make it a ptr field and an int field" tok __en-verr
+                end
+                fs list-length for k in
+                    fs k list-get "name" map-get drop parts 0 list-get string-equal? if
+                        t "case " c string-append " has the field '" string-append parts 0 list-get string-append
+                        "' twice" string-append tok __en-verr
+                    end
+                end
+                map-new "name" parts 0 list-get map-set "kind" kind map-set
+            end
+        end
+    end
+end
+compile-only
+
+#__en-cases [*, t | tokens] -> [* | cases]
+# The cases of a variant's body: a list of maps (name, full name, value:
+# the tag, fields: maps of name and kind).
+word __en-cases
+    0 list-new
+    let t toks i out in
+        toks list-empty? if "variant " t token-lexeme string-append " has no cases" string-append t __en-err end
+        toks 0 list-get token-lexeme "case" string-equal? not if
+            t "'" toks 0 list-get token-lexeme string-append "' comes before the first case" string-append
+            toks 0 list-get __en-verr
+        end
+        while i toks list-length < do
+            i 1 + toks list-length >= if t "a case needs a name" toks i list-get __en-verr end
+            toks i 1 + list-get
+            let nt in
+                nt token-lexeme
+                let s in
+                    s identifier? not s "case" string-equal? or if
+                        t "a case's name is an identifier, not '" s string-append "'" string-append nt __en-verr
+                    end
+                    out list-length for k in
+                        out k list-get "name" map-get drop s string-equal? if
+                            t "the case '" s string-append "' is there twice" string-append nt __en-verr
+                        end
+                    end
+                    list-new
+                    let fs in
+                        i 2 + i!
+                        while i toks list-length < if toks i list-get token-lexeme "case" string-equal? not else 0 end do
+                            fs t s toks i list-get fs __en-field list-append drop
+                            i 1 + i!
+                        end
+                        map-new "name" s map-set
+                        "full" t token-lexeme "." string-append s string-append map-set
+                        "value" out list-length map-set "fields" fs map-set
+                        out swap list-append drop
+                    end
+                end
+            end
+        end
+        out
+    end
+end
+compile-only
+
+#__en-vcase-text [*, type | case] -> [* | text]
+# A case's words: its tag and size, NAME.CASE.at, NAME.CASE and the
+# fields' @ and !.
+word __en-vcase-text
+    ""
+    let type c out in
+        c "full" map-get drop c "value" map-get drop int>string c "fields" map-get drop
+        let full tag fs in
+            out "const " string-append full string-append ".tag " string-append tag string-append
+            "\nconst " string-append full string-append ".size " string-append
+            fs list-length 1 + 8 * int>string string-append
+            "\nword " string-append full string-append ".at" string-append
+            fs list-length 0 == if
+                " dup " string-append tag string-append " ! end" string-append
+            else
+                " let" string-append
+                fs list-length for k in " v" string-append k int>string string-append end
+                " p in p " string-append tag string-append " !" string-append
+                fs list-length for k in
+                    " p " string-append k 1 + 8 * int>string string-append " + v" string-append
+                    k int>string string-append " !" string-append
+                end
+                " p end end" string-append
+            end
+            "\nword " string-append full string-append " " string-append full string-append
+            ".size halloc " string-append full string-append ".at end\n" string-append
+            fs list-length for k in
+                fs k list-get "name" map-get drop k 1 + 8 * int>string
+                let fname off in
+                    "word " string-append full string-append "." string-append fname string-append "@ " string-append
+                    off string-append " + @ end\nword " string-append full string-append "." string-append
+                    fname string-append "! swap " string-append off string-append " + swap ! end\n" string-append
+                end
+            end
+        end
+    end
+end
+compile-only
+
+#variant [*] -> [*]
+# variant NAME case CASE FIELD ... case ... end: a pointer to a record of a
+# tag and the case's fields; NAME.CASE (allocating), NAME.CASE.at,
+# NAME.CASE.tag, NAME.CASE.size, NAME.tag, NAME.size, NAME.count,
+# NAME.free and the fields' NAME.CASE.FIELD@ and NAME.CASE.FIELD!.
+word variant
+    "variant" __en-type
+    let t in
+        t token-lexeme
+        let name in
+            t "variant" t __en-body __en-cases
+            0
+            let cs most in
+                cs list-length for k in
+                    cs k list-get "fields" map-get drop list-length most max most!
+                end
+                "const " name string-append ".count " string-append cs list-length int>string string-append
+                "\nconst " string-append name string-append ".size " string-append
+                most 1 + 8 * int>string string-append
+                "\nword " string-append name string-append ".tag @ end\nword " string-append
+                name string-append ".free hfree end\n" string-append
+                cs list-length for k in name cs k list-get __en-vcase-text string-append end
+                t swap __en-syntax
+                name map-new "form" "variant" map-set "name" name map-set "members" cs map-set
                 __en-record
                 emit
             end

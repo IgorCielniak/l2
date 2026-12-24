@@ -538,7 +538,7 @@ width, `field tag 3`, has `Item.tag.addr`, its address, instead. `cstruct` lays
 fields out as C does (with alignment and C types) for records shared with C; see the
 [reference](../reference.md#struct-cstruct-and-cunion).
 
-## Enums and bit sets
+## Enums, bit sets and variants
 
 `enum.sl` names a set of values: `enum Level debug info warn error end` makes the
 constants `Level.debug` (0) to `Level.error` (3), `Level.count` (4) and `Level.name`,
@@ -595,6 +595,44 @@ end
 5
 bold|underline
 ```
+
+When the cases carry different data, use a `variant`. Each case has its own fields;
+`match` picks the case and names them:
+
+```l2
+import stdlib.sl
+import enum.sl
+
+variant Token
+  case number n:int
+  case symbol c:int
+  case eof
+end
+
+#show [* | t] -> [*]
+word show
+  match
+    [Token.number n] => "number " write_buf n puti cr
+    [Token.symbol c] => "symbol " write_buf c putc cr
+    [Token.eof] => "end of input" puts
+  end
+end
+
+word main
+  42 Token.number dup show Token.free
+  '+' Token.symbol dup show Token.free
+  Token.eof dup show Token.free
+  0
+end
+```
+
+```output
+number 42
+symbol +
+end of input
+```
+
+A value is a pointer to a record on the heap, so free it with `Token.free`.
 
 ## Hash maps
 

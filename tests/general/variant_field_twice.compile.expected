@@ -1,0 +1,9 @@
+error[ct-parser-error-raised]: variant Shape: case rect has the field 'w' twice
+  --> variant_field_twice.sl:4:29
+    |
+  4 | variant Shape case rect w h w end
+    |                             ^
+    | = note: compile-time stack: variant -> enum.sl:__en-cases -> enum.sl:__en-field -> enum.sl:__en-verr -> enum.sl:__en-err -> ct-parser-error-at
+    | = note: raised by compile-time code at: stdlib/enum.sl:56:38
+
+1 error(s) emitted

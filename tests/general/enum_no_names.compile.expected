@@ -4,6 +4,6 @@ error[ct-parser-error-raised]: enum Color has no names
   4 | enum Color end
     |      ^^^^^
     | = note: compile-time stack: enum -> enum.sl:__en-members -> enum.sl:__en-err -> ct-parser-error-at
-    | = note: raised by compile-time code at: stdlib/enum.sl:43:38
+    | = note: raised by compile-time code at: stdlib/enum.sl:56:38
 
 1 error(s) emitted

@@ -1,0 +1,9 @@
+error[ct-parser-error-raised]: variant Named: a field is one cell, and a str takes two: make it a ptr field and an int field
+  --> variant_str_field.sl:4:26
+    |
+  4 | variant Named case named s:str end
+    |                          ^^^^^
+    | = note: compile-time stack: variant -> enum.sl:__en-cases -> enum.sl:__en-field -> enum.sl:__en-verr -> enum.sl:__en-err -> ct-parser-error-at
+    | = note: raised by compile-time code at: stdlib/enum.sl:56:38
+
+1 error(s) emitted

@@ -617,6 +617,79 @@ read|write|exec
 read|exec|0x8
 ```
 
+### Variants (`variant`, `enum.sl`)
+
+```
+variant NAME case CASE FIELD ... case CASE FIELD ... end
+```
+
+defines a type whose value is one of several cases, each with its own fields. A
+value is the address of a record: a cell with the case's tag (0 for the first case, 1
+for the next), then a cell for each field. A field is `name` or `name:kind`, of a
+kind that takes one cell (a `str` takes two: write a `ptr` and an `int`).
+`variant Shape case circle r:int case rect w:int h:int end` defines:
+
+| Word | Effect |
+|---|---|
+| `Shape.rect` | `[*, w \| h] -> [* \| s]`: a new record on the heap |
+| `Shape.rect.at` | `[*, w, h \| ptr] -> [* \| ptr]`: the record written at ptr |
+| `Shape.rect.w@`, `Shape.rect.w!` | `[* \| s] -> [* \| w]`, `[*, s \| w] -> [*]`: a field (the tag is not checked) |
+| `Shape.rect.tag`, `Shape.rect.size` | the case's tag, and its record's bytes |
+| `Shape.tag` | `[* \| s] -> [* \| tag]`: the tag of a value |
+| `Shape.size`, `Shape.count` | the bytes of the largest case's record, and the number of cases |
+| `Shape.free` | `[* \| s] -> [*]`: frees a record a constructor made (not the values its fields point to) |
+
+A constructor allocates its own case's size; to write another case over a record,
+give `.at` one of `Shape.size` bytes.
+
+A `match` whose first clause names a case of a variant takes the value and goes by
+its tag. `[Shape.rect w h] =>` binds all the case's fields, in their order, as `let`
+locals of the clause (`_` skips one); `[Shape.rect] =>` binds none; `[Shape.circle |
+Shape.dot] =>` takes several cases, without fields; `[_] =>` the rest, as the last
+clause. A `when` guard is an error. Cases with no clause and no `[_]` are a warning,
+as an enum's are, and a value of theirs does nothing.
+
+```l2
+import stdlib.sl
+import enum.sl
+
+variant Shape
+  case circle r:int
+  case rect w:int h:int
+  case dot
+end
+
+#area [* | s] -> [* | n]
+word area
+  match
+    [Shape.circle r] => r r * 3 *
+    [Shape.rect w h] => w h *
+    [Shape.dot] => 0
+  end
+end
+
+word main
+  3 4 Shape.rect
+  dup area puti cr
+  dup 10 Shape.rect.w!
+  dup area puti cr
+  Shape.free
+  0
+end
+```
+
+```output
+12
+40
+```
+
+The record in the store has `form` `"variant"` and, for each case in `members`, its
+`fields`: maps of `name` and `kind` (`""` when it has none).
+
+The names of an enum, a bit set and a variant are the program's: a `private` block and
+an `import ... as P` do not rename them, so two files cannot each declare a type of
+one name.
+
 ### Labels, word pointers and returns
 
 | Form | Meaning |
@@ -2078,7 +2151,7 @@ effect comment.
 | `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror` (either sign) |
 | `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl`, `slab.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once (and `arena-scope`'s: `arena_current`, `arena_redirect`, `arena_owns?`, `arena_quot`); pools of fixed-size objects; a small simple allocator; size classes for many small blocks (`slab_alloc`, `slab_free`, `slab_reset` to give it all back) |
 | `gvars.sl` | `global` and `sized_global` (see [Globals](#globals)) |
-| `enum.sl` | `enum` (see [Enums](#enums-enumsl)), with a check of the matches on one, and `bits` (see [Bit sets](#bit-sets-bits-enumsl)) |
+| `enum.sl` | `enum` (see [Enums](#enums-enumsl)), with a check of the matches on one, `bits` (see [Bit sets](#bit-sets-bits-enumsl)) and `variant` (see [Variants](#variants-variant-enumsl)) |
 | `modifiers.sl`, `modifiers_builtin.sl` | modifiers of your own made easy: `tag`, `hot`, `traced`, `timed`, `leaf`, `nosys`, `flags-modifier`, `wrap-modifier`, `check-modifier` (see [modifiers.sl](#modifierssl)); the built-in modifiers written with the API (opt-in) |
 | `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks, sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |

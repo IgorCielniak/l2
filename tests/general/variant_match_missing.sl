@@ -1,0 +1,51 @@
+# A match on a variant without a [_] clause warns, at its end, about the
+# cases no clause has, and does nothing for a value of theirs; an inline
+# word, a loop left from a clause and a quotation have such matches too.
+import stdlib.sl
+import quot.sl
+import enum.sl
+
+variant Shape
+    case circle r:int
+    case rect w:int h:int
+    case dot
+end
+
+#say [* | s] -> [*]
+word say
+    match
+        [Shape.circle r] => r puti cr
+    end
+end
+
+#wide? [* | s] -> [* | flag]
+inline word wide?
+    match
+        [Shape.rect w _] => w 10 >
+        [_] => 0
+    end
+end
+
+#first-dot [*, a, b | c] -> [* | n]
+# How many of c, b and a come before the first dot.
+word first-dot
+    0
+    with a b c n in
+        a @ b @ c @
+        3 for
+            match
+                [Shape.dot] => break
+                [_] => n n @ 1 + !
+            end
+        end
+        n @
+    end
+end
+
+word main
+    7 Shape.circle say
+    Shape.dot say
+    20 1 Shape.rect wide? puti 7 Shape.circle wide? puti cr
+    3 Shape.circle q( match [Shape.circle r] => r r * [_] => 0 end ) qcall puti cr
+    0
+end

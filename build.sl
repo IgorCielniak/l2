@@ -525,7 +525,7 @@ word targets
     "l2lsp" "l2lsp lsp l2fmt" tool
     "l2docs" "tui" tool
     # (its flags pragma links build/libl2.a, for its scripts)
-    "lev" "text tui tui_ev l2lsp l2fmt" tool "libs" target-dep
+    "lev" "text tui tui_ev vt l2lsp lsp l2fmt" tool "libs" target-dep
     "l2db" "elf" tool
     "l2" "l2editor" tool
     "l2migrate" "tools/migrate.sl" "build/l2migrate" "" program

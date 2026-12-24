@@ -107,9 +107,9 @@ global __re_i
 global __re_flags
 global __re_ng
 global __re_nreg
-#__re_err [*] -> [* | addr]
+#__re_err [*] -> [* | addr:ptr]
 inline word __re_err tls TLS_REGEX 48 + + end
-#__re_errlen [*] -> [* | addr]
+#__re_errlen [*] -> [* | addr:ptr]
 inline word __re_errlen tls TLS_REGEX 56 + + end
 global __re_prog
 global __re_nprog
@@ -140,23 +140,23 @@ global __rx_steps
 global __rx_limit
 global __rx_floor
 
-#regex_error [*] -> [*, addr | len]
+#regex_error [*] -> [*, addr:ptr | len:int]
 # Why the last regex_compile failed (an empty string when it did not).
 word regex_error __re_err @ __re_errlen @ end
 
-#__re_fail [*, addr | len] -> [*]
+#__re_fail [*, addr:ptr | len:int] -> [*]
 # Records the first mistake found in the pattern.
 word __re_fail
     __re_errlen @ 0 == if __re_errlen swap ! __re_err swap ! else 2drop end
 end
 
-#__re_isdigit [* | c] -> [* | flag]
+#__re_isdigit [* | c:int] -> [* | flag:flag]
 word __re_isdigit dup '0' >= swap '9' <= and end
 
-#__re_isalpha [* | c] -> [* | flag]
+#__re_isalpha [* | c:int] -> [* | flag:flag]
 word __re_isalpha 32 bor dup 'a' >= swap 'z' <= and end
 
-#__re_isword [* | c] -> [* | flag]
+#__re_isword [* | c:int] -> [* | flag:flag]
 # Whether c is a letter, a digit or "_" (-1, no byte, is not).
 word __re_isword
     dup '_' == if drop 1 ret end
@@ -164,14 +164,14 @@ word __re_isword
     __re_isalpha
 end
 
-#__re_isspace [* | c] -> [* | flag]
+#__re_isspace [* | c:int] -> [* | flag:flag]
 word __re_isspace dup 32 == swap dup 9 >= swap 13 <= and or end
 
 # ---------------------------------------------------------------------------
 #  Parsing
 # ---------------------------------------------------------------------------
 
-#__re_node [*, kind, a | b] -> [* | node]
+#__re_node [*, kind:int, a | b] -> [* | node:ptr]
 # A node of the parsed pattern (5 cells: kind a b c d).
 word __re_node
     let k a b in
@@ -180,10 +180,10 @@ word __re_node
     end
 end
 
-#__re_empty [*] -> [* | node]
+#__re_empty [*] -> [* | node:ptr]
 word __re_empty __RE_EMPTY 0 0 __re_node end
 
-#__re_free_node [* | node] -> [*]
+#__re_free_node [* | node:ptr] -> [*]
 # Frees a parsed pattern (each instruction has a copy of its set).
 word __re_free_node
     dup 0 == if drop ret end
@@ -195,14 +195,14 @@ word __re_free_node
     hfree
 end
 
-#__re_peek [*] -> [* | c]
+#__re_peek [*] -> [* | c:int]
 # The next byte of the pattern, -1 at its end or after a mistake.
 word __re_peek
     __re_errlen @ 0 > __re_i @ __re_n @ >= or if -1 ret end
     __re_p @ __re_i @ + c@
 end
 
-#__re_peek2 [*] -> [* | c]
+#__re_peek2 [*] -> [* | c:int]
 # The byte after the next one, or -1.
 word __re_peek2
     __re_errlen @ 0 > __re_i @ 1 + __re_n @ >= or if -1 ret end
@@ -212,15 +212,15 @@ end
 #__re_adv [*] -> [*]
 word __re_adv __re_i dup @ 1 + ! end
 
-#__re_next [*] -> [* | c]
+#__re_next [*] -> [* | c:int]
 # Takes the next byte (-1 at the end).
 word __re_next __re_peek __re_adv end
 
-#__re_newset [*] -> [* | set]
+#__re_newset [*] -> [* | set:ptr]
 # An empty set of bytes (256 flags).
 word __re_newset 256 halloc dup 256 memzero end
 
-#__re_set_add1 [* | c] -> [*]
+#__re_set_add1 [* | c:int] -> [*]
 # Adds a byte to the set being built (and its other case with
 # REGEX_ICASE).
 word __re_set_add1
@@ -231,7 +231,7 @@ word __re_set_add1
     drop
 end
 
-#__re_set_range [*, lo | hi] -> [*]
+#__re_set_range [*, lo:int | hi:int] -> [*]
 # Adds the bytes from lo to hi.
 word __re_set_range
     let lo hi in
@@ -239,13 +239,13 @@ word __re_set_range
     end
 end
 
-#__re_class_escape? [* | c] -> [* | flag]
+#__re_class_escape? [* | c:int] -> [* | flag:flag]
 # Whether \c stands for a set: d D w W s S.
 word __re_class_escape?
     32 bor dup 'd' == over 'w' == or swap 's' == or
 end
 
-#__re_esc_has [*, e | b] -> [* | flag]
+#__re_esc_has [*, e:int | b] -> [* | flag:flag]
 # Whether the byte b is in the set of \e.
 word __re_esc_has
     let e b in
@@ -257,7 +257,7 @@ word __re_esc_has
     end
 end
 
-#__re_add_escape [* | e] -> [*]
+#__re_add_escape [* | e:int] -> [*]
 # Adds the bytes of \e to the set being built.
 word __re_add_escape
     let e in
@@ -268,7 +268,7 @@ word __re_add_escape
     end
 end
 
-#__re_escape_char [* | c] -> [* | byte]
+#__re_escape_char [* | c:int] -> [* | byte:byte]
 # The byte \c stands for (c after the backslash, taken).
 word __re_escape_char
     dup 'n' == if drop 10 ret end
@@ -286,7 +286,7 @@ word __re_escape_char
     end
 end
 
-#__re_lit [* | c] -> [* | node]
+#__re_lit [* | c:int] -> [* | node:ptr]
 # A node matching the byte (either case with REGEX_ICASE).
 word __re_lit
     __re_flags @ REGEX_ICASE band over __re_isalpha and if
@@ -297,7 +297,7 @@ word __re_lit
     __RE_CHAR swap 0 __re_node
 end
 
-#__re_class_atom [*] -> [* | c]
+#__re_class_atom [*] -> [* | c:int]
 # A byte of a set ([...]); \d and the like give -2 - the letter.
 word __re_class_atom
     __re_next
@@ -327,7 +327,7 @@ word __re_class_item
     end
 end
 
-#__re_class [*] -> [* | node]
+#__re_class [*] -> [* | node:ptr]
 # A set of bytes: [...] (the "[" taken).
 word __re_class
     __re_newset __re_set!
@@ -349,7 +349,7 @@ word __re_class
     __RE_CLASS __re_set @ 0 __re_node
 end
 
-#__re_backref [* | n] -> [* | node]
+#__re_backref [* | n:int] -> [* | node:ptr]
 # \n, the text group n matched (a group opened before it).
 word __re_backref
     dup __re_ng @ >= if
@@ -358,7 +358,7 @@ word __re_backref
     __RE_BREF swap __re_flags @ REGEX_ICASE band 0 != __re_node
 end
 
-#__re_escape [*] -> [* | node]
+#__re_escape [*] -> [* | node:ptr]
 # What follows a backslash (taken).
 word __re_escape
     __re_next
@@ -375,7 +375,7 @@ word __re_escape
     __re_escape_char __re_lit
 end
 
-#__re_flagbit [* | c] -> [* | bit]
+#__re_flagbit [* | c:int] -> [* | bit:int]
 # The flag of an inline flag letter (0 for another byte).
 word __re_flagbit
     dup 'i' == if drop REGEX_ICASE ret end
@@ -384,13 +384,13 @@ word __re_flagbit
     drop 0
 end
 
-#__re_close [* | node] -> [* | node]
+#__re_close [* | node:ptr] -> [* | node:ptr]
 # Takes the ")" closing a group.
 word __re_close
     __re_peek ')' == if __re_adv else "missing ), unterminated subpattern" __re_fail end
 end
 
-#__re_width [* | node] -> [* | width]
+#__re_width [* | node:ptr] -> [* | width:int]
 # How many bytes the node matches, -1 when that varies.
 word __re_width
     dup @
@@ -417,7 +417,7 @@ word __re_width
     end
 end
 
-#__re_look [* | kind] -> [* | node]
+#__re_look [* | kind:int] -> [* | node:ptr]
 # A look-around (its "(?=", "(?!", "(?<=" or "(?<!" taken): kind 0
 # ahead, 1 not ahead, 2 behind, 3 not behind.
 word __re_look
@@ -432,7 +432,7 @@ word __re_look
     end
 end
 
-#__re_capture [*] -> [* | node]
+#__re_capture [*] -> [* | node:ptr]
 # A numbered group, its "(" taken.
 word __re_capture
     __re_ng @ __re_ng dup @ 1 + !
@@ -442,7 +442,7 @@ word __re_capture
     end
 end
 
-#__re_group [*] -> [* | node]
+#__re_group [*] -> [* | node:ptr]
 # A group (the "(" taken).
 word __re_group
     __re_peek '?' == if
@@ -472,7 +472,7 @@ word __re_group
     __re_capture
 end
 
-#__re_atom [*] -> [* | node]
+#__re_atom [*] -> [* | node:ptr]
 # A byte, a set, a group, an anchor or an escape.
 word __re_atom
     __re_next
@@ -489,7 +489,7 @@ word __re_atom
     __re_lit
 end
 
-#__re_digits [*] -> [*, value | count]
+#__re_digits [*] -> [*, value | count:int]
 # A decimal number in the pattern and its number of digits (a value over
 # 1000000 counts as 1000001: too large for a repetition anyway).
 word __re_digits
@@ -500,7 +500,7 @@ word __re_digits
     again
 end
 
-#__re_brace [*] -> [*, min, max | ok]
+#__re_brace [*] -> [*, min:int, max:int | ok:flag]
 # A repetition {n}, {n,}, {,m} or {n,m} (at the "{"); not one, the "{" is
 # a byte of its own.
 word __re_brace
@@ -525,7 +525,7 @@ word __re_brace
     end
 end
 
-#__re_quantifier [*] -> [*, min, max | ok]
+#__re_quantifier [*] -> [*, min:int, max:int | ok:flag]
 # A repetition at the cursor, if any (max -1: no limit).
 word __re_quantifier
     __re_peek
@@ -536,7 +536,7 @@ word __re_quantifier
     0 0 0
 end
 
-#__re_rep [*, node, min | max] -> [* | node]
+#__re_rep [*, node:ptr, min:int | max:int] -> [* | node:ptr]
 # The node repeated (lazily when a "?" follows).
 word __re_rep
     let nd lo hi in
@@ -548,7 +548,7 @@ word __re_rep
     end
 end
 
-#__re_quant [*] -> [* | node]
+#__re_quant [*] -> [* | node:ptr]
 # An atom and its repetitions.
 word __re_quant
     __re_atom
@@ -559,7 +559,7 @@ word __re_quant
     again
 end
 
-#__re_cat [*] -> [* | node]
+#__re_cat [*] -> [* | node:ptr]
 # Atoms one after another, up to a "|" or ")".
 word __re_cat
     __re_empty
@@ -570,7 +570,7 @@ word __re_cat
     again
 end
 
-#__re_alt [*] -> [* | node]
+#__re_alt [*] -> [* | node:ptr]
 # Alternatives.
 word __re_alt
     __re_cat
@@ -585,7 +585,7 @@ end
 #  Code
 # ---------------------------------------------------------------------------
 
-#__re_emit [*, op, a | b] -> [* | index]
+#__re_emit [*, op:int, a | b] -> [* | index:int]
 # Adds an instruction.  After a mistake (too many instructions, no memory)
 # none is added, and the index is 0's.
 word __re_emit
@@ -606,10 +606,10 @@ word __re_emit
     __re_nprog @ dup 1 + __re_nprog!
 end
 
-#__re_ins [* | index] -> [* | addr]
+#__re_ins [* | index:int] -> [* | addr:ptr]
 word __re_ins 24 * __re_prog @ + end
 
-#__re_patch_split [*, split, out | lazy] -> [*]
+#__re_patch_split [*, split:int, out:int | lazy:flag] -> [*]
 # Points a SPLIT at the instruction after it and at out (out first when
 # lazy).
 word __re_patch_split
@@ -623,7 +623,7 @@ word __re_patch_split
     end
 end
 
-#__re_nullable [* | node] -> [* | flag]
+#__re_nullable [* | node:ptr] -> [* | flag:flag]
 # Whether the node can match nothing.
 word __re_nullable
     dup @
@@ -640,7 +640,7 @@ word __re_nullable
     end
 end
 
-#__re_gen_rep [* | node] -> [*]
+#__re_gen_rep [* | node:ptr] -> [*]
 # A repetition's instructions.
 word __re_gen_rep
     dup 8 + @ over 16 + @ 2 pick 24 + @ 3 pick 32 + @
@@ -685,7 +685,7 @@ word __re_gen_rep
     end
 end
 
-#__re_gen [* | node] -> [*]
+#__re_gen [* | node:ptr] -> [*]
 # A node's instructions.
 word __re_gen
     __re_errlen @ if drop ret end
@@ -730,7 +730,7 @@ word __re_gen
     end
 end
 
-#__re_fs_visit [*, st | pc] -> [*]
+#__re_fs_visit [*, st:ptr | pc:int] -> [*]
 # The first-byte set's walk (st: [0] visited bytes, [8] the stack of pcs, [16] its depth, [24] the
 # set): queues an instruction not yet seen.
 word __re_fs_visit
@@ -745,7 +745,7 @@ word __re_fs_visit
     end
 end
 
-#__re_fs_bit [*, st | byte] -> [*]
+#__re_fs_bit [*, st:ptr | byte:byte] -> [*]
 # Puts a byte in the set.
 word __re_fs_bit
     let st b in
@@ -753,7 +753,7 @@ word __re_fs_bit
     end
 end
 
-#__re_first_set [* | re] -> [*]
+#__re_first_set [* | re:ptr] -> [*]
 # Finds the set of bytes a match of the regex can start with (its kind 4 and a 32-byte bitset at
 # 72), when the pattern has no single first byte and no match starts at an assertion, empty, or
 # with a byte of any value.
@@ -805,7 +805,7 @@ word __re_first_set
     end
 end
 
-#__re_start_kind [* | re] -> [*]
+#__re_start_kind [* | re:ptr] -> [*]
 # How a match of the regex can start (for skipping positions in a search).
 word __re_start_kind
     let re in
@@ -822,7 +822,7 @@ word __re_start_kind
     end
 end
 
-#regex_compile [*, pattern, pattern_len | flags] -> [* | re]
+#regex_compile [*, pattern:ptr, pattern_len:int | flags:int] -> [* | re:ptr]
 # Compiles a pattern; flags: REGEX_ICASE, REGEX_MULTILINE, REGEX_DOTALL
 # (or 0).  The result is 0 when the pattern is wrong (regex_error says
 # why); free a regex with regex_free.
@@ -833,10 +833,10 @@ must-use
 
 # (the entry points a test and a jump: the locked calls words of their
 # own, so that a caller's code holds no copy of them)
-#__regex_compile_locked [*, pattern, pattern_len | flags] -> [* | re]
+#__regex_compile_locked [*, pattern:ptr, pattern_len:int | flags:int] -> [* | re:ptr]
 word __regex_compile_locked __re_lock _tls_lock __regex_compile __re_lock _tls_unlock end noinline
 
-#__regex_compile [*, pattern, pattern_len | flags] -> [* | re]
+#__regex_compile [*, pattern:ptr, pattern_len:int | flags:int] -> [* | re:ptr]
 # regex_compile without the lock.
 word __regex_compile
     __re_flags! __re_n! __re_p!
@@ -869,7 +869,7 @@ word __regex_compile
     dup __re_start_kind
 end
 
-#regex_free [* | re] -> [*]
+#regex_free [* | re:ptr] -> [*]
 # Frees a compiled regex (0 is ignored).
 word regex_free
     dup 0 == if drop ret end
@@ -884,11 +884,11 @@ word regex_free
     end
 end
 
-#regex_groups [* | re] -> [* | n]
+#regex_groups [* | re:ptr] -> [* | n:int]
 # The number of groups, the whole match (group 0) included.
 word regex_groups 16 + @ end
 
-#regex_group [*, re | i] -> [*, start | end]
+#regex_group [*, re:ptr | i:int] -> [*, start:int | end:int]
 # Where group i of the last match starts and ends (-1 -1 when it took no
 # part in it).  Group 0 is the whole match.
 word regex_group
@@ -900,7 +900,7 @@ end
 #  Matching
 # ---------------------------------------------------------------------------
 
-#__rx_push [*, x | y] -> [*]
+#__rx_push [*, x:int | y:int] -> [*]
 # Pushes an entry on the backtracking stack.
 word __rx_push
     __rx_top @ __rx_scap @ >= if
@@ -915,7 +915,7 @@ word __rx_push
     __rx_top dup @ 1 + !
 end
 
-#__rx_cent [* | pos] -> [* | entry]
+#__rx_cent [* | pos:int] -> [* | entry:ptr]
 # The chunk holding the position (a position of the text).
 word __rx_cent
     let p in
@@ -934,55 +934,55 @@ word __rx_cent
     end
 end
 
-#__rx_cbyte [* | pos] -> [* | c]
+#__rx_cbyte [* | pos:int] -> [* | c:int]
 # The byte at a position of the chunked text.
 word __rx_cbyte
     dup __rx_cent
     let p e in p e @ - e 8 + @ + c@ end
 end
 
-#__rx_byte [* | pos] -> [* | c]
+#__rx_byte [* | pos:int] -> [* | c:int]
 # The byte at a position of the text (0 to its length - 1).
 inline word __rx_byte
     __rx_ch @ if __rx_cbyte else __rx_t @ + c@ end
 end
 
-#__rx_slow [* | pos] -> [* | c]
+#__rx_slow [* | pos:int] -> [* | c:int]
 # The byte at a position, -1 outside the text.
 word __rx_slow
     dup 0 < over __rx_n @ >= or if drop -1 ret end
     __rx_byte
 end
 
-#__rx_cur [*] -> [* | c]
+#__rx_cur [*] -> [* | c:int]
 # The byte at the position, -1 at the end.
 word __rx_cur
     __rx_sp @ dup __rx_nf @ < if __rx_t @ + c@ else __rx_slow end
 end
 
-#__rx_prev [*] -> [* | c]
+#__rx_prev [*] -> [* | c:int]
 # The byte before the position, -1 at the start.
 word __rx_prev
     __rx_sp @ dup __rx_pf @ > if 1 - __rx_t @ + c@ else 1 - __rx_slow end
 end
 
-#__rx_adv [* | ok] -> [* | r]
+#__rx_adv [* | ok:flag] -> [* | r:int]
 # A byte matched (1, on to the next instruction and byte) or not (0).
 word __rx_adv
     if __rx_pc dup @ 1 + ! __rx_sp dup @ 1 + ! 1 else 0 end
 end
 
-#__rx_zw [* | ok] -> [* | r]
+#__rx_zw [* | ok:flag] -> [* | r:int]
 # A position matched (1, on to the next instruction) or not (0).
 word __rx_zw
     if __rx_pc dup @ 1 + ! 1 else 0 end
 end
 
-#__rx_fold [* | c] -> [* | c']
+#__rx_fold [* | c:int] -> [* | c':int]
 # The byte with an ASCII capital made small.
 word __rx_fold dup 'A' >= over 'Z' <= and if 32 + end end
 
-#__rx_bref [*, g | icase] -> [* | r]
+#__rx_bref [*, g:int | icase:flag] -> [* | r:int]
 # A back-reference: the text group g matched is here (1, on past it), or
 # the group took no part or the text differs (0).
 word __rx_bref
@@ -1008,7 +1008,7 @@ word __rx_bref
     end
 end
 
-#__rx_step [*] -> [* | r]
+#__rx_step [*] -> [* | r:int]
 # Runs an instruction: 0 it failed, 1 go on, 2 the regex matched.
 word __rx_step
     __rx_prog @ __rx_pc @ 24 * +
@@ -1053,7 +1053,7 @@ word __rx_step
     end
 end
 
-#__rx_unwind [* | top] -> [*]
+#__rx_unwind [* | top:int] -> [*]
 # Takes the backtracking stack down to top, undoing the captures made
 # since (the choices left are dropped).
 word __rx_unwind
@@ -1070,7 +1070,7 @@ word __rx_unwind
     end
 end
 
-#__rx_sub [* | target] -> [* | found]
+#__rx_sub [* | target:int] -> [* | found:flag]
 # Runs a look-around's instructions to its end (at the position target,
 # when that is not -1).
 word __rx_sub
@@ -1091,7 +1091,7 @@ word __rx_sub
     end
 end
 
-#__rx_look [*, after | how] -> [* | r]
+#__rx_look [*, after:int | how:int] -> [* | r:int]
 # A look-around (how: its kind, plus 4 times its width behind): 1 when it
 # holds (on at after, the position as it was), else 0.
 word __rx_look
@@ -1118,7 +1118,7 @@ word __rx_look
     end
 end
 
-#__rx_backtrack [*] -> [* | ok]
+#__rx_backtrack [*] -> [* | ok:flag]
 # Resumes at the last choice left (undoing the captures made since); 0
 # when there is none (above the floor a look-around started at).
 word __rx_backtrack
@@ -1134,7 +1134,7 @@ word __rx_backtrack
     again
 end
 
-#__rx_exec [* | start] -> [* | matched]
+#__rx_exec [* | start:int] -> [* | matched:flag]
 # Tries a match at the position.
 word __rx_exec
     __rx_sp! 0 __rx_pc! 0 __rx_top! 0 __rx_floor!
@@ -1152,9 +1152,9 @@ word __rx_exec
     again
 end
 
-#__re_set_skip [*, text, len, set | pos] -> [* | pos]
+#__re_set_skip [*, text:ptr, len:int, set:ptr | pos:int] -> [* | pos:int]
 # The first position from pos whose byte is in the 256-bit set, len + 1 when none is.
-:asm __re_set_skip [*, text:rsi, len:rdx, set:rdi | pos:rcx] -> [* | pos:rcx] {
+:asm __re_set_skip [*, text:ptr:rsi, len:int:rdx, set:ptr:rdi | pos:int:rcx] -> [* | pos:int:rcx] {
 .loop:
     cmp rcx, rdx
     jge .none
@@ -1173,7 +1173,7 @@ end
 }
 ;
 
-#__rx_cskip [*, re, kind | p] -> [* | pos]
+#__rx_cskip [*, re:ptr, kind:int | p:int] -> [* | pos:int]
 # __rx_skip over text in chunks (kind 1, 2 or 4, p inside the text): each
 # chunk from the one holding p is skipped in as the contiguous text is.
 word __rx_cskip
@@ -1202,7 +1202,7 @@ word __rx_cskip
     end
 end
 
-#__rx_skip [*, re | pos] -> [* | pos]
+#__rx_skip [*, re:ptr | pos:int] -> [* | pos:int]
 # The first position from pos where a match can start (past the end when
 # none can).
 word __rx_skip
@@ -1231,28 +1231,28 @@ word __rx_skip
     end
 end
 
-#regex_skips? [* | re] -> [* | flag]
+#regex_skips? [* | re:ptr] -> [* | flag:flag]
 # Whether a search can skip to where a match may start (its first byte, or a
 # line start) instead of trying every position.
 word regex_skips? 56 + @ dup 1 == swap dup 2 == swap 4 == or or end
 
-#regex_search_from [*, re, text, text_len | start] -> [* | found]
+#regex_search_from [*, re:ptr, text:ptr, text_len:int | start:int] -> [* | found:flag]
 # Searches the text from the position start for the first match (see
 # regex_group for where it is).
 word regex_search_from
     _threads_on? if __regex_search_from_locked else __regex_search_from end
 end noinline
 
-#__regex_search_from_locked [*, re, text, text_len | start] -> [* | found]
+#__regex_search_from_locked [*, re:ptr, text:ptr, text_len:int | start:int] -> [* | found:flag]
 word __regex_search_from_locked __re_lock _tls_lock __regex_search_from __re_lock _tls_unlock end noinline
 
-#__regex_search_from [*, re, text, text_len | start] -> [* | found]
+#__regex_search_from [*, re:ptr, text:ptr, text_len:int | start:int] -> [* | found:flag]
 # regex_search_from without the lock.
 word __regex_search_from
     0 __rx_ch! __regex_search_run
 end
 
-#__regex_search_run [*, re, text, text_len | start] -> [* | found]
+#__regex_search_run [*, re:ptr, text:ptr, text_len:int | start:int] -> [* | found:flag]
 # The search itself, over the text (or the chunks in __rx_ch).
 word __regex_search_run
     let re t n st in
@@ -1278,7 +1278,7 @@ word __regex_search_run
     end
 end
 
-#__regex_search_chunks [*, re, table, count, len | start] -> [* | found]
+#__regex_search_chunks [*, re:ptr, table:ptr, count:int, len:int | start:int] -> [* | found:flag]
 # regex_search_chunks over a chunk table (see __rx_ch), no lock.
 word __regex_search_chunks
     let re tab cn len st in
@@ -1288,10 +1288,10 @@ word __regex_search_chunks
     end
 end
 
-#__regex_search_chunks_locked [*, re, table, count, len | start] -> [* | found]
+#__regex_search_chunks_locked [*, re:ptr, table:ptr, count:int, len:int | start:int] -> [* | found:flag]
 word __regex_search_chunks_locked __re_lock _tls_lock __regex_search_chunks __re_lock _tls_unlock end noinline
 
-#__rx_room [* | tab] -> [* | tab']
+#__rx_room [* | tab:ptr] -> [* | tab':ptr]
 # The chunk table with room for one more chunk (0 when out of memory).
 word __rx_room
     dup @ over 16 + @ < if ret end
@@ -1300,7 +1300,7 @@ word __rx_room
     dup 16 + dup @ 2 * !
 end
 
-#__rx_put [*, tab, addr | len] -> [* | tab']
+#__rx_put [*, tab:ptr, addr:ptr | len:int] -> [* | tab':ptr]
 # Appends a chunk to a chunk table (header: the number of chunks, the total
 # length, the capacity; then 3 cells a chunk).  An empty chunk is left out.
 # 0 when out of memory.
@@ -1320,7 +1320,7 @@ word __rx_put
     end
 end
 
-#__rx_table [* | capacity] -> [* | tab]
+#__rx_table [* | capacity:int] -> [* | tab:ptr]
 # An empty chunk table (0 when out of memory).
 word __rx_table
     let cap in
@@ -1333,7 +1333,7 @@ word __rx_table
     end
 end
 
-#__rx_run_chunks [*, re, tab | start] -> [* | found]
+#__rx_run_chunks [*, re:ptr, tab:ptr | start:int] -> [* | found:flag]
 # Searches the chunk table, frees it.
 word __rx_run_chunks
     let re tab st in
@@ -1344,7 +1344,7 @@ word __rx_run_chunks
     end
 end
 
-#regex_search_pieces [*, re, pieces, count | start] -> [* | found]
+#regex_search_pieces [*, re:ptr, pieces:ptr, count:int | start:int] -> [* | found:flag]
 # regex_search_from over text held in pieces: an array of count (address,
 # length) pairs, 2 cells each, in text order (empty pieces are fine), as if
 # they were joined, without joining them.  ^, $, \\b, look-behind,
@@ -1364,7 +1364,7 @@ word regex_search_pieces
     end
 end
 
-#regex_search_chunks [*, re, reader | start] -> [* | found]
+#regex_search_chunks [*, re:ptr, reader:ptr | start:int] -> [* | found:flag]
 # regex_search_from over text a quotation hands out in chunks: reader is
 # called as [* | i] -> [*, addr | len] for i = 0, 1, ... and gives an
 # address of 0 past the last chunk (an empty chunk is skipped).  It runs
@@ -1387,11 +1387,11 @@ word regex_search_chunks
     end
 end
 
-#regex_search [*, re, text | text_len] -> [* | found]
+#regex_search [*, re:ptr, text:ptr | text_len:int] -> [* | found:flag]
 # Searches the text for the first match.
 word regex_search 0 regex_search_from end
 
-#regex_fullmatch [*, re, text | text_len] -> [* | found]
+#regex_fullmatch [*, re:ptr, text:ptr | text_len:int] -> [* | found:flag]
 # Whether the regex matches the whole text (its first match from the start
 # that ends at the end; with backtracking that ends early, an anchored
 # pattern "\A(?:...)\Z" is exact).
@@ -1403,7 +1403,7 @@ word regex_fullmatch
     end
 end
 
-#regex_matches? [*, text, text_len, pattern | pattern_len] -> [* | flag]
+#regex_matches? [*, text:ptr, text_len:int, pattern:ptr | pattern_len:int] -> [* | flag:flag]
 # Whether the pattern (compiled with no flags) matches somewhere in the
 # text; a wrong pattern matches nothing.
 word regex_matches?
@@ -1415,7 +1415,7 @@ word regex_matches?
     end
 end
 
-#__re_repl_group [*, sb, re, text | g] -> [* | sb]
+#__re_repl_group [*, sb:ptr, re:ptr, text:ptr | g:int] -> [* | sb:ptr]
 # Appends group g of the last match.
 word __re_repl_group
     let sb re t g in
@@ -1424,7 +1424,7 @@ word __re_repl_group
     end
 end
 
-#__re_expand [*, sb, re, text, repl | repl_len] -> [* | sb]
+#__re_expand [*, sb:ptr, re:ptr, text:ptr, repl:ptr | repl_len:int] -> [* | sb:ptr]
 # Appends the replacement of the last match.
 word __re_expand
     0
@@ -1463,7 +1463,7 @@ word __re_expand
     end
 end
 
-#regex_replace [*, re, text, text_len, repl | repl_len] -> [*, addr | len]
+#regex_replace [*, re:ptr, text:ptr, text_len:int, repl:ptr | repl_len:int] -> [*, addr:ptr | len:int]
 # A new string (free it with str_free): the text with every match replaced
 # by repl, where \1 ... \9 and \g<N> stand for a group, \n and \t for a
 # newline and a tab, \\ for a backslash.  After a match of nothing the
@@ -1498,7 +1498,7 @@ end
 #  Escaping, splitting and finding all
 # ---------------------------------------------------------------------------
 
-#__re_special? [* | byte] -> [* | flag]
+#__re_special? [* | byte:byte] -> [* | flag:flag]
 # 1 for the bytes Python's re.escape escapes: ( ) [ ] { } ? * + - | ^ $
 # \ . & ~ # and white space.
 word __re_special?
@@ -1506,7 +1506,7 @@ word __re_special?
     over 11 == or swap 12 == or
 end
 
-#regex_escape [*, addr | len] -> [*, addr | len]
+#regex_escape [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The text with a backslash before each byte a pattern gives a meaning to
 # (as Python's re.escape), so that it matches only itself; a new string
 # (free it with str_free).
@@ -1522,7 +1522,7 @@ word regex_escape
     end
 end
 
-#__re_next_match [*, re, text, text_len, start | must] -> [*, ms, me | found]
+#__re_next_match [*, re:ptr, text:ptr, text_len:int, start:int | must:int] -> [*, ms:int, me:int | found:flag]
 # The next match from start, as Python's engine finds it: when must is
 # nonzero (the last match was empty and ended at start) an empty match at
 # start does not count, and the search goes on from the next byte.
@@ -1538,7 +1538,7 @@ word __re_next_match
     end
 end
 
-#regex_split [*, re, text | text_len] -> [* | sl]
+#regex_split [*, re:ptr, text:ptr | text_len:int] -> [* | sl:ptr]
 # The parts of the text between the matches, as Python's re.split for a
 # regex without groups: a string list (str.sl; free it with strlist_free)
 # of pieces of the text.  An empty match splits too, but not twice at one
@@ -1560,7 +1560,7 @@ word regex_split
     end
 end
 
-#regex_find_all [*, re, text | text_len] -> [* | sl]
+#regex_find_all [*, re:ptr, text:ptr | text_len:int] -> [* | sl:ptr]
 # Every match of the whole regex, left to right, not overlapping, as
 # Python's re.findall for a regex without groups: a string list of pieces
 # of the text (free it with strlist_free).

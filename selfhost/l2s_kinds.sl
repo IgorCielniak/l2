@@ -236,11 +236,11 @@ end
 word kd-define
     let a n form base cells parts in
         kd-init
-        form 6 == if kd-n @ base! end
+        form 6 == base 0 == and if kd-n @ base! end
         a n kd-find
         let k in
             k 0 >= if
-                form 6 == if k base! end
+                form 6 == base 0 == and if k base! end
                 k K-STR > if k form base cells parts kd-same? if k ret end end
                 -1 ret
             end
@@ -350,7 +350,7 @@ word compile-kind
             let k in
                 na nn
                 k kd-form 6 == if
-                    6 0 k kd-cells k kd-parts
+                    6 k k kd-cells k kd-parts
                 else
                     k kd-form dup 2 == swap 5 == or if 5 else 4 end k 1 0
                 end
@@ -464,7 +464,7 @@ global kd-last          # the kind of the let name read last
 # A note at the end of the log.
 word kd-note
     let what k cell a n in
-        lg-on @ lg-mute @ 0 == and lg-n @ lg-guards >= and k 0 > and not if ret end
+        lg-on @ lg-mute @ 0 == and lg-n @ lg-guards >= and k 0 >= and not if ret end
         kd-ntn @ kd-ntc @ == if
             kd-ntc @ 2 * 256 max
             let cap in
@@ -568,13 +568,15 @@ end
 # the literal 0's, bit 26 a word's address or quotation (the entry's number
 # from bit 32 on), bit 27 the address of a frame's cell (its frame's number
 # from bit 32 on, the cell from 48 on), bit 28 a literal's that is as large
-# as the bits of a float (0x3ff0000000000000 for 1.0).
+# as the bits of a float (0x3ff0000000000000 for 1.0), bit 29 a literal's
+# under 65536 (as a mask it takes an address's offset in its page).
 
 inline word KC-LIT 0x1000000 end
 inline word KC-ZERO 0x2000000 end
 inline word KC-WORD 0x4000000 end
 inline word KC-CELL 0x8000000 end
 inline word KC-BITS 0x10000000 end
+inline word KC-SMALL 0x20000000 end
 
 # A signature: the inputs' count, the outputs', then 32 bytes a cell (the
 # inputs', then the outputs'): its kind, the input whose kind an output
@@ -1326,10 +1328,15 @@ word kc-one
     end
 end
 
+#kc-band? [* | op] -> [* | flag]
+# Whether the operator is band.
+word kc-band? dup 8 + @ swap 16 + @ "band" s= end
+
 #kc-literal [* | n] -> [* | c]
 # An integer literal's kind.
 word kc-literal
     dup 0 == if drop K-INT KC-LIT bor KC-ZERO bor ret end
+    dup 0 > over 65536 < and if drop K-INT KC-LIT bor KC-SMALL bor ret end
     dup 0 < if neg dup 0 > if 2 * end end
     dup 0 < swap 0x10000000000000 >= or if K-INT KC-LIT bor KC-BITS bor else K-INT KC-LIT bor end
 end
@@ -1338,6 +1345,44 @@ wrapping
 #kc-root [* | id] -> [* | id']
 # What a kind of its own is made over in the end.
 word kc-root while dup kd-form 4 == do kd-base end end
+
+#kd-parent [* | id] -> [* | id']
+# The program's kind that the kind is made over; 0 when there is none.
+word kd-parent
+    dup kd-form
+    match
+        [4] => kd-base
+        [5] => kd-base
+        # (a tuple made of cells is its own base)
+        [6] => dup kd-base tuck == if drop 0 end
+        [_] => drop 0
+    end
+    dup K-STR <= if drop 0 end
+end
+
+#kd-under? [*, k | p] -> [* | flag]
+# Whether k is p or is made over it, in any number of steps.
+word kd-under?
+    let k p in
+        while k do
+            k p == if 1 ret end
+            k kd-parent k!
+        end
+        0
+    end
+end
+
+#kd-common [*, i | j] -> [* | id]
+# The nearest kind both are or are made over; 0 when there is none.
+word kd-common
+    let i j in
+        while i do
+            j i kd-under? if i ret end
+            i kd-parent i!
+        end
+        0
+    end
+end
 
 #kd-loose? [* | id] -> [* | flag]
 # An enum of a C header.
@@ -1351,6 +1396,7 @@ word kc-fits?
         c kc-id
         let k in
             p 0 == k 0 == or k p == or if 1 ret end
+            p K-STR > if k p kd-under? if 1 ret end end
             p kd-form
             match
                 [1] => k kd-form 1 == k kd-loose? or
@@ -1390,6 +1436,7 @@ word kc-join
                 i j == if i ret end
                 x KC-LIT band 0 != if x j kc-fits? if j ret end end
                 y KC-LIT band 0 != if y i kc-fits? if i ret end end
+                i j kd-common dup if ret end drop
                 i kd-form 1 == j kd-form 1 == and if K-INT ret end
                 i kd-form dup 2 == swap 5 == or j kd-form dup 2 == swap 5 == or and if K-PTR ret end
                 0
@@ -1690,7 +1737,7 @@ word kw-op-kind
                     rule 2 == if K-PTR ret end
                     rule 3 == if ip if K-PTR else o 7 a b 0 kw-warn 0 end ret end
                     rule 5 == if ip if K-INT else o 7 a b 0 kw-warn 0 end ret end
-                    rule 7 == if K-PTR ret end
+                    rule 7 == if a b bor KC-SMALL band o kc-band? and if K-INT else K-PTR end ret end
                     rule 6 == if K-PTR ret end
                     o 7 a b 0 kw-warn 0 ret
                 end
@@ -1711,6 +1758,8 @@ word kw-op-kind
                     f 7 >= g 1 == g 7 >= or and g 7 >= f 1 == and or if K-INT ret end
                     # (a kind of its own, with its like or a literal)
                     i j == if i lit bor ret end
+                    i j kd-under? if j ret end
+                    j i kd-under? if i ret end
                     f 4 == b KC-LIT band 0 != and if i ret end
                     g 4 == a KC-LIT band 0 != and if j ret end
                     o 7 a b 0 kw-warn 0
@@ -1744,7 +1793,7 @@ end
 # A cell c of kind i may be compared with one of kind j.
 word kw-alike?
     let c i j in
-        i j == c KC-LIT band 0 != or if 1 ret end
+        i j kd-under? c KC-LIT band 0 != or if 1 ret end
         i kd-form j kd-form
         let f g in
             f 1 == g 1 == and
@@ -1905,6 +1954,15 @@ word kw-args
     end
 end
 
+#kw-tuple-of? [*, at | id] -> [* | flag]
+# The cells from depth at on are one value of that tuple's.
+word kw-tuple-of?
+    let at u in
+        u kd-cells for i in at i + kw@ 0xffffff band u i 16 shl bor != if 0 ret end end
+        1
+    end
+end
+
 #kw-tuple-fits? [*, at | id] -> [* | flag]
 # The cells from depth at on are a tuple's: its own, or each one that
 # fits (not another named tuple's; a string literal is any's it fits).
@@ -1912,6 +1970,7 @@ word kw-tuple-fits?
     let at t in
         at kw@ kc-id
         let u in
+            u kd-form 6 == if u t kd-under? if at u kw-tuple-of? if 1 ret end end end
             u 0 != u t != and if u kd-form 6 == u kd-cells t kd-cells == and at kw@ KC-LIT band 0 == and else 0 end if
                 1 u kd-cells for i in at i + kw@ 0xffffff band u i 16 shl bor == and end
                 if 0 ret end
@@ -2137,6 +2196,37 @@ word kw-returns
     end
 end
 
+#kw-named? [*, op, addr | n] -> [* | flag]
+# Whether the op is that word.
+word kw-named?
+    let o a n in o @ 3 == if o 8 + @ o 16 + @ a n s= else 0 end end
+end
+
+#kw-null-test [*, op, pc | d] -> [* | c]
+# An `if` of depth d on whether the address under the flag is one
+# (`dup 0 == if`, `dup 0 < if`, `dup not if`, `dup if`, `dup 0 != if`): the
+# kind it has where it is none, 0 or an errno, negated when that is in the
+# `else`; or 0.
+word kw-null-test
+    let o pc d in
+        d 2 - kw@ kc-id kd-form dup 2 != swap 5 != and if 0 ret end
+        K-INT KC-LIT bor KC-ZERO bor
+        let null in
+            pc 1 < if 0 ret end
+            o 48 - "dup" kw-named? if null neg ret end
+            pc 2 < if 0 ret end
+            o 96 - "dup" kw-named? if o 48 - "not" kw-named? if null else 0 end ret end
+            pc 3 < if 0 ret end
+            o 144 - "dup" kw-named? o 96 - @ 1 == and o 88 - @ 0 == and not if 0 ret end
+            o 48 - "==" kw-named? if null
+            elif o 48 - "!=" kw-named? if null neg
+            elif o 48 - "<" kw-named? o 48 - "<=" kw-named? or if K-INT
+            elif o 48 - ">=" kw-named? o 48 - ">" kw-named? or if K-INT neg
+            else 0 end
+        end
+    end
+end
+
 #kw-op [*, op, pc, d | nd] -> [* | live]
 # One op, the depth before and after it: whether the code goes on after it.
 word kw-op
@@ -2157,7 +2247,16 @@ word kw-op
                 if
                     o 40 - @ if 1 else pc pc kw-target kw-jump 0 end
                 else
-                    pc kw-target dup if pc swap 1 - kw-jump else drop end
+                    o pc d kw-null-test
+                    let c in
+                        d 2 - kw@
+                        let was in
+                            c 0 < if d 2 - c neg kw! end
+                            pc kw-target dup if pc swap 1 - kw-jump else drop end
+                            c 0 < if d 2 - was kw! end
+                            c 0 > if d 2 - c kw! end
+                        end
+                    end
                     1
                 end
             [5] => pc kw-target dup if pc swap 1 - kw-jump else drop end 0

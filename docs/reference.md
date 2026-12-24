@@ -449,6 +449,7 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
 | a struct's or variant's name | that one, `ptr`, the literal 0; not another struct's |
 | `float` | `float`, the literal 0, a literal as large as a float's bits (`0x3ff0000000000000`) |
 | `kind Fd int` | `Fd`, a number literal; not an `int` (`n as Fd` says it is one) |
+| a kind others are made over (`kind Socket Fd`) | those too, through any number of steps; not the other way round, and `kind File Fd` does not fit `Socket`. (`int` and the other built-in kinds still need `as`.) |
 | an `enum`'s name | its own; a `bits` type's also the literal 0 |
 | a tuple | its own cells, or cells that fit its parts; not another tuple of a name |
 
@@ -889,6 +890,9 @@ kind that takes one cell (a `str` takes two: write a `ptr` and an `int`).
 | `Shape.tag` | `[* \| s] -> [* \| tag]`: the tag of a value |
 | `Shape.size`, `Shape.count` | the bytes of the largest case's record, and the number of cases |
 | `Shape.free` | `[* \| s] -> [*]`: frees a record a constructor made (not the values its fields point to) |
+
+On a `let` name with the variant's kind a field is `s.rect.w@` and `w s.rect.w!`, as a
+struct's (see [`let` locals](#let-locals)): `let s:Shape in s.rect.w@ s.rect.h@ * end`.
 
 A constructor allocates its own case's size; to write another case over a record,
 give `.at` one of `Shape.size` bytes.

@@ -6,7 +6,7 @@ import linux.sl
 # and prints that much consequent elements
 # from the stack while not modifying it
 
-#dump [* | n] -> [*]
+#dump [* | n:int] -> [*]
 # Prints the top n cells of the data stack, top first, one per line, and
 # leaves the stack as it was.  Exactly n cells are printed, also past the
 # values on the stack.
@@ -20,7 +20,7 @@ word dump
 	drop
 end
 
-#rdump [* | n] -> [*]
+#rdump [* | n:int] -> [*]
 # dump return stack
 word rdump
 	1 swap
@@ -32,7 +32,7 @@ word rdump
 	drop
 end
 
-#fdump [* | n] -> [*]
+#fdump [* | n:int] -> [*]
 # Prints the top n cells on one line in stack effect notation, deepest
 # first, and leaves the stack as it was.
 word fdump
@@ -47,7 +47,7 @@ word fdump
 	"]\n" write_buf
 end
 
-#frdump [* | n] -> [*]
+#frdump [* | n:int] -> [*]
 # Prints the top n return stack cells on one line in stack effect
 # notation, deepest first.
 word frdump
@@ -62,7 +62,7 @@ word frdump
 	"]\n" write_buf
 end
 
-#trace [*, args ... | ptr] -> [*, results ...]
+#trace [*, args ... | ptr:ptr] -> [*, results ...]
 # Runs the word at ptr (as call) and prints, on stdout, the stack
 # depth and every stack cell before and after it, then the change in depth.
 word trace
@@ -122,7 +122,7 @@ word abort
 end
 noreturn
 
-#abort_msg [*, msg_addr | msg_len] -> [*]
+#abort_msg [*, msg_addr:ptr | msg_len:int] -> [*]
 # Prints the message and a newline to stderr and exits with status 1.
 word abort_msg
 	eputs
@@ -140,7 +140,7 @@ word assert
 	end
 end
 
-#assert_msg [*, msg_addr, msg_len | cond] -> [*]
+#assert_msg [*, msg_addr:ptr, msg_len:int | cond] -> [*]
 # Drops the message when cond is nonzero; otherwise prints it to stderr
 # and exits with status 1.
 word assert_msg
@@ -151,7 +151,7 @@ word assert_msg
 	end
 end
 
-#catch_runtime_error [* | ptr] -> [* | signal]
+#catch_runtime_error [* | ptr:ptr] -> [* | signal:int]
 # Runs ptr in a forked child process and reports how it ended.
 # Returns:
 # - 0 when the child exits with status 0 (or ptr returns)
@@ -194,7 +194,7 @@ word catch_runtime_error
 	end
 end
 
-#try_call [* | ptr] -> [* | ok]
+#try_call [* | ptr:ptr] -> [* | ok:flag]
 # catch_runtime_error as a flag (except.sl's try ... catch is the block
 # that catches a throw):
 # - returns 1 if ptr returns (or exits with status 0)
@@ -206,7 +206,7 @@ word try_call
 	0 ==
 end
 
-#try_with_error [* | ptr] -> [*, signal | ok]
+#try_with_error [* | ptr:ptr] -> [*, signal:int | ok:flag]
 # Returns both catch_runtime_error's code and success flag (ok is
 # top-of-stack).
 word try_with_error

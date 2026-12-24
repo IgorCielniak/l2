@@ -731,16 +731,13 @@ end
 ;
 
 #lib-own-c [*] -> [* | table]
-# The library's C entries by name (lib_own_c, in lib-c-api); 0 in an
-# L2-only build (-D L2S_NO_CAPI).
-ifndef L2S_NO_CAPI
+# The library's C entries by name (lib_own_c, in lib-c-api).
 :asm lib-own-c [*] -> [* | p:rax] { lea rax, [rel lib_own_c] }
 ;
-elsedef
-:asm lib-own-c {
-    sub r12, 8
-    mov qword [r12], 0
-}
+
+# l2_cli's own table (lib-c-cli), in a library that has it.
+ifdef L2S_CLI
+:asm lib-own-cli [*] -> [* | p:rax] { lea rax, [rel lib_own_cli] }
 ;
 endif
 
@@ -767,6 +764,10 @@ word lib-own-find
         a @ n @ lib-own lib-own-in
         dup if ret end
         drop a @ n @ lib-own-c lib-own-in
+ifdef L2S_CLI
+        dup if ret end
+        drop a @ n @ lib-own-cli lib-own-in
+endif
     end
 end
 
@@ -947,7 +948,7 @@ word lib-init
     lib-dirs
     ev-asm-out "L2S_EVAL_ASM" lib-getenv 0 != !
     file 0 !
-    top-list 0x80000 zero-pages !
+    "top-list" grow-table top-list swap !
     st-grow
     asm-init
     ndefs @ base-ndefs swap !
@@ -1008,12 +1009,12 @@ word lib-prelude-text
         ct-tb-n s @ !
     end
     source-embed dup 0 > if
-        2 1 32 syscall
-        "/dev/null" drop 1 0 3 2 syscall
+        2 syscall.dup
+        "/dev/null" drop 1 0 syscall.open
         with ea en saved null in
-            null @ 0 >= if null @ 2 2 33 syscall drop null @ 1 3 syscall drop end
+            null @ 0 >= if null @ 2 syscall.dup2 drop null @ syscall.close drop end
             ea @ en @ "<host>" lib-compile 2drop
-            saved @ 0 >= if saved @ 2 2 33 syscall drop saved @ 1 3 syscall drop end
+            saved @ 0 >= if saved @ 2 syscall.dup2 drop saved @ syscall.close drop end
         end
     else
         2drop
@@ -1633,11 +1634,11 @@ word ceval
                 dup 0 < if 2drop before @ hfree ev-failed 1 ! t @ ret end
                 n swap ! a swap !
             end
-            prog-mode @ if 1 1 32 syscall 2 1 2 33 syscall drop else -1 end
+            prog-mode @ if 1 syscall.dup 2 1 syscall.dup2 drop else -1 end
             a @ n @ pa @ pn @ lib-compile
             ev-snap
             with saved run ok read in
-                saved @ 0 >= if saved @ 1 2 33 syscall drop saved @ 1 3 syscall drop end
+                saved @ 0 >= if saved @ 1 syscall.dup2 drop saved @ syscall.close drop end
                 ok @ if
                     lib-flush
                     ev-args
@@ -1815,7 +1816,7 @@ word libcli
                     arr @ n @ ec @ + 1 + 8 * + 0 !
                     # (the host's buffered output written first)
                     "fflush" drop c-dlsym dup if 0 swap c-call1 end drop
-                    0 57 syscall
+                    syscall.fork
                     dup 0 == if
                         drop
                         lib-unguard
@@ -1828,7 +1829,7 @@ word libcli
                     with pid st in
                         st @ 0 !
                         begin
-                            pid @ st @ 0 0 4 61 syscall
+                            pid @ st @ 0 0 syscall.wait4
                             dup -4 != if
                                 0 < if 1 ret end
                                 break
@@ -1894,7 +1895,7 @@ end
 # (a and n left below it: the C entry takes the top).
 word libprogram
     lib-init
-    0 57 syscall
+    syscall.fork
     dup 0 == if
         drop
         lock-adopt
@@ -1912,7 +1913,7 @@ word libprogram
             # value from it empty fails, as l2c's eval_program's does, not
             # reading the memory above)
             lib-stk-top -4096 band
-            dup 4096 0 3 10 syscall drop
+            dup 4096 0 syscall.mprotect drop
             ev-args
             swap lib-run drop
             0 exit
@@ -1930,7 +1931,7 @@ word libprogram
     with pid st in
         pid @ 0 < if 1 ret end
         st @ 0 !
-        pid @ st @ 0 0 4 61 syscall drop
+        pid @ st @ 0 0 syscall.wait4 drop
         st @ @ 0x7f band 0 != if
             st @ @ 0x7f band 11 == if
                 "error: eval_program: main ended on a fault (a stack underflow, or a bad address)\n" 2 -rot write-all
@@ -2407,10 +2408,8 @@ section .text
 ;
 
 # The C API of libs/l2.h: entry points with the SysV calling convention that
-# set up stacks of the library's own and call the L2 words.  Left out of an
-# L2-only build (-D L2S_NO_CAPI: tools/build_libl2s.sh's libl2s-l2.a), which
-# L2 programs reach only through stdlib/eval.sl's words.
-ifndef L2S_NO_CAPI
+# set up stacks of the library's own and call the L2 words (l2_cli's is
+# lib-c-cli).
 preserve :asm lib-c-api {
     ret
 
@@ -2698,16 +2697,6 @@ l2_ks_available:
     mov eax, 1
     ret
 
-; l2_cli (argc, argv): l2s's command line, its exit status
-global l2_cli:function
-l2_cli:
-    mov rdx, rsi
-    movsxd rsi, edi
-    lea rdi, [rel w_libcli]
-    mov r8d, 2
-    call l2s_cword
-    ret
-
 ; l2_ks_assemble (src, uint8_t **out_buf, size_t *out_len): 0, or -1
 global l2_ks_assemble:function
 l2_ks_assemble:
@@ -2881,7 +2870,6 @@ lib_own_c:
     dq lib_own_l2_invoke_trampoline, 20, l2_invoke_trampoline
     dq lib_own_l2_ks_available, 15, l2_ks_available
     dq lib_own_l2_ks_assemble, 14, l2_ks_assemble
-    dq lib_own_l2_cli, 6, l2_cli
     dq lib_own_l2_ctx_new, 10, l2_ctx_new
     dq lib_own_l2_ctx_free, 11, l2_ctx_free
     dq lib_own_l2_ctx_set_sandbox, 18, l2_ctx_set_sandbox
@@ -2912,7 +2900,6 @@ lib_own_l2_jit_release: db "l2_jit_release"
 lib_own_l2_invoke_trampoline: db "l2_invoke_trampoline"
 lib_own_l2_ks_available: db "l2_ks_available"
 lib_own_l2_ks_assemble: db "l2_ks_assemble"
-lib_own_l2_cli: db "l2_cli"
 lib_own_l2_ctx_new: db "l2_ctx_new"
 lib_own_l2_ctx_free: db "l2_ctx_free"
 lib_own_l2_ctx_set_sandbox: db "l2_ctx_set_sandbox"
@@ -2923,4 +2910,31 @@ section .text
 }
 ;
 
+# l2_cli, which runs l2s's whole command line: only in a library that is
+# asked for it (-D L2S_CLI: build/libl2s.so and libl2s-full.a), as
+# --library-dce keeps what the entries reach and this one reaches all of
+# l2s.  Without it (build/libl2s.a, linked into every program with an eval)
+# the library is the compiler alone.
+ifdef L2S_CLI
+preserve :asm lib-c-cli {
+    ret
+
+; l2_cli (argc, argv): l2s's command line, its exit status
+global l2_cli:function
+l2_cli:
+    mov rdx, rsi
+    movsxd rsi, edi
+    lea rdi, [rel w_libcli]
+    mov r8d, 2
+    call l2s_cword
+    ret
+
+section .data
+lib_own_cli:
+    dq lib_own_l2_cli, 6, l2_cli
+    dq 0
+lib_own_l2_cli: db "l2_cli"
+section .text
+}
+;
 endif

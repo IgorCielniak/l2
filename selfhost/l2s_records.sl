@@ -504,6 +504,54 @@ struct CodeSlot
     field entry Entry*
 end
 
+# The label of an unrolled copy (rc-lsfx, by label; its name is the copied
+# label's with __unrN_M).
+struct CopyLabel
+    field of int            # the label it copies, + 1 (0: not a copy's)
+    field loop int          # N, the loop's number
+    field copy int          # and M, the copy's
+end
+
+# A line and a column (wpos: of each depth's with; lstp: of each list literal
+# open).
+struct Place
+    field line int
+    field col int
+end
+
+# The input's state (lex-save, lex-load).
+struct LexState
+    field cur ptr
+    field end ptr           # src-end
+    field line int
+    field depth int         # mdepth: of the expansions
+    field tok ptr
+    field tok_len int
+    field tok_line int
+end
+
+# A match guard's ops (lg-mt, see lg-guard).
+struct MatchGuard
+    field next MatchGuard*
+    field ops int           # their start and end in the log (from lg-buf)
+    field ops_end int
+end
+
+# A match, as the stack effect check reads it (lg-mt).
+struct MatchCells
+    field cells int         # the cells it tests
+    field first MatchGuard* # its guards (0: none)
+    field last MatchGuard*
+end
+
+# Where a token is (wtop, pd-tok).
+struct TokenPlace
+    field at ptr
+    field len int
+    field line int
+    field file File*
+end
+
 # The text of a frontend's tokens (fe-rg).
 struct FrontText
     field start ptr

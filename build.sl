@@ -31,7 +31,7 @@ targets (--list names them all):
   all          l2s, libs, tools and bin (the default)
   l2s          selfhost/l2s, from the seed to its fixed point
   libs         build/libl2.a and build/libl2.so (l2s's library: build/libl2s.*)
-  libl2s-full  build/libl2s-full.a: the static library with l2_cli
+  libl2s-full  build/libl2s-full.a: the static library with l2_cli and l2_build_*
   tools        the tools in build/, each a target too: l2fmt l2cov l2prof l2lsp
                l2docs lev l2db l2 l2migrate asm_same l2matrix gen_man
   bin          bin/l2s, bin/lev, bin/l2db and bin/test
@@ -396,8 +396,11 @@ word install
         # (l2s finds its stdlib by looking up from its executable: beside it)
         compiler s sn "/l2s" str_cat 0o755 put
         s sn "/COMMIT" str_cat version "\n" str_cat write-text
-        # (what --live links: l2s looks for it in build/ beside its stdlib)
+        # (what --live, eval.sl and l2build.sl link: l2s looks for them in
+        # build/ beside its stdlib)
         "build/install/libl2s-live.a" s sn "/build/libl2s-live.a" str_cat 0o644 put
+        "../../../lib/libl2.a" s sn "/build/libl2s.a" str_cat symlink
+        "../../../lib/libl2.so" s sn "/build/libl2s.so" str_cat symlink
         INSTALLED_TOOLS split_ws
         let l in
             l strlist_len for i in

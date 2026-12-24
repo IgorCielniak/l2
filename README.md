@@ -1896,10 +1896,12 @@ than main.c's (the session it makes compiles the stdlib), and the code it compil
 runs much faster; see [selfhost/README.md](selfhost/README.md).
 
 Those words call the library's L2 entry points directly, with the L2 calling
-convention; the C API's SysV entry points are only for C and Python hosts. For L2
-programs alone, `make libl2s-l2` (or `tools/build_libl2s.sh --l2-only`) builds
-`build/libl2s-l2.a`, the library without its C API, and `L2S_LIB=build/libl2s-l2.a`
-makes l2s link that one instead of `build/libl2s.a`.
+convention; the C API's SysV entry points are only for C and Python hosts. The
+static library has all of `libs/l2.h` but `l2_cli`, which runs l2s's whole command
+line and would add about a fifth to each program with an eval; `build/libl2s.so` has
+it. For an L2 program that calls `l2_cli`, `make libl2s-full` (or
+`tools/build_libl2s.sh --full`) builds `build/libl2s-full.a`, and
+`L2S_LIB=build/libl2s-full.a` makes l2s link that one instead of `build/libl2s.a`.
 
 > **Note:** The library was previously called `libl2eval`. It has been renamed to `libl2` to reflect its expanded scope. `tools/build_l2_lib.sh` still makes backwards-compatible symlinks (`build/libl2eval.a`, `build/libl2eval.so`), and a forwarding header (`libs/l2eval.h`) is kept, so existing consumers keep working.
 

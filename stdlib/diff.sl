@@ -27,20 +27,20 @@ const DIFF_SAME 0
 const DIFF_DEL 1
 const DIFF_ADD 2
 
-#diff_len [* | edits] -> [* | n]
+#diff_len [* | edits:ptr] -> [* | n:int]
 # The number of edits.
 word diff_len da_len 2 / end
 
-#diff_kind [*, edits | i] -> [* | kind]
+#diff_kind [*, edits:ptr | i:int] -> [* | kind:int]
 word diff_kind 2 * da_get end
 
-#diff_index [*, edits | i] -> [* | line]
+#diff_index [*, edits:ptr | i:int] -> [* | line:int]
 word diff_index 2 * 1 + da_get end
 
-#diff_free [* | edits] -> [*]
+#diff_free [* | edits:ptr] -> [*]
 word diff_free da_free end
 
-#diff_changed? [* | edits] -> [* | flag]
+#diff_changed? [* | edits:ptr] -> [* | flag:flag]
 # 1 when an edit removes or adds a line.
 word diff_changed?
     0 swap dup diff_len upto
@@ -49,14 +49,14 @@ word diff_changed?
     drop
 end
 
-#__diff_push [*, edits, kind | line] -> [* | edits]
+#__diff_push [*, edits:ptr, kind:int | line:int] -> [* | edits:ptr]
 word __diff_push >r da_push r> da_push end
 
-#__diff_eq? [*, a, i, b | j] -> [* | flag]
+#__diff_eq? [*, a:ptr, i:int, b:ptr | j:int] -> [* | flag:flag]
 # Whether line i of a and line j of b are the same.
 word __diff_eq? >r >r strlist_get r> r> strlist_get streq end
 
-#diff_lines [*, a | b] -> [* | edits]
+#diff_lines [*, a:ptr | b:ptr] -> [* | edits:ptr]
 # The edits turning the string list a into the string list b (free them
 # with diff_free).
 word diff_lines
@@ -91,7 +91,7 @@ word diff_lines
     end
 end
 
-#__diff_lcs [*, edits, a, b, lo, rn | rm] -> [* | edits]
+#__diff_lcs [*, edits:ptr, a:ptr, b:ptr, lo:int, rn:int | rm:int] -> [* | edits:ptr]
 # Appends the edits of lines lo .. lo + rn of a against lo .. lo + rm of
 # b, by the table of the longest common runs of their ends.
 word __diff_lcs
@@ -150,7 +150,7 @@ word __diff_lcs
     end
 end
 
-#__diff_line [*, sb, mark, sl | i] -> [* | sb]
+#__diff_line [*, sb:ptr, mark:int, sl:ptr | i:int] -> [* | sb:ptr]
 # Appends "MARK line\n" (the mark one byte: space, - or +, then a space).
 word __diff_line
     let sb mark sl i in
@@ -159,7 +159,7 @@ word __diff_line
     end
 end
 
-#__diff_edit [*, sb, a, b, edits | i] -> [* | sb]
+#__diff_edit [*, sb:ptr, a:ptr, b:ptr, edits:ptr | i:int] -> [* | sb:ptr]
 # Appends edit i's line.
 word __diff_edit
     let sb a b edits i in
@@ -172,7 +172,7 @@ word __diff_edit
     end
 end
 
-#diff_write [*, sb, a, b, edits | context] -> [* | sb]
+#diff_write [*, sb:ptr, a:ptr, b:ptr, edits:ptr | context:int] -> [* | sb:ptr]
 # Appends the edits as lines: "  " before a kept line, "- " before a
 # removed one, "+ " before an added one; a run of kept lines longer than
 # twice context keeps only context lines next to the changes, "...\n" in
@@ -209,7 +209,7 @@ word diff_write
     end
 end
 
-#diff_text [*, a_addr, a_len, b_addr, b_len | context] -> [*, addr | len]
+#diff_text [*, a_addr:ptr, a_len:int, b_addr:ptr, b_len:int | context:int] -> [*, addr:ptr | len:int]
 # The line diff of two texts (diff_write with that context), as a new
 # string (free it with str_free); "" when their lines are the same.
 word diff_text

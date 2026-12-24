@@ -25,7 +25,7 @@ word main
         end
         puti cr                              # 10000
         v @ sfree
-        1234 sfree
+        1234 as ptr sfree
         0
         # the others grown (their numbers kept), then all freed from the last
         20000 upto i in

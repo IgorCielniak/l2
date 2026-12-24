@@ -243,9 +243,10 @@ handlers and to `--events-stream` (see `tests/` for each event's cases).
 `tools/build_libl2s.sh` builds `build/libl2s.a` (for L2 programs; built with
 `--extern-runtime`, so it uses the program's runtime) and `build/libl2s.so` (for C
 and Python hosts) with `selfhost/l2s` (`L2S` names another, `L2S_OUT` another output
-directory). `--l2-only` (or `make libl2s-l2`) builds `build/libl2s-l2.a`, the library
-without the C API, for programs that reach it only through `stdlib/eval.sl`
-(`L2S_LIB` names it for l2s to link). `make` and `tools/build_l2_lib.sh` copy the
+directory). The static library leaves out `l2_cli`, the entry that runs l2s's whole
+command line, so that a program with an eval does not carry it; the shared one has
+it (`-D L2S_CLI`). `--full` (or `make libl2s-full`) builds `build/libl2s-full.a`, the
+static library with it (`L2S_LIB` names it for l2s to link). `make` and `tools/build_l2_lib.sh` copy the
 library to `build/libl2.a` and `build/libl2.so`.
 
 An eval compiles its text with l2s, in a session kept for the process's life: the
@@ -261,7 +262,7 @@ An L2 program imports `stdlib/eval.sl` (`eval`, `eval-file`, `eval-ok?`,
 `compile-word`, `jit-asm`) and l2s links `build/libl2s.a` into it. Eval'd code goes
 through the optimizer as a program does, and the library is built at `-O3` with
 `--library-dce`: its roots are its C and L2 entry points (`preserve`), so it has the
-words they reach and not l2s's command line.
+words they reach and, without `l2_cli`, not l2s's command line.
 
 ## Tests
 

@@ -32,7 +32,7 @@
 # the dynamic loader has relocated it (-z norelro: none).
 
 # The linker's variables, a cell each, in a bss of their own.
-word lk-vars-decl "l2s_elf_vars: resb 0x300" ct-output-append-bss end
+word lk-vars-decl "alignb 16\nl2s_elf_vars: resb 0x300" ct-output-append-bss end
 compile-only
 compile-time lk-vars-decl
 

@@ -166,7 +166,7 @@ import smap.sl
 
 # l2s's variables: a cell each, in its bss
 # (l2s_vars_end: libl2s keeps all of them for each of its contexts)
-word l2s-vars-decl "l2s_vars: resb 0x4a90\nl2s_vars_end:" ct-output-append-bss end
+word l2s-vars-decl "alignb 16\nl2s_vars: resb 0x4a90\nl2s_vars_end:" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
 
@@ -17369,6 +17369,7 @@ end
 #put-late-matches [*] -> [*]
 # The values of match-late's names (in .data).
 word put-late-matches
+    mlate-n @ if "align 8" say end
     0
     with i in
         while i @ mlate-n @ < do
@@ -45436,7 +45437,7 @@ word put-crash-data
                     i i @ 1 + !
                 end
             end
-            "__l2_crash_words:" say
+            "align 8\n__l2_crash_words:" say
             # (--libc: libc's start, none of the program's, as l2c's; a
             # library has none either)
             "    dq " type n @ opt-libc @ opt-lib @ or not + put-dec nl
@@ -60919,7 +60920,7 @@ word put-runtime-globals
     "global dstack_top" type rt-data
     "global rstack" type rt-data
     "global rstack_top" type rt-data
-    "section .data" say
+    "section .data\nalign 8" say
     "sys_argc: dq 0" say
     "sys_argv: dq 0" say
     "section .text" say
@@ -61070,6 +61071,7 @@ word epilogue
         "__l2_crash_stack: resb 16384" say
     end
     opt-prof @ opt-lib @ not and if
+        "alignb 8" say
         "__l2_prof_fd: resq 1" say
         "__l2_prof_top: resq 1" say
     end
@@ -61082,6 +61084,7 @@ word epilogue
         opt-rtx @ if
             "extern list_capture_sp\nextern list_capture_stack\nextern l2_tls_on\nextern __tls_main" say
         end
+        "alignb 8" say
         "l2_c_stacks: resq 2" say
         ret
     end
@@ -61347,6 +61350,7 @@ end
 #put-flts [*] -> [*]
 # The float literals' data.
 word put-flts
+    flt-n @ if "align 8" say end
     0
     with i in
         while i @ flt-n @ < do

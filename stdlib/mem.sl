@@ -4,7 +4,7 @@ import stdlib.sl
 # realloc, halloc or hrealloc cannot get memory, the word is called first (to free something,
 # say); if it returns, the allocation is tried once more, and on a second failure the program
 # ends.  Set it with `&word oom_handler!`.
-word __oom_data "oom_handler_global: dq 0" ct-output-append-data end
+word __oom_data "align 8\noom_handler_global: dq 0" ct-output-append-data end
 immediate compile-only
 __oom_data
 

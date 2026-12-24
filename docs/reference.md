@@ -516,7 +516,8 @@ end
 ### Globals
 
 `stdlib/gvars.sl` (not imported by `stdlib.sl`) defines `global NAME`, an 8-byte
-variable, and `sized_global NAME BYTES`. Both start zeroed. They are top-level
+variable, and `sized_global NAME BYTES`. Both start zeroed, at an address that is
+a multiple of 8 (so either can hold a mutex of `threads.sl`). They are top-level
 forms, and each defines three words:
 
 | Word | Effect |

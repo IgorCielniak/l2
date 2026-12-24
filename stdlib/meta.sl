@@ -33,7 +33,7 @@
 #__meta-catalog-decl [*] -> [*]
 word __meta-catalog-decl
 	"extern l2_source_catalog:weak" ct-output-append-data
-	"__meta_source_catalog: dq l2_source_catalog" ct-output-append-data
+	"align 8\n__meta_source_catalog: dq l2_source_catalog" ct-output-append-data
 end
 compile-only
 compile-time __meta-catalog-decl

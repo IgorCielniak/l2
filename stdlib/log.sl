@@ -23,7 +23,7 @@ const LOG_OFF 4
 
 #__log_reserve [*] -> [*]
 word __log_reserve
-    "log_state: resq 3" ct-output-append-bss
+    "alignb 8\nlog_state: resq 3" ct-output-append-bss
 end
 immediate compile-only
 __log_reserve

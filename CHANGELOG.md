@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: a `global` or `sized_global` after data of an odd size was at an unaligned address, where a mutex, condition variable or semaphore in it spun at full CPU instead of sleeping. Every global, the stdlib's own cells and the compiler's tables are now at a multiple of 8, with both assemblers. threads.sl's mutex, cond, sem, `once` and `futex_wait` words end the program with an error for an address that is no multiple of 4.
 - lev: a crash always ends the process at once. A fault inside the allocator left its lock held, and the crash handler's own allocation then waited for it for ever, at full CPU. Now nothing in the handler uses the program's heap: each buffer's changes are written by a process of its own (a damaged buffer costs no other one its changes), a time limit ends the rest, and the message names every buffer and where its changes are, or says that there were none; a buffer without a file is saved too. A script's fault in the allocator no longer locks the editor.
 - lev without a terminal ends when a language server hangs, floods or never reads (it is stopped after `g_lsp_wait_ms`, 30 s); a server that writes no messages is stopped; a script that runs without end is stopped by a hangup or SIGTERM; the recovery copies are kept when the terminal goes away.
 - Fixed: threads waiting for the heap's lock (hma.sl, sma.sl, slab.sl, regex.sl, tz.sl) spun at full CPU instead of sleeping when the lock's cell was not 4-byte aligned, as a `global`'s often is not.

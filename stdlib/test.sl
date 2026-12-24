@@ -839,7 +839,7 @@ global __l2t_scratch
 #__l2t_reserve [*] -> [*]
 # The saved registers of the innermost protected call.
 word __l2t_reserve
-    "l2t_jmpbuf: times 8 dq 0" ct-output-append-data
+    "align 8\nl2t_jmpbuf: times 8 dq 0" ct-output-append-data
 end
 immediate compile-only
 

@@ -20,7 +20,7 @@ import blk.sl
 
 #__slab_reserve [*] -> [*]
 word __slab_reserve
-    "slab_state: resq 5" ct-output-append-bss
+    "alignb 8\nslab_state: resq 5" ct-output-append-bss
 end
 immediate compile-only
 __slab_reserve

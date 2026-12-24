@@ -214,11 +214,30 @@ const FUTEX_WAKE_PRIVATE 129
 #  Futexes: the kernel's wait queues on a 32-bit value
 # ---------------------------------------------------------------------------
 
+#__sync_unaligned [* | addr] -> [*]
+# Ends the program: the address is no mutex's, condition variable's,
+# semaphore's or futex's, as the kernel waits only on an aligned 32-bit
+# word (EINVAL: a loop round the wait would spin for ever).
+word __sync_unaligned
+    drop
+    "error: a mutex, condition variable, semaphore or futex must be at an address that is a multiple of 4\n" ewrite_buf
+    1 exit_process
+end
+noreturn
+
+#__sync_at [* | addr] -> [* | addr]
+# The address checked (see __sync_unaligned).
+inline word __sync_at dup 3 band if __sync_unaligned end end
+
 #futex_wait [*, addr | expected] -> [* | res]
-# Sleeps while the 32-bit value at addr is expected, until a futex_wake on
-# addr: 0 when woken, -11 (EAGAIN) when the value differed, -4 (EINTR) for
-# a signal.  It may also return 0 without a wake.
-:asm futex_wait {
+# Sleeps while the 32-bit value at addr (a multiple of 4, else the program
+# ends with an error) is expected, until a futex_wake on addr: 0 when
+# woken, -11 (EAGAIN) when the value differed, -4 (EINTR) for a signal.
+# It may also return 0 without a wake.
+word futex_wait swap __sync_at swap __futex_wait end
+
+#__futex_wait [*, addr | expected] -> [* | res]
+:asm __futex_wait {
     mov rdx, [r12]
     mov rdi, [r12 + 8]
     add r12, 8
@@ -512,8 +531,11 @@ endif
 # ---------------------------------------------------------------------------
 
 #mutex_init [* | addr] -> [*]
-# Makes the cell at addr an unlocked mutex.
-word mutex_init 0 ! end
+# Makes the cell at addr an unlocked mutex.  (A mutex, a condition
+# variable and a semaphore are at an address that is a multiple of 4, as a
+# global's is: at another one these words and the waits end the program
+# with an error.)
+word mutex_init __sync_at 0 ! end
 
 #mutex_new [*] -> [* | mutex]
 # An unlocked mutex.
@@ -526,7 +548,10 @@ word mutex_free 8 map_free end
 #mutex_lock [* | mutex] -> [*]
 # Takes the mutex, waiting while another thread holds it.  It does not
 # nest: the thread holding it must not lock it again.
-:asm mutex_lock {
+word mutex_lock __sync_at __mutex_lock end
+
+#__mutex_lock [* | mutex] -> [*]
+:asm __mutex_lock {
     mov rdi, [r12]
     add r12, 8
     mov ecx, 1
@@ -550,7 +575,10 @@ word mutex_free 8 map_free end
 
 #mutex_trylock [* | mutex] -> [* | flag]
 # Takes the mutex when it is free (1), else leaves 0 at once.
-:asm mutex_trylock {
+word mutex_trylock __sync_at __mutex_trylock end
+
+#__mutex_trylock [* | mutex] -> [* | flag]
+:asm __mutex_trylock {
     mov rdi, [r12]
     mov ecx, 1
     xor eax, eax
@@ -588,7 +616,7 @@ word mutex_locked? atomic_load 0 != end
 
 #cond_init [* | addr] -> [*]
 # Makes the cell at addr a condition variable.
-word cond_init 0 ! end
+word cond_init __sync_at 0 ! end
 
 #cond_new [*] -> [* | cond]
 # A new condition variable; free it with cond_free.
@@ -655,11 +683,11 @@ word cond_free 8 map_free end
 #cond_wait [*, cond | mutex] -> [*]
 # With the mutex held: releases it, sleeps until cond_signal or
 # cond_broadcast (or a spurious wake), and holds the mutex again.
-word cond_wait -1 __cond_wait drop end
+word cond_wait __sync_at swap __sync_at swap -1 __cond_wait drop end
 
 #cond_wait_ms [*, cond, mutex | ms] -> [* | flag]
 # cond_wait for at most ms milliseconds: 0 when the time ran out, else 1.
-word cond_wait_ms 1000000 * __cond_wait -110 != end
+word cond_wait_ms 1000000 * -rot __sync_at swap __sync_at swap rot __cond_wait -110 != end
 
 #cond_signal [* | cond] -> [*]
 # Wakes one thread waiting on the condition variable.
@@ -694,7 +722,7 @@ word cond_wait_ms 1000000 * __cond_wait -110 != end
 #sem_init [*, addr | count] -> [*]
 # Makes the cell at addr a semaphore holding count (its low 32 bits),
 # with no thread waiting.
-word sem_init 4294967295 band ! end
+word sem_init 4294967295 band swap __sync_at swap ! end
 
 #sem_new [* | count] -> [* | sem]
 # A semaphore holding count.
@@ -727,7 +755,10 @@ word sem_value atomic_load 4294967295 band end
 
 #sem_wait [* | sem] -> [*]
 # Takes one from the count, waiting while it is 0.
-:asm sem_wait {
+word sem_wait __sync_at __sem_wait end
+
+#__sem_wait [* | sem] -> [*]
+:asm __sem_wait {
     mov rdi, [r12]
     add r12, 8
     mov eax, [rdi]
@@ -1068,7 +1099,7 @@ word wg_free 32 map_free end
 word once
     with flag fn in
         flag @ atomic_load 2 == if ret end
-        flag @ 0 1 atomic_cas if
+        flag @ __sync_at 0 1 atomic_cas if
             fn @ qcall
             flag @ 2 atomic_store
             flag @ 2147483647 futex_wake drop

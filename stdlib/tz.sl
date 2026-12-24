@@ -346,7 +346,7 @@ end
 # The cell local_offset keeps its zone in, and the lock its first call
 # takes (core.sl's _tls_lock), in .bss.
 word __time_tz_reserve
-    "time_local_tz: resq 2" ct-output-append-bss
+    "alignb 8\ntime_local_tz: resq 2" ct-output-append-bss
 end
 immediate compile-only
 __time_tz_reserve

@@ -55002,10 +55002,7 @@ inline word ad-nout 8 + end
 inline word ad-in swap AsmDecl.ins.addr swap OperandIn.size * + end
 #ad-out [*, rec:AsmDecl | i:int] -> [* | operand:OperandOut]
 inline word ad-out swap AsmDecl.outs.addr swap OperandOut.size * + end
-inline word ad-flags 1816 + end
 inline word ad-mid 1840 + end
-inline word ad-wrl 1848 + end
-inline word ad-ra 1856 + end
 inline word ad-max 16 end
 
 #ad-rec [* | entry:Entry] -> [* | rec:AsmDecl]

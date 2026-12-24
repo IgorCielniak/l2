@@ -119,6 +119,8 @@ of the matrix records one when a suite of the four passes with the files it depe
 committed. CI, and the last check before a push, run everything: `./bin/test`.
 Of `test_own_asm`, `--changed` leaves out the largest objects while the own assembler
 and the encoder's tables are the same.
+`test_modifiers_builtin` leaves the test suites and most tools out of its comparison
+under `--changed`.
 
 The suites' `nasm` is `tools/l2tests/nasm_cache.sl`: it runs the real one, or gives the
 object that one made of the same input before (found by a hash of nasm's file, its
@@ -265,7 +267,7 @@ Mersenne Twister, so they make the programs the Python tests made) and
 | `test_l2_api`, `test_l2_ctx`, `test_c_frontend`, `test_eval_parity`, `test_eval_leaks` | `libl2`: its C API, contexts, frontends, eval against the compiled programs, memory |
 | `test_selfhost` | `l2s_min.sl` and `l2s.sl` compile themselves to a fixed point; l2s's options, code, library and programs |
 | `test_seed` | the seed, as its executable and as its assembly through nasm and ld, builds `l2s.sl` to `selfhost/l2s` |
-| `test_l2fmt`, `test_editors`, `test_examples_run`, `test_tutorials` | `l2 fmt`, the editor support, the interactive examples, and the tutorials' examples the corpus only compiles |
+| `test_l2fmt`, `test_editors`, `test_examples_run`, `test_serve`, `test_tutorials` | `l2 fmt`, the editor support, the interactive examples, examples/serve over sockets, and the tutorials' examples the corpus only compiles |
 | `test_nasm_cache` | the tests' nasm cache: what it takes from its store, and what makes it run nasm |
 | `test_matrix` | `tools/matrix.sl`'s `--changed` (what is left out and when, in a repository of its own) and `tools/l2test.sl`'s failures and summary |
 | `test_migrate` | `build/l2migrate` (`tools/migrate.sl`) and its rule `elif` on fixtures, with `selfhost/l2s`'s reports |

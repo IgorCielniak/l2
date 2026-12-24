@@ -82,6 +82,7 @@ word loops
         a @ b @ +
     end
     1 if 2 else 3 end drop
+    0 1 Row.cells@[] drop
 end
 
 macro twice (x)
@@ -1460,6 +1461,7 @@ word probes
     "(x)\t1\tl2Param" strlist_push
     "with a b\t5\tl2Local" strlist_push
     "struct Point\t7\tl2TypeName" strlist_push
+    "Row.cells@[]\t11\tl2ArrayWord" strlist_push
     "enum Key\t0\tl2Structure" strlist_push
     "enum Key\t5\tl2TypeName" strlist_push
     "enum Side\t0\tl2Structure" strlist_push

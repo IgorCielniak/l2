@@ -1,7 +1,7 @@
 # Random programs that combine the block words (defer, let, with, match,
 # try, arena-scope, generators, quotations, loops, inline and pure words:
 # see feature_fuzz.sl) print what the rules of the language say, at every
-# optimization level and under the stack checks.
+# optimization level, under the stack checks and run at compile time.
 #
 # The programs are made from fixed seeds.  Other runs:
 #
@@ -26,9 +26,10 @@ const MOST_FAILURES 3                   # a shard stops after so many
 
 #levels [*] -> [*, addr | len]
 # The options each program is built with, separated by `;`.  The first
-# (the default level) also finds what does not build.
+# (the default level) also finds what does not build.  The last runs the
+# program at compile time, its throws and generators too.
 word levels
-    "-O1;-O0;-O2;-O3;-O2 --check-dstack --check-rstack;-O3 --check-dstack --check-rstack"
+    "-O1;-O0;-O2;-O3;-O2 --check-dstack --check-rstack;-O3 --check-dstack --check-rstack;--ct-run-main --no-artifact"
 end
 
 const BAD_BUILD 1       # it does not build
@@ -50,17 +51,23 @@ word why
 end
 
 #try-level [*, level | len] -> [* | bad]
-# Builds the program at the level and runs it: 0, or a BAD_ code.
+# Builds the program at the level and runs it: 0, or a BAD_ code.  (The
+# kinds of its names are random: whether they fit is not looked at.)
 word try-level
     let l ln in
+        "d0.txt" ff-data0 write-scratch 2drop "d1.txt" "" write-scratch 2drop
         "p.sl" ff-text write-scratch
         let p pn in
-            scratch l2s-in p pn cmd_arg l ln args "--no-cache" cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg
+            scratch l2s-in p pn cmd_arg l ln args "-W no-kinds" args "--no-cache" cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg
             "--temp-dir" cmd_arg "p.t" scratch-path cmd_arg 120000 cmd_timeout run
         end
         0 l-why! 0 l-whyn!
         code if err why BAD_BUILD ret end
         err "warning[" contains? if err why BAD_WARNING ret end
+        l ln "--ct-run-main" contains? if
+            # (the compiler's own line about the artifact comes after it)
+            ff-expected let e en in out en min e en streq if 0 else BAD_OUTPUT end end ret
+        end
         "p" scratch-path cmd_new 20000 cmd_timeout run
         rc if BAD_RUN ret end
         out ff-expected streq if 0 else BAD_OUTPUT end

@@ -3,7 +3,7 @@
 # the words made when they are first used, the kinds of all of them,
 # --emit-structs and the program's model read it.
 #
-# A struct is an id into sr-tab, 80 bytes each: its name (address, length),
+# A struct is an id into sr-tab, 88 bytes each: its name (address, length),
 # its size, its alignment, its form (0 struct, 1 cstruct, 2 cunion), its
 # first field (an id) and how many it has, the struct before it in its hash
 # chain (an id + 1), and the file and the line of its name.
@@ -32,7 +32,7 @@ global sf-tn
 global sf-counted
 
 #sr-ent [* | id] -> [* | addr]
-inline word sr-ent 80 * sr-tab @ + end
+inline word sr-ent 88 * sr-tab @ + end
 #sf-ent [* | id] -> [* | addr]
 inline word sf-ent 88 * sf-tab @ + end
 
@@ -134,13 +134,13 @@ word sf-size dup 24 + @ swap 40 + @ dup 0 < if drop else * end end
 word sr-end
     let size align form in
         sr-buckets @ not if sr-buckets 2048 halloc ! sr-buckets @ 2048 0 fill-bytes end
-        sr-tab sr-n sr-cap 80 sr-room
+        sr-tab sr-n sr-cap 88 sr-room
         struct-name @ struct-name-len @ sr-bucket sr-n @ sr-ent
         let b s in
             s struct-name @ ! s 8 + struct-name-len @ ! s 16 + size ! s 24 + align ! s 32 + form !
             s 40 + sf-first @ ! s 48 + sf-n @ sf-first @ - !
             s 56 + b @ !
-            s 64 + gen-at 8 + @ ! s 72 + gen-at 16 + @ !
+            s 64 + gen-at 8 + @ ! s 72 + gen-at 16 + @ ! s 80 + 0 !
             sr-n sr-n @ 1 + !
             b sr-n @ !
         end
@@ -188,7 +188,7 @@ word sf-kind
         a n f 72 + @ kd-resolve
         let k in
             star if k 0 >= if k kd-form 5 == else 0 end if k else K-PTR end ret end
-            k 0 max
+            k 0 < if a n 0 kd-type-kind else k end
         end
     end
 end
@@ -456,7 +456,10 @@ word sw-text
         end
         op SW-NTH == if sw-s @ sr-ent 16 + @ sw-tb-times "+" tb-append ret end
         # (the address)
-        op SW-SET == if "swap " tb-append end
+        op SW-SET == if
+            off 0 == if f 32 + @ field-store tb-append ret end
+            "swap " tb-append
+        end
         op SW-ELEM-SET == if "-rot " tb-append end
         op SW-ELEM >= if f 24 + @ sw-tb-times "+ " tb-append end
         off if off tb-dec " + " tb-append end
@@ -540,10 +543,12 @@ word sw-own?
 end
 
 #sr-used? [* | struct] -> [* | flag]
-# Another struct has a field that is the struct or a pointer to it.
+# Another struct has a field that is the struct or a pointer to it, or a
+# let name its kind.
 word sr-used?
     dup sr-kind
     let s k in
+        s sr-ent 80 + @ if 1 ret end
         sf-n @ for i in
             i s sr-ent 40 + @ - dup 0 >= swap s sr-ent 48 + @ < and not if
                 i sf-ent sf-kind k == if 1 ret end
@@ -583,6 +588,180 @@ word sw-late
                 end
                 e
             end
+        end
+    end
+end
+
+# ---- Fields through a let name (let p:Shape in ... p.pos.x@ ...)
+
+global let-nst          # the let names of the open blocks that have a struct's kind
+
+#lf-kind [* | kind] -> [*]
+# A let name of that kind was made.
+word lf-kind
+    dup 0 < if drop ret end
+    kd-ent 48 + @
+    let s in s if s 1 - sr-ent 80 + 1 ! let-nst let-nst @ 1 + ! end end
+end
+
+#lf-dot [* | at] -> [* | dot]
+# The token's first dot from that byte on, past its first (-1: none).
+word lf-dot
+    let i in
+        while i tok-len @ < do
+            tok @ i + c@ '.' == if i ret end
+            i 1 + i!
+        end
+        -1
+    end
+end
+
+#lf-find [* | find] -> [*, dot | struct]
+# The let name before a dot of the token that has a struct's kind: its dot
+# and the struct (dot -1: none).  find [* | n] -> [* | kind] gives the kind
+# of the local the token's first n bytes name (-1: none).
+word lf-find
+    let find in
+        1 lf-dot
+        while dup 0 > do
+            dup find call
+            let k in
+                k 0 >= if k kd-ent 48 + @ else 0 end
+                dup if 1 - ret end
+                drop
+            end
+            1 + lf-dot
+        end
+        0
+    end
+end
+
+#sf-first? [*, struct, addr | n] -> [* | flag]
+# The first name of the path is a field of the struct.
+word sf-first?
+    let s a n in
+        0 while dup n < if a over + c@ '.' != else 0 end do 1 + end
+        let e in
+            s sr-ent dup 40 + @ swap 48 + @
+            let first nf in
+                nf for i in
+                    first i + sf-ent dup @ swap 8 + @ a e s= if 1 ret end
+                end
+            end
+        end
+        0
+    end
+end
+
+#lf-name [*, dot | struct] -> [*, addr, n | op]
+# The struct's word the token stands for: its name and its form.  An error
+# when the struct has none, unless the token is a word (op 0).
+word lf-name
+    let d s in
+        ct-tb-n @
+        s sr-ent dup @ swap 8 + @ tb-append tok @ d + tok-len @ d - tb-append
+        tb-take str-text
+        let a n in
+            a n sw-read if a n sw-op @ ret end
+            find-word if a n 0 ret end
+            tok @ tok-len @ sw-split
+            let m op in
+                ct-tb-n @
+                let b in
+                    "[let-field-unknown] " tb-append
+                    s sr-ent
+                    let r in
+                        # (no field of that name: what the name is)
+                        s tok @ d 1 + + m d - 1 - sf-first? not if
+                            "'" tb-append tok @ d tb-append "' is a " tb-append r @ r 8 + @ tb-append ": " tb-append
+                        end
+                    end
+                    s tok @ d 1 + over over + m d - 1 - op sf-wrong
+                    b tb-take str-text fail-tok
+                end
+            end
+            a n 0
+        end
+    end
+end
+
+#let-kind-of [* | n] -> [* | kind]
+# The kind of the let local the token's first n bytes name (-1: none).
+word let-kind-of
+    tok @ swap locals nlocals @ find-in
+    let i in
+        i floor @ < if -1 ret end
+        i locals entry dup 32 + @ 3 band 1 == if 56 + @ else drop -1 end
+    end
+end
+
+#let-field [*] -> [* | flag]
+# The token is a field's word on a let name (p.x@, v p.x!, i p.tags@[]):
+# compiled as the name and the struct's word (else 0, nothing done).
+word let-field
+    &let-kind-of lf-find
+    let d s in
+        d 0 < if 0 ret end
+        d s lf-name
+        let a n op in
+            op 0 == if 0 ret end
+            op SW-SIZE >= op SW-COUNT <= and not if
+                tok @ d locals nlocals @ find-in 0 let-access
+                op SW-ELEM-SET == if "-rot" let-call elif op SW-SET == op SW-ELEM >= or if "swap" let-call end
+            end
+            a n find-name
+            let e in
+                e if e 32 + @ dup 1 == swap 4 >= or else 0 end not if 3 a n lg-op end
+                e if e call-entry 1 ret end
+            end
+            a n sw-read drop ft-struct
+            tok @ tok-len @
+            tok a ! tok-len n !
+            add-ref-plain
+            tok-len swap ! tok swap !
+            rc-st? if 7 a n rc-name rc-put else "    call " type a n put-name nl end
+            1
+        end
+    end
+end
+
+#ct-let-kind-of [* | n] -> [* | kind]
+# As let-kind-of, in compile-time code; the local ct-floc.
+word ct-let-kind-of
+    tok-len @
+    let n old in
+        tok-len n ! ct-find-local tok-len old !
+        -1 == if -1 ret end
+        ct-floc @ 8 * cg-lflags + @
+        dup 3 band 1 == if 8 shr 1 - else drop -1 end
+    end
+end
+
+#ct-let-field [*] -> [* | flag]
+# As let-field, in compile-time code.
+word ct-let-field
+    &ct-let-kind-of lf-find
+    let d s in
+        d 0 < if 0 ret end
+        d s lf-name
+        let a n op in
+            op 0 == if 0 ret end
+            op SW-SIZE >= op SW-COUNT <= and not if
+                tok-len @ tok-len d ! ct-find-local 0 ct-let-access tok-len swap !
+                op SW-ELEM-SET == if "-rot" ct-let-call elif op SW-SET == op SW-ELEM >= or if "swap" ct-let-call end
+            end
+            a n find-name
+            let e in
+                tok @ tok-len @
+                tok a ! tok-len n !
+                e if e pv-cop-ref e ct-word-ref else
+                    a n pv-cop-add
+                    a n sw-ask
+                    26 a n ct-str cg-op
+                end
+                tok-len swap ! tok swap !
+            end
+            1
         end
     end
 end
@@ -636,8 +815,9 @@ word sf-wrong
                         f 48 + @ if
                             f 48 + @ 1 - sr-ent
                             let r in
-                                "'" tb-append p pn n + tb-append "' is a " tb-append r @ r 8 + @ tb-append
-                                " inside '" tb-append sa sn tb-append "': use '" tb-append p pn n + tb-append
+                                "'" tb-append p pn n + tb-append f 40 + @ 0 >= if "' is an array of structs" else
+                                "' is a " tb-append r @ r 8 + @ tb-append " inside '" tb-append sa sn tb-append "'" end tb-append
+                                ": use '" tb-append p pn n + tb-append
                                 r 48 + @ op SW-SET <= and if
                                     "." tb-append r 40 + @ sf-ent dup @ swap 8 + @ tb-append
                                     op SW-SET == if '!' else '@' end tb-byte "' or '" tb-append p pn n + tb-append

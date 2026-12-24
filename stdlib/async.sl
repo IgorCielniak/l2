@@ -204,6 +204,7 @@ word task_new
         task @
     end
 end
+must-use
 
 #task_push_arg [*, task | value] -> [*]
 # Pushes a value onto a task's data stack before it starts.
@@ -214,7 +215,10 @@ word task_push_arg
 end
 
 #task_free [* | task] -> [*]
-# Frees a task and its stacks.
+# Frees a task and its stacks: one that has finished or has not run yet.
+# (sched_run returns only when each task has finished, so there is no other
+# after it.  One freed in between, when it waits or has yielded, does not
+# run its defers.)
 word task_free
     dup task_stack_base ASYNC_BLOCK_SIZE map_free
     TASK_SIZE map_free
@@ -235,6 +239,7 @@ word sched_new
         sched
     end
 end
+must-use
 
 #sched_free [* | sched] -> [*]
 # Frees the scheduler and all its tasks.
@@ -654,6 +659,7 @@ word async_write_all
     end
     nip nip nip
 end
+must-use
 
 #async_accept [* | fd] -> [* | client_fd] || [* | neg_errno]
 # Waits for a connection on a non-blocking listening socket; the new socket
@@ -670,3 +676,4 @@ word async_accept
         end
     end
 end
+must-use

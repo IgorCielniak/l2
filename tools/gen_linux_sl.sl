@@ -113,12 +113,7 @@ const MSG_NOSIGNAL 16384
 
 # swap impl is provided so this can be used without stdlib
 # _linux_swap [*, x1 | x2] -> [*, x2 | x1]
-:asm _linux_swap {
-    mov rax, [r12]
-    mov rbx, [r12 + 8]
-    mov [r12], rbx
-    mov [r12 + 8], rax
-}
+:asm _linux_swap [*, a:rbx | b:rax] -> [*, b | a] { }
 ;
 
 macro syscall0 `
@@ -183,7 +178,7 @@ word alias-name
         n upto
             a swap + c@
             with c in
-                c @ is_alnum? c @ 95 == or not if 95 c ! end
+                c @ is_alnum? c @ 95 == or not if c 95 ! end
                 c @ 95 == if
                     # (none at the start, one for a run)
                     dup strbuf_len 0 == if 1 else dup strbuf_str + 1 - c@ 95 == end

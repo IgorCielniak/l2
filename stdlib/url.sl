@@ -158,6 +158,7 @@ word url_parse
         end
     end
 end
+must-use
 
 #query_get [*, query_addr, query_len, key_addr | key_len] -> [*, addr, len | found]
 # The value of the first key=value pair with the key in a query string

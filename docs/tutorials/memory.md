@@ -378,7 +378,7 @@ end
 word main
   1048576 alloc spare!
   &give-back oom_handler!
-  1 50 shl alloc drop          # fails, calls give-back, fails again
+  1 50 shl alloc ignore        # fails, calls give-back, fails again
   "not reached" puts
   0
 end

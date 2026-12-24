@@ -27,7 +27,9 @@
 # tests/optimizer with an .expected file, built at -O3 (with
 # L2_IR_VERIFY=1); each must still print what it expects, and the pass is
 # covered when some program's code then differs from its code with every
-# pass on.  L2_MUTATION_IR_PASSES names the passes to try (between
+# pass on.  ir_profile_use.sl is built with the profile of a longer run of
+# its -O3 --profile build (--profile-use), which some passes go by.
+# L2_MUTATION_IR_PASSES names the passes to try (between
 # commas); the passes are split between four tests, which run at once.
 
 import ./support.sl
@@ -448,10 +450,33 @@ word ir-programs
     __mut_ir_found @ strlist_sort
 end
 
+# The program built with a profile of itself.
+const PROFILED "ir_profile_use"
+
+#profile-path [* | shard] -> [*, path | path_len]
+# The shard's profile of it.
+word profile-path "profile." rot int>s str_cat "/l2prof.out" str_cat scratch-path end
+
+#ir-train [* | shard] -> [*]
+# PROFILED built with -O3 --profile and run with an argument (it runs
+# longer): the shard's profile.
+word ir-train
+    profile-path path_dir
+    let dir dirn in
+        dir dirn mkdir_p ignore
+        l2s "tests/optimizer/" PROFILED str_cat ".sl" str_cat root-path cmd_arg
+        "-O3" cmd_arg "--profile" cmd_arg "--no-cache" cmd_arg "-o" cmd_arg dir dirn "/exe" str_cat cmd_arg
+        "--temp-dir" cmd_arg dir dirn cmd_arg "L2_IR_OFF" cmd_unset_env run
+        code 0 != if "the --profile build failed:\n" out+err str_cat fail-test end
+        dir dirn "/exe" str_cat cmd_new "x" cmd_arg dir dirn cmd_cwd 60000 cmd_timeout run
+        code 0 assert=
+    end
+end
+
 #ir-build [*, source, source_len, pass, pass_len | key] -> [*, asm, asm_len, out, out_len | ok]
 # The program built at -O3 by the compiler under test (L2_IR_VERIFY=1,
 # the pass turned off: L2_IR_OFF=PASS; none for ""), in a directory of the
-# scratch directory named by the key, and run: its assembly and what it
+# scratch directory named by the key (a hundred and the shard), and run: its assembly and what it
 # printed; ok 0 when it does not build.
 word ir-build
     let s sn p pn key in
@@ -461,6 +486,7 @@ word ir-build
             "--temp-dir" cmd_arg dir dirn cmd_arg
             "L2_IR_OFF" cmd_unset_env "L2_IR_VERIFY" "1" cmd_env
             pn if "L2_IR_OFF" p pn cmd_env end
+            s sn path_stem PROFILED streq if "--profile-layout" cmd_arg "--profile-use" cmd_arg key 100 % profile-path cmd_arg end
             run
             code 0 != if "" "build failed:\n" out+err str_cat 0 ret end
             dir dirn "/" str_cat s sn path_stem str_cat ".asm" str_cat file_read not if 2drop "" end
@@ -475,6 +501,7 @@ end
 test-each "every SSA pass is covered and keeps the programs' output" ( 0 ) ( 1 ) ( 2 ) ( 3 )
     ir-pass-names ir-programs strlist_new strlist_new
     with shard passes progs base bad in
+        shard @ ir-train
         progs @ strlist_len upto
             progs @ swap strlist_get "" shard @ 100 + ir-build drop 2drop
             base @ -rot strlist_push base swap !

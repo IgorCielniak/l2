@@ -63,23 +63,18 @@ __hash_emit_data
 
 #fnv1a64_update [*, hash, addr | len] -> [* | hash]
 # Feeds len more bytes into an FNV-1a hash (start from FNV1A64_INIT).
-:asm fnv1a64_update {
-    mov rcx, [r12]         ; len
-    mov rsi, [r12 + 8]     ; addr
-    mov rax, [r12 + 16]    ; hash
+:asm fnv1a64_update [*, hash:rax, addr:rsi | len:rcx] -> [* | hash2:rax] {
     mov rdx, 0x100000001b3 ; the FNV prime
     test rcx, rcx
     jz .done
 .loop:
-    movzx ebx, byte [rsi]
-    xor rax, rbx
+    movzx edi, byte [rsi]
+    xor rax, rdi
     imul rax, rdx
     inc rsi
     dec rcx
     jnz .loop
 .done:
-    add r12, 16
-    mov [r12], rax
 }
 ;
 
@@ -94,7 +89,7 @@ end
 #crc32_update [*, crc, addr | len] -> [* | crc]
 # Feeds len more bytes into a CRC-32 (IEEE 802.3, as zlib's crc32): start
 # from 0, and the result of each call goes into the next.
-:asm crc32_update {
+:asm crc32_update [*, crc:r9, addr:rsi | len:r8] -> [* | crc2:rax] {
     lea rdi, [rel l2_crc32_table]
     mov eax, [rdi + 4]     ; entry 1 is nonzero once the table is built
     test eax, eax
@@ -117,9 +112,8 @@ end
     dec ecx
     jns .build
 .ready:
-    mov rcx, [r12]         ; len
-    mov rsi, [r12 + 8]     ; addr
-    mov eax, [r12 + 16]    ; crc
+    mov rcx, r8
+    mov eax, r9d
     not eax
     test rcx, rcx
     jz .done
@@ -133,8 +127,6 @@ end
     jnz .loop
 .done:
     not eax
-    add r12, 16
-    mov [r12], rax
 }
 ;
 
@@ -149,12 +141,8 @@ end
 #siphash24 [*, k0, k1, addr | len] -> [* | hash]
 # SipHash-2-4 of len bytes with the 128-bit key k0 k1 (k0 holds key bytes
 # 0..7 little-endian, k1 bytes 8..15).
-:asm siphash24 {
+:asm siphash24 [*, k0:r8, k1:r9, addr:rsi | len:rdi] -> [* | hash:rax] {
     push r14
-    mov rdi, [r12]         ; len
-    mov rsi, [r12 + 8]     ; addr
-    mov r9, [r12 + 16]     ; k1
-    mov r8, [r12 + 24]     ; k0
     mov r11, r9
     mov r10, r8
     mov rax, 0x736f6d6570736575
@@ -225,8 +213,6 @@ end
     xor rax, r9
     xor rax, r10
     xor rax, r11
-    add r12, 24
-    mov [r12], rax
     pop r14
 }
 ;
@@ -705,10 +691,7 @@ word adler32 1 -rot adler32_update end
 # Feeds len more bytes into a CRC-32C (Castagnoli, the iSCSI and ext4
 # checksum; the SSE4.2 crc32 instruction): start from 0, and the result of
 # each call goes into the next.
-:asm crc32c_update {
-    mov rcx, [r12]         ; len
-    mov rsi, [r12 + 8]     ; addr
-    mov eax, [r12 + 16]    ; crc
+:asm crc32c_update [*, crc:rax, addr:rsi | len:rcx] -> [* | crc2:rax] {
     not eax
 .words:
     cmp rcx, 8
@@ -726,8 +709,6 @@ word adler32 1 -rot adler32_update end
     jmp .bytes
 .done:
     not eax
-    add r12, 16
-    mov [r12], rax
 }
 ;
 

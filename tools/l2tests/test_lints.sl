@@ -96,7 +96,6 @@ test "each lint reports"
         sl "warning-self-recursion" count-of 1 assert=
         sl "warning-unreachable" count-of 3 assert=
         sl "warning-idiom" count-of 5 assert=
-        sl "warning-typed-effects" count-of 1 assert=
         sl "warning-exit-code" count-of 2 assert=
         sl "warning-main-effect" count-of 1 assert=
         sl "warning-unused" count-of 1 assert=
@@ -167,7 +166,6 @@ test "lints across files"
         sl "'other_word' is never used" count-of 0 assert>
         sl "'helper_used' is never used" count-of 0 assert=
         sl "nothing that the import of 'other.sl' defines is used in this file" count-of 0 assert>
-        sl "'puts' takes cstr on top, but a string literal leaves str" count-of 0 assert>
         0
         sl strlist_len for
             sl sl strlist_len r@ - strlist_get "import of" contains? if 1 + end
@@ -422,13 +420,6 @@ test "lints in a macro's text"
     err "mc.sl:4:8\n" assert-contains
 end
 
-test "-W typed-effects in a compile-only body"
-    "cs.sl" "import stdlib.sl\nextern char* strcpy(char* dst, const char* src)\n#fill [*] -> [* | c]\nword fill\n    64 alloc\n    with p in\n        p @ \"seven\" strcpy drop\n        p @ c@\n        p @ 64 free\n    end\nend\ncompile-only\nword main 0 end\n"
-    "--check -W typed-effects" check-scratch
-    err "'strcpy' takes cstr on top, but a string literal leaves str" assert-contains
-    err "cs.sl:7:21\n" assert-contains
-end
-
 # (ü: two bytes, one character)
 test "a bad escape's length counts characters"
     "esc.sl" "import stdlib.sl\nword main \"\\q ü\" drop 0 end\n"
@@ -493,11 +484,23 @@ test "a build with --diagnostics-format sarif"
     end
 end
 
-test "must-use: off by default, an error under --check, -W no-must-use"
+test "must-use: on by default, an error under --check, -W no-must-use"
     "mu.sl" "import stdlib.sl\nword main open_pipe close drop close ignore 0 end\n" write-scratch 2drop
     scratch "mu.sl --no-cache -o mu" lint-in
     code 0 assert=
+    err "warning[warning-must-use]: the result of 'close' is dropped: handle it, or drop it with `ignore`" assert-contains
+    scratch "mu.sl --no-cache -o mu -W no-must-use" lint-in
+    code 0 assert=
     err "must-use" assert-not-contains
+    scratch "mu.sl --no-cache -o mu -W no-all" lint-in
+    code 0 assert=
+    err "must-use" assert-not-contains
+    "ma.sl" "import stdlib.sl\nimport threads.sl\nimport strbuf.sl\nword main 64 alloc drop 8 strbuf_new drop mutex_new drop 0 end\n" write-scratch 2drop
+    scratch "ma.sl --no-cache -o ma" lint-in
+    code 0 assert=
+    err "the result of 'alloc'" assert-contains
+    err "the result of 'strbuf_new'" assert-contains
+    err "the result of 'mutex_new'" assert-contains
     scratch "mu.sl --check" lint-in
     code 1 assert=
     err "error[warning-must-use]: the result of 'close' is dropped: handle it, or drop it with `ignore`" assert-contains

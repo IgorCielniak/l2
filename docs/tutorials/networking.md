@@ -37,18 +37,26 @@ import process.sl
 import bufio.sl
 import str.sl
 
+#ask [*, fd, reader, line | len] -> [*]
+# Sends a line and prints the answer.
+word ask
+  let fd reader line:str in
+    fd line sock_send_all ignore
+    reader br_line if "client: " write_buf puts else 2drop end
+  end
+end
+
 #client [* | port] -> [*]
-# Sends two lines and prints the two answers.
+# Sends two lines, each after the answer to the one before.
 word client
   INADDR_LOOPBACK swap tcp_connect
   let fd in
     fd 0 < if "cannot connect" die end
-    fd "hello\nhow are you\n" sock_send_all ignore
-    fd SHUT_WR sock_shutdown ignore          # nothing more to say
     fd 4096 br_new
     let reader in
-      while reader br_line do "client: " write_buf puts end
-      2drop
+      fd reader "hello\n" ask
+      fd reader "how are you\n" ask
+      fd SHUT_WR sock_shutdown ignore        # nothing more to say
       reader br_free
     end
     fd sock_close
@@ -86,7 +94,7 @@ word main
     let pid in
       pid 0 == if server sock_local_port client 0 exit end
       server serve-one
-      pid wait_code drop
+      pid wait_code ignore
     end
     server sock_close
   end
@@ -96,8 +104,8 @@ end
 
 ```output
 server: hello
-server: how are you
 client: HELLO
+server: how are you
 client: HOW ARE YOU
 ```
 
@@ -368,7 +376,7 @@ word main
         buf n "server got: %s\n" printf
         n "%d" sprintf let text:str in fd text sa sock_sendto ignore text str_free end
       end
-      pid wait_code drop
+      pid wait_code ignore
     end
   end
   0

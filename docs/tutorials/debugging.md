@@ -116,9 +116,10 @@ code (`warning-stack-effect`, `warning-stack-check`, `warning-extern-type-check`
 ### Results that must be used
 
 The stdlib's I/O, file, network and process words that return a negative errno on
-failure (`close`, `open_file`, `sock_send`, `kill`, ...) are marked `must-use`.
-`-W must-use` (and `-W all`) warns where such a result is dropped right after the
-call, and `--check` (what lev and the language server run) makes that an error.
+failure (`close`, `open_file`, `sock_send`, `kill`, ...) are marked `must-use`, and so
+are those that allocate what they return (`alloc`, `halloc`, `strbuf_new`, ...). The
+compiler warns where such a result is dropped right after the call (`-W no-must-use`
+turns that off), and `--check` (what lev and the language server run) makes it an error.
 Handle the result, or drop it with `ignore`, which is `drop` saying so:
 
 ```l2
@@ -886,8 +887,40 @@ toward the words that move many values; use it to find lines, and a plain
 
 `./l2 prof FILE.sl` builds with `--profile`, runs, and prints the report in one
 step. `l2prof --hot FILE` writes the words above a share of the samples, and
-`--hot-words FILE` inlines those at their calls in the next build (profile-guided
-inlining). `perf record --call-graph dwarf ./prog` works on `--profile`,
+`--hot-words FILE` inlines those at their calls in the next build.
+
+An `-O3` build can be steered by the profile itself:
+
+```bash
+selfhost/l2s prog.sl -O3 --profile -o prog && ./prog        # writes l2prof.out
+selfhost/l2s prog.sl -O3 --profile-use l2prof.out -o prog
+```
+
+Words of up to 160 operations (64 without a profile) are inlined at calls the program
+was found in, when 1% of its samples are in the word too; loops of one block that count by 1 and have
+1% of the samples are unrolled (not one that divides and is all in registers), 2 or 4 rounds at a time. Train on input like what the program is for, for a
+second or more. A line is known by its file's name and its text, so the profile stays
+good for the lines not changed since; lines it does not know are compiled as without it.
+`L2_IR_OFF=ir_inline_hot` and `ir_unroll_hot` (a comma between) turn off a part, to see
+what it brings.
+
+`--profile-layout` adds a third part: in the words with samples, the code never seen
+running goes after the rest. It is off by default because it gains nothing on average
+once the other two are on, and can lose. Run times against plain `-O3`, without and
+with it:
+
+| Program | `--profile-use` | and `--profile-layout` |
+|---|---|---|
+| wordfreq | -19% | -8 to -10% |
+| json | -13% | -12% |
+| sort | -32% | -34% |
+| strbuild | -31% | -23 to -31% |
+| hashmap | -4% | -6% |
+| sieve, arith, minigrep | the same | the same |
+
+Alone, without the other two, it made wordfreq 13% faster and bf 14% slower.
+
+`perf record --call-graph dwarf ./prog` works on `--profile`,
 `--crash-handler` and `--debug` builds, which carry the frame information perf
 unwinds with.
 
@@ -898,7 +931,7 @@ unwinds with.
 | `--fast-build` | nothing: the fastest compile, no optimization, no stack-effect checks |
 | `-O0` | no optimization, but small `:asm` words are inlined and the checks run |
 | `-O1` (default) | constant folding, peephole rules, short constant loops unrolled, the stack cache, small words inlined |
-| `-O2` | as `-O1`, with larger words inlined |
+| `-O2` | as `-O1`, with larger words inlined, and copies of words for the quotations they are called with |
 | `-O3` | as `-O2`, with each word compiled through an SSA form: values in registers across the whole word, and words called with their arguments in registers |
 
 `l2 build --release` and `l2 run --release` build with `-O3`. A program that
@@ -1050,6 +1083,21 @@ The `with` locals and the loads and stores of their cells are gone: `a` and `b` 
 `v0` and `v1`, in the argument registers. `./l2 asm FILE` (with `--release` for
 `-O3`) prints the program's assembly with each word's source lines as comments,
 to read what any level made of a word.
+
+In a larger program, `--o3-fallbacks` lists only the words `-O3` left as `-O2`'s code,
+where each is defined and why, and counts them:
+
+```bash
+selfhost/l2s ir.sl -O3 --o3-fallbacks -o ir
+```
+
+```text
+ir.sl:12: 'raw-write' is compiled as at -O2: a syscall whose number or count is not known
+[info] -O3: 1 of 3 words compiled as at -O2
+```
+
+The list goes to stderr; the count takes in the library words the program uses.
+Without the option `-O3` says nothing about them.
 
 ### Comparing builds
 

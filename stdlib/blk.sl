@@ -52,12 +52,14 @@ word blk_alloc
     end
     nip
 end noinline
+must-use
 
 #blk_alloc0 [* | size] -> [* | ptr]
 # A block of size bytes, zeroed.
 word blk_alloc0
     dup blk_alloc dup rot memzero
 end
+must-use
 
 #blk_free [*, ptr | size] -> [*]
 # Frees a block from blk_alloc, blk_alloc0 or blk_realloc, given its size.
@@ -76,12 +78,14 @@ word blk_realloc
         p @ old @ blk_free
     end
 end
+must-use
 elsedef
 #blk_alloc [* | size] -> [* | ptr]
 # A block of size bytes, its contents undefined (zeroed when it is a mapping).
 word blk_alloc
     dup blk_big? if map_alloc else halloc end
 end
+must-use
 
 #blk_alloc0 [* | size] -> [* | ptr]
 # A block of size bytes, zeroed.
@@ -89,6 +93,7 @@ word blk_alloc0
     dup blk_big? if map_alloc ret end
     dup halloc dup rot memzero
 end
+must-use
 
 #blk_free [*, ptr | size] -> [*]
 # Frees a block from blk_alloc, blk_alloc0 or blk_realloc, given its size.
@@ -112,6 +117,7 @@ word blk_realloc
         p @ old @ blk_free
     end
 end
+must-use
 endif
 
 #allocator_new [*, alloc_q, free_q | realloc_q] -> [* | A]
@@ -126,6 +132,7 @@ word allocator_new
         h @
     end
 end
+must-use
 
 #allocator_free [* | A] -> [*]
 # Frees the record and the quotations in it (a static quotation: nothing).
@@ -170,3 +177,4 @@ word a_realloc
         end
     end
 end
+must-use

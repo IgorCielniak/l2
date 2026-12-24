@@ -13,7 +13,7 @@ end
 
 word t_mini_halloc_simple
     10 halloc
-    drop
+    ignore
     hshutdown
 end
 

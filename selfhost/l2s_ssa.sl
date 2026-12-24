@@ -16,100 +16,31 @@
 # by the million) hold their ints in 4 bytes and their bools in 1, read
 # and written by ci32@, cu32@ and ci32!.
 
-inline :asm cstk { lea rax, [rel l2s_vars + 0x3400]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the struct and array locals' stack (its top)
-inline :asm cglob { lea rax, [rel l2s_vars + 0x3408]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the translated code's globals
-inline :asm tx-stk { lea rax, [rel l2s_vars + 0x3410]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the texts being formatted (24 bytes each:
-inline :asm tx-n { lea rax, [rel l2s_vars + 0x3418]
-    sub r12, 8
-    mov [r12], rax
-} ;       # address, length, room), how many
-inline :asm ssa-ctx { lea rax, [rel l2s_vars + 0x3420]
-    sub r12, 8
-    mov [r12], rax
-} ;    # l2c's EmitContext, the Dictionary, the
-inline :asm ssa-dict { lea rax, [rel l2s_vars + 0x3428]
-    sub r12, 8
-    mov [r12], rax
-} ;   # Parser (the definitions), the builder
-inline :asm ssa-parser { lea rax, [rel l2s_vars + 0x3430]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ssa-builder { lea rax, [rel l2s_vars + 0x3438]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ssa-bad { lea rax, [rel l2s_vars + 0x3440]
-    sub r12, 8
-    mov [r12], rax
-} ;    # a word the form cannot take was met: the
+inline :asm cstk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3400] } ;       # the struct and array locals' stack (its top)
+inline :asm cglob [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3408] } ;      # the translated code's globals
+inline :asm tx-stk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3410] } ;     # the texts being formatted (24 bytes each:
+inline :asm tx-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3418] } ;       # address, length, room), how many
+inline :asm ssa-ctx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3420] } ;    # l2c's EmitContext, the Dictionary, the
+inline :asm ssa-dict [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3428] } ;   # Parser (the definitions), the builder
+inline :asm ssa-parser [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3430] } ;
+inline :asm ssa-builder [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3438] } ;
+inline :asm ssa-bad [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3440] } ;    # a word the form cannot take was met: the
                                         # definition's code is l2s's own
-inline :asm ssa-strs { lea rax, [rel l2s_vars + 0x3448]
-    sub r12, 8
-    mov [r12], rax
-} ;   # each string literal's label (C string), by
+inline :asm ssa-strs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3448] } ;   # each string literal's label (C string), by
                                         # its number; the room
-inline :asm ssa-scap { lea rax, [rel l2s_vars + 0x3458]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm opt-o3 { lea rax, [rel l2s_vars + 0x3460]
-    sub r12, 8
-    mov [r12], rax
-} ;     # -O3: the SSA form
-inline :asm ssa-ready { lea rax, [rel l2s_vars + 0x3468]
-    sub r12, 8
-    mov [r12], rax
-} ;  # its structures made
-inline :asm ssa-alias { lea rax, [rel l2s_vars + 0x3470]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the definition's merged labels: pairs of label and the one it is
-inline :asm ssa-nalias { lea rax, [rel l2s_vars + 0x3488]
-    sub r12, 8
-    mov [r12], rax
-} ; # their count
-inline :asm ssa-ext { lea rax, [rel l2s_vars + 0x3490]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the C calls l2s wrote as text: where in the code, the
-inline :asm ssa-next { lea rax, [rel l2s_vars + 0x3498]
-    sub r12, 8
-    mov [r12], rax
-} ;   # function, the count a variadic one took, its text and
-inline :asm ssa-extcap { lea rax, [rel l2s_vars + 0x34a0]
-    sub r12, 8
-    mov [r12], rax
-} ; # whether its result is pushed (48 bytes each), how many, the room
-inline :asm ca-bins { lea rax, [rel l2s_vars + 0x34a8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the C world's heap: its free blocks by size class,
-inline :asm ca-cur { lea rax, [rel l2s_vars + 0x4590]
-    sub r12, 8
-    mov [r12], rax
-} ;     # where the next block is carved from the chunk, the
-inline :asm ca-end { lea rax, [rel l2s_vars + 0x4598]
-    sub r12, 8
-    mov [r12], rax
-} ;     # chunk's end
-inline :asm opt-irrep { lea rax, [rel l2s_vars + 0x3478]
-    sub r12, 8
-    mov [r12], rax
-} ;  # --ir-report: each definition's fate on stderr
-inline :asm opt-irdump { lea rax, [rel l2s_vars + 0x3480]
-    sub r12, 8
-    mov [r12], rax
-} ; # --dump-ir: the form of each on stderr
+inline :asm ssa-scap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3458] } ;
+inline :asm opt-o3 [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3460] } ;     # -O3: the SSA form
+inline :asm ssa-ready [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3468] } ;  # its structures made
+inline :asm ssa-alias [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3470] } ;  # the definition's merged labels: pairs of label and the one it is
+inline :asm ssa-nalias [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3488] } ; # their count
+inline :asm ssa-ext [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3490] } ;    # the C calls l2s wrote as text: where in the code, the
+inline :asm ssa-next [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3498] } ;   # function, the count a variadic one took, its text and
+inline :asm ssa-extcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x34a0] } ; # whether its result is pushed (48 bytes each), how many, the room
+inline :asm ca-bins [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x34a8] } ;    # the C world's heap: its free blocks by size class,
+inline :asm ca-cur [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4590] } ;     # where the next block is carved from the chunk, the
+inline :asm ca-end [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4598] } ;     # chunk's end
+inline :asm opt-irrep [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3478] } ;  # --ir-report: each definition's fate on stderr
+inline :asm opt-irdump [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3480] } ; # --dump-ir: the form of each on stderr
 
 # ---- The C model's own operations ------------------------------------------
 
@@ -120,18 +51,10 @@ inline word zx32 32 shl 32 shr end
 # (a 32-bit int field of a struct laid out as C does: -O3 makes each a
 # movsxd, mov or 32-bit store in place)
 #ci32@ [* | addr] -> [* | n]
-:asm ci32@ {
-    mov rax, [r12]
-    movsxd rax, dword [rax]
-    mov [r12], rax
-}
+:asm ci32@ [* | addr:rax] -> [* | n:rax] { movsxd rax, dword [rax] }
 ;
 #cu32@ [* | addr] -> [* | n]
-:asm cu32@ {
-    mov rax, [r12]
-    mov eax, dword [rax]
-    mov [r12], rax
-}
+:asm cu32@ [* | addr:rax] -> [* | n:rax] { mov eax, dword [rax] }
 ;
 #ci32! [*, addr | n] -> [*]
 :asm ci32! {
@@ -169,12 +92,10 @@ end
 
 #ca-log2up [* | n] -> [* | k]
 # The least k with 2^k >= n (n > 1).
-inline :asm ca-log2up {
-    mov rax, [r12]
+inline :asm ca-log2up [* | n:rax] -> [* | k:rax] {
     dec rax
     bsr rax, rax
     inc rax
-    mov [r12], rax
 } ;
 
 #ca-carve [* | n] -> [* | p]
@@ -1235,35 +1156,14 @@ end
 # body, the cell dropped first: the drop's text skipped too) and from the
 # label of the next clause's tests.
 
-inline :asm ssa-mstk { lea rax, [rel l2s_vars + 0x1db8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the records of the matches open (64 at most)
-inline :asm ssa-mn { lea rax, [rel l2s_vars + 0x1dc0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # how many
-inline :asm ssa-mskip { lea rax, [rel l2s_vars + 0x1dc8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the innermost's tests are skipped
-inline :asm ssa-mdrop { lea rax, [rel l2s_vars + 0x1dd0]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the bytes the drop of a clause's cell takes (the text next starts with it)
+inline :asm ssa-mstk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1db8] } ;    # the records of the matches open (64 at most)
+inline :asm ssa-mn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1dc0] } ;      # how many
+inline :asm ssa-mskip [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1dc8] } ;   # the innermost's tests are skipped
+inline :asm ssa-mdrop [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1dd0] } ;   # the bytes the drop of a clause's cell takes (the text next starts with it)
 
-inline :asm ssa-mguard { lea rax, [rel l2s_vars + 0x1dd8]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the clause (its record's) whose guard is read
-inline :asm ssa-mgcopy { lea rax, [rel l2s_vars + 0x1de0]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the ops of the copy of the cell before it left (a text and a push for each cell)
-inline :asm ssa-mgstart { lea rax, [rel l2s_vars + 0x1de8]
-    sub r12, 8
-    mov [r12], rax
-} ; # where its ops start in the definition's body
+inline :asm ssa-mguard [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1dd8] } ;  # the clause (its record's) whose guard is read
+inline :asm ssa-mgcopy [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1de0] } ;  # the ops of the copy of the cell before it left (a text and a push for each cell)
+inline :asm ssa-mgstart [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1de8] } ; # where its ops start in the definition's body
 
 #ssa-mtop [*] -> [* | rec]
 # The innermost match's record.
@@ -1761,6 +1661,192 @@ word ssa-cov-flush
     end
 end
 
+# ---- the lines of -O3 --profile's builds, and --profile-use ---------------
+#
+# An -O3 --profile build's code has the key of its source line before it
+# (";@ KEY", see ssa-annot-text), which frame-table makes the table
+# __l2_prof_lines: where each line's code starts.  The program writes it
+# into l2prof.out before the samples, so --profile-use FILE reads there how
+# often each line ran, whatever became of the program since.  A line's key
+# is a hash of its file's name, its text and how many lines above it have
+# the same text: lines added or taken out elsewhere leave it as it is.
+
+#line-keys-make [* | file] -> [* | keys]
+# The key of each line of the file, by its number (the first 1; 0: how many).
+word line-keys-make
+    dup @ dup c-strlen
+    with f nm nn in
+        # (the name without its directories)
+        nn @ while dup 0 > if dup 1 - nm @ + c@ '/' != else 0 end do 1 - end
+        0xcbf29ce484222325 nm @ 2 pick + nn @ 3 pick - fnv-bytes nip
+        f @ 40 + @ f @ 32 + @ 1
+        with h0 p e n in
+            p @ while dup e @ < do dup c@ '\n' == if n n @ 1 + ! end 1 + end drop
+            16 while dup n @ 2 * < do 2 * end
+            n @ 1 + 8 * c-zalloc over 16 * c-zalloc 1
+            with cap keys tab ln in
+                keys @ n @ !
+                while ln @ n @ <= do
+                    p @ while dup e @ < if dup c@ '\n' != else 0 end do 1 + end
+                    with q in
+                        h0 @ p @ q @ trim-span over - fnv-bytes
+                        with h in
+                            h @ dup 29 shr bxor cap @ 1 - band
+                            while dup 16 * tab @ + dup 8 + @ 0 != swap @ h @ != and do 1 + cap @ 1 - band end
+                            16 * tab @ + dup h @ !
+                            8 + dup @ 1 + tuck !
+                            h @ swap 0x9e3779b97f4a7c15 * bxor
+                            dup 32 shr bxor 0xd6e8feb86659fd93 * dup 32 shr bxor
+                            0x3fffffffffffffff band 1 bor
+                            keys @ ln @ 8 * + swap !
+                        end
+                        p q @ 1 + !
+                    end
+                    ln ln @ 1 + !
+                end
+                tab @ ca-free
+                keys @
+            end
+        end
+    end
+end
+
+#place-key [* | place] -> [* | key]
+# The key of the place's line (0: none).
+word place-key
+    dup 7 band dup 1 == swap 4 == or if drop 0 ret end
+    dup 47 shr swap 1 47 shl 1 - band -8 band
+    with ln f in
+        f @ 0 == ln @ 0 == or if 0 ret end
+        # (the files' keys: a list of file and keys, the last one read first)
+        g_ir_pk @
+        while dup if dup 8 + @ f @ != else 0 end do @ end
+        dup 0 == if
+            drop 24 c-zalloc
+            dup g_ir_pk @ ! dup 8 + f @ ! dup 16 + f @ line-keys-make !
+            g_ir_pk over !
+        end
+        16 + @
+        dup @ ln @ < if drop 0 ret end
+        ln @ 8 * + @
+    end
+end
+
+#pgo-header? [*, a | n] -> [* | flag]
+# The bytes are a profile with its program's lines.
+word pgo-header?
+    with a n in
+        n @ 32 < if 0 ret end
+        a @ @ 0x0300464f5250324c != if 0 ret end
+        a @ 24 + @ dup 0 > swap 16 * 32 + n @ <= and
+    end
+end
+
+#pgo-row [* | addr] -> [* | key]
+# The line whose code the address is in (0: none).
+word pgo-row
+    opt-pgo @ @ dup 24 + @ swap 32 +
+    with x n p in
+        0 n @
+        with lo hi in
+            while lo @ hi @ < do
+                lo @ hi @ + 2 /
+                dup 16 * p @ + @ x @ <= if 1 + lo swap ! else hi swap ! end
+            end
+            lo @ if lo @ 1 - 16 * p @ + 8 + @ else 0 end
+        end
+    end
+end
+
+#pgo-slot [* | key] -> [* | rec]
+# The key's record: the key, the samples in its code, those in it or in a
+# word called from it, the last sample counted there.
+word pgo-slot
+    with key in
+        key @ g_ir_pgo_cap @ 1 - band
+        while dup 32 * g_ir_pgo @ + @ dup 0 != swap key @ != and do 1 + g_ir_pgo_cap @ 1 - band end
+        32 * g_ir_pgo @ +
+    end
+end
+
+#pgo-load [*] -> [*]
+# The samples counted by line (once).
+word pgo-load
+    g_ir_pgo @ if ret end
+    opt-pgo @ dup @ swap 8 + @
+    with a n in
+        16 while dup a @ 24 + @ 2 * < do 2 * end
+        g_ir_pgo_cap over ! 32 * c-zalloc g_ir_pgo swap !
+        # (every line with code has a record)
+        a @ 24 + @ for
+            r@ 16 * a @ 24 + + @ dup if dup pgo-slot swap ! else drop end
+        end
+        a @ 24 + @ 2 * 4 + n @ 8 /
+        with i cells in
+            while i @ cells @ < do
+                a @ i @ 8 * + @ 0xffffffff band 0
+                with m k in
+                    m @ 0 == i @ 1 + m @ + cells @ > or if ret end
+                    g_ir_pgo_n dup @ 1 + !
+                    while k @ m @ < do
+                        # (a return address: the call before it)
+                        a @ i @ 1 + k @ + 8 * + @ k @ 0 != - pgo-row
+                        dup if
+                            pgo-slot
+                            with r in
+                                k @ 0 == if r @ 8 + dup @ 1 + ! end
+                                r @ 24 + @ g_ir_pgo_n @ != if
+                                    r @ 16 + dup @ 1 + ! r @ 24 + g_ir_pgo_n @ !
+                                end
+                            end
+                        else drop end
+                        k k @ 1 + !
+                    end
+                    i i @ 1 + m @ + !
+                end
+            end
+        end
+    end
+end
+
+#pgo-count [*, place | cell] -> [* | n]
+# The samples in the line's own code (cell 8) or in it or a word called from
+# it (16); -1: the profile's program had no code of the line.
+word pgo-count
+    pgo-load
+    swap place-key dup 0 == if 2drop -1 ret end
+    pgo-slot dup @ 0 == if 2drop -1 else + @ end
+end
+
+#pgo-def-share [* | def] -> [* | n]
+# The samples in the definition's lines (each once), kept in it.
+word pgo-def-share
+    with d in
+        d @ Definition.l2s_share + @ dup if 1 - ret end drop
+        d @ Definition.body + dup @ swap 8 + @ 0 0 0
+        with p n i last sum in
+            while i @ n @ < do
+                p @ i @ Op.size * + Op.loc + @
+                with pl in
+                    pl @ last @ != if
+                        last pl @ !
+                        # (a line met before is left out: its record marked
+                        # with the definition)
+                        pl @ place-key dup if pgo-slot dup @ else 0 end
+                        if
+                            dup 24 + @ d @ != if dup 24 + d @ ! sum over 8 + @ sum @ + ! end
+                        end
+                        drop
+                    end
+                end
+                i i @ 1 + !
+            end
+            d @ Definition.l2s_share + sum @ 1 + !
+            sum @
+        end
+    end
+end
+
 # ---- --annotate-asm: the source line of the code, from the ops' places --
 
 #ssa-line-of [*, file | line] -> [*, addr | n]
@@ -1782,6 +1868,23 @@ word ssa-line-of
     end
 end
 
+#tx-path [* | file] -> [*]
+# The file's path added to the text: from the working directory when it is
+# under it.
+word tx-path
+    g_ir_cwd @ 0 == if
+        256 c-zalloc dup 256 2 79 syscall 0 > not if dup 0 c! end g_ir_cwd swap !
+    end
+    file-abs-path norm-path str-text
+    g_ir_cwd @ dup c-strlen
+    with pa pn ca cn in
+        cn @ 0 > pn @ cn @ > and if pa @ cn @ ca @ cn @ s= pa @ cn @ + c@ '/' == and else 0 end if
+            pa pa @ cn @ + 1 + ! pn pn @ cn @ - 1 - !
+        end
+        pa @ pn @ tx-append
+    end
+end
+
 #ssa-annot-text [* | place] -> [* | s]
 # The comment --annotate-asm writes for the place (as annotate-here's: the
 # path from the working directory when under it, the line, its text), a C
@@ -1791,18 +1894,15 @@ word ssa-annot-text
     dup dup 47 shr swap 1 47 shl 1 - band -8 band
     with pl ln f in
         f @ 0 == ln @ 0 == or if 0 ret end
-        g_ir_cwd @ 0 == if
-            256 c-zalloc dup 256 2 79 syscall 0 > not if dup 0 c! end g_ir_cwd swap !
+        # (--profile's: the line's key, see frame-table)
+        tx-begin
+        opt-annot @ 2 band if
+            "    ;@ " tx-append pl @ place-key tx-int
+            opt-annot @ 2 == if tx-string g_ir_last_loc pl @ -8 band ! ret end
+            '\n' tx-char
         end
-        tx-begin "    ; " tx-append
-        f @ file-abs-path norm-path str-text
-        g_ir_cwd @ dup c-strlen
-        with pa pn ca cn in
-            cn @ 0 > pn @ cn @ > and if pa @ cn @ ca @ cn @ s= pa @ cn @ + c@ '/' == and else 0 end if
-                pa pa @ cn @ + 1 + ! pn pn @ cn @ - 1 - !
-            end
-            pa @ pn @ tx-append
-        end
+        "    ; " tx-append
+        f @ tx-path
         ':' tx-char ln @ tx-int
         f @ ln @ ssa-line-of
         with la lk in
@@ -2040,7 +2140,7 @@ word ssa-def-make
             # label's after it, those of a match's skipped tests and of the
             # copy of its cell once they are past)
             cv-n @ opt-cov @ if e @ ssa-cov-plan else 0 end cv-n @ 0 0
-            opt-annot @ if e @ rc-dl-slot @ else 0 end 0 0
+            opt-annot @ opt-pgo @ or if e @ rc-dl-slot @ else 0 end 0 0
             with c0 ct c1 cd i pl sn pi in
                 while i @ n @ < if d @ Definition.l2s_refused + @ not else 0 end do
                     # (--annotate-asm: the ops made for the last op its place)
@@ -2112,10 +2212,11 @@ end
 #ssa-decl-reg [* | reg] -> [* | r]
 # A declared operand's general register (x86's number) as the form numbers
 # its registers (ir_regs: rbx rcx rsi rdi r8 r9 r10 r14 rax rdx; -1: one it
-# does not allocate).
+# does not allocate, or rbx or r14, which a register body keeps for its
+# caller).
 word ssa-decl-reg
     dup 0 < over 15 > or if drop -1 ret end
-    "8190--23456---7-" drop + c@
+    "819---23456-----" drop + c@
     dup '-' == if drop -1 else '0' - end
 end
 
@@ -2371,10 +2472,7 @@ word c-dictionary_lookup
     end
 end
 
-inline :asm ssa-labmap { lea rax, [rel l2s_vars + 0x1e00]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the words' labels made (by name), as l2c's label_cache
+inline :asm ssa-labmap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e00] } ;   # the words' labels made (by name), as l2c's label_cache
 
 #c-emit_word_label [*, ctx | name] -> [* | label]
 # l2c's emit_word_label (w_ and the name mangled as
@@ -2575,10 +2673,7 @@ end
 # A line of the output.
 word ssa-say dup c-strlen type nl end
 
-inline :asm c-ready { lea rax, [rel l2s_vars + 0x38b0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the C world made
+inline :asm c-ready [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x38b0] } ;    # the C world made
 
 #c-world [*] -> [*]
 # The translated code's memory: its stack of struct and array locals, its
@@ -2611,8 +2706,8 @@ word ssa-setup
     emit_no_string_dedup opt-nodedup @ !
     emit_ct_run_main ct-main? !
     g_ir_enabled 1 !
-    g_ir_report opt-irrep @ !
-    g_ir_annot opt-annot @ !
+    g_ir_report opt-irrep @ 1 band !
+    g_ir_annot opt-annot @ if 1 else opt-pgo @ if 2 else 0 end end !
     # (--check-dstack: a word's cells on the data stack when it is called,
     # for its check)
     g_ir_noreg opt-ds @ !
@@ -2714,9 +2809,48 @@ word ssa-reg-stub
 end
 
 #ssa-emit [* | entry] -> [* | flag]
+# ssa-form, and with --o3-fallbacks a line of a word the form does not
+# take: where it is defined and why.
+word ssa-emit
+    opt-irrep @ 2 band 0 == if ssa-form ret end
+    ssa-setup
+    g_ir_why 0 !
+    dup ssa-form g_ir_why @
+    with e done why in
+        done @ why @ or if g_ir_ntried dup @ 1 + ! end
+        why @ if
+            g_ir_nleft dup @ 1 + !
+            tx-begin
+            e @ def-place drop
+            with f ln in f @ if f @ tx-path ':' tx-char ln @ tx-int ": " tx-append end end
+            "'" tx-append e @ @ e @ 8 + @ tx-append "' is compiled as at -O2: " tx-append
+            # (l2s's own reasons without their "l2s: ")
+            why @ dup c-strlen
+            over 5 "l2s: " s= if 5 - swap 5 + swap end
+            tx-append "\n" tx-append 2 tx-write drop
+        end
+        done @
+    end
+end
+
+#ssa-fallbacks-end [*] -> [*]
+# --o3-fallbacks' last line.
+word ssa-fallbacks-end
+    opt-irrep @ 2 band 0 == if ret end
+    tx-begin "[info] -O3: " tx-append
+    ssa-on? 0 == if "this build's options compile every word as at -O2" tx-append
+    elif c-ready @ 0 == if "no words to compile" tx-append
+    elif g_ir_nleft @ 0 == if "none of " tx-append g_ir_ntried @ tx-int " words is compiled as at -O2" tx-append
+    else
+        g_ir_nleft @ tx-int " of " tx-append g_ir_ntried @ tx-int " words compiled as at -O2" tx-append
+    end
+    "\n" tx-append 2 tx-write drop
+end
+
+#ssa-form [* | entry] -> [* | flag]
 # The definition's code written by the SSA form, and the
 # pass over it (0: nothing written, the form does not take it).
-word ssa-emit
+word ssa-form
     ssa-setup
     on @ 0 0 0
     with e o0 w d rw in
@@ -2732,7 +2866,7 @@ word ssa-emit
         end
         # (one l2s keeps: only its fate told, with --ir-report)
         d @ Definition.l2s_refused + @ if
-            g_ir_report @ if
+            opt-irrep @ if
                 ssa-ctx @ d @ ssa-builder @ ir_emit_word drop
                 ssa-builder @ ssa-flush on o0 @ !
             end
@@ -2749,7 +2883,7 @@ word ssa-emit
             ssa-ctx @ d @ ssa-builder @ ir_emit_word
             ssa-builder @ ssa-flush
         end
-        ssa-bad @ if drop 0 end
+        ssa-bad @ if drop 0 g_ir_why "code it could not write" drop ! end
         not if on o0 @ ! 0 ret end
         o0 @ ao-region
         rw @ if rw @ IrRegWord.in + @ 0 >= else 0 end if

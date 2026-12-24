@@ -65,9 +65,9 @@ word both \"b\" 9 as Both end
 #path [*] -> [* | p:Path]
 word path \"/tmp\" as Path end
 word main
-    \"abc\" as str 3 show
+    \"abc\" as Span 3 show
     3 as Fd \"hi\" fd-puts
-    \"xyz\" 4 as Fd 5
+    \"xyz\" 4 as Fd 5 as Point
     let s:Span n:Fd p:Point in
         s puts s.len puti s.ptr c@ puti n puti p puti cr
         \"q\" s! s puts 8 n! n puti cr
@@ -130,7 +130,7 @@ word main 0 end
     err "word 'a' has the comment [2 in] -> [0 out] (net -2) but its net effect is -1" assert-contains
     err "'b'" assert-not-contains
     err "word 'c' has the comment [3 in] -> [3 out] (net +0) but its net effect is -2" assert-contains
-    err "'d'" assert-not-contains
+    err "the effect of 'd' names the kind 'Nope', which is not defined" assert-contains
 end
 
 test "kinds of an imported file: as, only and private"
@@ -150,7 +150,7 @@ word pub two let p:Pt l:Loc in l puti puti p puti end end
 " write-scratch 2drop
     "as" "import ./m.sl as M
 kind Loc int
-word main 7 as Loc drop \"x\" as M.Span 5 as M.Fd M.take 6 M.pub cr 0 end
+word main 7 as Loc drop \"x\" as M.Span 5 as M.Fd M.take 6 as M.Pt M.pub cr 0 end
 " "" "5x
 216
 " runs
@@ -204,7 +204,7 @@ word told
 end compile-only
 compile-time told
 #pair [*] -> [* | p:Pair]
-word pair Color.green 3 end
+word pair Color.green as Color 3 end
 word main
     pair let p:Pair in p puti puti end
     Color.red Perm.w let c:Color p:Perm in c Color.name puts p Perm.name puts end
@@ -246,4 +246,161 @@ test "errors"
     "struct Point field x 8 end\nword m let a:Piont in a end end" "unknown kind 'Piont'; did you mean 'Point'?" fails
     err "bad.sl:3:14" assert-contains
     "kind Z (int int int)\nword m let q:Z in end end" "a local holds one or two cells; a Z takes 3" fails
+end
+
+# ---- The check ---------------------------------------------------------------
+
+#checked [*, body, body_len, args | args_len] -> [*]
+# Compiles a word w of that body, after words with kinds.
+word checked
+    let b bn a an in
+        "chk" "import float.sl
+kind Fd int
+kind Seq (ptr int)
+struct Point field x 8 field r f64 field b u8 field next ptr end
+struct Other field o i64 end
+#fd_w [*, fd:Fd | s:str] -> [* | n:int]
+word fd_w drop 2drop 1 end
+#mk [*] -> [* | p:Point]
+word mk 0 as Point end
+#point [* | p:Point] -> [*]
+word point drop end
+#other [* | o:Other] -> [*]
+word other drop end
+#num [* | n:int] -> [*]
+word num drop end
+#addr [* | a:ptr] -> [*]
+word addr drop end
+#same [*, a | b] -> [*, b | a]
+word same swap end
+#seq [* | q:Seq] -> [*]
+word seq 2drop end
+#untold [* | x] -> [* | y]
+word untold 1 + end
+word main 0 end
+word w " b bn str_cat "\nend\n" str_cat a an build
+    end
+end
+
+test-each "what fits" ( "1 \"hi\" fd_w drop" ) ( "3 let n in n \"hi\" fd_w drop end" )
+    ( "3 as Fd \"hi\" fd_w drop" ) ( "mk point 0 point mk addr" ) ( "mk Point.x@ point" )
+    ( "mk 8 + point" ) ( "mk mk - num mk mk == num mk 0 == num" ) ( "mk same swap 2drop 5 num" )
+    ( "mk if 1 drop end 3 as Fd if 1 drop end mk not num" ) ( "\"ab\" seq \"ab\" as Seq seq" )
+    ( "\"ab\" let s:str in s as Seq seq s.ptr addr s.len num end" ) ( "0 mk Point.next@ point drop" )
+    ( "0 let p in mk p! p point end" ) ( "0 with p in p mk ! p @ point end" )
+    ( "1 if mk else 0 end point" ) ( "1 2 < if 1 else mk end drop" )
+    ( "0 let i in while i 9 < do i num i 1 + i! end end" ) ( "mk 5 for dup point 8 + end addr" )
+    ( "1.5 2.5 f+ 0.0 f< num" ) ( "mk Point.r@ let r in r r f* f>s 2drop end" ) ( "5 untold point" )
+    ( "&main addr 'a' num" ) ( "\"abc\" for dup c@ num 1 + end drop" )
+    ( "mk 4 shr 7 % num mk 16 % num mk 15 band addr" )
+    ( "3 as Fd dup 3 == swap dup == 2drop" ) ( "mk as int num mk as Other other" )
+    ( "0 let p in 8 for p if p 8 + @ p! else mk p! end end end" )
+    ( "mk let a in a a! 3 let a in a num end end" ) ( "0 0 with a b in a mk ! b a ! b @ @ point end" )
+    let b bn in
+        b bn "-O0" checked
+        err "" assert-str=
+        code 0 assert=
+    end
+end
+
+#kinds-told [*] -> [* | n]
+# The kind warnings in the last compile's stderr.
+word kinds-told
+    err lines
+    let sl in
+        0
+        sl strlist_len for i in sl i strlist_get "warning[warning-kinds]" contains? if 1 + end end
+    end
+end
+
+test-each "what does not fit"
+    ( "3 let n:int in n \"hi\" fd_w drop end" "'fd_w' takes fd:Fd, but gets an int; write `as Fd` if it is one" )
+    ( "\"hi\" drop \"hi\" fd_w drop" "'fd_w' takes fd:Fd, but gets a ptr" )
+    ( "3 \"hi\" swap fd_w drop" "'fd_w' takes s:str (ptr int), but gets (int ptr)" )
+    ( "mk other" "'other' takes o:Other, but gets a Point" )
+    ( "mk num" "'num' takes n:int, but gets a Point" )
+    ( "5 addr" "'addr' takes a:ptr, but gets an int" )
+    ( "mk 1 same num drop" "'num' takes n:int, but gets a Point" )
+    ( "mk 0 pick 2drop mk dup point num" "'num' takes n:int, but gets a Point" )
+    ( "\"ab\" as Seq let q:Seq in 1 q fd_w drop end" "'fd_w' takes s:str (ptr int), but gets a Seq" )
+    ( "0 let p in mk p! p num end" "'num' takes n:int, but gets a Point" )
+    ( "0 with p in p mk ! p @ num end" "'num' takes n:int, but gets a Point" )
+    ( "5 let p:Point in p drop end" "'p' is a Point; an int is stored in it" )
+    ( "0 let p:Point in 7 p! end" "'p' is a Point; an int is stored in it" )
+    ( "\"ab\" let s:str in 5 6 s! end" "'s' is a str; an int is stored in it" )
+    ( "1 2 < if mk else mk 8 + end num" "'num' takes n:int, but gets a ptr" )
+    ( "1 2 < if 3 as Fd else 4 end addr" "'addr' takes a:ptr, but gets a Fd" )
+    ( "mk 5 for dup num end drop" "'num' takes n:int, but gets a Point" )
+    ( "0 let p in 5 for p num mk p! end end" "'num' takes n:int, but gets a Point" )
+    ( "mk mk +" "'+' has two addresses" ) ( "mk 2 *" "'*' has a Point and an int" )
+    ( "1.5 2 +" "'+' has a float and an int: convert the int with int>float" )
+    ( "1.5 5 untold +" "'+' works on integers, and one side is a float" )
+    ( "1.5 2.5 *" "'*' works on integers, and both sides are floats: use f*" )
+    ( "1.5 0.5 <" "'<' works on integers, and both sides are floats: use f<" )
+    ( "1.5 if 1 drop end" "a float is tested" ) ( "1.5 for end" "a float is tested" )
+    ( "1.5 1 and" "a float is tested" ) ( "mk 5 ==" "" ) ( "mk \"ab\" nip ==" "'==' has a Point and an int" )
+    ( "3 as Fd \"ab\" nip +" "'+' has a Fd and an int" ) ( "\"ab\" nip @" "'@' takes an address, but gets an int" )
+    ( "5 6 !" "'!' takes an address, but gets an int" ) ( "mk neg" "'neg' takes a number, but gets a Point" )
+    ( "mk Point.b@ @" "'@' takes an address, but gets a byte" )
+    ( "mk Other.o@ drop" "'Other.o@' takes p:Other, but gets a Point" )
+    ( "mk \"x\" drop Point.x! mk 5.0 Point.x!" "" ) ( "mk 5 Point.r!" "'Point.r!' takes r:float, but gets an int" )
+    let b bn m mn in
+        b bn "-O0" checked
+        code 0 assert=
+        mn if
+            err m mn assert-contains
+            kinds-told 1 assert=
+        else err "" assert-str= end
+    end
+end
+
+#told-by [*, args | args_len] -> [*]
+# A compile, with those arguments, of a word that has one misfit.
+word told-by let a an in "mk num" a an checked end end
+
+test "the kind warnings' options"
+    "-O0 -W no-kinds" told-by
+    err "" assert-str=
+    "-O0 -W no-typed-effects" told-by
+    err "" assert-str=
+    "-O0 -W no-kinds -W typed-effects" told-by
+    kinds-told 1 assert=
+    "-O0 --no-stack-check" told-by
+    kinds-told 0 assert=
+    "-O0 --Werror" told-by
+    code 1 assert=
+    err "error[warning-kinds]: 'num' takes n:int, but gets a Point" assert-contains
+    scratch l2s-in "chk.sl --check" args run
+    code 1 assert=
+    err "error[warning-kinds]: 'num' takes n:int, but gets a Point" assert-contains
+    "-O0 --diagnostics-format json" told-by
+    err "\"code\":\"warning-kinds\"" assert-contains
+end
+
+test "outputs, quotations and unknown kinds"
+    "chk" "import quot.sl
+kind Fd int
+#good [* | n:int] -> [* | fd:Fd]
+word good as Fd end
+#bad [* | n:int] -> [* | p:ptr]
+word bad 1 + end
+#early [* | n:int] -> [* | p:ptr]
+word early if 5 ret end 0 end
+#run [* | n:int] -> [* | m]
+word run &good quot qcall end
+#lost [* | n:Fdd] -> [*]
+word lost drop end
+#nul [*] -> [* | fd:Fd]
+word nul 0 as Fd end
+#same [* | fd:Fd] -> [* | n:int]
+word same as int end
+#pair [*] -> [* | p:ptr]
+word pair 0 end
+word main nul same drop pair drop 1 good drop 1 bad drop 1 early drop 1 run drop 1 lost 0 end
+" "-O0" build
+    code 0 assert=
+    err "'bad' leaves an int for its output p:ptr" assert-contains
+    err "'early' leaves an int for its output p:ptr" assert-contains
+    err "the effect of 'lost' names the kind 'Fdd', which is not defined; did you mean 'Fd'?" assert-contains
+    kinds-told 3 assert=
 end

@@ -829,6 +829,7 @@ end
 word regex_compile
     _threads_on? if __regex_compile_locked else __regex_compile end
 end noinline
+must-use
 
 # (the entry points a test and a jump: the locked calls words of their
 # own, so that a caller's code holds no copy of them)

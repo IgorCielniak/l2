@@ -28,10 +28,20 @@
 # throw in the code that runs it leaves them alone, and arena_current is
 # that code's.  A throw in it that no try of its own catches runs its defers
 # and goes on from the gen_next that ran it, as if gen_next had thrown; the
-# generator is then done.  gen_free of one that has not finished frees its
-# stacks only: its defers do not run (nor its arena-scopes' ends).
+# generator is then done.
 #
-# Generator layout (216 bytes):
+# gen_free of a generator suspended in a gen_yield first ends what it has
+# open there, the innermost first and on its own stacks: its defers, its
+# finally parts and its arena-scopes (a file it opened is closed).  Nothing
+# else of it runs: its catch parts are passed over.  An error one of those
+# throws takes its usual way: the rest still run, a catch part around it in
+# the generator is given it (the generator then goes on from there to its
+# end), and one that nothing catches is thrown by gen_free, the generator
+# freed by then.  A gen_yield before the end is an error that ends the
+# program ("gen_free: ...").  A generator that is done, or never ran, has
+# nothing to end; one that is running cannot be freed.
+#
+# Generator layout (344 bytes):
 #   [gen +   0]  status       0=new, 1=running, 2=suspended, 3=done
 #   [gen +   8]  data_sp      saved data stack pointer (r12)
 #   [gen +  16]  native_sp    saved native stack pointer (0 until it first runs)
@@ -58,6 +68,9 @@
 #                the last gen_next: what its own outermost ones link to
 #   [gen + 208]  its pending errors (except.sl's finally parts) while it does
 #                not run, the caller's while it runs
+#   [gen + 216]  where a throw that leaves the generator goes on: 0 for
+#                throw itself, in gen_free __gen_closed
+#   [gen + 224]  gen_free's try, a record as except.sl's (120 bytes)
 #
 # The generator running now is kept in a cell of the thread's block
 # (core.sl's tls, + 56).
@@ -85,7 +98,12 @@ const GEN_SUSPENDED 2
 const GEN_DONE 3
 
 # The generator's record's size.
-const GEN_SIZE 216
+const GEN_SIZE 344
+
+# What gen_free throws in a generator that has not finished, to run its
+# finally parts (except.sl's _caught, which knows the number, gives it to no
+# catch part).
+const __GEN_CLOSING -0x67656e636c6f7365
 
 #__gen_left [* | frame] -> [*]
 # A throw's walk of the defers' scopes comes to the generator's outermost
@@ -126,7 +144,12 @@ const GEN_SIZE 216
     mov rsi, [rdx + 112]        ; the error (the try's)
     sub r12, 8
     mov [r12], rsi
-    jmp [rdx + 88]
+    mov rsi, [rax + 216]
+    test rsi, rsi
+    jnz .closed
+    mov rsi, [rdx + 88]
+.closed:
+    jmp rsi
 }
 ;
 noreturn
@@ -155,6 +178,7 @@ word gen_new
         gen @
     end
 end
+must-use
 
 #gen_push_arg [*, gen | value] -> [*]
 # Pushes a value onto a new generator's data stack (an argument of its word).
@@ -170,6 +194,7 @@ word gen_new_arg
     swap gen_new
     dup rot gen_push_arg
 end
+must-use
 
 #gen_done? [* | gen] -> [* | flag]
 # 1 when the generator's word has returned.
@@ -188,16 +213,6 @@ word __gen_recs_free
         drop swap
     end
     2drop
-end
-
-#gen_free [* | gen] -> [*]
-# Frees a generator and its stacks (it need not have finished; its defers
-# do not run then).
-word gen_free
-    dup @ GEN_SUSPENDED == if dup 144 + @ over 192 + @ __gen_recs_free end
-    dup 208 + @ 0 __gen_recs_free
-    dup 24 + @ GEN_BLOCK_SIZE map_free
-    GEN_SIZE map_free
 end
 
 #gen_next [* | gen] -> [*, value | 1] || [*, 0 | 0]  R: [*] -> [*]
@@ -380,6 +395,65 @@ end
     mov qword [r12], 1
     ret                         ; out of gen_next
 } ;
+
+#__gen_closed [* | err] -> [*, err | 2]
+# A throw left a generator gen_free ends: its gen_next gives the error.
+word __gen_closed 2 end
+
+#__gen_unwind [*] -> (does not return)
+# gen_free's, on the generator's stacks as if its gen_yield had called it:
+# what it has open is ended.  With a try of its own by except.sl's throw,
+# else its defers one by one; both come to its outermost frame, __gen_left.
+word __gen_unwind
+    tls 16 + @
+    dup tls 56 + @ 224 + != if __GEN_CLOSING swap 88 + @ call end
+    drop
+    while 1 do
+        tls 24 + @ dup 8 - @ tls 24 + swap ! dup 16 - @ call
+    end
+end
+noreturn
+
+#__gen_close [* | gen] -> [* | err]
+# Ends what a suspended generator has open: the error that left it, or
+# __GEN_CLOSING.
+word __gen_close
+    let gen in
+        # the try around it is gen_free's: what is thrown comes back here
+        gen 224 + 64 + tls 16 + @ !
+        gen 224 + 112 + __GEN_CLOSING !
+        gen 216 + &__gen_closed !
+        tls 16 + gen 224 + !
+        # it goes on in __gen_unwind, its gen_yield's place the return address
+        gen 16 + dup @ 8 - !
+        gen 16 + @ &__gen_unwind !
+        gen gen_next
+        tls 16 + gen 224 + 64 + @ !
+        dup 1 == if "gen_free: the generator yields in a defer or finally part, or after a catch part, while it is freed" die end
+        0 == if drop __GEN_CLOSING end
+    end
+end
+noinline
+
+#gen_free [* | gen] -> [*]
+# Frees a generator and its stacks.  One that has not finished ends first:
+# its open defers, finally parts and arena-scopes run (see the top of the
+# file); an error of theirs that nothing in it catches is thrown when it is
+# freed.
+word gen_free
+    dup @ GEN_RUNNING == if "gen_free: the generator is running" die end
+    __GEN_CLOSING
+    let gen err in
+        gen @ GEN_SUSPENDED == if
+            gen 160 + @ gen 192 + != gen 144 + @ gen 192 + @ != or if gen __gen_close err! end
+        end
+        gen 208 + @ 0 __gen_recs_free
+        gen 224 + 88 + @
+        gen 24 + @ GEN_BLOCK_SIZE map_free
+        gen GEN_SIZE map_free
+        err __GEN_CLOSING == if drop else err swap call drop end
+    end
+end
 
 #gen_pull [* | gen] -> [*, value | 1] || [* | 0]
 # gen_next for loops: when the generator is done, only 0.

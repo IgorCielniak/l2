@@ -47,6 +47,12 @@
 #
 # l2s's eval (eval.sl, l2 repl) runs tries as a program does.
 #
+# Compile-time code throws and catches the same way (it has no defers).  An
+# error it does not catch stops the compilation (ct-uncaught-throw), at the
+# call that threw it.  A throw does not leave an event handler, a hook or an
+# immediate word for a try around the code that made the compiler run it.  (A
+# code's err_msg is "Unknown error" there: strerror uses match.)
+#
 # Under -O3 a word holding a try is compiled with its stacks in memory
 # across the try (its _try_save returns twice, as C's setjmp), or as at
 # -O2 when the code after the try reads a value made before it or the try
@@ -74,13 +80,15 @@ import hma.sl
 #   +32  the records, 120 bytes each:
 #         rbx, rbp, r12, r13, r14, r15, rsp, the address to go on at,
 #         the record around it, the chain of defers' scopes, the finally
-#         part running, throw's address (for gen.sl: set by the throw to
-#         it), at +96 the data stack's bounds (core.sl's TLS_DSTACK) and at
-#         +112 the error thrown to it (a defer run on the way may catch
+#         part running, throw's address (for gen.sl), at +96 the data
+#         stack's bounds (core.sl's TLS_DSTACK) and at +112 the error thrown to it (a defer run on the way may catch
 #         errors of its own, or let other code run and throw)
 const __EXC_RECORDS 32
 const __EXC_MAX 256
 const __EXC_REC_SIZE 120
+# (what gen.sl's gen_free throws in a generator that has not finished: its
+# __GEN_CLOSING)
+const __GEN_CLOSING -0x67656e636c6f7365
 # (no pending error: not a code, not an address)
 const __EXC_NONE -9223372036854775808
 
@@ -113,6 +121,8 @@ word __rec_fresh
     end
     dup 1 + __exc_mem 16 + swap !
     __EXC_REC_SIZE * __exc_mem __EXC_RECORDS + +
+    # (it stays there: gen_free throws by it)
+    dup 88 + &throw !
 end
 noinline
 
@@ -189,8 +199,13 @@ word _try_pop
 end
 
 #_caught [*] -> [* | err]
-# The error a catch part was given.
-word _caught __exc_mem 8 + @ end
+# The error a catch part was given.  (gen_free's end of a generator, which
+# is no error, goes on: only its defers and finally parts run.)
+word _caught
+    __exc_mem 8 + @
+    dup __GEN_CLOSING == if throw end
+end
+noinline
 
 #err? [* | x] -> [* | flag]
 # x is an error record (not a code).
@@ -202,16 +217,45 @@ word err?
     end
 end
 
+#__err_fill [*, code, addr, len | err] -> [* | err]
+# The record's cells.  (An :asm word: compile-time code's string is one
+# value there, which :asm code is given as its two cells.)
+:asm __err_fill {
+    mov rax, [r12]
+    mov rcx, 0x5252454c32
+    mov [rax], rcx
+    mov rcx, [r12 + 8]
+    mov [rax + 24], rcx
+    mov rcx, [r12 + 16]
+    mov [rax + 16], rcx
+    mov rcx, [r12 + 24]
+    mov [rax + 8], rcx
+    add r12, 24
+    mov [r12], rax
+}
+;
+
+#__err_msg_fill [*, addr, len | err] -> [* | err]
+# __err_fill with code 1.
+:asm __err_msg_fill {
+    mov rax, [r12]
+    mov rcx, 0x5252454c32
+    mov [rax], rcx
+    mov qword [rax + 8], 1
+    mov rcx, [r12 + 8]
+    mov [rax + 24], rcx
+    mov rcx, [r12 + 16]
+    mov [rax + 16], rcx
+    add r12, 16
+    mov [r12], rax
+}
+;
+
 #err_new [*, code, addr | len] -> [* | err]
 # An error record with the code and the message (the text is kept, not
 # copied: a literal, or memory that outlives the error).
-word err_new
-    32 halloc
-    dup 0x5252454c32 !
-    dup 24 + rot !
-    dup 16 + rot !
-    dup 8 + rot !
-end
+word err_new 32 halloc __err_fill end
+must-use
 
 #err_free [* | err] -> [*]
 # Frees an error record (a code: nothing).
@@ -422,7 +466,7 @@ noreturn
 
 #throw_msg [*, addr | len] -> [*]
 # Throws a new error record with the message (code 1).
-word throw_msg 1 -rot err_new throw end
+word throw_msg 32 halloc __err_msg_fill throw end
 noreturn
 
 #__fin_push [* | err] -> [*]
@@ -448,7 +492,7 @@ end
 
 #_fin_caught [*] -> [*]
 # The body before a finally part threw: its error is pending.
-word _fin_caught _caught __fin_push end
+word _fin_caught __exc_mem 8 + @ __fin_push end
 
 #_fin_end [*] -> [*]
 # The end of a finally part: a pending error is thrown again.

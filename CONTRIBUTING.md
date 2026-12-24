@@ -477,9 +477,10 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
 - **Tests for every change.** A feature or a fix comes with a test (a program with
   its `.expected`, a diagnostic case, a golden file, or a test in a
   `tools/l2tests` suite) that fails without it.
-- **Documentation.** New language and compiler behaviour goes into the README, the
-  [reference](docs/reference/README.md) or a tutorial (`selfhost/README.md` for what is
-  `l2s`'s own), and the change into `CHANGELOG.md`'s top section. Every `l2`
+- **Documentation.** New language behaviour goes into the
+  [reference](docs/reference/README.md), an option into [docs/compiler.md](docs/compiler.md), a
+  tool into [docs/tools.md](docs/tools.md), and what one learns step by step into a tutorial
+  (`selfhost/README.md` for `l2s`'s insides), and the change into `CHANGELOG.md`'s top section. Every `l2`
   example in the README and `docs/` is compiled by `tools/l2test.sl`
   (`build/l2tests/l2test readme`). Give an example that prints an `output` block;
   mark a deliberately partial one with a `# docs:skip-check` line, or use another

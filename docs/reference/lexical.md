@@ -31,7 +31,7 @@ a string or a character literal: `a#b` is the word `a` followed by a comment.
 A comment of the form `#name [inputs] -> [outputs]` just above a definition (or
 on its line) is the definition's stack effect comment. The compiler reads it: the
 stack checker compares it with what the word does, and the call checks use it (see
-"Stack effects" in the README). Inside an `:asm` body, comments are NASM's: `;` to
+[Stack effects](definitions.md#stack-effects-comments-and-stack-effect)). Inside an `:asm` body, comments are NASM's: `;` to
 the end of the line.
 
 ## Integer literals

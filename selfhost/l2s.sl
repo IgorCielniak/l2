@@ -1763,7 +1763,7 @@ word tok-makes-no-op?
     find-word
     with e in
         e @ 0 == if 0 ret end
-        e @ 32 + @ dup 1 == over 5 == or swap 4 == or e @ 112 + @ 2 band 0 != or
+        e @ Entry.kind@ dup 1 == over 5 == or swap 4 == or e @ Entry.flags@ 2 band 0 != or
     end
 end
 
@@ -2958,6 +2958,10 @@ word warn-option-off
     end
 end
 
+#entry-no [* | entry:Entry] -> [* | i:int]
+# Its number in the dictionary.
+inline word entry-no dict - Entry.size / end
+
 #lw-rec [* | entry:Entry] -> [* | rec:Def]
 # Its record in the table of definitions.
 word lw-rec dict - 128 / 64 * lw-tab + end
@@ -3273,7 +3277,7 @@ word lg-begin
     end
 end
 
-#lg-end [*, entry | saved] -> [*]
+#lg-end [*, entry:Entry | saved] -> [*]
 # Its ops' end.
 word lg-end
     with e sv in
@@ -3885,7 +3889,7 @@ inline :asm lint-s [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xac8] } ; 
 #word-noret? [*, addr:ptr | n:int] -> [* | flag:flag]
 # A word marked noreturn (the stdlib's exit, die, abort, abort_msg).
 word word-noret?
-    find-name dup if 112 + @ 0x800000000 band 0 != end
+    find-name dup if Entry.flags@ 0x800000000 band 0 != end
 end
 
 #ct-noret? [*, addr:ptr | n:int] -> [* | flag:flag]
@@ -3958,7 +3962,8 @@ inline :asm fd-in [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xbc8] } ;
 inline :asm fd-out [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xbd0] } ;
 inline :asm fd-x [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xbd8] } ;
 
-word fx-rec dict - 128 / 64 * fx-tab + end
+#fx-rec [* | entry:Entry] -> [* | rec:FxRec]
+word fx-rec entry-no FxRec.size * fx-tab + end
 
 #fx-decl [* | entry] -> [*]
 # Its effect (fd-*), from its comment and a declared one.
@@ -4002,7 +4007,7 @@ word fx-problem
     swap fx-rec 48 + swap !
 end
 
-#fx-compare [*, entry, net | needs] -> [*]
+#fx-compare [*, entry:Entry, net | needs] -> [*]
 # The effect found against the one its comment gives.
 word fx-compare
     with e net needs in
@@ -4329,8 +4334,8 @@ word fx-effect-of
                 end
                 drop drop 0 0 -1 0 ret
             end
-            e @ 32 + @ 7 == if
-                e @ 40 + @
+            e @ Entry.kind@ 7 == if
+                e @ Entry.body@
                 with sig in
                     sig @ 8 + @ sig @ @ 0 != if 1 else 0 end
                     with i o in 1 o @ i @ - i @ 0 end
@@ -4341,8 +4346,8 @@ word fx-effect-of
             with r in
                 r @ @ if r @ 8 + @ r @ 16 + @ r @ 24 + @ r @ 40 + @ r @ 32 + @ or ret end
                 r @ 32 + @ if e @ fx-declared 1 ret end
-                e @ 112 + @ 16 band if
-                    e @ fx-varying? not if e @ 120 + @ str-text fx-asm-effect else 0 0 0 end
+                e @ Entry.flags@ 16 band if
+                    e @ fx-varying? not if e @ Entry.asmtext@ str-text fx-asm-effect else 0 0 0 end
                     if
                         with net needs in
                             e @ net @ needs @ fx-compare
@@ -4637,7 +4642,7 @@ word fx-follow-ops
                                                 end
                                                 a @ an @ fx-entry
                                                 with ce in
-                                                    ce @ if ce @ 32 + @ 7 == else 0 end if ce @ 40 + @ 16 + @ else 0 end
+                                                    ce @ if ce @ Entry.kind@ 7 == else 0 end if ce @ Entry.body@ 16 + @ else 0 end
                                                 end
                                                 if
                                                     qs @ fxq-clear
@@ -4749,7 +4754,7 @@ word fx-follow-ops
                     nq @ gave @ not and if e @ ops @ n @ qx @ nq @ nex @ 1 == if ex @ @ 1 else 0 0 end fx-qrets end
                     # (the kinds, with what the paths say of each op)
                     gave @ note @ or ct @ or nex @ 1 > or e @ 0 == or kd-off @ cp-n @ 0 == and or not if
-                        e @ ops @ n @ sdep @ seen @ tgt @ heads @ nex @ if ex @ @ else 0 end mind @ kd-walk
+                        e @ ops @ n @ sdep @ seen @ tgt @ heads @ nex @ if ex @ @ else 0 end mind @ 0 need @ - min kd-walk
                     end
                     base @ fx-room-to
                     e @ if e @ fx-rec 56 + 0 mind @ - ! end
@@ -4887,10 +4892,10 @@ word fx-analyse
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
-                e @ 96 + @ 0 == if
-                    e @ @ e @ 8 + @ find-name e @ == if
-                        e @ lw-rec 40 + @ e @ 112 + @ 16 band or if
-                            e @ @ e @ 8 + @ fx-effect-of drop drop drop drop
+                e @ Entry.before@ 0 == if
+                    e @ Entry.name@ e @ Entry.name_len@ find-name e @ == if
+                        e @ lw-rec 40 + @ e @ Entry.flags@ 16 band or if
+                            e @ Entry.name@ e @ Entry.name_len@ fx-effect-of drop drop drop drop
                         end
                     end
                 end
@@ -4979,9 +4984,9 @@ word fx-emit-effects
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
-                e @ 96 + @ 0 == if
-                    e @ @ e @ 8 + @ find-name e @ == if
-                        e @ lw-rec 40 + @ e @ 112 + @ 16 band or if e @ fx-emit-one end
+                e @ Entry.before@ 0 == if
+                    e @ Entry.name@ e @ Entry.name_len@ find-name e @ == if
+                        e @ lw-rec 40 + @ e @ Entry.flags@ 16 band or if e @ fx-emit-one end
                     end
                 end
             end
@@ -5196,7 +5201,7 @@ word rs-effect-of
                 a @ n @ ct-builtin-id dup if rs-builtin drop ret end drop
                 a @ n @ "CT" s= if 0 else -1000000000 end ret
             end
-            e @ 32 + @ 7 == if 0 ret end
+            e @ Entry.kind@ 7 == if 0 ret end
             e @ fx-rec
             with r in
                 r @ @ if r @ 8 + @ ret end
@@ -5204,8 +5209,8 @@ word rs-effect-of
                 # (`R: ?`: not known, so the paths calling it are not checked
                 # on)
                 e @ rq-word? if r @ 8 + -1000000000 ! r @ 1 ! -1000000000 ret end
-                e @ 112 + @ 16 band if
-                    e @ 120 + @ str-text rs-asm-effect
+                e @ Entry.flags@ 16 band if
+                    e @ Entry.asmtext@ str-text rs-asm-effect
                     e @ fx-rdecl
                     with got nd in
                         # (an R: effect it declares is taken over its code's)
@@ -5490,10 +5495,10 @@ word rstack-check
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
-                e @ 96 + @ 0 == if
-                    e @ @ e @ 8 + @ find-name e @ == if
-                        e @ 112 + @ 16 band if 1 else e @ lw-rec 40 + @ end if
-                            e @ @ e @ 8 + @ rs-effect-of drop
+                e @ Entry.before@ 0 == if
+                    e @ Entry.name@ e @ Entry.name_len@ find-name e @ == if
+                        e @ Entry.flags@ 16 band if 1 else e @ lw-rec 40 + @ end if
+                            e @ Entry.name@ e @ Entry.name_len@ rs-effect-of drop
                         end
                     end
                 end
@@ -5521,9 +5526,9 @@ word fx-report
                             i @ 128 * dict +
                             with e in
                                 e @ fx-rec off @ + @ if
-                                    last @ if e @ @ e @ 8 + @ last @ @ last @ 8 + @ strcmp 0 < not
-                                        e @ @ e @ 8 + @ last @ @ last @ 8 + @ s= not and else 1 end
-                                    best @ if e @ @ e @ 8 + @ best @ @ best @ 8 + @ strcmp 0 < else 1 end and if
+                                    last @ if e @ Entry.name@ e @ Entry.name_len@ last @ Entry.name@ last @ Entry.name_len@ strcmp 0 < not
+                                        e @ Entry.name@ e @ Entry.name_len@ last @ Entry.name@ last @ Entry.name_len@ s= not and else 1 end
+                                    best @ if e @ Entry.name@ e @ Entry.name_len@ best @ Entry.name@ best @ Entry.name_len@ strcmp 0 < else 1 end and if
                                         best e @ !
                                     end
                                 end
@@ -5534,7 +5539,7 @@ word fx-report
                     best @ 0 == if break end
                     ct-tb-n @
                     with s in
-                        pa @ pn @ tb-append best @ @ best @ 8 + @ tb-append "' " tb-append
+                        pa @ pn @ tb-append best @ Entry.name@ best @ Entry.name_len@ tb-append "' " tb-append
                         best @ fx-rec off @ + @ str-text tb-append "\n" tb-append
                         ca @ cn @ ct-tb s @ + ct-tb-n @ s @ - best @ def-place chk-notice
                         ct-tb-n s @ !
@@ -6008,10 +6013,10 @@ word call-sites
                     while i @ nwords @ < do
                         i @ 128 * dict +
                         with e in
-                            e @ 96 + @ 0 == if e @ @ e @ 8 + @ find-name e @ == else 0 end
+                            e @ Entry.before@ 0 == if e @ Entry.name@ e @ Entry.name_len@ find-name e @ == else 0 end
                             # (a word made compile-only by a compile-only word in
                             # it is checked: a runtime word, as l2c's)
-                            if e @ lw-rec 40 + @ e @ 112 + @ 4 band 0 == i @ 56 * taints + 40 + @ 1 == or e @ 112 + @ 0x4000000 band 0 != or and reached i @ + c@ 0 != and else 0 end
+                            if e @ lw-rec 40 + @ e @ Entry.flags@ 4 band 0 == i @ 56 * taints + 40 + @ 1 == or e @ Entry.flags@ 0x4000000 band 0 != or and reached i @ + c@ 0 != and else 0 end
                             if e @ pass @ call-sites-of end
                         end
                         i i @ 1 + !
@@ -6043,7 +6048,7 @@ word ct-call-sites
             while i @ nwords @ < do
                 i @ 128 * dict +
                 with e in
-                    e @ 96 + @ 0 == if e @ @ e @ 8 + @ find-name e @ == else 0 end
+                    e @ Entry.before@ 0 == if e @ Entry.name@ e @ Entry.name_len@ find-name e @ == else 0 end
                     if e @ ct-def? e @ lw-rec 40 + @ 0 != and else 0 end
                     if e @ ct-call-sites-of end
                 end
@@ -6162,11 +6167,11 @@ word cs-skipped
     with e p in
         p @ 8 + @ p @ 16 + @ find-name
         with ce in
-            ce @ if ce @ 32 + @ 7 == else 0 end if ce @ extern-c? else 0 end if
+            ce @ if ce @ Entry.kind@ 7 == else 0 end if ce @ extern-c? else 0 end if
                 ct-tb-n @
                 with s in
                     "[v3] type-check: '" tb-append e @ @ e @ 8 + @ tb-append "' -> extern '" tb-append
-                    ce @ @ ce @ 8 + @ tb-append "' skipped (unknown depth)\n" tb-append
+                    ce @ Entry.name@ ce @ Entry.name_len@ tb-append "' skipped (unknown depth)\n" tb-append
                     s @ vb-say
                 end
             end
@@ -6174,7 +6179,7 @@ word cs-skipped
     end
 end
 
-#call-sites-of [*, entry | pass] -> [*]
+#call-sites-of [*, entry:Entry | pass] -> [*]
 # The issues of one definition (pass 0 its extern calls',
 # 1 the stack's), appended to ct-tb.
 word call-sites-of
@@ -6216,8 +6221,8 @@ word call-sites-of
                                         # is known, as l2c's)
                                         ce @ 0 == a @ n @ ct-builtin-id 0 == and if
                                             dk 0 !
-                                        else ce @ if ce @ 32 + @ 7 == else 0 end if ce @ extern-c? else 0 end if
-                                            ce @ 40 + @
+                                        else ce @ if ce @ Entry.kind@ 7 == else 0 end if ce @ extern-c? else 0 end if
+                                            ce @ Entry.body@
                                             with sig in
                                                 sig @ 8 + @ sig @ @ 0 != if 1 else 0 end
                                                 with ci co in
@@ -6354,7 +6359,7 @@ word lint-must-use
         x 8 + @ x 16 + @
         let da dn in
             da dn "drop" s= da dn "2drop" s= or not if ret end
-            o 8 + @ o 16 + @ find-name dup if 112 + @ 0x100000000000 band 0 != end not if ret end
+            o 8 + @ o 16 + @ find-name dup if Entry.flags@ 0x100000000000 band 0 != end not if ret end
             ct-tb-n @ lint-s swap !
             "the result of '" tb-append o 8 + @ o 16 + @ tb-append
             "' is dropped: handle it, or drop it with `ignore`" tb-append
@@ -6415,10 +6420,10 @@ word check-references-of
             with e in
                 # (a macro of code: its body compiled, as l2c compiles it
                 # when it is defined)
-                e @ 112 + @ 2 band e @ 104 + @ 0 != and if
+                e @ Entry.flags@ 2 band e @ Entry.ct@ 0 != and if
                     e @ macro-refs-of
-                else e @ 96 + @ 0 == if
-                    e @ @ e @ 8 + @ find-name
+                else e @ Entry.before@ 0 == if
+                    e @ Entry.name@ e @ Entry.name_len@ find-name
                     with s in
                         s @ if s @ lw-rec 40 + @ else 0 end if s @ refs-of end
                     end
@@ -6666,7 +6671,7 @@ word pure-check-word
                                 drop
                                 a @ n @ find-name
                                 with c in
-                                    c @ if c @ 112 + @ 0x200000000000 band 0 != else 0 end if
+                                    c @ if c @ Entry.flags@ 0x200000000000 band 0 != else 0 end if
                                         c @ fx-decl
                                         fd-hi @ fd-ho @ and if m m @ fd-in @ shr fd-out @ shl ! else m 0 ! end
                                     else
@@ -6703,9 +6708,9 @@ word pure-check
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
-                e @ 112 + @ dup 0x200000000000 band 0 != swap 16 band 0 == and
-                e @ 32 + @ dup 0 == swap 2 == or and if
-                    e @ @ e @ 8 + @ find-name e @ == if e @ pure-check-word end
+                e @ Entry.flags@ dup 0x200000000000 band 0 != swap 16 band 0 == and
+                e @ Entry.kind@ dup 0 == swap 2 == or and if
+                    e @ Entry.name@ e @ Entry.name_len@ find-name e @ == if e @ pure-check-word end
                 end
             end
             i i @ 1 + !
@@ -6750,8 +6755,8 @@ word own-lints
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
-                e @ 96 + @ 0 == if
-                    e @ @ e @ 8 + @ find-name
+                e @ Entry.before@ 0 == if
+                    e @ Entry.name@ e @ Entry.name_len@ find-name
                     with s in
                         s @ if s @ lint-own? else 0 end if s @ lint-word end
                     end
@@ -7446,16 +7451,16 @@ word context-notes
     ct-tb-n @
     with s in
         dg-pemit @ if
-            "while emitting '" tb-append dg-pemit @ @ dg-pemit @ 8 + @ tb-append "'" tb-append
+            "while emitting '" tb-append dg-pemit @ Entry.name@ dg-pemit @ Entry.name_len@ tb-append "'" tb-append
             s @ tb-take str-text note+
             ret
         end
         # (not the top level's, nor l2s's own words of its code: l2c's is
         # no definition)
         cur-def @ 0 != cur-def @ top-entry @ != and
-        dup if cur-def @ @ cur-def @ 8 + @ "__l2s_top_" starts? not and end
+        dup if cur-def @ Entry.name@ cur-def @ Entry.name_len@ "__l2s_top_" starts? not and end
         if
-            "while parsing definition '" tb-append cur-def @ @ cur-def @ 8 + @ tb-append "'" tb-append
+            "while parsing definition '" tb-append cur-def @ Entry.name@ cur-def @ Entry.name_len@ tb-append "'" tb-append
             s @ tb-take str-text note+
         end
         cur-mac-n @ 0 > if
@@ -7463,9 +7468,9 @@ word context-notes
             s @ tb-take str-text note+
         end
         dg-emit @ 0 != if
-            "while emitting '" tb-append dg-emit @ @ dg-emit @ 8 + @ tb-append
+            "while emitting '" tb-append dg-emit @ Entry.name@ dg-emit @ Entry.name_len@ tb-append
             # (an inline word's body: where it is copied, as l2c names it)
-            dg-emit @ 32 + @ dup 2 == swap 3 == or if " (inline)" tb-append end
+            dg-emit @ Entry.kind@ dup 2 == swap 3 == or if " (inline)" tb-append end
             "'" tb-append
             s @ tb-take str-text note+
         else
@@ -9902,7 +9907,7 @@ end
 # The word the call names (the definition seen at the end) is runtime-only.
 word ref-runtime-only?
     dup @ swap 8 + @ find-name
-    dup if 112 + @ 2048 band 0 != else drop 0 end
+    dup if Entry.flags@ 2048 band 0 != else drop 0 end
 end
 
 #op-unsupported-ref [*, addr:ptr, n:int, kind | payload] -> [*]
@@ -9941,7 +9946,7 @@ end
 # dfr-throws?).
 word add-ref
     add-ref-plain
-    cur-def @ if cur-def @ 112 + dup @ 0x80000000000 bor ! end
+    cur-def @ if cur-def @ Entry.flags.addr dup @ 0x80000000000 bor ! end
 end
 
 # The token as a word used before its definition.
@@ -10076,21 +10081,21 @@ word did-you-mean
                         with e in
                             # (as l2c: any word seen but a compile-only one; one
                             # only calling compile-time code is not)
-                            e @ 80 + @ if
-                                e @ 112 + @ 4 band if i @ 56 * taints + 40 + @ else 1 end
+                            e @ Entry.seen@ if
+                                e @ Entry.flags@ 4 band if i @ 56 * taints + 40 + @ else 1 end
                             else 0 end
-                            if e @ @ e @ 8 + @ a @ n @ s= not else 0 end
-                            if e @ 8 + @ 2 >= if e @ @ c@ '_' == e @ @ 1 + c@ '_' == and not else 1 end else 0 end
-                            if e @ @ e @ 8 + @ " " has-text? not else 0 end if
-                                a @ n @ e @ @ e @ 8 + @ lim @ osa
+                            if e @ Entry.name@ e @ Entry.name_len@ a @ n @ s= not else 0 end
+                            if e @ Entry.name_len@ 2 >= if e @ Entry.name@ c@ '_' == e @ Entry.name@ 1 + c@ '_' == and not else 1 end else 0 end
+                            if e @ Entry.name@ e @ Entry.name_len@ " " has-text? not else 0 end if
+                                a @ n @ e @ Entry.name@ e @ Entry.name_len@ lim @ osa
                                 with d in
                                     d @ bd @ < if 1 else
                                         d @ bd @ == bn @ 0 > and if
-                                            e @ @ e @ 8 + @ best @ bn @ strcmp 0 <
+                                            e @ Entry.name@ e @ Entry.name_len@ best @ bn @ strcmp 0 <
                                         else 0 end
                                     end
                                     d @ n @ < and if
-                                        best e @ @ ! bn e @ 8 + @ ! bd d @ !
+                                        best e @ Entry.name@ ! bn e @ Entry.name_len@ ! bd d @ !
                                     end
                                 end
                             end
@@ -10252,7 +10257,7 @@ word ico-warnings
         while i @ nwords @ < do
             i @ 128 * dict + i @ 56 * taints +
             with e t in
-                t @ 40 + @ 1 == e @ 112 + @ 0x8000804 band 0x8000004 == and e @ 80 + @ 0 != and
+                t @ 40 + @ 1 == e @ Entry.flags@ 0x8000804 band 0x8000004 == and e @ Entry.seen@ 0 != and
                 reached i @ + c@ 0 == and if
                     e @ t @ ico-warn
                 end
@@ -10262,7 +10267,7 @@ word ico-warnings
     end
 end
 
-#ico-warn [*, entry | taint] -> [*]
+#ico-warn [*, entry:Entry | taint] -> [*]
 # The warning of the definition made compile-only by the use the taint
 # record keeps.
 word ico-warn
@@ -10340,7 +10345,7 @@ word taint-pre-refs
                 with e in
                     e @ 48 + @ 5 == e @ 40 + @ d @ == and if
                         e @ @ e @ 8 + @ find-name
-                        dup 0 != if 32 + @ dup 1 == swap 5 == or else drop 1 end
+                        dup 0 != if Entry.kind@ dup 1 == swap 5 == or else drop 1 end
                         if
                             e @ @ c@ '`' == if
                                 dg-emit d @ !
@@ -10394,8 +10399,8 @@ word check-late-ct
                             # (the call read before the compile-only one came,
                             # a runtime definition of the name then)
                             c @ e @ > if
-                                c @ 32 + @ 6 == c @ 112 + @ 5 band 4 == and
-                                c @ 112 + @ 0x4000000 band 0 == and
+                                c @ Entry.kind@ 6 == c @ Entry.flags@ 5 band 4 == and
+                                c @ Entry.flags@ 0x4000000 band 0 == and
                                 c @ dict - 128 / 56 * taints + 40 + @ 1 != and
                                 c @ e @ q @ 8 + @ q @ 16 + @ runtime-before? and
                             else 0 end
@@ -10501,8 +10506,8 @@ word check-refs
                     dup 0 != if
                         # (l2c's lookup of it registers a const: not a
                         # pointer's, which only looks)
-                        dup 32 + @ 1 == rch @ and e @ 48 + @ 1 != and if dup const-announce end
-                        32 + @ dup 1 == swap 5 == or e @ 48 + @ 1 == or
+                        dup Entry.kind@ 1 == rch @ and e @ 48 + @ 1 != and if dup const-announce end
+                        Entry.kind@ dup 1 == swap 5 == or e @ 48 + @ 1 == or
                     else
                         drop 1
                     end
@@ -10584,14 +10589,14 @@ word add-word
     nwords @ 128 * dict +
     tok @ tok-len @ bucket
     with e b in
-        e @ tok @ !
-        e @ 8 + tok-len @ !
-        e @ 64 + b @ @ !
+        e @ tok @ Entry.name!
+        e @ tok-len @ Entry.name_len!
+        e @ b @ @ Entry.next!
         b @ e @ !
-        e @ 72 + prio @ !
+        e @ prio @ Entry.prio!
         prio 0 ! prio-set 0 !
-        e @ 88 + -1 !
-        0 e @ 64 + @
+        e @ -1 Entry.label!
+        0 e @ Entry.next@
         with count p in
             while p @ 0 != do
                 p @ @ p @ 8 + @ tok @ tok-len @ s= if
@@ -10599,7 +10604,7 @@ word add-word
                 end
                 p p @ 64 + @ !
             end
-            e @ 96 + count @ !
+            e @ count @ Entry.before!
         end
         nwords nwords @ 1 + !
         e @ lw-note
@@ -10670,7 +10675,7 @@ word same-signature?
     end
 end
 
-#shadow-notice [*, old | new] -> [*]
+#shadow-notice [*, old:Entry | new] -> [*]
 # A definition of a name defined before, told (as l2c tells it).
 word shadow-notice
     # (none for a definition taking the built-in syscall's place: as
@@ -10864,21 +10869,21 @@ word emission-dce-events
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
-                e @ 32 + @
+                e @ Entry.kind@
                 with k in
                     # (a word compile-only only by the compile-time words
                     # it uses is a runtime word to l2c)
                     k @ 1 != k @ 4 != and k @ 5 != and k @ 6 != and k @ 7 != and
-                    e @ 112 + @ 0x20004 band 0 == and
+                    e @ Entry.flags@ 0x20004 band 0 == and
                     i @ 56 * taints + 40 + @ 1 == k @ 6 == and or
                     # (and an immediate word: a runtime word to l2c)
-                    k @ 6 == e @ 112 + @ 0x20005 band 1 == and or
-                    e @ 112 + @ 0x4000000 band 0 != or
-                    e @ 80 + @ 0 != and reached i @ + c@ 0 == and
-                    e @ @ e @ 8 + @ "main" s= not and if
+                    k @ 6 == e @ Entry.flags@ 0x20005 band 1 == and or
+                    e @ Entry.flags@ 0x4000000 band 0 != or
+                    e @ Entry.seen@ 0 != and reached i @ + c@ 0 == and
+                    e @ Entry.name@ e @ Entry.name_len@ "main" s= not and if
                         map-make
                         with pl in
-                            pl @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
+                            pl @ "name" 1 e @ Entry.name@ e @ Entry.name_len@ ct-str map-sput
                             pl @ "reason" 1 "unreachable" ct-str map-sput
                             "dce.eliminate" pl @ ev-publish
                         end
@@ -10909,7 +10914,7 @@ word emit-word-walk
     0
     with i in
         while i @ nwords @ < do
-            i @ 128 * dict + 112 + dup @ -33554433 band !
+            i @ 128 * dict + Entry.flags.addr dup @ -33554433 band !
             i i @ 1 + !
         end
     end
@@ -10925,21 +10930,21 @@ word emit-word-walk
                     vb @ if vb @ 216 + @ else 0 end not if ret end
                     vb @ 240 + @ 0 == if vb @ 240 + vb @ 6624 + @ 1 + ! end
                 end
-                e @ 112 + @ 0x2000000 band if
-                    e @ 112 + dup @ -33554433 band !
+                e @ Entry.flags@ 0x2000000 band if
+                    e @ Entry.flags.addr dup @ -33554433 band !
                 else
                     # (a definition compile-time code registered, compiled
                     # after the input: at its place, as l2c's)
-                    e @ 80 + @ 0 == e @ 112 + @ 0x10000 band 0 != and if
-                        e @ @ e @ 8 + @ find-name
+                    e @ Entry.seen@ 0 == e @ Entry.flags@ 0x10000 band 0 != and if
+                        e @ Entry.name@ e @ Entry.name_len@ find-name
                         with s in
-                            s @ e @ > if s @ 112 + @ 0x2000000 band 0 == else 0 end if
+                            s @ e @ > if s @ Entry.flags@ 0x2000000 band 0 == else 0 end if
                                 s @ emit-word-event
-                                s @ 112 + dup @ 0x2000000 bor !
+                                s @ Entry.flags.addr dup @ 0x2000000 bor !
                             else
                                 # (its code not compiled yet: an error stops
                                 # the compile before it is)
-                                s @ e @ == reached i @ + c@ 0 != and e @ 32 + @ 0 == and if
+                                s @ e @ == reached i @ + c@ 0 != and e @ Entry.kind@ 0 == and if
                                     e @ 0 emit-events-of
                                 end
                             end
@@ -10964,7 +10969,7 @@ word ref-bad?
         e @ 48 + @ 4 == if e @ ref-runtime-only? ret end
         e @ 48 + @ 2 == e @ 48 + @ 3 == or if 1 ret end
         e @ @ e @ 8 + @ find-name
-        dup 0 != if 32 + @ dup 1 == swap 5 == or e @ 48 + @ 1 == or else drop 1 end
+        dup 0 != if Entry.kind@ dup 1 == swap 5 == or e @ 48 + @ 1 == or else drop 1 end
         # (a call the optimizer took: none)
         dup if drop e @ ref-folded? not end
     end
@@ -11022,7 +11027,7 @@ word emit-word-event
                 # (its size: to the next definition's label)
                 on @
                 while j @ nwords @ < do
-                    j @ 128 * dict + 88 + @ dup at @ > if nip j nwords @ ! else drop j j @ 1 + ! end
+                    j @ 128 * dict + Entry.label@ dup at @ > if nip j nwords @ ! else drop j j @ 1 + ! end
                 end
                 at @ 0 < if drop 0 else at @ - end
                 e @ swap emit-events-of
@@ -11053,8 +11058,8 @@ word rg-superseded?
         while j @ nwords @ < do
             j @ 128 * dict +
             with x in
-                x @ 80 + @ 0 == x @ 112 + @ 0x10000 band 0 != and
-                x @ @ x @ 8 + @ r @ @ r @ 8 + @ s= and if 1 ret end
+                x @ Entry.seen@ 0 == x @ Entry.flags@ 0x10000 band 0 != and
+                x @ Entry.name@ x @ Entry.name_len@ r @ @ r @ 8 + @ s= and if 1 ret end
             end
             j j @ 1 + !
         end
@@ -11075,13 +11080,13 @@ word rg-emit-before
                     q @ @ dup @ swap 8 + @ find-name q @ @
                     with s r in
                         s @ if reached s @ dict - 128 / + c@ else 0 end
-                        s @ 112 + @ 0x2000000 band 0 == and if
+                        s @ Entry.flags@ 0x2000000 band 0 == and if
                             s @ r @ > if
                                 s @ emit-word-event
                             else
                                 r @ 32 + @ 0 == if r @ 0 emit-events-of end
                             end
-                            s @ 112 + dup @ 0x2000000 bor !
+                            s @ Entry.flags.addr dup @ 0x2000000 bor !
                         end
                     end
                 end
@@ -11099,7 +11104,7 @@ word vb-note
     vb @ 6624 + dup @ 1 + !
 end
 
-#emit-events-of [*, entry | size:int] -> [*]
+#emit-events-of [*, entry:Entry | size:int] -> [*]
 # emit.section and word.compile.end of the word emitted.
 word emit-events-of
     with e sz in
@@ -11741,16 +11746,16 @@ word drop-unused-macros
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
-                e @ 32 + @ 5 == e @ 32 + @ 6 == e @ 112 + @ 2 band 0 != and or
+                e @ Entry.kind@ 5 == e @ Entry.kind@ 6 == e @ Entry.flags@ 2 band 0 != and or
                 # (a const registered: l2c's macro)
-                e @ 32 + @ 1 == e @ 112 + @ 0x40000 band 0 != and or
-                e @ 80 + @ 0 != and e @ 112 + @ 0x80000 band 0 == and
-                e @ 96 + @ 0 == and e @ own-of @ 0 == and if
+                e @ Entry.kind@ 1 == e @ Entry.flags@ 0x40000 band 0 != and or
+                e @ Entry.seen@ 0 != and e @ Entry.flags@ 0x80000 band 0 == and
+                e @ Entry.before@ 0 == and e @ own-of @ 0 == and if
                     0
-                    e @ @ e @ 8 + @ bucket @
+                    e @ Entry.name@ e @ Entry.name_len@ bucket @
                     with k p in
                         while p @ 0 != do
-                            p @ @ p @ 8 + @ e @ @ e @ 8 + @ s= if k k @ 1 + ! end
+                            p @ @ p @ 8 + @ e @ Entry.name@ e @ Entry.name_len@ s= if k k @ 1 + ! end
                             p p @ 64 + @ !
                         end
                         k @ 1 == if
@@ -11759,21 +11764,21 @@ word drop-unused-macros
                             file @ file e @ def-name-at addr-file !
                             e @ def-record file rot !
                             with rec in
-                                e @ 80 + 0 !
+                                e @ 0 Entry.seen!
                                 map-make
                                 with pl in
                                     pl @ "operation" 1 "unregister" ct-str map-sput
                                     pl @ "candidate" 11 e @ map-sput
                                     pl @ "candidate-before" 8 rec @ map-sput
                                     pl @ "candidate-after" 7 0 map-sput
-                                    pl @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
+                                    pl @ "name" 1 e @ Entry.name@ e @ Entry.name_len@ ct-str map-sput
                                     pl @ "previous-selected" 11 e @ map-sput
                                     pl @ "selected" 7 0 map-sput
                                     "definition.candidates.changed" pl @ ev-publish
                                 end
                                 map-make
                                 with pl in
-                                    pl @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
+                                    pl @ "name" 1 e @ Entry.name@ e @ Entry.name_len@ ct-str map-sput
                                     pl @ "previous-handle" 11 e @ map-sput
                                     pl @ "selected-handle" 7 0 map-sput
                                     pl @ "cause" 1 "unregister" ct-str map-sput
@@ -11801,7 +11806,7 @@ word const-announce
     end
 end
 
-#publish-events [*, entry, prev | cur] -> [*]
+#publish-events [*, entry, prev:Entry | cur:Entry] -> [*]
 # The events of a definition registered, the name's
 # selected definition before and after.
 word publish-events
@@ -11882,10 +11887,10 @@ word publish-sel
                 old @ e @ shadow-notice
             end
             old @ 0 != if
-                old @ 72 + @ e @ 72 + @ > if
+                old @ Entry.prio@ e @ 72 + @ > if
                     ret
                 end
-                old @ 80 + 0 !
+                old @ 0 Entry.seen!
             end
             e @ 80 + 1 !
         end
@@ -11922,13 +11927,13 @@ word rename-labels-from
         nwords @ r@ - 128 * dict +
         with e in
             # (a definition renamed by compile-time code: its label too)
-            e @ 88 + @ 0 >= e @ 80 + @ not e @ 112 + @ 64 band or and if
-                e @ 96 + @
+            e @ Entry.label@ 0 >= e @ Entry.seen@ not e @ Entry.flags@ 64 band or and if
+                e @ Entry.before@
                 with k in
                     k @ 52 >= if
                         "too many definitions of a name" l2s-die
                     end
-                    obuf @ e @ 88 + @ +
+                    obuf @ e @ Entry.label@ +
                     dup '?' c!
                     1 + k @ 26 < if
                         k @ 'a' +
@@ -12650,10 +12655,10 @@ word dfr-throws?
     tok @ tok-len @ find-name
     dup 0 == if drop dfr-unknown-call? ret end
     dup cur-def @ == if drop 1 ret end
-    dup 32 + @ 5 == if drop 1 ret end
-    dup 8 + @ 5 == if dup @ 5 "throw" s= over @ 5 "yield" s= or if drop 1 ret end end
-    dup 8 + @ dup 8 == swap 9 == or if dup @ over 8 + @ gen-switch? if drop 1 ret end end
-    112 + @ 0x80000000000 band 0 !=
+    dup Entry.kind@ 5 == if drop 1 ret end
+    dup Entry.name_len@ 5 == if dup Entry.name@ 5 "throw" s= over Entry.name@ 5 "yield" s= or if drop 1 ret end end
+    dup Entry.name_len@ dup 8 == swap 9 == or if dup Entry.name@ over Entry.name_len@ gen-switch? if drop 1 ret end end
+    Entry.flags@ 0x80000000000 band 0 !=
 end
 
 #dfr-base [*] -> [* | n:int]
@@ -12728,7 +12733,7 @@ word dfr-taint
             else drop 0 end
             not if ret end
         end
-        cur-def @ 112 + dup @ 0x80000000000 bor !
+        cur-def @ Entry.flags.addr dup @ 0x80000000000 bor !
     end
 end
 
@@ -14566,10 +14571,10 @@ word word-pointer
         # (at the &; a pointer, no call the optimizer may take)
         nrefs @ 1 - refs entry dup 32 + dup @ 1 - ! 56 + 1 !
     else
-        dup @ over 8 + @ call-add
+        dup Entry.name@ over Entry.name_len@ call-add
         # (an inline word whose address is taken: l2c emits it)
-        dup 112 + dup @ 0x1000000 bor !
-        dup 32 + @
+        dup Entry.flags.addr dup @ 0x1000000 bor !
+        dup Entry.kind@
         with e k in
             # (as l2c: a const's or macro's address is an unknown word, a
             # compile-only word's an error, where the program would take it)
@@ -14579,8 +14584,8 @@ word word-pointer
                 k @ 6 == if
                     # (an immediate word is a runtime word too, to l2c: read
                     # again as one after the input, see lib-reread)
-                    e @ 112 + @ 5 band 1 == if
-                        e @ 112 + dup @ 0x400000000 bor !
+                    e @ Entry.flags@ 5 band 1 == if
+                        e @ Entry.flags.addr dup @ 0x400000000 bor !
                         ptr-reread 1 !
                     else
                         e @ dict - 128 / 56 * taints + 40 + @ not if
@@ -15540,7 +15545,7 @@ word compile-token
     control-word? literal-tok? or not if
         lg-on @ lg-mute @ 0 == and
         dup ft-pick dup if
-            swap if 3 over dup @ swap 8 + @ lg-op end
+            swap if 3 over dup Entry.name@ swap Entry.name_len@ lg-op end
             call-entry ret
         end
         2drop
@@ -15627,7 +15632,7 @@ word compile-token
         ret
     end
     "CT" tok= if
-        cur-def @ dup if 112 + dup @ 0x400000 bor ! else drop end
+        cur-def @ dup if Entry.flags.addr dup @ 0x400000 bor ! else drop end
         # (1 in the program main runs at compile time: --ct-run-main,
         # --script, --leak-check, as l2c runs it in its VM)
         3 tok @ tok-len @ lg-op ct-main? if 1 else 0 end push-value
@@ -16416,7 +16421,7 @@ word pattern-value?
     find-word
     with e in
         e @ 0 == if 0 0 ret end
-        e @ 32 + @ 1 == if e @ 40 + @ e @ 48 + @ text-value ret end
+        e @ Entry.kind@ 1 == if e @ Entry.body@ e @ Entry.body_n@ text-value ret end
         e @ word-literal-value
     end
 end
@@ -17295,7 +17300,7 @@ word pool-cell
     pool-free pool-free @ 8 + !
 end
 
-#macro-param-check [*, entry, params | count:int] -> [*]
+#macro-param-check [*, entry:Entry, params | count:int] -> [*]
 # The token as a parameter of the macro: a name
 # (not starting with a digit or holding brackets, quotes or $), not a
 # reserved word, and not given before.
@@ -17385,7 +17390,7 @@ word compile-macro
                     ct-tb-n @
                     with s in
                         "[macro-signature-invalid] unterminated parameter list for macro '" tb-append
-                        e @ @ e @ 8 + @ tb-append "'" tb-append
+                        e @ Entry.name@ e @ Entry.name_len@ tb-append "'" tb-append
                         s @ tb-take str-text fail
                     end
                 end
@@ -17400,18 +17405,18 @@ word compile-macro
         end
         params @ count @ !
         e @ params @ macro-body
-        e @ 104 + @ dup if 64 + cur @ ! else drop end
+        e @ Entry.ct@ dup if 64 + cur @ ! else drop end
         e @ publish
-        e @ 32 + @ 6 == if
+        e @ Entry.kind@ 6 == if
             # (its errors the definition's, as l2c's parser reads it)
-            cur-def e @ ! cur-mac e @ @ ! cur-mac-n e @ 8 + @ !
-            e @ 104 + @ pv-eager drop
+            cur-def e @ ! cur-mac e @ Entry.name@ ! cur-mac-n e @ Entry.name_len@ !
+            e @ Entry.ct@ pv-eager drop
             cur-def 0 ! cur-mac-n 0 !
         end
     end
 end
 
-#macro-body [*, entry | params] -> [*]
+#macro-body [*, entry:Entry | params] -> [*]
 # A macro's body, from the token read on: a quotation
 # that it emits, or code (up to its ;).
 word macro-body
@@ -19300,7 +19305,7 @@ word compile-callback
                     with e in
                         e @ ds-kw @ ds-end @ ds-note
                         # (l2c's is an :asm word, its place the callback line's)
-                        e @ 112 + dup @ 0x200000 bor !
+                        e @ Entry.flags.addr dup @ 0x200000 bor !
                         c-cbs 1 !
                         o-init e @ w @ so-put
                         # (it calls the word)
@@ -19453,7 +19458,7 @@ word mc-c-name?
     end
 end
 
-#extern-entry [*, entry | signature] -> [*]
+#extern-entry [*, entry:Entry | signature] -> [*]
 # The entry an extern's.
 word extern-entry
     with e sig in
@@ -21716,7 +21721,7 @@ word map-set
     end
 end
 
-#map-get [*, table, count:ptr, ka | kn] -> [* | entry]
+#map-get [*, table:NameTo, count:ptr, ka:ptr | kn:int] -> [* | entry:NameTo]
 # The newest of that key (0: none).
 word map-get
     with tb cnt ka kn in
@@ -24095,7 +24100,7 @@ end noinline
 # n bytes copied from src to dst (rep movsb, through the stdlib's memmove).
 word copy-bytes >r swap r> memmove end
 
-#ct-str [*, addr:ptr | n:int] -> [* | rec]
+#ct-str [*, addr:ptr | n:int] -> [* | rec:StrRec]
 # A string's record.
 word ct-str
     with a n in
@@ -24106,12 +24111,13 @@ word ct-str
     end
 end
 
-#str-text [* | rec] -> [*, addr:ptr | n:int]
+#str-text [* | rec:StrRec] -> [*, addr:ptr | n:int]
 word str-text dup 8 + swap @ end
 
+#val@ [* | value:Value] -> [*, kind:int | payload]
 inline word val@ dup @ swap 8 + @ end
 
-#val! [*, addr:ptr, kind | payload] -> [*]
+#val! [*, value:Value, kind:int | payload] -> [*]
 word val!
     with a k v in
         a @ k @ !
@@ -24287,7 +24293,7 @@ word underflow
                 # as l2c's and the Python compiler's check before it runs)
                 dup 0 < if
                     drop a @ n @ find-name
-                    dup if dup 120 + @ if asm-need else drop 0 end end
+                    dup if dup Entry.asmtext@ if asm-need else drop 0 end end
                     dup bi-depth @ <= if drop -1 end
                 end
                 dup 0 >= if
@@ -24647,7 +24653,7 @@ word so-grow
     end
 end
 
-#so-put [*, key | value] -> [*]
+#so-put [*, key:Entry | value] -> [*]
 # Kept by so-get (keys: a Syntax, a callback's entry).
 word so-put
     with k v in
@@ -24906,7 +24912,7 @@ end
 
 # ---- Lists
 
-#list-make [*] -> [* | rec]
+#list-make [*] -> [* | list:List]
 word list-make
     24 ct-alloc
     dup 0 !
@@ -24914,7 +24920,7 @@ word list-make
     dup 16 + 128 ct-alloc !
 end
 
-#list-push [*, list, kind | payload] -> [*]
+#list-push [*, list:List, kind:int | payload] -> [*]
 word list-push
     with l k v in
         l @ @ l @ 8 + @ == if
@@ -24930,7 +24936,7 @@ word list-push
     end
 end
 
-#list-norm [*, list | i:int] -> [* | i']
+#list-norm [*, list:List | i:int] -> [* | i']
 # An index from the end when it is negative.
 word list-norm
     with l i in
@@ -24942,7 +24948,7 @@ word list-norm
     end
 end
 
-#list-at [*, list | i:int] -> [* | addr:ptr]
+#list-at [*, list:List | i:int] -> [* | value:Value]
 # Value i's cells (i from the end when it is negative).
 word list-at
     with l i in
@@ -24956,7 +24962,7 @@ end
 
 # ---- Tokens and Syntax
 
-#tok-value [*] -> [* | payload]
+#tok-value [*] -> [* | token:TokenValue]
 # The parser's token as a token value: its lexeme's record,
 # line, file and column, where its text is and its length (0: none), and
 # its origin (0: from its text).
@@ -26091,7 +26097,7 @@ end
 word ct-let-call
     find-name
     dup 0 == if drop "[parser-let-invalid] 'let' needs the stdlib's @, ! and swap" fail-tok end
-    pv-c? if dup @ over 8 + @ pv-cop-add end
+    pv-c? if dup Entry.name@ over Entry.name_len@ pv-cop-add end
     ct-word-ref
 end
 
@@ -26331,7 +26337,7 @@ word ct-token
     # (a compile-only word's ops are logged as it is read)
     ft-setn @ ft-ev @ 1 > or if
         pv-c? pv-lg @ 0 != and lg-mute @ 0 == and ft-pick
-        dup if dup dup @ swap 8 + @ pv-cop-add ct-word-ref ret end drop
+        dup if dup dup Entry.name@ swap Entry.name_len@ pv-cop-add ct-word-ref ret end drop
     end
     find-word dup 0 != if
         dup pv-cop-ref
@@ -26521,10 +26527,10 @@ word ct-late
                         b @ ct-builtin ret
                     end
                 end
-                e @ 32 + @ 1 == if
+                e @ Entry.kind@ 1 == if
                     tok @ tok-len @
                     with ot otl in
-                        tok e @ 40 + @ ! tok-len e @ 48 + @ !
+                        tok e @ Entry.body@ ! tok-len e @ Entry.body_n@ !
                         parse-number
                         tok ot @ ! tok-len otl @ !
                         if
@@ -26533,7 +26539,7 @@ word ct-late
                         drop
                     end
                 end
-                e @ 104 + @ 0 != e @ 32 + @ 5 != and e @ 120 + @ 0 != or e @ 32 + @ 7 == or if
+                e @ Entry.ct@ 0 != e @ Entry.kind@ 5 != and e @ Entry.asmtext@ 0 != or e @ Entry.kind@ 7 == or if
                     e @ ct-call ret
                 end
             end
@@ -30066,10 +30072,10 @@ word control-override?
             end
             0 ret
         end
-        e @ 112 + @ 32 band 0 == pend @ 0 == and named @ 0 == and if
+        e @ Entry.flags@ 32 band 0 == pend @ 0 == and named @ 0 == and if
             0 ret
         end
-        e @ 112 + @ 1 band 0 == if
+        e @ Entry.flags@ 1 band 0 == if
             ct-tb-n @
             with s in
                 "[ct-word-unavailable] control override '" tb-append tok @ tok-len @ tb-append
@@ -30097,7 +30103,7 @@ word map-copy
     end
 end
 
-#map-sput [*, map, addr:ptr, n:int, kind | payload] -> [*]
+#map-sput [*, map:Map, addr:ptr, n:int, kind:int | payload] -> [*]
 # The map's string key set.
 word map-sput
     with m a n k v in
@@ -30428,7 +30434,7 @@ word asm-emit-op
                     # (a call of the word of that name: a macro or a
                     # compile-time word is not expanded or run)
                     find-word dup 0 != if
-                        dup 32 + @ dup 5 == swap 6 == or if
+                        dup Entry.kind@ dup 5 == swap 6 == or if
                             drop 0
                         end
                     end
@@ -31389,10 +31395,10 @@ word b-override
                 ret
             end
             doset @ if
-                e @ 112 + dup @ 32 bor !
+                e @ Entry.flags.addr dup @ 32 bor !
                 ovr-pend ovr-pend @ bit @ 16 shl bor !
             else
-                e @ 112 + dup @ dup 32 band - !
+                e @ Entry.flags.addr dup @ dup 32 band - !
                 ovr-pend ovr-pend @ bit @ 16 shl bor bit @ 16 shl - !
             end
         end
@@ -33522,11 +33528,11 @@ word rw-classify
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
-                e @ 104 + @
+                e @ Entry.ct@
                 with r in
                     r @ 0 != if
                         r @ 56 + @ rw-epoch @ == if
-                            e @ 32 + @
+                            e @ Entry.kind@
                             with k in
                                 k @ 2 == k @ 3 == or r @ 32 + @ 0 == or if
                                     hooks-live? if
@@ -34309,7 +34315,7 @@ word lib-reread?
             t @ @ t @ 8 + @ find-name
             with c in
                 c @ 0 == if 0 ret end
-                c @ 32 + @ dup 5 != swap 6 != and
+                c @ Entry.kind@ dup 5 != swap 6 != and
             end
         end
     end
@@ -34327,16 +34333,16 @@ word lib-reread
             with e in
                 # (a library's runtime words, or the immediate words whose
                 # address the program takes)
-                e @ lib-reread? opt-lib @ e @ 112 + @ 0x400000000 band 0 != or and if
+                e @ lib-reread? opt-lib @ e @ Entry.flags@ 0x400000000 band 0 != or and if
                     # (its text: the body's, from the token after its name
                     # to its end, its priority as it had it)
-                    e @ 104 + @
+                    e @ Entry.ct@
                     with r in
                         r @ if r @ 64 + @ r @ @ > else 0 end if
                             ct-tb-n @
                             with s in
-                                e @ 72 + @ if "priority " tb-append e @ 72 + @ tb-dec " " tb-append end
-                                "word " tb-append e @ @ e @ 8 + @ tb-append " " tb-append
+                                e @ Entry.prio@ if "priority " tb-append e @ Entry.prio@ tb-dec " " tb-append end
+                                "word " tb-append e @ Entry.name@ e @ Entry.name_len@ tb-append " " tb-append
                                 r @ @ r @ 64 + @ r @ @ - tb-append
                                 s @ tb-take str-text tail-add
                             end
@@ -34372,7 +34378,7 @@ word lib-reread-done
                                 j j @ 1 - !
                                 j @ 128 * dict +
                                 with o in
-                                    o @ @ o @ 8 + @ e @ @ e @ 8 + @ s= o @ 112 + @ 1 band and o @ 32 + @ 6 == and if
+                                    o @ Entry.name@ o @ Entry.name_len@ e @ Entry.name@ e @ Entry.name_len@ s= o @ Entry.flags@ 1 band and o @ Entry.kind@ 6 == and if
                                         t @ 40 + 0 ! j 0 !
                                     end
                                 end
@@ -34693,7 +34699,7 @@ word b-lang-adopt
                 e @ 0 == if
                     0 cpush-int ret
                 end
-                e @ 32 + @ 5 == e @ 112 + @ 2 band 0 != or mac @ != if
+                e @ Entry.kind@ 5 == e @ Entry.flags@ 2 band 0 != or mac @ != if
                     0 cpush-int ret
                 end
                 e @ own-of @ if
@@ -34895,11 +34901,11 @@ end
 # compiled as they are read.
 word hook-target
     find-name
-    dup 0 != if dup 104 + @ dup if 64 + @ 0 == else drop 0 end over code-pending? or else 0 end if
-        dup 64 + @
+    dup 0 != if dup Entry.ct@ dup if 64 + @ 0 == else drop 0 end over code-pending? or else 0 end if
+        dup Entry.next@
         with e p in
             while p @ 0 != do
-                p @ @ p @ 8 + @ e @ @ e @ 8 + @ s= p @ own-of @ -1 != and if
+                p @ @ p @ 8 + @ e @ Entry.name@ e @ Entry.name_len@ s= p @ own-of @ -1 != and if
                     p @ ret
                 end
                 p p @ 64 + @ !
@@ -35432,7 +35438,7 @@ word b-set-token-hook
                     s @ tb-take str-text rw-error
                 end
             end
-            e @ 32 + @ 5 == e @ 112 + @ 2 band 0 != or if
+            e @ Entry.kind@ 5 == e @ Entry.flags@ 2 band 0 != or if
                 ct-tb-n @
                 with s in
                     "[token-hook-handler-invalid] ct-parser-set-token-hook: '" tb-append h @ str-text tb-append
@@ -37797,7 +37803,7 @@ word unlink-entry
     end
 end
 
-#link-entry [*, entry, addr:ptr | n:int] -> [*]
+#link-entry [*, entry:Entry, addr:ptr | n:int] -> [*]
 # The entry under a new name (at the head of its chain).
 word link-entry
     with e a n in
@@ -37811,7 +37817,7 @@ word link-entry
     end
 end
 
-#map-handle [*, map, key-addr, key-n | entry] -> [*]
+#map-handle [*, map, key-addr, key-n | entry:Entry] -> [*]
 # The definition's handle (nil: none).
 word map-handle
     with m ka kn e in
@@ -37819,7 +37825,7 @@ word map-handle
     end
 end
 
-#sel-event [*, addr:ptr, n:int, prev, cur, cause-addr | cause-n] -> [*]
+#sel-event [*, addr:ptr, n:int, prev:Entry, cur:Entry, cause-addr | cause-n] -> [*]
 # definition.selection.changed,
 # when what the name selects changed.
 word sel-event
@@ -37841,7 +37847,7 @@ end
 inline :asm na-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xfe8] } ;
 inline :asm na-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xff0] } ;
 
-#name-at-add [*, entry | addr:ptr] -> [*]
+#name-at-add [*, entry:Entry | addr:ptr] -> [*]
 # The definition's name is at addr in the source.
 word name-at-add
     with e a in
@@ -37955,9 +37961,9 @@ word b-clone
             c @ e @ ds-copy
             nwords nwords @ 1 + !
             c @ na @ nn @ link-entry
-            c @ 88 + -1 !
-            c @ 80 + 0 !
-            c @ 96 + 0 !
+            c @ -1 Entry.label!
+            c @ 0 Entry.seen!
+            c @ 0 Entry.before!
             # (its place its original's)
             c @ e @ def-name-at name-at-add
             na @ nn @ reselect
@@ -38077,7 +38083,7 @@ word put-extern-labels
         with e in
             e @ extern-label? if
                 e @ dce-named? if
-                    e @ @ e @ 8 + @ put-name ":" say
+                    e @ Entry.name@ e @ Entry.name_len@ put-name ":" say
                     pushed -1 !
                     e @ put-extern-call
                     "    ret" say
@@ -38161,7 +38167,7 @@ word b-predeclare
                     # (registered at its end, as l2c's: its own definition
                     # later not again, flag 0x100000)
                     add-word dup ct-record dup quiet-def
-                    dup 112 + dup @ 0x100000 bor !
+                    dup Entry.flags.addr dup @ 0x100000 bor !
                     pe swap !
                 end
                 continue
@@ -39537,7 +39543,7 @@ word rs-check
     pl-off @ pl-off 1 ! >r rs-check-read r> pl-off swap !
 end
 
-#rs-ct-flag [*, entry | bit:int] -> [*]
+#rs-ct-flag [*, entry:Entry | bit:int] -> [*]
 # A registered word made compile-time code: immediate (1) or compile-only (4).
 word rs-ct-flag
     over 32 + 6 !
@@ -40588,14 +40594,9 @@ end
 # ---- Expansion frames
 #
 # The texts expansions gave (a macro's output, a rewrite's, the tokens a
-# token hook injected) are regions, each with its frame (96 bytes: start,
-# end, the kind's text, the name's, the token that called it, the macro's
-# entry (0: none), its tokens' template (-1 each token's own: the token
-# it was emitted as, or the text it was copied from; -2 the text at the
-# last cell, copied; else the address read for all), and the region it is
-# a part of (a macro's output a running macro's body added to its own;
-# 0: none).  A token's chain is its template's, then the frames of the
-# text it was read in (outermost first), as l2c's tokens keep theirs.
+# token hook injected) are regions (Region), each with its frame.  A
+# token's chain is its template's, then the frames of the text it was read
+# in (outermost first), as l2c's tokens keep theirs.
 
 inline :asm xr-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1ea0] } ;    # the regions (by 4096)
 inline :asm xr-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1ea8] } ;    # how many (numbered from 1)
@@ -40610,7 +40611,7 @@ inline :asm xp-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1ee8] } ;
 inline :asm xp-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1ef0] } ;    # places in the text emitted (64 bytes each: start, end, entry,
        # the token that called it, template, the text copied)
 
-#xr-at [* | n:int] -> [* | addr:ptr]
+#xr-at [* | n:int] -> [* | region:Region]
 # The n-th region.
 word xr-at
     with n in
@@ -40621,8 +40622,8 @@ word xr-at
             "l2s keeps at most 268435456 expansions" l2s-die
         end
         xr-tab @ n @ 12 shr 8 * +
-        dup @ 0 == if 4096 96 * zero-pages over swap ! end
-        @ n @ 4095 band 96 * +
+        dup @ 0 == if 4096 Region.size * zero-pages over swap ! end
+        @ n @ 4095 band Region.[]
     end
 end
 
@@ -40683,7 +40684,7 @@ word xr-macro
     end
 end
 
-#xr-find [* | addr:ptr] -> [* | region]
+#xr-find [* | addr:ptr] -> [* | region:Region]
 # The latest region with the address in it (0: none).
 word xr-find
     xr-n @
@@ -41370,7 +41371,7 @@ word mt-in?
     end
 end
 
-#ds-note [*, entry, start:ptr | end:ptr] -> [*]
+#ds-note [*, entry:Entry, start:ptr | end:ptr] -> [*]
 # The place of an :asm, const, extern or callback declaration
 # (which has no body record), for its source.
 word ds-note
@@ -41518,7 +41519,7 @@ end
 inline :asm sbo-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1e60] } ;     # the places of definitions whose bodies were set: name, length, start, end
 inline :asm sbo-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1e68] } ;       # how many
 
-#ds-copy [*, to:int | from:int] -> [*]
+#ds-copy [*, to:Entry | from:int] -> [*]
 # The places of from's definition noted as to's.
 word ds-copy
     def-places
@@ -43842,7 +43843,7 @@ word rsw-add
     end
 end
 
-#rsw-patch [*, entry, net | known] -> [*]
+#rsw-patch [*, entry:Entry, net | known] -> [*]
 # An R: effect declared after the word's code was written (l2s writes as it
 # reads): the adjustment it makes written in the room its prologue has; one
 # that is not known makes the prologue and the checks at its returns
@@ -43982,7 +43983,7 @@ word put-start-checks
     mc-on? if
         "_mc_start" find-name
         with e in
-            e @ if "    call " type e @ @ e @ 8 + @ put-name nl end
+            e @ if "    call " type e @ Entry.name@ e @ Entry.name_len@ put-name nl end
         end
     end
 end
@@ -44274,7 +44275,7 @@ word coded-entries
     with arr n in
         nwords @ for
             nwords @ r@ - 128 * dict +
-            dup 88 + @ 0 >= if
+            dup Entry.label@ 0 >= if
                 arr @ n @ 8 * + swap !
                 n n @ 1 + !
             else
@@ -44520,7 +44521,7 @@ word live-entries
         nwords @ for
             nwords @ r@ - 128 * dict +
             with e in
-                e @ 80 + @ e @ @ e @ 8 + @ "_start" s= not le-start @ or and if
+                e @ Entry.seen@ e @ Entry.name@ e @ Entry.name_len@ "_start" s= not le-start @ or and if
                     arr @ n @ 8 * + e @ !
                     n n @ 1 + !
                 end
@@ -44639,7 +44640,7 @@ word cat-source
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
-                e @ @ e @ 8 + @ "syscall" s= if
+                e @ Entry.name@ e @ Entry.name_len@ "syscall" s= if
                     e @ def-source dup if ret end drop
                 end
             end
@@ -46930,8 +46931,8 @@ word ev-publish
                                 dup 16 + xtr @ ! dup 56 + xgn @ ! 12312 + xfi @ !
                             else drop end
                         else
-                            h @ 0 == if 1 else h @ 104 + @ 0 == h @ 120 + @ 0 == and end
-                            h @ if h @ 32 + @ 5 == h @ 112 + @ 3 band or or end
+                            h @ 0 == if 1 else h @ Entry.ct@ 0 == h @ Entry.asmtext@ 0 == and end
+                            h @ if h @ Entry.kind@ 5 == h @ Entry.flags@ 3 band or or end
                             if
                                 ct-tb-n @
                                 with s in
@@ -46940,7 +46941,7 @@ word ev-publish
                                     h @ 0 == if
                                         "' is not defined"
                                     else
-                                        h @ 112 + @ 1 band if "' is immediate" else "' is a macro or runtime-only" end
+                                        h @ Entry.flags@ 1 band if "' is immediate" else "' is a macro or runtime-only" end
                                     end
                                     tb-append
                                     s @ tb-take str-text ev-fail
@@ -47075,7 +47076,7 @@ word file-line-of
     end
 end
 
-#publish-def [*, entry, addr:ptr | n:int] -> [*]
+#publish-def [*, entry:Entry, addr:ptr | n:int] -> [*]
 # word.compile.begin and compile published (a definition
 # starts, its name the token): its name, kind and place.
 word publish-def
@@ -47435,7 +47436,7 @@ word tr-ct-rows
                 with r e in
                     r @ @ 0 > e @ tr-macro? not and if
                         ctp-tab @ ctp-n @ 32 * +
-                        dup e @ @ ! dup 8 + e @ 8 + @ ! dup 16 + r @ @ ! 24 + r @ 16 + @ tr-ns !
+                        dup e @ Entry.name@ ! dup 8 + e @ Entry.name_len@ ! dup 16 + r @ @ ! 24 + r @ 16 + @ tr-ns !
                         ctp-n ctp-n @ 1 + !
                     end
                 end
@@ -48738,8 +48739,8 @@ end
 # first set, and the index of its keys (0: none): for 16 keys or more, how
 # many of them it holds, its slots, and in each a key's number from 1.
 
-#map-alloc [*] -> [* | map]
-word map-alloc 24 ct-alloc dup 16 + 0 ! end
+#map-alloc [*] -> [* | map:Map]
+word map-alloc Map.size ct-alloc dup 16 + 0 ! end
 
 #key-hash [*, kind | payload] -> [* | h:int]
 word key-hash
@@ -48762,7 +48763,7 @@ word map-index-add
     end
 end
 
-#map-indexed [* | map] -> [*]
+#map-indexed [* | map:Map] -> [*]
 # The index of the map's keys, when they are 16 or more, made or completed.
 word map-indexed
     let m in
@@ -48786,6 +48787,7 @@ word map-indexed
     end
 end
 
+#map-make [*] -> [* | map:Map]
 word map-make
     map-alloc
     dup list-make !
@@ -48805,7 +48807,7 @@ word map-key-check
     end
 end
 
-#map-find [*, map, kind | payload] -> [* | i:int]
+#map-find [*, map:Map, kind | payload] -> [* | i:int]
 # The key's index, or -1.
 word map-find
     let m k v in
@@ -48826,7 +48828,7 @@ word map-find
     end
 end
 
-#map-put [*, map, kk, kp, vk | vp] -> [*]
+#map-put [*, map:Map, kk, kp, vk | vp] -> [*]
 word map-put
     with m kk kp vk vp in
         m @ kk @ kp @ map-find
@@ -49410,8 +49412,8 @@ word defined-name?
     with a n in
         nwords @ for
             nwords @ r@ - 128 * dict +
-            dup 80 + @ if
-                dup @ swap 8 + @ a @ n @ s= if
+            dup Entry.seen@ if
+                dup Entry.name@ swap Entry.name_len@ a @ n @ s= if
                     1 ret
                 end
             else
@@ -49430,9 +49432,9 @@ word b-def-names
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
-                e @ 80 + @ if
-                    e @ @ e @ 8 + @ pa @ pn @ starts_with? if
-                        l @ e @ @ e @ 8 + @ ct-str sorted-insert
+                e @ Entry.seen@ if
+                    e @ Entry.name@ e @ Entry.name_len@ pa @ pn @ starts_with? if
+                        l @ e @ Entry.name@ e @ Entry.name_len@ ct-str sorted-insert
                     end
                 end
             end
@@ -49594,7 +49596,7 @@ word syn-ao
     end
 end
 
-#map-lookup [*, map, addr:ptr | n:int] -> [*, kind, payload | flag:flag]
+#map-lookup [*, map:Map, addr:ptr | n:int] -> [*, kind:int, payload | flag:flag]
 # The value of the map's string key.
 word map-lookup
     ct-str 1 swap
@@ -49645,7 +49647,7 @@ word macro-redefine-read
                     pl @ i @ list-at val@ swap 1 != if
                         "ct-macro-set-by-name: a parameter that is not a string" fail-tok
                     end
-                    str-text pb @ 8 + i @ 16 * + rot rot val!
+                    str-text pb @ 8 + i @ Text.[] let t:Text in t.len! t.at! end
                     i i @ 1 + !
                 end
             end
@@ -50399,7 +50401,7 @@ word builtin-cand
     end
 end
 
-#update-events [*, entry, before, after, prev | cur] -> [*]
+#update-events [*, entry:Entry, before, after, prev:Entry | cur:Entry] -> [*]
 # definition.candidates.changed {operation
 # "update"} of the definition changed (its records before and after, what
 # its name selected before and selects now) and definition.selection.changed
@@ -51477,7 +51479,7 @@ word compile-time-now
             qerr 1 ! s @ tb-take str-text fail-at-dsp
         end
     end
-    dup 112 + @ 2048 band if
+    dup Entry.flags@ 2048 band if
         ct-tb-n @
         with s in
             "[ct-runtime-only-target] word '" tb-append tok @ tok-len @ tb-append "' is runtime-only" tb-append
@@ -51485,11 +51487,11 @@ word compile-time-now
         end
     end
     swap dup pv-indef swap ! if
-        dup 32 + @ 6 == over 112 + @ 1 band 0 == and if
+        dup Entry.kind@ 6 == over Entry.flags@ 1 band 0 == and if
             # (one compile-only by the words it uses, in a runtime word: run
             # now, and the word's call of it an error where the program
             # emits the word, as l2c's; a declared one an error now)
-            dup 112 + @ 4 band 0 == over dict - 128 / 56 * taints + 40 + @ 1 == or in-rword @ and if
+            dup Entry.flags@ 4 band 0 == over dict - 128 / 56 * taints + 40 + @ 1 == or in-rword @ and if
                 taint-here
             else
                 ct-tb-n @
@@ -52121,11 +52123,11 @@ word repl-words
         nwords @ for
             nwords @ r@ - 128 * dict +
             with e in
-                e @ @ e @ 8 + @
+                e @ Entry.name@ e @ Entry.name_len@
                 with na nn in
                     nn @ 0 > nn @ 2 < if 1 else na @ 2 "__" s= not end and
                     fn @ 0 == if 1 else na @ nn @ fa @ fn @ has-text? end and
-                    e @ 80 + @ and if
+                    e @ Entry.seen@ and if
                         l @ na @ nn @ rp-push
                     end
                 end
@@ -52236,8 +52238,8 @@ word rp-type
                 with sa sn in
                     "word"
                     # (an :asm body: the definition's, wherever its text is)
-                    e @ 112 + @ 16 band e @ syscall-entry @ == or if 2drop "asm" end
-                    e @ 32 + @ 5 == e @ 32 + @ 1 == or e @ 112 + @ 2 band 0 != or if 2drop "macro" end
+                    e @ Entry.flags@ 16 band e @ syscall-entry @ == or if 2drop "asm" end
+                    e @ Entry.kind@ 5 == e @ Entry.kind@ 1 == or e @ Entry.flags@ 2 band 0 != or if 2drop "macro" end
                     e @ extern? if 2drop "extern" end
                     with ka kn in
                         "  " out-text "\e[1m" rp-c wa @ wn @ out-text "\e[0m" rp-c
@@ -52245,10 +52247,10 @@ word rp-type
                     end
                     ct-tb-n @
                     with s in
-                        e @ 112 + @ 1 band if " immediate" tb-append end
-                        e @ 112 + @ 4 band if " compile-only" tb-append end
-                        e @ 32 + @ 2 == sn @ 7 >= if sa @ 7 "inline " s= else 0 end or if " inline" tb-append end
-                        e @ 72 + @ if " priority=" tb-append e @ 72 + @ tb-dec end
+                        e @ Entry.flags@ 1 band if " immediate" tb-append end
+                        e @ Entry.flags@ 4 band if " compile-only" tb-append end
+                        e @ Entry.kind@ 2 == sn @ 7 >= if sa @ 7 "inline " s= else 0 end or if " inline" tb-append end
+                        e @ Entry.prio@ if " priority=" tb-append e @ Entry.prio@ tb-dec end
                         ct-tb-n @ s @ > if
                             "  " out-text "\e[2m" rp-c "  tags: " out-text "\e[0m" rp-c "\e[33m" rp-c
                             ct-tb s @ + 1 + ct-tb-n @ s @ - 1 - out-text "\e[0m" rp-c "\n" out-text
@@ -52827,8 +52829,8 @@ word rp-complete
             nwords @ for
                 nwords @ r@ - 128 * dict +
                 with e in
-                    e @ 80 + @ if
-                        e @ @ e @ 8 + @
+                    e @ Entry.seen@ if
+                        e @ Entry.name@ e @ Entry.name_len@
                         with na nn in
                             nn @ pn @ >= if na @ pn @ pa @ pn @ s= else 0 end
                             nn @ 2 >= if na @ 2 "__" s= not else 1 end under @ or and
@@ -53238,7 +53240,7 @@ word compile-word
     last-nrefs nrefs @ !
     add-word last-entry over ! last-def over !
     dup sbo-apply
-    pres @ if dup 112 + dup @ 512 bor ! pres 0 ! end
+    pres @ if dup Entry.flags.addr dup @ 512 bor ! pres 0 ! end
     dup "regular" publish-def
     dup ct-record
     # (a word followed by immediate or compile-only runs in the compiler:
@@ -53246,7 +53248,7 @@ word compile-word
     # in the definition)
     cur-def @ cur-def last-entry @ ! ct-word-ahead? swap cur-def swap !
     if
-        32 + 6 !
+        6 Entry.kind!
         last-entry @ 104 + @ 64 + cur @ !
         "regular" wce-n swap ! wce-a swap !
         # (its body read now, as l2c reads it: the immediate words in it
@@ -53562,24 +53564,24 @@ word compile-const
             va @ vn @ "import" s= or va @ vn @ "const" s= or va @ vn @ "callback" s= or if
                 ct-tb-n @
                 with s in
-                    "[definition-const-invalid] const '" tb-append e @ @ e @ 8 + @ tb-append
+                    "[definition-const-invalid] const '" tb-append e @ Entry.name@ e @ Entry.name_len@ tb-append
                     "' needs a single-token value, got '" tb-append va @ vn @ tb-append "'" tb-append
                     s @ tb-take str-text fail-dsp
                 end
             end
         end
         e @ ds-kw @ tok @ tok-len @ + ds-note
-        e @ 32 + 1 !
-        e @ 40 + tok @ !
-        e @ 48 + tok-len @ !
+        e @ 1 Entry.kind!
+        e @ tok @ Entry.body!
+        e @ tok-len @ Entry.body_n!
         # (the value's place: its file, line above bit 47)
-        e @ 56 + tok-line @ 47 shl file @ bor !
+        e @ tok-line @ 47 shl file @ bor Entry.body_x!
         # (registered at its first use, as l2c's; at once with a priority
         # or when its name has a definition: an earlier const of it first)
         known @ e @ const-before dup if drop 1 else drop known @ end
         if
             e @ const-before dup if const-announce else drop end
-            e @ 112 + dup @ 0x40000 bor !
+            e @ Entry.flags.addr dup @ 0x40000 bor !
             e @ publish
         else
             pub-quiet 1 !
@@ -53642,19 +53644,19 @@ word compile-inline
     add-word last-entry over ! last-def over !
     # (a struct's word: l2c's is a word, not inline)
     gen-at GenAt.at@ if tok @ gen-at GenAt.start@ >= tok @ gen-at GenAt.end@ < and else 0 end if
-        dup 112 + dup @ 0x800000 bor !
+        dup Entry.flags.addr dup @ 0x800000 bor !
     end
     dup "regular" publish-def
     dup ct-record
     with e in
         pres @ if
-            e @ 112 + e @ 112 + @ 512 bor !
+            e @ e @ Entry.flags@ 512 bor Entry.flags!
             pres 0 !
         end
-        e @ 32 + 2 !
-        e @ 40 + cur @ !
-        e @ 48 + lineno @ !
-        e @ 56 + file @ !
+        e @ 2 Entry.kind!
+        e @ cur @ Entry.body!
+        e @ lineno @ Entry.body_n!
+        e @ file @ Entry.body_x!
         e @ put-def-label
         li-enter wdepth 0 ! brk -1 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
         defining e @ !
@@ -53677,7 +53679,7 @@ word compile-inline
         ct-taint swap ! in-rword swap !
         cur-def swap !
         e @ lab-check
-        e @ 104 + @ 64 + cur @ !
+        e @ Entry.ct@ 64 + cur @ !
         defining 0 !
         rc-st? if 15 0 0 rc-put else "    ret" say end
         li-leave
@@ -53773,7 +53775,7 @@ word lab-note
                         ct-tb-n @
                         with s in
                             "[parser-label-invalid] duplicate label '" tb-append tok @ tok-len @ tb-append
-                            "' in definition '" tb-append cur-def @ @ cur-def @ 8 + @ tb-append "'" tb-append
+                            "' in definition '" tb-append cur-def @ Entry.name@ cur-def @ Entry.name_len@ tb-append "'" tb-append
                             s @ tb-take str-text fail-tok
                         end
                     end
@@ -53911,10 +53913,10 @@ word nested-def-error
     ct-tb-n @ cur-def @
     with fa fn s d in
         "[parser-nested-definition] '" tb-append fa @ fn @ tb-append "' inside the definition of '" tb-append
-        d @ @ d @ 8 + @ tb-append
+        d @ Entry.name@ d @ Entry.name_len@ tb-append
         "': nested definitions are not supported" tb-append
         cur-mac-n @ 0 == if
-            "; is an 'end' missing before it, to close '" tb-append d @ @ d @ 8 + @ tb-append "'?" tb-append
+            "; is an 'end' missing before it, to close '" tb-append d @ Entry.name@ d @ Entry.name_len@ tb-append "'?" tb-append
             elif-help
         end
         s @ tb-take str-text dg-col @ if 0 0 file @ tok-line @ fail-at else fail end
@@ -54031,19 +54033,18 @@ inline :asm ad-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4a90] } ;
 inline :asm ad-cap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4a98] } ;        # ad-tab's entries
 inline :asm ad-cur [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4aa0] } ;        # the record of the :asm word being read (0: none)
 
-# A record: its inputs' and outputs' counts, the items (an input: name,
-# length, register, the general one -O3's text uses, its kind's text and
-# length (0: none); an output: the same but the kind after the input it is
-# kept in the cell of (-1: stored) and the input whose value it is (-1: a new
-# one)), the text -O3's SSA form reads (0: the word's), flags (1:
+# A record: its inputs' and outputs' counts, the items (OperandIn, 16 of
+# them, and OperandOut), the text -O3's SSA form reads (0: the word's), flags (1:
 # an xmm register, 2: a register entry wr_NAME written), the declaration's
 # text, wr_NAME's place in the output (-1: none), the body between the loads
 # and the stores (-O3's, with the general registers), the call of wr_NAME,
 # and -O3's record of a call (ssa-decl-ra: 0 not made, -1 none).
 inline word ad-nin 0 + end
 inline word ad-nout 8 + end
-inline word ad-in swap 16 + swap 48 * + end
-inline word ad-out swap 784 + swap 64 * + end
+#ad-in [*, rec | i:int] -> [* | operand:OperandIn]
+inline word ad-in swap 16 + swap OperandIn.size * + end
+#ad-out [*, rec | i:int] -> [* | operand:OperandOut]
+inline word ad-out swap 784 + swap OperandOut.size * + end
 inline word ad-ssa 1808 + end
 inline word ad-flags 1816 + end
 inline word ad-decl 1824 + end
@@ -54062,7 +54063,7 @@ word ad-rec
     8 * ad-tab @ + @
 end
 
-#ad-set [*, entry | rec] -> [*]
+#ad-set [*, entry:Entry | rec] -> [*]
 word ad-set
     with e r in
         e @ dict - 128 /
@@ -55042,7 +55043,7 @@ word ad-wr?
     end
 end
 
-#ad-apply [*, entry, addr:ptr | n:int] -> [*, entry, addr':ptr | n':int]
+#ad-apply [*, entry:Entry, addr:ptr | n:int] -> [*, entry, addr':ptr | n':int]
 # An :asm word that declares its operands: its body with the loads and the
 # stores (in the pool), its record kept.
 word ad-apply
@@ -55246,7 +55247,7 @@ word compile-asm
     ds-kw tok @ !
     token add-word dup last-def swap !
     dup
-    pres @ if dup 112 + dup @ 512 bor ! pres 0 ! end
+    pres @ if dup Entry.flags.addr dup @ 512 bor ! pres 0 ! end
     # (published after its effect clause, as l2c's: at its name)
     asm-nt tok @ ! asm-nt 8 + tok-len @ ! asm-nt 16 + tok-line @ !
     "_start" tok= if
@@ -55325,14 +55326,14 @@ word compile-asm
     ad-cur @ if ad-apply end
     over over force-inline @ if il-own end say-asm-lines
     with e a n in
-        e @ 120 + a @ n @ ct-str !
-        e @ 112 + dup @ 16 bor !
+        e @ a @ n @ ct-str Entry.asmtext!
+        e @ Entry.flags.addr dup @ 16 bor !
         force-inline @ if
-            e @ 112 + dup @ 128 bor !
+            e @ Entry.flags.addr dup @ 128 bor !
             a @ n @ asm-returns-early? if
                 ct-tb-n @
                 with s in
-                    "[definition-modifier-invalid] inline :asm '" tb-append e @ @ e @ 8 + @ tb-append
+                    "[definition-modifier-invalid] inline :asm '" tb-append e @ Entry.name@ e @ Entry.name_len@ tb-append
                     "' returns before the end of its body (an inlined copy would run on): remove `inline`" tb-append
                     # (at its :asm, as l2c's)
                     dg-col ds-kw @ col-of ! dg-len 4 ! dg-line asm-nt 16 + @ !
@@ -55344,8 +55345,8 @@ word compile-asm
         a @ n @ asm-uncomment
         with sa sn in
             force-inline @ sa @ sn @ inlinable? opt-leak @ not and or if
-                e @ 16 + sa @ !
-                e @ 24 + sn @ !
+                e @ sa @ Entry.asm!
+                e @ sn @ Entry.asm_len!
             end
         end
         e @
@@ -56208,7 +56209,7 @@ word md-tb-name
     "'" tb-append @ str-text tb-append "'" tb-append
 end
 
-#md-kind-check [*, rec | entry] -> [*]
+#md-kind-check [*, rec | entry:Entry] -> [*]
 # An error at the modifier when it does not take the definition's kind.
 word md-kind-check
     with m e in
@@ -56606,7 +56607,7 @@ word md-redef-done
             i i @ 1 - !
             md-redef @ i @ 24 * + @
             with o in
-                o @ @ o @ 8 + @ e @ @ e @ 8 + @ s= if
+                o @ @ o @ 8 + @ e @ Entry.name@ e @ Entry.name_len@ s= if
                     md-redef @ i @ 24 * + dup 24 + swap md-redef-n @ i @ - 1 - 24 * copy-bytes
                     md-redef-n md-redef-n @ 1 - !
                     md-tags-n @ for
@@ -57078,7 +57079,7 @@ word b-modifier-later
     end
 end
 
-#md-later-run [*, word | entry] -> [*]
+#md-later-run [*, word | entry:Entry] -> [*]
 # ct-modifier-later's word run with the handle.
 word md-later-run
     with w e in
@@ -57237,7 +57238,7 @@ word b-def-write
     end
 end
 
-#md-apply [*, op, k1, v1, k2, v2 | entry] -> [*]
+#md-apply [*, op, k1, v1, k2, v2 | entry:Entry] -> [*]
 # A change b-def-write reads made to the definition.
 word md-apply
     let op k1 v1 k2 v2 e in
@@ -57959,7 +57960,7 @@ word pv-pend-set
     pv-pend swap !
 end
 
-#pv-form [*, entry | kind] -> [*]
+#pv-form [*, entry:Entry | kind] -> [*]
 # A definition (kind 1: an :asm one, above 1: the text of
 # a compile-time body's ops) ends, l2c's form.
 word pv-form
@@ -58826,7 +58827,7 @@ word tb-pv-tokens
     pl-off @ pl-off 1 ! >r tb-pv-tokens-read r> pl-off swap !
 end
 
-#pv-ct-run [*, entry, name-addr:ptr, name-n:int | line:int] -> [*]
+#pv-ct-run [*, entry:Entry, name-addr:ptr, name-n:int | line:int] -> [*]
 # A compile-time word run for
 # `compile-time WORD`; with --preview, its event.
 word pv-ct-run
@@ -59877,7 +59878,7 @@ inline :asm ir-alt [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4250] } ;
 word ir-pe-of
     dup @ over 8 + @ find-name
     with e c in
-        c @ 0 != c @ e @ != and if c @ 32 + @ 7 == else 0 end if c @ else e @ end
+        c @ 0 != c @ e @ != and if c @ Entry.kind@ 7 == else 0 end if c @ else e @ end
     end
 end
 
@@ -59912,7 +59913,7 @@ word ir-print
                     if e @ ir-pe-of lw-rec 8 + @ own-file? e @ ir-pe-of ir-own-def? and else 0 end
                     # (the selected definition of its name; a C function
                     # that took over its name leaves it the name's, as l2c's)
-                    if e @ @ e @ 8 + @ find-name dup e @ == swap dup if 32 + @ 7 == else drop 0 end or else 0 end
+                    if e @ @ e @ 8 + @ find-name dup e @ == swap dup if Entry.kind@ 7 == else drop 0 end or else 0 end
                     # (a word run in the compiler: the ops --preview took of
                     # its body as it was read)
                     if e @ lw-rec 40 + @ e @ 32 + @ 6 == pv-fm @ i @ 16 * + 8 + @ 0 != and or else 0 end
@@ -60669,7 +60670,7 @@ word fe-tokens
     with u in
         u @ 16 + @ str-text find-name
         with e in
-            e @ 0 == if 1 else e @ 112 + @ 2048 band 0 != end if
+            e @ 0 == if 1 else e @ Entry.flags@ 2048 band 0 != end if
                 ct-tb-n @
                 with s in
                     "[frontend-entry-unavailable] frontend entry point '" tb-append u @ 16 + @ str-text tb-append
@@ -61046,7 +61047,7 @@ word put-mc-call
     with ra rn e in
         e @ if
             "    sub r12, 8\n    mov [r12], " type ra @ rn @ type nl
-            "    call " type e @ @ e @ 8 + @ put-name nl
+            "    call " type e @ Entry.name@ e @ Entry.name_len@ put-name nl
             "    mov " type ra @ rn @ type ", [r12]\n    add r12, 8" say
         end
     end
@@ -61060,7 +61061,7 @@ word put-mc-exit
     "    mov eax, 60\n    syscall" say
 end
 
-#put-mc-c-name [*, entry, k:int, name | n:int] -> [*]
+#put-mc-c-name [*, entry:Entry, k:int, name | n:int] -> [*]
 # The program's own of C's word (malloc and the like, k its number): a
 # jump to memcheck.sl's entry; without it (entry 0) the extern that
 # extern-entry left a comment.
@@ -61222,15 +61223,15 @@ word put-lib-globals
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
-                e @ 88 + @ 0 >= e @ 112 + @ 68 band 0 == and
-                e @ 112 + @ 144 band 144 != and
-                e @ 32 + @ 0 == and
+                e @ Entry.label@ 0 >= e @ Entry.flags@ 68 band 0 == and
+                e @ Entry.flags@ 144 band 144 != and
+                e @ Entry.kind@ 0 == and
                 if e @ extern-label? not else 0 end
-                if e @ @ e @ 8 + @ find-name e @ == else 0 end
-                if e @ @ e @ 8 + @ "<top>" s= not else 0 end
+                if e @ Entry.name@ e @ Entry.name_len@ find-name e @ == else 0 end
+                if e @ Entry.name@ e @ Entry.name_len@ "<top>" s= not else 0 end
                 if
                     "global " type
-                    obuf @ e @ 88 + @ +
+                    obuf @ e @ Entry.label@ +
                     with p in
                         while p @ c@ ':' != do
                             p @ c@ emit p p @ 1 + !
@@ -61841,7 +61842,7 @@ word rc-callee
     dup 8 + @ over 16 + @ find-name
     with o e in
         e @ if
-            e @ 112 + @ 4 band e @ 32 + @ dup 1 == over 4 == or over 5 == or swap 6 == or or
+            e @ Entry.flags@ 4 band e @ Entry.kind@ dup 1 == over 4 == or over 5 == or swap 6 == or or
             o @ 24 + @ 0 != and if o @ 24 + @ else e @ end
         else
             o @ 24 + @
@@ -61934,7 +61935,7 @@ word rc-begin
     end
 end
 
-#rc-rec [* | entry] -> [* | rec]
+#rc-rec [* | entry:Entry] -> [* | rec:CodeOps]
 # Where the definition's ops are kept.
 word rc-rec
     dict - 128 /
@@ -64737,7 +64738,7 @@ word rc-opt-init
                 i @ rc-nm-text find-name
                 with e in
                     # (the stdlib's: file-stdlib?)
-                    e @ if e @ 112 + @ 4 band 0 == e @ 32 + @ 6 != and else 0 end
+                    e @ if e @ Entry.flags@ 4 band 0 == e @ Entry.kind@ 6 != and else 0 end
                     if e @ lw-rec 8 + @ file-stdlib? else 0 end if
                         rc-use @ i @ 8 * + e @ !
                     end
@@ -65231,7 +65232,7 @@ word rc-qfold-word?
     find-name
     with e in
         e @ 0 == if 0 ret end
-        e @ 112 + @ 5 band if 0 ret end
+        e @ Entry.flags@ 5 band if 0 ret end
         e @ rc-word-kind? e @ rc-flag-inline? or
     end
 end
@@ -66883,7 +66884,7 @@ word vb-change
     end
 end
 
-#vb-after [*, pass | entry] -> [*]
+#vb-after [*, pass | entry:Entry] -> [*]
 # -v 2 and up, after the peephole or the folding over a word: what it
 # did ("[v2] PASS 'NAME': A -> B ops (C removed)", with 4 the diff).
 word vb-after
@@ -67125,8 +67126,8 @@ word rc-rs-pre
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
-                e @ 32 + @ 0 == e @ 112 + @ 16 band 0 == and if
-                    e @ @ e @ 8 + @ find-name e @ == if e @ @ e @ 8 + @ rs-effect-of drop end
+                e @ Entry.kind@ 0 == e @ Entry.flags@ 16 band 0 == and if
+                    e @ Entry.name@ e @ Entry.name_len@ find-name e @ == if e @ Entry.name@ e @ Entry.name_len@ rs-effect-of drop end
                 end
             end
             i i @ 1 + !
@@ -67343,7 +67344,7 @@ word qs-copy-ops
     end
 end
 
-#qs-calls [*, entry | copy] -> [*]
+#qs-calls [*, entry | copy:Entry] -> [*]
 # What the word names besides its ops' calls (cl-tab), named by the copy.
 word qs-calls
     cur-def @ ncalls @
@@ -67367,7 +67368,7 @@ end
 # 0x400000000000: no definition of the program's to those that read it).
 word qs-define
     nwords @ 128 * dict +
-    let e a n cp in
+    let e a n cp:Entry in
         e cp 128 copy-bytes
         e lw-rec cp lw-rec 64 copy-bytes
         e @ e 8 + @ n + 2 +
@@ -67383,9 +67384,9 @@ word qs-define
                 t hfree
             end
         end
-        cp 80 + 1 !
-        cp 96 + 0 !
-        cp 112 + dup @ 0x400000000000 bor !
+        1 cp.seen!
+        0 cp.before!
+        cp.flags@ 0x400000000000 bor cp.flags!
         reached cp dict - 128 / + 1 c!
         # (its record made: not an earlier word's of that number)
         cp rc-rec dup 0 ! 8 + 0 !
@@ -67469,7 +67470,7 @@ word qs-call
     end
 end
 
-#qs-word [*, tab | entry] -> [*]
+#qs-word [*, tab | entry:Entry] -> [*]
 # The entry's calls with a known quotation on top: one it makes just
 # before, or (a copy) its own.
 word qs-word
@@ -67995,8 +67996,8 @@ word reach-name
                     while i @ nwords @ < r @ 0 == and do
                         i @ 128 * dict +
                         with e in
-                            e @ 80 + @ if
-                                e @ @ e @ 8 + @ a @ n @ label-of? if r e @ ! end
+                            e @ Entry.seen@ if
+                                e @ Entry.name@ e @ Entry.name_len@ a @ n @ label-of? if r e @ ! end
                             end
                         end
                         i i @ 1 + !
@@ -68153,7 +68154,7 @@ word mark-reached
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
-                e @ 112 + @ 512 band e @ 80 + @ 0 != and if e @ reach-push drop end
+                e @ Entry.flags@ 512 band e @ Entry.seen@ 0 != and if e @ reach-push drop end
             end
             i i @ 1 + !
         end
@@ -68189,7 +68190,7 @@ word dce-unreached
     0
     with i in
         while i @ nwords @ < do
-            reached i @ + c@ 0 == if i @ 128 * dict + 88 + -1 ! end
+            reached i @ + c@ 0 == if i @ 128 * dict + -1 Entry.label! end
             i i @ 1 + !
         end
     end
@@ -68350,14 +68351,14 @@ word label-clash-check
             i @ 128 * dict +
             with e in
                 e @ label-clash-entry? if
-                    e @ 8 + @ 3 * 4 + halloc
+                    e @ Entry.name_len@ 3 * 4 + halloc
                     with b in
-                        e @ @ e @ 8 + @ b @ mangle-at
+                        e @ Entry.name@ e @ Entry.name_len@ b @ mangle-at
                         with ln in
                             sm @ b @ ln @ smap_get rot drop
                             if
                                 with o in
-                                    o @ @ o @ 8 + @ e @ @ e @ 8 + @ s= not if
+                                    o @ @ o @ 8 + @ e @ Entry.name@ e @ Entry.name_len@ s= not if
                                         o @ e @ b @ ln @ label-clash-fail
                                     end
                                 end
@@ -68385,7 +68386,7 @@ word label-clash-entry?
     32 + @ dup 0 == swap 2 == or
 end
 
-#label-clash-fail [*, first, second, label | label-n] -> [*]
+#label-clash-fail [*, first, second:Entry, label | label-n] -> [*]
 word label-clash-fail
     ct-tb-n @
     with f sc la ln s in
@@ -68617,7 +68618,7 @@ word dce-labels
         while i @ nwords @ < do
             i @ 128 * dict +
             with e in
-                e @ dce-block-of e @ extern-label? or if size size @ e @ 8 + @ 3 * 4 + + ! end
+                e @ dce-block-of e @ extern-label? or if size size @ e @ Entry.name_len@ 3 * 4 + + ! end
             end
             i i @ 1 + !
         end
@@ -68639,10 +68640,10 @@ word dce-labels
                     i @ 128 * dict +
                     with e in
                         e @ dce-block-of e @ extern-label? or
-                        e @ 80 + @ 0 != and e @ 112 + @ 64 band 0 == and if
-                            e @ @ e @ 8 + @ p @ mangle-at
+                        e @ Entry.seen@ 0 != and e @ Entry.flags@ 64 band 0 == and if
+                            e @ Entry.name@ e @ Entry.name_len@ p @ mangle-at
                             p @ swap e @ dce-label-add
-                            p p @ e @ 8 + @ 3 * 4 + + !
+                            p p @ e @ Entry.name_len@ 3 * 4 + + !
                         end
                     end
                     i i @ 1 + !
@@ -68769,8 +68770,8 @@ word drop-unused
             i @ 128 * dict +
             with e in
                 e @ dce-block-of if
-                    e @ @ e @ 8 + @ "main" s= e @ @ e @ 8 + @ "_start" s= or dce-lib? not and
-                    e @ 112 + @ 512 band 0 != or if e @ dce-keep end
+                    e @ Entry.name@ e @ Entry.name_len@ "main" s= e @ Entry.name@ e @ Entry.name_len@ "_start" s= or dce-lib? not and
+                    e @ Entry.flags@ 512 band 0 != or if e @ dce-keep end
                 end
             end
             i i @ 1 + !
@@ -68840,14 +68841,14 @@ word drop-unused
                 while i @ nwords @ < do
                     i @ 128 * dict +
                     with e in
-                        e @ 88 + @ 0 >= if
+                        e @ Entry.label@ 0 >= if
                             e @ dce-block-of
                             dup if
                                 1 -
                                 dce-kept @ over + c@ if
-                                    dce-blk @ swap 32 * + 24 + @ e @ 88 + @ swap - e @ 88 + swap !
+                                    dce-blk @ swap 32 * + 24 + @ e @ Entry.label@ swap - e @ swap Entry.label!
                                 else
-                                    drop e @ 88 + -1 !
+                                    drop e @ -1 Entry.label!
                                 end
                             else
                                 drop
@@ -68856,13 +68857,13 @@ word drop-unused
                                     while k @ dce-nb @ < do
                                         dce-blk @ k @ 32 * +
                                         with r in
-                                            r @ 16 + @ e @ 88 + @ <= dce-kept @ k @ + c@ 0 == and if
+                                            r @ 16 + @ e @ Entry.label@ <= dce-kept @ k @ + c@ 0 == and if
                                                 sh sh @ r @ 16 + @ r @ 8 + @ - + !
                                             end
                                         end
                                         k k @ 1 + !
                                     end
-                                    e @ 88 + dup @ sh @ - !
+                                    e @ Entry.label.addr dup @ sh @ - !
                                 end
                             end
                         end
@@ -70453,6 +70454,106 @@ end
 # alignments and space; .data's bytes and .bss's size are laid out as they
 # are read.  Its buffers are the heap's (halloc), freed when it is done.
 
+# A buffer (oa-buf).
+struct OaBuf
+    field a ptr         # its bytes
+    field n int         # how many are used
+    field cap int       # its room
+end
+
+# A symbol.
+struct OaSym
+    field name int      # its name (an offset in oa-names)
+    field len int
+    field hash int
+    field flags int     # 1 a label defined, 2 global, 4 extern, 8 an equ, 16 a relocation names it
+    field sect int      # 1 .text, 2 .data, 3 .bss, 5 and more: see oa-gname
+    field val int       # the offset in its section (in .text the layout's address)
+    field seq int       # its label's place among the items (l2c's defined_at)
+    field equ int       # an equ's value; writing an object, its index in the symbol table
+end
+
+# An item of .text.
+struct OaItem
+    field kind int      # 1 bytes, 2 a jump, 3 a label, 4 an alignment, 5 space; of
+                        # bytes, the instructions whose [rel LABEL] names a label read
+                        # later << 8 (l2c's one byte more in NASM's first pass)
+    field a int         # the bytes' offset in oa-tb; a jump's or label's symbol; the amount
+    field b int         # the bytes' count; a jump's displacement; an alignment's: 1 for NOPs
+    field c int         # the bytes' fixups: the first's offset in oa-tfx | their size << 32;
+                        # a jump's condition + 1 (0: jmp) | its size << 8 | long << 16 |
+                        # sized by the layout << 17
+end
+
+# A fixup: a field an instruction or a datum leaves to be filled.
+struct OaFix
+    field pos int       # its offset (in oa-tb, oa-db or oa-gb)
+    field sym int       # its label (-1: none)
+    field add int       # its addend
+    field info int      # kind | size << 8 | flags << 16 | dist << 24 | aux << 32
+end
+
+# A relocation of an object.
+struct OaRel
+    field off int       # where in the section
+    field type int
+    field sym int       # its symbol, by number in oa-syms
+    field add int
+end
+
+# An entry of the layout's passes after the first (oa-lent).
+struct OaLent
+    field head int      # 1 a run of bytes, 2 a jump to a label of .text whose size the
+                        # passes choose (its long size << 8, its size << 16, its label's
+                        # entry's number << 32), 3 a label (its id << 32), 4 an align
+    field val int       # the run's count, the jump's displacement, the label's offset in
+                        # its block, the align's amount
+end
+
+# oa-lay-pass's tables (oa-lay-setup), by block of 128 entries.
+struct OaLay
+    field ents OaLent*  # the entries, and their end
+    field end OaLent*
+    field nblk int      # how many blocks
+    field base ptr      # the blocks' bases in this pass,
+    field last ptr      # in the last,
+    field prev ptr      # in the one before
+    field chg ptr       # whether a block's offsets changed in this pass,
+    field lchg ptr      # in the last
+    field size ptr      # the blocks' sizes
+    field align ptr     # a block's largest align less one
+    field labs ptr      # whether it has labels
+    field from ptr      # where each block's entries in deps start
+    field deps ptr      # the blocks its jumps read labels of (2 * block, + 1 from the last pass)
+    field pass int
+    field spare int
+    field taddr int     # .text's address
+    field tend int      # where it ends (from oa-lay-pass)
+    field room int 15   # (oa-lay-pass's own)
+end
+
+# A %define: its name and value in the text.
+struct OaDef
+    field a ptr
+    field n int
+    field va ptr
+    field vn int
+end
+
+# An operand read.
+struct OaOpnd
+    field kind int      # 'r', 'h' (ah to bh) or 'x' a register, 'm' memory, 'i' an immediate
+    field size int      # in bytes (0: none said)
+    field reg int
+    field base int      # an address's registers (-1: none)
+    field index int
+    field scale int
+    field disp int      # the displacement or the immediate
+    field sym int       # the label in it (-1: none)
+    field rip int       # it is rip-relative
+    field sized int     # a size was written
+end
+
 inline :asm oa-why [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1900] } ;       # why the own assembler cannot build
                                         # the program (a C string; 0: it can)
 inline :asm oa-obj [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1918] } ;       # 1: a relocatable object is made
@@ -70462,31 +70563,29 @@ inline :asm oa-seq [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1930] } ;
                                         # sections (l2c's seq)
 inline :asm oa-scope [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1938] } ;     # the last non-local label (-1: none)
 inline :asm oa-nequ [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1940] } ;      # the equ constants
-# Buffers: three cells each, the address, the bytes used and the room.
-inline :asm oa-syms [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1948] } ;      # symbols, 64 bytes each (see oa-sym-look)
-inline :asm oa-names [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1970] } ;     # their names
-inline :asm oa-items [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1988] } ;     # .text's items, 32 bytes each (see oa-item)
-inline :asm oa-tb [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x19a0] } ;        # .text's bytes as read
-inline :asm oa-db [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x19b8] } ;        # .data's bytes
+inline :asm oa-syms [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1948] } ;      # symbols (OaSym)
+inline :asm oa-names [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1970] } ;     # their names
+inline :asm oa-items [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1988] } ;     # .text's items (OaItem)
+inline :asm oa-tb [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x19a0] } ;        # .text's bytes as read
+inline :asm oa-db [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x19b8] } ;        # .data's bytes
 inline :asm oa-bssn [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x19d0] } ;      # .bss's size and its largest alignment
 inline :asm oa-bssal [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x19d8] } ;
-inline :asm oa-tfx [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x19e0] } ;       # fixups in .text and in .data, 32 bytes
-inline :asm oa-dfx [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x19f8] } ;       # each (see oa-fix)
-inline :asm oa-defs [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1a10] } ;      # %defines: name and value (address,
-                                        # length), 32 bytes each
-inline :asm oa-lbuf [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1a28] } ;      # a line with its %defines replaced
-inline :asm oa-img [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1a40] } ;       # the file written
-inline :asm oa-obuf [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1a58] } ;      # an object's .text
-inline :asm oa-rt [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1a70] } ;        # an object's relocations in .text and
-inline :asm oa-rd [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1a88] } ;        # .data: offset, type, symbol, addend
-inline :asm oa-gb [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4078] } ;      # the DWARF sections' bytes, one after the other
+inline :asm oa-tfx [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x19e0] } ;       # fixups in .text and in .data
+inline :asm oa-dfx [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x19f8] } ;       # (OaFix)
+inline :asm oa-defs [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a10] } ;      # %defines (OaDef)
+inline :asm oa-lbuf [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a28] } ;      # a line with its %defines replaced
+inline :asm oa-img [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a40] } ;       # the file written
+inline :asm oa-obuf [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a58] } ;      # an object's .text
+inline :asm oa-rt [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a70] } ;        # an object's relocations (OaRel) in .text and
+inline :asm oa-rd [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a88] } ;        # .data
+inline :asm oa-gb [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4078] } ;      # the DWARF sections' bytes, one after the other
                                         # (.debug_frame, .debug_info,
                                         # .debug_abbrev, .debug_line: section
                                         # 5 to 8, not loaded, their labels
                                         # offsets in them)
-inline :asm oa-gfx [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4090] } ;      # their fixups
-inline :asm oa-rg [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x40a8] } ;      # their relocations (at offsets in oa-gb)
-inline :asm oa-rga [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x40c0] } ;      # a section's as ELF's Rela entries
+inline :asm oa-gfx [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4090] } ;      # their fixups
+inline :asm oa-rg [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x40a8] } ;      # their relocations (at offsets in oa-gb)
+inline :asm oa-rga [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x40c0] } ;      # a section's as ELF's Rela entries
 inline :asm oa-raddr [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4990] } ;      # .rodata's address and end (section 9,
 inline :asm oa-rend [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4998] } ;       # kept as the DWARF ones are, loaded after the code)
 inline :asm oa-gsec [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x49c0] } ;      # 5 cells: where each DWARF section and .rodata start in oa-gb
@@ -70494,16 +70593,13 @@ inline :asm oa-gsec [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x49c0] } 
 inline :asm oa-goff [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x49f0] } ;      # 4 cells: each one's offset in the file written
 inline :asm oa-groff [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4a20] } ;      # 4 cells: those of its relocations (in an object)
 inline :asm oa-grlen [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4a50] } ;      # 4 cells: and their size
-inline :asm oa-ids [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1aa0] } ;       # symbols to sort, and the sort's room
-inline :asm oa-tmp [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1ab8] } ;
-inline :asm oa-symtab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1ad0] } ;    # the ELF symbol table and its strings
-inline :asm oa-strtab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1ae8] } ;
+inline :asm oa-ids [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1aa0] } ;       # symbols to sort, and the sort's room
+inline :asm oa-tmp [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1ab8] } ;
+inline :asm oa-symtab [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1ad0] } ;    # the ELF symbol table and its strings
+inline :asm oa-strtab [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1ae8] } ;
 inline :asm oa-hash [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1b00] } ;      # the symbols' hash table (ids + 1), its mask
 inline :asm oa-hmask [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1b08] } ;
-inline :asm oa-ops [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1b10] } ;       # the operands read (80 bytes each: kind,
-                                        # size, reg, base, index, scale,
-                                        # displacement, symbol (-1: none), rip,
-                                        # whether a size was written)
+inline :asm oa-ops [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1b10] } ;       # the operands read (OaOpnd)
 inline :asm oa-mtab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1b18] } ;      # mnemonics, directives and size words by
 inline :asm oa-rtab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1b20] } ;      # name, registers by name (see oa-key)
 inline :asm oa-cls [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1b28] } ;       # each byte's classes (see oa-init)
@@ -70554,27 +70650,35 @@ inline :asm opt-verbose [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1c90
 inline :asm oa-alias [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4830] } ;       # NAME equ LABEL's: a block, its count then (label, name) symbol pairs
 inline :asm oa-hasequ [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1c98] } ;    # a line looks like an equ
 
+#oa-sym@ [* | id] -> [* | e:OaSym]
+# The symbol's entry.
+inline word oa-sym@ OaSym.size * oa-syms OaBuf.a@ + end
+
+#o0 [*] -> [* | o:OaOpnd]
+# The instruction's operands.
 inline word o0 oa-ops @ end
-inline word o1 oa-ops @ 80 + end
-inline word o2 oa-ops @ 160 + end
+#o1 [*] -> [* | o:OaOpnd]
+inline word o1 oa-ops @ 1 OaOpnd.[] end
+#o2 [*] -> [* | o:OaOpnd]
+inline word o2 oa-ops @ 2 OaOpnd.[] end
 
 # ---- Buffers and failure
 
-#oa-buf [*, var | size:int] -> [*]
+#oa-buf [*, var:OaBuf | size:int] -> [*]
 # The buffer at var made, empty, with room for size bytes (one
 # kept from the last assembly, as the library's evals keep theirs, emptied
 # when it has the room).
 word oa-buf
-    let v size in
-        v @ if
-            v 16 + @ size >= if v 8 + 0 ! ret end
-            v @ hfree
+    let v:OaBuf size in
+        v.a@ if
+            v.cap@ size >= if 0 v.n! ret end
+            v.a@ hfree
         end
         size halloc
         dup 0 == if "out of memory" l2s-die end
-        v swap !
-        v 8 + 0 !
-        v 16 + size !
+        v.a!
+        0 v.n!
+        size v.cap!
     end
 end
 
@@ -70585,40 +70689,40 @@ word oa-unbuf
     dup 0 ! dup 8 + 0 ! 16 + 0 !
 end
 
-#oa-room [*, var | need] -> [*]
+#oa-room [*, var:OaBuf | need] -> [*]
 # Room for need more bytes (and 8 to spare) in the buffer at
 # var, which doubles as it grows.
 word oa-room
-    let v need in
-        v 8 + @ need + 8 + v 16 + @ > if
-            v 16 + @ 2 * v 8 + @ need + 64 + max
+    let v:OaBuf need in
+        v.n@ need + 8 + v.cap@ > if
+            v.cap@ 2 * v.n@ need + 64 + max
             let cap in
-                v @ cap hrealloc
+                v.a@ cap hrealloc
                 dup 0 == if "out of memory" l2s-die end
-                v swap !
-                v 16 + cap !
+                v.a!
+                cap v.cap!
             end
         end
     end
 end
 
-#oa-put [*, var, a | n:int] -> [*]
+#oa-put [*, var:OaBuf, a | n:int] -> [*]
 # The bytes appended to the buffer at var.
 word oa-put
-    let v a n in
+    let v:OaBuf a n in
         v n oa-room
-        v @ v 8 + @ + a n memcpy 2drop
-        v 8 + dup @ n + !
+        v.a@ v.n@ + a n memcpy 2drop
+        v.n@ n + v.n!
     end
 end
 
-#oa-zeros [*, var | n:int] -> [*]
+#oa-zeros [*, var:OaBuf | n:int] -> [*]
 # n zero bytes appended to the buffer at var.
 word oa-zeros
-    let v n in
+    let v:OaBuf n in
         v n oa-room
-        v @ v 8 + @ + n 0 memset_bytes
-        v 8 + dup @ n + !
+        v.a@ v.n@ + n 0 memset_bytes
+        v.n@ n + v.n!
     end
 end
 
@@ -70658,7 +70762,7 @@ word oa-gstart 8 * oa-gsec + @ end
 #oa-gend [* | k:int] -> [* | end:int]
 # Where it ends: where the next one starts, or oa-gb's end.
 word oa-gend
-    oa-gstart oa-gb 8 + @
+    oa-gstart oa-gb OaBuf.n@
     let s e in
         5 for
             5 r@ - oa-gstart
@@ -70686,17 +70790,17 @@ end
 word oa-gsect
     dup 5 + oa-sect swap !
     dup oa-gstart 0 >= if
-        dup oa-gend oa-gb 8 + @ != if "section given again: " rot oa-gname oa-fail2 else drop end
+        dup oa-gend oa-gb OaBuf.n@ != if "section given again: " rot oa-gname oa-fail2 else drop end
         ret
     end
-    8 * oa-gsec + oa-gb 8 + @ !
+    8 * oa-gsec + oa-gb OaBuf.n@ !
 end
 
 #oa-name [* | id:int] -> [*, a | n:int]
 # A symbol's name.
 word oa-name
-    64 * oa-syms @ +
-    dup @ oa-names @ + swap 8 + @
+    oa-sym@
+    dup @ oa-names OaBuf.a@ + swap 8 + @
 end
 
 # ---- Scanning (the hot loops, in assembly)
@@ -71554,7 +71658,7 @@ word oa-init
     16384 halloc dup 16384 0 memset_bytes oa-mtab swap !
     16384 halloc dup 16384 0 memset_bytes oa-rtab swap !
     # (the operands: three of an instruction, one of a datum)
-    320 halloc dup 320 0 memset_bytes oa-ops swap !
+    OaOpnd.size 4 * dup halloc dup rot 0 memset_bytes oa-ops swap !
     "ret" 0xc3 1 oa-none! "syscall" 0x050f 2 oa-none! "cqo" 0x9948 2 oa-none!
     "cdq" 0x99 1 oa-none! "cdqe" 0x9848 2 oa-none! "nop" 0x90 1 oa-none!
     "int3" 0xcc 1 oa-none! "hlt" 0xf4 1 oa-none! "leave" 0xc9 1 oa-none!
@@ -71629,12 +71733,7 @@ end
 
 # ---- Symbols
 #
-# A symbol: its name (an offset in oa-names, a length), its hash, flags (1
-# a label defined, 2 global, 4 extern, 8 an equ, 16 a relocation names it),
-# its section (1 .text, 2 .data, 3 .bss), its value (the offset in its
-# section; in .text the layout's address), the seq of its label (l2c's
-# defined_at), and an equ's value (or, writing an object, its index in the
-# symbol table).
+# A symbol (OaSym) is known by its number in oa-syms.
 
 #oa-rehash [*] -> [*]
 # The hash table, its size doubled, the symbols put in it again.
@@ -71644,11 +71743,11 @@ word oa-rehash
     dup 8 * halloc dup 0 == if "out of memory" l2s-die end
     dup 2 pick 8 * 0 memset_bytes oa-hash swap !
     1 - oa-hmask swap !
-    oa-syms 8 + @ 64 /
+    oa-syms OaBuf.n@ OaSym.size /
     let n in
         0
         while dup n < do
-            dup 64 * oa-syms @ + 16 + @ 0x9e3779b1 * 16 shr oa-hmask @ band
+            dup oa-sym@ OaSym.hash@ 0x9e3779b1 * 16 shr oa-hmask @ band
             begin
                 dup 8 * oa-hash @ + @ 0 == if break end
                 1 + oa-hmask @ band
@@ -71674,9 +71773,9 @@ word oa-sym-look
                 oa-hash @ i 8 * + @
                 dup 0 == if drop break end
                 1 -
-                dup 64 * oa-syms @ +
-                dup 16 + @ h == over 8 + @ n1 n2 + == and if
-                    @ oa-names @ +
+                dup oa-sym@
+                dup OaSym.hash@ h == over OaSym.len@ n1 n2 + == and if
+                    OaSym.name@ oa-names OaBuf.a@ +
                     dup a1 n1 memeq swap n1 + a2 n2 memeq and if ret end
                 else
                     drop
@@ -71685,26 +71784,26 @@ word oa-sym-look
                 i 1 + oa-hmask @ band i!
             again
             cr not if -1 ret end
-            oa-syms 8 + @ 64 /
+            oa-syms OaBuf.n@ OaSym.size /
             let id in
-                oa-syms 64 oa-room
+                oa-syms OaSym.size oa-room
                 oa-names n1 n2 + oa-room
-                oa-syms @ id 64 * +
-                let e in
-                    e oa-names 8 + @ !
-                    e 8 + n1 n2 + !
-                    e 16 + h !
-                    e 24 + 0 !
-                    e 32 + 0 !
-                    e 40 + -1 !
-                    e 48 + -1 !
-                    e 56 + 0 !
+                id oa-sym@
+                let e:OaSym in
+                    oa-names OaBuf.n@ e.name!
+                    n1 n2 + e.len!
+                    h e.hash!
+                    0 e.flags!
+                    0 e.sect!
+                    -1 e.val!
+                    -1 e.seq!
+                    0 e.equ!
                 end
                 oa-names a1 n1 oa-put
                 oa-names a2 n2 oa-put
-                oa-syms 8 + dup @ 64 + !
+                oa-syms dup OaBuf.n@ OaSym.size + OaBuf.n!
                 oa-hash @ i 8 * + id 1 + !
-                oa-syms 8 + @ 64 / 2 * oa-hmask @ > if oa-rehash end
+                oa-syms OaBuf.n@ OaSym.size / 2 * oa-hmask @ > if oa-rehash end
                 id
             end
         end
@@ -71723,7 +71822,7 @@ word oa-qsym
                 n 2 < if 1 else a 1 + c@ '.' != end
                 oa-scope @ 0 >= and if
                     # (room first: the scope's name is in oa-names)
-                    oa-names oa-scope @ 64 * oa-syms @ + 8 + @ n + oa-room
+                    oa-names oa-scope @ oa-sym@ OaSym.len@ n + oa-room
                     oa-scope @ oa-name a n 1 oa-sym-look ret
                 end
             end
@@ -71732,9 +71831,6 @@ word oa-qsym
     end
 end
 
-#oa-sym@ [* | id:int] -> [* | e]
-# The symbol's entry.
-inline word oa-sym@ 64 * oa-syms @ + end
 
 # ---- Numbers and operands (l2c's asm_int, asm_value, asm_parse_operand)
 
@@ -71925,7 +72021,7 @@ word oa-equ-get
     oa-nequ @ 0 == if 2drop 0 0 ret end
     0 0 2swap 0 oa-sym-look
     dup 0 < if drop 0 0 ret end
-    oa-sym@ dup 24 + @ 8 band if 56 + @ 1 else drop 0 0 end
+    oa-sym@ dup OaSym.flags@ 8 band if OaSym.equ@ 1 else drop 0 0 end
 end
 
 #oa-sum [*, a | n:int] -> [*, value | ok:flag]
@@ -72078,8 +72174,10 @@ end
 #oa-op-clear [* | op] -> [*]
 # An operand cleared.
 word oa-op-clear
-    dup 0 ! dup 8 + 0 ! dup 16 + 0 ! dup 24 + -1 ! dup 32 + -1 !
-    dup 40 + 1 ! dup 48 + 0 ! dup 56 + -1 ! dup 64 + 0 ! 72 + 0 !
+    let op:OaOpnd in
+        0 op.kind! 0 op.size! 0 op.reg! -1 op.base! -1 op.index!
+        1 op.scale! 0 op.disp! -1 op.sym! 0 op.rip! 0 op.sized!
+    end
 end
 
 #oa-sizekind [* | key] -> [* | v]
@@ -72092,10 +72190,10 @@ word oa-sizekind
     0xff band 121 == if 0 else -1 end
 end
 
-#oa-sizewords [*, a, n:int | op] -> [*, a':ptr | n':int]
+#oa-sizewords [*, a, n:int | op:OaOpnd] -> [*, a':ptr | n':int]
 # The operand after its size words (the size set).
 word oa-sizewords
-    let a n op in
+    let a n op:OaOpnd in
         begin
             a n oa-splen
             dup 16 >= over n >= or if drop a n ret end
@@ -72104,7 +72202,7 @@ word oa-sizewords
             swap a swap oa-key
             oa-sizekind
             dup 0 < if 2drop a n ret end
-            dup if op 8 + over ! op 72 + 1 ! end
+            dup if dup op.size! 1 op.sized! end
             drop
             a n + over - n!
             a!
@@ -72112,10 +72210,10 @@ word oa-sizewords
     end
 end
 
-#oa-mterm [*, a, n:int, sign | op] -> [*]
+#oa-mterm [*, a, n:int, sign | op:OaOpnd] -> [*]
 # An operand's term in brackets, with its sign.
 word oa-mterm
-    let a n s op in
+    let a n s op:OaOpnd in
         a n '*' oa-chr
         dup 0 >= if
             let st in
@@ -72132,11 +72230,11 @@ word oa-mterm
                             sa sn oa-value
                             let v ok in
                                 ok v 1 == v 2 == or v 3 == or v 4 == or v 5 == or
-                                v 8 == or v 9 == or and s 0 > and op 32 + @ 0 < and not if
+                                v 8 == or v 9 == or and s 0 > and op.index@ 0 < and not if
                                     "bad index in " oa-fail-raw ret
                                 end
-                                op 32 + rv 8 shr 0xff band !
-                                op 40 + v !
+                                rv 8 shr 0xff band op.index!
+                                v op.scale!
                                 ret
                             end
                         end
@@ -72151,33 +72249,33 @@ word oa-mterm
         dup 0xff band 'r' == over 16 shr 8 == and if
             nip 8 shr 0xff band
             s 0 < if drop "negative register in " oa-fail-raw ret end
-            op 24 + @ 0 < if op 24 + swap ! ret end
-            op 32 + @ 0 < if op 32 + swap ! ret end
+            op.base@ 0 < if op.base! ret end
+            op.index@ 0 < if op.index! ret end
             drop "three registers in " oa-fail-raw ret
         end
         drop
         # (rip is no term of an address: NASM reads it as a symbol)
         "rip" oa-key == if "rip in " oa-fail-raw ret end
-        a n oa-value if s * op 48 + dup @ rot + ! ret end
+        a n oa-value if s * op.disp@ + op.disp! ret end
         drop
-        a n oa-symbol? op 56 + @ 0 < and s 0 > and if
-            op 56 + a n oa-qsym ! ret
+        a n oa-symbol? op.sym@ 0 < and s 0 > and if
+            a n oa-qsym op.sym! ret
         end
         "cannot read the address " oa-fail-raw
     end
 end
 
-#oa-mem [*, a, n:int | op] -> [*]
+#oa-mem [*, a, n:int | op:OaOpnd] -> [*]
 # A memory operand (the text in its brackets).
 word oa-mem
-    let a n op in
-        op 'm' !
+    let a n op:OaOpnd in
+        'm' op.kind!
         a n oa-trim n! a!
         0
         n 4 >= if
             a 3 + c@ 32 == if
                 a 3 oa-key
-                dup "rel" oa-key == if op 64 + 1 ! a 4 + a! n 4 - n! end
+                dup "rel" oa-key == if 1 op.rip! a 4 + a! n 4 - n! end
                 "abs" oa-key == if drop 1 a 4 + a! n 4 - n! end
             end
         end
@@ -72194,18 +72292,18 @@ word oa-mem
                 again
             end
             # (default rel: a label's address rip-relative, but after abs)
-            op 56 + @ 0 >= op 24 + @ 0 < and op 32 + @ 0 < and oa-defrel @ and abs not and if op 64 + 1 ! end
+            op.sym@ 0 >= op.base@ 0 < and op.index@ 0 < and oa-defrel @ and abs not and if 1 op.rip! end
             # (rel and a number: NASM makes the address absolute)
-            op 56 + @ 0 < op 24 + @ 0 < and op 32 + @ 0 < and if op 64 + 0 ! end
-            op 64 + @ op 24 + @ 0 >= op 32 + @ 0 >= or and if "rip with registers in " oa-fail-raw end
+            op.sym@ 0 < op.base@ 0 < and op.index@ 0 < and if 0 op.rip! end
+            op.rip@ op.base@ 0 >= op.index@ 0 >= or and if "rip with registers in " oa-fail-raw end
         end
     end
 end
 
-#oa-iterms [*, a, n:int | op] -> [*]
+#oa-iterms [*, a, n:int | op:OaOpnd] -> [*]
 # An immediate operand's terms.
 word oa-iterms
-    let a n op in
+    let a n op:OaOpnd in
         a a n +
         let p e in
             begin
@@ -72214,11 +72312,11 @@ word oa-iterms
                 let s ta tn in
                     p!
                     ta tn oa-value if
-                        s * op 48 + dup @ rot + !
+                        s * op.disp@ + op.disp!
                     else
                         drop
-                        ta tn oa-symbol? op 56 + @ 0 < and s 0 > and if
-                            op 56 + ta tn oa-qsym !
+                        ta tn oa-symbol? op.sym@ 0 < and s 0 > and if
+                            ta tn oa-qsym op.sym!
                         else
                             "cannot read the operand " oa-fail-raw
                         end
@@ -72247,18 +72345,18 @@ word oa-xreg?
     end
 end
 
-#oa-operand [*, a, n:int | op] -> [*]
+#oa-operand [*, a, n:int | op:OaOpnd] -> [*]
 # An operand read (l2c's asm_parse_operand; the text is trimmed).
 word oa-operand
-    let a n op in
+    let a n op:OaOpnd in
         oa-rawa a ! oa-rawn n !
         op oa-op-clear
         a n op oa-sizewords n! a!
         a n oa-key oa-rtab @ oa-tab-get
         dup if
-            op over 0xff band !
-            op 16 + over 8 shr 0xff band !
-            op 8 + swap 16 shr !
+            op over 0xff band OaOpnd.kind!
+            dup 8 shr 0xff band op.reg!
+            16 shr op.size!
             ret
         end
         drop
@@ -72268,7 +72366,7 @@ word oa-operand
             end
         end
         a n oa-xreg? if oa-tabled 1 ! end
-        op 'i' !
+        'i' op.kind!
         a n op oa-iterms
     end
 end
@@ -72276,17 +72374,7 @@ end
 
 # ---- Items, fixups
 #
-# A .text item (32 bytes): its kind and three cells: 1 bytes (offset in
-# oa-tb, length, its fixups: the first's offset in oa-tfx | their bytes <<
-# 32; the kind's cell has the instructions in it whose [rel LABEL] names a
-# label read later << 8, l2c's one byte more in NASM's first pass), 2 a
-# jump (its label, displacement, and the condition + 1 (0: jmp) | its
-# size << 8 | long << 16 | sized by the layout << 17), 3 a label (its
-# symbol), 4 an alignment (amount, 1 for NOPs), 5 space (amount).
-#
-# A fixup (32 bytes): the offset of its field (in oa-tb or oa-db), its
-# label (-1: none), its addend, and its kind | size << 8 | flags << 16 |
-# dist << 24 | aux << 32.  Kinds: 1 absolute (label + addend), 2
+# A fixup's (OaFix) kinds: 1 absolute (label + addend), 2
 # pc-relative (label + addend - the end of the instruction, dist bytes after
 # the field), 3 a datum (label + addend), 4 a difference (addend + label -
 # the label aux).  Flags: 1 a [rel LABEL] (aux: the instruction's seq), 2 in
@@ -72295,25 +72383,22 @@ end
 #oa-item [*, kind, a, b | c] -> [*]
 # An item of .text.
 word oa-item
-    oa-items 32 oa-room
-    oa-items @ oa-items 8 + @ +
-    let k a b c e in
-        e k ! e 8 + a ! e 16 + b ! e 24 + c !
+    oa-items OaItem.size oa-room
+    oa-items OaBuf.a@ as OaItem oa-items OaBuf.n@ +
+    let k a b c e:OaItem in
+        k e.kind! a e.a! b e.b! c e.c!
     end
-    oa-items 8 + dup @ 32 + !
+    oa-items dup OaBuf.n@ OaItem.size + OaBuf.n!
 end
 
-#oa-fix [*, pos:int, sym, addend, info | var] -> [*]
+#oa-fix [*, pos:int, sym, addend, info | var:OaBuf] -> [*]
 # A fixup in the list at var.
 word oa-fix
-    let p s a i v in
-        v 32 oa-room
-        v @ v 8 + @ +
-        dup p !
-        dup 8 + s !
-        dup 16 + a !
-        24 + i !
-        v 8 + dup @ 32 + !
+    let p s a i v:OaBuf in
+        v OaFix.size oa-room
+        v.a@ v.n@ +
+        let f:OaFix in p f.pos! s f.sym! a f.add! i f.info! end
+        v.n@ OaFix.size + v.n!
     end
 end
 
@@ -72322,7 +72407,7 @@ end
 # the end of .text's bytes.
 word oa-ifix
     let s a k z d r in
-        oa-tb 8 + @ s a
+        oa-tb OaBuf.n@ s a
         k z 8 shl bor oa-iflags @ r bor 16 shl bor d 24 shl bor
         r if oa-seq @ 32 shl bor end
         oa-tfx oa-fix
@@ -72334,14 +72419,14 @@ end
 # a part of the item of bytes before them.
 word oa-blob
     let s0 f0 in
-        oa-tb 8 + @ s0 - oa-tfx 8 + @ f0 -
+        oa-tb OaBuf.n@ s0 - oa-tfx OaBuf.n@ f0 -
         let len fl in
             len 0 == fl 0 == and if ret end
-            oa-items 8 + @ 0 > if
-                oa-items @ oa-items 8 + @ + 32 -
-                dup @ 0xff band 1 == if
-                    dup 16 + dup @ len + !
-                    24 + dup @ fl 32 shl + !
+            oa-items OaBuf.n@ 0 > if
+                oa-items OaBuf.a@ oa-items OaBuf.n@ + OaItem.size - as OaItem
+                dup OaItem.kind@ 0xff band 1 == if
+                    dup dup OaItem.b@ len + OaItem.b!
+                    dup OaItem.c@ fl 32 shl + OaItem.c!
                     ret
                 end
                 drop
@@ -72356,17 +72441,17 @@ end
 # nothing between but labels (nasm takes a label defined again where it
 # is).
 word oa-label-here?
-    let id e in
-        e 32 + @ oa-sect @ != if 0 ret end
-        oa-sect @ 2 == if e 40 + @ oa-db 8 + @ == ret end
-        oa-sect @ 3 == if e 40 + @ oa-bssn @ == ret end
-        oa-sect @ 5 >= if e 40 + @ oa-gb 8 + @ oa-sect @ 5 - oa-gstart - == ret end
+    let id e:OaSym in
+        e.sect@ oa-sect @ != if 0 ret end
+        oa-sect @ 2 == if e.val@ oa-db OaBuf.n@ == ret end
+        oa-sect @ 3 == if e.val@ oa-bssn @ == ret end
+        oa-sect @ 5 >= if e.val@ oa-gb OaBuf.n@ oa-sect @ 5 - oa-gstart - == ret end
         oa-sect @ 1 != if 0 ret end
-        oa-items @ oa-items 8 + @ + 32 -
-        let p in
-            while p oa-items @ >= if p @ 0xff band 3 == else 0 end do
-                p 8 + @ id == if 1 ret end
-                p 32 - p!
+        oa-items OaBuf.a@ oa-items OaBuf.n@ + OaItem.size - as OaItem
+        let p:OaItem in
+            while p oa-items OaBuf.a@ >= if p.kind@ 0xff band 3 == else 0 end do
+                p.a@ id == if 1 ret end
+                p OaItem.size - p!
             end
         end
         0
@@ -72377,8 +72462,8 @@ end
 # The label defined here, in the section read.
 word oa-label
     dup oa-sym@
-    let id e in
-        e 24 + @ 1 band if
+    let id e:OaSym in
+        e.flags@ 1 band if
             id e oa-label-here? if ret end
             # (l2c's words: "the label NAME is defined twice")
             oa-why @ if ret end
@@ -72386,12 +72471,12 @@ word oa-label
             "the label " pool-str id oa-name pool-str " is defined twice" pool-str 0 pool-byte
             oa-why r> ! ret
         end
-        e 24 + dup @ 1 bor !
-        e 32 + oa-sect @ !
-        e 48 + oa-seq @ !
-        oa-sect @ 2 == if e 40 + oa-db 8 + @ ! end
-        oa-sect @ 3 == if e 40 + oa-bssn @ ! end
-        oa-sect @ 5 >= if e 40 + oa-gb 8 + @ oa-sect @ 5 - oa-gstart - ! end
+        e.flags@ 1 bor e.flags!
+        oa-sect @ e.sect!
+        oa-seq @ e.seq!
+        oa-sect @ 2 == if oa-db OaBuf.n@ e.val! end
+        oa-sect @ 3 == if oa-bssn @ e.val! end
+        oa-sect @ 5 >= if oa-gb OaBuf.n@ oa-sect @ 5 - oa-gstart - e.val! end
         oa-sect @ 1 == if 3 id 0 0 oa-item end
         oa-seq oa-seq @ 1 + !
         # (NAME equ LABEL: NAME a label here too)
@@ -72479,23 +72564,23 @@ word oa-e0
     e-pfx 0 ! e-mand 0 ! e-imms 0 ! e-immsym -1 ! e-b1 0 ! e-b2 0 ! e-w 0 !
 end
 
-#oa-setimm [*, op, value | size:int] -> [*]
+#oa-setimm [*, op:OaOpnd, value | size:int] -> [*]
 # The immediate oa-emit writes after the operands.
 word oa-setimm
     e-imms swap ! e-immv swap !
-    dup 56 + @ e-immsym swap ! 48 + @ e-immadd swap !
+    dup OaOpnd.sym@ e-immsym swap ! OaOpnd.disp@ e-immadd swap !
 end
 
 #oa-zext [*] -> [*]
 # The immediate written next is of a 32-bit operation (zero-extended).
 word oa-zext oa-iflags dup @ 8 bor ! end
 
-#oa-immfield [*, op, value | size:int] -> [*]
+#oa-immfield [*, op:OaOpnd, value | size:int] -> [*]
 # An immediate written now: its label's field a fixup.
 word oa-immfield
-    let op v z in
-        op 56 + @ 0 >= if
-            op 56 + @ op 48 + @ 1 z 0 0 oa-ifix 0 z oa-imm
+    let op:OaOpnd v z in
+        op.sym@ 0 >= if
+            op.sym@ op.disp@ 1 z 0 0 oa-ifix 0 z oa-imm
         else
             v z oa-imm
         end
@@ -72516,8 +72601,8 @@ end
 # A memory operand's ModRM, SIB and displacement (in
 # m-modrm, m-sib, m-dsz, m-dval, m-dsym).
 word oa-memform
-    let rex rm reg in
-        rm 24 + @ rm 32 + @ rm 40 + @ rm 56 + @ 0 >= rm 48 + @
+    let rex rm:OaOpnd reg in
+        rm.base@ rm.index@ rm.scale@ rm.sym@ 0 >= rm.disp@
         let base index scale hs disp in
             base 0 < index 0 >= and if
                 scale 3 == scale 5 == or scale 9 == or if
@@ -72586,15 +72671,15 @@ end
 # the opcode, ModRM (SIB, displacement) and the immediate.
 word oa-emit
     e-rm @ e-reg @
-    let rm reg in
+    let rm:OaOpnd reg in
         reg 8 >= if 4 else 0 end
         let rex in
-            rm @ dup 'r' == over 'h' == or swap 'x' == or if
-                rm 16 + @ 8 >= if rex 1 bor rex! end
+            rm.kind@ dup 'r' == over 'h' == or swap 'x' == or if
+                rm.reg@ 8 >= if rex 1 bor rex! end
                 m-mode 0 !
-                m-modrm 0xc0 reg 7 band 3 shl bor rm 16 + @ 7 band bor !
+                m-modrm 0xc0 reg 7 band 3 shl bor rm.reg@ 7 band bor !
             else
-                rm 64 + @ if
+                rm.rip@ if
                     m-mode 1 !
                 else
                     m-mode 2 !
@@ -72612,14 +72697,14 @@ word oa-emit
                 e-opc @ e-opn @ oa-imm
                 m-mode @ 1 == if
                     reg 7 band 3 shl 5 bor oa-b
-                    rm 56 + @ rm 48 + @ 2 4 4 e-imms @ + 1 oa-ifix
+                    rm.sym@ rm.disp@ 2 4 4 e-imms @ + 1 oa-ifix
                     0 4 oa-imm
                 else
                     m-modrm @ oa-b
                     m-mode @ 2 == if
                         m-sib @ 0 >= if m-sib @ oa-b end
                         m-dsym @ if
-                            rm 56 + @ rm 48 + @ 1 4 0 0 oa-ifix 0 4 oa-imm
+                            rm.sym@ rm.disp@ 1 4 0 0 oa-ifix 0 4 oa-imm
                         else
                             m-dsz @ if m-dval @ m-dsz @ oa-imm end
                         end
@@ -72638,7 +72723,7 @@ word oa-emit
     end
 end
 
-#oa-em [*, opcode, n:int, reg:int, rm | w] -> [*]
+#oa-em [*, opcode, n:int, reg:int, rm:OaOpnd | w] -> [*]
 # oa-emit with these (the opcode's first byte lowest).
 word oa-em
     e-w swap ! e-rm swap ! e-reg swap ! e-opn swap ! e-opc swap !
@@ -72669,25 +72754,25 @@ word oa-fail-text oa-ia @ oa-in @ oa-fail2 end
 # Add, or, adc, sbb, and, sub, xor, cmp.
 word oa-alu
     o0 o1 2dup oa-opsize
-    let digit dst src size in
+    let digit dst:OaOpnd src:OaOpnd size in
         size oa-szpfx
-        src @ 'i' == if
-            src 48 + @ size oa-sized
+        src.kind@ 'i' == if
+            src.disp@ size oa-sized
             let value in
                 size 1 == if
-                    dst @ 'r' == dst 16 + @ 0 == and if
+                    dst.kind@ 'r' == dst.reg@ 0 == and if
                         digit 8 * 4 + oa-b src value 1 oa-immfield ret
                     end
                     src value 1 oa-setimm e-b1 dst !
                     0x80 1 digit dst 0 oa-em ret
                 end
-                src 56 + @ 0 < value oa-fits8 and src 72 + @ src 8 + @ 1 > and not and if
+                src.sym@ 0 < value oa-fits8 and src.sized@ src.size@ 1 > and not and if
                     src value 1 oa-setimm
                     0x83 1 digit dst size 8 == oa-em ret
                 end
                 size 2 == if 2 else 4 end
                 let isize in
-                    dst @ 'r' == dst 16 + @ 0 == and if
+                    dst.kind@ 'r' == dst.reg@ 0 == and if
                         size 2 == if 0x66 oa-b end
                         size 8 == if 0x48 oa-b end
                         digit 8 * 5 + oa-b
@@ -72700,23 +72785,23 @@ word oa-alu
             end
             ret
         end
-        src @ dup 'r' == swap 'h' == or if
+        src.kind@ dup 'r' == swap 'h' == or if
             e-b1 dst ! e-b2 src !
-            digit 8 * size 1 == if 0 else 1 end + 1 src 16 + @ dst size 8 == oa-em ret
+            digit 8 * size 1 == if 0 else 1 end + 1 src.reg@ dst size 8 == oa-em ret
         end
         e-b1 dst !
-        digit 8 * size 1 == if 2 else 3 end + 1 dst 16 + @ src size 8 == oa-em
+        digit 8 * size 1 == if 2 else 3 end + 1 dst.reg@ src size 8 == oa-em
     end
 end
 
 word oa-mov
     o0 o1 2dup oa-opsize
-    let dst src size in
+    let dst:OaOpnd src:OaOpnd size in
         size oa-szpfx
-        src @ 'i' == if
-            src 48 + @ src 56 + @ dst 16 + @
+        src.kind@ 'i' == if
+            src.disp@ src.sym@ dst.reg@
             let value sym r in
-                dst @ dup 'r' == swap 'h' == or if
+                dst.kind@ dup 'r' == swap 'h' == or if
                     size 8 == if
                         sym 0 < value 0 >= and value 0xffffffff <= and if
                             r 8 >= if 0x41 oa-b end
@@ -72731,7 +72816,7 @@ word oa-mov
                         src value 8 oa-immfield ret
                     end
                     size 1 == if
-                        dst @ 'r' == r 4 >= and if
+                        dst.kind@ 'r' == r 4 >= and if
                             0x40 r 8 >= if 1 bor end oa-b
                         end
                         0xb0 r 7 band + oa-b src value 1 oa-immfield ret
@@ -72747,22 +72832,22 @@ word oa-mov
                 0xc7 1 0 dst size 8 == oa-em ret
             end
         end
-        src @ dup 'r' == swap 'h' == or
-        dst @ dup 'r' == over 'h' == or swap 'm' == or and if
+        src.kind@ dup 'r' == swap 'h' == or
+        dst.kind@ dup 'r' == over 'h' == or swap 'm' == or and if
             e-b1 dst ! e-b2 src !
             size 1 == if
-                0x88 1 src 16 + @ dst 0 oa-em
+                0x88 1 src.reg@ dst 0 oa-em
             else
-                0x89 1 src 16 + @ dst size 8 == oa-em
+                0x89 1 src.reg@ dst size 8 == oa-em
             end
             ret
         end
-        dst @ dup 'r' == swap 'h' == or src @ 'm' == and if
+        dst.kind@ dup 'r' == swap 'h' == or src.kind@ 'm' == and if
             e-b1 dst !
             size 1 == if
-                0x8a 1 dst 16 + @ src 0 oa-em
+                0x8a 1 dst.reg@ src 0 oa-em
             else
-                0x8b 1 dst 16 + @ src size 8 == oa-em
+                0x8b 1 dst.reg@ src size 8 == oa-em
             end
             ret
         end
@@ -72772,19 +72857,19 @@ end
 
 word oa-test
     o0 o1 2dup oa-opsize
-    let a b size in
+    let a:OaOpnd b:OaOpnd size in
         size oa-szpfx
-        b @ 'i' == if
-            b 48 + @
+        b.kind@ 'i' == if
+            b.disp@
             let value in
                 size 1 == if
-                    a @ 'r' == a 16 + @ 0 == and if 0xa8 oa-b b value 1 oa-immfield ret end
+                    a.kind@ 'r' == a.reg@ 0 == and if 0xa8 oa-b b value 1 oa-immfield ret end
                     b value 1 oa-setimm e-b1 a !
                     0xf6 1 0 a 0 oa-em ret
                 end
                 size 2 == if 2 else 4 end
                 let isize in
-                    a @ 'r' == a 16 + @ 0 == and if
+                    a.kind@ 'r' == a.reg@ 0 == and if
                         size 2 == if 0x66 oa-b end
                         size 8 == if 0x48 oa-b end
                         size 4 == if oa-zext end
@@ -72796,13 +72881,13 @@ word oa-test
             end
             ret
         end
-        b @ dup 'r' == swap 'h' == or if b a else a b end
-        let reg rm in
+        b.kind@ dup 'r' == swap 'h' == or if b a else a b end
+        let reg:OaOpnd rm in
             e-b1 a ! e-b2 b !
             size 1 == if
-                0x84 1 reg 16 + @ rm 0 oa-em
+                0x84 1 reg.reg@ rm 0 oa-em
             else
-                0x85 1 reg 16 + @ rm size 8 == oa-em
+                0x85 1 reg.reg@ rm size 8 == oa-em
             end
         end
     end
@@ -72826,24 +72911,24 @@ end
 
 word oa-imul
     oa-nops @ 1 == if 0xf6 5 oa-unary ret end
-    oa-nops @ 2 == o1 @ 'i' == and if
+    oa-nops @ 2 == o1 OaOpnd.kind@ 'i' == and if
         o2 o1 80 memcpy 2drop
         o1 o0 80 memcpy 2drop
         oa-nops 3 !
     end
-    o0 8 + @ oa-szpfx
+    o0 OaOpnd.size@ oa-szpfx
     oa-nops @ 2 == if
-        0xaf0f 2 o0 16 + @ o1 o0 8 + @ 8 == oa-em ret
+        0xaf0f 2 o0 OaOpnd.reg@ o1 o0 OaOpnd.size@ 8 == oa-em ret
     end
     oa-nops @ 3 == if
-        o2 48 + @ o0 8 + @ oa-sized
+        o2 OaOpnd.disp@ o0 OaOpnd.size@ oa-sized
         let value in
-            o2 56 + @ 0 < value oa-fits8 and if
+            o2 OaOpnd.sym@ 0 < value oa-fits8 and if
                 o2 value 1 oa-setimm
-                0x6b 1 o0 16 + @ o1 o0 8 + @ 8 == oa-em
+                0x6b 1 o0 OaOpnd.reg@ o1 o0 OaOpnd.size@ 8 == oa-em
             else
-                o2 value o0 8 + @ 2 == if 2 else 4 end oa-setimm
-                0x69 1 o0 16 + @ o1 o0 8 + @ 8 == oa-em
+                o2 value o0 OaOpnd.size@ 2 == if 2 else 4 end oa-setimm
+                0x69 1 o0 OaOpnd.reg@ o1 o0 OaOpnd.size@ 8 == oa-em
             end
         end
         ret
@@ -72859,11 +72944,11 @@ word oa-shift
         size oa-szpfx
         e-b1 o0 !
         oa-nops @ 1 > if
-            o1 @ 'r' == o1 16 + @ 1 == and o1 8 + @ 1 == and if
+            o1 OaOpnd.kind@ 'r' == o1 OaOpnd.reg@ 1 == and o1 OaOpnd.size@ 1 == and if
                 size 1 == if 0xd2 else 0xd3 end 1 digit o0 size 8 == oa-em ret
             end
-            o1 48 + @ 1 == o1 56 + @ 0 < and not if
-                o1 o1 48 + @ 1 oa-setimm
+            o1 OaOpnd.disp@ 1 == o1 OaOpnd.sym@ 0 < and not if
+                o1 o1 OaOpnd.disp@ 1 oa-setimm
                 size 1 == if 0xc0 else 0xc1 end 1 digit o0 size 8 == oa-em ret
             end
         end
@@ -72874,12 +72959,12 @@ end
 #oa-movx [* | code] -> [*]
 # Movzx, movsx.
 word oa-movx
-    o1 8 + @ dup 0 == if drop o1 @ 'h' == if 1 else 0 end end
+    o1 OaOpnd.size@ dup 0 == if drop o1 OaOpnd.kind@ 'h' == if 1 else 0 end end
     let code ssz in
         ssz 1 != ssz 2 != and if "movzx/movsx source size" oa-fail ret end
         e-b1 o1 !
-        o0 8 + @ oa-szpfx
-        code ssz 2 == if 1 else 0 end + 8 shl 0x0f bor 2 o0 16 + @ o1 o0 8 + @ 8 == oa-em
+        o0 OaOpnd.size@ oa-szpfx
+        code ssz 2 == if 1 else 0 end + 8 shl 0x0f bor 2 o0 OaOpnd.reg@ o1 o0 OaOpnd.size@ 8 == oa-em
     end
 end
 
@@ -72887,15 +72972,15 @@ end
 # push (1) or pop (0).
 word oa-pushpop
     let push in
-        o0 @ 'r' == if
-            o0 16 + @ 8 >= if 0x41 oa-b end
-            push if 0x50 else 0x58 end o0 16 + @ 7 band + oa-b ret
+        o0 OaOpnd.kind@ 'r' == if
+            o0 OaOpnd.reg@ 8 >= if 0x41 oa-b end
+            push if 0x50 else 0x58 end o0 OaOpnd.reg@ 7 band + oa-b ret
         end
-        push o0 @ 'i' == and if
-            o0 56 + @ 0 < o0 48 + @ oa-fits8 and if
-                0x6a oa-b o0 48 + @ 1 oa-imm
+        push o0 OaOpnd.kind@ 'i' == and if
+            o0 OaOpnd.sym@ 0 < o0 OaOpnd.disp@ oa-fits8 and if
+                0x6a oa-b o0 OaOpnd.disp@ 1 oa-imm
             else
-                0x68 oa-b o0 o0 48 + @ 4 oa-immfield
+                0x68 oa-b o0 o0 OaOpnd.disp@ 4 oa-immfield
             end
             ret
         end
@@ -72905,11 +72990,11 @@ end
 
 word oa-xchg
     o0 o1 2dup oa-opsize
-    let a b size in
+    let a:OaOpnd b:OaOpnd size in
         # (not eax with itself: 90 is a NOP, xchg eax, eax clears rax's top)
-        a @ 'r' == b @ 'r' == and size 1 != and a 16 + @ 0 == b 16 + @ 0 == or and
-        size 4 == a 16 + @ b 16 + @ or 0 == and not and if
-            a 16 + @ 0 == if b else a end 16 + @
+        a.kind@ 'r' == b.kind@ 'r' == and size 1 != and a.reg@ 0 == b.reg@ 0 == or and
+        size 4 == a.reg@ b.reg@ or 0 == and not and if
+            a.reg@ 0 == if b else a end OaOpnd.reg@
             let r in
                 size 2 == if 0x66 oa-b end
                 size 8 == if 8 else 0 end
@@ -72919,14 +73004,14 @@ word oa-xchg
             end
             ret
         end
-        a @ 'r' == b @ 'm' == and if a b else b a end
-        let reg rm in
+        a.kind@ 'r' == b.kind@ 'm' == and if a b else b a end
+        let reg:OaOpnd rm in
             e-b1 a ! e-b2 b !
             size oa-szpfx
             size 1 == if
-                0x86 1 reg 16 + @ rm 0 oa-em
+                0x86 1 reg.reg@ rm 0 oa-em
             else
-                0x87 1 reg 16 + @ rm size 8 == oa-em
+                0x87 1 reg.reg@ rm size 8 == oa-em
             end
         end
     end
@@ -72939,7 +73024,7 @@ word oa-xop
     let code size in
         e-b1 o0 ! e-b2 o1 !
         size oa-szpfx
-        code size 1 == if 0 else 1 end + 8 shl 0x0f bor 2 o1 16 + @ o0 size 8 == oa-em
+        code size 1 == if 0 else 1 end + 8 shl 0x0f bor 2 o1 OaOpnd.reg@ o0 size 8 == oa-em
     end
 end
 
@@ -72947,17 +73032,17 @@ end
 # Movq (1), movd (0).
 word oa-movqd
     let q in
-        o0 @ 'x' == o1 @ dup 'r' == swap 'm' == or and o1 @ 'm' == q and not and if
-            e-mand 0x66 ! 0x6e0f 2 o0 16 + @ o1 q oa-em ret
+        o0 OaOpnd.kind@ 'x' == o1 OaOpnd.kind@ dup 'r' == swap 'm' == or and o1 OaOpnd.kind@ 'm' == q and not and if
+            e-mand 0x66 ! 0x6e0f 2 o0 OaOpnd.reg@ o1 q oa-em ret
         end
-        o1 @ 'x' == o0 @ 'r' == and if
-            e-mand 0x66 ! 0x7e0f 2 o1 16 + @ o0 q oa-em ret
+        o1 OaOpnd.kind@ 'x' == o0 OaOpnd.kind@ 'r' == and if
+            e-mand 0x66 ! 0x7e0f 2 o1 OaOpnd.reg@ o0 q oa-em ret
         end
-        o0 @ 'x' == o1 @ dup 'x' == swap 'm' == or and if
-            e-mand 0xf3 ! 0x7e0f 2 o0 16 + @ o1 0 oa-em ret
+        o0 OaOpnd.kind@ 'x' == o1 OaOpnd.kind@ dup 'x' == swap 'm' == or and if
+            e-mand 0xf3 ! 0x7e0f 2 o0 OaOpnd.reg@ o1 0 oa-em ret
         end
-        o1 @ 'x' == o0 @ 'm' == and if
-            e-mand 0x66 ! q if 0xd60f else 0x7e0f end 2 o1 16 + @ o0 0 oa-em ret
+        o1 OaOpnd.kind@ 'x' == o0 OaOpnd.kind@ 'm' == and if
+            e-mand 0x66 ! q if 0xd60f else 0x7e0f end 2 o1 OaOpnd.reg@ o0 0 oa-em ret
         end
         "" oa-fail-text
     end
@@ -72968,8 +73053,8 @@ end
 word oa-jump
     let cc in
         oa-ipfxn @ if "a prefix on a jump: " oa-fail-text ret end
-        o0 56 + @ 0 < if "a jump to a number: " oa-fail-text ret end
-        2 o0 56 + @ o0 48 + @ cc 1 + 2 8 shl bor oa-item
+        o0 OaOpnd.sym@ 0 < if "a jump to a number: " oa-fail-text ret end
+        2 o0 OaOpnd.sym@ o0 OaOpnd.disp@ cc 1 + 2 8 shl bor oa-item
         oa-isjump 1 !
     end
 end
@@ -72979,12 +73064,12 @@ end
 word oa-branch
     let c p in
         oa-nops @ 0 == if oa-no ret end
-        o0 @ 'i' != if
+        o0 OaOpnd.kind@ 'i' != if
             c 2 == c 4 == or not if "" oa-fail-text ret end
             0xff 1 c 2 == if 4 else 2 end o0 0 oa-em ret
         end
-        c 4 == if 0xe8 oa-b o0 56 + @ o0 48 + @ 2 4 4 0 oa-ifix 0 4 oa-imm ret end
-        c 5 == if p oa-b o0 56 + @ o0 48 + @ 2 1 1 0 oa-ifix 0 1 oa-imm ret end
+        c 4 == if 0xe8 oa-b o0 OaOpnd.sym@ o0 OaOpnd.disp@ 2 4 4 0 oa-ifix 0 4 oa-imm ret end
+        c 5 == if p oa-b o0 OaOpnd.sym@ o0 OaOpnd.disp@ 2 1 1 0 oa-ifix 0 1 oa-imm ret end
         c 2 == if -1 else p end oa-jump
     end
 end
@@ -73045,31 +73130,31 @@ word oa-valid?
     let c p n in
         c 2 == c 4 == or if
             n 1 != if 0 ret end
-            o0 @ 'i' == if 1 ret end
+            o0 OaOpnd.kind@ 'i' == if 1 ret end
             o0 8 oa-reg? if 1 ret end
             o0 8 oa-msz? ret
         end
-        c 3 == c 5 == or if n 1 == o0 @ 'i' == and ret end
+        c 3 == c 5 == or if n 1 == o0 OaOpnd.kind@ 'i' == and ret end
         c 7 == c 8 == or c 9 == or c 20 == or if
             n 2 != if 0 ret end
             o0 oa-rm? not if 0 ret end
-            o0 @ 'm' == o1 @ 'm' == and if 0 ret end
-            o1 @ 'i' == if c 20 != o0 oa-sz 0 != and ret end
+            o0 OaOpnd.kind@ 'm' == o1 OaOpnd.kind@ 'm' == and if 0 ret end
+            o1 OaOpnd.kind@ 'i' == if c 20 != o0 oa-sz 0 != and ret end
             o1 oa-rm? o0 o1 oa-same? and ret
         end
-        c 10 == if n 2 == o0 2 oa-reg? and o1 @ 'm' == and ret end
+        c 10 == if n 2 == o0 2 oa-reg? and o1 OaOpnd.kind@ 'm' == and ret end
         c 11 == c 12 == or if n 1 == o0 oa-rm? and ret end
         c 13 == if
             n 1 == if o0 oa-rm? ret end
             o0 2 oa-reg? not if 0 ret end
-            n 2 == if o1 @ 'i' == if 1 ret end o1 oa-rm? o0 o1 oa-same? and ret end
-            n 3 == o1 oa-rm? and o2 @ 'i' == and o0 o1 oa-same? and ret
+            n 2 == if o1 OaOpnd.kind@ 'i' == if 1 ret end o1 oa-rm? o0 o1 oa-same? and ret end
+            n 3 == o1 oa-rm? and o2 OaOpnd.kind@ 'i' == and o0 o1 oa-same? and ret
         end
         c 14 == if
             n 1 < n 2 > or if 0 ret end
             o0 oa-rm? not if 0 ret end
-            n 1 == o1 @ 'i' == or if 1 ret end
-            o1 @ 'r' == o1 16 + @ 1 == and o1 oa-sz 1 == and ret
+            n 1 == o1 OaOpnd.kind@ 'i' == or if 1 ret end
+            o1 OaOpnd.kind@ 'r' == o1 OaOpnd.reg@ 1 == and o1 oa-sz 1 == and ret
         end
         c 15 == if
             n 2 == o0 2 oa-reg? and o1 oa-rm? and not if 0 ret end
@@ -73084,19 +73169,19 @@ word oa-valid?
         c 18 == c 30 == or if n 2 == o0 2 oa-reg? and o1 oa-rm? and o0 o1 oa-same? and ret end
         c 19 == if
             n 1 != if 0 ret end
-            o0 @ 'i' == if p ret end
-            o0 @ dup 'r' == swap 'm' == or o0 oa-sz 8 == and ret
+            o0 OaOpnd.kind@ 'i' == if p ret end
+            o0 OaOpnd.kind@ dup 'r' == swap 'm' == or o0 oa-sz 8 == and ret
         end
         c 21 == if n 2 == o0 oa-rm? and o1 oa-g? and o0 o1 oa-same? and ret end
         c 22 == if
             n 2 != if 0 ret end
-            o0 @ 'x' == if o1 o0 else o0 o1 end
+            o0 OaOpnd.kind@ 'x' == if o1 o0 else o0 o1 end
             p if 8 else 4 end
-            let other xr z in
-                xr @ 'x' != if 0 ret end
-                other @ 'x' == if p ret end
+            let other:OaOpnd xr:OaOpnd z in
+                xr.kind@ 'x' != if 0 ret end
+                other.kind@ 'x' == if p ret end
                 other z oa-msz? if 1 ret end
-                other @ 'r' == other oa-sz z == and
+                other.kind@ 'r' == other oa-sz z == and
             end
             ret
         end
@@ -73104,23 +73189,23 @@ word oa-valid?
             n 2 != if 0 ret end
             c p oa-sse-size
             let z in
-                o0 @ 'x' == if o1 @ 'x' == o1 z oa-msz? or ret end
-                c 25 != o0 z oa-msz? and o1 @ 'x' == and
+                o0 OaOpnd.kind@ 'x' == if o1 OaOpnd.kind@ 'x' == o1 z oa-msz? or ret end
+                c 25 != o0 z oa-msz? and o1 OaOpnd.kind@ 'x' == and
             end
             ret
         end
         c 26 == if
-            n 2 == o0 @ 'x' == and o1 @ dup 'r' == swap 'm' == or and
+            n 2 == o0 OaOpnd.kind@ 'x' == and o1 OaOpnd.kind@ dup 'r' == swap 'm' == or and
             o1 oa-sz dup 4 == swap 8 == or and ret
         end
         c 27 == if
-            n 2 == o0 @ 'r' == and o0 oa-sz dup 4 == swap 8 == or and not if 0 ret end
-            o1 @ 'x' == o1 p 8 shr 0xff band 0xf2 == if 8 else 4 end oa-msz? or ret
+            n 2 == o0 OaOpnd.kind@ 'r' == and o0 oa-sz dup 4 == swap 8 == or and not if 0 ret end
+            o1 OaOpnd.kind@ 'x' == o1 p 8 shr 0xff band 0xf2 == if 8 else 4 end oa-msz? or ret
         end
-        c 28 == if n 1 == o0 @ 'r' == and o0 oa-sz dup 4 == swap 8 == or and ret end
+        c 28 == if n 1 == o0 OaOpnd.kind@ 'r' == and o0 oa-sz dup 4 == swap 8 == or and ret end
         c 29 == if
             n 2 == o0 oa-rm? and not if 0 ret end
-            o1 @ 'i' == if o0 oa-sz 2 >= ret end
+            o1 OaOpnd.kind@ 'i' == if o0 oa-sz 2 >= ret end
             o1 2 oa-reg? o0 o1 oa-same? and ret
         end
         1
@@ -73137,8 +73222,8 @@ word oa-encode1
     let c p n in
         c 1 == if
             n 0 == if oa-pfx-out p 0xffffff band p 24 shr oa-imm ret end
-            oa-ikey @ "ret" oa-key == n 1 == and o0 @ 'i' == and if
-                0xc2 oa-b o0 48 + @ 2 oa-imm ret
+            oa-ikey @ "ret" oa-key == n 1 == and o0 OaOpnd.kind@ 'i' == and if
+                0xc2 oa-b o0 OaOpnd.disp@ 2 oa-imm ret
             end
             oa-no ret
         end
@@ -73146,7 +73231,7 @@ word oa-encode1
         c 8 == if n 2 == if oa-mov ret end oa-no ret end
         c 7 == if n 2 == if p oa-alu ret end oa-no ret end
         c 10 == if
-            n 2 == if o0 8 + @ oa-szpfx 0x8d 1 o0 16 + @ o1 o0 8 + @ 8 == oa-em ret end
+            n 2 == if o0 OaOpnd.size@ oa-szpfx 0x8d 1 o0 OaOpnd.reg@ o1 o0 OaOpnd.size@ 8 == oa-em ret end
             oa-no ret
         end
         c 5 <= if c 2 >= if c p oa-branch ret end end
@@ -73162,22 +73247,22 @@ word oa-encode1
         c 14 == if n 1 >= if p oa-shift ret end oa-no ret end
         c 18 == if
             n 2 == if
-                o0 8 + @ oa-szpfx p 0x40 + 8 shl 0x0f bor 2 o0 16 + @ o1 o0 8 + @ 8 == oa-em ret
+                o0 OaOpnd.size@ oa-szpfx p 0x40 + 8 shl 0x0f bor 2 o0 OaOpnd.reg@ o1 o0 OaOpnd.size@ 8 == oa-em ret
             end
             oa-no ret
         end
         c 19 == if n 1 == if p oa-pushpop ret end oa-no ret end
-        c 16 == if n 2 == if 0x63 1 o0 16 + @ o1 1 oa-em ret end oa-no ret end
+        c 16 == if n 2 == if 0x63 1 o0 OaOpnd.reg@ o1 1 oa-em ret end oa-no ret end
         c 20 == if n 2 == if oa-xchg ret end oa-no ret end
         c 21 == if n 2 == if p oa-xop ret end oa-no ret end
         c 22 == if n 2 == if p oa-movqd ret end oa-no ret end
         c 23 == if
             n 2 == if
                 e-mand p !
-                o0 @ 'x' == if
-                    0x100f 2 o0 16 + @ o1 0 oa-em
+                o0 OaOpnd.kind@ 'x' == if
+                    0x100f 2 o0 OaOpnd.reg@ o1 0 oa-em
                 else
-                    0x110f 2 o1 16 + @ o0 0 oa-em
+                    0x110f 2 o1 OaOpnd.reg@ o0 0 oa-em
                 end
                 ret
             end
@@ -73186,10 +73271,10 @@ word oa-encode1
         c 24 == if
             n 2 == if
                 p 8 shr if e-mand 0x66 ! end
-                o0 @ 'x' == if
-                    p 0xff band 8 shl 0x0f bor 2 o0 16 + @ o1 0 oa-em
+                o0 OaOpnd.kind@ 'x' == if
+                    p 0xff band 8 shl 0x0f bor 2 o0 OaOpnd.reg@ o1 0 oa-em
                 else
-                    p 0xff band 1 + 8 shl 0x0f bor 2 o1 16 + @ o0 0 oa-em
+                    p 0xff band 1 + 8 shl 0x0f bor 2 o1 OaOpnd.reg@ o0 0 oa-em
                 end
                 ret
             end
@@ -73198,30 +73283,30 @@ word oa-encode1
         c 25 == if
             n 2 == if
                 e-mand p 8 shr !
-                p 0xff band 8 shl 0x0f bor 2 o0 16 + @ o1 0 oa-em ret
+                p 0xff band 8 shl 0x0f bor 2 o0 OaOpnd.reg@ o1 0 oa-em ret
             end
             oa-no ret
         end
         c 26 == if
             n 2 == if
                 e-mand p !
-                0x2a0f 2 o0 16 + @ o1 o1 0 oa-opsize 8 == oa-em ret
+                0x2a0f 2 o0 OaOpnd.reg@ o1 o1 0 oa-opsize 8 == oa-em ret
             end
             oa-no ret
         end
         c 27 == if
             n 2 == if
                 e-mand p 8 shr !
-                p 0xff band 8 shl 0x0f bor 2 o0 16 + @ o1 o0 8 + @ 8 == oa-em ret
+                p 0xff band 8 shl 0x0f bor 2 o0 OaOpnd.reg@ o1 o0 OaOpnd.size@ 8 == oa-em ret
             end
             oa-no ret
         end
         c 28 == if
             n 1 == if
-                o0 8 + @ 8 == if 8 else 0 end
-                o0 16 + @ 8 >= if 1 bor end
+                o0 OaOpnd.size@ 8 == if 8 else 0 end
+                o0 OaOpnd.reg@ 8 >= if 1 bor end
                 dup if 0x40 bor oa-b else drop end
-                0x0f oa-b 0xc8 o0 16 + @ 7 band + oa-b ret
+                0x0f oa-b 0xc8 o0 OaOpnd.reg@ 7 band + oa-b ret
             end
             oa-no ret
         end
@@ -73230,11 +73315,11 @@ word oa-encode1
                 o0 0 oa-opsize
                 let size in
                     size oa-szpfx
-                    o1 @ 'i' == if
-                        e-imms 1 ! e-immv o1 48 + @ !
+                    o1 OaOpnd.kind@ 'i' == if
+                        e-imms 1 ! e-immv o1 OaOpnd.disp@ !
                         0xba0f 2 p 0xff band o0 size 8 == oa-em
                     else
-                        p 8 shr 8 shl 0x0f bor 2 o1 16 + @ o0 size 8 == oa-em
+                        p 8 shr 8 shl 0x0f bor 2 o1 OaOpnd.reg@ o0 size 8 == oa-em
                     end
                 end
                 ret
@@ -73243,9 +73328,9 @@ word oa-encode1
         end
         c 30 == if
             n 2 == if
-                o0 8 + @ oa-szpfx
+                o0 OaOpnd.size@ oa-szpfx
                 p 8 shr if e-mand 0xf3 ! end
-                p 0xff band 8 shl 0x0f bor 2 o0 16 + @ o1 o0 8 + @ 8 == oa-em ret
+                p 0xff band 8 shl 0x0f bor 2 o0 OaOpnd.reg@ o1 o0 OaOpnd.size@ 8 == oa-em ret
             end
             oa-no ret
         end
@@ -73264,19 +73349,19 @@ word oa-table?
     oa-nops @ 0
     let n i in
         while i n < do
-            i 80 * oa-ops @ +
-            let op in
+            oa-ops @ i OaOpnd.[]
+            let op:OaOpnd in
                 # (an immediate with a size word: NASM's strict size)
-                op @ 'i' == op 72 + @ 0 != and if 1 ret end
+                op.kind@ 'i' == op.sized@ 0 != and if 1 ret end
                 # (a 16-bit push or pop)
-                oa-ikey @ "push" oa-key == oa-ikey @ "pop" oa-key == or op 8 + @ 2 == and if 1 ret end
+                oa-ikey @ "push" oa-key == oa-ikey @ "pop" oa-key == or op.size@ 2 == and if 1 ret end
             end
             i 1 + i!
         end
     end
     # (a branch to a number, loop or jrcxz with a count register)
     oa-mn @ 0xff band dup 2 >= swap 5 <= and oa-nops @ 1 >= and if
-        o0 @ 'i' == o0 56 + @ 0 < and if 1 ret end
+        o0 OaOpnd.kind@ 'i' == o0 OaOpnd.sym@ 0 < and if 1 ret end
     end
     oa-ikey @ "loop" oa-key == oa-ikey @ "jrcxz" oa-key == or oa-nops @ 1 != and
 end
@@ -73386,7 +73471,7 @@ word oa-instr
                             let pa pn in
                                 p!
                                 dup 3 < if
-                                    dup 80 * oa-ops @ + pa pn rot oa-operand
+                                    oa-ops @ over OaOpnd.[] pa pn rot oa-operand
                                 end
                                 1 +
                             end
@@ -73399,13 +73484,13 @@ word oa-instr
         end
         oa-tb 64 oa-room
         oa-isjump 0 !
-        oa-tb 8 + @ oa-tfx 8 + @ oa-items 8 + @
+        oa-tb OaBuf.n@ oa-tfx OaBuf.n@ oa-items OaBuf.n@
         let s0 f0 i0 in
             oa-why @ oa-tabled @ or oa-table? or not if
                 oa-encode1
                 oa-why @ if
                     # (what the hand-written cases do not encode is the table's)
-                    oa-tb 8 + s0 ! oa-tfx 8 + f0 ! oa-items 8 + i0 !
+                    oa-tb s0 OaBuf.n! oa-tfx f0 OaBuf.n! oa-items i0 OaBuf.n!
                     oa-isjump 0 !
                     oa-tabled 1 !
                 end
@@ -73472,14 +73557,14 @@ word oa-nops-at
     end
 end
 
-#oa-nops-data [*, var | pad] -> [*]
+#oa-nops-data [*, var:OaBuf | pad] -> [*]
 # An align's padding in data: as in code (NASM's smartalign pads
 # every section alike; l2c's asm_nop_fill too).
 word oa-nops-data
-    let v pad in
+    let v:OaBuf pad in
         v pad 8 + oa-room
-        v @ v 8 + @ + pad oa-nops-at
-        v 8 + dup @ pad + !
+        v.a@ v.n@ + pad oa-nops-at
+        v.n@ pad + v.n!
     end
 end
 
@@ -73521,7 +73606,7 @@ word oa-labdiff
                 b lb + e != if 0 ret end
                 a la oa-qsym b lb oa-qsym
                 let sa sb in
-                    oa-dst @ 8 + @ sa 0 4 size 8 shl bor sb 32 shl bor oa-fxv @ oa-fix
+                    oa-dst @ OaBuf.n@ sa 0 4 size 8 shl bor sb 32 shl bor oa-fxv @ oa-fix
                     0 size oa-dimm
                 end
             end
@@ -73539,9 +73624,9 @@ word oa-datum
         # whole number of them, as NASM's)
         n 2 >= if
             a c@ dup 39 == over 34 == or swap 96 == or a n + 1 - c@ a c@ == and if
-                oa-dst @ 8 + @
+                oa-dst @ OaBuf.n@
                 a c@ 96 == if a 1 + n 2 - oa-bq else oa-dst @ a 1 + n 2 - oa-put end
-                oa-dst @ 8 + @ swap - size % dup if size swap - oa-dst @ swap oa-zeros else drop end
+                oa-dst @ OaBuf.n@ swap - size % dup if size swap - oa-dst @ swap oa-zeros else drop end
                 ret
             end
         end
@@ -73549,15 +73634,15 @@ word oa-datum
         # (a decimal number, quickly)
         a n 10 oa-digits if size oa-dimm ret end
         drop
-        oa-ops @ 240 +
-        let op in
+        oa-ops @ 3 OaOpnd.[]
+        let op:OaOpnd in
             a n op oa-operand
-            op @ 'i' != if "data " a n oa-fail2 ret end
-            op 56 + @ 0 >= if
-                oa-dst @ 8 + @ op 56 + @ op 48 + @ 3 size 8 shl bor oa-fxv @ oa-fix
+            op.kind@ 'i' != if "data " a n oa-fail2 ret end
+            op.sym@ 0 >= if
+                oa-dst @ OaBuf.n@ op.sym@ op.disp@ 3 size 8 shl bor oa-fxv @ oa-fix
                 0 size oa-dimm
             else
-                op 48 + @ size oa-dimm
+                op.disp@ size oa-dimm
             end
         end
     end
@@ -73569,24 +73654,24 @@ end
 word oa-repeat
     let d0 f0 rep in
         rep 1 <= if
-            rep 1 < if oa-dst @ 8 + d0 ! oa-fxv @ 8 + f0 ! end
+            rep 1 < if oa-dst @ d0 OaBuf.n! oa-fxv @ f0 OaBuf.n! end
             ret
         end
-        oa-dst @ 8 + @ d0 - oa-fxv @ 8 + @ f0 - 1
+        oa-dst @ OaBuf.n@ d0 - oa-fxv @ OaBuf.n@ f0 - 1
         let dl fl r in
             oa-dst @ dl rep * oa-room
             oa-fxv @ fl rep * oa-room
             while r rep < do
-                oa-dst @ @ oa-dst @ 8 + @ + oa-dst @ @ d0 + dl memcpy 2drop
-                oa-dst @ 8 + dup @ dl + !
+                oa-dst @ OaBuf.a@ oa-dst @ OaBuf.n@ + oa-dst @ OaBuf.a@ d0 + dl memcpy 2drop
+                oa-dst @ dup OaBuf.n@ dl + OaBuf.n!
                 f0
                 let f in
                     while f f0 fl + < do
-                        oa-fxv @ @ f +
-                        let x in
-                            x @ r dl * + x 8 + @ x 16 + @ x 24 + @ oa-fxv @ oa-fix
+                        oa-fxv @ OaBuf.a@ f +
+                        let x:OaFix in
+                            x.pos@ r dl * + x.sym@ x.add@ x.info@ oa-fxv @ oa-fix
                         end
-                        f 32 + f!
+                        f OaFix.size + f!
                     end
                 end
                 r 1 + r!
@@ -73602,7 +73687,7 @@ word oa-data
         oa-sect @ 3 == if "data in .bss" oa-fail ret end
         oa-sect @ 1 == if oa-tb oa-tfx else oa-sect @ 5 >= if oa-gb oa-gfx else oa-db oa-dfx end end
         oa-fxv swap ! oa-dst swap !
-        oa-dst @ 8 + @ oa-fxv @ 8 + @
+        oa-dst @ OaBuf.n@ oa-fxv @ OaBuf.n@
         let d0 f0 in
             a n oa-trim nip 0 > if
                 a a n +
@@ -73654,8 +73739,8 @@ word oa-incbin
                     len 0 < if size skip - 0 max len! end
                     skip 0 < skip len + size > or if "incbin past the end of " path dup strlen oa-fail2 ret end
                     oa-sect @ 1 == if oa-tb oa-tfx else oa-sect @ 5 >= if oa-gb oa-gfx else oa-db oa-dfx end end
-                    let d x in
-                        d 8 + @ x 8 + @
+                    let d:OaBuf x:OaBuf in
+                        d.n@ x.n@
                         let d0 f0 in
                             rep for d f skip + len oa-put end
                             oa-sect @ 1 == if d0 f0 oa-blob end
@@ -73700,19 +73785,19 @@ word oa-fill
     end
 end
 
-#oa-align-data [*, buf:ptr, amount, fill | from:int] -> [*]
+#oa-align-data [*, buf:OaBuf, amount, fill | from:int] -> [*]
 # A data section's align: the bytes added to its buffer, in which the
 # section starts at from.
 word oa-align-data
-    let buf amt fill from in
-        buf 8 + @ from - dup amt 1 - + amt neg band swap -
+    let buf:OaBuf amt fill from in
+        buf.n@ from - dup amt 1 - + amt neg band swap -
         let pad in
             fill 1 == if
                 buf pad oa-nops-data
             else
                 buf pad oa-room
-                buf @ buf 8 + @ + pad fill 0xff band memset_bytes
-                buf 8 + dup @ pad + !
+                buf.a@ buf.n@ + pad fill 0xff band memset_bytes
+                buf.n@ pad + buf.n!
             end
         end
     end
@@ -73790,7 +73875,7 @@ word oa-names-dir
                 fl 4 == if over c@ '$' == if 1 - swap 1 + swap end end
                 rot fl bor -rot
                 dup 0 > if
-                    0 0 2swap 1 oa-sym-look oa-sym@ 24 + dup @ rot bor !
+                    0 0 2swap 1 oa-sym-look oa-sym@ dup OaSym.flags@ rot bor OaSym.flags!
                 else
                     2drop drop
                 end
@@ -74057,19 +74142,19 @@ word oa-subst
         # (no byte a %define's name starts with: no name in it)
         a n oa-dfirst @ oa-anyin not if a n ret end
         0
-        oa-defs @ oa-defs 8 + @ +
-        oa-defs @
+        oa-defs OaBuf.a@ oa-defs OaBuf.n@ +
+        oa-defs OaBuf.a@ as OaDef
         # (a %define counts from its line on, as NASM's preprocessor reads
         # it: its name, in the text, before the line)
         while dup 2 pick < do
-            dup @ a < if
-                dup @ over 8 + @ a n 2swap oa-find if rot drop 1 -rot end
+            dup OaDef.a@ a < if
+                dup OaDef.a@ over OaDef.n@ a n 2swap oa-find if rot drop 1 -rot end
             end
-            32 +
+            OaDef.size +
         end
         2drop
         not if a n ret end
-        oa-lbuf 8 + 0 !
+        oa-lbuf 0 OaBuf.n!
         0
         let i in
             while i n < do
@@ -74078,14 +74163,14 @@ word oa-subst
                     while dup n < if a over + c@ oa-cls @ + c@ 8 band else 0 end do 1 + end
                     let j in
                         a i + j i - 0 0
-                        oa-defs @ oa-defs 8 + @ +
-                        oa-defs @
-                        let wa wn ra rn de d in
+                        oa-defs OaBuf.a@ oa-defs OaBuf.n@ +
+                        oa-defs OaBuf.a@
+                        let wa wn ra rn de d:OaDef in
                             while d de < do
-                                d 8 + @ wn == d @ a < and if
-                                    d @ wa wn memeq if d 16 + @ ra! d 24 + @ rn! end
+                                d.n@ wn == d.a@ a < and if
+                                    d.a@ wa wn memeq if d.va@ ra! d.vn@ rn! end
                                 end
-                                d 32 + d!
+                                d OaDef.size + d!
                             end
                             ra if oa-lbuf ra rn oa-put else oa-lbuf wa wn oa-put end
                         end
@@ -74097,7 +74182,7 @@ word oa-subst
                 end
             end
         end
-        oa-lbuf @ oa-lbuf 8 + @
+        oa-lbuf OaBuf.a@ oa-lbuf OaBuf.n@
     end
 end
 
@@ -74127,16 +74212,15 @@ word oa-pre
                 while dup a n + < if dup c@ oa-cls @ + c@ 4 band 0 == else 0 end do 1 + end
                 let na nb in
                     nb a n + >= if "bad %define: " a n oa-fail2 ret end
-                    oa-defs 32 oa-room
-                    oa-defs @ oa-defs 8 + @ +
-                    dup na ! dup 8 + nb na - !
-                    nb a n + nb - oa-trim rot dup 24 + rot ! 16 + swap !
-                    oa-defs 8 + dup @ 32 + !
+                    oa-defs OaDef.size oa-room
+                    nb a n + nb - oa-trim oa-defs OaBuf.a@ oa-defs OaBuf.n@ +
+                    let d:OaDef in d.vn! d.va! na d.a! nb na - d.n! end
+                    oa-defs dup OaBuf.n@ OaDef.size + OaBuf.n!
                     oa-dfirst @ 0 == if 256 halloc dup 0 == if "out of memory" l2s-die end dup 256 0 memset_bytes oa-dfirst! end
                     oa-dfirst @ na c@ + 1 c!
                     # (a value with equ in it can make a line an equ: the
                     # equs' pass reads the lines then)
-                    oa-defs @ oa-defs 8 + @ + 32 - dup 16 + @ swap 24 + @ oa-equ-in? if oa-hasequ 1 ! end
+                    oa-defs OaBuf.a@ oa-defs OaBuf.n@ + OaDef.size - as OaDef dup OaDef.va@ swap OaDef.vn@ oa-equ-in? if oa-hasequ 1 ! end
                 end
                 ret
             end
@@ -74188,7 +74272,7 @@ word oa-parse
                     over c@ '%' == if
                         2drop
                     else
-                        oa-defs 8 + @ if oa-subst end
+                        oa-defs OaBuf.n@ if oa-subst end
                         2dup oa-equ
                         dup if
                             let la ln nl in
@@ -74198,7 +74282,7 @@ word oa-parse
                                     continue
                                 end
                                 0 0 la nl 1 oa-sym-look oa-sym@
-                                dup 24 + dup @ 8 bor ! 56 + swap !
+                                dup dup OaSym.flags@ 8 bor OaSym.flags! swap OaSym.equ!
                                 oa-nequ oa-nequ @ 1 + !
                             end
                         else
@@ -74217,7 +74301,7 @@ word oa-parse
                 over c@ '%' == if
                     2drop
                 else
-                    oa-defs 8 + @ if oa-subst end
+                    oa-defs OaBuf.n@ if oa-subst end
                     oa-stmt
                     oa-why @ if ret end
                 end
@@ -74234,33 +74318,29 @@ inline :asm oa-paddr [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1ca8] }
 inline :asm oa-rvar [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1cb0] } ;
 inline :asm oa-sortm [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1cb8] } ;     # the order oa-sort sorts by
 inline :asm oa-npass [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1cc0] } ;     # the layout's passes
-inline :asm oa-lents [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x38c8] } ;     # the entries of the passes after the first (oa-lent)
-inline :asm oa-llab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x38e0] } ;     # a label's entry's number by id (oa-lay-ents)
+inline :asm oa-lents [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x38c8] } ;     # the entries of the passes after the first (oa-lent)
+inline :asm oa-llab [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x38e0] } ;     # a label's entry's number by id (oa-lay-ents)
 inline :asm oa-lpar [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3900] } ;     # oa-lay-pass's tables (oa-lay-setup)
 inline :asm ao-lht [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3908] } ;     # the labels' hash table: an entry's number + 1 (0: none)
 inline :asm ao-lhcap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3910] } ;     # its size (a power of two)
 
 #oa-lent [*, head | val] -> [*]
 # An entry of the layout's passes after the first, two cells: head's low
-# byte 1 a run of bytes (val: their count), 2 a jump to a label of .text
-# whose size the passes choose (head: its long size << 8, its size << 16,
-# its label's entry's number << 32; val: its displacement), 3 a label
-# (head: its id << 32; val: its offset in its block), 4 an align (val: its
-# amount). The entries are in blocks of 128 (oa-lay-pass).
+# byte its kind. The entries are in blocks of 128 (oa-lay-pass).
 word oa-lent
     let h v in
-        oa-lents 16 oa-room
-        oa-lents @ oa-lents 8 + @ +
-        dup h ! 8 + v !
-        oa-lents 8 + dup @ 16 + !
+        oa-lents OaLent.size oa-room
+        oa-lents OaBuf.a@ oa-lents OaBuf.n@ +
+        let e:OaLent in h e.head! v e.val! end
+        oa-lents dup OaBuf.n@ OaLent.size + OaBuf.n!
     end
 end
 
 #oa-lay-jump? [* | item] -> [* | flag:flag]
 # The item is a jump to a label of .text whose size the passes choose.
 word oa-lay-jump?
-    dup @ 0xff band 2 == if
-        dup 24 + @ 0x20000 band 0 != swap 8 + @ oa-sym@ 32 + @ 1 == and
+    dup OaItem.kind@ 0xff band 2 == if
+        dup OaItem.c@ 0x20000 band 0 != swap OaItem.a@ oa-sym@ OaSym.sect@ 1 == and
     else
         drop 0
     end
@@ -74273,62 +74353,62 @@ end
 # size that size), a label's offset its address in the first pass (its
 # block's base 0 then), and the blocks' tables (oa-lay-setup).
 word oa-lay-ents
-    oa-lents 8 + 0 !
-    oa-items @ dup oa-items 8 + @ + 0
-    let it ie run in
+    oa-lents 0 OaBuf.n!
+    oa-items OaBuf.a@ dup oa-items OaBuf.n@ + 0
+    let it:OaItem ie run in
         while it ie < do
-            it @ 0xff band
-            dup 1 == if run it 16 + @ + run! end
-            dup 5 == if run it 8 + @ + run! end
+            it.kind@ 0xff band
+            dup 1 == if run it.b@ + run! end
+            dup 5 == if run it.a@ + run! end
             dup 2 == if
                 it oa-lay-jump? if
                     run if 1 run oa-lent 0 run! end
-                    it 24 + @
+                    it.c@
                     dup 0xff band if 6 else 5 end 8 shl
                     swap 8 shr 0xff band 16 shl bor
-                    it 8 + @ 32 shl bor 2 bor
-                    it 16 + @ oa-lent
+                    it.a@ 32 shl bor 2 bor
+                    it.b@ oa-lent
                 else
-                    run it 24 + @ 8 shr 0xff band + run!
+                    run it.c@ 8 shr 0xff band + run!
                 end
             end
             dup 3 == if
                 run if 1 run oa-lent 0 run! end
-                it 8 + @ dup 32 shl 3 bor swap oa-sym@ 40 + @ oa-lent
+                it.a@ dup 32 shl 3 bor swap oa-sym@ OaSym.val@ oa-lent
             end
             dup 4 == if
                 run if 1 run oa-lent 0 run! end
-                4 it 8 + @ oa-lent
+                4 it.a@ oa-lent
             end
             drop
-            it 32 + it!
+            it OaItem.size + it!
         end
         run if 1 run oa-lent end
     end
     # a jump's label by its entry's number (oa-llab: the number by id)
-    oa-syms 8 + @ 64 / 8 *
-    oa-llab 8 + 0 !
+    oa-syms OaBuf.n@ OaSym.size / 8 *
+    oa-llab 0 OaBuf.n!
     oa-llab swap oa-room
-    oa-lents @ dup oa-lents 8 + @ +
-    let e0 ee in
+    oa-lents OaBuf.a@ as OaLent dup oa-lents OaBuf.n@ +
+    let e0:OaLent ee in
         e0
         while dup ee < do
-            dup @ dup 0xff band 3 == if
-                32 shr 8 * oa-llab @ + over e0 - 4 shr !
+            dup OaLent.head@ dup 0xff band 3 == if
+                32 shr 8 * oa-llab OaBuf.a@ + over e0 - OaLent.size / !
             else
                 drop
             end
-            16 +
+            OaLent.size +
         end
         drop
         e0
         while dup ee < do
-            dup @ dup 0xff band 2 == if
-                dup 0xffffffff band swap 32 shr 8 * oa-llab @ + @ 32 shl bor over swap !
+            dup OaLent.head@ dup 0xff band 2 == if
+                dup 0xffffffff band swap 32 shr 8 * oa-llab OaBuf.a@ + @ 32 shl bor over swap OaLent.head!
             else
                 drop
             end
-            16 +
+            OaLent.size +
         end
         drop
     end
@@ -74336,59 +74416,53 @@ word oa-lay-ents
 end
 
 #oa-lay-setup [*] -> [*]
-# The tables of oa-lay-pass, after its 32 cells (oa-lpar): 0 the entries,
-# 8 their end, 16 the number of blocks, 24 the blocks' bases in this pass,
-# 32 in the last, 40 in the one before, 48 whether a block's offsets
-# changed in this pass, 56 in the last, 64 the blocks' sizes, 72 a block's
-# largest align less one, 80 whether it has labels, 88 where each block's
-# entries in 96 start: the blocks its jumps read labels of (2 * block, + 1
-# from the last pass), 104 the pass, 120 .text's address, 128 where it
-# ends (from oa-lay-pass). All 0 at first: the first pass's labels are
+# The tables of oa-lay-pass, after its 32 cells (oa-lpar, OaLay). All 0 at first: the first pass's labels are
 # at their offsets.
 word oa-lay-setup
-    oa-lents 8 + @ 4 shr
+    oa-lents OaBuf.n@ OaLent.size /
     dup 127 + 7 shr
     let ne nb in
         nb 2 + 10 * ne + 32 + 8 *
         dup halloc dup 0 == if "out of memory" l2s-die end
         dup rot 0 memset_bytes
         oa-lpar over !
-        let p in
-            p oa-lents @ !
-            p 8 + oa-lents @ oa-lents 8 + @ + !
-            p 16 + nb !
-            p 120 + oa-taddr @ !
-            p 256 +
-            24
-            while dup 96 <= do
+        let p:OaLay in
+            oa-lents OaBuf.a@ p.ents!
+            oa-lents OaBuf.a@ oa-lents OaBuf.n@ + p.end!
+            nb p.nblk!
+            oa-taddr @ p.taddr!
+            p OaLay.size +
+            # (the blocks' tables after the cells: base to deps)
+            OaLay.base.offset
+            while dup OaLay.deps.offset <= do
                 p over + 2 pick !
                 swap nb 2 + 8 * + swap
                 8 +
             end
             2drop
             # the aligns and labels of each block
-            p @
+            p.ents@
             0
             while dup ne < do
-                over @ 0xff band
+                over OaLent.head@ 0xff band
                 dup 4 == if
-                    p 72 + @ 2 pick 7 shr 8 * +
-                    dup @ 4 pick 8 + @ 1 - max !
+                    p.align@ 2 pick 7 shr 8 * +
+                    dup @ 4 pick OaLent.val@ 1 - max !
                 end
-                3 == if p 80 + @ over 7 shr 8 * + 1 ! end
-                swap 16 + swap 1 +
+                3 == if p.labs@ over 7 shr 8 * + 1 ! end
+                swap OaLent.size + swap 1 +
             end
             2drop
             # the blocks each block's jumps read
             0 0
             let blk nd in
                 while blk nb < do
-                    p 88 + @ blk 8 * + nd !
+                    p.from@ blk 8 * + nd !
                     blk 7 shl
                     dup 128 + ne min
                     let k ke in
                         while k ke < do
-                            p @ k 4 shl + @
+                            p.ents@ k OaLent.[] OaLent.head@
                             dup 0xff band 2 == if
                                 32 shr
                                 let li in
@@ -74398,15 +74472,15 @@ word oa-lay-setup
                                     else
                                         dup 2 * swap blk >= +
                                         let dep in
-                                            p 88 + @ blk 8 * + @
+                                            p.from@ blk 8 * + @
                                             0
                                             let q have in
                                                 while q nd < have not and do
-                                                    p 96 + @ q 8 * + @ dep == have!
+                                                    p.deps@ q 8 * + @ dep == have!
                                                     q 1 + q!
                                                 end
                                                 have not if
-                                                    p 96 + @ nd 8 * + dep !
+                                                    p.deps@ nd 8 * + dep !
                                                     nd 1 + nd!
                                                 end
                                             end
@@ -74421,7 +74495,7 @@ word oa-lay-setup
                     end
                     blk 1 + blk!
                 end
-                p 88 + @ nb 8 * + nd !
+                p.from@ nb 8 * + nd !
             end
         end
     end
@@ -74431,14 +74505,14 @@ end
 # After a pass: its bases and offsets' changes are the last pass's.
 word oa-lay-turn
     oa-lpar @
-    let p in
-        p 40 + @
-        p 40 + p 32 + @ !
-        p 32 + p 24 + @ !
-        p 24 + swap !
-        p 56 + @
-        p 56 + p 48 + @ !
-        p 48 + swap !
+    let p:OaLay in
+        p.prev@
+        p.last@ p.prev!
+        p.base@ p.last!
+        p.base!
+        p.lchg@
+        p.chg@ p.lchg!
+        p.chg!
     end
 end
 
@@ -74447,15 +74521,15 @@ end
 # and the items, and oa-lay-pass's tables freed.
 word oa-lay-back
     oa-lpar @
-    let p in
-        p 8 + @ p @ - 4 shr
+    let p:OaLay in
+        p.end@ p.ents@ - OaLent.size /
         0
         let ne k in
             while k ne < do
-                p @ k 4 shl +
-                dup @ 0xff band 3 == if
-                    dup @ 32 shr oa-sym@ 40 +
-                    p 32 + @ k 7 shr 8 * + @ rot 8 + @ + !
+                p.ents@ k OaLent.[]
+                dup OaLent.head@ 0xff band 3 == if
+                    p.last@ k 7 shr 8 * + @ over OaLent.val@ +
+                    swap OaLent.head@ 32 shr oa-sym@ swap OaSym.val!
                 else
                     drop
                 end
@@ -74464,17 +74538,17 @@ word oa-lay-back
         end
         p hfree
     end
-    oa-items @ dup oa-items 8 + @ + oa-lents @
-    let it ie en in
+    oa-items OaBuf.a@ as OaItem dup oa-items OaBuf.n@ + oa-lents OaBuf.a@ as OaLent
+    let it:OaItem ie en:OaLent in
         while it ie < do
             it oa-lay-jump? if
-                while en @ 0xff band 2 != do en 16 + en! end
-                it 24 + @
-                dup 0xff band swap 0x30000 band bor en @ 16 shr 0xff band 8 shl bor
-                it 24 + swap !
-                en 16 + en!
+                while en.head@ 0xff band 2 != do en OaLent.size + en! end
+                it.c@
+                dup 0xff band swap 0x30000 band bor en.head@ 16 shr 0xff band 8 shl bor
+                it.c!
+                en OaLent.size + en!
             end
-            it 32 + it!
+            it OaItem.size + it!
         end
     end
 end
@@ -74666,80 +74740,80 @@ end
 # assembly some 220): l2s goes on, as NASM does, up to 20000 (as l2c
 # does).
 word oa-layout
-    oa-items @ dup oa-items 8 + @ +
-    let it ie in
+    oa-items OaBuf.a@ as OaItem dup oa-items OaBuf.n@ +
+    let it:OaItem ie in
         while it ie < do
-            it @ 0xff band
+            it.kind@ 0xff band
             dup 1 == if
                 0
-                it 24 + @ dup 0xffffffff band oa-tfx @ + swap 32 shr over +
-                let f fe in
+                it.c@ dup 0xffffffff band oa-tfx OaBuf.a@ + as OaFix swap 32 shr over +
+                let f:OaFix fe in
                     while f fe < do
-                        f 24 + @ 16 shr 1 band f 8 + @ 0 >= and if
-                            f 8 + @ oa-sym@
-                            dup 24 + @ 1 band if
-                                48 + @ f 24 + @ 32 shr > if 1 + end
+                        f.info@ 16 shr 1 band f.sym@ 0 >= and if
+                            f.sym@ oa-sym@
+                            dup OaSym.flags@ 1 band if
+                                OaSym.seq@ f.info@ 32 shr > if 1 + end
                             else
                                 drop
                             end
                         end
-                        f 32 + f!
+                        f OaFix.size + f!
                     end
                 end
-                8 shl 1 bor it swap !
+                8 shl 1 bor it.kind!
             end
-            dup 3 == if it 8 + @ oa-sym@ 40 + -1 ! end
+            dup 3 == if it.a@ oa-sym@ -1 OaSym.val! end
             dup 2 == if
-                it 8 + @ oa-sym@ it 24 + @
-                let e c in
-                    oa-obj @ oa-inmem @ or e 32 + @ 1 != and e 24 + @ 1 band 0 == or if
+                it.a@ oa-sym@ it.c@
+                let e:OaSym c in
+                    oa-obj @ oa-inmem @ or e.sect@ 1 != and e.flags@ 1 band 0 == or if
                         c 0xff band 0x10000 bor c 0xff band if 6 else 5 end 8 shl bor c!
                     else
-                        e 24 + @ 1 band if c 0x20000 bor c! end
+                        e.flags@ 1 band if c 0x20000 bor c! end
                     end
-                    oa-obj @ not e 24 + @ 1 band 0 == and if c 0xff band 2 8 shl bor c! end
-                    it 24 + c !
+                    oa-obj @ not e.flags@ 1 band 0 == and if c 0xff band 2 8 shl bor c! end
+                    c it.c!
                 end
             end
             drop
-            it 32 + it!
+            it OaItem.size + it!
         end
     end
     # the first pass, over the items
-    oa-items @ dup oa-items 8 + @ + oa-taddr @
-    let it ie addr in
+    oa-items OaBuf.a@ as OaItem dup oa-items OaBuf.n@ + oa-taddr @
+    let it:OaItem ie addr in
         while it ie < do
-            it @
+            it.kind@
             let c0 in
                 c0 0xff band
-                dup 1 == if addr it 16 + @ + c0 8 shr + addr! end
-                dup 3 == if it 8 + @ oa-sym@ 40 + addr ! end
+                dup 1 == if addr it.b@ + c0 8 shr + addr! end
+                dup 3 == if it.a@ oa-sym@ addr OaSym.val! end
                 dup 2 == if
-                    it 24 + @
+                    it.c@
                     let c in
                         c 8 shr 0xff band
                         c 0x20000 band if
                             drop 2
-                            it 8 + @ oa-sym@
-                            let e in
-                                e 32 + @ 1 == e 40 + @ 0 >= and if
-                                    e 40 + @ it 16 + @ + addr 2 + - oa-fits8 not if
+                            it.a@ oa-sym@
+                            let e:OaSym in
+                                e.sect@ 1 == e.val@ 0 >= and if
+                                    e.val@ it.b@ + addr 2 + - oa-fits8 not if
                                         drop c 0xff band if 6 else 5 end
                                     end
                                 end
                             end
                             dup c 8 shr 0xff band != if
-                                it 24 + c 0xff band c 0x30000 band bor 2 pick 8 shl bor !
+                                dup 8 shl c 0xff band bor c 0x30000 band bor it.c!
                             end
                         end
                         addr + addr!
                     end
                 end
-                dup 4 == if addr it 8 + @ 1 - + it 8 + @ neg band addr! end
-                dup 5 == if addr it 8 + @ + addr! end
+                dup 4 == if addr it.a@ 1 - + it.a@ neg band addr! end
+                dup 5 == if addr it.a@ + addr! end
                 drop
             end
-            it 32 + it!
+            it OaItem.size + it!
         end
     end
     # the later passes, over the entries (oa-lay-ents) until one changes nothing
@@ -74748,9 +74822,9 @@ word oa-layout
     let pass in
         begin
             pass 20000 >= if oa-lpar @ hfree "the layout does not settle" oa-fail ret end
-            oa-lpar @ 104 + pass !
+            oa-lpar @ pass OaLay.pass!
             oa-lpar @ oa-lay-pass oa-lay-turn
-            not if oa-tend oa-lpar @ 128 + @ ! oa-npass pass ! oa-lay-back ret end
+            not if oa-tend oa-lpar @ OaLay.tend@ ! oa-npass pass ! oa-lay-back ret end
             pass 1 + pass!
         again
     end
@@ -74760,8 +74834,8 @@ end
 # A label's address (in an object its offset in its section;
 # -1: not a label).
 word oa-addr
-    oa-sym@ dup 24 + @ 1 band 0 == if drop -1 ret end
-    dup 40 + @ swap 32 + @
+    oa-sym@ dup OaSym.flags@ 1 band 0 == if drop -1 ret end
+    dup OaSym.val@ swap OaSym.sect@
     dup 1 == if drop ret end
     dup 4 == if drop ret end
     dup 9 == if drop oa-obj @ not if oa-raddr @ + end ret end
@@ -74789,24 +74863,24 @@ word oa-unknown "unknown label " rot oa-name oa-fail2 end
 # A relocation in the section written.
 word oa-reloc
     let o t s a in
-        s oa-sym@ 24 + dup @ 16 bor !
-        oa-rvar @ 32 oa-room
-        oa-rvar @ @ oa-rvar @ 8 + @ +
-        dup o ! dup 8 + t ! dup 16 + s ! 24 + a !
-        oa-rvar @ 8 + dup @ 32 + !
+        s oa-sym@ dup OaSym.flags@ 16 bor OaSym.flags!
+        oa-rvar @ OaRel.size oa-room
+        oa-rvar @ OaBuf.a@ oa-rvar @ OaBuf.n@ +
+        let r:OaRel in o r.off! t r.type! s r.sym! a r.add! end
+        oa-rvar @ dup OaBuf.n@ OaRel.size + OaBuf.n!
     end
 end
 
-#oa-patch [*, f | off:int] -> [*]
+#oa-patch [*, f:OaFix | off:int] -> [*]
 # The fixup f, its field off bytes into the section written,
 # filled; in an object, a relocation made (but for a pc-relative field and a
 # label of .text).
 word oa-patch
-    let f off in
-        f 24 + @
+    let f:OaFix off in
+        f.info@
         let info in
             info 0xff band info 8 shr 0xff band info 16 shr 0xff band info 24 shr 0xff band
-            info 32 shr f 8 + @ f 16 + @ oa-pbase @ off + oa-paddr @ off +
+            info 32 shr f.sym@ f.add@ oa-pbase @ off + oa-paddr @ off +
             let k z fl d aux s a m p in
                 k 4 == if
                     s oa-addr aux oa-addr
@@ -74814,7 +74888,7 @@ word oa-patch
                         va 0 < if s oa-unknown ret end
                         vb 0 < if aux oa-unknown ret end
                         oa-obj @ if
-                            s oa-sym@ 32 + @ aux oa-sym@ 32 + @ != if
+                            s oa-sym@ OaSym.sect@ aux oa-sym@ OaSym.sect@ != if
                                 s oa-name " - " aux oa-name oa-fail3
                                 "needs two labels of one section" oa-why @ 0 == if oa-fail else 2drop end
                                 ret
@@ -74829,7 +74903,7 @@ word oa-patch
                     k 2 == if m a p d + - z oa-store else m a z oa-store end
                     ret
                 end
-                s oa-addr s oa-sym@ 24 + @
+                s oa-addr s oa-sym@ OaSym.flags@
                 let sv sf in
                     oa-obj @ not if
                         # (an undefined weak extern is 0, as a linker
@@ -74850,7 +74924,7 @@ word oa-patch
                     end
                     # (an object)
                     k 2 == if
-                        sf 1 band s oa-sym@ 32 + @ 1 == and if
+                        sf 1 band s oa-sym@ OaSym.sect@ 1 == and if
                             sv a + p d + -
                             z 1 == if dup oa-fits8 not if drop "a loop or jrcxz out of range" oa-fail ret end end
                             m swap z oa-store ret
@@ -74873,15 +74947,15 @@ word oa-patch
     end
 end
 
-#oa-jump-out [*, m, it | o] -> [*]
+#oa-jump-out [*, m, it:OaItem | o] -> [*]
 # A jump item's bytes at m (o bytes into .text).
 word oa-jump-out
-    let m it o in
-        it 24 + @ it 8 + @ it 16 + @
+    let m it:OaItem o in
+        it.c@ it.a@ it.b@
         let jc s disp in
             jc 8 shr 0xff band jc 0xff band 1 - oa-taddr @ o + s oa-addr s oa-sym@
-            let size cc p sv e in
-                oa-obj @ if e 32 + @ 1 == sv 0 >= and else sv 0 >= end
+            let size cc p sv e:OaSym in
+                oa-obj @ if e.sect@ 1 == sv 0 >= and else sv 0 >= end
                 let known in
                     size 2 == if
                         known if sv disp + p 2 + - else 0 end
@@ -74902,8 +74976,8 @@ word oa-jump-out
                             m fo + swap 4 oa-store ret
                         end
                         oa-obj @ not if ret end
-                        e 24 + @ 5 band 0 == if s oa-unknown ret end
-                        p fo + cc 0 < e 24 + @ 4 band or if 4 else 2 end s disp 4 - oa-reloc
+                        e.flags@ 5 band 0 == if s oa-unknown ret end
+                        p fo + cc 0 < e.flags@ 4 band or if 4 else 2 end s disp 4 - oa-reloc
                     end
                 end
             end
@@ -74917,38 +74991,38 @@ end
 word oa-emit-text
     let base in
         oa-pbase base ! oa-paddr oa-taddr @ ! oa-rvar oa-rt !
-        oa-items @ dup oa-items 8 + @ + 0
-        let it ie o in
+        oa-items OaBuf.a@ as OaItem dup oa-items OaBuf.n@ + 0
+        let it:OaItem ie o in
             while it ie < do
-                it @ 0xff band
+                it.kind@ 0xff band
                 dup 1 == if
-                    base o + oa-tb @ it 8 + @ + it 16 + @ memcpy 2drop
-                    it 24 + @ dup 0xffffffff band oa-tfx @ + swap 32 shr over +
-                    let f fe in
+                    base o + oa-tb OaBuf.a@ it.a@ + it.b@ memcpy 2drop
+                    it.c@ dup 0xffffffff band oa-tfx OaBuf.a@ + as OaFix swap 32 shr over +
+                    let f:OaFix fe in
                         while f fe < do
-                            f dup @ o + it 8 + @ - oa-patch
-                            f 32 + f!
+                            f dup OaFix.pos@ o + it.a@ - oa-patch
+                            f OaFix.size + f!
                         end
                     end
-                    o it 16 + @ + o!
+                    o it.b@ + o!
                 end
                 dup 2 == if
                     base o + it o oa-jump-out
-                    o it 24 + @ 8 shr 0xff band + o!
+                    o it.c@ 8 shr 0xff band + o!
                 end
                 dup 4 == if
-                    o oa-taddr @ + dup it 8 + @ 1 - + it 8 + @ neg band swap -
-                    it 16 + @ 1 == if
+                    o oa-taddr @ + dup it.a@ 1 - + it.a@ neg band swap -
+                    it.b@ 1 == if
                         base o + over oa-nops-at
                     else
-                        base o + over it 16 + @ 0xff band memset_bytes
+                        base o + over it.b@ 0xff band memset_bytes
                     end
                     o + o!
                 end
-                dup 5 == if o it 8 + @ + o! end
+                dup 5 == if o it.a@ + o! end
                 drop
                 oa-why @ if ret end
-                it 32 + it!
+                it OaItem.size + it!
             end
         end
     end
@@ -74959,13 +75033,13 @@ end
 word oa-emit-data
     let base in
         oa-pbase base ! oa-paddr oa-daddr @ ! oa-rvar oa-rd !
-        base oa-db @ oa-db 8 + @ memcpy 2drop
-        oa-dfx @ dup oa-dfx 8 + @ +
-        let f fe in
+        base oa-db OaBuf.a@ oa-db OaBuf.n@ memcpy 2drop
+        oa-dfx OaBuf.a@ as OaFix dup oa-dfx OaBuf.n@ +
+        let f:OaFix fe in
             while f fe < do
-                f dup @ oa-patch
+                f dup OaFix.pos@ oa-patch
                 oa-why @ if ret end
-                f 32 + f!
+                f OaFix.size + f!
             end
         end
     end
@@ -74974,13 +75048,13 @@ end
 #oa-emit-debug [*] -> [*]
 # .debug_frame's fixups filled (in its bytes, at 0).
 word oa-emit-debug
-    oa-pbase oa-gb @ ! oa-paddr 0 ! oa-rvar oa-rg !
-    oa-gfx @ dup oa-gfx 8 + @ +
-    let f fe in
+    oa-pbase oa-gb OaBuf.a@ ! oa-paddr 0 ! oa-rvar oa-rg !
+    oa-gfx OaBuf.a@ as OaFix dup oa-gfx OaBuf.n@ +
+    let f:OaFix fe in
         while f fe < do
-            f dup @ oa-patch
+            f dup OaFix.pos@ oa-patch
             oa-why @ if ret end
-            f 32 + f!
+            f OaFix.size + f!
         end
     end
 end
@@ -74988,13 +75062,13 @@ end
 #oa-check-globals [*] -> [*]
 # Every global a label or an extern.
 word oa-check-globals
-    oa-syms @ dup oa-syms 8 + @ +
-    let e ee in
+    oa-syms OaBuf.a@ as OaSym dup oa-syms OaBuf.n@ +
+    let e:OaSym ee in
         while e ee < do
-            e 24 + @ dup 2 band swap 5 band 0 == and if
-                "global " e @ oa-names @ + e 8 + @ " is not defined" oa-fail3 ret
+            e.flags@ dup 2 band swap 5 band 0 == and if
+                "global " e.name@ oa-names OaBuf.a@ + e.len@ " is not defined" oa-fail3 ret
             end
-            e 64 + e!
+            e OaSym.size + e!
         end
     end
 end
@@ -75004,7 +75078,7 @@ end
 # needs the linker).
 word oa-check-sym
     dup 0 < if drop ret end
-    dup oa-sym@ 24 + @
+    dup oa-sym@ OaSym.flags@
     dup 1 band if 2drop ret end
     4 band if drop "extern functions" oa-fail ret end
     oa-unknown
@@ -75013,22 +75087,22 @@ end
 #oa-check-operands [*] -> [*]
 # The labels the instructions name all labels (l2c's last check).
 word oa-check-operands
-    oa-items @ dup oa-items 8 + @ +
-    let it ie in
+    oa-items OaBuf.a@ as OaItem dup oa-items OaBuf.n@ +
+    let it:OaItem ie in
         while it ie < do
-            it @ 0xff band
+            it.kind@ 0xff band
             dup 1 == if
-                it 24 + @ dup 0xffffffff band oa-tfx @ + swap 32 shr over +
-                let f fe in
+                it.c@ dup 0xffffffff band oa-tfx OaBuf.a@ + as OaFix swap 32 shr over +
+                let f:OaFix fe in
                     while f fe < do
-                        f 24 + @ 0xff band 3 < if f 8 + @ oa-check-sym end
-                        f 32 + f!
+                        f.info@ 0xff band 3 < if f.sym@ oa-check-sym end
+                        f OaFix.size + f!
                     end
                 end
             end
-            2 == if it 8 + @ oa-check-sym end
+            2 == if it.a@ oa-check-sym end
             oa-why @ if ret end
-            it 32 + it!
+            it OaItem.size + it!
         end
     end
 end
@@ -75044,8 +75118,8 @@ word oa-cmp
             x oa-addr y oa-addr 2dup != if < if -1 else 1 end ret end 2drop
         end
         oa-sortm @ 1 == if
-            x oa-sym@ 32 + @ y oa-sym@ 32 + @ 2dup != if < if -1 else 1 end ret end 2drop
-            x oa-sym@ 40 + @ y oa-sym@ 40 + @ 2dup != if < if -1 else 1 end ret end 2drop
+            x oa-sym@ OaSym.sect@ y oa-sym@ OaSym.sect@ 2dup != if < if -1 else 1 end ret end 2drop
+            x oa-sym@ OaSym.val@ y oa-sym@ OaSym.val@ 2dup != if < if -1 else 1 end ret end 2drop
         end
         x oa-name y oa-name
         let xa xn ya yn in
@@ -75078,15 +75152,15 @@ word oa-sort
                                         1
                                     else
                                         i mid < if
-                                            oa-ids @ i 8 * + @ oa-ids @ j 8 * + @ oa-cmp 0 <=
+                                            oa-ids OaBuf.a@ i 8 * + @ oa-ids OaBuf.a@ j 8 * + @ oa-cmp 0 <=
                                         else
                                             0
                                         end
                                     end
                                     if
-                                        oa-tmp @ k 8 * + oa-ids @ i 8 * + @ ! i 1 + i!
+                                        oa-tmp OaBuf.a@ k 8 * + oa-ids OaBuf.a@ i 8 * + @ ! i 1 + i!
                                     else
-                                        oa-tmp @ k 8 * + oa-ids @ j 8 * + @ ! j 1 + j!
+                                        oa-tmp OaBuf.a@ k 8 * + oa-ids OaBuf.a@ j 8 * + @ ! j 1 + j!
                                     end
                                     k 1 + k!
                                 end
@@ -75095,7 +75169,7 @@ word oa-sort
                         lo w 2 * + lo!
                     end
                 end
-                oa-ids @ oa-tmp @ n 8 * memcpy 2drop
+                oa-ids OaBuf.a@ oa-tmp OaBuf.a@ n 8 * memcpy 2drop
                 w 2 * w!
             end
         end
@@ -75107,20 +75181,20 @@ end
 # oa-ids, in the order of their ids.
 word oa-collect
     let t in
-        oa-ids 8 + 0 !
-        oa-syms 8 + @ 64 /
+        oa-ids 0 OaBuf.n!
+        oa-syms OaBuf.n@ OaSym.size /
         0
         let n id in
             while id n < do
                 id t call if
                     oa-ids 8 oa-room
-                    oa-ids @ oa-ids 8 + @ + id !
-                    oa-ids 8 + dup @ 8 + !
+                    oa-ids OaBuf.a@ oa-ids OaBuf.n@ + id !
+                    oa-ids dup OaBuf.n@ 8 + OaBuf.n!
                 end
                 id 1 + id!
             end
         end
-        oa-ids 8 + @ 8 /
+        oa-ids OaBuf.n@ 8 /
     end
 end
 
@@ -75153,7 +75227,7 @@ end
 # and a debugger or a profiler names the code by its words; nm-drop is
 # nasm's).
 word oa-plain-label?
-    dup oa-sym@ 24 + @
+    dup oa-sym@ OaSym.flags@
     dup 1 band 0 == if 2drop 0 ret end
     swap oa-name 2dup '.' oa-chr 0 >= if 2drop drop 0 ret end
     rot 2 band opt-debug @ or if 2drop 1 ret end
@@ -75163,19 +75237,19 @@ end
 #oa-local-label? [* | id:int] -> [* | flag:flag]
 # Such a label, not global.
 word oa-local-label?
-    dup oa-plain-label? over oa-sym@ 24 + @ 2 band 0 == and swap oa-sym@ 32 + @ 5 < and
+    dup oa-plain-label? over oa-sym@ OaSym.flags@ 2 band 0 == and swap oa-sym@ OaSym.sect@ 5 < and
 end
 
 #oa-global-label? [* | id:int] -> [* | flag:flag]
 # A global label.
 word oa-global-label?
-    oa-sym@ 24 + @ 3 band 3 ==
+    oa-sym@ OaSym.flags@ 3 band 3 ==
 end
 
 #oa-used-extern? [* | id:int] -> [* | flag:flag]
 # An extern not defined that a relocation names (or global).
 word oa-used-extern?
-    oa-sym@ 24 + @ dup 4 band swap dup 1 band 0 == swap 18 band 0 != and and
+    oa-sym@ OaSym.flags@ dup 4 band swap dup 1 band 0 == swap 18 band 0 != and and
 end
 
 #oa-le [*, v | n:int] -> [*]
@@ -75183,18 +75257,18 @@ end
 word oa-le
     let v n in
         oa-img n oa-room
-        oa-img @ oa-img 8 + @ + v n oa-store
-        oa-img 8 + dup @ n + !
+        oa-img OaBuf.a@ oa-img OaBuf.n@ + v n oa-store
+        oa-img dup OaBuf.n@ n + OaBuf.n!
     end
 end
 
-#oa-le-in [*, var, v | n:int] -> [*]
+#oa-le-in [*, var:OaBuf, v | n:int] -> [*]
 # The same in another buffer.
 word oa-le-in
-    let b v n in
+    let b:OaBuf v n in
         b n oa-room
-        b @ b 8 + @ + v n oa-store
-        b 8 + dup @ n + !
+        b.a@ b.n@ + v n oa-store
+        b.n@ n + b.n!
     end
 end
 
@@ -75203,7 +75277,7 @@ end
 # oa-strtab).
 word oa-put-sym
     let a n info sh v in
-        n if oa-strtab 8 + @ else 0 end
+        n if oa-strtab OaBuf.n@ else 0 end
         n if oa-strtab a n oa-put oa-strtab 0 1 oa-le-in end
         oa-symtab swap 4 oa-le-in
         oa-symtab info 1 oa-le-in oa-symtab 0 1 oa-le-in
@@ -75215,7 +75289,7 @@ end
 # The image padded to a multiple of n bytes.
 word oa-pad
     let n in
-        while oa-img 8 + @ n % 0 != do 0 1 oa-le end
+        while oa-img OaBuf.n@ n % 0 != do 0 1 oa-le end
     end
 end
 
@@ -75237,7 +75311,7 @@ end
 #oa-put-rodata [* | base] -> [*]
 # .rodata's bytes written at its address (base the address 0's place).
 word oa-put-rodata
-    oa-raddr @ + oa-gb @ 4 oa-gstart + 4 oa-glen
+    oa-raddr @ + oa-gb OaBuf.a@ 4 oa-gstart + 4 oa-glen
     dup if memcpy 2drop else 2drop drop end
 end
 
@@ -75256,19 +75330,19 @@ word oa-write-exe
     let strip in
         0 0 "_start" 0 oa-sym-look
         dup 0 < if drop "no _start" oa-fail ret end
-        dup oa-sym@ 24 + @ 1 band 0 == if drop "no _start" oa-fail ret end
-        oa-taddr @ 0x400000 - oa-tend @ 0x400000 - oa-doff @ oa-db 8 + @
+        dup oa-sym@ OaSym.flags@ 1 band 0 == if drop "no _start" oa-fail ret end
+        oa-taddr @ 0x400000 - oa-tend @ 0x400000 - oa-doff @ oa-db OaBuf.n@
         let start toff tend doff dlen in
             # (the image: .text and .data in place, then the tables)
             oa-img doff dlen + 4096 + oa-buf
             oa-img doff dlen + oa-zeros
-            oa-img @ toff + oa-emit-text
+            oa-img OaBuf.a@ toff + oa-emit-text
             oa-why @ if ret end
-            oa-img @ doff + oa-emit-data
+            oa-img OaBuf.a@ doff + oa-emit-data
             oa-why @ if ret end
             oa-emit-debug
             oa-why @ if ret end
-            oa-img @ 0x400000 - oa-put-rodata
+            oa-img OaBuf.a@ 0x400000 - oa-put-rodata
             oa-check-globals oa-why @ if ret end
             oa-check-operands oa-why @ if ret end
             oa-symtab 4096 oa-buf oa-strtab 4096 oa-buf
@@ -75282,7 +75356,7 @@ word oa-write-exe
                 0
                 let n i in
                     while i n < do
-                        oa-ids @ i 8 * + @
+                        oa-ids OaBuf.a@ i 8 * + @
                         dup start != if
                             dup oa-addr
                             dup oa-taddr @ >= over oa-tend @ <= and if 1 else
@@ -75310,7 +75384,7 @@ word oa-write-exe
                 # build without them is as before)
                 strip not 4 oa-grank 0 != and
                 let dbg in
-                    oa-img 8 + @
+                    oa-img OaBuf.n@
                     oa-img "\0.text\0.data\0.bss\0.shstrtab\0.symtab\0.strtab\0" oa-put
                     4 oa-glen if oa-img ".rodata\0" oa-put end
                     dbg if
@@ -75318,25 +75392,25 @@ word oa-write-exe
                             4 r@ - dup oa-glen if oa-img swap oa-gname oa-put oa-img 0 1 oa-le-in else drop end
                         end
                     end
-                    oa-img 8 + @ over -
+                    oa-img OaBuf.n@ over -
                     0 0
                     strip not if
                         drop drop
-                        8 oa-pad oa-img 8 + @ oa-img oa-symtab @ oa-symtab 8 + @ oa-put
-                        oa-img 8 + @ oa-img oa-strtab @ oa-strtab 8 + @ oa-put
+                        8 oa-pad oa-img OaBuf.n@ oa-img oa-symtab OaBuf.a@ oa-symtab OaBuf.n@ oa-put
+                        oa-img OaBuf.n@ oa-img oa-strtab OaBuf.a@ oa-strtab OaBuf.n@ oa-put
                     end
                     dbg if
                         4 for
                             4 r@ -
                             dup oa-glen if
                                 dup 0 == if 8 else 1 end oa-pad
-                                dup 8 * oa-goff + oa-img 8 + @ !
-                                oa-img oa-gb @ 2 pick oa-gstart + rot oa-glen oa-put
+                                dup 8 * oa-goff + oa-img OaBuf.n@ !
+                                oa-img oa-gb OaBuf.a@ 2 pick oa-gstart + rot oa-glen oa-put
                             else drop end
                         end
                     end
                     8 oa-pad
-                    oa-img 8 + @
+                    oa-img OaBuf.n@
                 end
                 strip not 4 oa-grank 0 != and
                 let shs shslen symo stro sho dbg in
@@ -75346,8 +75420,8 @@ word oa-write-exe
                     13 8 3 oa-baddr @ doff dlen + oa-bssn @ 0 0 oa-bssal @ 16 max 0 oa-shdr
                     18 3 0 0 shs shslen 0 0 1 0 oa-shdr
                     strip not if
-                        28 2 0 0 symo oa-symtab 8 + @ 6 nlocal 8 24 oa-shdr
-                        36 3 0 0 stro oa-strtab 8 + @ 0 0 1 0 oa-shdr
+                        28 2 0 0 symo oa-symtab OaBuf.n@ 6 nlocal 8 24 oa-shdr
+                        36 3 0 0 stro oa-strtab OaBuf.n@ 0 0 1 0 oa-shdr
                     end
                     dbg if
                         44 4 oa-glen if 8 + end
@@ -75364,9 +75438,9 @@ word oa-write-exe
                         44 1 2 oa-raddr @ dup 0x400000 - 4 oa-glen 0 0 16 0 oa-shdr
                     end
                     # (the header and program headers, over the image's start)
-                    oa-img 8 + @
+                    oa-img OaBuf.n@
                     let total in
-                        oa-img 8 + 0 !
+                        oa-img 0 OaBuf.n!
                         oa-elf-ident
                         2 2 oa-le 0x3e 2 oa-le 1 4 oa-le start oa-addr 8 oa-le 64 8 oa-le sho 8 oa-le
                         0 4 oa-le 64 2 oa-le 56 2 oa-le 3 2 oa-le 64 2 oa-le strip if 5 else 7 end dbg if 4 oa-grank + end 4 oa-glen if 1 + end 2 oa-le
@@ -75377,7 +75451,7 @@ word oa-write-exe
                         dlen 8 oa-le oa-baddr @ oa-bssn @ + oa-daddr @ - 8 oa-le 0x1000 8 oa-le
                         0x6474e551 4 oa-le 6 4 oa-le 0 8 oa-le 0 8 oa-le 0 8 oa-le
                         0 8 oa-le 0 8 oa-le 16 8 oa-le
-                        oa-img 8 + total !
+                        oa-img total OaBuf.n!
                     end
                 end
             end
@@ -75414,7 +75488,7 @@ word oa-def-global? oa-global-label? end
 # A global symbol's binding (weak with :weak) and type (a function's with
 # :function, an object's with :data).
 word oa-bind
-    oa-sym@ 24 + @
+    oa-sym@ OaSym.flags@
     dup 0x100 band if 0x20 else 0x10 end
     over 0x200 band if 2 bor end
     swap 0x400 band if 1 bor end
@@ -75438,21 +75512,21 @@ word oa-write-obj
     0
     let n i in
         while i n < do
-            oa-ids @ i 8 * + @
-            dup oa-name 0 3 pick oa-sym@ 32 + @ 4 pick oa-sym@ 40 + @ oa-put-sym drop
+            oa-ids OaBuf.a@ i 8 * + @
+            dup oa-name 0 3 pick oa-sym@ OaSym.sect@ 4 pick oa-sym@ OaSym.val@ oa-put-sym drop
             i 1 + i!
         end
     end
-    oa-symtab 8 + @ 24 /
+    oa-symtab OaBuf.n@ ElfSym.size /
     let first in
         oa-sortm 2 !
         &oa-def-global? oa-collect dup oa-sort
         0
         let n i in
             while i n < do
-                oa-ids @ i 8 * + @
-                dup oa-sym@ 48 + oa-symtab 8 + @ 24 / !
-                dup oa-name 2 pick oa-bind 3 pick oa-sym@ 32 + @ 4 pick oa-sym@ 40 + @ oa-put-sym drop
+                oa-ids OaBuf.a@ i 8 * + @
+                dup oa-sym@ oa-symtab OaBuf.n@ ElfSym.size / OaSym.seq!
+                dup oa-name 2 pick oa-bind 3 pick oa-sym@ OaSym.sect@ 4 pick oa-sym@ OaSym.val@ oa-put-sym drop
                 i 1 + i!
             end
         end
@@ -75460,25 +75534,25 @@ word oa-write-obj
         0
         let n i in
             while i n < do
-                oa-ids @ i 8 * + @
-                dup oa-sym@ 48 + oa-symtab 8 + @ 24 / !
+                oa-ids OaBuf.a@ i 8 * + @
+                dup oa-sym@ oa-symtab OaBuf.n@ ElfSym.size / OaSym.seq!
                 dup oa-name rot oa-bind 0 0 oa-put-sym
                 i 1 + i!
             end
         end
         # (the relocations: a label's by its section's symbol)
-        oa-ids 8 + 0 ! oa-tmp 8 + 0 !
-        oa-rt @ oa-rt 8 + @ oa-ids 0 -1 oa-relas
-        oa-rd @ oa-rd 8 + @ oa-tmp 0 -1 oa-relas
-        oa-img oa-obuf 8 + @ oa-db 8 + @ + 4096 + oa-buf
+        oa-ids 0 OaBuf.n! oa-tmp 0 OaBuf.n!
+        oa-rt OaBuf.a@ oa-rt OaBuf.n@ oa-ids 0 -1 oa-relas
+        oa-rd OaBuf.a@ oa-rd OaBuf.n@ oa-tmp 0 -1 oa-relas
+        oa-img oa-obuf OaBuf.n@ oa-db OaBuf.n@ + 4096 + oa-buf
         oa-img 64 oa-zeros
-        16 oa-pad oa-img 8 + @ oa-img oa-obuf @ oa-obuf 8 + @ oa-put
-        16 oa-pad oa-img 8 + @ oa-img oa-db @ oa-db 8 + @ oa-put
-        8 oa-pad oa-img 8 + @ oa-img oa-ids @ oa-ids 8 + @ oa-put
-        8 oa-pad oa-img 8 + @ oa-img oa-tmp @ oa-tmp 8 + @ oa-put
-        8 oa-pad oa-img 8 + @ oa-img oa-symtab @ oa-symtab 8 + @ oa-put
-        oa-img 8 + @ oa-img oa-strtab @ oa-strtab 8 + @ oa-put
-        oa-img 8 + @ oa-img "\0.text\0.data\0.bss\0.rela.text\0.rela.data\0.note.GNU-stack\0.symtab\0.strtab\0.shstrtab\0" oa-put
+        16 oa-pad oa-img OaBuf.n@ oa-img oa-obuf OaBuf.a@ oa-obuf OaBuf.n@ oa-put
+        16 oa-pad oa-img OaBuf.n@ oa-img oa-db OaBuf.a@ oa-db OaBuf.n@ oa-put
+        8 oa-pad oa-img OaBuf.n@ oa-img oa-ids OaBuf.a@ oa-ids OaBuf.n@ oa-put
+        8 oa-pad oa-img OaBuf.n@ oa-img oa-tmp OaBuf.a@ oa-tmp OaBuf.n@ oa-put
+        8 oa-pad oa-img OaBuf.n@ oa-img oa-symtab OaBuf.a@ oa-symtab OaBuf.n@ oa-put
+        oa-img OaBuf.n@ oa-img oa-strtab OaBuf.a@ oa-strtab OaBuf.n@ oa-put
+        oa-img OaBuf.n@ oa-img "\0.text\0.data\0.bss\0.rela.text\0.rela.data\0.note.GNU-stack\0.symtab\0.strtab\0.shstrtab\0" oa-put
         # (each DWARF section's name, then .rela and it)
         5 for
             5 r@ - dup oa-glen if
@@ -75486,34 +75560,34 @@ word oa-write-obj
                 oa-img ".rela" oa-put oa-gname oa-img -rot oa-put oa-img 0 1 oa-le-in
             else drop end
         end
-        oa-img 8 + @ over -
+        oa-img OaBuf.n@ over -
         # (each one, then its relocations)
         5 for
             5 r@ - dup oa-glen if
                 dup 0 == if 8 else dup 4 == if 16 else 1 end end oa-pad
-                dup 8 * oa-goff + oa-img 8 + @ !
-                oa-img oa-gb @ 2 pick oa-gstart + 2 pick oa-glen oa-put
-                oa-rga 8 + 0 !
-                oa-rg @ oa-rg 8 + @ oa-rga 3 pick oa-gstart 4 pick oa-gend oa-relas
+                dup 8 * oa-goff + oa-img OaBuf.n@ !
+                oa-img oa-gb OaBuf.a@ 2 pick oa-gstart + 2 pick oa-glen oa-put
+                oa-rga 0 OaBuf.n!
+                oa-rg OaBuf.a@ oa-rg OaBuf.n@ oa-rga 3 pick oa-gstart 4 pick oa-gend oa-relas
                 8 oa-pad
-                dup 8 * oa-groff + oa-img 8 + @ !
-                dup 8 * oa-grlen + oa-rga 8 + @ !
-                oa-img oa-rga @ oa-rga 8 + @ oa-put
+                dup 8 * oa-groff + oa-img OaBuf.n@ !
+                dup 8 * oa-grlen + oa-rga OaBuf.n@ !
+                oa-img oa-rga OaBuf.a@ oa-rga OaBuf.n@ oa-put
             end
             drop
         end
-        8 oa-pad oa-img 8 + @
+        8 oa-pad oa-img OaBuf.n@
         let otext odata ort ord osym ostr oshs oshslen sho in
             0 0 0 0 0 0 0 0 0 0 oa-shdr
-            1 1 6 0 otext oa-obuf 8 + @ 0 0 oa-tal @ 0 oa-shdr
-            7 1 3 0 odata oa-db 8 + @ 0 0 oa-dal @ 0 oa-shdr
+            1 1 6 0 otext oa-obuf OaBuf.n@ 0 0 oa-tal @ 0 oa-shdr
+            7 1 3 0 odata oa-db OaBuf.n@ 0 0 oa-dal @ 0 oa-shdr
             # (.bss aligned as its largest alignb, as nasm's)
-            13 8 3 0 odata oa-db 8 + @ + oa-bssn @ 0 0 oa-bssal @ 16 max 0 oa-shdr
-            18 4 0x40 0 ort oa-ids 8 + @ 7 1 8 24 oa-shdr
-            29 4 0x40 0 ord oa-tmp 8 + @ 7 2 8 24 oa-shdr
+            13 8 3 0 odata oa-db OaBuf.n@ + oa-bssn @ 0 0 oa-bssal @ 16 max 0 oa-shdr
+            18 4 0x40 0 ort oa-ids OaBuf.n@ 7 1 8 24 oa-shdr
+            29 4 0x40 0 ord oa-tmp OaBuf.n@ 7 2 8 24 oa-shdr
             40 1 0 0 oshs 0 0 0 1 0 oa-shdr
-            56 2 0 0 osym oa-symtab 8 + @ 8 first 8 24 oa-shdr
-            64 3 0 0 ostr oa-strtab 8 + @ 0 0 1 0 oa-shdr
+            56 2 0 0 osym oa-symtab OaBuf.n@ 8 first 8 24 oa-shdr
+            64 3 0 0 ostr oa-strtab OaBuf.n@ 0 0 1 0 oa-shdr
             72 3 0 0 oshs oshslen 0 0 1 0 oa-shdr
             82
             5 for
@@ -75527,42 +75601,42 @@ word oa-write-obj
                 else drop end
             end
             drop
-            oa-img 8 + @
+            oa-img OaBuf.n@
             let total in
-                oa-img 8 + 0 !
+                oa-img 0 OaBuf.n!
                 oa-elf-ident
                 1 2 oa-le 0x3e 2 oa-le 1 4 oa-le 0 8 oa-le 0 8 oa-le sho 8 oa-le
                 0 4 oa-le 64 2 oa-le 0 2 oa-le 0 2 oa-le 64 2 oa-le 5 oa-grank 2 * 10 + 2 oa-le 9 2 oa-le
-                oa-img 8 + total !
+                oa-img total OaBuf.n!
             end
         end
     end
 end
 
-#oa-relas [*, a, n:int, var, lo | hi] -> [*]
-# Relocations (32 bytes each) as ELF's Rela entries at the end
+#oa-relas [*, a, n:int, var:OaBuf, lo | hi] -> [*]
+# Relocations (OaRel) as ELF's Rela entries at the end
 # of the buffer: those at offsets from lo up to hi (unsigned), at their
 # offsets less lo (a DWARF section's, in oa-gb).
 word oa-relas
     let a n b lo hi in
         a a n +
-        let r re in
+        let r:OaRel re in
             while r re < do
-                r @ lo - hi lo - u< if
-                    r 16 + @ oa-sym@
-                    let e in
-                        b r @ lo - 8 oa-le-in
-                        e 24 + @ 1 band if
+                r.off@ lo - hi lo - u< if
+                    r.sym@ oa-sym@
+                    let e:OaSym in
+                        b r.off@ lo - 8 oa-le-in
+                        e.flags@ 1 band if
                             # (a DWARF section's symbol after the first three)
-                            b e 32 + @ dup 5 >= if 5 - oa-grank 4 + end 32 shl r 8 + @ bor 8 oa-le-in
-                            b r 24 + @ e 40 + @ + 8 oa-le-in
+                            b e.sect@ dup 5 >= if 5 - oa-grank 4 + end 32 shl r.type@ bor 8 oa-le-in
+                            b r.add@ e.val@ + 8 oa-le-in
                         else
-                            b e 48 + @ 32 shl r 8 + @ bor 8 oa-le-in
-                            b r 24 + @ 8 oa-le-in
+                            b e.seq@ 32 shl r.type@ bor 8 oa-le-in
+                            b r.add@ 8 oa-le-in
                         end
                     end
                 end
-                r 32 + r!
+                r OaRel.size + r!
             end
         end
     end
@@ -75609,13 +75683,13 @@ word oa-probe
                 dup 0 < if drop e p - end
                 p over oa-trim
                 let len la ln in
-                    oa-tb 8 + 0 ! oa-tfx 8 + 0 ! oa-items 8 + 0 ! oa-why 0 !
+                    oa-tb 0 OaBuf.n! oa-tfx 0 OaBuf.n! oa-items 0 OaBuf.n! oa-why 0 !
                     la ln oa-instr
                     oa-why @ 0 == if
-                        oa-pbase oa-tb @ ! oa-paddr 0 ! oa-rvar oa-rt !
+                        oa-pbase oa-tb OaBuf.a@ ! oa-paddr 0 ! oa-rvar oa-rt !
                         0
-                        while dup oa-tfx 8 + @ < do
-                            dup oa-tfx @ + dup @ oa-patch
+                        while dup oa-tfx OaBuf.n@ < do
+                            dup oa-tfx OaBuf.a@ + dup @ oa-patch
                             32 +
                         end
                         drop
@@ -75625,8 +75699,8 @@ word oa-probe
                     else
                         # (the line in the byte classes' spare room)
                         oa-cls @ 384 + 0
-                        while dup oa-tb 8 + @ < over 60 < and do
-                            dup oa-tb @ + c@
+                        while dup oa-tb OaBuf.n@ < over 60 < and do
+                            dup oa-tb OaBuf.a@ + c@
                             let b in
                                 2dup 2 * + b 4 shr hex_char c!
                                 2dup 2 * + 1 + b 15 band hex_char c!
@@ -75692,7 +75766,7 @@ word oa-assemble
                 dup oa-doff swap !
                 0x400000 over + 4095 + -4096 band swap 4095 band + oa-daddr swap !
             end
-            oa-daddr @ oa-db 8 + @ + oa-bssal @ 16 max 1 - + oa-bssal @ 16 max neg band oa-baddr swap !
+            oa-daddr @ oa-db OaBuf.n@ + oa-bssal @ 16 max 1 - + oa-bssal @ 16 max neg band oa-baddr swap !
         end
         oa-times 16 + oa-now !
         1
@@ -75763,7 +75837,7 @@ word oa-build-exe
         oa-times 24 + oa-now !
         "write" tr-in
         path oa-mkdirs
-        oa-img @ oa-img 8 + @ path 493 oa-write-file
+        oa-img OaBuf.a@ oa-img OaBuf.n@ path 493 oa-write-file
         tr-out
         oa-times 32 + oa-now !
         oa-why @ not
@@ -75777,9 +75851,9 @@ word oa-build-obj
         a n 1 oa-assemble not if 0 ret end
         oa-obuf oa-tend @ 64 + oa-buf
         oa-obuf oa-tend @ oa-zeros
-        oa-obuf @ oa-emit-text
+        oa-obuf OaBuf.a@ oa-emit-text
         oa-why @ if 0 ret end
-        oa-db @ oa-emit-data
+        oa-db OaBuf.a@ oa-emit-data
         oa-why @ if 0 ret end
         oa-emit-debug
         oa-why @ if 0 ret end
@@ -75787,7 +75861,7 @@ word oa-build-obj
         oa-why @ if 0 ret end
         oa-write-obj
         oa-times 24 + oa-now !
-        oa-img @ oa-img 8 + @ path 420 oa-write-file
+        oa-img OaBuf.a@ oa-img OaBuf.n@ path 420 oa-write-file
         oa-times 32 + oa-now !
         oa-why @ not
     end
@@ -75803,21 +75877,21 @@ inline :asm oa-resolver [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2808
 # oa-resolver finds for them (absolute: their section 4).
 word oa-flat-resolve
     oa-resolver @ 0 == if ret end
-    oa-syms @ dup oa-syms 8 + @ +
-    let e ee in
+    oa-syms OaBuf.a@ as OaSym dup oa-syms OaBuf.n@ +
+    let e:OaSym ee in
         while e ee < do
-            e 24 + @ 9 band 0 == if
-                e @ oa-names @ + e 8 + @ oa-resolver @ call
+            e.flags@ 9 band 0 == if
+                e.name@ oa-names OaBuf.a@ + e.len@ oa-resolver @ call
                 if
-                    e 40 + swap !
-                    e 32 + 4 !
+                    e.val!
+                    4 e.sect!
                     # (an extern found is a label at that address)
-                    e 24 + dup @ 1 bor -5 band !
+                    e.flags@ 1 bor -5 band e.flags!
                 else
                     drop
                 end
             end
-            e 64 + e!
+            e OaSym.size + e!
         end
     end
 end
@@ -75843,7 +75917,7 @@ word oa-flat
         # (at its largest alignment: an align in it pads from its start)
         oa-place-rodata
         oa-daddr oa-rend @ oa-dal @ 16 max 1 - + oa-dal @ 16 max neg band !
-        oa-daddr @ oa-db 8 + @ + oa-bssal @ 16 max 1 - + oa-bssal @ 16 max neg band oa-baddr swap !
+        oa-daddr @ oa-db OaBuf.n@ + oa-bssal @ 16 max 1 - + oa-bssal @ 16 max neg band oa-baddr swap !
         oa-baddr @ oa-bssn @ + org -
         let total in
             total room > if "out of room for the code" oa-fail oa-inmem 0 ! 0 ret end
@@ -76658,10 +76732,10 @@ end
 # The names, 32 bytes each: where the name is in pf-ntext, its length, its
 # hash, flags (1 global, 2 extern).
 
-inline :asm pf-items [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1f40] } ;       # the items (a buffer: addr, length, capacity)
-inline :asm pf-names [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1f58] } ;       # the names, by id (a buffer)
-inline :asm pf-ntext [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1f70] } ;       # their text (a buffer)
-inline :asm pf-dnames [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1f88] } ;       # the names data lines give (a buffer of ids)
+inline :asm pf-items [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1f40] } ;       # the items (a buffer: addr, length, capacity)
+inline :asm pf-names [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1f58] } ;       # the names, by id (a buffer)
+inline :asm pf-ntext [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1f70] } ;       # their text (a buffer)
+inline :asm pf-dnames [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1f88] } ;       # the names data lines give (a buffer of ids)
 inline :asm pf-hash [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1fa0] } ;       # the names' hash table (id + 1, 0: free)
 inline :asm pf-hmask [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1fa8] } ;
 inline :asm pf-scope-a [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1fb0] } ;       # the last non-local label
@@ -76679,16 +76753,16 @@ inline :asm pf-cfi-size [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4010
 inline :asm pf-cfi-pend [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4018] } ;       # the bytes on the db line being written
 inline :asm pf-rows [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4020] } ;       # the rows: distance, alt, prologue, pushed (32 bytes each)
 inline :asm pf-cfa [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4028] } ;       # two frames (see pf-cfi-change), 40 bytes each
-inline :asm pf-dwn [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4100] } ;       # the crash handler's names of the words (a buffer: each
+inline :asm pf-dwn [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4100] } ;       # the crash handler's names of the words (a buffer: each
                                         # one's bytes as a db gives them,
                                         # address and length, by number)
-inline :asm pf-subs [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4118] } ;       # the words' code: its label's id, its name's number,
+inline :asm pf-subs [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4118] } ;       # the words' code: its label's id, its name's number,
                                         # the id of the label it ends at
                                         # (-1: none yet; -2 ..@l2pf_end),
                                         # 24 bytes each (a buffer)
-inline :asm pf-files [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4130] } ;       # the source files of %line: their paths as written
+inline :asm pf-files [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4130] } ;       # the source files of %line: their paths as written
                                         # (address and length; a buffer)
-inline :asm pf-lrows [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4148] } ;       # the rows of lines: file (-1: none), line (a buffer)
+inline :asm pf-lrows [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4148] } ;       # the rows of lines: file (-1: none), line (a buffer)
 inline :asm pf-dw [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4160] } ;       # the DWARF information is made (the words are named)
 inline :asm pf-cfile [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4168] } ;       # the file and line the code is at
 inline :asm pf-cline [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4170] } ;
@@ -76776,11 +76850,11 @@ word pf-rehash
     dup 8 * halloc dup 0 == if "out of memory" l2s-die end
     dup 2 pick 8 * 0 memset_bytes pf-hash swap !
     1 - pf-hmask swap !
-    pf-names 8 + @ 32 /
+    pf-names OaBuf.n@ 32 /
     let n in
         0
         while dup n < do
-            dup 32 * pf-names @ + 16 + @ 0x9e3779b1 * 16 shr pf-hmask @ band
+            dup 32 * pf-names OaBuf.a@ + 16 + @ 0x9e3779b1 * 16 shr pf-hmask @ band
             begin
                 dup 8 * pf-hash @ + @ 0 == if break end
                 1 + pf-hmask @ band
@@ -76804,9 +76878,9 @@ word pf-name
                 pf-hash @ i 8 * + @
                 dup 0 == if drop break end
                 1 -
-                dup 32 * pf-names @ +
+                dup 32 * pf-names OaBuf.a@ +
                 dup 16 + @ h == over 8 + @ n1 n2 + == and if
-                    @ pf-ntext @ +
+                    @ pf-ntext OaBuf.a@ +
                     dup a1 n1 memeq swap n1 + a2 n2 memeq and if ret end
                 else
                     drop
@@ -76814,17 +76888,17 @@ word pf-name
                 drop
                 i 1 + pf-hmask @ band i!
             again
-            pf-names 8 + @ 32 /
+            pf-names OaBuf.n@ 32 /
             let id in
                 pf-names 32 oa-room
-                pf-names @ id 32 * +
-                dup pf-ntext 8 + @ !
+                pf-names OaBuf.a@ id 32 * +
+                dup pf-ntext OaBuf.n@ !
                 dup 8 + n1 n2 + !
                 dup 16 + h !
                 24 + 0 !
                 pf-ntext a1 n1 oa-put
                 pf-ntext a2 n2 oa-put
-                pf-names 8 + dup @ 32 + !
+                pf-names dup OaBuf.n@ 32 + OaBuf.n!
                 pf-hash @ i 8 * + id 1 + !
                 id 1 + 2 * pf-hmask @ > if pf-rehash end
                 id
@@ -76851,12 +76925,12 @@ end
 # An item of the line read.
 word pf-push
     pf-items 56 oa-room
-    pf-items @ pf-items 8 + @ +
+    pf-items OaBuf.a@ pf-items OaBuf.n@ +
     let nm k f d fi c e in
         e k ! e 8 + f ! e 16 + d ! e 24 + nm !
         e 32 + fi ! e 40 + c ! e 48 + pf-line @ !
     end
-    pf-items 8 + dup @ 56 + !
+    pf-items dup OaBuf.n@ 56 + OaBuf.n!
 end
 
 #pf-target [*, a | n:int] -> [*, id:int | external]
@@ -76893,7 +76967,7 @@ word pf-global
                 a i + n i - oa-identlen
                 dup 0 == if drop break end
                 let m in
-                    0 0 a i + m pf-name 32 * pf-names @ + 24 +
+                    0 0 a i + m pf-name 32 * pf-names OaBuf.a@ + 24 +
                     dup @ f bor !
                     i m + i!
                 end
@@ -76920,8 +76994,8 @@ word pf-dnames-of
                         a i + n i - oa-identlen
                         let m in
                             pf-dnames 8 oa-room
-                            pf-dnames @ pf-dnames 8 + @ + a i + m pf-qname !
-                            pf-dnames 8 + dup @ 8 + !
+                            pf-dnames OaBuf.a@ pf-dnames OaBuf.n@ + a i + m pf-qname !
+                            pf-dnames dup OaBuf.n@ 8 + OaBuf.n!
                             i m + i!
                         end
                     else c 'a' >= c 'z' <= and c 'A' >= c 'Z' <= and or c '0' >= c '9' <= and or if
@@ -77067,7 +77141,7 @@ word pf-macro-line
                     pf-saved @ 136 + @ dup 0 >= if
                         a n "push" has-text? a n "pop" has-text? or a n "rsp" has-text? or
                         a n "leave" has-text? or a n "enter" has-text? or if
-                            32 * pf-names @ + 24 + dup @ 16 bor !
+                            32 * pf-names OaBuf.a@ + 24 + dup @ 16 bor !
                         else drop end
                     else drop end
                     depth @ 0 == if pf-saved @ 136 + -1 ! end
@@ -77087,7 +77161,7 @@ word pf-macro-line
                         let k in
                             k if
                                 0 0 p k pf-name
-                                dup 32 * pf-names @ + 24 + dup @ 4 bor !
+                                dup 32 * pf-names OaBuf.a@ + 24 + dup @ 4 bor !
                                 pf-saved @ 136 + swap !
                                 pf-saved @ 144 + dup @ 1 + !
                             end
@@ -77098,7 +77172,7 @@ word pf-macro-line
                 # (a macro used: what it does unknown when its body moves rsp)
                 cl 0 == m 0 > and pf-saved @ 144 + @ 0 > and pf-intext @ and if
                     a m + 1 - c@ ':' != if
-                        0 0 a m pf-name 32 * pf-names @ + 24 + @
+                        0 0 a m pf-name 32 * pf-names OaBuf.a@ + 24 + @
                         dup 4 band if
                             16 band if -1 2 1 0 0 0 pf-push end
                             1 ret
@@ -77158,10 +77232,10 @@ word pf-parse
                     # rc-c-stacks: rsp the same both ways)
                     else cl 5 == if a n "db 0x74, 0x09" s= else 0 end if
                     else cl 5 == cl 6 == or if
-                        pf-dnames 8 + @ 8 /
+                        pf-dnames OaBuf.n@ 8 /
                         let first in
                             cl 6 == if pa pn pf-dnames-of end
-                            -1 1 0 0 first pf-dnames 8 + @ 8 / first - pf-push
+                            -1 1 0 0 first pf-dnames OaBuf.n@ 8 / first - pf-push
                         end
                     else a c@ '%' == cl 7 == or if
                         # (nasm's preprocessor, or an instruction repeated)
@@ -77200,7 +77274,7 @@ end
 # before it, and in alts where it is unknown the first register that holds
 # rsp as it was (its distance * 16 + the register; else -1).
 word pf-pass
-    pf-items @ pf-items 8 + @ 56 / pf-saved @
+    pf-items OaBuf.a@ pf-items OaBuf.n@ 56 / pf-saved @
     let at entry st al base cnt sv in
         0 -3 -3 0 0
         let changed cur ind any i in
@@ -77245,7 +77319,7 @@ word pf-pass
                             # that does not return, a check's failure's, is the
                             # name it reports)
                             ind -3 != if
-                                e 32 + @ 8 * pf-dnames @ +
+                                e 32 + @ 8 * pf-dnames OaBuf.a@ +
                                 e 40 + @
                                 let p c in
                                     0
@@ -77325,7 +77399,7 @@ word pf-dwarf dup 8 < if 4 * 0x54673120 swap shr 15 band end end
 #pf-pro-reg [*, pro | k:int] -> [* | r]
 # The k-th register a prologue pushes (pro: the item of its word's label,
 # its pushes the items after it).
-word pf-pro-reg + 1 + 56 * pf-items @ + 8 + @ 48 shr 255 band 1 - end
+word pf-pro-reg + 1 + 56 * pf-items OaBuf.a@ + 8 + @ 48 shr 255 band 1 - end
 
 #pf-cfi-byte [* | b] -> [*]
 # A byte of an FDE's instructions: counted, and with pf-cfi-out written
@@ -77545,7 +77619,7 @@ word pf-dw-names
                     else 0 end
                     if
                         a c + 14 + n c - 14 - pf-dw-num drop
-                        0 0 a 3 + c 3 - pf-name 32 * pf-names @ + 24 +
+                        0 0 a 3 + c 3 - pf-name 32 * pf-names OaBuf.a@ + 24 +
                         dup @ 0xff band rot 1 + 8 shl bor !
                     end
                 end
@@ -77556,8 +77630,8 @@ word pf-dw-names
             a 12 + n 12 - pf-dw-num
             let k d in
                 d 0 > if a 12 + d + n 12 - d - ": db " starts? else 0 end if
-                    while pf-dwn 8 + @ k 1 + 16 * < do pf-dwn 16 oa-zeros end
-                    pf-dwn @ k 16 * +
+                    while pf-dwn OaBuf.n@ k 1 + 16 * < do pf-dwn 16 oa-zeros end
+                    pf-dwn OaBuf.a@ k 16 * +
                     dup a 17 + d + ! 8 + n 17 - d - !
                     pf-dw 1 !
                 end
@@ -77571,13 +77645,13 @@ end
 word pf-file-no
     let pa pn in
         0
-        while dup 16 * pf-files 8 + @ < if
-            dup 16 * pf-files @ + dup @ swap 8 + @ pa pn s= not
+        while dup 16 * pf-files OaBuf.n@ < if
+            dup 16 * pf-files OaBuf.a@ + dup @ swap 8 + @ pa pn s= not
         else 0 end do 1 + end
-        dup 16 * pf-files 8 + @ >= if
+        dup 16 * pf-files OaBuf.n@ >= if
             pf-files 16 oa-room
-            pf-files @ pf-files 8 + @ + dup pa ! 8 + pn !
-            pf-files 8 + dup @ 16 + !
+            pf-files OaBuf.a@ pf-files OaBuf.n@ + dup pa ! 8 + pn !
+            pf-files dup OaBuf.n@ 16 + OaBuf.n!
         end
     end
 end
@@ -77630,28 +77704,28 @@ end
 word pf-dw-label
     let id ent in
         pf-dw @ 0 == if ret end
-        id 32 * pf-names @ +
-        dup @ pf-ntext @ + over 8 + @
+        id 32 * pf-names OaBuf.a@ +
+        dup @ pf-ntext OaBuf.a@ + over 8 + @
         let e a n in
             a n '.' oa-chr 0 >= if ret end
             ent 0 == if a n "__l2_" starts? not if ret end end
-            pf-subs 8 + @ if
-                pf-subs @ pf-subs 8 + @ + 8 -
+            pf-subs OaBuf.n@ if
+                pf-subs OaBuf.a@ pf-subs OaBuf.n@ + 8 -
                 dup @ -1 == if id ! else drop end
             end
             e 24 + @ 8 shr
             dup 0 == if
                 drop
                 a n "wr_" starts? if
-                    "w_" a 3 + n 3 - pf-name 32 * pf-names @ + 24 + @ 8 shr
+                    "w_" a 3 + n 3 - pf-name 32 * pf-names OaBuf.a@ + 24 + @ 8 shr
                 else 0 end
             end
             let k in
-                k 16 * pf-dwn 8 + @ <= k 0 > and if pf-dwn @ k 1 - 16 * + @ 0 != else 0 end if
+                k 16 * pf-dwn OaBuf.n@ <= k 0 > and if pf-dwn OaBuf.a@ k 1 - 16 * + @ 0 != else 0 end if
                     pf-subs 24 oa-room
-                    pf-subs @ pf-subs 8 + @ +
+                    pf-subs OaBuf.a@ pf-subs OaBuf.n@ +
                     dup id ! dup 8 + k 1 - ! 16 + -1 !
-                    pf-subs 8 + dup @ 24 + !
+                    pf-subs dup OaBuf.n@ 24 + OaBuf.n!
                 end
             end
             pf-cfile -1 ! 0 dw-at!
@@ -77671,17 +77745,17 @@ end
 #pf-dw-row [*] -> [*]
 # A row of lines here: its label, and its file and line.
 word pf-dw-row
-    "..@l2ln_" type pf-lrows 8 + @ 16 / put-dec ":" say
+    "..@l2ln_" type pf-lrows OaBuf.n@ 16 / put-dec ":" say
     pf-lrows 16 oa-room
-    pf-lrows @ pf-lrows 8 + @ + dup pf-cfile @ ! 8 + pf-cline @ !
-    pf-lrows 8 + dup @ 16 + !
+    pf-lrows OaBuf.a@ pf-lrows OaBuf.n@ + dup pf-cfile @ ! 8 + pf-cline @ !
+    pf-lrows dup OaBuf.n@ 16 + OaBuf.n!
     pf-lfile pf-cfile @ ! pf-lline pf-cline @ !
     dw-row
 end
 
 #pf-id-name [* | id:int] -> [*, a | n:int]
 # A label's name.
-word pf-id-name 32 * pf-names @ + dup @ pf-ntext @ + swap 8 + @ end
+word pf-id-name 32 * pf-names OaBuf.a@ + dup @ pf-ntext OaBuf.a@ + swap 8 + @ end
 
 #pf-dw-sleb [* | v] -> [*]
 # A number as SLEB128.
@@ -77701,9 +77775,9 @@ end
 # The DWARF sections: .debug_info (the unit and the words' subprograms),
 # .debug_abbrev and, with rows of lines, .debug_line.
 word pf-dw-out
-    pf-subs 8 + @ 0 == if ret end
-    pf-subs @ pf-subs 8 + @ + 8 - dup @ -1 == if -2 ! else drop end
-    pf-lrows 8 + @ 0 != opt-annot @ 2 band 0 == and
+    pf-subs OaBuf.n@ 0 == if ret end
+    pf-subs OaBuf.a@ pf-subs OaBuf.n@ + 8 - dup @ -1 == if -2 ! else drop end
+    pf-lrows OaBuf.n@ 0 != opt-annot @ 2 band 0 == and
     let lines in
         "section .debug_info progbits noalloc noexec nowrite align=1" say
         "..@l2dw_info:" say
@@ -77720,12 +77794,12 @@ word pf-dw-out
         lines if "    dd ..@l2dw_line" say end
         0
         let s in
-            while s pf-subs 8 + @ < do
-                pf-subs @ s +
+            while s pf-subs OaBuf.n@ < do
+                pf-subs OaBuf.a@ s +
                 let e in
                     lines if s 24 / 1 + dw-inlines? else 0 end
                     let inl in
-                    "    db " type inl if 6 else 3 end put-dec ", " type pf-dwn @ e 8 + @ 16 * + dup @ swap 8 + @ type ", 0" say
+                    "    db " type inl if 6 else 3 end put-dec ", " type pf-dwn OaBuf.a@ e 8 + @ 16 * + dup @ swap 8 + @ type ", 0" say
                     "    dq " type e @ pf-id-name type ", " type
                     e 16 + @ dup 0 < if drop "..@l2pf_end" else pf-id-name end type
                     " - " type e @ pf-id-name say
@@ -77763,8 +77837,8 @@ word pf-dw-out
         "    db 1, 1, 1, 251, 14, 13, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0" say
         0
         let f in
-            while f pf-files 8 + @ < do
-                pf-files @ f + dup @ swap 8 + @
+            while f pf-files OaBuf.n@ < do
+                pf-files OaBuf.a@ f + dup @ swap 8 + @
                 let a n in
                     pf-cfi-out 1 ! pf-cfi-pend 0 !
                     0
@@ -77787,12 +77861,12 @@ word pf-dw-out
         # (each row at its label (DW_LNE_set_address), its file and line
         # (see dw-advance); code the compiler made ends the sequence
         # (DW_LNE_end_sequence: no line there), as does the code's end)
-        pf-lrows 8 + @ 16 /
+        pf-lrows OaBuf.n@ 16 /
         0 dw-out-file!
         0 0
         let nrows open r in
             while r nrows <= do
-                r nrows < if pf-lrows @ r 16 * + @ else -1 end
+                r nrows < if pf-lrows OaBuf.a@ r 16 * + @ else -1 end
                 let fl in
                     fl 0 >= open or if
                         "    db 0, 9, 2" say
@@ -77801,7 +77875,7 @@ word pf-dw-out
                             "    db 0, 1, 1" say
                             0 dw-out-file! 0 open!
                         else
-                            fl 1 + pf-lrows @ r 16 * + 8 + @ dw-advance
+                            fl 1 + pf-lrows OaBuf.a@ r 16 * + 8 + @ dw-advance
                             1 open!
                         end
                     end
@@ -77842,8 +77916,8 @@ word frame-table
         drop
         # (the labels words are called at (1: a word's, not one of nasm's
         # local labels in it, w_NAME.x), and the root (2))
-        pf-names 8 + @ 32 /
-        pf-items 8 + @ 56 /
+        pf-names OaBuf.n@ 32 /
+        pf-items OaBuf.n@ 56 /
         let nn ni in
             nn 8 * 8 + halloc nn 8 * 8 + halloc ni 8 * 8 + halloc ni 8 * 8 + halloc
             let at entry st al in
@@ -77851,8 +77925,8 @@ word frame-table
                     nn r@ -
                     let id in
                         at id 8 * + -3 !
-                        id 32 * pf-names @ +
-                        dup @ pf-ntext @ + over 8 + @
+                        id 32 * pf-names OaBuf.a@ +
+                        dup @ pf-ntext OaBuf.a@ + over 8 + @
                         let r a n in
                             a n "_start" s= if 2 else
                                 a n "w_" starts? a n "wr_" starts? or a n '.' oa-chr 0 < and
@@ -77863,13 +77937,13 @@ word frame-table
                     end
                 end
                 ni for
-                    ni r@ - 56 * pf-items @ +
+                    ni r@ - 56 * pf-items OaBuf.a@ +
                     let e in
                         e @ 3 == e 24 + @ 0 >= and if
                             e 24 + @
                             let nm in
                                 entry nm 8 * + dup @ 0 == if 1 ! else drop end
-                                nm 32 * pf-names @ + 24 + @ 2 band if
+                                nm 32 * pf-names OaBuf.a@ + 24 + @ 2 band if
                                     e 8 + dup @ 2 bor !
                                 end
                             end
@@ -77886,7 +77960,7 @@ word frame-table
                     -1 0 0
                     let pro pushing i in
                         while i ni < do
-                            i 56 * pf-items @ +
+                            i 56 * pf-items OaBuf.a@ +
                             let e in
                                 e @ 0 == if entry e 24 + @ 8 * + @ 0 != else 0 end if
                                     i pro! pcnt i 8 * + 0 ! 1 pushing!
@@ -77908,7 +77982,7 @@ word frame-table
                     # after its last line)
                     on 0 !
                     ni 32 * 32 + halloc pf-rows swap !
-                    ni if pf-items @ ni 1 - 56 * + 48 + @ 1 + else 0 end
+                    ni if pf-items OaBuf.a@ ni 1 - 56 * + 48 + @ 1 + else 0 end
                     0 0 -3 -1 -1 0 src src
                     let tend nx count last lalt lpro lpushed from p in
                         0
@@ -77920,16 +77994,16 @@ word frame-table
                                 -3 -1 -1 0 0
                                 let next state alt lp lpu code in
                                     # (the code's start, for the DWARF information)
-                                    pf-dw @ nx 0 == and ni 0 > and if pf-items @ 48 + @ i == else 0 end if
+                                    pf-dw @ nx 0 == and ni 0 > and if pf-items OaBuf.a@ 48 + @ i == else 0 end if
                                         from p from - pf-emit
                                         p from!
                                         "..@l2dw_text:" say
                                     end
-                                    while nx ni < if nx 56 * pf-items @ + 48 + @ i == else 0 end do
-                                        nx 56 * pf-items @ + @ 0 == if
-                                            nx 56 * pf-items @ + 24 + @ dup 8 * entry + @ pf-dw-label
+                                    while nx ni < if nx 56 * pf-items OaBuf.a@ + 48 + @ i == else 0 end do
+                                        nx 56 * pf-items OaBuf.a@ + @ 0 == if
+                                            nx 56 * pf-items OaBuf.a@ + 24 + @ dup 8 * entry + @ pf-dw-label
                                         end
-                                        code 0 == nx 56 * pf-items @ + @ 2 >= and if
+                                        code 0 == nx 56 * pf-items OaBuf.a@ + @ 2 >= and if
                                             1 code!
                                             st nx 8 * + @ dup -3 == if drop -1 end state!
                                             al nx 8 * + @ alt!
@@ -77983,7 +78057,7 @@ word frame-table
                         end
                         # (each line's code and its key, 0 for none)
                         opt-annot @ 2 band if
-                            pf-lrows 8 + @ 16 /
+                            pf-lrows OaBuf.n@ 16 /
                             let rows in
                                 "__l2_prof_lines:" say
                                 "    dq " type rows put-dec nl
@@ -77991,7 +78065,7 @@ word frame-table
                                     rows r@ -
                                     let k in
                                         "    dq ..@l2ln_" type k put-dec ", " type
-                                        pf-lrows @ k 16 * + dup @ 0 < if drop 0 else 8 + @ end put-dec nl
+                                        pf-lrows OaBuf.a@ k 16 * + dup @ 0 < if drop 0 else 8 + @ end put-dec nl
                                     end
                                 end
                             end
@@ -81945,14 +82019,14 @@ word tr-defs
                 with e r in
                     js @ if
                         k @ if ", " tb-append end
-                        "{\"name\": " tb-append e @ @ e @ 8 + @ tb-json
+                        "{\"name\": " tb-append e @ Entry.name@ e @ Entry.name_len@ tb-json
                         ", \"place\": \"" tb-append e @ tr-tb-place
                         "\", \"ms\": " tb-append r @ @ r @ 8 + @ + tr-js-ms
                         ", \"parse_ms\": " tb-append r @ @ tr-js-ms
                         ", \"emit_ms\": " tb-append r @ 8 + @ tr-js-ms '}' tb-byte
                     else
                         r @ @ r @ 8 + @ + 14 tr-tb-ms r @ @ 12 tr-tb-ms r @ 8 + @ 12 tr-tb-ms
-                        "  " tb-append e @ @ e @ 8 + @ tb-append "  " tb-append e @ tr-tb-place '\n' tb-byte
+                        "  " tb-append e @ Entry.name@ e @ Entry.name_len@ tb-append "  " tb-append e @ tr-tb-place '\n' tb-byte
                     end
                 end
                 k k @ 1 + !
@@ -82000,7 +82074,7 @@ word tr-best-caller
     end
 end
 
-#tr-ct-word [*, entry, row, json | first] -> [*]
+#tr-ct-word [*, entry:Entry, row, json | first] -> [*]
 # A compile-time word's line (or JSON object): calls, own time, all of it,
 # and its callers (the 3 with the most calls).
 word tr-ct-word

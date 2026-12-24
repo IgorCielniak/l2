@@ -1,0 +1,1 @@
+warning: stack effect: word 'v' has the comment [0 in] -> [1 out] (net +1) but its net effect is +2

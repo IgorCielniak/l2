@@ -1,0 +1,30 @@
+9
+8
+1
+2
+7
+6
+4
+> early
+< early
+-1
+> early
+< early
+2
+> errs
+< errs
+-5
+> errs
+< errs
+15
+> loops
+< loops
+3
+> raiser
+< raiser
+caught 
+-7
+> raiser
+< raiser
+3
+105

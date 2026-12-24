@@ -70,7 +70,7 @@ end
 word writer
     yield yield
     "sent" puts
-    pipe_fds @ 4 + @ 4294967295 band "hello" write_all drop
+    pipe_fds @ 4 + @ 4294967295 band "hello" write_all ignore
 end
 
 word main
@@ -96,8 +96,8 @@ word main
     &writer sched_spawn
     sched_run
     sched_free
-    pipe_fds @ @ 4294967295 band close drop
-    pipe_fds @ 4 + @ 4294967295 band close drop
+    pipe_fds @ @ 4294967295 band close ignore
+    pipe_fds @ 4 + @ 4294967295 band close ignore
     pipe_fds @ 16 free
     "end" puts
     0

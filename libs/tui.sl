@@ -399,7 +399,7 @@ sized_global __tui_pfd 8        # a pollfd
 
 #__tui_write [*, addr | len] -> [*]
 # Writes the bytes to stdout (all of them).
-word __tui_write __tui_fd @ dup 0 == if drop 1 end -rot write_all drop end
+word __tui_write __tui_fd @ dup 0 == if drop 1 end -rot write_all ignore end
 
 #__tui_on_winch [* | sig] -> [*]
 word __tui_on_winch drop 1 __tui_winch! end
@@ -483,7 +483,7 @@ callback void __tui_on_crash(int sig)
 # The fault signals' handler installed (on) or their default actions.
 word __tui_crash_signals
     if
-        signal_stack drop
+        signal_stack ignore
         11 __tui_on_crash.cb signal_handle_onstack drop     # SIGSEGV
         7 __tui_on_crash.cb signal_handle_onstack drop      # SIGBUS
         8 __tui_on_crash.cb signal_handle_onstack drop      # SIGFPE
@@ -515,11 +515,11 @@ word tui_restore __tui_leave end
 # Installs tui_init's signal handlers (on) or the default actions.
 word __tui_signals
     if
-        28 __tui_on_winch.cb signal_handle drop    # SIGWINCH
-        SIGTERM __tui_on_fatal.cb signal_handle drop
-        SIGHUP __tui_on_fatal.cb signal_handle drop
-        SIGINT __tui_on_fatal.cb signal_handle drop
-        SIGQUIT __tui_on_fatal.cb signal_handle drop
+        28 __tui_on_winch.cb signal_handle ignore    # SIGWINCH
+        SIGTERM __tui_on_fatal.cb signal_handle ignore
+        SIGHUP __tui_on_fatal.cb signal_handle ignore
+        SIGINT __tui_on_fatal.cb signal_handle ignore
+        SIGQUIT __tui_on_fatal.cb signal_handle ignore
         1 __tui_crash_signals
     else
         0 __tui_crash_signals
@@ -568,7 +568,7 @@ word tui_end
     __tui_leave
     0 __tui_signals
     # (the guard told the program gave the terminal back: it ends quietly)
-    __tui_guard_fd @ if __tui_guard_fd @ "x" write_all drop __tui_guard_fd @ close drop 0 __tui_guard_fd! end
+    __tui_guard_fd @ if __tui_guard_fd @ "x" write_all ignore __tui_guard_fd @ close ignore 0 __tui_guard_fd! end
 end
 
 global __tui_guard_fd           # the pipe's end to tui_guard's process (0: none)
@@ -578,8 +578,8 @@ global __tui_guard_fd           # the pipe's end to tui_guard's process (0: none
 # unless it said it had (tui_end), then ends.
 word __tui_guard_wait
     # (the keys' signals are the program's; a hangup leaves no terminal)
-    SIGINT signal_ignore drop SIGQUIT signal_ignore drop 20 signal_ignore drop
-    SIGHUP signal_ignore drop SIGTERM signal_ignore drop 28 signal_ignore drop
+    SIGINT signal_ignore ignore SIGQUIT signal_ignore ignore 20 signal_ignore ignore
+    SIGHUP signal_ignore ignore SIGTERM signal_ignore ignore 28 signal_ignore ignore
     0 with r b in
         while r @ b 1 read dup -4 == do drop end
         1 != if
@@ -606,12 +606,12 @@ word tui_guard
             drop
             # (only the terminal and the pipe kept)
             1024 upto
-                let fd in fd 3 >= fd r != and fd __tui_fd @ != and if fd close drop end end
+                let fd in fd 3 >= fd r != and fd __tui_fd @ != and if fd close ignore end end
             end
             r __tui_guard_wait
         end
-        r close drop
-        0 < if w close drop ret end
+        r close ignore
+        0 < if w close ignore ret end
         __tui_guard_fd w !
     end
 end

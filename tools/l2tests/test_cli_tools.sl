@@ -613,7 +613,7 @@ end
 word fake-compiler
     "fake/l2x" "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'l2 0 (fake)'; exit 0; fi\nexec "
     "selfhost/l2s" root-path str_cat " \"$@\"\n" str_cat write-scratch
-    2dup 493 chmod drop
+    2dup 493 chmod ignore
 end
 
 test "the l2 entry point's compiler"

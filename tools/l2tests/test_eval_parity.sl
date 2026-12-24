@@ -149,7 +149,7 @@ end
 # The programs eval is compared on, as paths from the root, in order.
 word parity-programs
     strlist_new __ep_found!
-    "tests" root-path q( __ep_visit ) walk drop
+    "tests" root-path q( __ep_visit ) walk ignore
     __ep_found @ strlist_sort
 end
 
@@ -239,7 +239,7 @@ word parity
                     rc 0 != if 1 "" else 2 "eval did not fail" end ret
                 end
                 m "expected_exit" json_get dup if json_int else drop 0 end rc ==
-                out normalize p pn ".expected" companion file_read drop normalize streq and
+                out normalize p pn ".expected" companion file_read ignore normalize streq and
                 if 1 "" ret end
                 2 first-error dup 0 == if
                     2drop rc 0 == if "output differs" else "eval failed" end

@@ -68,9 +68,9 @@ word logging
         w log_set_fd 1 log_set_time
         "stamped" log_info
         0 log_set_time 1 log_set_fd
-        w close drop
-        r fd_read_all drop 2dup log-time-ok? puti cr str_free
-        r close drop
+        w close ignore
+        r fd_read_all ignore 2dup log-time-ok? puti cr str_free
+        r close ignore
     end
 end
 

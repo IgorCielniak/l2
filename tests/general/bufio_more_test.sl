@@ -14,7 +14,7 @@ word main
         dup bw_fd w == puti 32 putc
         "  \t\r\n 12 x\n\n  -3   \t" bw_write
         bw_free
-        w close drop
+        w close ignore
         # a 16-byte buffer: the 20 bytes come in two reads
         r 16 br_new
         let br in
@@ -36,16 +36,16 @@ word main
             br br_buffered puti cr
             br br_free
         end
-        r close drop
+        r close ignore
     end
     # a reader with nothing to skip leaves the byte
     open_pipe
     let r w in
-        w "x " syscall.write drop w close drop
+        w "x " syscall.write drop w close ignore
         r 16 br_new
         dup br_skip_space br_getc putc cr
         br_free
-        r close drop
+        r close ignore
     end
     0
 end

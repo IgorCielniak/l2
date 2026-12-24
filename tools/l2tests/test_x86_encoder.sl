@@ -511,7 +511,7 @@ word nasm-bytes
                     keep @ da_len upto
                         keep @ swap da_get sl swap strlist_get strbuf_append 10 strbuf_append_char
                     end
-                    strbuf_detach src @ srcn @ 2swap file_write drop
+                    strbuf_detach src @ srcn @ 2swap file_write ignore
                     er @ ern @ unlink drop
                     "nasm" cmd_new "-f" cmd_arg "bin" cmd_arg "-w-all" cmd_arg "-l" cmd_arg lst @ lstn @ cmd_arg
                     "-Z" cmd_arg er @ ern @ cmd_arg src @ srcn @ cmd_arg "-o" cmd_arg t tn "n.bin" path_join cmd_arg run
@@ -560,7 +560,7 @@ end
 # when NASM rejects it.
 word nasm-one
     let l ln t tn in
-        t tn "one.asm" path_join "bits 64\n" l ln str_cat "\n" str_cat file_write drop
+        t tn "one.asm" path_join "bits 64\n" l ln str_cat "\n" str_cat file_write ignore
         "nasm" cmd_new "-f" cmd_arg "bin" cmd_arg "-w-all" cmd_arg t tn "one.asm" path_join cmd_arg
         "-o" cmd_arg t tn "one.bin" path_join cmd_arg run
         code 0 != if "" ret end
@@ -574,7 +574,7 @@ end
 # L2_ASM_PROBE), a line each: hexadecimal, or "error: WHY".
 word own-bytes
     let sl t tn in
-        t tn "probe.txt" path_join sl "\n" join "\n" str_cat file_write drop
+        t tn "probe.txt" path_join sl "\n" join "\n" str_cat file_write ignore
         l2s "L2_ASM_PROBE" t tn "probe.txt" path_join cmd_env run
         out lines
     end

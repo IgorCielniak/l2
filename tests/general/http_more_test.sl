@@ -163,9 +163,9 @@ word responses
         dup strbuf_len
         w rot http_send
         swap over == puti 32 putc puti cr
-        w close drop
-        r fd_read_all drop 2dup show_crlf str_free
-        r close drop
+        w close ignore
+        r fd_read_all ignore 2dup show_crlf str_free
+        r close ignore
         # a closed descriptor: the error, and the buffer freed all the same
         w "200 OK" "text/plain" "x" 1 http_build_response http_send puti cr
     end

@@ -339,7 +339,7 @@ word finished
             end
             i error-text dup if 2dup puts end str_free
             i pass? if
-                i build-dir 2dup rm_tree drop str_free
+                i build-dir 2dup rm_tree ignore str_free
                 la ln unlink drop
             end
             la ln str_free
@@ -373,7 +373,7 @@ word start
             m_root @ m_root_n @ cmd_cwd "L2_REQUIRE_TARGET" "1" cmd_env
             dup -1 fd fd cmd_spawn_fds
             swap cmd_free
-            fd 0 >= if fd close drop end
+            fd 0 >= if fd close ignore end
             dup 0 < if
                 m_err @ swap i da_set i finished
             else
@@ -417,7 +417,7 @@ word check-time
                 m_state @ i da_get 1 == m_late @ i da_get not and if
                     now m_start @ i da_get - m_timeout @ 1000000000 * > if
                         m_late @ 1 i da_set
-                        m_pid @ i da_get SIGKILL kill drop
+                        m_pid @ i da_get SIGKILL kill ignore
                     end
                 end
             end

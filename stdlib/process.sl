@@ -146,11 +146,13 @@ word getppid syscall.getppid end
 #fork [*] -> [* | pid]
 # 0 in the child, the child's pid in the parent, or a negative errno.
 word fork syscall.fork end
+must-use
 
 #execve [*, path, argv | envp] -> [* | err]
 # Replaces the program (path: a C string; argv, envp: NULL-terminated
 # arrays of C strings); returns only on failure, with a negative errno.
 word execve syscall.execve end
+must-use
 
 #waitpid [*, pid | options] -> [*, pid | status]
 # Waits for a child (pid -1: any child; options WNOHANG or 0): its pid (or
@@ -165,6 +167,7 @@ word waitpid
         __proc_scratch 16 + @ 4294967295 band
     end
 end
+must-use
 
 #wifexited [* | status] -> [* | flag]
 # 1 when the child exited (rather than being ended by a signal).
@@ -195,11 +198,13 @@ end
 word wait_code
     0 waitpid swap dup 0 < if nip else drop exit_code end
 end
+must-use
 
 #pidfd_open [* | pid] -> [* | fd]
 # A descriptor for the child (close-on-exec): readable (POLLIN, EPOLLIN)
 # once it has ended, so a poller can wait for it; a negative errno.
 word pidfd_open 0 syscall.pidfd_open end
+must-use
 
 #pidfd_reap [* | pidfd] -> [* | code]
 # Waits for the child of a pidfd to end (at once when it has) and gives
@@ -214,6 +219,7 @@ word pidfd_reap
         info 8 + i32@ 1 == if info 24 + i32@ else info 24 + i32@ 128 + end
     end
 end
+must-use
 
 # ---------------------------------------------------------------------------
 #  Commands
@@ -615,6 +621,7 @@ word __cmd_fork -1 _cmd_fork3 end
 # Starts the command with the program's stdin and stdout: its pid (wait
 # for it with wait_code), or a negative errno.
 word cmd_spawn -1 -1 __cmd_fork end
+must-use
 
 #cmd_spawn_fds [*, cmd, in_fd, out_fd | err_fd] -> [* | pid]
 # Starts the command with the descriptors as its stdin, stdout and stderr
@@ -622,6 +629,7 @@ word cmd_spawn -1 -1 __cmd_fork end
 # for an in_fd of -1): its pid (wait for it with wait_code or waitpid),
 # or a negative errno.  The descriptors stay open in the program.
 word cmd_spawn_fds _cmd_fork3 end
+must-use
 
 #cmd_run [* | cmd] -> [* | code]
 # Runs the command and waits for it: its exit code (-110 when its time
@@ -641,6 +649,7 @@ end
 word cmd_wait_status
     over _cmd_deadline __cmd_wait_status
 end
+must-use
 
 #cmd_exec [* | cmd] -> [* | err]
 # Replaces the program with the command, in its directory and with its
@@ -663,6 +672,7 @@ word cmd_exec
         end
     end
 end
+must-use
 
 #cmd_spawn_pipes [* | cmd] -> [*, pid, stdin_fd | stdout_fd]
 # Starts the command with pipes as its stdin and stdout: write its input
@@ -688,6 +698,7 @@ word cmd_spawn_pipes
         end
     end
 end
+must-use
 
 #cmd_output [* | cmd] -> [*, addr, len | code]
 # Runs the command with its stdout captured: the output as a new string
@@ -714,6 +725,7 @@ word cmd_output
         end
     end
 end
+must-use
 
 #cmd_capture [* | cmd] -> [*, out_addr, out_len, err_addr, err_len | code]
 # Runs the command with its stdout and its stderr captured: each as a new
@@ -754,6 +766,7 @@ word cmd_capture
         end
     end
 end
+must-use
 
 #__shell_cmd [*, addr | len] -> [* | cmd]
 # The command /bin/sh -c TEXT.
@@ -784,12 +797,14 @@ end
 #kill [*, pid | sig] -> [* | res]
 # Sends a signal to a process: 0 or a negative errno.
 word kill syscall.kill end
+must-use
 
 #kill_tree [*, pid | sig] -> [* | res]
 # Sends a signal to the process group whose id is pid (the pid of a
 # command started with cmd_group): every process of its tree, unless some
 # left the group.  0 or a negative errno.
 word kill_tree swap 0 swap - swap kill end
+must-use
 
 #raise [* | sig] -> [* | res]
 # Sends a signal to this process.
@@ -832,6 +847,7 @@ end
 # declared with `callback void NAME(int sig)`, passed as NAME.cb.
 # Interrupted system calls are restarted.  0 or a negative errno.
 word signal_handle __sig_action end
+must-use
 
 #signal_handle_onstack [*, sig | handler] -> [* | res]
 # signal_handle, the handler run on the thread's alternate signal stack
@@ -855,10 +871,12 @@ word signal_stack
         ss 0 syscall.sigaltstack
     end
 end
+must-use
 
 #signal_ignore [* | sig] -> [* | res]
 # Makes the process ignore the signal (SIG_IGN): 0 or a negative errno.
 word signal_ignore 1 __sig_action end
+must-use
 
 #signal_default [* | sig] -> [* | res]
 # Restores the default action.

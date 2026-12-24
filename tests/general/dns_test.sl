@@ -178,11 +178,11 @@ word round_trip
                 let rl in msg n qt rdata rl fake_answer end
                 let len in
                     # the answer from another socket, then with another id
-                    spoofer msg len from sock_sendto drop
+                    spoofer msg len from sock_sendto ignore
                     msg 16963 be16!
-                    server msg len from sock_sendto drop
+                    server msg len from sock_sendto ignore
                     msg 16962 be16!
-                    server msg len from sock_sendto drop
+                    server msg len from sock_sendto ignore
                 end
             end
             client ssa 16962 qt out 4 2000 dns_response_recv
@@ -245,15 +245,15 @@ end
 word serve_tcp
     DNS_MSG_SIZE 2 + alloc 64 alloc
     let sfd buf rdata in
-        sfd buf 2 sock_recv drop
+        sfd buf 2 sock_recv ignore
         buf be16@
         let qlen in
-            sfd buf 2 + qlen sock_recv drop
+            sfd buf 2 + qlen sock_recv ignore
             "0a010203" rdata hex>bytes
             let rl in buf 2 + qlen DNS_A rdata rl fake_answer end
             let len in
                 buf len be16!
-                sfd buf len 2 + sock_send drop
+                sfd buf len 2 + sock_send ignore
             end
         end
         buf DNS_MSG_SIZE 2 + free rdata 64 free
@@ -292,7 +292,7 @@ word truncating_server
         ufd buf DNS_MSG_SIZE from sock_recvfrom
         let n in
             buf 2 + 131 c! buf 3 + 128 c!
-            ufd buf n from sock_sendto drop
+            ufd buf n from sock_sendto ignore
         end
         lfd tcp_accept
         let sfd in sfd serve_tcp sfd sock_close end

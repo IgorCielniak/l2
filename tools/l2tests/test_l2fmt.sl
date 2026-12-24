@@ -245,7 +245,7 @@ end
 word repository-files
     strlist_new __fmt_files!
     "stdlib" sl-files "libs" sl-files "examples" sl-files
-    "tests" root-path q( __fmt_visit ) walk drop
+    "tests" root-path q( __fmt_visit ) walk ignore
     "extra_tests" sl-files
     __fmt_files @
 end

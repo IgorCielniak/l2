@@ -2423,7 +2423,7 @@ word clip-write
                 pa pn path_dir mkdir_p drop
                 n 32 + strbuf_new "lev-clipboard " strbuf_append l strbuf_append_int 10 strbuf_append_char
                 a n strbuf_append strbuf_detach
-                let ta tn in pa pn ta tn file_write_atomic drop ta tn str_free end
+                let ta tn in pa pn ta tn file_write_atomic ignore ta tn str_free end
             end
             pa pn str_free
         end
@@ -5972,7 +5972,7 @@ word ex-quit
     # (a terminal's program that runs: ended with !, else not left)
     cbuf term-running? if
         g_bang @ not if "the program still runs (:q! ends it)" say-err ret end
-        cbuf Buf.term@ Term.pid@ SIGHUP kill drop
+        cbuf Buf.term@ Term.pid@ SIGHUP kill ignore
     end
     g_wins @ da_len 1 > if g_win @ win-close ret end
     tabs? if g_tab @ tab-close ret end
@@ -6057,7 +6057,7 @@ word buf-delete
         b g_mc_buf @ == if mc-clear end
         b g_qf_buf @ == if 0 g_qf_buf! end
         b g_help @ == if 0 g_help! end
-        b term? if b Buf.term@ dup Term.done@ not if Term.pid@ SIGHUP kill drop else drop end end
+        b term? if b Buf.term@ dup Term.done@ not if Term.pid@ SIGHUP kill ignore else drop end end
     end
 end
 
@@ -6194,7 +6194,7 @@ word rec-write
                         tn 256 + strbuf_new "lev-recover " strbuf_append getpid strbuf_append_int 10 strbuf_append_char
                         b buf-abs 2dup >r >r strbuf_append r> r> str_free 10 strbuf_append_char
                         ta tn strbuf_append strbuf_detach
-                        let ca cn in pa pn ca cn file_write_atomic drop ca cn str_free end
+                        let ca cn in pa pn ca cn file_write_atomic ignore ca cn str_free end
                         ta tn str_free
                     end
                     b 1 Buf.rec_on! b b buf-seq Buf.rec_seq!
@@ -10305,7 +10305,7 @@ word asm-build
                 xa xn str_free
             end
             g_asm_src @ Buf.tb@ tb_text
-            let ta tn in g_asm_copy @ strbuf_str ta tn file_write drop ta tn str_free end
+            let ta tn in g_asm_copy @ strbuf_str ta tn file_write ignore ta tn str_free end
             "sh" cmd_new "-c" cmd_arg
             "exec >\"$7\" 2>&1\n\"$1\" \"$2\" --artifact obj -O\"$3\" --emit-asm --annotate-asm -o \"$4\" || exit 1\nnasm -f elf64 -o \"$5\" \"$4\" >/dev/null 2>&1 && nm -n \"$5\" >\"$6\" 2>/dev/null\nexit 0\n" cmd_arg
             "sh" cmd_arg g_compiler @ g_compiler_n @ cmd_arg g_asm_copy @ strbuf_str cmd_arg
@@ -10847,7 +10847,7 @@ word check-done
     g_chk_w @ if g_chk_w @ ev_cancel 0 g_chk_w! end
     g_chk_code!
     g_chk_fd @ chk-read-all
-    g_chk_fd @ close drop
+    g_chk_fd @ close ignore
     g_chk_path @ g_chk_pathn @ unlink drop
     # (the paths in the records: the copy's, the file's in place)
     g_chk_buf @ g_chk_out @ strbuf_str diags-parse
@@ -10903,10 +10903,10 @@ word check-start
         let cmd r w in
             g_headless @ not if r dup F_GETFL 0 syscall.fcntl O_NONBLOCK bor F_SETFL swap syscall.fcntl drop end
             cmd -1 w w cmd_spawn_fds
-            w close drop
+            w close ignore
             cmd cmd_free
             let pid in
-                pid 0 < if r close drop g_chk_path @ g_chk_pathn @ unlink drop g_chk_path @ g_chk_pathn @ str_free
+                pid 0 < if r close ignore g_chk_path @ g_chk_pathn @ unlink drop g_chk_path @ g_chk_pathn @ str_free
                     pa pn str_free "cannot run " g_compiler @ g_compiler_n @ str_cat say-err-str ret end
                 g_chk_pid pid ! g_chk_fd r !
                 g_chk_out @ strbuf_reset drop
@@ -11698,7 +11698,7 @@ word lsp-on-err
                     s buf got lsp-log-add
                 elif got 0 == if
                     s Ls.w_err@ dup if ev_cancel else drop end s 0 Ls.w_err!
-                    s Ls.errfd@ close drop s -1 Ls.errfd!
+                    s Ls.errfd@ close ignore s -1 Ls.errfd!
                     break
                 elif got -4 != if
                     break
@@ -11720,10 +11720,10 @@ word lsp-close-fds
         s Ls.w_out@ dup if ev_cancel else drop end s 0 Ls.w_out!
         s Ls.w_err@ dup if ev_cancel else drop end s 0 Ls.w_err!
         s Ls.w_in@ dup if ev_cancel else drop end s 0 Ls.w_in!
-        s Ls.infd@ 0 >= if s Ls.infd@ close drop end s -1 Ls.infd!
-        s Ls.outfd@ 0 >= if s Ls.outfd@ close drop end s -1 Ls.outfd!
+        s Ls.infd@ 0 >= if s Ls.infd@ close ignore end s -1 Ls.infd!
+        s Ls.outfd@ 0 >= if s Ls.outfd@ close ignore end s -1 Ls.outfd!
         s Ls.errfd@ 0 >= if s lsp-on-err end
-        s Ls.errfd@ 0 >= if s Ls.errfd@ close drop end s -1 Ls.errfd!
+        s Ls.errfd@ 0 >= if s Ls.errfd@ close ignore end s -1 Ls.errfd!
         s Ls.wbuf@ strbuf_reset drop s Ls.rbuf@ strbuf_reset drop s Ls.queue@ strbuf_reset drop
     end
 end
@@ -11754,7 +11754,7 @@ word lsp-reap
                 over 0 < if 2drop -1 ret end
                 2drop
                 monotonic_ns dl >= if
-                    pid SIGKILL kill drop pid wait_code ret
+                    pid SIGKILL kill ignore pid wait_code ret
                 end
                 5000000 sleep_ns
             again
@@ -11768,7 +11768,7 @@ end
 word lsp-eof
     let s in
         s Ls.w_out@ dup if ev_cancel else drop end s 0 Ls.w_out!
-        s Ls.outfd@ 0 >= if s Ls.outfd@ close drop end s -1 Ls.outfd!
+        s Ls.outfd@ 0 >= if s Ls.outfd@ close ignore end s -1 Ls.outfd!
         s Ls.w_child@ 0 == if
             s Ls.pid@ 0 > if s s Ls.pid@ 2000 lsp-reap lsp-ended end
         end
@@ -11926,7 +11926,7 @@ word lsp-start
     with s in
         s @ Ls.state@ dup LS_INIT == swap LS_READY == or if ret end
         s @ Ls.timer@ if s @ Ls.timer@ ev_cancel s @ 0 Ls.timer! end
-        g_lsp_pipe @ not if SIGPIPE lsp-sigpipe.cb signal_handle drop 1 g_lsp_pipe! end
+        g_lsp_pipe @ not if SIGPIPE lsp-sigpipe.cb signal_handle ignore 1 g_lsp_pipe! end
         s @ lsp-cmd-parts
         let parts in
             parts strlist_len 0 == if parts lsp-sl-free s @ LS_FAILED Ls.state! ret end
@@ -11947,10 +11947,10 @@ word lsp-start
                 s @ Ls.root@ s @ Ls.rootn@ cmd_cwd
                 dup in_r out_w err_w cmd_spawn_fds
                 swap cmd_free
-                in_r close drop out_w close drop err_w close drop
+                in_r close ignore out_w close ignore err_w close ignore
                 let pid in
                     pid 0 < if
-                        in_w close drop out_r close drop err_r close drop
+                        in_w close ignore out_r close ignore err_r close ignore
                         s @ LS_FAILED Ls.state!
                         s @ "cannot run " parts 0 strlist_get str_cat lsp-say-err-str
                         parts lsp-sl-free ret
@@ -12184,7 +12184,7 @@ word lsp-stop
             s "exit" 0 lsp-notify
         end
         s Ls.w_child@ dup if ev_cancel else drop end s 0 Ls.w_child!
-        s Ls.infd@ 0 >= if s Ls.infd@ close drop s -1 Ls.infd! end
+        s Ls.infd@ 0 >= if s Ls.infd@ close ignore s -1 Ls.infd! end
         s Ls.pid@ 0 > if s Ls.pid@ 1000 lsp-reap drop end
         s 0 Ls.pid!
         s lsp-close-fds
@@ -13719,7 +13719,7 @@ word lsp-op-create
         c "uri" json_get json_str lsp_uri_to_path
         let pa pn in
             pa pn exists? not c "options" json_get "overwrite" json_get json_bool or if
-                pa pn "" file_write drop
+                pa pn "" file_write ignore
             end
             pa pn str_free
         end
@@ -18016,7 +18016,7 @@ word term-redraw
             # (the program's questions answered)
             v vt_take_reply
             let ra rn in
-                rn 0 > t Term.fd@ 0 >= and if t Term.fd@ ra rn write_all drop end
+                rn 0 > t Term.fd@ 0 >= and if t Term.fd@ ra rn write_all ignore end
                 ra rn str_free
             end
             # (the windows that follow, as they were: on the screen's text, or typing to it)
@@ -18142,7 +18142,7 @@ word term-ended
                     b term-read 0 <= if break end
                 end
             end
-            t Term.fd@ 0 >= if t Term.fd@ close drop t -1 Term.fd! end
+            t Term.fd@ 0 >= if t Term.fd@ close ignore t -1 Term.fd! end
             64 strbuf_new
             b Buf.tb@ dup tb_len 0 > if dup tb_len 1 - tb_byte 10 != if 10 strbuf_append_char end else drop end
             "[exited " strbuf_append code strbuf_append_int "]" strbuf_append
@@ -18232,7 +18232,7 @@ word term-send
         b Buf.term@
         let t in
             t Term.done@ if ret end
-            t Term.fd@ a n write_all drop
+            t Term.fd@ a n write_all ignore
             t 3000 Term.wait!
         end
     end
@@ -18398,7 +18398,7 @@ end
 # :docs [QUERY]: l2docs (beside lev, or on the PATH) in a window, typed to;
 # its E opens the entry's file here.
 word ex-docs
-    "/proc/self/exe" realpath drop
+    "/proc/self/exe" realpath ignore
     let ea en in
         ea en path_dir "l2docs" path_join
         ea en str_free
@@ -18900,14 +18900,14 @@ word capture-end
     g_cap_depth @ 1 - 0 max g_cap_depth!
     g_cap_depth @ 0 > g_cap_fd @ 0 < or if "" str_copy ret end
     g_cap_out @ 1 syscall.dup2 drop g_cap_err @ 2 syscall.dup2 drop
-    g_cap_out @ close drop g_cap_err @ close drop
+    g_cap_out @ close ignore g_cap_err @ close ignore
     g_cap_fd @ 0 0 syscall.lseek drop
     256 strbuf_new 4096 alloc
     let sb buf in
         while g_cap_fd @ buf 4096 read dup 0 > do sb buf rot strbuf_append drop end
         drop
         buf 4096 free
-        g_cap_fd @ close drop -1 g_cap_fd!
+        g_cap_fd @ close ignore -1 g_cap_fd!
         sb strbuf_detach
     end
 end
@@ -21113,13 +21113,13 @@ end
 # lev -: a buffer of what stdin gives (no file: :w FILE writes it), the
 # keys read from the terminal after it.
 word stdin-buf
-    0 fd_read_all drop 2dup tb_from
+    0 fd_read_all ignore 2dup tb_from
     let a n tb in a n str_free tb end
     buf-new
     "[stdin]" str_copy
     let b na nn in b na Buf.name! b nn Buf.namen! b end
     # (the keys: the terminal, as stdin was a pipe)
-    "/dev/tty" O_RDWR 0 open_file dup 0 >= if dup 0 syscall.dup2 drop close drop else drop end
+    "/dev/tty" O_RDWR 0 open_file dup 0 >= if dup 0 syscall.dup2 drop close ignore else drop end
 end
 
 #start-layout [*] -> [*]
@@ -21183,7 +21183,7 @@ word run-headless
         r c tui_screen_new g_scr!
         1 g_headless!
         # (a script's fault an error, as on a terminal)
-        signal_stack drop
+        signal_stack ignore
         # (SIGSEGV SIGBUS SIGFPE SIGILL)
         11 lev-fault.cb signal_handle_onstack drop 7 lev-fault.cb signal_handle_onstack drop
         8 lev-fault.cb signal_handle_onstack drop 4 lev-fault.cb signal_handle_onstack drop
@@ -21337,6 +21337,6 @@ word main
     # (ended as asked: no recovery copy wanted)
     g_rec_keep @ not if rec-drop-all end
     # (a check still running: stopped, its copy of the file removed)
-    g_chk_pid @ if g_chk_pid @ SIGTERM kill drop g_chk_path @ g_chk_pathn @ unlink drop end
+    g_chk_pid @ if g_chk_pid @ SIGTERM kill ignore g_chk_path @ g_chk_pathn @ unlink drop end
     0
 end

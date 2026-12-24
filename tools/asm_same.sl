@@ -5,7 +5,8 @@
 #
 #   build/asm_same --old SIDE --new SIDE [--old-cc CC] [--new-cc CC]
 #                  [--tree DIR] [-j N] [--flags "ARGS"] [--dce]
-#                  [--in-place] [--timeout S] [-v] [--list] [PROGRAM...]
+#                  [--in-place] [--messages] [--timeout S] [-v] [--list]
+#                  [PROGRAM...]
 #
 #   build/asm_same --old . --new /tmp/migrated          # rewritten sources
 #   build/asm_same --old /tmp/old_l2s --new selfhost/l2s # two compilers
@@ -52,7 +53,8 @@
 # out; its "libs" are not passed (they only go to the linker).
 #
 # A program is the same when both sides build it in the same way and
-# their assembly is the same, or when both fail in the same way: the same
+# their assembly is the same (and with --messages the compiler's output
+# is, normalized as below), or when both fail in the same way: the same
 # exit code and the same output, each tree's path written <root>, its
 # compiler's <cc> and the run's directory <tmp> (as they are in the
 # assembly too when that alone made it differ: --debug's %line lines name
@@ -112,6 +114,7 @@ global g_build0n       # (--old's and --new's trees are copied unless they are o
 global g_build1
 global g_build1n
 global g_in_place      # 1 for --in-place: no copies
+global g_messages      # 1 for --messages: a build's output compared too
 global g_progs         # the programs (Prog records), how many
 global g_n
 global g_builds        # each program's two builds (Build records: old, new)
@@ -661,7 +664,7 @@ word start
                 la ln str_free
             end
             let fd in
-                fd 0 < if fd else i s fd spawn fd close drop end
+                fd 0 < if fd else i s fd spawn fd close ignore end
                 dup 0 < if b swap Build.code! i s ended ret end
                 b swap Build.pid!
                 g_live @ i 2 * s + da_push g_live!
@@ -767,7 +770,7 @@ word check-time
             let b in
                 b Build.late@ not now b Build.start@ - g_timeout @ 1000000000 * > and if
                     b 1 Build.late!
-                    b Build.pid@ SIGKILL kill drop
+                    b Build.pid@ SIGKILL kill ignore
                 end
             end
         end
@@ -777,9 +780,9 @@ end
 #stop-all [*] -> [*]
 # Interrupted: the builds killed, the run's directory removed, exit 130.
 word stop-all
-    g_live @ da_len upto g_live @ swap da_get k-build Build.pid@ SIGKILL kill drop end
-    begin -1 0 waitpid drop 0 <= if break end again
-    g_tmp @ g_tmpn @ rm_tree drop
+    g_live @ da_len upto g_live @ swap da_get k-build Build.pid@ SIGKILL kill ignore end
+    begin -1 0 waitpid ignore 0 <= if break end again
+    g_tmp @ g_tmpn @ rm_tree ignore
     "asm_same: interrupted" eputs 130 exit
 end
 
@@ -1182,6 +1185,24 @@ word both-fail
     end
 end
 
+#messages-same? [* | i] -> [* | flag]
+# Both built (--messages): whether the compiler's output is the same on
+# both sides (normalized); when not, the result says how.
+word messages-same?
+    let i in
+        i 0 i 0 build Build.mode@ log-path slurp 0 normalize
+        i 1 i 1 build Build.mode@ log-path slurp 1 normalize
+        let a an b bn in
+            a an b bn texts-same?
+            dup not if
+                i RES_DIFF i "DIFF" status-line ": the same assembly, different messages" strbuf_append
+                a an b bn diff-lines strbuf_detach set-result
+            end
+            a an str_free b bn str_free
+        end
+    end
+end
+
 #compare-asm [* | i] -> [*]
 # Both built: the same when in the same mode and their assembly is.
 word compare-asm
@@ -1191,6 +1212,7 @@ word compare-asm
         2over 2over texts-same? not if 2swap 0 normalize 2swap 1 normalize end
         let a an b bn in
             a an b bn texts-same? if
+                g_messages @ if i messages-same? not if a an str_free b bn str_free ret end end
                 i RES_SAME i i 0 build mode-text same-text set-result
             else
                 i RES_DIFF i "DIFF" status-line a an b bn diff-lines strbuf_detach set-result
@@ -1216,7 +1238,7 @@ end
 word tidy
     let i in
         i prog Prog.result@ RES_DIFF == if ret end
-        2 upto i swap build-dir 2dup rm_tree drop str_free end
+        2 upto i swap build-dir 2dup rm_tree ignore str_free end
     end
 end
 
@@ -1279,7 +1301,7 @@ word copy-entry
         end
         ty @ DT_LNK == if f @ fn @ t @ tn @ copy-link ret end
         ty @ DT_DIR == if f @ fn @ t @ tn @ 0 copy-tree ret end
-        ty @ DT_REG == if f @ fn @ t @ tn @ copy_file drop end
+        ty @ DT_REG == if f @ fn @ t @ tn @ copy_file ignore end
     end
 end
 
@@ -1504,6 +1526,7 @@ word main
         "flags" 0 "more compiler options for every build (split at spaces)" ap_option
         "dce" 0 "build without --no-dce: compare only the words main reaches" ap_flag
         "in-place" 0 "build in the trees, not in copies of them (a program holding its source's path then differs)" ap_flag
+        "messages" 0 "compare the compiler's output of the builds that succeed too (its warnings and notes)" ap_flag
         "timeout" 0 "seconds a build may take (default: 120)" ap_option
         "verbose" 'v' "print every program and its result" ap_flag
         "list" 0 "print the programs and their options; build nothing" ap_flag
@@ -1517,6 +1540,7 @@ word main
             ap "verbose" ap_flag? g_verbose!
             ap "dce" ap_flag? g_dce!
             ap "in-place" ap_flag? g_in_place!
+            ap "messages" ap_flag? g_messages!
             ap "flags" "" ap_get_or split_ws g_flags!
             ap program-set new-programs
             ap "list" ap_flag? if list-programs 0 ret end
@@ -1526,7 +1550,7 @@ word main
             set-builds
             "/dev/null" O_RDONLY O_CLOEXEC bor 0 open_file g_null!
             16 da_new g_live!
-            SIGINT on-stop.cb signal_handle drop SIGTERM on-stop.cb signal_handle drop
+            SIGINT on-stop.cb signal_handle ignore SIGTERM on-stop.cb signal_handle ignore
             build-order
             flush
             run-all
@@ -1535,14 +1559,14 @@ word main
             RES_DIFF count
             2 upto
                 let s in
-                    s side-build s side-root streq not if s side-build rm_tree drop end
+                    s side-build s side-root streq not if s side-build rm_tree ignore end
                 end
             end
             dup if
                 "the programs that differ are kept in " g_tmp @ g_tmpn @ str_cat
                 ": old/PATH/ and new/PATH/ (out.asm, and the compiler's output in *.log)" str_cat puts
             else
-                g_tmp @ g_tmpn @ rm_tree drop
+                g_tmp @ g_tmpn @ rm_tree ignore
             end
             0 != if 1 else 0 end
         end

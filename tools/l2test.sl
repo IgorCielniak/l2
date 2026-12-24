@@ -167,7 +167,7 @@ end
 word spit
     let p pn d dn in
         p pn path_dir mkdir_p drop
-        p pn d dn file_write drop
+        p pn d dn file_write ignore
     end
 end
 
@@ -770,7 +770,7 @@ word doc-cases
                 end
             end
             ex @ strlist_len 0 == if out @ ret end
-            g_docdir @ g_docdirn @ dir? if g_docdir @ g_docdirn @ rm_tree drop end
+            g_docdir @ g_docdirn @ dir? if g_docdir @ g_docdirn @ rm_tree ignore end
             g_docdir @ g_docdirn @ mkdir_p drop
             strlist_new 64 alloc
             with seen digest in
@@ -1122,7 +1122,7 @@ global g_child
 # Ctrl-C or SIGTERM: the command's whole tree is killed, and this process
 # ends.
 word on-interrupt
-    g_child @ if g_child @ SIGKILL kill_tree drop end
+    g_child @ if g_child @ SIGKILL kill_tree ignore end
     128 + syscall.exit_group drop
 end
 callback void on-interrupt(int sig)
@@ -1156,7 +1156,7 @@ end
 # string; the descriptor is closed.
 word capture-file
     dup 0 0 syscall.lseek drop
-    dup fd_read_all drop
+    dup fd_read_all ignore
     rot syscall.close drop
 end
 
@@ -1512,6 +1512,9 @@ word normalize-output
             ret
         end
         l ln "compile" streq if
+            # (a built program's line names the build directory, which
+            # the run's flags choose)
+            "^\\[info\\] (built .*|.* is up to date)\\n?" REGEX_MULTILINE "" re-sub
             "^(\\[ctvm\\]   .*?)0x[0-9a-f]+" REGEX_MULTILINE "\\g<1>0x<addr>" re-sub
             c c-src path_dir "/" str_cat "" replace
             g_root @ g_rootn @ "/" str_cat "" replace
@@ -2055,7 +2058,7 @@ word native-libs
                     format-proc "failed to archive C fixture:\n" 2swap str_cat 0 -1 check 0 0 ret
                 end
                 drop
-                strlist_new lib libn realpath drop strlist_push 1
+                strlist_new lib libn realpath ignore strlist_push 1
             end
         end
     end
@@ -2989,7 +2992,7 @@ word setup
     g_build @ g_buildn @ "_doc_examples" path_join g_docdirn! g_docdir!
     g_build @ g_buildn @ mkdir_p drop
     # (commands run in the root, as test.py's)
-    g_root @ g_rootn @ chdir drop
+    g_root @ g_rootn @ chdir ignore
     strlist_new envp
     with sl e in
         while e @ @ do
@@ -3018,7 +3021,7 @@ word setup
 end
 
 word main
-    SIGINT on-interrupt.cb signal_handle drop SIGTERM on-interrupt.cb signal_handle drop
+    SIGINT on-interrupt.cb signal_handle ignore SIGTERM on-interrupt.cb signal_handle ignore
     parse-args
     setup
     g_qemu @ if

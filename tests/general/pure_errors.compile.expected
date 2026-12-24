@@ -1,0 +1,32 @@
+error[definition-pure-error]: 'peek' is pure, but it reads memory with '@' (only its locals' cells)
+  --> pure_errors.sl:6:11
+    |
+  6 | word peek @ end
+    |           ^
+error[definition-pure-error]: 'poke' is pure, but it writes memory with '!' (only its locals' cells)
+  --> pure_errors.sl:10:11
+     |
+  10 | word poke ! end
+     |           ^
+error[definition-pure-error]: 'shout' is pure, but it calls 'puts', which is not pure
+  --> pure_errors.sl:14:12
+     |
+  14 | word shout puts end
+     |            ^^^^
+error[definition-pure-error]: 'items' is pure, but it makes a list (a `[ ... ]` allocates)
+  --> pure_errors.sl:18:12
+     |
+  18 | word items [ 1 2 ] end
+     |            ^
+error[definition-pure-error]: 'uses' is pure, but it calls 'helper', which is not pure
+  --> pure_errors.sl:25:11
+     |
+  25 | word uses helper end
+     |           ^^^^^^
+error[definition-pure-error]: 'str-at' is pure, but it reads memory with '@' (only its locals' cells)
+  --> pure_errors.sl:30:36
+     |
+  30 | word str-at with x in x "abc" drop @ nip end end
+     |                                    ^
+
+6 error(s) emitted

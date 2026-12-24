@@ -52,7 +52,7 @@ word main
 
     # Unix sockets: listen, connect, accept, a timeout, shutdown (the path
     # is under /tmp, short: a deep $TMPDIR would pass the 108-byte limit)
-    "/tmp/l2u-" mkdtemp drop
+    "/tmp/l2u-" mkdtemp ignore
     let d dn in
         d dn "sock" path_join
         let pa pn in
@@ -71,9 +71,9 @@ word main
                         conn buf 1 sock_recv puti space
                         buf 8 free
                     end
-                    conn close drop
+                    conn close ignore
                 end
-                cl close drop srv close drop
+                cl close ignore srv close ignore
             end
             "x" 200 str_repeat 2dup 4 unix_listen puti cr str_free
             pa pn unlink drop

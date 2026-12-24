@@ -980,7 +980,7 @@ word __lf_udiff
                         sb @ a b ed @ pos @ hs @ he @ 3 + dup total @ > if drop total @ end __lf_hunk drop
                     end
                 end
-                1 sb @ strbuf_data sb @ strbuf_len write_all drop
+                1 sb @ strbuf_data sb @ strbuf_len write_all ignore
                 sb @ strbuf_free pos @ da_free ed @ diff_free
             end
             a strlist_free b strlist_free
@@ -1037,10 +1037,10 @@ word l2fmt_run
         files @ strlist_len 0 == if __lf_usage puts 2 ret end
         files @ strlist_len 1 == dup if drop files @ 0 strlist_get "-" streq end
         if
-            0 fd_read_all drop
+            0 fd_read_all ignore
             2dup __lf_universal 2swap str_free
             2dup l2fmt_format 2swap str_free
-            2dup 1 -rot write_all drop str_free
+            2dup 1 -rot write_all ignore str_free
             0 ret
         end
         i 0 !

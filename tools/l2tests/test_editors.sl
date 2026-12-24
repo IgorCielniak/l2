@@ -819,7 +819,7 @@ word __copy_visit
             "/" r rn str_cat "/" str_cat
             2dup "/node_modules/" contains? -rot "/build/" contains? or if ret end
             __copy_to @ __copy_ton @ r rn str_cat
-            type DT_DIR == if mkdir_p drop else p pn 2swap copy_file drop end
+            type DT_DIR == if mkdir_p drop else p pn 2swap copy_file ignore end
         end
     end
 end
@@ -830,7 +830,7 @@ end
 word copy-tree
     2dup mkdir_p drop
     __copy_ton! __copy_to! __copy_fromn! __copy_from!
-    __copy_from @ __copy_fromn @ q( __copy_visit ) walk drop
+    __copy_from @ __copy_fromn @ q( __copy_visit ) walk ignore
 end
 
 #ts-dir [*] -> [*, addr | len]
@@ -916,7 +916,7 @@ word repository-sl-files
             let nm nmn in
                 nm nmn "build" streq nm nmn ".claude" streq or nm nmn ".git" streq or not if
                     nm nmn root-path
-                    2dup is_dir? if q( __sl_visit ) walk drop else DT_REG __sl_visit end
+                    2dup is_dir? if q( __sl_visit ) walk ignore else DT_REG __sl_visit end
                 end
             end
         end
@@ -1393,9 +1393,9 @@ word vim-run
         e en scratch-path
         let d dn in
             d dn mkdir_p drop
-            d dn "sample.sl" path_join sample file_write drop
-            d dn "dedented.sl" path_join dedented-sample file_write drop
-            d dn "check.vim" path_join vim-checks file_write drop
+            d dn "sample.sl" path_join sample file_write ignore
+            d dn "dedented.sl" path_join dedented-sample file_write ignore
+            d dn "check.vim" path_join vim-checks file_write ignore
             # the probes' places, as [[LINE, COL], ...]
             probes strlist_new
             with ps places in
@@ -1413,7 +1413,7 @@ word vim-run
                 fs @ strlist_len upto
                     let i in
                         d dn "in" i int>s str_cat ".sl" str_cat path_join
-                        2dup fs @ i strlist_get root-path read-file format-text file_write drop
+                        2dup fs @ i strlist_get root-path read-file format-text file_write ignore
                         d dn "out" i int>s str_cat ".sl" str_cat path_join
                         let src srcn dst dstn in
                             pairs "['" src srcn str_cat "', '" str_cat dst dstn str_cat "']" str_cat add
@@ -1443,7 +1443,7 @@ word vim-run
                 "-S" cmd_arg d dn "check.vim" path_join cmd_arg
                 "" cmd_stdin 300000 cmd_timeout run
             end
-            d dn "stderr.txt" path_join err file_write drop
+            d dn "stderr.txt" path_join err file_write ignore
             e en d dn "" str_cat editor-dir!
         end
     end

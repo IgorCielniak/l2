@@ -43,7 +43,7 @@ word filer
     dup 0 >= if
         dup await_readable
         "file ready" puts
-        close drop
+        close ignore
     else
         drop
     end
@@ -70,6 +70,6 @@ word main
         end
         loop ev_free
     end
-    g_r @ close drop g_w @ close drop
+    g_r @ close ignore g_w @ close ignore
     0
 end

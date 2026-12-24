@@ -437,6 +437,70 @@ end
   tokens written (their text, their count, names to define). For anything that
   only computes with values, a word is simpler and is checked like any other.
 
+## Modifiers of your own
+
+A macro is called inside code. A modifier is written next to a definition, as
+`inline` and `noinline` are, and changes that definition. `ct-modifier-define`
+names it, the compile-only word that handles it, where it is written
+(`"prefix"`, before `word`; `"suffix"`, after the `end`; `"both"`) and the kinds it
+takes (nil: words and `:asm` words). The handler gets the definition's handle and
+reads, after the modifier, the arguments it has.
+
+Here `logged "TEXT"` makes a word print TEXT when it is done, and `ct-def-wrap`
+puts the print wherever the word is left:
+
+```l2
+import stdlib.sl
+
+#logged-h [* | h] -> [*]
+# logged "TEXT": TEXT printed wherever the word is left.
+word logged-h
+  ct-parser-consume token-lexeme
+  let h text in
+    h nil text " puts" string-append ct-def-wrap
+  end
+end
+compile-only
+
+word defs "logged" "logged-h" "suffix" nil ct-modifier-define end
+compile-only
+compile-time defs
+
+word clamp dup 9 > if drop 9 ret end end logged "clamped"
+
+word main
+  5 clamp puti cr
+  12 clamp puti cr
+  0
+end
+```
+
+```output
+clamped
+5
+clamped
+9
+```
+
+`ct-def-wrap`'s second Syntax (or string) runs wherever the word is left (here
+at its `ret` and its `end`), as a `defer` does, so it must leave the stack as it
+found it; the first (here nil) runs before the body. A handler can also read
+the definition (`ct-def-tokens`, `ct-def-effect`, `ct-def-flag?`), change it
+(`ct-def-set-body`, `ct-def-set-flag`, `ct-def-rename`), tag it and find the
+tagged ones later (`ct-def-tag`, `ct-defs-tagged`), and report at the modifier
+(`ct-modifier-error`, `ct-modifier-warning`). A prefix handler runs before its
+definition is read: it reads it in a word that `ct-modifier-later` names. The
+reference's "User-defined modifiers" lists them all.
+
+`stdlib/modifiers.sl` has ready ones (`tag`, `hot`, `traced`, `timed`, `leaf`,
+`nosys`) and words that make the common kinds in one line:
+`"logged" nil "\"done {name}\" puts" wrap-modifier` makes the `logged` above,
+without its argument; `flags-modifier` sets flags, and `check-modifier` runs a
+check of yours on each definition. The reference's worked examples go further:
+`test`, `export "cname"`, `command "name"`, `memoize` and `deprecated "use X"`.
+`stdlib/modifiers_builtin.sl` writes `inline`, `noinline` and the other built-in
+modifiers this way, about 80 lines.
+
 ## Next steps
 
 The next step is a whole language extension: see [ct_dsl.md](ct_dsl.md). The

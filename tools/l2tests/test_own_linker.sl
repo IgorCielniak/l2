@@ -4,8 +4,11 @@
 # --c-abi wrappers, built by both, run the same, and their ELF files have
 # the same dynamic section's libraries, dynamic symbols and dynamic
 # relocations (readelf's, apart from what cc's start files add); the
-# archives have the same index (nm -s).  Then: the own linker needs no tool
-# on PATH, --linker own refuses what only ld links, and --linker's and
+# archives have the same index (nm -s).  The same for thread-local
+# storage, symbol versions, DT_GNU_HASH and PT_GNU_RELRO (-z now, -z
+# norelro), REL objects, text relocations, linker scripts and the ld
+# options the own linker knows.  Then: the own linker needs no tool on
+# PATH, --linker own refuses what only ld links, and --linker's and
 # L2_LINKER's values are checked.
 #
 #   selfhost/l2s tools/l2tests/test_own_linker.sl -o build/l2tests/test_own_linker
@@ -157,6 +160,425 @@ test "an archive, by the own writer and by ar"
     "ar t libt-own.a" sh-ok out "lib.o\n" assert-str=
 end
 
+#view-versions [*, path | path_len] -> [*, addr | len]
+# The file's dynamic symbols with their versions (NAME@VERSION), the
+# versions it needs (each library's), whether it has DT_GNU_HASH and
+# PT_GNU_RELRO, and its DT_FLAGS and DT_FLAGS_1, sorted.
+word view-versions
+    "vv.sh" "f=$1
+readelf --dyn-syms -W \"$f\" | awk 'NR > 3 && $8 != x {print $8}' | grep -v -e _ITM_ -e __cxa_finalize -e __gmon_start__ | sort
+readelf -VW \"$f\" | awk '/File:/ {f = $5} /Name:/ {print f, $3}' | sort
+readelf -dW \"$f\" | awk '/GNU_HASH/ {print $2} /FLAGS/ {$1 = x; print}'
+readelf -lW \"$f\" | grep -c GNU_RELRO || true
+" write-scratch 2drop
+    "sh vv.sh " 2swap str_cat sh-ok out
+end
+
+#relro-source [*] -> [*, addr | len]
+# C code that says whether the pages of a .got entry and of a .got.plt
+# slot are writable once the program runs, and calls printf (a PLT
+# entry).
+word relro-source
+    "#include <stdio.h>
+extern char **environ;
+extern char _GLOBAL_OFFSET_TABLE_[];
+static long w(void *a) {
+    FILE *f = fopen(\"/proc/self/maps\", \"r\"); char l[512]; unsigned long lo, hi; char pm[8]; long r = -1;
+    while (fgets(l, sizeof l, f))
+        if (sscanf(l, \"%lx-%lx %7s\", &lo, &hi, pm) == 3 && (unsigned long)a >= lo && (unsigned long)a < hi) { r = pm[1] == 'w'; break; }
+    fclose(f); return r;
+}
+long rw_got(void) { void *p; __asm__(\"lea environ@GOTPCREL(%%rip), %0\" : \"=r\"(p)); return w(p); }
+long rw_gotplt(void) { printf(\"%d\\n\", environ != 0); fflush(stdout); return w(_GLOBAL_OFFSET_TABLE_ + 24); }
+"
+end
+
+# (PT_GNU_RELRO: the GOT read-only once the program is relocated, .got.plt
+# too with -z now; the versions libc's symbols are bound to, as ld records
+# them)
+test-each "versions, DT_GNU_HASH and RELRO, by the own linker and by ld" ( "" "0\n1\n" ) ( "--pie" "0\n1\n" ) ( "--libc" "0\n1\n" ) ( "-Wl,-z,now" "0\n0\n" ) ( "--pie -Wl,-z,now" "0\n0\n" ) ( "-Wl,-z,norelro" "1\n1\n" ) ( "--libc -Wl,-z,norelro,-z,now" "1\n1\n" )
+    need-tools
+    let f fn x xn in
+        "rr.c" relro-source write-scratch 2drop
+        "cc -O2 -c rr.c -o rr.o && rm -f librr.a && ar rcs librr.a rr.o" sh-ok
+        "p.sl" "import stdlib.sl
+extern long rw_got()
+extern long rw_gotplt()
+word main rw_gotplt rw_got puti cr puti cr 0 end
+" write-scratch 2drop
+        "p.sl --no-cache librr.a -o p-own --linker own " f fn str_cat build
+        "p.sl --no-cache librr.a -o p-ld --linker ld " f fn str_cat build
+        "p-own" exe-out "1\n" x xn str_cat assert-str=
+        "p-ld" exe-out "1\n" x xn str_cat assert-str=
+        "p-own" view-versions
+        "p-ld" view-versions assert-str=
+        "p-own" view
+        "p-ld" view assert-str=
+    end
+end
+
+test "versions and DT_GNU_HASH in a shared library, by the own linker and by ld"
+    need-tools
+    "lib.sl" library write-scratch 2drop
+    "driver.c" driver write-scratch 2drop
+    "lib.sl --no-cache --artifact shared --c-abi -o libt-own.so --linker own" build
+    "lib.sl --no-cache --artifact shared --c-abi -o libt-ld.so --linker ld" build
+    "cc driver.c -o d-own ./libt-own.so" sh-ok
+    "d-own" exe-out "6\nlib hi\n" assert-str=
+    "libt-own.so" view-versions
+    "libt-ld.so" view-versions assert-str=
+end
+
+#view-tls [*, path | path_len] -> [*, addr | len]
+# view's report without __tls_get_addr and the dynamic loader's library:
+# ld keeps a PLT entry for the call it relaxes away in an executable, and
+# in a shared library leaves the symbol unbound (the own linker binds it,
+# the loader's library needed).
+word view-tls
+    "view.sh" view-script write-scratch 2drop
+    "sh view.sh " 2swap str_cat " | grep -v -e __tls_get_addr -e ld-linux-x86-64" str_cat sh-ok out
+end
+
+#tls-source [*] -> [*, addr | len]
+# Thread-local C data: initialized and zeroed, static and global, one in
+# another object, one aligned to 32; set and read on a thread of its own.
+word tls-source
+    "#include <pthread.h>
+__thread long tl_v = 3;
+__thread long tl_z;
+static __thread long tl_s = 5;
+static __thread long tl_s2;
+extern __thread long tl_ext;
+extern __thread char tl_al[3];
+long tl_get(void) { return tl_v + tl_z + tl_s + tl_ext + tl_s2 + tl_al[1]; }
+void tl_set(long x) { tl_z = x; tl_ext += x; tl_s2 = 2 * x; tl_al[1] = 1; }
+static void *th(void *a) { tl_set(1000); return (void *)tl_get(); }
+long tl_thread(void) { pthread_t t; void *r; pthread_create(&t, 0, th, 0); pthread_join(t, &r); return (long)r; }
+"
+end
+
+#tls-archive [*, cflags | cflags_len] -> [*]
+# libtl.a: tls-source and the other object's data, compiled with the
+# flags.
+word tls-archive
+    let f fn in
+        "tl.c" tls-source write-scratch 2drop
+        "tl2.c" "__thread long tl_ext = 100;\n__thread char tl_al[3] __attribute__((aligned(32)));\n" write-scratch 2drop
+        "cc -O2 " f fn str_cat " -c tl.c -o tl.o && cc -O2 " str_cat f fn str_cat
+        " -c tl2.c -o tl2.o && rm -f libtl.a && ar rcs libtl.a tl.o tl2.o" str_cat sh-ok
+    end
+end
+
+# (an executable's general and local dynamic code, and its TLS
+# descriptors, relaxed as ld relaxes them)
+test-each "thread-local storage in a program, by the own linker and by ld" ( "" "" ) ( "" "--pie" ) ( "-fPIC" "" ) ( "-fPIC" "--pie" ) ( "-fPIC -mtls-dialect=gnu2" "" ) ( "-fPIC -mtls-dialect=gnu2" "--libc --pie" )
+    need-tools
+    let c cn f fn in
+        c cn tls-archive
+        "p.sl" "import stdlib.sl
+extern long tl_get()
+extern void tl_set(long x)
+extern long tl_thread()
+word main
+    tl_get puti cr
+    7 tl_set tl_get puti cr
+    tl_thread puti cr
+    tl_get puti cr
+    0
+end
+" write-scratch 2drop
+        "p.sl --no-cache libtl.a -o p-own --linker own " f fn str_cat build
+        "p.sl --no-cache libtl.a -o p-ld --linker ld " f fn str_cat build
+        "p-own" exe-out "108\n137\n4109\n137\n" assert-str=
+        "p-ld" exe-out "108\n137\n4109\n137\n" assert-str=
+        "p-own" view-tls
+        "p-ld" view-tls assert-str=
+        "readelf -lW p-own | awk '$1 == \"TLS\" {print $5, $6, $7}'" sh-ok out
+        "readelf -lW p-ld | awk '$1 == \"TLS\" {print $5, $6, $7}'" sh-ok out assert-str=
+    end
+end
+
+test-each "thread-local storage in a shared library, by the own linker and by ld" ( "-fPIC" ) ( "-fPIC -ftls-model=initial-exec" ) ( "-fPIC -mtls-dialect=gnu2" )
+    need-tools
+    let c cn in
+        c cn tls-archive
+        "lib.sl" "import stdlib.sl
+extern long tl_get()
+extern void tl_set(long x)
+extern long tl_thread()
+word get  # ( -- r)
+    tl_get
+end
+word set  # (x -- r)
+    tl_set 0
+end
+word thr  # ( -- r)
+    tl_thread
+end
+" write-scratch 2drop
+        "d.c" "#include <stdio.h>
+#include <stddef.h>
+long l2_get(size_t, ...); long l2_set(size_t, ...); long l2_thr(size_t, ...);
+int main(void) { printf(\"%ld \", l2_get(0)); l2_set(1, 7L); printf(\"%ld %ld %ld\\n\", l2_get(0), l2_thr(0), l2_get(0)); return 0; }
+" write-scratch 2drop
+        "lib.sl --no-cache --artifact shared --c-abi libtl.a -o libt-own.so --linker own" build
+        "lib.sl --no-cache --artifact shared --c-abi libtl.a -o libt-ld.so --linker ld" build
+        "cc d.c -o d-own ./libt-own.so && cc d.c -o d-ld ./libt-ld.so" sh-ok
+        "d-own" exe-out "108 137 4109 137\n" assert-str=
+        "d-ld" exe-out "108 137 4109 137\n" assert-str=
+        "libt-own.so" view-tls
+        "libt-ld.so" view-tls assert-str=
+        "readelf -dW libt-own.so | grep FLAGS" sh out
+        "readelf -dW libt-ld.so | grep FLAGS" sh out assert-str=
+    end
+end
+
+test-each "a shared library's thread-local data in a program, by the own linker and by ld" ( "" "" ) ( "" "--pie" ) ( "-fPIC" "" ) ( "-fPIC -mtls-dialect=gnu2" "--pie" )
+    need-tools
+    let c cn f fn in
+        "tv.c" "__thread long tv = 7;\n__thread long tv2;\nlong tv_get2(void) { return tv2; }\n" write-scratch 2drop
+        "te.c" "extern __thread long tv;\nextern __thread long tv2;\nlong te_get(void) { tv2 += 2; return tv * 10 + tv2; }\n" write-scratch 2drop
+        "cc -O2 -fPIC -shared tv.c -o libtv.so && cc -O2 " c cn str_cat " -c te.c -o te.o && rm -f libte.a && ar rcs libte.a te.o" str_cat sh-ok
+        "p.sl" "import stdlib.sl
+extern long te_get()
+extern long tv_get2()
+word main te_get puti cr te_get puti cr tv_get2 puti cr 0 end
+" write-scratch 2drop
+        "p.sl --no-cache libte.a ./libtv.so -o p-own --linker own " f fn str_cat build
+        "p.sl --no-cache libte.a ./libtv.so -o p-ld --linker ld " f fn str_cat build
+        "p-own" exe-out "72\n74\n4\n" assert-str=
+        "p-ld" exe-out "72\n74\n4\n" assert-str=
+        "p-own" view-tls
+        "p-ld" view-tls assert-str=
+    end
+end
+
+#rel-width [* | type] -> [* | n]
+# How many bytes a relocation of the type writes (0: none).
+word rel-width
+    dup 0 == over 35 == or if drop 0 ret end
+    dup 1 == over 24 == or over 25 == or over 29 == or over 33 == or
+    over 16 >= rot 18 <= and or if 8 else 4 end
+end
+
+#rela>rel [*, name | name_len] -> [*]
+# The scratch directory's object rewritten with REL relocations, as an
+# assembler that writes them would: each addend in the bytes it
+# relocates, each entry 16 bytes.
+word rela>rel
+    scratch-path
+    let p pn in
+        p pn file_read not if "cannot read the object" fail-test end
+        let a n in
+            a 40 + @ a + a 60 + u16@
+            let sh shn in
+                0
+                with k in
+                    while k @ shn < do
+                        sh k @ 64 * +
+                        with h in
+                            h @ 4 + u32@ 4 == if
+                                a sh h @ 44 + u32@ 64 * + 24 + @ + a h @ 24 + @ + h @ 32 + @ 24 /
+                                with d e cnt in
+                                    0
+                                    with j in
+                                        while j @ cnt @ < do
+                                            e @ j @ 24 * + dup @ over 8 + @ rot 16 + @
+                                            with off info add in
+                                                info @ 0xffffffff band rel-width
+                                                dup 8 == if drop d @ off @ + add @ !
+                                                elif 4 == if d @ off @ + add @ u32! end
+                                                e @ j @ 16 * + dup off @ ! 8 + info @ !
+                                            end
+                                            j j @ 1 + !
+                                        end
+                                    end
+                                    h @ 4 + 9 u32! h @ 32 + cnt @ 16 * ! h @ 56 + 16 !
+                                end
+                            end
+                        end
+                        k k @ 1 + !
+                    end
+                end
+            end
+            p pn a n file_write n != if "cannot write the object" fail-test end
+        end
+    end
+end
+
+# (REL relocations, as the i386's assemblers write them: their addends
+# in the bytes; ld's x86-64 linker reads no addend there, so its link of
+# the RELA object is what the own linker's of the REL one is compared
+# with)
+test-each "REL objects, by the own linker, and the RELA ones by ld" ( "" "" ) ( "" "--pie" ) ( "" "--libc" ) ( "-fPIC" "--artifact shared --c-abi" )
+    need-tools
+    let c cn f fn in
+        "fx.c" c-source write-scratch 2drop
+        "cc -O2 -g " c cn str_cat " -c fx.c -o fx.o && cp fx.o fxr.o" str_cat sh-ok
+        "fxr.o" rela>rel
+        "readelf -SW fxr.o | grep -c ' REL '" sh-ok out "0\n" assert-str!=
+        "rm -f libfx.a libfxr.a && ar rcs libfx.a fx.o && ar rcs libfxr.a fxr.o" sh-ok
+        "p.sl" program write-scratch 2drop
+        "p.sl --no-cache libfxr.a -o p-own --linker own " f fn str_cat build
+        "p.sl --no-cache libfx.a -o p-ld --linker ld " f fn str_cat build
+        cn 0 == if
+            "p-own" exe-out "1\nfx 3\nfx 7\n7\n" assert-contains
+            "p-own" exe-out
+            "p-ld" exe-out assert-str=
+        else
+            # (the library's functions called from C)
+            "d.c" "#include <stdio.h>\n#include <stddef.h>\nlong l2_main(size_t, ...);\nint main(void) { return (int)l2_main(0); }\n" write-scratch 2drop
+            "cc d.c -o d-own ./p-own && cc d.c -o d-ld ./p-ld" sh-ok
+            "d-own" exe-out "1\nfx 3\nfx 7\n7\n" assert-contains
+        end
+        "p-own" view
+        "p-ld" view assert-str=
+    end
+end
+
+#textrel-source [*] -> [*, addr | len]
+# Code whose read-only data holds addresses: of a global symbol (in a
+# shared library, a symbolic relocation) and of a local one (relative).
+word textrel-source
+    ".text
+.globl tx_get
+tx_get:
+    mov tref(%rip), %rax
+    mov (%rax), %rax
+    add tref+8(%rip), %rax
+    ret
+.section .rodata
+.p2align 3
+tref: .quad tv
+    .quad 7
+.data
+.globl tv
+tv: .quad 42
+"
+end
+
+# (ld writes them too, with a warning; -z text makes them an error)
+test "text relocations, by the own linker and by ld"
+    need-tools
+    "tx.s" textrel-source write-scratch 2drop
+    "cc -c tx.s -o tx.o && rm -f libtx.a && ar rcs libtx.a tx.o" sh-ok
+    "lib.sl" "import stdlib.sl\nextern long tx_get()\nword get  # ( -- r)\n    tx_get\nend\n" write-scratch 2drop
+    "d.c" "#include <stdio.h>\n#include <stddef.h>\nlong l2_get(size_t, ...);\nint main(void) { printf(\"%ld\\n\", l2_get(0)); return 0; }\n" write-scratch 2drop
+    "lib.sl --no-cache --artifact shared --c-abi libtx.a -o libt-own.so --linker own" build
+    err "[warn] link: creating DT_TEXTREL in a shared object" assert-contains
+    "lib.sl --no-cache --artifact shared --c-abi libtx.a -o libt-ld.so --linker ld" build
+    "cc d.c -o d-own ./libt-own.so && cc d.c -o d-ld ./libt-ld.so" sh-ok
+    "d-own" exe-out "49\n" assert-str=
+    "d-ld" exe-out "49\n" assert-str=
+    "libt-own.so" view
+    "libt-ld.so" view assert-str=
+    "readelf -dW libt-own.so | awk '/TEXTREL/ {$1 = x; print}'" sh-ok out
+    "readelf -dW libt-ld.so | awk '/TEXTREL/ {$1 = x; print}'" sh-ok out assert-str=
+    # (a PIE's: relative relocations)
+    "p.sl" "import stdlib.sl\nextern long tx_get()\nword main tx_get puti cr 0 end\n" write-scratch 2drop
+    "p.sl --no-cache libtx.a -o p-own --pie --linker own" build
+    "p.sl --no-cache libtx.a -o p-ld --pie --linker ld" build
+    "p-own" exe-out "49\n" assert-str=
+    "p-ld" exe-out "49\n" assert-str=
+    "readelf -dW p-own | grep -c TEXTREL" sh-ok out "2\n" assert-str=
+    "lib.sl --no-cache --force --artifact shared --c-abi libtx.a -o libt-own.so --linker own -Wl,-z,text" comp-cmd no-env run
+    rc 1 assert=
+    err "R_X86_64_64 against `tv' in a read-only section, with -z text" assert-contains
+end
+
+# (libc.so's and libm.so's forms: comments, OUTPUT_FORMAT, GROUP,
+# AS_NEEDED, INPUT; a name the current directory does not have found in
+# the library directories)
+test "linker scripts, by the own linker and by ld"
+    need-tools c-archive
+    "sub" mkdir-scratch 2drop
+    "cc -O2 -c fx.c -o sub/fx2.o && rm -f sub/libfx2.a && ar rcs sub/libfx2.a sub/fx2.o" sh-ok
+    "libsc.so" "/* GNU ld script */\nOUTPUT_FORMAT(elf64-x86-64)\nGROUP ( libfx.a AS_NEEDED ( -lm ) )\nINPUT(-lc)\n" write-scratch 2drop
+    "sub/libsd.so" "OUTPUT_FORMAT(elf64-x86-64, elf64-x86-64, elf64-x86-64)\nOUTPUT_ARCH(i386:x86-64)\nINPUT(libfx2.a)\n" write-scratch 2drop
+    "p.sl" program write-scratch 2drop
+    "p.sl --no-cache -L. -lsc -o p-own --linker own" build
+    "p.sl --no-cache -L. -lsc -o p-ld --linker ld" build
+    "p-own" exe-out
+    "p-ld" exe-out assert-str=
+    "p-own" view
+    "p-ld" view assert-str=
+    "p.sl --no-cache -Lsub -lsd -o q-own --linker own" build
+    "q-own" exe-out "1\nfx 3\nfx 7\n7\n" assert-contains
+    # (any other command: ld's)
+    "libse.so" "ENTRY(_start)\nINPUT(libfx.a)\n" write-scratch 2drop
+    "p.sl --no-cache -L. -lse -o r --linker own" comp-cmd no-env run
+    rc 1 assert=
+    err "[error] linker own: the linker script command ENTRY" assert-contains
+    "p.sl --no-cache -L. -lse -o r -v" build
+    err "linker own: the linker script command ENTRY; using ld" assert-contains
+    "r" exe-out "1\nfx 3\nfx 7\n7\n" assert-contains
+end
+
+# (-Wl's options for ld that the own linker knows: given to ld itself as
+# its options)
+test-each "ld options for a shared library, by the own linker and by ld" ( "-Wl,-rpath,/opt/x:/opt/y,-soname,libt.so.1" ) ( "-Wl,--disable-new-dtags,-rpath=/opt/z" ) ( "-Wl,-z,now,-z,relro,--hash-style=sysv" ) ( "-Wl,--as-needed -lm" ) ( "-Wl,--hash-style=gnu,-z,nodelete,-z,origin" ) ( "-Wl,--no-undefined,-z,defs,--start-group,--end-group" )
+    need-tools
+    let f fn in
+        "lib.sl" library write-scratch 2drop
+        "driver.c" driver write-scratch 2drop
+        "lib.sl --no-cache --artifact shared --c-abi -o libt-own.so --linker own " f fn str_cat build
+        "lib.sl --no-cache --artifact shared --c-abi -o libt-ld.so --linker ld " f fn str_cat build
+        "cc driver.c -o d-own ./libt-own.so && ln -sf libt-own.so libt.so.1 && LD_LIBRARY_PATH=. ./d-own" sh-ok out "6\nlib hi\n" assert-str=
+        "libt-own.so" view
+        "libt-ld.so" view assert-str=
+        "libt-own.so" view-versions
+        "libt-ld.so" view-versions assert-str=
+        "readelf -dW libt-own.so | awk '/ HASH|FLAGS/ {print $2, $3, $4, $5}'" sh-ok out
+        "readelf -dW libt-ld.so | awk '/ HASH|FLAGS/ {print $2, $3, $4, $5}'" sh-ok out assert-str=
+    end
+end
+
+test-each "ld options for a program, by the own linker and by ld" ( "-Wl,--export-dynamic" ) ( "-Wl,-E,-z,now" ) ( "--pie -Wl,-rpath,/opt/q" ) ( "-Wl,-L,sub,-l,fx2 -Wl,-Bstatic -lfx3 -Wl,-Bdynamic" )
+    need-tools c-archive
+    let f fn in
+        # (libfx3's archive and shared library: -Bstatic takes the archive)
+        "sub" mkdir-scratch 2drop
+        "x.c" "long fx_x(void) { return 1; }\n" write-scratch 2drop
+        "cc -O2 -c x.c -o sub/x.o && rm -f sub/libfx2.a sub/libfx3.a && ar rcs sub/libfx2.a sub/x.o && ar rcs sub/libfx3.a sub/x.o && cc -shared -fPIC x.c -o sub/libfx3.so" sh-ok
+        "p.sl" program write-scratch 2drop
+        "p.sl --no-cache libfx.a -o p-own --linker own " f fn str_cat build
+        "p.sl --no-cache libfx.a -o p-ld --linker ld " f fn str_cat build
+        "p-own" exe-out
+        "p-ld" exe-out assert-str=
+        "p-own" view
+        "p-ld" view assert-str=
+    end
+end
+
+test "--no-undefined, by the own linker and by ld"
+    need-tools
+    "lib.sl" "import stdlib.sl\nextern long nothere(long x)\nword get  # ( -- r)\n    3 nothere\nend\n" write-scratch 2drop
+    "lib.sl --no-cache --artifact shared --c-abi -o libt-own.so --linker own" build
+    "lib.sl --no-cache --artifact shared --c-abi -o libt-ld.so --linker ld" build
+    "lib.sl --no-cache --force --artifact shared --c-abi -o libt-own.so --linker own -Wl,--no-undefined" comp-cmd no-env run
+    rc 1 assert=
+    err "[error] link: undefined reference to `nothere'" assert-contains
+    "lib.sl --no-cache --force --artifact shared --c-abi -o libt-ld.so --linker ld -Wl,--no-undefined" comp-cmd no-env run
+    rc 1 assert=
+    err "undefined reference to `nothere'" assert-contains
+end
+
+# (an ld option the own linker does not know: ld's, given its options)
+test "an unknown ld option"
+    need-tools
+    "p.sl" "import stdlib.sl\nextern long labs(long x)\nword main -3 labs puti cr 0 end\n" write-scratch 2drop
+    "p.sl --no-cache -o p --linker own -Wl,-Map,p.map" comp-cmd no-env run
+    rc 1 assert=
+    err "[error] linker own: the ld option -Map" assert-contains
+    "p.sl --no-cache -o p -v -Wl,-Map,p.map" build
+    err "linker own: the ld option -Map; using ld" assert-contains
+    "p" exe-out "3\n" assert-str=
+    "test -s p.map" sh-ok
+    "p.sl --no-cache -o p --linker own -Wl,--hash-style=mips" comp-cmd no-env run
+    rc 1 assert=
+    err "[error] linker own: the ld option --hash-style=mips" assert-contains
+end
+
 # (no tool at all on PATH: l2s assembles and links itself)
 test "no tool on PATH"
     "p.sl" "import stdlib.sl
@@ -174,18 +596,18 @@ word main \"C %d\\n\" drop 42 1 printf drop 0 end
     "q" exe-out "C 42\n" assert-str=
 end
 
-# (thread-local C data: ld's alone; the own linker leaves it to ld unless
-# it was asked for)
+# (a thin archive: ld's alone; the own linker leaves it to ld unless it
+# was asked for)
 test "--linker own refuses what only ld links"
     need-tools
-    "tl.c" "__thread long tl_v = 3;\nlong tl_get(void) { return tl_v; }\n" write-scratch 2drop
-    "cc -O2 -c tl.c -o tl.o && ar rcs libtl.a tl.o" sh-ok
+    "tl.c" "long tl_get(void) { return 3; }\n" write-scratch 2drop
+    "cc -O2 -c tl.c -o tl.o && rm -f libtl.a && ar rcsT libtl.a tl.o" sh-ok
     "p.sl" "import stdlib.sl\nextern long tl_get()\nword main tl_get puti cr 0 end\n" write-scratch 2drop
     "p.sl --no-cache libtl.a -o p --linker own" comp-cmd no-env run
     rc 1 assert=
-    err "[error] linker own: thread-local storage" assert-contains
+    err "[error] linker own: a thin archive" assert-contains
     "p.sl --no-cache libtl.a -o p -v" build
-    err "linker own: thread-local storage; using ld" assert-contains
+    err "linker own: a thin archive; using ld" assert-contains
     "p" exe-out "3\n" assert-str=
 end
 

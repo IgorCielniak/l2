@@ -110,7 +110,7 @@ word binding
         end
         # listen on a UDP socket: EOPNOTSUPP
         AF_INET SOCK_DGRAM sock_open
-        dup sa sock_bind drop
+        dup sa sock_bind ignore
         dup 4 sock_listen puti cr sock_close
         # -9 EBADF for a descriptor that is not open
         -1 sa sock_bind puti 32 putc -1 4 sock_listen puti cr
@@ -170,12 +170,12 @@ word udp_pair
     SOCKADDR_SIZE alloc SOCKADDR_SIZE alloc 8 alloc
     let a b sa sb buf in
         a 0 >= b 0 >= and puti 32 putc
-        a sa sock_name drop b sb sock_name drop
+        a sa sock_name ignore b sb sock_name ignore
         sa sockaddr_port 0 > puti 32 putc
         sa sockaddr_port sb sockaddr_port != puti 32 putc
         a "ping" sb sock_sendto puti 32 putc
         b buf 8 sa sock_recvfrom buf swap write_buf 32 putc
-        b "pong" sa sock_sendto drop
+        b "pong" sa sock_sendto ignore
         a buf 8 0 sock_recvfrom buf swap puts
         a sock_close b sock_close
         sa SOCKADDR_SIZE free sb SOCKADDR_SIZE free buf 8 free

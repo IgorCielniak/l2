@@ -136,7 +136,7 @@ word ev_free
     end
 end
 
-#__ev_add [*, loop:ptr, kind:int, fd, events:int, q:ptr | extra:int] -> [* | w]
+#__ev_add [*, loop:ptr, kind:int, fd:Fd, events:int, q:ptr | extra:int] -> [* | w]
 # A watcher of the descriptor, added to the loop.
 word __ev_add
     let loop kind fd ev q extra in
@@ -160,7 +160,7 @@ word __ev_add
     end
 end
 
-#ev_on_fd [*, loop:ptr, fd, events:int | q:ptr] -> [* | w]
+#ev_on_fd [*, loop:ptr, fd:Fd, events:int | q:ptr] -> [* | w]
 # Calls q with the events each time fd has some of them (EPOLLIN,
 # EPOLLOUT, ... or'd; EPOLLERR and EPOLLHUP always count).  The loop does
 # not close fd.

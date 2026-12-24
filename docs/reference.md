@@ -462,6 +462,15 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
   difference is an `int`) and on two different kinds; an address and an offset make a `ptr`, and `%` and
   `shr` of an address an `int`.
   Comparisons take two of a family, or a literal. `if`, `while` and `for` warn on a float.
+- After a test of a value against 0 (`dup 0 == if`, `dup 0 < if`, `dup if`, `p 0 == if` of a
+  local) an address is 0 or an `int` in the branch where it is none, and a kind over `int`
+  below 0 has no kind there: `open_file dup 0 < if ret end` may return the errno as an `int`.
+- A C function's integer parameter (`int`, `long`, `size_t`, ...) takes a kind over `int` too,
+  as C has no such kinds: an `Fd` goes to `extern int isatty(int fd)`. An L2 word's `n:int`
+  does not take it.
+- `linux.sl` (so `stdlib.sl`) has `kind Fd int`, a file descriptor, which the words of
+  `io.sl`, `fs.sl`, `net.sl` and the others take and leave. A program's own descriptors are
+  made over it: `kind Socket Fd`.
 - Compile-time words, words whose effect varies (`...`) and those the stack check gives up
   on are not checked.
 

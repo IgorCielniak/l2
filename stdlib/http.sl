@@ -174,7 +174,7 @@ word http_finish_read
     dup 16 + @ 0 > if http_parse_request_line else drop 0 end
 end
 
-#http_read [*, req:ptr | fd] -> [* | ok:flag]
+#http_read [*, req:ptr | fd:Fd] -> [* | ok:flag]
 # Reads a request from fd until the end of its headers (or until the buffer
 # is full, or the client stops sending), then parses its request line.
 # 1 when a request line was read.
@@ -206,7 +206,7 @@ word http_response_head
     end
 end
 
-#http_send [*, fd | sb:ptr] -> [* | written:int]
+#http_send [*, fd:Fd | sb:ptr] -> [* | written:int]
 # Writes the buffer's contents to fd and frees the buffer; the bytes
 # written, or a negative errno.
 word http_send
@@ -230,7 +230,7 @@ word http_build_response
     end
 end
 
-#http_respond [*, fd, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:flag] -> [* | written:int]
+#http_respond [*, fd:Fd, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:flag] -> [* | written:int]
 # Writes a whole response (see http_build_response); the bytes written, or
 # a negative errno.
 word http_respond
@@ -303,7 +303,7 @@ word http_content_length
     "Content-Length" http_header __http_length
 end
 
-#http_read_body [*, req:ptr, fd | max:int] -> [*, addr:ptr, len:int | ok:flag]
+#http_read_body [*, req:ptr, fd:Fd | max:int] -> [*, addr:ptr, len:int | ok:flag]
 # The request's body, as long as its Content-Length says (none: empty),
 # from the bytes http_read took past the headers and then from fd: a new
 # string (free it with str_free).  On failure (a body longer than max, the

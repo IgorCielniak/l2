@@ -1,7 +1,8 @@
 # eval.sl: L2 text compiled and run while the program runs, by l2s's
 # library (build/libl2s.a, made by tools/build_libl2s.sh), which l2s links
 # into a program that uses these words (L2S_LIB names another: e.g.
-# build/libl2s-l2.a, the library without its C API, from make libl2s-l2).
+# build/libl2s-full.a, the library with libs/l2.h's l2_cli, from make
+# libl2s-full).
 #
 # The text is compiled into memory by l2s itself and runs as native code on
 # the caller's stacks: what it leaves is on the caller's stack.  One session

@@ -74601,10 +74601,33 @@ word oa-collect
     end
 end
 
+#oa-block-label? [*, addr | n] -> [* | flag]
+# The name of a code block's label inside a word (L_ and a number in it:
+# L_ir3_7, L_if_end_4) or of a check's (L2DK, L2RC or L2RS and a number).
+word oa-block-label?
+    with a n in
+        n @ 3 < if 0 ret end
+        a @ c@ 'L' != if 0 ret end
+        a @ 1 + c@ '_' == if
+            n @ 2 - for a @ n @ + r@ - c@ is_digit? if 1 ret end end
+            0 ret
+        end
+        n @ 5 < if 0 ret end
+        a @ 4 "L2DK" s= a @ 4 "L2RC" s= or a @ 4 "L2RS" s= or a @ 4 + c@ is_digit? and
+    end
+end
+
 #oa-plain-label? [* | id] -> [* | flag]
-# A label without a dot in its name.
+# A label for the symbol table: without a dot in its name, and without
+# --debug no block's, unless global (they are most of a program's labels,
+# and a debugger or a profiler names the code by its words; nm-drop is
+# nasm's).
 word oa-plain-label?
-    dup oa-sym@ 24 + @ 1 band if oa-name '.' oa-chr 0 < else drop 0 end
+    dup oa-sym@ 24 + @
+    dup 1 band 0 == if 2drop 0 ret end
+    swap oa-name 2dup '.' oa-chr 0 >= if 2drop drop 0 ret end
+    rot 2 band opt-debug @ or if 2drop 1 ret end
+    oa-block-label? not
 end
 
 #oa-local-label? [* | id] -> [* | flag]
@@ -80784,6 +80807,27 @@ word np-run
     end
 end
 
+#nm-drop [*, object | n] -> [*]
+# The labels that are no word's out of nasm's object, when there is an
+# objcopy, as the own assembler leaves them out of the symbol table
+# (oa-plain-label?): those with a dot (not the parts' aliases,
+# __l2_part_NAME, which relocations name), and without --debug the blocks'
+# (objcopy would take a global one's too: a program that has one keeps
+# them all).
+word nm-drop
+    ct-tb-n @
+    with o on2 s in
+        "test ! -x /usr/bin/objcopy || /usr/bin/objcopy --wildcard '--strip-symbol=..@*' '--strip-symbol=[!_.]*.*'" tb-append
+        " '--strip-symbol=_[!_]*.*' '--strip-symbol=__l2_[!p]*.*'" tb-append
+        opt-debug @ not code on @ "global L" has-text? not and if
+            " '--strip-symbol=L_*[0-9]*' '--strip-symbol=L2DK[0-9]*' '--strip-symbol=L2R[CS][0-9]*'" tb-append
+        end
+        o @ on2 @ tb-quoted " >&2" tb-append
+        ct-tb s @ + ct-tb-n @ s @ - sh-run drop
+        ct-tb-n s @ !
+    end
+end
+
 #np-tb-esc [*, a | n] -> [*]
 # The text for inside sh's single quotes (each ' as '\'').
 word np-tb-esc
@@ -80909,14 +80953,6 @@ word write-output
                             input-stem ".o.tmp" tb-quoted2 input-stem ".asm" tb-quoted2 ")" tb-append
                         end
                         " >&2 && mv" tb-append op @ dup strlen ".tmp" tb-quoted2 op @ dup strlen tb-quoted
-                        # (the frame table's labels (..@l2pf_N, ..@l2cfi_cie) and
-                        # the DWARF information's (..@l2ln_N, ..@l2dw_*) are nasm
-                        # symbols like any other: out of the object, so that gdb
-                        # and perf name the code by its words, as l2c's)
-                        opt-prof @ opt-ch @ or if
-                            " && { test ! -x /usr/bin/objcopy || /usr/bin/objcopy --wildcard '--strip-symbol=..@l2pf_*' '--strip-symbol=..@l2cfi_*' '--strip-symbol=..@l2ln_*' '--strip-symbol=..@l2dw_*'" tb-append
-                            op @ dup strlen tb-quoted " >&2; true; }" tb-append
-                        end
                         ct-tb s @ + ct-tb-n @ s @ - sh-run
                         ct-tb-n s @ !
                         0 != if
@@ -80924,6 +80960,7 @@ word write-output
                             2 "[error] command failed\n" write-all 1 exit
                         end
                     end
+                    op @ dup strlen nm-drop
                     tr-out "assemble (nasm)" now-ns vb-t0 @ - v1-line
                 end
                 # (the own linker, l2s_elf.sl's, unless ld, cc or ar link it)

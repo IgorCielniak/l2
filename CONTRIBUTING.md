@@ -50,7 +50,7 @@ Other Makefile targets:
 
 | Target | Does |
 |---|---|
-| `make libl2s-l2` | `build/libl2s-l2.a`: l2s's library for L2 programs only, without the C API |
+| `make libl2s-full` | `build/libl2s-full.a`: l2s's static library with `l2_cli` (l2s's command line), which `build/libl2s.a` leaves out |
 | `make man` | the man pages `l2s(1)` and `l2(1)` in `build/man` |
 | `make test`, `make matrix` | the corpus through `tools/l2test.sl` with `l2s`; every suite (`build/l2matrix`, `tools/matrix.sl`) |
 | `make install`, `make uninstall` | installs (removes) `l2s`, `l2`, the libraries, `l2.h`, `libl2.pc`, the man pages, and the stdlib, `l2s` and the tools under `PREFIX/share/l2` |

@@ -494,6 +494,16 @@ word tb-effect
     end
 end
 
+#struct-name-at? [* | place] -> [* | flag]
+# The word before the place (a text's, a NUL before it) is struct, cstruct
+# or cunion: a struct's name is there.
+word struct-name-at?
+    let p in
+        while p 1 - c@ c-space? do p 1 - p! end
+        p 6 - 6 "struct" s= p 6 - 6 "cunion" s= or
+    end
+end
+
 #live-struct-made? [* | entry] -> [* | flag]
 # A word a struct, cstruct or cunion made.
 word live-struct-made?

@@ -306,10 +306,10 @@ begin
 	dup token-lexeme "<fn>" ct-tokenizer-run       # out tokens' tok pieces
 	begin
 		dup list-empty? if drop drop break end
-		list-pop-front drop                        # out tokens' tok pieces' piece
-		dup token-origin source-origin-start
-		swap token-origin source-origin-end        # out tokens' tok pieces' start end
-		3 pick rot rot token-slice                 # out tokens' tok pieces' pieceTok
+		list-pop-front drop token-origin
+		let at in                                  # out tokens' tok pieces'
+			over at source-origin-start at source-origin-end token-slice
+		end                                        # out tokens' tok pieces' pieceTok
 		4 pick swap list-append drop               # out tokens' tok pieces'
 	again
 again
@@ -488,29 +488,17 @@ compile-only
 
 
 word fn-map-increment-values       # fn-map-increment-values [* | map] -> [* | map]
-	dup map-clone                   # map original clone
-	over map-keys                   # map original clone keys
-begin
-	dup list-empty? if
-		drop
-		swap drop
-		exit
+	dup map-clone over map-keys
+	let original clone keys in
+		keys list-length for i in
+			keys i list-get
+			let key in
+				original key map-get 0 == if "internal fn variable map corruption" fn-error end
+				1 + clone key rot map-set drop
+			end
+		end
+		clone
 	end
-	dup list-pop-front drop         # map original clone keys keys' key
-	rot drop                        # map original clone keys' key
-	dup                             # map original clone keys' key key
-	4 pick swap map-get             # map original clone keys' key value ok
-	0 == if "internal fn variable map corruption" fn-error end
-	1 +                             # map original clone keys' key value+1
-	3 pick                          # map original clone keys' key value+1 clone
-	rot                             # map original clone keys' value+1 clone key
-	rot                             # map original clone keys' clone key value+1
-	map-set                         # map original clone keys' clone'
-	rot                             # map original keys' clone' clone
-	drop                            # map original keys' clone'
-	swap                            # map original clone' keys'
-	continue
-again
 end
 compile-only
 

@@ -371,6 +371,49 @@ word t " b bn str_cat "\nend\nword main 0 end\n" str_cat "-O0" build
     end
 end
 
+test-each "a descriptor below 0 is an errno in one branch, a local too"
+    ( "dup 0 < if ret end drop 1" "" ) ( "dup 0 >= if drop 1 end" "" ) ( "0 over 0 < if drop ret end 2drop 1" "" )
+    ( "let f in f 0 < if f ret end 1 end" "" ) ( "let f in f 0 >= if 1 else f end end" "" )
+    ( "let f:Fd in f 0 < if f ret end 1 end" "" ) ( "with f in f @ 0 < if f @ ret end 1 end" "" )
+    ( "&main let f p in p 0 == if p ret end 1 end" "" )
+    ( "dup 0 == if ret end drop 1" "'t' leaves a Fd for its output r:int" )
+    ( "let f in f 0 < if 1 else f end end" "'t' leaves a Fd for its output r:int" )
+    ( "let f in f 0 < if 1 ret end f end" "'t' leaves a Fd for its output r:int" )
+    ( "let f in f 0 < if 3 as Fd f! f ret end 1 end" "'t' leaves a Fd for its output r:int" )
+    let b bn m mn in
+        "below" "kind Fd int
+word main 0 end
+#t [* | f:Fd] -> [* | r:int]
+word t " b bn str_cat "\nend\n" str_cat "-O0" build
+        m mn "" streq if err "" assert-str= else err m mn assert-contains end
+        code 0 assert=
+    end
+end
+
+test-each "a C function's integer parameter takes a kind over int, an L2 word's int does not"
+    ( "3 as Fd labs drop 3 as Sock labs drop" "" ) ( "3 as Fd wctob drop" "" ) ( "3 as Fd 1 calloc drop" "" )
+    ( "3 labs num" "" )
+    ( "3 as Fd num" "'num' takes n:int, but gets a Fd" ) ( "0 as Addr labs drop" "'labs' takes long x, but gets an Addr" )
+    ( "1.5 as Angle labs drop" "'labs' takes long x, but gets an Angle" ) ( "3 as Fd fabs drop" "'fabs' takes double x, but gets a Fd" )
+    ( "3 as Fd atoi drop" "'atoi' takes const char *s, but gets a Fd" ) ( "&main labs drop" "'labs' takes long x, but gets a ptr" )
+    let b bn m mn in
+        "cint" "kind Fd int
+kind Sock Fd
+kind Addr ptr
+kind Angle float
+extern long labs(long x)
+extern int wctob(unsigned int c)
+extern void *calloc(size_t n, size_t size)
+extern int atoi(const char *s)
+extern double fabs(double x)
+#num [* | n:int] -> [*]
+word num drop end
+word main " b bn str_cat " 0 end\n" str_cat "-O0" build
+        m mn "" streq if err "" assert-str= else err m mn assert-contains end
+        code 0 assert=
+    end
+end
+
 test-each "what does not fit"
     ( "3 let n:int in n \"hi\" fd_w drop end" "'fd_w' takes fd:Fd, but gets an int; write `as Fd` if it is one" )
     ( "\"hi\" drop \"hi\" fd_w drop" "'fd_w' takes fd:Fd, but gets a ptr" )

@@ -1,0 +1,77 @@
+# unreachable - a lint: code after a `ret`, or after a call of a word that
+# does not return (`exit`, one marked noreturn)
+#
+#   l2s -W unreachable app.sl
+
+import ../../core.sl
+
+#run [* | defs] -> [*]
+word run
+    let defs in
+        defs list-length for i in
+            defs i list-get let h in
+                h "%exit %any" ct-def-find-ops let ms in
+                    ms list-length for k in
+                        ms k list-get 1 list-get lands? not if
+                            ms k list-get let m in h m 0 list-get m 1 list-get after end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+compile-only
+
+#lands? [* | op] -> [* | flag]
+# A branch comes to the operation: the code from it on is reached.
+word lands?
+    "op" map-get drop let op in "label for_end match_select match_leave" " " string-split op list-find nip end
+end
+compile-only
+
+#after [*, h, way-out | next] -> [*]
+# The first operation after the way out that is code written there, before
+# one a branch comes to, told of.
+word after
+    let h out next in
+        h ct-def-ops next "index" map-get drop
+        let ops i in
+            while i ops list-length < do
+                ops i list-get let op in
+                    op lands? if ret end
+                    op "op" map-get drop "jump" string-equal? if 1 else op out closing? end not if
+                        "unreachable"
+                        "unreachable code after '" out "op" map-get drop "ret" string-equal? if "ret" else out "data" map-get drop end
+                        string-append "'" string-append
+                        op ct-lint-warn ret
+                    end
+                end
+                i 1 + i!
+            end
+        end
+    end
+end
+compile-only
+
+#closing? [*, op | way-out] -> [* | flag]
+# What a block's end compiles: the leaving of a with, a try or a finally, a
+# deferred body (written before the way out), or an operation at an `end`.
+word closing?
+    let op out in
+        "__with_leave _try_pop _fin_none" " " string-split op "data" map-get drop list-find nip if 1 ret end
+        op "file" map-has? not if 0 ret end
+        out "file" map-get if op "file" map-get drop string-equal? else drop 0 end if
+            op "line" map-get drop out "line" map-get drop
+            let ol wl in
+                ol wl < if 1 ret end
+                ol wl == if op "column" map-get drop out "column" map-get drop < if 1 ret end end
+            end
+        end
+        op ct-source-token "end" string-equal?
+    end
+end
+compile-only
+
+word plugin-init "unreachable" "run" ct-lint-define end
+compile-only

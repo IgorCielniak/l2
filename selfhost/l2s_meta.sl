@@ -24,7 +24,7 @@ global pg-file-rec  # compile-text's text is this added source's (0: another tex
 #pg-phase-name [* | phase] -> [*, addr | n]
 word pg-phase-name
     match
-        [1] => "program.parsed" [2] => "program.checked" [3] => "program.emitted" [_] => "program.built"
+        [1] => "program.parsed" [2] => "program.checked" [3] => "program.emitted" [5] => "lint" [_] => "program.built"
     end
 end
 
@@ -173,7 +173,7 @@ word pg-emitted
     end
 end
 
-#pg-limit [*, name-addr, name-n | rounds] -> (does not return)
+#pg-limit [*, name-addr, name-n | rounds] -> [*]
 # A phase's handlers go on changing the program.
 word pg-limit
     ct-tb-n @
@@ -188,7 +188,7 @@ word pg-limit
         end
         fail
     end
-end
+end noreturn
 
 #pg-publish [*, phase | payload] -> [*]
 # The phase's event.
@@ -411,7 +411,7 @@ word pg-rep-names
     end
 end
 
-#pg-body-limit [*] -> (does not return)
+#pg-body-limit [*] -> [*]
 # program.checked's handlers go on replacing bodies.
 word pg-body-limit
     ct-tb-n @
@@ -420,7 +420,7 @@ word pg-body-limit
         pg-rep-names
         s tb-take str-text 0 0 0 0 fail-at
     end
-end
+end noreturn
 
 #program-emitted [*] -> [*]
 # program.emitted {words, bytes, last}, once the code nothing reaches is
@@ -546,16 +546,16 @@ word pm-note-made
         let w in
             w if e w pm-note-word ret end
         end
-        gen-at @ if tok @ gen-at 24 + @ >= tok @ gen-at 32 + @ < and else 0 end if
-            gen-at @ in-cimp? if ret end
+        gen-at GenAt.at@ if tok @ gen-at GenAt.start@ >= tok @ gen-at GenAt.end@ < and else 0 end if
+            gen-at GenAt.at@ in-cimp? if ret end
             # (struct, cstruct or cunion: the word before the name)
-            gen-at @ 1 -
+            gen-at GenAt.at@ 1 -
             with q in
                 while q @ c@ c-space? do q q @ 1 - ! end
                 q @ 1 +
                 let qe in
                     while q @ 1 - c@ dup 0 != swap c-space? not and do q q @ 1 - ! end
-                    e q @ qe q @ - gen-at 8 + @ gen-at 16 + @ q @ col-of pm-note-add
+                    e q @ qe q @ - gen-at GenAt.file@ gen-at GenAt.line@ q @ col-of pm-note-add
                 end
             end
             ret
@@ -699,7 +699,10 @@ word pm-reached?
         nwords @ 1 max halloc
         let kept in
             kept reached nwords @ memmove
+            # (--no-dce keeps the others in the program: not reached all the same)
+            no-dce @ no-dce 0 !
             rch-raw pg-phase @ 3 < ! mark-reached rch-raw 0 !
+            no-dce swap !
             pm-rch @ reached nwords @ memmove
             reached kept nwords @ memmove
             kept hfree
@@ -871,6 +874,7 @@ word pm-imports
                         end
                         m "file" 1 g @ file-abs-path map-sput
                         m "line" 0 g 8 + @ map-sput
+                        m "column" 0 g 16 + @ map-sput
                         m "own?" 0 g @ own-file? 0 != map-sput
                         l 8 m list-push
                     end
@@ -910,17 +914,17 @@ word pm-put-const
     let m k kn v ok in m k kn ok if 0 v else 7 0 end map-sput end
 end
 
-#pm-field [* | field] -> [* | map]
+#pm-field [* | field:FieldRec] -> [* | map]
 # A struct's field {name offset size count type}, count 1 when it is no
 # array.
 word pm-field
     map-make
-    let f m in
-        m "name" 1 f @ f 8 + @ ct-str map-sput
-        m "offset" 0 f 16 + @ map-sput
+    let f:FieldRec m in
+        m "name" 1 f.name@ f.name_len@ ct-str map-sput
+        m "offset" 0 f.off@ map-sput
         m "size" 0 f sf-size map-sput
-        m "count" 0 f 40 + @ dup 0 < if drop 1 end map-sput
-        m "type" 1 f 56 + @ f 64 + @ ct-str map-sput
+        m "count" 0 f.count@ dup 0 < if drop 1 end map-sput
+        m "type" 1 f.type@ f.type_len@ ct-str map-sput
         m
     end
 end
@@ -929,14 +933,14 @@ end
 # A struct's map.
 word pm-struct-map
     sr-ent map-make list-make
-    let s m l in
-        m "name" 1 s @ s 8 + @ ct-str map-sput
-        s 32 + @ sr-form-name let fa fn in m "form" 1 fa fn ct-str map-sput end
-        m "size" 0 s 16 + @ map-sput
-        m "align" 0 s 24 + @ map-sput
-        m "file" s 64 + @ if 1 s 64 + @ file-abs-path else 7 0 end map-sput
-        m "line" 0 s 72 + @ map-sput
-        s 48 + @ for i in l 8 s 40 + @ i + sf-ent pm-field list-push end
+    let s:StructRec m l in
+        m "name" 1 s.name@ s.name_len@ ct-str map-sput
+        s.form@ sr-form-name let fa fn in m "form" 1 fa fn ct-str map-sput end
+        m "size" 0 s.bytes@ map-sput
+        m "align" 0 s.align@ map-sput
+        m "file" s.file@ if 1 s.file@ file-abs-path else 7 0 end map-sput
+        m "line" 0 s.line@ map-sput
+        s.count@ for i in l 8 s.first@ i + sf-ent pm-field list-push end
         m "fields" 2 l map-sput
         m
     end
@@ -1009,11 +1013,11 @@ end
 # The record is of one of enum.sl's variants.
 word pm-variant?
     sr-ent
-    let s in
-        s 32 + @ 3 != if 0 ret end
+    let s:StructRec in
+        s.form@ 3 != if 0 ret end
         ct-tb-n @
         let b in
-            "enum.type:" tb-append s @ s 8 + @ tb-append
+            "enum.type:" tb-append s.name@ s.name_len@ tb-append
             b tb-take str-text
         end
         let ka kn in pm-store ka kn pm-get 0 != end
@@ -1212,6 +1216,11 @@ global plg-files    # how many file records they read: the input's is after them
 global plg-arg      # the argument of the plugin whose plugin-init runs (0: none)
 global plg-tok      # NAME, looked for
 global plg-meta     # 1: a metaprogram is looked for, not a plugin
+global plg-lint     # 1: a lint is
+
+#plg-dir [*] -> [*, addr | n]
+# The directory, in an import's, of what is looked for.
+word plg-dir plg-meta @ if "meta/" elif plg-lint @ if "plugins/lint/" else "plugins/" end end
 
 #plg-add [*, addr | n] -> [*]
 # An option -p's value.
@@ -1301,7 +1310,7 @@ word plg-see
     ct-tb-n @
     let s in
         dup 0 == if drop drop "./" end tb-append
-        plg-meta @ if "/meta" else "/plugins" end tb-append
+        '/' tb-byte plg-dir 1 - tb-append
         s tb-cstr
     end
     let p in
@@ -1324,11 +1333,12 @@ word plg-see
     end
 end
 
-#plg-unfound [* | name] -> (does not return)
+#plg-unfound [* | name] -> [*]
 word plg-unfound
     ct-tb-n @
     let nm s in
-        plg-meta @ if "[error] --metaprogram: '" else "[plugin-not-found] plugin '" end tb-append nm str-text tb-append "' not found" tb-append
+        plg-meta @ if "[error] --metaprogram: '" elif plg-lint @ if "[plugin-not-found] -W: lint '" else "[plugin-not-found] plugin '" end tb-append
+        nm str-text tb-append "' not found" tb-append
         plg-best 0 ! plg-bestd nm @ 3 / 1 + 3 min 1 + ! plg-tok nm !
         nm str-text plg-is-path? not if
             &plg-see plg-dirs
@@ -1339,7 +1349,7 @@ word plg-unfound
         plg-meta @ if '\n' tb-byte 2 ct-tb s + ct-tb-n @ s - write-all 1 exit end
         s tb-take str-text fail
     end
-end
+end noreturn
 
 #plg-find [* | name] -> [* | path]
 # The plugin's file (plg-meta: the metaprogram's), an error when there is
@@ -1353,7 +1363,7 @@ word plg-find
         else
             ct-tb-n @
             let s in
-                plg-meta @ if "meta/" else "plugins/" end tb-append nm str-text tb-append ".sl" tb-append
+                plg-dir tb-append nm str-text tb-append ".sl" tb-append
                 s tb-take str-text tok-len swap ! tok swap !
             end
             &plg-try plg-dirs
@@ -1370,6 +1380,44 @@ word plg-text
     str-text "<plugins>" compile-text
 end
 
+#plg-read [*, path, addr | n] -> [*]
+# The plugin's file read as that name, and its plugin-init run.
+word plg-read
+    let path na nn in
+        # (read once, its plugin-init run for each -p)
+        plg-paths @ @ 3 / for
+            plg-paths @ @ 3 / r@ - 3 *
+            let i in
+                plg-paths @ i list-at 8 + @ str-text na nn s= if
+                    plg-paths @ i 2 + list-at 8 + @ str-text plg-real @ str-text s= not if
+                        ct-tb-n @
+                        let s in
+                            "[plugin-invalid] two plugins are named '" tb-append na nn tb-append "': " tb-append
+                            plg-paths @ i 1 + list-at 8 + @ str-text tb-append " and " tb-append path str-text tb-append
+                            s tb-take str-text fail
+                        end
+                    end
+                end
+            end
+        end
+        plg-paths @ 1 na nn ct-str list-push plg-paths @ 1 path list-push plg-paths @ 1 plg-real @ list-push
+        ct-tb-n @
+        let s in
+            "import \"" tb-append path str-text tb-append "\" as " tb-append na nn tb-append "\n" tb-append
+            s plg-text
+        end
+        ct-tb-n @
+        let s in
+            na nn tb-append ".plugin-init" tb-append
+            ct-tb s + ct-tb-n @ s - find-name if
+                ct-tb-n s !
+                "compile-time " tb-append na nn tb-append ".plugin-init\n" tb-append
+                s plg-text
+            else ct-tb-n s ! end
+        end
+    end
+end
+
 #plg-one [*, addr | n] -> [*]
 # The plugin NAME[=ARG] loaded.
 word plg-one
@@ -1381,56 +1429,23 @@ word plg-one
         end
         let m in
             m 0 == if "[plugin-invalid] -p: a plugin's name is expected (-p NAME[=ARG])" fail end
-            a m ct-str plg-find
-            let path in
-                a m plg-stem
-                let na nn in
-                    # (read once, its plugin-init run for each -p)
-                    plg-paths @ @ 3 / for
-                        plg-paths @ @ 3 / r@ - 3 *
-                        let i in
-                            plg-paths @ i list-at 8 + @ str-text na nn s= if
-                                plg-paths @ i 2 + list-at 8 + @ str-text plg-real @ str-text s= not if
-                                    ct-tb-n @
-                                    let s in
-                                        "[plugin-invalid] two plugins are named '" tb-append na nn tb-append "': " tb-append
-                                        plg-paths @ i 1 + list-at 8 + @ str-text tb-append " and " tb-append path str-text tb-append
-                                        s tb-take str-text fail
-                                    end
-                                end
-                            end
-                        end
-                    end
-                    plg-paths @ 1 na nn ct-str list-push plg-paths @ 1 path list-push plg-paths @ 1 plg-real @ list-push
-                    ct-tb-n @
-                    let s in
-                        "import \"" tb-append path str-text tb-append "\" as " tb-append na nn tb-append "\n" tb-append
-                        s plg-text
-                    end
-                    ct-tb-n @
-                    let s in
-                        na nn tb-append ".plugin-init" tb-append
-                        ct-tb s + ct-tb-n @ s - find-name if
-                            ct-tb-n s !
-                            "compile-time " tb-append na nn tb-append ".plugin-init\n" tb-append
-                            s plg-text
-                        else ct-tb-n s ! end
-                    end
-                end
-            end
+            a m ct-str plg-find a m plg-stem plg-read
         end
         plg-arg 0 !
     end
 end
 
 #plg-load [*] -> [*]
-# The plugins of the command line, in their order.
+# The plugins of the command line, in their order, then the lints asked for.
 word plg-load
     plg-paths list-make !
-    plg-list @ @ for
-        plg-list @ plg-list @ @ r@ - list-at 8 + @ str-text plg-one
-        dg-errs @ 0 > if dg-finish end
+    plg-list @ if
+        plg-list @ @ for
+            plg-list @ plg-list @ @ r@ - list-at 8 + @ str-text plg-one
+            dg-errs @ 0 > if dg-finish end
+        end
     end
+    lint-load
     plg-files nfiles @ !
     last-def 0 ! last-entry 0 !
 end
@@ -1904,6 +1919,8 @@ word bn-op
                 m "line" 0 o 24 + @ map-sput
                 m "column" 0 o 32 + @ map-sput
                 f if m "file" 1 f map-sput end
+                # (a number of a compile-time body is logged as text)
+                o @ 1 == if m "data" 0 o 8 + @ map-sput end
             end
             k 1 + k!
         end
@@ -1917,6 +1934,26 @@ word bn-ops
     let p q l in
         while p q < do l p bn-op p 48 + p! end
         l
+    end
+end
+
+#bn-const-ops [* | entry] -> [* | list]
+# The operation a const compiles to: its literal's, at its name.
+word bn-const-ops
+    let e in
+        map-make list-make
+        let m l in
+            e 40 + @ e 48 + @ text-value
+            let v int in
+                m "op" 1 int if "int" else "literal" end ct-str map-sput
+                m "data" int if 0 v else 1 e 40 + @ e 48 + @ ct-str end map-sput
+            end
+            m "line" 0 e lw-rec 32 + @ map-sput
+            m "column" 0 e lw-rec lw-col map-sput
+            e lw-rec 8 + @ let f in f if m "file" 1 f file-abs-path map-sput end end
+            l 8 m list-push
+            l
+        end
     end
 end
 
@@ -1944,8 +1981,12 @@ end
 word b-def-tree
     match
         [0] =>
-            "ct-def-ops" md-reader lw-rec
-            let r in r 40 + @ if 2 r 16 + @ r 24 + @ bn-ops else 7 0 end cpush end
+            "ct-def-ops" md-reader
+            let e in
+                # (a const's: its literal)
+                e 32 + @ 1 == if 2 e bn-const-ops cpush ret end
+                e lw-rec let r in r 40 + @ if 2 r 16 + @ r 24 + @ bn-ops else 7 0 end cpush end
+            end
         [1] => "ct-def-tree" md-reader bn-read dup if 2 swap else drop 7 0 end cpush
         [_] =>
             cpop "ct-def-replace" md-reader
@@ -1953,5 +1994,521 @@ word b-def-tree
                 "ct-def-replace" e md-word-check
                 e k v bn-replace
             end
+    end
+end
+
+# ---- Lints as plugins (-W NAME) ----------------------------------------------
+#
+# A lint l2s does not have itself is stdlib/plugins/lint/NAME.sl (or
+# plugins/lint/NAME.sl in an import directory), read before the input as a
+# plugin is, as `lint-NAME`, when -W asks for it: without -W nothing is
+# loaded.  Its plugin-init gives ct-lint-define a word that is run with the
+# program's own definitions once its code is made; ct-lint-warn tells what it
+# finds.  All warnings of the lints are told together, by their places.
+
+global lint-want    # the lints asked for (a list of names; 0: none)
+global lint-defs    # the words ct-lint-define was given, a lint's name before each (a list)
+global lint-held    # the warnings told while the lints run: records of 9 cells (a list; 0: none runs)
+global lint-now     # the lint running (its name)
+
+#lint-names [*] -> [*, addr | n]
+# The lints of -W all that are plugins.
+word lint-names "self-recursion unreachable idiom exit-code main-effect unused unused-import syscall-names stack-juggling else-if" end
+
+#lint-ask [*, addr | n] -> [*]
+# -W NAME: the lint is loaded.
+word lint-ask
+    let a n in
+        lint-want @ 0 == if lint-want list-make ! end
+        lint-want @ a n list-index-text 0 < if lint-want @ 1 a n ct-str list-push end
+    end
+end
+
+#lint-drop [*, addr | n] -> [*]
+# -W no-NAME.
+word lint-drop
+    lint-want @ 0 == if 2drop ret end
+    lint-want @ -rot list-index-text dup 0 >= if lint-want @ swap list-delete else drop end
+end
+
+#lint-ask-all [*] -> [*]
+word lint-ask-all
+    lint-names
+    let a n in
+        while n 0 > do
+            a n ' ' index_of_byte dup 0 < if drop n end
+            let k in
+                a k lint-ask
+                a k + 1 + a! n k - 1 - n!
+            end
+        end
+    end
+end
+
+#lint-load [*] -> [*]
+# The lints asked for, read.
+word lint-load
+    lint-want @ 0 == if ret end
+    lint-want @ @ for i in
+        lint-want @ i list-at 8 + @
+        let nm in
+            plg-lint 1 !
+            nm plg-find
+            plg-lint 0 !
+            let path in
+                ct-tb-n @ let s in "lint-" tb-append nm str-text tb-append s tb-take end
+                path swap str-text plg-read
+            end
+        end
+        dg-errs @ 0 > if dg-finish end
+    end
+end
+
+#b-lint-define [*] -> [*]
+# ct-lint-define [*, name | word] -> [*]: the word [* | defs] -> [*] is the
+# lint of that name.
+word b-lint-define
+    "ct-lint-define" cpop-string-for own-ct-name
+    "ct-lint-define" cpop-string-for
+    let w nm in
+        w str-text find-name 0 == if
+            ct-tb-n @
+            let s in
+                "[ct-argument-invalid] ct-lint-define: '" tb-append w str-text tb-append "' is not defined" tb-append
+                s tb-take str-text fail-tok
+            end
+        end
+        lint-defs @ 0 == if lint-defs list-make ! end
+        lint-defs @ 1 nm list-push lint-defs @ 1 w list-push
+    end
+end
+
+#lint-hold [*, name-addr, name-n, message-addr, message-n, file, line, column | length] -> [*]
+# lint-report's arguments kept, and whether it is an error, while the lints
+# run.
+word lint-hold
+    let na nn ma mn f l c n in
+        72 ct-alloc
+        let r in
+            r 64 + opt-werror @ !
+            r na ! r 8 + nn ! r 16 + ma ! r 24 + mn ! r 32 + f ! r 40 + l ! r 48 + c ! r 56 + n !
+            lint-held @ 0 r list-push
+        end
+    end
+end
+
+#lint-before? [*, a | b] -> [* | flag]
+# The place of the warning a is before b's: by file, as they were read,
+# line and column.
+word lint-before?
+    let a b in
+        a 32 + @ b 32 + @ != if a 32 + @ b 32 + @ < ret end
+        a 40 + @ b 40 + @ != if a 40 + @ b 40 + @ < ret end
+        a 48 + @ b 48 + @ <
+    end
+end
+
+#lint-tell [* | list] -> [*]
+# The warnings kept, told in the order of their places.
+word lint-tell
+    let l in
+        l @ for i in
+            l i list-at 8 + @ i
+            with r j in
+                while j @ 0 > if r @ l j @ 1 - list-at 8 + @ lint-before? else 0 end do
+                    l j @ list-at 8 + l j @ 1 - list-at 8 + @ !
+                    j j @ 1 - !
+                end
+                l j @ list-at 8 + r @ !
+            end
+        end
+        opt-werror @ l @ for i in
+            l i list-at 8 + @
+            let r in
+                opt-werror r 64 + @ !
+                r @ r 8 + @ r 16 + @ r 24 + @ r 32 + @ r 40 + @ r 48 + @ r 56 + @ lint-report
+            end
+        end
+        opt-werror swap !
+    end
+end
+
+#lint-program-defs [*] -> [* | list]
+# The definitions the lints look at: the ones of the program's own files
+# (not a plugin's), written there, their names' in the order those were
+# first defined.
+word lint-program-defs
+    list-make
+    let l in
+        nwords @ for i in
+            i 128 * dict +
+            let e in
+                e 96 + @ 0 == if e @ e 8 + @ find-name else 0 end
+                let s in
+                    s if s lint-own? else 0 end if s lw-rec 8 + @ pm-file-num plg-files @ >= else 0 end if
+                        l 11 s list-push
+                    end
+                end
+            end
+        end
+        l
+    end
+end
+
+#lint-plugins [*] -> [*]
+# The lints that are plugins, run.
+word lint-plugins
+    lint-defs @ 0 == if ret end
+    ct-limits-begin
+    lint-program-defs
+    let defs in
+        pg-phase 5 ! pm-drop
+        lint-defs @ @ 2 / for i in
+            lint-now lint-defs @ i 2 * list-at 8 + @ !
+            ct-sp @
+            let sp in
+                2 defs list-copy cpush
+                lint-defs @ i 2 * 1 + list-at 8 + @ str-text find-name ct-call
+                ct-sp @ sp != if
+                    ct-tb-n @
+                    let s in
+                        "[ct-argument-invalid] the lint '" tb-append lint-now @ str-text tb-append
+                        "': its word must take the definitions and leave nothing" tb-append
+                        s tb-take str-text fail
+                    end
+                end
+            end
+        end
+        lint-now 0 ! pg-phase 0 !
+    end
+    ct-limits-end
+end
+
+#lint-file [* | path] -> [* | file]
+# The file read of that path (a string; 0: none).
+word lint-file
+    let p in
+        nfiles @ for i in
+            i files entry
+            let f in f @ if f file-abs-path str-text p str-text s= if f ret end end end
+        end
+        0
+    end
+end
+
+#place-token [*, file, line | column] -> [*, addr | n]
+# The token at the place in the source (0 bytes: there is none).
+word place-token
+    let f ln c in
+        f file-abs-path str-text ln source-line not if ret end
+        c 1 -
+        let a n k in
+            # (a column counts characters)
+            while k 0 > n 0 > and do
+                a utf8-len n min a over + a! n swap - n!
+                k 1 - k!
+            end
+            a
+            n 0 == if 0 ret end
+            a c@ '"' == a c@ '\'' == or if
+                c@
+                let q in
+                    a 1
+                    let i in
+                        while i n < if a i + c@ q != else 0 end do a i + c@ '\\' == if 2 else 1 end i + i! end
+                        i 1 + n min
+                    end
+                end
+            else
+                drop 0
+                let i in
+                    while i n < if a i + c@ dup 33 < swap alias-sep? or not else 0 end do i 1 + i! end
+                    a i 1 max
+                end
+            end
+        end
+    end
+end
+
+#origin-place [*, origin, kind | path] -> [*, file, line, column | length]
+word origin-place
+    nip let m p in
+        p lint-file
+        m "start_line" pm-get m "start_column" pm-get m "length" pm-get
+        let f l c n in
+            f l c n if n elif f if f l c place-token cp-count else 1 end
+        end
+    end
+end
+
+#cpop-place [*, word-addr | word-n] -> [*, file, line, column | length]
+# A place popped: a token, a definition, or a map with file, line and
+# column (a node's, an operation's), and length if it is not that of the
+# token there.
+word cpop-place
+    cpop
+    let wa wn k v in
+        k 3 == if
+            v 16 + @ if v 16 + @ v 8 + @ v 24 + @ v 40 + @ ret end
+        elif k 11 == if
+            v lw-rec let r in r 8 + @ r 32 + @ r lw-col 4 ret end
+        elif k 8 == if
+            # (an origin, as ct-def-place gives)
+            v "start_line" map-lookup nip nip if v v "path" map-lookup drop origin-place ret end
+            v "file" map-lookup drop
+            let fk fp in
+                # (a node's: its token's)
+                fk 1 != if
+                    v "token" map-lookup drop swap 3 == if
+                        let t in t 16 + @ if t 16 + @ t 8 + @ t 24 + @ t 40 + @ ret end end
+                    else drop end
+                end
+                fk 1 == if fp lint-file else 0 end
+                let f in
+                    f v "line" map-lookup drop swap 0 == and and if
+                        v "line" map-lookup drop nip
+                        v "column" map-lookup drop swap 0 == if 1 max else drop 1 end
+                        let ln c in
+                            f ln c
+                            v "length" map-lookup drop swap 0 == if ret end drop
+                            f ln c place-token cp-count ret
+                        end
+                    end
+                end
+            end
+        end
+        ct-tb-n @
+        let s in
+            "[ct-argument-invalid] " tb-append wa wn tb-append
+            ": a place is a token, a definition, a node or an operation of a file of the program" tb-append
+            s tb-take str-text fail-tok
+        end
+    end
+end
+
+#b-lint-warn [*] -> [*]
+# ct-lint-warn [*, name, text | place] -> [*]: the warning `warning-NAME` at
+# the place.
+word b-lint-warn
+    "ct-lint-warn" cpop-place
+    "ct-lint-warn" cpop-string-for
+    "ct-lint-warn" cpop-string-for
+    let f ln c n m nm in
+        nm str-text m str-text f ln c n lint-report
+    end
+end
+
+#b-source-token [*] -> [*]
+# ct-source-token [* | place] -> [* | text]: the token there.
+word b-source-token
+    "ct-source-token" cpop-place drop place-token ct-str 1 swap cpush
+end
+
+#b-file-words [*] -> [*]
+# ct-file-words [* | path] -> [* | map]: how many times each name is a
+# token of the file: `&f` is f, `p:P` a P too, and a quotation's text is
+# read.
+word b-file-words
+    "ct-file-words" cpop-string-for
+    let p in
+        p lint-file
+        dup 0 == if
+            ct-tb-n @
+            let s in
+                "[ct-argument-invalid] ct-file-words: '" tb-append p str-text tb-append "' is no file of the program" tb-append
+                s tb-take str-text fail-tok
+            end
+        end
+        map-make
+        let f m in
+            pl-off @ pl-off 1 !
+            let po in f m file-words-read pl-off po ! end
+            8 m cpush
+        end
+    end
+end
+
+#file-words-read [*, file | map] -> [*]
+word file-words-read
+    lex-state tok-count @
+    with f m c e l d mf t n tl otc in
+        cur f @ 40 + @ ! src-end f @ 32 + @ ! lineno 1 ! mfloor mdepth @ !
+        528 ct-alloc dup 0 !
+        with qs in
+            begin
+                qs @ lint-token
+                tok-len @ 0 == if break end
+                tok @ tok-len @
+                let a k in
+                    a c@ dup '"' == over '\'' == or swap '`' == or not if
+                        a c@ '&' == k 1 > and if a 1 + a! k 1 - k! end
+                        m @ a k word-counted
+                        a 1 + k 1 - ':' index_of_byte
+                        let i in
+                            i 0 >= if i k 2 - < if m @ a i + 2 + k i - 2 - word-counted end end
+                        end
+                    end
+                end
+            again
+        end
+        c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave tok-count otc @ !
+    end
+end
+
+#word-counted [*, map, addr | n] -> [*]
+# The name's count in the map, one more.
+word word-counted
+    ct-free @
+    let m a n fr in
+        a n ct-str
+        let s in
+            m 1 s map-find
+            let i in
+                i 0 < if m 1 s 0 1 map-put
+                else
+                    m 8 + @ i list-at 8 + dup @ 1 + !
+                    ct-free fr !
+                end
+            end
+        end
+    end
+end
+
+# ---- ct-def-find-ops
+#
+# A pattern is a run of operations, separated by spaces, each a word called
+# or, after a %, what the operation is; | separates the ones it may be:
+# "%int exit", "dup|over drop".
+
+#op-named? [*, op, addr | n] -> [* | flag]
+# The operation (0: past the last) is what the pattern's name says.
+word op-named?
+    let o a n in
+        n 1 > if a c@ '%' == else 0 end if a 1 + n 1 - op-kind-is? else -1 end
+        dup 0 >= if o swap op-of? ret end drop
+        o if o @ 3 == else 0 end if o 8 + @ o 16 + @ a n s= else 0 end
+    end
+end
+
+#op-kind-is? [*, addr | n] -> [* | bits]
+# The kinds of operations (a bit each) of a %NAME; 1 << 20 any, 1 << 21 the
+# end, 1 << 22 what ends the word, 1 << 23 a call; -1: no such name.
+word op-kind-is?
+    match
+        ["int"] => 2 ["str"] => 4 ["literal"] => 0x10006 ["word"] => 0x800000 ["branch_zero"] => 16
+        ["jump"] => 32 ["label"] => 64 ["for_begin"] => 128 ["for_end"] => 256 ["ret"] => 512
+        ["match_select"] => 1024 ["match_leave"] => 2048 ["word_ptr"] => 4096 ["list_begin"] => 0x2000
+        ["list_end"] => 0x4000 ["for_drop"] => 0x8000
+        ["any"] => 0x100000 ["end"] => 0x200000 ["exit"] => 0x400200
+        [_] => -1
+    end
+end
+
+#op-of? [*, op | bits] -> [* | flag]
+word op-of?
+    let o b in
+        o 0 == if b 0x200000 band 0 != ret end
+        b 0x100000 band if 1 ret end
+        o @ 3 == if
+            b 0x800000 band if 1 ret end
+            b 0x400000 band if o 8 + @ o 16 + @ exit-word? ret end
+            0 ret
+        end
+        o @ 20 < if 1 o @ shl b band 0 != else 0 end
+    end
+end
+
+#op-one-of? [*, op, addr | n] -> [* | flag]
+# The operation is one of the pattern's names, separated by |.
+word op-one-of?
+    let o a n in
+        while n 0 > do
+            a n '|' index_of_byte dup 0 <= if drop n end
+            let k in
+                o a k op-named? if 1 ret end
+                a k + 1 + a! n k - 1 - n!
+            end
+        end
+        0
+    end
+end
+
+#ops-match? [*, op, end, addr | n] -> [* | count]
+# How many operations from the one on are the pattern's (0: they are not).
+word ops-match?
+    0
+    let o e a n c in
+        while n 0 > do
+            a n ' ' index_of_byte dup 0 < if drop n end
+            let k in
+                k 0 > if
+                    o e < if o else 0 end a k op-one-of? not if 0 ret end
+                    o e < if c 1 + c! end
+                    o 48 + o!
+                end
+                a k + 1 + a! n k - 1 - n!
+            end
+        end
+        c
+    end
+end
+
+#b-find-ops [*] -> [*]
+# ct-def-find-ops [*, h | pattern] -> [* | list]: where the body's
+# operations are the pattern's, each place a list of them (as
+# ct-def-ops gives them, with their index).
+word b-find-ops
+    "ct-def-find-ops" cpop-string-for str-text
+    "ct-def-find-ops" md-reader lw-rec
+    list-make
+    let a n r l in
+        r 40 + @ if
+            r 16 + @ r 24 + @
+            let p e in
+                while p e < do
+                    p e a n ops-match?
+                    let c in
+                        c if
+                            list-make
+                            let m in
+                                c for i in
+                                    m @
+                                    let k in
+                                        m p i 48 * + bn-op
+                                        m k list-at 8 + @ "index" 0 p r 16 + @ - 48 / i + map-sput
+                                    end
+                                end
+                                l 2 m list-push
+                            end
+                        end
+                    end
+                    p 48 + p!
+                end
+            end
+        end
+        2 l cpush
+    end
+end
+
+#b-made-by [*] -> [*]
+# ct-def-made-by [* | h] -> [* | map]: what made a definition that is not
+# written in a file, {name file line column named?} (named?: its name is
+# written in the program, an argument of the macro); else nil.
+word b-made-by
+    "ct-def-made-by" md-reader pm-makers
+    let e in
+        e def-made? not if 7 0 cpush ret end
+        e pm-made dup if pm-made-by else drop map-make end
+        let m in
+            m "named?" 0 e lint-named-by-hand? map-sput
+            8 m cpush
+        end
+    end
+end
+
+#b-lint [* | op] -> [*]
+word b-lint
+    match
+        [0] => b-lint-define [1] => b-lint-warn [2] => b-find-ops [3] => b-file-words [4] => b-source-token [_] => b-made-by
     end
 end

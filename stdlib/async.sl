@@ -703,7 +703,7 @@ end
 
 # ── Waiting for file descriptors ─────────────────────────────
 
-#await_fd [*, fd | events:int] -> [*]
+#await_fd [*, fd:Fd | events:int] -> [*]
 # Suspends the current task until poll() reports one of the events
 # (POLLIN, POLLOUT) on fd.
 word await_fd
@@ -714,11 +714,11 @@ word await_fd
     yield
 end
 
-#await_readable [* | fd] -> [*]
+#await_readable [* | fd:Fd] -> [*]
 # Suspends the current task until fd is readable (POLLIN).
 word await_readable POLLIN await_fd end
 
-#await_writable [* | fd] -> [*]
+#await_writable [* | fd:Fd] -> [*]
 # Suspends the current task until fd is writable (POLLOUT).
 word await_writable POLLOUT await_fd end
 
@@ -743,18 +743,18 @@ end
 
 # ── Non-blocking I/O for tasks ───────────────────────────────
 
-#set_nonblocking [* | fd] -> [* | result:int]
+#set_nonblocking [* | fd:Fd] -> [* | result:int]
 # Makes reads, writes and accepts on fd return -EAGAIN instead of blocking.
 word set_nonblocking
     dup F_GETFL 0 syscall.fcntl
     dup 0 < if nip else O_NONBLOCK bor F_SETFL swap syscall.fcntl end
 end
 
-#async_read [*, fd, buf:ptr | len:int] -> [* | n:int] || [* | neg_errno:int]
+#async_read [*, fd:Fd, buf:ptr | len:int] -> [* | n:int] || [* | neg_errno:int]
 # One read, waiting (and letting other tasks run) until data is there.
 # 0 at the end of the input.
 word async_read
-    while 1 do
+    begin
         2 pick 2 pick 2 pick syscall.read
         dup EAGAIN neg == if
             drop 2 pick await_readable
@@ -763,10 +763,10 @@ word async_read
         else
             nip nip nip break
         end
-    end
+    again
 end
 
-#async_write_all [*, fd, buf:ptr | len:int] -> [* | written:int] || [* | neg_errno:int]
+#async_write_all [*, fd:Fd, buf:ptr | len:int] -> [* | written:int] || [* | neg_errno:int]
 # Writes all len bytes, waiting while fd cannot take more; an error is
 # returned only when nothing was written.
 word async_write_all
@@ -788,11 +788,11 @@ word async_write_all
 end
 must-use
 
-#async_accept [* | fd] -> [* | client_fd:int] || [* | neg_errno:int]
+#async_accept [* | fd:Fd] -> [* | client_fd:Fd] || [* | neg_errno:int]
 # Waits for a connection on a non-blocking listening socket; the new socket
 # is non-blocking too.
 word async_accept
-    while 1 do
+    begin
         dup 0 0 O_NONBLOCK O_CLOEXEC bor syscall.accept4
         dup EAGAIN neg == if
             drop dup await_readable
@@ -801,6 +801,6 @@ word async_accept
         else
             nip break
         end
-    end
+    again
 end
 must-use

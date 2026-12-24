@@ -179,6 +179,8 @@
       l2s prog.sl -W redefine -W unused
       l2s prog.sl -W all --Werror
 
+    The lints, and how to write one: reference.md, "Lints".
+
   HOW DO I DUMP THE CONTROL-FLOW GRAPH?
 
     Use --dump-cfg to produce a Graphviz DOT file:

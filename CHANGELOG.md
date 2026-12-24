@@ -7,6 +7,11 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `--ct-time-limit` is 60 s by default (was 300) and counts the CPU time
+  of compile-time code only: the parse, time asleep or waiting, the
+  programs it starts and the parse of text it compiles do not count.  At
+  the limit the error is at the op running, with the compile-time words
+  running, as other compile-time errors.
 - A plain `ret` inside `for` loops drops their counters, as `?ret` does
   (it left them, so a word returning from a loop needed `rdrop ret`); in
   compile-time code too.  The stdlib's `rdrop ret` exits from loops are now

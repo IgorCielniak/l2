@@ -267,9 +267,11 @@ assembler (`ld` links a program that calls C functions, with libc and libm).
   `--leak-check`) and a compile with by-products a cached assembly cannot give
   (events, previews, reports, `--coverage`'s map, a C header) are not cached.
   `--force` rebuilds, `--no-cache` skips the cache.
-- l2c's budgets: `--ct-time-limit SECONDS` and `--ct-memory-limit MB` (300 s and
-  8192 MB by default) end a parse whose compile-time code takes longer or more,
-  with l2c's errors; `--max-expansions N` limits a compile's macro expansions.
+- Budgets: `--ct-time-limit SECONDS` (60 s by default) ends a compile whose
+  compile-time code takes more CPU time, at the word running, with its callers
+  (the programs it starts and the parse of text it compiles do not count);
+  `--ct-memory-limit MB` (8192 MB) one whose compile-time code takes more
+  memory; `--max-expansions N` limits a compile's macro expansions.
 - `--dump-cfg [PATH]` writes each word's control flow graph as l2c's
   (Graphviz DOT, `<temp-dir>/SOURCE.cfg.dot` by default); `--align` starts words
   and loop heads at 16-byte boundaries, as l2c's.

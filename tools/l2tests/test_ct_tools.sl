@@ -1,6 +1,7 @@
 # Compile-time code tools and limits, in the compiler under test
 # (support.sl's l2c-path): --ct-time-limit and --ct-memory-limit end a
-# runaway compile with a diagnostic; --ct-profile counts the words
+# runaway compile with a diagnostic (the time compile-time code's CPU
+# time); --ct-profile counts the words
 # compile-time code runs; --ct-break reports the stack and the calls;
 # compile-time I/O and the build cache (a file a compile-time C call opens
 # is an input of the build; the environment, the clock or an unknown C call
@@ -13,12 +14,21 @@
 import ./tools_support.sl
 
 test "--ct-time-limit"
-    "spin.sl" "import stdlib.sl\nword spin begin again end immediate compile-only\nword main spin 0 end\n"
+    "spin.sl" "import stdlib.sl\nword spin begin again end compile-only\nword outer spin end immediate compile-only\nword main outer 0 end\n"
     write-scratch 2drop
     "spin.sl --no-cache --no-artifact --ct-time-limit 1" comp
     rc 1 assert=
-    err "error[ct-time-limit]: parsing and compile-time code took longer than the --ct-time-limit (1 s)"
+    err "error[ct-time-limit]: compile-time code took longer than the --ct-time-limit (1 s of CPU time)"
     assert-contains
+    # (the word running and its callers)
+    err "compile-time stack: outer -> spin" assert-contains
+end
+
+test "--ct-time-limit counts CPU time, not time asleep"
+    "nap.sl" "import stdlib.sl\nimport time.sl\nword nap 1500 sleep_ms end compile-only\ncompile-time nap\nword main 0 end\n"
+    write-scratch 2drop
+    "nap.sl --no-cache --no-artifact --ct-time-limit 1" comp
+    rc 0 assert=
 end
 
 test "--ct-memory-limit"

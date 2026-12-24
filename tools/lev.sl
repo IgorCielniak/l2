@@ -558,6 +558,7 @@ global g_chk_pathn
 global g_chk_code               # ... its exit code
 global g_chk_w                  # ... the loop's watchers of its output and its end
 global g_chk_cw
+global g_chk_next               # ... the buffer to check after it (0: none)
 global g_changed_at             # when a text last changed (monotonic_ns)
 global g_hooks                  # the scripts' hooks (on): records of an event's name and a quotation
 global g_stk_timer              # the redraw after a pause, for the stack line of a big text
@@ -6025,6 +6026,7 @@ word buf-delete
     let b in
         b lsp-detach
         b g_asm_src @ == if 0 g_asm_src! end
+        b check-forget
         b buf-other
         let o in
             # (o is in the list before b leaves it)
@@ -10909,6 +10911,33 @@ word check-done
     g_chk_path @ g_chk_pathn @ str_free
     0 g_chk_pid! 0 g_chk_cw!
     g_headless @ not if draw g_scr @ tui_render end
+    check-next
+end
+
+#check-next [*] -> [*]
+# The buffer that waited for a check's end checked.
+word check-next
+    g_chk_next @ 0 g_chk_next! dup if check-buf else drop end
+end
+
+#check-forget [* | buf] -> [*]
+# The buffer goes: no check of it runs or waits.
+word check-forget
+    dup g_chk_next @ == if 0 g_chk_next! end
+    g_chk_buf @ == if g_chk_pid @ 0 != check-drop 0 g_chk_buf! if check-next end end
+end
+
+#check-drop [*] -> [*]
+# The check that runs ended, what it found not wanted.
+word check-drop
+    g_chk_pid @ 0 == if ret end
+    g_chk_pid @ SIGTERM kill ignore
+    g_chk_w @ if g_chk_w @ ev_cancel 0 g_chk_w! end
+    g_chk_cw @ if g_chk_cw @ ev_cancel 0 g_chk_cw! end
+    g_chk_pid @ wait_code ignore
+    g_chk_fd @ close ignore
+    g_chk_path @ g_chk_pathn @ 2dup unlink drop str_free
+    0 g_chk_pid!
 end
 
 #chk-read-all [* | fd] -> [*]
@@ -10925,51 +10954,62 @@ word chk-read-all
 end
 
 #check-start [*] -> [*]
-# The current buffer (an L2 file) checked: its text in a copy beside its
-# file (so its imports resolve as the file's), the compiler run on it in
-# the background with --check, its JSON diagnostics read as it writes
-# them.
-word check-start
-    g_chk_pid @ if ret end
-    cbuf l2-file? not if ret end
-    find-compiler
-    cbuf buf-abs
-    let pa pn in
-        64 strbuf_new ".lev-" strbuf_append getpid strbuf_append_int 45 strbuf_append_char
-        pa pn path_base_of strbuf_append strbuf_detach
-        2dup pa pn path_dir 2swap path_join 2swap str_free
-        let xa xn in
-            ctb tb_text
-            let ta tn in xa xn ta tn file_write ta tn str_free end
-            0 < if xa xn str_free pa pn str_free ret end
-            g_chk_path xa ! g_chk_pathn xn !
+# The current buffer checked.
+word check-start cbuf check-buf end
+
+#check-buf [* | buf] -> [*]
+# The buffer (an L2 file) checked: its text in a copy beside its file (so
+# its imports resolve as the file's), the compiler run on it in the
+# background with --check, its JSON diagnostics read as it writes them.
+# One runs at a time: that of an older text of the buffer is ended,
+# another buffer's is waited for.
+word check-buf
+    let b in
+        g_chk_pid @ if
+            g_chk_buf @ b != if b g_chk_next! ret end
+            g_chk_chg @ b buf-seq == if ret end
+            check-drop
         end
-        g_compiler @ g_compiler_n @ cmd_new g_chk_path @ g_chk_pathn @ cmd_arg "--check" cmd_arg
-        "--artifact" cmd_arg "obj" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg
-        pa pn path_dir cmd_cwd
-        open_pipe
-        let cmd r w in
-            g_headless @ not if r dup F_GETFL 0 syscall.fcntl O_NONBLOCK bor F_SETFL swap syscall.fcntl drop end
-            cmd -1 w w cmd_spawn_fds
-            w close ignore
-            cmd cmd_free
-            let pid in
-                pid 0 < if r close ignore g_chk_path @ g_chk_pathn @ unlink drop g_chk_path @ g_chk_pathn @ str_free
-                    pa pn str_free "cannot run " g_compiler @ g_compiler_n @ str_cat say-err-str ret end
-                g_chk_pid pid ! g_chk_fd r !
-                g_chk_out @ strbuf_reset drop
-                g_chk_buf cbuf ! g_chk_chg cbuf buf-seq !
-                g_headless @ if
-                    # (no loop: read to its end and waited for)
-                    r chk-read-all pid wait_code
-                    check-done
-                else
-                    g_chk_w g_loop @ r EPOLLIN q( drop g_chk_fd @ chk-read-all ) ev_on_fd !
-                    g_chk_cw g_loop @ pid &check-done quot ev_child !
+        b l2-file? not if ret end
+        find-compiler
+        b buf-abs
+        let pa pn in
+            64 strbuf_new ".lev-" strbuf_append getpid strbuf_append_int 45 strbuf_append_char
+            pa pn path_base_of strbuf_append strbuf_detach
+            2dup pa pn path_dir 2swap path_join 2swap str_free
+            let xa xn in
+                b Buf.tb@ tb_text
+                let ta tn in xa xn ta tn file_write ta tn str_free end
+                0 < if xa xn str_free pa pn str_free ret end
+                g_chk_path xa ! g_chk_pathn xn !
+            end
+            g_compiler @ g_compiler_n @ cmd_new g_chk_path @ g_chk_pathn @ cmd_arg "--check" cmd_arg
+            "--artifact" cmd_arg "obj" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg
+            pa pn path_dir cmd_cwd
+            open_pipe
+            let cmd r w in
+                g_headless @ not if r dup F_GETFL 0 syscall.fcntl O_NONBLOCK bor F_SETFL swap syscall.fcntl drop end
+                cmd -1 w w cmd_spawn_fds
+                w close ignore
+                cmd cmd_free
+                let pid in
+                    pid 0 < if r close ignore g_chk_path @ g_chk_pathn @ unlink drop g_chk_path @ g_chk_pathn @ str_free
+                        pa pn str_free "cannot run " g_compiler @ g_compiler_n @ str_cat say-err-str ret end
+                    g_chk_pid pid ! g_chk_fd r !
+                    g_chk_out @ strbuf_reset drop
+                    b g_chk_buf! b buf-seq g_chk_chg!
+                    g_headless @ if
+                        # (no loop: read to its end and waited for)
+                        r chk-read-all pid wait_code
+                        check-done
+                    else
+                        g_chk_w g_loop @ r EPOLLIN q( drop g_chk_fd @ chk-read-all ) ev_on_fd !
+                        g_chk_cw g_loop @ pid &check-done quot ev_child !
+                    end
                 end
             end
+            pa pn str_free
         end
-        pa pn str_free
     end
 end
 
@@ -20599,8 +20639,8 @@ The compiler checks the file (--check, on a copy of the text) after each
 compile-time code not run, just because it was opened) and at :check: a
 diagnostic's place is underlined, its line's number red for an error,
 yellow for a warning, and its message is shown under the windows when the
-cursor is on its line.  The checks run the tree's l2s; --compiler PATH
-names another.  With :set l2lsp the file goes to the L2 language server
+cursor is on its line.  A :w while the check of the text before runs ends
+that one.  The checks run the tree's l2s; --compiler PATH names another.  With :set l2lsp the file goes to the L2 language server
 (l2 lsp) as other languages' files go to theirs (:help lsp): its
 diagnostics, hover, definitions, hints and the rest then, not lev's own.
 
@@ -21461,6 +21501,6 @@ word main
     # (ended as asked: no recovery copy wanted)
     g_rec_keep @ not if rec-drop-all end
     # (a check still running: stopped, its copy of the file removed)
-    g_chk_pid @ if g_chk_pid @ SIGTERM kill ignore g_chk_path @ g_chk_pathn @ unlink drop end
+    check-drop
     0
 end

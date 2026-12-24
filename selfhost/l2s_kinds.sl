@@ -5,10 +5,12 @@
 #
 # A kind is an id into kd-tab, 64 bytes each: its name (address, length),
 # its form, its base (an id), its cells, a tuple's parts (addresses of ids,
-# a cell each), a struct's fields (see kd-flds), and the next kind of its hash chain (an id + 1).
+# a cell each), a struct's record (see l2s_structs.sl; an id + 1), and the next kind of its hash chain (an id + 1).
 # Forms: 0 any, 1 integer-like (int, flag, byte), 2 ptr, 3 float,
 # 4 distinct (its base's cells under a name of its own), 5 a pointer to
-# what it names (a struct), 6 a tuple, 7 an enum, 8 a set of bits.
+# what it names (a struct), 6 a tuple, 7 an enum (its parts 1: a C
+# header's, which an int fits and which fits an int), 8 a set of bits, 9
+# another name of its base.
 
 global kd-tab
 global kd-n
@@ -90,6 +92,18 @@ word kd-init
     end
 end
 
+#kd-real [* | id] -> [* | id']
+# The kind an other name stands for.
+word kd-real dup kd-form 9 == if kd-base end end
+
+#kd-alias [*, addr, n | id] -> [*]
+# Another name of a kind (none when the name is taken).
+word kd-alias
+    let a n id in
+        a n kd-find 0 < if a n 9 id 1 0 kd-put drop end
+    end
+end
+
 #kd-find [*, addr | n] -> [* | id]
 # The kind of that name (-1: none).
 word kd-find
@@ -99,7 +113,7 @@ word kd-find
         while dup do
             dup 1 - kd-ent
             let e in
-                e @ e 8 + @ a n s= if 1 - ret end
+                e @ e 8 + @ a n s= if 1 - kd-real ret end
                 drop e 56 + @
             end
         end
@@ -236,14 +250,14 @@ word kd-define
     end
 end
 
-#kd-struct [*, addr | n] -> [*]
+#kd-struct [*, addr, n | struct] -> [*]
 # A struct's, cstruct's or cunion's name, a pointer kind (a name that is
-# another kind's stays that one's).
+# another kind's stays that one's); struct: its record (an id + 1).
 word kd-struct
-    over over kd-find dup 0 < if drop 5 K-PTR 1 0 kd-define else nip nip end
-    # (its fields, read just before it)
-    dup kd-form 5 == if kd-ent 48 + kd-fldp @ ! else drop end
-    kd-fldp 0 !
+    let a n st in
+        a n kd-find dup 0 < if drop a n 5 K-PTR 1 0 kd-define end
+        dup kd-form 5 == if kd-ent 48 + st ! else drop end
+    end
 end
 
 #kd-taken [*, addr | n] -> [*, addr | n]
@@ -526,6 +540,7 @@ global kd-file          # the file whose comment is read (a files entry, 0: none
 word kd-emit
     kd-init
     kd-n @ for i in
+        i kd-form 9 == if continue end
         ct-tb-n @
         let s in
             i kd-name tb-append ' ' tb-byte
@@ -563,8 +578,9 @@ inline word KC-BITS 0x10000000 end
 
 # A signature: the inputs' count, the outputs', then 32 bytes a cell (the
 # inputs', then the outputs'): its kind, the input whose kind an output
-# without one has (a name on both sides; -1: none), its item in the effect
-# comment (address, length).
+# without one has (a name on both sides; -1: none; -2: an extern's), its
+# item in the effect comment or the C declaration (address, length).  An
+# extern of C's with `...` has bit 32 set in the inputs' count.
 
 global kf-tab           # by entry: 0 not made, 1 none, 2-99 an operator's rule, else its signature
 global kf-quiet         # an unknown kind is not told (it may be defined further on)
@@ -724,7 +740,7 @@ end
 #kf-make [* | entry] -> [* | sig]
 word kf-make
     let e in
-        e 32 + @ 7 == if 1 ret end
+        e 32 + @ 7 == if e kf-extern ret end
         e lw-rec 8 + @ own-file? not if
             e @ e 8 + @ kf-rule dup 1 != if ret end drop
         end
@@ -740,6 +756,7 @@ end
 # has a name on both sides.
 word kf-build
     let e in
+        e 32 + @ 7 == if e kf-extern ret end
         e fx-read
         fx-ok @ if fx-in @ 0 >= fx-out @ 0 >= and else 0 end not if 0 ret end
         kf-ino 0 !
@@ -761,46 +778,298 @@ word kf-build
     end
 end
 
-# ---- The fields of structs
+# ---- C functions
 
-global kd-flds          # 48 bytes a field: name (address, length), type (address, length), whether
-                        # it is a pointer to that type, the struct's next field (from 1, 0: none)
-global kd-fldn
-global kd-fldc
-global kd-fldp          # the last field of the struct being read
-
-#kd-field [*, addr, n, type, type_n | star] -> [*]
-# A field of the struct being read.
-word kd-field
-    let a n ta tn star in
-        kd-fldn @ kd-fldc @ == if
-            kd-fldc @ 2 * 256 max
-            let cap in
-                cap 48 * halloc
-                let t in
-                    kd-fldn @ if t kd-flds @ kd-fldn @ 48 * memmove end
-                    kd-flds t !
+#kf-extern [* | entry] -> [* | sig]
+# An extern's, read from its C declaration (1: it has none).
+word kf-extern
+    let e in
+        e 40 + @ e lw-rec @
+        let g p in
+            g 0 == if 1 ret end
+            g 24 + @ if 1 ret end
+            e extern-c? not if 1 ret end
+            g 8 + @ g @ 0 !=
+            let nin nout in
+                nin nout + 32 * 16 + halloc
+                let s in
+                    s nin g 16 + @ if 0x100000000 bor end ! s 8 + nout !
+                    while p c@ '(' != do p 1 + p! end
+                    nout if s nin kf-cell p kc-result 0 kf-ctype end
+                    nin for i in
+                        p 1 + p!
+                        p kc-param-end
+                        let q in
+                            s i kf-cell p q p - 1 kf-ctype
+                            q p!
+                        end
+                    end
+                    s
                 end
-                kd-fldc cap !
             end
         end
-        kd-fldn @ 48 * kd-flds @ +
-        let r in r a ! r 8 + n ! r 16 + ta ! r 24 + tn ! r 32 + star ! r 40 + kd-fldp @ ! end
-        kd-fldn kd-fldn @ 1 + !
-        kd-fldp kd-fldn @ !
     end
 end
 
-#kd-cfield [*, addr | n] -> [*]
-# A cfield of type struct NAME, NAME the token: a pointer to one when a
-# star follows, else its bytes.
-word kd-cfield
-    tok @ tok-len @ 2dup + 1 - c@ '*' ==
-    peek-token if c@ '*' == else drop 0 end
-    let a n ta tn s1 s2 in
-        a n ta s1 s2 or if tn else 0 end s2 kd-field
+#kc-result [* | open] -> [*, addr | n]
+# The result's type, before the function's name and its `(`.
+word kc-result
+    while dup 1 - c@ c-space? do 1 - end
+    while dup 1 - c@ c-word? over 1 - c@ dup '.' == swap ':' == or or do 1 - end
+    dup dup
+    let e p q in
+        begin
+            while q 1 - c@ dup c-space? swap '*' == or do q 1 - q! end
+            q
+            while dup 1 - c@ dup c-word? swap '.' == or do 1 - end
+            let w in
+                w q == if break end
+                w q w - "extern" s= if break end
+                w q! w p!
+            end
+        again
+        p e p -
     end
 end
+
+#kc-param-end [* | addr] -> [* | addr']
+# The `,` or `)` a parameter ends at.
+word kc-param-end
+    0
+    let q depth in
+        begin
+            q c@
+            let c in
+                c 0 == if break end
+                c '(' == if depth 1 + depth!
+                elif c ')' == if depth 0 == if break end depth 1 - depth!
+                elif c ',' == depth 0 == and if break end
+            end
+            q 1 + q!
+        again
+        q
+    end
+end
+
+#kf-ctype [*, cell, addr, n | param] -> [*]
+# A cell of the C type written there (with a parameter's name after it).
+word kf-ctype
+    0 0 0 0 0
+    let cell a n param stars w wn w2 wn2 in
+        a n fx-trim n! a!
+        cell 0 ! cell 8 + -2 ! cell 16 + a ! cell 24 + n !
+        0
+        let i in
+            while i n < do
+                a i + c@
+                let c in
+                    c '*' == c '[' == or c '(' == or if stars 1 + stars! end
+                    c c-word? not if i 1 + i! continue end
+                end
+                i
+                while dup n < if a over + c@ dup c-word? swap '.' == or else 0 end do 1 + end
+                let j in
+                    a i + j i - kc-qualifier? not if w w2! wn wn2! a i + w! j i - wn! end
+                    j i!
+                end
+            end
+        end
+        # (the last of several is the parameter's name)
+        param w2 0 != and if w2 w! wn2 wn! end
+        w 0 == if ret end
+        ce-namen @ if w wn ce-named wn! w! end
+        w wn stars kd-type-kind
+        let k in
+            k K-INT == if w wn kc-int-type? not if ret end end
+            cell k !
+        end
+    end
+end
+
+#kc-qualifier? [*, addr | n] -> [* | flag]
+# A word of a C type that says nothing of its kind.
+word kc-qualifier?
+    match
+        ["const"] => 1 ["volatile"] => 1 ["restrict"] => 1 ["register"] => 1
+        ["struct"] => 1 ["union"] => 1 ["enum"] => 1 ["extern"] => 1
+        [_] => 0
+    end
+end
+
+#kc-int-type? [*, addr | n] -> [* | flag]
+# The name of one of C's integer types (one that holds addresses too is
+# not told from them).
+word kc-int-type?
+    let a n in
+        a n
+        match
+            ["int"] => 1 ["long"] => 1 ["short"] => 1 ["char"] => 1 ["signed"] => 1 ["unsigned"] => 1
+            ["i8"] => 1 ["i16"] => 1 ["i32"] => 1 ["i64"] => 1 ["u16"] => 1 ["u32"] => 1 ["u64"] => 1
+            ["isize"] => 1 ["usize"] => 1
+            ["intptr_t"] => 0 ["uintptr_t"] => 0
+            [_] => n 2 > if a n + 2 - 2 "_t" s= else 0 end
+        end
+    end
+end
+
+# The consts made with a kind (a C enum's, or by compile-time code): by
+# entry, the kind (0: none).
+
+global kc-tab
+global kc-tabc
+
+#kc-set [*, entry | id] -> [*]
+word kc-set
+    swap dict - 128 /
+    let id i in
+        i kc-tabc @ >= if
+            i 1024 + kc-tabc @ 2 * max
+            let cap in
+                cap 8 * halloc
+                let m in
+                    m cap 8 * 0 fill-bytes
+                    kc-tabc @ if m kc-tab @ kc-tabc @ 8 * memmove kc-tab @ hfree end
+                    kc-tab m !
+                end
+                kc-tabc cap !
+            end
+        end
+        kc-tab @ i 8 * + id !
+    end
+end
+
+#kc-get [* | entry] -> [* | id]
+word kc-get dict - 128 / dup kc-tabc @ < if 8 * kc-tab @ + @ else drop 0 end end
+
+# ---- The enums of C headers
+
+global ce-int           # the type of a typedef of an enum in tdefs: this "int"
+global ce-keep          # such a typedef's name is kept (`enum NAME`)
+global ce-kind          # the kind of the enum whose values are read (0: none)
+global ce-from          # how many kinds there were before the cimport
+
+#ce-define [*, tag, tag_n, name | n] -> [*]
+# An enum of a header with its tag, its typedef's name, or both.
+word ce-define
+    let t tn a n in
+        ce-kind 0 !
+        n 0 == if t a! tn n! end
+        n 0 == if ret end
+        a n 7 K-INT 1 1 kd-define
+        let k in
+            k 0 < if ret end
+            ce-kind k !
+            tn if t tn k kd-alias end
+        end
+    end
+end
+
+# The other names of the headers' structs (a tag beside the typedef's name,
+# a second typedef): 32 bytes each, the name and the name it stands for
+# (map-set's entries).
+
+global ce-names
+global ce-namen
+global ce-namec
+
+#c-copy-n [*, addr | n] -> [*, addr' | n]
+word c-copy-n dup >r c-copy r> end
+
+#ce-other [*, addr, n, addr' | n'] -> [*]
+# The first name stands for the second.
+word ce-other
+    let a n b bn in
+        a n b bn s= n 0 == or if ret end
+        ce-names @ ce-namen a n map-get if ret end
+        ce-namen @ ce-namec @ == if
+            ce-namec @ 2 * 64 max
+            let cap in
+                cap 32 * halloc
+                let m in
+                    ce-namen @ if m ce-names @ ce-namen @ 32 * memmove ce-names @ hfree end
+                    ce-names m !
+                end
+                ce-namec cap !
+            end
+        end
+        ce-names @ ce-namen a n c-copy-n b bn c-copy-n map-set
+    end
+end
+
+#ce-tagless [*, addr | n] -> [*, addr' | n']
+# Without a `struct ` or `union ` before it (0 0: neither is).
+word ce-tagless
+    let a n in
+        n 7 > if a 7 "struct " s= if a 7 + n 7 - ret end end
+        n 6 > if a 6 "union " s= if a 6 + n 6 - ret end end
+        0 0
+    end
+end
+
+#ce-others [*] -> [*]
+# The cimport's (its maps of structs and typedefs).
+word ce-others
+    ncknown @ for i in
+        cknown i 32 * +
+        let e in e @ e 8 + @ ce-tagless dup if e 16 + @ e 24 + @ ce-other else 2drop end end
+    end
+    ntdefs @ for i in
+        tdefs i 32 * +
+        let e in
+            e 16 + @ e 24 + @ ce-tagless
+            let b bn in bn if e @ e 8 + @ b bn ce-other end end
+        end
+    end
+end
+
+#ce-named [*, addr | n] -> [*, addr' | n']
+# The name of a struct's kind for one of its other names.
+word ce-named
+    let a n in
+        8 for
+            a n kd-find-last-exact 0 >= if break end
+            ce-names @ ce-namen a n map-get
+            let e in e 0 == if break end e 16 + @ a! e 24 + @ n! end
+        end
+        a n
+    end
+end
+
+#ce-aliases [*] -> [*]
+# The names of the cimport's enums under its `as` name.
+word ce-aliases
+    kd-n @
+    let n in
+        while ce-from @ n < do
+            ce-from @ kd-real dup kd-loose? if
+                ct-tb-n @
+                let k s in
+                    alias @ alias-len @ tb-append '.' tb-byte ce-from @ kd-name tb-append
+                    ct-tb s + ct-tb-n @ s - k kd-alias
+                    ct-tb-n s !
+                end
+            else drop end
+            ce-from ce-from @ 1 + !
+        end
+    end
+end
+
+#ce-const [* | entry] -> [*]
+# A const of a cimport's declarations: its enum's kind.
+word ce-const
+    let e in
+        e 40 + @ dup cimp-a @ >= swap cimp-e @ < and not if ret end
+        e @ e 8 + @
+        let a n in
+            n
+            while dup 0 > if a over + 1 - c@ '.' != else 0 end do 1 - end
+            let d in cemitted ncemitted a d + n d - map-get end
+            dup if 16 + @ dup if e swap kc-set else drop end else drop end
+        end
+    end
+end
+
+# ---- The fields of structs
 
 #kd-type-kind [*, addr, n | star] -> [* | id]
 # The kind of a value of a field's or a C parameter's type (star: a
@@ -850,15 +1119,9 @@ word kf-field
                     a dot 1 - kd-find
                     let k in
                         k 0 < if 1 ret end
-                        k kd-ent 48 + @
-                        while dup do
-                            1 - 48 * kd-flds @ +
-                            let f in
-                                f @ f 8 + @ a dot + n dot - s= if f k op kf-field-sig ret end
-                                f 40 + @
-                            end
-                        end
-                        drop 1
+                        k kd-ent 48 + @ dup 0 == if drop 1 ret end
+                        1 - a dot + n dot - sr-field
+                        dup if k op kf-field-sig else drop 1 end
                     end
                 end
             end
@@ -873,7 +1136,7 @@ word kf-field-sig
         let s in
             s 0 kf-cell k ! s 0 kf-cell 8 + -1 ! s 0 kf-cell 16 + "p" drop ! s 0 kf-cell 24 + 1 !
             s 1 kf-cell 8 + -1 ! s 1 kf-cell 16 + f @ ! s 1 kf-cell 24 + f 8 + @ !
-            s 1 kf-cell op 3 == if K-PTR else f 16 + @ f 24 + @ f 32 + @ kd-type-kind end !
+            s 1 kf-cell op 3 == if K-PTR else f sf-kind end !
             op 2 == if s 2 ! s 8 + 0 ! else s 1 ! s 8 + 1 ! end
             s
         end
@@ -907,6 +1170,10 @@ end
 # What a kind of its own is made over in the end.
 word kc-root while dup kd-form 4 == do kd-base end end
 
+#kd-loose? [* | id] -> [* | flag]
+# An enum of a C header.
+word kd-loose? dup kd-form 7 == if kd-parts 0 != else drop 0 end end
+
 #kc-fits? [*, c | id] -> [* | flag]
 # A cell of kind c fits where one of the kind is asked (a kind of one cell).
 word kc-fits?
@@ -917,11 +1184,12 @@ word kc-fits?
             p 0 == k 0 == or k p == or if 1 ret end
             p kd-form
             match
-                [1] => k kd-form 1 ==
+                [1] => k kd-form 1 == k kd-loose? or
                 [2] => k kd-form 5 == c KC-ZERO band 0 != or
                 [3] => c KC-ZERO KC-BITS bor band 0 !=
                 [4] => c KC-LIT band 0 != p kc-root kd-form k kd-form == and
                 [5] => k K-PTR == c KC-ZERO band 0 != or
+                [7] => p kd-loose? k kd-form 1 == and
                 [8] => c KC-ZERO band 0 !=
                 [_] => 0
             end
@@ -1288,7 +1556,7 @@ end
 word kw-compare
     kc-one swap kc-one swap
     let o a b in
-        a kc-id b kc-id
+        a kc-id dup kd-loose? if drop K-INT end b kc-id dup kd-loose? if drop K-INT end
         let i j in
             i 0 == j 0 == or if
                 i K-FLOAT == j K-FLOAT == or if o 5 a b 0 kw-warn end
@@ -1389,6 +1657,7 @@ end
 # A call of a word with a signature, the depth before and after it.
 word kw-call
     let o s d nd in
+        s @ 32 shr if o s d nd kw-variadic ret end
         s @ s 8 + @
         let nin nout in
             nd d - nout nin - != nin 32 > or nout 32 > or if d nin - d nd kw-forget ret end
@@ -1419,6 +1688,23 @@ word kw-call
                 end
             end
             nout for i in d nin - i + i 8 * kw-out + @ kw! end
+        end
+    end
+end
+
+#kw-variadic [*, op, sig, d | nd] -> [*]
+# A call of a C function with `...`: the parameters it names, the first
+# ones, and its result.
+word kw-variadic
+    let o s d nd in
+        s @ 0xffffffff band s 8 + @
+        let nin nout in
+            nd nout -
+            let at in
+                at nin + d <= at kw-nin @ neg >= and if o s at nin kw-args end
+                at d nd kw-forget
+                nout if at s nin kf-cell @ kw! end
+            end
         end
     end
 end
@@ -1852,7 +2138,7 @@ end
 word kw-tb-item
     let c in
         c 16 + @ c 24 + @ tb-append
-        c @ kc-id 0 != if c kf-name nip c 24 + @ == if ':' tb-byte c @ kc-id kd-name tb-append end end
+        c @ kc-id 0 != c 8 + @ -2 != and if c kf-name nip c 24 + @ == if ':' tb-byte c @ kc-id kd-name tb-append end end
     end
 end
 
@@ -2400,13 +2686,13 @@ word ft-look
         e 112 + dup @ 0x800000000000 bor !
         e 32 + @ dup 1 == over 4 >= or swap 7 != and if ret end
         # (most words' effects name no kind)
-        e fx-read
+        e 32 + @ 7 == if fx-ok 0 ! else e fx-read end
         fx-ok @ fx-outa @ 0 != and if fx-outa @ fx-outn @ ':' index_of_byte 0 < if ret end end
         e ft-sig
         let s in
             s 1 == if ret end
             s 8 + @ for i in
-                s s @ i + kf-cell @ kc-id ft-float? if e 112 + dup @ 0x400000000000 bor ! ret end
+                s s @ 0xffffffff band i + kf-cell @ kc-id ft-float? if e 112 + dup @ 0x400000000000 bor ! ret end
             end
         end
     end
@@ -2677,6 +2963,11 @@ end
 # input of the same name.
 word ft-call
     let s in
+        s @ 32 shr if
+            ft-forget
+            s 8 + @ if s s @ 0xffffffff band kf-cell @ kc-id ft-float? ft-push end
+            ret
+        end
         s @ s 8 + @
         let nin nout in
             ft-sp @ nout + 1024 > if ft-forget end

@@ -1707,7 +1707,7 @@ word check-asm-require
 end
 
 #word-label [*, name | namen] -> [*, addr | len]
-# A word's assembly label (the compilers' sanitize_label).
+# A word's assembly label (the compiler's sanitize_label).
 word word-label
     let a n in
         n 8 + strbuf_new "w_" strbuf_append
@@ -1953,8 +1953,8 @@ end
 
 #flags-push [*, sl | c] -> [* | sl]
 # Adds --flags for the case: without an -O1, -O2 or -O3 for a
-# --fast-build case (it compiles without optimizations; the compilers
-# refuse both).
+# --fast-build case (it compiles without optimizations; the compiler
+# refuses both).
 word flags-push
     with sl c in
         c @ Case.cargs@ "--fast-build" strlist_index_of 0 >=

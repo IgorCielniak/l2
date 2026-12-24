@@ -2,7 +2,7 @@ extern eval_program 2 1
 
 import stdlib.sl
 
-# Each eval_program body is parsed and run by main.c's compiler.
+# Each eval_program body is compiled and run.
 word main
    # A quotation macro with parameters (the form stdlib uses).
    "import stdlib.sl macro add3 (a b c) `$a $b + $c +` emit ; word main add3 1 2 39 puti cr end" eval_program drop

@@ -4,7 +4,7 @@
 #
 #   selfhost/l2s tools/l2.sl -o build/l2     (./build.sh builds it; ./l2 runs it)
 #
-# The tree it belongs to (its stdlib, tools and compilers) is the
+# The tree it belongs to (its stdlib, tools and compiler) is the
 # directory the executable is in when that has a stdlib (an install's
 # SHARE), else the one above it (a checkout's build/).
 

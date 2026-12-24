@@ -19,7 +19,7 @@ word d1 dup d2 2 * end noinline
 word rec dup 0 == if drop 5 d1 else 1 - rec 1 + end end noinline
 word main 3 rec puti cr 0 end
 "
-# (rec 0 jumps to d1, a tail call, in every build of both compilers)
+# (rec 0 jumps to d1, a tail call, in every build)
 const DEEP_WORDS "leaf d3 d2 d1 rec rec rec main _start"
 
 # (-O3 keeps a, b in rbx and r14 across the calls: their values in d2's

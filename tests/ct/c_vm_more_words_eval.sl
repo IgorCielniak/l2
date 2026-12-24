@@ -2,8 +2,8 @@ extern eval_program 2 1
 
 import stdlib.sl
 
-# Each eval_program body runs its `main` in main.c's compile-time VM; the
-# results match the Python compile-time VM's for the same code.
+# Each eval_program body runs its `main`, whose compile-time words
+# (lists, maps, strings, definitions) give the results printed.
 word main
    "import stdlib.sl word main list-new 1 list-append \"a\" list-append list-new 2 list-append list-append dup list-new 2 list-append list-contains? puti cr \"a\" list-contains? puti cr end" eval_program drop
    "import stdlib.sl word main list-new 5 list-append 6 list-append 7 list-append dup 7 list-find puti cr puti cr 9 list-find puti cr puti cr end" eval_program drop

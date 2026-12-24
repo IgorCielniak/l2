@@ -1,7 +1,7 @@
 import stdlib.sl
 
 # Bounds checks: y < 0 one way, then y >= n (n a constant) the same way
-# (l2c -O3 makes them one unsigned test).  The edges: the least and the
+# (-O3 makes them one unsigned test).  The edges: the least and the
 # greatest cells, n itself, n of 0.
 
 #clip [* | y] -> [* | v]

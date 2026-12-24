@@ -1,7 +1,7 @@
 import stdlib.sl
 
-# A rewrite's tokens are at the parser's positions of those it matched,
-# as in l2c's list of the parser's tokens.
+# A rewrite's tokens are at the parser's positions of those it matched
+# in the list of its tokens.
 word setup
   list-new "a" list-append list-new "q" list-append "r" list-append ct-rewrite-add-grammar drop
 end compile-only

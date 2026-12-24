@@ -1,4 +1,4 @@
 {
-  "description": "Top-level code and loops in eval (the C compiler and VM)",
+  "description": "Top-level code and loops in eval",
   "use_l2": true
 }

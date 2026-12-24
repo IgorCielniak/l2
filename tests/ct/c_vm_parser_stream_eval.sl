@@ -2,7 +2,7 @@ extern eval_program 2 1
 
 import stdlib.sl
 
-# Each eval_program body is parsed and run by main.c's compile-time VM.  The
+# Each eval_program body is parsed and run at compile time.  The
 # immediate `probe` words run while the body is parsed and inject a literal
 # that `main` prints at run time.
 word main

@@ -379,7 +379,7 @@ word __lf_track
         # (static-assert CODE "message" end, at the top level: after a
         # condition in a definition it is a word)
         a n "static-assert" streq __lf_top dup 0 == swap 'P' == or and if 'e' __lf_push ret end
-        # (a begin's block closes with again: the compilers count no `end` for it)
+        # (a begin's block closes with again: the compiler counts no `end` for it)
         a n "begin" streq if 'b' __lf_push ret end
         a n __lf_opener? if 'e' __lf_push ret end
         a n "macro" streq if ';' __lf_push ret end

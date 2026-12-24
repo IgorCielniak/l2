@@ -1383,8 +1383,8 @@ end
 
 @timeout 300000
 test "an empty stack is an error"
-    # An empty-stack pop fails before anything is printed (the C VM used
-    # to pop nil, so `drop` passed).
+    # An empty-stack pop fails before anything is printed (`drop`
+    # too: it does not pop a nil).
     strlist_new "puti on empty" strlist_push "+ on empty" strlist_push "+ on one" strlist_push
     "drop on empty" strlist_push "dup on empty" strlist_push "valid" strlist_push
     strlist_new "" strlist_push "" strlist_push "" strlist_push "" strlist_push "" strlist_push "" strlist_push

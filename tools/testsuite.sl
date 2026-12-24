@@ -14,7 +14,7 @@
 # seed), the libraries, the tools and build/l2matrix up to date (--no-build
 # skips it), and the matrix runs: build/l2matrix.  The other options (-j
 # N, --only TEXT, --changed, --no-cache, --timeout S, --list, -v) are the matrix's, passed to it;
-# --target l2s is taken and changes nothing (l2c, retired, has no matrix).
+# --target l2s is taken and changes nothing.
 # The exit status is 0 when every suite passed, 1 when one did not, 2 for
 # a wrong option.
 
@@ -144,12 +144,11 @@ word usage
 end
 
 #set-target [*, addr | len] -> [*]
-# --target's value: l2s.  Exits 2 for another (l2c, retired, has no
-# matrix).
+# --target's value: l2s.  Exits 2 for another.
 word set-target
     let ta tn in
         ta tn "l2s" streq not if
-            "test: --target is l2s (l2c is retired: its matrix is gone)" eputs 2 exit
+            "test: --target is l2s, the only one" eputs 2 exit
         end
         strlist_new ta tn str_copy strlist_push t_targets!
     end

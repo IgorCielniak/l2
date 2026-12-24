@@ -65,7 +65,7 @@ import hma.sl
 
 # The innermost try's record (0: none) is the thread block's cell 16,
 # which async.sl keeps per task, as cell 24: the chain of the scopes with
-# defers left on a throw (the compilers link a scope with a defer and a call
+# defers left on a throw (the compiler links a scope with a defer and a call
 # that may throw: a frame of three cells, the scope before it, the code
 # running its defers and the mask of those that ran; the cell holds its
 # rbp).  The rest is in a block of its own
@@ -572,7 +572,7 @@ end
 immediate compile-only
 
 #__exc_register [*] -> [*]
-# Compile time: try opens a block that end closes (for the compilers'
+# Compile time: try opens a block that end closes (for the compiler's
 # scans ahead for an end).
 word __exc_register
     "try" ct-parser-register-block-opener

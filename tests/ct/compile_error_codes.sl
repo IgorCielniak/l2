@@ -1,7 +1,7 @@
 import stdlib/stdlib.sl
 
-# A compiler.error handler sees the error's code, category and phase (the
-# same in both compilers), defines the missing word and resumes.
+# A compiler.error handler sees the error's code, category and
+# phase, defines the missing word and resumes.
 word check_and_repair
     event-payload "diagnostic" map-get drop
     dup diagnostic-code "ct-word-unavailable" string-equal? static-assert

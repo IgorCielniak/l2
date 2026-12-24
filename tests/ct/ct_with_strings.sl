@@ -1,7 +1,7 @@
 import stdlib.sl
 
 # A `with` local in compile-time code keeps a string, a list or a token as
-# it is (a string read back from one was a number with l2c).
+# it is (not the number that is its address).
 
 word ct-with-strings
     "end" list-new ct-parser-current

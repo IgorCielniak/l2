@@ -1,7 +1,7 @@
 # The command-line tools of the compiler under test (support.sl's
 # compiler-path): --version, --ct-run-main, --emit-asm -o -, --annotate-asm,
 # --emit-ir, --emit-tokens, --align, -lPATH, the assembler or linker
-# failing or missing, --clean removing only the compilers' files, project
+# failing or missing, --clean removing only the compiler's files, project
 # settings in a flags pragma, -v 1 timing, builds of one name at once,
 # --watch, the REPL's :doc/:effect/:stack and multi-line input, and the
 # `l2` entry point (new, build, run, test, shebang scripts, how it picks
@@ -318,12 +318,12 @@ test "IR and tokens"
     "p.sl --emit-tokens" cli-out "1:1\timport\n1:8\tstdlib.sl\n2:1\tword\n" assert-starts-with
 end
 
-test "--clean removes only the compilers' files"
+test "--clean removes only the compiler's files"
     "b/sub" mkdir-scratch 2drop
     "b/x.o" "" write-scratch 2drop
     "b/x.asm" "" write-scratch 2drop
     "b/y.o" "" write-scratch 2drop
-    "b/l2c" "" write-scratch 2drop
+    "b/prog" "" write-scratch 2drop
     "--clean --temp-dir " "b" scratch-path str_cat cli
     code 0 assert=
     "b" scratch-path listdir
@@ -331,7 +331,7 @@ test "--clean removes only the compilers' files"
         dl dl_len 3 assert=
     end
     "b/y.o" scratch-path exists? assert-true
-    "b/l2c" scratch-path exists? assert-true
+    "b/prog" scratch-path exists? assert-true
     "b/x.o" scratch-path exists? assert-false
 end
 

@@ -2,7 +2,7 @@ extern eval_program 2 1
 
 import stdlib.sl
 
-# Each eval_program body is parsed and run by main.c's compile-time VM.
+# Each eval_program body is parsed and run at compile time.
 word main
    # The fixed backtick rule: x`\` tokenizes as x, `, and \` (one escaped
    # backtick token).  The probe checks all three lexemes and injects 3.
@@ -13,7 +13,7 @@ word main
    # add-token and add-token-chars are retired: each body fails, printing 0
    "import stdlib.sl word probe \"@\" add-token end immediate word main probe end" eval_program 0 == puti cr
    "import stdlib.sl word probe \"@\" add-token-chars end immediate word main probe end" eval_program 0 == puti cr
-   # a frontend header is a clear error in the C compiler: prints 0
+   # a frontend header is a clear error here: prints 0
    "frontend \"lang.sl\"\nimport stdlib.sl word main end" eval_program 0 == puti cr
    "c vm tokenizer ok" puts cr
    0

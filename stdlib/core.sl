@@ -26,23 +26,23 @@ inline :asm jmp {
 # scheduler and generator running, rand's state, the buffers int>str,
 # uint>str, utc_string and the file and float words fill, ...) is in a
 # block of the thread's own, TLS_SIZE bytes: `tls` gives it.  Until
-# threads.sl starts a thread there is one block, __tls_main (the compilers
-# reserve it, TLS_SIZE bytes, with the stacks), and `tls` is a
-# lea and a test; after it (l2_tls_on, a cell the compilers emit, set) the
+# threads.sl starts a thread there is one block, __tls_main (the compiler
+# reserves it, TLS_SIZE bytes, with the stacks), and `tls` is a
+# lea and a test; after it (l2_tls_on, a cell the compiler emits, set) the
 # GS segment's base is the running thread's header:
 #   [gs:0]  the header itself      [gs:8]  its block, 128 bytes after it
 #   [gs:16] its list literals' capture block (list_capture_sp's layout:
 #           the count, then 1024 cells)
 #   [gs:24] its data stack's top   [gs:32] its data stack's lowest cell
 #   [gs:40] the address of its C calls' record: two cells, the data and
-#           return stack a callback C calls on it runs from (the compilers
-#           write them around a C call where the program declares a
+#           return stack a callback C calls on it runs from (the compiler
+#           writes them around a C call where the program declares a
 #           callback, 0 after it)
 #   [gs:48] a record of its own (two cells), for [gs:40] to name
 #   [gs:64] the thread pointer ([fs:0], the C library's) of the threads
 #           it belongs to; 0 without a C library
 # (the main thread's: __tls_main, list_capture_sp, dstack_top, dstack,
-# the compilers' l2_c_stacks).  The TLS_HDR_ constants name the cells;
+# the compiler's l2_c_stacks).  The TLS_HDR_ constants name the cells;
 # code that starts threads of its own (not threads.sl's) gives each such
 # a header, its block after it, and sets GS to it (arch_prctl) before L2
 # code.  A callback C calls on a thread whose thread pointer is not its
@@ -1070,7 +1070,7 @@ pure
 pure
 
 # Unsigned arithmetic: the cells read as 0 .. 2^64-1 (-1 is the largest).
-# The compilers fold u< u> u<= u>= u/ u% umin umax on constants.
+# The compiler folds u< u> u<= u>= u/ u% umin umax on constants.
 
 #u< [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 < x2 as unsigned numbers, else 0.
@@ -1287,7 +1287,7 @@ compile-only
 #_dfr_link [* | code:ptr] -> [*]
 # A scope with defers (its frame rbp's, see above) put on the thread's
 # chain with the code that runs them on a throw ([* | frame] -> [*]).  (Returns twice for the
-# compilers' -O3: a word calling it keeps its frames in memory.  l2s writes
+# compiler's -O3: a word calling it keeps its frames in memory.  l2s writes
 # both out in a definition, where they are the log's ops.)
 :asm _dfr_link [* | code:ptr:rax] -> [*] {
     mov [rbp - 16], rax

@@ -1,6 +1,6 @@
 import stdlib.sl
 
-# Branches the branches above them settle (l2c -O3 drops them): the same
+# Branches the branches above them settle (-O3 drops them): the same
 # test again, the operands the other way round, and ranges of one value
 # against constants (signed, unsigned, at their edges).
 

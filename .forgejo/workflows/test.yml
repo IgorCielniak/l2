@@ -58,9 +58,8 @@ jobs:
     # l2s's compile time against the base commit (a pull request's base, or
     # the parent of a push: interleaved A/B runs, so machine noise affects
     # both sides alike), each checkout's l2s at its fixed point
-    # (tools/build_l2_lib.sh --rebuild: from the seed, or from l2c in a base
-    # older than it).  Also the instructions:u of l2s compiling the files
-    # (tools/perf_gate.sh): always printed, a failure only above +5%, and
+    # (tools/build_l2_lib.sh --rebuild: from the seed).  Also the
+    # instructions:u of l2s compiling the files (tools/perf_gate.sh): always printed, a failure only above +5%, and
     # only reported when the runner has no perf counters.
     runs-on: docker
     container:

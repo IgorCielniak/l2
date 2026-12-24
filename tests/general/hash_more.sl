@@ -25,7 +25,7 @@ word main
     # one million 'a's in 1000-byte pieces
     SHA512_CTX_SIZE alloc 1000 alloc 64 alloc
     let ctx buf dg in
-        buf 1000 97 memset drop
+        buf 1000 97 memset
         ctx sha512_init drop
         1000 for ctx buf 1000 sha512_update drop end
         ctx dg sha512_final

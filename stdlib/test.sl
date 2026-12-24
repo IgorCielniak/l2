@@ -910,6 +910,24 @@ __l2t_reserve
 }
 ;
 
+#__l2t_dtop [*] -> [* | r12]
+# The data stack pointer (before the push).
+:asm __l2t_dtop {
+    mov rax, r12
+    sub r12, 8
+    mov [r12], rax
+}
+;
+
+#__l2t_dtop! [* | r12] -> [*]
+# The data stack pointer set: the stack as it was where __l2t_dtop read it
+# (after a test that took more than it was given, below the stack's end,
+# where nothing may run: --check-dstack stops a word there).
+:asm __l2t_dtop! {
+    mov r12, [r12]
+}
+;
+
 #__l2t_call [* | fn] -> [* | stopped]
 # __l2t_protected, called through a pointer, so the compiler takes no
 # stack effect for granted around it.  Where the program runs at compile
@@ -1834,8 +1852,8 @@ end
 # quiet, the case leaves the counts of checks as they were.
 word __l2t_case_fails
     __l2t_pv!
-    depth __l2t_slot @ 8 + @ __l2t_slot @ 16 + @
-    let d0 p0 f0 in
+    depth __l2t_slot @ 8 + @ __l2t_slot @ 16 + @ __l2t_dtop 24 +
+    let d0 p0 f0 s0 in
         __l2t_push_vals
         __l2t_cur @ L2tCase.body@ __l2t_call if
             # (ended early: the case's values are still there)
@@ -1848,11 +1866,15 @@ word __l2t_case_fails
             depth d0 -
         end
         dup 0 < if
-            0 __l2t_quiet!
-            __l2t_casefail "the property's body took " __l2t_out dup neg __l2t_cells
-            " it was not given\n    input: " __l2t_out drop
-            __l2t_show_vals "\n" __l2t_out
-            abort-test
+            neg
+            with t in
+                s0 __l2t_dtop!
+                0 __l2t_quiet!
+                __l2t_casefail "the property's body took " __l2t_out t @ __l2t_cells
+                " it was not given\n    input: " __l2t_out
+                __l2t_show_vals "\n" __l2t_out
+                abort-test
+            end
         end
         dup 0 > if
             __l2t_casefail "the property's body left " __l2t_out dup __l2t_cells
@@ -2016,8 +2038,8 @@ end
 # slot at __l2t_slot.
 word __l2t_exec
     __l2t_cur!
-    depth __l2t_rtop
-    let d0 r0 in
+    depth __l2t_rtop __l2t_dtop 16 +
+    let d0 r0 s0 in
         __l2t_cur @ L2tCase.be@ dup if
             __l2t_call if __l2t_slot @ 1 ! ret end
         else drop end
@@ -2032,8 +2054,12 @@ word __l2t_exec
             end
             drop
             depth d0 < if
-                __l2t_casefail "the test took " __l2t_out depth neg d0 + __l2t_cells
-                " from the data stack that it was not given\n" __l2t_out
+                depth neg d0 +
+                with t in
+                    s0 __l2t_dtop!
+                    __l2t_casefail "the test took " __l2t_out t @ __l2t_cells
+                    " from the data stack that it was not given\n" __l2t_out
+                end
                 __l2t_slot @ 1 ! ret
             end
             depth d1 @ -

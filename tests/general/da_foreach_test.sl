@@ -19,7 +19,7 @@ word main
         4 da_new
         let e in
             0 e da_foreach drop 1 + end puti cr
-            e da_foreach i in drop 1 + end drop cr
+            0 e da_foreach i in drop 1 + end drop cr
             e da_free
         end
         # r@ of a for around the loop

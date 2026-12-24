@@ -21,7 +21,7 @@ word tri 0 swap for r@ + end end noinline
 #big [* | n] -> [* | s]
 word big 0 swap for r@ 1099511627776 * + end end noinline
 
-#steps [*, x | n] -> [* | s]
+#steps [* | n] -> [* | s]
 word steps 5 swap for 7 + end end noinline
 
 #by [*, x, k | n] -> [* | s]

@@ -771,7 +771,7 @@ word __ll_member_value
                             dup val! bits if 2 * else 1 + end next!
                         else
                             drop next val! bits if next 2 * else next 1 + end next!
-                            f f j __ll_next
+                            f j __ll_next
                             let j2 in
                                 f _ll_ftoks j 0 ll_tok d 4 ll_def == if
                                     j2 nt < if f j2 __ll_tok_text parse_int if 1 ret end drop end

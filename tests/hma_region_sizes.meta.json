@@ -1,0 +1,4 @@
+{
+  "description": "blocks that fill whole pages get a region big enough, and a region unlinks from the middle of the list",
+  "skip_flags": {"--check-memory": "its output is the heap's own layout (block sizes, regions, headers), which guard bytes and the quarantine change"}
+}

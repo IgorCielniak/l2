@@ -294,6 +294,27 @@ In `finish`, the queue stays on the stack below the loop. The loop keeps its
 own state elsewhere, so the body can use the caller's cells. Unlike a `dyn_arr`,
 the queue does not change its address when it grows.
 
+An array frees only its own cells. The records it points to are the program's, with their
+names and `users` arrays. `main` calls this word in a `defer`, right after it made the
+containers, so it runs on every way out:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/planner.sl)
+#free-tasks [*] -> [*]
+# Gives back the records with what they point to, the array and the map.
+word free-tasks
+  tasks @ da_foreach
+    let t in
+      t Task.name@ t Task.len@ str_free
+      t Task.users@ da_free
+      t Task.size free
+    end
+  end
+  tasks @ da_free
+  ids @ smap_free
+end
+```
+
 ## Run it
 
 ```bash
@@ -353,6 +374,7 @@ word main
   1 30 player da_push 2 50 player da_push 3 40 player da_push
   q( higher-score ) da_sort_by
   dup da_foreach dup Player.id@ puti ": " write_buf Player.score@ puti cr end
+  dup da_foreach Player.size free end         # the records, then the array
   da_free
   0
 end

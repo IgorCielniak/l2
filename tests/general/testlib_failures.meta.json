@@ -1,5 +1,6 @@
 {
   "description": "how the test runner of test.sl reports failed checks, crashes, exits, time limits, stack changes, unexpected passes and falsified properties, each test in its own process",
   "env": {"L2TEST_OPTS": "-q --no-timing -j 4 --seed 3"},
-  "expected_exit": 1
+  "expected_exit": 1,
+  "skip_flags": {"--check-memory": "a crashing test's output also has the crash handler's report", "--crash-handler": "a crashing test's output also has the crash handler's report", "--debug": "a crashing test's output also has the crash handler's report"}
 }

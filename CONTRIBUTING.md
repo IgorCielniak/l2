@@ -259,6 +259,7 @@ Mersenne Twister, so they make the programs the Python tests made) and
 | `test_selfhost` | `l2s_min.sl` and `l2s.sl` compile themselves to a fixed point; l2s's options, code, library and programs |
 | `test_seed` | the seed, as its executable and as its assembly through nasm and ld, builds `l2s.sl` to `selfhost/l2s` |
 | `test_l2fmt`, `test_editors`, `test_examples_run`, `test_tutorials` | `l2 fmt`, the editor support, the interactive examples, and the tutorials' examples the corpus only compiles |
+| `test_matrix` | `tools/matrix.sl`'s `--changed` (what is left out and when, in a repository of its own) and `tools/l2test.sl`'s failures and summary |
 | `test_migrate` | `build/l2migrate` (`tools/migrate.sl`) and its rule `elif` on fixtures, with `selfhost/l2s`'s reports |
 | `test_tui` | `libs/tui.sl` (keys, the screen, wrapping, the widgets) and `l2 docs` (its listing, its screens driven by `--keys`, a pseudo-terminal run) |
 
@@ -438,6 +439,14 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
 - `build/bench_runtime --flags=-O3 --vs-flags=-O2`: the run time
   of the programs `l2s -O3` builds against `-O2` (CI fails a program more than
   10% slower with `-O3`).
+- `build/bench_history record` and `build/bench_history trend`
+  (`make build/bench_history`, `tools/bench_history.sl`): one run of the compile
+  and benchmark CPU times appended to `tools/bench/speed_history.jsonl`, and the
+  drift over several runs, which the gates above do not see. Record a run after
+  each batch of changes and commit the line with it.
+- The nightly CI job (`.forgejo/workflows/nightly.yml`): `./bin/test`, the
+  fuzzers with a new seed (`tools/nightly_fuzz.sh [SEED]`) and the speed history
+  of the runner, kept on the branch `speed-history`.
 - `build/asm_same --old . --new ../rewritten` (`tools/asm_same.sl`, which
   `./build.sh` builds): that a mechanical rewrite of the sources, or a change
   to the compiler (`--old OLD_L2S --new selfhost/l2s`, on one tree's sources),

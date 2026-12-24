@@ -286,6 +286,25 @@ backtick quotation per parameter from the input that follows, and the Syntax it
 `emit`s takes the macro's place. `const NAME VALUE` is a macro of one token. See
 [Quotations and macros](#quotations-and-macros) and [tutorials/macros.md](tutorials/macros.md).
 
+### `embed NAME "path"`
+
+A top-level form that puts a file's bytes in the program: `NAME [*] -> [*, addr | len]`
+is their address and their number. They are in the read-only data (`.rodata`), with a NUL
+after them that `len` does not count, so `NAME drop` is a C string for a text file. The
+path is searched as an import's (the importing file's directory first), and `NAME` is a
+definition like any other: private in a `private` block, `P.NAME` under `import ... as P`.
+
+```
+embed USAGE "usage.txt"
+word usage USAGE write_buf end
+```
+
+The file is one of the program's sources: the build cache and `--watch` see it change. It
+is in the program only when the code names `NAME`, and `--emit-asm` shows it as an
+`incbin` of its path. In compile-time code `NAME` is one string, as a string literal is
+there. A file that is not found or cannot be read is an error at the path
+(`embed-unresolved`). A program's own word named `embed` takes the name.
+
 ### Stack effects: comments and `stack-effect`
 
 The comment `#NAME [*, a | b] -> [* | c]` above a definition documents and
@@ -686,9 +705,11 @@ end
 The record in the store has `form` `"variant"` and, for each case in `members`, its
 `fields`: maps of `name` and `kind` (`""` when it has none).
 
-The names of an enum, a bit set and a variant are the program's: a `private` block and
-an `import ... as P` do not rename them, so two files cannot each declare a type of
-one name.
+An enum, a bit set or a variant declared in a `private` block, or with a name that starts
+with `__`, is its file's own, so two files may each declare a type of one name, and
+`import shapes.sl as P` gives `P.Shape`, matched as `[P.Shape.circle r] =>`. For this, and
+for `import shapes.sl only Shape`, the declaration starts its line: at the line's first
+column, or in a `private` block no further in than the block's first definition.
 
 ### Labels, word pointers and returns
 
@@ -1284,6 +1305,70 @@ end
 0
 ```
 
+### `let`, `defer` and `arena-scope` written in L2
+
+`import scopes_builtin.sl` (imported by nothing else) makes the three forms words
+written with the compile-time API, as `control.sl` writes `if` and the loops. A
+program builds to the same code with the same messages either way
+(`tools/l2tests/test_scopes_builtin.sl` builds the corpus so). The compiler's own
+forms stay the default, and compile-time code always has the compiler's own `let`.
+
+A definition of one of the names after the import takes its place. It is an
+immediate word that opens a block with `ct-control-push` (its frame's `locals`,
+`scope` and `exits` fields, see `docs/compile_time_reference.txt`) or gives the
+scope tokens to run at its exits with `ct-scope-on-exit`; `scope-names` reads
+`let`'s names and `scope-body` a body to its `end`. This `defer` says when it runs:
+
+```l2
+import stdlib.sl
+import scopes_builtin.sl
+
+#defer [*] -> [*]
+# Compile time: scopes_builtin.sl's defer, saying on stdout that its body
+# runs, and the line it was written at.
+priority 1 word defer
+  ct-parser-current token-line int>string
+  "defer" scope-body
+  let line body in
+    "\"defer of line " line string-append " runs\" puts" string-append
+    "(defer)" ct-tokenizer-run body list-extend ct-scope-on-exit
+  end
+end
+immediate
+compile-only
+
+word half
+  let n in
+    defer "done with" puts n puti cr end
+    n 2 % if -1 ret end
+    n 2 /
+  end
+end
+
+word main
+  10 half puti cr
+  7 half puti cr
+  0
+end
+```
+
+```output
+defer of line 20 runs
+done with
+10
+5
+defer of line 20 runs
+done with
+7
+-1
+```
+
+(`priority 1` puts it before the module's `defer`; without it the compiler warns
+that the word is redefined.) A word of another name can call `ct-scope-on-exit`
+too, in a block opened with `exits` set or where the scope's text has a `defer`:
+the compiler looks ahead for that word to know whether a throw must run the scope's
+exits, and elsewhere the call is an error.
+
 ## Quotations and macros
 
 A backtick quotation, `` `1 2 +` ``, is a compile-time value (Syntax) holding the
@@ -1834,6 +1919,17 @@ a new mapping and frees the old one. When no memory can be had `alloc`, `realloc
 if one is set, retry once, then print `out of memory: N bytes in WORD` to stderr and
 exit with status 1; `try_alloc`, `try_halloc` and `try_hrealloc` return the failure
 instead (-errno, -12, 0). `--leak-check` reports what was not freed.
+`--check-memory` builds a program whose `halloc`, `salloc`, `blk_alloc` and
+`arena_alloc` blocks have guard bytes on both sides and whose freed blocks are
+poisoned (`0xfd`) and kept from reuse a while: an overrun, an underrun, a write
+after a free, a double free or a free of what is no block is reported on stderr
+at the free or at exit, with the words that allocated and freed the block, and the
+program exits 1. In a program that calls C functions, C's `malloc`, `calloc`,
+`realloc` and `free` are checked the same way, the libraries' own calls too.
+`--check-memory=full` also checks each `@`, `!`, `c@`, `c!` and
+`+!` (the program is built as `-O0`). Both turn on `--crash-handler`; for a library
+they do nothing, and without them the code is unchanged. See
+[the debugging tutorial](tutorials/debugging.md#overruns-double-frees-and-use-after-free).
 
 `[ a b c ]` runs the code between the brackets and captures the cells it leaves
 into a new mapping laid out as the count followed by the cells; it pushes the
@@ -2185,7 +2281,7 @@ effect comment.
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](tutorials/build.md)) |
 | `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
 | `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); see [tutorials/data_and_strings.md](tutorials/data_and_strings.md#code-as-a-value-quotations) |
-| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
+| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
-| `lambda.sl`, `meta.sl`, `ct_store.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
+| `lambda.sl`, `meta.sl`, `ct_store.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |

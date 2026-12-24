@@ -352,6 +352,10 @@ inline :asm lk-ehv { lea rax, [rel l2s_elf_vars + 624]
     sub r12, 8
     mov [r12], rax
 } ;
+inline :asm lk-nsecs { lea rax, [rel l2s_elf_vars + 632]
+    sub r12, 8
+    mov [r12], rax
+} ;
 
 # The relocation being linked (lk-rc's block): its object, its section,
 # its symbol (rc.g its global, -1 for a local one), type, offset, addend,
@@ -1369,7 +1373,11 @@ word lk-lib
             a @ 1 + n @ 1 -
             with fa fn in
                 fa @ fn @ lk-find
-                dup 0 == if drop msg-error "cannot find -l:" msg fa @ fn @ msg msg-out ret end
+                dup 0 == if
+                    drop
+                    lk-cc? if "cannot find -l:" fa @ fn @ lk-unsupported-s ret end
+                    msg-error "cannot find -l:" msg fa @ fn @ msg msg-out ret
+                end
                 fa @ fn @ depth @ lk-input
             end
             ret
@@ -1415,7 +1423,8 @@ end
 # The symbol the link defines by that name (1 _GLOBAL_OFFSET_TABLE_, 2
 # _DYNAMIC, 3 __dso_handle, 4 the ELF header, 5 6 .init_array's start and
 # end, 7 8 .fini_array's, 9 the end of .bss, 10 of .data, 11 .bss's
-# start, 12 the end of .text, 13 the TLS segment's start); 0: none.
+# start, 12 the end of .text, 13 the TLS segment's start; from 16 on
+# lk-sec-sym's); 0: none.
 word lk-linker-sym
     with a n in
         a @ n @ "_GLOBAL_OFFSET_TABLE_" streq if 1 ret end
@@ -1436,6 +1445,70 @@ word lk-linker-sym
     end
 end
 
+#lk-sec-named? [*, oi, k, addr | n] -> [* | flag]
+# The object's section is loaded and has the name.
+word lk-sec-named?
+    with oi k a n in
+        oi @ lk-obj k @ lk-dropped? if 0 ret end
+        oi @ lk-obj k @ lk-shdr
+        with sh in
+            sh @ 8 + @ 2 band 0 == if 0 ret end
+            oi @ lk-obj sh @ lk-sec-name a @ n @ streq
+        end
+    end
+end
+
+#lk-has-sec? [*, addr | n] -> [* | flag]
+# An object has a loaded section of the name.
+word lk-has-sec?
+    with a n in
+        0
+        with oi in
+            while oi @ lk-objs @ vec-n < do
+                1
+                with k in
+                    while k @ oi @ lk-obj 32 + @ < do
+                        oi @ k @ a @ n @ lk-sec-named? if 1 ret end
+                        k k @ 1 + !
+                    end
+                end
+                oi oi @ 1 + !
+            end
+        end
+        0
+    end
+end
+
+#lk-sec-sym [*, addr | n] -> [* | code]
+# __start_NAME's and __stop_NAME's code (lk-ldef-addr's), the start and the
+# end of the objects' sections of the name NAME, kept together (lk-nsecs,
+# 40 bytes each: the name, the output section + 1, the start and the end
+# in it); 0: another symbol, or no such section.
+word lk-sec-sym
+    with a n in
+        a @ n @ "__start_" lk-starts? if 8 0
+        elif a @ n @ "__stop_" lk-starts? if 7 1
+        else 0 ret end
+        with p stop in
+            a @ p @ + n @ p @ -
+            with na nn in
+                nn @ 0 == if 0 ret end
+                na @ c@ '.' == if 0 ret end
+                0
+                with i in
+                    while i @ lk-nsecs @ vec-n < do
+                        lk-nsecs @ i @ vec-at dup @ swap 8 + @ na @ nn @ streq if i @ 2 * stop @ + 16 + ret end
+                        i i @ 1 + !
+                    end
+                    na @ nn @ lk-has-sec? not if 0 ret end
+                    lk-nsecs @ vec-add lk-nsecs @ swap vec-at dup na @ ! 8 + nn @ !
+                    i @ 2 * stop @ + 16 +
+                end
+            end
+        end
+    end
+end
+
 #lk-bind-syms [*] -> [*]
 # Each global symbol still undefined taken from the first shared library
 # that defines it, or the link's own; one that nothing defines and is
@@ -1447,6 +1520,10 @@ word lk-bind-syms
         while g @ lk-syms @ vec-n < do
             g @ lk-g
             with gs in
+                gs @ 16 + @ 0 == if
+                    gs @ @ gs @ 8 + @ lk-sec-sym
+                    dup if gs @ 16 + 4 ! gs @ 40 + swap ! else drop end
+                end
                 gs @ 16 + @ 0 == if
                     lk-sodefs @ gs @ @ gs @ 8 + @ smap_get rot drop
                     if
@@ -2119,6 +2196,9 @@ word lk-sec-os
                 ty @ 4 == ty @ 2 == or ty @ 17 == or if -1 ret end
                 fl @ 0x400 band if ty @ 8 == if LK_TBSS else LK_TDATA end ret end
                 ty @ 16 == if "a .preinit_array" lk-unsupported -1 ret end
+                a @ n @ ".ctors" lk-starts? a @ n @ ".dtors" lk-starts? or sh @ 32 + @ 0 != and if
+                    "a .ctors or .dtors section" lk-unsupported -1 ret
+                end
                 ty @ 8 == if LK_BSS ret end
                 ty @ 14 == a @ n @ ".init_array" lk-starts? or if LK_INIT ret end
                 ty @ 15 == a @ n @ ".fini_array" lk-starts? or if LK_FINI ret end
@@ -2136,16 +2216,110 @@ word lk-sec-os
     end
 end
 
+#lk-init-prio [*, oi | k] -> [* | prio]
+# The priority of the object's section when it is one of .init_array.N or
+# .fini_array.N (65536: N is not a number), -1 when it is another.
+word lk-init-prio
+    swap lk-obj swap
+    2dup lk-dropped? if 2drop -1 ret end
+    over swap lk-shdr lk-sec-name
+    with a n in
+        a @ n @ ".init_array." lk-starts? a @ n @ ".fini_array." lk-starts? or not if -1 ret end
+        0 12
+        with v i in
+            n @ 12 == if 65536 ret end
+            while i @ n @ < do
+                a @ i @ + c@ dup '0' < swap '9' > or v @ 65535 > or if 65536 ret end
+                v v @ 10 * a @ i @ + c@ + '0' - !
+                i i @ 1 + !
+            end
+            v @
+        end
+    end
+end
+
+#lk-map-inits [*] -> [*]
+# The sections with constructors and destructors of a priority placed, the
+# lowest first (those of one in the inputs' order), before the others.
+word lk-map-inits
+    -1
+    with last in
+        begin
+            1000000 0
+            with next oi in
+                while oi @ lk-objs @ vec-n < do
+                    1
+                    with k in
+                        while k @ oi @ lk-obj 32 + @ < do
+                            oi @ k @ lk-init-prio
+                            with pr in
+                                pr @ 0 >= if
+                                    pr @ last @ == if oi @ k @ 2dup lk-sec-os lk-place end
+                                    pr @ last @ > if next dup @ pr @ min ! end
+                                end
+                            end
+                            k k @ 1 + !
+                        end
+                    end
+                    oi oi @ 1 + !
+                end
+                next @ 1000000 == if ret end
+                last next @ !
+            end
+        again
+    end
+end
+
+#lk-map-named [*] -> [*]
+# The sections whose start or end a symbol names (lk-sec-sym) placed, each
+# name's together.
+word lk-map-named
+    0
+    with i in
+        while i @ lk-nsecs @ vec-n < do
+            lk-nsecs @ i @ vec-at 0
+            with r oi in
+                while oi @ lk-objs @ vec-n < do
+                    1
+                    with k in
+                        while k @ oi @ lk-obj 32 + @ < do
+                            oi @ k @ r @ @ r @ 8 + @ lk-sec-named? if
+                                oi @ k @ lk-sec-os
+                                with os in
+                                    lk-bad? if ret end
+                                    oi @ k @ os @ lk-place
+                                    r @ 16 + @ 0 == if
+                                        r @ 16 + os @ 1 + !
+                                        r @ 24 + oi @ lk-obj 72 + @ k @ 16 * + 8 + @ !
+                                    end
+                                    r @ 16 + @ os @ 1 + != if
+                                        "sections of one name (__start_NAME) of different kinds, " r @ @ r @ 8 + @ lk-unsupported-s ret
+                                    end
+                                    r @ 32 + os @ lk-os 40 + @ !
+                                end
+                            end
+                            k k @ 1 + !
+                        end
+                    end
+                    oi oi @ 1 + !
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
 #lk-map-secs [*] -> [*]
 # Each object's sections given their place in the output sections.
 word lk-map-secs
+    lk-map-inits lk-map-named
     0
     with oi in
         while oi @ lk-objs @ vec-n < do
             1
             with k in
                 while k @ oi @ lk-obj 32 + @ < do
-                    oi @ lk-obj k @ lk-dropped? not if
+                    oi @ lk-obj 72 + @ k @ 16 * + @ 0 == if
                         oi @ k @ lk-sec-os
                         dup 0 >= if oi @ k @ rot lk-place else drop end
                     end
@@ -2790,6 +2964,10 @@ end
 # The address of a symbol the link defines (lk-linker-sym's code).
 word lk-ldef-addr
     with c in
+        c @ 16 >= if
+            lk-nsecs @ c @ 16 - 2 / vec-at
+            dup 16 + @ 1 - lk-os 48 + @ swap c @ 1 band 8 * 24 + + @ + ret
+        end
         c @ 1 == if LK_GOTPLT lk-os 40 + @ if LK_GOTPLT else LK_GOT end lk-os 48 + @ ret end
         c @ 2 == if LK_DYNAMIC lk-os 48 + @ ret end
         c @ 3 == c @ 4 == or if lk-base @ ret end
@@ -2857,7 +3035,8 @@ word lk-g-shndx
                 # moves)
                 gs @ 40 + @
                 with c in
-                    c @ 9 == c @ 11 == or if LK_BSS elif c @ 10 == if LK_DATA else -1 end
+                    c @ 16 >= if lk-nsecs @ c @ 16 - 2 / vec-at 16 + @ 1 -
+                    elif c @ 9 == c @ 11 == or if LK_BSS elif c @ 10 == if LK_DATA else -1 end
                     dup 0 < if drop 0xfff1 ret end
                     lk-os 72 + @ dup 0 == if drop LK_TEXT lk-os 72 + @ end
                 end
@@ -4174,7 +4353,7 @@ word lk-init
     128 vec-new lk-objs swap ! 128 vec-new lk-sos swap ! 192 vec-new lk-syms swap !
     64 vec-new lk-ars swap ! 16 vec-new lk-ldirs swap ! 16 vec-new lk-maps swap !
     24 vec-new lk-gotv swap ! 24 vec-new lk-rela swap ! 16 vec-new lk-dsyms swap !
-    24 vec-new lk-ehv swap !
+    24 vec-new lk-ehv swap ! 40 vec-new lk-nsecs swap !
     1 vec-new lk-msg swap ! 1 vec-new lk-dynstr swap ! 24 vec-new lk-symtab swap !
     1 vec-new lk-strtab swap ! 1 vec-new lk-shstr swap !
     1024 smap_new_borrowed lk-smap swap ! 4096 smap_new_borrowed lk-sodefs swap !
@@ -4220,7 +4399,7 @@ word lk-done
     end
     lk-keep @ vec-drop lk-objs @ vec-drop lk-sos @ vec-drop lk-syms @ vec-drop
     lk-ars @ vec-drop lk-ldirs @ vec-drop lk-maps @ vec-drop lk-gotv @ vec-drop
-    lk-rela @ vec-drop lk-dsyms @ vec-drop lk-ehv @ vec-drop lk-msg @ vec-drop lk-dynstr @ vec-drop
+    lk-rela @ vec-drop lk-dsyms @ vec-drop lk-ehv @ vec-drop lk-nsecs @ vec-drop lk-msg @ vec-drop lk-dynstr @ vec-drop
     lk-symtab @ vec-drop lk-strtab @ vec-drop lk-shstr @ vec-drop lk-osec @ vec-drop lk-vers @ vec-drop
     lk-smap @ smap_free lk-sodefs @ smap_free lk-soundefs @ smap_free lk-groups @ smap_free
     lk-rc @ hfree

@@ -1,0 +1,5 @@
+memcheck: double free: a block of 40 bytes from halloc freed again
+  allocated by halloc in main
+  freed by hfree in main
+  freed again by hfree in main
+memcheck: 1 error

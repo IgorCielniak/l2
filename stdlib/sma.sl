@@ -1,6 +1,9 @@
 import stdlib.sl
 import gvars.sl
 import debug.sl
+ifdef __L2_CHECK_MEMORY
+import memcheck.sl
+endif
 
 # sma - small/slow/shit memory allocator
 
@@ -115,12 +118,14 @@ end
 #__salloc_locked [* | size] -> [* | ptr]
 word __salloc_locked __sma_lock _tls_lock __salloc __sma_lock _tls_unlock end noinline
 
+ifndef __L2_CHECK_MEMORY
 # (a test and a jump: the locked call a word of its own, so that a
 # caller's code holds no copy of it)
 #salloc [* | size] -> [* | ptr]
 word salloc
     _threads_on? if __salloc_locked else __salloc end
 end noinline
+endif
 
 #__salloc [* | size] -> [* | ptr]
 # salloc without the lock.
@@ -143,10 +148,12 @@ end
 #__sfree_locked [* | ptr] -> [*]
 word __sfree_locked __sma_lock _tls_lock __sfree __sma_lock _tls_unlock end noinline
 
+ifndef __L2_CHECK_MEMORY
 #sfree [* | ptr] -> [*]
 word sfree
     _threads_on? if __sfree_locked else __sfree end
 end noinline
+endif
 
 #__sfree [* | ptr] -> [*]
 # sfree without the lock.
@@ -172,11 +179,13 @@ word __sfree
     end
 end
 
+ifndef __L2_CHECK_MEMORY
 # 0 when ptr is not a block of ours.
 #srealloc [*, ptr | new_size] -> [* | new_ptr]
 word srealloc
     _threads_on? if __srealloc_locked else __srealloc end
 end noinline
+endif
 
 #__srealloc_locked [*, ptr | new_size] -> [* | new_ptr]
 word __srealloc_locked __sma_lock _tls_lock __srealloc __sma_lock _tls_unlock end noinline
@@ -198,6 +207,36 @@ word __srealloc
         end
     end
 end
+
+ifdef __L2_CHECK_MEMORY
+# (--check-memory: the blocks are memcheck.sl's, their raw blocks these;
+# at compile time, where memcheck.sl is off, they are the plain ones)
+
+#_mc_sma_get [* | rawsize] -> [* | raw]
+word _mc_sma_get _threads_on? if __salloc_locked else __salloc end end
+
+#_mc_sma_put [*, raw | rawsize] -> [*]
+word _mc_sma_put drop _threads_on? if __sfree_locked else __sfree end end
+
+#salloc [* | size] -> [* | ptr]
+word salloc
+    _mc_on? not if _mc_sma_get ret end
+    dup 2 &_mc_sma_get &_mc_sma_put "salloc" _mc_alloc
+    dup 0 == if drop "salloc" _oom_die 0 ret end
+    nip
+end noinline
+
+#sfree [* | ptr] -> [*]
+word sfree _mc_on? not if 0 _mc_sma_put ret end 2 "sfree" _mc_free drop end noinline
+
+# 0 when ptr is not a block of ours.
+#srealloc [*, ptr | new_size] -> [* | new_ptr]
+word srealloc
+    _mc_on? not if _threads_on? if __srealloc_locked else __srealloc end ret end
+    over 0 == if 2drop 0 ret end
+    2 &_mc_sma_get &_mc_sma_put "srealloc" _mc_realloc drop
+end noinline
+endif
 
 #salloc_dump [*] -> [*]
 word salloc_dump

@@ -545,6 +545,34 @@ word __ll_simple
     end
 end
 
+#__ll_embed? [*, file | i] -> [* | flag]
+# Whether token i is the `embed` of `embed NAME "path"` (a program's own
+# word may have the name).
+word __ll_embed?
+    let f i in
+        f i __ll_tok_kind LK_WORD == if f i __ll_tok_text "embed" streq else 0 end not if 0 ret end
+        f i __ll_next
+        let j in
+            j f _ll_ftoks ll_ntoks >= if 0 ret end
+            f j __ll_tok_kind LK_WORD != if 0 ret end
+            f j __ll_next
+            dup f _ll_ftoks ll_ntoks < if f swap __ll_tok_kind LK_STRING == else drop 0 end
+        end
+    end
+end
+
+#__ll_embed [*, prefix, prefix_len, file | i] -> [*]
+# The word an `embed` at token i makes.
+word __ll_embed
+    let pa pn f i in
+        f i __ll_next
+        let j in
+            pa pn f j __ll_tok_text __ll_name LD_CONST f f _ll_ftoks j 0 ll_tok
+            f _ll_ftoks i 0 ll_tok "[*] -> [*, addr | len]" __ll_add_def
+        end
+    end
+end
+
 #__ll_ident? [*, addr | len] -> [* | flag]
 # Whether the text is a name as enum.sl's forms take it (letters, digits
 # and _, not a digit first).
@@ -743,7 +771,7 @@ word __ll_member_value
                             dup val! bits if 2 * else 1 + end next!
                         else
                             drop next val! bits if next 2 * else next 1 + end next!
-                            f f j __ll_next
+                            f j __ll_next
                             let j2 in
                                 f _ll_ftoks j 0 ll_tok d 4 ll_def == if
                                     j2 nt < if f j2 __ll_tok_text parse_int if 1 ret end drop end
@@ -775,6 +803,7 @@ word __ll_scan
                         ta tn ":asm" streq if pa pn f i LD_ASM __ll_simple end
                         ta tn "macro" streq if pa pn f i LD_MACRO __ll_simple end
                         ta tn "const" streq if pa pn f i LD_CONST __ll_simple end
+                        f i __ll_embed? if pa pn f i __ll_embed end
                         ta tn "global" streq ta tn "sized_global" streq or if pa pn f i LD_GLOBAL __ll_simple end
                         ta tn "extern" streq if pa pn f i __ll_extern end
                         ta tn "callback" streq if pa pn f i __ll_callback end
@@ -1130,7 +1159,7 @@ word __ll_toplevel?
         f i __ll_tok_text
         let a n in
             a n "word" streq a n "inline" streq or a n ":asm" streq or a n "macro" streq or
-            a n "const" streq or a n "global" streq or a n "sized_global" streq or
+            a n "const" streq or a n "embed" streq or a n "global" streq or a n "sized_global" streq or
             a n "extern" streq or a n "callback" streq or a n "struct" streq or
             a n "cstruct" streq or a n "cunion" streq or a n "import" streq or
             a n "cimport" streq or a n "compile-time" streq or a n "priority" streq or
@@ -1481,7 +1510,7 @@ global ls_seq           # the temporary copies' count
 #__ls_keywords [*] -> [* | sl]
 # The keywords (a new string list).
 word __ls_keywords
-    "word end inline :asm macro const extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope in ret exit static-assert global sized_global"
+    "word end inline :asm macro const embed extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope in ret exit static-assert global sized_global"
     split_ws
 end
 
@@ -2013,6 +2042,7 @@ word ls_completion
             "defer" "defer\n    $0\nend" __ls_snippet
             "arena-scope" "arena-scope\n    $0\nend" __ls_snippet
             "static-assert" "static-assert $1 \"${2:message}\" end$0" __ls_snippet
+            "embed" "embed ${1:NAME} \"${2:path}\"$0" __ls_snippet
             "match" "match\n    $0\nend" __ls_snippet
             "enum" "enum ${1:Name} $0 end" __ls_snippet
             "bits" "bits ${1:Name} $0 end" __ls_snippet
@@ -3141,7 +3171,7 @@ word __ls_mark_locals
                         blk @ locs @ strlist_len da_push blk swap !
                         a @ n @ "word" streq a @ n @ "struct" streq or a @ n @ "cstruct" streq or a @ n @ "cunion" streq or def swap !
                         i i @ 1 + !
-                    elif "const global sized_global :asm field cfield extern callback import" a @ n @ __ls_word_in? if
+                    elif "const global sized_global :asm field cfield extern callback import embed" a @ n @ __ls_word_in? if
                         def 1 ! i i @ 1 + !
                     else
                         def @ if

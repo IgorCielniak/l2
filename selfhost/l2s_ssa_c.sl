@@ -6396,7 +6396,9 @@ word ir_gvn_block
             # (a pure word's call: the value of its word and arguments; its
             # results, of the call and their index)
             v @ ci32@ 37 == if v @ 40 + repl @ v @ 40 + @ ir_resolve ! end
-            v @ ci32@ 37 == if b @ 8 + @ v @ 40 + @ 120 * + ir_pure_call? else v @ ir_pure_call? end not if
+            v @ ci32@ 37 == if b @ 8 + @ v @ 40 + @ 120 * + ir_pure_call? else v @ ir_pure_call? end
+            dup if drop "ir_gvn_pure" drop ir_pass_off not end
+            not if
                 v @ ci32@ ir_pure not if v @ ci32@ ir_reads_memory not else 0 end if
                     i dup @ 1 + ! continue
                 end
@@ -15675,6 +15677,7 @@ word ir_emit_switch
     with L bi b blk reg n cap keys cur lo hi miss go kk kh in
         b L @ @ !
         blk b @ 32 + @ bi @ 352 * + !
+        "ir_jump_tables" drop ir_pass_off if 0 ret end
         L @ blk @ -1 ir_jt_test not if 2drop drop 0 ret end
         kh swap ! reg swap ! kk swap !
         cap 64 ! keys cap @ 24 * c-xmalloc !

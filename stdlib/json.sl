@@ -1296,7 +1296,7 @@ end
 # and frees its value: 1, or 0 when there is none.
 word json_remove
     2 pick -rot __json_find
-    dup 0 == if ret end
+    dup 0 == if drop 0 ret end
     let o it in
         o @ 256 band 0 == if it @ hfree end
         it 16 + @ json_free

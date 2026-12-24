@@ -23866,7 +23866,7 @@ word print-version
                         st2 @ 0 == on @ 0 > and if "-dirty" tb-append end
                     end
                 else
-                    # (an install: the commit make install wrote beside it)
+                    # (an install: the commit ./build.sh install wrote beside it)
                     cs-free @ "cat '" cs-str da @ dn @ cs-str "/COMMIT' 2>/dev/null" cs-str 0 cs-byte
                     sh-out
                     with ca cn st3 in
@@ -23966,29 +23966,41 @@ end
 # The file to import or cimport (the token): path-addr path-len fd (fd
 # < 0 when it cannot be opened); looked for next to the importing file,
 # then as the path says, in stdlib/, in the -I directories, and next to
-# l2s and in its stdlib/; never the importing file itself (an import of
-# io.sl in a file io.sl means another, further along, as in l2c).
+# l2s and in its stdlib/; never the importing file itself: an import of
+# io.sl in a file io.sl means a library's, further along, so the working
+# directory and the one of l2s, where another project's file of that name
+# may be (build.sl), come last for it.
 word find-import
     # (in source a program.parsed handler added: next to the input)
     file @ dup pg-added if drop input-file end
-    dup @ swap dup @ swap 8 + @ dir-length open-at not-self
-    dup 0 >= if dup shadow-check end
-    dup 0 < if
-        drop drop drop "" open-at not-self
-    end
-    dup 0 < if
-        drop drop drop "stdlib/" open-at not-self
-    end
-    nincs @ 2 - for
-        dup 0 < if
-            drop drop drop
-            nincs @ r@ - incs entry dup @ swap 8 + @ open-at not-self
+    dup @ swap dup @ swap 8 + @ dir-length open-at
+    dup 0 >= swap not-self
+    swap over 0 < and
+    let self in
+        dup 0 >= if dup shadow-check end
+        dup 0 < self not and if
+            drop drop drop "" open-at not-self
         end
-    end
-    2 for
         dup 0 < if
-            drop drop drop
-            2 r@ - incs entry dup @ swap 8 + @ open-at not-self
+            drop drop drop "stdlib/" open-at not-self
+        end
+        nincs @ 2 - for i in
+            dup 0 < if
+                drop drop drop
+                i 2 + incs entry dup @ swap 8 + @ open-at not-self
+            end
+        end
+        dup 0 < self not and if
+            drop drop drop 0 incs entry dup @ swap 8 + @ open-at not-self
+        end
+        dup 0 < if
+            drop drop drop 1 incs entry dup @ swap 8 + @ open-at not-self
+        end
+        dup 0 < self and if
+            drop drop drop "" open-at not-self
+        end
+        dup 0 < self and if
+            drop drop drop 0 incs entry dup @ swap 8 + @ open-at not-self
         end
     end
 end
@@ -81406,6 +81418,9 @@ end
 # --run: the program built run with the arguments after --, its
 # exit status.
 word run-built
+    # (a build found in the cache comes here with the timer still running,
+    # which would end the script)
+    ct-limits-end
     opt-build @ if build-run-script ret end
     ct-tb-n @
     with s in

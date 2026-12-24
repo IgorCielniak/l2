@@ -6333,6 +6333,10 @@ word lint-struct?
         e dict > if e 128 - lw-rec 56 + @ e lw-rec 56 + @ == else 0 end if 1 ret end
         e @ e 8 + @ 4 -
         let a n in
+            # (a word made when it was used)
+            a n + 4 "size" s= if a n 1 - sr-find else -1 end
+            dup 0 < if drop 1 ret end
+            sr-used? if 1 ret end
             0
             nfiles @ for
                 nfiles @ r@ - files entry
@@ -6543,7 +6547,7 @@ word macro-refs-of
                         k @ 7 >= if a @ 7 "__with_" s= else 0 end or
                         k @ 13 > if a @ 13 "__loop_index_" s= else 0 end or
                         a @ k @ ct-builtin-id 0 != or a @ c@ '`' == or
-                        not if a @ k @ find-name 0 == else 0 end if
+                        not if a @ k @ find-name 0 == if a @ k @ sw-read 0 == else 0 end else 0 end if
                             ct-tb-n @
                             with s in
                                 "'" tb-append e @ @ e @ 8 + @ tb-append "' refers to unknown word '" tb-append
@@ -9973,9 +9977,16 @@ word op-unsupported-ref
     nrefs nrefs @ 1 + !
 end
 
+# The token as a word used before its definition, which may throw (see
+# dfr-throws?).
+word add-ref
+    add-ref-plain
+    cur-def @ if cur-def @ 112 + dup @ 0x80000000000 bor ! end
+end
+
 # The token as a word used before its definition.
 # (its place where its text came from, as l2c's token keeps its origin)
-word add-ref
+word add-ref-plain
     tok-place nrefs @ refs entry
     with l c f e in
         e @ tok @ !
@@ -9988,8 +9999,6 @@ word add-ref
     end
     nrefs nrefs @ 1 + !
     tok @ tok-len @ call-add
-    # (a word not yet defined may throw: see dfr-throws?)
-    cur-def @ if cur-def @ 112 + dup @ 0x80000000000 bor ! end
 end
 
 #op-call-mark [* | i] -> [*]
@@ -10086,25 +10095,6 @@ word osa
             else
                 res @
             end
-        end
-    end
-end
-
-#field-addr-help [*, addr | n] -> [*]
-# NAME@ or NAME! of a struct's field that has neither (its width not 1, 2,
-# 4 or 8 bytes: NAME.addr is defined): a help naming NAME.addr.
-word field-addr-help
-    with a n in
-        n @ 2 < if ret end
-        a @ n @ + 1 - c@ dup '@' == swap '!' == or not if ret end
-        ct-tb-n @
-        with s in
-            a @ n @ 1 - tb-append ".addr" tb-append
-            ct-tb s @ + ct-tb-n @ s @ - find-name 0 == if ct-tb-n s @ ! ret end
-            ct-tb-n s @ !
-            "the field '" tb-append a @ n @ 1 - tb-append "' has no @ or ! (its width is not 1, 2, 4 or 8 bytes): '" tb-append
-            a @ n @ 1 - tb-append ".addr' is its address" tb-append
-            s @ tb-take str-text help+
         end
     end
 end
@@ -12752,7 +12742,7 @@ word dfr-unknown-call?
     parse-number? nip if 0 ret end
     "in" tok= "do" tok= or "else" tok= or "=>" tok= or "when" tok= or "|" tok= or "_" tok= or
     "catch" tok= or "finally" tok= or "(" tok= or ")" tok= or "{" tok= or "}" tok= or if 0 ret end
-    dfr-base dfr-name? not
+    dfr-base dfr-name? if 0 else tok @ tok-len @ sw-read 0 == end
 end
 
 #dfr-scan-names [*] -> [*]
@@ -15411,7 +15401,8 @@ word compile-token
         end
     end
     3 tok @ tok-len @ lg-op
-    add-ref
+    # (a struct's word, made at the input's end)
+    tok @ tok-len @ sw-read if ft-struct add-ref-plain else add-ref end
     tok @ tok-len @ li-bare
     rc-st? if 7 tok @ tok-len @ rc-name rc-put ret end
     "    call " type tok @ tok-len @ put-name nl
@@ -19674,43 +19665,20 @@ word field-width
     1
 end
 
-#field-width-error [*, struct-addr | struct-n] -> [*]
-# The token is no field width: the error.
-word field-width-error
-    ct-tb-n @
-    with na nn s in
-        "[parser-struct-invalid] invalid field size '" tb-append tok @ tok-len @ tb-append
-        "' in struct '" tb-append na @ nn @ tb-append
-        "': a number of bytes or a type (i8 u8 i16 u16 i32 u32 i64 u64 ptr f32 f64)" tb-append
-        s @ tb-take str-text fail
-    end
-end
-
 #gen-fields [*] -> [*]
 # The words of each field of the struct being read: its size, its offset,
-# its @ and ! (or its .addr)
+# its @ and ! (or its .addr); none of a field whose words are made when
+# they are used.
 word gen-fields
     sf-n @ sf-first @ - for i in
         sf-first @ i + sf-ent
         let f in
-            f @ f 8 + @ ".size" f sf-size gen-value
-            f @ f 8 + @ ".offset" f 16 + @ gen-value
-            f @ f 8 + @ f 32 + @ gen-access-of
+            f 80 + @ not if
+                f @ f 8 + @ ".size" f sf-size gen-value
+                f @ f 8 + @ ".offset" f 16 + @ gen-value
+                f @ f 8 + @ f 32 + @ gen-access-of
+            end
         end
-    end
-end
-
-#field-read [* | off] -> [* | off']
-# The type of a struct's field, its name the token, read: the field at the
-# offset off added, the offset after it.
-word field-read
-    tok @ tok-len @
-    token
-    field-width
-    let off fa fn size acc ok in
-        ok not if struct-name @ struct-name-len @ field-width-error end
-        fa fn off size acc -1 -1 tok @ tok-len @ sf-add
-        off size +
     end
 end
 
@@ -26012,6 +25980,7 @@ word ct-token
         ct-builtin-op ret
     end
     drop
+    tok @ tok-len @ sw-ask
     # (found when it runs, as in l2c)
     26 tok @ tok-len @ ct-str cg-op
 end
@@ -26203,6 +26172,7 @@ ifdef L2S_FULL_EVAL
         nm @ str-text "l2s-eval" s= if fe-eval ret end
         nm @ str-text fe-bound dup if asm-run ret end drop
 endif
+        e @ 0 == if nm @ str-text sw-late dup if ct-call ret end drop end
         nm @ ct-unknown
     end
 end
@@ -27074,6 +27044,7 @@ end
 word ct-word-ptr
     2dup find-name
     with a n e in
+        e @ 0 == if a @ n @ sw-late e swap ! end
         e @ 0 == if
             ct-tb-n @
             with s in
@@ -33875,21 +33846,24 @@ end
 
 #compile-tail [*] -> [*]
 # The text compile-time code injected at the input's end, compiled
-# after the input.
+# after the input, and the structs' words that are used.
 word compile-tail
     # (the input's last token kept: l2c reads the definitions apart)
     ltok @ ltok-len @ ltok-line @ ltok-file @
     tail-quiet @ tail-quiet 1 !
-    while tail-n @ 0 > do
-        tail-n @ ct-alloc tail-n @
-        with t n in
-            tail t @ n @ copy-bytes
-            tail t @ n @ rs-moved
-            tr-tab @ if t @ 0 tr-add tr-n 0 ! end
-            tail-n 0 !
-            t @ n @ compile-late
+    begin
+        while tail-n @ 0 > do
+            tail-n @ ct-alloc tail-n @
+            with t n in
+                tail t @ n @ copy-bytes
+                tail t @ n @ rs-moved
+                tr-tab @ if t @ 0 tr-add tr-n 0 ! end
+                tail-n 0 !
+                t @ n @ compile-late
+            end
         end
-    end
+        sw-define not if break end
+    again
     tail-quiet swap !
     ltok-file swap ! ltok-line swap ! ltok-len swap ! ltok swap !
 end
@@ -39068,6 +39042,7 @@ word ct-unknown
         ct-tb-n @
         with s in
             "[ct-word-unavailable] unknown word '" tb-append nm @ str-text tb-append "' during compile-time execution" tb-append
+            nm @ str-text sw-help
             s @ tb-take str-text fail
         end
     end
@@ -39098,7 +39073,7 @@ word ref-unknown
                 ct-tb-n @
                 with s in
                     "[emission-unknown-word] unknown word '" tb-append e @ @ e @ 8 + @ tb-append "'" tb-append
-                    e @ @ e @ 8 + @ field-addr-help
+                    e @ @ e @ 8 + @ sw-help
                     e @ @ e @ 8 + @ did-you-mean
                     s @ tb-take str-text 0 0 e @ 16 + @ e @ 24 + @ fail-at
                 end
@@ -47079,7 +47054,9 @@ word ct-call-body
             # with the return stack as it found it)
             # (what its R: effect says it leaves stays, as in l2c's VM; one
             # written with `...` is not checked)
-            opt-rs @ ct-rp @ rp @ != or if e @ fx-rdecl else fx-rok 0 ! end
+            opt-rs @ ct-rp @ rp @ != or
+            # (a word of a struct's field made for it, no definition: none)
+            if e @ dict >= e @ nwords @ 128 * dict + < and else 0 end if e @ fx-rdecl else fx-rok 0 ! end
             fx-rok @ fx-rkn @ and if fx-rout @ fx-rin @ - 16 * else 0 end
             with rk in
                 opt-rs @ if

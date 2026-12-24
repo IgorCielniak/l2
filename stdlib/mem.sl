@@ -29,17 +29,16 @@ __oom_data
     mov [rdi + 7], rax
     add rdi, 15
     lea r9, [rsp + 160]    ; the digits go backward from here
-    mov r10, r9
     mov r11, r8
     test r11, r11
     jns .pos
     neg r11
 .pos:
-    mov rbx, 10
+    mov r10, 10
 .dig:
     mov rax, r11
     xor edx, edx
-    div rbx
+    div r10
     mov r11, rax
     add dl, 48
     dec r9
@@ -54,7 +53,7 @@ __oom_data
     mov rdx, rsi           ; the name
     mov rsi, r9
     mov rax, rcx           ; name length, kept
-    mov rcx, r10
+    lea rcx, [rsp + 160]
     sub rcx, r9
     rep movsb
     mov rcx, rax

@@ -53797,10 +53797,94 @@ word ad-mid-make
     end
 end
 
+#ad-digits [*, a | e] -> [*, n | flag]
+# The text is a decimal number of 1 to 9 digits.
+word ad-digits
+    let a e in
+        e a - 1 < e a - 9 > or if 0 0 ret end
+        0
+        a
+        while dup e < do
+            dup c@ '0' - dup 0 < over 9 > or if 2drop drop 0 0 ret end
+            rot 10 * + swap 1 +
+        end
+        drop 1
+    end
+end
+
+#ad-rsp-at [*, s | t] -> [* | k]
+# The line's rsp in brackets: the k of its [rsp + k] (0: [rsp]; -1: another
+# form).
+word ad-rsp-at
+    let s t in
+        s t s - "[rsp" index_of
+        let i in
+            i 0 < if -1 ret end
+            s i + 4 +
+            begin
+                dup t >= if drop -1 ret end
+                dup c@ ']' == if drop 0 ret end
+                dup c@ 32 == if 1 + else break end
+            again
+            dup c@ '+' != if drop -1 ret end
+            1 +
+            while dup t < if dup c@ 32 == else 0 end do 1 + end
+            dup
+            while dup t < if dup c@ ']' != else 0 end do 1 + end
+            ad-digits not if drop -1 end
+        end
+    end
+end
+
+#ad-rsp-ok? [*, addr | n] -> [* | flag]
+# The body uses the native stack only for room of its own: every line with
+# rsp in it takes room (`sub rsp, N`), gives it back (`add rsp, N`), or
+# reads rsp or [rsp + K] in the room there is.  (What is above its return
+# address is the caller's frame, laid out otherwise at -O3.)
+word ad-rsp-ok?
+    with a n in
+        a @ n @ "rsp" has-text? not if 1 ret end
+        a @ n @ + a @ 0
+        with e p room in
+            while p @ e @ < do
+                p @ e @ ad-line-at
+                let nx s t in
+                    s t "rsp" ad-has? if
+                        s t s - "sub rsp, " starts? if
+                            s 9 + t ad-digits not if drop 0 ret end
+                            room @ + room swap !
+                        elif s t s - "add rsp, " starts? if
+                            s 9 + t ad-digits not if drop 0 ret end
+                            room @ swap - dup 0 < if drop 0 ret end
+                            room swap !
+                        else
+                            room @ 0 == s t s - "xchg" starts? or if 0 ret end
+                            # (its first operand is not rsp)
+                            s
+                            while dup t < if dup c@ 32 != else 0 end do 1 + end
+                            while dup t < if dup c@ 32 == else 0 end do 1 + end
+                            t over - "rsp" starts? if 0 ret end
+                            s t "[" ad-has? if
+                                s t ad-rsp-at
+                                dup 0 < if drop 0 ret end
+                                # (lea may give the room's end)
+                                room @ s t s - "lea " starts? if 1 + end >= if 0 ret end
+                            end
+                        end
+                    end
+                    p nx !
+                end
+            end
+        end
+        1
+    end
+end
+
 #ad-wr? [*, entry | rec] -> [* | flag]
 # -O3 writes a register entry wr_NAME beside it: the SSA form on, a body
 # not copied where it is called, at most 6 inputs in registers and one new
-# value stored, nothing of the stacks' registers in the body.
+# value stored, nothing of the stacks' registers in the body but room of its
+# own on the native stack (ad-rsp-ok?).
 word ad-wr?
     with e r in
         ssa-on? not opt-leak @ or if 0 ret end
@@ -53823,8 +53907,9 @@ word ad-wr?
         end
         r @ ad-mid @ str-text
         with a n in
-            a @ n @ "r12" has-text? a @ n @ "r13" has-text? or a @ n @ "rsp" has-text? or
-            a @ n @ "rbp" has-text? or a @ n @ "ebp" has-text? or a @ n @ "esp" has-text? or not
+            a @ n @ "r12" has-text? a @ n @ "r13" has-text? or
+            a @ n @ "rbp" has-text? or a @ n @ "ebp" has-text? or a @ n @ "esp" has-text? or
+            if 0 else a @ n @ ad-rsp-ok? end
         end
     end
 end

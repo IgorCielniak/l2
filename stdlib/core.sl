@@ -811,10 +811,10 @@ noreturn
 
 #and [*, x1 | x2] -> [* | flag]
 # Logical and: 1 if both are nonzero, else 0.
-:asm and [*, x1:rbx | x2:rax] -> [* | flag:rcx] {
+:asm and [*, x1:rsi | x2:rax] -> [* | flag:rcx] {
     test rax, rax
     setnz cl               ; 1 if nonzero
-    test rbx, rbx
+    test rsi, rsi
     setnz dl
     movzx rcx, cl
     movzx rdx, dl
@@ -825,10 +825,10 @@ pure
 
 #or [*, x1 | x2] -> [* | flag]
 # Logical or: 1 if either is nonzero, else 0.
-:asm or [*, x1:rbx | x2:rax] -> [* | flag:rcx] {
+:asm or [*, x1:rsi | x2:rax] -> [* | flag:rcx] {
     test rax, rax
     setnz cl               ; 1 if nonzero
-    test rbx, rbx
+    test rsi, rsi
     setnz dl
     movzx rcx, cl
     movzx rdx, dl

@@ -282,6 +282,76 @@ end
 
 # (a match of 7 values from -3 to 6, an elif chain of 5 tests of one
 # value, a match in a loop; 5 values 10 times apart stay a chain)
+# (a body with a label is not copied: called at wr_NAME, or at w_NAME when
+# it looks at the native stack above its own room)
+test "-O3: an :asm word with room of its own on the native stack has a register entry"
+    "room.sl" "import stdlib.sl
+:asm own [*, a:rdi | b:rsi] -> [* | c:rax] {
+    sub rsp, 32
+    mov [rsp], rdi
+    mov [rsp + 24], rsi
+    lea rcx, [rsp + 32]
+    mov rdx, rsp
+    sub rcx, rdx
+    test rdi, rdi
+    jz .z
+    add rcx, [rdx]
+.z:
+    mov rax, [rsp + 24]
+    lea rax, [rax + rcx]
+    add rsp, 32
+} ;
+:asm above [* | a:rdi] -> [* | c:rax] {
+    sub rsp, 8
+    mov rax, [rsp + 8]
+    test rdi, rdi
+    jz .z
+    mov rax, rdi
+.z:
+    add rsp, 8
+} ;
+:asm bare [* | a:rdi] -> [* | c:rax] {
+    mov rax, [rsp]
+    test rdi, rdi
+    jz .z
+    mov rax, rdi
+.z:
+} ;
+:asm moved [* | a:rdi] -> [* | c:rax] {
+    sub rsp, 8
+    mov rcx, rsp
+    and rsp, -64
+    mov rax, rdi
+    test rdi, rdi
+    jz .z
+    inc rax
+.z:
+    mov rsp, rcx
+    add rsp, 8
+} ;
+word use over over own swap above + swap bare + dup moved + end noinline
+word main 5 7 use puti cr 0 7 own puti cr 0 end
+" write-scratch
+    let src srcn in
+        src srcn "room" scratch-path "-O3" compile
+        "room" scratch-path stdout-of
+        src srcn "room0" scratch-path "-O0" compile
+        2dup "room0" scratch-path stdout-of assert-str=
+        "113\n39\n" assert-str=
+        src srcn "room.asm" scratch-path "-O3 --emit-asm" compile
+        "room.asm" read-scratch
+        let a an in
+            a an "call wr_own" assert-contains
+            a an "call w_own" assert-not-contains
+            a an "call w_above" assert-contains
+            a an "call w_bare" assert-contains
+            a an "call w_moved" assert-contains
+            a an "call wr_putc" assert-contains
+            a an "call w_putc" assert-not-contains
+        end
+    end
+end
+
 test "-O3: a dense match or elif chain is a jump table"
     "jt.sl" "import stdlib.sl
 word cls

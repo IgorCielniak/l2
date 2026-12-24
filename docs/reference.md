@@ -332,7 +332,9 @@ body changes are read from its code. An xmm operand travels in a general
 register the compiler picks (one the body does not name) and is moved to and
 from its xmm register around the body. A call is made this way when the word
 loads at most 6 inputs, leaves at most one new value, and its body leaves `rbx`
-and `r14` alone; otherwise it is called as any `:asm` word.
+and `r14` alone; otherwise it is called as any `:asm` word. The body may use the
+native stack for room of its own (`sub rsp, 32`, `[rsp + 8]` in it, `lea` or `mov`
+from `rsp`, `add rsp, 32`, balanced pushes and pops), not look above it.
 
 The errors: `parser-asm-operand-register` (an unknown register, one of the
 compiler's, an output without one), `parser-asm-operand-count` (the effect

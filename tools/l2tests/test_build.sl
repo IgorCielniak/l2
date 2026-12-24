@@ -9,6 +9,7 @@
 #   tools/l2tests/run.sh tools/l2tests/test_build.sl
 
 import ./tools_support.sl
+import linux.sl
 # (not the repository's own build.sl)
 import stdlib/build.sl
 
@@ -822,9 +823,23 @@ word meta-in
     end
 end
 
+#no-cores [*] -> [*]
+# No core files from the programs this test starts (crash.sl's would be
+# another file of w, with another name and text each time).
+word no-cores
+    16 alloc
+    let lim in
+        4 lim syscall.getrlimit 0 assert=               # RLIMIT_CORE
+        lim 0 !
+        4 lim syscall.setrlimit 0 assert=
+        lim 16 free
+    end
+end
+
 #fresh-w [*] -> [*]
 # w, new, with the programs the command lines name.
 word fresh-w
+    no-cores
     "rm -rf '" "w" scratch-path str_cat "'" str_cat sh-ok
     "w" mkdir-scratch 2drop
     "w/a.sl" "import stdlib.sl\nimport fs.sl\nword main argc puti cr argc 1 > if 1 arg puts end 0 fd_read_all ignore write_buf\n#ifdef BIG\n7\n#else\n3\n#endif\nend\n"

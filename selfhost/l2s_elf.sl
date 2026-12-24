@@ -2,11 +2,19 @@
 # members archives give) linked into an executable or a shared library,
 # with the dynamic loader binding them to shared libraries (PT_INTERP,
 # PT_DYNAMIC, .dynsym and its hash table, a GOT and a lazy PLT, copy
-# relocations for C data), and the ar archive of --artifact static.  ld,
-# cc and ar are needed only with --linker ld or cc, and to link what the
-# own linker cannot (thread-local storage, REL relocations, linker scripts
-# beyond lists of inputs, ld options it does not know): then ld or cc
-# links it, unless --linker own was asked for.
+# relocations for C data, thread-local storage), and the ar archive of
+# --artifact static.  ld, cc and ar are needed only with --linker ld or
+# cc, and to link what the own linker cannot (REL relocations, linker
+# scripts beyond lists of inputs, ld options it does not know): then ld
+# or cc links it, unless --linker own was asked for.
+#
+# Thread-local storage is laid out as ld lays it out (.tdata, .tbss,
+# PT_TLS, the thread pointer at the segment's end rounded up to its
+# alignment), and an executable's general and local dynamic code and TLS
+# descriptors are relaxed as ld relaxes them: to initial exec (a GOT
+# entry, R_X86_64_TPOFF64) for a shared library's variable, else to
+# local exec.  A shared library keeps the models its code uses (DTPMOD64
+# and DTPOFF64 pairs, TLSDESC, TPOFF64 with DF_STATIC_TLS).
 #
 # Symbols are bound as ld binds them: an executable's references to a
 # shared library's functions go through the PLT (the PLT entry is the
@@ -18,7 +26,7 @@
 # to the library's default version.
 
 # The linker's variables, a cell each, in a bss of their own.
-word lk-vars-decl "l2s_elf_vars: resb 0x200" ct-output-append-bss end
+word lk-vars-decl "l2s_elf_vars: resb 0x300" ct-output-append-bss end
 compile-only
 compile-time lk-vars-decl
 
@@ -238,13 +246,74 @@ inline :asm lk-njs { lea rax, [rel l2s_elf_vars + 424]
     sub r12, 8
     mov [r12], rax
 } ;
+inline :asm lk-tlsb { lea rax, [rel l2s_elf_vars + 432]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-tlsoff { lea rax, [rel l2s_elf_vars + 440]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-skip { lea rax, [rel l2s_elf_vars + 448]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-ldgot { lea rax, [rel l2s_elf_vars + 456]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-stls { lea rax, [rel l2s_elf_vars + 464]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-textrel { lea rax, [rel l2s_elf_vars + 472]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-relro { lea rax, [rel l2s_elf_vars + 480]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-hashst { lea rax, [rel l2s_elf_vars + 488]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-nodefs { lea rax, [rel l2s_elf_vars + 496]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-relro-end { lea rax, [rel l2s_elf_vars + 504]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-vdelta { lea rax, [rel l2s_elf_vars + 512]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-ztext { lea rax, [rel l2s_elf_vars + 520]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-nverneed { lea rax, [rel l2s_elf_vars + 528]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-vers { lea rax, [rel l2s_elf_vars + 536]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-nvn { lea rax, [rel l2s_elf_vars + 544]
+    sub r12, 8
+    mov [r12], rax
+} ;
 
 # The relocation being linked (lk-rc's block): its object, its section,
 # its symbol (rc.g its global, -1 for a local one), type, offset, addend,
 # whether its section is writable, the pass (0 scan, 1 count, 2 apply),
 # its address in the output and the address of its bytes, the symbol's
 # address, whether that is not an address the load moves, the section's
-# bytes in the object, the symbol's size.
+# bytes in the object, the symbol's size, (rc.x) whether its section is
+# code, (rc.sz) the section's size.
 #rc.oi [*] -> [* | addr]
 word rc.oi lk-rc @ 0 + end
 #rc.t [*] -> [* | addr]
@@ -277,6 +346,10 @@ word rc.data lk-rc @ 104 + end
 word rc.size lk-rc @ 112 + end
 #rc.k [*] -> [* | addr]
 word rc.k lk-rc @ 120 + end
+#rc.x [*] -> [* | addr]
+word rc.x lk-rc @ 128 + end
+#rc.sz [*] -> [* | addr]
+word rc.sz lk-rc @ 136 + end
 
 # ---- Small tools -------------------------------------------------------------
 
@@ -531,9 +604,10 @@ word lk-cstring-n dup strlen end
 # names, +72 where each section goes (16 bytes each: the output section
 # + 1, 0 for none, and the offset in it), +80 each symbol's global (-1:
 # a local one), +88 the first global symbol, +96 each local symbol's GOT
-# entry + 1 (0 until one needs one).
+# entry + 1 (0 until one needs one), +104 its TLS GOT entries + 1 (24
+# bytes each: lk-got-cell's kinds 1, 2 and 5).
 #
-# A global symbol (lk-syms, 128 bytes): +0 +8 its name, +16 its state (0
+# A global symbol (lk-syms, 192 bytes): +0 +8 its name, +16 its state (0
 # undefined, 1 defined by an object, 2 by a shared library, 3 common, 4
 # defined by the link), +24 the object or library, +32 its section in the
 # object, +40 its value there (a common's: its offset in .bss), +48 its
@@ -541,7 +615,8 @@ word lk-cstring-n dup strlen end
 # a copy relocation, 8 the PLT entry is its address, 16 in .dynsym, 32
 # referred to, 64 referred to not weakly), +80 its address, +88 its PLT
 # entry, +96 its GOT entry + 1, +104 its index in .dynsym, +112 its index
-# in the library's symbols.
+# in the library's symbols, +152 +160 +168 its TLS GOT entries + 1
+# (lk-got-cell's kinds 1, 2 and 5).
 #
 # A shared library (lk-sos, 96 bytes): +0 its bytes, +8 their count, +16
 # +24 its DT_NEEDED name, +32 the dynamic symbols, +40 their count, +48
@@ -556,6 +631,31 @@ word lk-cstring-n dup strlen end
 # flags, +32 alignment, +40 size, +48 address, +56 file offset, +64 its
 # bytes, +72 its index among the section headers (0: not written), +80
 # sh_link (an output section), +88 sh_info, +96 sh_entsize.
+#
+# The output sections in their order (lk-osec-init's): the read-only
+# segment's up to LK_PLT, the code's up to LK_RW, the writable one's up
+# to LK_NOS, then the sections not loaded.
+const LK_INTERP 0
+const LK_HASH 1
+const LK_DYNSYM 2
+const LK_DYNSTR 3
+const LK_RELADYN 4
+const LK_RELAPLT 5
+const LK_RODATA 6
+const LK_EHFRAME 7
+const LK_PLT 8
+const LK_TEXT 9
+const LK_RW 10
+const LK_TDATA 10
+const LK_TBSS 11
+const LK_DYNAMIC 12
+const LK_GOT 13
+const LK_GOTPLT 14
+const LK_INIT 15
+const LK_FINI 16
+const LK_DATA 17
+const LK_BSS 18
+const LK_NOS 19
 
 #lk-obj [* | oi] -> [* | o]
 # The object's record.
@@ -1227,7 +1327,7 @@ end
 # The symbol the link defines by that name (1 _GLOBAL_OFFSET_TABLE_, 2
 # _DYNAMIC, 3 __dso_handle, 4 the ELF header, 5 6 .init_array's start and
 # end, 7 8 .fini_array's, 9 the end of .bss, 10 of .data, 11 .bss's
-# start, 12 the end of .text); 0: none.
+# start, 12 the end of .text, 13 the TLS segment's start); 0: none.
 word lk-linker-sym
     with a n in
         a @ n @ "_GLOBAL_OFFSET_TABLE_" streq if 1 ret end
@@ -1243,6 +1343,7 @@ word lk-linker-sym
         a @ n @ "_edata" streq a @ n @ "edata" streq or if 10 ret end
         a @ n @ "__bss_start" streq if 11 ret end
         a @ n @ "etext" streq a @ n @ "_etext" streq or a @ n @ "__etext" streq or if 12 ret end
+        a @ n @ "_TLS_MODULE_BASE_" streq if 13 ret end
         0
     end
 end
@@ -1364,30 +1465,199 @@ word lk-branch?
     end
 end
 
-#lk-need-got [*] -> [*]
-# A GOT entry for the current relocation's symbol.
-word lk-need-got
-    rc.g @ 0 >= if
-        rc.g @ lk-g 96 + @ 0 == if
-            lk-gotv @ vec-add
-            dup 1 + rc.g @ lk-g 96 + swap !
-            lk-gotv @ swap vec-at dup rc.g @ ! 8 + -1 !
+#lk-got-cell [* | kind] -> [* | addr]
+# The cell holding the GOT entry + 1 of the kind (0 the address, 1 the
+# offset from the thread pointer, 2 a general dynamic pair, 5 a TLS
+# descriptor; 4 the module's local dynamic pair) of the current
+# relocation's symbol: 0 until it has one.
+word lk-got-cell
+    with kd in
+        kd @ 4 == if lk-ldgot ret end
+        rc.g @ 0 >= if
+            rc.g @ lk-g kd @ 0 == if 96 elif kd @ 1 == if 152 elif kd @ 2 == if 160 else 168 end + ret
         end
-        rc.g @ 2 lk-gflag
-        rc.g @ lk-dyn-g? if rc.g @ 16 lk-gflag end
-        ret
+        kd @ 0 == if
+            rc.oi @ lk-obj 96 + @ 0 == if
+                rc.oi @ lk-obj dup 48 + @ 8 * 8 max lk-z lk-hold swap 96 + swap !
+            end
+            rc.oi @ lk-obj 96 + @ rc.si @ 8 * + ret
+        end
+        rc.oi @ lk-obj 104 + @ 0 == if
+            rc.oi @ lk-obj dup 48 + @ 24 * 24 max lk-z lk-hold swap 104 + swap !
+        end
+        rc.oi @ lk-obj 104 + @ rc.si @ 24 * +
+        kd @ 1 == if 0 elif kd @ 2 == if 8 else 16 end +
     end
-    rc.oi @ lk-obj 96 + @ 0 == if
-        rc.oi @ lk-obj dup 48 + @ 8 * 8 max lk-z lk-hold swap 96 + swap !
+end
+
+#lk-need-got-k [* | kind] -> [*]
+# A GOT entry of the kind (lk-got-cell's) for the current relocation's
+# symbol; the pairs take two entries, the second of kind 3.
+word lk-need-got-k
+    with kd in
+        kd @ lk-got-cell
+        with c in
+            c @ @ 0 == if
+                lk-gotv @ vec-add
+                dup 1 + c @ swap !
+                lk-gotv @ swap vec-at
+                with e in
+                    rc.g @ 0 >= if e @ rc.g @ ! e @ 8 + -1 ! else e @ rc.oi @ ! e @ 8 + rc.si @ ! end
+                    e @ 16 + kd @ !
+                end
+                kd @ 2 == kd @ 4 == or kd @ 5 == or if
+                    lk-gotv @ vec-add lk-gotv @ swap vec-at 16 + 3 !
+                end
+            end
+        end
+        rc.g @ 0 >= kd @ 4 != and if
+            kd @ 0 == if rc.g @ 2 lk-gflag end
+            rc.g @ lk-dyn-g? if rc.g @ 16 lk-gflag end
+        end
     end
-    rc.oi @ lk-obj 96 + @ rc.si @ 8 * +
-    dup @ 0 == if
-        lk-gotv @ vec-add
-        dup 1 + rot swap !
-        lk-gotv @ swap vec-at dup rc.oi @ ! 8 + rc.si @ !
-    else
-        drop
+end
+
+#lk-need-got [*] -> [*]
+# A GOT entry for the current relocation's symbol's address.
+word lk-need-got 0 lk-need-got-k end
+
+#lk-tls-ty? [* | ty] -> [* | flag]
+# A relocation type of thread-local storage.
+word lk-tls-ty? dup 16 >= over 23 <= and over 34 == or swap 35 == or end
+
+#lk-tls-relax? [*] -> [* | flag]
+# The code of an executable's TLSGD, TLSLD, GOTPC32_TLSDESC or
+# TLSDESC_CALL relocation is the sequence ld relaxes (a TLSGD's or
+# TLSLD's call of __tls_get_addr then left out: lk-skip); else the own
+# linker cannot link it.  1 for the other relocations.
+word lk-tls-relax?
+    rc.data @ rc.off @ + rc.off @ rc.sz @ rc.ty @
+    with p o sz ty in
+        ty @ 19 == if
+            o @ 4 >= o @ 12 + sz @ <= and if
+                p @ 4 - u32@ 0x3d8d4866 == p @ 4 + u32@ dup 0xe8486666 == swap 0x15ff4866 == or and
+            else 0 end
+            dup if lk-skip o @ 8 + ! end
+        elif ty @ 20 == if
+            o @ 3 >= o @ 10 + sz @ <= and if
+                p @ 3 - u16@ 0x8d48 == p @ 1 - c@ 0x3d == and
+                p @ 4 + c@ 0xe8 == if dup if lk-skip o @ 5 + ! end
+                elif p @ 4 + u16@ 0x15ff == if dup if lk-skip o @ 6 + ! end
+                else drop 0 end
+            else 0 end
+        elif ty @ 34 == if
+            o @ 3 >= if p @ 3 - c@ 0xfb band 0x48 == p @ 2 - c@ 0x8d == and p @ 1 - c@ 0xc7 band 5 == and else 0 end
+        elif ty @ 35 == if
+            o @ 2 + sz @ <= if p @ u16@ 0x10ff == else 0 end
+        else 1 end
+        dup not if "TLS code of a form ld does not relax" lk-unsupported end
     end
+end
+
+#lk-tls-scan [*] -> [*]
+# What the current TLS relocation needs: GOT entries (in an executable
+# the general and local dynamic models and TLS descriptors relaxed, as
+# ld relaxes them: to initial exec for a shared library's variable, else
+# to local exec).
+word lk-tls-scan
+    rc.ty @ rc.g @
+    with ty g in
+        g @ 0 >= if g @ lk-dyn-g? else 0 end lk-kind @ 0 ==
+        with dyn exe in
+            exe @ if lk-tls-relax? not if ret end end
+            ty @ 17 == ty @ 21 == or ty @ 35 == or if ret end
+            ty @ 16 == if "R_X86_64_DTPMOD64 outside the GOT" lk-unsupported ret end
+            ty @ 22 == if 1 lk-need-got-k ret end
+            ty @ 23 == if
+                exe @ not if "can not be used when making a shared object; recompile with -fPIC" lk-rc-error ret end
+                dyn @ if "against a symbol of a shared library" lk-rc-error end
+                ret
+            end
+            ty @ 18 == if dyn @ if g @ 16 lk-gflag end ret end
+            ty @ 19 == if exe @ if dyn @ if 1 lk-need-got-k end else 2 lk-need-got-k end ret end
+            ty @ 20 == if exe @ not if 4 lk-need-got-k end ret end
+            # (GOTPC32_TLSDESC)
+            exe @ not if 5 lk-need-got-k ret end
+            dyn @ if 1 lk-need-got-k ret end
+            g @ 0 >= if
+                g @ lk-g 16 + @ 4 == if "a TLS descriptor of _TLS_MODULE_BASE_ in an executable" lk-unsupported end
+            end
+        end
+    end
+end
+
+#lk-tls-do [*] -> [*]
+# The current TLS relocation counted (its dynamic relocations) or applied
+# (an executable's code relaxed as lk-tls-scan says).
+word lk-tls-do
+    lk-rc-sym
+    rc.ty @ rc.g @ rc.S @ rc.add @ rc.P @ rc.mode @ 2 == rc.ptr @
+    with ty g s a p w q in
+        g @ 0 >= if g @ lk-dyn-g? else 0 end lk-kind @ 0 ==
+        with dyn exe in
+            exe @ if lk-tls-relax? drop end
+            ty @ 18 == if
+                exe @ dyn @ not and if w @ if q @ s @ lk-tpoff a @ + ! end ret end
+                dyn @ if p @ g @ lk-g 104 + @ 32 shl 18 bor a @ lk-dynrel
+                else lk-stls 1 ! p @ 18 s @ lk-dtpoff a @ + lk-dynrel end
+                w @ if q @ 0 ! end
+                ret
+            end
+            w @ not if ret end
+            ty @ 17 == if q @ s @ lk-dtpoff a @ + ! ret end
+            ty @ 21 == if exe @ rc.x @ and if s @ lk-tpoff else s @ lk-dtpoff end a @ + 1 lk-put32 ret end
+            ty @ 23 == if s @ lk-tpoff a @ + 1 lk-put32 ret end
+            ty @ 22 == if 1 lk-rc-got-k a @ + p @ - 1 lk-put32 ret end
+            ty @ 35 == if exe @ if q @ 0x9066 u16! end ret end
+            exe @ not if
+                ty @ 19 == if 2 elif ty @ 20 == if 4 else 5 end lk-rc-got-k a @ + p @ - 1 lk-put32 ret
+            end
+            ty @ 19 == if
+                dyn @ if
+                    q @ 4 - "64488b042500000000480305" lk-hex
+                    q @ 8 + 1 lk-rc-got-k p @ 12 + - u32!
+                else
+                    q @ 4 - "64488b042500000000488d80" lk-hex
+                    rc.ptr q @ 8 + ! s @ lk-tpoff 1 lk-put32
+                end
+                ret
+            end
+            ty @ 20 == if
+                rc.data @ rc.off @ + 4 + c@ 0xe8 == if q @ 3 - "66666664488b042500000000" lk-hex
+                else q @ 3 - "6666666664488b042500000000" lk-hex end
+                ret
+            end
+            # (GOTPC32_TLSDESC: lea to mov $off, or to mov from the GOT)
+            dyn @ if
+                q @ 2 - 0x8b c!
+                1 lk-rc-got-k a @ + p @ - 1 lk-put32
+            else
+                rc.data @ rc.off @ + 3 - dup c@ swap 2 + c@
+                with rex modrm in
+                    q @ 3 - rex @ 2 shr 1 band 0x48 bor c!
+                    q @ 2 - 0xc7 c!
+                    q @ 1 - modrm @ 3 shr 7 band 0xc0 bor c!
+                end
+                s @ lk-tpoff 1 lk-put32
+            end
+        end
+    end
+end
+
+#lk-dtpoff [* | addr] -> [* | off]
+# The address's offset in the TLS segment.
+word lk-dtpoff lk-tlsb @ - end
+
+#lk-tpoff [* | addr] -> [* | off]
+# The address's offset from the thread pointer, which is at the TLS
+# segment's end (its size rounded up to its alignment).
+word lk-tpoff lk-tlsb @ - lk-tlsoff @ - end
+
+#lk-gvalue [* | g] -> [* | v]
+# The global symbol's value in the output: its address, a TLS symbol's
+# offset in the TLS segment.
+word lk-gvalue
+    lk-g dup 80 + @ swap 48 + @ 15 band 6 == if lk-dtpoff end
 end
 
 #lk-rel-scan [*] -> [*]
@@ -1434,6 +1704,7 @@ word lk-rel-scan
                 ret
             end
             ty @ 25 == if dyn @ if "GOTOFF64 against a symbol of a shared library" lk-unsupported end ret end
+            ty @ lk-tls-ty? if lk-tls-scan ret end
             ty @ 26 == ty @ 29 == or ty @ 32 == or ty @ 33 == or if ret end
             "relocation type " ty @ lk-unsupported-n
         end
@@ -1508,6 +1779,7 @@ end
 # The current relocation counted (rc.mode 1: the dynamic relocations it
 # needs) or applied (2).
 word lk-rel-do
+    rc.ty @ lk-tls-ty? if lk-tls-do ret end
     lk-rc-sym
     rc.ty @ rc.g @ rc.S @ rc.add @ rc.P @ rc.mode @ 2 ==
     with ty g s a p w in
@@ -1530,21 +1802,23 @@ word lk-rel-do
             ty @ 9 == ty @ 41 == or ty @ 42 == or if
                 lk-rc-got a @ + p @ - 1 lk-put32 ret
             end
-            ty @ 25 == if rc.ptr @ s @ a @ + 12 lk-os 48 + @ - ! ret end
-            ty @ 26 == if 12 lk-os 48 + @ a @ + p @ - 1 lk-put32 ret end
-            ty @ 29 == if rc.ptr @ 12 lk-os 48 + @ a @ + p @ - ! ret end
+            ty @ 25 == if rc.ptr @ s @ a @ + LK_GOTPLT lk-os 48 + @ - ! ret end
+            ty @ 26 == if LK_GOTPLT lk-os 48 + @ a @ + p @ - 1 lk-put32 ret end
+            ty @ 29 == if rc.ptr @ LK_GOTPLT lk-os 48 + @ a @ + p @ - ! ret end
             ty @ 32 == if rc.size @ a @ + 0 lk-put32 ret end
             ty @ 33 == if rc.ptr @ rc.size @ a @ + ! ret end
         end
     end
 end
 
+#lk-rc-got-k [* | kind] -> [* | addr]
+# The address of the current relocation's symbol's GOT entry of the kind
+# (lk-got-cell's).
+word lk-rc-got-k lk-got-cell @ 1 - 8 * LK_GOT lk-os 48 + @ + end
+
 #lk-rc-got [*] -> [* | addr]
 # The address of the current relocation's symbol's GOT entry.
-word lk-rc-got
-    rc.g @ 0 >= if rc.g @ lk-g 96 + @ else rc.oi @ lk-obj 96 + @ rc.si @ 8 * + @ end
-    1 - 8 * 11 lk-os 48 + @ +
-end
+word lk-rc-got 0 lk-rc-got-k end
 
 #lk-rel-noalloc [*] -> [*]
 # A relocation in a section that is not loaded (DWARF's): the symbol's
@@ -1559,6 +1833,8 @@ word lk-rel-noalloc
         ty @ 24 == if rc.ptr @ v @ rc.P @ - ! ret end
         ty @ 32 == if rc.ptr @ rc.size @ rc.add @ + u32! ret end
         ty @ 33 == if rc.ptr @ rc.size @ rc.add @ + ! ret end
+        ty @ 17 == if rc.ptr @ v @ lk-dtpoff ! ret end
+        ty @ 21 == if rc.ptr @ v @ lk-dtpoff u32! ret end
     end
 end
 
@@ -1587,6 +1863,9 @@ word lk-relocs
                                             with os in
                                                 rc.oi oi @ ! rc.t t @ !
                                                 rc.wr th @ 8 + @ 1 band !
+                                                rc.x th @ 8 + @ 4 band !
+                                                rc.sz th @ 32 + @ !
+                                                lk-skip -1 !
                                                 rc.data o @ @ th @ 24 + @ + !
                                                 o @ @ rh @ 24 + @ +
                                                 rh @ 32 + @ 24 /
@@ -1604,7 +1883,7 @@ word lk-relocs
                                                                 rc.g o @ 80 + @ rc.si @ 8 * + @ !
                                                                 rc.P os @ 48 + @ so @ 8 + @ + rc.off @ + !
                                                                 rc.ptr os @ 64 + @ so @ 8 + @ + rc.off @ + !
-                                                                rc.ty @ 0 != if
+                                                                rc.ty @ 0 != rc.off @ lk-skip @ != and if
                                                                     alloc @ if
                                                                         rc.mode @ 0 == if lk-rc-sym lk-rel-scan else lk-rel-do end
                                                                     else
@@ -1658,6 +1937,8 @@ word lk-osec-init
     ".eh_frame" 1 2 8 0 lk-osdef
     ".plt" 1 6 16 16 lk-osdef
     ".text" 1 6 16 0 lk-osdef
+    ".tdata" 1 0x403 1 0 lk-osdef
+    ".tbss" 8 0x403 1 0 lk-osdef
     ".dynamic" 6 3 8 16 lk-osdef
     ".got" 1 3 8 8 lk-osdef
     ".got.plt" 1 3 8 8 lk-osdef
@@ -1671,7 +1952,7 @@ end
 # The output section (not loaded) of the name, made when there is none.
 word lk-debug-os
     with a n in
-        17
+        LK_NOS
         with k in
             while k @ lk-osec @ vec-n < do
                 k @ lk-os dup @ swap 8 + @ a @ n @ streq if k @ ret end
@@ -1714,15 +1995,15 @@ word lk-sec-os
                     -1 ret
                 end
                 ty @ 4 == ty @ 2 == or ty @ 17 == or if -1 ret end
-                fl @ 0x400 band if "thread-local storage" lk-unsupported -1 ret end
+                fl @ 0x400 band if ty @ 8 == if LK_TBSS else LK_TDATA end ret end
                 ty @ 16 == if "a .preinit_array" lk-unsupported -1 ret end
-                ty @ 8 == if 16 ret end
-                ty @ 14 == a @ n @ ".init_array" lk-starts? or if 13 ret end
-                ty @ 15 == a @ n @ ".fini_array" lk-starts? or if 14 ret end
-                a @ n @ ".eh_frame" streq ty @ 0x70000001 == or if 7 ret end
-                fl @ 4 band if 9 ret end
-                fl @ 1 band if 15 ret end
-                6
+                ty @ 8 == if LK_BSS ret end
+                ty @ 14 == a @ n @ ".init_array" lk-starts? or if LK_INIT ret end
+                ty @ 15 == a @ n @ ".fini_array" lk-starts? or if LK_FINI ret end
+                a @ n @ ".eh_frame" streq ty @ 0x70000001 == or if LK_EHFRAME ret end
+                fl @ 4 band if LK_TEXT ret end
+                fl @ 1 band if LK_DATA ret end
+                LK_RODATA
             end
         end
     end
@@ -1753,7 +2034,7 @@ end
 # Room added at the end of .bss: its offset there.
 word lk-bss-add
     with sz al in
-        16 lk-os
+        LK_BSS lk-os
         with os in
             os @ 40 + @ al @ lk-al
             dup sz @ + os @ 40 + swap !
@@ -1939,22 +2220,22 @@ end
 word lk-sizes
     lk-dyn @
     with d in
-        d @ lk-kind @ 0 == and if 0 lk-os 40 + lk-interp @ strlen 1 + ! end
+        d @ lk-kind @ 0 == and if LK_INTERP lk-os 40 + lk-interp @ strlen 1 + ! end
         d @ if
             lk-ndsym @ 1 + lk-hash-buckets
-            1 lk-os 40 + swap lk-ndsym @ 1 + + 2 + 4 * !
-            2 lk-os 40 + lk-ndsym @ 1 + 24 * !
-            3 lk-os 40 + lk-dynstr @ vec-n !
+            LK_HASH lk-os 40 + swap lk-ndsym @ 1 + + 2 + 4 * !
+            LK_DYNSYM lk-os 40 + lk-ndsym @ 1 + 24 * !
+            LK_DYNSTR lk-os 40 + lk-dynstr @ vec-n !
         end
-        4 lk-os 40 + lk-nrela @ 24 * !
-        5 lk-os 40 + lk-njs @ 24 * !
-        lk-nplt @ if 8 lk-os 40 + lk-nplt @ 1 + 16 * ! end
-        11 lk-os 40 + lk-gotv @ vec-n 8 * !
-        lk-njs @ lk-gotplt-g @ or d @ and if 12 lk-os 40 + lk-njs @ 3 + 8 * ! end
+        LK_RELADYN lk-os 40 + lk-nrela @ 24 * !
+        LK_RELAPLT lk-os 40 + lk-njs @ 24 * !
+        lk-nplt @ if LK_PLT lk-os 40 + lk-nplt @ 1 + 16 * ! end
+        LK_GOT lk-os 40 + lk-gotv @ vec-n 8 * !
+        lk-njs @ lk-gotplt-g @ or d @ and if LK_GOTPLT lk-os 40 + lk-njs @ 3 + 8 * ! end
         d @ if
             lk-ndtag 0 !
             0 lk-dynamic
-            10 lk-os 40 + lk-ndtag @ 16 * !
+            LK_DYNAMIC lk-os 40 + lk-ndtag @ 16 * !
         end
     end
 end
@@ -2011,7 +2292,7 @@ end
 # section has its bytes).
 word lk-dtag
     with t v in
-        10 lk-os 64 + @
+        LK_DYNAMIC lk-os 64 + @
         dup if lk-ndtag @ 16 * + dup t @ ! 8 + v @ ! else drop end
         lk-ndtag 1 +!
     end
@@ -2030,32 +2311,33 @@ word lk-dynamic
     end
     lk-soname @ if 14 lk-sonoff @ lk-dtag end
     lk-rpath @ if 29 lk-rpoff @ lk-dtag end
-    4 1 lk-os 48 + @ lk-dtag
-    5 3 lk-os 48 + @ lk-dtag
-    6 2 lk-os 48 + @ lk-dtag
-    10 3 lk-os 40 + @ lk-dtag
+    4 LK_HASH lk-os 48 + @ lk-dtag
+    5 LK_DYNSTR lk-os 48 + @ lk-dtag
+    6 LK_DYNSYM lk-os 48 + @ lk-dtag
+    10 LK_DYNSTR lk-os 40 + @ lk-dtag
     11 24 lk-dtag
     lk-kind @ 0 == if 21 0 lk-dtag end
-    12 lk-os 40 + @ if 3 12 lk-os 48 + @ lk-dtag end
+    LK_GOTPLT lk-os 40 + @ if 3 LK_GOTPLT lk-os 48 + @ lk-dtag end
     lk-njs @ if
-        2 5 lk-os 40 + @ lk-dtag
+        2 LK_RELAPLT lk-os 40 + @ lk-dtag
         20 7 lk-dtag
-        23 5 lk-os 48 + @ lk-dtag
+        23 LK_RELAPLT lk-os 48 + @ lk-dtag
     end
     lk-nrela @ if
-        7 4 lk-os 48 + @ lk-dtag
-        8 4 lk-os 40 + @ lk-dtag
+        7 LK_RELADYN lk-os 48 + @ lk-dtag
+        8 LK_RELADYN lk-os 40 + @ lk-dtag
         9 24 lk-dtag
     end
-    13 lk-os 40 + @ if
-        25 13 lk-os 48 + @ lk-dtag
-        27 13 lk-os 40 + @ lk-dtag
+    LK_INIT lk-os 40 + @ if
+        25 LK_INIT lk-os 48 + @ lk-dtag
+        27 LK_INIT lk-os 40 + @ lk-dtag
     end
-    14 lk-os 40 + @ if
-        26 14 lk-os 48 + @ lk-dtag
-        28 14 lk-os 40 + @ lk-dtag
+    LK_FINI lk-os 40 + @ if
+        26 LK_FINI lk-os 48 + @ lk-dtag
+        28 LK_FINI lk-os 40 + @ lk-dtag
     end
-    lk-bindnow @ if 30 8 lk-dtag end
+    lk-bindnow @ if 8 else 0 end lk-stls @ if 0x10 bor end
+    dup if 30 swap lk-dtag else drop end
     lk-bindnow @ lk-pie @ or if
         0x6ffffffb lk-bindnow @ if 1 else 0 end lk-pie @ if 0x08000000 bor end lk-dtag
     end
@@ -2064,7 +2346,7 @@ end
 
 #lk-plt-addr [* | g] -> [* | addr]
 # The address of the symbol's PLT entry.
-word lk-plt-addr lk-g 88 + @ 1 + 16 * 8 lk-os 48 + @ + end
+word lk-plt-addr lk-g 88 + @ 1 + 16 * LK_PLT lk-os 48 + @ + end
 
 #lk-got-pass [* | mode] -> [*]
 # The GOT's entries: their dynamic relocations counted (mode 1), or the
@@ -2075,23 +2357,61 @@ word lk-got-pass
     with i in
         while i @ lk-gotv @ vec-n < do
             lk-gotv @ i @ vec-at
-            11 lk-os 48 + @ i @ 8 * +
+            LK_GOT lk-os 48 + @ i @ 8 * +
             with e at in
-                rc.mode @ 2 == if rc.ptr 11 lk-os 64 + @ i @ 8 * + ! end
+                rc.mode @ 2 == if rc.ptr LK_GOT lk-os 64 + @ i @ 8 * + ! end
                 e @ 8 + @ -1 == if
                     rc.g e @ @ !
                 else
                     rc.g -1 ! rc.oi e @ @ ! rc.si e @ 8 + @ !
                 end
-                rc.g @ 0 >= if rc.g @ lk-dyn-g? else 0 end if
-                    at @ rc.g @ lk-g 104 + @ 32 shl 6 bor 0 lk-dynrel
-                else
-                    lk-rc-sym
-                    rc.mode @ 2 == if rc.ptr @ rc.S @ ! end
-                    lk-pic? rc.abs @ not and if at @ 8 rc.S @ lk-dynrel end
+                e @ 16 + @
+                with kd in
+                    kd @ 0 == if
+                        rc.g @ 0 >= if rc.g @ lk-dyn-g? else 0 end if
+                            at @ rc.g @ lk-g 104 + @ 32 shl 6 bor 0 lk-dynrel
+                        else
+                            lk-rc-sym
+                            rc.mode @ 2 == if rc.ptr @ rc.S @ ! end
+                            lk-pic? rc.abs @ not and if at @ 8 rc.S @ lk-dynrel end
+                        end
+                    elif kd @ 3 != if
+                        at @ kd @ lk-got-tls
+                    end
                 end
             end
             i i @ 1 + !
+        end
+    end
+end
+
+#lk-got-tls [*, at | kind] -> [*]
+# A TLS entry of the GOT (lk-got-cell's kinds): its dynamic relocations
+# counted or written, or its value (an executable's offset from the
+# thread pointer, the offset in the TLS segment of a pair's second).
+word lk-got-tls
+    with at kd in
+        rc.g @ 0 >= kd @ 4 != and if rc.g @ lk-dyn-g? else 0 end
+        with dyn in
+            dyn @ if rc.g @ lk-g 104 + @ 32 shl else 0 end
+            with sy in
+                kd @ 4 == if at @ 16 0 lk-dynrel ret end
+                lk-rc-sym
+                kd @ 1 == if
+                    dyn @ if at @ sy @ 18 bor 0 lk-dynrel ret end
+                    lk-kind @ 1 == if lk-stls 1 ! at @ 18 rc.S @ lk-dtpoff lk-dynrel ret end
+                    rc.mode @ 2 == if rc.ptr @ rc.S @ lk-tpoff ! end
+                    ret
+                end
+                kd @ 2 == if
+                    at @ sy @ 16 bor 0 lk-dynrel
+                    dyn @ if at @ 8 + sy @ 17 bor 0 lk-dynrel ret end
+                    rc.mode @ 2 == if rc.ptr @ 8 + rc.S @ lk-dtpoff ! end
+                    ret
+                end
+                dyn @ if at @ sy @ 36 bor 0 lk-dynrel ret end
+                at @ 36 rc.S @ lk-dtpoff lk-dynrel
+            end
         end
     end
 end
@@ -2148,26 +2468,30 @@ end
 # shares the first).
 word lk-layout
     lk-pic? if 0 else 0x400000 end lk-base swap !
+    # (the TLS sections aligned alike: the segment's start aligned)
+    LK_TDATA lk-os 32 + @ LK_TBSS lk-os 32 + @ max
+    dup LK_TDATA lk-os 32 + swap ! LK_TBSS lk-os 32 + swap !
     0
     lk-dyn @ lk-kind @ 0 == and if 2 + end
     1 +
-    lk-strip @ 2 != 8 10 lk-seg-has? and if 1 + end
-    10 17 lk-seg-has? if 1 + end
+    lk-strip @ 2 != LK_PLT LK_RW lk-seg-has? and if 1 + end
+    LK_RW LK_NOS lk-seg-has? if 1 + end
     lk-dyn @ if 1 + end
+    LK_TDATA LK_TBSS 1 + lk-seg-has? if 1 + end
     1 +
     lk-nph swap !
     64 lk-nph @ 56 * +
-    0 while dup 8 < do dup >r lk-put-os r> 1 + end drop
+    0 while dup LK_PLT < do dup >r lk-put-os r> 1 + end drop
     lk-strip @ 2 != if 0x1000 lk-al end
-    8 lk-put-os 9 lk-put-os
+    LK_PLT while dup LK_RW < do dup >r lk-put-os r> 1 + end drop
     0x1000 lk-al
-    10 while dup 16 < do dup >r lk-put-os r> 1 + end drop
-    16 lk-os
+    LK_RW while dup LK_BSS < do dup >r lk-put-os r> 1 + end drop
+    LK_BSS lk-os
     with off bss in
         lk-base @ off @ + bss @ 32 + @ lk-al
         bss @ 48 + over !
         lk-base @ - bss @ 56 + swap !
-        17
+        LK_NOS
         with k in
             while k @ lk-osec @ vec-n < do
                 k @ lk-os
@@ -2182,23 +2506,42 @@ word lk-layout
         end
         lk-ehsz off @ !
     end
+    lk-tls-layout
+end
+
+#lk-tls-layout [*] -> [*]
+# The TLS segment's start (lk-tlsb) and its size rounded up to its
+# alignment (lk-tlsoff: the thread pointer is that far past its start).
+word lk-tls-layout
+    LK_TDATA lk-os LK_TBSS lk-os
+    with td tb in
+        td @ 40 + @ if td @ 48 + @ else tb @ 48 + @ end lk-tlsb swap !
+        lk-tls-end lk-tlsb @ - td @ 32 + @ lk-al lk-tlsoff swap !
+    end
+end
+
+#lk-tls-end [*] -> [* | addr]
+# The end of the TLS segment in memory.
+word lk-tls-end
+    LK_TBSS lk-os 40 + @ if LK_TBSS else LK_TDATA end lk-os dup 48 + @ swap 40 + @ +
 end
 
 #lk-ldef-addr [* | code] -> [* | addr]
 # The address of a symbol the link defines (lk-linker-sym's code).
 word lk-ldef-addr
     with c in
-        c @ 1 == if 12 lk-os 40 + @ if 12 else 11 end lk-os 48 + @ ret end
-        c @ 2 == if 10 lk-os 48 + @ ret end
+        c @ 1 == if LK_GOTPLT lk-os 40 + @ if LK_GOTPLT else LK_GOT end lk-os 48 + @ ret end
+        c @ 2 == if LK_DYNAMIC lk-os 48 + @ ret end
         c @ 3 == c @ 4 == or if lk-base @ ret end
-        c @ 5 == if 13 lk-os 48 + @ ret end
-        c @ 6 == if 13 lk-os dup 48 + @ swap 40 + @ + ret end
-        c @ 7 == if 14 lk-os 48 + @ ret end
-        c @ 8 == if 14 lk-os dup 48 + @ swap 40 + @ + ret end
-        c @ 9 == if 16 lk-os dup 48 + @ swap 40 + @ + ret end
-        c @ 10 == if 15 lk-os dup 48 + @ swap 40 + @ + ret end
-        c @ 11 == if 16 lk-os 48 + @ ret end
-        9 lk-os dup 48 + @ swap 40 + @ +
+        c @ 5 == if LK_INIT lk-os 48 + @ ret end
+        c @ 6 == if LK_INIT lk-os dup 48 + @ swap 40 + @ + ret end
+        c @ 7 == if LK_FINI lk-os 48 + @ ret end
+        c @ 8 == if LK_FINI lk-os dup 48 + @ swap 40 + @ + ret end
+        c @ 9 == if LK_BSS lk-os dup 48 + @ swap 40 + @ + ret end
+        c @ 10 == if LK_DATA lk-os dup 48 + @ swap 40 + @ + ret end
+        c @ 11 == if LK_BSS lk-os 48 + @ ret end
+        c @ 13 == if lk-tlsb @ ret end
+        LK_TEXT lk-os dup 48 + @ swap 40 + @ +
     end
 end
 
@@ -2215,10 +2558,10 @@ word lk-gaddrs
                     st @ 1 == if
                         gs @ 32 + @ 0xfff1 == if gs @ 40 + @
                         else gs @ 24 + @ gs @ 32 + @ lk-sec-addr gs @ 40 + @ + end
-                    elif st @ 3 == if 16 lk-os 48 + @ gs @ 40 + @ +
+                    elif st @ 3 == if LK_BSS lk-os 48 + @ gs @ 40 + @ +
                     elif st @ 4 == if gs @ 40 + @ lk-ldef-addr
                     elif g @ 8 lk-g? if g @ lk-plt-addr
-                    elif g @ 4 lk-g? g @ 128 lk-g? not and if 16 lk-os 48 + @ gs @ 128 + @ +
+                    elif g @ 4 lk-g? g @ 128 lk-g? not and if LK_BSS lk-os 48 + @ gs @ 128 + @ +
                     else 0 end
                     gs @ 80 + swap !
                 end
@@ -2248,7 +2591,7 @@ word lk-g-shndx
                 dup 0 <= if drop 0 ret end
                 1 - lk-os 72 + @ ret
             end
-            st @ 3 == g @ 4 lk-g? or if 16 lk-os 72 + @ ret end
+            st @ 3 == g @ 4 lk-g? or if LK_BSS lk-os 72 + @ ret end
             st @ 4 == if 0xfff1 ret end
             0
         end
@@ -2278,7 +2621,7 @@ word lk-gsymout
                 st @ 3 == if 0x11 elif st @ 4 == if 0 else gs @ 48 + @ end
                 bind @ 0 >= if 15 band bind @ 4 shl bor end
                 with inf in
-                    no @ inf @ gs @ 56 + @ g @ lk-g-shndx gs @ 80 + @ gs @ 64 + @ lk-symout
+                    no @ inf @ gs @ 56 + @ g @ lk-g-shndx g @ lk-gvalue gs @ 64 + @ lk-symout
                 end
             else
                 g @ 64 lk-g? if 0x10 else 0x20 end gs @ 48 + @ 15 band bor
@@ -2319,7 +2662,7 @@ word lk-build-symtab
                                     with osx in
                                         osx @ if
                                             lk-strtab @ o @ s @ lk-sym-name buf-str s @ 4 + c@ s @ 5 + c@ osx @
-                                            oi @ shn @ lk-sec-addr s @ 8 + @ + s @ 16 + @ lk-symout
+                                            oi @ shn @ lk-sec-addr s @ 8 + @ + ty @ 6 == if lk-dtpoff end s @ 16 + @ lk-symout
                                         end
                                     end
                                 end
@@ -2361,7 +2704,7 @@ end
 #lk-dynsym-write [*] -> [*]
 # .dynsym's entries, the hash table, .dynstr.
 word lk-dynsym-write
-    2 lk-os 64 + @
+    LK_DYNSYM lk-os 64 + @
     with d in
         0
         with i in
@@ -2376,7 +2719,7 @@ word lk-dynsym-write
                             e @ 4 + st @ 3 == if 0x11 else gs @ 48 + @ end c!
                             e @ 5 + gs @ 56 + @ c!
                             e @ 6 + g @ lk-g-shndx u16!
-                            e @ 8 + gs @ 80 + @ !
+                            e @ 8 + g @ lk-gvalue !
                             e @ 16 + gs @ 64 + @ !
                         else
                             e @ 4 + g @ 64 lk-g? if 0x10 else 0x20 end gs @ 48 + @ 15 band bor c!
@@ -2389,7 +2732,7 @@ word lk-dynsym-write
         end
     end
     # (the hash table)
-    lk-ndsym @ 1 + dup lk-hash-buckets 1 lk-os 64 + @
+    lk-ndsym @ 1 + dup lk-hash-buckets LK_HASH lk-os 64 + @
     with nc nb h in
         h @ nb @ u32! h @ 4 + nc @ u32!
         1
@@ -2405,7 +2748,7 @@ word lk-dynsym-write
             end
         end
     end
-    3 lk-os 64 + @ lk-dynstr @ @ lk-dynstr @ vec-n memcpy 2drop
+    LK_DYNSTR lk-os 64 + @ lk-dynstr @ @ lk-dynstr @ vec-n memcpy 2drop
 end
 
 #lk-plt-write [*] -> [*]
@@ -2413,9 +2756,9 @@ end
 # through its .got.plt slot, at first to its own push), .got.plt, and
 # .rela.plt's JUMP_SLOT relocations.
 word lk-plt-write
-    8 lk-os dup 48 + @ swap 64 + @ 12 lk-os dup 48 + @ swap 64 + @ 5 lk-os 64 + @
+    LK_PLT lk-os dup 48 + @ swap 64 + @ LK_GOTPLT lk-os dup 48 + @ swap 64 + @ LK_RELAPLT lk-os 64 + @
     with pv pd gv gd rp in
-        gd @ 10 lk-os 48 + @ !
+        gd @ LK_DYNAMIC lk-os 48 + @ !
         lk-nplt @ 0 == if ret end
         pd @ 0x35ff u16! pd @ 2 + gv @ 8 + pv @ 6 + - u32!
         pd @ 6 + 0x25ff u16! pd @ 8 + gv @ 16 + pv @ 12 + - u32!
@@ -2430,7 +2773,7 @@ word lk-plt-write
                         with e ed in
                             ed @ 0x25ff u16!
                             js @ 0 < if
-                                ed @ 2 + g @ lk-g 96 + @ 1 - 8 * 11 lk-os 48 + @ + e @ 6 + - u32!
+                                ed @ 2 + g @ lk-g 96 + @ 1 - 8 * LK_GOT lk-os 48 + @ + e @ 6 + - u32!
                                 ed @ 6 + "660f1f4400000f1f4000" lk-hex
                             else
                                 gv @ js @ 3 + 8 * +
@@ -2574,30 +2917,37 @@ word lk-phdrs
     with p base phs in
         lk-dyn @ lk-kind @ 0 == and if
             p p @ 6 4 64 base @ 64 + phs @ phs @ 8 lk-ph !
-            0 lk-os
+            LK_INTERP lk-os
             with os in p p @ 3 4 os @ 56 + @ os @ 48 + @ os @ 40 + @ dup 1 lk-ph ! end
         end
         lk-strip @ 2 == if
-            0 10 0 lk-range-end
+            0 LK_RW 0 lk-range-end
             with e in p p @ 1 5 0 base @ e @ e @ 0x1000 lk-ph ! end
         else
-            0 8 0 lk-range-end 64 phs @ + max
+            0 LK_PLT 0 lk-range-end 64 phs @ + max
             with e in p p @ 1 4 0 base @ e @ e @ 0x1000 lk-ph ! end
-            8 10 lk-seg-has? if
-                8 lk-os 56 + @ 8 10 0 lk-range-end
+            LK_PLT LK_RW lk-seg-has? if
+                LK_PLT lk-os 56 + @ LK_PLT LK_RW 0 lk-range-end
                 with s e in p p @ 1 5 s @ base @ s @ + e @ s @ - dup 0x1000 lk-ph ! end
             end
         end
-        10 17 lk-seg-has? if
-            10 lk-os 56 + @ 10 16 0 lk-range-end 10 17 1 lk-range-end
+        LK_RW LK_NOS lk-seg-has? if
+            LK_RW lk-os 56 + @ LK_RW LK_BSS 0 lk-range-end LK_RW LK_NOS 1 lk-range-end
             with s e me in
                 e @ s @ max e swap !
                 p p @ 1 6 s @ base @ s @ + e @ s @ - me @ base @ s @ + - 0x1000 lk-ph !
             end
         end
         lk-dyn @ if
-            10 lk-os
+            LK_DYNAMIC lk-os
             with os in p p @ 2 6 os @ 56 + @ os @ 48 + @ os @ 40 + @ dup 8 lk-ph ! end
+        end
+        LK_TDATA LK_TBSS 1 + lk-seg-has? if
+            LK_TDATA lk-os LK_TBSS lk-os
+            with td tb in
+                p p @ 7 4 td @ 40 + @ if td @ else tb @ end 56 + @ lk-tlsb @ td @ 40 + @
+                lk-tls-end lk-tlsb @ - td @ 32 + @ lk-ph !
+            end
         end
         p p @ 0x6474e551 6 0 0 0 0 16 lk-ph !
     end
@@ -2692,13 +3042,13 @@ word lk-emit
                     2 lk-got-pass
                     2 lk-copy-pass
                     lk-rela @ vec-n lk-nrela @ != if "internal error: the dynamic relocations miscounted" lk-error end
-                    4 lk-os 64 + @ lk-rela @ @ lk-rela @ vec-n 24 * memcpy 2drop
+                    LK_RELADYN lk-os 64 + @ lk-rela @ @ lk-rela @ vec-n 24 * memcpy 2drop
                     lk-dyn @ if
-                        lk-kind @ 0 == if 0 lk-os 64 + @ lk-interp @ dup strlen memcpy 2drop end
+                        lk-kind @ 0 == if LK_INTERP lk-os 64 + @ lk-interp @ dup strlen memcpy 2drop end
                         lk-dynsym-write
                         lk-ndtag 0 ! 1 lk-dynamic
                     end
-                    12 lk-os 40 + @ lk-nplt @ or if lk-plt-write end
+                    LK_GOTPLT lk-os 40 + @ lk-nplt @ or if lk-plt-write end
                     lk-strip @ not if
                         buf @ symoff @ + lk-symtab @ @ lk-symtab @ vec-n 24 * memcpy 2drop
                         buf @ stroff @ + lk-strtab @ @ lk-strtab @ vec-n memcpy 2drop
@@ -2756,22 +3106,22 @@ word lk-entry
     lk-kind @ 1 == if 0 ret end
     "_start" lk-gfind
     dup 0 >= if lk-g dup 16 + @ 1 == if 80 + @ ret end end
-    drop 9 lk-os 48 + @
+    drop LK_TEXT lk-os 48 + @
 end
 
 #lk-shlink [* | k] -> [* | link]
 # The output section's sh_link.
 word lk-shlink
-    dup 1 == over 4 == or over 5 == or if drop 2 lk-os 72 + @ ret end
-    dup 2 == swap 10 == or if 3 lk-os 72 + @ ret end
+    dup LK_HASH == over LK_RELADYN == or over LK_RELAPLT == or if drop LK_DYNSYM lk-os 72 + @ ret end
+    dup LK_DYNSYM == swap LK_DYNAMIC == or if LK_DYNSTR lk-os 72 + @ ret end
     0
 end
 
 #lk-shinfo [* | k] -> [* | info]
 # The output section's sh_info.
 word lk-shinfo
-    dup 2 == if drop 1 ret end
-    5 == if 12 lk-os 72 + @ ret end
+    dup LK_DYNSYM == if drop 1 ret end
+    LK_RELAPLT == if LK_GOTPLT lk-os 72 + @ ret end
     0
 end
 
@@ -3007,9 +3357,9 @@ word lk-init
     lk-why @ if lk-why @ hfree end
     lk-why 0 !
     8 vec-new lk-keep swap !
-    128 vec-new lk-objs swap ! 96 vec-new lk-sos swap ! 160 vec-new lk-syms swap !
+    128 vec-new lk-objs swap ! 96 vec-new lk-sos swap ! 192 vec-new lk-syms swap !
     64 vec-new lk-ars swap ! 16 vec-new lk-ldirs swap ! 16 vec-new lk-maps swap !
-    16 vec-new lk-gotv swap ! 24 vec-new lk-rela swap ! 8 vec-new lk-dsyms swap !
+    24 vec-new lk-gotv swap ! 24 vec-new lk-rela swap ! 8 vec-new lk-dsyms swap !
     1 vec-new lk-msg swap ! 1 vec-new lk-dynstr swap ! 24 vec-new lk-symtab swap !
     1 vec-new lk-strtab swap ! 1 vec-new lk-shstr swap !
     1024 smap_new_borrowed lk-smap swap ! 4096 smap_new_borrowed lk-sodefs swap !
@@ -3018,6 +3368,8 @@ word lk-init
     lk-osec-init
     lk-err 0 ! lk-unsup 0 ! lk-nplt 0 ! lk-njs 0 ! lk-nrela 0 ! lk-ndsym 0 ! lk-dyn 0 ! lk-nneed 0 !
     lk-rpath 0 ! lk-soname 0 ! lk-bindnow 0 ! lk-expall 0 ! lk-asneeded 0 ! lk-gotplt-g 0 !
+    lk-tlsb 0 ! lk-tlsoff 0 ! lk-skip -1 ! lk-ldgot 0 ! lk-stls 0 ! lk-textrel 0 ! lk-relro 1 !
+    lk-hashst 3 ! lk-nodefs 0 ! lk-relro-end 0 ! lk-vdelta 0 ! lk-ztext 0 ! lk-nverneed 0 ! lk-nvn 0 !
     lk-interp "/lib64/ld-linux-x86-64.so.2" lk-cstring !
 end
 
@@ -3357,7 +3709,7 @@ end
 #lk-oh-text [*] -> [*, addr | n]
 # --help --linker's text (oh-texts' form).
 word lk-oh-text
-    "~~~ --linker\n--linker {own,ld,cc}\nWhat links the program or the library: own, the compiler's own linker (the\ndefault), which writes executables, PIEs, shared libraries and the archives\nof --artifact static itself, dynamically linked to the shared libraries\ngiven (-l, files, libc for C functions); ld, ld (cc with --libc, ar for an\narchive); cc, the C compiler (ar for an archive).  What the own linker\ncannot link (thread-local storage, an ld option it does not know) goes to\nld or cc, unless own was asked for.  L2_LINKER sets the default.\nexamples:\n  %c app.sl --linker ld\n  L2_LINKER=own %c lib.sl --artifact shared\n"
+    "~~~ --linker\n--linker {own,ld,cc}\nWhat links the program or the library: own, the compiler's own linker (the\ndefault), which writes executables, PIEs, shared libraries and the archives\nof --artifact static itself, dynamically linked to the shared libraries\ngiven (-l, files, libc for C functions); ld, ld (cc with --libc, ar for an\narchive); cc, the C compiler (ar for an archive).  What the own linker\ncannot link (an ld option it does not know, a thin archive) goes to ld or\ncc, unless own was asked for.  L2_LINKER sets the default.\nexamples:\n  %c app.sl --linker ld\n  L2_LINKER=own %c lib.sl --artifact shared\n"
 end
 
 #oh-texts-all [*] -> [*, addr | n]

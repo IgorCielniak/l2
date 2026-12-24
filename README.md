@@ -68,8 +68,8 @@ L2 programs, and the compiler is built from a seed kept in the repository (see
 **Optional:**
 
 - GNU binutils (`ld`, `ar`): `--linker ld` links with them, and so does the own
-  linker's fallback for what it cannot link (thread-local storage, an `-Wl` option
-  it does not know)
+  linker's fallback for what it cannot link (an `-Wl` option it does not know, a thin
+  archive)
 - A C compiler (`cc`): `--linker cc` links with it, `cimport` reads a header through
   `cc -E`, the corpus's cases with a C file (`NAME.c`) and C hosts of `libl2` are built with
   it, and so is the retired `l2c` (`make l2c`).
@@ -1253,11 +1253,12 @@ The own linker (`--linker own`, the default; `L2_LINKER` sets another) links the
 object with the libraries the command line gives (`-l`, `-L`, archives, objects and
 shared libraries, GNU linker scripts such as `libc.so`'s) into a dynamically linked
 executable or PIE (`PT_INTERP`, `PT_DYNAMIC`, a lazy PLT and a GOT, copy relocations
-for C data such as `stdout`) or a shared library, and writes `--artifact static`'s
+for C data such as `stdout`, thread-local storage with `PT_TLS` and ld's relaxations
+of an executable's TLS code) or a shared library, and writes `--artifact static`'s
 archive with its symbol index itself. With `--libc` it adds the C library's start
 (`__libc_start_main`) itself. Its output has a `DT_HASH` table and unversioned
-symbols. What it cannot link (thread-local storage, text relocations of a shared
-library, an `-Wl` option it does not know) goes to `ld` (`cc` with `--libc`), said
+symbols. What it cannot link (text relocations of a shared library, an `-Wl` option
+it does not know) goes to `ld` (`cc` with `--libc`), said
 with `-v`, or is an error with `--linker own`. `--linker ld` links with ld (cc with
 `--libc`, ar for an archive) as before, `--linker cc` with cc.
 `tools/l2tests/test_own_linker.sl` builds programs and libraries with both and

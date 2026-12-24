@@ -157,6 +157,130 @@ test "an archive, by the own writer and by ar"
     "ar t libt-own.a" sh-ok out "lib.o\n" assert-str=
 end
 
+#view-tls [*, path | path_len] -> [*, addr | len]
+# view's report without __tls_get_addr and the dynamic loader's library:
+# ld keeps a PLT entry for the call it relaxes away in an executable, and
+# in a shared library leaves the symbol unbound (the own linker binds it,
+# the loader's library needed).
+word view-tls
+    "view.sh" view-script write-scratch 2drop
+    "sh view.sh " 2swap str_cat " | grep -v -e __tls_get_addr -e ld-linux-x86-64" str_cat sh-ok out
+end
+
+#tls-source [*] -> [*, addr | len]
+# Thread-local C data: initialized and zeroed, static and global, one in
+# another object, one aligned to 32; set and read on a thread of its own.
+word tls-source
+    "#include <pthread.h>
+__thread long tl_v = 3;
+__thread long tl_z;
+static __thread long tl_s = 5;
+static __thread long tl_s2;
+extern __thread long tl_ext;
+extern __thread char tl_al[3];
+long tl_get(void) { return tl_v + tl_z + tl_s + tl_ext + tl_s2 + tl_al[1]; }
+void tl_set(long x) { tl_z = x; tl_ext += x; tl_s2 = 2 * x; tl_al[1] = 1; }
+static void *th(void *a) { tl_set(1000); return (void *)tl_get(); }
+long tl_thread(void) { pthread_t t; void *r; pthread_create(&t, 0, th, 0); pthread_join(t, &r); return (long)r; }
+"
+end
+
+#tls-archive [*, cflags | cflags_len] -> [*]
+# libtl.a: tls-source and the other object's data, compiled with the
+# flags.
+word tls-archive
+    let f fn in
+        "tl.c" tls-source write-scratch 2drop
+        "tl2.c" "__thread long tl_ext = 100;\n__thread char tl_al[3] __attribute__((aligned(32)));\n" write-scratch 2drop
+        "cc -O2 " f fn str_cat " -c tl.c -o tl.o && cc -O2 " str_cat f fn str_cat
+        " -c tl2.c -o tl2.o && rm -f libtl.a && ar rcs libtl.a tl.o tl2.o" str_cat sh-ok
+    end
+end
+
+# (an executable's general and local dynamic code, and its TLS
+# descriptors, relaxed as ld relaxes them)
+test-each "thread-local storage in a program, by the own linker and by ld" ( "" "" ) ( "" "--pie" ) ( "-fPIC" "" ) ( "-fPIC" "--pie" ) ( "-fPIC -mtls-dialect=gnu2" "" ) ( "-fPIC -mtls-dialect=gnu2" "--libc --pie" )
+    need-tools
+    let c cn f fn in
+        c cn tls-archive
+        "p.sl" "import stdlib.sl
+extern long tl_get()
+extern void tl_set(long x)
+extern long tl_thread()
+word main
+    tl_get puti cr
+    7 tl_set tl_get puti cr
+    tl_thread puti cr
+    tl_get puti cr
+    0
+end
+" write-scratch 2drop
+        "p.sl --no-cache libtl.a -o p-own --linker own " f fn str_cat build
+        "p.sl --no-cache libtl.a -o p-ld --linker ld " f fn str_cat build
+        "p-own" exe-out "108\n137\n4109\n137\n" assert-str=
+        "p-ld" exe-out "108\n137\n4109\n137\n" assert-str=
+        "p-own" view-tls
+        "p-ld" view-tls assert-str=
+        "readelf -lW p-own | awk '$1 == \"TLS\" {print $5, $6, $7}'" sh-ok out
+        "readelf -lW p-ld | awk '$1 == \"TLS\" {print $5, $6, $7}'" sh-ok out assert-str=
+    end
+end
+
+test-each "thread-local storage in a shared library, by the own linker and by ld" ( "-fPIC" ) ( "-fPIC -ftls-model=initial-exec" ) ( "-fPIC -mtls-dialect=gnu2" )
+    need-tools
+    let c cn in
+        c cn tls-archive
+        "lib.sl" "import stdlib.sl
+extern long tl_get()
+extern void tl_set(long x)
+extern long tl_thread()
+word get  # ( -- r)
+    tl_get
+end
+word set  # (x -- r)
+    tl_set 0
+end
+word thr  # ( -- r)
+    tl_thread
+end
+" write-scratch 2drop
+        "d.c" "#include <stdio.h>
+#include <stddef.h>
+long l2_get(size_t, ...); long l2_set(size_t, ...); long l2_thr(size_t, ...);
+int main(void) { printf(\"%ld \", l2_get(0)); l2_set(1, 7L); printf(\"%ld %ld %ld\\n\", l2_get(0), l2_thr(0), l2_get(0)); return 0; }
+" write-scratch 2drop
+        "lib.sl --no-cache --artifact shared --c-abi libtl.a -o libt-own.so --linker own" build
+        "lib.sl --no-cache --artifact shared --c-abi libtl.a -o libt-ld.so --linker ld" build
+        "cc d.c -o d-own ./libt-own.so && cc d.c -o d-ld ./libt-ld.so" sh-ok
+        "d-own" exe-out "108 137 4109 137\n" assert-str=
+        "d-ld" exe-out "108 137 4109 137\n" assert-str=
+        "libt-own.so" view-tls
+        "libt-ld.so" view-tls assert-str=
+        "readelf -dW libt-own.so | grep FLAGS" sh out
+        "readelf -dW libt-ld.so | grep FLAGS" sh out assert-str=
+    end
+end
+
+test-each "a shared library's thread-local data in a program, by the own linker and by ld" ( "" "" ) ( "" "--pie" ) ( "-fPIC" "" ) ( "-fPIC -mtls-dialect=gnu2" "--pie" )
+    need-tools
+    let c cn f fn in
+        "tv.c" "__thread long tv = 7;\n__thread long tv2;\nlong tv_get2(void) { return tv2; }\n" write-scratch 2drop
+        "te.c" "extern __thread long tv;\nextern __thread long tv2;\nlong te_get(void) { tv2 += 2; return tv * 10 + tv2; }\n" write-scratch 2drop
+        "cc -O2 -fPIC -shared tv.c -o libtv.so && cc -O2 " c cn str_cat " -c te.c -o te.o && rm -f libte.a && ar rcs libte.a te.o" str_cat sh-ok
+        "p.sl" "import stdlib.sl
+extern long te_get()
+extern long tv_get2()
+word main te_get puti cr te_get puti cr tv_get2 puti cr 0 end
+" write-scratch 2drop
+        "p.sl --no-cache libte.a ./libtv.so -o p-own --linker own " f fn str_cat build
+        "p.sl --no-cache libte.a ./libtv.so -o p-ld --linker ld " f fn str_cat build
+        "p-own" exe-out "72\n74\n4\n" assert-str=
+        "p-ld" exe-out "72\n74\n4\n" assert-str=
+        "p-own" view-tls
+        "p-ld" view-tls assert-str=
+    end
+end
+
 # (no tool at all on PATH: l2s assembles and links itself)
 test "no tool on PATH"
     "p.sl" "import stdlib.sl
@@ -174,18 +298,18 @@ word main \"C %d\\n\" drop 42 1 printf drop 0 end
     "q" exe-out "C 42\n" assert-str=
 end
 
-# (thread-local C data: ld's alone; the own linker leaves it to ld unless
-# it was asked for)
+# (a thin archive: ld's alone; the own linker leaves it to ld unless it
+# was asked for)
 test "--linker own refuses what only ld links"
     need-tools
-    "tl.c" "__thread long tl_v = 3;\nlong tl_get(void) { return tl_v; }\n" write-scratch 2drop
-    "cc -O2 -c tl.c -o tl.o && ar rcs libtl.a tl.o" sh-ok
+    "tl.c" "long tl_get(void) { return 3; }\n" write-scratch 2drop
+    "cc -O2 -c tl.c -o tl.o && rm -f libtl.a && ar rcsT libtl.a tl.o" sh-ok
     "p.sl" "import stdlib.sl\nextern long tl_get()\nword main tl_get puti cr 0 end\n" write-scratch 2drop
     "p.sl --no-cache libtl.a -o p --linker own" comp-cmd no-env run
     rc 1 assert=
-    err "[error] linker own: thread-local storage" assert-contains
+    err "[error] linker own: a thin archive" assert-contains
     "p.sl --no-cache libtl.a -o p -v" build
-    err "linker own: thread-local storage; using ld" assert-contains
+    err "linker own: a thin archive; using ld" assert-contains
     "p" exe-out "3\n" assert-str=
 end
 

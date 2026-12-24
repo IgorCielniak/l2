@@ -1265,7 +1265,12 @@ read-only data with addresses in a shared library or PIE (`DT_TEXTREL`, with ld'
 warning; an error with `-Wl,-z,text`). What it cannot link (an `-Wl` option it does
 not know, a thin archive, a linker script command other than `GROUP`, `INPUT`,
 `AS_NEEDED`, `SEARCH_DIR`, `OUTPUT_FORMAT` and `OUTPUT_ARCH`) goes to `ld` (`cc` with
-`--libc`), said with `-v`, or is an error with `--linker own`. `--linker ld` links with ld (cc with
+`--libc`), said with `-v`, or is an error with `--linker own`. The `-Wl` options it
+knows: `-rpath`, `-soname`, `-dynamic-linker`, `--no-undefined` (`-z defs`),
+`-z now`/`lazy`, `-z relro`/`norelro`, `-z text`/`notext`, `-z nodelete`, `-z origin`,
+`--as-needed`, `--export-dynamic` (`-E`), `--hash-style`, `--enable-new-dtags` and
+`--disable-new-dtags`, `-Bstatic`/`-Bdynamic`, `-L`, `-l`, and some that change nothing
+it writes (`--start-group`, `--end-group`, `--gc-sections`, `--build-id`, `-O1`). `--linker ld` links with ld (cc with
 `--libc`, ar for an archive) as before, `--linker cc` with cc.
 `tools/l2tests/test_own_linker.sl` builds programs and libraries with both and
 compares them.

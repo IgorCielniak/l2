@@ -4,8 +4,11 @@
 # --c-abi wrappers, built by both, run the same, and their ELF files have
 # the same dynamic section's libraries, dynamic symbols and dynamic
 # relocations (readelf's, apart from what cc's start files add); the
-# archives have the same index (nm -s).  Then: the own linker needs no tool
-# on PATH, --linker own refuses what only ld links, and --linker's and
+# archives have the same index (nm -s).  The same for thread-local
+# storage, symbol versions, DT_GNU_HASH and PT_GNU_RELRO (-z now, -z
+# norelro), REL objects, text relocations, linker scripts and the ld
+# options the own linker knows.  Then: the own linker needs no tool on
+# PATH, --linker own refuses what only ld links, and --linker's and
 # L2_LINKER's values are checked.
 #
 #   selfhost/l2s tools/l2tests/test_own_linker.sl -o build/l2tests/test_own_linker
@@ -509,6 +512,71 @@ test "linker scripts, by the own linker and by ld"
     "p.sl --no-cache -L. -lse -o r -v" build
     err "linker own: the linker script command ENTRY; using ld" assert-contains
     "r" exe-out "1\nfx 3\nfx 7\n7\n" assert-contains
+end
+
+# (-Wl's options for ld that the own linker knows: given to ld itself as
+# its options)
+test-each "ld options for a shared library, by the own linker and by ld" ( "-Wl,-rpath,/opt/x:/opt/y,-soname,libt.so.1" ) ( "-Wl,--disable-new-dtags,-rpath=/opt/z" ) ( "-Wl,-z,now,-z,relro,--hash-style=sysv" ) ( "-Wl,--as-needed -lm" ) ( "-Wl,--hash-style=gnu,-z,nodelete,-z,origin" ) ( "-Wl,--no-undefined,-z,defs,--start-group,--end-group" )
+    need-tools
+    let f fn in
+        "lib.sl" library write-scratch 2drop
+        "driver.c" driver write-scratch 2drop
+        "lib.sl --no-cache --artifact shared --c-abi -o libt-own.so --linker own " f fn str_cat build
+        "lib.sl --no-cache --artifact shared --c-abi -o libt-ld.so --linker ld " f fn str_cat build
+        "cc driver.c -o d-own ./libt-own.so && ln -sf libt-own.so libt.so.1 && LD_LIBRARY_PATH=. ./d-own" sh-ok out "6\nlib hi\n" assert-str=
+        "libt-own.so" view
+        "libt-ld.so" view assert-str=
+        "libt-own.so" view-versions
+        "libt-ld.so" view-versions assert-str=
+        "readelf -dW libt-own.so | awk '/ HASH|FLAGS/ {print $2, $3, $4, $5}'" sh-ok out
+        "readelf -dW libt-ld.so | awk '/ HASH|FLAGS/ {print $2, $3, $4, $5}'" sh-ok out assert-str=
+    end
+end
+
+test-each "ld options for a program, by the own linker and by ld" ( "-Wl,--export-dynamic" ) ( "-Wl,-E,-z,now" ) ( "--pie -Wl,-rpath,/opt/q" ) ( "-Wl,-L,sub,-l,fx2 -Wl,-Bstatic -lfx3 -Wl,-Bdynamic" )
+    need-tools c-archive
+    let f fn in
+        # (libfx3's archive and shared library: -Bstatic takes the archive)
+        "sub" mkdir-scratch 2drop
+        "x.c" "long fx_x(void) { return 1; }\n" write-scratch 2drop
+        "cc -O2 -c x.c -o sub/x.o && rm -f sub/libfx2.a sub/libfx3.a && ar rcs sub/libfx2.a sub/x.o && ar rcs sub/libfx3.a sub/x.o && cc -shared -fPIC x.c -o sub/libfx3.so" sh-ok
+        "p.sl" program write-scratch 2drop
+        "p.sl --no-cache libfx.a -o p-own --linker own " f fn str_cat build
+        "p.sl --no-cache libfx.a -o p-ld --linker ld " f fn str_cat build
+        "p-own" exe-out
+        "p-ld" exe-out assert-str=
+        "p-own" view
+        "p-ld" view assert-str=
+    end
+end
+
+test "--no-undefined, by the own linker and by ld"
+    need-tools
+    "lib.sl" "import stdlib.sl\nextern long nothere(long x)\nword get  # ( -- r)\n    3 nothere\nend\n" write-scratch 2drop
+    "lib.sl --no-cache --artifact shared --c-abi -o libt-own.so --linker own" build
+    "lib.sl --no-cache --artifact shared --c-abi -o libt-ld.so --linker ld" build
+    "lib.sl --no-cache --force --artifact shared --c-abi -o libt-own.so --linker own -Wl,--no-undefined" comp-cmd no-env run
+    rc 1 assert=
+    err "[error] link: undefined reference to `nothere'" assert-contains
+    "lib.sl --no-cache --force --artifact shared --c-abi -o libt-ld.so --linker ld -Wl,--no-undefined" comp-cmd no-env run
+    rc 1 assert=
+    err "undefined reference to `nothere'" assert-contains
+end
+
+# (an ld option the own linker does not know: ld's, given its options)
+test "an unknown ld option"
+    need-tools
+    "p.sl" "import stdlib.sl\nextern long labs(long x)\nword main -3 labs puti cr 0 end\n" write-scratch 2drop
+    "p.sl --no-cache -o p --linker own -Wl,-Map,p.map" comp-cmd no-env run
+    rc 1 assert=
+    err "[error] linker own: the ld option -Map" assert-contains
+    "p.sl --no-cache -o p -v -Wl,-Map,p.map" build
+    err "linker own: the ld option -Map; using ld" assert-contains
+    "p" exe-out "3\n" assert-str=
+    "test -s p.map" sh-ok
+    "p.sl --no-cache -o p --linker own -Wl,--hash-style=mips" comp-cmd no-env run
+    rc 1 assert=
+    err "[error] linker own: the ld option --hash-style=mips" assert-contains
 end
 
 # (no tool at all on PATH: l2s assembles and links itself)

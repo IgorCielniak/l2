@@ -332,6 +332,22 @@ inline :asm lk-tbmode { lea rax, [rel l2s_elf_vars + 584]
     sub r12, 8
     mov [r12], rax
 } ;
+inline :asm lk-fx { lea rax, [rel l2s_elf_vars + 592]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-f1x { lea rax, [rel l2s_elf_vars + 600]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-oldtags { lea rax, [rel l2s_elf_vars + 608]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-bstatic { lea rax, [rel l2s_elf_vars + 616]
+    sub r12, 8
+    mov [r12], rax
+} ;
 
 # The relocation being linked (lk-rc's block): its object, its section,
 # its symbol (rc.g its global, -1 for a local one), type, offset, addend,
@@ -1331,8 +1347,8 @@ word lk-find
 end
 
 #lk-lib [*, addr, n | depth] -> [*]
-# -l's library linked: NAME's libNAME.so, else libNAME.a, in each
-# directory in turn; :FILE's FILE.
+# -l's library linked: NAME's libNAME.so (not after -Bstatic), else
+# libNAME.a, in each directory in turn; :FILE's FILE.
 word lk-lib
     with a n depth in
         a @ c@ ':' == if
@@ -1354,7 +1370,7 @@ word lk-lib
                     lk-ldirs @ i @ vec-at
                     with d in
                         d @ @ d @ 8 + @ so @ n @ 6 + lk-path
-                        dup lk-there? if so @ n @ 6 + depth @ lk-input ret end
+                        dup lk-there? lk-bstatic @ not and if so @ n @ 6 + depth @ lk-input ret end
                         drop
                         d @ @ d @ 8 + @ ar @ n @ 5 + lk-path
                         dup lk-there? if ar @ n @ 5 + depth @ lk-input ret end
@@ -1408,7 +1424,8 @@ end
 #lk-bind-syms [*] -> [*]
 # Each global symbol still undefined taken from the first shared library
 # that defines it, or the link's own; one that nothing defines and is
-# referred to not weakly is an error in an executable.
+# referred to not weakly is an error in an executable (in a shared
+# library too with --no-undefined).
 word lk-bind-syms
     0
     with g in
@@ -1435,7 +1452,7 @@ word lk-bind-syms
                         dup if gs @ 16 + 4 ! gs @ 40 + swap ! else drop end
                     end
                 end
-                gs @ 16 + @ 0 == lk-kind @ 0 == and g @ 64 lk-g? and if
+                gs @ 16 + @ 0 == lk-kind @ 0 == lk-nodefs @ or and g @ 64 lk-g? and if
                     msg-error "undefined reference to `" msg gs @ @ gs @ 8 + @ msg "'" msg
                     gs @ 120 + @ if " (" msg gs @ 120 + @ 1 - lk-obj 16 + @ lk-cstring-n msg ")" msg end
                     msg-out
@@ -2178,6 +2195,19 @@ word lk-copy-aliases
     end
 end
 
+#lk-export-ldef [*, addr | n] -> [*]
+# The symbol the link defines by the name exported (in .dynsym), unless
+# something else defines it.
+word lk-export-ldef
+    2dup lk-gsym
+    with a n g in
+        g @ lk-g 16 + @ dup 0 == swap 4 == or if
+            g @ lk-g 16 + 4 ! g @ lk-g 40 + a @ n @ lk-linker-sym !
+            g @ 16 lk-gflag
+        end
+    end
+end
+
 #lk-weak-alias [* | g] -> [*]
 # A shared library's weak object the output refers to through .dynsym
 # (not copied): its global name at its address in .dynsym too, undefined,
@@ -2243,6 +2273,11 @@ word lk-prepare
             end
             g g @ 1 + !
         end
+    end
+    # (--export-dynamic: an executable's ends of .data and .bss too, as ld
+    # exports them)
+    lk-expall @ lk-kind @ 0 == and if
+        "__bss_start" lk-export-ldef "_edata" lk-export-ldef "_end" lk-export-ldef
     end
     # (the copies' other names; those copied twice made one; a weak
     # object's global name in .dynsym too, as ld's)
@@ -2446,7 +2481,7 @@ word lk-dynamic
         end
     end
     lk-soname @ if 14 lk-sonoff @ lk-dtag end
-    lk-rpath @ if 29 lk-rpoff @ lk-dtag end
+    lk-rpath @ if lk-oldtags @ if 15 else 29 end lk-rpoff @ lk-dtag end
     lk-hashst @ 1 band if 4 LK_HASH lk-os 48 + @ lk-dtag end
     lk-hashst @ 2 band if 0x6ffffef5 LK_GNUHASH lk-os 48 + @ lk-dtag end
     lk-vers @ vec-n if
@@ -2479,11 +2514,10 @@ word lk-dynamic
         28 LK_FINI lk-os 40 + @ lk-dtag
     end
     lk-textrel @ if 22 0 lk-dtag end
-    lk-bindnow @ if 8 else 0 end lk-stls @ if 0x10 bor end lk-textrel @ if 4 bor end
+    lk-bindnow @ if 8 else 0 end lk-stls @ if 0x10 bor end lk-textrel @ if 4 bor end lk-fx @ bor
     dup if 30 swap lk-dtag else drop end
-    lk-bindnow @ lk-pie @ or if
-        0x6ffffffb lk-bindnow @ if 1 else 0 end lk-pie @ if 0x08000000 bor end lk-dtag
-    end
+    lk-bindnow @ if 1 else 0 end lk-pie @ if 0x08000000 bor end lk-f1x @ bor
+    dup if 0x6ffffffb swap lk-dtag else drop end
     0 0 lk-dtag
 end
 
@@ -2792,7 +2826,17 @@ word lk-g-shndx
                 1 - lk-os 72 + @ ret
             end
             st @ 3 == g @ 4 lk-g? or if LK_BSS lk-os 72 + @ ret end
-            st @ 4 == if 0xfff1 ret end
+            st @ 4 == if
+                # (the ends of .data and .bss: in a section, which the load
+                # moves)
+                gs @ 40 + @
+                with c in
+                    c @ 9 == c @ 11 == or if LK_BSS elif c @ 10 == if LK_DATA else -1 end
+                    dup 0 < if drop 0xfff1 ret end
+                    lk-os 72 + @ dup 0 == if drop LK_TEXT lk-os 72 + @ end
+                end
+                ret
+            end
             0
         end
     end
@@ -2915,8 +2959,8 @@ word lk-dynsym-write
                     e @ gs @ 144 + @ u32!
                     gs @ 16 + @
                     with st in
-                        st @ 1 == st @ 3 == or g @ 4 lk-g? or if
-                            e @ 4 + st @ 3 == if 0x11 else gs @ 48 + @ end c!
+                        st @ 1 == st @ 3 == or st @ 4 == or g @ 4 lk-g? or if
+                            e @ 4 + st @ 3 == if 0x11 elif st @ 4 == if 0x10 else gs @ 48 + @ end c!
                             e @ 5 + gs @ 56 + @ c!
                             e @ 6 + g @ lk-g-shndx u16!
                             e @ 8 + g @ lk-gvalue !
@@ -2979,7 +3023,7 @@ end
 word lk-ghashed?
     dup lk-g 16 + @
     with g st in
-        st @ 1 == st @ 3 == or g @ 4 lk-g? or g @ 8 lk-g? or
+        st @ 1 == st @ 3 == or st @ 4 == or g @ 4 lk-g? or g @ 8 lk-g? or
     end
 end
 
@@ -3755,8 +3799,20 @@ word lk-wl
                     elif oa @ on @ "--export-dynamic" streq oa @ on @ "-E" streq or if lk-expall 1 !
                     elif oa @ on @ "--as-needed" streq if lk-asneeded 1 !
                     elif oa @ on @ "--no-as-needed" streq if lk-asneeded 0 !
+                    elif oa @ on @ "-l" streq oa @ on @ "-L" streq or if
+                        i @ 1 + v @ vec-n < if
+                            i i @ 1 + !
+                            oa @ 1 + c@ 'l' == if v @ i @ vec-at dup @ swap 8 + @ 0 lk-lib end
+                        end
                     elif oa @ on @ "-l" lk-starts? if oa @ 2 + on @ 2 - 0 lk-lib
                     elif oa @ on @ "-L" lk-starts? if
+                    elif oa @ on @ "--no-undefined" streq if lk-nodefs 1 !
+                    elif oa @ on @ "--hash-style=" lk-starts? if oa @ 13 + on @ 13 - lk-hash-style
+                    elif oa @ on @ "--disable-new-dtags" streq if lk-oldtags 1 !
+                    elif oa @ on @ "--enable-new-dtags" streq if lk-oldtags 0 !
+                    elif oa @ on @ "-Bstatic" streq oa @ on @ "-static" streq or oa @ on @ "-dn" streq or
+                    oa @ on @ "-non_shared" streq or if lk-bstatic 1 !
+                    elif oa @ on @ "-Bdynamic" streq oa @ on @ "-dy" streq or oa @ on @ "-call_shared" streq or if lk-bstatic 0 !
                     elif oa @ on @ lk-wl-ignored? if
                     else
                         lk-msg @ 8 + 0 ! "the ld option " msg oa @ on @ msg
@@ -3770,15 +3826,50 @@ word lk-wl
     end
 end
 
+#lk-wl-dirs [*, addr | n] -> [*]
+# -Wl's -L directories (-LDIR, or -L and the next part) added to where -l
+# looks.
+word lk-wl-dirs
+    lk-commas
+    with v in
+        0
+        with i in
+            while i @ v @ vec-n < do
+                v @ i @ vec-at dup @ swap 8 + @
+                with a n in
+                    a @ n @ "-L" lk-starts? if
+                        n @ 2 > if a @ 2 + n @ 2 - lk-add-dirs
+                        elif i @ 1 + v @ vec-n < if i i @ 1 + ! v @ i @ vec-at dup @ swap 8 + @ lk-add-dirs end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        v @ vec-drop
+    end
+end
+
 #lk-wl-ignored? [*, addr | n] -> [* | flag]
-# An ld option that changes nothing the own linker writes.
+# An ld option that changes nothing the own linker writes (the archives
+# are searched as one group whatever the groups).
 word lk-wl-ignored?
     with a n in
-        a @ n @ "--no-undefined" streq a @ n @ "-O1" streq or a @ n @ "-O2" streq or
-        a @ n @ "--hash-style" lk-starts? or a @ n @ "--eh-frame-hdr" streq or
-        a @ n @ "--enable-new-dtags" streq or a @ n @ "--disable-new-dtags" streq or
+        a @ n @ "-O1" streq a @ n @ "-O2" streq or a @ n @ "--eh-frame-hdr" streq or
         a @ n @ "--build-id" lk-starts? or a @ n @ "--no-as-needed" streq or
         a @ n @ "--gc-sections" streq or a @ n @ "--no-gc-sections" streq or
+        a @ n @ "--start-group" streq or a @ n @ "--end-group" streq or a @ n @ "-(" streq or a @ n @ "-)" streq or
+        a @ n @ "--allow-shlib-undefined" streq or a @ n @ "--no-allow-shlib-undefined" streq or
+    end
+end
+
+#lk-hash-style [*, addr | n] -> [*]
+# --hash-style's value: sysv (DT_HASH), gnu (DT_GNU_HASH) or both.
+word lk-hash-style
+    with a n in
+        a @ n @ "sysv" streq if lk-hashst 1 ! ret end
+        a @ n @ "gnu" streq if lk-hashst 2 ! ret end
+        a @ n @ "both" streq if lk-hashst 3 ! ret end
+        "the ld option --hash-style=" a @ n @ lk-unsupported-s
     end
 end
 
@@ -3792,9 +3883,12 @@ word lk-zopt
         a @ n @ "text" streq if lk-ztext 1 ! ret end
         a @ n @ "notext" streq if lk-ztext -1 ! ret end
         a @ n @ "norelro" streq if lk-relro 0 ! ret end
+        a @ n @ "defs" streq if lk-nodefs 1 ! ret end
+        a @ n @ "undefs" streq if lk-nodefs 0 ! ret end
+        a @ n @ "nodelete" streq if lk-f1x dup @ 8 bor ! ret end
+        a @ n @ "origin" streq if lk-fx dup @ 1 bor ! lk-f1x dup @ 0x80 bor ! ret end
         a @ n @ "noexecstack" streq
-        a @ n @ "separate-code" streq or a @ n @ "noseparate-code" streq or a @ n @ "defs" streq or
-        a @ n @ "nodelete" streq or a @ n @ "origin" streq or if ret end
+        a @ n @ "separate-code" streq or a @ n @ "noseparate-code" streq or if ret end
         lk-msg @ 8 + 0 ! "the ld option -z " msg a @ n @ msg
         lk-msg @ @ lk-msg @ vec-n lk-unsupported lk-msg @ 8 + 0 !
     end
@@ -3831,6 +3925,7 @@ word lk-args
                 v @ i @ vec-at dup @ swap 8 + @
                 with a n in
                     a @ n @ "-L" lk-starts? if a @ 2 + n @ 2 - lk-add-dirs end
+                    a @ n @ "-Wl," lk-starts? if a @ 4 + n @ 4 - lk-wl-dirs end
                 end
                 i i @ 1 + !
             end
@@ -3874,6 +3969,7 @@ word lk-init
     lk-rpath 0 ! lk-soname 0 ! lk-bindnow 0 ! lk-expall 0 ! lk-asneeded 0 ! lk-gotplt-g 0 !
     lk-tlsb 0 ! lk-tlsoff 0 ! lk-skip -1 ! lk-ldgot 0 ! lk-stls 0 ! lk-textrel 0 ! lk-relro 1 !
     lk-hashst 3 ! lk-nodefs 0 ! lk-relro-end 0 ! lk-vdelta 0 ! lk-ztext 0 ! lk-nverneed 0 ! lk-nvn 0 !
+    lk-fx 0 ! lk-f1x 0 ! lk-oldtags 0 ! lk-bstatic 0 !
     lk-interp "/lib64/ld-linux-x86-64.so.2" lk-cstring !
 end
 

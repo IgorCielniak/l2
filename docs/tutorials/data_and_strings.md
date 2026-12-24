@@ -740,7 +740,7 @@ lets the keys be pointers to anything you can compare (records, C strings).
 on the stack when it runs. `quot.sl`'s quotations carry values along with the code.
 `q( ... )` is a quotation of the code between the parentheses, and `qcall` runs one.
 `curry` makes a new quotation that pushes a value and then runs the old one.
-`q( a b | ... )` copies the `with` locals `a` and `b` into the quotation as they are
+`q( a b | ... )` copies the locals `a` and `b` (`with` or `let`) into the quotation as they are
 when it is made:
 
 ```l2

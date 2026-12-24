@@ -698,6 +698,12 @@
   ct-parser-last-line  [*] -> [* | line]
     Line of the last parser token, or 0.
 
+  ct-parser-local-kind [* | name] -> [* | kind]
+    What the name is in the code being compiled: "with" (a with block's:
+    the name pushes its cell's address), "let" (a let block's: its
+    value), "let-str" (a let block's NAME:str: its two cells), "for" (a
+    loop's index), or nil when it is no local there. (l2s only.)
+
   ct-parser-register-block-opener   [* | name] -> [*]
   ct-parser-unregister-block-opener [* | name] -> [*]
     Edit the lexemes counted as block openers by `with` nesting and

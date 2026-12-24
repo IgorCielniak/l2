@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A call of a `pure` word whose arguments are literals is made at compile time when the word has a `for` loop too (`36 6 power` is `2176782336`): such a word was always called.
 - Fixed: an `as` right after a checkpoint (`#: [* | n:Cents]` and then `as int`) changed the kind the checkpoint saw: it warned where it held, and said nothing where it did not. The kind warnings write "a User", not "an User".
 - New tutorials: docs/tutorials/kinds.md (a till: kinds, enums, bits, C handles) and docs/tutorials/structs.md (a scene: structs, variants, `derive`, one of your own).
 - printf's `%v` prints a value by its kind, known to the compiler where the format is a literal: numbers, addresses and strings, a type with `derive show` as that writes it, an enum's or a bit set's value by its name. All of fmt.sl's words take it, in evals and the REPL too. The new modifier `takes-format` gives it to a word of one's own.

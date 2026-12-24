@@ -56359,22 +56359,28 @@ end
 
 #md-line? [*, addr:ptr | n:int] -> [* | flag:flag]
 # A line starting with a modifier that may come before a definition (what
-# follows it on the line its arguments).
+# follows it on the line its arguments), the definition not on it.
 word md-line?
-    let a n in
-        0
-        with i in
-            while i @ n < if a i @ + c@ 32 <= else 0 end do i i @ 1 + ! end
-            i @
-            with j in
-                while j @ n < if a j @ + c@ 32 > else 0 end do j j @ 1 + ! end
-                j @ i @ > if
-                    a i @ + j @ i @ - md-find dup if 16 + @ 1 band 0 != end
-                else
-                    0
+    0 0
+    let a n i first in
+        begin
+            while i n < if a i + c@ 32 <= else 0 end do i 1 + i! end
+            i
+            let j in
+                while j n < if a j + c@ 32 > else 0 end do j 1 + j! end
+                j i == if first ret end
+                a i + j i -
+                let t tn in
+                    first not if
+                        t tn md-find dup if 16 + @ 1 band 0 != end not if 0 ret end
+                        1 first!
+                    elif t tn "word" s= t tn ":asm" s= or if
+                        0 ret
+                    end
                 end
+                j i!
             end
-        end
+        again
     end
 end
 

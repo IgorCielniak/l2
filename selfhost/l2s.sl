@@ -25700,7 +25700,7 @@ word ct-let-name
             c @ 0 >= if a @ c @ + 1 + n @ c @ - 1 - kd-local 2 == else 0 end
             with str in
                 a @ bn @ k @ str @ if 2 else 1 end
-                c @ 0 >= if kd-last @ 1 + 8 shl bor end
+                c @ 0 >= if kd-last @ 1 + 8 shl bor kd-last @ lf-kind end
                 ct-let-add
                 str @ if
                     a @ bn @ ".ptr" k @ ct-let-part
@@ -25798,8 +25798,8 @@ end
 
 word ct-let
     9 ctb-push
-    cg-nloc @ cg-slot @ 0 0
-    with onl os n cells in
+    cg-nloc @ cg-slot @ 0 0 let-nst @
+    with onl os n cells nst in
         begin
             token
             tok-len @ 0 == if
@@ -25837,7 +25837,7 @@ word ct-let
         "__with_leave" pv-cop-add
         27 0 cg-op
         cg-wdepth cg-wdepth @ 1 - !
-        cg-nloc onl @ ! cg-slot os @ !
+        cg-nloc onl @ ! cg-slot os @ ! let-nst nst @ !
     end
     ctb-pop
 end
@@ -25943,6 +25943,7 @@ word ct-token
     end
     drop
     ct-let-store? if ret end
+    let-nst @ if ct-let-field if ret end end
     tok @ c@ '$' == tok-len @ 1 > and cg-mdepth @ 0 > and if
         pv-cop-binding
         24 tok @ 1 + tok-len @ 1 - bind-ref cg-op ret

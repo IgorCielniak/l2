@@ -655,3 +655,50 @@ word main 0 f drop 0 g drop 0 h 0 end
     err "'S.n!' takes n:S, but gets a Point" assert-contains
     err "2 warning(s) emitted" assert-contains
 end
+
+const CT_TYPED "struct Point field x i32 field y i32 end
+struct Shape field pos Point field tags u32 16 field c u8 field next Shape* end
+word calc
+    Shape.size alloc
+    let p:Shape in
+        3 p.pos.x! 200 p.c! p p.next!
+        16 for i in i i dup * p.tags![] end
+        0 16 for i in i p.tags@[] + end
+        p.next@ let q:Shape in q.pos.x@ + q.c@ + q.tags.count + end
+        p.pos.y.addr p - + 2 p.tags[] p - +
+        p Shape.size free
+    end
+end
+struct Later field a 3 field b Point end
+word imm calc puti cr 0 let p:Later in p.b.offset puti cr end ` 7 ` emit end immediate compile-only
+word now calc puti cr end
+compile-time now
+word main calc puti cr 0 end
+"
+
+test-each "a let name's fields in compile-time code" ( "" ) ( "--check-references --check-rstack" ) ( "--Werror -W all" ) ( "--ct-run-main" )
+    let a an in
+        "ctl" CT_TYPED a an build
+        code 0 assert= err "" assert-str=
+        out "1479\n" assert-contains
+        "ctl" scratch-path scratch 2swap _sup_command run
+        out "1479\n" assert-str=
+    end
+end
+
+test "a field a let name does not have in compile-time code"
+    "struct S field a u8 end\nword f 0 let p:S in p.b@ end end immediate compile-only\nword main 0 end\n"
+    "the struct 'S' has no field 'b' (it has a)" fails
+    err "error[let-field-unknown]: " assert-contains
+end
+
+test "a let name's fields in the interpreter"
+    scratch l2s-in "--repl" cmd_arg "struct S field a i32 field t u16 3 end
+S.size alloc let s:S in -7 s.a! 2 40 s.t![] s.a@ 2 s.t@[] + puti cr end
+0 let s:S in s.b@ end
+S.size alloc let s:S in 1 s.a! s.a@ puti cr end
+:quit
+" cmd_stdin run
+    out "33\n" assert-contains out "1\n" assert-contains
+    err "the struct 'S' has no field 'b' (it has a, t)" assert-contains
+end

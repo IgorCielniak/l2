@@ -725,6 +725,47 @@ word let-field
     end
 end
 
+#ct-let-kind-of [* | n] -> [* | kind]
+# As let-kind-of, in compile-time code; the local ct-floc.
+word ct-let-kind-of
+    tok-len @
+    let n old in
+        tok-len n ! ct-find-local tok-len old !
+        -1 == if -1 ret end
+        ct-floc @ 8 * cg-lflags + @
+        dup 3 band 1 == if 8 shr 1 - else drop -1 end
+    end
+end
+
+#ct-let-field [*] -> [* | flag]
+# As let-field, in compile-time code.
+word ct-let-field
+    &ct-let-kind-of lf-find
+    let d s in
+        d 0 < if 0 ret end
+        d s lf-name
+        let a n op in
+            op 0 == if 0 ret end
+            op SW-SIZE >= op SW-COUNT <= and not if
+                tok-len @ tok-len d ! ct-find-local 0 ct-let-access tok-len swap !
+                op SW-ELEM-SET == if "-rot" ct-let-call elif op SW-SET == op SW-ELEM >= or if "swap" ct-let-call end
+            end
+            a n find-name
+            let e in
+                tok @ tok-len @
+                tok a ! tok-len n !
+                e if e pv-cop-ref e ct-word-ref else
+                    a n pv-cop-add
+                    a n sw-ask
+                    26 a n ct-str cg-op
+                end
+                tok-len swap ! tok swap !
+            end
+            1
+        end
+    end
+end
+
 # ---- What is wrong with a name
 
 #sr-tb-fields [* | struct] -> [*]

@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s: qcall is written in place where calls are copied into their callers: a quotation of no cells is called through its code, one with cells by the stdlib's qcall (sort_by of 1M cells 306 ms to 286 ms; with call and a word's address it was 278). A quotation the code makes just before its qcall (`q( ... ) qcall`, `&NAME quot qcall`) is a call of its word.
 - Fixed: a program's own word named `q` broke every `q( ... )` after it (its q replaced quot.sl's, then `(` was an unknown word). l2s reads `q(`, the q right before its parenthesis, as quot.sl's `_q-open`, whatever q names.
 - `l2 effects [--write] FILE...`: the `#NAME [..] -> [..]` comments the file's definitions lack, made from the effects the stack check infers (a leading `with`'s names, else a b ... and x y ...), printed or (`--write`) put above the definitions; l2s `--emit-effects` (not in the usage text) prints `NAME IN OUT FILE:LINE [commented]` for each definition the check follows, building nothing. The stdlib's four definitions without one have one.
 - stdlib: debug.sl's `exec_word_ptr` is gone: it was `call` (port: `exec_word_ptr` -> `call`); compile-time code no longer knows it by name.

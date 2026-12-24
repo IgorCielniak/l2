@@ -14019,7 +14019,7 @@ word word-pointer
     end
     # (l2c's push of a label; in a plain build one op, of the ops between
     # 22 and 23, the 22 noting it for the call-site checks)
-    rc-st? if 22 1 opt-cfg @ opt-verbose @ 2 >= or if tok @ tok-len @ ct-str else 0 end rc-put end
+    rc-st? if 22 1 tok @ tok-len @ ct-str rc-put end
     "    ; push " type tok @ tok-len @ put-name nl
     "    sub r12, 8" say
     "    lea rax, [rel " type tok @ tok-len @ put-name "]" say
@@ -59706,6 +59706,44 @@ word rc-flag-inline?
     dup 32 + @ 2 == swap 112 + @ 0x10000000000 band 0 == and
 end
 
+# ---- qcall written in place: a quotation of no cells (a q( ... )'s or a
+# word's quot) called through its code, one with cells by the stdlib's
+# qcall (as a call of a word's address is)
+
+inline :asm qc-labels { lea rax, [rel l2s_vars + 0x17b8]
+    sub r12, 8
+    mov [r12], rax
+} ;    # the qcalls written in place, which number their labels
+
+#rc-qcall? [* | entry] -> [* | flag]
+# The stdlib's qcall, where calls are copied into their callers.
+word rc-qcall?
+    with e in
+        rc-inline-ops 0 == if 0 ret end
+        e @ @ e @ 8 + @ "qcall" s= not if 0 ret end
+        e @ 112 + @ 16 band 0 == if 0 ret end
+        e @ lw-rec 8 + @ file-stdlib?
+    end
+end
+
+#rc-qcall-emit [* | entry] -> [*]
+# A call of qcall (the entry) in place.
+word rc-qcall-emit
+    sc-act @ if 0 sc-flush sc-forget end
+    qc-labels @ qc-labels over 1 + !
+    with e id in
+        "    mov rax, [r12]" say
+        "    cmp qword [rax + 8], 0" say
+        "    jne qcall_" type id @ put-dec "_cells" say
+        "    add r12, 8" say
+        "    call [rax]" say
+        "    jmp qcall_" type id @ put-dec "_done" say
+        "qcall_" type id @ put-dec "_cells:" say
+        "    call " type e @ @ e @ 8 + @ put-name nl
+        "qcall_" type id @ put-dec "_done:" say
+    end
+end
+
 #rc-call [* | op] -> [*]
 # A word's call.
 word rc-call
@@ -59727,6 +59765,7 @@ word rc-call
                 end
                 e @ rc-asm-copy ret
             end
+            e @ rc-qcall? if e @ rc-qcall-emit ret end
             e @ rc-auto-inline? if e @ rc-expand ret end
             # (the builtin syscall takes the literals before it)
             sc-act @ if e @ dict == sc-flush sc-forget end
@@ -60880,6 +60919,105 @@ word rc-dead
     rc-turn
 end
 
+#rc-std-call? [*, i, addr | n] -> [* | flag]
+# Op i calls the stdlib's word of that name.
+word rc-std-call?
+    with i a n in
+        i @ rc-wn @ >= if 0 ret end
+        i @ rc-op
+        with o in
+            o @ @ 7 != if 0 ret end
+            o @ 8 + @ o @ 16 + @ a @ n @ s= not if 0 ret end
+            o @ rc-res dup 0 == if ret end
+            lw-rec 8 + @ file-stdlib?
+        end
+    end
+end
+
+#rc-qb-call? [*, i, addr | n] -> [* | flag]
+# Op i is the code `call w_NAME_qb` (the static block of the quotation of
+# word NAME, a name its label writes as it is).
+word rc-qb-call?
+    with i a n in
+        i @ rc-wn @ >= if 0 ret end
+        n @ 0 == if 0 ret end
+        a @ c@ dup '0' >= swap '9' <= and if 0 ret end
+        n @ for
+            a @ n @ + r@ - c@ dup is_alnum? swap '_' == or not if 0 ret end
+        end
+        i @ rc-op
+        with o in
+            o @ @ 0 != o @ 16 + @ n @ 15 + != or if 0 ret end
+            o @ 8 + @ code +
+            with t in
+                t @ 11 "    call w_" s= not if 0 ret end
+                t @ 11 + a @ n @ memeq not if 0 ret end
+                t @ 11 + n @ + 4 "_qb\n" s=
+            end
+        end
+    end
+end
+
+#rc-qfold-word? [*, addr | n] -> [* | flag]
+# The word of that name is a runtime word a call may name.
+word rc-qfold-word?
+    find-name
+    with e in
+        e @ 0 == if 0 ret end
+        e @ 112 + @ 5 band if 0 ret end
+        e @ rc-word-kind? e @ rc-flag-inline? or
+    end
+end
+
+#rc-qfold-at [* | i] -> [*, addr, n | count]
+# The call a quotation's call from op i on is (its word's name), and
+# the ops it takes (0: none): `&NAME quot qcall`, or a q( ... )'s
+# `&NAME NAME_qb _quot_static qcall`.
+word rc-qfold-at
+    dup rc-op
+    with i o in
+        o @ @ 22 != if 0 0 0 ret end
+        o @ 8 + @ 1 != o @ 16 + @ 0 == or if 0 0 0 ret end
+        o @ 16 + @ str-text i @ 1 +
+        with a n j in
+            while j @ rc-wn @ < if j @ rc-op @ 23 != else 0 end do j j @ 1 + ! end
+            j @ rc-wn @ >= if 0 0 0 ret end
+            a @ n @ rc-qfold-word? not if 0 0 0 ret end
+            j @ 1 + "quot" rc-std-call? if
+                j @ 2 + "qcall" rc-std-call? if a @ n @ j @ 3 + i @ - ret end
+            end
+            j @ 1 + a @ n @ rc-qb-call? if
+                j @ 2 + "_quot_static" rc-std-call? j @ 3 + "qcall" rc-std-call? and if
+                    a @ n @ j @ 4 + i @ - ret
+                end
+            end
+            0 0 0
+        end
+    end
+end
+
+#rc-qfold [*] -> [*]
+# A call of a quotation the code makes just before (`q( ... ) qcall`,
+# `&NAME quot qcall`): a call of its word.
+word rc-qfold
+    rc-out-reset
+    0
+    with i in
+        while i @ rc-wn @ < do
+            i @ rc-qfold-at
+            with a n c in
+                c @ if
+                    i @ rc-at 7 a @ n @ 0 rc-out4 rc-at-end
+                    i i @ c @ + ! rc-chg 1 !
+                else
+                    i @ rc-op rc-out i i @ 1 + !
+                end
+            end
+        end
+    end
+    rc-turn
+end
+
 #rc-peephole [*] -> [*]
 # The peephole (l2c's peephole_optimize).
 word rc-peephole
@@ -60889,6 +61027,7 @@ word rc-peephole
             any 0 !
             rc-chg @
             rc-chg 0 !
+            rc-inline-ops 0 > if rc-qfold end
             rc-pp-words
             rc-pp-lits
             128 rc-on3? if rc-and-branch if rc-chg 1 ! end end

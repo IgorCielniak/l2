@@ -336,6 +336,20 @@ test "--time-report: the phases, the slowest definitions, the compile-time words
     end
 end
 
+test "--macro-profile: a view of the time report's macros"
+    "m.sl" "import stdlib.sl
+macro twice (x) `$x $x +` emit ;
+const SEVEN 7
+word main twice 2 twice 3 + SEVEN + puti cr 0 end
+" write-scratch 2drop
+    "m.sl --no-cache --no-artifact --macro-profile --time-report" cli ok
+    err "[macro-profile] twice 2 6 " assert-contains
+    err "[macro-profile] SEVEN 1 1 " assert-contains
+    # (the time report's call tree has the same macros, by line)
+    err "  twice (macro)  <- (source) x2" assert-contains
+    err "  SEVEN (macro)  <- (source) x1" assert-contains
+end
+
 test "--time-report-format json and --time-report-stacks"
     ct-program
     "c.sl --no-cache --no-artifact --time-report r.json --time-report-format json --time-report-stacks s.txt" cli ok

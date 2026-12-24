@@ -8197,14 +8197,41 @@ word raw-skip
     end
 end
 
+#plain-decl-end [*, p:ptr | e] -> [* | end:ptr]
+# After an :asm word's declaration of its operands, from after its [, as
+# asm-decl-skip goes past it.
+word plain-decl-end
+    let p e in
+        2 for
+            while p e < if p c@ ']' != else 0 end do p 1 + p! end
+            p e < if p 1 + p! end
+        end
+        p
+        let q in
+            while q e < if q c@ 33 < else 0 end do q 1 + q! end
+            q 2 + e <= if q 2 "R:" s= else 0 end not if p ret end
+            q 2 + p!
+        end
+        while p e < if p c@ 33 < else 0 end do p 1 + p! end
+        p e < if p c@ '?' == else 0 end if p 1 + ret end
+        2 for
+            while p e < if p c@ ']' != else 0 end do p 1 + p! end
+            p e < if p 1 + p! end
+        end
+        p
+    end
+end
+
 #plain-asm-end [*, p:ptr | e] -> [* | end:ptr]
-# After the :asm before p: past its name, its ( ... ) and its body's }, as
+# After the :asm before p: past its name, its declaration or ( ... ) and its body's }, as
 # raw-skip skips the body; 0 when it is not as plain as that.
 word plain-asm-end
     char-classes 0
     let p e cl paren in
         while p e < if cl p c@ + c@ '1' == else 0 end do p 1 + p! end
         while p e < if cl p c@ + c@ '0' == else 0 end do p 1 + p! end
+        # (a [] right after the name is part of it, see skip-brackets)
+        p 1 + e < if p c@ '[' == p 1 + c@ ']' == and if p 2 + p! end end
         # (to the {)
         while p e < if p c@ '{' != paren or else 0 end do
             cl p c@ + c@
@@ -8212,6 +8239,7 @@ word plain-asm-end
                 k '3' == if
                     p c@ '(' == paren not and if 1 paren!
                     elif p c@ ')' == paren and if 0 paren!
+                    elif p c@ '[' == paren not and if p 1 + e plain-decl-end 1 - p!
                     elif paren not if 0 ret end
                 elif k '1' == k '0' == paren and or not if 0 ret end
             end

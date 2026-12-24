@@ -181,6 +181,14 @@ test "--leak-check reports an munmap of memory the program did not map"
     assert-contains
 end
 
+# The same at -O3 (the SSA form keeps the :asm word a call too).
+test "--leak-check at -O3 names the :asm word that made the munmap"
+    mmap-prelude "bad_unmap_o3.sl" 2swap "word main 4294967296 4096 raw_munmap 0 end\n" str_cat write-scratch
+    "--leak-check -O3" ct-run
+    out+err "munmap of 0x100000000 (4096 bytes), which the program did not map, in raw_munmap <- main\n"
+    assert-contains
+end
+
 # The dynamic loader's and libc's own mappings are not the program's.
 test "--leak-check leaves out libc's mappings"
     "libc.sl" "import stdlib/stdlib.sl\nextern labs 1 1\nword main -5 labs puti cr 0 end\n" write-scratch 2drop

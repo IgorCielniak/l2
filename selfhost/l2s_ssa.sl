@@ -1,12 +1,11 @@
-# l2s's SSA form (-O3): l2c's pass over each definition's ops into a
-# graph of values in SSA form, its passes over that graph, the allocation
-# of registers and the code written from it, with the words called with
-# their arguments in registers (wr_NAME).  The pass is l2c's own code
-# (main.c's "The SSA form" through "Code for the SSA form"), in L2 in
-# l2s_ssa_c.sl (translated from the C once, edited by hand since).
-# This file is the C world that code sees: its memory model, the C library
-# it calls, and l2c's structures (Word, Definition, Op, EmitContext ...)
-# made from l2s's dictionary and ops.
+# l2s's SSA form (-O3): the pass over each definition's ops into a graph
+# of values in SSA form, its passes over that graph, the allocation of
+# registers and the code written from it, with the words called with
+# their arguments in registers (wr_NAME), is l2s_ssa_c.sl (first
+# translated from the retired l2c's C, hand-written L2 since).  This file
+# is the C world that code sees: its memory model, the C library it
+# calls, and the structures it reads (Word, Definition, Op, EmitContext
+# ...) made from l2s's dictionary and ops.
 #
 # The memory model of the translated code: every scalar is a cell (8
 # bytes, a char 1), a struct a field per cell; scalar locals are a with
@@ -1689,6 +1688,34 @@ word ssa-with-word
     end
 end
 
+#ssa-cb-asm [*, entry | name] -> [* | AsmDefinition]
+# A callback's word (NAME.cb, l2s's code as text): an :asm word pushing
+# the address of its C entry ([*] -> [* | fn]), called (its code, the
+# entry's label after the stub's ret, not copied: the code's text holds
+# the entry, and the call keeps it written).
+word ssa-cb-asm
+    AsmDefinition.size c-zalloc
+    with e s d in
+        d @ AsmDefinition.name + s @ !
+        d @ AsmDefinition.l2s_entry + e @ !
+        s @ dup c-strlen 3 - ct_strndup ssa-word-label-new
+        with lab in
+            tx-begin "    lea rax, [rel l2cb_" tx-append lab @ tx-cstr
+            "]\n    sub r12, 8\n    mov [r12], rax\n    ret\nl2cb_" tx-append lab @ tx-cstr ":\n" tx-append
+            d @ AsmDefinition.body + tx-string !
+        end
+        d @ AsmDefinition.fx +
+        with fx in
+            fx @ StackEffect.exact + 1 !
+            fx @ StackEffect.has_in + 1 !
+            fx @ StackEffect.has_out + 1 !
+            fx @ StackEffect.in + 0 !
+            fx @ StackEffect.out + 1 !
+        end
+        d @
+    end
+end
+
 #c-dictionary_lookup [*, dict | name] -> [* | Word]
 # l2c's dictionary_lookup (a name not known: a word the
 # form refuses).
@@ -1713,7 +1740,12 @@ word c-dictionary_lookup
                 w @ Word.compile_only + f @ 4 band 0 != !
                 w @ Word.noinline + f @ 0x40000000 band 0 != !
                 w @ Word.returns_twice + f @ 0x1000000000 band 0 != !
+                w @ Word.noreturn + f @ 0x800000000 band 0 != !
                 w @ Word.runtime_only + f @ 2048 band 0 != !
+                f @ 0x200000 band if
+                    w @ Word.asm_def + e @ s @ ssa-cb-asm !
+                    w @ ret
+                end
                 e @ extern? if
                     e @ 40 + @
                     with sig in

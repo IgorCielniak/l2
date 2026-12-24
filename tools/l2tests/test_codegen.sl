@@ -195,6 +195,114 @@ word main argc f puti cr argc neg f puti cr 0 end
     end
 end
 
+#nest-body [*, name, name_len, chain | chain_len] -> [*, addr | len]
+# The -O3 code of a word whose else holds the chain (an if nested in it,
+# or an elif) in the scratch file NAME, and that the program prints
+# what it should.
+word nest-body
+    with nm nmn c cn in
+        "import stdlib.sl
+word dyn pick nip nip end noinline
+word sq dup * end noinline
+word ways
+    dup 0 > if 2dup + 0 dyn nip " c @ cn @ str_cat "
+end noinline
+word main 1 2 ways puti cr 20 0 ways puti cr 3 0 ways puti cr 0 end
+" str_cat
+        with t tn in
+            nm @ nmn @ ".sl" str_cat t @ tn @ write-scratch
+            with src srcn in
+                src @ srcn @ nm @ nmn @ scratch-path "-O3" compile
+                nm @ nmn @ scratch-path stdout-of "3\n0\n3\n" assert-str=
+                src @ srcn @ nm @ nmn @ ".asm" str_cat scratch-path "-O3 --emit-asm" compile
+                nm @ nmn @ ".asm" str_cat read-scratch "w_ways" "w_main:" body
+            end
+        end
+    end
+end
+
+# (r12's moves made later leave the nested if's join one that only jumps
+# on, then one that only returns: each way returns, as the elif's do)
+test "-O3: an if nested in an else is compiled as an elif"
+    "nested" "else over 10 < if sq 1 dyn else nip end end" nest-body
+    "flat" "elif over 10 < if sq 1 dyn else nip end" nest-body
+    assert-str=
+end
+
+# (a sign's bias added and taken off again, an and, a negation: no idiv)
+test "-O3: % and / by a power of 2 or its negation"
+    "p2.sl" "import stdlib.sl
+word m 8 % end noinline
+word mn -8 % end noinline
+word dn -8 / end noinline
+word main -13 m puti cr -13 mn puti cr -13 dn puti cr 13 dn puti cr 0 end
+" write-scratch
+    with src srcn in
+        src @ srcn @ "p2" scratch-path "-O3" compile
+        "p2" scratch-path stdout-of "-5\n-5\n1\n-1\n" assert-str=
+        src @ srcn @ "p2.asm" scratch-path "-O3 --emit-asm" compile
+        "p2.asm" read-scratch "wr_m" "wr_main:" body
+        2dup "idiv" assert-not-contains
+        2dup "and rax, 7" assert-contains
+        "neg rax" assert-contains
+    end
+end
+
+# (exit's syscall, then the next block: no move of the value the join
+# would have taken)
+test "-O3: nothing after a call that does not return"
+    "nr.sl" "import stdlib.sl
+word check dup 0 < if drop 3 exit end 2 * end noinline
+word main 5 check puti cr -1 check puti cr 0 end
+" write-scratch
+    with src srcn in
+        src @ srcn @ "nr" scratch-path "-O3" compile
+        "nr" scratch-path cmd_new run
+        out "10\n" assert-str= code 3 assert=
+        src @ srcn @ "nr.asm" scratch-path "-O3 --emit-asm" compile
+        "nr.asm" read-scratch "wr_check" "wr_main:" body
+        "syscall\nL_ir" assert-contains
+    end
+end
+
+test "-O3: a register an :asm word called does not write is kept across the call"
+    "am.sl" "import stdlib.sl
+word f
+    with a n in
+        0 n @ for a @ r@ + a @ 1 + 3 memmove a @ r@ + c@ + end
+    end
+end noinline
+word main 16 alloc dup 16 0 memset dup 10 f puti cr 16 free 0 end
+" write-scratch
+    with src srcn in
+        src @ srcn @ "am" scratch-path "-O3" compile
+        "am" scratch-path cmd_new run
+        out "0\n" assert-str=
+        src @ srcn @ "am.asm" scratch-path "-O3 --emit-asm" compile
+        "am.asm" read-scratch "wr_f" "w_main:" body
+        "call w_memmove\n    mov rcx, [r13 + 0]\n    add r13, 8\n    mov rax, [r12 + 0]\n    movzx rsi, byte [r10" assert-contains
+    end
+end
+
+test "-O3: a quotation made and run at once is a call of its word; qcall in place"
+    "qc.sl" "import stdlib.sl
+import quot.sl
+word inc 1 + end noinline
+word now 5 q( inc ) qcall end noinline
+word run qcall 1 + end noinline
+word main now puti cr 5 q( inc ) run puti cr 5 10 q( + ) curry run puti cr 0 end
+" write-scratch
+    with src srcn in
+        src @ srcn @ "qc" scratch-path "-O3" compile
+        "qc" scratch-path cmd_new run
+        out "6\n7\n16\n" assert-str=
+        src @ srcn @ "qc.asm" scratch-path "-O3 --emit-asm" compile
+        "qc.asm" read-scratch 2dup "wr_now" "w_run" body
+        2dup "qcall" assert-not-contains "jmp wr_inc" assert-contains
+        "w_run" "w_main" body "cmp qword [rax + 8], 0" assert-contains
+    end
+end
+
 const GLOBALS "import stdlib.sl
 import gvars.sl
 global g1

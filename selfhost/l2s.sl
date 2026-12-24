@@ -10061,7 +10061,7 @@ word call-add
     end end
     cl-tab ncalls @ CallSite.[]
     let a n c:CallSite in
-        cur-def @ c.by!
+        cur-def @ as int c.by!
         a c.name!
         n c.name_len!
     end
@@ -11071,14 +11071,15 @@ inline :asm opt-nopass [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xc50] 
 inline :asm ltok-depth [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xc58] } ;   # the expansions the last token read came from (mdepth's)
                                         # (1 loop-unroll, 2 peephole, 4 constant-fold)
 
-#abs-path-str [*, addr:ptr | n:int] -> [* | str:Text]
+#abs-path-str [*, addr:ptr | n:int] -> [* | str:StrRec]
 # A path made absolute (the working directory before it)
 # and without its . and .. parts, as realpath gives it (links not followed).
 word abs-path-str
     Text.size ct-alloc
     let a n r:Text in
         a r.at! n r.len!
-        r file-abs-path
+        # (a File's first two fields)
+        r as File file-abs-path
     end
 end
 
@@ -34531,12 +34532,19 @@ struct BodyText
     field end ptr
 end
 
-# A source cursor (a value of kind 5).
-struct Cursor
-    field text StrRec*
-    field pos int           # in code points,
-    field at int            # and in bytes
-    field path StrRec*
+# The executable helper-elf makes; its code follows.
+struct HelperElf
+    field hdr ElfHdr
+    field ph ElfPhdr 5
+    field pad int
+    field interp u8 32      # the loader's name
+    field strs u8 32        # libc.so.6 at 1, libm.so.6 at 11, dlsym at 21
+    field syms ElfSym 2
+    field hash u32 6
+    field rela ElfRela
+    field slot ptr 2        # dlsym's address goes in the first
+    field dyn ElfDyn 12
+    field pad2 int 6
 end
 
 # A parser session (sessions).
@@ -35860,7 +35868,7 @@ word quote-rest
             # (its text the input, at the line of what was left)
             lineno @ lineno l0 !
             m m n + push-input
-            mdepth @ 0x7fffffffffff band 16 + swap !
+            mdepth @ 0x7fffffffffff band as InputFrame swap InputFrame.line!
         end
         tok-count tok-count @ 1 - !
         token
@@ -35938,8 +35946,8 @@ word hook-call
                 list-make dup 8 hf list-push
                 let ch in
                     xm-tk @ 0 == if "xm-tk" grow-table xm-tk swap ! end
-                    xm-tk @ xm-tkn @ 24 * +
-                    let q in q cur @ ! q 8 + src-end @ cur @ - ! q 16 + ch ! end
+                    xm-tk @ xm-tkn @ ToldToken.[]
+                    let q:ToldToken in cur @ q.at! src-end @ cur @ - q.len! ch q.frames! end
                     xm-tkn xm-tkn @ 1 + !
                 end
             end
@@ -36378,7 +36386,7 @@ end
 inline :asm ct-lsts [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4530] } ;      # the list literals compile-time code has open: a block (their
          # count, its room, then where each began on the stack), 0 before one
 
-#ct-run [*, code, fp | ip] -> [*]
+#ct-run [*, code:CgCode, fp | ip] -> [*]
 # The operations from ip on, until a return; a list literal left open in
 # them (a ret in it) is closed by none after (each run's are its own, as
 # l2c's).
@@ -36422,7 +36430,7 @@ word ct-list-close
             0
             let k in
                 while k n < do
-                    d k 16 * + val@
+                    d k Value.[] val@
                     let vk vv in
                         vk 0 != if
                             "[ct-argument-type] list literal items must be integers" fail
@@ -36636,7 +36644,7 @@ word tw-again
         from 0 != from b.ctx@ != and if from ctx-rec-at - ctx-block-size syscall.munmap drop end
         while cx-n @ 3 b.cells@[] > do
             cx-n cx-n @ 1 - !
-            cx-n @ 24 * cx-tab @ + ct-exec-end-of
+            cx-tab @ cx-n @ CtRun.[] ct-exec-end-of
         end
         3 for i in i tw-cells i b.cells@[] ! end
         ct-lsts @ if ct-lsts @ b.lists@ ! end
@@ -36695,12 +36703,15 @@ word ct-uncaught
     end
 end noreturn
 
-#ct-run-ops [*, code, fp | ip] -> [*]
+#op-val [* | op:CgOp] -> [*, op:int | arg]
+inline word op-val dup CgOp.op@ swap CgOp.arg@ end
+
+#ct-run-ops [*, code:CgCode, fp | ip] -> [*]
 # ct-run's operations.
 word ct-run-ops
-    let cd fp ip in
+    let cd:CgCode fp ip in
         begin
-            cd 16 + ip 16 * + val@
+            ip cd.ops[] op-val
             ip 1 + ip!
             let op arg in
                 op match
@@ -36723,15 +36734,15 @@ word ct-run-ops
                         fp arg ct-with-op
                     [9] =>
                         ct-exec-wanted? if arg ct-wl-event end
-                        6 fp arg 0xffff band 16 * + cpush
-                    [10] => ct-args @ arg 16 * + val@ cpush
+                        6 fp arg 0xffff band Value.[] cpush
+                    [10] => ct-args @ arg Value.[] val@ cpush
                     [11] => cd fp ip arg ct-quote-run ip arg + ip!
                     [15] => ret
                     [16] => cpop-int dup 0 <= if drop arg ip! else dup 0 swap rpush ct-rp @ 16 - for-count swap 1 + ! end
                     [17] => ct-for-next if arg ip! end
-                    [18] => arg m-try not if arg 16 + @ ip! end
-                    [19] => 0 cpop-cond not if m-leave arg 16 + @ ip! end
-                    [20] => save-top 8 + lex-load
+                    [18] => arg m-try not if arg ClausePat.fail@ ip! end
+                    [19] => 0 cpop-cond not if m-leave arg ClausePat.fail@ ip! end
+                    [20] => save-top ClauseSave.after.addr lex-load
                     [21] => m-leave
                     [22] => ct-op-loc arg ! m-fail
                     [23] => m-default
@@ -36749,7 +36760,7 @@ word ct-run-ops
                         ct-op-loc swap !
                     [32] => arg ct-loop-index-at
                     [33] => ct-neg-top
-                    [34] => ct-rp ct-rp @ arg 16 * - !
+                    [34] => ct-rp ct-rp @ 0 arg - Value.[] !
                     [35] =>
                         # (tw-set comes back a second time when a throw
                         # goes to the place: only the frame's cells hold then)
@@ -36758,11 +36769,11 @@ word ct-run-ops
                     [36] => arg ct-uncaught
                     # (a program's match in the REPL, see rm-try)
                     [37] =>
-                        ct-rtstr @ if arg cd 16 + ip 16 * + @ rm-try else arg rm-arg m-try end
-                        not if arg rm-arg 16 + @ ip! end
+                        ct-rtstr @ if arg ip cd.ops[] CgOp.op@ rm-try else arg rm-arg m-try end
+                        not if arg rm-arg ClausePat.fail@ ip! end
                     [38] =>
-                        0 cpop-cond not if ct-rtstr @ not if m-leave end arg rm-arg 16 + @ ip! end
-                    [39] => ct-rtstr @ if arg rm-drop else save-top 8 + lex-load end
+                        0 cpop-cond not if ct-rtstr @ not if m-leave end arg rm-arg ClausePat.fail@ ip! end
+                    [39] => ct-rtstr @ if arg rm-drop else save-top ClauseSave.after.addr lex-load end
                     [40] => ct-rtstr @ not if m-leave end
                     [41] => ct-rtstr @ if arg rm-drop else ct-op-loc arg rm-arg ! m-fail end
                     [42] => ct-rtstr @ if arg rm-drop else m-default end
@@ -36811,7 +36822,7 @@ end
 word ct-with-op
     let fp arg in
         arg 0xffff band for
-            fp arg 16 shr r@ 1 - + 16 * + cpop val!
+            fp arg 16 shr r@ 1 - + Value.[] cpop val!
         end
     end
 end
@@ -36893,21 +36904,21 @@ end
 # A quotation's parts: its Syntax.
 word ct-quote-run
     ct-tb-n @ o-init ro-save so-obn @
-    let cd fp ip n ts r0 r1 r2 ob in
+    let cd:CgCode fp ip n ts r0 r1 r2 ob in
         # (the origins of its tokens kept: those of its text's, its
         # arguments' and the values spliced in)
         ro-on 2 ! ro-tb ts ! ro-eb 0 !
         n for
-            cd 16 + ip n + r@ - 16 * + val@
+            ip n + r@ - cd.ops[] op-val
             # (the next part: text written against a $( ) value)
-            r@ 1 > if cd 16 + ip n + r@ - 1 + 16 * + val@ else 0 0 end
+            r@ 1 > if ip n + r@ - 1 + cd.ops[] op-val else 0 0 end
             let sk sa nk na in
                 sk 12 == if
                     4 sa ro-note
                     sa str-text tb-append
                 end
                 sk 13 == if
-                    ct-args @ sa 16 * + val@ ct-render
+                    ct-args @ sa Value.[] val@ ct-render
                 end
                 sk 14 == if
                     # (l2c runs its unquote-begin word here: its events)
@@ -37945,13 +37956,13 @@ word asm-plain-text
     end
 end
 
-inline :asm sym-gen [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4380] } ;   # bumped by each sym-add; then rt-syms's (0x4388: the count it was at,
-      # 0x4390 to 0x43a0 the places)
+inline :asm sym-gen [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4380] } ;   # bumped by each sym-add
+inline :asm stack-syms [*] -> [* | p:StackSyms:rax] { lea rax, [rel l2s_vars + 0x4388] } ;   # rt-syms's
 
 #rt-syms [*] -> [*, dstack, dstack_top | rstack_top]
 # The runtime's stacks' labels' places (kept while no label is placed).
 word rt-syms
-    sym-gen 8 +
+    stack-syms
     let c:StackSyms in
         c.gen@ sym-gen @ != if
             "dstack" sym-find c.dstack!
@@ -37967,10 +37978,10 @@ end
 # asm-need's and rt-syms's results forgotten (libl2s: another context's,
 # whose records may be at the same places).
 word asm-need-clear
-    asm-need-tab @ dup if 32768 0 fill-bytes else drop end
+    asm-need-tab @ dup if 1024 BodyFacts.size * 0 fill-bytes else drop end
     imp-conts 0 ! imp-conts 8 + 0 !
     std-cache 8 + 0 !
-    sym-gen 8 + -1 StackSyms.gen!
+    stack-syms -1 StackSyms.gen!
 end
 
 #asm-need-text [* | body] -> [* | n:int]
@@ -38026,7 +38037,7 @@ word asm-run
                 nv 0
                 let av i in
                     while i nv < do
-                        ct-floor @ i 16 * + @ 1 == if av 1 + av! end
+                        ct-floor @ i Value.[] Value.kind@ 1 == if av 1 + av! end
                         i 1 + i!
                     end
                     av need < if
@@ -38054,12 +38065,12 @@ word asm-run
             let sp i in
                 while i values < do
                     vcell i 8 * + top sp - 8 / !
-                    ct-floor @ i 16 * + val@
+                    ct-floor @ i Value.[] val@
                     let k v in
                         k 1 == if
                             sp 16 - sp!
-                            sp 8 + v 8 + !
-                            sp v @ !
+                            sp 8 + v StrRec.size + !
+                            sp v StrRec.len@ !
                         else
                             sp 8 - sp!
                             k 0 == if
@@ -38072,7 +38083,7 @@ word asm-run
                                     # address of its value, as l2c's: the
                                     # word reads and writes the cell)
                                     k 6 == if
-                                        sp v 8 + !
+                                        sp v Value.payload.addr !
                                     else
                                         sp 0x4c32 48 shl k 32 shl bor v l2s-base @ - 3 shr bor !
                                     end
@@ -38109,7 +38120,7 @@ word asm-run
                         do
                             keep 1 + keep!
                         end
-                        ct-sp ct-floor @ keep 16 * + !
+                        ct-sp ct-floor @ keep Value.[] !
                         vcell keep 8 * + @
                         let c in
                             while c len < do
@@ -38561,9 +38572,11 @@ wrapping
 word rng-seed
     asm-scr
     let sd key in
-        key sd 0xffffffff band !
-        key 8 + sd 32 shr 0xffffffff band !
-        key key 8 + @ if 2 else 1 end rng-by-array
+        sd 32 shr 0xffffffff band
+        let high in
+            key sd 0xffffffff band ! key 8 + high !
+            key high if 2 else 1 end rng-by-array
+        end
         rng-ready 1 !
     end
 end
@@ -39215,22 +39228,22 @@ word helper-ask
     helper-hook @ dup if call ret end drop
     helper-io
     let op x y z b:HelperAsk in
-        b op ! b 8 + x ! b 16 + y ! b 24 + z !
-        helper-out @ b 32 write-all
+        op b.op! x b.x! y b.y! z b.z!
+        helper-out @ b HelperAsk.size write-all
         begin
             helper-in @ b 16 read-full not if
                 "the helper calling C functions at compile time stopped (a fault in C code?)" fail-tok
             end
-            b @ 4 == if
+            b.op@ 4 == if
                 helper-in @ b.y.addr 16 read-full not if
                     "the helper calling C functions at compile time stopped (a fault in C code?)" fail-tok
                 end
-                b 8 + @ b 16 + @ b 24 + @ ctx-run-for-helper
-                b swap !
+                b.x@ b.y@ b.z@ ctx-run-for-helper
+                b.op!
                 helper-out @ b 8 write-all
                 continue
             end
-            b 8 + @ ret
+            b.x@ ret
         again
     end
 end
@@ -39367,7 +39380,7 @@ word helper-elf
     let path ta tn ores base org in
         oa-resolver 0 !
         tn 64 * 65536 + dup halloc
-        let room b in
+        let room b:HelperElf in
             b room 0 fill-bytes
             ta tn base org + b org + room org - oa-flat
             oa-resolver ores !
@@ -39376,38 +39389,33 @@ word helper-elf
             let total in
                 oa-free
                 # (the ELF header: an executable, x86-64, 5 program headers)
-                b 0x464c457f u32! b 4 + 2 c! b 5 + 1 c! b 6 + 1 c!
-                b 16 + 2 u16! b 18 + 62 u16! b 20 + 1 u32!
-                b 24 + base org + !
-                b 32 + 64 !
-                b 52 + 64 u16! b 54 + 56 u16! b 56 + 5 u16! b 58 + 64 u16!
+                b.hdr.addr 0x464c457f u32! 4 2 b.hdr.ident![] 5 1 b.hdr.ident![] 6 1 b.hdr.ident![]
+                2 b.hdr.type! 62 b.hdr.machine! 1 b.hdr.version!
+                base org + b.hdr.entry! 64 b.hdr.phoff!
+                64 b.hdr.ehsize! 56 b.hdr.phentsize! 5 b.hdr.phnum! 64 b.hdr.shentsize!
                 # (PT_PHDR, PT_INTERP, PT_LOAD (all of it, rwx), PT_DYNAMIC,
                 # PT_GNU_STACK)
-                b 64 + 6 4 0x40 base 0x40 + 280 280 8 helper-phdr
-                b 120 + 3 4 0x160 base 0x160 + 28 28 1 helper-phdr
-                b 176 + 1 7 0 base total total 0x1000 helper-phdr
-                b 232 + 2 6 0x210 base 0x210 + 192 192 8 helper-phdr
-                b 288 + 0x6474e551 6 0 0 0 0 16 helper-phdr
-                b 0x160 + "/lib64/ld-linux-x86-64.so.2" memcpy 2drop
-                # (the strings: libc.so.6 at 1, libm.so.6 at 11, dlsym at 21)
-                b 0x181 + "libc.so.6" memcpy 2drop
-                b 0x18b + "libm.so.6" memcpy 2drop
-                b 0x195 + "dlsym" memcpy 2drop
+                0 b.ph[] 6 4 b.ph.offset base b.ph.offset + 280 280 8 helper-phdr
+                1 b.ph[] 3 4 b.interp.offset base b.interp.offset + 28 28 1 helper-phdr
+                2 b.ph[] 1 7 0 base total total 0x1000 helper-phdr
+                3 b.ph[] 2 6 b.dyn.offset base b.dyn.offset + 192 192 8 helper-phdr
+                4 b.ph[] 0x6474e551 6 0 0 0 0 16 helper-phdr
+                b.interp.addr "/lib64/ld-linux-x86-64.so.2" memcpy 2drop
+                1 b.strs[] "libc.so.6" memcpy 2drop
+                11 b.strs[] "libm.so.6" memcpy 2drop
+                21 b.strs[] "dlsym" memcpy 2drop
                 # (symbol 1: dlsym, a global function, undefined)
-                b 0x1b8 + 21 u32! b 0x1bc + 0x12 c!
+                1 b.syms[] dup 21 ElfSym.name! 0x12 ElfSym.info!
                 # (the hash table: one bucket, two chains)
-                b 0x1d0 + 1 u32! b 0x1d4 + 2 u32! b 0x1d8 + 1 u32!
+                0 1 b.hash![] 1 2 b.hash![] 2 1 b.hash![]
                 # (R_X86_64_GLOB_DAT of symbol 1 at the slot)
-                b 0x1e8 + base 0x200 + ! b 0x1f0 + 0x100000006 !
-                b 0x210 +
-                let d in
-                    d 1 1 helper-dyn d 16 + 1 11 helper-dyn
-                    d 32 + 4 base 0x1d0 + helper-dyn d 48 + 5 base 0x180 + helper-dyn
-                    d 64 + 6 base 0x1a0 + helper-dyn d 80 + 10 27 helper-dyn
-                    d 96 + 11 24 helper-dyn d 112 + 7 base 0x1e8 + helper-dyn
-                    d 128 + 8 24 helper-dyn d 144 + 9 24 helper-dyn
-                    d 160 + 21 0 helper-dyn
-                end
+                base b.slot.offset + b.rela.offset! 0x100000006 b.rela.info!
+                0 b.dyn[] 1 1 helper-dyn 1 b.dyn[] 1 11 helper-dyn
+                2 b.dyn[] 4 base b.hash.offset + helper-dyn 3 b.dyn[] 5 base b.strs.offset + helper-dyn
+                4 b.dyn[] 6 base b.syms.offset + helper-dyn 5 b.dyn[] 10 27 helper-dyn
+                6 b.dyn[] 11 24 helper-dyn 7 b.dyn[] 7 base b.rela.offset + helper-dyn
+                8 b.dyn[] 8 24 helper-dyn 9 b.dyn[] 9 24 helper-dyn
+                10 b.dyn[] 21 0 helper-dyn
                 path 0x241 0x1ed syscall.open
                 dup 0 < if drop b hfree 1 ret end
                 let fd in
@@ -39430,9 +39438,9 @@ word helper-phdr
     end
 end
 
-#helper-dyn [*, at, tag | value] -> [*]
+#helper-dyn [*, at:ElfDyn, tag | value] -> [*]
 # A dynamic section entry.
-word helper-dyn let at tag v in at tag ! at 8 + v ! end end
+word helper-dyn let at:ElfDyn tag v in tag at.tag! v at.val! end end
 
 #extern-code [*, entry:Entry | extra] -> [* | code]
 # The code calling the extern (its arguments on the
@@ -39612,10 +39620,10 @@ word extern-run
                                 v !
                             else
                                 k 1 == if
-                                    v 8 + !
+                                    v StrRec.size + !
                                 else
                                     k 3 == if
-                                        v @ 8 + !
+                                        v TokenValue.text@ StrRec.size + !
                                     else
                                         k 7 == if
                                             0 !
@@ -40152,13 +40160,13 @@ end
 # token log).
 word point-of-token
     dup log-at map-make
-    let q e m in
+    let q e:ReadToken m in
         m "id" 0 q 1 + map-sput
         m "stage" 1 "parse" ct-str map-sput
         m "pos" 0 q map-sput
-        m "lexeme" 1 e @ e 8 + @ 0xffffffff band ct-str map-sput
-        m "line" 0 e 8 + @ 32 shr map-sput
-        e @ e 16 + @ 0xffffffffffff band 0
+        m "lexeme" 1 e.at@ e.len_line@ 0xffffffff band ct-str map-sput
+        m "line" 0 e.len_line@ 32 shr map-sput
+        e.at@ e.file@ 0xffffffffffff band 0
         let a f:File c in
             f if a f.start@ >= a f.end@ < and else 0 end if
                 a
@@ -41733,15 +41741,15 @@ word fe-frame
                     a r.start@ >= a r.end@ < and if
                         r.unit@
                         map-make
-                        let u m in
+                        let u:FrontUnit m in
                             m "expansion-frame" 0 1 map-sput
                             m "kind" 1 "frontend" ct-str map-sput
-                            m "name" 1 u 16 + @ str-text ct-str map-sput
+                            m "name" 1 u.entry@ str-text ct-str map-sput
                             # (its path the file's as it was named, as l2c's header
                             # token keeps it)
-                            u 88 + @ u 48 + @ any-origin
+                            u.site@ u.width@ any-origin
                             let ck cv in
-                                ck 8 == if cv "path" 1 u @ str-text ct-str map-sput end
+                                ck 8 == if cv "path" 1 u.path@ str-text ct-str map-sput end
                                 m "call-site" ck cv map-sput
                             end
                             m "definition-origin" 7 0 map-sput
@@ -41874,7 +41882,7 @@ word b-cursor-span
             c s e "source-cursor-span" cursor-range-check
             c.text@ str-text
             let a n in
-                a c.path@ a n s cp-offset a n e cp-offset text-origin
+                a c.name@ a n s cp-offset a n e cp-offset text-origin
                 8 swap cpush
             end
         end
@@ -42003,10 +42011,10 @@ word in-cimp?
         let i in
             while i 0 > do
                 i 1 - i!
-                cimp-tab @ i 32 * +
-                let t in
-                    a t @ >= a t 8 + @ < and if
-                        cimp-a t @ ! cimp-e t 8 + @ ! cimp-ls t 16 + @ ! cimp-f t 24 + @ !
+                cimp-tab @ i CimportText.[]
+                let t:CimportText in
+                    a t.start@ >= a t.end@ < and if
+                        cimp-a t.start@ ! cimp-e t.end@ ! cimp-ls t.line_start@ ! cimp-f t.file@ !
                         1 ret
                     end
                 end
@@ -42970,12 +42978,12 @@ end
 # reads for it (K names after the first, the cells the other way round after
 # the in).  Any other position as it is.
 word cell-name
-    dup log-at 16 + @
+    dup log-at ReadToken.file@
     let q f in
         f 62 shr 3 != if q ret end
         f 48 shr 0x3fff band dup
         let k last in
-            q while dup 3 - log-at 16 + @ 48 shr last 1 + 0xc000 bor == do 3 - last 1 + last! end
+            q while dup 3 - log-at ReadToken.file@ 48 shr last 1 + 0xc000 bor == do 3 - last 1 + last! end
             2 - last - k +
         end
     end
@@ -42995,10 +43003,10 @@ word pos-settle
         s tb-take str-text over +
         v pos-state drop q pos-last
         # (as injected text, at the line of its first token)
-        lineno @ lineno q log-at 8 + @ 32 shr !
+        lineno @ lineno q log-at ReadToken.len_line@ 32 shr !
         let start stop line in
             start stop push-input
-            mdepth @ 0x7fffffffffff band dup 16 + line ! 40 + 1 !
+            mdepth @ 0x7fffffffffff band as InputFrame dup line InputFrame.line! 1 InputFrame.injected!
         end
     end
 end
@@ -43023,28 +43031,28 @@ word pos-state
         q 0 < if
             0 ret
         end
-        q log-at 24 +
-        let s in
+        q log-at
+        let s:ReadToken in
             # (before tokens the source does not have: the reader as it
             # was after them, see made-next)
             q pos-made? if
                 q while dup pos-made? do 1 + end pos-state dup if q pos-last end ret
             end
-            s @ 0 == if 0 ret end
-            s 8 + @ 32 shr dup if
+            s.cur@ 0 == if 0 ret end
+            s.line@ 32 shr dup if
                 ptop-at
-                let t in
-                    cur t 16 + @ ! src-end t 24 + @ ! lineno t 32 + @ !
-                    mdepth t 40 + @ ! mfloor t 48 + @ ! file t 56 + @ !
+                let t:InjectedAt in
+                    cur t.cur@ ! src-end t.end@ ! lineno t.line@ !
+                    mdepth t.depth@ ! mfloor t.floor@ ! file t.file@ !
                 end
             else
                 drop
-                cur s @ ! lineno s 8 + @ 0xffffffff band !
-                s 16 + @
-                let r in
-                    src-end r @ ! mdepth r 8 + @ ! mfloor r 16 + @ ! file r 24 + @ !
+                cur s.cur@ ! lineno s.line@ 0xffffffff band !
+                s.rest@
+                let r:ReadState in
+                    src-end r.end@ ! mdepth r.depth@ ! mfloor r.floor@ ! file r.file@ !
                     # (in a quotation: ct-parser-consume takes its end alone)
-                    r 32 + @ dup if bq-close! else drop end
+                    r.close@ dup if bq-close! else drop end
                 end
             end
         end
@@ -43280,15 +43288,15 @@ word tokens-between
             let i in
                 while i hi < i tok-count @ < and do
                     i log-at
-                    let e in
-                        tok e @ ! tok-len e 8 + @ 0xffffffff band ! tok-line e 8 + @ 32 shr !
-                        file e 16 + @ 0xffffffffffff band !
+                    let e:ReadToken in
+                        tok e.at@ ! tok-len e.len_line@ 0xffffffff band ! tok-line e.len_line@ 32 shr !
+                        file e.file@ 0xffffffffffff band !
                         out 3 tok-value
-                        e 16 + @ 62 shr if
+                        e.file@ 62 shr if
                             # (made by the compiler: its own lexeme)
-                            e 16 + @ 62 shr 1 == if "swap" ct-str else
-                            e 16 + @ 62 shr 2 == if "!" ct-str else
-                                ct-tb-n @ "__wl_0_" tb-append e 16 + @ 48 shr 0x3fff band tb-dec tb-take str-text ct-str
+                            e.file@ 62 shr 1 == if "swap" ct-str else
+                            e.file@ 62 shr 2 == if "!" ct-str else
+                                ct-tb-n @ "__wl_0_" tb-append e.file@ 48 shr 0x3fff band tb-dec tb-take str-text ct-str
                             end end
                             over swap TokenValue.text!
                         end
@@ -43360,11 +43368,11 @@ end
 word b-unregister-opener
     "ct-parser-unregister-block-opener" "name" cpop-nonempty str-text bo-find
     dup 0 < if drop ret end
-    bo-names @ dup @ 1 -
+    bo-names @ dup Names.count@ 1 -
     let i b last in
-        b i 16 * 8 + + @ hfree
-        b i 16 * 8 + + b last 16 * 8 + + 16 memcpy 2drop
-        b last !
+        b i Names.name[] Text.at@ hfree
+        b i Names.name[] b last Names.name[] Text.size memcpy 2drop
+        b last Names.count!
     end
 end
 
@@ -51499,9 +51507,9 @@ word b-cursor-new
     let path text in
         Cursor.size ct-alloc
         dup text Cursor.text!
-        dup 0 Cursor.pos!
         dup 0 Cursor.at!
-        dup path Cursor.path!
+        dup 0 Cursor.byte!
+        dup path Cursor.name!
         5 swap cpush
     end
 end

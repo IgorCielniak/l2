@@ -134,7 +134,7 @@ word main
     0.75 100 poly show 1.5 100 poly show
     1.5 2.25 0 choose show 1.5 2.25 1 choose show 1.5 2.25 2 choose show 1.5 2.25 3 choose show
     64 halloc vals swap !
-    8 for vals @ r@ 8 * + r@ 3 - int>float 1.375 f* ! end
+    8 for vals @ r@ 1 - 8 * + r@ 3 - int>float 1.375 f* ! end
     vals @ many show
     1.0 3.0 f/ split puti cr puti cr
     1.0 2.0 cmps puti cr 2.0 1.0 cmps puti cr -0.0 0.0 cmps puti cr

@@ -394,9 +394,9 @@ end
 
 test "a Diagnostic is told at its own origin"
     "orig" "word h ct-parser-consume token-origin let o in
-    \"warning\" \"my-warn\" \"c\" nil \"w\" \"\" o list-new diagnostic-new ct-diagnostic-warning
-    \"note\" \"my-note\" \"c\" nil \"n\" \"\" o list-new diagnostic-new ct-diagnostic-note
-    \"error\" \"my-err\" \"c\" nil \"e\" \"\" o list-new diagnostic-new ct-diagnostic-raise
+    \"warning\" \"my-warn\" nil nil \"w\" o list-new diagnostic-new ct-diagnostic-warning
+    \"note\" \"my-note\" nil nil \"n\" o list-new diagnostic-new ct-diagnostic-note
+    \"error\" \"my-err\" \"c\" nil \"e\" o list-new diagnostic-new ct-diagnostic-raise
 end end immediate compile-only
 word main 0 end\n   h here\n" "--check" build
     code 1 assert=

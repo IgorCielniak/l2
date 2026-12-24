@@ -575,7 +575,8 @@ end
 # from bit 32 on, the cell from 48 on), bit 28 a literal's that is as large
 # as the bits of a float (0x3ff0000000000000 for 1.0), bit 29 a literal's
 # under 65536 (as a mask it takes an address's offset in its page), bit 30
-# a value's a test found to be none of its kind (that kind from bit 32 on).
+# a value's a test found to be none of its kind (that kind from bit 32 on),
+# bit 31 an integer a C function gave (C has no kinds over int: it fits them).
 
 inline word KC-LIT 0x1000000 end
 inline word KC-ZERO 0x2000000 end
@@ -584,6 +585,7 @@ inline word KC-CELL 0x8000000 end
 inline word KC-BITS 0x10000000 end
 inline word KC-SMALL 0x20000000 end
 inline word KC-NONE 0x40000000 end
+inline word KC-CINT 0x80000000 end
 
 # A signature: the inputs' count, the outputs', then 32 bytes a cell (the
 # inputs', then the outputs'): its kind, the input whose kind an output
@@ -890,7 +892,7 @@ word kf-ctype
         w wn stars kd-type-kind
         let k in
             k K-INT == if w wn kc-int-type? not if ret end end
-            cell k !
+            cell k k K-INT == param 0 == and if KC-CINT bor end !
         end
     end
 end
@@ -1301,13 +1303,13 @@ word kf-field-sig
         s 0 kf-cell sw-s @ sr-kind "p" kf-put
         sw-op @ SW-ELEM >= if s 1 kf-cell K-INT "i" kf-put end
         sw-f @
-        let f in
+        let f:FieldRec in
             s nin nout + 1 - kf-cell
             sw-op @ match
-                [3] => f 48 + @ if f sf-kind else K-PTR end "addr"
-                [7] => f 48 + @ if f sf-kind else K-PTR end "addr"
+                [3] => f.struct@ if f sf-kind else K-PTR end "addr"
+                [7] => f.struct@ if f sf-kind else K-PTR end "addr"
                 [10] => sw-s @ sr-kind "p"
-                [_] => f sf-kind f @ f 8 + @
+                [_] => f sf-kind f.name@ f.name_len@
             end
             kf-put
         end
@@ -1409,7 +1411,7 @@ word kc-fits?
                 [1] => k kd-form 1 == k kd-loose? or
                 [2] => k kd-form 5 == c KC-ZERO band 0 != or
                 [3] => c KC-ZERO KC-BITS bor band 0 !=
-                [4] => c KC-LIT band 0 != p kc-root kd-form k kd-form == and
+                [4] => c kc-flexible? p kc-root kd-form k kd-form == and
                 [5] => k K-PTR == c KC-ZERO band 0 != or
                 [7] => p kd-loose? k kd-form 1 == and
                 [8] => c KC-ZERO band 0 !=
@@ -1418,6 +1420,10 @@ word kc-fits?
         end
     end
 end
+
+#kc-flexible? [* | c] -> [* | flag]
+# A cell that fits a kind over its own: a literal, an integer of C's.
+word kc-flexible? KC-LIT KC-CINT bor band 0 != end
 
 #kc-join [*, a | b] -> [* | c]
 # What a cell is where paths with these kinds meet.
@@ -1430,6 +1436,10 @@ word kc-join
         a KC-CELL band b KC-CELL band or if
             a kc-one a! b kc-one b!
             a b == if a ret end
+        end
+        # (an integer of C's stays one, also with a literal on the other path)
+        a b bor KC-CINT band if
+            a kc-id b kc-id == a kc-flexible? and b kc-flexible? and if K-INT KC-CINT bor ret end
         end
         # (the same kind: a literal when both are)
         a 0xffffff band b 0xffffff band == if
@@ -1446,6 +1456,8 @@ word kc-join
                 i j == if i ret end
                 x KC-LIT band 0 != if x j kc-fits? if j ret end end
                 y KC-LIT band 0 != if y i kc-fits? if i ret end end
+                x KC-CINT band j kd-form 4 == and if x j kc-fits? if j ret end end
+                y KC-CINT band i kd-form 4 == and if y i kc-fits? if i ret end end
                 i j kd-common dup if ret end drop
                 i kd-form 1 == j kd-form 1 == and if K-INT ret end
                 i kd-form dup 2 == swap 5 == or j kd-form dup 2 == swap 5 == or and if K-PTR ret end
@@ -1807,6 +1819,7 @@ end
 word kw-alike?
     let c i j in
         i j kd-under? c KC-LIT band 0 != or if 1 ret end
+        c KC-CINT band if c j kc-fits? if 1 ret end end
         i kd-form j kd-form
         let f g in
             f 1 == g 1 == and

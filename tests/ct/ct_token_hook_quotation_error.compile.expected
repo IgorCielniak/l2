@@ -1,0 +1,8 @@
+error[syntax-unterminated-quotation]: unterminated quotation: no closing backtick before end of input (opened at 12:11)
+  --> ct_token_hook_quotation_error.sl:12:11
+     |
+  12 | word main `a b` 0 end
+     |           ^
+     | = note: while parsing definition 'main'
+
+1 error(s) emitted

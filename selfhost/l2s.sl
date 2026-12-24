@@ -70141,6 +70141,65 @@ struct OaSym
     field equ int       # an equ's value; writing an object, its index in the symbol table
 end
 
+# An item of .text.
+struct OaItem
+    field kind int      # 1 bytes, 2 a jump, 3 a label, 4 an alignment, 5 space; of
+                        # bytes, the instructions whose [rel LABEL] names a label read
+                        # later << 8 (l2c's one byte more in NASM's first pass)
+    field a int         # the bytes' offset in oa-tb; a jump's or label's symbol; the amount
+    field b int         # the bytes' count; a jump's displacement; an alignment's: 1 for NOPs
+    field c int         # the bytes' fixups: the first's offset in oa-tfx | their size << 32;
+                        # a jump's condition + 1 (0: jmp) | its size << 8 | long << 16 |
+                        # sized by the layout << 17
+end
+
+# A fixup: a field an instruction or a datum leaves to be filled.
+struct OaFix
+    field pos int       # its offset (in oa-tb, oa-db or oa-gb)
+    field sym int       # its label (-1: none)
+    field add int       # its addend
+    field info int      # kind | size << 8 | flags << 16 | dist << 24 | aux << 32
+end
+
+# A relocation of an object.
+struct OaRel
+    field off int       # where in the section
+    field type int
+    field sym int       # its symbol, by number in oa-syms
+    field add int
+end
+
+# An entry of the layout's passes after the first (oa-lent).
+struct OaLent
+    field head int      # 1 a run of bytes, 2 a jump to a label of .text whose size the
+                        # passes choose (its long size << 8, its size << 16, its label's
+                        # entry's number << 32), 3 a label (its id << 32), 4 an align
+    field val int       # the run's count, the jump's displacement, the label's offset in
+                        # its block, the align's amount
+end
+
+# oa-lay-pass's tables (oa-lay-setup), by block of 128 entries.
+struct OaLay
+    field ents OaLent*  # the entries, and their end
+    field end OaLent*
+    field nblk int      # how many blocks
+    field base ptr      # the blocks' bases in this pass,
+    field last ptr      # in the last,
+    field prev ptr      # in the one before
+    field chg ptr       # whether a block's offsets changed in this pass,
+    field lchg ptr      # in the last
+    field size ptr      # the blocks' sizes
+    field align ptr     # a block's largest align less one
+    field labs ptr      # whether it has labels
+    field from ptr      # where each block's entries in deps start
+    field deps ptr      # the blocks its jumps read labels of (2 * block, + 1 from the last pass)
+    field pass int
+    field spare int
+    field taddr int     # .text's address
+    field tend int      # where it ends (from oa-lay-pass)
+    field room int 15   # (oa-lay-pass's own)
+end
+
 inline :asm oa-why [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1900] } ;       # why the own assembler cannot build
                                         # the program (a C string; 0: it can)
 inline :asm oa-obj [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1918] } ;       # 1: a relocatable object is made
@@ -70150,22 +70209,22 @@ inline :asm oa-seq [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1930] } ;    
                                         # sections (l2c's seq)
 inline :asm oa-scope [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1938] } ;     # the last non-local label (-1: none)
 inline :asm oa-nequ [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1940] } ;      # the equ constants
-inline :asm oa-syms [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1948] } ;      # symbols, 64 bytes each (see oa-sym-look)
+inline :asm oa-syms [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1948] } ;      # symbols (OaSym)
 inline :asm oa-names [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1970] } ;     # their names
-inline :asm oa-items [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1988] } ;     # .text's items, 32 bytes each (see oa-item)
+inline :asm oa-items [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1988] } ;     # .text's items (OaItem)
 inline :asm oa-tb [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x19a0] } ;        # .text's bytes as read
 inline :asm oa-db [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x19b8] } ;        # .data's bytes
 inline :asm oa-bssn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x19d0] } ;      # .bss's size and its largest alignment
 inline :asm oa-bssal [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x19d8] } ;
-inline :asm oa-tfx [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x19e0] } ;       # fixups in .text and in .data, 32 bytes
-inline :asm oa-dfx [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x19f8] } ;       # each (see oa-fix)
+inline :asm oa-tfx [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x19e0] } ;       # fixups in .text and in .data
+inline :asm oa-dfx [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x19f8] } ;       # (OaFix)
 inline :asm oa-defs [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a10] } ;      # %defines: name and value (address,
                                         # length), 32 bytes each
 inline :asm oa-lbuf [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a28] } ;      # a line with its %defines replaced
 inline :asm oa-img [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a40] } ;       # the file written
 inline :asm oa-obuf [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a58] } ;      # an object's .text
-inline :asm oa-rt [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a70] } ;        # an object's relocations in .text and
-inline :asm oa-rd [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a88] } ;        # .data: offset, type, symbol, addend
+inline :asm oa-rt [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a70] } ;        # an object's relocations (OaRel) in .text and
+inline :asm oa-rd [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1a88] } ;        # .data
 inline :asm oa-gb [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4078] } ;      # the DWARF sections' bytes, one after the other
                                         # (.debug_frame, .debug_info,
                                         # .debug_abbrev, .debug_line: section
@@ -71958,17 +72017,7 @@ end
 
 # ---- Items, fixups
 #
-# A .text item (32 bytes): its kind and three cells: 1 bytes (offset in
-# oa-tb, length, its fixups: the first's offset in oa-tfx | their bytes <<
-# 32; the kind's cell has the instructions in it whose [rel LABEL] names a
-# label read later << 8, l2c's one byte more in NASM's first pass), 2 a
-# jump (its label, displacement, and the condition + 1 (0: jmp) | its
-# size << 8 | long << 16 | sized by the layout << 17), 3 a label (its
-# symbol), 4 an alignment (amount, 1 for NOPs), 5 space (amount).
-#
-# A fixup (32 bytes): the offset of its field (in oa-tb or oa-db), its
-# label (-1: none), its addend, and its kind | size << 8 | flags << 16 |
-# dist << 24 | aux << 32.  Kinds: 1 absolute (label + addend), 2
+# A fixup's (OaFix) kinds: 1 absolute (label + addend), 2
 # pc-relative (label + addend - the end of the instruction, dist bytes after
 # the field), 3 a datum (label + addend), 4 a difference (addend + label -
 # the label aux).  Flags: 1 a [rel LABEL] (aux: the instruction's seq), 2 in
@@ -71977,25 +72026,22 @@ end
 #oa-item [*, kind, a, b | c] -> [*]
 # An item of .text.
 word oa-item
-    oa-items 32 oa-room
-    oa-items OaBuf.a@ oa-items OaBuf.n@ +
-    let k a b c e in
-        e k ! e 8 + a ! e 16 + b ! e 24 + c !
+    oa-items OaItem.size oa-room
+    oa-items OaBuf.a@ as OaItem oa-items OaBuf.n@ +
+    let k a b c e:OaItem in
+        k e.kind! a e.a! b e.b! c e.c!
     end
-    oa-items dup OaBuf.n@ 32 + OaBuf.n!
+    oa-items dup OaBuf.n@ OaItem.size + OaBuf.n!
 end
 
 #oa-fix [*, pos, sym, addend, info | var:OaBuf] -> [*]
 # A fixup in the list at var.
 word oa-fix
     let p s a i v:OaBuf in
-        v 32 oa-room
+        v OaFix.size oa-room
         v.a@ v.n@ +
-        dup p !
-        dup 8 + s !
-        dup 16 + a !
-        24 + i !
-        v.n@ 32 + v.n!
+        let f:OaFix in p f.pos! s f.sym! a f.add! i f.info! end
+        v.n@ OaFix.size + v.n!
     end
 end
 
@@ -72020,10 +72066,10 @@ word oa-blob
         let len fl in
             len 0 == fl 0 == and if ret end
             oa-items OaBuf.n@ 0 > if
-                oa-items OaBuf.a@ oa-items OaBuf.n@ + 32 -
-                dup @ 0xff band 1 == if
-                    dup 16 + dup @ len + !
-                    24 + dup @ fl 32 shl + !
+                oa-items OaBuf.a@ oa-items OaBuf.n@ + OaItem.size - as OaItem
+                dup OaItem.kind@ 0xff band 1 == if
+                    dup dup OaItem.b@ len + OaItem.b!
+                    dup OaItem.c@ fl 32 shl + OaItem.c!
                     ret
                 end
                 drop
@@ -72038,17 +72084,17 @@ end
 # nothing between but labels (nasm takes a label defined again where it
 # is).
 word oa-label-here?
-    let id e in
-        e 32 + @ oa-sect @ != if 0 ret end
-        oa-sect @ 2 == if e 40 + @ oa-db OaBuf.n@ == ret end
-        oa-sect @ 3 == if e 40 + @ oa-bssn @ == ret end
-        oa-sect @ 5 >= if e 40 + @ oa-gb OaBuf.n@ oa-sect @ 5 - oa-gstart - == ret end
+    let id e:OaSym in
+        e.sect@ oa-sect @ != if 0 ret end
+        oa-sect @ 2 == if e.val@ oa-db OaBuf.n@ == ret end
+        oa-sect @ 3 == if e.val@ oa-bssn @ == ret end
+        oa-sect @ 5 >= if e.val@ oa-gb OaBuf.n@ oa-sect @ 5 - oa-gstart - == ret end
         oa-sect @ 1 != if 0 ret end
-        oa-items OaBuf.a@ oa-items OaBuf.n@ + 32 -
-        let p in
-            while p oa-items OaBuf.a@ >= if p @ 0xff band 3 == else 0 end do
-                p 8 + @ id == if 1 ret end
-                p 32 - p!
+        oa-items OaBuf.a@ oa-items OaBuf.n@ + OaItem.size - as OaItem
+        let p:OaItem in
+            while p oa-items OaBuf.a@ >= if p.kind@ 0xff band 3 == else 0 end do
+                p.a@ id == if 1 ret end
+                p OaItem.size - p!
             end
         end
         0
@@ -73203,7 +73249,7 @@ word oa-labdiff
                 b lb + e != if 0 ret end
                 a la oa-qsym b lb oa-qsym
                 let sa sb in
-                    oa-dst @ 8 + @ sa 0 4 size 8 shl bor sb 32 shl bor oa-fxv @ oa-fix
+                    oa-dst @ OaBuf.n@ sa 0 4 size 8 shl bor sb 32 shl bor oa-fxv @ oa-fix
                     0 size oa-dimm
                 end
             end
@@ -73221,9 +73267,9 @@ word oa-datum
         # whole number of them, as NASM's)
         n 2 >= if
             a c@ dup 39 == over 34 == or swap 96 == or a n + 1 - c@ a c@ == and if
-                oa-dst @ 8 + @
+                oa-dst @ OaBuf.n@
                 a c@ 96 == if a 1 + n 2 - oa-bq else oa-dst @ a 1 + n 2 - oa-put end
-                oa-dst @ 8 + @ swap - size % dup if size swap - oa-dst @ swap oa-zeros else drop end
+                oa-dst @ OaBuf.n@ swap - size % dup if size swap - oa-dst @ swap oa-zeros else drop end
                 ret
             end
         end
@@ -73236,7 +73282,7 @@ word oa-datum
             a n op oa-operand
             op @ 'i' != if "data " a n oa-fail2 ret end
             op 56 + @ 0 >= if
-                oa-dst @ 8 + @ op 56 + @ op 48 + @ 3 size 8 shl bor oa-fxv @ oa-fix
+                oa-dst @ OaBuf.n@ op 56 + @ op 48 + @ 3 size 8 shl bor oa-fxv @ oa-fix
                 0 size oa-dimm
             else
                 op 48 + @ size oa-dimm
@@ -73251,24 +73297,24 @@ end
 word oa-repeat
     let d0 f0 rep in
         rep 1 <= if
-            rep 1 < if oa-dst @ 8 + d0 ! oa-fxv @ 8 + f0 ! end
+            rep 1 < if oa-dst @ d0 OaBuf.n! oa-fxv @ f0 OaBuf.n! end
             ret
         end
-        oa-dst @ 8 + @ d0 - oa-fxv @ 8 + @ f0 - 1
+        oa-dst @ OaBuf.n@ d0 - oa-fxv @ OaBuf.n@ f0 - 1
         let dl fl r in
             oa-dst @ dl rep * oa-room
             oa-fxv @ fl rep * oa-room
             while r rep < do
-                oa-dst @ @ oa-dst @ 8 + @ + oa-dst @ @ d0 + dl memcpy 2drop
-                oa-dst @ 8 + dup @ dl + !
+                oa-dst @ OaBuf.a@ oa-dst @ OaBuf.n@ + oa-dst @ OaBuf.a@ d0 + dl memcpy 2drop
+                oa-dst @ dup OaBuf.n@ dl + OaBuf.n!
                 f0
                 let f in
                     while f f0 fl + < do
-                        oa-fxv @ @ f +
-                        let x in
-                            x @ r dl * + x 8 + @ x 16 + @ x 24 + @ oa-fxv @ oa-fix
+                        oa-fxv @ OaBuf.a@ f +
+                        let x:OaFix in
+                            x.pos@ r dl * + x.sym@ x.add@ x.info@ oa-fxv @ oa-fix
                         end
-                        f 32 + f!
+                        f OaFix.size + f!
                     end
                 end
                 r 1 + r!
@@ -73284,7 +73330,7 @@ word oa-data
         oa-sect @ 3 == if "data in .bss" oa-fail ret end
         oa-sect @ 1 == if oa-tb oa-tfx else oa-sect @ 5 >= if oa-gb oa-gfx else oa-db oa-dfx end end
         oa-fxv swap ! oa-dst swap !
-        oa-dst @ 8 + @ oa-fxv @ 8 + @
+        oa-dst @ OaBuf.n@ oa-fxv @ OaBuf.n@
         let d0 f0 in
             a n oa-trim nip 0 > if
                 a a n +
@@ -73916,33 +73962,29 @@ inline :asm oa-paddr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ca8] } ;  
 inline :asm oa-rvar [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1cb0] } ;
 inline :asm oa-sortm [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1cb8] } ;     # the order oa-sort sorts by
 inline :asm oa-npass [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1cc0] } ;     # the layout's passes
-inline :asm oa-lents [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x38c8] } ;     # the entries of the passes after the first (oa-lent)
-inline :asm oa-llab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x38e0] } ;     # a label's entry's number by id (oa-lay-ents)
+inline :asm oa-lents [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x38c8] } ;     # the entries of the passes after the first (oa-lent)
+inline :asm oa-llab [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x38e0] } ;     # a label's entry's number by id (oa-lay-ents)
 inline :asm oa-lpar [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3900] } ;     # oa-lay-pass's tables (oa-lay-setup)
 inline :asm ao-lht [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3908] } ;     # the labels' hash table: an entry's number + 1 (0: none)
 inline :asm ao-lhcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3910] } ;     # its size (a power of two)
 
 #oa-lent [*, head | val] -> [*]
 # An entry of the layout's passes after the first, two cells: head's low
-# byte 1 a run of bytes (val: their count), 2 a jump to a label of .text
-# whose size the passes choose (head: its long size << 8, its size << 16,
-# its label's entry's number << 32; val: its displacement), 3 a label
-# (head: its id << 32; val: its offset in its block), 4 an align (val: its
-# amount). The entries are in blocks of 128 (oa-lay-pass).
+# byte its kind. The entries are in blocks of 128 (oa-lay-pass).
 word oa-lent
     let h v in
-        oa-lents 16 oa-room
-        oa-lents @ oa-lents 8 + @ +
-        dup h ! 8 + v !
-        oa-lents 8 + dup @ 16 + !
+        oa-lents OaLent.size oa-room
+        oa-lents OaBuf.a@ oa-lents OaBuf.n@ +
+        let e:OaLent in h e.head! v e.val! end
+        oa-lents dup OaBuf.n@ OaLent.size + OaBuf.n!
     end
 end
 
 #oa-lay-jump? [* | item] -> [* | flag]
 # The item is a jump to a label of .text whose size the passes choose.
 word oa-lay-jump?
-    dup @ 0xff band 2 == if
-        dup 24 + @ 0x20000 band 0 != swap 8 + @ oa-sym@ OaSym.sect@ 1 == and
+    dup OaItem.kind@ 0xff band 2 == if
+        dup OaItem.c@ 0x20000 band 0 != swap OaItem.a@ oa-sym@ OaSym.sect@ 1 == and
     else
         drop 0
     end
@@ -73955,62 +73997,62 @@ end
 # size that size), a label's offset its address in the first pass (its
 # block's base 0 then), and the blocks' tables (oa-lay-setup).
 word oa-lay-ents
-    oa-lents 8 + 0 !
+    oa-lents 0 OaBuf.n!
     oa-items OaBuf.a@ dup oa-items OaBuf.n@ + 0
-    let it ie run in
+    let it:OaItem ie run in
         while it ie < do
-            it @ 0xff band
-            dup 1 == if run it 16 + @ + run! end
-            dup 5 == if run it 8 + @ + run! end
+            it.kind@ 0xff band
+            dup 1 == if run it.b@ + run! end
+            dup 5 == if run it.a@ + run! end
             dup 2 == if
                 it oa-lay-jump? if
                     run if 1 run oa-lent 0 run! end
-                    it 24 + @
+                    it.c@
                     dup 0xff band if 6 else 5 end 8 shl
                     swap 8 shr 0xff band 16 shl bor
-                    it 8 + @ 32 shl bor 2 bor
-                    it 16 + @ oa-lent
+                    it.a@ 32 shl bor 2 bor
+                    it.b@ oa-lent
                 else
-                    run it 24 + @ 8 shr 0xff band + run!
+                    run it.c@ 8 shr 0xff band + run!
                 end
             end
             dup 3 == if
                 run if 1 run oa-lent 0 run! end
-                it 8 + @ dup 32 shl 3 bor swap oa-sym@ OaSym.val@ oa-lent
+                it.a@ dup 32 shl 3 bor swap oa-sym@ OaSym.val@ oa-lent
             end
             dup 4 == if
                 run if 1 run oa-lent 0 run! end
-                4 it 8 + @ oa-lent
+                4 it.a@ oa-lent
             end
             drop
-            it 32 + it!
+            it OaItem.size + it!
         end
         run if 1 run oa-lent end
     end
     # a jump's label by its entry's number (oa-llab: the number by id)
     oa-syms OaBuf.n@ OaSym.size / 8 *
-    oa-llab 8 + 0 !
+    oa-llab 0 OaBuf.n!
     oa-llab swap oa-room
-    oa-lents @ dup oa-lents 8 + @ +
-    let e0 ee in
+    oa-lents OaBuf.a@ as OaLent dup oa-lents OaBuf.n@ +
+    let e0:OaLent ee in
         e0
         while dup ee < do
-            dup @ dup 0xff band 3 == if
-                32 shr 8 * oa-llab @ + over e0 - 4 shr !
+            dup OaLent.head@ dup 0xff band 3 == if
+                32 shr 8 * oa-llab OaBuf.a@ + over e0 - OaLent.size / !
             else
                 drop
             end
-            16 +
+            OaLent.size +
         end
         drop
         e0
         while dup ee < do
-            dup @ dup 0xff band 2 == if
-                dup 0xffffffff band swap 32 shr 8 * oa-llab @ + @ 32 shl bor over swap !
+            dup OaLent.head@ dup 0xff band 2 == if
+                dup 0xffffffff band swap 32 shr 8 * oa-llab OaBuf.a@ + @ 32 shl bor over swap OaLent.head!
             else
                 drop
             end
-            16 +
+            OaLent.size +
         end
         drop
     end
@@ -74018,59 +74060,53 @@ word oa-lay-ents
 end
 
 #oa-lay-setup [*] -> [*]
-# The tables of oa-lay-pass, after its 32 cells (oa-lpar): 0 the entries,
-# 8 their end, 16 the number of blocks, 24 the blocks' bases in this pass,
-# 32 in the last, 40 in the one before, 48 whether a block's offsets
-# changed in this pass, 56 in the last, 64 the blocks' sizes, 72 a block's
-# largest align less one, 80 whether it has labels, 88 where each block's
-# entries in 96 start: the blocks its jumps read labels of (2 * block, + 1
-# from the last pass), 104 the pass, 120 .text's address, 128 where it
-# ends (from oa-lay-pass). All 0 at first: the first pass's labels are
+# The tables of oa-lay-pass, after its 32 cells (oa-lpar, OaLay). All 0 at first: the first pass's labels are
 # at their offsets.
 word oa-lay-setup
-    oa-lents 8 + @ 4 shr
+    oa-lents OaBuf.n@ OaLent.size /
     dup 127 + 7 shr
     let ne nb in
         nb 2 + 10 * ne + 32 + 8 *
         dup halloc dup 0 == if "out of memory" l2s-die end
         dup rot 0 memset_bytes
         oa-lpar over !
-        let p in
-            p oa-lents @ !
-            p 8 + oa-lents @ oa-lents 8 + @ + !
-            p 16 + nb !
-            p 120 + oa-taddr @ !
-            p 256 +
-            24
-            while dup 96 <= do
+        let p:OaLay in
+            oa-lents OaBuf.a@ p.ents!
+            oa-lents OaBuf.a@ oa-lents OaBuf.n@ + p.end!
+            nb p.nblk!
+            oa-taddr @ p.taddr!
+            p OaLay.size +
+            # (the blocks' tables after the cells: base to deps)
+            OaLay.base.offset
+            while dup OaLay.deps.offset <= do
                 p over + 2 pick !
                 swap nb 2 + 8 * + swap
                 8 +
             end
             2drop
             # the aligns and labels of each block
-            p @
+            p.ents@
             0
             while dup ne < do
-                over @ 0xff band
+                over OaLent.head@ 0xff band
                 dup 4 == if
-                    p 72 + @ 2 pick 7 shr 8 * +
-                    dup @ 4 pick 8 + @ 1 - max !
+                    p.align@ 2 pick 7 shr 8 * +
+                    dup @ 4 pick OaLent.val@ 1 - max !
                 end
-                3 == if p 80 + @ over 7 shr 8 * + 1 ! end
-                swap 16 + swap 1 +
+                3 == if p.labs@ over 7 shr 8 * + 1 ! end
+                swap OaLent.size + swap 1 +
             end
             2drop
             # the blocks each block's jumps read
             0 0
             let blk nd in
                 while blk nb < do
-                    p 88 + @ blk 8 * + nd !
+                    p.from@ blk 8 * + nd !
                     blk 7 shl
                     dup 128 + ne min
                     let k ke in
                         while k ke < do
-                            p @ k 4 shl + @
+                            p.ents@ k OaLent.[] OaLent.head@
                             dup 0xff band 2 == if
                                 32 shr
                                 let li in
@@ -74080,15 +74116,15 @@ word oa-lay-setup
                                     else
                                         dup 2 * swap blk >= +
                                         let dep in
-                                            p 88 + @ blk 8 * + @
+                                            p.from@ blk 8 * + @
                                             0
                                             let q have in
                                                 while q nd < have not and do
-                                                    p 96 + @ q 8 * + @ dep == have!
+                                                    p.deps@ q 8 * + @ dep == have!
                                                     q 1 + q!
                                                 end
                                                 have not if
-                                                    p 96 + @ nd 8 * + dep !
+                                                    p.deps@ nd 8 * + dep !
                                                     nd 1 + nd!
                                                 end
                                             end
@@ -74103,7 +74139,7 @@ word oa-lay-setup
                     end
                     blk 1 + blk!
                 end
-                p 88 + @ nb 8 * + nd !
+                p.from@ nb 8 * + nd !
             end
         end
     end
@@ -74113,14 +74149,14 @@ end
 # After a pass: its bases and offsets' changes are the last pass's.
 word oa-lay-turn
     oa-lpar @
-    let p in
-        p 40 + @
-        p 40 + p 32 + @ !
-        p 32 + p 24 + @ !
-        p 24 + swap !
-        p 56 + @
-        p 56 + p 48 + @ !
-        p 48 + swap !
+    let p:OaLay in
+        p.prev@
+        p.last@ p.prev!
+        p.base@ p.last!
+        p.base!
+        p.lchg@
+        p.chg@ p.lchg!
+        p.chg!
     end
 end
 
@@ -74129,15 +74165,15 @@ end
 # and the items, and oa-lay-pass's tables freed.
 word oa-lay-back
     oa-lpar @
-    let p in
-        p 8 + @ p @ - 4 shr
+    let p:OaLay in
+        p.end@ p.ents@ - OaLent.size /
         0
         let ne k in
             while k ne < do
-                p @ k 4 shl +
-                dup @ 0xff band 3 == if
-                    dup @ 32 shr oa-sym@ OaSym.val.addr
-                    p 32 + @ k 7 shr 8 * + @ rot 8 + @ + !
+                p.ents@ k OaLent.[]
+                dup OaLent.head@ 0xff band 3 == if
+                    p.last@ k 7 shr 8 * + @ over OaLent.val@ +
+                    swap OaLent.head@ 32 shr oa-sym@ swap OaSym.val!
                 else
                     drop
                 end
@@ -74146,17 +74182,17 @@ word oa-lay-back
         end
         p hfree
     end
-    oa-items OaBuf.a@ dup oa-items OaBuf.n@ + oa-lents @
-    let it ie en in
+    oa-items OaBuf.a@ as OaItem dup oa-items OaBuf.n@ + oa-lents OaBuf.a@ as OaLent
+    let it:OaItem ie en:OaLent in
         while it ie < do
             it oa-lay-jump? if
-                while en @ 0xff band 2 != do en 16 + en! end
-                it 24 + @
-                dup 0xff band swap 0x30000 band bor en @ 16 shr 0xff band 8 shl bor
-                it 24 + swap !
-                en 16 + en!
+                while en.head@ 0xff band 2 != do en OaLent.size + en! end
+                it.c@
+                dup 0xff band swap 0x30000 band bor en.head@ 16 shr 0xff band 8 shl bor
+                it.c!
+                en OaLent.size + en!
             end
-            it 32 + it!
+            it OaItem.size + it!
         end
     end
 end
@@ -74348,31 +74384,31 @@ end
 # assembly some 220): l2s goes on, as NASM does, up to 20000 (as l2c
 # does).
 word oa-layout
-    oa-items OaBuf.a@ dup oa-items OaBuf.n@ +
-    let it ie in
+    oa-items OaBuf.a@ as OaItem dup oa-items OaBuf.n@ +
+    let it:OaItem ie in
         while it ie < do
-            it @ 0xff band
+            it.kind@ 0xff band
             dup 1 == if
                 0
-                it 24 + @ dup 0xffffffff band oa-tfx OaBuf.a@ + swap 32 shr over +
-                let f fe in
+                it.c@ dup 0xffffffff band oa-tfx OaBuf.a@ + as OaFix swap 32 shr over +
+                let f:OaFix fe in
                     while f fe < do
-                        f 24 + @ 16 shr 1 band f 8 + @ 0 >= and if
-                            f 8 + @ oa-sym@
+                        f.info@ 16 shr 1 band f.sym@ 0 >= and if
+                            f.sym@ oa-sym@
                             dup OaSym.flags@ 1 band if
-                                OaSym.seq@ f 24 + @ 32 shr > if 1 + end
+                                OaSym.seq@ f.info@ 32 shr > if 1 + end
                             else
                                 drop
                             end
                         end
-                        f 32 + f!
+                        f OaFix.size + f!
                     end
                 end
-                8 shl 1 bor it swap !
+                8 shl 1 bor it.kind!
             end
-            dup 3 == if it 8 + @ oa-sym@ -1 OaSym.val! end
+            dup 3 == if it.a@ oa-sym@ -1 OaSym.val! end
             dup 2 == if
-                it 8 + @ oa-sym@ it 24 + @
+                it.a@ oa-sym@ it.c@
                 let e:OaSym c in
                     oa-obj @ oa-inmem @ or e.sect@ 1 != and e.flags@ 1 band 0 == or if
                         c 0xff band 0x10000 bor c 0xff band if 6 else 5 end 8 shl bor c!
@@ -74380,48 +74416,48 @@ word oa-layout
                         e.flags@ 1 band if c 0x20000 bor c! end
                     end
                     oa-obj @ not e.flags@ 1 band 0 == and if c 0xff band 2 8 shl bor c! end
-                    it 24 + c !
+                    c it.c!
                 end
             end
             drop
-            it 32 + it!
+            it OaItem.size + it!
         end
     end
     # the first pass, over the items
-    oa-items OaBuf.a@ dup oa-items OaBuf.n@ + oa-taddr @
-    let it ie addr in
+    oa-items OaBuf.a@ as OaItem dup oa-items OaBuf.n@ + oa-taddr @
+    let it:OaItem ie addr in
         while it ie < do
-            it @
+            it.kind@
             let c0 in
                 c0 0xff band
-                dup 1 == if addr it 16 + @ + c0 8 shr + addr! end
-                dup 3 == if it 8 + @ oa-sym@ addr OaSym.val! end
+                dup 1 == if addr it.b@ + c0 8 shr + addr! end
+                dup 3 == if it.a@ oa-sym@ addr OaSym.val! end
                 dup 2 == if
-                    it 24 + @
+                    it.c@
                     let c in
                         c 8 shr 0xff band
                         c 0x20000 band if
                             drop 2
-                            it 8 + @ oa-sym@
+                            it.a@ oa-sym@
                             let e:OaSym in
                                 e.sect@ 1 == e.val@ 0 >= and if
-                                    e.val@ it 16 + @ + addr 2 + - oa-fits8 not if
+                                    e.val@ it.b@ + addr 2 + - oa-fits8 not if
                                         drop c 0xff band if 6 else 5 end
                                     end
                                 end
                             end
                             dup c 8 shr 0xff band != if
-                                it 24 + c 0xff band c 0x30000 band bor 2 pick 8 shl bor !
+                                dup 8 shl c 0xff band bor c 0x30000 band bor it.c!
                             end
                         end
                         addr + addr!
                     end
                 end
-                dup 4 == if addr it 8 + @ 1 - + it 8 + @ neg band addr! end
-                dup 5 == if addr it 8 + @ + addr! end
+                dup 4 == if addr it.a@ 1 - + it.a@ neg band addr! end
+                dup 5 == if addr it.a@ + addr! end
                 drop
             end
-            it 32 + it!
+            it OaItem.size + it!
         end
     end
     # the later passes, over the entries (oa-lay-ents) until one changes nothing
@@ -74430,9 +74466,9 @@ word oa-layout
     let pass in
         begin
             pass 20000 >= if oa-lpar @ hfree "the layout does not settle" oa-fail ret end
-            oa-lpar @ 104 + pass !
+            oa-lpar @ pass OaLay.pass!
             oa-lpar @ oa-lay-pass oa-lay-turn
-            not if oa-tend oa-lpar @ 128 + @ ! oa-npass pass ! oa-lay-back ret end
+            not if oa-tend oa-lpar @ OaLay.tend@ ! oa-npass pass ! oa-lay-back ret end
             pass 1 + pass!
         again
     end
@@ -74472,23 +74508,23 @@ word oa-unknown "unknown label " rot oa-name oa-fail2 end
 word oa-reloc
     let o t s a in
         s oa-sym@ dup OaSym.flags@ 16 bor OaSym.flags!
-        oa-rvar @ 32 oa-room
-        oa-rvar @ @ oa-rvar @ 8 + @ +
-        dup o ! dup 8 + t ! dup 16 + s ! 24 + a !
-        oa-rvar @ 8 + dup @ 32 + !
+        oa-rvar @ OaRel.size oa-room
+        oa-rvar @ OaBuf.a@ oa-rvar @ OaBuf.n@ +
+        let r:OaRel in o r.off! t r.type! s r.sym! a r.add! end
+        oa-rvar @ dup OaBuf.n@ OaRel.size + OaBuf.n!
     end
 end
 
-#oa-patch [*, f | off] -> [*]
+#oa-patch [*, f:OaFix | off] -> [*]
 # The fixup f, its field off bytes into the section written,
 # filled; in an object, a relocation made (but for a pc-relative field and a
 # label of .text).
 word oa-patch
-    let f off in
-        f 24 + @
+    let f:OaFix off in
+        f.info@
         let info in
             info 0xff band info 8 shr 0xff band info 16 shr 0xff band info 24 shr 0xff band
-            info 32 shr f 8 + @ f 16 + @ oa-pbase @ off + oa-paddr @ off +
+            info 32 shr f.sym@ f.add@ oa-pbase @ off + oa-paddr @ off +
             let k z fl d aux s a m p in
                 k 4 == if
                     s oa-addr aux oa-addr
@@ -74555,11 +74591,11 @@ word oa-patch
     end
 end
 
-#oa-jump-out [*, m, it | o] -> [*]
+#oa-jump-out [*, m, it:OaItem | o] -> [*]
 # A jump item's bytes at m (o bytes into .text).
 word oa-jump-out
-    let m it o in
-        it 24 + @ it 8 + @ it 16 + @
+    let m it:OaItem o in
+        it.c@ it.a@ it.b@
         let jc s disp in
             jc 8 shr 0xff band jc 0xff band 1 - oa-taddr @ o + s oa-addr s oa-sym@
             let size cc p sv e:OaSym in
@@ -74599,38 +74635,38 @@ end
 word oa-emit-text
     let base in
         oa-pbase base ! oa-paddr oa-taddr @ ! oa-rvar oa-rt !
-        oa-items OaBuf.a@ dup oa-items OaBuf.n@ + 0
-        let it ie o in
+        oa-items OaBuf.a@ as OaItem dup oa-items OaBuf.n@ + 0
+        let it:OaItem ie o in
             while it ie < do
-                it @ 0xff band
+                it.kind@ 0xff band
                 dup 1 == if
-                    base o + oa-tb OaBuf.a@ it 8 + @ + it 16 + @ memcpy 2drop
-                    it 24 + @ dup 0xffffffff band oa-tfx OaBuf.a@ + swap 32 shr over +
-                    let f fe in
+                    base o + oa-tb OaBuf.a@ it.a@ + it.b@ memcpy 2drop
+                    it.c@ dup 0xffffffff band oa-tfx OaBuf.a@ + as OaFix swap 32 shr over +
+                    let f:OaFix fe in
                         while f fe < do
-                            f dup @ o + it 8 + @ - oa-patch
-                            f 32 + f!
+                            f dup OaFix.pos@ o + it.a@ - oa-patch
+                            f OaFix.size + f!
                         end
                     end
-                    o it 16 + @ + o!
+                    o it.b@ + o!
                 end
                 dup 2 == if
                     base o + it o oa-jump-out
-                    o it 24 + @ 8 shr 0xff band + o!
+                    o it.c@ 8 shr 0xff band + o!
                 end
                 dup 4 == if
-                    o oa-taddr @ + dup it 8 + @ 1 - + it 8 + @ neg band swap -
-                    it 16 + @ 1 == if
+                    o oa-taddr @ + dup it.a@ 1 - + it.a@ neg band swap -
+                    it.b@ 1 == if
                         base o + over oa-nops-at
                     else
-                        base o + over it 16 + @ 0xff band memset_bytes
+                        base o + over it.b@ 0xff band memset_bytes
                     end
                     o + o!
                 end
-                dup 5 == if o it 8 + @ + o! end
+                dup 5 == if o it.a@ + o! end
                 drop
                 oa-why @ if ret end
-                it 32 + it!
+                it OaItem.size + it!
             end
         end
     end
@@ -74642,12 +74678,12 @@ word oa-emit-data
     let base in
         oa-pbase base ! oa-paddr oa-daddr @ ! oa-rvar oa-rd !
         base oa-db OaBuf.a@ oa-db OaBuf.n@ memcpy 2drop
-        oa-dfx OaBuf.a@ dup oa-dfx OaBuf.n@ +
-        let f fe in
+        oa-dfx OaBuf.a@ as OaFix dup oa-dfx OaBuf.n@ +
+        let f:OaFix fe in
             while f fe < do
-                f dup @ oa-patch
+                f dup OaFix.pos@ oa-patch
                 oa-why @ if ret end
-                f 32 + f!
+                f OaFix.size + f!
             end
         end
     end
@@ -74657,12 +74693,12 @@ end
 # .debug_frame's fixups filled (in its bytes, at 0).
 word oa-emit-debug
     oa-pbase oa-gb OaBuf.a@ ! oa-paddr 0 ! oa-rvar oa-rg !
-    oa-gfx OaBuf.a@ dup oa-gfx OaBuf.n@ +
-    let f fe in
+    oa-gfx OaBuf.a@ as OaFix dup oa-gfx OaBuf.n@ +
+    let f:OaFix fe in
         while f fe < do
-            f dup @ oa-patch
+            f dup OaFix.pos@ oa-patch
             oa-why @ if ret end
-            f 32 + f!
+            f OaFix.size + f!
         end
     end
 end
@@ -74695,22 +74731,22 @@ end
 #oa-check-operands [*] -> [*]
 # The labels the instructions name all labels (l2c's last check).
 word oa-check-operands
-    oa-items OaBuf.a@ dup oa-items OaBuf.n@ +
-    let it ie in
+    oa-items OaBuf.a@ as OaItem dup oa-items OaBuf.n@ +
+    let it:OaItem ie in
         while it ie < do
-            it @ 0xff band
+            it.kind@ 0xff band
             dup 1 == if
-                it 24 + @ dup 0xffffffff band oa-tfx OaBuf.a@ + swap 32 shr over +
-                let f fe in
+                it.c@ dup 0xffffffff band oa-tfx OaBuf.a@ + as OaFix swap 32 shr over +
+                let f:OaFix fe in
                     while f fe < do
-                        f 24 + @ 0xff band 3 < if f 8 + @ oa-check-sym end
-                        f 32 + f!
+                        f.info@ 0xff band 3 < if f.sym@ oa-check-sym end
+                        f OaFix.size + f!
                     end
                 end
             end
-            2 == if it 8 + @ oa-check-sym end
+            2 == if it.a@ oa-check-sym end
             oa-why @ if ret end
-            it 32 + it!
+            it OaItem.size + it!
         end
     end
 end
@@ -75125,7 +75161,7 @@ word oa-write-obj
             i 1 + i!
         end
     end
-    oa-symtab OaBuf.n@ 24 /
+    oa-symtab OaBuf.n@ ElfSym.size /
     let first in
         oa-sortm 2 !
         &oa-def-global? oa-collect dup oa-sort
@@ -75133,7 +75169,7 @@ word oa-write-obj
         let n i in
             while i n < do
                 oa-ids OaBuf.a@ i 8 * + @
-                dup oa-sym@ oa-symtab OaBuf.n@ 24 / OaSym.seq!
+                dup oa-sym@ oa-symtab OaBuf.n@ ElfSym.size / OaSym.seq!
                 dup oa-name 2 pick oa-bind 3 pick oa-sym@ OaSym.sect@ 4 pick oa-sym@ OaSym.val@ oa-put-sym drop
                 i 1 + i!
             end
@@ -75143,7 +75179,7 @@ word oa-write-obj
         let n i in
             while i n < do
                 oa-ids OaBuf.a@ i 8 * + @
-                dup oa-sym@ oa-symtab OaBuf.n@ 24 / OaSym.seq!
+                dup oa-sym@ oa-symtab OaBuf.n@ ElfSym.size / OaSym.seq!
                 dup oa-name rot oa-bind 0 0 oa-put-sym
                 i 1 + i!
             end
@@ -75222,29 +75258,29 @@ word oa-write-obj
 end
 
 #oa-relas [*, a, n, var:OaBuf, lo | hi] -> [*]
-# Relocations (32 bytes each) as ELF's Rela entries at the end
+# Relocations (OaRel) as ELF's Rela entries at the end
 # of the buffer: those at offsets from lo up to hi (unsigned), at their
 # offsets less lo (a DWARF section's, in oa-gb).
 word oa-relas
     let a n b lo hi in
         a a n +
-        let r re in
+        let r:OaRel re in
             while r re < do
-                r @ lo - hi lo - u< if
-                    r 16 + @ oa-sym@
+                r.off@ lo - hi lo - u< if
+                    r.sym@ oa-sym@
                     let e:OaSym in
-                        b r @ lo - 8 oa-le-in
+                        b r.off@ lo - 8 oa-le-in
                         e.flags@ 1 band if
                             # (a DWARF section's symbol after the first three)
-                            b e.sect@ dup 5 >= if 5 - oa-grank 4 + end 32 shl r 8 + @ bor 8 oa-le-in
-                            b r 24 + @ e.val@ + 8 oa-le-in
+                            b e.sect@ dup 5 >= if 5 - oa-grank 4 + end 32 shl r.type@ bor 8 oa-le-in
+                            b r.add@ e.val@ + 8 oa-le-in
                         else
-                            b e.seq@ 32 shl r 8 + @ bor 8 oa-le-in
-                            b r 24 + @ 8 oa-le-in
+                            b e.seq@ 32 shl r.type@ bor 8 oa-le-in
+                            b r.add@ 8 oa-le-in
                         end
                     end
                 end
-                r 32 + r!
+                r OaRel.size + r!
             end
         end
     end

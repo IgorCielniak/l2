@@ -947,3 +947,10 @@ struct ElfDyn
     field tag int
     field val int
 end
+
+# A relocation with its addend, in an ELF file.
+struct ElfRela
+    field offset int
+    field info int          # the type, the symbol << 32
+    field addend int
+end

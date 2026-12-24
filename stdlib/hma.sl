@@ -56,63 +56,63 @@ end
 immediate compile-only
 __hma_reserve
 
-#_hma_static [*] -> [* | addr]
+#_hma_static [*] -> [* | addr:ptr]
 # The static region's address.
-:asm _hma_static [*] -> [* | addr:rax] { lea rax, [rel hma_static_region] }
+:asm _hma_static [*] -> [* | addr:ptr:rax] { lea rax, [rel hma_static_region] }
 ;
 
 # ---- State accessors ----
 
-#_h_init_flag@ [*] -> [* | flag]
+#_h_init_flag@ [*] -> [* | flag:flag]
 # 1 once the heap is initialized (hinit), 0 before that and after
 # hshutdown.
 word _h_init_flag@
     h_state @
 end
 
-#__h_init_flag! [* | flag] -> [*]
+#__h_init_flag! [* | flag:flag] -> [*]
 # Sets the initialized flag; nothing else changes.
 word __h_init_flag!
     h_state!
 end
 
-#__h_free_head@ [*] -> [* | block]
+#__h_free_head@ [*] -> [* | block:ptr]
 # The first block of the free list, or 0 when the list is empty.
 word __h_free_head@
     h_state 8 + @
 end
 
-#__h_free_head! [* | block] -> [*]
+#__h_free_head! [* | block:ptr] -> [*]
 # Sets the first block of the free list.
 word __h_free_head!
     h_state 8 + swap !
 end
 
-#_h_regions@ [*] -> [* | region]
+#_h_regions@ [*] -> [* | region:ptr]
 # The newest of the mapped regions (its base), or 0.
 word _h_regions@
     h_state 16 + @
 end
 
-#__h_regions! [* | region] -> [*]
+#__h_regions! [* | region:ptr] -> [*]
 # Sets the first node of the region list.
 word __h_regions!
     h_state 16 + swap !
 end
 
-#__h_grow_size@ [*] -> [* | bytes]
+#__h_grow_size@ [*] -> [* | bytes:int]
 # The smallest region mapped when the heap grows (set by hinit).
 word __h_grow_size@
     h_state 24 + @
 end
 
-#__h_grow_size! [* | bytes] -> [*]
+#__h_grow_size! [* | bytes:int] -> [*]
 # Sets the smallest region mapped when the heap grows.
 word __h_grow_size!
     h_state 24 + swap !
 end
 
-#halloc_count [*] -> [* | count]
+#halloc_count [*] -> [* | count:int]
 # The number of live halloc allocations; when hfree brings it to 0 the
 # heap is shut down.
 word halloc_count
@@ -123,31 +123,31 @@ elsedef
 endif
 end
 
-#__h_alloc_count! [* | count] -> [*]
+#__h_alloc_count! [* | count:int] -> [*]
 # Sets the live allocation count.
 word __h_alloc_count!
     h_state 32 + swap !
 end
 
-#_h_static_used@ [*] -> [* | flag]
+#_h_static_used@ [*] -> [* | flag:flag]
 # 1 while the static region is one of the heap's regions.
 word _h_static_used@
     h_state 40 + @
 end
 
-#__h_static_used! [* | flag] -> [*]
+#__h_static_used! [* | flag:flag] -> [*]
 # Sets whether the static region is in use.
 word __h_static_used!
     h_state 40 + swap !
 end
 
-#_h_spare@ [*] -> [* | region]
+#_h_spare@ [*] -> [* | region:ptr]
 # The emptied mapped region kept for the heap's next growth, or 0.
 word _h_spare@
     h_state 48 + @
 end
 
-#__h_spare! [* | region] -> [*]
+#__h_spare! [* | region:ptr] -> [*]
 # Sets the spare region.
 word __h_spare!
     h_state 48 + swap !
@@ -384,7 +384,7 @@ end
 # A heap of its own: one in use before is let go of, its blocks left as
 # they are (the static region too, then: it stays theirs, and this heap
 # and the later ones map their regions).
-#hinit [* | heap_bytes] -> [*]
+#hinit [* | heap_bytes:int] -> [*]
 word hinit
 ifdef __L2_CHECK_MEMORY
     1 _mc_forget_kind
@@ -449,7 +449,7 @@ end
 
 # ---- Public API ----
 
-#__halloc [* | size] -> [* | ptr]
+#__halloc [* | size:int] -> [* | ptr:ptr]
 # halloc without the lock.
 word __halloc
     __h_ensure_init
@@ -495,7 +495,7 @@ endif
     rdrop
 end
 
-#__hfree [* | ptr] -> [*]
+#__hfree [* | ptr:ptr] -> [*]
 # hfree without the lock.
 word __hfree
     _h_init_flag@ 0 == if drop ret end
@@ -554,7 +554,7 @@ endif
     rdrop
 end
 
-#__hrealloc [*, ptr | new_size] -> [* | new_ptr]
+#__hrealloc [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
 # hrealloc without the lock.
 word __hrealloc
     over 0 == if
@@ -650,16 +650,16 @@ global __hma_lock
 # (The entry points are a test and a jump: the locked calls are words of
 # their own, so that a caller's code holds no copy of them.)
 
-#__halloc_locked [* | size] -> [* | ptr]
+#__halloc_locked [* | size:int] -> [* | ptr:ptr]
 word __halloc_locked __hma_lock _tls_lock __halloc __hma_lock _tls_unlock end noinline
 
-#__hfree_locked [* | ptr] -> [*]
+#__hfree_locked [* | ptr:ptr] -> [*]
 word __hfree_locked __hma_lock _tls_lock __hfree __hma_lock _tls_unlock end noinline
 
-#__hrealloc_locked [*, ptr | new_size] -> [* | new_ptr]
+#__hrealloc_locked [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
 word __hrealloc_locked __hma_lock _tls_lock __hrealloc __hma_lock _tls_unlock end noinline
 
-#hlocked? [*] -> [* | flag]
+#hlocked? [*] -> [* | flag:flag]
 # Whether an allocation or a free is under way (its lock taken; before
 # threads run it takes none): for a signal handler, which must not
 # allocate then.
@@ -684,13 +684,13 @@ ifdef __L2_CHECK_MEMORY
 # (--check-memory: the blocks are memcheck.sl's, their raw blocks these;
 # at compile time, where memcheck.sl is off, they are the plain ones)
 
-#_mc_hma_get [* | rawsize] -> [* | raw]
+#_mc_hma_get [* | rawsize:int] -> [* | raw:ptr]
 word _mc_hma_get _threads_on? if __halloc_locked else __halloc end end
 
-#_mc_hma_put [*, raw | rawsize] -> [*]
+#_mc_hma_put [*, raw:ptr | rawsize:int] -> [*]
 word _mc_hma_put drop _threads_on? if __hfree_locked else __hfree end end
 
-#try_halloc [* | size] -> [* | ptr]
+#try_halloc [* | size:int] -> [* | ptr]
 word try_halloc
     _mc_on? not if _mc_hma_get dup 0 == if drop -12 end ret end
     1 &_mc_hma_get &_mc_hma_put "try_halloc" _mc_alloc
@@ -698,7 +698,7 @@ word try_halloc
 end noinline
 must-use
 
-#__halloc_failed [* | size] -> [* | ptr]
+#__halloc_failed [* | size:int] -> [* | ptr:ptr]
 word __halloc_failed
     dup 0 <= if drop 0 ret end
     _oom_call
@@ -706,7 +706,7 @@ word __halloc_failed
     dup 0 < if drop "halloc" _oom_die else nip end
 end
 
-#halloc [* | size] -> [* | ptr]
+#halloc [* | size:int] -> [* | ptr:ptr]
 word halloc
     _mc_on? not if dup try_halloc dup 0 < if drop __halloc_failed else nip end ret end
     dup 1 &_mc_hma_get &_mc_hma_put "halloc" _mc_alloc
@@ -714,21 +714,21 @@ word halloc
 end noinline
 must-use
 
-#hfree [* | ptr] -> [*]
+#hfree [* | ptr:ptr] -> [*]
 word hfree _mc_on? not if 0 _mc_hma_put ret end 1 "hfree" _mc_free drop end noinline
 
-#__hrealloc_any [*, ptr | new_size] -> [* | new_ptr]
+#__hrealloc_any [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
 word __hrealloc_any
     _mc_on? not if _threads_on? if __hrealloc_locked else __hrealloc end ret end
     dup 0 == if drop 1 "try_hrealloc" _mc_free drop 0 ret end
     1 &_mc_hma_get &_mc_hma_put "try_hrealloc" _mc_realloc drop
 end noinline
 
-#try_hrealloc [*, ptr | new_size] -> [* | new_ptr]
+#try_hrealloc [*, ptr:ptr | new_size:int] -> [* | new_ptr]
 word try_hrealloc __hrealloc_any end
 must-use
 
-#__hrealloc_failed [*, ptr | size] -> [* | new_ptr]
+#__hrealloc_failed [*, ptr:ptr | size:int] -> [* | new_ptr:ptr]
 word __hrealloc_failed
     _oom_call
     dup >r
@@ -737,7 +737,7 @@ word __hrealloc_failed
     rdrop
 end
 
-#hrealloc [*, ptr | new_size] -> [* | new_ptr]
+#hrealloc [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
 word hrealloc
     _mc_on? not if
         dup 0 == if __hrealloc_any ret end
@@ -753,7 +753,7 @@ end noinline
 must-use
 
 elsedef
-#try_halloc [* | size] -> [* | ptr]
+#try_halloc [* | size:int] -> [* | ptr]
 # A block of at least size bytes, or -12 (-ENOMEM) when none can be had; never ends the program.
 # On success the allocation count goes up.  Safe from any number of threads.
 word try_halloc
@@ -762,7 +762,7 @@ word try_halloc
 end noinline
 must-use
 
-#__halloc_failed [* | size] -> [* | ptr]
+#__halloc_failed [* | size:int] -> [* | ptr:ptr]
 word __halloc_failed
     dup 0 <= if drop 0 ret end     # no bytes asked: no block, as before
     _oom_call
@@ -770,7 +770,7 @@ word __halloc_failed
     dup 0 < if drop "halloc" _oom_die else nip end
 end
 
-#halloc [* | size] -> [* | ptr]
+#halloc [* | size:int] -> [* | ptr:ptr]
 # A block of at least size bytes; on success the allocation count goes up.  When none can be
 # had the out-of-memory handler (oom_handler) is called, if one is set, and the allocation is
 # tried again; then the program ends with a message on standard error (try_halloc returns -12
@@ -781,25 +781,25 @@ word halloc
 end noinline
 must-use
 
-#hfree [* | ptr] -> [*]
+#hfree [* | ptr:ptr] -> [*]
 # Frees a block from halloc or hrealloc (0: nothing); the count goes down,
 # and at 0 the heap's regions are let go of (hshutdown).
 word hfree
     _threads_on? if __hfree_locked else __hfree end
 end noinline
 
-#__hrealloc_any [*, ptr | new_size] -> [* | new_ptr]
+#__hrealloc_any [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
 word __hrealloc_any
     _threads_on? if __hrealloc_locked else __hrealloc end
 end noinline
 
-#try_hrealloc [*, ptr | new_size] -> [* | new_ptr]
+#try_hrealloc [*, ptr:ptr | new_size:int] -> [* | new_ptr]
 # hrealloc that never ends the program: 0 when no block of the new size can be had (the old
 # block stays allocated), and for a new_size of 0, which frees it.
 word try_hrealloc __hrealloc_any end
 must-use
 
-#__hrealloc_failed [*, ptr | size] -> [* | new_ptr]
+#__hrealloc_failed [*, ptr:ptr | size:int] -> [* | new_ptr:ptr]
 word __hrealloc_failed
     _oom_call
     dup >r
@@ -808,7 +808,7 @@ word __hrealloc_failed
     rdrop
 end
 
-#hrealloc [*, ptr | new_size] -> [* | new_ptr]
+#hrealloc [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
 # As C's realloc: a block of new_size bytes holding the old one's first bytes (0 for a new_size
 # of 0, which frees it).  When none can be had the out-of-memory handler is called, if one is
 # set, and it is tried again; then the program ends with a message on standard error.

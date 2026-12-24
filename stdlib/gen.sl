@@ -88,7 +88,7 @@ const GEN_NATIVE_STACK_SIZE 32768
 const GEN_GUARD_SIZE 4096
 const GEN_BLOCK_SIZE 57344
 
-#__gen_guard [* | addr] -> [*]
+#__gen_guard [* | addr:ptr] -> [*]
 # Makes the page at addr inaccessible (mprotect PROT_NONE).
 word __gen_guard GEN_GUARD_SIZE 0 syscall.mprotect drop end
 
@@ -105,7 +105,7 @@ const GEN_SIZE 344
 # catch part).
 const __GEN_CLOSING -0x67656e636c6f7365
 
-#_gen_left [* | frame] -> [*]
+#_gen_left [* | frame:ptr] -> [*]
 # A throw's walk of the defers' scopes comes to the generator's outermost
 # frame: no try of the generator's catches it.  The generator is done, and
 # the error is thrown again in the caller, from its gen_next (throw's
@@ -154,7 +154,7 @@ const __GEN_CLOSING -0x67656e636c6f7365
 ;
 noreturn
 
-#gen_new [* | fn_ptr] -> [* | gen]
+#gen_new [* | fn_ptr:ptr] -> [* | gen:ptr]
 # A generator that will run the word at fn_ptr.
 word gen_new
     GEN_SIZE map_alloc GEN_BLOCK_SIZE map_alloc
@@ -180,7 +180,7 @@ word gen_new
 end
 must-use
 
-#gen_push_arg [*, gen | value] -> [*]
+#gen_push_arg [*, gen:ptr | value] -> [*]
 # Pushes a value onto a new generator's data stack (an argument of its word).
 word gen_push_arg
     over 8 + @ 8 -
@@ -188,7 +188,7 @@ word gen_push_arg
     r> swap 8 + swap !
 end
 
-#gen_new_arg [*, fn_ptr | arg] -> [* | gen]
+#gen_new_arg [*, fn_ptr:ptr | arg] -> [* | gen:ptr]
 # A generator whose word starts with arg on its stack.
 word gen_new_arg
     swap gen_new
@@ -196,11 +196,11 @@ word gen_new_arg
 end
 must-use
 
-#gen_done? [* | gen] -> [* | flag]
+#gen_done? [* | gen:ptr] -> [* | flag:flag]
 # 1 when the generator's word has returned.
 word gen_done? @ GEN_DONE == end
 
-#_gen_recs_free [*, rec | end] -> [*]
+#_gen_recs_free [*, rec:ptr | end:ptr] -> [*]
 # Puts except.sl's records from rec to the one before end on its free list
 # (those of this thread's block).
 word _gen_recs_free
@@ -215,7 +215,7 @@ word _gen_recs_free
     2drop
 end
 
-#gen_next [* | gen] -> [*, value | 1] || [*, 0 | 0]  R: [*] -> [*]
+#gen_next [* | gen:ptr] -> [*, value | 1] || [*, 0 | 0]  R: [*] -> [*]
 # Runs the generator until it yields (its value, then 1) or returns (0 0;
 # also for one that had finished).  Throws what the generator's word throws
 # and does not catch.
@@ -422,7 +422,7 @@ word __gen_unwind_start
 end
 noreturn
 
-#_gen_close [*, gen | inner] -> [* | err]
+#_gen_close [*, gen:ptr | inner:ptr] -> [* | err]
 # Ends what a suspended generator has open: the error that left it, or
 # __GEN_CLOSING.  inner is the generator running where it stopped: itself
 # (async.sl ends its tasks here too, as generators, inner a task's own or 0).
@@ -445,7 +445,7 @@ word _gen_close
 end
 noinline
 
-#gen_free [* | gen] -> [*]
+#gen_free [* | gen:ptr] -> [*]
 # Frees a generator and its stacks.  One that has not finished ends first:
 # its open defers, finally parts and arena-scopes run (see the top of the
 # file); an error of theirs that nothing in it catches is thrown when it is
@@ -465,11 +465,11 @@ word gen_free
     end
 end
 
-#gen_pull [* | gen] -> [*, value | 1] || [* | 0]
+#gen_pull [* | gen:ptr] -> [*, value | 1] || [* | 0]
 # gen_next for loops: when the generator is done, only 0.
 word gen_pull gen_next dup 0 == if nip end end
 
-#gen_each [*, gen | fn_ptr] -> [*]
+#gen_each [*, gen:ptr | fn_ptr:ptr] -> [*]
 # Calls the quotation fn_ptr with each value the generator yields, then frees
 # the generator.
 word gen_each

@@ -34,42 +34,42 @@ import quot.sl
 #  Bytes
 # ---------------------------------------------------------------------------
 
-#is_space? [* | byte] -> [* | flag]
+#is_space? [* | byte:byte] -> [* | flag:flag]
 # 1 for ASCII white space: space, tab, newline, vertical tab, form feed,
 # carriage return.
 word is_space?
     dup 32 == swap 9 - 5 u< or
 end
 
-#is_digit? [* | byte] -> [* | flag]
+#is_digit? [* | byte:byte] -> [* | flag:flag]
 # 1 for an ASCII digit 0-9, else 0.
 word is_digit? 48 - 10 u< end
 
-#is_upper? [* | byte] -> [* | flag]
+#is_upper? [* | byte:byte] -> [* | flag:flag]
 # 1 for an ASCII uppercase letter A-Z, else 0.
 word is_upper? 65 - 26 u< end
 
-#is_lower? [* | byte] -> [* | flag]
+#is_lower? [* | byte:byte] -> [* | flag:flag]
 # 1 for an ASCII lowercase letter a-z, else 0.
 word is_lower? 97 - 26 u< end
 
-#is_alpha? [* | byte] -> [* | flag]
+#is_alpha? [* | byte:byte] -> [* | flag:flag]
 # An ASCII letter.
 word is_alpha? dup is_upper? swap is_lower? or end
 
-#is_alnum? [* | byte] -> [* | flag]
+#is_alnum? [* | byte:byte] -> [* | flag:flag]
 # 1 for an ASCII letter or digit, else 0.
 word is_alnum? dup is_alpha? swap is_digit? or end
 
-#is_hex_digit? [* | byte] -> [* | flag]
+#is_hex_digit? [* | byte:byte] -> [* | flag:flag]
 # 1 for 0-9, a-f or A-F, else 0.
 word is_hex_digit? dup is_digit? swap 32 bor 97 - 6 u< or end
 
-#char_upper [* | byte] -> [* | byte]
+#char_upper [* | byte:byte] -> [* | byte:byte]
 # An ASCII lowercase letter in upper case; other bytes as they are.
 word char_upper dup is_lower? if 32 - end end
 
-#char_lower [* | byte] -> [* | byte]
+#char_lower [* | byte:byte] -> [* | byte:byte]
 # An ASCII uppercase letter in lower case; other bytes as they are.
 word char_lower dup is_upper? if 32 + end end
 
@@ -77,14 +77,14 @@ word char_lower dup is_upper? if 32 + end end
 #  Searching
 # ---------------------------------------------------------------------------
 
-#starts_with? [*, addr, len, prefix_addr | prefix_len] -> [* | flag]
+#starts_with? [*, addr:ptr, len:int, prefix_addr:ptr | prefix_len:int] -> [* | flag:flag]
 # 1 when the string begins with prefix, else 0.
 word starts_with?
     dup 3 pick > if 2drop 2drop 0 ret end
     >r nip r> memeq
 end
 
-#ends_with? [*, addr, len, suffix_addr | suffix_len] -> [* | flag]
+#ends_with? [*, addr:ptr, len:int, suffix_addr:ptr | suffix_len:int] -> [* | flag:flag]
 # 1 when the string ends with suffix, else 0.
 word ends_with?
     with s n p m in
@@ -92,7 +92,7 @@ word ends_with?
     end
 end
 
-#ltrim [*, addr | len] -> [*, addr | len]
+#ltrim [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The string without its leading white space (see is_space?).
 word ltrim
     while dup if over c@ is_space? else 0 end do
@@ -100,7 +100,7 @@ word ltrim
     end
 end
 
-#rtrim [*, addr | len] -> [*, addr | len]
+#rtrim [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The string without its trailing white space.
 word rtrim
     while dup if 2dup + 1 - c@ is_space? else 0 end do
@@ -108,13 +108,13 @@ word rtrim
     end
 end
 
-#trim [*, addr | len] -> [*, addr | len]
+#trim [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The string without white space at either end.
 word trim
     ltrim rtrim
 end
 
-#index_of_from [*, addr, len, sub_addr, sub_len | start] -> [* | index]
+#index_of_from [*, addr:ptr, len:int, sub_addr:ptr, sub_len:int | start:int] -> [* | index:int]
 # The index of the first occurrence of sub at or after start, or -1.  An
 # empty sub is found at start itself (when start is within the string).
 word index_of_from
@@ -134,11 +134,11 @@ word index_of_from
     end
 end
 
-#index_of [*, addr, len, sub_addr | sub_len] -> [* | index]
+#index_of [*, addr:ptr, len:int, sub_addr:ptr | sub_len:int] -> [* | index:int]
 # The index of the first occurrence of sub, or -1 (0 for an empty sub).
 word index_of 0 index_of_from end
 
-#last_index_of [*, addr, len, sub_addr | sub_len] -> [* | index]
+#last_index_of [*, addr:ptr, len:int, sub_addr:ptr | sub_len:int] -> [* | index:int]
 # The index of the last occurrence of sub, or -1 (len for an empty sub).
 word last_index_of
     with s n sub m in
@@ -152,11 +152,11 @@ word last_index_of
     end
 end
 
-#contains? [*, addr, len, sub_addr | sub_len] -> [* | flag]
+#contains? [*, addr:ptr, len:int, sub_addr:ptr | sub_len:int] -> [* | flag:flag]
 # 1 when sub occurs in the string (an empty sub always does), else 0.
 word contains? index_of 0 >= end
 
-#count_byte [*, addr, len | byte] -> [* | n]
+#count_byte [*, addr:ptr, len:int | byte:byte] -> [* | n:int]
 # The number of occurrences of the byte in the string.
 word count_byte
     0 with s n c count in
@@ -169,7 +169,7 @@ word count_byte
     end
 end
 
-#count_of [*, addr, len, sub_addr | sub_len] -> [* | n]
+#count_of [*, addr:ptr, len:int, sub_addr:ptr | sub_len:int] -> [* | n:int]
 # The number of non-overlapping occurrences of sub (0 for an empty sub).
 word count_of
     0 0 with s n sub m count pos in
@@ -187,28 +187,28 @@ end
 #  String lists, splitting and joining
 # ---------------------------------------------------------------------------
 
-#strlist_new [*] -> [* | sl]
+#strlist_new [*] -> [* | sl:ptr]
 # An empty string list.
 word strlist_new 16 da_new end
 must-use
 
-#strlist_push [*, sl, addr | len] -> [* | sl]
+#strlist_push [*, sl:ptr, addr:ptr | len:int] -> [* | sl:ptr]
 # Adds a string at the end (the list may move: use the one returned).
 word strlist_push >r da_push r> da_push end
 
-#strlist_len [* | sl] -> [* | n]
+#strlist_len [* | sl:ptr] -> [* | n:int]
 # The number of strings in the list.
 word strlist_len da_len 2 / end
 
-#strlist_get [*, sl | i] -> [*, addr | len]
+#strlist_get [*, sl:ptr | i:int] -> [*, addr:ptr | len:int]
 # String i, from 0.
 word strlist_get 2 * 2dup da_get -rot 1 + da_get end
 
-#strlist_free [* | sl] -> [*]
+#strlist_free [* | sl:ptr] -> [*]
 # Frees the list (the strings it points to are not freed).
 word strlist_free da_free end
 
-#split [*, addr, len, sep_addr | sep_len] -> [* | sl]
+#split [*, addr:ptr, len:int, sep_addr:ptr | sep_len:int] -> [* | sl:ptr]
 # The parts of the string between occurrences of sep, as a string list of
 # parts of the string itself.  Empty parts are kept ("a,,b" gives a, "",
 # b); an empty sep gives the whole string as the only part.
@@ -227,7 +227,7 @@ word split
     end
 end
 
-#split_char [*, addr, len | byte] -> [* | sl]
+#split_char [*, addr:ptr, len:int | byte:byte] -> [* | sl:ptr]
 # The parts of the string between occurrences of the byte (see split).
 word split_char
     0 with s n c pos in
@@ -243,7 +243,7 @@ word split_char
     end
 end
 
-#lines [*, addr | len] -> [* | sl]
+#lines [*, addr:ptr | len:int] -> [* | sl:ptr]
 # The lines of a text, as a string list of parts of it (free it with
 # strlist_free): split at each newline, where a final newline ends the
 # last line and does not start another ("" has no lines).  A carriage
@@ -256,7 +256,7 @@ word lines
     end
 end
 
-#join [*, sl, sep_addr | sep_len] -> [*, addr | len]
+#join [*, sl:ptr, sep_addr:ptr | sep_len:int] -> [*, addr:ptr | len:int]
 # The strings of the list with sep between them, as a new string.
 word join
     with sl sep m in
@@ -274,13 +274,13 @@ end
 #  New strings
 # ---------------------------------------------------------------------------
 
-#str_copy [*, addr | len] -> [*, addr | len]
+#str_copy [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # A copy of the string (NUL-terminated); free it with str_free.
 word str_copy
     dup 1 + strbuf_new -rot strbuf_append strbuf_detach
 end
 
-#str_cat [*, addr, len, addr2 | len2] -> [*, addr | len]
+#str_cat [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, addr:ptr | len:int]
 # A new string: the first followed by the second (free it with str_free).
 word str_cat
     with a an b bn in
@@ -290,28 +290,28 @@ word str_cat
     end
 end
 
-#to_upper! [*, addr | len] -> [*, addr | len]
+#to_upper! [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # Turns the ASCII letters of the string to upper case, in place.
 word to_upper!
     2dup for dup c@ char_upper over swap c! 1 + end drop
 end
 
-#to_lower! [*, addr | len] -> [*, addr | len]
+#to_lower! [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # Turns the ASCII letters of the string to lower case, in place.
 word to_lower!
     2dup for dup c@ char_lower over swap c! 1 + end drop
 end
 
-#to_upper [*, addr | len] -> [*, addr | len]
+#to_upper [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # A copy of the string with its ASCII letters in upper case.
 word to_upper str_copy to_upper! end
 
-#to_lower [*, addr | len] -> [*, addr | len]
+#to_lower [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # A copy of the string with its ASCII letters in lower case (free it with
 # str_free).
 word to_lower str_copy to_lower! end
 
-#replace [*, addr, len, old_addr, old_len, new_addr | new_len] -> [*, addr | len]
+#replace [*, addr:ptr, len:int, old_addr:ptr, old_len:int, new_addr:ptr | new_len:int] -> [*, addr:ptr | len:int]
 # A copy of the string with every (non-overlapping) occurrence of old
 # replaced by new; an empty old replaces nothing.
 word replace
@@ -335,14 +335,14 @@ end
 #  Numbers
 # ---------------------------------------------------------------------------
 
-#digit_value [*, byte | base] -> [* | value]
+#digit_value [*, byte:byte | base:int] -> [* | value:int]
 # The value of a digit in base (2 to 36: 0-9, then the letters, either
 # case), or -1 for a byte that is no digit of that base.
 word digit_value
     swap __digit_value dup rot < not if drop -1 end
 end
 
-#__digit_value [* | byte] -> [* | value]
+#__digit_value [* | byte:byte] -> [* | value:int]
 # 0-9 for digits, 10-35 for letters (either case), 99 for anything else.
 word __digit_value
     dup is_digit? if 48 - ret end
@@ -350,7 +350,7 @@ word __digit_value
     drop 99
 end
 
-#parse_base [*, addr, len | base] -> [*, value | ok]
+#parse_base [*, addr:ptr, len:int | base:int] -> [*, value:int | ok:flag]
 # An unsigned number written in base 2 to 36 (letters in either case for
 # digits past 9).  ok is 0 (and value 0) when the string is empty, holds
 # anything but digits, or the number does not fit in 64 bits.
@@ -371,7 +371,7 @@ word parse_base
 end
 wrapping
 
-#__base_prefix [*, addr | len] -> [*, addr, len | base]
+#__base_prefix [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | base:int]
 # Reads a 0x, 0b or 0o prefix (either case) followed by at least one more
 # byte: the rest of the string and its base, else the string and 10.
 word __base_prefix
@@ -392,7 +392,7 @@ word __base_prefix
     10
 end
 
-#parse_int [*, addr | len] -> [*, value | ok]
+#parse_int [*, addr:ptr | len:int] -> [*, value:int | ok:flag]
 # An integer: an optional sign, then decimal digits, or 0x and hex digits,
 # 0b and binary digits, or 0o and octal digits.  A decimal number must fit
 # the signed 64-bit range; the others may use all 64 bits
@@ -425,7 +425,7 @@ word parse_int
 end
 wrapping
 
-#parse_hex [*, addr | len] -> [*, value | ok]
+#parse_hex [*, addr:ptr | len:int] -> [*, value:int | ok:flag]
 # Hexadecimal digits, with or without 0x in front, up to 64 bits.
 word parse_hex
     dup 2 > if over c@ 48 == if over 1 + c@ 32 bor 120 == if
@@ -441,9 +441,9 @@ end
 immediate compile-only
 __str_reserve
 
-#__str_num_buf [*] -> [* | addr]
+#__str_num_buf [*] -> [* | addr:ptr]
 # The static 72-byte buffer int>str, int>hex and int>base write to.
-:asm __str_num_buf [*] -> [* | addr:rax] {
+:asm __str_num_buf [*] -> [* | addr:ptr:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
@@ -453,7 +453,7 @@ __str_reserve
 }
 ;
 
-#int>base [*, n | base] -> [*, addr | len]
+#int>base [*, n | base:int] -> [*, addr:ptr | len:int]
 # n as an unsigned number in base 2 to 36 (lowercase letters), in a static
 # buffer that the next int>str, int>hex or int>base call overwrites; ""
 # for another base.
@@ -464,11 +464,11 @@ word int>base
     end
 end
 
-#int>hex [* | n] -> [*, addr | len]
+#int>hex [* | n] -> [*, addr:ptr | len:int]
 # n in hexadecimal (unsigned, lowercase, no prefix), as int>base.
 word int>hex 16 int>base end
 
-#int>str [* | n] -> [*, addr | len]
+#int>str [* | n] -> [*, addr:ptr | len:int]
 # n in signed decimal, as int>base.
 word int>str
     dup 0 < if
@@ -485,7 +485,7 @@ wrapping
 #  UTF-8
 # ---------------------------------------------------------------------------
 
-#utf8_decode [*, addr | len] -> [*, cp | size]
+#utf8_decode [*, addr:ptr | len:int] -> [*, cp:int | size:int]
 # The code point the bytes start with and the number of bytes it takes.
 # A byte that does not start a well-formed sequence (a continuation byte,
 # an overlong form, a surrogate, a value past U+10FFFF, a sequence cut
@@ -519,7 +519,7 @@ word utf8_decode
     end
 end
 
-#utf8_next [*, addr | len] -> [*, addr, len | cp]
+#utf8_next [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | cp:int]
 # Decodes the first code point (see utf8_decode) and steps past it: the
 # rest of the string and the code point.
 word utf8_next
@@ -530,7 +530,7 @@ word utf8_next
     end
 end
 
-#utf8_count [*, addr | len] -> [* | n]
+#utf8_count [*, addr:ptr | len:int] -> [* | n:int]
 # The number of code points (each malformed byte counts as one).
 word utf8_count
     0 -rot
@@ -538,7 +538,7 @@ word utf8_count
     2drop
 end
 
-#utf8_valid? [*, addr | len] -> [* | flag]
+#utf8_valid? [*, addr:ptr | len:int] -> [* | flag:flag]
 # 1 when the bytes are well-formed UTF-8.
 word utf8_valid?
     while dup 0 > do
@@ -551,7 +551,7 @@ word utf8_valid?
     2drop 1
 end
 
-#utf8_encode [*, buf | cp] -> [* | n]
+#utf8_encode [*, buf:ptr | cp:int] -> [* | n:int]
 # Writes the code point as UTF-8 at buf (up to 4 bytes) and gives the
 # number of bytes; a value that is no code point (negative, a surrogate,
 # past U+10FFFF) is written as U+FFFD.
@@ -580,7 +580,7 @@ word utf8_encode
     end
 end
 
-#strbuf_append_utf8 [*, sb | cp] -> [* | sb]
+#strbuf_append_utf8 [*, sb:ptr | cp:int] -> [* | sb:ptr]
 # Appends the code point as UTF-8.
 word strbuf_append_utf8
     with sb cp in
@@ -594,7 +594,7 @@ end
 #  Glob patterns
 # ---------------------------------------------------------------------------
 
-#__str_glob_class [*, c, p, pn | i] -> [*, matched | next]
+#__str_glob_class [*, c, p:ptr, pn:int | i:int] -> [*, matched:flag | next:int]
 # Matches the byte c against the class at p[i] ("[abc]", "[a-z]", "[!x]"
 # or "[^x]"):
 # whether it matched, and the index after the class (i itself when the
@@ -628,7 +628,7 @@ word __str_glob_class
     end
 end
 
-#glob_match? [*, addr, len, pattern_addr | pattern_len] -> [* | flag]
+#glob_match? [*, addr:ptr, len:int, pattern_addr:ptr | pattern_len:int] -> [* | flag:flag]
 # 1 when the whole string matches the glob pattern: * matches any run of
 # bytes, ? any one byte, [abc] [a-z] a byte of the class, [!abc] (or
 # [^abc]) a byte not in it; any other byte matches itself, as fnmatch's.
@@ -683,7 +683,7 @@ end
 # ---------------------------------------------------------------------------
 #  More text helpers
 # ---------------------------------------------------------------------------
-#str_cut [*, addr, len | byte] -> [*, head_addr, head_len, tail_addr, tail_len | found]
+#str_cut [*, addr:ptr, len:int | byte:byte] -> [*, head_addr:ptr, head_len:int, tail_addr:ptr, tail_len:int | found:flag]
 # The string split at the first occurrence of the byte: the part before it,
 # the part after it, and 1; without one, the whole string, an empty tail
 # at its end, and 0.
@@ -698,7 +698,7 @@ word str_cut
     end
 end
 
-#strip_prefix [*, addr, len, prefix_addr | prefix_len] -> [*, addr, len | found]
+#strip_prefix [*, addr:ptr, len:int, prefix_addr:ptr | prefix_len:int] -> [*, addr:ptr, len:int | found:flag]
 # The string without the prefix, and 1, when it starts with it; else the
 # string and 0.
 word strip_prefix
@@ -711,7 +711,7 @@ word strip_prefix
     end
 end
 
-#strip_suffix [*, addr, len, suffix_addr | suffix_len] -> [*, addr, len | found]
+#strip_suffix [*, addr:ptr, len:int, suffix_addr:ptr | suffix_len:int] -> [*, addr:ptr, len:int | found:flag]
 # The string without the suffix, and 1, when it ends with it; else the
 # string and 0.
 word strip_suffix
@@ -724,7 +724,7 @@ word strip_suffix
     end
 end
 
-#strcasecmp [*, a, alen, b | blen] -> [* | n]
+#strcasecmp [*, a:ptr, alen:int, b:ptr | blen:int] -> [* | n:int]
 # strcmp ignoring the case of ASCII letters: negative, 0 or positive.
 word strcasecmp
     with a an b bn in
@@ -738,14 +738,14 @@ word strcasecmp
     end
 end
 
-#streq_ci [*, a, alen, b | blen] -> [* | flag]
+#streq_ci [*, a:ptr, alen:int, b:ptr | blen:int] -> [* | flag:flag]
 # 1 when the strings are equal ignoring the case of ASCII letters.
 word streq_ci
     2 pick over != if 2drop 2drop 0 ret end
     strcasecmp 0 ==
 end
 
-#split_ws [*, addr | len] -> [* | sl]
+#split_ws [*, addr:ptr | len:int] -> [* | sl:ptr]
 # The fields of the string between runs of white space (is_space?), none
 # empty, as a string list of parts of it (free it with strlist_free).
 word split_ws
@@ -767,7 +767,7 @@ word split_ws
     end
 end
 
-#edit_distance [*, a, alen, b, blen | limit] -> [* | distance]
+#edit_distance [*, a:ptr, alen:int, b:ptr, blen:int | limit:int] -> [* | distance:int]
 # The number of one-byte insertions, deletions, changes and swaps of
 # neighbours that turn a into b (the optimal string alignment distance),
 # or limit + 1 once it is known to be more than limit.
@@ -819,7 +819,7 @@ word edit_distance
     end
 end
 
-#str_repeat [*, addr, len | n] -> [*, addr | len]
+#str_repeat [*, addr:ptr, len:int | n:int] -> [*, addr:ptr | len:int]
 # The string n times over, as a new string (free it with str_free).
 word str_repeat
     with a k n in
@@ -829,7 +829,7 @@ word str_repeat
     end
 end
 
-#pad_left [*, addr, len, width | byte] -> [*, addr | len]
+#pad_left [*, addr:ptr, len:int, width:int | byte:byte] -> [*, addr:ptr | len:int]
 # A new string (free it with str_free): the string with copies of the
 # byte before it up to width bytes (a longer string as it is).
 word pad_left
@@ -840,7 +840,7 @@ word pad_left
     end
 end
 
-#pad_right [*, addr, len, width | byte] -> [*, addr | len]
+#pad_right [*, addr:ptr, len:int, width:int | byte:byte] -> [*, addr:ptr | len:int]
 # A new string (free it with str_free): the string with copies of the
 # byte after it up to width bytes.
 word pad_right
@@ -852,13 +852,13 @@ word pad_right
     end
 end
 
-#__str_spaces [*, sb, byte | n] -> [* | sb]
+#__str_spaces [*, sb:ptr, byte:byte | n:int] -> [* | sb:ptr]
 # Appends n copies of the byte.
 word __str_spaces
     with c n in n @ for c @ strbuf_append_char end end
 end
 
-#__str_line [*, addr, len | i] -> [* | n]
+#__str_line [*, addr:ptr, len:int | i:int] -> [* | n:int]
 # The length of the line starting at index i, without its newline.
 word __str_line
     with a n i in
@@ -866,7 +866,7 @@ word __str_line
     end
 end
 
-#__str_blank? [*, addr | len] -> [* | flag]
+#__str_blank? [*, addr:ptr | len:int] -> [* | flag:flag]
 # 1 when the bytes are only spaces, tabs and carriage returns (or none).
 word __str_blank?
     1 swap upto
@@ -875,7 +875,7 @@ word __str_blank?
     nip
 end
 
-#indent [*, addr, len | n] -> [*, addr | len]
+#indent [*, addr:ptr, len:int | n:int] -> [*, addr:ptr | len:int]
 # A new string (free it with str_free): n spaces before each line that is
 # not blank (only spaces, tabs and carriage returns), as Python's
 # textwrap.indent.
@@ -897,7 +897,7 @@ word indent
     end
 end
 
-#dedent [*, addr | len] -> [*, addr | len]
+#dedent [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # A new string (free it with str_free), as Python's textwrap.dedent: the
 # spaces and tabs all lines that are not blank begin with taken away, and
 # lines of only spaces and tabs emptied.
@@ -948,7 +948,7 @@ word dedent
     end
 end
 
-#__str_esc_byte [*, sb | byte] -> [* | sb]
+#__str_esc_byte [*, sb:ptr | byte:byte] -> [* | sb:ptr]
 # Appends the byte, escaped as in a C string when it needs to be.
 word __str_esc_byte
     with c in
@@ -971,7 +971,7 @@ word __str_esc_byte
     end
 end
 
-#str_escape [*, addr | len] -> [*, addr | len]
+#str_escape [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # A new string (free it with str_free): the string as the inside of a C
 # string literal, \n \t \r \0 \" \\ for those bytes and \xHH for the
 # other control bytes (bytes from 128 on stay as they are).
@@ -983,7 +983,7 @@ word str_escape
     end
 end
 
-#str_unescape [*, addr | len] -> [*, addr, len | ok]
+#str_unescape [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ok:flag]
 # A new string (free it with str_free) with the C escapes of the string
 # read: \n \t \r \0 \a \b \f \v \e \\ \" \' and \xHH; ok is 0 (and the
 # string what was read before it) at a backslash followed by anything
@@ -1024,7 +1024,7 @@ word str_unescape
     end
 end
 
-#utf8_offset [*, addr, len | i] -> [* | offset]
+#utf8_offset [*, addr:ptr, len:int | i:int] -> [* | offset:int]
 # The byte offset of code point i of the UTF-8 string (counting from 0),
 # or len when it has fewer.
 word utf8_offset
@@ -1038,7 +1038,7 @@ word utf8_offset
     end
 end
 
-#utf8_truncate [*, addr, len | max] -> [*, addr | len]
+#utf8_truncate [*, addr:ptr, len:int | max:int] -> [*, addr:ptr | len:int]
 # The longest start of the UTF-8 string no longer than max bytes that
 # does not cut a code point in two.
 word utf8_truncate
@@ -1050,7 +1050,7 @@ word utf8_truncate
     end
 end
 
-#strlist_index_of [*, sl, addr | len] -> [* | index]
+#strlist_index_of [*, sl:ptr, addr:ptr | len:int] -> [* | index:int]
 # The index of the first string of the list equal to the string, or -1.
 word strlist_index_of
     with sl a n in
@@ -1077,11 +1077,11 @@ immediate
 compile-only
 _sl-register
 
-#strlist_has? [*, sl, addr | len] -> [* | flag]
+#strlist_has? [*, sl:ptr, addr:ptr | len:int] -> [* | flag:flag]
 # 1 when the list holds the string.
 word strlist_has? strlist_index_of 0 >= end
 
-#strlist_each [*, sl | fn] -> [*]
+#strlist_each [*, sl:ptr | fn:ptr] -> [*]
 # Calls the quotation fn with each string of the list, first to last, on
 # top of the caller's stack (fn takes it).
 word strlist_each
@@ -1090,7 +1090,7 @@ word strlist_each
     end
 end
 
-#strlist_extend [*, sl | other] -> [* | sl]
+#strlist_extend [*, sl:ptr | other:ptr] -> [* | sl:ptr]
 # Adds the strings of the list other at the end of sl (the list may move:
 # use the one returned).
 word strlist_extend
@@ -1099,13 +1099,13 @@ word strlist_extend
     end
 end
 
-#_strlist_cmp [*, p | q] -> [* | n]
+#_strlist_cmp [*, p:ptr | q:ptr] -> [* | n:int]
 # strcmp of the strings at two entries of a string list.
 word _strlist_cmp
     swap dup @ swap 8 + @ rot dup @ swap 8 + @ strcmp
 end
 
-#strlist_sort [* | sl] -> [* | sl]
+#strlist_sort [* | sl:ptr] -> [* | sl:ptr]
 # Sorts the list's strings in place by strcmp (stable).
 word strlist_sort
     dup da_data over strlist_len 16 q( _strlist_cmp ) sort_records

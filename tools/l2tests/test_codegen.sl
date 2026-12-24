@@ -291,6 +291,51 @@ test "-O3: a string literal read at an offset only"
     end
 end
 
+# (its text and NUL: what is outside them is read as it is)
+test "-O3: a load of a string literal's bytes is the constant"
+    "lit.sl" "import stdlib.sl
+word first \"abcdefgh\" drop c@ end noinline
+word cell \"abcdefgh\" drop @ end noinline
+word nul \"abcdefgh\" drop 1 + @ end noinline
+word last \"zy\" drop dup c@ swap 2 + c@ end noinline
+word past \"q1w2e3r4\" drop 2 + @ drop end noinline
+word after \"q\" drop 2 + c@ end noinline
+word at \"abcdefgh\" drop + c@ end noinline
+word digit? let s n in s c@ '7' == if n else 0 n - end end end
+word seven \"7up\" digit? end noinline
+word main first puti cr cell puti cr nul puti cr last puti cr puti cr past after drop 3 at puti cr seven puti cr 0 end
+" write-scratch
+    let src srcn in
+        src srcn "lit" scratch-path "-O3" compile
+        "lit" scratch-path stdout-of
+        src srcn "lit0" scratch-path "-O0" compile
+        2dup "lit0" scratch-path stdout-of assert-str=
+        "97\n7523094288207667809\n29387087063311202\n0\n122\n100\n3\n" assert-str=
+        src srcn "lit.asm" scratch-path "-O3 --emit-asm" compile
+        "lit.asm" read-scratch
+        let a an in
+            a an "first" "    ret" word-body "[rel S" assert-not-contains
+            a an "cell" "    ret" word-body "[rel S" assert-not-contains
+            a an "nul" "    ret" word-body "[rel S" assert-not-contains
+            a an "seven" "    ret" word-body "[rel S" assert-not-contains
+            a an "after" "    ret" word-body "[rel S" assert-contains
+            a an "at" "    ret" word-body "[rel S" assert-contains
+        end
+    end
+end
+
+# (SIGSEGV at the store, at each level and in a library)
+test-each "a store into a string literal faults" ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "-O2 --small" ) ( "-O2 --debug" )
+    let o on in
+        "wl.sl" "import stdlib.sl\nword main \"abc\" drop argc 1 > if dup 65 c! end 3 puts 1.5 drop 0 end\n" write-scratch
+        let src srcn in
+            src srcn "wl" scratch-path o on compile
+            "wl" scratch-path stdout-of "abc\n" assert-str=
+            "wl" scratch-path cmd_new "x" cmd_arg run code 139 assert=
+        end
+    end
+end
+
 # (the SSA form knows core.sl's bodies by their text, registers too: `and`
 # written with others was copied in, seven instructions for one)
 test "-O3: core's and, or, min, max and comparisons are the form's own operations"

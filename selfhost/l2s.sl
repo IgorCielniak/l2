@@ -59858,7 +59858,8 @@ word epilogue
     put-check-routines
     c-cbs @ opt-lib @ not and own-start @ not and if put-threads-init end
     opt-rtx @ mod-on @ not and if "l2s_lib_text_hi:" say end
-    "section .data" say
+    # (the strings and floats: read-only)
+    "section .rodata" say
     # (the strings the code kept names: none of the dropped words' only)
     str-used
     with used in
@@ -59884,6 +59885,7 @@ word epilogue
         used @ if used @ hfree end
     end
     put-flts
+    "section .data" say
     put-late-matches
     opt-se @ if
         # (meta.sl's `extern l2_source_catalog:weak` made a comment: the
@@ -72212,26 +72214,37 @@ word oa-fill
     end
 end
 
+#oa-align-data [*, buf, amount, fill | from] -> [*]
+# A data section's align: the bytes added to its buffer, in which the
+# section starts at from.
+word oa-align-data
+    with buf amt fill from in
+        buf @ 8 + @ from @ - dup amt @ 1 - + amt @ neg band swap -
+        with pad in
+            fill @ 1 == if
+                buf @ pad @ oa-nops-data
+            else
+                buf @ pad @ oa-room
+                buf @ @ buf @ 8 + @ + pad @ fill @ 0xff band memset_bytes
+                buf @ 8 + dup @ pad @ + !
+            end
+        end
+    end
+end
+
 #oa-align [*, amount | fill] -> [*]
 # Align (fill: 1 NOPs, 0x100 bor a byte that byte), alignb (0x100:
 # zeros).
 word oa-align
     with amt fill in
-        oa-sect @ 5 >= if "only data in " oa-sect @ 5 - oa-gname oa-fail2 ret end
+        # (.rodata, 9, is placed at 16 bytes)
+        oa-sect @ 9 == amt @ 16 <= and not oa-sect @ 5 >= and if "only data in " oa-sect @ 5 - oa-gname oa-fail2 ret end
         oa-sect @ 1 == if 4 amt @ fill @ 0 oa-item amt @ oa-tal @ > if oa-tal amt @ ! end end
         oa-sect @ 2 == if
             amt @ oa-dal @ > if oa-dal amt @ ! end
-            oa-db 8 + @ dup amt @ 1 - + amt @ neg band swap -
-            with pad in
-                fill @ 1 == if
-                    oa-db pad @ oa-nops-data
-                else
-                    oa-db pad @ oa-room
-                    oa-db @ oa-db 8 + @ + pad @ fill @ 0xff band memset_bytes
-                    oa-db 8 + dup @ pad @ + !
-                end
-            end
+            oa-db amt @ fill @ 0 oa-align-data
         end
+        oa-sect @ 9 == if oa-gb amt @ fill @ 4 oa-gstart oa-align-data end
         oa-sect @ 3 == if
             oa-bssn dup @ amt @ 1 - + amt @ neg band !
             amt @ oa-bssal @ > if oa-bssal amt @ ! end

@@ -215,7 +215,7 @@ word main 1 2 ways puti cr 20 0 ways puti cr 3 0 ways puti cr 0 end
                 src srcn nm nmn scratch-path "-O3" compile
                 nm nmn scratch-path stdout-of "3\n0\n3\n" assert-str=
                 src srcn nm nmn ".asm" str_cat scratch-path "-O3 --emit-asm" compile
-                nm nmn ".asm" str_cat read-scratch "w_ways" "w_main:" body
+                nm nmn ".asm" str_cat read-scratch "_ways:" "w_main:" body
             end
         end
     end

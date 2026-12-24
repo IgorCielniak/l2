@@ -974,3 +974,47 @@ word main w drop 0 end\n" "--check" build
     code 0 assert=
     out "33333\n" assert-str=
 end
+
+# Every word of the program written back, the imported files' too (their
+# modifiers and inline words with them).
+test "ct-def-replace: the words of other files, with their modifiers"
+    "lib.sl" "word mdies puts 1 exit end noreturn
+word mslow 1 + end
+noinline
+word wide 1 + end wrapping
+inline word nl 10 putc end
+inline word say write_buf nl end\n" write-scratch 2drop
+    "ro" "import stdlib.sl
+import ./lib.sl
+word back
+    \"round\" event-payload-get drop 1 != if ret end
+    ct-program-defs let l in
+        l list-length for i in l i list-get let h in
+            h ct-def-tree dup nil? if drop else h swap ct-def-replace end
+        end end
+    end
+end on-event \"program.checked\"
+word main 0x7fffffffffffffff wide drop 1 mslow puti nl \"x\" say \"y\" mdies end\n" "-O2 --check-overflow --run -o ro" build
+    code 1 assert=
+    out "[info] built ro\n2\nx\ny\n" assert-str=
+end
+
+# The quotations of the old bodies go with them.
+test "ct-def-replace: what was made for the old body"
+    "rq" "import quot.sl
+word a 3 let n in n q( 1 + ) qcall drop end end
+word back
+    \"round\" event-payload-get drop 1 != if ret end
+    ct-program-defs let l in
+        l list-length for i in l i list-get let h in
+            h ct-def-own? if h ct-def-tree dup nil? if drop else h swap ct-def-replace end end
+        end end
+    end
+end on-event \"program.checked\"
+word main a q( 7 puti cr q( 8 puti cr ) qcall ) qcall 0 end\n" "--no-dce -o rq --run" build
+    code 0 assert=
+    out "[info] built rq\n7\n8\n" assert-str=
+    "rq" scratch-path file_read 1 assert= let a n in
+        a n "w_quot_7" contains? 1 assert= a n "w_quot_1" contains? 0 assert=
+    end
+end

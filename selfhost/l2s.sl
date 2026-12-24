@@ -3190,8 +3190,10 @@ end
 
 #last-def-elsewhere? [*] -> [* | flag]
 # The last definition is another file's (an import's): a suffix
-# modifier is not its.
+# modifier is not its.  (Not in the new bodies compile-time code gave: each
+# definition there has its own modifiers after it.)
 word last-def-elsewhere?
+    bd-read-e @ if tok @ bd-read-a @ >= tok @ bd-read-e @ <= and if 0 ret end end
     last-def @ dup 0 == if ret end
     lw-rec 8 + @ file @ !=
 end
@@ -14183,6 +14185,19 @@ word inline-body
     end
 end
 
+#inline-end [* | entry] -> [* | addr]
+# Where the text its body is in ends, cur being at it and file its file: a
+# generated word's is in the pool, a new body's (ct-def-replace) in neither.
+word inline-end
+    cur @ pool >= cur @ pool-free @ < and if drop pool-free @ ret end
+    104 + @ dup if
+        cur @ file @ 40 + @ >= cur @ file @ 32 + @ < and not if
+            dup @ cur @ <= over 8 + @ cur @ > and if 8 + @ ret end
+        end
+    end
+    drop file @ 32 + @
+end
+
 #expand-inline [* | entry] -> [*]
 # An inline word's body compiled here, where its definition is
 # (the caller's locals and loops hidden from it).
@@ -14214,7 +14229,7 @@ word expand-inline-read
             lineno e @ 48 + @ !
             file e @ 56 + @ !
             # (a generated word's text is in the pool, not in its file's)
-            src-end cur @ pool >= cur @ pool-free @ < and if pool-free @ else file @ 32 + @ end !
+            src-end e @ inline-end !
             brk -1 !
             floor nlocals @ !
             li-floor li-n @ !
@@ -49469,6 +49484,7 @@ word md-mod-tokens
         f 0x1000000000 band if " returns-twice" tb-append end
         f 0x100000000000 band if " must-use" tb-append end
         f 0x200000000000 band if " pure" tb-append end
+        f 0x2000000000000 band if " wrapping" tb-append end
     end
 end
 
@@ -56076,6 +56092,97 @@ word md-after-def
     md-pend-n @ if md-bind end
 end
 
+global md-stale   # how many bodies were replaced
+
+#def-made? [* | entry] -> [* | flag]
+# Not written in a file as it is: a macro or compile-time code made it.
+word def-made?
+    dup 112 + @ 0x8000000000000 band if drop 1 ret end
+    lw-rec dup @ swap 56 + @ !=
+end
+
+#md-replaced [*, old | new] -> [*]
+# The definition's new body is read: the old one is marked (md-stales), and
+# what made it made the new one.
+word md-replaced
+    let o e in
+        o 112 + dup @ 0x4000000000000 bor ! md-stale 1 +!
+        o def-made? not if ret end
+        e 112 + dup @ 0x8000000000000 bor !
+        pm-mkn @ for i in
+            i 48 * pm-mk @ + let r in
+                r @ o == if e r 8 + @ r 16 + @ r 24 + @ r 32 + @ r 40 + @ pm-note-add pm-mkw -1 ! ret end
+            end
+        end
+    end
+end
+
+#md-stales [*] -> [*]
+# The words compile-time code made for the bodies that were replaced (their
+# quotations), and those made for them, marked as those are: they go when
+# nothing else reaches them, with --no-dce too (mark-reached).
+word md-stales
+    md-stale @ 0 == if ret end
+    pm-makers
+    nwords @ for i in
+        i 128 * dict + dup 112 + @ 0x4000000000000 band if md-stale-of else drop end
+    end
+end
+
+#md-stale-of [* | entry] -> [*]
+word md-stale-of
+    dup 112 + dup @ 0x4000000000000 bor !
+    lw-rec dup 24 + @ swap 16 + @
+    let to p in
+        while p to < do
+            p @ 3 == p @ 12 == or if p 8 + @ p 16 + @ find-name dup if md-stale-made else drop end end
+            p 48 + p!
+        end
+    end
+end
+
+#md-stale-made [* | entry] -> [*]
+# md-stale-of a word that was made, and of its neighbours made at the same
+# place (a global's NAME! beside it).
+word md-stale-made
+    let m in
+        m md-made-free? not if ret end
+        m md-stale-of
+        m pm-made 0 == if ret end
+        128 let step in
+            2 for
+                m step +
+                let q in
+                    while q dict >= q nwords @ 128 * dict + < and if q md-made-free? if q pm-made m pm-made pm-made-same? else 0 end else 0 end do
+                        q md-stale-of
+                        q step + q!
+                    end
+                end
+                step neg step!
+            end
+        end
+    end
+end
+
+#md-made-free? [* | entry] -> [* | flag]
+# A word that was made, its name too, and that is not marked yet.
+word md-made-free?
+    let m in
+        m 112 + @ 0x4000000000000 band if 0 ret end
+        m def-made? not if 0 ret end
+        m lint-named-by-hand? not
+    end
+end
+
+#pm-made-same? [*, record | record'] -> [* | flag]
+# Both made at one place (record 0: none is known).
+word pm-made-same?
+    let a b in
+        a 0 == if 0 ret end
+        a 24 + @ b 24 + @ == a 32 + @ b 32 + @ == and a 40 + @ b 40 + @ == and
+    end
+end
+
 #md-redef-done [*] -> [* | flag]
 # The definition read is one a modifier gave a new body (its name a
 # pending one's): the old one's tags and body are its.
@@ -56097,6 +56204,7 @@ word md-redef-done
                         md-bodies @ md-bodies-n @ r@ - 16 * +
                         dup @ o @ == if e @ ! else drop end
                     end
+                    o @ e @ md-replaced
                     1 ret
                 end
             end
@@ -67598,13 +67706,19 @@ end
 
 #mark-reached [*] -> [*]
 # The words main reaches marked (every word, without main, in a
-# library, or with --no-dce).
+# library, or with --no-dce; but for the words made for a body that was
+# replaced: those only when another reaches them).
 word mark-reached
-    dce-on? not if reached nwords @ 1 memset_bytes ret end
+    md-stales
+    dce-on? not md-stale @ 0 == and if reached nwords @ 1 memset_bytes ret end
     reached nwords @ 0 memset_bytes
     reach-index
     rch-stk nwords @ 1 max 8 * halloc ! rch-sp 0 !
-    dce-lib? not if
+    dce-on? not if
+        nwords @ for i in
+            i 128 * dict + dup 112 + @ 0x4000000000000 band 0 == if reach-push drop else drop end
+        end
+    elif dce-lib? not if
         "main" find-name reach-push drop
         # (a _start of the program's own is one too)
         "_start" find-name dup if reach-push drop else drop end

@@ -787,6 +787,29 @@ word asm_line_rsp
     end
 end
 
+#asm_has_rsp_operand [* | text] -> [* | flag]
+# Whether the text has a "[rsp" in it.
+:asm asm_has_rsp_operand {
+    mov rsi, [r12]
+    xor eax, eax
+.next:
+    movzx ecx, byte [rsi]
+    test ecx, ecx
+    jz .done
+    inc rsi
+    cmp ecx, 91
+    jne .next
+    cmp byte [rsi], 114
+    jne .next
+    cmp byte [rsi + 1], 115
+    jne .next
+    cmp byte [rsi + 2], 112
+    jne .next
+    mov eax, 1
+.done:
+    mov [r12], rax
+} ;
+
 #asm_saves_return [* | text] -> [* | r]
 # Whether :asm text reads its return address or the stack pointer it was
 # called with ([rsp ...] read before rsp moves), as a setjmp's (jb-set,
@@ -795,7 +818,7 @@ word asm_saves_return
     0 0 0 0 0
     with text p eol n line r in
         text @ not if 0 ret end
-        text @ "[rsp" drop c-strstr not if 0 ret end
+        text @ asm_has_rsp_operand not if 0 ret end
         p text @ !
         while p @ c@ sx8 do
             eol p @ 10 c-strchr !
@@ -817,7 +840,7 @@ end
 word ir_returns_twice
     with word_ in
         word_ @ Word.returns_twice + @ if 1 ret end
-        word_ @ 120 + @ if word_ @ 112 + @ not else 0 end if word_ @ 96 + @ not else 0 end if
+        word_ @ 120 + @ if word_ @ 112 + @ not else 0 end if word_ @ 96 + @ not else 0 end if word_ @ 120 + @ 8 + @ 0 != else 0 end if
             word_ @ 120 + @ 8 + @ asm_saves_return ret
         end
         0

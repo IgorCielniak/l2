@@ -1,0 +1,4 @@
+{
+  "description": "a long compile-time stack is shortened in the note",
+  "expect_compile_error": true
+}

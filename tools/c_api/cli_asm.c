@@ -1,7 +1,8 @@
 /* libl2's l2_cli and l2_ks_assemble from a C host (tools/l2tests/
  * test_l2_ctx.sl builds and runs it): argv[1] a program to compile, argv[2]
  * where to write it.  The compile runs in a child of the host, so a failed
- * one returns its status and the host goes on; l2_ks_assemble's bytes are
+ * one returns its status and the host goes on (--version names the tree's
+ * l2s, not the host); l2_ks_assemble's bytes are
  * the host's to free (keystone's in libl2c, when it has it; l2s's own
  * assembler in libl2s). */
 #include <stdio.h>
@@ -18,6 +19,10 @@ int main(int argc, char **argv) {
     char *bad[] = {"l2", "/nonexistent/none.sl", NULL};
     rc = l2_cli(2, bad);
     printf("cli missing: %d\n", rc);
+    /* (--version's commit is the tree's l2s's, not the host's) */
+    char *ver[] = {"l2", "--version", NULL};
+    rc = l2_cli(2, ver);
+    printf("cli version: %d\n", rc);
     if (l2_ks_available()) {
         uint8_t *buf = NULL;
         size_t n = 0;

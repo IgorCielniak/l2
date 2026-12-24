@@ -50,11 +50,14 @@ A compile goes through these steps (`-v 1` prints the steps' times and counts):
 3. **Checks.** The stack effects against the `[...] -> [...]` comments, the return
    stack (`--check-rstack`), the calls of C functions, the lints and the unknown
    words.
-4. **Optimizing.** In a plain build (not `--debug`, `--coverage`, `--profile` and the
-   like) the ops go through constant folding, the peephole, loop unrolling and the
+4. **Optimizing.** In a plain build (not `--debug`, `--coverage`, `--annotate-asm`
+   and the like) the ops go through constant folding, the peephole, loop unrolling and the
    inlining of small words (`-O1`, the default); `-O2` inlines larger words; `-O3`
    compiles each word it can through an SSA form, with values in registers
-   (`--ir-report` says what came of each word, `--dump-ir` prints the form).
+   (`--ir-report` says what came of each word, `--dump-ir` prints the form);
+   `--profile` and `--leak-check` take `-O3` too, and with `--coverage`,
+   `--annotate-asm`, `--check-rstack` or `--check-dstack` it is `-O2` and a note
+   says so.
    `-O0` and `--fast-build` turn it all off; `--no-peephole`, `--no-folding`,
    `--no-loop-unroll`, `--no-auto-inline`, `--no-asm-opt` and `--no-string-dedup`
    each turn off a part.
@@ -212,8 +215,10 @@ the first time it is needed and kept in l2s's cache directory
 the keystone linked. A callback given to a C function runs its word on the stacks C
 called it with.
 
-A fault in compile-time code is an error, not a crash. `--ct-time-limit` and
-`--ct-memory-limit` (300 s and 8192 MB by default), `--ct-max-depth` and
+A fault in compile-time code is an error, not a crash, at the op that faulted with
+the compile-time words running. `--ct-time-limit` (60 s of its CPU time by
+default: the programs it starts and the parse of text it compiles do not count)
+and `--ct-memory-limit` (8192 MB), `--ct-max-depth` and
 `--macro-expansion-limit` bound it; `--ct-profile`, `--ct-break`, `--macro-preview`,
 `--macro-profile` and `--preview` show what it did.
 

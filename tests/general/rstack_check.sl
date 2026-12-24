@@ -6,7 +6,7 @@ import str.sl
 # Balanced words, including early returns from loops and `with` blocks and
 # stdlib words that use the return stack, pass; `bad` leaves a cell behind.
 
-word early 5 >r 3 for 1 if rdrop rdrop ret end end rdrop end
+word early 5 >r 3 for 1 if rdrop ret end end rdrop end
 word with-ret with a in a @ 0 > if a @ ret end 0 end end
 word bad 1 >r end
 

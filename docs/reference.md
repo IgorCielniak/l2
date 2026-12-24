@@ -291,7 +291,11 @@ declares its effect, one name per cell; `...` marks a varying number of cells
 (`[*, items ... | n]`). Code generated without a comment declares the effect with
 `stack-effect NAME INPUTS OUTPUTS` (cells). The checker warns when a word's paths
 leave different depths, when the comment disagrees with the body, and when a call
-needs more cells than are on the stack; `--no-stack-check` turns it off.
+needs more cells than are on the stack; `--no-stack-check` turns it off. A `qcall`
+of a quotation the checker sees made (a `q( ... )` literal, or `&W quot`), moved since
+only by literals and stack words (`dup`, `drop`, `swap`, `over`, `nip`, `tuck`,
+`rot`, `-rot`), has the effect of the quotation's word, after the quotation is
+taken; any other `qcall` has an unknown effect, which ends the check of that path.
 
 A word that uses its caller's return stack says so with a second effect after the
 first, marked `R:`: `#>r [* | x] -> [*]  R: [*] -> [* | x]`. The inputs are the
@@ -305,7 +309,12 @@ after the data stack's top input counts that many cells: rpick's
 where a literal is pushed before the call (`2 rpick`). Generated code
 declares it with `rstack-effect NAME INPUTS OUTPUTS` (cells). `--check-rstack`
 checks every word against its `R:` effect, and lets each return leave what it
-declares.
+declares. An `:asm` word's declared `R:` effect is taken over what the checker reads
+from its code. `R: ?` says the return stack after the word is not known (`jmp`'s):
+the word is not checked, and neither is the rest of a path that calls it. A path
+ends at a call of a word marked `noreturn` and at the compile-time built-ins that
+abort or raise (`ct-parser-error`, `ct-diagnostic-error`, ...). In compile-time
+code, `>r`, `r>`, `r@`, `rdrop`, `rpick` and `rswap` have their usual effects.
 
 ### `extern`
 
@@ -530,11 +539,10 @@ stdlib's words that return -errno or another negative code. `?ret` returns the
 value on top from the current word when it is negative, as `ret` would, and
 goes on with it when it is not. At it the stack must hold what the word returns
 at its other returns, the value on top: the stack-effect check reports a `?ret`
-where the depth differs (`emission-early-return-depth`). Besides the word's
-`with` frames, it drops the counters of the `for` loops it is in (a plain `ret`
-leaves them); cells moved to the return stack with `>r` it leaves, as `ret`
-does, and so is a `?ret` inside a `try` body: it leaves the try's handler in
-place.
+where the depth differs (`emission-early-return-depth`). As `ret` does, it
+leaves the word's `with` frames and drops the counters of the `for` loops it is
+in; cells moved to the return stack with `>r` it leaves, and so is a `?ret`
+inside a `try` body: it leaves the try's handler in place.
 
 `?fail "MSG"` throws, when the value on top is negative, an error record of
 except.sl's (`err_new`) with that value as its code and the message, and goes
@@ -630,7 +638,8 @@ that rule went.
 `N for BODY end` pops N and runs the body N times; a count of 0 or less runs it
 not at all. The counter lives on the return stack: `r@` reads it, and it goes from
 N down to 1. Words that move cells to the return stack inside the loop must take
-them back before `end`. In compile-time code, `i` pushes the iteration's index,
+them back before `end`. A `ret` inside drops the counters of the loops it is in
+(cells moved with `>r` it leaves). In compile-time code, `i` pushes the iteration's index,
 counting up from 0 (`i` is a compile-time word only).
 
 A loop can read its index, counting up from 0 to N - 1:
@@ -1045,7 +1054,8 @@ A program has two stacks of its own, besides the native stack:
 
 Both L2 stacks grow downward and `r12`/`r13` point at their top cell. Nothing
 checks for overflow or underflow at run time unless `--stack-guard` (an
-inaccessible page below each stack), `--check-dstack` or `--debug` asks for it.
+inaccessible page below each stack, which `--crash-handler` also puts there),
+`--check-dstack` or `--debug` asks for it.
 
 ### Memory
 

@@ -9,6 +9,55 @@ l2c's said `(l2c)`).
 
 - stdlib: containers take an allocator (a record of alloc, free and realloc quotations): `da_new_in`, `hm_new_in`, `pq_new_in`, `dq_new_in`, `strbuf_new_in`, with `allocator_hma`, `arena_allocator`, `pool_allocator`, `slab_allocator` and `allocator_free`; the plain constructors are the same words with allocator 0 (the headers of dyn_arr, hashmap, pq, deque and strbuf grew by a cell); fixed: lev's `:sort! u` read a cell past its lines.
 - stdlib: blk.sl (`blk_alloc`, `blk_free`, `blk_realloc`): the containers' blocks come from hma up to 256 KiB and are a mapping of their own above, grown with mremap (growing a dyn_arr to 100M cells: 1.6 s and 1 GB peak, now 0.9 s and 760 MB); dyn_arr and hashmap no longer map a page per container; `pq_pop` leaves the queue on the stack (`[* | pq] -> [*, pq, priority | value]`); fixed: `strbuf_append` of a part of its own buffer read freed memory when the buffer moved.
+- l2s `--docs` leaves out a file's private `__NAME` words (shown for a
+  `--docs-query` starting with `__`); `--clean` says how many files it
+  removed, whether the build cache went and whether the directory went
+  (the cache counted as a file); `--check` prints no `--no-artifact` line;
+  in a host (libl2s's `l2_cli`), `--watch`, the REPL, `--version` and the
+  build cache use the tree's `selfhost/l2s`, not the host's executable.
+- l2s: an unknown option, a second input file, a bad `--artifact` kind or
+  stack size are usage errors as the others: `[error] ...` and exit status
+  2 (they were `l2s: ...` and 1); the `l2s: error:` prefix of a bad count
+  or `--diagnostics-format` is `[error]` too.
+- `--ct-time-limit` is 60 s by default (was 300) and counts the CPU time
+  of compile-time code only: the parse, time asleep or waiting, the
+  programs it starts and the parse of text it compiles do not count.  At
+  the limit the error is at the op running, with the compile-time words
+  running, as other compile-time errors.
+- A plain `ret` inside `for` loops drops their counters, as `?ret` does
+  (it left them, so a word returning from a loop needed `rdrop ret`); in
+  compile-time code too.  The stdlib's `rdrop ret` exits from loops are now
+  `ret`.  Code that drops the counter itself before `ret` must drop it no
+  more.
+- l2s: a library's `--c-abi` wrappers (`l2_NAME`) are FUNC symbols and the
+  runtime's buffers (`dstack`, `rstack`, `sys_argc`, `__tls_main`, ...) and
+  `l2_word_table`/`l2_source_embed` OBJECT ones (all were NOTYPE), with the
+  own assembler and nasm; the own assembler reads `global NAME:data weak`.
+- l2s, `--check-rstack`: compile-time code's `>r r> r@ rdrop rpick rswap`
+  have their return stack effects (they had none, so an unbalanced
+  compile-time word was not reported); a path ends at a word marked
+  `noreturn` or a compile-time built-in that aborts or raises (the names
+  were listed by hand, `ct-recovery-jump`, which returns, among them); an
+  `:asm` word's declared `R:` effect is taken over the one read from its
+  code; `R: ?` marks a word after which the return stack is not known
+  (stdlib's `jmp`, which the checks named before).
+- l2s: the stack checker follows a `qcall` of a quotation it sees made (a
+  `q( ... )` literal or `&W quot`, moved since only by literals and stack
+  words) with the effect of the quotation's word; before, every `qcall` ended
+  the check of its path.
+- l2s: `ct-memory-fault` is reported at the op of compile-time code that
+  faulted, with the compile-time words running (it had no place and no
+  stack). A compile-time stack of more than 20 words shows the first 10 and
+  the last 10, and how many are left out.
+- l2s: `-O3` works with `--profile` and `--leak-check` (it was silently `-O2`
+  with them; a leak's call chain names a register body `wr_X` as `X`, and
+  leak-check builds make no tail jumps at any level). With `--coverage`,
+  `--annotate-asm`, `--check-rstack` and `--check-dstack`, whose code is the
+  parse's, it is still `-O2`, and a note says so.
+- l2s: `--crash-handler` puts `--stack-guard`'s guard pages below the stacks
+  too. Without them a data stack overflow wrote over the handler's tables
+  and the program's data below the stack before it faulted, and the report
+  was garbage.
 - stdlib: `strlen` reads eight bytes at a time (about 9 times faster on a long string); `isatty` needs no
   allocation (one system call); `term_goto` writes its escape sequence at once, `fmt.sl`'s padding in
   one fill; the digit loops of bufio, fmt and bigint use `uint>buf`; `gen_pull` is a word over

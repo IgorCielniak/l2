@@ -461,7 +461,7 @@ word ap_parse_args
                 dup 24 + @ 2 == if
                     p @ ap @ 64 + @ >= if
                         >r ap @ "missing argument " r> dup @ swap 8 + @ __ap_fail
-                        rdrop ret
+                        ret
                     end
                     ap @ 56 + @ p @ 16 * + dup @ swap 8 + @ __ap_set
                     p p @ 1 + !

@@ -261,8 +261,9 @@ stack's guard page lies up to a page beyond it. That is `--check-dstack`'s job.
 
 ### A return stack left changed
 
-`for` keeps its counter on the return stack, and `ret` does not drop it (it drops
-only `with` frames). A `ret` from inside a `for` leaves the counter behind:
+`>r` moves a cell to the return stack, and `ret` does not take it back (it drops
+only `with` frames and the counters of the `for` loops it is in). A `ret` between
+a `>r` and its `r>` or `rdrop` leaves the cell behind:
 
 ```l2
 import stdlib.sl
@@ -270,10 +271,12 @@ import stdlib.sl
 #has-zero? [* | list] -> [* | flag]
 # 1 when a { ... } list holds a 0.
 word has-zero?
-    dup @ for
-        dup r@ 8 * + @ 0 == if drop 1 ret end     # the for counter stays behind
+    dup @ >r 8 +
+    while r@ 0 > do
+        dup @ 0 == if drop 1 ret end     # the >r cell stays behind
+        8 + r> 1 - >r
     end
-    drop 0
+    rdrop drop 0
 end
 
 #count-with-zero [*, lists ... | n] -> [* | count]
@@ -288,7 +291,7 @@ word main
 end
 ```
 
-It prints `1`; the answer is 2. The stray counter sits on top of the return stack
+It prints `1`; the answer is 2. The stray cell sits on top of the return stack
 when `has-zero?` returns, so the `for` in `count-with-zero` takes it for its own
 counter and ends early. Nothing crashes, which makes this kind of bug hard to find
 by its symptoms. `--check-rstack` finds it while compiling and again when it
@@ -305,8 +308,7 @@ error: return stack changed by word: has-zero?
 exit 134
 ```
 
-The fix is `if drop rdrop 1 ret end`: drop the counter before returning. The same
-holds for cells a word moved there with `>r`.
+The fix is `if drop rdrop 1 ret end`: drop the cell before returning.
 
 A word that is meant to use its caller's return stack says so in its comment, with
 an `R:` effect after the data stack's. A helper that reads the counter of the `for`

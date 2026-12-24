@@ -9,7 +9,7 @@ import net.sl
 word try_listen
     50 for
         dup INADDR_LOOPBACK swap 4 tcp_listen
-        dup 0 >= if rdrop ret end
+        dup 0 >= if ret end
         drop 1 +
     end
     -1

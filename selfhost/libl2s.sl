@@ -17,7 +17,8 @@
 
 # The library's errors: l2s's paths that end the process (l2s-die, fail,
 # dg-finish: 1 exit) end the eval instead when one is being read (lib-try);
-# chosen over the stdlib's exit by its priority.
+# chosen over the stdlib's exit by its priority.  It does not return to
+# its caller either way.
 priority 100
 :asm exit {
     mov rax, [rel lib_vars + 0]
@@ -33,6 +34,7 @@ priority 100
     syscall
 }
 ;
+noreturn
 
 import l2s.sl
 import l2s_root.sl
@@ -1023,6 +1025,24 @@ word lib-dirs
             1 incs entry dup start @ dn @ + ! 8 + dn @ 7 + !
         end
         nincs 2 !
+    end
+end
+
+#l2s-exe [*] -> [* | path]
+# l2s's executable in a host (l2_cli's child: /proc/self/exe is the
+# host's): the tree's selfhost/l2s (L2_ROOT's, else the library's), chosen
+# over l2s's by its priority.
+priority 1
+word l2s-exe
+    "L2_ROOT" lib-getenv dup if dup strlen else drop l2s-root-dir end
+    with a n in
+        ct-tb-n @
+        with s in
+            a @ n @ tb-append
+            n @ 0 > if a @ n @ + 1 - c@ '/' != if '/' tb-byte end end
+            "selfhost/l2s" tb-append 0 tb-byte
+            s @ tb-take str-text drop
+        end
     end
 end
 

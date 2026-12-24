@@ -21208,8 +21208,8 @@ end noreturn
 word ns-only-fail
     ct-tb-n @
     let s ma mn na nn b in
-        "[import-malformed] " tb-append file @ @ file @ 8 + @ tb-append ":" tb-append
-        1 file @ 40 + @
+        "[import-malformed] " tb-append file @ File.path@ file @ File.path_len@ tb-append ":" tb-append
+        1 file @ File.start@
         let ln q in
             while q s < do q c@ '\n' == if ln 1 + ln! end q 1 + q! end
             ln tb-dec
@@ -21392,7 +21392,7 @@ word ns-rename-file
         ns-nskip 0 !
         s e ns-names-nothing? if nanames 0 ! s e ret end
         s e ns-names
-        file @ 16 + @ file @ 24 + @ file @ @ file @ 8 + @ ns-prefixes
+        file @ File.dev@ file @ File.ino@ file @ File.path@ file @ File.path_len@ ns-prefixes
         s e ns-only-scan or
         if s e ns-rename-text else s e end
     end
@@ -21416,7 +21416,7 @@ end
 # starts with such an end.
 word ns-end-ok?
     let p t in
-        file @ 40 + @
+        file @ File.start@
         let lo in
             p lo ns-col drop
             t lo ns-col
@@ -21456,7 +21456,7 @@ end
 # The file ended in a private block: l2c's error at its private.
 word ns-eof-check
     ns-popen @ 0 == ns-pfile @ file @ != or if ret end
-    1 file @ 40 + @
+    1 file @ File.start@
     let ln q in
         while q ns-popen @ < do q c@ '\n' == if ln 1 + ln! end q 1 + q! end
         tok ns-popen @ ! tok-len 7 ! tok-line ln !
@@ -21719,9 +21719,9 @@ word map-get
         cnt @
         while dup 0 > do
             1 -
-            tb over 32 * +
-            let e in
-                e @ e 8 + @ ka kn s= if
+            tb over NameTo.[]
+            let e:NameTo in
+                e.name@ e.name_len@ ka kn s= if
                     drop e ret
                 end
             end
@@ -22047,7 +22047,7 @@ word c-typedef-word
         let ra rn in
             ce-keep @ if
                 rn 5 >= if ra 5 "enum " s= else 0 end if ra rn ret end
-                tdefs ntdefs wa wn map-get 16 + @ ce-int @ == if "enum " cs-str wa wn ret end
+                tdefs ntdefs wa wn map-get NameTo.to@ ce-int @ == if "enum " cs-str wa wn ret end
             end
             rn 7 >= if ra 7 "struct " s= else 0 end
             rn 6 >= if ra 6 "union " s= else 0 end or
@@ -22066,7 +22066,7 @@ word c-resolve
     0
     let a n seen in
         while seen 16 < if tdefs ntdefs a n map-get else 0 end dup do
-            dup 16 + @ a! 24 + @ n!
+            dup NameTo.to@ a! NameTo.to_len@ n!
             seen 1 + seen!
         end
         drop
@@ -22664,7 +22664,7 @@ word c-unary
             dup 0 == if
                 cfail 1 ! ret
             end
-            16 + @ ret
+            NameTo.to@ ret
         end
         e 16 + @ e 24 + @
         let oa on2 in
@@ -22942,7 +22942,7 @@ word c-consts
     ndnames @ for
         dnames ndnames @ r@ - 16 * + dup @ swap 8 + @
         let na nn in
-            na nn cenv ncenv na nn map-get 16 + @ c-put-const
+            na nn cenv ncenv na nn map-get NameTo.to@ c-put-const
         end
     end
 end
@@ -23218,7 +23218,7 @@ word csl-size-align
     let a n in
         n 7 > if a 7 "struct " s= else 0 end if
             csl-tab @ csl-n a 7 + n 7 - map-get
-            dup if dup 16 + @ swap 24 + @ else drop 8 8 end
+            dup if dup NameTo.to@ swap NameTo.to_len@ else drop 8 8 end
             ret
         end
         a n "i8" s= a n "u8" s= or if 1 1 ret end
@@ -23465,12 +23465,12 @@ word c-field-decl
                         cknown ncknown ca cn map-get
                         dup 0 != if
                             csl-close-bits
-                            dup 16 + @ swap 24 + @
+                            dup NameTo.to@ swap NameTo.to_len@
                             let sa sn in
                                 " cfield " co-str fa fn co-str " struct " co-str sa sn co-str
                                 cnt 1 != if ' ' co-byte cnt co-dec end
                                 csl-tab @ csl-n sa sn map-get
-                                dup if dup 16 + @ swap 24 + @ else drop 8 8 end
+                                dup if dup NameTo.to@ swap NameTo.to_len@ else drop 8 8 end
                                 let size al in
                                     size al cnt csl-raw-field
                                 end
@@ -23791,7 +23791,7 @@ word shadow-check
     tok-len @ 2 >= if tok @ 2 "./" s= else 0 end if drop ret end
     tok-len @ 3 >= if tok @ 3 "../" s= else 0 end if drop ret end
     file @ 0 == if drop ret end
-    file @ @ c@ '<' == if drop ret end
+    file @ File.path@ c@ '<' == if drop ret end
     dup statbuf syscall.fstat drop
     statbuf @ statbuf 8 + @
     let fd dev ino in
@@ -23825,8 +23825,8 @@ word shadow-check
                             ct-tb-n @
                             let s in
                                 "[warn] " tb-append
-                                file @ @ c@ '/' != input-dirless @ and file @ main-file @ != and if "./" tb-append end
-                                file @ @ file @ 8 + @ tb-shown
+                                file @ File.path@ c@ '/' != input-dirless @ and file @ main-file @ != and if "./" tb-append end
+                                file @ File.path@ file @ File.path_len@ tb-shown
                                 dsp @ dsp-len @ "embed" s= if ": `embed " else ": `import " end tb-append tok @ tok-len @ tb-append "` finds " tb-append
                                 fd tb-real-path ", next to it, which hides " tb-append
                                 fd2 tb-real-path "; rename the local file, or write `import ./" tb-append
@@ -23907,7 +23907,7 @@ word not-self
         ret
     end
     dup statbuf syscall.fstat drop
-    statbuf @ file @ 16 + @ == statbuf 8 + @ file @ 24 + @ == and if
+    statbuf @ file @ File.dev@ == statbuf 8 + @ file @ File.ino@ == and if
         syscall.close drop -1
     end
 end
@@ -23982,7 +23982,7 @@ word compile-cimport
         file @ cimp-f swap !
         gen-at GenAt.at@
         let q in
-            while q file @ 40 + @ > if q 1 - c@ '\n' != else 0 end do q 1 - q! end
+            while q file @ File.start@ > if q 1 - c@ '\n' != else 0 end do q 1 - q! end
             cimp-ls q !
         end
         cimp-tab @ 0 == if "cimp-tab" grow-table cimp-tab swap ! end
@@ -24103,16 +24103,16 @@ word ct-str
 end
 
 #str-text [* | rec:StrRec] -> [*, addr:ptr | n:int]
-word str-text dup 8 + swap @ end
+word str-text dup 8 + swap StrRec.len@ end
 
 #val@ [* | value:Value] -> [*, kind:int | payload]
-inline word val@ dup @ swap 8 + @ end
+inline word val@ dup Value.kind@ swap Value.payload@ end
 
 #val! [*, value:Value, kind:int | payload] -> [*]
 word val!
-    let a k v in
-        a k !
-        a 8 + v !
+    let a:Value k v in
+        k a.kind!
+        v a.payload!
     end
 end
 
@@ -24688,7 +24688,7 @@ word ob-add
     end
 end
 
-#ob-take [*, rec | base] -> [*]
+#ob-take [*, rec:StrRec | base] -> [*]
 # The records made from base on, the Syntax's.
 word ob-take
     let r b in
@@ -24870,26 +24870,26 @@ end
 
 #list-push [*, list:List, kind:int | payload] -> [*]
 word list-push
-    let l k v in
-        l @ l 8 + @ == if
-            l 8 + @ 32 * ct-alloc
+    let l:List k v in
+        l.count@ l.room@ == if
+            l.room@ 32 * ct-alloc
             let nb in
-                l 16 + @ nb l @ 16 * copy-bytes
-                l 16 + nb !
-                l 8 + l 8 + @ 2 * !
+                l.items@ nb l.count@ 16 * copy-bytes
+                nb l.items!
+                l.room@ 2 * l.room!
             end
         end
-        l 16 + @ l @ 16 * + k v val!
-        l l @ 1 + !
+        l.items@ l.count@ Value.[] k v val!
+        l.count@ 1 + l.count!
     end
 end
 
 #list-norm [*, list:List | i:int] -> [* | i']
 # An index from the end when it is negative.
 word list-norm
-    let l i in
+    let l:List i in
         i 0 < if
-            i l @ +
+            i l.count@ +
         else
             i
         end
@@ -24899,12 +24899,12 @@ end
 #list-at [*, list:List | i:int] -> [* | value:Value]
 # Value i's cells (i from the end when it is negative).
 word list-at
-    let l i in
+    let l:List i in
         l i list-norm i!
-        i 0 < i l @ >= or if
+        i 0 < i l.count@ >= or if
             "compile-time code: a list index out of range" fail-tok
         end
-        l 16 + @ i 16 * +
+        l.items@ i Value.[]
     end
 end
 
@@ -25007,8 +25007,8 @@ end
 # A backtick token, where the parser's token is.
 word bt-value
     tok-value
-    dup "`" ct-str !
-    dup 40 + 1 !
+    dup "`" ct-str TokenValue.text!
+    dup 1 TokenValue.len!
 end
 
 #syn-map [*, rec | addr:ptr] -> [* | addr':ptr]
@@ -27950,7 +27950,7 @@ end
 # A $( CODE ) at addr in a repetition: the error at its $, as l2c's.
 word splice-in-rep
     "[syntax-splice-invalid] `$( expr )` cannot be used inside a `$( ... )*` repetition"
-    rot file @ 40 + @
+    rot file @ File.start@
     let p q in
         p q >= p src-end @ < and if
             1
@@ -28063,7 +28063,7 @@ word rep-parts
     end
 end
 
-#seg-names [*, segs, n:int | list] -> [*]
+#seg-names [*, segs, n:int | list:List] -> [*]
 # The names the parts' $NAME use (in repetitions too).
 word seg-names
     let segs n l in
@@ -28144,10 +28144,10 @@ end noreturn
 # bound to lists it uses, the separator between.
 word rep-render
     list-make list-make -1 0
-    let r names reps count i in
+    let r names:List reps:List count i in
         r @ r 8 + @ names seg-names
-        while i names @ < do
-            names i list-at 8 + @
+        while i names.count@ < do
+            names i list-at Value.payload@
             dup str-text 0 bind-find
             dup 0 != if
                 dup 8 + @ 2 == if
@@ -28167,7 +28167,7 @@ word rep-render
             end
             i 1 + i!
         end
-        reps @ 0 == if
+        reps.count@ 0 == if
             r "$( ... )* repeats nothing: it uses no binding from a repetition group" rep-fail
         end
         count r 24 + @ < if
@@ -28184,7 +28184,7 @@ word rep-render
                 end
                 ct-bind-n @ 0
                 let obn j in
-                    while j reps @ < do
+                    while j reps.count@ < do
                         reps j list-at val@
                         k list-at val@ bind-push
                         j 1 + j!
@@ -28939,7 +28939,7 @@ word binds-block
     end
 end
 
-#names-into [*, list, elems | n:int] -> [*]
+#names-into [*, list:List, elems | n:int] -> [*]
 # The names the elements bind, once each.
 word names-into
     0
@@ -28967,7 +28967,7 @@ word names-clash?
     0
     let l i in
         while i l @ < do
-            l i list-at 8 + @ str-text mt-floor @ bind-find if
+            l i list-at Value.payload@ str-text mt-floor @ bind-find if
                 1 ret
             end
             i 1 + i!
@@ -28992,17 +28992,17 @@ word block-find
     end
 end
 
-#bind-lists [*, names, turns | count:int] -> [*]
+#bind-lists [*, names:List, turns:List | count:int] -> [*]
 # Each name bound to the list of its values in the
 # first count turns.
 word bind-lists
     0
-    let names its count k in
-        while k names @ < do
-            names k list-at 8 + @ list-make 0
+    let names:List its count k in
+        while k names.count@ < do
+            names k list-at Value.payload@ list-make 0
             let nm l it in
                 while it count < do
-                    l its it list-at 8 + @ nm block-find list-push
+                    l its it list-at Value.payload@ nm block-find list-push
                     it 1 + it!
                 end
                 nm 2 l bind-push
@@ -29018,11 +29018,11 @@ end
 word match-group
     let es n ei vi el in
         list-make vi
-        let its pos in
+        let its:List pos in
             begin
                 ct-bind-n @
                 let obn in
-                    el pos its @ 0 > group-turn
+                    el pos its.count@ 0 > group-turn
                     let iend ok in
                         ok if
                             its iend obn binds-block list-push
@@ -29037,7 +29037,7 @@ word match-group
                 end
             again
             list-make dup el 24 + @ el 32 + @ names-into
-            its @
+            its.count@
             let names count in
                 begin
                     count el 48 + @ < if
@@ -29052,7 +29052,7 @@ word match-group
                         count 0 == if
                             vi
                         else
-                            its count 1 - list-at @
+                            its count 1 - list-at Value.kind@
                         end
                         let after in
                             es n ei 1 + after match-seq
@@ -29183,7 +29183,7 @@ word constraint-id
     end
 end
 
-#elem-set [*, el, kind | text-rec] -> [*]
+#elem-set [*, el, kind | text-rec:StrRec] -> [*]
 word elem-set
     let el k r in
         el k !
@@ -29619,7 +29619,7 @@ inline :asm mk-last [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3510] } 
 word mk-pat-key
     ct-tb-n @ let s in 2 tb-byte s tb-take end
     list-make 0
-    let k key names i in
+    let k key names:List i in
         while i k < do
             i pat-tok
             let a n in
@@ -29637,12 +29637,12 @@ word mk-pat-key
                         let na nn in
                             -1 0
                             let idx j in
-                                while j names @ < do
+                                while j names.count@ < do
                                     names j list-at val@ nip str-text na nn s= if j idx! end
                                     j 1 + j!
                                 end
                                 idx 0 < if
-                                    names @ idx!
+                                    names.count@ idx!
                                     names 1 na nn ct-str list-push
                                 end
                                 key "C" mk-key+ key!
@@ -29710,17 +29710,17 @@ word match-header
         dup @ 1 > if
             dup
             list-make
-            let r first in
+            let r first:List in
                 first r 8 + @ val@ names-into
                 1
                 let a in
                     while a r @ < do
                         list-make
-                        let l in
+                        let l:List in
                             l r 8 + @ a 16 * + val@ names-into
-                            l @ first @ == 0
+                            l.count@ first.count@ == 0
                             let same i in
-                                while same i l @ < and do
+                                while same i l.count@ < and do
                                     first l i list-at val@ list-index 0 < if 0 same! end
                                     i 1 + i!
                                 end
@@ -30018,9 +30018,9 @@ end
 # A copy (its keys and values lists new).
 word map-copy
     map-alloc
-    let m c in
-        c m @ list-copy !
-        c 8 + m 8 + @ list-copy !
+    let m c:Map in
+        m @ list-copy c.keys!
+        m 8 + @ list-copy c.vals!
         c map-indexed
         c
     end
@@ -31204,11 +31204,11 @@ word b-scope-on-exit
     2 cpop-kind list-copy
     let l in
         l @ for
-            l r@ 1 - list-at @ 3 != if "[ct-argument-type] ct-scope-on-exit expects a list of tokens" fail-tok end
+            l r@ 1 - list-at Value.kind@ 3 != if "[ct-argument-type] ct-scope-on-exit expects a list of tokens" fail-tok end
         end
         # (closed by the end read last, or one made)
         l 3 tok-value
-        "end" tok= not if "end" ct-str over swap ! end
+        "end" tok= not if "end" ct-str over swap TokenValue.text! end
         list-push
         l dfr-on-exit
     end
@@ -31616,7 +31616,7 @@ word str-list?
     0
     let l i in
         while i l @ < do
-            l i list-at @ 1 != if 0 ret end
+            l i list-at Value.kind@ 1 != if 0 ret end
             i 1 + i!
         end
     end
@@ -31656,12 +31656,12 @@ word rw-strings
         0
         let i in
             while i v @ < do
-                v i list-at @ 1 != if
+                v i list-at Value.kind@ 1 != if
                     ct-tb-n @
                     let s in
                         "rewrite " tb-append wa wn tb-append
                         " must be a list of strings, got a " tb-append
-                        v i list-at @ kind-text tb-append " in it" tb-append
+                        v i list-at Value.kind@ kind-text tb-append " in it" tb-append
                         s tb-take str-text rw-error
                     end
                 end
@@ -31803,7 +31803,7 @@ word rw-compile
         0 0
         let total i in
             while i pat @ < do
-                pat i list-at 8 + @ r 48 + @ i 56 * + rw-parse-piece
+                pat i list-at Value.payload@ r 48 + @ i 56 * + rw-parse-piece
                 total r 48 + @ i 56 * + 32 + @ + total!
                 i 1 + i!
             end
@@ -31824,7 +31824,7 @@ word rw-compile
         0
         let i in
             while i rep @ < do
-                r rep i list-at 8 + @ r 72 + @ i 16 * + rw-parse-repl
+                r rep i list-at Value.payload@ r 72 + @ i 16 * + rw-parse-repl
                 i 1 + i!
             end
         end
@@ -31936,7 +31936,7 @@ word pipe-active?
         0
         let l i in
             while i l @ < do
-                l i list-at 8 + @ str-text a n s= if
+                l i list-at Value.payload@ str-text a n s= if
                     1 ret
                 end
                 i 1 + i!
@@ -32504,7 +32504,7 @@ word rw-loop-sequence
                 0
                 let i in
                     while i b @ < do
-                        l 1 b i list-at 8 + @ @ list-push
+                        l 1 b i list-at Value.payload@ @ list-push
                         i 1 + i!
                     end
                 end
@@ -32622,7 +32622,7 @@ word rw-loop-check
                     0
                     let ext i in
                         while i w 32 + @ @ < do
-                            w 32 + @ i list-at 8 + @
+                            w 32 + @ i list-at Value.payload@
                             let rec in
                                 ct-tb-n @
                                 let s in
@@ -32651,7 +32651,7 @@ word rw-loop-check
                     0
                     let i in
                         while i w 32 + @ @ < do
-                            w 32 + @ i list-at 8 + @
+                            w 32 + @ i list-at Value.payload@
                             let rec in
                                 rec @ str-text key str-text s= if
                                     r en r rw-lexemes cnt 1 + rec rw-loop-fail
@@ -32718,7 +32718,7 @@ word rw-commit
             0
             let i in
                 while i l @ < do
-                    l i list-at 8 + @ str-text rw-put
+                    l i list-at Value.payload@ str-text rw-put
                     i 1 + i!
                 end
             end
@@ -32862,7 +32862,7 @@ word rwp-list
         let i in
             while i l @ < do
                 ct-tb-n @ rwp-ns @ != if ' ' tb-byte end
-                l i list-at 8 + @ str-text tb-append
+                l i list-at Value.payload@ str-text tb-append
                 i 1 + i!
             end
         end
@@ -32902,7 +32902,7 @@ end
 # rewrites applied so far in their places).
 word rw-preview
     0 0 0 0 0 0 0 0 0 0 0 0 0
-    let r l pa pn line col fr first last toks ntok s anc inj ninj in
+    let r l pa pn line col fr:File first last toks ntok s anc inj ninj in
         # (where: its first matched token's origin)
         0 tw-lexeme any-origin
         over 8 == if
@@ -32918,14 +32918,14 @@ word rw-preview
         line 2 - 1 max first! line 2 + last!
         # (the file its token is in, when the reader reads it there)
         0 tw-lexeme drop file @
-        let a f in
-            f if a f 40 + @ >= a f 32 + @ < and else 0 end if f fr! end
+        let a f:File in
+            f if a f.start@ >= a f.end@ < and else 0 end if f fr! end
         end
         # (the file's tokens on those lines, read from the start of the
         # first, the reader as it was after)
         4096 24 * ct-alloc toks!
         fr pn 0 != and if
-            fr 40 + @ fr 32 + @ 1
+            fr.start@ fr.end@ 1
             let p e ln in
                 while p e < ln first < and do
                     p c@ '\n' == if ln 1 + ln! end
@@ -32958,7 +32958,7 @@ word rw-preview
                 while q tok-count @ < do
                     q log-at
                     let e2 in
-                        e2 @ fr 40 + @ >= e2 @ fr 32 + @ < and if
+                        e2 @ fr.start@ >= e2 @ fr.end@ < and if
                             e2 @ anc!
                         else
                             e2 8 + @ 32 shr dup first >= swap last <= and ninj 4096 < and
@@ -32974,7 +32974,7 @@ word rw-preview
                                             dup first >= over last <= and if
                                                 inj ninj 40 * +
                                                 dup anc ! dup 8 + e2 @ ! dup 16 + e2 8 + @ 0xffffffff band !
-                                                dup 32 + 1 fr 40 + @
+                                                dup 32 + 1 fr.start@
                                                 let nl p in
                                                     while p anc < do
                                                         p c@ '\n' == if nl 1 + nl! end
@@ -33095,10 +33095,10 @@ word rw-applied
             m "after" 2 after list-copy map-sput
             m "priority" 0 r 88 + @ map-sput
             0 tw-lexeme file @
-            let a n f in
-                f if a f 40 + @ >= a f 32 + @ < and else 0 end if
+            let a n f:File in
+                f if a f.start@ >= a f.end@ < and else 0 end if
                     m "source-origin" 8
-                    f 40 + @ f file-abs-path a f 40 + @ - dup n + text-origin map-sput
+                    f.start@ f file-abs-path a f.start@ - dup n + text-origin map-sput
                 else
                     # (a token a rewrite gave: its origin)
                     a ao-find dup if dup 8 + @ 0 == else 0 end if
@@ -33139,7 +33139,7 @@ word sim-commit
                 rw-spatches @ 8 m list-push
             end
             rw-slist @ list-make
-            let old new in
+            let old new:List in
                 0
                 let i in
                     while i rw-spos @ < do
@@ -33162,7 +33162,7 @@ word sim-commit
                     end
                 end
                 rw-slist new !
-                rw-loopdet @ if r 8 + @ rw-win 16 + new @ ! end
+                rw-loopdet @ if r 8 + @ rw-win 16 + new.count@ ! end
             end
         end
     end
@@ -33408,7 +33408,7 @@ word rw-load
                         x 8 + @ act != x 40 + @ gone != or if
                             x 8 + act ! x 40 + gone !
                             nwords @ for k in
-                                own-tab k 8 * + @ x == if k 128 * dict + dup @ swap 8 + @ reselect end
+                                own-tab k 8 * + @ x == if k 128 * dict + dup Entry.name@ swap Entry.name_len@ reselect end
                             end
                         end
                     end
@@ -33417,7 +33417,7 @@ word rw-load
             nw for k in
                 own-tab k 8 * + own k 8 * + @
                 let at o in
-                    at @ o != if at o ! k 128 * dict + dup @ swap 8 + @ reselect end
+                    at @ o != if at o ! k 128 * dict + dup Entry.name@ swap Entry.name_len@ reselect end
                 end
             end
         end
@@ -33545,7 +33545,7 @@ word sim-window
         let i in
             while p i + l @ < do
                 i 80 * tw +
-                l p i + list-at 8 + @ str-text
+                l p i + list-at Value.payload@ str-text
                 let t ta tn in
                     t ta ! t 8 + tn !
                 end

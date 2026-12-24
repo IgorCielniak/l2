@@ -1,0 +1,516 @@
+# Programs that watch their own compilation
+
+Events, the program as data, lints, plugins and metaprograms. (Part of the [language
+reference](README.md).)
+
+- [The program model](#the-program-model)
+- [Bodies as trees, and new bodies](#bodies-as-trees-and-new-bodies)
+- [The model as JSON](#the-model-as-json)
+- [Lints](#lints)
+- [One loop instead of handlers](#one-loop-instead-of-handlers)
+- [Plugins](#plugins)
+- [What a plugin adds to the program's code](#what-a-plugin-adds-to-the-programs-code)
+- [A metaprogram: the command line itself](#a-metaprogram-the-command-line-itself)
+- [l2s built with `L2S_FULL_EVAL`](#l2s-built-with-l2s_full_eval)
+
+A compile publishes four events a program's own compile-time code can handle
+(`on-event`, `ct-event-subscribe`; a handler gets the event, a map
+`{event, timestamp_ns, payload}`). Without a handler they cost nothing.
+
+| Event | Published | Payload |
+|---|---|---|
+| `program.parsed` | the input is read; a handler may add source | `round` (1, 2, ...), `added`: the handles of the definitions the last round's source made (none in round 1) |
+| `program.checked` | the stack effects are checked, before the optimizer; a handler may warn or fail | `round`, `warnings`: how many there were, `last` |
+| `program.emitted` | the program's code is made and what nothing uses dropped (not with `--check`) | `words`: the definitions with code in it, `bytes`: the size of its assembly, `artifact`: the path of what is written next (none with `--no-artifact`), `last` |
+| `program.built` | the artifact is written (not with `--check`, `--no-artifact` or an `--emit-` option) | `artifact`: its path, `kind`: `exe`, `shared`, `static`, `obj` or `module`, `last` |
+
+`last` is 1 when no other phase of this compile follows (`program.checked` with
+`--check`, `program.emitted` when no artifact is built, `program.built`).
+
+`ct-program-add-source [* | text]` adds source to the program, in a
+`program.parsed` handler only. Once the handlers have run, what they added is read
+as if it stood at the input's end (its imports are looked for next to the input),
+and `program.parsed` is published again, until a round adds nothing. So a handler
+runs once a round and must add its source once: it tests `ct-definition-exists?`,
+or looks at `round` or `added`. After 100 rounds that still add source the compile
+stops with `program-rounds-exceeded`. Errors in added source are shown in the file
+`<added by HANDLER>`, with the call that added it; the tokens of a Syntax value
+(and what `emit` gives in the handler) keep the places they came from.
+
+```l2
+import stdlib.sl
+
+#add-answer [* | event] -> [*]
+# Defines answer when the program does not.
+word add-answer
+  drop
+  "answer" ct-definition-exists? not if
+    "word answer 42 end" ct-program-add-source
+  end
+end on-event "program.parsed"
+
+word main answer puti cr 0 end
+```
+
+```output
+42
+```
+
+## The program model
+
+In a handler of these events the program can be read. A definition is the handle
+`ct-definition-get` and the `ct-def-` words take (`ct-def-name`, `ct-def-effect`,
+`ct-def-tokens`, ...).
+
+| Word | Effect | Gives |
+|---|---|---|
+| `ct-program-defs` | `[*] -> [* \| list]` | the program's definitions, one for each name: by file, in the order the files were read, then by line |
+| `ct-program-types` | `[*] -> [* \| list]` | the types: maps `{name form size align file line fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type kind holds array? signed?}` (`holds`: `value`, `struct` for a record in place, `bytes` for untyped ones; `kind`: what the word that reads it leaves), an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
+| `ct-program-imports` | `[*] -> [* \| list]` | the imports: maps `{path resolved file line column own?}` |
+| `ct-program-files` | `[*] -> [* \| list]` | the paths of the files read, the program's own first |
+| `ct-def-callees` | `[* \| h] -> [* \| list]` | the definitions it calls, each once, by their first call |
+| `ct-def-callers` | `[* \| h] -> [* \| list]` | the definitions that call it |
+| `ct-def-reached?` | `[* \| h] -> [* \| flag]` | whether the program gets to it from `main`: by the calls as they were read, from `program.emitted` on by those the optimizer left |
+| `ct-def-own?` | `[* \| h] -> [* \| flag]` | whether it is in one of the program's own files (not the stdlib's) |
+
+While the program is still being read they are errors (`ct-argument-invalid`), except
+`ct-program-types`, which gives the types read so far. `ct-type-last [*] -> [* | name]`
+is the type read last in this file (nil: none), and `ct-program-events? [*] -> [* | flag]`
+tells whether the `program.*` events come: not in an eval or the REPL.
+
+```l2
+import stdlib.sl
+
+#list-calls [* | event] -> [*]
+# Prints what each of the program's own words calls, before the program is
+# optimized.
+word list-calls
+  drop
+  ct-program-defs let defs in
+    defs list-length for i in
+      defs i list-get let d in
+        d ct-def-own? if d ct-def-reached? else 0 end if
+          d ct-def-name " calls" string-append
+          d ct-def-callees let cs in
+            cs list-length for k in " " string-append cs k list-get ct-def-name string-append end
+          end
+          puts
+        end
+      end
+    end
+  end
+end on-event "program.checked"
+
+word square dup * end
+word main 3 square drop 0 end
+```
+
+```sh
+$ l2s calls.sl --check
+square calls dup *
+main calls square drop
+```
+
+## Bodies as trees, and new bodies
+
+`ct-def-tree [* | h] -> [* | tree]` gives a word's body as a list of nodes (nil for an
+`:asm` word, an extern or a macro). A node is a map with `op`, `token`, `line`,
+`column` and, where they apply:
+
+| Key | Holds |
+|---|---|
+| `name`, `def` | the word of a call, an address or a macro, and its handle (none for a built-in) |
+| `value` | an integer's value |
+| `names` | the tokens between a block's word and its body: `a b in`, a clause's `1 ] =>` |
+| `children` | the nodes in the block (a `while`'s: its condition) |
+| `parts` | its other bodies, nodes too: an `if`'s `elif`, `if` and `else`, a `while`'s `do`, a `match`'s `clause`s |
+| `end` | the token that closes it |
+
+The `op` is `int`, `float`, `str`, `char`, `call`, `const`, `addr` (`&f`), `local` (a
+name of a `with`, `let` or `for`; with `set` for `a!`), `ret`, `break`, `continue`,
+`if`, `while`, `for`, `begin`, `with`, `let`, `match`, `list` (`[ 1 2 ]`), `quote`
+(a backtick quotation, its `children` plain `token`s), `macro` (a macro or immediate
+word; the tokens it reads are the nodes after it), or `block` (a word that opens a
+block, as `upto`, `defer`, `try`). Every token of the body is in exactly one node.
+
+`ct-def-replace [*, h | body] -> [*]` gives the word a new body: a string, a Syntax, or
+a tree, its lists and nodes changed as you like. In a tree a string, an integer, a
+token or a Syntax may stand for a node, or be a node's `token`. The word keeps its
+name, effect comment, priority and modifiers, and every call (inlined ones too) gets
+the new body. It works in `program.parsed` and `program.checked` handlers: once they
+have all run, the new bodies are read, the stack checks run again (what they said of
+the old bodies is taken back) and the event is published again with the next `round`,
+until no body is replaced. After 20 rounds of `program.checked` that is an error
+(`program-rounds-exceeded`), so a handler replaces a body only when it changes it. An
+error in a new body is reported at the token it came from, or for text at the word's
+name. A handler that runs later in the same round sees the new body.
+
+[tree.sl](../../stdlib/tree.sl) walks trees: `tree-lists` gives every list of nodes in
+one, `tree-nodes` every node, and `node-is?` tests a node.
+
+```l2
+import stdlib.sl
+import tree.sl
+
+#shift-it [* | h] -> [*]
+# `2 *` in the word written `1 shl`.
+word shift-it
+  let h in
+    h ct-def-tree dup nil? if drop ret end
+    dup tree-lists 0 let tree lists changed in
+      lists list-length for k in
+        lists k list-get let l in
+          l list-length 1 - 0 max for i in
+            l i list-get "value" map-get if 2 == else drop 0 end
+            if l i 1 + list-get "call" "*" node-is? else 0 end if
+              l i list-get "token" "1" map-set drop
+              l i 1 + list-get "token" "shl" map-set drop
+              1 changed!
+            end
+          end
+        end
+      end
+      changed if h tree ct-def-replace end
+    end
+  end
+end compile-only
+
+word on-checked
+  drop ct-program-defs let defs in
+    defs list-length for i in
+      defs i list-get dup ct-def-own? if shift-it else drop end
+    end
+  end
+end on-event "program.checked"
+
+word main 21 2 * puti cr 0 end
+```
+
+```output
+42
+```
+
+`ct-def-ops [* | h] -> [* | list]` gives the operations the compiler made of the body,
+macros expanded and blocks turned into branches and labels: maps `{op data line column
+file}` as `ct-definition-body` gives them, with the place each came from (nil for a word
+whose new body is not read yet). Those of a macro of another file are at its call. A
+`const` has one, its literal.
+
+## The model as JSON
+
+`--emit-model FILE` writes the program model as one JSON object, `{"defs": [...], "types":
+[...], "imports": [...]}`, once the checks are done (`--check --emit-model FILE`
+writes nothing else). A definition there is `{name kind file line own? in out
+effect made_by}`: `in` and `out` the cells it takes and leaves (null when they are
+not known), `effect` its effect comment, and `made_by` `{name file line column}`,
+the word, macro or struct in the source that made it, for one that is not written
+in a file.
+
+Handlers run in the order they were subscribed. An error in one ends the compile
+with exit status 1 and names the handler and its event; nothing is built, except in
+`program.built`, whose artifact stays. `ct-diagnostic-error`, `ct-diagnostic-warning`
+and `ct-diagnostic-note` report at the call. `--ct-time-limit` and
+`--ct-memory-limit` hold in every phase. A build with a `program.built` handler is
+not kept in the build cache, since a cached build would not run it. Code evaluated by
+libl2 or the REPL has no `program.*` events.
+
+## Lints
+
+`-W NAME` turns a lint on, `-W all` (and `--lint`) those l2s comes with, `-W no-NAME` one
+off again; `--Werror` makes their warnings errors. A lint is a plugin,
+`plugins/lint/NAME.sl`, looked for as `-p` looks for one and loaded only when it is
+asked for; a name that is none is `plugin-not-found`. These come with l2s:
+
+| Lint | Finds |
+|---|---|
+| `self-recursion` | a word that calls itself before any branch or return |
+| `unreachable` | code after a `ret`, or after a call that does not return |
+| `idiom` | code that does nothing (`dup drop`, `swap swap`, an empty `for`), conditions that never change |
+| `exit-code` | `exit` with a number the kernel cuts to 8 bits |
+| `main-effect` | a `main` documented to leave more than its exit code |
+| `unused` | words and structs of the program that nothing uses. A word that a macro, an enum or a variant made and named is left out, and one with the tag `used` |
+| `unused-import` | an import of which the file names nothing |
+| `syscall-names` | a system call by its number (`3 1 syscall`) that has a name in linux.sl (`syscall.write`) |
+| `stack-juggling` | three or more of `rot -rot swap over pick` in a row: `let` names the cells |
+| `else-if` | `else COND if ... end end`, which `elif` writes with one `end` (not where COND itself has an `if`) |
+
+`must-use`, `kinds` and `implicit-compile-only` are on by default and part of the compiler.
+
+A lint of your own is a file `plugins/lint/NAME.sl` in the working directory or an `-I`
+directory. Its `plugin-init` names a word that is given the program's own definitions once
+the code is made:
+
+```sl
+# plugins/lint/exit-zero.sl: l2s -W exit-zero app.sl
+import core.sl
+
+#run [* | defs] -> [*]
+word run
+  let defs in
+    defs list-length for i in
+      defs i list-get "%int exit" ct-def-find-ops let found in
+        found list-length for k in
+          found k list-get 0 list-get let op in
+            op "data" map-get drop 0 == if
+              "exit-zero" "`0 exit`: end main with 0" op ct-lint-warn
+            end
+          end
+        end
+      end
+    end
+  end
+end compile-only
+
+word plugin-init "exit-zero" "run" ct-lint-define end compile-only
+```
+
+| Word | Effect | What it does |
+|---|---|---|
+| `ct-lint-define` | `[*, name \| word] -> [*]` | the word (a string) `[* \| defs] -> [*]` runs when the lint is on |
+| `ct-lint-warn` | `[*, name, message \| place] -> [*]` | the warning `warning-NAME`. The place is a definition, a token, a node of `ct-def-tree`, an operation of `ct-def-ops`, what `ct-def-place` gives, or a map `{file line column length}` |
+| `ct-def-find-ops` | `[*, h \| pattern] -> [* \| list]` | the places in the word's operations where the pattern matches, each the list of its operations (with their `index`). A pattern is names separated by spaces, `a\|b` for either; `%int`, `%any`, `%end` and `%KIND` (`%ret`, `%label`, `%for_begin`, ...) stand for any operation of the kind, `%exit` for a `ret` or a call that does not return |
+| `ct-file-words` | `[* \| path] -> [* \| map]` | how many times each word is in the file, without comments and strings (`&f` is an `f`) |
+| `ct-source-token` | `[* \| place] -> [* \| str]` | the token in the source at the place |
+| `ct-def-made-by` | `[* \| h] -> [* \| map]` | what made a definition that is not written in a file: `{name file line column named?}`, the last whether its name is written in the program (a macro's argument); else nil |
+
+The warnings of all lints are told together, sorted by their places. The files a lint
+imports are shared with the program, as any plugin's: in a program without the stdlib the
+words of core.sl are there when a lint is on.
+
+## One loop instead of handlers
+
+`metaprogram.sl`'s `compiler-loop NAME` runs the compile-only word `NAME` beside the
+compile: `compiler-next-message [*] -> [*, map | 1] || [* | 0]` waits for the next
+`program.*` event and gives it, and 0 once no other follows. What the word does
+between two messages runs in the event's handler, so source is added after a
+`program.parsed`. Its locals and stack stay between the messages.
+
+```l2
+import stdlib.sl
+import metaprogram.sl
+
+word my-build
+  0 let own in
+    while compiler-next-message do
+      let e in
+        e event-name "program.parsed" string-equal? if
+          e "round" event-payload-get drop 1 == if "word answer 42 end" ct-program-add-source end
+        end
+        e event-name "program.checked" string-equal? if ct-program-defs list-length own! end
+      end
+    end
+    own 0 > if "the compile is over" puts end
+  end
+end compile-only
+
+compiler-loop my-build
+
+word main answer puti cr 0 end
+```
+
+Several loops run in the order they were started. A compile that fails does not go
+on in them.
+
+## Plugins
+
+`-p NAME[=ARG]` (`--plugin`, repeatable) loads a file of compile-time code before the
+program, whose source stays as it is. A NAME with a `/` or ending in `.sl` is a path;
+another is `plugins/NAME.sl`, looked for as an import is (in the working directory,
+`stdlib/`, the `-I` directories and the compiler's own stdlib). The file is read as
+`import PATH as NAME`, so its words are `NAME.w` and take none of the program's names
+(those of the files it imports are shared, as any import's). Then its `plugin-init
+[*] -> [*]` runs, if it has one: it subscribes to events, defines modifiers.
+`ct-plugin-arg [*] -> [* | arg]` gives it ARG, or nil.
+
+```sl
+# rules.sl: l2s -p ./rules.sl program.sl
+import stdlib.sl
+
+#check-all [* | event] -> [*]
+word check-all
+  drop ct-program-defs
+  let defs in
+    defs list-length for
+      defs r@ 1 - list-get
+      let h in
+        h ct-def-own? if
+          h ct-def-name string-length 40 > if h ct-def-name " is a long name" string-append ct-diagnostic-warning end
+        end
+      end
+    end
+  end
+end compile-only
+
+word plugin-init "program.checked" "check-all" nil ct-event-subscribe drop end compile-only
+```
+
+A handler named in a string (`ct-event-subscribe`, `ct-modifier-define`,
+`ct-modifier-later`) is first looked for among the words of the file whose code names
+it, so a file works the same as a plugin, imported, or imported `as` a name. A plugin
+that is not found is `plugin-not-found`; `-p` in a `flags` line is `plugin-invalid`
+(plugins are loaded before the files are read). `--repl` loads plugins too.
+
+These come with the stdlib:
+
+- `profile` and `coverage` are what `--profile` and `--coverage` load (see "What a
+  plugin adds to the program's code").
+- `test` runs the program's tests, whatever its `main`: those of `test.sl`'s forms, and
+  every word with `test` after its end (on that line), which another build leaves a
+  word nothing calls. `l2s -p test app.sl --run -- --format tap` (or `json`, `junit`).
+
+  ```sl
+  import test.sl
+  word adds 2 2 + 4 assert= end test
+  ```
+- `registry` makes a table of commands from the words themselves. A program that needs
+  the table imports it (`import plugins/registry.sl`), and then builds without `-p`.
+  `command "NAME" ["DOC"]` follows a definition (more than once for more names); the
+  program calls `command-find [*, name | len] -> [*, fn | found]`, and
+  `command-count`, `command-name`, `command-help` and `command-fn` (by index, in the
+  order of the source) for a list.
+
+```l2
+import stdlib.sl
+import plugins/registry.sl
+
+word greet "hello" puts end command "greet" "say hello"
+word leave "bye" puts end command "leave" "say goodbye" command "quit" "the same"
+
+word main
+  "leave" command-find if call else drop end
+  command-count for
+    command-count r@ - dup command-name write_buf ": " write_buf command-help puts
+  end
+  0
+end
+```
+
+```output
+bye
+greet: say hello
+leave: say goodbye
+quit: the same
+```
+
+## What a plugin adds to the program's code
+
+`ct-program-at-start [* | name]` names a word (`[*] -> [*]`, with code of its own) the
+program calls at its start, before `main`, with the stacks set and the checks installed;
+several are called in the order given. A program with a `_start` of its own calls none.
+`ct-program-frame-table [*]` gives the program the tables a stack walk needs, for `:asm`
+code to read:
+
+- `__l2_frames`: a count, then for each place of the code where the frame changes its
+  address and how many bytes the return address is above `rsp` from there on (-1: not
+  known; -2: the program's start, which nothing called);
+- `__l2_text_end`: the end of the program's code;
+- `__l2_prof_lines`: a count, then for each line's code its address and the line's key
+  (see `--profile-use`); the count is 0 but at `-O3`, when a plugin's `plugin-init` asks.
+
+Both can be called up to `program.checked`, for a program only (`--artifact exe`).
+`--profile` is `stdlib/plugins/profile.sl`, which has these two calls and an `:asm` word
+that starts a timer whose signal handler walks the frames; a profiler of another event
+is written the same way.
+
+`ct-program-point-code [*, code | size]` writes assembly at each source line of the
+program's words. The compiler places these points as it writes the optimized code, so
+the program is optimized as without them. In CODE, one instruction a line, `%` is the
+point's number, from 0. SIZE is the bytes of room each point has at the label
+`__l2_points` (page-aligned, `__l2_points_size` bytes in all, zero at the start). The
+code must leave every register, the flags and the stacks as they were, and define no
+label. It is called in a plugin's `plugin-init`, by one plugin of a build. In a
+`program.emitted` or `program.built` handler `ct-program-points [*] -> [* | text]`
+gives the points of the words the program reaches, by number: a line
+`PATH<tab>LINE<tab>WORD` each. `--coverage` is `stdlib/plugins/coverage.sl`: its point
+sets a byte, its start maps `l2cov.out` over the room, and a handler writes the
+`.covmap`. This one counts how often each line runs:
+
+```sl
+# lines.sl: l2s -p ./lines.sl program.sl -o program; the counts are in lines.out,
+# 8 bytes each, in the order of program.lines
+#start [*] -> [*]
+:asm start [*] -> [*] {
+  lea rdi, [rel .path]
+  mov esi, 578                      ; O_RDWR | O_CREAT | O_TRUNC
+  mov edx, 420
+  mov eax, 2
+  syscall
+  mov r8, rax
+  mov rdi, rax
+  mov esi, __l2_points_size
+  mov eax, 77                       ; ftruncate
+  syscall
+  lea rdi, [rel __l2_points]
+  mov esi, __l2_points_size
+  mov edx, 3
+  mov r10d, 17                      ; MAP_SHARED | MAP_FIXED
+  xor r9d, r9d
+  mov eax, 9
+  syscall
+  ret
+.path: db "lines.out", 0
+}
+;
+word names
+  event-payload "artifact" map-get if
+    ".lines" string-append ct-program-points ct-file-write drop
+  else drop end
+end compile-only
+word plugin-init
+  "pushfq\ninc qword [rel __l2_points + % * 8]\npopfq" 8 ct-program-point-code
+  "start" ct-program-at-start
+  "program.emitted" "names" nil ct-event-subscribe drop
+end compile-only
+```
+
+```sl
+# clock.sl: l2s -p ./clock.sl program.sl
+import stdlib.sl
+import time.sl
+word started "the program starts" eputs end
+word plugin-init "started" ct-program-at-start end compile-only
+```
+
+## A metaprogram: the command line itself
+
+`l2s --metaprogram FILE ARGS...` compiles the program FILE into the user's cache (as
+`--build` does with a build script) and runs it in place of the compiler, where the
+compiler was started, with all the other arguments (those after `--` too) and `L2S`
+set to the compiler. Its status is the command's. It decides what is compiled, with
+the words of [stdlib/build.sl](../../stdlib/build.sl); the compiles it runs with `$L2S`
+are plain ones. A FILE with a `/` or ending in `.sl` is a path; another is
+`meta/FILE.sl`, looked for as a plugin is.
+
+`default` (stdlib/meta/default.sl) compiles what its arguments say: `l2s --metaprogram
+default app.sl -O2` does what `l2s app.sl -O2` does, and no other command line goes
+through it. It is what a metaprogram starts from:
+
+```
+# tools/strict.sl: l2s --metaprogram tools/strict.sl app.sl -o app
+import stdlib.sl
+import meta/default.sl as default
+
+word main
+    default.default-args
+    "-W" strlist_push "all" strlist_push "--Werror" strlist_push
+    default.default-main
+end
+```
+
+(Options added at the end go to the program when the arguments have a `--`.)
+`compilation-exec` runs a compilation on the program's own terminal, as
+`default-main` does; `compilation-run` keeps what the compiler reports as records.
+`compilation-metaprogram` gives a build script's compilation the option.
+
+A build script, a plugin and a metaprogram have the trust of any program you run.
+
+## l2s built with `L2S_FULL_EVAL`
+
+`selfhost/l2s selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o l2s-full` (build.sh
+never does it) builds an l2s whose compile-time
+code calls any of l2s's own words as `l2s.NAME` and compiles text into the
+program with `l2s-eval`; see [Eval](compile_time_api.md#eval). It carries
+its word table, so it is about 1.5 MB larger; it compiles as fast and writes
+the same programs.  The l2s built without the define has none of it.
+Compile-time code then does anything l2s can do: build it only for sources
+you trust.

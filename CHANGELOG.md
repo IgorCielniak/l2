@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- The documentation has a map, docs/README.md. The language reference is a folder of chapters, docs/reference/, each to be read alone; the compile-time reference is its chapter compile_time_api.md; the Q&A and the philosophy are docs/faq.md and docs/philosophy.md. `./build.sh install` installs all of docs/, `l2 docs` reads the chapters, and test_docs_links checks every link.
 - printf's `%v` prints a value by its kind, known to the compiler where the format is a literal: numbers, addresses and strings, a type with `derive show` as that writes it, an enum's or a bit set's value by its name. All of fmt.sl's words take it, in evals and the REPL too. The new modifier `takes-format` gives it to a word of one's own.
 - Fixed: in the REPL a `match` in a word of the program, or in the input's code, read the input's tokens and not the value on the stack, so `printf` and others failed there.
 - `l2s --live`: a development build whose words can be given new definitions while it runs, by its own user only (a socket of mode 0600 in `XDG_RUNTIME_DIR`; the kernel says who connected). `l2 live PID FILE` sends a file, `:attach PID` in the REPL what is typed, `:patch` in lev the definition at the cursor, with the errors in place. Another stack effect or struct layout is refused. A build without `--live` is byte for byte what it was. New stdlib/live.sl and live_client.sl.

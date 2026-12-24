@@ -26,7 +26,7 @@ test "build.sh install and uninstall"
     "prefix" scratch-path
     let p pn in
         "install" p pn build ok
-        "bin/l2 bin/l2s share/l2/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2s.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2lsp share/l2/tools/l2docs share/l2/tools/lev share/l2/tools/l2db share/l2/docs/reference.md share/l2/docs/compile_time_reference.txt share/l2/docs/faq.txt share/l2/docs/philosophy.txt share/l2/LICENSE share/l2/editors/vim/plugin/l2.vim"
+        "bin/l2 bin/l2s share/l2/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2s.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2lsp share/l2/tools/l2docs share/l2/tools/lev share/l2/tools/l2db share/l2/docs/README.md share/l2/docs/reference/README.md share/l2/docs/reference/compile_time_api.md share/l2/docs/faq.md share/l2/docs/philosophy.md share/l2/docs/tutorials/getting_started.md share/l2/LICENSE share/l2/editors/vim/plugin/l2.vim"
         split_ws
         let files in
             files strlist_len upto
@@ -82,7 +82,7 @@ for f in ev lb; do $P/bin/l2s $f.sl --no-cache -o $f >/dev/null && ./$f; done" s
             code 0 assert= out "str_cat " assert-contains out p pn "share/l2/stdlib/str.sl:" path_join assert-contains
             p pn "bin/l2" path_join cmd_new "docs" cmd_arg "--tab" cmd_arg "ct" cmd_arg "compile-time" cmd_arg
             w wn cmd_cwd run
-            code 0 assert= out "share/l2/docs/compile_time_reference.txt:" assert-contains
+            code 0 assert= out "share/l2/docs/reference/compile_time_api.md:" assert-contains
         end
         # (the installed editors' files)
         p pn "bin/l2" path_join cmd_new "editor" cmd_arg "vim" cmd_arg "HOME" "home" scratch-path cmd_env run

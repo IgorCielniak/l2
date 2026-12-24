@@ -1,0 +1,1380 @@
+# The compile-time API
+
+The words compile-time code can call: to look at the program being compiled, to
+read and change its tokens, and to add definitions to it. (Part of the
+[language reference](README.md).)
+
+- [Compile-time hooks](#compile-time-hooks)
+- [Compiler events](#compiler-events)
+- [List operations](#list-operations)
+- [Map operations](#map-operations)
+- [nil](#nil)
+- [String operations](#string-operations)
+- [Token stream manipulation](#token-stream-manipulation)
+  - [Rewrites](#rewrites)
+  - [Deterministic random numbers](#deterministic-random-numbers)
+  - [Control frames, operations, and labels](#control-frames-operations-and-labels)
+- [Parser stream](#parser-stream)
+- [Tokenizer and source cursor](#tokenizer-and-source-cursor)
+- [Imports and custom frontends](#imports-and-custom-frontends)
+- [Quotations and syntax](#quotations-and-syntax)
+- [Assembly output control](#assembly-output-control)
+- [Loop index](#loop-index)
+- [Assertions and errors](#assertions-and-errors)
+- [Diagnostics](#diagnostics)
+- [Definitions](#definitions)
+- [User-defined modifiers](#user-defined-modifiers)
+- [Eval](#eval)
+- [Macros](#macros)
+- [Language packs](#language-packs)
+- [Other words](#other-words)
+
+Compile-time code is code that runs while the program is compiled: a word run with
+`compile-time NAME`, an immediate word, a macro's body, an event's handler, a
+modifier. l2s compiles it to native code and calls it. Unless an entry says
+otherwise, the words here are compile-only: they exist only in compile-time code.
+
+Compile-time code has a stack of values of its own, not of plain cells: a value is
+an integer, a string, a list, a map, a token, a piece of quoted source (a Syntax), a
+handle or nil. A string is one value here, not two cells.
+
+Stack effects are written as elsewhere in the reference: `[*, a | b] -> [* | c]`
+takes `a` and `b` (`b` on top) and leaves `c`; `||` separates alternative effects.
+Entries one after the other share the text below them.
+
+If you are new to it, begin with [Quotations and macros](macros.md) and the tutorials
+on [macros](../tutorials/macros.md) and on a [compile-time
+DSL](../tutorials/ct_dsl.md); then read [Compile-time hooks](#compile-time-hooks),
+[Parser stream](#parser-stream) and [Quotations and syntax](#quotations-and-syntax)
+here.
+
+## Compile-time hooks
+
+- `compile-time` (immediate)\
+  Runs the word that follows it, which is defined already, now. Inside
+  another definition it also adds a call to that word to the body; the
+  word's flags say whether that body is emitted for run time.
+  At the top level it only runs the word.
+
+  ```
+  word double-ct dup + end
+  compile-time double-ct
+  ```
+- `immediate` (immediate)\
+  Mark the preceding word as immediate: it runs at parse
+  time whenever the compiler encounters it. Immediate words
+  can read the tokens that follow and put tokens in their place.
+- `compile-only` (immediate)\
+  Mark the preceding word as compile-only. It can only be
+  called during compilation, its asm is not emitted.
+- `runtime` (immediate)\
+  `runtime-only` (immediate)\
+  Mark the preceding word as runtime-only. The word may
+  be emitted and called at runtime, but any compile-time
+  attempt to execute it is rejected.
+- `inline` (immediate)\
+  Mark a word for inline expansion: its body
+  is expanded at each call site instead of emitting a call.
+- `preserve` (immediate)\
+  Use immediately after inline to also emit the original
+  standalone definition. Calls are still expanded inline.
+- `CT` `[*] -> [* | flag]` (runtime + compile-time)\
+  Pushes 1 when running in compile-time execution and 0 in
+  emitted runtime code, so words can branch on execution
+  mode explicitly.
+
+  ```
+  CT puti cr   # prints 1 at compile time and 0 at runtime
+  ```
+- `ct-parser-set-token-hook` `[* | name] -> [*]` (compile-only)\
+  Install the global token hook: bind the name's selected word
+  (not a macro, not a built-in-only name). Each Token the
+  parser reads is passed to the hook as `token -- handled?`;
+  nonzero consumes the Token. Language packs add more hooks
+  with `ct-lang-add-token-hook` ([Language packs](#language-packs)).
+- `ct-parser-clear-token-hook` `[*] -> [*]` (compile-only)\
+  Remove the global token hook (pack hooks stay).
+
+## Compiler events
+
+Every event is a map `{event, timestamp_ns, payload}`: a non-empty
+name, an integer publication time (Unix nanoseconds; not an
+ordering key), and a payload map. The payload is copied when the
+event is published, so later changes to the producer's maps do not
+affect what handlers see. Dispatch is synchronous: an event
+published inside a handler is fully dispatched before the outer
+event reaches its next handler.
+
+`on-event <pattern>` subscribes the preceding word as a handler.
+Patterns are case-sensitive globs such as `word.compile.*`,
+`import.*`, or `*`. A handler has stack effect `event --`: it gets
+its own copy of the event on an otherwise empty stack and must
+consume it. A failing handler, or one that leaves values, stops
+compilation with `event-handler-failed`.
+
+```
+word inspect_word_compile_event
+  event-payload "name" map-get static-assert drop
+end on-event word.compile.begin
+```
+
+`emit-event <name>` publishes an event whose payload holds the
+directive's SourceOrigin at key `source-origin`.
+
+- `ct-event-subscribe` `[*, pattern, handler | owner] -> [* | handle]`\
+  Subscribe a handler word (by name) to a pattern. owner is nil (a
+  global subscription) or a DefinitionHandle: such a subscription runs
+  only while that candidate is live and eligible and is removed with
+  it. Each dispatch uses the subscriptions and handler words as they
+  were when it started. A failing handler raises a recoverable error
+  (its own Diagnostic, or `event-handler-failed`); the failing
+  subscription is left out of that error's dispatch, and if a handler
+  resumes it the original dispatch continues.
+  While a handler runs, its own word calls' `ct.execute.*` events are
+  not delivered to that subscription (other subscribers get them).
+- `ct-event-unsubscribe` `[* | handle] -> [* | removed]`\
+  Remove a subscription; 0 if it was already removed.
+- `ct-event-current` `[*] -> [* | event]`\
+  The event the running handler was given (the innermost one's), nil
+  outside a handler.
+- `ct-plugin-arg` `[*] -> [* | arg]`\
+  The ARG of the plugin (`-p NAME=ARG`) whose plugin-init runs, a
+  string; nil when it was given none, and at any other time.
+- `ct-event-emit` `[*, name | payload] -> [* | 1]`\
+  Publish an event; payload is a map or nil (an empty map).
+- `event-new` `[* | name] -> [* | event]`\
+  A draft event with an empty payload and no timestamp.
+- `event-payload-set` `[*, event, key | value] -> [* | event]`\
+  `event-payload-get` `[*, event | key] -> [*, value | found]`\
+  Write or read one payload entry; a missing key pushes nil 0.
+- `ct-event-emit-object` `[* | event] -> [* | 1]`\
+  Publish a draft or received event with a fresh timestamp. Only the
+  keys event, `timestamp_ns`, and payload are allowed. A draft can be
+  published again; each publication is a separate copy.
+- `event-name` `[* | event] -> [* | name]`\
+  `event-timestamp` `[* | event] -> [*, timestamp | found]`\
+  `event-payload` `[* | event] -> [* | payload]`\
+  Read the event fields; a draft has no timestamp (nil 0).
+- `ct-event-enabled?` `[*] -> [* | flag]`\
+  `ct-event-set-enabled` `[* | flag] -> [* | previous]`\
+  Turn event publication off or on for later events. While events
+  are off, emitting or subscribing is an error. `--no-events`
+  disables events (and error recovery) for the whole compilation.
+- `ct-event-stream-enabled?` `[*] -> [* | flag]`\
+  `ct-event-stream-set-enabled` `[* | flag] -> [* | previous]`\
+  Pause or resume writes to the `--events-stream PATH` JSON Lines
+  file (compiler values become objects tagged with a `kind` field).
+  Enabling without a configured stream is an error. A value that
+  cannot be written raises a recoverable `event-stream-output-failed`;
+  JSONL output is skipped while that error is dispatched, and if a
+  handler resumes it publication continues. `--no-events-json` turns
+  off the JSONL file only.
+- `ct-program-add-source` `[* | text] -> [*]`\
+  Add source to the program, in a handler of `program.parsed` only: a
+  string, read as the file `<added by HANDLER>` at the input's end, or
+  a Syntax, read as what emit gives. `program.parsed` is published again
+  after each round that added source (100 at most). The events
+  `program.parsed`, `program.checked`, `program.emitted` and `program.built`
+  are in [Programs that watch their own compilation](compilation.md).
+- `ct-program-at-start` `[* | name] -> [*]`\
+  The word NAME (`[*] -> [*]`) is called at the program's start, before
+  main, after those given before it. Up to `program.checked`, for a
+  program only (`--artifact` exe).
+- `ct-program-frame-table` `[*] -> [*]`\
+  The program has the tables `__l2_frames`, `__l2_prof_lines` and the label
+  `__l2_text_end`, for code that walks the stack. See [What a plugin adds to
+  the program's code](compilation.md#what-a-plugin-adds-to-the-programs-code).
+- `ct-program-point-code` `[*, code | size] -> [*]`\
+  CODE, assembly in which `%` is the point's number, is written at each
+  source line of the program's words, with SIZE bytes of room a point
+  at `__l2_points`. In a plugin's plugin-init, once a build.
+- `ct-program-points` `[*] -> [* | text]`\
+  The points of the words the program reaches, by number, a line
+  `PATH<tab>LINE<tab>WORD` each. In a handler of `program.emitted` or
+  `program.built`.
+- `ct-file-write` `[*, path | text] -> [* | errno]`\
+  Makes the file (or replaces it) with the text: 0, or the negative
+  errno.
+- `ct-program-defs` `[*] -> [* | list]`\
+  `ct-program-types` `[*] -> [* | list]`\
+  `ct-program-imports` `[*] -> [* | list]`\
+  `ct-program-files` `[*] -> [* | list]`\
+  `ct-def-callees` `[* | handle] -> [* | list]`\
+  `ct-def-callers` `[* | handle] -> [* | list]`\
+  `ct-def-reached?` `[* | handle] -> [* | flag]`\
+  `ct-def-own?` `[* | handle] -> [* | flag]`\
+  The program as a handler of a `program.*` event finds it: its
+  definitions (handles), types (maps `{name form size align file line
+  fields}`), imports (`{path resolved file line column own?}`) and files
+  (paths);
+  the definitions one calls and those that call it, whether the program
+  gets to it, and whether it is in one of the program's own files. An
+  error while the program is still being read (but `ct-program-types`:
+  the types read so far). See [The program
+  model](compilation.md#the-program-model); `--emit-model FILE` writes it as JSON.
+- `ct-type-last` `[*] -> [* | name]`\
+  The name of the struct, enum, bits type, variant or kind read last
+  in the file being read, nil when there is none.
+- `ct-program-events?` `[*] -> [* | flag]`\
+  Whether the `program.*` events come: 0 in an eval and in the REPL.
+- `ct-def-tree` `[* | handle] -> [* | tree]`\
+  `ct-def-replace` `[*, handle | body] -> [*]`\
+  `ct-def-ops` `[* | handle] -> [* | list]`\
+  A word's body as a tree (a list of nodes, maps `{op token line column
+  name def value names children parts end}`; nil when it has none), a
+  new body for it (a string, a Syntax or such a tree), read once the
+  handlers of the `program.parsed` or `program.checked` round have run,
+  and the operations it was compiled from (`{op data line column file}`).
+  See [Bodies as trees, and new
+  bodies](compilation.md#bodies-as-trees-and-new-bodies); `stdlib/tree.sl` walks trees.
+- `ct-lint-define` `[*, name | word] -> [*]`\
+  `ct-lint-warn` `[*, name, message | place] -> [*]`\
+  `ct-def-find-ops` `[*, handle | pattern] -> [* | list]`\
+  `ct-file-words` `[* | path] -> [* | map]`\
+  `ct-source-token` `[* | place] -> [* | str]`\
+  `ct-def-made-by` `[* | handle] -> [* | map]`\
+  What the lints (`-W NAME`: `plugins/lint/NAME.sl`) are written with: the
+  word (a string) given the program's own definitions when the lint is
+  on, a warning at a place (a definition, token, node, operation or
+  map with file, line and column), the operations matching a pattern
+  (`"%int exit"`), how often each word is in a file, the token at a
+  place, and what made a definition not written in a file (else nil).
+  See [Lints](compilation.md#lints).
+
+Every compiler error is published twice with the same payload:
+first as `compiler.error.<category>` (for example
+`compiler.error.parser_error`), then as `compiler.error`. The payload
+holds the Diagnostic (key diagnostic) and recoverable. Errors met
+while parsing a token or emitting code are recoverable: their
+payload also has `recovery`, `{attempt, limit}`, and `restore-point-id`. A
+handler repairs the problem and calls `ct-recovery-resume` to retry
+the failed operation; without that the error stands.
+
+A retry that fails again continues the same chain (attempt 2, 3,
+...). Each chain keeps the retry limit it started with (default 8).
+When the last allowed attempt fails, the error is published once
+more with recoverable 0 and terminal 1 and cannot be resumed.
+`compile.recovery.start` is published before the first retry and
+`compile.recovery.end` (outcome success or error) when the chain
+ends. Every attempt stays in `ct-diagnostic-list`; compilation stops
+after 20 unresolved errors, and recovered attempts do not count.
+
+- `ct-recovery-list-restore-points` `[*] -> [* | points]`\
+  The current restore points as maps with id, stage, pos, lexeme,
+  line, and column. Works outside handlers too.
+- `ct-recovery-get-restore-point` `[* | id] -> [* | point]`\
+  One restore point; an unknown id raises `recovery-restore-point-invalid`.
+- `ct-recovery-jump` `[* | id] -> [*]`\
+  Choose where the retry starts (a point of the same stage). The
+  last valid jump wins; an invalid one changes nothing.
+- `ct-recovery-resume` `[*] -> [* | 1]`\
+  Ask to retry the error being dispatched. Outside a recoverable
+  dispatch, jump and resume raise `recovery-operation-unavailable`.
+
+To supply missing definitions, a handler calls
+`ct-definition-register-source` (see [Definitions](#definitions)) before resuming.
+
+- `ct-recovery-get-retry-limit` `[*] -> [* | limit]`\
+  `ct-recovery-set-retry-limit` `[* | limit] -> [* | previous]`\
+  Read or set the retry limit (any positive integer) for chains
+  that start later.
+
+Example repair handler:
+
+```
+word repair_missing
+  event-payload dup "recoverable" map-get drop if
+    "word missing_word 42 end" ct-definition-register-source drop
+    ct-recovery-resume drop
+  end drop
+end on-event compiler.error
+```
+
+Restore points save parser position/location, not arbitrary CT state.
+Side effects are not rolled back, so handlers should be idempotent.
+Errors outside parsing and emission (tokenizing, imports, the
+assembler and linker) are published but are not recoverable.
+
+## List operations
+
+Lists are dynamic arrays of compile-time code. They hold
+integers, strings, tokens, other lists, maps, or nil.
+
+Conventions for all list, map, and string words: reads consume
+their subject; mutations return the subject first, then any
+results. A negative index counts from the end; indexes
+must be integers, not booleans. Wrong types, invalid indexes, and
+unsupported map keys are CT errors raised before any mutation.
+
+- `list-new` `[*] -> [* | list]`\
+  Create a new empty list.
+- `list-clone` `[* | list] -> [* | copy]`\
+  Shallow copy: nested lists and maps are shared.
+- `list-deep-clone` `[* | list] -> [* | copy]`\
+  Recursive copy of nested lists and maps. Shared references and
+  cycles inside the copied graph are preserved; immutable
+  compiler-provided maps become ordinary mutable maps.
+- `list-append` `[*, list | value] -> [* | list]`\
+  Append value to the end of list (mutates in place).
+- `list-push-front` `[*, list | value] -> [* | list]`\
+  Insert value at the beginning of list.
+- `list-pop` `[* | list] -> [*, list, value | found]`\
+  Remove the last element. On an empty list pushes the unchanged
+  list, nil, and 0.
+- `list-pop-front` `[* | list] -> [*, list, value | found]`\
+  Remove the first element. On an empty list pushes the unchanged
+  list, nil, and 0.
+- `list-peek-front` `[* | list] -> [* | value]`\
+  Push the first element without removing it. Errors on an empty
+  list.
+- `list-last` `[* | list] -> [* | value]`\
+  Push the last element without removing it. Errors on an empty
+  list.
+- `list-get` `[*, list | index] -> [* | value]`\
+  Get the element at index. Errors outside the valid range.
+- `list-set` `[*, list, index | value] -> [* | list]`\
+  Replace the element at index. Errors outside the valid range.
+- `list-insert` `[*, list, index | value] -> [* | list]`\
+  Insert value at index. Valid indexes are -length..length
+  inclusive; length appends.
+- `list-remove` `[*, list | index] -> [*, list | value]`\
+  Remove and push the element at index.
+- `list-reverse` `[* | list] -> [* | list]`\
+  Reverse the list in place.
+- `list-clear` `[* | list] -> [* | list]`\
+  Remove all elements from the list.
+- `list-extend` `[*, target | source] -> [* | target]`\
+  Append the elements of source to target. Extending a list with
+  itself appends one snapshot of its elements.
+- `list-length` `[* | list] -> [* | n]`\
+  Push the number of elements.
+- `list-empty?` `[* | list] -> [* | flag]`\
+  Push 1 if the list is empty, 0 otherwise.
+- `list-slice` `[*, list, start | end] -> [* | sublist]`\
+  Push a new list of the elements from start up to, not including, end;
+  negative bounds count from the end, and bounds past an end mean the end.
+- `list-find` `[*, list | value] -> [*, index | found]`\
+  First structurally equal element: (index, 1) or (-1, 0).
+- `list-contains?` `[*, list | value] -> [* | flag]`\
+  Push 1 if a structurally equal element exists, else 0.
+  Equality compares lists and maps recursively (cycle-safe, map
+  order ignored), tokens by lexeme, and numbers by value
+  (true equals 1); other compiler objects compare by identity.
+
+## Map operations
+
+Maps are insertion-ordered. Keys are strings, integers, booleans,
+or nil; true and 1 (false and 0) address the same entry. Updating
+an existing key keeps its stored key and position.
+
+- `map-new` `[*] -> [* | map]`\
+  Create a new empty map.
+- `map-set` `[*, map, key | value] -> [* | map]`\
+  Set key to value in the map (mutates in place).
+- `map-get` `[*, map | key] -> [*, value | found]`\
+  Look up key: (value, 1) when present, (nil, 0) when absent.
+  A present key whose value is nil gives (nil, 1).
+- `map-has?` `[*, map | key] -> [* | flag]`\
+  Push 1 if the key exists in the map, 0 otherwise.
+- `map-delete` `[*, map | key] -> [*, map | found]`\
+  Delete key if present. Pushes the map, then 1 if deleted, else 0.
+- `map-clear` `[* | map] -> [* | map]`\
+  Remove all entries from the map.
+- `map-length` `[* | map] -> [* | n]`\
+  Push number of entries in map.
+- `map-empty?` `[* | map] -> [* | flag]`\
+  Push 1 if map has no entries, 0 otherwise.
+- `map-keys` `[* | map] -> [* | list]`\
+  Push a list of map keys in insertion order.
+- `map-values` `[* | map] -> [* | list]`\
+  Push a list of map values in insertion order.
+- `map-clone` `[* | map] -> [* | copy]`\
+  Shallow copy into a new ordinary mutable map.
+- `map-merge` `[*, target | source] -> [* | target]`\
+  Copy source entries into target; source values win. Existing
+  keys keep their position, new keys append in source order. All
+  source keys are validated first; merging a map with itself is a
+  no-op.
+
+## nil
+
+- `nil` `[*] -> [* | nil]`\
+  Push the nil sentinel value.
+- `nil?` `[* | value] -> [* | flag]`\
+  Push 1 if the value is nil, 0 otherwise.
+
+## String operations
+
+Strings are immutable sequences of Unicode code points. String
+inputs are strict: integers and tokens are not converted. Character
+classes are fixed by L2, not by the host: whitespace is the 25
+Unicode `White_Space` code points, and case mapping is ASCII-only.
+
+- `string-equal?` `[*, a | b] -> [* | flag]`\
+  Push 1 if a and b are the same code-point sequence (no
+  normalization or case folding), 0 otherwise.
+- `string-length` `[* | str] -> [* | n]`\
+  Push the number of code points (not UTF-8 bytes).
+- `string-utf8-length` `[* | str] -> [* | n]`\
+  Push the number of UTF-8 bytes.
+- `string-append` `[*, left | right] -> [* | result]`\
+  Concatenate two strings.
+- `try-string>int` `[* | str] -> [*, value | found]`\
+  Parse a signed integer: surrounding whitespace allowed, ASCII
+  digits, optional 0x/0b/0o prefix (case-insensitive) after an
+  optional sign, underscores only between digits. Pushes
+  (value, 1) on success or (0, 0) on failure.
+- `int>string` `[* | n] -> [* | str]`\
+  Decimal string of an integer; booleans give "0"/"1". Floats and
+  other types are errors.
+- `identifier?` `[* | value] -> [* | flag]`\
+  Push 1 for a string or token whose text is an L2 identifier: the
+  first code point is an ASCII letter, `_`, or any code point at or
+  above U+0080, and later ones may also be ASCII digits. Other
+  values give 0.
+- `string-contains?` `[*, haystack | needle] -> [* | flag]`\
+  Push 1 if needle occurs inside haystack, else 0. An empty needle
+  matches.
+- `string-starts-with?` `[*, text | prefix] -> [* | flag]`\
+  Push 1 if text starts with prefix, else 0.
+- `string-ends-with?` `[*, text | suffix] -> [* | flag]`\
+  Push 1 if text ends with suffix, else 0.
+- `string-split` `[*, text | sep] -> [* | list]`\
+  Split text by a non-empty separator, keeping empty fields.
+- `string-join` `[*, list | sep] -> [* | str]`\
+  Join a list of strings with sep. Non-string elements are errors
+  (convert integers with `int>string`).
+- `string-strip` `[* | text] -> [* | stripped]`\
+  Trim leading and trailing whitespace.
+- `string-replace` `[*, text, old | new] -> [* | replaced]`\
+  Replace every non-overlapping occurrence of a non-empty old
+  substring, left to right. new may be empty.
+- `string-upper` `[* | text] -> [* | upper]`\
+  Map a-z to A-Z; other code points are unchanged.
+- `string-lower` `[* | text] -> [* | lower]`\
+  Map A-Z to a-z; other code points are unchanged.
+
+## Token stream manipulation
+
+These words build and inspect Token values and configure how the
+parser's token stream is produced. The live parser cursor itself
+is covered in [Parser stream](#parser-stream).
+
+Tokens are immutable values. Each has a primary SourceOrigin (the
+span in its original file) and an expansion chain of ExpansionFrames
+recording the transformations that produced it, outermost first.
+Rewrites, token hooks, and macro expansions append a frame; new tokens
+are built from an explicit origin or an existing token, never from a
+bare lexeme.
+
+- `token-lexeme` `[* | token] -> [* | str]`\
+  Push the token's lexeme. Non-token values are errors.
+- `token-from-origin` `[*, lexeme | origin] -> [* | token]`\
+  New token with a non-empty lexeme, anchored at a SourceOrigin, with
+  an empty expansion chain.
+- `ct-definition-set-effect` `[*, name, inputs | outputs] -> [* | ok]`\
+  `ct-definition-set-rstack-effect` `[*, name, inputs | outputs] -> [* | ok]`\
+  `ct-definition-effect` `[* | name] -> [*, inputs, outputs | found]`\
+  Declare / read a word's stack effect in cells (nil: unknown).
+  A declared effect is checked by the stack checker (calls and the
+  body's final depth); effect comments count items, not cells, and
+  are not used for that. `stack-effect NAME IN OUT` (core.sl)
+  declares one in source; fn declares its functions'.
+  `ct-definition-set-rstack-effect` declares the return stack's, as an
+  `R:` comment does (`rstack-effect NAME IN OUT` in source), for
+  `--check-rstack`.
+- `token-slice` `[*, token, start | end] -> [* | token]`\
+  The code points `[start, end)` of the lexeme as a new token. A token
+  read from source gets the exact sub-span as its origin; otherwise
+  the origin is kept. The expansion chain is kept.
+- `lexeme` `[* | token-or-string] -> [* | string]`\
+  A token's lexeme, or the string itself.
+- `token?` `[* | value] -> [* | flag]`\
+  1 when the value is a token.
+- `token-with-lexeme` `[*, token | lexeme] -> [* | token]`\
+  New token with a non-empty lexeme that keeps the template token's
+  origin and expansion chain. The template is not changed.
+- `token-origin` `[* | token] -> [* | origin]`\
+  Push the token's SourceOrigin.
+- `token-expansion-chain` `[* | token] -> [* | frames]`\
+  Push the token's ExpansionFrames as a list, outermost first.
+- `token-line` `[* | token] -> [* | line]`\
+  1-based line of the token's origin in its file.
+- `token-column` `[* | token] -> [* | column]`\
+  1-based column (in code points, tabs count as one) of the token's
+  origin.
+
+A SourceOrigin is an immutable span: canonical path, 0-based
+half-open code-point offsets into the original file, and 1-based
+start/end line and column (the end is one past the last character).
+LF, CRLF, and lone CR each end one line.
+
+- `source-origin-path` `[* | origin] -> [* | path]`\
+  `source-origin-start` `[* | origin] -> [* | offset]`\
+  `source-origin-end` `[* | origin] -> [* | offset]`\
+  `source-origin-start-line` `[* | origin] -> [* | line]`\
+  `source-origin-start-column` `[* | origin] -> [* | column]`\
+  `source-origin-end-line` `[* | origin] -> [* | line]`\
+  `source-origin-end-column` `[* | origin] -> [* | column]`\
+  Read one field of a SourceOrigin.
+
+An ExpansionFrame records one transformation: its kind (for example
+macro, reader, grammar, or token-hook), the rule or word name, the
+SourceOrigin of the triggering token, and, for macros, the macro's
+definition origin when known.
+
+- `expansion-frame-kind` `[* | frame] -> [* | kind]`\
+  `expansion-frame-name` `[* | frame] -> [* | name]`\
+  `expansion-frame-call-site` `[* | frame] -> [* | origin]`\
+  `expansion-frame-definition-origin` `[* | frame] -> [* | origin-or-nil]`\
+  Read one field of an ExpansionFrame.
+
+Tokenizer separators are configured with `ct-tokenizer-set-config`
+([Tokenizer and source cursor](#tokenizer-and-source-cursor)); a change affects later tokenization only.
+
+### Rewrites
+
+A rewrite rule replaces a token sequence matched by a pattern list
+with a replacement list. Reader rules run first on each Token, then
+the token hooks, then grammar rules. Eligible rules (enabled, on an
+active pipeline, owning pack active) are tried in one fixed order:
+priority descending, then earlier registration. After a rewrite the
+parser retries at the replacement start; consumed input is never
+revisited.
+
+Pattern elements: a literal; `\x` (the literal x: `\*`, `\$x`,
+`\!y`, `\\`); `*` (any one token); `$name[:constraint]` (one
+token); `$*name[:constraint]` (zero or more); `!piece` (one token
+that does not match piece); and a `?`, `*`, or `+` suffix on a
+literal or `$name` capture. Constraints: any ident int float number
+string char literal. Replacement elements are literals, `\x`
+escapes, `$name` (a single-token capture), or `$*name` (a sequence
+capture). Everything is validated at registration.
+
+- `ct-rewrite-add-reader` `[*, pattern | replacement] -> [* | handle]`\
+  `ct-rewrite-add-reader-named` `[*, name, pattern | replacement] -> [* | handle]`\
+  `ct-rewrite-add-grammar` `[*, pattern | replacement] -> [* | handle]`\
+  `ct-rewrite-add-grammar-named` `[*, name, pattern | replacement] -> [* | handle]`\
+  Register a rule (priority 0, enabled, pipeline "default", no
+  guard) and push its RewriteHandle. Names need not be unique;
+  unnamed rules get a generated name. Example:
+
+  ```
+  list-new "kw" list-append
+  list-new "42" list-append
+  ct-rewrite-add-grammar drop
+  ```
+- `ct-rewrite-remove` `[* | handle] -> [* | removed]`\
+  Remove the rule a handle identifies (either stage). A stale
+  handle pushes 0.
+- `ct-rewrite-clear-reader` `[*] -> [* | count]`\
+  `ct-rewrite-clear-grammar` `[*] -> [* | count]`\
+  Remove every rule of the stage that no language pack owns.
+- `ct-rewrite-list-reader` `[*] -> [* | list]`\
+  `ct-rewrite-list-grammar` `[*] -> [* | list]`\
+  One `{handle, name}` map per registration, in registration order,
+  including disabled rules and rules of inactive packs.
+- `ct-rewrite-rule-set-priority` `[*, handle | priority] -> [* | found]`\
+  `ct-rewrite-rule-set-enabled` `[*, handle | flag] -> [* | found]`\
+  `ct-rewrite-rule-set-pipeline` `[*, handle | pipeline] -> [* | found]`\
+  `ct-rewrite-rule-set-guard` `[*, handle | name-or-nil] -> [* | found]`\
+  Change one property of a rule; 0 for a stale handle.
+- `ct-rewrite-rule-get-priority` `[* | handle] -> [*, priority | found]`\
+  `ct-rewrite-rule-get-enabled` `[* | handle] -> [*, flag | found]`\
+  `ct-rewrite-rule-get-pipeline` `[* | handle] -> [*, pipeline | found]`\
+  `ct-rewrite-rule-get-guard` `[* | handle] -> [*, name-or-nil | found]`\
+  Read one property; also accepts `stage name` for a name unique in
+  the stage (an ambiguous name is an error). Missing -> nil 0.
+
+A guard is a CT word `payload -- applies?` called when its rule
+matches; payload has stage, handle, rule, start, end, pattern,
+replacement, and captures. 0 skips the rule.
+
+- `ct-rewrite-set-pipeline-active` `[*, stage, pipeline | flag] -> [*]`\
+  `ct-rewrite-list-active-pipelines` `[* | stage] -> [* | pipelines]`\
+  Activate/deactivate a pipeline; list active ones (sorted).
+- `ct-rewrite-scope-push` `[*] -> [* | depth]`\
+  `ct-rewrite-scope-pop` `[*] -> [* | restored]`\
+  Save/restore the active pipeline sets.
+- `ct-rewrite-set-max-steps` `[* | limit] -> [*]`\
+  `ct-rewrite-get-max-steps` `[*] -> [* | limit]`\
+  Rewrite applications allowed per parse, shared by both stages
+  (default 100000; 0 allows none).
+- `ct-rewrite-set-loop-detection` `[* | flag] -> [*]`\
+  `ct-rewrite-loop-detection?` `[*] -> [* | flag]`\
+  Reject a rewrite that would repeat an earlier token sequence of
+  the stage (default on).
+- `ct-rewrite-get-loop-reports` `[*] -> [* | reports]`\
+  `ct-rewrite-clear-loop-reports` `[*] -> [* | count]`\
+  Read/clear the reports of detected loops.
+- `ct-rewrite-run-on-list` `[*, stage | lexemes] -> [*, lexemes | patches]`\
+  `ct-rewrite-dry-run` `[*, stage, lexemes | max-steps] -> [*, lexemes | patches]`\
+  Apply the stage's rules to a lexeme list (the input is not
+  changed) and push the result plus one patch map per application
+  (stage, handle, rule, start, end, before, after, priority). Live
+  rewrites publish the same patch as a `rewrite.applied` event.
+- `ct-expansion-set-depth-limit` `[* | limit] -> [*]`
+- `ct-expansion-get-depth-limit` `[*] -> [* | limit]`\
+  Set/read the nesting limit shared by macro and rewrite
+  expansion (default 256; positive integers only).
+
+### Deterministic random numbers
+
+One pseudo-random stream per compilation, starting from seed
+0x1A2B3C4D; imports and CT code draw from it in execution order and
+error recovery does not rewind it. Arguments are integers (booleans
+are rejected). The same seed and draws give the same
+numbers. The stream is not suitable for secrets.
+
+- `ct-rng-seed` `[* | seed] -> [*]`\
+  Reset the stream; the seed is reduced modulo 2^64.
+- `ct-rng-int` `[* | bound] -> [* | n]`\
+  `n` in `[0, bound)`; bound must be greater than 0.
+- `ct-rng-range` `[*, lo | hi] -> [* | n]`\
+  `n` from lo to hi, both included; lo must not be greater than hi.
+
+### Control frames, operations, and labels
+
+Control frames are ordinary maps on the parser's control stack
+(shared with built-in control parsing; explicit pushes and pops are
+not undone if parsing later fails). Push, peek, and pop copy the
+top-level map only; nested lists and maps stay shared. The parser
+may add `line`/`column` fields.
+
+- `ct-control-frame-new` `[* | type] -> [* | frame]`\
+  A map with `type` set.
+- `ct-control-get` `[*, frame | key] -> [*, value | found]`\
+  The key's value and 1, or nil 0 when absent (nil 1 for a stored nil).
+- `ct-control-get?` `[*, frame | key] -> [* | value]`\
+  The key's value, or nil when absent (no found flag).
+- `ct-control-set` `[*, frame, key | value] -> [* | frame]`\
+  Store a value in the map and return that same map.
+- `ct-control-push` `[* | frame] -> [*]`\
+  `ct-control-pop` `[*] -> [* | frame]`\
+  `ct-control-peek` `[*] -> [* | frame-or-nil]`\
+  `ct-control-depth` `[*] -> [* | n]`\
+  Stack operations; pop on an empty stack is an error and changes
+  nothing.
+- `ct-control-add-close-op` `[*, frame, op | data] -> [* | frame]`\
+  Append the descriptor `{op, data}` to `frame.close_ops`. When `end`
+  closes the frame, every descriptor is validated first (exactly the
+  keys op and data, op a nonempty string); a bad one leaves the frame
+  on the stack and emits nothing. Otherwise the frame is popped and
+  each op is appended in order. `data` is kept by reference.
+
+Fields `ct-control-push` reads, for a block in a definition of the
+program (`stdlib/scopes_builtin.sl` uses them):
+
+- `locals`: a list of name tokens, `NAME` or `NAME:KIND`. Their values are
+  taken from the stack, as `let` takes them, and the names are let locals until
+  the frame's `end`.
+- `scope`: a nonzero number. The block's body is a scope, whose defers run at its
+  end. Nothing in compile-time code.
+- `exits`: a nonzero number. A scope the word opening it gives code run at its
+  exits (`ct-scope-on-exit`), whatever its text.
+
+The defers run before the close ops, and the locals go after them. Such a frame is
+closed by its `end` only (`ct-control-pop` is an error), and `locals` and `exits`
+are errors in compile-time code.
+
+- `ct-scope-on-exit` `[* | tokens] -> [*]`\
+  The tokens are compiled wherever the innermost scope is left (its
+  `end`, `ret`, `?ret`, `?fail`, `break`, `continue`) and run by a throw that
+  leaves it, the latest given first, as a `defer`'s body: they must
+  leave the stack as they found it and see the locals of this place.
+  The scope is one whose text has the word `defer` (the compiler
+  looks ahead for it), or a frame's with `exits`; elsewhere, and
+  outside a definition, in compile-time code and in a macro's
+  expansion, it is an error (`parser-defer-invalid`) at the word.
+- `ct-op-emit` `[*, op | data] -> [*]`\
+  Append an internal operation to the current body; `data` is kept
+  by reference. Unsupported operations fail later, at emission.
+- `ct-label-new` `[* | prefix] -> [* | label]`\
+  A fresh `L_<prefix>_<n>` label; the prefix must match
+  `[A-Za-z_][A-Za-z0-9_]*`. Unique only among allocated labels.
+- `ct-parser-last-line` `[*] -> [* | line]`\
+  Line of the last parser token, or 0.
+- `ct-parser-local-kind` `[* | name] -> [* | kind]`\
+  What the name is in the code being compiled: "with" (a with block's:
+  the name pushes its cell's address), "let" (a let block's: its
+  value), "let-str" (a let block's NAME:str: its two cells), "for" (a
+  loop's index), or nil when it is no local there.
+- `ct-kind-define` `[*, name, form | parts] -> [*]`\
+  Declare a kind, as `kind` does: form is "distinct", "enum" or
+  "bits" (its base is in parts), "pointer" (`["ptr"]`) or "tuple" (its
+  cells' kinds). parts is a list of names of one-cell kinds. The same
+  declaration again is accepted, another of that name is an error.
+- `ct-kind-info` `[* | name] -> [* | map]`\
+  The kind's name, form ("any", "int", "ptr", "float" or one of the
+  above), base, cells (how many) and parts (its cells' kinds, or its
+  base), or nil when there is none.
+- `ct-definition-set-kinds` `[*, name | text] -> [* | ok]`\
+  Give a word, or a const, the effect in the text, with kinds, as a
+  comment above it would: `"[* | c:Color] -> [* | s:str]"`. The name may
+  be defined later (generated code). ok is 0 when text has no effect.
+- `ct-struct-record` `[*, name, size | fields] -> [*]`\
+  Describe a struct the program has no `struct` for: fields is a list of
+  maps `{name offset type}`, the type as in `field NAME TYPE`. The name is
+  a pointer kind, and its fields have the words of a struct's
+  (`NAME.F@`, `NAME.F!`, `NAME.F.addr`, `p.F@` on `let p:NAME`), each made when
+  it is used and only when the program has no word of that name; `NAME.size`
+  is not one of them. A field's name may have dots. enum.sl's variants
+  are described by it.
+- `ct-definition-kinds` `[* | name] -> [* | text]`\
+  A word's effect with its kinds, from its comment, its operands, its
+  C declaration or `ct-definition-set-kinds`; nil when it is not known.
+- `ct-parser-register-block-opener` `[* | name] -> [*]`\
+  `ct-parser-unregister-block-opener` `[* | name] -> [*]`\
+  Edit the lexemes counted as block openers by `with` nesting and
+  predeclaration scans (default: `word with for while begin`). This
+  never disables a built-in construct.
+- `ct-control-register-override` `[* | name] -> [*]`\
+  `ct-control-unregister-override` `[* | name] -> [*]`\
+  Route `if`, `else`, `elif`, `for`, `while`, `do`, `let`, `defer` or `arena-scope`
+  (only these) to the immediate word of that name; compile-time code
+  keeps the compiler's own let. While registered, a missing, runtime-only, or
+  non-immediate handler is an error; it never falls back to the
+  built-in.
+
+## Parser stream
+
+Compile-time words can read, rewind, and extend the live token
+stream while the parser runs. Positions are token indexes in
+`[0, token-count]`. Injected tokens are read next and go through the
+normal stages again (reader rewrites, token hook, macros, grammar
+rewrites); they are never turned back into source text.
+
+- `ct-parser-consume` `[*] -> [* | token]`\
+  Consume the next token. Raises a parse error at end of input;
+  check `ct-parser-eof?` first when input may be exhausted.
+- `ct-parser-peek` `[* | offset] -> [* | token-or-nil]`\
+  Look ahead without consuming; 0 is the next token. The offset
+  must be a non-negative integer; past the end pushes nil.
+- `ct-parser-current` `[*] -> [* | token-or-nil]`\
+  The most recently consumed token, or nil. Consuming and
+  collecting update it; peeking and injecting do not. While an
+  immediate word runs it starts as the word's own token, so read it
+  before consuming if it should anchor generated tokens.
+- `ct-parser-get-pos` `[*] -> [* | position]`\
+  `ct-parser-remaining` `[*] -> [* | count]`\
+  `ct-parser-eof?` `[*] -> [* | flag]`\
+  `ct-parser-tail` `[*] -> [* | tokens]`\
+  Inspect the cursor, the number of tokens left, the end-of-input
+  state, and a copy of the remaining tokens. None of them consume.
+- `ct-parser-set-pos` `[* | position] -> [* | old-position]`\
+  Move the cursor; the current token becomes the token before the
+  new position (nil at 0). Out-of-range positions are errors.
+- `ct-parser-slice` `[*, start | end] -> [* | tokens]`\
+  The tokens between two positions, in stream order (the smaller
+  position first), without moving the cursor.
+- `ct-parser-inject` `[* | tokens] -> [*]`\
+  Insert a list of tokens at the cursor, in list order, without
+  moving it. Every element must be a token. Build tokens with
+  `token-with-lexeme` or `token-from-origin`.
+- `ct-parser-collect-until` `[* | delimiter] -> [*, tokens | found]`\
+  Consume up to and including the delimiter and return the tokens
+  before it. At end of input pushes the tokens read and 0. The
+  delimiter must be non-empty.
+- `ct-parser-collect-balanced` `[*, open | close] -> [*, tokens | found]`\
+  Call after consuming the outer opener. Returns the interior,
+  nested pairs included, and consumes the matching close. When open
+  and close are equal the first match closes (no nesting).
+- `ct-parser-collect-block` `[*] -> [*, tokens | found]`\
+  Call in the word that opens a block. Returns the tokens up to the
+  `end` that closes it, blocks inside it included (if, for, let, ...
+  and the registered block openers), and consumes that `end`. At end
+  of input pushes the tokens read and 0.
+- `ct-parser-expected` `[* | expected] -> [*, token-or-nil | matched]`\
+  Non-consuming check of the next token against a lexeme, a token,
+  or a non-empty list of them. Pushes the token and 1 on a match,
+  or nil and 0 on a mismatch or at end of input.
+- `ct-parser-checkpoint` `[*] -> [* | checkpoint]`\
+  `ct-parser-restore` `[* | checkpoint] -> [* | restored]`\
+  A checkpoint is an immutable opaque value holding the cursor and
+  current token. Restoring pushes 1, or 0 without changing anything
+  when the checkpoint belongs to another parser or its position no
+  longer fits the stream. It does not undo injected tokens.
+- `ct-parser-session-begin` `[*] -> [* | session]`\
+  `ct-parser-session-commit` `[* | session] -> [* | committed]`\
+  `ct-parser-session-rollback` `[* | session] -> [* | rolled-back]`\
+  A session saves the token list, cursor, and current token, so a
+  rollback also undoes injected tokens. Sessions nest in strict
+  LIFO order: commit and rollback push 1 for the open topmost
+  session and 0, changing nothing, for any other session. They do
+  not undo definitions, rewrites, or other side effects.
+
+## Tokenizer and source cursor
+
+The default L2 tokenizer splits text at whitespace (the 25 fixed
+Unicode `White_Space` code points) and at configured separators.
+String literals, character literals, and # comments are fixed
+rules. A backtick is always a token of its own, and a backtick after a
+backslash is one escaped-backtick token; both end a word in progress. At each
+position the longest matching separator wins over word text, so
+with `;` configured, `;end` is `;` then `end`.
+
+- `ct-tokenizer-get-config` `[*] -> [* | config]`\
+  A detached copy of the configuration map. Its only key is
+  separators, a list of non-empty strings, initially
+  `( ) { } ; , [ ]`.
+- `ct-tokenizer-set-config` `[* | config] -> [*]`\
+  Validate the complete map and replace the configuration. The
+  separators key is required; unknown keys, empty strings, and
+  separators containing whitespace, a quote, a backtick, or # are
+  errors that leave the configuration unchanged. The setting
+  lasts for the rest of the compilation and affects only later
+  tokenization: source already read is not split again.
+- `ct-tokenizer-run` `[*, text | path] -> [* | tokens]`\
+  Tokenize text with the current configuration. Each token's
+  origin names path (used as given) and its exact span in text.
+  No rewrites, hooks, or macros are applied. Unterminated or
+  malformed literals are errors at their source span.
+
+A source cursor reads raw text one code point at a time, for
+frontends with their own lexical rules. It is a mutable handle:
+every reference to it sees the same position. Offsets are 0-based
+code-point indexes; LF, CRLF, and lone CR each end one line.
+
+- `source-cursor-new` `[*, text | path] -> [* | cursor]`\
+  New cursor at offset 0. path is used as given, without lookup.
+- `source-cursor-peek` `[* | cursor] -> [* | codepoint]`\
+  `source-cursor-read` `[* | cursor] -> [*, cursor | codepoint]`\
+  The next code point as an integer; read also advances. At end
+  of text both raise `source-cursor-eof` without moving.
+- `source-cursor-eof?` `[* | cursor] -> [* | flag]`\
+  `source-cursor-pos` `[* | cursor] -> [* | offset]`\
+  `source-cursor-set-pos` `[*, cursor | offset] -> [* | cursor]`\
+  Inspect or move the cursor; set-pos accepts `[0, length]`.
+- `source-cursor-slice` `[*, cursor, start | end] -> [* | str]`\
+  `source-cursor-span` `[*, cursor, start | end] -> [* | origin]`\
+  The text, or a SourceOrigin with line and column, of the range
+  `[start, end)`, without moving the cursor. Bad offsets or ranges
+  raise `source-cursor-invalid-argument`.
+
+## Imports and custom frontends
+
+An import request is the token import followed by a string
+literal path. A line `import path` in L2 source is that request.
+The parser loads the file when it reaches the request, so CT code
+that ran earlier (for example `ct-tokenizer-set-config`) applies to
+it. Each file is loaded once; relative paths resolve against the
+importing file's directory, then the include paths. A request that
+is not followed by a string literal raises `import-malformed`; a
+missing file raises `import-unresolved`.
+
+A file selects a custom frontend with a header on its first
+nonblank line:
+
+```
+frontend "libs/my_lang.sl" entry-word   # entry optional
+```
+
+The implementation is ordinary L2 source, imported once per
+compilation with the default frontend. Its entry word (default
+`frontend-parse`) runs at compile time for each file that uses the
+frontend:
+
+```
+entry   [*, text | path] -> [* | tokens]
+```
+
+`text` is the file's exact content, header included (skip it, but
+keep offsets into the full text); `path` is its canonical path. It
+must leave exactly one list of tokens. The tokens are parsed as
+they are: reader rewrites, the token hook, and grammar rewrites do
+not apply to them. Each gets an outer expansion frame of kind
+frontend naming the entry word. The frontend owns import syntax and
+lowers imports to `import "path"` requests; files imported without a
+header use the same frontend. Errors use `frontend-header-invalid`,
+`frontend-implementation-unavailable`, `frontend-entry-unavailable`,
+`frontend-invalid-result`, and `frontend-entry-failed`.
+
+## Quotations and syntax
+
+Backticks quote source as a compile-time value: `1 2 +` is an
+immutable Syntax value holding those Tokens. Nothing inside runs
+when the value is built. Contents use the ordinary tokenizer
+(strings are atomic, comments are dropped); quotations do not
+nest. Inside a quotation, `\$name` gives the token `$name`, a backslash and a
+backtick give a backtick, and `\\` a backslash; any other escape is an error
+(`syntax-escape-invalid`). `$name` splices a macro parameter or match
+binding (a Token, or all Tokens of a Syntax); an unbound `$name` is
+an error when the quotation is evaluated. A quotation without a
+closing backtick is `syntax-unterminated-quotation`. Quotations are
+compile-time only: one reached from runtime code is
+`syntax-quotation-runtime`, so words holding them are compile-only.
+Literal Tokens keep their source origin.
+
+`$( code )` runs compile-time code and splices its value: a Token
+or Syntax as is, a string as one word, an integer as a literal,
+a list element by element. The value is the top of the stack
+afterwards; the code may consume one value below it, so `$( )`
+splices (and consumes) the top value and `$(dup)` a copy. Earlier
+`$( )` values are already taken off the stack. Text written against it is
+pasted on: `get-$(name)` and `$(name)-x` form one token. Quotations
+may appear inside `$( )`. Quotations do not nest: a macro that
+generates a macro writes the inner quotation with escapes,
+a backslash before each inner backtick and `$name`:
+
+```
+macro make-adder (name n) `macro $name (x) \` \$x $n + \` emit ;` emit ;
+```
+
+Unique names come from `gensym`:
+
+```
+`word $("tmp" gensym) 1 end`
+```
+
+- `syntax-length` `[* | syntax] -> [* | count]`\
+  `syntax-get` `[*, syntax | index] -> [* | token]`\
+  Checked read; negative indices count from the end.
+- `syntax-slice` `[*, syntax, start | end] -> [* | syntax]`\
+  `syntax-concat` `[*, left | right] -> [* | syntax]`\
+  `syntax>list` `[* | syntax] -> [* | tokens]`\
+  `list>syntax` `[* | tokens] -> [* | syntax]`\
+  Only a list of Tokens is accepted.
+- `emit` `[* | syntax] -> [*]`\
+  Insert the Syntax's Tokens at the current position of the input
+  being compiled, so the parser reads them next. Outside a parse it
+  raises `emit-no-input`.
+
+  ```
+  word define_answer `word answer 42 end` emit end
+  compile-time define_answer   # answer is defined here
+  ```
+- `match` `[pattern] => body ... end`\
+  Compile-time dispatch on the upcoming input values (Tokens, or a
+  whole quotation as one Syntax value). Clauses are tested in order
+  without consuming; the first match is consumed and its body runs
+  with its `$name` bindings. Elements: literal, `*`, `$name`,
+  `$name:type`, `\x`. `[_]` is the default (last; an empty body
+  passes input through). The rewrite-only forms `$*name`, `x?`, `x*`,
+  `x+` and `!x` are rejected (escape them for literals). Exact duplicate
+  patterns warn (`match-duplicate-pattern`). Bad patterns are
+  `match-pattern-invalid`; no fitting clause is `match-no-clause`.
+  Repetition: `$( elements )*` (zero or more) or `$( ... )+` (one
+  or more), with an optional separator written against the
+  quantifier (`$( $k, =, $v ),*`). It is greedy and gives back
+  iterations the rest of the pattern needs; each name inside binds
+  to a list. In a quotation, `$( ... )*` repeats its tokens once per
+  element of the repeated names it uses (all of equal length), with
+  the separator between: `$( word $k $v end )*`.
+- `gensym` `[* | prefix] -> [* | name]`\
+  A fresh identifier: the prefix reduced to `[A-Za-z0-9_]` (`g` if
+  empty, `g_` prepended before a digit), then `_N` from a counter
+  that only grows, skipping names that are already defined.
+
+## Assembly output control
+
+These compile-only words add trusted assembler fragments to the
+output of the current compilation. Fragments are strings emitted
+verbatim (no parsing or normalization); between a fragment and its
+neighbour one LF is inserted only when neither side already has a
+line break there, and empty fragments emit nothing. Set validates
+the whole list before changing the buffer.
+
+- `ct-output-append-text-preamble` `[* | fragment] -> [*]`\
+  `ct-output-set-text-preamble` `[* | fragment-list] -> [*]`\
+  `ct-output-clear-text-preamble` `[*] -> [*]`\
+  The .text preamble: emitted after the runtime prelude and before
+  word definitions. It never owns the entry point: a program with
+  its own `_start` uses `:asm _start { ... } ;`.
+- `ct-output-append-data` `[* | fragment] -> [*]`\
+  `ct-output-set-data` `[* | fragment-list] -> [*]`\
+  `ct-output-clear-data` `[*] -> [*]`\
+  CT .data fragments, emitted after definition data (string
+  literals) and before variable storage. Set and clear affect only
+  these fragments, never compiler-generated data.
+- `ct-output-append-bss` `[* | fragment] -> [*]`\
+  `ct-output-set-bss` `[* | fragment-list] -> [*]`\
+  `ct-output-clear-bss` `[*] -> [*]`\
+  The runtime BSS buffer, which starts as the standard runtime
+  layout (dstack, rstack, `list_capture_*`, `l2_tls_on`, `__tls_main`).
+  Append adds to it; set replaces all of it and clear empties it,
+  so a replacement must provide those runtime symbols itself.
+  Compiler-generated BSS (for example bss lists) is always emitted
+  after the buffer.
+
+## Loop index
+
+- `i` `[*] -> [* | index]`\
+  Push the current iteration index (0-based) of the
+  innermost compile-time for loop.
+
+## Assertions and errors
+
+- `static-assert` `[* | condition] -> [*]`\
+  The condition must be a boolean or an integer (other types are a
+  type error). False or zero raises `static-assertion-failed`
+  (`ct_execution_error`) at the call site.
+  At the top level, `static-assert CODE "message" end` runs CODE and
+  checks the condition it leaves (see [`static-assert`](programs.md#static-assert)).
+- `ct-parser-error` `[* | message] -> (aborts)`\
+  Abort compilation with the given error message. The error is
+  located at the parser's current input (the user code being
+  processed); the raising CT code is shown as a related note. A
+  message that starts with `[a-code] ` has that code, others
+  `ct-parser-error-raised` (`ct-parser-error-at` too).
+- `ct-parser-error-at` `[* | message line column] -> (aborts)`\
+  Like `ct-parser-error`, at a 1-based line and column of the file
+  the parser is currently reading.
+- `ct-parser-warning` `[* | message] -> [*]`\
+  A warning (`ct-warning-raised`) at the parser's current input, as
+  `ct-parser-error`'s place: an immediate word's use, for one.
+
+## Diagnostics
+
+Every compiler error is a Diagnostic: an immutable value with a
+severity (error, warning, or note), a stable code, a category
+(errors only, lowercase `snake_case`), an optional phase, a message,
+a primary SourceOrigin, and ordered related records. Codes and
+categories are stable; message text is not. Built-in codes map to
+categories, for example `lexer-unterminated-string` -> `lexer_error`,
+`import-unresolved` -> `import_error`, `static-assertion-failed` ->
+`ct_execution_error`, `emission-unknown-word` -> `emission_error`.
+
+- `diagnostic-new` `[*, severity, code, category, phase, message, primary | related] -> [* | diagnostic]`\
+  Build a Diagnostic. An error needs a category; a warning or note
+  needs nil. `phase` is a string or nil, `primary` a SourceOrigin, and
+  `related` a list of maps with keys kind, optional message, origin.
+- `diagnostic-severity` `[* | diagnostic] -> [* | severity]`\
+  `diagnostic-code` `[* | diagnostic] -> [* | code]`\
+  `diagnostic-category` `[* | diagnostic] -> [* | category-or-nil]`\
+  `diagnostic-phase` `[* | diagnostic] -> [* | phase-or-nil]`\
+  `diagnostic-message` `[* | diagnostic] -> [* | message]`\
+  `diagnostic-primary` `[* | diagnostic] -> [* | origin]`\
+  `diagnostic-related` `[* | diagnostic] -> [* | records]`\
+  Read one field. `diagnostic-related` returns fresh maps.
+- `ct-diagnostic-raise` `[* | diagnostic] -> (raises)`\
+  Raise an error Diagnostic through normal error handling, keeping
+  all its fields: it is reported at its primary origin when that is in
+  a file of the program, else at the call. Custom frontends report
+  syntax errors this way.
+- `ct-diagnostic-error` `[* | message] -> (raises)`\
+  `ct-diagnostic-error-at` `[* | message line column] -> (raises)`\
+  Raise `ct-diagnostic-raised` (category `ct_diagnostic`) at the
+  parser's current input, or at the given 1-based line and column
+  of the file being read; the raising CT code is a related note.
+- `ct-diagnostic-warning` `[* | message] -> [*]`\
+  `ct-diagnostic-note` `[* | message] -> [*]`\
+  Report at the calling CT code's location. The warning and
+  note are recorded (codes `ct-warning-raised`, `ct-note-raised`) and
+  published as `compile.diagnostic` events. A Diagnostic of that
+  severity in place of the message is reported with its own code at
+  its primary origin.
+- `ct-diagnostic-list` `[*] -> [* | maps]`\
+  The recorded diagnostics in order, as maps with keys severity,
+  code, category, phase, message, primary, and related.
+
+## Definitions
+
+Definitions share one global namespace. A name keeps every
+definition registered for it (its candidates). The selected
+candidate has the highest priority; equal priorities go to the
+newest registration. `priority <int>` sets the next definition's
+priority (default 0, no bounds). An equal-priority redefinition
+warns; a lower one is kept as a shadowed fallback with a note.
+Removing the selected candidate reveals the next one. Built-in
+handlers (compile-time, runtime-mode CT, and emission intrinsics)
+are per-name baselines, not candidates, so a built-in-only name
+has no candidates.
+
+A source definition becomes a candidate only when its body is
+complete; CT code cannot see it while it is being parsed. A CT
+call keeps the candidate it started with; later lookups see the
+current selection. CT invocation and runtime emission both use the
+selected candidate: a selected runtime-only candidate cannot run
+at compile time and never falls back to a lower one. Emission takes
+one snapshot of the selected definitions per attempt.
+
+Each candidate has an opaque DefinitionHandle. Copies compare
+equal, handles have no order and are not map keys, and a removed
+candidate's handle goes stale forever. With a stale handle,
+getters push nil 0 and setters push 0. Name-based reads use the
+selected candidate; name-based changes need exactly one unowned
+candidate (else 0). Candidates owned by a language pack can be
+read but not changed by these words (`definition-owned`).
+Argument errors use category `definition_error`.
+
+- `ct-definition-candidates` `[* | name] -> [* | records]`\
+  Immutable DefinitionCandidate maps, highest priority first then
+  newest, with keys handle, name, owner, eligible?, priority,
+  selected?, kind (`l2`, `assembly`, `external`, `macro`),
+  `source-origin`, immediate?, compile-only?, runtime-only?,
+  inline?, preserve?, prefer-l2?, compile-time-intrinsic?,
+  runtime-intrinsic?, and `emission-intrinsic?`.
+- `ct-definition-exists?` `[* | name] -> [* | flag]`\
+  `ct-definition-list-names` `[*] -> [* | names]`\
+  `ct-definition-list-names-prefix` `[* | prefix] -> [* | names]`\
+  Names backed by a candidate or a built-in, each once, sorted.
+- `ct-definition-get` `[* | handle] -> [*, record | found]`\
+  `ct-definition-get-by-name` `[* | name] -> [*, record | found]`\
+  `ct-definition-body` `[* | handle] -> [*, body | found]`\
+  `ct-definition-body-by-name` `[* | name] -> [*, body | found]`\
+  `ct-definition-asm` `[* | handle] -> [*, asm | found]`\
+  `ct-definition-asm-by-name` `[* | name] -> [*, asm | found]`\
+  `ct-definition-source` `[* | handle] -> [*, source | found]`\
+  `ct-definition-source-by-name` `[* | name] -> [*, source | found]`\
+  Detached snapshots. body is a word's op maps (or a text macro's
+  expansion); asm is an `:asm` body; source is the declaration's
+  exact original text, kept across body edits and by clones, and
+  unavailable for generated or built-in definitions.
+- `ct-definition-set-priority` `[*, handle | priority] -> [* | ok]`\
+  `ct-definition-set-priority-by-name` `[*, name | priority] -> [* | ok]`\
+  `ct-definition-set-flags` `[*, handle | patch] -> [* | ok]`\
+  `ct-definition-set-flags-by-name` `[*, name | patch] -> [* | ok]`\
+  `ct-definition-set-asm` `[*, handle | source] -> [* | ok]`\
+  `ct-definition-set-asm-by-name` `[*, name | source] -> [* | ok]`\
+  A flag patch holds any of immediate, compile-only, runtime-only,
+  inline, preserve. set-asm needs an assembly candidate. Unchanged
+  values succeed silently; invalid values change nothing.
+- `ct-definition-rename` `[*, handle | new-name] -> [* | ok]`\
+  `ct-definition-rename-by-name` `[*, name | new-name] -> [* | ok]`\
+  Move one candidate to another name, where it becomes the newest
+  registration; its handle is kept.
+- `ct-definition-clone` `[*, handle | new-name] -> [*, handle | created]`\
+  `ct-definition-clone-by-name` `[*, name | new-name] -> [*, handle | created]`\
+  Copy a candidate under a name with its priority, a new handle,
+  and a new registration position. Built-in handlers are not copied.
+- `ct-definition-unregister` `[* | handle] -> [* | removed]`\
+  `ct-definition-unregister-by-name` `[* | name] -> [* | removed]`
+- `ct-definition-prefer-l2` `[* | handle] -> [* | ok]`\
+  `ct-definition-prefer-l2-by-name` `[* | name] -> [* | ok]`\
+  Mark a candidate to run its L2 body at compile time instead of
+  the name's compile-time intrinsic while it is selected. The
+  by-name form marks the selected candidate.
+- `ct-definition-register-source` `[* | source] -> [* | handles]`\
+  Parse a fragment of `word` and `:asm` definitions and register
+  them in order, returning their handles. Nothing is registered
+  when the fragment fails to parse. Needs an active compilation.
+  A word followed by immediate or compile-only is so at once: the
+  input after the call can use it (its code is compiled after the
+  input).
+- `ct-definition-predeclare-all` `[*] -> [*]` (immediate)\
+  Register every later top-level `word` in the parse stream now,
+  so CT code can call them early. When parsing reaches one, it
+  completes the same candidate.
+
+Events: `definition.candidates.changed` (operation: register,
+unregister, rename, `set_priority`, clone, update) carries the
+candidate handle, candidate-before/candidate-after records, and
+the previous and current selected handles. It is followed by
+`definition.selection.changed` (name, previous-handle,
+selected-handle, cause) for each name whose selection changed.
+A source definition publishes them after `word.compile.end`.
+
+## User-defined modifiers
+
+A modifier is a name written next to a top-level `word` or `:asm`
+definition. Its handler, a compile-only word `[* | handle] -> [*]`,
+runs with the definition's DefinitionHandle. A modifier name at
+the top level is the modifier; elsewhere it is an ordinary call.
+Its arguments follow it; the handler reads them with the parser
+words ([Parser stream](#parser-stream)). See [User-defined modifiers](modifiers.md).
+
+- `ct-modifier-define` `[*, name, handler, place | kinds] -> [*]`\
+  place: "prefix" (before `word` or `:asm`), "suffix" (after the
+  definition's `end` or `;`) or "both" (a suffix on the line of the
+  previous definition's end, a prefix elsewhere). kinds: a list of
+  `"word"` and `":asm"`, or nil for both. Defining a name again
+  replaces its modifier; keywords are refused.
+
+A suffix handler runs on the definition just read. A prefix handler
+runs at its token: writes to the handle are applied when the
+definition is complete, in the order written (inline, preserve and
+priority as the native modifiers are); reading it is
+`definition-modifier-invalid` until then.
+
+- `ct-modifier-later` `[*, handle | word] -> [*]`\
+  Run WORD `[* | handle] -> [*]` with the handle once the definition
+  is read: at once when it is.
+- `ct-modifier-name` `[*] -> [* | name]`, the running modifier's\
+  `ct-modifier-place` `[*] -> [* | place]`, "prefix" or "suffix"\
+  Nil outside a handler.
+- `ct-modifier-error` `[* | message] -> [*]`\
+  An error at the modifier (`definition-modifier-error`, or the code
+  of a `[code] ` prefix).
+- `ct-modifier-warning` `[* | message] -> [*]`\
+  A warning at the modifier (`warning-modifier`).
+- `ct-def-name` `[* | handle] -> [* | name]`\
+  `ct-def-kind` `[* | handle] -> [* | kind]`, "word" or ":asm"\
+  `ct-def-place` `[* | handle] -> [* | origin]`, a source origin\
+  `ct-def-tokens` `[* | handle] -> [* | syntax]`\
+  The last: a word's body without `word NAME` and `end` (the one set
+  last, if any); nil for `:asm`.
+- `ct-def-effect` `[* | handle] -> [*, in | out]`\
+  The counts set by `ct-def-set-effect`, else its effect comment's;
+  nil nil when neither is known.
+- `ct-def-priority` `[* | handle] -> [* | priority]`\
+  `ct-def-flag?` `[*, handle | flag] -> [* | on]`\
+  flag: inline, preserve, noinline, noreturn, returns-twice,
+  must-use, pure, wrapping, takes-format, immediate, compile-only, runtime-only,
+  and implicit-compile-only (one that is compile-only because it calls
+  a compile-only word; it cannot be set).
+- `ct-tags-of` `[* | handle] -> [* | map]`, tag -> value
+- `ct-def-set-flag` `[*, handle, flag | on] -> [*]`\
+  immediate and compile-only only on the definition just read.
+- `ct-def-set-priority` `[*, handle | priority] -> [*]`\
+  `ct-def-rename` `[*, handle | name] -> [*]`\
+  `ct-def-set-effect` `[*, handle, in | out] -> [*]`\
+  `ct-def-set-body` `[*, handle | body] -> [*]`\
+  body: a string or Syntax; the word is compiled again from it,
+  keeping its flags, priority and effect comment.
+- `ct-def-wrap` `[*, handle, before | after] -> [*]`\
+  The body becomes `BEFORE defer AFTER end BODY`: AFTER runs wherever
+  it is left (`end`, `ret`, `?ret`, `break`, `continue`, a throw). A string,
+  Syntax or nil each.
+- `ct-def-tag` `[*, handle, tag | value] -> [*]`\
+  `ct-defs-tagged` `[* | tag] -> [* | handles]`\
+  The definitions tagged so, in the order tagged.
+
+`stdlib/modifiers.sl` has modifiers made so (`tag`, `hot`, `traced`, `timed`,
+`leaf`, `nosys`) and `flags-modifier`, `wrap-modifier` and `check-modifier`;
+`stdlib/modifiers_builtin.sl` (opt-in) the built-in ones, written so. A
+modifier named as a built-in one replaces it, with its messages.
+
+Errors: `definition-modifier-invalid` (a modifier with no definition,
+a kind it does not take, a handler that is not defined or leaves the
+stack changed, a pending handle read), `definition-argument-type`.
+
+## Eval
+
+An l2s built with `-D L2S_FULL_EVAL` (by hand: the build makes
+none) opens itself to compile-time code:
+
+```
+selfhost/l2s selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o l2s-full
+```
+
+It carries its own word table (`--word-table`, `--no-dce`: about 1.5 MB
+more), and only compile-time code sees the two below; runtime code
+naming them is an unknown word, as is any code in an l2s built
+without the define. Without it nothing of this is compiled in.
+Compile-time code so can do whatever l2s can: use it only with
+sources you trust.
+
+- `l2s.NAME` (the full l2s only)\
+  l2s's own word NAME (as in `selfhost/l2s.sl`) called on the
+  compile-time stack: a string is passed as its address and length,
+  the cells it leaves come back as integers. It runs on l2s's real
+  state (the dictionary, the parser, the output).
+
+  ```
+  "answer" l2s.find-name   # the entry of the definition, or 0
+  ```
+- `l2s-eval` (the full l2s only)\
+  Takes a string, or an address and a length, and leaves nothing. The text compiled into the program as if it were written
+  there: at the top level (a compile-time directive) at once, so its
+  definitions are there for what follows and its compile-time
+  directives run; inside a definition (an immediate word) right
+  after that definition. Its errors are the compile's, at its
+  lines in `<l2s-eval>`.
+
+  ```
+  word gen "word sq dup * end" l2s-eval end
+  compile-time gen
+  word main 7 sq puti cr 0 end
+  ```
+- `eval_program` `[*, addr | len] -> [* | status]`\
+  Compile the L2 program whose source is the len bytes at addr
+  and run its main as a program of its own; status is its exit
+  status. It is libl2's function, declared `extern eval_program 2 1`.
+- `syscall` `[*, arg0 ... argN, count | nr] -> [* | result]`\
+  Make Linux system call nr with count (0 to 6) arguments, the
+  first deepest; at compile time the compiler's own process makes
+  it (as compiled code does at run time).
+
+## Macros
+
+How macros and constants are written and used is in [Quotations and
+macros](macros.md). These words look at them and change them.
+
+- `ct-macro-context` `[*] -> [* | map]`\
+  While a macro body runs (also inside helpers it calls): a fresh
+  map with macro, definition-origin, call-site, and expansion-trace
+  (maps with the same three keys, outermost first). Elsewhere it is
+  `macro-context-unavailable`.
+- `ct-macro-get` `[* | handle] -> [*, record | found]`\
+  `ct-macro-get-by-name` `[* | name] -> [*, record | found]`\
+  A detached record with parameters (list of names), body (the
+  body's Syntax), and metadata (a user map); nil 0 when the
+  candidate is stale or not a macro.
+- `ct-macro-set` `[*, handle | patch] -> [* | ok]`\
+  `ct-macro-set-by-name` `[*, name | patch] -> [* | ok]`\
+  Update any of parameters, body, and metadata in place (handle,
+  priority, and position kept). The patch is validated and the
+  body parsed before anything changes; the body is not run. A
+  change publishes a definition update event. The by-name form
+  needs exactly one unowned candidate.
+- `ct-definition-set-body` `[*, handle | syntax] -> [* | ok]`\
+  `ct-definition-set-body-by-name` `[*, name | syntax] -> [* | ok]`\
+  Replace an L2 word's body with Syntax parsed as a body (not run);
+  flags and source provenance are kept. Calls already running keep
+  the old body. Macros use `ct-macro-set`.
+- `ct-lang-register-macro` `[*, language | name] -> [* | ok]`\
+  Adopt the selected unowned macro into a language pack; it is
+  then eligible only while the pack is active. 0 when there is no
+  such macro.
+
+Events: each finished expansion publishes `macro.expansion` with
+macro, call-site, depth (0 at top level), attempt, and status;
+success adds the emitted tokens, failure the diagnostic code and
+phase. Nothing is built unless something subscribes.
+
+## Language packs
+
+A pack owns token hooks, word and macro candidates, and rewrite
+rules. They take part in parsing only while the pack is active;
+registering does not activate. Pack names are exact strings; an
+unknown pack is an error except for the queries noted below.
+
+- `ct-lang-create` `[* | name] -> [* | created]`\
+  `ct-lang-remove` `[* | name] -> [* | removed]`\
+  Create an inactive pack (0 if it exists); remove a pack and all
+  its resources (0 if absent).
+- `ct-lang-activate` `[* | name] -> [* | changed]`\
+  `ct-lang-deactivate` `[* | name] -> [* | changed]`\
+  Turn the pack's resources on or off; 0 when already in that state.
+- `ct-lang-exists?` `[* | name] -> [* | flag]`\
+  `ct-lang-active?` `[* | name] -> [* | flag]`\
+  `ct-lang-list` `[*] -> [* | names]`\
+  `ct-lang-list-active` `[*] -> [* | names]`\
+  Queries; 0 for an unknown pack. Lists are sorted.
+- `ct-lang-set-meta` `[*, name | metadata] -> [* | ok]`\
+  `ct-lang-get-meta` `[* | name] -> [*, metadata | found]`\
+  Store/read a detached map with string keys of portable data (nil,
+  integers, numbers, strings, lists, maps); nil clears it.
+- `ct-lang-status` `[* | name] -> [*, status | found]`\
+  Map with name, active, metadata, `token_hooks` (handle, handler,
+  priority, enabled?, active?; dispatch order), words, macros,
+  `reader_rewrites` and `grammar_rewrites` (`{handle, name}`).
+- `ct-lang-add-token-hook` `[*, name | handler] -> [* | handle]`\
+  `ct-lang-set-token-hook-priority` `[*, handle | priority] -> [* | found]`\
+  `ct-lang-set-token-hook-enabled` `[*, handle | flag] -> [* | found]`\
+  `ct-lang-remove-token-hook` `[* | handle] -> [* | removed]`\
+  Pack hooks run while their pack is active and they are enabled:
+  higher priority first, later registration first on ties. The
+  handler name is resolved at each dispatch. Tokens injected by
+  several hooks keep dispatch order.
+- `ct-lang-register-word` `[*, name | word] -> [* | ok]`\
+  `ct-lang-set-resource-priority` `[*, name, resource | priority] -> [* | found]`\
+  `ct-lang-get-resource-priority` `[*, name | resource] -> [*, priority | found]`\
+  `ct-lang-unregister-resource` `[*, name | resource] -> [* | removed]`\
+  Adopt the selected unowned word into the pack (replacing the
+  pack's earlier candidate of that name), and manage owned words
+  and macros. Generic definition words cannot change them.
+- `ct-lang-add-reader-rewrite-named` `[*, name, rule, pattern | replacement] -> [* | handle]`\
+  `ct-lang-add-grammar-rewrite-named` `[*, name, rule, pattern | replacement] -> [* | handle]`\
+  Register a pack-owned rewrite ([Token stream manipulation](#token-stream-manipulation)); it matches while the pack is
+  active and the rule is enabled.
+
+## Other words
+
+- `repr` `[* | value] -> [* | text]`\
+  A readable debug representation of any CT value. Not a stable
+  format: do not parse it or base decisions on it.
+
+A definition's source at run time: `meta.sl`'s `meta-runtime-get-source` returns
+the selected definition's exact source and its length in bytes, at compile time and,
+in a program built with `--source-embed`, at run time (when there is none, `"" 0` at compile time and `0 0` at run time).

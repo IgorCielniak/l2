@@ -1,0 +1,69 @@
+# L2 documentation
+
+- [Learning L2](#learning-l2)
+- [Looking something up](#looking-something-up)
+- [Working on L2 itself](#working-on-l2-itself)
+
+## Learning L2
+
+The tutorials build a small program each. Every command and program in them is run by
+the tests, so what you see is what you get.
+
+**First steps**
+
+- [Getting started](tutorials/getting_started.md): build the compiler, learn the stack,
+  write words. Begin here, also if you know Forth.
+- [Decisions, loops and `match`](tutorials/control_flow.md)
+- [Strings](tutorials/strings.md)
+- [Memory](tutorials/memory.md): where it comes from, how to give it back, how to find
+  what you forgot
+- [Errors](tutorials/errors.md): results below zero, `?ret`, `throw` and `catch`
+- [Containers](tutorials/containers.md): arrays, maps, sets, queues
+- [Arrays, structs, JSON and more](tutorials/data_and_strings.md)
+
+**Programs that talk to the world**
+
+- [Files and processes](tutorials/files.md)
+- [Networking](tutorials/networking.md): an HTTP server and its client
+- [Threads](tutorials/threads.md)
+- [System calls, signals and tasks](tutorials/systems.md)
+
+**Making it work, making it a project**
+
+- [Finding bugs](tutorials/debugging.md): the compiler's checks, crash reports, gdb
+- [Testing](tutorials/testing.md) with `stdlib/test.sl`
+- [Build scripts](tutorials/build.md) with `stdlib/build.sl`
+
+**L2 and C**
+
+- [Calling C](tutorials/calling_c.md)
+- [Embedding L2](tutorials/embedding.md): compile and run L2 from a C or Python program
+
+**Code that writes code**
+
+- [Macros](tutorials/macros.md)
+- [A compile-time DSL](tutorials/ct_dsl.md): how `libs/fn.sl` adds functions with
+  parameters and infix arithmetic
+
+The [examples](../examples/README.md) are larger programs to read and change.
+
+## Looking something up
+
+| You want to know | Look at |
+|---|---|
+| the exact rule of a word like `for`, `struct`, `extern` | the [language reference](reference/README.md) |
+| which word does something | `l2 docs`, or `l2s --docs --docs-query TEXT` |
+| which module of the standard library to import | [Standard library modules](reference/stdlib.md) |
+| what a word of compile-time code does | [The compile-time API](reference/compile_time_api.md) |
+| what a compiler option does | `l2s --help OPTION` |
+| what an error means | `l2 explain CODE`, with the code in the message's brackets |
+| what else the `l2` command can do | `l2 --help` |
+| a short answer | [Questions and answers](faq.md) |
+| why L2 is as it is | [The philosophy of L2](philosophy.md) |
+
+## Working on L2 itself
+
+- [CONTRIBUTING](../CONTRIBUTING.md): building, testing, the parts of the repository
+- [The compiler's insides](../selfhost/README.md)
+- [Standard library conventions](stdlib_conventions.md): names, errors, who frees what
+- [CHANGELOG](../CHANGELOG.md)

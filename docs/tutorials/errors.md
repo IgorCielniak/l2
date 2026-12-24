@@ -477,5 +477,5 @@ No such file or directory
 
 - [files.md](files.md): files, directories and other programs.
 - [debugging.md](debugging.md): when the program does not fail but is wrong.
-- [The reference](../reference.md#defer) has the exact rules of `defer`, `?ret` and
+- [The reference](../reference/locals.md#defer) has the exact rules of `defer`, `?ret` and
   `?fail`.

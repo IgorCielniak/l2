@@ -274,7 +274,7 @@ Mersenne Twister, so they make the programs the Python tests made) and
 | `test_l2_api`, `test_l2_ctx`, `test_c_frontend`, `test_eval_parity`, `test_eval_leaks` | `libl2`: its C API, contexts, frontends, eval against the compiled programs, memory |
 | `test_selfhost` | `l2s_min.sl` and `l2s.sl` compile themselves to a fixed point; l2s's options, code, library and programs |
 | `test_seed` | the seed, as its executable and as its assembly through nasm and ld, builds `l2s.sl` to `selfhost/l2s` |
-| `test_l2fmt`, `test_editors`, `test_examples_run`, `test_serve`, `test_tutorials` | `l2 fmt`, the editor support, the interactive examples, examples/serve over sockets, and the tutorials' examples the corpus only compiles |
+| `test_l2fmt`, `test_editors`, `test_examples_run`, `test_serve`, `test_tutorials`, `test_docs_links` | `l2 fmt`, the editor support, the interactive examples, examples/serve over sockets, the tutorials' commands and the examples the corpus only compiles, and the documents' links |
 | `test_nasm_cache` | the tests' nasm cache: what it takes from its store, and what makes it run nasm |
 | `test_matrix` | `tools/matrix.sl`'s `--changed` (what is left out and when, in a repository of its own) and `tools/l2test.sl`'s failures and summary |
 | `test_migrate` | `build/l2migrate` (`tools/migrate.sl`) and its rule `elif` on fixtures, with `selfhost/l2s`'s reports |
@@ -333,7 +333,7 @@ way (`test_c_leak_check`); one with stack-effect warnings needs them recorded
 | Suite | Checks against the recordings |
 |---|---|
 | `test_c_diagnostics` | errors, warnings, notes and help (codes, messages, places, counts) over `tools/diagnostic_cases` and the cases that must fail |
-| `test_c_stack_check` | the stack-effect and return-stack warnings over the corpus, the examples and `tools/stack_check_cases`, and the compile-time built-ins' effects against `docs/compile_time_reference.txt` |
+| `test_c_stack_check` | the stack-effect and return-stack warnings over the corpus, the examples and `tools/stack_check_cases`, and the compile-time built-ins' effects against `docs/reference/compile_time_api.md` |
 | `test_c_leak_check` | `--leak-check` reports over the corpus and `tools/leak_check_cases` (addresses masked) |
 | `test_c_ct_scenarios` | the compile-time scenarios taken once from the Python compiler's `tools/test_ct_*.py` (`tools/goldens/ct_scenarios.json`): accepted or rejected, as recorded |
 | `test_c_vm_parity` | every compile-time word of the library's VM, snippet by snippet |
@@ -494,7 +494,7 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
   its `.expected`, a diagnostic case, a golden file, or a test in a
   `tools/l2tests` suite) that fails without it.
 - **Documentation.** New language and compiler behaviour goes into the README, the
-  [reference](docs/reference.md) or a tutorial (`selfhost/README.md` for what is
+  [reference](docs/reference/README.md) or a tutorial (`selfhost/README.md` for what is
   `l2s`'s own), and the change into `CHANGELOG.md`'s top section. Every `l2`
   example in the README and `docs/` is compiled by `tools/l2test.sl`
   (`build/l2tests/l2test readme`). Give an example that prints an `output` block;

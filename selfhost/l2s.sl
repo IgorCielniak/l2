@@ -58081,7 +58081,7 @@ word compile-forms
             # (its last input is a printf format: see l2s_fmt.sl)
             last-def @ 0 == if "[definition-modifier-invalid] 'takes-format' must follow a definition" tok-fail end
             last-def-elsewhere? if "[definition-modifier-invalid] 'takes-format' must follow a definition in this file" tok-fail end
-            last-def @ 112 + dup @ 0x1000000000000 bor !
+            last-def @ Entry.flags.addr dup @ 0x1000000000000 bor !
             continue
         end
         "returns-twice" tok= if

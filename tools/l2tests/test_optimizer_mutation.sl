@@ -20,6 +20,15 @@
 #
 # (L2_MUTATION_RULES names the rules to try, between commas, as
 # L2_OPT_DISABLE takes them; every rule by default.)
+#
+# The passes of -O3's SSA form are swept the same way: each pass that
+# L2_IR_OFF can turn off (the names selfhost/l2s_ssa_c.sl asks
+# ir_pass_off for) is turned off in turn for the programs of
+# tests/optimizer with an .expected file, built at -O3 (with
+# L2_IR_VERIFY=1); each must still print what it expects, and the pass is
+# covered when some program's code then differs from its code with every
+# pass on.  L2_MUTATION_IR_PASSES names the passes to try (between
+# commas); the passes are split between four tests, which run at once.
 
 import ./support.sl
 import regex.sl
@@ -382,5 +391,123 @@ test-each "every rule is covered" ( 0 ) ( 1 )
             progs @ strlist_len int>s str_cat " golden programs\n" str_cat 2swap str_cat
         end
         "" assert-str=
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The SSA form's passes
+# ---------------------------------------------------------------------------
+
+global __mut_ir_found
+
+#ir-pass-names [*] -> [* | sl]
+# The passes L2_IR_OFF turns off (`"NAME" drop ir_pass_off` in
+# selfhost/l2s_ssa_c.sl, each once, sorted), or those L2_MUTATION_IR_PASSES
+# names; the test fails naming the ones it does not have.
+word ir-pass-names
+    "selfhost/l2s_ssa_c.sl" root-path file_read not if "cannot read selfhost/l2s_ssa_c.sl" fail-test end
+    with t tn in
+        strlist_new t @ tn @ "\"(ir_[a-z_0-9]+)\" drop ir_pass_off" firsts
+        strlist_new
+        with all uniq in
+            all @ strlist_len upto
+                all @ swap strlist_get
+                uniq @ 2 pick 2 pick strlist_has? if 2drop else uniq @ -rot strlist_push uniq swap ! end
+            end
+            uniq @ strlist_sort
+            dup strlist_len 0 == if "selfhost/l2s_ssa_c.sl: no passes (ir_pass_off)" fail-test end
+            "L2_MUTATION_IR_PASSES" getenv not over 0 == or if 2drop ret end
+            "," split
+            with have want in
+                strlist_new
+                want @ strlist_len upto
+                    want @ swap strlist_get
+                    have @ 2 pick 2 pick strlist_has? if 2drop else strlist_push end
+                end
+                dup strlist_len if ", " join "unknown passes: " 2swap str_cat fail-test strlist_new end
+                drop want @
+            end
+        end
+    end
+end
+
+#__mut_ir_visit [*, path, path_len | type] -> [*]
+# walk's visitor: keeps the program of an NAME.expected file (NAME.sl).
+word __mut_ir_visit
+    drop
+    2dup ".expected" ends_with? if
+        9 - ".sl" str_cat __mut_ir_found @ -rot strlist_push __mut_ir_found!
+    else 2drop end
+end
+
+#ir-programs [*] -> [* | sl]
+# The programs of tests/optimizer with an .expected file, sorted.
+word ir-programs
+    strlist_new __mut_ir_found!
+    "tests/optimizer" root-path q( __mut_ir_visit ) walk drop
+    __mut_ir_found @ strlist_sort
+end
+
+#ir-build [*, source, source_len, pass, pass_len | key] -> [*, asm, asm_len, out, out_len | ok]
+# The program built at -O3 by the compiler under test (L2_IR_VERIFY=1,
+# the pass turned off: L2_IR_OFF=PASS; none for ""), in a directory of the
+# scratch directory named by the key, and run: its assembly and what it
+# printed; ok 0 when it does not build.
+word ir-build
+    with s sn p pn key in
+        s @ sn @ path_stem "." str_cat key @ int>s str_cat scratch-path
+        with dir dirn in
+            l2s s @ sn @ cmd_arg "-O3" cmd_arg "--no-cache" cmd_arg "-o" cmd_arg dir @ dirn @ "/exe" str_cat cmd_arg
+            "--temp-dir" cmd_arg dir @ dirn @ cmd_arg
+            "L2_IR_OFF" cmd_unset_env "L2_IR_VERIFY" "1" cmd_env
+            pn @ if "L2_IR_OFF" p @ pn @ cmd_env end
+            run
+            code 0 != if "" "build failed:\n" out+err str_cat 0 ret end
+            dir @ dirn @ "/" str_cat s @ sn @ path_stem str_cat ".asm" str_cat file_read not if 2drop "" end
+            dir @ dirn @ "/exe" str_cat cmd_new 30000 cmd_timeout run out str_copy 1
+        end
+    end
+end
+
+# Each pass off: the programs print what they expect, and one's code
+# changes.  The passes are split between four tests, which run at once.
+@timeout 1200000
+test-each "every SSA pass is covered and keeps the programs' output" ( 0 ) ( 1 ) ( 2 ) ( 3 )
+    ir-pass-names ir-programs strlist_new strlist_new
+    with shard passes progs base bad in
+        progs @ strlist_len upto
+            progs @ swap strlist_get "" shard @ 100 + ir-build drop 2drop
+            base @ -rot strlist_push base swap !
+        end
+        passes @ strlist_len upto
+            dup 4 % shard @ == if
+                with i in
+                    passes @ i @ strlist_get
+                    with p pn in
+                        0
+                        progs @ strlist_len upto
+                            with k in
+                                progs @ k @ strlist_get
+                                with s sn in
+                                    s @ sn @ p @ pn @ shard @ 200 + ir-build
+                                    with a an o on ok in
+                                        ok @ not if
+                                            bad @ p @ pn @ " off: " str_cat s @ sn @ path_stem str_cat ": " str_cat o @ on @ 300 min str_cat strlist_push bad swap !
+                                        else
+                                            o @ on @ s @ sn @ ".expected" with-ext file_read not if 2drop "" end streq not if
+                                                bad @ p @ pn @ " off: " str_cat s @ sn @ path_stem str_cat " does not print what it expects" str_cat strlist_push bad swap !
+                                            end
+                                            a @ an @ base @ k @ strlist_get streq not or
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        not if bad @ "not covered: " p @ pn @ str_cat strlist_push bad swap ! end
+                    end
+                end
+            else drop end
+        end
+        bad @ "\n" join "" assert-str=
     end
 end

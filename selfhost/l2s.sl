@@ -7362,6 +7362,43 @@ word ct-string-op?
     str-text 0 > if c@ '"' == else drop 0 end
 end
 
+#struct-name-at? [* | place] -> [* | flag]
+# The word before the place (a text's, a NUL before it) is struct, cstruct
+# or cunion: a struct's name is there.
+word struct-name-at?
+    let p in
+        while p 1 - c@ c-space? do p 1 - p! end
+        p 6 - 6 "struct" s= p 6 - 6 "cunion" s= or
+    end
+end
+
+#lint-struct? [* | entry] -> [* | flag]
+# A word a struct, cstruct or cunion made: the unused lint is told of the
+# struct, once, when nothing names one of its words.
+word lint-struct?
+    let e in
+        e lw-rec dup @ swap 56 + @ dup rot == if drop 0 ret end
+        struct-name-at? not if 0 ret end
+        # (its first word, NAME.size, stands for the struct)
+        e dict > if e 128 - lw-rec 56 + @ e lw-rec 56 + @ == else 0 end if 1 ret end
+        e @ e 8 + @ 4 -
+        let a n in
+            0
+            nfiles @ for
+                nfiles @ r@ - files entry
+                dup own-file? if a n count-lexeme + else drop end
+            end
+            0 > if 1 ret end
+            ct-tb-n @ lint-s swap !
+            "struct '" tb-append a n 1 - tb-append "' is never used" tb-append
+            "unused" lint-s @ tb-take str-text
+            e lw-rec
+            let r in r 8 + @ r 32 + @ r lw-col n 1 - lint-report end
+        end
+        1
+    end
+end
+
 #lint-word [* | entry] -> [*]
 # The lints on its ops (the seen definition of its name).
 word lint-word
@@ -7664,8 +7701,23 @@ inline :asm opt-chkref { lea rax, [rel l2s_vars + 0xb60]
     mov [r12], rax
 } ;   # --check-references
 
+#lexeme-counted? [*, name-addr | name-n] -> [* | flag]
+# The token is that name, or starts with it when it ends in a dot (its &
+# aside).
+word lexeme-counted?
+    let a n in
+        tok @ tok-len @
+        let t tn in
+            a n + 1 - c@ '.' != if t tn a n s= ret end
+            tn 0 > if t c@ '&' == else 0 end if t 1 + t! tn 1 - tn! end
+            tn n > if t n a n s= else 0 end
+        end
+    end
+end
+
 #count-lexeme [*, file, name-addr | name-n] -> [* | count]
-# The tokens of that text in the file.
+# The tokens of that text in the file (a name ending in a dot: those that
+# start with it).
 word count-lexeme-read
     lex-state tok-count @
     with f na nn c e l d mf t n tl otc in
@@ -7675,7 +7727,7 @@ word count-lexeme-read
             begin
                 qs @ lint-token
                 tok-len @ 0 == if break end
-                tok @ tok-len @ na @ nn @ s= if k k @ 1 + ! end
+                na @ nn @ lexeme-counted? if k k @ 1 + ! end
             again
             ct-free mk @ !
             c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave tok-count otc @ !
@@ -7901,7 +7953,7 @@ word run-lints
                     e @ 96 + @ 0 == if
                         e @ @ e @ 8 + @ find-name
                         with s in
-                            s @ if s @ lint-own? else 0 end if
+                            s @ if s @ lint-own? else 0 end if s @ lint-struct? not else 0 end if
                                 # (not an immediate or compile-only word, as l2c's)
                                 s @ @ s @ 8 + @ "main" s= not s @ ct-def? not and if s @ lint-referenced? not else 0 end if
                                     0

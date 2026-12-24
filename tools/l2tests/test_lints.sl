@@ -337,6 +337,27 @@ test "-W unused and compile-time words"
     err "'imm' is never used" assert-not-contains
 end
 
+# The words a struct gives its fields are one thing to use: the lint names a
+# struct nothing uses, once.
+test "-W unused and a struct's words"
+    "st.sl" "import stdlib.sl
+struct P
+    field x 8
+    field y 4
+end
+cstruct Q cfield a i64 cfield b i32 end
+cunion U cfield a i64 cfield b i32 end
+struct Idle
+    field a 8
+    field b 8
+end
+word main P.size alloc dup 5 P.x! P.x@ puti Q.b.offset puti &U.size drop 0 end
+" "-W unused" check-scratch
+    code 0 assert=
+    err "struct 'Idle' is never used" assert-contains
+    err "1 warning(s) emitted" assert-contains
+end
+
 # A compile-only word's body: &NAME is the word's address (a use of it),
 # and a list's [ and ] are no words.
 test "&NAME and a list in a compile-only body"

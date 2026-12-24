@@ -27,8 +27,11 @@
 # tests/optimizer with an .expected file, built at -O3 (with
 # L2_IR_VERIFY=1); each must still print what it expects, and the pass is
 # covered when some program's code then differs from its code with every
-# pass on.  ir_profile_use.sl is built with the profile of a longer run of
-# its -O3 --profile build (--profile-use), which some passes go by.
+# pass on.  ir_profile_use.sl is built with a profile (--profile-use), which
+# some passes go by: the recorded one, tests/optimizer/ir_profile_use.profile
+# (a sampled one would differ from run to run).  Its lines are found by their
+# text, so it is recorded again (L2_UPDATE_GOLDENS=1: the sum of 8 longer
+# runs of the program's -O3 --profile build) when the program changes.
 # L2_MUTATION_IR_PASSES names the passes to try (between
 # commas); the passes are split between four tests, which run at once.
 
@@ -457,10 +460,53 @@ const PROFILED "ir_profile_use"
 # The shard's profile of it.
 word profile-path "profile." rot int>s str_cat "/l2prof.out" str_cat scratch-path end
 
-#ir-train [* | shard] -> [*]
-# PROFILED built with -O3 --profile and run with an argument (it runs
-# longer): the shard's profile.
-word ir-train
+#recorded-path [*] -> [*, path | path_len]
+# The recorded profile, as text: the keys of the program's lines with code,
+# then a line for each chain of calls found, the samples it had and its
+# lines' keys (the first the one that ran).
+word recorded-path "tests/optimizer/" PROFILED str_cat ".profile" str_cat root-path end
+
+#row-key [*, raw | address] -> [* | key]
+# The key of the line the address is in, by the profile's table of lines (0:
+# none).
+word row-key
+    let raw at in
+        # (from the last line down: the first at or before it)
+        raw 24 + @ for
+            raw 16 + r@ 16 * + dup @ at <= if 8 + @ ret end drop
+        end
+        0
+    end
+end
+
+#raw-chains [*, chains, raw | n] -> [* | chains]
+# Adds the chain of each sample of the profile to the list, as text.
+word raw-chains
+    let raw n in
+        raw 24 + @ 16 * 32 +
+        while dup n < do
+            dup raw + @ 0xffffffff band
+            let at m in
+                64 strbuf_new
+                m upto
+                    let k in
+                        " " strbuf_append
+                        # (a return address: the call before it)
+                        raw raw at + 8 + k 8 * + @ k 0 != - row-key strbuf_append_int
+                    end
+                end
+                strbuf_str str_copy strlist_push
+                at 8 + m 8 * +
+            end
+        end
+        drop
+    end
+end
+
+#profile-record [* | shard] -> [*]
+# PROFILED built with -O3 --profile and run 8 times with an argument (it
+# runs longer): the recorded profile.
+word profile-record
     profile-path path_dir
     let dir dirn in
         dir dirn mkdir_p ignore
@@ -468,8 +514,88 @@ word ir-train
         "-O3" cmd_arg "--profile" cmd_arg "--no-cache" cmd_arg "-o" cmd_arg dir dirn "/exe" str_cat cmd_arg
         "--temp-dir" cmd_arg dir dirn cmd_arg "L2_IR_OFF" cmd_unset_env run
         code 0 != if "the --profile build failed:\n" out+err str_cat fail-test end
-        dir dirn "/exe" str_cat cmd_new "x" cmd_arg dir dirn cmd_cwd 60000 cmd_timeout run
-        code 0 assert=
+        strlist_new 1024 strbuf_new "lines" strbuf_append
+        with chains text in
+            8 for
+                dir dirn "/exe" str_cat cmd_new "x" cmd_arg dir dirn cmd_cwd 60000 cmd_timeout run
+                code 0 assert=
+                dir dirn "/l2prof.out" str_cat file_read 1 assert=
+                let raw n in
+                    chains @ strlist_len 0 == if
+                        raw 24 + @ upto
+                            text @ " " strbuf_append raw 40 + 2 pick 16 * + @ strbuf_append_int text swap ! drop
+                        end
+                        text @ "\n" strbuf_append text swap !
+                    end
+                    chains @ raw n raw-chains chains swap !
+                end
+            end
+            chains @ strlist_sort chains swap !
+            0 while dup chains @ strlist_len < do
+                dup
+                while dup chains @ strlist_len < if
+                    2dup chains @ swap strlist_get rot chains @ swap strlist_get streq
+                else 0 end do 1 + end
+                # (from, to: the same chain)
+                2dup swap - text @ swap strbuf_append_int
+                2 pick chains @ swap strlist_get strbuf_append "\n" strbuf_append text swap !
+                nip
+            end
+            drop
+            recorded-path text @ strbuf_str file_write 0 assert>
+        end
+    end
+end
+
+#cell+ [*, sb | n] -> [* | sb]
+# Appends the cell's 8 bytes.
+word cell+ 8 strbuf_append_le end
+
+#profile-write [* | shard] -> [*]
+# The shard's profile, made from the recorded text: a table of the lines, 16
+# bytes of code each, and each chain as often as it was found.
+word profile-write
+    recorded-path file_read not if "no recorded profile (record it: L2_UPDATE_GOLDENS=1)" fail-test end
+    "\n" split
+    let shard rows in
+        rows 0 strlist_get split_ws
+        let keys in
+            64 strbuf_new
+            0x0300464f5250324c cell+ 0 cell+ 64 cell+ keys strlist_len 1 - cell+
+            keys strlist_len 1 - upto
+                let i in i 1 + 16 * cell+ keys i 1 + strlist_get parse_int 1 assert= cell+ end
+            end
+            1 while dup rows strlist_len < do
+                let r in
+                    rows r strlist_get split_ws
+                    let chain in
+                        chain strlist_len 1 > if
+                            chain 0 strlist_get parse_int 1 assert= for
+                                chain strlist_len 1 - cell+
+                                chain strlist_len 1 - upto
+                                    let k in
+                                        chain k 1 + strlist_get
+                                        let a an in
+                                            0 keys strlist_len 1 - upto
+                                                let i in keys i 1 + strlist_get a an streq if drop i 1 + 16 * end end
+                                            end
+                                            8 + cell+
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    r 1 +
+                end
+            end
+            drop
+            shard profile-path
+            let sb p pn in
+                p pn path_dir mkdir_p ignore
+                p pn sb strbuf_str file_write 0 assert>
+            end
+        end
     end
 end
 
@@ -495,13 +621,16 @@ word ir-build
     end
 end
 
+# (in the runner, before the tests)
+before-all "L2_UPDATE_GOLDENS" env-set? if 0 profile-record end end
+
 # Each pass off: the programs print what they expect, and one's code
 # changes.  The passes are split between four tests, which run at once.
 @timeout 1200000
 test-each "every SSA pass is covered and keeps the programs' output" ( 0 ) ( 1 ) ( 2 ) ( 3 )
     ir-pass-names ir-programs strlist_new strlist_new
     with shard passes progs base bad in
-        shard @ ir-train
+        shard @ profile-write
         progs @ strlist_len upto
             progs @ swap strlist_get "" shard @ 100 + ir-build drop 2drop
             base @ -rot strlist_push base swap !

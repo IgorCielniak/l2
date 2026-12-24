@@ -8,4 +8,4 @@ word t
 end
 # A call the compiler cannot see through, so the divisions run.
 word one 1 end noinline
-word main one 1234566 + t one -98766 - t one 9223372036854775806 + t one -9223372036854775807 - t 0 end
+word main one 1234566 + t one -98766 - t one 9223372036854775806 + t one -9223372036854775807 - t 0 end wrapping

@@ -41,7 +41,9 @@ extern "C" {
  * Run the compiler's command line from C, as the l2c (libl2c) or l2s
  * (libl2s) program would: argv[0] is the program's name.  It runs in a
  * child of the host, so a failed compile returns its status (non-zero)
- * and the host goes on.  Returns 0 on success.
+ * and the host goes on.  Returns 0 on success.  libl2.so has it; the
+ * static libl2.a, for L2 programs, does not (make libl2s-full builds
+ * build/libl2s-full.a, which does).
  */
 int l2_cli(int argc, char **argv);
 

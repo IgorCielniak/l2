@@ -18,39 +18,39 @@ import str.sl
 # Layout (cells): [0] scheme, [16] user info, [32] host, [48] path,
 # [64] query, [80] fragment (addr len each), [96] port (-1: none).
 
-#__url_part [*, url | offset] -> [*, addr | len]
+#__url_part [*, url:ptr | offset:int] -> [*, addr:ptr | len:int]
 word __url_part + dup @ swap 8 + @ end
 
-#__url_set [*, url, offset, addr | len] -> [*]
+#__url_set [*, url:ptr, offset:int, addr:ptr | len:int] -> [*]
 word __url_set
     let url off a n in url off + a ! url off + 8 + n ! end
 end
 
-#url_scheme [* | url] -> [*, addr | len]
+#url_scheme [* | url:ptr] -> [*, addr:ptr | len:int]
 # "http" for http://..., without the ':'.
 word url_scheme 0 __url_part end
 
-#url_user [* | url] -> [*, addr | len]
+#url_user [* | url:ptr] -> [*, addr:ptr | len:int]
 # The user info before '@' in the authority ("user:password").
 word url_user 16 __url_part end
 
-#url_host [* | url] -> [*, addr | len]
+#url_host [* | url:ptr] -> [*, addr:ptr | len:int]
 # The host name or address (an IPv6 address without its brackets).
 word url_host 32 __url_part end
 
-#url_path [* | url] -> [*, addr | len]
+#url_path [* | url:ptr] -> [*, addr:ptr | len:int]
 # The path, "/" included ("" for "http://host").
 word url_path 48 __url_part end
 
-#url_query [* | url] -> [*, addr | len]
+#url_query [* | url:ptr] -> [*, addr:ptr | len:int]
 # The query, without the '?'.
 word url_query 64 __url_part end
 
-#url_fragment [* | url] -> [*, addr | len]
+#url_fragment [* | url:ptr] -> [*, addr:ptr | len:int]
 # The fragment, without the '#'.
 word url_fragment 80 __url_part end
 
-#url_port [* | url] -> [* | port]
+#url_port [* | url:ptr] -> [* | port:int]
 # The port given, else the scheme's own (http and ws 80, https and wss
 # 443, ftp 21), else -1.
 word url_port
@@ -63,10 +63,10 @@ word url_port
     end
 end
 
-#url_free [* | url] -> [*]
+#url_free [* | url:ptr] -> [*]
 word url_free hfree end
 
-#__url_scheme_len [*, addr | len] -> [* | n]
+#__url_scheme_len [*, addr:ptr | len:int] -> [* | n:int]
 # The length of the scheme the text starts with (a letter, then letters,
 # digits, + - and ., then ':'), or 0.
 word __url_scheme_len
@@ -87,7 +87,7 @@ word __url_scheme_len
     end
 end
 
-#url_parse [*, addr | len] -> [* | url]
+#url_parse [*, addr:ptr | len:int] -> [* | url:ptr]
 # Splits a URL (or a relative reference): a new url (free it with
 # url_free), or 0 when its port is not a number from 0 to 65535 or an
 # IPv6 host lacks its ']'.
@@ -160,7 +160,7 @@ word url_parse
 end
 must-use
 
-#query_get [*, query_addr, query_len, key_addr | key_len] -> [*, addr, len | found]
+#query_get [*, query_addr:ptr, query_len:int, key_addr:ptr | key_len:int] -> [*, addr:ptr, len:int | found:flag]
 # The value of the first key=value pair with the key in a query string
 # ("a=1&b=2"; ; separates pairs too), not percent-decoded: "" for a key
 # with no '='; 0 0 0 when the key is not there.
@@ -193,7 +193,7 @@ word query_get
     end
 end
 
-#url_query_get [*, url, key_addr | key_len] -> [*, addr, len | found]
+#url_query_get [*, url:ptr, key_addr:ptr | key_len:int] -> [*, addr:ptr, len:int | found:flag]
 # query_get on the url's query.
 word url_query_get
     rot url_query 2swap query_get

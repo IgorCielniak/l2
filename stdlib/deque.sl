@@ -26,20 +26,20 @@ import stdlib.sl
 import blk.sl
 import quot.sl
 
-#dq_len [* | dq] -> [* | n]
+#dq_len [* | dq:ptr] -> [* | n:int]
 # The number of elements.
 word dq_len 24 + @ end
 
-#dq_empty? [* | dq] -> [* | flag]
+#dq_empty? [* | dq:ptr] -> [* | flag:flag]
 # 1 when the deque has no elements, else 0.
 word dq_empty? 24 + @ 0 == end
 
-#dq_cap [* | dq] -> [* | cap]
+#dq_cap [* | dq:ptr] -> [* | cap:int]
 # The number of elements the buffer holds before it doubles (a power of
 # two).
 word dq_cap 8 + @ end
 
-#dq_new_in [*, cap_hint | A] -> [* | dq]
+#dq_new_in [*, cap_hint:int | A:ptr] -> [* | dq:ptr]
 # As dq_new, its memory from the allocator A (blk.sl; 0 is dq_new's own): the
 # deque keeps it for its growth and dq_free.
 word dq_new_in
@@ -56,7 +56,7 @@ word dq_new_in
 end
 must-use
 
-#dq_new [* | cap_hint] -> [* | dq]
+#dq_new [* | cap_hint:int] -> [* | dq:ptr]
 # An empty deque with room for cap_hint cells (rounded up to a power of
 # two, at least 8).
 word dq_new
@@ -73,11 +73,11 @@ word dq_new
 end
 must-use
 
-#dq_allocator [* | dq] -> [* | A]
+#dq_allocator [* | dq:ptr] -> [* | A:ptr]
 # The allocator the deque's memory comes from (0: blk.sl's).
 word dq_allocator 32 + @ end
 
-#dq_free [* | dq] -> [*]
+#dq_free [* | dq:ptr] -> [*]
 # Frees the deque and its buffer.
 word dq_free
     dup 32 + @ 0 == if
@@ -88,13 +88,13 @@ word dq_free
     dup dq_allocator swap 40 a_free
 end
 
-#__dq_slot [*, dq | i] -> [* | addr]
+#__dq_slot [*, dq:ptr | i:int] -> [* | addr:ptr]
 # The address of element i (counted from the front).
 word __dq_slot
     over 16 + @ + over 8 + @ 1 - band 8 * swap @ +
 end
 
-#__dq_grow [* | dq] -> [* | dq]
+#__dq_grow [* | dq:ptr] -> [* | dq:ptr]
 # Doubles the buffer when it is full, moving the elements to its start.
 word __dq_grow
     dup 24 + @ over 8 + @ == if
@@ -113,7 +113,7 @@ word __dq_grow
     end
 end
 
-#dq_push_back [*, dq | x] -> [* | dq]
+#dq_push_back [*, dq:ptr | x] -> [* | dq:ptr]
 # Adds x at the back, doubling the buffer when it is full.
 word dq_push_back
     >r __dq_grow
@@ -121,7 +121,7 @@ word dq_push_back
     dup 24 + dup @ 1 + !
 end
 
-#dq_push_front [*, dq | x] -> [* | dq]
+#dq_push_front [*, dq:ptr | x] -> [* | dq:ptr]
 # Adds x at the front, doubling the buffer when it is full.
 word dq_push_front
     >r __dq_grow
@@ -130,7 +130,7 @@ word dq_push_front
     dup 24 + dup @ 1 + !
 end
 
-#dq_pop_back [* | dq] -> [*, dq | x]
+#dq_pop_back [* | dq:ptr] -> [*, dq:ptr | x]
 # Removes and returns the last element (0 when the deque is empty).
 word dq_pop_back
     dup 24 + @ 0 == if
@@ -141,7 +141,7 @@ word dq_pop_back
     end
 end
 
-#dq_pop_front [* | dq] -> [*, dq | x]
+#dq_pop_front [* | dq:ptr] -> [*, dq:ptr | x]
 # Removes and returns the first element (0 when the deque is empty).
 word dq_pop_front
     dup 24 + @ 0 == if
@@ -154,30 +154,30 @@ word dq_pop_front
     end
 end
 
-#dq_front [* | dq] -> [* | x]
+#dq_front [* | dq:ptr] -> [* | x]
 # The first element; the deque must not be empty.
 word dq_front 0 __dq_slot @ end
 
-#dq_back [* | dq] -> [* | x]
+#dq_back [* | dq:ptr] -> [* | x]
 # The last element; the deque must not be empty.
 word dq_back dup 24 + @ 1 - __dq_slot @ end
 
-#dq_get [*, dq | i] -> [* | x]
+#dq_get [*, dq:ptr | i:int] -> [* | x]
 # Element i, 0 <= i < length (not checked).
 word dq_get __dq_slot @ end
 
-#dq_set [*, dq, i | x] -> [*]
+#dq_set [*, dq:ptr, i:int | x] -> [*]
 # Replaces element i, 0 <= i < length (not checked).
 word dq_set -rot __dq_slot swap ! end
 
-#dq_clear [* | dq] -> [* | dq]
+#dq_clear [* | dq:ptr] -> [* | dq:ptr]
 # Removes every element, keeping the buffer.
 word dq_clear
     dup 16 + 0 !
     dup 24 + 0 !
 end
 
-#dq_each [*, dq | fn] -> [*]
+#dq_each [*, dq:ptr | fn:ptr] -> [*]
 # Calls the quotation fn with each element, front to back, on top of the
 # caller's stack; fn takes the element.  fn must not push or pop this
 # deque.

@@ -403,7 +403,7 @@ end
 
 #lk-there? [* | cpath] -> [* | flag]
 # The file exists.
-word lk-there? 0 2 21 syscall 0 == end
+word lk-there? 0 syscall.access 0 == end
 
 #lk-path [*, dir, dn, name | nn] -> [* | cpath]
 # dir/name, a C string freed when the link ends.
@@ -3662,7 +3662,7 @@ end
 # left to it), with the mode.
 word lk-write-file
     with p a n md in
-        p @ 1 87 syscall drop
+        p @ syscall.unlink drop
         p @ 0x241 md @ syscall.open
         dup 0 < if drop 0 ret end
         with fd in
@@ -4540,7 +4540,7 @@ word lk-ct-link
                 end
                 0 != if 1 else 0 end
             end
-            ob @ 1 87 syscall drop
+            ob @ syscall.unlink drop
             ob @ hfree
             dup 2 == if
                 drop

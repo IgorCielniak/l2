@@ -29,13 +29,14 @@ const RNG_SIZE 24
 const RNG_XS64 0
 const RNG_PCG32 1
 
-#__rng_splitmix [* | x] -> [* | y]
+#__rng_splitmix [* | x:int] -> [* | y:int]
 # The SplitMix64 output for state x: spreads a seed over all 64 bits.
 word __rng_splitmix
     0x9e3779b97f4a7c15 + mix64
 end
+wrapping
 
-#xs64_init [*, rng | seed] -> [* | rng]
+#xs64_init [*, rng:ptr | seed:int] -> [* | rng:ptr]
 # An xorshift64* generator.  Any seed works (also 0): the state is the
 # SplitMix64 output for it.
 word xs64_init
@@ -45,9 +46,9 @@ word xs64_init
     dup 16 + 0 !
 end
 
-#xs64_next [* | rng] -> [* | x]
+#xs64_next [* | rng:ptr] -> [* | x:int]
 # The next 64-bit output of an xorshift64* generator.
-:asm xs64_next [* | rng:rdi] -> [* | x:rax] {
+:asm xs64_next [* | rng:ptr:rdi] -> [* | x:int:rax] {
     mov rax, [rdi + 8]
     mov rdx, rax
     shr rdx, 12
@@ -64,9 +65,9 @@ end
 }
 ;
 
-#pcg32_next [* | rng] -> [* | x]
+#pcg32_next [* | rng:ptr] -> [* | x:int]
 # The next 32-bit output (0 .. 2^32-1) of a PCG32 generator (XSH RR).
-:asm pcg32_next [* | rng:rdi] -> [* | x:rax] {
+:asm pcg32_next [* | rng:ptr:rdi] -> [* | x:int:rax] {
     mov rax, [rdi + 8]     ; the old state
     mov rdx, 6364136223846793005
     mov rcx, rax
@@ -84,7 +85,7 @@ end
 }
 ;
 
-#pcg32_init [*, rng, seed | seq] -> [* | rng]
+#pcg32_init [*, rng:ptr, seed:int | seq:int] -> [* | rng:ptr]
 # A PCG32 generator on stream seq (as pcg32_srandom_r(seed, seq)): the
 # same seed on different streams gives unrelated sequences.
 word pcg32_init
@@ -98,8 +99,9 @@ word pcg32_init
         rng
     end
 end
+wrapping
 
-#rng_next [* | rng] -> [* | x]
+#rng_next [* | rng:ptr] -> [* | x:int]
 # 64 random bits (a PCG32 generator runs twice, the first output high).
 word rng_next
     dup @ RNG_PCG32 == if
@@ -109,7 +111,7 @@ word rng_next
     end
 end
 
-#rng_below [*, rng | n] -> [* | x]
+#rng_below [*, rng:ptr | n:int] -> [* | x:int]
 # A random x with 0 <= x < n, n taken as unsigned, without modulo bias.
 # n = 0 stands for 2^64: x is then any cell.
 word rng_below
@@ -131,8 +133,9 @@ word rng_below
         end
     end
 end
+wrapping
 
-#rng_range [*, rng, lo | hi] -> [* | x]
+#rng_range [*, rng:ptr, lo:int | hi:int] -> [* | x:int]
 # A random x with lo <= x <= hi (signed), every value equally likely (the
 # bounds given the other way round are swapped).
 word rng_range
@@ -141,8 +144,9 @@ word rng_range
         rng hi lo - 1 + rng_below lo +
     end
 end
+wrapping
 
-#rng_shuffle [*, rng, addr | n] -> [*]
+#rng_shuffle [*, rng:ptr, addr:ptr | n:int] -> [*]
 # Shuffles the n cells at addr in place (Fisher-Yates): every order is
 # equally likely.
 word rng_shuffle
@@ -158,7 +162,7 @@ word rng_shuffle
     end
 end
 
-#rng_bytes [*, rng, addr | len] -> [*]
+#rng_bytes [*, rng:ptr, addr:ptr | len:int] -> [*]
 # Fills len bytes at addr with random bytes.
 word rng_bytes
     with rng p n in
@@ -179,10 +183,10 @@ word rng_bytes
     end
 end
 
-#rng_entropy [*] -> [* | seed]
+#rng_entropy [*] -> [* | seed:int]
 # 64 bits from the kernel (getrandom), or, when that fails, from the
 # real-time clock in nanoseconds.  For seeding the generators.
-:asm rng_entropy [*] -> [* | seed:rax] {
+:asm rng_entropy [*] -> [* | seed:int:rax] {
     sub rsp, 16
     mov rax, 318           ; getrandom
     mov rdi, rsp

@@ -1077,6 +1077,34 @@ word __en-vcase-text
 end
 compile-only
 
+#__en-vfields [* | cases] -> [* | fields]
+# The fields of a variant's record, for ct-struct-record: CASE.FIELD, a cell
+# of the field's kind.
+word __en-vfields
+    let cs in
+        list-new
+        cs list-length for i in
+            cs i list-get dup "name" map-get drop swap "fields" map-get drop
+            let cname fs in
+                fs list-length for k in
+                    fs k list-get dup "name" map-get drop swap "kind" map-get drop
+                    let fname kind in
+                        map-new "name" cname "." string-append fname string-append map-set
+                        "offset" k 1 + 8 * map-set
+                        "type" kind string-length 0 == if "i64" else
+                            kind ct-kind-info dup nil? if drop kind else
+                                "form" map-get drop "pointer" string-equal? if kind "*" string-append else kind end
+                            end
+                        end map-set
+                        list-append
+                    end
+                end
+            end
+        end
+    end
+end
+compile-only
+
 #variant [*] -> [*]
 # variant NAME case CASE FIELD ... case ... end: a pointer to a record of a
 # tag and the case's fields; NAME.CASE (allocating), NAME.CASE.at,
@@ -1102,6 +1130,7 @@ word variant
                 t swap __en-syntax
                 name map-new "form" "variant" map-set "name" name map-set "members" cs map-set
                 __en-record
+                name most 1 + 8 * cs __en-vfields ct-struct-record
                 emit
             end
         end

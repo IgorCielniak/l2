@@ -24,7 +24,7 @@ import stdlib.sl
 import hma.sl
 import set.sl
 
-#intern_new [*] -> [* | tbl]
+#intern_new [*] -> [* | tbl:ptr]
 # An empty table (room for 16 ids, growing as needed); free it with
 # intern_free.
 word intern_new
@@ -36,7 +36,7 @@ word intern_new
 end
 must-use
 
-#intern_free [* | tbl] -> [*]
+#intern_free [* | tbl:ptr] -> [*]
 # Frees the table and its copies.
 word intern_free
     dup @ sset_free
@@ -44,11 +44,11 @@ word intern_free
     hfree
 end
 
-#intern_len [* | tbl] -> [* | n]
+#intern_len [* | tbl:ptr] -> [* | n:int]
 # The number of distinct strings interned.
 word intern_len 16 + @ end
 
-#__intern_add [*, addr, len | tbl] -> [*]
+#__intern_add [*, addr:ptr, len:int | tbl:ptr] -> [*]
 # Gives the copy at addr the next id.
 word __intern_add
     let a n t in
@@ -63,7 +63,7 @@ word __intern_add
     end
 end
 
-#intern [*, tbl, addr | len] -> [*, tbl | id]
+#intern [*, tbl:ptr, addr:ptr | len:int] -> [*, tbl:ptr | id:int]
 # The id of the string, adding it when it is new.
 word intern
     let t p n in
@@ -79,7 +79,7 @@ word intern
     end
 end
 
-#intern_find [*, tbl, addr | len] -> [*, tbl | id]
+#intern_find [*, tbl:ptr, addr:ptr | len:int] -> [*, tbl:ptr | id:int]
 # The id of the string, or -1 when it was never interned.
 word intern_find
     let t p n in
@@ -89,13 +89,13 @@ word intern_find
     end
 end
 
-#intern_str [*, tbl | id] -> [*, addr | len]
+#intern_str [*, tbl:ptr | id:int] -> [*, addr:ptr | len:int]
 # The table's copy of the string with that id.
 word intern_str
     16 * swap 8 + @ + dup @ swap 8 + @
 end
 
-#intern_canon [*, tbl, addr | len] -> [*, tbl, addr | len]
+#intern_canon [*, tbl:ptr, addr:ptr | len:int] -> [*, tbl:ptr, addr:ptr | len:int]
 # Interns the string and leaves the table's copy of it.
 word intern_canon
     intern over swap intern_str

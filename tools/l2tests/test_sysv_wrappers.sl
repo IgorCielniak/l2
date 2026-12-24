@@ -60,6 +60,15 @@ end
 # Leaves the stack untouched: zero balance, wrapper must return 0.
 word noop
 end
+
+# Changes every register C code expects a function to keep, but rbp (an L2
+# word's own: the innermost with's frame).
+:asm all_regs [*] -> [* | n:rax] {
+    mov ebx, 1
+    mov r14d, 2
+    mov r15d, 3
+    mov eax, 7
+} ;
 "
 end
 
@@ -79,8 +88,20 @@ extern long l2_incr(size_t argc, ...);
 extern long l2_sink(size_t argc, ...);
 extern long l2_noop(size_t argc, ...);
 
+/* rbx and r12 to r15 set, l2_all_regs called: 1 when all are kept */
+long regs_kept(void);
+__asm__(
+    \"regs_kept:\\n push %rbx\\n push %r12\\n push %r13\\n push %r14\\n push %r15\\n\"
+    \" mov $11, %ebx\\n mov $12, %r12d\\n mov $13, %r13d\\n mov $14, %r14d\\n mov $15, %r15d\\n\"
+    \" xor %edi, %edi\\n call l2_all_regs@PLT\\n\"
+    \" sub $7, %rax\\n sub $11, %rbx\\n sub $12, %r12\\n sub $13, %r13\\n sub $14, %r14\\n sub $15, %r15\\n\"
+    \" or %rbx, %rax\\n or %r12, %rax\\n or %r13, %rax\\n or %r14, %rax\\n or %r15, %rax\\n\"
+    \" sete %al\\n movzbl %al, %eax\\n\"
+    \" pop %r15\\n pop %r14\\n pop %r13\\n pop %r12\\n pop %rbx\\n ret\\n\");
+
 int main(void) {
     int fails = 0;
+    fails += !regs_kept();
     fails += l2_add2(2, 3, 4) != 7;          /* basic call */
     fails += l2_add2(2, (int64_t)-5, (int64_t)5) != 0; /* 64-bit negative arg */
     fails += l2_sub2(2, 10, 3) != 7;         /* first argument is deepest */

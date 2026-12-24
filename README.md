@@ -944,7 +944,7 @@ data stack, `r13` the return stack).
   rewrites, language packs, events, error recovery, C calls at compile time) and
   l2c's options: its optimizer at every level (`-O3`'s SSA form through a translation
   of l2c's C code, `selfhost/l2s_ssa_c.sl`), its checks (stack effects,
-  `--check-rstack`, `--check-dstack`, `--stack-guard`, `--leak-check`), the
+  `--check-rstack`, `--check-dstack`, `--check-overflow`, `--stack-guard`, `--leak-check`), the
   debugging builds (`--debug`, `--crash-handler`, `--profile`, `--coverage`), the
   diagnostics and lints, libraries with C wrappers (`--artifact`, `--c-abi`),
   `--ct-run-main` and `--script`. Every test program compiles with it and behaves as
@@ -1110,6 +1110,10 @@ sites are only worked out for what the report shows. The system calls of l2s's l
 (libl2, linked into a program that evals) are left out too: its memory is kept for the
 process's life.
 
+`--check-overflow` stops the program where signed arithmetic does not fit in 64 bits,
+with the word, the line and the values (exit status 134); words marked `wrapping`,
+which wrap on purpose, are left alone (see "Cells and stacks" in docs/reference.md).
+
 `--leak-check` implies `--ct-run-main` and writes no executable. The compile exits
 with status 1 when the check fails and with the program's own status when it passes;
 the summary lines go to stderr when the check fails and to stdout when it passes:
@@ -1248,6 +1252,26 @@ This emits `libadd2.so` and `libadd2.h`; call the entry point as
 `l2_add2(2, a, b)`. Arguments are pushed onto the L2 data stack in order,
 including arguments passed on the native stack. This mode targets the System
 V AMD64 ABI.
+
+With `--emit-header` the library has C functions with types instead, for the
+program's own words and under their own names. The types are those of the
+effect comment's kinds:
+
+```l2
+import stdlib.sl
+import float.sl
+
+#area [*, w:float | h:float] -> [* | a:float]
+word area f* end
+```
+
+```bash
+selfhost/l2s geo.sl --artifact shared --c-abi --emit-header   # libgeo.so and libgeo.h
+```
+
+`libgeo.h` declares `double area(double w, double h);`. Structs, enums and
+kinds are defined in it too; see "A library's C header" in
+[docs/reference.md](docs/reference.md).
 
 ### Caching & Optimization
 
@@ -1613,7 +1637,7 @@ without. One that ends through `exit` or a signal leaves the socket's file, whic
 `l2 live` removes.
 
 `--live` implies `--word-table --no-dce --no-auto-inline`, adds the compiler's library
-(6 MB) and a jump to each call. It does not go with `-O2`, `-O3`, `--strip`,
+(4 MB) and a jump to each call. It does not go with `-O2`, `-O3`, `--strip`,
 `--coverage`, `--profile`, `--leak-check` or a library.
 
 ### The editor
@@ -1914,10 +1938,12 @@ than main.c's (the session it makes compiles the stdlib), and the code it compil
 runs much faster; see [selfhost/README.md](selfhost/README.md).
 
 Those words call the library's L2 entry points directly, with the L2 calling
-convention; the C API's SysV entry points are only for C and Python hosts. For L2
-programs alone, `make libl2s-l2` (or `tools/build_libl2s.sh --l2-only`) builds
-`build/libl2s-l2.a`, the library without its C API, and `L2S_LIB=build/libl2s-l2.a`
-makes l2s link that one instead of `build/libl2s.a`.
+convention; the C API's SysV entry points are only for C and Python hosts. The
+static library has all of `libs/l2.h` but `l2_cli`, which runs l2s's whole command
+line and would add about a fifth to each program with an eval; `build/libl2s.so` has
+it. For an L2 program that calls `l2_cli`, `make libl2s-full` (or
+`tools/build_libl2s.sh --full`) builds `build/libl2s-full.a`, and
+`L2S_LIB=build/libl2s-full.a` makes l2s link that one instead of `build/libl2s.a`.
 
 > **Note:** The library was previously called `libl2eval`. It has been renamed to `libl2` to reflect its expanded scope. `tools/build_l2_lib.sh` still makes backwards-compatible symlinks (`build/libl2eval.a`, `build/libl2eval.so`), and a forwarding header (`libs/l2eval.h`) is kept, so existing consumers keep working.
 

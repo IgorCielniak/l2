@@ -627,17 +627,17 @@ end
 word build-cmd
     let i s in
         i s build
-        let b in
+        let b:Build in
             s side-cc cmd_new
             i prog-path cmd_arg
             "--emit-asm" cmd_arg "-o" cmd_arg i s "out.asm" in-build-dir arg-free
             "--no-cache" cmd_arg "--temp-dir" cmd_arg i s "tmp" in-build-dir arg-free
-            b Build.mode@ mode-args
-            b Build.cargs@ args-push
-            b Build.cargs@ flags-push
+            b.mode@ mode-args
+            b.cargs@ args-push
+            b.cargs@ flags-push
             s side-build cmd_cwd
             "L2_ROOT" s side-build cmd_env
-            b Build.env@ env-push
+            b.env@ env-push
         end
     end
 end
@@ -659,11 +659,11 @@ end
 word start
     let i s in
         i s build
-        let b in
-            b 1 Build.state!
+        let b:Build in
+            1 b.state!
             b monotonic_ns Build.start!
             i s build-dir 2dup mkdir_p drop str_free
-            i s b Build.mode@ log-path
+            i s b.mode@ log-path
             let la ln in
                 la ln O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file
                 la ln str_free
@@ -719,13 +719,13 @@ end
 word ended
     let i s in
         i s build
-        let b in
-            b Build.code@ 0 != b Build.late@ not and if
+        let b:Build in
+            b.code@ 0 != b.late@ not and if
                 i s next-mode
                 dup 0 >= if b swap Build.mode! i s start ret end
                 drop
             end
-            b 2 Build.state!
+            2 b.state!
             i 0 build Build.state@ 2 == i 1 build Build.state@ 2 == and if i compare end
         end
     end
@@ -772,10 +772,10 @@ word check-time
     let now in
         g_live @ da_len upto
             g_live @ swap da_get k-build
-            let b in
-                b Build.late@ not now b Build.start@ - g_timeout @ 1000000000 * > and if
-                    b 1 Build.late!
-                    b Build.pid@ SIGKILL kill ignore
+            let b:Build in
+                b.late@ not now b.start@ - g_timeout @ 1000000000 * > and if
+                    1 b.late!
+                    b.pid@ SIGKILL kill ignore
                 end
             end
         end
@@ -818,7 +818,7 @@ end
 word set-result
     let i r a n in
         i prog
-        let p in p r Prog.result! p a Prog.text! p n Prog.text_len! end
+        let p:Prog in r p.result! a p.text! n p.text_len! end
     end
 end
 
@@ -847,11 +847,11 @@ end
 # Appends how the build ended: "exit N", the signal's name after a
 # code past 128, why it could not start, or the time limit it ran past.
 word code-text
-    let sb b in
-        b Build.late@ if
+    let sb b:Build in
+        b.late@ if
             sb "timed out after " strbuf_append g_timeout @ strbuf_append_int "s" strbuf_append ret
         end
-        b Build.code@
+        b.code@
         let c in
             c 0 < if sb "could not start: " strbuf_append c strerror strbuf_append ret end
             sb "exit " strbuf_append c strbuf_append_int
@@ -1215,16 +1215,16 @@ end
 word both-fail
     let i in
         i 0 build i 1 build
-        let bo bw in
-            bo Build.mode@ bw Build.mode@ == bo Build.code@ bw Build.code@ == and not if
+        let bo:Build bw:Build in
+            bo.mode@ bw.mode@ == bo.code@ bw.code@ == and not if
                 i Result.diff i "DIFF" status-line ": fails on both sides, differently (old: " strbuf_append
                 bo code-text ", " strbuf_append bo mode-text strbuf_append "; new: " strbuf_append
                 bw code-text ", " strbuf_append bw mode-text strbuf_append ")" strbuf_append
                 i 0 log-head i 1 log-head
                 strbuf_detach set-result ret
             end
-            i 0 bo Build.mode@ log-path slurp 0 normalize
-            i 1 bw Build.mode@ log-path slurp 1 normalize
+            i 0 bo.mode@ log-path slurp 0 normalize
+            i 1 bw.mode@ log-path slurp 1 normalize
             let a an b bn in
                 a an b bn texts-same? if
                     i Result.same
@@ -1307,8 +1307,8 @@ end
 word flush
     while g_next @ g_n @ < if g_next @ prog Prog.result@ 0 != else 0 end do
         g_next @ prog
-        let p in
-            p Prog.result@ Result.diff == g_verbose @ or if p Prog.text@ p Prog.text_len@ puts end
+        let p:Prog in
+            p.result@ Result.diff == g_verbose @ or if p.text@ p.text_len@ puts end
         end
         1 g_next+!
     end
@@ -1442,7 +1442,7 @@ word new-programs
         g_n @ upto
             let i in
                 i prog sl i strlist_get
-                let p a n in p a Prog.path! p n Prog.path_len! end
+                let p:Prog a n in a p.path! n p.path_len! end
                 2 upto
                     let s in
                         i s read-meta

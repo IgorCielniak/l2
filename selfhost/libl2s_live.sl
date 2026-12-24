@@ -271,6 +271,13 @@ word live-first-body
     # (its data and bss placed in compile-time memory: a text that declares a
     # name again is assembled apart from them)
     asm-place
+    # (its literals, for a text that has one of them too, or an inline word
+    # with one: by the numbers they have here, which the program's may not)
+    on m-on @ !
+    "default rel" say
+    "section .data" say
+    ev-put-literals
+    ev-place drop
     dg-emit 0 !
     ev-commit
     base-ndefs ndefs @ !

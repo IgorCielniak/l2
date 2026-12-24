@@ -197,16 +197,19 @@ word __live_num
 end
 
 #__live_answer [*, fd | status] -> [*]
-# The status and what the compiler said.
+# The status and what the compiler said: in one piece, as the program, which
+# goes on meanwhile, may end after any (its new code is in force by now).
 word __live_answer
-    let fd status in
-        fd status 0 == if "ok\n" else "error\n" end __live_send
-        __live_out @ 0 SEEK_END syscall.lseek
-        let n in
-            n 0 > if
-                0 n PROT_READ MAP_SHARED __live_out @ 0 syscall.mmap
-                let m in m 0 > if fd m n __live_send m n syscall.munmap drop end end
+    __live_out @ 0 SEEK_END syscall.lseek 0 max
+    let fd status n in
+        n 8 + dup map_alloc
+        let size m in
+            status 0 == if m "ok\n" memcpy 2drop 3 else m "error\n" memcpy 2drop 6 end
+            let k in
+                __live_out @ m k + n 0 syscall.pread64 0 max
+                fd m rot k + __live_send
             end
+            m size map_free
         end
     end
 end

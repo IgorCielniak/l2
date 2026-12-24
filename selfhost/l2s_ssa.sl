@@ -1873,7 +1873,7 @@ end
 # under it.
 word tx-path
     g_ir_cwd @ 0 == if
-        256 c-zalloc dup 256 2 79 syscall 0 > not if dup 0 c! end g_ir_cwd swap !
+        256 c-zalloc dup 256 syscall.getcwd 0 > not if dup 0 c! end g_ir_cwd swap !
     end
     file-abs-path norm-path str-text
     g_ir_cwd @ dup c-strlen
@@ -2535,6 +2535,73 @@ word c-emit_string_literal
             drop tx-begin "S" tx-append k @ tx-int tx-string
             dup ssa-strs @ k @ 8 * + swap !
         end
+    end
+end
+
+#ssa-lit-of [* | label] -> [* | k]
+# The string literal the label is of (-1: another label's).
+word ssa-lit-of
+    let l in
+        l 0 == if -1 ret end
+        l c@ 'S' != if -1 ret end
+        l 1 + ssa-num not if drop -1 ret end
+        let k in
+            k ssa-scap @ >= if -1 ret end
+            ssa-strs @ k 8 * + @ dup 0 == if drop -1 ret end
+            l c-strcmp 0 == if k else -1 end
+        end
+    end
+end
+
+#ir_literal_load [*, b, v | out] -> [* | flag]
+# The value v, a load (17: 8 bytes, 18: one), reads bytes of a string
+# literal at a constant place in it (its NUL counts): out what is there.
+word ir_literal_load
+    let b v out in
+        v 32 + ci32@ 0 >= if 0 ret end
+        v 40 + @
+        v
+        with at x in
+            # (the address: a literal's label, or constants added to one)
+            5 for
+                x @ 24 + @ if break end
+                x @ ci32@ 3 == x @ v == or not if 0 ret end
+                x @ v == if
+                    x @ 8 + ci32@
+                else
+                    0
+                    with k in
+                        b x @ 12 + ci32@ k ir_is_const if x @ 8 + ci32@
+                        elif b x @ 8 + ci32@ k ir_is_const if x @ 12 + ci32@
+                        else 0 ret end
+                        at at @ k @ + !
+                    end
+                end
+                dup 0 < if drop 0 ret end
+                120 * b 8 + @ + x swap !
+            end
+            # (a label's address, or the load's own)
+            x @ v == if x @ 8 + ci32@ 0 >= else x @ ci32@ 21 != end if 0 ret end
+            x @ 24 + @ ssa-lit-of
+            let s in
+                s 0 < if 0 ret end
+                s strings entry dup @ swap 8 + @
+                let a n in
+                    v ci32@ 17 == if 8 else 1 end
+                    let size in
+                        at @ 0 < at @ size + n 1 + > or if 0 ret end
+                        # (from the last byte)
+                        0
+                        size for
+                            8 shl
+                            at @ r@ + 1 - dup n < if a + c@ else drop 0 end bor
+                        end
+                        out swap !
+                    end
+                end
+            end
+        end
+        1
     end
 end
 

@@ -19,7 +19,7 @@ import str.sl
 import dyn_arr.sl
 import arr.sl
 
-#csv_parse_sep [*, addr, len | sep] -> [* | rows]
+#csv_parse_sep [*, addr:ptr, len:int | sep:int] -> [* | rows:ptr]
 # Parses the text with sep between fields: the rows (free them with
 # csv_free).
 word csv_parse_sep
@@ -79,12 +79,12 @@ word csv_parse_sep
 end
 must-use
 
-#csv_parse [*, addr | len] -> [* | rows]
+#csv_parse [*, addr:ptr | len:int] -> [* | rows:ptr]
 # csv_parse_sep with a comma.
 word csv_parse 44 csv_parse_sep end
 must-use
 
-#csv_free [* | rows] -> [*]
+#csv_free [* | rows:ptr] -> [*]
 # Frees the rows, their fields and the strings in them.
 word csv_free
     dup da_len upto
@@ -95,7 +95,7 @@ word csv_free
     da_free
 end
 
-#strbuf_append_csv_field [*, sb, addr | len] -> [* | sb]
+#strbuf_append_csv_field [*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 # Appends a field, in double quotes (each " doubled) when it holds a
 # comma, a quote, a newline or a carriage return.
 word strbuf_append_csv_field
@@ -113,7 +113,7 @@ word strbuf_append_csv_field
     end
 end
 
-#csv_append_row [*, sb | fields] -> [* | sb]
+#csv_append_row [*, sb:ptr | fields:ptr] -> [* | sb:ptr]
 # Appends a string list as one row: the fields with commas between them,
 # then \n.
 word csv_append_row

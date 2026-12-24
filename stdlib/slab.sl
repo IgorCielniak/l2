@@ -25,38 +25,38 @@ end
 immediate compile-only
 __slab_reserve
 
-#__slab_state [*] -> [* | addr]
+#__slab_state [*] -> [* | addr:ptr]
 # The class lists (an array of 136 cells, made at the first call), the
 # chunk's next free byte, its end, and the list of what slab got from
 # halloc (its chunks and its blocks of a power of two, each linked
 # through its first cell); then the lock (core.sl's _tls_lock).
-:asm __slab_state [*] -> [* | addr:rax] { lea rax, [rel slab_state] }
+:asm __slab_state [*] -> [* | addr:ptr:rax] { lea rax, [rel slab_state] }
 ;
 
-#__slab_log2up [* | n] -> [* | k]
+#__slab_log2up [* | n:int] -> [* | k:int]
 # The least k with 2^k >= n (n > 1).
-:asm __slab_log2up [* | n:rax] -> [* | k:rax] {
+:asm __slab_log2up [* | n:int:rax] -> [* | k:int:rax] {
     dec rax
     bsr rax, rax
     inc rax
 }
 ;
 
-#__slab_track [* | q] -> [* | q]
+#__slab_track [* | q:ptr] -> [* | q:ptr]
 # Puts q, a block from halloc, on the list slab_reset gives back.
 word __slab_track
     __slab_state 24 + @ over swap !
     __slab_state 24 + over !
 end
 
-#__slab_pop [* | c] -> [* | p]
+#__slab_pop [* | c:int] -> [* | p:ptr]
 # A block from class c's list, or 0.
 word __slab_pop
     cells __slab_state @ +
     dup @ dup if tuck @ ! else nip end
 end
 
-#slab_alloc [* | n] -> [* | p]
+#slab_alloc [* | n:int] -> [* | p:ptr]
 # n bytes (n >= 0), 16-byte aligned; 0 when the memory cannot be had.
 word slab_alloc
     _threads_on? if __slab_alloc_locked else __slab_alloc end
@@ -65,10 +65,10 @@ must-use
 
 # (the entry points a test and a jump: the locked calls words of their
 # own, so that a caller's code holds no copy of them)
-#__slab_alloc_locked [* | n] -> [* | p]
+#__slab_alloc_locked [* | n:int] -> [* | p:ptr]
 word __slab_alloc_locked __slab_state 32 + dup >r _tls_lock __slab_alloc r> _tls_unlock end noinline
 
-#__slab_alloc [* | n] -> [* | p]
+#__slab_alloc [* | n:int] -> [* | p:ptr]
 # slab_alloc without the lock.
 word __slab_alloc
     __slab_state @ 0 == if
@@ -113,7 +113,7 @@ word __slab_alloc
     16 +
 end
 
-#slab_size [* | p] -> [* | n]
+#slab_size [* | p:ptr] -> [* | n:int]
 # How many bytes the block can hold (at least what was asked for).
 word slab_size
     dup 8 - @
@@ -121,16 +121,16 @@ word slab_size
     nip dup 100 >= if 100 - 1 swap shl else 16 * 16 - end
 end
 
-#slab_free [* | p] -> [*]
+#slab_free [* | p:ptr] -> [*]
 # Gives the block back (0 is ignored).
 word slab_free
     _threads_on? if __slab_free_locked else __slab_free end
 end noinline
 
-#__slab_free_locked [* | p] -> [*]
+#__slab_free_locked [* | p:ptr] -> [*]
 word __slab_free_locked __slab_state 32 + dup >r _tls_lock __slab_free r> _tls_unlock end noinline
 
-#__slab_free [* | p] -> [*]
+#__slab_free [* | p:ptr] -> [*]
 # slab_free without the lock.
 word __slab_free
     dup 0 == if drop ret end
@@ -168,7 +168,7 @@ word __slab_reset
     __slab_state 24 + 0 !
 end
 
-#slab_realloc [*, p | n] -> [* | p']
+#slab_realloc [*, p:ptr | n:int] -> [* | p':ptr]
 # The block made n bytes (p itself when it has the room; slab_alloc for
 # a p of 0), its bytes kept.
 word slab_realloc
@@ -184,7 +184,7 @@ word slab_realloc
 end
 must-use
 
-#slab_allocator [*] -> [* | A]
+#slab_allocator [*] -> [* | A:ptr]
 # An allocator (blk.sl) of slab's blocks, for a container's `_new_in` word: a
 # free puts the block back on its list, a growth is slab_realloc.  Free the
 # record with allocator_free.

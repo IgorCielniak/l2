@@ -48,6 +48,8 @@ end
 #px [* | p] -> [* | x]
 word px P.x@ end
 
+inline word greeting \"hello there\" 2.5 drop end
+
 word main
     argc 1 > if
         spin puti cr spin puti cr 7 ret
@@ -211,6 +213,9 @@ test "a word replaced in the running program"
     # an import the program does not have
     1 "import str.sl\nword step int>str \"9\" str_cat parse_int drop end\n" sent
     "tick 1009" wait-line
+    # the program's own literals, through an inline word and by themselves
+    1 "import float.sl\nword step drop greeting nip \"hello there\" nip + 2.5 4.0 f* float>int + end\n" sent
+    "tick 32" wait-line
     # the whole file, as it is: the words that differ
     1 app sent
     reply "live: replaced 'step'\n" assert-contains

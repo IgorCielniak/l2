@@ -11,7 +11,7 @@ import mem.sl
 import quot.sl
 
 # Helper: copy n qwords from src to dst
-#arr_copy_elements [*, dst, src | n] -> [*]
+#arr_copy_elements [*, dst:ptr, src:ptr | n:int] -> [*]
 word arr_copy_elements
     while dup 0 > do
         over @ 3 pick swap !   # dst = *src
@@ -22,55 +22,55 @@ word arr_copy_elements
     drop 2drop
 end
 
-#arr_item_ptr [*, i | arr] -> [* | ptr]
+#arr_item_ptr [*, i:int | arr:ptr] -> [* | ptr:ptr]
 # The address of element i of the list arr; i is not checked.
 word arr_item_ptr
     swap 8 * swap 8 + +
 end
 
-#arr_len [* | arr] -> [* | len]
+#arr_len [* | arr:ptr] -> [* | len:int]
 # The number of elements in the list.
 word arr_len @ end
 
-#arr_data [* | arr] -> [* | ptr]
+#arr_data [* | arr:ptr] -> [* | ptr:ptr]
 # The address of the list's first element.
 word arr_data 8 + end
 
-#arr_empty? [* | arr] -> [* | bool]
+#arr_empty? [* | arr:ptr] -> [* | bool:flag]
 # 1 when the list has no elements, else 0.
 word arr_empty? @ 0 == end
 
-#arr_first [* | arr] -> [* | x]
+#arr_first [* | arr:ptr] -> [* | x]
 # The first element; the list must not be empty.
 word arr_first 0 arr_get end
 
-#arr_last [* | arr] -> [* | x]
+#arr_last [* | arr:ptr] -> [* | x]
 # The last element; the list must not be empty.
 word arr_last dup @ 1 - arr_get end
 
-#arr_get [*, arr | i] -> [* | x]
+#arr_get [*, arr:ptr | i:int] -> [* | x]
 # Get element from built-in static array
 word arr_get
     swap arr_item_ptr @
 end
 
-#arr_set [*, arr, x | i] -> [*]
+#arr_set [*, arr:ptr, x | i:int] -> [*]
 # Set element in built-in static array
 word arr_set
     rot arr_item_ptr swap !
 end
 
-#arr_free [* | arr] -> [*]
+#arr_free [* | arr:ptr] -> [*]
 # Free built-in static array allocation produced by list literals.
 word arr_free
     dup @ 1 + 8 * free
 end
 
-#sort [*, addr | len] -> [*]
+#sort [*, addr:ptr | len:int] -> [*]
 # In-place ascending sort of qword elements (signed) at `addr`: quicksort (the median of three as
 # pivot, the smaller part first so the native stack stays O(log n)), with insertion sort for parts of up
 # to 16 elements and heapsort for parts past 2 log2 n levels (O(n log n) worst case).
-:asm sort [*, addr:rbx | len:rcx] -> [*] {
+:asm sort [*, addr:ptr:rbx | len:int:rcx] -> [*] {
     cmp rcx, 2
     jl .done
     xor r11, r11            ; parts saved on the native stack
@@ -256,11 +256,11 @@ end
 }
 ;
 
-#sort8 [*, addr | len] -> [*]
+#sort8 [*, addr:ptr | len:int] -> [*]
 # In-place ascending sort of byte elements (unsigned) at `addr`: quicksort (the median of three as
 # pivot, the smaller part first so the native stack stays O(log n)), with insertion sort for parts of up
 # to 16 elements and heapsort for parts past 2 log2 n levels (O(n log n) worst case).
-:asm sort8 [*, addr:rbx | len:rcx] -> [*] {
+:asm sort8 [*, addr:ptr:rbx | len:int:rcx] -> [*] {
     cmp rcx, 2
     jl .done
     xor r11, r11            ; parts saved on the native stack
@@ -446,7 +446,7 @@ end
 }
 ;
 
-#arr_clone [* | arr] -> [* | arr_copy]
+#arr_clone [* | arr:ptr] -> [* | arr_copy:ptr]
 # Clone built-in static array (len header + payload)
 word arr_clone
     dup @ 1 +
@@ -458,7 +458,7 @@ word arr_clone
 end
 must-use
 
-#sorted [*, addr | len] -> [* | sorted_addr]
+#sorted [*, addr:ptr | len:int] -> [* | sorted_addr:ptr]
 # A sorted copy of len qword elements (len * 8 bytes, at least 8: free it
 # with `len 8 * free`).
 word sorted
@@ -469,7 +469,7 @@ word sorted
     end
 end
 
-#sorted8 [*, addr | len] -> [* | sorted_addr]
+#sorted8 [*, addr:ptr | len:int] -> [* | sorted_addr:ptr]
 # A sorted copy of len bytes (at least 1: free it with `len free`).
 word sorted8
     with src n in
@@ -478,7 +478,7 @@ word sorted8
     end
 end
 
-#arr_sort [* | arr] -> [* | arr]
+#arr_sort [* | arr:ptr] -> [* | arr:ptr]
 # Sort built-in static array in-place in ascending order.
 word arr_sort
     dup >r
@@ -488,7 +488,7 @@ word arr_sort
     r>
 end
 
-#arr_sorted [* | arr] -> [* | arr_sorted]
+#arr_sorted [* | arr:ptr] -> [* | arr_sorted:ptr]
 # A sorted copy of arr (ascending, signed); arr is unchanged.  Free the
 # copy with arr_free.
 word arr_sorted
@@ -496,7 +496,7 @@ word arr_sorted
     arr_sort
 end
 
-#arr_contains? [*, addr | x] -> [* | bool]
+#arr_contains? [*, addr:ptr | x] -> [* | bool:flag]
 # 1 when an element of the list at addr equals x, else 0.
 word arr_contains?
     over @ >r >r 8 + r> r>
@@ -506,7 +506,7 @@ word arr_contains?
     end 0 nip nip
 end
 
-#arr_find [*, addr | x] -> [* | index]
+#arr_find [*, addr:ptr | x] -> [* | index:int]
 # The index of the first element equal to x, or -1.
 word arr_find
     over @ >r >r 8 + r> r>
@@ -761,7 +761,7 @@ word _fw-each-block
 end
 compile-only
 
-#upto [* | n] -> [*]
+#upto [* | n:int] -> [*]
 # `n upto ... end` runs the body n times (none when n <= 0) with the index
 # 0, 1, ... n-1 pushed before each run; the body takes it.  The index and
 # n live in a with frame of the loop's own: `ret`, `break` and `continue`
@@ -780,7 +780,7 @@ end
 immediate
 compile-only
 
-#range [*, lo | hi] -> [*]
+#range [*, lo:int | hi:int] -> [*]
 # `lo hi range ... end` runs the body with lo, lo+1, ... hi-1 pushed before
 # each run (not at all when hi <= lo), as upto does.
 # `lo hi range NAME in ... end` names the index instead (lo, lo+1, ...
@@ -815,7 +815,7 @@ __fw-register
 # element value you need to do @ but this also
 # allows you to modify the original list
 # in place from within the callback
-#map [*, list_ptr | callback] -> [*]
+#map [*, list_ptr:ptr | callback:ptr] -> [*]
 word map
     swap dup @
     for
@@ -824,7 +824,7 @@ word map
     end 2drop
 end
 
-#bsearch [*, addr, len | x] -> [* | index]
+#bsearch [*, addr:ptr, len:int | x] -> [* | index:int]
 # The index of x among the len ascending qword elements at addr, or -1 when
 # it is not there.  With repeated values, any matching index may be returned.
 word bsearch
@@ -846,13 +846,13 @@ word bsearch
     end
 end
 
-#arr_bsearch [*, arr | x] -> [* | index]
+#arr_bsearch [*, arr:ptr | x] -> [* | index:int]
 # bsearch over a sorted built-in array (see arr_sort).
 word arr_bsearch
     swap dup 8 + swap @ rot bsearch
 end
 
-#__sort_ins [*, a, lo, hi | f] -> [*]
+#__sort_ins [*, a:ptr, lo:int, hi:int | f:ptr] -> [*]
 # Insertion sort of the cells a[lo..hi) by the comparator f (stable).
 word __sort_ins
     with a lo hi f in
@@ -872,7 +872,7 @@ word __sort_ins
     end
 end
 
-#__sort_merge [*, src, dst, lo, mid, hi | f] -> [*]
+#__sort_merge [*, src:ptr, dst:ptr, lo:int, mid:int, hi:int | f:ptr] -> [*]
 # Merges the sorted runs src[lo..mid) and src[mid..hi) into dst[lo..hi),
 # the left run's cell first among equals.
 word __sort_merge
@@ -894,7 +894,7 @@ word __sort_merge
     end
 end
 
-#sort_by [*, addr, n | cmp] -> [*]
+#sort_by [*, addr:ptr, n:int | cmp:ptr] -> [*]
 # Sorts the n cells at addr in place by the comparator cmp
 # [*, a | b] -> [* | order] (negative when a goes first, 0 when either
 # order will do, positive when b goes first; math.sl's cmp is one).  The
@@ -931,7 +931,7 @@ word sort_by
     end
 end
 
-#lower_bound [*, addr, n | x] -> [* | index]
+#lower_bound [*, addr:ptr, n:int | x] -> [* | index:int]
 # The first index of the n ascending cells at addr whose cell is not less
 # than x (signed): where x would be inserted before its equals; n when
 # all are less.
@@ -949,7 +949,7 @@ word lower_bound
     end
 end
 
-#upper_bound [*, addr, n | x] -> [* | index]
+#upper_bound [*, addr:ptr, n:int | x] -> [* | index:int]
 # The first index of the n ascending cells at addr whose cell is greater
 # than x (signed): where x would be inserted after its equals; n when none
 # is.
@@ -967,7 +967,7 @@ word upper_bound
     end
 end
 
-#sort_records [*, addr, n, size | cmp] -> [*]
+#sort_records [*, addr:ptr, n:int, size:int | cmp:ptr] -> [*]
 # Sorts the n records of size bytes at addr in place by the comparator
 # cmp [*, a | b] -> [* | order], which gets the addresses of two records
 # (see sort_by; stable too).
@@ -991,6 +991,6 @@ word sort_records
     end
 end
 
-#arr_put [* | list] -> [*]
+#arr_put [* | list:ptr] -> [*]
 # Writes the list's elements as put_cells does.
 word arr_put dup arr_data swap arr_len put_cells end

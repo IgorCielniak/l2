@@ -43,7 +43,7 @@ end
 # The definition is marked `wrapping`, or is a quotation in one that is.
 word ov-wraps?
     begin
-        dup 0 == if ret end
+        dup 0 == if drop 0 ret end
         # (the modifier's flag)
         dup Entry.flags@ 0x2000000000000 band if drop 1 ret end
         ov-outer

@@ -2,7 +2,7 @@
 # `l2`): it builds, runs, tests and formats L2 programs with l2s and the
 # tools written in L2.  The usage text below lists the commands.
 #
-#   selfhost/l2s tools/l2.sl -o build/l2     (make builds it; ./l2 runs it)
+#   selfhost/l2s tools/l2.sl -o build/l2     (./build.sh builds it; ./l2 runs it)
 #
 # The tree it belongs to (its stdlib, tools and compilers) is the
 # directory the executable is in when that has a stdlib (an install's
@@ -223,7 +223,7 @@ word compiler-cmd
             na @ nn @ named-compiler
             let pa pn in
                 pa pn is_file? not if
-                    "l2: " pa pn str_cat " does not exist (build it with ./build.sh or make)" str_cat fail
+                    "l2: " pa pn str_cat " does not exist (build it with ./build.sh)" str_cat fail
                 end
                 strlist_new pa pn strlist_push
                 release @ if "-O3" strlist_push end
@@ -287,7 +287,7 @@ word tool
             l2s-path
             let ca cn in
                 ca cn is_file? not if
-                    "l2: " na nn str_cat " needs l2s to be built (./build.sh or make builds it)" str_cat eputs 0 0 0 ret
+                    "l2: " na nn str_cat " needs l2s to be built (./build.sh builds it)" str_cat eputs 0 0 0 ret
                 end
                 ca cn cmd_new sa sn cmd_arg "--no-cache" cmd_arg "-o" cmd_arg ba bn cmd_arg
                 root cmd_cwd dup cmd_capture
@@ -1073,7 +1073,7 @@ word words split_ws end
 # Builds and runs each test (tests/*.sl of the project, or the paths
 # given): its output must be NAME.expected's, else it must exit with 0.
 # In the L2 repository itself (no arguments, no project), its own suite
-# (make test's).
+# (./build.sh test's).
 word cmd-test
     with args in
         args @ compiler-cmd

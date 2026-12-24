@@ -53,7 +53,7 @@ jobs:
       - name: Record the speed history
         if: always()
         run: |
-          make build/bench_history
+          ./build.sh bench_history
           if git fetch origin speed-history; then
             parent=$(git rev-parse FETCH_HEAD)
             git show FETCH_HEAD:speed_history.jsonl > build/speed_history.jsonl

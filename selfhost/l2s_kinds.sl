@@ -213,12 +213,17 @@ word kd-same?
     end
 end
 
+global ty-last      # the name of the kind, struct or enum.sl type read last
+global ty-last-n
+global ty-last-f     # and the file it is in
+
 #kd-define [*, addr, n, form, base, cells | parts] -> [* | id]
 # The kind of that name declared: the same as it was declared before, or a
 # new one; -1 when the name is another kind's.
 word kd-define
     let a n form base cells parts in
         kd-init
+        ty-last a ! ty-last-n n ! ty-last-f file @ !
         form 6 == base 0 == and if kd-n @ base! end
         a n kd-find
         let k in
@@ -1613,7 +1618,6 @@ word kw-rec
             at @ dup if ret end drop
             d kw-cells 2 + 8 *
             let n in
-                kw-top @ n + src-scr >= if 0 ret end
                 at kw-top @ !
                 kw-top kw-top @ n + !
                 at @ 0 !
@@ -2060,7 +2064,6 @@ word kw-enter
         kw-frn @ kw-frame
         let f:KindFrame in
             f.at@ 0 == if
-                kw-top @ n FrameCell.[] src-scr >= if kw-fr 0 ! ret end
                 kw-top @ f.at! n f.cells!
                 kw-top kw-top @ n FrameCell.[] !
                 n for i in f KindFrame.at@ i FrameCell.[] let s:FrameCell in -1 s.kind! 0 s.name! 0 s.name_len! end end
@@ -2401,7 +2404,9 @@ word kd-walk
     kw-wn0 kw-wn @ !
     kw-n @
     let n in
-        fx-sp @
+        # (with the kinds kept at each branch: two records an op at most, of
+        # 66 cells)
+        n 1100 * 65536 + fx-room
         let p in
             kw-st p !
             kw-fwd p 512 + !
@@ -2411,7 +2416,6 @@ word kd-walk
             0 n for i in kw-ops @ i LogOp.[] let o:LogOp in o.kind@ 3 == if o.n@ 13 > if o.a@ 13 "__with_enter_" s= if 1 + end end end end end
             let frames in
                 kw-top kw-frs @ frames 1 + KindFrame.[] !
-                kw-top @ src-scr >= if ret end
                 p kw-top @ p - 0 fill-bytes
             end
         end
@@ -2867,7 +2871,6 @@ word cp-compare
                 from if have want < else have want != end if
                     r 12 have want 16 shl bor d have cp-stack cp-warn ret
                 end
-                kw-top @ want SigCell.[] src-scr >= if ret end
                 kw-top @ a n kw-e @ 0 kf-side
                 want for i in kw-top @ i SigCell.[] d want - i + cp-cell end
             end

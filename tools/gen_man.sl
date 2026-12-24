@@ -2,7 +2,7 @@
 # --help) and l2(1) from the l2 driver's usage text (build/l2 --help,
 # tools/l2.sl).
 #
-#   build/gen_man [OUT_DIR]      # default build/man (make man)
+#   build/gen_man [OUT_DIR]      # default build/man (./build.sh man)
 
 import stdlib.sl
 import str.sl

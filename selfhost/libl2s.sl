@@ -51,11 +51,23 @@ import l2s_root.sl
 # guarded (lib-guard) and 168 the thread they run on; 176 the host's
 # alternate signal stack; 256 the host's actions for the signals guarded
 word lib-vars-decl
-    "alignb 16\nlib_vars: resb 512\nalignb 16\nlib_stk: resb 4194304\nlib_stk_top:\nlib_rstk: resb 1048576\nlib_rstk_top:\nlib_sigstk: resb 65536"
+    "alignb 16\nlib_vars: resb 512\nlib_stk_guard: resb 8192\nalignb 16\nlib_stk: resb 4194304\nlib_stk_top:\nlib_rstk_guard: resb 8192\nlib_rstk: resb 1048576\nlib_rstk_top:\nlib_sigstk: resb 65536"
     ct-output-append-bss
 end
 compile-only
 compile-time lib-vars-decl
+
+#lib-stk-guards [*] -> [*, page | page]
+# A page under each of the library's stacks, the data stack's and the
+# return stack's: one that is full faults there, not writing over what is
+# under it.
+:asm lib-stk-guards [*] -> [*, d:rax | r:rcx] {
+    lea rax, [rel lib_stk_guard + 4095]
+    and rax, -4096
+    lea rcx, [rel lib_rstk_guard + 4095]
+    and rcx, -4096
+}
+;
 
 # The program's symbols the library reads when they are there (weak: 0
 # when not): libc's dlsym, and the program's l2_word_table, l2_source_embed
@@ -956,6 +968,7 @@ end
 # The session's state, no text read yet.
 word lib-begin
     lib-ready 1 !
+    lib-stk-guards 4096 0 syscall.mprotect drop 4096 0 syscall.mprotect drop
     lib-heap-init
     lg-log-init
     # (the words of every eval stay for the evals after it: none left out)
@@ -1863,58 +1876,6 @@ word libksasm
             dup dest len memcpy 2drop
             ob swap ! ol len !
             dest hfree oa-free 0
-        end
-    end
-end
-
-#libcli [*, argc | argv] -> [* | status]
-# l2_cli's: l2s's command line run on the arguments (argv[0] the
-# program's name), in a child process, as the l2s program would; its exit
-# status (128 and the signal: killed by one).  The child's argv is a copy
-# with the environment after it, as a program's: l2s reads it there.
-word libcli
-    let n av in
-        n 1 < av 0 == or if 1 ret end
-        # (nothing of the library's set up: the child's l2s sets up its own)
-        "environ" drop c-dlsym dup if @ end
-        let env in
-            0 env if begin env over 8 * + @ 0 == if break end 1 + again end
-            let ec in
-                0 n ec + 3 + 8 * 3 0x22 -1 0 syscall.mmap
-                dup 0 < if drop 1 ret end
-                let arr in
-                    n for arr r@ 1 - 8 * + av r@ 1 - 8 * + @ ! end
-                    arr n 8 * + 0 !
-                    ec for arr n r@ + 8 * + env r@ 1 - 8 * + @ ! end
-                    arr n ec + 1 + 8 * + 0 !
-                    # (the host's buffered output written first)
-                    "fflush" drop c-dlsym dup if 0 swap c-call1 end drop
-                    syscall.fork
-                    dup 0 == if
-                        drop
-                        lib-unguard
-                        n set-argc arr set-argv
-                        main exit
-                    end
-                    dup 0 < if drop 1 ret end
-                    # (the status in the array's last cell)
-                    arr n ec + 2 + 8 * +
-                    let pid st in
-                        st 0 !
-                        begin
-                            pid st 0 0 syscall.wait4
-                            dup -4 != if
-                                0 < if 1 ret end
-                                break
-                            end
-                            drop
-                        again
-                        st @
-                        arr n ec + 3 + 8 * syscall.munmap drop
-                        dup 0x7f band 0 == if 8 shr 0xff band else 0x7f band 128 + end
-                    end
-                end
-            end
         end
     end
 end
@@ -2987,31 +2948,12 @@ section .text
 }
 ;
 
-# l2_cli, which runs l2s's whole command line: only in a library that is
+# l2_cli, which runs l2s's whole command line, and the builds that run it on
+# sources in memory (libl2s_build.sl): only in a library that is
 # asked for it (-D L2S_CLI: build/libl2s.so and libl2s-full.a), as
 # --library-dce keeps what the entries reach and this one reaches all of
 # l2s.  Without it (build/libl2s.a, linked into every program with an eval)
 # the library is the compiler alone.
 ifdef L2S_CLI
-preserve :asm lib-c-cli {
-    ret
-
-; l2_cli (argc, argv): l2s's command line, its exit status
-global l2_cli:function
-l2_cli:
-    mov rdx, rsi
-    movsxd rsi, edi
-    lea rdi, [rel w_libcli]
-    mov r8d, 2
-    call l2s_cword
-    ret
-
-section .data
-lib_own_cli:
-    dq lib_own_l2_cli, 6, l2_cli
-    dq 0
-lib_own_l2_cli: db "l2_cli"
-section .text
-}
-;
+import libl2s_build.sl
 endif

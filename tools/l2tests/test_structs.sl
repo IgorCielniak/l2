@@ -740,6 +740,20 @@ test "the kinds of a variant's fields"
     "'s' is a S: the struct 'S' has no field 'a.y' (it has a.x)" fails
 end
 
+test "a field of a variant's kind is its address"
+    "varf" "import enum.sl
+variant Shape case dot case rect w:int h:int end
+struct Box field s Shape field n u8 field two Shape 2 end
+word main
+    Box.size puti cr
+    3 4 Shape.rect Box.size alloc let s:Shape b:Box in
+        b s Box.s! b 1 s Box.two![] b.s@ s == puti b 1 Box.two@[] Shape.rect.h@ puti cr
+    end
+    0
+end
+" "--Werror" "25\n14\n" runs
+end
+
 const RECORD "word field-map let name off type in map-new \"name\" name map-set \"offset\" off map-set \"type\" type map-set end end compile-only
 word mk
     \"Rec\" 24 list-new

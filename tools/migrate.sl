@@ -1,5 +1,5 @@
 # migrate - token-precise rewrites of L2 source for changes of the
-# syntax (build/l2migrate, built by l2s: make build/l2migrate)
+# syntax (build/l2migrate, built by l2s: ./build.sh l2migrate)
 #
 #   build/l2migrate [--check | --write | --diff] [--rule NAME]...
 #                   [--l2s PATH] [--report FILE]... [--report-cwd DIR]

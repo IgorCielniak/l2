@@ -229,13 +229,24 @@ test "a word that runs while it is replaced ends in its old code"
     # (spin loops, asking gate)
     22 "word spin gate drop 222 end\n" sent
     reply "ok\nlive: replaced 'spin'\n" assert-str=
-    11 "word gate 1 end\n" sent
+    # (it may end before it answers)
+    11 "word gate 1 end\n" send
     next-line "111" assert-str=
     next-line "222" assert-str=
     # (main's status; the socket's file goes with the program)
     g_pid @ wait_code 7 assert=
     socket exists? assert-false
     g_out @ close ignore
+end
+
+test "a program that ends with exit: its status, and no socket left"
+    "e.sl" "import stdlib.sl\nimport time.sl\nword main 400 sleep_ms 9 exit 0 end\n" write-scratch 2drop
+    "e.sl --live --no-cache -o e" comp ok
+    # (a directory of its own: /proc/self is gone once main's thread ended)
+    "d=$(mktemp -d); XDG_RUNTIME_DIR=$d ./e & p=$!
+while [ -z \"$(ls $d)\" ] && kill -0 $p 2> /dev/null; do sleep 0.01; done
+n=$(ls $d | wc -l); wait $p; echo \"$? $n $(ls $d | wc -l)\"; rmdir $d" sh
+    out "9 1 0\n" assert-str=
 end
 
 test "what is refused, all of a text or nothing"

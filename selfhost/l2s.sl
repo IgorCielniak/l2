@@ -13035,32 +13035,25 @@ word li-ret-cells
 end
 
 #compile-ret [* | early] -> [*]
-# A return from the word: its with frames left; early (?ret's), the
-# counters of its for loops outside them dropped too (a for_drop each in
-# the log, its ret the checker's ?ret path; cells >r moved stay, as at a
-# ret).  A word's pending defers would run here, before its frames are
-# left.
+# A return from the word: its with frames left, and the counters of its
+# for loops outside them dropped (a for_drop each in the log; cells >r
+# moved stay); early (?ret's), its ret the checker's ?ret path.  A word's
+# pending defers would run here, before its frames are left.
 word compile-ret
     with early in
         wdepth @ lg-leaves
-        early @ if
-            li-dflr @ li-ret-cells
-            with k c in
-                c @ for 15 lg-op0 end
-                9 1 0 lg-op
-                wdepth @ unwind
-                k @ if
-                    rc? if
-                        29 k @ c @ rc-put
-                    else
-                        "    add r13, " type c @ 8 * put-dec nl
-                    end
+        li-dflr @ li-ret-cells
+        with k c in
+            c @ for 15 lg-op0 end
+            early @ if 9 1 0 lg-op else 9 lg-op0 end
+            wdepth @ unwind
+            k @ if
+                rc? if
+                    29 k @ c @ rc-put
+                else
+                    "    add r13, " type c @ 8 * put-dec nl
                 end
             end
-        else
-            9 lg-op0
-            wdepth @ unwind
-            for-counters-drop
         end
         li-dead 1 !
         rc-st? if 14 0 0 rc-put ret end
@@ -13361,37 +13354,6 @@ word sl-grow
         with k in
             k @ strings entry dup @ swap 8 + @ sl-find
             8 * sl-tab @ + k @ 1 + !
-        end
-    end
-end
-
-#for-counters-drop [*] -> [*]
-# A ret's in the library's eval (the stdlib's own text aside): the
-# counters of the for loops open outside every with block of the word (on
-# the return stack, under its frames) dropped, as l2c's eval (its
-# compile-time VM) drops a word's loops when it returns; a program's ret
-# leaves them, as l2c's native code does.
-word for-counters-drop
-    top-eval @ 0 == if ret end
-    file @ dup if dup @ swap 8 + @ "stdlib/" has-text? else drop 0 end if ret end
-    0 ctl-base @
-    with k i in
-        while i @ ctl-n @ < do
-            i @ 48 * ctl-fr +
-            with f in
-                f @ 8 + @ 2 == f @ 32 + @ 0 == and if k k @ 1 + ! end
-            end
-            i i @ 1 + !
-        end
-        k @ if
-            # (as an op where it is one: a loop that keeps N beside its
-            # counter has a cell more, see li-resolve)
-            rc? if
-                li-floor @ li-ret-cells swap - k @ +
-                29 k @ rot rc-put
-            else
-                "    add r13, " type k @ 8 * put-dec nl
-            end
         end
     end
 end
@@ -25157,20 +25119,30 @@ word ct-neg-top
     end
 end
 
+#ct-ret [*] -> [*]
+# A return in compile-time code: the word's loops' counters dropped (op
+# 34, a for_drop each cell in the ops' text), its with frames left.
+word ct-ret
+    0
+    cli-n @ cli-floor @ - 0 max for
+        cli-stk @ cli-n @ r@ - 32 * + 16 + @ 1 + +
+    end
+    dup if
+        dup for "for_drop" pv-cop-add end
+        34 swap cg-op
+    else drop end
+    cg-wdepth @ pv-cop-leaves "ret" pv-cop-add 7 0 cg-op
+end
+
 #ct-qret [*] -> [*]
-# `?ret` in compile-time code: the word's loops' counters dropped (op 34)
-# and a return, when the value on top is negative.
+# `?ret` in compile-time code: a return (ct-ret) when the value on top is
+# negative.
 word ct-qret
     33 0 cg-op
     cg-n @
     with jz in
         6 loc-add 32 shl cg-op
-        0
-        cli-n @ cli-floor @ - 0 max for
-            cli-stk @ cli-n @ r@ - 32 * + 16 + @ 1 + +
-        end
-        dup if 34 swap cg-op else drop end
-        cg-wdepth @ pv-cop-leaves "ret" pv-cop-add 7 0 cg-op
+        ct-ret
         jz @ cg-n @ cg-patch
     end
 end
@@ -25454,7 +25426,7 @@ word ct-token
     "with" tok= if ct-with ret end
     "break" tok= if ct-break ret end
     "continue" tok= if ct-continue ret end
-    "ret" tok= if cg-wdepth @ pv-cop-leaves "ret" pv-cop-add 7 0 cg-op ret end
+    "ret" tok= if ct-ret ret end
     tok @ c@ dup '?' == over 'l' == or swap '_' == or if
         "?ret" tok= if ct-qret ret end
         "?fail" tok= if ct-qfail ret end
@@ -64947,7 +64919,7 @@ word ao-jump-mnem?
     ao-mn @ 2 < if 0 ret end
     ao-mb c@ 'j' != if 0 ret end
     ao-mn @ 1 - for
-        ao-mb ao-mn @ + r@ - c@ ao-lc dup 'a' < swap 'z' > or if rdrop 0 ret end
+        ao-mb ao-mn @ + r@ - c@ ao-lc dup 'a' < swap 'z' > or if 0 ret end
     end
     1
 end

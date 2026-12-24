@@ -835,7 +835,7 @@ word mkdtemp
         8 for
             p @ pn @ __fs_tmp_name
             2dup 448 mkdir_mode
-            dup -17 != if rdrop ret end
+            dup -17 != if ret end
             drop str_free
         end
         p @ pn @ __fs_tmp_name -17
@@ -852,7 +852,7 @@ word temp_file
         8 for
             p @ pn @ __fs_tmp_name
             2dup O_RDWR O_CREAT bor O_EXCL bor O_CLOEXEC bor 384 open_file
-            dup -17 != if rdrop ret end
+            dup -17 != if ret end
             drop str_free
         end
         p @ pn @ __fs_tmp_name -17

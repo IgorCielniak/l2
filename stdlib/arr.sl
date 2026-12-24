@@ -313,7 +313,7 @@ end
 word arr_contains?
     over @ >r >r 8 + r> r>
     for
-        2dup swap @ == if 1 nip nip rdrop ret end
+        2dup swap @ == if 1 nip nip ret end
         swap 8 + swap
     end 0 nip nip
 end
@@ -324,7 +324,7 @@ word arr_find
     over @ >r >r 8 + r> r>
     0 >r
     for
-        2dup swap @ == if rswap r> nip nip rdrop ret end
+        2dup swap @ == if rswap r> nip nip ret end
         swap 8 + swap rswap r> 1 + >r rswap
     end rdrop -1 nip nip
 end

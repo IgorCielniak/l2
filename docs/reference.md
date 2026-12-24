@@ -539,11 +539,10 @@ stdlib's words that return -errno or another negative code. `?ret` returns the
 value on top from the current word when it is negative, as `ret` would, and
 goes on with it when it is not. At it the stack must hold what the word returns
 at its other returns, the value on top: the stack-effect check reports a `?ret`
-where the depth differs (`emission-early-return-depth`). Besides the word's
-`with` frames, it drops the counters of the `for` loops it is in (a plain `ret`
-leaves them); cells moved to the return stack with `>r` it leaves, as `ret`
-does, and so is a `?ret` inside a `try` body: it leaves the try's handler in
-place.
+where the depth differs (`emission-early-return-depth`). As `ret` does, it
+leaves the word's `with` frames and drops the counters of the `for` loops it is
+in; cells moved to the return stack with `>r` it leaves, and so is a `?ret`
+inside a `try` body: it leaves the try's handler in place.
 
 `?fail "MSG"` throws, when the value on top is negative, an error record of
 except.sl's (`err_new`) with that value as its code and the message, and goes
@@ -639,7 +638,8 @@ that rule went.
 `N for BODY end` pops N and runs the body N times; a count of 0 or less runs it
 not at all. The counter lives on the return stack: `r@` reads it, and it goes from
 N down to 1. Words that move cells to the return stack inside the loop must take
-them back before `end`. In compile-time code, `i` pushes the iteration's index,
+them back before `end`. A `ret` inside drops the counters of the loops it is in
+(cells moved with `>r` it leaves). In compile-time code, `i` pushes the iteration's index,
 counting up from 0 (`i` is a compile-time word only).
 
 A loop can read its index, counting up from 0 to N - 1:

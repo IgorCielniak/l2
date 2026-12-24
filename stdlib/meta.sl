@@ -57,7 +57,7 @@ word meta-runtime-get-source-embedded
 		for
 			dup 8 + @ len @ == if
 				dup @ len @ name @ len @ streq if
-					dup 16 + @ swap 24 + @ rdrop ret
+					dup 16 + @ swap 24 + @ ret
 				end
 			end
 			32 +

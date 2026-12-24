@@ -87,7 +87,7 @@ import str.sl
 # find before its fix: a miss returns with its index still pushed
 word old-find
     0 >r 2 pick for
-        4dup starts_with? 1 == if rswap r> nip nip nip nip rdrop ret end
+        4dup starts_with? 1 == if rswap r> nip nip nip nip ret end
         >r >r >r 1 + r> r> r> rswap r> 1 + >r rswap
     end -1 nip nip nip nip
 end
@@ -95,7 +95,10 @@ end
 word old-toint 1 >r 2 >r r> drop r> drop rdrop rdrop end
 word branchy 1 if 5 >r end end
 # balanced: early returns, loops moving a varying number of cells (nrot)
-word fine 5 >r 3 for 1 if rdrop rdrop ret end end rdrop end
+word fine 5 >r 3 for 1 if rdrop ret end end rdrop end
+# a ret or ?ret in loops drops their counters, in compile-time code too
+word loops 2 for 3 for i in i 2 == if 9 ret end end end 0 end
+word ct-loops 2 for 3 for 1 if 9 ret end -1 ?ret drop end end 0 end compile-only
 word calls-old-toint old-toint end
 word main 0 end
 " write-scratch rstack-warnings show

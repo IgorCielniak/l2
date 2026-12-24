@@ -7,6 +7,11 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A plain `ret` inside `for` loops drops their counters, as `?ret` does
+  (it left them, so a word returning from a loop needed `rdrop ret`); in
+  compile-time code too.  The stdlib's `rdrop ret` exits from loops are now
+  `ret`.  Code that drops the counter itself before `ret` must drop it no
+  more.
 - l2s: a library's `--c-abi` wrappers (`l2_NAME`) are FUNC symbols and the
   runtime's buffers (`dstack`, `rstack`, `sys_argc`, `__tls_main`, ...) and
   `l2_word_table`/`l2_source_embed` OBJECT ones (all were NOTYPE), with the

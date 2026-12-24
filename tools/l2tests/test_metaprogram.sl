@@ -206,7 +206,7 @@ test "a handler that always adds"
     code 1 assert=
     err "error[program-rounds-exceeded]: program.parsed handlers still add source after 100 rounds: 'h'" assert-contains
     err "ever.sl:2" assert-contains
-    err "help: add the source once" assert-contains
+    err "help: do that once" assert-contains
 end
 
 test "source is added in program.parsed only"
@@ -286,6 +286,18 @@ test "a compile without handlers has no events of its own"
     "none" "word h drop end on-event \"compile.*\"\nword main 0 end\n" "-o none" build
     code 0 assert=
     err "" assert-str=
+end
+
+test "--check makes the program's code only for the events of it"
+    "import stdlib.sl\nword h drop \"told\\n\" eputs end on-event \""
+    let h hn in
+        "chk" h hn "program.parsed\"\nword main 0 end\n" str_cat "--check --time-report" build
+        code 0 assert= "told" err-times 1 assert=
+        err "optimize" assert-contains err "runtime and tables" assert-not-contains
+        "chk" h hn "word.compile.end\"\nword main 0 end\n" str_cat "--check --time-report" build
+        code 0 assert= err "told" assert-contains
+        err "runtime and tables" assert-contains
+    end
 end
 
 # ---------------------------------------------------------------------------
@@ -617,4 +629,282 @@ test "plugins/registry.sl: errors"
     "r" "import plugins/registry.sl\nword a 1 end command x\nword main 0 end\n" "--check" build
     code 1 assert=
     err "command \"NAME\"" assert-contains
+end
+
+# ---------------------------------------------------------------------------
+#  Bodies as trees, and replaced
+# ---------------------------------------------------------------------------
+
+#named [*] -> [*, addr | len]
+# Compile-only named [* | name] -> [* | handle], and round [* | event] -> [* | n].
+word named
+    "import stdlib.sl
+word named
+    let n in
+        ct-program-defs let l in
+            l list-length for l r@ 1 - list-get dup ct-def-name n string-equal? if ret end drop end
+        end
+        nil
+    end
+end compile-only
+word round \"round\" event-payload-get drop end compile-only
+"
+end
+
+#replacing [*, code, code_len, rest | rest_len] -> [*, addr | len]
+# A program whose program.checked handler runs the code in the first round.
+word replacing
+    let c cn r rn in
+        named "word go round 1 == if " c cn " end end on-event \"program.checked\"\n" str_cat str_cat str_cat r rn str_cat
+    end
+end
+
+#shl-plugin [*] -> [*]
+# shl.sl, a plugin that writes `1 shl` for `2 *` in the program's words.
+word shl-plugin
+    "shl.sl" "import stdlib.sl
+import tree.sl
+word on-checked
+    drop
+    ct-program-defs let l in
+        l list-length for l r@ 1 - list-get dup ct-def-own? if shift-it else drop end end
+    end
+end compile-only
+word shift-it
+    let h in
+        h ct-def-tree dup nil? if drop ret end
+        dup tree-lists 0
+        let t ls changed in
+            ls list-length for k in
+                ls k list-get let l in
+                    l list-length 1 - 0 max for i in
+                        l i list-get \"value\" map-get if 2 == else drop 0 end
+                        if l i 1 + list-get \"call\" \"*\" node-is? else 0 end if
+                            l i list-get \"token\" \"1\" map-set drop
+                            l i 1 + list-get \"token\" \"shl\" map-set drop
+                            1 changed!
+                        end
+                    end
+                end
+            end
+            changed if h t ct-def-replace end
+        end
+    end
+end compile-only
+word plugin-init \"program.checked\" \"on-checked\" nil ct-event-subscribe drop end compile-only
+" write-scratch 2drop
+end
+
+test-each "a word's tree with other nodes is its new body" ( "-O0" ) ( "-O2" ) ( "-O3" )
+    let o on in
+        shl-plugin
+        # (leaf is called by an inline word)
+        "s" "import stdlib.sl
+#leaf [* | x] -> [* | y]
+word leaf dup 0 > if 2 * else begin 2 * 1 + break again end end
+inline word mid leaf 1 + end
+inline word twice 2 * end
+word main 5 mid puti cr -5 mid puti cr 7 twice puti cr 6 3 * puti cr 0 end
+"       "-p ./shl.sl -o s " o on str_cat build
+        code 0 assert= err "" assert-str=
+        "s" exe out "11\n-8\n14\n18\n" assert-str=
+    end
+end
+
+#show-tree [*] -> [*, addr | len]
+# A handler that prints the tree of `t`, a node a line: its depth in
+# spaces, op, token, and names.
+word show-tree
+    named "word show
+    let l d in
+        l list-length for i in
+            l i list-get let n in
+                \"\" d for \" \" string-append end
+                n \"op\" map-get drop string-append \" \" string-append
+                n \"token\" map-get drop token-lexeme string-append
+                n \"names\" map-get if
+                    let ns in ns list-length for k in \" \" string-append ns k list-get token-lexeme string-append end end
+                else drop end
+                n \"set\" map-get if drop \" set\" string-append else drop end
+                n \"end\" map-get if token-lexeme \" .\" swap string-append string-append else drop end
+                puts
+                n \"children\" map-get if d 1 + show else drop end
+                n \"parts\" map-get if d 1 + show else drop end
+            end
+        end
+    end
+end compile-only
+word go drop \"t\" named ct-def-tree 0 show end on-event \"program.checked\"
+" str_cat
+end
+
+#tree-of [*, body | body_len] -> [*, text | len]
+# The tree of a word with the body, as show-tree prints it.
+word tree-of
+    let b bn in
+        "t" show-tree "import arr.sl\nmacro sq (x) `$x $x *` emit ;\nconst SEVEN 7\nword f 1 + end\nword t " str_cat b bn str_cat " end\nword main 0 end\n" str_cat
+        "--check" build
+        code 0 assert= err "" assert-str=
+        out
+    end
+end
+
+test-each "the nodes of a tree"
+    ( "1 -2 1.5 'a' \"s t\" SEVEN f ret" "int 1\nint -2\nfloat 1.5\nchar 'a'\nstr \"s t\"\nconst SEVEN\ncall f\nret ret\n" )
+    ( "&f drop sq 5" "addr &f\ncall drop\nmacro sq\nint 5\n" )
+    ( "if 1 elif 2 if 3 else 4 end" "if if .end\n int 1\n elif elif\n  int 2\n if if\n  int 3\n else else\n  int 4\n" )
+    ( "while dup do 1 - end" "while while .end\n call dup\n do do\n  int 1\n  call -\n" )
+    ( "3 for r@ drop end 3 for k in k drop end" "int 3\nfor for .end\n call r@\n call drop\nint 3\nfor for k in .end\n local k\n call drop\n" )
+    ( "begin break continue again" "begin begin .again\n break break\n continue continue\n" )
+    ( "with a b in a @ b 1 ! end 5" "with with a b in .end\n local a\n call @\n local b\n int 1\n call !\nint 5\n" )
+    ( "let a:int in a 2 a! end" "let let a:int in .end\n local a\n int 2\n local a! set\n" )
+    ( "match [1 | 2] => 3 [_] => [ 4 ] drop end" "match match .end\n clause [ 1 | 2 ] =>\n  int 3\n clause [ _ ] =>\n  list [ .]\n   int 4\n  call drop\n" )
+    ( "0 3 upto drop end drop" "int 0\nint 3\nblock upto .end\n call drop\ncall drop\n" )
+    ( "# a comment\n    1 # and more\n" "int 1\n" )
+    let b bn w wn in
+        b bn tree-of w wn assert-str=
+    end
+end
+
+test "the tree of every word of a program, written back, is the program"
+    "back.sl" "import stdlib.sl
+import tree.sl
+word on-checked
+    \"round\" event-payload-get drop 1 != if ret end
+    ct-program-defs let l in
+        l list-length for l r@ 1 - list-get let h in
+            h ct-def-own? if h ct-def-tree dup nil? if drop else h swap ct-def-replace end end
+        end end
+    end
+end compile-only
+word plugin-init \"program.checked\" \"on-checked\" nil ct-event-subscribe drop end compile-only
+" write-scratch 2drop
+    "tools/migrate.sl" root-path l2s -rot cmd_arg "-p" cmd_arg "back.sl" scratch-path cmd_arg "-o" cmd_arg "migrate" scratch-path cmd_arg run
+    code 0 assert= err "" assert-str=
+    "o.sl" "word main 1 if 2 drop else 3 if 4 drop end end 0 end\n" write-scratch
+    let a an in
+        "migrate" scratch-path root 2swap _sup_command "--rule" cmd_arg "elif" cmd_arg a an cmd_arg run
+        code out str_copy err str_copy
+        let c o on e en in
+            "tools/migrate.sl" root-path l2s -rot cmd_arg "--run" cmd_arg "-o" cmd_arg "m0" scratch-path cmd_arg
+            "--" cmd_arg "--rule" cmd_arg "elif" cmd_arg a an cmd_arg run
+            out o on assert-contains c code assert=
+        end
+    end
+end
+
+test "ct-def-replace: text, a Syntax, a tree and values in it"
+    "p" "\"a\" named \"1 +\" ct-def-replace
+        \"b\" named dup ct-def-tokens ct-def-replace
+        \"c\" named list-new 5 list-append \"+\" list-append ct-def-replace
+        \"d\" named dup ct-def-tree dup 0 list-get \"token\" \"70 3 +\" map-set drop ct-def-replace
+        \"twice\" named \"3 *\" ct-def-replace"
+    "#a [* | x] -> [* | y]\nword a 9 * end must-use\nword b 2 + end\nword c 7 * end\nword d 1 swap - end\ninline word twice 2 * end
+word main 1 a puti cr 1 b puti cr 1 c puti cr 1 d puti cr 4 twice puti cr 1 &a call puti cr 0 end\n" replacing
+    "-o p" build
+    code 0 assert= err "" assert-str=
+    "p" exe out "2\n3\n6\n72\n12\n2\n" assert-str=
+end
+
+test "two handlers of a round: the second sees the first's body"
+    "p" named "word h1 round 1 == if \"a\" named \"1 + 2 +\" ct-def-replace end end on-event \"program.checked\"
+word h2 round 1 == if \"b\" named \"5\" ct-def-replace \"a\" named dup ct-def-tree dup list-length puti cr \"4 +\" list-append ct-def-replace end end on-event \"program.checked\"
+word a 9 * end
+word b 9 end
+word main b a puti cr 0 end\n" str_cat "-o p" build
+    code 0 assert= out "4\n" assert-starts-with
+    "p" exe out "12\n" assert-str=
+end
+
+test "ct-def-replace in program.parsed, and too late"
+    "p" named "word go round 2 < if \"a\" named \"1 +\" ct-def-replace end end on-event \"program.parsed\"
+word a 9 * end\nword main 1 a puti cr 0 end\n" str_cat "-o p" build
+    code 0 assert=
+    "p" exe out "2\n" assert-str=
+    "p" named "word go drop \"a\" named \"1 +\" ct-def-replace end on-event \"program.emitted\"
+word a 9 * end\nword main 1 a puti cr 0 end\n" str_cat "-o p" build
+    code 1 assert=
+    err "a program.emitted handler changed a definition, whose code is made" assert-contains
+end
+
+test "the checks after a body is replaced"
+    # (told once, of the last bodies)
+    "\"a\" named \"dup\" ct-def-replace \"b\" named \"1 +\" ct-def-replace"
+    "#a [* | x] -> [* | y]\nword a 1 + end\n#b [* | x] -> [* | y]\nword b dup end\n#c [* | x] -> [* | y]\nword c dup end\nword main 1 a b c drop drop drop 0 end\n" replacing
+    let s sn in
+        "p" s sn "--check" build
+        code 0 assert=
+        err "warning: stack effect: word 'a' has the comment [1 in] -> [1 out] (net +0) but its net effect is +1
+warning: stack effect: word 'c' has the comment [1 in] -> [1 out] (net +0) but its net effect is +1\n" assert-str=
+        "p" s sn "--check --diagnostics-format json" build
+        "\"code\":\"warning-stack-effect\"" err-times 2 assert=
+        "p" s sn "--check --Werror" build
+        code 1 assert=
+    end
+end
+
+test-each "errors in a new body are at the word"
+    ( "1 nosuch" "unknown word 'nosuch'" ) ( "1 if" "unclosed definition" ) ( "1 end" "unexpected 'end'" )
+    ( "[ 1" "unclosed '['" )
+    let b bn m mn in
+        "p" "\"bad\" named \"" b bn str_cat "\" ct-def-replace" str_cat "word bad 1 end\nword main bad 0 end\n" replacing "-o p" build
+        code 1 assert=
+        err m mn assert-contains
+        err "p.sl:13:6\n" assert-contains
+    end
+end
+
+test "an unknown word a tree brings is where it was written"
+    "p" "\"bad\" named dup ct-def-tree \"donor\" named ct-def-tree list-extend ct-def-replace"
+    "word bad 1 end\nword donor 2\n    nosuch end\nword main bad drop drop 0 end\n" replacing "-o p" build
+    code 1 assert= err "p.sl:15:5\n" assert-contains
+end
+
+test "bodies replaced without end"
+    "p" named "word go drop \"a\" named \"1 +\" ct-def-replace end on-event \"program.checked\"
+word a 9 * end\nword main 1 a puti cr 0 end\n" str_cat "-o p" build
+    code 1 assert=
+    err "error[program-rounds-exceeded]: program.checked handlers still replace bodies after 20 rounds: 'a' (by 'go')\n" assert-starts-with
+end
+
+test-each "ct-def-replace of what has no body" ( ":asm a { nop } ;" ) ( "extern int getpid()" ) ( "macro a 1 ;" )
+    let d dn in
+        "p" "\"" d dn "getpid" contains? if "getpid" else "a" end str_cat "\" named \"1\" ct-def-replace" str_cat
+        d dn "\nword main 0 end\n" str_cat replacing "--check" build
+        code 1 assert=
+        err "definition-argument-invalid" assert-contains
+    end
+end
+
+test "ct-def-ops"
+    "p" named "word go drop \"a\" named ct-def-ops let l in l list-length for i in l i list-get repr puts end end end on-event \"program.checked\"
+macro two `2` emit ;
+word a if 5 else two end end
+word main 1 a drop 0 end\n" str_cat "--check" build
+    code 0 assert=
+    out rel-root "^\\{\"column\":8,\"data\":\"L_if_false_\\d+\",\"file\":\"[^\"]*p.sl\",\"line\":14,\"op\":\"branch_zero\"\\}\n\\{\"column\":11,\"data\":5,\"file\":\"[^\"]*p.sl\",\"line\":14,\"op\":\"literal\"\\}\n" assert-match
+    out "\"column\":12,\"data\":2,\"file\"" assert-contains
+end
+
+test "a modifier's word in a file imported as a name keeps its names"
+    "m.sl" "import stdlib.sl\nword helper 1 end\nprivate\nword own 2 end\nend\nword f helper own + puti cr end traced\n" write-scratch 2drop
+    "p" "import stdlib.sl
+word trace \"7 puti cr\" nil ct-def-wrap end compile-only
+word mods \"traced\" \"trace\" \"suffix\" nil ct-modifier-define end compile-only
+compile-time mods
+import ./m.sl as m
+word main m.f 0 end\n" "-o p" build
+    code 0 assert=
+    "p" exe out "7\n3\n" assert-str=
+end
+
+test "a new body's q( stays a quotation in a program with a word q"
+    "q" "\"w\" named dup ct-def-tree ct-def-replace \"v\" named \"3 let n in q( n | n @ 1 + ) qcall end\" ct-def-replace"
+    "import quot.sl
+word q drop 99 end
+word w let n in q( n | n @ 1 + ) qcall puti cr n q puti cr end end
+word v 1 end
+word main 6 w v puti cr 0 end\n" replacing "-o q" build
+    code 0 assert=
+    "q" exe out "7\n99\n4\n" assert-str=
 end

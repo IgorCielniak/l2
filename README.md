@@ -794,6 +794,7 @@ Small stdlib libraries build on these APIs:
 | `ct_store.sl` | A compile-time key/value store shared by all macros (`ct-store-set`, `ct-store-get`, `ct-store-keys`, ...) |
 | `metaprogram.sl` | A compile-time word that follows its own program's compile in one loop (`compiler-loop`, `compiler-next-message`) |
 | `plugins/test.sl` | `l2s -p test app.sl`: a program's tests run whatever its `main`, words marked `test` too |
+| `tree.sl` | Walks the trees `ct-def-tree` gives of words' bodies (`tree-lists`, `tree-nodes`, `node-is?`) |
 | `plugins/registry.sl` | A table of commands made from the words marked `command "NAME"` (`command-find`, `command-count`, ...) |
 | `macro_variadic.sl` | Variadic macro arguments: `"end" variadic-rest` takes the input up to a terminator, `"(" ")" variadic-balanced` a balanced group |
 | `macro_switch.sl` | `macros-off` ... `macros-on`: macro names in between compile as ordinary word calls |
@@ -838,6 +839,9 @@ Common options:
 - `--build [DIR|FILE] [-- ARGS]`: Compile a build script (`DIR/build.sl`, `FILE`, else
   `./build.sl`) and run it in its directory, as `l2 build` does (see
   [docs/tutorials/build.md](docs/tutorials/build.md))
+- `--metaprogram FILE`: Run the program FILE, compiled into the cache, with the other
+  arguments: it decides what is compiled (see
+  [docs/reference.md](docs/reference.md#a-metaprogram-the-command-line-itself))
 - `--debug`, `--crash-handler`, `--profile`, `--coverage`: builds for gdb, crash
   reports, profiles and coverage (see [Debugging & Profiling](#debugging--profiling))
 - `--backend nasm`: Assemble with nasm instead of the own assembler
@@ -1384,7 +1388,11 @@ function named as the word (-O3's register body and the plain one alike), so gdb
 shows `sumsq () at prog.sl:6` and not an internal label, and `break sumsq` stops at the word.
 `--debug` adds `.debug_line`, the source line of each word's code: `break prog.sl:12`,
 `list`, `step` (into a word) and `next` (over one) work as in C, and code the compiler
-made (the runtime, `_start`) has no line, so `step` goes past it. The compiler writes
+made (the runtime, `_start`) has no line, so `step` goes past it. A macro's code has
+the lines of the macro's body, in a function of the macro's name inlined where it is
+called: `bt` shows it as a frame, `step` goes into it, `next` and `finish` over it,
+and `break MACRO` or a line of its body stops in each of its expansions. An argument's
+code is the caller's, at the caller's line. The compiler writes
 all of it as data in the assembly, so the own assembler writes the program with it and
 nasm needs no `-g`; an object's or a library's `--debug` build has it too (its words
 named, its relocations in `.rela.debug_*`), for the program that links it. gdb stops `bt` at `main`; `set backtrace past-main on` shows `_start` too.
@@ -1411,10 +1419,10 @@ main () at prog.sl:13
 ```
 
 `l2db` (`tools/l2db.sl`, `l2 db`) is a debugger written in L2, on ptrace and
-`libs/elf.sl` (the program's symbols and DWARF line table): breakpoints on words and
-lines, `run`, `continue`, `step` (into words that have lines), `next` (over the words
-called, and through the lines of words inlined from other files), `finish`, `stepi`,
-`where` (the words on the native stack), `stack` and `rstack` as the REPL shows them,
+`libs/elf.sl` (the program's symbols and DWARF line table): breakpoints on words, macros
+and lines, `run`, `continue`, `step` (into macros and words that have lines), `next` (over
+the macros and the words called, and through the lines of words inlined from other files),
+`finish`, `stepi`, `where` (the words on the native stack and the macros in them), `stack` and `rstack` as the REPL shows them,
 `regs`, `x ADDR [N]`, `list`. An empty line repeats a step or `continue`; `help` lists
 the commands. `l2 db` builds with `--debug -O0` (`--debug` alone is the same: it
 optimizes nothing).
@@ -1525,6 +1533,7 @@ puts it in `PREFIX/bin`). It is an L2 program, `tools/l2.sl`: `make` builds it i
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
+| `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
 
 A project's dependencies are git repositories. `l2 add URL` clones one into the
@@ -1751,9 +1760,10 @@ copies, with state of their own.
 `lev --screen ROWSxCOLS --keys KEYS FILE` runs without a terminal and prints the
 screen: tools/l2tests/test_lev.sl tests it so.
 
-A file starting with `#!/usr/bin/env -S l2 run` runs as a script. [editors/](editors/)
-has editor support (a tree-sitter grammar, a VS Code extension, Vim and Emacs modes),
-all of which indent as `l2 fmt` and connect to `l2 lsp`.
+A file starting with `#!/usr/bin/env -S l2 run` runs as a script. 
+`l2 editor vim` (or `nvim`, `emacs`, `vscode`, `helix`) installs L2 support in that
+editor, with the language server; nothing is downloaded. The files are in
+[editors/](editors/), and all of them indent as `l2 fmt`.
 
 ---
 

@@ -1,12 +1,16 @@
-# stdlib/modifiers_builtin.sl, the built-in modifiers written with
-# ct-modifier-define: with stdlib.sl importing it, every program the
-# corpus, the tools and the stdlib have builds to the same assembly, with
-# the same messages (build/asm_same --messages), as with the native ones.
-# Both trees import it (so both have its definitions, and number their
-# labels alike); on the old side the line defining its modifiers is a
-# comment, so the one difference is --preview's trace of that line
-# (tests/general/flags_preview.sl).  Slow: it builds every program twice.
-# Skipped when selfhost/l2s is not built.
+# stdlib/modifiers_builtin.sl and stdlib/scopes_builtin.sl, the built-in
+# modifiers and let, defer and arena-scope written with the compile-time
+# words: with stdlib.sl importing both, every program the corpus, the
+# tools and the stdlib have builds to the same assembly, with the same
+# messages (build/asm_same --messages), as with the native ones.  Both
+# trees import them (so both have their definitions, and number their
+# labels alike); on the old side the lines defining their words are
+# comments, so the one difference is --preview's trace of those lines
+# (tests/general/flags_preview.sl).  One comparison for the two modules, as
+# it builds every program twice; what a use of scopes_builtin.sl does by
+# itself is test_scopes_builtin.sl's.  With L2_CHANGED=1 (the matrix's
+# --changed) the test suites (tools/l2tests) and most tools, half of the
+# work, are left out.  Skipped when selfhost/l2s is not built.
 #
 #   tools/l2tests/run.sh tools/l2tests/test_modifiers_builtin.sl
 
@@ -26,40 +30,52 @@ word tool
     end
 end
 
-#tree-sh [*, script | script_len] -> [*]
-# Runs the shell script in the scratch directory (ROOT in it the root):
-# a failure fails the test.
-word tree-sh
-    let s sn in
-        "" "sh" _sup_command "-c" cmd_arg s sn cmd_arg scratch cmd_cwd
-        "ROOT" root cmd_env 300000 cmd_timeout run
-        code 0 != if "the tree's setup failed:\n" report str_cat fail-test end
-    end
+#mb-trees [*] -> [*]
+# The trees old and new in the scratch directory: the root's sources
+# linked, its stdlib copied, with stdlib.sl importing the two modules first
+# (in old the lines running _mbi-defs and _scp-defs comments).
+word mb-trees
+    "" "sh" _sup_command "-c" cmd_arg "for n in old new; do
+  mkdir -p $n && cd $n || exit 1
+  for d in tests examples extra_tests tools libs selfhost docs; do [ -e \"$ROOT/$d\" ] && ln -s \"$ROOT/$d\" $d; done
+  cp -r \"$ROOT/stdlib\" stdlib && sed -i '1i import modifiers_builtin.sl\\nimport scopes_builtin.sl' stdlib/stdlib.sl || exit 1
+  cd ..
+done
+sed -i 's/^compile-time _mbi-defs$/# ompile-time _mbi-defs/' old/stdlib/modifiers_builtin.sl &&
+sed -i 's/^compile-time _scp-defs$/# ompile-time _scp-defs/' old/stdlib/scopes_builtin.sl" cmd_arg
+    scratch cmd_cwd "ROOT" root cmd_env 300000 cmd_timeout run
+    code 0 != if "the trees' setup failed:\n" report str_cat fail-test end
 end
 
-#mb-tree [*, name, name_len, active | ...] -> [*]
-# The tree NAME in the scratch directory: the root's sources linked, its
-# stdlib copied, with stdlib.sl importing modifiers_builtin.sl first (the
-# line running _mbi-defs a comment unless ACTIVE).
-word mb-tree
-    let n nn act in
-        "rm -rf " n nn str_cat " && mkdir -p " str_cat n nn str_cat " && cd " str_cat n nn str_cat
-        " && for d in tests examples extra_tests tools libs selfhost docs; do [ -e \"$ROOT/$d\" ] && ln -s \"$ROOT/$d\" $d; done; cp -r \"$ROOT/stdlib\" stdlib"
-        str_cat " && sed -i '1i import modifiers_builtin.sl' stdlib/stdlib.sl" str_cat
-        act not if " && sed -i 's/^compile-time _mbi-defs$/# ompile-time _mbi-defs/' stdlib/modifiers_builtin.sl" str_cat end
-        tree-sh
+#failing-alike [*] -> [* | n]
+# How many programs the last asm_same says fail on both sides ("N failing
+# on both sides alike").
+word failing-alike
+    out split_ws
+    let sl in
+        0 sl strlist_len 1 range
+            let i in
+                sl i strlist_get "failing" streq if drop sl i 1 - strlist_get parse_int drop end
+            end
+        end
     end
 end
 
 @timeout 900000
-test "the corpus builds as with the native modifiers"
+test "the corpus builds as with the native modifiers, let, defer and arena-scope"
     "selfhost/l2s" root-path "the trees' compiler (tools/build_l2_lib.sh)" require
-    "old" 0 mb-tree "new" 1 mb-tree
+    mb-trees
     tool cmd_new scratch cmd_cwd "TMPDIR" scratch cmd_env
     "--old" cmd_arg "old" cmd_arg "--new" cmd_arg "new" cmd_arg
     "--old-cc" cmd_arg "selfhost/l2s" root-path cmd_arg "--new-cc" cmd_arg "selfhost/l2s" root-path cmd_arg
-    "--messages" cmd_arg 1800000 cmd_timeout run
+    "--messages" cmd_arg
+    "L2_CHANGED" getenv nip nip if "tests examples extra_tests stdlib libs selfhost/l2s.sl tools/lev.sl" args end
+    1800000 cmd_timeout run
     out " 1 differ, " assert-contains
     out "DIFF tests/general/flags_preview.sl: the same assembly, different messages" assert-contains
     out "+ 1. compile-time _mbi-defs @<root>/stdlib/modifiers_builtin.sl" assert-contains
+    out "+ 2. compile-time _scp-defs @<root>/stdlib/scopes_builtin.sl" assert-contains
+    # (the programs of compile errors, about 200: not a tree that builds
+    # nothing)
+    failing-alike 300 assert<
 end

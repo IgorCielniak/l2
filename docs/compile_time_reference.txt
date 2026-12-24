@@ -210,6 +210,17 @@
     error while the program is still being read. See reference.md, "The
     program model"; --emit-model FILE writes it as JSON.
 
+  ct-def-tree        [* | handle] -> [* | tree]
+  ct-def-replace     [*, handle | body] -> [*]
+  ct-def-ops         [* | handle] -> [* | list]
+    A word's body as a tree (a list of nodes, maps {op token line column
+    name def value names children parts end}; nil when it has none), a
+    new body for it (a string, a Syntax or such a tree), read once the
+    handlers of the program.parsed or program.checked round have run,
+    and the operations it was compiled from ({op data line column file}).
+    See reference.md, "Bodies as trees, and new bodies"; stdlib/tree.sl
+    walks trees.
+
   Every compiler error is published twice with the same payload:
   first as compiler.error.<category> (for example
   compiler.error.parser_error), then as compiler.error. The payload
@@ -771,6 +782,15 @@
     The kind's name, form ("any", "int", "ptr", "float" or one of the
     above), base, cells (how many) and parts (its cells' kinds, or its
     base), or nil when there is none.
+
+  ct-definition-set-kinds [*, name | text] -> [* | ok]
+    Give a word, or a const, the effect in the text, with kinds, as a
+    comment above it would: "[* | c:Color] -> [* | s:str]". The name may
+    be defined later (generated code). ok is 0 when text has no effect.
+
+  ct-definition-kinds  [* | name] -> [* | text]
+    A word's effect with its kinds, from its comment, its operands, its
+    C declaration or ct-definition-set-kinds; nil when it is not known.
 
   ct-parser-register-block-opener   [* | name] -> [*]
   ct-parser-unregister-block-opener [* | name] -> [*]

@@ -5,14 +5,17 @@
 # Commands (each one's short form in brackets; an empty line repeats step,
 # next, stepi, finish or continue):
 #   break WORD | FILE:LINE | LINE [b]   a breakpoint (LINE: in the file stopped in,
-#                                       or the one main is in)
+#                                       or the one main is in; a macro's name or line:
+#                                       at each of its expansions)
 #   delete [N] [d]                      remove breakpoint N, or all of them
 #   info [i]                            the breakpoints
 #   run [r]                             start the program (again)
 #   continue [c]                        run to the next breakpoint
 #   step [s]                            to the next source line, into words that have lines
-#   next [n]                            to the next source line, over the words called
-#   finish [f]                          until the word returns
+#                                       and macros
+#   next [n]                            to the next source line, over the words called and
+#                                       the macros
+#   finish [f]                          until the word returns, or the macro's code ends
 #   stepi [si]                          one instruction
 #   where [bt]                          the words being run, innermost first
 #   stack [.s]                          the data stack (its top last, as the REPL shows it)
@@ -30,7 +33,10 @@
 # Lines come from the program's DWARF line table (--debug); without it the
 # breakpoints on words, stepi, the stacks and where still work.  The data
 # stack is read from memory: --debug keeps no cell in a register between
-# lines.
+# lines.  A macro's code is shown as a function of its name called where the
+# macro is used (l2s describes it so: libs/elf.sl's elf_inlines).  Where
+# such code starts, the program is both at the call and in the macro: g_hide
+# says how many of the macros starting there are not entered yet.
 
 import stdlib.sl
 import str.sl
@@ -77,6 +83,8 @@ end
 global g_prog                   # the program and its arguments (a cmd)
 global g_elf
 global g_lines                  # its line table, or 0
+global g_inl                    # the macros' expansions (elf_inlines)
+global g_hide                   # how many of those the program is in are not shown (see the top)
 global g_syms                   # its code symbols' indexes, by address (a dyn_arr)
 global g_names                  # their names (a strlist, a word's as written)
 global g_text_lo                # its code's addresses
@@ -88,8 +96,9 @@ global g_sig                    # the signal it gets when it goes on
 global g_regs                   # its registers at the stop
 global g_cell                   # PEEKDATA's cell
 global g_base_rsp               # the native stack at its start
-# The breakpoints: 3 cells each, the address, the number (0: a temporary
-# one) and the byte under the int3 (-1: not in).
+# The breakpoints: 4 cells each, the address, the number (0: a temporary
+# one; a line of a macro has several of one number), the byte under the int3
+# (-1: not in) and what g_hide is there.
 global g_bps
 global g_bpn                    # the last breakpoint's number
 global g_files                  # each source file's lines (a dyn_arr of strlists, 0 until read)
@@ -212,13 +221,16 @@ end
 # ---------------------------------------------------------------------------
 
 #bp-count [*] -> [* | n]
-word bp-count g_bps @ da_len 3 / end
+word bp-count g_bps @ da_len 4 / end
 
 #bp-addr [* | i] -> [* | address]
-word bp-addr g_bps @ swap 3 * da_get end
+word bp-addr g_bps @ swap 4 * da_get end
 
 #bp-num [* | i] -> [* | n]
-word bp-num g_bps @ swap 3 * 1 + da_get end
+word bp-num g_bps @ swap 4 * 1 + da_get end
+
+#bp-hide [* | i] -> [* | n]
+word bp-hide g_bps @ swap 4 * 3 + da_get end
 
 #bp-at [* | address] -> [* | i]
 # The breakpoint at the address (a numbered one before a temporary one), or -1.
@@ -236,12 +248,12 @@ word bp-at
     end
 end
 
-#bp-add [*, address | number] -> [*]
-word bp-add let a n in g_bps @ a da_push n da_push -1 da_push g_bps! end end
+#bp-add [*, address, number | hide] -> [*]
+word bp-add let a n h in g_bps @ a da_push n da_push -1 da_push h da_push g_bps! end end
 
 #bp-remove [* | i] -> [*]
 word bp-remove
-    3 * let k in g_bps @ k da_remove drop k da_remove drop k da_remove 2drop end
+    4 * let k in g_bps @ k da_remove drop k da_remove drop k da_remove drop k da_remove 2drop end
 end
 
 #bps-insert [*] -> [*]
@@ -249,18 +261,18 @@ end
 word bps-insert
     bp-count upto
         let i in
-            g_bps @ i 3 * 2 + da_get 0 < if
+            g_bps @ i 4 * 2 + da_get 0 < if
                 i bp-addr
                 let a in
                     a peek
                     let v in
                         # (another breakpoint at the address is in already)
-                        -1 i upto let j in j bp-addr a == g_bps @ j 3 * 2 + da_get 0 >= and if drop j end end end
+                        -1 i upto let j in j bp-addr a == g_bps @ j 4 * 2 + da_get 0 >= and if drop j end end end
                         0 < if
-                            g_bps @ v 255 band i 3 * 2 + da_set
+                            g_bps @ v 255 band i 4 * 2 + da_set
                             a v -256 band 204 bor poke
                         else
-                            g_bps @ -2 i 3 * 2 + da_set
+                            g_bps @ -2 i 4 * 2 + da_set
                         end
                     end
                 end
@@ -276,11 +288,11 @@ word bps-remove
     while dup 0 > do
         1 -
         let i in
-            g_bps @ i 3 * 2 + da_get
+            g_bps @ i 4 * 2 + da_get
             let b in
                 b 0 >= if i bp-addr dup peek -256 band b bor poke end
             end
-            g_bps @ -1 i 3 * 2 + da_set
+            g_bps @ -1 i 4 * 2 + da_set
             i
         end
     end
@@ -368,6 +380,61 @@ word row-start?
     end
 end
 
+#inl-nth [*, address | n] -> [* | i]
+# The n-th macro expansion the code at the address is in, from the innermost
+# (0) out, or -1 (the word itself).
+word inl-nth
+    let a n in
+        g_inl @ a elf_inline_at
+        n for dup 0 < not if g_inl @ swap elf_inline_in end end
+    end
+end
+
+#inl-starts [* | address] -> [* | n]
+# How many expansions start at the address.
+word inl-starts
+    let a in
+        0
+        begin
+            a over inl-nth
+            let i in
+                i 0 < if break end
+                g_inl @ i elf_inline_range drop a != if break end
+            end
+            1 +
+        again
+    end
+end
+
+#inl-in? [*, address | i] -> [* | flag]
+# The code at the address is in the expansion (-1: any is in the word).
+word inl-in?
+    let a i in
+        g_inl @ a elf_inline_at
+        while dup i != over 0 >= and do g_inl @ swap elf_inline_in end
+        i ==
+    end
+end
+
+#frame-name [*, address | hide] -> [*, addr | len]
+# The word or macro the code at the address is of, without the first hide
+# expansions.
+word frame-name
+    let a h in
+        a h inl-nth
+        let i in i 0 < if a word-at else g_inl @ i elf_inline_name end end
+    end
+end
+
+#frame-line [*, address | hide] -> [*, file | line]
+# The line it is at: the code's, or where the last macro left out is called.
+word frame-line
+    let a h in
+        h 0 == if a line-of ret end
+        g_inl @ a h 1 - inl-nth elf_inline_call
+    end
+end
+
 #file-name [* | file] -> [*, addr | len]
 word file-name g_lines @ swap elf_line_file end
 
@@ -425,8 +492,8 @@ end
 #show-place [* | address] -> [*]
 # "WORD at FILE:LINE" and the line (list's place from then on).
 word show-place
-    dup word-at write_buf
-    line-of
+    dup g_hide @ frame-name write_buf
+    g_hide @ frame-line
     let f l in
         l 0 == if "" say ret end
         " at " write_buf f file-shown write_buf ":" write_buf l say-int "" say
@@ -443,6 +510,7 @@ end
 #step-insn [*] -> [* | why]
 # One instruction.
 word step-insn
+    0 g_hide!
     PT_SINGLESTEP g_pid @ 0 g_sig @ pt drop 0 g_sig!
     wait-stop
 end
@@ -451,6 +519,7 @@ end
 # Runs until a breakpoint, a signal or the end; at a breakpoint the
 # program is back at its address.
 word go
+    0 g_hide!
     # (off a breakpoint's address: its instruction run first, without the int3)
     rip bp-at 0 >= if step-insn dup Stop.trap != if ret end drop end
     bps-insert
@@ -458,7 +527,8 @@ word go
     wait-stop
     g_pid @ if bps-remove end
     dup Stop.trap == if
-        rip 1 - bp-at 0 >= if R_RIP rip 1 - reg! end
+        rip 1 - bp-at
+        let b in b 0 >= if R_RIP rip 1 - reg! b bp-hide g_hide! end end
     end
 end
 
@@ -477,12 +547,12 @@ end
 # a signal, the end: said).
 word run-until
     let a s in
-        a 0 bp-add
+        a 0 0 bp-add
         0
         with done in
             begin
                 go Stop.trap != if break end
-                rip a == rsp s >= and if done 1 ! break end
+                rip a == rsp s >= and if done 1 ! 0 g_hide! break end
                 # (a numbered breakpoint stops it; the temporary one deeper down does not)
                 rip bp-at dup 0 >= if bp-num 0 != else drop 0 end
                 if break end
@@ -511,6 +581,38 @@ end
 
 enum Mode step next finish end
 
+#arrived? [*, mode, frame, file | line] -> [* | flag]
+# The program, at the start of a line's code, is at the place step or next
+# (from the line of the file, in the frame: an expansion, or -1) goes to;
+# g_hide is set.  The macros that start here are not entered, unless this is
+# the line stepped from.
+word arrived?
+    let mode i0 f0 l0 in
+        rip inl-starts
+        let h in
+            mode Mode.next == if
+                # (in a macro the frame calls: not there yet, but where one
+                # starts on another line)
+                rip i0 inl-in? if
+                    while h 0 > if rip h inl-nth i0 != else 0 end do h 1 - h! end
+                    rip h inl-nth i0 != if 0 ret end
+                    h g_hide! rip h frame-line
+                    # (the lines of words inlined from other files are stepped through)
+                    l0 != swap f0 == and ret
+                end
+                h g_hide! 1 ret
+            end
+            begin
+                rip h inl-nth i0 != if break end
+                rip h frame-line l0 != swap f0 != or if break end
+                h 0 == if 0 ret end
+                h 1 - h!
+            again
+            h g_hide! 1
+        end
+    end
+end
+
 #stepper [* | mode] -> [*]
 # step, next or finish.
 word stepper
@@ -518,11 +620,13 @@ word stepper
         g_lines @ not mode Mode.finish != and if
             "no line table (built without --debug): stepi goes an instruction" say ret
         end
-        rip line-of
+        # (at the call of a macro: into it)
+        mode Mode.step == g_hide @ 0 > and if -1 g_hide+! rip show-place ret end
+        rip g_hide @ frame-line rip g_hide @ inl-nth
         g_lines @ if g_lines @ rip elf_line_find else -1 end
         dup 0 >= if g_lines @ swap elf_line_row 2drop else drop -1 end
         rsp
-        let f0 l0 a0 s0 in
+        let f0 l0 i0 a0 s0 in
             begin
                 rip rsp
                 let r1 s1 in
@@ -534,18 +638,18 @@ word stepper
                     end
                 end
                 mode Mode.finish == if
-                    rsp s0 > if "Run till exit" say rip show-place ret end
-                else
-                    rip row-start? if
-                        rip line-of
-                        let f l in
-                            # (next keeps to the word's own file: the lines of words
-                            # inlined from others are stepped through)
-                            mode Mode.next == f f0 != and rsp s0 <= and not if
-                                f f0 != l l0 != or rip a0 == or if rip show-place ret end
-                            end
-                        end
+                    rsp s0 > i0 0 >= if rsp s0 >= rip i0 inl-in? not and or end if
+                        "Run till exit" say rip inl-starts g_hide! rip show-place ret
                     end
+                elif rip row-start? if
+                    # (back where it was, a loop's next time, or returned to the caller)
+                    rip a0 == rsp s0 > or if rip inl-starts g_hide! rip show-place ret end
+                    mode i0 f0 l0 arrived? if rip show-place ret end
+                end
+                # (a breakpoint in a macro stepped over)
+                rip bp-at
+                let b in
+                    b 0 >= if b bp-num else 0 end if b bp-hide g_hide! report-bp rip show-place ret end
                 end
             again
         end
@@ -563,34 +667,81 @@ word main-file
     line-of drop
 end
 
-#find-line [*, file_addr, file_len | line] -> [* | address]
-# The code of a line of a file (its path ending with the name; the first
-# line from LINE on that has code), or -1.
+global g_places                 # where a breakpoint goes: 2 cells each, the address and its g_hide
+
+#place-add [*, address | hide] -> [*]
+word place-add let a h in g_places @ a da_push h da_push g_places! end end
+
+#file-is? [*, file, name | name_len] -> [* | flag]
+# The file's path ends with the name.
+word file-is?
+    let f fa fn in
+        f file-name
+        let na nn in
+            na nn fa fn streq
+            na nn fa fn ends_with? fn nn < and if
+                na nn fn - 1 - + c@ 47 == or
+            end
+        end
+    end
+end
+
+#line-hide [*, address, file | line] -> [* | hide]
+# How many of the expansions starting at the address are left out for it to
+# be at that line.
+word line-hide
+    let a f l in
+        a inl-starts 1 + upto
+            let h in
+                a h frame-line l == swap f == and if h ret end
+            end
+        end
+        0
+    end
+end
+
+#find-line [*, file_addr, file_len | line] -> [*]
+# The places of a line of a file (its path ending with the name; the first
+# line from LINE on that has code): its first code in words, and that of
+# each expansion with the line.
 word find-line
-    with fa fn l in
-        -1 0x7fffffffffffffff
-        with best bestl in
-            g_lines @ elf_line_count upto
-                with i in
-                    g_lines @ i @ elf_line_end? not if
-                        g_lines @ i @ elf_line_row
-                        with ra rf rl in
-                            rl @ l @ >= rl @ bestl @ < and if
-                                rf @ file-name
-                                with na nn in
-                                    na @ nn @ fa @ fn @ streq
-                                    na @ nn @ fa @ fn @ ends_with? fn @ nn @ < and if
-                                        na @ nn @ fn @ - 1 - + c@ 47 == or
+    let fa fn l in
+        0x7fffffffffffffff
+        let best in
+            2 upto
+                let round in
+                    g_lines @ elf_line_count upto
+                        let i in
+                            g_lines @ i elf_line_end? not if
+                                g_lines @ i elf_line_row
+                                let ra rf rl in
+                                    round 0 == if
+                                        rl l >= rl best < and if rf fa fn file-is? if rl best! end end
+                                    elif rl best == rf fa fn file-is? and if
+                                        ra rf rl line-hide
+                                        let h in ra h ra h inl-nth place-new? if ra h place-add end end
                                     end
-                                    if best ra @ ! bestl rl @ ! end
                                 end
                             end
                         end
                     end
                 end
             end
-            best @
         end
+    end
+end
+
+#place-new? [*, address, hide | expansion] -> [* | flag]
+# No place of the expansion (-1: of words) is there yet.
+word place-new?
+    let a h inl in
+        g_places @ da_len 2 / upto
+            2 *
+            let k in
+                g_places @ k da_get g_places @ k 1 + da_get inl-nth inl == if 0 ret end
+            end
+        end
+        1
     end
 end
 
@@ -611,13 +762,33 @@ word find-word
     end
 end
 
-#spec-address [*, addr | len] -> [* | address]
-# A breakpoint's place: WORD, FILE:LINE or LINE; -1 when there is none.
-word spec-address
+#find-macro [*, addr | len] -> [*]
+# The places of a macro: where each of its expansions starts.
+word find-macro
+    let a n in
+        g_inl @ elf_inline_count upto
+            let i in
+                g_inl @ i elf_inline_name a n streq if
+                    g_inl @ i elf_inline_range drop
+                    let at in
+                        0 while at over inl-nth dup i != swap 0 >= and do 1 + end
+                        at swap place-add
+                    end
+                end
+            end
+        end
+    end
+end
+
+#spec-places [*, addr | len] -> [*]
+# A breakpoint's places, in g_places: WORD, a macro's name, FILE:LINE or
+# LINE.
+word spec-places
+    g_places @ da_clear g_places!
     let a n in
         a n parse_int if
             g_cur_file @ dup 0 == if drop main-file end
-            dup 0 == if 2drop -1 ret end
+            dup 0 == if 2drop ret end
             file-name rot find-line ret
         end
         drop
@@ -625,30 +796,37 @@ word spec-address
         let c in
             c 0 > if
                 a c + 1 + n c - 1 - parse_int if
-                    g_lines @ not if drop -1 ret end
+                    g_lines @ not if drop ret end
                     a c rot find-line ret
                 end
                 drop
             end
         end
         a n find-word
+        dup 0 < if drop a n find-macro else dup inl-starts place-add end
     end
 end
 
 #cmd-break [*, addr | len] -> [*]
 word cmd-break
     2dup trim nip 0 == if 2drop "break WORD, break FILE:LINE or break LINE" say ret end
-    trim 2dup spec-address
-    let a n addr in
-        addr 0 < if "no code for " write_buf a n say ret end
+    trim 2dup spec-places
+    let a n in
+        g_places @ da_len 0 == if "no code for " write_buf a n say ret end
         1 g_bpn+!
-        addr g_bpn @ bp-add
-        "Breakpoint " write_buf g_bpn @ say-int " at " write_buf addr say-hex ": " write_buf
-        addr word-at write_buf
-        addr line-of
-        let f l in
-            l if ", " write_buf f file-shown write_buf ":" write_buf l say-int end
+        g_places @ da_len 2 / upto
+            2 * let k in g_places @ k da_get g_bpn @ g_places @ k 1 + da_get bp-add end
         end
+        g_places @ 0 da_get g_places @ 1 da_get
+        let addr h in
+            "Breakpoint " write_buf g_bpn @ say-int " at " write_buf addr say-hex ": " write_buf
+            addr h frame-name write_buf
+            addr h frame-line
+            let f l in
+                l if ", " write_buf f file-shown write_buf ":" write_buf l say-int end
+            end
+        end
+        g_places @ da_len 2 / dup 1 > if " (" write_buf say-int " places)" write_buf else drop end
         "" say
     end
 end
@@ -659,11 +837,13 @@ word cmd-delete
     dup 0 == if 2drop g_bps @ da_clear g_bps! "all breakpoints deleted" say ret end
     parse_int not if drop "delete N (info lists them)" say ret end
     let n in
-        bp-count upto
-            let i in
-                i bp-num n == if i bp-remove ret end
-            end
+        0
+        bp-count
+        while dup 0 > do
+            1 - dup bp-num n == if dup bp-remove nip 1 swap end
         end
+        drop
+        if ret end
         "no breakpoint " write_buf n say-int "" say
     end
 end
@@ -676,8 +856,8 @@ word cmd-info
             i bp-num if
                 1 +
                 i bp-num say-int "  " write_buf i bp-addr say-hex "  " write_buf
-                i bp-addr word-at write_buf
-                i bp-addr line-of
+                i bp-addr i bp-hide frame-name write_buf
+                i bp-addr i bp-hide frame-line
                 let f l in
                     l if " at " write_buf f file-shown write_buf ":" write_buf l say-int end
                 end
@@ -709,30 +889,43 @@ word show-cells
     end
 end
 
-#show-frame [* | address] -> [*]
+#show-frame [*, address | hide] -> [*]
 word show-frame
-    dup word-at write_buf
-    line-of
-    let f l in
-        l if " at " write_buf f file-shown write_buf ":" write_buf l say-int end
+    let a h in
+        a h frame-name write_buf
+        a h frame-line
+        let f l in
+            l if " at " write_buf f file-shown write_buf ":" write_buf l say-int end
+        end
+        "" say
     end
-    "" say
+end
+
+#show-frames [*, n, address | hide] -> [* | n]
+# The frames of the code at the address, from number n on: the macros it is
+# in, without the first hide, and the word.
+word show-frames
+    let k a h in
+        begin
+            "#" write_buf k say-int "  " write_buf a h show-frame
+            k 1 + k!
+            a h inl-nth 0 < if break end
+            h 1 + h!
+        again
+        k
+    end
 end
 
 #cmd-where [*] -> [*]
 # The program's place, then each return address on the native stack (L2
 # words keep only those there) that is in its code.
 word cmd-where
-    "#0  " write_buf rip show-frame
-    1 rsp
+    0 rip g_hide @ show-frames rsp
     with k p in
         while p @ g_base_rsp @ < k @ 64 < and do
             p @ peek
             let v in
-                v g_text_lo @ >= v g_text_hi @ < and if
-                    "#" write_buf k @ say-int "  " write_buf v 1 - show-frame
-                    k k @ 1 + !
-                end
+                v g_text_lo @ >= v g_text_hi @ < and if k @ v 1 - 0 show-frames k swap ! end
             end
             p p @ 8 + !
         end
@@ -796,14 +989,14 @@ end
 
 #help-text [*] -> [*, addr | len]
 word help-text
-    "break WORD | FILE:LINE | LINE (b)  a breakpoint
+    "break WORD | FILE:LINE | LINE (b)  a breakpoint (a macro's too)
 delete [N] (d)        remove one breakpoint, or all
 info (i)              the breakpoints
 run (r)               start the program (again)
 continue (c)          run to the next breakpoint
-step (s)              the next source line, into words that have lines
-next (n)              the next source line, over the words called
-finish (f)            until the word returns
+step (s)              the next source line, into words that have lines and macros
+next (n)              the next source line, over the words called and the macros
+finish (f)            until the word returns, or the macro's code ends
 stepi (si)            one instruction
 where (bt)            the words being run
 stack (.s)            the data stack, its top last
@@ -917,6 +1110,7 @@ word load
     g_elf @ "dstack_top" elf_sym_find drop g_dtop!
     g_elf @ "rstack_top" elf_sym_find drop g_rtop!
     g_elf @ elf_lines g_lines!
+    g_elf @ g_lines @ elf_inlines g_inl!
     16 da_new
     g_lines @ if g_lines @ elf_line_files upto drop 0 da_push end end
     g_files!
@@ -940,7 +1134,7 @@ word main
     216 alloc g_regs! 8 alloc g_cell!
     getcwd g_cwdn! g_cwd!
     "LEV_TERM" getenv nip nip g_lev!
-    64 da_new g_bps!
+    64 da_new g_bps! 16 da_new g_places!
     le_new
     "" str_copy
     with le la ln in

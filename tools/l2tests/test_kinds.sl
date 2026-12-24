@@ -634,3 +634,57 @@ test "a const or struct parameter of an extern of an aliased module"
     "m.sl" "extern double floor(const double x)\nextern long labs(const long x)\nword both 2 * end\n" write-scratch 2drop
     "al" "import float.sl\nimport m.sl as M\nword main 1.0 drop 2.5 M.floor 0.5 + fputln -3 M.labs M.both puti cr 0 end\n" "-O2" "2.500000\n6\n" runs
 end
+
+# ---- Kinds given by compile-time code ----------------------------------------
+
+test-each "the words of enum.sl's types have kinds"
+    ( "Color.red Color.name 2drop" "" ) ( "Perm.r Perm.w bor Perm.name 2drop" "" ) ( "Perm.all Perm.r band Perm.name 2drop" "" )
+    ( "1 Perm.bit 2drop Perm.w == drop" "" ) ( "Shape.dot Shape.tag drop" "" ) ( "1 Color.red Shape.line dup Shape.line.b@ Color.name 2drop Shape.free" "" )
+    ( "2.5 Shape.pin 3.5 Shape.pin.f!" "" )
+    ( "1 2 + Color.name 2drop" "'Color.name' takes v:Color, but gets an int" )
+    ( "Perm.r Color.name 2drop" "'Color.name' takes v:Color, but gets a Perm" )
+    ( "Color.red Perm.name 2drop" "'Perm.name' takes v:Perm, but gets a Color" )
+    ( "1 Perm.r Shape.line drop" "'Shape.line' takes b:Color, but gets a Perm" )
+    ( "8 Shape.tag drop" "'Shape.tag' takes s:Shape, but gets an int" )
+    ( "2.5 Shape.pin 2 Shape.pin.f!" "'Shape.pin.f!' takes x:float, but gets an int" )
+    let b bn m mn in
+        "en" "import enum.sl
+enum Color red green end
+bits Perm r w end
+variant Shape case dot case line a:int b:Color case pin f:float end
+word w " b bn str_cat "\nend\nword main 0 end\n" str_cat "-O0" build
+        code 0 assert=
+        mn if err m mn assert-contains kinds-told 1 assert= else err "" assert-str= end
+    end
+end
+
+test "effects given by compile-time code"
+    "sets" "import float.sl
+kind Fd int
+word set
+    \"three\" \"[*] -> [* | fd:Fd]\" ct-definition-set-kinds puti cr
+    \"LIMIT\" \"[*] -> [* | n:Fd]\" ct-definition-set-kinds puti cr
+    \"half\" \"[* | x:float] -> [* | r:float]\" ct-definition-set-kinds puti cr
+    \"half\" \"no effect\" ct-definition-set-kinds puti cr
+end immediate compile-only
+set
+word three 3 end
+const LIMIT 9
+word half 0.5 * end
+#num [* | n:int] -> [*]
+word num drop end
+#open [*, path:str, n | fd:Fd] -> [* | n]
+word open 2drop 2drop 1 end
+extern int area(struct Point *p, double scale)
+word told
+    \"open\" ct-definition-kinds puts \"area\" ct-definition-kinds puts
+    \"three\" ct-definition-kinds puts \"LIMIT\" ct-definition-kinds puts
+    \"none\" ct-definition-kinds nil? puti cr
+end immediate compile-only
+told
+word main three num LIMIT num 3.0 half fputln 0 end
+" "-O0" build
+    err "'num' takes n:int, but gets a Fd" assert-contains
+    kinds-told 2 assert=
+    out "1\n1\n1\n0\n[*, path:str, n | fd:Fd] -> [* | n]\n[*, p:ptr | scale:float] -> [* | x:int]\n[*] -> [* | fd:Fd]\n[*] -> [* | x:Fd]\n1\n" assert-contains
+end

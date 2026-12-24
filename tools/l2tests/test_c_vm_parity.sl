@@ -1053,6 +1053,9 @@ word snippets-31
     "ct-modifier-place" "drop ct-modifier-place puts cr" "0 puti cr" mod-snip
     "ct-parser-local-kind" "word lk ct-parser-consume token-lexeme ct-parser-local-kind dup nil? if drop \"-\" end puts end\nimmediate compile-only"
         "1 2 \"s\" let a s:str in 4 with b in 2 for i in lk a lk b lk s lk i lk s.len lk nope end end end" snip
+    "ct-definition-kinds" "#two [* | n:int] -> [*, n | p:ptr]\nword two 0 end\nword dk \"two\" ct-definition-kinds puts end\nimmediate compile-only"
+        "dk" snip
+    "ct-definition-set-kinds" "word two 1 2 end" "\"two\" \"[*] -> [*, a:int | b:int]\" ct-definition-set-kinds puti cr" snip
     "ct-kind-define" "word kinds \"Vm\" \"distinct\" list-new \"int\" list-append ct-kind-define end\ncompile-only\ncompile-time kinds"
         "3 as Vm let v:Vm in v puti cr end" snip
     "ct-kind-info" "word ki \"str\" ct-kind-info \"parts\" map-get drop dup list-length puti 1 list-get puts \"nokind\" ct-kind-info nil? puti cr end\nimmediate compile-only"
@@ -1068,6 +1071,9 @@ word snippets-31
     "ct-def-callers" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-callers list-length 0 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-def-own?" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-own? if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-def-reached?" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-reached? not if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
+    "ct-def-ops" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-ops list-length 1 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "pu puti cr" snip
+    "ct-def-tree" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-tree list-length 1 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "pu puti cr" snip
+    "ct-def-replace" "word pur 1 end\nword pm \"round\" event-payload-get drop 1 == if \"pur\" ct-definition-get-by-name drop \"handle\" map-get drop \"2\" ct-def-replace end end on-event \"program.checked\"" "pur puti cr" snip
     "ct-parser-warning" "word pw \"heads up\" ct-parser-warning end\nimmediate compile-only" "pw 1 puti cr" snip
 end
 

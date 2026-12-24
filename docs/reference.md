@@ -280,6 +280,11 @@ assembles with nasm instead. See
 body that takes a string (address and length) when it runs at compile time, where
 a string is otherwise one value.
 
+An `inline :asm` word's body is copied to each place that uses the word. When a program has
+more than one copy of a label the body defines, each copy after the first gets a name of its
+own for it (`.next@2`), so such a word can be used any number of times in a word. A name the
+body only refers to stays as it is.
+
 ### `:asm` words that declare their operands
 
 ```
@@ -570,8 +575,9 @@ end                   end                     end
 ```
 
 `struct` lays its fields out one after the other, with no padding; `field NAME
-WIDTH`, WIDTH a number of bytes or a type: `i8 u8 i16 u16 i32 u32 i64 u64 ptr f32
-f64`. `cstruct` lays them out as C does (each field aligned to its type, the size
+TYPE`, or `field NAME TYPE COUNT` for an array, TYPE a number of bytes, a type (`i8 u8
+i16 u16 i32 u32 i64 u64 ptr f32 f64`) or one of those of [Fields of other
+types](#fields-of-other-types). `cstruct` lays them out as C does (each field aligned to its type, the size
 rounded up to the largest alignment); `cfield NAME TYPE`, or `cfield NAME TYPE COUNT`
 for an array (a COUNT of 0, as C's flexible array member, takes no room but aligns
 the field and the struct). `cunion` is a `cstruct` with every field at offset 0. They define:
@@ -591,8 +597,11 @@ sign-extended; `f32` is read as a double and written from one (L2's floats are
 doubles); a field of 8 bytes, `i64`, `u64`, `ptr` or `f64`, is a cell. `!` writes the
 value's low bytes, and nothing past the field. A field of any other width (3 bytes, 16
 bytes) has no `@` or `!`, only `NAME.FIELD.addr`. The words use `mem.sl`'s sized loads
-and stores (`stdlib.sl` imports it). A `cstruct` gets `@` and `!` only for its 8-byte
-fields.
+and stores (`stdlib.sl` imports it). A `cstruct`'s
+fields have the words of their C types: `char`, `short`, `int` and `long` are
+sign-extended, the unsigned ones and `bool` zero-extended, `float` is read as a
+double, and arrays and structs in it have the words of [Fields of other
+types](#fields-of-other-types). A bit-field has none.
 
 ```
 struct Packet
@@ -636,6 +645,61 @@ end
 8
 7
 ```
+
+#### Fields of other types
+
+A field of a `struct` may also be
+
+- a `struct`, `cstruct` or `cunion` defined before: it lies in the struct, its whole size;
+- `NAME*`, a pointer to a struct (8 bytes); NAME may be the struct itself or one defined
+  later;
+- a kind of one cell (`kind`, `enum`, `bits`, a variant's name): 8 bytes;
+- any of the types with a COUNT after it: that many of them, one after the other.
+
+```l2
+import stdlib.sl
+
+struct Point field x i32 field y i32 end
+kind Fd int
+struct Shape
+    field pos Point            # a Point, 8 bytes
+    field next Shape*          # a pointer to a Shape
+    field fd Fd                # a cell, an Fd
+    field tags u32 16          # an array
+end
+
+word main
+    Shape.size alloc
+    let s in
+        s 3 Shape.pos.x!  s s Shape.next!  s 5 as Fd Shape.fd!
+        s Shape.next@ Shape.pos.x@ puti cr          # 3
+        Shape.pos.y.offset puti cr                  # 4
+        s Shape.tags.addr s - puti cr               # 24
+        Shape.tags.count puti cr                    # 16
+        s Shape.size free
+    end
+    0
+end
+```
+
+| Word | Effect |
+|---|---|
+| `S.f@`, `S.f!` | a pointer, a kind: the cell, of the field's kind |
+| `S.f.addr` | `[* \| s:S] -> [* \| addr]`: the field's address (of an embedded struct, a pointer to that struct); any field has it |
+| `S.f.size`, `S.f.offset` | the size of the whole field, its offset |
+| `S.f.count` | an array's COUNT |
+| `S.pos.x@`, `S.pos.x!`, `S.pos.x.addr`, ... | every word of a field of an embedded struct, at the two offsets together, at any depth |
+| `S.tags@[]`, `S.tags![]` | `[*, s:S \| i] -> [* \| v]`, `[*, s:S, i \| v] -> [*]`: element i of an array |
+| `S.tags[]` | `[*, s:S \| i] -> [* \| addr]`: its address (an array of structs has this one only) |
+| `S.[]` | `[*, a:S \| i] -> [* \| b:S]`: struct i of an array of S that starts at a (S's `.size` apart) |
+
+`s 3 Shape.tags@[]` reads element 3, `s 3 9 Shape.tags![]` sets it to 9; no index is checked.
+A `[]` right after a word, with nothing in it, is a part of the word anywhere in a program
+(`foo[]` is one token; `foo [ ]` and `foo[1]` are not).
+
+These words are made when the program uses them: a word of your own with such a name,
+wherever it is defined, is the one called. They take and leave the kinds of the fields, so
+the stack check tells a `Point` from a `Shape`, and `+` of two `f32` fields adds floats.
 
 `l2s --emit-structs FILE` lists a program's structs, a line each, `struct NAME SIZE ALIGN
 FORM`, and a line for each field, `field NAME.FIELD OFFSET SIZE COUNT TYPE` (SIZE of the
@@ -740,6 +804,9 @@ blue
 3
 1
 ```
+
+The generated words have [kinds](#kinds-kind-and-as): `Color.red` is a `Color`, `Color.name` takes
+one, `Shape.rect` takes its fields' kinds and leaves a `Shape`.
 
 The form records each type in `ct_store.sl`'s store, for tools and the kinds:
 `"enum.types"` lists the names, `"enum.type:NAME"` is a map (`form`, `name`,
@@ -1314,11 +1381,22 @@ a [kind](#kinds-kind-and-as) and does not change the code, except one of two cel
 cells (address and length), `s` pushes both, `s.ptr` and `s.len` push one each and
 `s!` sets both. A malformed block (no `in`, no names, a name twice, a `:` without a
 kind, a word that is not an identifier) stops the compile with
-`parser-let-invalid`. `l2 migrate --rule let` writes the `with` blocks whose names
+`parser-let-invalid`.
+
+A name with a struct's kind has the words of the struct's fields, by the name: on `let
+p:Shape`, `p.pos.x@` is `p Shape.pos.x@`, `v p.pos.x!` is `p v Shape.pos.x!`, `i
+p.tags@[]`, `i v p.tags![]` and `i p.tags[]` are an array's elements, `p.pos.addr` an
+address, and `p.tags.count` a constant. The code is the same as with the struct's words.
+A field the struct does not have is an error, `let-field-unknown`, unless a word has the
+whole name. Compile-time code and the interpreter have these words too.
+
+`l2 migrate --rule let` writes the `with` blocks whose names
 are only read (`x @`) as `let` blocks.
 
 ```l2
 import stdlib.sl
+
+struct Point field x i32 field y i32 end
 
 #hyp2 [*, a | b] -> [* | a*a+b*b]
 word hyp2
@@ -1341,6 +1419,10 @@ word main
   3 4 hyp2 puti cr               # 25
   4 count_down puti cr           # 10
   "hello" let s:str in s.len puti cr s puts end
+  Point.size alloc let p:Point in
+    3 p.x!  4 p.y!  p.x@ p.y@ hyp2 puti cr    # 25
+    p Point.size free
+  end
   0
 end
 ```
@@ -1350,6 +1432,7 @@ end
 10
 5
 hello
+25
 ```
 
 ### `defer`
@@ -1479,7 +1562,7 @@ end
 `import scopes_builtin.sl` (imported by nothing else) makes the three forms words
 written with the compile-time API, as `control.sl` writes `if` and the loops. A
 program builds to the same code with the same messages either way
-(`tools/l2tests/test_scopes_builtin.sl` builds the corpus so). The compiler's own
+(`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so). The compiler's own
 forms stay the default, and compile-time code always has the compiler's own `let`.
 
 A definition of one of the names after the import takes its place. It is an
@@ -1619,7 +1702,7 @@ What the handler can do with the handle:
 |---|---|
 | `ct-def-name`, `ct-def-kind` | its name; `"word"` or `":asm"` |
 | `ct-def-place` | where it is: a source origin (`source-origin-start-line`, ...) |
-| `ct-def-tokens` | a word's body (a Syntax value without `word NAME` and `end`); nil for `:asm` |
+| `ct-def-tokens` | a word's body (a Syntax value without `word NAME` and `end`); nil for `:asm`. In a file imported `as` a name, its names with that name before them |
 | `ct-def-effect` | `[* \| h] -> [*, in \| out]`: its stack effect's counts, nil nil when it has none |
 | `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `wrapping`, `immediate`, `compile-only`, `runtime-only`) is set |
 | `ct-def-set-flag` | `[*, h, flag \| on] -> [*]`: sets or clears a flag |
@@ -2062,7 +2145,93 @@ square calls dup *
 main calls square drop
 ```
 
-`--emit-model FILE` writes the same as one JSON object, `{"defs": [...], "types":
+### Bodies as trees, and new bodies
+
+`ct-def-tree [* | h] -> [* | tree]` gives a word's body as a list of nodes (nil for an
+`:asm` word, an extern or a macro). A node is a map with `op`, `token`, `line`,
+`column` and, where they apply:
+
+| Key | Holds |
+|---|---|
+| `name`, `def` | the word of a call, an address or a macro, and its handle (none for a built-in) |
+| `value` | an integer's value |
+| `names` | the tokens between a block's word and its body: `a b in`, a clause's `1 ] =>` |
+| `children` | the nodes in the block (a `while`'s: its condition) |
+| `parts` | its other bodies, nodes too: an `if`'s `elif`, `if` and `else`, a `while`'s `do`, a `match`'s `clause`s |
+| `end` | the token that closes it |
+
+The `op` is `int`, `float`, `str`, `char`, `call`, `const`, `addr` (`&f`), `local` (a
+name of a `with`, `let` or `for`; with `set` for `a!`), `ret`, `break`, `continue`,
+`if`, `while`, `for`, `begin`, `with`, `let`, `match`, `list` (`[ 1 2 ]`), `quote`
+(a backtick quotation, its `children` plain `token`s), `macro` (a macro or immediate
+word; the tokens it reads are the nodes after it), or `block` (a word that opens a
+block, as `upto`, `defer`, `try`). Every token of the body is in exactly one node.
+
+`ct-def-replace [*, h | body] -> [*]` gives the word a new body: a string, a Syntax, or
+a tree, its lists and nodes changed as you like. In a tree a string, an integer, a
+token or a Syntax may stand for a node, or be a node's `token`. The word keeps its
+name, effect comment, priority and modifiers, and every call (inlined ones too) gets
+the new body. It works in `program.parsed` and `program.checked` handlers: once they
+have all run, the new bodies are read, the stack checks run again (what they said of
+the old bodies is taken back) and the event is published again with the next `round`,
+until no body is replaced. After 20 rounds of `program.checked` that is an error
+(`program-rounds-exceeded`), so a handler replaces a body only when it changes it. An
+error in a new body is reported at the token it came from, or for text at the word's
+name. A handler that runs later in the same round sees the new body.
+
+[tree.sl](../stdlib/tree.sl) walks trees: `tree-lists` gives every list of nodes in
+one, `tree-nodes` every node, and `node-is?` tests a node.
+
+```l2
+import stdlib.sl
+import tree.sl
+
+#shift-it [* | h] -> [*]
+# `2 *` in the word written `1 shl`.
+word shift-it
+  let h in
+    h ct-def-tree dup nil? if drop ret end
+    dup tree-lists 0 let tree lists changed in
+      lists list-length for k in
+        lists k list-get let l in
+          l list-length 1 - 0 max for i in
+            l i list-get "value" map-get if 2 == else drop 0 end
+            if l i 1 + list-get "call" "*" node-is? else 0 end if
+              l i list-get "token" "1" map-set drop
+              l i 1 + list-get "token" "shl" map-set drop
+              1 changed!
+            end
+          end
+        end
+      end
+      changed if h tree ct-def-replace end
+    end
+  end
+end compile-only
+
+word on-checked
+  drop ct-program-defs let defs in
+    defs list-length for i in
+      defs i list-get dup ct-def-own? if shift-it else drop end
+    end
+  end
+end on-event "program.checked"
+
+word main 21 2 * puti cr 0 end
+```
+
+```output
+42
+```
+
+`ct-def-ops [* | h] -> [* | list]` gives the operations the compiler made of the body,
+macros expanded and blocks turned into branches and labels: maps `{op data line column
+file}` as `ct-definition-body` gives them, with the place each came from (nil for a word
+whose new body is not read yet).
+
+### The model as JSON
+
+`--emit-model FILE` writes the program model as one JSON object, `{"defs": [...], "types":
 [...], "imports": [...]}`, once the checks are done (`--check --emit-model FILE`
 writes nothing else). A definition there is `{name kind file line own? in out
 effect made_by}`: `in` and `out` the cells it takes and leaves (null when they are
@@ -2190,6 +2359,39 @@ greet: say hello
 leave: say goodbye
 quit: the same
 ```
+
+### A metaprogram: the command line itself
+
+`l2s --metaprogram FILE ARGS...` compiles the program FILE into the user's cache (as
+`--build` does with a build script) and runs it in place of the compiler, where the
+compiler was started, with all the other arguments (those after `--` too) and `L2S`
+set to the compiler. Its status is the command's. It decides what is compiled, with
+the words of [stdlib/build.sl](../stdlib/build.sl); the compiles it runs with `$L2S`
+are plain ones. A FILE with a `/` or ending in `.sl` is a path; another is
+`meta/FILE.sl`, looked for as a plugin is.
+
+`default` (stdlib/meta/default.sl) compiles what its arguments say: `l2s --metaprogram
+default app.sl -O2` does what `l2s app.sl -O2` does, and no other command line goes
+through it. It is what a metaprogram starts from:
+
+```
+# tools/strict.sl: l2s --metaprogram tools/strict.sl app.sl -o app
+import stdlib.sl
+import meta/default.sl as default
+
+word main
+    default.default-args
+    "-W" strlist_push "all" strlist_push "--Werror" strlist_push
+    default.default-main
+end
+```
+
+(Options added at the end go to the program when the arguments have a `--`.)
+`compilation-exec` runs a compilation on the program's own terminal, as
+`default-main` does; `compilation-run` keeps what the compiler reports as records.
+`compilation-metaprogram` gives a build script's compilation the option.
+
+A build script, a plugin and a metaprogram have the trust of any program you run.
 
 ## Modules and directives
 
@@ -2705,4 +2907,5 @@ effect comment.
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
+| `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](#bodies-as-trees-and-new-bodies)) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](#plugins)) |

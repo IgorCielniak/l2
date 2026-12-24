@@ -517,8 +517,8 @@
     "declarations": {
       "patterns": [
         {
-          "comment": "import path [as alias]",
-          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(import)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+)(?:\\s+(as)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+))?",
+          "comment": "import path [as alias] [only NAMES]",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(import)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+)(?:\\s+(as)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+))?(?:[ \\t]+(only)(?![^\\s()\\[\\]{};,#\\\"'`])([^#\\n]*))?",
           "captures": {
             "1": {
               "name": "keyword.control.import.l2"
@@ -531,6 +531,17 @@
             },
             "4": {
               "name": "entity.name.namespace.l2"
+            },
+            "5": {
+              "name": "keyword.control.import.l2"
+            },
+            "6": {
+              "patterns": [
+                {
+                  "match": "[^\\s()\\[\\]{};,#\\\"'`]+",
+                  "name": "entity.name.function.l2"
+                }
+              ]
             }
           }
         },
@@ -647,6 +658,15 @@
           }
         },
         {
+          "comment": "private ... end, alone on its line",
+          "match": "^\\s*(private)(?=\\s*(?:#.*)?$)",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.l2"
+            }
+          }
+        },
+        {
           "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(static\\-assert)(?![^\\s()\\[\\]{};,#\\\"'`])",
           "captures": {
             "1": {
@@ -663,7 +683,7 @@
           }
         },
         {
-          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(immediate|compile\\-only|runtime|runtime\\-only|inline|preserve|noinline|noreturn|must\\-use|pure|wrapping)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(immediate|compile\\-only|runtime|runtime\\-only|inline|preserve|noinline|noreturn|returns\\-twice|must\\-use|pure|wrapping)(?![^\\s()\\[\\]{};,#\\\"'`])",
           "captures": {
             "1": {
               "name": "storage.modifier.l2"
@@ -693,8 +713,15 @@
         "2": {
           "patterns": [
             {
-              "match": "[^\\s()\\[\\]{};,#\\\"'`]+",
-              "name": "variable.other.local.l2"
+              "match": "([^\\s()\\[\\]{};,#\\\"'`:]+)(?::([^\\s()\\[\\]{};,#\\\"'`]+))?",
+              "captures": {
+                "1": {
+                  "name": "variable.other.local.l2"
+                },
+                "2": {
+                  "name": "entity.name.type.kind.l2"
+                }
+              }
             }
           ]
         },
@@ -754,6 +781,18 @@
           }
         },
         {
+          "comment": "VALUE as KIND",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(as)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.l2"
+            },
+            "2": {
+              "name": "entity.name.type.kind.l2"
+            }
+          }
+        },
+        {
           "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(=>)(?![^\\s()\\[\\]{};,#\\\"'`])",
           "captures": {
             "1": {
@@ -773,6 +812,15 @@
     },
     "words": {
       "patterns": [
+        {
+          "comment": "S.tags[], S.tags@[]: one word, its [] too",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])([^\\s()\\[\\]{};,#\\\"'`]+\\[\\])",
+          "captures": {
+            "1": {
+              "name": "variable.other.member.l2"
+            }
+          }
+        },
         {
           "match": "(?<![^\\s()\\[\\]{};,\\\"'`])([^\\s()\\[\\]{};,#\\\"'`]+\\.cb)(?![^\\s()\\[\\]{};,#\\\"'`])",
           "captures": {

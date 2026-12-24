@@ -26,7 +26,7 @@ printf 'build/\\nran\\nfail\\nselfhost/l2s\\n' > .gitignore
 echo true > tools/build_l2_lib.sh
 cat > tools/l2tests/run.sh <<'X'
 [ \"$1\" = --build-only ] && exit 0
-echo \"$1 large=$L2_OWN_ASM_LARGE store=$L2_NASM_CACHE_DIR nasm=$(command -v nasm)\" >> ran
+echo \"$1 large=$L2_OWN_ASM_LARGE store=$L2_NASM_CACHE_DIR nasm=$(command -v nasm) corpus=$L2_CORPUS_JOBS changed=$L2_CHANGED\" >> ran
 [ ! -e fail ]
 X
 cat > build/l2tests/l2test <<'X'
@@ -182,6 +182,15 @@ test "the suites' nasm is the cache, with one store for the worktrees, unless --
     "--no-cache --only test_other" matrix ok
     # (nor the PATH's: this suite's own may have the cache first)
     "store= nasm=" ran? assert-true "nasm=" "r/build/l2tests/nasm-cache" scratch-path str_cat ran? assert-false
+end
+
+test "what the suites are told: the corpus's jobs in the run, --changed"
+    "git" have? not if "needs git" skip-test end
+    repo
+    "" matrix ok "corpus=1 changed=\n" ran? assert-true
+    # (the nasm backend's left out by --changed: it passed)
+    "--changed" matrix ok "l2test nasm" ran? assert-false "corpus=1 changed=1\n" ran? assert-true
+    "--only runtime --only test_other" matrix ok "corpus= changed=\n" ran? assert-true "corpus=1" ran? assert-false
 end
 
 test "l2test: a failing program, the CPU time of building and running"

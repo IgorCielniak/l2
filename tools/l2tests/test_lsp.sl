@@ -10,6 +10,7 @@
 #   build/l2tests/test_lsp
 
 import ./support.sl
+import poll.sl
 
 global __lt_in          # the session's messages (a strbuf)
 global __lt_msgs        # the server's messages (a JSON array)
@@ -530,6 +531,79 @@ test "ranged changes"
     "main.sl" uri-of published "unknown word '𝄞x'" assert-contains
 end
 
+#hear [*, fd, heard, part | part_len] -> [* | heard]
+# The server's output read until it has the part (10 seconds at most).
+word hear
+    let fd sb pa pn in
+        while sb strbuf_str pa pn contains? not do
+            fd POLLIN 10000 wait_fd 0 <= if "the server did not send " pa pn str_cat fail-test sb ret end
+            sb 65536 strbuf_reserve sb!
+            fd sb strbuf_data sb strbuf_len + 65536 syscall.read
+            dup 0 <= if drop "the server ended" fail-test sb ret end
+            sb 8 + swap over @ + !
+        end
+        sb
+    end
+end
+
+#say-all [* | fd] -> [*]
+# The messages made so far sent.
+word say-all
+    __lt_in @ strbuf_str write_all __lt_in @ strbuf_len assert=
+    1024 strbuf_new __lt_in!
+end
+
+test "a change ends the compiler's run on the text before; requests are answered during one"
+    # (a compiler that takes 20 seconds for a text with `slow` in it)
+    "cc" "#!/bin/sh
+[ \"$1\" = --version ] && { echo l2s test; exit; }
+echo start >> \"$PWD/log\"
+grep -q slow \"$1\" && exec sleep 20
+echo done >> \"$PWD/log\"
+echo '{\"severity\":\"warning\",\"code\":\"\",\"message\":\"checked\",\"path\":\"'\"$1\"'\",\"line\":1,\"column\":1,\"length\":1,\"notes\":[],\"helps\":[],\"fixes\":[]}'
+" write-scratch
+    2dup 0x1ed chmod drop
+    begin-session
+    "ws/busy.sl" "# slow\nword main 0 end\n" write-scratch 2drop
+    "ws/log" scratch-path unlink drop
+    "busy.sl" open-doc
+    l2lsp-cmd "--compiler" cmd_arg -rot cmd_arg cmd_spawn_pipes
+    1024 strbuf_new monotonic_ns
+    with pid to from heard t0 in
+        pid @ 0 assert>
+        to @ say-all
+        # (the run on the first text has begun, and is not waited for)
+        400 sleep_ms
+        2 "textDocument/hover" "busy.sl" 1 6 at request
+        to @ say-all
+        heard from @ heard @ "\"id\":2" hear !
+        heard @ strbuf_str "publishDiagnostics" assert-not-contains
+        # (typed: slow, slot, sort: the last is checked)
+        3 for
+            "textDocument/didChange" "{\"textDocument\":{\"uri\":" "busy.sl" uri-of quoted str_cat
+            ",\"version\":2},\"contentChanges\":[{\"range\":{\"start\":{\"line\":0,\"character\":2},\"end\":{\"line\":0,\"character\":6}},\"text\":\"fas"
+            str_cat r@ int>s str_cat "\"}]}" str_cat notify
+            to @ say-all
+            20 sleep_ms
+        end
+        heard from @ heard @ "\"message\":\"checked\"" hear !
+        3 "shutdown" "null" request
+        "exit" "null" notify
+        to @ say-all
+        heard from @ heard @ "\"id\":3" hear !
+        to @ close ignore from @ close ignore
+        pid @ wait_code 0 assert=
+        monotonic_ns t0 @ - 10000000000 assert<
+        "ws/log" read-scratch "start\nstart\ndone\n" assert-str=
+        # (the copies are gone)
+        "ws" scratch-path listdir
+        let dl in
+            dl dl_len for dl r@ 1 - dl_name ".l2lsp-" assert-not-contains end
+            dl dl_free
+        end
+    end
+end
+
 test "the protocol's errors and exit status"
     1024 strbuf_new __lt_in!
     1 "textDocument/hover" "{}" request
@@ -596,4 +670,45 @@ end
         code 1 assert=
         out "l2 stack: no word 'nope' in " assert-starts-with
     end
+end
+
+test "the words of a struct's fields, and a let name's: hover, definition and completion"
+    begin-session
+    "ws/fields.sl" "import stdlib.sl
+struct Point field x i32 field y i32 end
+struct Shape field pos Point field tags u32 16 field raw 3 field next Shape* end
+cstruct Two cfield a struct Point cfield n unsigned int 4 end
+word fields
+    0 0 let p:Shape q in
+        p.pos.x@ 2 p.tags@[] + q p.next!
+        q Shape.pos.y@ Two.n.count + p.tags.size +
+    end
+end
+" write-scratch 2drop
+    "fields.sl" open-doc
+    2 "textDocument/hover" "fields.sl" 6 12 at request
+    3 "textDocument/hover" "fields.sl" 6 22 at request
+    4 "textDocument/hover" "fields.sl" 7 14 at request
+    5 "textDocument/hover" "fields.sl" 7 25 at request
+    6 "textDocument/definition" "fields.sl" 6 12 at request
+    7 "textDocument/completion" "fields.sl" 6 10 at request
+    8 "textDocument/hover" "fields.sl" 7 39 at request
+    end-session
+    2 result 2dup "Shape.pos.x@ [* | ptr] -> [* | value]" assert-contains "stack after `p.pos.x@`: `[value]`" assert-contains
+    3 result "Shape.tags@[] [*, ptr | i] -> [* | value]" assert-contains
+    4 result "Shape.pos.y@ [* | ptr] -> [* | value]" assert-contains
+    5 result "Two.n.count [*] -> [* | n]" assert-contains
+    6 result "\"line\":2,\"character\":19" assert-contains
+    7 result
+    2dup "{\"label\":\"p.pos.x@\",\"kind\":5,\"detail\":\"Shape.pos.x@\"}" assert-contains
+    2dup "{\"label\":\"p.tags![]\",\"kind\":5," assert-contains
+    2dup "\"label\":\"Two.a.x@\"" assert-contains
+    2dup "\"label\":\"Shape.pos.addr\"" assert-contains
+    2dup "\"label\":\"Shape.[]\"" assert-contains
+    2dup "\"label\":\"Shape.raw@\"" assert-not-contains
+    2dup "\"label\":\"Shape.pos@\"" assert-not-contains
+    2dup "\"label\":\"Shape.tags@\"" assert-not-contains
+    2dup "\"label\":\"p.size\"" assert-not-contains
+    "\"label\":\"q.pos.x@\"" assert-not-contains
+    8 result "Shape.tags.size [*] -> [* | bytes]" assert-contains
 end

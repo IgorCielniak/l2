@@ -116,3 +116,23 @@ stack-effect two 0 2
   (word)
   (number)
   (number))
+
+================================================================================
+Private definitions
+================================================================================
+
+private
+word helper 1 end
+end
+word two helper end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (private_block
+    (word_definition
+      name: (word)
+      (number)))
+  (word_definition
+    name: (word)
+    (word)))

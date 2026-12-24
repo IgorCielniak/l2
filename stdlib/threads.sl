@@ -240,7 +240,7 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
     mov rsi, [r15 + 56]         ; its native stack top
     sub rsi, 16
     mov [rsi + 8], r15          ; the block, for the child to find again
-    mov rdi, 3477248            ; __THREAD_CLONE_FLAGS
+    mov rdi, [r15 + 72]         ; clone's flags
     mov rdx, r15                ; parent_tid: the thread id cell
     mov r10, r15                ; child_tid: cleared and woken at exit
     xor r8d, r8d                ; no TLS of its own
@@ -340,11 +340,14 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
 }
 ;
 
-#thread_spawn_sized [*, fn:ptr, arg, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | handle:ptr] || [* | neg_errno:int]
-# thread_spawn with stacks of the given sizes (rounded up to whole pages).
-word thread_spawn_sized
-    __thread_pages rot __thread_pages rot __thread_pages rot
-    with fn arg ds rs ns in
+#_thread_spawn_flags [*, fn:ptr, arg, data_bytes:int, return_bytes:int, native_bytes:int | flags:int] -> [* | handle:ptr] || [* | neg_errno:int]
+# thread_spawn_sized with clone(2)'s flags: __THREAD_CLONE_FLAGS, or these
+# without CLONE_FS and CLONE_FILES (0x600) for a thread that begins with
+# copies of the directory and the descriptors, its own from then on
+# (unshare(2) in the thread would do it too, but containers refuse it).
+word _thread_spawn_flags
+    >r __thread_pages rot __thread_pages rot __thread_pages rot r>
+    with fn arg ds rs ns flags in
         __thread_tls_on
         ds @ rs @ + ns @ + 110592 + dup map_alloc
         with size t in
@@ -360,6 +363,7 @@ word thread_spawn_sized
                     t @ 40 + t @ size @ + 64 - !
                     t @ 48 + rtop @ !
                     t @ 56 + ntop @ !
+                    t @ 72 + flags @ !
                     # its header (core.sl's TLS_HDR_): itself, its block,
                     # its capture block, its data stack's top and lowest
                     # address, its C calls' record, the thread pointer
@@ -395,6 +399,17 @@ word thread_spawn_sized
         end
     end
 end
+must-use
+
+#thread_spawn_sized [*, fn:ptr, arg, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | handle:ptr] || [* | neg_errno:int]
+# thread_spawn with stacks of the given sizes (rounded up to whole pages).
+word thread_spawn_sized __THREAD_CLONE_FLAGS _thread_spawn_flags end
+must-use
+
+#_thread_spawn_own_files [*, fn:ptr, arg, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | handle:ptr] || [* | neg_errno:int]
+# thread_spawn_sized for a thread with a directory and descriptors of its
+# own, copies of the program's as it starts.
+word _thread_spawn_own_files __THREAD_CLONE_FLAGS 0x600 bnot band _thread_spawn_flags end
 must-use
 
 #thread_spawn [*, fn:ptr | arg] -> [* | handle:ptr] || [* | neg_errno:int]

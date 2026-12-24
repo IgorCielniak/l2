@@ -142,9 +142,14 @@ end
 #request [*, bytes | len] -> [*]
 # The bytes sent to the program's socket; its answer is g_reply.
 word request
-    "/proc/" g_pid @ int>s str_cat "/cwd/rt/l2-live-" str_cat g_pid @ int>s str_cat
+    # (the scratch directory by a descriptor: its path is too long for a
+    # socket's, and another user's /proc/PID/cwd is not root's to read in a
+    # container)
+    "" scratch-path drop 0x210000 0 syscall.open dup 0 assert>=       # O_PATH | O_DIRECTORY
     112 alloc
-    let b bn p pn sa in
+    let b bn dir sa in
+    "/proc/self/fd/" dir int>s str_cat "/rt/l2-live-" str_cat g_pid @ int>s str_cat
+    let p pn in
         sa AF_UNIX u16!
         sa 2 + p pn memcpy 2drop
         AF_UNIX SOCK_STREAM O_CLOEXEC bor 0 syscall.socket
@@ -156,6 +161,8 @@ word request
             fd close ignore
         end
         sa 112 free
+        dir close ignore
+    end
     end
 end
 
@@ -224,6 +231,41 @@ test "a word replaced in the running program"
     # printf's %v, its call's word made with the text
     1 "import fmt.sl\nword step 1 \"%v0\" sprintf parse_int drop + end\n" sent
     "tick 110" wait-line
+    stop
+end
+
+test "where unshare is refused, as in a container"
+    # (runs its arguments with a seccomp filter that answers unshare with EPERM)
+    "refuse.sl" "import stdlib.sl
+import linux.sl
+#insn [*, at, code, jt, jf | k] -> [* | at]
+word insn
+    let p code jt jf k in p code u16! p 2 + jt c! p 3 + jf c! p 4 + k u32! p 8 + end
+end
+word main
+    64 alloc
+    let f in
+        f 0x20 0 0 0 insn 0x15 0 1 syscall.unshare.num insn
+        0x06 0 0 0x50001 insn 0x06 0 0 0x7fff0000 insn drop
+        f 32 + 4 u16! f 40 + f !
+        38 1 0 0 0 syscall.prctl drop                   # PR_SET_NO_NEW_PRIVS
+        22 2 f 32 + 0 0 syscall.prctl 0 != if 3 ret end # PR_SET_SECCOMP
+        0x200 syscall.unshare -1 != if 4 ret end
+        argv 8 + @ argv 8 + envp syscall.execve drop
+    end
+    5
+end
+" write-scratch 2drop
+    "refuse.sl --no-cache -o refuse" comp ok
+    "" build-app
+    open_pipe
+    let r w in
+        "refuse" prog "app" scratch-path cmd_arg "XDG_RUNTIME_DIR" runtime-dir cmd_env cmd_tied -1 w 2 _cmd_fork3
+        g_pid! w close ignore r g_out!
+    end
+    "tick 101" wait-line
+    13 "word step 5 + end\n" sent
+    "tick 105" wait-line
     stop
 end
 

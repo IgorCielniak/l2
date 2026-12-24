@@ -258,12 +258,10 @@ word __live_request
 end
 
 #__live_own [* | fd] -> [* | fd]
-# This thread's own descriptors: the socket's, and the compiler's output for
-# 1 and 2; none of the program's.
+# This thread's descriptors (its own: see live-start): the socket's, and the
+# compiler's output for 1 and 2; none of the program's.
 word __live_own
     let fd in
-        # CLONE_FS | CLONE_FILES
-        0x600 syscall.unshare 0 < if -1 ret end
         fd 3 != if fd 3 O_CLOEXEC syscall.dup3 drop end
         4 0x7fffffff 0 syscall.close_range 0 < if
             1024 for i in i 4 >= if i syscall.close drop end end
@@ -320,7 +318,7 @@ word live-start
         # instruction on; the faults, SIGILL to SIGSEGV, stay)
         __live_buf 0xffffffffffffffff 0x4f8 bnot band !
         2 __live_buf __live_buf 8 + 8 syscall.rt_sigprocmask drop
-        &__live_main fd 65536 65536 16777216 thread_spawn_sized
+        &__live_main fd 65536 65536 16777216 _thread_spawn_own_files
         2 __live_buf 8 + 0 8 syscall.rt_sigprocmask drop
         0 < if "no thread can be made" __live_note fd syscall.close drop ret end
         while __live_ready atomic_load 0 == do __live_ready 0 futex_wait drop end

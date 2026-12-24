@@ -2902,7 +2902,6 @@ inline :asm lg-mtn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xbf8] } ;     
 # A lint's (0: none of that name).
 word lint-bit
     with a n in
-        a @ n @ "unused" s= if 64 ret end
         a @ n @ "unused-import" s= if 128 ret end
         a @ n @ "must-use" s= if 256 ret end
         0
@@ -6320,47 +6319,6 @@ word ct-string-op?
     str-text 0 > if c@ '"' == else drop 0 end
 end
 
-#struct-name-at? [* | place] -> [* | flag]
-# The word before the place (a text's, a NUL before it) is struct, cstruct
-# or cunion: a struct's name is there.
-word struct-name-at?
-    let p in
-        while p 1 - c@ c-space? do p 1 - p! end
-        p 6 - 6 "struct" s= p 6 - 6 "cunion" s= or
-    end
-end
-
-#lint-struct? [* | entry] -> [* | flag]
-# A word a struct, cstruct or cunion made: the unused lint is told of the
-# struct, once, when nothing names one of its words.
-word lint-struct?
-    let e in
-        e lw-rec dup @ swap 56 + @ dup rot == if drop 0 ret end
-        struct-name-at? not if 0 ret end
-        # (its first word, NAME.size, stands for the struct)
-        e dict > if e 128 - lw-rec 56 + @ e lw-rec 56 + @ == else 0 end if 1 ret end
-        e @ e 8 + @ 4 -
-        let a n in
-            # (a word made when it was used)
-            a n + 4 "size" s= if a n 1 - sr-find else -1 end
-            dup 0 < if drop 1 ret end
-            sr-used? if 1 ret end
-            0
-            nfiles @ for
-                nfiles @ r@ - files entry
-                dup own-file? if a n count-lexeme + else drop end
-            end
-            0 > if 1 ret end
-            ct-tb-n @ lint-s swap !
-            "struct '" tb-append a n 1 - tb-append "' is never used" tb-append
-            "unused" lint-s @ tb-take str-text
-            e lw-rec
-            let r in r 8 + @ r 32 + @ r lw-col n 1 - lint-report end
-        end
-        1
-    end
-end
-
 #lint-must-use [*, op | next] -> [*]
 # must-use: the next op a drop or 2drop of the result of the op's call of
 # a word marked so.
@@ -6570,41 +6528,6 @@ end
 
 inline :asm opt-chkref [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb60] } ;   # --check-references
 
-#lexeme-counted? [*, name-addr | name-n] -> [* | flag]
-# The token is that name, or starts with it when it ends in a dot (its &
-# aside).
-word lexeme-counted?
-    let a n in
-        tok @ tok-len @
-        let t tn in
-            a n + 1 - c@ '.' != if t tn a n s= ret end
-            tn 0 > if t c@ '&' == else 0 end if t 1 + t! tn 1 - tn! end
-            tn n > if t n a n s= else 0 end
-        end
-    end
-end
-
-#count-lexeme [*, file, name-addr | name-n] -> [* | count]
-# The tokens of that text in the file (a name ending in a dot: those that
-# start with it).
-word count-lexeme-read
-    lex-state tok-count @
-    with f na nn c e l d mf t n tl otc in
-        cur f @ 40 + @ ! src-end f @ 32 + @ ! lineno 1 ! mfloor mdepth @ !
-        0 ct-free @ 528 ct-alloc dup 0 !
-        with k mk qs in
-            begin
-                qs @ lint-token
-                tok-len @ 0 == if break end
-                na @ nn @ lexeme-counted? if k k @ 1 + ! end
-            again
-            ct-free mk @ !
-            c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave tok-count otc @ !
-            k @
-        end
-    end
-end
-
 #lint-token [* | qs] -> [*]
 # The next token of a file the lints read, as l2c's tokenizer gives them:
 # a quotation's text read as its tokens (qs: the places to go on from
@@ -6633,32 +6556,6 @@ word lint-token
                 end
             end
         again
-    end
-end
-
-# (a text read on its own: none of its tokens is a place the parser
-# can be put at)
-word count-lexeme
-    pl-off @ pl-off 1 ! >r count-lexeme-read r> pl-off swap !
-end
-
-#lint-referenced? [* | entry] -> [* | flag]
-# A word or its address named in another definition's ops.
-word lint-referenced?
-    dup lw-rec
-    with e r in
-        lg-buf lg-guards +
-        with p in
-            while p @ lg-buf lg-n @ + < do
-                p @ r @ 16 + @ >= p @ r @ 24 + @ < and r @ 40 + @ and not if
-                    p @ @ dup 3 == swap 12 == or if
-                        p @ 8 + @ p @ 16 + @ e @ @ e @ 8 + @ s= if 1 ret end
-                    end
-                end
-                p p @ 48 + !
-            end
-        end
-        0
     end
 end
 
@@ -6811,23 +6708,6 @@ word lint-named-by-hand?
     end
 end
 
-#lint-spared? [* | entry] -> [* | flag]
-# The unused lint says nothing of the word: a macro or compile-time code made
-# it and its name (an enum's NAME.name), or it has the tag "used", as a word
-# with test.sl's `test` after its end, which only a build with -p test calls.
-word lint-spared?
-    let e in
-        e lw-rec dup @ swap 56 + @ != if e lint-named-by-hand? not if 1 ret end end
-        md-tags-n @ for i in
-            md-tags @ i 32 * +
-            let q in
-                q @ e == if q 8 + @ str-text "used" s= if 1 ret end end
-            end
-        end
-        0
-    end
-end
-
 #run-lints [*] -> [*]
 # The lints on the definitions of the program's files: l2s's own, then the
 # plugins.
@@ -6855,47 +6735,6 @@ word own-lints
                 end
             end
             i i @ 1 + !
-        end
-    end
-    64 lint? opt-lib @ not and if
-        0
-        with i in
-            while i @ nwords @ < do
-                i @ 128 * dict +
-                with e in
-                    e @ 96 + @ 0 == if
-                        e @ @ e @ 8 + @ find-name
-                        with s in
-                            s @ if s @ lint-own? else 0 end if s @ lint-struct? not else 0 end if s @ lint-spared? not else 0 end if
-                                # (not an immediate or compile-only word, as l2c's)
-                                s @ @ s @ 8 + @ "main" s= not s @ ct-def? not and if s @ lint-referenced? not else 0 end if
-                                    0
-                                    with k in
-                                        nfiles @ for
-                                            nfiles @ r@ - files entry
-                                            dup own-file? if
-                                                s @ @ s @ 8 + @ count-lexeme k k @ rot + !
-                                            else
-                                                drop
-                                            end
-                                        end
-                                        k @ 1 <= if
-                                            s @ lw-rec
-                                            with r in
-                                                ct-tb-n @ lint-s swap !
-                                                "'" tb-append s @ @ s @ 8 + @ tb-append "' is never used" tb-append
-                                                "unused" lint-s @ tb-take str-text
-                                                r @ 8 + @ r @ 32 + @ r @ lw-col 4 lint-report
-                                            end
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-                i i @ 1 + !
-            end
         end
     end
     128 lint? if lint-imports end

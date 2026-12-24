@@ -202,6 +202,7 @@ module.exports = grammar({
       $.begin_block,
       $.with_block,
       $.let_block,
+      $.defer_block,
       $.match_block,
       $.loop_block,
       $.try_block,
@@ -284,6 +285,9 @@ module.exports = grammar({
       repeat($._item),
       $._end,
     ),
+
+    // defer ... end: code run where the scope it is in is left
+    defer_block: $ => seq('defer', repeat($._item), $._end),
 
     // match [pattern] [when guard] => body ... end
     match_block: $ => seq(

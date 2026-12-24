@@ -94,6 +94,15 @@
     ],
     "description": "Bind the top values to names that push them (NAME! sets one)"
   },
+  "defer": {
+    "prefix": "defer",
+    "body": [
+      "defer",
+      "    $0",
+      "end"
+    ],
+    "description": "Code run where the scope it is in is left (latest first)"
+  },
   "match": {
     "prefix": "match",
     "body": [

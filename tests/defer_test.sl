@@ -1,7 +1,6 @@
-import defer.sl
+import stdlib.sl
 
-# Deferred words run last-registered first, so deferring b then a prints
-# "hello world".
+# Defers run the latest first, so deferring b then a prints "hello world".
 
 word a
     "hello " write_buf
@@ -16,29 +15,16 @@ word g
 end
 
 word k
-    defer_frame
-    &b defer
-    &a defer
+    defer b end
+    defer a end
 
     g
-
-    run_defers
 end
 
-
-func main
-    &b defer
-    &a defer
-
-    k
-fend
-
-word main2
-    defer_frame
-    &b defer
-    &a defer
+word main
+    defer b end
+    defer a end
 
     k
-
-    run_defers
+    0
 end

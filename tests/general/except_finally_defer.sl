@@ -1,10 +1,9 @@
 import stdlib.sl
 import except.sl
-import defer.sl
 
-# A throw runs the deferred words of every defer.sl func it leaves, the
-# latest first, before the catch part; try ... finally runs its finally
-# part either way and throws a pending error again at its end.
+# A throw runs the defers of every scope it leaves, the latest first,
+# before the catch part; try ... finally runs its finally part either way
+# and throws a pending error again at its end.
 
 #close-a [*] -> [*]
 word close-a "close a" puts end
@@ -13,21 +12,21 @@ word close-b "close b" puts end
 #close-c [*] -> [*]
 word close-c "close c" puts end
 
-func leaf
-    &close-c defer
+word leaf
+    defer close-c end
     -5 throw
-fend
+end
 
-func middle
-    &close-a defer
-    &close-b defer
+word middle
+    defer close-a end
+    defer close-b end
     leaf
-fend
+end
 
-func quiet
-    &close-a defer
+word quiet
+    defer close-a end
     "quiet body" puts
-fend
+end
 
 #guarded [*] -> [*]
 word guarded

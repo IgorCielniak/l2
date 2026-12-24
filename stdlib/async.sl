@@ -19,7 +19,7 @@
 # the slots of finished tasks are reused.  `with` locals live on the task's
 # own return stack, so they are safe in code that yields.
 #
-# Task layout (112 bytes):
+# Task layout (120 bytes):
 #   [task +  0]  status       0=ready, 1=running, 2=done, 3=waiting
 #   [task +  8]  data_sp      saved data stack pointer (r12)
 #   [task + 16]  ret_sp       saved native stack pointer (0 until it first runs)
@@ -35,6 +35,8 @@
 #                             does not run; the scheduler's while it does
 #   [task + 96]  its data stack's lowest address and top (stack_bounds_set),
 #                while it does not run; the scheduler's while it does
+#   [task + 112] its chain of scopes with defers (except.sl's), while it
+#                does not run; the scheduler's while it does
 #
 # Scheduler layout (80 bytes):
 #   [sched +  0]  task_count    [sched +  8]  current_idx
@@ -179,7 +181,7 @@ end
 #task_new [* | fn_ptr] -> [* | task]
 # A ready task that will run the given word.
 word task_new
-    112 alloc ASYNC_BLOCK_SIZE alloc
+    120 alloc ASYNC_BLOCK_SIZE alloc
     with fn task base in
         base @ __async_guard
         base @ ASYNC_GUARD_SIZE + ASYNC_STACK_SIZE + __async_guard
@@ -210,7 +212,7 @@ end
 # Frees a task and its stacks.
 word task_free
     dup task_stack_base ASYNC_BLOCK_SIZE free
-    112 free
+    120 free
 end
 
 # ── Scheduler creation ───────────────────────────────────────
@@ -343,6 +345,10 @@ end
     mov rdi, [rax + 104]
     mov [rdx + 49416], rdi
     mov [rax + 104], rsi
+    mov rsi, [rdx + 24]         ; the chain of defers' scopes (except.sl)
+    mov rdi, [rax + 112]
+    mov [rdx + 24], rdi
+    mov [rax + 112], rsi
     mov rsi, [rax + 16]
     test rsi, rsi
     jz .first_run
@@ -380,6 +386,8 @@ end
     mov [rdx + 49408], rsi
     mov rsi, [rax + 104]
     mov [rdx + 49416], rsi
+    mov rsi, [rax + 112]
+    mov [rdx + 24], rsi
     mov r12, [rcx + 24]
     mov r13, [rcx + 48]
     mov rbp, [rcx + 72]
@@ -421,6 +429,10 @@ end
     mov rdi, [rax + 104]
     mov [rdx + 49416], rdi
     mov [rax + 104], rsi
+    mov rsi, [rdx + 24]         ; the chain of defers' scopes (except.sl)
+    mov rdi, [rax + 112]
+    mov [rdx + 24], rdi
+    mov [rax + 112], rsi
     cmp qword [rax], 1
     jne .keep_status            ; a waiting task stays waiting
     mov qword [rax], 0          ; ready

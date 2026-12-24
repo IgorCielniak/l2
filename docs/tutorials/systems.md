@@ -1179,37 +1179,28 @@ timer while the other tasks run.
 
 ## Cleanup with `defer`
 
-`defer.sl` runs words when a function ends, the most recently deferred first. A
-function that uses it is written `func NAME ... fend` instead of `word NAME ... end`.
-The deferred word takes nothing from the stack, so what it cleans up is kept in a
-global:
+`defer BODY end` runs its body where the scope it is in is left: the word's body,
+a `with` or `let` block, or one run of a loop's body. It runs at the scope's
+`end` and at every other way out of it (`ret`, `?ret`, `break`, `continue`), the
+most recent defer first, and on a throw that leaves the scope (below). The body
+sees the names of its place, takes nothing from the stack and leaves nothing; it
+has no `ret`, `break`, `continue` or `defer` of its own.
 
 ```l2
 import stdlib.sl
-import defer.sl
-import gvars.sl
 
-global log-fd
-
-#close-log [*] -> [*]
-word close-log
-    log-fd @ syscall.close drop
-    "log closed" puts
+#write-report [* | fd] -> [*]
+word write-report
+    let fd in
+        defer fd syscall.close drop "log closed" puts end   # runs last
+        defer "report done" puts end                         # runs first
+        fd "report\n" write_all drop
+        "report written" puts
+    end
 end
 
-#say-done [*] -> [*]
-word say-done "report done" puts end
-
-func write-report
-    "/dev/null" drop O_WRONLY 0 syscall.open log-fd swap !
-    &close-log defer                    # runs last
-    &say-done defer                     # runs first
-    log-fd @ "report\n" write_all drop
-    "report written" puts
-fend
-
 word main
-    write-report
+    "/dev/null" drop O_WRONLY 0 syscall.open write-report
     0
 end
 ```
@@ -1220,10 +1211,10 @@ report done
 log closed
 ```
 
-The deferred words run at `fend` and only there: a `ret` out of the middle of a
-`func` skips them, and leaves its frame of deferred words as the innermost one, so
-a later `fend` runs them by mistake. Leave a `func` only through its end; turn an
-early exit into an `if ... else ... end` around the rest of the body.
+A defer inside an `if` runs only when the `if` ran it. A scope whose defers may
+not all have run, or with a defer and a call that may throw, keeps a small frame
+of its own (as a `with` block does), so `r@` in such a loop body reads that frame,
+not the loop's counter: name the index (`for i in`) instead.
 
 ## Errors with `try ... catch`
 
@@ -1233,7 +1224,8 @@ throws it instead: `throw [* | err]` goes back to the innermost running `try`, f
 any depth, and its `catch` part runs with the error on top. The data stack, the
 return stack (`for` counters, `with` locals) and the native stack are put back as
 they were at the `try`, so the catch part starts with what the body started with,
-plus the error. The deferred words of every `func` left on the way run first.
+plus the error. The defers of the scopes left on the way run first, the latest
+first.
 
 An error is a cell: a small code (the stdlib's convention, `ENOENT neg`) or an error
 record with a message (`err_new`, `throw_msg`). `err_code` and `err_msg` read

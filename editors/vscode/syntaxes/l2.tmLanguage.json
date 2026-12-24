@@ -643,7 +643,7 @@
           }
         },
         {
-          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(end|with|let|in|match|when)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(end|with|let|defer|in|match|when)(?![^\\s()\\[\\]{};,#\\\"'`])",
           "captures": {
             "1": {
               "name": "keyword.control.l2"

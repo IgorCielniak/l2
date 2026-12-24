@@ -17,8 +17,8 @@
 #
 # `throw [* | err]` ends the innermost running try's body: the data stack,
 # the return stack (`for` counters, `with` locals, `>r` cells) and the
-# native stack are put back as they were at its `try`, the deferred words
-# of every defer.sl func left on the way run (the latest first), and its
+# native stack are put back as they were at its `try`, the defers of the
+# scopes left on the way run (the latest first, see below), and its
 # `catch` part runs with the error on top.  A body that ends normally skips
 # the catch part.  Both ways meet at `end`, so the catch part leaves the
 # stack as deep as the body does, counting the error it is given (the
@@ -40,8 +40,7 @@
 # in a try ... finally.
 #
 # Leave a try only by its end (or a throw): a `ret`, `exit` or `break`
-# out of a try's body leaves its handler in place, as a defer.sl func
-# left by `ret` keeps its frame.  At most 256 tries run at once.  async.sl
+# out of a try's body leaves its handler in place.  At most 256 tries run at once.  async.sl
 # tasks each have their own innermost try, and so does each OS thread.
 #
 # l2s's eval (eval.sl, l2 repl) runs tries as a program does.
@@ -56,10 +55,12 @@ import stdlib.sl
 import errno.sl
 import hma.sl
 
-# The innermost try's record (0: none) is core's persistent cell 16 (mem
-# 16 +), which async.sl keeps per task; defer.sl keeps its count of
-# running funcs in cell 24 and the word running the innermost one's
-# deferred words in cell 32.  The rest is in a block of its own
+# The innermost try's record (0: none) is the thread block's cell 16,
+# which async.sl keeps per task, as cell 24: the chain of the scopes with
+# defers left on a throw (the compilers link a scope with a defer and a call
+# that may throw: a frame of three cells, the scope before it, the code
+# running its defers and the mask of those that ran; the cell holds its
+# rbp).  The rest is in a block of its own
 # (__exc_mem):
 #   +0   the free records' list
 #   +8   the error being caught
@@ -68,7 +69,7 @@ import hma.sl
 #   +32  ... 256 of them (a cell each; 1 is none: 1 is never an address)
 #   +2080 the records, 112 bytes each:
 #         rbx, rbp, r12, r13, r14, r15, rsp, the address to go on at,
-#         the record around it, defer.sl's count, the pending depth, and
+#         the record around it, the chain of defers' scopes, the pending depth, and
 #         at +96 the data stack's bounds (core.sl's TLS_DSTACK: a throw
 #         from a generator's or a task's code to a try outside it is
 #         caught on the try's stack)
@@ -247,13 +248,51 @@ word __uncaught
 end
 noreturn
 
+#_dfr_link [* | code] -> [*]
+# A scope with defers (its frame rbp's, see above) put on the thread's
+# chain with the code that runs them on a throw ([* | frame] -> [*]).  (Returns twice for the
+# compilers' -O3: a word calling it keeps its frames in memory.)
+:asm _dfr_link {
+    mov rax, [r12]
+    add r12, 8
+    mov [rbp - 16], rax
+    lea rcx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rcx, [gs:8]
+.tls1:
+    mov rax, [rcx + 24]
+    mov [rbp - 8], rax
+    mov [rcx + 24], rbp
+}
+;
+returns-twice
+
+#_dfr_head! [* | scope] -> [*]
+# The thread's chain of defers' scopes set (a scope left: the one before
+# it).
+:asm _dfr_head! {
+    mov rax, [r12]
+    add r12, 8
+    lea rcx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rcx, [gs:8]
+.tls1:
+    mov [rcx + 24], rax
+}
+;
+
 #throw [* | err] -> [*]
 # Ends the innermost try's body with the error (see the top of the file).
 word throw
     tls 16 + @ dup 0 == if drop __uncaught end
     swap __exc_mem 8 + swap !
     dup 64 + @ tls 16 + swap !
-    while tls 24 + @ over 72 + @ > do tls 32 + @ call end
+    # (the defers of the scopes left, the innermost first)
+    while tls 24 + @ over 72 + @ != do
+        tls 24 + @ dup 8 - @ tls 24 + swap ! dup 16 - @ call
+    end
     dup 80 + @ __exc_mem 24 + swap !
     dup 96 + @ tls TLS_DSTACK + swap !
     dup 104 + @ tls TLS_DSTACK + 8 + swap !

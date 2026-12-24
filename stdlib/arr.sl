@@ -533,6 +533,7 @@ word __fw-opener-lex?
     dup "while" string-equal? if drop 1 exit end
     dup "with" string-equal? if drop 1 exit end
     dup "let" string-equal? if drop 1 exit end
+    dup "defer" string-equal? if drop 1 exit end
     dup "match" string-equal? if drop 1 exit end
     dup "foreach" string-equal? if drop 1 exit end
     dup "foreachwith" string-equal? if drop 1 exit end

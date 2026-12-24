@@ -620,3 +620,253 @@ test "let's errors"
     # (at the name)
     "word w 1 2 let a a in end end" "bad.sl:2:18" let-error
 end
+
+# ---- defer blocks -----------------------------------------------------------
+
+#defer-prog [*] -> [*, addr | len]
+# defer in each scope (a word's body, a let block, a for and a while loop's
+# body), left by its end, ret, ?ret, break and continue, and inside an if.
+word defer-prog
+    "import stdlib.sl
+word a
+    \"start\" puts
+    defer \"a-1\" puts end
+    defer \"a-2\" puts end
+    \"body\" puts
+end
+word b
+    defer \"b-end\" puts end
+    dup 0 < if drop \"neg\" puts ret end
+    \"pos\" puts drop
+end
+word c
+    3 for
+        defer \"iter-end\" puts end
+        r@ puti cr
+    end
+    5 0 with n i in
+        while i @ n @ < do
+            defer \"w\" puts end
+            i @ 2 == if i i @ 1 + ! continue end
+            i @ 3 == if break end
+            i @ puti cr
+            i i @ 1 + !
+        end
+    end
+end
+word d
+    defer \"d-outer\" puts end
+    7 let x in
+        defer \"d-let \" write_buf x puti cr end
+        x 7 == if ret end
+        \"unreached\" puts
+    end
+end
+word e
+    defer \"e-always\" puts end
+    dup if defer \"e-cond\" puts end end
+    drop \"e-body\" puts
+end
+word main a -1 b 1 b c d 1 e 0 e 0 end
+"
+end
+
+#defer-throw-prog [*] -> [*, addr | len]
+# A throw leaving scopes with defers: those that ran run, the latest first.
+word defer-throw-prog
+    "import stdlib.sl
+import except.sl
+word risky dup 3 == if \"boom\" throw_msg end end
+word inner
+    defer \"inner-a\" puts end
+    risky
+    defer \"inner-b\" puts end
+    \"inner-done\" puts
+end
+word outer
+    5 let k in
+        defer \"outer-let \" write_buf k puti cr end
+        5 for i in
+            defer \"iter \" write_buf i puti cr end
+            i inner drop
+        end
+    end
+end
+word main
+    try outer catch err_msg puts end
+    \"after\" puts
+    try 1 inner drop \"ok1\" puts finally \"fin\" puts end
+    0
+end
+"
+end
+
+test "defer: the latest first at each way out of its scope"
+    "defers" defer-prog "start
+body
+a-2
+a-1
+neg
+b-end
+pos
+b-end
+3
+iter-end
+2
+iter-end
+1
+iter-end
+0
+w
+1
+w
+w
+w
+d-let 7
+d-outer
+e-body
+e-cond
+e-always
+e-body
+e-always
+" "-O0" run-at
+    "defers" defer-prog "start
+body
+a-2
+a-1
+neg
+b-end
+pos
+b-end
+3
+iter-end
+2
+iter-end
+1
+iter-end
+0
+w
+1
+w
+w
+w
+d-let 7
+d-outer
+e-body
+e-cond
+e-always
+e-body
+e-always
+" "-O2" run-at
+    "defers" defer-prog "start
+body
+a-2
+a-1
+neg
+b-end
+pos
+b-end
+3
+iter-end
+2
+iter-end
+1
+iter-end
+0
+w
+1
+w
+w
+w
+d-let 7
+d-outer
+e-body
+e-cond
+e-always
+e-body
+e-always
+" "-O3" run-at
+end
+
+test "defer: a throw runs the defers of the scopes it leaves"
+    "dthrow" defer-throw-prog "inner-done
+inner-b
+inner-a
+iter 0
+inner-done
+inner-b
+inner-a
+iter 1
+inner-done
+inner-b
+inner-a
+iter 2
+inner-a
+iter 3
+outer-let 5
+boom
+after
+inner-done
+inner-b
+inner-a
+ok1
+fin
+" "-O0" run-at
+    "dthrow" defer-throw-prog "inner-done
+inner-b
+inner-a
+iter 0
+inner-done
+inner-b
+inner-a
+iter 1
+inner-done
+inner-b
+inner-a
+iter 2
+inner-a
+iter 3
+outer-let 5
+boom
+after
+inner-done
+inner-b
+inner-a
+ok1
+fin
+" "-O2" run-at
+    "dthrow" defer-throw-prog "inner-done
+inner-b
+inner-a
+iter 0
+inner-done
+inner-b
+inner-a
+iter 1
+inner-done
+inner-b
+inner-a
+iter 2
+inner-a
+iter 3
+outer-let 5
+boom
+after
+inner-done
+inner-b
+inner-a
+ok1
+fin
+" "-O3" run-at
+end
+
+test "defer's errors"
+    "word w defer ret end end" "error[parser-defer-invalid]: 'ret' in a defer's body" let-error
+    "word w 3 for defer break end end end" "error[parser-defer-invalid]: 'break' in a defer's body" let-error
+    "word w defer defer 1 drop end end end" "error[parser-defer-invalid]: 'defer' in a defer's body" let-error
+    "defer 1 drop end" "unknown word 'defer' outside a definition" let-error
+    "bad" "import stdlib.sl\nword w defer 1 drop" "-o bad" build
+    code 1 assert=
+    err "error[parser-defer-invalid]: 'defer' without 'end'" assert-contains
+    "word w 1 with defer in end end" "invalid variable name" let-error
+end

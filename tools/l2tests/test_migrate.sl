@@ -888,3 +888,23 @@ word main lt8 puti cr lt9 puti cr 0 end
         "ltdef.sl" read-scratch t tn assert-str=
     end
 end
+
+test "defer.sl's funcs become words with defer blocks"
+    "import stdlib.sl\nimport defer.sl\n\nword bye \"bye\" puts end\nfunc f\n    &bye defer\n    \"f\" puts\nfend\nword main f 0 end\n"
+    let t tn in
+        "df.sl" t tn write-scratch 2drop
+        scratch "--rule defer --write df.sl" gv-tool-in
+        code 0 assert=
+        "df.sl" read-scratch
+        "import stdlib.sl\n\nword bye \"bye\" puts end\nword f\n    defer bye end\n    \"f\" puts\nend\nword main f 0 end\n" assert-str=
+        "df.sl" gv-output "f\nbye\n" assert-str=
+    end
+    # (frames by hand: left, listed)
+    "import stdlib.sl\nimport defer.sl\nword g defer_frame &g defer run_defers end\n"
+    let t tn in
+        "df2.sl" t tn write-scratch 2drop
+        scratch "--rule defer --write df2.sl" gv-tool-in
+        out "frames by hand" assert-contains
+        "df2.sl" read-scratch t tn assert-str=
+    end
+end

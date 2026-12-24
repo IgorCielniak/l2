@@ -83,7 +83,7 @@
   ],
   "wordPattern": "[^\\s()\\[\\]{};,#\\\"'`]+",
   "indentationRules": {
-    "increaseIndentPattern": "(?:^(?:[^#\"]|\"(?:[^\"\\\\]|\\\\.)*\")*?(?<![^\\s()\\[\\]{};,\\\"'`])(?:word|if|for|while|begin|with|let|match|macro|struct|cstruct|cunion|foreach|foreachwith|foreach_gen|da_foreach|strlist_foreach|upto|range)(?![^\\s()\\[\\]{};,#\\\"'`])(?!(?:[^#\\\"]|\\\"(?:[^\\\"\\\\]|\\\\.)*\\\")*?(?<![^\\s()\\[\\]{};,\\\"'`])(?:(?:end|again)(?![^\\s()\\[\\]{};,#\\\"'`])|;)))|(?:^\\s*(?:(?:inline|preserve)\\s+)?:asm(?![^\\s()\\[\\]{};,#\\\"'`])[^#]*\\{\\s*(?:#.*)?$)",
+    "increaseIndentPattern": "(?:^(?:[^#\"]|\"(?:[^\"\\\\]|\\\\.)*\")*?(?<![^\\s()\\[\\]{};,\\\"'`])(?:word|if|for|while|begin|with|let|defer|match|macro|struct|cstruct|cunion|foreach|foreachwith|foreach_gen|da_foreach|strlist_foreach|upto|range)(?![^\\s()\\[\\]{};,#\\\"'`])(?!(?:[^#\\\"]|\\\"(?:[^\\\"\\\\]|\\\\.)*\\\")*?(?<![^\\s()\\[\\]{};,\\\"'`])(?:(?:end|again)(?![^\\s()\\[\\]{};,#\\\"'`])|;)))|(?:^\\s*(?:(?:inline|preserve)\\s+)?:asm(?![^\\s()\\[\\]{};,#\\\"'`])[^#]*\\{\\s*(?:#.*)?$)",
     "decreaseIndentPattern": "^\\s*(?:(?:end|again|else|elif|do)(?![^\\s()\\[\\]{};,#\\\"'`])|;|\\})"
   },
   "folding": {

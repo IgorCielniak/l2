@@ -41,8 +41,6 @@ global __lf_out         # the formatted text
 global __lf_loops       # 1 when `upto` and `range` open blocks (the text defines no word of the name)
 global __lf_try         # 1 when except.sl's `try` opens a block, `catch` and `finally` sit as else (the
                         # text names except.sl and defines no word try)
-global __lf_func        # 1 when defer.sl's `func NAME ... fend` is a definition (the text names
-                        # defer.sl and defines no macro func)
 global __lf_quot        # 1 when quot.sl's `q(` opens a block its `)` closes (the text defines no word q)
 global __lf_extra       # more words opening blocks: test.sl's, and those the text registers (a string list)
 global __lf_named       # 1 after a token whose next one is a name (word, block-opener): not tracked
@@ -274,24 +272,20 @@ end
 word __lf_opener?
     let a n in
         a n "word" streq a n "if" streq or a n "for" streq or a n "while" streq or
-        a n "begin" streq or a n "with" streq or a n "let" streq or a n "match" streq or
+        a n "begin" streq or a n "with" streq or a n "let" streq or a n "defer" streq or a n "match" streq or
         a n "struct" streq or a n "cstruct" streq or a n "cunion" streq or
         # (the stdlib's loops: arr.sl, gen.sl)
         a n "foreach" streq or a n "foreachwith" streq or a n "foreach_gen" streq or
         __lf_loops @ if a n "upto" streq or a n "range" streq or a n "da_foreach" streq or a n "strlist_foreach" streq or end
         __lf_try @ if a n "try" streq or end
-        __lf_func @ if a n "func" streq or end
         # (test.sl's blocks, a text's own block-opener words)
         dup not if drop __lf_extra @ a n strlist_has? end
     end
 end
 
 #__lf_end? [*, addr | len] -> [* | flag]
-# end, or defer.sl's fend (which ends its func with one).
-word __lf_end?
-    2dup "end" streq if 2drop 1 ret end
-    __lf_func @ if "fend" streq else 2drop 0 end
-end
+# end.
+word __lf_end? "end" streq end
 
 #__lf_end [*] -> [*]
 # An `end`: it closes the innermost block (an elif chain's one), a match's
@@ -367,7 +361,6 @@ word __lf_track
     let a n in
         __lf_named @ if 0 __lf_named! ret end
         a n "word" streq a n "block-opener" streq or if 1 __lf_named! end
-        __lf_func @ if a n "func" streq if 1 __lf_named! end end
         # (an elif: the first if after it in its block, the blocks of the
         # condition between them closed, continues its chain, opening no
         # block: the chain's end closes the first if's)
@@ -757,7 +750,6 @@ word l2fmt_format
         0 __lf_quote! 0 __lf_asm!
         __lf_loops a n "word upto" __lf_defines? a n "word range" __lf_defines? or not !
         __lf_try a n "word try" __lf_defines? not a n "except.sl" contains? and !
-        __lf_func a n "macro func" __lf_defines? not a n "defer.sl" contains? and !
         __lf_quot a n "word q" __lf_defines? not !
         0 __lf_named!
         a n __lf_extras

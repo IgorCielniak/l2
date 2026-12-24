@@ -3,7 +3,6 @@ import threads.sl
 import str.sl
 import arr.sl
 import except.sl
-import defer.sl
 import gen.sl
 import async.sl
 import regex.sl
@@ -47,10 +46,10 @@ word defer_hit defers 1 atomic_add drop end
 
 #deferred [* | cell] -> [*]
 # Adds 10 to the cell, and defers a count of the deferred words run.
-func deferred
-    &defer_hit defer
+word deferred
+    defer defer_hit end
     dup @ 10 + !
-fend
+end
 
 #task_add [* | cell] -> [*]
 # An async task: three steps, yielding between them.

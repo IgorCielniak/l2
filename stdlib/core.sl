@@ -63,7 +63,7 @@ inline :asm jmp {
 # stack's, and its native stack's top (threads.sl's threads' do).
 # The block's cells (asm finds the block as `tls` does: see rand):
 #   0 the async scheduler running   8 rand's state   16 the innermost try
-#   24 defer.sl's running funcs   32 the word running their deferred words
+#   24 the chain of scopes with defers (except.sl's throw runs them)   32 -
 #   40 getc's byte   48 catch_runtime_error's wait status   56 the generator
 #   running; the buffers from 64 (the TLS_ constants); at TLS_DSTACK the
 #   bounds of the data stack the code runs on (lowest address, top), 0 0
@@ -83,7 +83,6 @@ const TLS_F_TEXT 656
 const TLS_F_LIMBS 1056
 const TLS_F_M 1440
 const TLS_F_D 2472
-const TLS_DEFER 3520
 const TLS_REGEX 3584
 const TLS_PATH 4096
 const TLS_EXC 12288

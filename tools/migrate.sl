@@ -2347,6 +2347,59 @@ word qr-file
 end
 
 # ---------------------------------------------------------------------------
+#  The rule defer: defer.sl's funcs as the language's defers
+# ---------------------------------------------------------------------------
+#
+# defer.sl's `func NAME ... fend` was a word whose `&W defer`s ran W at
+# its end, the latest first: it is written `word NAME ... end`, each
+# `&W defer` as `defer W end`, and the file's `import defer.sl` goes.  A
+# file using defer_frame or run_defers (frames by hand), or defining func,
+# fend or defer, is left to be written by hand: its places are listed.
+
+#df-prepare [*] -> [*]
+word df-prepare end
+
+#df-file [*] -> [*]
+word df-file
+    0 0
+    with hand uses in
+        ntoks upto
+            let i in
+                i "defer_frame" tok= i "run_defers" tok= or if hand 1 ! i tok-off "defer.sl's frames by hand: write them as defer blocks" undecided end
+                i "func" tok= i "fend" tok= or i "defer" tok= or if uses 1 ! end
+                i 0 > if i 1 - "word" tok= i 1 - "macro" tok= or else 0 end
+                i "func" tok= i "fend" tok= or i "defer" tok= or and if hand 1 ! end
+            end
+        end
+        hand @ uses @ not or if ret end
+        ntoks upto
+            let i in
+                i "func" tok= if i tok-off 4 "word" "func -> word" edit end
+                i "fend" tok= if i tok-off 4 "end" "fend -> end" edit end
+                i "defer" tok= i 0 > and if
+                    i 1 - tok-text
+                    let a n in
+                        n 1 > if a c@ 38 == else 0 end i 1 - tok-code? and if
+                            i 1 - tok-off i tok-off i tok-len + i 1 - tok-off -
+                            "defer " a 1 + n 1 - str_cat " end" str_cat
+                            let ta tn in ta tn "&W defer -> defer W end" edit ta tn str_free end
+                        end
+                    end
+                end
+                i "import" tok= i 1 + ntoks < and if
+                    i 1 + tok-text "defer.sl" streq if
+                        # (the line: the import and its newline)
+                        i tok-off i 1 + tok-off i 1 + tok-len + i tok-off -
+                        2dup + cur-text drop + c@ 10 == if 1 + end
+                        "" "import defer.sl dropped" edit
+                    end
+                end
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
 #  The rules
 # ---------------------------------------------------------------------------
 
@@ -2373,6 +2426,8 @@ word rules
     &qr-prepare &qr-file add-rule
     "let" "with blocks whose names are only read (NAME @) written as let blocks (NAME)"
     &lt-prepare &lt-file add-rule
+    "defer" "defer.sl's func NAME ... fend written as a word, its &W defer as a defer block (defer W end)"
+    &df-prepare &df-file add-rule
 end
 
 # ---------------------------------------------------------------------------

@@ -971,6 +971,69 @@ end
 hello
 ```
 
+### `defer`
+
+```
+defer BODY end
+```
+
+runs BODY where the scope it is in is left: the definition's body, a `with` or
+`let` block, or one run of a loop's body (`for`, `while`, `begin`, and the
+stdlib's loops built on them: `upto`, `range`, `foreach`, ...), whichever is
+innermost. It runs at the scope's `end` and at every other way out of it (`ret`,
+`?ret`, `break`, `continue`), the latest defer first, and when a throw (except.sl)
+leaves the scope. Its tokens are compiled again at each of those places, with the
+names of the place it is written at. The body takes nothing and leaves nothing, and
+has no `ret`, `?ret`, `?fail`, `break`, `continue` or `defer`. A defer inside an
+`if` or a `match` of its scope runs only when that code ran it; one inside a `try`
+body belongs to the scope around the `try`.
+
+A scope whose defers may not all have run where it is left (one inside an `if`),
+or with a defer and a call that may throw (`throw`, a word calling one, a call
+through a pointer or quotation in a program that defines `throw`), keeps a frame of
+three cells on the return stack, as a `with` block does: the previous scope on the
+thread's chain, the code running its defers on a throw, and a mask of the defers
+that ran. Linking such a scope takes eight instructions and a call of ten at its
+start, one instruction per defer and four instructions and a call of seven at each way out;
+other scopes cost nothing beyond their defers' code. `r@` in a loop body with such a
+frame reads the frame, not the counter: name the index (`for i in`). An -O3 build
+compiles a word with a linked scope as -O2 does. Compile-time code has no defer.
+`l2 migrate --rule defer` writes the old defer.sl's `func NAME ... fend` and `&W defer`
+as words and defer blocks.
+
+```l2
+import stdlib.sl
+
+#show [* | n] -> [*]
+word show
+  defer "done" puts end
+  dup 0 < if drop "negative" puts ret end
+  3 for i in
+    defer i puti cr end
+    i 1 == if continue end
+    "-" puts
+  end
+  drop
+end
+
+word main
+  -1 show
+  5 show
+  0
+end
+```
+
+```output
+negative
+done
+-
+0
+1
+-
+2
+done
+```
+
 ## Quotations and macros
 
 A backtick quotation, `` `1 2 +` ``, is a compile-time value (Syntax) holding the
@@ -1474,9 +1537,9 @@ effect comment.
 | `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`); DEFLATE decoding (`inflate`, `zlib_decompress`, `gunzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
 | `term.sl`, `termios.sl` | ANSI terminal sequences, colours and styles (`term_sgr`, `SGR_RED`, ...), the terminal's size and whether to use colour (`term_size`, `term_color?`); raw terminal input and `isatty` |
 | `linedit.sl` | reading a line from a terminal, edited in place (`le_new`, `le_read`): the usual Emacs keys, a history kept in a file (`le_history_file`, `le_history_save`) and Tab completion from a word the program gives (`le_set_completer`); a plain read when not on a terminal |
-| `argparse.sl`, `test.sl`, `debug.sl`, `defer.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process); words run when a function ends |
+| `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
 | `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of with locals), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); see [tutorials/data_and_strings.md](tutorials/data_and_strings.md#code-as-a-value-quotations) |
-| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, defer.sl's deferred words run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
+| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |

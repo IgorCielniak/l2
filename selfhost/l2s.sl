@@ -55296,6 +55296,14 @@ word c-string
     end
 end
 
+#src-open [*, path | n] -> [* | fd]
+# A source file opened (a NUL is after its path): the text a library's host
+# gave under that name, else the file.
+word src-open
+    live-open @ if 2dup live-open @ call dup 0 >= if nip nip ret end drop end
+    drop 0 0 syscall.open
+end
+
 #open-at [*, prefix-addr | prefix-len] -> [*, path-addr, path-len | fd]
 # The prefix and the
 # token, opened (fd < 0 when it cannot be).
@@ -55305,7 +55313,7 @@ word open-at
         a @ n @ pool-append
         tok @ tok-len @ pool-append 0 pool-byte
         start @ pool-free @ start @ - 1 -
-        live-open @ if 2dup live-open @ call dup 0 < if drop over 0 0 syscall.open end else over 0 0 syscall.open end
+        2dup src-open
         # (for the build cache: a file read, or a place an import is not)
         bc-on @ if dup 0 < if 'a' else 'f' end 3 pick 3 pick bc-note end
     end
@@ -76225,8 +76233,13 @@ word uses-eval?
 end
 
 #eval-lib-file [*] -> [*, addr | n]
-# The library's file (--live: the one that takes definitions too).
-word eval-lib-file opt-live @ if "build/libl2s-live.a" else "build/libl2s.a" end end
+# The library's file (--live: the one that takes definitions too; for
+# l2build.sl's words: the shared one, which has the command line).
+word eval-lib-file
+    opt-live @ if "build/libl2s-live.a"
+    elif code on @ "\nextern l2s_build" has-text? if "build/libl2s.so"
+    else "build/libl2s.a" end
+end
 
 #tb-eval-lib [*] -> [*]
 # l2s's library for the link, quoted: L2S_LIB's path, else build/libl2s.a
@@ -82119,7 +82132,7 @@ word l2s-main
         input @ 0 != if
             input @ dup strlen
             with a n in
-                a @ 0 0 syscall.open
+                a @ n @ src-open
                 dup 0 < if
                     # (as l2c's: an error of no place)
                     drop ct-tb-n @

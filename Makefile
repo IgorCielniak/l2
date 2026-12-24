@@ -3,7 +3,8 @@
 #   make                       selfhost/l2s (from the seed when there is none), build/libl2.a,
 #                              build/libl2.so and the tools (build/l2fmt, build/lev, build/l2, ...)
 #   make libl2s-full           build/libl2s-full.a: l2s's static library with l2_cli, l2s's command
-#                              line (L2S_LIB=build/libl2s-full.a makes l2s link it for eval.sl)
+#                              line, and l2_build_*, builds in memory (L2S_LIB=build/libl2s-full.a makes l2s
+#                              link it for eval.sl and l2build.sl)
 #   make test                  the corpus through tools/l2test.sl with l2s
 #   make matrix                every suite (build/l2matrix, tools/matrix.sl; MATRIX_ARGS="-j 8",
 #                              "--only TEXT", "--list")
@@ -48,7 +49,7 @@ SHARE := $(PREFIX)/share/l2
 VERSION := $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)$(shell git status --porcelain --untracked-files=no 2>/dev/null | grep -q . && echo -dirty)
 
 # (what l2s's library is built from)
-L2S_SOURCES := selfhost/libl2s.sl selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl selfhost/l2s_elf.sl selfhost/l2s_meta.sl selfhost/l2s_kinds.sl selfhost/l2s_structs.sl selfhost/l2s_dwarf.sl selfhost/l2s_overflow.sl selfhost/l2s_header.sl selfhost/l2s_live.sl selfhost/libl2s_live.sl
+L2S_SOURCES := selfhost/libl2s.sl selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl selfhost/l2s_elf.sl selfhost/l2s_meta.sl selfhost/l2s_kinds.sl selfhost/l2s_structs.sl selfhost/l2s_dwarf.sl selfhost/l2s_overflow.sl selfhost/l2s_header.sl selfhost/l2s_live.sl selfhost/libl2s_live.sl selfhost/libl2s_build.sl
 
 all: $(BUILD)/libl2.a $(BUILD)/libl2.so \
      $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2docs $(BUILD)/lev $(BUILD)/l2db $(BUILD)/l2
@@ -182,8 +183,11 @@ install: $(L2S) $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so $(BUILD)/inst
 	# (l2s finds its stdlib by looking up from its executable: beside it, in SHARE)
 	install -m 755 $(L2S) $(DESTDIR)$(SHARE)/l2s
 	echo '$(VERSION)' > $(DESTDIR)$(SHARE)/COMMIT
-	# (what --live links: l2s looks for it in build/ beside its stdlib)
+	# (what --live, eval.sl and l2build.sl link: l2s looks for them in
+	# build/ beside its stdlib)
 	install -d $(DESTDIR)$(SHARE)/build
+	ln -sf ../../../lib/libl2.a $(DESTDIR)$(SHARE)/build/libl2s.a
+	ln -sf ../../../lib/libl2.so $(DESTDIR)$(SHARE)/build/libl2s.so
 	install -m 644 $(BUILD)/install/libl2s-live.a $(DESTDIR)$(SHARE)/build/libl2s-live.a
 	install -d $(DESTDIR)$(SHARE)/tools
 	install -m 755 $(BUILD)/l2fmt $(DESTDIR)$(SHARE)/tools/l2fmt

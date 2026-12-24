@@ -29,6 +29,7 @@ library, `libl2s`, is `libl2`, the eval library programs link ([As a library: ev
 | `l2s_header.sl` | `--emit-header`: a library's C functions with C types, and their header. |
 | `l2s_meta.sl` | Programs that watch their own compilation: the `program.*` events and the source their handlers add. |
 | `libl2s.sl` | `l2s.sl` as a library, with the C API of libl2 (`libs/l2.h`) and the words of `stdlib/eval.sl` ([As a library](#as-a-library-eval)). |
+| `libl2s_build.sl` | In `libl2s.so` and `libl2s-full.a`: l2s's command line and builds from texts in memory (`l2_cli`, `l2_build_*`), each in a child process. |
 | `l2s_min.sl` | A compiler for a small subset (about 500 lines), written in that subset: `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin and writes assembly on stdout. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
 | `tests/` | `features.sl` (each construct `l2s.sl` takes) and `out.sl`, which it imports. |
@@ -262,7 +263,8 @@ An L2 program imports `stdlib/eval.sl` (`eval`, `eval-file`, `eval-ok?`,
 `compile-word`, `jit-asm`) and l2s links `build/libl2s.a` into it. Eval'd code goes
 through the optimizer as a program does, and the library is built at `-O3` with
 `--library-dce`: its roots are its C and L2 entry points (`preserve`), so it has the
-words they reach and, without `l2_cli`, not l2s's command line.
+words they reach and, without `l2_cli` and `l2_build_*` (`libl2s_build.sl`), not l2s's
+command line.
 
 ## Tests
 

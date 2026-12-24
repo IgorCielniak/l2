@@ -72,6 +72,12 @@ test "make install and make uninstall"
 $P/bin/l2s v.sl --live --no-cache -o v >/dev/null && { ./v & } && p=$! && sleep 0.3
 sed -i 's/v 1 end/v 2 end/' v.sl && $P/bin/l2 live $p v.sl && wait $p" str_cat sh-ok
             out+err "live: replaced 'v'" assert-contains
+            # (the libraries eval.sl's and l2build.sl's words are in)
+            "work/ev.sl" "import stdlib.sl\nimport eval.sl\nword main \"6 7 *\" eval drop puti cr 0 end\n" write-scratch 2drop
+            "work/lb.sl" "import stdlib.sl\nimport l2build.sl\nword main l2_build_new let b in b \"m.sl\" \"import stdlib.sl\\nword main nope 0 end\" l2_build_source b \"--check\" l2_build_option b l2_build_run puti b l2_build_diags puti cr b l2_build_free end 0 end\n" write-scratch 2drop
+            "cd work && P='" p pn str_cat "'
+for f in ev lb; do $P/bin/l2s $f.sl --no-cache -o $f >/dev/null && ./$f; done" str_cat sh-ok
+            out "42\n11\n" assert-ends-with
             # (the installed explorer: the installed stdlib and texts)
             p pn "bin/l2" path_join cmd_new "docs" cmd_arg "str_cat" cmd_arg w wn cmd_cwd run
             code 0 assert= out "str_cat " assert-contains out p pn "share/l2/stdlib/str.sl:" path_join assert-contains

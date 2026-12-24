@@ -1940,9 +1940,12 @@ runs much faster; see [selfhost/README.md](selfhost/README.md).
 
 Those words call the library's L2 entry points directly, with the L2 calling
 convention; the C API's SysV entry points are only for C and Python hosts. The
-static library has all of `libs/l2.h` but `l2_cli`, which runs l2s's whole command
-line and would add about a fifth to each program with an eval; `build/libl2s.so` has
-it. For an L2 program that calls `l2_cli`, `make libl2s-full` (or
+static library has all of `libs/l2.h` but `l2_cli` and `l2_build_*`, which run l2s's
+whole command line and would add about a fifth to each program with an eval;
+`build/libl2s.so` has them. `l2_build_*` ([stdlib/l2build.sl](stdlib/l2build.sl) in L2)
+compile programs from texts in memory and give their diagnostics as structs; see
+[embedding L2](docs/tutorials/embedding.md#compiling-texts-with-the-diagnostics-as-structs).
+For an L2 program with a static library that has them, `make libl2s-full` (or
 `tools/build_libl2s.sh --full`) builds `build/libl2s-full.a`, and
 `L2S_LIB=build/libl2s-full.a` makes l2s link that one instead of `build/libl2s.a`.
 

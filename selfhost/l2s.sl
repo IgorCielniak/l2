@@ -70482,6 +70482,24 @@ struct OaLay
     field room int 15   # (oa-lay-pass's own)
 end
 
+# The NAME equ LABEL's: how many, and after it each one.
+struct OaAliases
+    field n int
+end
+struct OaAlias
+    field label int     # the label's symbol
+    field name int      # NAME's
+end
+
+# The phases' times (ns).
+struct OaTimes
+    field start int
+    field parsed int
+    field laid int
+    field made int
+    field written int
+end
+
 # A %define: its name and value in the text.
 struct OaDef
     field a ptr
@@ -70592,12 +70610,11 @@ inline :asm oa-taddr [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1c40] }
 inline :asm oa-tend [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1c48] } ;      # address, .bss's
 inline :asm oa-daddr [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1c50] } ;
 inline :asm oa-baddr [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1c58] } ;
-inline :asm oa-times [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1c60] } ;     # the phases' times (ns): start, parse,
-                                        # layout, encode, write (5 cells)
+inline :asm oa-times [*] -> [* | t:OaTimes:rax] { lea rax, [rel l2s_vars + 0x1c60] } ;     # the phases' times
 inline :asm opt-backend [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1c88] } ;  # --backend: 0 not given, 1 nasm,
                                         # 3 native
 inline :asm opt-verbose [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1c90] } ;  # -v, --verbose
-inline :asm oa-alias [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4830] } ;       # NAME equ LABEL's: a block, its count then (label, name) symbol pairs
+inline :asm oa-alias [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4830] } ;       # NAME equ LABEL's (OaAliases, 0: none)
 inline :asm oa-hasequ [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1c98] } ;    # a line looks like an equ
 
 #oa-sym@ [* | id] -> [* | e:OaSym]
@@ -70632,11 +70649,13 @@ word oa-buf
     end
 end
 
-#oa-unbuf [* | var] -> [*]
+#oa-unbuf [* | var:OaBuf] -> [*]
 # The buffer at var freed.
 word oa-unbuf
-    dup @ dup if hfree else drop end
-    dup 0 ! dup 8 + 0 ! 16 + 0 !
+    let v:OaBuf in
+        v.a@ if v.a@ hfree end
+        0 v.a! 0 v.n! 0 v.cap!
+    end
 end
 
 #oa-room [*, var:OaBuf | need] -> [*]
@@ -71372,9 +71391,14 @@ end
 .done:
 } ;
 
+# An entry of a table by key (1024 of them).
+struct OaKey
+    field key int       # (oa-key's; 0: free)
+    field val int
+end
+
 #oa-tab-get [*, key | table] -> [* | value]
-# The value of the key in a table of 1024 (key, value)
-# pairs (0: none).
+# The value of the key in a table of 1024 OaKey (0: none).
 :asm oa-tab-get [*, key:rax | table:rdi] -> [* | value:rax] {
     mov rcx, rax
     imul rcx, rcx, 0x5bd1e995
@@ -71401,14 +71425,14 @@ end
 
 #oa-tab-put [*, key, value | table] -> [*]
 word oa-tab-put
-    let k v t in
+    let k v t:OaKey in
         k 0x5bd1e995 * 20 shr 1023 band
         begin
-            dup 16 * t + @ 0 == if break end
+            t over OaKey.[] OaKey.key@ 0 == if break end
             1 + 1023 band
         again
-        16 * t +
-        dup k ! 8 + v !
+        t swap OaKey.[]
+        let e:OaKey in k e.key! v e.val! end
     end
 end
 wrapping
@@ -72121,7 +72145,7 @@ word oa-value
     end
 end
 
-#oa-op-clear [* | op] -> [*]
+#oa-op-clear [* | op:OaOpnd] -> [*]
 # An operand cleared.
 word oa-op-clear
     let op:OaOpnd in
@@ -72408,6 +72432,10 @@ word oa-label-here?
     end
 end
 
+#oa-alias-at [* | i:int] -> [* | a:OaAlias]
+# The i-th NAME equ LABEL.
+word oa-alias-at oa-alias @ OaAliases.size + as OaAlias swap OaAlias.[] end
+
 #oa-label [* | id:int] -> [*]
 # The label defined here, in the section read.
 word oa-label
@@ -72433,8 +72461,8 @@ word oa-label
         oa-alias @ if
             0
             let i in
-                while i oa-alias @ @ < do
-                    oa-alias @ i 16 * 8 + + dup @ id == if 8 + @ oa-label else drop end
+                while i oa-alias @ OaAliases.n@ < do
+                    i oa-alias-at dup OaAlias.label@ id == if OaAlias.name@ oa-label else drop end
                     i 1 + i!
                 end
             end
@@ -72451,17 +72479,20 @@ word oa-alias-add
         dup va - vn swap - vn! va!
         while vn 0 > if va vn + 1 - c@ dup 32 == swap 9 == or else 0 end do vn 1 - vn! end
         va vn oa-identlen dup 0 == swap vn != or if 0 ret end
-        oa-alias @ 0 == if oa-alias 64 16 * 8 + halloc ! oa-alias @ 0 ! end
+        oa-alias @ 0 == if
+            oa-alias 64 OaAlias.size * OaAliases.size + halloc !
+            oa-alias @ 0 OaAliases.n!
+        end
         # (room for 64 pairs more each time a block of 64 is full)
-        oa-alias @ @ dup 0 > swap 64 % 0 == and if
-            oa-alias oa-alias @ oa-alias @ @ 64 + 16 * 8 + hrealloc !
+        oa-alias @ OaAliases.n@ dup 0 > swap 64 % 0 == and if
+            oa-alias oa-alias @ oa-alias @ OaAliases.n@ 64 + OaAlias.size * OaAliases.size + hrealloc !
         end
-        oa-alias @ dup @ 16 * 8 + +
-        let r in
-            r 0 0 va vn 1 oa-sym-look !
-            r 8 + 0 0 na nn 1 oa-sym-look !
+        oa-alias @ OaAliases.n@ oa-alias-at
+        let r:OaAlias in
+            0 0 va vn 1 oa-sym-look r.label!
+            0 0 na nn 1 oa-sym-look r.name!
         end
-        oa-alias @ dup @ 1 + !
+        oa-alias @ dup OaAliases.n@ 1 + OaAliases.n!
         1
     end
 end
@@ -72489,21 +72520,21 @@ word oa-scalebits
     8 == if 3 else -1 end
 end
 
-#oa-sized? [* | op] -> [* | flag:flag]
+#oa-sized? [* | op:OaOpnd] -> [* | flag:flag]
 # Its size counts first (a register, or memory with a size).
 word oa-sized?
-    dup @ dup 'r' == swap 'h' == or if drop 1 ret end
-    dup @ 'm' == swap 8 + @ 0 != and
+    dup OaOpnd.kind@ dup 'r' == swap 'h' == or if drop 1 ret end
+    dup OaOpnd.kind@ 'm' == swap OaOpnd.size@ 0 != and
 end
 
-#oa-opsize [*, a | b] -> [* | size:int]
+#oa-opsize [*, a:OaOpnd | b:OaOpnd] -> [* | size:int]
 # The operation's size (l2c's asm_op_size; b may be 0).
 word oa-opsize
-    let a b in
-        a oa-sized? if a 8 + @ ret end
-        b if b oa-sized? if b 8 + @ ret end end
-        a 8 + @ if a 8 + @ ret end
-        b if b 8 + @ if b 8 + @ ret end end
+    let a:OaOpnd b:OaOpnd in
+        a oa-sized? if a.size@ ret end
+        b if b oa-sized? if b.size@ ret end end
+        a.size@ if a.size@ ret end
+        b if b.size@ if b.size@ ret end end
         "operation size not specified" oa-fail 8
     end
 end
@@ -72537,13 +72568,14 @@ word oa-immfield
     end
 end
 
-#oa-bytereg [*, op, rex | needvar] -> [*]
+#oa-bytereg [*, op:OaOpnd, rex:int | need:flag] -> [* | need:flag]
 # A byte register of the operation: spl to dil need a
 # REX prefix, ah to bh cannot have one.
 word oa-bytereg
-    let op rex need in
-        op @ 'r' == op 8 + @ 1 == and op 16 + @ 4 >= and op 16 + @ 7 <= and if need 1 ! end
-        op @ 'h' == rex need @ or and if "ah/bh/ch/dh with a REX prefix" oa-fail end
+    let op:OaOpnd rex need in
+        op.kind@ 'r' == op.size@ 1 == and op.reg@ 4 >= and op.reg@ 7 <= and if 1 need! end
+        op.kind@ 'h' == rex need or and if "ah/bh/ch/dh with a REX prefix" oa-fail end
+        need
     end
 end
 
@@ -72638,12 +72670,12 @@ word oa-emit
             end
             e-w @ if rex 8 bor rex! end
             rex 0 !=
-            with need in
-                e-b1 @ if e-b1 @ rex need oa-bytereg end
-                e-b2 @ if e-b2 @ rex need oa-bytereg end
+            let need in
+                e-b1 @ if e-b1 @ rex need oa-bytereg need! end
+                e-b2 @ if e-b2 @ rex need oa-bytereg need! end
                 e-pfx @ if e-pfx @ oa-b end
                 e-mand @ if e-mand @ oa-b end
-                need @ if rex 0x40 bor oa-b end
+                need if rex 0x40 bor oa-b end
                 e-opc @ e-opn @ oa-imm
                 m-mode @ 1 == if
                     reg 7 band 3 shl 5 bor oa-b
@@ -73028,32 +73060,32 @@ end
 # The instruction's prefixes.
 word oa-pfx-out oa-ipfxn @ if oa-ipfx @ oa-ipfxn @ oa-imm end end
 
-#oa-g? [* | op] -> [* | flag:flag]
+#oa-g? [* | op:OaOpnd] -> [* | flag:flag]
 # A general register (ah to bh too).
 word oa-g? @ dup 'r' == swap 'h' == or end
 
-#oa-rm? [* | op] -> [* | flag:flag]
+#oa-rm? [* | op:OaOpnd] -> [* | flag:flag]
 # A general register or memory.
-word oa-rm? dup oa-g? swap @ 'm' == or end
+word oa-rm? dup oa-g? swap OaOpnd.kind@ 'm' == or end
 
-#oa-sz [* | op] -> [* | size:int]
-word oa-sz 8 + @ end
+#oa-sz [* | op:OaOpnd] -> [* | size:int]
+word oa-sz OaOpnd.size@ end
 
-#oa-same? [*, a | b] -> [* | flag:flag]
+#oa-same? [*, a:OaOpnd | b:OaOpnd] -> [* | flag:flag]
 # The two sizes agree (an unsized memory operand takes the other's).
 word oa-same?
     oa-sz swap oa-sz
     let x y in x 0 == y 0 == or x y == or end
 end
 
-#oa-reg? [*, op | min] -> [* | flag:flag]
+#oa-reg? [*, op:OaOpnd | min] -> [* | flag:flag]
 # A general register (not ah to bh) of min bytes or more.
-word oa-reg? swap dup @ 'r' == swap oa-sz rot >= and end
+word oa-reg? swap dup OaOpnd.kind@ 'r' == swap oa-sz rot >= and end
 
-#oa-msz? [*, op | size:int] -> [* | flag:flag]
+#oa-msz? [*, op:OaOpnd | size:int] -> [* | flag:flag]
 # Memory of that size, or unsized.
 word oa-msz?
-    let op z in op @ 'm' == op oa-sz dup 0 == swap z == or and end
+    let op:OaOpnd z in op.kind@ 'm' == op oa-sz dup 0 == swap z == or and end
 end
 
 #oa-sse-size [*, class | param] -> [* | size:int]
@@ -73316,17 +73348,32 @@ word oa-table?
     oa-ikey @ "loop" oa-key == oa-ikey @ "jrcxz" oa-key == or oa-nops @ 1 != and
 end
 
+# An instruction as the table encodes it (x86_l2s_encode), and a field in it
+# to be filled.
+struct OaCode
+    field bytes u8 32
+    field len int
+    field nfix int
+    field fix 8 34      # (OaCodeFix)
+end
+struct OaCodeFix
+    field at int
+    field size int
+    field flags int     # a fixup's kind, 4 its fourth flag
+    field sym ptr       # the label (0: none)
+    field add int
+end
+
 #oa-table [*, a | n:int] -> [*]
 # The instruction (its line, prefixes and all) encoded from NASM's
 # instruction table (l2c's x86 encoder, translated: x86_l2s_encode), its
 # label fields fixups.
 word oa-table
     c-world
-    oa-xbuf @ 0 == if 320 halloc dup 0 == if "out of memory" l2s-die end oa-xbuf swap ! end
+    oa-xbuf @ 0 == if OaCode.size halloc dup 0 == if "out of memory" l2s-die end oa-xbuf swap ! end
     oa-xbuf @
-    let a n x in
-        # (x: the bytes, their count, the fields' count, the fields)
-        a n c-str-of oa-defrel @ x x 32 + x 48 + x 40 + x86_l2s_encode
+    let a n x:OaCode in
+        a n c-str-of oa-defrel @ x x.len.addr x.fix.addr x.nfix.addr x86_l2s_encode
         dup if
             dup c@ 0 == if drop oa-no ret end
             ct-tb-n @
@@ -73339,23 +73386,23 @@ word oa-table
         end
         drop
         oa-tb 64 oa-room
-        x 32 + @ 0
+        x.len@ 0
         let len i in
             0
-            while dup x 40 + @ < do
-                dup 40 * x 48 + +
-                let k f in
-                    while i f @ < do x i + c@ oa-b i 1 + i! end
-                    f 24 + @ dup if dup c-strlen oa-qsym else drop -1 end
-                    f 32 + @
-                    f 16 + @ 3 band
-                    f 8 + @
-                    len f @ -
-                    f 16 + @ 4 band 0 != oa-ifix
-                    f 8 + @ 0
+            while dup x.nfix@ < do
+                x.fix.addr as OaCodeFix over OaCodeFix.[]
+                let k f:OaCodeFix in
+                    while i f.at@ < do x i + c@ oa-b i 1 + i! end
+                    f.sym@ dup if dup c-strlen oa-qsym else drop -1 end
+                    f.add@
+                    f.flags@ 3 band
+                    f.size@
+                    len f.at@ -
+                    f.flags@ 4 band 0 != oa-ifix
+                    f.size@ 0
                     while 2dup > do 0 oa-b 1 + end
                     2drop
-                    i f 8 + @ + i!
+                    i f.size@ + i!
                     k 1 +
                 end
             end
@@ -73881,7 +73928,7 @@ word oa-scope! oa-scope swap ! end
 
 global oa-here-n     # the labels made for $ so far (the last one's number)
 global oa-dfirst     # 256 bytes: the first bytes of the %defines' names (1 each)
-global oa-hbuf       # a buffer (address, length, room): a line, its $ replaced
+global oa-hbuf       # (OaBuf) a line, its $ replaced
 
 #oa-dollar [*, a, n:int, na | nn] -> [* | kind]
 # 1: the text has $ (its line's position) outside quotes, 2: $$ (its
@@ -73928,14 +73975,14 @@ word oa-dollar
     end
 end
 
-#oa-put-udec [*, var | n:int] -> [*]
+#oa-put-udec [*, var:OaBuf | n:int] -> [*]
 # The number in decimal appended to the buffer at var.
 word oa-put-udec
-    let v x in
+    let v:OaBuf x in
         x 10 >= if v x 10 / oa-put-udec end
         v 1 oa-room
-        v @ v 8 + @ + x 10 % '0' + c!
-        v 8 + dup @ 1 + !
+        v.a@ v.n@ + x 10 % '0' + c!
+        v.n@ 1 + v.n!
     end
 end
 
@@ -73945,21 +73992,21 @@ end
 word oa-here-line
     let a n in
         oa-hbuf @ 0 == if
-            24 halloc dup 0 == if "out of memory" l2s-die end
-            dup 24 0 memset_bytes oa-hbuf!
+            OaBuf.size halloc dup 0 == if "out of memory" l2s-die end
+            dup OaBuf.size 0 memset_bytes oa-hbuf!
         end
         oa-here-n dup @ 1 + !
-        oa-hbuf @ 8 + 0 !
+        oa-hbuf @ 0 OaBuf.n!
         oa-hbuf @ "..@$" oa-put
         oa-hbuf @ oa-here-n @ oa-put-udec
-        0 0 oa-hbuf @ @ oa-hbuf @ 8 + @ 1 oa-sym-look
+        0 0 oa-hbuf @ OaBuf.a@ oa-hbuf @ OaBuf.n@ 1 oa-sym-look
         dup oa-label
-        oa-hbuf @ 8 + 0 !
+        oa-hbuf @ 0 OaBuf.n!
         oa-name
         let na nn in
             a n na nn oa-dollar drop
         end
-        oa-hbuf @ @ oa-hbuf @ 8 + @
+        oa-hbuf @ OaBuf.a@ oa-hbuf @ OaBuf.n@
     end
 end
 
@@ -75614,7 +75661,7 @@ word oa-reset
     dup 32768 0 memset_bytes oa-hash swap !
     oa-hmask 4095 !
     oa-why 0 ! oa-sect 1 ! oa-scope -1 ! oa-seq 0 ! oa-defrel 0 ! oa-nequ 0 ! oa-hasequ 0 !
-    oa-alias @ if oa-alias @ 0 ! end
+    oa-alias @ if oa-alias @ 0 OaAliases.n! end
     oa-dfirst @ if oa-dfirst @ 256 0 memset_bytes end
     oa-bssn 0 ! oa-bssal 16 ! oa-tal 16 ! oa-dal 16 ! oa-taddr 0 ! oa-tend 0 ! oa-daddr 0 ! oa-baddr 0 !
 end
@@ -75692,10 +75739,10 @@ word oa-assemble
     let a n ob in
         oa-reset
         oa-obj ob !
-        oa-times oa-now !
+        oa-times oa-now OaTimes.start!
         "parse and encode" tr-in a n oa-parse tr-out
         oa-why @ if 0 ret end
-        oa-times 8 + oa-now !
+        oa-times oa-now OaTimes.parsed!
         # (.text after the headers, at a 64-byte boundary, as l2c's: the
         # code on the cache lines as ld's page-aligned .text has it)
         ob if 0 else 0x400100 end oa-taddr swap !
@@ -75718,7 +75765,7 @@ word oa-assemble
             end
             oa-daddr @ oa-db OaBuf.n@ + oa-bssal @ 16 max 1 - + oa-bssal @ 16 max neg band oa-baddr swap !
         end
-        oa-times 16 + oa-now !
+        oa-times oa-now OaTimes.laid!
         1
     end
 end
@@ -75784,12 +75831,12 @@ word oa-build-exe
         a n 0 oa-assemble not if 0 ret end
         "fixups and ELF" tr-in strip oa-write-exe tr-out
         oa-why @ if 0 ret end
-        oa-times 24 + oa-now !
+        oa-times oa-now OaTimes.made!
         "write" tr-in
         path oa-mkdirs
         oa-img OaBuf.a@ oa-img OaBuf.n@ path 493 oa-write-file
         tr-out
-        oa-times 32 + oa-now !
+        oa-times oa-now OaTimes.written!
         oa-why @ not
     end
 end
@@ -75810,9 +75857,9 @@ word oa-build-obj
         oa-check-globals
         oa-why @ if 0 ret end
         oa-write-obj
-        oa-times 24 + oa-now !
+        oa-times oa-now OaTimes.made!
         oa-img OaBuf.a@ oa-img OaBuf.n@ path 420 oa-write-file
-        oa-times 32 + oa-now !
+        oa-times oa-now OaTimes.written!
         oa-why @ not
     end
 end
@@ -75902,11 +75949,11 @@ word oa-times-line
     opt-verbose @ 1 < if ret end
     ct-tb-n @
     let s in
-        "[v1] backend native: parse and encode " tb-append oa-times 8 + @ oa-times @ - oa-tb-ms
-        ", layout " tb-append oa-times 16 + @ oa-times 8 + @ - oa-tb-ms
+        "[v1] backend native: parse and encode " tb-append oa-times OaTimes.parsed@ oa-times OaTimes.start@ - oa-tb-ms
+        ", layout " tb-append oa-times OaTimes.laid@ oa-times OaTimes.parsed@ - oa-tb-ms
         " (" tb-append oa-npass @ tb-dec " passes)" tb-append
-        ", fixups and ELF " tb-append oa-times 24 + @ oa-times 16 + @ - oa-tb-ms
-        ", write " tb-append oa-times 32 + @ oa-times 24 + @ - oa-tb-ms
+        ", fixups and ELF " tb-append oa-times OaTimes.made@ oa-times OaTimes.laid@ - oa-tb-ms
+        ", write " tb-append oa-times OaTimes.written@ oa-times OaTimes.made@ - oa-tb-ms
         '\n' tb-byte
         2 ct-tb s + ct-tb-n @ s - write-all
         ct-tb-n s !
@@ -79511,7 +79558,7 @@ word tb-cache-key
     # (--hot-words: the words its file lists, read before the compile)
     "\nhot=" tb-append
     hot-n @ for
-        hot-ws @ hot-n @ r@ - 16 * + dup @ swap 8 + @ tb-append ',' tb-byte
+        hot-ws @ as Text hot-n @ r@ - Text.[] text-of tb-append ',' tb-byte
     end
     1 0
     let i skip in

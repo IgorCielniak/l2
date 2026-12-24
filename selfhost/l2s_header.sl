@@ -186,9 +186,9 @@ word hd-cell
     let s i in
         s 0 == if 0 0 0 ret end
         s i kf-cell
-        let c in
+        let c:SigCell in
             c kf-name
-            c @ 0 == if c 8 + @ dup 0 >= if s swap kf-cell @ else drop 0 end else c @ end
+            c.kind@ 0 == if c.like@ dup 0 >= if s swap kf-cell SigCell.kind@ else drop 0 end else c.kind@ end
         end
     end
 end
@@ -261,7 +261,7 @@ word hd-pars
     end
 end
 
-#hd-need [*, kind:int | entry] -> [*]
+#hd-need [*, kind:int | entry:Entry] -> [*]
 # The header declares the kind, and those it is made of.
 word hd-need
     let k e in
@@ -292,13 +292,13 @@ end
 
 #hd-sr-kind [* | struct] -> [* | kind:int]
 # The kind of the struct's name (-1: none).
-word hd-sr-kind sr-ent dup @ swap 8 + @ kd-find end
+word hd-sr-kind sr-ent dup StructRec.name@ swap StructRec.name_len@ kd-find end
 
 #hd-struct [* | kind:int] -> [* | struct:StructRec]
 # The record of the struct the kind points to (0: it is a variant, whose
 # fields C does not see, or one of a C header).
 word hd-struct
-    kd-ent 48 + @ dup if 1 - sr-ent dup hd-c-struct? over hd-opaque? or if drop 0 end end
+    kd-ent Kind.struct@ dup if 1 - sr-ent dup hd-c-struct? over hd-opaque? or if drop 0 end end
 end
 
 #hd-opaque? [* | struct:StructRec] -> [* | flag:flag]
@@ -314,7 +314,7 @@ word hd-inner FieldRec.struct@ dup if dup 1 - sr-ent hd-opaque? if drop 0 end en
 # The struct is a C header's: the program that includes it has it from there.
 word hd-c-struct?
     StructRec.file@ dup if
-        @ dup strlen
+        File.path@ dup strlen
         let a n in n 2 > if a n + 2 - 2 ".h" s= else 0 end end
     end
 end
@@ -324,7 +324,7 @@ end
 word hd-from-c?
     let k in
         k kd-form 7 == if k kd-parts 1 == ret end
-        k kd-form 5 == if k kd-ent 48 + @ dup if 1 - sr-ent hd-c-struct? end ret end
+        k kd-form 5 == if k kd-ent Kind.struct@ dup if 1 - sr-ent hd-c-struct? end ret end
         0
     end
 end
@@ -526,13 +526,13 @@ end
 #hd-dec [* | n:int] -> [*]
 word hd-dec dup 0 < if "-" type neg end put-dec end
 
-#hd-member [*, entry | kind:int] -> [*, addr:ptr | n:int]
+#hd-member [*, entry:Entry | kind:int] -> [*, addr:ptr | n:int]
 # The rest of the const's name after the kind's and a `.` (0 0: the const
 # is none of its).
 word hd-member
-    let e k in
-        e 32 + @ 1 != e 80 + @ 0 == or if 0 0 ret end
-        e @ e 8 + @ k kd-name
+    let e:Entry k in
+        e.kind@ 1 != e.seen@ 0 == or if 0 0 ret end
+        e.name@ e.name_len@ k kd-name
         let a n ka kn in
             n kn 1 + > if a kn ka kn s= a kn + c@ '.' == and else 0 end if
                 a kn + 1 + n kn - 1 -
@@ -608,14 +608,14 @@ end
 word hd-error
     let e ca cn ma mn in
         e lw-rec
-        let r in
-            "error" ca cn ma mn r 8 + @ file-abs-path str-text r 32 + @ r lw-col 4 dg-render
+        let r:Def in
+            "error" ca cn ma mn r.file@ file-abs-path str-text r.line@ r lw-col 4 dg-render
         end
         dg-errs dg-errs @ 1 + !
     end
 end
 
-#hd-skip [*, entry, why:ptr | why_n:int] -> [*]
+#hd-skip [*, entry:Entry, why:ptr | why_n:int] -> [*]
 # The word is left out of the header, which says why.
 word hd-skip
     hd-skips hd-sn hd-sc 24 sr-room
@@ -632,7 +632,7 @@ word hd-own?
         e 32 + @ dup 0 == swap 2 == or not if 0 ret end
         e 80 + @ 0 == e 96 + @ 0 != or e 112 + @ 69 band 0 != or if 0 ret end
         e extern? if 0 ret end
-        e lw-rec 8 + @ own-file? not if 0 ret end
+        e lw-rec Def.file@ own-file? not if 0 ret end
         e @ e 8 + @ ":" has-text? not e hd-written? and
     end
 end
@@ -642,7 +642,7 @@ end
 # text that defines it for the source (a global's, an enum's words).
 word hd-written?
     let e in
-        e lw-rec dup 8 + @ swap 56 + @
+        e lw-rec dup Def.file@ swap Def.shown@
         let f p in
             p 0 == if 0 ret end
             p addr-file f != if 0 ret end
@@ -725,7 +725,7 @@ word hd-c-name?
         a n hd-c-names hd-listed? a n hd-libc-names hd-listed? or a n hd-asm-name? or if 1 ret end
         nwords @ for i in
             i 128 * dict +
-            let e in e 32 + @ 7 == if e @ e 8 + @ a n s= if 1 ret end end end
+            let e:Entry in e.kind@ 7 == if e.name@ e.name_len@ a n s= if 1 ret end end end
         end
         0
     end
@@ -801,9 +801,9 @@ word hd-plan
     hd-done hd-kn @ 8 * halloc ! hd-done @ hd-kn @ 8 * 0 fill-bytes
     nwords @ for i in
         i 128 * dict +
-        let e in
+        let e:Entry in
             e hd-own? if
-                e @ e 8 + @ "main" s= if
+                e.name@ e.name_len@ "main" s= if
                     e "a program's start" hd-skip
                 else
                     e hd-cells
@@ -817,7 +817,7 @@ word hd-plan
                             hd-n hd-n @ 1 + !
                             s if nin nout + for j in s j hd-cell nip nip kc-id e hd-need end end
                             # (its code, also when nothing calls it or all calls copy it)
-                            e 112 + dup @ 512 bor !
+                            e.flags@ 512 bor e.flags!
                         end
                     end
                 end

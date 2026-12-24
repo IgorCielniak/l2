@@ -1617,15 +1617,13 @@ end
 
 #ir_calloc [*, n | size] -> [* | r]
 word ir_calloc
-    0 0
-    with n size bytes p in
+    0
+    with n size bytes in
         bytes n @ size @ * !
         bytes @ 0 == if
             bytes 1 !
         end
-        p bytes @ c-xmalloc !
-        p @ 0 bytes @ c-memset drop
-        p @ ret
+        bytes @ c-zalloc ret
     end
 end
 

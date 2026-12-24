@@ -157,13 +157,15 @@ end
 # ---- The C library ---------------------------------------------------------
 
 # The C world's heap: a block of up to 1008 bytes is taken from a free list
-# of its size class (16-byte steps, its head included) or carved from a
-# chunk of 1 MiB, and freed onto its list; a larger one, up to 1 GiB, is
-# a power of two of bytes (class 100 + its log) from the stdlib's halloc,
-# freed onto its class's list too (halloc looks its free list through for
-# each block: the form's many blocks made and freed would make it slow);
-# a larger one still is halloc's.  The cell before a block holds its class
-# (0: halloc's, its size in the cell before).
+# of its size class (16-byte steps, its head included), a larger one, up
+# to 1 GiB, is a power of two of bytes (class 100 + its log) from its
+# class's list; a block freed goes on its class's list.  A block no list
+# has is carved from a chunk of 4 MiB mapped for the heap (one over 1 MiB
+# mapped on its own), memory not used before: all 0, which c-zalloc does
+# not clear again.  (Not the stdlib's halloc: it looks its free list
+# through for each block.)  A larger block still is halloc's.  The cell
+# before a block holds its class (0: halloc's, its size in the cell
+# before).
 
 #ca-log2up [* | n] -> [* | k]
 # The least k with 2^k >= n (n > 1).
@@ -175,9 +177,22 @@ inline :asm ca-log2up {
     mov [r12], rax
 } ;
 
-#ca-alloc [* | n] -> [* | p]
-# n bytes, 16-byte aligned.
-word ca-alloc
+#ca-carve [* | n] -> [* | p]
+# n bytes (a multiple of 16) of the current chunk, a new chunk of 4 MiB
+# mapped when it has not the room.
+word ca-carve
+    ca-cur @ over + ca-end @ > if
+        4194304 try_alloc
+        dup 4194304 + ca-end swap !
+        ca-cur swap !
+    end
+    ca-cur @ dup rot + ca-cur swap !
+end
+
+#ca-get [* | n] -> [*, p | fresh]
+# n bytes, 16-byte aligned, and whether they are memory not used before
+# (all 0).
+word ca-get
     ca-bins @ 0 == if 136 8 * halloc dup 136 8 * 0 fill-bytes ca-bins swap ! end
     dup 1008 > over 1073741824 <= and if
         ca-log2up 100 +
@@ -185,13 +200,18 @@ word ca-alloc
             ca-bins @ c @ 8 * + @
             dup if
                 dup @ ca-bins @ c @ 8 * + swap !
-                ret
+                0 ret
             end
             drop
-            1 c @ 100 - shl 16 + halloc
-            dup 0 == if ret end
+            1 c @ 100 - shl 16 +
+            dup 1048592 > if
+                try_alloc
+                dup 0 < if drop 0 0 ret end
+            else
+                ca-carve
+            end
             dup 8 + c @ !
-            16 +
+            16 + 1
         end
         ret
     end
@@ -201,26 +221,24 @@ word ca-alloc
             ca-bins @ c @ 8 * + @
             dup if
                 dup @ ca-bins @ c @ 8 * + swap !
-                ret
+                0 ret
             end
             drop
-            ca-cur @ c @ 16 * + ca-end @ > if
-                1048592 halloc
-                dup 1048592 + ca-end swap !
-                15 + -16 band ca-cur swap !
-            end
-            ca-cur @
+            c @ 16 * ca-carve
             dup 8 + c @ !
-            dup c @ 16 * + ca-cur swap !
-            16 +
+            16 + 1
         end
         ret
     end
     dup 16 + halloc
     dup rot !
     dup 8 + 0 !
-    16 +
+    16 + 0
 end
+
+#ca-alloc [* | n] -> [* | p]
+# n bytes, 16-byte aligned.
+word ca-alloc ca-get drop end
 
 #ca-free [* | p] -> [*]
 word ca-free
@@ -776,7 +794,7 @@ word c-str-of-cstr dup c-strlen c-str-of end
 
 #c-zalloc [* | size] -> [* | p]
 # Zeroed memory.
-word c-zalloc dup ca-alloc dup rot 0 fill-bytes end
+word c-zalloc dup ca-get if nip else dup rot 0 fill-bytes end end
 
 #ssa-name [* | entry] -> [* | s]
 # Its name as a C string.

@@ -1802,12 +1802,12 @@ word cov-mark-tok
         cur-def @ cv-def @ == f cv-file @ == and ln cv-line @ == and not if
             cv-def cur-def @ ! cv-file f ! cv-line ln !
             cv-tab @ 0 == if "cv-tab" grow-table cv-tab swap ! end
-            cv-tab @ cv-n @ 32 * +
-            let t in
-                t f file-abs-path norm-path !
-                t 8 + ln !
-                t 16 + cur-def @ !
-                t 24 + cv-key !
+            cv-tab @ cv-n @ CoverPoint.[]
+            let t:CoverPoint in
+                f file-abs-path norm-path t.file!
+                ln t.line!
+                cur-def @ t.entry!
+                cv-key t.key!
             end
             # (its byte's place given once the words main reaches are known)
             "    mov byte [rel __l2_cov + __l2_cv" type cv-n @ put-dec "], 1" say
@@ -1843,7 +1843,7 @@ word annotate-here
     ct-target @ cur-def @ 0 == or defining @ or if ret end
     tok @ addr-file
     dup 0 == dfr-rep @ and if drop annotate-origin ret end
-    let f in
+    let f:File in
         f 0 == if
             # (--debug: a macro's expansion, the lines of its body)
             opt-debug @ lg-mute @ not and if dw-token end
@@ -1858,7 +1858,7 @@ word annotate-here
             # (a token of the source a macro was given: read again from the
             # expansion, whose lines tok-line has)
             f dw-path
-            cur @ f 40 + @ >= cur @ f 32 + @ <= and if tok-line @ else f tok @ file-line-of end
+            cur @ f.start@ >= cur @ f.end@ <= and if tok-line @ else f tok @ file-line-of end
             dw-line
             0 dw-now!
         end
@@ -1869,9 +1869,9 @@ word annotate-here
         an-file f ! an-line tok-line @ !
         # (the line: from the token back and on to its ends)
         tok @ tok @
-        while dup f 40 + @ > if dup 1 - c@ '\n' != else 0 end do 1 - end
+        while dup f.start@ > if dup 1 - c@ '\n' != else 0 end do 1 - end
         swap
-        while dup f 32 + @ < if dup c@ '\n' != else 0 end do 1 + end
+        while dup f.end@ < if dup c@ '\n' != else 0 end do 1 + end
         over -
         let la ln in
             while ln 0 > if la c@ dup 32 == swap 9 == or else 0 end do la 1 + la! ln 1 - ln! end
@@ -2962,7 +2962,7 @@ inline word entry-no dict - Entry.size / end
 
 #lw-rec [* | entry:Entry] -> [* | rec:Def]
 # Its record in the table of definitions.
-word lw-rec dict - 128 / 64 * lw-tab + end
+word lw-rec entry-no Def.size * lw-tab + end
 
 #lg-at [*, kind, a, n:int, line:int | column:int] -> [*]
 # An op logged.
@@ -2974,10 +2974,10 @@ word lg-at
             # ct-definition-body read it)
             pv-side-set
             lg-buf lg-n @ +
-            let r in
-                r k ! r 8 + a ! r 16 + n ! r 24 + l ! r 32 + c ! r 40 + file @ !
+            let r:LogOp in
+                k r.kind! a r.a! n r.n! l r.line! c r.col! file @ r.file!
             end
-            lg-n lg-n @ 48 + !
+            lg-n lg-n @ LogOp.size + !
             k 6 == n 0 == and if a lg-unpend end
         end
         pv-pend 0 !
@@ -2998,7 +2998,7 @@ word lg-op
     # (a macro's text: where the token's text was copied from, a macro
     # argument's place, in the reader's file)
     lg-on @ if
-        file @ if tok @ file @ 40 + @ >= tok @ file @ 32 + @ < and else 1 end not if
+        file @ if tok @ file @ File.start@ >= tok @ file @ File.end@ < and else 1 end not if
             tok @ addr-place
             let pf pa in
                 pf file @ == if pf pa file-line-of pa col-of lg-at ret end
@@ -3042,12 +3042,12 @@ word lg-unpend
                 i 8 * lg-pend + @
                 let from in
                     lg-start @
-                    let p in
+                    let p:LogOp in
                         while p lg-buf lg-n @ + < do
-                            p @ dup 4 == swap 5 == or p 16 + @ 0 == and p 8 + @ from == and if
-                                p 8 + to !
+                            p.kind@ dup 4 == swap 5 == or p.n@ 0 == and p.a@ from == and if
+                                to p.a!
                             end
-                            p 48 + p!
+                            p LogOp.size + p!
                         end
                     end
                 end
@@ -3112,22 +3112,22 @@ word lg-map-try
     end
 end
 
-#lg-guard [* | match] -> [*]
+#lg-guard [* | match:MatchCells] -> [*]
 # A guard read, its ops logged apart (below lg-guards in the log)
 # and kept with the match.
 word lg-guard
     lg-n @ lg-start @ lg-npend @ lg-lim @
-    let m sn ss sp sl in
-        lg-n lg-gn @ ! lg-start lg-buf lg-n @ + ! lg-npend 0 ! lg-lim lg-guards 48 - !
+    let m:MatchCells sn ss sp sl in
+        lg-n lg-gn @ ! lg-start lg-buf lg-n @ + ! lg-npend 0 ! lg-lim lg-guards LogOp.size - !
         lg-n @
         let gs in
             -1 2 0 block-body 6 expect
             lg-mtn @ 24 * lg-mt +
-            let g in
-                g 0 ! g 8 + gs ! g 16 + lg-n @ !
+            let g:MatchGuard in
+                0 g.next! gs g.ops! lg-n @ g.ops_end!
                 lg-mtn lg-mtn @ 3 + !
-                m 8 + @ 0 == if m 8 + g ! else m 16 + @ g ! end
-                m 16 + g !
+                m.first@ 0 == if g m.first! else g m.last@ MatchGuard.next! end
+                g m.last!
             end
             lg-gn lg-n @ !
         end
@@ -3188,7 +3188,7 @@ word own-file?
     let f in
         f 0 == if 0 ret end
         f @ c@ '<' == if 0 ret end
-        f files - 64 / own-c +
+        f files - File.size / own-c +
         let oc in
             oc c@ if oc c@ 2 == ret end
             f file-abs-path str-text "/stdlib/" has-text? if 1 else 2 end
@@ -3205,7 +3205,7 @@ end
 word last-def-elsewhere?
     bd-read-e @ if tok @ bd-read-a @ >= tok @ bd-read-e @ <= and if 0 ret end end
     last-def @ dup 0 == if ret end
-    lw-rec 8 + @ file @ !=
+    lw-rec Def.file@ file @ !=
 end
 
 #lw-note [* | entry] -> [*]
@@ -3213,32 +3213,32 @@ end
 # name (the token) and its file.
 word lw-note
     lw-rec
-    let r in
-        r 0 ! r 8 + file @ ! r 40 + 0 ! r 48 + 0 ! r 56 + 0 !
+    let r:Def in
+        0 r.at! file @ r.file! 0 r.logged! 0 r.intext! 0 r.shown!
         file @ if
-            tok @ file @ 40 + @ > tok @ file @ 32 + @ < and
+            tok @ file @ File.start@ > tok @ file @ File.end@ < and
             let intext in
                 # (the keyword: the token before the name, in a text the
                 # compiler made too, up to a NUL)
-                tok @ tok-line @ intext if file @ 40 + @ else tok @ 256 - end
+                tok @ tok-line @ intext if file @ File.start@ else tok @ 256 - end
                 let p l st in
                     while p st > if p 1 - c@ dup c-space? swap 0 != and else 0 end do
                         p 1 - p! p c@ '\n' == if l 1 - l! end
                     end
                     while p st > if p 1 - c@ dup c-space? not swap 0 != and else 0 end do p 1 - p! end
-                    r p !
+                    p r.at!
                     intext if
-                        r 32 + l ! r 48 + 1 ! r 56 + p !
+                        l r.line! 1 r.intext! p r.shown!
                     else sbo-decl dup if
                         # (a body set: its declaration's, for its comment)
                         dup addr-file
                         let d f in
                             f if
-                                r d ! r 8 + f ! r 32 + f d file-line-of ! r 48 + 1 ! r 56 + d !
+                                d r.at! f r.file! f d file-line-of r.line! 1 r.intext! d r.shown!
                             end
                         end
                     else drop gen-at GenAt.at@ if tok @ gen-at GenAt.start@ >= tok @ gen-at GenAt.end@ < and else 0 end if
-                        r 8 + gen-at GenAt.file@ ! r 32 + gen-at GenAt.line@ ! r 56 + gen-at GenAt.at@ !
+                        gen-at GenAt.file@ r.file! gen-at GenAt.line@ r.line! gen-at GenAt.at@ r.shown!
                         r pm-note-made
                     else
                         # (text compile-time code emitted: where its keyword's
@@ -3246,7 +3246,7 @@ word lw-note
                         p addr-place
                         let pf pa in
                             pf if
-                                r 8 + pf ! r 32 + pf pa file-line-of ! r 56 + pa !
+                                pf r.file! pf pa file-line-of r.line! pa r.shown!
                             end
                         end
                         r pm-note-made
@@ -3269,7 +3269,7 @@ word lg-begin
         # (a definition of a text the compiler made, not in a file, is
         # not: l2c places it where the text came from)
         lg-on 1 ! lg-npend 0 ! kd-own e ! e fx-forget
-        e lw-rec 16 + lg-buf lg-n @ + !
+        e lw-rec lg-buf lg-n @ + Def.ops!
         lg-start lg-buf lg-n @ + !
         on mu 16 shl bor
     end
@@ -3282,9 +3282,9 @@ word lg-end
         cp-n @ if e cp-own end
         lg-on @ if
             e lw-rec
-            let r in
-                r 24 + lg-buf lg-n @ + !
-                lg-full @ not r 40 + swap !
+            let r:Def in
+                lg-buf lg-n @ + r.ops_end!
+                lg-full @ not r.logged!
             end
         end
         lg-on sv 0xffff band ! lg-mute sv 16 shr !
@@ -3669,7 +3669,7 @@ inline word fx-memo-rec dict - 128 / FX_MEMO 1 - band 224 * fx-memo @ + end
 #fx-memo-key [* | entry] -> [*, keyword, file, place, name, operands, kinds, modifiers | units]
 word fx-memo-key
     let e in
-        e lw-rec let r in r @ r 8 + @ r 48 + @ end
+        e lw-rec let r:Def in r.at@ r.file@ r.intext@ end
         e @
         e ad-rec dup if ad-decl @ end
         kd-n @ md-n @ ns-nunits @
@@ -3748,10 +3748,10 @@ end
 word fx-read-comment
     fx-clear
     dup lw-rec
-    let e r in
-        r @ 0 == r 48 + @ 0 == or if ret end
-        kd-file r 8 + @ !
-        r 8 + @ 40 + @ r @
+    let e r:Def in
+        r.at@ 0 == r.intext@ 0 == or if ret end
+        kd-file r.file@ !
+        r.file@ File.start@ r.at@
         let st kw in
             # (the name after the keyword)
             kw
@@ -3848,13 +3848,13 @@ word fx-header?
     end
 end
 
-#lw-col [* | rec] -> [* | column:int]
+#lw-col [* | rec:Def] -> [* | column:int]
 # The column of a definition's keyword (1 when not known).
 word lw-col
-    56 + @ dup if col-of else drop 1 end
+    Def.shown@ dup if col-of else drop 1 end
 end
 
-#lint-report [*, name-addr:ptr, name-n:int, message-addr, message-n, file, line:int, column:int | length] -> [*]
+#lint-report [*, name-addr:ptr, name-n:int, message-addr, message-n, file:File, line:int, column:int | length] -> [*]
 # A lint's report (an error with --Werror).
 word lint-report
     lint-held @ if lint-hold ret end
@@ -3877,8 +3877,8 @@ end
 # A lint's report at an op (ct-tb from s on
 # holds the message).
 word lint-at-op
-    let na nn o n in
-        na nn lint-s @ tb-take str-text o 40 + @ o 24 + @ o 32 + @ n lint-report
+    let na nn o:LogOp n in
+        na nn lint-s @ tb-take str-text o.file@ o.line@ o.col@ n lint-report
     end
 end
 
@@ -3999,10 +3999,10 @@ word tb-sdec
     dup 0 >= if "+" tb-append end tb-dec
 end
 
-#fx-problem [*, entry | rec] -> [*]
+#fx-problem [*, entry:Entry | rec] -> [*]
 # A problem of the definition (the last one kept).
 word fx-problem
-    swap fx-rec 48 + swap !
+    swap fx-rec swap FxRec.note!
 end
 
 #fx-compare [*, entry:Entry, net | needs] -> [*]
@@ -4273,10 +4273,10 @@ end
 # The same label (one of the compiler's, a number, or one
 # named).
 word fx-same-label
-    let o p in
-        o 16 + @ 0 == p 16 + @ 0 == and if o 8 + @ p 8 + @ == ret end
-        o 16 + @ 0 == p 16 + @ 0 == or if 0 ret end
-        o 8 + @ o 16 + @ p 8 + @ p 16 + @ s=
+    let o:LogOp p:LogOp in
+        o.n@ 0 == p.n@ 0 == and if o.a@ p.a@ == ret end
+        o.n@ 0 == p.n@ 0 == or if 0 ret end
+        o.a@ o.n@ p.a@ p.n@ s=
     end
 end
 
@@ -4285,14 +4285,14 @@ end
 # op i (0: none).
 word fx-find
     let ops n i k in
-        ops i 48 * +
-        let o in
+        ops i LogOp.[]
+        let o:LogOp in
             0
             let j in
                 while j n < do
-                    ops j 48 * +
-                    let p in
-                        p @ k == if o p fx-same-label else 0 end if j 1 + ret end
+                    ops j LogOp.[]
+                    let p:LogOp in
+                        p.kind@ k == if o p fx-same-label else 0 end if j 1 + ret end
                     end
                     j 1 + j!
                 end
@@ -4341,9 +4341,9 @@ word fx-effect-of
                 ret
             end
             e fx-rec
-            let r in
-                r @ if r 8 + @ r 16 + @ r 24 + @ r 40 + @ r 32 + @ or ret end
-                r 32 + @ if e fx-declared 1 ret end
+            let r:FxRec in
+                r.known@ if r.kind@ r.net@ r.needs@ r.inexact@ r.busy@ or ret end
+                r.busy@ if e fx-declared 1 ret end
                 e Entry.flags@ 16 band if
                     e fx-varying? not if e Entry.asmtext@ str-text fx-asm-effect else 0 0 0 end
                     if
@@ -4354,31 +4354,31 @@ word fx-effect-of
                                 e fx-declared
                                 let dk dnet dneeds in dk dnet net == and if dneeds needs! end end
                             end
-                            r 1 ! r 8 + 1 ! r 16 + net ! r 24 + needs !
+                            1 r.known! 1 r.kind! net r.net! needs r.needs!
                         end
                     else
                         drop drop
-                        r 40 + 1 !
-                        e fx-declared r 24 + swap ! r 16 + swap ! r 8 + swap ! r 1 !
+                        1 r.inexact!
+                        e fx-declared r.needs! r.net! r.kind! 1 r.known!
                     end
-                    r 8 + @ r 16 + @ r 24 + @ r 40 + @ ret
+                    r.kind@ r.net@ r.needs@ r.inexact@ ret
                 end
-                e lw-rec 40 + @ not if
+                e lw-rec Def.logged@ not if
                     # (a definition l2s does not log: its comment's)
                     e fx-declared 1 ret
                 end
-                r 32 + 1 !
+                1 r.busy!
                 fx-td @ 8 * fx-taint + e ct-def? !
                 fx-td fx-td @ 1 + !
                 e fx-follow
-                r 32 + 0 !
+                0 r.busy!
                 fx-td fx-td @ 1 - !
                 let k net needs in
-                    fx-td @ 8 * fx-taint + @ k 0 == or if r 40 + 1 ! end
+                    fx-td @ 8 * fx-taint + @ k 0 == or if 1 r.inexact! end
                     k 0 == if e fx-declared else k net needs end
-                    r 24 + swap ! r 16 + swap ! r 8 + swap ! r 1 !
+                    r.needs! r.net! r.kind! 1 r.known!
                 end
-                r 8 + @ r 16 + @ r 24 + @ r 40 + @
+                r.kind@ r.net@ r.needs@ r.inexact@
             end
         end
     end
@@ -4402,7 +4402,7 @@ word fx-where
         pc n >= if "its end" ret end
         ct-tb-n @
         let s in
-            "line " tb-append ops pc 48 * + 24 + @ tb-dec
+            "line " tb-append ops pc LogOp.[] LogOp.line@ tb-dec
             s tb-take str-text
         end
     end
@@ -4427,14 +4427,31 @@ word fx-exit
         nex @
         let k in
             k for
-                ex r@ 1 - 16 * + @ dep == if ret end
+                ex r@ 1 - PathExit.[] PathExit.depth@ dep == if ret end
             end
             k 64 < if
-                ex k 16 * + dep ! ex k 16 * + 8 + pc !
+                ex k PathExit.[] dep PathExit.depth! ex k PathExit.[] pc PathExit.pc!
                 nex k 1 + !
             end
         end
     end
+end
+
+# The memory of a check that follows a definition's paths (fx-follow-ops,
+# rs-follow): a node of the lists or with frames open on a path, a path
+# left to follow, and an exit.
+struct PathNode
+    field depth int         # at its start
+    field next PathNode*
+end
+struct PathLeft
+    field pc int
+    field depth int
+    field open PathNode*
+end
+struct PathExit
+    field depth int
+    field pc int
 end
 
 #fx-follow [* | entry] -> [*, kind, net | needs]
@@ -4442,7 +4459,7 @@ end
 # problem found).
 word fx-follow
     fx-of @ over fx-of swap !
-    >r dup lw-rec dup 16 + @ swap 24 + @ over - 48 / fx-follow-ops
+    >r dup lw-rec dup Def.ops@ swap Def.ops_end@ over - LogOp.size / fx-follow-ops
     r> fx-of swap !
 end
 
@@ -4500,13 +4517,13 @@ end
 # `q( ... )`'s `&W W_qb _quot_static`), else 0.
 word fxq-made
     let ops pc a n in
-        a n "quot" s= pc 1 >= and if ops pc 1 - 48 * + else
-        a n "_quot_static" s= pc 2 >= and if ops pc 2 - 48 * + else
+        a n "quot" s= pc 1 >= and if ops pc 1 - LogOp.[] else
+        a n "_quot_static" s= pc 2 >= and if ops pc 2 - LogOp.[] else
             0 ret
         end end
-        let o in
-            o @ 12 != if 0 ret end
-            o 8 + @ o 16 + @ fx-entry
+        let o:LogOp in
+            o.kind@ 12 != if 0 ret end
+            o.a@ o.n@ fx-entry
         end
     end
 end
@@ -4527,10 +4544,10 @@ word fx-follow-ops
             dup n 2 + + 7 + -8 band
             dup n 1 + + 7 + -8 band
             dup n 1 + 8 * +
-            dup n 2 + 24 * +
-            dup n 1 + 16 * +
-            dup 64 16 * +
-            dup n 1 + 16 * +
+            dup n 2 + PathLeft.size * +
+            dup n 1 + PathNode.size * +
+            dup 64 PathExit.size * +
+            dup n 1 + PathExit.size * +
             dup 65 8 * +
             let tgt heads seen sdep work nodes ex qx qs top in
                 top fx-room-to
@@ -4541,7 +4558,7 @@ word fx-follow-ops
                 0
                 let i in
                     while i n < do
-                        ops i 48 * + @
+                        ops i LogOp.[] LogOp.kind@
                         let k in
                             k 4 == k 5 == or if ops n i 6 fx-find
                             else k 7 == if ops n i 8 fx-find
@@ -4561,10 +4578,10 @@ word fx-follow-ops
                 end
                 0 0 1 0 0 0 0 0 0 0
                 with nw nex nk need note gave nn result nq mind in
-                    work 0 ! work 8 + 0 ! work 16 + 0 ! nw 1 !
+                    work 0 PathLeft.pc! work 0 PathLeft.depth! work 0 PathLeft.open! nw 1 !
                     while nw @ 0 > gave @ not and do
                         nw nw @ 1 - !
-                        work nw @ 24 * + dup @ over 8 + @ rot 16 + @
+                        work nw @ PathLeft.[] dup PathLeft.pc@ over PathLeft.depth@ rot PathLeft.open@
                         let pc depth lists in
                             qs fxq-clear
                             begin
@@ -4589,29 +4606,29 @@ word fx-follow-ops
                                 seen pc + 1 c!
                                 sdep pc 8 * + depth !
                                 heads pc + c@ if qs fxq-clear end
-                                ops pc 48 * +
-                                let o in
-                                    o @
+                                ops pc LogOp.[]
+                                let o:LogOp in
+                                    o.kind@
                                     let k in
                                         k 1 == k 12 == or k 16 == or if qs depth 0 fxq! depth 1 + depth! pc 1 + pc! continue end
                                         k 3 != if qs fxq-clear end
                                         # (a $( )'s code in a quotation: its value taken
                                         # at its end, for the quotation, as l2c's)
-                                        k 0 == if o 8 + @ o 16 + @ unquote-mark else 0 end
+                                        k 0 == if o.a@ o.n@ unquote-mark else 0 end
                                         dup 1 == if drop pc 1 + pc! continue end
                                         2 == if depth 1 - depth! pc 1 + pc! continue end
                                         k 2 == if depth ct if 1 else 2 end + depth! pc 1 + pc! continue end
                                         k 13 == if
-                                            nodes nn @ 16 * + dup depth ! 8 + lists !
-                                            nodes nn @ 16 * + lists! nn nn @ 1 + !
+                                            nodes nn @ PathNode.[] dup depth PathNode.depth! lists PathNode.next!
+                                            nodes nn @ PathNode.[] lists! nn nn @ 1 + !
                                             pc 1 + pc! continue
                                         end
                                         k 14 == if
-                                            lists if lists @ 1 + depth! lists 8 + @ lists! end
+                                            lists if lists PathNode.depth@ 1 + depth! lists PathNode.next@ lists! end
                                             pc 1 + pc! continue
                                         end
                                         k 3 == if
-                                            o 8 + @ o 16 + @
+                                            o.a@ o.n@
                                             let a an in
                                                 a c@ '`' == if qs depth 0 fxq! depth 1 + depth! pc 1 + pc! continue end
                                                 a an fx-noret? if break end
@@ -4622,15 +4639,15 @@ word fx-follow-ops
                                                 a an "syscall" s= if
                                                     qs fxq-clear
                                                     pc 1 >= if o 48 - else 0 end pc 2 >= if o 96 - else 0 end 0 0
-                                                    let b1 b2 known argc in
+                                                    let b1:LogOp b2:LogOp known argc in
                                                         pc 3 >= if
-                                                            b1 @ 3 == if b1 8 + @ b1 16 + @ "_linux_swap" s= else 0 end
-                                                            b2 @ 1 == and
+                                                            b1.kind@ 3 == if b1.a@ b1.n@ "_linux_swap" s= else 0 end
+                                                            b2.kind@ 1 == and
                                                         else 0 end
                                                         if
-                                                            b2 8 + @ argc! 1 known!
-                                                        else pc 2 >= if b1 @ dup 1 == swap 2 == or b2 @ 1 == and else 0 end if
-                                                            b2 8 + @ argc! 1 known!
+                                                            b2.a@ argc! 1 known!
+                                                        else pc 2 >= if b1.kind@ dup 1 == swap 2 == or b2.kind@ 1 == and else 0 end if
+                                                            b2.a@ argc! 1 known!
                                                         end end
                                                         known not if gave 1 ! break end
                                                         argc 2 + depth nk need fx-reach
@@ -4645,11 +4662,11 @@ word fx-follow-ops
                                                 if
                                                     qs fxq-clear
                                                     pc 1 >= if o 48 - else 0 end
-                                                    let b1 in
-                                                        b1 if b1 @ 1 == else 0 end not if gave 1 ! break end
+                                                    let b1:LogOp in
+                                                        b1 if b1.kind@ 1 == else 0 end not if gave 1 ! break end
                                                         a an fx-effect-of drop
                                                         let ek enet eneeds in
-                                                            eneeds b1 8 + @ + 1 +
+                                                            eneeds b1.a@ + 1 +
                                                             let takes in
                                                                 takes depth nk need fx-reach
                                                                 depth enet + eneeds + takes - depth!
@@ -4701,7 +4718,7 @@ word fx-follow-ops
                                                     t 1 - pc!
                                                 else
                                                     t if
-                                                        work nw @ 24 * + dup t 1 - ! dup 8 + depth ! 16 + lists !
+                                                        work nw @ PathLeft.[] dup t 1 - PathLeft.pc! dup depth PathLeft.depth! lists PathLeft.open!
                                                         nw nw @ 1 + !
                                                     end
                                                     pc 1 + pc!
@@ -4714,7 +4731,7 @@ word fx-follow-ops
                                             tgt pc 8 * + @
                                             let t in
                                                 t if
-                                                    work nw @ 24 * + dup t ! dup 8 + depth ! 16 + lists !
+                                                    work nw @ PathLeft.[] dup t PathLeft.pc! dup depth PathLeft.depth! lists PathLeft.open!
                                                     nw nw @ 1 + !
                                                 end
                                             end
@@ -4731,16 +4748,16 @@ word fx-follow-ops
                                         k 9 == if
                                             # (?ret's: checked against the word's
                                             # returns, see fx-qrets)
-                                            o 8 + @ 1 == e 0 != and if
+                                            o.a@ 1 == e 0 != and if
                                                 # (each op is gone through once: at most n)
-                                                qx nq @ 16 * + dup depth ! 8 + pc ! nq nq @ 1 + !
+                                                qx nq @ PathExit.[] dup depth PathExit.depth! pc PathExit.pc! nq nq @ 1 + !
                                             else
                                                 depth pc ex nex fx-exit
                                             end
                                             break
                                         end
                                         k 10 == if
-                                            ct not e 0 != and o 8 + @ 0 != and if e o 8 + @ fx-guards end
+                                            ct not e 0 != and o.a@ 0 != and if e o.a@ fx-guards end
                                         end
                                         k 10 == k 11 == or if gave 1 ! break end
                                         pc 1 + pc!
@@ -4755,7 +4772,7 @@ word fx-follow-ops
                         e ops n sdep seen tgt heads nex @ if ex @ else 0 end mind @ 0 need @ - min kd-walk
                     end
                     base fx-room-to
-                    e if e fx-rec 56 + 0 mind @ - ! end
+                    e if e fx-rec 0 mind @ - FxRec.drops! end
                     gave @ if 0 0 -1 ret end
                     note @ 0 == nex @ 1 > and vary not and if
                         # (sorted by depth)
@@ -4764,12 +4781,12 @@ word fx-follow-ops
                             while i nex @ < do
                                 i
                                 let j in
-                                    while j 0 > if ex j 1 - 16 * + @ ex j 16 * + @ > else 0 end do
-                                        ex j 16 * + ex j 1 - 16 * +
-                                        let x y in
-                                            x @ x 8 + @ y @ y 8 + @
+                                    while j 0 > if ex j 1 - PathExit.[] PathExit.depth@ ex j PathExit.[] PathExit.depth@ > else 0 end do
+                                        ex j PathExit.[] ex j 1 - PathExit.[]
+                                        let x:PathExit y:PathExit in
+                                            x.depth@ x.pc@ y.depth@ y.pc@
                                             let xd xp yd yp in
-                                                x yd ! x 8 + yp ! y xd ! y 8 + xp !
+                                                yd x.depth! yp x.pc! xd y.depth! xp y.pc!
                                             end
                                         end
                                         j 1 - j!
@@ -4785,8 +4802,8 @@ word fx-follow-ops
                             let i in
                                 while i nex @ < do
                                     i if ", " tb-append end
-                                    ex i 16 * + @ tb-sdec " (at " tb-append
-                                    ops ex i 16 * + 8 + @ n fx-where tb-append ")" tb-append
+                                    ex i PathExit.[] PathExit.depth@ tb-sdec " (at " tb-append
+                                    ops ex i PathExit.[] PathExit.pc@ n fx-where tb-append ")" tb-append
                                     i 1 + i!
                                 end
                             end
@@ -4817,19 +4834,19 @@ word fx-qrets
         let want known in
             known not if ret end
             nq for
-                qx r@ 1 - 16 * +
-                let q in
-                    q @ want != if
-                        ops q 8 + @ 48 * +
-                        let o in
+                qx r@ 1 - PathExit.[]
+                let q:PathExit in
+                    q.depth@ want != if
+                        ops q.pc@ LogOp.[]
+                        let o:LogOp in
                             ct-tb-n @
                             let s in
                                 "[emission-early-return-depth] '?ret' in '" tb-append e @ e 8 + @ tb-append
-                                "' returns with the stack at " tb-append q @ tb-sdec
+                                "' returns with the stack at " tb-append q.depth@ tb-sdec
                                 " from the word's start, its other returns at " tb-append want tb-sdec
                                 ": at a ?ret the stack holds the word's outputs, the value it returns on top" tb-append
-                                dg-col o 32 + @ ! dg-len 4 ! dg-line o 24 + @ !
-                                s tb-take str-text 0 0 o 40 + @ o 24 + @ dg-error 2drop
+                                dg-col o.col@ ! dg-len 4 ! dg-line o.line@ !
+                                s tb-take str-text 0 0 o.file@ o.line@ dg-error 2drop
                                 dg-col 0 ! dg-len 0 !
                             end
                         end
@@ -4840,25 +4857,25 @@ word fx-qrets
     end
 end
 
-#fx-guards [*, entry | match] -> [*]
+#fx-guards [*, entry:Entry | match:MatchCells] -> [*]
 # A runtime match's when guards: each gets a copy of the
 # value (one cell, two for a string) and must leave one flag.
 word fx-guards
-    let e m in
-        m @ 2 == if 2 else 1 end
+    let e m:MatchCells in
+        m.cells@ 2 == if 2 else 1 end
         let cells in
-            m 8 + @
-            let g in
+            m.first@
+            let g:MatchGuard in
                 while g do
-                    g 8 + @ g 16 + @
+                    g.ops@ g.ops_end@
                     let gs ge in
                         ge gs > if
-                            0 lg-buf gs + ge gs - 48 / fx-follow-ops
+                            0 lg-buf gs + ge gs - LogOp.size / fx-follow-ops
                             let k net needs in
                                 k 1 == net 1 cells - != and if
                                     ct-tb-n @
                                     let s in
-                                        "has a match guard (line " tb-append lg-buf gs + 24 + @ tb-dec
+                                        "has a match guard (line " tb-append lg-buf gs + LogOp.line@ tb-dec
                                         ") that changes the stack by " tb-append net tb-sdec
                                         ": it gets a copy of the value (" tb-append cells tb-dec
                                         cells 1 != if " cells" else " cell" end tb-append
@@ -4869,7 +4886,7 @@ word fx-guards
                             end
                         end
                     end
-                    g @ g!
+                    g.next@ g!
                 end
             end
         end
@@ -4884,7 +4901,7 @@ word fx-analyse
     opt-nofx @ if ret end
     kw-begin
     fx-room-reset fx-td 0 !
-    fx-tab nwords @ 64 * 0 fill-bytes
+    fx-tab nwords @ FxRec.size * 0 fill-bytes
     0
     let i in
         while i nwords @ < do
@@ -4892,7 +4909,7 @@ word fx-analyse
             let e in
                 e Entry.before@ 0 == if
                     e Entry.name@ e Entry.name_len@ find-name e == if
-                        e lw-rec 40 + @ e Entry.flags@ 16 band or if
+                        e lw-rec Def.logged@ e Entry.flags@ 16 band or if
                             e Entry.name@ e Entry.name_len@ fx-effect-of drop drop drop drop
                         end
                     end
@@ -4931,16 +4948,16 @@ end
 # (-1 taken: it did not find them; -1 left: it does not return).
 word fx-found
     fx-rec
-    let r in
-        r @ if r 8 + @ else 0 end
+    let r:FxRec in
+        r.known@ if r.kind@ else 0 end
         let k in
             k 0 == if -1 -1 ret end
             # (the cells it reads, or those it drops, or below the lowest
             # depth it reaches)
-            r 24 + @ 0 max r 56 + @ max
+            r.needs@ 0 max r.drops@ max
             k 2 == if -1 ret end
-            0 r 16 + @ - max
-            dup r 16 + @ +
+            0 r.net@ - max
+            dup r.net@ +
         end
     end
 end
@@ -4961,10 +4978,10 @@ word fx-emit-one
             out 0 < if " noreturn" else ' ' tb-byte out tb-dec "" end tb-append
         end
         e lw-rec
-        let lr in
+        let lr:Def in
             ' ' tb-byte
-            lr 8 + @ if lr 8 + @ file-abs-path str-text tb-append else '-' tb-byte end
-            ':' tb-byte lr 32 + @ tb-dec
+            lr.file@ if lr.file@ file-abs-path str-text tb-append else '-' tb-byte end
+            ':' tb-byte lr.line@ tb-dec
         end
         e fx-read fx-ok @ if " commented" tb-append end
         '\n' tb-byte
@@ -4984,7 +5001,7 @@ word fx-emit-effects
             let e in
                 e Entry.before@ 0 == if
                     e Entry.name@ e Entry.name_len@ find-name e == if
-                        e lw-rec 40 + @ e Entry.flags@ 16 band or if e fx-emit-one end
+                        e lw-rec Def.logged@ e Entry.flags@ 16 band or if e fx-emit-one end
                     end
                 end
             end
@@ -4998,8 +5015,21 @@ end
 # rdrop, for counters, with frames, and the words it calls, each with its
 # own net effect); a word must return with the depth it started with on
 # every path.  A word that uses jmp, or calls one whose effect is not known
-# (a stack switch), is not checked.  Its records are fx-tab's (computed,
-# effect, being followed, note), before the stack effect check uses them.
+# (a stack switch), is not checked.
+
+# What it found of a definition: in fx-tab, before the stack effect check
+# uses it.
+struct RsRec
+    field known int         # it was computed
+    field net int           # its net effect in cells (-1000000000: not known,
+                            # -999999999: it does not return)
+    field busy int          # it is being followed
+    field note StrRec*      # a problem (0: none)
+    field needs int         # the caller's cells it reaches
+end
+
+#rs-rec [* | entry:Entry] -> [* | rec:RsRec]
+inline word rs-rec fx-rec as RsRec end
 
 #rs-asm-effect [*, addr:ptr | n:int] -> [*, cells | need]
 # The return stack cells an :asm body pushes, moving r13 only by add or
@@ -5161,7 +5191,7 @@ end
 # A definition whose R: effect is `R: ?`.
 word rq-word?
     dup 32 + @ 7 == if drop 0 ret end
-    dup 112 + @ 16 band if 1 else dup lw-rec 40 + @ end
+    dup 112 + @ 16 band if 1 else dup lw-rec Def.logged@ end
     if fx-rdecl fx-rq @ else drop 0 end
 end
 
@@ -5184,7 +5214,7 @@ end
 # How many cells of its caller's return stack the word reaches (after
 # rs-effect-of).
 word rs-need-of
-    2dup fx-entry dup if fx-rec 32 + @ nip nip ret end
+    2dup fx-entry dup if rs-rec RsRec.needs@ nip nip ret end
     drop ct-builtin-id rs-builtin nip
 end
 
@@ -5200,13 +5230,13 @@ word rs-effect-of
                 a n "CT" s= if 0 else -1000000000 end ret
             end
             e Entry.kind@ 7 == if 0 ret end
-            e fx-rec
-            let r in
-                r @ if r 8 + @ ret end
-                r 16 + @ if 0 ret end
+            e rs-rec
+            let r:RsRec in
+                r.known@ if r.net@ ret end
+                r.busy@ if 0 ret end
                 # (`R: ?`: not known, so the paths calling it are not checked
                 # on)
-                e rq-word? if r 8 + -1000000000 ! r 1 ! -1000000000 ret end
+                e rq-word? if -1000000000 r.net! 1 r.known! -1000000000 ret end
                 e Entry.flags@ 16 band if
                     e Entry.asmtext@ str-text rs-asm-effect
                     e fx-rdecl
@@ -5218,28 +5248,28 @@ word rs-effect-of
                         got -1000000000 == if
                             # (a stack switch: its comment says, when it has an R: effect)
                             fx-rok @ fx-rkn @ and if
-                                r 32 + fx-rin @ ! fx-rout @ fx-rin @ -
+                                fx-rin @ r.needs! fx-rout @ fx-rin @ -
                             else got end
                         else
                             got nd rs-compare
                             let note in
-                                note if r 24 + note ! end
+                                note if note r.note! end
                                 note fx-rok @ fx-rkn @ and and rs-raw @ not and if
-                                    r 32 + fx-rin @ ! fx-rout @ fx-rin @ -
+                                    fx-rin @ r.needs! fx-rout @ fx-rin @ -
                                 else
-                                    r 32 + nd ! got
+                                    nd r.needs! got
                                 end
                             end
                         end
                     end
                 else
-                    e lw-rec 40 + @ if
-                        r 16 + 1 !
+                    e lw-rec Def.logged@ if
+                        1 r.busy!
                         e rs-follow
-                        r 16 + 0 !
+                        0 r.busy!
                     else 0 end
                 end
-                r 8 + over ! r 1 !
+                dup r.net! 1 r.known!
             end
         end
     end
@@ -5249,8 +5279,8 @@ end
 # Its paths followed.
 word rs-follow
     dup lw-rec
-    let e lr in
-        lr 16 + @ lr 24 + @ over - 48 /
+    let e lr:Def in
+        lr.ops@ lr.ops_end@ over - LogOp.size /
         dup 96 * 4096 + fx-room
         let ops n base in
             base
@@ -5258,9 +5288,9 @@ word rs-follow
             dup n 2 + + 7 + -8 band
             dup n 1 + + 7 + -8 band
             dup n 1 + 8 * +
-            dup n 2 + 2 * 24 * +
-            dup n 1 + 16 * +
-            dup 64 16 * +
+            dup n 2 + 2 * PathLeft.size * +
+            dup n 1 + PathNode.size * +
+            dup 64 PathExit.size * +
             let tgt heads seen sdep work nodes ex top in
                 top fx-room-to
                 heads n 2 + 0 fill-bytes
@@ -5268,7 +5298,7 @@ word rs-follow
                 0
                 let i in
                     while i n < do
-                        ops i 48 * + @
+                        ops i LogOp.[] LogOp.kind@
                         let k in
                             k 4 == k 5 == or if ops n i 6 fx-find
                             else k 7 == if ops n i 8 fx-find
@@ -5288,10 +5318,10 @@ word rs-follow
                 end
                 0 0 0 0 0 0 0
                 with nw nex note result done nn nd in
-                    work 0 ! work 8 + 0 ! work 16 + 0 ! nw 1 !
+                    work 0 PathLeft.pc! work 0 PathLeft.depth! work 0 PathLeft.open! nw 1 !
                     while nw @ 0 > done @ not and do
                         nw nw @ 1 - !
-                        work nw @ 24 * + dup @ over 8 + @ rot 16 + @
+                        work nw @ PathLeft.[] dup PathLeft.pc@ over PathLeft.depth@ rot PathLeft.open@
                         let pc depth frames in
                             begin
                                 pc n >= if depth pc ex nex fx-exit break end
@@ -5314,32 +5344,32 @@ word rs-follow
                                 end
                                 seen pc + 1 c!
                                 sdep pc 8 * + depth !
-                                ops pc 48 * +
-                                let o in
-                                    o @
+                                ops pc LogOp.[]
+                                let o:LogOp in
+                                    o.kind@
                                     let k in
                                         k 3 == if
-                                            o 8 + @ o 16 + @
+                                            o.a@ o.n@
                                             let a an in
                                                 a c@ '`' == if pc 1 + pc! continue end
                                                 a an fx-noret? if break end
                                                 an 13 > if a 13 "__with_enter_" s= else 0 end if
                                                     a 13 + an 13 - fx-num drop drop drop
                                                     let cells in
-                                                        nodes nn @ 16 * + dup depth ! 8 + frames !
-                                                        nodes nn @ 16 * + frames! nn nn @ 1 + !
+                                                        nodes nn @ PathNode.[] dup depth PathNode.depth! frames PathNode.next!
+                                                        nodes nn @ PathNode.[] frames! nn nn @ 1 + !
                                                         depth cells + 1 + depth!
                                                     end
                                                     pc 1 + pc! continue
                                                 end
                                                 a an "__with_leave" s= if
-                                                    frames if frames @ depth! frames 8 + @ frames! end
+                                                    frames if frames PathNode.depth@ depth! frames PathNode.next@ frames! end
                                                     pc 1 + pc! continue
                                                 end
                                                 an 5 >= if a 5 "__wl_" s= else 0 end if pc 1 + pc! continue end
                                                 a an rs-effect-of
                                                 pc 0 > if
-                                                    ops pc 1 - 48 * + dup @ 1 == over 16 + @ 0 == and if 8 + @ else drop -1 end
+                                                    ops pc 1 - LogOp.[] dup LogOp.kind@ 1 == over LogOp.n@ 0 == and if LogOp.a@ else drop -1 end
                                                 else -1 end
                                                 let ef lv in
                                                     # (`2 rpick`: an effect counted by the data
@@ -5367,7 +5397,7 @@ word rs-follow
                                             tgt pc 8 * + @
                                             let t in
                                                 t if
-                                                    work nw @ 24 * + dup t ! dup 8 + depth ! 16 + frames !
+                                                    work nw @ PathLeft.[] dup t PathLeft.pc! dup depth PathLeft.depth! frames PathLeft.open!
                                                     nw nw @ 1 + !
                                                 end
                                             end
@@ -5379,7 +5409,7 @@ word rs-follow
                                             tgt pc 8 * + @
                                             let t in
                                                 t if
-                                                    work nw @ 24 * + dup t 1 - ! dup 8 + depth ! 16 + frames !
+                                                    work nw @ PathLeft.[] dup t 1 - PathLeft.pc! dup depth PathLeft.depth! frames PathLeft.open!
                                                     nw nw @ 1 + !
                                                 end
                                             end
@@ -5408,9 +5438,9 @@ word rs-follow
                     done @ if
                         # (followed no further: its comment says)
                         result @ -1000000000 == fx-rok @ fx-rkn @ and and if
-                            e fx-rec 32 + fx-rin @ ! fx-rout @ fx-rin @ - ret
+                            e rs-rec fx-rin @ RsRec.needs! fx-rout @ fx-rin @ - ret
                         end
-                        e fx-rec 32 + nd @ !
+                        e rs-rec nd @ RsRec.needs!
                         result @ ret
                     end
                     begin
@@ -5420,12 +5450,12 @@ word rs-follow
                                 while i nex @ < do
                                     i
                                     let j in
-                                        while j 0 > if ex j 1 - 16 * + @ ex j 16 * + @ > else 0 end do
-                                            ex j 16 * + ex j 1 - 16 * +
-                                            let x y in
-                                                x @ x 8 + @ y @ y 8 + @
+                                        while j 0 > if ex j 1 - PathExit.[] PathExit.depth@ ex j PathExit.[] PathExit.depth@ > else 0 end do
+                                            ex j PathExit.[] ex j 1 - PathExit.[]
+                                            let x:PathExit y:PathExit in
+                                                x.depth@ x.pc@ y.depth@ y.pc@
                                                 let xd xp yd yp in
-                                                    x yd ! x 8 + yp ! y xd ! y 8 + xp !
+                                                    yd x.depth! yp x.pc! xd y.depth! xp y.pc!
                                                 end
                                             end
                                             j 1 - j!
@@ -5441,8 +5471,8 @@ word rs-follow
                                 let i in
                                     while i nex @ < do
                                         i if ", " tb-append end
-                                        ex i 16 * + @ tb-sdec " cells" tb-append
-                                        ex i 16 * + 8 + @ n < if " (at a ret)" else " (at its end)" end tb-append
+                                        ex i PathExit.[] PathExit.depth@ tb-sdec " cells" tb-append
+                                        ex i PathExit.[] PathExit.pc@ n < if " (at a ret)" else " (at its end)" end tb-append
                                         i 1 + i!
                                     end
                                 end
@@ -5454,23 +5484,23 @@ word rs-follow
                         end end
                         break
                     again
-                    note @ rs-raw @ and if e fx-rec 32 + nd @ ! -1000000000 ret end
+                    note @ rs-raw @ and if e rs-rec nd @ RsRec.needs! -1000000000 ret end
                     note @ if
                         # (reported here; its callers are not: they take what its
                         # comment says)
-                        e fx-rec 24 + note @ !
+                        e rs-rec note @ RsRec.note!
                         fx-rok @ fx-rkn @ and if
-                            e fx-rec 32 + fx-rin @ ! fx-rout @ fx-rin @ - ret
+                            e rs-rec fx-rin @ RsRec.needs! fx-rout @ fx-rin @ - ret
                         end
-                        e fx-rec 32 + 0 ! 0 ret
+                        e rs-rec 0 RsRec.needs! 0 ret
                     end
-                    e fx-rec 32 + nd @ !
+                    e rs-rec nd @ RsRec.needs!
                     nex @ 0 == if -999999999 ret end
                     ex @
                     1
                     let m i in
                         while i nex @ < do
-                            ex i 16 * + @ m < if ex i 16 * + @ m! end
+                            ex i PathExit.[] PathExit.depth@ m < if ex i PathExit.[] PathExit.depth@ m! end
                             i 1 + i!
                         end
                         m
@@ -5495,7 +5525,7 @@ word rstack-check
             let e in
                 e Entry.before@ 0 == if
                     e Entry.name@ e Entry.name_len@ find-name e == if
-                        e Entry.flags@ 16 band if 1 else e lw-rec 40 + @ end if
+                        e Entry.flags@ 16 band if 1 else e lw-rec Def.logged@ end if
                             e Entry.name@ e Entry.name_len@ rs-effect-of drop
                         end
                     end
@@ -5941,7 +5971,7 @@ end
 #extern-c? [* | entry] -> [* | flag:flag]
 # An extern given a C declaration (NAME(...)).
 word extern-c?
-    lw-rec @
+    lw-rec Def.at@
     let p in
         p 0 == if 0 ret end
         while p c@ '(' != if p c@ '\n' != p c@ 0 != and else 0 end do p 1 + p! end
@@ -5960,10 +5990,10 @@ word callee-effect
         e fx-decl
         fd-x @ if fd-in @ fd-out @ 1 ret end
         e fx-rec
-        let r in
-            opt-nofx @ not r @ 0 != and r 8 + @ 1 == and r 40 + @ 0 == and if
-                r 24 + @ 0 max r 16 + @ 0 swap - max
-                dup r 16 + @ + 1 ret
+        let r:FxRec in
+            opt-nofx @ not r.known@ 0 != and r.kind@ 1 == and r.inexact@ 0 == and if
+                r.needs@ 0 max r.net@ 0 swap - max
+                dup r.net@ + 1 ret
             end
         end
         e ct-def? not fd-hi @ fd-ho @ and and if fd-in @ fd-out @ 1 ret end
@@ -6014,7 +6044,7 @@ word call-sites
                             e Entry.before@ 0 == if e Entry.name@ e Entry.name_len@ find-name e == else 0 end
                             # (a word made compile-only by a compile-only word in
                             # it is checked: a runtime word, as l2c's)
-                            if e lw-rec 40 + @ e Entry.flags@ 4 band 0 == i 56 * taints + 40 + @ 1 == or e Entry.flags@ 0x4000000 band 0 != or and reached i + c@ 0 != and else 0 end
+                            if e lw-rec Def.logged@ e Entry.flags@ 4 band 0 == i 56 * taints + 40 + @ 1 == or e Entry.flags@ 0x4000000 band 0 != or and reached i + c@ 0 != and else 0 end
                             if e pass call-sites-of end
                         end
                         i 1 + i!
@@ -6047,7 +6077,7 @@ word ct-call-sites
                 i 128 * dict +
                 let e in
                     e Entry.before@ 0 == if e Entry.name@ e Entry.name_len@ find-name e == else 0 end
-                    if e ct-def? e lw-rec 40 + @ 0 != and else 0 end
+                    if e ct-def? e lw-rec Def.logged@ 0 != and else 0 end
                     if e ct-call-sites-of end
                 end
                 i 1 + i!
@@ -6068,7 +6098,7 @@ word ct-call-effect
         a n find-name
         let ce in
             ce 0 == if a n ct-effect ret end
-            ce ct-def? ce lw-rec 40 + @ 0 != and if
+            ce ct-def? ce lw-rec Def.logged@ 0 != and if
                 ce fx-decl
                 fd-hi @ fd-ho @ and if fd-in @ fd-out @ 1 ret end
             end
@@ -6083,11 +6113,11 @@ word ct-call-sites-of
     dup fx-decl
     let e in
         fd-hi @ not if ret end
-        e lw-rec dup 16 + @ swap 24 + @
+        e lw-rec dup Def.ops@ swap Def.ops_end@
         fx-scr fd-in @ 1
-        let p q lst d dk in
+        let p:LogOp q lst d dk in
             while p q < dk and do
-                p @
+                p.kind@
                 let k in
                     k 13 == if
                         lst dk ! lst 8 + d ! lst 16 + lst!
@@ -6101,7 +6131,7 @@ word ct-call-sites-of
                     else k 1 == k 12 == or k 16 == or if
                         d 1 + d!
                     else k 3 == if
-                        p 8 + @ p 16 + @
+                        p.a@ p.n@
                         let a n in
                             a n ct-call-effect
                             let ci co ok in
@@ -6115,7 +6145,7 @@ word ct-call-sites-of
                                     d tb-dec " on the stack\n" tb-append
                                     let s in
                                         "warning-stack-check" ct-tb s + ct-tb-n @ s -
-                                        p 40 + @ p 24 + @ p 32 + @ chk-notice
+                                        p.file@ p.line@ p.col@ chk-notice
                                         ct-tb-n s !
                                     end
                                     0 dk!
@@ -6128,7 +6158,7 @@ word ct-call-sites-of
                         0 dk!
                     end end end end
                 end
-                p 48 + p!
+                p LogOp.size + p!
             end
         end
     end
@@ -6146,29 +6176,29 @@ inline :asm ao-vcap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4498] } 
 # logged as it was read (an optimization can take a call away, `0 +`
 # leaving no `+` to underflow, or merge calls into one the source does not
 # have).
-word cs-ops lw-rec dup 16 + @ swap 24 + @ end
+word cs-ops lw-rec dup Def.ops@ swap Def.ops_end@ end
 
-#cs-place [*, entry | record] -> [*, file, line:int | column:int]
+#cs-place [*, entry:Entry | record] -> [*, file, line:int | column:int]
 # Where a call the call-site check reports is in the source: its op's
 # place, else the definition's.
 word cs-place
-    let e p in
-        p 24 + @ 0 > if p 40 + @ p 24 + @ p 32 + @ ret end
+    let e p:LogOp in
+        p.line@ 0 > if p.file@ p.line@ p.col@ ret end
         e def-place
     end
 end
 
-#cs-skipped [*, entry | record] -> [*]
+#cs-skipped [*, entry:Entry | record] -> [*]
 # -v 3's note of a call to a C function the check cannot follow (the
 # stack's depth unknown before it).
 word cs-skipped
-    let e p in
-        p 8 + @ p 16 + @ find-name
+    let e:Entry p:LogOp in
+        p.a@ p.n@ find-name
         let ce in
             ce if ce Entry.kind@ 7 == else 0 end if ce extern-c? else 0 end if
                 ct-tb-n @
                 let s in
-                    "[v3] type-check: '" tb-append e @ e 8 + @ tb-append "' -> extern '" tb-append
+                    "[v3] type-check: '" tb-append e.name@ e.name_len@ tb-append "' -> extern '" tb-append
                     ce Entry.name@ ce Entry.name_len@ tb-append "' skipped (unknown depth)\n" tb-append
                     s vb-say
                 end
@@ -6182,15 +6212,15 @@ end
 # 1 the stack's), appended to ct-tb.
 word call-sites-of
     over fx-decl
-    let e pass in
-        fd-hi @ if fd-in @ else e @ e 8 + @ "main" s= if 0 else -1 end end
+    let e:Entry pass in
+        fd-hi @ if fd-in @ else e.name@ e.name_len@ "main" s= if 0 else -1 end end
         fd-x @ fd-ho @ and fd-out @
     let known declared dout in
         e cs-ops
         fx-scr 1 known 0 max
-        let p q lst dk d in
+        let p:LogOp q lst dk d in
             while p q < do
-                p @
+                p.kind@
                 let k in
                     dk 0 == k 3 == and pass 0 == and vb-level 3 >= and if e p cs-skipped end
                     k 13 == if
@@ -6207,7 +6237,7 @@ word call-sites-of
                         k 2 == if d 2 + d! end
                         k 10 == k 4 == or k 5 == or k 6 == or k 7 == or k 8 == or if 0 dk! end
                         k 3 == if
-                            p 8 + @ p 16 + @
+                            p.a@ p.n@
                             let a n in
                                 a c@ '`' == if
                                     d 1 + d!
@@ -6226,7 +6256,7 @@ word call-sites-of
                                                 let ci co in
                                                     known 0 >= d ci < and pass 0 == and opt-noext @ not and if
                                                         ct-tb-n @
-                                                        "[extern-type-check] warning: in '" tb-append e @ e 8 + @ tb-append
+                                                        "[extern-type-check] warning: in '" tb-append e.name@ e.name_len@ tb-append
                                                         "': extern '" tb-append a n tb-append "' expects " tb-append
                                                         ci tb-dec " argument" tb-append ci plural-s tb-append
                                                         ", but only " tb-append d tb-dec " value" tb-append d plural-s tb-append
@@ -6247,7 +6277,7 @@ word call-sites-of
                                                     known 0 >= d ci < and if
                                                         pass 1 == opt-nofx @ not and if
                                                             ct-tb-n @
-                                                            "[stack-check] warning: in '" tb-append e @ e 8 + @ tb-append
+                                                            "[stack-check] warning: in '" tb-append e.name@ e.name_len@ tb-append
                                                             "': '" tb-append a n tb-append "' needs " tb-append ci tb-dec
                                                             " value" tb-append ci plural-s tb-append ", but only " tb-append
                                                             d tb-dec " on the stack\n" tb-append
@@ -6272,11 +6302,11 @@ word call-sites-of
                         end
                     end end end
                 end
-                p 48 + p!
+                p LogOp.size + p!
             end
             pass 1 == opt-nofx @ not and declared and dk and known 0 >= and d dout != and if
                 ct-tb-n @
-                "[stack-check] warning: '" tb-append e @ e 8 + @ tb-append "' declares " tb-append dout tb-dec
+                "[stack-check] warning: '" tb-append e.name@ e.name_len@ tb-append "' declares " tb-append dout tb-dec
                 " output" tb-append dout plural-s tb-append " but leaves " tb-append d tb-dec "\n" tb-append
                 let s in
                     "warning-stack-check" ct-tb s + ct-tb-n @ s - e def-place chk-notice
@@ -6352,14 +6382,14 @@ end
 # must-use: the next op a drop or 2drop of the result of the op's call of
 # a word marked so.
 word lint-must-use
-    let o x in
-        x @ 3 != if ret end
-        x 8 + @ x 16 + @
+    let o:LogOp x:LogOp in
+        x.kind@ 3 != if ret end
+        x.a@ x.n@
         let da dn in
             da dn "drop" s= da dn "2drop" s= or not if ret end
-            o 8 + @ o 16 + @ find-name dup if Entry.flags@ 0x100000000000 band 0 != end not if ret end
+            o.a@ o.n@ find-name dup if Entry.flags@ 0x100000000000 band 0 != end not if ret end
             ct-tb-n @ lint-s swap !
-            "the result of '" tb-append o 8 + @ o 16 + @ tb-append
+            "the result of '" tb-append o.a@ o.n@ tb-append
             "' is dropped: handle it, or drop it with `ignore`" tb-append
             opt-werror @ mu-err @ if opt-werror 1 ! end
             "must-use" x dn lint-at-op
@@ -6371,11 +6401,11 @@ end
 #lint-word [* | entry] -> [*]
 # must-use, on the word's operations.
 word lint-word
-    lw-rec dup 24 + @ 48 - swap 16 + @
-    let last p in
+    lw-rec dup Def.ops_end@ 48 - swap Def.ops@
+    let last p:LogOp in
         while p last < do
-            p @ 3 == if p p 48 + lint-must-use end
-            p 48 + p!
+            p.kind@ 3 == if p p LogOp.size + lint-must-use end
+            p LogOp.size + p!
         end
     end
 end
@@ -6385,8 +6415,8 @@ end
 # own, written there.
 word lint-own?
     lw-rec
-    let r in
-        r 40 + @ if r 8 + @ own-file? r 56 + @ 0 != and else 0 end
+    let r:Def in
+        r.logged@ if r.file@ own-file? r.shown@ 0 != and else 0 end
     end
 end
 
@@ -6423,7 +6453,7 @@ word check-references-of
                 else e Entry.before@ 0 == if
                     e Entry.name@ e Entry.name_len@ find-name
                     let s in
-                        s if s lw-rec 40 + @ else 0 end if s refs-of end
+                        s if s lw-rec Def.logged@ else 0 end if s refs-of end
                     end
                 end end
             end
@@ -6512,12 +6542,12 @@ end
 # The unknown words its ops name.
 word refs-of
     dup lw-rec
-    let e r in
-        r 16 + @
-        let p in
-            while p r 24 + @ < do
-                p @ dup 3 == swap 12 == or if
-                    p 8 + @ p 16 + @
+    let e r:Def in
+        r.ops@
+        let p:LogOp in
+            while p r.ops_end@ < do
+                p.kind@ dup 3 == swap 12 == or if
+                    p.a@ p.n@
                     let a n in
                         # (not l2s's names of a with's and a for's words, nor CT, the
                         # compile-time built-ins and quotations, words in l2c)
@@ -6538,15 +6568,15 @@ word refs-of
                             "reported by --check-references; a word that is never emitted or run would otherwise compile"
                             note+
                             a n did-you-mean
-                            p 40 + @ file-abs-path str-text
+                            p.file@ file-abs-path str-text
                             let ma mn pa pn in
-                                "error" "reference-unknown" ma mn pa pn p 24 + @ p 32 + @ 1 dg-render
+                                "error" "reference-unknown" ma mn pa pn p.line@ p.col@ 1 dg-render
                             end
                             dg-errs dg-errs @ 1 + !
                         end
                     end
                 end
-                p 48 + p!
+                p LogOp.size + p!
             end
         end
     end
@@ -6620,11 +6650,11 @@ end
 #pure-report [*, op | length] -> [*]
 # The message ct-tb holds from lint-s on, an error at the op.
 word pure-report
-    let o n in
+    let o:LogOp n in
         lint-s @ tb-take str-text
-        o 40 + @ file-abs-path str-text
+        o.file@ file-abs-path str-text
         let ma mn pa pn in
-            "error" "definition-pure-error" ma mn pa pn o 24 + @ o 32 + @ n 1 max dg-render
+            "error" "definition-pure-error" ma mn pa pn o.line@ o.col@ n 1 max dg-render
         end
         dg-errs dg-errs @ 1 + !
     end
@@ -6637,11 +6667,11 @@ end
 # literals and the stack words (bits of m), up to a branch or a label.
 word pure-check-word
     dup lw-rec
-    let e r in
-        r 16 + @ r 24 + @ 0
-        let p q m in
+    let e r:Def in
+        r.ops@ r.ops_end@ 0
+        let p:LogOp q m in
             while p q < do
-                p @
+                p.kind@
                 let k in
                     k 1 == k 16 == or if
                         m 1 shl m!
@@ -6653,7 +6683,7 @@ word pure-check-word
                         p 1 pure-report
                         0 m!
                     elif k 3 == if
-                        p 8 + @ p 16 + @
+                        p.a@ p.n@
                         let a n in
                             a n "__wl_" starts? if
                                 m 1 shl 1 bor m!
@@ -6691,7 +6721,7 @@ word pure-check-word
                         0 m!
                     end
                 end
-                p 48 + p!
+                p LogOp.size + p!
             end
         end
     end
@@ -6726,7 +6756,7 @@ word lint-named-by-hand?
             pf if pf own-file? else 0 end not if 0 ret end
             pa e 8 + @ e @ e 8 + @ s= not if 0 ret end
             # (after the keyword of the emitted text: the macro's own name)
-            e lw-rec 56 + @
+            e lw-rec Def.shown@
             while dup c@ c-space? not do 1 + end
             while dup c@ c-space? do 1 + end
             pa !=
@@ -7102,11 +7132,11 @@ end
 # Where a definition is in the source: its first op that has a place
 # (line 0: none).
 word def-place
-    lw-rec dup 16 + @ swap 24 + @
-    let p q in
+    lw-rec dup Def.ops@ swap Def.ops_end@
+    let p:LogOp q in
         while p q < do
-            p 24 + @ 0 > if p 40 + @ p 24 + @ p 32 + @ ret end
-            p 48 + p!
+            p.line@ 0 > if p.file@ p.line@ p.col@ ret end
+            p LogOp.size + p!
         end
     end
     0 0 0
@@ -7492,7 +7522,7 @@ word code-or-compile-error
     dup 0 == if 2drop "compile-error" end
 end
 
-#fail-at [*, msg-addr, msg-len, extra-addr, extra-len, file | line] -> [*]
+#fail-at [*, msg-addr, msg-len, extra-addr, extra-len, file:File | line] -> [*]
 # An error at the
 # file's line (with the token's column when it is on it), MSG or "MSG:
 # EXTRA"; the compile goes on after it when it may.
@@ -7613,7 +7643,7 @@ word fail-at
     end
 end noreturn
 
-#dg-error [*, msg-addr:ptr, msg-len:int, extra-addr, extra-len, file | line:int] -> [*, code-addr:ptr | code-n:int]
+#dg-error [*, msg-addr:ptr, msg-len:int, extra-addr, extra-len, file:File | line:int] -> [*, code-addr:ptr | code-n:int]
 # The
 # error reported (the compile goes on).
 word dg-error
@@ -9103,7 +9133,7 @@ end
 word const-log
     tok-line @ file @
     let e otl of in
-        e lw-rec dup 32 + @ swap 8 + @
+        e lw-rec dup Def.line@ swap Def.file@
         let l f in
             f if tok-line l ! file f ! end
         end
@@ -10248,12 +10278,12 @@ end
 # record keeps.
 word ico-warn
     ct-tb-n @
-    let e t s in
+    let e:Entry t s in
         t 48 + @ if t t 48 + @ via-note end
-        "mark '" tb-append e @ e 8 + @ tb-append "' compile-only, or remove the call" tb-append
+        "mark '" tb-append e.name@ e.name_len@ tb-append "' compile-only, or remove the call" tb-append
         s tb-take str-text help+
         lint-s ct-tb-n @ !
-        "word '" tb-append e @ e 8 + @ tb-append "' is compile-only only because it calls '" tb-append
+        "word '" tb-append e.name@ e.name_len@ tb-append "' is compile-only only because it calls '" tb-append
         t @ t 8 + @ tb-append "', which is compile-time only" tb-append
         "implicit-compile-only" lint-s @ tb-take str-text
         t 16 + @ t 24 + @ t 32 + @

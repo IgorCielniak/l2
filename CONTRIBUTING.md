@@ -108,7 +108,7 @@ sources, the stdlib or the seed changed), the libraries, the tools,
 `bin/test` (`tools/testsuite.sl`) compiles itself again with `selfhost/l2s` when
 `tools/testsuite.sl`, the stdlib or `selfhost/l2s` is newer than it and runs the new
 build; then it runs `build.sh` (`--no-build` skips it) and the matrix, with the
-matrix's options (`-j N`, `--only TEXT`, `--changed`, `--timeout S`, `--list`, `-v`).
+matrix's options (`-j N`, `--only TEXT`, `--changed`, `--no-cache`, `--timeout S`, `--list`, `-v`).
 
 `./bin/test --changed` leaves out the slow suites that need not run again: lev's, the
 seed's and the two corpus runs with the nasm backend, each when no file it depends on
@@ -117,6 +117,13 @@ prints a line for each of the four, `[SKIP ]` or `[RUNS ]`, with the reason. The
 commits are in `l2-green/` of git's common directory, shared by the worktrees; any run
 of the matrix records one when a suite of the four passes with the files it depends on
 committed. CI, and the last check before a push, run everything: `./bin/test`.
+Of `test_own_asm`, `--changed` leaves out the largest objects while the own assembler
+and the encoder's tables are the same.
+
+The suites' `nasm` is `tools/l2tests/nasm_cache.sl`: it runs the real one, or gives the
+object that one made of the same input before (found by a hash of nasm's file, its
+options and the assembly; kept in `l2-nasm-cache/` of git's common directory, 256 MB at
+most). `./bin/test --no-cache` runs nasm each time.
 
 Every test is written in L2, in two kinds:
 
@@ -259,6 +266,7 @@ Mersenne Twister, so they make the programs the Python tests made) and
 | `test_selfhost` | `l2s_min.sl` and `l2s.sl` compile themselves to a fixed point; l2s's options, code, library and programs |
 | `test_seed` | the seed, as its executable and as its assembly through nasm and ld, builds `l2s.sl` to `selfhost/l2s` |
 | `test_l2fmt`, `test_editors`, `test_examples_run`, `test_tutorials` | `l2 fmt`, the editor support, the interactive examples, and the tutorials' examples the corpus only compiles |
+| `test_nasm_cache` | the tests' nasm cache: what it takes from its store, and what makes it run nasm |
 | `test_matrix` | `tools/matrix.sl`'s `--changed` (what is left out and when, in a repository of its own) and `tools/l2test.sl`'s failures and summary |
 | `test_migrate` | `build/l2migrate` (`tools/migrate.sl`) and its rule `elif` on fixtures, with `selfhost/l2s`'s reports |
 | `test_tui` | `libs/tui.sl` (keys, the screen, wrapping, the widgets) and `l2 docs` (its listing, its screens driven by `--keys`, a pseudo-terminal run) |

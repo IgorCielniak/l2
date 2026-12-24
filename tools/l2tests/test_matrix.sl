@@ -26,7 +26,7 @@ printf 'build/\\nran\\nfail\\nselfhost/l2s\\n' > .gitignore
 echo true > tools/build_l2_lib.sh
 cat > tools/l2tests/run.sh <<'X'
 [ \"$1\" = --build-only ] && exit 0
-echo \"$1\" >> ran
+echo \"$1 large=$L2_OWN_ASM_LARGE store=$L2_NASM_CACHE_DIR nasm=$(command -v nasm)\" >> ran
 [ ! -e fail ]
 X
 cat > build/l2tests/l2test <<'X'
@@ -36,7 +36,8 @@ echo \"l2test $L2_BACKEND $*\" >> ran
 X
 chmod +x build/l2tests/l2test
 for f in tools/lev.sl tools/l2test.sl tools/l2tests/test_lev.sl tools/l2tests/test_seed.sl \\
-    tools/l2tests/test_other.sl selfhost/l2s.sl stdlib/core.sl libs/text.sl tests/a.sl; do echo \"# $f\" > $f; done
+    tools/l2tests/test_other.sl tools/l2tests/test_own_asm.sl selfhost/l2s.sl stdlib/core.sl libs/text.sl tests/a.sl; do echo \"# $f\" > $f; done
+printf 'a\\n# ---- The own assembler and ELF writer (x) ---\\nb\\n# ---- The frame table (y)\\nc\\n' > selfhost/l2s.sl
 echo l2s > selfhost/l2s
 git init -q . && git config user.email t && git config user.name t
 git add . && git commit -qm one
@@ -48,7 +49,7 @@ end
 #matrix [*, args | args_len] -> [*]
 # The matrix of r with the arguments; r/ran is then what it ran.
 word matrix
-    "cd r && rm -f ran && env -u L2_BACKEND -u L2C -u L2_LIB -u L2_LIB_STATIC build/l2matrix -j 2 " 2swap str_cat sh
+    "cd r && rm -f ran && env -u L2_BACKEND -u L2C -u L2_LIB -u L2_LIB_STATIC -u L2_NASM_CACHE_DIR build/l2matrix -j 2 " 2swap str_cat sh
 end
 
 #ran? [*, text | len] -> [* | flag]
@@ -140,6 +141,46 @@ bash tools/build_l2_lib.sh > out; echo \"always $(wc -l < log)\"
 " write-scratch 2drop
     "sh u.sh '" "tools/build_l2_lib.sh" root-path str_cat "'" str_cat sh-ok
     out "new 1\nagain 1\nstdlib 2\nl2s 3\nagain 3\nuncopied 4\nmissing 5\nagain 5\nalways 6\n" assert-str=
+end
+
+test "--changed: test_own_asm without its largest objects until the assembler changes"
+    "git" have? not if "needs git" skip-test end
+    repo
+    "--changed --only own_asm" matrix ok
+    out "[RUNS ] test_own_asm's largest objects: no commit is recorded" assert-contains
+    "test_own_asm.sl large= " ran? assert-true
+    # (code around the assembler changes: they are left out, the rest runs)
+    "cd r && sed -i 's/^a$/a2/; s/^c$/c2/' selfhost/l2s.sl && git commit -qam two" sh-ok
+    "--changed --only own_asm" matrix ok
+    out "[SKIP ] test_own_asm's largest objects: it passed at " assert-contains
+    "test_own_asm.sl large=0 " ran? assert-true
+    # (a complete run has them)
+    "--only own_asm" matrix ok
+    "test_own_asm.sl large= " ran? assert-true
+    # (the assembler changes; a run without them passing would not count)
+    "cd r && sed -i 's/^b$/b2/' selfhost/l2s.sl && git commit -qam three" sh-ok
+    "--changed --only own_asm" matrix ok
+    out "[RUNS ] test_own_asm's largest objects: the own assembler (in selfhost/l2s.sl) differs from " assert-contains
+    "test_own_asm.sl large= " ran? assert-true
+    # (the encoder's tables, and headings that are not found)
+    "cd r && echo t > selfhost/l2s_ssa_c.sl" sh-ok
+    "--changed --only own_asm" matrix ok
+    out "largest objects: selfhost/l2s_ssa_c.sl differs from " assert-contains
+    "cd r && rm selfhost/l2s_ssa_c.sl && sed -i 's/frame table/frames/' selfhost/l2s.sl" sh-ok
+    "--changed --only own_asm" matrix ok
+    out "[RUNS ] test_own_asm's largest objects: the own assembler" assert-contains
+end
+
+test "the suites' nasm is the cache, with one store for the worktrees, unless --no-cache"
+    "git" have? not if "needs git" skip-test end
+    "nasm" have? not if "needs nasm" skip-test end
+    repo
+    "ln -s \"$(command -v nasm)\" r/build/l2tests/nasm_cache" sh-ok
+    "--only test_other" matrix ok
+    "store=" "r/.git/l2-nasm-cache nasm=" scratch-path str_cat "r/build/l2tests/nasm-cache/nasm" scratch-path str_cat
+    ran? assert-true
+    "--no-cache --only test_other" matrix ok
+    "store= nasm=" ran? assert-true "nasm-cache" ran? assert-false
 end
 
 test "l2test: a failing program, the CPU time of building and running"

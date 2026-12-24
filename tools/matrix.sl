@@ -1,7 +1,7 @@
 # The full L2 test matrix (make matrix): every suite, a table of them.
 #
 #   build/l2matrix [--target l2s] [-j N] [--only TEXT]... [--timeout S]
-#                  [--changed] [--list] [-v]
+#                  [--changed] [--no-cache] [--list] [-v]
 #
 # The build of l2s and libl2 (tools/build_l2_lib.sh --update: nothing when
 # they are newer than their sources, as after ./build.sh) and
@@ -21,6 +21,11 @@
 # takes l2s only (l2c, retired, has no matrix).  The exit status is 0 when
 # every suite passes, else 1.
 #
+# The suites' nasm is tools/l2tests/nasm_cache.sl (build/l2tests/nasm-cache,
+# first in their PATH): the real one, or the object it gave for the same
+# input before, from l2-nasm-cache/ in git's common directory (see there
+# what an entry is found by).  --no-cache leaves the PATH alone.
+#
 # --changed leaves out some slow suites (tier-paths: lev, the seed, the
 # nasm backend's corpus runs) when no file they depend on differs from the
 # commit they last passed at, and says so for each; the default runs every
@@ -29,7 +34,9 @@
 # (the worktrees share it), when the files it depends on are the commit's,
 # before and after it ran, selfhost/l2s is not older than its sources and
 # no L2_ variable changes what is tested; one that fails removes its
-# record.
+# record.  Of test_own_asm it leaves out only the largest objects (on which
+# nasm spends most of the suite's time), when neither the own assembler (its
+# part of selfhost/l2s.sl) nor the encoder's tables changed.
 
 import stdlib.sl
 import str.sl
@@ -69,6 +76,10 @@ global m_out_n
 global m_commit    # a tiered suite's commit to record when it passes (a string), else 0
 
 global m_env       # an L2_ variable that changes what is tested (a string), or 0
+global m_nasm      # the PATH with the nasm cache first (a string), or 0
+global m_nasm_n
+global m_store     # where the nasm cache keeps its objects (a string)
+global m_store_n
 global m_skipped   # how many suites --changed left out
 
 # ---------------------------------------------------------------------------
@@ -176,6 +187,10 @@ word l2s-suites
         "Build runtime library" "bash tools/build_l2_lib.sh --update" strlist_new -rot push-words 1 add-suite
         "Build l2test" strlist_new ea en push-words
         "bash tools/l2tests/run.sh --build-only tools/l2test.sl" push-words 1 add-suite
+        m_nasm @ if
+            "Build the nasm cache" strlist_new ea en push-words
+            "bash tools/l2tests/run.sh --build-only tools/l2tests/nasm_cache.sl" push-words 1 add-suite
+        end
         "l2s runtime suite" "" "" suite-of
         "l2s -O0 runtime suite" "" "--flags=-O0" suite-of
         "l2s -O2 runtime suite" "" "--flags=-O2" suite-of
@@ -282,6 +297,23 @@ end
 #  Running them
 # ---------------------------------------------------------------------------
 
+# The part of test_own_asm --changed may leave out, named as a suite is.
+const LARGE_OBJECTS "test_own_asm's largest objects"
+const OWN_ASM_SUITE "L2: tools/l2tests/test_own_asm.sl"
+const NO_LARGE "L2_OWN_ASM_LARGE=0"
+
+#tier-name [* | i] -> [*, addr | len]
+# What suite i's pass is recorded as: its name, but test_own_asm's largest
+# objects for that suite ("" when it runs without them).
+word tier-name
+    let i in
+        m_names @ i strlist_get
+        2dup OWN_ASM_SUITE streq if
+            2drop m_cmds @ i da_get NO_LARGE strlist_has? if "" else LARGE_OBJECTS end
+        end
+    end
+end
+
 #tier-paths [*, name | name_len] -> [*, paths | paths_len]
 # What a suite --changed may leave out depends on: git pathspecs, split at
 # spaces; "" for a suite that always runs.  (Which files each reads was
@@ -299,7 +331,12 @@ word tier-paths
             ret
         end
         na nn "nasm backend" ends_with? if
-            "selfhost/*.sl stdlib libs tests extra_tests examples docs README.md tools/l2test.sl tools/build_libl2s.sh tools/l2tests/run.sh"
+            "selfhost/*.sl stdlib libs tests extra_tests examples docs README.md tools/l2test.sl tools/l2tests/nasm_cache.sl tools/build_libl2s.sh tools/l2tests/run.sh"
+            ret
+        end
+        # (and the own assembler's part of selfhost/l2s.sl: differs)
+        na nn LARGE_OBJECTS streq if
+            "selfhost/l2s_ssa_c.sl tools/l2tests/test_own_asm.sl tools/l2tests/asm_support.sl tools/l2tests/support.sl tools/l2tests/nasm_cache.sl selfhost/l2s.sl#own-assembler"
             ret
         end
         ""
@@ -326,11 +363,9 @@ word git
     end
 end
 
-#differs [*, commit, commit_len, paths | paths_len] -> [*, file | file_len]
-# The first file of the paths that is not as in the commit (changed,
-# removed, or there and not tracked); "" when all are.  "?" when git
-# cannot tell.
-word differs
+#differs-files [*, commit, commit_len, paths | paths_len] -> [*, file | file_len]
+# differs, for paths that are files.
+word differs-files
     let c cn p pn in
         "diff --name-only --no-renames " c cn str_cat p pn git not if 2drop "?" ret end
         dup 0 == if
@@ -338,6 +373,45 @@ word differs
         end
         2dup "\n" index_of dup 0 >= if nip else drop end
     end
+end
+
+#own-assembler [*, addr | len] -> [*, addr | len]
+# The own assembler's part of l2s.sl's text (a part of the text), "" when
+# the headings around it are not there.
+word own-assembler
+    let a n in
+        a n "\n# ---- The own assembler and ELF writer" index_of
+        let from in
+            from 0 < if "" ret end
+            a from + n from - 2dup "\n# ---- The frame table" index_of
+            dup 0 < if drop 2drop "" else nip end
+        end
+    end
+end
+
+#assembler-same? [*, commit | commit_len] -> [* | flag]
+# Whether the own assembler is as in the commit.
+word assembler-same?
+    "show " 2swap str_cat ":selfhost/l2s.sl" str_cat "" git not if 2drop 0 ret end own-assembler
+    m_root @ m_root_n @ "selfhost/l2s.sl" path_join file_read not if 2drop 2drop 0 ret end own-assembler
+    dup 0 == if 2drop 2drop 0 else streq end
+end
+
+#differs [*, commit, commit_len, paths | paths_len] -> [*, file | file_len]
+# The first file of the paths that is not as in the commit (changed,
+# removed, or there and not tracked); "" when all are.  "?" when git
+# cannot tell.  A last path l2s.sl#own-assembler is that part of the file.
+word differs
+    2dup " selfhost/l2s.sl#own-assembler" strip_suffix if
+        let c cn p pn q qn in
+            c cn q qn differs-files
+            dup 0 == if
+                c cn assembler-same? not if 2drop "the own assembler (in selfhost/l2s.sl)" end
+            end
+            ret
+        end
+    end
+    2drop differs-files
 end
 
 #record-path [*, name | name_len] -> [*, addr | len]
@@ -373,6 +447,7 @@ word find-env
             2 pick 2 pick "L2_TEST_REBUILT=" starts_with? not and
             2 pick 2 pick "L2_REQUIRE_TARGET=" starts_with? not and
             2 pick 2 pick "L2_CACHE_DIR=" starts_with? not and
+            2 pick 2 pick "L2_NASM_CACHE_" starts_with? not and
             if str_copy drop m_env! else 2drop end
             e e @ 8 + !
         end
@@ -385,7 +460,7 @@ end
 word note-commit
     let i in
         m_commit @ 0 i da_set
-        m_names @ i strlist_get tier-paths
+        i tier-name tier-paths
         let p pn in
             pn 0 == m_env @ or if ret end
             "rev-parse --verify --quiet HEAD" "" git not if 2drop ret end
@@ -404,10 +479,10 @@ end
 # removed when it did not pass.
 word record
     let i in
-        m_names @ i strlist_get tier-paths
+        i tier-name tier-paths
         let p pn in
             pn 0 == if ret end
-            m_names @ i strlist_get record-path
+            i tier-name record-path
             let r rn in
                 rn 0 == if ret end
                 i pass? not if m_env @ not if r rn unlink drop end ret end
@@ -454,9 +529,21 @@ word skip-reason
     end
 end
 
+#say-reason [*, name, name_len, why, why_len | skip] -> [* | skip]
+# --changed's line for the suite, when there is a reason to give.
+word say-reason
+    let na nn w wn skip in
+        wn if
+            skip if "[SKIP ] " else "[RUNS ] " end write_buf na nn write_buf ": " write_buf w wn puts
+        end
+        skip
+    end
+end
+
 #only-changed [*] -> [*]
 # --changed: takes out the suites that need not run, printing a line for
-# each, and one for each that could be left out but runs.
+# each, and one for each that could be left out but runs; test_own_asm
+# loses only its largest objects.
 word only-changed
     m_names @ m_cmds @ m_pre @
     strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
@@ -465,20 +552,41 @@ word only-changed
             let i in
                 names i strlist_get
                 let na nn in
-                    na nn skip-reason
-                    let w wn skip in
-                        wn if
-                            skip if "[SKIP ] " else "[RUNS ] " end write_buf na nn write_buf ": " write_buf w wn puts
-                        end
-                        skip if
-                            m_skipped m_skipped @ 1 + !
+                    na nn OWN_ASM_SUITE streq if
+                        LARGE_OBJECTS 2dup skip-reason say-reason if
+                            na nn strlist_new "env" strlist_push NO_LARGE strlist_push
+                            cmds i da_get strlist_extend 0 add-suite
                         else
-                            na nn cmds i da_get pres i da_get add-suite
+                            na nn cmds i da_get 0 add-suite
                         end
+                    elif na nn 2dup skip-reason say-reason if
+                        m_skipped m_skipped @ 1 + !
+                    else
+                        na nn cmds i da_get pres i da_get add-suite
                     end
                 end
             end
         end
+    end
+end
+
+#use-nasm-cache [*] -> [*]
+# Puts the nasm cache first in the suites' PATH (m_nasm), its store in
+# git's common directory (build/ outside a git checkout).
+word use-nasm-cache
+    "nasm" which nip nip not if ret end
+    m_root @ m_root_n @ realpath ignore
+    let ra rn in
+        ra rn "build/l2tests/nasm-cache" path_join
+        let d dn in
+            d dn mkdir_p drop
+            # (a link to the program once it is built; -EEXIST when it is there)
+            "../nasm_cache" drop d dn "nasm" path_join drop syscall.symlink drop
+            d dn ":" str_cat "PATH" getenv not if 2drop "/usr/bin:/bin" end str_cat m_nasm_n! m_nasm!
+        end
+        "rev-parse --path-format=absolute --git-common-dir" "" git
+        if rtrim else 2drop ra rn "build" path_join end
+        "l2-nasm-cache" path_join m_store_n! m_store!
     end
 end
 
@@ -588,6 +696,10 @@ word start
                 end
             end
             m_root @ m_root_n @ cmd_cwd "L2_REQUIRE_TARGET" "1" cmd_env
+            m_nasm @ m_pre @ i da_get not and if
+                "PATH" m_nasm @ m_nasm_n @ cmd_env
+                "L2_NASM_CACHE_DIR" m_store @ m_store_n @ cmd_env
+            end
             dup -1 fd fd cmd_spawn_fds
             swap cmd_free
             fd 0 >= if fd close ignore end
@@ -1021,6 +1133,7 @@ word main
         "target" 0 "the compiler the matrix checks: l2s (the only one)" ap_option
         "only" 0 "run only the suites whose name contains TEXT (repeatable; the builds still run)" ap_option
         "changed" 0 "leave out the slow suites (lev, the seed, the nasm backend) no file of which changed since they passed" ap_flag
+        "no-cache" 0 "run nasm each time, not the object it gave for the same input before" ap_flag
         "verbose" 'v' "print captured output for every suite" ap_flag
         "jobs" 'j' "suites run at once (default: half the CPUs)" ap_option
         dup ap_parse
@@ -1036,6 +1149,7 @@ word main
                     "matrix: --target is l2s (l2c is retired: its matrix is gone)" eputs 2 ret
                 end
                 strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
+                ap "no-cache" ap_flag? not if use-nasm-cache end
                 l2s-suites
                 ap "only" ap_get_all only
                 find-env

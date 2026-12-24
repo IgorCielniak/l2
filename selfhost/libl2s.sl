@@ -1719,7 +1719,7 @@ word ev-reclaim
                 end
             end
         end
-        nwords a @ @ ! lg-n a @ 8 + @ ! ncalls a @ 16 + @ ! nrefs a @ 24 + @ !
+        nwords a @ @ ! lg-n a @ 8 + @ ! kd-notes-cut ncalls a @ 16 + @ ! nrefs a @ 24 + @ !
         code-next a @ 32 + @ ! nfiles a @ 40 + @ ! src-free a @ 48 + @ ! ct-free a @ 56 + @ !
     end
 end

@@ -879,19 +879,6 @@ word live-apply
     end
 end
 
-#live-undo [*, structs, fields | files] -> [*]
-# What the text refused left in the tables ev-rollback does not know.
-word live-undo
-    let ns nf files0 in
-        while sr-n @ ns > do
-            sr-n sr-n @ 1 - !
-            sr-n @ sr-ent dup StructRec.name@ over StructRec.name_len@ sr-bucket swap StructRec.prev@ !
-        end
-        sf-n nf !
-        nfiles files0 !
-    end
-end
-
 #live-again [*] -> [* | 0]
 word live-again tl-file 0 ! stack-checks dg-n 0 ! dg-errs 0 ! dg-warns 0 ! 0 end
 
@@ -927,11 +914,10 @@ word livepatch
         live-line req.line@ !
         ev-mark
         last-def 0 ! last-entry 0 !
-        sr-n @ sf-n @ nfiles @
         &live-body live-run
-        let ns nf files0 ok in
+        let ok in
             ok not if
-                ev-rollback ns nf files0 live-undo
+                ev-rollback
                 # (the effects of the words in force, found again)
                 &live-again live-run drop
             end

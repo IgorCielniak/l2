@@ -269,6 +269,44 @@ test "a library the flags line links changed: linked again"
     end
 end
 
+#geo-build [*] -> [*]
+# Builds geo.sl with -lgeom, looked for in one/ and then two/.
+word geo-build
+    l2s "geo.sl" scratch-path cmd_arg "-o" cmd_arg "geo" scratch-path cmd_arg
+    "--temp-dir" cmd_arg "build" scratch-path cmd_arg
+    "-L" cmd_arg "one" scratch-path cmd_arg "-L" cmd_arg "two" scratch-path cmd_arg "-lgeom" cmd_arg
+    "-Wl,-rpath," "one" scratch-path str_cat ":" str_cat "two" scratch-path str_cat cmd_arg
+    run ok
+end
+
+# A -l's library is found in directories: the output is linked again when
+# the name stands for another file, or its file changed.
+test "a -l that stands for another file now, or a changed one: linked again"
+    "cc" have? not if "needs cc for the library" skip-test end
+    "ar" have? not if "needs ar for the library" skip-test end
+    "geo.sl" "import stdlib.sl\nextern long geo()\nword main geo puti cr 0 end\n" write-scratch 2drop
+    "geo.c" "long geo(void) { return VALUE; }\n" write-scratch 2drop
+    "mkdir one two && cc -DVALUE=1 -c -o one.o geo.c && ar rcs two/libgeom.a one.o" sh-ok
+    geo-build out "is up to date" assert-not-contains
+    "geo" exe-out "1\n" assert-str=
+    geo-build out "is up to date" assert-contains
+    # the archive made again, with another function
+    "sleep 0.01; cc -DVALUE=2 -c -o two.o geo.c && rm -f two/libgeom.a && ar rcs two/libgeom.a two.o" sh-ok
+    geo-build out "is up to date" assert-not-contains
+    "geo" exe-out "2\n" assert-str=
+    geo-build out "is up to date" assert-contains
+    # a shared library beside it, which the linker takes first
+    "cc -DVALUE=3 -shared -fPIC -o two/libgeom.so geo.c" sh-ok
+    geo-build out "is up to date" assert-not-contains
+    "geo" exe-out "3\n" assert-str=
+    geo-build out "is up to date" assert-contains
+    # one in a directory looked in before
+    "cc -DVALUE=4 -shared -fPIC -o one/libgeom.so geo.c" sh-ok
+    geo-build out "is up to date" assert-not-contains
+    "geo" exe-out "4\n" assert-str=
+    geo-build out "is up to date" assert-contains
+end
+
 test "runs are not cached"
     setup
     "" build

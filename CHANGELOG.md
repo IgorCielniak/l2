@@ -7,6 +7,12 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: an eval that failed left the files it had imported marked as imported (a later import of them defined nothing), and its structs, enum names, token hooks, rewrite rules and language packs in force, which could break every eval after it (also in the REPL). They are undone with its words.
+- Fixed: a program with an unchanged source stayed "up to date" when the file a `-l` stands for changed, or another came before it (a libNAME.so made next to libNAME.a, a library in an earlier `-L`). It is linked again now.
+- Fixed: `l2 stack` (and the editors' stack hints) showed `?` after a `for NAME in`, a `defer`, a `match`'s clause, a constant or a global. It follows named loops and the foreach words, defer bodies, clauses with their names and guards, `try`, and the ways of an `if`: a branch starts from the stack the `if` had, and code after a `ret` or `break` has no lines.
+- Fixed: `--preview`'s transformed source left out the definitions compile-time code made in the file (a top-level immediate word's, a macro's) and those with a dash or a dot in their name.
+- Fixed: `import build.sl` in a file next to or under a project's build script (or in the working directory's) took the script for the library ("redefining word main"): a file that defines `main` no longer hides a stdlib module of its name. `./build.sl` still names the script.
+- Fixed: a program built with `--source-embed` whose text, or a module it imports, reads a loop's index (`for NAME in`) had none of its words in eval.
 - Fixed: a space (or another character of the shell's) in `-L DIR` and in `-l`'s name broke the link: `-L "my libs"` made `libs` a file to link.
 - Removed: main.c, the frozen compiler in C (`l2c`) and its library `libl2c`, with what only they used: tools/l2c_main.c, tools/sanitize_sweep.sl, `bench_runtime --l2c` and the Makefile, whose other targets were `./build.sh`'s (`make matrix MATRIX_ARGS="-j 8"` is `./build.sh matrix -- -j 8`). l2s, built from selfhost/seed/l2s, is the compiler.
 - `str>float` reads a number of up to 18 digits (below 2^53, with a power of ten up to 22) with one operation on doubles in place of big integers: `12.3` took 2.7 us, a program reading 2 million such lines 6.0 s and now 0.7 s. The results are the same bits.

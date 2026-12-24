@@ -1052,7 +1052,11 @@ word lib-prelude-text
         "/dev/null" drop 1 0 syscall.open
         let ea en saved null in
             null 0 >= if null 2 syscall.dup2 drop null syscall.close drop end
+            # (with the optimizer's passes, as an eval's text: a loop's index
+            # is read by an op, so its code is not written as it is read)
+            ev-plain 0 !
             ea en "<host>" lib-compile 2drop
+            ev-plain 1 !
             saved 0 >= if saved 2 syscall.dup2 drop saved syscall.close drop end
         end
     else
@@ -1110,6 +1114,11 @@ word lib-compile
     end
 end
 
+global m-nfiles         # what there was before the text: files,
+global m-nstructs       # structs and their fields,
+global m-nfields
+global m-npacks         # language packs
+
 #ev-mark [*] -> [*]
 # What there is before the text, kept.
 word ev-mark
@@ -1117,6 +1126,42 @@ word ev-mark
     m-nflt flt-n @ !
     m-ctdata ct-data-n @ ! m-ctbss ct-bss-n @ ! m-ctpre ct-pre-n @ !
     m-nrefs nrefs @ ! m-ncalls ncalls @ ! m-nalias nalias @ !
+    nfiles @ m-nfiles! sr-n @ m-nstructs! sf-n @ m-nfields! lp-n @ m-npacks!
+    ev-rules @ ev-rules-free 1 ev-rules! 0 ev-cells!
+end
+
+#ev-rules-free [* | rules] -> [*]
+# A copy of the rules (rw-keep's; 0 and 1: none) let go of.
+word ev-rules-free dup 1 > if hfree else drop end end
+
+#ev-cells-back [* | cells:List] -> [*]
+# The cells of the list as they were (the latest change first).
+word ev-cells-back
+    let l:List in
+        l 0 == if ret end
+        l.count@ 2 / for
+            l r@ 1 - 2 * 1 + list-at Value.payload@ l r@ 1 - 2 * list-at Value.payload@ swap !
+        end
+    end
+end
+
+#ev-tables-rollback [*] -> [*]
+# The files the failed eval imported (a later import reads them again), its
+# structs, token hooks, rewrite rules, language packs and the macros' metadata
+# (ct_store.sl's entries) undone.
+word ev-tables-rollback
+    while sr-n @ m-nstructs @ > do
+        sr-n sr-n @ 1 - !
+        sr-n @ sr-ent dup StructRec.name@ over StructRec.name_len@ sr-bucket swap StructRec.prev@ !
+    end
+    sf-n m-nfields @ !
+    nfiles m-nfiles @ !
+    # (the error may have come in a body read with the rules of its definition)
+    0 rw-in
+    ev-rules @ 1 > if ev-rules @ rw-load end
+    ev-rules @ ev-rules-free 0 ev-rules!
+    ev-cells @ ev-cells-back 0 ev-cells!
+    lp-n m-npacks @ !
 end
 
 #lib-compile-body [*] -> [* | run]
@@ -1510,6 +1555,7 @@ word ev-rollback
     dict m-nwords @ nwords @ Entry.size rows-clear
     taints m-nwords @ nwords @ Taint.size rows-clear
     irecs m-nwords @ nwords @ SelfCall.size rows-clear
+    own-tab m-nwords @ nwords @ 8 rows-clear
     nwords m-nwords @ !
     nstrings m-nstrings @ ! nbss m-nbss @ ! on m-on @ !
     flt-n m-nflt @ !
@@ -1517,6 +1563,7 @@ word ev-rollback
     data-done @ m-ctdata @ > if data-done m-ctdata @ ! end
     bss-done @ m-ctbss @ > if bss-done m-ctbss @ ! end
     nrefs m-nrefs @ ! ncalls m-ncalls @ ! nalias m-nalias @ !
+    ev-tables-rollback
     ev-rc-rollback
     dg-errs 0 ! dg-warns 0 ! dg-n 0 !
     mdepth 0 ! mfloor 0 ! ctl-n 0 ! ctl-base 0 !
@@ -1597,6 +1644,12 @@ struct Snap
     # (the tokens' positions and the texts injected at them, given back too)
     field tok_count int
     field ptop_n int
+    # (what ev-undo-run needs only)
+    field nstructs int
+    field nfields int
+    field npacks int
+    field rules ptr         # ev-rules and ev-cells once the text is read
+    field cells ptr
 end
 
 #ev-snap [*] -> [* | snap:Snap]
@@ -1611,6 +1664,7 @@ word ev-snap
         st-n @ b.st_n! syscall-put @ b.syscall_put! mt-n @ b.mt_n! ds-n @ b.ds_n! ndefs @ b.ndefs!
         data-next @ b.data_next! top-n @ b.top_n!
         tok-count @ b.tok_count! ptop-n @ b.ptop_n!
+        sr-n @ b.nstructs! sf-n @ b.nfields! lp-n @ b.npacks! 0 b.rules! 0 b.cells!
         b
     end
 end
@@ -1693,6 +1747,8 @@ word ev-undo-run
         m-nstrings b.nstrings@ ! m-nbss b.nbss@ ! m-nalias b.nalias@ !
         m-nflt b.flt_n@ ! m-ctdata b.ct_data_n@ ! m-ctbss b.ct_bss_n@ !
         m-ctpre b.ct_pre_n@ ! m-on on @ !
+        b.nfiles@ m-nfiles! b.nstructs@ m-nstructs! b.nfields@ m-nfields! b.npacks@ m-npacks!
+        ev-rules @ ev-rules-free b.rules@ ev-rules! 0 b.rules! b.cells@ ev-cells!
     end
     ev-rollback
 end
@@ -1721,6 +1777,8 @@ word ceval
             end
             prog-mode @ if 1 syscall.dup 2 1 syscall.dup2 drop else -1 end
             a n pa pn lib-compile
+            # (kept for ev-undo-run: an eval its code runs takes its own)
+            before ev-rules @ Snap.rules! 0 ev-rules! before ev-cells @ Snap.cells!
             ev-snap
             let saved run ok read in
                 saved 0 >= if saved 1 syscall.dup2 drop saved syscall.close drop end
@@ -1747,7 +1805,7 @@ word ceval
                 else
                     t
                 end
-                before hfree read hfree
+                before Snap.rules@ ev-rules-free before hfree read hfree
             end
         end
     end

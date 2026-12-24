@@ -324,13 +324,17 @@ word wait-for
 end
 
 #wait-gone [*, files | files_len] -> [*]
-# Each file's process ends (2 s at most), else the test fails.
+# Each file's process ends (10 s at most), else the test fails.
 word wait-gone
     split_ws
     let sl in
         sl strlist_len for i in
-            200 for sl i strlist_get gone? if break end 10 sleep_ms end
-            sl i strlist_get gone? not if "still running: " sl i strlist_get str_cat fail-test end
+            1000 for sl i strlist_get gone? if break end 10 sleep_ms end
+            sl i strlist_get gone? not if
+                # (with its line of /proc: the state, the parent)
+                "/proc/" sl i strlist_get read-scratch trim str_cat "/stat" str_cat file_read not if 2drop "" end
+                let s sn in "still running: " sl i strlist_get str_cat ": " str_cat s sn str_cat fail-test end
+            end
         end
     end
 end

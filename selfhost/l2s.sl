@@ -11668,8 +11668,8 @@ word isc-find
     tok @ tok-len @
     let da dn pa pn ot on in
         tok pa ! tok-len pn !
-        da dn open-at
-        dup 0 < if drop drop drop "" open-at end
+        da dn open-at not-program drop
+        dup 0 < if drop drop drop "" open-at not-program drop end
         dup 0 < if drop drop drop "stdlib/" open-at end
         nincs @ 2 - for
             dup 0 < if
@@ -11680,7 +11680,7 @@ word isc-find
         2 for
             dup 0 < if
                 drop drop drop
-                2 r@ - incs entry text-of open-at
+                2 r@ - incs entry text-of open-at not-program drop
             end
         end
         tok ot ! tok-len on !
@@ -24247,16 +24247,17 @@ end
 # l2s and in its stdlib/; never the importing file itself: an import of
 # io.sl in a file io.sl means a library's, further along, so the working
 # directory and the one of l2s, where another project's file of that name
-# may be (build.sl), come last for it.
+# may be (build.sl), come last for it; and never a program where the stdlib
+# has a file of that name (see not-program).
 word find-import
     # (in source a program.parsed handler added: next to the input)
     file @ dup pg-added if drop input-file end
     dup File.path@ swap dup File.path@ swap File.path_len@ dir-length open-at
     dup 0 >= let found in not-self dup 0 < found and end
     let self in
-        dup 0 >= if dup shadow-check end
+        dup 0 >= if not-program if dup shadow-check end end
         dup 0 < self not and if
-            drop drop drop "" open-at not-self
+            drop drop drop "" open-at not-self not-program drop
         end
         dup 0 < if
             drop drop drop "stdlib/" open-at not-self
@@ -24268,17 +24269,98 @@ word find-import
             end
         end
         dup 0 < self not and if
-            drop drop drop 0 incs entry dup Text.at@ swap Text.len@ open-at not-self
+            drop drop drop 0 incs entry dup Text.at@ swap Text.len@ open-at not-self not-program drop
         end
         dup 0 < if
             drop drop drop 1 incs entry dup Text.at@ swap Text.len@ open-at not-self
         end
         dup 0 < self and if
-            drop drop drop "" open-at not-self
+            drop drop drop "" open-at not-self not-program drop
         end
         dup 0 < self and if
-            drop drop drop 0 incs entry dup Text.at@ swap Text.len@ open-at not-self
+            drop drop drop 0 incs entry dup Text.at@ swap Text.len@ open-at not-self not-program drop
         end
+    end
+end
+
+#not-program [*, path-addr:ptr, path-len:int | fd:int] -> [*, path-addr:ptr, path-len:int, fd:int | kept:flag]
+# The file opened for the import (the token); but when it is a program (it
+# defines main) and l2s's stdlib has another file of that name, that one,
+# and kept 0: in a project with a build script, `import build.sl` is the
+# stdlib's in every file, as it is in the script itself.  `./build.sl`
+# names the script; an embed takes the file it finds.
+word not-program
+    dup 0 < tok-at-path? or dsp @ dsp-len @ "embed" s= or if 1 ret end
+    dup statbuf syscall.fstat drop
+    statbuf Stat.dev@ statbuf Stat.ino@ 1 incs entry text-of open-at
+    let dev ino la ln lfd in
+        lfd 0 < if 1 ret end
+        lfd statbuf syscall.fstat drop
+        statbuf Stat.dev@ dev == statbuf Stat.ino@ ino == and if 1 else dup defines-main? not end if
+            lfd syscall.close drop
+            1 ret
+        end
+        syscall.close drop 2drop
+        la ln lfd 0
+    end
+end
+
+#tok-at-path? [*] -> [* | flag:flag]
+# The import's path (the token) says where the file is: /..., ./... or
+# ../....
+word tok-at-path?
+    tok @ c@ '/' == if 1 ret end
+    tok-len @ 2 >= if tok @ 2 "./" s= if 1 ret end end
+    tok-len @ 3 >= if tok @ 3 "../" s= if 1 ret end end
+    0
+end
+
+#defines-main? [* | fd:int] -> [* | flag:flag]
+# The file's text has a `word main` (in no comment or string).
+word defines-main?
+    dup statbuf syscall.fstat drop
+    statbuf Stat.size@
+    let fd n in
+        n 0 <= if 0 ret end
+        0 n 1 2 fd 0 syscall.mmap
+        let a in
+            a -4096 u> if 0 ret end
+            a n text-defines-main? a n syscall.munmap drop
+        end
+    end
+end
+
+#text-defines-main? [*, addr:ptr | n:int] -> [* | flag:flag]
+word text-defines-main?
+    0 0
+    let a n i after in
+        while i n < do
+            a i + c@
+            let c in
+                c 32 <= if
+                    i 1 + i!
+                elif c '#' == if
+                    while i n < if a i + c@ '\n' != else 0 end do i 1 + i! end
+                elif c '"' == if
+                    i 1 + i!
+                    while i n < if a i + c@ '"' != else 0 end do
+                        a i + c@ '\\' == if 2 else 1 end i + i!
+                    end
+                    i 1 + i! 0 after!
+                elif c '\'' == if
+                    # (a character: '"' or '#' begins nothing)
+                    i 1 + n < if a i + 1 + c@ '\\' == else 0 end if 4 else 3 end i + i! 0 after!
+                else
+                    i
+                    while i n < if a i + c@ 32 > else 0 end do i 1 + i! end
+                    let from in
+                        after if a from + i from - "main" s= if 1 ret end end
+                        a from + i from - "word" s= after!
+                    end
+                end
+            end
+        end
+        0
     end
 end
 
@@ -24287,9 +24369,7 @@ end
 # directory's file of that name, another, is hidden by it, told once for
 # each file and name.
 word shadow-check
-    tok @ c@ '/' == if drop ret end
-    tok-len @ 2 >= if tok @ 2 "./" s= else 0 end if drop ret end
-    tok-len @ 3 >= if tok @ 3 "../" s= else 0 end if drop ret end
+    tok-at-path? if drop ret end
     file @ 0 == if drop ret end
     file @ File.path@ c@ '<' == if drop ret end
     dup statbuf syscall.fstat drop
@@ -32019,6 +32099,7 @@ word rw-changed
     # (by a body read with the rules as they were: they change for the rest
     # of it, the change made when it was defined)
     rw-snap @ if ret end
+    ev-rules @ 1 == if rw-keep ev-rules! end
     rw-classify
     rw-epoch rw-epoch @ 1 + !
 end
@@ -33936,6 +34017,30 @@ inline :asm rw-freezing [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x37e0
 
 global rw-snap     # the rules in force are a copy (its address; 0: the program's own)
 global rw-live     # the program's own then (a copy)
+global ev-rules    # an eval's text is read (libl2s.sl): 1, then a copy of the
+                   # rules in force before its first change of them
+
+global ev-cells    # the cells the text changed in place: a list of each's
+                   # address and what it held, 0 for none
+
+#ev-keep-cell [* | cell] -> [*]
+# The cell is about to change: what it holds kept while an eval's text is
+# read, for when it fails.
+word ev-keep-cell
+    ev-rules @ 0 == if drop ret end
+    let c in
+        ev-cells @ 0 == if list-make ev-cells! end
+        ev-cells @ 0 c list-push ev-cells @ 0 c @ list-push
+    end
+end
+
+#rw-keep [*] -> [* | copy]
+# A copy of the rules, hooks and packs, its lists of pipelines its own (a
+# text may change those in place).
+word rw-keep
+    rw-save
+    2 for i in dup as RulesCopy i 3 + RulesCopy.cells[] dup @ list-copy ! end
+end
 
 #rw-cell [* | i] -> [* | addr]
 # The i-th cell of what a copy of the rules, hooks and packs keeps.
@@ -34103,8 +34208,7 @@ word rw-classify
                                     dup -2 == k 2 == k 3 == or pk and or e cur-def @ == or if
                                         drop
                                         snap 0 == if
-                                            rw-save snap!
-                                            2 for i in snap i 3 + RulesCopy.cells[] dup @ list-copy ! end
+                                            rw-keep snap!
                                         end
                                         snap
                                     end
@@ -50334,7 +50438,7 @@ word b-macro-set
                 end
             end
             drop
-            deep-copy nip e.asmtext!
+            deep-copy nip e.asmtext.addr ev-keep-cell e.asmtext!
         else
             drop drop
         end
@@ -60151,6 +60255,18 @@ word pv-shown?
     end
 end
 
+#pv-made? [* | entry:Entry] -> [* | flag:flag]
+# A definition read while the root file was: one its text does not name as
+# pv-focus reads names (do-it), or one compile-time code made there (an
+# immediate word's, a macro's).  Not a struct's own words, nor the ones the
+# compiler reads for a check (__l2_...).
+word pv-made?
+    let e:Entry in
+        e.name_len@ 5 > if e.name@ 5 "__l2_" s= if 0 ret end end
+        e.flags@ 0x800000 band 0 == e lw-rec Def.file@ main-file @ == and
+    end
+end
+
 #tb-pv-lines [*, addr:ptr, n:int, title-addr:ptr, title-n:int | always:flag] -> [*]
 # A section of the output's lines
 # compile-time code made (# TITLE, then "#   LINE" each).
@@ -60301,7 +60417,7 @@ word tb-pv-source
             while i pv-fmn @ < do
                 pv-fm @ i ShownDef.[] dup ShownDef.entry@ swap ShownDef.kind@
                 let e:Entry k in
-                    e.name@ e.name_len@ pv-shown? if
+                    e.name@ e.name_len@ pv-shown? if 1 else e pv-made? end if
                         k 1 == if e tb-pv-asm else e k tb-pv-word end
                     end
                 end
@@ -81320,6 +81436,21 @@ word eval-lib-path
     end
 end
 
+#tb-lib-ids [*, args:ptr | n:int] -> [*]
+# The identities of the files the -l's of the link's arguments may stand
+# for: a library changed, or one made that hides it, links again.
+word tb-lib-ids
+    lk-init lk-lib-files
+    let files in
+        files vec-n for i in
+            files i vec-text over
+            let a n p in "\nlib=" tb-append a n tb-append ':' tb-byte p tb-identity drop end
+        end
+        files vec-drop
+    end
+    lk-done
+end
+
 #tb-fingerprint [*] -> [*]
 # What the output depends on besides the assembly: the link's settings
 # and arguments, the backend, and the identities of the files it links
@@ -81332,7 +81463,14 @@ word tb-fingerprint
     " strip=" tb-append opt-strip @ tb-dec
     " c=" tb-append uses-c? tb-dec
     " backend=" tb-append "L2_BACKEND" oa-getenv dup if dup strlen tb-append else drop end
-    "\nlink=" tb-append tb-link-args
+    "\nlink=" tb-append
+    ct-tb-n @
+    let s in
+        tb-link-args
+        ct-tb s + ct-tb-n @ s -
+        # (a copy: the text moves when it grows)
+        2dup "-l" has-text? if c-string tb-lib-ids else 2drop end
+    end
     uses-eval? if
         "\neval=" tb-append eval-lib-path dup dup strlen tb-append ':' tb-byte tb-identity drop
     end

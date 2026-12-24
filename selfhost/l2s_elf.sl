@@ -4250,6 +4250,72 @@ word lk-args
     end
 end
 
+#lk-lib-seen [*, files:LkVec, addr:ptr | n:int] -> [*]
+# The files a -l may stand for (its argument: NAME or :FILE) in the
+# directories where it looks, added to the vector.
+word lk-lib-seen
+    let files:LkVec a n in
+        n 0 == if ret end
+        # (libNAME.so and libNAME.a, or FILE)
+        a c@ ':' == if a 1 + n 1 - 1 else a n 2 end
+        let na nn kinds in
+            kinds for k in
+                n 7 + lk-z lk-hold
+                let f in
+                    kinds 1 == if f na nn memcpy 2drop
+                    else
+                        f "lib" memcpy 2drop f 3 + na nn memcpy 2drop
+                        f 3 + nn + k if ".a" else ".so" end memcpy 2drop
+                    end
+                    lk-ldirs @ vec-n for i in
+                        lk-ldirs @ i vec-text f dup strlen lk-path
+                        dup lk-there? if
+                            files vec-add files swap vec-at as LkText
+                            2dup swap LkText.a! swap strlen LkText.n!
+                        else drop end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#lk-lib-files [*, addr:ptr | n:int] -> [* | files:LkVec]
+# The files the -l's of a link's arguments may stand for (a vector of
+# paths, C strings too, valid until lk-done; lk-init called): each
+# libNAME.so and libNAME.a in the -L and the system's directories.
+word lk-lib-files
+    lk-split LkText.size vec-new
+    let v files:LkVec in
+        v vec-n for i in
+            v i vec-text
+            let a n in
+                a n "-L" lk-starts? if a 2 + n 2 - lk-add-dirs end
+                a n "-Wl," lk-starts? if a 4 + n 4 - lk-wl-dirs end
+            end
+        end
+        lk-default-dirs lk-add-dirs
+        v vec-n for i in
+            v i vec-text
+            let a n in
+                a n "-l" lk-starts? if files a 2 + n 2 - lk-lib-seen end
+                a n "-Wl," lk-starts? if
+                    a 4 + n 4 - lk-commas
+                    let parts in
+                        parts vec-n for k in
+                            parts k vec-text
+                            let pa pn in pa pn "-l" lk-starts? if files pa 2 + pn 2 - lk-lib-seen end end
+                        end
+                        parts vec-drop
+                    end
+                end
+            end
+        end
+        v vec-drop
+        files
+    end
+end
+
 #lk-init [*] -> [*]
 # The link's state, empty (lk-kind, lk-pie, lk-strip, lk-libc and lk-out
 # are the caller's).

@@ -72,3 +72,28 @@ test "a local file hiding a stdlib module warns from any directory"
     scratch "explicit.sl" "--no-cache" script
     err "hides" assert-not-contains
 end
+
+# A project's build script is a program: `import build.sl` in the files
+# beside it and under it is the library, from whichever directory.
+test "a build script is not what `import build.sl` finds"
+    "tools" mkdir-scratch 2drop
+    "build.sl" "import stdlib.sl\nimport build.sl\nword main 1 end\n" write-scratch 2drop
+    "gen.sl" "import stdlib.sl\nimport build.sl\nword main &build-cpus drop 42 puti cr 0 end\n" write-scratch 2drop
+    "tools/gen.sl" "import stdlib.sl\nimport build.sl\nword main &build-cpus drop 42 puti cr 0 end\n" write-scratch 2drop
+    scratch "gen.sl" "--no-cache" script
+    err "" assert-str=
+    scratch "tools/gen.sl" "--no-cache" script
+    err "" assert-str=
+    root "gen.sl" "--no-cache" script
+    err "" assert-str=
+end
+
+test "a program beside the importer is imported by ./, and a library that only speaks of main hides the module"
+    "io.sl" "import stdlib.sl\nword forty 40 end\nword main 1 end\n" write-scratch 2drop
+    "explicit.sl" "import stdlib.sl\nimport ./io.sl\npriority 1 word main forty 2 + puti cr 0 end\n" write-scratch 2drop
+    scratch "explicit.sl" "--no-cache" script
+    "strbuf.sl" "import stdlib.sl\n# word main is the importer's\nword text \"word main\" end\nword forty 40 end\n" write-scratch 2drop
+    "bare.sl" "import stdlib.sl\nimport strbuf.sl\nword main forty 2 + puti cr 0 end\n" write-scratch 2drop
+    scratch "bare.sl" "--no-cache" script
+    err scratch warning assert-contains
+end

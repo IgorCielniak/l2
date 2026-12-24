@@ -79,7 +79,9 @@ to-byte [* | x] -> [* | y]
     10:16  0     [x 0]
 ```
 
-At the end two cells are left where there should be one.
+At the end two cells are left where there should be one. An `else` starts from the stack
+its `if` had, and where two paths meet a cell that differs is written `a|b`; `?` stands
+where the stack is not known.
 
 `l2 check FILE` looks for mistakes without building, and is stricter: a value of the wrong
 [kind](kinds.md) and a forgotten error code are errors there. `l2 lint FILE` adds more

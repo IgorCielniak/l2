@@ -657,19 +657,187 @@ end
      11:5  1      [x3 1]
      11:7  if     [x3]
     11:10  3      [x3 3]
-    11:17  4      [x3 3 4]
-     12:5  drop   [x3 3]
-    12:10  dup    [x3 x x]
-    12:14  if     [x3 x]
-    12:17  5      [x3 x 5]
-    12:24  1      [x3 x 5 1]
-    12:26  if     [x3 x 5]
-    12:29  6      [x3 x 5 6]
+    11:17  4      [x3 4]
+     12:5  drop   [x3]
+    12:10  dup    [x x]
+    12:14  if     [x]
+    12:17  5      [x 5]
+    12:24  1      [x 1]
+    12:26  if     [x]
+    12:29  6      [x 6]
 " assert-str=
         l2lsp-cmd "--stack" cmd_arg pa pn cmd_arg "nope" cmd_arg run
         code 1 assert=
         out "l2 stack: no word 'nope' in " assert-starts-with
     end
+end
+
+#stack-of [*, file, file_len, word | word_len] -> [*]
+# Runs `l2 stack` on a word of a scratch file.
+word stack-of
+    let f fn w wn in
+        l2lsp-cmd "--stack" cmd_arg f fn scratch-path cmd_arg w wn cmd_arg run
+        code 0 assert=
+    end
+end
+
+test "l2 stack follows loops with a name, let, defer, match, try and the ways of an if"
+    "ways.sl" "import stdlib.sl
+import arr.sl
+import enum.sl
+import gvars.sl
+const LIMIT 9
+global total
+variant Shape case circle r:int case rect w:int h:int end
+#loops [* | n:int] -> [* | s:int]
+word loops
+    0 swap for i in i + end
+    2 upto + end
+    1 3 range k in k 0 loop-index * + end
+    0 while dup LIMIT < do 1 + dup 5 == if break end end
+    total! 2 *
+end
+#names [* | n:int] -> [* | s:int]
+word names
+    \"me\" let n name:str in
+        defer 7 drop end
+        name puts
+        n 0 < if 1 neg ret end
+        n 1 - n! n
+    end
+    3 +
+end
+#area [* | s:Shape] -> [* | n:int]
+word area
+    match
+        [Shape.circle r] => r r *
+        [Shape.rect w h] => w h *
+    end
+    2 *
+end
+#pick [*, a | n:int] -> [* | s:int]
+word pick
+    match
+        [1 | 2] => 1 +
+        [*] when 9 > => drop 5
+        [_] =>
+    end
+    dup 1 == if 6 elif dup 2 == if 7 else 1 exit end
+    8
+end
+#safe [* | n:int] -> [* | s:int]
+word safe
+    try 3 + catch 2drop 0 end 1 +
+end
+#uneven [* | n:int] -> [* | s:int]
+word uneven
+    if 1 2 else 3 end 4
+end
+" write-scratch 2drop
+    "ways.sl" "loops" stack-of
+    out "loops [* | n:int] -> [* | s:int]
+     10:5  0           [n:int 0]
+     10:7  swap        [x2 x1]
+    10:12  for         [x2]
+    10:21  i           [x2 i]
+    10:23  +           [x3]
+     11:5  2           [x2|x3 2]
+     11:7  upto        [x2|x3 i]
+    11:12  +           [x3]
+     12:5  1           [x2|x3 1]
+     12:7  3           [x2|x3 1 3]
+     12:9  range       [x2|x3]
+    12:20  k           [x2|x3 k]
+    12:22  0           [x2|x3 k 0]
+    12:24  loop-index  [x2|x3 k index]
+    12:35  *           [x2|x3 x3]
+    12:37  +           [x3]
+     13:5  0           [x2|x3 0]
+    13:13  dup         [x2|x3 x x]
+    13:17  LIMIT       [x2|x3 x x LIMIT]
+    13:23  <           [x2|x3 x flag:flag]
+    13:25  do          [x2|x3 x]
+    13:28  1           [x2|x3 x 1]
+    13:30  +           [x2|x3 x3]
+    13:32  dup         [x2|x3 x x]
+    13:36  5           [x2|x3 x x 5]
+    13:38  ==          [x2|x3 x flag:flag]
+    13:41  if          [x2|x3 x]
+     14:5  total!      [x2|x3]
+    14:12  2           [x2|x3 2]
+    14:14  *           [x3]
+" assert-str=
+    "ways.sl" "names" stack-of
+    out "names [* | n:int] -> [* | s:int]
+     18:5  \"me\"  [n:int addr len]
+    19:15  7     [7]
+    19:17  drop  []
+     20:9  name  [name.ptr name.len]
+    20:14  puts  []
+     21:9  n     [n]
+    21:11  0     [n 0]
+    21:13  <     [flag:flag]
+    21:15  if    []
+    21:18  1     [1]
+    21:20  neg   [-x]
+     22:9  n     [n]
+    22:11  1     [n 1]
+    22:13  -     [x3]
+    22:15  n!    []
+    22:18  n     [n]
+     24:5  3     [n 3]
+     24:7  +     [x3]
+" assert-str=
+    "ways.sl" "area" stack-of
+    out "area [* | s:Shape] -> [* | n:int]
+    29:29  r     [r]
+    29:31  r     [r r]
+    29:33  *     [x3]
+    30:29  w     [w]
+    30:31  h     [w h]
+    30:33  *     [x3]
+     32:5  2     [x3 2]
+     32:7  *     [x3]
+" assert-str=
+    "ways.sl" "pick" stack-of
+    out "pick [*, a | n:int] -> [* | s:int]
+    37:20  1     [a 1]
+    37:22  +     [x3]
+    38:18  9     [a n:int 9]
+    38:20  >     [a flag:flag]
+    38:25  drop  []
+    38:30  5     [5]
+     41:5  dup   [x x]
+     41:9  1     [x x 1]
+    41:11  ==    [x flag:flag]
+    41:14  if    [x]
+    41:17  6     [x 6]
+    41:24  dup   [x x]
+    41:28  2     [x x 2]
+    41:30  ==    [x flag:flag]
+    41:33  if    [x]
+    41:36  7     [x 7]
+    41:43  1     [x 1]
+    41:45  exit  [x]
+     42:5  8     [x 6|7 8]
+" assert-str=
+    "ways.sl" "safe" stack-of
+    out "safe [* | n:int] -> [* | s:int]
+     46:9  3      [n:int 3]
+    46:11  +      [x3]
+    46:19  2drop  []
+    46:25  0      [0]
+    46:31  1      [x3|0 1]
+    46:33  +      [x3]
+" assert-str=
+    "ways.sl" "uneven" stack-of
+    out "uneven [* | n:int] -> [* | s:int]
+     50:5  if    []
+     50:8  1     [1]
+    50:10  2     [1 2]
+    50:17  3     [3]
+    50:23  4     [?]
+" assert-str=
 end
 
 test "the words of a struct's fields, and a let name's: hover, definition and completion"

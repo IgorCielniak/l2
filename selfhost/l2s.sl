@@ -17523,7 +17523,7 @@ word match-cells-ahead
                     depth depth @ 1 + !
                     continue
                 end
-                "while" tok= "for" tok= or "begin" tok= or "match" tok= or "with" tok= or lang-block? or if
+                "while" tok= "for" tok= or "begin" tok= or "match" tok= or "with" tok= or block-opener? or if
                     depth depth @ 1 + !
                     continue
                 end
@@ -18479,7 +18479,7 @@ word macro-body
                     took 1 !
                 end
                 "if" tok= took @ 1 == and not
-                "if" tok= "while" tok= or "for" tok= or "begin" tok= or "with" tok= or "match" tok= or lang-block? or and if
+                "if" tok= "while" tok= or "for" tok= or "begin" tok= or "with" tok= or "match" tok= or block-opener? or and if
                     lists @ 0 == if depth depth @ 1 + ! end
                     fr fr @ 1 + !
                     fr @ 24 * mb-blocks +
@@ -18487,7 +18487,7 @@ word macro-body
                         b @ tok-line @ ! b @ 8 + tok-column !
                         b @ 16 +
                         "while" tok= if 1 else "if" tok= if 3 else "for" tok= if 4 else
-                        "begin" tok= if 5 else "with" tok= if 6 else lang-block? if 10 else 7 end end end end end end !
+                        "begin" tok= if 5 else "with" tok= if 6 else mb-block-kind end end end end end !
                     end
                     # (a with's end ahead, as l2c looks for it: else its
                     # error, at the with)
@@ -18597,6 +18597,25 @@ word mb-match-check
     end
 end
 
+#mb-block-kind [*] -> [* | kind]
+# The kind of the block the token opens, for mb-blocks: a match's 7, let
+# 10, defer 11, arena-scope 12, a registered word's 16 + its place in
+# bo-names (15: one past those a byte holds).
+word mb-block-kind
+    "match" tok= if 7 ret end
+    "let" tok= if 10 ret end
+    "defer" tok= if 11 ret end
+    "arena-scope" tok= if 12 ret end
+    tok @ tok-len @ bo-find 16 + dup 255 > if drop 15 end
+end
+
+#mb-opener [* | kind] -> [*, addr | len]
+# The registered word of that kind of block.
+word mb-opener
+    dup 16 < if drop "block" ret end
+    16 - 16 * 8 + bo-names @ + dup @ swap 8 + @
+end
+
 #mb-note [* | depth] -> [*]
 # The next error's block note: the innermost of those blocks but
 # a `with`.
@@ -18612,7 +18631,8 @@ word mb-note
                 "inside '" tb-append
                 b @ 16 + @ 0xff band match
                     [1] => "while_open" [2] => "while" [3] => "if" [4] => "for" [5] => "begin"
-                    [8] => "else" [9] => "list" [10] => "let" [_] => "match"
+                    [7] => "match" [8] => "else" [9] => "list" [10] => "let" [11] => "defer" [12] => "arena-scope"
+                    [_] => b @ 16 + @ 0xff band mb-opener
                 end
                 tb-append "' block opened at " tb-append b @ @ tb-dec ":" tb-append b @ 8 + @ tb-dec
                 s @ tb-take str-text dg-fn swap ! dg-fa swap !

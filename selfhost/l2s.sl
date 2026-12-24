@@ -2899,10 +2899,9 @@ inline :asm lg-mt [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3308] } ;     
 inline :asm lg-mtn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xbf8] } ;       # guard (each: the next, its ops' start and end)
 
 #lint-bit [*, addr | n] -> [* | bit]
-# A lint's (0: none of that name).
+# The bit of a lint of l2s's own (0: it is none).
 word lint-bit
     with a n in
-        a @ n @ "unused-import" s= if 128 ret end
         a @ n @ "must-use" s= if 256 ret end
         0
     end
@@ -2951,8 +2950,6 @@ word warn-option-off
         end
     end
 end
-
-word lint? lint-on @ band 0 != end
 
 #lw-rec [* | entry] -> [* | rec]
 # Its record in the table of definitions.
@@ -6737,99 +6734,6 @@ word own-lints
             i i @ 1 + !
         end
     end
-    128 lint? if lint-imports end
-end
-
-inline :asm closure [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3300] } ;      # lint-imports: the files an import reaches (a byte each)
-
-#lint-imports [*] -> [*]
-# unused-import: an import of the program's whose files (it and those
-# it imports) define nothing the importing file names.
-word lint-imports
-    0
-    with ei in
-        while ei @ nedges @ < do
-            ei @ 48 * edges +
-            with g in
-                g @ @ own-file? if
-                    closure nfiles @ 0 fill-bytes
-                    g @ 40 + @ files - 64 / closure + 1 c!
-                    # (the files the files reached import, until none is new)
-                    1
-                    with more in
-                        while more @ do
-                            more 0 !
-                            0
-                            with j in
-                                while j @ nedges @ < do
-                                    j @ 48 * edges +
-                                    with h in
-                                        h @ @ files - 64 / closure + c@
-                                        h @ 40 + @ files - 64 / closure + c@ 0 == and if
-                                            h @ 40 + @ files - 64 / closure + 1 c! more 1 !
-                                        end
-                                    end
-                                    j j @ 1 + !
-                                end
-                            end
-                        end
-                    end
-                    0
-                    with defines in
-                        0
-                        with i in
-                            while i @ nwords @ < do
-                                i @ 128 * dict +
-                                with e in
-                                    e @ 80 + @ if e @ lw-rec 8 + @ else 0 end
-                                    dup if files - 64 / closure + c@ end if defines 1 ! end
-                                end
-                                i i @ 1 + !
-                            end
-                        end
-                        defines @ if g @ @ g @ lint-uses? not else 0 end if
-                            ct-tb-n @ lint-s swap !
-                            "nothing that the import of '" tb-append g @ 24 + @ g @ 32 + @ tb-append
-                            "' defines is used in this file" tb-append
-                            "unused-import" lint-s @ tb-take str-text g @ @ g @ 8 + @ g @ 16 + @ 6 lint-report
-                        end
-                    end
-                end
-            end
-            ei ei @ 1 + !
-        end
-    end
-end
-
-#lint-uses? [*, file | edge] -> [* | flag]
-# A token of the file names a word defined in a file the
-# import reaches (closure).
-word lint-uses?-read
-    drop
-    lex-state tok-count @
-    with f c e l d mf t n tl otc in
-        cur f @ 40 + @ ! src-end f @ 32 + @ ! lineno 1 ! mfloor mdepth @ !
-        0 ct-free @ 528 ct-alloc dup 0 !
-        with k mk qs in
-            begin
-                qs @ lint-token
-                tok-len @ 0 == if break end
-                tok @ tok-len @ find-name
-                dup if lw-rec 8 + @ end
-                dup if files - 64 / closure + c@ end
-                if k 1 ! break end
-            again
-            ct-free mk @ !
-            c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave tok-count otc @ !
-            k @
-        end
-    end
-end
-
-# (a text read on its own: none of its tokens is a place the parser
-# can be put at)
-word lint-uses?
-    pl-off @ pl-off 1 ! >r lint-uses?-read r> pl-off swap !
 end
 
 # ---- --diagnostics-format json and sarif: each diagnostic a record

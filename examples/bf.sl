@@ -20,17 +20,20 @@ import stdlib.sl
 import dyn_arr.sl
 import fs.sl
 import fmt.sl
+import enum.sl
 
 const TAPE_SIZE 30000
 
 # Operation kinds
-const OP_ADD 1
-const OP_MOVE 2
-const OP_OUT 3
-const OP_IN 4
-const OP_JZ 5      # jump past the matching JNZ when the cell is 0
-const OP_JNZ 6     # jump back past the matching JZ when the cell is not 0
-const OP_CLEAR 7
+enum Op
+    add 1       # (0: no operation)
+    move
+    out
+    in
+    jz          # jump past the matching jnz when the cell is 0
+    jnz         # jump back past the matching jz when the cell is not 0
+    clear
+end
 
 #op@ [*, ops | i] -> [*, kind | arg]
 word op@ 16 * + dup @ swap 8 + @ end
@@ -61,15 +64,15 @@ word compile
             src @ over + c@                         # i byte
             dup command? not if drop 1 + continue end
             dup '+' == over '-' == or over '<' == or over '>' == or if
-                dup '+' == over '-' == or if OP_ADD else OP_MOVE end
+                dup '+' == over '-' == or if Op.add else Op.move end
                 swap delta                          # i kind d
                 # fold the run of the same pair of commands into one add
                 2 pick 1 +
                 while dup len @ < do
                     src @ over + c@
                     dup command? not if drop 1 + continue end
-                    dup '+' == over '-' == or if OP_ADD else
-                        dup '<' == over '>' == or if OP_MOVE else 0 end
+                    dup '+' == over '-' == or if Op.add else
+                        dup '<' == over '>' == or if Op.move else 0 end
                     end
                     4 pick != if drop break end
                     delta rot + swap 1 +
@@ -85,23 +88,23 @@ word compile
                     src @ 2 pick + 2 + c@ ']' == and
                 else 0 end
                 if
-                    ops @ n @ OP_CLEAR 0 op!
+                    ops @ n @ Op.clear 0 op!
                     2 +
                 else
                     open @ n @ da_push open swap !
-                    ops @ n @ OP_JZ 0 op!           # its target comes with ]
+                    ops @ n @ Op.jz 0 op!           # its target comes with ]
                 end
                 n 1 +!
             elif dup ']' == if
                 drop
                 open @ da_len 0 == if "unmatched ']'" die end
                 open @ da_pop nip                  # i jz
-                ops @ n @ OP_JNZ 3 pick op!
-                ops @ over OP_JZ n @ op!
+                ops @ n @ Op.jnz 3 pick op!
+                ops @ over Op.jz n @ op!
                 drop
                 n 1 +!
             else
-                '.' == if OP_OUT else OP_IN end
+                '.' == if Op.out else Op.in end
                 ops @ n @ rot 0 op!
                 n 1 +!
             end
@@ -123,13 +126,13 @@ word run
             steps 1 +!
             ops @ pc @ op@ swap
             match
-                [OP_ADD] => tape @ ptr @ + dup c@ rot + 255 band c!
-                [OP_MOVE] => ptr ptr @ rot + !
-                [OP_OUT] => drop tape @ ptr @ + c@ putc
-                [OP_IN] => drop tape @ ptr @ + getc dup 0 < if drop 0 end c!
-                [OP_CLEAR] => drop tape @ ptr @ + 0 c!
-                [OP_JZ] => tape @ ptr @ + c@ 0 == if pc swap ! else drop end
-                [OP_JNZ] => tape @ ptr @ + c@ 0 != if pc swap ! else drop end
+                [Op.add] => tape @ ptr @ + dup c@ rot + 255 band c!
+                [Op.move] => ptr ptr @ rot + !
+                [Op.out] => drop tape @ ptr @ + c@ putc
+                [Op.in] => drop tape @ ptr @ + getc dup 0 < if drop 0 end c!
+                [Op.clear] => drop tape @ ptr @ + 0 c!
+                [Op.jz] => tape @ ptr @ + c@ 0 == if pc swap ! else drop end
+                [Op.jnz] => tape @ ptr @ + c@ 0 != if pc swap ! else drop end
             end
             pc 1 +!
         end

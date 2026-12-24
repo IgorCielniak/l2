@@ -504,6 +504,192 @@ end
 10
 ```
 
+### Enums (`enum.sl`)
+
+`stdlib/enum.sl` (not imported by `stdlib.sl`) defines the top-level form
+
+```
+enum NAME MEMBER [VALUE] MEMBER [VALUE] ... end
+```
+
+Each member is a constant `NAME.MEMBER`; the first is 0 and each next one more than
+the one before, and an integer after a member sets its value, the members after it
+counting on from there: `enum Color red green 5 blue end` makes `Color.red` 0,
+`Color.green` 5 and `Color.blue` 6. It also defines:
+
+| Word | Effect |
+|---|---|
+| `NAME.count` | `[*] -> [* \| n]`: the number of members |
+| `NAME.name` | `[* \| c:NAME] -> [* \| s:str]`: the member's name, a static string; `""` for a value that is no member's |
+
+Members are identifiers (letters, digits and `_`, as `const` takes); a member twice,
+two members of one value, an integer with no member before it, any other token, a
+missing `end` (a word such as `word` before it) and a name already taken by an enum
+are errors at the token (`ct-parser-error-raised`).
+
+A `match` whose first clause names a member of an enum (`[Color.red]`) is checked:
+when it has no `[_]` clause, the members no unguarded clause names are a warning at
+its `end` ("match on Color (line 12) has no clause for blue and no [_] clause"). The
+match itself is the built-in one: the members are constants.
+
+```l2
+import stdlib.sl
+import enum.sl
+
+enum Color red green 5 blue end
+
+#warm? [* | c] -> [* | flag]
+word warm?
+  match
+    [Color.red] => 1
+    [Color.green | Color.blue] => 0
+  end
+end
+
+word main
+  Color.green puti cr
+  Color.blue Color.name puts
+  Color.count puti cr
+  Color.red warm? puti cr
+  0
+end
+```
+
+```output
+5
+blue
+3
+1
+```
+
+The form records each type in `ct_store.sl`'s store, for tools and the kinds:
+`"enum.types"` lists the names, `"enum.type:NAME"` is a map (`form`, `name`,
+`members`: maps of `name`, `full` and `value`), and `"enum.case:NAME.MEMBER"` names
+the member's type. An enum is meant to be a kind of its own, distinct from `int`.
+
+### Bit sets (`bits`, `enum.sl`)
+
+```
+bits NAME MEMBER [BIT] MEMBER [BIT] ... end
+```
+
+is an enum of bits: the members are 1, 2, 4 and on, and an integer after a member
+sets its bit (a power of two up to 2^62), the members after it taking the next ones.
+`bits Perm read write exec end` makes `Perm.read` 1, `Perm.write` 2 and `Perm.exec`
+4. It also defines:
+
+| Word | Effect |
+|---|---|
+| `NAME.all` | `[*] -> [* \| bits]`: every member's bit |
+| `NAME.count` | `[*] -> [* \| n]`: the number of members |
+| `NAME.bit` | `[* \| i] -> [*, bit, addr \| len]`: the i-th member's bit and name (0 and `""` past the last) |
+| `NAME.name` | `[* \| p:NAME] -> [* \| s:str]`: the names of p's bits joined with `\|` (`read\|exec`), then any bits no member has as one hexadecimal number (`write\|0x108`); `0` for 0 |
+
+`NAME.name` writes the text in a buffer of the type's (`NAME.name.buf`, a
+`sized_global`), which its next call overwrites; copy it to keep it. `bor`, `band`
+and `bxor` combine the bits; the record says they take two of the type and give one
+(`ops` in `"enum.type:NAME"`), for the kinds. A bit not a power of two or past bit
+62, a member past bit 62 and two members of one bit are errors, and the errors of
+an enum's members.
+
+```l2
+import stdlib.sl
+import enum.sl
+
+bits Perm read write exec end
+
+word main
+  Perm.read Perm.exec bor
+  dup puti cr
+  dup Perm.name puts
+  Perm.write band 0 != puti cr
+  Perm.all Perm.name puts
+  Perm.all 8 bor Perm.write bxor Perm.name puts
+  0
+end
+```
+
+```output
+5
+read|exec
+0
+read|write|exec
+read|exec|0x8
+```
+
+### Variants (`variant`, `enum.sl`)
+
+```
+variant NAME case CASE FIELD ... case CASE FIELD ... end
+```
+
+defines a type whose value is one of several cases, each with its own fields. A
+value is the address of a record: a cell with the case's tag (0 for the first case, 1
+for the next), then a cell for each field. A field is `name` or `name:kind`, of a
+kind that takes one cell (a `str` takes two: write a `ptr` and an `int`).
+`variant Shape case circle r:int case rect w:int h:int end` defines:
+
+| Word | Effect |
+|---|---|
+| `Shape.rect` | `[*, w \| h] -> [* \| s]`: a new record on the heap |
+| `Shape.rect.at` | `[*, w, h \| ptr] -> [* \| ptr]`: the record written at ptr |
+| `Shape.rect.w@`, `Shape.rect.w!` | `[* \| s] -> [* \| w]`, `[*, s \| w] -> [*]`: a field (the tag is not checked) |
+| `Shape.rect.tag`, `Shape.rect.size` | the case's tag, and its record's bytes |
+| `Shape.tag` | `[* \| s] -> [* \| tag]`: the tag of a value |
+| `Shape.size`, `Shape.count` | the bytes of the largest case's record, and the number of cases |
+| `Shape.free` | `[* \| s] -> [*]`: frees a record a constructor made (not the values its fields point to) |
+
+A constructor allocates its own case's size; to write another case over a record,
+give `.at` one of `Shape.size` bytes.
+
+A `match` whose first clause names a case of a variant takes the value and goes by
+its tag. `[Shape.rect w h] =>` binds all the case's fields, in their order, as `let`
+locals of the clause (`_` skips one); `[Shape.rect] =>` binds none; `[Shape.circle |
+Shape.dot] =>` takes several cases, without fields; `[_] =>` the rest, as the last
+clause. A `when` guard is an error. Cases with no clause and no `[_]` are a warning,
+as an enum's are, and a value of theirs does nothing.
+
+```l2
+import stdlib.sl
+import enum.sl
+
+variant Shape
+  case circle r:int
+  case rect w:int h:int
+  case dot
+end
+
+#area [* | s] -> [* | n]
+word area
+  match
+    [Shape.circle r] => r r * 3 *
+    [Shape.rect w h] => w h *
+    [Shape.dot] => 0
+  end
+end
+
+word main
+  3 4 Shape.rect
+  dup area puti cr
+  dup 10 Shape.rect.w!
+  dup area puti cr
+  Shape.free
+  0
+end
+```
+
+```output
+12
+40
+```
+
+The record in the store has `form` `"variant"` and, for each case in `members`, its
+`fields`: maps of `name` and `kind` (`""` when it has none).
+
+The names of an enum, a bit set and a variant are the program's: a `private` block and
+an `import ... as P` do not rename them, so two files cannot each declare a type of
+one name.
+
 ### Labels, word pointers and returns
 
 | Form | Meaning |
@@ -1984,6 +2170,7 @@ effect comment.
 | `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror` (either sign) |
 | `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl`, `slab.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once (and `arena-scope`'s: `arena_current`, `arena_redirect`, `arena_owns?`, `arena_quot`); pools of fixed-size objects; a small simple allocator; size classes for many small blocks (`slab_alloc`, `slab_free`, `slab_reset` to give it all back) |
 | `gvars.sl` | `global` and `sized_global` (see [Globals](#globals)) |
+| `enum.sl` | `enum` (see [Enums](#enums-enumsl)), with a check of the matches on one, `bits` (see [Bit sets](#bit-sets-bits-enumsl)) and `variant` (see [Variants](#variants-variant-enumsl)) |
 | `modifiers.sl`, `modifiers_builtin.sl` | modifiers of your own made easy: `tag`, `hot`, `traced`, `timed`, `leaf`, `nosys`, `flags-modifier`, `wrap-modifier`, `check-modifier` (see [modifiers.sl](#modifierssl)); the built-in modifiers written with the API (opt-in) |
 | `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks, sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |

@@ -1,0 +1,4 @@
+{
+  "description": "a variant without cases is an error",
+  "expect_compile_error": true
+}

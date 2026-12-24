@@ -1,0 +1,11 @@
+error[ct-parser-error-raised]: Shape has no case 'Shape.square'
+  --> variant_match_no_case.sl:10:10
+     |
+  10 |         [Shape.square s] => s
+     |          ^^^^^^^^^^^^
+     | = note: compile-time stack: _enum-hook -> enum.sl:__en-at-clause -> enum.sl:__en-variant-step -> enum.sl:__en-vclause -> enum.sl:__en-err -> ct-parser-error-at
+     | = note: while parsing definition 'f'
+     | = note: inside 'let' block opened at 9:95
+     | = note: raised by compile-time code at: stdlib/enum.sl:56:38
+
+1 error(s) emitted

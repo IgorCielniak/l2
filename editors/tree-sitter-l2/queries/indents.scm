@@ -7,6 +7,8 @@
   (macro_definition)
   (struct_definition)
   (static_assert)
+  (enum_definition)
+  (variant_definition)
   (if_block)
   (for_block)
   (while_block)

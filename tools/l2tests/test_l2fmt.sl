@@ -117,6 +117,15 @@ test "upto and range blocks"
     "word upto 0 end\nword main\n    3 upto\n    drop 0\nend\n" assert-str=
 end
 
+# (enum.sl's forms at the top level: what they list opens nothing, a word
+# of their name neither)
+test "enum, bits and variant blocks"
+    "enum Kw\nword 3\n  if   for end\nbits P a b end\nvariant S\n  case c r:int\ncase d\nend\nword f\nbits x\n0\nend\n" format
+    "enum Kw\n    word 3\n    if for end\nbits P a b end\nvariant S\n    case c r:int\n    case d\nend\nword f\n    bits x\n    0\nend\n" assert-str=
+    "private\nenum C\nr g\nend\nend\nword g 0 end\n" format
+    "private\n    enum C\n        r g\n    end\nend\nword g 0 end\n" assert-str=
+end
+
 test "let blocks"
     "word main\n1 2 let a n:int in\na n +\nn!\nend\n0\nend\n" format
     "word main\n    1 2 let a n:int in\n        a n +\n        n!\n    end\n    0\nend\n" assert-str=

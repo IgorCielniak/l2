@@ -80,6 +80,11 @@ syn match l2ConstName /[^ \t()\[\]{};,#"'`]\+/ contained
 
 syn keyword l2Structure struct cstruct cunion nextgroup=l2TypeName skipwhite
 syn match l2TypeName /[^ \t()\[\]{};,#"'`]\+/ contained
+" enum.sl's enum, bits and variant start their line (bits in the first
+" column: a program's own word may have the name)
+syn match l2Structure /^\s*\zs\%(enum\|variant\)\ze\s/ nextgroup=l2TypeName skipwhite
+syn match l2Structure /^bits\ze\s/ nextgroup=l2TypeName skipwhite
+syn match l2Field /\%(^\s*\%(variant\s.*\s\)\=\)\@<=case\ze\s/ nextgroup=l2ConstName skipwhite
 syn keyword l2Field field cfield nextgroup=l2FieldName skipwhite
 syn match l2FieldName /[^ \t()\[\]{};,#"'`]\+/ contained nextgroup=l2FieldType skipwhite
 syn match l2FieldType /\<\%(\d\+\>\)\@![^ \t#]\+/ contained

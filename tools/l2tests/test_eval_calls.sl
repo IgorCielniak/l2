@@ -180,6 +180,63 @@ test "a fault in eval'd code undoes its definitions"
     end
 end
 
+#retry-source [*] -> [*, addr | len]
+# Texts with an error after what they import and define, then without it.
+word retry-source
+    "import stdlib.sl
+import eval.sl
+import str.sl
+#retry [*, defs, dn, use | un] -> [*]
+word retry
+    let d dn u un in
+        d dn \"\\nword q__ nosuch end\" str_cat eval drop
+        \"0 puti\" eval drop
+        d dn \"\\n1 0 / drop\" str_cat eval drop
+        \"1 puti\" eval drop
+        d dn \"\\n\" str_cat u un str_cat eval drop cr
+    end
+end
+word main
+    \"import enum.sl\" \"enum C a b end C.b puti\" retry
+    \"import enum.sl\\nenum E a b end\" \"E.b puti\" retry
+    \"import enum.sl\\nvariant V case a n:int case b end\" \"5 V.a match [V.a n] => n puti [V.b] => end\" retry
+    \"import enum.sl\\nbits B r w end\" \"B.w puti\" retry
+    \"import strbuf.sl\" \"8 strbuf_new strbuf_free 3 puti\" retry
+    \"import stdlib.sl\\nstruct P field x int field y int end\" \"P.size puti\" retry
+    \"word foo 4 end\" eval drop
+    \"word rule list-new \\\"foo\\\" list-append list-new \\\"7\\\" list-append ct-rewrite-add-grammar drop end\\ncompile-time rule\\nfoo puti\"
+    let r rn in
+        r rn \"\\nnosuch\" str_cat eval drop \"foo puti\" eval drop
+        r rn \"\\n1 0 / drop\" str_cat eval drop \"foo puti\" eval drop
+        r rn eval drop cr
+    end
+    0
+end
+"
+end
+
+# What a text that failed had imported and defined does not hinder the next.
+@timeout 300000
+test "a failed eval leaves no import, type, token hook or rewrite rule behind"
+    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    let la ln in
+        "retry.sl" retry-source write-scratch
+        let p pn in
+            "retry" scratch-path
+            let e en in
+                l2s p pn cmd_arg "-o" cmd_arg e en cmd_arg "--no-cache" cmd_arg
+                "-l" cmd_arg la ln cmd_arg "-l" cmd_arg "c" cmd_arg run
+                code 0 assert=
+                e en cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
+                code 0 assert=
+                out "011\n011\n015\n012\n013\n0116\n4747\n" assert-str=
+                err "token hook" assert-not-contains
+                err "already" assert-not-contains
+            end
+        end
+    end
+end
+
 #embed-source [*] -> [*, addr | len]
 # A program whose text (--source-embed) the session reads again, with the
 # forms whose names are the compiler's: loops' indexes, let, defer, match,

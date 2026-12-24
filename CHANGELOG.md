@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: an eval that failed left the files it had imported marked as imported (a later import of them defined nothing), and its structs, enum names, token hooks, rewrite rules and language packs in force, which could break every eval after it (also in the REPL). They are undone with its words.
 - Fixed: a program with an unchanged source stayed "up to date" when the file a `-l` stands for changed, or another came before it (a libNAME.so made next to libNAME.a, a library in an earlier `-L`). It is linked again now.
 - Fixed: `l2 stack` (and the editors' stack hints) showed `?` after a `for NAME in`, a `defer`, a `match`'s clause, a constant or a global. It follows named loops and the foreach words, defer bodies, clauses with their names and guards, `try`, and the ways of an `if`: a branch starts from the stack the `if` had, and code after a `ret` or `break` has no lines.
 - Fixed: `--preview`'s transformed source left out the definitions compile-time code made in the file (a top-level immediate word's, a macro's) and those with a dash or a dot in their name.

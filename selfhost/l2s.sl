@@ -32251,6 +32251,7 @@ word rw-changed
     # (by a body read with the rules as they were: they change for the rest
     # of it, the change made when it was defined)
     rw-snap @ if ret end
+    ev-rules @ 1 == if rw-keep ev-rules! end
     rw-classify
     rw-epoch rw-epoch @ 1 + !
 end
@@ -34187,6 +34188,41 @@ inline :asm rw-freezing [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x37e0
 
 global rw-snap     # the rules in force are a copy (its address; 0: the program's own)
 global rw-live     # the program's own then (a copy)
+global ev-rules    # an eval's text is read (libl2s.sl): 1, then a copy of the
+                   # rules in force before its first change of them
+
+global ev-cells    # the cells the text changed in place: a list of each's
+                   # address and what it held, 0 for none
+
+#ev-keep-cell [* | cell] -> [*]
+# The cell is about to change: what it holds kept while an eval's text is
+# read, for when it fails.
+word ev-keep-cell
+    ev-rules @ 0 == if drop ret end
+    let c in
+        ev-cells @ 0 == if list-make ev-cells! end
+        ev-cells @ 0 c list-push ev-cells @ 0 c @ list-push
+    end
+end
+
+#ev-cells-back [* | cells:List] -> [*]
+# The cells of the list as they were (the latest change first).
+word ev-cells-back
+    let l:List in
+        l 0 == if ret end
+        l.count@ 2 / for
+            l r@ 1 - 2 * 1 + list-at Value.payload@ l r@ 1 - 2 * list-at Value.payload@ swap !
+        end
+    end
+end
+
+#rw-keep [*] -> [* | copy]
+# A copy of the rules, hooks and packs, its lists of pipelines its own (a
+# text may change those in place).
+word rw-keep
+    rw-save
+    2 for i in dup as RulesCopy i 3 + RulesCopy.cells[] dup @ list-copy ! end
+end
 
 #rw-cell [* | i] -> [* | addr]
 # The i-th cell of what a copy of the rules, hooks and packs keeps.
@@ -34354,8 +34390,7 @@ word rw-classify
                                     dup -2 == k 2 == k 3 == or pk and or e cur-def @ == or if
                                         drop
                                         snap 0 == if
-                                            rw-save snap!
-                                            2 for i in snap i 3 + RulesCopy.cells[] dup @ list-copy ! end
+                                            rw-keep snap!
                                         end
                                         snap
                                     end
@@ -50658,7 +50693,7 @@ word b-macro-set
                 end
             end
             drop
-            deep-copy nip e.asmtext!
+            deep-copy nip e.asmtext.addr ev-keep-cell e.asmtext!
         else
             drop drop
         end

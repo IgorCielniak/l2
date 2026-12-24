@@ -188,7 +188,7 @@ word sf-kind
         a n f 72 + @ kd-resolve
         let k in
             star if k 0 >= if k kd-form 5 == else 0 end if k else K-PTR end ret end
-            k 0 max
+            k 0 < if a n 0 kd-type-kind else k end
         end
     end
 end
@@ -456,7 +456,10 @@ word sw-text
         end
         op SW-NTH == if sw-s @ sr-ent 16 + @ sw-tb-times "+" tb-append ret end
         # (the address)
-        op SW-SET == if "swap " tb-append end
+        op SW-SET == if
+            off 0 == if f 32 + @ field-store tb-append ret end
+            "swap " tb-append
+        end
         op SW-ELEM-SET == if "-rot " tb-append end
         op SW-ELEM >= if f 24 + @ sw-tb-times "+ " tb-append end
         off if off tb-dec " + " tb-append end

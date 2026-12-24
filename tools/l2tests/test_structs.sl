@@ -305,3 +305,127 @@ word main 0 a drop 0 b drop 0 c drop 0 d drop 0 e drop 0 f drop 0 g drop 0 0 h 0
     err "'Line.next!' takes next:Line, but gets an Other" assert-contains
     err "4 warning(s) emitted" assert-contains
 end
+
+const ARRAYS "import float.sl
+struct Point field x i32 field y i16 end
+struct All
+    field a u8 3 field b i8 3 field c u16 3 field d i16 3 field e u32 3 field f i32 3
+    field g i64 3 field h f32 3 field i f64 3 field j ptr 3 field k 1 3 field l 2 3
+    field m 4 3 field n 8 3 field p Point 3 field q All* 3 field r 5 3 field z u8
+end
+struct Outer field first 1 field in All end
+"
+
+const ELEMENTS "
+word show puti 32 putc end
+#guard [*, base | i] -> [*]
+# Every element but i's of the arrays is what it was before (0x55 bytes).
+word guard
+    let d i in
+        3 for j in
+            j i != if
+                d j Outer.in.a@[] 0x55 == d j Outer.in.d@[] 0x5555 == and d j Outer.in.f@[] 0x55555555 == and
+                d j Outer.in.g@[] 0x5555555555555555 == and d j Outer.in.p[] Point.y@ 0x5555 == and
+                d j Outer.in.k@[] 0x55 == and d j Outer.in.m@[] 0x55555555 == and not if \"changed \" puts j puti cr end
+            end
+        end
+        d Outer.in.z@ 0x55 == d Outer.first@ 0x55 == and not if \"changed\" puts end
+    end
+end
+word main
+    Outer.size alloc
+    let d in
+        3 for i in
+            d Outer.size 0x55 memset
+            d i -1 Outer.in.a![] d i -1 Outer.in.b![] d i -1 Outer.in.c![] d i -1 Outer.in.d![]
+            d i -1 Outer.in.e![] d i -1 Outer.in.f![] d i -1 Outer.in.g![] d i 1.5 Outer.in.h![]
+            d i 2.5 Outer.in.i![] d i d Outer.in.j![] d i -1 Outer.in.k![] d i -1 Outer.in.l![]
+            d i -1 Outer.in.m![] d i -1 Outer.in.n![] d i d Outer.in.q![]
+            d i Outer.in.p[] i 7 - Point.x! d i Outer.in.p[] i 9 - Point.y!
+            d i Outer.in.a@[] show d i Outer.in.b@[] show d i Outer.in.c@[] show d i Outer.in.d@[] show
+            d i Outer.in.e@[] show d i Outer.in.f@[] show d i Outer.in.g@[] show
+            d i Outer.in.h@[] d i Outer.in.i@[] + float>int show
+            d i Outer.in.j@[] d == show d i Outer.in.q@[] d == show
+            d i Outer.in.k@[] show d i Outer.in.l@[] show d i Outer.in.m@[] show d i Outer.in.n@[] show
+            d i Outer.in.p[] Point.x@ show d i Outer.in.p[] Point.y@ show
+            d i Outer.in.r[] d Outer.in.r.addr - show d i Outer.[] d - Outer.size i * == show cr
+            d i guard
+        end
+        d Outer.size free
+    end
+    0
+end
+"
+
+test-each "the elements of arrays: each width and sign, their neighbours kept" ( "-O0" ) ( "-O1" ) ( "-O2" ) ( "-O3" ) ( "--debug" )
+    let a an in
+        "elems" ARRAYS ELEMENTS str_cat a an "255 -1 65535 -1 4294967295 -1 -1 4 1 1 255 65535 4294967295 -1 -7 -9 0 1 
+255 -1 65535 -1 4294967295 -1 -1 4 1 1 255 65535 4294967295 -1 -6 -8 5 1 
+255 -1 65535 -1 4294967295 -1 -1 4 1 1 255 65535 4294967295 -1 -5 -7 10 1 
+" runs
+    end
+end
+
+test "an array's elements in compile-time code, macros and a file imported under a name"
+    "shapes.sl" "struct P field x i32 field y i32 end
+struct S field n i64 field tags u16 4 field ps P 3 end
+struct __H field a u8 4 end
+word priv __H.size alloc let h in h 2 7 __H.a![] h 2 __H.a@[] h __H.size free end end
+" write-scratch 2drop
+    "arr2" "import shapes.sl as geo
+import shapes.sl only S priv
+#under [* | s:geo.S] -> [*]
+word under
+    let s in
+        s 1 9 geo.S.tags![] s 1 geo.S.tags@[] puti s 1 geo.S.tags[] s - puti
+        s 1 geo.S.[] s - puti s 2 geo.S.ps[] s - puti geo.priv puti cr
+    end
+end
+macro third (t) ` 2 $t[] ` emit ;
+word by-name
+    let s in
+        s 1 8 S.tags![] s 1 S.tags@[] puti s third S.ps s - puti s 1 S.[] s - puti priv puti cr
+    end
+end
+word calc geo.S.size alloc let s in 4 for i in s i i 3 * geo.S.tags![] end 0 4 for i in s i geo.S.tags@[] + end s geo.S.size free end end
+word now calc puti cr end
+compile-time now
+word main geo.S.size 2 * alloc let s in s under s by-name s geo.S.size 2 * free end 0 end
+" "" build
+    code 0 assert= err "" assert-str= out "18\n" assert-contains
+    "arr2" scratch-path scratch 2swap _sup_command run
+    out "91040327\n832407\n" assert-str=
+end
+
+test "a [] right after a word is a part of it, elsewhere two tokens"
+    "tok.sl" "word main 0 foo[] foo [ ] S.t@[] &x[] f[1] ] 0 end\n" write-scratch
+    let p pn in scratch l2s-in p pn cmd_arg "--emit-tokens" cmd_arg run end
+    code 0 assert=
+    out "1:1\tword\n1:6\tmain\n1:11\t0\n1:13\tfoo[]\n1:19\tfoo\n1:23\t[\n1:25\t]\n1:27\tS.t@[]\n1:34\t&x[]\n1:39\tf\n1:40\t[\n1:41\t1\n1:42\t]\n1:44\t]\n1:46\t0\n1:48\tend\n" assert-str=
+    "word main 0 foo[] drop 0 end\n" "unknown word 'foo[]'" fails
+    "struct S field t u8 3 field n u8 end\nword main 0 0 S.n[] drop 0 end\n" "help: 'S.n' is no array" fails
+    "struct S field t 5 3 end\nword main 0 0 S.t@[] drop 0 end\n" "help: the field 'S.t' has no @ or ! (its width is not 1, 2, 4 or 8 bytes): 'S.t[]' is its address" fails
+end
+
+test "the kinds of an array's words"
+    "akinds" "struct Point field x i32 end
+kind Fd int
+struct S field ps Point 3 field fds Fd 4 field next S* 2 end
+#a [* | s:S] -> [* | p:Point]
+word a 1 S.ps[] end
+#b [* | s:S] -> [* | p:S]
+word b 1 S.ps[] end
+#c [* | s:S] -> [* | f:Point]
+word c 1 S.fds@[] end
+#d [*, s:S | p:Point] -> [*]
+word d 1 swap S.next![] end
+#e [* | s:S] -> [* | s:S]
+word e 1 S.[] 1 S.next@[] end
+word main 0 a drop 0 b drop 0 c drop 0 0 d 0 e drop 0 end
+" "" build
+    code 0 assert=
+    err "'b' leaves a Point for its output p:S" assert-contains
+    err "'c' leaves a Fd for its output f:Point" assert-contains
+    err "'S.next![]' takes next:S, but gets a Point" assert-contains
+    err "3 warning(s) emitted" assert-contains
+end

@@ -8281,6 +8281,15 @@ word word-char?
     1
 end
 
+#skip-brackets [*] -> [*]
+# Past a [] right after a word's characters: part of it (S.tags[], an
+# element of an array).
+inline word skip-brackets
+    cur @ src-end @ 1 - < if cur @ c@ '[' == else 0 end if
+        cur @ 1 + c@ ']' == if cur cur @ 2 + ! end
+    end
+end
+
 # up to the closing quote q, past escapes
 word scan-quoted
     with q in
@@ -8928,6 +8937,7 @@ word token-read
                         adv
                     end
                 end
+                skip-brackets
             end
         end
         end
@@ -20339,7 +20349,8 @@ word alias-word-end
     char-classes
     let p e cl in
         while p e < if cl p c@ + c@ dup '0' == swap '5' >= or else 0 end do p 1 + p! end
-        p
+        # (a [] right after it is a part of it: S.tags[])
+        p dup 1 + e < if dup c@ '[' == else 0 end if dup 1 + c@ ']' == if 2 + end end
     end
 end
 
@@ -37292,6 +37303,7 @@ word one-token?
             else
                 drop
                 while more if word-char? else 0 end do adv end
+                skip-brackets
             end
         end
         end
@@ -59159,6 +59171,7 @@ word et-next
                     while i @ e @ < if i @ et-sep? not else 0 end do
                         i i @ 1 + !
                     end
+                    i @ 1 + e @ < if i @ c@ '[' == else 0 end if i @ 1 + c@ ']' == if i i @ 2 + ! end end
                     p @ i @ p @ - ret
                 end
             end

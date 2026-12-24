@@ -7,6 +7,11 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- New stdlib/derive.sl: `derive show eq hash json` after a struct, enum, bits type, variant or kind makes `T.show`, `T.eq`, `T.hash`, `T.json` and `T.from-json` from its fields; `derive-register` adds names of one's own.
+- `ct-program-types` works while the program is read (the types so far), and a field's map tells its `kind`, `holds`, `array?` and `signed?`. New: `ct-type-last` and `ct-program-events?`.
+- `ct-diagnostic-raise` reports at the Diagnostic's own origin, and `ct-diagnostic-warning` and `ct-diagnostic-note` take a Diagnostic too.
+- Fixed: in the REPL, an immediate word used at a line's top level ran twice, the second time with its strings as addresses and lengths, so `enum` and others failed there.
+- Fixed: a struct's field of a variant's kind was read as the record itself, not as its address.
 - l2s: a body read later (an inline word's, a compile-time word's) is read with the rewriting rules, the token hooks and the language packs of its definition, however they changed since: the error "l2s cannot read this body" is gone. A word whose own body changes them reads its rest with the new ones.
 - l2s: a token hook on a quotation gets its backtick with the parser right after it: it can read on, look ahead and put text there, and leave the backtick (the quotation is then what is left of it). It was an error when it took the backtick, and else read past the quotation. A hook can also go back to where it was (`ct-parser-set-pos`) in the body of a compile-time word.
 - l2s: the lints are plugins, `stdlib/plugins/lint/NAME.sl`, loaded only when `-W NAME` (or `-W all`, `--lint`) asks for them; `plugins/lint/NAME.sl` in the program's directory is one of your own. New words for them: `ct-lint-define`, `ct-lint-warn`, `ct-def-find-ops` (operations that match a pattern, `"%int exit"`), `ct-file-words`, `ct-source-token` and `ct-def-made-by`. Their warnings are told together, sorted by place, `--lint` takes about half the time on tools/lev.sl, and a `-W` name that is no lint is an error (`plugin-not-found`).

@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- The block memory words work 16 bytes at a time: `memmove` to a higher overlapping address (an insert at the start of an array) takes a tenth of the time, `memcpy` of 64 to 500 bytes half, `index_of_byte` a fourth to a twentieth (a line's end in a text), `strlen` a fourth, `memcmp` and `memeq` two thirds.
 - `--live` works in containers: its thread is made with descriptors of its
   own, where it called unshare(2) before, which Docker's default seccomp
   profile refuses.  `bench_runtime --ab` and `tools/perf_gate.sh` leave out

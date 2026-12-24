@@ -171,73 +171,10 @@ end
     mov r10, rcx
     test rcx, rcx          ; a length of 0 or less: nothing
     jle .done
-    ; under 64 bytes: cells, the last one ending at the end (under 8:
-    ; two overlapping words, or bytes), not rep movsb, slow to start
-    cmp rcx, 64
-    jae .rep
-    cmp rcx, 8
-    jb .under8
-    mov r9, [rsi + rcx - 8]
-    lea r8, [rcx - 8]
-    xor edx, edx
-.cells:
-    mov rax, [rsi + rdx]
-    mov [rdi + rdx], rax
-    add rdx, 8
-    cmp rdx, r8
-    jb .cells
-    mov [rdi + rcx - 8], r9
-    jmp .done
-.under8:
-    cmp rcx, 4
-    jb .under4
-    mov eax, [rsi]
-    mov edx, [rsi + rcx - 4]
-    mov [rdi], eax
-    mov [rdi + rcx - 4], edx
-    jmp .done
-.under4:
-    test rcx, rcx
-    jz .done
-    movzx eax, byte [rsi]
-    movzx edx, byte [rsi + rcx - 1]
-    cmp rcx, 2
-    jb .one
-    movzx r8d, word [rsi]
-    mov [rdi], r8w
-    mov [rdi + rcx - 1], dl
-    jmp .done
-.one:
-    mov [rdi], al
-    jmp .done
-.rep:
-    rep movsb
-.done:
-}
-;
-
-#memmove [*, dst_addr:ptr, src_addr:ptr | len:int] -> [*]
-# Copies len bytes from src to dst; the regions may overlap (a len of 0 or
-# less copies nothing).
-:asm memmove [*, dst:ptr:rdi, src:ptr:rsi | len:int:rcx] -> [*] {
-    test rcx, rcx          ; a length of 0 or less: nothing
-    jle .done
-    ; up to 32 bytes: every word read before one is written (so the
-    ; regions may overlap), not rep movsb, slow to start
-    cmp rcx, 32
-    ja .long
+    ; up to 64 bytes: everything is read before anything is written, with
+    ; the last block ending at the end
     cmp rcx, 16
-    jb .under16
-    mov rax, [rsi]
-    mov rdx, [rsi + 8]
-    mov r8, [rsi + rcx - 16]
-    mov r9, [rsi + rcx - 8]
-    mov [rdi], rax
-    mov [rdi + 8], rdx
-    mov [rdi + rcx - 16], r8
-    mov [rdi + rcx - 8], r9
-    jmp .done
-.under16:
+    ja .over16
     cmp rcx, 8
     jb .under8
     mov rax, [rsi]
@@ -254,8 +191,6 @@ end
     mov [rdi + rcx - 4], edx
     jmp .done
 .under4:
-    test rcx, rcx
-    jz .done
     movzx eax, byte [rsi]
     movzx edx, byte [rsi + rcx - 1]
     cmp rcx, 2
@@ -267,40 +202,217 @@ end
 .one:
     mov [rdi], al
     jmp .done
-.long:
-    ; under 64 bytes a forward copy may make (dst - src, unsigned, at least
-    ; len: below src or past the source), cells: the last one read first
-    ; (from 64 rep movsb is as fast)
+.over16:
+    cmp rcx, 32
+    ja .over32
+    movdqu xmm0, [rsi]
+    movdqu xmm1, [rsi + rcx - 16]
+    movdqu [rdi], xmm0
+    movdqu [rdi + rcx - 16], xmm1
+    jmp .done
+.over32:
     cmp rcx, 64
+    ja .long
+    movdqu xmm0, [rsi]
+    movdqu xmm1, [rsi + 16]
+    movdqu xmm2, [rsi + rcx - 32]
+    movdqu xmm3, [rsi + rcx - 16]
+    movdqu [rdi], xmm0
+    movdqu [rdi + 16], xmm1
+    movdqu [rdi + rcx - 32], xmm2
+    movdqu [rdi + rcx - 16], xmm3
+    jmp .done
+.long:
+    ; 64 bytes a turn, the writes aligned; from 1024 bytes rep movsb is as
+    ; fast.  The first 16 bytes and the last 64 are read before the loop and
+    ; written after it
+    cmp rcx, 1024
     jae .rep
-    mov rax, rdi
-    sub rax, rsi
-    cmp rax, rcx
-    jb .rep
-    mov r9, [rsi + rcx - 8]
-    lea r8, [rcx - 8]
-    xor edx, edx
-.cells:
-    mov rax, [rsi + rdx]
-    mov [rdi + rdx], rax
-    add rdx, 8
-    cmp rdx, r8
-    jb .cells
-    mov [rdi + rcx - 8], r9
+    movdqu xmm8, [rsi]
+    movdqu xmm4, [rsi + rcx - 64]
+    movdqu xmm5, [rsi + rcx - 48]
+    movdqu xmm6, [rsi + rcx - 32]
+    movdqu xmm7, [rsi + rcx - 16]
+    lea rdx, [rdi + rcx - 64]      ; where the last 64 bytes go
+    mov r8, rdi
+    lea rax, [rdi + 16]
+    and rax, -16
+    sub rax, rdi                   ; 1 to 16 bytes to the first aligned write
+    add rsi, rax
+    add rdi, rax
+    cmp rdi, rdx
+    jae .tail
+.blocks:
+    movdqu xmm0, [rsi]
+    movdqu xmm1, [rsi + 16]
+    movdqu xmm2, [rsi + 32]
+    movdqu xmm3, [rsi + 48]
+    movdqa [rdi], xmm0
+    movdqa [rdi + 16], xmm1
+    movdqa [rdi + 32], xmm2
+    movdqa [rdi + 48], xmm3
+    add rsi, 64
+    add rdi, 64
+    cmp rdi, rdx
+    jb .blocks
+.tail:
+    movdqu [rdx], xmm4
+    movdqu [rdx + 16], xmm5
+    movdqu [rdx + 32], xmm6
+    movdqu [rdx + 48], xmm7
+    movdqu [r8], xmm8
     jmp .done
 .rep:
-    cmp rdi, rsi
-    jbe .forward           ; dst at or below src: a forward copy is safe
-    lea rax, [rsi + rcx]
-    cmp rdi, rax
-    jae .forward           ; no overlap
-    lea rsi, [rsi + rcx - 1]
-    lea rdi, [rdi + rcx - 1]
-    std                    ; copy from the last byte down
     rep movsb
-    cld
+.done:
+}
+;
+
+#memmove [*, dst_addr:ptr, src_addr:ptr | len:int] -> [*]
+# Copies len bytes from src to dst; the regions may overlap (a len of 0 or
+# less copies nothing).
+:asm memmove [*, dst:ptr:rdi, src:ptr:rsi | len:int:rcx] -> [*] {
+    test rcx, rcx          ; a length of 0 or less: nothing
+    jle .done
+    ; up to 64 bytes: everything is read before anything is written, with
+    ; the last block ending at the end
+    cmp rcx, 16
+    ja .over16
+    cmp rcx, 8
+    jb .under8
+    mov rax, [rsi]
+    mov rdx, [rsi + rcx - 8]
+    mov [rdi], rax
+    mov [rdi + rcx - 8], rdx
+    jmp .done
+.under8:
+    cmp rcx, 4
+    jb .under4
+    mov eax, [rsi]
+    mov edx, [rsi + rcx - 4]
+    mov [rdi], eax
+    mov [rdi + rcx - 4], edx
+    jmp .done
+.under4:
+    movzx eax, byte [rsi]
+    movzx edx, byte [rsi + rcx - 1]
+    cmp rcx, 2
+    jb .one
+    movzx r8d, word [rsi]
+    mov [rdi], r8w
+    mov [rdi + rcx - 1], dl
+    jmp .done
+.one:
+    mov [rdi], al
+    jmp .done
+.over16:
+    cmp rcx, 32
+    ja .over32
+    movdqu xmm0, [rsi]
+    movdqu xmm1, [rsi + rcx - 16]
+    movdqu [rdi], xmm0
+    movdqu [rdi + rcx - 16], xmm1
+    jmp .done
+.over32:
+    cmp rcx, 64
+    ja .long
+    movdqu xmm0, [rsi]
+    movdqu xmm1, [rsi + 16]
+    movdqu xmm2, [rsi + rcx - 32]
+    movdqu xmm3, [rsi + rcx - 16]
+    movdqu [rdi], xmm0
+    movdqu [rdi + 16], xmm1
+    movdqu [rdi + rcx - 32], xmm2
+    movdqu [rdi + rcx - 16], xmm3
+    jmp .done
+.long:
+    ; a forward copy may be made when dst - src, unsigned, is at least len
+    ; (dst below src or past the source)
+    mov rax, rdi
+    sub rax, rsi
+    jz .done
+    cmp rax, rcx
+    jae .forward
+    ; dst inside the source: from the end down, 64 bytes a turn, the
+    ; writes aligned.  The last 16 bytes and the first 64 are read before
+    ; the loop and written after it
+    movdqu xmm8, [rsi + rcx - 16]
+    movdqu xmm4, [rsi]
+    movdqu xmm5, [rsi + 16]
+    movdqu xmm6, [rsi + 32]
+    movdqu xmm7, [rsi + 48]
+    lea rdx, [rdi + 64]            ; the end of the first 64 bytes' place
+    lea r8, [rdi + rcx - 16]
+    lea r9, [rdi + rcx]
+    add rsi, rcx
+    lea rax, [r9 - 1]
+    and rax, -16                   ; 1 to 16 bytes below the end
+    sub r9, rax
+    sub rsi, r9
+    mov r9, rax
+    cmp r9, rdx
+    jbe .head
+.down:
+    movdqu xmm0, [rsi - 16]
+    movdqu xmm1, [rsi - 32]
+    movdqu xmm2, [rsi - 48]
+    movdqu xmm3, [rsi - 64]
+    movdqa [r9 - 16], xmm0
+    movdqa [r9 - 32], xmm1
+    movdqa [r9 - 48], xmm2
+    movdqa [r9 - 64], xmm3
+    sub rsi, 64
+    sub r9, 64
+    cmp r9, rdx
+    ja .down
+.head:
+    movdqu [rdi], xmm4
+    movdqu [rdi + 16], xmm5
+    movdqu [rdi + 32], xmm6
+    movdqu [rdi + 48], xmm7
+    movdqu [r8], xmm8
     jmp .done
 .forward:
+    ; 64 bytes a turn, the writes aligned; from 1024 bytes rep movsb is as
+    ; fast.  The first 16 bytes and the last 64 are read before the loop and
+    ; written after it
+    cmp rcx, 1024
+    jae .rep
+    movdqu xmm8, [rsi]
+    movdqu xmm4, [rsi + rcx - 64]
+    movdqu xmm5, [rsi + rcx - 48]
+    movdqu xmm6, [rsi + rcx - 32]
+    movdqu xmm7, [rsi + rcx - 16]
+    lea rdx, [rdi + rcx - 64]      ; where the last 64 bytes go
+    mov r8, rdi
+    lea rax, [rdi + 16]
+    and rax, -16
+    sub rax, rdi                   ; 1 to 16 bytes to the first aligned write
+    add rsi, rax
+    add rdi, rax
+    cmp rdi, rdx
+    jae .tail
+.blocks:
+    movdqu xmm0, [rsi]
+    movdqu xmm1, [rsi + 16]
+    movdqu xmm2, [rsi + 32]
+    movdqu xmm3, [rsi + 48]
+    movdqa [rdi], xmm0
+    movdqa [rdi + 16], xmm1
+    movdqa [rdi + 32], xmm2
+    movdqa [rdi + 48], xmm3
+    add rsi, 64
+    add rdi, 64
+    cmp rdi, rdx
+    jb .blocks
+.tail:
+    movdqu [rdx], xmm4
+    movdqu [rdx + 16], xmm5
+    movdqu [rdx + 32], xmm6
+    movdqu [rdx + 48], xmm7
+    movdqu [r8], xmm8
+    jmp .done
+.rep:
     rep movsb
 .done:
 }
@@ -314,46 +426,71 @@ end
     xor eax, eax
     test rcx, rcx          ; (a length of 0 or less: equal)
     jle .done
-    cmp rcx, 8
-    jb .bytes
-    lea rdx, [rcx - 8]     ; the last cell's offset
-    xor r8d, r8d
-.cells:
-    mov rax, [rsi + r8]
-    mov r9, [rdi + r8]
-    cmp rax, r9
-    jne .cell_differs
-    add r8, 8
+    xor r8d, r8d           ; the offset of the block compared
+    cmp rcx, 16
+    jb .under16
+    lea rdx, [rcx - 16]    ; the last block's offset
+.blocks:
+    movdqu xmm0, [rsi + r8]
+    movdqu xmm1, [rdi + r8]
+    pcmpeqb xmm0, xmm1
+    pmovmskb r9d, xmm0
+    sub r9d, 0xffff
+    jnz .block_differs
+    add r8, 16
     cmp r8, rdx
-    jb .cells
+    jb .blocks
     mov r8, rdx
-    mov rax, [rsi + r8]
-    mov r9, [rdi + r8]
-    cmp rax, r9
-    jne .cell_differs
-    xor eax, eax
-    jmp .done
-.cell_differs:
-    xor r9, rax
-    bsf r9, r9
-    shr r9, 3
+    movdqu xmm0, [rsi + r8]
+    movdqu xmm1, [rdi + r8]
+    pcmpeqb xmm0, xmm1
+    pmovmskb r9d, xmm0
+    sub r9d, 0xffff
+    jz .done
+.block_differs:
+    ; (the mask less 0xffff: its lowest bit set is the lowest one clear in
+    ; the mask)
+    bsf r9d, r9d
     add r8, r9
+    jmp .byte
+.under16:
+    cmp rcx, 8
+    jb .under8
+    mov r9, [rsi]
+    xor r9, [rdi]
+    jnz .cell_differs
+    lea r8, [rcx - 8]
+    mov r9, [rsi + r8]
+    xor r9, [rdi + r8]
+    jz .done
+.cell_differs:
+    bsf r9, r9
+    shr r9d, 3
+    add r8, r9
+.byte:
     movzx eax, byte [rsi + r8]
     movzx edx, byte [rdi + r8]
     sub rax, rdx
     jmp .done
-.bytes:
-    test rcx, rcx
-    jz .done
-.byte:
-    movzx eax, byte [rsi]
-    movzx edx, byte [rdi]
+.under8:
+    cmp rcx, 4
+    jb .under4
+    mov r9d, [rsi]
+    xor r9d, [rdi]
+    jnz .cell_differs
+    lea r8, [rcx - 4]
+    mov r9d, [rsi + r8]
+    xor r9d, [rdi + r8]
+    jnz .cell_differs
+    jmp .done
+.under4:
+    movzx eax, byte [rsi + r8]
+    movzx edx, byte [rdi + r8]
     sub rax, rdx
     jne .done
-    inc rsi
-    inc rdi
-    dec rcx
-    jnz .byte
+    inc r8
+    cmp r8, rcx
+    jb .under4
 .done:
 }
 ;
@@ -362,37 +499,57 @@ end
 # 1 when the len bytes at a and b are the same.
 # (a cell at a time, the last one ending at the end; under 8 bytes, bytes)
 :asm memeq [*, a:rsi, b:rdi | len:int:rcx] -> [* | same:rax] {
-    test rcx, rcx          ; (a length of 0 or less: equal)
-    jle .same
-    cmp rcx, 8
-    jb .bytes
-    lea rdx, [rcx - 8]     ; the last cell's offset
+    cmp rcx, 16
+    jl .under16
+    lea rdx, [rcx - 16]    ; the last block's offset
     xor r8d, r8d
-.cells:
-    mov rax, [rsi + r8]
-    cmp rax, [rdi + r8]
+.blocks:
+    movdqu xmm0, [rsi + r8]
+    movdqu xmm1, [rdi + r8]
+    pcmpeqb xmm0, xmm1
+    pmovmskb eax, xmm0
+    cmp eax, 0xffff
     jne .differ
-    add r8, 8
+    add r8, 16
     cmp r8, rdx
-    jb .cells
-    mov rax, [rsi + rdx]
-    cmp rax, [rdi + rdx]
+    jb .blocks
+    movdqu xmm0, [rsi + rdx]
+    movdqu xmm1, [rdi + rdx]
+    pcmpeqb xmm0, xmm1
+    pmovmskb eax, xmm0
+    cmp eax, 0xffff
     jne .differ
-    jmp .same
-.bytes:
-    test rcx, rcx
-    jz .same
-.byte:
-    movzx eax, byte [rsi]
-    cmp al, [rdi]
-    jne .differ
-    inc rsi
-    inc rdi
-    dec rcx
-    jnz .byte
 .same:
     mov eax, 1
     jmp .done
+.under16:
+    cmp rcx, 8
+    jl .under8
+    mov rax, [rsi]
+    cmp rax, [rdi]
+    jne .differ
+    mov rax, [rsi + rcx - 8]
+    cmp rax, [rdi + rcx - 8]
+    je .same
+    jmp .differ
+.under8:
+    cmp rcx, 4
+    jl .under4
+    mov eax, [rsi]
+    cmp eax, [rdi]
+    jne .differ
+    mov eax, [rsi + rcx - 4]
+    cmp eax, [rdi + rcx - 4]
+    je .same
+    jmp .differ
+.under4:
+    test rcx, rcx          ; (a length of 0 or less: equal)
+    jle .same
+    movzx eax, byte [rsi + rcx - 1]
+    cmp al, [rdi + rcx - 1]
+    jne .differ
+    dec rcx
+    jmp .under4
 .differ:
     xor eax, eax
 .done:
@@ -406,49 +563,60 @@ end
 :asm memset_bytes [*, addr:ptr:rdi, len:int:rcx | value:int:rax] -> [*] {
     test rcx, rcx          ; a length of 0 or less: nothing
     jle .done
-    ; under 256 bytes: cells of the byte repeated (rep stosb is slow to
-    ; start), four at a time from 32, the last ones ending at the end;
-    ; fewer than 8: bytes
-    cmp rcx, 256
+    ; under 768 bytes: blocks of the byte repeated (rep stosb is slow to
+    ; start), the last one ending at the end
+    cmp rcx, 768
     jae .rep
-    cmp rcx, 8
-    jb .under8
     movzx eax, al
     mov rdx, 0x0101010101010101
     imul rax, rdx
-    cmp rcx, 32
-    jb .small
-    lea rdx, [rdi + rcx - 32]
+    cmp rcx, 16
+    jb .under16
+    movq xmm0, rax
+    punpcklqdq xmm0, xmm0
+    lea rdx, [rdi + rcx - 16]      ; the last block
+    cmp rcx, 64
+    jbe .small
+    lea r8, [rdi + rcx - 64]
 .blocks:
-    mov [rdi], rax
-    mov [rdi + 8], rax
-    mov [rdi + 16], rax
-    mov [rdi + 24], rax
-    add rdi, 32
-    cmp rdi, rdx
+    movdqu [rdi], xmm0
+    movdqu [rdi + 16], xmm0
+    movdqu [rdi + 32], xmm0
+    movdqu [rdi + 48], xmm0
+    add rdi, 64
+    cmp rdi, r8
     jb .blocks
-    mov [rdx], rax
-    mov [rdx + 8], rax
-    mov [rdx + 16], rax
-    mov [rdx + 24], rax
+    movdqu [r8], xmm0
+    movdqu [r8 + 16], xmm0
+    movdqu [r8 + 32], xmm0
+    movdqu [rdx], xmm0
     jmp .done
 .small:
-    lea rdx, [rdi + rcx - 8]
-.cells:
+    movdqu [rdi], xmm0
+    movdqu [rdx], xmm0
+    cmp rcx, 32
+    jbe .done
+    movdqu [rdi + 16], xmm0
+    movdqu [rdx - 16], xmm0
+    jmp .done
+.under16:
+    cmp rcx, 8
+    jb .under8
     mov [rdi], rax
-    add rdi, 8
-    cmp rdi, rdx
-    jb .cells
-    mov [rdx], rax
+    mov [rdi + rcx - 8], rax
     jmp .done
 .under8:
-    test rcx, rcx
-    jz .done
-.bytes:
+    cmp rcx, 4
+    jb .under4
+    mov [rdi], eax
+    mov [rdi + rcx - 4], eax
+    jmp .done
+.under4:
     mov [rdi], al
-    inc rdi
-    dec rcx
-    jnz .bytes
+    mov [rdi + rcx - 1], al
+    cmp rcx, 3
+    jb .done
+    mov [rdi + 1], al
     jmp .done
 .rep:
     rep stosb
@@ -804,33 +972,34 @@ end
 
 #strlen [* | addr:ptr] -> [* | len:int]
 # The length of the NUL-terminated string at addr.
-:asm strlen [* | addr:ptr:rsi] -> [* | len:int:rdi] {
+:asm strlen [* | addr:ptr:rsi] -> [* | len:int:rax] {
+    ; sixteen bytes at a time, aligned (no page is crossed); of the first
+    ; ones those before addr are left out
+    pxor xmm1, xmm1
     mov rdi, rsi
-.bytes:
-    test dil, 7
-    jz .words
-    cmp byte [rdi], 0
-    je .done
-    inc rdi
-    jmp .bytes
-.words:                         ; eight bytes at a time, aligned (no page is crossed)
-    mov rax, [rdi]
-    mov rdx, rax
-    mov rcx, 0x0101010101010101
-    sub rdx, rcx
-    not rax
-    and rdx, rax
-    mov rcx, 0x8080808080808080
-    and rdx, rcx
-    jnz .found
-    add rdi, 8
-    jmp .words
-.found:
-    bsf rdx, rdx
-    shr edx, 3
-    add rdi, rdx
+    and rdi, -16
+    mov ecx, esi
+    and ecx, 15
+    movdqa xmm0, [rdi]
+    pcmpeqb xmm0, xmm1
+    pmovmskb eax, xmm0
+    shr eax, cl
+    test eax, eax
+    jnz .first
+.blocks:
+    add rdi, 16
+    movdqa xmm0, [rdi]
+    pcmpeqb xmm0, xmm1
+    pmovmskb eax, xmm0
+    test eax, eax
+    jz .blocks
+    bsf eax, eax
+    add rax, rdi
+    sub rax, rsi
+    jmp .done
+.first:
+    bsf eax, eax
 .done:
-    sub rdi, rsi
 }
 ;
 
@@ -855,19 +1024,66 @@ end
 #index_of_byte [*, addr:ptr, len:int | byte:byte] -> [* | index:int]
 # The index of the first occurrence of the byte in the string, or -1 (also
 # for a value that is not a byte, 0 to 255).
-:asm index_of_byte [*, addr:ptr:rdi, len:int:rcx | byte:byte:rax] -> [* | index:int:rdi] {
+:asm index_of_byte [*, addr:ptr:rdi, len:int:rcx | byte:byte:rax] -> [* | index:int:rax] {
     cmp rax, 255
-    ja .none                ; not a byte value: never found
+    ja .none               ; not a byte value: never found
     test rcx, rcx
     jle .none
-    mov rsi, rdi
-    repne scasb             ; stops past the first match
-    jne .none
-    sub rdi, rsi
-    dec rdi
+    movd xmm1, eax         ; the byte, sixteen times
+    punpcklbw xmm1, xmm1
+    punpcklwd xmm1, xmm1
+    pshufd xmm1, xmm1, 0
+    cmp rcx, 16
+    jb .short
+    lea rdx, [rcx - 16]    ; the last block's offset
+    xor esi, esi
+.blocks:
+    movdqu xmm0, [rdi + rsi]
+    pcmpeqb xmm0, xmm1
+    pmovmskb eax, xmm0
+    test eax, eax
+    jnz .found
+    add rsi, 16
+    cmp rsi, rdx
+    jb .blocks
+    mov rsi, rdx
+    movdqu xmm0, [rdi + rsi]
+    pcmpeqb xmm0, xmm1
+    pmovmskb eax, xmm0
+    test eax, eax
+    jz .none
+.found:
+    bsf eax, eax
+    add rax, rsi
     jmp .done
+.short:
+    ; fewer than sixteen: a block that starts at the string, or near the end
+    ; of a page one that ends with it (so that no other page is read), and of
+    ; the matches those in the string
+    mov edx, edi
+    and edx, 4095
+    cmp edx, 4080
+    ja .page_end
+    movdqu xmm0, [rdi]
+    pcmpeqb xmm0, xmm1
+    pmovmskb eax, xmm0
+    jmp .mask
+.page_end:
+    movdqu xmm0, [rdi + rcx - 16]
+    pcmpeqb xmm0, xmm1
+    pmovmskb eax, xmm0
+    mov esi, ecx
+    mov ecx, 16
+    sub ecx, esi
+    shr eax, cl
+    mov ecx, esi
+.mask:
+    bts eax, ecx           ; a stop at the length
+    bsf eax, eax
+    cmp eax, ecx
+    jb .done
 .none:
-    mov rdi, -1
+    mov rax, -1
 .done:
 }
 ;
@@ -879,11 +1095,30 @@ end
     ja .none
     test rcx, rcx
     jle .none
-    lea rdi, [rdi + rcx - 1]
-    std
-    repne scasb             ; stops one before the match
-    cld
-    jne .none               ; (the count left is the match's index)
+    movd xmm1, eax         ; the byte, sixteen times
+    punpcklbw xmm1, xmm1
+    punpcklwd xmm1, xmm1
+    pshufd xmm1, xmm1, 0
+.blocks:
+    sub rcx, 16            ; the block before the last one looked at
+    jl .short
+    movdqu xmm0, [rdi + rcx]
+    pcmpeqb xmm0, xmm1
+    pmovmskb eax, xmm0
+    test eax, eax
+    jz .blocks
+    bsr eax, eax
+    add rcx, rax
+    jmp .done
+.short:
+    add rcx, 16            ; the bytes left at the start, one by one
+.bytes:
+    sub rcx, 1
+    jl .none
+    movzx edx, byte [rdi + rcx]
+    movd eax, xmm1
+    cmp al, dl
+    jne .bytes
     jmp .done
 .none:
     mov rcx, -1

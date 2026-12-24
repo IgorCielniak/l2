@@ -29,34 +29,34 @@ import quot.sl
 
 # ── Accessors ─────────────────────────────────────────────────
 
-#hm_len [* | hm] -> [* | count]
+#hm_len [* | hm:ptr] -> [* | count:int]
 # The number of live entries.
 word hm_len @ end
 
-#hm_cap [* | hm] -> [* | cap]
+#hm_cap [* | hm:ptr] -> [* | cap:int]
 # The number of slots (a power of 2).
 word hm_cap 8 + @ end
 
-#hm_keys [* | hm] -> [* | ptr]
+#hm_keys [* | hm:ptr] -> [* | ptr:ptr]
 # The address of the keys array, one cell per slot.
 word hm_keys 16 + @ end
 
-#hm_vals [* | hm] -> [* | ptr]
+#hm_vals [* | hm:ptr] -> [* | ptr:ptr]
 # The address of the values array, one cell per slot.
 word hm_vals 24 + @ end
 
-#hm_flags [* | hm] -> [* | ptr]
+#hm_flags [* | hm:ptr] -> [* | ptr:ptr]
 # The address of the flags array: one byte per slot, 0 empty, 1 live,
 # 2 tombstone.
 word hm_flags 32 + @ end
 
 # ── Constructor / Destructor ──────────────────────────────────
 
-#__hm_arrays [*, cap | A] -> [* | keys]
+#__hm_arrays [*, cap:int | A:ptr] -> [* | keys:ptr]
 # The arrays of cap slots, zeroed.
 word __hm_arrays swap 17 * a_alloc0 end
 
-#__hm_set_arrays [*, hm, keys | cap] -> [* | hm]
+#__hm_set_arrays [*, hm:ptr, keys:ptr | cap:int] -> [* | hm:ptr]
 # Puts the capacity and the arrays at keys (from __hm_arrays) in hm.
 word __hm_set_arrays
     let hm a cap in
@@ -68,7 +68,7 @@ word __hm_set_arrays
     end
 end
 
-#hm_new_in [*, cap_hint | A] -> [* | hm]
+#hm_new_in [*, cap_hint:int | A:ptr] -> [* | hm:ptr]
 # As hm_new, its memory from the allocator A (blk.sl; 0 is hm_new's own): the map
 # keeps it for its growth and hm_free.
 word hm_new_in
@@ -85,7 +85,7 @@ word hm_new_in
 end
 must-use
 
-#hm_new [* | cap_hint] -> [* | hm]
+#hm_new [* | cap_hint:int] -> [* | hm:ptr]
 # Create a new hash map. Capacity is rounded up to next power of 2 (min 8).
 word hm_new
     dup 8 < if drop 8 end
@@ -95,11 +95,11 @@ word hm_new
 end
 must-use
 
-#hm_allocator [* | hm] -> [* | A]
+#hm_allocator [* | hm:ptr] -> [* | A:ptr]
 # The allocator the map's memory comes from (0: blk.sl's).
 word hm_allocator 48 + @ end
 
-#hm_free [* | hm] -> [*]
+#hm_free [* | hm:ptr] -> [*]
 # Free a hash map and all its internal buffers.
 word hm_free
     dup 48 + @ 0 == if
@@ -112,9 +112,9 @@ end
 
 # ── Core probe: find slot in assembly ─────────────────────────
 
-#__hm_probe [*, hm | key] -> [*, slot_idx | found_flag]
+#__hm_probe [*, hm:ptr | key] -> [*, slot_idx:int | found_flag:flag]
 # Linear probe. Returns slot index and 1 if found, or first empty slot and 0.
-:asm __hm_probe [*, hm:rsi | key:rdi] -> [*, slot:rax | found:rcx] {
+:asm __hm_probe [*, hm:ptr:rsi | key:rdi] -> [*, slot:rax | found:flag:rcx] {
     ; Hash the key
     mov rax, rdi
     mov rcx, rax
@@ -178,7 +178,7 @@ end
 
 # ── Internal: rehash ──────────────────────────────────────────
 
-#__hm_move [*, dst, keys | cap] -> [*]
+#__hm_move [*, dst:ptr, keys:ptr | cap:int] -> [*]
 # Inserts every live entry of the arrays at keys (of cap slots, from
 # __hm_arrays) into the map dst (no tombstones, none of their keys in it,
 # room for them all), in slot order, and adds their number to dst's count.
@@ -244,7 +244,7 @@ end
     pop rbx
 } ;
 
-#__hm_resize [*, hm | cap] -> [* | hm]
+#__hm_resize [*, hm:ptr | cap:int] -> [* | hm:ptr]
 # Rebuilds the map with cap slots: new arrays get the live entries
 # (tombstones go) and the old ones are freed.
 word __hm_resize
@@ -258,7 +258,7 @@ word __hm_resize
     end
 end
 
-#__hm_rehash [* | hm] -> [* | hm]
+#__hm_rehash [* | hm:ptr] -> [* | hm:ptr]
 # Doubles the capacity.
 word __hm_rehash
     dup hm_cap 2 * __hm_resize
@@ -266,7 +266,7 @@ end
 
 # ── Public API ────────────────────────────────────────────────
 
-#hm_set [*, hm, key | val] -> [* | hm]
+#hm_set [*, hm:ptr, key | val] -> [* | hm:ptr]
 # Insert or update a key-value pair. Returns hm: the same address, as the header
 # stays where it is when the map grows.
 word hm_set
@@ -306,7 +306,7 @@ word hm_set
     rdrop rdrop  # drop key, val
 end
 
-#hm_get [*, hm | key] -> [*, hm, val | found_flag]
+#hm_get [*, hm:ptr | key] -> [*, hm:ptr, val | found_flag:flag]
 # Look up a key. Returns (val 1) if found, (0 0) if not.
 word hm_get
     over swap __hm_probe   # stack: [*, hm | slot, found]
@@ -319,13 +319,13 @@ word hm_get
     end
 end
 
-#hm_has? [*, hm | key] -> [*, hm | bool]
+#hm_has? [*, hm:ptr | key] -> [*, hm:ptr | bool:flag]
 # Check if key exists. Returns 1 or 0.
 word hm_has?
     hm_get nip
 end
 
-#hm_remove [*, hm | key] -> [*, hm | deleted_flag]
+#hm_remove [*, hm:ptr | key] -> [*, hm:ptr | deleted_flag:flag]
 # Delete a key. Returns 1 if deleted, 0 if not found.
 word hm_remove
     over swap __hm_probe   # stack: [*, hm | slot, found]
@@ -343,14 +343,14 @@ word hm_remove
     end
 end
 
-#__hm_bzero [*, len | addr] -> [*]
+#__hm_bzero [*, len:int | addr:ptr] -> [*]
 # Zero len bytes at addr
 word __hm_bzero
     swap
     0 memset_bytes
 end
 
-#hm_clear [* | hm] -> [* | hm]
+#hm_clear [* | hm:ptr] -> [* | hm:ptr]
 # Remove all entries without freeing the map.
 word hm_clear
     dup 0 !  # count = 0
@@ -359,7 +359,7 @@ word hm_clear
     over hm_flags __hm_bzero
 end
 
-#hm_each [*, hm | fn] -> [*]
+#hm_each [*, hm:ptr | fn:ptr] -> [*]
 # Calls the quotation fn with each live entry, in slot order: the key and
 # the value on top of the caller's stack, which fn takes (so it can
 # accumulate below them).  fn may delete entries but must not add any

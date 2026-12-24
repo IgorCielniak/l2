@@ -105,25 +105,22 @@ word exc_depth
     drop
 end
 
-#__rec_new [*] -> [* | rec]
-# A record, off the free list or a new one.
-word __rec_new
-    __exc_mem @ dup 0 != if
-        dup 64 + @ __exc_mem swap !
-    else
-        drop
-        __exc_mem 16 + @ dup __EXC_MAX >= if
-            drop "try: more than 256 tries and finally parts run at once" die
-        end
-        dup 1 + __exc_mem 16 + swap !
-        __EXC_REC_SIZE * __exc_mem __EXC_RECORDS + +
+#__rec_fresh [*] -> [* | rec]
+# A record never taken before (the free list has none).
+word __rec_fresh
+    __exc_mem 16 + @ dup __EXC_MAX >= if
+        drop "try: more than 256 tries and finally parts run at once" die
     end
+    dup 1 + __exc_mem 16 + swap !
+    __EXC_REC_SIZE * __exc_mem __EXC_RECORDS + +
 end
+noinline
 
 #_try_push [*] -> [* | rec]
-# A record for a try being entered, made the innermost.
+# A record for a try being entered, made the innermost.  (Not inlined, so
+# that a try's own code stays short.)
 word _try_push
-    __rec_new
+    __exc_mem @ dup if dup 64 + @ __exc_mem swap ! else drop __rec_fresh end
     dup 64 + tls 16 + @ !
     dup 72 + tls 24 + @ !
     dup 80 + __exc_mem 24 + @ !
@@ -131,6 +128,7 @@ word _try_push
     dup 104 + tls TLS_DSTACK + 8 + @ !
     tls 16 + over !
 end
+noinline
 
 #_try_save [* | rec] -> [* | flag]
 # Saves the registers in rec and pushes 1; a throw to rec comes back
@@ -297,15 +295,23 @@ noreturn
 #__fin_push [* | err] -> [*]
 # A finally part's pending error (1: none) is kept.
 word __fin_push
-    __rec_new
+    __exc_mem @ dup if dup 64 + @ __exc_mem swap ! else drop __rec_fresh end
     tuck swap !
     dup 64 + __exc_mem 24 + @ !
     __exc_mem 24 + swap !
 end
+noinline
 
 #_fin_none [*] -> [*]
-# The body before a finally part ended normally: no error is pending.
-word _fin_none _try_pop 1 __fin_push end
+# The body before a finally part ended normally: no error is pending (the
+# try's record is the finally part's).
+word _fin_none
+    tls 16 + @
+    dup 64 + @ tls 16 + swap !
+    dup 1 !
+    dup 64 + __exc_mem 24 + @ !
+    __exc_mem 24 + swap !
+end
 
 #_fin_caught [*] -> [*]
 # The body before a finally part threw: its error is pending.

@@ -116,10 +116,14 @@ inline :asm _threads_on? {
 #_tls_lock [* | cell] -> [*]
 # Takes the lock in the cell (0 free) once threads run (l2_tls_on); before
 # that, does nothing.  A futex lock, as threads.sl's mutex_lock: one locked
-# instruction when it is free.
+# instruction when it is free.  The lock is the aligned 32-bit word in the
+# cell (a global's cell may be at any address, and the kernel refuses to
+# wait on a word that is not aligned: the wait would spin).
 :asm _tls_lock {
     mov rdi, [r12]
     add r12, 8
+    add rdi, 3
+    and rdi, -4
     cmp qword [rel l2_tls_on], 0
     je .done
     mov ecx, 1
@@ -146,6 +150,8 @@ inline :asm _threads_on? {
 :asm _tls_unlock {
     mov rdi, [r12]
     add r12, 8
+    add rdi, 3                  ; (the aligned word, as _tls_lock)
+    and rdi, -4
     cmp qword [rel l2_tls_on], 0
     je .done
     xor ecx, ecx

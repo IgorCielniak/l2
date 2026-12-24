@@ -60258,9 +60258,11 @@ end
 #pv-made? [* | entry:Entry] -> [* | flag:flag]
 # A definition read while the root file was: one its text does not name as
 # pv-focus reads names (do-it), or one compile-time code made there (an
-# immediate word's, a macro's).  Not a struct's own words.
+# immediate word's, a macro's).  Not a struct's own words, nor the ones the
+# compiler reads for a check (__l2_...).
 word pv-made?
     let e:Entry in
+        e.name_len@ 5 > if e.name@ 5 "__l2_" s= if 0 ret end end
         e.flags@ 0x800000 band 0 == e lw-rec Def.file@ main-file @ == and
     end
 end

@@ -26,19 +26,14 @@ const TCGETS 0x5401
 # Saves the terminal settings of stdin in `orig` (64 bytes) and switches it
 # to raw input: no echo, no line buffering, reads return at once.  `work`
 # (64 bytes) is scratch space.  term_raw_off restores `orig`.
-:asm term_raw_on {
+:asm term_raw_on [*, orig:r15 | work:r14] -> [*] {
     ; stack: orig (NOS), work (TOS)
-    mov r14, [r12]        ; work
-    mov r15, [r12 + 8]    ; orig
-    add r12, 16
-
     ; ioctl(0, TCGETS, orig)
     mov rax, 16
     mov rdi, 0
     mov rsi, 21505
     mov rdx, r15
     syscall
-
     ; copy 64 bytes orig -> work
     mov rcx, 8
     mov rsi, r15
@@ -49,16 +44,13 @@ const TCGETS 0x5401
     add rsi, 8
     add rdi, 8
     loop .copy_loop
-
     ; clear ECHO | ICANON in c_lflag (offset 12)
     mov eax, [r14 + 12]
     and eax, 0xFFFFFFF5
     mov [r14 + 12], eax
-
     ; c_cc[VTIME]=0 (offset 17+5), c_cc[VMIN]=0 (offset 17+6)
     mov byte [r14 + 22], 0
     mov byte [r14 + 23], 0
-
     ; ioctl(0, TCSETS, work)
     mov rax, 16
     mov rdi, 0
@@ -70,10 +62,7 @@ const TCGETS 0x5401
 
 #term_raw_off [* | orig] -> [*]
 # Restores the stdin terminal settings term_raw_on saved in `orig`.
-:asm term_raw_off {
-    mov r14, [r12]
-    add r12, 8
-
+:asm term_raw_off [* | orig:r14] -> [*] {
     mov rax, 16
     mov rdi, 0
     mov rsi, 21506
@@ -85,10 +74,7 @@ const TCGETS 0x5401
 #stdin_nonblock_on [* | old_flags_ptr] -> [*]
 # Makes reads from stdin non-blocking; the previous file status flags are
 # saved at old_flags_ptr (8 bytes) for stdin_nonblock_off.
-:asm stdin_nonblock_on {
-    mov r14, [r12]
-    add r12, 8
-
+:asm stdin_nonblock_on [* | old_flags_ptr:r14] -> [*] {
     ; old_flags = fcntl(0, F_GETFL, 0)
     mov rax, 72
     mov rdi, 0
@@ -96,7 +82,6 @@ const TCGETS 0x5401
     xor rdx, rdx
     syscall
     mov [r14], rax
-
     ; fcntl(0, F_SETFL, old_flags | O_NONBLOCK)
     mov rbx, rax
     or rbx, 2048
@@ -110,10 +95,7 @@ const TCGETS 0x5401
 
 #stdin_nonblock_off [* | old_flags_ptr] -> [*]
 # Restores the stdin file status flags stdin_nonblock_on saved.
-:asm stdin_nonblock_off {
-    mov r14, [r12]
-    add r12, 8
-
+:asm stdin_nonblock_off [* | old_flags_ptr:r14] -> [*] {
     mov rax, 72
     mov rdi, 0
     mov rsi, 4

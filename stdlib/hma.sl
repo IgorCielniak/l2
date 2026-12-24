@@ -55,11 +55,7 @@ __hma_reserve
 
 #_hma_static [*] -> [* | addr]
 # The static region's address.
-:asm _hma_static {
-    lea rax, [rel hma_static_region]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm _hma_static [*] -> [* | addr:rax] { lea rax, [rel hma_static_region] }
 ;
 
 # ---- State accessors ----

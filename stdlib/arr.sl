@@ -70,10 +70,7 @@ end
 # In-place ascending sort of qword elements (signed) at `addr`: quicksort (the median of three as
 # pivot, the smaller part first so the native stack stays O(log n)), with insertion sort for parts of up
 # to 16 elements and heapsort for parts past 2 log2 n levels (O(n log n) worst case).
-:asm sort {
-    mov rcx, [r12]          ; len
-    mov rbx, [r12 + 8]      ; addr
-    add r12, 16
+:asm sort [*, addr:rbx | len:rcx] -> [*] {
     cmp rcx, 2
     jl .done
     xor r11, r11            ; parts saved on the native stack
@@ -256,7 +253,6 @@ end
     pop r14
     jmp .next
 .done:
-    ret
 }
 ;
 
@@ -264,10 +260,7 @@ end
 # In-place ascending sort of byte elements (unsigned) at `addr`: quicksort (the median of three as
 # pivot, the smaller part first so the native stack stays O(log n)), with insertion sort for parts of up
 # to 16 elements and heapsort for parts past 2 log2 n levels (O(n log n) worst case).
-:asm sort8 {
-    mov rcx, [r12]          ; len
-    mov rbx, [r12 + 8]      ; addr
-    add r12, 16
+:asm sort8 [*, addr:rbx | len:rcx] -> [*] {
     cmp rcx, 2
     jl .done
     xor r11, r11            ; parts saved on the native stack
@@ -450,7 +443,6 @@ end
     pop r14
     jmp .next
 .done:
-    ret
 }
 ;
 

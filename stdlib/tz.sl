@@ -353,11 +353,7 @@ __time_tz_reserve
 
 #__time_tz [*] -> [* | addr]
 # The cell holding the zone local_offset uses (0 until its first call).
-:asm __time_tz {
-    lea rax, [rel time_local_tz]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm __time_tz [*] -> [* | addr:rax] { lea rax, [rel time_local_tz] }
 ;
 
 #local_offset [* | seconds] -> [* | offset]

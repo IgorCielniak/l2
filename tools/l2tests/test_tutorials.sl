@@ -314,12 +314,12 @@ word check-parts
 end
 
 test-each "transcripts"
-    ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "networking.md" )
+    ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "networking.md" ) ( "threads.md" )
     run-transcripts
 end
 
 test-each "parts"
-    ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "networking.md" )
+    ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "networking.md" ) ( "threads.md" )
     check-parts
 end
 

@@ -501,6 +501,6 @@ end
 
 ## Next steps
 
-- [data.md](data.md): structs in depth, JSON, regular expressions, quotations.
+- [data_and_strings.md](data_and_strings.md): structs in depth, JSON, regular expressions, quotations.
 - [memory.md](memory.md#containers-in-an-allocator): containers in an arena.
 - [errors.md](errors.md): what to do when something fails.

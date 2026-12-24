@@ -501,5 +501,5 @@ AKL
 ## Next steps
 
 - [containers.md](containers.md): keep what you read in arrays, maps and queues.
-- [data.md](data.md): structs, JSON and regular expressions.
+- [data_and_strings.md](data_and_strings.md): structs, JSON and regular expressions.
 - [The reference](../reference.md#strings) lists the string words.

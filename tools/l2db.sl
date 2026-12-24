@@ -41,6 +41,7 @@ import fs.sl
 import process.sl
 import linedit.sl
 import ../libs/elf.sl
+import enum.sl
 
 const PT_TRACEME 0
 const PT_PEEKDATA 2
@@ -67,9 +68,11 @@ const R_RIP 128
 const R_RSP 152
 
 # Why the program stopped
-const ST_ENDED 0                # it exited or a signal ended it (g_pid is 0)
-const ST_TRAP 1                 # a breakpoint or a step
-const ST_SIGNAL 2               # another signal (g_sig, given to it when it goes on)
+enum Stop
+    ended       # it exited or a signal ended it (g_pid is 0)
+    trap        # a breakpoint or a step
+    signal      # another signal (g_sig, given to it when it goes on)
+end
 
 global g_prog                   # the program and its arguments (a cmd)
 global g_elf
@@ -155,18 +158,18 @@ word wait-stop
     let s in
         s wifexited if
             "[exited with code " write_buf s wexitstatus say-int "]" say
-            0 g_pid! ST_ENDED ret
+            0 g_pid! Stop.ended ret
         end
         s wifsignaled if
             "[ended by " write_buf s 127 band signal_name write_buf "]" say
-            0 g_pid! ST_ENDED ret
+            0 g_pid! Stop.ended ret
         end
         get-regs
         s 8 shr 255 band
-        dup 5 == if drop ST_TRAP ret end
+        dup 5 == if drop Stop.trap ret end
         g_sig over !
         "Program received " write_buf signal_name say
-        ST_SIGNAL
+        Stop.signal
     end
 end
 
@@ -198,7 +201,7 @@ word start
     dup 0 < if drop "l2db: fork failed" say 0 ret end
     g_pid!
     0 g_sig!
-    wait-stop ST_TRAP != if 0 ret end
+    wait-stop Stop.trap != if 0 ret end
     PT_SETOPTIONS g_pid @ 0 PT_O_EXITKILL pt drop
     g_base_rsp rsp !
     1
@@ -449,12 +452,12 @@ end
 # program is back at its address.
 word go
     # (off a breakpoint's address: its instruction run first, without the int3)
-    rip bp-at 0 >= if step-insn dup ST_TRAP != if ret end drop end
+    rip bp-at 0 >= if step-insn dup Stop.trap != if ret end drop end
     bps-insert
     PT_CONT g_pid @ 0 g_sig @ pt drop 0 g_sig!
     wait-stop
     g_pid @ if bps-remove end
-    dup ST_TRAP == if
+    dup Stop.trap == if
         rip 1 - bp-at 0 >= if R_RIP rip 1 - reg! end
     end
 end
@@ -478,7 +481,7 @@ word run-until
         0
         with done in
             begin
-                go ST_TRAP != if break end
+                go Stop.trap != if break end
                 rip a == rsp s >= and if done 1 ! break end
                 # (a numbered breakpoint stops it; the temporary one deeper down does not)
                 rip bp-at dup 0 >= if bp-num 0 != else drop 0 end
@@ -506,15 +509,13 @@ word call-taken?
     end
 end
 
-const MODE_STEP 0
-const MODE_NEXT 1
-const MODE_FINISH 2
+enum Mode step next finish end
 
 #stepper [* | mode] -> [*]
 # step, next or finish.
 word stepper
     let mode in
-        g_lines @ not mode MODE_FINISH != and if
+        g_lines @ not mode Mode.finish != and if
             "no line table (built without --debug): stepi goes an instruction" say ret
         end
         rip line-of
@@ -525,14 +526,14 @@ word stepper
             begin
                 rip rsp
                 let r1 s1 in
-                    step-insn ST_TRAP != if g_pid @ if rip show-place end ret end
+                    step-insn Stop.trap != if g_pid @ if rip show-place end ret end
                     r1 s1 call-taken? if
-                        mode MODE_STEP != rip line-of nip 0 == or if
+                        mode Mode.step != rip line-of nip 0 == or if
                             rsp peek s1 run-until not if ret end
                         end
                     end
                 end
-                mode MODE_FINISH == if
+                mode Mode.finish == if
                     rsp s0 > if "Run till exit" say rip show-place ret end
                 else
                     rip row-start? if
@@ -540,7 +541,7 @@ word stepper
                         let f l in
                             # (next keeps to the word's own file: the lines of words
                             # inlined from others are stepped through)
-                            mode MODE_NEXT == f f0 != and rsp s0 <= and not if
+                            mode Mode.next == f f0 != and rsp s0 <= and not if
                                 f f0 != l l0 != or rip a0 == or if rip show-place ret end
                             end
                         end
@@ -826,7 +827,7 @@ end
 word cmd-run
     start not if ret end
     go
-    dup ST_ENDED == if drop ret end
+    dup Stop.ended == if drop ret end
     drop report-bp rip show-place
 end
 
@@ -834,14 +835,14 @@ end
 word cmd-go
     running? not if ret end
     go
-    dup ST_ENDED == if drop ret end
+    dup Stop.ended == if drop ret end
     drop report-bp rip show-place
 end
 
 #cmd-stepi [*] -> [*]
 word cmd-stepi
     running? not if ret end
-    step-insn ST_ENDED == if ret end
+    step-insn Stop.ended == if ret end
     rip say-hex " " write_buf rip show-place
 end
 
@@ -861,9 +862,9 @@ word command
             ca cn "info" "i" is? if cmd-info 0 ret end
             ca cn "run" "r" is? if cmd-run 0 ret end
             ca cn "continue" "c" is? if cmd-go 0 ret end
-            ca cn "step" "s" is? if running? if MODE_STEP stepper end 0 ret end
-            ca cn "next" "n" is? if running? if MODE_NEXT stepper end 0 ret end
-            ca cn "finish" "f" is? if running? if MODE_FINISH stepper end 0 ret end
+            ca cn "step" "s" is? if running? if Mode.step stepper end 0 ret end
+            ca cn "next" "n" is? if running? if Mode.next stepper end 0 ret end
+            ca cn "finish" "f" is? if running? if Mode.finish stepper end 0 ret end
             ca cn "stepi" "si" is? if cmd-stepi 0 ret end
             ca cn "where" "bt" is? if running? if cmd-where end 0 ret end
             ca cn "stack" ".s" is? if running? if R_R12 reg g_dtop @ show-cells end 0 ret end

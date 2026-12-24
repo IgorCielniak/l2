@@ -23,7 +23,10 @@
 # --time-report-format json).  compilation-run-all runs a list of them,
 # up to N at once, each in its own process, and prints what each
 # reported in the order of the list, a compilation's once those before it
-# are done: the output is the same however the runs overlap.
+# are done: the output is the same however the runs overlap.  With no -j N
+# on the script's command line build-jobs is 0: as many at once as there
+# are CPUs and as the free memory allows.  Ctrl-C (or SIGTERM) ends the
+# compilers and all they started, then the script.
 #
 # The options (each word takes the compilation and gives it back; strings
 # are copied):
@@ -895,17 +898,20 @@ word __build_ready
     end
 end
 
-#__build_run_command [*, c:ptr, told:flag, out_fd | err_fd] -> [* | pid:int]
+#__build_run_command [*, c:ptr, told:flag, in_fd, out_fd | err_fd] -> [* | pid:int]
 # Starts the compiler in the compilation's directory (-1: the program's own
-# stdout, stderr).
+# stdin, stdout, stderr).  It ends when the script does; with an in_fd of
+# its own it is a process group too (the terminal's Ctrl-C does not reach
+# it, and it could not read the terminal).
 word __build_run_command
-    let c told o e in
+    let c told i o e in
         c told __build_argv
         let sl in
             sl __build_command
             c Compilation.cwd@ if c Compilation.cwd.offset + __build_get cmd_cwd end
             let cmd in
-                cmd -1 o e cmd_spawn_fds
+                cmd cmd_tied i 0 >= if cmd_group end drop
+                cmd i o e cmd_spawn_fds
                 cmd cmd_free
             end
             sl strlist_free
@@ -913,13 +919,13 @@ word __build_run_command
     end
 end
 
-#__build_start [* | c:ptr] -> [* | started:flag]
-# Starts the compiler on the compilation: 1, its pid in the record; else
+#__build_start [*, c:ptr | in_fd] -> [* | started:flag]
+# Starts the compiler on the compilation (in_fd: see __build_run_command): 1, its pid in the record; else
 # 0, the compilation finished with a status of 2 (nothing to compile, a
 # file that could not be written) or the negative errno of the start.
 word __build_start
-    __build_reset
-    let c in
+    swap __build_reset swap
+    let c i in
         c Compilation.files@ strlist_len 0 == if c "no source file" __build_fail drop end
         c __build_ready not if 0 ret end
         "l2build-time-" temp_file
@@ -930,7 +936,7 @@ word __build_start
         c __build_memfd Compilation.outfd!
         c __build_memfd Compilation.errfd!
         c monotonic_ns Compilation.started!
-        c 1 c Compilation.outfd@ c Compilation.errfd@ __build_run_command
+        c 1 i c Compilation.outfd@ c Compilation.errfd@ __build_run_command
         let pid in
             pid 0 < if c pid __build_finish 0 ret end
             c pid Compilation.pid!
@@ -945,7 +951,7 @@ end
 # Nothing is printed (compilation-print does).
 word compilation-run
     let c in
-        c __build_start if c c Compilation.pid@ wait_code __build_finish end
+        c -1 __build_start if c c Compilation.pid@ wait_code __build_finish end
         c compilation-status
     end
 end
@@ -961,7 +967,7 @@ word compilation-exec
     let c in
         c __build_ready not if c compilation-log ewrite_buf c compilation-status ret end
         c monotonic_ns Compilation.started!
-        c 0 -1 -1 __build_run_command dup 0 >= if wait_code end
+        c 0 -1 -1 -1 __build_run_command dup 0 >= if wait_code end
         c swap __build_finish
         c compilation-status
     end
@@ -987,7 +993,8 @@ end
 
 #build-jobs [*] -> [* | n:int]
 # The number of compilations to run at once: the program's -j N (also
-# -jN, --jobs N, --jobs=N), else the number of CPUs.
+# -jN, --jobs N, --jobs=N), else 0, compilation-run-all's own choice: the
+# number of CPUs, fewer when the free memory is short.
 word build-jobs
     0
     let n in
@@ -1003,7 +1010,7 @@ word build-jobs
                 end
             end
         end
-        n 0 > if n else build-cpus end
+        n 0 max
     end
 end
 
@@ -1030,46 +1037,212 @@ word __build_ended?
     end
 end
 
-#compilation-run-all [*, list:ptr | jobs:int] -> [* | failed:int]
-# Runs the compilations of the list (a dyn_arr of them), up to jobs at once
-# (0 or less: the number of CPUs), each compiler in its own process.  As
-# they end, each one's diagnostics and other output are printed
-# (compilation-print) in the list's order, a compilation's once all before
-# it have ended: the output is the same however the runs overlap.  The
-# number that failed.
-word compilation-run-all
-    0 0 0
-    let list jobs next printed running in
-        jobs 1 < if build-cpus jobs! end
-        begin
-            while next list da_len < running jobs < and do
-                list next da_get __build_start if running 1 + running! end
-                next 1 + next!
+#__build_number_after [*, text:ptr, text_len:int, name:ptr | name_len:int] -> [* | n:int]
+# The decimal number after the name and spaces in the text; -1 without.
+word __build_number_after
+    let a n k kn in
+        a n k kn index_of
+        dup 0 < if drop -1 ret end
+        kn +
+        let i in
+            while i n < if a i + c@ 32 == else 0 end do i 1 + i! end
+            i n >= if -1 ret end
+            a i + c@ is_digit? not if -1 ret end
+            0
+            while i n < if a i + c@ is_digit? else 0 end do
+                10 * a i + c@ 48 - +
+                i 1 + i!
             end
-            while list printed next __build_ended? do
+        end
+    end
+end
+
+#__build_file_number [*, path:ptr, path_len:int, name:ptr | name_len:int] -> [* | n:int]
+# __build_number_after in the file; -1 when it cannot be read.
+word __build_file_number
+    let p pn k kn in
+        p pn file_read
+        let a n ok in
+            ok not if -1 ret end
+            a n k kn __build_number_after
+            a n str_free
+        end
+    end
+end
+
+#build-memory [*] -> [* | bytes:int]
+# The memory the compilations may use: $L2_BUILD_MEMORY (in MB), else what
+# the system has available, no more than what is left to the control group
+# (a container's limit).
+word build-memory
+    "L2_BUILD_MEMORY" getenv
+    let a n set in
+        set if a n parse_int drop dup 0 > if 1048576 * ret end drop end
+    end
+    "/proc/meminfo" "MemAvailable:" __build_file_number
+    dup 0 < if drop 0x7fffffffffffffff else 1024 * end
+    "/sys/fs/cgroup/memory.max" "" __build_file_number
+    let free limit in
+        limit 0 < if free ret end
+        # (its file cache is given back when memory is needed)
+        limit
+        "/sys/fs/cgroup/memory.current" "" __build_file_number 0 max -
+        "/sys/fs/cgroup/memory.stat" "inactive_file" __build_file_number 0 max +
+        0 max free min
+    end
+end
+
+#__build_needs [* | c:ptr] -> [* | bytes:int]
+# The memory to count for the compilation: about the most l2s takes for a
+# program of 75,000 lines (220 MB; 890 MB at -O3).
+word __build_needs
+    let c in
+        c Compilation.opt@ 3 == c Compilation.flags@ "-O3" strlist_has? or if 1073741824 ret end
+        c Compilation.debug@ c Compilation.flags@ "--debug" strlist_has? or if 536870912 ret end
+        268435456
+    end
+end
+
+global __build_all        # the list compilation-run-all runs (0: none)
+global __build_all_n      # how many of it were started
+global __build_signal     # the signal that ended it (0: none)
+
+#__build_kill [*, c:ptr | sig:int] -> [*]
+# Sends the signal to the compilation's processes, when it runs.
+word __build_kill
+    let c sig in
+        c Compilation.pid@ dup 0 > if sig kill_tree ignore else drop end
+    end
+end
+
+#__build_on_signal [* | sig:int] -> [*]
+# Ctrl-C, SIGTERM, ... while compilations run: passed on to each of them;
+# a second one kills them.
+word __build_on_signal
+    __build_signal @ if drop SIGKILL else dup __build_signal! end
+    let sig in
+        __build_all @ if
+            __build_all_n @ for i in __build_all @ i da_get sig __build_kill end
+        end
+    end
+end
+callback void __build_on_signal(int sig)
+
+const __BUILD_SIGNALS 4
+
+#__build_nth_signal [* | i:int] -> [* | sig:int]
+word __build_nth_signal
+    dup 0 == if drop SIGINT ret end
+    dup 1 == if drop SIGTERM ret end
+    2 == if SIGHUP else SIGQUIT end
+end
+
+#__build_watch [* | old:ptr] -> [*]
+# Takes the signals that end the script (not one it ignores), what was
+# done on each kept in old (32 bytes each).
+word __build_watch
+    let old in
+        __BUILD_SIGNALS for i in
+            i __build_nth_signal old i 32 * +
+            let sig act in
+                sig 0 act 8 syscall.rt_sigaction ignore
+                act @ 1 != if sig __build_on_signal.cb signal_handle ignore end
+            end
+        end
+    end
+end
+
+#__build_unwatch [* | old:ptr] -> [*]
+# The signals' actions as they were.
+word __build_unwatch
+    let old in
+        __BUILD_SIGNALS for i in
+            i __build_nth_signal old i 32 * + 0 8 syscall.rt_sigaction ignore
+        end
+    end
+end
+
+#__build_reap [*, list:ptr, from:int | to:int] -> [* | n:int]
+# Waits for a child to end and takes what it left: how many compilations
+# ended (0: the child was none of them).
+word __build_reap
+    let list from to in
+        -1 0 waitpid
+        let pid status in
+            pid 0 > if
+                # (after a signal: what a compiler started and left, as a
+                # shell's background command, which ignores SIGINT)
+                list from to pid __build_running
+                dup if __build_signal @ if pid SIGKILL kill_tree ignore end end
+                dup if status exit_code __build_finish 1 else drop 0 end
+                ret
+            end
+            # (no child to wait for: what is still running is lost)
+            0
+            to from - for i in
+                list from i + da_get
+                dup Compilation.pid@ if pid __build_finish 1 + else drop end
+            end
+        end
+    end
+end
+
+#compilation-run-all [*, list:ptr | jobs:int] -> [* | failed:int]
+# Runs the compilations of the list (a dyn_arr of them), up to jobs at
+# once, each compiler in its own process, its stdin empty.  With 0 or less
+# as many as there are CPUs, and past the first only while the memory
+# (build-memory) has room for what each may need.  As they end, each one's
+# diagnostics and other output are printed (compilation-print) in the
+# list's order, a compilation's once all before it have ended: the output
+# is the same however the runs overlap, and a failure stops none of the
+# others.  A signal that ends the script (Ctrl-C, SIGTERM, SIGHUP,
+# SIGQUIT) is passed on to the compilers and all they started, a second
+# one kills them; then the script has it.  The number that failed (not
+# run: too).
+word compilation-run-all
+    0 0 0 -1 0 "/dev/null" O_RDONLY O_CLOEXEC bor 0 open_file 128 halloc
+    let list jobs next printed running room used null old in
+        jobs 1 < if build-cpus jobs! build-memory room! end
+        0 __build_signal! 0 __build_all_n! list __build_all!
+        old __build_watch
+        begin
+            while __build_signal @ 0 == next list da_len < and running jobs < and do
+                list next da_get
+                let c in
+                    room 0 >= running 0 > and if used c __build_needs + room > if break end end
+                    c null __build_start if
+                        running 1 + running!
+                        used c __build_needs + used!
+                    end
+                    next 1 + next!
+                    next __build_all_n!
+                    # (a signal that came while it was started)
+                    __build_signal @ if c __build_signal @ __build_kill end
+                end
+            end
+            while __build_signal @ 0 == if list printed next __build_ended? else 0 end do
                 list printed da_get compilation-print
                 printed 1 + printed!
             end
             running 0 == if break end
-            -1 0 waitpid
-            let pid status in
-                pid 0 > if
-                    list printed next pid __build_running
-                    let c in
-                        c if c status exit_code __build_finish running 1 - running! end
-                    end
-                elif pid -4 != if
-                    # (no child to wait for: what is still running is lost)
-                    printed next < if
-                        next printed - for i in
-                            list printed i + da_get
-                            dup Compilation.pid@ if pid __build_finish else drop end
-                        end
-                    end
-                    0 running!
-                end
-            end
+            running list 0 next __build_reap - running!
+            0
+            next for i in list i da_get dup Compilation.pid@ if __build_needs + else drop end end
+            used!
         again
+        0 __build_all!
+        old __build_unwatch
+        old hfree
+        null 0 >= if null close ignore end
+        __build_signal @ if
+            # (the sources' temporary files: the script may not come to
+            # compilation-free)
+            list da_len for i in
+                list i da_get Compilation.temps@
+                let sl in sl if sl strlist_len for k in sl k strlist_get unlink ignore end end end
+            end
+            __build_signal @ raise ignore
+        end
         0
         list da_len for i in list i da_get compilation-ok? not if 1 + end end
     end

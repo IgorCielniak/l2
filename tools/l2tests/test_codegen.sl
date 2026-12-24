@@ -291,6 +291,27 @@ test "-O3: a string literal read at an offset only"
     end
 end
 
+# (the SSA form knows core.sl's bodies by their text, registers too: `and`
+# written with others was copied in, seven instructions for one)
+test "-O3: core's and, or, min, max and comparisons are the form's own operations"
+    "kn.sl" "import stdlib.sl
+word f let a b in a 3 > b 5 < and a b == or a b <= or end end noinline
+word g let a b in a b min a 3 max + a b umin + end end noinline
+word main 4 2 f puti cr 1 2 g puti cr 0 end
+" write-scratch
+    let src srcn in
+        src srcn "kn" scratch-path "-O3" compile
+        "kn" scratch-path stdout-of "1\n5\n" assert-str=
+        src srcn "kn.asm" scratch-path "-O3 --emit-asm" compile
+        "kn.asm" read-scratch
+        let a an in
+            a an "f" "w_main:" word-body
+            2dup "setnz" assert-not-contains "[r12" assert-not-contains
+            a an "g" "w_main:" word-body "[r12" assert-not-contains
+        end
+    end
+end
+
 # (a body with a label is not copied: called at wr_NAME, or at w_NAME when
 # it looks at the native stack above its own room)
 test "-O3: an :asm word with room of its own on the native stack has a register entry"

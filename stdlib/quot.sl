@@ -125,6 +125,7 @@ word qlen 8 + @ end
 #box_new [* | x] -> [* | box]
 # A cell on the heap holding x: quotations given the box share it.
 word box_new 8 halloc tuck swap ! end
+must-use
 
 #box@ [* | box] -> [* | x]
 word box@ @ end

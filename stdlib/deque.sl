@@ -54,6 +54,7 @@ word dq_new_in
         dup 32 + a !
     end
 end
+must-use
 
 #dq_new [* | cap_hint] -> [* | dq]
 # An empty deque with room for cap_hint cells (rounded up to a power of
@@ -70,6 +71,7 @@ word dq_new
         dup 32 + 0 !
     end
 end
+must-use
 
 #dq_allocator [* | dq] -> [* | A]
 # The allocator the deque's memory comes from (0: blk.sl's).

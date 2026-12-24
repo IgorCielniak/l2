@@ -114,6 +114,7 @@ word ap_new
         "help" 104 0 "show this help and exit" __ap_add
     end
 end
+must-use
 
 #ap_free [* | ap] -> [*]
 # Frees the parser, its declarations, positional list and error message;
@@ -282,7 +283,7 @@ end
 word ap_print_help
     swap 256 strbuf_new swap __ap_help_text
     let fd sb in
-        fd sb strbuf_str write_all drop
+        fd sb strbuf_str write_all ignore
         sb strbuf_free
     end
 end
@@ -304,7 +305,7 @@ word __ap_fail
         256 strbuf_new ap __ap_usage
         ap @ ap 8 + @ strbuf_append ": error: " strbuf_append
         ap ap_error strbuf_append 10 strbuf_append_char
-        dup strbuf_str 2 -rot write_all drop
+        dup strbuf_str 2 -rot write_all ignore
         strbuf_free
         AP_ERROR
     end

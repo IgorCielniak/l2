@@ -48,6 +48,7 @@ import quot.sl
 # An empty integer set (the capacity is cap_hint rounded up to a power
 # of two, at least 8); free it with iset_free.
 word iset_new hm_new end
+must-use
 
 #iset_free [* | set] -> [*]
 # Frees the set.
@@ -137,6 +138,7 @@ word sset_new
         dup 24 + 0 !
     end
 end
+must-use
 
 #__sset_find [*, set, addr, len | hash] -> [*, slot | found]
 # The slot holding the string (found = 1), or the slot to put it in: the

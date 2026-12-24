@@ -26,6 +26,7 @@ const EFD_CLOEXEC 524288
 #poller_new [*] -> [* | ep]
 # A new poller (close-on-exec), or a negative errno.
 word poller_new EPOLL_CLOEXEC syscall.epoll_create1 end
+must-use
 
 #__poller_ctl [*, ep, op, fd, events | data] -> [* | res]
 word __poller_ctl
@@ -44,6 +45,7 @@ end
 word poller_add
     let ep fd ev data in ep EPOLL_CTL_ADD fd ev data __poller_ctl end
 end
+must-use
 
 #poller_mod [*, ep, fd, events | data] -> [* | res]
 # Changes the events and data of a watched fd.
@@ -101,6 +103,7 @@ end
 word timerfd_new
     CLOCK_MONOTONIC TFD_NONBLOCK TFD_CLOEXEC bor syscall.timerfd_create
 end
+must-use
 
 #timerfd_set [*, fd, first_ns | interval_ns] -> [* | res]
 # Starts the timer: it expires first_ns from now and then every
@@ -130,6 +133,7 @@ end
 word eventfd_new
     EFD_NONBLOCK EFD_CLOEXEC bor syscall.eventfd2
 end
+must-use
 
 #eventfd_signal [*, fd | n] -> [* | res]
 # Adds n to the counter: 0 or a negative errno.

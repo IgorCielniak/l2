@@ -73,6 +73,7 @@ word bw_new
         dup 40 + cap 48 + !
     end
 end
+must-use
 
 #__bw_stdout_mem [*] -> [* | addr]
 # The memory of bw_stdout's writer, in the thread's block (core.sl's
@@ -218,6 +219,7 @@ word br_new
         dup 40 + 0 !
     end
 end
+must-use
 
 #br_free [* | br] -> [*]
 # Frees the reader (the descriptor stays open).

@@ -696,6 +696,7 @@ word try_halloc
     1 &_mc_hma_get &_mc_hma_put "try_halloc" _mc_alloc
     dup 0 == if drop -12 end
 end noinline
+must-use
 
 #__halloc_failed [* | size] -> [* | ptr]
 word __halloc_failed
@@ -711,6 +712,7 @@ word halloc
     dup 1 &_mc_hma_get &_mc_hma_put "halloc" _mc_alloc
     dup 0 == if drop __halloc_failed else nip end
 end noinline
+must-use
 
 #hfree [* | ptr] -> [*]
 word hfree _mc_on? not if 0 _mc_hma_put ret end 1 "hfree" _mc_free drop end noinline
@@ -724,6 +726,7 @@ end noinline
 
 #try_hrealloc [*, ptr | new_size] -> [* | new_ptr]
 word try_hrealloc __hrealloc_any end
+must-use
 
 #__hrealloc_failed [*, ptr | size] -> [* | new_ptr]
 word __hrealloc_failed
@@ -747,6 +750,7 @@ word hrealloc
     not if nip nip ret end
     dup 0 == if drop __hrealloc_failed else nip nip end
 end noinline
+must-use
 
 elsedef
 #try_halloc [* | size] -> [* | ptr]
@@ -756,6 +760,7 @@ word try_halloc
     _threads_on? if __halloc_locked else __halloc end
     dup 0 == if drop -12 end
 end noinline
+must-use
 
 #__halloc_failed [* | size] -> [* | ptr]
 word __halloc_failed
@@ -774,6 +779,7 @@ word halloc
     dup try_halloc
     dup 0 < if drop __halloc_failed else nip end
 end noinline
+must-use
 
 #hfree [* | ptr] -> [*]
 # Frees a block from halloc or hrealloc (0: nothing); the count goes down,
@@ -791,6 +797,7 @@ end noinline
 # hrealloc that never ends the program: 0 when no block of the new size can be had (the old
 # block stays allocated), and for a new_size of 0, which frees it.
 word try_hrealloc __hrealloc_any end
+must-use
 
 #__hrealloc_failed [*, ptr | size] -> [* | new_ptr]
 word __hrealloc_failed
@@ -810,6 +817,7 @@ word hrealloc
     2dup __hrealloc_any
     dup 0 == if drop __hrealloc_failed else nip nip end
 end noinline
+must-use
 endif
 
 # Debug helper: print free list blocks and sizes.

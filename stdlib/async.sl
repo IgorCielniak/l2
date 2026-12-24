@@ -204,6 +204,7 @@ word task_new
         task @
     end
 end
+must-use
 
 #task_push_arg [*, task | value] -> [*]
 # Pushes a value onto a task's data stack before it starts.
@@ -238,6 +239,7 @@ word sched_new
         sched
     end
 end
+must-use
 
 #sched_free [* | sched] -> [*]
 # Frees the scheduler and all its tasks.
@@ -657,6 +659,7 @@ word async_write_all
     end
     nip nip nip
 end
+must-use
 
 #async_accept [* | fd] -> [* | client_fd] || [* | neg_errno]
 # Waits for a connection on a non-blocking listening socket; the new socket
@@ -673,3 +676,4 @@ word async_accept
         end
     end
 end
+must-use

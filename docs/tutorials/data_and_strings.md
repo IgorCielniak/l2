@@ -882,6 +882,13 @@ its kind, then the cells. `qcall` pushes the cells and runs the code: the quotat
 names is static: the same block every time it is evaluated, with nothing to free.
 `curry`, `compose`, `quot` (which wraps `&word`) and a `q( names | ... )` allocate;
 `qfree` frees one of those. The copies do not follow later changes to the locals.
+
+At `-O2` and `-O3` a call with a quotation written right before it, `q( ... ) sort_by` or
+`&cmp quot sort_by`, costs no `qcall`: it calls a copy of the word (`sort_by[cmp]` in a
+profile or a crash report) that calls the quotation's word directly, or has it in place.
+The word has to take the quotation as its top argument and bind it at once
+(`with ... f in` or `let ... f in`), and only run it or pass it on.
+
 To share a value that changes, put it in a box (`box_new`, `box@`, `box!`) and
 capture the box.
 

@@ -116,9 +116,10 @@ code (`warning-stack-effect`, `warning-stack-check`, `warning-extern-type-check`
 ### Results that must be used
 
 The stdlib's I/O, file, network and process words that return a negative errno on
-failure (`close`, `open_file`, `sock_send`, `kill`, ...) are marked `must-use`.
-`-W must-use` (and `-W all`) warns where such a result is dropped right after the
-call, and `--check` (what lev and the language server run) makes that an error.
+failure (`close`, `open_file`, `sock_send`, `kill`, ...) are marked `must-use`, and so
+are those that allocate what they return (`alloc`, `halloc`, `strbuf_new`, ...). The
+compiler warns where such a result is dropped right after the call (`-W no-must-use`
+turns that off), and `--check` (what lev and the language server run) makes it an error.
 Handle the result, or drop it with `ignore`, which is `drop` saying so:
 
 ```l2
@@ -930,7 +931,7 @@ unwinds with.
 | `--fast-build` | nothing: the fastest compile, no optimization, no stack-effect checks |
 | `-O0` | no optimization, but small `:asm` words are inlined and the checks run |
 | `-O1` (default) | constant folding, peephole rules, short constant loops unrolled, the stack cache, small words inlined |
-| `-O2` | as `-O1`, with larger words inlined |
+| `-O2` | as `-O1`, with larger words inlined, and copies of words for the quotations they are called with |
 | `-O3` | as `-O2`, with each word compiled through an SSA form: values in registers across the whole word, and words called with their arguments in registers |
 
 `l2 build --release` and `l2 run --release` build with `-O3`. A program that

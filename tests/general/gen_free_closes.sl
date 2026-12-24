@@ -52,7 +52,7 @@ word mixed
             arena-scope
                 defer "in the arena-scope " write_buf arena_current 0 != puti cr end
                 try
-                    1 arena_redirect 100 alloc drop
+                    1 arena_redirect 100 alloc ignore
                     1 gen_yield
                 finally
                     "inner finally" say

@@ -30,10 +30,7 @@ import quot.sl
 
 #__smap_hash [*, addr | len] -> [* | hash]
 # The key's hash (FNV-1a, its bits mixed), 2 to 2^63 - 1.
-:asm __smap_hash {
-    mov rcx, [r12]         ; len
-    mov rsi, [r12 + 8]     ; addr
-    add r12, 8
+:asm __smap_hash [*, addr:rsi | len:rcx] -> [* | hash:rax] {
     mov rax, 0xcbf29ce484222325
     mov rdx, 0x100000001b3
     test rcx, rcx
@@ -54,7 +51,6 @@ import quot.sl
     jae .done
     add rax, 2
 .done:
-    mov [r12], rax
 }
 ;
 
@@ -83,11 +79,13 @@ end
 # A new empty map with room for about cap_hint entries, which keeps
 # copies of its keys.
 word smap_new 10 * 7 / 1 + 1 __smap_new end
+must-use
 
 #smap_new_borrowed [* | cap_hint] -> [* | sm]
 # smap_new for keys that stay valid while the map uses them: it keeps the
 # keys' addresses, not copies.
 word smap_new_borrowed 10 * 7 / 1 + 0 __smap_new end
+must-use
 
 #__smap_find [*, sm, addr, len | hash] -> [*, slot | found]
 # The slot holding the key, and 1; else the slot it would go in (the

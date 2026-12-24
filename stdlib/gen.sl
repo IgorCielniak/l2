@@ -178,6 +178,7 @@ word gen_new
         gen @
     end
 end
+must-use
 
 #gen_push_arg [*, gen | value] -> [*]
 # Pushes a value onto a new generator's data stack (an argument of its word).
@@ -193,6 +194,7 @@ word gen_new_arg
     swap gen_new
     dup rot gen_push_arg
 end
+must-use
 
 #gen_done? [* | gen] -> [* | flag]
 # 1 when the generator's word has returned.

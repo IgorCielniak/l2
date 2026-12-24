@@ -436,7 +436,7 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
 | `int`, `byte`, `flag` | each other, a number literal |
 | `ptr` | an address of any kind, the literal 0 |
 | a struct's or variant's name | that one, `ptr`, the literal 0; not another struct's |
-| `float` | `float`, the literal 0 |
+| `float` | `float`, the literal 0, a literal as large as a float's bits (`0x3ff0000000000000`) |
 | `kind Fd int` | `Fd`, a number literal; not an `int` (`n as Fd` says it is one) |
 | an `enum`'s name | its own; a `bits` type's also the literal 0 |
 | a tuple | its own cells, or cells that fit its parts; not another tuple of a name |
@@ -447,13 +447,40 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
   (`f32`, `f64`), a `ptr` or a `byte` (`u8`); one given by a width (`field x 8`) has none.
 - A `let` or `with` name without a kind has that of what is stored in it.
 - `+ - *` and the other integer operators warn on a float, on two addresses (their
-  difference is an `int`) and on two different kinds; an address and an offset make a `ptr`.
+  difference is an `int`) and on two different kinds; an address and an offset make a `ptr`, and `%` and
+  `shr` of an address an `int`.
   Comparisons take two of a family, or a literal. `if`, `while` and `for` warn on a float.
 - Compile-time words, words whose effect varies (`...`) and those the stack check gives up
   on are not checked.
 
 `-W no-kinds` turns the warnings off, `--check` makes them errors, and they go with the
 stack check (`--no-stack-check`).
+
+With `float.sl` imported, `+ - * /` and `== != < > <= >=` on two values known to be floats are
+the float words: `x x * y y * + fsqrt` compiles as `x x f* y y f* f+ fsqrt`. Known are float
+literals, names, inputs and outputs of kind `float` (or of a kind made over it), `as float`, struct
+fields `f32` and `f64`, a local whose first value was a float, and what stack words and branches
+carry of them. The choice is made where the operator is read, so a word used before its definition
+is not known there: if the stack check finds later that both sides are floats, that is an error
+(`kind-float-late`). A float and an integer are never converted: that is a warning, write
+`2 int>float` or `2.0`.
+
+A checkpoint, a comment that starts with `#:`, says what a word's stack holds at that place:
+the word's own cells, its inputs included, the top one last. It makes no code; the compiler
+warns (`warning[warning-stack-checkpoint]`) when the depth or a kind is another:
+
+```
+#area [*, w:int | h:int] -> [* | a:int]
+word area
+    over over    #: [*, w, h, w | h]
+    * nip nip    #: [* | a:int]
+end
+```
+
+An item with a kind also gives it to a cell whose kind is not known from there on. After `...`
+only the cells on top are listed: `#: [*, ... | s:str]`. In a word that the stack check does not
+follow (a runtime `match`, a varying effect) a checkpoint is a warning of its own, as nothing can
+be said there. `#:` without a `[` after it is a plain comment.
 
 `l2s --emit-kinds FILE` lists a program's kinds, a line each: `NAME FORM BASE CELLS PARTS`
 (`Span tuple Span 2 ptr,int`). A wrong declaration or an unknown name in a `kind`, a `let`

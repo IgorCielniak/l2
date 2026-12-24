@@ -404,7 +404,7 @@ end
 # alloc in an arena-scope that takes it.
 word __arena_scope_alloc
     arena_current over arena_zalloc
-    dup 0 == if drop "alloc" _oom_die 0 ret end
+    dup 0 == if drop "alloc" _oom_die end
     nip
 end
 

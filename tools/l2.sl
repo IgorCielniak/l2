@@ -15,6 +15,7 @@ import fs.sl
 import process.sl
 import hash.sl
 import errno.sl
+import live_client.sl
 import plugins/registry.sl
 import ../libs/l2editor.sl
 
@@ -56,6 +57,8 @@ word usage
                                        when not on a terminal; --help lists its options)
     l2 lev [FILE...]                   the editor (modal, as vi; lev --help)
     l2 repl                            the interactive prompt
+    l2 live                            the running programs built with --live
+    l2 live PID FILE                   FILE's words into the program PID, while it runs
     l2 explain CODE                    what a diagnostic code means
     l2 clean                           remove the build directory's artifacts
     l2 version                         print the version
@@ -150,12 +153,12 @@ end
 # The nearest project.sl in the working directory or a parent.
 word find-project
     getcwd
-    while 1 do
+    begin
         2dup "project.sl" path_join 2dup is_file? if 2swap 2drop 1 ret end
         2drop
         2dup "/" streq if 2drop 0 0 0 ret end
         path_dir
-    end
+    again
 end
 
 #sl-remove [*, sl | i] -> [* | sl]
@@ -1595,6 +1598,72 @@ word cmd-repl "--repl" cmd-flag end command "repl"
 word cmd-explain "--explain" cmd-flag end command "explain"
 word cmd-clean "--clean" cmd-flag end command "clean"
 word cmd-version "--version" cmd-flag end command "version"
+
+#live-program [* | pid] -> [*]
+# The line of a program that takes definitions: its PID and what it was
+# started as.
+word live-program
+    let pid in
+        "/proc/" pid int>str str_cat "/cmdline" str_cat file_read not if 2drop ret end
+        let line n in
+            # (a 0 after each argument)
+            n for i in line i + c@ 0 == if line i + ' ' c! end end
+            pid puti " " write_buf line n trim puts
+        end
+    end
+end
+
+#live-list [*] -> [* | code]
+# The programs built with --live that run, a line each; the socket of one
+# that was killed is removed.
+word live-list
+    "XDG_RUNTIME_DIR" getenv not if 2drop "l2 live: XDG_RUNTIME_DIR is not set" fail end
+    let d dn in
+        d dn listdir
+        let dl in
+            dl 0 < if "l2 live: cannot read " d dn str_cat fail end
+            dl dl_len upto
+                dl swap dl_name
+                let a n in
+                    a n "l2-live-" starts_with? if a 8 + n 8 - parse_int else 0 0 end
+                    let pid ok in
+                        ok if
+                            # (ESRCH)
+                            pid 0 syscall.kill -3 == if d dn a n path_join unlink drop
+                            else pid live-program end
+                        end
+                    end
+                end
+            end
+            dl dl_free
+        end
+    end
+    0
+end
+
+#cmd-live [* | args] -> [* | code]
+# l2 live [PID FILE]: the file's words into the running program.
+word cmd-live
+    let args in
+        args strlist_len 0 == if live-list ret end
+        args strlist_len 2 != if "usage: l2 live [PID FILE]" fail end
+        args 0 strlist_get parse_int not if "usage: l2 live [PID FILE]" fail end
+        args 1 strlist_get realpath 0 < if 2drop "l2 live: cannot find " args 1 strlist_get str_cat fail end
+        let pid pa pn in
+            pa pn file_read not if 2drop "l2 live: cannot read " pa pn str_cat fail end
+            let t tn in
+                pid pa pn 1 t tn live_send
+                let r rn status in
+                    status 0 < if
+                        "l2 live: no program built with --live is process " pid int>str str_cat eputs 1 ret
+                    end
+                    r rn ewrite_buf
+                    status
+                end
+            end
+        end
+    end
+end command "live"
 
 #cmd-stack [* | args] -> [* | code]
 word cmd-stack

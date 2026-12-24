@@ -48,6 +48,14 @@
     The function must leave a result on the stack. This is the
     x86-64 System V ABI; it is not a Windows x64 interface.
 
+    With --emit-header as well, your own words are C functions
+    with types, under their own names:
+
+      l2s geo.sl --artifact shared --c-abi --emit-header
+
+    #area [*, w:float | h:float] -> [* | a:float] is
+    double area(double w, double h) in libgeo.h.
+
   HOW DO I CALL C FUNCTIONS?
 
     Declare them with the C-style extern syntax:
@@ -170,6 +178,8 @@
 
       l2s prog.sl -W redefine -W unused
       l2s prog.sl -W all --Werror
+
+    The lints, and how to write one: reference.md, "Lints".
 
   HOW DO I DUMP THE CONTROL-FLOW GRAPH?
 

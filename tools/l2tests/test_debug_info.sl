@@ -219,6 +219,7 @@ end
 # (a branch and a loop, whose blocks have labels, and an :asm word with
 # two of its own)
 const BLOCKS "import stdlib.sl
+import quot.sl
 :asm spin [*, n:rax | m:rcx] -> [* | r:rax] {
 .again:
     add rax, rcx
@@ -233,7 +234,8 @@ word pick
         n 3 > if n 2 * else 0 with i in while i @ n < do i @ putc i i @ 1 + ! end i @ end end
     end
 end noinline
-word main 5 pick 3 spin puti cr 0 end
+word twice let q in 3 q qcall q qcall end end noinline
+word main 5 pick 3 spin puti cr q( 1 + ) twice puti cr 0 39 argc + 1 - syscall drop 0 end
 "
 
 const EXPORTED "import stdlib.sl
@@ -255,8 +257,9 @@ end
 
 @timeout 300000
 test-each "the symbol table has the words, not their blocks" ( "" ) ( "-O3" ) ( "--artifact obj" ) ( "-O3 --artifact obj" ) ( "--debug" )
-    # nm shows the same names from both assemblers: a block's label (L_ and
-    # a number) only with --debug, and none with a dot; a global one stays
+    # nm shows the same names from both assemblers: a block's label (L_,
+    # qcall_ or syscall_ and a number) only with --debug, and none with a
+    # dot; a global one stays
     require-binutils
     "exported.sl" EXPORTED write-scratch 2drop
     "blocks.sl" BLOCKS write-scratch
@@ -285,7 +288,7 @@ test-each "the symbol table has the words, not their blocks" ( "" ) ( "-O3" ) ( 
                     own "w_spin" strlist_has? assert-true
                     own "L_mine_1" strlist_has? f fn "--debug" streq assert=
                     own show 2dup "w_spin." assert-not-contains
-                    f fn "--debug" streq if 2drop else "L_ir" assert-not-contains end
+                    f fn "--debug" streq if 2drop else "L_[a-z0-9_]*[0-9]|qcall_[0-9]|syscall_[0-9]" 0 0 find-groups strlist_len 0 assert= end
                 end
             end
         end drop

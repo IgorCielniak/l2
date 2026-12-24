@@ -106,10 +106,12 @@ error[parser-nested-definition]: 'word' inside the definition of 'main': ...
 
 `compilation-run-all [*, list | jobs] -> [* | failed]` runs a `dyn_arr` of
 compilations, up to `jobs` at once, each compiler in a process of its own, and gives
-the number that failed. `build-jobs` reads the script's `-j N` (`-jN`, `--jobs N`),
-else gives the number of CPUs (`build-cpus`). As the runs end, each one's report
-(`compilation-print`) is printed in the order of the list, a compilation's once all
-before it have ended, so the output is the same however the runs overlap:
+the number that failed. `build-jobs` reads the script's `-j N` (`-jN`, `--jobs N`);
+without it, it gives 0, which leaves the number to `compilation-run-all`: as many as
+there are CPUs (`build-cpus`), and as the free memory has room for. As the runs end,
+each one's report (`compilation-print`) is printed in the order of the list, a
+compilation's once all before it have ended, so the output is the same however the
+runs overlap. One that fails stops none of the others:
 
 ```
     4 da_new
@@ -123,6 +125,16 @@ before it have ended, so the output is the same however the runs overlap:
         list da_free
     end
 ```
+
+The room for each compilation is counted as 256 MB, 512 with `--debug` and 1 GB at
+`-O3` (l2s's 75,000 lines take 220 MB, 890 at `-O3`; a small program takes under 10).
+The memory is what the system has available, or what a container's limit leaves
+(`build-memory`); `L2_BUILD_MEMORY=2000` in the environment sets it, in MB. One
+compilation always runs, and a `-j N` is taken as it is.
+
+Ctrl-C (or SIGTERM, SIGHUP, SIGQUIT) is passed on to the compilers, whatever they
+started is killed when they have ended, and then the script ends; a second Ctrl-C
+kills them at once. The compilers run with an empty stdin.
 
 ## Helpers
 

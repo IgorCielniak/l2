@@ -1172,7 +1172,7 @@ test ":asm words that declare their operands at -O3: in their registers"
         # data stack in main)
         a n "w_main:" index_of
         let m in
-            a m + n m - "\n    addsd xmm1, xmm0\n" assert-contains
+            a m + n m - "\n    addsd xmm0, [rel " assert-contains
             a m + n m - "movq xmm0, [r12]" assert-not-contains
         end
     end

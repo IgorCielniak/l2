@@ -47,7 +47,7 @@ import stdlib.sl
 #  Writer
 # ---------------------------------------------------------------------------
 
-#bw_fd [* | bw:ptr] -> [* | fd:int]
+#bw_fd [* | bw:ptr] -> [* | fd:Fd]
 # The descriptor the writer writes to.
 word bw_fd @ end
 
@@ -59,7 +59,7 @@ word bw_buffered 16 + @ end
 # 0, or the negative errno of the first write that failed.
 word bw_err 32 + @ end
 
-#bw_new [*, fd | capacity:int] -> [* | bw:ptr]
+#bw_new [*, fd:Fd | capacity:int] -> [* | bw:ptr]
 # A writer on fd with a buffer of `capacity` bytes (at least 64).
 word bw_new
     64 max
@@ -194,7 +194,7 @@ word bw_hex 16 __bw_digits end
 #  Reader
 # ---------------------------------------------------------------------------
 
-#br_fd [* | br:ptr] -> [* | fd:int]
+#br_fd [* | br:ptr] -> [* | fd:Fd]
 # The descriptor the reader reads from.
 word br_fd @ end
 
@@ -206,7 +206,7 @@ word br_buffered dup 24 + @ swap 16 + @ - end
 # 0, or the negative errno of a read that failed.
 word br_err 40 + @ dup 0 > if drop 0 end end
 
-#br_new [*, fd | capacity:int] -> [* | br:ptr]
+#br_new [*, fd:Fd | capacity:int] -> [* | br:ptr]
 # A reader on fd with a buffer of `capacity` bytes (at least 16).
 word br_new
     16 max

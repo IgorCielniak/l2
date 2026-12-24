@@ -136,7 +136,7 @@ word ini_parse
                             ta tn 61 index_of_byte ta tn 58 index_of_byte
                             2dup 0 < swap 0 < and if 2drop res line @ ! break end
                             # the first of = and :
-                            over 0 < if nip else dup 0 >= if min else drop end end
+                            over 0 < if nip elif dup 0 >= if min else drop end
                             let eq in
                                 ini @ sa @ sn @
                                 ta eq trim

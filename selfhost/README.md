@@ -18,7 +18,7 @@ library, `libl2s`, is `libl2`, the eval library programs link ([As a library: ev
 
 | File | What it is |
 |---|---|
-| `l2s.sl` | The compiler (about 78,000 lines, its sections below). It imports `l2s_ssa.sl`, `l2s_ssa_c.sl`, `l2s_elf.sl`, `l2s_kinds.sl`, `l2s_structs.sl`, `l2s_overflow.sl`, `l2s_meta.sl` and `l2s_dwarf.sl`. |
+| `l2s.sl` | The compiler (about 78,000 lines, its sections below). It imports `l2s_ssa.sl`, `l2s_ssa_c.sl`, `l2s_elf.sl`, `l2s_kinds.sl`, `l2s_structs.sl`, `l2s_overflow.sl`, `l2s_header.sl`, `l2s_meta.sl` and `l2s_dwarf.sl`. |
 | `l2s_ssa.sl` | The memory and the C library functions that `l2s_ssa_c.sl` calls, and the structures it works on (words, definitions, ops), made from l2s's dictionary and ops. |
 | `l2s_ssa_c.sl` | The `-O3` SSA form and the table-driven part of the x86-64 encoder (about 20,000 lines). The encoder's instruction tables, `x86_reg_text` and `x86_table_text`, are literals in it that `tools/gen_x86_table.sl` writes and checks from NASM's `insns.dat` and `regs.dat`. |
 | `l2s_elf.sl` | The own linker: executables, shared libraries and archives from ELF objects. |
@@ -26,6 +26,7 @@ library, `libl2s`, is `libl2`, the eval library programs link ([As a library: ev
 | `l2s_dwarf.sl` | With `--debug`: a macro's expansion as a function inlined where it is called (DWARF). |
 | `l2s_structs.sl` | Structs: what each `struct`, `cstruct` and `cunion` read is made of, and `--emit-structs`. |
 | `l2s_overflow.sl` | `--check-overflow`: the arithmetic that stops the program when it overflows. |
+| `l2s_header.sl` | `--emit-header`: a library's C functions with C types, and their header. |
 | `l2s_meta.sl` | Programs that watch their own compilation: the `program.*` events and the source their handlers add. |
 | `libl2s.sl` | `l2s.sl` as a library, with the C API of libl2 (`libs/l2.h`) and the words of `stdlib/eval.sl` ([As a library](#as-a-library-eval)). |
 | `l2s_min.sl` | A compiler for a small subset (about 500 lines), written in that subset: `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin and writes assembly on stdout. |
@@ -280,7 +281,8 @@ compiler under test (`L2C`, else `selfhost/l2s`) and its libraries.
 `build/l2matrix` (`make matrix`, `tools/matrix.sl`) is the gate: it builds l2s and
 its library, runs the corpus through `selfhost/l2s` in each of its modes (the
 default, `-O0`, `-O2`, `-O3`, `--ct-run-main`, `--script`, `--leak-check` and `-O3
---leak-check`, the return-stack check, and the nasm backend), and
+--leak-check`, `--check-memory` and the return-stack check, both with
+`--check-overflow`, and the nasm backend), and
 every L2 suite. A build that is missing fails there instead of
 skipping.
 

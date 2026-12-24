@@ -1,0 +1,4 @@
+{
+  "description": "hma: freed blocks are split, joined and used again; hrealloc keeps the contents",
+  "skip_flags": {"--check-memory": "it keeps freed blocks back for a while, so none is used again at once"}
+}

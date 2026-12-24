@@ -85,13 +85,11 @@ word da_allocator 24 + @ end
 #da_reserve [*, arr:ptr | cap:int] -> [* | arr:ptr]
 # Ensures capacity >= cap; returns (possibly moved) arr pointer.
 word da_reserve
-    dup 1 < if drop 1 end swap   # stack: [*, reqcap | arr]
-
-    # Check: if da_cap >= reqcap, do nothing
-    over over da_cap swap
-    >= if
-        nip
+    dup 1 < if drop 1 end
+    over da_cap over >= if
+        drop
     else
+        swap   # stack: [*, reqcap | arr]
         # The block made bigger, its header and elements kept (a mapping
         # grows in place); then the new capacity and data address
         dup da_allocator over dup da_cap 8 * 32 + 4 pick 8 * 32 + a_realloc
@@ -111,8 +109,7 @@ word da_push
     end
 
     # Store x at data[len]
-    dup da_data over da_len 8 * +
-    rot over swap ! drop
+    dup da_data over da_len 8 * + rot !
 
     # Increment len
     dup @ 1 + over swap !

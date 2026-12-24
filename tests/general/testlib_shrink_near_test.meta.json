@@ -1,0 +1,5 @@
+{
+  "description": "test.sl's gen-int shrinking inputs that fail for some values only",
+  "env": {"L2TEST_OPTS": "-q --no-timing -j 1 --seed 3"},
+  "expected_exit": 1
+}

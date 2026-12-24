@@ -194,18 +194,18 @@ l2 run middle_test.sl --seed 3 --no-timing
 F
 
 FAIL the middle does not depend on the order (middle_test.sl:8)
-  middle_test.sl:8: property falsified after 2 of 100 cases (seed 3, shrunk in 7 steps)
-      input: 0, 3
+  middle_test.sl:8: property falsified after 2 of 100 cases (seed 3, shrunk in 8 steps)
+      input: 0, 1
   middle_test.sl:9: assert= failed
       let a b in a b middle b a middle assert=
-      expected: 2
-        actual: 1
+      expected: 1
+        actual: 0
 
 0 passed, 1 failed (seed 3)
 ```
 
-When an input fails, the runner tries smaller ones, and reports a small one that still fails.
-Here the reason is easy to see: half of 3 is no whole number, and the result is always
+When an input fails, the runner tries smaller ones, and reports the smallest it finds that
+still fails. Here the reason is easy to see: half of 1 is no whole number, and the result is always
 rounded towards the first number. `--seed` gives the same inputs again; without it they are
 new in each run, and the report names the seed.
 The other generators are `gen-bool`, `gen-char` and `min max gen-string`.

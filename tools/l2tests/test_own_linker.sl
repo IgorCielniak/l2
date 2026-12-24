@@ -157,6 +157,75 @@ test "an archive, by the own writer and by ar"
     "ar t libt-own.a" sh-ok out "lib.o\n" assert-str=
 end
 
+#view-versions [*, path | path_len] -> [*, addr | len]
+# The file's dynamic symbols with their versions (NAME@VERSION), the
+# versions it needs (each library's), whether it has DT_GNU_HASH and
+# PT_GNU_RELRO, and its DT_FLAGS and DT_FLAGS_1, sorted.
+word view-versions
+    "vv.sh" "f=$1
+readelf --dyn-syms -W \"$f\" | awk 'NR > 3 && $8 != x {print $8}' | grep -v -e _ITM_ -e __cxa_finalize -e __gmon_start__ | sort
+readelf -VW \"$f\" | awk '/File:/ {f = $5} /Name:/ {print f, $3}' | sort
+readelf -dW \"$f\" | awk '/GNU_HASH/ {print $2} /FLAGS/ {$1 = x; print}'
+readelf -lW \"$f\" | grep -c GNU_RELRO || true
+" write-scratch 2drop
+    "sh vv.sh " 2swap str_cat sh-ok out
+end
+
+#relro-source [*] -> [*, addr | len]
+# C code that says whether the pages of a .got entry and of a .got.plt
+# slot are writable once the program runs, and calls printf (a PLT
+# entry).
+word relro-source
+    "#include <stdio.h>
+extern char **environ;
+extern char _GLOBAL_OFFSET_TABLE_[];
+static long w(void *a) {
+    FILE *f = fopen(\"/proc/self/maps\", \"r\"); char l[512]; unsigned long lo, hi; char pm[8]; long r = -1;
+    while (fgets(l, sizeof l, f))
+        if (sscanf(l, \"%lx-%lx %7s\", &lo, &hi, pm) == 3 && (unsigned long)a >= lo && (unsigned long)a < hi) { r = pm[1] == 'w'; break; }
+    fclose(f); return r;
+}
+long rw_got(void) { void *p; __asm__(\"lea environ@GOTPCREL(%%rip), %0\" : \"=r\"(p)); return w(p); }
+long rw_gotplt(void) { printf(\"%d\\n\", environ != 0); fflush(stdout); return w(_GLOBAL_OFFSET_TABLE_ + 24); }
+"
+end
+
+# (PT_GNU_RELRO: the GOT read-only once the program is relocated, .got.plt
+# too with -z now; the versions libc's symbols are bound to, as ld records
+# them)
+test-each "versions, DT_GNU_HASH and RELRO, by the own linker and by ld" ( "" "0\n1\n" ) ( "--pie" "0\n1\n" ) ( "--libc" "0\n1\n" ) ( "-Wl,-z,now" "0\n0\n" ) ( "--pie -Wl,-z,now" "0\n0\n" ) ( "-Wl,-z,norelro" "1\n1\n" ) ( "--libc -Wl,-z,norelro,-z,now" "1\n1\n" )
+    need-tools
+    let f fn x xn in
+        "rr.c" relro-source write-scratch 2drop
+        "cc -O2 -c rr.c -o rr.o && rm -f librr.a && ar rcs librr.a rr.o" sh-ok
+        "p.sl" "import stdlib.sl
+extern long rw_got()
+extern long rw_gotplt()
+word main rw_gotplt rw_got puti cr puti cr 0 end
+" write-scratch 2drop
+        "p.sl --no-cache librr.a -o p-own --linker own " f fn str_cat build
+        "p.sl --no-cache librr.a -o p-ld --linker ld " f fn str_cat build
+        "p-own" exe-out "1\n" x xn str_cat assert-str=
+        "p-ld" exe-out "1\n" x xn str_cat assert-str=
+        "p-own" view-versions
+        "p-ld" view-versions assert-str=
+        "p-own" view
+        "p-ld" view assert-str=
+    end
+end
+
+test "versions and DT_GNU_HASH in a shared library, by the own linker and by ld"
+    need-tools
+    "lib.sl" library write-scratch 2drop
+    "driver.c" driver write-scratch 2drop
+    "lib.sl --no-cache --artifact shared --c-abi -o libt-own.so --linker own" build
+    "lib.sl --no-cache --artifact shared --c-abi -o libt-ld.so --linker ld" build
+    "cc driver.c -o d-own ./libt-own.so" sh-ok
+    "d-own" exe-out "6\nlib hi\n" assert-str=
+    "libt-own.so" view-versions
+    "libt-ld.so" view-versions assert-str=
+end
+
 #view-tls [*, path | path_len] -> [*, addr | len]
 # view's report without __tls_get_addr and the dynamic loader's library:
 # ld keeps a PLT entry for the call it relaxes away in an executable, and

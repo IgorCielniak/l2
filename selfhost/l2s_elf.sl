@@ -21,9 +21,12 @@
 # function's address where its address is taken), to its data through a
 # copy in .bss (a copy relocation); a shared library's references to its
 # own global symbols of default visibility through the PLT, the GOT and
-# symbolic relocations, so that the program may preempt them.  The
-# symbols are unversioned (no .gnu.version): the dynamic loader binds each
-# to the library's default version.
+# symbolic relocations, so that the program may preempt them.  A symbol
+# bound to a versioned library's (libc's) records that version, as ld's
+# do (.gnu.version, .gnu.version_r); .dynsym has a DT_HASH and a
+# DT_GNU_HASH table (--hash-style); the part of the writable segment up
+# to .got (all of .got.plt with -z now) is PT_GNU_RELRO, read-only once
+# the dynamic loader has relocated it (-z norelro: none).
 
 # The linker's variables, a cell each, in a bss of their own.
 word lk-vars-decl "l2s_elf_vars: resb 0x300" ct-output-append-bss end
@@ -303,6 +306,26 @@ inline :asm lk-vers { lea rax, [rel l2s_elf_vars + 536]
     mov [r12], rax
 } ;
 inline :asm lk-nvn { lea rax, [rel l2s_elf_vars + 544]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-ngh { lea rax, [rel l2s_elf_vars + 552]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-gnb { lea rax, [rel l2s_elf_vars + 560]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-gmw { lea rax, [rel l2s_elf_vars + 568]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-gsh { lea rax, [rel l2s_elf_vars + 576]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-tbmode { lea rax, [rel l2s_elf_vars + 584]
     sub r12, 8
     mov [r12], rax
 } ;
@@ -634,28 +657,33 @@ word lk-cstring-n dup strlen end
 #
 # The output sections in their order (lk-osec-init's): the read-only
 # segment's up to LK_PLT, the code's up to LK_RW, the writable one's up
-# to LK_NOS, then the sections not loaded.
+# to LK_NOS (PT_GNU_RELRO's up to LK_GOT, LK_GOTPLT too with -z now),
+# then the sections not loaded.
 const LK_INTERP 0
 const LK_HASH 1
-const LK_DYNSYM 2
-const LK_DYNSTR 3
-const LK_RELADYN 4
-const LK_RELAPLT 5
-const LK_RODATA 6
-const LK_EHFRAME 7
-const LK_PLT 8
-const LK_TEXT 9
-const LK_RW 10
-const LK_TDATA 10
-const LK_TBSS 11
-const LK_DYNAMIC 12
-const LK_GOT 13
-const LK_GOTPLT 14
+const LK_GNUHASH 2
+const LK_DYNSYM 3
+const LK_DYNSTR 4
+const LK_VERSYM 5
+const LK_VERNEED 6
+const LK_RELADYN 7
+const LK_RELAPLT 8
+const LK_RODATA 9
+const LK_EHFRAME 10
+const LK_PLT 11
+const LK_TEXT 12
+const LK_RW 13
+const LK_TDATA 13
+const LK_TBSS 14
 const LK_INIT 15
 const LK_FINI 16
-const LK_DATA 17
-const LK_BSS 18
-const LK_NOS 19
+const LK_RELROD 17
+const LK_DYNAMIC 18
+const LK_GOT 19
+const LK_GOTPLT 20
+const LK_DATA 21
+const LK_BSS 22
+const LK_NOS 23
 
 #lk-obj [* | oi] -> [* | o]
 # The object's record.
@@ -1049,6 +1077,7 @@ word lk-add-so
                                     s @ 48 + sh @ h @ 40 + u32@ 64 * + 24 + @ a @ + !
                                 end
                                 h @ 4 + u32@ 0x6fffffff == if s @ 56 + h @ 24 + @ a @ + ! end
+                                h @ 4 + u32@ 0x6ffffffd == if s @ 88 + h @ 24 + @ a @ + ! s @ 96 + h @ 44 + u32@ ! end
                                 h @ 4 + u32@ 6 == if dyn h @ ! end
                             end
                             k k @ 1 + !
@@ -1929,8 +1958,11 @@ word lk-osec-init
     112 vec-new lk-osec swap !
     ".interp" 1 2 1 0 lk-osdef
     ".hash" 5 2 8 4 lk-osdef
+    ".gnu.hash" 0x6ffffff6 2 8 0 lk-osdef
     ".dynsym" 11 2 8 24 lk-osdef
     ".dynstr" 3 2 1 0 lk-osdef
+    ".gnu.version" 0x6fffffff 2 2 2 lk-osdef
+    ".gnu.version_r" 0x6ffffffe 2 8 0 lk-osdef
     ".rela.dyn" 4 2 8 24 lk-osdef
     ".rela.plt" 4 0x42 8 24 lk-osdef
     ".rodata" 1 2 1 0 lk-osdef
@@ -1939,11 +1971,12 @@ word lk-osec-init
     ".text" 1 6 16 0 lk-osdef
     ".tdata" 1 0x403 1 0 lk-osdef
     ".tbss" 8 0x403 1 0 lk-osdef
+    ".init_array" 14 3 8 8 lk-osdef
+    ".fini_array" 15 3 8 8 lk-osdef
+    ".data.rel.ro" 1 3 1 0 lk-osdef
     ".dynamic" 6 3 8 16 lk-osdef
     ".got" 1 3 8 8 lk-osdef
     ".got.plt" 1 3 8 8 lk-osdef
-    ".init_array" 14 3 8 8 lk-osdef
-    ".fini_array" 15 3 8 8 lk-osdef
     ".data" 1 3 1 0 lk-osdef
     ".bss" 8 3 1 0 lk-osdef
 end
@@ -2002,7 +2035,9 @@ word lk-sec-os
                 ty @ 15 == a @ n @ ".fini_array" lk-starts? or if LK_FINI ret end
                 a @ n @ ".eh_frame" streq ty @ 0x70000001 == or if LK_EHFRAME ret end
                 fl @ 4 band if LK_TEXT ret end
-                fl @ 1 band if LK_DATA ret end
+                fl @ 1 band if
+                    a @ n @ ".data.rel.ro" streq a @ n @ ".data.rel.ro." lk-starts? or if LK_RELROD else LK_DATA end ret
+                end
                 LK_RODATA
             end
         end
@@ -2169,6 +2204,7 @@ word lk-prepare
         end
     end
     lk-dsyms @ vec-n lk-ndsym swap !
+    lk-dsym-order
     # (the libraries needed: each name once; one needed only when used,
     # and not used, left out)
     lk-dynstr @ 1 buf-zeros drop
@@ -2208,6 +2244,7 @@ word lk-prepare
             i i @ 1 + !
         end
     end
+    lk-versions
     # (the dynamic relocations)
     1 lk-relocs
     1 lk-got-pass
@@ -2222,10 +2259,19 @@ word lk-sizes
     with d in
         d @ lk-kind @ 0 == and if LK_INTERP lk-os 40 + lk-interp @ strlen 1 + ! end
         d @ if
-            lk-ndsym @ 1 + lk-hash-buckets
-            LK_HASH lk-os 40 + swap lk-ndsym @ 1 + + 2 + 4 * !
+            lk-hashst @ 1 band if
+                lk-ndsym @ 1 + lk-hash-buckets
+                LK_HASH lk-os 40 + swap lk-ndsym @ 1 + + 2 + 4 * !
+            end
+            lk-hashst @ 2 band if
+                LK_GNUHASH lk-os 40 + 16 lk-gmw @ 8 * + lk-gnb @ 4 * + lk-ngh @ 4 * + !
+            end
             LK_DYNSYM lk-os 40 + lk-ndsym @ 1 + 24 * !
             LK_DYNSTR lk-os 40 + lk-dynstr @ vec-n !
+            lk-vers @ vec-n if
+                LK_VERSYM lk-os 40 + lk-ndsym @ 1 + 2 * !
+                LK_VERNEED lk-os 40 + lk-nverneed @ lk-vers @ vec-n + 16 * !
+            end
         end
         LK_RELADYN lk-os 40 + lk-nrela @ 24 * !
         LK_RELAPLT lk-os 40 + lk-njs @ 24 * !
@@ -2311,7 +2357,13 @@ word lk-dynamic
     end
     lk-soname @ if 14 lk-sonoff @ lk-dtag end
     lk-rpath @ if 29 lk-rpoff @ lk-dtag end
-    4 LK_HASH lk-os 48 + @ lk-dtag
+    lk-hashst @ 1 band if 4 LK_HASH lk-os 48 + @ lk-dtag end
+    lk-hashst @ 2 band if 0x6ffffef5 LK_GNUHASH lk-os 48 + @ lk-dtag end
+    lk-vers @ vec-n if
+        0x6ffffff0 LK_VERSYM lk-os 48 + @ lk-dtag
+        0x6ffffffe LK_VERNEED lk-os 48 + @ lk-dtag
+        0x6fffffff lk-nverneed @ lk-dtag
+    end
     5 LK_DYNSTR lk-os 48 + @ lk-dtag
     6 LK_DYNSYM lk-os 48 + @ lk-dtag
     10 LK_DYNSTR lk-os 40 + @ lk-dtag
@@ -2450,13 +2502,13 @@ end
 
 #lk-put-os [*, off | k] -> [* | off]
 # The output section placed at the file offset (aligned), its address the
-# base's plus the offset: the offset after it.
+# base's plus the offset (and lk-vdelta): the offset after it.
 word lk-put-os
     lk-os
     with off os in
         off @ os @ 32 + @ lk-al
         dup os @ 56 + swap !
-        dup lk-base @ + os @ 48 + swap !
+        dup lk-base @ + lk-vdelta @ + os @ 48 + swap !
         os @ 16 + @ 8 != if os @ 40 + @ + end
     end
 end
@@ -2478,19 +2530,25 @@ word lk-layout
     LK_RW LK_NOS lk-seg-has? if 1 + end
     lk-dyn @ if 1 + end
     LK_TDATA LK_TBSS 1 + lk-seg-has? if 1 + end
+    lk-relro-on? if 1 + end
     1 +
     lk-nph swap !
+    lk-vdelta 0 !
     64 lk-nph @ 56 * +
     0 while dup LK_PLT < do dup >r lk-put-os r> 1 + end drop
     lk-strip @ 2 != if 0x1000 lk-al end
     LK_PLT while dup LK_RW < do dup >r lk-put-os r> 1 + end drop
-    0x1000 lk-al
-    LK_RW while dup LK_BSS < do dup >r lk-put-os r> 1 + end drop
+    lk-relro-on? if
+        lk-rw-relro
+    else
+        0x1000 lk-al
+        LK_RW while dup LK_BSS < do dup >r lk-put-os r> 1 + end drop
+    end
     LK_BSS lk-os
     with off bss in
-        lk-base @ off @ + bss @ 32 + @ lk-al
+        lk-base @ lk-vdelta @ + off @ + bss @ 32 + @ lk-al
         bss @ 48 + over !
-        lk-base @ - bss @ 56 + swap !
+        lk-base @ - lk-vdelta @ - bss @ 56 + swap !
         LK_NOS
         with k in
             while k @ lk-osec @ vec-n < do
@@ -2507,6 +2565,57 @@ word lk-layout
         lk-ehsz off @ !
     end
     lk-tls-layout
+end
+
+#lk-relro-on? [*] -> [* | flag]
+# The output has a PT_GNU_RELRO, which the dynamic loader makes read-only
+# once it is relocated (-z norelro: none).
+word lk-relro-on? lk-dyn @ lk-relro @ and end
+
+#lk-relro-off [*] -> [* | off]
+# Where PT_GNU_RELRO ends in the file, the sections placed: .got.plt's end
+# with -z now, else after its first three entries (the dynamic loader's),
+# as ld's; .got's end without a .got.plt.
+word lk-relro-off
+    LK_GOTPLT lk-os
+    with gp in
+        gp @ 40 + @ 0 == if LK_GOT lk-os dup 56 + @ swap 40 + @ + ret end
+        gp @ 56 + @ lk-bindnow @ if gp @ 40 + @ else 24 end +
+    end
+end
+
+#lk-rw-relro [* | off] -> [* | off']
+# The writable segment's sections placed after the offset, as ld places
+# them: in the file right after the code, in memory at a page of its own
+# (lk-vdelta), where PT_GNU_RELRO's part ends at a page's start
+# (lk-relro-end): the segment starts that much further, and what its
+# alignment leaves goes before .dynamic.
+word lk-rw-relro
+    with off0 in
+        off0 @ 0x1000 lk-al
+        with t in
+            # (a trial placement from the next page: the relro part's size)
+            t @ LK_RW while dup LK_DATA < do dup >r lk-put-os r> 1 + end drop drop
+            lk-relro-off t @ - 1 LK_RW
+            with r m k in
+                while k @ LK_DYNAMIC < do k @ lk-os 32 + @ m @ max m swap ! k k @ 1 + ! end
+                0x1000 r @ 0x1000 u% - 0x1000 u%
+                with pad in
+                    pad @ m @ 1 - bnot band t @ +
+                    with ts in
+                        ts @ off0 @ - 0x1000 u% off0 @ +
+                        with st in
+                            lk-vdelta ts @ st @ - !
+                            st @ LK_RW while dup LK_DYNAMIC < do dup >r lk-put-os r> 1 + end drop
+                            pad @ ts @ t @ - - +
+                            LK_DYNAMIC while dup LK_BSS < do dup >r lk-put-os r> 1 + end drop
+                            lk-relro-end lk-relro-off lk-base @ + lk-vdelta @ + !
+                        end
+                    end
+                end
+            end
+        end
+    end
 end
 
 #lk-tls-layout [*] -> [*]
@@ -2731,7 +2840,15 @@ word lk-dynsym-write
             end
         end
     end
-    # (the hash table)
+    lk-hashst @ 2 band if lk-gnu-hash-write end
+    lk-vers @ vec-n if lk-versions-write end
+    lk-hashst @ 1 band if lk-sysv-hash-write end
+    LK_DYNSTR lk-os 64 + @ lk-dynstr @ @ lk-dynstr @ vec-n memcpy 2drop
+end
+
+#lk-sysv-hash-write [*] -> [*]
+# The SysV hash table (DT_HASH).
+word lk-sysv-hash-write
     lk-ndsym @ 1 + dup lk-hash-buckets LK_HASH lk-os 64 + @
     with nc nb h in
         h @ nb @ u32! h @ 4 + nc @ u32!
@@ -2748,7 +2865,289 @@ word lk-dynsym-write
             end
         end
     end
-    LK_DYNSTR lk-os 64 + @ lk-dynstr @ @ lk-dynstr @ vec-n memcpy 2drop
+end
+
+#lk-gnu-hash [*, addr | n] -> [* | h]
+# The GNU hash of the name (DT_GNU_HASH's).
+word lk-gnu-hash
+    with a n in
+        5381 0
+        with h i in
+            while i @ n @ < do
+                h h @ 33 * a @ i @ + c@ + 0xffffffff band !
+                i i @ 1 + !
+            end
+            h @
+        end
+    end
+end
+
+#lk-ghashed? [* | g] -> [* | flag]
+# The symbol is one DT_GNU_HASH finds: defined in the output, or a
+# function whose address is its PLT entry.
+word lk-ghashed?
+    dup lk-g 16 + @
+    with g st in
+        st @ 1 == st @ 3 == or g @ 4 lk-g? or g @ 8 lk-g? or
+    end
+end
+
+#lk-dsym-order [*] -> [*]
+# .dynsym's order, as DT_GNU_HASH needs it: the symbols it does not find
+# first, then the others by their hash's bucket; each symbol's index in
+# .dynsym (+104), the hash table's size (lk-ngh hashed symbols, lk-gnb
+# buckets, lk-gmw words of its Bloom filter, lk-gsh its shift).
+word lk-dsym-order
+    lk-ndsym @ 0 0
+    with n nh i in
+        while i @ n @ < do
+            lk-dsyms @ i @ vec-at
+            with r in
+                r @ @ lk-ghashed? if
+                    r @ 8 + r @ @ lk-g dup @ swap 8 + @ lk-gnu-hash !
+                    nh nh @ 1 + !
+                else
+                    r @ 8 + -1 !
+                end
+            end
+            i i @ 1 + !
+        end
+        lk-ngh nh @ !
+        lk-gnb nh @ lk-hash-buckets !
+        # (the Bloom filter: a word for each 64 symbols or so, a power of 2)
+        6 while 1 over 3 - shl nh @ < do 1 + end
+        dup lk-gsh swap ! 1 swap 6 - shl lk-gmw swap !
+        n @ 16 * 16 max lk-z lk-gnb @ 1 + 8 * lk-z n @ nh @ -
+        with tmp cnt nu in
+            # (the buckets' starts, after the symbols not hashed)
+            0
+            with j in
+                while j @ n @ < do
+                    lk-dsyms @ j @ vec-at 8 + @
+                    dup -1 != if lk-gnb @ u% 1 + 8 * cnt @ + 1 +! else drop end
+                    j j @ 1 + !
+                end
+            end
+            nu @ 0
+            with acc b in
+                while b @ lk-gnb @ < do
+                    cnt @ b @ 1 + 8 * + @
+                    cnt @ b @ 1 + 8 * + acc @ !
+                    acc swap +!
+                    b b @ 1 + !
+                end
+            end
+            0 0
+            with j u in
+                while j @ n @ < do
+                    lk-dsyms @ j @ vec-at
+                    with r in
+                        r @ 8 + @ -1 == if
+                            u @
+                            u u @ 1 + !
+                        else
+                            cnt @ r @ 8 + @ lk-gnb @ u% 1 + 8 * +
+                            dup @ swap 1 +!
+                        end
+                        16 * tmp @ +
+                        dup r @ @ ! 8 + r @ 8 + @ !
+                    end
+                    j j @ 1 + !
+                end
+            end
+            lk-dsyms @ @ tmp @ n @ 16 * memcpy 2drop
+            0
+            with j in
+                while j @ n @ < do
+                    lk-dsyms @ j @ vec-at @ lk-g 104 + j @ 1 + !
+                    j j @ 1 + !
+                end
+            end
+            tmp @ hfree cnt @ hfree
+        end
+    end
+end
+
+#lk-gnu-hash-write [*] -> [*]
+# The GNU hash table (DT_GNU_HASH): its header, Bloom filter, buckets and
+# chains, for .dynsym's symbols from the first one it hashes.
+word lk-gnu-hash-write
+    LK_GNUHASH lk-os 64 + @ lk-gnb @ lk-gmw @ lk-ngh @ lk-ndsym @ 1 + lk-ngh @ -
+    with h nb mw nh off in
+        h @ nb @ u32! h @ 4 + off @ u32! h @ 8 + mw @ u32! h @ 12 + lk-gsh @ u32!
+        h @ 16 + h @ 16 + mw @ 8 * + dup nb @ 4 * +
+        with bl bk ch in
+            0
+            with i in
+                while i @ nh @ < do
+                    lk-dsyms @ off @ 1 - i @ + vec-at 8 + @
+                    with hv in
+                        bl @ hv @ 6 shr mw @ 1 - band 8 * +
+                        dup @ 1 hv @ 63 band shl bor 1 hv @ lk-gsh @ shr 63 band shl bor !
+                        hv @ nb @ u%
+                        with b in
+                            bk @ b @ 4 * + u32@ 0 == if bk @ b @ 4 * + off @ i @ + u32! end
+                            i @ 1 + nh @ == if 1 else
+                                lk-dsyms @ off @ i @ + vec-at 8 + @ nb @ u% b @ !=
+                            end
+                            hv @ 1 bnot band bor
+                            ch @ i @ 4 * + swap u32!
+                        end
+                    end
+                    i i @ 1 + !
+                end
+            end
+        end
+    end
+end
+
+#lk-so-version [*, si | k] -> [*, addr | n]
+# The version the shared library gives its dynamic symbol k (its
+# .gnu.version's, named in .gnu.version_d): 0 0 for none (or the base
+# version).
+word lk-so-version
+    with si k in
+        si @ lk-so
+        with s in
+            s @ 56 + @ 0 == s @ 88 + @ 0 == or if 0 0 ret end
+            s @ 56 + @ k @ 2 * + u16@ 0x7fff band
+            with v in
+                v @ 2 < if 0 0 ret end
+                s @ 88 + @ 0
+                with d j in
+                    while j @ s @ 96 + @ < do
+                        d @ 4 + u16@ v @ == if
+                            d @ 2 + u16@ 1 band if 0 0 ret end
+                            s @ 48 + @ d @ d @ 12 + u32@ + u32@ + dup strlen ret
+                        end
+                        d @ 16 + u32@ 0 == if 0 0 ret end
+                        d d @ d @ 16 + u32@ + !
+                        j j @ 1 + !
+                    end
+                end
+            end
+        end
+        0 0
+    end
+end
+
+#lk-versions [*] -> [*]
+# Each symbol of .dynsym bound to a versioned library's symbol given the
+# version (+176: lk-vers's record's index + 2; 1 for the others): the
+# records (40 bytes: the library, the name and its length, the index,
+# the name in .dynstr), one for each library and version; lk-nverneed
+# the libraries.
+word lk-versions
+    0
+    with i in
+        while i @ lk-ndsym @ < do
+            lk-dsyms @ i @ vec-at @ lk-g
+            with gs in
+                gs @ 176 + 1 !
+                gs @ 16 + @ 2 == if
+                    gs @ 24 + @ dup lk-so 80 + @ 0 >= if gs @ 112 + @ lk-so-version else drop 0 0 end
+                    with va vn in
+                        vn @ if gs @ 176 + gs @ 24 + @ va @ vn @ lk-ver-index ! end
+                    end
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+    lk-nverneed 0 !
+    0
+    with si in
+        while si @ lk-sos @ vec-n < do
+            0
+            with j in
+                while j @ lk-vers @ vec-n < do
+                    lk-vers @ j @ vec-at @ si @ == if lk-nverneed 1 +! break end
+                    j j @ 1 + !
+                end
+            end
+            si si @ 1 + !
+        end
+    end
+end
+
+#lk-ver-index [*, si, addr | n] -> [* | ndx]
+# The version index of the library's version of the name: its lk-vers
+# record's, made when there is none.
+word lk-ver-index
+    with si a n in
+        0
+        with j in
+            while j @ lk-vers @ vec-n < do
+                lk-vers @ j @ vec-at
+                with r in
+                    r @ @ si @ == r @ 8 + @ r @ 16 + @ a @ n @ streq and if r @ 24 + @ ret end
+                end
+                j j @ 1 + !
+            end
+        end
+        lk-vers @ vec-add lk-vers @ swap vec-at
+        with r in
+            r @ si @ ! r @ 8 + a @ ! r @ 16 + n @ !
+            r @ 24 + lk-vers @ vec-n 1 + !
+            r @ 32 + lk-dynstr @ a @ n @ buf-str !
+            r @ 24 + @
+        end
+    end
+end
+
+#lk-versions-write [*] -> [*]
+# .gnu.version (each .dynsym symbol's version index) and .gnu.version_r
+# (for each library, its versions the output needs).
+word lk-versions-write
+    LK_VERSYM lk-os 64 + @
+    with vs in
+        0
+        with i in
+            while i @ lk-ndsym @ < do
+                vs @ i @ 1 + 2 * + lk-dsyms @ i @ vec-at @ lk-g 176 + @ u16!
+                i i @ 1 + !
+            end
+        end
+    end
+    LK_VERNEED lk-os 64 + @ 0 0
+    with p left si in
+        lk-nverneed @ left swap !
+        while si @ lk-sos @ vec-n < do
+            0
+            with cnt in
+                0
+                with j in
+                    while j @ lk-vers @ vec-n < do
+                        lk-vers @ j @ vec-at @ si @ == if cnt 1 +! end
+                        j j @ 1 + !
+                    end
+                end
+                cnt @ if
+                    p @ 1 u16! p @ 2 + cnt @ u16! p @ 4 + si @ lk-so 80 + @ u32! p @ 8 + 16 u32!
+                    left left @ 1 - !
+                    p @ 12 + left @ if cnt @ 1 + 16 * else 0 end u32!
+                    p p @ 16 + !
+                    0
+                    with j in
+                        while j @ lk-vers @ vec-n < do
+                            lk-vers @ j @ vec-at
+                            with r in
+                                r @ @ si @ == if
+                                    cnt cnt @ 1 - !
+                                    p @ r @ 8 + @ r @ 16 + @ lk-elf-hash u32!
+                                    p @ 6 + r @ 24 + @ u16! p @ 8 + r @ 32 + @ u32!
+                                    p @ 12 + cnt @ if 16 else 0 end u32!
+                                    p p @ 16 + !
+                                end
+                            end
+                            j j @ 1 + !
+                        end
+                    end
+                end
+            end
+            si si @ 1 + !
+        end
+    end
 end
 
 #lk-plt-write [*] -> [*]
@@ -2935,7 +3334,7 @@ word lk-phdrs
             LK_RW lk-os 56 + @ LK_RW LK_BSS 0 lk-range-end LK_RW LK_NOS 1 lk-range-end
             with s e me in
                 e @ s @ max e swap !
-                p p @ 1 6 s @ base @ s @ + e @ s @ - me @ base @ s @ + - 0x1000 lk-ph !
+                p p @ 1 6 s @ base @ lk-vdelta @ + s @ + e @ s @ - me @ base @ lk-vdelta @ + s @ + - 0x1000 lk-ph !
             end
         end
         lk-dyn @ if
@@ -2950,6 +3349,13 @@ word lk-phdrs
             end
         end
         p p @ 0x6474e551 6 0 0 0 0 16 lk-ph !
+        lk-relro-on? if
+            LK_RW lk-os
+            with os in
+                lk-relro-end @ os @ 48 + @ -
+                with sz in p p @ 0x6474e552 4 os @ 56 + @ os @ 48 + @ sz @ sz @ 1 lk-ph ! end
+            end
+        end
     end
 end
 
@@ -3112,8 +3518,9 @@ end
 #lk-shlink [* | k] -> [* | link]
 # The output section's sh_link.
 word lk-shlink
-    dup LK_HASH == over LK_RELADYN == or over LK_RELAPLT == or if drop LK_DYNSYM lk-os 72 + @ ret end
-    dup LK_DYNSYM == swap LK_DYNAMIC == or if LK_DYNSTR lk-os 72 + @ ret end
+    dup LK_HASH == over LK_GNUHASH == or over LK_VERSYM == or over LK_RELADYN == or over LK_RELAPLT == or
+    if drop LK_DYNSYM lk-os 72 + @ ret end
+    dup LK_DYNSYM == over LK_DYNAMIC == or swap LK_VERNEED == or if LK_DYNSTR lk-os 72 + @ ret end
     0
 end
 
@@ -3121,6 +3528,7 @@ end
 # The output section's sh_info.
 word lk-shinfo
     dup LK_DYNSYM == if drop 1 ret end
+    dup LK_VERNEED == if drop lk-nverneed @ ret end
     LK_RELAPLT == if LK_GOTPLT lk-os 72 + @ ret end
     0
 end
@@ -3289,7 +3697,9 @@ word lk-zopt
     with a n in
         a @ n @ "now" streq if lk-bindnow 1 ! ret end
         a @ n @ "lazy" streq if lk-bindnow 0 ! ret end
-        a @ n @ "noexecstack" streq a @ n @ "relro" streq or a @ n @ "norelro" streq or
+        a @ n @ "relro" streq if lk-relro 1 ! ret end
+        a @ n @ "norelro" streq if lk-relro 0 ! ret end
+        a @ n @ "noexecstack" streq
         a @ n @ "separate-code" streq or a @ n @ "noseparate-code" streq or a @ n @ "defs" streq or
         a @ n @ "nodelete" streq or a @ n @ "origin" streq or if ret end
         lk-msg @ 8 + 0 ! "the ld option -z " msg a @ n @ msg
@@ -3357,13 +3767,14 @@ word lk-init
     lk-why @ if lk-why @ hfree end
     lk-why 0 !
     8 vec-new lk-keep swap !
-    128 vec-new lk-objs swap ! 96 vec-new lk-sos swap ! 192 vec-new lk-syms swap !
+    128 vec-new lk-objs swap ! 128 vec-new lk-sos swap ! 192 vec-new lk-syms swap !
     64 vec-new lk-ars swap ! 16 vec-new lk-ldirs swap ! 16 vec-new lk-maps swap !
-    24 vec-new lk-gotv swap ! 24 vec-new lk-rela swap ! 8 vec-new lk-dsyms swap !
+    24 vec-new lk-gotv swap ! 24 vec-new lk-rela swap ! 16 vec-new lk-dsyms swap !
     1 vec-new lk-msg swap ! 1 vec-new lk-dynstr swap ! 24 vec-new lk-symtab swap !
     1 vec-new lk-strtab swap ! 1 vec-new lk-shstr swap !
     1024 smap_new_borrowed lk-smap swap ! 4096 smap_new_borrowed lk-sodefs swap !
     1024 smap_new_borrowed lk-soundefs swap ! 64 smap_new_borrowed lk-groups swap !
+    40 vec-new lk-vers swap !
     256 lk-z lk-rc swap !
     lk-osec-init
     lk-err 0 ! lk-unsup 0 ! lk-nplt 0 ! lk-njs 0 ! lk-nrela 0 ! lk-ndsym 0 ! lk-dyn 0 ! lk-nneed 0 !
@@ -3404,7 +3815,7 @@ word lk-done
     lk-keep @ vec-drop lk-objs @ vec-drop lk-sos @ vec-drop lk-syms @ vec-drop
     lk-ars @ vec-drop lk-ldirs @ vec-drop lk-maps @ vec-drop lk-gotv @ vec-drop
     lk-rela @ vec-drop lk-dsyms @ vec-drop lk-msg @ vec-drop lk-dynstr @ vec-drop
-    lk-symtab @ vec-drop lk-strtab @ vec-drop lk-shstr @ vec-drop lk-osec @ vec-drop
+    lk-symtab @ vec-drop lk-strtab @ vec-drop lk-shstr @ vec-drop lk-osec @ vec-drop lk-vers @ vec-drop
     lk-smap @ smap_free lk-sodefs @ smap_free lk-soundefs @ smap_free lk-groups @ smap_free
     lk-rc @ hfree
 end
@@ -3642,6 +4053,30 @@ word lk-cc-link
     end
 end
 
+#lk-tb-wl [*, addr | n] -> [*]
+# A -Wl,OPTIONS argument of the command line on ct-tb, for the link: as
+# it is for the own linker (lk-tbmode 1) and cc, its options (split at
+# its commas) for ld itself (lk-tbmode 2, or 0 when ld links it).
+word lk-tb-wl
+    lk-tbmode @ 1 == if tb-quoted ret end
+    lk-tbmode @ 0 == if
+        lk-choice 3 == art-kind @ 0 == opt-libc @ and or if tb-quoted ret end
+    end
+    with a n in
+        a @ 4 + n @ 4 - lk-commas
+        with v in
+            0
+            with i in
+                while i @ v @ vec-n < do
+                    v @ i @ vec-at dup @ swap 8 + @ tb-quoted
+                    i i @ 1 + !
+                end
+            end
+            v @ vec-drop
+        end
+    end
+end
+
 #lk-why-line [*, addr | n] -> [*]
 # "linker own: " and why the own linker cannot link the output, then the
 # text, on ct-tb.
@@ -3673,7 +4108,7 @@ word lk-link
             lk-libc opt-libc @ ! lk-out out-path @ !
             ct-tb-n @
             with s in
-                op @ lk-tb-inputs
+                lk-tbmode 1 ! op @ lk-tb-inputs lk-tbmode 0 !
                 ct-tb s @ + ct-tb-n @ s @ - elf-link
                 ct-tb-n s @ !
             end
@@ -3741,7 +4176,7 @@ word lk-ct-link
             lk-kind 0 ! lk-pie 0 ! lk-strip 0 ! lk-libc 0 ! lk-out pa @ !
             ct-tb-n @
             with s in
-                ob @ dup strlen tb-quoted tb-link-args " -lc -lm" tb-append
+                ob @ dup strlen tb-quoted lk-tbmode 1 ! tb-link-args lk-tbmode 0 ! " -lc -lm" tb-append
                 ct-tb s @ + ct-tb-n @ s @ - elf-link
                 ct-tb-n s @ !
             end
@@ -3750,7 +4185,7 @@ word lk-ct-link
                 ct-tb-n @
                 with s in
                     "ld -z noexecstack -o '" tb-append pa @ pn @ tb-append "' '" tb-append ob @ dup strlen tb-append
-                    "'" tb-append tb-link-args " -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2" tb-append
+                    "'" tb-append lk-tbmode 2 ! tb-link-args lk-tbmode 0 ! " -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2" tb-append
                     ct-tb s @ + ct-tb-n @ s @ - sh-run
                     ct-tb-n s @ !
                 end

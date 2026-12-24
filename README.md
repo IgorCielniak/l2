@@ -1256,8 +1256,11 @@ executable or PIE (`PT_INTERP`, `PT_DYNAMIC`, a lazy PLT and a GOT, copy relocat
 for C data such as `stdout`, thread-local storage with `PT_TLS` and ld's relaxations
 of an executable's TLS code) or a shared library, and writes `--artifact static`'s
 archive with its symbol index itself. With `--libc` it adds the C library's start
-(`__libc_start_main`) itself. Its output has a `DT_HASH` table and unversioned
-symbols. What it cannot link (text relocations of a shared library, an `-Wl` option
+(`__libc_start_main`) itself. Its output has `DT_HASH` and `DT_GNU_HASH` tables,
+records the versions of the symbols it binds to versioned libraries such as libc
+(as ld's output does), and its GOT is read-only once it is relocated
+(`PT_GNU_RELRO`; `-Wl,-z,now` binds every function at start and makes `.got.plt`
+read-only too, `-Wl,-z,norelro` leaves it writable). What it cannot link (text relocations of a shared library, an `-Wl` option
 it does not know) goes to `ld` (`cc` with `--libc`), said
 with `-v`, or is an error with `--linker own`. `--linker ld` links with ld (cc with
 `--libc`, ar for an archive) as before, `--linker cc` with cc.

@@ -73347,8 +73347,10 @@ word tb-link-args
                     end
                 elif a @ n @ "-l" starts_with? if
                     a @ 2 + n @ 2 - tb-lib
-                elif a @ n @ "-L" starts_with? a @ n @ "-Wl," starts_with? or if
+                elif a @ n @ "-L" starts_with? if
                     a @ n @ tb-quoted
+                elif a @ n @ "-Wl," starts_with? if
+                    a @ n @ lk-tb-wl
                 elif a @ n @ "-I" s= a @ n @ "-D" s= or a @ n @ "-o" s= or a @ n @ "--artifact" s= or if
                     skip 1 !
                 elif a @ c@ '-' != a @ n @ link-file? and if

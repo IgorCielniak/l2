@@ -540,6 +540,19 @@ test "the kind warnings' options"
     err "\"code\":\"warning-kinds\"" assert-contains
 end
 
+test "a kind's name after a or an"
+    "an" "kind User int
+kind Upper int
+kind Item int
+#num [* | n:int] -> [*]
+word num drop end
+word main 1 as User num 1 as Upper num 1 as Item num 0 end
+" "" build
+    err "gets a User" assert-contains
+    err "gets an Upper" assert-contains
+    err "gets an Item" assert-contains
+end
+
 test "outputs, quotations and unknown kinds"
     "chk" "import quot.sl
 kind Fd int
@@ -590,6 +603,7 @@ test-each "checkpoints that hold"
     ( "1 2 + @: [*, a, b | c:Fd]\n 2drop" ) ( "drop drop 1 ret @: [*, a, b, c | d]\n" )
     ( "drop drop 0 as Point @: [* | p:Point]\n @: [* | p:ptr]\n" ) ( "2drop \"@: [* | n]\" nip" )
     ( "let a b in @: [*]\n a b + @: [* | c]\n end" )
+    ( "nip as Fd @: [* | f:Fd]\n as int @: [* | n:int]\n as Fd as int @: [* | n:int]\n" )
     let b bn in b bn "-O0" stack-at err "" assert-str= end
 end
 
@@ -601,6 +615,7 @@ test-each "checkpoints that do not"
     ( "nip 3 for 1 @: [* | n]\n drop end" "the stack has 2 cells here, not 1" "" )
     ( "@: [*, a:Fd | n]\n nip @: [* | n:float]\n" "'n' is an int here, not a float" "cp.sl:6" )
     ( "nip 1 2 3 @: [*, ... | s:str]\n 2drop drop" "'s' is an int here, not a ptr" "" )
+    ( "nip as Fd as int @: [* | n:Fd]\n as Fd" "'n' is an int here, not a Fd" "cp.sl:5" )
     ( "nip @: [* | n\n" "the checkpoint has no closing ']' on its line" "" )
     ( "nip match [1] => 2 @: [* | n]\n [_] => 4 end" "the checkpoint cannot be checked: the stack's depth is not known here" "" )
     let b bn m mn p pn in

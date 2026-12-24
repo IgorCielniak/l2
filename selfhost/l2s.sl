@@ -15936,7 +15936,7 @@ word compile-token
         ret
     end
     "here" tok= if pool-free @ put-here pv-here-text 2 lg-op0 ret end
-    "as" tok= if 2 kd-as 0 0 0 kd-note ret end
+    "as" tok= if 2 kd-as 0 tok @ 0 kd-note ret end
     "[" tok= if 13 pv-lab @ 0 lg-op -1 12 pv-name put-list-begin ret end
     "]" tok= if 14 lg-op0 put-list-end ret end
     "{" tok= if
@@ -26990,7 +26990,7 @@ word ct-token
         ct-word-ref ret
     end
     drop
-    "as" tok= if kd-as pv-c? pv-lg @ 0 != and if 2 swap 0 0 0 kd-note else drop end ret end
+    "as" tok= if kd-as pv-c? pv-lg @ 0 != and if 2 swap 0 tok @ 0 kd-note else drop end ret end
     tok @ tok-len @ ct-builtin-id 271 != if tok @ tok-len @ pv-cop-add end
     # (an operator's built-in stands for the program's definition of it, as
     # in l2c: without one there is none)

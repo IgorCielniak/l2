@@ -3136,6 +3136,7 @@ word lg-const
                 k @ v @ n @ l @ c @ lg-at
                 file f @ !
             end
+            kc-tabc @ if 2 e @ kc-get 0 0 0 kd-note end
         end
     end
 end
@@ -14123,6 +14124,7 @@ word call-entry
                 e @ ct-use ret
             end
             kind @ 7 == if
+                lg-mute @ ft-ev @ 2 == or not if e @ ft-called end
                 # (its text noted for -O3's SSA form: the call it is)
                 rc-st? if on @ e @ put-extern-call e @ ssa-ext-note 23 0 0 rc-put ret end
                 e @ put-extern-call ret
@@ -18471,6 +18473,7 @@ word type-code
         a @ n @ "char" s= a @ n @ "signed char" s= or a @ n @ "int8_t" s= or a @ n @ "i8" s= or if 15 ret end
         a @ n @ "unsigned char" s= a @ n @ "uint8_t" s= or a @ n @ "u8" s= or
         a @ n @ "bool" s= or a @ n @ "_Bool" s= or if 16 ret end
+        a @ n @ "enum" s= n @ 5 > if a @ 5 "enum " s= else 0 end or if 11 ret end
         # (struct NAME, or another name, maybe a cstruct's: found when the
         # function is called, as l2c finds it when it writes the call)
         n @ 7 >= if a @ 7 "struct " s= else 0 end
@@ -20298,6 +20301,27 @@ word add-aname
     nanames nanames @ 1 + !
 end
 
+#ns-decl-end [*, addr | end] -> [* | addr']
+# After the parameters of the C declaration that starts there, on its line
+# (addr when it has none): their `const` and `struct` define nothing.
+word ns-decl-end
+    over 0
+    let p e q depth in
+        while q e < do
+            q c@
+            let c in
+                q 1 + q!
+                c '(' == if depth 1 + depth!
+                elif c ')' == depth 0 > and if
+                    depth 1 - depth!
+                    depth 0 == if q ret end
+                elif c '\n' == c '#' == or depth 0 == and if break end
+            end
+        end
+        p
+    end
+end
+
 #alias-names [*, start | end] -> [*]
 # The names the text defines.
 word alias-names
@@ -20352,6 +20376,7 @@ word alias-names
                                 end
                             end
                         end
+                        p p @ e @ ns-decl-end !
                     end
                 end
             end
@@ -20661,6 +20686,7 @@ word ns-names
                         else
                             2drop
                         end
+                        p p @ e @ ns-decl-end !
                     end
                     s @ t @ over - "extern" s= if
                         0 p @ 0
@@ -20695,6 +20721,7 @@ word ns-names
                                 end
                             end
                         end
+                        p p @ e @ ns-decl-end !
                     end
                 end
             end
@@ -21548,7 +21575,8 @@ word c-enum-typedef
         with nm nmend in
             nmend @ dl @ == nmend @ nm @ > and d @ dl @ nm @ byte-at c-alpha? and if
                 tdefs ntdefs d @ nm @ + nmend @ nm @ - map-get 0 == if
-                    tdefs ntdefs d @ nm @ + nmend @ nm @ - "int" map-set
+                    ce-int @ 0 == if ce-int "int" c-copy ! end
+                    tdefs ntdefs d @ nm @ + nmend @ nm @ - ce-int @ 3 map-set
                 end
             end
         end
@@ -21601,6 +21629,10 @@ word c-typedef-word
         if wa @ wn @ ret end
         wa @ wn @ c-resolve not if drop drop wa @ wn @ ret end
         with ra rn in
+            ce-keep @ if
+                rn @ 5 >= if ra @ 5 "enum " s= else 0 end if ra @ rn @ ret end
+                tdefs ntdefs wa @ wn @ map-get 16 + @ ce-int @ == if "enum " cs-str wa @ wn @ ret end
+            end
             rn @ 7 >= if ra @ 7 "struct " s= else 0 end
             rn @ 6 >= if ra @ 6 "union " s= else 0 end or
             if wa @ wn @ ret end
@@ -21782,7 +21814,9 @@ end
 # preprocessed header text: `RET NAME(PARAMS);`, then those with a
 # function-pointer parameter (see c-fnptr-externs).
 word c-externs
+    ce-keep 1 !
     1 c-clean c-strip
+    ce-keep 0 !
     0 0
     with t n last p in
         while p @ n @ < do
@@ -22443,7 +22477,7 @@ word c-put-const
     with a n v in
         a @ n @ c-const-name? if
             cemitted ncemitted a @ n @ map-get 0 == if
-                cemitted ncemitted a @ n @ 0 0 map-set
+                cemitted ncemitted a @ n @ ce-kind @ 0 map-set
                 "priority -1 const " co-str a @ n @ co-str ' ' co-byte v @ co-dec '\n' co-byte
             end
         end
@@ -22473,6 +22507,7 @@ word c-consts
                     end
                     t @ n @ k @ byte-at ' ' == if k k @ 1 + ! end
                     t @ n @ k @ byte-at '{' != if break end
+                    t @ n @ i @ k @ c-enum-kind
                     k @ 1 +
                     while t @ n @ 2 pick byte-at dup '}' != swap '{' != and over n @ < and do 1 + end
                     with close in
@@ -22486,11 +22521,29 @@ word c-consts
             i i @ 1 + !
         end
     end
+    ce-kind 0 !
     ndnames @ for
         dnames ndnames @ r@ - 16 * + dup @ swap 8 + @
         with na nn in
             na @ nn @ cenv ncenv na @ nn @ map-get 16 + @ c-put-const
         end
+    end
+end
+
+#c-enum-kind [*, addr, n, at | brace] -> [*]
+# The kind of the enum at `at`, its { at brace: its tag, and its name when
+# a typedef names it.
+word c-enum-kind
+    let t n at b in
+        t at + 5 + b at - 5 - 0 max c-trim
+        while t n b byte-at dup '}' != swap 0 != and do b 1 + b! end
+        b 1 + b!
+        while t n b byte-at ' ' == do b 1 + b! end
+        b
+        while t n 2 pick byte-at c-word? do 1 + end
+        at 8 >= if t at + 8 - 8 "typedef " s= else 0 end
+        let e typed in t b + typed if e b - else 0 end end
+        ce-define
     end
 end
 
@@ -23461,6 +23514,7 @@ word compile-cimport
     dup 0 < if
         import-unresolved
     end
+    kd-init ce-from kd-n @ !
     cs-free cs-base !
     co-free co-base !
     with pa pn fd in
@@ -23479,6 +23533,7 @@ word compile-cimport
                 ta @ tn @ c-externs
                 ta @ tn @ c-structs
                 ra @ rn @ ta @ tn @ c-consts
+                ce-others
                 '\n' co-byte
             end
         end
@@ -23500,6 +23555,7 @@ word compile-cimport
         tok-line @ as-on-line? if
             token
             alias tok @ ! alias-len tok-len @ !
+            ce-aliases
             start @ src-free @ alias-rename
             alias-len 0 !
         else
@@ -52489,6 +52545,7 @@ word compile-const
             pub-quiet 1 !
             e @ publish
         end
+        ce-from @ if e @ ce-const end
     end
 end
 

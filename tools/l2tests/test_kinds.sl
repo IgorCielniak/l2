@@ -109,7 +109,7 @@ Both tuple Both 3 ptr,int,Fd
 Point pointer ptr 1 -
 CP pointer ptr 1 -
 Origin pointer Point 1 -
-Path tuple Path 2 ptr,int
+Path tuple str 2 ptr,int
 " assert-str=
 end
 
@@ -310,6 +310,50 @@ word kinds-told
     let sl in
         0
         sl strlist_len for i in sl i strlist_get "warning[warning-kinds]" contains? if 1 + end end
+    end
+end
+
+const CHILDREN "import stdlib.sl
+kind Fd int
+kind Socket Fd
+kind File Fd
+kind Tcp Socket
+kind Path str
+kind Dir Path
+kind Name str
+struct Point field x 8 end
+kind Corner Point
+#fd [* | f:Fd] -> [*]
+word fd drop end
+#so [* | s:Socket] -> [*]
+word so drop end
+#num [* | n:int] -> [*]
+word num drop end
+#path [* | p:Path] -> [*]
+word path 2drop end
+#dir [* | d:Dir] -> [*]
+word dir 2drop end
+#point [* | p:Point] -> [*]
+word point drop end
+#corner [* | c:Corner] -> [*]
+word corner drop end
+word main
+    "
+
+test-each "a kind fits where the one it is made over is asked, not the other way round"
+    ( "3 as Socket fd" "" ) ( "3 as Tcp dup so fd" "" ) ( "3 as Tcp let f:Fd in f fd end" "" ) ( "3 so" "" )
+    ( "1 2 < if 3 as Socket else 3 as File end fd" "" ) ( "3 as Socket 3 as Fd == drop" "" ) ( "3 as File as Socket so" "" )
+    ( "\"a\" as Dir path \"a\" as Dir puts" "" ) ( "0 as Corner point" "" )
+    ( "3 as Fd so" "'so' takes s:Socket, but gets a Fd" ) ( "3 as Fd let t:Tcp in t so end" "'t' is a Tcp; a Fd is stored in it" )
+    ( "3 as File so" "'so' takes s:Socket, but gets a File" ) ( "3 as Socket 3 as File == drop" "'==' has a Socket and a File" )
+    ( "1 2 < if 3 as Socket else 3 as File end so" "'so' takes s:Socket, but gets a Fd" )
+    ( "\"a\" as Path dir" "'dir' takes d:Dir (ptr int), but gets a Path" )
+    ( "\"a\" as Name path" "'path' takes p:Path (ptr int), but gets a Name" )
+    ( "0 as Point corner" "'corner' takes c:Corner, but gets a Point" ) ( "3 as Socket num" "'num' takes n:int, but gets a Socket" )
+    let b bn m mn in
+        "children" CHILDREN b bn str_cat "\n    0\nend\n" str_cat "-O0" build
+        m mn "" streq if err "" assert-str= else err m mn assert-contains end
+        code 0 assert=
     end
 end
 

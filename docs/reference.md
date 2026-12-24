@@ -444,6 +444,7 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
 | a struct's or variant's name | that one, `ptr`, the literal 0; not another struct's |
 | `float` | `float`, the literal 0, a literal as large as a float's bits (`0x3ff0000000000000`) |
 | `kind Fd int` | `Fd`, a number literal; not an `int` (`n as Fd` says it is one) |
+| a kind others are made over (`kind Socket Fd`) | those too, through any number of steps; not the other way round, and `kind File Fd` does not fit `Socket`. (`int` and the other built-in kinds still need `as`.) |
 | an `enum`'s name | its own; a `bits` type's also the literal 0 |
 | a tuple | its own cells, or cells that fit its parts; not another tuple of a name |
 

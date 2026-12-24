@@ -236,11 +236,11 @@ end
 word kd-define
     let a n form base cells parts in
         kd-init
-        form 6 == if kd-n @ base! end
+        form 6 == base 0 == and if kd-n @ base! end
         a n kd-find
         let k in
             k 0 >= if
-                form 6 == if k base! end
+                form 6 == base 0 == and if k base! end
                 k K-STR > if k form base cells parts kd-same? if k ret end end
                 -1 ret
             end
@@ -350,7 +350,7 @@ word compile-kind
             let k in
                 na nn
                 k kd-form 6 == if
-                    6 0 k kd-cells k kd-parts
+                    6 k k kd-cells k kd-parts
                 else
                     k kd-form dup 2 == swap 5 == or if 5 else 4 end k 1 0
                 end
@@ -1346,6 +1346,44 @@ wrapping
 # What a kind of its own is made over in the end.
 word kc-root while dup kd-form 4 == do kd-base end end
 
+#kd-parent [* | id] -> [* | id']
+# The program's kind that the kind is made over; 0 when there is none.
+word kd-parent
+    dup kd-form
+    match
+        [4] => kd-base
+        [5] => kd-base
+        # (a tuple made of cells is its own base)
+        [6] => dup kd-base tuck == if drop 0 end
+        [_] => drop 0
+    end
+    dup K-STR <= if drop 0 end
+end
+
+#kd-under? [*, k | p] -> [* | flag]
+# Whether k is p or is made over it, in any number of steps.
+word kd-under?
+    let k p in
+        while k do
+            k p == if 1 ret end
+            k kd-parent k!
+        end
+        0
+    end
+end
+
+#kd-common [*, i | j] -> [* | id]
+# The nearest kind both are or are made over; 0 when there is none.
+word kd-common
+    let i j in
+        while i do
+            j i kd-under? if i ret end
+            i kd-parent i!
+        end
+        0
+    end
+end
+
 #kd-loose? [* | id] -> [* | flag]
 # An enum of a C header.
 word kd-loose? dup kd-form 7 == if kd-parts 0 != else drop 0 end end
@@ -1358,6 +1396,7 @@ word kc-fits?
         c kc-id
         let k in
             p 0 == k 0 == or k p == or if 1 ret end
+            p K-STR > if k p kd-under? if 1 ret end end
             p kd-form
             match
                 [1] => k kd-form 1 == k kd-loose? or
@@ -1397,6 +1436,7 @@ word kc-join
                 i j == if i ret end
                 x KC-LIT band 0 != if x j kc-fits? if j ret end end
                 y KC-LIT band 0 != if y i kc-fits? if i ret end end
+                i j kd-common dup if ret end drop
                 i kd-form 1 == j kd-form 1 == and if K-INT ret end
                 i kd-form dup 2 == swap 5 == or j kd-form dup 2 == swap 5 == or and if K-PTR ret end
                 0
@@ -1718,6 +1758,8 @@ word kw-op-kind
                     f 7 >= g 1 == g 7 >= or and g 7 >= f 1 == and or if K-INT ret end
                     # (a kind of its own, with its like or a literal)
                     i j == if i lit bor ret end
+                    i j kd-under? if j ret end
+                    j i kd-under? if i ret end
                     f 4 == b KC-LIT band 0 != and if i ret end
                     g 4 == a KC-LIT band 0 != and if j ret end
                     o 7 a b 0 kw-warn 0
@@ -1751,7 +1793,7 @@ end
 # A cell c of kind i may be compared with one of kind j.
 word kw-alike?
     let c i j in
-        i j == c KC-LIT band 0 != or if 1 ret end
+        i j kd-under? c KC-LIT band 0 != or if 1 ret end
         i kd-form j kd-form
         let f g in
             f 1 == g 1 == and
@@ -1912,6 +1954,15 @@ word kw-args
     end
 end
 
+#kw-tuple-of? [*, at | id] -> [* | flag]
+# The cells from depth at on are one value of that tuple's.
+word kw-tuple-of?
+    let at u in
+        u kd-cells for i in at i + kw@ 0xffffff band u i 16 shl bor != if 0 ret end end
+        1
+    end
+end
+
 #kw-tuple-fits? [*, at | id] -> [* | flag]
 # The cells from depth at on are a tuple's: its own, or each one that
 # fits (not another named tuple's; a string literal is any's it fits).
@@ -1919,6 +1970,7 @@ word kw-tuple-fits?
     let at t in
         at kw@ kc-id
         let u in
+            u kd-form 6 == if u t kd-under? if at u kw-tuple-of? if 1 ret end end end
             u 0 != u t != and if u kd-form 6 == u kd-cells t kd-cells == and at kw@ KC-LIT band 0 == and else 0 end if
                 1 u kd-cells for i in at i + kw@ 0xffffff band u i 16 shl bor == and end
                 if 0 ret end

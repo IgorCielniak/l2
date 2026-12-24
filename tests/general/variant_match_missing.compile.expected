@@ -1,0 +1,7 @@
+warning[ct-warning-raised]: match on Shape (line 16) has no clause for rect, dot and no [_] clause
+  --> variant_match_missing.sl:18:5
+     |
+  18 |     end
+     |     ^^^
+
+1 warning(s) emitted

@@ -103,6 +103,13 @@
     ],
     "description": "Code run where the scope it is in is left (latest first)"
   },
+  "static-assert": {
+    "prefix": "static-assert",
+    "body": [
+      "static-assert ${1:condition} \"${2:message}\" end"
+    ],
+    "description": "A condition checked at compile time (at the top level)"
+  },
   "arena-scope": {
     "prefix": "arena-scope",
     "body": [
@@ -144,6 +151,29 @@
       "    field ${2:x} ${3:8}",
       "end"
     ]
+  },
+  "enum": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:Name} ${2:first second} end"
+    ],
+    "description": "Named constants (enum.sl)"
+  },
+  "bits": {
+    "prefix": "bits",
+    "body": [
+      "bits ${1:Name} ${2:first second} end"
+    ],
+    "description": "Named bits: 1, 2, 4 ... (enum.sl)"
+  },
+  "variant": {
+    "prefix": "variant",
+    "body": [
+      "variant ${1:Name}",
+      "    case ${2:name} ${3:field:int}",
+      "end"
+    ],
+    "description": "A type of several cases, each with its fields (enum.sl)"
   },
   "extern": {
     "prefix": "extern",

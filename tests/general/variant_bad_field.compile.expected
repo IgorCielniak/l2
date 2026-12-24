@@ -1,0 +1,9 @@
+error[ct-parser-error-raised]: variant Shape: the field 'r::' of case circle is not a name or name:kind
+  --> variant_bad_field.sl:4:27
+    |
+  4 | variant Shape case circle r:: end
+    |                           ^^^
+    | = note: compile-time stack: variant -> enum.sl:__en-cases -> enum.sl:__en-field -> enum.sl:__en-verr -> enum.sl:__en-err -> ct-parser-error-at
+    | = note: raised by compile-time code at: stdlib/enum.sl:56:38
+
+1 error(s) emitted

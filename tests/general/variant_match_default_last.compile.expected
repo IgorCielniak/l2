@@ -1,0 +1,11 @@
+error[ct-parser-error-raised]: a match's [_] clause must be its last
+  --> variant_match_default_last.sl:11:9
+     |
+  11 |         [Shape.rect w h] => w
+     |         ^^^^^^^^^^^
+     | = note: compile-time stack: _enum-hook -> enum.sl:__en-at-clause -> enum.sl:__en-variant-step -> enum.sl:__en-vclause -> enum.sl:__en-err -> ct-parser-error-at
+     | = note: while parsing definition 'f'
+     | = note: inside 'match' block opened at 9:42
+     | = note: raised by compile-time code at: stdlib/enum.sl:56:38
+
+1 error(s) emitted

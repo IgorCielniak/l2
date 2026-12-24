@@ -1,0 +1,4 @@
+{
+  "description": "two enum members with the same value are an error",
+  "expect_compile_error": true
+}

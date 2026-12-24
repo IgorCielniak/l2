@@ -1,0 +1,6 @@
+{
+  "description": "variants and match on them at -O2",
+  "compile_args": [
+    "-O2"
+  ]
+}

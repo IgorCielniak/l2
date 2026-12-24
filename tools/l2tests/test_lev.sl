@@ -858,6 +858,9 @@ test "folds: zf zF :fold, zo zc za zR zM zd zE, j k dd over them, :folddefs"
     out " 7 word one 1 end" assert-contains
     out " 8 +-- 3 lines: :asm nop {" assert-contains
     last-row "folded 2 definitions" assert-str=
+    "f.sl" "import enum.sl\nenum C r g end\nvariant S\n    case a x:int\n    case b\nend\n" ":folddefs\r" "12x60" lev
+    out " 2 enum C r g end" assert-contains
+    out " 3 +-- 4 lines: variant S" assert-contains
 end
 
 #git-in [*, args | args_len] -> [*]

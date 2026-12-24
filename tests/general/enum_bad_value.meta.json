@@ -1,0 +1,4 @@
+{
+  "description": "an enum member that is neither a name nor an integer is an error",
+  "expect_compile_error": true
+}

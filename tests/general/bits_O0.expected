@@ -1,0 +1,17 @@
+1 2 4 7 3 
+4 8 4611686018427387904 4611686018427387916 3 
+1 1 1 
+read|exec
+read|write|exec
+0
+write|0x108
+0x10
+read|write|exec|0xfffffffffffffff8
+rd|wr|big
+wr
+read|exec
+read|write
+0 1 
+read 1 write 2 exec 4 
+0 0 
+1 

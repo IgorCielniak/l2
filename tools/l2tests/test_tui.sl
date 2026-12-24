@@ -718,12 +718,12 @@ test "l2docs: fuzzy names, the search history, every tab at once"
     out "7 Everything" assert-contains
     out "\n chmod  " assert-contains out "library" assert-contains
     out "line " assert-contains out "license" assert-contains
-    "7/permission\r\r" "30x110" screen
+    "7/Sets the permission bits\r\r" "30x110" screen
     out "Stack effect  [*, addr, len | mode] -> [* | res]" assert-contains
     "7/ct-lang-activate\r" "20x110" screen
     out "compile-time" assert-contains
     "--tab all permission" l2docs ok
-    out "chmod " assert-starts-with out "  [library  " assert-contains
+    out "\nchmod " assert-contains out "  [library  " assert-contains
     out "  [license  " assert-contains out "LICENSE:" assert-contains
 end
 

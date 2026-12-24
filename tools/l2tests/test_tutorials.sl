@@ -1,9 +1,26 @@
-# The tutorials' examples that the documentation tests only compile (they
-# show no output block test.py could compare): each is taken from its
-# Markdown file, built with the options the tutorial gives, run, and what
-# it prints is checked against the text the tutorial shows after it, line
-# by line (lines with addresses or times left out).  The compiler is the
-# one under test (support.sl's compiler-path).
+# What the tutorials show and tools/l2test.sl does not run (it takes the
+# ```l2 blocks alone, with the ```output block after one).  The compiler is
+# the one under test (support.sl's compiler-path).
+#
+# "transcripts" runs the commands of every tutorial, in order, in a scratch
+# directory of its own (examples/ is there, l2 and l2s are on the PATH):
+#
+#   <!-- file: NAME -->      the fenced block after it is written to NAME
+#   ```bash then ```text     the commands are run by sh, and what they print
+#                            (stdout and stderr, as they come) is the text
+#                            (the directory's path shown as /home/you)
+#   <!-- varies: A | B -->   (between the two) lines holding A or B are not
+#                            compared: addresses, times
+#   <!-- run -->             the ```bash block after it is run, whatever it
+#                            prints; it must succeed
+#   <!-- not run: WHY -->    the block after it is neither run nor written
+#
+# "parts" checks that each block marked "docs:skip-check (a part of FILE)"
+# is text of that file.
+#
+# The other tests build a tutorial's example with the options it gives, run
+# it, and check what it prints against the text shown, line by line (lines
+# with addresses or times left out).
 #
 #   docs/tutorials/debugging.md   the stack-effect warnings, --check-dstack,
 #                                 --stack-guard with --crash-handler,
@@ -103,6 +120,207 @@ word shows
             end
         end
     end
+end
+
+# ---------------------------------------------------------------------------
+#  Every tutorial: its commands and its parts of programs
+# ---------------------------------------------------------------------------
+
+# The kinds of piece a tutorial is read as.
+const K_FENCE 1     # a fenced block: its language and its text
+const K_NOTE 2      # a line <!-- ... -->: its text
+const K_TEXT 3      # any other line that is not empty
+
+struct Piece
+    field kind 8
+    field tag ptr       # a fence's language, or the note
+    field tag_len 8
+    field text ptr      # a fence's text
+    field text_len 8
+end
+
+#piece-new [*, tag, tag_len, text, text_len | kind] -> [* | piece]
+word piece-new
+    let tag:str text:str kind in
+        Piece.size alloc
+        let p in
+            p kind Piece.kind!
+            p tag drop Piece.tag! p tag.len Piece.tag_len!
+            p text drop Piece.text! p text.len Piece.text_len!
+            p
+        end
+    end
+end
+
+#tag-of [* | piece] -> [*, addr | len]
+word tag-of dup Piece.tag@ swap Piece.tag_len@ end
+
+#text-of [* | piece] -> [*, addr | len]
+word text-of dup Piece.text@ swap Piece.text_len@ end
+
+#pieces [*, text | text_len] -> [* | da]
+# The tutorial's pieces, in order.
+word pieces
+    64 da_new
+    let t tn da in
+        while tn 0 > do
+            t tn 10 index_of_byte dup 0 < if drop tn end
+            let n in
+                t n
+                t n 1 + tn min + tn n 1 + tn min -
+                tn! t!
+            end
+            let line:str in
+                line "```" starts_with? if
+                    # (the block runs to the next line that starts with ```)
+                    0 t tn "```" starts_with? not if
+                        drop t tn "\n```" index_of
+                        dup 0 < if "a fenced block without an end" fail-test end
+                        1 +
+                    end
+                    let end_ in
+                        line drop 3 + line.len 3 - t end_ K_FENCE piece-new da swap da_push da!
+                        t end_ + tn end_ -
+                        2dup 10 index_of_byte dup 0 < if drop dup 1 - end 1 +
+                        let skip in skip - tn! skip + t! end
+                    end
+                elif line "<!-- " starts_with? line " -->" ends_with? and if
+                    line drop 5 + line.len 9 - trim "" K_NOTE piece-new da swap da_push da!
+                elif line trim nip 0 > if
+                    line "" K_TEXT piece-new da swap da_push da!
+                end
+            end
+        end
+        da
+    end
+end
+
+#note [*, da, i, name | name_len] -> [*, addr, len | found]
+# The rest of the note "NAME: ..." (or "NAME") when the piece i is one.
+word note
+    let da i name:str in
+        i 0 < i da da_len >= or if 0 0 0 ret end
+        da i da_get
+        let p in
+            p Piece.kind@ K_NOTE != if 0 0 0 ret end
+            p tag-of name starts_with? not if 0 0 0 ret end
+            p tag-of name.len - swap name.len + swap
+            2dup ":" starts_with? if 1 - swap 1 + swap end trim 1
+        end
+    end
+end
+
+#fence? [*, da, i, lang | lang_len] -> [* | flag]
+# Whether the piece i is a fenced block in the language.
+word fence?
+    let da i lang:str in
+        i da da_len >= if 0 ret end
+        da i da_get
+        let p in p Piece.kind@ K_FENCE == if p tag-of lang streq else 0 end end
+    end
+end
+
+#without [*, text, text_len, varies | varies_len] -> [*, addr | len]
+# The text's lines but those holding one of the substrings (separated by
+# " | "; none when empty).
+word without
+    let text:str varies:str in
+        varies.len 0 == if text ret end
+        text lines varies " | " split 256 strbuf_new
+        let ls vs sb in
+            ls strlist_len for i in
+                ls i strlist_get
+                let line:str in
+                    0 vs strlist_len for k in line vs k strlist_get trim contains? or end
+                    not if sb line strbuf_append "\n" strbuf_append sb! end
+                end
+            end
+            sb strbuf_detach
+        end
+    end
+end
+
+#tutorial-dir [*] -> [*]
+# Makes the scratch directory a reader's: examples/, and l2 and l2s.
+word tutorial-dir
+    "/bin/sh" cmd_new scratch cmd_cwd "-c" cmd_arg
+    "mkdir -p bin cache && ln -sfn '" root str_cat "/examples' examples && ln -sfn '" str_cat
+    compiler-path str_cat "' bin/l2s && ln -sfn '" str_cat root str_cat "/l2' bin/l2" str_cat cmd_arg run
+    code 0 assert=
+end
+
+#commands [*, addr | len] -> [*]
+# Runs the text as a shell script in the scratch directory: out is what it
+# prints (stderr too), code its status.
+word commands
+    let text:str in
+        "/bin/sh" cmd_new scratch cmd_cwd "-c" cmd_arg "exec 2>&1\n" text str_cat cmd_arg
+        "PATH" scratch "/bin:" str_cat "PATH" getenv drop str_cat cmd_env
+        "L2_COMPILER" compiler-path cmd_env
+        "XDG_CACHE_HOME" "cache" scratch-path cmd_env
+        "L2_CACHE_DIR" "cache/l2" scratch-path cmd_env
+        run
+    end
+end
+
+#run-transcripts [*, name | name_len] -> [*]
+# The tutorial's files written and its commands run (see the top).
+word run-transcripts
+    doc pieces tutorial-dir
+    let da in
+        da da_len for i in
+            da i da_get
+            let p in
+                p Piece.kind@ K_FENCE != if continue end
+                da i 1 - "not run" note nip nip if continue end
+                da i 1 - "file" note if p text-of write-scratch 2drop continue end
+                2drop
+                p tag-of "bash" streq not if continue end
+                da i 1 + "varies" note
+                let varies:str noted in
+                    i 1 + noted +
+                    let j in
+                        da j "text" fence? if
+                            p text-of commands
+                            out scratch "/home/you" replace varies without da j da_get text-of varies without assert-str=
+                        elif da i 1 - "run" note nip nip if
+                            p text-of commands
+                            code 0 != if p text-of out str_cat fail-test end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#check-parts [*, name | name_len] -> [*]
+# Each block marked as a part of a file is text of the file.
+word check-parts
+    doc pieces
+    let da in
+        da da_len for i in
+            da i da_get text-of
+            let text:str in
+                text "# docs:skip-check (a part of " starts_with? not if continue end
+                text 10 str_cut drop
+                let first:str rest:str in
+                    first drop 29 + first.len 30 - root-path file_read not if first fail-test end
+                    rest rtrim assert-contains
+                end
+            end
+        end
+    end
+end
+
+test-each "transcripts"
+    ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "networking.md" ) ( "threads.md" )
+    run-transcripts
+end
+
+test-each "parts"
+    ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "networking.md" ) ( "threads.md" )
+    check-parts
 end
 
 # ---------------------------------------------------------------------------

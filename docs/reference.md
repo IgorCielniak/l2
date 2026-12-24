@@ -230,7 +230,7 @@ end
 | `preserve word ...`, `inline preserve word ...`, `preserve :asm ...` | the word is emitted even when nothing calls it (for `&NAME`, `--word-table`, C callers) |
 | `word ... end noinline` | the word is never inlined automatically (see the README's optimization levels) |
 | `word ... end must-use`, `:asm ... ; must-use` | its result must be used: `-W must-use` warns where a drop (`drop`, `2drop`) right after a call throws it away, and `--check` makes that an error; `ignore` drops it on purpose (the stdlib's I/O, file, network and process words returning a negative errno are marked so) |
-| `word ... end pure`, `:asm ... ; pure` | checked (`definition-pure-error` names the op): it reads and writes only its locals' cells, makes no list and calls only pure words (the stdlib's integer, comparison and stack words are; an `:asm` word's `pure` is taken as written); with folding on (not -O0 or --debug), a call whose arguments are integer literals runs at compile time and its results replace it (`10 fib` is `55`), when the word has an effect comment and the run ends in a million ops |
+| `word ... end pure`, `:asm ... ; pure` | checked (`definition-pure-error` names the op): it reads and writes only its locals' cells, makes no list and calls only pure words (the stdlib's integer, comparison and stack words are; an `:asm` word's `pure` is taken as written); with folding on (not -O0 or --debug), a call whose arguments are integer literals runs at compile time and its results replace it (`10 fib` is `55`), when the word has an effect comment and the run ends in a million ops; at `-O3` its calls with the same arguments are made once, and out of a loop that is sure to make them |
 | `word ... end noreturn`, `:asm ... ; noreturn` | a call of the word ends its path: the stack effect check, `--check-rstack` and the `unreachable` lint go no further (the stdlib's `exit`, `die`, `abort` and `abort_msg` are marked so) |
 | `word ... end returns-twice`, `:asm ... ; returns-twice` | a call of the word may be gone on from again later, with the registers put back (as C's `setjmp`: core's `get_addr`, except.sl's `try`); `-O3` compiles a word calling it with its stacks in memory across the call, or as `-O2` does when the code after the call reads a value made before it or the call is inside a `with` block |
 | `word ... end immediate` | the word runs when the parser meets it, inside a definition or at the top level, instead of being compiled into the caller |
@@ -358,9 +358,9 @@ functions go through a lazy PLT, whose references to C data (`stdout`,
 `environ`) are copy relocations, and which needs the shared libraries it was
 given (`DT_NEEDED`; an archive's members are linked in, a linker script such as
 `libc.so`'s is read; C's thread-local data is linked as ld links it). What it
-cannot link (an `-Wl` option it does not know, a thin archive, a linker script
-command beyond `libc.so`'s) goes to `ld`
-(`cc` with `--libc`), or is an error with `--linker own`. `--linker ld` links
+cannot link (an `-Wl` option it does not know, a thin archive, an IFUNC symbol, a
+linker script command beyond `libc.so`'s; with `--libc`, a library or symbol only
+`cc` finds, such as `-l stdc++`) goes to `ld` (`cc` with `--libc`), or is an error with `--linker own`. `--linker ld` links
 with ld (cc with `--libc`, ar for `--artifact static`), `--linker cc` with cc;
 `L2_LINKER` gives the default (`own`, `ld` or `cc`).
 
@@ -1195,8 +1195,8 @@ A scope whose defers may not all have run where it is left (one inside an `if`),
 or with a defer and a call that may throw, keeps a frame of three cells on the return
 stack, as a `with` block does: the previous scope on the thread's chain, the code
 running its defers on a throw, and a mask of the defers that ran. A call may throw
-when it is `throw`'s, a call through a pointer or a quotation, a call of a word not
-yet defined, or of a word with such a call, whether except.sl is imported yet or not.
+when it is `throw`'s, a call through a pointer or a quotation, gen.sl's `gen_next`, a
+call of a word not yet defined, or of a word with such a call, whether except.sl is imported yet or not.
 Linking such a scope takes nine instructions after the frame's four at its start (no
 call), one instruction per defer and six at each way out; other scopes cost nothing
 beyond their defers' code. `r@` in a loop body with such a
@@ -2186,7 +2186,7 @@ effect comment.
 | `linedit.sl` | reading a line from a terminal, edited in place (`le_new`, `le_read`): the usual Emacs keys, a history kept in a file (`le_history_file`, `le_history_save`) and Tab completion from a word the program gives (`le_set_completer`); a plain read when not on a terminal |
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](tutorials/build.md)) |
 | `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
-| `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of with locals), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); see [tutorials/data_and_strings.md](tutorials/data_and_strings.md#code-as-a-value-quotations) |
+| `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); see [tutorials/data_and_strings.md](tutorials/data_and_strings.md#code-as-a-value-quotations) |
 | `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |

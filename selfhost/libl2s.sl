@@ -77,134 +77,41 @@ preserve :asm lib-ext-externs {
 }
 ;
 
-inline :asm ev-depth { lea rax, [rel lib_vars + 48]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ev-failed { lea rax, [rel lib_vars + 56]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm cur-ctx { lea rax, [rel lib_vars + 80]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm dflt-ctx { lea rax, [rel lib_vars + 88]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm prog-mode { lea rax, [rel lib_vars + 96]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm fflush-fn { lea rax, [rel lib_vars + 112]
-    sub r12, 8
-    mov [r12], rax
-} ;      # libc's fflush (0: not looked for yet, -1: none)
-inline :asm ev-asm-out { lea rax, [rel lib_vars + 120]
-    sub r12, 8
-    mov [r12], rax
-} ;      # L2S_EVAL_ASM set when the session was made
-inline :asm ev-plain { lea rax, [rel lib_vars + 128]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the session's own text read: its code written as
+inline :asm ev-depth [*] -> [* | p:rax] { lea rax, [rel lib_vars + 48] } ;
+inline :asm ev-failed [*] -> [* | p:rax] { lea rax, [rel lib_vars + 56] } ;
+inline :asm cur-ctx [*] -> [* | p:rax] { lea rax, [rel lib_vars + 80] } ;
+inline :asm dflt-ctx [*] -> [* | p:rax] { lea rax, [rel lib_vars + 88] } ;
+inline :asm prog-mode [*] -> [* | p:rax] { lea rax, [rel lib_vars + 96] } ;
+inline :asm fflush-fn [*] -> [* | p:rax] { lea rax, [rel lib_vars + 112] } ;      # libc's fflush (0: not looked for yet, -1: none)
+inline :asm ev-asm-out [*] -> [* | p:rax] { lea rax, [rel lib_vars + 120] } ;      # L2S_EVAL_ASM set when the session was made
+inline :asm ev-plain [*] -> [* | p:rax] { lea rax, [rel lib_vars + 128] } ;      # the session's own text read: its code written as
                                         # it is read, not optimized
 
 # The session's cells (l2s's variables: a context has its own)
-inline :asm lib-ready { lea rax, [rel l2s_vars + 0x2840]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the session is made
-inline :asm st-tab { lea rax, [rel l2s_vars + 0x2848]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the labels earlier evals placed: slots
-inline :asm st-n { lea rax, [rel l2s_vars + 0x2850]
-    sub r12, 8
-    mov [r12], rax
-} ;           # of 24 bytes (name, its length, address)
-inline :asm st-cap { lea rax, [rel l2s_vars + 0x2858]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ev-seq { lea rax, [rel l2s_vars + 0x2860]
-    sub r12, 8
-    mov [r12], rax
-} ;         # the evals compiled (their run labels)
-inline :asm ev-a { lea rax, [rel l2s_vars + 0x2868]
-    sub r12, 8
-    mov [r12], rax
-} ;           # the text being compiled and its name
-inline :asm ev-n { lea rax, [rel l2s_vars + 0x2870]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ev-fname { lea rax, [rel l2s_vars + 0x2878]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ev-flen { lea rax, [rel l2s_vars + 0x2880]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm lib-ready [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2840] } ;      # the session is made
+inline :asm st-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2848] } ;         # the labels earlier evals placed: slots
+inline :asm st-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2850] } ;           # of 24 bytes (name, its length, address)
+inline :asm st-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2858] } ;
+inline :asm ev-seq [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2860] } ;         # the evals compiled (their run labels)
+inline :asm ev-a [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2868] } ;           # the text being compiled and its name
+inline :asm ev-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2870] } ;
+inline :asm ev-fname [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2878] } ;
+inline :asm ev-flen [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2880] } ;
 # what there was before the text: undone when it fails
-inline :asm m-nwords { lea rax, [rel l2s_vars + 0x2888]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm m-nstrings { lea rax, [rel l2s_vars + 0x2890]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm m-nflt { lea rax, [rel l2s_vars + 0x3618]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the float literals before the text (theirs assembled before)
-inline :asm m-nbss { lea rax, [rel l2s_vars + 0x2898]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm m-on { lea rax, [rel l2s_vars + 0x28a0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm m-ctdata { lea rax, [rel l2s_vars + 0x28a8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm m-ctbss { lea rax, [rel l2s_vars + 0x28b0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm m-ctpre { lea rax, [rel l2s_vars + 0x28b8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm m-nrefs { lea rax, [rel l2s_vars + 0x28c0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm m-ncalls { lea rax, [rel l2s_vars + 0x28c8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm m-nalias { lea rax, [rel l2s_vars + 0x28d0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm base-ndefs { lea rax, [rel l2s_vars + 0x28d8]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the defines an eval starts with
-inline :asm syscall-put { lea rax, [rel l2s_vars + 0x28e0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the syscall word's code is placed
-inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the lowest thunk (0: none yet)
+inline :asm m-nwords [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2888] } ;
+inline :asm m-nstrings [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2890] } ;
+inline :asm m-nflt [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3618] } ;    # the float literals before the text (theirs assembled before)
+inline :asm m-nbss [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2898] } ;
+inline :asm m-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x28a0] } ;
+inline :asm m-ctdata [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x28a8] } ;
+inline :asm m-ctbss [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x28b0] } ;
+inline :asm m-ctpre [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x28b8] } ;
+inline :asm m-nrefs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x28c0] } ;
+inline :asm m-ncalls [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x28c8] } ;
+inline :asm m-nalias [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x28d0] } ;
+inline :asm base-ndefs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x28d8] } ;     # the defines an eval starts with
+inline :asm syscall-put [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x28e0] } ;    # the syscall word's code is placed
+inline :asm thunk-lo [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x28e8] } ;       # the lowest thunk (0: none yet)
 
 # ---- Errors that return ----------------------------------------------------
 
@@ -339,9 +246,7 @@ inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8]
 # running it, not the host: on (1) before the code runs, off (0) after;
 # the host's handlers are back when the outermost eval ends.  A fault of
 # another thread goes to the host's handler.
-:asm lib-guard {
-    mov rax, [r12]
-    add r12, 8
+:asm lib-guard [* | on:rax] -> [*] {
     test rax, rax
     jz .off
     inc qword [rel lib_vars + 160]
@@ -461,27 +366,14 @@ inline :asm thunk-lo { lea rax, [rel l2s_vars + 0x28e8]
 }
 ;
 
-inline :asm lib-fault { lea rax, [rel lib_vars + 136]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the signal that ended the eval's code (lib-guard)
+inline :asm lib-fault [*] -> [* | p:rax] { lea rax, [rel lib_vars + 136] } ;      # the signal that ended the eval's code (lib-guard)
 
-inline :asm host-exc { lea rax, [rel lib_vars + 392]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the host's exc_depth, _try_push, _try_pop, _caught, err_msg, err_free
-inline :asm host-exc-state { lea rax, [rel lib_vars + 440]
-    sub r12, 8
-    mov [r12], rax
-} ;      # 0: not looked for, 1: the host has them, -1: not
+inline :asm host-exc [*] -> [* | p:rax] { lea rax, [rel lib_vars + 392] } ;      # the host's exc_depth, _try_push, _try_pop, _caught, err_msg, err_free
+inline :asm host-exc-state [*] -> [* | p:rax] { lea rax, [rel lib_vars + 440] } ;      # 0: not looked for, 1: the host has them, -1: not
 
 #lib-arm [* | rec] -> [*]
 # The record lib-run fills (the host's try record around the code).
-:asm lib-arm {
-    mov rax, [r12]
-    add r12, 8
-    mov [rel lib_vars + 384], rax
-}
+:asm lib-arm [* | rec:rax] -> [*] { mov [rel lib_vars + 384], rax }
 ;
 
 #host-word [*, a | n] -> [* | addr]
@@ -754,32 +646,18 @@ word thunk
     end
 end
 
-inline :asm ev-base { lea rax, [rel l2s_vars + 0x3790]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the cells ev-base-cell made (0: none yet)
-inline :asm ev-prog-stack { lea rax, [rel l2s_vars + 0x3798]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the program's data stack's bottom (ev-args)
+inline :asm ev-base [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3790] } ;    # the cells ev-base-cell made (0: none yet)
+inline :asm ev-prog-stack [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3798] } ;    # the program's data stack's bottom (ev-args)
 
 #own-dstack [*] -> [* | addr]
 # The runtime's data stack the library links (a program's, linked
 # statically).
-:asm own-dstack {
-    lea rax, [rel dstack]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm own-dstack [*] -> [* | addr:rax] { lea rax, [rel dstack] }
 ;
 
 #own-lcs [*] -> [* | addr]
 # The runtime's list_capture_stack the library links.
-:asm own-lcs {
-    lea rax, [rel list_capture_stack]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm own-lcs [*] -> [* | addr:rax] { lea rax, [rel list_capture_stack] }
 ;
 
 #ev-base-cell [*] -> [* | addr]
@@ -849,22 +727,14 @@ end
 
 #lib-own [*] -> [* | table]
 # The library's L2 entries by name (lib_own).
-:asm lib-own {
-    lea rax, [rel lib_own]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm lib-own [*] -> [* | table:rax] { lea rax, [rel lib_own] }
 ;
 
 #lib-own-c [*] -> [* | table]
 # The library's C entries by name (lib_own_c, in lib-c-api); 0 in an
 # L2-only build (-D L2S_NO_CAPI).
 ifndef L2S_NO_CAPI
-:asm lib-own-c {
-    lea rax, [rel lib_own_c]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm lib-own-c [*] -> [* | p:rax] { lea rax, [rel lib_own_c] }
 ;
 elsedef
 :asm lib-own-c {
@@ -968,17 +838,13 @@ end
 
 #c-call1 [*, arg | fn] -> [* | ret]
 # A C function of one argument called.
-:asm c-call1 {
-    mov rax, [r12]
-    mov rdi, [r12 + 8]
-    add r12, 8
+:asm c-call1 [*, arg:rdi | fn:rax] -> [* | ret:rax] {
     push rbp
     mov rbp, rsp
     and rsp, -16
     call rax
     mov rsp, rbp
     pop rbp
-    mov [r12], rax
 }
 ;
 
@@ -1090,11 +956,7 @@ end
 
 #word-table [*] -> [* | table]
 # table, or 0: the program's l2_word_table (none: 0).
-:asm word-table {
-    mov rax, [rel lib_ext + 8]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm word-table [*] -> [* | table:rax] { mov rax, [rel lib_ext + 8] }
 ;
 
 #source-embed [*] -> [*, addr | n]
@@ -1988,7 +1850,7 @@ end
 
 #lib-unguard [*] -> [*]
 # In a child that runs l2s's main: no eval running, so that exit ends it.
-:asm lib-unguard {
+:asm lib-unguard [*] -> [*] {
     mov qword [rel lib_vars + 0], 0
     mov qword [rel lib_vars + 32], 0
     mov qword [rel lib_vars + 48], 0
@@ -2009,7 +1871,7 @@ end
 #lock-adopt [*] -> [*]
 # In a child process (eval_program's): the lock its parent's thread held
 # (an eval_program in eval'd code) the child's own, as its only thread.
-:asm lock-adopt {
+:asm lock-adopt [*] -> [*] {
     mov eax, 186
     syscall
     cmp qword [rel lib_vars + 64], 0
@@ -2074,11 +1936,9 @@ end
 
 #lib-stk-top [*] -> [* | addr]
 # A stack of its own for code a C host runs.
-:asm lib-stk-top {
+:asm lib-stk-top [*] -> [* | addr:rax] {
     lea rax, [rel lib_stk_top]
     sub rax, 2097152
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 
@@ -2092,12 +1952,10 @@ end
 
 #l2s-vars-size [*] -> [* | n]
 # The bytes of l2s's variables (l2s_vars, as l2s.sl declares them).
-:asm l2s-vars-size {
+:asm l2s-vars-size [*] -> [* | n:rax] {
     lea rax, [rel l2s_vars_end]
     lea rcx, [rel l2s_vars]
     sub rax, rcx
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 
@@ -2140,11 +1998,7 @@ word ctx-switch
     end
 end
 
-:asm l2s-vars {
-    lea rax, [rel l2s_vars]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm l2s-vars [*] -> [* | p:rax] { lea rax, [rel l2s_vars] }
 ;
 
 #ctxnew [*] -> [* | ctx]

@@ -11760,6 +11760,8 @@ word ir_asm_text_clobbers
                 continue
             end
             colon q @ 58 end_ @ q @ - c-memchr !
+            # (a segment's in an address, [gs:8], is no label's)
+            colon @ if q @ 91 colon @ q @ - c-memchr if colon 0 ! end end
             colon @ if
                 called @ not if 1 else q @ c@ sx8 46 != end if 1 else q @ 1 + colon @ == end if
                     1023 ret

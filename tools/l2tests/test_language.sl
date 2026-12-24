@@ -1163,6 +1163,8 @@ test ":asm words that declare their operands at -O3: in their registers"
         # registers: an xmm one in a general register moved in and out)
         a n "wr_clamp0:\n    test rax, rax\n    jns .ok\n    xor eax, eax\n.ok:\n    ret\n" assert-contains
         a n "    call wr_clamp0\n" assert-contains
+        # (nothing calls the word's own code: not written)
+        a n "\nw_clamp0:" assert-not-contains
         a n "    call wr_fbig\n" assert-contains
         a n "wr_fbig:\n    movq xmm1, " assert-contains
         # (fadd copied in on registers: no load of an xmm register from the
@@ -1214,6 +1216,31 @@ test ":asm declared operands' errors"
     ":asm w [* | a:rax] { } ;" "error[parser-asm-invalid]: expected '->' and the outputs after the inputs" ops-error
     ":asm w [* | a:rax] -> [*, x ... | b:rax] { } ;" "error[parser-asm-invalid]: a declaration of operands has no '...'" ops-error
     ":asm w [* | a:rax] -> [* | b:rax] || [*] { } ;" "error[parser-asm-invalid]: a declaration of operands has one set of outputs" ops-error
+end
+
+test ":asm words that declare their operands: a segment's address and an unknown instruction at -O3"
+    # (block: a [gs:8] is no label, the word called on registers; ext: what
+    # extern does is not known, so it is called as any word, no wr_ written)
+    "gs.sl" "import stdlib.sl\n:asm block [*] -> [* | p:rax] {\n    xor eax, eax\n    cmp qword [rel l2_tls_on], 0\n    je .off\n    mov rax, [gs:8]\n.off:\n} ;\n:asm ext [*] -> [* | n:rax] {\n    extern sys_argc\n    mov rax, [rel sys_argc]\n    cmp rax, 9\n    jl .ok\n    mov eax, 9\n.ok:\n} ;\nword main block block + ext + puti cr 0 end\n" write-scratch
+    let s sn in
+        "gs" s sn file_read drop "1\n" "-O3" run-at
+        "gs" s sn file_read drop "-O3 --emit-asm -o gs.asm" build
+    end
+    code 0 assert=
+    "gs.asm" read-scratch
+    let a n in
+        a n "    call wr_block\n" assert-contains
+        a n "\nw_block:" assert-not-contains
+        a n "    call w_ext\n" assert-contains
+        a n "wr_ext" assert-not-contains
+    end
+end
+
+test ":asm declared operands: the return stack's effect is the comment's, or the declaration's"
+    "rs" "import stdlib.sl\n#push2 [* | x] -> [*]  R: [*] -> [* | x]\n:asm push2 [* | x:rax] -> [*] {\n    sub r13, 8\n    mov [r13], rax\n} ;\n:asm pop2 [*] -> [* | x:rax] R: [* | x] -> [*] {\n    mov rax, [r13]\n    add r13, 8\n} ;\nword main 5 push2 pop2 puti cr 0 end\n" "--check-rstack -o rs" build
+    code 0 assert=
+    err "push2" assert-not-contains
+    err "pop2" assert-not-contains
 end
 
 test ":asm declared operands: the declaration is the effect"

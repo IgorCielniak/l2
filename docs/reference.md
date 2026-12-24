@@ -355,8 +355,9 @@ dynamically linked executable (or PIE, or shared library) whose calls of C
 functions go through a lazy PLT, whose references to C data (`stdout`,
 `environ`) are copy relocations, and which needs the shared libraries it was
 given (`DT_NEEDED`; an archive's members are linked in, a linker script such as
-`libc.so`'s is read). What it cannot link (thread-local storage, text
-relocations of a shared library, an `-Wl` option it does not know) goes to `ld`
+`libc.so`'s is read; C's thread-local data is linked as ld links it). What it
+cannot link (an `-Wl` option it does not know, a thin archive, a linker script
+command beyond `libc.so`'s) goes to `ld`
 (`cc` with `--libc`), or is an error with `--linker own`. `--linker ld` links
 with ld (cc with `--libc`, ar for `--artifact static`), `--linker cc` with cc;
 `L2_LINKER` gives the default (`own`, `ld` or `cc`).

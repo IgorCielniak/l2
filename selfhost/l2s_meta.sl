@@ -60,16 +60,16 @@ end
 # The line of the added source's text.
 word pg-source-line
     swap dup File.start@ swap File.end@
-    with ln p e in
-        ln @ 1 - for
-            while p @ e @ < if p @ c@ '\n' != else 0 end do p p @ 1 + ! end
-            p @ e @ >= if 0 0 0 ret end
-            p p @ 1 + !
+    let ln p e in
+        ln 1 - for
+            while p e < if p c@ '\n' != else 0 end do p 1 + p! end
+            p e >= if 0 0 0 ret end
+            p 1 + p!
         end
         0
-        with k in
-            while p @ k @ + e @ < if p @ k @ + c@ '\n' != else 0 end do k k @ 1 + ! end
-            p @ k @ 1
+        let k in
+            while p k + e < if p k + c@ '\n' != else 0 end do k 1 + k! end
+            p k 1
         end
     end
 end
@@ -123,14 +123,14 @@ word b-program-add-source
         "[ct-argument-invalid] ct-program-add-source: source can be added only in a program.parsed handler" fail-tok
     end
     cpop
-    with k v in
-        k @ 4 == if k @ v @ cpush b-emit ret end
-        k @ 1 != if
-            k @ v @ "[ct-argument-type] ct-program-add-source expects a string or a Syntax" 0 type-fail
+    let k v in
+        k 4 == if k v cpush b-emit ret end
+        k 1 != if
+            k v "[ct-argument-type] ct-program-add-source expects a string or a Syntax" 0 type-fail
         end
         AddedSource.size ct-alloc
         let r:AddedSource in
-            v @ r.text! ev-sb @ Subscription.handler@ r.handler! 0 r.file! 0 r.line! 0 r.read!
+            v r.text! ev-sb @ Subscription.handler@ r.handler! 0 r.file! 0 r.line! 0 r.read!
             ct-op-loc @ if
                 ct-locs ct-op-loc @ CtPlace.[]
                 let l:CtPlace in l.file@ r.file! l.line@ r.line! end
@@ -147,20 +147,20 @@ end
 # "<added by HANDLER #2>" and so on).
 word pg-read
     ct-tb-n @ 1
-    with r s k in
+    let r s k in
         begin
-            ct-tb-n s @ !
-            "<added by " tb-append r @ AddedSource.handler@ str-text fx-source-name tb-append
-            k @ 1 > if " #" tb-append k @ tb-dec end
+            ct-tb-n s !
+            "<added by " tb-append r AddedSource.handler@ str-text fx-source-name tb-append
+            k 1 > if " #" tb-append k tb-dec end
             ">" tb-append
-            ct-tb s @ + ct-tb-n @ s @ - pg-file-named 0 == if break end
-            k k @ 1 + !
+            ct-tb s + ct-tb-n @ s - pg-file-named 0 == if break end
+            k 1 + k!
         again
-        s @ tb-take
-        r @ nfiles @ files entry AddedSource.read!
-        pg-file-rec r @ !
+        s tb-take
+        r nfiles @ files entry AddedSource.read!
+        pg-file-rec r !
         at-end 0 !
-        r @ AddedSource.text@ str-text rot str-text compile-text
+        r AddedSource.text@ str-text rot str-text compile-text
         pg-file-rec 0 !
     end
 end
@@ -209,13 +209,13 @@ end
 # their names select.
 word pg-new-defs
     list-make
-    with i l in
-        while i @ nwords @ < do
-            dict i @ Entry.[]
-            let e:Entry in e pg-def? if l @ 11 e list-push end end
-            i i @ 1 + !
+    let i l in
+        while i nwords @ < do
+            dict i Entry.[]
+            let e:Entry in e pg-def? if l 11 e list-push end end
+            i 1 + i!
         end
-        l @
+        l
     end
 end
 
@@ -240,18 +240,18 @@ word program-parsed
     # (the input's last token kept, as compile-tail does)
     ltok @ ltok-len @ ltok-line @ ltok-file @
     1 nwords @
-    with round top in
+    let round top in
         begin
             map-make
             let pl in
-                pl "round" 0 round @ map-sput
-                pl "added" 2 top @ pg-new-defs map-sput
-                top nwords @ !
+                pl "round" 0 round map-sput
+                pl "added" 2 top pg-new-defs map-sput
+                nwords @ top!
                 ct-eb-n @
                 let s in
                     1 pl pg-publish
                     pg-srcs @ 0 == ct-eb-n @ s == and tail-n @ 0 == and ct-pend-n @ 0 == and if break end
-                    round @ 100 >= if "program.parsed" 100 pg-limit end
+                    round 100 >= if "program.parsed" 100 pg-limit end
                     s pg-emitted
                 end
             end
@@ -259,8 +259,8 @@ word program-parsed
             let l:List in
                 l if
                     0
-                    with i in
-                        while i @ l.count@ < do l i @ list-at Value.payload@ pg-read i i @ 1 + ! end
+                    let i in
+                        while i l.count@ < do l i list-at Value.payload@ pg-read i 1 + i! end
                     end
                 end
             end
@@ -268,7 +268,7 @@ word program-parsed
             ct-pend-n @ if "" compile-late end
             compile-tail
             dg-errs @ 0 > if break end
-            round round @ 1 + !
+            round 1 + round!
         again
     end
     ltok-file swap ! ltok-line swap ! ltok-len swap ! ltok swap !
@@ -442,15 +442,15 @@ word program-emitted
     "program.emitted" ev-wanted? not if ret end
     "--check" given? if ret end
     map-make 0
-    with pl n in
+    let pl n in
         nwords @ for
             dict nwords @ r@ - Entry.[]
-            dup pg-def? if Entry.label@ 0 >= if n n @ 1 + ! end else drop end
+            dup pg-def? if Entry.label@ 0 >= if n 1 + n! end else drop end
         end
-        pl @ "words" 0 n @ map-sput
-        pl @ "bytes" 0 on @ map-sput
-        pl @ "last" 0 opt-noart @ opt-asm @ or 0 != map-sput
-        3 pl @ pg-phase-run
+        pl "words" 0 n map-sput
+        pl "bytes" 0 on @ map-sput
+        pl "last" 0 opt-noart @ opt-asm @ or 0 != map-sput
+        3 pl pg-phase-run
     end
 end
 
@@ -525,8 +525,8 @@ end
 # the token.
 word pm-frame
     mdepth @ 0x7fffffffffff band
-    with e t f in
-        f @ e @ InputFrame.macro! f @ t @ InputFrame.mactok!
+    let e t f in
+        f e InputFrame.macro! f t InputFrame.mactok!
     end
 end
 
@@ -534,15 +534,15 @@ end
 # The outermost macro whose expansion is being read (0 0: none).
 word pm-frame-macro
     0 0 mdepth @
-    with e t m in
-        while m @ 47 shr 0 > do
-            m @ 0x7fffffffffff band
+    let e t m in
+        while m 47 shr 0 > do
+            m 0x7fffffffffff band
             let f:InputFrame in
-                f.macro@ if e f.macro@ ! t f.mactok@ ! end
-                m f.depth@ !
+                f.macro@ if f.macro@ e! f.mactok@ t! end
+                f.depth@ m!
             end
         end
-        e @ t @
+        e t
     end
 end
 
@@ -560,12 +560,12 @@ word pm-note-made
             gen-at GenAt.at@ in-cimp? if ret end
             # (struct, cstruct or cunion: the word before the name)
             gen-at GenAt.at@ 1 -
-            with q in
-                while q @ c@ c-space? do q q @ 1 - ! end
-                q @ 1 +
+            let q in
+                while q c@ c-space? do q 1 - q! end
+                q 1 +
                 let qe in
-                    while q @ 1 - c@ dup 0 != swap c-space? not and do q q @ 1 - ! end
-                    e q @ qe q @ - gen-at GenAt.file@ gen-at GenAt.line@ q @ col-of pm-note-add
+                    while q 1 - c@ dup 0 != swap c-space? not and do q 1 - q! end
+                    e q qe q - gen-at GenAt.file@ gen-at GenAt.line@ q col-of pm-note-add
                 end
             end
             ret
@@ -818,12 +818,12 @@ word pm-defs
                 # their lines)
                 b a - for k in
                     a k + idx pm-cell @ a k +
-                    with x j in
-                        while j @ a > if x @ j @ 1 - idx pm-cell @ pm-line< else 0 end do
-                            j @ idx pm-cell j @ 1 - idx pm-cell @ !
-                            j j @ 1 - !
+                    let x j in
+                        while j a > if x j 1 - idx pm-cell @ pm-line< else 0 end do
+                            j idx pm-cell j 1 - idx pm-cell @ !
+                            j 1 - j!
                         end
-                        j @ idx pm-cell x @ !
+                        j idx pm-cell x !
                     end
                 end
             end
@@ -2150,12 +2150,12 @@ word lint-tell
     let l in
         l @ for i in
             l i list-at Value.payload@ i
-            with r j in
-                while j @ 0 > if r @ l j @ 1 - list-at Value.payload@ lint-before? else 0 end do
-                    l j @ list-at l j @ 1 - list-at Value.payload@ Value.payload!
-                    j j @ 1 - !
+            let r j in
+                while j 0 > if r l j 1 - list-at Value.payload@ lint-before? else 0 end do
+                    l j list-at l j 1 - list-at Value.payload@ Value.payload!
+                    j 1 - j!
                 end
-                l j @ list-at r @ Value.payload!
+                l j list-at r Value.payload!
             end
         end
         opt-werror @ l @ for i in
@@ -2367,27 +2367,27 @@ end
 #file-words-read [*, file:File | map:Map] -> [*]
 word file-words-read
     lex-state tok-count @
-    with f m c e l d mf t n tl otc in
-        cur f @ File.start@ ! src-end f @ File.end@ ! lineno 1 ! mfloor mdepth @ !
+    let f m c e l d mf t n tl otc in
+        cur f File.start@ ! src-end f File.end@ ! lineno 1 ! mfloor mdepth @ !
         528 ct-alloc dup 0 !
-        with qs in
+        let qs in
             begin
-                qs @ lint-token
+                qs lint-token
                 tok-len @ 0 == if break end
                 tok @ tok-len @
                 let a k in
                     a c@ dup '"' == over '\'' == or swap '`' == or not if
                         a c@ '&' == k 1 > and if a 1 + a! k 1 - k! end
-                        m @ a k word-counted
+                        m a k word-counted
                         a 1 + k 1 - ':' index_of_byte
                         let i in
-                            i 0 >= if i k 2 - < if m @ a i + 2 + k i - 2 - word-counted end end
+                            i 0 >= if i k 2 - < if m a i + 2 + k i - 2 - word-counted end end
                         end
                     end
                 end
             again
         end
-        c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave tok-count otc @ !
+        c e l d mf t n tl lex-leave tok-count otc !
     end
 end
 

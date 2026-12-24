@@ -44,8 +44,8 @@ the tests, so what you see is what you get.
 **Code that writes code**
 
 - [Macros](tutorials/macros.md)
-- [A compile-time DSL](tutorials/ct_dsl.md): how `libs/fn.sl` adds functions with
-  parameters and infix arithmetic
+- [A language of your own](tutorials/ct_dsl.md): words that read their own syntax and write
+  code
 
 The [examples](../examples/README.md) are larger programs to read and change.
 

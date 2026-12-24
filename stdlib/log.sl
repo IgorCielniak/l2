@@ -98,7 +98,7 @@ word __log_write
         level __log_name strbuf_append 32 strbuf_append_char
         msg strbuf_str strbuf_append 10 strbuf_append_char
         __log_state 8 + @ dup 0 == if drop 2 else 1 - end
-        over strbuf_str write_all drop
+        over strbuf_str write_all ignore
         strbuf_free
         msg strbuf_free
     end

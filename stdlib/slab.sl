@@ -61,6 +61,7 @@ end
 word slab_alloc
     _threads_on? if __slab_alloc_locked else __slab_alloc end
 end noinline
+must-use
 
 # (the entry points a test and a jump: the locked calls words of their
 # own, so that a caller's code holds no copy of them)
@@ -181,6 +182,7 @@ word slab_realloc
         p slab_free
     end
 end
+must-use
 
 #slab_allocator [*] -> [* | A]
 # An allocator (blk.sl) of slab's blocks, for a container's `_new_in` word: a

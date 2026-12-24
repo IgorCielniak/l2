@@ -493,11 +493,23 @@ test "a build with --diagnostics-format sarif"
     end
 end
 
-test "must-use: off by default, an error under --check, -W no-must-use"
+test "must-use: on by default, an error under --check, -W no-must-use"
     "mu.sl" "import stdlib.sl\nword main open_pipe close drop close ignore 0 end\n" write-scratch 2drop
     scratch "mu.sl --no-cache -o mu" lint-in
     code 0 assert=
+    err "warning[warning-must-use]: the result of 'close' is dropped: handle it, or drop it with `ignore`" assert-contains
+    scratch "mu.sl --no-cache -o mu -W no-must-use" lint-in
+    code 0 assert=
     err "must-use" assert-not-contains
+    scratch "mu.sl --no-cache -o mu -W no-all" lint-in
+    code 0 assert=
+    err "must-use" assert-not-contains
+    "ma.sl" "import stdlib.sl\nimport threads.sl\nimport strbuf.sl\nword main 64 alloc drop 8 strbuf_new drop mutex_new drop 0 end\n" write-scratch 2drop
+    scratch "ma.sl --no-cache -o ma" lint-in
+    code 0 assert=
+    err "the result of 'alloc'" assert-contains
+    err "the result of 'strbuf_new'" assert-contains
+    err "the result of 'mutex_new'" assert-contains
     scratch "mu.sl --check" lint-in
     code 1 assert=
     err "error[warning-must-use]: the result of 'close' is dropped: handle it, or drop it with `ignore`" assert-contains

@@ -42,7 +42,7 @@ word main
             # the write end: not watched yet, then watched for writing
             ep w EPOLLOUT 55 poller_mod puti cr
             ep r poller_remove puti cr
-            ep w EPOLLOUT 55 poller_add drop
+            ep w EPOLLOUT 55 poller_add 0 < if "poller_add failed" puts end
             ep buf events
             ep w EPOLLOUT 66 poller_mod drop
             ep buf events

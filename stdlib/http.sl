@@ -54,6 +54,7 @@ word http_request_new
     over halloc over swap !
     dup 8 + rot !
 end
+must-use
 
 #http_request_free [* | req] -> [*]
 word http_request_free
@@ -467,7 +468,8 @@ word http_fetch
             sa SOCKADDR_SIZE free
             dup 0 < if url url_free ret end
             let fd in
-                fd HTTP_TIMEOUT_MS sock_set_timeout drop
+                # (without the limit, a refused option: it only waits longer)
+                fd HTTP_TIMEOUT_MS sock_set_timeout ignore
                 256 bn + strbuf_new
                 m mn strbuf_append 32 strbuf_append_char
                 url url_path dup 0 == if 2drop "/" end strbuf_append
@@ -480,11 +482,11 @@ word http_fetch
                 let sb in
                     fd sb strbuf_data sb strbuf_len sock_send_all
                     sb strbuf_free
-                    dup 0 < if fd close drop ret end
+                    dup 0 < if fd close ignore ret end
                     drop
                 end
                 fd fd_read_all
-                fd close drop
+                fd close ignore
                 let ra rn res in
                     res 0 < rn 0 == and if ra rn str_free res ret end
                     ra rn __http_parse_resp
@@ -493,6 +495,7 @@ word http_fetch
         end
     end
 end
+must-use
 
 #http_get [*, url_addr | url_len] -> [* | resp]
 # http_fetch with GET and no body.

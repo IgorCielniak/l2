@@ -105,11 +105,13 @@ end
 # An arena mapping chunks of chunk_size bytes (rounded up to whole 4096-byte
 # pages); 0 when the first cannot be mapped.
 word arena_new 0 swap __arena_new end
+must-use
 
 #arena_new_heap [* | chunk_size] -> [* | arena]
 # An arena taking chunks of chunk_size bytes (64 at least, rounded up to a
 # multiple of 16) from the heap; 0 when the first cannot be had.
 word arena_new_heap 1 swap __arena_new end
+must-use
 
 #__arena_grow [*, arena | size] -> [* | ok]
 # Starts a new chunk with room for size bytes (from where the arena's

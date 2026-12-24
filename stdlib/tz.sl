@@ -232,6 +232,7 @@ word tz_parse
     __TZ_HEAD halloc dup __TZ_HEAD memzero
     dup 2swap __tz_rule not if hfree 0 end
 end
+must-use
 
 #__tz_be32 [* | addr] -> [* | x]
 # The big-endian 32-bit value at addr, sign-extended.

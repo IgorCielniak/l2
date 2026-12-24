@@ -83,6 +83,7 @@ word hm_new_in
         cap __hm_set_arrays
     end
 end
+must-use
 
 #hm_new [* | cap_hint] -> [* | hm]
 # Create a new hash map. Capacity is rounded up to next power of 2 (min 8).
@@ -92,6 +93,7 @@ word hm_new
     56 halloc dup 56 memzero
     over 17 * blk_alloc0 rot __hm_set_arrays
 end
+must-use
 
 #hm_allocator [* | hm] -> [* | A]
 # The allocator the map's memory comes from (0: blk.sl's).

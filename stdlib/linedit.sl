@@ -164,6 +164,7 @@ word le_new
         le @
     end
 end
+must-use
 
 #__le_release [* | buf] -> [*]
 # The buffer's memory freed.

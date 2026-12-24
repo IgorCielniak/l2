@@ -385,28 +385,34 @@ end
 # A new null node (free it with json_free, unless an array or object
 # takes it).
 word json_new_null JSON_NULL 0 __json_node end
+must-use
 
 #json_new_bool [* | flag] -> [* | node]
 # A new boolean node: true when flag is nonzero.
 word json_new_bool 0 != JSON_BOOL swap __json_node end
+must-use
 
 #json_new_int [* | n] -> [* | node]
 # A new integer node holding n.
 word json_new_int JSON_INT swap __json_node end
+must-use
 
 #json_new_str [*, addr | len] -> [* | node]
 # A string node holding a copy of the bytes.
 word json_new_str
     JSON_STRING -rot __json_text_node
 end
+must-use
 
 #json_new_array [*] -> [* | node]
 # A new, empty array node.
 word json_new_array JSON_ARRAY 0 __json_node end
+must-use
 
 #json_new_object [*] -> [* | node]
 # A new, empty object node.
 word json_new_object JSON_OBJECT 0 48 __json_node_sized dup 40 + 0 ! end
+must-use
 
 #__json_reserve [*, node | item_size] -> [*]
 # Room for one more item (from the node's arena, for a node in one).
@@ -1173,6 +1179,7 @@ end
 word json_parse
     0 -rot __json_parse
 end
+must-use
 
 #json_parse_in [*, arena, addr | len] -> [* | node]
 # Parses JSON text into an arena.sl arena (see above); the root node, or 0
@@ -1278,6 +1285,7 @@ word json_new_float
     dup fnan? over finf? or if drop json_new_null ret end
     JSON_NUMBER swap f>str_short __json_text_node
 end
+must-use
 
 #json_float [* | node] -> [* | xf]
 # The value of a number node (JSON_INT or JSON_NUMBER) as a double, else

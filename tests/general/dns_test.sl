@@ -188,7 +188,7 @@ word round_trip
             client ssa 16962 qt out 4 2000 dns_response_recv
             out swap qt DNS_AAAA == if show_v6s else show_v4s end
             # nobody answers this one
-            client ssa 7 "host.test" qt dns_query_send drop
+            client ssa 7 "host.test" qt dns_query_send 0 < if "send failed" puts end
             client ssa 7 qt out 4 50 dns_response_recv puti cr
             "host.test" qt ssa out 4 50 dns_resolve_with puti cr
             server sock_close spoofer sock_close client sock_close

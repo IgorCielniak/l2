@@ -83,11 +83,13 @@ end
 # A new empty map with room for about cap_hint entries, which keeps
 # copies of its keys.
 word smap_new 10 * 7 / 1 + 1 __smap_new end
+must-use
 
 #smap_new_borrowed [* | cap_hint] -> [* | sm]
 # smap_new for keys that stay valid while the map uses them: it keeps the
 # keys' addresses, not copies.
 word smap_new_borrowed 10 * 7 / 1 + 0 __smap_new end
+must-use
 
 #__smap_find [*, sm, addr, len | hash] -> [*, slot | found]
 # The slot holding the key, and 1; else the slot it would go in (the

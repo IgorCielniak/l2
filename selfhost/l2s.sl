@@ -77277,11 +77277,11 @@ word link-file?
     end
 end
 
-#tb-quoted [*, addr:ptr | n:int] -> [*]
-# In single quotes for sh, a space before it.
-word tb-quoted
+#tb-quote [*, addr:ptr | n:int] -> [*]
+# In single quotes for sh.
+word tb-quote
     let a n in
-        " '" tb-append
+        "'" tb-append
         n for
             a n + r@ - c@
             dup '\'' == if
@@ -77293,6 +77293,10 @@ word tb-quoted
         "'" tb-append
     end
 end
+
+#tb-quoted [*, addr:ptr | n:int] -> [*]
+# In single quotes for sh, a space before it.
+word tb-quoted " " tb-append tb-quote end
 
 #lib-there? [*, dir, dn, file | fn] -> [* | flag:flag]
 # The file is in the directory.
@@ -77378,15 +77382,15 @@ word tb-lib
     let a n in
         # (:FILE, the exact file name, as ld's)
         a c@ ':' == if
-            " -l:" tb-append a 1 + n 1 - tb-append ret
+            " -l:" tb-append a 1 + n 1 - tb-quote ret
         end
         a n "/" has-text? if
             a n tb-quoted ret
         end
         a n ".so" has-text? a n ".a" has-text? or if
-            " -l:" tb-append a n tb-append ret
+            " -l:" tb-append a n tb-quote ret
         end
-        " -l" tb-append a n tb-append
+        " -l" tb-append a n tb-quote
     end
 end
 
@@ -77409,7 +77413,7 @@ word tb-link-args
                 elif a n "-L" s= if
                     i 1 + i!
                     i argc < if
-                        " -L" tb-append argv i 8 * + @ dup strlen tb-append
+                        " -L" tb-append argv i 8 * + @ dup strlen tb-quote
                     end
                 elif a n "-l" starts_with? if
                     a 2 + n 2 - tb-lib

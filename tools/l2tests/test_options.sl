@@ -637,6 +637,28 @@ test "-L and a C library"
     "tri" exe out "42\n" assert-str=
 end
 
+test "-L and -l with a space in them, linked by the own linker and by ld"
+    "cc" have? not "ld" have? not or if "cc or ld is not installed" skip-test end
+    "c lib" scratch-path mkdir_p drop
+    "c lib/four.c" "long four(long x) { return 4 * x; }\n" write-scratch
+    let c cn in
+        "cc" cmd_new "-shared" cmd_arg "-fPIC" cmd_arg "-Wl,-soname,libfour x.so" cmd_arg c cn cmd_arg
+        "-o" cmd_arg "c lib/libfour x.so" scratch-path cmd_arg run
+        code 0 assert=
+    end
+    "four.sl" "import stdlib.sl\nextern long four(long x)\nword main 5 four puti cr 0 end\n" write-scratch
+    let p pn in
+        scratch l2s-in p pn cmd_arg "-L" cmd_arg "c lib" cmd_arg "-l" cmd_arg "four x" cmd_arg
+        "-o four --linker own --no-cache" args run
+        code 0 assert=
+        scratch l2s-in p pn cmd_arg "-L" cmd_arg "c lib" cmd_arg "-l" cmd_arg "four x" cmd_arg
+        "-o four --linker ld --no-cache" args run
+        code 0 assert=
+    end
+    "env" cmd_new "LD_LIBRARY_PATH=" "c lib" scratch-path str_cat cmd_arg "four" scratch-path cmd_arg run
+    out "20\n" assert-str=
+end
+
 # ---------------------------------------------------------------------------
 #  --emit-ir
 # ---------------------------------------------------------------------------

@@ -591,8 +591,11 @@ sign-extended; `f32` is read as a double and written from one (L2's floats are
 doubles); a field of 8 bytes, `i64`, `u64`, `ptr` or `f64`, is a cell. `!` writes the
 value's low bytes, and nothing past the field. A field of any other width (3 bytes, 16
 bytes) has no `@` or `!`, only `NAME.FIELD.addr`. The words use `mem.sl`'s sized loads
-and stores (`stdlib.sl` imports it). A `cstruct` gets `@` and `!` only for its 8-byte
-fields.
+and stores (`stdlib.sl` imports it). A `cstruct`'s
+fields have the words of their C types: `char`, `short`, `int` and `long` are
+sign-extended, the unsigned ones and `bool` zero-extended, `float` is read as a
+double, and arrays and structs in it have the words of [Fields of other
+types](#fields-of-other-types). A bit-field has none.
 
 ```
 struct Packet

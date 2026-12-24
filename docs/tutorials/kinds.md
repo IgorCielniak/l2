@@ -575,4 +575,4 @@ end
 - [structs.md](structs.md): records whose fields have kinds, and variants.
 - [calling_c.md](calling_c.md): more on `extern`, and C's structs.
 - [errors.md](errors.md): negative results, and what to do with them.
-- [the reference](../reference/README.md): every rule of the kind check.
+- [the reference](../reference/kinds.md): every rule of the kind check.

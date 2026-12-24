@@ -31,7 +31,7 @@ echo \"$1 large=$L2_OWN_ASM_LARGE store=$L2_NASM_CACHE_DIR nasm=$(command -v nas
 X
 cat > build/l2tests/l2test <<'X'
 #!/bin/sh
-echo \"l2test $L2_BACKEND $*\" >> ran
+echo \"l2test $L2_BACKEND$(printf ' [%s]' \"$@\")\" >> ran
 [ ! -e fail ]
 X
 chmod +x build/l2tests/l2test
@@ -191,6 +191,17 @@ test "what the suites are told: the corpus's jobs in the run, --changed"
     # (the nasm backend's left out by --changed: it passed)
     "--changed" matrix ok "l2test nasm" ran? assert-false "corpus=1 changed=1\n" ran? assert-true
     "--only runtime --only test_other" matrix ok "corpus= changed=\n" ran? assert-true "corpus=1" ran? assert-false
+end
+
+test "a suite's compiler flags are one argument of l2test, its own options others"
+    "git" have? not if "needs git" skip-test end
+    repo
+    "--only check" matrix ok
+    " [--flags=--check-memory --check-overflow] " ran? assert-true
+    " [--flags=--check-overflow] " ran? assert-true
+    " [--flags=-O3 --check-overflow] " ran? assert-true
+    " [--leak-check] " ran? assert-true
+    " [--flags=-O3] [--leak-check] " ran? assert-true
 end
 
 test "l2test: a failing program, the CPU time of building and running"

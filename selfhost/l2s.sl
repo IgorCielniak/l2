@@ -9906,7 +9906,8 @@ end
 #decode-string [*] -> [*, addr:ptr | n:int]
 # The string literal's bytes, NUL after them.
 word decode-string
-    embed-lit dup if text-of ret end drop
+    # (an Embed starts with its text's place and length)
+    embed-lit dup if as Text text-of ret end drop
     pool-free @ tok @ 1 + tok-len @ 2 -
     let start p n in
         while n 0 > do

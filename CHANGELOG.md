@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: a program's own word named `q` broke every `q( ... )` after it (its q replaced quot.sl's, then `(` was an unknown word). l2s reads `q(`, the q right before its parenthesis, as quot.sl's `_q-open`, whatever q names.
 - `l2 effects [--write] FILE...`: the `#NAME [..] -> [..]` comments the file's definitions lack, made from the effects the stack check infers (a leading `with`'s names, else a b ... and x y ...), printed or (`--write`) put above the definitions; l2s `--emit-effects` (not in the usage text) prints `NAME IN OUT FILE:LINE [commented]` for each definition the check follows, building nothing. The stdlib's four definitions without one have one.
 - stdlib: debug.sl's `exec_word_ptr` is gone: it was `call` (port: `exec_word_ptr` -> `call`); compile-time code no longer knows it by name.
 - keystone is gone: `--backend keystone` (and `L2_BACKEND=keystone`), its matrix row, tools/fetch_keystone.sh, tools/build_keystone_static.sh and tools/vendor; build.sh, `make matrix` and CI no longer fetch or build it (CI no longer installs cmake, ninja, python3 or unzip). The `:asm` bodies compile-time code runs are assembled by the own assembler alone (no keystone, no nasm): an instruction it rejects is the `ct-asm-failed` error naming it, in a body naming labels or calling words too; the compile-time helper is always the one l2s writes itself.

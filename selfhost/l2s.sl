@@ -9858,6 +9858,14 @@ end noinline
 
 word tok= tok @ tok-len @ s= end
 
+#q-open? [*] -> [* | flag]
+# The token is a q of the text right before its `(` (`q(`).
+word q-open?
+    "q" tok= not if 0 ret end
+    tok @ tok-len @ + cur @ != if 0 ret end
+    cur @ src-end @ < if cur @ c@ '(' == else 0 end
+end
+
 #peek-token [*] -> [*, addr | n]
 # The token after this one (read again by the next token).
 word peek-token
@@ -14639,6 +14647,8 @@ word compile-token
     li-n @ li-floor @ > if li-name-read if ret end end
     find-local dup -1 != if dup pv-local-text 3 "__wl_0_0" lg-op push-local ret end
     drop
+    # (`q(`: the quotation, whatever else q names)
+    q-open? if "_q-open" find-name dup if dup lg-call call-entry ret end drop end
     body-form? if ret end
     # (a control word is one whatever is defined of its name, as in l2c;
     # a literal too: l2c reads literals before it looks a name up)

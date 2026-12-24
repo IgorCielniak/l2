@@ -192,9 +192,10 @@ word __q-split
 end
 compile-only
 
-#q [*] -> [*]
-# Compile time: `q( BODY )` and `q( NAMES | BODY )` (see the top of the file).
-word q
+#__q-read [*] -> [*]
+# Compile time: `q( BODY )` and `q( NAMES | BODY )` (see the top of the file),
+# after its q.
+word __q-read
     ct-parser-current                               # tmpl
     ct-parser-eof? if drop "q expects '(' after it" ct-parser-error end
     ct-parser-consume token-lexeme "(" string-equal? not if
@@ -210,7 +211,7 @@ word q
         2 pick dup list-length r@ - list-get list-append
         3 pick "@" __q-tok
     end
-    3 pick "q" __q-tok
+    3 pick "_q-open" __q-tok
     3 pick "(" __q-tok
     3 pick "with" __q-tok
     2 pick list-extend
@@ -222,5 +223,18 @@ word q
     nip nip nip
     ct-parser-inject
 end
+compile-only
+
+#q [*] -> [*]
+# Compile time: `q( BODY )`, a quotation (see the top of the file).  Written
+# `q(`, the q right before its parenthesis, it is the quotation whatever
+# else q names (a program's own word q, say): l2s reads it as `_q-open (`.
+word q __q-read end
+immediate
+compile-only
+
+#_q-open [*] -> [*]
+# Compile time: q, under a name of its own (what `q(` reads as).
+word _q-open __q-read end
 immediate
 compile-only

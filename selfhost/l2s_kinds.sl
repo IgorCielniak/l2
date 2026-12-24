@@ -700,14 +700,14 @@ end
 # names and kinds (the record has the top one first).
 word kf-operands
     dup ad-rec
-    let s:Sig e d in
+    let s:Sig e d:AsmDecl in
         s.ins@ for i in
-            d s.ins@ 1 - i - ad-in
-            let it in s i kf-cell it it OperandIn.kind@ it OperandIn.kind_len@ e kf-operand end
+            s.ins@ 1 - i - d.ins[]
+            let it:OperandIn in s i kf-cell it it.kind@ it.kind_len@ e kf-operand end
         end
         s.outs@ for i in
-            d s.outs@ 1 - i - ad-out
-            let it in s s.ins@ i + kf-cell it it OperandOut.kind@ it OperandOut.kind_len@ e kf-operand end
+            s.outs@ 1 - i - d.outs[]
+            let it:OperandOut in s s.ins@ i + kf-cell it it.kind@ it.kind_len@ e kf-operand end
         end
     end
 end

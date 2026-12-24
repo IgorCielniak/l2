@@ -282,6 +282,15 @@ end
 
 # (a match of 7 values from -3 to 6, an elif chain of 5 tests of one
 # value, a match in a loop; 5 values 10 times apart stay a chain)
+# (the string is written when -O3 names only a place in it)
+test "-O3: a string literal read at an offset only"
+    "at.sl" "import stdlib.sl\nword at \"abcdefgh\" drop + c@ end\nword main \"abcdefgh\" drop 2 + c@ puti cr argc 4 + \"xyzuvwst\" drop + c@ puti cr 0 end\n" write-scratch
+    let src srcn in
+        src srcn "at" scratch-path "-O3" compile
+        "at" scratch-path stdout-of "99\n119\n" assert-str=
+    end
+end
+
 # (a body with a label is not copied: called at wr_NAME, or at w_NAME when
 # it looks at the native stack above its own room)
 test "-O3: an :asm word with room of its own on the native stack has a register entry"

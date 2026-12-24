@@ -67181,7 +67181,8 @@ word dce-labels
 end
 
 #str-ref-next [*, addr, n | i] -> [*, j | k]
-# The next string the text names from i on, as the code does ([rel Sk]):
+# The next string the text names from i on, as the code does ([rel Sk],
+# -O3's [rel Sk + 2]):
 # j past its number; j = n when there is none.
 :asm str-ref-next {
     mov rcx, [r12]
@@ -67215,8 +67216,12 @@ end
 .end:
     cmp rcx, r8
     je .top
-    cmp byte [rsi + rcx], 93
+    movzx r9d, byte [rsi + rcx]
+    cmp r9d, 93
+    je .name
+    cmp r9d, 32
     jne .top
+.name:
     mov [r12 + 8], rcx
     mov [r12], rax
     jmp .out

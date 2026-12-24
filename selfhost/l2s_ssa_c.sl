@@ -2615,7 +2615,7 @@ word ir_asm_contained
         lo 8 in_ @ out_ @ < if in_ @ out_ @ - else 0 end * !
         hi 8 in_ @ * !
         called @ if in_ @ out_ @ != else 0 end if
-            0 ret
+            0 cstk fp__ @ ! ret
         end
         p body @ if body @ else "" drop end !
         while p @ c@ sx8 do
@@ -3296,11 +3296,11 @@ word ir_word
         cstk @ fp__ over ! 112 + cstk swap !
         word_ @ 192 + @ if
             b @ tx-begin "l2s: calls " tx-append word_ @ @ tx-cstr ", which the form does not take" tx-append tx-string ir_fail
-            ret
+            cstk fp__ @ ! ret
         end
         word_ @ 56 + @ if word_ @ @ "CT" drop c-strcmp 0 == else 0 end if emit_ct_run_main @ not else 0 end if
             b @ b @ 0 ir_const ir_push
-            ret
+            cstk fp__ @ ! ret
         end
         word_ @ 160 + @ 1 == if
             b @ 304 + ci32@ 0 < if
@@ -3314,12 +3314,12 @@ word ir_word
                 b @ 312 + -1 vec-push
                 i dup @ 1 + !
             end
-            ret
+            cstk fp__ @ ! ret
         end
         word_ @ 160 + @ 2 == if
             b @ 344 + @ not if
                 b @ "a `with` end without its start" drop str_dup ir_fail
-                ret
+                cstk fp__ @ ! ret
             end
             size b @ 336 + @ b @ 344 + dup @ 1 - dup rot swap ! 3 shl + @ !
             b @ 320 + dup @ size @ - !
@@ -3330,13 +3330,13 @@ word ir_word
                 end
             end
             b @ 304 + b @ 344 + @ if b @ 304 + ci32@ size @ - else -1 end ci32!
-            ret
+            cstk fp__ @ ! ret
         end
         word_ @ 160 + @ 3 == if
             level word_ @ 168 + @ !
             level @ 0 < if 1 else level @ b @ 344 + @ sx32 >= end if
                 b @ "a local of a `with` block not open here" drop str_dup ir_fail
-                ret
+                cstk fp__ @ ! ret
             end
             f b @ 344 + @ sx32 1 - level @ - !
             start 0 !
@@ -3347,7 +3347,7 @@ word ir_word
             end
             word_ @ 176 + @ b @ 336 + @ f @ 3 shl + @ >= if
                 b @ "a local beyond its frame" drop str_dup ir_fail
-                ret
+                cstk fp__ @ ! ret
             end
             k start @ word_ @ 176 + @ + !
             b @ 600 + @ if 1 else k @ 256 < if b @ 616 + k @ 6 sar 3 shl + @ k @ 63 band shr 1 band 0 != else 0 end end if
@@ -3355,10 +3355,10 @@ word ir_word
                     b @ 648 + k @ 1 + !
                 end
                 b @ b @ 38 -1 -1 k @ ir_insn ir_push
-                ret
+                cstk fp__ @ ! ret
             end
             b @ -2 k @ - ir_push
-            ret
+            cstk fp__ @ ! ret
         end
         word_ @ 120 + @ if word_ @ 120 + @ g_builtin_syscall_def @ == else 0 end if word_ @ 112 + @ not else 0 end if
             nr b @ ir_pop_value !
@@ -3367,7 +3367,7 @@ word ir_word
             argc 0 !
             b @ nr @ number ir_is_const not if 1 else b @ count @ argc ir_is_const not end if 1 else argc @ 0 < end if 1 else argc @ 6 > end if
                 b @ "a syscall whose number or count is not known" drop str_dup ir_fail
-                ret
+                cstk fp__ @ ! ret
             end
             i_3 argc @ sx32 1 - !
             while i_3 @ 0 >= do
@@ -4842,7 +4842,7 @@ word ir_inline_params
     with b blk in_ i oi t i_2 v x_ x__2 x__3 x x__4 x__5 i_3 x__6 i_4 x__7 i_5 x__8 fp__ in
         cstk @ fp__ over ! 24 + cstk swap !
         in_ @ 16 + @ not if
-            ret
+            cstk fp__ @ ! ret
         end
         fp__ @ vec-init
         i 0 !
@@ -5994,7 +5994,7 @@ word ir_dominators
             d @ 64 + b @ 16 + @ !
             d @ 56 + 0 !
             d @ 72 + 0 !
-            ret
+            cstk fp__ @ ! ret
         end
         b @ d @ ir_dominators_make
         sh_2 1 72 ir_calloc !
@@ -6364,7 +6364,7 @@ word ir_gvn_keep_loads
     with b repl store old epoch table len cap so sb ssz n j ej lo lsz sv p q pv qv fp__ in
         cstk @ fp__ over ! 160 + cstk swap !
         store @ 32 + ci32@ 0 >= if 1 else len @ @ 8192 u> end if 1 else "ir_gvn_keep_loads" drop ir_pass_off 0 != end if
-            ret
+            cstk fp__ @ ! ret
         end
         so 0 !
         sb b @ repl @ store @ 8 + ci32@ so ir_addr_base !
@@ -7738,7 +7738,7 @@ word ir_hoist_common
     with b nv def x entry k seen work round oi bi t i i_2 v val kd dk o kk comm f changed g e first top m x_2 y tb keep i_3 m_2 fv ok o_2 x_3 m_3 n cap m_4 mb t_2 i_4 ck k_2 x_4 t_3 i_5 ck_2 k_3 from i_6 pos m_5 v_2 fp__ in
         cstk @ fp__ over ! 264 + cstk swap !
         b @ 64 + @ 3 u< if
-            ret
+            cstk fp__ @ ! ret
         end
         b @ fp__ @ ir_dominators
         nv b @ 16 + @ !
@@ -9006,7 +9006,7 @@ word ir_prune_unreachable
     with b reached blk n i k oi fp__ in
         cstk @ fp__ over ! 40 + cstk swap !
         b @ 64 + @ not if
-            ret
+            cstk fp__ @ ! ret
         end
         reached b @ 40 + @ 1 + 8 ir_calloc !
         fp__ @ vec-init
@@ -9155,7 +9155,7 @@ word ir_split_branch
                 x @ 40 + dup @ 1 - !
             end
             x @ 56 + ci32@ 2 != if 1 else x @ 60 + ci32@ 0 < end if 1 else x @ 40 + @ not end if 1 else x @ 32 + @ x @ 40 + @ 1 - 3 shl + @ x @ 60 + ci32@ != end if 1 else uses @ x @ 60 + ci32@ 3 shl + @ 1 != end if 1 else x @ 64 + ci32@ x @ 96 + ci32@ == end if
-                ret
+                cstk fp__ @ ! ret
             end
             c x @ 60 + ci32@ !
             cv b @ 8 + @ c @ 120 * + !
@@ -9562,7 +9562,7 @@ word ir_close_loops
     with b zero changed oi hi h back_then back_else c k cv xv pc ic back out_ ok only ways oj qi q e edge a ka nv lin step have fill load i p i_2 v val m sw side o w lv fvv w_2 kn na i_3 p_2 w_3 kn_2 side_2 na_2 needed need_sum oj_2 qi_2 q_2 i_4 v_2 t_ t__2 t__3 x t__4 t__5 i_5 t__6 i_6 t__7 i_7 t__8 i_8 t__9 v_3 i_9 p_3 i_10 n n1 sum kn_3 e_2 u w_4 full i_11 v_4 k0 inv r j t part m_2 x_2 down y si w_5 side_3 x_3 f sv w_6 start val_2 f_2 sv_2 kept i_12 x_4 i_13 i_14 i_15 fp__ in
         cstk @ fp__ over ! 960 + cstk swap !
         b @ 64 + @ 2 u< if
-            ret
+            cstk fp__ @ ! ret
         end
         zero b @ 0 ir_const !
         b @ fp__ @ ir_dominators
@@ -10432,7 +10432,7 @@ word ir_put_read
                 !
                 sw @ 0 == if
                     pos @ v @ 16 + @ + cell @ == if
-                        1 ret
+                        1 cstk fp__ @ ! ret
                     end
                     sw -1 !
                 end
@@ -10448,17 +10448,17 @@ word ir_put_read
                 end
                 sw @ 3 == if
                     v @ 96 + ci32@ not if
-                        1 ret
+                        1 cstk fp__ @ ! ret
                     end
                     pos dup @ v @ 16 + @ sx32 + !
                     cell @ pos @ >= if cell @ pos @ v @ 96 + ci32@ + 1 - < else 0 end if
-                        1 ret
+                        1 cstk fp__ @ ! ret
                     end
                     pos dup @ v @ 100 + ci32@ + !
                     sw -1 !
                 end
                 sw @ 4 == if
-                    1 ret
+                    1 cstk fp__ @ ! ret
                     sw -1 !
                 end
                 sw @ 5 == if
@@ -10527,7 +10527,7 @@ word ir_drop_dead_puts
             oi dup @ 1 + !
         end
         nputs @ not if 1 else nputs @ b @ 64 + @ * 4000000 u> end if
-            ret
+            cstk fp__ @ ! ret
         end
         seen b @ 40 + @ 1 + 8 ir_calloc !
         seen_pos b @ 40 + @ 1 + 8 ir_calloc !
@@ -10665,7 +10665,7 @@ word ir_sink_adjs
     with b nb delta pend at_end done oi bi d at t i id v x s0 s1 want x_2 i_2 oi_2 bi_2 t_2 s0_2 s1_2 e s queued q q_2 bi_3 e_2 ni t_3 n edge fp__ in
         cstk @ fp__ over ! 144 + cstk swap !
         b @ 64 + @ not if
-            ret
+            cstk fp__ @ ! ret
         end
         b @ fp__ @ ir_dominators
         nb b @ 40 + @ !
@@ -10989,7 +10989,7 @@ word ir_pre_loads
     with b nv uses user x oi t i u uv def norepl x_2 oi_2 bi t_2 i_2 i_3 oi_3 ji head e at x_3 ok k o missing nmissing e_2 q v kv side o_2 np made mv e_3 q_2 v_2 w qb edge j fp__ in
         cstk @ fp__ over ! 256 + cstk swap !
         b @ 40 + @ 400 u> if
-            ret
+            cstk fp__ @ ! ret
         end
         b @ fp__ @ ir_dominators
         nv b @ 16 + @ !
@@ -11193,7 +11193,7 @@ word ir_licm
     with b round nb nv def x entry k oi bi t i i_2 in_loop hoisted moved_now work changed ri h nw back e q q_2 e_2 r pre ways ok e_3 q_3 oi_2 bi_2 t_2 i_3 k_2 oi_3 bi_3 t_3 i_4 v val sw inv nops x_2 s2 o at ni pb n edge hp m v_2 t_4 i_5 fp__ in
         cstk @ fp__ over ! 168 + cstk swap !
         b @ 40 + @ 400 u> if
-            ret
+            cstk fp__ @ ! ret
         end
         round 0 !
         while round @ 3 < do
@@ -12177,12 +12177,12 @@ word ir_asm_text_clobbers
             colon @ if q @ 91 colon @ q @ - c-memchr if colon 0 ! end end
             colon @ if
                 called @ not if 1 else q @ c@ sx8 46 != end if 1 else q @ 1 + colon @ == end if
-                    1023 ret
+                    1023 cstk fp__ @ ! ret
                 end
                 t q @ 1 + !
                 while t @ colon @ u< do
                     t @ c@ sx8 255 band c-isalnum not if t @ c@ sx8 95 != else 0 end if
-                        1023 ret
+                        1023 cstk fp__ @ ! ret
                     end
                     t dup @ 1 + !
                 end
@@ -12360,7 +12360,7 @@ word ir_asm_regs_read
     with body in_ out_ i i_2 off state p ok eol n k i_3 a ci t imm rn end_ at ce i_4 at_2 ce_2 m i_5 i_6 ce_3 w i_7 out_r fp__ in
         cstk @ fp__ over ! 1088 + cstk swap !
         body @ not if 1 else in_ @ 0 < end if 1 else out_ @ 0 < end if 1 else in_ @ 16 > end if 1 else out_ @ 16 > end if
-            0 ret
+            0 cstk fp__ @ ! ret
         end
         fp__ @ 0 136 c-memset drop
         fp__ @ 116 + -1 ci32!
@@ -13932,7 +13932,7 @@ word ir_flags_hold
         while back @ 4 sk @ + u<= if back @ text @ 8 + @ u<= else 0 end do
             at text @ @ text @ 8 + @ back @ - 3 shl + @ !
             at @ "    " drop 4 c-strncmp 0 != if
-                0 ret
+                0 cstk fp__ @ ! ret
             end
             at dup @ 4 + !
             # (--annotate-asm's notes: no code)
@@ -14572,7 +14572,7 @@ word ir_emit_insn
         cstk @ fp__ over ! 352 + cstk swap !
         val L @ @ 8 + @ v @ 120 * + !
         fused @ if
-            ret
+            cstk fp__ @ ! ret
         end
         L @ 432 + @ if L @ 432 + @ v @ 3 shl + @ 0 != else 0 end if
             x L @ 432 + @ v @ 3 shl + @ 1 - !
@@ -14580,11 +14580,11 @@ word ir_emit_insn
             val @ ci32@ 4 == if val @ 8 + ci32@ x @ == else 0 end if
                 L @ 8 + @ tx-begin "    neg rax" tx-append tx-string c-emit_line
             end
-            ret
+            cstk fp__ @ ! ret
         end
         result val @ ci32@ ir_has_result !
         result @ if L @ v @ ir_has_loc not else 0 end if val @ ci32@ 14 != else 0 end if val @ ci32@ 15 != else 0 end if val @ ci32@ 17 != else 0 end if val @ ci32@ 18 != else 0 end if val @ ci32@ 34 != else 0 end if val @ ci32@ 37 != else 0 end if
-            ret
+            cstk fp__ @ ! ret
         end
         g_ir_fcls @ if L @ v @ ir_emit_fp if cstk fp__ @ ! ret end end
         sw val @ ci32@ !
@@ -14616,7 +14616,7 @@ word ir_emit_insn
             d L @ v @ ir_dest !
             L @ 8 + @ tx-begin "    mov " tx-append d @ tx-cstr ", [" tx-append val @ ci32@ 27 == if "r12" drop else "r13" drop end tx-cstr " + " tx-append 8 val @ 16 + @ * tx-int "]" tx-append tx-string c-emit_line
             L @ v @ d @ ir_store_dest
-            ret
+            cstk fp__ @ ! ret
             sw -1 !
         end
         sw @ 1 == if
@@ -14628,7 +14628,7 @@ word ir_emit_insn
                 x_2 L @ val @ 8 + ci32@ "r11" drop ir_get !
                 L @ 8 + @ tx-begin "    mov [" tx-append reg @ tx-cstr " + " tx-append 8 val @ 16 + @ * tx-int "], " tx-append x_2 @ tx-cstr tx-string c-emit_line
             end
-            ret
+            cstk fp__ @ ! ret
             sw -1 !
         end
         sw @ 2 == if
@@ -14649,7 +14649,7 @@ word ir_emit_insn
                 end
                 L @ ir_emit_frame_end
                 L @ 8 + @ tx-begin "    jmp rax" tx-append tx-string c-emit_line
-                ret
+                cstk fp__ @ ! ret
             end
             val @ 40 + @ if
                 L @ 8 + @ tx-begin "    sub r13, " tx-append 8 val @ 40 + @ * tx-int tx-string c-emit_line
@@ -14693,12 +14693,12 @@ word ir_emit_insn
             wrap @ if L @ 144 + @ 1 band 0 != else 0 end if
                 L @ 8 + @ tx-begin "    pop rbx" tx-append tx-string c-emit_line
             end
-            ret
+            cstk fp__ @ ! ret
             sw -1 !
         end
         sw @ 3 == if
             L @ 8 + @ tx-begin "    add r13, " tx-append 8 val @ 16 + @ * tx-int tx-string c-emit_line
-            ret
+            cstk fp__ @ ! ret
             sw -1 !
         end
         sw @ 4 == if
@@ -14707,7 +14707,7 @@ word ir_emit_insn
             else
                 L @ 8 + @ tx-begin "    sub r12, " tx-append -8 val @ 16 + @ * tx-int tx-string c-emit_line
             end
-            ret
+            cstk fp__ @ ! ret
             sw -1 !
         end
         sw @ 5 == if
@@ -16466,7 +16466,7 @@ word ir_find_late_saves
         b L @ @ !
         nb b @ 40 + @ !
         nb @ 400 u> if
-            ret
+            cstk fp__ @ ! ret
         end
         b @ fp__ @ ir_dominators
         def L @ 24 + @ 1 + 8 ir_calloc !
@@ -17029,7 +17029,7 @@ word ir_verify
     with b name stage pos bad bad_value bad_block oi bi t i x xv oi_2 bi_2 t_2 i_2 v at x_ d_ db_ x__2 d__2 db__2 x__3 d__3 db__3 x_2 x__4 d__4 db__4 end_ x__5 d__5 db__5 e edge i_3 x__6 d__6 db__6 i_4 x__7 d__7 db__7 fp__ in
         cstk @ fp__ over ! 96 + cstk swap !
         "L2_IR_VERIFY" drop c-getenv not if 1 else b @ 64 + @ not end if
-            ret
+            cstk fp__ @ ! ret
         end
         b @ fp__ @ ir_dominators
         pos b @ 16 + @ 1 + 8 ir_calloc !
@@ -19417,13 +19417,13 @@ word ir_emit_word
     with ctx def out_ kept fp__ in
         cstk @ fp__ over ! 712 + cstk swap !
         def @ @ ir_skipped if
-            0 ret
+            0 cstk fp__ @ ! ret
         end
         kept def @ @ ir_kept_take !
         kept @ if
             kept @ def @ @ out_ @ 0 ir_lower_word
             def @ @ ir_kept_drop
-            1 ret
+            1 cstk fp__ @ ! ret
         end
         ctx @ def @ fp__ @ fp__ @ 688 + ir_build_word not if
             g_ir_report @ if
@@ -19628,7 +19628,7 @@ word ir_plan_register_words
         g_ir_kept strmap_free_keys
         g_ir_kept strmap_init
         "L2_IR_NO_REGISTER_CALLS" drop c-getenv g_ir_noreg @ or if
-            ret
+            cstk fp__ @ ! ret
         end
         fp__ @ vec-init
         i_5 0 !
@@ -20358,11 +20358,11 @@ word x86_braces
                 text @ n dup @ 1 - dup rot swap ! + 0 c!
             end
             n @ not if 1 else text @ n @ 1 - + c@ sx8 125 != end if
-                1 ret
+                1 cstk fp__ @ ! ret
             end
             open text @ 123 c-strrchr !
             open @ not if
-                0 ret
+                0 cstk fp__ @ ! ret
             end
             bl 0 !
             p open @ 1 + !
@@ -20784,7 +20784,7 @@ word x86_parse
                 n dup @ 1 + !
             end
             n @ not if 1 else n @ cap @ u>= end if
-                0 ret
+                0 cstk fp__ @ ! ret
             end
             n @ 24 u>= if
                 0 cstk fp__ @ ! ret
@@ -20854,7 +20854,7 @@ word x86_matches
     with t ins sw i asize sw_2 ar i_2 i_3 opsizemissing i_4 type deco ideco is_broadcast brcast_num template_opsize insn_opsize deco_brsize oprs i_5 j i_6 fp__ in
         cstk @ fp__ over ! 64 + cstk swap !
         t @ 24 + @ ins @ 24 + @ != if
-            0 ret
+            0 cstk fp__ @ ! ret
         end
         sw ins @ 520 + @ !
         sw sw @
@@ -20866,31 +20866,31 @@ word x86_matches
         !
         sw @ 0 == if
             t @ 112 + @ 4194304 band not if
-                10 ret
+                10 cstk fp__ @ ! ret
             end
             sw -1 !
         end
         sw @ 1 == if
             t @ 112 + @ 2097152 band not if
-                10 ret
+                10 cstk fp__ @ ! ret
             end
             sw -1 !
         end
         sw @ 2 == if
             t @ 112 + @ 6291456 band if
-                10 ret
+                10 cstk fp__ @ ! ret
             end
             sw -1 !
         end
         sw @ 3 == if
             t @ 112 + @ 2097152 band if t @ 112 + @ 8388608 band 0 != else 0 end if
-                10 ret
+                10 cstk fp__ @ ! ret
             end
         end
         i 0 !
         while i @ t @ 24 + @ < do
             ins @ 32 + i @ 88 * + @ t @ 32 + i @ 3 shl + @ bnot band 48 band if
-                0 ret
+                0 cstk fp__ @ ! ret
             end
             i dup @ 1 + !
         end
@@ -22048,7 +22048,7 @@ word x86_size
                 sw -1 !
             end
             sw @ 26 == if
-                -1 ret
+                -1 cstk fp__ @ ! ret
                 sw -1 !
             end
             sw @ 27 == if
@@ -22060,7 +22060,7 @@ word x86_size
             end
             sw @ 29 == if
                 ins @ 512 + @ 10 == if 1 else ins @ 512 + @ 11 == end if
-                    -1 ret
+                    -1 cstk fp__ @ ! ret
                 end
                 sw -1 !
             end
@@ -22121,7 +22121,7 @@ word x86_size
                 sw -1 !
             end
             sw @ 43 == if
-                -1 ret
+                -1 cstk fp__ @ ! ret
                 sw -1 !
             end
             sw @ 44 == if

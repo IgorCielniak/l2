@@ -253,10 +253,13 @@ end
 
 #checked* [*, a | b] -> [*, c | overflow]
 # a * b (wrapped) and 1 when the signed product overflowed, else 0.
-:asm checked* [*, a:rcx | b:rax] -> [*, r:rcx | overflow:rax] {
-    imul rcx, rax
+:asm checked* {
+    mov rcx, [r12 + 8]
+    imul rcx, [r12]
     seto al
     movzx eax, al
+    mov [r12 + 8], rcx
+    mov [r12], rax
 }
 ;
 
@@ -280,10 +283,13 @@ end
 
 #uchecked* [*, a | b] -> [*, c | overflow]
 # Unsigned a * b (wrapped) and 1 when the product needs more than 64 bits.
-:asm uchecked* [*, a:rcx | b:rax] -> [*, r:rax | overflow:rcx] {
-    mul rcx
+:asm uchecked* {
+    mov rax, [r12]
+    mul qword [r12 + 8]
     seto cl
     movzx ecx, cl
+    mov [r12 + 8], rax
+    mov [r12], rcx
 }
 ;
 

@@ -859,11 +859,11 @@ word raise getpid swap kill end
 #__sig_action [*, sig | handler] -> [* | res]
 # rt_sigaction with the handler (or SIG_DFL 0 / SIG_IGN 1), SA_RESTART,
 # and nothing blocked.
-word __sig_action 0 __sig_action_flags end
+word __sig_action 0 _sig_action_flags end
 
-#__sig_action_flags [*, sig, handler | flags] -> [* | res]
+#_sig_action_flags [*, sig, handler | flags] -> [* | res]
 # __sig_action with more flags (SA_ONSTACK).
-word __sig_action_flags
+word _sig_action_flags
     __proc_scratch 24 +
     let sig handler more act in
         act handler !
@@ -885,7 +885,7 @@ must-use
 # signal_handle, the handler run on the thread's alternate signal stack
 # (signal_stack) when it has one: so it runs also when the signal is the
 # native stack's overflow.
-word signal_handle_onstack 134217728 __sig_action_flags end
+word signal_handle_onstack 134217728 _sig_action_flags end
 
 #signal_stack [*] -> [* | res]
 # Gives the calling thread an alternate signal stack of 64 KiB unless it

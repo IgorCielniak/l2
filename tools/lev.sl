@@ -6382,6 +6382,18 @@ word crash-save
     end
 end
 
+#fault-name [* | sig] -> [*, addr | len]
+# What the signal is: its name, or the stack whose overflow it is.
+word fault-name
+    fault_stack
+    let s f fn in
+        s 11 == fn 0 != and not if s signal_name ret end
+        f fn "data stack" streq if "data stack overflow" ret end
+        f fn "return stack" streq if "return stack overflow" ret end
+        "native stack overflow"
+    end
+end
+
 #crash-end [* | sig] -> [*]
 # lev ends: the terminal given back, each buffer's changes written, and
 # where they are said.  Nothing here takes memory from the heap, which the
@@ -6399,7 +6411,7 @@ word crash-end
         capture-abandon
         tui_active? if 1 POLLOUT 0 wait_fd 0 == else 0 end 2 POLLOUT 0 wait_fd 0 == or g_crash_mute!
         g_crash_mute @ not if tui_restore end
-        "lev: crashed (" crash-say sig signal_name crash-say ")" crash-say
+        "lev: crashed (" crash-say sig fault-name crash-say ")" crash-say
         0
         with any in
             g_bufs @ if
@@ -6427,7 +6439,7 @@ word rec-crash
         -1 g_script_depth+!
         g_script_depth @ 0 == if 0 script-timer end
         dup SIGINT == if drop "stopped (Ctrl-C)" throw_msg end
-        "it faulted: " rot signal_name str_cat throw_msg
+        "it faulted: " rot fault-name str_cat throw_msg
     end
     # (Ctrl-C while a command runs: it ended, lev goes on)
     dup SIGINT == if drop 0 ret end
@@ -21431,10 +21443,10 @@ word run-headless
         r c tui_screen_new g_scr!
         1 g_headless!
         # (a script's fault an error, as on a terminal)
-        signal_stack ignore
+        stack_guard ignore
         # (SIGSEGV SIGBUS SIGFPE SIGILL)
-        11 lev-fault.cb signal_handle_onstack drop 7 lev-fault.cb signal_handle_onstack drop
-        8 lev-fault.cb signal_handle_onstack drop 4 lev-fault.cb signal_handle_onstack drop
+        11 lev-fault.cb signal_handle_fault ignore 7 lev-fault.cb signal_handle_fault ignore
+        8 lev-fault.cb signal_handle_fault ignore 4 lev-fault.cb signal_handle_fault ignore
         # (without a terminal, only -u's script)
         g_init @ if load-init end
         load-session

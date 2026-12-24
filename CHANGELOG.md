@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2s --live`: a development build whose words can be given new definitions while it runs, by its own user only (a socket of mode 0600 in `XDG_RUNTIME_DIR`; the kernel says who connected). `l2 live PID FILE` sends a file, `:attach PID` in the REPL what is typed, `:patch` in lev the definition at the cursor, with the errors in place. Another stack effect or struct layout is refused. A build without `--live` is byte for byte what it was. New stdlib/live.sl and live_client.sl.
 - `-W unused` no longer names the words an enum, a variant or another macro makes and names (a name given to the macro is still told), nor those with test.sl's `test` after their end; a word tagged `used` (`ct-def-tag`) is left out too.
 - examples/serve: a file server written in the language as it is now (directory pages, content types, ranges, `If-Modified-Since`, an access log, `/_status`; only 127.0.0.1 unless `-b` says otherwise; `openat2` keeps every path in the directory). `l2s -O3 examples/serve/serve.sl -o serve`.
 - `--debug`: a macro's code has the lines of the macro's body and is a function inlined at the macro's call (DWARF), so gdb, `l2 db` and lev's debugger show the macro as a frame, `step` goes into it and `next` over it, and `break` takes a macro's name or a line of it. `step` stopped only at the call's line before; `next` still goes over the macro.

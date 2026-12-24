@@ -128,7 +128,7 @@ test "build_l2_lib.sh --update: the libraries built only when older than what th
     "u.sh" "set -e
 mkdir -p u/tools u/selfhost u/stdlib && cd u
 cp \"$1\" tools/build_l2_lib.sh
-echo 'echo built >> log; mkdir -p build; echo a > build/libl2s.a; echo so > build/libl2s.so' > tools/build_libl2s.sh
+echo 'echo built >> log; mkdir -p build; echo a > build/libl2s.a; echo live > build/libl2s-live.a; echo so > build/libl2s.so' > tools/build_libl2s.sh
 echo x > selfhost/l2s; chmod +x selfhost/l2s; echo x > selfhost/l2s.sl; echo x > stdlib/core.sl
 find tools selfhost stdlib -type f -exec touch -d @1000 {} +
 u() { bash tools/build_l2_lib.sh --update > out; echo \"$1 $(wc -l < log)\"; }

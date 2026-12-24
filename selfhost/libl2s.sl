@@ -799,10 +799,12 @@ end
 
 # ---- The session -----------------------------------------------------------
 
+global heap-hint        # where the next region is mapped (0: anywhere)
+
 #lib-heap-init [*] -> [*]
 # l2s's region mapped (private: no helper shares it).
 word lib-heap-init
-    0x20000000 0x39f800000 0 0x4022 -1 0 syscall.mmap
+    heap-hint @ dup 0 == if drop 0x20000000 end 0x39f800000 0 0x4022 -1 0 syscall.mmap
     dup 0 < if
         "[error] eval: cannot map memory" l2s-die
     end
@@ -926,6 +928,13 @@ word add-own-dirs lib-dirs end
 # (l2_source_embed) read for its definitions.
 word lib-init
     lib-ready @ if ret end
+    lib-begin
+    lib-prelude
+end
+
+#lib-begin [*] -> [*]
+# The session's state, no text read yet.
+word lib-begin
     lib-ready 1 !
     lib-heap-init
     lg-log-init
@@ -951,7 +960,6 @@ word lib-init
     st-grow
     asm-init
     ndefs @ base-ndefs swap !
-    lib-prelude
 end
 
 #word-table [*] -> [* | table]
@@ -1368,12 +1376,17 @@ end
 #ev-assemble [*] -> [* | run]
 # The eval's text assembled into the code region, its labels kept.
 word ev-assemble
+    obuf @ m-on @ + on @ m-on @ - ev-depth-base
+    ev-place
+end
+
+#ev-place [*] -> [* | run]
+word ev-place
     obuf @ m-on @ + on @ m-on @ -
     code-next @ code-end code-next @ -
     oa-resolver @
     with ta tn org room ores in
         oa-resolver &lib-resolve !
-        ta @ tn @ ev-depth-base
         # (L2S_EVAL_ASM set: the assembly written to stderr)
         ev-asm-out @ if 2 ta @ tn @ write-all end
         ta @ tn @ org @ org @ room @ oa-flat

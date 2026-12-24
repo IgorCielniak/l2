@@ -1,0 +1,471 @@
+# --live: a running program given new definitions of its words.  The program
+# is built with the compiler under test, runs beside the test and prints
+# what its words give; texts go to its socket as stdlib/live.sl reads them,
+# through `l2 live`, the REPL's :attach and lev's :patch.
+#
+#   tools/l2tests/run.sh tools/l2tests/test_live.sl
+
+import ./tools_support.sl
+import net.sl
+import poll.sl
+import time.sl
+import linux.sl
+
+global g_pid            # the program running, and what its stdout is read from
+global g_out
+global g_reply          # what the last text was answered
+global g_reply_n
+global __l2_tool
+global __lev_tool
+
+# The program: a line `tick VALUE` 50 times a second, 5 minutes at most.
+word app
+    "import stdlib.sl
+import time.sl
+
+struct P
+    field x 8
+    field y 8
+end
+
+global counter
+
+#gate [*] -> [* | open?]
+word gate 0 end
+
+#step [* | n] -> [* | m]
+word step 1 + end
+
+word __hidden 30 end
+
+#spin [*] -> [* | which]
+# Runs until gate says 1.
+word spin
+    begin gate if break end 2 sleep_ms again
+    111
+end
+
+#px [* | p] -> [* | x]
+word px P.x@ end
+
+word main
+    argc 1 > if
+        spin puti cr spin puti cr 7 ret
+    end
+    15000 for i in
+        counter 1 +!
+        \"tick \" write_buf 100 step puti cr
+        20 sleep_ms
+    end
+    0
+end
+"
+end
+
+#runtime-dir [*] -> [*, dir | dir_len]
+# The programs' XDG_RUNTIME_DIR, rt in the scratch directory they run in: by
+# a path short enough for a socket's.
+word runtime-dir
+    "rt" scratch-path is_dir? not if "rt" scratch-path 448 mkdir_mode 0 assert= end
+    "/proc/self/cwd/rt"
+end
+
+#build-app [*, flags | flags_len] -> [*]
+# The program, built as `app` in the scratch directory.
+word build-app
+    "app.sl" app write-scratch 2drop
+    "app.sl --live --no-cache -o app " 2swap str_cat comp ok
+end
+
+#socket [*] -> [*, path | path_len]
+word socket "rt/l2-live-" g_pid @ int>s str_cat scratch-path end
+
+#start [*, args | args_len] -> [*]
+# app started with the arguments; its socket is there when main runs.
+word start
+    let a an in
+        open_pipe
+        let r w in
+            "app" prog a an args "XDG_RUNTIME_DIR" runtime-dir cmd_env cmd_tied -1 w 2 _cmd_fork3
+            dup 0 assert> g_pid! w close ignore r g_out!
+        end
+    end
+    # (the socket is made before main)
+    monotonic_ns 10000000000 +
+    let dl in
+        while socket exists? not do
+            monotonic_ns dl > if "the program made no socket" fail-test end
+            2 sleep_ms
+        end
+    end
+end
+
+#stop [*] -> [*]
+word stop
+    g_pid @ SIGKILL kill ignore g_pid @ wait_code ignore g_out @ close ignore
+end
+
+#next-line [*] -> [*, addr | len]
+# The program's next line (10 seconds at most).
+word next-line
+    64 strbuf_new 8 alloc
+    let sb b in
+        begin
+            g_out @ POLLIN 10000 wait_fd 0 <= if break end
+            g_out @ b 1 read 1 != if break end
+            b c@ 10 == if break end
+            sb b c@ strbuf_append_char drop
+        again
+        b 8 free
+        sb strbuf_detach
+    end
+end
+
+#wait-line [*, text | len] -> [*]
+# The program's lines read until one is the text (10 seconds at most).
+word wait-line
+    monotonic_ns 10000000000 +
+    let a n dl in
+        begin
+            next-line
+            2dup a n streq if str_free break end
+            dup 0 == monotonic_ns dl > or if
+                "the program does not say \"" a n str_cat "\", its last line is \"" str_cat 2swap str_cat "\"" str_cat fail-test
+            end
+            str_free
+        again
+    end
+end
+
+#request [*, bytes | len] -> [*]
+# The bytes sent to the program's socket; its answer is g_reply.
+word request
+    "/proc/" g_pid @ int>s str_cat "/cwd/rt/l2-live-" str_cat g_pid @ int>s str_cat
+    112 alloc
+    let b bn p pn sa in
+        sa AF_UNIX u16!
+        sa 2 + p pn memcpy 2drop
+        AF_UNIX SOCK_STREAM O_CLOEXEC bor 0 syscall.socket
+        let fd in
+            fd sa pn 3 + syscall.connect 0 assert=
+            fd b bn 0x4000 0 0 syscall.sendto ignore
+            fd 1 syscall.shutdown drop
+            fd fd_read_all ignore g_reply_n! g_reply!
+            fd close ignore
+        end
+        sa 112 free
+    end
+end
+
+#reply [*] -> [*, addr | len]
+word reply g_reply @ g_reply_n @ end
+
+#send [*, line, text | len] -> [*]
+# The text sent as lines of app.sl from that one on.
+word send
+    let line t tn in
+        "app.sl" scratch-path
+        let p pn in
+            "L2LIVE 1 " pn int>s str_cat " " str_cat line int>s str_cat " " str_cat tn int>s str_cat "\n" str_cat
+            p pn str_cat t tn str_cat request
+        end
+    end
+end
+
+#sent [*, line, text | len] -> [*]
+# send, which the program must take.
+word sent send reply "ok\n" starts_with? not if "not taken:\n" reply str_cat fail-test end end
+
+#refused [*, line, text, len, why | why_len] -> [*]
+# send, which the program must refuse, saying why; it runs on as it was.
+word refused
+    let w wn in
+        send
+        reply "error\n" assert-starts-with
+        reply w wn assert-contains
+    end
+    "tick 101" wait-line
+end
+
+# ---------------------------------------------------------------------------
+
+test "a word replaced in the running program"
+    "" build-app "" start
+    "tick 101" wait-line
+    13 "word step 5 + end\n" sent
+    reply "ok\nlive: replaced 'step'\n" assert-str=
+    "tick 105" wait-line
+    # the file's private words, a constant, a word new to the program, one
+    # that calls it
+    13 "word step __hidden + end\n" sent
+    "tick 130" wait-line
+    13 "const BIG 1000\nword more BIG * end\nword step more end\n" sent
+    reply "live: new word 'more'\n" assert-contains
+    "tick 100000" wait-line
+    13 "word more 7 * end\n" sent
+    reply "ok\nlive: replaced 'more'\n" assert-str=
+    "tick 700" wait-line
+    # a global keeps its value and is where it was
+    13 "word step drop counter @ 0 > if 1 else 0 end end\n" sent
+    "tick 1" wait-line
+    # an import the program does not have
+    1 "import str.sl\nword step int>str \"9\" str_cat parse_int drop end\n" sent
+    "tick 1009" wait-line
+    # the whole file, as it is: the words that differ
+    1 app sent
+    reply "live: replaced 'step'\n" assert-contains
+    reply "'spin'" assert-not-contains
+    "tick 101" wait-line
+    stop
+end
+
+test "a word that runs while it is replaced ends in its old code"
+    "" build-app "wait" start
+    # (spin loops, asking gate)
+    22 "word spin gate drop 222 end\n" sent
+    reply "ok\nlive: replaced 'spin'\n" assert-str=
+    11 "word gate 1 end\n" sent
+    next-line "111" assert-str=
+    next-line "222" assert-str=
+    # (main's status; the socket's file goes with the program)
+    g_pid @ wait_code 7 assert=
+    socket exists? assert-false
+    g_out @ close ignore
+end
+
+test "what is refused, all of a text or nothing"
+    "" build-app "" start
+    # another stack effect
+    13 "word step drop end\n" "live: 'step' was [* | a] -> [* | a], not [* | a] -> [*]\n  --> " refused
+    reply "app.sl:13:1\n" assert-contains
+    13 "word step dup 1 + end\n" "live: 'step' was [* | a] -> [* | a], not [* | a] -> [*, a | b]" refused
+    # a struct laid out otherwise, a word using it with it; as it was: taken
+    4 "struct P\n    field x 8\n    field z 8\n    field y 8\nend\nword step 9 + end\n"
+    "live: the layout of struct 'P' is not the running program's: build it again\n  --> " refused
+    4 "struct P\n    field y 8\n    field x 8\nend\n" "the layout of struct 'P'" refused
+    4 "struct P\n    field x 8\n    field y 8\nend\n" sent
+    # errors, at their places
+    13 "word step\n    nosuch +\nend\n" "unknown word 'nosuch'\n  --> " refused
+    reply "app.sl:14:5\n" assert-contains
+    reply " 14 |     nosuch +\n" assert-contains
+    # one good word with a bad one
+    13 "word step 6 + end\nword gate drop end\n" "live: 'gate' was " refused
+    # not a definition; a word that is the library's
+    13 "5 puti\n" "only definitions" refused
+    13 "word puts 2drop end\n" "live: 'puts' is not a word of the program's own files" refused
+    # compile-time code that faults: the program runs on, and takes the next
+    13 "word boom 0 @ drop end\nimmediate\nword step boom 1 + end\n" "bad memory access" refused
+    13 "word step 2 + end\n" sent
+    "tick 102" wait-line
+    stop
+end
+
+test "requests that are none"
+    "" build-app "" start
+    "GET / HTTP/1.1\r\n\r\n" request
+    reply "error\nlive: another version of the protocol\n" assert-str=
+    "L2LIVE 2 1 1 1\nab" request
+    reply "error\nlive: another version of the protocol\n" assert-str=
+    "L2LIVE 1 5000 1 1\nab" request
+    reply "error\nlive: a request out of bounds\n" assert-str=
+    "L2LIVE 1 1 1 99999999999\nab" request
+    reply "error\nlive: a request out of bounds\n" assert-str=
+    "L2LIVE 1 x\n" request
+    reply "error\nlive: a request out of bounds\n" assert-str=
+    # (cut short, a first line without an end, nothing)
+    "L2LIVE 1 4 1 100\n/a.sword" request reply "" assert-str=
+    "L2LIVE 1 " 200 for "1" str_cat end request reply "" assert-str=
+    "" request reply "" assert-str=
+    13 "word step 2 + end\n" sent
+    "tick 102" wait-line
+    stop
+end
+
+test "only its own user: the socket's mode, and another user's process refused"
+    "" build-app "" start
+    144 alloc
+    let st in
+        # S_IFSOCK, rw for the user alone
+        socket drop st syscall.stat 0 assert=
+        st 24 + u32@ 0xc180 assert=
+        st 144 free
+    end
+    stop
+    # who connected is asked of the kernel; the program's answer to `another
+    # user` (its test of the two ids replaced: always another)
+    "app.sl" app "\nword live-peer-ok? 2drop 0 end\n" str_cat write-scratch 2drop
+    "app.sl --live --no-cache -o app" comp ok
+    "" start
+    13 "word step 5 + end\n" "live: refused: another user's process" refused
+    stop
+end
+
+test "another user's process, a real one (run as root)"
+    syscall.geteuid 0 != if "needs root: a second user's process" skip-test end
+    "" build-app
+    # (the program is nobody's, the client root's, which the mode lets in)
+    "chmod 755 . app && mkdir -p rt && chmod 700 rt && chown 65534 rt" sh-ok
+    open_pipe
+    let r w in
+        "setpriv" cmd_new "--reuid=65534 --clear-groups" args "app" scratch-path cmd_arg
+        scratch cmd_cwd "XDG_RUNTIME_DIR" "/proc/self/cwd/rt" cmd_env cmd_tied -1 w 2 _cmd_fork3
+        g_pid! w close ignore r g_out!
+    end
+    "tick 101" wait-line
+    13 "word step 5 + end\n" "live: refused: another user's process" refused
+    stop
+end
+
+test "no socket where others could reach it; the program runs"
+    "" build-app
+    "mkdir -m 777 open" sh-ok
+    # (each is told on stderr)
+    "XDG_RUNTIME_DIR=/proc/self/cwd/open timeout 1 ./app 2>&1 | head -2; ls open | wc -l" sh
+    out "live: the program cannot be changed while it runs: XDG_RUNTIME_DIR is not a directory only its user writes in\ntick 101\n0\n" assert-str=
+    "env -u XDG_RUNTIME_DIR timeout 1 ./app 2>&1 | head -2" sh
+    out "live: the program cannot be changed while it runs: XDG_RUNTIME_DIR is not set\ntick 101\n" assert-str=
+    "XDG_RUNTIME_DIR=/nosuch timeout 1 ./app 2>&1 | head -2" sh
+    out "is not a directory only its user writes in\ntick 101\n" assert-contains
+end
+
+test "nothing of it without --live"
+    "app.sl" app write-scratch 2drop
+    "app.sl --no-cache --emit-asm -o plain.asm" comp ok
+    "app.sl --no-cache --live --emit-asm -o live.asm" comp ok
+    "plain.asm" read-scratch
+    let a n in
+        a n "live" assert-not-contains
+        a n "lv_" assert-not-contains
+    end
+    "live.asm" read-scratch "\nw_step:\n    jmp [rel lv_step]" assert-contains
+    # (nor a socket)
+    "app.sl --no-cache -o app" comp ok
+    "XDG_RUNTIME_DIR" runtime-dir 2drop 2drop
+    "XDG_RUNTIME_DIR=/proc/self/cwd/rt ./app & p=$!; sleep 0.2; ls rt | wc -l; kill $p" sh
+    out "0\n" assert-contains
+end
+
+#conflict [*, options, options_len, why | why_len] -> [*]
+word conflict
+    let o on w wn in
+        "app.sl --live --no-cache -o x " o on str_cat comp
+        code 2 assert=
+        err "[error] --live cannot be used with " assert-starts-with
+        err w wn assert-contains
+    end
+end
+
+test "the options it goes with, and those it does not"
+    "app.sl" app write-scratch 2drop
+    "-O2" "-O2: the code" conflict
+    "-O3" "-O3: the code" conflict
+    "--strip" "--strip" conflict
+    "--coverage" "--coverage" conflict
+    "--leak-check" "--leak-check" conflict
+    "--artifact shared" "--artifact shared: only a program" conflict
+    "--help --live" comp ok
+    out "--live\nFor development" assert-starts-with
+    # each of these takes a word
+    "-O0\n--debug\n--libc\n--crash-handler" lines
+    let flags in
+        flags strlist_len upto
+            flags swap strlist_get
+            let f fn in
+                f fn build-app "" start
+                "tick 101" wait-line
+                13 "word step 5 + end\n" sent
+                "tick 105" wait-line
+                stop
+            end
+        end
+        flags strlist_free
+    end
+end
+
+#l2-live [*, args | args_len] -> [*]
+# `l2 live ARGS`, run in the scratch directory.
+word l2-live
+    __l2_tool "l2" _sup_tool dup strlen cmd_new "live" cmd_arg
+    -rot args scratch cmd_cwd "XDG_RUNTIME_DIR" runtime-dir cmd_env run
+end
+
+test "l2 live: the programs that run, a file's words into one"
+    "" l2-live ok
+    out "" assert-str=
+    "" build-app "" start
+    "" l2-live ok
+    out g_pid @ int>s " " str_cat assert-starts-with
+    out "/app\n" assert-contains
+    "app.sl" app "word step 1 + end" "word step 8 + end" replace write-scratch 2drop
+    g_pid @ int>s " app.sl" str_cat l2-live ok
+    out+err "live: replaced 'step'\n" assert-str=
+    "tick 108" wait-line
+    "app.sl" app "word step 1 + end" "word step drop end" replace write-scratch 2drop
+    g_pid @ int>s " app.sl" str_cat l2-live
+    code 1 assert=
+    err "app.sl:15:1\n" assert-contains
+    # (not main, which only calls it)
+    err "main" assert-not-contains
+    g_pid @ int>s " nosuch.sl" str_cat l2-live
+    code 1 assert=
+    # (killed: its socket's file is left, and removed by the listing)
+    stop
+    socket exists? assert-true
+    g_pid @ int>s " app.sl" str_cat l2-live
+    code 1 assert=
+    err "l2 live: no program built with --live is process " assert-starts-with
+    "" l2-live ok
+    out "" assert-str=
+    socket exists? assert-false
+end
+
+#repl-says [*, input | input_len] -> [*]
+# The REPL run on the input.
+word repl-says
+    let i in_n in
+        "--repl" comp-cmd "XDG_RUNTIME_DIR" runtime-dir cmd_env "NO_COLOR" "1" cmd_env i in_n cmd_stdin run ok
+    end
+end
+
+test "the REPL: :attach PID sends the definitions typed"
+    "" build-app "" start
+    ":attach " g_pid @ int>s str_cat "\nword step\n __hidden 4 + + end\nword step drop end\n2 3 + puti cr\n:detach\nword mine 6 end\nmine puti cr\n:quit\n" str_cat repl-says
+    out "[repl] definitions go to process " assert-contains
+    out "live: replaced 'step'\n" assert-contains
+    out "live: 'step' was [* | a] -> [* | a], not [* | a] -> [*]\n  --> /<repl>:1:1\n" assert-contains
+    out "5\n" assert-contains
+    out "6\n" assert-contains
+    "tick 134" wait-line
+    stop
+    ":attach\n:attach x\n:attach " g_pid @ int>s str_cat "\n:quit\n" str_cat repl-says
+    out "usage: :attach <pid>" assert-contains
+    out "[repl] no program built with --live is process " assert-contains
+end
+
+#lev-on-app [*, keys | keys_len] -> [*]
+# lev on app.sl as it is in the scratch directory, with the keys: out is the
+# screen.
+word lev-on-app
+    __lev_tool "lev" _sup_tool dup strlen cmd_new 120000 cmd_timeout cmd_tied
+    "--screen" cmd_arg "14x100" cmd_arg "--keys" cmd_arg
+    -rot cmd_arg "app.sl" cmd_arg "--compiler" cmd_arg compiler-path cmd_arg "L2_ROOT" root cmd_env
+    "XDG_STATE_HOME" "state" scratch-path cmd_env "XDG_RUNTIME_DIR" runtime-dir cmd_env
+    scratch cmd_cwd run ok
+end
+
+test "lev: :attach and :patch, the errors in place"
+    "" build-app "" start
+    # (the definition at the cursor, as it is in the buffer)
+    ":attach " g_pid @ int>s str_cat "\r/^word step\rA\e:s/1 +/3 +/\r:patch\r" str_cat lev-on-app
+    out "live: replaced 'step'" assert-contains
+    "tick 103" wait-line
+    # an error, on its line and gone to by ]d (without :attach: the only one)
+    "/^word spin\r:s/spin/spin nosuch/\r:patch\rgg]d" lev-on-app
+    out "error[emission-unknown-word]: unknown word 'nosuch'" assert-contains
+    out " 21:11 " assert-contains
+    "/^word step\r:s/1 +/drop/\r:patch\r" lev-on-app
+    out "live: 'step' was [* | a] -> [* | a], not [* | a] -> [*]" assert-contains
+    stop
+    ":attach " g_pid @ int>s str_cat "\r/^word step\r:patch\r" str_cat lev-on-app
+    out "patch: no program built with --live is process " assert-contains
+end

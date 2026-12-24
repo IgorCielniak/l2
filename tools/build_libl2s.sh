@@ -36,7 +36,7 @@ quiet5='[note] word l2s-exe: using priority 1 over 0'
 build() {
     local err status=0
     exec 3>&1
-    err=$("$l2s" "$root/selfhost/libl2s.sl" -I "$gen" -W redefine "$@" 2>&1 1>&3) || status=$?
+    err=$("$l2s" "$root/selfhost/$1" -I "$gen" -W redefine "${@:2}" 2>&1 1>&3) || status=$?
     exec 3>&-
     if [ -n "$err" ]; then printf '%s\n' "$err" | grep -v -x -F -e "$quiet" -e "$quiet2" -e "$quiet3" -e "$quiet4" -e "$quiet5" >&2 || true; fi
     if [ "$status" = 0 ] && printf '%s\n' "$err" | grep -q '^warning\[warning-redefine\]'; then
@@ -48,8 +48,11 @@ build() {
 # (--library-dce: the words the C and L2 entry points reach, not l2s's
 # command line; -O3: the library compiles what it is given faster)
 if [ "$l2_only" = 1 ]; then
-    build -O3 --artifact static --extern-runtime --library-dce -D L2S_NO_CAPI -o "$out/libl2s-l2.a"
+    build libl2s.sl -O3 --artifact static --extern-runtime --library-dce -D L2S_NO_CAPI -o "$out/libl2s-l2.a"
     exit 0
 fi
-build -O3 --artifact static --extern-runtime --library-dce -o "$out/libl2s.a"
-build -O3 --artifact shared -l c -l m --library-dce -o "$out/libl2s.so"
+build libl2s.sl -O3 --artifact static --extern-runtime --library-dce -o "$out/libl2s.a"
+# (--live's: the library and the words that take definitions into a running
+# program, selfhost/libl2s_live.sl)
+build libl2s_live.sl -O1 --artifact static --extern-runtime --library-dce -D L2S_NO_CAPI -o "$out/libl2s-live.a"
+build libl2s.sl -O3 --artifact shared -l c -l m --library-dce -o "$out/libl2s.so"

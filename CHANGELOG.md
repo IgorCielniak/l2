@@ -8,6 +8,7 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - `enum`, `bits` and `variant` (enum.sl) in a `private` block are the file's own, and `import FILE as P` (or `only NAME`) renames them as it does structs: `P.Shape.circle`, also in a `match`.
+- `embed NAME "path"`: the bytes of a file in the program's read-only data, `NAME [*] -> [*, addr | len]`, a NUL after them; the path is searched as an import's, and the build cache and `--watch` follow the file. The own assembler takes `section .rodata` and `incbin "path"[, skip[, length]]` for it. A generated inline word whose text has a block scope is read to its own end (the scan for `defer` went past it).
 - `private` and `import ... as P` leave the text of a string over several lines alone: definitions and a `private` block in it counted as the file's, and its names were renamed.
 - `-W unreachable` no longer reports the closing `end` of a `let`, `with`, `defer`, `arena-scope`, `try` or `finally` after a call that does not return; a word written after the block is still reported.
 - `-W unused` no longer reports the words a struct, cstruct or cunion makes (`P.x.size`, `P.x@`, ...) one by one: a struct none of whose words the program names is reported once (`struct 'P' is never used`).

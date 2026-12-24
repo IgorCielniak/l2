@@ -286,6 +286,25 @@ backtick quotation per parameter from the input that follows, and the Syntax it
 `emit`s takes the macro's place. `const NAME VALUE` is a macro of one token. See
 [Quotations and macros](#quotations-and-macros) and [tutorials/macros.md](tutorials/macros.md).
 
+### `embed NAME "path"`
+
+A top-level form that puts a file's bytes in the program: `NAME [*] -> [*, addr | len]`
+is their address and their number. They are in the read-only data (`.rodata`), with a NUL
+after them that `len` does not count, so `NAME drop` is a C string for a text file. The
+path is searched as an import's (the importing file's directory first), and `NAME` is a
+definition like any other: private in a `private` block, `P.NAME` under `import ... as P`.
+
+```
+embed USAGE "usage.txt"
+word usage USAGE write_buf end
+```
+
+The file is one of the program's sources: the build cache and `--watch` see it change. It
+is in the program only when the code names `NAME`, and `--emit-asm` shows it as an
+`incbin` of its path. In compile-time code `NAME` is one string, as a string literal is
+there. A file that is not found or cannot be read is an error at the path
+(`embed-unresolved`). A program's own word named `embed` takes the name.
+
 ### Stack effects: comments and `stack-effect`
 
 The comment `#NAME [*, a | b] -> [* | c]` above a definition documents and

@@ -466,6 +466,7 @@ word def-word-kind
         s n ":asm " starts_with? if 5 K_ASM ret end
         s n "macro " starts_with? if 6 K_MACRO ret end
         s n "const " starts_with? if 6 K_CONST ret end
+        s n "embed " starts_with? if 6 K_CONST ret end
         s n "global " starts_with? if 7 K_GLOBAL ret end
         s n "sized_global " starts_with? if 13 K_GLOBAL ret end
         s n "variable " starts_with? if 9 K_GLOBAL ret end
@@ -1916,7 +1917,7 @@ global g_a_linksel
 word keyword?
     let a n in
         n 0 == n 12 > or if 0 ret end
-        "word end if else elif while do for with in ret begin again break continue macro :asm inline const global sized_global variable struct cstruct field import upto range match case exit immediate compile-only priority preserve extern"
+        "word end if else elif while do for with in ret begin again break continue macro :asm inline const embed global sized_global variable struct cstruct field import upto range match case exit immediate compile-only priority preserve extern"
         32 split_char
         let ks in
             0 ks strlist_len upto ks swap strlist_get a n streq or end

@@ -175,6 +175,13 @@
     ],
     "description": "A type of several cases, each with its fields (enum.sl)"
   },
+  "embed": {
+    "prefix": "embed",
+    "body": [
+      "embed ${1:NAME} \"${2:path}\""
+    ],
+    "description": "A file's bytes in the program: [*] -> [*, addr | len]"
+  },
   "extern": {
     "prefix": "extern",
     "body": [

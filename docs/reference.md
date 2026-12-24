@@ -567,6 +567,56 @@ The form records each type in `ct_store.sl`'s store, for tools and the kinds:
 `members`: maps of `name`, `full` and `value`), and `"enum.case:NAME.MEMBER"` names
 the member's type. An enum is meant to be a kind of its own, distinct from `int`.
 
+### Bit sets (`bits`, `enum.sl`)
+
+```
+bits NAME MEMBER [BIT] MEMBER [BIT] ... end
+```
+
+is an enum of bits: the members are 1, 2, 4 and on, and an integer after a member
+sets its bit (a power of two up to 2^62), the members after it taking the next ones.
+`bits Perm read write exec end` makes `Perm.read` 1, `Perm.write` 2 and `Perm.exec`
+4. It also defines:
+
+| Word | Effect |
+|---|---|
+| `NAME.all` | `[*] -> [* \| bits]`: every member's bit |
+| `NAME.count` | `[*] -> [* \| n]`: the number of members |
+| `NAME.bit` | `[* \| i] -> [*, bit, addr \| len]`: the i-th member's bit and name (0 and `""` past the last) |
+| `NAME.name` | `[* \| p:NAME] -> [* \| s:str]`: the names of p's bits joined with `\|` (`read\|exec`), then any bits no member has as one hexadecimal number (`write\|0x108`); `0` for 0 |
+
+`NAME.name` writes the text in a buffer of the type's (`NAME.name.buf`, a
+`sized_global`), which its next call overwrites; copy it to keep it. `bor`, `band`
+and `bxor` combine the bits; the record says they take two of the type and give one
+(`ops` in `"enum.type:NAME"`), for the kinds. A bit not a power of two or past bit
+62, a member past bit 62 and two members of one bit are errors, and the errors of
+an enum's members.
+
+```l2
+import stdlib.sl
+import enum.sl
+
+bits Perm read write exec end
+
+word main
+  Perm.read Perm.exec bor
+  dup puti cr
+  dup Perm.name puts
+  Perm.write band 0 != puti cr
+  Perm.all Perm.name puts
+  Perm.all 8 bor Perm.write bxor Perm.name puts
+  0
+end
+```
+
+```output
+5
+read|exec
+0
+read|write|exec
+read|exec|0x8
+```
+
 ### Labels, word pointers and returns
 
 | Form | Meaning |
@@ -2028,7 +2078,7 @@ effect comment.
 | `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror` (either sign) |
 | `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl`, `slab.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once (and `arena-scope`'s: `arena_current`, `arena_redirect`, `arena_owns?`, `arena_quot`); pools of fixed-size objects; a small simple allocator; size classes for many small blocks (`slab_alloc`, `slab_free`, `slab_reset` to give it all back) |
 | `gvars.sl` | `global` and `sized_global` (see [Globals](#globals)) |
-| `enum.sl` | `enum` (see [Enums](#enums-enumsl)), with a check of the matches on one |
+| `enum.sl` | `enum` (see [Enums](#enums-enumsl)), with a check of the matches on one, and `bits` (see [Bit sets](#bit-sets-bits-enumsl)) |
 | `modifiers.sl`, `modifiers_builtin.sl` | modifiers of your own made easy: `tag`, `hot`, `traced`, `timed`, `leaf`, `nosys`, `flags-modifier`, `wrap-modifier`, `check-modifier` (see [modifiers.sl](#modifierssl)); the built-in modifiers written with the API (opt-in) |
 | `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks, sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |

@@ -1,0 +1,9 @@
+error[ct-parser-error-raised]: bits Big: c would be past bit 62, the last a bits type has
+  --> bits_past_bit62.sl:4:33
+    |
+  4 | bits Big a 0x2000000000000000 b c end
+    |                                 ^
+    | = note: compile-time stack: bits -> enum.sl:__en-members -> enum.sl:__en-err -> ct-parser-error-at
+    | = note: raised by compile-time code at: stdlib/enum.sl:43:38
+
+1 error(s) emitted

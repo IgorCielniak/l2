@@ -1,0 +1,9 @@
+error[ct-parser-error-raised]: bits Perm: 3 is not a bit (a power of two from 1 to 2^62)
+  --> bits_not_a_bit.sl:4:16
+    |
+  4 | bits Perm read 3 write end
+    |                ^
+    | = note: compile-time stack: bits -> enum.sl:__en-members -> enum.sl:__en-err -> ct-parser-error-at
+    | = note: raised by compile-time code at: stdlib/enum.sl:43:38
+
+1 error(s) emitted

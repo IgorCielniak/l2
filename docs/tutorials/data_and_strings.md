@@ -538,7 +538,7 @@ width, `field tag 3`, has `Item.tag.addr`, its address, instead. `cstruct` lays
 fields out as C does (with alignment and C types) for records shared with C; see the
 [reference](../reference.md#struct-cstruct-and-cunion).
 
-## Enums
+## Enums and bit sets
 
 `enum.sl` names a set of values: `enum Level debug info warn error end` makes the
 constants `Level.debug` (0) to `Level.error` (3), `Level.count` (4) and `Level.name`,
@@ -572,6 +572,28 @@ end
 11
 error
 01
+```
+
+`bits` is the same for flags: each member is the next bit, `NAME.all` has them all,
+and `NAME.name` spells a set out:
+
+```l2
+import stdlib.sl
+import enum.sl
+
+bits Style bold italic underline end
+
+word main
+  Style.bold Style.underline bor
+  dup puti cr                              # 5
+  Style.name puts
+  0
+end
+```
+
+```output
+5
+bold|underline
 ```
 
 ## Hash maps

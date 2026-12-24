@@ -1,0 +1,6 @@
+{
+  "description": "bit sets at -O2",
+  "compile_args": [
+    "-O2"
+  ]
+}

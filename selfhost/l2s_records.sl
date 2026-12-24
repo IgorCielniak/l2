@@ -69,9 +69,12 @@ struct Ref
     field line int
     field col int
     field by Entry*         # the definition it is in
-    field why int           # 0 a word used before its definition, 3 an op of no code,
-                            # 4 a runtime-only word called at compile time
-    field data ptr
+    field why int           # 0 a word used before its definition, 1 a const or macro a
+                            # pointer names, 2 a compile-only word one names, 3 an
+                            # op of no code, 4 a runtime-only word called at compile
+                            # time, 5 and 6 a compile-only word's (taint-keep-refs)
+    field data 8            # of why 3 the op's data (a string's record); of a word
+                            # 1 when its address is taken (`&word`), no call
 end
 
 # A struct, cstruct or cunion read (sr-tab, its id its number there; see
@@ -123,6 +126,10 @@ struct Text
     field at ptr
     field len int
 end
+
+#text-of [* | t:Text] -> [*, a:ptr | n:int]
+# The text's bytes.
+inline word text-of dup Text.at@ swap Text.len@ end
 
 # A name and what it stands for (map-set's entries: cknown, tdefs, ce-names).
 struct NameTo
@@ -427,6 +434,74 @@ end
 struct Mapping
     field bytes int
     field prev Mapping*     # the one made before it (0: none)
+end
+
+# grow-table's: before the table, with room to 48 bytes.
+struct TableMapping
+    field map Mapping
+    field prev TableMapping* # of the table made before it (0: none)
+    field name ptr
+    field name_len int
+    field free 8
+end
+
+# The rest of the reader's state (pl-frame), shared by the positions it is
+# the same at.
+struct ReadState
+    field end ptr           # src-end
+    field depth int         # mdepth
+    field floor int         # mfloor
+    field file File*
+    field close ptr         # in a quotation read as a token: its closing backtick
+end
+
+# A token read, by its position (tok-log), and the reader's state at the
+# position, before the token.
+struct ReadToken
+    field at ptr
+    field len_line int      # its length, its line above 32 bits
+    field file 8            # its File (0 or a lexeme of its own above bit 62: 0 none,
+                            # 1 swap, 2 !, 3 a with's cell __wl_0_K), K from bit 48
+    field cur ptr           # (0: none the reader can be put in)
+    field line int          # above its 32 bits the latest state with text injected
+                            # there (see pl-push)
+    field rest ReadState*
+end
+
+# A state of the reader with text injected (ptop-at).
+struct InjectedAt
+    field pos int           # the position
+    field before int        # the number of the one before it there
+    field cur ptr
+    field end ptr
+    field line int
+    field depth int
+    field floor int
+    field file File*
+end
+
+# The text a cimport gives (cimp-tab; the one read last: cimp-a, cimp-e,
+# cimp-ls, cimp-f).
+struct CimportText
+    field start ptr
+    field end ptr
+    field line_start ptr    # of the cimport's line
+    field file File*
+end
+
+# A token of an expansion told (xm-tk).
+struct ToldToken
+    field at ptr
+    field len int
+    field frames List*      # the expansions it is in
+end
+
+# An entry of a directory, as getdents64 gives it, its name after it.
+struct DirEntry
+    field ino int
+    field off int
+    field size u16
+    field type u8
 end
 
 # A file's stat, as the kernel gives it (statbuf).
@@ -776,4 +851,61 @@ struct Rule
     field pack Pack*        # the pack that owns it (0: none)
     field applied int       # how often
     field free int
+end
+
+# ---- An ELF file: its header, a program header, a section header, a symbol,
+# an entry of .dynamic
+struct ElfHdr
+    field ident u8 16
+    field type u16
+    field machine u16
+    field version u32
+    field entry int
+    field phoff int
+    field shoff int
+    field flags u32
+    field ehsize u16
+    field phentsize u16
+    field phnum u16
+    field shentsize u16
+    field shnum u16
+    field shstrndx u16
+end
+
+struct ElfPhdr
+    field type u32
+    field flags u32
+    field offset int
+    field vaddr int
+    field paddr int
+    field filesz int
+    field memsz int
+    field align int
+end
+
+struct ElfShdr
+    field name u32          # in the sections' names
+    field type u32
+    field flags int
+    field addr int
+    field offset int
+    field size int
+    field link u32
+    field info u32
+    field addralign int
+    field entsize int
+end
+
+struct ElfSym
+    field name u32          # in the symbols' names
+    field info u8           # the type, the binding * 16
+    field other u8          # the visibility
+    field shndx u16
+    field value int
+    field size int
+end
+
+struct ElfDyn
+    field tag int
+    field val int
 end

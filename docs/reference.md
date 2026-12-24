@@ -3217,6 +3217,7 @@ word main
     1 p.x! 2 p.y!
     p Color.green "a name" report
     42 1.5 1.5 "%4v|%v|%.2v\n" printf
+    p Point.size free
   end
   0
 end

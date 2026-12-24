@@ -122,63 +122,8 @@ struct LkVec
     field rsize int         # a record's size
 end
 
-# In a file: a section header, a symbol, the header, a program header and
-# a relocation with its addend.
-struct ElfShdr
-    field name u32          # in the sections' names
-    field type u32
-    field flags int
-    field addr int
-    field offset int
-    field size int
-    field link u32
-    field info u32
-    field addralign int
-    field entsize int
-end
-
-struct ElfSym
-    field name u32          # in the symbols' names
-    field info u8           # the type, the binding * 16
-    field other u8          # the visibility
-    field shndx u16
-    field value int
-    field size int
-end
-
-struct ElfDyn
-    field tag int
-    field val int
-end
-
-struct ElfHdr
-    field ident u8 16
-    field type u16
-    field machine u16
-    field version u32
-    field entry int
-    field phoff int
-    field shoff int
-    field flags u32
-    field ehsize u16
-    field phentsize u16
-    field phnum u16
-    field shentsize u16
-    field shnum u16
-    field shstrndx u16
-end
-
-struct ElfPhdr
-    field type u32
-    field flags u32
-    field offset int
-    field vaddr int
-    field paddr int
-    field filesz int
-    field memsz int
-    field align int
-end
-
+# In a file: a relocation with its addend (the other records of an ELF file
+# are in l2s_records.sl).
 struct ElfRela
     field offset int
     field info int          # the type, the symbol << 32

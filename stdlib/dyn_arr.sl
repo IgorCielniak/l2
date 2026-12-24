@@ -309,7 +309,7 @@ end
 # Sorts the elements in place by the comparator (see arr.sl's sort_by;
 # stable).
 word da_sort_by
-    over da_data 2 pick da_len rot sort_by
+    with arr f in arr @ da_data arr @ da_len f @ sort_by arr @ end
 end
 
 #da_slice [*, arr, from | to] -> [* | arr]

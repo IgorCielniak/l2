@@ -210,10 +210,11 @@ end
 
 #pg-def? [* | entry] -> [* | flag]
 # A definition of the program: the one its name selects, not one of l2s's
-# own words of top-level code.
+# own words of top-level code nor a copy of a word (see qs-define).
 word pg-def?
     let e in
         e @ e 8 + @ "__l2s_top_" starts? if 0 ret end
+        e 112 + @ 0x400000000000 band if 0 ret end
         e @ e 8 + @ find-name e ==
     end
 end

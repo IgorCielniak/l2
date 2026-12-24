@@ -63746,11 +63746,11 @@ word rc-qfold-word?
     end
 end
 
-#rc-qfold-at [* | i] -> [*, addr, n | count]
-# The call a quotation's call from op i on is (its word's name), and
-# the ops it takes (0: none): `&NAME quot qcall`, or a q( ... )'s
-# `&NAME NAME_qb _quot_static qcall`.
-word rc-qfold-at
+#rc-quot-at [* | i] -> [*, addr, n | count]
+# The word the quotation made from op i on runs (its name), and the ops
+# that make it (0: none): `&NAME quot`, or a q( ... )'s
+# `&NAME NAME_qb _quot_static`.
+word rc-quot-at
     dup rc-op
     with i o in
         o @ @ 22 != if 0 0 0 ret end
@@ -63760,16 +63760,23 @@ word rc-qfold-at
             while j @ rc-wn @ < if j @ rc-op @ 23 != else 0 end do j j @ 1 + ! end
             j @ rc-wn @ >= if 0 0 0 ret end
             a @ n @ rc-qfold-word? not if 0 0 0 ret end
-            j @ 1 + "quot" rc-std-call? if
-                j @ 2 + "qcall" rc-std-call? if a @ n @ j @ 3 + i @ - ret end
-            end
+            j @ 1 + "quot" rc-std-call? if a @ n @ j @ 2 + i @ - ret end
             j @ 1 + a @ n @ rc-qb-call? if
-                j @ 2 + "_quot_static" rc-std-call? j @ 3 + "qcall" rc-std-call? and if
-                    a @ n @ j @ 4 + i @ - ret
-                end
+                j @ 2 + "_quot_static" rc-std-call? if a @ n @ j @ 3 + i @ - ret end
             end
             0 0 0
         end
+    end
+end
+
+#rc-qfold-at [* | i] -> [*, addr, n | count]
+# The call a quotation's call from op i on is (its word's name), and
+# the ops it takes (0: none): one of rc-quot-at's, then qcall.
+word rc-qfold-at
+    dup rc-quot-at
+    with i a n c in
+        c @ if i @ c @ + "qcall" rc-std-call? if a @ n @ c @ 1 + ret end end
+        0 0 0
     end
 end
 
@@ -65671,6 +65678,376 @@ word rc-rs-reach?
     rc-irec @ 0x2000000000000 band 0 !=
 end
 
+# ---- Copies of words for a known quotation (-O2, -O3) ----------------------
+#
+# `a n &cmp quot sort_by` (or `q( ... ) sort_by`) calls a copy of sort_by,
+# `sort_by[cmp]`, whose qcalls of the quotation are calls of cmp, which the
+# code generators then write as any call (copied in place when small, its
+# arguments in registers at -O3).  A word has one when its quotation is the
+# top cell it takes, bound at once by a `with` or `let` whose local is only
+# read (`f @`, or a let's f), and some read of it is run (`f @ qcall`) or
+# given to a word that has one itself (sort_by's __sort_merge); the copy
+# takes the quotation as the word does.  L2_OPT_DISABLE=quotation-copies
+# turns it off.
+
+#qs-refs [* | out] -> [* | n]
+# The ops read (rc-load) that push the address of the local the body binds
+# its top argument to, each before an `@`: their indexes put in out, how
+# many (-1: it binds none at once, or something else is done with it).
+word qs-refs
+    rc-wn @ 6 < if drop -1 ret end
+    0 rc-op @ 4 == 1 rc-op @ 18 == and 2 rc-op @ 17 == and not if drop -1 ret end
+    1 rc-op 8 + @ 1 -
+    with out k in
+        2 rc-op 8 + @ 0 == 2 rc-op 16 + @ k @ == and not if -1 ret end
+        3 "swap" rc-std-call? 4 "!" rc-std-call? and not if -1 ret end
+        rc-wn @ 16 * halloc 0 1 0 5
+        with labs nl cur n i in
+            # (cur: the frames open at the op, -1 where nothing falls in to)
+            while i @ rc-wn @ < do
+                i @ rc-op
+                with o in
+                    o @ @
+                    dup 8 == over 9 == or over 11 == or if
+                        labs @ nl @ 16 * +
+                        over 11 == if o @ 16 + @ else o @ 8 + @ end over swap !
+                        8 + cur @ !
+                        nl nl @ 1 + !
+                    end
+                    dup 9 == over 14 == or over 15 == or if cur -1 !
+                    elif dup 10 == cur @ -1 == and if
+                        nl @ for
+                            labs @ r@ 1 - 16 * +
+                            dup @ o @ 8 + @ == if 8 + @ cur swap ! else drop end
+                        end
+                    elif dup 18 == cur @ 0 == and if n -1 ! drop break
+                    elif dup 18 == cur @ 0 > and if cur cur @ 1 + !
+                    elif dup 19 == cur @ 0 > and if cur cur @ 1 - !
+                    elif dup 17 == if
+                        cur @ 0 < if n -1 ! drop break end
+                        o @ 8 + @ cur @ 1 - == o @ 16 + @ k @ == and if
+                            i @ 1 + "@" rc-std-call? not if n -1 ! drop break end
+                            out @ n @ 8 * + i @ ! n n @ 1 + !
+                        end
+                    end
+                    drop
+                end
+                i i @ 1 + !
+            end
+            labs @ hfree
+            n @
+        end
+    end
+end
+
+#qs-plain? [* | entry] -> [* | flag]
+# A word whose ops can be copied under another name: of a middling size,
+# with no definition inside it and no text naming a label.
+word qs-plain?
+    dup rc-word-kind? not if drop 0 ret end
+    dup 112 + @ 0x200215 band if drop 0 ret end
+    dup rc-stale-text? if drop 0 ret end
+    dup @ over 8 + @ "main" s= if drop 0 ret end
+    rc-rec dup @ swap 8 + @
+    with p n in
+        n @ 0 == n @ 400 > or if 0 ret end
+        n @ for
+            p @ r@ 1 - 32 * +
+            with o in
+                o @ @ 5 == if 0 ret end
+                o @ @ 0 == if code o @ 8 + @ + o @ 16 + @ "L_" has-text? if 0 ret end end
+            end
+        end
+        1
+    end
+end
+
+#qs-takes? [*, entry | depth] -> [* | flag]
+# A copy of the word for a quotation it is given runs it by name: its own
+# qcalls, or a word's it passes it on to (depth of these on the way).
+word qs-takes?
+    over 0 == over 3 > or if 2drop 0 ret end
+    over qs-plain? not if 2drop 0 ret end
+    over rc-load
+    rc-wn @ 8 * halloc
+    with e d refs in
+        refs @ qs-refs 0
+        with n i in
+            n @ 0 <= if refs @ hfree 0 ret end
+            while i @ n @ < do
+                refs @ i @ 8 * + dup @ 2 +
+                dup "qcall" rc-std-call? if 2drop refs @ hfree 1 ret end
+                dup rc-wn @ < if rc-op dup @ 7 == if rc-res else drop 0 end else drop 0 end
+                dup e @ == if drop 0 end
+                !
+                i i @ 1 + !
+            end
+            0
+            n @ for refs @ r@ 1 - 8 * + @ over if drop else d @ 1 + qs-takes? if drop 1 end end end
+            refs @ hfree
+        end
+    end
+end
+
+#qs-label [*, map | label] -> [* | label']
+# The copy's label for one of the word's (map: how many, then pairs).
+word qs-label
+    let m l in
+        m @ upto j in
+            m 8 + j 16 * + dup @ l == if 8 + @ ret end drop
+        end
+        new-label
+        let new in
+            l li-marked? if new li-mark end
+            m 8 + m @ 16 * + dup l ! 8 + new !
+            m m @ 1 + !
+            new
+        end
+    end
+end
+
+#qs-label-op [*, map | op] -> [*]
+# The op's labels, the copy's.
+word qs-label-op
+    let m o in
+        o @
+        let k in
+            k 8 >= k 12 <= and k 30 == or k 31 == or if o 8 + m o 8 + @ qs-label ! end
+            k 11 == k 12 == or k 28 == or if o 16 + m o 16 + @ qs-label ! end
+        end
+    end
+end
+
+#qs-copy-ops [*, entry, copy, a | n] -> [*]
+# The word's ops, the copy's: its labels its own, a qcall of the quotation
+# a call of the word named a n.
+word qs-copy-ops
+    let e c a n in
+        e rc-load
+        rc-wn @ 8 * halloc rc-wn @ 32 * 8 + halloc
+        let refs map in
+            map 0 !
+            refs qs-refs 0 0
+            with nr r i in
+                rc-out-reset
+                while i @ rc-wn @ < do
+                    r @ nr @ < if refs r @ 8 * + @ i @ == else 0 end
+                    dup if r r @ 1 + ! end
+                    if i @ 2 + "qcall" rc-std-call? else 0 end if
+                        i @ rc-at 7 a n 0 rc-out4 rc-at-end
+                        i i @ 3 + !
+                    else
+                        i @ rc-op rc-out
+                        rc-ob @ rc-on @ 1 - 32 * +
+                        dup @ 4 == if dup 8 + c ! end
+                        map swap qs-label-op
+                        i i @ 1 + !
+                    end
+                end
+            end
+            refs hfree map hfree
+        end
+        rc-turn
+        c rc-save
+    end
+end
+
+#qs-calls [*, entry | copy] -> [*]
+# What the word names besides its ops' calls (cl-tab), named by the copy.
+word qs-calls
+    cur-def @ ncalls @
+    let e c cd n in
+        cur-def c !
+        n upto i in
+            i 24 * cl-tab +
+            let r in
+                r @ -2 band e == if
+                    r @ 1 band r 8 + @ r 16 + @ call-add
+                    ncalls @ 1 - 24 * cl-tab + dup @ rot bor !
+                end
+            end
+        end
+        cur-def cd !
+    end
+end
+
+#qs-define [*, entry, a | n] -> [* | copy]
+# A definition of the word's name and [a n], in the program after it (flag
+# 0x400000000000: no definition of the program's to those that read it).
+word qs-define
+    nwords @ 128 * dict +
+    let e a n cp in
+        e cp 128 copy-bytes
+        e lw-rec cp lw-rec 64 copy-bytes
+        e @ e 8 + @ n + 2 +
+        let w wn in
+            wn halloc
+            let t in
+                w t e 8 + @ copy-bytes
+                t e 8 + @ + '[' c!
+                a t e 8 + @ + 1 + n copy-bytes
+                t wn + 1 - ']' c!
+                nwords nwords @ 1 + !
+                cp t wn link-entry
+                t hfree
+            end
+        end
+        cp 80 + 1 !
+        cp 96 + 0 !
+        cp 112 + dup @ 0x400000000000 bor !
+        reached cp dict - 128 / + 1 c!
+        # (its record made: not an earlier word's of that number)
+        cp rc-rec dup 0 ! 8 + 0 !
+        cp rc-irec e rc-irec @ -8 band !
+        e cp qs-calls
+        cp
+    end
+end
+
+#qs-slot [*, entry | copy] -> [* | flag]
+# The copy's code written after the word's (0: the word is in no slot).
+word qs-slot
+    let e c in
+        rc-ns @ upto i in
+            rc-slots @ i 24 * + 16 + @ e == if
+                rc-ns @ rc-scap @ >= if
+                    rc-scap rc-scap @ 2 * 256 max !
+                    rc-slots rc-slots @ rc-scap @ 24 * hrealloc !
+                end
+                rc-slots @ i 1 + 24 * +
+                let s in
+                    s 24 + s rc-ns @ i - 1 - 24 * memmove
+                    s s 16 - @ ! s 8 + s 16 - @ ! s 16 + c !
+                end
+                rc-ns rc-ns @ 1 + !
+                1 ret
+            end
+        end
+        0
+    end
+end
+
+#qs-copy [*, tab, entry, a | n] -> [* | copy]
+# The word's copy for a quotation of the word named a n, made when there is
+# none yet (0: it has none).  tab: the copies' count, then each one with
+# its word and its quotation's word (32 bytes); 256 at most.
+word qs-copy
+    let tab e a n in
+        tab @ upto i in
+            tab 8 + i 32 * +
+            let q in
+                q 8 + @ e == if q 16 + @ q 24 + @ a n s= if q @ ret end end
+            end
+        end
+        tab @ 256 >= if 0 ret end
+        e 0 qs-takes? not if 0 ret end
+        # (a slot of its own, or it is read inside another definition)
+        0 rc-ns @ upto i in rc-slots @ i 24 * + 16 + @ e == or end not if 0 ret end
+        e a n qs-define
+        let c in
+            e c qs-slot drop
+            tab 8 + tab @ 32 * +
+            let q in q c ! q 8 + e ! q 16 + a ! q 24 + n ! end
+            tab tab @ 1 + !
+            e c a n qs-copy-ops
+            c
+        end
+    end
+end
+
+#qs-call [*, tab, entry, j, a | n] -> [*]
+# Op j of the entry's (those read) calls a word with the quotation of a n
+# on top: a call of its copy, when it has one.
+word qs-call
+    let tab e j a n in
+        j rc-wn @ >= if ret end
+        j rc-op @ 7 != if ret end
+        j rc-op rc-res
+        let w in
+            w 0 == if ret end
+            tab w a n qs-copy
+            let c in
+                e rc-load
+                c if
+                    j rc-op
+                    let o in o 8 + c @ ! o 16 + c 8 + @ ! o 24 + 0 ! end
+                    e rc-save
+                end
+            end
+        end
+    end
+end
+
+#qs-word [*, tab | entry] -> [*]
+# The entry's calls with a known quotation on top: one it makes just
+# before, or (a copy) its own.
+word qs-word
+    let tab e in
+        e rc-load
+        0
+        with j in
+            while j @ rc-wn @ < do
+                j @ rc-op @ 22 == if
+                    j @ rc-quot-at
+                    let a n c in c if tab e j @ c + a n qs-call end end
+                end
+                j j @ 1 + !
+            end
+        end
+        tab @ upto i in
+            tab 8 + i 32 * +
+            let q in
+                q @ e == if
+                    rc-wn @ 8 * halloc
+                    let refs in
+                        refs qs-refs upto r in
+                            tab e refs r 8 * + @ 2 + q 16 + @ q 24 + @ qs-call
+                        end
+                        refs hfree
+                    end
+                    ret
+                end
+            end
+        end
+    end
+end
+
+#qs-quot? [*, tab | entry] -> [* | flag]
+# It may have such a call: it takes a word's address, or is a copy.
+word qs-quot?
+    let tab e in
+        tab @ upto i in tab 8 + i 32 * + @ e == if 1 ret end end
+        e rc-rec @ e rc-rec 8 + @
+        let p n in n upto i in p i 32 * + @ 22 == if 1 ret end end end
+        0
+    end
+end
+
+#rc-quot-copies [*] -> [*]
+# The calls with a known quotation, of the words the program reaches and of
+# the copies made.
+word rc-quot-copies
+    opt-o2 @ not rc-inline-ops 0 == or rc-from @ 0 != or text-floor @ 0 != or if ret end
+    "quotation-copies" rc-rule-off? if ret end
+    256 32 * 8 + halloc
+    let tab in
+        tab 0 !
+        0
+        with i in
+            while i @ nwords @ < do
+                i @ 128 * dict +
+                let e in
+                    e rc-opt? if
+                        tab e qs-quot? if tab e qs-word end
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+        tab hfree
+    end
+end
+
 #rc-optimize [*] -> [*]
 # The optimizer's passes over the ops of the words the program reaches.
 word rc-optimize
@@ -65680,6 +66057,7 @@ word rc-optimize
     opt-nopass @ 1 band 0 == if rc-rsd @ if rc-rsd 0 ! else rc-rs-pre end end
     rc-opt-init
     "reached words" tr-in mark-reached tr-out
+    "copies for quotations" tr-in rc-quot-copies tr-out
     opt-nopass @ 1 band 0 == if "loop unrolling" tr-in 0 rc-pass-all tr-out end
     opt-nopass @ 2 band 0 == if "peephole" tr-in 1 rc-pass-all tr-out end
     opt-nopass @ 4 band 0 == if "constant folding" tr-in 2 rc-pass-all tr-out end

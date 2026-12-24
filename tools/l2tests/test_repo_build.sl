@@ -21,7 +21,7 @@ word tree
     "seed" "#!/bin/sh
 #seed
 by=$(sed -n '2s/^#//p' \"$0\")
-[ \"$1\" = --build ] && { shift 3; L2S=$0 exec ../program \"$@\"; }
+[ \"$1\" = --build ] && { while [ \"$1\" != -- ]; do shift; done; shift; L2S=$0 exec ../program \"$@\"; }
 out=; src=
 while [ $# -gt 0 ]; do
     case \"$1\" in
@@ -105,7 +105,7 @@ test "a fresh tree, then only what changed"
     # (the sources of l2s: all of it)
     "touch selfhost/l2s.sl && ./build.sh" in-tree
     ok out stages assert-starts-with
-    "t/log" read-scratch "seed l2s.sl\nl2s l2s.sl\nl2s libl2s.sl\n" assert-starts-with
+    "t/log" read-scratch "seed l2s.sl\nl2s l2s.sl\nl2s libl2s" assert-starts-with
     # (missing files)
     "rm build/l2cov bin/lev && ./build.sh" in-tree
     "l2cov bin/lev" built

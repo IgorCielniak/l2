@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- An `inline :asm` word with labels in its body can be used more than once in a word (the assembler said that the label was redefined): each copy after the first gets names of its own for the labels the body defines.
 - Fixed: a macro's backtick argument in the body of `foreach`, `foreachwith`, `da_foreach`, `upto` or `range` (an unterminated quotation error); `ct-parser-eof?` and `ct-parser-peek` read a quotation `ct-parser-consume` is in as it does.
 - Fixed: at `-O3` a program that read a string literal or an embedded file at a constant offset alone (`"abc" + c@`) did not build (its label was not defined).
 - `l2 editor NAME` installs L2 support in vim, nvim, emacs, vscode or helix, with the language server: one command, nothing downloaded. `make install` installs editors/ for it. The VS Code extension has its own LSP client (editors/vscode/client.js), so it needs no npm; Neovim, Emacs (eglot) and Vim's LSP plugins find the server by themselves.

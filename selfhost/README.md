@@ -55,7 +55,7 @@ A compile goes through these steps (`-v 1` prints the steps' times and counts):
    inlining of small words (`-O1`, the default); `-O2` inlines larger words; `-O3`
    compiles each word it can through an SSA form, with values in registers
    (`--ir-report` says what came of each word, `--dump-ir` prints the form);
-   `--profile` and `--leak-check` take `-O3` too, and with `--coverage`,
+   `--profile`, `--leak-check` and `--coverage` take `-O3` too, and with
    `--annotate-asm`, `--check-rstack` or `--check-dstack` it is `-O2` and a note
    says so.
    `-O0` and `--fast-build` turn it all off; `--no-peephole`, `--no-folding`,

@@ -3576,6 +3576,17 @@ word ir_branch_dropping_n
     end
 end
 
+#ir_match_cov [*, b | rc] -> [*]
+# --coverage: a clause's point among the match's tests (the call of the
+# word its record names) before them.
+word ir_match_cov
+    with b rc in
+        rc @ 32 + @ dup 0 == if drop ret end
+        b @ 240 + @ 0 < if drop ret end
+        b @ b @ @ 8 + @ rot c-dictionary_lookup ir_word_ends
+    end
+end
+
 #ir_match [*, b | spec] -> [*]
 word ir_match
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -3597,7 +3608,8 @@ word ir_match
         miss spec @ 24 + @ if spec @ 24 + @ else spec @ 32 + @ end !
         c 0 !
         while c @ fp__ @ 16 + @ u< if b @ 424 + @ not else 0 end if b @ 432 + @ not else 0 end do
-            rc fp__ @ 8 + @ c @ 5 shl + !
+            rc fp__ @ 8 + @ c @ 40 * + !
+            b @ rc @ ir_match_cov
             body b @ rc @ 24 + @ ir_label_block !
             hit rc @ 16 + @ if b @ 0 ir_new_block else body @ end !
             skip b @ 0 ir_new_block !
@@ -3684,7 +3696,8 @@ word ir_match_string
         miss spec @ 24 + @ if spec @ 24 + @ else spec @ 32 + @ end !
         c 0 !
         while c @ plan @ 16 + @ u< if b @ 424 + @ not else 0 end if b @ 432 + @ not else 0 end do
-            rc plan @ 8 + @ c @ 5 shl + !
+            rc plan @ 8 + @ c @ 40 * + !
+            b @ rc @ ir_match_cov
             body b @ rc @ 24 + @ ir_label_block !
             hit rc @ 16 + @ if b @ 0 ir_new_block else body @ end !
             drop_ rc @ 16 + @ if 0 else 2 end !

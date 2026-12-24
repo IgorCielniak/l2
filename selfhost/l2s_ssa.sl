@@ -1571,6 +1571,166 @@ word ssa-label-push
     end
 end
 
+# ---- --coverage: the points of a plain build, as calls of :asm words ------
+# Each point is the text l2s's own code writes for the op (rc-emit-cov),
+# made when the definition is: an op calling an :asm word of that text and
+# no cells, which the form keeps (it writes memory) and never merges with
+# another (each its own word).
+
+#ssa-cov-point [*, o | place] -> [* | after]
+# The point rc-emit-cov writes with op o, written to the output; whether
+# it goes after the op (a label's, which a jump reaches).
+word ssa-cov-point
+    over @
+    with o pl k in
+        k @ 0 == if
+            o @ 16 + @ 0 == o @ 8 + @ -7 == o @ 8 + @ -8 == or and if
+                o @ 8 + @ pl @ cov-guard-point 0 ret
+            end
+        end
+        cv-n @
+        with n0 in
+            k @ 4 == k @ 5 == or k @ 15 == or k @ 20 == or k @ 21 == or k @ 23 == or not if
+                pl @ cov-point
+            end
+            pl @ 7 band 2 == if n0 @ cov-match-begin end
+        end
+        k @ 10 ==
+    end
+end
+
+#ssa-cov-tail? [* | o] -> [* | flag]
+# Op o (op rc-ei of the ops rc-ep) is a call rc-call writes as a jump.
+word ssa-cov-tail?
+    dup @ 7 != if drop 0 ret end
+    rc-res
+    with e in
+        e @ 0 == if 0 ret end
+        e @ rc-flag-inline? if
+            e @ rc-copying? not if e @ rc-inline-ok? else 0 end if 0 ret end
+        end
+        e @ 32 + @ 0 == if e @ rc-asm-inline? else 0 end if 0 ret end
+        e @ rc-qcall? if 0 ret end
+        e @ rc-auto-inline? if 0 ret end
+        e @ dict == if 0 ret end
+        e @ rc-word-kind? rc-tail? and
+    end
+end
+
+#ssa-cov-plan [* | entry] -> [* | table]
+# The points of the definition's ops: two cells an op, its point's text
+# (a C string; 0: none) and whether it goes after the op (a label's,
+# which a jump reaches).
+word ssa-cov-plan
+    dup rc-rec dup @ swap 8 + @
+    cv-emw @ cv-def @ cv-file @ cv-line @
+    with e p n ow od of ol in
+        # (the words rc-emit-ops gives points (see there), and the inline
+        # words, whose copies the form makes from these ops: l2s's own
+        # code copies them with the caller's)
+        e @ 32 + @ dup 0 == swap 2 == or
+        e @ 112 + @ 0x200010 band 0 == and if e @ else 0 end
+        cv-emw swap ! cv-def 0 !
+        rc-ep @ rc-en @ rc-ei @ rc-dep @
+        e @ rc-dl-slot @ n @ 1 max 16 * c-zalloc 0
+        with sp sn si sd pl t i in
+            # (an inline word's ops copied: no call in it a jump)
+            rc-ep p @ ! rc-en n @ ! rc-dep e @ 32 + @ 2 == !
+            while i @ n @ < do
+                on @ t @ i @ 16 * +
+                with o0 r in
+                    p @ i @ 32 * + pl @ dup if i @ 8 * + @ end ssa-cov-point
+                    r @ 8 + swap !
+                    on @ o0 @ > if
+                        r @ obuf @ o0 @ + on @ o0 @ - c-str-of !
+                        on o0 @ !
+                    end
+                    # (a call l2s's code makes a jump, the return right
+                    # after it skipped: no point of the return)
+                    rc-ei i @ !
+                    i @ 1 + n @ < if p @ i @ 1 + 32 * + @ 14 == else 0 end if
+                        p @ i @ 32 * + ssa-cov-tail? if i i @ 1 + ! end
+                    end
+                end
+                i i @ 1 + !
+            end
+            cv-emw ow @ ! cv-def od @ ! cv-file of @ ! cv-line ol @ !
+            rc-ep sp @ ! rc-en sn @ ! rc-ei si @ ! rc-dep sd @ !
+            t @
+        end
+    end
+end
+
+#ssa-cov-op [*, text | def] -> [*]
+# A call of an :asm word of the text and no cells pushed on the
+# definition's body.
+word ssa-cov-op
+    swap ssa-cov-word
+    with def nm in
+        1 def @ ssa-push-kind Op.data + nm @ !
+    end
+end
+
+#ssa-cov-word [* | text] -> [* | name]
+# An :asm word of the text and no cells, its name.
+word ssa-cov-word
+    with s in
+        tx-begin "__l2s_cov_" tx-append s @ tx-hex tx-string
+        AsmDefinition.size c-zalloc Word.size c-zalloc
+        with nm a w in
+            a @ AsmDefinition.name + nm @ !
+            a @ AsmDefinition.body + s @ !
+            a @ AsmDefinition.inline_def + 1 !
+            a @ AsmDefinition.fx +
+            with fx in
+                fx @ StackEffect.exact + 1 !
+                fx @ StackEffect.has_in + 1 !
+                fx @ StackEffect.has_out + 1 !
+            end
+            w @ Word.name + nm @ !
+            w @ Word.asm_def + a @ !
+            w @ Word.inline_def + 1 !
+            ssa-dict @ nm @ w @ strmap_set
+            nm @
+        end
+    end
+end
+
+#ssa-cov-join [*, table, from | to] -> [* | text]
+# The points of ops from up to to as one text (0: none), taken.
+word ssa-cov-join
+    0
+    with t a b n in
+        tx-begin
+        while a @ b @ < do
+            t @ a @ 16 * +
+            with r in
+                r @ @ if r @ @ tx-cstr r @ 0 ! n n @ 1 + ! end
+            end
+            a a @ 1 + !
+        end
+        tx-string
+        n @ 0 == if ca-free 0 end
+    end
+end
+
+#ssa-cov-flush [*, table, from, to, def | before] -> [*]
+# The points of ops from up to to not yet pushed, pushed (before: only
+# those that go before their ops).
+word ssa-cov-flush
+    with t a b def pre in
+        while a @ b @ < do
+            t @ a @ 16 * +
+            with r in
+                pre @ r @ 8 + @ and not if
+                    r @ @ dup if def @ ssa-cov-op r @ 0 ! else drop end
+                end
+            end
+            a a @ 1 + !
+        end
+    end
+end
+
 #ssa-def-make [* | entry] -> [* | Definition]
 # The definition of a word of code, its ops l2c's.
 word ssa-def-make
@@ -1594,9 +1754,26 @@ word ssa-def-make
             end
             p @ n @ ssa-aliases
             ssa-mn 0 ! ssa-mskip 0 ! ssa-mdrop 0 ! ssa-mguard 0 ! ssa-mgcopy 0 !
-            0
-            with i in
+            # (--coverage: the points made first, pushed before their ops, a
+            # label's after it, those of a match's skipped tests and of the
+            # copy of its cell once they are past)
+            cv-n @ opt-cov @ if e @ ssa-cov-plan else 0 end cv-n @ 0 0
+            with c0 ct c1 cd i in
                 while i @ n @ < if d @ Definition.l2s_refused + @ not else 0 end do
+                    ct @ if
+                        # (a clause's label: the points of its tests the
+                        # clause's, made where the form tests it)
+                        ssa-mskip @ if p @ i @ 32 * + @ 10 == else 0 end if
+                            p @ i @ 32 * + 8 + @ 0 ssa-mclause?
+                            dup if 40 + @ end
+                            dup if ct @ cd @ i @ ssa-cov-join dup if ssa-cov-word end swap 24 + swap ! cd i @ ! else drop end
+                        end
+                        ssa-mskip @ ssa-mdrop @ or ssa-mgcopy @ or not if
+                            ct @ cd @ i @ d @ 0 ssa-cov-flush
+                            ct @ i @ i @ 1 + d @ 1 ssa-cov-flush
+                            cd i @ !
+                        end
+                    end
                     p @ i @ 32 * + d @ ssa-match-op
                     dup 0 < if drop d @ Definition.l2s_refused + 1 ! continue end
                     if i i @ 1 + ! continue end
@@ -1614,6 +1791,12 @@ word ssa-def-make
                 # (a match left open: not as l2s writes one)
                 ssa-mn @ ssa-mskip @ or ssa-mdrop @ or ssa-mguard @ or ssa-mgcopy @ or if
                     d @ Definition.l2s_refused + @ 0 == if d @ Definition.l2s_refused + 1 ! end
+                end
+                ct @ if
+                    ct @ cd @ n @ d @ 0 ssa-cov-flush
+                    # (a definition the form refuses: its points made again
+                    # by l2s's own code, these taken back when the last)
+                    d @ Definition.l2s_refused + @ if cv-n @ c1 @ == if cv-n c0 @ ! end end
                 end
             end
         end
@@ -1956,7 +2139,7 @@ word c-ct_word_bare_operator drop 0 end
 word c-rt_match_plan_of
     nip
     with spec in
-        24 c-zalloc spec @ 8 + @ dup 1 + 32 * c-zalloc
+        24 c-zalloc spec @ 8 + @ dup 1 + 40 * c-zalloc
         with plan n cl in
             plan @ spec @ 40 + @ !
             plan @ 8 + cl @ !
@@ -1964,10 +2147,11 @@ word c-rt_match_plan_of
             0
             with c in
                 while c @ n @ < do
-                    cl @ c @ 32 * + spec @ @ c @ 56 * +
+                    cl @ c @ 40 * + spec @ @ c @ 56 * +
                     with rc mc in
                         rc @ mc @ @ ! rc @ 8 + mc @ 8 + @ !
                         rc @ 16 + mc @ 48 + @ ! rc @ 24 + mc @ 16 + @ !
+                        rc @ 32 + mc @ 24 + @ !
                     end
                     c c @ 1 + !
                 end
@@ -1982,12 +2166,12 @@ end
 #ssa-on? [*] -> [* | flag]
 # The SSA form writes the definitions' code: -O3 of an optimized
 # plain build, as l2c's (not -O0, --no-peephole, --no-auto-inline, the
-# debug build, coverage or the stack checks).
+# debug build or the stack checks).
 word ssa-on?
     opt-o3 @ not if 0 ret end
     opt-o0 @ opt-noai @ or if 0 ret end
     opt-nopass @ 2 band if 0 ret end
-    opt-debug @ opt-cov @ or opt-rs @ or opt-ds @ or if 0 ret end
+    opt-debug @ opt-rs @ or opt-ds @ or if 0 ret end
     rc-plain?
 end
 

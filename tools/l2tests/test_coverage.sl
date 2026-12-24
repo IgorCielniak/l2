@@ -139,3 +139,88 @@ test "an exit by syscall, and l2 cov"
         out "not run 5: \"after\" puts" assert-contains
     end
 end
+
+#cov-build-at [*, src, src_len, exe, exe_len, opt | opt_len] -> [*]
+# Builds SRC with --coverage and the optimization level OPT into EXE.
+word cov-build-at
+    let s sn e en o on in
+        scratch l2s-in s sn cmd_arg o on cmd_arg "--no-cache --coverage -o" args e en cmd_arg
+        300000 cmd_timeout run
+        "the --coverage build" ok
+    end
+end
+
+#cov-at [*, src, src_len, opt | opt_len] -> [*, points, points_len, out, out_len, report | report_len]
+# SRC built with --coverage at OPT and run: its points' lines (as
+# point-lines), its output and the report of l2cov.
+word cov-at
+    let s sn o on in
+        "o" o on str_cat scratch-path
+        let e en in
+            s sn e en o on cov-build-at
+            e en in-scratch
+            code 0 assert=
+            out
+            e en s sn point-lines 2swap
+            e en l2cov out
+        end
+    end
+end
+
+test "-O3: the points, the output and the report as -O2's"
+    # The SSA form keeps each point where the plain build writes it: a
+    # branch's, a loop's, a label's after it, an inline word's, a match's
+    # tests' and its guard's.
+    "o3.sl" "import stdlib.sl
+inline word twice 2 * end
+#classify [* | n] -> [* | k]
+word classify
+    dup 0 < if drop -1 ret end
+    match
+        [0] => 10
+        [1..3] => 20
+        [*] when 100 > => 30
+        [_] => 40
+    end
+end
+#total [* | n] -> [* | s]
+word total
+    0 swap
+    for
+        r@ 2 % 0 == if r@ + else 1 + end
+    end
+    1 +
+end
+#walk [* | n] -> [* | k]
+word walk
+    0 swap
+    while dup 0 > do
+        swap 1 + swap 2 /
+    end
+    drop 1 +
+end
+word main
+    -5 classify puti cr
+    0 classify puti cr
+    2 classify puti cr
+    500 classify puti cr
+    50 classify puti cr
+    10 total puti cr
+    100 walk puti cr
+    4 twice puti cr
+    0
+end
+" write-scratch
+    let src srcn in
+        src srcn "-O2" cov-at
+        let p2 p2n o2 o2n r2 r2n in
+            src srcn "-O3" cov-at
+            let p3 p3n o3 o3n r3 r3n in
+                o3 o3n o2 o2n assert-str=
+                p3 p3n p2 p2n assert-str=
+                r3 r3n r2 r2n assert-str=
+                o2 o2n "-1\n10\n20\n30\n40\n" assert-contains
+            end
+        end
+    end
+end

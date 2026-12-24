@@ -656,6 +656,15 @@ test "a crash: lev ends at once by the signal, the changes written and where the
     "one\n" "Ax^[:l2 tb_new buf-new 1 Buf.tb! 0 g_script_depth! 0 @" crash-run
     code 139 assert= err "\n  a buffer could not be written\n" assert-contains recovered "onex\n" assert-str=
     "one\n" "Ax^[:l2 0 g_script_depth! 1 g_bufs! 0 @" crash-run code 139 assert= err "lev: crashed (SIGSEGV)" assert-starts-with
+    # (an overflow of a stack, by lev's own code: it says which)
+    "one\n" "Ax^[:l2 word ff begin 1 again end\r\n:l2 0 g_script_depth! ff" crash-run
+    code 139 assert= err "lev: crashed (data stack overflow)\n  c.txt: its changes are in " assert-starts-with recovered "onex\n" assert-str=
+    "one\n" "Ax^[:l2 word ff begin 1 >r again end\r\n:l2 0 g_script_depth! ff" crash-run
+    code 139 assert= err "lev: crashed (return stack overflow)\n  c.txt: its changes are in " assert-starts-with recovered "onex\n" assert-str=
+    "one\n" "Ax^[:l2 word ff ff 1 end\r\n:l2 0 g_script_depth! ff" crash-run
+    code 139 assert= err "lev: crashed (native stack overflow)\n  c.txt: its changes are in " assert-starts-with recovered "onex\n" assert-str=
+    # (in a script: its error, and lev goes on)
+    "one\n" "Ax^[:l2 word ff begin 1 again end\r\n:l2 ff" crash-run code 0 assert= last-row "script: it faulted: data stack overflow" assert-str= out " 1 onex" assert-contains
     # (the same fault in a script: its error, and the heap still works)
     "one\n" ":l2 12345 hfree\r\nAx^[:w" crash-run code 0 assert= "c.txt" read-scratch "onex\n" assert-str=
 end
@@ -2197,6 +2206,35 @@ test "on a pseudo-terminal: a script's exit, a fault and Ctrl-C give the termina
         "timeout 20 script -qfec \"stty rows 20 cols 60; echo \\$\\$ > pid; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " exec " str_cat p pn str_cat " -u NONE t.txt\" /dev/null; cat st/lev/recover/*t.txt.lev; rm -rf st" str_cat
         sh
         out "\e[?1049l" assert-contains out "/t.txt\nhi\nhi\n" assert-ends-with
+    end
+end
+
+test "on a pseudo-terminal: a :w during the check of the text before ends that check"
+    "script" have? not if "no script" skip-test end
+    "timeout" have? not if "no timeout" skip-test end
+    # (a compiler that takes 20 seconds for a text with `slow` in it)
+    "cc" "#!/bin/sh
+echo start ${1##*/} | sed 's/lev-[0-9]*/lev/' >> log
+grep -q slow $1 && exec sleep 20
+echo done >> log
+echo '{\"severity\":\"warning\",\"code\":\"\",\"message\":\"fast\",\"path\":\"'$1'\",\"line\":1,\"column\":1,\"length\":1,\"notes\":[],\"helps\":[],\"fixes\":[]}'
+" write-scratch 0x1ed chmod drop
+    "a.sl" "word main 0 end\n" write-scratch 2drop
+    "b.sl" "word main 0 end\n" write-scratch 2drop
+    __lev_tool "lev" _sup_tool dup strlen
+    let p pn in
+        # (a.sl slow, then not: its second check begins at once; slow again,
+        # b.sl written meanwhile, a.sl deleted: b.sl's turn; slow at the end)
+        "(sleep 0.6; printf 'O# slow\\033:w\\r'; sleep 0.4; printf 'ccfast\\033:w\\r'; sleep 0.6; "
+        "printf 'cc# slow\\033:w\\r'; sleep 0.4; printf ':e b.sl\\rO# b\\033:w\\r'; sleep 0.4; printf ':bd a.sl\\r'; sleep 0.6; " str_cat
+        "printf ':w\\rcc# slow\\033:w\\r'; sleep 0.4; printf ':q\\r'; sleep 0.3) | " str_cat
+        "timeout 20 script -qfec \"stty rows 20 cols 60; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " " str_cat p pn str_cat
+        " -u NONE --compiler $PWD/cc a.sl\" /dev/null; ls -A | grep '^.lev-'; rm -rf st; echo; cat log" str_cat
+        sh
+        # (the warning's place underlined)
+        out "\e[0;4:3;33mf" assert-contains
+        out "\nstart .lev-a.sl\nstart .lev-a.sl\ndone\nstart .lev-a.sl\nstart .lev-b.sl\ndone\nstart .lev-b.sl\n" assert-ends-with
+        out "\n.lev-" assert-not-contains
     end
 end
 

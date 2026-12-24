@@ -1,0 +1,5 @@
+{
+  "description": "fault.sl: stack overflows handled (native only: it faults on purpose)",
+  "native_only": true,
+  "skip_flags": {"--leak-check": "the fault handlers' stacks stay mapped for as long as the program runs"}
+}

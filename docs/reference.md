@@ -436,7 +436,7 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
 | `int`, `byte`, `flag` | each other, a number literal |
 | `ptr` | an address of any kind, the literal 0 |
 | a struct's or variant's name | that one, `ptr`, the literal 0; not another struct's |
-| `float` | `float`, the literal 0 |
+| `float` | `float`, the literal 0, a literal as large as a float's bits (`0x3ff0000000000000`) |
 | `kind Fd int` | `Fd`, a number literal; not an `int` (`n as Fd` says it is one) |
 | an `enum`'s name | its own; a `bits` type's also the literal 0 |
 | a tuple | its own cells, or cells that fit its parts; not another tuple of a name |
@@ -447,13 +447,40 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
   (`f32`, `f64`), a `ptr` or a `byte` (`u8`); one given by a width (`field x 8`) has none.
 - A `let` or `with` name without a kind has that of what is stored in it.
 - `+ - *` and the other integer operators warn on a float, on two addresses (their
-  difference is an `int`) and on two different kinds; an address and an offset make a `ptr`.
+  difference is an `int`) and on two different kinds; an address and an offset make a `ptr`, and `%` and
+  `shr` of an address an `int`.
   Comparisons take two of a family, or a literal. `if`, `while` and `for` warn on a float.
 - Compile-time words, words whose effect varies (`...`) and those the stack check gives up
   on are not checked.
 
 `-W no-kinds` turns the warnings off, `--check` makes them errors, and they go with the
 stack check (`--no-stack-check`).
+
+With `float.sl` imported, `+ - * /` and `== != < > <= >=` on two values known to be floats are
+the float words: `x x * y y * + fsqrt` compiles as `x x f* y y f* f+ fsqrt`. Known are float
+literals, names, inputs and outputs of kind `float` (or of a kind made over it), `as float`, struct
+fields `f32` and `f64`, a local whose first value was a float, and what stack words and branches
+carry of them. The choice is made where the operator is read, so a word used before its definition
+is not known there: if the stack check finds later that both sides are floats, that is an error
+(`kind-float-late`). A float and an integer are never converted: that is a warning, write
+`2 int>float` or `2.0`.
+
+A checkpoint, a comment that starts with `#:`, says what a word's stack holds at that place:
+the word's own cells, its inputs included, the top one last. It makes no code; the compiler
+warns (`warning[warning-stack-checkpoint]`) when the depth or a kind is another:
+
+```
+#area [*, w:int | h:int] -> [* | a:int]
+word area
+    over over    #: [*, w, h, w | h]
+    * nip nip    #: [* | a:int]
+end
+```
+
+An item with a kind also gives it to a cell whose kind is not known from there on. After `...`
+only the cells on top are listed: `#: [*, ... | s:str]`. In a word that the stack check does not
+follow (a runtime `match`, a varying effect) a checkpoint is a warning of its own, as nothing can
+be said there. `#:` without a `[` after it is a plain comment.
 
 `l2s --emit-kinds FILE` lists a program's kinds, a line each: `NAME FORM BASE CELLS PARTS`
 (`Span tuple Span 2 ptr,int`). A wrong declaration or an unknown name in a `kind`, a `let`
@@ -486,6 +513,11 @@ Type names: `char`, `short`, `int`, `long`, `long long`, their `unsigned` forms,
 `int8_t` ... `uint64_t`, `size_t`, `ssize_t`, `bool`, `float`, `double`, `void`, any
 pointer (`T*`), `struct NAME`, and the short names `i8` ... `u64`, `f32`, `f64`,
 `isize`, `usize`, `ptr`. An unknown name is taken as an 8-byte integer.
+
+The types are [kinds](#kinds-kind-and-as) for the stack check: `double` and `float` are `float`,
+`bool` a `flag`, `struct NAME`, `NAME *` of a struct and `enum NAME` that name's kind, another
+pointer a `ptr`, C's integer types and the names in `_t` an `int`; `uintptr_t`, `intptr_t` and
+unknown names have none. The extra arguments of a variadic function are not checked.
 
 A program that calls a function declared in C form is linked with libc (and libm
 when the function takes or returns a `float` or `double`); a program whose externs
@@ -537,8 +569,9 @@ end                   end                     end
 ```
 
 `struct` lays its fields out one after the other, with no padding; `field NAME
-WIDTH`, WIDTH a number of bytes or a type: `i8 u8 i16 u16 i32 u32 i64 u64 ptr f32
-f64`. `cstruct` lays them out as C does (each field aligned to its type, the size
+TYPE`, or `field NAME TYPE COUNT` for an array, TYPE a number of bytes, a type (`i8 u8
+i16 u16 i32 u32 i64 u64 ptr f32 f64`) or one of those of [Fields of other
+types](#fields-of-other-types). `cstruct` lays them out as C does (each field aligned to its type, the size
 rounded up to the largest alignment); `cfield NAME TYPE`, or `cfield NAME TYPE COUNT`
 for an array (a COUNT of 0, as C's flexible array member, takes no room but aligns
 the field and the struct). `cunion` is a `cstruct` with every field at offset 0. They define:
@@ -603,6 +636,58 @@ end
 8
 7
 ```
+
+#### Fields of other types
+
+A field of a `struct` may also be
+
+- a `struct`, `cstruct` or `cunion` defined before: it lies in the struct, its whole size;
+- `NAME*`, a pointer to a struct (8 bytes); NAME may be the struct itself or one defined
+  later;
+- a kind of one cell (`kind`, `enum`, `bits`, a variant's name): 8 bytes;
+- any of the types with a COUNT after it: that many of them, one after the other.
+
+```l2
+import stdlib.sl
+
+struct Point field x i32 field y i32 end
+kind Fd int
+struct Shape
+    field pos Point            # a Point, 8 bytes
+    field next Shape*          # a pointer to a Shape
+    field fd Fd                # a cell, an Fd
+    field tags u32 16          # an array
+end
+
+word main
+    Shape.size alloc
+    let s in
+        s 3 Shape.pos.x!  s s Shape.next!  s 5 as Fd Shape.fd!
+        s Shape.next@ Shape.pos.x@ puti cr          # 3
+        Shape.pos.y.offset puti cr                  # 4
+        s Shape.tags.addr s - puti cr               # 24
+        Shape.tags.count puti cr                    # 16
+        s Shape.size free
+    end
+    0
+end
+```
+
+| Word | Effect |
+|---|---|
+| `S.f@`, `S.f!` | a pointer, a kind: the cell, of the field's kind |
+| `S.f.addr` | `[* \| s:S] -> [* \| addr]`: the field's address (of an embedded struct, a pointer to that struct); any field has it |
+| `S.f.size`, `S.f.offset` | the size of the whole field, its offset |
+| `S.f.count` | an array's COUNT |
+| `S.pos.x@`, `S.pos.x!`, `S.pos.x.addr`, ... | every word of a field of an embedded struct, at the two offsets together, at any depth |
+
+These words are made when the program uses them: a word of your own with such a name,
+wherever it is defined, is the one called. They take and leave the kinds of the fields, so
+the stack check tells a `Point` from a `Shape`, and `+` of two `f32` fields adds floats.
+
+`l2s --emit-structs FILE` lists a program's structs, a line each, `struct NAME SIZE ALIGN
+FORM`, and a line for each field, `field NAME.FIELD OFFSET SIZE COUNT TYPE` (SIZE of the
+whole field, COUNT `-` when it is no array).
 
 ### Globals
 
@@ -1339,13 +1424,20 @@ stack, as a `with` block does: the previous scope on the thread's chain, the cod
 running its defers on a throw, and a mask of the defers that ran. A call may throw
 when it is `throw`'s, a call through a pointer or a quotation, gen.sl's `gen_next`, a
 call of a word not yet defined, or of a word with such a call, whether except.sl is imported yet or not.
-Linking such a scope takes nine instructions after the frame's four at its start (no
-call), one instruction per defer and six at each way out; other scopes cost nothing
+In an executable, linking such a scope takes six instructions after the frame's four at
+its start (no call), one instruction per defer and two at each way out (measured: 0.8 ns
+for a scope with a defer, half of what it was): the chain of scopes is found through the
+GS segment, which the program's start makes the main thread's with one system call (0.1
+to 0.8 us of a start of 190 us; a program with no such scope makes none). In a library,
+whose host may use GS itself, and with `--no-gs` it is nine and six. Use `--no-gs` for a
+program that sets GS for something of its own, or that loads (dlopen) an L2 library
+that starts threads. Other scopes cost nothing
 beyond their defers' code. `r@` in a loop body with such a
 frame reads the frame, not the counter: name the index (`for i in`). An -O3 build
 compiles a word with a linked scope as -O2 does. Compile-time code has no defer.
-`gen_free` of a generator suspended in a scope runs the scope's defers too, so a call of
-`gen_yield` counts as one that may throw.
+`gen_free` of a generator suspended in a scope runs the scope's defers too, and so does
+`task_free` of an async.sl task that waits or has yielded, so a call of `gen_yield` or
+`yield` counts as one that may throw.
 `l2 migrate --rule defer` writes the old defer.sl's `func NAME ... fend` and `&W defer`
 as words and defer blocks.
 
@@ -1557,7 +1649,8 @@ a compile-only word `[* | handle] -> [*]`; `place` is `"prefix"` (written before
 `word` or `:asm`, as `inline` is), `"suffix"` (after the definition's `end` or
 `;`, as `noinline` is) or `"both"`; `kinds` is a list of `"word"` and `":asm"`,
 or nil for both. A modifier name at the top level is the modifier; anywhere else
-it is an ordinary call of whatever has that name. Its arguments, if any, follow
+it is an ordinary call of whatever has that name (and so is one that is only a
+suffix, not on the line of a definition's end, when a word has its name). Its arguments, if any, follow
 it, and its handler reads them with the parser words (`next-token`, ...).
 
 A suffix handler runs when it is read, the definition just before it complete. A
@@ -1587,8 +1680,8 @@ What the handler can do with the handle:
 | `ct-modifier-error`, `ct-modifier-warning` | an error or a warning (`warning-modifier`) at the modifier |
 | `ct-modifier-name`, `ct-modifier-place` | the running modifier's name, and `"prefix"` or `"suffix"` |
 
-A handler can also define words (`ct-definition-register-source`, `emit`) and
-subscribe to compiler events (`ct-event-subscribe`). A program with no modifier of its
+A handler can also define words (`ct-definition-register-source`, `emit`: read after
+the definition's last modifier) and subscribe to compiler events (`ct-event-subscribe`). A program with no modifier of its
 own pays nothing for them.
 
 ```l2
@@ -2033,6 +2126,152 @@ and `ct-diagnostic-note` report at the call. `--ct-time-limit` and
 not kept in the build cache, since a cached build would not run it. Code evaluated by
 libl2 or the REPL has no `program.*` events.
 
+### One loop instead of handlers
+
+`metaprogram.sl`'s `compiler-loop NAME` runs the compile-only word `NAME` beside the
+compile: `compiler-next-message [*] -> [*, map | 1] || [* | 0]` waits for the next
+`program.*` event and gives it, and 0 once no other follows. What the word does
+between two messages runs in the event's handler, so source is added after a
+`program.parsed`. Its locals and stack stay between the messages.
+
+```l2
+import stdlib.sl
+import metaprogram.sl
+
+word my-build
+  0 let own in
+    while compiler-next-message do
+      let e in
+        e event-name "program.parsed" string-equal? if
+          e "round" event-payload-get drop 1 == if "word answer 42 end" ct-program-add-source end
+        end
+        e event-name "program.checked" string-equal? if ct-program-defs list-length own! end
+      end
+    end
+    own 0 > if "the compile is over" puts end
+  end
+end compile-only
+
+compiler-loop my-build
+
+word main answer puti cr 0 end
+```
+
+Several loops run in the order they were started. A compile that fails does not go
+on in them.
+
+### Plugins
+
+`-p NAME[=ARG]` (`--plugin`, repeatable) loads a file of compile-time code before the
+program, whose source stays as it is. A NAME with a `/` or ending in `.sl` is a path;
+another is `plugins/NAME.sl`, looked for as an import is (in the working directory,
+`stdlib/`, the `-I` directories and the compiler's own stdlib). The file is read as
+`import PATH as NAME`, so its words are `NAME.w` and take none of the program's names
+(those of the files it imports are shared, as any import's). Then its `plugin-init
+[*] -> [*]` runs, if it has one: it subscribes to events, defines modifiers.
+`ct-plugin-arg [*] -> [* | arg]` gives it ARG, or nil.
+
+```sl
+# rules.sl: l2s -p ./rules.sl program.sl
+import stdlib.sl
+
+#check-all [* | event] -> [*]
+word check-all
+  drop ct-program-defs
+  let defs in
+    defs list-length for
+      defs r@ 1 - list-get
+      let h in
+        h ct-def-own? if
+          h ct-def-name string-length 40 > if h ct-def-name " is a long name" string-append ct-diagnostic-warning end
+        end
+      end
+    end
+  end
+end compile-only
+
+word plugin-init "program.checked" "check-all" nil ct-event-subscribe drop end compile-only
+```
+
+A handler named in a string (`ct-event-subscribe`, `ct-modifier-define`,
+`ct-modifier-later`) is first looked for among the words of the file whose code names
+it, so a file works the same as a plugin, imported, or imported `as` a name. A plugin
+that is not found is `plugin-not-found`; `-p` in a `flags` line is `plugin-invalid`
+(plugins are loaded before the files are read). `--repl` loads plugins too.
+
+Two come with the stdlib:
+
+- `test` runs the program's tests, whatever its `main`: those of `test.sl`'s forms, and
+  every word with `test` after its end (on that line), which another build leaves a
+  word nothing calls. `l2s -p test app.sl --run -- --format tap` (or `json`, `junit`).
+
+  ```sl
+  import test.sl
+  word adds 2 2 + 4 assert= end test
+  ```
+- `registry` makes a table of commands from the words themselves. A program that needs
+  the table imports it (`import plugins/registry.sl`), and then builds without `-p`.
+  `command "NAME" ["DOC"]` follows a definition (more than once for more names); the
+  program calls `command-find [*, name | len] -> [*, fn | found]`, and
+  `command-count`, `command-name`, `command-help` and `command-fn` (by index, in the
+  order of the source) for a list.
+
+```l2
+import stdlib.sl
+import plugins/registry.sl
+
+word greet "hello" puts end command "greet" "say hello"
+word leave "bye" puts end command "leave" "say goodbye" command "quit" "the same"
+
+word main
+  "leave" command-find if call else drop end
+  command-count for
+    command-count r@ - dup command-name write_buf ": " write_buf command-help puts
+  end
+  0
+end
+```
+
+```output
+bye
+greet: say hello
+leave: say goodbye
+quit: the same
+```
+
+### A metaprogram: the command line itself
+
+`l2s --metaprogram FILE ARGS...` compiles the program FILE into the user's cache (as
+`--build` does with a build script) and runs it in place of the compiler, where the
+compiler was started, with all the other arguments (those after `--` too) and `L2S`
+set to the compiler. Its status is the command's. It decides what is compiled, with
+the words of [stdlib/build.sl](../stdlib/build.sl); the compiles it runs with `$L2S`
+are plain ones. A FILE with a `/` or ending in `.sl` is a path; another is
+`meta/FILE.sl`, looked for as a plugin is.
+
+`default` (stdlib/meta/default.sl) compiles what its arguments say: `l2s --metaprogram
+default app.sl -O2` does what `l2s app.sl -O2` does, and no other command line goes
+through it. It is what a metaprogram starts from:
+
+```
+# tools/strict.sl: l2s --metaprogram tools/strict.sl app.sl -o app
+import stdlib.sl
+import meta/default.sl as default
+
+word main
+    default.default-args
+    "-W" strlist_push "all" strlist_push "--Werror" strlist_push
+    default.default-main
+end
+```
+
+(Options added at the end go to the program when the arguments have a `--`.)
+`compilation-exec` runs a compilation on the program's own terminal, as
+`default-main` does; `compilation-run` keeps what the compiler reports as records.
+`compilation-metaprogram` gives a build script's compilation the option.
+
+A build script, a plugin and a metaprogram have the trust of any program you run.
+
 ## Modules and directives
 
 ### `import`
@@ -2065,7 +2304,8 @@ preprocessor and declares what it finds: functions as C-form externs, structs as
 `cstruct`, unions as `cunion`, enum constants and the header's own integer
 `#define`s as constants. All of them have priority -1, so they never replace a
 word of the program or the stdlib. The header's typedefs stand for their types (a
-`typedef enum` for an int), and the structs are laid out as gcc lays them out: a run
+`typedef enum` for an int; its name and an enum's tag are kinds, which its constants have and
+an `int` fits both ways, as in C), and the structs are laid out as gcc lays them out: a run
 of bit-fields takes the bytes it covers, as `_bitsN` fields.
 
 ### `flags`
@@ -2140,6 +2380,12 @@ Both L2 stacks grow downward and `r12`/`r13` point at their top cell. Nothing
 checks for overflow or underflow at run time unless `--stack-guard` (an
 inaccessible page below each stack, which `--crash-handler` also puts there),
 `--check-dstack` or `--debug` asks for it.
+
+A program that wants to handle an overflow calls `stack_guard` of `fault.sl` at its
+start (the lowest page of each stack becomes inaccessible, at no cost while it runs)
+and installs its handler with `signal_handle_fault`, which runs it on stacks with
+room; `fault_stack` names the stack that overflowed. `tui.sl` does both, so
+`tui_on_crash` words run for an overflow too.
 
 ### Memory
 
@@ -2508,6 +2754,7 @@ effect comment.
 | `modifiers.sl`, `modifiers_builtin.sl` | modifiers of your own made easy: `tag`, `hot`, `traced`, `timed`, `leaf`, `nosys`, `flags-modifier`, `wrap-modifier`, `check-modifier` (see [modifiers.sl](#modifierssl)); the built-in modifiers written with the API (opt-in) |
 | `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks, sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
+| `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
 | `evloop.sl`, `signalfd.sl`, `inotify.sl` | an event loop running a quotation per event: `ev_on_fd`, `ev_timer` (one-shot or repeating), `ev_signal`, `ev_watch` (inotify), `ev_child` (pidfd), `ev_cancel`, `ev_run`, `ev_run_once`, `ev_stop`, `ev_count`, `ev_free`, `ev_sched_run` (async.sl's tasks on the loop); signals as descriptors (`sig_block`, `sig_unblock`, `sig_blocked?`, `signalfd_new`, `signalfd_read`); file change events (`inotify_new`, `inotify_add`, `inotify_remove`, `inotify_read`, `inotify_next`, `inev_mask`, `inev_name`, the `IN_` bits); see [tutorials/systems.md](tutorials/systems.md#an-event-loop) |
 | `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O and `async_sleep_ms`; generators; OS threads (the stdlib's state is each thread's own, and its heaps take a lock once a thread runs), mutexes, condition variables, semaphores, atomics, bounded channels (`chan_put`, `chan_get`), wait groups, `once` and read-write locks |
@@ -2522,4 +2769,5 @@ effect comment.
 | `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
-| `lambda.sl`, `meta.sl`, `ct_store.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
+| `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
+| `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](#plugins)) |

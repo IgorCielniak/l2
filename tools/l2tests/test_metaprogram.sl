@@ -15,7 +15,7 @@ word build
     let n nn s sn a an in
         n nn ".sl" str_cat "import stdlib.sl\n" s sn str_cat write-scratch
         let p pn in
-            scratch l2s-in p pn cmd_arg a an args "--no-cache" cmd_arg run
+            scratch l2s-in p pn cmd_arg "--no-cache" cmd_arg a an args run
         end
     end
 end
@@ -288,6 +288,18 @@ test "a compile without handlers has no events of its own"
     err "" assert-str=
 end
 
+test "--check makes the program's code only for the events of it"
+    "import stdlib.sl\nword h drop \"told\\n\" eputs end on-event \""
+    let h hn in
+        "chk" h hn "program.parsed\"\nword main 0 end\n" str_cat "--check --time-report" build
+        code 0 assert= "told" err-times 1 assert=
+        err "optimize" assert-contains err "runtime and tables" assert-not-contains
+        "chk" h hn "word.compile.end\"\nword main 0 end\n" str_cat "--check --time-report" build
+        code 0 assert= err "told" assert-contains
+        err "runtime and tables" assert-contains
+    end
+end
+
 # ---------------------------------------------------------------------------
 #  The program model
 # ---------------------------------------------------------------------------
@@ -377,4 +389,244 @@ test "the macros and the store of a program stay for its later handlers"
     "store" "import ct_store.sl\nword h drop \"k\" 5 ct-store-set \"k\" ct-store-get drop puti cr end on-event \"program.checked\"\nword main 0 end\n" "-o store" build
     code 0 assert=
     out "5\n" assert-contains
+end
+
+# ---------------------------------------------------------------------------
+#  metaprogram.sl
+# ---------------------------------------------------------------------------
+
+test "a generator of a compile-only word reports from inside"
+    "gen" "import gen.sl\nword l1 \"one\" ct-diagnostic-note 1 gen_yield \"two\" ct-diagnostic-note 2 gen_yield end compile-only
+word start &l1 gen_new dup gen_next drop puti dup gen_next drop puti gen_free cr end compile-only\ncompile-time start\nword main 0 end\n" "--check" build
+    code 0 assert=
+    out "12\n" assert-str=
+    err "note[ct-note-raised]: one" assert-contains
+    err "note[ct-note-raised]: two" assert-contains
+end
+
+#loop-src [*] -> [*, addr | len]
+# A program with three loops: one that adds source and counts, one that
+# only looks, one that stops at its first message.
+word loop-src
+    "import metaprogram.sl
+word my-build
+    \"started\" puts 0
+    let n in
+        while compiler-next-message do
+            n 1 + n!
+            let e in
+                e event-name \"program.parsed\" string-equal? if
+                    \"answer\" ct-definition-exists? not if \"word answer 42 end\" ct-program-add-source end
+                end
+                e event-name \"program.built\" string-equal? if e \"kind\" event-payload-get drop puts end
+            end
+        end
+        n puti \" messages\" puts
+    end
+end compile-only
+word look while compiler-next-message do event-name puts end end compile-only
+word once compiler-next-message drop drop \"once\" puts end compile-only
+compiler-loop my-build\ncompiler-loop look\ncompiler-loop once
+word main answer puti cr 0 end\n"
+end
+
+test "compiler-loop: the events in one loop"
+    "loop" loop-src "-o loop" build
+    code 0 assert=
+    out "started\nprogram.parsed\nonce\nprogram.parsed\nprogram.checked\nprogram.emitted\n[info] built loop\nexe\n5 messages\nprogram.built\n" assert-str=
+    "loop" exe
+    out "42\n" assert-str=
+end
+
+test "compiler-loop: the last message of a check and of an assembly"
+    "check" loop-src "--check" build
+    code 0 assert=
+    out "started\nprogram.parsed\nonce\nprogram.parsed\n3 messages\nprogram.checked\n" assert-str=
+    "asm" loop-src "--emit-asm -o asm.asm" build
+    code 0 assert=
+    out "program.checked\n4 messages\nprogram.emitted\n" assert-contains
+end
+
+test "compiler-loop: errors"
+    "lost" "import metaprogram.sl\ncompiler-loop nothing\nword main 0 end\n" "--check" build
+    code 1 assert=
+    err "nothing" assert-contains
+    "bad" "import metaprogram.sl\nword b compiler-next-message drop drop \"stop here\" ct-diagnostic-error end compile-only\ncompiler-loop b\nword main 0 end\n" "--check" build
+    code 1 assert=
+    err "stop here" assert-contains
+end
+
+# ---------------------------------------------------------------------------
+#  Plugins
+# ---------------------------------------------------------------------------
+
+#rules [*] -> [*]
+# A plugin, rules.sl: long names are warned about, ARG is printed, and
+# `noted` after a definition prints its name.
+word rules
+    "rules.sl" "import stdlib.sl
+word check-all
+    drop ct-program-defs
+    let defs in
+        defs list-length for
+            defs r@ 1 - list-get
+            let h in
+                h ct-def-own? if
+                    h ct-def-name string-length 20 > if h ct-def-name \" is a long name\" string-append ct-diagnostic-warning end
+                end
+            end
+        end
+    end
+end compile-only
+word noted-h ct-def-name puts end compile-only
+word plugin-init
+    ct-plugin-arg dup nil? if drop \"no arg\" end puts
+    \"program.checked\" \"check-all\" nil ct-event-subscribe drop
+    \"noted\" \"noted-h\" \"suffix\" nil ct-modifier-define
+end compile-only
+" write-scratch 2drop
+end
+
+test-each "a plugin is loaded before the program" ( "-p ./rules.sl" "no arg" ) ( "--plugin rules.sl=a=b" "a=b" )
+    ( "--plugin=rules.sl=1" "1" ) ( "-prules.sl=x" "x" ) ( "-p rules.sl= " "" )
+    let a an o on in
+        rules
+        "p" "word a-name-of-more-than-20 1 end noted\nword noted-h \"mine\" puts end\nword main noted-h 0 end\n" "-o p " a an str_cat build
+        code 0 assert=
+        out o on "\na-name-of-more-than-20\n[info] built p\n" str_cat assert-str=
+        err "a-name-of-more-than-20 is a long name" assert-contains
+        "p" exe out "mine\n" assert-str=
+    end
+end
+
+test "a plugin given twice: read once, begun twice, in order"
+    rules
+    "p" "word main 0 end\n" "--check -p rules.sl=1 -p ./rules.sl=2" build
+    code 0 assert=
+    out "1\n2\n" assert-str=
+end
+
+test "a plugin in an include directory, and the build cache"
+    "inc/plugins" scratch-path mkdir_p drop
+    "inc/plugins/say.sl" "import stdlib.sl\nword plugin-init \"said\" puts end compile-only\n" write-scratch 2drop
+    "c" "word main 0 end\n" "-I inc -p say -o c" build
+    code 0 assert=
+    out "said\n" assert-contains
+end
+
+test "plugins: errors"
+    "e" "word main 0 end\n" "--check -p tset" build
+    code 1 assert=
+    err "error[plugin-not-found]: plugin 'tset' not found; did you mean 'test'?" assert-contains
+    err "stdlib/plugins/tset.sl" assert-contains
+    "e" "word main 0 end\n" "--check -p ./none.sl" build
+    code 1 assert=
+    err "plugin './none.sl' not found" assert-contains
+    "e" "word main 0 end\n" "--check -p =3" build
+    code 1 assert=
+    err "error[plugin-invalid]: -p: a plugin's name is expected" assert-contains
+    rules
+    "d" scratch-path mkdir_p drop
+    "d/rules.sl" "word x 1 end\n" write-scratch 2drop
+    "e" "word main 0 end\n" "--check -p rules.sl -p d/rules.sl" build
+    code 1 assert=
+    err "two plugins are named 'rules': rules.sl and d/rules.sl" assert-contains
+    "e" "flags \"-p test\"\nword main 0 end\n" "--check" build
+    code 1 assert=
+    err "error[plugin-invalid]" assert-contains
+end
+
+test "a handler named in a file imported as a name"
+    rules
+    "a" "import rules.sl as r\nword go r.plugin-init end compile-only\ncompile-time go\nword main 0 end noted\n" "--check" build
+    code 0 assert=
+    out "no arg\nmain\n" assert-str=
+end
+
+test "what a modifier's handler emits is read after the definition's modifiers"
+    "m" "word m-h drop `word made 5 end` emit end compile-only
+word n-h drop `word before 6 end` emit end compile-only
+word defs \"m\" \"m-h\" \"suffix\" nil ct-modifier-define \"n\" \"n-h\" \"prefix\" nil ct-modifier-define end compile-only
+compile-time defs
+word a 1 end m
+# the next is a's
+compile-only
+n
+word b 2 end
+word main made puti before puti b puti cr 0 end\n" "-o m" build
+    code 0 assert=
+    "m" exe out "562\n" assert-str=
+end
+
+test "a modifier only after definitions, and a word of its name"
+    "w" "word w-h ct-def-name puts end compile-only
+word defs \"w\" \"w-h\" \"suffix\" nil ct-modifier-define end compile-only
+compile-time defs
+word w \"the word\" puts end immediate compile-only
+word a 1 end w
+w
+word main 0 end\n" "--check" build
+    code 0 assert=
+    out "a\nthe word\n" assert-str=
+end
+
+#tested [*] -> [*, addr | len]
+word tested
+    "import test.sl
+word double 2 * end
+word doubles 4 double 8 assert= end test
+@skip \"later\"
+word other 1 2 assert= end test
+test \"a third\" 1 1 assert= end
+word main \"app\" puts 0 end\n"
+end
+
+test "-p test: the program's tests, whatever its main"
+    "t" tested "-o t" build
+    code 0 assert=
+    "t" exe out "app\n" assert-str=
+    "t" tested "-o t -p test" build
+    code 0 assert=
+    err "" assert-str=
+    "t" exe code 0 assert=
+    out "2 passed, 1 skipped" assert-contains
+    "t" tested "-p test --run -- --format tap" build
+    code 0 assert=
+    out "ok 1 - doubles\nok 2 - other # SKIP later\nok 3 - a third\n1..3" assert-contains
+    "t" "word main 0 end\n" "-p test --check" build
+    code 1 assert=
+    err "the program has no tests" assert-contains
+end
+
+#commands [*] -> [*, addr | len]
+word commands
+    "import plugins/registry.sl
+word a 1 + end command \"add\" \"adds \\\"one\\\"\"
+word b 2 * end command \"twice\" command \"double\"
+word main
+    5 \"double\" command-find if call puti cr else 2drop end
+    \"nope\" command-find puti puti cr
+    command-count for
+        command-count r@ - dup command-name write_buf \":\" write_buf dup command-help write_buf 7 swap command-fn call puti cr
+    end
+    0
+end\n"
+end
+
+test-each "plugins/registry.sl: a table of commands" ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "-p registry" )
+    let a an in
+        "r" commands "-o r " a an str_cat build
+        code 0 assert=
+        err "" assert-str=
+        "r" exe out "10\n00\nadd:adds \"one\"8\ntwice:14\ndouble:14\n" assert-str=
+    end
+end
+
+test "plugins/registry.sl: errors"
+    "r" "import plugins/registry.sl\nword a 1 end command \"x\"\nword b 1 end command \"x\"\nword main 0 end\n" "--check" build
+    code 1 assert=
+    err "the command \"x\" is already the word 'a'" assert-contains
+    "r" "import plugins/registry.sl\nword a 1 end command x\nword main 0 end\n" "--check" build
+    code 1 assert=
+    err "command \"NAME\"" assert-contains
 end

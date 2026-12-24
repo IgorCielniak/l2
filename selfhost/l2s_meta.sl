@@ -353,9 +353,6 @@ global pm-bidx
 global pm-mark      # the last walk (pm-walk) that saw each definition
 global pm-walk
 global pm-rch       # the definitions the program reaches, a byte each (0: not known)
-global pm-tys       # the structs read: records of 4 cells (see pm-struct)
-global pm-tyn
-global pm-tycap
 global pm-mk        # what made the definitions not written in a file as they
 global pm-mkn       # are: records of 6 cells (see pm-note-made)
 global pm-mkcap
@@ -759,23 +756,8 @@ word pm-imports
     end
 end
 
-# The types: the structs, cstructs and cunions as they are read (pm-struct),
+# The types: the structs, cstructs and cunions read (see l2s_structs.sl),
 # and enum.sl's, which it keeps in ct_store.sl's store.
-
-#pm-struct [*, addr | n] -> [*]
-# A struct, cstruct or cunion being read (its name): its record, the name
-# (a string), where the name stands, its file and its line.
-word pm-struct
-    let a n in
-        pm-tys pm-tys @ pm-tyn @ pm-tycap 32 pm-grow !
-        pm-tyn @ 32 * pm-tys @ +
-        let r in
-            r a n ct-str ! r 8 + a !
-            r 16 + gen-at 8 + @ ! r 24 + gen-at 16 + @ !
-        end
-        pm-tyn 1 +!
-    end
-end
 
 #pm-const [*, addr, n, suffix | suffix-n] -> [*, value | flag]
 # The value of the word named by the two texts, one that is a number.
@@ -796,21 +778,6 @@ word pm-const
     end
 end
 
-#pm-token [* | at] -> [*, addr | n]
-# The text's next token from at on (comments passed over; n 0: its end).
-word pm-token
-    with p in
-        begin
-            while p @ c@ c-space? if p @ c@ 0 != else 0 end do p p @ 1 + ! end
-            p @ c@ '#' != if break end
-            while p @ c@ '\n' != p @ c@ 0 != and do p p @ 1 + ! end
-        again
-        p @
-        while p @ c@ c-space? not if p @ c@ 0 != else 0 end do p p @ 1 + ! end
-        p @ over -
-    end
-end
-
 #pm-put-const [*, map, key, key-n, addr, n, suffix | suffix-n] -> [*]
 # The map's key: the value of the word named by the texts, or nil.
 word pm-put-const
@@ -818,97 +785,35 @@ word pm-put-const
     let m k kn v ok in m k kn ok if 0 v else 7 0 end map-sput end
 end
 
-#pm-field [*, name, name-n, field, field-n, type, type-n | elem] -> [* | map]
-# A struct's field {name offset size count type}; elem: the size of one of
-# its count elements (0: it is one).
+#pm-field [* | field] -> [* | map]
+# A struct's field {name offset size count type}, count 1 when it is no
+# array.
 word pm-field
-    map-make ct-tb-n @
-    let na nn fa fn ta tn elem m s in
-        na nn tb-append "." tb-append fa fn tb-append
-        s tb-take str-text
-        let qa qn in
-            m "name" 1 fa fn ct-str map-sput
-            m "offset" qa qn ".offset" pm-put-const
-            m "size" qa qn ".size" pm-put-const
-            m "count" 0 elem map-sput
-            m "type" 1 ta tn ct-str map-sput
-        end
+    map-make
+    let f m in
+        m "name" 1 f @ f 8 + @ ct-str map-sput
+        m "offset" 0 f 16 + @ map-sput
+        m "size" 0 f sf-size map-sput
+        m "count" 0 f 40 + @ dup 0 < if drop 1 end map-sput
+        m "type" 1 f 56 + @ f 64 + @ ct-str map-sput
         m
     end
 end
 
-#pm-struct-map [* | record] -> [* | map]
-# A struct's map, its fields read from its text.
+#pm-struct-map [* | struct] -> [* | map]
+# A struct's map.
 word pm-struct-map
-    map-make list-make
-    let r m l in
-        r @ str-text
-        let na nn in
-            m "name" 1 r @ map-sput
-            # (the word before the name)
-            r 8 + @ 1 -
-            with q in
-                while q @ c@ c-space? do q q @ 1 - ! end
-                q @ 1 + 6 - 6 "cunion" s= if "cunion" else q @ 1 + 7 - 7 "cstruct" s= if "cstruct" else "struct" end end
-                let fa fn in m "form" 1 fa fn ct-str map-sput end
-            end
-            m "size" na nn ".size" pm-put-const
-            na nn ".align" pm-const
-            let al ok in m "align" 0 ok if al else 1 end map-sput end
-            m "file" r 16 + @ if 1 r 16 + @ file-abs-path else 7 0 end map-sput
-            m "line" 0 r 24 + @ map-sput
-            # (field NAME TYPE... and cfield NAME TYPE...)
-            r 8 + @ nn +
-            with p in
-                begin
-                    p @ pm-token
-                    let ka kn in
-                        kn 0 == if break end
-                        ka kn "end" s= if break end
-                        ka kn + pm-token
-                        let fa fn in
-                            fa fn + pm-token drop
-                            let ta in
-                                # (to the next field's word or the end)
-                                ta p swap !
-                                ta
-                                with te in
-                                    begin
-                                        p @ pm-token
-                                        let xa xn in
-                                            xn 0 == xa xn ka kn s= or xa xn "end" s= or if break end
-                                            te xa xn + ! p xa xn + !
-                                        end
-                                    again
-                                    ta te @ ta - pm-elems
-                                    let ty tyn cnt in l 8 na nn fa fn ty tyn cnt pm-field list-push end
-                                end
-                            end
-                        end
-                    end
-                again
-            end
-        end
+    sr-ent map-make list-make
+    let s m l in
+        m "name" 1 s @ s 8 + @ ct-str map-sput
+        s 32 + @ sr-form-name let fa fn in m "form" 1 fa fn ct-str map-sput end
+        m "size" 0 s 16 + @ map-sput
+        m "align" 0 s 24 + @ map-sput
+        m "file" s 64 + @ if 1 s 64 + @ file-abs-path else 7 0 end map-sput
+        m "line" 0 s 72 + @ map-sput
+        s 48 + @ for i in l 8 s 40 + @ i + sf-ent pm-field list-push end
         m "fields" 2 l map-sput
         m
-    end
-end
-
-#pm-elems [*, type | type-n] -> [*, type, type-n' | count]
-# A field's type without its count (int 4: int, 4), one when it has none.
-word pm-elems
-    let a n in
-        n
-        with k in
-            while k @ 0 > if a k @ 1 - + c@ digit-value 10 < else 0 end do k k @ 1 - ! end
-            k @ 0 == k @ n == or if 1 else a k @ 1 - + c@ c-space? not end if a n 1 ret end
-            0
-            n k @ - for i in 10 * a k @ i + + c@ '0' - + end
-            let c in
-                while a k @ 1 - + c@ c-space? do k k @ 1 - ! end
-                a k @ c
-            end
-        end
     end
 end
 
@@ -981,7 +886,7 @@ end
 word pm-types
     list-make
     let l in
-        pm-tyn @ for i in l 8 i 32 * pm-tys @ + pm-struct-map list-push end
+        sr-n @ for i in l 8 i pm-struct-map list-push end
         pm-store
         let st in
             st "enum.types" pm-get
@@ -1151,5 +1056,313 @@ word pm-emit
         pm-path @ ct-tb s + ct-tb-n @ s - pm-write
         ct-tb-n s !
         pg-phase ph !
+    end
+end
+
+# ---- Plugins (-p NAME[=ARG]) ------------------------------------------------
+#
+# Each is a file read before the input as `import PATH as NAME` in a file
+# <plugins>, so its words are NAME.w; then its plugin-init runs, if it has
+# one, ct-plugin-arg giving ARG.
+
+global plg-list     # the options' values, strings (0: no -p)
+global plg-paths    # the files read of them: NAME, path, real path (strings)
+global plg-files    # how many file records they read: the input's is after them
+global plg-arg      # the argument of the plugin whose plugin-init runs (0: none)
+global plg-tok      # NAME, looked for
+global plg-meta     # 1: a metaprogram is looked for, not a plugin
+
+#plg-add [*, addr | n] -> [*]
+# An option -p's value.
+word plg-add
+    plg-list @ 0 == if plg-list list-make ! end
+    let a n in plg-list @ 1 a n ct-str list-push end
+end
+
+#input-file [*] -> [* | rec]
+# The input's file record.
+word input-file plg-files @ files entry end
+
+#b-plugin-arg [*] -> [*]
+# ct-plugin-arg [*] -> [* | arg]: the argument given to the plugin whose
+# plugin-init runs, nil when none.
+word b-plugin-arg plg-arg @ if 1 plg-arg @ else 7 0 end cpush end
+
+#plg-is-path? [*, addr | n] -> [* | flag]
+# NAME is a path: it has a / or ends in .sl.
+word plg-is-path?
+    let a n in
+        a n '/' index_of_byte 0 >= if 1 ret end
+        n 3 > if a n + 3 - 3 ".sl" s= else 0 end
+    end
+end
+
+#plg-stem [*, addr | n] -> [*, addr | n]
+# The name of a plugin's words: the file's, without .sl.
+word plg-stem
+    let a n in
+        a n dir-length
+        let d in
+            a d + n d -
+            let b m in b m 3 > if b m + 3 - 3 ".sl" s= else 0 end if m 3 - else m end end
+        end
+    end
+end
+
+#plg-dirs [*, quotation] -> [*]
+# The directories plugins are looked for in, as an import's: each a word
+# [*, addr | n] -> [* | stop?] runs on, until one gives 1.
+word plg-dirs
+    let w in
+        "" w call if ret end
+        "stdlib/" w call if ret end
+        nincs @ 2 - 0 max for
+            nincs @ r@ - incs entry dup @ swap 8 + @ w call if ret end
+        end
+        nincs @ 2 min for
+            nincs @ 2 min r@ - incs entry dup @ swap 8 + @ w call if ret end
+        end
+    end
+end
+
+global plg-found    # plg-find's: the path found (a string, 0: none)
+global plg-real     # and the file it is
+global plg-best     # plg-near's: the nearest name yet, and its distance
+global plg-bestd
+
+#plg-try [*, dir | dir-len] -> [* | found?]
+# The file (the token) looked for in the directory.
+word plg-try
+    let a n in
+        # (a directory without its /)
+        n 0 > if a n + 1 - c@ '/' != else 0 end if
+            ct-tb-n @
+            let s in a n tb-append '/' tb-byte s tb-take str-text end
+        else a n end
+        open-at
+        let p pn fd in
+            fd 0 < if 0 ret end
+            plg-found p pn ct-str !
+            ct-tb-n @ fd tb-real-path tb-take plg-real swap !
+            fd syscall.close drop
+            1
+        end
+    end
+end
+
+#plg-tried [*, dir | dir-len] -> [* | 0]
+# "\n  - PATH", for the error.
+word plg-tried tried+ 0 end
+
+#plg-see [*, dir | dir-len] -> [* | 0]
+# The plugins in the directory compared with the name (plg-tok).
+word plg-see
+    ct-tb-n @
+    let s in
+        dup 0 == if drop drop "./" end tb-append
+        plg-meta @ if "/meta" else "/plugins" end tb-append
+        s tb-cstr
+    end
+    let p in
+        p 0x10000 0 syscall.open dup 0 < if drop 0 ret end syscall.close drop
+        p dir-names
+        let l in
+            l @ for
+                l @ r@ - l swap list-at 8 + @ str-text
+                let a n in
+                    n 3 > if a n + 3 - 3 ".sl" s= else 0 end if
+                        plg-tok @ str-text a n 3 - plg-bestd @ 1 - osa
+                        let d in
+                            d plg-bestd @ < if plg-bestd d ! plg-best a n 3 - ct-str ! end
+                        end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+#plg-unfound [* | name] -> (does not return)
+word plg-unfound
+    ct-tb-n @
+    let nm s in
+        plg-meta @ if "[error] --metaprogram: '" else "[plugin-not-found] plugin '" end tb-append nm str-text tb-append "' not found" tb-append
+        plg-best 0 ! plg-bestd nm @ 3 / 1 + 3 min 1 + ! plg-tok nm !
+        nm str-text plg-is-path? not if
+            &plg-see plg-dirs
+            plg-best @ if "; did you mean '" tb-append plg-best @ str-text tb-append "'?" tb-append end
+        end
+        "\ntried:" tb-append
+        nm str-text plg-is-path? if "" tried+ else &plg-tried plg-dirs end
+        plg-meta @ if '\n' tb-byte 2 ct-tb s + ct-tb-n @ s - write-all 1 exit end
+        s tb-take str-text fail
+    end
+end
+
+#plg-find [* | name] -> [* | path]
+# The plugin's file (plg-meta: the metaprogram's), an error when there is
+# none.
+word plg-find
+    let nm in
+        plg-found 0 !
+        nm str-text plg-is-path? if
+            nm str-text tok-len swap ! tok swap !
+            "" plg-try drop
+        else
+            ct-tb-n @
+            let s in
+                plg-meta @ if "meta/" else "plugins/" end tb-append nm str-text tb-append ".sl" tb-append
+                s tb-take str-text tok-len swap ! tok swap !
+            end
+            &plg-try plg-dirs
+        end
+        plg-found @ dup 0 == if drop nm plg-unfound end
+    end
+end
+
+#plg-text [* | from] -> [*]
+# The text put into ct-tb from there on read as <plugins>.
+word plg-text
+    tb-take
+    at-end 0 !
+    str-text "<plugins>" compile-text
+end
+
+#plg-one [*, addr | n] -> [*]
+# The plugin NAME[=ARG] loaded.
+word plg-one
+    let a n in
+        a n '=' index_of_byte
+        let k in
+            plg-arg k 0 < if 0 else a k + 1 + n k - 1 - ct-str end !
+            k 0 < if n else k end
+        end
+        let m in
+            m 0 == if "[plugin-invalid] -p: a plugin's name is expected (-p NAME[=ARG])" fail end
+            a m ct-str plg-find
+            let path in
+                a m plg-stem
+                let na nn in
+                    # (read once, its plugin-init run for each -p)
+                    plg-paths @ @ 3 / for
+                        plg-paths @ @ 3 / r@ - 3 *
+                        let i in
+                            plg-paths @ i list-at 8 + @ str-text na nn s= if
+                                plg-paths @ i 2 + list-at 8 + @ str-text plg-real @ str-text s= not if
+                                    ct-tb-n @
+                                    let s in
+                                        "[plugin-invalid] two plugins are named '" tb-append na nn tb-append "': " tb-append
+                                        plg-paths @ i 1 + list-at 8 + @ str-text tb-append " and " tb-append path str-text tb-append
+                                        s tb-take str-text fail
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    plg-paths @ 1 na nn ct-str list-push plg-paths @ 1 path list-push plg-paths @ 1 plg-real @ list-push
+                    ct-tb-n @
+                    let s in
+                        "import \"" tb-append path str-text tb-append "\" as " tb-append na nn tb-append "\n" tb-append
+                        s plg-text
+                    end
+                    ct-tb-n @
+                    let s in
+                        na nn tb-append ".plugin-init" tb-append
+                        ct-tb s + ct-tb-n @ s - find-name if
+                            ct-tb-n s !
+                            "compile-time " tb-append na nn tb-append ".plugin-init\n" tb-append
+                            s plg-text
+                        else ct-tb-n s ! end
+                    end
+                end
+            end
+        end
+        plg-arg 0 !
+    end
+end
+
+#plg-load [*] -> [*]
+# The plugins of the command line, in their order.
+word plg-load
+    plg-paths list-make !
+    plg-list @ @ for
+        plg-list @ plg-list @ @ r@ - list-at 8 + @ str-text plg-one
+        dg-errs @ 0 > if dg-finish end
+    end
+    plg-files nfiles @ !
+    last-def 0 ! last-entry 0 !
+end
+
+# ---- --metaprogram FILE ----------------------------------------------------
+# FILE is a program, compiled into the cache as --build's script is, and run
+# with the command line's other arguments in place of the compiler, whose
+# status is its own: it decides what is compiled (stdlib/build.sl's
+# compilations, run with $L2S).
+
+global opt-meta     # the source is a metaprogram
+
+#meta-given [*] -> [*, value | i]
+# The --metaprogram before `--`: its index in argv, and its value (C
+# strings; 0 0: none, or no value after it).
+word meta-given
+    1
+    let i in
+        while i argc < do
+            argv i 8 * + @ dup strlen
+            let a n in
+                a n "--" s= if 0 0 ret end
+                a n "--metaprogram=" starts_with? if a 14 + i ret end
+                a n "--metaprogram" s= if
+                    i 1 + argc < if argv i 1 + 8 * + @ i else 0 0 end ret
+                end
+                a n value-option-c? if i 1 + i! end
+            end
+            i 1 + i!
+        end
+        0 0
+    end
+end
+
+#meta-begin [*] -> [*, input | i]
+# With --metaprogram, its file as the input, the arguments after it left
+# for it and none read as l2s's own (i: argc); else 0 1.
+word meta-begin
+    meta-given
+    let v i in
+        i 0 == if 0 1 ret end
+        argv i 8 * + @ strlen 13 > if 1 else 2 end
+        let k in
+            while i k + argc < do
+                argv i 8 * + argv i k + 8 * + @ !
+                i 1 + i!
+            end
+            argc k - keep-args
+        end
+        opt-meta 1 ! opt-build 1 ! opt-run 1 ! run-from 1 !
+        v argc
+    end
+end
+
+#meta-path [* | name] -> [* | path]
+# The metaprogram's file: a path, or meta/NAME.sl where imports are.
+word meta-path
+    plg-meta 1 !
+    dup strlen ct-str plg-find
+    plg-meta 0 !
+    str-text c-copy
+end
+
+#build-lock [* | dir] -> [*]
+# Held until the program compiled into the directory runs: others that
+# want it at the same time wait, and find it up to date.
+word build-lock
+    ct-tb-n @
+    let s in
+        dup strlen tb-append "/lock" tb-append
+        s tb-take str-text c-copy dup oa-mkdirs
+        # (O_CREAT | O_RDWR | O_CLOEXEC; LOCK_EX)
+        0x80042 420 syscall.open
+        dup 0 >= if 2 2 73 syscall drop else drop end
     end
 end

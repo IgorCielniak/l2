@@ -195,6 +195,21 @@ test "--word-table emits l2_word_table"
     prog "--word-table" asm-of "l2_word_table" count-lines-with 0 assert>
 end
 
+test "--no-gs, and which programs find the thread's block through GS"
+    "import stdlib.sl\nimport except.sl\n#may [* | n] -> [*]\nword may 0 < if 7 throw end end\nword f defer 1 puti cr end -1 may end\nword main try f catch puti cr end 0 end\n"
+    let p pn in
+        p pn "" asm-of 2dup "[gs:152]" count-lines-with 0 assert>
+        "call l2_gs_start" count-lines-with 1 assert=
+        p pn "--no-gs" asm-of 2dup "[gs:152]" count-lines-with 0 assert=
+        "l2_gs_start" count-lines-with 0 assert=
+        p pn "--artifact obj" asm-of "[gs:152]" count-lines-with 0 assert=
+        # (no such scope: no system call)
+        prog "" asm-of "l2_gs_start" count-lines-with 0 assert=
+        "gs" p pn "-o gs --no-gs" build code 0 assert=
+        "gs" exe out "1\n7\n" assert-str=
+    end
+end
+
 test "--dump-ir prints the SSA form of -O3"
     "ir" prog "-O3 --dump-ir --no-artifact" build
     code 0 assert=
@@ -656,5 +671,23 @@ word main 9007199254740993.0 drop 12345678901234567.0 drop 0.30000000000000001 d
         "flt" s sn "--preview --no-artifact" build
         code 0 assert=
         out "    9007199254740992.0\n    drop\n    12345678901234568.0\n    drop\n    0.3\n" assert-contains
+    end
+end
+
+test "--ct-run-main in a source's flags needs a program"
+    "flags \"--ct-run-main\"
+import stdlib.sl
+word main \"ran\" puts 0 end
+" let s sn in
+        "fl" s sn "--artifact obj" build
+        code 2 assert=
+        err "--ct-run-main requires --artifact exe" assert-contains
+        # (a check of the file runs nothing)
+        "fl" s sn "--artifact obj --check" build
+        code 0 assert=
+        out "ran" assert-not-contains
+        "fl" s sn "--check" build
+        code 0 assert=
+        out "ran" assert-contains
     end
 end

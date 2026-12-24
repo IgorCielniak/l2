@@ -3,6 +3,6 @@ import helper.sl
 import other.sl
 
 extern int puts(const char *s)
-word cstr "hi" puts drop end
+word cstr "hi" drop puts drop end
 
 word main helper_used drop cstr 0 end

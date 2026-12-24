@@ -172,6 +172,7 @@ import pty.sl
 import poll.sl
 import except.sl
 import time.sl
+import plugins/registry.sl
 
 extern eval 2 0
 extern eval_file 2 0
@@ -557,6 +558,7 @@ global g_chk_pathn
 global g_chk_code               # ... its exit code
 global g_chk_w                  # ... the loop's watchers of its output and its end
 global g_chk_cw
+global g_chk_next               # ... the buffer to check after it (0: none)
 global g_changed_at             # when a text last changed (monotonic_ns)
 global g_hooks                  # the scripts' hooks (on): records of an event's name and a quotation
 global g_stk_timer              # the redraw after a pause, for the stack line of a big text
@@ -4195,7 +4197,7 @@ word ex-undolist
         let a n in a n popup a n str_free end
         ls da_free
     end
-end
+end command "undolist"
 
 #c-join [*] -> [*]
 # J: count lines (two at least) joined, a space between them.
@@ -5984,7 +5986,7 @@ word ex-quit
         end
     end
     1 g_quit!
-end
+end command "q" command "quit"
 
 #buf-listed? [* | buf] -> [* | flag]
 # Whether the buffer is one of the buffers (not one :bd took away).
@@ -6024,6 +6026,7 @@ word buf-delete
     let b in
         b lsp-detach
         b g_asm_src @ == if 0 g_asm_src! end
+        b check-forget
         b buf-other
         let o in
             # (o is in the list before b leaves it)
@@ -6091,7 +6094,7 @@ word ex-qall
         running-buf dup if buf-name "a program still runs in " 2swap str_cat " (:qa! ends it)" str_cat say-err-str ret end drop
     end
     1 g_quit!
-end
+end command "qa" command "qall"
 
 #ex-bdelete [*] -> [*]
 # :bd[!] [N|NAME]: the buffer (the window's without one) deleted; one with
@@ -6119,7 +6122,7 @@ word ex-bdelete
         end
         b buf-delete
     end
-end
+end command "bd" command "bdelete" command "bw" command "bwipeout"
 
 #buf-seq [* | buf] -> [* | n]
 # The change its text is at (the same number: the same text).
@@ -6382,6 +6385,18 @@ word crash-save
     end
 end
 
+#fault-name [* | sig] -> [*, addr | len]
+# What the signal is: its name, or the stack whose overflow it is.
+word fault-name
+    fault_stack
+    let s f fn in
+        s 11 == fn 0 != and not if s signal_name ret end
+        f fn "data stack" streq if "data stack overflow" ret end
+        f fn "return stack" streq if "return stack overflow" ret end
+        "native stack overflow"
+    end
+end
+
 #crash-end [* | sig] -> [*]
 # lev ends: the terminal given back, each buffer's changes written, and
 # where they are said.  Nothing here takes memory from the heap, which the
@@ -6399,7 +6414,7 @@ word crash-end
         capture-abandon
         tui_active? if 1 POLLOUT 0 wait_fd 0 == else 0 end 2 POLLOUT 0 wait_fd 0 == or g_crash_mute!
         g_crash_mute @ not if tui_restore end
-        "lev: crashed (" crash-say sig signal_name crash-say ")" crash-say
+        "lev: crashed (" crash-say sig fault-name crash-say ")" crash-say
         0
         with any in
             g_bufs @ if
@@ -6427,7 +6442,7 @@ word rec-crash
         -1 g_script_depth+!
         g_script_depth @ 0 == if 0 script-timer end
         dup SIGINT == if drop "stopped (Ctrl-C)" throw_msg end
-        "it faulted: " rot signal_name str_cat throw_msg
+        "it faulted: " rot fault-name str_cat throw_msg
     end
     # (Ctrl-C while a command runs: it ended, lev goes on)
     dup SIGINT == if drop 0 ret end
@@ -6488,7 +6503,7 @@ word ex-recover
         end
         pa pn str_free
     end
-end
+end command "recover"
 
 #buf-reload [* | buf] -> [*]
 # The buffer's file read again (its changes dropped), the current
@@ -6544,7 +6559,7 @@ word ex-edit
     ex-arg buf-open
     g_win @ swap win-show
     0 g_group_tb!
-end
+end command "e" command "edit"
 
 #ex-split [* | kind] -> [*]
 # :sp and :vs: the window split, the file (or this buffer) in the new one.
@@ -6569,7 +6584,7 @@ word ex-resize
             ax swap 0 max win-resize
         end
     end
-end
+end command "res" command "resize"
 
 #ex-vert [*] -> [*]
 # :vert CMD: the command, side by side: :vert sp splits as :vs does, :vert
@@ -6581,7 +6596,7 @@ word ex-vert
         1 g_vert! a n ex-run 0 g_vert!
         a n str_free
     end
-end
+end command "vert" command "vertical"
 
 #buf-named [*, addr | len] -> [* | index]
 # The buffer whose name has the text in it (the one whose name it is, when
@@ -6656,7 +6671,7 @@ word ex-ls
         end
     end
     strbuf_detach say-str
-end
+end command "ls"
 
 #opt-id [*, addr | len] -> [* | id]
 # The option the name (or its short name) is: 1 to OPT_COUNT, 0 for none.
@@ -6895,7 +6910,7 @@ word ex-set
         end
         parts strlist_free
     end
-end
+end command "set"
 
 #name-byte? [*, byte | later] -> [* | flag]
 # Whether the byte goes on a command's name (a lowercase letter; after the
@@ -7034,7 +7049,7 @@ word ex-read
             end
         end
     end
-end
+end command "r" command "read"
 
 #ex-bang [*] -> [*]
 # :!CMD: the command in a terminal's window; :{range}!CMD: the lines given
@@ -7254,7 +7269,7 @@ word ex-sort
         end
         l1 first-nonblank cpos! set-want
     end
-end
+end command "sor" command "sort"
 
 #run-keys [* | keys] -> [*]
 # The keys run as typed (as a macro is: an error stops them), then what
@@ -7297,7 +7312,7 @@ word ex-normal
         keys da_free
         g_noremap g_noremap @ nb - !
     end
-end
+end command "norm" command "normal"
 
 #ex-repeat [*] -> [*]
 # @: : the last command line again (count times).
@@ -7757,16 +7772,16 @@ word ex-subst
         g_sub_re @ strbuf_str sub-compile dup 0 == if drop ret end
         sub-run
     end
-end
+end command "s" command "su" command "substitute"
 
 #ex-amp [*] -> [*]
 # :[range]&[&][flags] [count]: the last :s again (&&: with its flags).
-word ex-amp sub-init ex-arg 0 sub-again end
+word ex-amp sub-init ex-arg 0 sub-again end command "&"
 
 #ex-tilde [*] -> [*]
 # :[range]~[&][flags] [count]: the last :s again with the last search's
 # pattern.
-word ex-tilde sub-init ex-arg 1 sub-again end
+word ex-tilde sub-init ex-arg 1 sub-again end command "~"
 
 #ex-wall [*] -> [* | ok]
 # :wa: every changed buffer of a file written: 1 when they all were (an
@@ -7830,7 +7845,7 @@ word ex-yank
         121 g_op! l1 lstart l2 lstart MK_LINE apply-op
         p cpos! clamp-normal
     end
-end
+end command "y" command "yank"
 
 #ex-delete [*] -> [*]
 # :[range]d [x] [count]: the lines deleted (into register x).
@@ -7838,7 +7853,7 @@ word ex-delete
     ex-reg-count dup 0 < if drop ret end
     ex-count-range
     let l1 l2 in l1 lstart l2 lstart MK_LINE 100 g_op! apply-op end
-end
+end command "d"
 
 #zero-line? [*] -> [* | flag]
 # Whether the command's line is 0 (:0put, :0r): above the first.
@@ -7879,7 +7894,7 @@ word ex-put
         a n str_copy
         let ca cn in l ca cn lines-put ca cn str_free end
     end
-end
+end command "pu" command "put"
 
 #ex-dest [*] -> [* | line]
 # :m's and :t's address, the line the lines go below (-1: above the first,
@@ -7915,7 +7930,7 @@ word ex-move
             ta tn str_free
         end
     end
-end
+end command "m" command "move"
 
 #ex-copy [*] -> [*]
 # :[range]t {address} and :co[py]: the lines copied below the address's
@@ -7924,7 +7939,7 @@ word ex-copy
     ex-dest dup -2 == if drop ret end
     ex-range lines-text
     let d ta tn in d ta tn lines-put ta tn str_free end
-end
+end command "t" command "co" command "copy"
 
 #ex-join [*] -> [*]
 # :[range]j[oin][!] [count]: the lines joined as J joins them (the line
@@ -7951,7 +7966,7 @@ word ex-join
             end
         end
     end
-end
+end command "j" command "join"
 
 #line-indent! [*, line | width] -> [*]
 # The line's indentation made width columns (tabs and spaces, as > makes
@@ -8089,7 +8104,7 @@ word ex-retab
         g_tabstop nt !
         clamp-normal
     end
-end
+end command "ret" command "retab"
 
 # ---------------------------------------------------------------------------
 #  : commands on marks, registers, the jump list, undo
@@ -8105,7 +8120,7 @@ word ex-mark
         a c@ dup 97 < swap 122 > or if "mark: a letter, a-z" say-err ret end
         a c@ g_ra @ 0 < if cline else ex-range nip end lstart mark-set-at
     end
-end
+end command "k" command "ma" command "mark"
 
 #mark-row [*, sb, char | pos] -> [* | sb]
 # :marks's line of the mark at pos: its name, line, column, the line's
@@ -8146,7 +8161,7 @@ word ex-marks
             sb @ strbuf_detach 2dup popup str_free
         end
     end
-end
+end command "marks"
 
 #ex-delmarks [*] -> [*]
 # :delm[arks] {marks}: the marks taken away (a-z; x-y for a span of them);
@@ -8172,7 +8187,7 @@ word ex-delmarks
             end
         end
     end
-end
+end command "delm" command "delmarks"
 
 #marks-delete [*, from | to] -> [*]
 # The buffer's marks from one letter to another taken away.
@@ -8252,7 +8267,7 @@ word ex-registers
             sb @ strbuf_detach 2dup popup str_free
         end
     end
-end
+end command "reg" command "registers" command "di" command "display"
 
 #ex-jumps [*] -> [*]
 # :ju[mps]: the jump list, oldest first: how far each entry is from where
@@ -8288,7 +8303,7 @@ word ex-jumps
         g_jidx @ jump-count >= if sb "\n>" strbuf_append drop end
         sb strbuf_detach 2dup popup str_free
     end
-end
+end command "ju" command "jumps"
 
 #ex-undo [*] -> [*]
 # :u[ndo] [N]: undo (to the text as it was after change N, 0: as opened).
@@ -8300,7 +8315,7 @@ word ex-undo
         ctb k tb_undo_goto not if "no change " k int>str str_cat say-err-str ret end
         cbuf Buf.last@ cpos! clamp-normal set-want say-change
     end
-end
+end command "u" command "undo"
 
 # ---------------------------------------------------------------------------
 #  : commands on files, buffers and windows
@@ -8339,7 +8354,7 @@ word ex-file
     cbuf Buf.name@ if cbuf Buf.name@ cbuf Buf.namen@ str_free cbuf 0 Buf.name! end
     cbuf git-forget
     file-info
-end
+end command "f" command "file"
 
 #ex-saveas [*] -> [*]
 # :sav[eas][!] FILE: the buffer written to FILE (one there already only
@@ -8357,7 +8372,7 @@ word ex-saveas
     cbuf Buf.name@ if cbuf Buf.name@ cbuf Buf.namen@ str_free cbuf 0 Buf.name! end
     cbuf rec-forget cbuf git-forget
     write-said "write" hooks-run check-written
-end
+end command "sav" command "saveas"
 
 #path-from-cwd [*, addr | len] -> [*, addr | len]
 # An absolute path as seen from the working directory: the part under it,
@@ -8460,7 +8475,7 @@ word ex-cd
         end
     end
     getcwd say-str
-end
+end command "cd" command "lcd"
 
 #ex-write-cmd [*] -> [*]
 # :[range]w !CMD: the lines (all without a range) given to the command,
@@ -8537,7 +8552,7 @@ end
 word ex-enew
     g_bang @ not modified-elsewhere? and if "no write since last change (add ! to override)" say-err ret end
     jump-push "" tb_from buf-new g_win @ swap win-show
-end
+end command "ene" command "enew"
 
 #ex-new [* | kind] -> [*]
 # :new [FILE] and :vne[w] [FILE]: the window split, a new empty buffer (the
@@ -8556,7 +8571,7 @@ word ex-sview
     g_wins @ da_len
     NK_ROWS ex-split
     g_wins @ da_len < if cbuf 1 Buf.ro! end
-end
+end command "sv" command "sview"
 
 #ex-hide [*] -> [*]
 # :hid[e]: the window closed, its buffer kept (changes and all); :hide
@@ -8565,7 +8580,7 @@ word ex-hide
     ex-arg dup if str_copy 2dup ex-run str_free ret end
     2drop
     g_wins @ da_len 1 > if g_win @ win-close else "the last window" say-err end
-end
+end command "hid" command "hide"
 
 #ex-wincmd [*] -> [*]
 # :winc[md] {c}: what Ctrl-W {c} does.
@@ -8575,7 +8590,7 @@ word ex-wincmd
         n 1 != if "wincmd: a key, as after Ctrl-W" say-err ret end
         0 g_count! a c@ ctrlw-char 0 g_ctrlw!
     end
-end
+end command "winc" command "wincmd"
 
 #ex-windo [*] -> [*]
 # :windo CMD: the command in each window of the tab page, in its order (an
@@ -8593,7 +8608,7 @@ word ex-windo
         end
         ws da_free a n str_free
     end
-end
+end command "windo"
 
 #ex-bufdo [*] -> [*]
 # :bufdo CMD: the command in each buffer of a file (or none), shown in the
@@ -8614,7 +8629,7 @@ word ex-bufdo
         end
         bs da_free a n str_free
     end
-end
+end command "bufdo"
 
 #ex-tabdo [*] -> [*]
 # :tabdo CMD: the command in each tab page (an error stops it).
@@ -8633,230 +8648,92 @@ word ex-tabdo
         end
         a n str_free
     end
-end
+end command "tabdo"
+
+# Commands of a line each (command: plugins/registry.sl; the longer ones
+# are the ex- words, with their names after their ends).
+word cmd-write ex-write drop end command "w" command "write"
+word cmd-wq ex-write if ex-quit end end command "wq"
+word cmd-x ctb tb_modified? if ex-write else 1 end if ex-quit end end command "x"
+word cmd-wa ex-wall drop end command "wa"
+word cmd-wqa ex-wall if 1 g_quit! end end command "wqa" command "xa"
+word cmd-split NK_ROWS ex-split end command "sp" command "split"
+word cmd-vsplit NK_COLS ex-split end command "vs" command "vsplit"
+word cmd-close g_wins @ da_len 1 > if g_win @ win-close else "the last window" say-err end end command "close"
+word cmd-only while g_wins @ da_len 1 > do g_wins @ 0 da_get dup g_win @ == if drop g_wins @ 1 da_get end win-close end end command "only"
+word cmd-bn 1 ex-buffer end command "bn"
+word cmd-bp -1 ex-buffer end command "bp"
+word cmd-b 0 ex-buffer end command "b"
+word cmd-global 0 ex-global end command "g" command "global"
+word cmd-vglobal 1 ex-global end command "v" command "vglobal"
+word cmd-cnext g_qf_i @ count-arg + qf-go end command "cn" command "cnext"
+word cmd-cprev g_qf_i @ count-arg - qf-go end command "cp" command "cprev"
+word cmd-cc ex-arg parse_int if 1 - else drop g_qf_i @ end qf-go end command "cc"
+word cmd-cfirst 0 qf-go end command "cfirst"
+word cmd-clast g_qf @ da_len 1 - qf-go end command "clast"
+word cmd-tabnext ex-arg parse_int if 1 - else drop g_tab @ 1 + end tab-go end command "tabn" command "tabnext"
+word cmd-tabprevious g_tab @ count-arg - tab-go end command "tabp" command "tabprevious"
+word cmd-tabfirst 0 tab-go end command "tabfirst"
+word cmd-tablast -1 tab-go end command "tablast"
+word cmd-earlier -1 ex-earlier-later end command "earlier"
+word cmd-later 1 ex-earlier-later end command "later"
+word cmd-noh 0 g_hls_on! end command "noh"
+word cmd-> ex-range 1 shift-lines end command ">"
+word cmd-< ex-range -1 shift-lines end command "<"
+word cmd-check cbuf l2-file? if check-start g_headless @ if diags-say end else "check: not an L2 file" say-err end end command "check"
+word cmd-stack stack-line dup if say else 2drop "no stack here" say end end command "stack"
+word cmd-source ex-arg dup 0 == if 2drop "source: a file" say-err else str_copy 2dup source drop str_free end end command "source" command "so"
+word cmd-l2 ex-arg str_copy 2dup run-l2 str_free end command "l2"
+word cmd-help ex-arg help-open end command "help" command "h"
+# lines
+word cmd-left 0 ex-align end command "le" command "left"
+word cmd-right 1 ex-align end command "ri" command "right"
+word cmd-center 2 ex-align end command "ce" command "center"
+word cmd-= g_ra @ 0 < if nlines else ex-range nip 1 + end int>str say end command "="
+# marks, registers, undo
+word cmd-redo 0 g_count! 1 c-undo end command "red" command "redo"
+# files
+word cmd-update ctb tb_modified? if ex-write drop end end command "up" command "update"
+word cmd-pwd getcwd say-str end command "pwd"
+# buffers and windows
+word cmd-bfirst g_win @ g_bufs @ 0 da_get win-show end command "bf" command "bfirst"
+word cmd-blast g_win @ g_bufs @ dup da_len 1 - da_get win-show end command "bl" command "blast"
+word cmd-new NK_ROWS ex-new end command "new"
+word cmd-vnew NK_COLS ex-new end command "vne" command "vnew"
+word cmd-cwindow g_qf @ da_len if ex-copen else ex-cclose end end command "cw" command "cwindow"
+word cmd-shell 0 g_argn! ex-term end command "sh" command "shell"
+# maps
+word cmd-map XM_N XM_V bor XM_O bor 0 ex-map end command "map"
+word cmd-nmap XM_N 0 ex-map end command "nmap"
+word cmd-vmap XM_V 0 ex-map end command "vmap" command "xmap"
+word cmd-omap XM_O 0 ex-map end command "omap"
+word cmd-imap XM_I 0 ex-map end command "imap"
+word cmd-cmap XM_C 0 ex-map end command "cmap"
+word cmd-noremap XM_N XM_V bor XM_O bor 1 ex-map end command "noremap"
+word cmd-nnoremap XM_N 1 ex-map end command "nnoremap"
+word cmd-vnoremap XM_V 1 ex-map end command "vnoremap" command "xnoremap"
+word cmd-onoremap XM_O 1 ex-map end command "onoremap"
+word cmd-inoremap XM_I 1 ex-map end command "inoremap"
+word cmd-cnoremap XM_C 1 ex-map end command "cnoremap"
+word cmd-unmap XM_N XM_V bor XM_O bor ex-unmap end command "unmap"
+word cmd-nunmap XM_N ex-unmap end command "nunmap"
+word cmd-vunmap XM_V ex-unmap end command "vunmap" command "xunmap"
+word cmd-ounmap XM_O ex-unmap end command "ounmap"
+word cmd-iunmap XM_I ex-unmap end command "iunmap"
+word cmd-cunmap XM_C ex-unmap end command "cunmap"
+word cmd-mapclear XM_N XM_V bor XM_O bor ex-mapclear end command "mapclear"
+word cmd-nmapclear XM_N ex-mapclear end command "nmapclear"
+word cmd-vmapclear XM_V ex-mapclear end command "vmapclear" command "xmapclear"
+word cmd-omapclear XM_O ex-mapclear end command "omapclear"
+word cmd-imapclear XM_I ex-mapclear end command "imapclear"
+word cmd-cmapclear XM_C ex-mapclear end command "cmapclear"
 
 #define-commands [*] -> [*]
-# The : commands.
+# The : commands: the words with command "NAME" after them.
 word define-commands
-    "w" q( ex-write drop ) cmd-define
-    "write" q( ex-write drop ) cmd-define
-    "q" &ex-quit quot cmd-define
-    "quit" &ex-quit quot cmd-define
-    "wq" q( ex-write if ex-quit end ) cmd-define
-    "x" q( ctb tb_modified? if ex-write else 1 end if ex-quit end ) cmd-define
-    "qa" &ex-qall quot cmd-define
-    "qall" &ex-qall quot cmd-define
-    "wa" q( ex-wall drop ) cmd-define
-    "wqa" q( ex-wall if 1 g_quit! end ) cmd-define
-    "xa" q( ex-wall if 1 g_quit! end ) cmd-define
-    "e" &ex-edit quot cmd-define
-    "recover" &ex-recover quot cmd-define
-    "open" &ex-open quot cmd-define
-    "edit" &ex-edit quot cmd-define
-    "sp" q( NK_ROWS ex-split ) cmd-define
-    "split" q( NK_ROWS ex-split ) cmd-define
-    "vs" q( NK_COLS ex-split ) cmd-define
-    "vsplit" q( NK_COLS ex-split ) cmd-define
-    "res" &ex-resize quot cmd-define
-    "resize" &ex-resize quot cmd-define
-    "vert" &ex-vert quot cmd-define
-    "vertical" &ex-vert quot cmd-define
-    "close" q( g_wins @ da_len 1 > if g_win @ win-close else "the last window" say-err end ) cmd-define
-    "only" q( while g_wins @ da_len 1 > do g_wins @ 0 da_get dup g_win @ == if drop g_wins @ 1 da_get end win-close end ) cmd-define
-    "bn" q( 1 ex-buffer ) cmd-define
-    "bp" q( -1 ex-buffer ) cmd-define
-    "b" q( 0 ex-buffer ) cmd-define
-    "ls" &ex-ls quot cmd-define
-    "r" &ex-read quot cmd-define
-    "read" &ex-read quot cmd-define
-    "g" q( 0 ex-global ) cmd-define
-    "global" q( 0 ex-global ) cmd-define
-    "v" q( 1 ex-global ) cmd-define
-    "vglobal" q( 1 ex-global ) cmd-define
-    "sor" &ex-sort quot cmd-define
-    "sort" &ex-sort quot cmd-define
-    "norm" &ex-normal quot cmd-define
-    "normal" &ex-normal quot cmd-define
-    "bd" &ex-bdelete quot cmd-define
-    "bdelete" &ex-bdelete quot cmd-define
-    "copen" &ex-copen quot cmd-define
-    "cclose" &ex-cclose quot cmd-define
-    "clist" &ex-clist quot cmd-define
-    "cn" q( g_qf_i @ count-arg + qf-go ) cmd-define
-    "cnext" q( g_qf_i @ count-arg + qf-go ) cmd-define
-    "cp" q( g_qf_i @ count-arg - qf-go ) cmd-define
-    "cprev" q( g_qf_i @ count-arg - qf-go ) cmd-define
-    "cc" q( ex-arg parse_int if 1 - else drop g_qf_i @ end qf-go ) cmd-define
-    "cfirst" q( 0 qf-go ) cmd-define
-    "clast" q( g_qf @ da_len 1 - qf-go ) cmd-define
-    "grep" &ex-grep quot cmd-define
-    "fold" &ex-fold quot cmd-define
-    "blame" &ex-blame quot cmd-define
-    "mcall" &ex-mcall quot cmd-define
-    "tabnew" &ex-tabnew quot cmd-define
-    "tabe" &ex-tabnew quot cmd-define
-    "tabedit" &ex-tabnew quot cmd-define
-    "tabclose" &ex-tabclose quot cmd-define
-    "tabc" &ex-tabclose quot cmd-define
-    "tabonly" &ex-tabonly quot cmd-define
-    "tabo" &ex-tabonly quot cmd-define
-    "tabn" q( ex-arg parse_int if 1 - else drop g_tab @ 1 + end tab-go ) cmd-define
-    "tabnext" q( ex-arg parse_int if 1 - else drop g_tab @ 1 + end tab-go ) cmd-define
-    "tabp" q( g_tab @ count-arg - tab-go ) cmd-define
-    "tabprevious" q( g_tab @ count-arg - tab-go ) cmd-define
-    "tabfirst" q( 0 tab-go ) cmd-define
-    "tablast" q( -1 tab-go ) cmd-define
-    "tabs" &ex-tabs quot cmd-define
-    "mksession" &ex-mksession quot cmd-define
-    "mks" &ex-mksession quot cmd-define
-    "gdiff" &ex-gdiff quot cmd-define
-    "git" &ex-git quot cmd-define
-    "folddefs" &c-folddefs quot cmd-define
-    "files" &c-pick-files quot cmd-define
-    "buffers" &c-pick-buffers quot cmd-define
-    "cdiag" &ex-cdiag quot cmd-define
-    "earlier" q( -1 ex-earlier-later ) cmd-define
-    "later" q( 1 ex-earlier-later ) cmd-define
-    "undolist" &ex-undolist quot cmd-define
-    "set" &ex-set quot cmd-define
-    "noh" q( 0 g_hls_on! ) cmd-define
-    "d" &ex-delete quot cmd-define
-    "s" &ex-subst quot cmd-define
-    "su" &ex-subst quot cmd-define
-    "substitute" &ex-subst quot cmd-define
-    "&" &ex-amp quot cmd-define
-    "~" &ex-tilde quot cmd-define
-    ">" q( ex-range 1 shift-lines ) cmd-define
-    "<" q( ex-range -1 shift-lines ) cmd-define
-    "fmt" &c-format quot cmd-define
-    "lsp" &ex-lsp quot cmd-define
-    "action" &ex-action quot cmd-define
-    "asm" &ex-asm quot cmd-define
-    "effect" &ex-effect quot cmd-define
-    "symbols" &ex-symbols quot cmd-define
-    "wsymbols" &ex-wsymbols quot cmd-define
-    "check" q( cbuf l2-file? if check-start g_headless @ if diags-say end else "check: not an L2 file" say-err end ) cmd-define
-    "stack" q( stack-line dup if say else 2drop "no stack here" say end ) cmd-define
-    "source" q( ex-arg dup 0 == if 2drop "source: a file" say-err else str_copy 2dup source drop str_free end ) cmd-define
-    "so" q( ex-arg dup 0 == if 2drop "source: a file" say-err else str_copy 2dup source drop str_free end ) cmd-define
-    "l2" q( ex-arg str_copy 2dup run-l2 str_free ) cmd-define
-    "unload" &ex-unload quot cmd-define
-    "term" &ex-term quot cmd-define
-    "repl" &ex-repl quot cmd-define
-    "run" &ex-build-run quot cmd-define
-    "test" &ex-test quot cmd-define
-    "doc" &ex-doc quot cmd-define
-    "send" &ex-send quot cmd-define
-    "rename" &ex-rename quot cmd-define
-    "fix" &ex-fix quot cmd-define
-    "expand" &ex-expand quot cmd-define
-    "docs" &ex-docs quot cmd-define
-    "db" &ex-db quot cmd-define
-    "break" &ex-break quot cmd-define
-    "help" q( ex-arg help-open ) cmd-define
-    "h" q( ex-arg help-open ) cmd-define
-    # lines
-    "y" &ex-yank quot cmd-define
-    "yank" &ex-yank quot cmd-define
-    "pu" &ex-put quot cmd-define
-    "put" &ex-put quot cmd-define
-    "m" &ex-move quot cmd-define
-    "move" &ex-move quot cmd-define
-    "t" &ex-copy quot cmd-define
-    "co" &ex-copy quot cmd-define
-    "copy" &ex-copy quot cmd-define
-    "j" &ex-join quot cmd-define
-    "join" &ex-join quot cmd-define
-    "le" q( 0 ex-align ) cmd-define
-    "left" q( 0 ex-align ) cmd-define
-    "ri" q( 1 ex-align ) cmd-define
-    "right" q( 1 ex-align ) cmd-define
-    "ce" q( 2 ex-align ) cmd-define
-    "center" q( 2 ex-align ) cmd-define
-    "ret" &ex-retab quot cmd-define
-    "retab" &ex-retab quot cmd-define
-    "=" q( g_ra @ 0 < if nlines else ex-range nip 1 + end int>str say ) cmd-define
-    # marks, registers, undo
-    "k" &ex-mark quot cmd-define
-    "ma" &ex-mark quot cmd-define
-    "mark" &ex-mark quot cmd-define
-    "marks" &ex-marks quot cmd-define
-    "delm" &ex-delmarks quot cmd-define
-    "delmarks" &ex-delmarks quot cmd-define
-    "reg" &ex-registers quot cmd-define
-    "registers" &ex-registers quot cmd-define
-    "di" &ex-registers quot cmd-define
-    "display" &ex-registers quot cmd-define
-    "ju" &ex-jumps quot cmd-define
-    "jumps" &ex-jumps quot cmd-define
-    "u" &ex-undo quot cmd-define
-    "undo" &ex-undo quot cmd-define
-    "red" q( 0 g_count! 1 c-undo ) cmd-define
-    "redo" q( 0 g_count! 1 c-undo ) cmd-define
-    # files
-    "up" q( ctb tb_modified? if ex-write drop end ) cmd-define
-    "update" q( ctb tb_modified? if ex-write drop end ) cmd-define
-    "sav" &ex-saveas quot cmd-define
-    "saveas" &ex-saveas quot cmd-define
-    "f" &ex-file quot cmd-define
-    "file" &ex-file quot cmd-define
-    "cd" &ex-cd quot cmd-define
-    "lcd" &ex-cd quot cmd-define
-    "pwd" q( getcwd say-str ) cmd-define
-    # buffers and windows
-    "bf" q( g_win @ g_bufs @ 0 da_get win-show ) cmd-define
-    "bfirst" q( g_win @ g_bufs @ 0 da_get win-show ) cmd-define
-    "bl" q( g_win @ g_bufs @ dup da_len 1 - da_get win-show ) cmd-define
-    "blast" q( g_win @ g_bufs @ dup da_len 1 - da_get win-show ) cmd-define
-    "ene" &ex-enew quot cmd-define
-    "enew" &ex-enew quot cmd-define
-    "bw" &ex-bdelete quot cmd-define
-    "bwipeout" &ex-bdelete quot cmd-define
-    "new" q( NK_ROWS ex-new ) cmd-define
-    "vne" q( NK_COLS ex-new ) cmd-define
-    "vnew" q( NK_COLS ex-new ) cmd-define
-    "sv" &ex-sview quot cmd-define
-    "sview" &ex-sview quot cmd-define
-    "hid" &ex-hide quot cmd-define
-    "hide" &ex-hide quot cmd-define
-    "winc" &ex-wincmd quot cmd-define
-    "wincmd" &ex-wincmd quot cmd-define
-    "windo" &ex-windo quot cmd-define
-    "bufdo" &ex-bufdo quot cmd-define
-    "tabdo" &ex-tabdo quot cmd-define
-    "cw" q( g_qf @ da_len if ex-copen else ex-cclose end ) cmd-define
-    "cwindow" q( g_qf @ da_len if ex-copen else ex-cclose end ) cmd-define
-    "sh" q( 0 g_argn! ex-term ) cmd-define
-    "shell" q( 0 g_argn! ex-term ) cmd-define
-    # maps
-    "map" q( XM_N XM_V bor XM_O bor 0 ex-map ) cmd-define
-    "nmap" q( XM_N 0 ex-map ) cmd-define
-    "vmap" q( XM_V 0 ex-map ) cmd-define
-    "xmap" q( XM_V 0 ex-map ) cmd-define
-    "omap" q( XM_O 0 ex-map ) cmd-define
-    "imap" q( XM_I 0 ex-map ) cmd-define
-    "cmap" q( XM_C 0 ex-map ) cmd-define
-    "noremap" q( XM_N XM_V bor XM_O bor 1 ex-map ) cmd-define
-    "nnoremap" q( XM_N 1 ex-map ) cmd-define
-    "vnoremap" q( XM_V 1 ex-map ) cmd-define
-    "xnoremap" q( XM_V 1 ex-map ) cmd-define
-    "onoremap" q( XM_O 1 ex-map ) cmd-define
-    "inoremap" q( XM_I 1 ex-map ) cmd-define
-    "cnoremap" q( XM_C 1 ex-map ) cmd-define
-    "unmap" q( XM_N XM_V bor XM_O bor ex-unmap ) cmd-define
-    "nunmap" q( XM_N ex-unmap ) cmd-define
-    "vunmap" q( XM_V ex-unmap ) cmd-define
-    "xunmap" q( XM_V ex-unmap ) cmd-define
-    "ounmap" q( XM_O ex-unmap ) cmd-define
-    "iunmap" q( XM_I ex-unmap ) cmd-define
-    "cunmap" q( XM_C ex-unmap ) cmd-define
-    "mapclear" q( XM_N XM_V bor XM_O bor ex-mapclear ) cmd-define
-    "nmapclear" q( XM_N ex-mapclear ) cmd-define
-    "vmapclear" q( XM_V ex-mapclear ) cmd-define
-    "xmapclear" q( XM_V ex-mapclear ) cmd-define
-    "omapclear" q( XM_O ex-mapclear ) cmd-define
-    "imapclear" q( XM_I ex-mapclear ) cmd-define
-    "cmapclear" q( XM_C ex-mapclear ) cmd-define
+    command-count for
+        command-count r@ - dup command-name rot command-fn quot cmd-define
+    end
 end
 
 #doc-cmd [*, names, names_len, form, form_len, text | text_len] -> [*]
@@ -9611,7 +9488,7 @@ word ex-open
         jump-push "" tb_from buf-new g_win @ swap win-show ret
     end
     ex-edit
-end
+end command "open"
 
 #handle-one [* | key] -> [*]
 # A key at the main cursor.
@@ -10583,7 +10460,7 @@ word ex-asm
         end
     end
     asm-build
-end
+end command "asm"
 
 #asm-move [*, win | line] -> [*]
 # The window's cursor to the line (its first non-blank), the window
@@ -10731,7 +10608,7 @@ word ex-effect
             end
         end
     end
-end
+end command "effect"
 
 global g_eff_list               # the picker's strings, in g_eff_defs's order
 
@@ -10773,7 +10650,7 @@ word ex-fix
         d Diag.frepn@ 0 == if "fix: deleted" say ret end
         "fix: " d Diag.frep@ d Diag.frepn@ str_cat say-str
     end
-end
+end command "fix"
 
 #rename-in [*, buf, name, name_len, new | new_len] -> [* | count]
 # Each token NAME (and &NAME) of the buffer's text renamed: one change for
@@ -10886,7 +10763,7 @@ word ex-rename
         end
         ra @ rn @ str_free na @ nn @ str_free
     end
-end
+end command "rename"
 
 #c-format [*] -> [*]
 # :fmt: the buffer formatted as `l2 fmt` does (one change; the cursor
@@ -10906,7 +10783,7 @@ word c-format
         end
         a @ n @ str_free
     end
-end
+end command "fmt"
 
 # ---------------------------------------------------------------------------
 #  L2: diagnostics, from the compiler run in the background
@@ -11034,6 +10911,33 @@ word check-done
     g_chk_path @ g_chk_pathn @ str_free
     0 g_chk_pid! 0 g_chk_cw!
     g_headless @ not if draw g_scr @ tui_render end
+    check-next
+end
+
+#check-next [*] -> [*]
+# The buffer that waited for a check's end checked.
+word check-next
+    g_chk_next @ 0 g_chk_next! dup if check-buf else drop end
+end
+
+#check-forget [* | buf] -> [*]
+# The buffer goes: no check of it runs or waits.
+word check-forget
+    dup g_chk_next @ == if 0 g_chk_next! end
+    g_chk_buf @ == if g_chk_pid @ 0 != check-drop 0 g_chk_buf! if check-next end end
+end
+
+#check-drop [*] -> [*]
+# The check that runs ended, what it found not wanted.
+word check-drop
+    g_chk_pid @ 0 == if ret end
+    g_chk_pid @ SIGTERM kill ignore
+    g_chk_w @ if g_chk_w @ ev_cancel 0 g_chk_w! end
+    g_chk_cw @ if g_chk_cw @ ev_cancel 0 g_chk_cw! end
+    g_chk_pid @ wait_code ignore
+    g_chk_fd @ close ignore
+    g_chk_path @ g_chk_pathn @ 2dup unlink drop str_free
+    0 g_chk_pid!
 end
 
 #chk-read-all [* | fd] -> [*]
@@ -11050,51 +10954,62 @@ word chk-read-all
 end
 
 #check-start [*] -> [*]
-# The current buffer (an L2 file) checked: its text in a copy beside its
-# file (so its imports resolve as the file's), the compiler run on it in
-# the background with --check, its JSON diagnostics read as it writes
-# them.
-word check-start
-    g_chk_pid @ if ret end
-    cbuf l2-file? not if ret end
-    find-compiler
-    cbuf buf-abs
-    let pa pn in
-        64 strbuf_new ".lev-" strbuf_append getpid strbuf_append_int 45 strbuf_append_char
-        pa pn path_base_of strbuf_append strbuf_detach
-        2dup pa pn path_dir 2swap path_join 2swap str_free
-        let xa xn in
-            ctb tb_text
-            let ta tn in xa xn ta tn file_write ta tn str_free end
-            0 < if xa xn str_free pa pn str_free ret end
-            g_chk_path xa ! g_chk_pathn xn !
+# The current buffer checked.
+word check-start cbuf check-buf end
+
+#check-buf [* | buf] -> [*]
+# The buffer (an L2 file) checked: its text in a copy beside its file (so
+# its imports resolve as the file's), the compiler run on it in the
+# background with --check, its JSON diagnostics read as it writes them.
+# One runs at a time: that of an older text of the buffer is ended,
+# another buffer's is waited for.
+word check-buf
+    let b in
+        g_chk_pid @ if
+            g_chk_buf @ b != if b g_chk_next! ret end
+            g_chk_chg @ b buf-seq == if ret end
+            check-drop
         end
-        g_compiler @ g_compiler_n @ cmd_new g_chk_path @ g_chk_pathn @ cmd_arg "--check" cmd_arg
-        "--artifact" cmd_arg "obj" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg
-        pa pn path_dir cmd_cwd
-        open_pipe
-        let cmd r w in
-            g_headless @ not if r dup F_GETFL 0 syscall.fcntl O_NONBLOCK bor F_SETFL swap syscall.fcntl drop end
-            cmd -1 w w cmd_spawn_fds
-            w close ignore
-            cmd cmd_free
-            let pid in
-                pid 0 < if r close ignore g_chk_path @ g_chk_pathn @ unlink drop g_chk_path @ g_chk_pathn @ str_free
-                    pa pn str_free "cannot run " g_compiler @ g_compiler_n @ str_cat say-err-str ret end
-                g_chk_pid pid ! g_chk_fd r !
-                g_chk_out @ strbuf_reset drop
-                g_chk_buf cbuf ! g_chk_chg cbuf buf-seq !
-                g_headless @ if
-                    # (no loop: read to its end and waited for)
-                    r chk-read-all pid wait_code
-                    check-done
-                else
-                    g_chk_w g_loop @ r EPOLLIN q( drop g_chk_fd @ chk-read-all ) ev_on_fd !
-                    g_chk_cw g_loop @ pid &check-done quot ev_child !
+        b l2-file? not if ret end
+        find-compiler
+        b buf-abs
+        let pa pn in
+            64 strbuf_new ".lev-" strbuf_append getpid strbuf_append_int 45 strbuf_append_char
+            pa pn path_base_of strbuf_append strbuf_detach
+            2dup pa pn path_dir 2swap path_join 2swap str_free
+            let xa xn in
+                b Buf.tb@ tb_text
+                let ta tn in xa xn ta tn file_write ta tn str_free end
+                0 < if xa xn str_free pa pn str_free ret end
+                g_chk_path xa ! g_chk_pathn xn !
+            end
+            g_compiler @ g_compiler_n @ cmd_new g_chk_path @ g_chk_pathn @ cmd_arg "--check" cmd_arg
+            "--artifact" cmd_arg "obj" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg
+            pa pn path_dir cmd_cwd
+            open_pipe
+            let cmd r w in
+                g_headless @ not if r dup F_GETFL 0 syscall.fcntl O_NONBLOCK bor F_SETFL swap syscall.fcntl drop end
+                cmd -1 w w cmd_spawn_fds
+                w close ignore
+                cmd cmd_free
+                let pid in
+                    pid 0 < if r close ignore g_chk_path @ g_chk_pathn @ unlink drop g_chk_path @ g_chk_pathn @ str_free
+                        pa pn str_free "cannot run " g_compiler @ g_compiler_n @ str_cat say-err-str ret end
+                    g_chk_pid pid ! g_chk_fd r !
+                    g_chk_out @ strbuf_reset drop
+                    b g_chk_buf! b buf-seq g_chk_chg!
+                    g_headless @ if
+                        # (no loop: read to its end and waited for)
+                        r chk-read-all pid wait_code
+                        check-done
+                    else
+                        g_chk_w g_loop @ r EPOLLIN q( drop g_chk_fd @ chk-read-all ) ev_on_fd !
+                        g_chk_cw g_loop @ pid &check-done quot ev_child !
+                    end
                 end
             end
+            pa pn str_free
         end
-        pa pn str_free
     end
 end
 
@@ -12710,7 +12625,7 @@ word ex-lsp
         end
         parts strlist_free
     end
-end
+end command "lsp"
 
 #ex-action [*] -> [*]
 # :action: the language server's code actions here, in a menu.
@@ -12718,7 +12633,7 @@ word ex-action
     cbuf "codeActionProvider" lsp-cap
     dup 0 == if drop "action: no language server with code actions" say-err ret end
     lsp-actions
-end
+end command "action"
 
 #lsp-reconsider [*] -> [*]
 # After :set lsp or l2lsp: the buffers that should not have a server let
@@ -14588,7 +14503,7 @@ word ex-symbols
     cbuf "documentSymbolProvider" lsp-cap
     dup 0 == if drop "symbols: no language server with symbols" say-err ret end
     LQ_DSYM 0 0 lsp-symbols
-end
+end command "symbols"
 
 #ex-wsymbols [*] -> [*]
 # :wsymbols [QUERY]: the project's symbols with QUERY in their names.
@@ -14596,7 +14511,7 @@ word ex-wsymbols
     cbuf "workspaceSymbolProvider" lsp-cap
     dup 0 == if drop "wsymbols: no language server with symbols" say-err ret end
     LQ_WSYM ex-arg lsp-symbols
-end
+end command "wsymbols"
 
 #lsp-answered-more [*, ls, req | result] -> [*]
 # lsp-answered's kinds after initialize's.
@@ -14787,13 +14702,13 @@ word ex-copen
         g_win @ Win.cur@ g_win @ Win.buf@ Buf.tb@ g_qf_i @ tb_line_start tb_mark_set
         g_win prev !
     end
-end
+end command "copen"
 
 #ex-cclose [*] -> [*]
 # :cclose: the list's window closed.
 word ex-cclose
     qf-window dup if win-close else drop end
-end
+end command "cclose"
 
 #ex-clist [*] -> [*]
 # :clist: the list, over the windows.
@@ -14805,7 +14720,7 @@ word ex-clist
         2dup popup str_free
         a n str_free
     end
-end
+end command "clist"
 
 #qf-key [* | key] -> [* | done]
 # Normal mode in the list's buffer: Enter goes to the entry on the line.
@@ -15037,7 +14952,7 @@ word ex-grep
         parts strlist_free
     end
     qf-done
-end
+end command "grep"
 
 #ex-cdiag [*] -> [*]
 # :cdiag: the buffer's diagnostics (from the last check) on the quickfix
@@ -15056,7 +14971,7 @@ word ex-cdiag
     end
     g_qf @ da_len 0 == if qf-refresh "no diagnostics (:check makes them)" say ret end
     qf-done
-end
+end command "cdiag"
 
 # ---------------------------------------------------------------------------
 #  The picker: a list narrowed by what is typed (the letters in order,
@@ -15324,7 +15239,7 @@ word c-pick-files
     strlist_new "." "" files-under
     dup strlist_sort drop
     "files" &open-picked quot pick-from
-end
+end command "files"
 
 #c-pick-buffers [*] -> [*]
 # :buffers: the picker on the buffers' names, Enter showing the one chosen.
@@ -15335,7 +15250,7 @@ word c-pick-buffers
         let b in b help? b qf? or not if b buf-name str_copy strlist_push end end
     end
     "buffers" q( 2dup buf-by-name dup if jump-push g_win @ swap win-show 2drop else drop 2drop end ) pick-from
-end
+end command "buffers"
 
 #buf-by-name [*, addr | len] -> [* | buf]
 # The buffer buf-name names so, 0 for none.
@@ -15636,7 +15551,7 @@ end
 
 #ex-fold [*] -> [*]
 # :[range]fold: a fold over the lines.
-word ex-fold ex-range fold-create end
+word ex-fold ex-range fold-create end command "fold"
 
 #def-head? [*, addr | len] -> [* | flag]
 # Whether an L2 line starts a definition that goes on past it: word,
@@ -15702,7 +15617,7 @@ word c-folddefs
         "folded " count @ int>str str_cat " definitions" str_cat say-str
         cbuf cline disp-start first-nonblank cpos! set-want
     end
-end
+end command "folddefs"
 
 # ---------------------------------------------------------------------------
 #  Git: the lines changed since the index in the gutter (+ ~ _), ]c [c,
@@ -15910,7 +15825,7 @@ word ex-blame
         end
         c cmd_free ta tn str_free
     end
-end
+end command "blame"
 
 #blame-field [*, lines, key | key_len] -> [*, addr | len]
 # The rest of the first line starting with "KEY " ("" for none; a part of
@@ -16009,7 +15924,7 @@ word ex-gdiff
             da dn str_free
         end
     end
-end
+end command "gdiff"
 
 #ex-git [*] -> [*]
 # :git ARGS: git ARGS in a window (in the directory of the buffer's file);
@@ -16030,7 +15945,7 @@ word ex-git
         ca @ cn @ str_free
     end
     git-forget-all
-end
+end command "git"
 
 #shell-quote-in [*, addr | len] -> [*, addr | len]
 # The text in single quotes for sh (a new string).
@@ -16340,7 +16255,7 @@ word ex-mksession
         end
         fa @ fn @ str_free
     end
-end
+end command "mksession" command "mks"
 
 #load-session [*] -> [*]
 # -S's session, after the init script.
@@ -16558,7 +16473,7 @@ end
 word ex-tabnew
     ex-arg nip 0 > if ex-arg buf-open else "" tb_from buf-new end
     tab-new
-end
+end command "tabnew" command "tabe" command "tabedit"
 
 #tab-new [* | buf] -> [*]
 # A tab page after the current one, one window on the buffer.
@@ -16629,7 +16544,7 @@ word ex-tabclose
         tabs? not n 1 < or n g_tabs @ da_len > or if "no such tab page" say-err ret end
         n 1 - tab-close
     end
-end
+end command "tabclose" command "tabc"
 
 #ex-tabonly [*] -> [*]
 # :tabonly: the other tab pages closed.
@@ -16637,7 +16552,7 @@ word ex-tabonly
     while tabs? do
         g_tab @ 0 == if 1 else 0 end tab-close
     end
-end
+end command "tabonly" command "tabo"
 
 #all-wins [*] -> [* | list]
 # Every window of every tab page (a dyn_arr kept until the next call).
@@ -16720,7 +16635,7 @@ word ex-tabs
         end
     end
     strbuf_detach 2dup popup str_free
-end
+end command "tabs"
 
 #tab-files [*, sb | wins] -> [* | sb]
 word tab-files
@@ -17319,7 +17234,7 @@ word ex-mcall
             mc? if mc-status end
         end
     end
-end
+end command "mcall"
 
 
 #mc-draw-prep [*] -> [*]
@@ -18634,7 +18549,7 @@ word ex-term
         2dup sh-cmd -rot "[term] " 2swap str_cat
     end
     term-start-named
-end
+end command "term"
 
 #term-start-named [*, cmd, name | name_len] -> [*]
 # term-start with a name it frees.
@@ -18659,7 +18574,7 @@ word ex-docs
         da dn str_free
     end
     cbuf term? if g_mode M_INSERT ! cbuf term-cursor cpos! end
-end
+end command "docs"
 
 #ex-repl [*] -> [*]
 # :repl [FILE]: the compiler's REPL (FILE loaded first, the stack shown
@@ -18671,7 +18586,7 @@ word ex-repl
     # (the stack after each line)
     "L2_REPL_STACK" "1" cmd_env
     "[repl]" term-start
-end
+end command "repl"
 
 #running-term [*, name | name_len] -> [* | buf]
 # The window's buffer whose name starts with NAME last started and still
@@ -18709,7 +18624,7 @@ word ex-db
         la ln str_free
     end
     cbuf term? if g_mode M_INSERT ! cbuf term-cursor cpos! end
-end
+end command "db"
 
 #ex-break [*] -> [*]
 # :break: a breakpoint at the cursor's line, in the debugger's window
@@ -18724,7 +18639,7 @@ word ex-break
         sb strbuf_free
     end
     "breakpoint sent to the debugger" say
-end
+end command "break"
 
 #indented? [* | line] -> [* | flag]
 # Whether the line is blank or starts with a space or a tab.
@@ -18780,7 +18695,7 @@ word ex-send
         end
     end
     "sent to the REPL" say
-end
+end command "send"
 
 #ex-build-run [*] -> [*]
 # :run: the buffer (an L2 file) written when it changed, then built and run
@@ -18793,7 +18708,7 @@ word ex-build-run
     g_compiler @ g_compiler_n @ cmd_new ctb tb_path cmd_arg "--run" cmd_arg
     "-o" cmd_arg run-output cmd_arg
     "[run] " ctb tb_path str_cat term-start-named
-end
+end command "run"
 
 #run-output [*] -> [*, addr | len]
 # Where :run builds the program: $TMPDIR (else /tmp)/lev-run-PID (a string
@@ -18817,7 +18732,7 @@ word ex-test
         "[test]" term-start
         la ln str_free
     end
-end
+end command "test"
 
 #place-in [*, addr | len] -> [*, path, path_len, line, col | found]
 # A place named in the text: the first FILE:LINE or FILE:LINE:COL in it
@@ -19079,7 +18994,7 @@ word ex-expand
         end
         pa pn str_free
     end
-end
+end command "expand"
 
 #ex-doc [*] -> [*]
 # :doc [WORD]: the word's effect, place, comment and source (the word at
@@ -19112,7 +19027,7 @@ word ex-doc
         end
         a n str_free
     end
-end
+end command "doc"
 
 # ---------------------------------------------------------------------------
 #  Scripting: eval'd L2 calling the editor's words
@@ -19404,7 +19319,7 @@ word ex-unload
         int>str " registrations taken away" str_cat say-str
         ka kn str_free
     end
-end
+end command "unload"
 
 #script-error [* | err] -> [*]
 # An error a script threw: reported.
@@ -20724,8 +20639,8 @@ The compiler checks the file (--check, on a copy of the text) after each
 compile-time code not run, just because it was opened) and at :check: a
 diagnostic's place is underlined, its line's number red for an error,
 yellow for a warning, and its message is shown under the windows when the
-cursor is on its line.  The checks run the tree's l2s; --compiler PATH
-names another.  With :set l2lsp the file goes to the L2 language server
+cursor is on its line.  A :w while the check of the text before runs ends
+that one.  The checks run the tree's l2s; --compiler PATH names another.  With :set l2lsp the file goes to the L2 language server
 (l2 lsp) as other languages' files go to theirs (:help lsp): its
 diagnostics, hover, definitions, hints and the rest then, not lev's own.
 
@@ -21431,10 +21346,10 @@ word run-headless
         r c tui_screen_new g_scr!
         1 g_headless!
         # (a script's fault an error, as on a terminal)
-        signal_stack ignore
+        stack_guard ignore
         # (SIGSEGV SIGBUS SIGFPE SIGILL)
-        11 lev-fault.cb signal_handle_onstack drop 7 lev-fault.cb signal_handle_onstack drop
-        8 lev-fault.cb signal_handle_onstack drop 4 lev-fault.cb signal_handle_onstack drop
+        11 lev-fault.cb signal_handle_fault ignore 7 lev-fault.cb signal_handle_fault ignore
+        8 lev-fault.cb signal_handle_fault ignore 4 lev-fault.cb signal_handle_fault ignore
         # (without a terminal, only -u's script)
         g_init @ if load-init end
         load-session
@@ -21586,6 +21501,6 @@ word main
     # (ended as asked: no recovery copy wanted)
     g_rec_keep @ not if rec-drop-all end
     # (a check still running: stopped, its copy of the file removed)
-    g_chk_pid @ if g_chk_pid @ SIGTERM kill ignore g_chk_path @ g_chk_pathn @ unlink drop end
+    check-drop
     0
 end

@@ -792,6 +792,9 @@ Small stdlib libraries build on these APIs:
 | Library | What it gives |
 |---------|---------------|
 | `ct_store.sl` | A compile-time key/value store shared by all macros (`ct-store-set`, `ct-store-get`, `ct-store-keys`, ...) |
+| `metaprogram.sl` | A compile-time word that follows its own program's compile in one loop (`compiler-loop`, `compiler-next-message`) |
+| `plugins/test.sl` | `l2s -p test app.sl`: a program's tests run whatever its `main`, words marked `test` too |
+| `plugins/registry.sl` | A table of commands made from the words marked `command "NAME"` (`command-find`, `command-count`, ...) |
 | `macro_variadic.sl` | Variadic macro arguments: `"end" variadic-rest` takes the input up to a terminator, `"(" ")" variadic-balanced` a balanced group |
 | `macro_switch.sl` | `macros-off` ... `macros-on`: macro names in between compile as ordinary word calls |
 | `rewrite_trace.sl` | `rewrite-trace-on` ... `rewrite-trace-off`: each applied rewrite is reported as a note with its location |
@@ -835,6 +838,9 @@ Common options:
 - `--build [DIR|FILE] [-- ARGS]`: Compile a build script (`DIR/build.sl`, `FILE`, else
   `./build.sl`) and run it in its directory, as `l2 build` does (see
   [docs/tutorials/build.md](docs/tutorials/build.md))
+- `--metaprogram FILE`: Run the program FILE, compiled into the cache, with the other
+  arguments: it decides what is compiled (see
+  [docs/reference.md](docs/reference.md#a-metaprogram-the-command-line-itself))
 - `--debug`, `--crash-handler`, `--profile`, `--coverage`: builds for gdb, crash
   reports, profiles and coverage (see [Debugging & Profiling](#debugging--profiling))
 - `--backend nasm`: Assemble with nasm instead of the own assembler
@@ -1060,7 +1066,7 @@ follows it, nor under `--check-rstack` (each word checks its own return) or
 `--leak-check` (the report names the words that mapped memory). The single passes
 can also be turned off: `--no-folding`, `--no-peephole` (also the stack cache),
 `--no-loop-unroll`, `--no-auto-inline` (all automatic inlining, and the stack
-cache), `--no-asm-opt`. `--debug` turns them all off, as `-O0`.
+cache), `--no-asm-opt`, `--no-gs` (see `defer` in docs/reference.md). `--debug` turns them all off, as `-O0`.
 
 ### Running `main` while compiling, and the run-time checks
 
@@ -1473,7 +1479,7 @@ ownership rules all modules follow are in
 | Data structures | `arr.sl` (list literals: sorting, searching), `dyn_arr.sl`, `deque.sl`, `hashmap.sl`, `set.sl`, `sortedmap.sl`, `pq.sl`, `intern.sl` |
 | Text | `str.sl`, `strbuf.sl`, `fmt.sl` (printf-style formatting), `unicode.sl` (widths, grapheme clusters, case), `encoding.sl` (hex, base64, percent-encoding), `regex.sl` (a backtracking matcher), `json.sl`, `csv.sl`, `ini.sl`, `diff.sl` (line diffs), `url.sl` |
 | Numbers | `math.sl` (integer math), `float.sl` (doubles), `bigint.sl` (integers of any size), `rand.sl` (xorshift64*, PCG32), `mt.sl` (Python's Mersenne Twister), `hash.sl` (FNV-1a, CRC-32, Adler-32, SHA-256, SHA-1, SipHash), `compress.sl` (inflate, zlib, gzip), `uuid.sl`, `bitset.sl` |
-| System | `linux.sl` (the system call numbers and flags), `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` (time zones), `poll.sl` (epoll, timerfd, eventfd), `evloop.sl` (an event loop: descriptors, timers, signals, file changes, children), `pty.sl` (pseudo-terminals), `signalfd.sl`, `inotify.sl`, `term.sl`, `termios.sl`, `linedit.sl` (line editing with history and completion), `argparse.sl`, `log.sl` |
+| System | `linux.sl` (the system call numbers and flags), `fs.sl`, `bufio.sl`, `process.sl`, `fault.sl` (stack overflows handled), `time.sl`, `tz.sl` (time zones), `poll.sl` (epoll, timerfd, eventfd), `evloop.sl` (an event loop: descriptors, timers, signals, file changes, children), `pty.sl` (pseudo-terminals), `signalfd.sl`, `inotify.sl`, `term.sl`, `termios.sl`, `linedit.sl` (line editing with history and completion), `argparse.sl`, `log.sl` |
 | Network | `net.sl` (TCP and UDP sockets, IPv4 and IPv6), `dns.sl` (a stub resolver), `tls.sl` (TLS through OpenSSL), `http.sl` (an HTTP/1.1 server toolkit and client), `http_async.sl` (the server words for `async.sl`'s tasks) |
 | Concurrency | `threads.sl` (threads, mutexes, condition variables, atomics), `async.sl` (cooperative tasks with non-blocking I/O), `gen.sl` (generators) |
 | Language | `gvars.sl` (`global`), `except.sl` (`try ... catch ... end`, `throw`), `quot.sl` (quotations: code with the values it captured), `debug.sl` (`dump`, `assert`, ...), `test.sl` (unit tests), `eval.sl` (L2 text compiled and run by the program), `control.sl` and the compile-time libraries of [More Metaprogramming](#more-metaprogramming) |
@@ -1518,6 +1524,7 @@ puts it in `PREFIX/bin`). It is an L2 program, `tools/l2.sl`: `make` builds it i
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
+| `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
 
 A project's dependencies are git repositories. `l2 add URL` clones one into the
@@ -1744,9 +1751,10 @@ copies, with state of their own.
 `lev --screen ROWSxCOLS --keys KEYS FILE` runs without a terminal and prints the
 screen: tools/l2tests/test_lev.sl tests it so.
 
-A file starting with `#!/usr/bin/env -S l2 run` runs as a script. [editors/](editors/)
-has editor support (a tree-sitter grammar, a VS Code extension, Vim and Emacs modes),
-all of which indent as `l2 fmt` and connect to `l2 lsp`.
+A file starting with `#!/usr/bin/env -S l2 run` runs as a script. 
+`l2 editor vim` (or `nvim`, `emacs`, `vscode`, `helix`) installs L2 support in that
+editor, with the language server; nothing is downloaded. The files are in
+[editors/](editors/), and all of them indent as `l2 fmt`.
 
 ---
 

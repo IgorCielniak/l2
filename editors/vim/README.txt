@@ -19,20 +19,14 @@ Runtime files for .sl files:
                       words (2dup, r@, compile-only, cmp.cb), matchit pairs
                       (% between word/if/... else/elif end), gq with
                       `l2 fmt` when l2 is on the PATH
+  plugin/l2.vim       the language server (with lua/l2.lua in Neovim)
   compiler/l2.vim     :compiler l2, then :make runs `l2 check` on the file
                       and fills the quickfix list
 
 Install
 
-  Vim 8+ packages:
-
-      mkdir -p ~/.vim/pack/l2/start
-      ln -s /path/to/l2/editors/vim ~/.vim/pack/l2/start/l2
-
-  Neovim:
-
-      mkdir -p ~/.local/share/nvim/site/pack/l2/start
-      ln -s /path/to/l2/editors/vim ~/.local/share/nvim/site/pack/l2/start/l2
+      l2 editor vim         (to ~/.vim/pack/l2/start/l2)
+      l2 editor nvim        (to ~/.local/share/nvim/site/pack/l2/start/l2)
 
   or with a plugin manager, the editors/vim directory of the repository
   (for example vim-plug: Plug '/path/to/l2', { 'rtp': 'editors/vim' }).
@@ -47,31 +41,15 @@ Language server
   help, references, rename, document and workspace symbols, formatting,
   folding, semantic tokens.
 
-  Neovim 0.11+:
+  Neovim starts it by itself.  Vim has no client of its own: with vim-lsp
+  (prabirshrestha/vim-lsp) or yegappan/lsp installed it is registered there.
 
-      vim.lsp.config('l2', {
-        cmd = { 'l2', 'lsp' },
-        filetypes = { 'l2' },
-        root_markers = { 'project.sl', '.git' },
-      })
-      vim.lsp.enable('l2')
+      let g:l2_command = '/path/to/l2'    the l2 command (default l2)
+      let g:l2_lsp = 0                    no language server
 
-  Older Neovim:
-
-      vim.api.nvim_create_autocmd('FileType', {
-        pattern = 'l2',
-        callback = function(ev)
-          vim.lsp.start({ name = 'l2', cmd = { 'l2', 'lsp' },
-                          root_dir = vim.fs.root(ev.buf, { 'project.sl', '.git' }) })
-        end,
-      })
-
-  Vim with vim-lsp:
-
-      au User lsp_setup call lsp#register_server({
-            \ 'name': 'l2', 'cmd': ['l2', 'lsp'], 'allowlist': ['l2'] })
-
-  Tree-sitter highlighting for Neovim: editors/tree-sitter-l2/README.txt.
+  Neovim highlights with the tree-sitter grammar when its parser is
+  installed (`l2 editor nvim` makes it when the tree-sitter command and a C
+  compiler are there; let g:l2_treesitter = 0: syntax/l2.vim's).
 
 `build/l2tests/test_editors 'vim/*'` (tools/l2tests/run.sh
 tools/l2tests/test_editors.sl builds it) checks that the files load,

@@ -1,0 +1,6 @@
+{
+  "description": "scopes with defers left by throws on the main thread, threads.sl's and one C started: each finds its own chain",
+  "libs": [
+    "libc.so.6"
+  ]
+}

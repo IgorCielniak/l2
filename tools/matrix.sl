@@ -1,7 +1,7 @@
 # The full L2 test matrix (make matrix): every suite, a table of them.
 #
 #   build/l2matrix [--target l2s] [-j N] [--only TEXT]... [--timeout S]
-#                  [--list] [-v]
+#                  [--changed] [--list] [-v]
 #
 # The build of l2s and libl2 (tools/build_l2_lib.sh: l2s's library) and
 # the build of tools/l2test.sl (the corpus runner, into
@@ -19,6 +19,16 @@
 # (L2_REQUIRE_TARGET=1) instead of passing by being skipped.  --target
 # takes l2s only (l2c, retired, has no matrix).  The exit status is 0 when
 # every suite passes, else 1.
+#
+# --changed leaves out some slow suites (tier-paths: lev, the seed, the
+# nasm backend's corpus runs) when no file they depend on differs from the
+# commit they last passed at, and says so for each; the default runs every
+# suite, and so must the run before a push.  A suite of theirs that passes,
+# in any run, records the commit, in l2-green/ of git's common directory
+# (the worktrees share it), when the files it depends on are the commit's,
+# before and after it ran, selfhost/l2s is not older than its sources and
+# no L2_ variable changes what is tested; one that fails removes its
+# record.
 
 import stdlib.sl
 import str.sl
@@ -55,6 +65,10 @@ global m_err       # a negative errno when it could not start, else 0
 global m_late      # 1 when it ran past the time limit and was killed
 global m_out       # its output (a string), and its length
 global m_out_n
+global m_commit    # a tiered suite's commit to record when it passes (a string), else 0
+
+global m_env       # an L2_ variable that changes what is tested (a string), or 0
+global m_skipped   # how many suites --changed left out
 
 # ---------------------------------------------------------------------------
 #  The suites
@@ -267,6 +281,206 @@ end
 #  Running them
 # ---------------------------------------------------------------------------
 
+#tier-paths [*, name | name_len] -> [*, paths | paths_len]
+# What a suite --changed may leave out depends on: git pathspecs, split at
+# spaces; "" for a suite that always runs.  (Which files each reads was
+# checked by their access times; the seed's executable is not what lev or
+# the corpus depend on, as l2s's fixed point is the same from any seed:
+# test_seed's own check.)
+word tier-paths
+    let na nn in
+        na nn "L2: tools/l2tests/test_lev.sl" streq if
+            "selfhost/*.sl stdlib libs l2 tools/lev.sl tools/l2db.sl tools/build_libl2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/tools_support.sl tools/l2tests/test_lev.sl tools/l2tests/lev_fake_lsp.sl"
+            ret
+        end
+        na nn "L2: tools/l2tests/test_seed.sl" streq if
+            "selfhost/*.sl selfhost/seed stdlib tools/bootstrap_l2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/test_seed.sl"
+            ret
+        end
+        na nn "nasm backend" ends_with? if
+            "selfhost/*.sl stdlib libs tests extra_tests examples docs README.md tools/l2test.sl tools/build_libl2s.sh tools/l2tests/run.sh"
+            ret
+        end
+        ""
+    end
+end
+
+#git [*, args, args_len, paths | paths_len] -> [*, out, out_len | ok]
+# git's output for the arguments, then "--" and the paths (each split at
+# spaces; no "--" without paths), run in the repository.
+word git
+    let a an p pn in
+        "git" cmd_new
+        a an split_ws let sl in sl strlist_len upto sl swap strlist_get cmd_arg end end
+        pn if
+            "--" cmd_arg
+            p pn split_ws let sl in sl strlist_len upto sl swap strlist_get cmd_arg end end
+        end
+        m_root @ m_root_n @ cmd_cwd
+        dup cmd_capture
+        let cmd oa on ea en code in
+            ea en str_free cmd cmd_free
+            oa on code 0 ==
+        end
+    end
+end
+
+#differs [*, commit, commit_len, paths | paths_len] -> [*, file | file_len]
+# The first file of the paths that is not as in the commit (changed,
+# removed, or there and not tracked); "" when all are.  "?" when git
+# cannot tell.
+word differs
+    let c cn p pn in
+        "diff --name-only --no-renames " c cn str_cat p pn git not if 2drop "?" ret end
+        dup 0 == if
+            2drop "ls-files --others --exclude-standard" p pn git not if 2drop "?" ret end
+        end
+        2dup "\n" index_of dup 0 >= if nip else drop end
+    end
+end
+
+#record-path [*, name | name_len] -> [*, addr | len]
+# The file with the commit the suite last passed at ("" outside a git
+# checkout).
+word record-path
+    slug
+    let sa sn in
+        "rev-parse --path-format=absolute --git-common-dir" "" git not if 2drop "" ret end
+        rtrim "l2-green" path_join sa sn path_join
+    end
+end
+
+#l2s-current? [*] -> [* | flag]
+# Whether selfhost/l2s is not older than the sources it is built from.
+word l2s-current?
+    "find" cmd_new "selfhost" cmd_arg "stdlib" cmd_arg "-maxdepth" cmd_arg "1" cmd_arg "-name" cmd_arg "*.sl" cmd_arg
+    "-newer" cmd_arg "selfhost/l2s" cmd_arg m_root @ m_root_n @ cmd_cwd
+    dup cmd_capture
+    let cmd oa on ea en code in
+        cmd cmd_free code 0 == on 0 == and
+    end
+end
+
+#find-env [*] -> [*]
+# Finds an L2_ variable that changes what the suites test (m_env).
+word find-env
+    envp
+    with e in
+        while e @ @ do
+            e @ @ dup strlen
+            2dup "L2_" starts_with?
+            2 pick 2 pick "L2_TEST_REBUILT=" starts_with? not and
+            2 pick 2 pick "L2_REQUIRE_TARGET=" starts_with? not and
+            2 pick 2 pick "L2_CACHE_DIR=" starts_with? not and
+            if str_copy drop m_env! else 2drop end
+            e e @ 8 + !
+        end
+    end
+end
+
+#note-commit [* | i] -> [*]
+# Before suite i runs: the commit its files are at (m_commit), when that
+# is what will be tested; 0 when its passing says nothing of a commit.
+word note-commit
+    let i in
+        m_commit @ 0 i da_set
+        m_names @ i strlist_get tier-paths
+        let p pn in
+            pn 0 == m_env @ or if ret end
+            "rev-parse --verify --quiet HEAD" "" git not if 2drop ret end
+            rtrim
+            let c cn in
+                c cn p pn differs nip 0 == if
+                    l2s-current? if m_commit @ c cn str_copy drop i da_set end
+                end
+            end
+        end
+    end
+end
+
+#record [* | i] -> [*]
+# After suite i ran: the commit it passed at recorded, or its record
+# removed when it did not pass.
+word record
+    let i in
+        m_names @ i strlist_get tier-paths
+        let p pn in
+            pn 0 == if ret end
+            m_names @ i strlist_get record-path
+            let r rn in
+                rn 0 == if ret end
+                i pass? not if m_env @ not if r rn unlink drop end ret end
+                m_commit @ i da_get
+                let c in
+                    c 0 == if ret end
+                    c dup strlen p pn differs nip if ret end
+                    r rn path_dir mkdir_p drop
+                    r rn "." str_cat getpid int>str str_cat
+                    let t tn in
+                        t tn c dup strlen file_write 0 < if ret end
+                        t tn r rn rename drop
+                    end
+                end
+            end
+        end
+    end
+end
+
+#skip-reason [*, name | name_len] -> [*, why, why_len | skip]
+# For --changed: whether the suite need not run, and why it is left out or
+# why it runs ("" for one that always does).
+word skip-reason
+    let na nn in
+        na nn tier-paths
+        let p pn in
+            pn 0 == if "" 0 ret end
+            m_env @ if m_env @ dup strlen " is set" str_cat 0 ret end
+            na nn record-path file_read not if 2drop "no commit is recorded that it passed at" 0 ret end
+            rtrim
+            let c cn in
+                "cat-file -e " c cn str_cat "^{commit}" str_cat "" git nip nip not if
+                    "the commit it last passed at, " c cn str_cat ", is gone" str_cat 0 ret
+                end
+                c cn p pn differs
+                dup if
+                    " differs from " str_cat c cn 12 min str_cat ", where it last passed" str_cat 0
+                else
+                    2drop "it passed at " c cn 12 min str_cat " and nothing it depends on differs from that ("
+                    str_cat p pn str_cat ")" str_cat 1
+                end
+            end
+        end
+    end
+end
+
+#only-changed [*] -> [*]
+# --changed: takes out the suites that need not run, printing a line for
+# each, and one for each that could be left out but runs.
+word only-changed
+    m_names @ m_cmds @ m_pre @
+    strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
+    let names cmds pres in
+        names strlist_len upto
+            let i in
+                names i strlist_get
+                let na nn in
+                    na nn skip-reason
+                    let w wn skip in
+                        wn if
+                            skip if "[SKIP ] " else "[RUNS ] " end write_buf na nn write_buf ": " write_buf w wn puts
+                        end
+                        skip if
+                            m_skipped m_skipped @ 1 + !
+                        else
+                            na nn cmds i da_get pres i da_get add-suite
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 #status [* | i] -> [*, addr | len]
 # PASS, FAIL, TIMEOUT (it ran past the time limit) or ERROR (it could not
 # start).
@@ -338,6 +552,7 @@ word finished
                 end
             end
             i error-text dup if 2dup puts end str_free
+            i record
             i pass? if
                 i build-dir 2dup rm_tree ignore str_free
                 la ln unlink drop
@@ -353,6 +568,7 @@ word start
     let i in
         "[RUN ] " m_names @ i strlist_get str_cat 2dup puts str_free
         m_state @ 1 i da_set
+        i note-commit
         m_start @ monotonic_ns i da_set
         "build/matrix/logs" mkdir_p drop
         i log-path
@@ -722,7 +938,8 @@ word print-table
                         end
                     end
                 end
-                "\nOverall: " write_buf puti "/" write_buf m_names @ strlist_len puti " suites passed" puts
+                "\nOverall: " write_buf puti "/" write_buf m_names @ strlist_len puti " suites passed" write_buf
+                m_skipped @ if ", " write_buf m_skipped @ puti " left out (--changed)" write_buf end cr
             end
         end
     end
@@ -769,12 +986,12 @@ word new-results
     let n in
         n da_new m_state! n da_new m_pid! n da_new m_start!
         n da_new m_ns! n da_new m_code! n da_new m_err!
-        n da_new m_late! n da_new m_out! n da_new m_out_n!
+        n da_new m_commit! n da_new m_late! n da_new m_out! n da_new m_out_n!
         n upto
             drop
             m_state @ 0 da_push drop m_pid @ 0 da_push drop m_start @ 0 da_push drop
             m_ns @ 0 da_push drop m_code @ 0 da_push drop m_err @ 0 da_push drop
-            m_late @ 0 da_push drop m_out @ 0 da_push drop m_out_n @ 0 da_push drop
+            m_commit @ 0 da_push drop m_late @ 0 da_push drop m_out @ 0 da_push drop m_out_n @ 0 da_push drop
         end
     end
 end
@@ -802,6 +1019,7 @@ word main
         "list" 0 "list planned commands without running them" ap_flag
         "target" 0 "the compiler the matrix checks: l2s (the only one)" ap_option
         "only" 0 "run only the suites whose name contains TEXT (repeatable; the builds still run)" ap_option
+        "changed" 0 "leave out the slow suites (lev, the seed, the nasm backend) no file of which changed since they passed" ap_flag
         "verbose" 'v' "print captured output for every suite" ap_flag
         "jobs" 'j' "suites run at once (default: half the CPUs)" ap_option
         dup ap_parse
@@ -819,6 +1037,8 @@ word main
                 strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
                 l2s-suites
                 ap "only" ap_get_all only
+                find-env
+                ap "changed" ap_flag? if only-changed end
                 add-build-dirs
                 ap "list" ap_flag? if list-all 0 ret end
                 new-results

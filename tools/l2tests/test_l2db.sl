@@ -97,6 +97,59 @@ test "a line's breakpoint, the return stack, an empty line, continue, delete and
     out "30\n2\n[exited with code 3]\n" assert-contains
 end
 
+const MACROS "import stdlib.sl
+macro sq `
+    dup
+    *` emit
+;
+macro sumsq (a b) `$a
+    sq
+    $b
+    sq
+    +` emit
+;
+word main
+    3
+    sq
+    puti cr
+    sumsq 3 4
+    puti cr
+    2 for
+        5 sq drop
+    end
+    0
+end
+"
+
+test "a macro is a frame: step into it, next over it, finish, where and breakpoints"
+    MACROS "--debug -O0" build
+    "p" "break 14\nrun\nwhere\nstep\nwhere\nstep\nstep\nnext\nnext\nnext\nstep\nstep\nwhere\nfinish\nq\n" l2db
+    ok
+    # (at its call, then in it)
+    out "Breakpoint 1, main at p.sl:14\n14\t    sq\n(l2db) #0  main at p.sl:14\n#1  _start\n" assert-contains
+    out "(l2db) sq at p.sl:3\n3\t    dup\n(l2db) #0  sq at p.sl:3\n#1  main at p.sl:14\n#2  _start\n" assert-contains
+    out "(l2db) sq at p.sl:4\n4\t    *` emit\n(l2db) main at p.sl:15\n" assert-contains
+    # (over sumsq; then the loop's)
+    out "main at p.sl:16\n16\t    sumsq 3 4\n(l2db) main at p.sl:17\n" assert-contains
+    out "25\nmain at p.sl:18\n" assert-contains
+    out "#0  sq at p.sl:3\n#1  main at p.sl:19\n" assert-contains
+    # (a macro's name, a line of it; a nested one's frames; stopped by a
+    # breakpoint in a macro stepped over)
+    "p" "break sq\nbreak 10\ninfo\nrun\nc\nwhere\nc\nc\nwhere\nfinish\nq\n" l2db
+    ok
+    out ": sq, p.sl:3 (4 places)\n" assert-contains
+    out ": sumsq, p.sl:10\n" assert-contains
+    out "Breakpoint 1, sq at p.sl:3\n" assert-contains
+    out "Breakpoint 2, sumsq at p.sl:10\n" assert-contains
+    out "#0  sumsq at p.sl:10\n#1  main at p.sl:16\n" assert-contains
+    out "#0  sq at p.sl:3\n#1  sumsq at p.sl:7\n#2  main at p.sl:16\n" assert-contains
+    out "Run till exit\nmain at p.sl:17\n" assert-contains
+    "p" "break 16\nbreak 4\nrun\ndelete 2\nc\nbreak 4\nnext\ndelete\nnext\nq\n" l2db
+    ok
+    out "Breakpoint 1, main at p.sl:16\n" assert-contains
+    out "Breakpoint 3, sq at p.sl:4\n" assert-contains
+end
+
 test "list, a line in main's file, and the commands without a program"
     PROG "--debug -O0" build
     "p" "list 4\nbreak 15\nstack\ncontinue\nfrobnicate\nbreak nothere\ninfo\nq\n" l2db

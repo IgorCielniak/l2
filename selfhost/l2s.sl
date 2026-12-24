@@ -1821,6 +1821,8 @@ word annotate-origin
             tok a @ ! tok-line f @ a @ file-line-of !
             annotate-here
             tok t @ ! tok-line l @ !
+            # (a macro's text put off)
+            opt-debug @ lg-mute @ not and if dw-token end
         end
     end
 end
@@ -1835,29 +1837,23 @@ word annotate-here
     tok @ addr-file
     dup 0 == dfr-rep @ and if drop annotate-origin ret end
     with f in
-        f @ 0 == if ret end
+        f @ 0 == if
+            # (--debug: a macro's expansion, the lines of its body)
+            opt-debug @ lg-mute @ not and if dw-token end
+            ret
+        end
         # (an inline word's lines count for coverage where it is copied,
         # as l2c's ops keep theirs)
         cov-here
         lg-mute @ if ret end
         # (--debug: nasm's %line for the debug information, at each token)
         opt-debug @ if
-            ct-tb-n @
-            with s in
-                "%line " tb-append tok-line @ tb-dec "+0 \"" tb-append
-                # (its \ and " escaped, as l2c's)
-                f @ file-abs-path norm-path str-text
-                with pa pn in
-                    pn @ for
-                        pa @ pn @ + r@ - c@
-                        dup '\\' == over '"' == or if '\\' tb-byte end
-                        tb-byte
-                    end
-                end
-                '"' tb-byte
-                ct-tb s @ + ct-tb-n @ s @ - say
-                ct-tb-n s @ !
-            end
+            # (a token of the source a macro was given: read again from the
+            # expansion, whose lines tok-line has)
+            f @ dw-path
+            cur @ f @ 40 + @ >= cur @ f @ 32 + @ <= and if tok-line @ else f @ tok @ file-line-of end
+            dw-line
+            0 dw-now!
         end
         # (a plain build's from its ops' places)
         # (2: --profile's, whose code outside words has no lines)
@@ -15602,7 +15598,7 @@ word compile-body
                     annotate-here
                     opt-cov oc @ !
                 end
-            end
+            else opt-debug @ if dw-leave end end
             ctl-top-frame if
                 close-ctl-frame
                 continue
@@ -42990,16 +42986,12 @@ word checks-enter
         # (--debug: the checks belong to the body's first line, as l2c's: a
         # debugger's breakpoint on the word stops in its source)
         opt-debug @ opt-rs @ opt-ds @ or and obuf @ code == and file @ 0 != and if
-            ct-tb-n @
             tok @ tok-len @ tok-line @ cur @ src-end @ lineno @ mdepth @ tok-count @
-            with s ot otn ol oc oe oln od otc in
+            with ot otn ol oc oe oln od otc in
                 token
-                "%line " tb-append tok-line @ tb-dec "+0 \"" tb-append
-                file @ file-abs-path norm-path str-text tb-append '"' tb-byte
+                dw-start
                 cur oc @ ! src-end oe @ ! lineno oln @ ! mdepth od @ !
                 tok ot @ ! tok-len otn @ ! tok-line ol @ ! tok-count otc @ !
-                ct-tb s @ + ct-tb-n @ s @ - say
-                ct-tb-n s @ !
             end
         end
         opt-rs @ if
@@ -63064,12 +63056,19 @@ word out-pop-literal
     end
 end
 
+#out-place? [*, start | end] -> [* | flag]
+# The line of the code is a %line or the `;%l2at` after one.
+word out-place?
+    2dup "%line " out-line-starts? if 2drop 1 ret end
+    ";%l2at " out-line-starts?
+end
+
 #out-pop-literal-line [*] -> [*, value | flag]
 # out-pop-literal past the %line lines written last, which
 # stay (one before the literal goes with it).
 word out-pop-literal-line
     on @ dup
-    while dup 0 > if dup out-line-at over "%line " out-line-starts? else 0 end do out-line-at end
+    while dup 0 > if dup out-line-at over out-place? else 0 end do out-line-at end
     with e t in
         e @ t @ == if out-pop-literal ret end
         e @ t @ - dup halloc
@@ -63079,7 +63078,9 @@ word out-pop-literal-line
             out-pop-literal
             with v ok in
                 ok @ n @ 0 > and on @ 0 > and if
-                    on @ out-line-at dup on @ "%line " out-line-starts? if on swap ! else drop end
+                    on @ out-line-at
+                    dup on @ ";%l2at " out-line-starts? if on swap ! on @ out-line-at end
+                    dup on @ "%line " out-line-starts? if on swap ! else drop end
                 end
                 buf @ n @ put-bytes
                 v @ ok @
@@ -75521,6 +75522,7 @@ end
 word pf-done
     pf-items oa-unbuf pf-names oa-unbuf pf-ntext oa-unbuf pf-dnames oa-unbuf
     pf-dwn oa-unbuf pf-subs oa-unbuf pf-files oa-unbuf pf-lrows oa-unbuf
+    dw-done
     pf-hash @ hfree pf-hash 0 !
 end
 
@@ -76337,6 +76339,22 @@ word pf-dw-names
     end
 end
 
+#pf-file-no [*, path | path-n] -> [* | n]
+# The path's number in pf-files (from 0), added when it is not there.
+word pf-file-no
+    let pa pn in
+        0
+        while dup 16 * pf-files 8 + @ < if
+            dup 16 * pf-files @ + dup @ swap 8 + @ pa pn s= not
+        else 0 end do 1 + end
+        dup 16 * pf-files 8 + @ >= if
+            pf-files 16 oa-room
+            pf-files @ pf-files 8 + @ + dup pa ! 8 + pn !
+            pf-files 8 + dup @ 16 + !
+        end
+    end
+end
+
 #pf-dw-line [*, a | n] -> [*]
 # A %line N+K "PATH": the code after it is PATH's line N (its file the
 # number of PATH in pf-files), or the compiler's ("<generated>": -1).
@@ -76344,6 +76362,7 @@ word pf-dw-line
     with a n in
         pf-dw @ 0 == if ret end
         a @ n @ "%line " starts? not if ret end
+        0 dw-at!
         a @ n @ '"' oa-chr
         with q in
             q @ 0 < if ret end
@@ -76359,20 +76378,7 @@ word pf-dw-line
                 with pa pn in
                     pf-cfile -1 !
                     pa @ pn @ "<generated>" s= not if
-                        0
-                        with f in
-                            while f @ 16 * pf-files 8 + @ < if
-                                pf-files @ f @ 16 * + dup @ swap 8 + @ pa @ pn @ s= not
-                            else 0 end do
-                                f f @ 1 + !
-                            end
-                            f @ 16 * pf-files 8 + @ >= if
-                                pf-files 16 oa-room
-                                pf-files @ pf-files 8 + @ + dup pa @ ! 8 + pn @ !
-                                pf-files 8 + dup @ 16 + !
-                            end
-                            pf-cfile f @ !
-                        end
+                        pa @ pn @ pf-file-no pf-cfile swap !
                         pf-cline a @ 6 + n @ 6 - pf-dw-num drop !
                     end
                 end
@@ -76421,7 +76427,7 @@ word pf-dw-label
                     pf-subs 8 + dup @ 24 + !
                 end
             end
-            pf-cfile -1 !
+            pf-cfile -1 ! 0 dw-at!
         end
     end
 end
@@ -76431,6 +76437,7 @@ end
 word pf-dw-row?
     pf-dw @ if
         pf-cfile @ pf-lfile @ != pf-cfile @ 0 >= pf-cline @ pf-lline @ != and or
+        dw-at @ dw-last @ != or
     else 0 end
 end
 
@@ -76442,6 +76449,7 @@ word pf-dw-row
     pf-lrows @ pf-lrows 8 + @ + dup pf-cfile @ ! 8 + pf-cline @ !
     pf-lrows 8 + dup @ 16 + !
     pf-lfile pf-cfile @ ! pf-lline pf-cline @ !
+    dw-row
 end
 
 #pf-id-name [* | id] -> [*, a | n]
@@ -76488,14 +76496,19 @@ word pf-dw-out
             while s @ pf-subs 8 + @ < do
                 pf-subs @ s @ +
                 with e in
-                    "    db 3, " type pf-dwn @ e @ 8 + @ 16 * + dup @ swap 8 + @ type ", 0" say
+                    lines @ if s @ 24 / 1 + dw-inlines? else 0 end
+                    with inl in
+                    "    db " type inl @ if 6 else 3 end put-dec ", " type pf-dwn @ e @ 8 + @ 16 * + dup @ swap 8 + @ type ", 0" say
                     "    dq " type e @ @ pf-id-name type ", " type
                     e @ 16 + @ dup 0 < if drop "..@l2pf_end" else pf-id-name end type
                     " - " type e @ @ pf-id-name say
+                    inl @ if s @ 24 / 1 + dw-inlined end
+                    end
                 end
                 s s @ 24 + !
             end
         end
+        dw-functions
         "    db 0" say
         "..@l2dw_info_end:" say
         # (1: the unit with lines, 2: without (producer, language, low_pc,
@@ -76505,7 +76518,9 @@ word pf-dw-out
         "..@l2dw_abbrev:" say
         "    db 1, 17, 1, 37, 8, 19, 5, 17, 1, 18, 7, 16, 23, 0, 0" say
         "    db 2, 17, 1, 37, 8, 19, 5, 17, 1, 18, 7, 0, 0" say
-        "    db 3, 46, 0, 3, 8, 17, 1, 18, 7, 63, 25, 0, 0, 0" say
+        "    db 3, 46, 0, 3, 8, 17, 1, 18, 7, 63, 25, 0, 0" type
+        # (then the inlined macros', see dw-abbrevs)
+        dw-fns @ if nl dw-abbrevs "    db 0" say else ", 0" say end
         lines @ not if ret end
         "section .debug_line progbits noalloc noexec nowrite align=1" say
         "..@l2dw_line:" say
@@ -76543,12 +76558,12 @@ word pf-dw-out
         "    db 0" say
         "..@l2dw_line_prog:" say
         # (each row at its label (DW_LNE_set_address), its file and line
-        # (DW_LNS_set_file, DW_LNS_advance_line) if not those of the row
-        # before, DW_LNS_copy; code the compiler made ends the sequence
+        # (see dw-advance); code the compiler made ends the sequence
         # (DW_LNE_end_sequence: no line there), as does the code's end)
         pf-lrows 8 + @ 16 /
-        1 1 0 0
-        with nrows file line open r in
+        0 dw-out-file!
+        0 0
+        with nrows open r in
             while r @ nrows @ <= do
                 r @ nrows @ < if pf-lrows @ r @ 16 * + @ else -1 end
                 with fl in
@@ -76557,18 +76572,9 @@ word pf-dw-out
                         r @ nrows @ < if "    dq ..@l2ln_" type r @ put-dec nl else "    dq ..@l2pf_end" say end
                         fl @ 0 < if
                             "    db 0, 1, 1" say
-                            file 1 ! line 1 ! open 0 !
+                            0 dw-out-file! open 0 !
                         else
-                            pf-cfi-out 1 ! pf-cfi-pend 0 !
-                            fl @ 1 + file @ != if
-                                4 pf-cfi-byte fl @ 1 + pf-cfi-uleb file fl @ 1 + !
-                            end
-                            pf-lrows @ r @ 16 * + 8 + @
-                            dup line @ != if
-                                3 pf-cfi-byte dup line @ - pf-dw-sleb line over !
-                            end
-                            drop
-                            1 pf-cfi-byte pf-cfi-flush pf-cfi-out 0 !
+                            fl @ 1 + pf-lrows @ r @ 16 * + 8 + @ dw-advance
                             open 1 !
                         end
                     end
@@ -76682,6 +76688,7 @@ word frame-table
                         with i in
                             while p @ src @ size @ + < do
                                 opt-annot @ 2 band if p @ src @ size @ + pf-key-line end
+                                p @ src @ size @ + dw-at-line
                                 p @ src @ size @ + oa-next-line pf-dw-line
                                 -3 -1 -1 0 0
                                 with next state alt lp lpu code in
@@ -81405,6 +81412,9 @@ import l2s_structs.sl
 
 # The own linker
 import l2s_elf.sl
+
+# The macros in the debug information
+import l2s_dwarf.sl
 
 # The program's events, and the source their handlers add
 import l2s_meta.sl

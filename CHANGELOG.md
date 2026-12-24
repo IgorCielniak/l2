@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `--debug`: a macro's code has the lines of the macro's body and is a function inlined at the macro's call (DWARF), so gdb, `l2 db` and lev's debugger show the macro as a frame, `step` goes into it and `next` over it, and `break` takes a macro's name or a line of it. `step` stopped only at the call's line before; `next` still goes over the macro.
+- libs/elf.sl: `elf_inlines` reads those functions. l2db: a line that is only a call of a macro takes a breakpoint, and a line of a macro has one in each expansion.
 - `l2 editor NAME` installs L2 support in vim, nvim, emacs, vscode or helix, with the language server: one command, nothing downloaded. `make install` installs editors/ for it. The VS Code extension has its own LSP client (editors/vscode/client.js), so it needs no npm; Neovim, Emacs (eglot) and Vim's LSP plugins find the server by themselves.
 - editors/: `returns-twice`, `private` blocks, `VALUE as KIND`, `import ... only NAMES` and a local's `:KIND` are highlighted (and `private` indented) in every editor.
 - async.sl: `task_free` of a task that waits or has yielded, and `sched_free` with such tasks, run its open defers, finally parts and arena-scopes, as `gen_free` does; an error of theirs that nothing in the task catches is thrown once it is freed. A task freed in a scheduler leaves its record there, done (the scheduler read freed memory). Freeing the running task, and a yield with no scheduler running (in a defer of a task being freed, too), end the program with a message. `async_sleep_ms` closes its timer when its task is freed; `sched_run` in a task gives the task its scheduler back.

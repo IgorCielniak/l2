@@ -37,7 +37,7 @@ bash tools/build_l2_lib.sh --rebuild   # selfhost/l2s again from the seed, to it
 ```
 
 `./build.sh` builds `selfhost/l2s` again whenever it is older than its sources
-(`selfhost/l2s.sl`, `l2s_ssa.sl`, `l2s_ssa_c.sl`, `libl2s.sl`), the stdlib or the
+(`selfhost/l2s.sl` and the files it imports, `libl2s.sl`), the stdlib or the
 seed; `make` and `tools/build_l2_lib.sh` keep one that is there (`--rebuild`
 builds it anyway). After changing `selfhost/l2s.sl` (or the stdlib it is written
 with), run `./build.sh`.

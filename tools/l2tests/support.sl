@@ -318,12 +318,16 @@ word l2prof-cmd
     scratch __sup_l2prof "l2prof" _sup_tool dup strlen _sup_command
 end
 
+#l2lsp-path [*] -> [*, path | path_len]
+# The language server's program.
+word l2lsp-path __sup_l2lsp "l2lsp" _sup_tool dup strlen end
+
 #l2lsp-cmd [*] -> [* | cmd]
 # The language server (tools/l2lsp.sl, `l2 lsp` and `l2 stack`), run in
 # the scratch directory: the root's stdlib, the compiler under test's
 # diagnostics.
 word l2lsp-cmd
-    scratch __sup_l2lsp "l2lsp" _sup_tool dup strlen _sup_command
+    scratch l2lsp-path _sup_command
     "--root" cmd_arg root cmd_arg "--compiler" cmd_arg compiler-path cmd_arg
 end
 

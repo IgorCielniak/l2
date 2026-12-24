@@ -19,8 +19,11 @@
 ;;   (add-to-list 'load-path "/path/to/l2/editors/emacs")
 ;;   (require 'l2-mode)
 ;;
-;; The language server (`l2 lsp') with eglot: M-x eglot in an L2 buffer
-;; (l2-mode registers itself in `eglot-server-programs').  With lsp-mode:
+;; or `l2 editor emacs', which installs this file as a package.
+;;
+;; The language server (`l2 lsp') runs through eglot, started with the mode
+;; when eglot and the l2 command are there (`l2-start-server' nil: M-x eglot
+;; starts it).  With lsp-mode, set `l2-start-server' to nil and:
 ;;
 ;;   (with-eval-after-load 'lsp-mode
 ;;     (add-to-list 'lsp-language-id-configuration '(l2-mode . "l2"))
@@ -44,8 +47,12 @@
   :safe #'integerp)
 
 (defcustom l2-command "l2"
-  "The l2 command, for `l2-format-buffer' and `l2-check'."
+  "The l2 command: the language server, `l2-format-buffer' and `l2-check'."
   :type 'string)
+
+(defcustom l2-start-server t
+  "Whether a buffer visiting an L2 file starts the language server (eglot)."
+  :type 'boolean)
 
 ;;;; Syntax
 
@@ -160,7 +167,7 @@
   "Control words.")
 
 (defconst l2-modifiers
-  '("immediate" "compile-only" "runtime" "runtime-only" "inline" "preserve" "noinline" "noreturn" "must-use" "pure")
+  '("immediate" "compile-only" "runtime" "runtime-only" "inline" "preserve" "noinline" "noreturn" "returns-twice" "must-use" "pure")
   "Words that change the definition before or after them.")
 
 (defconst l2-directives
@@ -222,6 +229,16 @@
      (2 font-lock-string-face)
      (3 font-lock-keyword-face nil t)
      (4 font-lock-constant-face nil t))
+    ;; import path [as alias] only NAMES
+    (,(concat "\\_<import\\_>[ \t]+" l2--name-re "\\(?:[ \t]+as[ \t]+" l2--name-re "\\)?[ \t]+\\(only\\)\\_>")
+     (1 font-lock-keyword-face)
+     (,l2--name-re (line-end-position) nil (0 font-lock-constant-face)))
+    ;; private ... end, alone on its line
+    ("^[ \t]*\\(private\\)[ \t]*\\(?:#.*\\)?$" (1 font-lock-keyword-face))
+    ;; VALUE as KIND
+    (,(concat "\\_<\\(as\\)\\_>[ \t]+\\(" l2--name-re "\\)")
+     (1 font-lock-keyword-face)
+     (2 font-lock-type-face))
     (,(concat "\\_<\\(cimport\\)\\_>[ \t]+\"[^\"\n]*\""
               "\\(?:[ \t]+\\(as\\)\\_>[ \t]+\\(" l2--name-re "\\)\\)?")
      (1 font-lock-keyword-face)
@@ -712,10 +729,23 @@ end, fend, else, elif, catch, finally, again, do, =>, ; or }."
 ;;;###autoload
 (add-to-list 'interpreter-mode-alist '("l2" . l2-mode))
 
-;; The language server: M-x eglot.
+;; The language server.
 (defvar eglot-server-programs)
+(declare-function eglot-ensure "eglot" ())
+
+(defun l2--server-command (&rest _)
+  "The language server's command, for eglot."
+  (list l2-command "lsp"))
+
 (with-eval-after-load 'eglot
-  (add-to-list 'eglot-server-programs '(l2-mode "l2" "lsp")))
+  (add-to-list 'eglot-server-programs '(l2-mode . l2--server-command)))
+
+(defun l2-start-server ()
+  "Start the language server for the buffer's file, as `l2-start-server' says."
+  (when (and l2-start-server buffer-file-name (fboundp 'eglot-ensure) (executable-find l2-command))
+    (eglot-ensure)))
+
+(add-hook 'l2-mode-hook #'l2-start-server)
 
 ;; `l2 check' diagnostics in *compilation*: "  --> file:line:column".
 (defvar compilation-error-regexp-alist-alist)

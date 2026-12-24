@@ -10,26 +10,25 @@ symbols, formatting with `l2 fmt`, folding, semantic tokens).
 Files
   package.json                    the extension manifest
   extension.js                    starts the language server
+  client.js                       the LSP client
   language-configuration.json     comments, brackets, indentation rules
   syntaxes/l2.tmLanguage.json     the TextMate grammar (scope source.l2)
   snippets/l2.json                word, if, for, while, with, match, macro,
                                   :asm, struct, extern, ...
 
-Install from the checkout
+Install
 
-    cd editors/vscode
-    npm install --omit=dev
-    ln -s "$PWD" ~/.vscode/extensions/l2-lang.l2-0.1.0
+    l2 editor vscode
 
-or build a .vsix and install it:
+(by the command code, codium, code-insiders or cursor, the first there is).
+Or write the extension to a file and install that from the editor:
 
-    npm install
-    npx vsce package
-    code --install-extension l2-0.1.0.vsix
+    l2 editor vscode --vsix l2.vsix
 
-The language server is `l2 lsp`.  When the l2 command is not on the PATH,
-set "l2.serverCommand" to its path (for example
-"/home/me/l2/l2").  Settings:
+Neither needs npm: the extension has no dependencies.
+
+The language server is `l2 lsp`.  When the l2 command was not on the PATH as
+the extension was made, "l2.serverCommand" is its path by default.  Settings:
 
   l2.serverCommand          the l2 command (default "l2")
   l2.serverArgs             its arguments (default ["lsp"])

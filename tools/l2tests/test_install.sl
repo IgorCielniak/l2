@@ -27,7 +27,7 @@ test "make install and make uninstall"
     "prefix" scratch-path
     let p pn in
         "install" p pn make ok
-        "bin/l2 bin/l2s share/l2/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2s.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2lsp share/l2/tools/l2docs share/l2/tools/lev share/l2/tools/l2db share/l2/docs/reference.md share/l2/docs/compile_time_reference.txt share/l2/docs/faq.txt share/l2/docs/philosophy.txt share/l2/LICENSE"
+        "bin/l2 bin/l2s share/l2/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2s.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2lsp share/l2/tools/l2docs share/l2/tools/lev share/l2/tools/l2db share/l2/docs/reference.md share/l2/docs/compile_time_reference.txt share/l2/docs/faq.txt share/l2/docs/philosophy.txt share/l2/LICENSE share/l2/editors/vim/plugin/l2.vim"
         split_ws
         let files in
             files strlist_len upto
@@ -73,6 +73,9 @@ test "make install and make uninstall"
             w wn cmd_cwd run
             code 0 assert= out "share/l2/docs/compile_time_reference.txt:" assert-contains
         end
+        # (the installed editors' files)
+        p pn "bin/l2" path_join cmd_new "editor" cmd_arg "vim" cmd_arg "HOME" "home" scratch-path cmd_env run
+        code 0 assert= "home/.vim/pack/l2/start/l2/syntax/l2.vim" scratch-path is_file? assert-true
         "pkg-config" have? if
             "pkg-config" cmd_new "--libs" cmd_arg "libl2" cmd_arg
             "PKG_CONFIG_PATH" p pn "lib/pkgconfig" path_join cmd_env run

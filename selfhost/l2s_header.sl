@@ -24,16 +24,43 @@ global hd-cap
 global hd-kinds         # by kind: the entry of the first function that needs it (0: none)
 global hd-done          # by kind: the struct is written
 global hd-kn            # how many kinds that is for
-global hd-names         # the C names taken: 16 bytes each (address, length)
+global hd-names         # the C names taken (Text)
 global hd-nn
 global hd-nc
-global hd-skips         # the words left out: 24 bytes each (the entry, why)
+global hd-skips         # the words left out
 global hd-sn
 global hd-sc
 global hd-lab           # the next of the functions' labels
 
-inline word HD-FN 72 end
-inline word HD-PAR 48 end
+# A parameter of a C function.
+struct HdPar
+    field name ptr
+    field name_len int
+    field kind int
+    field out int           # it is the address of an output
+    field cell int          # the input's or the output's number
+    field part int          # of a string: 1 its address, 2 its length (else 0)
+end
+
+# A C function (hd-tab).
+struct HdFn
+    field entry Entry*
+    field name ptr          # its C name
+    field name_len int
+    field pars HdPar*
+    field count int         # the parameters
+    field ins int           # the cells the word takes and leaves
+    field outs int
+    field result HdPar*     # what it returns (0: nothing)
+    field sig Sig*          # (0: the word has none)
+end
+
+# A word left out, and why (hd-skips).
+struct HdSkip
+    field entry Entry*
+    field why ptr
+    field why_len int
+end
 
 #hd-set-prefix [*, addr:ptr | n:int] -> [*]
 # --emit-header-prefix's P: what begins a C name.
@@ -113,16 +140,16 @@ end
 #hd-taken? [*, addr:ptr | n:int] -> [* | flag:flag]
 word hd-taken?
     let a n in
-        hd-nn @ for i in i 16 * hd-names @ + dup @ swap 8 + @ a n s= if 1 ret end end
+        hd-nn @ for i in hd-names @ i Text.[] dup Text.at@ swap Text.len@ a n s= if 1 ret end end
         0
     end
 end
 
 #hd-take [*, addr:ptr | n:int] -> [*]
 word hd-take
-    hd-names hd-nn hd-nc 16 sr-room
-    hd-nn @ 16 * hd-names @ +
-    let a n r in r a ! r 8 + n ! end
+    hd-names hd-nn hd-nc Text.size sr-room
+    hd-names @ hd-nn @ Text.[]
+    let a n r:Text in a r.at! n r.len! end
     hd-nn hd-nn @ 1 + !
 end
 
@@ -139,7 +166,7 @@ word hd-param-name
         a n c-abi-name n! a!
         begin
             a n hd-c-names hd-listed? a n hd-taken? or
-            k for i in pars i HD-PAR * + dup @ swap 8 + @ a n s= or end
+            k for i in pars i HdPar.[] dup HdPar.name@ swap HdPar.name_len@ a n s= or end
             not if a n ret end
             pool-free @
             a n pool-append '_' pool-byte
@@ -159,22 +186,22 @@ word hd-real while dup kd-form 9 == do kd-base end end
 # What the kind is made over in the end.
 word hd-root while dup kd-form dup 9 == swap 4 == or do kd-base end end
 
-#hd-class [* | par] -> [* | class:int]
+#hd-class [* | par:HdPar] -> [* | class:int]
 # How C holds the value: 0 a register of 8 bytes, 1 a double, 2 an int that
 # is a flag, 3 a byte.
 word hd-class
-    dup 40 + @ if drop 0 ret end
-    16 + @ hd-root
+    dup HdPar.part@ if drop 0 ret end
+    HdPar.kind@ hd-root
     match [4] => 1 [3] => 2 [5] => 3 [_] => 0 end
 end
 
-#hd-par [*, pars, k:int, name:ptr, name_n:int, kind:int, how, cell:int | string:int] -> [* | par]
+#hd-par [*, pars:HdPar, k:int, name:ptr, name_n:int, kind:int, out:int, cell:int | part:int] -> [* | par:HdPar]
 # The k-th parameter's record.
 word hd-par
-    let pars k a n kind how cell st in
-        pars k HD-PAR * +
-        let p in
-            p a ! p 8 + n ! p 16 + kind hd-real ! p 24 + how ! p 32 + cell ! p 40 + st !
+    let pars k a n kind out cell part in
+        pars k HdPar.[]
+        let p:HdPar in
+            a p.name! n p.name_len! kind hd-real p.kind! out p.out! cell p.cell! part p.part!
             p
         end
     end
@@ -193,7 +220,7 @@ word hd-cell
     end
 end
 
-#hd-named [*, addr:ptr, n:int, cell:int, par, pars | k:int] -> [*, addr':ptr | n':int]
+#hd-named [*, addr:ptr, n:int, cell:int, par, pars:HdPar | k:int] -> [*, addr':ptr | n':int]
 # The name a parameter gets: the item's, a string's length NAME_len, the
 # other cells of a tuple NAME_2 and so on, xK without one.
 word hd-named
@@ -224,21 +251,21 @@ word hd-part
     end
 end
 
-#hd-fn [* | i:int] -> [* | function]
-inline word hd-fn HD-FN * hd-tab @ + end
+#hd-fn [* | i:int] -> [* | function:HdFn]
+inline word hd-fn hd-tab @ swap HdFn.[] end
 
 #hd-single? [*, sig | i:int] -> [* | flag:flag]
 # The cell is no tuple's.
 word hd-single? dup 0 < if 2drop 0 ret end hd-cell nip nip kc-id hd-real kd-form 6 != end
 
-#hd-pars [* | function] -> [*]
+#hd-pars [* | function:HdFn] -> [*]
 # Its parameters: the inputs, then the outputs but the top one, which is
 # the result (unless it is a part of a tuple).
 word hd-pars
-    let f in
-        f 40 + @ f 48 + @ f 64 + @ 0
+    let f:HdFn in
+        f.ins@ f.outs@ f.sig@ 0
         let nin nout s k in
-            nin nout + 1 + HD-PAR * halloc
+            nin nout + 1 + HdPar.size * halloc
             nout if s nin nout + 1 - hd-single? else 0 end
             let pars res in
                 nin nout + res - for i in
@@ -251,11 +278,11 @@ word hd-pars
                     end
                     k 1 + k!
                 end
-                f 24 + pars ! f 32 + k !
+                pars f.pars! k f.count!
                 res if
                     pars k "" s nin nout + 1 - hd-cell nip nip kc-id 0 nout 1 - 0 hd-par
                 else 0 end
-                f 56 + swap !
+                f.result!
             end
         end
     end
@@ -276,8 +303,8 @@ word hd-need
                 k hd-struct
                 let s in
                     s if
-                        s 48 + @ for i in
-                            s 40 + @ i + sf-ent
+                        s StructRec.count@ for i in
+                            s StructRec.first@ i + sf-ent
                             let f in
                                 f hd-inner dup if 1 - hd-sr-kind else drop f sf-kind end
                                 dup 0 >= if e hd-need else drop end
@@ -355,31 +382,31 @@ word hd-type
     end
 end
 
-#hd-par-type [*, par | out:flag] -> [*]
+#hd-par-type [*, par:HdPar | out:flag] -> [*]
 # The parameter's type (out: the address of one).
 word hd-par-type
-    let p out in
-        p 40 + @
+    let p:HdPar out in
+        p.part@
         match
             [1] => "const char *" type
             [2] => "size_t " type
-            [_] => p 16 + @ hd-type
+            [_] => p.kind@ hd-type
         end
         out if "*" type end
     end
 end
 
-#hd-prototype [* | function] -> [*]
+#hd-prototype [* | function:HdFn] -> [*]
 word hd-prototype
-    let f in
-        f 56 + @ dup if 0 hd-par-type else drop "void " type end
-        f 8 + @ f 16 + @ type "(" type
-        f 32 + @ for i in
+    let f:HdFn in
+        f.result@ dup if 0 hd-par-type else drop "void " type end
+        f.name@ f.name_len@ type "(" type
+        f.count@ for i in
             i if ", " type end
-            f 24 + @ i HD-PAR * +
-            let p in p p 24 + @ hd-par-type p @ p 8 + @ type end
+            f.pars@ i HdPar.[]
+            let p:HdPar in p p.out@ hd-par-type p.name@ p.name_len@ type end
         end
-        f 32 + @ 0 == if "void" type end
+        f.count@ 0 == if "void" type end
         ");" say
     end
 end
@@ -444,12 +471,12 @@ end
 #hd-field-type [* | field:FieldRec] -> [*]
 # The C type of one element of the field.
 word hd-field-type
-    let f in
+    let f:FieldRec in
         f hd-inner if f hd-inner 1 - hd-sr-kind hd-kind-name type " " type ret end
         f hd-fits? not if "unsigned char " type ret end
-        f sf-kind hd-real f 56 + @ f 64 + @
+        f sf-kind hd-real f.type@ f.type_len@
         let k a n in
-            f 32 + @
+            f.access@
             match
                 [1] =>
                     k K-PTR == k K-FLOAT == or k K-STR > or if k hd-type
@@ -542,12 +569,12 @@ word hd-member
     end
 end
 
-#hd-const-value [* | entry] -> [*, value | flag:flag]
+#hd-const-value [* | entry:Entry] -> [*, value | flag:flag]
 # A const's value, when it is an integer.
 word hd-const-value
     tok @ tok-len @ tok-line @
-    let e t n l in
-        tok e 40 + @ ! tok-len e 48 + @ !
+    let e:Entry t n l in
+        tok e.body@ ! tok-len e.body_n@ !
         parse-number
         tok t ! tok-len n ! tok-line l !
     end
@@ -560,7 +587,7 @@ word hd-members
     let k open in
         2 for wide in
             nwords @ for i in
-                i 128 * dict +
+                dict i Entry.[]
                 let e in
                     e k hd-member
                     let a n in
@@ -618,42 +645,42 @@ end
 #hd-skip [*, entry:Entry, why:ptr | why_n:int] -> [*]
 # The word is left out of the header, which says why.
 word hd-skip
-    hd-skips hd-sn hd-sc 24 sr-room
-    hd-sn @ 24 * hd-skips @ +
-    let e a n r in r e ! r 8 + a ! r 16 + n ! end
+    hd-skips hd-sn hd-sc HdSkip.size sr-room
+    hd-skips @ hd-sn @ HdSkip.[]
+    let e a n r:HdSkip in e r.entry! a r.why! n r.why_len! end
     hd-sn hd-sn @ 1 + !
 end
 
-#hd-own? [* | entry] -> [* | flag:flag]
+#hd-own? [* | entry:Entry] -> [* | flag:flag]
 # A word of the program's own that a call of its name reaches: not made by a
 # struct, nor private to its file, nor compile-time code.
 word hd-own?
-    let e in
-        e 32 + @ dup 0 == swap 2 == or not if 0 ret end
-        e 80 + @ 0 == e 96 + @ 0 != or e 112 + @ 69 band 0 != or if 0 ret end
+    let e:Entry in
+        e.kind@ dup 0 == swap 2 == or not if 0 ret end
+        e.seen@ 0 == e.before@ 0 != or e.flags@ 69 band 0 != or if 0 ret end
         e extern? if 0 ret end
         e lw-rec Def.file@ own-file? not if 0 ret end
-        e @ e 8 + @ ":" has-text? not e hd-written? and
+        e.name@ e.name_len@ ":" has-text? not e hd-written? and
     end
 end
 
-#hd-written? [* | entry] -> [* | flag:flag]
+#hd-written? [* | entry:Entry] -> [* | flag:flag]
 # The source itself has the definition: its name after the keyword, not a
 # text that defines it for the source (a global's, an enum's words).
 word hd-written?
-    let e in
+    let e:Entry in
         e lw-rec dup Def.file@ swap Def.shown@
         let f p in
             p 0 == if 0 ret end
             p addr-file f != if 0 ret end
             while p c@ c-space? not if p c@ 0 != else 0 end do p 1 + p! end
             while p c@ c-space? do p 1 + p! end
-            p e 8 + @ e @ e 8 + @ s= p e 8 + @ + c@ c-space? and
+            p e.name_len@ e.name@ e.name_len@ s= p e.name_len@ + c@ c-space? and
         end
     end
 end
 
-#hd-cells [* | entry] -> [*, sig, nin:int, nout:int | ok:flag]
+#hd-cells [* | entry:Entry] -> [*, sig, nin:int, nout:int | ok:flag]
 # The cells the word takes and leaves, from its effect comment, else from its
 # code; not ok: hd-skip has why.
 word hd-cells
@@ -672,7 +699,7 @@ word hd-cells
                 k 0 >= if k nin > left 0 >= if left k - nout nin - != else 0 end or else 0 end if
                     ct-tb-n @
                     let s in
-                        "'" tb-append e @ e 8 + @ tb-append "' takes " tb-append k tb-dec
+                        "'" tb-append e Entry.name@ e Entry.name_len@ tb-append "' takes " tb-append k tb-dec
                         " and leaves " tb-append left 0 max tb-dec " (cells), its effect comment says " tb-append
                         nin tb-dec " and " tb-append nout tb-dec
                         e "c-header-effect" s tb-take str-text hd-error
@@ -688,14 +715,14 @@ word hd-cells
     end
 end
 
-#hd-kind-misfit [* | entry] -> [*]
+#hd-kind-misfit [* | entry:Entry] -> [*]
 # An error when the word leaves a cell of another kind than its effect says.
 word hd-kind-misfit
     let e in
         kw-wn @ for i in
-            i 48 * kw-w @ +
-            let w in
-                w @ e == w 16 + @ 11 == and if
+            kw-w @ i KindWarning.[]
+            let w:KindWarning in
+                w.entry@ e == w.what@ 11 == and if
                     ct-tb-n @
                     let s in
                         w kw-tb-message
@@ -707,7 +734,7 @@ word hd-kind-misfit
     end
 end
 
-#hd-c-fail [*, entry, addr:ptr | n:int] -> [*]
+#hd-c-fail [*, entry:Entry, addr:ptr | n:int] -> [*]
 # The error of a name C has already.
 word hd-c-fail
     ct-tb-n @
@@ -724,7 +751,7 @@ word hd-c-name?
     let a n in
         a n hd-c-names hd-listed? a n hd-libc-names hd-listed? or a n hd-asm-name? or if 1 ret end
         nwords @ for i in
-            i 128 * dict +
+            dict i Entry.[]
             let e:Entry in e.kind@ 7 == if e.name@ e.name_len@ a n s= if 1 ret end end end
         end
         0
@@ -752,14 +779,14 @@ end
 # Each function's C name: two words with one have their bytes in hex after it.
 word hd-name-words
     hd-n @ for i in
-        i hd-fn let f in f @ dup @ swap 8 + @ hd-cname f 16 + swap ! f 8 + swap ! end
+        i hd-fn let f:HdFn in f.entry@ dup Entry.name@ swap Entry.name_len@ hd-cname f.name_len! f.name! end
     end
     hd-n @ halloc
     let twice in
         hd-n @ for i in
-            i hd-fn dup 8 + @ swap 16 + @ 0
+            i hd-fn dup HdFn.name@ swap HdFn.name_len@ 0
             let a n same in
-                hd-n @ for j in j hd-fn dup 8 + @ swap 16 + @ a n s= same + same! end
+                hd-n @ for j in j hd-fn dup HdFn.name@ swap HdFn.name_len@ a n s= same + same! end
                 twice i + same 1 > a n hd-taken? or c!
             end
         end
@@ -768,25 +795,25 @@ word hd-name-words
     end
 end
 
-#hd-name-word [*, function | twice:flag] -> [*]
+#hd-name-word [*, function:HdFn | twice:flag] -> [*]
 word hd-name-word
-    let f twice in
-        f 8 + @ f 16 + @
+    let f:HdFn twice in
+        f.name@ f.name_len@
         let a n in
             twice if
                 pool-free @
                 a n pool-append "__" pool-append
                 a!
-                f @ @ f @ 8 + @
+                f.entry@ dup Entry.name@ swap Entry.name_len@
                 let wa wn in
                     wn for j in wa j + c@ dup 4 shr hex_char pool-byte 15 band hex_char pool-byte end
                 end
                 while a pool-free @ over - hd-taken? do '_' pool-byte end
                 pool-free @ a - n!
             end
-            a n hd-c-name? if f @ a n hd-c-fail end
+            a n hd-c-name? if f.entry@ a n hd-c-fail end
             a n hd-take
-            f 8 + a ! f 16 + n !
+            a f.name! n f.name_len!
         end
     end
 end
@@ -800,7 +827,7 @@ word hd-plan
     hd-kinds hd-kn @ 8 * halloc ! hd-kinds @ hd-kn @ 8 * 0 fill-bytes
     hd-done hd-kn @ 8 * halloc ! hd-done @ hd-kn @ 8 * 0 fill-bytes
     nwords @ for i in
-        i 128 * dict +
+        dict i Entry.[]
         let e:Entry in
             e hd-own? if
                 e.name@ e.name_len@ "main" s= if
@@ -809,10 +836,10 @@ word hd-plan
                     e hd-cells
                     let s nin nout ok in
                         ok if
-                            hd-tab hd-n hd-cap HD-FN sr-room
+                            hd-tab hd-n hd-cap HdFn.size sr-room
                             hd-n @ hd-fn
-                            let f in
-                                f e ! f 32 + 0 ! f 40 + nin ! f 48 + nout ! f 64 + s !
+                            let f:HdFn in
+                                e f.entry! 0 f.count! nin f.ins! nout f.outs! s f.sig!
                             end
                             hd-n hd-n @ 1 + !
                             s if nin nout + for j in s j hd-cell nip nip kc-id e hd-need end end
@@ -842,7 +869,7 @@ word hd-types
                 k kd-form
                 match
                     [5] =>
-                        k hd-struct dup if 32 + @ 2 == end if "typedef union " else "typedef struct " end type
+                        k hd-struct dup if StructRec.form@ 2 == end if "typedef union " else "typedef struct " end type
                         k hd-kind-name 2dup type " " type type ";" say 1 any!
                     [_] =>
                 end
@@ -880,9 +907,9 @@ word hd-write
             hd-sn @ if
                 hd-n @ if "" say end
                 hd-sn @ for i in
-                    i 24 * hd-skips @ +
-                    let r in
-                        "/* " type r @ @ r @ 8 + @ hd-comment ": " type r 8 + @ r 16 + @ type " */" say
+                    hd-skips @ i HdSkip.[]
+                    let r:HdSkip in
+                        "/* " type r.entry@ dup Entry.name@ swap Entry.name_len@ hd-comment ": " type r.why@ r.why_len@ type " */" say
                     end
                 end
             end
@@ -909,26 +936,26 @@ end
 # The k-th cell of the wrapper's frame under the registers it keeps.
 word hd-slot "[rbp - " type 8 * 48 + put-dec "]" type end
 
-#hd-put-function [* | function] -> [*]
+#hd-put-function [* | function:HdFn] -> [*]
 # NAME: the arguments in cells of the stacks l2_ch_enter gives, the word
 # called, its outputs read.
 word hd-put-function
     0 0 0 0
-    let f ints xmms stack outs in
-        "global " type f 8 + @ f 16 + @ type ":function" say
-        "$" type f 8 + @ f 16 + @ type ":" say
+    let f:HdFn ints xmms stack outs in
+        "global " type f.name@ f.name_len@ type ":function" say
+        "$" type f.name@ f.name_len@ type ":" say
         "    push rbp\n    mov rbp, rsp\n    push rbx\n    push r12\n    push r13\n    push r14\n    push r15" say
-        f 32 + @ f 40 + @ - 4 + 1 bor 8 *
+        f.count@ f.ins@ - 4 + 1 bor 8 *
         let frame in
             "    sub rsp, " type frame put-dec nl
             "    call l2_ch_enter" say
             "    mov " type 0 hd-slot ", r14\n    mov " type 1 hd-slot ", r15\n    mov " type 2 hd-slot
             ", rbx\n    mov " type 3 hd-slot ", rax" say
-            f 40 + @ if "    sub r12, " type f 40 + @ 8 * put-dec nl end
-            f 32 + @ for i in
-                f 24 + @ i HD-PAR * +
-                let p in
-                    p 24 + @ if 0 else p hd-class end
+            f.ins@ if "    sub r12, " type f.ins@ 8 * put-dec nl end
+            f.count@ for i in
+                f.pars@ i HdPar.[]
+                let p:HdPar in
+                    p.out@ if 0 else p hd-class end
                     let class in
                         class 1 == if
                             xmms 8 < if
@@ -950,7 +977,7 @@ word hd-put-function
                                 class 2 == if "    movsxd rax, eax" say end
                                 class 3 == if "    movzx eax, al" say end
                                 "    mov " type
-                                p 24 + @ if outs 4 + hd-slot outs 1 + outs! else f p hd-in-cell end
+                                p.out@ if outs 4 + hd-slot outs 1 + outs! else f p hd-in-cell end
                                 ", " type moved if "rax" type else ints put-int-reg end nl
                                 ints 1 + 6 min ints!
                             end
@@ -958,17 +985,17 @@ word hd-put-function
                     end
                 end
             end
-            "    call " type f @ label-text type nl
+            "    call " type f.entry@ label-text type nl
             # (rsp is as it was: the frame by it, as the word may use rbp)
             "    lea rbp, [rsp + " type frame 40 + put-dec "]" say
         end
         "    mov rbx, " type 2 hd-slot "\n    mov rax, " type 0 hd-slot "\n    mov [rbx], rax\n    mov rax, " type
         1 hd-slot "\n    mov [rbx + 8], rax" say
         0 outs!
-        f 32 + @ for i in
-            f 24 + @ i HD-PAR * +
-            let p in
-                p 24 + @ if
+        f.count@ for i in
+            f.pars@ i HdPar.[]
+            let p:HdPar in
+                p.out@ if
                     "    mov r10, " type outs 4 + hd-slot nl
                     "    test r10, r10\n    jz ..@l2h" type hd-lab @ put-dec nl
                     "    mov rax, " type f p hd-out-cell nl
@@ -984,8 +1011,8 @@ word hd-put-function
                 end
             end
         end
-        f 56 + @
-        let p in
+        f.result@
+        let p:HdPar in
             p if
                 p hd-class
                 match
@@ -1009,13 +1036,13 @@ end
 # The k-th argument on the C stack.
 word hd-stack-arg "[rbp + " type 8 * 16 + put-dec "]" type end
 
-#hd-in-cell [*, function | par] -> [*]
+#hd-in-cell [*, function:HdFn | par:HdPar] -> [*]
 # The cell an input goes to.
-word hd-in-cell 32 + @ swap 40 + @ 1 - swap - put-cell end
+word hd-in-cell HdPar.cell@ swap HdFn.ins@ 1 - swap - put-cell end
 
-#hd-out-cell [*, function | par] -> [*]
+#hd-out-cell [*, function:HdFn | par:HdPar] -> [*]
 # The cell an output is in.
-word hd-out-cell 32 + @ swap 48 + @ 1 - swap - put-cell end
+word hd-out-cell HdPar.cell@ swap HdFn.outs@ 1 - swap - put-cell end
 
 #hd-put-functions [*] -> [*]
 word hd-put-functions

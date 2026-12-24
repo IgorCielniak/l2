@@ -657,7 +657,7 @@ word lf-find
         while dup 0 > do
             dup find call
             let k in
-                k 0 >= if k kd-ent 48 + @ else 0 end
+                k 0 >= if k kd-ent Kind.struct@ else 0 end
                 dup if 1 - ret end
                 drop
             end
@@ -722,7 +722,7 @@ word let-kind-of
     tok @ swap locals nlocals @ find-in
     let i in
         i floor @ < if -1 ret end
-        i locals entry dup 32 + @ 3 band 1 == if 56 + @ else drop -1 end
+        i locals entry dup Local.flags@ 3 band 1 == if Local.kind_id@ else drop -1 end
     end
 end
 

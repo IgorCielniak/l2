@@ -77121,10 +77121,6 @@ inline :asm pf-cline [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4170] }
 inline :asm pf-lfile [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4178] } ;       # those of the last row
 inline :asm pf-lline [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4180] } ;
 
-#text-of [* | t:Text] -> [*, a:ptr | n:int]
-# The text's bytes.
-inline word text-of dup Text.at@ swap Text.len@ end
-
 #pf-item [* | i] -> [* | e:PfItem]
 # The i-th item.
 inline word pf-item pf-items OaBuf.a@ as PfItem swap PfItem.[] end

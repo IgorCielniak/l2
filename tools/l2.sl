@@ -16,6 +16,7 @@ import process.sl
 import hash.sl
 import errno.sl
 import plugins/registry.sl
+import ../libs/l2editor.sl
 
 #usage [*] -> [*, addr | len]
 word usage
@@ -48,6 +49,8 @@ word usage
                                        inferred effects (l2s --emit-effects); --write adds them
     l2 stack FILE WORD                 the stack after each token of WORD (names from effect comments)
     l2 lsp                             the language server (LSP on stdin/stdout) for editors
+    l2 editor NAME                     L2 support installed in an editor, with the language
+                                       server: vim, nvim, emacs, vscode or helix
     l2 docs [OPTIONS] [QUERY]          the documentation explorer: the library's words, the
                                        language and compile-time references (a listing
                                        when not on a terminal; --help lists its options)
@@ -1032,47 +1035,18 @@ word build-script
 end
 
 #cmd-build-script [*, args, script, script_len | index] -> [* | code]
-# Compiles the build script (into the user's cache, with the options
-# before --) and runs it in its directory with the arguments after --;
-# L2S is the compiler.
+# The compiler's --build of the script, with the options before -- and the
+# arguments after it: compiled into the user's cache and run in its
+# directory.
 word cmd-build-script
     let args sa sn at in
         at 0 >= if args at sl-remove drop end
         args compiler-cmd
-        strlist_new strlist_new 0
-        let opts rest past in
-            args strlist_len for i in
-                args i strlist_get
-                past if rest -rot strlist_push rest!
-                elif 2dup "--" streq if 2drop 1 past!
-                else opts -rot strlist_push opts!
-                end
-            end
-            sa sn path_abs g_filen! g_file!
-            # (into the cache: the output's stem would be the temp dir's name)
-            cache-dir g_file @ g_filen @ hex16 path_join
-            let da dn in
-                da dn mkdir_p ignore
-                opts "-o" strlist_push da dn "build-script" path_join strlist_push
-                "--temp-dir" strlist_push da dn "tmp" path_join strlist_push opts!
-            end
-            opts g_opts! rest g_rest! 0 g_cwd!
-            strlist_new build-for-run not if 2drop 1 ret end
-            let ea en in
-                g_compiler @ 0 strlist_get path_abs
-                let ca cn in
-                    ea en cmd_new
-                    rest strlist_len for i in rest i strlist_get cmd_arg end
-                    g_file @ g_filen @ path_dir cmd_cwd
-                    "L2S" ca cn cmd_env
-                    dup cmd_exec
-                    swap cmd_free
-                    "l2: cannot run the build script " g_file @ g_filen @ str_cat ": " str_cat
-                    rot neg strerror str_cat fail
-                end
-            end
-            1
-        end
+        g_compiler @ "--build" strlist_push sa sn strlist_push args append command
+        dup cmd_exec
+        swap cmd_free
+        "l2: cannot run " g_compiler @ 0 strlist_get str_cat ": " str_cat
+        rot neg strerror str_cat fail
     end
 end
 
@@ -1616,6 +1590,7 @@ word cmd-tokens "--emit-tokens" words cmd-compile end command "tokens"
 word cmd-fmt "l2fmt" cmd-tool end command "fmt"
 word cmd-docs "l2docs" cmd-tool end command "docs"
 word cmd-lev "lev" cmd-tool end command "lev"
+word cmd-editor root l2editor_run end command "editor"
 word cmd-repl "--repl" cmd-flag end command "repl"
 word cmd-explain "--explain" cmd-flag end command "explain"
 word cmd-clean "--clean" cmd-flag end command "clean"

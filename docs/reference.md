@@ -569,8 +569,9 @@ end                   end                     end
 ```
 
 `struct` lays its fields out one after the other, with no padding; `field NAME
-WIDTH`, WIDTH a number of bytes or a type: `i8 u8 i16 u16 i32 u32 i64 u64 ptr f32
-f64`. `cstruct` lays them out as C does (each field aligned to its type, the size
+TYPE`, or `field NAME TYPE COUNT` for an array, TYPE a number of bytes, a type (`i8 u8
+i16 u16 i32 u32 i64 u64 ptr f32 f64`) or one of those of [Fields of other
+types](#fields-of-other-types). `cstruct` lays them out as C does (each field aligned to its type, the size
 rounded up to the largest alignment); `cfield NAME TYPE`, or `cfield NAME TYPE COUNT`
 for an array (a COUNT of 0, as C's flexible array member, takes no room but aligns
 the field and the struct). `cunion` is a `cstruct` with every field at offset 0. They define:
@@ -635,6 +636,58 @@ end
 8
 7
 ```
+
+#### Fields of other types
+
+A field of a `struct` may also be
+
+- a `struct`, `cstruct` or `cunion` defined before: it lies in the struct, its whole size;
+- `NAME*`, a pointer to a struct (8 bytes); NAME may be the struct itself or one defined
+  later;
+- a kind of one cell (`kind`, `enum`, `bits`, a variant's name): 8 bytes;
+- any of the types with a COUNT after it: that many of them, one after the other.
+
+```l2
+import stdlib.sl
+
+struct Point field x i32 field y i32 end
+kind Fd int
+struct Shape
+    field pos Point            # a Point, 8 bytes
+    field next Shape*          # a pointer to a Shape
+    field fd Fd                # a cell, an Fd
+    field tags u32 16          # an array
+end
+
+word main
+    Shape.size alloc
+    let s in
+        s 3 Shape.pos.x!  s s Shape.next!  s 5 as Fd Shape.fd!
+        s Shape.next@ Shape.pos.x@ puti cr          # 3
+        Shape.pos.y.offset puti cr                  # 4
+        s Shape.tags.addr s - puti cr               # 24
+        Shape.tags.count puti cr                    # 16
+        s Shape.size free
+    end
+    0
+end
+```
+
+| Word | Effect |
+|---|---|
+| `S.f@`, `S.f!` | a pointer, a kind: the cell, of the field's kind |
+| `S.f.addr` | `[* \| s:S] -> [* \| addr]`: the field's address (of an embedded struct, a pointer to that struct); any field has it |
+| `S.f.size`, `S.f.offset` | the size of the whole field, its offset |
+| `S.f.count` | an array's COUNT |
+| `S.pos.x@`, `S.pos.x!`, `S.pos.x.addr`, ... | every word of a field of an embedded struct, at the two offsets together, at any depth |
+
+These words are made when the program uses them: a word of your own with such a name,
+wherever it is defined, is the one called. They take and leave the kinds of the fields, so
+the stack check tells a `Point` from a `Shape`, and `+` of two `f32` fields adds floats.
+
+`l2s --emit-structs FILE` lists a program's structs, a line each, `struct NAME SIZE ALIGN
+FORM`, and a line for each field, `field NAME.FIELD OFFSET SIZE COUNT TYPE` (SIZE of the
+whole field, COUNT `-` when it is no array).
 
 ### Globals
 
@@ -1382,8 +1435,9 @@ that starts threads. Other scopes cost nothing
 beyond their defers' code. `r@` in a loop body with such a
 frame reads the frame, not the counter: name the index (`for i in`). An -O3 build
 compiles a word with a linked scope as -O2 does. Compile-time code has no defer.
-`gen_free` of a generator suspended in a scope runs the scope's defers too, so a call of
-`gen_yield` counts as one that may throw.
+`gen_free` of a generator suspended in a scope runs the scope's defers too, and so does
+`task_free` of an async.sl task that waits or has yielded, so a call of `gen_yield` or
+`yield` counts as one that may throw.
 `l2 migrate --rule defer` writes the old defer.sl's `func NAME ... fend` and `&W defer`
 as words and defer blocks.
 
@@ -2184,6 +2238,39 @@ greet: say hello
 leave: say goodbye
 quit: the same
 ```
+
+### A metaprogram: the command line itself
+
+`l2s --metaprogram FILE ARGS...` compiles the program FILE into the user's cache (as
+`--build` does with a build script) and runs it in place of the compiler, where the
+compiler was started, with all the other arguments (those after `--` too) and `L2S`
+set to the compiler. Its status is the command's. It decides what is compiled, with
+the words of [stdlib/build.sl](../stdlib/build.sl); the compiles it runs with `$L2S`
+are plain ones. A FILE with a `/` or ending in `.sl` is a path; another is
+`meta/FILE.sl`, looked for as a plugin is.
+
+`default` (stdlib/meta/default.sl) compiles what its arguments say: `l2s --metaprogram
+default app.sl -O2` does what `l2s app.sl -O2` does, and no other command line goes
+through it. It is what a metaprogram starts from:
+
+```
+# tools/strict.sl: l2s --metaprogram tools/strict.sl app.sl -o app
+import stdlib.sl
+import meta/default.sl as default
+
+word main
+    default.default-args
+    "-W" strlist_push "all" strlist_push "--Werror" strlist_push
+    default.default-main
+end
+```
+
+(Options added at the end go to the program when the arguments have a `--`.)
+`compilation-exec` runs a compilation on the program's own terminal, as
+`default-main` does; `compilation-run` keeps what the compiler reports as records.
+`compilation-metaprogram` gives a build script's compilation the option.
+
+A build script, a plugin and a metaprogram have the trust of any program you run.
 
 ## Modules and directives
 

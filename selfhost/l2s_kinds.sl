@@ -5,7 +5,7 @@
 #
 # A kind is an id into kd-tab, 64 bytes each: its name (address, length),
 # its form, its base (an id), its cells, a tuple's parts (addresses of ids,
-# a cell each), a struct's fields (see kd-flds), and the next kind of its hash chain (an id + 1).
+# a cell each), a struct's record (see l2s_structs.sl; an id + 1), and the next kind of its hash chain (an id + 1).
 # Forms: 0 any, 1 integer-like (int, flag, byte), 2 ptr, 3 float,
 # 4 distinct (its base's cells under a name of its own), 5 a pointer to
 # what it names (a struct), 6 a tuple, 7 an enum (its parts 1: a C
@@ -250,14 +250,14 @@ word kd-define
     end
 end
 
-#kd-struct [*, addr | n] -> [*]
+#kd-struct [*, addr, n | struct] -> [*]
 # A struct's, cstruct's or cunion's name, a pointer kind (a name that is
-# another kind's stays that one's).
+# another kind's stays that one's); struct: its record (an id + 1).
 word kd-struct
-    over over kd-find dup 0 < if drop 5 K-PTR 1 0 kd-define else nip nip end
-    # (its fields, read just before it)
-    dup kd-form 5 == if kd-ent 48 + kd-fldp @ ! else drop end
-    kd-fldp 0 !
+    let a n st in
+        a n kd-find dup 0 < if drop a n 5 K-PTR 1 0 kd-define end
+        dup kd-form 5 == if kd-ent 48 + st ! else drop end
+    end
 end
 
 #kd-taken [*, addr | n] -> [*, addr | n]
@@ -1071,45 +1071,6 @@ end
 
 # ---- The fields of structs
 
-global kd-flds          # 48 bytes a field: name (address, length), type (address, length), whether
-                        # it is a pointer to that type, the struct's next field (from 1, 0: none)
-global kd-fldn
-global kd-fldc
-global kd-fldp          # the last field of the struct being read
-
-#kd-field [*, addr, n, type, type_n | star] -> [*]
-# A field of the struct being read.
-word kd-field
-    let a n ta tn star in
-        kd-fldn @ kd-fldc @ == if
-            kd-fldc @ 2 * 256 max
-            let cap in
-                cap 48 * halloc
-                let t in
-                    kd-fldn @ if t kd-flds @ kd-fldn @ 48 * memmove end
-                    kd-flds t !
-                end
-                kd-fldc cap !
-            end
-        end
-        kd-fldn @ 48 * kd-flds @ +
-        let r in r a ! r 8 + n ! r 16 + ta ! r 24 + tn ! r 32 + star ! r 40 + kd-fldp @ ! end
-        kd-fldn kd-fldn @ 1 + !
-        kd-fldp kd-fldn @ !
-    end
-end
-
-#kd-cfield [*, addr | n] -> [*]
-# A cfield of type struct NAME, NAME the token: a pointer to one when a
-# star follows, else its bytes.
-word kd-cfield
-    tok @ tok-len @ 2dup + 1 - c@ '*' ==
-    peek-token if c@ '*' == else drop 0 end
-    let a n ta tn s1 s2 in
-        a n ta s1 s2 or if tn else 0 end s2 kd-field
-    end
-end
-
 #kd-type-kind [*, addr, n | star] -> [* | id]
 # The kind of a value of a field's or a C parameter's type (star: a
 # pointer to it).
@@ -1139,53 +1100,43 @@ end
 word kd-find-last-exact 2dup kd-find dup 0 >= if nip nip ret end drop kd-find-last end
 
 #kf-field [* | entry] -> [* | sig]
-# The signature of a struct's word: S.f@ [* | p:S] -> [* | f], S.f!
-# [*, p:S | f] -> [*], S.f.addr [* | p:S] -> [* | addr:ptr] (1: it is none).
+# The signature of a struct's word, by its name (1: it is none, or a size,
+# an offset or a count).
 word kf-field
-    dup @ swap 8 + @
-    let a n in
-        n 4 < if 1 ret end
-        a n + 1 - c@
-        let c in
-            c '@' == if 1 elif c '!' == if 2 elif n 6 > if a n + 5 - 5 ".addr" s= if 3 else 0 end else 0 end
-            let op in
-                op 0 == if 1 ret end
-                op 3 == if n 5 - else n 1 - end n!
-                n
-                while dup 0 > if a over + 1 - c@ '.' != else 0 end do 1 - end
-                let dot in
-                    dot 2 < if 1 ret end
-                    a dot 1 - kd-find
-                    let k in
-                        k 0 < if 1 ret end
-                        k kd-ent 48 + @
-                        while dup do
-                            1 - 48 * kd-flds @ +
-                            let f in
-                                f @ f 8 + @ a dot + n dot - s= if f k op kf-field-sig ret end
-                                f 40 + @
-                            end
-                        end
-                        drop 1
-                    end
-                end
+    dup @ swap 8 + @ sw-read
+    dup SW-SIZE >= over SW-COUNT <= and swap 0 == or if 1 else 144 halloc dup kf-field-sig end
+end
+
+#kf-field-sig [* | sig] -> [*]
+# The signature of the word sw-read read (no size, offset or count), made
+# there (144 bytes).
+word kf-field-sig
+    sw-op @ match
+        [1] => 1 1 [2] => 2 0 [3] => 1 1 [7] => 2 1 [8] => 2 1 [9] => 3 0
+        [_] => 2 1
+    end
+    let s nin nout in
+        s nin ! s 8 + nout !
+        s 0 kf-cell sw-s @ sr-kind "p" kf-put
+        sw-op @ SW-ELEM >= if s 1 kf-cell K-INT "i" kf-put end
+        sw-f @
+        let f in
+            s nin nout + 1 - kf-cell
+            sw-op @ match
+                [3] => f 48 + @ if f sf-kind else K-PTR end "addr"
+                [7] => f 48 + @ if f sf-kind else K-PTR end "addr"
+                [10] => sw-s @ sr-kind "p"
+                [_] => f sf-kind f @ f 8 + @
             end
+            kf-put
         end
     end
 end
 
-#kf-field-sig [*, field, struct | op] -> [* | sig]
-word kf-field-sig
-    let f k op in
-        112 halloc
-        let s in
-            s 0 kf-cell k ! s 0 kf-cell 8 + -1 ! s 0 kf-cell 16 + "p" drop ! s 0 kf-cell 24 + 1 !
-            s 1 kf-cell 8 + -1 ! s 1 kf-cell 16 + f @ ! s 1 kf-cell 24 + f 8 + @ !
-            s 1 kf-cell op 3 == if K-PTR else f 16 + @ f 24 + @ f 32 + @ kd-type-kind end !
-            op 2 == if s 2 ! s 8 + 0 ! else s 1 ! s 8 + 1 ! end
-            s
-        end
-    end
+#kf-put [*, cell, kind, name | name_n] -> [*]
+# A signature's cell of that kind and name.
+word kf-put
+    let c k a n in c k ! c 8 + -1 ! c 16 + a ! c 24 + n ! end
 end
 
 # ---------------------------------------------------------------------------
@@ -2063,6 +2014,8 @@ end
 # the loops' heads, the depth at its end and the lowest it reaches.
 word kd-walk
     neg kw-nin swap ! kw-end swap ! kw-lh swap ! kw-tgt swap ! kw-seen swap ! kw-sdep swap ! kw-n swap ! kw-ops swap ! kw-e swap !
+    # (the words a struct makes: right as they are)
+    kw-e @ sw-own? if ret end
     kw-e @ kf-of dup 100 >= if @ else drop 0 end kw-nin @ max kw-nin swap !
     kw-wn0 kw-wn @ !
     kw-n @
@@ -2955,6 +2908,15 @@ word ft-note
     end
 end
 
+sized_global ft-field 144
+
+#ft-struct [*] -> [*]
+# The struct's word sw-read read is called in the definition read.
+word ft-struct
+    lg-mute @ ft-ev @ 2 == or if ret end
+    sw-op @ dup SW-GET == swap SW-ELEM-GET == or if sw-f @ sf-kind ft-float? if ft-ev 2 ! end end
+end
+
 #ft-word [* | op] -> [*]
 # A word's op.
 word ft-word
@@ -2980,6 +2942,11 @@ word ft-word
             a n fx-entry
             let e in
                 e 0 == if
+                    # (a struct's word, not made yet)
+                    a n sw-read dup if
+                        dup SW-SIZE >= swap SW-COUNT <= and if 0 ft-push else ft-field kf-field-sig ft-field ft-call end ret
+                    end
+                    drop
                     ft-forget
                     a n fx-noret? if ft-live 0 ! end
                     ret

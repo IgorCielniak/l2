@@ -7362,6 +7362,44 @@ word ct-string-op?
     str-text 0 > if c@ '"' == else drop 0 end
 end
 
+#lint-at-end? [* | op] -> [* | flag]
+# The op's place in its file is an `end`: a block's closing code.
+word lint-at-end?
+    let o in
+        o 40 + @ 0 == if 0 ret end
+        o 40 + @ file-abs-path str-text o 24 + @ source-line not if 2drop 0 ret end
+        o 32 + @ 1 -
+        let a n k in
+            # (a column counts characters)
+            while k 0 > n 0 > and do
+                a 1 + a! n 1 - n!
+                n 0 > if a c@ 0xc0 band 0x80 != else 1 end if k 1 - k! end
+            end
+            n 3 >= if a 3 "end" s= else 0 end n 3 > if a 3 + c@ 33 < and end
+        end
+    end
+end
+
+#lint-closing? [*, op | last] -> [* | flag]
+# After the call last, which does not return: the op is code a block ends
+# with (its frame taken off, a try's part ended, the bodies of its defers,
+# which stand before the call), not code written there.
+word lint-closing?
+    let o w in
+        o @ 3 == if
+            o 8 + @ o 16 + @
+            let a n in
+                a n "__with_leave" s= a n "_try_pop" s= or a n "_fin_none" s= or if 1 ret end
+            end
+        end
+        o 40 + @ w 40 + @ == if
+            o 24 + @ w 24 + @ < if 1 ret end
+            o 24 + @ w 24 + @ == o 32 + @ w 32 + @ < and if 1 ret end
+        end
+        o lint-at-end?
+    end
+end
+
 #struct-name-at? [* | place] -> [* | flag]
 # The word before the place (a text's, a NUL before it) is struct, cstruct
 # or cunion: a struct's name is there.
@@ -7404,15 +7442,15 @@ end
 word lint-word
     dup lw-rec
     with e r in
-        r @ 16 + @ r @ 24 + @ 0 0 0 0
-        with p q da dn rep br in
+        r @ 16 + @ r @ 24 + @ 0 0 0 0 0
+        with p q da dn rep br dop in
             while p @ q @ < do
                 p @ @ p @ p @ 48 + q @ < if p @ 48 + else 0 end
                 with k o x in
                     k @ 6 == k @ 8 == or k @ 10 == or k @ 11 == or if
                         da 0 ! rep 0 !
                     else k @ 5 != if
-                        da @ if rep @ not 2 lint? and else 0 end if
+                        da @ if rep @ not 2 lint? and else 0 end if o @ dop @ lint-closing? not else 0 end if
                             ct-tb-n @ lint-s swap !
                             "unreachable code after '" tb-append da @ dn @ tb-append "'" tb-append
                             "unreachable" o @ k @ 3 == if o @ 16 + @ else 1 end lint-at-op
@@ -7429,9 +7467,9 @@ word lint-word
                         end
                     end
                     k @ 9 == if
-                        "ret" dn swap ! da swap ! rep 0 !
+                        "ret" dn swap ! da swap ! rep 0 ! dop o @ !
                     else k @ 3 == if o @ 8 + @ o @ 16 + @ exit-word? else 0 end if
-                        da o @ 8 + @ ! dn o @ 16 + @ ! rep 0 !
+                        da o @ 8 + @ ! dn o @ 16 + @ ! rep 0 ! dop o @ !
                     end end
                     4 lint? x @ 0 != and if
                         k @ 1 == x @ @ 4 == and if

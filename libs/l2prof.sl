@@ -24,6 +24,9 @@ import elf.sl
 
 # The first cell of a profile with call chains ("L2PROF\0\2").
 const __LP_MAGIC 0x0200464f5250324c
+# That of an -O3 build's, whose code's lines are before the samples (a
+# count, and an address and a key each: for the compiler's --profile-use).
+const __LP_MAGIC_LINES 0x0300464f5250324c
 # Why a sample's chain ends: at the program's start (or where its code
 # returns to code outside it), and the walk's stops.
 const __LP_COMPLETE 0
@@ -335,14 +338,26 @@ word __lp_add_chain
     end
 end
 
+#__lp_samples [*, addr | len] -> [* | at]
+# The cell of the profile (LEN cells) its samples with call chains start at
+# (0: it has none).
+word __lp_samples
+    let a n in
+        n 3 < if 0 ret end
+        a @ __LP_MAGIC == if 3 ret end
+        a @ __LP_MAGIC_LINES != n 4 < or if 0 ret end
+        a 24 + @ 2 * 4 +
+    end
+end
+
 #__lp_header [*, addr | len] -> [*]
 # Whether the profile (the bytes of l2prof.out) has call chains, and where
 # the program it was taken of loaded __l2_install_profiler.
 word __lp_header
     8 /
     let a n in
-        n 0 == if 0 else a @ __LP_MAGIC == end __lp_walked!
-        __lp_walked @ n 1 > and if __lp_base a 8 + @ ! end
+        a n __lp_samples 0 != __lp_walked!
+        __lp_walked @ if __lp_base a 8 + @ ! end
     end
 end
 
@@ -352,11 +367,14 @@ word __lp_peek
     8 /
     let a n in
         n 0 == if 0 ret end
-        a @ __LP_MAGIC != if 1 ret end
-        n 4 < if 0 ret end
-        a 24 + u32@
-        let m in
-            m 0 != 4 m + n <= and
+        a @ __LP_MAGIC != a @ __LP_MAGIC_LINES != and if 1 ret end
+        a n __lp_samples
+        let at in
+            at 0 == at n >= or if 0 ret end
+            a at 8 * + u32@
+            let m in
+                m 0 != at 1 + m + n <= and
+            end
         end
     end
 end
@@ -375,7 +393,7 @@ word __lp_load
             end
             drop ret
         end
-        3
+        a n __lp_samples
         with at in
             while at @ n < do
                 a at @ 8 * + @

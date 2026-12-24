@@ -55196,14 +55196,6 @@ inline :asm ad-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4a90] } ;
 inline :asm ad-cap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4a98] } ;        # ad-tab's entries
 inline :asm ad-cur [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4aa0] } ;        # the record of the :asm word being read (0: none)
 
-# (as l2s_ssa and l2s_ssa_fp read a record)
-inline word ad-nin 0 + end
-inline word ad-nout 8 + end
-#ad-in [*, rec:AsmDecl | i:int] -> [* | operand:OperandIn]
-inline word ad-in swap AsmDecl.ins.addr swap OperandIn.size * + end
-#ad-out [*, rec:AsmDecl | i:int] -> [* | operand:OperandOut]
-inline word ad-out swap AsmDecl.outs.addr swap OperandOut.size * + end
-inline word ad-mid 1840 + end
 inline word ad-max 16 end
 
 #ad-rec [* | entry:Entry] -> [* | rec:AsmDecl]

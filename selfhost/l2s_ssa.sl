@@ -1397,7 +1397,7 @@ word ssa-label-word
     end
 end
 
-#ssa-push-kind [*, kind | def] -> [* | op]
+#ssa-push-kind [*, kind:int | def:Definition] -> [* | op:Op]
 # An op of the kind pushed on the definition's body (its
 # data set after).
 word ssa-push-kind
@@ -1458,7 +1458,7 @@ word ssa-ext-at
     end
 end
 
-#ssa-text-ops [*, p:CodeOp, i:int, n:int | def] -> [* | i':int]
+#ssa-text-ops [*, p:CodeOp, i:int, n:int | def:Definition] -> [* | i':int]
 # The text op p's i'th (and the ops after it it takes) as
 # l2c's ops, the index of the next; -1 for text the form does not take.
 word ssa-text-ops
@@ -1827,7 +1827,7 @@ word ssa-lab-char?
     dup '_' == over 'a' >= 2 pick 'z' <= and or over 'A' >= 2 pick 'Z' <= and or swap dup '0' >= swap '9' <= and or
 end
 
-#ssa-user-label [*, pa:ptr, pm:ptr | def] -> [* | r:int]
+#ssa-user-label [*, pa:ptr, pm:ptr | def:Definition] -> [* | r:int]
 # A label of the definition (label NAME) or a goto (goto
 # NAME) as l2s writes it, read as l2c's label or jump (1), else 0.
 word ssa-user-label
@@ -2442,7 +2442,7 @@ word ssa-chk-db
     end
 end
 
-#ssa-chk-needs [* | entry] -> [* | n:int]
+#ssa-chk-needs [* | entry:Entry] -> [* | n:int]
 # The cells its effect comment says it takes (the parser's fx-needs, read
 # from its file).
 word ssa-chk-needs
@@ -2791,7 +2791,7 @@ word ssa-with-word
     end
 end
 
-#ssa-cb-asm [*, entry | name:ptr] -> [* | AsmDefinition]
+#ssa-cb-asm [*, entry:Entry | name:ptr] -> [* | AsmDefinition]
 # A callback's word (NAME.cb, l2s's code as text): an :asm word pushing
 # the address of its C entry ([*] -> [* | fn]), called (its code, the
 # entry's label after the stub's ret, not copied: the code's text holds
@@ -2885,7 +2885,7 @@ end
 
 inline :asm ssa-labmap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1e00] } ;   # the words' labels made (by name), as l2c's label_cache
 
-#c-emit_word_label [*, ctx | name:ptr] -> [* | label]
+#c-emit_word_label [*, ctx:EmitContext | name:ptr] -> [* | label:ptr]
 # l2c's emit_word_label (w_ and the name mangled as
 # l2s's labels are), one string for each name (the form takes two
 # addresses of one word, its labels the same pointer, for one value).
@@ -2921,7 +2921,7 @@ word ssa-word-label-new
     tx-string
 end
 
-#c-emit_string_literal [*, ctx | s:ptr] -> [* | label]
+#c-emit_string_literal [*, ctx:EmitContext | s:ptr] -> [* | label:ptr]
 # A string literal's label (S and its number).
 word c-emit_string_literal
     nip
@@ -3383,7 +3383,7 @@ word ssa-form
     end
 end
 
-#rc-slot [* | entry] -> [*]
+#rc-slot [* | entry:Entry] -> [*]
 # A definition's code (its ops' or, -O3, the SSA form's) and the
 # pass over it.
 word rc-slot

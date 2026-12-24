@@ -1066,7 +1066,7 @@ word asm_saves_return
     end
 end
 
-#asm_saves_return_cached [* | def] -> [* | r]
+#asm_saves_return_cached [* | def:AsmDefinition] -> [* | r]
 # asm_saves_return of an :asm definition's text, kept with the text it
 # was found for.
 word asm_saves_return_cached
@@ -2184,7 +2184,7 @@ word ir_has_word?
     end
 end
 
-#ir_note_word [*, vec | word_:ptr] -> [*]
+#ir_note_word [*, vec:StrVec | word_:ptr] -> [*]
 # word_ added to the words of vec, once.
 word ir_note_word 2dup ir_has_word? if 2drop else vec-push end end
 
@@ -2227,7 +2227,7 @@ word ir_pure_keep?
     end
 end
 
-#ir_inline_limit [*, place | def] -> [* | ops]
+#ir_inline_limit [*, place | def:Definition] -> [* | ops:int]
 # The most ops of a word copied into a caller at the place: more when
 # --profile-use's profile found the program both there and in the word.
 word ir_inline_limit
@@ -6475,7 +6475,7 @@ word ir_addr_base
     end end
 end
 
-#ir_gvn_hash [* | key] -> [* | h]
+#ir_gvn_hash [* | key:IrKey] -> [* | h]
 # A hash of a value numbering key's 80 bytes.
 :asm ir_gvn_hash [* | key:rsi] -> [* | h:rax] {
     xor eax, eax
@@ -6492,7 +6492,7 @@ end
     xor rax, rcx
 } ;
 
-#ir_gvn_same [*, a | b:IrBuilder] -> [* | flag:flag]
+#ir_gvn_same [*, a:IrKey | b:IrKey] -> [* | flag:flag]
 # Whether two value numbering keys' 80 bytes are the same.
 :asm ir_gvn_same {
     mov rsi, [r12]
@@ -6549,7 +6549,7 @@ word ir_gvn_pop
     end
 end
 
-#ir_gvn_find [*, table | key] -> [* | r]
+#ir_gvn_find [*, table | key:IrKey] -> [* | r:int]
 # The value of the table's last entry whose key has key's bytes (-1: none).
 word ir_gvn_find
     0
@@ -11862,7 +11862,7 @@ word ir_hoist_pure_one
     end
 end
 
-#ir_loop_blocks [*, b:IrBuilder, d:IrDom, h | in_loop] -> [* | flag:flag]
+#ir_loop_blocks [*, b:IrBuilder, d:IrDom, h:int | in_loop] -> [* | flag:flag]
 # in_loop[x] is 1 for the blocks of the loop of header h, else 0; flag: h
 # heads one.
 word ir_loop_blocks
@@ -11899,7 +11899,7 @@ word ir_loop_blocks
     end
 end
 
-#ir_loop_pre [*, b:IrBuilder, d:IrDom, h | in_loop] -> [* | pre]
+#ir_loop_pre [*, b:IrBuilder, d:IrDom, h:int | in_loop] -> [* | pre]
 # The one block out of the loop that goes to its header, by one way (-1:
 # none).
 word ir_loop_pre
@@ -11925,7 +11925,7 @@ word ir_stops_hoist?
     IrValue.kind@ dup 30 == over 36 == or over 34 == or over 32 == or swap 33 == or
 end
 
-#ir_sure_in_loop? [*, b:IrBuilder, d:IrDom, h, in_loop | bi] -> [* | flag:flag]
+#ir_sure_in_loop? [*, b:IrBuilder, d:IrDom, h:int, in_loop | bi:int] -> [* | flag:flag]
 # Each round of the loop reaches block bi, with nothing that stops a hoist
 # in the blocks it may go through before.
 word ir_sure_in_loop?
@@ -11957,7 +11957,7 @@ word ir_sure_in_loop?
     end
 end
 
-#ir_hoist_pure_from [*, b:IrBuilder, d:IrDom, h, in_loop, inl:StrVec | pre] -> [* | moved]
+#ir_hoist_pure_from [*, b:IrBuilder, d:IrDom, h:int, in_loop, inl:StrVec | pre] -> [* | moved]
 # The first pure call of the loop that can be, moved to the end of pre (to
 # a block of its own when pre goes elsewhere too).
 word ir_hoist_pure_from
@@ -12008,7 +12008,7 @@ word ir_hoist_pure_from
     end
 end
 
-#ir_loop_entry [*, b:IrBuilder, h | pre] -> [* | at:int]
+#ir_loop_entry [*, b:IrBuilder, h:int | pre] -> [* | at:int]
 # The block a value made before the loop goes at the end of: pre, or one
 # put on its way to the header h when it has another way too.
 word ir_loop_entry
@@ -12031,7 +12031,7 @@ word ir_loop_entry
     end
 end
 
-#ir_move_call [*, b:IrBuilder, bi, i:int | at:int] -> [*]
+#ir_move_call [*, b:IrBuilder, bi:int, i:int | at:int] -> [*]
 # The register call that is the i'th value of block bi, and its results
 # after it, to the end of block at.
 word ir_move_call
@@ -16190,15 +16190,15 @@ word ir_jt_next?
     end
 end
 
-#ir_jt_target [*, L:IrLower, edge, from:int | which] -> [* | label]
+#ir_jt_target [*, L:IrLower, edge:IrEdge, from:int | which:flag] -> [* | label:ptr]
 # Where an edge of the chain goes in the table: its block's label, or a
 # stub making its moves (or its return) first.
 word ir_jt_target
-    let L edge from which in
+    let L edge:IrEdge from which in
         L edge ir_edge_returns if 1 else L edge ir_edge_moves 0 != end if
             L edge from which ir_edge_stub
         else
-            L edge ci32@ ir_block_label
+            L edge.target@ ir_block_label
         end
     end
 end
@@ -16209,7 +16209,7 @@ struct IrJumpKey            # a test of a chain made a jump table
     field els flag          # its second edge is the one when equal
 end
 
-#ir_emit_switch [*, L:IrLower | bi] -> [* | done:flag]
+#ir_emit_switch [*, L:IrLower | bi:int] -> [* | done:flag]
 # The chain of tests from block bi as a jump table, when it is one.
 word ir_emit_switch
     0 0 0 0 0 0 0 0 0 0 1 0 0
@@ -17688,10 +17688,10 @@ word ir_build_word
     end
 end
 
-#ir_build_word_once [*, ctx, def, b:IrBuilder | ops] -> [* | r]
+#ir_build_word_once [*, ctx:EmitContext, def:Definition, b:IrBuilder | ops:OpVec] -> [* | r:flag]
 word ir_build_word_once
     0 0 0 0 0
-    let ctx def b:IrBuilder ops ok attempt keep keep_2 round in
+    let ctx def:Definition b:IrBuilder ops ok attempt keep keep_2 round in
         b 0 IrBuilder.size c-memset drop
         ctx b.ctx!
         b.minbase.addr strmap_init
@@ -17746,7 +17746,7 @@ word ir_build_word_once
             keep_2 b.fail!
             0 ret
         end
-        b def @ "as built" drop ir_verify
+        b def.name@ "as built" drop ir_verify
         "ir_rotate_loops" drop ir_pass_off not if
             b ir_rotate_loops
         end
@@ -17911,7 +17911,7 @@ word ir_build_word_once
         "ir_sink_loads" drop ir_pass_off not if
             b ir_sink_loads
         end
-        b def @ "after the passes" drop ir_verify
+        b def.name@ "after the passes" drop ir_verify
         b ir_twice_ok not if
             b "a value kept in a register across a call that returns twice" drop str_dup ir_fail
             0 ret
@@ -17920,7 +17920,7 @@ word ir_build_word_once
     end
 end
 
-#ir_twice_use [*, b:IrBuilder, d:IrDom, bc, ci, defb, defp | u] -> [* | r]
+#ir_twice_use [*, b:IrBuilder, d:IrDom, bc:int, ci:int, defb, defp | u] -> [* | r]
 # Whether a use after the call (the ci'th value of block bc) that returns
 # twice reads u as the call's second return leaves it: none, a constant,
 # or a value made after the call (later in bc, or in a block bc
@@ -17938,7 +17938,7 @@ word ir_twice_use
     end
 end
 
-#ir_twice_block [*, b:IrBuilder, d:IrDom, bc, ci, defb, defp, blk:IrBlock | from:int] -> [* | r]
+#ir_twice_block [*, b:IrBuilder, d:IrDom, bc:int, ci:int, defb, defp, blk:IrBlock | from:int] -> [* | r]
 # Whether the uses of block blk from its value from on are ir_twice_use's.
 word ir_twice_block
     0 0 0
@@ -17993,7 +17993,7 @@ word ir_twice_succ
     end
 end
 
-#ir_twice_at [*, b:IrBuilder, bc | ci] -> [* | r]
+#ir_twice_at [*, b:IrBuilder, bc:int | ci:int] -> [* | r]
 # Whether the code after the call (value ci of block bc) that returns
 # twice reads only what its second return leaves: nothing made before
 # it but constants (the stacks are in memory across it; a value in a
@@ -18123,7 +18123,7 @@ end
 
 # -- --profile-use: the hot loops unrolled, the cold blocks last
 
-#ir_block_heat [*, b:IrBuilder, bi | own:flag] -> [* | n:int]
+#ir_block_heat [*, b:IrBuilder, bi:int | own:flag] -> [* | n:int]
 # The most samples a line of the block's code has (-1: none of its lines
 # was in the profile's program), as pgo-count counts them.
 word ir_block_heat
@@ -18143,7 +18143,7 @@ word ir_block_heat
     end
 end
 
-#ir_step_of [*, b:IrBuilder, bi | x] -> [* | step]
+#ir_step_of [*, b:IrBuilder, bi:int | x] -> [* | step]
 # When x is a parameter of the loop bi (one block) plus 1 or minus 1, and
 # the parameter's value in the next round: twice the parameter's number,
 # plus 2, plus 1 when it goes down. 0: it is not.
@@ -18175,7 +18175,7 @@ word ir_step_of
     end end
 end
 
-#ir_unroll_test [*, b:IrBuilder, bi | t:IrCount] -> [* | kind]
+#ir_unroll_test [*, b:IrBuilder, bi:int | t:IrCount] -> [* | kind]
 # How the loop bi (one block) counts: 1 up while below a value made
 # outside it, 2 up while not it, 3 down while not 0, 4 down while above 0
 # (0: no such loop); what counts in t.
@@ -18207,7 +18207,7 @@ word ir_unroll_test
     end end
 end
 
-#ir_unroll_copies [*, b:IrBuilder | bi] -> [* | n:int]
+#ir_unroll_copies [*, b:IrBuilder | bi:int] -> [* | n:int]
 # How many rounds of the loop bi (one block) go in one: 4 of a small one,
 # 2 of a larger one, 0 when it has what is not copied (calls) or is large,
 # or divides and is all in registers (the divisions take the time then, one
@@ -18237,7 +18237,7 @@ end
 #ir_vec_new [*] -> [* | v]
 word ir_vec_new IntVec.size c-zalloc dup vec-init end
 
-#ir_vec_drop [* | v] -> [*]
+#ir_vec_drop [* | v:IntVec] -> [*]
 word ir_vec_drop dup vec-free ca-free end
 
 #ir_vec_copy [* | v:IntVec] -> [* | copy:IntVec]
@@ -18265,7 +18265,7 @@ word ir_vec_index
     end
 end
 
-#ir_copy_of [*, b:IrBuilder, src, nb | v] -> [* | v']
+#ir_copy_of [*, b:IrBuilder, src, nb:int | v] -> [* | v']
 # The value of block nb, a copy of src, that is v's copy (v itself when it
 # is not one of src's).
 word ir_copy_of
@@ -18279,7 +18279,7 @@ word ir_copy_of
     end
 end
 
-#ir_copies_of [*, b:IrBuilder, src, nb | args:IntVec] -> [* | args':IntVec]
+#ir_copies_of [*, b:IrBuilder, src, nb:int | args:IntVec] -> [* | args':IntVec]
 # A vector of the copies in nb of the vector's values.
 word ir_copies_of
     ir_vec_new 0
@@ -18292,7 +18292,7 @@ word ir_copies_of
     end
 end
 
-#ir_edge_set [*, b:IrBuilder, bi, els:flag, to:int | args:IntVec] -> [*]
+#ir_edge_set [*, b:IrBuilder, bi:int, els:flag, to:int | args:IntVec] -> [*]
 # Block bi's edge (els: the second) made to go to the block, with the
 # vector's values (which is dropped).
 word ir_edge_set
@@ -18311,7 +18311,7 @@ word ir_edge_set
     end
 end
 
-#ir_order_after [*, b:IrBuilder, bi | nb] -> [*]
+#ir_order_after [*, b:IrBuilder, bi:int | nb:int] -> [*]
 # Block nb put after bi in the order.
 word ir_order_after
     0
@@ -18323,7 +18323,7 @@ word ir_order_after
     end
 end
 
-#ir_test_block [*, b:IrBuilder, bi, kind, x, y | k:int] -> [*]
+#ir_test_block [*, b:IrBuilder, bi:int, kind, x, y | k:int] -> [*]
 # The block's last value: the test, which its branch goes by.
 word ir_test_block
     let b:IrBuilder bi kind x y k in
@@ -18346,7 +18346,7 @@ word ir_uses_in
     end
 end
 
-#ir_uses_each [*, b:IrBuilder, bi, f | ctx:IrSwap] -> [*]
+#ir_uses_each [*, b:IrBuilder, bi:int, f | ctx:IrSwap] -> [*]
 # f [*, use | ctx] -> [*] called with the address of each value's number
 # used in block bi.
 word ir_uses_each
@@ -18393,7 +18393,7 @@ word ir_use_swap
     end
 end
 
-#ir_uses_after [*, b:IrBuilder, bi, f | ctx] -> [*]
+#ir_uses_after [*, b:IrBuilder, bi:int, f | ctx] -> [*]
 # ir_uses_each of the blocks but bi.
 word ir_uses_after
     0
@@ -18419,7 +18419,7 @@ word ir_add_marked
     end
 end
 
-#ir_unroll_exit [*, b:IrBuilder | bi] -> [* | ex]
+#ir_unroll_exit [*, b:IrBuilder | bi:int] -> [* | ex]
 # The loop bi's way out (its second edge) made to go through a block of
 # its own, ex, whose parameters are the loop's values used after it: those
 # uses are the parameters' now.
@@ -18462,7 +18462,7 @@ word ir_unroll_exit
     end
 end
 
-#ir_unroll_entries [*, b:IrBuilder, bi | to:int] -> [*]
+#ir_unroll_entries [*, b:IrBuilder, bi:int | to:int] -> [*]
 # The edges to the loop bi from the blocks before it made to go to a block.
 word ir_unroll_entries
     0
@@ -18481,7 +18481,7 @@ word ir_unroll_entries
     end
 end
 
-#ir_unroll_more [*, b:IrBuilder, bi, kind, x, n:int | k:int] -> [*]
+#ir_unroll_more [*, b:IrBuilder, bi:int, kind, x, n:int | k:int] -> [*]
 # The test that ends block bi: k more rounds are sure, x the value counted
 # and n (up) the one it goes to.
 word ir_unroll_more
@@ -18492,7 +18492,7 @@ word ir_unroll_more
     end
 end
 
-#ir_unroll_again [*, b:IrBuilder, bi, kind, x | n:int] -> [*]
+#ir_unroll_again [*, b:IrBuilder, bi:int, kind, x | n:int] -> [*]
 # The loop's own test ends block bi.
 word ir_unroll_again
     let b bi kind x n in
@@ -18502,7 +18502,7 @@ word ir_unroll_again
     end
 end
 
-#ir_unroll_one [*, b:IrBuilder, bi | k:int] -> [* | done:flag]
+#ir_unroll_one [*, b:IrBuilder, bi:int | k:int] -> [* | done:flag]
 # The loop bi (one block) that counts by 1: K copies of it in a row,
 # without the tests between them, run while K more rounds are sure; the
 # loop itself runs the rounds left.
@@ -18648,7 +18648,7 @@ word ir_unroll_hot
     end
 end
 
-#ir_all_cold? [*, b:IrBuilder | bi] -> [* | flag:flag]
+#ir_all_cold? [*, b:IrBuilder | bi:int] -> [* | flag:flag]
 # Every block that goes to block bi is cold, or every one it goes to.
 word ir_all_cold?
     over IrBuilder.blocks@ swap IrBlock.[]
@@ -18734,7 +18734,7 @@ word ir_cold_last
     end
 end
 
-#ir_cold? [* | bi] -> [* | flag:flag]
+#ir_cold? [* | bi:int] -> [* | flag:flag]
 # ir_cold_last's block (none in a word without the profile).
 word ir_cold? g_ir_cold @ if 3 shl g_ir_cold @ + @ else drop 0 end end
 

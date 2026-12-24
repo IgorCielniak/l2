@@ -357,3 +357,9 @@ test "an error names no word the compiler made for the input's code"
         p pty-end 0 assert=
     end
 end
+
+test "immediate words at a line's top level run once, their strings as values"
+    l2s "--repl" cmd_arg "word h \"a\" \"b\" string-append puts end immediate compile-only\nh\nh 7 puti cr\nimport enum.sl\nenum C x y end\nC.y puti cr\n" cmd_stdin run
+    out "l2> l2> ab\nl2> ab\n7\nl2> l2> l2> 1\nl2> " assert-contains
+    err "error" assert-not-contains
+end

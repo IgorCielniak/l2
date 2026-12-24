@@ -1218,7 +1218,7 @@ inline :asm pool [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3028] } ;  
 inline :asm srcbuf [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3030] } ;       # the files' text
 inline :asm code [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3038] } ;         # the output
 inline :asm errbuf [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3040] } ;       # an error message
-inline :asm statbuf [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3048] } ;      # a file's stat
+inline :asm statbuf [*] -> [* | p:Stat:rax] { mov rax, [rel l2s_vars + 0x3048] } ;      # a file's stat
 inline :asm ctypes [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3070] } ;       # cstructs: name, length, size, alignment,
                                         # their C classes (see eightbytes)
 inline :asm defs [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3080] } ;         # names given by define: name, length
@@ -6272,7 +6272,7 @@ end
 #ct-effects [*] -> [*, addr:ptr | n:int]
 # The compile-time built-ins' effects, a line "NAME IN OUT" each.
 word ct-effects
-    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-find-ops 2 1\nct-file-words 1 1\nct-lint-define 2 0\nct-lint-warn 3 0\nct-source-token 1 1\nct-def-made-by 1 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-kinds 2 1\nct-definition-kinds 1 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
+    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-find-ops 2 1\nct-file-words 1 1\nct-lint-define 2 0\nct-lint-warn 3 0\nct-source-token 1 1\nct-def-made-by 1 1\nct-type-last 0 1\nct-program-events? 0 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-kinds 2 1\nct-definition-kinds 1 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
 end
 # END CT EFFECTS
 
@@ -28445,9 +28445,7 @@ inline :asm rec-ln [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x960] } ; 
 inline :asm irecs [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3380] } ;        # each word's first recursive inline call (as a taint)
 inline :asm wpos [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3388] } ;         # each depth's `with`: its line and column
 inline :asm lstp [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3390] } ;         # each list literal open: its line and column
-inline :asm taints [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3368] } ;       # each word's first compile-only word
-                                        # (48 bytes): name, length, file,
-                                        # line, column, whether it has one
+inline :asm taints [*] -> [* | p:Taint:rax] { mov rax, [rel l2s_vars + 0x3368] } ;     # each word's first compile-only word
 inline :asm ct-pend-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x378] } ;    # definitions compile-time code made,
 inline :asm ct-pend [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3198] } ;      # read at the next top-level form
 
@@ -39757,7 +39755,51 @@ word b-diag-list
     2 diag-list @ deep-copy cpush
 end
 
+#diag-place [* | diagnostic] -> [*, file, line, column | length]
+# Where its origin is (file 0: in no file of the program).
+word diag-place
+    "primary" map-lookup drop swap 8 == if
+        dup "path" map-lookup drop
+        let m k p in
+            k 1 == if p lint-file else 0 end m "start_line" pm-get 0 > and if
+                m 1 p origin-place ret
+            end
+        end
+    else drop end
+    0 0 0 0
+end
+
+#diag-told? [*, severity, severity-n, word-addr | word-n] -> [* | told:flag]
+# A Diagnostic of that severity popped, when the top is one: reported at its
+# origin with its code, and recorded.
+word diag-told?
+    cpop
+    let sa sn wa wn k d in
+        k 8 == if d "diagnostic" map-has-key? else 0 end not if k d cpush 0 ret end
+        d "severity" map-str-field str-text sa sn s= not if
+            ct-tb-n @
+            let s in
+                "[ct-argument-invalid] " tb-append wa wn tb-append " got a Diagnostic that is no " tb-append
+                sa sn tb-append s tb-take str-text fail-tok
+            end
+        end
+        ct-reread @ if 1 ret end
+        sa sn d "code" map-str-field str-text d "message" map-str-field str-text
+        d diag-place let f l c n in
+            f if f file-abs-path str-text else 0 0 end l c n dg-render
+        end
+        sa sn "warning" s= if dg-warns 1 +! end
+        diag-list @ 0 == if diag-list list-make ! end
+        diag-list @ 8 d list-push
+        "compile.diagnostic" ev-wanted? if
+            map-make let pl in pl "diagnostic" 8 d map-sput "compile.diagnostic" pl ev-publish end
+        end
+        1
+    end
+end
+
 word b-diag-warning
+    "warning" "ct-diagnostic-warning" diag-told? if ret end
     "ct-diagnostic-warning" cpop-string-for
     # (a body read again: given when it was read, as what it prints)
     ct-reread @ if drop ret end
@@ -39802,6 +39844,7 @@ word b-parser-warning
 end
 
 word b-diag-note
+    "note" "ct-diagnostic-note" diag-told? if ret end
     "ct-diagnostic-note" cpop-string-for
     # (a body read again: given when it was read, as what it prints)
     ct-reread @ if drop ret end
@@ -39965,7 +40008,15 @@ word b-diag-raise
             # ("[code] message": the diagnostic's code its error's)
             "[" tb-append d @ "code" map-str-field str-text tb-append "] " tb-append
             d @ "message" map-str-field str-text tb-append
-            s @ tb-take str-text fail
+            s @ tb-take str-text d @ diag-place
+            let f l c n in
+                # (at its origin, when that is in a file of the program)
+                f if
+                    raised-note pl-at 1 ! dg-col c ! dg-len n ! dg-line l !
+                    0 0 f l fail-at ret
+                end
+            end
+            fail
         end
     end
 end
@@ -40521,14 +40572,9 @@ end
 # ---- Expansion frames
 #
 # The texts expansions gave (a macro's output, a rewrite's, the tokens a
-# token hook injected) are regions, each with its frame (96 bytes: start,
-# end, the kind's text, the name's, the token that called it, the macro's
-# entry (0: none), its tokens' template (-1 each token's own: the token
-# it was emitted as, or the text it was copied from; -2 the text at the
-# last cell, copied; else the address read for all), and the region it is
-# a part of (a macro's output a running macro's body added to its own;
-# 0: none).  A token's chain is its template's, then the frames of the
-# text it was read in (outermost first), as l2c's tokens keep theirs.
+# token hook injected) are regions (Region), each with its frame.  A
+# token's chain is its template's, then the frames of the text it was read
+# in (outermost first), as l2c's tokens keep theirs.
 
 inline :asm xr-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1ea0] } ;    # the regions (by 4096)
 inline :asm xr-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1ea8] } ;    # how many (numbered from 1)
@@ -40543,7 +40589,7 @@ inline :asm xp-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1ee8] } ;
 inline :asm xp-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1ef0] } ;    # places in the text emitted (64 bytes each: start, end, entry,
        # the token that called it, template, the text copied)
 
-#xr-at [* | n:int] -> [* | addr:ptr]
+#xr-at [* | n:int] -> [* | region:Region]
 # The n-th region.
 word xr-at
     with n in
@@ -40554,8 +40600,8 @@ word xr-at
             "l2s keeps at most 268435456 expansions" l2s-die
         end
         xr-tab @ n @ 12 shr 8 * +
-        dup @ 0 == if 4096 96 * zero-pages over swap ! end
-        @ n @ 4095 band 96 * +
+        dup @ 0 == if 4096 Region.size * zero-pages over swap ! end
+        @ n @ 4095 band Region.[]
     end
 end
 
@@ -40616,7 +40662,7 @@ word xr-macro
     end
 end
 
-#xr-find [* | addr:ptr] -> [* | region]
+#xr-find [* | addr:ptr] -> [* | region:Region]
 # The latest region with the address in it (0: none).
 word xr-find
     xr-n @
@@ -47730,7 +47776,10 @@ word ct-call-body
         cs-n @ 0x20000 < if 0x100000 + ct-op-loc @ ! else drop end
         cs-n cs-n @ 1 + !
         ct-calls ct-calls @ 1 + !
-        ct-reread @ ct-reread 1 ! e @ ct-code-of swap ct-reread swap !
+        # (what runs while it is read, immediate words, is the compiler's:
+        # its strings are values, in the REPL too)
+        ct-rtstr @ ct-reread @ ct-rtstr 0 ! ct-reread 1 !
+        e @ ct-code-of -rot ct-reread swap ! ct-rtstr swap !
         ct-lp @ ct-rp @ ct-bind-n @ ct-save-n @
         with cd fp rp bn sn in
             ct-lp fp @ cd @ @ 16 * + !
@@ -48175,6 +48224,7 @@ word ct-builtin-id
         ["ct-def-ops"] => 412 ["ct-def-tree"] => 413 ["ct-def-replace"] => 414
         ["ct-lint-define"] => 415 ["ct-lint-warn"] => 416 ["ct-def-find-ops"] => 417 ["ct-file-words"] => 418
         ["ct-source-token"] => 419 ["ct-def-made-by"] => 420
+        ["ct-type-last"] => 421 ["ct-program-events?"] => 422
         ["ct-kind-define"] => 373 ["ct-kind-info"] => 374
         ["ct-definition-set-kinds"] => 375 ["ct-definition-kinds"] => 376 ["ct-struct-record"] => 377
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
@@ -49281,7 +49331,7 @@ word add-builtins
         "ct-program-defs ct-program-files ct-program-imports ct-program-types " pa @ pn @ l @ add-builtin-names
         "ct-def-callees ct-def-callers ct-def-own? ct-def-reached? " pa @ pn @ l @ add-builtin-names
         "ct-program-add-source ct-event-current ct-plugin-arg ct-def-ops ct-def-tree ct-def-replace " pa @ pn @ l @ add-builtin-names
-        "ct-lint-define ct-lint-warn ct-def-find-ops ct-file-words ct-source-token ct-def-made-by " pa @ pn @ l @ add-builtin-names
+        "ct-lint-define ct-lint-warn ct-def-find-ops ct-file-words ct-source-token ct-def-made-by ct-type-last ct-program-events? " pa @ pn @ l @ add-builtin-names
         "ct-parser-slice ct-parser-tail ct-parser-unregister-block-opener " pa @ pn @ l @ add-builtin-names
         "ct-recovery-get-restore-point ct-recovery-get-retry-limit ct-recovery-jump " pa @ pn @ l @ add-builtin-names
         "ct-recovery-list-restore-points ct-recovery-resume " pa @ pn @ l @ add-builtin-names
@@ -51336,6 +51386,7 @@ word ct-builtin
         [410] => b-event-current [411] => b-plugin-arg
         [412] => 0 b-def-tree [413] => 1 b-def-tree [414] => 2 b-def-tree
         [415] => 0 b-lint [416] => 1 b-lint [417] => 2 b-lint [418] => 3 b-lint [419] => 4 b-lint [420] => 5 b-lint
+        [421] => 6 b-lint [422] => 7 b-lint
         [370] => b-local-kind [371] => b-collect-block [372] => b-scope-on-exit
         [373] => b-kind-define [374] => b-kind-info
         [375] => b-def-set-kinds [376] => b-def-kinds [377] => b-struct-record
@@ -53135,11 +53186,17 @@ word repl-eval
                     # (its body read to where it ends, no end after it: the
                     # input's end ends it)
                     top-list @ i @ 8 * + @
-                    dup 104 + @
-                    with rr in
-                        rr @ if rr @ 8 + rr @ 64 + @ ! rr @ 48 + 4 ! end
+                    # (only immediate words, which made nothing: they ran
+                    # when it was read)
+                    dup lw-rec dup 40 + @ if dup 16 + @ swap 24 + @ == else drop 0 end if
+                        drop
+                    else
+                        dup 104 + @
+                        with rr in
+                            rr @ if rr @ 8 + rr @ 64 + @ ! rr @ 48 + 4 ! end
+                        end
+                        repl-call
                     end
-                    repl-call
                     i i @ 1 + !
                 end
             end
@@ -61894,7 +61951,7 @@ word rc-begin
     end
 end
 
-#rc-rec [* | entry] -> [* | rec]
+#rc-rec [* | entry:Entry] -> [* | rec:CodeOps]
 # Where the definition's ops are kept.
 word rc-rec
     dict - 128 /
@@ -66005,11 +66062,7 @@ end
 # asm post-opt pass's rewrites.  The ops after the passes are l2s's (see
 # "Runtime bodies as ops"), written as l2c's.
 #
-# The state (vb, 8192 bytes): at 0 the asm post-opt's rewrites by kind (11
-# cells, in l2c's order), 96 their count before a pass, 192 the most
-# rounds a region took, 200 when the emission started, 208 when the
-# passes did, 256 each round's (10) passes' (7) rewrites by kind, 6416 a
-# byte a round's pass ran, 6496 a diff's lists (see vb-diff).
+# The state (vb) is a Verbose.
 
 #vb-time [*, label, label_n | t0] -> [*]
 # "[v1] LABEL: Xms", the time since t0 (ns), in ms with two decimals.
@@ -70757,7 +70810,7 @@ end
 # A symbol's name.
 word oa-name
     oa-sym@
-    dup @ oa-names OaBuf.a@ + swap 8 + @
+    dup OaSym.name@ oa-names OaBuf.a@ + swap OaSym.len@
 end
 
 # ---- Scanning (the hot loops, in assembly)
@@ -76678,19 +76731,76 @@ end
 # (push rbx, push r14 of -O3's register bodies) are the caller's: while
 # they are on the stack their slots are given (DW_CFA_offset).
 #
-# The lines' items, 56 bytes each: kind (0 a label, 1 data, 2 an
-# instruction, 3 a call, 4 a jmp, 5 another jump, 6 a return), flags (1 rsp
-# set in a way not followed, 2 a call of a C function, which keeps rbx, rbp
-# and r12-r15; the register of mov REG, rsp plus 1 << 8, of mov rsp, REG plus
-# 1 << 16; the registers written << 32; the register of push REG, a 64-bit
-# one, plus 1 << 48), the bytes pushed, the name (a
-# label's, a jump's or a call's target's id; -1 none: an indirect one), the
-# first of a data line's names (in pf-dnames) and their count, the line.
-# The names, 32 bytes each: where the name is in pf-ntext, its length, its
-# hash, flags (1 global, 2 extern).
 
-inline :asm pf-items [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1f40] } ;       # the items (a buffer: addr, length, capacity)
-inline :asm pf-names [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1f58] } ;       # the names, by id (a buffer)
+# An item of a line.
+struct PfItem
+    field kind int      # 0 a label, 1 data, 2 an instruction, 3 a call, 4 a jmp,
+                        # 5 another jump, 6 a return
+    field flags int     # 1 rsp set in a way not followed, 2 a call of a C function,
+                        # which keeps rbx, rbp and r12-r15; the register of mov REG,
+                        # rsp plus 1 << 8, of mov rsp, REG plus 1 << 16; the registers
+                        # written << 32; the register of push REG, a 64-bit one, plus
+                        # 1 << 48
+    field push int      # the bytes pushed
+    field name int      # a label's, a jump's or a call's target's id (-1 none: an
+                        # indirect one)
+    field first int     # the first of a data line's names (in pf-dnames)
+    field cnt int       # and how many
+    field line int
+end
+
+# A name in the code.
+struct PfName
+    field at int        # where it is in pf-ntext
+    field len int
+    field hash int
+    field flags int     # 1 global, 2 extern, 4 a macro's (16: its body moves rsp);
+                        # its word's number in pf-dwn + 1, << 8
+end
+
+# What the pass knows of the registers, and while the lines are read, where
+# they are (pf-saved).
+struct PfState
+    field kept int 16   # the distance each register keeps (mov REG, rsp)
+    field depth int     # how deep in macro bodies
+    field macro int     # the macro being defined (its name's id, -1: none)
+    field macros int    # how many there are
+    field rcheck int    # the word has -O3's return stack check
+end
+
+# A row of the frame table.
+struct PfRow
+    field dist int      # rsp's distance (-1 unknown)
+    field alt int       # where unknown, a register's that holds rsp as it was, * 16
+                        # + the register (else -1)
+    field pro int       # its word's prologue (the item of its label, -1: none)
+    field pushed int    # how many of the prologue's registers are pushed
+end
+
+# A frame of the CFI (pf-cfi-change).
+struct PfCfa
+    field reg int       # the CFA's DWARF register
+    field off int       # and offset
+    field undef int     # the return address is undefined (the walk ends)
+    field pro int       # the prologue (pf-pro-reg)
+    field pushed int    # how many of its registers are on the stack
+end
+
+# A word's code.
+struct PfSub
+    field label int     # its label's id
+    field word int      # its name's number (in pf-dwn)
+    field end int       # the id of the label it ends at (-1: none yet; -2 ..@l2pf_end)
+end
+
+# A row of lines.
+struct PfLine
+    field file int      # its number in pf-files (-1: none)
+    field line int
+end
+
+inline :asm pf-items [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1f40] } ;       # the items (a buffer of PfItem)
+inline :asm pf-names [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1f58] } ;       # the names, by id (a buffer of PfName)
 inline :asm pf-ntext [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1f70] } ;       # their text (a buffer)
 inline :asm pf-dnames [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x1f88] } ;       # the names data lines give (a buffer of ids)
 inline :asm pf-hash [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1fa0] } ;       # the names' hash table (id + 1, 0: free)
@@ -76701,30 +76811,35 @@ inline :asm pf-intext [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1fc0] 
 inline :asm pf-rax [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1fc8] } ;       # the constant in rax (-1: none known)
 inline :asm pf-line [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1fd0] } ;       # the line read
 inline :asm pf-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1fd8] } ;       # the mnemonics and directives it tells apart (see pf-class)
-inline :asm pf-saved [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1fe0] } ;       # 16 cells: the distance each register keeps (mov REG, rsp);
-                                        # then, while the lines are read, how
-                                        # deep in macro bodies, the macro being
-                                        # defined (its name's id), the macros
+inline :asm pf-saved [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1fe0] } ;       # (PfState)
 inline :asm pf-cfi-out [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4008] } ;       # the CFI's bytes are written (else only counted)
 inline :asm pf-cfi-size [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4010] } ;       # the bytes of the FDE's instructions so far
 inline :asm pf-cfi-pend [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4018] } ;       # the bytes on the db line being written
-inline :asm pf-rows [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4020] } ;       # the rows: distance, alt, prologue, pushed (32 bytes each)
-inline :asm pf-cfa [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4028] } ;       # two frames (see pf-cfi-change), 40 bytes each
-inline :asm pf-dwn [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4100] } ;       # the crash handler's names of the words (a buffer: each
-                                        # one's bytes as a db gives them,
-                                        # address and length, by number)
-inline :asm pf-subs [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4118] } ;       # the words' code: its label's id, its name's number,
-                                        # the id of the label it ends at
-                                        # (-1: none yet; -2 ..@l2pf_end),
-                                        # 24 bytes each (a buffer)
+inline :asm pf-rows [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4020] } ;       # the rows (PfRow)
+inline :asm pf-cfa [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4028] } ;       # two frames (PfCfa)
+inline :asm pf-dwn [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4100] } ;       # the crash handler's names of the words, by number: their
+                                        # bytes as a db gives them (a buffer of Text)
+inline :asm pf-subs [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4118] } ;       # the words' code (a buffer of PfSub)
 inline :asm pf-files [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4130] } ;       # the source files of %line: their paths as written
-                                        # (address and length; a buffer)
-inline :asm pf-lrows [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4148] } ;       # the rows of lines: file (-1: none), line (a buffer)
+                                        # (a buffer of Text)
+inline :asm pf-lrows [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4148] } ;       # the rows of lines (a buffer of PfLine)
 inline :asm pf-dw [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4160] } ;       # the DWARF information is made (the words are named)
 inline :asm pf-cfile [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4168] } ;       # the file and line the code is at
 inline :asm pf-cline [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4170] } ;
 inline :asm pf-lfile [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4178] } ;       # those of the last row
 inline :asm pf-lline [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4180] } ;
+
+#text-of [* | t:Text] -> [*, a:ptr | n:int]
+# The text's bytes.
+inline word text-of dup Text.at@ swap Text.len@ end
+
+#pf-item [* | i] -> [* | e:PfItem]
+# The i-th item.
+inline word pf-item pf-items OaBuf.a@ as PfItem swap PfItem.[] end
+
+#pf-label [* | id] -> [* | r:PfName]
+# The name with the id.
+inline word pf-label pf-names OaBuf.a@ as PfName swap PfName.[] end
 
 #pf-init [*] -> [*]
 # The table of mnemonics (once) and the buffers empty.
@@ -76732,7 +76847,7 @@ word pf-init
     oa-init
     pf-tab @ 0 == if
         16384 halloc dup 16384 0 memset_bytes pf-tab swap !
-        160 halloc pf-saved swap !
+        PfState.size halloc pf-saved swap !
         "align" 1 pf-class! "alignb" 1 pf-class! "default" 1 pf-class! "bits" 1 pf-class!
         "cpu" 1 pf-class! "%define" 1 pf-class! "%xdefine" 1 pf-class! "%assign" 1 pf-class!
         "%undef" 1 pf-class! "%line" 1 pf-class! "static" 1 pf-class! "common" 1 pf-class!
@@ -76752,8 +76867,8 @@ word pf-init
         "%macro" 22 pf-class! "%imacro" 22 pf-class! "%rmacro" 22 pf-class! "%irmacro" 22 pf-class!
         "%endmacro" 23 pf-class! "%rep" 24 pf-class! "%endrep" 25 pf-class!
     end
-    pf-saved @ 128 + 0 ! pf-saved @ 136 + -1 ! pf-saved @ 144 + 0 !
-    pf-saved @ 152 + 0 !
+    pf-saved @
+    let st:PfState in 0 st.depth! -1 st.macro! 0 st.macros! 0 st.rcheck! end
     pf-items oa-unbuf pf-names oa-unbuf pf-ntext oa-unbuf pf-dnames oa-unbuf
     pf-hash @ dup if hfree else drop end
     8192 halloc dup 8192 0 memset_bytes pf-hash swap !
@@ -76807,11 +76922,11 @@ word pf-rehash
     dup 8 * halloc dup 0 == if "out of memory" l2s-die end
     dup 2 pick 8 * 0 memset_bytes pf-hash swap !
     1 - pf-hmask swap !
-    pf-names OaBuf.n@ 32 /
+    pf-names OaBuf.n@ PfName.size /
     let n in
         0
         while dup n < do
-            dup 32 * pf-names OaBuf.a@ + 16 + @ 0x9e3779b1 * 16 shr pf-hmask @ band
+            dup pf-label PfName.hash@ 0x9e3779b1 * 16 shr pf-hmask @ band
             begin
                 dup 8 * pf-hash @ + @ 0 == if break end
                 1 + pf-hmask @ band
@@ -76835,9 +76950,9 @@ word pf-name
                 pf-hash @ i 8 * + @
                 dup 0 == if drop break end
                 1 -
-                dup 32 * pf-names OaBuf.a@ +
-                dup 16 + @ h == over 8 + @ n1 n2 + == and if
-                    @ pf-ntext OaBuf.a@ +
+                dup pf-label
+                dup PfName.hash@ h == over PfName.len@ n1 n2 + == and if
+                    PfName.at@ pf-ntext OaBuf.a@ +
                     dup a1 n1 memeq swap n1 + a2 n2 memeq and if ret end
                 else
                     drop
@@ -76845,17 +76960,16 @@ word pf-name
                 drop
                 i 1 + pf-hmask @ band i!
             again
-            pf-names OaBuf.n@ 32 /
+            pf-names OaBuf.n@ PfName.size /
             let id in
-                pf-names 32 oa-room
-                pf-names OaBuf.a@ id 32 * +
-                dup pf-ntext OaBuf.n@ !
-                dup 8 + n1 n2 + !
-                dup 16 + h !
-                24 + 0 !
+                pf-names PfName.size oa-room
+                id pf-label
+                let r:PfName in
+                    pf-ntext OaBuf.n@ r.at! n1 n2 + r.len! h r.hash! 0 r.flags!
+                end
                 pf-ntext a1 n1 oa-put
                 pf-ntext a2 n2 oa-put
-                pf-names dup OaBuf.n@ 32 + OaBuf.n!
+                pf-names dup OaBuf.n@ PfName.size + OaBuf.n!
                 pf-hash @ i 8 * + id 1 + !
                 id 1 + 2 * pf-hmask @ > if pf-rehash end
                 id
@@ -76881,13 +76995,13 @@ end
 #pf-push [*, name, kind, flags, delta, first | count:int] -> [*]
 # An item of the line read.
 word pf-push
-    pf-items 56 oa-room
+    pf-items PfItem.size oa-room
     pf-items OaBuf.a@ pf-items OaBuf.n@ +
-    let nm k f d fi c e in
-        e k ! e 8 + f ! e 16 + d ! e 24 + nm !
-        e 32 + fi ! e 40 + c ! e 48 + pf-line @ !
+    let nm k f d fi c e:PfItem in
+        k e.kind! f e.flags! d e.push! nm e.name!
+        fi e.first! c e.cnt! pf-line @ e.line!
     end
-    pf-items dup OaBuf.n@ 56 + OaBuf.n!
+    pf-items dup OaBuf.n@ PfItem.size + OaBuf.n!
 end
 
 #pf-target [*, a | n:int] -> [*, id:int | external]
@@ -76924,8 +77038,8 @@ word pf-global
                 a i + n i - oa-identlen
                 dup 0 == if drop break end
                 let m in
-                    0 0 a i + m pf-name 32 * pf-names OaBuf.a@ + 24 +
-                    dup @ f bor !
+                    0 0 a i + m pf-name pf-label
+                    dup PfName.flags@ f bor PfName.flags!
                     i m + i!
                 end
                 while i n < if a i + c@ ',' != else 0 end do i 1 + i! end
@@ -77022,7 +77136,7 @@ word pf-insn
                     a n pf-target drop nm!
                     # (a tail call of a word that has -O3's return stack
                     # check: the called word's return address is the check's)
-                    pf-saved @ 152 + @ a n "w" starts? and if -16 d! end
+                    pf-saved @ PfState.rcheck@ a n "w" starts? and if -16 d! end
                 else cl 9 == if
                     3 k!
                     a n pf-target if 2 f! end nm!
@@ -77063,7 +77177,7 @@ word pf-insn
                     end end end end
                 else
                     r1 0 >= cl 16 != and if 1 r1 shl 32 shl f! end
-                    cl 19 == if a n "r11, [rel L2RC" starts? if pf-saved @ 152 + 1 ! end end
+                    cl 19 == if a n "r11, [rel L2RC" starts? if pf-saved @ 1 PfState.rcheck! end end
                     cl 20 == r2 4 == and r1 0 >= and if a c@ 'r' == else 0 end if
                         f r1 1 + 8 shl bor f!
                     end
@@ -77090,27 +77204,27 @@ word pf-macro-line
         let m in
             while m n < if a m + c@ pf-space? not else 0 end do m 1 + m! end
             a m oa-key dup if pf-tab @ oa-tab-get end
-            pf-saved @ 128 +
-            let cl depth in
-                depth @ 0 > if
-                    cl 22 == cl 24 == or if depth dup @ 1 + ! end
-                    cl 23 == cl 25 == or if depth dup @ 1 - ! end
-                    pf-saved @ 136 + @ dup 0 >= if
+            pf-saved @
+            let cl st:PfState in
+                st.depth@ 0 > if
+                    cl 22 == cl 24 == or if st.depth@ 1 + st.depth! end
+                    cl 23 == cl 25 == or if st.depth@ 1 - st.depth! end
+                    st.macro@ dup 0 >= if
                         a n "push" has-text? a n "pop" has-text? or a n "rsp" has-text? or
                         a n "leave" has-text? or a n "enter" has-text? or if
-                            32 * pf-names OaBuf.a@ + 24 + dup @ 16 bor !
+                            pf-label dup PfName.flags@ 16 bor PfName.flags!
                         else drop end
                     else drop end
-                    depth @ 0 == if pf-saved @ 136 + -1 ! end
+                    st.depth@ 0 == if -1 st.macro! end
                     1 ret
                 end
                 cl 24 == if
                     pf-intext @ if -1 2 1 0 0 0 pf-push end
-                    depth 1 !
+                    1 st.depth!
                     1 ret
                 end
                 cl 22 == if
-                    depth 1 !
+                    1 st.depth!
                     a m + n m -
                     let p q in
                         while q 0 > if p c@ pf-space? else 0 end do p 1 + p! q 1 - q! end
@@ -77118,18 +77232,18 @@ word pf-macro-line
                         let k in
                             k if
                                 0 0 p k pf-name
-                                dup 32 * pf-names OaBuf.a@ + 24 + dup @ 4 bor !
-                                pf-saved @ 136 + swap !
-                                pf-saved @ 144 + dup @ 1 + !
+                                dup pf-label dup PfName.flags@ 4 bor PfName.flags!
+                                st.macro!
+                                st.macros@ 1 + st.macros!
                             end
                         end
                     end
                     1 ret
                 end
                 # (a macro used: what it does unknown when its body moves rsp)
-                cl 0 == m 0 > and pf-saved @ 144 + @ 0 > and pf-intext @ and if
+                cl 0 == m 0 > and st.macros@ 0 > and pf-intext @ and if
                     a m + 1 - c@ ':' != if
-                        0 0 a m pf-name 32 * pf-names OaBuf.a@ + 24 + @
+                        0 0 a m pf-name pf-label PfName.flags@
                         dup 4 band if
                             16 band if -1 2 1 0 0 0 pf-push end
                             1 ret
@@ -77160,7 +77274,7 @@ word pf-parse
                     0 0 0 0 0 pf-push
                 end
                 a c@ '.' != if pf-scope-a a ! pf-scope-n k ! end
-                a c@ 'w' == if pf-saved @ 152 + 0 ! end
+                a c@ 'w' == if pf-saved @ 0 PfState.rcheck! end
                 pf-rax -1 !
                 a k + 1 + a! n k - 1 - n!
                 while n 0 > if a c@ pf-space? else 0 end do a 1 + a! n 1 - n! end
@@ -77231,13 +77345,13 @@ end
 # before it, and in alts where it is unknown the first register that holds
 # rsp as it was (its distance * 16 + the register; else -1).
 word pf-pass
-    pf-items OaBuf.a@ pf-items OaBuf.n@ 56 / pf-saved @
-    let at entry st al base cnt sv in
+    pf-items OaBuf.a@ pf-items OaBuf.n@ PfItem.size / pf-saved @
+    let at entry st al base:PfItem cnt sv in
         0 -3 -3 0 0
         let changed cur ind any i in
             while i cnt < do
-                i 56 * base +
-                let e in
+                base i PfItem.[]
+                let e:PfItem in
                     st if
                         st i 8 * + cur !
                         -1
@@ -77254,10 +77368,10 @@ word pf-pass
                         end
                         al i 8 * + swap !
                     end
-                    e @
+                    e.kind@
                     let k in
                         k 0 == if
-                            e 24 + @
+                            e.name@
                             let nm in
                                 entry nm 8 * + @ 2 == if
                                     at nm 8 * + @ -2 != if 1 changed! end
@@ -77276,8 +77390,8 @@ word pf-pass
                             # that does not return, a check's failure's, is the
                             # name it reports)
                             ind -3 != if
-                                e 32 + @ 8 * pf-dnames OaBuf.a@ +
-                                e 40 + @
+                                e.first@ 8 * pf-dnames OaBuf.a@ +
+                                e.cnt@
                                 let p c in
                                     0
                                     while dup c < do
@@ -77290,7 +77404,7 @@ word pf-pass
                             -3 cur!
                         else k 2 == if
                             cur -3 != cur -2 != and if
-                                e 8 + @
+                                e.flags@
                                 let f in
                                     any f 32 shr 0 != and if
                                         16 for
@@ -77304,7 +77418,7 @@ word pf-pass
                                         dup 0 < if drop -1 end
                                         cur!
                                     else cur 0 >= if
-                                        cur e 16 + @ + cur!
+                                        cur e.push@ + cur!
                                         cur 0 < if -1 cur! end
                                     end end end
                                     f 8 shr 255 band if
@@ -77317,11 +77431,11 @@ word pf-pass
                                 end
                             end
                         else k 3 == if
-                            e 8 + @ 2 band 0 == if 0 any! end
+                            e.flags@ 2 band 0 == if 0 any! end
                         else k 4 == k 5 == or if
                             cur -3 != if
-                                e 24 + @ dup 0 >= if
-                                    at swap cur dup 0 >= if e 16 + @ + end pf-reach if 1 changed! end
+                                e.name@ dup 0 >= if
+                                    at swap cur dup 0 >= if e.push@ + end pf-reach if 1 changed! end
                                 else
                                     drop cur ind!
                                 end
@@ -77356,7 +77470,7 @@ word pf-dwarf dup 8 < if 4 * 0x54673120 swap shr 15 band end end
 #pf-pro-reg [*, pro | k:int] -> [* | r]
 # The k-th register a prologue pushes (pro: the item of its word's label,
 # its pushes the items after it).
-word pf-pro-reg + 1 + 56 * pf-items OaBuf.a@ + 8 + @ 48 shr 255 band 1 - end
+word pf-pro-reg + 1 + pf-item PfItem.flags@ 48 shr 255 band 1 - end
 
 #pf-cfi-byte [* | b] -> [*]
 # A byte of an FDE's instructions: counted, and with pf-cfi-out written
@@ -77389,42 +77503,42 @@ word pf-cfi-flush
     pf-cfi-pend @ if nl pf-cfi-pend 0 ! end
 end
 
-#pf-cfi-change [*, from:ptr | to:ptr] -> [*]
+#pf-cfi-change [*, from:PfCfa | to:PfCfa] -> [*]
 # The instructions that take a frame to another: each is the CFA's DWARF
 # register and offset, whether the return address is undefined (the walk
 # ends), the prologue (pf-pro-reg) and how many of its registers are on the
 # stack.
 word pf-cfi-change
-    let fr to in
-        to 16 + @ fr 16 + @ not and if
+    let fr:PfCfa to:PfCfa in
+        to.undef@ fr.undef@ not and if
             # (DW_CFA_undefined r16)
             7 pf-cfi-byte 16 pf-cfi-byte
         end
-        to 16 + @ not if
+        to.undef@ not if
             # (DW_CFA_restore r16)
-            fr 16 + @ if 0xd0 pf-cfi-byte end
-            to @ fr @ != if
+            fr.undef@ if 0xd0 pf-cfi-byte end
+            to.reg@ fr.reg@ != if
                 # (DW_CFA_def_cfa)
-                12 pf-cfi-byte to @ pf-cfi-uleb to 8 + @ pf-cfi-uleb
-            else to 8 + @ fr 8 + @ != if
+                12 pf-cfi-byte to.reg@ pf-cfi-uleb to.off@ pf-cfi-uleb
+            else to.off@ fr.off@ != if
                 # (DW_CFA_def_cfa_offset)
-                14 pf-cfi-byte to 8 + @ pf-cfi-uleb
+                14 pf-cfi-byte to.off@ pf-cfi-uleb
             end end
         end
         0
         let k in
             # (DW_CFA_restore of the registers popped or not the same)
-            while k fr 32 + @ < do
-                fr 24 + @ k pf-pro-reg
-                k to 32 + @ >= if 1 else dup to 24 + @ k pf-pro-reg != end
+            while k fr.pushed@ < do
+                fr.pro@ k pf-pro-reg
+                k to.pushed@ >= if 1 else dup to.pro@ k pf-pro-reg != end
                 if pf-dwarf 0xc0 bor pf-cfi-byte else drop end
                 k 1 + k!
             end
             # (DW_CFA_offset of those pushed: at CFA - 8 (k + 2))
             0 k!
-            while k to 32 + @ < do
-                to 24 + @ k pf-pro-reg
-                k fr 32 + @ < if dup fr 24 + @ k pf-pro-reg == else 0 end
+            while k to.pushed@ < do
+                to.pro@ k pf-pro-reg
+                k fr.pushed@ < if dup fr.pro@ k pf-pro-reg == else 0 end
                 if drop else pf-dwarf 0x80 bor pf-cfi-byte k 2 + pf-cfi-uleb end
                 k 1 + k!
             end
@@ -77437,28 +77551,28 @@ end
 # each row's change after a DW_CFA_advance_loc4 from the last one that
 # changed the frame.
 word pf-cfi-rows
-    pf-cfa dup 40 +
-    let first last cur to in
-        cur 7 ! cur 8 + 8 ! cur 16 + 0 ! cur 24 + -1 ! cur 32 + 0 !
+    pf-cfa as PfCfa dup 1 PfCfa.[]
+    let first last cur:PfCfa to:PfCfa in
+        7 cur.reg! 8 cur.off! 0 cur.undef! -1 cur.pro! 0 cur.pushed!
         first first
         let r loc in
             while r last < do
-                pf-rows @ r 32 * +
-                let row in
-                    to cur 40 memcpy 2drop
-                    row @ 0 < row 8 + @ 0 < and if 1 else 0 end
+                pf-rows @ as PfRow r PfRow.[]
+                let row:PfRow in
+                    to cur PfCfa.size memcpy 2drop
+                    row.dist@ 0 < row.alt@ 0 < and if 1 else 0 end
                     let undef in
-                        to 16 + undef !
-                        row @ 0 >= if
-                            to 7 ! to 8 + row @ 8 + !
-                        else row 8 + @ 0 >= if
-                            to row 8 + @ 15 band pf-dwarf !
-                            to 8 + row 8 + @ 4 shr 8 + !
+                        undef to.undef!
+                        row.dist@ 0 >= if
+                            7 to.reg! row.dist@ 8 + to.off!
+                        else row.alt@ 0 >= if
+                            row.alt@ 15 band pf-dwarf to.reg!
+                            row.alt@ 4 shr 8 + to.off!
                         end end
                         undef if
-                            to 24 + -1 ! to 32 + 0 !
+                            -1 to.pro! 0 to.pushed!
                         else
-                            to 24 + row 16 + @ ! to 32 + row 24 + @ !
+                            row.pro@ to.pro! row.pushed@ to.pushed!
                         end
                     end
                     # (the change counted first: a row that changes nothing
@@ -77480,7 +77594,7 @@ word pf-cfi-rows
                             end
                             csize if cur to pf-cfi-change end
                             r loc!
-                            cur to 40 memcpy 2drop
+                            cur to PfCfa.size memcpy 2drop
                         end
                     end
                 end
@@ -77576,8 +77690,8 @@ word pf-dw-names
                     else 0 end
                     if
                         a c + 14 + n c - 14 - pf-dw-num drop
-                        0 0 a 3 + c 3 - pf-name 32 * pf-names OaBuf.a@ + 24 +
-                        dup @ 0xff band rot 1 + 8 shl bor !
+                        0 0 a 3 + c 3 - pf-name pf-label
+                        dup PfName.flags@ 0xff band rot 1 + 8 shl bor PfName.flags!
                     end
                 end
             end
@@ -77587,9 +77701,9 @@ word pf-dw-names
             a 12 + n 12 - pf-dw-num
             let k d in
                 d 0 > if a 12 + d + n 12 - d - ": db " starts? else 0 end if
-                    while pf-dwn OaBuf.n@ k 1 + 16 * < do pf-dwn 16 oa-zeros end
-                    pf-dwn OaBuf.a@ k 16 * +
-                    dup a 17 + d + ! 8 + n 17 - d - !
+                    while pf-dwn OaBuf.n@ k 1 + Text.size * < do pf-dwn Text.size oa-zeros end
+                    pf-dwn OaBuf.a@ as Text k Text.[]
+                    let t:Text in a 17 + d + t.at! n 17 - d - t.len! end
                     pf-dw 1 !
                 end
             end
@@ -77602,13 +77716,14 @@ end
 word pf-file-no
     let pa pn in
         0
-        while dup 16 * pf-files OaBuf.n@ < if
-            dup 16 * pf-files OaBuf.a@ + dup @ swap 8 + @ pa pn s= not
+        while dup Text.size * pf-files OaBuf.n@ < if
+            pf-files OaBuf.a@ as Text over Text.[] text-of pa pn s= not
         else 0 end do 1 + end
-        dup 16 * pf-files OaBuf.n@ >= if
-            pf-files 16 oa-room
-            pf-files OaBuf.a@ pf-files OaBuf.n@ + dup pa ! 8 + pn !
-            pf-files dup OaBuf.n@ 16 + OaBuf.n!
+        dup Text.size * pf-files OaBuf.n@ >= if
+            pf-files Text.size oa-room
+            pf-files OaBuf.a@ pf-files OaBuf.n@ +
+            let t:Text in pa t.at! pn t.len! end
+            pf-files dup OaBuf.n@ Text.size + OaBuf.n!
         end
     end
 end
@@ -77661,28 +77776,28 @@ end
 word pf-dw-label
     let id ent in
         pf-dw @ 0 == if ret end
-        id 32 * pf-names OaBuf.a@ +
-        dup @ pf-ntext OaBuf.a@ + over 8 + @
-        let e a n in
+        id pf-label
+        dup PfName.at@ pf-ntext OaBuf.a@ + over PfName.len@
+        let e:PfName a n in
             a n '.' oa-chr 0 >= if ret end
             ent 0 == if a n "__l2_" starts? not if ret end end
             pf-subs OaBuf.n@ if
-                pf-subs OaBuf.a@ pf-subs OaBuf.n@ + 8 -
-                dup @ -1 == if id ! else drop end
+                pf-subs OaBuf.a@ pf-subs OaBuf.n@ + PfSub.size - as PfSub
+                dup PfSub.end@ -1 == if id PfSub.end! else drop end
             end
-            e 24 + @ 8 shr
+            e.flags@ 8 shr
             dup 0 == if
                 drop
                 a n "wr_" starts? if
-                    "w_" a 3 + n 3 - pf-name 32 * pf-names OaBuf.a@ + 24 + @ 8 shr
+                    "w_" a 3 + n 3 - pf-name pf-label PfName.flags@ 8 shr
                 else 0 end
             end
             let k in
-                k 16 * pf-dwn OaBuf.n@ <= k 0 > and if pf-dwn OaBuf.a@ k 1 - 16 * + @ 0 != else 0 end if
-                    pf-subs 24 oa-room
+                k Text.size * pf-dwn OaBuf.n@ <= k 0 > and if pf-dwn OaBuf.a@ as Text k 1 - Text.[] Text.at@ 0 != else 0 end if
+                    pf-subs PfSub.size oa-room
                     pf-subs OaBuf.a@ pf-subs OaBuf.n@ +
-                    dup id ! dup 8 + k 1 - ! 16 + -1 !
-                    pf-subs dup OaBuf.n@ 24 + OaBuf.n!
+                    let sub:PfSub in id sub.label! k 1 - sub.word! -1 sub.end! end
+                    pf-subs dup OaBuf.n@ PfSub.size + OaBuf.n!
                 end
             end
             pf-cfile -1 ! 0 dw-at!
@@ -77702,17 +77817,18 @@ end
 #pf-dw-row [*] -> [*]
 # A row of lines here: its label, and its file and line.
 word pf-dw-row
-    "..@l2ln_" type pf-lrows OaBuf.n@ 16 / put-dec ":" say
-    pf-lrows 16 oa-room
-    pf-lrows OaBuf.a@ pf-lrows OaBuf.n@ + dup pf-cfile @ ! 8 + pf-cline @ !
-    pf-lrows dup OaBuf.n@ 16 + OaBuf.n!
+    "..@l2ln_" type pf-lrows OaBuf.n@ PfLine.size / put-dec ":" say
+    pf-lrows PfLine.size oa-room
+    pf-lrows OaBuf.a@ pf-lrows OaBuf.n@ +
+    let r:PfLine in pf-cfile @ r.file! pf-cline @ r.line! end
+    pf-lrows dup OaBuf.n@ PfLine.size + OaBuf.n!
     pf-lfile pf-cfile @ ! pf-lline pf-cline @ !
     dw-row
 end
 
 #pf-id-name [* | id:int] -> [*, a | n:int]
 # A label's name.
-word pf-id-name 32 * pf-names OaBuf.a@ + dup @ pf-ntext OaBuf.a@ + swap 8 + @ end
+word pf-id-name pf-label dup PfName.at@ pf-ntext OaBuf.a@ + swap PfName.len@ end
 
 #pf-dw-sleb [* | v] -> [*]
 # A number as SLEB128.
@@ -77733,7 +77849,8 @@ end
 # .debug_abbrev and, with rows of lines, .debug_line.
 word pf-dw-out
     pf-subs OaBuf.n@ 0 == if ret end
-    pf-subs OaBuf.a@ pf-subs OaBuf.n@ + 8 - dup @ -1 == if -2 ! else drop end
+    pf-subs OaBuf.a@ pf-subs OaBuf.n@ + PfSub.size - as PfSub
+    dup PfSub.end@ -1 == if -2 PfSub.end! else drop end
     pf-lrows OaBuf.n@ 0 != opt-annot @ 2 band 0 == and
     let lines in
         "section .debug_info progbits noalloc noexec nowrite align=1" say
@@ -77753,17 +77870,17 @@ word pf-dw-out
         let s in
             while s pf-subs OaBuf.n@ < do
                 pf-subs OaBuf.a@ s +
-                let e in
-                    lines if s 24 / 1 + dw-inlines? else 0 end
+                let e:PfSub in
+                    lines if s PfSub.size / 1 + dw-inlines? else 0 end
                     let inl in
-                    "    db " type inl if 6 else 3 end put-dec ", " type pf-dwn OaBuf.a@ e 8 + @ 16 * + dup @ swap 8 + @ type ", 0" say
-                    "    dq " type e @ pf-id-name type ", " type
-                    e 16 + @ dup 0 < if drop "..@l2pf_end" else pf-id-name end type
-                    " - " type e @ pf-id-name say
-                    inl if s 24 / 1 + dw-inlined end
+                    "    db " type inl if 6 else 3 end put-dec ", " type pf-dwn OaBuf.a@ as Text e.word@ Text.[] text-of type ", 0" say
+                    "    dq " type e.label@ pf-id-name type ", " type
+                    e.end@ dup 0 < if drop "..@l2pf_end" else pf-id-name end type
+                    " - " type e.label@ pf-id-name say
+                    inl if s PfSub.size / 1 + dw-inlined end
                     end
                 end
-                s 24 + s!
+                s PfSub.size + s!
             end
         end
         dw-functions
@@ -77795,7 +77912,7 @@ word pf-dw-out
         0
         let f in
             while f pf-files OaBuf.n@ < do
-                pf-files OaBuf.a@ f + dup @ swap 8 + @
+                pf-files OaBuf.a@ f + as Text text-of
                 let a n in
                     pf-cfi-out 1 ! pf-cfi-pend 0 !
                     0
@@ -77810,7 +77927,7 @@ word pf-dw-out
                     0 pf-cfi-byte 0 pf-cfi-byte 0 pf-cfi-byte 0 pf-cfi-byte
                     pf-cfi-flush pf-cfi-out 0 !
                 end
-                f 16 + f!
+                f Text.size + f!
             end
         end
         "    db 0" say
@@ -77818,12 +77935,12 @@ word pf-dw-out
         # (each row at its label (DW_LNE_set_address), its file and line
         # (see dw-advance); code the compiler made ends the sequence
         # (DW_LNE_end_sequence: no line there), as does the code's end)
-        pf-lrows OaBuf.n@ 16 /
+        pf-lrows OaBuf.n@ PfLine.size /
         0 dw-out-file!
         0 0
         let nrows open r in
             while r nrows <= do
-                r nrows < if pf-lrows OaBuf.a@ r 16 * + @ else -1 end
+                r nrows < if pf-lrows OaBuf.a@ as PfLine r PfLine.[] PfLine.file@ else -1 end
                 let fl in
                     fl 0 >= open or if
                         "    db 0, 9, 2" say
@@ -77832,7 +77949,7 @@ word pf-dw-out
                             "    db 0, 1, 1" say
                             0 dw-out-file! 0 open!
                         else
-                            fl 1 + pf-lrows OaBuf.a@ r 16 * + 8 + @ dw-advance
+                            fl 1 + pf-lrows OaBuf.a@ as PfLine r PfLine.[] PfLine.line@ dw-advance
                             1 open!
                         end
                     end
@@ -77873,8 +77990,8 @@ word frame-table
         drop
         # (the labels words are called at (1: a word's, not one of nasm's
         # local labels in it, w_NAME.x), and the root (2))
-        pf-names OaBuf.n@ 32 /
-        pf-items OaBuf.n@ 56 /
+        pf-names OaBuf.n@ PfName.size /
+        pf-items OaBuf.n@ PfItem.size /
         let nn ni in
             nn 8 * 8 + halloc nn 8 * 8 + halloc ni 8 * 8 + halloc ni 8 * 8 + halloc
             let at entry st al in
@@ -77882,26 +77999,26 @@ word frame-table
                     nn r@ -
                     let id in
                         at id 8 * + -3 !
-                        id 32 * pf-names OaBuf.a@ +
-                        dup @ pf-ntext OaBuf.a@ + over 8 + @
-                        let r a n in
+                        id pf-label
+                        dup PfName.at@ pf-ntext OaBuf.a@ + over PfName.len@
+                        let r:PfName a n in
                             a n "_start" s= if 2 else
                                 a n "w_" starts? a n "wr_" starts? or a n '.' oa-chr 0 < and
-                                r 24 + @ 1 band 0 != or if 1 else 0 end
+                                r.flags@ 1 band 0 != or if 1 else 0 end
                             end
                             entry id 8 * + swap !
                         end
                     end
                 end
                 ni for
-                    ni r@ - 56 * pf-items OaBuf.a@ +
-                    let e in
-                        e @ 3 == e 24 + @ 0 >= and if
-                            e 24 + @
+                    ni r@ - pf-item
+                    let e:PfItem in
+                        e.kind@ 3 == e.name@ 0 >= and if
+                            e.name@
                             let nm in
                                 entry nm 8 * + dup @ 0 == if 1 ! else drop end
-                                nm 32 * pf-names OaBuf.a@ + 24 + @ 2 band if
-                                    e 8 + dup @ 2 bor !
+                                nm pf-label PfName.flags@ 2 band if
+                                    e.flags@ 2 bor e.flags!
                                 end
                             end
                         end
@@ -77917,12 +78034,12 @@ word frame-table
                     -1 0 0
                     let pro pushing i in
                         while i ni < do
-                            i 56 * pf-items OaBuf.a@ +
-                            let e in
-                                e @ 0 == if entry e 24 + @ 8 * + @ 0 != else 0 end if
+                            i pf-item
+                            let e:PfItem in
+                                e.kind@ 0 == if entry e.name@ 8 * + @ 0 != else 0 end if
                                     i pro! pcnt i 8 * + 0 ! 1 pushing!
-                                else pushing e @ 2 == and if
-                                    e 8 + @ 48 shr 255 band 0 != e 8 + @ 1 band 0 == and
+                                else pushing e.kind@ 2 == and if
+                                    e.flags@ 48 shr 255 band 0 != e.flags@ 1 band 0 == and
                                 else 0 end if
                                     pcnt pro 8 * + dup @ 1 + !
                                 else
@@ -77938,8 +78055,8 @@ word frame-table
                     # many of its registers are pushed there); the code ends
                     # after its last line)
                     on 0 !
-                    ni 32 * 32 + halloc pf-rows swap !
-                    ni if pf-items OaBuf.a@ ni 1 - 56 * + 48 + @ 1 + else 0 end
+                    ni 1 + PfRow.size * halloc pf-rows swap !
+                    ni if ni 1 - pf-item PfItem.line@ 1 + else 0 end
                     0 0 -3 -1 -1 0 src src
                     let tend nx count last lalt lpro lpushed from p in
                         0
@@ -77951,16 +78068,16 @@ word frame-table
                                 -3 -1 -1 0 0
                                 let next state alt lp lpu code in
                                     # (the code's start, for the DWARF information)
-                                    pf-dw @ nx 0 == and ni 0 > and if pf-items OaBuf.a@ 48 + @ i == else 0 end if
+                                    pf-dw @ nx 0 == and ni 0 > and if 0 pf-item PfItem.line@ i == else 0 end if
                                         from p from - pf-emit
                                         p from!
                                         "..@l2dw_text:" say
                                     end
-                                    while nx ni < if nx 56 * pf-items OaBuf.a@ + 48 + @ i == else 0 end do
-                                        nx 56 * pf-items OaBuf.a@ + @ 0 == if
-                                            nx 56 * pf-items OaBuf.a@ + 24 + @ dup 8 * entry + @ pf-dw-label
+                                    while nx ni < if nx pf-item PfItem.line@ i == else 0 end do
+                                        nx pf-item PfItem.kind@ 0 == if
+                                            nx pf-item PfItem.name@ dup 8 * entry + @ pf-dw-label
                                         end
-                                        code 0 == nx 56 * pf-items OaBuf.a@ + @ 2 >= and if
+                                        code 0 == nx pf-item PfItem.kind@ 2 >= and if
                                             1 code!
                                             st nx 8 * + @ dup -3 == if drop -1 end state!
                                             al nx 8 * + @ alt!
@@ -77980,8 +78097,10 @@ word frame-table
                                         from p from - pf-emit
                                         p from!
                                         "..@l2pf_" type count put-dec ":" say
-                                        pf-rows @ count 32 * +
-                                        dup state ! dup 8 + alt ! dup 16 + lp ! 24 + lpu !
+                                        pf-rows @ as PfRow count PfRow.[]
+                                        let row:PfRow in
+                                            state row.dist! alt row.alt! lp row.pro! lpu row.pushed!
+                                        end
                                         count 1 + count!
                                         state last! alt lalt! lp lpro! lpu lpushed!
                                     end
@@ -78009,12 +78128,12 @@ word frame-table
                         count for
                             count r@ -
                             let k in
-                                "    dq ..@l2pf_" type k put-dec ", " type pf-rows @ k 32 * + @ put-sdec nl
+                                "    dq ..@l2pf_" type k put-dec ", " type pf-rows @ as PfRow k PfRow.[] PfRow.dist@ put-sdec nl
                             end
                         end
                         # (each line's code and its key, 0 for none)
                         opt-annot @ 2 band if
-                            pf-lrows OaBuf.n@ 16 /
+                            pf-lrows OaBuf.n@ PfLine.size /
                             let rows in
                                 "__l2_prof_lines:" say
                                 "    dq " type rows put-dec nl
@@ -78022,7 +78141,7 @@ word frame-table
                                     rows r@ -
                                     let k in
                                         "    dq ..@l2ln_" type k put-dec ", " type
-                                        pf-lrows OaBuf.a@ k 16 * + dup @ 0 < if drop 0 else 8 + @ end put-dec nl
+                                        pf-lrows OaBuf.a@ as PfLine k PfLine.[] dup PfLine.file@ 0 < if drop 0 else PfLine.line@ end put-dec nl
                                     end
                                 end
                             end
@@ -78790,7 +78909,7 @@ word vb-def-line
             "[v2] asm '" tb-append e @ e 8 + @ tb-append "'\n" tb-append
         else
             "[v2] def '" tb-append e @ e 8 + @ tb-append "': " tb-append
-            e lw-rec dup 40 + @ if dup 24 + @ swap 16 + @ - 48 / else drop 0 end tb-dec
+            e lw-rec dup Def.logged@ if dup Def.ops_end@ swap Def.ops@ - 48 / else drop 0 end tb-dec
             " ops, inline=" tb-append e 32 + @ 2 == if "True" else "False" end tb-append
             ", compile_only=" tb-append e vb-ct? if "True" else "False" end tb-append
             '\n' tb-byte
@@ -82466,6 +82585,7 @@ word l2s-main
         ct-limits-begin
         bc-begin
         "parse" tr-in
+        pg-comes 1 !
         plg-list @ lint-want @ or if plg-load end
         live-begin
         input @ 0 != if

@@ -16,21 +16,44 @@
 # Where a macro is called on a line with no code of its own before it, a nop
 # is the call's: a breakpoint at the line has a place, and a debugger comes
 # to the call before it goes into the macro.
-#
-# A record of dw-tab, 96 bytes: the expansion's region (see xr-add), the
-# expansion it was called in (an id, 0: none), the macro's name (address,
-# length), the path (as %line has it: address, length) and line of the
-# macro, those of the call, the macro's function (an id, 0: not made) and
-# whether code of it was written.
 
-global dw-ptr           # the records (a buffer: address, bytes used, room)
+# A macro's expansion.
+struct DwExp
+    field region ptr        # its region (see xr-add)
+    field up int            # the expansion it was called in (an id, 0: none)
+    field name ptr          # the macro's name
+    field len int
+    field path ptr          # its path (as %line has it)
+    field path_len int
+    field line int
+    field cpath ptr         # the call's
+    field cpath_len int
+    field cline int
+    field fn int            # the macro's function (an id, 0: not made)
+    field used int          # code of it was written
+end
+
+# A file's path, as %line has it.
+struct DwPath
+    field file File*
+    field path ptr
+    field len int
+end
+
+# A row of lines.
+struct DwRow
+    field id int            # its expansion
+    field sub int           # how many words' code started before it
+end
+
+global dw-ptr           # the expansions (a buffer of DwExp)
 global dw-len
 global dw-cap
 global dw-now           # the expansion of the last %line (0: none)
 global dw-at            # the frame pass: the expansion the code is of,
 global dw-last          # that of the last row,
-global dw-rows          # and each row's, with how many words' code started
-global dw-rows-len      # before it (a buffer, 16 bytes a row)
+global dw-rows          # and each row's (a buffer of DwRow)
+global dw-rows-len
 global dw-rows-cap
 global dw-out-file      # the line program's file and line (0: at its start)
 global dw-out-line
@@ -38,13 +61,13 @@ global dw-fns           # how many macros' functions there are
 global dw-line-a        # that line: its path (an address) and number
 global dw-line-l
 global dw-line-on       # and where the code after it starts in the output
-global dw-paths         # the files' paths, as %line has them (a buffer): file, address, length
+global dw-paths         # the files' paths, as %line has them (a buffer of DwPath)
 global dw-paths-len
 global dw-paths-cap
 global dw-path-at       # the last one asked for
 
-#dw-rec [* | id:int] -> [* | record]
-word dw-rec 1 - 96 * dw-ptr @ + end
+#dw-rec [* | id:int] -> [* | q:DwExp]
+word dw-rec 1 - dw-ptr @ as DwExp swap DwExp.[] end
 
 #dw-path-make [* | file:File] -> [*]
 # The file's path added to dw-paths, its \ and " escaped.
@@ -59,10 +82,10 @@ word dw-path-make
                     dup '\\' == over '"' == or if '\\' out k + swap c! k 1 + k! end
                     out k + swap c! k 1 + k!
                 end
-                dw-paths 24 oa-room
+                dw-paths DwPath.size oa-room
                 dw-paths @ dw-paths-len @ +
-                dup f ! dup 8 + out ! 16 + k !
-                24 dw-paths-len+!
+                let p:DwPath in f p.file! out p.path! k p.len! end
+                DwPath.size dw-paths-len+!
             end
         end
     end
@@ -72,13 +95,13 @@ end
 # The file's path as %line has it (always the same address).
 word dw-path
     let f in
-        dw-path-at @ dw-paths-len @ < if dw-paths @ dw-path-at @ + @ f != else 1 end if
+        dw-path-at @ dw-paths-len @ < if dw-paths @ dw-path-at @ + DwPath.file@ f != else 1 end if
             0
-            while dup dw-paths-len @ < if dup dw-paths @ + @ f != else 0 end do 24 + end
+            while dup dw-paths-len @ < if dup dw-paths @ + DwPath.file@ f != else 0 end do DwPath.size + end
             dup dw-path-at!
             dw-paths-len @ >= if f dw-path-make end
         end
-        dw-paths @ dw-path-at @ + dup 8 + @ swap 16 + @
+        dw-paths @ dw-path-at @ + dup DwPath.path@ swap DwPath.len@
     end
 end
 
@@ -130,14 +153,14 @@ word dw-enter
     let id in
         id 0 == if ret end
         id dw-rec
-        let q in
-            q 88 + @ if ret end
-            q 88 + 1 !
-            q 8 + @ dw-enter
-            q 56 + @ 0 == if ret end
+        let q:DwExp in
+            q.used@ if ret end
+            1 q.used!
+            q.up@ dw-enter
+            q.cpath@ 0 == if ret end
             # (the line has code already)
-            q 72 + @ dw-line-l @ == q 56 + @ dw-line-a @ == and on @ dw-line-on @ != and if ret end
-            q 56 + @ q 64 + @ q 72 + @ q 8 + @ dw-line-of
+            q.cline@ dw-line-l @ == q.cpath@ dw-line-a @ == and on @ dw-line-on @ != and if ret end
+            q.cpath@ q.cpath_len@ q.cline@ q.up@ dw-line-of
             "    nop" say
         end
     end
@@ -217,9 +240,9 @@ end
 # The macro's expansion's record.
 word dw-id
     let r in
-        dw-len @ 96 /
+        dw-len @ DwExp.size /
         while dup 0 > do
-            dup dw-rec @ r == if ret end
+            dup dw-rec DwExp.region@ r == if ret end
             1 -
         end
         drop
@@ -229,16 +252,16 @@ word dw-id
         end
         r 64 + @ def-name-at dw-place r 48 + @ dw-place
         let up da dn dl ca cn cl in
-            dw-ptr 96 oa-room
+            dw-ptr DwExp.size oa-room
             dw-ptr @ dw-len @ +
-            let q in
-                q r ! q 8 + up ! q 16 + r 32 + @ ! q 24 + r 40 + @ !
-                q 32 + da ! q 40 + dn ! q 48 + dl !
-                q 56 + ca ! q 64 + cn ! q 72 + cl ! q 80 + 0 ! q 88 + 0 !
+            let q:DwExp in
+                r q.region! up q.up! r 32 + @ q.name! r 40 + @ q.len!
+                da q.path! dn q.path_len! dl q.line!
+                ca q.cpath! cn q.cpath_len! cl q.cline! 0 q.fn! 0 q.used!
             end
-            96 dw-len+!
+            DwExp.size dw-len+!
         end
-        dw-len @ 96 /
+        dw-len @ DwExp.size /
     end
 end
 
@@ -255,7 +278,7 @@ word dw-token
                 # (text the macro made of strings: the macro's own line)
                 id 0 == if ret end
                 id dw-rec
-                let q in q 32 + @ pa! q 40 + @ pn! q 48 + @ l! end
+                let q:DwExp in q.path@ pa! q.path_len@ pn! q.line@ l! end
                 pa 0 == if ret end
             end
             id dw-enter
@@ -283,10 +306,13 @@ end
 # The definition's end: what follows is no macro's (its line the call's).
 word dw-leave
     dw-now @ dup 0 == if drop ret end
-    while dup dw-rec 8 + @ do dw-rec 8 + @ end
+    while dup dw-rec DwExp.up@ do dw-rec DwExp.up@ end
     0 dw-now!
-    dw-rec dup 56 + @ 0 == if drop ret end
-    dup 56 + @ swap dup 64 + @ swap 72 + @ dw-line
+    dw-rec
+    let q:DwExp in
+        q.cpath@ 0 == if ret end
+        q.cpath@ q.cpath_len@ q.cline@ dw-line
+    end
 end
 
 # ---- The frame pass
@@ -302,22 +328,22 @@ end
 #dw-row [*] -> [*]
 # A row of lines is made: its expansion.
 word dw-row
-    dw-rows 16 oa-room
+    dw-rows DwRow.size oa-room
     dw-rows @ dw-rows-len @ +
-    dup dw-at @ ! 8 + pf-subs 8 + @ 24 / !
-    16 dw-rows-len+!
+    let r:DwRow in dw-at @ r.id! pf-subs OaBuf.n@ PfSub.size / r.sub! end
+    DwRow.size dw-rows-len+!
     dw-at @ dw-last!
 end
 
 #dw-nrows [*] -> [* | n:int]
-word dw-nrows dw-rows-len @ 16 / end
+word dw-nrows dw-rows-len @ DwRow.size / end
 
 #dw-row-id [* | row:int] -> [* | id:int]
-word dw-row-id 16 * dw-rows @ + @ end
+word dw-row-id dw-rows @ as DwRow swap DwRow.[] DwRow.id@ end
 
 #dw-row-sub [* | row:int] -> [* | n:int]
 # How many words' code started before the row.
-word dw-row-sub 16 * dw-rows @ + 8 + @ end
+word dw-row-sub dw-rows @ as DwRow swap DwRow.[] DwRow.sub@ end
 
 #dw-inside? [*, id:int | outer:int] -> [* | flag:flag]
 # The expansion is the outer one or was called in it (0: the word).
@@ -325,7 +351,7 @@ word dw-inside?
     let id outer in
         while id outer != do
             id 0 == if 0 ret end
-            id dw-rec 8 + @ id!
+            id dw-rec DwExp.up@ id!
         end
         1
     end
@@ -353,20 +379,20 @@ end
 # expansions).
 word dw-fn
     dw-rec
-    let q in
-        q 80 + @ if q 80 + @ ret end
-        dw-len @ 96 / for i in
+    let q:DwExp in
+        q.fn@ if q.fn@ ret end
+        dw-len @ DwExp.size / for i in
             i 1 + dw-rec
-            let o in
-                o 80 + @ 0 != o 48 + @ q 48 + @ == and if
-                    o 16 + @ o 24 + @ q 16 + @ q 24 + @ s=
-                    o 32 + @ o 40 + @ q 32 + @ q 40 + @ s= and
-                    if q 80 + o 80 + @ ! q 80 + @ ret end
+            let o:DwExp in
+                o.fn@ 0 != o.line@ q.line@ == and if
+                    o.name@ o.len@ q.name@ q.len@ s=
+                    o.path@ o.path_len@ q.path@ q.path_len@ s= and
+                    if o.fn@ q.fn! q.fn@ ret end
                 end
             end
         end
         1 dw-fns+!
-        q 80 + dw-fns @ !
+        dw-fns @ q.fn!
         dw-fns @
     end
 end
@@ -383,7 +409,7 @@ end
 word dw-open
     let id outer row in
         id outer == if ret end
-        id dw-rec 8 + @ outer row dw-open
+        id dw-rec DwExp.up@ outer row dw-open
         # (to the first row that is not of it)
         row 1 +
         while dup dw-nrows < if dup dw-row-id id dw-inside? else 0 end do 1 + end
@@ -393,7 +419,7 @@ word dw-open
             "    dq " type row dw-label ", " type stop dw-label " - " type row dw-label nl
         end
         id dw-rec
-        let q in q 56 + @ q 64 + @ q 72 + @ dw-place-out end
+        let q:DwExp in q.cpath@ q.cpath_len@ q.cline@ dw-place-out end
     end
 end
 
@@ -421,14 +447,14 @@ word dw-inlined
                     let id in
                         while id open dw-inside? not do
                             "    db 0" say
-                            open dw-rec 8 + @ open!
+                            open dw-rec DwExp.up@ open!
                         end
                         id open i dw-open
                         id open!
                     end
                 end
             end
-            while open do "    db 0" say open dw-rec 8 + @ open! end
+            while open do "    db 0" say open dw-rec DwExp.up@ open! end
         end
         "    db 0" say
     end
@@ -438,17 +464,17 @@ end
 # The macros' functions, which the inlined ones are instances of.
 word dw-functions
     dw-fns @ for f in
-        dw-len @ 96 / for i in
+        dw-len @ DwExp.size / for i in
             i 1 + dw-rec
-            let q in
-                q 80 + @ f 1 + == if
+            let q:DwExp in
+                q.fn@ f 1 + == if
                     "..@l2dw_m" type f 1 + put-dec ":" say
                     pf-cfi-out 1 ! pf-cfi-pend 0 !
                     4 pf-cfi-byte
-                    q 24 + @ for k in q 16 + @ k + c@ pf-cfi-byte end
+                    q.len@ for k in q.name@ k + c@ pf-cfi-byte end
                     0 pf-cfi-byte 1 pf-cfi-byte
                     pf-cfi-flush pf-cfi-out 0 !
-                    q 32 + @ q 40 + @ q 48 + @ dw-place-out
+                    q.path@ q.path_len@ q.line@ dw-place-out
                     break
                 end
             end

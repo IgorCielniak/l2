@@ -74438,7 +74438,7 @@ word oa-lent
     end
 end
 
-#oa-lay-jump? [* | item] -> [* | flag:flag]
+#oa-lay-jump? [* | item:OaItem] -> [* | flag:flag]
 # The item is a jump to a label of .text whose size the passes choose.
 word oa-lay-jump?
     dup OaItem.kind@ 0xff band 2 == if
@@ -75893,10 +75893,10 @@ word oa-write-file
                 # (path.tmp a directory, say: a regular file made executable
                 # all the same, as l2c's; a device keeps its mode)
                 mode 420 != if
-                    144 halloc
-                    let st in
+                    Stat.size halloc
+                    let st:Stat in
                         dup st syscall.newfstat 0 == if
-                            st 24 + u32@ 0xf000 band 0x8000 == if dup mode syscall.fchmod drop end
+                            st.mode@ 0xf000 band 0x8000 == if dup mode syscall.fchmod drop end
                         end
                         st hfree
                     end
@@ -78277,10 +78277,10 @@ global cfg-block        # the block each one is in
 global cfg-edges        # the edges (CfgEdge)
 global cfg-ne
 
-#rc-dl-slot [* | entry] -> [* | addr:ptr]
+#rc-dl-slot [* | entry:Entry] -> [* | addr:ptr]
 # Where the places of the definition's ops are kept.
 word rc-dl-slot
-    dict - 128 /
+    dict - Entry.size /
     let i in
         i rc-dlcap @ >= if
             i 1024 + rc-dlcap @ 2 * max
@@ -78412,9 +78412,9 @@ end
 # A label's name (rc-lname's).
 word tb-lname
     dup rc-lcap @ < if
-        dup 24 * rc-lsfx @ + dup @ if
-            let n r in
-                r @ 1 - tb-lname "__unr" tb-append r 8 + @ tb-dec "_" tb-append r 16 + @ tb-dec
+        dup rc-lsfx @ as CopyLabel swap CopyLabel.[] dup CopyLabel.of@ if
+            let n r:CopyLabel in
+                r.of@ 1 - tb-lname "__unr" tb-append r.loop@ tb-dec "_" tb-append r.copy@ tb-dec
             end
             ret
         end
@@ -78912,7 +78912,7 @@ word cfg-write
         0 0
         let any i in
             while i rc-ns @ < do
-                rc-slots @ i 24 * + 16 + @ cfg-def-tree if 1 any! end
+                rc-slots @ as CodeSlot i CodeSlot.[] CodeSlot.entry@ cfg-def-tree if 1 any! end
                 i 1 + i!
             end
             any if
@@ -79554,7 +79554,7 @@ word asm-volatile?
     end
 end
 
-#bc-extern-note [* | entry] -> [*]
+#bc-extern-note [* | entry:Entry] -> [*]
 # A C function called at compile time: one without effects is
 # not noted; any other has them (the compile not cached).
 word bc-extern-note
@@ -79572,9 +79572,9 @@ word bc-extern-note
             let sig:ExternSig in sig.bare@ if 0 else sig.count@ end end
             let argc in
                 argc 0 > ct-sp @ ct-floor @ - 16 / argc >= and if
-                    ct-sp @ argc 16 * - val@
+                    ct-sp @ argc Value.size * - val@
                     let k v in
-                        k 1 == if v 8 + else k 3 == if v @ 8 + else
+                        k 1 == if v str-text drop else k 3 == if v TokenValue.text@ str-text drop else
                         k 0 == v 4096 > and if v else 0 end end end
                     end
                     dup if dup c@ 0 != else 0 end if
@@ -80100,7 +80100,7 @@ word mod-def-name
     again
 end
 
-#module-words [*] -> [* | list]
+#module-words [*] -> [* | list:List]
 # The words and :asm words the module's own file defines, each with the
 # comment just before it when its first word is the name ("" else): a
 # list of name, comment.
@@ -80788,7 +80788,7 @@ end
 # The map's slots.
 word np-slots dup NpMap.slots@ swap NpMap.nslots@ end
 
-#np-keys [* | sm] -> [*, recs | n:int]
+#np-keys [* | sm:NpMap] -> [*, recs | n:int]
 # The map's keys (Text), sorted (byte order).
 word np-keys
     np-slots
@@ -82250,7 +82250,7 @@ word tr-def-top
     end
 end
 
-#tr-tb-place [* | entry] -> [*]
+#tr-tb-place [* | entry:Entry] -> [*]
 # The definition's file and line ("FILE:LINE").
 word tr-tb-place
     lw-rec
@@ -82594,101 +82594,101 @@ word l2s-main
     add-word
     dup syscall-entry swap !
     # (its body run by compile-time code too)
-    dup 120 + syscall-body ct-str !
+    dup syscall-body ct-str Entry.asmtext!
     publish
     add-own-dirs
     file 0 !
     print-options
     # l2s [options] [FILE] [-- ARGS] (see usage)
     meta-begin 0 swap
-    with input take i in
-        while i @ argc < do
-            argv i @ 8 * + @ dup strlen
+    let input take i in
+        while i argc < do
+            argv i 8 * + @ dup strlen
             over c@ '-' == over 2 >= and if over 1 + c@ else 0 end
             let a n opt in
                 # (--macro-profile's value: the next argument, unless an option)
-                take @ 7 == a c@ '-' == and if take 0 ! end
+                take 7 == a c@ '-' == and if 0 take! end
                 # (--ct-profile's: the next argument, unless an option or a .sl file)
-                take @ 8 == if a c@ '-' == a n ".sl" has-text? or if take 0 ! end end
+                take 8 == if a c@ '-' == a n ".sl" has-text? or if 0 take! end end
                 # (--dump-cfg's: the next argument, unless an option)
-                take @ 9 == a c@ '-' == and if take 0 ! end
+                take 9 == a c@ '-' == and if 0 take! end
                 # (--time-report's: as --ct-profile's)
-                take @ 10 == if a c@ '-' == a n ".sl" has-text? or if take 0 ! end end
-                a n "--" s= take @ 0 == and if
-                    run-from i @ 1 + !
-                    i argc !
+                take 10 == if a c@ '-' == a n ".sl" has-text? or if 0 take! end end
+                a n "--" s= take 0 == and if
+                    run-from i 1 + !
+                    argc i!
                     continue
                 end
-                take @ 0 == opt 0 != and if a n note-option end
-                take @ 5 == if
-                    take 0 !
-                elif take @ 7 == if
+                take 0 == opt 0 != and if a n note-option end
+                take 5 == if
+                    0 take!
+                elif take 7 == if
                     mprof-to a ! mprof-ton n !
-                    take 0 !
-                elif take @ 8 == if
+                    0 take!
+                elif take 8 == if
                     ctp-to a !
-                    take 0 !
-                elif take @ 9 == if
+                    0 take!
+                elif take 9 == if
                     cfg-path a !
-                    take 0 !
-                elif take @ 10 == if
-                    tr @ 152 + a !
-                    take 0 !
-                elif take @ 6 == if
+                    0 take!
+                elif take 10 == if
+                    tr @ a TimeState.path!
+                    0 take!
+                elif take 6 == if
                     take-a @ take-n @ a n long-value
-                    take 0 !
-                elif take @ 1 == if
+                    0 take!
+                elif take 1 == if
                     a n add-inc
-                    take 0 !
-                elif take @ 2 == if
+                    0 take!
+                elif take 2 == if
                     a n add-define
-                    take 0 !
-                elif take @ 3 == if
+                    0 take!
+                elif take 3 == if
                     a n set-artifact
-                    take 0 !
-                elif take @ 4 == if
+                    0 take!
+                elif take 4 == if
                     out-path a !
-                    take 0 !
+                    0 take!
                 elif opt '-' == if
                     a n "--artifact" s= if
-                        take 3 !
+                        3 take!
                     elif a n "--include" s= if
-                        take 1 !
-                    else a n "--macro-profile" s= if
-                        mprof-to "stderr" mprof-ton swap ! ! 4 tr-init take 7 !
-                    else a n "--ct-profile" s= if
-                        ctp-on 1 ! 2 tr-init take 8 !
-                    else a n "--time-report" s= if
-                        1 tr-init take 10 !
-                    else a n "--dump-cfg" s= if
-                        opt-cfg 1 ! take 9 !
-                    else a n value-option? if
-                        a n "--verbose" s= i @ verbose-value? not and if
+                        1 take!
+                    elif a n "--macro-profile" s= if
+                        mprof-to "stderr" mprof-ton swap ! ! 4 tr-init 7 take!
+                    elif a n "--ct-profile" s= if
+                        ctp-on 1 ! 2 tr-init 8 take!
+                    elif a n "--time-report" s= if
+                        1 tr-init 10 take!
+                    elif a n "--dump-cfg" s= if
+                        opt-cfg 1 ! 9 take!
+                    elif a n value-option? if
+                        a n "--verbose" s= i verbose-value? not and if
                             opt-verbose 1 !
                         else
-                            take 6 ! take-a a ! take-n n !
+                            6 take! take-a a ! take-n n !
                         end
                     else
                         a n long-option
-                    end end end end end end
+                    end
                 elif opt 'o' == if
-                    n 2 == if take 4 ! else out-path a 2 + ! end
+                    n 2 == if 4 take! else out-path a 2 + ! end
                 elif opt 'I' == if
-                    n 2 == if take 1 ! else a 2 + n 2 - add-inc end
+                    n 2 == if 1 take! else a 2 + n 2 - add-inc end
                 elif opt 'D' == if
-                    n 2 == if take 2 ! else a 2 + n 2 - add-define end
+                    n 2 == if 2 take! else a 2 + n 2 - add-define end
                 elif opt 'l' == opt 'L' == or if
                     # (for the linker: read again when it runs)
-                    n 2 == if take 5 ! end
+                    n 2 == if 5 take! end
                 elif a n "-Wl," starts_with? if
                 elif a n "-h" s= if
                     usage
                 elif a n "-v" s= a n "-W" s= or if
                     # (-v alone: level 1; -v N when N is a number)
-                    a n "-v" s= i @ verbose-value? not and if
+                    a n "-v" s= i verbose-value? not and if
                         opt-verbose 1 !
                     else
-                        take 6 ! take-a a ! take-n n !
+                        6 take! take-a a ! take-n n !
                     end
                 elif opt 'v' == if
                     # (-vN)
@@ -82696,7 +82696,7 @@ word l2s-main
                 elif opt 'W' == if
                     a 2 + n 2 - warn-option
                 elif a n "-p" s= if
-                    take 6 ! take-a a ! take-n n !
+                    6 take! take-a a ! take-n n !
                 elif opt 'p' == if
                     "-p" a 2 + n 2 - long-value
                 elif opt 'O' == n 3 == and a 2 + c@ '0' >= and a 2 + c@ '3' <= and if
@@ -82711,15 +82711,15 @@ word l2s-main
                     end
                 elif a n link-file? if
                     opt-linkf @ 0 == if opt-linkf a ! end
-                elif input @ 0 != if
+                elif input 0 != if
                     "more than one input file" die-opt
                 else
-                    input a !
+                    a input!
                 end
             end
-            i i @ 1 + !
+            i 1 + i!
         end
-        take @ 0 != take @ 7 != and take @ 8 != and take @ 9 != and take @ 10 != and if
+        take 0 != take 7 != and take 8 != and take 9 != and take 10 != and if
             # (the option is the last argument: l2c's report, the Python
             # compiler's)
             argv argc 1 - 8 * + @ dup strlen ct-tb-n @
@@ -82770,9 +82770,9 @@ word l2s-main
         # (-O3 --profile: the code's lines noted for frame-table)
         opt-prof @ opt-lib @ not and if ssa-plain? if opt-annot dup @ 2 bor ! end end
         opt-cov @ opt-annot @ opt-pgo @ or rc-plain? and or opt-ov @ or opt-cfg @ 0 == and if opt-cfg 2 ! end
-        opt-build @ if input input @ build-begin ! end
-        input @ in-path swap !
-        opt-watch @ input @ 0 != and if watch-run end
+        opt-build @ if input build-begin input! end
+        input in-path swap !
+        opt-watch @ input 0 != and if watch-run end
         opt-repl @ if repl-run end
         # (stdout is the assembly's only when -o - asks for it)
         opt-asm @ opt-noart @ not and out-path @ 0 != and if
@@ -82786,8 +82786,8 @@ word l2s-main
         pg-comes 1 !
         plg-list @ lint-want @ or if plg-load end
         live-begin
-        input @ 0 != if
-            input @ dup strlen
+        input 0 != if
+            input dup strlen
             let a n in
                 a n src-open
                 dup 0 < if
@@ -82839,7 +82839,8 @@ word l2s-main
     end
     ct-limits-end
     parse-done 1 !
-    pd-tok ltok @ ! pd-tok 8 + ltok-len @ ! pd-tok 16 + ltok-line @ ! pd-tok 24 + ltok-file @ !
+    pd-tok
+    let t:TokenPlace in ltok @ t.at! ltok-len @ t.len! ltok-line @ t.line! ltok-file @ t.file! end
     ctp-report
     # (stderr held back to the stack checks' end, as l2c's: theirs on
     # stdout first)
@@ -82916,7 +82917,7 @@ word l2s-main
             asm-out @ if 2 else out-fd @ end run-program drop
         end
         opt-prev-asked @ if pv-print end
-        1 ir-text @ ir-text 8 + @ write-all
+        1 ir-text as Text text-of write-all
         0 ret
     end
     program-emitted

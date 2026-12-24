@@ -22,7 +22,7 @@ word start
     dup gen_next 2drop
     gen_free
     helper
-    ct-diagnostic-list list-length int>string "notes: " swap string-append puts
+    ct-diagnostic-list list-length 4 == static-assert
 end
 compile-only
 compile-time start

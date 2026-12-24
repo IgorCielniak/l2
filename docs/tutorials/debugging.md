@@ -875,6 +875,47 @@ word, loops included, and passes arguments in registers between words whose effe
 it knows. Under `--coverage`, `--check-dstack` and `--check-rstack`, `-O3` compiles
 every word as `-O2` does; under `--debug`, every level compiles as `-O0`.
 
+### Pure words
+
+A word marked `pure` reads and writes only its own locals, makes no list and calls
+only pure words (the stdlib's integer, comparison and stack words are). The compiler
+checks that, and from `-O1` on it runs a call whose arguments are integer literals
+while it compiles: the call and its arguments become the results.
+
+```l2
+import stdlib.sl
+
+#fib [* | n] -> [* | f]
+word fib dup 2 < if ret end dup 1 - fib swap 2 - fib + end
+pure
+
+#hyp2 [*, a | b] -> [* | c]
+word hyp2 let a b in a a * b b * + end end
+pure
+
+word main
+    20 fib puti cr      # 6765, computed by the compiler
+    3 4 hyp2 puti cr    # 25
+    0
+end
+```
+
+```output
+6765
+25
+```
+
+`--emit-asm` shows `main` pushing `6765` and `25`. The word needs an effect comment
+(how many literals it takes), and the run must end within a million ops; a call
+past that, or one that divides by zero, is left to the program. A word that is not
+pure is an error at the op that is not, naming it:
+
+```text
+error[definition-pure-error]: 'shout' is pure, but it calls 'puts', which is not pure
+```
+
+An `:asm` word's `pure` is not checked: it is taken as written.
+
 ### What -O3 did with each word
 
 `--ir-report` says, for each word, whether it went through the SSA form, and why

@@ -258,6 +258,14 @@ inline :asm _threads_on? {
 }
 ;
 
+# must-use and pure for a compiler that does not have the modifiers (the
+# seed, until it is made again): nothing.  One that has them never runs
+# these.
+word must-use end
+immediate compile-only
+word pure end
+immediate compile-only
+
 #r@ [*] -> [* | x]  R: [* | x] -> [* | x]
 # A copy of the top of the return stack (a `for` loop's counter, or what >r pushed).
 :asm r@ {
@@ -267,6 +275,7 @@ inline :asm _threads_on? {
     ret
 }
 ;
+pure
 
 #dup [* | x] -> [*, x | x]
 # Copies the top value.
@@ -276,6 +285,7 @@ inline :asm _threads_on? {
     mov [r12], rax         ; duplicate value
 }
 ;
+pure
 
 #drop [* | x] -> [*]
 # Discards the top value.
@@ -283,6 +293,7 @@ inline :asm _threads_on? {
     add r12, 8             ; remove top of stack
 }
 ;
+pure
 
 #ignore [* | x] -> [*]
 # Discards the top value on purpose: the result of a must-use word (its
@@ -291,11 +302,6 @@ inline :asm _threads_on? {
     add r12, 8             ; remove top of stack
 }
 ;
-
-# must-use for a compiler that does not have the modifier (the seed, until
-# it is made again): nothing.  One that has it never runs this.
-word must-use end
-immediate compile-only
 
 #depth [*] -> [* | n]
 # The number of values on the data stack (before this one): the stack the
@@ -335,6 +341,7 @@ immediate compile-only
     mov [r12], rax          ; push copy
 }
 ;
+pure
 
 #swap [*, x1 | x2] -> [*, x2 | x1]
 # Exchanges the top two values.
@@ -345,6 +352,7 @@ immediate compile-only
     mov [r12 + 8], rax
 }
 ;
+pure
 
 #rot [*, x1, x2 | x3] -> [*, x2, x3 | x1]
 # Brings the third value to the top.
@@ -357,6 +365,7 @@ immediate compile-only
     mov [r12 + 16], rbx    ; new 3rd = x2
 }
 ;
+pure
 
 #-rot [*, x1, x2 | x3] -> [*, x3, x1 | x2]
 # Moves the top value under the next two (rot's inverse).
@@ -369,6 +378,7 @@ immediate compile-only
     mov [r12 + 16], rax    ; new 3rd = x3
 }
 ;
+pure
 
 #nip [*, x1 | x2] -> [* | x2]
 # Discards the second value.
@@ -378,6 +388,7 @@ immediate compile-only
     mov [r12], rax         ; keep original top
 }
 ;
+pure
 
 #tuck [*, x1 | x2] -> [*, x2, x1 | x2]
 # Copies the top value under the second.
@@ -390,6 +401,7 @@ immediate compile-only
     mov [r12 + 16], rax    ; x2
 }
 ;
+pure
 
 #2dup [*, x1 | x2] -> [*, x1, x2, x1 | x2]
 # Copies the top two values.
@@ -402,6 +414,7 @@ immediate compile-only
     mov [r12], rax         ; push b
 }
 ;
+pure
 
 #3dup [*, x1, x2 | x3] -> [*, x1, x2, x3, x1, x2 | x3]
 # Copies the top three values.
@@ -417,6 +430,7 @@ immediate compile-only
     mov [r12], rax         ; push c
 }
 ;
+pure
 
 #4dup [*, x1, x2, x3 | x4] -> [*, x1, x2, x3, x4, x1, x2, x3 | x4]
 # Copies the top four values.
@@ -435,6 +449,7 @@ immediate compile-only
     mov [r12], rax         ; push d
 }
 ;
+pure
 
 #2drop [*, x1 | x2] -> [*]
 # Discards the top two values.
@@ -442,6 +457,7 @@ immediate compile-only
     add r12, 16            ; remove two items
 }
 ;
+pure
 
 #2swap [*, x1, x2, x3 | x4] -> [*, x3, x4, x1 | x2]
 # Exchanges the top two pairs.
@@ -456,6 +472,7 @@ immediate compile-only
     mov [r12 + 24], rbx    ; new 4th = c
 }
 ;
+pure
 
 #2over [*, x1, x2, x3 | x4] -> [*, x1, x2, x3, x4, x1 | x2]
 # Copies the second pair to the top.
@@ -468,6 +485,7 @@ immediate compile-only
     mov [r12], rax         ; push b
 }
 ;
+pure
 
 #+ [*, x1 | x2] -> [* | x3]
 # x1 + x2, wrapping at 64 bits.
@@ -477,6 +495,7 @@ immediate compile-only
     add qword [r12], rax   ; add to next
 }
 ;
+pure
 
 #- [*, x1 | x2] -> [* | x3]
 # x1 - x2, wrapping at 64 bits.
@@ -486,6 +505,7 @@ immediate compile-only
     sub qword [r12], rax   ; subtract from next
 }
 ;
+pure
 
 #* [*, x1 | x2] -> [* | x3]
 # x1 * x2, wrapping at 64 bits.
@@ -496,6 +516,7 @@ immediate compile-only
     mov [r12], rax         ; store result
 }
 ;
+pure
 
 #/ [*, x1 | x2] -> [* | x3]
 # x1 / x2 (signed), truncated toward zero; dividing by 0 traps (SIGFPE).
@@ -508,6 +529,7 @@ immediate compile-only
     mov [r12], rax         ; store quotient
 }
 ;
+pure
 
 #% [*, x1 | x2] -> [* | x3]
 # The remainder of x1 / x2 (signed), with x1's sign; by 0 it traps (SIGFPE).
@@ -520,6 +542,7 @@ immediate compile-only
     mov [r12], rdx         ; store remainder
 }
 ;
+pure
 
 #== [*, x1 | x2] -> [* | flag]
 # 1 if x1 equals x2, else 0.
@@ -533,6 +556,7 @@ immediate compile-only
     mov [r12], rbx         ; store flag
 }
 ;
+pure
 
 #!= [*, x1 | x2] -> [* | flag]
 # 1 if x1 differs from x2, else 0.
@@ -546,6 +570,7 @@ immediate compile-only
     mov [r12], rbx         ; store flag
 }
 ;
+pure
 
 #< [*, x1 | x2] -> [* | flag]
 # 1 if x1 < x2 (signed), else 0.
@@ -559,6 +584,7 @@ immediate compile-only
     mov [r12], rbx         ; store flag
 }
 ;
+pure
 
 #> [*, x1 | x2] -> [* | flag]
 # 1 if x1 > x2 (signed), else 0.
@@ -572,6 +598,7 @@ immediate compile-only
     mov [r12], rbx         ; store flag
 }
 ;
+pure
 
 #<= [*, x1 | x2] -> [* | flag]
 # 1 if x1 <= x2 (signed), else 0.
@@ -585,6 +612,7 @@ immediate compile-only
     mov [r12], rbx         ; store flag
 }
 ;
+pure
 
 #>= [*, x1 | x2] -> [* | flag]
 # 1 if x1 >= x2 (signed), else 0.
@@ -598,6 +626,7 @@ immediate compile-only
     mov [r12], rbx         ; store flag
 }
 ;
+pure
 
 #@ [* | addr] -> [* | x]
 # The 64-bit cell at addr.
@@ -719,6 +748,7 @@ noreturn
     mov [r12], rcx         ; store flag
 }
 ;
+pure
 
 #or [*, x1 | x2] -> [* | flag]
 # Logical or: 1 if either is nonzero, else 0.
@@ -736,6 +766,7 @@ noreturn
     mov [r12], rcx         ; store flag
 }
 ;
+pure
 
 #not [* | x] -> [* | flag]
 # Logical not: 1 if x is 0, else 0.
@@ -747,6 +778,7 @@ noreturn
     mov [r12], rax         ; store flag
 }
 ;
+pure
 
 #>r [* | x] -> [*]  R: [*] -> [* | x]
 # Moves the top value to the return stack.
@@ -757,6 +789,7 @@ noreturn
     mov [r13], rax         ; push to return stack
 }
 ;
+pure
 
 #r> [*] -> [* | x]  R: [* | x] -> [*]
 # Moves the top of the return stack to the data stack.
@@ -767,6 +800,7 @@ noreturn
     mov [r12], rax         ; push to data stack
 }
 ;
+pure
 
 #rdrop [*] -> [*]  R: [* | x] -> [*]
 # Discards the top of the return stack.
@@ -774,6 +808,7 @@ noreturn
     add r13, 8             ; pop return stack
 }
 ;
+pure
 
 #rswap [*] -> [*]  R: [*, a | b] -> [*, b | a]
 # Swaps the top two return stack cells.
@@ -817,6 +852,7 @@ noreturn
     mov [r12], rax   ; store result
 }
 ;
+pure
 
 #abs [* | x] -> [* | |x|]
 # |x| (the most negative value stays itself).
@@ -829,6 +865,7 @@ noreturn
     mov [r12], rax   ; store result
 }
 ;
+pure
 
 #bitnot [* | bool] -> [* | bool]
 # Flips a flag: 0 becomes 1, 1 becomes 0 (xor 1).
@@ -838,6 +875,7 @@ noreturn
     mov [r12], rax   ; store result
 }
 ;
+pure
 
 #band [*, x1 | x2] -> [* | x3]
 # Bitwise and.
@@ -847,6 +885,7 @@ noreturn
     and qword [r12], rax   ; bitwise and
 }
 ;
+pure
 
 #bor [*, x1 | x2] -> [* | x3]
 # Bitwise or.
@@ -856,6 +895,7 @@ noreturn
     or qword [r12], rax    ; bitwise or
 }
 ;
+pure
 
 #bxor [*, x1 | x2] -> [* | x3]
 # Bitwise exclusive or.
@@ -865,6 +905,7 @@ noreturn
     xor qword [r12], rax   ; bitwise xor
 }
 ;
+pure
 
 #bnot [* | x] -> [* | x]
 # Bitwise complement.
@@ -872,6 +913,7 @@ noreturn
     not qword [r12]        ; bitwise not
 }
 ;
+pure
 
 #shl [*, x1 | x2] -> [* | x3]
 # x1 shifted left by x2 bits.  Only the count's low 6 bits are used, as by
@@ -882,6 +924,7 @@ noreturn
     shl qword [r12], cl    ; logical left shift
 }
 ;
+pure
 
 #sal [*, x1 | x2] -> [* | x3]
 # The same as shl.
@@ -891,6 +934,7 @@ noreturn
     sal qword [r12], cl    ; arithmetic left shift (same as shl)
 }
 ;
+pure
 
 #shr [*, x1 | x2] -> [* | x3]
 # x1 shifted right by x2 bits, zeros shifted in (x1 as unsigned); the count
@@ -901,6 +945,7 @@ noreturn
     shr qword [r12], cl    ; logical right shift
 }
 ;
+pure
 
 #sar [*, x1 | x2] -> [* | x3]
 # x1 shifted right by x2 bits, copies of the sign bit shifted in; the count
@@ -911,6 +956,7 @@ noreturn
     sar qword [r12], cl    ; arithmetic right shift
 }
 ;
+pure
 
 #rol [*, x1 | x2] -> [* | x3]
 # x1 rotated left by x2 bits (mod 64).
@@ -920,6 +966,7 @@ noreturn
     rol qword [r12], cl    ; rotate left
 }
 ;
+pure
 
 #ror [*, x1 | x2] -> [* | x3]
 # x1 rotated right by x2 bits (mod 64).
@@ -929,6 +976,7 @@ noreturn
     ror qword [r12], cl    ; rotate right
 }
 ;
+pure
 
 #inc [* | x] -> [* | x+1]
 # x + 1.
@@ -936,6 +984,7 @@ noreturn
     inc qword [r12]
 }
 ;
+pure
 
 #dec [* | x] -> [* | x-1]
 # x - 1.
@@ -943,6 +992,7 @@ noreturn
     dec qword [r12]
 }
 ;
+pure
 
 #min [*, x1 | x2] -> [* | x3]
 # The smaller of x1 and x2 (signed).
@@ -955,6 +1005,7 @@ noreturn
     mov [r12], rbx
 }
 ;
+pure
 
 #max [*, x1 | x2] -> [* | x3]
 # The larger of x1 and x2 (signed).
@@ -967,6 +1018,7 @@ noreturn
     mov [r12], rbx
 }
 ;
+pure
 
 # Unsigned arithmetic: the cells read as 0 .. 2^64-1 (-1 is the largest).
 # The compilers fold u< u> u<= u>= u/ u% umin umax on constants.
@@ -983,6 +1035,7 @@ noreturn
     mov [r12], rbx         ; store flag
 }
 ;
+pure
 
 #u> [*, x1 | x2] -> [* | flag]
 # 1 if x1 > x2 as unsigned numbers, else 0.
@@ -996,6 +1049,7 @@ noreturn
     mov [r12], rbx         ; store flag
 }
 ;
+pure
 
 #u<= [*, x1 | x2] -> [* | flag]
 # 1 if x1 <= x2 as unsigned numbers, else 0.
@@ -1009,6 +1063,7 @@ noreturn
     mov [r12], rbx         ; store flag
 }
 ;
+pure
 
 #u>= [*, x1 | x2] -> [* | flag]
 # 1 if x1 >= x2 as unsigned numbers, else 0.
@@ -1022,6 +1077,7 @@ noreturn
     mov [r12], rbx         ; store flag
 }
 ;
+pure
 
 #u/ [*, x1 | x2] -> [* | x3]
 # x1 / x2 as unsigned numbers; dividing by 0 traps (SIGFPE).
@@ -1034,6 +1090,7 @@ noreturn
     mov [r12], rax         ; store quotient
 }
 ;
+pure
 
 #u% [*, x1 | x2] -> [* | x3]
 # The remainder of x1 / x2 as unsigned numbers; by 0 it traps (SIGFPE).
@@ -1046,6 +1103,7 @@ noreturn
     mov [r12], rdx         ; store remainder
 }
 ;
+pure
 
 #u/mod [*, x1 | x2] -> [*, rem | quot]
 # The remainder and the quotient of x1 / x2 as unsigned numbers.
@@ -1058,6 +1116,7 @@ noreturn
     mov [r12], rax         ; quotient
 }
 ;
+pure
 
 #um* [*, x1 | x2] -> [*, lo | hi]
 # The full 128-bit product: the low cell, then the high cell on top.
@@ -1068,6 +1127,7 @@ noreturn
     mov [r12], rdx         ; high
 }
 ;
+pure
 
 #umin [*, x1 | x2] -> [* | x3]
 # The smaller of x1 and x2 as unsigned numbers.
@@ -1080,6 +1140,7 @@ noreturn
     mov [r12], rbx
 }
 ;
+pure
 
 #umax [*, x1 | x2] -> [* | x3]
 # The larger of x1 and x2 as unsigned numbers.
@@ -1092,6 +1153,7 @@ noreturn
     mov [r12], rbx
 }
 ;
+pure
 
 #clamp [*, x, lo | hi] -> [* | y]
 # x limited to lo..hi (lo when x < lo, hi when x > hi; hi wins if lo > hi).
@@ -1107,6 +1169,7 @@ noreturn
     add r12, 16            ; drop lo, hi
 }
 ;
+pure
 
 #time [*] -> [* | t]
 # Seconds since the Unix epoch (the time system call).

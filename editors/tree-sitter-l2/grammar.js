@@ -190,6 +190,7 @@ module.exports = grammar({
       'noinline',
       'noreturn',
       'must-use',
+      'pure',
     ),
 
     // ----------------------------------------------------------------

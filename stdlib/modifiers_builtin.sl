@@ -1,7 +1,7 @@
 # The built-in modifiers written with ct-modifier-define, as control.sl
 # writes if and the loops: inline, preserve, priority, noinline, noreturn,
-# returns-twice, must-use, immediate, compile-only, runtime-only and
-# runtime.  After
+# returns-twice, must-use, pure, immediate, compile-only, runtime-only
+# and runtime.  After
 # an import of it, those names are these modifiers; the code built and the
 # messages are the native ones' (the compiler's own stay the default).
 #
@@ -73,6 +73,7 @@ word _mbi-defs
     "noreturn" "_mbi-flag" "suffix" nil ct-modifier-define
     "returns-twice" "_mbi-flag" "suffix" nil ct-modifier-define
     "must-use" "_mbi-flag" "suffix" nil ct-modifier-define
+    "pure" "_mbi-flag" "suffix" nil ct-modifier-define
     "immediate" "_mbi-flag" "suffix" nil ct-modifier-define
     "compile-only" "_mbi-flag" "suffix" nil ct-modifier-define
     "runtime-only" "_mbi-flag" "suffix" nil ct-modifier-define

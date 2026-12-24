@@ -116,3 +116,43 @@ test "modifiers.sl's checks"
     ":asm a { } ; traced"
     "modifier 'traced' takes words, not the :asm word 'a'" lib-error
 end
+
+#pure-src [*] -> [*, addr | len]
+# A pure fib and a main that calls it with a literal.
+word pure-src
+    "import stdlib.sl
+#fib [* | n] -> [* | f]
+word fib dup 2 < if ret end dup 1 - fib swap 2 - fib + end
+pure
+word main 10 fib puti cr 0 end
+"
+end
+
+test "pure: a call with literal arguments runs at compile time"
+    "fold" pure-src "--emit-asm -o -" build
+    code 0 assert=
+    out "mov qword [r12 - 8], 55\n" assert-contains
+    "fold" pure-src "-O3 --emit-asm -o -" build
+    code 0 assert=
+    out "mov qword [r12 + -8], 55\n" assert-contains
+    "fold" pure-src "-O0 --emit-asm -o -" build
+    code 0 assert=
+    out ", 55\n" assert-not-contains
+    "fold" pure-src "-o fold" build
+    code 0 assert=
+    "fold" exe
+    out "55\n" assert-str=
+end
+
+test "pure: what is not pure"
+    "bad" "import stdlib.sl\nword main 0 end\npure\nword w 1 end\n" "-o bad" build
+    code 0 assert=
+    "bad" "pure\nword main 0 end\n" "-o bad" build
+    code 1 assert=
+    err "error[definition-modifier-invalid]: 'pure' must follow a definition" assert-contains
+    "bad" "import stdlib.sl\n#w [* | a] -> [* | b]\nword w \"x\" puts end\npure\nword main 0 end\n" "-o bad" build
+    code 1 assert=
+    err "error[definition-pure-error]: 'w' is pure, but it calls 'puts', which is not pure" assert-contains
+    "bad" "import stdlib.sl\n:asm a { } ;\npure\n#w [*] -> [*]\nword w a end\npure\nword main w 0 end\n" "-o bad" build
+    code 0 assert=
+end

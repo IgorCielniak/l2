@@ -3,4 +3,5 @@
 # options): ./build.sh [-f] [-j N] [TARGET...], ./build.sh --help.
 cd "$(dirname "$0")" || exit 1
 L2S=selfhost/l2s; [ -x "$L2S" ] || L2S=selfhost/seed/l2s
-exec "$L2S" --build . -- "$@"
+# (the seed may know less of kinds than the stdlib does)
+exec "$L2S" --build . -W no-kinds -- "$@"

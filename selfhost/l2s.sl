@@ -23755,8 +23755,7 @@ word find-import
     # (in source a program.parsed handler added: next to the input)
     file @ dup pg-added if drop input-file end
     dup @ swap dup @ swap 8 + @ dir-length open-at
-    dup 0 >= swap not-self
-    swap over 0 < and
+    dup 0 >= let found in not-self dup 0 < found and end
     let self in
         dup 0 >= if dup shadow-check end
         dup 0 < self not and if

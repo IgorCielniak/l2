@@ -12245,7 +12245,7 @@ word rename-labels-from
                     end
                     c!
                     # (its register entry, wr_NAME: ?r and the letter)
-                    e ad-rec dup if ad-wrat @ else drop -1 end
+                    e ad-rec dup if AsmDecl.wrat@ else drop -1 end
                     dup 0 >= if
                         obuf @ + dup '?' c!
                         2 + k 26 < if k 'a' + else k 'A' + 26 - end c!
@@ -55184,7 +55184,6 @@ inline word ad-out swap AsmDecl.outs.addr swap OperandOut.size * + end
 inline word ad-ssa 1808 + end
 inline word ad-flags 1816 + end
 inline word ad-decl 1824 + end
-inline word ad-wrat 1832 + end
 inline word ad-mid 1840 + end
 inline word ad-wrl 1848 + end
 inline word ad-ra 1856 + end

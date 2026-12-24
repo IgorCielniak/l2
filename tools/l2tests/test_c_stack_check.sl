@@ -267,3 +267,29 @@ test "a word after many ops is checked as the others"
         out+err "warning: stack effect: word 'late' has the comment [2 in] -> [1 out] (net -1) but its net effect is -2" assert-contains
     end
 end
+
+# A match of three guards, guard BAD of them leaving a cell too many.
+word guards-source
+    let bad in
+        256 strbuf_new
+        "import stdlib.sl\n#pick [* | n:int] -> [* | r:int]\nword pick\n    match\n" strbuf_append
+        3 for i in
+            "        [*] when " strbuf_append
+            i bad == if "dup " strbuf_append end
+            i 1 + int>str strbuf_append " == => drop 1\n" strbuf_append
+        end
+        "        [*] => drop 0\n    end\nend\nword main 3 pick puti 0 end\n" strbuf_append
+        dup strbuf_data over strbuf_len str_copy rot strbuf_free
+    end
+end
+
+test-each "each guard of a match is checked" ( 0 ) ( 1 ) ( 2 )
+    let bad in
+        "guards.sl" bad guards-source write-scratch
+        let p pn in
+            l2s p pn cmd_arg "--check --no-cache" args run
+            "has a match guard (line " bad 5 + int>str str_cat ") that changes the stack by +1" str_cat
+            let m mn in out+err m mn assert-contains end
+        end
+    end
+end

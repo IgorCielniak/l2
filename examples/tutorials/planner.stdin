@@ -1,0 +1,7 @@
+# a release
+ship 9 : test docs announce-draft
+test 2 : build build
+docs 4 : design
+build 1 : design
+design 1 :
+announce-draft 5 : design

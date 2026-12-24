@@ -1,0 +1,5 @@
+{
+  "description": "the ledger of docs/tutorials/control_flow.md: if/elif, match on strings, while and for loops, let, defer and ?ret",
+  "run_example": true,
+  "expected_exit": 3
+}

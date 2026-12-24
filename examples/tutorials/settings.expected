@@ -1,0 +1,5 @@
+name=demo
+host=localhost
+port=8080
+colour=green
+name=other

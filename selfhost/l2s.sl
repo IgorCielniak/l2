@@ -1709,10 +1709,10 @@ end
 #lstat-dir? [* | path:ptr] -> [* | flag:flag]
 # A directory (not followed through a link).
 word lstat-dir?
-    144 ct-alloc
-    let p st in
+    Stat.size ct-alloc
+    let p st:Stat in
         p st syscall.newlstat 0 < if 0 ret end
-        st 24 + @ 0xf000 band 0x4000 ==
+        st.mode@ 0xf000 band 0x4000 ==
     end
 end
 
@@ -2074,13 +2074,13 @@ end
 # The snapshot's line of a file: its path and its time (seconds and
 # nanoseconds).
 word ws-file
-    144 ct-alloc
-    let p st in
+    Stat.size ct-alloc
+    let p st:Stat in
         p st syscall.newlstat 0 < if ret end
         ct-tb-n @
         let s in
-            p dup strlen tb-append ' ' tb-byte st 88 + @ tb-dec '.' tb-byte
-            st 96 + @ 100000000
+            p dup strlen tb-append ' ' tb-byte st.mtime@ tb-dec '.' tb-byte
+            st.mtime_ns@ 100000000
             let ns d in
                 9 for
                     ns d / 10 % '0' + tb-byte
@@ -2171,7 +2171,7 @@ word watch-fd
     let fd in
         fd statbuf syscall.fstat 0 < if -1 ret end
         # (a file with no name: the memfd)
-        statbuf 24 + @ 0xf000 band 0x8000 == statbuf 16 + @ 0 == and if fd else -1 end
+        statbuf Stat.mode@ 0xf000 band 0x8000 == statbuf Stat.nlink@ 0 == and if fd else -1 end
     end
 end
 
@@ -2385,7 +2385,7 @@ word file-read
         dup 0 < if drop 0 0 ret end
         bc-on @ if 'f' p bc-note-c end
         dup statbuf syscall.fstat drop
-        statbuf 48 + @ dup 1 + ct-alloc 0
+        statbuf Stat.size@ dup 1 + ct-alloc 0
         with fd size buf got in
             while got @ size @ < do
                 fd @ buf @ got @ + size @ got @ - syscall.read
@@ -2407,10 +2407,10 @@ word sort-strings
                 while i 0 > if
                     l i list-text l i 1 - list-text strcmp 0 <
                 else 0 end do
-                    l 16 + @ i 16 * +
-                    let b in
-                        b 8 + @ b 8 - @
-                        b 8 + swap ! b 8 - swap !
+                    l List.items@ i Value.[]
+                    let b:Value in
+                        b.payload@ b Value.size - Value.payload@
+                        b.payload! b Value.size - swap Value.payload!
                     end
                     i 1 - i!
                 end
@@ -2542,10 +2542,10 @@ end
 #reg-file? [* | path:ptr] -> [* | flag:flag]
 # A regular file (a link followed).
 word reg-file?
-    144 ct-alloc
-    let p st in
+    Stat.size ct-alloc
+    let p st:Stat in
         p st syscall.newstat 0 < if 0 ret end
-        st 24 + @ 0xf000 band 0x8000 ==
+        st.mode@ 0xf000 band 0x8000 ==
     end
 end
 
@@ -3125,7 +3125,7 @@ word lg-guard
             let g:MatchGuard in
                 0 g.next! gs g.ops! lg-n @ g.ops_end!
                 lg-mtn lg-mtn @ 3 + !
-                m.first@ 0 == if g m.first! else g m.last@ MatchGuard.next! end
+                m.first@ 0 == if g m.first! else m.last@ g MatchGuard.next! end
                 g m.last!
             end
             lg-gn lg-n @ !
@@ -8690,6 +8690,13 @@ global esc-tab      # the escapes read: where, the token's text, its length (24 
 global esc-n
 global esc-cap
 
+# A token esc-text read (esc-tab).
+struct EscToken
+    field at ptr            # the escape
+    field text ptr          # and what it holds
+    field len int
+end
+
 #esc-end [* | addr:ptr] -> [* | end:ptr]
 # Past the escape there, 0 when there is none: byte 1, byte 3, the key,
 # byte 3, a token's bytes in hex, byte 2.  To all that reads text a byte at
@@ -8713,9 +8720,9 @@ end
 word ao-note
     o-init
     dup ao-find
-    let m n a o in
+    let m n a o:Origin in
         m
-        o if o 8 + @ 0 == else 0 end if 0 o 16 + @ else 1 a end
+        o if o.kind@ 0 == else 0 end if 0 o.from@ else 1 a end
         n 1 max ao-add
     end
 end
@@ -8734,18 +8741,18 @@ word esc-text
                     m i + swap c!
                 end
                 esc-n @ 64 min for k in
-                    esc-tab @ esc-n @ 1 - k - 24 * +
-                    let t in
-                        t @ a == if t 8 + @ t 16 + @ m n s= else 0 end if
-                            m hfree t 8 + @ t 16 + @ ret
+                    esc-tab @ esc-n @ 1 - k - EscToken.[]
+                    let t:EscToken in
+                        t.at@ a == if t.text@ t.len@ m n s= else 0 end if
+                            m hfree t.text@ t.len@ ret
                         end
                     end
                 end
                 esc-n @ esc-cap @ >= if
                     esc-cap esc-cap @ 2 * 16 max !
-                    esc-tab esc-tab @ if esc-tab @ esc-cap @ 24 * hrealloc else esc-cap @ 24 * halloc end !
+                    esc-tab esc-tab @ if esc-tab @ esc-cap @ EscToken.size * hrealloc else esc-cap @ EscToken.size * halloc end !
                 end
-                esc-tab @ esc-n @ 24 * + dup a ! dup 8 + m ! 16 + n !
+                esc-tab @ esc-n @ EscToken.[] dup a EscToken.at! dup m EscToken.text! n EscToken.len!
                 esc-n esc-n @ 1 + !
                 m n a ao-note
                 m n
@@ -8759,8 +8766,8 @@ end
 word esc-place
     let a in
         esc-n @ for k in
-            esc-tab @ esc-n @ 1 - k - 24 * +
-            let t in a t 8 + @ >= a t 8 + @ t 16 + @ 1 max + < and if t @ ret end end
+            esc-tab @ esc-n @ 1 - k - EscToken.[]
+            let t:EscToken in a t.text@ >= a t.text@ t.len@ 1 max + < and if t.at@ ret end end
         end
         0
     end
@@ -8854,9 +8861,9 @@ end
 # A token read (token-read), its time the lexing of the phase it is read in (not
 # while compile-time code or a macro runs: theirs).
 word tr-token
-    tr @ 40 + @ if token-read ret end
+    tr @ TimeState.busy@ if token-read ret end
     tr-tsc token-read tr-tsc swap -
-    tr @ 16 + @ 56 + dup @ rot + !
+    tr @ TimeState.at@ dup TimeNode.lexing@ rot + TimeNode.lexing!
 end
 
 #bq-tok? [*] -> [* | flag:flag]
@@ -8904,19 +8911,11 @@ end
 # those read is them, as l2c's parser's list of tokens is, the tokens
 # compile-time code emitted among them, and those l2c's reader and parser
 # count that l2s reads otherwise (a quotation's, an :asm body's, a with's
-# cells, a constant's value), an import's not among them.  An entry (48
-# bytes): the token (its text; its length, its line above 32 bits; its
-# file, a lexeme of its own above bit 62, 0 for none, 1 swap, 2 !, 3 a
-# with's cell __wl_0_K, and K from bit 48), then the reader's state at the
-# position, before the token: its cur (0: none the reader can be put in),
-# line (and above its 32 bits the latest state with text injected there,
-# see pl-push) and the rest of it, a record shared by the positions with
-# the same (end, mdepth, mfloor and file: see pl-frame).  By 65536
-# entries, the table of them made as they are needed.
+# cells, a constant's value), an import's not among them.  By 65536
+# entries (ReadToken), the table of them made as they are needed.
 inline :asm tok-log [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1cf0] } ;
 inline :asm pl-off [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1e88] } ;    # the tokens read are no place the reader can be put at
-inline :asm ptop-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1e90] } ;    # the states with text injected (by 4096, 64 bytes each: the
-       # position, the one before it there, the reader's state)
+inline :asm ptop-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1e90] } ;    # the states with text injected (InjectedAt, by 4096)
 inline :asm ptop-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1e98] } ;    # how many (numbered from 1)
 
 inline :asm zp-last [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4ad0] } ;   # zero-pages' last mapping (0: none)
@@ -8926,12 +8925,12 @@ inline :asm zp-last [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4ad0] } 
 # cost nothing until they are used.  Before them the mapping's size and
 # the one made before it, for libl2's contexts (ctxfree).
 word zero-pages
-    16 +
+    Mapping.size +
     let n in
         0 n 3 0x4022 -1 0 syscall.mmap
         dup 0 < if "out of memory" l2s-die end
-        dup n ! dup 8 + zp-last @ ! dup zp-last swap !
-        16 +
+        dup n Mapping.bytes! dup zp-last @ Mapping.prev! dup zp-last swap !
+        Mapping.size +
     end
 end
 
@@ -8961,10 +8960,10 @@ word gt-map-try
         dup size + 4096 - 4096 0 syscall.mprotect drop
         # (left out of a core dump: a crash's dump walks none of it)
         dup size 16 syscall.madvise drop
-        dup size ! dup 8 + zp-last @ ! dup zp-last swap !
-        dup 16 + gt-last @ ! dup gt-last swap !
-        dup 24 + a ! dup 32 + n !
-        48 +
+        dup size Mapping.bytes! dup zp-last @ Mapping.prev! dup zp-last swap !
+        dup gt-last @ TableMapping.prev! dup gt-last swap !
+        dup a TableMapping.name! dup n TableMapping.name_len!
+        TableMapping.size +
     end
 end
 
@@ -8974,14 +8973,14 @@ word gt-guard-name
     let at in
         gt-last @
         while dup 0 != do
-            dup dup @ + 4096 - at swap - 4096 u< if dup 24 + @ swap 32 + @ ret end
-            16 + @
+            dup dup Mapping.bytes@ + 4096 - at swap - 4096 u< if dup TableMapping.name@ swap TableMapping.name_len@ ret end
+            TableMapping.prev@
         end
         0
     end
 end
 
-#log-at [* | pos:int] -> [* | addr:ptr]
+#log-at [* | pos:int] -> [* | e:ReadToken]
 # The entry of the position.
 word log-at
     let q in
@@ -8994,13 +8993,13 @@ word log-at
         tok-log @ q 16 shr 8 * +
         dup @ 0 == if
             # (no state in any yet)
-            65536 48 * zero-pages over swap !
+            65536 ReadToken.size * zero-pages over swap !
         end
-        @ q 65535 band 48 * +
+        @ q 65535 band ReadToken.[]
     end
 end
 
-#ptop-at [* | n:int] -> [* | addr:ptr]
+#ptop-at [* | n:int] -> [* | state:InjectedAt]
 # The n-th state with text injected.
 word ptop-at
     let n in
@@ -9011,8 +9010,8 @@ word ptop-at
             "l2s keeps at most 268435456 injections" l2s-die
         end
         ptop-tab @ n 12 shr 8 * +
-        dup @ 0 == if 4096 64 * zero-pages over swap ! end
-        @ n 4095 band 64 * +
+        dup @ 0 == if 4096 InjectedAt.size * zero-pages over swap ! end
+        @ n 4095 band InjectedAt.[]
     end
 end
 
@@ -9020,29 +9019,29 @@ end
 # The token read, at its position.
 word tok-log-put
     tok-count @ log-at
-    dup tok @ ! dup 8 + tok-len @ tok-line @ 32 shl bor ! 16 + file @ !
+    dup tok @ ReadToken.at! dup tok-len @ tok-line @ 32 shl bor ReadToken.len_line! file @ ReadToken.file!
 end
 
 inline :asm pl-fr [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1f38] } ;       # the record of the reader's state made last (see pl-frame)
 
-#pl-frame? [* | rec] -> [* | flag:flag]
+#pl-frame? [* | rec:ReadState] -> [* | flag:flag]
 # The record is the reader's end, mdepth, mfloor and file.
 word pl-frame?
-    let r in
+    let r:ReadState in
         r 0 == if 0 ret end
-        r @ src-end @ == r 8 + @ mdepth @ == and
-        r 16 + @ mfloor @ == and r 24 + @ file @ == and
+        r.end@ src-end @ == r.depth@ mdepth @ == and
+        r.floor@ mfloor @ == and r.file@ file @ == and
     end
 end
 
-#pl-frame [*] -> [* | rec]
+#pl-frame [*] -> [* | rec:ReadState]
 # A record of the reader's end, mdepth, mfloor and file (the last one
 # made, when they are its).
 word pl-frame
     pl-fr @ pl-frame? if pl-fr @ ret end
-    40 ct-alloc dup 32 + 0 !
-    let r in
-        r src-end @ ! r 8 + mdepth @ ! r 16 + mfloor @ ! r 24 + file @ !
+    ReadState.size ct-alloc dup 0 ReadState.close!
+    let r:ReadState in
+        src-end @ r.end! mdepth @ r.depth! mfloor @ r.floor! file @ r.file!
         pl-fr r !
         r
     end
@@ -9052,20 +9051,20 @@ global pl-top       # the log is of the input up to this position too (compile-t
 global pl-floor     # the states with text injected (ptop-n) of a reading before this one of the text (see hook-call)
 global pl-in        # in a quotation read as a token: its positions' record (0: none)
 
-#pl-quote [* | close] -> [* | rec]
+#pl-quote [* | close:ptr] -> [* | rec:ReadState]
 # The record of the positions in the quotation being read, whose closing
 # backtick is at close: the reader's, and the backtick.
 word pl-quote
-    pl-frame 40 ct-alloc
-    let c from m in from m 32 copy-bytes m 32 + c ! m end
+    pl-frame ReadState.size ct-alloc
+    let c from m:ReadState in from m ReadState.size copy-bytes c m.close! m end
 end
 
 #pl-invalid [*] -> [*]
 # The position is no place the reader can be put at (but one in a
 # quotation, see pl-in).
 word pl-invalid
-    tok-count @ log-at 24 +
-    pl-in @ if dup cur @ ! dup 8 + lineno @ ! 16 + pl-in @ ! else 0 ! end
+    tok-count @ log-at
+    pl-in @ if dup cur @ ReadToken.cur! dup lineno @ ReadToken.line! pl-in @ ReadToken.rest! else 0 ReadToken.cur! end
 end
 
 #pl-here [*] -> [*]
@@ -9077,31 +9076,31 @@ word pl-here pl-off @ if pl-invalid else pl-base end end
 # constant's value, an :asm body's text; a with's cells are too).
 word tok-log-made
     tok-log-put
-    tok-count @ log-at 16 + dup @ 1 48 shl bor !
+    tok-count @ log-at dup ReadToken.file@ 1 48 shl bor ReadToken.file!
     tok-count tok-count @ 1 + !
 end
 
 #pos-made? [* | pos:int] -> [* | flag:flag]
 # The log has such a token at the position.
 word pos-made?
-    dup tok-count @ pl-top @ max < if log-at 16 + @ 48 shr 0 != else drop 0 end
+    dup tok-count @ pl-top @ max < if log-at ReadToken.file@ 48 shr 0 != else drop 0 end
 end
 
 #log-tok [* | pos:int] -> [*]
 # The token of the log at the position, as the reader's last.
 word log-tok
     log-at
-    let e in
-        tok e @ ! tok-len e 8 + @ 0xffffffff band ! tok-line e 8 + @ 32 shr !
-        e 16 + @ 62 shr 0 == if ret end
+    let e:ReadToken in
+        tok e.at@ ! tok-len e.len_line@ 0xffffffff band ! tok-line e.len_line@ 32 shr !
+        e.file@ 62 shr 0 == if ret end
         ct-tb-n @
-        e 16 + @ 62 shr match
+        e.file@ 62 shr match
             [1] => "swap" tb-append
             [2] => "!" tb-append
-            [_] => "__wl_0_" tb-append e 16 + @ 48 shr 0x3fff band tb-dec
+            [_] => "__wl_0_" tb-append e.file@ 48 shr 0x3fff band tb-dec
         end
         tb-take str-text
-        2dup e @ ao-note
+        2dup e.at@ ao-note
         tok-len swap ! tok swap !
     end
 end
@@ -9111,17 +9110,17 @@ end
 # before, with text injected there since: the reader goes on in that text,
 # as l2c's parser reads the tokens injected into its list again.
 word pl-base
-    tok-count @ log-at 24 +
-    let s in
-        s @ cur @ == if s 8 + @ 32 shr pl-floor @ > else 0 end if s 16 + @ pl-frame? else 0 end if
-            s 8 + @ 32 shr ptop-at
-            let t in
-                cur t 16 + @ ! src-end t 24 + @ ! lineno t 32 + @ !
-                mdepth t 40 + @ ! mfloor t 48 + @ ! file t 56 + @ !
+    tok-count @ log-at
+    let s:ReadToken in
+        s.cur@ cur @ == if s.line@ 32 shr pl-floor @ > else 0 end if s.rest@ pl-frame? else 0 end if
+            s.line@ 32 shr ptop-at
+            let t:InjectedAt in
+                cur t.cur@ ! src-end t.end@ ! lineno t.line@ !
+                mdepth t.depth@ ! mfloor t.floor@ ! file t.file@ !
             end
             ret
         end
-        s cur @ ! s 8 + lineno @ ! s 16 + pl-frame !
+        cur @ s.cur! lineno @ s.line! pl-frame s.rest!
     end
 end
 
@@ -9130,18 +9129,18 @@ end
 # back drops it, see ptop-drop).
 word pl-push
     pl-off @ if ret end
-    tok-count @ log-at 24 +
-    let s in
-        s @ 0 == if ret end
+    tok-count @ log-at
+    let s:ReadToken in
+        s.cur@ 0 == if ret end
         tok-count @ pl-top @ < if pl-top 0 ! end
         ptop-n ptop-n @ 1 + !
         ptop-n @ ptop-at
-        let t in
-            t tok-count @ ! t 8 + s 8 + @ 32 shr !
-            t 16 + cur @ ! t 24 + src-end @ ! t 32 + lineno @ !
-            t 40 + mdepth @ ! t 48 + mfloor @ ! t 56 + file @ !
+        let t:InjectedAt in
+            tok-count @ t.pos! s.line@ 32 shr t.before!
+            cur @ t.cur! src-end @ t.end! lineno @ t.line!
+            mdepth @ t.depth! mfloor @ t.floor! file @ t.file!
         end
-        s 8 + dup @ 0xffffffff band ptop-n @ 32 shl bor !
+        s.line@ 0xffffffff band ptop-n @ 32 shl bor s.line!
     end
 end
 
@@ -9151,7 +9150,7 @@ end
 word pl-forget
     let from to in
         while from to <= do
-            from log-at 32 + dup @ 0xffffffff band !
+            from log-at dup ReadToken.line@ 0xffffffff band ReadToken.line!
             from 1 + from!
         end
     end
@@ -9164,10 +9163,10 @@ word ptop-drop
     let n in
         while ptop-n @ n > do
             ptop-n @ ptop-at
-            let t in
-                t @ log-at 32 +
-                dup @ 32 shr ptop-n @ == if
-                    dup @ 0xffffffff band t 8 + @ 32 shl bor !
+            let t:InjectedAt in
+                t.pos@ log-at
+                dup ReadToken.line@ 32 shr ptop-n @ == if
+                    dup ReadToken.line@ 0xffffffff band t.before@ 32 shl bor ReadToken.line!
                 else
                     drop
                 end
@@ -9182,8 +9181,8 @@ end
 # or !), at its first name (the reader's token).
 word tok-log-with
     tok-log-put
-    tok-count @ log-at 16 +
-    let kind k e in e e @ kind 62 shl bor k 48 shl bor ! end
+    tok-count @ log-at
+    let kind k e:ReadToken in e.file@ kind 62 shl bor k 48 shl bor e.file! end
     tok-count tok-count @ 1 + !
     pl-invalid
 end
@@ -9232,27 +9231,27 @@ word tok= tok @ tok-len @ s= end
 # n bytes, zeros.
 word tr-zalloc dup halloc dup rot 0 memset_bytes end
 
-#tr-node [*, parent, addr:ptr | n:int] -> [* | node]
+#tr-node [*, parent:TimeNode, addr:ptr | n:int] -> [* | node:TimeNode]
 # The parent's child of that name, made when it has none (the parent
 # itself once there are 4096 nodes).
 word tr-node
-    let p a n in
-        p 40 + @
-        let c in
+    let p:TimeNode a n in
+        p.child@
+        let c:TimeNode in
             while c do
-                c 8 + @ n == if
-                    c @ a == if c ret end
-                    c @ n a n s= if c ret end
+                c.name_len@ n == if
+                    c.name@ a == if c ret end
+                    c.name@ n a n s= if c ret end
                 end
-                c 48 + @ c!
+                c.next@ c!
             end
         end
-        tr @ @ tr @ 8 + @ 96 * +
-        let nd in
-            tr @ 8 + dup @ 1 + !
-            nd a ! nd 8 + n ! nd 16 + p !
-            p 80 + @ if p 80 + @ 48 + nd ! else p 40 + nd ! end
-            p 80 + nd !
+        tr @ TimeState.nodes@ tr @ TimeState.nnodes@ TimeNode.[]
+        let nd:TimeNode in
+            tr @ TimeState.nnodes.addr dup @ 1 + !
+            a nd.name! n nd.name_len! p nd.parent!
+            p.last@ if p.last@ nd TimeNode.next! else nd p.child! end
+            nd p.last!
             nd
         end
     end
@@ -9262,14 +9261,14 @@ end
 # The phase of that name begun, in the one the compile is in.
 word tr-in
     tr @ dup 0 == if drop 2drop ret end
-    let a n t in
-        t 16 + @ a n tr-node
+    let a n t:TimeState in
+        t.at@ a n tr-node
         let nd in
-            t 24 + @ t 32 + @ 16 * +
-            dup nd ! 8 + tr-tsc !
-            t 16 + nd !
+            t.stack@ t.depth@ PhaseFrame.[]
+            dup nd PhaseFrame.node! tr-tsc PhaseFrame.start!
+            nd t.at!
         end
-        t 32 + dup @ 1 + !
+        t.depth@ 1 + t.depth!
     end
 end
 
@@ -9278,17 +9277,17 @@ end
 word tr-out
     tr @ dup 0 == if drop ret end
     tr-tsc swap
-    let now t in
-        t 32 + @ 0 == if ret end
-        t 32 + dup @ 1 - !
-        t 32 + @ 256 < if
-            t 24 + @ t 32 + @ 16 * +
-            let f in
-                f @
-                let nd in
-                    nd 24 + dup @ now f 8 + @ - + !
-                    nd 32 + dup @ 1 + !
-                    t 16 + nd 16 + @ !
+    let now t:TimeState in
+        t.depth@ 0 == if ret end
+        t.depth@ 1 - t.depth!
+        t.depth@ 256 < if
+            t.stack@ t.depth@ PhaseFrame.[]
+            let f:PhaseFrame in
+                f.node@
+                let nd:TimeNode in
+                    nd.ticks@ now f.start@ - + nd.ticks!
+                    nd.runs@ 1 + nd.runs!
+                    nd.parent@ t.at!
                 end
             end
         end
@@ -9300,8 +9299,8 @@ end
 word tr-took
     tr @ 0 == if drop 2drop ret end
     let a n k in
-        tr @ 16 + @ a n tr-node
-        dup 24 + dup @ k + ! 32 + dup @ 1 + !
+        tr @ TimeState.at@ a n tr-node
+        dup dup TimeNode.ticks@ k + TimeNode.ticks! dup TimeNode.runs@ 1 + TimeNode.runs!
     end
 end
 
@@ -9309,7 +9308,7 @@ end
 # Where the phases and the compile-time calls are (for tr-restore).
 word tr-save
     tr @ dup 0 == if drop 0 0 0 0 ret end
-    let t in t 16 + @ t 32 + @ t 40 + @ t 104 + @ end
+    let t:TimeState in t.at@ t.depth@ t.busy@ t.cdepth@ end
 end
 
 #tr-restore [*, node, depth:int, busy | calls] -> [*]
@@ -9317,106 +9316,107 @@ end
 # phases and calls it left are not counted).
 word tr-restore
     tr @ dup 0 == if drop 2drop 2drop ret end
-    let nd d b c t in
-        t 16 + nd ! t 32 + d ! t 40 + b ! t 104 + c !
+    let nd d b c t:TimeState in
+        nd t.at! d t.depth! b t.busy! c t.cdepth!
     end
 end
 
 # The compile-time calls are a tree (the call tree) of CallNodes, taken
 # from blocks of 4096.
 
-#tr-cct-new [*, parent, entry, file | line:int] -> [* | node]
+#tr-cct-new [*, parent:CallNode, entry, file | line:int] -> [* | node:CallNode]
 # A node of the call tree, the parent's last child (none for the root).
 word tr-cct-new
-    let p e f l in
-        tr @ 72 + @ 0 == tr @ 80 + @ 4096 >= or if
-            tr @ 72 + 4096 96 * tr-zalloc ! tr @ 80 + 0 !
+    tr @
+    let p:CallNode e f l t:TimeState in
+        t.cblock@ 0 == t.cused@ 4096 >= or if
+            4096 CallNode.size * tr-zalloc t.cblock! 0 t.cused!
         end
-        tr @ 72 + @ tr @ 80 + @ 96 * +
-        let nd in
-            tr @ 80 + dup @ 1 + !
-            nd e ! nd 8 + f ! nd 16 + l ! nd 24 + p !
+        t.cblock@ t.cused@ CallNode.[]
+        let nd:CallNode in
+            t.cused@ 1 + t.cused!
+            e nd.entry! f nd.file! l nd.line! p nd.parent!
             p if
-                p 72 + @ if p 72 + @ 40 + nd ! else p 32 + nd ! end
-                p 72 + nd !
+                p.last@ if p.last@ nd CallNode.next! else nd p.child! end
+                nd p.last!
             end
             nd
         end
     end
 end
 
-#tr-cct-child [*, parent | entry] -> [* | node]
+#tr-cct-child [*, parent:CallNode | entry:Entry] -> [* | node:CallNode]
 # The parent's node of the word, made when it has none.
 word tr-cct-child
-    let p e in
-        p 32 + @
-        let c in
+    let p:CallNode e in
+        p.child@
+        let c:CallNode in
             while c do
-                c @ e == if c ret end
-                c 40 + @ c!
+                c.entry@ e == if c ret end
+                c.next@ c!
             end
         end
         p e 0 0 tr-cct-new
     end
 end
 
-#tr-site [*] -> [* | node]
+#tr-site [*] -> [* | node:CallNode]
 # The call tree's node of the line the parser is at (the last one's when
 # it is that line again).
 word tr-site
     tr @
-    let t in
-        t 128 + @
-        dup if dup 8 + @ file @ == over 16 + @ tok-line @ == and if ret end end
+    let t:TimeState in
+        t.last_line@
+        dup if dup CallNode.file@ file @ == over CallNode.line@ tok-line @ == and if ret end end
         drop
-        t 88 + @ 0 file @ tok-line @ tr-cct-new
-        dup t 128 + swap !
+        t.croot@ 0 file @ tok-line @ tr-cct-new
+        dup t.last_line!
     end
 end
 
 #tr-init [* | what] -> [*]
 # The time report's state made (what: tr's 64), or what added to it.
 word tr-init
-    tr @ if tr @ 64 + dup @ rot bor ! ret end
-    256 tr-zalloc
-    let what t in
-        t 64 + what !
-        t "tr-nodes" grow-table !
-        t 8 + 1 !
-        t @ "compile" let nd na nn in nd na ! nd 8 + nn ! end
-        t 16 + t @ !
-        t 24 + "tr-phases" grow-table !
-        t 96 + "tr-calls" grow-table !
-        t 136 + 20 !
+    tr @ if tr @ dup TimeState.on@ rot bor TimeState.on! ret end
+    TimeState.size tr-zalloc
+    let what t:TimeState in
+        what t.on!
+        "tr-nodes" grow-table t.nodes!
+        1 t.nnodes!
+        t.nodes@ "compile" let nd:TimeNode na nn in na nd.name! nn nd.name_len! end
+        t.nodes@ t.at!
+        "tr-phases" grow-table t.stack!
+        "tr-calls" grow-table t.cstack!
+        20 t.shown!
         tr t !
-        t @ "startup" tr-node drop
-        0 0 0 0 tr-cct-new t 88 + swap !
-        t 56 + now-ns !
-        t 48 + tr-tsc !
+        t.nodes@ "startup" tr-node drop
+        0 0 0 0 tr-cct-new t.croot!
+        now-ns t.clock0!
+        tr-tsc t.tsc0!
     end
 end
 
-#tr-def-slot [* | entry] -> [* | addr:ptr]
+#tr-def-slot [* | entry:Entry] -> [* | times:DefTime]
 # The definition's times (parse and emission, ticks) in the report's table.
 word tr-def-slot
-    dict - 128 /
-    let i in
-        tr @ 120 + @ i <= if
+    entry-no tr @
+    let i t:TimeState in
+        t.defs_room@ i <= if
             i 2 * 4096 max
             let c in
-                tr @ 112 + @ dup if c 16 * hrealloc else drop c 16 * halloc end
-                dup tr @ 120 + @ 16 * + c tr @ 120 + @ - 16 * 0 memset_bytes
-                tr @ 112 + swap ! tr @ 120 + c !
+                t.defs@ dup if c DefTime.size * hrealloc else drop c DefTime.size * halloc end
+                dup t.defs_room@ DefTime.[] c t.defs_room@ - DefTime.size * 0 memset_bytes
+                t.defs! c t.defs_room!
             end
         end
-        tr @ 112 + @ i 16 * +
+        t.defs@ i DefTime.[]
     end
 end
 
 #tr-def-parsed [* | start:int] -> [*]
 # The definition just read (last-entry's) took the time since start.
 word tr-def-parsed
-    tr-tsc swap - last-entry @ dup if tr-def-slot dup @ rot + ! else 2drop end
+    tr-tsc swap - last-entry @ dup if tr-def-slot dup DefTime.parse@ rot + DefTime.parse! else 2drop end
 end
 
 #q-open? [*] -> [* | flag:flag]
@@ -9935,7 +9935,7 @@ word find-in
             i 0 < if
                 -1 ret
             end
-            i table entry dup @ swap 8 + @ a n s= if
+            i table entry text-of a n s= if
                 i ret
             end
         again
@@ -9959,22 +9959,22 @@ word ct-main? opt-ctmain @ opt-leak @ or end
 # l2c's).
 word runtime-only-ref
     tok-place nrefs @ refs entry
-    let l c f e in
-        e tok @ !
-        e 8 + tok-len @ !
-        e 16 + f !
-        e 24 + l !
-        e 32 + c 1 + !
-        e 40 + cur-def @ !
-        e 48 + 4 !
+    let l c f e:Ref in
+        tok @ e.name!
+        tok-len @ e.name_len!
+        f e.file!
+        l e.line!
+        c 1 + e.col!
+        cur-def @ e.by!
+        4 e.why!
     end
     nrefs nrefs @ 1 + !
 end
 
-#ref-runtime-only? [* | ref] -> [* | flag:flag]
+#ref-runtime-only? [* | ref:Ref] -> [* | flag:flag]
 # The word the call names (the definition seen at the end) is runtime-only.
 word ref-runtime-only?
-    dup @ swap 8 + @ find-name
+    dup Ref.name@ swap Ref.name_len@ find-name
     dup if Entry.flags@ 2048 band 0 != else drop 0 end
 end
 
@@ -9997,15 +9997,15 @@ word op-unsupported-ref
     end
     >r
     tok-place nrefs @ refs entry
-    r> over 56 + swap !
-    let a n l c f e in
+    r> over swap Ref.data!
+    let a n l c f e:Ref in
         a n ct-str str-text
-        let ta tn in e ta ! e 8 + tn ! end
-        e 16 + f !
-        e 24 + l !
-        e 32 + c 1 + !
-        e 40 + cur-def @ !
-        e 48 + 3 !
+        e.name_len! e.name!
+        f e.file!
+        l e.line!
+        c 1 + e.col!
+        cur-def @ e.by!
+        3 e.why!
     end
     nrefs nrefs @ 1 + !
 end
@@ -10021,14 +10021,14 @@ end
 # (its place where its text came from, as l2c's token keeps its origin)
 word add-ref-plain
     tok-place nrefs @ refs entry
-    let l c f e in
-        e tok @ !
-        e 8 + tok-len @ !
-        e 16 + f !
-        e 24 + l !
-        e 32 + c 1 + !
-        e 40 + cur-def @ !
-        e 48 + 0 ! e 56 + 0 !
+    let l c f e:Ref in
+        tok @ e.name!
+        tok-len @ e.name_len!
+        f e.file!
+        l e.line!
+        c 1 + e.col!
+        cur-def @ e.by!
+        0 e.why! 0 e.data!
     end
     nrefs nrefs @ 1 + !
     tok @ tok-len @ call-add
@@ -10040,7 +10040,7 @@ end
 # may change, for it).
 word op-call-mark
     dup ncalls @ >= rc-mute @ or rc-cur @ cur-def @ != or if drop ret end
-    24 * cl-tab + dup @ 1 bor !
+    cl-tab swap CallSite.[] dup CallSite.by@ 1 bor CallSite.by!
 end
 
 #call-add [*, addr:ptr | n:int] -> [*]
@@ -10054,16 +10054,16 @@ word call-add
     # copied into each other deeply: each copy's calls are its caller's), a
     # table of the heap's, twice as big each time it is full)
     ncalls @ 2097152 >= if ncalls @ dup 1 - band 0 == if
-        ncalls @ 2 * 24 * halloc
-        dup cl-tab ncalls @ 24 * memmove
+        ncalls @ 2 * CallSite.size * halloc
+        dup cl-tab ncalls @ CallSite.size * memmove
         ncalls @ 2097152 > if cl-tab hfree end
         cl-tab!
     end end
-    ncalls @ 24 * cl-tab +
-    let a n c in
-        c cur-def @ !
-        c 8 + a !
-        c 16 + n !
+    cl-tab ncalls @ CallSite.[]
+    let a n c:CallSite in
+        cur-def @ c.by!
+        a c.name!
+        n c.name_len!
     end
     ncalls ncalls @ 1 + !
 end
@@ -10193,34 +10193,34 @@ word irec-add
     cur-def @ 0 == if
         ret
     end
-    cur-def @ dict - 128 / 48 * irecs +
-    let t in
-        t 40 + @ not if
-            t tok @ ! t 8 + tok-len @ ! t 16 + file @ !
-            t 24 + tok-line @ ! t 32 + tok-column ! t 40 + 1 !
+    irecs cur-def @ entry-no SelfCall.[]
+    let t:SelfCall in
+        t.has@ not if
+            tok @ t.name! tok-len @ t.name_len! file @ t.file!
+            tok-line @ t.line! tok-column t.col! 1 t.has!
         end
     end
 end
 
-#emit-owner [* | entry] -> [* | entry]
+#emit-owner [* | entry:Entry] -> [* | entry:Entry]
 # The word emitted with it (an inline word's: a word the
 # program runs that calls it, as l2c emits it there).
 word emit-owner
     64
-    let e k in
-        while e 32 + @ 2 == k 0 > and do
+    let e:Entry k in
+        while e.kind@ 2 == k 0 > and do
             k 1 - k!
             # (a caller not inline first)
             0 0 0
             let j found cand in
                 while j ncalls @ < found not and do
-                    j 24 * cl-tab +
-                    dup 8 + @ over 16 + @ rot @ -2 band
-                    let ca cn c in
-                        ca cn e @ e 8 + @ s=
-                        c dup 0 != if dict - 128 / reached + c@ else drop 0 end and
+                    cl-tab j CallSite.[]
+                    dup CallSite.name@ over CallSite.name_len@ rot CallSite.by@ -2 band as Entry
+                    let ca cn c:Entry in
+                        ca cn e.name@ e.name_len@ s=
+                        c dup 0 != if entry-no reached + c@ else drop 0 end and
                         c e != and if
-                            c 32 + @ 2 != if
+                            c.kind@ 2 != if
                                 c cand! 1 found!
                             else
                                 cand 0 == if c cand! end
@@ -10244,17 +10244,17 @@ word check-irecs
     0
     let i in
         while i nwords @ < do
-            i 48 * irecs +
-            let t in
-                t 40 + @ if reached i + c@ else 0 end if
+            irecs i SelfCall.[]
+            let t:SelfCall in
+                t.has@ if reached i + c@ else 0 end if
                     ct-tb-n @
                     let s in
                         # (while emitting the inline word, as l2c's note)
                         dg-emit dict i Entry.[] !
-                        dg-col t 32 + @ ! dg-len 1 ! dg-line t 24 + @ !
-                        "[emission-inline-invalid] recursive inline word '" tb-append t @ t 8 + @ tb-append
+                        dg-col t.col@ ! dg-len 1 ! dg-line t.line@ !
+                        "[emission-inline-invalid] recursive inline word '" tb-append t.name@ t.name_len@ tb-append
                         "'" tb-append
-                        s tb-take str-text 0 0 t 16 + @ t 24 + @ fail-at
+                        s tb-take str-text 0 0 t.file@ t.line@ fail-at
                     end
                 end
             end
@@ -10267,21 +10267,21 @@ word check-taints
     0
     let i in
         while i nwords @ < do
-            i 56 * taints +
-            let t in
-                t 40 + @ if reached i + c@ else 0 end if
-                    t @ t 8 + @ find-name
+            taints i Taint.[]
+            let t:Taint in
+                t.has@ if reached i + c@ else 0 end if
+                    t.name@ t.name_len@ find-name
                     let c in
-                        c 0 == if 1 else c dict - 128 / 56 * taints + 40 + @ not end if
+                        c 0 == if 1 else taints c entry-no Taint.[] Taint.has@ not end if
                             dict i Entry.[] taint-pre-refs
                             ct-tb-n @
                             let s in
                                 dg-emit dict i Entry.[] !
-                                dg-col t 32 + @ ! dg-len 1 ! dg-line t 24 + @ !
-                                t 48 + @ if dg-len t 48 + @ 32 + @ ! t t 48 + @ via-note end
-                                "[emission-compile-only-word] word '" tb-append t @ t 8 + @ tb-append
+                                dg-col t.col@ ! dg-len 1 ! dg-line t.line@ !
+                                t.via@ if dg-len t.via@ WordRun.len@ ! t t.via@ via-note end
+                                "[emission-compile-only-word] word '" tb-append t.name@ t.name_len@ tb-append
                                 "' is compile-time only and cannot be used at runtime" tb-append
-                                s tb-take str-text 0 0 t 16 + @ t 24 + @ fail-at
+                                s tb-take str-text 0 0 t.file@ t.line@ fail-at
                             end
                         end
                     end
@@ -10292,19 +10292,19 @@ word check-taints
     end
 end
 
-#via-note [*, taint | rec] -> [*]
+#via-note [*, taint:Taint | rec:WordRun] -> [*]
 # The note of a compile-only word's use an immediate word emitted (rec,
 # see emit-rec): the word, and each that emitted the text it ran in.
 word via-note
     ct-tb-n @
-    let t r s in
-        "the call of '" tb-append t @ t 8 + @ tb-append "' is emitted by the immediate word '" tb-append
-        r @ dup @ swap 8 + @ tb-append "'" tb-append
-        r 40 + @
-        let o in
+    let t:Taint r:WordRun s in
+        "the call of '" tb-append t.name@ t.name_len@ tb-append "' is emitted by the immediate word '" tb-append
+        r.entry@ dup Entry.name@ swap Entry.name_len@ tb-append "'" tb-append
+        r.by@
+        let o:WordRun in
             while o do
-                ", which the immediate word '" tb-append o @ dup @ swap 8 + @ tb-append "' emitted" tb-append
-                o 40 + @ o!
+                ", which the immediate word '" tb-append o.entry@ dup Entry.name@ swap Entry.name_len@ tb-append "' emitted" tb-append
+                o.by@ o!
             end
         end
         s tb-take str-text note+
@@ -10323,9 +10323,9 @@ word ico-warnings
     0
     let i in
         while i nwords @ < do
-            dict i Entry.[] i 56 * taints +
-            let e t in
-                t 40 + @ 1 == e Entry.flags@ 0x8000804 band 0x8000004 == and e Entry.seen@ 0 != and
+            dict i Entry.[] taints i Taint.[]
+            let e t:Taint in
+                t.has@ 1 == e Entry.flags@ 0x8000804 band 0x8000004 == and e Entry.seen@ 0 != and
                 reached i + c@ 0 == and if
                     e t ico-warn
                 end
@@ -10335,21 +10335,21 @@ word ico-warnings
     end
 end
 
-#ico-warn [*, entry:Entry | taint] -> [*]
+#ico-warn [*, entry:Entry | taint:Taint] -> [*]
 # The warning of the definition made compile-only by the use the taint
 # record keeps.
 word ico-warn
     ct-tb-n @
-    let e:Entry t s in
-        t 48 + @ if t t 48 + @ via-note end
+    let e:Entry t:Taint s in
+        t.via@ if t t.via@ via-note end
         "mark '" tb-append e.name@ e.name_len@ tb-append "' compile-only, or remove the call" tb-append
         s tb-take str-text help+
         lint-s ct-tb-n @ !
         "word '" tb-append e.name@ e.name_len@ tb-append "' is compile-only only because it calls '" tb-append
-        t @ t 8 + @ tb-append "', which is compile-time only" tb-append
+        t.name@ t.name_len@ tb-append "', which is compile-time only" tb-append
         "implicit-compile-only" lint-s @ tb-take str-text
-        t 16 + @ t 24 + @ t 32 + @
-        t 48 + @ if t 48 + @ 32 + @ else t 8 + @ end
+        t.file@ t.line@ t.col@
+        t.via@ if t.via@ WordRun.len@ else t.name_len@ end
         lint-report
     end
 end
@@ -10364,7 +10364,7 @@ word taint-keep-refs
         last-nrefs @
         let i in
             while i nrefs @ < do
-                i refs entry 48 +
+                i refs entry Ref.why.addr
                 dup @ 0 == i k < and if 5 else 6 end !
                 i 1 + i!
             end
@@ -10372,35 +10372,35 @@ word taint-keep-refs
     end
 end
 
-#ref-ct-only [* | ref] -> [*]
+#ref-ct-only [* | ref:Ref] -> [*]
 # The call (or pointer) names a compile-only word: an error, at it.
 word ref-ct-only
-    let e in
-        dg-emit e 40 + @ !
-        dg-col e 32 + @ ! dg-len 1 ! dg-line e 24 + @ !
+    let e:Ref in
+        dg-emit e.by@ !
+        dg-col e.col@ ! dg-len 1 ! dg-line e.line@ !
         ct-tb-n @
         let s in
-            "[emission-compile-only-word] word '" tb-append e @ e 8 + @ tb-append
+            "[emission-compile-only-word] word '" tb-append e.name@ e.name_len@ tb-append
             "' is compile-time only and cannot be used at runtime" tb-append
-            s tb-take str-text 0 0 e 16 + @ e 24 + @ fail-at
+            s tb-take str-text 0 0 e.file@ e.line@ fail-at
         end
     end
 end
 
-#ref-fails [* | ref] -> [*]
+#ref-fails [* | ref:Ref] -> [*]
 # A name without a definition the program's code uses: a compile-only
 # word's error when it is a compile-time built-in of l2c's (a stack
 # word, without the stdlib), else an unknown word's.
 word ref-fails
-    let e in
-        e @ e 8 + @ find-name 0 == if
-            e @ e 8 + @ ct-only-builtin? if e ref-ct-only ret end
+    let e:Ref in
+        e.name@ e.name_len@ find-name 0 == if
+            e.name@ e.name_len@ ct-only-builtin? if e ref-ct-only ret end
         end
         e ref-unknown
     end
 end
 
-#taint-pre-refs [* | entry] -> [*]
+#taint-pre-refs [* | entry:Entry] -> [*]
 # Before the report of the compile-only word a definition used: the error
 # of a name it used before that word (kept by taint-keep-refs), as l2c's
 # emission of the definition meets it first.
@@ -10410,16 +10410,16 @@ word taint-pre-refs
         let i in
             while i nrefs @ < do
                 i refs entry
-                let e in
-                    e 48 + @ 5 == e 40 + @ d == and if
-                        e @ e 8 + @ find-name
+                let e:Ref in
+                    e.why@ 5 == e.by@ d == and if
+                        e.name@ e.name_len@ find-name
                         dup 0 != if Entry.kind@ dup 1 == swap 5 == or else drop 1 end
                         if
-                            e @ c@ '`' == if
+                            e.name@ c@ '`' == if
                                 dg-emit d !
-                                dg-col e 32 + @ ! dg-len 1 ! dg-line e 24 + @ !
+                                dg-col e.col@ ! dg-len 1 ! dg-line e.line@ !
                                 "[syntax-quotation-runtime] a quotation is a compile-time value and cannot be compiled into runtime code; mark the word compile-only or keep it out of runtime code"
-                                0 0 e 16 + @ e 24 + @ fail-at
+                                0 0 e.file@ e.line@ fail-at
                             end
                             e ref-fails
                         end
@@ -10436,12 +10436,12 @@ end
 word runtime-before?
     let c e a n in
         a n bucket @
-        let p in
+        let p:Entry in
             while p 0 != do
-                p e < p @ p 8 + @ a n s= and if
-                    p 32 + @ dup 6 != swap 5 != and p own-of @ -1 != and if 1 ret end
+                p e < p.name@ p.name_len@ a n s= and if
+                    p.kind@ dup 6 != swap 5 != and p own-of @ -1 != and if 1 ret end
                 end
-                p 64 + @ p!
+                p.next@ p!
             end
             0
         end
@@ -10456,29 +10456,29 @@ word check-late-ct
     0
     let i in
         while i ncalls @ < do
-            i 24 * cl-tab +
-            let q in
-                q @ -2 band
-                let e in
-                    e 32 + @ dup 6 != swap 5 != and e 80 + @ 0 != and
-                    reached e dict - 128 / + c@ 0 != and if
-                        q 8 + @ q 16 + @ find-name
+            cl-tab i CallSite.[]
+            let q:CallSite in
+                q.by@ -2 band as Entry
+                let e:Entry in
+                    e.kind@ dup 6 != swap 5 != and e.seen@ 0 != and
+                    reached e entry-no + c@ 0 != and if
+                        q.name@ q.name_len@ find-name
                         let c in
                             # (the call read before the compile-only one came,
                             # a runtime definition of the name then)
                             c e > if
                                 c Entry.kind@ 6 == c Entry.flags@ 5 band 4 == and
                                 c Entry.flags@ 0x4000000 band 0 == and
-                                c dict - 128 / 56 * taints + 40 + @ 1 != and
-                                c e q 8 + @ q 16 + @ runtime-before? and
+                                taints c entry-no Taint.[] Taint.has@ 1 != and
+                                c e q.name@ q.name_len@ runtime-before? and
                             else 0 end
                             if
                                 dg-emit e !
                                 ct-tb-n @
                                 let s in
-                                    "[emission-compile-only-word] word '" tb-append q 8 + @ q 16 + @ tb-append
+                                    "[emission-compile-only-word] word '" tb-append q.name@ q.name_len@ tb-append
                                     "' is compile-time only and cannot be used at runtime" tb-append
-                                    e 104 + @ dup if dup 24 + @ swap 16 + @ else drop 0 0 end
+                                    e.ct@ dup if dup CtBody.file@ swap CtBody.line@ else drop 0 0 end
                                     let f ln in
                                         s tb-take str-text 0 0 f ln fail-at
                                     end
@@ -10493,30 +10493,30 @@ word check-late-ct
     end
 end
 
-#ref-folded? [* | ref] -> [* | flag:flag]
+#ref-folded? [* | ref:Ref] -> [* | flag:flag]
 # A call of a name no definition gives (an operator, a stack word without
 # the stdlib) that the optimizer took (the folding, the peephole, code
 # after a jump): its definition's ops have it no more (l2c's emission does
 # not meet it).
 word ref-folded?
-    let r in
-        r 48 + @ 0 != if 0 ret end
-        r 40 + @ 0 == if 0 ret end
+    let r:Ref in
+        r.why@ 0 != if 0 ret end
+        r.by@ 0 == if 0 ret end
         # (a pointer: no call)
-        r 56 + @ if 0 ret end
+        r.data@ if 0 ret end
         # (calls written as code, no ops: none folded)
         rc-plain? not if 0 ret end
-        r @ r 8 + @ find-name if 0 ret end
-        r 40 + @ rc-rec dup @ swap 8 + @
+        r.name@ r.name_len@ find-name if 0 ret end
+        r.by@ rc-rec dup CodeOps.at@ swap CodeOps.count@
         let p n in
             n 0 == if 0 ret end
             0
             let i in
                 while i n < do
-                    p i 32 * +
-                    let o in
-                        o @ 7 == if
-                            o 8 + @ o 16 + @ r @ r 8 + @ s= if 0 ret end
+                    p i CodeOp.[]
+                    let o:CodeOp in
+                        o.kind@ 7 == if
+                            o.x@ o.y@ r.name@ r.name_len@ s= if 0 ret end
                         end
                     end
                     i 1 + i!
@@ -10534,59 +10534,59 @@ word check-refs
     let i in
         while i nrefs @ < do
             i refs entry
-            let e in
-                e 40 + @ dup 0 == if drop 1 else dict - 128 / reached + c@ end
+            let e:Ref in
+                e.by@ dup 0 == if drop 1 else entry-no reached + c@ end
                 let rch in
                     # (one of a definition that became compile-only: taint-pre-refs's)
-                    e 48 + @ 5 >= if
+                    e.why@ 5 >= if
                         i 1 + i! continue
                     end
-                    e 48 + @ 3 == if
+                    e.why@ 3 == if
                         rch if
-                            dg-emit e 40 + @ !
-                            dg-col e 32 + @ ! dg-len 1 ! dg-line e 24 + @ !
+                            dg-emit e.by@ !
+                            dg-col e.col@ ! dg-len 1 ! dg-line e.line@ !
                             ct-tb-n @
                             let s in
-                                "[emission-op-unsupported] unsupported operation '" tb-append e @ e 8 + @ tb-append
-                                "' (data " tb-append e 56 + @ dup 8 + swap @ tb-append ")" tb-append
-                                s tb-take str-text 0 0 e 16 + @ e 24 + @ fail-at
+                                "[emission-op-unsupported] unsupported operation '" tb-append e.name@ e.name_len@ tb-append
+                                "' (data " tb-append e.data@ str-text tb-append ")" tb-append
+                                s tb-take str-text 0 0 e.file@ e.line@ fail-at
                             end
                         end
                         i 1 + i! continue
                     end
-                    e 48 + @ 4 == if
+                    e.why@ 4 == if
                         rch if e ref-runtime-only? else 0 end if
-                            dg-emit e 40 + @ !
-                            dg-col e 32 + @ ! dg-len 1 ! dg-line e 24 + @ !
+                            dg-emit e.by@ !
+                            dg-col e.col@ ! dg-len 1 ! dg-line e.line@ !
                             ct-tb-n @
                             let s in
-                                "[ct-runtime-only-target] word '" tb-append e @ e 8 + @ tb-append
+                                "[ct-runtime-only-target] word '" tb-append e.name@ e.name_len@ tb-append
                                 "' is runtime-only and cannot be executed at compile time" tb-append
-                                s tb-take str-text 0 0 e 16 + @ e 24 + @ fail-at
+                                s tb-take str-text 0 0 e.file@ e.line@ fail-at
                             end
                         end
                         i 1 + i! continue
                     end
-                    e 48 + @ 2 == rch and if e ref-ct-only end
+                    e.why@ 2 == rch and if e ref-ct-only end
                     # (a const or macro named before its definition, or by
                     # a pointer: an unknown word, as l2c finds it)
-                    e @ e 8 + @ find-name
+                    e.name@ e.name_len@ find-name
                     dup 0 != if
                         # (l2c's lookup of it registers a const: not a
                         # pointer's, which only looks)
-                        dup Entry.kind@ 1 == rch and e 48 + @ 1 != and if dup const-announce end
-                        Entry.kind@ dup 1 == swap 5 == or e 48 + @ 1 == or
+                        dup Entry.kind@ 1 == rch and e.why@ 1 != and if dup const-announce end
+                        Entry.kind@ dup 1 == swap 5 == or e.why@ 1 == or
                     else
                         drop 1
                     end
                     rch and if
                         # (a quotation in runtime code: l2c's op of it is
                         # an error where it is emitted)
-                        e @ c@ '`' == if
-                            dg-emit e 40 + @ !
-                            dg-col e 32 + @ ! dg-len 1 ! dg-line e 24 + @ !
+                        e.name@ c@ '`' == if
+                            dg-emit e.by@ !
+                            dg-col e.col@ ! dg-len 1 ! dg-line e.line@ !
                             "[syntax-quotation-runtime] a quotation is a compile-time value and cannot be compiled into runtime code; mark the word compile-only or keep it out of runtime code"
-                            0 0 e 16 + @ e 24 + @ fail-at
+                            0 0 e.file@ e.line@ fail-at
                         end
                         e ref-folded? not if e ref-fails end
                     end

@@ -350,6 +350,167 @@ word main te_get puti cr te_get puti cr tv_get2 puti cr 0 end
     end
 end
 
+#rel-width [* | type] -> [* | n]
+# How many bytes a relocation of the type writes (0: none).
+word rel-width
+    dup 0 == over 35 == or if drop 0 ret end
+    dup 1 == over 24 == or over 25 == or over 29 == or over 33 == or
+    over 16 >= rot 18 <= and or if 8 else 4 end
+end
+
+#rela>rel [*, name | name_len] -> [*]
+# The scratch directory's object rewritten with REL relocations, as an
+# assembler that writes them would: each addend in the bytes it
+# relocates, each entry 16 bytes.
+word rela>rel
+    scratch-path
+    let p pn in
+        p pn file_read not if "cannot read the object" fail-test end
+        let a n in
+            a 40 + @ a + a 60 + u16@
+            let sh shn in
+                0
+                with k in
+                    while k @ shn < do
+                        sh k @ 64 * +
+                        with h in
+                            h @ 4 + u32@ 4 == if
+                                a sh h @ 44 + u32@ 64 * + 24 + @ + a h @ 24 + @ + h @ 32 + @ 24 /
+                                with d e cnt in
+                                    0
+                                    with j in
+                                        while j @ cnt @ < do
+                                            e @ j @ 24 * + dup @ over 8 + @ rot 16 + @
+                                            with off info add in
+                                                info @ 0xffffffff band rel-width
+                                                dup 8 == if drop d @ off @ + add @ !
+                                                elif 4 == if d @ off @ + add @ u32! end
+                                                e @ j @ 16 * + dup off @ ! 8 + info @ !
+                                            end
+                                            j j @ 1 + !
+                                        end
+                                    end
+                                    h @ 4 + 9 u32! h @ 32 + cnt @ 16 * ! h @ 56 + 16 !
+                                end
+                            end
+                        end
+                        k k @ 1 + !
+                    end
+                end
+            end
+            p pn a n file_write n != if "cannot write the object" fail-test end
+        end
+    end
+end
+
+# (REL relocations, as the i386's assemblers write them: their addends
+# in the bytes; ld's x86-64 linker reads no addend there, so its link of
+# the RELA object is what the own linker's of the REL one is compared
+# with)
+test-each "REL objects, by the own linker, and the RELA ones by ld" ( "" "" ) ( "" "--pie" ) ( "" "--libc" ) ( "-fPIC" "--artifact shared --c-abi" )
+    need-tools
+    let c cn f fn in
+        "fx.c" c-source write-scratch 2drop
+        "cc -O2 -g " c cn str_cat " -c fx.c -o fx.o && cp fx.o fxr.o" str_cat sh-ok
+        "fxr.o" rela>rel
+        "readelf -SW fxr.o | grep -c ' REL '" sh-ok out "0\n" assert-str!=
+        "rm -f libfx.a libfxr.a && ar rcs libfx.a fx.o && ar rcs libfxr.a fxr.o" sh-ok
+        "p.sl" program write-scratch 2drop
+        "p.sl --no-cache libfxr.a -o p-own --linker own " f fn str_cat build
+        "p.sl --no-cache libfx.a -o p-ld --linker ld " f fn str_cat build
+        cn 0 == if
+            "p-own" exe-out "1\nfx 3\nfx 7\n7\n" assert-contains
+            "p-own" exe-out
+            "p-ld" exe-out assert-str=
+        else
+            # (the library's functions called from C)
+            "d.c" "#include <stdio.h>\n#include <stddef.h>\nlong l2_main(size_t, ...);\nint main(void) { return (int)l2_main(0); }\n" write-scratch 2drop
+            "cc d.c -o d-own ./p-own && cc d.c -o d-ld ./p-ld" sh-ok
+            "d-own" exe-out "1\nfx 3\nfx 7\n7\n" assert-contains
+        end
+        "p-own" view
+        "p-ld" view assert-str=
+    end
+end
+
+#textrel-source [*] -> [*, addr | len]
+# Code whose read-only data holds addresses: of a global symbol (in a
+# shared library, a symbolic relocation) and of a local one (relative).
+word textrel-source
+    ".text
+.globl tx_get
+tx_get:
+    mov tref(%rip), %rax
+    mov (%rax), %rax
+    add tref+8(%rip), %rax
+    ret
+.section .rodata
+.p2align 3
+tref: .quad tv
+    .quad 7
+.data
+.globl tv
+tv: .quad 42
+"
+end
+
+# (ld writes them too, with a warning; -z text makes them an error)
+test "text relocations, by the own linker and by ld"
+    need-tools
+    "tx.s" textrel-source write-scratch 2drop
+    "cc -c tx.s -o tx.o && rm -f libtx.a && ar rcs libtx.a tx.o" sh-ok
+    "lib.sl" "import stdlib.sl\nextern long tx_get()\nword get  # ( -- r)\n    tx_get\nend\n" write-scratch 2drop
+    "d.c" "#include <stdio.h>\n#include <stddef.h>\nlong l2_get(size_t, ...);\nint main(void) { printf(\"%ld\\n\", l2_get(0)); return 0; }\n" write-scratch 2drop
+    "lib.sl --no-cache --artifact shared --c-abi libtx.a -o libt-own.so --linker own" build
+    err "[warn] link: creating DT_TEXTREL in a shared object" assert-contains
+    "lib.sl --no-cache --artifact shared --c-abi libtx.a -o libt-ld.so --linker ld" build
+    "cc d.c -o d-own ./libt-own.so && cc d.c -o d-ld ./libt-ld.so" sh-ok
+    "d-own" exe-out "49\n" assert-str=
+    "d-ld" exe-out "49\n" assert-str=
+    "libt-own.so" view
+    "libt-ld.so" view assert-str=
+    "readelf -dW libt-own.so | awk '/TEXTREL/ {$1 = x; print}'" sh-ok out
+    "readelf -dW libt-ld.so | awk '/TEXTREL/ {$1 = x; print}'" sh-ok out assert-str=
+    # (a PIE's: relative relocations)
+    "p.sl" "import stdlib.sl\nextern long tx_get()\nword main tx_get puti cr 0 end\n" write-scratch 2drop
+    "p.sl --no-cache libtx.a -o p-own --pie --linker own" build
+    "p.sl --no-cache libtx.a -o p-ld --pie --linker ld" build
+    "p-own" exe-out "49\n" assert-str=
+    "p-ld" exe-out "49\n" assert-str=
+    "readelf -dW p-own | grep -c TEXTREL" sh-ok out "2\n" assert-str=
+    "lib.sl --no-cache --force --artifact shared --c-abi libtx.a -o libt-own.so --linker own -Wl,-z,text" comp-cmd no-env run
+    rc 1 assert=
+    err "R_X86_64_64 against `tv' in a read-only section, with -z text" assert-contains
+end
+
+# (libc.so's and libm.so's forms: comments, OUTPUT_FORMAT, GROUP,
+# AS_NEEDED, INPUT; a name the current directory does not have found in
+# the library directories)
+test "linker scripts, by the own linker and by ld"
+    need-tools c-archive
+    "sub" mkdir-scratch 2drop
+    "cc -O2 -c fx.c -o sub/fx2.o && rm -f sub/libfx2.a && ar rcs sub/libfx2.a sub/fx2.o" sh-ok
+    "libsc.so" "/* GNU ld script */\nOUTPUT_FORMAT(elf64-x86-64)\nGROUP ( libfx.a AS_NEEDED ( -lm ) )\nINPUT(-lc)\n" write-scratch 2drop
+    "sub/libsd.so" "OUTPUT_FORMAT(elf64-x86-64, elf64-x86-64, elf64-x86-64)\nOUTPUT_ARCH(i386:x86-64)\nINPUT(libfx2.a)\n" write-scratch 2drop
+    "p.sl" program write-scratch 2drop
+    "p.sl --no-cache -L. -lsc -o p-own --linker own" build
+    "p.sl --no-cache -L. -lsc -o p-ld --linker ld" build
+    "p-own" exe-out
+    "p-ld" exe-out assert-str=
+    "p-own" view
+    "p-ld" view assert-str=
+    "p.sl --no-cache -Lsub -lsd -o q-own --linker own" build
+    "q-own" exe-out "1\nfx 3\nfx 7\n7\n" assert-contains
+    # (any other command: ld's)
+    "libse.so" "ENTRY(_start)\nINPUT(libfx.a)\n" write-scratch 2drop
+    "p.sl --no-cache -L. -lse -o r --linker own" comp-cmd no-env run
+    rc 1 assert=
+    err "[error] linker own: the linker script command ENTRY" assert-contains
+    "p.sl --no-cache -L. -lse -o r -v" build
+    err "linker own: the linker script command ENTRY; using ld" assert-contains
+    "r" exe-out "1\nfx 3\nfx 7\n7\n" assert-contains
+end
+
 # (no tool at all on PATH: l2s assembles and links itself)
 test "no tool on PATH"
     "p.sl" "import stdlib.sl

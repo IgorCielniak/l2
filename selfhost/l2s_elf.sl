@@ -4,9 +4,12 @@
 # PT_DYNAMIC, .dynsym and its hash table, a GOT and a lazy PLT, copy
 # relocations for C data, thread-local storage), and the ar archive of
 # --artifact static.  ld, cc and ar are needed only with --linker ld or
-# cc, and to link what the own linker cannot (REL relocations, linker
+# cc, and to link what the own linker cannot (thin archives, linker
 # scripts beyond lists of inputs, ld options it does not know): then ld
-# or cc links it, unless --linker own was asked for.
+# or cc links it, unless --linker own was asked for.  REL objects are
+# linked as RELA ones (each addend read from the bytes it relocates); a
+# dynamic relocation in a read-only section of a shared library or PIE
+# makes it DT_TEXTREL (-z text: an error).
 #
 # Thread-local storage is laid out as ld lays it out (.tdata, .tbss,
 # PT_TLS, the thread pointer at the segment's end rounded up to its
@@ -574,6 +577,15 @@ word lk-unsupported-n
     lk-msg @ 8 + 0 !
 end
 
+#lk-unsupported-s [*, addr, n, name | name-n] -> [*]
+# lk-unsupported with a name after the text.
+word lk-unsupported-s
+    lk-msg @ 8 + 0 !
+    2swap msg msg
+    lk-msg @ @ lk-msg @ vec-n lk-unsupported
+    lk-msg @ 8 + 0 !
+end
+
 #lk-bad? [*] -> [* | flag]
 # The link has failed or stopped.
 word lk-bad? lk-err @ 0 != lk-unsup @ or end
@@ -931,7 +943,6 @@ word lk-add-obj
                                 o @ 88 + sh @ 44 + u32@ !
                                 o @ 56 + o @ sh @ 40 + u32@ lk-shdr 24 + @ a @ + !
                             end
-                            sh @ 4 + u32@ 9 == if "REL relocations (not RELA)" lk-unsupported end
                         end
                         k k @ 1 + !
                     end
@@ -1191,9 +1202,10 @@ word lk-tok=
 end
 
 #lk-script [*, addr, n, cname | depth] -> [*]
-# A linker script of inputs (GROUP, INPUT, AS_NEEDED; OUTPUT_FORMAT and
-# the like read past): its files linked; anything else is beyond the own
-# linker.
+# A linker script of inputs, as the C library's libc.so and libm.so are
+# (GROUP, INPUT, AS_NEEDED; SEARCH_DIR's directories added; OUTPUT_FORMAT
+# and OUTPUT_ARCH read past): its files linked; any other command is
+# beyond the own linker.
 word lk-script
     with a n nm depth in
         a @ n @ lk-script-tokens 64 lk-z 0 0
@@ -1205,7 +1217,7 @@ word lk-script
                         sp @ 0 > if sp sp @ 1 - ! end
                         i i @ 1 + !
                     elif tn @ 1 == ta @ c@ lk-word-char? not and if
-                        "a linker script beyond GROUP, INPUT and AS_NEEDED" lk-unsupported
+                        "a linker script beyond GROUP, INPUT, AS_NEEDED and OUTPUT_FORMAT" lk-unsupported
                     elif v @ i @ 1 + "(" lk-tok= if
                         sp @ 7 >= if
                             "a linker script nested too deep" lk-unsupported
@@ -1213,19 +1225,22 @@ word lk-script
                             st @ sp @ 8 * +
                             ta @ tn @ "GROUP" streq ta @ tn @ "INPUT" streq or if 1
                             elif ta @ tn @ "AS_NEEDED" streq if 2
-                            else 3 end
+                            elif ta @ tn @ "OUTPUT_FORMAT" streq ta @ tn @ "OUTPUT_ARCH" streq or if 3
+                            elif ta @ tn @ "SEARCH_DIR" streq if 4
+                            else "the linker script command " ta @ tn @ lk-unsupported-s 3 end
                             !
                             sp sp @ 1 + !
                         end
                         i i @ 2 + !
                     elif sp @ 0 == if
-                        "a linker script beyond GROUP, INPUT and AS_NEEDED" lk-unsupported
+                        "a linker script beyond GROUP, INPUT, AS_NEEDED and OUTPUT_FORMAT" lk-unsupported
                     else
                         st @ sp @ 1 - 8 * + @ lk-asneeded @
                         with mode was in
-                            mode @ 3 != if
+                            mode @ 4 == if ta @ tn @ lk-add-dirs
+                            elif mode @ 3 != if
                                 mode @ 2 == if lk-asneeded 1 ! end
-                                ta @ tn @ depth @ 1 + lk-arg-input
+                                ta @ tn @ depth @ 1 + lk-script-input
                                 lk-asneeded was @ !
                             end
                         end
@@ -1235,6 +1250,19 @@ word lk-script
             end
             st @ hfree v @ vec-drop
         end
+    end
+end
+
+#lk-script-input [*, addr, n | depth] -> [*]
+# A file a linker script names: -lNAME, a path, or a name in the current
+# directory, else in the library directories (as ld looks for it).
+word lk-script-input
+    with a n depth in
+        a @ c@ '/' == a @ n @ "-l" lk-starts? or if a @ n @ depth @ lk-arg-input ret end
+        a @ n @ lk-cstring lk-there? if a @ n @ depth @ lk-arg-input ret end
+        a @ n @ lk-find
+        dup 0 == if drop a @ n @ depth @ lk-arg-input ret end
+        a @ n @ depth @ lk-input
     end
 end
 
@@ -1689,6 +1717,14 @@ word lk-gvalue
     lk-g dup 80 + @ swap 48 + @ 15 band 6 == if lk-dtpoff end
 end
 
+#lk-text-rel [*] -> [*]
+# The current relocation needs a dynamic relocation in a read-only
+# section: the output has DT_TEXTREL (an error with -z text).
+word lk-text-rel
+    lk-ztext @ 1 == if "in a read-only section, with -z text" lk-rc-error ret end
+    lk-textrel 1 !
+end
+
 #lk-rel-scan [*] -> [*]
 # What the current relocation needs: a GOT entry, a PLT entry, a copy
 # relocation, the PLT entry as the function's address, the symbol in
@@ -1703,11 +1739,11 @@ word lk-rel-scan
             ty @ 1 == if
                 dyn @ if
                     rc.wr @ if g @ 16 lk-gflag ret end
-                    lk-kind @ 1 == if "in a read-only section (a text relocation)" lk-rc-error ret end
+                    lk-kind @ 1 == if g @ 16 lk-gflag lk-text-rel ret end
                     g @ lk-gfun? if g @ 25 lk-gflag else g @ 20 lk-gflag end
                     ret
                 end
-                lk-pic? rc.wr @ not and rc.abs @ not and if "a text relocation (R_X86_64_64 in a read-only section)" lk-unsupported end
+                lk-pic? rc.wr @ not and rc.abs @ not and if lk-text-rel end
                 ret
             end
             ty @ 2 == ty @ 10 == or ty @ 11 == or ty @ 24 == or if
@@ -1867,6 +1903,20 @@ word lk-rel-noalloc
     end
 end
 
+#lk-rel-addend [*] -> [* | addend]
+# The current REL relocation's addend: the bytes it relocates, as many
+# as its type writes (sign-extended but R_X86_64_32's).
+word lk-rel-addend
+    rc.data @ rc.off @ + rc.ty @
+    with p ty in
+        ty @ 0 == ty @ 35 == or if 0 ret end
+        ty @ 1 == ty @ 24 == or ty @ 25 == or ty @ 29 == or ty @ 33 == or
+        ty @ 16 >= ty @ 18 <= and or if p @ @ ret end
+        ty @ 10 == if p @ u32@ ret end
+        p @ u32@ dup 0x80000000 band if 0x100000000 - end
+    end
+end
+
 #lk-relocs [* | mode] -> [*]
 # Each relocation of the objects' sections that are linked: scanned for
 # what it needs (mode 0), counted (1) or applied (2).
@@ -1880,7 +1930,7 @@ word lk-relocs
                 while k @ oi @ lk-obj 32 + @ < do
                     oi @ lk-obj k @ lk-shdr
                     with rh in
-                        rh @ 4 + u32@ 4 == if
+                        rh @ 4 + u32@ dup 4 == swap 9 == or if
                             rh @ 44 + u32@ oi @ lk-obj
                             with t o in
                                 o @ 72 + @ t @ 16 * + @ 0 > if
@@ -1897,18 +1947,19 @@ word lk-relocs
                                                 lk-skip -1 !
                                                 rc.data o @ @ th @ 24 + @ + !
                                                 o @ @ rh @ 24 + @ +
-                                                rh @ 32 + @ 24 /
+                                                rh @ 4 + u32@ 9 == if 16 else 24 end
+                                                dup rh @ 32 + @ swap /
                                                 th @ 8 + @ 2 band 0 !=
-                                                with rb nr alloc in
+                                                with rb es nr alloc in
                                                     0
                                                     with j in
                                                         while j @ nr @ < do
-                                                            rb @ j @ 24 * +
+                                                            rb @ j @ es @ * +
                                                             with r in
                                                                 rc.ty r @ 8 + @ 0xffffffff band !
                                                                 rc.si r @ 8 + @ 32 shr !
                                                                 rc.off r @ @ !
-                                                                rc.add r @ 16 + @ !
+                                                                rc.add es @ 24 == if r @ 16 + @ else lk-rel-addend end !
                                                                 rc.g o @ 80 + @ rc.si @ 8 * + @ !
                                                                 rc.P os @ 48 + @ so @ 8 + @ + rc.off @ + !
                                                                 rc.ptr os @ 64 + @ so @ 8 + @ + rc.off @ + !
@@ -2127,6 +2178,43 @@ word lk-copy-aliases
     end
 end
 
+#lk-weak-alias [* | g] -> [*]
+# A shared library's weak object the output refers to through .dynsym
+# (not copied): its global name at its address in .dynsym too, undefined,
+# as ld adds it.
+word lk-weak-alias
+    with g in
+        g @ lk-g dup 16 + @ 2 != swap 48 + @ dup 4 shr 2 != swap 15 band 1 != or or if ret end
+        g @ lk-g dup 24 + @ swap dup 112 + @ swap 40 + @
+        with si k v in
+            1
+            with j in
+                while j @ si @ lk-so 40 + @ < do
+                    si @ lk-so 32 + @ j @ 24 * +
+                    with y in
+                        j @ k @ != y @ 6 + u16@ 0 != and y @ 4 + c@ 15 band 1 == and
+                        y @ 8 + @ v @ == and y @ 4 + c@ 4 shr 1 == and if
+                            si @ lk-so 48 + @ y @ u32@ + dup strlen lk-gsym
+                            with a in
+                                a @ lk-g
+                                with as in
+                                    as @ 16 + @ 0 == a @ 32 lk-g? not and if
+                                        as @ 16 + 2 ! as @ 24 + si @ ! as @ 112 + j @ !
+                                        as @ 48 + y @ 4 + c@ ! as @ 64 + y @ 16 + @ ! as @ 40 + v @ !
+                                        a @ 80 lk-gflag
+                                    end
+                                    ret
+                                end
+                            end
+                        end
+                    end
+                    j j @ 1 + !
+                end
+            end
+        end
+    end
+end
+
 #lk-strtab-add [*, v, addr | n] -> [* | off]
 # A name added to a string table (one already there at its end shared).
 word lk-strtab-add buf-str end
@@ -2156,11 +2244,13 @@ word lk-prepare
             g g @ 1 + !
         end
     end
-    # (the copies' other names; those copied twice made one)
+    # (the copies' other names; those copied twice made one; a weak
+    # object's global name in .dynsym too, as ld's)
     0
     with g in
         while g @ lk-syms @ vec-n < do
-            g @ 4 lk-g? g @ 128 lk-g? not and if g @ lk-copy-aliases end
+            g @ 4 lk-g? g @ 128 lk-g? not and if g @ lk-copy-aliases
+            elif g @ 16 lk-g? g @ 4 lk-g? not and if g @ lk-weak-alias end
             g g @ 1 + !
         end
     end
@@ -2388,7 +2478,8 @@ word lk-dynamic
         26 LK_FINI lk-os 48 + @ lk-dtag
         28 LK_FINI lk-os 40 + @ lk-dtag
     end
-    lk-bindnow @ if 8 else 0 end lk-stls @ if 0x10 bor end
+    lk-textrel @ if 22 0 lk-dtag end
+    lk-bindnow @ if 8 else 0 end lk-stls @ if 0x10 bor end lk-textrel @ if 4 bor end
     dup if 30 swap lk-dtag else drop end
     lk-bindnow @ lk-pie @ or if
         0x6ffffffb lk-bindnow @ if 1 else 0 end lk-pie @ if 0x08000000 bor end lk-dtag
@@ -3698,6 +3789,8 @@ word lk-zopt
         a @ n @ "now" streq if lk-bindnow 1 ! ret end
         a @ n @ "lazy" streq if lk-bindnow 0 ! ret end
         a @ n @ "relro" streq if lk-relro 1 ! ret end
+        a @ n @ "text" streq if lk-ztext 1 ! ret end
+        a @ n @ "notext" streq if lk-ztext -1 ! ret end
         a @ n @ "norelro" streq if lk-relro 0 ! ret end
         a @ n @ "noexecstack" streq
         a @ n @ "separate-code" streq or a @ n @ "noseparate-code" streq or a @ n @ "defs" streq or
@@ -3838,6 +3931,10 @@ word elf-link
         lk-bad? not if lk-bind-syms end
         lk-bad? not if lk-map-secs end
         lk-bad? not if 0 lk-relocs end
+        lk-bad? not lk-textrel @ and lk-ztext @ 0 >= and if
+            lk-msg @ 8 + 0 ! "[warn] link: creating DT_TEXTREL in a " msg
+            lk-kind @ 1 == if "shared object" else "PIE" end msg msg-out
+        end
         lk-bad? not if lk-prepare end
         lk-bad? not if lk-layout lk-emit end
         lk-unsup @ if 2 elif lk-err @ if 1 else 0 end
@@ -4144,7 +4241,7 @@ end
 #lk-oh-text [*] -> [*, addr | n]
 # --help --linker's text (oh-texts' form).
 word lk-oh-text
-    "~~~ --linker\n--linker {own,ld,cc}\nWhat links the program or the library: own, the compiler's own linker (the\ndefault), which writes executables, PIEs, shared libraries and the archives\nof --artifact static itself, dynamically linked to the shared libraries\ngiven (-l, files, libc for C functions); ld, ld (cc with --libc, ar for an\narchive); cc, the C compiler (ar for an archive).  What the own linker\ncannot link (an ld option it does not know, a thin archive) goes to ld or\ncc, unless own was asked for.  L2_LINKER sets the default.\nexamples:\n  %c app.sl --linker ld\n  L2_LINKER=own %c lib.sl --artifact shared\n"
+    "~~~ --linker\n--linker {own,ld,cc}\nWhat links the program or the library: own, the compiler's own linker (the\ndefault), which writes executables, PIEs, shared libraries and the archives\nof --artifact static itself, dynamically linked to the shared libraries\ngiven (-l, files, libc for C functions); ld, ld (cc with --libc, ar for an\narchive); cc, the C compiler (ar for an archive).  What the own linker\ncannot link (an ld option it does not know, a thin archive, a linker\nscript command beyond libc.so's) goes to ld or cc, unless own was asked\nfor.  L2_LINKER sets the default.\nexamples:\n  %c app.sl --linker ld\n  L2_LINKER=own %c lib.sl --artifact shared\n"
 end
 
 #oh-texts-all [*] -> [*, addr | n]

@@ -1260,9 +1260,12 @@ archive with its symbol index itself. With `--libc` it adds the C library's star
 records the versions of the symbols it binds to versioned libraries such as libc
 (as ld's output does), and its GOT is read-only once it is relocated
 (`PT_GNU_RELRO`; `-Wl,-z,now` binds every function at start and makes `.got.plt`
-read-only too, `-Wl,-z,norelro` leaves it writable). What it cannot link (text relocations of a shared library, an `-Wl` option
-it does not know) goes to `ld` (`cc` with `--libc`), said
-with `-v`, or is an error with `--linker own`. `--linker ld` links with ld (cc with
+read-only too, `-Wl,-z,norelro` leaves it writable). It links REL objects too, and
+read-only data with addresses in a shared library or PIE (`DT_TEXTREL`, with ld's
+warning; an error with `-Wl,-z,text`). What it cannot link (an `-Wl` option it does
+not know, a thin archive, a linker script command other than `GROUP`, `INPUT`,
+`AS_NEEDED`, `SEARCH_DIR`, `OUTPUT_FORMAT` and `OUTPUT_ARCH`) goes to `ld` (`cc` with
+`--libc`), said with `-v`, or is an error with `--linker own`. `--linker ld` links with ld (cc with
 `--libc`, ar for an archive) as before, `--linker cc` with cc.
 `tools/l2tests/test_own_linker.sl` builds programs and libraries with both and
 compares them.

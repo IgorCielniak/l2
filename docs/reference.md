@@ -2690,7 +2690,9 @@ its results there. Between words:
 At `-O3` a word whose effect is known (its effect comment, or the one shape its code
 bears out) and that keeps to its own cells also gets a register body: other `-O3`
 code calls it with the arguments in `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9` and the
-results in `rax`, `rdx`, `rcx`, `rsi`, and it keeps `rbx` and `r14`. Its usual
+results in `rax`, `rdx`, `rcx`, `rsi`, and it keeps `rbx` and `r14`; an argument or a
+result the body works on as a double is in `xmm0` to `xmm5` instead (argument n in
+xmm n, result n in xmm n). Its usual
 entry, which everything else calls, follows the rules above and moves the cells in
 and out. `--ir-report` says which words have one.
 

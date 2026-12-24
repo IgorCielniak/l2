@@ -230,7 +230,7 @@ word ir_fp_use
                 k @ 34 == if
                     val @ 104 + @ dup if 28 + s @ 3 - 4 * + ci32@ 10 >= if 4 else 3 end else drop 3 end ret
                 end
-                k @ 36 == if 3 else 0 end ret
+                k @ 36 == if val @ ir_xmm_mask s @ 3 - shr 1 band if 4 else 3 end else 0 end ret
             end
             k @ 19 == if s @ 1 == if 2 else 0 end ret end
             k @ 28 == k @ 29 == or if 2 else 0 end
@@ -379,7 +379,7 @@ word ir_fp_score
                     with v in
                         b @ 8 + @ v @ 120 * +
                         with val in
-                            val @ ci32@ 37 == if b @ up @ score @ v @ 0 w @ - ir_fp_vote end
+                            val @ ci32@ 37 == if b @ up @ score @ v @ w @ val @ ir_xmm_mask not if neg end ir_fp_vote end
                             s 0 !
                             while s @ val @ 80 + ci32@ 3 + < do
                                 val @ s @ ir_fp_use
@@ -400,7 +400,7 @@ word ir_fp_score
                     t @ 56 + ci32@ 3 == if
                         i 0 !
                         while i @ t @ 144 + @ < do
-                            b @ up @ score @ t @ 136 + @ i @ 8 * + @ 0 w @ - ir_fp_vote
+                            b @ up @ score @ t @ 136 + @ i @ 8 * + @ w @ g_ir_reg_xmm @ i @ 8 + shr 1 band not if neg end ir_fp_vote
                             i i @ 1 + !
                         end
                     end
@@ -429,7 +429,7 @@ word ir_fp_score
         regmode @ if
             i 0 !
             while i @ b @ 408 + @ < do
-                b @ up @ score @ b @ 400 + @ i @ 8 * + @ -1 ir_fp_vote
+                b @ up @ score @ b @ 400 + @ i @ 8 * + @ g_ir_reg_xmm @ i @ shr 1 band if 1 else -1 end ir_fp_vote
                 i i @ 1 + !
             end
         end
@@ -638,7 +638,7 @@ end
 # moves between the registers of the two.
 word ir_fp_classes
     g_ir_fcls 0 !
-    over ir_has_fp? not if 2drop ret end
+    over ir_xmm_calls 2 pick ir_has_fp? or not if 2drop ret end
     0 0 0 0 0 0
     with b regmode n up score ws conv i in
         n b @ 16 + @ !
@@ -676,6 +676,145 @@ word ir_fp_classes
     end
 end
 
+# ---- Calls with doubles in xmm registers ----------------------------------
+#
+# A register body (wr_NAME) takes its input k in xmm k, not in a general
+# register, where what it does with it speaks for a double, and gives its
+# result k so (IrRegWord.xmm: bit k, bit 8 + k).  Decided for every word
+# before the first one is written, from its body as it is then.
+
+#ir_xmm_mask [* | val] -> [* | mask]
+# A call's (kind 36) IrRegWord.xmm; a call's result (37): 1 in xmm.
+word ir_xmm_mask 36 + ci32@ 1 sar end
+
+#ir_arg_place [*, mask | k] -> [* | place]
+word ir_arg_place 2dup shr 1 band if nip 10 + else nip 8 * ir_arg_regs + @ end end
+
+#ir_res_place [*, mask | k] -> [* | place]
+word ir_res_place 2dup 8 + shr 1 band if nip 10 + else nip 8 * ir_res_regs + @ end end
+
+#ir_xmm_calls [* | b] -> [* | flag]
+# Notes on the word's calls what they take and give in xmm registers (1:
+# one does).
+word ir_xmm_calls
+    g_ir_xcalls 16 + @ 0 == if drop 0 ret end
+    0 0
+    with b i any in
+        while i @ b @ 16 + @ < do
+            b @ 8 + @ i @ 120 * +
+            with val in
+                val @ ci32@ 36 == if
+                    g_ir_xcalls val @ 24 + @ strmap_get
+                    dup if any 1 ! end
+                    2 * 1 + val @ 36 + swap ci32!
+                elif val @ ci32@ 37 == if
+                    b @ 8 + @ val @ 40 + @ 120 * + ir_xmm_mask val @ 16 + @ 8 + shr 1 band
+                    2 * 1 + val @ 36 + swap ci32!
+                end
+            end
+            i i @ 1 + !
+        end
+        any @
+    end
+end
+
+#ir_fp_body_mask [* | b] -> [* | mask]
+# What a register body would best take and give in xmm registers.
+word ir_fp_body_mask
+    dup ir_xmm_calls over ir_has_fp? or not if drop 0 ret end
+    0 0 0 0 0 0
+    with b n up score ws i mask in
+        n b @ 16 + @ !
+        up n @ 1 + 8 ir_calloc !
+        score n @ 1 + 8 ir_calloc !
+        ws b @ ir_fp_weights !
+        while i @ n @ < do up @ i @ 8 * + i @ ! i i @ 1 + ! end
+        b @ up @ ir_fp_join
+        b @ up @ score @ ws @ 0 ir_fp_score
+        i 0 !
+        while i @ b @ 408 + @ < if i @ 6 < else 0 end do
+            b @ 400 + @ i @ 8 * + @
+            with v in
+                v @ 0 >= if
+                    score @ up @ v @ ir_fp_root 8 * + @ 0 > if mask mask @ 1 i @ shl bor ! end
+                end
+            end
+            i i @ 1 + !
+        end
+        i 0 !
+        while i @ 4 < do
+            b @ up @ score @ ws @ i @ ir_fp_ret_vote 0 > if mask mask @ 256 i @ shl bor ! end
+            i i @ 1 + !
+        end
+        up @ c-free score @ c-free ws @ c-free
+        mask @
+    end
+end
+
+#ir_fp_ret_vote [*, b, up, score, ws | k] -> [* | sum]
+# Whether the returns' values k are doubles: by how often each runs.
+word ir_fp_ret_vote
+    0 0
+    with b up score ws k oi sum in
+        while oi @ b @ 64 + @ < do
+            b @ 32 + @ b @ 56 + @ oi @ 8 * + @ 352 * +
+            with t in
+                t @ 56 + ci32@ 3 == if k @ t @ 144 + @ < else 0 end if
+                    t @ 136 + @ k @ 8 * + @
+                    with v in
+                        v @ 0 >= if
+                            b @ 8 + @ v @ 120 * + ir_fp_def
+                            dup 2 == if drop score @ up @ v @ ir_fp_root 8 * + @ 0 > end
+                            with d in
+                                d @ 3 != if
+                                    sum sum @ ws @ b @ 56 + @ oi @ 8 * + @ 8 * + @ d @ not if neg end + !
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            oi oi @ 1 + !
+        end
+        sum @
+    end
+end
+
+#ir_plan_xmm_calls [*, ctx | defs] -> [*]
+# IrRegWord.xmm of each word of the vector with a register body, until no
+# call's changes one more (8 times at most: any choice is right).
+word ir_plan_xmm_calls
+    g_ir_xcalls strmap_free g_ir_xcalls strmap_init
+    g_ir_fp_seen @ 0 == if 2drop ret end
+    "ir_float_calls" drop ir_pass_off if 2drop ret end
+    0 0 1
+    with ctx defs i round changed in
+        while changed @ if round @ 8 < else 0 end do
+            changed 0 ! i 0 !
+            while i @ defs @ 8 + @ < do
+                defs @ @ i @ 8 * + @
+                with d in
+                    g_ir_reg d @ @ strmap_get g_ir_built d @ @ strmap_get
+                    with rw b in
+                        rw @ b @ 0 != and if
+                            b @ ir_fp_body_mask
+                            dup rw @ IrRegWord.xmm + @ != if
+                                changed 1 !
+                                rw @ IrRegWord.xmm + over !
+                                g_ir_xcalls tx-begin "wr_" tx-append ctx @ d @ @ c-emit_word_label 2 + tx-cstr tx-string
+                                2 pick strmap_set
+                            end
+                            drop
+                        end
+                    end
+                end
+                i i @ 1 + !
+            end
+            round round @ 1 + !
+        end
+    end
+end
+
 # ---- The registers --------------------------------------------------------
 
 #ir_fp_place [*, L | v] -> [* | place]
@@ -695,8 +834,16 @@ word ir_fp_hint
         L @ @ 8 + @ v @ 120 * +
         with val in
             -1
-            nth @ 0 == if drop val @ ci32@ 34 == if val @ 104 + @ 116 + ci32@ else -1 end
-            elif nth @ 1 == if drop val @ ci32@ 39 == if L @ val @ 8 + ci32@ ir_fp_place else -1 end
+            nth @ 0 == if
+                drop
+                val @ ci32@
+                dup 34 == if drop val @ 104 + @ 116 + ci32@
+                elif dup 37 == if drop val @ ir_xmm_mask if 10 val @ 16 + @ + else -1 end
+                elif 1 == L @ 128 + @ 0 != and val @ 16 + @ 6 < and if g_ir_reg_xmm @ val @ 16 + @ ir_arg_place
+                else -1 end
+            elif nth @ 1 == if
+                drop
+                val @ ci32@ 39 == if L @ val @ 8 + ci32@ ir_fp_place else L @ 296 + @ v @ 8 * + @ end
             else
                 nth nth @ 2 - !
                 nth @ L @ 280 + @ v @ 24 * + 8 + @ < if

@@ -1251,6 +1251,26 @@ This emits `libadd2.so` and `libadd2.h`; call the entry point as
 including arguments passed on the native stack. This mode targets the System
 V AMD64 ABI.
 
+With `--emit-header` the library has C functions with types instead, for the
+program's own words and under their own names. The types are those of the
+effect comment's kinds:
+
+```l2
+import stdlib.sl
+import float.sl
+
+#area [*, w:float | h:float] -> [* | a:float]
+word area f* end
+```
+
+```bash
+selfhost/l2s geo.sl --artifact shared --c-abi --emit-header   # libgeo.so and libgeo.h
+```
+
+`libgeo.h` declares `double area(double w, double h);`. Structs, enums and
+kinds are defined in it too; see "A library's C header" in
+[docs/reference.md](docs/reference.md).
+
 ### Caching & Optimization
 
 `l2s` does not compile an unchanged program again:

@@ -69,7 +69,7 @@ word term_leave term_cursor_show term_alt_screen_off end
 #  Size and colour
 # ---------------------------------------------------------------------------
 
-#term_size [* | fd] -> [*, rows:int | cols:int]
+#term_size [* | fd:Fd] -> [*, rows:int | cols:int]
 # The size of the terminal on fd (TIOCGWINSZ), or 0 0 when fd is not a
 # terminal.
 word term_size
@@ -84,7 +84,7 @@ word term_size
     end
 end
 
-#term_color? [* | fd] -> [* | flag:flag]
+#term_color? [* | fd:Fd] -> [* | flag:flag]
 # Whether colour should be written to fd: it is a terminal, NO_COLOR is
 # not set to something (https://no-color.org) and TERM is not dumb.
 word term_color?

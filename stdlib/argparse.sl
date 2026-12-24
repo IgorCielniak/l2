@@ -278,7 +278,7 @@ word __ap_help_text
     end
 end
 
-#ap_print_help [*, ap:ptr | fd] -> [*]
+#ap_print_help [*, ap:ptr | fd:Fd] -> [*]
 # Writes the help text to fd.
 word ap_print_help
     swap 256 strbuf_new swap __ap_help_text

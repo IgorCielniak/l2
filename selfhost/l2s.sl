@@ -78831,39 +78831,39 @@ word vb-init
     8192 halloc dup 8192 0 fill-bytes dup 224 + opt-verbose @ ! vb swap !
 end
 
-#vb-def? [* | entry] -> [* | flag:flag]
+#vb-def? [* | entry:Entry] -> [* | flag:flag]
 # A definition of the program l2c's -v counts: a word, an inline or
 # compile-time one or an :asm one, the one of its name seen.
 word vb-def?
-    let e in
-        e 80 + @ 0 == if 0 ret end
+    let e:Entry in
+        e.seen@ 0 == if 0 ret end
         # (a macro, compiled as a compile-time word: not a definition)
-        e 112 + @ 2 band if 0 ret end
-        e 32 + @
+        e.flags@ 2 band if 0 ret end
+        e.kind@
         let k in
             k 0 == k 2 == or k 6 == or
         end
     end
 end
 
-#vb-ct? [* | entry] -> [* | flag:flag]
+#vb-ct? [* | entry:Entry] -> [* | flag:flag]
 # The definition is compile-only to l2c (a word compile-only only by
 # the compile-time words it uses is not).
 word vb-ct?
-    112 + @ dup 4 band 0 != swap 0x8000000 band 0 == and
+    Entry.flags@ dup 4 band 0 != swap 0x8000000 band 0 == and
 end
 
-#vb-def-line [* | entry] -> [*]
+#vb-def-line [* | entry:Entry] -> [*]
 # -v 2's line of a definition.
 word vb-def-line
     ct-tb-n @
-    let e s in
-        e 112 + @ 0x200010 band if
-            "[v2] asm '" tb-append e @ e 8 + @ tb-append "'\n" tb-append
+    let e:Entry s in
+        e.flags@ 0x200010 band if
+            "[v2] asm '" tb-append e.name@ e.name_len@ tb-append "'\n" tb-append
         else
-            "[v2] def '" tb-append e @ e 8 + @ tb-append "': " tb-append
-            e lw-rec dup Def.logged@ if dup Def.ops_end@ swap Def.ops@ - 48 / else drop 0 end tb-dec
-            " ops, inline=" tb-append e 32 + @ 2 == if "True" else "False" end tb-append
+            "[v2] def '" tb-append e.name@ e.name_len@ tb-append "': " tb-append
+            e lw-rec dup Def.logged@ if dup Def.ops_end@ swap Def.ops@ - LogOp.size / else drop 0 end tb-dec
+            " ops, inline=" tb-append e.kind@ 2 == if "True" else "False" end tb-append
             ", compile_only=" tb-append e vb-ct? if "True" else "False" end tb-append
             '\n' tb-byte
         end
@@ -78880,14 +78880,14 @@ word vb-def-lines
     1
     let done i in
         while i nwords @ < do
-            i 128 * dict +
-            let e in
+            dict i Entry.[]
+            let e:Entry in
                 e vb-def? done i + c@ 0 == and if e vb-def-line end
-                e 80 + @ 0 == e 112 + @ 0x10000 band 0 != and if
-                    e @ e 8 + @ find-name
+                e.seen@ 0 == e.flags@ 0x10000 band 0 != and if
+                    e.name@ e.name_len@ find-name
                     let x in
                         x e > if x vb-def? else 0 end if
-                            x dict - 128 / done + 1 c!
+                            x dict - Entry.size / done + 1 c!
                             x vb-def-line
                         end
                     end
@@ -78909,9 +78909,9 @@ word vb-start
     0 0 1
     let nd na i in
         while i nwords @ < do
-            i 128 * dict +
+            dict i Entry.[]
             dup vb-def? if
-                112 + @ 0x200010 band if na 1 + na! else nd 1 + nd! end
+                Entry.flags@ 0x200010 band if na 1 + na! else nd 1 + nd! end
             else
                 drop
             end
@@ -78951,21 +78951,21 @@ word vb-dce
         1
         let i in
             while i nwords @ < do
-                i 128 * dict +
-                let e in
-                    e 32 + @
+                dict i Entry.[]
+                let e:Entry in
+                    e.kind@
                     let k in
                         k 1 != k 4 != and k 5 != and k 6 != and k 7 != and
-                        e 112 + @ 0x20004 band 0 == and
+                        e.flags@ 0x20004 band 0 == and
                         i 56 * taints + 40 + @ 1 == k 6 == and or
-                        k 6 == e 112 + @ 0x20005 band 1 == and or
-                        e 112 + @ 0x4000000 band 0 != or
-                        e 80 + @ 0 != and
+                        k 6 == e.flags@ 0x20005 band 1 == and or
+                        e.flags@ 0x4000000 band 0 != or
+                        e.seen@ 0 != and
                         if
                             nrt 1 + nrt!
-                            reached i + c@ 0 == e @ e 8 + @ "main" s= not and if
+                            reached i + c@ 0 == e.name@ e.name_len@ "main" s= not and if
                                 ngone if ", " tb-append end
-                                e @ e 8 + @ tb-append
+                                e.name@ e.name_len@ tb-append
                                 ngone 1 + ngone!
                             end
                         end
@@ -79402,8 +79402,8 @@ end
 # not noted; any other has them (the compile not cached).
 word bc-extern-note
     bc-on @ 0 == if drop ret end
-    dup @ over 8 + @
-    let e a n in
+    dup Entry.name@ over Entry.name_len@
+    let e:Entry a n in
         # (as l2c's: C's pure functions, and those reading a file opened
         # by one below, an input already)
         a n "strlen strcmp strncmp strchr strrchr strstr memcmp memcpy memmove memset malloc calloc realloc free abs labs llabs atoi atol strtol strtod sqrt sin cos tan atan atan2 exp log log10 pow floor ceil fabs fmod round trunc toupper tolower isalpha isdigit isspace isalnum fclose fread fgets fgetc getc feof ferror fseek ftell rewind closedir readdir "
@@ -79411,8 +79411,8 @@ word bc-extern-note
         # (one opening or looking at a file: the file an input, or its
         # absence)
         a n "fopen open openat stat lstat access opendir realpath readlink " word-listed? if
-            e 40 + @
-            let sig in sig 24 + @ if 0 else sig 8 + @ end end
+            e.body@
+            let sig:ExternSig in sig.bare@ if 0 else sig.count@ end end
             let argc in
                 argc 0 > ct-sp @ ct-floor @ - 16 / argc >= and if
                     ct-sp @ argc 16 * - val@
@@ -79803,6 +79803,12 @@ word bc-save
     bc-prune
 end
 
+# A file of the cache.
+struct BcFile
+    field path ptr
+    field mtime int
+end
+
 #bc-prune [*] -> [*]
 # L2_CACHE_MAX_MB (512 when not set; 0: no limit): when the cache holds
 # more, its least recently used files go until it holds 80% of it (as
@@ -79823,8 +79829,8 @@ word bc-prune
     1024 * 1024 *
     bc-dir @ dir-names 0 0
     let limit l total n in
-        l @ 1 max 16 * halloc
-        let t in
+        l @ 1 max BcFile.size * halloc
+        let t:BcFile in
             0
             let i in
                 while i l @ < do
@@ -79832,8 +79838,11 @@ word bc-prune
                     let p in
                         p statbuf syscall.newlstat 0 == if
                             statbuf 24 + @ 0xf000 band 0x8000 == if
-                                t n 16 * + p !
-                                t n 16 * + 8 + statbuf 88 + @ 1000000000 * statbuf 96 + @ + !
+                                t n BcFile.[]
+                                let f:BcFile in
+                                    p f.path!
+                                    statbuf 88 + @ 1000000000 * statbuf 96 + @ + f.mtime!
+                                end
                                 total statbuf 48 + @ + total!
                                 n 1 + n!
                             end
@@ -79849,11 +79858,11 @@ word bc-prune
                     while i n < do
                         i
                         let j in
-                            while j 0 > if t j 16 * + 8 + @ t j 1 - 16 * + 8 + @ < else 0 end do
-                                t j 16 * + t j 1 - 16 * +
-                                let x y in
-                                    x @ x 8 + @ y @ y 8 + @
-                                    x 8 + swap ! x swap ! y 8 + swap ! y swap !
+                            while j 0 > if t j BcFile.[] BcFile.mtime@ t j 1 - BcFile.[] BcFile.mtime@ < else 0 end do
+                                t j BcFile.[] t j 1 - BcFile.[]
+                                let x:BcFile y:BcFile in
+                                    x.path@ x.mtime@ y.path@ y.mtime@
+                                    x.mtime! x.path! y.mtime! y.path!
                                 end
                                 j 1 - j!
                             end
@@ -79864,7 +79873,7 @@ word bc-prune
                 0
                 let i in
                     while i n < total limit 4 * 5 / > and do
-                        t i 16 * + @
+                        t i BcFile.[] BcFile.path@
                         let p in
                             p statbuf syscall.newlstat 0 == if
                                 statbuf 48 + @
@@ -80016,6 +80025,17 @@ word mb-add
     end
 end
 
+# A word of the module, as its object has it (mod-tab).
+struct ModWord
+    field label ptr
+    field len int
+    field code int          # it has code
+end
+
+#mod-word [* | i:int] -> [* | w:ModWord]
+# The i-th word's.
+inline word mod-word mod-tab @ as ModWord swap ModWord.[] end
+
 #mod-label-at [*, addr:ptr | n:int] -> [* | j]
 # The module word (its index, from 0) whose label the line defines first;
 # -1 for none.
@@ -80027,9 +80047,9 @@ word mod-label-at
         0
         let j in
             while j mod-k @ < do
-                mod-tab @ j 32 * +
-                let t in
-                    t @ t 8 + @ a n 1 - s= if j ret end
+                j mod-word
+                let t:ModWord in
+                    t.label@ t.len@ a n 1 - s= if j ret end
                 end
                 j 1 + j!
             end
@@ -80046,21 +80066,21 @@ word module-asm
     let l in
         mod-list l !
         mod-k l @ 2 / !
-        mod-tab mod-k @ 1 max 32 * halloc !
+        mod-tab mod-k @ 1 max ModWord.size * halloc !
         0
         let i in
             while i mod-k @ < do
-                mod-tab @ i 32 * +
-                let t in
+                i mod-word
+                let t:ModWord in
                     ct-tb-n @
                     let s in
                         l i 2 * list-text tb-label
                         s tb-take str-text
                         let la ln in
-                            t la ! t 8 + ln !
+                            la t.label! ln t.len!
                         end
                     end
-                    t 16 + 0 !
+                    0 t.code!
                 end
                 i 1 + i!
             end
@@ -80073,7 +80093,7 @@ word module-asm
                 let st k in
                     while st k + on @ < if code st + k + c@ '\n' != else 0 end do k 1 + k! end
                     code st + k mod-label-at
-                    dup 0 >= if mod-tab @ swap 32 * + 16 + 1 ! else drop end
+                    dup 0 >= if mod-word 1 ModWord.code! else drop end
                     st k + 1 + p!
                 end
             end
@@ -80084,7 +80104,7 @@ word module-asm
         input-stem nip
         let room tagn in
             mod-k @ for
-                room mod-tab @ mod-k @ r@ - 32 * + 8 + @ tagn + 2 * 32 + + room!
+                room mod-k @ r@ - mod-word ModWord.len@ tagn + 2 * 32 + + room!
             end
             mb-buf room halloc !
         end
@@ -80092,12 +80112,12 @@ word module-asm
         0
         let i in
             while i mod-k @ < do
-                mod-tab @ i 32 * +
-                let t in
-                    t 16 + @ if
+                i mod-word
+                let t:ModWord in
+                    t.code@ if
                         ct-tb-n @
                         let s in
-                            "global l2m_" tb-append tb-mod-tag '_' tb-byte t @ t 8 + @ tb-append '\n' tb-byte
+                            "global l2m_" tb-append tb-mod-tag '_' tb-byte t.label@ t.len@ tb-append '\n' tb-byte
                             ct-tb s + ct-tb-n @ s - mb-add
                             ct-tb-n s !
                         end
@@ -80117,12 +80137,12 @@ word module-asm
                         n 7 >= if a 7 "global " s= else 0 end not if
                             a n mod-label-at
                             dup 0 >= if
-                                mod-tab @ swap 32 * +
-                                let t in
-                                    t 16 + @ if
+                                mod-word
+                                let t:ModWord in
+                                    t.code@ if
                                         ct-tb-n @
                                         let s in
-                                            "l2m_" tb-append tb-mod-tag '_' tb-byte t @ t 8 + @ tb-append ":\n" tb-append
+                                            "l2m_" tb-append tb-mod-tag '_' tb-byte t.label@ t.len@ tb-append ":\n" tb-append
                                             ct-tb s + ct-tb-n @ s - mb-add
                                             ct-tb-n s !
                                         end
@@ -80171,15 +80191,15 @@ word write-interface
         0
         let i in
             while i mod-k @ < do
-                mod-tab @ i 32 * +
-                let t in
-                    t 16 + @ if
+                i mod-word
+                let t:ModWord in
+                    t.code@ if
                         '\n' tb-byte
                         mod-list @ i 2 * 1 + list-text
                         let ca cn in cn if ca cn tb-append '\n' tb-byte end end
                         ":asm " tb-append mod-list @ i 2 * list-text tb-append " {\n    extern l2m_" tb-append
-                        tb-mod-tag '_' tb-byte t @ t 8 + @ tb-append "\n    call l2m_" tb-append
-                        tb-mod-tag '_' tb-byte t @ t 8 + @ tb-append "\n}\n;\n" tb-append
+                        tb-mod-tag '_' tb-byte t.label@ t.len@ tb-append "\n    call l2m_" tb-append
+                        tb-mod-tag '_' tb-byte t.label@ t.len@ tb-append "\n}\n;\n" tb-append
                     end
                 end
                 i 1 + i!

@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s: handlers of `program.checked` (and `program.parsed`) can rewrite words: `ct-def-tree` gives a body as a tree of nodes, `ct-def-replace` a new body (a tree, a Syntax or text), and the checks run again on it; `ct-def-ops` gives a body's operations. stdlib/tree.sl walks trees.
+- Fixed: a body given in a `program.parsed` handler (`ct-definition-set-body`, `ct-def-wrap`, ...) was dropped without a word when no source was added in the same round; one given once the code is made is an error.
+- Fixed: `ct-def-wrap` and the modifiers built on it (`traced`, ...) failed on a word of a file imported `as` a name, or of a `private` block, that calls the file's other words ("unknown word"). Errors in a body given by compile-time code are at the token's own place, or at the word's name, not at an unrelated line.
+- Fixed: a second new body for a word in one round dropped the bodies given to other words after the first.
 - `l2s --metaprogram FILE ARGS...` compiles the program FILE into the cache and runs it in place of the compiler with the other arguments; it decides what is compiled, with stdlib/build.sl's words. `--metaprogram default` (stdlib/meta/default.sl) does what the plain command line does. build.sl: `compilation-exec` (the compiler on the program's own terminal) and `compilation-argument` (one argument as it is).
 - `l2 build` runs a build script through `l2s --build`, so both keep its program in `~/.cache/l2s`. Two builds of one script at the same time wait for each other's compile.
 - Fixed: with an argument commented out (`l2s --/strip app.sl`) l2s saw no environment variables (`PATH`, `L2_CACHE_DIR`, ...).

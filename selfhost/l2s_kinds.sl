@@ -424,6 +424,45 @@ word kd-as
     kd-token
 end
 
+# What the code says of kinds, for the stack check: 48 bytes a note, the
+# place in the log of ops it comes before (the offset, ascending), what it
+# is (1 a let name's kind, 2 `as`), the kind, the let name's cell in its
+# frame and its name.
+global kd-nt
+global kd-ntn
+global kd-ntc
+global kd-last          # the kind of the let name read last
+
+#kd-note [*, what, kind, cell, addr | n] -> [*]
+# A note at the end of the log.
+word kd-note
+    let what k cell a n in
+        lg-on @ lg-mute @ 0 == and lg-n @ lg-guards >= and k 0 > and not if ret end
+        kd-ntn @ kd-ntc @ == if
+            kd-ntc @ 2 * 256 max
+            let cap in
+                cap 48 * halloc
+                let t in
+                    kd-ntn @ if t kd-nt @ kd-ntn @ 48 * memmove end
+                    kd-nt t !
+                end
+                kd-ntc cap !
+            end
+        end
+        kd-ntn @ 48 * kd-nt @ +
+        let r in
+            r lg-n @ ! r 8 + what ! r 16 + k ! r 24 + cell ! r 32 + a ! r 40 + n !
+        end
+        kd-ntn kd-ntn @ 1 + !
+    end
+end
+
+#kd-notes-cut [*] -> [*]
+# The log's end was taken back: the notes past it go.
+word kd-notes-cut
+    while kd-ntn @ dup if 1 - 48 * kd-nt @ + @ lg-n @ > end do kd-ntn kd-ntn @ 1 - ! end
+end
+
 #kd-local [*, addr | n] -> [* | cells]
 # A let name's kind (the text after its ':' in the token): the cells the
 # local takes, 1 or 2.
@@ -433,6 +472,7 @@ word kd-local
         n 0 == if 1 ret end
         a n file @ kd-resolve
         let k in
+            kd-last k !
             k 0 < if tok a ! tok-len n ! a n kd-unknown 1 ret end
             k kd-cells
             dup 2 > if

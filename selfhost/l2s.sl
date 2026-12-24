@@ -12266,7 +12266,7 @@ word li-read
         r @ 48 + @ not if r @ @ li-mark end
         li-used 1 !
         ct-tb-n @ "__loop_index_" tb-append li-n @ 1 - i @ - tb-dec tb-take pv-pend-set
-        3 "__wl_0_0" lg-op
+        3 "__wl_idx" lg-op
         28 li-rd @ r @ 24 + @ - r @ @ rc-put
     end
 end
@@ -12373,7 +12373,7 @@ word lg-untake-lit
     lg-buf lg-n @ + 48 -
     with r in
         r @ lg-start @ < if ret end
-        r @ @ 1 == if lg-n lg-n @ 48 - ! end
+        r @ @ 1 == if lg-n lg-n @ 48 - ! kd-notes-cut end
     end
 end
 
@@ -12676,7 +12676,7 @@ word dfr-cell
         wdepth @ s @ 16 + @ -
         with dd in
             ct-tb-n @ "__wl_" tb-append dd @ tb-dec '_' tb-byte k @ tb-dec tb-take pv-pend-set
-            3 "__wl_0_0" lg-op
+            3 dd @ k @ wl-name lg-op
             rc-st? if 17 dd @ k @ rc-put ret end
             dd @ 0 == if
                 "    lea rax, [rbp - " type
@@ -12737,7 +12737,7 @@ word dfr-frame-linked
         3 "__with_enter_3" lg-op
         3 for
             ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec tb-take pv-pend-set
-            3 "__wl_0_0" lg-op 3 "swap" lg-op 3 "!" lg-op
+            3 0 r@ 1 - wl-name lg-op 3 "swap" lg-op 3 "!" lg-op
         end
         3 li-with
         wdepth wdepth @ 1 + !
@@ -12774,7 +12774,7 @@ word dfr-frame
         3 "__with_enter_3" lg-op
         3 for
             ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec tb-take pv-pend-set
-            3 "__wl_0_0" lg-op 3 "swap" lg-op 3 "!" lg-op
+            3 0 r@ 1 - wl-name lg-op 3 "swap" lg-op 3 "!" lg-op
         end
         3 li-with
         rc-st? if
@@ -12952,7 +12952,7 @@ word dfr-add
                 rc-st? wdepth @ s @ 16 + @ == and r @ 72 + @ 31 < and if
                     # (one instruction; the log has the ops it is)
                     ct-tb-n @ "__wl_0_2" tb-append tb-take pv-pend-set
-                    3 "__wl_0_0" lg-op 3 "dup" lg-op 3 "@" lg-op 1 1 r @ 72 + @ shl 0 lg-op 3 "bor" lg-op 3 "!" lg-op
+                    3 0 2 wl-name lg-op 3 "dup" lg-op 3 "@" lg-op 1 1 r @ 72 + @ shl 0 lg-op 3 "bor" lg-op 3 "!" lg-op
                     rc-flush
                     "    or qword [rbp - 24], " type 1 r @ 72 + @ shl put-dec nl
                 else
@@ -13141,7 +13141,7 @@ word dfr-unlink
     wdepth @ over 16 + @ -
     with s dd in
         ct-tb-n @ "__wl_" tb-append dd @ tb-dec "_0" tb-append tb-take pv-pend-set
-        3 "__wl_0_0" lg-op 3 "@" lg-op 3 "_dfr_head!" lg-op
+        3 dd @ 0 wl-name lg-op 3 "@" lg-op 3 "_dfr_head!" lg-op
         rc-flush
         dd @ 0 == if
             "    mov rax, [rbp - 8]" say
@@ -14618,7 +14618,7 @@ word frame-enter
         n @ for
             # (l2c's cells, the last name's first: __wl_0_K)
             ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec tb-take pv-pend-set
-            3 "__wl_0_0" lg-op 3 "swap" lg-op 3 "!" lg-op
+            3 0 r@ 1 - wl-name lg-op 3 "swap" lg-op 3 "!" lg-op
         end
         n @ li-with
         rc-st? if
@@ -14729,6 +14729,33 @@ word push-cell
     end
 end
 
+global wl-tab           # the names __wl_D_K, 16 bytes each
+
+#wl-name [*, out | k] -> [*, addr | n]
+# The name an op of a frame's cell is logged by, __wl_D_K (D frames out,
+# cell K; __wl_far from 16 frames or 64 cells on).
+word wl-name
+    let d k in
+        d 15 > k 63 > or if "__wl_far" ret end
+        wl-tab @ not if
+            wl-tab 16 64 * 16 * halloc !
+            1024 for i in
+                i 16 * wl-tab @ +
+                let p in
+                    p "__wl_" memmove
+                    i 64 / dup 9 > if p 5 + '1' c! p 6 + swap 10 - '0' + c! p 7 + else p 5 + swap '0' + c! p 6 + end
+                    let q in
+                        q '_' c!
+                        i 64 %
+                        dup 9 > if q 1 + over 10 / '0' + c! q 2 + swap 10 % '0' + c! else q 1 + swap '0' + c! end
+                    end
+                end
+            end
+        end
+        d 64 * k + 16 * wl-tab @ + 8 d 9 > if 1 + end k 9 > if 1 + end
+    end
+end
+
 #pv-cell-text [*, out | k] -> [*]
 # The op of a frame's cell (__wl_D_K: D frames out, cell K), its text.
 word pv-cell-text
@@ -14755,7 +14782,7 @@ end
 # from the top of the stack.
 word let-cell
     with d k st in
-        d @ k @ pv-cell-text 3 "__wl_0_0" lg-op
+        d @ k @ pv-cell-text 3 d @ k @ wl-name lg-op
         d @ k @ push-cell
         st @ if "swap" let-call "!" let-call else "@" let-call end
     end
@@ -14811,7 +14838,7 @@ word let-local-add
         nlocals @ locals entry
         with e in
             e @ a @ ! e @ 8 + n @ ! e @ 16 + wdepth @ 1 + ! e @ 24 + k @ !
-            e @ 32 + f @ ! e @ 40 + ka @ ! e @ 48 + kn @ !
+            e @ 32 + f @ ! e @ 40 + ka @ ! e @ 48 + kn @ ! e @ 56 + ka @ if kd-last @ else -1 end !
         end
         nlocals nlocals @ 1 + !
     end
@@ -14871,6 +14898,20 @@ word let-name
     end
 end
 
+#let-kind-notes [* | first] -> [*]
+# The kinds of the let block's names (its locals from first on) noted for
+# the stack check.
+word let-kind-notes
+    let first in
+        nlocals @ first - for i in
+            first i + locals entry
+            let e in
+                e 56 + @ 0 >= if 1 e 56 + @ e 24 + @ e @ e 8 + @ kd-note end
+            end
+        end
+    end
+end
+
 #compile-let [*] -> [*]
 # `let a b in ... end`: a frame as a with block's (the last name taking
 # the top of the stack), each name pushing its cell's value and NAME!
@@ -14895,6 +14936,7 @@ word compile-let
             "[parser-let-invalid] 'let' without names: write 'let a b in ... end'" fail-tok
         end
         cells @ wl @ wc @ frame-enter
+        first @ let-kind-notes
         blk-type 7 !
         -1 2 0 block-body expect-end
         frame-leave
@@ -14943,7 +14985,7 @@ word compile-token
     li-n @ li-floor @ > if li-name-read if ret end end
     find-local dup -1 != if
         dup locals entry 32 + @ 3 band if 0 let-access ret end
-        dup pv-local-text 3 "__wl_0_0" lg-op push-local ret
+        dup pv-local-text dup local-wl 3 -rot lg-op push-local ret
     end
     drop
     let-store-find dup -1 != if 1 let-access ret end
@@ -15029,7 +15071,7 @@ word compile-token
         ret
     end
     "here" tok= if pool-free @ put-here pv-here-text 2 lg-op0 ret end
-    "as" tok= if kd-as drop ret end
+    "as" tok= if 2 kd-as 0 0 0 kd-note ret end
     "[" tok= if 13 pv-lab @ 0 lg-op -1 12 pv-name put-list-begin ret end
     "]" tok= if 14 lg-op0 put-list-end ret end
     "{" tok= if
@@ -55845,6 +55887,12 @@ word pv-local-text
         ct-tb-n @ "__wl_" tb-append wdepth @ e @ 16 + @ - tb-dec '_' tb-byte e @ 24 + @ tb-dec
         tb-take pv-pend-set
     end
+end
+
+#local-wl [* | i] -> [*, addr | n]
+# The name the op of a with block's cell a name pushes (local i) has.
+word local-wl
+    locals entry dup 16 + @ wdepth @ swap - swap 24 + @ wl-name
 end
 
 #pv-here-text [* | start] -> [*]

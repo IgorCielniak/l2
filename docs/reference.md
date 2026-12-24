@@ -412,18 +412,20 @@ let p:Point n:int in ... end
 ```
 
 The built-in kinds are `int`, `ptr`, `flag`, `float`, `byte`, `str` (the tuple `(ptr int)`:
-an address and a length) and `any`. The name of a `struct`, `cstruct` or `cunion` is the
-kind of a pointer to one.
+an address and a length) and `any`. The name of a `struct`, `cstruct`, `cunion` or
+`variant` is the kind of a pointer to one, and an `enum`'s or `bits` type's name is a kind
+of its own over `int`.
 
 - `kind NAME BASE` declares a kind over another one, `kind NAME (K1 K2 ...)` a tuple, at the
   top level, before the kind is used in a `kind`, a `let` or after `as` (an effect comment
   may name one declared later). Declaring a name again as the same kind is accepted.
 - `VALUE as KIND` in a word takes the top cell (the top N of a tuple of N) as of that kind.
-  In a program that has a word or a local named `as` it is that one.
 - In an effect comment an item is `NAME` or `NAME:KIND`; one of a tuple stands for its cells:
   `[* | s:str]` is two.
 - In a `let`, `NAME:KIND`; a kind of two cells is a local of two, as `str`
-  ([below](#let-locals)).
+  ([below](#let-locals)), and one of three or more cells is an error.
+- A program that defines a word named `kind` or `as` keeps it: from there on the name is
+  that word. A local named `as` or `kind` is the local inside its block.
 
 `l2s --emit-kinds FILE` lists a program's kinds, a line each: `NAME FORM BASE CELLS PARTS`
 (`Span tuple Span 2 ptr,int`). A wrong declaration or an unknown name in a `kind`, a `let`

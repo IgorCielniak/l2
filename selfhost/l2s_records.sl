@@ -394,6 +394,41 @@ struct Taint
     field via WordRun*      # the immediate word that emitted it (0: none)
 end
 
+# Its first recursive call of itself, an inline word's (irecs, by entry).
+struct SelfCall
+    field name ptr
+    field name_len int
+    field file File*
+    field line int
+    field col int
+    field has int           # whether it has one
+end
+
+# A label that is another's (aliases): a clone's, a renamed word's name.
+struct LabelAlias
+    field name ptr          # a string's record
+    field entry Entry*      # whose label it is
+end
+
+# A name a match tests that is not defined where it is (mlate, see
+# match-late).
+struct LateName
+    field name ptr          # a copy
+    field name_len int
+    field file File*
+    field line int          # the match's
+    field col int
+    field by Entry*         # the definition it is in
+    field value int         # the constant's, when the program is read whole,
+    field known int         # and whether it is one
+end
+
+# The start of a mapping zero-pages or grow-table made (zp-last).
+struct Mapping
+    field bytes int
+    field prev Mapping*     # the one made before it (0: none)
+end
+
 # A file's stat, as the kernel gives it (statbuf).
 struct Stat
     field dev int
@@ -449,6 +484,31 @@ struct Verbose
     field lines ptr
     field nlines int
     field ndefs int
+end
+
+# A point --coverage records (cv-tab).
+struct CoverPoint
+    field file StrRec*      # its path
+    field line int
+    field entry Entry*      # the word it is in
+    field key int           # its order among the points (a match guard's: its
+                            # match's); from cov-places on its byte's number (-1:
+                            # its word is not reached)
+end
+
+# The place of a definition's code in the output (rc-slots): the offsets of
+# its start and its end.
+struct CodeSlot
+    field start int
+    field end int
+    field entry Entry*
+end
+
+# The text of a frontend's tokens (fe-rg).
+struct FrontText
+    field start ptr
+    field end ptr
+    field unit ptr          # the frontend's unit (fe-unit)
 end
 
 # ---- --time-report (times are ticks, the time stamp counter's)

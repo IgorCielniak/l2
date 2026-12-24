@@ -845,6 +845,8 @@ Common options:
   [docs/reference.md](docs/reference.md#a-metaprogram-the-command-line-itself))
 - `--debug`, `--crash-handler`, `--profile`, `--coverage`: builds for gdb, crash
   reports, profiles and coverage (see [Debugging & Profiling](#debugging--profiling))
+- `--live`: a program that takes new definitions of its words while it runs (see
+  [Changing a program while it runs](#changing-a-program-while-it-runs))
 - `--backend nasm`: Assemble with nasm instead of the own assembler
 - `--linker own|ld|cc`: What links the program or library: the own linker (the
   default), or ld (cc with `--libc`, ar for an archive), or cc; `L2_LINKER` sets the
@@ -1552,6 +1554,7 @@ puts it in `PREFIX/bin`). It is an L2 program, `tools/l2.sl`: `make` builds it i
 | `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
 | `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
+| `l2 live [PID FILE]` | the running programs built with `--live`; FILE's words into one ([below](#changing-a-program-while-it-runs)) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
 | `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
@@ -1594,6 +1597,7 @@ until it is closed (or end a line with `\`). The commands:
 | `:call WORD` | run a word |
 | `:show`, `:load FILE`, `:reset` | the session's source; a file added to it; a fresh session |
 | `:edit [FILE]`, `:seteditor [CMD]` | edit the session (or FILE) in `$EDITOR` and reload it; set the editor |
+| `:attach PID`, `:detach` | definitions go to the running program of that id, built with `--live` (see below); they are the session's again |
 | `:help`, `:quit` (`:q`) | the commands; leave |
 
 On a terminal the line is edited in place (`stdlib/linedit.sl`, the same keys in
@@ -1601,6 +1605,41 @@ l2c): the arrows, Home and End, Ctrl-A/E, Ctrl-B/F, Alt-B/F, Ctrl-K/U/W, Ctrl-L,
 Ctrl-C (drop the line) and Ctrl-D (at an empty line, leave). Up and Down go through
 the history, kept in `TEMP_DIR/repl_history` (`build/` by default, its last 1000
 lines), and Tab completes a word's name.
+
+### Changing a program while it runs
+
+A development build with `--live` takes new definitions of its words while it runs:
+
+```bash
+l2s --live app.sl -o app && ./app &
+l2 live                 # the programs that run: PID and command
+l2 live PID app.sl      # app.sl's words as they are now, into it
+```
+
+Three clients send definitions: `l2 live PID FILE` a file, the REPL's `:attach PID`
+what is typed, and lev's `:patch` the definition at the cursor (`:attach PID` first,
+when more than one runs). A text is taken whole or not at all, and the answer says
+what was replaced or, with its place, what is wrong.
+
+- A call of a replaced word runs the new code from then on; one that is running
+  ends in the old. `main`'s loop therefore stays as it is: change the words it calls.
+- Globals keep their values. New words, globals, constants and imports can be sent too;
+  a constant given another value counts only for the words sent with it or after it.
+- Refused: a word with another stack effect, a struct laid out otherwise, a word that
+  is not of the program's own files (the stdlib's). Those need a new build.
+- A word that was `inline` keeps its old code where it was copied (a warning says so).
+
+The program listens on the socket `$XDG_RUNTIME_DIR/l2-live-PID`. Only its own user
+can open it (mode 0600), and it asks the kernel who connected: any other user's
+process is refused, root's too. Whoever may send definitions runs code in the program,
+so `--live` is for development; a build without it has none of this. When
+`XDG_RUNTIME_DIR` is unset or others may write there, the program says so and runs
+without. One that ends through `exit` or a signal leaves the socket's file, which
+`l2 live` removes.
+
+`--live` implies `--word-table --no-dce --no-auto-inline`, adds the compiler's library
+(4 MB) and a jump to each call. It does not go with `-O2`, `-O3`, `--strip`,
+`--coverage`, `--profile`, `--leak-check` or a library.
 
 ### The editor
 
@@ -1729,6 +1768,9 @@ lines that scrolled off it:
 
 - `:term [CMD]` runs a shell, or `sh -c CMD`.
 - `:repl [FILE]` runs the compiler's REPL.
+- `:patch` puts the definition at the cursor (`:[range]patch` the lines) into a running
+  program built with `--live`, its errors shown in place; `:attach [PID]` chooses the
+  program, `:detach` none.
 - `:run` builds and runs the L2 file (`--run`).
 - `:test [ARGS]` runs `l2 test`.
 - `:[range]send` types lines to the REPL's window: the definition at the cursor

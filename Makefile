@@ -48,7 +48,7 @@ SHARE := $(PREFIX)/share/l2
 VERSION := $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)$(shell git status --porcelain --untracked-files=no 2>/dev/null | grep -q . && echo -dirty)
 
 # (what l2s's library is built from)
-L2S_SOURCES := selfhost/libl2s.sl selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl selfhost/l2s_elf.sl selfhost/l2s_meta.sl selfhost/l2s_kinds.sl selfhost/l2s_structs.sl selfhost/l2s_dwarf.sl selfhost/l2s_overflow.sl selfhost/l2s_header.sl
+L2S_SOURCES := selfhost/libl2s.sl selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl selfhost/l2s_elf.sl selfhost/l2s_meta.sl selfhost/l2s_kinds.sl selfhost/l2s_structs.sl selfhost/l2s_dwarf.sl selfhost/l2s_overflow.sl selfhost/l2s_header.sl selfhost/l2s_live.sl selfhost/libl2s_live.sl
 
 all: $(BUILD)/libl2.a $(BUILD)/libl2.so \
      $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2docs $(BUILD)/lev $(BUILD)/l2db $(BUILD)/l2
@@ -61,7 +61,7 @@ $(BUILD):
 $(L2S): | $(SEED)
 	bash tools/bootstrap_l2s.sh --seed $(SEED) -o $@
 
-$(BUILD)/libl2s.a $(BUILD)/libl2s.so &: $(L2S_SOURCES) $(L2S) | $(BUILD)
+$(BUILD)/libl2s.a $(BUILD)/libl2s.so $(BUILD)/libl2s-live.a &: $(L2S_SOURCES) $(L2S) | $(BUILD)
 	L2S=$(abspath $(L2S)) bash tools/build_libl2s.sh
 
 # (optional: the static library with l2_cli)
@@ -119,7 +119,7 @@ $(BUILD)/install/share.stamp: FORCE
 	@mkdir -p $(BUILD)/install
 	@echo '$(SHARE)' | cmp -s - $@ || echo '$(SHARE)' > $@
 
-$(BUILD)/install/libl2s.a $(BUILD)/install/libl2s.so &: $(L2S_SOURCES) $(L2S) $(BUILD)/install/share.stamp
+$(BUILD)/install/libl2s.a $(BUILD)/install/libl2s.so $(BUILD)/install/libl2s-live.a &: $(L2S_SOURCES) $(L2S) $(BUILD)/install/share.stamp
 	L2S=$(abspath $(L2S)) L2S_OUT=$(abspath $(BUILD)/install) L2S_ROOT='$(SHARE)' bash tools/build_libl2s.sh
 
 $(BUILD)/install/libl2.so: $(BUILD)/install/libl2s.so
@@ -166,7 +166,7 @@ $(BUILD)/l2matrix: tools/matrix.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl st
 $(BUILD)/asm_same: tools/asm_same.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/asm_same.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
-install: $(L2S) $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so $(BUILD)/install/libl2.pc man \
+install: $(L2S) $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so $(BUILD)/install/libl2s-live.a $(BUILD)/install/libl2.pc man \
          $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2docs $(BUILD)/lev $(BUILD)/l2db $(BUILD)/l2
 	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/lib/pkgconfig $(DESTDIR)$(PREFIX)/include \
 	    $(DESTDIR)$(PREFIX)/share/man/man1 $(DESTDIR)$(SHARE)
@@ -182,6 +182,9 @@ install: $(L2S) $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so $(BUILD)/inst
 	# (l2s finds its stdlib by looking up from its executable: beside it, in SHARE)
 	install -m 755 $(L2S) $(DESTDIR)$(SHARE)/l2s
 	echo '$(VERSION)' > $(DESTDIR)$(SHARE)/COMMIT
+	# (what --live links: l2s looks for it in build/ beside its stdlib)
+	install -d $(DESTDIR)$(SHARE)/build
+	install -m 644 $(BUILD)/install/libl2s-live.a $(DESTDIR)$(SHARE)/build/libl2s-live.a
 	install -d $(DESTDIR)$(SHARE)/tools
 	install -m 755 $(BUILD)/l2fmt $(DESTDIR)$(SHARE)/tools/l2fmt
 	install -m 755 $(BUILD)/l2cov $(DESTDIR)$(SHARE)/tools/l2cov

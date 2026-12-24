@@ -166,7 +166,7 @@ import smap.sl
 
 # l2s's variables: a cell each, in its bss
 # (l2s_vars_end: libl2s keeps all of them for each of its contexts)
-word l2s-vars-decl "l2s_vars: resb 0x4aa8\nl2s_vars_end:" ct-output-append-bss end
+word l2s-vars-decl "l2s_vars: resb 0x4ae0\nl2s_vars_end:" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
 
@@ -3051,9 +3051,15 @@ word lg-map-try
             # (left out of a core dump: a crash's dump walks none of it)
             a @ n @ 16 3 28 syscall drop
             lg-buf-cell a @ !
-            a @ n @ + 4096 - lg-guard-page !
+            lg-guard-page a @ n @ + 4096 - !
             lg-guard-page @ 4096 0 syscall.mprotect drop
             lg-lim n @ 0x10000 - !
+            # (and the texts beside the ops, a cell each: pv-ensure's else)
+            0 n @ 6 / 3 0x4022 -1 0 syscall.mmap
+            dup 0 < if drop else
+                dup n @ 6 / 16 3 28 syscall drop
+                pv-side swap ! pv-sidec n @ 48 / !
+            end
             1
         end
     end
@@ -8190,6 +8196,31 @@ word skip
     again
 end
 
+#char-classes [*] -> [* | addr]
+# What each byte is to the readers of tokens: '1' white space, '2' another
+# control character, '3' a token of its own, '4' a quote, '5' #, '6' a
+# backtick, '7' a backslash, '0' any other.
+inline word char-classes
+    "2222222221111122222222222222222210450004330030000000000000030000000000000000000000000000000373006000000000000000000000000003030000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" drop
+end
+
+#skip-word [*] -> [*]
+# Past the rest of a word: word-char?'s characters (with l2c's separators).
+word skip-word
+    char-classes cur @ src-end @
+    let cl p e in
+        while p e < do
+            cl p c@ + c@
+            dup '0' != if
+                dup '7' == p 1 + e < and if p 1 + c@ '`' == else dup '7' != end if drop break end
+            end
+            drop
+            p 1 + p!
+        end
+        cur p !
+    end
+end
+
 #word-char? [*] -> [* | flag]
 # The next character goes on with a word (as in l2c, one ends at
 # white space, a comment, a quote, a backtick, \` and the one-character
@@ -8316,6 +8347,109 @@ word raw-skip
                 py @ if 0 else asm-quote-skip end not if adv end
             end
         end
+    end
+end
+
+#plain-asm-end [*, p | e] -> [* | end]
+# After the :asm before p: past its name, its ( ... ) and its body's }, as
+# raw-skip skips the body; 0 when it is not as plain as that.
+word plain-asm-end
+    char-classes 0
+    let p e cl paren in
+        while p e < if cl p c@ + c@ '1' == else 0 end do p 1 + p! end
+        while p e < if cl p c@ + c@ '0' == else 0 end do p 1 + p! end
+        # (to the {)
+        while p e < if p c@ '{' != paren or else 0 end do
+            cl p c@ + c@
+            let k in
+                k '3' == if
+                    p c@ '(' == paren not and if 1 paren!
+                    elif p c@ ')' == paren and if 0 paren!
+                    elif paren not if 0 ret end
+                elif k '1' == k '0' == paren and or not if 0 ret end
+            end
+            p 1 + p!
+        end
+        while p e < if p c@ '}' != else 0 end do
+            p c@
+            let c in
+                c ';' == if
+                    while p e < if p c@ '\n' != else 0 end do p 1 + p! end
+                elif c '"' == c '\'' == or c '`' == or if
+                    p 1 + p!
+                    while p e < if p c@ c != p c@ '\n' != and else 0 end do p 1 + p! end
+                    p e < if p c@ c == if p 1 + p! end end
+                else
+                    p 1 + p!
+                end
+            end
+        end
+        p e < if p 1 + else 0 end
+    end
+end
+
+#src-plain? [*] -> [* | flag]
+# The text to be read surely has no unterminated literal, so lex-prescan
+# need not read its tokens (1); 0 when it has one, or has something this
+# does not follow: a character literal of more than a plain character or an
+# escape of one, a :py body, an escaped backtick, a quotation with a
+# string, a comment, an escape or a $( ) in it.
+word src-plain?
+    nseps @ 0 >= if 0 ret end
+    cur @ src-end @ char-classes
+    let p e cl in
+        while p e < do
+            p c@
+            let c in
+                cl c + c@ '0' == if
+                    # (a word)
+                    p
+                    let w in
+                        while p 1 + e < if cl p 1 + c@ + c@ '0' == else 0 end do p 1 + p! end
+                        c ':' == p w - 3 <= and if
+                            w p 1 + over - ":asm" s= if
+                                p 1 + e plain-asm-end
+                                dup 0 == if ret end
+                                1 - p!
+                            elif w p 1 + over - ":py" s= if
+                                0 ret
+                            end
+                        end
+                    end
+                elif c '"' == if
+                    p 1 + p!
+                    while p e < if p c@ '"' != else 0 end do
+                        p c@ '\\' == if 2 else 1 end p + p!
+                    end
+                    p e >= if 0 ret end
+                elif c '#' == if
+                    while p e < if p c@ '\n' != else 0 end do p 1 + p! end
+                elif c '\'' == if
+                    p 3 + e > if 0 ret end
+                    p 1 + c@ '\\' == if
+                        p 1 + p! p 2 + e >= if 0 ret end
+                    elif p 1 + c@ '\'' == if
+                        0 ret
+                    end
+                    p 1 + c@ dup 32 < swap 126 > or p 2 + c@ '\'' != or if 0 ret end
+                    p 2 + p!
+                elif c '`' == if
+                    p 1 + p!
+                    while p e < if p c@ '`' != else 0 end do
+                        p c@
+                        let q in
+                            q '"' == q '\'' == or q '\\' == or q '$' == or q '#' == or if 0 ret end
+                        end
+                        p 1 + p!
+                    end
+                    p e >= if 0 ret end
+                elif c '\\' == cl c + c@ '2' == or if
+                    0 ret
+                end
+            end
+            p 1 + p!
+        end
+        1
     end
 end
 
@@ -8745,8 +8879,12 @@ word token-read
                 end
             else
                 drop
-                while more if word-char? else 0 end do
-                    adv
+                nseps @ 0 < if
+                    skip-word
+                else
+                    while more if word-char? else 0 end do
+                        adv
+                    end
                 end
             end
         end
@@ -8820,9 +8958,20 @@ inline :asm ptop-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e90] } ;  
        # position, the one before it there, the reader's state)
 inline :asm ptop-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e98] } ;    # how many (numbered from 1)
 
-#zero-cells [*, addr | n] -> [*]
-word zero-cells
-    for dup r@ 1 - 8 * + 0 ! end drop
+inline :asm zp-last [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4ad0] } ;   # zero-pages' last mapping (0: none)
+
+#zero-pages [* | n] -> [* | addr]
+# n bytes of zeros in a mapping of their own (kept): a table's, whose pages
+# cost nothing until they are used.  Before them the mapping's size and
+# the one made before it, for libl2's contexts (ctxfree).
+word zero-pages
+    16 +
+    let n in
+        0 n 3 0x4022 -1 0 syscall.mmap
+        dup 0 < if "out of memory" l2s-die end
+        dup n ! dup 8 + zp-last @ ! dup zp-last swap !
+        16 +
+    end
 end
 
 #log-at [* | pos] -> [* | addr]
@@ -8830,7 +8979,7 @@ end
 word log-at
     with q in
         tok-log @ 0 == if
-            8192 8 * ct-alloc dup 8192 zero-cells tok-log swap !
+            tok-log 8192 8 * zero-pages !
         end
         q @ 16 shr 8192 >= if
             "l2s reads at most 536870912 tokens" l2s-die
@@ -8838,9 +8987,7 @@ word log-at
         tok-log @ q @ 16 shr 8 * +
         dup @ 0 == if
             # (no state in any yet)
-            65536 48 * ct-alloc
-            65536 for dup r@ 1 - 48 * + 24 + 0 ! end
-            over swap !
+            65536 48 * zero-pages over swap !
         end
         @ q @ 65535 band 48 * +
     end
@@ -8851,7 +8998,7 @@ end
 word ptop-at
     with n in
         ptop-tab @ 0 == if
-            65536 8 * ct-alloc dup 65536 zero-cells ptop-tab swap !
+            ptop-tab 65536 8 * zero-pages !
         end
         n @ 12 shr 65536 >= if
             "l2s keeps at most 268435456 injections" l2s-die
@@ -11643,7 +11790,10 @@ word drop-unused-macros
                             p p @ 64 + @ !
                         end
                         k @ 1 == if
-                            e @ def-record
+                            # (its file the parser's meanwhile: text-origin
+                            # goes on from the macro before it)
+                            file @ file e @ def-name-at addr-file !
+                            e @ def-record file rot !
                             with rec in
                                 e @ 80 + 0 !
                                 map-make
@@ -14474,7 +14624,8 @@ end
 
 #lang-block? [*] -> [* | flag]
 # The token opens one of the blocks an end closes that the scans ahead
-# for an end must count beside if, with, for, ...: let, defer.
+# for an end must count beside if, with, for, ...: let, defer (each is in
+# scan-word? too).
 word lang-block? "let" tok= "defer" tok= or "arena-scope" tok= or end
 
 #with-reserved? [*] -> [* | flag]
@@ -14528,6 +14679,7 @@ word with-end-check-scan
             tok-len @ 0 == if
                 break
             end
+            scan-word? not if continue end
             "[" tok= if
                 lists lists @ 1 + !
             end
@@ -20051,6 +20203,17 @@ word alias-multi?
     end
 end
 
+#alias-word-end [*, p | e] -> [* | end]
+# The end of the name token at p: at white space, a control character, a
+# token of its own or a quote.
+word alias-word-end
+    char-classes
+    let p e cl in
+        while p e < if cl p c@ + c@ dup '0' == swap '5' >= or else 0 end do p 1 + p! end
+        p
+    end
+end
+
 #alias-next [*, p | e] -> [*, start, end | name?]
 # The next token from p (start = end = e when there
 # is none).
@@ -20088,22 +20251,14 @@ word alias-next
                     e @ min
                     p @ swap 0 ret
                 end
-                p @
-                while dup e @ < if
-                    dup c@ dup 32 > over alias-sep? not and over '"' != and swap '\'' != and
-                else
-                    0
-                end do
-                    1 +
-                end
-                p @ swap 1 ret
+                p @ dup e @ alias-word-end 1 ret
             end
         again
     end
 end
 
 #alias-definer? [*, addr | n] -> [* | flag]
-# A word that defines the name after it.
+# A word that defines the name after it (each is in ns-keyword? too).
 word alias-definer?
     with a n in
         a @ n @ "word" s= a @ n @ ":asm" s= or a @ n @ ":py" s= or a @ n @ "macro" s= or
@@ -20113,6 +20268,7 @@ word alias-definer?
     end
 end
 
+# (and each of these)
 word alias-struct?
     with a n in
         a @ n @ "struct" s= a @ n @ "cstruct" s= or a @ n @ "cunion" s= or
@@ -20385,6 +20541,12 @@ word ns-global-words
     end
 end
 
+#ns-enum-word? [*, addr | n] -> [* | flag]
+# The word of one of enum.sl's forms.
+word ns-enum-word?
+    let a n in a n "enum" s= a n "bits" s= or a n "variant" s= or a n "kind" s= or end
+end
+
 #ns-enum? [*, s, t, e, lo | col] -> [* | flag]
 # The token s..t (e the text's end, lo its start) is kind, or enum, bits or
 # variant (enum.sl's forms), declaring the name after it on its line: first on its
@@ -20393,7 +20555,7 @@ end
 word ns-enum?
     let s t e lo col in
         s t over -
-        let a n in a n "enum" s= a n "bits" s= or a n "variant" s= or a n "kind" s= or not if 0 ret end end
+        ns-enum-word? not if 0 ret end
         s lo ns-col not if drop 0 ret end
         col > if 0 ret end
         t e alias-next
@@ -20407,6 +20569,28 @@ end
 # The column of the first token after t.
 word ns-first-col
     let t e lo in t e alias-next 2drop lo ns-col drop end
+end
+
+#ns-keyword? [*, addr | n] -> [* | flag]
+# A word ns-names looks at (alias-definer?'s and alias-struct?'s
+# among them).
+word ns-keyword?
+    let a n in
+        n 3 < n 12 > or if 0 ret end
+        a c@
+        match
+            ['w'] => a n "word" s=
+            [':'] => a n ":asm" s= a n ":py" s= or
+            ['c'] => a n "const" s= a n "cstruct" s= or a n "cunion" s= or a n "callback" s= or
+            ['e'] => a n "end" s= a n "extern" s= or a n "embed" s= or
+            ['g'] => a n "global" s=
+            ['s'] => a n "struct" s= a n "sized_global" s= or
+            ['m'] => a n "macro" s=
+            ['p'] => a n "private" s=
+            [_] => 0
+        end
+        dup if ret end drop a n ns-enum-word?
+    end
 end
 
 #ns-names [*, start | end] -> [*]
@@ -20426,7 +20610,7 @@ word ns-names
                     break
                 end
                 p t @ !
-                nm @ if
+                nm @ if s @ t @ over - ns-keyword? else 0 end if
                     # (a column only for a private or a block's end: a long
                     # line's would cost its length each)
                     open @ 0 == s @ t @ over - "private" s= and open @ s @ t @ over - "end" s= and or if
@@ -20706,10 +20890,34 @@ word ns-only-scan
     end
 end
 
-#ns-hit [*, addr | n] -> [* | entry]
+#ns-firsts [*] -> [*, lo | hi]
+# The first bytes (128 to 255 as 0 to 127) of the names with a prefix, a
+# bit each.
+word ns-firsts
+    0 0
+    let lo hi in
+        nanames @ upto
+            anames entry
+            let e in
+                e 40 + @ if
+                    e @ c@
+                    let c in
+                        c 64 band if hi 1 c 63 band shl bor hi! else lo 1 c 63 band shl bor lo! end
+                    end
+                end
+            end
+        end
+        lo hi
+    end
+end
+
+#ns-hit [*, addr, n, lo | hi] -> [* | entry]
 # The name's entry with a prefix (or a struct's whose words NAME.FIELD...
-# it is): 0 for none.
+# it is): 0 for none (lo and hi ns-firsts').
 word ns-hit
+    3 pick c@
+    let c in c 64 band if nip else drop end c 63 band shr 1 band end
+    0 == if 2drop 0 ret end
     with a n in
         nanames @ for
             nanames @ r@ - anames entry
@@ -20733,12 +20941,36 @@ word ns-hit
     end
 end
 
+#ns-names-nothing? [*, start | end] -> [* | flag]
+# ns-rename-file leaves the text as it is: no alias, and none of __,
+# private and only in it.
+word ns-names-nothing?
+    alias-len @ if 2drop 0 ret end
+    let p e in
+        while p e < do
+            p c@
+            let c in
+                c '_' == if
+                    p 1 + e < if p 1 + c@ '_' == if 0 ret end end
+                elif c 'p' == if
+                    p 7 + e <= if p 7 "private" s= if 0 ret end end
+                elif c 'o' == if
+                    p 4 + e <= if p 4 "only" s= if 0 ret end end
+                end
+            end
+            p 1 + p!
+        end
+        1
+    end
+end
+
 #ns-rename-file [*, start | end] -> [*, start' | end']
 # The file's text (file, alias) with its names' prefixes put in, written
 # after it; as it is when it has none.
 word ns-rename-file
     with s e in
         ns-nskip 0 !
+        s @ e @ ns-names-nothing? if nanames 0 ! s @ e @ ret end
         s @ e @ ns-names
         file @ 16 + @ file @ 24 + @ file @ @ file @ 8 + @ ns-prefixes
         s @ e @ ns-only-scan or
@@ -20833,8 +21065,8 @@ end
 # (&NAME too, a struct's words NAME.FIELD...) after the prefix, written
 # after it.
 word ns-rename-text
-    src-free @
-    with p e out in
+    src-free @ ns-firsts
+    with p e out lo hi in
         p @
         with last in
             begin
@@ -20852,7 +21084,7 @@ word ns-rename-text
                             while n @ 0 > if a @ c@ '`' == else 0 end do a a @ 1 + ! n n @ 1 - ! end
                             while n @ 0 > if a @ n @ + 1 - c@ '`' == else 0 end do n n @ 1 - ! end
                             n @ 1 > if a @ c@ '&' == else 0 end if a a @ 1 + ! n n @ 1 - ! end
-                            n @ 0 > if a @ n @ ns-hit else 0 end dup if
+                            n @ 0 > if a @ n @ lo @ hi @ ns-hit else 0 end dup if
                                 with h in
                                     last @ a @ over - src-append
                                     # (not in the file: its origins skip it)
@@ -23866,7 +24098,7 @@ inline word o-max 65536 end
 # The tables made.
 word o-init
     so-tab @ if ret end
-    65536 16 * ct-alloc dup 65536 16 * 0 fill-bytes so-tab swap !
+    so-tab 65536 16 * zero-pages !
     o-max 32 * ct-alloc so-ob swap !
     o-max 32 * ct-alloc eo-tab swap !
     o-max 32 * ct-alloc ao-tab swap !
@@ -30458,6 +30690,37 @@ word bo-find
     end
 end
 
+#scan-word? [*] -> [* | flag]
+# The token may be one the scans ahead for an end look at (with-end-check's
+# and ct-word-ahead?'s): it starts and is as long as one of their words (a
+# bit for each length), or there are words of ct-parser-register-block-opener's.
+word scan-word?
+    bo-names @ if 1 ret end
+    tok-len @ 12 > if 0 ret end
+    tok @ c@
+        match
+            ['e'] => 0x58
+            ['i'] => 0x244
+            ['w'] => 0x30
+            ['f'] => 0x8
+            ['c'] => 0x11e0
+            ['l'] => 0x8
+            ['d'] => 0x20
+            ['m'] => 0x20
+            ['a'] => 0x820
+            ['b'] => 0x20
+            ['s'] => 0x40
+            ['p'] => 0x100
+            ['o'] => 0x100
+            [':'] => 0x10
+            ['['] => 0x2
+            [']'] => 0x2
+            ['`'] => 0x2
+            [_] => 0
+        end
+    tok-len @ shr 1 band
+end
+
 #block-opener? [*] -> [* | flag]
 # The token is a word ct-parser-register-block-opener named: it opens a
 # block that `end` closes, as the scans ahead for an `end` count it.
@@ -33159,15 +33422,87 @@ end
 # reads it).
 word b-remaining remaining-count cpush-int end
 
+inline :asm rem-rec [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4ac0] } ;   # what remaining-count counted last (see rem-key)
+
+inline word REM_STEP 256 end
+inline word REM_MAX 65536 end
+
+inline :asm line-rec [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4ac8] } ;   # file-line-of's last answer: file, its text, the place, the line
+
+#rem-key [* | rec] -> [* | rec]
+# The record is of the reader's text, read as it reads now: src-end, file,
+# nseps, raw-bq and whether hooks are live, at 8 to 40 (else it is made
+# so, with nothing counted).  At 0 whether the count is whole, at 48 the
+# tokens counted, at 56 how many of them have their place kept, from 64 on:
+# each REM_STEP-th one's address and the tokens before it.
+word rem-key
+    let r in
+        r @ r 8 + @ src-end @ == and r 16 + @ file @ == and r 24 + @ nseps @ == and
+        r 32 + @ raw-bq @ == and r 40 + @ hooks-live? == and not if
+            r 0 ! r 8 + src-end @ ! r 16 + file @ ! r 24 + nseps @ !
+            r 32 + raw-bq @ ! r 40 + hooks-live? ! r 48 + 0 ! r 56 + 0 !
+        end
+        r
+    end
+end
+
+#rem-forget [*] -> [*]
+# Nothing counted (the text or how it is read changes), nor a line.
+word rem-forget
+    rem-rec @ dup if 8 + 0 ! else drop end
+    line-rec @ dup if 0 ! else drop end
+end
+
+#rem-find [* | rec] -> [* | k]
+# The first token with its place kept that is not before the reader.
+word rem-find
+    0 over 56 + @
+    let r lo hi in
+        while lo hi < do
+            lo hi + 1 shr
+            let m in
+                r 64 + m 16 * + @ cur @ < if m 1 + lo! else m hi! end
+            end
+        end
+        lo
+    end
+end
+
 #remaining-count [*] -> [* | n]
-# The tokens left in the input (none of them read).
+# The tokens left in the input (none of them read).  The ones of the text
+# itself are read once: the next count reads up to the first with its place
+# kept (a q( ) asks four times, and a count of all the text each time
+# took most of a big program's build).
 word remaining-count
     flush-direct
-    tok-count @ lex-state 0
-    with tc c e l d mf t n tl cnt in
+    rem-rec @ 0 == if rem-rec 64 REM_MAX 16 * + zero-pages ! end
+    tok-count @ lex-state 0 -1
+    with tc c e l d mf t n tl cnt k in
         begin
+            # (in the file's own text, which stays as it is)
+            mdepth @ mfloor @ == file @ 0 != and if src-end @ file @ 32 + @ == else 0 end if
+                k @ 0 < if rem-rec @ rem-key rem-find k swap ! end
+                rem-rec @
+                let r in
+                    r @ if
+                        while k @ r 56 + @ < if r 64 + k @ 16 * + @ cur @ < else 0 end do k k @ 1 + ! end
+                        k @ r 56 + @ < if r 64 + k @ 16 * + @ cur @ == else 0 end if
+                            cnt cnt @ r 48 + @ + r 72 + k @ 16 * + @ - !
+                            break
+                        end
+                    else
+                        # (this one counts them)
+                        r 48 + @ REM_STEP % 0 == r 56 + @ REM_MAX < and if
+                            r 64 + r 56 + @ 16 * + dup cur @ ! 8 + cnt @ !
+                            r 56 + dup @ 1 + !
+                        end
+                        r 48 + dup @ 1 + !
+                    end
+                end
+            end
             token
             tok-len @ 0 == if
+                rem-rec @ @ 0 == k @ 0 >= and if rem-rec @ 48 + cnt @ ! rem-rec @ 1 ! end
                 break
             end
             tok @ c@ '`' == tok-len @ 1 > and if
@@ -39166,7 +39501,7 @@ inline :asm xp-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1ef0] } ;    # 
 word xr-at
     with n in
         xr-tab @ 0 == if
-            65536 8 * ct-alloc dup 65536 zero-cells xr-tab swap !
+            xr-tab 65536 8 * zero-pages !
         end
         n @ 12 shr 65536 >= if
             "l2s keeps at most 268435456 expansions" l2s-die
@@ -40644,11 +40979,11 @@ word pos-move
             q @ old @ remaining-count + == if
                 at-end 1 ! ret
             end
-            # (read ahead: its state there kept)
-            q @ pos-state if
+            # (read ahead; then its state there, kept)
+            q @ pos-ahead if
                 ret
             end
-            q @ pos-ahead if
+            q @ pos-state if
                 ret
             end
         end
@@ -41097,7 +41432,7 @@ word b-tokenizer-set-config
                         end
                     end
                 end
-                nseps cnt @ !
+                nseps cnt @ ! rem-forget
                 # (tried longest first: a stable sort)
                 seps sep-order cnt @ 8 * copy-bytes
                 1
@@ -45398,14 +45733,20 @@ end
 #file-line-of [*, file | addr] -> [* | line]
 # The line of the byte in the file's text (from 1).
 word file-line-of
-    with f a in
-        1 f @ 40 + @
-        with l p in
-            while p @ a @ < do
-                p @ c@ '\n' == if l l @ 1 + ! end
-                p p @ 1 + !
+    line-rec @ 0 == if line-rec 32 zero-pages ! end
+    line-rec @
+    let f a r in
+        # (counted on from the last place asked for, when it is before this
+        # one in the same text)
+        1 f 40 + @
+        r @ f == r 8 + @ f 40 + @ == and r 16 + @ a <= and if 2drop r 24 + @ r 16 + @ end
+        let l p in
+            while p a < do
+                p c@ '\n' == if l 1 + l! end
+                p 1 + p!
             end
-            l @
+            r f ! r 8 + f 40 + @ ! r 16 + p ! r 24 + l !
+            l
         end
     end
 end
@@ -46375,6 +46716,7 @@ word ct-word-ahead-scan
             inq @ if
                 continue
             end
+            scan-word? not if seen 0 ! continue end
             "word" tok= ":asm" tok= or "macro" tok= or "const" tok= or "extern" tok= or
             "import" tok= or "inline" tok= or "struct" tok= or "cstruct" tok= or "cunion" tok= or
             "callback" tok= or "cimport" tok= or "priority" tok= or if
@@ -58673,6 +59015,7 @@ end
 # The file's text (from start to the free source space, the reader there),
 # compiled: its frontend's tokens when it has one.
 word compile-source
+    rem-forget
     fe-unit @ fe-raw @ fe-force @
     with f start ou oraw forced in
         fe-force 0 !
@@ -58705,7 +59048,7 @@ word compile-source
             fe-unit 0 ! fe-raw 0 !
             start @ src-free @ preprocess
         end
-        lex-prescan
+        src-plain? not if lex-prescan end
         # (the position is the text's start, then the input's after it)
         pl-base
         compile-top

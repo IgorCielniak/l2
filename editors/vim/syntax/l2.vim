@@ -47,7 +47,7 @@ syn keyword l2Keyword end in match when => defer arena-scope
 syn keyword l2Keyword with let nextgroup=l2Locals skipwhite
 syn keyword l2Return ret exit
 syn keyword l2Modifier immediate compile-only runtime runtime-only inline preserve noinline noreturn must-use pure priority
-syn keyword l2Directive label goto stack-effect frontend block-opener on-event emit-event
+syn keyword l2Directive label goto stack-effect frontend block-opener on-event emit-event static-assert
 syn keyword l2Directive compile-time nextgroup=l2DefName skipwhite
 
 " with a b c in, let a n:int in

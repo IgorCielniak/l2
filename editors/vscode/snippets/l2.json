@@ -103,6 +103,13 @@
     ],
     "description": "Code run where the scope it is in is left (latest first)"
   },
+  "static-assert": {
+    "prefix": "static-assert",
+    "body": [
+      "static-assert ${1:condition} \"${2:message}\" end"
+    ],
+    "description": "A condition checked at compile time (at the top level)"
+  },
   "arena-scope": {
     "prefix": "arena-scope",
     "body": [

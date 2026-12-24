@@ -443,6 +443,7 @@ word verify_ct_word_inventory_coverage
   "ct-op-emit" ct-definition-exists? static-assert
   "ct-label-new" ct-definition-exists? static-assert
   "ct-parser-last-line" ct-definition-exists? static-assert
+  "ct-parser-local-kind" ct-definition-exists? static-assert
   "ct-parser-register-block-opener" ct-definition-exists? static-assert
   "ct-parser-unregister-block-opener" ct-definition-exists? static-assert
   "ct-control-register-override" ct-definition-exists? static-assert

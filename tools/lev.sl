@@ -17162,10 +17162,10 @@ end
 # One of the language's words that shape code.
 word keyword?
     let a n in
-        n 0 == n 11 > or if 0 ret end
+        n 0 == n 13 > or if 0 ret end
         g_keywords @ 0 == if
             64 smap_new
-            "word end if else elif while do for with let defer arena-scope in begin again ret break continue import const global struct field macro inline :asm try catch finally upto range q( ) priority extern cstruct test until repeat"
+            "word end if else elif while do for with let defer arena-scope in begin again ret break continue import const global struct field macro inline :asm try catch finally upto range q( ) priority extern cstruct test until repeat static-assert"
             split_ws
             let sl in
                 sl strlist_len upto sl swap strlist_get 1 smap_set end

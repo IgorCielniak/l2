@@ -20,10 +20,14 @@
 #   q( BODY )          a quotation of BODY (a word made of the tokens, as
 #                      lambda.sl's lambda), no cells; its block is static:
 #                      nothing to free, the same block every time
-#   q( a b | BODY )    BODY run with copies of the with locals a and b as
-#                      they are now (sugar for `a @ b @ q( with a b in BODY
-#                      end ) curry curry`): changing a later does not change
-#                      the quotation.  A box (box_new) is shared instead.
+#   q( a b | BODY )    BODY run with copies of the locals a and b as they
+#                      are now (sugar for `a @ b @ q( with a b in BODY end )
+#                      curry curry`): changing a later does not change the
+#                      quotation.  A box (box_new) is shared instead.  A let
+#                      local or a for loop's index is captured by its value
+#                      (`a`, not `a @`); in BODY the copy is a with local
+#                      whatever it was (`a @` reads it), but a str (`let
+#                      s:str`), two cells, is a str let local there too.
 #   curry   [*, x | q] -> [* | q']    q' pushes x, then runs q
 #   compose [*, q1 | q2] -> [* | q']  q' runs q1, then q2
 #   quot    [* | word_ptr] -> [* | q] a quotation of a word (&name)
@@ -192,6 +196,19 @@ word __q-split
 end
 compile-only
 
+#__q-str-names [*, name | tmpl] -> [* | names]
+# Compile time: the with locals of a quotation that hold the two cells of a
+# str it captures.
+word __q-str-names
+    swap token-lexeme "__q_" swap string-append gensym
+    let tmpl g in
+        list-new
+        tmpl g "_ptr" string-append token-with-lexeme list-append
+        tmpl g "_len" string-append token-with-lexeme list-append
+    end
+end
+compile-only
+
 #__q-read [*] -> [*]
 # Compile time: `q( BODY )` and `q( NAMES | BODY )` (see the top of the file),
 # after its q.
@@ -205,23 +222,54 @@ word __q-read
     over list-length 0 == if
         nip swap __q-define exit
     end
-    # (read again as `a @ b @ q( with a b in BODY end ) curry curry`)
-    list-new                                        # tmpl names body out
-    2 pick list-length for
-        2 pick dup list-length r@ - list-get list-append
-        3 pick "@" __q-tok
+    # (read again as `a @ b @ q( with a b in BODY end ) curry curry`, a
+    # str s's cells named and `let s:str in BODY end` around BODY)
+    list-new list-new list-new
+    let tmpl names body out cells strs in
+        names list-length 0 begin
+            2dup > not if 2drop break end
+            names over list-get
+            let name in
+                name token-lexeme ct-parser-local-kind
+                dup nil? if drop "with" end
+                let kind in
+                    out name list-append
+                    kind "with" string-equal? if tmpl "@" __q-tok end
+                    drop
+                    kind "let-str" string-equal? if
+                        name tmpl __q-str-names
+                        dup cells swap list-extend drop
+                        strs swap name list-append list-append drop
+                    else
+                        cells name list-append drop
+                    end
+                end
+            end
+            1 +
+        again
+        out tmpl "_q-open" __q-tok tmpl "(" __q-tok tmpl "with" __q-tok
+        cells list-extend
+        tmpl "in" __q-tok
+        strs list-length 0 begin
+            2dup > not if 2drop break end
+            strs over list-get
+            let str in
+                rot
+                str 0 list-get list-append tmpl "@" __q-tok
+                str 1 list-get list-append tmpl "@" __q-tok
+                tmpl "let" __q-tok
+                tmpl str 2 list-get token-lexeme ":str" string-append __q-tok
+                tmpl "in" __q-tok
+                -rot
+            end
+            1 +
+        again
+        body list-extend
+        strs list-length for tmpl "end" __q-tok end
+        tmpl "end" __q-tok tmpl ")" __q-tok
+        cells list-length for tmpl "curry" __q-tok end
+        ct-parser-inject
     end
-    3 pick "_q-open" __q-tok
-    3 pick "(" __q-tok
-    3 pick "with" __q-tok
-    2 pick list-extend
-    3 pick "in" __q-tok
-    over list-extend
-    3 pick "end" __q-tok
-    3 pick ")" __q-tok
-    2 pick list-length for 3 pick "curry" __q-tok end
-    nip nip nip
-    ct-parser-inject
 end
 compile-only
 

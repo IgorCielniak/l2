@@ -348,6 +348,14 @@ inline :asm lk-bstatic { lea rax, [rel l2s_elf_vars + 616]
     sub r12, 8
     mov [r12], rax
 } ;
+inline :asm lk-ehv { lea rax, [rel l2s_elf_vars + 624]
+    sub r12, 8
+    mov [r12], rax
+} ;
+inline :asm lk-nsecs { lea rax, [rel l2s_elf_vars + 632]
+    sub r12, 8
+    mov [r12], rax
+} ;
 
 # The relocation being linked (lk-rc's block): its object, its section,
 # its symbol (rc.g its global, -1 for a local one), type, offset, addend,
@@ -602,6 +610,11 @@ word lk-unsupported-s
     lk-msg @ 8 + 0 !
 end
 
+#lk-cc? [*] -> [* | flag]
+# The C compiler links the program when the own linker cannot (--libc),
+# with libraries and directories of its own (libgcc's, libstdc++'s).
+word lk-cc? lk-libc @ lk-kind @ 0 == and end
+
 #lk-bad? [*] -> [* | flag]
 # The link has failed or stopped.
 word lk-bad? lk-err @ 0 != lk-unsup @ or end
@@ -697,21 +710,22 @@ const LK_VERNEED 6
 const LK_RELADYN 7
 const LK_RELAPLT 8
 const LK_RODATA 9
-const LK_EHFRAME 10
-const LK_PLT 11
-const LK_TEXT 12
-const LK_RW 13
-const LK_TDATA 13
-const LK_TBSS 14
-const LK_INIT 15
-const LK_FINI 16
-const LK_RELROD 17
-const LK_DYNAMIC 18
-const LK_GOT 19
-const LK_GOTPLT 20
-const LK_DATA 21
-const LK_BSS 22
-const LK_NOS 23
+const LK_EHHDR 10
+const LK_EHFRAME 11
+const LK_PLT 12
+const LK_TEXT 13
+const LK_RW 14
+const LK_TDATA 14
+const LK_TBSS 15
+const LK_INIT 16
+const LK_FINI 17
+const LK_RELROD 18
+const LK_DYNAMIC 19
+const LK_GOT 20
+const LK_GOTPLT 21
+const LK_DATA 22
+const LK_BSS 23
+const LK_NOS 24
 
 #lk-obj [* | oi] -> [* | o]
 # The object's record.
@@ -917,6 +931,10 @@ word lk-obj-syms
             while k @ o @ 48 + @ < do
                 o @ k @ lk-sym
                 with s in
+                    # (an IFUNC needs an IRELATIVE relocation the own linker does not write)
+                    s @ 4 + c@ 15 band 10 == s @ 6 + u16@ 0 != and if
+                        "an IFUNC symbol (STT_GNU_IFUNC), " o @ s @ lk-sym-name lk-unsupported-s
+                    end
                     k @ o @ 88 + @ >= s @ 4 + c@ 4 shr 0 != and if
                         o @ s @ lk-sym-name lk-gsym
                         with g in
@@ -1355,7 +1373,11 @@ word lk-lib
             a @ 1 + n @ 1 -
             with fa fn in
                 fa @ fn @ lk-find
-                dup 0 == if drop msg-error "cannot find -l:" msg fa @ fn @ msg msg-out ret end
+                dup 0 == if
+                    drop
+                    lk-cc? if "cannot find -l:" fa @ fn @ lk-unsupported-s ret end
+                    msg-error "cannot find -l:" msg fa @ fn @ msg msg-out ret
+                end
                 fa @ fn @ depth @ lk-input
             end
             ret
@@ -1380,6 +1402,7 @@ word lk-lib
                 end
             end
         end
+        lk-cc? if "cannot find -l" a @ n @ lk-unsupported-s ret end
         msg-error "cannot find -l" msg a @ n @ msg msg-out
     end
 end
@@ -1400,7 +1423,8 @@ end
 # The symbol the link defines by that name (1 _GLOBAL_OFFSET_TABLE_, 2
 # _DYNAMIC, 3 __dso_handle, 4 the ELF header, 5 6 .init_array's start and
 # end, 7 8 .fini_array's, 9 the end of .bss, 10 of .data, 11 .bss's
-# start, 12 the end of .text, 13 the TLS segment's start); 0: none.
+# start, 12 the end of .text, 13 the TLS segment's start; from 16 on
+# lk-sec-sym's); 0: none.
 word lk-linker-sym
     with a n in
         a @ n @ "_GLOBAL_OFFSET_TABLE_" streq if 1 ret end
@@ -1421,6 +1445,70 @@ word lk-linker-sym
     end
 end
 
+#lk-sec-named? [*, oi, k, addr | n] -> [* | flag]
+# The object's section is loaded and has the name.
+word lk-sec-named?
+    with oi k a n in
+        oi @ lk-obj k @ lk-dropped? if 0 ret end
+        oi @ lk-obj k @ lk-shdr
+        with sh in
+            sh @ 8 + @ 2 band 0 == if 0 ret end
+            oi @ lk-obj sh @ lk-sec-name a @ n @ streq
+        end
+    end
+end
+
+#lk-has-sec? [*, addr | n] -> [* | flag]
+# An object has a loaded section of the name.
+word lk-has-sec?
+    with a n in
+        0
+        with oi in
+            while oi @ lk-objs @ vec-n < do
+                1
+                with k in
+                    while k @ oi @ lk-obj 32 + @ < do
+                        oi @ k @ a @ n @ lk-sec-named? if 1 ret end
+                        k k @ 1 + !
+                    end
+                end
+                oi oi @ 1 + !
+            end
+        end
+        0
+    end
+end
+
+#lk-sec-sym [*, addr | n] -> [* | code]
+# __start_NAME's and __stop_NAME's code (lk-ldef-addr's), the start and the
+# end of the objects' sections of the name NAME, kept together (lk-nsecs,
+# 40 bytes each: the name, the output section + 1, the start and the end
+# in it); 0: another symbol, or no such section.
+word lk-sec-sym
+    with a n in
+        a @ n @ "__start_" lk-starts? if 8 0
+        elif a @ n @ "__stop_" lk-starts? if 7 1
+        else 0 ret end
+        with p stop in
+            a @ p @ + n @ p @ -
+            with na nn in
+                nn @ 0 == if 0 ret end
+                na @ c@ '.' == if 0 ret end
+                0
+                with i in
+                    while i @ lk-nsecs @ vec-n < do
+                        lk-nsecs @ i @ vec-at dup @ swap 8 + @ na @ nn @ streq if i @ 2 * stop @ + 16 + ret end
+                        i i @ 1 + !
+                    end
+                    na @ nn @ lk-has-sec? not if 0 ret end
+                    lk-nsecs @ vec-add lk-nsecs @ swap vec-at dup na @ ! 8 + nn @ !
+                    i @ 2 * stop @ + 16 +
+                end
+            end
+        end
+    end
+end
+
 #lk-bind-syms [*] -> [*]
 # Each global symbol still undefined taken from the first shared library
 # that defines it, or the link's own; one that nothing defines and is
@@ -1432,6 +1520,10 @@ word lk-bind-syms
         while g @ lk-syms @ vec-n < do
             g @ lk-g
             with gs in
+                gs @ 16 + @ 0 == if
+                    gs @ @ gs @ 8 + @ lk-sec-sym
+                    dup if gs @ 16 + 4 ! gs @ 40 + swap ! else drop end
+                end
                 gs @ 16 + @ 0 == if
                     lk-sodefs @ gs @ @ gs @ 8 + @ smap_get rot drop
                     if
@@ -1453,6 +1545,7 @@ word lk-bind-syms
                     end
                 end
                 gs @ 16 + @ 0 == lk-kind @ 0 == lk-nodefs @ or and g @ 64 lk-g? and if
+                    lk-cc? if "undefined reference to " gs @ @ gs @ 8 + @ lk-unsupported-s ret end
                     msg-error "undefined reference to `" msg gs @ @ gs @ 8 + @ msg "'" msg
                     gs @ 120 + @ if " (" msg gs @ 120 + @ 1 - lk-obj 16 + @ lk-cstring-n msg ")" msg end
                     msg-out
@@ -2034,6 +2127,7 @@ word lk-osec-init
     ".rela.dyn" 4 2 8 24 lk-osdef
     ".rela.plt" 4 0x42 8 24 lk-osdef
     ".rodata" 1 2 1 0 lk-osdef
+    ".eh_frame_hdr" 1 2 4 0 lk-osdef
     ".eh_frame" 1 2 8 0 lk-osdef
     ".plt" 1 6 16 16 lk-osdef
     ".text" 1 6 16 0 lk-osdef
@@ -2077,6 +2171,10 @@ word lk-place
                 dup os @ 1 + ! 8 + off @ !
                 r @ 40 + off @ sh @ 32 + @ + !
                 r @ 32 + dup @ sh @ 48 + @ max !
+                os @ LK_EHFRAME == if
+                    lk-ehv @ vec-add lk-ehv @ swap vec-at
+                    dup oi @ lk-obj @ sh @ 24 + @ + ! dup 8 + off @ ! 16 + sh @ 32 + @ !
+                end
             end
         end
     end
@@ -2098,10 +2196,16 @@ word lk-sec-os
                 ty @ 4 == ty @ 2 == or ty @ 17 == or if -1 ret end
                 fl @ 0x400 band if ty @ 8 == if LK_TBSS else LK_TDATA end ret end
                 ty @ 16 == if "a .preinit_array" lk-unsupported -1 ret end
+                a @ n @ ".ctors" lk-starts? a @ n @ ".dtors" lk-starts? or sh @ 32 + @ 0 != and if
+                    "a .ctors or .dtors section" lk-unsupported -1 ret
+                end
                 ty @ 8 == if LK_BSS ret end
                 ty @ 14 == a @ n @ ".init_array" lk-starts? or if LK_INIT ret end
                 ty @ 15 == a @ n @ ".fini_array" lk-starts? or if LK_FINI ret end
-                a @ n @ ".eh_frame" streq ty @ 0x70000001 == or if LK_EHFRAME ret end
+                a @ n @ ".eh_frame" streq ty @ 0x70000001 == or if
+                    # (crtend.o's: the zero that ends them all, lk-eh-prepare's)
+                    sh @ 32 + @ 4 == if -1 else LK_EHFRAME end ret
+                end
                 fl @ 4 band if LK_TEXT ret end
                 fl @ 1 band if
                     a @ n @ ".data.rel.ro" streq a @ n @ ".data.rel.ro." lk-starts? or if LK_RELROD else LK_DATA end ret
@@ -2112,16 +2216,110 @@ word lk-sec-os
     end
 end
 
+#lk-init-prio [*, oi | k] -> [* | prio]
+# The priority of the object's section when it is one of .init_array.N or
+# .fini_array.N (65536: N is not a number), -1 when it is another.
+word lk-init-prio
+    swap lk-obj swap
+    2dup lk-dropped? if 2drop -1 ret end
+    over swap lk-shdr lk-sec-name
+    with a n in
+        a @ n @ ".init_array." lk-starts? a @ n @ ".fini_array." lk-starts? or not if -1 ret end
+        0 12
+        with v i in
+            n @ 12 == if 65536 ret end
+            while i @ n @ < do
+                a @ i @ + c@ dup '0' < swap '9' > or v @ 65535 > or if 65536 ret end
+                v v @ 10 * a @ i @ + c@ + '0' - !
+                i i @ 1 + !
+            end
+            v @
+        end
+    end
+end
+
+#lk-map-inits [*] -> [*]
+# The sections with constructors and destructors of a priority placed, the
+# lowest first (those of one in the inputs' order), before the others.
+word lk-map-inits
+    -1
+    with last in
+        begin
+            1000000 0
+            with next oi in
+                while oi @ lk-objs @ vec-n < do
+                    1
+                    with k in
+                        while k @ oi @ lk-obj 32 + @ < do
+                            oi @ k @ lk-init-prio
+                            with pr in
+                                pr @ 0 >= if
+                                    pr @ last @ == if oi @ k @ 2dup lk-sec-os lk-place end
+                                    pr @ last @ > if next dup @ pr @ min ! end
+                                end
+                            end
+                            k k @ 1 + !
+                        end
+                    end
+                    oi oi @ 1 + !
+                end
+                next @ 1000000 == if ret end
+                last next @ !
+            end
+        again
+    end
+end
+
+#lk-map-named [*] -> [*]
+# The sections whose start or end a symbol names (lk-sec-sym) placed, each
+# name's together.
+word lk-map-named
+    0
+    with i in
+        while i @ lk-nsecs @ vec-n < do
+            lk-nsecs @ i @ vec-at 0
+            with r oi in
+                while oi @ lk-objs @ vec-n < do
+                    1
+                    with k in
+                        while k @ oi @ lk-obj 32 + @ < do
+                            oi @ k @ r @ @ r @ 8 + @ lk-sec-named? if
+                                oi @ k @ lk-sec-os
+                                with os in
+                                    lk-bad? if ret end
+                                    oi @ k @ os @ lk-place
+                                    r @ 16 + @ 0 == if
+                                        r @ 16 + os @ 1 + !
+                                        r @ 24 + oi @ lk-obj 72 + @ k @ 16 * + 8 + @ !
+                                    end
+                                    r @ 16 + @ os @ 1 + != if
+                                        "sections of one name (__start_NAME) of different kinds, " r @ @ r @ 8 + @ lk-unsupported-s ret
+                                    end
+                                    r @ 32 + os @ lk-os 40 + @ !
+                                end
+                            end
+                            k k @ 1 + !
+                        end
+                    end
+                    oi oi @ 1 + !
+                end
+            end
+            i i @ 1 + !
+        end
+    end
+end
+
 #lk-map-secs [*] -> [*]
 # Each object's sections given their place in the output sections.
 word lk-map-secs
+    lk-map-inits lk-map-named
     0
     with oi in
         while oi @ lk-objs @ vec-n < do
             1
             with k in
                 while k @ oi @ lk-obj 32 + @ < do
-                    oi @ lk-obj k @ lk-dropped? not if
+                    oi @ lk-obj 72 + @ k @ 16 * + @ 0 == if
                         oi @ k @ lk-sec-os
                         dup 0 >= if oi @ k @ rot lk-place else drop end
                     end
@@ -2374,6 +2572,7 @@ word lk-prepare
     1 lk-relocs
     1 lk-got-pass
     1 lk-copy-pass
+    lk-eh-prepare
     lk-sizes
 end
 
@@ -2656,6 +2855,7 @@ word lk-layout
     lk-dyn @ if 1 + end
     LK_TDATA LK_TBSS 1 + lk-seg-has? if 1 + end
     lk-relro-on? if 1 + end
+    LK_EHHDR LK_EHFRAME lk-seg-has? if 1 + end
     1 +
     lk-nph swap !
     lk-vdelta 0 !
@@ -2764,6 +2964,10 @@ end
 # The address of a symbol the link defines (lk-linker-sym's code).
 word lk-ldef-addr
     with c in
+        c @ 16 >= if
+            lk-nsecs @ c @ 16 - 2 / vec-at
+            dup 16 + @ 1 - lk-os 48 + @ swap c @ 1 band 8 * 24 + + @ + ret
+        end
         c @ 1 == if LK_GOTPLT lk-os 40 + @ if LK_GOTPLT else LK_GOT end lk-os 48 + @ ret end
         c @ 2 == if LK_DYNAMIC lk-os 48 + @ ret end
         c @ 3 == c @ 4 == or if lk-base @ ret end
@@ -2831,7 +3035,8 @@ word lk-g-shndx
                 # moves)
                 gs @ 40 + @
                 with c in
-                    c @ 9 == c @ 11 == or if LK_BSS elif c @ 10 == if LK_DATA else -1 end
+                    c @ 16 >= if lk-nsecs @ c @ 16 - 2 / vec-at 16 + @ 1 -
+                    elif c @ 9 == c @ 11 == or if LK_BSS elif c @ 10 == if LK_DATA else -1 end
                     dup 0 < if drop 0xfff1 ret end
                     lk-os 72 + @ dup 0 == if drop LK_TEXT lk-os 72 + @ end
                 end
@@ -3409,6 +3614,191 @@ word lk-hex-ws
     end
 end
 
+# ---- The unwinder's table ---------------------------------------------------------------
+#
+# .eh_frame_hdr (PT_GNU_EH_FRAME), which the C++ runtime finds a
+# function's unwind information with: where .eh_frame is, and the
+# addresses of its FDEs sorted by the functions' (8 bytes each: both from
+# .eh_frame_hdr).  lk-ehv has the objects' .eh_frame sections in their
+# order (24 bytes each: +0 the bytes in the object, +8 where it is in the
+# output's, +16 its size).
+
+#lk-eh-prepare [*] -> [*]
+# .eh_frame's end (a zero length) and .eh_frame_hdr's size, room for
+# every FDE.
+word lk-eh-prepare
+    LK_EHFRAME lk-os 40 + @ 0 == if ret end
+    LK_EHFRAME lk-os 40 + dup @ 4 lk-al 4 + !
+    0 0
+    with nf i in
+        while i @ lk-ehv @ vec-n < do
+            lk-ehv @ i @ vec-at dup @ dup rot 16 + @ +
+            with p e in
+                while p @ 8 + e @ <= if p @ u32@ else 0 end do
+                    p @ 4 + u32@ if nf nf @ 1 + ! end
+                    p p @ dup u32@ + 4 + !
+                end
+            end
+            i i @ 1 + !
+        end
+        LK_EHHDR lk-os 40 + nf @ 8 * 12 + !
+    end
+end
+
+#lk-leb-skip [* | p] -> [* | p']
+# The address after the LEB128 number.
+word lk-leb-skip while dup c@ 128 band do 1 + end 1 + end
+
+#lk-eh-size [* | enc] -> [* | bytes]
+# How many bytes a DW_EH_PE_* encoding's value has (0: not a fixed size).
+word lk-eh-size
+    dup 0x50 == if drop 0 ret end
+    7 band
+    dup 0 == over 4 == or if drop 8 ret end
+    dup 3 == if drop 4 ret end
+    2 == if 2 else 0 end
+end
+
+#lk-eh-enc [* | cie] -> [* | enc]
+# How the CIE's FDEs have their function's address (DW_EH_PE_*); -1 when
+# it cannot be told.
+word lk-eh-enc
+    dup 8 + c@ swap 9 + dup dup strlen + 1 +
+    with ver aug p in
+        ver @ 1 != ver @ 3 != and if -1 ret end
+        aug @ c@ 0 == if 0 ret end
+        aug @ c@ 'z' != if -1 ret end
+        p p @ lk-leb-skip lk-leb-skip !
+        p ver @ 1 == if p @ 1 + else p @ lk-leb-skip end !
+        p p @ lk-leb-skip !
+        while aug aug @ 1 + ! aug @ c@ do
+            aug @ c@ 'R' == if p @ c@ ret end
+            aug @ c@ 'L' == if p p @ 1 + !
+            elif aug @ c@ 'P' == if
+                p @ c@ lk-eh-size dup 0 == if drop -1 ret end
+                p @ + 1 + p swap !
+            elif aug @ c@ 'S' != aug @ c@ 'B' != and if -1 ret end
+        end
+        0
+    end
+end
+
+#lk-sift [*, a, i | n] -> [*]
+# The heap's number i moved down to its place among the n.
+word lk-sift
+    with a i n in
+        while i @ 2 * 1 + n @ < do
+            i @ 2 * 1 +
+            with c in
+                c @ 1 + n @ < if
+                    a @ c @ 1 + 8 * + @ a @ c @ 8 * + @ > if c c @ 1 + ! end
+                end
+                a @ i @ 8 * + a @ c @ 8 * +
+                with x y in
+                    x @ @ y @ @ >= if ret end
+                    x @ @ y @ @ x @ swap ! y @ swap !
+                end
+                i c @ !
+            end
+        end
+    end
+end
+
+#lk-sort [*, a | n] -> [*]
+# The n numbers sorted (a heap sort).
+word lk-sort
+    dup 2 /
+    with a n i in
+        while i @ 0 > do i i @ 1 - ! a @ i @ n @ lk-sift end
+        while n @ 1 > do
+            n n @ 1 - !
+            a @ @ a @ n @ 8 * + @ a @ swap ! a @ n @ 8 * + swap !
+            a @ 0 n @ lk-sift
+        end
+    end
+end
+
+#lk-eh-fde [*, p | va] -> [*, entry | what]
+# The FDE at p (at the address va in the output): 1 and its entry (its
+# function's address in the high half, both from .eh_frame_hdr), 0 when
+# its function is not in the output, -1 when it cannot be read.
+word lk-eh-fde
+    over 4 + dup u32@ - lk-eh-enc
+    with p va enc in
+        enc @ 0x70 band 0 != enc @ 0x70 band 0x10 != and enc @ 128 band or
+        enc @ lk-eh-size 4 < or if 0 -1 ret end
+        enc @ lk-eh-size 8 == if p @ 16 + @ p @ 8 + @
+        else p @ 12 + u32@ p @ 8 + u32@ enc @ 8 band if 32 shl 32 sar end end
+        enc @ 0x70 band if va @ 8 + + end
+        LK_TEXT lk-os dup 48 + @ swap 40 + @ over +
+        with len pc t te in
+            len @ 0 == pc @ t @ < or pc @ te @ >= or if 0 0 ret end
+            LK_EHHDR lk-os 48 + @
+            pc @ over - 32 shl va @ rot - 0xffffffff band bor 1
+        end
+    end
+end
+
+#lk-eh-write [*] -> [*]
+# .eh_frame_hdr written, .eh_frame's bytes in place and relocated: its
+# table, or without one (the unwinder reads .eh_frame then) when an FDE
+# cannot be read.  A gap between two objects' sections, which would end
+# them there, is made the last record's before it.
+word lk-eh-write
+    LK_EHHDR lk-os 40 + @ 0 == if ret end
+    LK_EHHDR lk-os dup 64 + @ swap 48 + @ LK_EHFRAME lk-os dup 64 + @ swap 48 + @
+    with hd ha ed ea in
+        0 0 0 0 0
+        with n bad last pend i in
+            while i @ lk-ehv @ vec-n < do
+                lk-ehv @ i @ vec-at 8 + dup @ dup rot 8 + @ +
+                with o e in
+                    last @ if last @ dup u32@ o @ pend @ - + u32! end
+                    last 0 !
+                    while o @ 8 + e @ <= if ed @ o @ + u32@ else 0 end do
+                        ed @ o @ +
+                        with p in
+                            p @ u32@ 0xffffffff == if bad 1 ! o e @ ! last 0 !
+                            else
+                                p @ 4 + u32@ if
+                                    p @ ea @ o @ + lk-eh-fde
+                                    dup 1 == if drop hd @ 12 + n @ 8 * + swap ! n n @ 1 + !
+                                    else 0 < if bad 1 ! end drop end
+                                end
+                                last p @ !
+                                o o @ p @ u32@ + 4 + !
+                            end
+                        end
+                    end
+                    o @ e @ != if last 0 ! end
+                    pend e @ !
+                end
+                i i @ 1 + !
+            end
+            last @ if last @ dup u32@ LK_EHFRAME lk-os 40 + @ 4 - pend @ - + u32! end
+            hd @ 1 c! hd @ 1 + 0x1b c!
+            hd @ 4 + ea @ ha @ 4 + - u32!
+            bad @ if
+                hd @ 2 + 0xffff u16!
+                hd @ 8 + LK_EHHDR lk-os 40 + @ 8 - memzero
+                LK_EHHDR lk-os 40 + 8 !
+                ret
+            end
+            hd @ 2 + 0x3b03 u16!
+            hd @ 8 + n @ u32!
+            LK_EHHDR lk-os 40 + n @ 8 * 12 + !
+            hd @ 12 + n @ lk-sort
+            0
+            with j in
+                while j @ n @ < do
+                    hd @ 12 + j @ 8 * + dup @ dup 32 shr swap 32 shl bor !
+                    j j @ 1 + !
+                end
+            end
+        end
+    end
+end
+
 # ---- The output file --------------------------------------------------------------------
 
 #lk-ph [*, p, type, flags, off, vaddr, filesz, memsz | align] -> [* | p']
@@ -3482,6 +3872,10 @@ word lk-phdrs
                 p p @ 7 4 td @ 40 + @ if td @ else tb @ end 56 + @ lk-tlsb @ td @ 40 + @
                 lk-tls-end lk-tlsb @ - td @ 32 + @ lk-ph !
             end
+        end
+        LK_EHHDR LK_EHFRAME lk-seg-has? if
+            LK_EHHDR lk-os
+            with os in p p @ 0x6474e550 4 os @ 56 + @ os @ 48 + @ os @ 40 + @ dup 4 lk-ph ! end
         end
         p p @ 0x6474e551 6 0 0 0 0 16 lk-ph !
         lk-relro-on? if
@@ -3582,6 +3976,7 @@ word lk-emit
                     2 lk-relocs
                     2 lk-got-pass
                     2 lk-copy-pass
+                    lk-eh-write
                     lk-rela @ vec-n lk-nrela @ != if "internal error: the dynamic relocations miscounted" lk-error end
                     LK_RELADYN lk-os 64 + @ lk-rela @ @ lk-rela @ vec-n 24 * memcpy 2drop
                     lk-dyn @ if
@@ -3958,6 +4353,7 @@ word lk-init
     128 vec-new lk-objs swap ! 128 vec-new lk-sos swap ! 192 vec-new lk-syms swap !
     64 vec-new lk-ars swap ! 16 vec-new lk-ldirs swap ! 16 vec-new lk-maps swap !
     24 vec-new lk-gotv swap ! 24 vec-new lk-rela swap ! 16 vec-new lk-dsyms swap !
+    24 vec-new lk-ehv swap ! 40 vec-new lk-nsecs swap !
     1 vec-new lk-msg swap ! 1 vec-new lk-dynstr swap ! 24 vec-new lk-symtab swap !
     1 vec-new lk-strtab swap ! 1 vec-new lk-shstr swap !
     1024 smap_new_borrowed lk-smap swap ! 4096 smap_new_borrowed lk-sodefs swap !
@@ -4003,7 +4399,7 @@ word lk-done
     end
     lk-keep @ vec-drop lk-objs @ vec-drop lk-sos @ vec-drop lk-syms @ vec-drop
     lk-ars @ vec-drop lk-ldirs @ vec-drop lk-maps @ vec-drop lk-gotv @ vec-drop
-    lk-rela @ vec-drop lk-dsyms @ vec-drop lk-msg @ vec-drop lk-dynstr @ vec-drop
+    lk-rela @ vec-drop lk-dsyms @ vec-drop lk-ehv @ vec-drop lk-nsecs @ vec-drop lk-msg @ vec-drop lk-dynstr @ vec-drop
     lk-symtab @ vec-drop lk-strtab @ vec-drop lk-shstr @ vec-drop lk-osec @ vec-drop lk-vers @ vec-drop
     lk-smap @ smap_free lk-sodefs @ smap_free lk-soundefs @ smap_free lk-groups @ smap_free
     lk-rc @ hfree
@@ -4021,7 +4417,7 @@ word elf-link
     with a n in
         lk-init
         # (--libc: as the C compiler links, a library needed only when used)
-        lk-libc @ lk-kind @ 0 == and if lk-start-obj lk-asneeded 1 ! end
+        lk-cc? if lk-start-obj lk-asneeded 1 ! end
         a @ n @ lk-args
         lk-bad? not if lk-pull end
         lk-bad? not if lk-bind-syms end
@@ -4377,7 +4773,7 @@ word lk-ct-link
                 drop
                 ct-tb-n @
                 with s in
-                    "ld -z noexecstack -o '" tb-append pa @ pn @ tb-append "' '" tb-append ob @ dup strlen tb-append
+                    "ld -z noexecstack --eh-frame-hdr -o '" tb-append pa @ pn @ tb-append "' '" tb-append ob @ dup strlen tb-append
                     "'" tb-append lk-tbmode 2 ! tb-link-args lk-tbmode 0 ! " -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2" tb-append
                     ct-tb s @ + ct-tb-n @ s @ - sh-run
                     ct-tb-n s @ !

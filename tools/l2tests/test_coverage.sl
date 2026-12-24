@@ -224,3 +224,29 @@ end
         end
     end
 end
+
+# (a random program made smaller: the default clause's record held what the
+# block had before, taken for the clause's points; a memory fault)
+test "-O3: matches in the clauses of others"
+    "m.sl" "import except.sl
+:asm clob1 { } ;
+word mthrow
+end
+word f5
+end
+word f7 65536
+  let v0 v1 v2 v3 in
+    -4 -4387569967448368927 1 bor 9223372036854775807 band u% 65 rol if v1 u>= v0 dup 15 u< if v0 + else v3 bxor end < neg v0! rol v2! else -5 f5 2097152 dup drop u/ 3 u% v1! v2 8589934592 dup drop / -1000 u% v1! v2 -256 v0 -rot bxor - 3 127 shl min 16 % v3! end
+    -2147483649 v1 u<= dec 7 band match [100] => v0 1 * 65 rol 7 band match [1] => v0 65535 % 288230376151711744 dup drop % 7 band match [1] => [100] => [2] => [_] => end end end
+  end
+end
+word t7 try f7 end end
+word main
+  try t7 end
+end
+" write-scratch
+    let src srcn in
+        scratch l2s-in src srcn cmd_arg "--no-cache -O3 --coverage -o m" args 300000 cmd_timeout run
+        "the -O3 --coverage build" ok
+    end
+end

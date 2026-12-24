@@ -61,6 +61,7 @@ module.exports = grammar({
       $.flags_directive,
       $.priority_directive,
       $.compile_time,
+      $.static_assert,
       $.modifier,
       $._atom,
       ']',
@@ -201,6 +202,10 @@ module.exports = grammar({
     priority_directive: $ => seq('priority', choice($.number, $.word)),
 
     compile_time: $ => seq('compile-time', field('name', $.word)),
+
+    // static-assert CODE "message" end, at the top level (in compile-time
+    // code, after a condition, it is a word)
+    static_assert: $ => seq('static-assert', repeat($._item), $._closing_end),
 
     // Written after a definition (`immediate`, `compile-only`, ...) or
     // before one (`inline word`, `preserve word`).

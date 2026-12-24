@@ -65,6 +65,7 @@ module.exports = grammar({
       $.priority_directive,
       $.compile_time,
       $.static_assert,
+      $.private_block,
       $.modifier,
       $._atom,
       ']',
@@ -237,6 +238,9 @@ module.exports = grammar({
     // code, after a condition, it is a word)
     static_assert: $ => seq('static-assert', repeat($._item), $._closing_end),
 
+    // private ... end: definitions of the file's own
+    private_block: $ => seq('private', repeat($._top_level_item), $._closing_end),
+
     // Written after a definition (`immediate`, `compile-only`, ...) or
     // before one (`inline word`, `preserve word`).
     modifier: _ => choice(
@@ -248,6 +252,7 @@ module.exports = grammar({
       'preserve',
       'noinline',
       'noreturn',
+      'returns-twice',
       'must-use',
       'pure',
     ),

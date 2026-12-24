@@ -1008,7 +1008,7 @@ end
 word ir_emit_place_move
     let L to from in
         to ir_xmm? if
-            from ir_xmm? if "movapd" else from 100 >= if "movsd" else "movq" end end
+            from ir_xmm? if "movapd" elif from 100 >= if "movsd" else "movq" end
         elif from ir_xmm? if
             to 100 >= if "movsd" else "movq" end
         else "mov" end drop

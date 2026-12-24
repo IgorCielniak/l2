@@ -40,7 +40,7 @@ word term_home "\e[H" write_buf end
 # (term_clear, then term_home).
 word term_clear_home "\e[2J\e[H" write_buf end
 
-#term_goto [*, row | col] -> [*]
+#term_goto [*, row:int | col:int] -> [*]
 # Moves the cursor to row, col (both counted from 1).
 word term_goto
     let row col in
@@ -69,7 +69,7 @@ word term_leave term_cursor_show term_alt_screen_off end
 #  Size and colour
 # ---------------------------------------------------------------------------
 
-#term_size [* | fd] -> [*, rows | cols]
+#term_size [* | fd:int] -> [*, rows:int | cols:int]
 # The size of the terminal on fd (TIOCGWINSZ), or 0 0 when fd is not a
 # terminal.
 word term_size
@@ -84,7 +84,7 @@ word term_size
     end
 end
 
-#term_color? [* | fd] -> [* | flag]
+#term_color? [* | fd:int] -> [* | flag:flag]
 # Whether colour should be written to fd: it is a terminal, NO_COLOR is
 # not set to something (https://no-color.org) and TERM is not dumb.
 word term_color?
@@ -109,13 +109,13 @@ const SGR_CYAN 36
 const SGR_WHITE 37
 const SGR_DEFAULT 39
 
-#term_sgr [* | code] -> [*]
+#term_sgr [* | code:int] -> [*]
 # Writes the select-graphic-rendition sequence ESC [ code m: a colour
 # (SGR_RED, ...; add 10 for the background, 60 for the bright ones) or a
 # style (SGR_BOLD, ...; SGR_RESET for none).
 word term_sgr "\e[" write_buf puti "m" write_buf end
 
-#strbuf_append_sgr [*, sb | code] -> [* | sb]
+#strbuf_append_sgr [*, sb:ptr | code:int] -> [* | sb:ptr]
 # Appends the sequence term_sgr writes.
 word strbuf_append_sgr
     swap "\e[" strbuf_append swap strbuf_append_int 109 strbuf_append_char

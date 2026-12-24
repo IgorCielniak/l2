@@ -32,7 +32,7 @@ const TIOCSCTTY 21518
 const TIOCSPTLCK 1074025521
 const TIOCGPTN 2147767344
 
-#pty_open [*] -> [*, master | slave]
+#pty_open [*] -> [*, master:int | slave:int]
 # A new pseudo-terminal's two descriptors (close-on-exec), or 0 and a
 # negative errno.
 word pty_open
@@ -51,7 +51,7 @@ word pty_open
 end
 must-use
 
-#pty_resize [*, fd, rows | cols] -> [* | res]
+#pty_resize [*, fd:int, rows:int | cols:int] -> [* | res:int]
 # Sets the size of the pseudo-terminal (either descriptor); the program on
 # it gets SIGWINCH.  0 or a negative errno.
 word pty_resize
@@ -62,7 +62,7 @@ word pty_resize
     end
 end
 
-#pty_size [* | fd] -> [*, rows | cols]
+#pty_size [* | fd:int] -> [*, rows:int | cols:int]
 # The size of the pseudo-terminal (or terminal), or 0 0.
 word pty_size
     0 with fd ws in
@@ -74,7 +74,7 @@ word pty_size
     end
 end
 
-#pty_spawn [*, cmd, rows | cols] -> [*, pid | master]
+#pty_spawn [*, cmd:ptr, rows:int | cols:int] -> [*, pid:int | master:int]
 # Starts the command (process.sl's cmd_new ...) on a new pseudo-terminal
 # of the size: its pid (wait for it with wait_code) and the master, or 0
 # and a negative errno.  The command's environment, working directory
@@ -116,7 +116,7 @@ word pty_spawn
 end
 must-use
 
-#pty_read_all [*, fd | ms] -> [*, addr | len]
+#pty_read_all [*, fd:int | ms:int] -> [*, addr:ptr | len:int]
 # What the master reads until the program's side closes (EIO), or ms
 # milliseconds pass with nothing to read (-1: no limit), as a new string
 # (free it with str_free).

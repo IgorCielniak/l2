@@ -66,11 +66,11 @@ const __AP_DECL 80
 #  Declarations
 # ---------------------------------------------------------------------------
 
-#__ap_decl [*, ap | i] -> [* | d]
+#__ap_decl [*, ap:ptr | i:int] -> [* | d:ptr]
 # Declaration i.
 word __ap_decl __AP_DECL * swap 32 + @ + end
 
-#__ap_add [*, ap, name_addr, name_len, short, kind, help_addr | help_len] -> [* | ap]
+#__ap_add [*, ap:ptr, name_addr:ptr, name_len:int, short:int, kind:int, help_addr:ptr | help_len:int] -> [* | ap:ptr]
 # Adds a declaration, growing the table when it is full.
 word __ap_add
     let ap na nl short kind ha hl in
@@ -95,7 +95,7 @@ word __ap_add
     end
 end
 
-#ap_new [*, prog_addr, prog_len, desc_addr | desc_len] -> [* | ap]
+#ap_new [*, prog_addr:ptr, prog_len:int, desc_addr:ptr | desc_len:int] -> [* | ap:ptr]
 # A parser for the program named prog (for the usage line), with a
 # description for the help ("" for none).  -h / --help are declared.
 word ap_new
@@ -116,7 +116,7 @@ word ap_new
 end
 must-use
 
-#ap_free [* | ap] -> [*]
+#ap_free [* | ap:ptr] -> [*]
 # Frees the parser, its declarations, positional list and error message;
 # the strings it points to (names, help texts, argv) are not freed.
 word ap_free
@@ -129,25 +129,25 @@ word ap_free
     hfree
 end
 
-#ap_flag [*, ap, name_addr, name_len, short, help_addr | help_len] -> [* | ap]
+#ap_flag [*, ap:ptr, name_addr:ptr, name_len:int, short:int, help_addr:ptr | help_len:int] -> [* | ap:ptr]
 # Declares the flag --name (and -short, unless short is 0).
 word ap_flag
     >r >r 0 r> r> __ap_add
 end
 
-#ap_option [*, ap, name_addr, name_len, short, help_addr | help_len] -> [* | ap]
+#ap_option [*, ap:ptr, name_addr:ptr, name_len:int, short:int, help_addr:ptr | help_len:int] -> [* | ap:ptr]
 # Declares the option --name VALUE (and -short VALUE, unless short is 0).
 word ap_option
     >r >r 1 r> r> __ap_add
 end
 
-#ap_positional [*, ap, name_addr, name_len, help_addr | help_len] -> [* | ap]
+#ap_positional [*, ap:ptr, name_addr:ptr, name_len:int, help_addr:ptr | help_len:int] -> [* | ap:ptr]
 # Declares a required positional argument.
 word ap_positional
     >r >r 0 2 r> r> __ap_add
 end
 
-#__ap_find [*, ap, name_addr | name_len] -> [* | d]
+#__ap_find [*, ap:ptr, name_addr:ptr | name_len:int] -> [* | d:ptr]
 # The declaration with this name, or 0.
 word __ap_find
     0 with ap na nl found in
@@ -160,7 +160,7 @@ word __ap_find
     end
 end
 
-#__ap_find_short [*, ap | letter] -> [* | d]
+#__ap_find_short [*, ap:ptr | letter:int] -> [* | d:ptr]
 # The flag or option with this short letter, or 0.
 word __ap_find_short
     0 with ap c found in
@@ -179,7 +179,7 @@ end
 #  Help
 # ---------------------------------------------------------------------------
 
-#__ap_upper [*, sb, addr | len] -> [* | sb]
+#__ap_upper [*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 # Appends the name in upper case, '-' as '_'.
 word __ap_upper
     let a n in
@@ -192,7 +192,7 @@ word __ap_upper
     end
 end
 
-#__ap_left [*, sb | d] -> [* | sb]
+#__ap_left [*, sb:ptr | d:ptr] -> [* | sb:ptr]
 # Appends the left column of a declaration's help line:
 # "-s, --name VALUE", "    --name" or "name".
 word __ap_left
@@ -213,7 +213,7 @@ word __ap_left
     end
 end
 
-#__ap_usage [*, sb | ap] -> [* | sb]
+#__ap_usage [*, sb:ptr | ap:ptr] -> [* | sb:ptr]
 # Appends "usage: prog [options] pos1 pos2\n".
 word __ap_usage
     let ap in
@@ -232,7 +232,7 @@ word __ap_usage
     end
 end
 
-#__ap_section [*, sb, ap, kind, width, title_addr | title_len] -> [* | sb]
+#__ap_section [*, sb:ptr, ap:ptr, kind:int, width:int, title_addr:ptr | title_len:int] -> [* | sb:ptr]
 # Appends the help lines of the declarations of one kind (positionals for
 # kind 2, else flags and options) under a title, if there are any.
 word __ap_section
@@ -259,7 +259,7 @@ word __ap_section
     end
 end
 
-#__ap_help_text [*, sb | ap] -> [* | sb]
+#__ap_help_text [*, sb:ptr | ap:ptr] -> [* | sb:ptr]
 # Appends the whole help text.
 word __ap_help_text
     0 with ap width in
@@ -278,7 +278,7 @@ word __ap_help_text
     end
 end
 
-#ap_print_help [*, ap | fd] -> [*]
+#ap_print_help [*, ap:ptr | fd:int] -> [*]
 # Writes the help text to fd.
 word ap_print_help
     swap 256 strbuf_new swap __ap_help_text
@@ -288,7 +288,7 @@ word ap_print_help
     end
 end
 
-#ap_error [* | ap] -> [*, addr | len]
+#ap_error [* | ap:ptr] -> [*, addr:ptr | len:int]
 # The message of the last parse error, "" when there was none.
 word ap_error 72 + @ strbuf_str end
 
@@ -296,7 +296,7 @@ word ap_error 72 + @ strbuf_str end
 #  Parsing
 # ---------------------------------------------------------------------------
 
-#__ap_fail [*, ap, msg_addr, msg_len, arg_addr | arg_len] -> [* | status]
+#__ap_fail [*, ap:ptr, msg_addr:ptr, msg_len:int, arg_addr:ptr | arg_len:int] -> [* | status:int]
 # Records the error "msg arg", prints the usage line and the error to
 # stderr, and gives AP_ERROR.
 word __ap_fail
@@ -311,7 +311,7 @@ word __ap_fail
     end
 end
 
-#__ap_set [*, d, addr | len] -> [*]
+#__ap_set [*, d:ptr, addr:ptr | len:int] -> [*]
 # Gives the declaration a value (and counts it).
 word __ap_set
     let d a n in
@@ -323,13 +323,13 @@ word __ap_set
     end
 end
 
-#__ap_cstr [*, argv | i] -> [*, addr | len]
+#__ap_cstr [*, argv:ptr | i:int] -> [*, addr:ptr | len:int]
 # Argument i as a string.
 word __ap_cstr
     8 * + @ dup strlen
 end
 
-#__ap_commented_value? [*, ap, addr, len | more] -> [* | flag]
+#__ap_commented_value? [*, ap:ptr, addr:ptr, len:int | more:flag] -> [* | flag:flag]
 # The commented-out argument would take the next one as its value (more:
 # there is a next one): "--/name" of an option without "=VALUE", or
 # "-/abc" ending in an option's letter.
@@ -353,7 +353,7 @@ word __ap_commented_value?
     end
 end
 
-#ap_parse_args [*, ap, argv | argc] -> [* | status]
+#ap_parse_args [*, ap:ptr, argv:ptr | argc:int] -> [* | status:int]
 # Parses argc arguments from the array argv of C strings (without the
 # program name): AP_OK, AP_HELP (the help was printed) or AP_ERROR.
 word ap_parse_args
@@ -475,7 +475,7 @@ word ap_parse_args
     end
 end
 
-#ap_parse [* | ap] -> [* | status]
+#ap_parse [* | ap:ptr] -> [* | status:int]
 # Parses the program's own arguments (argv after the program name).
 word ap_parse
     argv 8 + argc 1 - ap_parse_args
@@ -485,19 +485,19 @@ end
 #  Results
 # ---------------------------------------------------------------------------
 
-#ap_count [*, ap, name_addr | name_len] -> [* | n]
+#ap_count [*, ap:ptr, name_addr:ptr | name_len:int] -> [* | n:int]
 # How many times the flag or option was given (0 for an unknown name).
 word ap_count
     __ap_find dup if 64 + @ end
 end
 
-#ap_flag? [*, ap, name_addr | name_len] -> [* | flag]
+#ap_flag? [*, ap:ptr, name_addr:ptr | name_len:int] -> [* | flag:flag]
 # 1 when the flag (or option) was given.
 word ap_flag?
     ap_count 0 >
 end
 
-#ap_get [*, ap, name_addr | name_len] -> [*, addr, len | found]
+#ap_get [*, ap:ptr, name_addr:ptr | name_len:int] -> [*, addr:ptr, len:int | found:flag]
 # The value of an option or positional; found is 0 (and addr len 0 0)
 # when it was not given.
 word ap_get
@@ -507,7 +507,7 @@ word ap_get
     dup 48 + @ swap 56 + @ 1
 end
 
-#ap_get_all [*, ap, name_addr | name_len] -> [* | sl]
+#ap_get_all [*, ap:ptr, name_addr:ptr | name_len:int] -> [* | sl:ptr]
 # Every value given to an option (or positional), in order, as a new
 # string list (free it with strlist_free; the strings are argv's or the
 # ones given to the parser).
@@ -519,7 +519,7 @@ word ap_get_all
     let sl in sl strlist_len upto sl swap strlist_get strlist_push end end
 end
 
-#ap_get_or [*, ap, name_addr, name_len, default_addr | default_len] -> [*, addr | len]
+#ap_get_or [*, ap:ptr, name_addr:ptr, name_len:int, default_addr:ptr | default_len:int] -> [*, addr:ptr | len:int]
 # The value of an option or positional, or the default when not given.
 word ap_get_or
     let da dl in
@@ -527,7 +527,7 @@ word ap_get_or
     end
 end
 
-#ap_get_int [*, ap, name_addr, name_len | default] -> [*, value | ok]
+#ap_get_int [*, ap:ptr, name_addr:ptr, name_len:int | default:int] -> [*, value:int | ok:flag]
 # The value of an option as a decimal integer, or the default (ok 1) when
 # not given; ok is 0 (and value 0) when the value is not a number.
 word ap_get_int
@@ -536,11 +536,11 @@ word ap_get_int
     end
 end
 
-#ap_pos_len [* | ap] -> [* | n]
+#ap_pos_len [* | ap:ptr] -> [* | n:int]
 # The number of positional arguments, declared or not.
 word ap_pos_len 64 + @ end
 
-#ap_pos [*, ap | i] -> [*, addr | len]
+#ap_pos [*, ap:ptr | i:int] -> [*, addr:ptr | len:int]
 # Positional argument i (from 0); "" past the last one.
 word ap_pos
     over ap_pos_len over <= over 0 < or if 2drop 0 0 ret end

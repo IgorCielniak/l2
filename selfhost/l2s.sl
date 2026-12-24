@@ -53469,8 +53469,8 @@ word rp-doc
                 eff if e effect-of else 0 end
                 dup if
                     ct-tb-n @
-                    let x:ExternLine s in
-                        x.result@ tb-dec " in -> " tb-append x.result_len@ tb-dec " out\n" tb-append
+                    let x:SetEffect s in
+                        x.ins@ tb-dec " in -> " tb-append x.outs@ tb-dec " out\n" tb-append
                         ct-tb s + ct-tb-n @ s - out-text
                         ct-tb-n s !
                     end
@@ -63244,7 +63244,7 @@ end
 word cov-guard-point
     let tag pl in
         pl 0 == cv-emw @ 0 == or if ret end
-        pl 47 shr pl 1 47 shl 1 - band -8 band
+        pl 47 shr pl 1 47 shl 1 - band -8 band as File
         let ln f in
             f 0 == if ret end
             cv-emw @ cv-ddef @ == f cv-dfile @ == and ln cv-dline @ == and not if
@@ -63273,7 +63273,7 @@ end
 word cov-point
     dup 0 == cv-emw @ 0 == or if drop ret end
     dup 7 band dup 1 == swap 4 == or if drop ret end
-    dup 47 shr swap 1 47 shl 1 - band -8 band
+    dup 47 shr swap 1 47 shl 1 - band -8 band as File
     let ln f in
         f 0 == if ret end
         cv-emw @ cv-def @ == f cv-file @ == and ln cv-line @ == and if ret end

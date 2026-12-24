@@ -173,6 +173,12 @@ word main 5 let x in pop-let end 0 end" "error[parser-control-frame-invalid]: ct
 word main 5 odd end 0 end" "error[parser-control-frame-invalid]: control frame field 'locals' must be a list of tokens or nil" compiled
 end
 
+test "the reference's defer that says when it runs"
+    "awk '/^### .let., .defer. and .arena-scope. written in L2/ { on = 1 } /^```/ { if (f != \"\") f = \"\"; else if (on && $0 == \"```l2\") f = \"p.sl\"; else if (on && $0 == \"```output\") { f = \"want\"; last = 1 } if (f == \"\" && last) exit; next } f != \"\" { print > f }' \"$ROOT/docs/reference.md\"" sh-tree
+    "p.sl --no-cache -o p" comp ok
+    "want" scratch-path file_read drop "p" exe-out 2swap assert-str=
+end
+
 test "a defer in control.sl's loops"
     "import control.sl
 word main

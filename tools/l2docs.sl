@@ -502,6 +502,14 @@ word def-kind
         let a m in
             kind K_EXTERN == if a m 40 index_of_byte else -1 end
             let p in
+                # (RET (*NAME)(...): a function pointer's word)
+                p 0 > if a p + 1 + m p - 1 - ltrim "*" starts_with? else 0 end if
+                    a p + 1 + m p - 1 - ltrim 1 - swap 1 + swap ltrim
+                    let b k in
+                        0 while dup k < if b over + c@ dup 32 > swap 41 != and else 0 end do 1 + end
+                        b swap kind ret
+                    end
+                end
                 p 0 > if
                     p while dup 0 > if a over 1 - + c@ dup 32 > swap 42 != and else 0 end do 1 - end
                     a over + p rot - kind ret

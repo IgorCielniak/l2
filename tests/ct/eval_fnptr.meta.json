@@ -1,0 +1,4 @@
+{
+  "description": "a C function pointer called by eval'd code",
+  "use_l2": true
+}

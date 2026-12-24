@@ -583,10 +583,22 @@
               "name": "storage.type.extern.l2"
             }
           },
-          "end": "(?<=\\))|(?=$|#)",
+          "end": "(?<=\\))(?!\\s*\\()|(?=$|#)",
           "patterns": [
             {
-              "match": "([^\\s()\\[\\]{};,#\\\"'`]+)(?=\\s*\\()",
+              "comment": "a function pointer's (*NAME)",
+              "match": "\\(\\s*(\\*)\\s*([^\\s()\\[\\]{};,#\\\"'`*]+)\\s*\\)(?=\\s*\\()",
+              "captures": {
+                "1": {
+                  "name": "storage.type.c.l2"
+                },
+                "2": {
+                  "name": "entity.name.function.l2"
+                }
+              }
+            },
+            {
+              "match": "([^\\s()\\[\\]{};,#\\\"'`]+)(?=\\s*\\((?!\\s*\\*))",
               "name": "entity.name.function.l2"
             },
             {

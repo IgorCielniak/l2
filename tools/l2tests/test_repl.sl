@@ -318,6 +318,9 @@ test "a line's code after its definitions, compile-time lines, '#' and :type and
         p pty-text "<4> 9 10 69 1\n" assert-contains
         p ":type ct-definition-set-effect\r" pty-send
         p pty-text "ct-definition-set-effect  builtin\n" assert-contains
+        p "extern long (*lp)(long a, const char *b)\r" pty-send
+        p ":effect lp\r" pty-send
+        p pty-text "[long a, const char *b] -> [long]  (C function)\n" assert-contains
         p ":type syscall\r" pty-send
         p pty-text "syscall  asm\n" assert-contains
         p pty-end 0 assert=

@@ -205,11 +205,12 @@ module.exports = grammar({
       optional(seq('as', field('alias', $.word))),
     ),
 
-    // extern NAME [IN OUT]   or   extern <C return type> NAME(<params>)
+    // extern NAME [IN OUT]   or   extern <C return type> NAME(<params>),
+    // extern <C return type> (*NAME)(<params>)
     extern_declaration: $ => prec.right(seq(
       'extern',
       repeat1(choice($.word, $.number)),
-      optional($.c_parameters),
+      repeat($.c_parameters),
     )),
 
     // callback <C return type> NAME(<params>): NAME.cb is a C function pointer

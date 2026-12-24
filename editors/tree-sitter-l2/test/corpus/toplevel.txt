@@ -24,6 +24,7 @@ Externs
 
 extern malloc 1 1
 extern void qsort(void* base, long n, long size, void* cmp)
+extern int (*visit)(long n)
 
 --------------------------------------------------------------------------------
 
@@ -42,6 +43,13 @@ extern void qsort(void* base, long n, long size, void* cmp)
       (word)
       (word)
       (word)
+      (word)
+      (word)))
+  (extern_declaration
+    (word)
+    (c_parameters
+      (word))
+    (c_parameters
       (word)
       (word))))
 

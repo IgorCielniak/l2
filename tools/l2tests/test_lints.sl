@@ -527,6 +527,22 @@ test "must-use: on by default, an error under --check, -W no-must-use"
     code 0 assert=
 end
 
+test-each "must-use after an extern is the extern's"
+    ( "extern int abs(int n) must-use" "1 abs drop" "'abs'" )
+    ( "extern abs 1 1\nmust-use" "1 abs drop" "'abs'" )
+    ( "extern int (*fp)(int n) must-use" "1 0 fp drop" "'fp'" )
+    ( "extern int (*fp)(int n) must-use" "1 0 fp ignore 1 before drop" "" )
+    let e en b bn m mn in
+        "mx.sl" "import stdlib.sl\n\nword before end\n" e en str_cat "\nword main " str_cat b bn str_cat " 0 end\n" str_cat write-scratch 2drop
+        scratch "mx.sl --no-cache --no-artifact" lint-in
+        code 0 assert=
+        mn if
+            err "warning[warning-must-use]: the result of " m mn str_cat " is dropped" str_cat assert-contains
+            err "1 warning(s)" assert-contains
+        else err "must-use" assert-not-contains end
+    end
+end
+
 # ---- Lints as plugins ---------------------------------------------------------
 
 #own-lint [*] -> [*]

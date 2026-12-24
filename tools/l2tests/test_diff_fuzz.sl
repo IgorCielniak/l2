@@ -14,7 +14,9 @@
 # * random valid programs built at -O2 and at -O3 (its SSA form, checked
 #   after each pass by L2_IR_VERIFY) print the same and exit the same;
 # * random programs on doubles (float_fuzz.sl) print the same bits at -O0,
-#   -O2 and -O3.
+#   -O2 and -O3;
+# * C functions of random signatures get the same arguments, and give the
+#   same result, from C, from L2 by their name and from L2 by their address.
 #
 # The programs are tools/test_diff_fuzz.py's: made from Python's
 # random.Random(SEED) (+1, +2, +3 for the other kinds), drawn as Python
@@ -451,6 +453,167 @@ test-each "random nests of blocks: the recorded ones taken, and alike at -O0 and
                     i 3 recorded? if "blocks b" i named 2swap fuzz-golden else 2drop end
                 else str_free 2drop end
             end
+        end
+        mt_free
+    end
+end
+
+# ---- C functions of random signatures -------------------------------------------
+
+const C_TYPES "signed char;short;int;long;long long;unsigned char;unsigned short;unsigned int;unsigned long;float;double;double;struct Two;struct Mix;struct Big"
+
+const C_HEAD "#include <stdio.h>
+struct Two { long a, b; } two = { -1, 1L << 40 };
+struct Mix { double a; long b; } mix = { 0.125, -77 };
+struct Big { long a, b, c; } big = { 5, -6, 1L << 50 };
+#define END (putchar('\\n'), fflush(stdout))
+void show_n(long x) { printf(\" %ld\", x); }
+void show_d(double x) { printf(\" %.17g\", x); }
+void show_two(struct Two x) { show_n(x.a); show_n(x.b); }
+void show_mix(struct Mix x) { show_d(x.a); show_n(x.b); }
+void show_big(struct Big x) { show_n(x.a); show_n(x.b); show_n(x.c); }
+void line(void) { END; }
+void *at_two(void) { return &two; }
+void *at_mix(void) { return &mix; }
+void *at_big(void) { return &big; }
+"
+
+const L2_HEAD "import stdlib.sl
+cstruct Two cfield a long cfield b long end
+cstruct Mix cfield a double cfield b long end
+cstruct Big cfield a long cfield b long cfield c long end
+extern void show_n(long x)
+extern void show_d(double x)
+extern void show_two(struct Two x)
+extern void show_mix(struct Mix x)
+extern void show_big(struct Big x)
+extern void line(void)
+extern void *at_two(void)
+extern void *at_mix(void)
+extern void *at_big(void)
+"
+
+#sb-text [* | sb] -> [*, addr | len]
+word sb-text dup strbuf_data swap strbuf_len end
+
+#c-kind [*, type | len] -> [* | k]
+# A C type's kind: 0 an integer, 1 a float, 2 to 4 a struct.
+word c-kind
+    let t tn in
+        t tn "float" streq t tn "double" streq or if 1 ret end
+        t tn "struct Two" streq if 2 ret end
+        t tn "struct Mix" streq if 3 ret end
+        t tn "struct Big" streq if 4 ret end
+        0
+    end
+end
+
+#c-show [* | k] -> [*, addr | len]
+# The C function that prints a value of the kind.
+word c-show let k in "show_n;show_d;show_two;show_mix;show_big" ';' k item-at end end
+
+#c-value [* | k] -> [*, in-c, c-len, in-l2 | l2-len]
+# A random value of the kind, as C and as L2 write it.
+word c-value
+    let k in
+        k 0 == if
+            -70000 70000 g-int 0 40 g-int shl int>s 2dup "L" str_cat 2swap ret
+        end
+        k 1 == if -4000 4000 g-int int>float 8.0 f/ f>str str_copy 2dup ret end
+        "two;mix;big" ';' k 2 - item-at 2dup "at_" 2swap str_cat
+    end
+end
+
+#c-one [*, c, l | i] -> [*, c | l]
+# Function I: it prints what it gets and gives a value; its calls from C
+# (cI), by its name (nI) and by its address (pI), two locals kept around.
+word c-one
+    C_TYPES ';' C_TYPES ';' items-count g-below item-at
+    0 12 g-int 8 g-below 0 ==
+    let c l i rt rtn count void in
+        rt rtn c-kind dup c-value let rk rc rcn rl rln in
+            void if "void" rtn! rt! end
+            256 strbuf_new 256 strbuf_new 256 strbuf_new 256 strbuf_new
+            let sig body cargs largs in
+                count for j in
+                    C_TYPES ';' C_TYPES ';' items-count g-below item-at
+                    let t tn in
+                        t tn c-kind dup c-value let k a an b bn in
+                            sig j if ", " +s end t tn +s " a" +s j +n sig!
+                            body k c-show +s "(a" +s j +n "); " +s body!
+                            cargs j if ", " +s end a an +s cargs!
+                            largs b bn +s " " +s largs!
+                        end
+                    end
+                end
+                count 0 == if sig "void" +s sig! end
+                c rt rtn +s " f" +s i +n "(" +s sig sb-text +s ") { " +s body sb-text +s
+                void not if "return " +s rc rcn +s "; " +s end "}\nvoid c" +s i +n "(void) { " +s
+                void if "f" +s i +n "(" +s cargs sb-text +s "); " +s
+                else rk c-show +s "(f" +s i +n "(" +s cargs sb-text +s ")); " +s end
+                "show_n(4); line(); }\nvoid *p" +s i +n "(void) { return (void *)f" +s i +n "; }\n" +s c!
+                l "extern " +s rt rtn +s " f" +s i +n "(" +s sig sb-text +s ")\nextern " +s
+                rt rtn +s " (*q" +s i +n ")(" +s sig sb-text +s ")\nextern void c" +s i +n
+                "(void)\nextern void *p" +s i +n "(void)\nword n" +s i +n " let a b in " +s
+                largs sb-text +s "f" +s i +n void if " " else " " +s rk c-show end +s
+                " a b - show_n line end end\nword a" +s i +n " let a b in " +s
+                largs sb-text +s "p" +s i +n " q" +s i +n void if " " else " " +s rk c-show end +s
+                " a b - show_n line end end\n" +s l!
+                sig strbuf_free body strbuf_free cargs strbuf_free largs strbuf_free
+            end
+        end
+        c l
+    end
+end
+
+#c-signatures [* | count] -> [*, c, c-len, l2 | l2-len]
+# COUNT C functions and the program that calls each, in the three ways.
+word c-signatures
+    let count in
+        256 strbuf_new C_HEAD +s 256 strbuf_new L2_HEAD +s
+        count for i in i c-one end
+        "word main\n" +s
+        3 for way in
+            count for i in
+                way 0 == if " c" +s i +n else way 1 == if " 9 5 n" else " 9 5 a" end +s i +n end
+            end
+            "\n line\n" +s
+        end
+        " 0\nend\n" +s
+        let c l in c strbuf_detach l strbuf_detach end
+    end
+end
+
+@timeout 600000
+test-each "C functions of random signatures, called by name and by address" ( 0 ) ( 1 ) ( 2 ) ( 3 )
+    let shard in
+        "cc" have? not if "no C compiler (cc)" skip-test end
+        seed 100 + shard + mt_new dup py-use
+        iterations c-signatures
+        let c cn l ln in
+            "sig.c" c cn write-scratch 2drop
+            "sig.sl" l ln write-scratch 2drop
+        end
+        "cc" cmd_new "-w -O1 -c sig.c -o sig.o" args scratch cmd_cwd run
+        code if err fail-test end
+        "-O0;-O1;-O2;-O3;-O2 --check-dstack --check-rstack;-O3 --backend nasm" ';' split_char
+        let levels in
+            levels strlist_len for i in
+                scratch l2s-in "sig.sl sig.o -o sig --no-cache" args levels i strlist_get args run
+                code if err fail-test end
+                err "" assert-str=
+                "sig" scratch-path cmd_new run
+                code 0 assert=
+                out "\n\n" split
+                let ways in
+                    ways 0 strlist_get " 4\n" assert-contains
+                    ways strlist_len 4 assert=
+                    ways 1 strlist_get ways 0 strlist_get assert-str=
+                    ways 2 strlist_get ways 0 strlist_get assert-str=
+                    ways strlist_free
+                end
+            end
+            levels strlist_free
         end
         mt_free
     end

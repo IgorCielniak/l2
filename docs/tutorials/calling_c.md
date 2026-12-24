@@ -344,5 +344,6 @@ L2's own.)
 - [Embedding L2](embedding.md): C and Python programs that run L2.
 - [A C library written in L2](c_library.md): the other direction, a library that C programs
   link. [The reference](../reference/c.md#a-librarys-c-header) has all its rules.
+- [Function pointers](../reference/c.md#function-pointers): calling a C function by its address.
 - `--linker cc` and `--linker ld` link with the tools of your system instead of the
   compiler's own linker.

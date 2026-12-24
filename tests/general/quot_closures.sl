@@ -37,7 +37,17 @@ word classify
     q( dup 0 < if drop "negative" else 0 == if "zero" else "positive" end end ) qcall
 end
 
+#kind [* | n] -> [* | k]
+# A `|` in a match clause's brackets is not the one after captured names.
+word kind
+    let base in
+        3 q( match [1 | 2] => 10 [3 | 4] => 20 [_] => 30 end ) qcall
+        2 q( base | match [1 | 2] => base @ [_] => 0 end ) qcall +
+    end
+end
+
 word main
+    5 kind puti cr
     q( 1 + ) 5 over qcall puti cr
     10 swap curry dup qlen puti cr qcall puti cr
     3 adder dup 4 swap qcall puti cr qfree

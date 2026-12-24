@@ -11,4 +11,6 @@ caught 3
 inner finally
 outer finally
 caught 9
+f caught 1
+f caught -1
 0

@@ -941,7 +941,8 @@ data stack, `r13` the return stack).
   every compile-time built-in of l2c (its own compile-time VM, macros, `match`,
   rewrites, language packs, events, error recovery, C calls at compile time) and
   l2c's options: its optimizer at every level (`-O3`'s SSA form through a translation
-  of l2c's C code, `selfhost/l2s_ssa_c.sl`), its checks (stack effects,
+  of l2c's C code, `selfhost/l2s_ssa_c.sl`; doubles in xmm registers,
+  `selfhost/l2s_ssa_fp.sl`), its checks (stack effects,
   `--check-rstack`, `--check-dstack`, `--check-overflow`, `--stack-guard`, `--leak-check`), the
   debugging builds (`--debug`, `--crash-handler`, `--profile`, `--coverage`), the
   diagnostics and lints, libraries with C wrappers (`--artifact`, `--c-abi`),

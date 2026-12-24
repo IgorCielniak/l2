@@ -2292,6 +2292,7 @@ word ssa-decl-ra
                     ra @ 128 + m @ ci32!
                 end
             end
+            r @ ad-flags @ 4 band if r @ ra @ ir_fp_decl end
             r @ ad-ra ra @ !
             ra @
         end
@@ -2980,3 +2981,4 @@ word rc-slot
 end
 
 import l2s_ssa_c.sl
+import l2s_ssa_fp.sl

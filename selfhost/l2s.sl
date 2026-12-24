@@ -68718,8 +68718,8 @@ end
 word ad-wr-split
     let e st bk in
         e ad-rec dup 0 == if drop ret end
-        dup ad-flags @ 2 band 0 == if drop ret end
-        ad-wrl @ str-text 5 - swap 5 + swap
+        dup AsmDecl.flags@ 2 band 0 == if drop ret end
+        AsmDecl.wrl@ str-text 5 - swap 5 + swap
         let a n in
             obuf @ on @ + obuf @ st +
             let en p in

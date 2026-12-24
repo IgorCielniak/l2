@@ -44040,7 +44040,9 @@ word put-sysv-wrapper
         "    push rbx" say
         "    push r12" say
         "    push r13" say
-        "    sub rsp, 56" say
+        "    sub rsp, 72" say
+        "    mov [rbp - 96], r14" say
+        "    mov [rbp - 88], r15" say
         "    mov [rbp - 80], rdi" say
         "    mov [rbp - 72], rsi" say
         "    mov [rbp - 64], rdx" say
@@ -44068,7 +44070,9 @@ word put-sysv-wrapper
         "    call " type e @ label-text type nl
         "    mov rax, [r12]" say
         "    add r12, 8" say
-        "    add rsp, 56" say
+        "    mov r14, [rbp - 96]" say
+        "    mov r15, [rbp - 88]" say
+        "    add rsp, 72" say
         "    pop r13" say
         "    pop r12" say
         "    pop rbx" say

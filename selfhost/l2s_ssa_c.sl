@@ -752,6 +752,8 @@ end
 #asm_auto_inline_ok [* | def] -> [* | r]
 word asm_auto_inline_ok
     with def in
+        # (--leak-check: the :asm words stay calls, named in a report's chain)
+        opt-leak @ if 0 ret end
         def @ not if 1 else def @ 8 + @ not end if
             0 ret
         end

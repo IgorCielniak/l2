@@ -11,7 +11,8 @@ explains them by example.
 
 ## Building the compiler
 
-You need Linux on x86-64 and GNU `ld`. From the root of the repository:
+You need Linux on x86-64 (the compiler assembles and links programs itself). From
+the root of the repository:
 
 ```bash
 make

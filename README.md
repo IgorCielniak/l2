@@ -55,10 +55,11 @@ If you've used **Forth** or **Factor**, L2 will feel familiar. If you've hand-wr
 
 **Required:**
 
-- GNU binutils (`ld`, `ar`): `l2s` assembles and writes a program itself, and
-  `ld` links it when it calls C functions or libraries, and for shared libraries,
-  `--pie` and `--libc`
 - Linux x86-64
+
+`l2s` assembles and links programs itself, those that call C functions or
+libraries too, and writes shared libraries and archives (`--linker own`, the
+default).
 
 No C compiler is needed to build the compiler, its library or the tools: they are
 L2 programs, and the compiler is built from a seed kept in the repository (see
@@ -66,7 +67,10 @@ L2 programs, and the compiler is built from a seed kept in the repository (see
 
 **Optional:**
 
-- A C compiler (`cc`): `--libc` links with it, `cimport` reads a header through
+- GNU binutils (`ld`, `ar`): `--linker ld` links with them, and so does the own
+  linker's fallback for what it cannot link (thread-local storage, an `-Wl` option
+  it does not know)
+- A C compiler (`cc`): `--linker cc` links with it, `cimport` reads a header through
   `cc -E`, the corpus's cases with a C file (`NAME.c`) and C hosts of `libl2` are built with
   it, and so is the retired `l2c` (`make l2c`).
 - NASM, for `--backend nasm` and the tests that compare the own assembler with nasm
@@ -830,7 +834,10 @@ Common options:
 - `--run`: Run the program once built (the arguments after `--` are its own)
 - `--debug`, `--crash-handler`, `--profile`, `--coverage`: builds for gdb, crash
   reports, profiles and coverage (see [Debugging & Profiling](#debugging--profiling))
-- `--backend nasm`: Assemble with nasm and link with ld instead of the own assembler
+- `--backend nasm`: Assemble with nasm instead of the own assembler
+- `--linker own|ld|cc`: What links the program or library: the own linker (the
+  default), or ld (cc with `--libc`, ar for an archive), or cc; `L2_LINKER` sets the
+  default
 - `--force`: Rebuild everything (ignore cache)
 - `--no-cache`: Skip compiler caches but allow tool-level incremental builds
 - `-v [LEVEL]`: Verbosity (1-4 for timing and diagnostics; `-v` alone is 1, `-vv` to
@@ -933,9 +940,8 @@ data stack, `r13` the return stack).
   the stdlib, and its programs import it from the repository's `stdlib/` (l2s looks up
   from its executable's directory for it).
 
-l2s builds the program itself, with its own assembler and ELF writer (`a.out`
-unless `-o` names it; `ld` links a program that calls C functions or libraries, and
-`--artifact` makes an object that `ld` or `ar` takes; `--run` runs it); `--emit-asm`
+l2s builds the program itself, with its own assembler, ELF writer and linker (`a.out`
+unless `-o` names it; `--run` runs it); `--emit-asm`
 writes the assembly instead, to stdout with `-o -`. `l2s --help` lists its options.
 
 #### The seed
@@ -1235,13 +1241,27 @@ Use `--no-cache` to skip the build cache (but keep the incremental steps). Use `
 to rebuild from scratch.
 
 l2s assembles the program with its own assembler and writes the executable
-itself (an object that `ld` links when the program has externs or libraries, or for
-`--artifact`, `--pie` and `--libc`). The encoder writes nasm's bytes for every
+itself (an object that the own linker links when the program has externs or libraries,
+or for `--artifact`, `--pie` and `--libc`). The encoder writes nasm's bytes for every
 instruction nasm takes in 64-bit mode: the common ones by hand-written cases, the rest
 from nasm's instruction table (`tools/gen_x86_table.sl` turns nasm's `insns.dat` into
 it), matched and encoded as nasm does (`tools/l2tests/test_x86_encoder.sl` checks it against
-nasm). `--backend nasm` (or `L2_BACKEND=nasm`) uses `nasm` and `ld` instead, as does
+nasm). `--backend nasm` (or `L2_BACKEND=nasm`) uses `nasm` instead, as does
 any program the own assembler cannot build.
+
+The own linker (`--linker own`, the default; `L2_LINKER` sets another) links the
+object with the libraries the command line gives (`-l`, `-L`, archives, objects and
+shared libraries, GNU linker scripts such as `libc.so`'s) into a dynamically linked
+executable or PIE (`PT_INTERP`, `PT_DYNAMIC`, a lazy PLT and a GOT, copy relocations
+for C data such as `stdout`) or a shared library, and writes `--artifact static`'s
+archive with its symbol index itself. With `--libc` it adds the C library's start
+(`__libc_start_main`) itself. Its output has a `DT_HASH` table and unversioned
+symbols. What it cannot link (thread-local storage, text relocations of a shared
+library, an `-Wl` option it does not know) goes to `ld` (`cc` with `--libc`), said
+with `-v`, or is an error with `--linker own`. `--linker ld` links with ld (cc with
+`--libc`, ar for an archive) as before, `--linker cc` with cc.
+`tools/l2tests/test_own_linker.sl` builds programs and libraries with both and
+compares them.
 
 l2s assembles the body of an `:asm` word compile-time code runs with its own assembler
 (the native encoder, the default backend's); an instruction it rejects is the error
@@ -2061,7 +2081,8 @@ extern l2_words_forget 2 1
    through an SSA form first)
 6. **Assembly**: the own assembler and ELF writer → executable, or an object
    (`nasm` with `--backend nasm`)
-7. **Linking**: `ld`, when the program calls C functions or libraries, or for a library
+7. **Linking**: the own linker (or `ld` or `cc`, `--linker`), when the program calls C
+   functions or libraries, or for a library
 
 Each step can be cached and profiled.
 

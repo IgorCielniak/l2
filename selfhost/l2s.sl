@@ -21178,7 +21178,7 @@ inline :asm ns-onames [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4450] 
 inline :asm ns-on [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4458] } ;
 inline :asm ns-skips [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4460] } ;     # the text's import ... only lines, not renamed (Range)
 inline :asm ns-nskip [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4468] } ;
-inline :asm mlate [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4538] } ;     # the names a match tests that are not defined where it is (64 bytes each, see match-late)
+inline :asm mlate [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4538] } ;     # the names a match tests that are not defined where it is (LateName, see match-late)
 inline :asm mlate-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4548] } ;
 # (the first of them an eval's text has: libl2s checks and writes those
 # from it; the compiler leaves it 0)
@@ -23502,7 +23502,7 @@ end
 
 #c-split-declarators [*, addr:ptr | n:int] -> [* | count:int]
 # The declarations of a declaration with commas (int x, *y),
-# one each, in cdecls (address, length).
+# one each, in cdecls (Text).
 word c-split-declarators
     let d n in
         d n 0 ',' find-byte 0 < d n 0 '(' find-byte 0 >= or if
@@ -27401,8 +27401,7 @@ end
 # written by batch-text-ct), which hands those three to cth-syscall on a
 # stack of its own, one at a time.
 
-inline :asm cth-vars [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4348] } ;   # the trap's lock, its stacks' block, the heap's next address and
-      # end, the free ranges (address, length: by address) and their count
+inline :asm cth-vars [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4348] } ;   # (HeapVars)
       # (cells 0x4348 to 0x4370; 0x43a8: the process the heap is served in)
 
 inline word cth-lock cth-vars end

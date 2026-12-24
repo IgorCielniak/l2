@@ -736,6 +736,9 @@ blue
 1
 ```
 
+The generated words have [kinds](#kinds-kind-and-as): `Color.red` is a `Color`, `Color.name` takes
+one, `Shape.rect` takes its fields' kinds and leaves a `Shape`.
+
 The form records each type in `ct_store.sl`'s store, for tools and the kinds:
 `"enum.types"` lists the names, `"enum.type:NAME"` is a map (`form`, `name`,
 `members`: maps of `name`, `full` and `value`), and `"enum.case:NAME.MEMBER"` names

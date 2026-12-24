@@ -51,7 +51,7 @@ let s:asm_label = '^\s*[A-Za-z_.$?@][A-Za-z0-9_.$?@#~]*:'
 " The line that ends an :asm body: a } before any ; comment.
 let s:asm_end = '^[^;]*}'
 " A line that may open or close a block (most lines do neither).
-let s:blocky_words = 'word\|if\|for\|while\|begin\|with\|let\|defer\|arena-scope\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|da_foreach\|strlist_foreach\|upto\|range\|try\|func\|fend\|macro\|end\|again\|else\|elif\|;\|:asm\|=>\|block-opener\|q(\|)'
+let s:blocky_words = 'word\|static-assert\|if\|for\|while\|begin\|with\|let\|defer\|arena-scope\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|da_foreach\|strlist_foreach\|upto\|range\|try\|enum\|bits\|variant\|private\|func\|fend\|macro\|end\|again\|else\|elif\|;\|:asm\|=>\|block-opener\|q(\|)'
 let s:blocky = '\%#=1\C\%(^\|[ \t]\)\%(' . s:blocky_words . '\)\%([ \t]\|$\)\|[{}]'
 
 " The index of the character closing a string (") or quotation (`) from i
@@ -174,7 +174,7 @@ function! s:End(st) abort
     if s:Top(a:st) ==# 'M'
       call s:Pop(a:st)
     endif
-  elseif top ==# 'M' || top ==# 'b' || top ==# 'e'
+  elseif top ==# 'M' || top ==# 'b' || top ==# 'e' || top ==# 'P'
     call s:Pop(a:st)
   endif
 endfunction
@@ -185,6 +185,27 @@ function! s:Track(tok, st) abort
     return
   endif
   let tok = a:tok
+  " (what an enum, bits or variant lists up to its end are names; at the top
+  " level only: elsewhere these are a program's own words)
+  let top = s:Top(a:st)
+  if top ==# 'N'
+    if tok ==# 'end'
+      call s:Pop(a:st)
+    endif
+    return
+  endif
+  if top ==# '' || top ==# 'P'
+    if tok ==# 'enum' || tok ==# 'bits' || tok ==# 'variant'
+      call s:Push(a:st, 'N')
+      let a:st.named = 1
+      return
+    endif
+    " (a private block: its definitions one level in)
+    if tok ==# 'private' && top ==# ''
+      call s:Push(a:st, 'P')
+      return
+    endif
+  endif
   if tok ==# 'word' || tok ==# 'block-opener'
     let a:st.named = 1
   endif
@@ -202,6 +223,9 @@ function! s:Track(tok, st) abort
   endif
   if tok ==# 'match'
     call s:Push(a:st, 'M')
+  elseif tok ==# 'static-assert' && empty(a:st.stack)
+    " (at the top level; after a condition in a definition it is a word)
+    call s:Push(a:st, 'e')
   elseif tok ==# 'begin'
     call s:Push(a:st, 'b')
   elseif s:Opener(tok)

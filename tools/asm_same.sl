@@ -78,16 +78,17 @@ import json.sl
 import diff.sl
 import threads.sl
 import time.sl
+import enum.sl
 
 # How a side builds a program.
-const MODE_NODCE 0     # with --no-dce: every word
-const MODE_LIB 1       # --artifact obj, for a program without main: every word
-const MODE_DCE 2       # the default build: the words main reaches
+enum Mode
+    nodce       # with --no-dce: every word
+    lib         # --artifact obj, for a program without main: every word
+    dce         # the default build: the words main reaches
+end
 
 # A program's result.
-const RES_SAME 1
-const RES_DIFF 2
-const RES_SKIP 3
+enum Result same 1 diff skip end
 
 # The lines of a difference printed for a program, and of a failed
 # build's output.
@@ -128,7 +129,7 @@ global g_stop          # set by SIGINT and SIGTERM
 struct Prog
     field path 8       # relative to the trees
     field path_len 8
-    field result 8     # 0 while it is built, else RES_SAME, RES_DIFF or RES_SKIP
+    field result 8     # 0 while it is built, else Result.same, Result.diff or Result.skip
     field text 8       # what the report prints for it, a string
     field text_len 8
 end
@@ -139,7 +140,7 @@ struct Build
     field env 8        # its "env": NAME, value, ... (a string list)
     field skip 8       # 1 when it says "skip": true
     field state 8      # 0 waiting, 1 running, 2 done
-    field mode 8       # MODE_NODCE, MODE_LIB or MODE_DCE
+    field mode 8       # Mode.nodce, Mode.lib or Mode.dce
     field pid 8
     field start 8      # monotonic_ns when it started
     field code 8       # its exit code (a negative errno when it could not start)
@@ -558,8 +559,8 @@ end
 #mode-log [* | mode] -> [*, addr | len]
 # The name of the file a build in that mode writes its output to.
 word mode-log
-    dup MODE_NODCE == if drop "no-dce.log" ret end
-    MODE_LIB == if "library.log" else "default.log" end
+    dup Mode.nodce == if drop "no-dce.log" ret end
+    Mode.lib == if "library.log" else "default.log" end
 end
 
 #log-path [*, i, s | mode] -> [*, addr | len]
@@ -613,8 +614,8 @@ end
 
 #mode-args [*, cmd | mode] -> [* | cmd]
 word mode-args
-    dup MODE_NODCE == if drop "--no-dce" cmd_arg ret end
-    MODE_LIB == if "--artifact" cmd_arg "obj" cmd_arg end
+    dup Mode.nodce == if drop "--no-dce" cmd_arg ret end
+    Mode.lib == if "--artifact" cmd_arg "obj" cmd_arg end
 end
 
 #build-cmd [*, i | s] -> [* | cmd]
@@ -701,8 +702,8 @@ end
 word next-mode
     2dup build Build.mode@
     let i s m in
-        m MODE_LIB != if i s main-missing? if MODE_LIB ret end end
-        m MODE_NODCE == if MODE_DCE ret end
+        m Mode.lib != if i s main-missing? if Mode.lib ret end end
+        m Mode.nodce == if Mode.dce ret end
         -1
     end
 end
@@ -826,15 +827,15 @@ word status-line
 end
 
 #first-mode [*] -> [* | mode]
-# The mode a build starts in: MODE_NODCE, or MODE_DCE with --dce.
-word first-mode g_dce @ if MODE_DCE else MODE_NODCE end end
+# The mode a build starts in: Mode.nodce, or Mode.dce with --dce.
+word first-mode g_dce @ if Mode.dce else Mode.nodce end end
 
 #mode-text [* | b] -> [*, addr | len]
 # How the build was made.
 word mode-text
     Build.mode@
-    dup MODE_NODCE == if drop "with --no-dce" ret end
-    dup MODE_LIB == if drop "as a library (--artifact obj: it has no main)" ret end
+    dup Mode.nodce == if drop "with --no-dce" ret end
+    dup Mode.lib == if drop "as a library (--artifact obj: it has no main)" ret end
     drop g_dce @ if "the default build" else "without --no-dce (it failed with it)" end
 end
 
@@ -1112,7 +1113,7 @@ end
 #timed-out [* | i] -> [*]
 word timed-out
     let i in
-        i RES_DIFF i "DIFF" status-line ": timed out (after " strbuf_append g_timeout @ strbuf_append_int
+        i Result.diff i "DIFF" status-line ": timed out (after " strbuf_append g_timeout @ strbuf_append_int
         "s) on " strbuf_append
         i 0 build Build.late@ i 1 build Build.late@ and if
             "both sides" strbuf_append
@@ -1128,7 +1129,7 @@ end
 # that failed.
 word modes-differ
     let i in
-        i RES_DIFF i "DIFF" status-line
+        i Result.diff i "DIFF" status-line
         ": the old side built it " strbuf_append i 0 build mode-text strbuf_append
         ", the new side " strbuf_append i 1 build mode-text strbuf_append
         2 upto
@@ -1145,7 +1146,7 @@ word one-fails
     let i in
         i 0 build Build.code@ 0 == if 1 else 0 end
         let s in
-            i RES_DIFF i "DIFF" status-line ": fails only on the " strbuf_append s side-name strbuf_append
+            i Result.diff i "DIFF" status-line ": fails only on the " strbuf_append s side-name strbuf_append
             " side (" strbuf_append i s build code-text ")" strbuf_append
             i s log-head
             strbuf_detach set-result
@@ -1161,7 +1162,7 @@ word both-fail
         i 0 build i 1 build
         let bo bw in
             bo Build.mode@ bw Build.mode@ == bo Build.code@ bw Build.code@ == and not if
-                i RES_DIFF i "DIFF" status-line ": fails on both sides, differently (old: " strbuf_append
+                i Result.diff i "DIFF" status-line ": fails on both sides, differently (old: " strbuf_append
                 bo code-text ", " strbuf_append bo mode-text strbuf_append "; new: " strbuf_append
                 bw code-text ", " strbuf_append bw mode-text strbuf_append ")" strbuf_append
                 i 0 log-head i 1 log-head
@@ -1171,11 +1172,11 @@ word both-fail
             i 1 bw Build.mode@ log-path slurp 1 normalize
             let a an b bn in
                 a an b bn texts-same? if
-                    i RES_SAME
+                    i Result.same
                     i 64 strbuf_new "fails on both sides alike: " strbuf_append bo code-text strbuf_detach
                     same-text-free set-result
                 else
-                    i RES_DIFF i "DIFF" status-line ": fails on both sides (" strbuf_append bo code-text
+                    i Result.diff i "DIFF" status-line ": fails on both sides (" strbuf_append bo code-text
                     "), with different output" strbuf_append
                     a an b bn diff-lines strbuf_detach set-result
                 end
@@ -1195,7 +1196,7 @@ word messages-same?
         let a an b bn in
             a an b bn texts-same?
             dup not if
-                i RES_DIFF i "DIFF" status-line ": the same assembly, different messages" strbuf_append
+                i Result.diff i "DIFF" status-line ": the same assembly, different messages" strbuf_append
                 a an b bn diff-lines strbuf_detach set-result
             end
             a an str_free b bn str_free
@@ -1213,9 +1214,9 @@ word compare-asm
         let a an b bn in
             a an b bn texts-same? if
                 g_messages @ if i messages-same? not if a an str_free b bn str_free ret end end
-                i RES_SAME i i 0 build mode-text same-text set-result
+                i Result.same i i 0 build mode-text same-text set-result
             else
-                i RES_DIFF i "DIFF" status-line a an b bn diff-lines strbuf_detach set-result
+                i Result.diff i "DIFF" status-line a an b bn diff-lines strbuf_detach set-result
             end
             a an str_free b bn str_free
         end
@@ -1237,7 +1238,7 @@ end
 # Removes the program's builds unless it differs.
 word tidy
     let i in
-        i prog Prog.result@ RES_DIFF == if ret end
+        i prog Prog.result@ Result.diff == if ret end
         2 upto i swap build-dir 2dup rm_tree ignore str_free end
     end
 end
@@ -1249,7 +1250,7 @@ word flush
     while g_next @ g_n @ < if g_next @ prog Prog.result@ 0 != else 0 end do
         g_next @ prog
         let p in
-            p Prog.result@ RES_DIFF == g_verbose @ or if p Prog.text@ p Prog.text_len@ puts end
+            p Prog.result@ Result.diff == g_verbose @ or if p Prog.text@ p Prog.text_len@ puts end
         end
         1 g_next+!
     end
@@ -1393,13 +1394,13 @@ word new-programs
                 2 upto
                     let s in
                         i s build Build.found@ not i prog Prog.result@ 0 == and if
-                            i RES_DIFF i "DIFF" status-line ": not in the " strbuf_append
+                            i Result.diff i "DIFF" status-line ": not in the " strbuf_append
                             s side-name strbuf_append " tree" strbuf_append strbuf_detach set-result
                         end
                     end
                 end
                 i 0 build Build.skip@ i 1 build Build.skip@ or i prog Prog.result@ 0 == and if
-                    i RES_SKIP i "skip" status-line " (its .meta.json skips it)" strbuf_append
+                    i Result.skip i "skip" status-line " (its .meta.json skips it)" strbuf_append
                     strbuf_detach set-result
                 end
             end
@@ -1439,7 +1440,7 @@ word list-programs
             let sl in
                 sl strlist_len upto swap 32 strbuf_append_char swap sl swap strlist_get strbuf_append_shell_quoted end
             end
-            i prog Prog.result@ RES_DIFF == if "  (in one tree only)" strbuf_append end
+            i prog Prog.result@ Result.diff == if "  (in one tree only)" strbuf_append end
             dup strbuf_str puts strbuf_free
         end
     end
@@ -1470,16 +1471,16 @@ word both-in?
 end
 
 #library? [* | i] -> [* | flag]
-word library? MODE_LIB both-in? end
+word library? Mode.lib both-in? end
 
 #fell-back? [* | i] -> [* | flag]
 # Built without --no-dce as it failed with it.
-word fell-back? MODE_DCE both-in? g_dce @ not and end
+word fell-back? Mode.dce both-in? g_dce @ not and end
 
 #failed-alike? [* | i] -> [* | flag]
 # The same as neither side built it.
 word failed-alike?
-    dup prog Prog.result@ RES_SAME == swap built? not and
+    dup prog Prog.result@ Result.same == swap built? not and
 end
 
 #tally [* | fn] -> [* | n]
@@ -1493,9 +1494,9 @@ end
 # The counts, and how long the run took.
 word summary
     let t0 in
-        256 strbuf_new RES_SAME count strbuf_append_int " same, " strbuf_append
-        RES_DIFF count strbuf_append_int " differ, " strbuf_append
-        RES_SKIP count strbuf_append_int " skipped in " strbuf_append
+        256 strbuf_new Result.same count strbuf_append_int " same, " strbuf_append
+        Result.diff count strbuf_append_int " differ, " strbuf_append
+        Result.skip count strbuf_append_int " skipped in " strbuf_append
         monotonic_ns t0 - 50000000 + 100000000 / 1 strbuf_append_fixed "s" strbuf_append
         &library? tally &fell-back? tally &failed-alike? tally
         let nlib nfb nfail in
@@ -1556,7 +1557,7 @@ word main
             run-all
             flush
             t0 summary
-            RES_DIFF count
+            Result.diff count
             2 upto
                 let s in
                     s side-build s side-root streq not if s side-build rm_tree ignore end

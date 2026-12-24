@@ -1,0 +1,9 @@
+error[ct-parser-error-raised]: variant Shape: the case 'circle' is there twice
+  --> variant_case_twice.sl:4:34
+    |
+  4 | variant Shape case circle r case circle d end
+    |                                  ^^^^^^
+    | = note: compile-time stack: variant -> enum.sl:__en-cases -> enum.sl:__en-verr -> enum.sl:__en-err -> ct-parser-error-at
+    | = note: raised by compile-time code at: stdlib/enum.sl:56:38
+
+1 error(s) emitted

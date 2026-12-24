@@ -92,6 +92,23 @@ struct Point
     field y 8
 end
 
+enum Key
+    left right
+    if for 10
+end
+bits Perm read write end
+variant Shape
+    case circle r:int
+    case dot
+end
+
+private
+    enum Side front back end
+    word helper
+        1
+    end
+end
+
 :asm raw {
     mov rax, [r12]
     ret
@@ -637,7 +654,7 @@ test "grammar.js loads and has the rules"
         g "word" jstr "word" assert-str=
         g "rules" jget
         let rules in
-            "source_file word_definition asm_definition macro_definition quotation match_block match_arm import_statement extern_declaration callback_declaration struct_definition string char number comment"
+            "source_file word_definition asm_definition macro_definition quotation match_block match_arm import_statement extern_declaration callback_declaration struct_definition enum_definition variant_definition variant_case string char number comment"
             32 split_char
             let names in
                 strlist_new
@@ -1143,9 +1160,9 @@ test "VS Code: the language configuration"
                     dec decn onig>re assert-true req -rot re-compile
                     # lines that open a block, lines that do not; lines that
                     # close one, lines that do not
-                    "word main\n    dup 0 < if\n    else dup 0 == if\n    elif dup 0 == if\nmacro twice (x)\n    10 for\n    with a b in\n    match\nstruct Point\n:asm raw {\n    begin"
+                    "word main\n    dup 0 < if\n    else dup 0 == if\n    elif dup 0 == if\nmacro twice (x)\n    10 for\n    with a b in\n    match\nstruct Point\nenum Kw if\nvariant Shape\nbits P\n:asm raw {\n    begin"
                     10 split_char
-                    "word cr 10 putc end\n    1 if 2 else 3 end drop\n# word comment\n    \"if\" puts\n    r@ puti\ninline word sign match [0] => 0 [_] => -1 end end"
+                    "word cr 10 putc end\n    1 if 2 else 3 end drop\n# word comment\n    \"if\" puts\n    r@ puti\nenum Color red green end\nbits P a end # x\n    bits x +\ninline word sign match [0] => 0 [_] => -1 end end"
                     10 split_char
                     "end\n    end\n    else\n    elif\nagain\n;\n} ;\n    else dup 0 == if\n    elif dup 0 == if"
                     10 split_char
@@ -1296,7 +1313,7 @@ end
 #indent-files [*] -> [* | sl]
 # The formatted repository files the indentation is compared on.
 word indent-files
-    "stdlib/core.sl stdlib/str.sl stdlib/mem.sl stdlib/json.sl stdlib/gen.sl stdlib/arr.sl stdlib/hashmap.sl libs/fn.sl examples/snake.sl stdlib/ini.sl stdlib/test.sl tools/l2tests/support.sl tools/l2tests/test_tui.sl tests/general/except_try_catch.sl tests/general/except_finally_defer.sl tests/defer_test.sl tests/general/evloop_watch_child_fd.sl tests/general/evloop_accuracy_async.sl stdlib/evloop.sl"
+    "stdlib/core.sl stdlib/str.sl stdlib/mem.sl stdlib/json.sl stdlib/gen.sl stdlib/arr.sl stdlib/hashmap.sl libs/fn.sl examples/snake.sl stdlib/ini.sl stdlib/test.sl tools/l2tests/support.sl tools/l2tests/test_tui.sl tests/general/except_try_catch.sl tests/general/except_finally_defer.sl tests/defer_test.sl tests/general/evloop_watch_child_fd.sl tests/general/evloop_accuracy_async.sl stdlib/evloop.sl tests/general/import_helpers/variant_cases.sl"
     32 split_char
 end
 
@@ -1324,6 +1341,12 @@ word probes
     "(x)\t1\tl2Param" strlist_push
     "with a b\t5\tl2Local" strlist_push
     "struct Point\t7\tl2TypeName" strlist_push
+    "enum Key\t0\tl2Structure" strlist_push
+    "enum Key\t5\tl2TypeName" strlist_push
+    "enum Side\t0\tl2Structure" strlist_push
+    "bits Perm\t0\tl2Structure" strlist_push
+    "case dot\t0\tl2Field" strlist_push
+    "case dot\t5\tl2ConstName" strlist_push
     "labs(\t0\tl2CFunction" strlist_push
 end
 

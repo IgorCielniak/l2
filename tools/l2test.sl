@@ -42,6 +42,7 @@ import time.sl
 import termios.sl
 import threads.sl
 import argparse.sl
+import enum.sl
 
 # ---------------------------------------------------------------------------
 #  Strings
@@ -360,10 +361,7 @@ struct Case
     field doc 8
 end
 
-const ST_PASSED 0
-const ST_UPDATED 1
-const ST_SKIPPED 2
-const ST_FAILED 3
+enum Status passed updated skipped failed end
 
 global g_cases              # a dynamic array of cases
 
@@ -1284,7 +1282,7 @@ word check
 end
 
 #passed [*] -> [* | status]
-word passed "" 0 -1 check ST_PASSED end
+word passed "" 0 -1 check Status.passed end
 
 #op@ [*, ops, i | field] -> [* | x]
 # Field 0 (the kind: 0 a line of both, 1 only of a, 2 only of b), 1 (the
@@ -1549,10 +1547,10 @@ word compare
                     ignore if passed ret end
                     g_update @ create and if
                         p pn ax axn write-file
-                        "created " p pn path_base str_cat 0 -1 check ST_UPDATED ret
+                        "created " p pn path_base str_cat 0 -1 check Status.updated ret
                     end
                     "missing expectation " p pn path_base str_cat
-                    ax axn axn 0 == if drop -1 end check ST_FAILED ret
+                    ax axn axn 0 == if drop -1 end check Status.failed ret
                 end
                 p pn slurp drop crlf>lf c -rot l ln 2swap normalize-output
                 let ex exn in
@@ -1564,14 +1562,14 @@ word compare
                     end
                     g_update @ create and if
                         p pn ax axn write-file
-                        "updated " p pn path_base str_cat 0 -1 check ST_UPDATED ret
+                        "updated " p pn path_base str_cat 0 -1 check Status.updated ret
                     end
                     l ln " mismatch" str_cat
                     ex exn ax axn l ln diff-text
                     dup 0 == if
                         2drop "expected:\n" ex exn "\nactual:\n" s+3 ax axn str_cat
                     end
-                    check ST_FAILED
+                    check Status.failed
                 end
             end
         end
@@ -1589,7 +1587,7 @@ word check-regex
             256 strbuf_new "pattern: '" strbuf_append p pn strbuf_append "'\nactual " strbuf_append
             l ln strbuf_append ":\n" strbuf_append
             xn if x xn else "(empty)" end strbuf_append
-            strbuf_detach rstrip-nl check ST_FAILED
+            strbuf_detach rstrip-nl check Status.failed
         end
     end
 end
@@ -1648,13 +1646,13 @@ word check-asm-forbid
     let c in
         c ".asm.forbid" c-file
         2dup exists not if 2drop passed ret end
-        c -rot asm-hits not if 2drop ST_FAILED ret end
+        c -rot asm-hits not if 2drop Status.failed ret end
         drop
         dup strlist_len 0 == if drop passed ret end
         let hit in
             "assembly contains forbidden patterns"
             256 strbuf_new "forbidden asm pattern(s) matched:" strbuf_append hit bullets strbuf_detach
-            check ST_FAILED
+            check Status.failed
         end
     end
 end
@@ -1664,13 +1662,13 @@ word check-asm-require
     let c in
         c ".asm.require" c-file
         2dup exists not if 2drop passed ret end
-        c -rot asm-hits not if 2drop ST_FAILED ret end
+        c -rot asm-hits not if 2drop Status.failed ret end
         nip
         dup strlist_len 0 == if drop passed ret end
         let miss in
             "assembly lacks required patterns"
             256 strbuf_new "required asm pattern(s) not found:" strbuf_append miss bullets strbuf_detach
-            check ST_FAILED
+            check Status.failed
         end
     end
 end
@@ -2244,7 +2242,7 @@ end
 #fail [*, c, stage, stagen, msg, msgn, det | detn] -> [*]
 # Records a failure.
 word fail
-    let c sg sgn m mn d dn in c ST_FAILED sg sgn m mn d dn c-result end
+    let c sg sgn m mn d dn in c Status.failed sg sgn m mn d dn c-result end
 end
 
 #fail-check [*, c, stage | stagen] -> [*]
@@ -2262,9 +2260,9 @@ word expected-compile-failure
         end
         c "compile" c ".compile.expected" c-file
         p Proc.err_len@ if p p-err else p p-out end 1 0 compare
-        dup ST_FAILED == if drop c "compile" fail-check ret end
-        ST_UPDATED == if c ST_UPDATED "compile" g_note @ g_noten @ 0 -1 c-result ret end
-        c ST_PASSED "compile" "expected failure observed" 0 -1 c-result
+        dup Status.failed == if drop c "compile" fail-check ret end
+        Status.updated == if c Status.updated "compile" g_note @ g_noten @ 0 -1 c-result ret end
+        c Status.passed "compile" "expected failure observed" 0 -1 c-result
     end
 end
 
@@ -2274,7 +2272,7 @@ word compile-output-check
     let c p in
         c ".compile.expected" c-file exists
         let have in
-            have not g_update @ not and if ST_SKIPPED ret end
+            have not g_update @ not and if Status.skipped ret end
             p collect-output
             have not if
                 2dup lines 1
@@ -2283,7 +2281,7 @@ word compile-output-check
                         ls @ ls @ strlist_len r@ - strlist_get
                         2dup trim nip if "[info] " starts_with? not if 0 ok swap ! end else 2drop end
                     end
-                    ok @ if 2drop ST_SKIPPED ret end
+                    ok @ if 2drop Status.skipped ret end
                 end
             end
             let o on in c "compile" c ".compile.expected" c-file o on 1 0 compare end
@@ -2303,11 +2301,11 @@ word run-case
         end
         dup strlist_len if
             strlist_sort ", " join "missing dependency: " 2swap str_cat
-            let m mn in c ST_SKIPPED "deps" m mn 0 -1 c-result end ret
+            let m mn in c Status.skipped "deps" m mn 0 -1 c-result end ret
         end
         drop
         c Case.skip@ if
-            c ST_SKIPPED "skip"
+            c Status.skipped "skip"
             c Case.skipwhy_len@ if c Case.skipwhy@ c Case.skipwhy_len@ else "skipped via metadata" end
             0 -1 c-result ret
         end
@@ -2332,32 +2330,32 @@ word run-case
                 c events-error if let m mn in c "events" m mn 0 -1 fail end ret end 2drop
                 ctexec @ not if
                     c p @ compile-output-check
-                    dup ST_FAILED == if drop c "compile" fail-check ret end
-                    ST_UPDATED == g_noten @ and if notes @ g_note @ g_noten @ strlist_push notes swap ! end
+                    dup Status.failed == if drop c "compile" fail-check ret end
+                    Status.updated == g_noten @ and if notes @ g_note @ g_noten @ strlist_push notes swap ! end
                     c Case.cre_len@ 0 >= if
                         "compile output" c Case.cre@ c Case.cre_len@ p @ collect-output check-regex
-                        ST_FAILED == if c "compile" fail-check ret end
+                        Status.failed == if c "compile" fail-check ret end
                     end
                 end
                 # (of a plain build: under L2_CHECK_RSTACK every word gets
                 # the check, and l2s writes each word's code as it is)
                 ctexec @ g_rstack_env @ or g_flags @ strlist_len or not if
-                    c check-asm-forbid ST_FAILED == if c "asm" fail-check ret end
-                    c check-asm-require ST_FAILED == if c "asm" fail-check ret end
+                    c check-asm-forbid Status.failed == if c "asm" fail-check ret end
+                    c check-asm-require Status.failed == if c "asm" fail-check ret end
                 end
                 c ".asm.golden" c-file exists
                 ctexec @ g_rstack_env @ or g_flags @ strlist_len or c ctrm? or not and if
                     g_build @ g_buildn @ c c-stub ".asm" str_cat path_join slurp not if 2drop "" end
                     c c-src slurp drop golden-asm
                     let g gn in c "asm" c ".asm.golden" c-file g gn 1 0 compare end
-                    dup ST_FAILED == if drop c "asm" fail-check ret end
-                    ST_UPDATED == g_noten @ and if notes @ g_note @ g_noten @ strlist_push notes swap ! end
+                    dup Status.failed == if drop c "asm" fail-check ret end
+                    Status.updated == g_noten @ and if notes @ g_note @ g_noten @ strlist_push notes swap ! end
                 end
                 c Case.conly@ if
                     notes @ strlist_len if
-                        c ST_UPDATED "compile" notes @ "; " join 0 -1 c-result
+                        c Status.updated "compile" notes @ "; " join 0 -1 c-result
                     else
-                        c ST_PASSED "compile" "compile-only" 0 -1 c-result
+                        c Status.passed "compile" "compile-only" 0 -1 c-result
                     end
                     ret
                 end
@@ -2388,25 +2386,25 @@ word run-case
                             end
                         end
                     end
-                    dup ST_FAILED == if drop c "stdout" fail-check ret end
-                    ST_UPDATED == g_noten @ and if notes @ g_note @ g_noten @ strlist_push notes swap ! end
+                    dup Status.failed == if drop c "stdout" fail-check ret end
+                    Status.updated == g_noten @ and if notes @ g_note @ g_noten @ strlist_push notes swap ! end
                     c Case.errre_len@ 0 >= if
                         "stderr" c Case.errre@ c Case.errre_len@ r p-err check-regex
                     else
                         c Case.smoke@ c ".stderr" c-file exists not and if
                             r p-err trim nip if
-                                "unexpected stderr output during smoke run" r p-err check ST_FAILED
+                                "unexpected stderr output during smoke run" r p-err check Status.failed
                             else passed end
                         else
                             c "stderr" c ".stderr" c-file r p-err 1 1 compare
                         end
                     end
-                    dup ST_FAILED == if drop c "stderr" fail-check ret end
-                    ST_UPDATED == g_noten @ and if notes @ g_note @ g_noten @ strlist_push notes swap ! end
+                    dup Status.failed == if drop c "stderr" fail-check ret end
+                    Status.updated == g_noten @ and if notes @ g_note @ g_noten @ strlist_push notes swap ! end
                     notes @ strlist_len if
-                        c ST_UPDATED "compare" notes @ "; " join 0 -1 c-result ret
+                        c Status.updated "compare" notes @ "; " join 0 -1 c-result ret
                     end
-                    c ST_PASSED "run" c Case.smoke@ if "smoke-run ok" else "ok" end 0 -1 c-result
+                    c Status.passed "run" c Case.smoke@ if "smoke-run ok" else "ok" end 0 -1 c-result
                 end
             end
         end
@@ -2419,12 +2417,12 @@ word nob-check
     let c o on in
         strlist_new "ls" strlist_push c case-env 0 -1 -1 run
         dup Proc.code@ if
-            let q in "ls exited " q Proc.code@ int>s str_cat q format-proc check end ST_FAILED ret
+            let q in "ls exited " q Proc.code@ int>s str_cat q format-proc check end Status.failed ret
         end
         p-out crlf>lf sort-lines o on crlf>lf sort-lines
         let e en a an in
             e en rstrip-nl a an rstrip-nl streq if passed ret end
-            "stdout mismatch" e en a an "stdout" diff-text check ST_FAILED
+            "stdout mismatch" e en a an "stdout" diff-text check Status.failed
         end
     end
 end
@@ -2489,18 +2487,18 @@ end
 word print-result
     let c in
         c Case.status@
-        dup ST_PASSED == if " OK " "92" tag end
-        dup ST_UPDATED == if "UPD" "94" tag end
-        dup ST_SKIPPED == if "SKIP" "93" tag end
-        ST_FAILED == if "ERR" "91" tag end
+        dup Status.passed == if " OK " "92" tag end
+        dup Status.updated == if "UPD" "94" tag end
+        dup Status.skipped == if "SKIP" "93" tag end
+        Status.failed == if "ERR" "91" tag end
         " " out c c-name out
-        c Case.status@ ST_FAILED == c Case.det_len@ 0 > and if
+        c Case.status@ Status.failed == c Case.det_len@ 0 > and if
             " (" out c Case.stage@ c Case.stage_len@ out ") " out c Case.msg@ c Case.msg_len@ out
         else
             c Case.msg_len@ if " " out c Case.msg@ c Case.msg_len@ out end
         end
         cr
-        c Case.status@ ST_FAILED == c Case.det_len@ 0 > and if
+        c Case.status@ Status.failed == c Case.det_len@ 0 > and if
             c Case.det@ c Case.det_len@ 4 indent out cr
         end
     end
@@ -2528,10 +2526,10 @@ word print-summary
         with np nu nsk nf in
             n for
                 cs n r@ - da_get Case.status@
-                dup ST_PASSED == if np @ 1 + np swap ! end
-                dup ST_UPDATED == if nu @ 1 + nu swap ! end
-                dup ST_SKIPPED == if nsk @ 1 + nsk swap ! end
-                ST_FAILED == if nf @ 1 + nf swap ! end
+                dup Status.passed == if np @ 1 + np swap ! end
+                dup Status.updated == if nu @ 1 + nu swap ! end
+                dup Status.skipped == if nsk @ 1 + nsk swap ! end
+                Status.failed == if nf @ 1 + nf swap ! end
             end
             cr
             "Total: " out n puti ", passed: " out np @ puti ", updated: " out nu @ puti
@@ -2545,7 +2543,7 @@ word print-summary
                 n for
                     cs n r@ - da_get
                     let c in
-                        c Case.status@ ST_FAILED == if
+                        c Case.status@ Status.failed == if
                             "- " out c c-name out " (" out c Case.stage@ c Case.stage_len@ out ") " out
                             c Case.msg@ c Case.msg_len@ out cr
                             c Case.det_len@ 0 > if c Case.det@ c Case.det_len@ 4 indent out cr end
@@ -2832,7 +2830,7 @@ word run-cases
                 while printed @ n < if cs printed @ da_get Case.done@ else 0 end stop @ not and do
                     cs printed @ da_get
                     dup print-result
-                    Case.status@ ST_FAILED == g_stop @ and if 1 stop swap ! end
+                    Case.status@ Status.failed == g_stop @ and if 1 stop swap ! end
                     printed @ 1 + printed swap !
                 end
                 running @ 0 == if
@@ -3091,7 +3089,7 @@ word main
         let t0 done in
             sel done monotonic_ns t0 - print-summary
             g_durations @ 0 > if sel done print-durations end
-            0 done for sel done r@ - da_get Case.status@ ST_FAILED == or end
+            0 done for sel done r@ - da_get Case.status@ Status.failed == or end
         end
     end
 end

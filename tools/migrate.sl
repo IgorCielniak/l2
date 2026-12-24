@@ -44,14 +44,17 @@ import hashmap.sl
 import diff.sl
 import threads.sl
 import time.sl
+import enum.sl
 
 # The kinds of tokens.
-const K_WORD 0      # a word, number or separator
-const K_QWORD 1     # one in a backtick quotation
-const K_STR 2       # a string literal, its quotes included
-const K_CHAR 3      # a character literal
-const K_TICK 4      # a backtick, opening or closing a quotation
-const K_RAW 5       # the text of an :asm body
+enum Kind
+    plain       # a word, number or separator
+    quoted      # one in a backtick quotation
+    string      # a string literal, its quotes included
+    char        # a character literal
+    tick        # a backtick, opening or closing a quotation
+    raw         # the text of an :asm body
+end
 
 # The command line.
 global o_mode       # 0 --check, 1 --write, 2 --diff
@@ -258,7 +261,7 @@ end
 # an :asm body's text when the word opens one).
 word lx-word
     let a n i l in
-        lx_inq @ if K_QWORD else K_WORD end i l tok-add
+        lx_inq @ if Kind.quoted else Kind.plain end i l tok-add
         a i + l
         let t tn in
             t tn ":asm" streq t tn ":py" streq or
@@ -282,7 +285,7 @@ word lx-word
                         i l +
                         while dup e < if a over + c@ lx-space? else 0 end do 1 + end
                         let s in
-                            s e < if K_RAW s e s - tok-add end
+                            s e < if Kind.raw s e s - tok-add end
                         end
                         e ret
                     end
@@ -305,13 +308,13 @@ word lx-step
             c '"' == c '\'' == or if
                 a n i c lx-quoted
                 let e in
-                    c '"' == if K_STR else K_CHAR end i e i - tok-add
+                    c '"' == if Kind.string else Kind.char end i e i - tok-add
                     e
                 end
                 ret
             end
             c '`' == if
-                K_TICK i 1 tok-add
+                Kind.tick i 1 tok-add
                 lx_inq lx_inq @ not !
                 i 1 + ret
             end
@@ -356,7 +359,7 @@ end
 word ntoks cur_toks @ da_len 3 / end
 
 #tok-kind [* | i] -> [* | kind]
-# Token i's kind (K_WORD, K_QWORD, K_STR, K_CHAR, K_TICK, K_RAW).
+# Token i's kind (Kind.plain, Kind.quoted, Kind.string, Kind.char, Kind.tick, Kind.raw).
 word tok-kind 3 * cur_toks @ swap da_get end
 
 #tok-off [* | i] -> [* | offset]
@@ -374,7 +377,7 @@ word tok-text dup tok-off cur_text @ + swap tok-len end
 #tok-code? [* | i] -> [* | flag]
 # Whether token i is code: a word, number or separator, in a quotation or
 # not.
-word tok-code? tok-kind dup K_WORD == swap K_QWORD == or end
+word tok-code? tok-kind dup Kind.plain == swap Kind.quoted == or end
 
 #tok= [*, i, addr | len] -> [* | flag]
 # Whether token i is code with that text.
@@ -1536,7 +1539,7 @@ end
 word elif-unreported
     let o i in
         256 strbuf_new "no report covers this else" strbuf_append
-        i tok-kind K_QWORD == if " (in a quotation)" strbuf_append end
+        i tok-kind Kind.quoted == if " (in a quotation)" strbuf_append end
         e_count @ cur_i @ da_get 0 == if " (no report names this file)" strbuf_append end
         i if-follows? if "; an if follows it on its line" strbuf_append end
         in_status @ cur_i @ strlist_get
@@ -1706,7 +1709,7 @@ word elif-file
         let i in
             i "else" tok= if i elif-else end
             i "end" tok= if i elif-end end
-            i tok-kind K_STR == if i elif-string end
+            i tok-kind Kind.string == if i elif-string end
         end
     end
     e_count @ cur_i @ da_get e_seen @ cur_i @ da_get > if
@@ -1808,7 +1811,7 @@ word gv-scan
                         i "enum" tok= or i "field" tok= or
                         if i 1 + gv-bad end
                         i "global" tok= i "sized_global" tok= or if
-                            i 1 + tok-kind K_WORD == if
+                            i 1 + tok-kind Kind.plain == if
                                 g_ok @ i 1 + tok-text 1 smap_set g_ok!
                             end
                         end
@@ -1824,7 +1827,7 @@ end
 word gv-global?
     let i in
         i ntoks >= if 0 ret end
-        i tok-kind K_WORD == not if 0 ret end
+        i tok-kind Kind.plain == not if 0 ret end
         g_mac @ i da_get if 0 ret end
         g_ok @ i tok-text smap_has? nip not if 0 ret end
         g_bad @ i tok-text smap_has? nip if 0 ret end
@@ -1844,7 +1847,7 @@ end
 word gv-number?
     let i in
         i ntoks >= if 0 ret end
-        i tok-kind K_WORD == not if 0 ret end
+        i tok-kind Kind.plain == not if 0 ret end
         i tok-text
         with a n in
             n @ 0 > if a @ c@ '-' == else 0 end if a a @ 1 + ! n n @ 1 - ! end
@@ -1896,7 +1899,7 @@ word gv-run-tight?
         with k in
             while k @ j <= do
                 k @ ntoks >= if 0 ret end
-                k @ tok-code? k @ tok-kind K_CHAR == or not if 0 ret end
+                k @ tok-code? k @ tok-kind Kind.char == or not if 0 ret end
                 g_mac @ k @ da_get if 0 ret end
                 k @ j < if k @ k @ 1 + gv-tight? not if 0 ret end end
                 k k @ 1 + !
@@ -1924,7 +1927,7 @@ word gv-code-end
         with d k in
             while k @ ntoks < k @ i 12 + < and do
                 k @ "!" gv= if d @ 1 == k @ i > and if k @ else -1 end ret end
-                k @ gv-number? k @ tok-kind K_CHAR == or if
+                k @ gv-number? k @ tok-kind Kind.char == or if
                     d d @ 1 + ! k k @ 1 + !
                 else k @ gv-global? if k @ 1 + "@" gv= else 0 end if
                     d d @ 1 + ! k k @ 2 + !
@@ -2123,7 +2126,7 @@ word lt-end
         0 0 i
         with d pend k in
             while k @ ntoks < do
-                k @ tok-kind dup K_TICK == swap K_QWORD == or if -1 ret end
+                k @ tok-kind dup Kind.tick == swap Kind.quoted == or if -1 ret end
                 k @ tok-code? if
                     k @ "end" tok= if
                         d @ 0 == if k @ ret end

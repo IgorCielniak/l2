@@ -5,7 +5,8 @@
 #
 #   build/asm_same --old SIDE --new SIDE [--old-cc CC] [--new-cc CC]
 #                  [--tree DIR] [-j N] [--flags "ARGS"] [--dce]
-#                  [--in-place] [--timeout S] [-v] [--list] [PROGRAM...]
+#                  [--in-place] [--messages] [--timeout S] [-v] [--list]
+#                  [PROGRAM...]
 #
 #   build/asm_same --old . --new /tmp/migrated          # rewritten sources
 #   build/asm_same --old /tmp/old_l2s --new selfhost/l2s # two compilers
@@ -52,7 +53,8 @@
 # out; its "libs" are not passed (they only go to the linker).
 #
 # A program is the same when both sides build it in the same way and
-# their assembly is the same, or when both fail in the same way: the same
+# their assembly is the same (and with --messages the compiler's output
+# is, normalized as below), or when both fail in the same way: the same
 # exit code and the same output, each tree's path written <root>, its
 # compiler's <cc> and the run's directory <tmp> (as they are in the
 # assembly too when that alone made it differ: --debug's %line lines name
@@ -112,6 +114,7 @@ global g_build0n       # (--old's and --new's trees are copied unless they are o
 global g_build1
 global g_build1n
 global g_in_place      # 1 for --in-place: no copies
+global g_messages      # 1 for --messages: a build's output compared too
 global g_progs         # the programs (Prog records), how many
 global g_n
 global g_builds        # each program's two builds (Build records: old, new)
@@ -1182,6 +1185,24 @@ word both-fail
     end
 end
 
+#messages-same? [* | i] -> [* | flag]
+# Both built (--messages): whether the compiler's output is the same on
+# both sides (normalized); when not, the result says how.
+word messages-same?
+    let i in
+        i 0 i 0 build Build.mode@ log-path slurp 0 normalize
+        i 1 i 1 build Build.mode@ log-path slurp 1 normalize
+        let a an b bn in
+            a an b bn texts-same?
+            dup not if
+                i RES_DIFF i "DIFF" status-line ": the same assembly, different messages" strbuf_append
+                a an b bn diff-lines strbuf_detach set-result
+            end
+            a an str_free b bn str_free
+        end
+    end
+end
+
 #compare-asm [* | i] -> [*]
 # Both built: the same when in the same mode and their assembly is.
 word compare-asm
@@ -1191,6 +1212,7 @@ word compare-asm
         2over 2over texts-same? not if 2swap 0 normalize 2swap 1 normalize end
         let a an b bn in
             a an b bn texts-same? if
+                g_messages @ if i messages-same? not if a an str_free b bn str_free ret end end
                 i RES_SAME i i 0 build mode-text same-text set-result
             else
                 i RES_DIFF i "DIFF" status-line a an b bn diff-lines strbuf_detach set-result
@@ -1504,6 +1526,7 @@ word main
         "flags" 0 "more compiler options for every build (split at spaces)" ap_option
         "dce" 0 "build without --no-dce: compare only the words main reaches" ap_flag
         "in-place" 0 "build in the trees, not in copies of them (a program holding its source's path then differs)" ap_flag
+        "messages" 0 "compare the compiler's output of the builds that succeed too (its warnings and notes)" ap_flag
         "timeout" 0 "seconds a build may take (default: 120)" ap_option
         "verbose" 'v' "print every program and its result" ap_flag
         "list" 0 "print the programs and their options; build nothing" ap_flag
@@ -1517,6 +1540,7 @@ word main
             ap "verbose" ap_flag? g_verbose!
             ap "dce" ap_flag? g_dce!
             ap "in-place" ap_flag? g_in_place!
+            ap "messages" ap_flag? g_messages!
             ap "flags" "" ap_get_or split_ws g_flags!
             ap program-set new-programs
             ap "list" ap_flag? if list-programs 0 ret end

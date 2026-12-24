@@ -1257,7 +1257,9 @@
     The definitions tagged so, in the order tagged.
 
   stdlib/modifiers.sl has modifiers made so (tag, hot, traced, timed,
-  leaf, nosys) and flags-modifier, wrap-modifier and check-modifier.
+  leaf, nosys) and flags-modifier, wrap-modifier and check-modifier;
+  stdlib/modifiers_builtin.sl (opt-in) the built-in ones, written so. A
+  modifier named as a built-in one replaces it, with its messages.
 
   Errors: definition-modifier-invalid (a modifier with no definition,
   a kind it does not take, a handler that is not defined or leaves the

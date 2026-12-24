@@ -54856,7 +54856,15 @@ word md-run
             last-def @ 0 == if
                 ct-tb-n @
                 with s in
-                    "[definition-modifier-invalid] " tb-append m @ md-tb-name " must follow a definition" tb-append
+                    "[definition-modifier-invalid] " tb-append
+                    # (a built-in modifier's name: its message)
+                    "immediate" tok= "compile-only" tok= or if
+                        tok @ tok-len @ tb-append " used without a preceding definition" tb-append
+                    elif "runtime" tok= "runtime-only" tok= or if
+                        "runtime used without a preceding definition" tb-append
+                    else
+                        m @ md-tb-name " must follow a definition" tb-append
+                    end
                     s @ tb-take str-text md-ctx-fail
                 end
             end
@@ -54925,6 +54933,9 @@ end
 # Modifiers wait for a definition: the token must start one.
 word md-pend-check
     tok-len @ 0 > if md-def? if ret end end
+    # (a priority alone, as the native one: it may come before extern,
+    # macro and const too, and prio-check tells the rest)
+    md-q-n @ 0 == md-inl @ 0 == and pres @ 0 == and prio-set @ and if md-pend-n 0 ! ret end
     md-pend-n 0 !
     md-pend @ @
     with m in

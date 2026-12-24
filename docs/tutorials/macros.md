@@ -498,6 +498,8 @@ reference's "User-defined modifiers" lists them all.
 without its argument; `flags-modifier` sets flags, and `check-modifier` runs a
 check of yours on each definition. The reference's worked examples go further:
 `test`, `export "cname"`, `command "name"`, `memoize` and `deprecated "use X"`.
+`stdlib/modifiers_builtin.sl` writes `inline`, `noinline` and the other built-in
+modifiers this way, about 80 lines.
 
 ## Next steps
 

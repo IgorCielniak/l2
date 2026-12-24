@@ -8,7 +8,7 @@
 # holding its source's absolute path is the same in trees at other paths
 # (in the copies of them the tool builds in) and differs with --in-place,
 # --debug's absolute file names are no difference, two compilers on one
-# tree, and --list's default set.  Skipped when selfhost/l2s is not built.
+# tree, --messages, and --list's default set.  Skipped when selfhost/l2s is not built.
 #
 #   tools/l2tests/run.sh tools/l2tests/test_asm_same.sl
 
@@ -95,6 +95,17 @@ test "a change of layout and comments is the same"
     "--old a --new b p.sl lib.sl" asm-same
     code 0 assert=
     out "2 same, 0 differ" assert-contains
+end
+
+test "--messages: the same assembly with other warnings differs"
+    trees
+    "b" "p.sl" "import stdlib.sl\n\n#show [*] -> [* | n]\nword show 7 puti cr end\n\nword main show 0 end\n" put
+    "--old a --new b p.sl" asm-same
+    code 0 assert=
+    "--old a --new b --messages p.sl" asm-same
+    code 1 assert=
+    out "DIFF p.sl: the same assembly, different messages" assert-contains
+    out "+ warning: stack effect: word 'show'" assert-contains
 end
 
 test "a change of the code differs, with where"

@@ -1046,8 +1046,8 @@ and no such call is in a loop), and its call in tail position is a jump. A word 
 (one that takes the address of its own code with `get_addr`, ways into a join with
 return stacks or `with` blocks that differ, a guard that returns, a list literal of
 a number of values not known, a syscall whose number or count is not known) is
-compiled as at `-O2` (and under `--debug` every word is compiled as at `-O0`); `--ir-report` says which words went through the
-form and why the others did not, and `--dump-ir` prints the form with the registers
+compiled as at `-O2` (and under `--debug` every word is compiled as at `-O0`); `--o3-fallbacks` lists
+those words, with file, line and reason, `--ir-report` says what came of every word, and `--dump-ir` prints the form with the registers
 given out.
 
 The last `-O` given counts, and `--debug` builds as `-O0` whatever `-O` is given;

@@ -1068,6 +1068,21 @@ The `with` locals and the loads and stores of their cells are gone: `a` and `b` 
 `-O3`) prints the program's assembly with each word's source lines as comments,
 to read what any level made of a word.
 
+In a larger program, `--o3-fallbacks` lists only the words `-O3` left as `-O2`'s code,
+where each is defined and why, and counts them:
+
+```bash
+selfhost/l2s ir.sl -O3 --o3-fallbacks -o ir
+```
+
+```text
+ir.sl:12: 'raw-write' is compiled as at -O2: a syscall whose number or count is not known
+[info] -O3: 1 of 3 words compiled as at -O2
+```
+
+The list goes to stderr; the count takes in the library words the program uses.
+Without the option `-O3` says nothing about them.
+
 ### Comparing builds
 
 To compare two builds of the same program fairly:

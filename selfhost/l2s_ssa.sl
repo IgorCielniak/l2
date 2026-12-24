@@ -1968,6 +1968,23 @@ word ssa-line-of
     end
 end
 
+#tx-path [* | file] -> [*]
+# The file's path added to the text: from the working directory when it is
+# under it.
+word tx-path
+    g_ir_cwd @ 0 == if
+        256 c-zalloc dup 256 2 79 syscall 0 > not if dup 0 c! end g_ir_cwd swap !
+    end
+    file-abs-path norm-path str-text
+    g_ir_cwd @ dup c-strlen
+    with pa pn ca cn in
+        cn @ 0 > pn @ cn @ > and if pa @ cn @ ca @ cn @ s= pa @ cn @ + c@ '/' == and else 0 end if
+            pa pa @ cn @ + 1 + ! pn pn @ cn @ - 1 - !
+        end
+        pa @ pn @ tx-append
+    end
+end
+
 #ssa-annot-text [* | place] -> [* | s]
 # The comment --annotate-asm writes for the place (as annotate-here's: the
 # path from the working directory when under it, the line, its text), a C
@@ -1984,18 +2001,8 @@ word ssa-annot-text
             opt-annot @ 2 == if tx-string g_ir_last_loc pl @ -8 band ! ret end
             '\n' tx-char
         end
-        g_ir_cwd @ 0 == if
-            256 c-zalloc dup 256 2 79 syscall 0 > not if dup 0 c! end g_ir_cwd swap !
-        end
         "    ; " tx-append
-        f @ file-abs-path norm-path str-text
-        g_ir_cwd @ dup c-strlen
-        with pa pn ca cn in
-            cn @ 0 > pn @ cn @ > and if pa @ cn @ ca @ cn @ s= pa @ cn @ + c@ '/' == and else 0 end if
-                pa pa @ cn @ + 1 + ! pn pn @ cn @ - 1 - !
-            end
-            pa @ pn @ tx-append
-        end
+        f @ tx-path
         ':' tx-char ln @ tx-int
         f @ ln @ ssa-line-of
         with la lk in
@@ -2700,7 +2707,7 @@ word ssa-setup
     emit_no_string_dedup opt-nodedup @ !
     emit_ct_run_main ct-main? !
     g_ir_enabled 1 !
-    g_ir_report opt-irrep @ !
+    g_ir_report opt-irrep @ 1 band !
     g_ir_annot opt-annot @ if 1 else opt-pgo @ if 2 else 0 end end !
     # (--check-dstack: a word's cells on the data stack when it is called,
     # for its check)
@@ -2803,9 +2810,48 @@ word ssa-reg-stub
 end
 
 #ssa-emit [* | entry] -> [* | flag]
+# ssa-form, and with --o3-fallbacks a line of a word the form does not
+# take: where it is defined and why.
+word ssa-emit
+    opt-irrep @ 2 band 0 == if ssa-form ret end
+    ssa-setup
+    g_ir_why 0 !
+    dup ssa-form g_ir_why @
+    with e done why in
+        done @ why @ or if g_ir_ntried dup @ 1 + ! end
+        why @ if
+            g_ir_nleft dup @ 1 + !
+            tx-begin
+            e @ def-place drop
+            with f ln in f @ if f @ tx-path ':' tx-char ln @ tx-int ": " tx-append end end
+            "'" tx-append e @ @ e @ 8 + @ tx-append "' is compiled as at -O2: " tx-append
+            # (l2s's own reasons without their "l2s: ")
+            why @ dup c-strlen
+            over 5 "l2s: " s= if 5 - swap 5 + swap end
+            tx-append "\n" tx-append 2 tx-write drop
+        end
+        done @
+    end
+end
+
+#ssa-fallbacks-end [*] -> [*]
+# --o3-fallbacks' last line.
+word ssa-fallbacks-end
+    opt-irrep @ 2 band 0 == if ret end
+    tx-begin "[info] -O3: " tx-append
+    ssa-on? 0 == if "this build's options compile every word as at -O2" tx-append
+    elif c-ready @ 0 == if "no words to compile" tx-append
+    elif g_ir_nleft @ 0 == if "none of " tx-append g_ir_ntried @ tx-int " words is compiled as at -O2" tx-append
+    else
+        g_ir_nleft @ tx-int " of " tx-append g_ir_ntried @ tx-int " words compiled as at -O2" tx-append
+    end
+    "\n" tx-append 2 tx-write drop
+end
+
+#ssa-form [* | entry] -> [* | flag]
 # The definition's code written by the SSA form, and the
 # pass over it (0: nothing written, the form does not take it).
-word ssa-emit
+word ssa-form
     ssa-setup
     on @ 0 0 0
     with e o0 w d rw in
@@ -2821,7 +2867,7 @@ word ssa-emit
         end
         # (one l2s keeps: only its fate told, with --ir-report)
         d @ Definition.l2s_refused + @ if
-            g_ir_report @ if
+            opt-irrep @ if
                 ssa-ctx @ d @ ssa-builder @ ir_emit_word drop
                 ssa-builder @ ssa-flush on o0 @ !
             end
@@ -2838,7 +2884,7 @@ word ssa-emit
             ssa-ctx @ d @ ssa-builder @ ir_emit_word
             ssa-builder @ ssa-flush
         end
-        ssa-bad @ if drop 0 end
+        ssa-bad @ if drop 0 g_ir_why "code it could not write" drop ! end
         not if on o0 @ ! 0 ret end
         o0 @ ao-region
         rw @ if rw @ IrRegWord.in + @ 0 >= else 0 end if

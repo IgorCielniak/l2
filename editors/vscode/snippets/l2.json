@@ -144,6 +144,15 @@
       "} ;"
     ]
   },
+  "asm with operands": {
+    "prefix": ":asmr",
+    "body": [
+      ":asm ${1:name} [*, ${2:a:rax | b:rbx}] -> [* | ${3:c:rax}] {",
+      "    $0",
+      "} ;"
+    ],
+    "description": "An :asm word that declares its operands' registers"
+  },
   "struct": {
     "prefix": "struct",
     "body": [

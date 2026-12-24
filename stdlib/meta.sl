@@ -39,11 +39,7 @@ compile-only
 compile-time __meta-catalog-decl
 
 #__meta-source-catalog [*] -> [* | catalog]
-:asm __meta-source-catalog {
-	mov rax, [rel __meta_source_catalog]
-	sub r12, 8
-	mov [r12], rax
-} ;
+:asm __meta-source-catalog [*] -> [* | catalog:rax] { mov rax, [rel __meta_source_catalog] } ;
 
 #meta-runtime-get-source-embedded [*, name_ptr | name_len] -> [*, src_ptr | src_len]
 # The source of the definition named name_ptr/name_len, from the catalog

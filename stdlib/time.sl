@@ -6,10 +6,7 @@ import arr.sl
 #nanosleep [* | ts_ptr] -> [*]
 # Sleeps for the struct timespec (seconds, nanoseconds) at ts_ptr
 # (nanosleep); a signal can end the sleep early.
-:asm nanosleep {
-    mov r14, [r12]
-    add r12, 8
-
+:asm nanosleep [* | ts_ptr:r14] -> [*] {
     ; nanosleep(ts_ptr, NULL)
     mov rax, 35
     mov rdi, r14
@@ -21,20 +18,15 @@ import arr.sl
 #sleep_ns [* | nanoseconds] -> [*]
 # Sleeps for the given number of nanoseconds (none for 0 or less: a
 # deadline already past), the rest of it after a signal's handler ran.
-:asm sleep_ns {
-    mov rax, [r12]
-    add r12, 8
+:asm sleep_ns [* | nanoseconds:rax] -> [*] {
     test rax, rax
     jle .done
-
     mov rcx, 1000000000
     xor rdx, rdx
     div rcx                 ; rax = sec, rdx = nsec
-
     sub rsp, 16
     mov [rsp], rax
     mov [rsp + 8], rdx
-
 .again:
     mov rax, 35             ; nanosleep(&ts, &ts): what is left kept
     mov rdi, rsp
@@ -42,7 +34,6 @@ import arr.sl
     syscall
     cmp rax, -4             ; EINTR: on with the rest
     je .again
-
     add rsp, 16
 .done:
 }
@@ -51,14 +42,10 @@ import arr.sl
 #sleep_seconds [* | seconds] -> [*]
 # Sleeps for the given number of seconds, the rest of them after a
 # signal's handler ran.
-:asm sleep_seconds {
-    mov rax, [r12]
-    add r12, 8
-
+:asm sleep_seconds [* | seconds:rax] -> [*] {
     sub rsp, 16
     mov [rsp], rax
     mov qword [rsp + 8], 0
-
 .again:
     mov rax, 35             ; nanosleep(&ts, &ts): what is left kept
     mov rdi, rsp
@@ -66,7 +53,6 @@ import arr.sl
     syscall
     cmp rax, -4             ; EINTR: on with the rest
     je .again
-
     add rsp, 16
 }
 ;
@@ -260,15 +246,13 @@ __time_reserve
 
 #__time_utc_buf [*] -> [* | addr]
 # The static 32-byte buffer utc_string writes to.
-:asm __time_utc_buf {
+:asm __time_utc_buf [*] -> [* | addr:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
     mov rax, [gs:8]
 .tls1:
     add rax, 176
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 

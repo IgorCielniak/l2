@@ -81,15 +81,28 @@ module.exports = grammar({
       $._closing_end,
     ),
 
-    // :asm NAME [( effects ... )] { raw assembly } ;
+    // :asm NAME [declaration] [( effects ... )] { raw assembly } ;
     asm_definition: $ => seq(
       ':asm',
       field('name', $.word),
+      optional(field('operands', $.asm_operands)),
       optional(field('effects', $.asm_effects)),
       '{',
       optional(field('body', $.asm_body)),
       '}',
       ';',
+    ),
+
+    // [*, a:rax | b:float:xmm0] -> [* | c:rax]: the operands, their kinds
+    // and registers
+    asm_operands: $ => seq($.asm_side, '->', $.asm_side),
+
+    asm_side: $ => seq('[', repeat(choice($.asm_operand, '*', '|', ',')), ']'),
+
+    asm_operand: $ => seq(
+      field('name', alias(/[^\s\[\]{}|,:*][^\s\[\]{}|,:]*/, $.name)),
+      optional(field('kind', alias(token.immediate(/:[^\s\[\]{}|,:]+/), $.kind))),
+      optional(field('register', alias(token.immediate(prec(1, /:(r[a-ds][xip]|r[0-9]+|xmm[0-9]+)/)), $.register))),
     ),
 
     asm_effects: $ => seq('(', repeat($.word), ')'),

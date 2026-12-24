@@ -1,10 +1,6 @@
 #get_addr [*] -> [* | addr]
 # The address of the instruction after it (a later `jmp` to it goes back there).
-:asm get_addr {
-    mov rax, [rsp]
-    sub r12, 8
-    mov [r12], rax
-};
+:asm get_addr [*] -> [* | addr:rax] { mov rax, [rsp] };
 returns-twice
 
 # Jumps to addr, the word there deciding the effect (R: ?: past it, unknown).
@@ -106,11 +102,7 @@ const TLS_HDR_SIZE 72
 #_threads_on? [*] -> [* | flag]
 # Nonzero once threads run (l2_tls_on): a word with a lock calls its body
 # without one before that.
-inline :asm _threads_on? {
-    mov rax, [rel l2_tls_on]
-    sub r12, 8
-    mov [r12], rax
-}
+inline :asm _threads_on? [*] -> [* | flag:rax] { mov rax, [rel l2_tls_on] }
 ;
 
 #_tls_lock [* | cell] -> [*]
@@ -119,9 +111,7 @@ inline :asm _threads_on? {
 # instruction when it is free.  The lock is the aligned 32-bit word in the
 # cell, which may be at any address (a global's is at a multiple of 8): the
 # kernel refuses to wait on a word that is not aligned (a spinning wait).
-:asm _tls_lock {
-    mov rdi, [r12]
-    add r12, 8
+:asm _tls_lock [* | cell:rdi] -> [*] {
     add rdi, 3
     and rdi, -4
     cmp qword [rel l2_tls_on], 0
@@ -147,9 +137,7 @@ inline :asm _threads_on? {
 
 #_tls_unlock [* | cell] -> [*]
 # Releases the lock _tls_lock took (nothing before threads run).
-:asm _tls_unlock {
-    mov rdi, [r12]
-    add r12, 8
+:asm _tls_unlock [* | cell:rdi] -> [*] {
     add rdi, 3                  ; (the aligned word, as _tls_lock)
     and rdi, -4
     cmp qword [rel l2_tls_on], 0
@@ -168,65 +156,52 @@ inline :asm _threads_on? {
 
 #tls [*] -> [* | block]
 # The running thread's block of state (see above).
-:asm tls {
+:asm tls [*] -> [* | block:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
     mov rax, [gs:8]
 .tls1:
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 
 #tls_header [*] -> [* | header]
 # The running thread's header (see above), or 0 before threads run.
-:asm tls_header {
+:asm tls_header [*] -> [* | header:rax] {
     xor eax, eax
     cmp qword [rel l2_tls_on], 0
     je .none
     mov rax, [gs:0]
 .none:
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 
 
 #argc [*] -> [* | n]
 # The number of command-line arguments, the program's name included.
-:asm argc {
+:asm argc [*] -> [* | n:rax] {
     extern sys_argc
     mov rax, [rel sys_argc]
-    sub r12, 8
-    mov [r12], rax
-    ret
 }
 ;
 
 #argv [*] -> [* | ptr]
 # The address of the argument pointer array (argv[0] is the program's name).
-:asm argv {
+:asm argv [*] -> [* | ptr:rax] {
     extern sys_argv
     mov rax, [rel sys_argv]
-    sub r12, 8
-    mov [r12], rax
-    ret
 }
 ;
 
 #envp [*] -> [* | ptr]
 # The environment: a NULL-terminated array of "NAME=value" C strings, which
 # Linux places right after argv's terminating NULL.
-:asm envp {
+:asm envp [*] -> [* | ptr:rax] {
     extern sys_argc
     extern sys_argv
     mov rax, [rel sys_argc]
     mov rcx, [rel sys_argv]
     lea rax, [rcx + rax*8 + 8]
-    sub r12, 8
-    mov [r12], rax
-    ret
 }
 ;
 
@@ -344,11 +319,8 @@ __mc_reserve
 elsedef
 #c@ [* | addr] -> [* | byte]
 # The byte at addr, zero-extended.
-:asm c@ {
-    mov rax, [r12]         ; get address from stack
+:asm c@ [* | addr:rax] -> [* | byte:rax] {
     movzx rax, byte [rax]  ; load byte at address, zero-extend to rax
-    mov [r12], rax         ; store result back on stack
-    ret
 }
 ;
 
@@ -367,39 +339,28 @@ endif
 
 #r@ [*] -> [* | x]  R: [* | x] -> [* | x]
 # A copy of the top of the return stack (a `for` loop's counter, or what >r pushed).
-:asm r@ {
+:asm r@ [*] -> [* | x:rax] {
     mov rax, [r13]         ; get value from return stack
-    sub r12, 8             ; make room on data stack
-    mov [r12], rax         ; push value to data stack
-    ret
 }
 ;
 pure
 
 #dup [* | x] -> [*, x | x]
 # Copies the top value.
-:asm dup {
-    mov rax, [r12]         ; get top of stack
-    sub r12, 8             ; make room
-    mov [r12], rax         ; duplicate value
-}
+:asm dup [* | x:rax] -> [*, x | x] { }
 ;
 pure
 
 #drop [* | x] -> [*]
 # Discards the top value.
-:asm drop {
-    add r12, 8             ; remove top of stack
-}
+:asm drop [* | x] -> [*] { }
 ;
 pure
 
 #ignore [* | x] -> [*]
 # Discards the top value on purpose: the result of a must-use word (its
 # drop is the must-use lint's), as `drop` does.
-:asm ignore {
-    add r12, 8             ; remove top of stack
-}
+:asm ignore [* | x] -> [*] { }
 ;
 pure
 
@@ -435,71 +396,37 @@ pure
 
 #over [*, x1 | x2] -> [*, x1, x2 | x1]
 # Copies the second value to the top.
-:asm over {
-    mov rax, [r12 + 8]     ; get second item
-    sub r12, 8              ; make room
-    mov [r12], rax          ; push copy
-}
+:asm over [*, x1:rax | x2] -> [*, x1, x2 | x1] { }
 ;
 pure
 
 #swap [*, x1 | x2] -> [*, x2 | x1]
 # Exchanges the top two values.
-:asm swap {
-    mov rax, [r12]         ; get top
-    mov rbx, [r12 + 8]     ; get second
-    mov [r12], rbx         ; swap
-    mov [r12 + 8], rax
-}
+:asm swap [*, x1:rbx | x2:rax] -> [*, x2 | x1] { }
 ;
 pure
 
 #rot [*, x1, x2 | x3] -> [*, x2, x3 | x1]
 # Brings the third value to the top.
-:asm rot {
-    mov rax, [r12]         ; x3 (top)
-    mov rbx, [r12 + 8]     ; x2
-    mov rcx, [r12 + 16]    ; x1 (bottom)
-    mov [r12], rcx         ; new top = x1
-    mov [r12 + 8], rax     ; new 2nd = x3
-    mov [r12 + 16], rbx    ; new 3rd = x2
-}
+:asm rot [*, x1:rcx, x2:rbx | x3:rax] -> [*, x2, x3 | x1] { }
 ;
 pure
 
 #-rot [*, x1, x2 | x3] -> [*, x3, x1 | x2]
 # Moves the top value under the next two (rot's inverse).
-:asm -rot {
-    mov rax, [r12]         ; x3 (top)
-    mov rbx, [r12 + 8]     ; x2
-    mov rcx, [r12 + 16]    ; x1 (bottom)
-    mov [r12], rbx         ; new top = x2
-    mov [r12 + 8], rcx     ; new 2nd = x1
-    mov [r12 + 16], rax    ; new 3rd = x3
-}
+:asm -rot [*, x1:rcx, x2:rbx | x3:rax] -> [*, x3, x1 | x2] { }
 ;
 pure
 
 #nip [*, x1 | x2] -> [* | x2]
 # Discards the second value.
-:asm nip {
-    mov rax, [r12]         ; get top
-    add r12, 8             ; drop lower
-    mov [r12], rax         ; keep original top
-}
+:asm nip [*, x1 | x2:rax] -> [* | x2] { }
 ;
 pure
 
 #tuck [*, x1 | x2] -> [*, x2, x1 | x2]
 # Copies the top value under the second.
-:asm tuck {
-    mov rax, [r12]         ; x2 (top)
-    mov rbx, [r12 + 8]     ; x1
-    sub r12, 8             ; make room
-    mov [r12], rax         ; x2
-    mov [r12 + 8], rbx     ; x1
-    mov [r12 + 16], rax    ; x2
-}
+:asm tuck [*, x1:rbx | x2:rax] -> [*, x2, x1 | x2] { }
 ;
 pure
 
@@ -553,24 +480,13 @@ pure
 
 #2drop [*, x1 | x2] -> [*]
 # Discards the top two values.
-:asm 2drop {
-    add r12, 16            ; remove two items
-}
+:asm 2drop [*, x1 | x2] -> [*] { }
 ;
 pure
 
 #2swap [*, x1, x2, x3 | x4] -> [*, x3, x4, x1 | x2]
 # Exchanges the top two pairs.
-:asm 2swap {
-    mov rax, [r12]         ; d (top)
-    mov rbx, [r12 + 8]     ; c
-    mov rcx, [r12 + 16]    ; b
-    mov rdx, [r12 + 24]    ; a (bottom)
-    mov [r12], rcx         ; new top = b
-    mov [r12 + 8], rdx     ; new 2nd = a
-    mov [r12 + 16], rax    ; new 3rd = d
-    mov [r12 + 24], rbx    ; new 4th = c
-}
+:asm 2swap [*, x1:rdx, x2:rcx, x3:rbx | x4:rax] -> [*, x3, x4, x1 | x2] { }
 ;
 pure
 
@@ -620,110 +536,78 @@ pure
 
 #/ [*, x1 | x2] -> [* | x3]
 # x1 / x2 (signed), truncated toward zero; dividing by 0 traps (SIGFPE).
-:asm / {
-    mov rbx, [r12]         ; divisor
-    add r12, 8             ; pop
-    mov rax, [r12]         ; dividend
+:asm / [*, dividend:rax | divisor:rbx] -> [* | x3:rax] {
     cqo                    ; sign-extend
     idiv rbx               ; divide
-    mov [r12], rax         ; store quotient
 }
 ;
 pure
 
 #% [*, x1 | x2] -> [* | x3]
 # The remainder of x1 / x2 (signed), with x1's sign; by 0 it traps (SIGFPE).
-:asm % {
-    mov rbx, [r12]         ; divisor
-    add r12, 8             ; pop
-    mov rax, [r12]         ; dividend
+:asm % [*, dividend:rax | divisor:rbx] -> [* | x3:rdx] {
     cqo                    ; sign-extend
     idiv rbx               ; divide
-    mov [r12], rdx         ; store remainder
 }
 ;
 pure
 
 #== [*, x1 | x2] -> [* | flag]
 # 1 if x1 equals x2, else 0.
-:asm == {
-    mov rax, [r12]         ; get top
-    add r12, 8             ; pop
-    mov rbx, [r12]         ; get next
+:asm == [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     sete bl                ; set if equal
-    mov [r12], rbx         ; store flag
 }
 ;
 pure
 
 #!= [*, x1 | x2] -> [* | flag]
 # 1 if x1 differs from x2, else 0.
-:asm != {
-    mov rax, [r12]         ; get top
-    add r12, 8             ; pop
-    mov rbx, [r12]         ; get next
+:asm != [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setne bl               ; set if not equal
-    mov [r12], rbx         ; store flag
 }
 ;
 pure
 
 #< [*, x1 | x2] -> [* | flag]
 # 1 if x1 < x2 (signed), else 0.
-:asm < {
-    mov rax, [r12]         ; get top
-    add r12, 8             ; pop
-    mov rbx, [r12]         ; get next
+:asm < [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setl bl                ; set if less
-    mov [r12], rbx         ; store flag
 }
 ;
 pure
 
 #> [*, x1 | x2] -> [* | flag]
 # 1 if x1 > x2 (signed), else 0.
-:asm > {
-    mov rax, [r12]         ; get top
-    add r12, 8             ; pop
-    mov rbx, [r12]         ; get next
+:asm > [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setg bl                ; set if greater
-    mov [r12], rbx         ; store flag
 }
 ;
 pure
 
 #<= [*, x1 | x2] -> [* | flag]
 # 1 if x1 <= x2 (signed), else 0.
-:asm <= {
-    mov rax, [r12]         ; get top
-    add r12, 8             ; pop
-    mov rbx, [r12]         ; get next
+:asm <= [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setle bl               ; set if less or equal
-    mov [r12], rbx         ; store flag
 }
 ;
 pure
 
 #>= [*, x1 | x2] -> [* | flag]
 # 1 if x1 >= x2 (signed), else 0.
-:asm >= {
-    mov rax, [r12]         ; get top
-    add r12, 8             ; pop
-    mov rbx, [r12]         ; get next
+:asm >= [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setge bl               ; set if greater or equal
-    mov [r12], rbx         ; store flag
 }
 ;
 pure
@@ -774,10 +658,8 @@ ifdef __L2_CHECK_MEMORY_FULL
 elsedef
 #@ [* | addr] -> [* | x]
 # The 64-bit cell at addr.
-:asm @ {
-    mov rax, [r12]         ; get address
+:asm @ [* | addr:rax] -> [* | x:rax] {
     mov rax, [rax]         ; load value
-    mov [r12], rax         ; store on stack
 }
 ;
 endif
@@ -882,12 +764,7 @@ ifdef __L2_CHECK_MEMORY_FULL
 elsedef
 #+! [*, addr | n] -> [*]
 # Adds n to the cell at addr.
-:asm +! {
-    mov rax, [r12]         ; n
-    mov rdx, [r12 + 8]     ; addr
-    add r12, 16
-    add [rdx], rax
-}
+:asm +! [*, addr:rdx | n:rax] -> [*] { add [rdx], rax }
 ;
 endif
 
@@ -911,13 +788,7 @@ endif
 
 #cell! [*, addr, i | x] -> [*]
 # Stores x at index i of the cells at addr.
-:asm cell! {
-    mov rax, [r12]         ; x
-    mov rcx, [r12 + 8]     ; i
-    mov rdx, [r12 + 16]    ; addr
-    add r12, 24
-    mov [rdx + rcx * 8], rax
-}
+:asm cell! [*, addr:rdx, i:rcx | x:rax] -> [*] { mov [rdx + rcx * 8], rax }
 ;
 
 #mmap [*, addr, len, prot, flags, fd | offset] -> [* | result]
@@ -958,18 +829,12 @@ ifdef __L2_CHECK_MEMORY
 #exit [* | code] -> [*]
 # Ends the process with code (the exit system call).
 # (--check-memory: through its last checks, which the compiler writes)
-:asm exit {
-    mov rdi, [r12]         ; exit code
-    add r12, 8
-    jmp __l2_mc_exit
-}
+:asm exit [* | code:rdi] -> [*] { jmp __l2_mc_exit }
 ;
 elsedef
 #exit [* | code] -> [*]
 # Ends the process with code (the exit system call).
-:asm exit {
-    mov rdi, [r12]         ; exit code
-    add r12, 8
+:asm exit [* | code:rdi] -> [*] {
     mov rax, 60            ; syscall: exit
     syscall
 }
@@ -979,10 +844,7 @@ noreturn
 
 #and [*, x1 | x2] -> [* | flag]
 # Logical and: 1 if both are nonzero, else 0.
-:asm and {
-    mov rax, [r12]         ; get top
-    add r12, 8             ; pop
-    mov rbx, [r12]         ; get next
+:asm and [*, x1:rbx | x2:rax] -> [* | flag:rcx] {
     test rax, rax
     setnz cl               ; 1 if nonzero
     test rbx, rbx
@@ -990,17 +852,13 @@ noreturn
     movzx rcx, cl
     movzx rdx, dl
     and rcx, rdx           ; logical and
-    mov [r12], rcx         ; store flag
 }
 ;
 pure
 
 #or [*, x1 | x2] -> [* | flag]
 # Logical or: 1 if either is nonzero, else 0.
-:asm or {
-    mov rax, [r12]         ; get top
-    add r12, 8             ; pop
-    mov rbx, [r12]         ; get next
+:asm or [*, x1:rbx | x2:rax] -> [* | flag:rcx] {
     test rax, rax
     setnz cl               ; 1 if nonzero
     test rbx, rbx
@@ -1008,28 +866,23 @@ pure
     movzx rcx, cl
     movzx rdx, dl
     or rcx, rdx            ; logical or
-    mov [r12], rcx         ; store flag
 }
 ;
 pure
 
 #not [* | x] -> [* | flag]
 # Logical not: 1 if x is 0, else 0.
-:asm not {
-    mov rax, [r12]         ; get value
+:asm not [* | x:rax] -> [* | flag:rax] {
     test rax, rax
     setz al                ; set if zero
     movzx rax, al
-    mov [r12], rax         ; store flag
 }
 ;
 pure
 
 #>r [* | x] -> [*]  R: [*] -> [* | x]
 # Moves the top value to the return stack.
-:asm >r {
-    mov rax, [r12]         ; get value
-    add r12, 8             ; pop
+:asm >r [* | x:rax] -> [*] {
     sub r13, 8             ; make room on return stack
     mov [r13], rax         ; push to return stack
 }
@@ -1038,18 +891,16 @@ pure
 
 #r> [*] -> [* | x]  R: [* | x] -> [*]
 # Moves the top of the return stack to the data stack.
-:asm r> {
+:asm r> [*] -> [* | x:rax] {
     mov rax, [r13]         ; get value from return stack
     add r13, 8             ; pop return stack
-    sub r12, 8             ; make room on data stack
-    mov [r12], rax         ; push to data stack
 }
 ;
 pure
 
 #rdrop [*] -> [*]  R: [* | x] -> [*]
 # Discards the top of the return stack.
-:asm rdrop {
+:asm rdrop [*] -> [*] {
     add r13, 8             ; pop return stack
 }
 ;
@@ -1057,7 +908,7 @@ pure
 
 #rswap [*] -> [*]  R: [*, a | b] -> [*, b | a]
 # Swaps the top two return stack cells.
-:asm rswap {
+:asm rswap [*] -> [*] {
     mov rax, [r13]         ; get top
     mov rbx, [r13 + 8]     ; get second
     mov [r13], rbx         ; swap
@@ -1091,33 +942,27 @@ pure
 
 #neg [* | x] -> [* | -x]
 # -x, wrapping (the most negative value stays itself).
-:asm neg {
-    mov rax, [r12]   ; get value
+:asm neg [* | x:rax] -> [* | -x:rax] {
     neg rax          ; arithmetic negation
-    mov [r12], rax   ; store result
 }
 ;
 pure
 
 #abs [* | x] -> [* | |x|]
 # |x| (the most negative value stays itself).
-:asm abs {
-    mov rax, [r12]   ; get value
+:asm abs [* | x:rax] -> [* | x:rax] {
     test rax, rax    ; check sign
     jge .done        ; keep if non-negative
     neg rax          ; flip sign when negative
 .done:
-    mov [r12], rax   ; store result
 }
 ;
 pure
 
 #bitnot [* | bool] -> [* | bool]
 # Flips a flag: 0 becomes 1, 1 becomes 0 (xor 1).
-:asm bitnot {
-    mov rax, [r12]   ; get value
+:asm bitnot [* | bool:rax] -> [* | bool:rax] {
     xor rax, 1       ; flip lowest bit
-    mov [r12], rax   ; store result
 }
 ;
 pure
@@ -1241,26 +1086,18 @@ pure
 
 #min [*, x1 | x2] -> [* | x3]
 # The smaller of x1 and x2 (signed).
-:asm min {
-    mov rax, [r12]         ; x2
-    add r12, 8             ; pop
-    mov rbx, [r12]         ; x1
+:asm min [*, x1:rbx | x2:rax] -> [* | x3:rbx] {
     cmp rbx, rax
     cmovg rbx, rax         ; if x1 > x2, pick x2
-    mov [r12], rbx
 }
 ;
 pure
 
 #max [*, x1 | x2] -> [* | x3]
 # The larger of x1 and x2 (signed).
-:asm max {
-    mov rax, [r12]         ; x2
-    add r12, 8             ; pop
-    mov rbx, [r12]         ; x1
+:asm max [*, x1:rbx | x2:rax] -> [* | x3:rbx] {
     cmp rbx, rax
     cmovl rbx, rax         ; if x1 < x2, pick x2
-    mov [r12], rbx
 }
 ;
 pure
@@ -1270,82 +1107,58 @@ pure
 
 #u< [*, x1 | x2] -> [* | flag]
 # 1 if x1 < x2 as unsigned numbers, else 0.
-:asm u< {
-    mov rax, [r12]         ; get top
-    add r12, 8             ; pop
-    mov rbx, [r12]         ; get next
+:asm u< [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setb bl                ; set if below
-    mov [r12], rbx         ; store flag
 }
 ;
 pure
 
 #u> [*, x1 | x2] -> [* | flag]
 # 1 if x1 > x2 as unsigned numbers, else 0.
-:asm u> {
-    mov rax, [r12]         ; get top
-    add r12, 8             ; pop
-    mov rbx, [r12]         ; get next
+:asm u> [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     seta bl                ; set if above
-    mov [r12], rbx         ; store flag
 }
 ;
 pure
 
 #u<= [*, x1 | x2] -> [* | flag]
 # 1 if x1 <= x2 as unsigned numbers, else 0.
-:asm u<= {
-    mov rax, [r12]         ; get top
-    add r12, 8             ; pop
-    mov rbx, [r12]         ; get next
+:asm u<= [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setbe bl               ; set if below or equal
-    mov [r12], rbx         ; store flag
 }
 ;
 pure
 
 #u>= [*, x1 | x2] -> [* | flag]
 # 1 if x1 >= x2 as unsigned numbers, else 0.
-:asm u>= {
-    mov rax, [r12]         ; get top
-    add r12, 8             ; pop
-    mov rbx, [r12]         ; get next
+:asm u>= [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setae bl               ; set if above or equal
-    mov [r12], rbx         ; store flag
 }
 ;
 pure
 
 #u/ [*, x1 | x2] -> [* | x3]
 # x1 / x2 as unsigned numbers; dividing by 0 traps (SIGFPE).
-:asm u/ {
-    mov rbx, [r12]         ; divisor
-    add r12, 8             ; pop
-    mov rax, [r12]         ; dividend
+:asm u/ [*, dividend:rax | divisor:rbx] -> [* | x3:rax] {
     xor edx, edx           ; zero-extend
     div rbx                ; divide
-    mov [r12], rax         ; store quotient
 }
 ;
 pure
 
 #u% [*, x1 | x2] -> [* | x3]
 # The remainder of x1 / x2 as unsigned numbers; by 0 it traps (SIGFPE).
-:asm u% {
-    mov rbx, [r12]         ; divisor
-    add r12, 8             ; pop
-    mov rax, [r12]         ; dividend
+:asm u% [*, dividend:rax | divisor:rbx] -> [* | x3:rdx] {
     xor edx, edx           ; zero-extend
     div rbx                ; divide
-    mov [r12], rdx         ; store remainder
 }
 ;
 pure
@@ -1376,26 +1189,18 @@ pure
 
 #umin [*, x1 | x2] -> [* | x3]
 # The smaller of x1 and x2 as unsigned numbers.
-:asm umin {
-    mov rax, [r12]         ; x2
-    add r12, 8             ; pop
-    mov rbx, [r12]         ; x1
+:asm umin [*, x1:rbx | x2:rax] -> [* | x3:rbx] {
     cmp rbx, rax
     cmova rbx, rax         ; if x1 > x2 (unsigned), pick x2
-    mov [r12], rbx
 }
 ;
 pure
 
 #umax [*, x1 | x2] -> [* | x3]
 # The larger of x1 and x2 as unsigned numbers.
-:asm umax {
-    mov rax, [r12]         ; x2
-    add r12, 8             ; pop
-    mov rbx, [r12]         ; x1
+:asm umax [*, x1:rbx | x2:rax] -> [* | x3:rbx] {
     cmp rbx, rax
     cmovb rbx, rax         ; if x1 < x2 (unsigned), pick x2
-    mov [r12], rbx
 }
 ;
 pure
@@ -1418,20 +1223,17 @@ pure
 
 #time [*] -> [* | t]
 # Seconds since the Unix epoch (the time system call).
-:asm time {
+:asm time [*] -> [* | t:rax] {
     mov rax, 201           ; syscall: time
     xor rdi, rdi
     syscall
-    sub r12, 8
-    mov [r12], rax
-    ret
 }
 ;
 
 #rand [*] -> [* | n]
 # A pseudo-random number in 0..32767 (a linear congruential generator seeded from the time,
 # or by srand).
-:asm rand {
+:asm rand [*] -> [* | n:rax] {
     lea rbx, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls3
@@ -1454,9 +1256,6 @@ pure
     mov [rbx], rax
     shr rax, 16
     and rax, 0x7fff
-    sub r12, 8
-    mov [r12], rax
-    ret
 }
 ;
 
@@ -1532,9 +1331,7 @@ compile-only
 # chain with the code that runs them on a throw ([* | frame] -> [*]).  (Returns twice for the
 # compilers' -O3: a word calling it keeps its frames in memory.  l2s writes
 # both out in a definition, where they are the log's ops.)
-:asm _dfr_link {
-    mov rax, [r12]
-    add r12, 8
+:asm _dfr_link [* | code:rax] -> [*] {
     mov [rbp - 16], rax
     lea rcx, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
@@ -1551,9 +1348,7 @@ returns-twice
 #_dfr_head! [* | scope] -> [*]
 # The thread's chain of defers' scopes set (a scope left: the one before
 # it).
-:asm _dfr_head! {
-    mov rax, [r12]
-    add r12, 8
+:asm _dfr_head! [* | scope:rax] -> [*] {
     lea rcx, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1

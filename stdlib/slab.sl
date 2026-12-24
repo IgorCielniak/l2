@@ -30,21 +30,15 @@ __slab_reserve
 # chunk's next free byte, its end, and the list of what slab got from
 # halloc (its chunks and its blocks of a power of two, each linked
 # through its first cell); then the lock (core.sl's _tls_lock).
-:asm __slab_state {
-    lea rax, [rel slab_state]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm __slab_state [*] -> [* | addr:rax] { lea rax, [rel slab_state] }
 ;
 
 #__slab_log2up [* | n] -> [* | k]
 # The least k with 2^k >= n (n > 1).
-:asm __slab_log2up {
-    mov rax, [r12]
+:asm __slab_log2up [* | n:rax] -> [* | k:rax] {
     dec rax
     bsr rax, rax
     inc rax
-    mov [r12], rax
 }
 ;
 

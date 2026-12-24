@@ -202,10 +202,7 @@ end
 
 #sat* [*, a | b] -> [* | c]
 # a * b clamped to INT_MIN .. INT_MAX.
-:asm sat* {
-    mov rax, [r12]         ; b
-    add r12, 8
-    mov rcx, [r12]         ; a
+:asm sat* [*, a:rcx | b:rax] -> [* | c:rcx] {
     mov rdx, rcx
     imul rcx, rax
     jno .ok
@@ -214,7 +211,6 @@ end
     mov rcx, 0x7fffffffffffffff
     xor rcx, rdx
 .ok:
-    mov [r12], rcx
 }
 ;
 
@@ -233,15 +229,11 @@ end
 
 #usat- [*, a | b] -> [* | c]
 # Unsigned a - b, at least 0.
-:asm usat- {
-    mov rax, [r12]         ; b
-    add r12, 8
-    mov rcx, [r12]         ; a
+:asm usat- [*, a:rcx | b:rax] -> [* | c:rcx] {
     sub rcx, rax
     jnc .ok
     xor ecx, ecx
 .ok:
-    mov [r12], rcx
 }
 ;
 
@@ -332,8 +324,7 @@ end
 
 #popcount [* | x] -> [* | n]
 # The number of 1 bits.
-:asm popcount {
-    mov rax, [r12]
+:asm popcount [* | x:rax] -> [* | n:rax] {
     mov rdx, rax
     shr rdx, 1
     mov rcx, 0x5555555555555555
@@ -353,42 +344,35 @@ end
     mov rcx, 0x0101010101010101
     imul rax, rcx
     shr rax, 56            ; their sum, in the top byte
-    mov [r12], rax
 }
 ;
 
 #clz [* | x] -> [* | n]
 # The number of 0 bits above the highest 1 bit: 64 for 0.
-:asm clz {
-    mov rdx, [r12]
+:asm clz [* | x:rdx] -> [* | n:rax] {
     bsr rax, rdx
     mov ecx, 127
     cmovz eax, ecx         ; x = 0: 127 xor 63 is 64
     xor eax, 63
-    mov [r12], rax
 }
 ;
 
 #ctz [* | x] -> [* | n]
 # The number of 0 bits below the lowest 1 bit: 64 for 0.
-:asm ctz {
-    mov rdx, [r12]
+:asm ctz [* | x:rdx] -> [* | n:rax] {
     bsf rax, rdx
     mov ecx, 64
     cmovz eax, ecx
-    mov [r12], rax
 }
 ;
 
 #ilog2 [* | x] -> [* | n]
 # The position of the highest 1 bit of unsigned x (floor of log2 x), -1
 # for 0.
-:asm ilog2 {
-    mov rdx, [r12]
+:asm ilog2 [* | x:rdx] -> [* | n:rax] {
     bsr rax, rdx
     mov rcx, -1
     cmovz rax, rcx
-    mov [r12], rax
 }
 ;
 
@@ -400,8 +384,7 @@ end
 
 #next_pow2 [* | x] -> [* | p]
 # The smallest power of two >= unsigned x (1 for 0); 0 when that is 2^64.
-:asm next_pow2 {
-    mov rdx, [r12]
+:asm next_pow2 [* | x:rdx] -> [* | p:rax] {
     mov eax, 1
     cmp rdx, 1
     jbe .done
@@ -415,7 +398,6 @@ end
 .too_big:
     xor eax, eax
 .done:
-    mov [r12], rax
 }
 ;
 

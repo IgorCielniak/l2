@@ -10,29 +10,17 @@ __oom_data
 
 #oom_handler [*] -> [* | addr]
 # The handler's cell.
-:asm oom_handler {
-    lea rax, [rel oom_handler_global]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm oom_handler [*] -> [* | addr:rax] { lea rax, [rel oom_handler_global] }
 ;
 
 #oom_handler! [* | handler] -> [*]
 # Sets the handler (a word pointer, or 0 for none).
-:asm oom_handler! {
-    mov rax, [r12]
-    add r12, 8
-    mov [rel oom_handler_global], rax
-}
+:asm oom_handler! [* | handler:rax] -> [*] { mov [rel oom_handler_global], rax }
 ;
 
 #_oom_die [*, size, name | len] -> [*]
 # Prints "out of memory: SIZE bytes in NAME" to standard error and ends the process with status 1.
-:asm _oom_die {
-    mov rcx, [r12]         ; name length
-    mov rsi, [r12 + 8]     ; name
-    mov r8, [r12 + 16]     ; size
-    add r12, 24
+:asm _oom_die [*, size:r8, name:rsi | len:rcx] -> [*] {
     sub rsp, 192
     mov rdi, rsp
     mov rax, 0x6d20666f2074756f
@@ -232,11 +220,7 @@ end
 #memmove [*, dst_addr, src_addr | len] -> [*]
 # Copies len bytes from src to dst; the regions may overlap (a len of 0 or
 # less copies nothing).
-:asm memmove {
-    mov rcx, [r12]         ; len
-    mov rsi, [r12 + 8]     ; src
-    mov rdi, [r12 + 16]    ; dst
-    add r12, 24
+:asm memmove [*, dst:rdi, src:rsi | len:rcx] -> [*] {
     test rcx, rcx          ; a length of 0 or less: nothing
     jle .done
     ; up to 32 bytes: every word read before one is written (so the
@@ -327,11 +311,7 @@ end
 # Compares len bytes (as unsigned bytes): 0 when they are equal, else the
 # difference of the first bytes that differ (negative when a sorts first).
 # (a cell at a time, the last one ending at the end; under 8 bytes, bytes)
-:asm memcmp {
-    mov rcx, [r12]         ; len
-    mov rdi, [r12 + 8]     ; b
-    mov rsi, [r12 + 16]    ; a
-    add r12, 16
+:asm memcmp [*, a_addr:rsi, b_addr:rdi | len:rcx] -> [* | n:rax] {
     xor eax, eax
     test rcx, rcx          ; (a length of 0 or less: equal)
     jle .done
@@ -376,7 +356,6 @@ end
     dec rcx
     jnz .byte
 .done:
-    mov [r12], rax
 }
 ;
 
@@ -429,11 +408,7 @@ end
 #memset_bytes [*, addr, len | value] -> [*]
 # Sets len bytes at addr to the low byte of value (none for a len of 0 or
 # less).
-:asm memset_bytes {
-    mov rax, [r12]         ; value
-    mov rcx, [r12 + 8]     ; len
-    mov rdi, [r12 + 16]    ; addr
-    add r12, 24
+:asm memset_bytes [*, addr:rdi, len:rcx | value:rax] -> [*] {
     test rcx, rcx          ; a length of 0 or less: nothing
     jle .done
     ; under 256 bytes: cells of the byte repeated (rep stosb is slow to
@@ -514,16 +489,10 @@ end
 
 #_mremap [*, addr, old_len, new_len | flags] -> [* | new_addr]
 # The mremap system call (no fixed address): the mapping's address, or a negative errno.
-:asm _mremap {
-    mov r10, [r12]         ; flags
-    mov rdx, [r12 + 8]     ; new_len
-    mov rsi, [r12 + 16]    ; old_len
-    mov rdi, [r12 + 24]    ; addr
-    add r12, 24
+:asm _mremap [*, addr:rdi, old_len:rsi, new_len:rdx | flags:r10] -> [* | new_addr:rax] {
     xor r8, r8
     mov rax, 25            ; syscall: mremap
     syscall
-    mov [r12], rax
 }
 ;
 
@@ -586,27 +555,21 @@ end
 
 #native_stack_pointer [*] -> [* | rsp]
 # The native (C) stack pointer, rsp.
-:asm native_stack_pointer {
-    mov rax, rsp
-    sub r12, 8
-    mov [r12], rax
-}
+:asm native_stack_pointer [*] -> [* | rsp:rax] { mov rax, rsp }
 ;
 
 #brk_current [*] -> [* | brk]
 # The program break (brk(0)).
-:asm brk_current {
+:asm brk_current [*] -> [* | brk:rax] {
     xor rdi, rdi
     mov rax, 12
     syscall
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 
 #stack_soft_limit_bytes [*] -> [* | bytes]
 # The data stack's capacity (dstack..dstack_top; a thread's own).
-:asm stack_soft_limit_bytes {
+:asm stack_soft_limit_bytes [*] -> [* | bytes:rax] {
     lea rbx, [rel dstack]
     lea rax, [rel dstack_top]
     cmp qword [rel l2_tls_on], 0
@@ -615,8 +578,6 @@ end
     mov rax, [gs:24]
 .main:
     sub rax, rbx
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 
@@ -764,7 +725,7 @@ end
 # The end of the native stack's mapping: the page boundary after the last of the strings the
 # kernel put above the initial stack pointer (the arguments, the environment, the program's
 # path).
-:asm _native_stack_top {
+:asm _native_stack_top [*] -> [* | addr:rax] {
     extern sys_argv
     mov rdi, [rel sys_argv]
     xor r9, r9              ; 0: argv, 1: the environment, 2: auxv
@@ -802,8 +763,6 @@ end
 .done:
     lea rax, [r8 + 4095]
     and rax, -4096
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 
@@ -881,8 +840,7 @@ end
 
 #strlen [* | addr] -> [* | len]
 # The length of the NUL-terminated string at addr.
-:asm strlen {
-    mov rsi, [r12]
+:asm strlen [* | addr:rsi] -> [* | len:rdi] {
     mov rdi, rsi
 .bytes:
     test dil, 7
@@ -909,7 +867,6 @@ end
     add rdi, rdx
 .done:
     sub rdi, rsi
-    mov [r12], rdi
 }
 ;
 
@@ -986,10 +943,7 @@ end
 
 #cells_swap [*, p | q] -> [*]
 # Swaps the cells at addresses p and q.
-:asm cells_swap {
-    mov rax, [r12]
-    mov rdx, [r12 + 8]
-    add r12, 16
+:asm cells_swap [*, p:rdx | q:rax] -> [*] {
     mov rcx, [rax]
     mov rsi, [rdx]
     mov [rax], rsi
@@ -1007,20 +961,15 @@ word be16! 2dup 8 shr c! swap 1 + swap c! end
 
 #be32@ [* | addr] -> [* | x]
 # The big-endian 32-bit value at addr (zero-extended).
-:asm be32@ {
-    mov rax, [r12]
+:asm be32@ [* | addr:rax] -> [* | x:rax] {
     mov eax, [rax]
     bswap eax
-    mov [r12], rax
 }
 ;
 
 #be32! [*, addr | x] -> [*]
 # Stores the low 32 bits of x at addr, big-endian.
-:asm be32! {
-    mov rax, [r12]
-    mov rdi, [r12 + 8]
-    add r12, 16
+:asm be32! [*, addr:rdi | x:rax] -> [*] {
     bswap eax
     mov [rdi], eax
 }
@@ -1028,20 +977,15 @@ word be16! 2dup 8 shr c! swap 1 + swap c! end
 
 #be64@ [* | addr] -> [* | x]
 # The big-endian 64-bit value at addr.
-:asm be64@ {
-    mov rax, [r12]
+:asm be64@ [* | addr:rax] -> [* | x:rax] {
     mov rax, [rax]
     bswap rax
-    mov [r12], rax
 }
 ;
 
 #be64! [*, addr | x] -> [*]
 # Stores x at addr, big-endian.
-:asm be64! {
-    mov rax, [r12]
-    mov rdi, [r12 + 8]
-    add r12, 16
+:asm be64! [*, addr:rdi | x:rax] -> [*] {
     bswap rax
     mov [rdi], rax
 }
@@ -1053,76 +997,42 @@ word be16! 2dup 8 shr c! swap 1 + swap c! end
 
 #u16@ [* | addr] -> [* | x]
 # The 16-bit value at addr, zero-extended.
-:asm u16@ {
-    mov rax, [r12]
-    movzx eax, word [rax]
-    mov [r12], rax
-}
+:asm u16@ [* | addr:rax] -> [* | x:rax] { movzx eax, word [rax] }
 ;
 
 #i16@ [* | addr] -> [* | x]
 # The 16-bit value at addr, sign-extended.
-:asm i16@ {
-    mov rax, [r12]
-    movsx rax, word [rax]
-    mov [r12], rax
-}
+:asm i16@ [* | addr:rax] -> [* | x:rax] { movsx rax, word [rax] }
 ;
 
 #u32@ [* | addr] -> [* | x]
 # The 32-bit value at addr, zero-extended.
-:asm u32@ {
-    mov rax, [r12]
-    mov eax, dword [rax]
-    mov [r12], rax
-}
+:asm u32@ [* | addr:rax] -> [* | x:rax] { mov eax, dword [rax] }
 ;
 
 #i32@ [* | addr] -> [* | x]
 # The 32-bit value at addr, sign-extended.
-:asm i32@ {
-    mov rax, [r12]
-    movsxd rax, dword [rax]
-    mov [r12], rax
-}
+:asm i32@ [* | addr:rax] -> [* | x:rax] { movsxd rax, dword [rax] }
 ;
 
 #i8@ [* | addr] -> [* | x]
 # The byte at addr, sign-extended (c@ zero-extends).
-:asm i8@ {
-    mov rax, [r12]
-    movsx rax, byte [rax]
-    mov [r12], rax
-}
+:asm i8@ [* | addr:rax] -> [* | x:rax] { movsx rax, byte [rax] }
 ;
 
 #u16! [*, addr | x] -> [*]
 # Stores the low 16 bits of x at addr.
-:asm u16! {
-    mov rax, [r12]
-    mov rdx, [r12 + 8]
-    add r12, 16
-    mov [rdx], ax
-}
+:asm u16! [*, addr:rdx | x:rax] -> [*] { mov [rdx], ax }
 ;
 
 #u32! [*, addr | x] -> [*]
 # Stores the low 32 bits of x at addr.
-:asm u32! {
-    mov rax, [r12]
-    mov rdx, [r12 + 8]
-    add r12, 16
-    mov [rdx], eax
-}
+:asm u32! [*, addr:rdx | x:rax] -> [*] { mov [rdx], eax }
 ;
 
 #f32@ [* | addr] -> [* | x]
 # The 32-bit float at addr, as a double (L2's floats are doubles).
-:asm f32@ {
-    mov rax, [r12]
-    cvtss2sd xmm0, dword [rax]
-    movq [r12], xmm0
-}
+:asm f32@ [* | addr:rax] -> [* | x:xmm0] { cvtss2sd xmm0, dword [rax] }
 ;
 
 #f32! [*, addr | x] -> [*]

@@ -31,11 +31,7 @@ __log_reserve
 #__log_state [*] -> [* | addr]
 # The level (+ 1, so that 0 is the default LOG_INFO), the descriptor (+ 1,
 # 0 for stderr) and whether to write the time.
-:asm __log_state {
-    lea rax, [rel log_state]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm __log_state [*] -> [* | addr:rax] { lea rax, [rel log_state] }
 ;
 
 #log_level [*] -> [* | level]

@@ -6,93 +6,55 @@ import stdlib.sl
 
 #f+ [*, x1 | x2] -> [* | x3]
 # x1 + x2 for doubles.
-:asm f+ {
-    movq xmm0, [r12]
-    add r12, 8
-    movq xmm1, [r12]
-    addsd xmm1, xmm0
-    movq [r12], xmm1
-} ;
+:asm f+ [*, x1:xmm1 | x2:xmm0] -> [* | x3:xmm1] { addsd xmm1, xmm0 } ;
 
 #f- [*, x1 | x2] -> [* | x3]
 # x1 - x2 for doubles.
-:asm f- {
-    movq xmm0, [r12]
-    add r12, 8
-    movq xmm1, [r12]
-    subsd xmm1, xmm0
-    movq [r12], xmm1
-} ;
+:asm f- [*, x1:xmm1 | x2:xmm0] -> [* | x3:xmm1] { subsd xmm1, xmm0 } ;
 
 #f* [*, x1 | x2] -> [* | x3]
 # x1 * x2 for doubles.
-:asm f* {
-    movq xmm0, [r12]
-    add r12, 8
-    movq xmm1, [r12]
-    mulsd xmm1, xmm0
-    movq [r12], xmm1
-} ;
+:asm f* [*, x1:xmm1 | x2:xmm0] -> [* | x3:xmm1] { mulsd xmm1, xmm0 } ;
 
 #f/ [*, x1 | x2] -> [* | x3]
 # x1 / x2 for doubles.
-:asm f/ {
-    movq xmm0, [r12]
-    add r12, 8
-    movq xmm1, [r12]
-    divsd xmm1, xmm0
-    movq [r12], xmm1
-} ;
+:asm f/ [*, x1:xmm1 | x2:xmm0] -> [* | x3:xmm1] { divsd xmm1, xmm0 } ;
 
 #fneg [* | x] -> [* | -x]
 # -x for a double (its sign bit flipped).
-:asm fneg {
-    movq xmm0, [r12]
+:asm fneg [* | x:xmm0] -> [* | -x:xmm0] {
     mov rax, 0x8000000000000000
     movq xmm1, rax
     xorpd xmm0, xmm1
-    movq [r12], xmm0
 } ;
 
 # Comparison
 
 #f== [*, x1 | x2] -> [* | flag]
 # 1 if the double x1 == x2, else 0 (0 for a NaN).
-:asm f== {
-    movq xmm0, [r12]
-    add r12, 8
-    movq xmm1, [r12]
+:asm f== [*, x1:xmm1 | x2:xmm0] -> [* | flag:rax] {
     ucomisd xmm0, xmm1
     mov rax, 0
     mov rcx, 0
     setz al
     setnp cl               ; unordered (a NaN) sets ZF and PF
     and rax, rcx
-    mov [r12], rax
 } ;
 
 #f< [*, x1 | x2] -> [* | flag]
 # 1 if the double x1 < x2, else 0 (0 for a NaN).
-:asm f< {
-    movq xmm0, [r12]      ; a
-    add r12, 8
-    movq xmm1, [r12]      ; b
+:asm f< [*, x1:xmm1 | x2:xmm0] -> [* | flag:rax] {
     ucomisd xmm0, xmm1
     mov rax, 0
     seta al               ; Above (a > b) -> b < a
-    mov [r12], rax
 } ;
 
 #f> [*, x1 | x2] -> [* | flag]
 # 1 if the double x1 > x2, else 0 (0 for a NaN).
-:asm f> {
-    movq xmm0, [r12]      ; a
-    add r12, 8
-    movq xmm1, [r12]      ; b
+:asm f> [*, x1:xmm1 | x2:xmm0] -> [* | flag:rax] {
     ucomisd xmm1, xmm0
     mov rax, 0
     seta al               ; b > a
-    mov [r12], rax
 } ;
 
 # Conversion
@@ -114,26 +76,18 @@ import stdlib.sl
 
 #f<= [*, x1 | x2] -> [* | flag]
 # 1 if the double x1 <= x2, else 0 (0 for a NaN).
-:asm f<= {
-    movq xmm0, [r12]      ; x2
-    add r12, 8
-    movq xmm1, [r12]      ; x1
+:asm f<= [*, x1:xmm1 | x2:xmm0] -> [* | flag:rax] {
     ucomisd xmm0, xmm1
     mov rax, 0
     setae al              ; x2 >= x1, not unordered
-    mov [r12], rax
 } ;
 
 #f>= [*, x1 | x2] -> [* | flag]
 # 1 if the double x1 >= x2, else 0 (0 for a NaN).
-:asm f>= {
-    movq xmm0, [r12]      ; x2
-    add r12, 8
-    movq xmm1, [r12]      ; x1
+:asm f>= [*, x1:xmm1 | x2:xmm0] -> [* | flag:rax] {
     ucomisd xmm1, xmm0
     mov rax, 0
     setae al              ; x1 >= x2, not unordered
-    mov [r12], rax
 } ;
 
 #f!= [*, x1 | x2] -> [* | flag]
@@ -165,11 +119,7 @@ const F_E 0x4005bf0a8b145769
 
 #fsqrt [* | x] -> [* | root]
 # The square root of x (NaN for x < 0).
-:asm fsqrt {
-    movq xmm0, [r12]
-    sqrtsd xmm0, xmm0
-    movq [r12], xmm0
-} ;
+:asm fsqrt [* | x:xmm0] -> [* | root:xmm0] { sqrtsd xmm0, xmm0 } ;
 
 #fmin [*, x1 | x2] -> [* | x3]
 # The smaller of x1 and x2; when one is a NaN, the other.
@@ -541,44 +491,38 @@ __float_reserve
 
 #__f_text [*] -> [* | addr]
 # The text buffer.
-:asm __f_text {
+:asm __f_text [*] -> [* | addr:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
     mov rax, [gs:8]
 .tls1:
     add rax, 656
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 
 #__f_limbs [*] -> [* | addr]
 # The pieces of the number being converted.
-:asm __f_limbs {
+:asm __f_limbs [*] -> [* | addr:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls2
     mov rax, [gs:8]
 .tls2:
     add rax, 1056
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 
 #__f_state [*] -> [* | addr]
 # The start of the text, the number of pieces, the digit count, the digits
 # after the point, the end of the text and the last exponent.
-:asm __f_state {
+:asm __f_state [*] -> [* | addr:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls3
     mov rax, [gs:8]
 .tls3:
     add rax, 608
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 
@@ -1032,29 +976,25 @@ __float_parse_reserve
 
 #__fp_m [*] -> [* | b]
 # The big integer M.
-:asm __fp_m {
+:asm __fp_m [*] -> [* | b:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls4
     mov rax, [gs:8]
 .tls4:
     add rax, 1440
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 
 #__fp_d [*] -> [* | b]
 # The big integer D.
-:asm __fp_d {
+:asm __fp_d [*] -> [* | b:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls5
     mov rax, [gs:8]
 .tls5:
     add rax, 2472
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 

@@ -184,6 +184,7 @@ word bw_int
     end
     10 __bw_digits
 end
+wrapping
 
 #bw_hex [*, bw:ptr | n] -> [* | bw:ptr]
 # Appends n as an unsigned hexadecimal number (lowercase, no prefix).
@@ -382,3 +383,4 @@ word br_int
         end
     end
 end
+wrapping

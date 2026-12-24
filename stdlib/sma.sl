@@ -24,7 +24,7 @@ sized_global __sma_hash 24
 
 #__sma_hhome [* | ptr:ptr] -> [* | slot:int]
 # The slot a block's probe starts at.
-word __sma_hhome 4 shr 0x9E3779B97F4A7C15 * 32 shr __sma_hash 8 + @ 1 - band end
+word __sma_hhome 4 shr 0x9E3779B97F4A7C15 * 32 shr __sma_hash 8 + @ 1 - band end wrapping
 
 #__sma_hprobe [* | ptr:ptr] -> [* | slot:int]
 # The slot of ptr's entry, or -1.

@@ -196,6 +196,7 @@ word strbuf_append_digits
         dup 8 + over strbuf_len d @ + !
     end
 end
+wrapping
 
 #strbuf_append_int [*, sb:ptr | n] -> [* | sb:ptr]
 # Appends n in decimal.

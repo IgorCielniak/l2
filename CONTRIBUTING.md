@@ -263,7 +263,7 @@ Mersenne Twister, so they make the programs the Python tests made) and
 | `test_lints`, `test_c_diagnostics`, `test_c_stack_check`, `test_rstack_check`, `test_c_leak_check`, `test_c_previews`, `test_c_events`, `test_c_ct_scenarios`, `test_c_vm_parity` | diagnostics, lints, the stack and leak checks, previews, events and the compile-time VM, against the recorded results |
 | `test_codegen`, `test_stack_cache`, `test_ir`, `test_fold_property`, `test_diff_fuzz`, `test_feature_fuzz`, `test_optimizer_mutation` | the optimizer: inlining, random programs at each level, the SSA form, folding, every rule pinned |
 | `test_own_asm`, `test_x86_encoder` | the own assembler against nasm |
-| `test_debug_frame`, `test_debug_info`, `test_gdb`, `test_runtime_checks`, `test_profiler`, `test_coverage` | `--debug`, `--crash-handler` and the run-time checks, gdb, the profiler and coverage |
+| `test_debug_frame`, `test_debug_info`, `test_gdb`, `test_runtime_checks`, `test_check_overflow`, `test_profiler`, `test_coverage` | `--debug`, `--crash-handler` and the run-time checks, gdb, the profiler and coverage |
 | `test_l2_api`, `test_l2_ctx`, `test_c_frontend`, `test_eval_parity`, `test_eval_leaks` | `libl2`: its C API, contexts, frontends, eval against the compiled programs, memory |
 | `test_selfhost` | `l2s_min.sl` and `l2s.sl` compile themselves to a fixed point; l2s's options, code, library and programs |
 | `test_seed` | the seed, as its executable and as its assembly through nasm and ld, builds `l2s.sl` to `selfhost/l2s` |

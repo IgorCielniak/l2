@@ -4,7 +4,7 @@ import stdlib.sl
 # shifting by 64 shifts by 0, by 65 shifts by 1.  The same in folded
 # constants, in code and at compile time.
 word one 1 end noinline
-word sh 64 shl end noinline
+word sh 64 shl end noinline wrapping
 
 word main
     1 64 shl puti cr
@@ -14,3 +14,4 @@ word main
     one 64 sar puti cr
     0
 end
+wrapping

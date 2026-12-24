@@ -264,6 +264,7 @@ word __tm_num
         sb @ n @ strbuf_append_uint
     end
 end
+wrapping
 
 #__tm_name [*, sb:ptr, i:int, names:ptr | max:int] -> [* | sb:ptr]
 # Appends name i of a table of names 9 bytes each (spaces after a shorter

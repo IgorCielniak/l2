@@ -34,6 +34,7 @@ const RNG_PCG32 1
 word __rng_splitmix
     0x9e3779b97f4a7c15 + mix64
 end
+wrapping
 
 #xs64_init [*, rng:ptr | seed:int] -> [* | rng:ptr]
 # An xorshift64* generator.  Any seed works (also 0): the state is the
@@ -98,6 +99,7 @@ word pcg32_init
         rng
     end
 end
+wrapping
 
 #rng_next [* | rng:ptr] -> [* | x:int]
 # 64 random bits (a PCG32 generator runs twice, the first output high).
@@ -131,6 +133,7 @@ word rng_below
         end
     end
 end
+wrapping
 
 #rng_range [*, rng:ptr, lo:int | hi:int] -> [* | x:int]
 # A random x with lo <= x <= hi (signed), every value equally likely (the
@@ -141,6 +144,7 @@ word rng_range
         rng hi lo - 1 + rng_below lo +
     end
 end
+wrapping
 
 #rng_shuffle [*, rng:ptr, addr:ptr | n:int] -> [*]
 # Shuffles the n cells at addr in place (Fisher-Yates): every order is

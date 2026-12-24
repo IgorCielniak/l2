@@ -95,7 +95,53 @@ immediate compile-only
     mov [r12], rax
 } ;
 
+#at_cell [* | n] -> [*, p | c]
+# Labels of the program's in a word's own body, which is written too (its
+# address is taken), and in its copies; code outside reads the data.
+inline :asm at_cell {
+    lea rcx, [rel cells_at]
+    jmp cells_end
+cells_at:
+    dq 70, 71, 72
+.last:
+    dq 73
+cells_end:
+    mov rax, [r12]
+    mov [r12], rcx
+    sub r12, 8
+    mov rax, [rcx + rax*8]
+    mov [r12], rax
+} ;
+
+:asm cells_outside {
+    mov rax, [rel cells_at + 8]
+    add rax, [rel cells_at.last]
+    sub r12, 8
+    mov [r12], rax
+} ;
+
+#gone_mark [*] -> [* | n]
+# Its first copy is in a word the program does not use.
+inline :asm gone_mark {
+    jmp gone_end
+gone_at:
+    dq 33
+gone_end:
+    mov rax, [rel gone_at]
+    sub r12, 8
+    mov [r12], rax
+} ;
+word not-used gone_mark gone_mark + end
+:asm gone_outside { mov rax, [rel gone_at]
+    sub r12, 8
+    mov [r12], rax
+} ;
+
 word main
+    0 at_cell nip puti cr 2 at_cell nip puti cr 3 &at_cell call nip puti cr
+    cells_outside puti cr
+    gone_mark puti cr gone_outside puti cr
+    0 &text call puti cr
     1 turns puti cr
     1 turns turns turns puti cr
     1 others others puti cr

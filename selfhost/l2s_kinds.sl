@@ -1340,6 +1340,7 @@ word kc-literal
     dup 0 < if neg dup 0 > if 2 * end end
     dup 0 < swap 0x10000000000000 >= or if K-INT KC-LIT bor KC-BITS bor else K-INT KC-LIT bor end
 end
+wrapping
 
 #kc-root [* | id] -> [* | id']
 # What a kind of its own is made over in the end.
@@ -3381,6 +3382,7 @@ word ft-key
         0
     end
 end
+wrapping
 
 #ft-find [* | key] -> [* | slot]
 # The key's slot, or the empty one where it goes.

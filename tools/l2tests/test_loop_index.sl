@@ -107,6 +107,7 @@ word rnd
     g_seed @ 6364136223846793005 * 1442695040888963407 + dup g_seed!
     33 shr swap %
 end
+wrapping
 
 #loop-kind? [* | k] -> [* | flag]
 # Whether the block kind is a loop.

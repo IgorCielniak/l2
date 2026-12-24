@@ -90,11 +90,11 @@ word f!= f== 0 == end
 
 #fnan? [* | x] -> [* | flag]
 # 1 when x is a NaN.
-word fnan? 1 shl 0xffe0000000000000 u> end
+word fnan? 1 shl 0xffe0000000000000 u> end wrapping
 
 #finf? [* | x] -> [* | flag]
 # 1 when x is infinite (either sign).
-word finf? 1 shl 0xffe0000000000000 == end
+word finf? 1 shl 0xffe0000000000000 == end wrapping
 
 # Constants (the bits of the doubles)
 

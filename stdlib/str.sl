@@ -369,6 +369,7 @@ word parse_base
         v @ 1
     end
 end
+wrapping
 
 #__base_prefix [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | base:int]
 # Reads a 0x, 0b or 0o prefix (either case) followed by at least one more
@@ -422,6 +423,7 @@ word parse_int
         end
     end
 end
+wrapping
 
 #parse_hex [*, addr:ptr | len:int] -> [*, value:int | ok:flag]
 # Hexadecimal digits, with or without 0x in front, up to 64 bits.
@@ -477,6 +479,7 @@ word int>str
         10 int>base
     end
 end
+wrapping
 
 # ---------------------------------------------------------------------------
 #  UTF-8

@@ -295,6 +295,7 @@ word __fmt_number
         sb @
     end
 end
+wrapping
 
 #__fmt_float [*, sb:ptr, x:float, conv:int, opts:int, width:int | prec:int] -> [* | sb:ptr]
 # Appends the double x for %f, %e or %g (upper case for %F, %E, %G), with
@@ -414,6 +415,7 @@ word _fmt_into
         n @ for drop end
     end
 end
+wrapping
 
 #strbuf_printf [*, sb:ptr, args ..., fmt_addr:ptr | fmt_len:int] -> [* | sb:ptr]
 # Appends the formatted text to the strbuf.

@@ -356,6 +356,25 @@ word main P.size alloc dup 5 P.x! P.x@ puti Q.b.offset puti &U.size drop 0 end
     err "1 warning(s) emitted" assert-contains
 end
 
+# Words nobody wrote are nobody's to delete: what an enum, a variant or a
+# macro makes and names is left out, and so are the tests of a build without -p test.
+test "-W unused, generated words and tests"
+    "gen.sl" "import stdlib.sl
+import enum.sl
+import test.sl
+enum Colour red green end
+variant Shape case dot case circle r:int end
+macro pair (a) `word one 1 $a end word two 2 end` emit ;
+pair 5
+word adds 2 2 + 4 assert= end test
+word idle 3 end
+word main Colour.red puti cr one 2drop 0 end
+" "-W unused" check-scratch
+    code 0 assert=
+    err "'idle' is never used" assert-contains
+    err "1 warning(s) emitted" assert-contains
+end
+
 # What a block's `end` compiles (a let's or with's locals, a defer's body, an
 # arena-scope's or a try's frame) is not code after the call that ends the
 # path; a word written after the block is.

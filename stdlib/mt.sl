@@ -72,6 +72,7 @@ word mt_seed
         end
     end
 end
+wrapping
 
 #mt_new [* | seed:int] -> [* | mt:ptr]
 # A new generator seeded with seed (free it with mt_free).

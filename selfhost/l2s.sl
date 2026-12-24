@@ -31676,8 +31676,10 @@ word frame-opens
         sc 2 == if m frame-type dfr-place-check end
         l if
             "swap" call-add "!" call-add "@" call-add
+            nlocals @
             l frame-names
             m "line" map-lookup drop nip m "column" map-lookup drop nip frame-enter
+            let-kind-notes
         end
     end
 end
@@ -66744,15 +66746,97 @@ word pz-local?
 end
 
 #pz-label [*, ops:CodeOp, n:int | label:int] -> [* | i:int]
-# The index of the label's op 10 (-1: none).
+# The index after the label's op 10, or after the op 12 of the for loop it
+# ends (-1: none).
 word pz-label
-    0
-    let p n l j in
-        while j n < do
-            p j CodeOp.[] dup CodeOp.kind@ 10 == swap CodeOp.x@ l == and if j ret end
-            j 1 + j!
+    let p n l in
+        n for j in
+            p j CodeOp.[]
+            let o:CodeOp in
+                o.kind@ 10 == o.x@ l == and o.kind@ 12 == o.y@ l == and or if j 1 + ret end
+            end
         end
         -1
+    end
+end
+
+# A for loop pure folding is in.
+struct FoldLoop
+    field label int         # its op 11's
+    field left int          # its counter
+    field total int         # the count it started with
+    field frames int        # pz-ftop there (r@ reads the counter only when no
+                            # frame of locals is above it)
+end
+global pz-loops         # FoldLoop, 1024 of them
+global pz-ln            # how many
+global pz-lbase         # those from here on are the word's that runs
+
+#pz-loop-op [*, ops:CodeOp, n:int, label:int | kind:int] -> [* | i:int]
+# The index after the op 11 or 12 of the for loop of that label (-1: none).
+word pz-loop-op
+    let p n l k in
+        n for j in p j CodeOp.[] dup CodeOp.kind@ k == swap CodeOp.x@ l == and if j 1 + ret end end
+        -1
+    end
+end
+
+#pz-loop [* | label:int] -> [* | l:FoldLoop]
+# The word's innermost loop of that label, or its innermost one (-1); 0:
+# there is none.
+word pz-loop
+    pz-ln @
+    let l i in
+        while i pz-lbase @ > do
+            i 1 - i!
+            pz-loops @ as FoldLoop i FoldLoop.[]
+            l 0 < if ret end
+            dup FoldLoop.label@ l == if ret end
+            drop
+        end
+        0
+    end
+end
+
+#pz-for [*, p:CodeOp, n:int | o:CodeOp] -> [* | i:int]
+# An op 11 to 13 or 27: the loop entered, its next turn or its end, or its
+# counter (and the count beside it) dropped.  The next op's index (-1: it cannot be run).
+word pz-for
+    let p n o:CodeOp in
+        o.kind@ 11 == if
+            pz-sp @ 1 < pz-ln @ 1024 >= or if -1 ret end
+            pz-sp pz-sp @ 1 - !
+            pz-stk @ pz-sp @ 8 * + @
+            let count in
+                count 0 <= if p n o.x@ 12 pz-loop-op ret end
+                pz-loops @ as FoldLoop pz-ln @ FoldLoop.[]
+                let l:FoldLoop in o.x@ l.label! count l.left! count l.total! pz-ftop @ l.frames! end
+                pz-ln pz-ln @ 1 + !
+            end
+            p n o.x@ 11 pz-loop-op ret
+        end
+        -1 pz-loop
+        let l:FoldLoop in
+            l 0 == if -1 ret end
+            o.kind@ 12 == if
+                l.label@ o.x@ != if -1 ret end
+                l.left@ 1 - l.left!
+                l.left@ 0 > if p n o.x@ 11 pz-loop-op ret end
+            end
+        end
+        pz-ln pz-ln @ 1 - !
+        o p - CodeOp.size / 1 +
+    end
+end
+
+#pz-counter [*] -> [* | flag:flag]
+# r@ in a for loop (0: the return stack's top is no loop's counter).
+word pz-counter
+    -1 pz-loop
+    let l:FoldLoop in
+        l 0 == if 0 ret end
+        l.frames@ pz-ftop @ != if 0 ret end
+        l.left@ pz-push
     end
 end
 
@@ -66794,6 +66878,7 @@ word pz-call
             ret
         end
         drop
+        o.x@ o.y@ "r@" s= e if e.asm@ 0 != e.asmtext@ 0 != or else 1 end and if pz-counter ret end
         e if e rc-enid else o.x@ o.y@ rc-name-id end
         dup 0 == if drop 0 ret end
         pz-shuffle
@@ -66802,7 +66887,7 @@ end
 
 #pz-ops [*, ops:CodeOp | n:int] -> [* | flag:flag]
 # The ops run on the folding stack: literals, calls (pz-call), branches,
-# jumps, labels and returns (0: another op, or pz-steps used up).
+# jumps, labels, for loops and returns (0: another op, or pz-steps used up).
 word pz-ops
     0
     let p n i in
@@ -66833,6 +66918,16 @@ word pz-ops
                         end
                     elif k 7 == if
                         o pz-call not if 0 ret end
+                        i 1 + i!
+                    elif k 11 >= k 13 <= and k 27 == or if
+                        p n o pz-for dup 0 < if drop 0 ret end i!
+                    elif k 28 == if
+                        # (a loop's index: the turns done)
+                        o.y@ pz-loop
+                        let l:FoldLoop in
+                            l 0 == if 0 ret end
+                            l.total@ l.left@ - pz-push not if 0 ret end
+                        end
                         i 1 + i!
                     elif k 18 == if
                         # (locals: a frame of o+8 cells, the one it is in
@@ -66869,10 +66964,13 @@ end
 # trap, more than pz-steps ops or 200 calls nested).
 word pz-run
     dup rc-rec dup CodeOps.at@ swap CodeOps.count@
-    let e p n in
+    pz-lbase @
+    let e p n base in
         n 0 == pz-depth @ 200 >= or if 0 ret end
         pz-depth pz-depth @ 1 + !
+        pz-lbase pz-ln @ !
         p n pz-ops
+        pz-ln pz-lbase @ ! pz-lbase base !
         pz-depth pz-depth @ 1 - !
     end
 end
@@ -66902,8 +67000,8 @@ word rc-fold-pure
                         v j CodeOp.[] dup CodeOp.kind@ 3 != swap CodeOp.z@ 2 == or if ret end
                         j 1 + j!
                     end
-                    pz-stk @ 0 == if pz-stk 4096 8 * halloc ! pz-frm 8192 8 * halloc ! end
-                    pz-sp 0 ! pz-steps 1000000 ! pz-depth 0 ! pz-fp 0 ! pz-ftop 0 !
+                    pz-stk @ 0 == if pz-stk 4096 8 * halloc ! pz-frm 8192 8 * halloc ! pz-loops 1024 FoldLoop.size * halloc ! end
+                    pz-sp 0 ! pz-steps 1000000 ! pz-depth 0 ! pz-fp 0 ! pz-ftop 0 ! pz-ln 0 ! pz-lbase 0 !
                     0 j!
                     while j ni < do v j CodeOp.[] CodeOp.x@ pz-push drop j 1 + j! end
                     e pz-run not if ret end

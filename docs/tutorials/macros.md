@@ -358,5 +358,6 @@ not zero
 ## Next steps
 
 - [A language of your own](ct_dsl.md): a new kind of definition with its own grammar.
-- [Modifiers](../reference/modifiers.md): words that change a definition, like `inline`.
+- [Modifiers and plugins](modifiers_and_plugins.md): words that change a definition, like
+  `inline`, and rules for a whole project.
 - [All compile-time words](../reference/compile_time_api.md), also with `l2 docs`.

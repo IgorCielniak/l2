@@ -1889,6 +1889,56 @@ word main 2 3 old-add puti cr 0 end
 5
 ```
 
+## Programs that watch their own compilation
+
+A compile publishes four events a program's own compile-time code can handle
+(`on-event`, `ct-event-subscribe`; a handler gets the event, a map
+`{event, timestamp_ns, payload}`). Without a handler they cost nothing.
+
+| Event | Published | Payload |
+|---|---|---|
+| `program.parsed` | the input is read; a handler may add source | `round` (1, 2, ...), `added`: the handles of the definitions the last round's source made (none in round 1) |
+| `program.checked` | the stack effects are checked, before the optimizer; a handler may warn or fail | `round`, `warnings`: how many there were |
+| `program.emitted` | the program's code is made and what nothing uses dropped (not with `--check`) | `words`: the definitions with code in it, `bytes`: the size of its assembly |
+| `program.built` | the artifact is written (not with `--check`, `--no-artifact` or an `--emit-` option) | `artifact`: its path, `kind`: `exe`, `shared`, `static`, `obj` or `module` |
+
+`ct-program-add-source [* | text]` adds source to the program, in a
+`program.parsed` handler only. Once the handlers have run, what they added is read
+as if it stood at the input's end (its imports are looked for next to the input),
+and `program.parsed` is published again, until a round adds nothing. So a handler
+runs once a round and must add its source once: it tests `ct-definition-exists?`,
+or looks at `round` or `added`. After 100 rounds that still add source the compile
+stops with `program-rounds-exceeded`. Errors in added source are shown in the file
+`<added by HANDLER>`, with the call that added it; the tokens of a Syntax value
+(and what `emit` gives in the handler) keep the places they came from.
+
+```l2
+import stdlib.sl
+
+#add-answer [* | event] -> [*]
+# Defines answer when the program does not.
+word add-answer
+  drop
+  "answer" ct-definition-exists? not if
+    "word answer 42 end" ct-program-add-source
+  end
+end on-event "program.parsed"
+
+word main answer puti cr 0 end
+```
+
+```output
+42
+```
+
+Handlers run in the order they were subscribed. An error in one ends the compile
+with exit status 1 and names the handler and its event; nothing is built, except in
+`program.built`, whose artifact stays. `ct-diagnostic-error`, `ct-diagnostic-warning`
+and `ct-diagnostic-note` report at the call. `--ct-time-limit` and
+`--ct-memory-limit` hold in every phase. A build with a `program.built` handler is
+not kept in the build cache, since a cached build would not run it. Code evaluated by
+libl2 or the REPL has no `program.*` events.
+
 ## Modules and directives
 
 ### `import`

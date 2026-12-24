@@ -81643,6 +81643,21 @@ word eval-lib-path
     end
 end
 
+#tb-lib-ids [*, args:ptr | n:int] -> [*]
+# The identities of the files the -l's of the link's arguments may stand
+# for: a library changed, or one made that hides it, links again.
+word tb-lib-ids
+    lk-init lk-lib-files
+    let files in
+        files vec-n for i in
+            files i vec-text over
+            let a n p in "\nlib=" tb-append a n tb-append ':' tb-byte p tb-identity drop end
+        end
+        files vec-drop
+    end
+    lk-done
+end
+
 #tb-fingerprint [*] -> [*]
 # What the output depends on besides the assembly: the link's settings
 # and arguments, the backend, and the identities of the files it links
@@ -81655,7 +81670,14 @@ word tb-fingerprint
     " strip=" tb-append opt-strip @ tb-dec
     " c=" tb-append uses-c? tb-dec
     " backend=" tb-append "L2_BACKEND" oa-getenv dup if dup strlen tb-append else drop end
-    "\nlink=" tb-append tb-link-args
+    "\nlink=" tb-append
+    ct-tb-n @
+    let s in
+        tb-link-args
+        ct-tb s + ct-tb-n @ s -
+        # (a copy: the text moves when it grows)
+        2dup "-l" has-text? if c-string tb-lib-ids else 2drop end
+    end
     uses-eval? if
         "\neval=" tb-append eval-lib-path dup dup strlen tb-append ':' tb-byte tb-identity drop
     end

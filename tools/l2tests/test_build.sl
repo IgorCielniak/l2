@@ -381,3 +381,43 @@ test "a target table"
     "nope" tgt
     code 2 assert= err "build: no target 'nope'\n" assert-str=
 end
+
+#l2-in [*, dir, dir_len, args | args_len] -> [*]
+# Runs the l2 entry point in DIR (in the scratch directory) with the
+# arguments, its cache in the scratch directory and l2s its compiler.
+word l2-in
+    let d dn a an in
+        "l2" root-path cmd_new a an args
+        d dn scratch-path cmd_cwd
+        "XDG_CACHE_HOME" ".cache" scratch-path cmd_env "L2_COMPILER" "l2s" cmd_env
+        run
+    end
+end
+
+test "l2 build runs a build script"
+    "selfhost/l2s" root-path "the l2 entry point's compiler" require
+    "proj/sub" mkdir-scratch 2drop
+    "empty" mkdir-scratch 2drop
+    "proj/build.sl" "import stdlib.sl\nimport build.sl\nword main\n    argc 1 - for i in i 1 + arg puts end\n    getcwd path_base puts \"L2S\" getenv drop path_base puts\n    argc 1 - 10 +\nend\n"
+    write-scratch 2drop
+    "." "build proj -- one two" l2-in
+    code 12 assert=
+    out "one\ntwo\nproj\nl2s\n" assert-str=
+    "." "build proj/build.sl" l2-in
+    code 10 assert= out "proj\nl2s\n" assert-str=
+    "proj" "build -- x" l2-in
+    code 11 assert= out "x\nproj\nl2s\n" assert-str=
+    # (run from below: the script runs in its own directory)
+    "proj/sub" "build .. -- y" l2-in
+    code 11 assert= out "y\nproj\nl2s\n" assert-str=
+    "." "build empty" l2-in
+    code 1 assert= err "l2 build: empty has no build.sl" assert-contains
+    # (a file of another name is compiled as before)
+    "p.sl" "import stdlib.sl\nword main 3 puti cr 0 end\n" write-scratch 2drop
+    "." "build p.sl -o p" l2-in
+    code 0 assert= "p" exe-out "3\n" assert-str=
+    # (a script that does not compile)
+    "proj/build.sl" "import stdlib.sl\nword main nosuchword 0 end\n" write-scratch 2drop
+    "." "build proj" l2-in
+    code 1 assert= err "nosuchword" assert-contains
+end

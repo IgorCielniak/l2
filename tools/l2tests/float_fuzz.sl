@@ -49,7 +49,8 @@ word ff-cond
 end
 
 #ff-expr [*, sb, depth | args] -> [* | sb]
-# A double; args: the let names x and y may be read (in a word k0..k3).
+# A double; args: not 0 in a word k0..k3, where the let names x and y are
+# read, and the number of the words it may call plus 1.
 word ff-expr
     let depth args in
         g-rnd
@@ -72,7 +73,14 @@ word ff-expr
             elif r 0.9 f< if
                 depth 1 + args ff-cond part "if" +s depth 1 + args ff-expr part "else" +s depth 1 + args ff-expr part "end" +s
             elif args not if
-                depth 1 + args ff-expr depth 1 + args ff-expr part "k0 k1 k2 k3" g-pick +s
+                depth 1 + args ff-expr
+                0.3 g-chance if
+                    part 0 5 g-int +n depth 1 + args ff-expr part "m0 int>float f+" +s
+                else
+                    depth 1 + args ff-expr part "k0 k1 k2 k3" g-pick +s
+                end
+            elif args 1 > r 0.96 f< and if
+                depth 1 + args ff-expr depth 1 + args ff-expr part "k" +s 0 args 2 - g-int +n
             else
                 part -9 9 g-int +n " int>float" +s
             end
@@ -142,9 +150,15 @@ word float-program
     "word getpid 39 0 swap syscall drop 1 end\n" +s
     4 for
         "#k" +s 4 r@ - +n " [*, x:float | y:float] -> [* | r:float]\nword k" +s 4 r@ - +n " let x y in" +s
-        0 1 ff-expr " end end" +s 0.6 g-chance if " noinline" +s end
+        # (a return before the end: what follows has the calls)
+        0.4 g-chance if 1 5 r@ - ff-cond part "if" +s 1 5 r@ - ff-expr part "ret end" +s end
+        0 5 r@ - ff-expr " end end" +s 0.6 g-chance if " noinline" +s end
         10 strbuf_append_char
     end
+    # (calls itself, a number between its doubles)
+    "#m0 [*, x:float, n | y:float] -> [*, r:float | m]\nword m0 let x n y in n 0 == if" +s
+    0 1 ff-expr part "n ret end" +s
+    1 5 ff-expr part "n 1 -" +s 1 5 ff-expr part "m0 n + swap" +s 1 5 ff-expr part "f+ swap end end noinline\n" +s
     "word main\n128 alloc let arr in\n0 while dup 16 < do arr over 8 * + 0 ! 1 + end drop\n" +s
     8 for ff-cell part ff-literals g-pick +s " !\n" +s end
     4 for part ff-literals g-pick +s end

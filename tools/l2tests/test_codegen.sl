@@ -357,8 +357,8 @@ word main 4 2 f puti cr 1 2 g puti cr 0 end
     end
 end
 
-# (each double comes from a general register once, and goes back once: the
-# loop's are in xmm registers alone, the constant is read in the operation)
+# (the doubles come and go in xmm registers, the loop's are in them alone,
+# the constant is read in the operation)
 test "-O3: doubles stay in xmm registers from one operation to the next"
     "fl.sl" "import stdlib.sl
 import float.sl
@@ -393,10 +393,10 @@ end
         "fl.asm" read-scratch
         let a an in
             a an "mad" "w_" word-body
-            2dup "mulsd xmm0, xmm1\n    movq xmm1, rdx\n    addsd xmm1, xmm0\n    movq rax, xmm1\n    ret" assert-contains
+            2dup "mulsd xmm1, xmm0\n    addsd xmm2, xmm1\n    movapd xmm0, xmm2\n    ret" assert-contains
             "[r12" assert-not-contains
             a an "sum" "w_" word-body
-            2dup "movq xmm" assert-not-contains
+            2dup "movq" assert-not-contains
             2dup "[r12" assert-not-contains
             2dup "[rsp" assert-not-contains
             "mulsd xmm1, [rel " assert-contains

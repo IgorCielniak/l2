@@ -1620,7 +1620,7 @@ word win-exchange
             p 0 == if ret end
             p.kids@ dup leaf da_find over da_len
             let kids i k in
-                n if n 1 - else i k 1 - < if i 1 + else i 1 - end end
+                n if n 1 - elif i k 1 - < if i 1 + else i 1 - end
                 let j in
                     j 0 < j k >= or j i == or if ret end
                     kids j da_get
@@ -3082,7 +3082,7 @@ word tobj-quote
         with off st e i in
             while i @ n < e @ 0 < and do
                 a i @ + c@ qc == if i @ 0 > if a i @ + 1 - c@ 92 != else 1 end else 0 end if
-                    st @ 0 < if st i @ ! else i @ off @ >= if e i @ ! else st -1 ! end end
+                    st @ 0 < if st i @ ! elif i @ off @ >= if e i @ ! else st -1 ! end
                 end
                 i i @ 1 + !
             end
@@ -4531,7 +4531,7 @@ word blk-op
                 visual-end l1 l2 op 62 == if 1 else -1 end shift-lines l1 first-nonblank cpos! ret
             end
             op 126 == op 85 == or op 117 == or if
-                op 126 == if 0 else op 85 == if 1 else 2 end end
+                op 126 == if 0 elif op 85 == if 1 else 2 end
                 let how in
                     l2 l1 - 1 + upto l1 + c1 c2 blk-span how op-case end
                 end
@@ -5318,7 +5318,7 @@ word insert-key
         k @ 21 == if cline first-nonblank cpos min dup cpos swap - swap dup cpos! swap del ret end
         k @ TUI_KEY_F1 == if TUI_KEY_ESC insert-key "" help-open ret end
         k @ TUI_KEY_DELETE == if
-            cpos cline lend < if cpos dup next-char over - del else cpos tlen < if cpos 1 del end end ret
+            cpos cline lend < if cpos dup next-char over - del elif cpos tlen < if cpos 1 del end ret
         end
         k @ TUI_KEY_LEFT == if cpos cline lstart > if cpos prev-char cpos! end set-want ret end
         k @ TUI_KEY_RIGHT == if cpos next-char cpos! set-want ret end
@@ -9349,7 +9349,7 @@ word normal-key
         g_op @ if g_pend @ da_len 1 == k @ g_op @ == and if g_pend @ da_clear drop op-lines ret end end
         # (the maps :nmap :vmap :omap made, first: their keys, or held for one)
         g_xskip @ 0 g_xskip! not g_noremap @ 0 == and if
-            g_op @ if XM_O else g_mode @ M_NORMAL == if XM_N else XM_V end end g_pend @ xmap-find
+            g_op @ if XM_O elif g_mode @ M_NORMAL == if XM_N else XM_V end g_pend @ xmap-find
             let r kind in
                 kind 2 == if g_pend @ da_clear drop 0 g_xheld! r xmap-run ret end
                 kind 1 == if 1 g_xheld! map-wait ret end
@@ -9384,7 +9384,7 @@ word normal-key
             g_op @ 0 == g_umode @ and g_mode @ M_NORMAL == and if g_umode @ ea en km-prefix? or end
             ea en str_free
             # (keys held for a map that they are not: typed again, the first without the maps)
-            if 0 g_xheld! else g_xheld @ g_pend @ da_len 1 > and if pend-retype else reset-op end end
+            if 0 g_xheld! elif g_xheld @ g_pend @ da_len 1 > and if pend-retype else reset-op end
         end
     end
 end
@@ -17888,7 +17888,7 @@ word draw-win
                                 g_scr @ r w.col@ 1 w.w@ 32 0 tui_fill
                                 l nlines < cbuf l fold-closed-at nip nip and if
                                     w r l gw @ draw-fold-line
-                                else l nlines < if
+                                elif l nlines < if
                                     gw @ if
                                         # (int>str's buffer is static: not freed)
                                         l 1 + int>str
@@ -17903,7 +17903,7 @@ word draw-win
                                     draw-line
                                 else
                                     g_scr @ r w.col@ "~" TUI_BLUE tui_color tui_put drop
-                                end end
+                                end
                             end
                         end
                     end

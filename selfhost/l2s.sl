@@ -75196,6 +75196,8 @@ word lib-installed?
             pool-free @ a @ n @ c-string drop file-there? swap pool-free swap ! ret
         end
         a @ n @ ".so" has-text? a @ n @ ".a" has-text? or not
+        # (:FILE: the file itself)
+        a @ c@ ':' == if drop 0 a a @ 1 + ! n n @ 1 - ! end
         pool-free @
         with plain start in
             plain @ if "lib" pool-append a @ n @ pool-append ".so" pool-append else a @ n @ pool-append end
@@ -75251,10 +75253,15 @@ word lib-choose
 end
 
 #tb-lib [*, addr | n] -> [*]
-# -l's argument, as l2c passes it to ld (alternatives: the first installed).
+# -l's argument, as l2c passes it to ld (alternatives: the first
+# installed; :FILE, as FILE with .so or .a in it: the file of that name).
 word tb-lib
     lib-choose
     with a n in
+        # (:FILE, the exact file name, as ld's)
+        a @ c@ ':' == if
+            " -l:" tb-append a @ 1 + n @ 1 - tb-append ret
+        end
         a @ n @ "/" has-text? if
             a @ n @ tb-quoted ret
         end

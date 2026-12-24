@@ -29,16 +29,21 @@ the tests, so what you see is what you get.
 - [Networking](tutorials/networking.md): an HTTP server and its client
 - [Threads](tutorials/threads.md)
 - [System calls, signals and tasks](tutorials/systems.md)
+- [A terminal program](tutorials/terminal_app.md) with `libs/tui.sl`: a to-do list, with its
+  tests
 
 **Making it work, making it a project**
 
 - [Finding bugs](tutorials/debugging.md): the compiler's checks, crash reports, gdb
+- [Performance](tutorials/performance.md): measure, find the slow part, change it; what the
+  optimizer does
 - [Testing](tutorials/testing.md) with `stdlib/test.sl`
 - [Build scripts](tutorials/build.md) with `stdlib/build.sl`
 
 **L2 and C**
 
 - [Calling C](tutorials/calling_c.md)
+- [A C library written in L2](tutorials/c_library.md): a C program that uses your words
 - [Running L2 text from a program](tutorials/embedding.md): `eval`, from L2, C and Python
 
 **Code that writes code**
@@ -46,6 +51,8 @@ the tests, so what you see is what you get.
 - [Macros](tutorials/macros.md)
 - [A language of your own](tutorials/ct_dsl.md): words that read their own syntax and write
   code
+- [Modifiers and plugins](tutorials/modifiers_and_plugins.md): `must-use`, `pure` and your own;
+  a lint and a plugin for a project
 
 The [examples](../examples/README.md) are larger programs to read and change.
 
@@ -57,9 +64,9 @@ The [examples](../examples/README.md) are larger programs to read and change.
 | which word does something | `l2 docs`, or `l2s --docs --docs-query TEXT` |
 | which module of the standard library to import | [Standard library modules](reference/stdlib.md) |
 | what a word of compile-time code does | [The compile-time API](reference/compile_time_api.md) |
-| what a compiler option does | `l2s --help OPTION` |
+| what a compiler option does | `l2s --help OPTION`, and [The compiler](compiler.md) for what is behind it |
 | what an error means | `l2 explain CODE`, with the code in the message's brackets |
-| what else the `l2` command can do | `l2 --help` |
+| what else the `l2` command can do, the REPL, the editor | [The tools](tools.md), and `l2 --help` |
 | a short answer | [Questions and answers](faq.md) |
 | why L2 is as it is | [The philosophy of L2](philosophy.md) |
 

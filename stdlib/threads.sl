@@ -42,9 +42,10 @@
 # (the thread's, or a coroutine's: mem.sl's stack_bounds_set).  The
 # shared heaps (hma.sl's halloc, hfree and hrealloc, slab.sl's and
 # sma.sl's) and regex's compiler and matcher (regex_compile and
-# regex_search_from: one thread at a time) take a lock.  All of it costs a test of a flag while no thread has been
-# started (the first thread_spawn sets it), and the locks a locked
-# instruction each when there is no contention.
+# regex_search_from: one thread at a time) take a lock.  All of it costs a
+# test of a flag while no thread has been started (the first thread_spawn
+# sets it), and the locks a locked instruction each when there is no
+# contention.
 # What stays the program's (use it from one thread at a time, or under a
 # mutex):
 #   - an object two threads use at once: a strbuf, hashmap, regex (it
@@ -57,10 +58,11 @@
 #   - test.sl's runner (its tally and fixtures)
 #   - C functions (extern): these threads share the main thread's
 #     thread-local storage (errno, malloc's caches), so only one thread
-#     may be in C at a time; and a callback called from C finds the L2
-#     stacks through one global, so callbacks work from one thread only
-#     (nor may a C thread call into L2 code once threads run: it has no
-#     thread header)
+#     at a time may call a function that uses it.  Threads made with
+#     pthread_create have their own
+# A callback (NAME.cb, see docs/reference/c.md) may be called on any
+# thread, also on one that C started: that one gets a block of its own and
+# stacks at its first callback, and keeps them until the program ends.
 #
 # Under --leak-check only the main thread's system calls are recorded:
 # memory a thread maps must be unmapped by that same thread (or by the

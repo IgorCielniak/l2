@@ -255,7 +255,7 @@ Mersenne Twister, so they make the programs the Python tests made) and
 
 | Suites | Check |
 |---|---|
-| `test_options`, `test_c_flags`, `test_cli_tools`, `test_link_modes`, `test_limits`, `test_ct_tools`, `test_ct_run_native`, `test_import_shadow`, `test_library_references`, `test_emit_header`, `test_sysv_wrappers`, `test_modules`, `test_install` | the command-line options, the tools around them (`l2`, the REPL, `make install`), `--ct-run-main` and `--script`, imports, `--artifact` and `--c-abi` |
+| `test_options`, `test_c_flags`, `test_cli_tools`, `test_link_modes`, `test_limits`, `test_ct_tools`, `test_ct_run_native`, `test_import_shadow`, `test_library_references`, `test_emit_header`, `test_sysv_wrappers`, `test_modules`, `test_install` | the command-line options, the tools around them (`l2`, the REPL, `./build.sh install`), `--ct-run-main` and `--script`, imports, `--artifact` and `--c-abi` |
 | `test_build_cache`, `test_c_build_cache`, `test_cache_notices` | the build cache, its keys and its size limit |
 | `test_lints`, `test_c_diagnostics`, `test_c_stack_check`, `test_rstack_check`, `test_c_leak_check`, `test_c_previews`, `test_c_events`, `test_c_ct_scenarios`, `test_c_vm_parity` | diagnostics, lints, the stack and leak checks, previews, events and the compile-time VM, against the recorded results |
 | `test_codegen`, `test_stack_cache`, `test_ir`, `test_fold_property`, `test_diff_fuzz`, `test_feature_fuzz`, `test_optimizer_mutation` | the optimizer: inlining, random programs at each level, the SSA form, folding, every rule pinned |
@@ -477,9 +477,10 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
 - **Tests for every change.** A feature or a fix comes with a test (a program with
   its `.expected`, a diagnostic case, a golden file, or a test in a
   `tools/l2tests` suite) that fails without it.
-- **Documentation.** New language and compiler behaviour goes into the README, the
-  [reference](docs/reference/README.md) or a tutorial (`selfhost/README.md` for what is
-  `l2s`'s own), and the change into `CHANGELOG.md`'s top section. Every `l2`
+- **Documentation.** New language behaviour goes into the
+  [reference](docs/reference/README.md), an option into [docs/compiler.md](docs/compiler.md), a
+  tool into [docs/tools.md](docs/tools.md), and what one learns step by step into a tutorial
+  (`selfhost/README.md` for `l2s`'s insides), and the change into `CHANGELOG.md`'s top section. Every `l2`
   example in the README and `docs/` is compiled by `tools/l2test.sl`
   (`build/l2tests/l2test readme`). Give an example that prints an `output` block;
   mark a deliberately partial one with a `# docs:skip-check` line, or use another

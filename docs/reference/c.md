@@ -45,7 +45,9 @@ unknown names have none. The extra arguments of a variadic function are not chec
 A program that calls a function declared in C form is linked with libc (and libm
 when the function takes or returns a `float` or `double`), and so is one whose externs
 are all in the raw form; other libraries need `-l`. An extern has
-priority 1, so it replaces an L2 word of the same name (see the README). See
+priority 1, so it replaces an L2 word of the same name: `extern free 1 0` takes the
+place of the stdlib's `free` everywhere, in the stdlib's own words too. `cimport ... as c`
+gives the C functions as `c.free`, `c.abs`, ... instead. See
 [tutorials/calling_c.md](../tutorials/calling_c.md).
 
 The compiler links such a program itself, `--linker own` (the default): a

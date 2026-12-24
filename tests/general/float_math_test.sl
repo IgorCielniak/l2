@@ -44,5 +44,17 @@ word main
     1.5 2.345 -3.14159 0.25 2.0 "[%f] [%.2f] [%8.3f] [%-8.1f|] [%+.1f]" sprintf showf
     12345.678 0.00012 0.0001 1e-10 3.14159 100000.0 "[%e] [%.3E] [%g] [%G] [%.3g] [%10.4g]" sprintf showf
     3.14 F_NAN -2.5 "[%05.1f] [%f] [%08.2f]" sprintf showf
+    # (up to 18 digits, a power of ten up to 22: one operation; more: big integers)
+    "12.3" parse
+    "-0.0" parse
+    "9007199254740991" parse
+    "9007199254740993" parse
+    "1e22" parse
+    "1e23" parse
+    "-9007199254740991e-22" parse
+    "123456789012345678" parse
+    "1234567890123456789" parse
+    "999999999999999999e-5" parse
+    "0.00012345678901234567890123" parse
     0
 end

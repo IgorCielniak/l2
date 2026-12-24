@@ -12,7 +12,7 @@
 #
 #   word on_int drop "interrupted" puts end
 #   callback void on_int(int sig)
-#   SIGINT on_int.cb signal_handle drop      # see `callback` in the README
+#   SIGINT on_int.cb signal_handle drop      # see docs/reference/c.md
 #
 # Exit codes are those a shell reports: the child's exit status, 128 plus
 # the signal that ended it, 127 when the program could not be started, or

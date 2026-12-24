@@ -107,4 +107,5 @@ there. A file that is not found or cannot be read is an error at the path
 ## `frontend`
 
 A file that starts with `frontend "impl.sl" [ENTRY]` is parsed by a frontend
-written in L2; see the README.
+written in L2 (see [Imports and custom
+frontends](compile_time_api.md#imports-and-custom-frontends)).

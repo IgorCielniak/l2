@@ -1,0 +1,5 @@
+{
+  "description": "the to-do list of docs/tutorials/terminal_app.md, imported by todo.sl and test_todo.sl",
+  "skip": true,
+  "skip_reason": "a library, without a main"
+}

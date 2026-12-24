@@ -45,3 +45,19 @@ effect comment.
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
 | `plugins/lint/*.sl` | the lints of `-W NAME` (see [Lints](compilation.md#lints)) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](compilation.md#plugins)) |
+
+## The larger libraries: `libs/`
+
+Import them with their directory: `import libs/tui.sl`.
+
+| Library | What it has |
+|---|---|
+| `fn.sl` | functions with parameters, infix expressions and `return`, made with compile-time code |
+| `tui.sl`, `tui_ev.sl` | terminal interfaces: keys, mouse, a screen drawn where it changed, lists, text views, a line editor, tabs, popups; its keys from an `evloop.sl` loop |
+| `text.sl` | the text of an editor: lines, marks that follow edits, undo, search, saving |
+| `vt.sl` | the screen of a terminal emulator, for a program inside a program |
+| `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
+| `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
+| `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
+| `l2fmt.sl`, `l2lsp.sl`, `l2cov.sl`, `l2prof.sl`, `l2editor.sl` | the code of the tools |
+| `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |

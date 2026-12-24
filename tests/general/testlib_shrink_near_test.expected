@@ -1,0 +1,33 @@
+
+FAIL no odd number is above 4 (tests/general/testlib_shrink_near_test.sl:10)
+  tests/general/testlib_shrink_near_test.sl:10: property falsified after 3 of 100 cases (seed 3, shrunk in 9 steps)
+      input: 5
+  tests/general/testlib_shrink_near_test.sl:11: assert= failed
+      let n in n 4 > n 2 % 1 == and 0 assert=
+      expected: 0
+        actual: 1
+
+FAIL differences are even (tests/general/testlib_shrink_near_test.sl:14)
+  tests/general/testlib_shrink_near_test.sl:14: property falsified after 5 of 100 cases (seed 3, shrunk in 1 steps)
+      input: 1, 0
+  tests/general/testlib_shrink_near_test.sl:15: assert= failed
+      let a b in a b - 2 % 0 assert=
+      expected: 0
+        actual: 1
+
+FAIL 7 does not divide it (tests/general/testlib_shrink_near_test.sl:18)
+  tests/general/testlib_shrink_near_test.sl:18: property falsified after 11 of 100 cases (seed 3, shrunk in 6 steps)
+      input: -7
+  tests/general/testlib_shrink_near_test.sl:19: assert!= failed
+      7 % 0 assert!=
+      expected a value other than 0
+
+FAIL nothing from 1000 on ends in 3 (tests/general/testlib_shrink_near_test.sl:22)
+  tests/general/testlib_shrink_near_test.sl:22: property falsified after 17 of 100 cases (seed 3, shrunk in 6 steps)
+      input: 1003
+  tests/general/testlib_shrink_near_test.sl:23: assert= failed
+      let n in n 1000 >= n 10 % 3 == and 0 assert=
+      expected: 0
+        actual: 1
+
+0 passed, 4 failed (seed 3)

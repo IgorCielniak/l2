@@ -360,3 +360,4 @@ format that code review tools read.
 
 - [Testing](testing.md): write the test for the bug you have just found.
 - [Memory](memory.md): leaks and blocks.
+- [Performance](performance.md): the program is right, but slow.

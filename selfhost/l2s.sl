@@ -1223,10 +1223,8 @@ inline :asm ctypes [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3070] } ;
                                         # their C classes (see eightbytes)
 inline :asm defs [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3080] } ;         # names given by define: name, length
 inline :asm conds [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3088] } ;        # the open ifdefs: whether each is active
-inline :asm ctl [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3090] } ;          # the blocks open: kind, merged
-inline :asm ctl-fr [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31a0] } ;       # and of each: compile-time code's frame
-                                        # (0: the compiler's block), type, line
-                                        # given, line, with frames, column
+inline :asm ctl [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3090] } ;          # the blocks open (Block)
+inline :asm ctl-fr [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31a0] } ;       # and of each (BlockFrame)
 inline :asm cgf [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31a8] } ;          # frames in compile-time code: map, matches
 inline :asm cg-labs [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31b0] } ;      # labels: name, operation (-1: not placed)
 inline :asm cg-lfix [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31b8] } ;      # operations going to labels: index, label
@@ -8559,24 +8557,7 @@ end
 
 # ---- --time-report: where the compile's time goes (the report: tr-report)
 #
-# The state (tr, 256 bytes): 0 the phase nodes, 8 how many, 16 the node
-# the compile is in, 24 the phase stack (node and start, 16 bytes each, 256
-# deep), 32 its depth, 40 compile-time code and macros running (no lexing
-# counted then), 48 the time stamp counter and 56 the clock (ns) at the
-# start, 64 what is on (1 the report, 2 --ct-profile, 4 --macro-profile),
-# 72 the call tree's block, 80 the nodes used in it, 88 its root, 96 the
-# compile-time call stack (node, start, the calls' time in it: 24 bytes
-# each, 4096 deep), 104 its depth, 112 the definitions' times (parse and
-# emission, 16 bytes each, by entry), 120 their room, 128 the last line's
-# node, 136 the definitions shown, 144 the format (0 text, 1 json), 152 the
-# report's path (0: stderr), 160 the collapsed stacks' path, 168 the time
-# before the report began (ns), 176 the code emission's time in a word's
-# emission and 184 its depth, 192 the assembly pass's time in it.
-#
-# A phase node (96 bytes): 0 its name's address and 8 length, 16 its
-# parent, 24 its time (ticks), 32 how often it ran, 40 its first child, 48
-# its next sibling, 56 the lexing, 64 the compile-time code's and 72 the
-# macros' time in its own, 80 its last child.  Ticks are the time stamp
+# The state (tr) is a TimeState, its phases TimeNodes.  Ticks are the time stamp
 # counter's (rdtsc), milliseconds by the clock read at the start and at
 # the report.
 
@@ -9238,13 +9219,8 @@ word tr-restore
     end
 end
 
-# The compile-time calls are a tree (the call tree) of nodes of 96 bytes:
-# 0 the word's entry (0: a source line's node, a child of the root), 8 the
-# line's file and 16 its number, 24 the parent, 32 the first child, 40
-# the next sibling, 48 the time in the word's own code and 56 in all of
-# it, 64 its calls, 72 the last child, and for a macro 80 its longest
-# expansion and 88 its expansions' tokens.  The nodes are taken from blocks
-# of 4096.
+# The compile-time calls are a tree (the call tree) of CallNodes, taken
+# from blocks of 4096.
 
 #tr-cct-new [*, parent, entry, file | line:int] -> [* | node]
 # A node of the call tree, the parent's last child (none for the root).
@@ -53979,12 +53955,7 @@ inline :asm ad-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4a90] } ;
 inline :asm ad-cap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4a98] } ;        # ad-tab's entries
 inline :asm ad-cur [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4aa0] } ;        # the record of the :asm word being read (0: none)
 
-# A record: its inputs' and outputs' counts, the items (OperandIn, 16 of
-# them, and OperandOut), the text -O3's SSA form reads (0: the word's), flags (1:
-# an xmm register, 2: a register entry wr_NAME written), the declaration's
-# text, wr_NAME's place in the output (-1: none), the body between the loads
-# and the stores (-O3's, with the general registers), the call of wr_NAME,
-# and -O3's record of a call (ssa-decl-ra: 0 not made, -1 none).
+# The fields of a record (AsmDecl).
 inline word ad-nin 0 + end
 inline word ad-nout 8 + end
 #ad-in [*, rec | i:int] -> [* | operand:OperandIn]

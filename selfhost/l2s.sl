@@ -2403,6 +2403,7 @@ inline :asm reached { mov rax, [rel l2s_vars + 0x3360]
     sub r12, 8
     mov qword [r12], 0
 } ;
+returns-twice
 
 :asm ev-jb-throw {
     lea rcx, [rel l2s_vars + 0x37a8]
@@ -2442,6 +2443,7 @@ inline :asm ev-resumed { lea rax, [rel l2s_vars + 0x37d8]
     sub r12, 8
     mov qword [r12], 0
 } ;
+returns-twice
 
 :asm jb-throw {
     lea rcx, [rel l2s_vars + 0x800]

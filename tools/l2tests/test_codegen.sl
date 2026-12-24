@@ -314,6 +314,37 @@ end
     end
 end
 
+# (reads of the innermost and outer loops, by name and by number, past
+# cells of the return stack and in a with; ret, break and continue in them)
+test "-O3: words that read a loop's index go through the SSA form"
+    "li.sl" "import stdlib.sl
+word sumsq with n in 0 n @ for i in i i * + end end end noinline
+word nest 0 swap for i in 5 for j in i j * + 1 loop-index 0 loop-index - + end end end noinline
+word mix 0 swap for r@ + r@ 2 % if r@ >r 3 for k in k + end r> + end end end noinline
+word find with a n x in n @ for i in a @ i 8 * + @ x @ == if i ret end end -1 end end noinline
+word brk 0 swap for i in i 5 == if break end i 2 % if continue end i + end end noinline
+word iret 0 swap for i in dup 20 > if i 100 * + ret end i + 4 for dup 1000 > if ret end end end end noinline
+word two for i in i 3 == if i ret end end -1 end
+word calls 0 swap for i in i two + i 1 + for j in j + end end end noinline
+word stringy with a n in 0 n @ for i in a @ i + c@ '0' - i 1 + * + end end end noinline
+word main
+    10 sumsq puti cr 6 nest puti cr 7 mix puti cr
+    [ 4 8 15 16 23 42 ] dup 8 + 6 16 find puti cr dup 8 + 6 17 find puti cr drop
+    20 brk puti cr 30 iret puti cr 3 iret puti cr 6 calls puti cr
+    \"12345\" stringy puti cr
+    0 sumsq puti cr
+    0
+end
+" write-scratch
+    let src srcn in
+        l2s src srcn cmd_arg "-O3 --ir-report --no-cache -o" args "li" scratch-path cmd_arg run
+        "compiling with -O3 --ir-report" ok
+        err "not compiled" assert-not-contains
+        "li" scratch-path stdout-of
+        "285\n165\n56\n3\n-1\n6\n721\n3\n37\n55\n0\n" assert-str=
+    end
+end
+
 test "-O3: a register an :asm word called does not write is kept across the call"
     "am.sl" "import stdlib.sl
 word f

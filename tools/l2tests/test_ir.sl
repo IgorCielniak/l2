@@ -455,10 +455,11 @@ end
 
 #ir-loop [*, sb, body | body_len] -> [* | sb]
 # A loop around the body: while, begin with a break, with a continue at
-# the head again, or one that runs while a flag is set.
+# the head again, one that runs while a flag is set, or a for loop whose
+# index is read (by name or by number), with a break or a continue.
 word ir-loop
     let sb b bn in
-        4 g-below
+        6 g-below
         let shape in
             shape 0 == if
                 sb part "0 while dup " +s 0 3 g-int +n " < do >r " +s b bn +s " r> 1 + end drop" +s drop
@@ -469,6 +470,11 @@ word ir-loop
                 # continue: the test at the head again, on a value made there
                 sb part "0 begin 1 + dup " +s 1 4 g-int +n " > if break end dup " +s "2 %,3 band,1 shr" 44 g-pick-by +s
                 " if continue end >r " +s b bn +s " r> again drop" +s drop
+            elif shape 4 >= if
+                # a for loop's index, read around the body
+                sb part "0 " +s shape 4 == if 0 5 g-int +n else "buf @ 7 band" +s end " for i in i + " +s
+                ",i 2 == if break end ,i 1 band if i - continue end ,i 3 for j in i j * + 1 loop-index - end + " 44 g-pick-by +s
+                ">r " +s b bn +s " r> " +s "i,0 loop-index,r@ i +" 44 g-pick-by +s " 3 * bxor end buf @ + buf swap !" +s drop
             else
                 # a loop that runs while a flag is set (some ways clear it)
                 sb part "1 0 begin over 0 == if break end 1 + dup " +s 1 3 g-int +n " > if nip 0 swap end >r >r " +s

@@ -1959,7 +1959,7 @@ word ir_flatten
             suffix @ if
                 sw fp__ @ @ !
                 sw sw @
-                dup 4 == over 3 == or over 2 == or if drop 0 else
+                dup 4 == over 3 == or over 2 == or over 17 == or if drop 0 else
                 dup 5 == over 6 == or if drop 1 else
                 dup 11 == if drop 2 else
                 dup 15 == if drop 3 else
@@ -2014,7 +2014,7 @@ word ir_flatten
             sw_2 sw_2 @
             dup 0 == if drop 0 else
             dup 14 == if drop 1 else
-            dup 4 == over 3 == or over 2 == or over 5 == or over 6 == or over 7 == or over 11 == or if drop 2 else
+            dup 4 == over 3 == or over 2 == or over 5 == or over 6 == or over 7 == or over 11 == or over 17 == or if drop 2 else
             dup 16 == if drop 3 else
             dup 15 == if drop 4 else
             dup 1 == if drop 5 else
@@ -2855,7 +2855,7 @@ word ir_rs_reach
                             end
                             fp__ @ 208 + fp__ @ 384 + 40 vec-push-agg
                         end
-                        depth dup @ 1 + !
+                        depth dup @ 1 + op_2 @ 8 + @ + !
                         pc dup @ 1 + !
                     else
                         op_2 @ @ 6 == if 1 else op_2 @ @ 2 == end if
@@ -2879,16 +2879,16 @@ word ir_rs_reach
                                 fp__ @ 208 + fp__ @ 424 + 40 vec-push-agg
                             end
                             op_2 @ @ 6 == if
-                                depth dup @ 1 - !
+                                depth dup @ 1 - op_2 @ 8 + @ - !
                             end
                             pc dup @ 1 + !
                         else
                             op_2 @ @ 7 == if
-                                need 1 !
+                                need op_2 @ 8 + @ 1 + !
                                 need @ depth @ - fp__ @ 272 + @ > if
                                     fp__ @ 272 + need @ depth @ - !
                                 end
-                                depth dup @ 1 - !
+                                depth dup @ need @ - !
                                 pc dup @ 1 + !
                             else
                                 op_2 @ @ 3 == if
@@ -4102,8 +4102,8 @@ end
 word ir_build_ops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0
-    with b ops words i op at blk sw blk_2 cond k next count loop end_ k_2 cond_2 cur loop_2 end__2 counter next_2 cond_3 cur_2 bss ctx a k_3 v count_2 items i_2 i_3 v_2 i_4 n i_5 fp__ in
+    0 0 0 0
+    with b ops words i op at blk sw blk_2 cond k next count loop end_ k_2 cond_2 cur loop_2 end__2 counter next_2 cond_3 cur_2 bss ctx a k_3 v count_2 items i_2 i_3 v_2 i_4 n i_5 n_2 fp__ in
         cstk @ fp__ over ! 48 + cstk swap !
         i 0 !
         while i @ ops @ 8 + @ u< if b @ 424 + @ not else 0 end if b @ 432 + @ not else 0 end do
@@ -4135,8 +4135,9 @@ word ir_build_ops
             dup 8 == if drop 10 else
             dup 9 == if drop 11 else
             dup 10 == if drop 12 else
+            dup 17 == if drop 14 else
             drop 13
-            end end end end end end end end end end end end end
+            end end end end end end end end end end end end end end
             !
             sw @ 0 == if
                 b @ ops @ i @ ir_qcall_fold
@@ -4191,6 +4192,8 @@ word ir_build_ops
                         b @ end_ @ ir_jump
                         goto sw_end_ir_build_ops_1
                     end
+                    # (a loop whose index is read keeps N under its counter)
+                    op @ 8 + @ if b @ 280 + count @ vec-push end
                     b @ 280 + count @ vec-push
                     b @ loop @ ir_jump
                 else
@@ -4198,9 +4201,10 @@ word ir_build_ops
                     cur b @ 32 + @ b @ 240 + @ 352 * + !
                     cur @ 56 + 2 ci32!
                     cur @ 60 + cond_2 @ ci32!
+                    op @ 8 + @ if b @ 280 + count @ vec-push end
                     b @ 280 + count @ vec-push
                     b @ 0 loop @ ir_link
-                    b @ 288 + dup @ 1 - !
+                    b @ 288 + dup @ 1 - op @ 8 + @ - !
                     b @ 424 + @ not if b @ 432 + @ not else 0 end if
                         b @ 1 end_ @ ir_link
                     end
@@ -4215,7 +4219,7 @@ word ir_build_ops
             sw @ 6 == if
                 loop_2 b @ op @ 24 + @ ir_label_block !
                 end__2 b @ op @ 32 + @ ir_label_block !
-                b @ 288 + @ not if
+                b @ 288 + @ op @ 8 + @ u<= if
                     b @ "a for loop's end without its counter" drop str_dup ir_fail
                     goto sw_end_ir_build_ops_1
                 end
@@ -4227,7 +4231,7 @@ word ir_build_ops
                 cur_2 @ 60 + cond_3 @ ci32!
                 b @ 280 + next_2 @ vec-push
                 b @ 0 loop_2 @ ir_link
-                b @ 288 + dup @ 1 - !
+                b @ 288 + dup @ 1 - op @ 8 + @ - !
                 b @ 424 + @ not if b @ 432 + @ not else 0 end if
                     b @ 1 end__2 @ ir_link
                 end
@@ -4239,10 +4243,10 @@ word ir_build_ops
                 sw -1 !
             end
             sw @ 7 == if
-                b @ 288 + @ not if
+                b @ 288 + @ op @ 8 + @ u<= if
                     b @ "a for loop's exit without its counter" drop str_dup ir_fail
                 else
-                    b @ 288 + dup @ 1 - !
+                    b @ 288 + dup @ 1 - op @ 8 + @ - !
                 end
                 sw -1 !
             end
@@ -4326,6 +4330,18 @@ word ir_build_ops
                 end
                 items @ c-free
                 b @ v_2 @ ir_push
+                goto sw_end_ir_build_ops_1
+                sw -1 !
+            end
+            sw @ 14 == if
+                # (a for loop's index: N, under the counter where the loop's
+                # body starts, less the counter)
+                n_2 b @ 32 + @ b @ op @ 24 + @ ir_label_block 352 * + 216 + @ !
+                n_2 @ 2 < if 1 else n_2 @ b @ 288 + @ > end if
+                    b @ "a for loop's index without its counter" drop str_dup ir_fail
+                    goto sw_end_ir_build_ops_1
+                end
+                b @ b @ 4 b @ 280 + @ n_2 @ 2 - 3 shl + @ b @ 280 + @ n_2 @ 1 - 3 shl + @ ir_binary ir_push
                 goto sw_end_ir_build_ops_1
                 sw -1 !
             end

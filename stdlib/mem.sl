@@ -34,6 +34,7 @@ __oom_data
     jns .pos
     neg r11
 .pos:
+    ; the digits, from the last: rax / 10 with rdx left
     mov r10, 10
 .dig:
     mov rax, r11

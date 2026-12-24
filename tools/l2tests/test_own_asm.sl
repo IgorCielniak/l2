@@ -370,7 +370,7 @@ end
 
 #nasm-asm [*, asm, asm_len, data | data_len] -> [*, addr | len]
 # The program's assembly for `nasm -f bin`, as the compiler runs NASM: bits
-# 64, smartalign's p6 alignment, its .text, .data and .bss at the
+# 64, smartalign's p6 alignment, its .text, .rodata, .data and .bss at the
 # executable's addresses (data) and aligned to 1, without .note sections,
 # globals and externs.
 word nasm-asm
@@ -383,11 +383,13 @@ word nasm-asm
                 sl @ swap strlist_get
                 2dup trim to_lower
                 with l ln lo lon in
-                    ".bss" ".data" ".text" 3 for
+                    ".rodata" ".bss" ".data" ".text" 4 for
                         let nm nmn in
                             lo @ lon @ "section " nm nmn str_cat starts_with? if
                                 "section " nm nmn str_cat " start=" str_cat
-                                d nm nmn elf-section dup if 16 + @ else drop 0 end int>s str_cat
+                                # (one the executable leaves out, empty: after its code)
+                                d nm nmn elf-section dup if 16 + @
+                                else drop d ".text" elf-section dup 16 + @ swap 32 + @ + end int>s str_cat
                                 nm nmn ".bss" streq if " nobits" str_cat end
                                 " align=1" str_cat ln swap ! l swap !
                             end

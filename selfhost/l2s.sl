@@ -79384,7 +79384,7 @@ word np-directives
                                                             na @ nn @ ".note.GNU-stack" s=
                                                             with note in
                                                                 note @ na @ nn @ ".text" s= or na @ nn @ ".data" s= or
-                                                                na @ nn @ ".bss" s= or not if 0 ret end
+                                                                na @ nn @ ".bss" s= or na @ nn @ ".rodata" s= or not if 0 ret end
                                                                 note @ if cx @ 56 + la @ ! cx @ 64 + ln @ ! end
                                                             end
                                                         end

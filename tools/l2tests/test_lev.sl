@@ -2215,7 +2215,8 @@ end
 # that quits or runs a program.
 word fuzz-pieces
     "j k h l w b e W B E 0 $ ^^ gg G x X dd dw cw cc yy p P u ^R o O i a A I ^[ ^[ abc ^M v V ^V > < J ~ . n N * # % fa tb ; , /a^M ?b^M zf zo zc za zR zM zd ^Wv ^Ws ^Ww ^Wc ^Wo ^W> ^W+ ^W= gt gT ma 'a `a qa q @a \"ay \"ap \"+p ^A ^X 2 3 ^I gv gi ge ^E ^Y ^O ^D ^U ^F ^B R r s S C D Y ^C ^N ^? ^H ^W ^U ^K ^^ :sp^M :vs^M :tabnew^M :tabc^M :s/a/b/g^M :g/a/d^M :sort^M :%norm_Ax^M :3,4fold^M :e!^M :bn^M :ls^M :copen^M :help^M :set_nu!^M :undo^M :redo^M"
-    32 split_char
+    # (a copy: the pieces are changed in place)
+    str_copy 32 split_char
     # (_ a space inside a piece)
     dup strlist_len upto
         over swap strlist_get

@@ -1,0 +1,5 @@
+{
+  "description": "the invoice of docs/tutorials/strings.md: cutting and trimming lines, parsing numbers, strbuf, printf and column widths",
+  "run_example": true,
+  "expected_exit": 1
+}

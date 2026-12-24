@@ -1,0 +1,138 @@
+# The matrix (tools/matrix.sl) and the corpus runner (tools/l2test.sl):
+#
+# * --changed, in a repository of its own whose suites are shell scripts:
+#   what is left out and when, what is said of it, and which runs record
+#   the commit a suite passed at;
+# * l2test: a program that fails, and the CPU time in its summary.
+#
+#   tools/l2tests/run.sh tools/l2tests/test_matrix.sl
+
+import ./tools_support.sl
+
+global __mx_tool            # the matrix this suite built (a path), or 0
+global __lt_tool            # the corpus runner this suite built, or 0
+
+#repo [*] -> [*]
+# A repository r in the scratch directory with the files the matrix needs:
+# its build scripts do nothing, each suite passes unless there is a file
+# fail (r/ran lists those that ran), and one commit holds it all.
+word repo
+    __mx_tool "matrix" _sup_tool drop
+    "r.sh" "set -e
+mkdir -p r/tools/l2tests r/selfhost r/stdlib r/libs r/tests r/build/l2tests
+cd r
+printf 'build/\\nran\\nfail\\nselfhost/l2s\\n' > .gitignore
+echo true > tools/build_l2_lib.sh
+cat > tools/l2tests/run.sh <<'X'
+[ \"$1\" = --build-only ] && exit 0
+echo \"$1\" >> ran
+[ ! -e fail ]
+X
+cat > build/l2tests/l2test <<'X'
+#!/bin/sh
+echo \"l2test $L2_BACKEND $*\" >> ran
+[ ! -e fail ]
+X
+chmod +x build/l2tests/l2test
+for f in tools/lev.sl tools/l2test.sl tools/l2tests/test_lev.sl tools/l2tests/test_seed.sl \\
+    tools/l2tests/test_other.sl selfhost/l2s.sl stdlib/core.sl libs/text.sl tests/a.sl; do echo \"# $f\" > $f; done
+echo l2s > selfhost/l2s
+git init -q . && git config user.email t && git config user.name t
+git add . && git commit -qm one
+" write-scratch 2drop
+    "sh r.sh" sh-ok
+    "cp '" __mx_tool @ dup strlen str_cat "' r/build/l2matrix" str_cat sh-ok
+end
+
+#matrix [*, args | args_len] -> [*]
+# The matrix of r with the arguments; r/ran is then what it ran.
+word matrix
+    "cd r && rm -f ran && env -u L2_BACKEND -u L2C -u L2_LIB -u L2_LIB_STATIC build/l2matrix -j 2 " 2swap str_cat sh
+end
+
+#ran? [*, text | len] -> [* | flag]
+# Whether the last matrix ran a suite whose command has the text.
+word ran? "r/ran" read-scratch 2swap contains? end
+
+test "--changed: a slow suite is left out until a file it depends on changes"
+    "git" have? not if "needs git" skip-test end
+    repo
+    # (nothing recorded: everything runs, and is recorded)
+    "--changed" matrix ok
+    out "[RUNS ] L2: tools/l2tests/test_lev.sl: no commit is recorded that it passed at" assert-contains
+    "test_lev" ran? assert-true "test_seed" ran? assert-true "l2test nasm" ran? assert-true
+    # (nothing changed: the four are left out, each with its line; the others run)
+    "--changed" matrix ok
+    out "[SKIP ] L2: tools/l2tests/test_lev.sl: it passed at " assert-contains
+    out "[SKIP ] L2: tools/l2tests/test_seed.sl: it passed at " assert-contains
+    out "[SKIP ] l2s nasm backend: it passed at " assert-contains
+    out "[SKIP ] l2s -O3 nasm backend: it passed at " assert-contains
+    out ", 4 left out (--changed)" assert-contains
+    "test_lev" ran? assert-false "test_seed" ran? assert-false "l2test nasm" ran? assert-false
+    "test_other" ran? assert-true "--leak-check" ran? assert-true
+    # (without the option all run)
+    "" matrix ok
+    out "SKIP" assert-not-contains out "left out" assert-not-contains
+    "test_lev" ran? assert-true "test_seed" ran? assert-true "l2test nasm" ran? assert-true
+    # (a commit of a file of lev's alone)
+    "cd r && echo 2 >> libs/text.sl && git commit -qam two" sh-ok
+    "--changed" matrix ok
+    out "[RUNS ] L2: tools/l2tests/test_lev.sl: libs/text.sl differs from " assert-contains
+    out "[SKIP ] L2: tools/l2tests/test_seed.sl: " assert-contains
+    out "[RUNS ] l2s nasm backend: libs/text.sl differs from " assert-contains
+    "test_lev" ran? assert-true "test_seed" ran? assert-false
+    # (a file git does not track yet counts)
+    "touch r/tests/new.sl" sh-ok
+    "--changed" matrix ok
+    out "[RUNS ] l2s nasm backend: tests/new.sl differs from " assert-contains
+    out "[SKIP ] L2: tools/l2tests/test_lev.sl: " assert-contains
+end
+
+test "--changed: what does not count as passing at a commit"
+    "git" have? not if "needs git" skip-test end
+    repo
+    # (changes not committed: it passes, but at no commit)
+    "echo 2 >> r/tools/lev.sl" sh-ok
+    "--changed" matrix ok "--changed" matrix ok
+    out "[RUNS ] L2: tools/l2tests/test_lev.sl: no commit is recorded" assert-contains
+    out "[SKIP ] L2: tools/l2tests/test_seed.sl: " assert-contains
+    "cd r && git commit -qam two" sh-ok
+    "--changed" matrix ok "--changed" matrix ok
+    out "[SKIP ] L2: tools/l2tests/test_lev.sl: " assert-contains
+    # (a compiler older than its sources)
+    "cd r && echo 2 >> stdlib/core.sl && git commit -qam three && touch -d @1000 selfhost/l2s" sh-ok
+    "--changed" matrix ok "--changed" matrix ok
+    out "[RUNS ] L2: tools/l2tests/test_seed.sl: stdlib/core.sl differs from " assert-contains
+    "touch r/selfhost/l2s && find r/selfhost r/stdlib -name '*.sl' -exec touch -d @1000 {} +" sh-ok
+    # (another configuration: neither left out nor recorded)
+    "--changed" matrix ok
+    "cd r && rm ran && L2_BACKEND=nasm build/l2matrix --changed" sh ok
+    out "[RUNS ] L2: tools/l2tests/test_seed.sl: L2_BACKEND=nasm is set" assert-contains
+    "test_seed" ran? assert-true
+    # (a failure in a full run takes the record away)
+    "--changed" matrix ok
+    out "[SKIP ] L2: tools/l2tests/test_seed.sl: " assert-contains
+    "touch r/fail" sh-ok
+    "" matrix code 1 assert=
+    "rm r/fail" sh-ok
+    "--changed" matrix ok
+    out "[RUNS ] L2: tools/l2tests/test_seed.sl: no commit is recorded" assert-contains
+    # (the worktrees share the records)
+    "cd r && git worktree add -q ../w && cp -r build selfhost ../w/ && cd ../w && build/l2matrix --changed" sh ok
+    out "[SKIP ] L2: tools/l2tests/test_seed.sl: " assert-contains
+end
+
+test "l2test: a failing program, the CPU time of building and running"
+    __lt_tool "l2test" _sup_tool drop
+    "mkdir -p c" sh-ok
+    "c/good.sl" "import stdlib.sl\nword main \"hi\" puts 0 end\n" write-scratch 2drop
+    "c/good.expected" "hi\n" write-scratch 2drop
+    "c/bad.sl" "import stdlib.sl\nword main \"no\" puts 0 end\n" write-scratch 2drop
+    "c/bad.expected" "hi\n" write-scratch 2drop
+    __lt_tool @ dup strlen cmd_new "--root" cmd_arg root cmd_arg "--compiler" cmd_arg compiler-path cmd_arg
+    "--no-compile-examples" cmd_arg "--tests-dir" cmd_arg "c" scratch-path cmd_arg
+    "--build-dir" cmd_arg "b" scratch-path cmd_arg "/c/" cmd_arg run
+    code 1 assert=
+    out "Total: 2, passed: 1, updated: 0, skipped: 0, failed: 1\n" assert-contains
+    out "\nCPU: [0-9]+\\.[0-9][0-9]s building, [0-9]+\\.[0-9][0-9]s running\n" assert-match
+end

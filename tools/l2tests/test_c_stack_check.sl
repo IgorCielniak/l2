@@ -197,11 +197,13 @@ end
 #as-recorded [*, rel, rel_len, text | text_len] -> [*]
 # The file's warnings are the ones recorded for it, or none when nothing
 # is recorded.  Under L2_UPDATE_GOLDENS=1 the warnings of a file that has
-# some are recorded instead.
+# some, now or in the recording, are recorded instead.
 word as-recorded
     let k kn t tn in
         "L2_UPDATE_GOLDENS" env-set? if
-            tn if "test_c_stack_check" k kn t tn golden end
+            tn "test_c_stack_check" golden-doc k kn json_get 0 != or if
+                "test_c_stack_check" k kn t tn golden
+            end
             ret
         end
         t tn

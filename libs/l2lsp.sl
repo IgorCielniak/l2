@@ -121,6 +121,21 @@ word __ll_skip_to
     end
 end
 
+#__ll_pointer_star? [*, addr, len | at] -> [* | flag]
+# Whether AT is the * of a function pointer's (*NAME)(: a token of its own.
+word __ll_pointer_star?
+    let a n at in
+        a at + c@ 42 == at 0 > and not if 0 ret end
+        a at + 1 - c@ 40 != if 0 ret end
+        a n at 41 __ll_skip_to
+        let e in
+            e 1 + n >= if 0 ret end
+            a e + 1 + c@ 40 != if 0 ret end
+            a at + e at - 10 index_of_byte 0 <
+        end
+    end
+end
+
 #ll_tokens [*, addr | len] -> [* | toks]
 # The text's tokens (comments included), in order.
 word ll_tokens
@@ -172,7 +187,7 @@ word ll_tokens
                                         at e !
                                     end
                                 else
-                                    b __ll_punct? if
+                                    b __ll_punct? if 1 else a @ n @ s __ll_pointer_star? end if
                                         toks @ s s 1 + l c LK_PUNCT __ll_push_tok toks swap !
                                         at at @ 1 + !
                                     else
@@ -571,12 +586,55 @@ word __ll_line_rest
     end
 end
 
+#__ll_fnptr? [*, addr | len] -> [* | flag]
+# The rest of an extern's line has `(*` first: a function pointer's word.
+word __ll_fnptr?
+    let la ln in
+        la ln 40 index_of_byte
+        let paren in
+            paren 0 > if la paren + 1 + ln paren - 1 - ltrim "*" starts_with? else 0 end
+        end
+    end
+end
+
+#__ll_extern_fnptr [*, prefix, prefix_len, file | i] -> [*]
+# A function pointer's word: its effect its signature, the address last.
+word __ll_extern_fnptr
+    let pa pn f i in
+        f _ll_ftoks i 0 ll_tok
+        f i __ll_line_rest
+        let kw la ln in
+            la ln 40 index_of_byte la ln "*" index_of 1 + la ln ")" index_of la ln ")" last_index_of
+            let paren star close fin in
+                la star + close star - trim la paren trim
+                la ln "(" close index_of_from 1 +
+                let na nn ra rn open in
+                    nn 0 <= open 0 <= or fin open < or if ret end
+                    la open + fin open - trim
+                    let xa xn in
+                        "[" xa xn "void" streq xn 0 == or if "" else xa xn ", " str_cat end str_cat
+                        "ptr " str_cat na nn str_cat "] -> [" str_cat
+                        ra rn "void" streq if "" else ra rn end str_cat "]  (C function pointer)" str_cat
+                        let ea en in
+                            pa pn na nn __ll_name LD_EXTERN f
+                            na f __ll_ftext drop - kw ea en __ll_add_def
+                            ea en str_free
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 #__ll_extern [*, prefix, prefix_len, file | i] -> [*]
 # An extern's definition, from its keyword at token i: the C form's
 # (`extern RET NAME(TYPE name, ...)`: the word before the `(`, its effect
-# its signature) or the raw form's (`extern NAME IN OUT`).
+# its signature), a function pointer's (`extern RET (*NAME)(TYPE name,
+# ...)`) or the raw form's (`extern NAME IN OUT`).
 word __ll_extern
     let pa pn f i in
+        f i __ll_line_rest __ll_fnptr? if pa pn f i __ll_extern_fnptr ret end
         f _ll_ftoks i 0 ll_tok
         f i __ll_line_rest 2dup 40 index_of_byte
         let kw la ln paren in
@@ -591,7 +649,8 @@ word __ll_extern
                         let na nn ra rn in
                             la ln ")" last_index_of paren max
                             let close in
-                                "[" la paren + 1 + close paren - 1 - trim str_cat "] -> [" str_cat
+                                la paren + 1 + close paren - 1 - trim
+                                2dup "void" streq if 2drop "" end "[" 2swap str_cat "] -> [" str_cat
                                 ra rn "void" streq if "" else ra rn end str_cat "]  (C function)" str_cat
                                 let ea en in
                                     pa pn na nn __ll_name LD_EXTERN f
@@ -1383,7 +1442,8 @@ word __ll_items
         a n "] -> [" index_of
         let m in
             m 0 <= if 0 0 0 ret end
-            a 1 + m 1 - a m + 6 + n m - 7 -
+            # (an extern's has a remark after its last ])
+            a 1 + m 1 - a m + 6 + a n "]" last_index_of m 6 + - 0 max
             let ia in_ oa on in
                 ia in_ "..." index_of 0 >= oa on "..." index_of 0 >= or if 0 0 0 ret end
                 ia in_ __ll_side oa on __ll_side 1

@@ -1346,6 +1346,24 @@ word ev-put-literals
     end
 end
 
+#ev-extern-labels [*] -> [*]
+# The labels of the externs whose address (&NAME) the text takes: one an
+# earlier text wrote is written again.
+word ev-extern-labels
+    nwords @ for i in
+        dict i Entry.[]
+        let e:Entry in
+            e extern-label? e.flags@ 0x1000000 band and if
+                e.name@ e.name_len@ put-name ":" say
+                pushed -1 !
+                e put-extern-call
+                "    ret" say
+                e.flags@ 0x1000000 bnot band e.flags!
+            end
+        end
+    end
+end
+
 #ev-epilogue [*] -> [*]
 # After the text's words: the syscall word (the first time), the run
 # label (a call of each top-level run), the text's strings, data and bss.
@@ -1378,6 +1396,7 @@ word ev-epilogue
         end
         end
     end
+    ext-ptr if 0 ext-ptr! ev-extern-labels end
     "section .data" say
     ev-put-literals
     # (the text's matches' names defined after them: the values; their

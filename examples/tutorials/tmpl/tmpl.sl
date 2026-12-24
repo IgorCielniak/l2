@@ -1,7 +1,6 @@
 # tmpl - fills in the {names} of a text: a C library written in L2
 #
-#   cc -c -fPIC call.c -o call.o
-#   l2s tmpl.sl call.o --artifact shared --c-abi --emit-header -o libtmpl.so
+#   l2s tmpl.sl --artifact shared --c-abi --emit-header -o libtmpl.so
 #
 # The library of docs/tutorials/c_library.md.  card.c is a C program that uses it.
 
@@ -10,8 +9,8 @@ import str.sl
 import strbuf.sl
 import enum.sl
 
-# Calls lookup(name, len, user): see call.c.
-extern const char* tmpl_call_lookup(void* lookup, const char* name, size_t len, void* user)
+# Calls the caller's function: name, len, user and, on top, its address.
+extern const char* (*call_lookup)(const char* name, size_t len, void* user)
 
 enum TmplStatus ok unclosed unknown end
 
@@ -54,7 +53,7 @@ word tmpl-render
             err text at __set-place
             sb strbuf_free 0 0 TmplStatus.unclosed ret
           end
-          lookup text.ptr at + 1 + close 1 - user tmpl_call_lookup let value in
+          text.ptr at + 1 + close 1 - user lookup call_lookup let value in
             value not if
               err text at __set-place
               sb strbuf_free 0 0 TmplStatus.unknown ret

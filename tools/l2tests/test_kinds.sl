@@ -426,6 +426,28 @@ word main " b bn str_cat " 0 end\n" str_cat "-O0" build
     end
 end
 
+test-each "a function pointer's word: the parameters, the result and the address"
+    ( "7 1.5 fp mix 2.0 f+ drop" "" ) ( "7 as Fd 1.5 0 mix drop" "" ) ( "\"a\" drop fp name-of 1 + drop" "" )
+    ( "\"%d\" drop 7 fp 1 pf drop" "" ) ( "fp bare" "" )
+    ( "1.5 7 fp mix drop" "'mix' takes int n, but gets a float" ) ( "7 8 fp mix drop" "'mix' takes double x, but gets an int" )
+    ( "7 1.5 2.5 mix drop" "'mix' takes ptr, but gets a float" ) ( "7 1.5 fp mix 1 + drop" "'+' has a float and an int" )
+    ( "3 fp name-of drop" "'name-of' takes const char *s, but gets an int" )
+    let b bn m mn in
+        "cptr" "import float.sl
+kind Fd int
+extern double (*mix)(int n, double x)
+extern double ( * unused ) (double x)
+extern char *(*name-of)(const char *s)
+extern int (*pf)(const char *f, ...)
+extern void (*bare)(void)
+#fp [*] -> [* | p:ptr]
+word fp &main end
+word main " b bn str_cat " 0 end\n" str_cat "-O0 --no-artifact" build
+        m mn "" streq if err "" assert-str= else err m mn assert-contains end
+        code 0 assert=
+    end
+end
+
 test-each "a C function's integer result fits a kind over int, and is an int elsewhere"
     ( "3 labs fdin 3 labs sockin 3 labs num" "" ) ( "3 labs let f in f fdin f num end" "" )
     ( "3 labs with f in f @ fdin end" "" ) ( "3 labs let f:Fd in f fdin end" "" ) ( "0 let f:Fd in 3 labs f! end" "" )

@@ -4,8 +4,8 @@ You will write `libtmpl`, a small library that fills in templates: `Dear {name}`
 written in L2, and a C program uses it like any other library, with a header and `-ltmpl`. On the way,
 numbers, strings, structs, errors and callbacks cross the border between the two languages.
 
-The whole library is in [examples/tutorials/tmpl/](../../examples/tutorials/tmpl/): `tmpl.sl`, the C
-program `card.c`, and one small C file `call.c`. Read [structs.md](structs.md) and
+The whole library is in [examples/tutorials/tmpl/](../../examples/tutorials/tmpl/): `tmpl.sl`, and the C
+program `card.c`. Read [structs.md](structs.md) and
 [calling_c.md](calling_c.md) first. That one is about the other direction, L2 that calls C.
 You need a C compiler, `cc`.
 
@@ -150,7 +150,7 @@ word tmpl-render
             err text at __set-place
             sb strbuf_free 0 0 TmplStatus.unclosed ret
           end
-          lookup text.ptr at + 1 + close 1 - user tmpl_call_lookup let value in
+          text.ptr at + 1 + close 1 - user lookup call_lookup let value in
             value not if
               err text at __set-place
               sb strbuf_free 0 0 TmplStatus.unknown ret
@@ -221,39 +221,33 @@ is easier. The text belongs to C, and L2 only reads it during the call. If you w
 Where do the values come from? Only the program knows. It gives us a function, `lookup`, and a pointer
 `user` that we hand on without a look at it. That is the usual way in C.
 
-L2 calls C functions by name, with `extern`. It has no call through an address. So one small C file does this step, and becomes a part of
-the library:
-
-<!-- file: call.c -->
-
-```c
-/* L2 can call a C function by its name only, not by its address.  This does it. */
-#include <stddef.h>
-
-const char *tmpl_call_lookup(const char *(*lookup)(const char *name, size_t len, void *user),
-                             const char *name, size_t len, void *user)
-{
-    return lookup(name, len, user);
-}
-```
-
-`tmpl.sl` declares it like any C function:
+So we have the address of a C function, and not its name. `extern` can describe such a function too. Write
+the name as C does for a function pointer, `(*NAME)`:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/tmpl/tmpl.sl)
-extern const char* tmpl_call_lookup(void* lookup, const char* name, size_t len, void* user)
+extern const char* (*call_lookup)(const char* name, size_t len, void* user)
 ```
+
+`call_lookup` is not a function in some library. It is a word that calls any function of this type. It takes the
+arguments, and the address on top of them. In `tmpl-render` that is the line
+
+```l2
+# docs:skip-check (a part of examples/tutorials/tmpl/tmpl.sl)
+          text.ptr at + 1 + close 1 - user lookup call_lookup let value in
+```
+
+The result is what the C function returned, here an address that may be NULL.
 
 The callback may call the library again, for example to fill in a value that has names in it.
 
 ## Building it
 
-First the C file, then the library with it. `-fPIC` is needed for code in a shared library:
+The library is one command:
 
 ```bash
 cp examples/tutorials/tmpl/tmpl.sl examples/tutorials/tmpl/card.c .
-cc -c -fPIC call.c -o call.o
-l2s tmpl.sl call.o --artifact shared --c-abi --emit-header -o libtmpl.so
+l2s tmpl.sl --artifact shared --c-abi --emit-header -o libtmpl.so
 sed -n '/^typedef/,/^void/p' libtmpl.h
 ```
 
@@ -343,12 +337,10 @@ card: line 1, column 6: a { without a }
 
 ## A static library
 
-With a static library the program is one file, and needs no `libtmpl.so` where it runs. An archive is a set
-of object files, so `ar` puts `call.o` into it:
+With a static library the program is one file, and needs no `libtmpl.so` where it runs:
 
 ```bash
 l2s tmpl.sl --artifact static --c-abi --emit-header -o libtmpl.a
-ar r libtmpl.a call.o
 cc card.c libtmpl.a -o card-static
 ./card-static name=Bo day=Friday < card.txt
 ```
@@ -364,15 +356,13 @@ see you on Friday.
 
 - **Names.** C has one space for all names. We began each word with `tmpl-`. `--emit-header-prefix P` puts `P` before
   every name in the header, if you did not.
-- **What is visible.** Look at it. `tmpl_call_lookup` is there because it is a C function that is not
-  `static`:
+- **What is visible.** Look at it. Only the words of the header should be there:
 
 ```bash
 nm -D --defined-only libtmpl.so | grep ' T ' | cut -d ' ' -f 3
 ```
 
 ```text
-tmpl_call_lookup
 tmpl_free
 tmpl_render
 ```
@@ -399,7 +389,7 @@ tmpl_render
    end
    ```
 
-2. Give `lookup` one more parameter, `size_t *value_len`, in `call.c`, in the `extern` and in `card.c`. In L2 make a cell for it once, with
+2. Give `lookup` one more parameter, `size_t *value_len`, in the `extern` and in `card.c`. In L2 make a cell for it once, with
    `8 alloc`, pass its address, and read it with `@` after the call. Free it on every way out: `defer` does that.
 
 3. It gets the status as before, and no place. `__set-place` returns at once.

@@ -11,6 +11,10 @@ l2c's said `(l2c)`).
   own, where it called unshare(2) before, which Docker's default seccomp
   profile refuses.  `bench_runtime --ab` and `tools/perf_gate.sh` leave out
   a program the base's compiler cannot build.
+- C functions are called by their address: `extern int (*visit)(const char *name, size_t len, void *user)` makes a word that takes the arguments and, on top, the function's address (docs/reference/c.md). The c_library tutorial needs no C file any more.
+- `must-use` (and the other modifiers after a definition) after an `extern` is the extern's. It was an error, or went to the definition before it.
+- Fixed: `l2 stack` and the editors' stack hints were wrong after a call of an `extern` in C form: its signature's text was taken for stack cells.
+- Fixed: `&NAME` of an extern, passed on or stored, was an undefined symbol (`w_NAME`). A parameter that is a function pointer (`int (*f)(int)`) is an error that says to write `void*`.
 - Fixed: an eval that failed left the files it had imported marked as imported (a later import of them defined nothing), and its structs, enum names, token hooks, rewrite rules and language packs in force, which could break every eval after it (also in the REPL). They are undone with its words.
 - Fixed: a program with an unchanged source stayed "up to date" when the file a `-l` stands for changed, or another came before it (a libNAME.so made next to libNAME.a, a library in an earlier `-L`). It is linked again now.
 - Fixed: `l2 stack` (and the editors' stack hints) showed `?` after a `for NAME in`, a `defer`, a `match`'s clause, a constant or a global. It follows named loops and the foreach words, defer bodies, clauses with their names and guards, `try`, and the ways of an `if`: a branch starts from the stack the `if` had, and code after a `ret` or `break` has no lines.

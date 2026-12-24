@@ -14,6 +14,7 @@ the [language reference](README.md).)
 ```
 extern NAME ARGS RESULTS                   # raw form: counts only
 extern RET NAME(TYPE name, TYPE name, ...)  # C form
+extern RET (*NAME)(TYPE name, ...)          # a function pointer's type: NAME calls an address
 ```
 
 An extern declares a C function (any symbol the linker finds). Arguments are taken
@@ -36,6 +37,43 @@ Type names: `char`, `short`, `int`, `long`, `long long`, their `unsigned` forms,
 `int8_t` ... `uint64_t`, `size_t`, `ssize_t`, `bool`, `float`, `double`, `void`, any
 pointer (`T*`), `struct NAME`, and the short names `i8` ... `u64`, `f32`, `f64`,
 `isize`, `usize`, `ptr`. An unknown name is taken as an 8-byte integer.
+
+### Function pointers
+
+`extern RET (*NAME)(TYPE name, ...)` declares no function. It makes a word that calls one by its
+address: it takes the arguments and, on top of them, the address, and leaves the result.
+
+```
+import stdlib.sl
+
+extern int (*visit)(const char *name, size_t len, void *user)
+
+struct Watcher
+  field on_event ptr
+  field user ptr
+end
+
+#notify [*, w:Watcher | name:str] -> [* | r:int]
+word notify
+  let w:Watcher name:str in
+    name w.user@ w.on_event@ visit
+  end
+end
+```
+
+The name is L2's alone: the linker does not see it, and one word serves every function of that type.
+The arguments, the result, the kinds and `must-use` are as for a function declared by its name; the
+address is a `ptr`. It may be what C passed or stored, a result of `dlsym`, or an L2 word's own
+`WORD.cb` ([`callback`](#callback)). It is not checked: 0, or the address of a function of another
+type, is as wrong as in C. A quotation or `&WORD` is no C function: call those with `call` and
+`qcall`. For a variadic type the number of extra arguments stays last:
+`"%d\n" drop 7 address 1 c_printf`. A parameter that is itself a function pointer is written `void*`.
+`cimport` makes no such words from a header's typedefs, fields and variables.
+
+Compile-time code can use such a word too, with an address that compile-time code got itself
+(`dlsym`'s result, `WORD.cb`): one a program had is not valid there.
+
+### Kinds, linking
 
 The types are [kinds](kinds.md) for the stack check: `double` and `float` are `float`,
 `bool` a `flag`, `struct NAME`, `NAME *` of a struct and `enum NAME` that name's kind, another

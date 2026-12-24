@@ -744,7 +744,7 @@ word hd-c-name?
         a n hd-c-names hd-listed? a n hd-libc-names hd-listed? or a n hd-asm-name? or if 1 ret end
         nwords @ for i in
             dict i Entry.[]
-            let e:Entry in e.kind@ 7 == if e.name@ e.name_len@ a n s= if 1 ret end end end
+            let e:Entry in e.kind@ 7 == if e.body@ as ExternSig fnptr-extern? not else 0 end if e.name@ e.name_len@ a n s= if 1 ret end end end
         end
         0
     end

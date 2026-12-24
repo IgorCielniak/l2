@@ -104,11 +104,13 @@ syn keyword l2Field field cfield nextgroup=l2FieldName skipwhite
 syn match l2FieldName /[^ \t()\[\]{};,#"'`]\+/ contained nextgroup=l2FieldType skipwhite
 syn match l2FieldType /\<\%(\d\+\>\)\@![^ \t#]\+/ contained
 
-" extern NAME IN OUT, extern TYPE NAME(PARAMS), callback TYPE NAME(PARAMS)
+" extern NAME IN OUT, extern TYPE NAME(PARAMS), callback TYPE NAME(PARAMS),
+" extern TYPE (*NAME)(PARAMS)
 syn region l2ExternDecl matchgroup=l2Extern start=/\<\%(extern\|callback\)\>/ end=/$/ oneline keepend
-      \ contains=l2CType,l2CFunction,l2ExternName,l2Number,l2Comment,l2Delimiter
+      \ contains=l2CType,l2CFunction,l2CPointer,l2ExternName,l2Number,l2Comment,l2Delimiter
 syn match l2CType /[^ \t(),#]\+/ contained
-syn match l2CFunction /[^ \t(),*#]\+\ze\s*(/ contained
+syn match l2CFunction /[^ \t(),*#]\+\ze\s*(\%(\s*\*\)\@!/ contained
+syn match l2CPointer /\%((\s*\*\s*\)\@<=[^ \t(),*#]\+\ze\s*)\s*(/ contained
 syn match l2ExternName /\%(\<extern\s\+\)\@<=[^ \t(#]\+\ze\%(\s\+\d\+\)\{0,2}\s*\%(#.*\)\=$/ contained
 
 " ---------------------------------------------------------------------------
@@ -207,6 +209,7 @@ hi def link l2FieldType     Type
 hi def link l2Extern        Keyword
 hi def link l2CType         Type
 hi def link l2CFunction     Function
+hi def link l2CPointer      Function
 hi def link l2ExternName    Function
 hi def link l2Include       Include
 hi def link l2ImportPath    String

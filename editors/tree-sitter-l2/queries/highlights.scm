@@ -311,6 +311,17 @@
   .
   (c_parameters))
 
+; extern <type> (*NAME)(...)
+(extern_declaration
+  (word) @type
+  .
+  (c_parameters
+    .
+    (word) @function
+    .)
+  .
+  (c_parameters))
+
 (callback_declaration
   (word) @function
   .

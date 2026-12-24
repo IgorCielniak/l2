@@ -36,8 +36,8 @@ immediate
 compile-only
 
 word main
-    [ 1 2 ] foreach let y in marked 0 `y puti cr` end end
-    [ 3 ] foreachwith x marked 9 ` x @ puti cr ` end
+    [ 1 2 ] dup foreach let y in marked 0 `y puti cr` end end arr_free
+    [ 3 ] dup foreachwith x marked 9 ` x @ puti cr ` end arr_free
     2 upto let y in marked 5 `
         y if 5 puti cr end
     ` end end

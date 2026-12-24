@@ -1,6 +1,7 @@
 # elf - an x86-64 ELF program read for a debugger or a profiler: its
 # sections, its symbols and its DWARF line table (.debug_line, versions 2
-# to 4, as l2c and l2s write it with --debug)
+# to 4, as l2c and l2s write it with --debug), and the macros' expansions l2s
+# describes in .debug_info as inlined functions
 #
 #   "a.out" elf_open                         # elf (0: not an ELF64 file)
 #   dup ".text" elf_section                  # file offset, size, address, found
@@ -8,7 +9,8 @@
 #   dup elf_sym_count upto ... end           # elf_sym_name elf_sym_value ...
 #   dup elf_lines                            # the line table (0: none)
 #   dup elf_line_count upto ... end          # elf_line_row: address, file, line
-#   elf_lines_free  elf_free
+#   2dup elf_inlines                         # the inlined functions: elf_inline_at ...
+#   elf_inlines_free  elf_lines_free  elf_free
 #
 # The file is read whole; the names it gives are parts of it (valid until
 # elf_free).
@@ -168,6 +170,7 @@ end
 struct ElfLines
     field rows 8                # 4 cells a row: address, file (from 1), line, 1 at a sequence's end
     field files 8               # a strlist of the file names (parts of the file)
+    field units 8               # 2 cells a unit: where it is in .debug_line, the files before its own
 end
 
 #elf_line_count [* | lines] -> [* | n]
@@ -199,7 +202,7 @@ end
 
 #elf_lines_free [* | lines] -> [*]
 word elf_lines_free
-    let t in t ElfLines.rows@ da_free t ElfLines.files@ strlist_free t ElfLines.size free end
+    let t in t ElfLines.rows@ da_free t ElfLines.files@ strlist_free t ElfLines.units@ da_free t ElfLines.size free end
 end
 
 #__elf_row [*, lines, address, file, line | end] -> [*]
@@ -309,7 +312,7 @@ word elf_lines
         let off size in
             ElfLines.size alloc
             let t in
-                t 64 da_new ElfLines.rows! t strlist_new ElfLines.files!
+                t 64 da_new ElfLines.rows! t strlist_new ElfLines.files! t 8 da_new ElfLines.units!
                 e Elf.data@ off +
                 with p in
                     p @ size +
@@ -318,6 +321,7 @@ word elf_lines
                             p @ u32@
                             let len in
                                 len 0xfffffff0 >= if break end
+                                t t ElfLines.units@ p @ e Elf.data@ off + - da_push t ElfLines.files@ strlist_len da_push ElfLines.units!
                                 t p @ 4 + p @ 4 + len + end_ min __elf_line_unit
                                 p p @ 4 + len + !
                             end
@@ -358,6 +362,217 @@ word elf_line_of
             i 0 < if 0 0 ret end
             t i elf_line_end? if 0 0 ret end
             t i elf_line_row rot drop
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The inlined functions
+# ---------------------------------------------------------------------------
+
+struct ElfInlines
+    field all 8                 # 7 cells a function: its code (low and high address), its name
+                                # (address, length), the file and line of its call, and the
+                                # function it is in (-1: a word)
+end
+
+# What was read of an entry of .debug_info.
+struct __ElfDie
+    field tag 8
+    field children 8
+    field name 8                # NUL-ended (0: none)
+    field producer 8
+    field low 8
+    field high 8                # (a length)
+    field origin 8              # its place in the unit
+    field file 8
+    field line 8
+    field stmt 8
+end
+
+#__elf_abbrev [*, p | code] -> [* | p]
+# Where the abbreviation of that code (its tag) is in the table at p, or 0.
+word __elf_abbrev
+    let p code in
+        begin
+            p __elf_uleb p!
+            let c in
+                c 0 == if 0 ret end
+                c code == if p ret end
+            end
+            p __elf_uleb nip 1 +
+            begin __elf_uleb __elf_uleb rot rot or 0 == if break end again
+            p!
+        again
+    end
+end
+
+#__elf_die [*, die, p | abbrevs] -> [* | p]
+# The entry at p read (tag 0: the end of a list); where the next one is, or
+# 0 when a form is not one l2s writes.
+word __elf_die
+    let d p abbrevs in
+        d __ElfDie.size 0 memset_bytes
+        p __elf_uleb p!
+        let code in
+            code 0 == if p ret end
+            abbrevs code __elf_abbrev
+        end
+        let a in
+            a 0 == if 0 ret end
+            a __elf_uleb a! d swap __ElfDie.tag!
+            d a c@ __ElfDie.children! a 1 + a!
+            begin
+                a __elf_uleb __elf_uleb a!
+                let at form in
+                    at form or 0 == if break end
+                    form match
+                        [1] => p @ p 8 + p!
+                        [7] => p @ p 8 + p!
+                        [8] => p p __elf_skip_str p!
+                        [11] => p c@ p 1 + p!
+                        [5] => p u16@ p 2 + p!
+                        [15] => p __elf_uleb p!
+                        [19] => p u32@ p 4 + p!
+                        [23] => p u32@ p 4 + p!
+                        [25] => 1
+                        [_] => 0 ret
+                    end
+                    let v in
+                        at 0x03 == if d v __ElfDie.name! end
+                        at 0x25 == if d v __ElfDie.producer! end
+                        at 0x11 == if d v __ElfDie.low! end
+                        at 0x12 == if d v __ElfDie.high! end
+                        at 0x31 == if d v __ElfDie.origin! end
+                        at 0x58 == if d v __ElfDie.file! end
+                        at 0x59 == if d v __ElfDie.line! end
+                        at 0x10 == if d v __ElfDie.stmt! end
+                    end
+                end
+            again
+        end
+        p
+    end
+end
+
+#__elf_text [* | p] -> [*, addr | len]
+# The NUL-ended string at p (0: "").
+word __elf_text dup if dup __elf_skip_str over - 1 - else drop "" end end
+
+#__elf_inline_unit [*, inl, lines, unit, end | abbrevs] -> [*]
+# The inlined functions of a unit l2s wrote (its bytes from its length to
+# end) added.
+word __elf_inline_unit
+    let t lines u stop abbrevs in
+        u 4 + u16@ 4 != if ret end
+        __ElfDie.size alloc __ElfDie.size alloc 8 da_new
+        let d o open in
+            defer d __ElfDie.size free o __ElfDie.size free open da_free end
+            d u 11 + abbrevs __elf_die
+            let p in
+                p 0 == if ret end
+                d __ElfDie.producer@ __elf_text "L2" streq not if ret end
+                # (its files' first in the line table's)
+                0
+                lines not if drop ret end
+                lines ElfLines.units@ da_len 2 / for i in
+                    lines ElfLines.units@ i 2 * da_get d __ElfDie.stmt@ == if
+                        drop lines ElfLines.units@ i 2 * 1 + da_get
+                    end
+                end
+                let files in
+                    # (open: the inlined function each list being read is in)
+                    -1
+                    let in_ in
+                        while p if p stop < else 0 end do
+                            d p abbrevs __elf_die p!
+                            d __ElfDie.tag@ 0 == if
+                                open da_len if open da_pop in_! open! else break end
+                            else
+                                d __ElfDie.tag@ 0x1d == if
+                                    o u d __ElfDie.origin@ + abbrevs __elf_die drop
+                                    t ElfInlines.all@
+                                    d __ElfDie.low@ da_push d __ElfDie.low@ d __ElfDie.high@ + da_push
+                                    o __ElfDie.name@ __elf_text rot rot da_push swap da_push
+                                    d __ElfDie.file@ dup if files + end da_push d __ElfDie.line@ da_push
+                                    in_ da_push
+                                    t swap ElfInlines.all!
+                                    d __ElfDie.children@ if
+                                        open in_ da_push open!
+                                        t ElfInlines.all@ da_len 7 / 1 - in_!
+                                    end
+                                elif d __ElfDie.children@ if open in_ da_push open! end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#elf_inlines [*, elf | lines] -> [* | inlines]
+# The macros' expansions of an l2s --debug build, as inlined functions (their
+# files are the line table's), each after the one it is in.
+word elf_inlines
+    let e lines in
+        ElfInlines.size alloc
+        let t in
+            t 64 da_new ElfInlines.all!
+            e ".debug_abbrev" elf_section
+            let aoff asize aaddr afound in
+                e ".debug_info" elf_section swap drop
+                let off size found in
+                    afound found and not if t ret end
+                    e Elf.data@ off + dup size +
+                    let p stop in
+                        while p 11 + stop <= do
+                            p u32@ 4 +
+                            let len in
+                                len 0xfffffff4 >= if break end
+                                t lines p p len + stop min e Elf.data@ aoff + p 6 + u32@ + __elf_inline_unit
+                                p len + p!
+                            end
+                        end
+                    end
+                end
+            end
+            t
+        end
+    end
+end
+
+#elf_inlines_free [* | inlines] -> [*]
+word elf_inlines_free dup ElfInlines.all@ da_free ElfInlines.size free end
+
+#elf_inline_count [* | inlines] -> [* | n]
+word elf_inline_count ElfInlines.all@ da_len 7 / end
+
+#__elf_inline [*, inlines, i | k] -> [* | x]
+word __elf_inline swap 7 * + swap ElfInlines.all@ swap da_get end
+
+#elf_inline_range [*, inlines | i] -> [*, low | high]
+# Where its code is: from low to before high.
+word elf_inline_range let t i in t i 0 __elf_inline t i 1 __elf_inline end end
+
+#elf_inline_name [*, inlines | i] -> [*, addr | len]
+word elf_inline_name let t i in t i 2 __elf_inline t i 3 __elf_inline end end
+
+#elf_inline_call [*, inlines | i] -> [*, file | line]
+# Where it was called.
+word elf_inline_call let t i in t i 4 __elf_inline t i 5 __elf_inline end end
+
+#elf_inline_in [*, inlines | i] -> [* | i]
+# The inlined function it was called in, or -1 for a word.
+word elf_inline_in 6 __elf_inline end
+
+#elf_inline_at [*, inlines | address] -> [* | i]
+# The innermost inlined function with the code at the address, or -1.
+word elf_inline_at
+    let t a in
+        -1
+        t elf_inline_count for i in
+            t i elf_inline_range a > swap a <= and if drop i end
         end
     end
 end

@@ -1071,6 +1071,9 @@ word snippets-31
     "ct-def-callers" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-callers list-length 0 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-def-own?" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-own? if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-def-reached?" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-reached? not if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
+    "ct-def-ops" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-ops list-length 1 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "pu puti cr" snip
+    "ct-def-tree" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-tree list-length 1 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "pu puti cr" snip
+    "ct-def-replace" "word pur 1 end\nword pm \"round\" event-payload-get drop 1 == if \"pur\" ct-definition-get-by-name drop \"handle\" map-get drop \"2\" ct-def-replace end end on-event \"program.checked\"" "pur puti cr" snip
     "ct-parser-warning" "word pw \"heads up\" ct-parser-warning end\nimmediate compile-only" "pw 1 puti cr" snip
 end
 

@@ -1,0 +1,5 @@
+{
+  "description": "the plugin of examples/tutorials/shortid: a word with the version",
+  "skip": true,
+  "skip_reason": "a plugin build.sl loads"
+}

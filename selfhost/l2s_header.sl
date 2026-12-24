@@ -35,7 +35,7 @@ global hd-lab           # the next of the functions' labels
 inline word HD-FN 72 end
 inline word HD-PAR 48 end
 
-#hd-set-prefix [*, addr | n] -> [*]
+#hd-set-prefix [*, addr:ptr | n:int] -> [*]
 # --emit-header-prefix's P: what begins a C name.
 word hd-set-prefix
     let a n in
@@ -76,7 +76,7 @@ word hd-asm-names
     " _start dstack dstack_top dstack_guard rstack rstack_top rstack_guard list_capture_sp list_capture_stack l2_tls_on l2_c_stacks w_syscall "
 end
 
-#hd-listed? [*, addr, n, names | names_n] -> [* | flag]
+#hd-listed? [*, addr:ptr, n:int, names:ptr | names_n:int] -> [* | flag:flag]
 # The name is one of the list's (each between spaces).
 word hd-listed?
     ct-tb-n @
@@ -89,7 +89,7 @@ end
 
 # ---- C names
 
-#hd-asm-name? [*, addr | n] -> [* | flag]
+#hd-asm-name? [*, addr:ptr | n:int] -> [* | flag:flag]
 # The assembly has a label of that name, or may.
 word hd-asm-name?
     let a n in
@@ -98,7 +98,7 @@ word hd-asm-name?
     end
 end
 
-#hd-cname [*, addr | n] -> [*, addr' | n']
+#hd-cname [*, addr:ptr | n:int] -> [*, addr':ptr | n':int]
 # The name as C takes it, after the prefix.
 word hd-cname
     c-abi-name
@@ -110,7 +110,7 @@ word hd-cname
     end
 end
 
-#hd-taken? [*, addr | n] -> [* | flag]
+#hd-taken? [*, addr:ptr | n:int] -> [* | flag:flag]
 word hd-taken?
     let a n in
         hd-nn @ for i in i 16 * hd-names @ + dup @ swap 8 + @ a n s= if 1 ret end end
@@ -118,7 +118,7 @@ word hd-taken?
     end
 end
 
-#hd-take [*, addr | n] -> [*]
+#hd-take [*, addr:ptr | n:int] -> [*]
 word hd-take
     hd-names hd-nn hd-nc 16 sr-room
     hd-nn @ 16 * hd-names @ +
@@ -126,11 +126,11 @@ word hd-take
     hd-nn hd-nn @ 1 + !
 end
 
-#hd-kind-name [* | kind] -> [*, addr | n]
+#hd-kind-name [* | kind:int] -> [*, addr:ptr | n:int]
 # The C name of a kind the header declares.
 word hd-kind-name kd-name fx-source-name hd-cname end
 
-#hd-param-name [*, addr, n, pars | k] -> [*, addr' | n']
+#hd-param-name [*, addr:ptr, n:int, pars | k:int] -> [*, addr':ptr | n':int]
 # The name of a parameter as C takes it, none of the k before it having it,
 # nor a type.
 word hd-param-name
@@ -151,15 +151,15 @@ end
 
 # ---- What a word's effect says
 
-#hd-real [* | kind] -> [* | kind']
+#hd-real [* | kind:int] -> [* | kind':int]
 # The kind another name stands for.
 word hd-real while dup kd-form 9 == do kd-base end end
 
-#hd-root [* | kind] -> [* | kind']
+#hd-root [* | kind:int] -> [* | kind':int]
 # What the kind is made over in the end.
 word hd-root while dup kd-form dup 9 == swap 4 == or do kd-base end end
 
-#hd-class [* | par] -> [* | class]
+#hd-class [* | par] -> [* | class:int]
 # How C holds the value: 0 a register of 8 bytes, 1 a double, 2 an int that
 # is a flag, 3 a byte.
 word hd-class
@@ -168,7 +168,7 @@ word hd-class
     match [4] => 1 [3] => 2 [5] => 3 [_] => 0 end
 end
 
-#hd-par [*, pars, k, name, name_n, kind, how, cell | string] -> [* | par]
+#hd-par [*, pars, k:int, name:ptr, name_n:int, kind:int, how, cell:int | string:int] -> [* | par]
 # The k-th parameter's record.
 word hd-par
     let pars k a n kind how cell st in
@@ -180,7 +180,7 @@ word hd-par
     end
 end
 
-#hd-cell [*, sig | i] -> [*, addr, n | cell]
+#hd-cell [*, sig | i:int] -> [*, addr:ptr, n:int | cell:int]
 # The name and the kind of the signature's cell (0: the word has none).
 word hd-cell
     let s i in
@@ -193,7 +193,7 @@ word hd-cell
     end
 end
 
-#hd-named [*, addr, n, cell, par, pars | k] -> [*, addr' | n']
+#hd-named [*, addr:ptr, n:int, cell:int, par, pars | k:int] -> [*, addr':ptr | n':int]
 # The name a parameter gets: the item's, a string's length NAME_len, the
 # other cells of a tuple NAME_2 and so on, xK without one.
 word hd-named
@@ -213,7 +213,7 @@ word hd-named
     end
 end
 
-#hd-part [* | cell] -> [*, kind | string]
+#hd-part [* | cell:int] -> [*, kind:int | string:int]
 # The kind of the cell taken alone, and its place in a string.
 word hd-part
     dup kc-id hd-real swap 16 shr 0xff band
@@ -224,10 +224,10 @@ word hd-part
     end
 end
 
-#hd-fn [* | i] -> [* | function]
+#hd-fn [* | i:int] -> [* | function]
 inline word hd-fn HD-FN * hd-tab @ + end
 
-#hd-single? [*, sig | i] -> [* | flag]
+#hd-single? [*, sig | i:int] -> [* | flag:flag]
 # The cell is no tuple's.
 word hd-single? dup 0 < if 2drop 0 ret end hd-cell nip nip kc-id hd-real kd-form 6 != end
 
@@ -261,7 +261,7 @@ word hd-pars
     end
 end
 
-#hd-need [*, kind | entry] -> [*]
+#hd-need [*, kind:int | entry] -> [*]
 # The header declares the kind, and those it is made of.
 word hd-need
     let k e in
@@ -290,18 +290,18 @@ word hd-need
     end
 end
 
-#hd-sr-kind [* | struct] -> [* | kind]
+#hd-sr-kind [* | struct] -> [* | kind:int]
 # The kind of the struct's name (-1: none).
 word hd-sr-kind sr-ent dup @ swap 8 + @ kd-find end
 
-#hd-struct [* | kind] -> [* | struct]
+#hd-struct [* | kind:int] -> [* | struct]
 # The record of the struct the kind points to (0: it is a variant, whose
 # fields C does not see, or one of a C header).
 word hd-struct
     kd-ent 48 + @ dup if 1 - sr-ent dup hd-c-struct? over hd-opaque? or if drop 0 end end
 end
 
-#hd-opaque? [* | struct] -> [* | flag]
+#hd-opaque? [* | struct] -> [* | flag:flag]
 # Compile-time code laid it out (a variant): its fields may share their place.
 word hd-opaque? 32 + @ 3 == end
 
@@ -310,7 +310,7 @@ word hd-opaque? 32 + @ 3 == end
 # fields C does not see: it is bytes there).
 word hd-inner 48 + @ dup if dup 1 - sr-ent hd-opaque? if drop 0 end end end
 
-#hd-c-struct? [* | struct] -> [* | flag]
+#hd-c-struct? [* | struct] -> [* | flag:flag]
 # The struct is a C header's: the program that includes it has it from there.
 word hd-c-struct?
     64 + @ dup if
@@ -319,7 +319,7 @@ word hd-c-struct?
     end
 end
 
-#hd-from-c? [* | kind] -> [* | flag]
+#hd-from-c? [* | kind:int] -> [* | flag:flag]
 # The kind is a struct or an enum of a C header.
 word hd-from-c?
     let k in
@@ -331,7 +331,7 @@ end
 
 # ---- C types
 
-#hd-type [* | kind] -> [*]
+#hd-type [* | kind:int] -> [*]
 # The kind's C type written, and a space unless it ends in a `*`.
 word hd-type
     hd-real
@@ -355,7 +355,7 @@ word hd-type
     end
 end
 
-#hd-par-type [*, par | out] -> [*]
+#hd-par-type [*, par | out:flag] -> [*]
 # The parameter's type (out: the address of one).
 word hd-par-type
     let p out in
@@ -386,13 +386,13 @@ end
 
 # ---- Structs
 
-#hd-field-size [* | access] -> [* | bytes]
+#hd-field-size [* | access] -> [* | bytes:int]
 # The size and the alignment of a field C reads as a number (0: it does not).
 word hd-field-size
     match [1] => 8 [2] => 1 [3] => 1 [4] => 2 [5] => 2 [6] => 4 [7] => 4 [8] => 4 [_] => 0 end
 end
 
-#hd-fits? [* | field] -> [* | flag]
+#hd-fits? [* | field] -> [* | flag:flag]
 # The field's elements are of the size C's type for it has (else they are
 # bytes).
 word hd-fits?
@@ -401,7 +401,7 @@ word hd-fits?
     end
 end
 
-#hd-align [* | struct] -> [* | bytes]
+#hd-align [* | struct] -> [* | bytes:int]
 # The alignment C gives it (1: it is packed).
 word hd-align
     let s in
@@ -411,7 +411,7 @@ word hd-align
     end
 end
 
-#hd-field-align [* | field] -> [* | bytes]
+#hd-field-align [* | field] -> [* | bytes:int]
 word hd-field-align
     let f in
         f hd-inner dup if 1 - sr-ent hd-align
@@ -419,7 +419,7 @@ word hd-field-align
     end
 end
 
-#hd-natural? [* | struct] -> [* | flag]
+#hd-natural? [* | struct] -> [* | flag:flag]
 # C lays the fields out where L2 does.
 word hd-natural?
     0 1 0
@@ -467,7 +467,7 @@ word hd-field-type
     end
 end
 
-#hd-pad [*, bytes | k] -> [*]
+#hd-pad [*, bytes:int | k:int] -> [*]
 # Bytes no field has.
 word hd-pad
     let n k in "    unsigned char _pad" type k put-dec "[" type n put-dec "];" say end
@@ -489,7 +489,7 @@ word hd-field
     end
 end
 
-#hd-struct-body [*, kind | struct] -> [*]
+#hd-struct-body [*, kind:int | struct] -> [*]
 # The struct written, after those it holds.
 word hd-struct-body
     let k s in
@@ -523,10 +523,10 @@ end
 
 # ---- Enums and bits
 
-#hd-dec [* | n] -> [*]
+#hd-dec [* | n:int] -> [*]
 word hd-dec dup 0 < if "-" type neg end put-dec end
 
-#hd-member [*, entry | kind] -> [*, addr | n]
+#hd-member [*, entry | kind:int] -> [*, addr:ptr | n:int]
 # The rest of the const's name after the kind's and a `.` (0 0: the const
 # is none of its).
 word hd-member
@@ -542,7 +542,7 @@ word hd-member
     end
 end
 
-#hd-const-value [* | entry] -> [*, value | flag]
+#hd-const-value [* | entry] -> [*, value | flag:flag]
 # A const's value, when it is an integer.
 word hd-const-value
     tok @ tok-len @ tok-line @
@@ -553,7 +553,7 @@ word hd-const-value
     end
 end
 
-#hd-members [* | kind] -> [*]
+#hd-members [* | kind:int] -> [*]
 # Its names as C constants: an enum's, those an int does not hold as macros.
 word hd-members
     0
@@ -590,7 +590,7 @@ word hd-members
     end
 end
 
-#hd-member-name [*, kind, addr | n] -> [*, addr' | n']
+#hd-member-name [*, kind:int, addr:ptr | n:int] -> [*, addr':ptr | n':int]
 # KIND_NAME.
 word hd-member-name
     c-abi-name rot hd-kind-name
@@ -603,7 +603,7 @@ end
 
 # ---- The words the header has
 
-#hd-error [*, entry, code, code_n, message | message_n] -> [*]
+#hd-error [*, entry, code:ptr, code_n:int, message:ptr | message_n:int] -> [*]
 # An error at the definition.
 word hd-error
     let e ca cn ma mn in
@@ -615,7 +615,7 @@ word hd-error
     end
 end
 
-#hd-skip [*, entry, why | why_n] -> [*]
+#hd-skip [*, entry, why:ptr | why_n:int] -> [*]
 # The word is left out of the header, which says why.
 word hd-skip
     hd-skips hd-sn hd-sc 24 sr-room
@@ -624,7 +624,7 @@ word hd-skip
     hd-sn hd-sn @ 1 + !
 end
 
-#hd-own? [* | entry] -> [* | flag]
+#hd-own? [* | entry] -> [* | flag:flag]
 # A word of the program's own that a call of its name reaches: not made by a
 # struct, nor private to its file, nor compile-time code.
 word hd-own?
@@ -637,7 +637,7 @@ word hd-own?
     end
 end
 
-#hd-written? [* | entry] -> [* | flag]
+#hd-written? [* | entry] -> [* | flag:flag]
 # The source itself has the definition: its name after the keyword, not a
 # text that defines it for the source (a global's, an enum's words).
 word hd-written?
@@ -653,7 +653,7 @@ word hd-written?
     end
 end
 
-#hd-cells [* | entry] -> [*, sig, nin, nout | ok]
+#hd-cells [* | entry] -> [*, sig, nin:int, nout:int | ok:flag]
 # The cells the word takes and leaves, from its effect comment, else from its
 # code; not ok: hd-skip has why.
 word hd-cells
@@ -707,7 +707,7 @@ word hd-kind-misfit
     end
 end
 
-#hd-c-fail [*, entry, addr | n] -> [*]
+#hd-c-fail [*, entry, addr:ptr | n:int] -> [*]
 # The error of a name C has already.
 word hd-c-fail
     ct-tb-n @
@@ -718,7 +718,7 @@ word hd-c-fail
     end
 end
 
-#hd-c-name? [*, addr | n] -> [* | flag]
+#hd-c-name? [*, addr:ptr | n:int] -> [* | flag:flag]
 # C has the name, or the assembly, or a C function the program calls.
 word hd-c-name?
     let a n in
@@ -768,7 +768,7 @@ word hd-name-words
     end
 end
 
-#hd-name-word [*, function | twice] -> [*]
+#hd-name-word [*, function | twice:flag] -> [*]
 word hd-name-word
     let f twice in
         f 8 + @ f 16 + @
@@ -891,7 +891,7 @@ word hd-write
     end
 end
 
-#hd-comment [*, addr | n] -> [*]
+#hd-comment [*, addr:ptr | n:int] -> [*]
 # A word's name in a comment, which a `*/` in it does not end.
 word hd-comment
     let a n in
@@ -905,7 +905,7 @@ end
 
 # ---- The functions
 
-#hd-slot [* | k] -> [*]
+#hd-slot [* | k:int] -> [*]
 # The k-th cell of the wrapper's frame under the registers it keeps.
 word hd-slot "[rbp - " type 8 * 48 + put-dec "]" type end
 
@@ -1005,7 +1005,7 @@ word hd-put-function
     end
 end
 
-#hd-stack-arg [* | k] -> [*]
+#hd-stack-arg [* | k:int] -> [*]
 # The k-th argument on the C stack.
 word hd-stack-arg "[rbp + " type 8 * 16 + put-dec "]" type end
 

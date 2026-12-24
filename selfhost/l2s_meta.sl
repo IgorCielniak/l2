@@ -438,6 +438,11 @@ word program-emitted
         pl @ "words" 0 n @ map-sput
         pl @ "bytes" 0 on @ map-sput
         pl @ "last" 0 opt-noart @ opt-asm @ or 0 != map-sput
+        # (what is written next, for a handler that writes a file by it)
+        opt-noart @ not opt-asm @ or opt-leak @ not and out-path @ and if
+            pl @ "artifact" 1 out-path @ dup strlen abs-path-str map-sput
+            "program.emitted" ev-handled? if out-path @ oa-mkdirs end
+        end
         3 pl @ pg-phase-run
     end
 end
@@ -1217,6 +1222,7 @@ global plg-arg      # the argument of the plugin whose plugin-init runs (0: none
 global plg-tok      # NAME, looked for
 global plg-meta     # 1: a metaprogram is looked for, not a plugin
 global plg-lint     # 1: a lint is
+global plg-on       # 1: the plugins are being loaded
 global plg-own      # 1: it is looked for in the compiler's own stdlib only
 
 #plg-dir [*] -> [*, addr | n]
@@ -1442,9 +1448,16 @@ end
 
 # ---- What a plugin puts in the program's code -------------------------------
 #
-# --profile is a plugin (stdlib/plugins/profile.sl) made of what is here, so
-# another can be written the same way: a word run at the program's start, and
-# the table of the code's frames.
+# --profile and --coverage are plugins (stdlib/plugins/profile.sl and
+# coverage.sl) made of what is here, so others can be written the same way: a
+# word run at the program's start, the table of the code's frames, and points:
+# code of the plugin's at each source line, placed by the compiler as it
+# writes the optimized code.  (Not by the plugin in the words' source:
+# what it adds there is read and optimized as code, and reading the bodies
+# of tools/lev.sl back alone took the compile from 1.1 s to 4.6.)
+#
+# --leak-check is no plugin: it puts nothing in the program, which it runs
+# under ptrace and whose system calls it reads.
 
 global start-list   # the words ct-program-at-start was given (names; 0: none)
 
@@ -1500,10 +1513,93 @@ end
 # -O3), and __l2_text_end after its code.
 word b-program-frame-table "ct-program-frame-table" code-hook-check opt-prof 1 ! end
 
+global pt-code      # the points' code (ct-program-point-code): lines of four spaces
+                    # and an instruction, % the point's number (a string; 0: none)
+global pt-numbered  # 1: the points have their numbers (cov-number)
+global pt-size      # the bytes of room each has at __l2_points
+
+#b-program-point-code [*] -> [*]
+# ct-program-point-code [*, code | size] -> [*]: the code is written at each
+# line of the program's words, with size bytes for each point.
+word b-program-point-code
+    "ct-program-point-code" code-hook-check
+    cpop "ct-program-point-code" cpop-string-for ct-tb-n @
+    let k size code s in
+        k 0 != if 1 else size 0 < size 4096 > or end if
+            "[ct-argument-invalid] ct-program-point-code: the room of a point is 0 to 4096 bytes" fail-tok
+        end
+        plg-on @ not if
+            "[ct-argument-invalid] ct-program-point-code: the program is being read: it is for a plugin's plugin-init" fail-tok
+        end
+        pt-code @ if
+            "[ct-argument-invalid] ct-program-point-code: the points have code already (another plugin's, or --coverage's)" fail-tok
+        end
+        code str-text
+        let a n in
+            while n 0 > do
+                a n '\n' index_of_byte dup 0 < if drop n end
+                let m in
+                    0 while dup m < if dup a + c@ 32 == else 0 end do 1 + end
+                    let sp in sp m < if "    " tb-append a sp + m sp - tb-append '\n' tb-byte end end
+                    a m + 1 + a! n m - 1 - n!
+                end
+            end
+        end
+        ct-tb-n @ s == if "[ct-argument-invalid] ct-program-point-code: no code" fail-tok end
+        pt-code s tb-take ! pt-size size ! opt-cov 1 !
+    end
+end
+
+#b-program-points [*] -> [*]
+# ct-program-points [*] -> [* | text]: the points of the words the program
+# reaches, by number: "PATH\tLINE\tWORD\n" each.
+word b-program-points
+    opt-cov @ if pg-phase @ 2 > else 0 end not if
+        "[ct-argument-invalid] ct-program-points: the points are known in a program.emitted or program.built handler, with ct-program-point-code" fail-tok
+    end
+    cov-number
+    ct-tb-n @
+    let s in
+        cv-n @ for
+            cv-tab @ cv-ord @ cv-n @ r@ - 8 * + @ 32 * +
+            let t in
+                t 24 + @ 0 >= if
+                    t @ str-text tb-append '\t' tb-byte t 8 + @ tb-dec '\t' tb-byte
+                    t 16 + @ dup @ swap 8 + @ tb-append '\n' tb-byte
+                end
+            end
+        end
+        1 s tb-take cpush
+    end
+end
+
+#b-file-write [*] -> [*]
+# ct-file-write [*, path | text] -> [* | errno]: the file made of the text;
+# 0, or the negative errno.
+word b-file-write
+    "ct-file-write" cpop-string-for "ct-file-write" cpop-string-for
+    let text path in
+        path 8 + 0x241 438 syscall.open
+        let fd in
+            fd 0 < if fd cpush-int ret end
+            text str-text 0
+            let a n r in
+                while n 0 > do
+                    fd a n syscall.write r!
+                    r 0 <= if r 0 == if -5 r! end break end
+                    a r + a! n r - n!
+                end
+                fd syscall.close drop
+                r 0 min cpush-int
+            end
+        end
+    end
+end
+
 #plg-load [*] -> [*]
 # The plugins of the command line, in their order, then the lints asked for.
 word plg-load
-    plg-paths list-make !
+    plg-paths list-make ! plg-on 1 !
     plg-list @ if
         plg-list @ @ for
             plg-list @ plg-list @ @ r@ - list-at Value.payload@ str-text plg-one
@@ -1511,7 +1607,7 @@ word plg-load
         end
     end
     lint-load
-    plg-files nfiles @ !
+    plg-files nfiles @ ! plg-on 0 !
     last-def 0 ! last-entry 0 !
 end
 

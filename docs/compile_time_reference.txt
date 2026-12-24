@@ -204,6 +204,20 @@
     __l2_text_end, for code that walks the stack. See reference.md, "What
     a plugin adds to the program's code".
 
+  ct-program-point-code [*, code | size] -> [*]
+    CODE, assembly in which % is the point's number, is written at each
+    source line of the program's words, with SIZE bytes of room a point
+    at __l2_points. In a plugin's plugin-init, once a build.
+
+  ct-program-points  [*] -> [* | text]
+    The points of the words the program reaches, by number, a line
+    "PATH<tab>LINE<tab>WORD" each. In a handler of program.emitted or
+    program.built.
+
+  ct-file-write      [*, path | text] -> [* | errno]
+    Makes the file (or replaces it) with the text: 0, or the negative
+    errno.
+
   ct-program-defs    [*] -> [* | list]
   ct-program-types   [*] -> [* | list]
   ct-program-imports [*] -> [* | list]

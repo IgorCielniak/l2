@@ -1375,11 +1375,22 @@ a [kind](#kinds-kind-and-as) and does not change the code, except one of two cel
 cells (address and length), `s` pushes both, `s.ptr` and `s.len` push one each and
 `s!` sets both. A malformed block (no `in`, no names, a name twice, a `:` without a
 kind, a word that is not an identifier) stops the compile with
-`parser-let-invalid`. `l2 migrate --rule let` writes the `with` blocks whose names
+`parser-let-invalid`.
+
+A name with a struct's kind has the words of the struct's fields, by the name: on `let
+p:Shape`, `p.pos.x@` is `p Shape.pos.x@`, `v p.pos.x!` is `p v Shape.pos.x!`, `i
+p.tags@[]`, `i v p.tags![]` and `i p.tags[]` are an array's elements, `p.pos.addr` an
+address, and `p.tags.count` a constant. The code is the same as with the struct's words.
+A field the struct does not have is an error, `let-field-unknown`, unless a word has the
+whole name.
+
+`l2 migrate --rule let` writes the `with` blocks whose names
 are only read (`x @`) as `let` blocks.
 
 ```l2
 import stdlib.sl
+
+struct Point field x i32 field y i32 end
 
 #hyp2 [*, a | b] -> [* | a*a+b*b]
 word hyp2
@@ -1402,6 +1413,10 @@ word main
   3 4 hyp2 puti cr               # 25
   4 count_down puti cr           # 10
   "hello" let s:str in s.len puti cr s puts end
+  Point.size alloc let p:Point in
+    3 p.x!  4 p.y!  p.x@ p.y@ hyp2 puti cr    # 25
+    p Point.size free
+  end
   0
 end
 ```
@@ -1411,6 +1426,7 @@ end
 10
 5
 hello
+25
 ```
 
 ### `defer`

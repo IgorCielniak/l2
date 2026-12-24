@@ -540,3 +540,118 @@ word main 0 Pt.x@ puti Pt.x.offset puti Pt.y.count puti U.p.y.offset puti U.p.si
 " "" "4203412\n" runs
     "cstruct Pt cfield x int cfield y short 3 end\nword main 0 Pt.y@ drop 0 end\n" "help: 'Pt.y' is an array: its elements are 'Pt.y@[]'" fails
 end
+
+const TYPED "import float.sl
+struct Point field x i32 field y i32 end
+kind Fd int
+struct Shape
+    field pos Point field tags u32 16 field pts Point 4 field next Shape* field fd Fd
+    field w f32 field raw 40 field c u8
+end
+"
+
+const LOCALS "
+word show puti 32 putc end
+#sum [* | p:Shape] -> [* | n]
+word sum let p:Shape in 0 16 for i in i p.tags@[] + end p.pos.x@ + p.pos.y@ + end end
+word tail let p:Shape in defer p.pos.x@ puti cr end 5 p.pos.x! p.pos.y@ end end
+word main
+    Shape.size 2 * alloc
+    let p:Shape in
+        3 p.pos.x!  -4 p.pos.y!  p p.next!  7 as Fd p.fd!  1.5 p.w!  200 p.c!
+        16 for i in i i dup * p.tags![] end
+        p.pos.x@ show p.pos.y@ show p.next@ p == show p.fd@ show p.w@ p.w@ + float>int show p.c@ show cr
+        p.tags.count show p.tags.size show p.raw.offset show p.raw.addr p - show 2 p.pts[] p - show
+        1 p.[] p - Shape.size == show 3 p.tags[] p - show cr
+        2 p.pts[] let q:Point in
+            9 q.y! q.y@ show
+            # (an inner name hides the outer one)
+            p.next@ let p:Shape in 11 p.pos.x! end
+            2 p.pts[] let p:Point in 12 p.x! p.x@ show end
+            p.pos.x@ show q.x@ show cr
+        end
+        0 with i in while i @ 3 < do p.pos.x@ 1 + p.pos.x! i i @ 1 + ! end end
+        p.pos.x@ show p sum show cr
+        p tail puti cr
+        p Shape.size 2 * free
+    end
+    0
+end
+"
+
+test-each "the fields of a let name with a struct's kind" ( "-O0" ) ( "-O1" ) ( "-O2" ) ( "-O3" ) ( "--debug" ) ( "--check-rstack" )
+    let a an in
+        "locals" TYPED LOCALS str_cat a an "3 -4 1 7 3 200 
+16 64 124 124 88 1 20 
+9 12 11 12 
+14 1250 
+5
+-4
+" runs
+    end
+end
+
+test "a let name's field compiles to the code of the struct's word"
+    TYPED "word get let p:Shape in p.pos.y@ p.c@ + end end
+word elem let p:Shape i in i p.tags@[] end end
+word put let p:Shape i v in i v p.tags![] end end
+word main 0 end
+" str_cat
+    TYPED "word get let p in p Shape.pos.y@ p Shape.c@ + end end
+word elem let p i in p i Shape.tags@[] end end
+word put let p i v in p i v Shape.tags![] end end
+word main 0 end
+" str_cat
+    let w wn h hn in
+        "word" w wn "-O3 --emit-asm --no-dce" build code 0 assert=
+        "word" read-scratch "w_main:" index_of
+        "hand" h hn "-O3 --emit-asm --no-dce" build code 0 assert=
+        "hand" read-scratch "w_main:" index_of
+        let i j in
+            i 0 > 1 assert=
+            i j assert=
+        end
+    end
+end
+
+test-each "a field a let name does not have" (
+    "p.z@" "'p' is a Shape: the struct 'Shape' has no field 'z' (it has pos, tags, pts, next, fd, w, raw, c)"
+) ( "p.pos@" "'p.pos' is a Point inside 'Shape': use 'p.pos.x@' or 'p.pos.addr'"
+) ( "p.tags@" "'p.tags' is an array: its elements are 'p.tags@[]'"
+) ( "p.pos.x@[]" "'p.pos.x' is no array"
+) ( "p.c" "'p.c' is a field of 'Shape': use 'p.c@', 'p.c!' or 'p.c.addr'"
+) ( "p.raw!" "the field 'p.raw' has no @ or ! (its width is not 1, 2, 4 or 8 bytes): 'p.raw.addr' is its address"
+) ( "p.pts@[]" "'p.pts' is an array of structs: use 'p.pts[]'"
+) ( "p.pos.q!" "the struct 'Point' has no field 'q' (it has x, y)" )
+    let w wn m mn in
+        TYPED "word main 0 let p:Shape in " str_cat w wn str_cat " end 0 end\n" str_cat m mn fails
+        err "error[let-field-unknown]: " assert-contains
+    end
+end
+
+test "a dot in a word that is no field of a let name"
+    "dots" "struct S field a u8 end
+word p.area 7 end
+word s.a@ 1 end
+word main 0 0 let p:S s in p.area puti s.a@ puti cr end 0 end
+" "--Werror -W unused" "71\n" runs
+    "struct S field a u8 end\nword main 0 let p in p.a@ end 0 end\n" "unknown word 'p.a@'" fails
+    "struct S field a u8 end\nword main 0 with p in p.a@ end 0 end\n" "unknown word 'p.a@'" fails
+end
+
+test "the kinds of a let name's fields"
+    "lkinds" "struct Point field x i32 end
+struct S field p Point field n S* end
+#f [* | s:S] -> [* | p:Point]
+word f let s:S in s.p.addr s.n@ s.n! end end
+#g [* | s:S] -> [* | p:Point]
+word g let s:S in s.n@ end end
+#h [* | s:S] -> [*]
+word h let s:S in s.p.addr s.n! end end
+word main 0 f drop 0 g drop 0 h 0 end
+" "" build
+    code 0 assert=
+    err "'g' leaves a S for its output p:Point" assert-contains
+    err "'S.n!' takes n:S, but gets a Point" assert-contains
+    err "2 warning(s) emitted" assert-contains
+end

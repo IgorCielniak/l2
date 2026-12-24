@@ -144,7 +144,7 @@ const EOWNERDEAD 130
 const ENOTRECOVERABLE 131
 const ERFKILL 132
 
-#errno_name [* | err] -> [*, addr | len]
+#errno_name [* | err:int] -> [*, addr:ptr | len:int]
 # The constant's name of the error number err (or -err): "ENOENT" for 2;
 # "" for a number with none.
 word errno_name
@@ -283,7 +283,7 @@ word errno_name
     end
 end
 
-#strerror [* | err] -> [*, addr | len]
+#strerror [* | err:int] -> [*, addr:ptr | len:int]
 # The message for the error number err (or -err), as C's strerror words
 # it: "No such file or directory" for 2; "Unknown error" for a number
 # with none.

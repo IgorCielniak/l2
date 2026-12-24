@@ -150,7 +150,7 @@ end
 #  Strings and string lists the records own
 # ---------------------------------------------------------------------------
 
-#__build_put [*, cell, addr | len] -> [*]
+#__build_put [*, cell:ptr, addr:ptr | len:int] -> [*]
 # Stores a copy of the string at the two cells from cell (address, then
 # length).
 word __build_put
@@ -161,7 +161,7 @@ word __build_put
     end
 end
 
-#__build_drop_str [* | cell] -> [*]
+#__build_drop_str [* | cell:ptr] -> [*]
 # Frees the string held at the two cells from cell, and clears them.
 word __build_drop_str
     let cell in
@@ -171,13 +171,13 @@ word __build_drop_str
     end
 end
 
-#__build_get [* | cell] -> [*, addr | len]
+#__build_get [* | cell:ptr] -> [*, addr:ptr | len:int]
 # The string held at the two cells from cell ("" when none).
 word __build_get
     dup @ if dup @ swap 8 + @ else drop "" end
 end
 
-#__build_set [*, c, offset, addr | len] -> [* | c]
+#__build_set [*, c:ptr, offset:int, addr:ptr | len:int] -> [* | c:ptr]
 # Sets the string field at the offset to a copy of the string.
 word __build_set
     let c off a n in
@@ -187,7 +187,7 @@ word __build_set
     end
 end
 
-#__build_add [*, c, offset, addr | len] -> [* | c]
+#__build_add [*, c:ptr, offset:int, addr:ptr | len:int] -> [* | c:ptr]
 # Adds a copy of the string to the string list at the offset.
 word __build_add
     let c off a n in
@@ -197,7 +197,7 @@ word __build_add
     end
 end
 
-#__build_sl_free [* | sl] -> [*]
+#__build_sl_free [* | sl:ptr] -> [*]
 # Frees a string list and its strings.
 word __build_sl_free
     let sl in
@@ -206,7 +206,7 @@ word __build_sl_free
     end
 end
 
-#__build_sl_copy [* | sl] -> [* | copy]
+#__build_sl_copy [* | sl:ptr] -> [* | copy:ptr]
 # A string list of copies of the list's strings.
 word __build_sl_copy
     let sl in
@@ -219,7 +219,7 @@ end
 #  Diagnostics
 # ---------------------------------------------------------------------------
 
-#__build_json_strs [* | node] -> [* | sl]
+#__build_json_strs [* | node:ptr] -> [* | sl:ptr]
 # The strings of a JSON array, as a string list of copies.
 word __build_json_strs
     let j in
@@ -228,7 +228,7 @@ word __build_json_strs
     end
 end
 
-#__build_diag [* | node] -> [* | d]
+#__build_diag [* | node:ptr] -> [* | d:ptr]
 # A diagnostic record from l2s's JSON object.
 word __build_diag
     let j in
@@ -249,7 +249,7 @@ word __build_diag
     end
 end
 
-#diagnostic-free [* | d] -> [*]
+#diagnostic-free [* | d:ptr] -> [*]
 # Frees a diagnostic record (compilation-free frees a compilation's).
 word diagnostic-free
     let d in
@@ -263,45 +263,45 @@ word diagnostic-free
     end
 end
 
-#diagnostic-severity [* | d] -> [*, addr | len]
+#diagnostic-severity [* | d:ptr] -> [*, addr:ptr | len:int]
 # "error", "warning", "note", ...
 word diagnostic-severity Diagnostic.severity.offset + __build_get end
 
-#diagnostic-code [* | d] -> [*, addr | len]
+#diagnostic-code [* | d:ptr] -> [*, addr:ptr | len:int]
 # The diagnostic's code ("parser-nested-definition"; l2s --explain CODE).
 word diagnostic-code Diagnostic.code.offset + __build_get end
 
-#diagnostic-message [* | d] -> [*, addr | len]
+#diagnostic-message [* | d:ptr] -> [*, addr:ptr | len:int]
 word diagnostic-message Diagnostic.message.offset + __build_get end
 
-#diagnostic-path [* | d] -> [*, addr | len]
+#diagnostic-path [* | d:ptr] -> [*, addr:ptr | len:int]
 # The file it is about ("" when none).
 word diagnostic-path Diagnostic.path.offset + __build_get end
 
-#diagnostic-line [* | d] -> [* | n]
+#diagnostic-line [* | d:ptr] -> [* | n:int]
 # Its line, from 1 (0 when it has no place).
 word diagnostic-line Diagnostic.line@ end
 
-#diagnostic-column [* | d] -> [* | n]
+#diagnostic-column [* | d:ptr] -> [* | n:int]
 # Its column, from 1.
 word diagnostic-column Diagnostic.column@ end
 
-#diagnostic-length [* | d] -> [* | n]
+#diagnostic-length [* | d:ptr] -> [* | n:int]
 # The length of the text it marks.
 word diagnostic-length Diagnostic.length@ end
 
-#diagnostic-notes [* | d] -> [* | sl]
+#diagnostic-notes [* | d:ptr] -> [* | sl:ptr]
 # Its notes, a string list (the record's own).
 word diagnostic-notes Diagnostic.notes@ end
 
-#diagnostic-helps [* | d] -> [* | sl]
+#diagnostic-helps [* | d:ptr] -> [* | sl:ptr]
 # Its helps, a string list (the record's own).
 word diagnostic-helps Diagnostic.helps@ end
 
-#diagnostic-error? [* | d] -> [* | flag]
+#diagnostic-error? [* | d:ptr] -> [* | flag:flag]
 word diagnostic-error? diagnostic-severity "error" streq end
 
-#__build_lines_to [*, sb, sl, prefix_addr | prefix_len] -> [* | sb]
+#__build_lines_to [*, sb:ptr, sl:ptr, prefix_addr:ptr | prefix_len:int] -> [* | sb:ptr]
 # Each string of the list as a line of the buffer, after the prefix.
 word __build_lines_to
     let sb sl p pn in
@@ -312,7 +312,7 @@ word __build_lines_to
     end
 end
 
-#diagnostic-text [* | d] -> [*, addr | len]
+#diagnostic-text [* | d:ptr] -> [*, addr:ptr | len:int]
 # The diagnostic as text, as l2s writes it without the source lines (a
 # new string, ending in a newline):
 #   error[CODE]: MESSAGE
@@ -339,7 +339,7 @@ word diagnostic-text
     end
 end
 
-#diagnostic-print [* | d] -> [*]
+#diagnostic-print [* | d:ptr] -> [*]
 # Writes diagnostic-text to stderr.
 word diagnostic-print diagnostic-text 2dup ewrite_buf str_free end
 
@@ -347,7 +347,7 @@ word diagnostic-print diagnostic-text 2dup ewrite_buf str_free end
 #  Compilations and their options
 # ---------------------------------------------------------------------------
 
-#compilation-new [*] -> [* | c]
+#compilation-new [*] -> [* | c:ptr]
 # A compilation of nothing yet, with no options.
 word compilation-new
     Compilation.size halloc
@@ -365,60 +365,60 @@ word compilation-new
     dup 16 da_new Compilation.diags!
 end
 
-#compilation-add-file [*, c, addr | len] -> [* | c]
+#compilation-add-file [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
 # Adds a source file.
 word compilation-add-file Compilation.files.offset -rot __build_add end
 
-#compilation-output [*, c, addr | len] -> [* | c]
+#compilation-output [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
 # The output path (-o).
 word compilation-output Compilation.output.offset -rot __build_set end
 
-#compilation-artifact [*, c, addr | len] -> [* | c]
+#compilation-artifact [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
 # The kind of artifact (--artifact): exe, shared, static, obj or module.
 word compilation-artifact Compilation.artifact.offset -rot __build_set end
 
-#compilation-metaprogram [*, c, addr | len] -> [* | c]
+#compilation-metaprogram [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
 # The metaprogram the compiler runs (--metaprogram FILE).
 word compilation-metaprogram Compilation.metaprogram.offset -rot __build_set end
 
-#compilation-compiler [*, c, addr | len] -> [* | c]
+#compilation-compiler [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
 # The compiler to run (a path, or a name looked up in the PATH).
 word compilation-compiler Compilation.compiler.offset -rot __build_set end
 
-#compilation-cwd [*, c, addr | len] -> [* | c]
+#compilation-cwd [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
 # The directory the compiler runs in (its relative paths are from there).
 word compilation-cwd Compilation.cwd.offset -rot __build_set end
 
-#compilation-opt [*, c | level] -> [* | c]
+#compilation-opt [*, c:ptr | level:int] -> [* | c:ptr]
 # The optimization level, -O0 to -O3 (-1: the compiler's default).
 word compilation-opt over swap Compilation.opt! end
 
-#compilation-debug [*, c | flag] -> [* | c]
+#compilation-debug [*, c:ptr | flag:flag] -> [* | c:ptr]
 # Compiles with --debug when the flag is set.
 word compilation-debug over swap Compilation.debug! end
 
-#compilation-include [*, c, addr | len] -> [* | c]
+#compilation-include [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
 # Adds an import directory (-I).
 word compilation-include Compilation.includes.offset -rot __build_add end
 
-#compilation-define [*, c, addr | len] -> [* | c]
+#compilation-define [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
 # Defines a name for ifdef (-D).
 word compilation-define Compilation.defines.offset -rot __build_add end
 
-#compilation-lib [*, c, addr | len] -> [* | c]
+#compilation-lib [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
 # Links a library (-l LIB: "m", "libfoo.so" or a path).
 word compilation-lib Compilation.libs.offset -rot __build_add end
 
-#compilation-link-option [*, c, addr | len] -> [* | c]
+#compilation-link-option [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
 # Adds an argument for the linker, as l2s takes it ("-L/opt/lib",
 # "-Wl,-rpath,/opt/lib", a FILE.o).
 word compilation-link-option Compilation.link.offset -rot __build_add end
 
-#compilation-plugin [*, c, addr | len] -> [* | c]
+#compilation-plugin [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
 # Adds a plugin (-p NAME).
 word compilation-plugin Compilation.plugins.offset -rot __build_add end
 
-#compilation-flags [*, c, addr | len] -> [* | c]
+#compilation-flags [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
 # Adds options given as text, split at spaces ("-W all --strip").
 word compilation-flags
     split_ws
@@ -431,12 +431,12 @@ word compilation-flags
     end
 end
 
-#compilation-argument [*, c, addr | len] -> [* | c]
+#compilation-argument [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
 # Adds one argument to the compiler's command line as it is, spaces and
 # all: an option, its value, a file, `--` and what is after it.
 word compilation-argument Compilation.flags.offset -rot __build_add end
 
-#__build_fail [*, c, addr | len] -> [* | c]
+#__build_fail [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
 # Records a failure found before a run (the first one is kept).
 word __build_fail
     let c a n in
@@ -445,7 +445,7 @@ word __build_fail
     end
 end
 
-#compilation-add-source [*, c, addr | len] -> [* | c]
+#compilation-add-source [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
 # Adds source text: it is written to a new temporary file, which
 # compilation-free removes.  A file that cannot be written makes the
 # compilation fail when it runs.
@@ -471,7 +471,7 @@ word compilation-add-source
     end
 end
 
-#compilation-name [* | c] -> [*, addr | len]
+#compilation-name [* | c:ptr] -> [*, addr:ptr | len:int]
 # What the compilation is called in messages: its output, else its first
 # file.
 word compilation-name
@@ -486,33 +486,33 @@ end
 #  Results
 # ---------------------------------------------------------------------------
 
-#compilation-status [* | c] -> [* | code]
+#compilation-status [* | c:ptr] -> [* | code:int]
 # The compiler's exit status: 0 when it succeeded, -1 before a run.
 word compilation-status Compilation.status@ end
 
-#compilation-ok? [* | c] -> [* | flag]
+#compilation-ok? [* | c:ptr] -> [* | flag:flag]
 word compilation-ok? Compilation.status@ 0 == end
 
-#compilation-artifact-path [* | c] -> [*, addr | len]
+#compilation-artifact-path [* | c:ptr] -> [*, addr:ptr | len:int]
 # The path of what the compiler built ("" when it built nothing).
 word compilation-artifact-path Compilation.result.offset + __build_get end
 
-#compilation-diagnostic-count [* | c] -> [* | n]
+#compilation-diagnostic-count [* | c:ptr] -> [* | n:int]
 word compilation-diagnostic-count Compilation.diags@ da_len end
 
-#compilation-diagnostic [*, c | i] -> [* | d]
+#compilation-diagnostic [*, c:ptr | i:int] -> [* | d:ptr]
 # Diagnostic i, from 0, in the order the compiler reported them.
 word compilation-diagnostic swap Compilation.diags@ swap da_get end
 
-#compilation-errors [* | c] -> [* | n]
+#compilation-errors [* | c:ptr] -> [* | n:int]
 # The number of diagnostics that are errors.
 word compilation-errors Compilation.errors@ end
 
-#compilation-warnings [* | c] -> [* | n]
+#compilation-warnings [* | c:ptr] -> [* | n:int]
 # The number of diagnostics that are warnings.
 word compilation-warnings Compilation.warnings@ end
 
-#compilation-log [* | c] -> [*, addr | len]
+#compilation-log [* | c:ptr] -> [*, addr:ptr | len:int]
 # What else the compiler wrote, stdout's lines then stderr's (a program
 # --run ran included), but the diagnostics and the line naming the
 # artifact.
@@ -520,20 +520,20 @@ word compilation-log
     Compilation.log@ dup if strbuf_str else drop "" end
 end
 
-#compilation-ms [* | c] -> [* | ms]
+#compilation-ms [* | c:ptr] -> [* | ms:int]
 # The run's wall time in milliseconds.
 word compilation-ms Compilation.ms@ end
 
-#compilation-compile-us [* | c] -> [* | us]
+#compilation-compile-us [* | c:ptr] -> [* | us:int]
 # The compile's own time in microseconds, from its time report (0 when it
 # wrote none).
 word compilation-compile-us Compilation.compile_us@ end
 
-#compilation-time-report [* | c] -> [*, addr | len]
+#compilation-time-report [* | c:ptr] -> [*, addr:ptr | len:int]
 # The compiler's time report, JSON text ("" when it wrote none).
 word compilation-time-report Compilation.timing.offset + __build_get end
 
-#compilation-print [* | c] -> [*]
+#compilation-print [* | c:ptr] -> [*]
 # Writes the compilation's diagnostics, its other output and, when it
 # failed, a line saying so, to stderr.
 word compilation-print
@@ -548,7 +548,7 @@ word compilation-print
     end
 end
 
-#__build_reset [* | c] -> [* | c]
+#__build_reset [* | c:ptr] -> [* | c:ptr]
 # Forgets the results of the last run.
 word __build_reset
     let c in
@@ -567,7 +567,7 @@ word __build_reset
     end
 end
 
-#compilation-free [* | c] -> [*]
+#compilation-free [* | c:ptr] -> [*]
 # Frees the compilation, its results and its strings, and removes the
 # temporary files of its source text.
 word compilation-free
@@ -597,7 +597,7 @@ end
 #  Running the compiler
 # ---------------------------------------------------------------------------
 
-#__build_default_compiler [*] -> [*, addr | len]
+#__build_default_compiler [*] -> [*, addr:ptr | len:int]
 # $L2S when set, else the l2s the PATH has (a new string).
 word __build_default_compiler
     "L2S" getenv over 0 > and if str_copy ret end
@@ -605,7 +605,7 @@ word __build_default_compiler
     2drop "l2s" str_copy
 end
 
-#__build_opt_flag [* | level] -> [*, addr | len]
+#__build_opt_flag [* | level:int] -> [*, addr:ptr | len:int]
 # -O0 to -O3.
 word __build_opt_flag
     dup 0 <= if drop "-O0" ret end
@@ -613,7 +613,7 @@ word __build_opt_flag
     2 == if "-O2" else "-O3" end
 end
 
-#__build_opts [*, sl, list, opt_addr | opt_len] -> [* | sl]
+#__build_opts [*, sl:ptr, list:ptr, opt_addr:ptr | opt_len:int] -> [* | sl:ptr]
 # Each string of the list added to the command line, after the option
 # when it is not "".
 word __build_opts
@@ -626,7 +626,7 @@ word __build_opts
     end
 end
 
-#__build_str_opt [*, sl, c, offset, opt_addr | opt_len] -> [* | sl]
+#__build_str_opt [*, sl:ptr, c:ptr, offset:int, opt_addr:ptr | opt_len:int] -> [* | sl:ptr]
 # The option and the string field at the offset added to the command line,
 # when the field is set.
 word __build_str_opt
@@ -636,14 +636,14 @@ word __build_str_opt
     end
 end
 
-#__build_source [* | c] -> [*, addr | len]
+#__build_source [* | c:ptr] -> [*, addr:ptr | len:int]
 # The file to compile: the only one, else the driver importing each one.
 word __build_source
     dup Compilation.driver@ if Compilation.driver.offset + __build_get ret end
     Compilation.files@ 0 strlist_get
 end
 
-#__build_argv [*, c | told] -> [* | sl]
+#__build_argv [*, c:ptr | told:flag] -> [* | sl:ptr]
 # The compiler's command line (its strings the compilation's own), with
 # the options that make it report as compilation-run reads it when told.
 word __build_argv
@@ -670,7 +670,7 @@ word __build_argv
     end
 end
 
-#__build_command [* | sl] -> [* | cmd]
+#__build_command [* | sl:ptr] -> [* | cmd:ptr]
 # A command of the list's strings (the program first).
 word __build_command
     let sl in
@@ -679,7 +679,7 @@ word __build_command
     end
 end
 
-#__build_abs [*, c, addr | len] -> [*, addr | len]
+#__build_abs [*, c:ptr, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # The path made absolute from the compilation's directory (a new string).
 word __build_abs
     let c a n in
@@ -692,7 +692,7 @@ word __build_abs
     end
 end
 
-#__build_driver [* | c] -> [* | ok]
+#__build_driver [* | c:ptr] -> [* | ok:flag]
 # For more than one file, a temporary file importing each one (the
 # compilation's driver); 0 when it cannot be written (a failure recorded).
 word __build_driver
@@ -727,11 +727,11 @@ word __build_driver
     end
 end
 
-#__build_memfd [*] -> [* | fd]
+#__build_memfd [*] -> [* | fd:int]
 # An anonymous file for a child's output, or a negative errno.
 word __build_memfd "l2-build" drop 1 syscall.memfd_create end
 
-#__build_slurp [* | fd] -> [*, addr | len]
+#__build_slurp [* | fd] -> [*, addr:ptr | len:int]
 # The contents of the descriptor's file from its start (a new string); the
 # descriptor is closed.
 word __build_slurp
@@ -742,7 +742,7 @@ word __build_slurp
     end
 end
 
-#__build_log [*, c, addr | len] -> [*]
+#__build_log [*, c:ptr, addr:ptr | len:int] -> [*]
 # Adds a line to the compilation's log.
 word __build_log
     let c a n in
@@ -752,7 +752,7 @@ word __build_log
     end
 end
 
-#__build_take_out [*, c, addr | len] -> [*]
+#__build_take_out [*, c:ptr, addr:ptr | len:int] -> [*]
 # The compiler's stdout: "[info] built PATH" (or "[info] PATH is up to
 # date") names the artifact; the other lines go to the log.
 word __build_take_out
@@ -778,7 +778,7 @@ word __build_take_out
     end
 end
 
-#__build_take_err [*, c, addr | len] -> [*]
+#__build_take_err [*, c:ptr, addr:ptr | len:int] -> [*]
 # The compiler's stderr: each JSON line is a diagnostic; the other lines go
 # to the log.
 word __build_take_err
@@ -807,7 +807,7 @@ word __build_take_err
     end
 end
 
-#__build_ms_us [*, addr | len] -> [* | us]
+#__build_ms_us [*, addr:ptr | len:int] -> [* | us:int]
 # Milliseconds written in decimal ("49.777") as microseconds.
 word __build_ms_us
     0 0 0
@@ -828,7 +828,7 @@ word __build_ms_us
     end
 end
 
-#__build_take_report [* | c] -> [*]
+#__build_take_report [* | c:ptr] -> [*]
 # Reads and removes the time report: its text and its total.
 word __build_take_report
     let c in
@@ -858,7 +858,7 @@ word __build_take_report
     end
 end
 
-#__build_finish [*, c | code] -> [*]
+#__build_finish [*, c:ptr | code:int] -> [*]
 # Takes what the run left: the status, the output, the time report; the
 # temporary files of the run are removed.
 word __build_finish
@@ -883,7 +883,7 @@ word __build_finish
     end
 end
 
-#__build_ready [* | c] -> [* | ok]
+#__build_ready [* | c:ptr] -> [* | ok:flag]
 # The compiler named and the file of the sources written; 0 when that
 # failed, the compilation finished with a status of 2.
 word __build_ready
@@ -898,7 +898,7 @@ word __build_ready
     end
 end
 
-#__build_run_command [*, c, told, in_fd, out_fd | err_fd] -> [* | pid]
+#__build_run_command [*, c:ptr, told:flag, in_fd, out_fd | err_fd] -> [* | pid:int]
 # Starts the compiler in the compilation's directory (-1: the program's own
 # stdin, stdout, stderr).  It ends when the script does; with an in_fd of
 # its own it is a process group too (the terminal's Ctrl-C does not reach
@@ -919,7 +919,7 @@ word __build_run_command
     end
 end
 
-#__build_start [*, c | in_fd] -> [* | started]
+#__build_start [*, c:ptr | in_fd] -> [* | started:flag]
 # Starts the compiler on the compilation (in_fd: see __build_run_command): 1, its pid in the record; else
 # 0, the compilation finished with a status of 2 (nothing to compile, a
 # file that could not be written) or the negative errno of the start.
@@ -945,7 +945,7 @@ word __build_start
     end
 end
 
-#compilation-run [* | c] -> [* | code]
+#compilation-run [* | c:ptr] -> [* | code:int]
 # Runs the compiler on the compilation and waits for it: its exit status
 # (also compilation-status), with the results kept in the compilation.
 # Nothing is printed (compilation-print does).
@@ -956,7 +956,7 @@ word compilation-run
     end
 end
 
-#compilation-exec [* | c] -> [* | code]
+#compilation-exec [* | c:ptr] -> [* | code:int]
 # Runs the compiler on the compilation with the program's own stdin, stdout
 # and stderr, and waits for it: its exit status, as its command line would
 # give it.  The compiler reads the source files from its options when the
@@ -973,7 +973,7 @@ word compilation-exec
     end
 end
 
-#build-cpus [*] -> [* | n]
+#build-cpus [*] -> [* | n:int]
 # The number of CPUs the program may run on, at least 1.
 word build-cpus
     128 halloc
@@ -991,7 +991,7 @@ word build-cpus
     end
 end
 
-#build-jobs [*] -> [* | n]
+#build-jobs [*] -> [* | n:int]
 # The number of compilations to run at once: the program's -j N (also
 # -jN, --jobs N, --jobs=N), else 0, compilation-run-all's own choice: the
 # number of CPUs, fewer when the free memory is short.
@@ -1014,7 +1014,7 @@ word build-jobs
     end
 end
 
-#__build_running [*, list, from, to | pid] -> [* | c]
+#__build_running [*, list:ptr, from:int, to:int | pid:int] -> [* | c:ptr]
 # The compilation of the list (from index from, before index to) running as
 # pid, or 0.
 word __build_running
@@ -1028,7 +1028,7 @@ word __build_running
     end
 end
 
-#__build_ended? [*, list, i | next] -> [* | flag]
+#__build_ended? [*, list:ptr, i:int | next:int] -> [* | flag:flag]
 # Compilation i of the list was started (i is below next) and has ended.
 word __build_ended?
     let list i next in
@@ -1037,7 +1037,7 @@ word __build_ended?
     end
 end
 
-#__build_number_after [*, text, text_len, name | name_len] -> [* | n]
+#__build_number_after [*, text:ptr, text_len:int, name:ptr | name_len:int] -> [* | n:int]
 # The decimal number after the name and spaces in the text; -1 without.
 word __build_number_after
     let a n k kn in
@@ -1057,7 +1057,7 @@ word __build_number_after
     end
 end
 
-#__build_file_number [*, path, path_len, name | name_len] -> [* | n]
+#__build_file_number [*, path:ptr, path_len:int, name:ptr | name_len:int] -> [* | n:int]
 # __build_number_after in the file; -1 when it cannot be read.
 word __build_file_number
     let p pn k kn in
@@ -1070,7 +1070,7 @@ word __build_file_number
     end
 end
 
-#build-memory [*] -> [* | bytes]
+#build-memory [*] -> [* | bytes:int]
 # The memory the compilations may use: $L2_BUILD_MEMORY (in MB), else what
 # the system has available, no more than what is left to the control group
 # (a container's limit).
@@ -1092,7 +1092,7 @@ word build-memory
     end
 end
 
-#__build_needs [* | c] -> [* | bytes]
+#__build_needs [* | c:ptr] -> [* | bytes:int]
 # The memory to count for the compilation: about the most l2s takes for a
 # program of 75,000 lines (220 MB; 890 MB at -O3).
 word __build_needs
@@ -1107,7 +1107,7 @@ global __build_all        # the list compilation-run-all runs (0: none)
 global __build_all_n      # how many of it were started
 global __build_signal     # the signal that ended it (0: none)
 
-#__build_kill [*, c | sig] -> [*]
+#__build_kill [*, c:ptr | sig:int] -> [*]
 # Sends the signal to the compilation's processes, when it runs.
 word __build_kill
     let c sig in
@@ -1115,7 +1115,7 @@ word __build_kill
     end
 end
 
-#__build_on_signal [* | sig] -> [*]
+#__build_on_signal [* | sig:int] -> [*]
 # Ctrl-C, SIGTERM, ... while compilations run: passed on to each of them;
 # a second one kills them.
 word __build_on_signal
@@ -1130,14 +1130,14 @@ callback void __build_on_signal(int sig)
 
 const __BUILD_SIGNALS 4
 
-#__build_nth_signal [* | i] -> [* | sig]
+#__build_nth_signal [* | i:int] -> [* | sig:int]
 word __build_nth_signal
     dup 0 == if drop SIGINT ret end
     dup 1 == if drop SIGTERM ret end
     2 == if SIGHUP else SIGQUIT end
 end
 
-#__build_watch [* | old] -> [*]
+#__build_watch [* | old:ptr] -> [*]
 # Takes the signals that end the script (not one it ignores), what was
 # done on each kept in old (32 bytes each).
 word __build_watch
@@ -1152,7 +1152,7 @@ word __build_watch
     end
 end
 
-#__build_unwatch [* | old] -> [*]
+#__build_unwatch [* | old:ptr] -> [*]
 # The signals' actions as they were.
 word __build_unwatch
     let old in
@@ -1162,7 +1162,7 @@ word __build_unwatch
     end
 end
 
-#__build_reap [*, list, from | to] -> [* | n]
+#__build_reap [*, list:ptr, from:int | to:int] -> [* | n:int]
 # Waits for a child to end and takes what it left: how many compilations
 # ended (0: the child was none of them).
 word __build_reap
@@ -1187,7 +1187,7 @@ word __build_reap
     end
 end
 
-#compilation-run-all [*, list | jobs] -> [* | failed]
+#compilation-run-all [*, list:ptr | jobs:int] -> [* | failed:int]
 # Runs the compilations of the list (a dyn_arr of them), up to jobs at
 # once, each compiler in its own process, its stdin empty.  With 0 or less
 # as many as there are CPUs, and past the first only while the memory
@@ -1252,7 +1252,7 @@ end
 #  Helpers for build scripts: processes, file times, globs, copies
 # ---------------------------------------------------------------------------
 
-#build-run [* | sl] -> [* | code]
+#build-run [* | sl:ptr] -> [* | code:int]
 # Runs the command of the string list (the program first, looked up in the
 # PATH; no shell) and waits for it: its exit code (127 when it cannot
 # start).
@@ -1260,22 +1260,22 @@ word build-run
     __build_command dup cmd_run swap cmd_free
 end
 
-#build-sh [*, addr | len] -> [* | code]
+#build-sh [*, addr:ptr | len:int] -> [* | code:int]
 # Runs a shell command line (/bin/sh -c) and waits for it: its exit code.
 word build-sh run_shell end
 
-#build-list-free [* | sl] -> [*]
+#build-list-free [* | sl:ptr] -> [*]
 # Frees a string list and its strings (build-glob's, a target's).
 word build-list-free __build_sl_free end
 
-#build-mtime [*, addr | len] -> [* | ns]
+#build-mtime [*, addr:ptr | len:int] -> [* | ns:int]
 # The file's modification time in nanoseconds since 1970, or -1 when it
 # is missing.
 word build-mtime
     file_mtime_ns dup 0 < if drop -1 end
 end
 
-#build-newest [* | sl] -> [* | ns]
+#build-newest [* | sl:ptr] -> [* | ns:int]
 # The newest modification time of the files of the list (build-mtime's
 # for each; -1 for an empty list).
 word build-newest
@@ -1286,7 +1286,7 @@ word build-newest
     end
 end
 
-#build-stale? [*, outputs | inputs] -> [* | flag]
+#build-stale? [*, outputs:ptr | inputs:ptr] -> [* | flag:flag]
 # The outputs must be made again: one is missing, or one is older than
 # one of the inputs (a missing input counts as new).  Both are string
 # lists; no outputs is always stale.
@@ -1310,7 +1310,7 @@ word build-stale?
     end
 end
 
-#build-older? [*, path_addr, path_len | inputs] -> [* | flag]
+#build-older? [*, path_addr:ptr, path_len:int | inputs:ptr] -> [* | flag:flag]
 # The file must be made again from the inputs (a string list): build-stale?
 # of it alone.
 word build-older?
@@ -1320,7 +1320,7 @@ word build-older?
     end
 end
 
-#__build_wild? [*, addr | len] -> [* | flag]
+#__build_wild? [*, addr:ptr | len:int] -> [* | flag:flag]
 # The text has a glob character (* ? [).
 word __build_wild?
     let a n in
@@ -1332,7 +1332,7 @@ word __build_wild?
     end
 end
 
-#__build_join [*, dir, dir_len, name | name_len] -> [*, addr | len]
+#__build_join [*, dir:ptr, dir_len:int, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 # dir/name, or the name alone for a dir of "" (a new string).
 word __build_join
     let d dn a an in
@@ -1340,7 +1340,7 @@ word __build_join
     end
 end
 
-#__build_tree [*, sl, dir | dir_len] -> [* | sl]
+#__build_tree [*, sl:ptr, dir:ptr | dir_len:int] -> [* | sl:ptr]
 # Adds the directory (as given) and every directory under it, in name
 # order, to the list (new strings); names starting with '.' are skipped.
 word __build_tree
@@ -1368,7 +1368,7 @@ word __build_tree
     end
 end
 
-#__build_glob_step [*, paths, part_addr | part_len] -> [* | paths]
+#__build_glob_step [*, paths:ptr, part_addr:ptr | part_len:int] -> [* | paths:ptr]
 # The paths one part of a pattern further: "**" each directory at any depth
 # under each path, a part with glob characters the names in each path
 # that match it (not names starting with '.', unless the part does), any
@@ -1409,7 +1409,7 @@ word __build_glob_step
     end
 end
 
-#build-glob [*, pattern_addr | pattern_len] -> [* | sl]
+#build-glob [*, pattern_addr:ptr | pattern_len:int] -> [* | sl:ptr]
 # The paths that exist and match the pattern, as a string list of new
 # strings, sorted (free it with build-list-free): the pattern is a
 # path whose parts may have * ? and [...] (glob_match?'s, within one part)
@@ -1447,7 +1447,7 @@ word build-glob
     end
 end
 
-#build-copy [*, from_addr, from_len, to_addr | to_len] -> [* | res]
+#build-copy [*, from_addr:ptr, from_len:int, to_addr:ptr | to_len:int] -> [* | res:int]
 # Copies the file (copy_file: its contents and permission bits), making
 # the target's directory when it is missing; into a directory, under the
 # file's own name.  0, or a negative errno.
@@ -1498,11 +1498,11 @@ struct BuildTarget
     field state i64
 end
 
-#targets-new [*] -> [* | t]
+#targets-new [*] -> [* | t:ptr]
 # An empty target table.
 word targets-new 16 da_new end
 
-#target-add [*, t, name_addr, name_len | fn] -> [* | t]
+#target-add [*, t:ptr, name_addr:ptr, name_len:int | fn:ptr] -> [* | t:ptr]
 # Adds a target named name, made by the quotation fn [*] -> [* | code]
 # (0: nothing to run but its dependencies).
 word target-add
@@ -1518,7 +1518,7 @@ word target-add
     end
 end
 
-#__build_last [*, t, offset, addr | len] -> [* | t]
+#__build_last [*, t:ptr, offset:int, addr:ptr | len:int] -> [* | t:ptr]
 # Adds a copy of the string to the list at the offset of the target added
 # last.
 word __build_last
@@ -1529,19 +1529,19 @@ word __build_last
     end
 end
 
-#target-dep [*, t, name_addr | name_len] -> [* | t]
+#target-dep [*, t:ptr, name_addr:ptr | name_len:int] -> [* | t:ptr]
 # The last target depends on the target named name.
 word target-dep BuildTarget.deps.offset -rot __build_last end
 
-#target-input [*, t, path_addr | path_len] -> [* | t]
+#target-input [*, t:ptr, path_addr:ptr | path_len:int] -> [* | t:ptr]
 # A file the last target is made from.
 word target-input BuildTarget.inputs.offset -rot __build_last end
 
-#target-output [*, t, path_addr | path_len] -> [* | t]
+#target-output [*, t:ptr, path_addr:ptr | path_len:int] -> [* | t:ptr]
 # A file the last target makes.
 word target-output BuildTarget.outputs.offset -rot __build_last end
 
-#target-inputs [*, t | sl] -> [* | t]
+#target-inputs [*, t:ptr | sl:ptr] -> [* | t:ptr]
 # Each string of the list an input of the last target; the list (a
 # build-glob's) is freed.
 word target-inputs
@@ -1552,7 +1552,7 @@ word target-inputs
     end
 end
 
-#target-find [*, t, name_addr | name_len] -> [* | target]
+#target-find [*, t:ptr, name_addr:ptr | name_len:int] -> [* | target:ptr]
 # The target named name, or 0.
 word target-find
     let t na nn in
@@ -1565,7 +1565,7 @@ word target-find
     end
 end
 
-#__build_say [*, target, addr | len] -> [*]
+#__build_say [*, target:ptr, addr:ptr | len:int] -> [*]
 # "[build] NAME" and the text, a line on stdout.
 word __build_say
     let g a n in
@@ -1579,7 +1579,7 @@ end
 # A target's state: 0 not yet seen, 1 being made (its dependencies), 2 made
 # by this run, 3 up to date.
 
-#__build_make [*, t | target] -> [* | code]
+#__build_make [*, t:ptr | target:ptr] -> [* | code:int]
 # Makes the target after its dependencies (see above): 0, or the first
 # code that is not.
 word __build_make
@@ -1626,7 +1626,7 @@ word __build_make
     end
 end
 
-#targets-run [*, t, name_addr | name_len] -> [* | code]
+#targets-run [*, t:ptr, name_addr:ptr | name_len:int] -> [* | code:int]
 # Makes the target named name and its dependencies: 0, the first code that
 # was not, or 2 when there is no such target.
 word targets-run
@@ -1639,7 +1639,7 @@ word targets-run
     end
 end
 
-#targets-list [* | t] -> [*]
+#targets-list [* | t:ptr] -> [*]
 # Prints the targets' names, a line each, the first (the default) first.
 word targets-list
     let t in
@@ -1647,7 +1647,7 @@ word targets-list
     end
 end
 
-#targets-main [* | t] -> [* | code]
+#targets-main [* | t:ptr] -> [* | code:int]
 # Makes the targets the command line names (its arguments that are not
 # options, -j N's value neither), in order, else the first target added;
 # --list prints the names instead.  0, or the first code that was not.
@@ -1676,7 +1676,7 @@ word targets-main
     end
 end
 
-#targets-free [* | t] -> [*]
+#targets-free [* | t:ptr] -> [*]
 # Frees the target table (not the quotations).
 word targets-free
     let t in

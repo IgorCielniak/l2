@@ -18,7 +18,7 @@ import hma.sl
 
 const __BIG_BASE 1000000000
 
-#__big_new [*, n | neg] -> [* | big]
+#__big_new [*, n:int | neg:flag] -> [* | big:ptr]
 # A big of n limbs, all 0, with the sign given.
 word __big_new
     let n neg in
@@ -29,7 +29,7 @@ word __big_new
     end
 end
 
-#__big_norm [* | big] -> [* | big]
+#__big_norm [* | big:ptr] -> [* | big:ptr]
 # Its zero limbs at the top dropped (zero not negative).
 word __big_norm
     dup 8 + @
@@ -43,13 +43,13 @@ word __big_norm
     end
 end
 
-#__big_at [*, big | i] -> [* | limb]
+#__big_at [*, big:ptr | i:int] -> [* | limb:int]
 # Limb i, or 0 past the top one.
 word __big_at
     over 8 + @ over > if 8 * + 16 + @ else 2drop 0 end
 end
 
-#__big_cmp_mag [*, a | b] -> [* | c]
+#__big_cmp_mag [*, a:ptr | b:ptr] -> [* | c:int]
 # -1, 0 or 1 as |a| is less than, equal to or more than |b|.
 word __big_cmp_mag
     let a b in
@@ -70,7 +70,7 @@ word __big_cmp_mag
     end
 end
 
-#__big_add_mag [*, a, b | neg] -> [* | big]
+#__big_add_mag [*, a:ptr, b:ptr | neg:flag] -> [* | big:ptr]
 # |a| + |b|, with the sign given.
 word __big_add_mag
     let a b neg in
@@ -89,7 +89,7 @@ word __big_add_mag
     end
 end
 
-#__big_sub_mag [*, a, b | neg] -> [* | big]
+#__big_sub_mag [*, a:ptr, b:ptr | neg:flag] -> [* | big:ptr]
 # |a| - |b| (|a| >= |b|), with the sign given.
 word __big_sub_mag
     let a b neg in
@@ -108,7 +108,7 @@ word __big_sub_mag
     end
 end
 
-#__big_addsg [*, a, b | bneg] -> [* | big]
+#__big_addsg [*, a:ptr, b:ptr | bneg:flag] -> [* | big:ptr]
 # a + b, b taken with the sign given.
 word __big_addsg
     let a b bn in
@@ -121,12 +121,12 @@ word __big_addsg
     end
 end
 
-#big_free [* | big] -> [*]
+#big_free [* | big:ptr] -> [*]
 word big_free
     dup if hfree else drop end
 end
 
-#big_copy [* | big] -> [* | big]
+#big_copy [* | big:ptr] -> [* | big:ptr]
 word big_copy
     dup 8 + @ 8 * 16 +
     let a sz in
@@ -135,7 +135,7 @@ word big_copy
 end
 must-use
 
-#big_from_int [* | n] -> [* | big]
+#big_from_int [* | n:int] -> [* | big:ptr]
 word big_from_int
     with n in
         3 n @ 0 < __big_new 0
@@ -151,7 +151,7 @@ word big_from_int
     end
 end
 
-#big_to_int [* | big] -> [*, n | ok]
+#big_to_int [* | big:ptr] -> [*, n:int | ok:flag]
 # Its value, when it fits in a cell (ok 1); 0 0 when it does not.
 word big_to_int
     let b in
@@ -177,7 +177,7 @@ word big_to_int
     end
 end
 
-#big_parse [*, addr | len] -> [*, big | ok]
+#big_parse [*, addr:ptr | len:int] -> [*, big:ptr | ok:flag]
 # The decimal text (a sign, then digits) as a big; 0 0 when it is not one.
 word big_parse
     0
@@ -214,7 +214,7 @@ word big_parse
     end
 end
 
-#big_to_str [* | big] -> [*, addr | len]
+#big_to_str [* | big:ptr] -> [*, addr:ptr | len:int]
 # Its decimal text, as a new string.
 word big_to_str
     dup 8 + @
@@ -244,18 +244,18 @@ word big_to_str
     end
 end
 
-#big_sign [* | big] -> [* | sign]
+#big_sign [* | big:ptr] -> [* | sign:int]
 # -1, 0 or 1.
 word big_sign
     dup 8 + @ 0 == if drop 0 else @ if -1 else 1 end end
 end
 
-#big_zero? [* | big] -> [* | flag]
+#big_zero? [* | big:ptr] -> [* | flag:flag]
 word big_zero?
     8 + @ 0 ==
 end
 
-#big_cmp [*, a | b] -> [* | c]
+#big_cmp [*, a:ptr | b:ptr] -> [* | c:int]
 # -1, 0 or 1 as a is less than, equal to or more than b.
 word big_cmp
     let a b in
@@ -264,27 +264,27 @@ word big_cmp
     end
 end
 
-#big_neg [* | big] -> [* | big]
+#big_neg [* | big:ptr] -> [* | big:ptr]
 word big_neg
     big_copy dup 8 + @ if dup dup @ not ! end
 end
 
-#big_abs [* | big] -> [* | big]
+#big_abs [* | big:ptr] -> [* | big:ptr]
 word big_abs
     big_copy dup 0 !
 end
 
-#big_add [*, a | b] -> [* | big]
+#big_add [*, a:ptr | b:ptr] -> [* | big:ptr]
 word big_add
     dup @ __big_addsg
 end
 
-#big_sub [*, a | b] -> [* | big]
+#big_sub [*, a:ptr | b:ptr] -> [* | big:ptr]
 word big_sub
     dup @ not __big_addsg
 end
 
-#big_mul [*, a | b] -> [* | big]
+#big_mul [*, a:ptr | b:ptr] -> [* | big:ptr]
 word big_mul
     let a b in
         a 8 + @ b 8 + @
@@ -313,7 +313,7 @@ word big_mul
     end
 end
 
-#__big_divmod_small [*, a | d] -> [*, q | rem]
+#__big_divmod_small [*, a:ptr | d:int] -> [*, q:ptr | rem:int]
 # |a| divided by d (0 < d < 10^9): the quotient (not negative) and the
 # remainder.
 word __big_divmod_small
@@ -331,7 +331,7 @@ word __big_divmod_small
     end
 end
 
-#__big_scale [*, src, n, dst | d] -> [*]
+#__big_scale [*, src:ptr, n:int, dst:ptr | d:int] -> [*]
 # dst's n+1 limbs: src's n limbs times d (d < 10^9).
 word __big_scale
     0 0
@@ -346,7 +346,7 @@ word __big_scale
     end
 end
 
-#__big_divmod_mag [*, a | b] -> [*, q | r]
+#__big_divmod_mag [*, a:ptr | b:ptr] -> [*, q:ptr | r:ptr]
 # |a| divided by |b| (b of 2 limbs or more, |a| >= |b|): the quotient and
 # the remainder, neither negative (Knuth's algorithm D).
 word __big_divmod_mag
@@ -425,7 +425,7 @@ word __big_divmod_mag
     end
 end
 
-#big_divmod [*, a | b] -> [*, q | r]
+#big_divmod [*, a:ptr | b:ptr] -> [*, q:ptr | r:ptr]
 # a divided by b, Python's way: q floored, r = a - q*b with b's sign;
 # 0 0 when b is zero.
 word big_divmod
@@ -455,19 +455,19 @@ word big_divmod
     end
 end
 
-#big_div [*, a | b] -> [* | big]
+#big_div [*, a:ptr | b:ptr] -> [* | big:ptr]
 # a divided by b, floored; 0 when b is zero.
 word big_div
     big_divmod big_free
 end
 
-#big_mod [*, a | b] -> [* | big]
+#big_mod [*, a:ptr | b:ptr] -> [* | big:ptr]
 # a less b times a divided by b, floored (b's sign); 0 when b is zero.
 word big_mod
     big_divmod swap big_free
 end
 
-#big_pow [*, big | e] -> [* | big]
+#big_pow [*, big:ptr | e:int] -> [* | big:ptr]
 # big to the power e (e >= 0).
 word big_pow
     with b e in

@@ -16,7 +16,7 @@ import arr.sl
 import math.sl
 import quot.sl
 
-#bitset_new [* | n] -> [* | bs]
+#bitset_new [* | n:int] -> [* | bs:ptr]
 # A set of the numbers 0 .. n - 1, all clear (free it with bitset_free).
 word bitset_new
     0 max dup 63 + 64 / 1 + cells halloc
@@ -25,50 +25,50 @@ word bitset_new
 end
 must-use
 
-#bitset_free [* | bs] -> [*]
+#bitset_free [* | bs:ptr] -> [*]
 word bitset_free hfree end
 
-#bitset_len [* | bs] -> [* | n]
+#bitset_len [* | bs:ptr] -> [* | n:int]
 # The number of bits (the n it was made with).
 word bitset_len @ end
 
-#__bitset_cells [* | bs] -> [* | cells]
+#__bitset_cells [* | bs:ptr] -> [* | cells:int]
 word __bitset_cells @ 63 + 64 / end
 
-#__bitset_at [*, bs | i] -> [*, cell_addr | mask]
+#__bitset_at [*, bs:ptr | i:int] -> [*, cell_addr:ptr | mask:int]
 # The cell holding bit i and the bit's mask.
 word __bitset_at
     dup 6 shr 1 + cells rot + swap 63 band 1 swap shl
 end
 
-#__bitset_in? [*, bs | i] -> [* | flag]
+#__bitset_in? [*, bs:ptr | i:int] -> [* | flag:flag]
 word __bitset_in? swap @ u< end
 
-#bitset_set [*, bs | i] -> [*]
+#bitset_set [*, bs:ptr | i:int] -> [*]
 # Adds i.
 word bitset_set
     2dup __bitset_in? if __bitset_at over @ bor ! else 2drop end
 end
 
-#bitset_clear [*, bs | i] -> [*]
+#bitset_clear [*, bs:ptr | i:int] -> [*]
 # Removes i.
 word bitset_clear
     2dup __bitset_in? if __bitset_at bnot over @ band ! else 2drop end
 end
 
-#bitset_flip [*, bs | i] -> [*]
+#bitset_flip [*, bs:ptr | i:int] -> [*]
 # Adds i when it is not there, else removes it.
 word bitset_flip
     2dup __bitset_in? if __bitset_at over @ bxor ! else 2drop end
 end
 
-#bitset_has? [*, bs | i] -> [* | flag]
+#bitset_has? [*, bs:ptr | i:int] -> [* | flag:flag]
 # 1 when i is in the set.
 word bitset_has?
     2dup __bitset_in? if __bitset_at swap @ band 0 != else 2drop 0 end
 end
 
-#bitset_count [* | bs] -> [* | n]
+#bitset_count [* | bs:ptr] -> [* | n:int]
 # How many numbers are in the set.
 word bitset_count
     0 swap dup __bitset_cells upto
@@ -77,13 +77,13 @@ word bitset_count
     drop
 end
 
-#bitset_clear_all [* | bs] -> [* | bs]
+#bitset_clear_all [* | bs:ptr] -> [* | bs:ptr]
 # Removes every number.
 word bitset_clear_all
     dup 8 + over __bitset_cells cells memzero
 end
 
-#bitset_next [*, bs | from] -> [* | i]
+#bitset_next [*, bs:ptr | from:int] -> [* | i:int]
 # The smallest number in the set at or above from, or -1.
 word bitset_next
     0 max
@@ -101,7 +101,7 @@ word bitset_next
     end
 end
 
-#__bitset_op [*, a, b | op] -> [* | a]
+#__bitset_op [*, a:ptr, b:ptr | op:ptr] -> [* | a:ptr]
 # Combines b into a cell by cell with the quotation op [*, x | y] -> [* | z]
 # (over the cells both have).
 word __bitset_op
@@ -114,23 +114,23 @@ word __bitset_op
     end
 end
 
-#__bitset_or [*, x | y] -> [* | z]
+#__bitset_or [*, x:int | y:int] -> [* | z:int]
 word __bitset_or bor end
 
-#__bitset_and [*, x | y] -> [* | z]
+#__bitset_and [*, x:int | y:int] -> [* | z:int]
 word __bitset_and band end
 
-#__bitset_andnot [*, x | y] -> [* | z]
+#__bitset_andnot [*, x:int | y:int] -> [* | z:int]
 word __bitset_andnot bnot band end
 
-#bitset_union [*, a | b] -> [* | a]
+#bitset_union [*, a:ptr | b:ptr] -> [* | a:ptr]
 # Adds every number of b to a.
 word bitset_union q( __bitset_or ) __bitset_op end
 
-#bitset_intersect [*, a | b] -> [* | a]
+#bitset_intersect [*, a:ptr | b:ptr] -> [* | a:ptr]
 # Keeps in a only the numbers b has too.
 word bitset_intersect q( __bitset_and ) __bitset_op end
 
-#bitset_subtract [*, a | b] -> [* | a]
+#bitset_subtract [*, a:ptr | b:ptr] -> [* | a:ptr]
 # Removes from a every number of b.
 word bitset_subtract q( __bitset_andnot ) __bitset_op end

@@ -26,7 +26,7 @@ word main
             r@ 7 * 1000 % v swap 8 * + @ sfree
         end
         1000 for v r@ 1 - 8 * + @ drop end
-        3 salloc 8 sfree
+        3 salloc 8 as ptr sfree
         0 sfree
         40 salloc dup 77 ! dup @ puti cr sfree
         sfree                              # the 3 bytes

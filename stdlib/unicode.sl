@@ -48,10 +48,10 @@ const GCB_T 11
 const GCB_LV 12
 const GCB_LVT 13
 
-#__uc_find [*, table, n | key] -> [* | cell]
+#__uc_find [*, table:ptr, n:int | key:int] -> [* | cell:ptr]
 # The last of the n ascending cells that is not greater than key (the
 # first cell when none is).
-:asm __uc_find [*, table:rsi, n:rcx | key:rdx] -> [* | cell:rax] {
+:asm __uc_find [*, table:ptr:rsi, n:int:rcx | key:int:rdx] -> [* | cell:ptr:rax] {
     xor eax, eax
 .loop:
     mov r8, rcx
@@ -72,7 +72,7 @@ const GCB_LVT 13
 }
 ;
 
-#uc_props [* | cp] -> [* | props]
+#uc_props [* | cp:int] -> [* | props:int]
 # The code point's property bits: 0-3 the grapheme break class (GCB_...),
 # 4 Extended_Pictographic, 5-6 the Indic conjunct class (1 consonant,
 # 2 extend, 3 linker), 7-8 the width.  A value that is no code point has
@@ -82,7 +82,7 @@ word uc_props
     16 shl 0xFFFF bor _uc_props _UC_PROPS_N rot __uc_find 0xFFFF band
 end
 
-#uc_width [* | cp] -> [* | n]
+#uc_width [* | cp:int] -> [* | n:int]
 # The columns the code point takes: 0, 1 or 2.
 word uc_width
     dup 128 < if
@@ -91,16 +91,16 @@ word uc_width
     uc_props 7 shr 3 band
 end
 
-#uc_gcb [* | cp] -> [* | class]
+#uc_gcb [* | cp:int] -> [* | class:int]
 # The code point's Grapheme_Cluster_Break class, a GCB_ constant.
 word uc_gcb uc_props 15 band end
 
-#uc_emoji? [* | cp] -> [* | flag]
+#uc_emoji? [* | cp:int] -> [* | flag:flag]
 # 1 for an Extended_Pictographic code point (the emoji and the code points
 # kept for them).
 word uc_emoji? uc_props 4 shr 1 band end
 
-#__uc_map [*, cp, table | n] -> [* | cp]
+#__uc_map [*, cp:int, table:ptr | n:int] -> [* | cp:int]
 # The mapping of the code point in a case table, or itself.
 word __uc_map
     let cp t n in
@@ -110,21 +110,21 @@ word __uc_map
     end
 end
 
-#uc_upper [* | cp] -> [* | cp]
+#uc_upper [* | cp:int] -> [* | cp:int]
 # The code point in upper case (its simple mapping), or itself.
 word uc_upper
     dup 128 < if dup 97 - 26 u< if 32 - end ret end
     _uc_upper _UC_UPPER_N __uc_map
 end
 
-#uc_lower [* | cp] -> [* | cp]
+#uc_lower [* | cp:int] -> [* | cp:int]
 # The code point in lower case (its simple mapping), or itself.
 word uc_lower
     dup 128 < if dup 65 - 26 u< if 32 + end ret end
     _uc_lower _UC_LOWER_N __uc_map
 end
 
-#uc_fold [* | cp] -> [* | cp]
+#uc_fold [* | cp:int] -> [* | cp:int]
 # The code point case folded (simple folding: what case-insensitive
 # comparison compares), or itself.
 word uc_fold
@@ -136,7 +136,7 @@ end
 #  Grapheme clusters
 # ---------------------------------------------------------------------------
 
-#__gb_join? [*, prev, cur, props, conj | pict] -> [* | flag]
+#__gb_join? [*, prev:int, cur:int, props:int, conj:int | pict:int] -> [* | flag:flag]
 # 1 when no cluster boundary comes between a code point of class prev and
 # the next one (class cur, props its property bits).  conj: 2 after an
 # Indic consonant and a linker (with extends and linkers between), pict:
@@ -165,7 +165,7 @@ word __gb_join?
     end
 end
 
-#__gb_conj [*, conj | props] -> [* | conj]
+#__gb_conj [*, conj:int | props:int] -> [* | conj:int]
 # The Indic conjunct state after a code point: 1 after a consonant (and
 # extends), 2 once a linker follows it, else 0.
 word __gb_conj
@@ -177,7 +177,7 @@ word __gb_conj
     drop 0
 end
 
-#__gb_pict [*, pict | props] -> [* | pict]
+#__gb_pict [*, pict:int | props:int] -> [* | pict:int]
 # The emoji sequence state after a code point: 1 after a pictographic
 # one (and extends), 2 once a ZWJ follows it, else 0.
 word __gb_pict
@@ -188,7 +188,7 @@ word __gb_pict
     0
 end
 
-#grapheme_len [*, addr | len] -> [* | n]
+#grapheme_len [*, addr:ptr | len:int] -> [* | n:int]
 # The bytes of the string's first grapheme cluster (0 for "").
 word grapheme_len
     dup 0 == if nip ret end
@@ -223,7 +223,7 @@ word grapheme_len
     end
 end
 
-#grapheme_next [*, addr | len] -> [*, rest_addr, rest_len, g_addr | g_len]
+#grapheme_next [*, addr:ptr | len:int] -> [*, rest_addr:ptr, rest_len:int, g_addr:ptr | g_len:int]
 # Splits off the first grapheme cluster: the rest of the string, then the
 # cluster.
 word grapheme_next
@@ -233,7 +233,7 @@ word grapheme_next
     end
 end
 
-#grapheme_count [*, addr | len] -> [* | n]
+#grapheme_count [*, addr:ptr | len:int] -> [* | n:int]
 # The number of grapheme clusters.
 word grapheme_count
     0 -rot
@@ -243,7 +243,7 @@ word grapheme_count
     2drop
 end
 
-#grapheme_width [*, addr | len] -> [* | n]
+#grapheme_width [*, addr:ptr | len:int] -> [* | n:int]
 # The columns a grapheme cluster takes: its widest code point's width, 2
 # with U+FE0F or for a flag.
 word grapheme_width
@@ -259,7 +259,7 @@ word grapheme_width
     end
 end
 
-#str_width [*, addr | len] -> [* | n]
+#str_width [*, addr:ptr | len:int] -> [* | n:int]
 # The columns the string takes in a terminal: the sum of its grapheme
 # clusters' widths.
 word str_width
@@ -275,7 +275,7 @@ end
 #  Case on strings
 # ---------------------------------------------------------------------------
 
-#__utf8_map [*, addr, len | fn] -> [*, addr | len]
+#__utf8_map [*, addr:ptr, len:int | fn:ptr] -> [*, addr:ptr | len:int]
 # A new string of each code point mapped by the quotation ([* | cp] -> [* | cp]).
 word __utf8_map
     let s n f in
@@ -289,21 +289,21 @@ word __utf8_map
     end
 end
 
-#utf8_upper [*, addr | len] -> [*, addr | len]
+#utf8_upper [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # A copy of the string in upper case (simple mappings; free it with
 # str_free).
 word utf8_upper q( uc_upper ) __utf8_map end
 
-#utf8_lower [*, addr | len] -> [*, addr | len]
+#utf8_lower [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # A copy of the string in lower case (simple mappings; free it with
 # str_free).
 word utf8_lower q( uc_lower ) __utf8_map end
 
-#utf8_fold [*, addr | len] -> [*, addr | len]
+#utf8_fold [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # A copy of the string case folded (free it with str_free).
 word utf8_fold q( uc_fold ) __utf8_map end
 
-#utf8_eq_ci [*, a, alen, b | blen] -> [* | flag]
+#utf8_eq_ci [*, a:ptr, alen:int, b:ptr | blen:int] -> [* | flag:flag]
 # 1 when the strings are equal after simple case folding.
 word utf8_eq_ci
     with a an b bn in

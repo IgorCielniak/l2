@@ -41,7 +41,7 @@ compile-time __meta-catalog-decl
 #__meta-source-catalog [*] -> [* | catalog]
 :asm __meta-source-catalog [*] -> [* | catalog:rax] { mov rax, [rel __meta_source_catalog] } ;
 
-#meta-runtime-get-source-embedded [*, name_ptr | name_len] -> [*, src_ptr | src_len]
+#meta-runtime-get-source-embedded [*, name_ptr:ptr | name_len:int] -> [*, src_ptr:ptr | src_len:int]
 # The source of the definition named name_ptr/name_len, from the catalog
 # embedded with --source-embed; 0 0 when the name or the catalog is
 # missing.  The text is part of the program: do not free it.
@@ -64,7 +64,7 @@ end
 
 # Runtime body of the compiler's internal source intrinsic; at compile time
 # the intrinsic answers from the selected definition's retained source.
-#_meta-runtime-source [*, name_ptr | name_len] -> [*, src_ptr | src_len]
+#_meta-runtime-source [*, name_ptr:ptr | name_len:int] -> [*, src_ptr:ptr | src_len:int]
 word _meta-runtime-source
 	meta-runtime-get-source-embedded
 end
@@ -80,7 +80,7 @@ end
 # | name_len] -> [*, src_ptr | src_len] (0 0 when unavailable); the lookup
 # needs --source-embed.  At compile time the name is one cell, [* | name] ->
 # [*, src | src_len].
-#meta-runtime-get-source [*, name_ptr | name_len] -> [*, src_ptr | src_len]
+#meta-runtime-get-source [*, name_ptr:ptr | name_len:int] -> [*, src_ptr:ptr | src_len:int]
 word meta-runtime-get-source
 	CT 1 ==
 	if

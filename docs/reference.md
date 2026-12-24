@@ -1284,6 +1284,70 @@ end
 0
 ```
 
+### `let`, `defer` and `arena-scope` written in L2
+
+`import scopes_builtin.sl` (imported by nothing else) makes the three forms words
+written with the compile-time API, as `control.sl` writes `if` and the loops. A
+program builds to the same code with the same messages either way
+(`tools/l2tests/test_scopes_builtin.sl` builds the corpus so). The compiler's own
+forms stay the default, and compile-time code always has the compiler's own `let`.
+
+A definition of one of the names after the import takes its place. It is an
+immediate word that opens a block with `ct-control-push` (its frame's `locals`,
+`scope` and `exits` fields, see `docs/compile_time_reference.txt`) or gives the
+scope tokens to run at its exits with `ct-scope-on-exit`; `scope-names` reads
+`let`'s names and `scope-body` a body to its `end`. This `defer` says when it runs:
+
+```l2
+import stdlib.sl
+import scopes_builtin.sl
+
+#defer [*] -> [*]
+# Compile time: scopes_builtin.sl's defer, saying on stdout that its body
+# runs, and the line it was written at.
+priority 1 word defer
+  ct-parser-current token-line int>string
+  "defer" scope-body
+  let line body in
+    "\"defer of line " line string-append " runs\" puts" string-append
+    "(defer)" ct-tokenizer-run body list-extend ct-scope-on-exit
+  end
+end
+immediate
+compile-only
+
+word half
+  let n in
+    defer "done with" puts n puti cr end
+    n 2 % if -1 ret end
+    n 2 /
+  end
+end
+
+word main
+  10 half puti cr
+  7 half puti cr
+  0
+end
+```
+
+```output
+defer of line 20 runs
+done with
+10
+5
+defer of line 20 runs
+done with
+7
+-1
+```
+
+(`priority 1` puts it before the module's `defer`; without it the compiler warns
+that the word is redefined.) A word of another name can call `ct-scope-on-exit`
+too, in a block opened with `exits` set or where the scope's text has a `defer`:
+the compiler looks ahead for that word to know whether a throw must run the scope's
+exits, and elsewhere the call is an error.
+
 ## Quotations and macros
 
 A backtick quotation, `` `1 2 +` ``, is a compile-time value (Syntax) holding the
@@ -2169,4 +2233,4 @@ effect comment.
 | `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
-| `lambda.sl`, `meta.sl`, `ct_store.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
+| `lambda.sl`, `meta.sl`, `ct_store.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |

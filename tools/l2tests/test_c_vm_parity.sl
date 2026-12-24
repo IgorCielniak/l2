@@ -998,6 +998,15 @@ immediate compile-only
 word coll \"(\" \")\" ct-parser-collect-balanced puti cr list-length puti cr end
 immediate compile-only
 " "coll a ( b ) c )" snip
+    "ct-parser-collect-block" "
+word blk ct-parser-collect-block puti cr list-length puti cr end
+immediate compile-only
+" "blk 1 if drop end drop end" snip
+    "ct-scope-on-exit" "
+word shut \"shut\" ct-control-frame-new \"exits\" 1 ct-control-set ct-control-push
+  \"1 puti cr\" \"(shut)\" ct-tokenizer-run ct-scope-on-exit end
+immediate compile-only
+" "shut 2 puti cr end" snip
 end
 
 #mod-snip [*, name, name_len, handler, handler_len, body | body_len] -> [*]

@@ -2785,6 +2785,22 @@ word cov-mark-tok
     end
 end
 
+#annotate-origin [*] -> [*]
+# annotate-here for a token of ct-scope-on-exit's: at the place its text
+# came from, as a defer's own.
+word annotate-origin
+    tok @ addr-place
+    with f a in
+        f @ 0 == if ret end
+        tok @ tok-line @
+        with t l in
+            tok a @ ! tok-line f @ a @ file-line-of !
+            annotate-here
+            tok t @ ! tok-line l @ !
+        end
+    end
+end
+
 #annotate-here [*] -> [*]
 # --annotate-asm: the source line of the token, as a comment before the
 # code it makes, when the place changes (as l2c's, its path from the
@@ -2793,6 +2809,7 @@ end
 word annotate-here
     ct-target @ cur-def @ 0 == or defining @ or if ret end
     tok @ addr-file
+    dup 0 == dfr-rep @ and if drop annotate-origin ret end
     with f in
         f @ 0 == if ret end
         # (an inline word's lines count for coverage where it is copied,
@@ -7324,7 +7341,7 @@ end
 #ct-effects [*] -> [*, addr | n]
 # The compile-time built-ins' effects, a line "NAME IN OUT" each.
 word ct-effects
-    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
+    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
 end
 # END CT EFFECTS
 
@@ -13619,10 +13636,11 @@ global dfr-rr       # the one taken next
 global dfr-names    # the scan's names of with and let blocks (16 bytes each)
 global dfr-nn
 global dfr-sstk     # the scan's blocks, a byte each: 1 a scope
-global dfr-force    # the next scope is an arena-scope's
+global dfr-force    # the next scope has a defer whatever its text: 1 an arena-scope's, 2 compile-time code's
 global dfb-tab      # the defers' bodies to check (48 bytes each, see dfr-check-bodies)
 global dfb-n
 global dfb-cap
+global dfr-rep      # the text read is ct-scope-on-exit's tokens
 
 #dfr-find [*, from, to | end] -> [* | at]
 # Where the word `defer` (white space around it) is first from..to-1 in
@@ -13973,23 +13991,25 @@ word dfr-scope-open
         dsc-n @ 65536 >= if "[parser-defer-invalid] blocks nested too deep (65536 at most)" fail-tok end
         dsc-n @ dsc-rec
         with s in
-            s @ dfr-n @ ! s @ 8 + ctl-n @ ! s @ 16 + 0 ! s @ 24 + 0 ! s @ 32 + 0 ! s @ 40 + 0 ! s @ 48 + kind @ !
+            s @ dfr-n @ ! s @ 8 + ctl-n @ ! s @ 16 + 0 ! s @ 24 + 0 ! s @ 32 + 0 ! s @ 40 + 0 ! s @ 48 + 0 !
             s @ 56 + dsc-word @ !
             kind @ 0 == if dsc-word dsc-n @ ! end
             dsc-n dsc-n @ 1 + !
-            dfr-force @ if
-                # (an arena-scope's: its arena opened, closed as by a defer)
+            dfr-force @ dup if
                 dfr-force 0 !
                 dfr-scan
                 with has cond thr in
                     thr @ cond @ or if s @ thr @ dfr-frame end
                 end
-                "arena_scope_open" dfr-call
-                s @ 1 dfr-add
+                s @ 48 + 1 !
+                # (an arena-scope's: its arena opened, closed as by a defer)
+                1 == if "arena_scope_open" dfr-call s @ 1 dfr-add end
             else
+                drop
                 dfr-ahead? if
                     dfr-scan
                     with has cond thr in
+                        s @ 48 + has @ !
                         has @ thr @ and cond @ or if s @ has @ thr @ and dfr-frame end
                     end
                 end
@@ -14008,22 +14028,71 @@ end
 # `defer BODY end` read: its body's place kept for the scope (its tokens
 # passed over), its bit set in the scope's mask when it has one.
 word dfr-site
-    dsc-n @ 0 == if "[parser-defer-invalid] 'defer' outside a definition" fail-tok end
-    mdepth @ sb-text? not and if "[parser-defer-invalid] 'defer' in a macro's expansion: write it in the source" fail-tok end
-    dsc-n @ 1 - dsc-rec
-    with s in
-        ctl-n @ s @ 8 + @ > s @ 16 + @ 0 == and if
-            "[parser-defer-invalid] 'defer' inside a block its scope's scan ahead did not see (a block compile-time code made): put it in a with or let block there" fail-tok
+    "defer" dfr-place-check
+    "defer" dfr-scope-check
+    dsc-n @ 1 - dsc-rec 0 dfr-add
+    dfr-skip
+end
+
+#dfr-fail [*, name-addr, name-n, msg-addr | msg-n] -> (does not return)
+# The error "'NAME' MSG" at the token, an immediate word's at its use.
+word dfr-fail
+    ct-tb-n @
+    with na nn ma mn sb in
+        "[parser-defer-invalid] '" tb-append na @ nn @ tb-append "' " tb-append ma @ mn @ tb-append
+        sb @ tb-take str-text
+        emit-src @ dsp-file @ and if
+            raised-note
+            dsp @ addr-file if dg-col dsp @ col-of ! dg-len dsp @ dsp-len @ cp-count ! dg-line dsp-line @ ! else ct-op-loc 0 ! end
+            0 0 dsp-file @ dsp-line @ fail-at
         end
-        s @ 0 dfr-add
-        dfr-skip
+        fail-tok
     end
 end
 
+#dfr-place-check [*, name-addr | name-n] -> [*]
+# An error where the form NAME cannot be: outside a definition, in a
+# macro's expansion.
+word dfr-place-check
+    dsc-n @ 0 == if "outside a definition" dfr-fail end
+    mdepth @ sb-text? not and if "in a macro's expansion: write it in the source" dfr-fail end
+    2drop
+end
+
+#dfr-scope-check [*, name-addr | name-n] -> [*]
+# An error for the form NAME in a block that may not run, of a scope
+# without a mask.
+word dfr-scope-check
+    dsc-n @ 1 - dsc-rec
+    with s in
+        ctl-n @ s @ 8 + @ > s @ 16 + @ 0 == and if
+            "inside a block its scope's scan ahead did not see (a block compile-time code made): put it in a with or let block there" dfr-fail
+        end
+    end
+    2drop
+end
+
+#emit-src-word [*] -> [*, addr | n]
+# The name of the immediate word running.
+word emit-src-word emit-src @ dup if @ dup @ swap 8 + @ else drop "ct-scope-on-exit" end end
+
+#dfr-on-exit [* | tokens] -> [*]
+# ct-scope-on-exit: the tokens (a list, kept) a defer's body of the
+# innermost scope, the defer at the immediate word running.
+word dfr-on-exit
+    ct-target @ if emit-src-word "in compile-time code: write the cleanup out where the code leaves" dfr-fail end
+    emit-src-word dfr-place-check
+    dsc-n @ 1 - dsc-rec 48 + @ 0 == if
+        emit-src-word "in a scope with no 'defer' in its text: open a block with \"exits\" set for it" dfr-fail
+    end
+    emit-src-word dfr-scope-check
+    dsc-n @ 1 - dsc-rec swap dfr-add
+end
+
 #dfr-add [*, scope | close] -> [*]
-# A defer of the scope recorded here: the one being read (close 0), or an
-# arena-scope's arena_scope_close; its bit set in the scope's mask when it
-# has one.
+# A defer of the scope recorded here: the one being read (close 0), an
+# arena-scope's arena_scope_close (1), or tokens (a list); its bit set in
+# the scope's mask when it has one.
 word dfr-add
     with s cl in
         s @ 32 + @ 64 >= if "[parser-defer-invalid] more than 64 defers in one scope" fail-tok end
@@ -14037,7 +14106,14 @@ word dfr-add
             r @ 72 + s @ 32 + @ !
             r @ 80 + nlocals @ !
             r @ 88 + cl @ !
-            r @ 96 + cl @ if 0 else dfb-new end !
+            r @ 96 + cl @ 1 == if 0 else dfb-new end !
+            # (compile-time code's: at its word)
+            cl @ 1 > emit-src @ and if
+                emit-src @ dfb-tab @ dfb-n @ 1 - 48 * +
+                with o b in
+                    b @ 16 + o @ 8 + @ ! b @ 24 + o @ 16 + @ ! b @ 32 + o @ 24 + @ ! b @ 40 + o @ 32 + @ !
+                end
+            end
             s @ 32 + dup @ 1 + !
             dfr-n dfr-n @ 1 + !
             # (its bit: the defers of a scope with a frame that ran)
@@ -14072,16 +14148,23 @@ word dfr-skip
                     sb @ tb-take str-text fail-tok
                 end
             end
-            "elif" tok= if elm depth @ ! continue end
-            "if" tok= if elm @ depth @ == if elm -1 ! else depth depth @ 1 + ! end continue end
-            "while" tok= "for" tok= or "begin" tok= or "with" tok= or "let" tok= or "match" tok= or block-opener? or if
-                depth depth @ 1 + ! continue
-            end
-            "end" tok= "again" tok= or if
-                depth @ 0 == if break end
-                depth depth @ 1 - !
-            end
+            depth @ elm @ blk-step elm swap ! dup depth swap ! 0 < if break end
         again
+    end
+end
+
+#blk-step [*, depth | elm] -> [*, depth' | elm']
+# A block's token passed: the blocks open in it (-1: the token is the
+# block's own end), and the depth an elif waits for its if at (-1: none).
+word blk-step
+    with depth elm in
+        "elif" tok= if depth @ dup ret end
+        "if" tok= if elm @ depth @ == if depth @ -1 else depth @ 1 + elm @ end ret end
+        "while" tok= "for" tok= or "begin" tok= or "with" tok= or "match" tok= or block-opener? or if
+            depth @ 1 + elm @ ret
+        end
+        "end" tok= "again" tok= or if depth @ 1 - elm @ ret end
+        depth @ elm @
     end
 end
 
@@ -14106,7 +14189,7 @@ word dfb-new
     dfb-n @ dfb-cap @ >= if dfb-cap dfb-cap @ 2 * ! dfb-tab @ dfb-cap @ 48 * hrealloc dfb-tab swap ! end
     dfb-tab @ dfb-n @ 48 * +
     with b in
-        b @ -1 ! b @ 8 + -1 ! b @ 16 + file @ ! b @ 24 + tok-line @ ! b @ 32 + tok-column ! b @ 40 + cur-def @ !
+        b @ -1 ! b @ 8 + -1 ! b @ 16 + file @ ! b @ 24 + tok-line @ ! b @ 32 + tok-column ! b @ 40 + 5 !
     end
     dfb-n dfb-n @ 1 + !
     dfb-n @
@@ -14128,7 +14211,7 @@ word dfr-check-bodies
                             "[parser-defer-effect] a defer's body must leave the stack as it found it ([*] -> [*]): this one " tb-append
                             needs @ 0 > if "takes " tb-append needs @ tb-dec needs @ 1 == if " value" else " values" end tb-append " from below it" tb-append
                             else "changes it by " tb-append net @ tb-sdec end
-                            dg-col b @ 32 + @ ! dg-len 5 ! dg-line b @ 24 + @ !
+                            dg-col b @ 32 + @ ! dg-len b @ 40 + @ ! dg-line b @ 24 + @ !
                             sb @ tb-take str-text 0 0 b @ 16 + @ b @ 24 + @ fail-at
                         end
                     end
@@ -14143,11 +14226,17 @@ end
 # Defer i's body compiled here (its tokens read again).
 word dfr-expand
     dfr-rec
-    dup 88 + @ if drop "arena_scope_close" dfr-call ret end
-    64 halloc tok-count @ blk-type @ nlocals @
-    with r sv otc obt onl in
+    dup 88 + @ 1 == if drop "arena_scope_close" dfr-call ret end
+    64 halloc tok-count @ blk-type @ nlocals @ sb-pa @ sb-pe @ dfr-rep @
+    with r sv otc obt onl opa ope orp in
         sv @ lex-save
-        r @ lex-load
+        r @ 88 + @ if
+            # (read as the source's text: a scope in it is scanned as one)
+            2 r @ 88 + @ cpush b-inject
+            sb-pa cur @ ! sb-pe src-end @ ! dfr-rep 1 !
+        else
+            r @ lex-load
+        end
         tok-count r @ 56 + @ !
         r @ 80 + @ onl @ dfr-hide
         blk-type 8 !
@@ -14161,6 +14250,7 @@ word dfr-expand
         end
         r @ 80 + @ onl @ dfr-show
         sv @ lex-load sv @ hfree
+        sb-pa opa @ ! sb-pe ope @ ! dfr-rep orp @ !
         tok-count otc @ ! blk-type obt @ !
     end
 end
@@ -15656,6 +15746,53 @@ inline :asm wtop-use { lea rax, [rel l2s_vars + 0xf80]
 } ;     # 1: the restore point is there,
                                         # 2: a struct's `word` at its name
 
+#frame-enter [*, cells, line | col] -> [*]
+# A with's or let's frame entered: its cells from the stack, the last
+# from the top; the block is at that line and column.
+word frame-enter
+    with n wl wc in
+        ct-tb-n @
+        with s in
+            "__with_enter_" tb-append n @ tb-dec 3 s @ tb-take str-text lg-op
+        end
+        n @ for
+            # (l2c's cells, the last name's first: __wl_0_K)
+            ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec tb-take pv-pend-set
+            3 "__wl_0_0" lg-op 3 "swap" lg-op 3 "!" lg-op
+        end
+        n @ li-with
+        rc-st? if
+            18 n @ 0 rc-put
+            n @ for
+                17 0 r@ 1 - rc-put 7 "swap" rc-put 7 "!" rc-put
+            end
+        else
+            "    sub r13, 8" say
+            "    mov [r13], rbp" say
+            "    mov rbp, r13" say
+            "    sub r13, " type n @ 8 * put-dec nl
+            n @ for
+                pop-rax
+                "    mov [rbp - " type r@ 8 * put-dec "], rax" say
+            end
+        end
+        wdepth wdepth @ 1 + !
+        # (where the block is, for an error at it)
+        wdepth @ 16 * wpos +
+        with w in
+            w @ wl @ ! w @ 8 + wc @ !
+        end
+    end
+end
+
+#frame-leave [*] -> [*]
+# The innermost with's or let's frame left.
+word frame-leave
+    3 "__with_leave" lg-op
+    1 unwind
+    wdepth wdepth @ 1 - !
+end
+
 word compile-with
     # (l2c's frame names swap and !: the words main reaches have them)
     "swap" call-add "!" call-add
@@ -15705,42 +15842,10 @@ word compile-with
             tok ot @ ! tok-len on @ ! tok-line otl @ ! file of @ !
         end
         wl @ wc @ with-end-check
-        ct-tb-n @
-        with s in
-            "__with_enter_" tb-append n @ tb-dec 3 s @ tb-take str-text lg-op
-        end
-        n @ for
-            # (l2c's cells, the last name's first: __wl_0_K)
-            ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec tb-take pv-pend-set
-            3 "__wl_0_0" lg-op 3 "swap" lg-op 3 "!" lg-op
-        end
-        n @ li-with
-        rc-st? if
-            18 n @ 0 rc-put
-            n @ for
-                17 0 r@ 1 - rc-put 7 "swap" rc-put 7 "!" rc-put
-            end
-        else
-            "    sub r13, 8" say
-            "    mov [r13], rbp" say
-            "    mov rbp, r13" say
-            "    sub r13, " type n @ 8 * put-dec nl
-            n @ for
-                pop-rax
-                "    mov [rbp - " type r@ 8 * put-dec "], rax" say
-            end
-        end
-        wdepth wdepth @ 1 + !
-        # (where the `with` is, for an error at it)
-        wdepth @ 16 * wpos +
-        with w in
-            w @ wl @ ! w @ 8 + wc @ !
-        end
+        n @ wl @ wc @ frame-enter
         blk-type 4 !
         -1 2 0 block-body expect-end
-        3 "__with_leave" lg-op
-        1 unwind
-        wdepth wdepth @ 1 - !
+        frame-leave
         nlocals nlocals @ n @ - !
     end
 end
@@ -15929,40 +16034,10 @@ word compile-let
         n @ 0 == if
             "[parser-let-invalid] 'let' without names: write 'let a b in ... end'" fail-tok
         end
-        ct-tb-n @
-        with s in
-            "__with_enter_" tb-append cells @ tb-dec 3 s @ tb-take str-text lg-op
-        end
-        cells @ for
-            ct-tb-n @ "__wl_0_" tb-append r@ 1 - tb-dec tb-take pv-pend-set
-            3 "__wl_0_0" lg-op 3 "swap" lg-op 3 "!" lg-op
-        end
-        cells @ li-with
-        rc-st? if
-            18 cells @ 0 rc-put
-            cells @ for
-                17 0 r@ 1 - rc-put 7 "swap" rc-put 7 "!" rc-put
-            end
-        else
-            "    sub r13, 8" say
-            "    mov [r13], rbp" say
-            "    mov rbp, r13" say
-            "    sub r13, " type cells @ 8 * put-dec nl
-            cells @ for
-                pop-rax
-                "    mov [rbp - " type r@ 8 * put-dec "], rax" say
-            end
-        end
-        wdepth wdepth @ 1 + !
-        wdepth @ 16 * wpos +
-        with w in
-            w @ wl @ ! w @ 8 + wc @ !
-        end
+        cells @ wl @ wc @ frame-enter
         blk-type 7 !
         -1 2 0 block-body expect-end
-        3 "__with_leave" lg-op
-        1 unwind
-        wdepth wdepth @ 1 - !
+        frame-leave
         nlocals first @ !
     end
 end
@@ -15988,9 +16063,9 @@ end
 word control-word?
     "if" tok= "while" tok= or "for" tok= or "begin" tok= or "match" tok= or
     "break" tok= or "continue" tok= or "ret" tok= or
-    # (?ret, ?fail and loop-index: their first characters tested first,
-    # this runs for each name read)
-    tok @ c@ dup '?' == swap 'l' == or if
+    # (the others: their first characters tested first, this runs for each
+    # name read)
+    tok @ c@ dup '?' == over 'l' == or over 'd' == or swap 'a' == or if
         "?ret" tok= or "?fail" tok= or "loop-index" tok= or "let" tok= or "defer" tok= or "arena-scope" tok= or
     end
 end
@@ -16437,6 +16512,7 @@ word block-body
                 dup 1 == if "'if'" control-error end
                 dup 2 == if "'while'" control-error end
                 dup 3 == if "'begin'" control-error end
+                dup 4 == if eof-errors end
                 "a block compile-time code opened is not closed" fail-tok
             end
         end
@@ -31021,25 +31097,30 @@ end
 # is a name (in the program, its label; in compile-time code, a place
 # found when the body is compiled).
 
-#override-name? [*, addr | n] -> [* | flag]
-# A control word a definition can replace.
-word override-name?
+#override-index [*, addr | n] -> [* | i]
+# Which control word a definition can replace the name is (-1: none).
+word override-index
     with a n in
-        a @ n @ "if" s= a @ n @ "else" s= or a @ n @ "for" s= or
-        a @ n @ "while" s= or a @ n @ "do" s= or a @ n @ "elif" s= or
-    end
-end
-
-#override-bit [*, addr | n] -> [* | bit]
-# The control word's bit (if 1, else 2, for 4, while 8, do 16, elif 32).
-word override-bit
-    with a n in
-        a @ n @ "if" s= if 1 ret end
-        a @ n @ "else" s= if 2 ret end
-        a @ n @ "for" s= if 4 ret end
-        a @ n @ "while" s= if 8 ret end
-        a @ n @ "do" s= if 16 ret end
-        32
+        n @ 11 > if -1 ret end
+        a @ c@
+        with c in
+            c @ 'i' == if a @ n @ "if" s= if 0 ret end -1 ret end
+            c @ 'e' == if
+                a @ n @ "else" s= if 1 ret end
+                a @ n @ "elif" s= if 5 ret end
+                -1 ret
+            end
+            c @ 'f' == if a @ n @ "for" s= if 2 ret end -1 ret end
+            c @ 'w' == if a @ n @ "while" s= if 3 ret end -1 ret end
+            c @ 'd' == if
+                a @ n @ "do" s= if 4 ret end
+                a @ n @ "defer" s= if 7 ret end
+                -1 ret
+            end
+            c @ 'l' == if a @ n @ "let" s= if 6 ret end -1 ret end
+            c @ 'a' == if a @ n @ "arena-scope" s= if 8 ret end end
+        end
+        -1
     end
 end
 
@@ -31047,7 +31128,7 @@ inline :asm ovr-pend { lea rax, [rel l2s_vars + 0x3620]
     sub r12, 8
     mov [r12], rax
 } ;     # the control words overridden with no word of the name (bits),
-        # and (the bits 8 up) those overridden by name: a definition made
+        # and (the bits 16 up) those overridden by name: a definition made
         # after it is the override too, as l2c's (by name)
 
 inline :asm ovr-told { lea rax, [rel l2s_vars + 0x9d8]
@@ -31055,44 +31136,34 @@ inline :asm ovr-told { lea rax, [rel l2s_vars + 0x9d8]
     mov [r12], rax
 } ;     # the control words whose override was told (bits)
 
-#override-notice [*] -> [*]
-# The override of the token's control word told, the first time (as
-# l2c tells it).
+#override-notice [* | i] -> [*]
+# The override of the token's control word (the i-th) told, the first
+# time (as l2c tells it); let, defer and arena-scope quietly.
 word override-notice
-    0
-    begin
-        dup 6 == if break end
-        dup "if   else for  whiledo   elif " drop swap 5 * + 5
-        with i a n in
-            while n @ 0 > if a @ n @ + 1 - c@ ' ' == else 0 end do n n @ 1 - ! end
-            a @ n @ tok @ tok-len @ s= if
-                ovr-told @ 1 i @ shl band if ret end
-                ovr-told ovr-told @ 1 i @ shl bor !
-                ct-tb-n @
-                with s in
-                    "[warn] default control structure (" tb-append a @ n @ tb-append
-                    ") has been overridden; using custom implementation\n" tb-append
-                    ct-tb s @ + ct-tb-n @ s @ - notice-out
-                    ct-tb-n s @ !
-                end
-                ret
-            end
-            i @ 1 +
+    dup 5 > if drop ret end
+    with i in
+        ovr-told @ 1 i @ shl band if ret end
+        ovr-told ovr-told @ 1 i @ shl bor !
+        ct-tb-n @
+        with s in
+            "[warn] default control structure (" tb-append tok @ tok-len @ tb-append
+            ") has been overridden; using custom implementation\n" tb-append
+            ct-tb s @ + ct-tb-n @ s @ - notice-out
+            ct-tb-n s @ !
         end
-    again
-    drop
+    end
 end
 
 #control-override? [*] -> [* | flag]
 # The token is a control word replaced by a definition (run here).
 word control-override?
-    tok @ tok-len @ override-name? not if
-        0 ret
-    end
-    find-word
-    tok @ tok-len @ override-bit
-    dup ovr-pend @ band swap 8 shl ovr-pend @ band
-    with e pend named in
+    tok @ tok-len @ override-index
+    dup 0 < if drop 0 ret end
+    # (compile-time code has the compiler's own let, and no defer)
+    dup 5 > ct-target @ and if drop 0 ret end
+    find-word over 1 swap shl
+    dup ovr-pend @ band swap 16 shl ovr-pend @ band
+    with ix e pend named in
         # (registered with no word of the name: l2c's word of none, no
         # handler)
         e @ 0 == if
@@ -31117,7 +31188,9 @@ word control-override?
                 s @ tb-take str-text fail-tok
             end
         end
-        override-notice
+        ix @ override-notice
+        # (its line, as the compiler's own form's)
+        ix @ 5 > opt-annot @ opt-debug @ or opt-cov @ or and if annotate-here end
         e @ imm-run
         1
     end
@@ -31811,8 +31884,10 @@ word close-ctl-frame
     ctl-top-frame
     # (its close ops checked with it open: an error is inside it, as l2c's)
     dup frame-check
+    dup frame-scope? if 0 dfr-scope-close drop end
     ctl-n ctl-n @ 1 - !
-    frame-close
+    dup frame-close
+    frame-ends
 end
 
 #frame-check [* | map] -> [*]
@@ -31910,12 +31985,17 @@ word frame-push
             end
         end
         ct-target @ if
+            # ("scope" says nothing here: no defer is in compile-time code)
+            m @ frame-locals m @ frame-scope? 2 == or if
+                "[parser-control-frame-invalid] a block with locals or exits in compile-time code" fail-tok
+            end
             cgf-n @ 16 * cgf +
             dup m @ !
             8 + cg-mdepth @ !
             cgf-n cgf-n @ 1 + !
             ret
         end
+        m @ frame-opens
         # (outside a definition too, as l2c's: the frame stays open for
         # what is read next)
         m @ frame-type
@@ -31932,8 +32012,96 @@ word frame-push
         dup 32 + wdepth @ !
         40 + m @ "column" map-lookup drop swap drop !
         ctl-n ctl-n @ 1 + !
+        m @ frame-scope? dup if
+            2 == if dfr-force 2 ! end
+            1 dfr-scope-open
+        else
+            drop
+        end
     end
 end
+
+#frame-flag? [*, map, addr | n] -> [* | flag]
+# The frame's field is a number other than 0.
+word frame-flag? map-lookup drop swap 0 == swap 0 != and end
+
+#frame-locals [* | map] -> [* | list]
+# The frame's "locals", 0 when it has none.
+word frame-locals
+    "locals" map-lookup drop
+    with k v in
+        k @ 7 == if 0 ret end
+        k @ 2 != if
+            ct-tb-n @
+            with s in
+                "[parser-control-frame-invalid] control frame field 'locals' must be a list of tokens or nil, got " tb-append
+                k @ kind-text tb-append
+                s @ tb-take str-text fail-tok
+            end
+        end
+        v @ @ if v @ else 0 end
+    end
+end
+
+#frame-scope? [* | map] -> [* | kind]
+# The frame's block is a scope defers run at the end of: 1, or 2 when the
+# code opening it adds one ("exits"); else 0.
+word frame-scope?
+    dup "exits" frame-flag? if drop 2 ret end
+    "scope" frame-flag?
+end
+
+#frame-opens [* | map] -> [*]
+# A frame with "locals" (names, as let's: their values taken from the
+# stack to a runtime frame), "scope" or "exits": checked, the names made
+# locals and the runtime frame entered.
+word frame-opens
+    dup frame-locals over frame-scope?
+    with m l sc in
+        l @ sc @ or 0 == if ret end
+        cur-def @ 0 == dsc-n @ 0 == or if m @ frame-type "outside a definition" dfr-fail end
+        sc @ 2 == if m @ frame-type dfr-place-check end
+        l @ if
+            "swap" call-add "!" call-add "@" call-add
+            l @ frame-names
+            m @ "line" map-lookup drop nip m @ "column" map-lookup drop nip frame-enter
+        end
+    end
+end
+
+#frame-names [* | tokens] -> [* | cells]
+# The tokens, NAME or NAME:KIND, made locals of the frame entered next;
+# the cells they take.
+word frame-names
+    tok @ tok-len @ tok-line @ nlocals @ 0
+    with l t n tl first cells in
+        l @ @ for
+            l @ l @ @ r@ - list-at val@
+            with k v in
+                k @ 3 != if "[parser-control-frame-invalid] control frame field 'locals' must be a list of tokens or nil" fail-tok end
+                # (at the token's own text, for an error)
+                v @ @ str-text tok-len swap ! tok swap !
+                v @ 40 + @ tok-len @ == if v @ 56 + @ tok-len @ tok @ tok-len @ s= if tok v @ 56 + @ ! end end
+                tok-line v @ 8 + @ !
+            end
+            cells @ first @ let-name cells @ + cells swap !
+        end
+        tok t @ ! tok-len n @ ! tok-line tl @ !
+        cells @
+    end
+end
+
+#frame-ends [* | map] -> [*]
+# The runtime frame of a block compile-time code opened left, its locals
+# gone.
+word frame-ends
+    frame-locals 0 == if ret end
+    while nlocals @ floor @ > if nlocals @ 1 - locals entry 16 + @ wdepth @ == else 0 end do
+        nlocals nlocals @ 1 - !
+    end
+    frame-leave
+end
+
 
 #frame-pop [*] -> [* | map]
 # ct-control-pop.
@@ -31957,6 +32125,9 @@ word frame-pop
         ctl-n ctl-n @ 1 - !
         popped-n popped-n @ 1 + !
         ret
+    end
+    dup frame-locals over frame-scope? or if
+        "[parser-control-frame-invalid] ct-control-pop: a block with locals or a scope is closed by its 'end'" fail-tok
     end
     ctl-n ctl-n @ 1 - !
     map-copy
@@ -31999,6 +32170,16 @@ word frame-depth
     ctl-n @ ctl-floor - 0 max
 end
 
+#dsc-over [* | i] -> [* | scope]
+# The first scope block i of the control stack or one in it is.
+word dsc-over
+    dsc-n @
+    with i k in
+        while k @ 0 > if k @ 1 - dsc-rec 8 + @ i @ > else 0 end do k k @ 1 - ! end
+        k @
+    end
+end
+
 #asm-frame-exit [* | isbreak] -> [* | flag]
 # A break or continue of a loop compile-time code opened
 # in the program, when one is the innermost.
@@ -32016,6 +32197,7 @@ word asm-frame-exit
                     fm @ frame-loop-kind
                     with fk in
                         fk @ if
+                            i @ dsc-over dfr-leave
                             wdepth @ i @ 48 * ctl-fr + 32 + @ - unwind
                             fm @ isbreak @ fk @ frame-target
                             with ta tn in
@@ -32182,6 +32364,38 @@ word b-op-emit
     end
 end
 
+#b-collect-block [*] -> [*]
+# ct-parser-collect-block [*] -> [*, tokens | found]
+word b-collect-block
+    flush-direct
+    list-make 0 -1
+    with l depth elm in
+        begin
+            token
+            tok-len @ 0 == if 2 l @ cpush 0 cpush-int ret end
+            depth @ elm @ blk-step elm swap ! dup depth swap ! 0 < if break end
+            l @ 3 tok-value list-push
+        again
+        2 l @ cpush 1 cpush-int
+    end
+end
+
+#b-scope-on-exit [*] -> [*]
+# ct-scope-on-exit [* | tokens] -> [*]
+word b-scope-on-exit
+    2 cpop-kind list-copy
+    with l in
+        l @ @ for
+            l @ r@ 1 - list-at @ 3 != if "[ct-argument-type] ct-scope-on-exit expects a list of tokens" fail-tok end
+        end
+        # (closed by the end read last, or one made)
+        l @ 3 tok-value
+        "end" tok= not if "end" ct-str over swap ! end
+        list-push
+        l @ dfr-on-exit
+    end
+end
+
 inline :asm bo-names { lea rax, [rel l2s_vars + 0x3918]
     sub r12, 8
     mov [r12], rax
@@ -32238,18 +32452,18 @@ word b-override
     else "[ct-argument-type] ct-control-unregister-override: name must be a string" end
     cpop-str-as str-text
     with doset a n in
-        a @ n @ override-name? not if
+        a @ n @ override-index 0 < if
             ct-tb-n @
             with s in
                 "[ct-argument-invalid] " tb-append
                 doset @ if "ct-control-register-override" else "ct-control-unregister-override" end tb-append
-                ": only if, else, elif, for, while, and do can be overridden, got '" tb-append a @ n @ tb-append
+                ": only if, else, elif, for, while, do, let, defer, and arena-scope can be overridden, got '" tb-append a @ n @ tb-append
                 "'" tb-append
                 s @ tb-take str-text fail-tok
             end
         end
         a @ n @ find-name
-        a @ n @ override-bit
+        1 a @ n @ override-index shl
         with e bit in
             # (no word of the name: l2c registers one, with no handler)
             ovr-pend @ bit @ bor bit @ - ovr-pend swap !
@@ -32259,10 +32473,10 @@ word b-override
             end
             doset @ if
                 e @ 112 + dup @ 32 bor !
-                ovr-pend ovr-pend @ bit @ 8 shl bor !
+                ovr-pend ovr-pend @ bit @ 16 shl bor !
             else
                 e @ 112 + dup @ dup 32 band - !
-                ovr-pend ovr-pend @ bit @ 8 shl bor bit @ 8 shl - !
+                ovr-pend ovr-pend @ bit @ 16 shl bor bit @ 16 shl - !
             end
         end
     end
@@ -40340,6 +40554,20 @@ word raised-note
     end
 end
 
+#msg-code? [*, addr | n] -> [* | flag]
+# The message starts with its error's code, "[a-code] ".
+word msg-code?
+    with a n in
+        n @ 4 < if 0 ret end
+        a @ c@ '[' != if 0 ret end
+        1
+        with i in
+            while i @ n @ < if a @ i @ + c@ dup 'a' >= over 'z' <= and swap '-' == or else 0 end do i i @ 1 + ! end
+            i @ 1 > i @ 1 + n @ < and if a @ i @ + c@ ']' == a @ i @ + 1 + c@ 32 == and else 0 end
+        end
+    end
+end
+
 #b-error-at [*, word-addr | word-n] -> [*]
 # MSG LINE COLUMN popped: an error "MSG (at LINE:COLUMN)".
 word b-error-at
@@ -40373,12 +40601,15 @@ word b-error-at
                 dg-col cv @ ! dg-len file @ lv @ cv @ word-len-at ! dg-line lv @ !
                 ct-tb-n @
                 with s in
-                    wa @ wn @ "ct-parser-error-at" s= if
-                        "[ct-parser-error-raised] "
-                    else
-                        "[ct-diagnostic-raised] "
+                    m @ str-text msg-code? not if
+                        wa @ wn @ "ct-parser-error-at" s= if
+                            "[ct-parser-error-raised] "
+                        else
+                            "[ct-diagnostic-raised] "
+                        end
+                        tb-append
                     end
-                    tb-append m @ str-text tb-append
+                    m @ str-text tb-append
                     s @ tb-take str-text 0 0 file @ lv @ fail-at
                 end
             end
@@ -48515,6 +48746,7 @@ word ct-builtin-id
         ["ct-def-set-body"] => 364 ["ct-def-wrap"] => 365 ["ct-def-tag"] => 366
         ["ct-def-set-effect"] => 367 ["ct-defs-tagged"] => 368
         ["ct-parser-warning"] => 369
+        ["ct-parser-collect-block"] => 370 ["ct-scope-on-exit"] => 371
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -49548,6 +49780,7 @@ word add-builtins
         "ct-output-append-text-preamble ct-output-clear-bss ct-output-clear-data " pa @ pn @ l @ add-builtin-names
         "ct-output-clear-text-preamble ct-output-set-bss ct-output-set-data " pa @ pn @ l @ add-builtin-names
         "ct-output-set-text-preamble ct-parser-checkpoint " pa @ pn @ l @ add-builtin-names
+        "ct-parser-collect-block ct-scope-on-exit " pa @ pn @ l @ add-builtin-names
         "ct-parser-clear-token-hook ct-parser-collect-balanced " pa @ pn @ l @ add-builtin-names
         "ct-parser-collect-until ct-parser-consume ct-parser-current ct-parser-eof? " pa @ pn @ l @ add-builtin-names
         "ct-parser-error ct-parser-error-at ct-parser-expected ct-parser-get-pos " pa @ pn @ l @ add-builtin-names
@@ -51231,7 +51464,8 @@ word ct-builtin
             dg-col dsp @ col-of ! dg-len dsp @ dsp-len @ cp-count ! dg-line dsp-line @ !
             ct-tb-n @
             with a n s in
-                "[ct-parser-error-raised] " tb-append a @ n @ tb-append
+                a @ n @ msg-code? not if "[ct-parser-error-raised] " tb-append end
+                a @ n @ tb-append
                 s @ tb-take str-text 0 0 dsp-file @ dsp-line @ fail-at
             end
         [120] => 7 0 cpush
@@ -51428,6 +51662,7 @@ word ct-builtin
         [357] => 4 b-def-read [358] => 5 b-def-read [359] => 6 b-def-read [360] => 7 b-def-read
         [361] => 0 b-def-write [362] => 1 b-def-write [363] => 2 b-def-write [364] => 3 b-def-write
         [365] => 4 b-def-write [366] => 5 b-def-write [367] => 6 b-def-write [368] => b-defs-tagged [369] => b-parser-warning
+        [370] => b-collect-block [371] => b-scope-on-exit
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end

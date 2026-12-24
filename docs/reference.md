@@ -1339,8 +1339,14 @@ stack, as a `with` block does: the previous scope on the thread's chain, the cod
 running its defers on a throw, and a mask of the defers that ran. A call may throw
 when it is `throw`'s, a call through a pointer or a quotation, gen.sl's `gen_next`, a
 call of a word not yet defined, or of a word with such a call, whether except.sl is imported yet or not.
-Linking such a scope takes nine instructions after the frame's four at its start (no
-call), one instruction per defer and six at each way out; other scopes cost nothing
+In an executable, linking such a scope takes six instructions after the frame's four at
+its start (no call), one instruction per defer and two at each way out (measured: 0.8 ns
+for a scope with a defer, half of what it was): the chain of scopes is found through the
+GS segment, which the program's start makes the main thread's with one system call (0.1
+to 0.8 us of a start of 190 us; a program with no such scope makes none). In a library,
+whose host may use GS itself, and with `--no-gs` it is nine and six. Use `--no-gs` for a
+program that sets GS for something of its own, or that loads (dlopen) an L2 library
+that starts threads. Other scopes cost nothing
 beyond their defers' code. `r@` in a loop body with such a
 frame reads the frame, not the counter: name the index (`for i in`). An -O3 build
 compiles a word with a linked scope as -O2 does. Compile-time code has no defer.

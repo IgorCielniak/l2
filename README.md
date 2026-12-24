@@ -1060,7 +1060,7 @@ follows it, nor under `--check-rstack` (each word checks its own return) or
 `--leak-check` (the report names the words that mapped memory). The single passes
 can also be turned off: `--no-folding`, `--no-peephole` (also the stack cache),
 `--no-loop-unroll`, `--no-auto-inline` (all automatic inlining, and the stack
-cache), `--no-asm-opt`. `--debug` turns them all off, as `-O0`.
+cache), `--no-asm-opt`, `--no-gs` (see `defer` in docs/reference.md). `--debug` turns them all off, as `-O0`.
 
 ### Running `main` while compiling, and the run-time checks
 

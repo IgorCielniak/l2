@@ -7,6 +7,17 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s links programs and libraries itself: `--linker own|ld|cc` (`L2_LINKER`),
+  own by default. The own linker writes dynamically linked executables, PIEs
+  (with `--libc` too, without the C compiler's start files) and shared
+  libraries (`--c-abi` exports included), with a lazy PLT, a GOT and copy
+  relocations, from objects, archives, shared libraries and GNU linker
+  scripts, and writes `--artifact static`'s archives with their symbol
+  index; ld, cc and ar are needed only for `--linker ld` or `cc`, and for
+  what the own linker leaves to ld (thread-local storage, unknown `-Wl`
+  options; an error with `--linker own`). The programs `--ct-run-main` and
+  `--leak-check` run are linked by it too. `tools/l2tests/test_own_linker.sl`
+  compares its output with ld's and ar's.
 - stdlib: containers take an allocator (a record of alloc, free and realloc quotations): `da_new_in`, `hm_new_in`, `pq_new_in`, `dq_new_in`, `strbuf_new_in`, with `allocator_hma`, `arena_allocator`, `pool_allocator`, `slab_allocator` and `allocator_free`; the plain constructors are the same words with allocator 0 (the headers of dyn_arr, hashmap, pq, deque and strbuf grew by a cell); fixed: lev's `:sort! u` read a cell past its lines.
 - stdlib: blk.sl (`blk_alloc`, `blk_free`, `blk_realloc`): the containers' blocks come from hma up to 256 KiB and are a mapping of their own above, grown with mremap (growing a dyn_arr to 100M cells: 1.6 s and 1 GB peak, now 0.9 s and 760 MB); dyn_arr and hashmap no longer map a page per container; `pq_pop` leaves the queue on the stack (`[* | pq] -> [*, pq, priority | value]`); fixed: `strbuf_append` of a part of its own buffer read freed memory when the buffer moved.
 - l2s `--docs` leaves out a file's private `__NAME` words (shown for a

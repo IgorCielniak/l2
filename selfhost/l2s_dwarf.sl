@@ -43,10 +43,10 @@ global dw-paths-len
 global dw-paths-cap
 global dw-path-at       # the last one asked for
 
-#dw-rec [* | id] -> [* | record]
+#dw-rec [* | id:int] -> [* | record]
 word dw-rec 1 - 96 * dw-ptr @ + end
 
-#dw-path-make [* | file] -> [*]
+#dw-path-make [* | file:int] -> [*]
 # The file's path added to dw-paths, its \ and " escaped.
 word dw-path-make
     let f in
@@ -68,7 +68,7 @@ word dw-path-make
     end
 end
 
-#dw-path [* | file] -> [*, addr | n]
+#dw-path [* | file:int] -> [*, addr:ptr | n:int]
 # The file's path as %line has it (always the same address).
 word dw-path
     let f in
@@ -82,7 +82,7 @@ word dw-path
     end
 end
 
-#dw-place [* | addr] -> [*, path, path-n | line]
+#dw-place [* | addr:ptr] -> [*, path:ptr, path-n:int | line:int]
 # Where the byte's text was written (0 0 0: nowhere).
 word dw-place
     addr-place
@@ -92,7 +92,7 @@ word dw-place
     end
 end
 
-#dw-line [*, path, path-n | line] -> [*]
+#dw-line [*, path:ptr, path-n:int | line:int] -> [*]
 # A %line: the code after it is that line's.
 word dw-line
     ct-tb-n @
@@ -104,7 +104,7 @@ word dw-line
     end
 end
 
-#dw-line-of [*, path, path-n, line | id] -> [*]
+#dw-line-of [*, path:ptr, path-n:int, line:int | id:int] -> [*]
 # A %line of the expansion's code (0: of no macro's), but one the code is
 # at already.
 word dw-line-of
@@ -123,7 +123,7 @@ word dw-line-of
     end
 end
 
-#dw-enter [* | id] -> [*]
+#dw-enter [* | id:int] -> [*]
 # Before the first code of the expansion (and of those it is in): its
 # call's place.
 word dw-enter
@@ -143,10 +143,10 @@ word dw-enter
     end
 end
 
-#dw-in? [*, addr | region] -> [* | flag]
+#dw-in? [*, addr:ptr | region] -> [* | flag:flag]
 word dw-in? let a r in a r @ >= a r 8 + @ < and end end
 
-#dw-given? [*, addr | region] -> [* | flag]
+#dw-given? [*, addr:ptr | region] -> [* | flag:flag]
 # The byte an expansion's token was made from is after the call's name in
 # the same text: the macro read it there.
 word dw-given?
@@ -162,7 +162,7 @@ word dw-given?
     end
 end
 
-#dw-made-from [*, addr | region] -> [* | addr]
+#dw-made-from [*, addr:ptr | region] -> [* | addr:ptr]
 # What the region's token at the address was made from (0: no text).
 word dw-made-from
     let a r in
@@ -172,15 +172,15 @@ word dw-made-from
     end
 end
 
-#dw-rewrite? [* | region] -> [* | flag]
+#dw-rewrite? [* | region] -> [* | flag:flag]
 # The region is no macro's: a rewrite's or a token hook's.
 word dw-rewrite? 64 + @ 0 == end
 
-#dw-def-at [*] -> [* | addr]
+#dw-def-at [*] -> [* | addr:ptr]
 # Where the name of the definition being compiled was written.
 word dw-def-at cur-def @ dup if def-name-at else drop kw-addr @ end end
 
-#dw-of [*, addr | any] -> [*, addr' | id]
+#dw-of [*, addr:ptr | any:flag] -> [*, addr':ptr | id:int]
 # The text the token at the address has its line from (0: it has none) and
 # the expansion it is of.  A token compile-time code made outside of macros
 # has no line of its own; with any, that of what it was made from.
@@ -213,7 +213,7 @@ word dw-of
     end
 end
 
-#dw-id [* | region] -> [* | id]
+#dw-id [* | region] -> [* | id:int]
 # The macro's expansion's record.
 word dw-id
     let r in
@@ -291,7 +291,7 @@ end
 
 # ---- The frame pass
 
-#dw-at-line [*, p | end] -> [*]
+#dw-at-line [*, p:ptr | end:ptr] -> [*]
 # A line `;%l2at N`: the code after it is of that expansion.
 word dw-at-line
     dw-len @ 0 == if 2drop ret end
@@ -309,17 +309,17 @@ word dw-row
     dw-at @ dw-last!
 end
 
-#dw-nrows [*] -> [* | n]
+#dw-nrows [*] -> [* | n:int]
 word dw-nrows dw-rows-len @ 16 / end
 
-#dw-row-id [* | row] -> [* | id]
+#dw-row-id [* | row:int] -> [* | id:int]
 word dw-row-id 16 * dw-rows @ + @ end
 
-#dw-row-sub [* | row] -> [* | n]
+#dw-row-sub [* | row:int] -> [* | n:int]
 # How many words' code started before the row.
 word dw-row-sub 16 * dw-rows @ + 8 + @ end
 
-#dw-inside? [*, id | outer] -> [* | flag]
+#dw-inside? [*, id:int | outer:int] -> [* | flag:flag]
 # The expansion is the outer one or was called in it (0: the word).
 word dw-inside?
     let id outer in
@@ -331,14 +331,14 @@ word dw-inside?
     end
 end
 
-#dw-file-no [*, path | path-n] -> [* | n]
+#dw-file-no [*, path:ptr | path-n:int] -> [* | n:int]
 # The file's number in the line table (0: no file).
 word dw-file-no
     dup 0 == if 2drop 0 ret end
     pf-file-no 1 +
 end
 
-#dw-place-out [*, path, path-n | line] -> [*]
+#dw-place-out [*, path:ptr, path-n:int | line:int] -> [*]
 # The file's number and the line, as ULEB128.
 word dw-place-out
     let a n l in
@@ -348,7 +348,7 @@ word dw-place-out
     end
 end
 
-#dw-fn [* | id] -> [* | fn]
+#dw-fn [* | id:int] -> [* | fn:ptr]
 # The number of the function of the expansion's macro (one for all of its
 # expansions).
 word dw-fn
@@ -371,13 +371,13 @@ word dw-fn
     end
 end
 
-#dw-label [* | row] -> [*]
+#dw-label [* | row:int] -> [*]
 # The label of the row, or the code's end after the last one.
 word dw-label
     dup dw-nrows < if "..@l2ln_" type put-dec else drop "..@l2pf_end" type end
 end
 
-#dw-open [*, id, outer | row] -> [*]
+#dw-open [*, id:int, outer:int | row:int] -> [*]
 # The inlined functions from the expansion called in outer to the
 # expansion id, whose code starts at the row.
 word dw-open
@@ -397,7 +397,7 @@ word dw-open
     end
 end
 
-#dw-inlines? [* | sub] -> [* | flag]
+#dw-inlines? [* | sub:int] -> [* | flag:flag]
 # The word (the sub-th, from 1) has code of expansions.
 word dw-inlines?
     let s in
@@ -408,7 +408,7 @@ word dw-inlines?
     end
 end
 
-#dw-inlined [* | sub] -> [*]
+#dw-inlined [* | sub:int] -> [*]
 # The functions inlined in the word (the sub-th, from 1), and the end of
 # its children.
 word dw-inlined
@@ -456,7 +456,7 @@ word dw-functions
     end
 end
 
-#dw-advance [*, file | line] -> [*]
+#dw-advance [*, file:int | line:int] -> [*]
 # A row of the line program where it is: its file and line
 # (DW_LNS_set_file, DW_LNS_advance_line) if not those of the row before,
 # DW_LNS_copy.

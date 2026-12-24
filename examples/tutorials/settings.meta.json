@@ -1,0 +1,6 @@
+{
+  "description": "the settings reader of docs/tutorials/errors.md: throw, try/catch, defer, error records with a message of their own",
+  "run_example": true,
+  "args": ["examples/tutorials/settings/app.conf", "examples/tutorials/settings/bad.conf", "examples/tutorials/settings/nope.conf", "examples/tutorials/settings/loop.conf"],
+  "expected_exit": 1
+}

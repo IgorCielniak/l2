@@ -108,7 +108,15 @@ sources, the stdlib or the seed changed), the libraries, the tools,
 `bin/test` (`tools/testsuite.sl`) compiles itself again with `selfhost/l2s` when
 `tools/testsuite.sl`, the stdlib or `selfhost/l2s` is newer than it and runs the new
 build; then it runs `build.sh` (`--no-build` skips it) and the matrix, with the
-matrix's options (`-j N`, `--only TEXT`, `--timeout S`, `--list`, `-v`).
+matrix's options (`-j N`, `--only TEXT`, `--changed`, `--timeout S`, `--list`, `-v`).
+
+`./bin/test --changed` leaves out the slow suites that need not run again: lev's, the
+seed's and the two corpus runs with the nasm backend, each when no file it depends on
+(`tier-paths` in `tools/matrix.sl`) differs from the commit it last passed at. It
+prints a line for each of the four, `[SKIP ]` or `[RUNS ]`, with the reason. The
+commits are in `l2-green/` of git's common directory, shared by the worktrees; any run
+of the matrix records one when a suite of the four passes with the files it depends on
+committed. CI, and the last check before a push, run everything: `./bin/test`.
 
 Every test is written in L2, in two kinds:
 
@@ -129,6 +137,9 @@ build/l2tests/l2test fib str                                     # cases whose n
 build/l2tests/l2test --flags=-O3                                 # with -O3 (asm checks skipped)
 build/l2tests/l2test --durations 10                              # and the 10 slowest cases
 ```
+
+The summary's last line is the CPU time the cases took to build and to run (nearly all
+of it is building).
 
 `tools/l2tests/run.sh` builds it with `selfhost/l2s` (or the compiler `L2C` names)
 as `build/l2tests/l2test` (`--build-only` builds it and runs nothing). Run it from

@@ -1,0 +1,5 @@
+{
+  "description": "--check-memory: a write into a freed halloc block, found at exit by its 0xfd fill; exit 1",
+  "compile_args": ["--check-memory"],
+  "expected_exit": 1
+}

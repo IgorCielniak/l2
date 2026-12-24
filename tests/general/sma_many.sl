@@ -32,7 +32,7 @@ word main
             i 2 % if
                 v i 8 * + dup @ 400 srealloc
                 dup @ i == if rot 1 + -rot end
-                swap !
+                !
             end
         end
         puti cr                              # 10000

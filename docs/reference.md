@@ -1834,6 +1834,17 @@ a new mapping and frees the old one. When no memory can be had `alloc`, `realloc
 if one is set, retry once, then print `out of memory: N bytes in WORD` to stderr and
 exit with status 1; `try_alloc`, `try_halloc` and `try_hrealloc` return the failure
 instead (-errno, -12, 0). `--leak-check` reports what was not freed.
+`--check-memory` builds a program whose `halloc`, `salloc`, `blk_alloc` and
+`arena_alloc` blocks have guard bytes on both sides and whose freed blocks are
+poisoned (`0xfd`) and kept from reuse a while: an overrun, an underrun, a write
+after a free, a double free or a free of what is no block is reported on stderr
+at the free or at exit, with the words that allocated and freed the block, and the
+program exits 1. In a program that calls C functions, C's `malloc`, `calloc`,
+`realloc` and `free` are checked the same way, the libraries' own calls too.
+`--check-memory=full` also checks each `@`, `!`, `c@`, `c!` and
+`+!` (the program is built as `-O0`). Both turn on `--crash-handler`; for a library
+they do nothing, and without them the code is unchanged. See
+[the debugging tutorial](tutorials/debugging.md#overruns-double-frees-and-use-after-free).
 
 `[ a b c ]` runs the code between the brackets and captures the cells it leaves
 into a new mapping laid out as the count followed by the cells; it pushes the

@@ -1,0 +1,4 @@
+{
+  "description": "--check-memory=full: json_free no longer reads a heap node's flags after freeing it; nothing reported",
+  "compile_args": ["--check-memory=full"]
+}

@@ -1,0 +1,5 @@
+{
+  "description": "--check-memory: an invalid hfree and mismatched frees (an salloc block by hfree, a blk_alloc mapping by blk_free with a small size) reported, the blocks kept; exit 1",
+  "compile_args": ["--check-memory"],
+  "expected_exit": 1
+}

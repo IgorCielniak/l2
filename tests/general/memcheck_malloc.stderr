@@ -1,0 +1,11 @@
+memcheck: overrun: a block of 5 bytes from malloc written past its end, at byte 5
+  allocated by malloc in past_dup <- main
+  found when freed by free in past_dup <- main
+memcheck: underrun: a block of 24 bytes from calloc written before its start, at byte -1
+  allocated by calloc in before <- main
+  found when freed by free in before <- main
+memcheck: use after free: a block of 100 bytes from realloc written after its free, at bytes 8 to 15
+  allocated by realloc in late <- main
+  freed by free in late <- main
+  found at a later free by free in main
+memcheck: 3 errors

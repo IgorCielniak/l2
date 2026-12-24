@@ -35,6 +35,48 @@ const BLK_BIG 262144
 # 1 when a block of size bytes is a mapping of its own.
 word blk_big? BLK_BIG > end
 
+ifdef __L2_CHECK_MEMORY
+# (--check-memory: a block is one of memcheck.sl's; at compile time, where
+# memcheck.sl is off, a plain one)
+
+#blk_alloc [* | size] -> [* | ptr]
+# A block of size bytes, its contents undefined (zeroed when it is a mapping).
+word blk_alloc
+    _mc_on? not if dup blk_big? if map_alloc else halloc end ret end
+    dup blk_big? if
+        dup 3 &try_alloc &map_free "blk_alloc" _mc_alloc
+        dup 0 == if drop "blk_alloc" _oom_die 0 ret end
+    else
+        dup 1 &_mc_hma_get &_mc_hma_put "blk_alloc" _mc_alloc
+        dup 0 == if drop halloc ret end
+    end
+    nip
+end noinline
+
+#blk_alloc0 [* | size] -> [* | ptr]
+# A block of size bytes, zeroed.
+word blk_alloc0
+    dup blk_alloc dup rot memzero
+end
+
+#blk_free [*, ptr | size] -> [*]
+# Frees a block from blk_alloc, blk_alloc0 or blk_realloc, given its size.
+word blk_free
+    _mc_on? not if dup blk_big? if map_free else drop hfree end ret end
+    blk_big? if 3 else 1 end "blk_free" _mc_free drop
+end noinline
+
+#blk_realloc [*, ptr, old | new] -> [* | ptr']
+# The block made new bytes (old is its size now), its first bytes kept; the
+# old block is gone.
+word blk_realloc
+    with p old new in
+        new @ blk_alloc
+        dup p @ old @ new @ min memcpy 2drop
+        p @ old @ blk_free
+    end
+end
+elsedef
 #blk_alloc [* | size] -> [* | ptr]
 # A block of size bytes, its contents undefined (zeroed when it is a mapping).
 word blk_alloc
@@ -70,6 +112,7 @@ word blk_realloc
         p @ old @ blk_free
     end
 end
+endif
 
 #allocator_new [*, alloc_q, free_q | realloc_q] -> [* | A]
 # An allocator of the three quotations (see above); free it with

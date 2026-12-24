@@ -1,5 +1,6 @@
 {
   "description": "the runner of test.sl runs tests at the same time, each in its own process: six tests meet in shared memory, and one crashing does not stop the others",
   "env": {"L2TEST_OPTS": "-v --no-timing -j 6"},
-  "expected_exit": 1
+  "expected_exit": 1,
+  "skip_flags": {"--check-memory": "a crashing test's output also has the crash handler's report", "--crash-handler": "a crashing test's output also has the crash handler's report", "--debug": "a crashing test's output also has the crash handler's report"}
 }

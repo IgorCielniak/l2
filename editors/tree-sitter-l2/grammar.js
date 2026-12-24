@@ -53,6 +53,7 @@ module.exports = grammar({
       $.enum_definition,
       $.variant_definition,
       $.const_declaration,
+      $.embed_declaration,
       $.import_statement,
       $.cimport_statement,
       $.extern_declaration,
@@ -158,6 +159,13 @@ module.exports = grammar({
       'const',
       field('name', $.word),
       field('value', choice($.number, $.string, $.char, $.word, $.word_pointer)),
+    ),
+
+    // embed NAME "path"
+    embed_declaration: $ => seq(
+      'embed',
+      field('name', $.word),
+      field('path', $.string),
     ),
 
     // import path/to/file.sl [as alias]

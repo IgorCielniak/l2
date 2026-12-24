@@ -236,6 +236,106 @@ inline :asm _threads_on? {
 }
 ;
 
+ifdef __L2_CHECK_MEMORY_FULL
+# (--check-memory=full: the guards' and freed blocks' pages, a map of
+# 65536 bytes by the pages' numbers' low 16 bits, and memcheck.sl's word
+# @, !, c@, c! and +! call on an access to a marked page when its thread
+# runs no memcheck code: the cell at TLS_DSTACK + 16 of its block, set
+# while the word runs)
+#__mc_reserve [*] -> [*]
+word __mc_reserve
+    "alignb 16" ct-output-append-bss
+    "__l2_mc_hook: resq 1" ct-output-append-bss
+    "__l2_mc_map: resb 65536" ct-output-append-bss
+end
+immediate compile-only
+__mc_reserve
+
+#c@ [* | addr] -> [* | byte]
+# The byte at addr, zero-extended.
+
+:asm c@ {
+    mov rax, [r12]
+    mov rcx, [rel __l2_mc_hook]
+    test rcx, rcx
+    jz .go
+    lea rsi, [rel __l2_mc_map]
+    mov rdx, rax
+    shr rdx, 12
+    and edx, 0xffff
+    cmp byte [rsi + rdx], 0
+    jne .marked
+    lea rdx, [rax + 0]
+    shr rdx, 12
+    and edx, 0xffff
+    cmp byte [rsi + rdx], 0
+    je .go
+.marked:
+    lea rdx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .block
+    mov rdx, [gs:8]
+.block:
+    cmp qword [rdx + 49424], 0
+    jne .go
+    sub r12, 16
+    mov [r12 + 8], rax
+    mov qword [r12], 1
+    mov qword [rdx + 49424], 1
+    push rdx
+    call rcx
+    pop rdx
+    mov qword [rdx + 49424], 0
+.go:
+    mov rax, [r12]
+    movzx rax, byte [rax]
+    mov [r12], rax
+}
+;
+
+#c! [*, addr | byte] -> [*]
+# Stores the low byte of byte at addr.
+
+:asm c! {
+    mov rax, [r12 + 8]
+    mov rcx, [rel __l2_mc_hook]
+    test rcx, rcx
+    jz .go
+    lea rsi, [rel __l2_mc_map]
+    mov rdx, rax
+    shr rdx, 12
+    and edx, 0xffff
+    cmp byte [rsi + rdx], 0
+    jne .marked
+    lea rdx, [rax + 0]
+    shr rdx, 12
+    and edx, 0xffff
+    cmp byte [rsi + rdx], 0
+    je .go
+.marked:
+    lea rdx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .block
+    mov rdx, [gs:8]
+.block:
+    cmp qword [rdx + 49424], 0
+    jne .go
+    sub r12, 16
+    mov [r12 + 8], rax
+    mov qword [r12], 257
+    mov qword [rdx + 49424], 1
+    push rdx
+    call rcx
+    pop rdx
+    mov qword [rdx + 49424], 0
+.go:
+    mov rax, [r12]
+    mov rbx, [r12 + 8]
+    add r12, 16
+    mov [rbx], al
+}
+;
+elsedef
 #c@ [* | addr] -> [* | byte]
 # The byte at addr, zero-extended.
 :asm c@ {
@@ -257,6 +357,7 @@ inline :asm _threads_on? {
     ret
 }
 ;
+endif
 
 #r@ [*] -> [* | x]  R: [* | x] -> [* | x]
 # A copy of the top of the return stack (a `for` loop's counter, or what >r pushed).
@@ -620,6 +721,50 @@ pure
 ;
 pure
 
+ifdef __L2_CHECK_MEMORY_FULL
+#@ [* | addr] -> [* | x]
+# The 64-bit cell at addr.
+# (--check-memory=full: an access to a page of a block's guards or of a
+# freed block calls memcheck.sl's hook, which looks it up: see c@)
+:asm @ {
+    mov rax, [r12]
+    mov rcx, [rel __l2_mc_hook]
+    test rcx, rcx
+    jz .go
+    lea rsi, [rel __l2_mc_map]
+    mov rdx, rax
+    shr rdx, 12
+    and edx, 0xffff
+    cmp byte [rsi + rdx], 0
+    jne .marked
+    lea rdx, [rax + 7]
+    shr rdx, 12
+    and edx, 0xffff
+    cmp byte [rsi + rdx], 0
+    je .go
+.marked:
+    lea rdx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .block
+    mov rdx, [gs:8]
+.block:
+    cmp qword [rdx + 49424], 0
+    jne .go
+    sub r12, 16
+    mov [r12 + 8], rax
+    mov qword [r12], 8
+    mov qword [rdx + 49424], 1
+    push rdx
+    call rcx
+    pop rdx
+    mov qword [rdx + 49424], 0
+.go:
+    mov rax, [r12]
+    mov rax, [rax]
+    mov [r12], rax
+}
+;
+elsedef
 #@ [* | addr] -> [* | x]
 # The 64-bit cell at addr.
 :asm @ {
@@ -628,7 +773,51 @@ pure
     mov [r12], rax         ; store on stack
 }
 ;
+endif
 
+ifdef __L2_CHECK_MEMORY_FULL
+#! [*, addr | x] -> [*]
+# Stores the 64-bit cell x at addr.
+:asm ! {
+    mov rax, [r12 + 8]
+    mov rcx, [rel __l2_mc_hook]
+    test rcx, rcx
+    jz .go
+    lea rsi, [rel __l2_mc_map]
+    mov rdx, rax
+    shr rdx, 12
+    and edx, 0xffff
+    cmp byte [rsi + rdx], 0
+    jne .marked
+    lea rdx, [rax + 7]
+    shr rdx, 12
+    and edx, 0xffff
+    cmp byte [rsi + rdx], 0
+    je .go
+.marked:
+    lea rdx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .block
+    mov rdx, [gs:8]
+.block:
+    cmp qword [rdx + 49424], 0
+    jne .go
+    sub r12, 16
+    mov [r12 + 8], rax
+    mov qword [r12], 264
+    mov qword [rdx + 49424], 1
+    push rdx
+    call rcx
+    pop rdx
+    mov qword [rdx + 49424], 0
+.go:
+    mov rax, [r12]
+    mov rbx, [r12 + 8]
+    add r12, 16
+    mov [rbx], rax
+}
+;
+elsedef
 #! [*, addr | x] -> [*]
 # Stores the 64-bit cell x at addr.
 :asm ! {
@@ -639,7 +828,51 @@ pure
     mov [rbx], rax         ; store value at address
 }
 ;
+endif
 
+ifdef __L2_CHECK_MEMORY_FULL
+#+! [*, addr | n] -> [*]
+# Adds n to the cell at addr.
+:asm +! {
+    mov rax, [r12 + 8]
+    mov rcx, [rel __l2_mc_hook]
+    test rcx, rcx
+    jz .go
+    lea rsi, [rel __l2_mc_map]
+    mov rdx, rax
+    shr rdx, 12
+    and edx, 0xffff
+    cmp byte [rsi + rdx], 0
+    jne .marked
+    lea rdx, [rax + 7]
+    shr rdx, 12
+    and edx, 0xffff
+    cmp byte [rsi + rdx], 0
+    je .go
+.marked:
+    lea rdx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .block
+    mov rdx, [gs:8]
+.block:
+    cmp qword [rdx + 49424], 0
+    jne .go
+    sub r12, 16
+    mov [r12 + 8], rax
+    mov qword [r12], 264
+    mov qword [rdx + 49424], 1
+    push rdx
+    call rcx
+    pop rdx
+    mov qword [rdx + 49424], 0
+.go:
+    mov rax, [r12]
+    mov rdx, [r12 + 8]
+    add r12, 16
+    add [rdx], rax
+}
+;
+elsedef
 #+! [*, addr | n] -> [*]
 # Adds n to the cell at addr.
 :asm +! {
@@ -649,6 +882,7 @@ pure
     add [rdx], rax
 }
 ;
+endif
 
 #cells [* | n] -> [* | bytes]
 # The size of n cells: n * 8.
@@ -713,6 +947,17 @@ pure
 }
 ;
 
+ifdef __L2_CHECK_MEMORY
+#exit [* | code] -> [*]
+# Ends the process with code (the exit system call).
+# (--check-memory: through its last checks, which the compiler writes)
+:asm exit {
+    mov rdi, [r12]         ; exit code
+    add r12, 8
+    jmp __l2_mc_exit
+}
+;
+elsedef
 #exit [* | code] -> [*]
 # Ends the process with code (the exit system call).
 :asm exit {
@@ -722,6 +967,7 @@ pure
     syscall
 }
 ;
+endif
 noreturn
 
 #and [*, x1 | x2] -> [* | flag]

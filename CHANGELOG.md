@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- test.sl: a property that fails for some integers only (the odd ones) is shrunk to its smallest input too: where halving finds no more, the values around are tried one by one (at most 2000 tries a property, as before).
 - The documentation has a map, docs/README.md. The language reference is a folder of chapters, docs/reference/, each to be read alone; the compile-time reference is its chapter compile_time_api.md; the Q&A and the philosophy are docs/faq.md and docs/philosophy.md. README.md is an introduction, and what it had on options and tools is in docs/compiler.md and docs/tools.md. `./build.sh install` installs all of docs/, `l2 docs` reads the chapters, and test_docs_links checks every link.
 - Fixed: an `as` right after a checkpoint (`#: [* | n:Cents]` and then `as int`) changed the kind the checkpoint saw: it warned where it held, and said nothing where it did not. The kind warnings write "a User", not "an User".
 - New tutorials: docs/tutorials/kinds.md (a till: kinds, enums, bits, C handles) and docs/tutorials/structs.md (a scene: structs, variants, `derive`, one of your own).

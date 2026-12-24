@@ -341,6 +341,35 @@ struct Subscription
     field owner Entry*      # its handler runs while this is eligible (0: none)
 end
 
+# What made a definition no file has as it is: the word compile-time code
+# ran it from, the struct or the macro.
+struct MadeBy
+    field entry Entry*      # the definition made
+    field name ptr
+    field name_len int
+    field file File*        # its place in a file
+    field line int
+    field col int
+end
+
+# A stack effect compile-time code declared (effs; see effect-of).
+struct SetEffect
+    field key int           # the definition's entry, or its entry + 1 for the
+                            # effect on the return stack
+    field ins int
+    field outs int
+end
+
+# A name an aliased file defines (anames, by entry's 64 bytes).
+struct AliasName
+    field name ptr
+    field name_len int
+    field struct int        # it is a struct's
+    field private int
+    field prefix ptr        # what is put before it (length 0: nothing)
+    field prefix_len int
+end
+
 # A definition's body for compile-time code (its entry's ct).
 struct CtBody
     field start ptr

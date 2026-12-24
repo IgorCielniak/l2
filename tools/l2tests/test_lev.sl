@@ -1851,6 +1851,23 @@ test "language servers: one that ends started again"
     0 __lev_init!
 end
 
+test "language servers: one that does not answer, does not read or writes without end is stopped, and lev ends"
+    # (its end of the pipe closed; silent; nonsense, and messages, for ever)
+    "a.fk" "bad\n" write-scratch 2drop
+    "exec >&-; exec sleep 100\nexec sleep 100\nexec yes junk\nexec yes 'Content-Length: 2\r\n\r\n{}'\n" lines
+    let ss in
+        ss strlist_len upto
+            ss swap strlist_get "hung.sh" 2swap write-scratch 2drop
+            "\"fake\" \".fk\" \"sh " "hung.sh" scratch-path str_cat "\" lsp-server\n500 g_lsp_wait_ms!\n" str_cat init
+            "a.fk" "bad\n" "Ax^[:%action\rRepl\r:w\r" "8x60" lev
+            "a.fk" read-scratch "badx\n" assert-str=
+        end
+    end
+    "exec sleep 100\n" "hung.sh" 2swap write-scratch 2drop
+    "a.fk" "bad\n" "" "8x70" lev last-row "lsp (fake): it does not answer: stopped (:lsp restart starts it again)" assert-str=
+    0 __lev_init!
+end
+
 #sync-same [*, keys | keys_len] -> [*]
 # The keys (then :w) on a.fk: the text the fake server has is the file's.
 word sync-same

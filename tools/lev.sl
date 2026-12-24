@@ -6242,8 +6242,10 @@ sized_global g_itimer 32         # setitimer's struct itimerval
 
 #script-timer [* | on] -> [*]
 # While a script runs, a SIGALRM every 100 ms (lev-tick): a Ctrl-C typed
-# meanwhile stops it.  (Not the terminal's own SIGINT: that would go to
-# every process in its foreground, a shell that started lev too.)
+# meanwhile stops it, and so does a SIGHUP or a SIGTERM (blocked, as the
+# loop reads them once the script is done).  (Not the terminal's own
+# SIGINT: that would go to every process in its foreground, a shell that
+# started lev too.)
 word script-timer
     g_headless @ if drop ret end
     if 100000 else 0 end
@@ -11508,17 +11510,39 @@ word lsp-say-str let s a n in s a n lsp-say a n str_free end end
 # lsp-say-err of a new string, then freed.
 word lsp-say-err-str let s a n in s a n lsp-say-err a n str_free end end
 
+global g_lsp_wait_ms            # without a terminal: how long a server may take to answer
+
+#lsp-deadline [*] -> [* | ns]
+# When (monotonic_ns) a server that did nothing since now counts as hung.
+word lsp-deadline monotonic_ns g_lsp_wait_ms @ 1000000 * + end
+
+#lsp-hung [* | ls] -> [*]
+# Without a terminal: a server that does not answer, or does not read,
+# killed and not started again, so that the keys after it do not each wait
+# for it.
+word lsp-hung
+    let s in
+        s Ls.pid@ 0 > if s Ls.pid@ SIGKILL kill ignore s Ls.pid@ 1000 lsp-reap drop end
+        s LS_OFF Ls.state!
+        s 0 lsp-ended
+        s LS_FAILED Ls.state!
+        s "it does not answer: stopped (:lsp restart starts it again)" lsp-say-err
+    end
+end
+
 #lsp-try-write [* | ls] -> [*]
 # As much of what waits for the server as its stdin takes now (the rest
 # when it has room: the loop's watcher; without a terminal, waited for).
 word lsp-try-write
-    with s in
+    lsp-deadline
+    with s dl in
         begin
             s @ Ls.wbuf@ strbuf_len 0 == if break end
             s @ Ls.infd@ 0 < if s @ Ls.wbuf@ strbuf_reset drop break end
             s @ Ls.infd@ s @ Ls.wbuf@ strbuf_str syscall.write
             let w in
                 w 0 > if
+                    dl lsp-deadline !
                     s @ Ls.wbuf@
                     let sb in
                         sb strbuf_data dup w + sb strbuf_len w - memmove
@@ -11526,6 +11550,7 @@ word lsp-try-write
                     end
                 elif w EAGAIN neg == if
                     g_headless @ if
+                        monotonic_ns dl @ >= if s @ lsp-hung break end
                         # (the server may be writing to lev: read while waiting)
                         s @ lsp-read-avail
                         s @ Ls.infd@ 0 >= if s @ Ls.infd@ POLLOUT 100 wait_fd drop end
@@ -11710,9 +11735,14 @@ word lsp-cancel
 end
 
 #lsp-wait [*, ls | id] -> [*]
-# The server's output read and handled until the request is answered (or
-# ten seconds pass, or the server ends).
-word lsp-wait 10000 lsp-wait-ms end
+# The server's output read and handled until the request is answered, or
+# the server ends; one that takes longer than g_lsp_wait_ms is stopped.
+word lsp-wait
+    let s id in
+        s id g_lsp_wait_ms @ lsp-wait-ms
+        s id lsp-req-find 0 >= s Ls.outfd@ 0 >= and if s lsp-hung end
+    end
+end
 
 #lsp-wait-ms [*, ls, id | ms] -> [*]
 # lsp-wait, for up to ms milliseconds.
@@ -11779,52 +11809,70 @@ word lsp-clen
     end
 end
 
-#lsp-rbuf-cut [*, ls | n] -> [*]
-# The first n bytes of what the server wrote dropped.
+#lsp-rbuf-cut [* | ls] -> [*]
+# What is done with of what the server wrote dropped.
 word lsp-rbuf-cut
-    let s k in
+    let s in
         s Ls.rbuf@
         let sb in
-            sb strbuf_data dup k + sb strbuf_len k - memmove
-            sb sb strbuf_len k - 0 max strbuf_truncate drop
+            s Ls.rpos@ 0 > if
+                sb strbuf_data dup s Ls.rpos@ + sb strbuf_len s Ls.rpos@ - memmove
+                sb sb strbuf_len s Ls.rpos@ - 0 max strbuf_truncate drop
+                s 0 Ls.rpos!
+            end
         end
     end
 end
 
+const LSP_HEAD_MAX 65536        # a message's header is shorter
+
 #lsp-parse [* | ls] -> [* | n]
-# The whole messages the server wrote, handled: how many.
+# The whole messages the server wrote, handled: how many.  (A message is
+# passed over before it is handled: this word may run again meanwhile,
+# see lsp-dispatch.)  A server that writes no messages is killed.
 word lsp-parse
     0
     with s count in
         begin
-            s @ Ls.rbuf@ strbuf_str
+            s @ Ls.rbuf@ strbuf_str s @ Ls.rpos@ - swap s @ Ls.rpos@ + swap
             let a n in
-                a n "\r\n\r\n" index_of
-                dup 0 < if drop break end
+                a n LSP_HEAD_MAX min "\r\n\r\n" index_of
+                dup 0 < if
+                    drop
+                    n LSP_HEAD_MAX >= if
+                        s @ dup Ls.rbuf@ strbuf_len Ls.rpos!
+                        s @ "what it writes are no messages: stopped" lsp-say-err
+                        s @ LS_FAILED Ls.state!
+                        s @ Ls.pid@ 0 > if s @ Ls.pid@ SIGKILL kill ignore end
+                    end
+                    break
+                end
                 let he in
                     a he lsp-clen
                     let len in
-                        len 0 < if s @ he 4 + lsp-rbuf-cut continue end
+                        len 0 < if s @ dup Ls.rpos@ he 4 + + Ls.rpos! continue end
                         n he 4 + len + < if break end
+                        s @ dup Ls.rpos@ he 4 + len + + Ls.rpos!
                         a he + 4 + len json_parse
-                        s @ he 4 + len + lsp-rbuf-cut
                         dup if s @ swap lsp-dispatch count count @ 1 + ! else drop end
                     end
                 end
             end
         again
+        s @ lsp-rbuf-cut
         count @
     end
 end
 
 #lsp-read-avail [* | ls] -> [*]
-# What the server wrote (until it would block) read and its messages
-# handled; at the end of its output, its end seen to (lsp-eof).
+# What the server wrote (until it would block, 4 MB at most: the rest the
+# next time) read and its messages handled; at the end of its output, its
+# end seen to (lsp-eof).
 word lsp-read-avail
     0
     with s eof in
         s @ Ls.outfd@ 0 < if ret end
-        begin
+        64 upto drop
             s @ Ls.rbuf@ 65536 strbuf_reserve drop
             s @ Ls.outfd@ s @ Ls.rbuf@ strbuf_data s @ Ls.rbuf@ strbuf_len + 65536 syscall.read
             let got in
@@ -11836,7 +11884,7 @@ word lsp-read-avail
                     break
                 end
             end
-        again
+        end
         s @ lsp-parse
         g_headless @ not over 0 > and if draw g_scr @ tui_render end
         drop
@@ -11883,7 +11931,7 @@ word lsp-close-fds
         s Ls.outfd@ 0 >= if s Ls.outfd@ close ignore end s -1 Ls.outfd!
         s Ls.errfd@ 0 >= if s lsp-on-err end
         s Ls.errfd@ 0 >= if s Ls.errfd@ close ignore end s -1 Ls.errfd!
-        s Ls.wbuf@ strbuf_reset drop s Ls.rbuf@ strbuf_reset drop s Ls.queue@ strbuf_reset drop
+        s Ls.wbuf@ strbuf_reset drop s Ls.rbuf@ strbuf_reset drop s 0 Ls.rpos! s Ls.queue@ strbuf_reset drop
     end
 end
 
@@ -11923,13 +11971,19 @@ end
 
 #lsp-eof [* | ls] -> [*]
 # The server's output ended: on a terminal the loop tells its end
-# (lsp-ended); without one, waited for.
+# (lsp-ended); without one, waited for (one that runs on is stopped).
 word lsp-eof
     let s in
         s Ls.w_out@ dup if ev_cancel else drop end s 0 Ls.w_out!
         s Ls.outfd@ 0 >= if s Ls.outfd@ close ignore end s -1 Ls.outfd!
         s Ls.w_child@ 0 == if
-            s Ls.pid@ 0 > if s s Ls.pid@ 2000 lsp-reap lsp-ended end
+            s Ls.pid@ 0 > if
+                monotonic_ns
+                s Ls.pid@ 2000 lsp-reap
+                let t0 code in
+                    monotonic_ns t0 - 2000000000 < if s code lsp-ended else s 0 Ls.pid! s lsp-hung end
+                end
+            end
         end
     end
 end
@@ -12117,7 +12171,7 @@ word lsp-start
                     in_w lsp-nonblock out_r lsp-nonblock err_r lsp-nonblock
                     s @ pid Ls.pid! s @ in_w Ls.infd! s @ out_r Ls.outfd! s @ err_r Ls.errfd!
                     s @ LS_INIT Ls.state! s @ 1 Ls.synced!
-                    s @ Ls.rbuf@ strbuf_reset drop s @ Ls.wbuf@ strbuf_reset drop s @ Ls.queue@ strbuf_reset drop
+                    s @ Ls.rbuf@ strbuf_reset drop s @ 0 Ls.rpos! s @ Ls.wbuf@ strbuf_reset drop s @ Ls.queue@ strbuf_reset drop
                     g_headless @ not if
                         s @ g_loop @ out_r EPOLLIN q( s | drop s @ lsp-read-avail ) ev_on_fd Ls.w_out!
                         s @ g_loop @ err_r EPOLLIN q( s | drop s @ lsp-on-err ) ev_on_fd Ls.w_err!
@@ -12261,9 +12315,11 @@ word lsp-server-request
 end
 
 #lsp-dispatch [*, ls | message] -> [*]
-# A message from the server handled (then freed, unless it is kept).
+# A message from the server handled (then freed, unless it is kept).  One
+# may come while another is handled (lsp-try-write reads while it waits).
 word lsp-dispatch
-    let s m in
+    g_lsp_msg @ g_lsp_keep @
+    let s m m0 k0 in
         1 g_lsp_in+!
         0 g_lsp_keep! m g_lsp_msg!
         m "method" json_get json_str m "id" json_get
@@ -12277,7 +12333,7 @@ word lsp-dispatch
             end
         end
         g_lsp_keep @ not if m json_free end
-        0 g_lsp_msg!
+        m0 g_lsp_msg! k0 g_lsp_keep!
         -1 g_lsp_in+!
     end
 end
@@ -12291,7 +12347,7 @@ word lsp-new
             s c Ls.conf!
             ra rn str_copy s swap Ls.rootn! s swap Ls.root!
             s 0 Ls.pid! s -1 Ls.infd! s -1 Ls.outfd! s -1 Ls.errfd!
-            s 4096 strbuf_new Ls.rbuf! s 256 strbuf_new Ls.wbuf! s 256 strbuf_new Ls.queue!
+            s 4096 strbuf_new Ls.rbuf! s 0 Ls.rpos! s 256 strbuf_new Ls.wbuf! s 256 strbuf_new Ls.queue!
             s LS_OFF Ls.state! s 0 Ls.next_id! s 8 da_new Ls.reqs!
             s 0 Ls.init! s 0 Ls.caps! s 0 Ls.sync! s 16 Ls.enc!
             s 0 Ls.w_out! s 0 Ls.w_err! s 0 Ls.w_in! s 0 Ls.w_child! s 0 Ls.timer!
@@ -12363,6 +12419,7 @@ end
 # The client's state, and the servers lev knows.
 word lsp-init
     8 da_new g_lsp_confs! 8 da_new g_lsp_servers!
+    30000 g_lsp_wait_ms!
     1 g_lsp_on! 0 g_lsp_l2! 1 g_lsp_hints! 1 g_lsp_sem! 1 g_wordkinds!
     lsp-conf-defaults
 end
@@ -18343,17 +18400,19 @@ end
 
 #term-pump [* | buf] -> [*]
 # Without a terminal: the program's output read until it pauses (the first
-# wait as long as the term's wait, then 150 ms), or ends (then waited for).
+# wait as long as the term's wait, then 150 ms), ends (then waited for), or
+# went on for ten seconds.
 word term-pump
-    dup Buf.term@
-    let b t in
+    dup Buf.term@ monotonic_ns 10000000000 +
+    let b t dl in
         t Term.done@ if ret end
         t Term.wait@
         with ms in
             while t Term.fd@ POLLIN ms @ wait_fd 0 > do
                 b term-read 0 <= if
-                    b t Term.pid@ wait_code term-ended ret
+                    b t Term.pid@ 2000 lsp-reap term-ended ret
                 end
+                monotonic_ns dl >= if break end
                 ms 150 !
             end
             t 0 Term.wait!
@@ -21394,7 +21453,8 @@ end
 # A key from the terminal (the loop calls it).
 word on-key
     dup TUI_KEY_RESIZE == if drop g_scr @ tui_term_size tui_screen_resize draw g_scr @ tui_render ret end
-    dup TUI_KEY_EOF == if drop g_loop @ ev_stop ret end
+    # (the terminal gone, maybe before its SIGHUP: as for that)
+    dup TUI_KEY_EOF == if drop rec-all 1 g_rec_keep! g_loop @ ev_stop ret end
     dup 26 == g_mode @ M_NORMAL == and if drop tui_suspend g_scr @ tui_invalidate draw g_scr @ tui_render ret end
     handle help-guard asm-sync
     g_quit @ if g_loop @ ev_stop ret end

@@ -1997,7 +1997,7 @@ global lint-now     # the lint running (its name)
 
 #lint-names [*] -> [*, addr | n]
 # The lints of -W all that are plugins.
-word lint-names "exit-code main-effect self-recursion idiom" end
+word lint-names "exit-code main-effect self-recursion idiom unreachable" end
 
 #lint-ask [*, addr | n] -> [*]
 # -W NAME: the lint is loaded.

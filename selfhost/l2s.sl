@@ -2902,7 +2902,6 @@ inline :asm lg-mtn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xbf8] } ;     
 # A lint's (0: none of that name).
 word lint-bit
     with a n in
-        a @ n @ "unreachable" s= if 2 ret end
         a @ n @ "unused" s= if 64 ret end
         a @ n @ "unused-import" s= if 128 ret end
         a @ n @ "must-use" s= if 256 ret end
@@ -6321,44 +6320,6 @@ word ct-string-op?
     str-text 0 > if c@ '"' == else drop 0 end
 end
 
-#lint-at-end? [* | op] -> [* | flag]
-# The op's place in its file is an `end`: a block's closing code.
-word lint-at-end?
-    let o in
-        o 40 + @ 0 == if 0 ret end
-        o 40 + @ file-abs-path str-text o 24 + @ source-line not if 2drop 0 ret end
-        o 32 + @ 1 -
-        let a n k in
-            # (a column counts characters)
-            while k 0 > n 0 > and do
-                a 1 + a! n 1 - n!
-                n 0 > if a c@ 0xc0 band 0x80 != else 1 end if k 1 - k! end
-            end
-            n 3 >= if a 3 "end" s= else 0 end n 3 > if a 3 + c@ 33 < and end
-        end
-    end
-end
-
-#lint-closing? [*, op | last] -> [* | flag]
-# After the call last, which does not return: the op is code a block ends
-# with (its frame taken off, a try's part ended, the bodies of its defers,
-# which stand before the call), not code written there.
-word lint-closing?
-    let o w in
-        o @ 3 == if
-            o 8 + @ o 16 + @
-            let a n in
-                a n "__with_leave" s= a n "_try_pop" s= or a n "_fin_none" s= or if 1 ret end
-            end
-        end
-        o 40 + @ w 40 + @ == if
-            o 24 + @ w 24 + @ < if 1 ret end
-            o 24 + @ w 24 + @ == o 32 + @ w 32 + @ < and if 1 ret end
-        end
-        o lint-at-end?
-    end
-end
-
 #struct-name-at? [* | place] -> [* | flag]
 # The word before the place (a text's, a NUL before it) is struct, cstruct
 # or cunion: a struct's name is there.
@@ -6420,48 +6381,14 @@ word lint-must-use
     end
 end
 
-#lint-word-must-use [* | entry] -> [*]
-# lint-word with must-use the one lint on, as in every plain build.
-word lint-word-must-use
+#lint-word [* | entry] -> [*]
+# must-use, on the word's operations.
+word lint-word
     lw-rec dup 24 + @ 48 - swap 16 + @
     with last p in
         while p @ last @ < do
             p @ @ 3 == if p @ p @ 48 + lint-must-use end
             p p @ 48 + !
-        end
-    end
-end
-
-#lint-word [* | entry] -> [*]
-# The lints on its ops (the seen definition of its name).
-word lint-word
-    lint-on @ 256 == if lint-word-must-use ret end
-    dup lw-rec
-    with e r in
-        r @ 16 + @ r @ 24 + @ 0 0 0 0
-        with p q da dn rep dop in
-            while p @ q @ < do
-                p @ @ p @ p @ 48 + q @ < if p @ 48 + else 0 end
-                with k o x in
-                    k @ 6 == k @ 8 == or k @ 10 == or k @ 11 == or if
-                        da 0 ! rep 0 !
-                    else k @ 5 != if
-                        da @ if rep @ not 2 lint? and else 0 end if o @ dop @ lint-closing? not else 0 end if
-                            ct-tb-n @ lint-s swap !
-                            "unreachable code after '" tb-append da @ dn @ tb-append "'" tb-append
-                            "unreachable" o @ k @ 3 == if o @ 16 + @ else 1 end lint-at-op
-                            rep 1 !
-                        end
-                    end end
-                    k @ 9 == if
-                        "ret" dn swap ! da swap ! rep 0 ! dop o @ !
-                    else k @ 3 == if o @ 8 + @ o @ 16 + @ exit-word? else 0 end if
-                        da o @ 8 + @ ! dn o @ 16 + @ ! rep 0 ! dop o @ !
-                    end end
-                    256 lint? k @ 3 == and x @ 0 != and if o @ x @ lint-must-use end
-                end
-                p p @ 48 + !
-            end
         end
     end
 end

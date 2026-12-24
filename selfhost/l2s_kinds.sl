@@ -464,7 +464,7 @@ global kd-last          # the kind of the let name read last
 # A note at the end of the log.
 word kd-note
     let what k cell a n in
-        lg-on @ lg-mute @ 0 == and lg-n @ lg-guards >= and k 0 > and not if ret end
+        lg-on @ lg-mute @ 0 == and lg-n @ lg-guards >= and k 0 >= and not if ret end
         kd-ntn @ kd-ntc @ == if
             kd-ntc @ 2 * 256 max
             let cap in
@@ -1333,6 +1333,7 @@ word kc-literal
     dup 0 < if neg dup 0 > if 2 * end end
     dup 0 < swap 0x10000000000000 >= or if K-INT KC-LIT bor KC-BITS bor else K-INT KC-LIT bor end
 end
+wrapping
 
 #kc-root [* | id] -> [* | id']
 # What a kind of its own is made over in the end.
@@ -3334,6 +3335,7 @@ word ft-key
         0
     end
 end
+wrapping
 
 #ft-find [* | key] -> [* | slot]
 # The key's slot, or the empty one where it goes.

@@ -94,9 +94,12 @@ A character literal holds exactly one character or one escape.
 ### String literals
 
 `"text"` pushes two cells: the address of the bytes and their length (on top). The
-bytes live in the program's data section and are followed by a NUL byte (so
-`"text" drop` is a C string). Equal literals share their bytes (unless
-`--no-string-dedup` is given), so writing into one changes them all. A string may
+bytes live in the program's read-only data and are followed by a NUL byte (so
+`"text" drop` is a C string). A store into them is a segmentation fault: change a
+copy (`str_copy`, or a `strbuf`). Equal literals share their bytes (unless
+`--no-string-dedup` is given): the same text in two places is one address. In
+compile-time code and `eval` the bytes are in writable memory, and a store would
+change them for every use. A string may
 span lines; the line break is part of it. Escapes:
 
 | Escape | Byte |
@@ -231,6 +234,7 @@ end
 | `word ... end noinline` | the word is never inlined automatically (see the README's optimization levels) |
 | `word ... end must-use`, `:asm ... ; must-use` | its result must be used: a drop (`drop`, `2drop`) right after a call throws it away, which is a warning (`-W no-must-use` turns it off) and an error under `--check`; `ignore` drops it on purpose (marked so in the stdlib: the I/O, file, network, process, descriptor and thread words that return a negative errno, and those that allocate what they return: `alloc`, `halloc`, `strbuf_new`, `da_new`, `gen_new`, ...) |
 | `word ... end pure`, `:asm ... ; pure` | checked (`definition-pure-error` names the op): it reads and writes only its locals' cells, makes no list and calls only pure words (the stdlib's integer, comparison and stack words are; an `:asm` word's `pure` is taken as written); with folding on (not -O0 or --debug), a call whose arguments are integer literals runs at compile time and its results replace it (`10 fib` is `55`), when the word has an effect comment and the run ends in a million ops; at `-O3` its calls with the same arguments are made once, and out of a loop that is sure to make them |
+| `word ... end wrapping` | its arithmetic may wrap around on purpose (a hash, a random number, unsigned values): `--check-overflow` does not check the `+`, `-`, `*`, ... written in it and in its `q( ... )` quotations (the words it calls are checked unless marked too); without that option it says nothing |
 | `word ... end noreturn`, `:asm ... ; noreturn` | a call of the word ends its path: the stack effect check, `--check-rstack` and the `unreachable` lint go no further (the stdlib's `exit`, `die`, `abort` and `abort_msg` are marked so) |
 | `word ... end returns-twice`, `:asm ... ; returns-twice` | a call of the word may be gone on from again later, with the registers put back (as C's `setjmp`: core's `get_addr`, except.sl's `try`); `-O3` compiles a word calling it with its stacks in memory across the call, or as `-O2` does when the code after the call reads a value made before it or the call is inside a `with` block |
 | `word ... end immediate` | the word runs when the parser meets it, inside a definition or at the top level, instead of being compiled into the caller |
@@ -337,7 +341,9 @@ body changes are read from its code. An xmm operand travels in a general
 register the compiler picks (one the body does not name) and is moved to and
 from its xmm register around the body. A call is made this way when the word
 loads at most 6 inputs, leaves at most one new value, and its body leaves `rbx`
-and `r14` alone; otherwise it is called as any `:asm` word.
+and `r14` alone; otherwise it is called as any `:asm` word. The body may use the
+native stack for room of its own (`sub rsp, 32`, `[rsp + 8]` in it, `lea` or `mov`
+from `rsp`, `add rsp, 32`, balanced pushes and pops), not look above it.
 
 The errors: `parser-asm-operand-register` (an unknown register, one of the
 compiler's, an output without one), `parser-asm-operand-count` (the effect
@@ -883,6 +889,9 @@ kind that takes one cell (a `str` takes two: write a `ptr` and an `int`).
 | `Shape.tag` | `[* \| s] -> [* \| tag]`: the tag of a value |
 | `Shape.size`, `Shape.count` | the bytes of the largest case's record, and the number of cases |
 | `Shape.free` | `[* \| s] -> [*]`: frees a record a constructor made (not the values its fields point to) |
+
+On a `let` name with the variant's kind a field is `s.rect.w@` and `w s.rect.w!`, as a
+struct's (see [`let` locals](#let-locals)): `let s:Shape in s.rect.w@ s.rect.h@ * end`.
 
 A constructor allocates its own case's size; to write another case over a record,
 give `.at` one of `Shape.size` bytes.
@@ -1703,7 +1712,7 @@ What the handler can do with the handle:
 | `ct-def-place` | where it is: a source origin (`source-origin-start-line`, ...) |
 | `ct-def-tokens` | a word's body (a Syntax value without `word NAME` and `end`); nil for `:asm`. In a file imported `as` a name, its names with that name before them |
 | `ct-def-effect` | `[* \| h] -> [*, in \| out]`: its stack effect's counts, nil nil when it has none |
-| `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `immediate`, `compile-only`, `runtime-only`) is set |
+| `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `wrapping`, `immediate`, `compile-only`, `runtime-only`) is set |
 | `ct-def-set-flag` | `[*, h, flag \| on] -> [*]`: sets or clears a flag |
 | `ct-def-set-priority`, `ct-def-rename` | `[*, h \| n]`, `[*, h \| name]` |
 | `ct-def-set-effect` | `[*, h, in \| out] -> [*]`: the effect the stack check takes for it |
@@ -1792,7 +1801,7 @@ read before one.
 
 `import modifiers_builtin.sl` (imported by nothing else) makes the built-in
 modifiers (`inline`, `preserve`, `priority`, `noinline`, `noreturn`,
-`returns-twice`, `must-use`, `pure`, `immediate`, `compile-only`, `runtime-only`, `runtime`) ones
+`returns-twice`, `must-use`, `pure`, `wrapping`, `immediate`, `compile-only`, `runtime-only`, `runtime`) ones
 written with the API, as `control.sl` writes `if` and the loops: a program builds
 to the same code with the same messages either way
 (`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so).
@@ -2501,6 +2510,22 @@ checks for overflow or underflow at run time unless `--stack-guard` (an
 inaccessible page below each stack, which `--crash-handler` also puts there),
 `--check-dstack` or `--debug` asks for it.
 
+Integer arithmetic wraps around at 64 bits, unchecked. Under `--check-overflow` the
+stdlib's `+`, `-`, `*`, `neg`, `abs`, `inc`, `dec`, `shl`, `sal` and `+!` stop the
+program when the signed result does not fit, with exit status 134:
+
+    error: integer overflow in word: f (area.sl:12): 9223372036854775807 + 1
+
+A `shl` stops when its count is not 0 to 63 or when neither `shr` nor `sar` by the
+count gives the value back: a shift into the sign bit is allowed (`1 63 shl`,
+`0xff 56 shl`), one that loses bits is not (`3 63 shl`). Code that wraps on purpose
+is in words marked `wrapping`. The line is that of the source: a macro's call, an
+inline word's own body. Not checked: compile-time code, `:asm` words, the unsigned and
+floating-point words, `for`'s counter. The option goes with every `-O` level,
+`--debug`, `--ct-run-main` and `--leak-check`; sums of constants are then done at run
+time, and each operation takes a few instructions more. Without it the code is the
+same as ever.
+
 A program that wants to handle an overflow calls `stack_guard` of `fault.sl` at its
 start (the lowest page of each stack becomes inaccessible, at no cost while it runs)
 and installs its handler with `signal_handle_fault`, which runs it on stacks with
@@ -2511,7 +2536,8 @@ room; `fault_stack` names the stack that overflowed. `tui.sl` does both, so
 
 | Where | What lives there |
 |---|---|
-| data section | string literals, `global` and `sized_global` variables, what compile-time code adds with `ct-output-append-data` |
+| read-only data (`.rodata`) | string and float literals, embedded files |
+| data section | `global` and `sized_global` variables, what compile-time code adds with `ct-output-append-data` |
 | `.bss` | the stacks, `{ ... }` lists, the main thread's block `tls` points at |
 | anonymous mappings | `alloc`, `[ ... ]` lists, structs returned by C functions |
 

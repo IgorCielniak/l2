@@ -683,7 +683,7 @@
           }
         },
         {
-          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(immediate|compile\\-only|runtime|runtime\\-only|inline|preserve|noinline|noreturn|returns\\-twice|must\\-use|pure)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(immediate|compile\\-only|runtime|runtime\\-only|inline|preserve|noinline|noreturn|returns\\-twice|must\\-use|pure|wrapping)(?![^\\s()\\[\\]{};,#\\\"'`])",
           "captures": {
             "1": {
               "name": "storage.modifier.l2"

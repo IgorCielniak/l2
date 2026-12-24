@@ -538,6 +538,42 @@ width, `field tag 3`, has `Item.tag.addr`, its address, instead. `cstruct` lays
 fields out as C does (with alignment and C types) for records shared with C; see the
 [reference](../reference.md#struct-cstruct-and-cunion).
 
+## Enums
+
+`enum.sl` names a set of values: `enum Level debug info warn error end` makes the
+constants `Level.debug` (0) to `Level.error` (3), `Level.count` (4) and `Level.name`,
+the text of a value. A number after a member sets its value, and the ones after it
+count on from there. A `match` on the members warns at its `end` about any it leaves
+out, unless it has a `[_]` clause:
+
+```l2
+import stdlib.sl
+import enum.sl
+
+enum Level debug info 10 warn error end
+
+#loud? [* | level] -> [* | flag]
+word loud?
+  match
+    [Level.debug | Level.info] => 0
+    [Level.warn | Level.error] => 1
+  end
+end
+
+word main
+  Level.warn puti cr                       # 11
+  Level.error Level.name puts
+  Level.info loud? puti Level.error loud? puti cr
+  0
+end
+```
+
+```output
+11
+error
+01
+```
+
 ## Hash maps
 
 `hashmap.sl` maps integer keys to integer values. The queries and updates leave the

@@ -167,7 +167,11 @@ word ir-step
             elif c 0.44 f< d @ 1 >= and if
                 sb @ part 0 70 g-int +n " " +s "shl shr sar" g-pick +s drop
             elif c 0.48 f< d @ 1 >= and if
-                sb @ part "3 -7 1 10 8 -16 1000000007 -1 2 64" g-pick +s " " +s "/ %" g-pick +s drop
+                # (by -1, of a value halved: the least number's quotient traps)
+                "3 -7 1 10 8 -16 1000000007 -1 2 64" g-pick
+                let k kn in
+                    sb @ part k kn "-1" streq if "1 sar " +s end k kn +s " " +s "/ %" g-pick +s drop
+                end
             elif c 0.52 f< d @ 1 >= and if
                 sb @ part d @ 6 min g-below +n " pick" +s drop d 1 +!
             elif c 0.64 f< if
@@ -373,6 +377,11 @@ word ir-helper
         let pk in
             pk helpers @ 1 + == if
                 sb @ part "pr" +s drop
+            elif 0.2 g-chance if
+                # calls of pure words with the same arguments, in a line and
+                # in loops (made each round, in some rounds, after a store)
+                sb @ part "2dup pl >r pl r> bxor 5 +,2dup pl >r pl r> 3 * +,2dup pm - >r pm + r> -,0 4 for 2 pick 2 pick pl + end + bxor,0 5 for r@ 2 == if 2 pick 2 pick pl + end end + bxor,0 3 for 2 pick 2 pick pm - + r@ buf swap ! end + bxor,0 zero @ 2 + for 1 pick 7 pl r@ + + end + bxor,0 3 for 2 pick 2 pick pl 2 for 3 pick 3 pick pl + end + end + bxor"
+                44 g-pick-by +s drop d -1 +!
             elif 0.3 g-chance if
                 # :asm put in place that keeps to its cells: two values in, one out
                 sb @ part "csub" +s drop d -1 +!
@@ -455,10 +464,11 @@ end
 
 #ir-loop [*, sb, body | body_len] -> [* | sb]
 # A loop around the body: while, begin with a break, with a continue at
-# the head again, or one that runs while a flag is set.
+# the head again, one that runs while a flag is set, or a for loop whose
+# index is read (by name or by number), with a break or a continue.
 word ir-loop
     let sb b bn in
-        4 g-below
+        6 g-below
         let shape in
             shape 0 == if
                 sb part "0 while dup " +s 0 3 g-int +n " < do >r " +s b bn +s " r> 1 + end drop" +s drop
@@ -469,6 +479,11 @@ word ir-loop
                 # continue: the test at the head again, on a value made there
                 sb part "0 begin 1 + dup " +s 1 4 g-int +n " > if break end dup " +s "2 %,3 band,1 shr" 44 g-pick-by +s
                 " if continue end >r " +s b bn +s " r> again drop" +s drop
+            elif shape 4 >= if
+                # a for loop's index, read around the body
+                sb part "0 " +s shape 4 == if 0 5 g-int +n else "buf @ 7 band" +s end " for i in i + " +s
+                ",i 2 == if break end ,i 1 band if i - continue end ,i 3 for j in i j * + 1 loop-index - end + " 44 g-pick-by +s
+                ">r " +s b bn +s " r> " +s "i,0 loop-index,r@ i +" 44 g-pick-by +s " 3 * bxor end buf @ + buf swap !" +s drop
             else
                 # a loop that runs while a flag is set (some ways clear it)
                 sb part "1 0 begin over 0 == if break end 1 + dup " +s 1 3 g-int +n " > if nip 0 swap end >r >r " +s
@@ -647,7 +662,13 @@ end
 # recurse (one through a tail call), and a word of two values in and two
 # out.
 word fixed
-    "#stk [*, a | b] -> [* | c]
+    "#pl [*, a | b] -> [* | c]
+word pl 7 band 3 + for dup 1 shr bxor r@ + end end pure
+
+#pm [*, a | b] -> [*, c | d]
+word pm 2dup bxor 3 band for swap r@ + end end pure noinline
+
+#stk [*, a | b] -> [* | c]
 :asm stk {
     mov rax, [r12]
     add r12, 8

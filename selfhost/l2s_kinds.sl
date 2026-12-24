@@ -899,7 +899,7 @@ end
 # An integer literal's kind.
 word kc-literal
     dup 0 == if drop K-INT KC-LIT bor KC-ZERO bor ret end
-    dup 0 < if neg 2 * end
+    dup 0 < if neg dup 0 > if 2 * end end
     dup 0 < swap 0x10000000000000 >= or if K-INT KC-LIT bor KC-BITS bor else K-INT KC-LIT bor end
 end
 
@@ -2425,6 +2425,9 @@ end
 word ft-own
     ft-ev 1 !
     kd-own @ dup 0 == if drop ret end
+    # (most words' effects name no kind)
+    dup fx-read
+    fx-ok @ fx-ina @ 0 != and if fx-ina @ fx-inn @ ':' index_of_byte 0 < if drop ret end end
     ft-sig
     let s in
         s 1 == if ret end
@@ -2900,6 +2903,7 @@ word ft-pick
         0x7000ac0200000000 c shr 1 band 0 == if drop 0 ret end
     end
     let logged in
+        logged if ft-ev @ 0 == if ft-own end end
         ft-setn @ 0 == if logged if ft-ev @ 1 == else 1 end if 0 ret end end
         tok @ tok-len @ ft-name
         let a n in
@@ -2922,7 +2926,6 @@ end
 #ft-floats? [*] -> [* | flag]
 # The two cells on top are floats here.
 word ft-floats?
-    ft-ev @ 0 == if ft-own end
     ft-ev @ 1 == if 0 ret end
     ft-follow
     ft-live @ 0 ft-top 1 == and 1 ft-top 1 == and

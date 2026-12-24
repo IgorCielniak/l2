@@ -89,6 +89,7 @@ word main
         a 22 q( - ) sort_by a 22 show
         # (one with a cell is not known)
         a 22 1 q( with a b m in a @ b @ - m @ * end ) curry sort_by a 22 show
+        a 8 - 23 8 * free
     end
     1 5 &inc3 quot times-of puti cr
     1 0 &inc3 quot times-of puti cr

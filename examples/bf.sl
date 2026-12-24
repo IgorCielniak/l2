@@ -1,6 +1,6 @@
 # bf - a Brainfuck interpreter
 #
-#   ./build/l2c examples/bf.sl -o bf
+#   l2s examples/bf.sl -o bf
 #   ./bf                        # runs the two bundled programs
 #   ./bf prog.b < input.txt     # runs the program in prog.b
 #

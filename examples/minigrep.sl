@@ -1,6 +1,6 @@
 # minigrep - search lines for a regular expression, a small grep
 #
-#   ./build/l2c examples/minigrep.sl -o minigrep
+#   l2s examples/minigrep.sl -o minigrep
 #   ./minigrep [-i] [-n] [-c] [-v] [-o] PATTERN [FILE...]
 #   ./minigrep -n 'ERROR|WARN' app.log
 #   dmesg | ./minigrep -i -c usb

@@ -329,6 +329,81 @@ region, so a forgotten `str_free` makes no system call to notice. That is what
 `halloc_count` is for. [debugging.md](debugging.md#leaks-memory-and-file-descriptors)
 has more.
 
+## Overruns and use after free
+
+A write past the end of a block, or into a block that is already free, often seems to work.
+The program breaks later, somewhere else. This one has both mistakes, and
+runs without a complaint:
+
+<!-- file: over.sl -->
+
+```l2
+import stdlib.sl
+import hma.sl
+
+#fill [*, a | n] -> [*]
+# Stores 0, 1, ... in n cells.
+word fill let a n in n 1 + for i in i a i 8 * + swap ! end end end
+
+word main
+    4 cells halloc 4 cells halloc let a b in
+        a 4 fill                    # writes 5 cells
+        a hfree
+        b 4 cells memzero
+        b hfree
+        b @ puti cr                 # reads a free block
+    end
+    0
+end
+```
+
+`--check-memory` builds the program with guard bytes around every block, and fills a block
+that is freed:
+
+```bash
+l2s over.sl --check-memory -o over
+./over; echo "exit $?"
+```
+
+```text
+[info] built over
+memcheck: overrun: a block of 32 bytes from halloc written past its end, at bytes 32 to 39
+  allocated by halloc in main
+  found when freed by hfree in main
+-144680345676153347
+memcheck: 1 error
+exit 1
+```
+
+The first line of a report says what happened, the others which words allocated and freed the
+block. An overrun is found when the block is freed, or at the end. A read of a free block
+is not reported here, but it gives a strange number instead of the old value.
+`--check-memory=full` looks at every read and write as it happens. The program is then much
+slower:
+
+```bash
+l2s over.sl --check-memory=full -o over
+./over; echo "exit $?"
+```
+
+```text
+[info] built over
+memcheck: overrun: a write of 8 bytes to a block of 32 bytes from halloc, at bytes 32 to 39
+  written by ! in fill <- main
+  allocated by halloc in main
+memcheck: use after free: a read of 8 bytes from a block of 32 bytes from halloc, freed, at bytes 0 to 7
+  read by @ in main
+  allocated by halloc in main
+  freed by hfree in main
+-144680345676153347
+memcheck: 2 errors
+exit 1
+```
+
+The check covers the heap, pools, arenas and C's `malloc`, not `alloc`: past the end of such
+a mapping the processor itself often stops the program. Test with `--check-memory`, and
+release without it: a normal build has nothing of it.
+
 ## When memory runs out
 
 When `alloc`, `realloc`, `halloc` or `hrealloc` cannot get memory, they call the

@@ -1,6 +1,6 @@
 # wordfreq - count the words of a text and print the most frequent ones
 #
-#   ./build/l2c examples/wordfreq.sl -o wordfreq
+#   l2s examples/wordfreq.sl -o wordfreq
 #   ./wordfreq < some.txt          # the 10 most frequent words
 #   ./wordfreq 25 < some.txt       # the 25 most frequent
 #

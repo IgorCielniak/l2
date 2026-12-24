@@ -188,9 +188,10 @@ end
 ```
 
 The second quotation takes `step` with it: the names before the `|` are copied into the
-quotation when it is made. In the quotation such a name pushes an *address*, so
-`step @` reads it, also when `step` was a `let` name. Such a quotation has memory of its own, and `qfree` frees it.
-A quotation without names has nothing to free.
+quotation when it is made. In the quotation such a name pushes an *address*, so `step @`
+reads it, also when `step` was a `let` name. Such a quotation has memory of its own, and
+`qfree` frees it. A quotation without names has
+nothing to free.
 
 Many words of the standard library take a quotation. In `weblog` one says how to sort,
 and another what to do with each page:

@@ -1,6 +1,6 @@
 # kvstore - a key-value store kept in a sorted map and saved to a file
 #
-#   ./build/l2c examples/kvstore.sl -o kvstore
+#   l2s examples/kvstore.sl -o kvstore
 #   ./kvstore < examples/kvstore.stdin
 #   ./kvstore notes.kv              # keep the store in notes.kv
 #

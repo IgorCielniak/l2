@@ -1,6 +1,6 @@
 # primes - two concurrent ways to find primes: generators and threads
 #
-#   ./build/l2c examples/primes.sl -o primes
+#   l2s examples/primes.sl -o primes
 #   ./primes
 #
 # 1. A pipeline of generators (gen.sl), the "concurrent prime sieve": the

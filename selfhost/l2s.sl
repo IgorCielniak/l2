@@ -12221,11 +12221,15 @@ word li-hkey
     end
 end
 
+global inl-on       # an inline word's body is read in place of its call
+global inl-end      # the label past the copy its ret goes to (0: no ret read yet)
+global inl-wd       # the with frames open around the copy
+
 #li-reset [*] -> [*]
 # Nothing open (the parse starts again after an error).
 word li-reset
     li-n 0 ! li-floor 0 ! li-dflr 0 ! li-svn 0 ! li-nlab 0 ! li-lflr 0 ! li-rd 0 ! li-unk 0 !
-    li-dead 0 ! li-used 0 ! li-kept 0 ! cli-n 0 ! cli-floor 0 ! cli-kept 0 !
+    li-dead 0 ! li-used 0 ! li-kept 0 ! inl-on 0 ! cli-n 0 ! cli-floor 0 ! cli-kept 0 !
 end
 
 #li-enter [*] -> [*]
@@ -12233,18 +12237,18 @@ end
 # state of one it is read inside kept).
 word li-enter
     cur-def @ 0 == if li-reset end
-    li-sv @ 0 == if li-sv 64 72 * halloc ! end
+    li-sv @ 0 == if li-sv 64 80 * halloc ! end
     li-svn @ 64 < if
-        li-sv @ li-svn @ 72 * +
+        li-sv @ li-svn @ 80 * +
         with s in
             s @ li-floor @ ! s @ 8 + li-rd @ ! s @ 16 + li-unk @ ! s @ 24 + li-dead @ !
             s @ 32 + li-used @ ! s @ 40 + li-lflr @ ! s @ 48 + li-n @ ! s @ 56 + li-dflr @ !
-            s @ 64 + li-nlab @ !
+            s @ 64 + li-nlab @ ! s @ 72 + inl-on @ !
         end
     end
     li-svn li-svn @ 1 + !
     li-floor li-n @ ! li-dflr li-n @ ! li-lflr li-nlab @ !
-    li-used 0 ! li-dead 0 ! li-kept 0 ! li-unk 0 ! li-rd 0 !
+    li-used 0 ! li-dead 0 ! li-kept 0 ! li-unk 0 ! li-rd 0 ! inl-on 0 !
 end
 
 #li-leave [*] -> [*]
@@ -12255,11 +12259,11 @@ word li-leave
     li-svn @ 0 == if ret end
     li-svn li-svn @ 1 - !
     li-svn @ 64 < if
-        li-sv @ li-svn @ 72 * +
+        li-sv @ li-svn @ 80 * +
         with s in
             li-floor s @ @ ! li-rd s @ 8 + @ ! li-unk s @ 16 + @ ! li-dead s @ 24 + @ !
             li-used s @ 32 + @ ! li-lflr s @ 40 + @ ! li-n s @ 48 + @ ! li-dflr s @ 56 + @ !
-            li-nlab s @ 64 + @ !
+            li-nlab s @ 64 + @ ! inl-on s @ 72 + @ !
         end
     end
 end
@@ -12449,7 +12453,8 @@ end
 #li-ret-cells [* | floor] -> [*, k | cells]
 # The for loops from record floor on outside the word's with blocks (those
 # in one go with its frame): how many, and their cells (a named range's
-# two, its >r cell over its counter).
+# two, its >r cell over its counter).  An inline word's copy counts the
+# frames from those around it.
 word li-ret-cells
     0 0
     with f k c in
@@ -12457,7 +12462,7 @@ word li-ret-cells
         for
             li-n @ r@ - li-rec
             with q in
-                q @ 40 + @ 0 == if k k @ 1 + ! c c @ 1 + q @ 48 + @ + ! end
+                q @ 40 + @ inl-on @ if inl-wd @ else 0 end == if k k @ 1 + ! c c @ 1 + q @ 48 + @ + ! end
             end
         end
         k @ c @
@@ -13313,12 +13318,36 @@ word dfr-kind
     end
 end
 
+#inline-ret [*] -> [*]
+# A return from an inline word read in place of its call: the scopes, with
+# frames and for loops it opened left as compile-ret leaves the
+# definition's, then past the copy.
+word inline-ret
+    dsc-n @ if dsc-word @ dfr-leave end
+    li-floor @ li-ret-cells
+    with k c in
+        wdepth @ inl-wd @ - unwind
+        k @ if
+            rc? if
+                29 k @ c @ rc-put
+            else
+                "    add r13, " type c @ 8 * put-dec nl
+            end
+            li-rd li-rd @ c @ - !
+        end
+    end
+    inl-end @ 0 == if inl-end new-label ! end
+    inl-end @ jump
+    li-dead 1 !
+end
+
 #compile-ret [* | early] -> [*]
 # A return from the word: its with frames left, and the counters of its
 # for loops outside them dropped (a for_drop each in the log; cells >r
 # moved stay); early (?ret's), its ret the checker's ?ret path.  The
 # defers of the scopes left run first.
 word compile-ret
+    inl-on @ if drop inline-ret ret end
     with early in
         dsc-n @ if dsc-word @ dfr-leave end
         wdepth @ lg-leaves
@@ -13920,7 +13949,11 @@ word expand-inline-read
             brk -1 !
             floor nlocals @ !
             li-floor @ li-floor li-n @ !
+            inl-on @ inl-end @ inl-wd @
+            inl-on 1 ! inl-end 0 ! inl-wd wdepth @ !
             -1 0 0 block-body expect-end
+            inl-end @ if inl-end @ def-label end
+            inl-wd swap ! inl-end swap ! inl-on swap !
             li-floor swap !
             cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! brk ob @ ! floor ofl @ ! mfloor omf @ !
             e @ lab-check
@@ -60673,6 +60706,17 @@ word rc-copying?
     end
 end
 
+global rc-end-op    # rc-copy-end's op
+#rc-copy-end [* | kind] -> [*]
+# The label past the copy of an inline word (10), or a jump to it (9): a
+# number no body's label has, the copy's own as theirs are.
+word rc-copy-end
+    rc-end-op @ 0 == if rc-end-op 32 halloc dup 32 0 fill-bytes ! end
+    rc-end-op @ swap over swap !
+    dup 8 + 0x3fffffff !
+    rc-emit-op
+end
+
 #rc-expand [* | entry] -> [*]
 # An inline word's ops in place of its call, its labels its own.
 word rc-expand
@@ -60692,15 +60736,21 @@ word rc-expand
         opt-cov @ opt-annot @ or if e @ rc-dl-slot @ else 0 end
         with p n i pl in
             sc-act @ if p @ n @ sc-heads-begin else 0 end
+            0
             while i @ n @ < do
                 p @ i @ 32 * +
                 dup @ dup 4 == swap 15 == or if
                     drop
+                elif dup @ 14 == if
+                    # (its own ret: past the copy, the last one's there)
+                    drop
+                    i @ 1 + n @ < if drop 1 9 rc-copy-end end
                 else
                     pl @ dup if i @ 8 * + @ end rc-emit-cov
                 end
                 i i @ 1 + !
             end
+            if 10 rc-copy-end end
             sc-act @ if sc-heads-end else drop end
         end
         rc-dep rc-dep @ 1 - !
@@ -66034,28 +66084,6 @@ word hot-word?
     end
 end
 
-#rc-rets-caller? [*, entry | depth] -> [* | flag]
-# An inline word whose ret returns from the word it is copied into (its
-# own, or one of an inline word it calls, depth more deep).
-word rc-rets-caller?
-    with e d in
-        e @ rc-flag-inline? not if 0 ret end
-        d @ 0 == if 1 ret end
-        e @ rc-rec dup @ swap 8 + @
-        with p n in
-            n @ for
-                p @ r@ 1 - 32 * +
-                dup @ 14 == if drop 1 ret end
-                dup @ 7 == if
-                    rc-res dup if d @ 1 - rc-rets-caller? end
-                    if 1 ret end
-                else drop end
-            end
-        end
-        0
-    end
-end
-
 #rc-auto-inline? [* | entry] -> [* | flag]
 # A small word copied into its callers (as l2c's
 # auto-inlining: up to rc-inline-ops ops of plain code, not noinline).
@@ -66092,9 +66120,6 @@ word rc-auto-inline?
                                 c @ lim @ > if 0 ret end
                                 k @ 20 == k @ 22 == or not if k @ 7 == if
                                     o @ 8 + @ o @ 16 + @ rc-name-id dup 46 >= swap 48 <= and if 0 ret end
-                                    # (a copied inline word's ret would return from
-                                    # this word's caller)
-                                    o @ rc-res dup if 16 rc-rets-caller? end if 0 ret end
                                 else
                                     k @ 3 == k @ 8 >= k @ 13 <= and or k @ 16 >= k @ 19 <= and or not if 0 ret end
                                 end end

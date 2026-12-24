@@ -9,6 +9,7 @@ l2c's said `(l2c)`).
 
 - l2s: plugins: `-p NAME[=ARG]` (`--plugin`) loads compile-time code before a program, whose source stays as it is; `ct-plugin-arg` gives it ARG. `-p test` runs a program's tests whatever its `main`; `plugins/registry.sl` makes a table of commands from the words marked `command "NAME"`.
 - stdlib/test.sl: `test` after a word's end (`word adds 2 2 + 4 assert= end test`) makes it a test of the builds with `-p test`.
+- l2s: a program with any event handler compiles about as fast as one without: the maps of the events of each definition were made though nothing took them (lev with one handler: 18.2 s, now 2.7 s).
 - Fixed: source that a modifier's handler emitted was read only when another modifier of the program ran, else lost. It is read after the definition's last modifier.
 - Fixed: `ct-modifier-define`, `ct-modifier-later` and `ct-event-subscribe` did not find a handler in a file imported `as` a name.
 - stdlib/metaprogram.sl: `compiler-loop NAME` runs a compile-only word beside the compile, which takes the `program.*` events with `compiler-next-message` in one loop. `ct-event-current` gives the event whose handler runs; the events after the parse say whether they are the `last` of the compile.

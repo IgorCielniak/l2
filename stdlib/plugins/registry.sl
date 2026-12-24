@@ -18,7 +18,7 @@
 #   command-find  [*, name | len] -> [*, fn | found]   the word's address
 #   command-count [*] -> [* | n]
 #   command-name  [* | i] -> [*, addr | len]           the i-th name, from 0
-#   command-doc   [* | i] -> [*, addr | len]           its DOC ("" when none)
+#   command-help   [* | i] -> [*, addr | len]           its DOC ("" when none)
 #   command-fn    [* | i] -> [* | fn]                  its word's address
 #
 # A name given twice is an error.
@@ -118,7 +118,7 @@ word _command-tables
     _command-find-text
     "word command-count " "commands.list" list-new ct-store-get-or list-length int>string string-append " end\n" string-append string-append
     "word command-name" 0 "" "\"\"" _command-table string-append
-    "word command-doc" 1 "" "\"\"" _command-table string-append
+    "word command-help" 1 "" "\"\"" _command-table string-append
     "word command-fn" 2 "&" "0" _command-table string-append
     ct-program-add-source
 end

@@ -11810,6 +11810,7 @@ word publish-events
                     break
                 end
             end
+            "definition.candidates.changed" ev-taken? if
             map-make
             with pl in
                 pl @ "operation" 1 "register" ct-str map-sput
@@ -11832,7 +11833,8 @@ word publish-events
                 cur @ if pl @ "selected" 11 cur @ map-sput else pl @ "selected" 7 0 map-sput end
                 "definition.candidates.changed" pl @ ev-publish
             end
-            prev @ cur @ != if
+            end
+            prev @ cur @ != if "definition.selection.changed" ev-taken? else 0 end if
                 map-make
                 with pl in
                     pl @ "name" 1 e @ @ e @ 8 + @ ct-str map-sput
@@ -18406,6 +18408,11 @@ word ev-wanted?
         a @ n @ ev-handled?
     end
 end
+
+#ev-taken? [*, addr | n] -> [* | flag]
+# As ev-wanted?, in any code (the events of a definition are told while
+# compile-time code is compiled too).
+word ev-taken? 2dup evs-takes? if 2drop 1 else ev-handled? end end
 
 #ev-handled? [*, addr | n] -> [* | flag]
 # A subscription takes the event.
@@ -46145,6 +46152,7 @@ word publish-def
         ev-quiet? e @ rs-again? or if
             ret
         end
+        "word.compile.begin" ev-taken? "compile" ev-taken? or not if ret end
         # (where the name came from, when the compiler or compile-time code
         # made its text)
         file @ tok-line @ tok-src-column

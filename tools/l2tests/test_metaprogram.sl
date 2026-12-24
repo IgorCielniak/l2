@@ -595,7 +595,7 @@ word main
     5 \"double\" command-find if call puti cr else 2drop end
     \"nope\" command-find puti puti cr
     command-count for
-        command-count r@ - dup command-name write_buf \":\" write_buf dup command-doc write_buf 7 swap command-fn call puti cr
+        command-count r@ - dup command-name write_buf \":\" write_buf dup command-help write_buf 7 swap command-fn call puti cr
     end
     0
 end\n"

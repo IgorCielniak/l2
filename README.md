@@ -793,6 +793,8 @@ Small stdlib libraries build on these APIs:
 |---------|---------------|
 | `ct_store.sl` | A compile-time key/value store shared by all macros (`ct-store-set`, `ct-store-get`, `ct-store-keys`, ...) |
 | `metaprogram.sl` | A compile-time word that follows its own program's compile in one loop (`compiler-loop`, `compiler-next-message`) |
+| `plugins/test.sl` | `l2s -p test app.sl`: a program's tests run whatever its `main`, words marked `test` too |
+| `plugins/registry.sl` | A table of commands made from the words marked `command "NAME"` (`command-find`, `command-count`, ...) |
 | `macro_variadic.sl` | Variadic macro arguments: `"end" variadic-rest` takes the input up to a terminator, `"(" ")" variadic-balanced` a balanced group |
 | `macro_switch.sl` | `macros-off` ... `macros-on`: macro names in between compile as ordinary word calls |
 | `rewrite_trace.sl` | `rewrite-trace-on` ... `rewrite-trace-off`: each applied rewrite is reported as a note with its location |

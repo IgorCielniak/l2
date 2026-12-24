@@ -1557,7 +1557,8 @@ a compile-only word `[* | handle] -> [*]`; `place` is `"prefix"` (written before
 `word` or `:asm`, as `inline` is), `"suffix"` (after the definition's `end` or
 `;`, as `noinline` is) or `"both"`; `kinds` is a list of `"word"` and `":asm"`,
 or nil for both. A modifier name at the top level is the modifier; anywhere else
-it is an ordinary call of whatever has that name. Its arguments, if any, follow
+it is an ordinary call of whatever has that name (and so is one that is only a
+suffix, not on the line of a definition's end, when a word has its name). Its arguments, if any, follow
 it, and its handler reads them with the parser words (`next-token`, ...).
 
 A suffix handler runs when it is read, the definition just before it complete. A
@@ -1587,8 +1588,8 @@ What the handler can do with the handle:
 | `ct-modifier-error`, `ct-modifier-warning` | an error or a warning (`warning-modifier`) at the modifier |
 | `ct-modifier-name`, `ct-modifier-place` | the running modifier's name, and `"prefix"` or `"suffix"` |
 
-A handler can also define words (`ct-definition-register-source`, `emit`) and
-subscribe to compiler events (`ct-event-subscribe`). A program with no modifier of its
+A handler can also define words (`ct-definition-register-source`, `emit`: read after
+the definition's last modifier) and subscribe to compiler events (`ct-event-subscribe`). A program with no modifier of its
 own pays nothing for them.
 
 ```l2
@@ -2120,7 +2121,7 @@ Two come with the stdlib:
   the table imports it (`import plugins/registry.sl`), and then builds without `-p`.
   `command "NAME" ["DOC"]` follows a definition (more than once for more names); the
   program calls `command-find [*, name | len] -> [*, fn | found]`, and
-  `command-count`, `command-name`, `command-doc` and `command-fn` (by index, in the
+  `command-count`, `command-name`, `command-help` and `command-fn` (by index, in the
   order of the source) for a list.
 
 ```l2
@@ -2128,12 +2129,12 @@ import stdlib.sl
 import plugins/registry.sl
 
 word greet "hello" puts end command "greet" "say hello"
-word leave "bye" puts end command "leave" "say goodbye" command "quit"
+word leave "bye" puts end command "leave" "say goodbye" command "quit" "the same"
 
 word main
   "leave" command-find if call else drop end
   command-count for
-    command-count r@ - dup command-name write_buf ": " write_buf command-doc puts
+    command-count r@ - dup command-name write_buf ": " write_buf command-help puts
   end
   0
 end
@@ -2143,7 +2144,7 @@ end
 bye
 greet: say hello
 leave: say goodbye
-quit:
+quit: the same
 ```
 
 ## Modules and directives
@@ -2636,3 +2637,4 @@ effect comment.
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
+| `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](#plugins)) |

@@ -8,19 +8,19 @@ word __oom_data "align 8\noom_handler_global: dq 0" ct-output-append-data end
 immediate compile-only
 __oom_data
 
-#oom_handler [*] -> [* | addr]
+#oom_handler [*] -> [* | addr:ptr]
 # The handler's cell.
-:asm oom_handler [*] -> [* | addr:rax] { lea rax, [rel oom_handler_global] }
+:asm oom_handler [*] -> [* | addr:ptr:rax] { lea rax, [rel oom_handler_global] }
 ;
 
-#oom_handler! [* | handler] -> [*]
+#oom_handler! [* | handler:ptr] -> [*]
 # Sets the handler (a word pointer, or 0 for none).
-:asm oom_handler! [* | handler:rax] -> [*] { mov [rel oom_handler_global], rax }
+:asm oom_handler! [* | handler:ptr:rax] -> [*] { mov [rel oom_handler_global], rax }
 ;
 
-#_oom_die [*, size, name | len] -> [*]
+#_oom_die [*, size:int, name | len:int] -> [*]
 # Prints "out of memory: SIZE bytes in NAME" to standard error and ends the process with status 1.
-:asm _oom_die [*, size:r8, name:rsi | len:rcx] -> [*] {
+:asm _oom_die [*, size:int:r8, name:rsi | len:int:rcx] -> [*] {
     sub rsp, 192
     mov rdi, rsp
     mov rax, 0x6d20666f2074756f
@@ -83,7 +83,7 @@ __oom_data
 ;
 noreturn
 
-#try_alloc [* | size] -> [* | addr]
+#try_alloc [* | size:int] -> [* | addr]
 # size bytes of fresh zeroed memory (an anonymous mapping), or -errno; never ends the program.
 word try_alloc
     0      # addr hint (NULL)
@@ -102,7 +102,7 @@ word _oom_call
     oom_handler @ dup if call else drop end
 end
 
-#__alloc_failed [*, size | result] -> [* | addr]
+#__alloc_failed [*, size:int | result] -> [* | addr]
 word __alloc_failed
     over 0 <= if nip ret end       # no bytes asked: the error, as before
     drop
@@ -111,7 +111,7 @@ word __alloc_failed
     dup 0 < if drop "alloc" _oom_die else nip end
 end
 
-#map_alloc [* | size] -> [* | addr]
+#map_alloc [* | size:int] -> [* | addr:ptr]
 # size bytes of fresh zeroed memory (an anonymous mapping); free them with size map_free.  When
 # none can be had the out-of-memory handler is called, if one is set, and the mapping tried
 # again; then the program ends with a message on standard error (try_alloc returns -errno
@@ -129,7 +129,7 @@ word map_alloc
 end
 must-use
 
-#map_free [*, addr | size] -> [*]
+#map_free [*, addr:ptr | size:int] -> [*]
 # Releases memory map_alloc gave (the same size).
 word map_free
     munmap drop
@@ -140,7 +140,7 @@ end
 # cell 32 is the innermost arena-scope's record, whose cells 16, 24 and 32 are then the
 # words that do (0: not taken).
 
-#alloc [* | size] -> [* | addr]
+#alloc [* | size:int] -> [* | addr:ptr]
 # size bytes of zeroed memory, freed with size free: map_alloc's, or the current arena's in
 # an arena-scope that takes alloc (then 8-byte aligned, and gone at the scope's end).
 word alloc
@@ -157,17 +157,17 @@ word alloc
 end
 must-use
 
-#free [*, addr | size] -> [*]
+#free [*, addr:ptr | size:int] -> [*]
 # Releases memory alloc gave (the same size): nothing for memory of an arena-scope's arena.
 word free
     tls 32 + @ dup if 24 + @ dup if call ret end end drop
     munmap drop
 end
 
-#memcpy [*, dst_addr, src_addr | len] -> [*, dst_addr | len]
+#memcpy [*, dst_addr:ptr, src_addr:ptr | len:int] -> [*, dst_addr:ptr | len:int]
 # Copies len bytes from src to dst (none for a len of 0 or less).  The
 # regions must not overlap; use memmove when they may.
-:asm memcpy [*, dst:rdi, src:rsi | len:rcx] -> [*, dst | len2:r10] {
+:asm memcpy [*, dst:ptr:rdi, src:ptr:rsi | len:int:rcx] -> [*, dst:ptr | len2:int:r10] {
     mov r10, rcx
     test rcx, rcx          ; a length of 0 or less: nothing
     jle .done
@@ -216,10 +216,10 @@ end
 }
 ;
 
-#memmove [*, dst_addr, src_addr | len] -> [*]
+#memmove [*, dst_addr:ptr, src_addr:ptr | len:int] -> [*]
 # Copies len bytes from src to dst; the regions may overlap (a len of 0 or
 # less copies nothing).
-:asm memmove [*, dst:rdi, src:rsi | len:rcx] -> [*] {
+:asm memmove [*, dst:ptr:rdi, src:ptr:rsi | len:int:rcx] -> [*] {
     test rcx, rcx          ; a length of 0 or less: nothing
     jle .done
     ; up to 32 bytes: every word read before one is written (so the
@@ -306,11 +306,11 @@ end
 }
 ;
 
-#memcmp [*, a_addr, b_addr | len] -> [* | n]
+#memcmp [*, a_addr:ptr, b_addr:ptr | len:int] -> [* | n:int]
 # Compares len bytes (as unsigned bytes): 0 when they are equal, else the
 # difference of the first bytes that differ (negative when a sorts first).
 # (a cell at a time, the last one ending at the end; under 8 bytes, bytes)
-:asm memcmp [*, a_addr:rsi, b_addr:rdi | len:rcx] -> [* | n:rax] {
+:asm memcmp [*, a_addr:ptr:rsi, b_addr:ptr:rdi | len:int:rcx] -> [* | n:int:rax] {
     xor eax, eax
     test rcx, rcx          ; (a length of 0 or less: equal)
     jle .done
@@ -358,10 +358,10 @@ end
 }
 ;
 
-#memeq [*, a_addr, b_addr | len] -> [* | flag]
+#memeq [*, a_addr:ptr, b_addr:ptr | len:int] -> [* | flag:flag]
 # 1 when the len bytes at a and b are the same.
 # (a cell at a time, the last one ending at the end; under 8 bytes, bytes)
-:asm memeq [*, a:rsi, b:rdi | len:rcx] -> [* | same:rax] {
+:asm memeq [*, a:rsi, b:rdi | len:int:rcx] -> [* | same:rax] {
     test rcx, rcx          ; (a length of 0 or less: equal)
     jle .same
     cmp rcx, 8
@@ -400,10 +400,10 @@ end
 ;
 
 
-#memset_bytes [*, addr, len | value] -> [*]
+#memset_bytes [*, addr:ptr, len:int | value:int] -> [*]
 # Sets len bytes at addr to the low byte of value (none for a len of 0 or
 # less).
-:asm memset_bytes [*, addr:rdi, len:rcx | value:rax] -> [*] {
+:asm memset_bytes [*, addr:ptr:rdi, len:int:rcx | value:int:rax] -> [*] {
     test rcx, rcx          ; a length of 0 or less: nothing
     jle .done
     ; under 256 bytes: cells of the byte repeated (rep stosb is slow to
@@ -456,25 +456,25 @@ end
 }
 ;
 
-#memset [*, addr, len | value] -> [*]
+#memset [*, addr:ptr, len:int | value:int] -> [*]
 # Sets len bytes at addr to the low byte of value (the same as
 # memset_bytes; unlike C's memset it takes addr, len, value in that order and
 # gives nothing back).
 word memset memset_bytes end
 
-#memzero [*, addr | len] -> [*]
+#memzero [*, addr:ptr | len:int] -> [*]
 # Sets len bytes at addr to 0.
 word memzero 0 memset_bytes end
 
 # for qword values, for byte by byte dumping see memdump_bytes
-#memdump [*, addr | len] -> [* | addr]
+#memdump [*, addr:ptr | len:int] -> [* | addr:ptr]
 word memdump
     for
         dup @ puti cr 8 +
     end
 end
 
-#memdump_bytes [*, addr | len] -> [* | addr]
+#memdump_bytes [*, addr:ptr | len:int] -> [* | addr:ptr]
 # Prints the len bytes at addr in decimal, one per line; leaves addr + len.
 word memdump_bytes
     for
@@ -482,16 +482,16 @@ word memdump_bytes
     end
 end
 
-#_mremap [*, addr, old_len, new_len | flags] -> [* | new_addr]
+#_mremap [*, addr:ptr, old_len:int, new_len:int | flags:int] -> [* | new_addr]
 # The mremap system call (no fixed address): the mapping's address, or a negative errno.
-:asm _mremap [*, addr:rdi, old_len:rsi, new_len:rdx | flags:r10] -> [* | new_addr:rax] {
+:asm _mremap [*, addr:ptr:rdi, old_len:int:rsi, new_len:int:rdx | flags:int:r10] -> [* | new_addr:rax] {
     xor r8, r8
     mov rax, 25            ; syscall: mremap
     syscall
 }
 ;
 
-#__realloc_failed [*, addr, old_len | new_len] -> [* | new_addr]
+#__realloc_failed [*, addr:ptr, old_len:int | new_len:int] -> [* | new_addr:ptr]
 # realloc's mremap failed: the out-of-memory handler, one more try, then the end.
 word __realloc_failed
     _oom_call
@@ -501,7 +501,7 @@ word __realloc_failed
     end
 end
 
-#map_realloc [*, addr, old_len | new_len] -> [* | new_addr]
+#map_realloc [*, addr:ptr, old_len:int | new_len:int] -> [* | new_addr:ptr]
 # A block of new_len bytes holding the old one's first bytes (as many as both have; old_len
 # bytes at addr, from map_alloc: the mapping is resized with mremap, moved when it must be, and
 # its new bytes are 0); the old block is gone.  Memory that cannot be had is as in map_alloc.
@@ -521,7 +521,7 @@ word map_realloc
 end
 must-use
 
-#realloc [*, addr, old_len | new_len] -> [* | new_addr]
+#realloc [*, addr:ptr, old_len:int | new_len:int] -> [* | new_addr:ptr]
 # map_realloc for alloc's memory; in an arena-scope that takes alloc, a block of the arena
 # (the old one's bytes copied, the new ones 0) when the old one is the arena's or new.
 word realloc
@@ -541,7 +541,7 @@ word realloc
 end
 must-use
 
-#get_stack_top [*] -> [* | r12]
+#get_stack_top [*] -> [* | r12:ptr]
 # The data stack pointer (r12) as it was before this push (eval_env's argument).
 :asm get_stack_top {
     mov rax, r12
@@ -550,23 +550,23 @@ must-use
 }
 ;
 
-#native_stack_pointer [*] -> [* | rsp]
+#native_stack_pointer [*] -> [* | rsp:ptr]
 # The native (C) stack pointer, rsp.
-:asm native_stack_pointer [*] -> [* | rsp:rax] { mov rax, rsp }
+:asm native_stack_pointer [*] -> [* | rsp:ptr:rax] { mov rax, rsp }
 ;
 
-#brk_current [*] -> [* | brk]
+#brk_current [*] -> [* | brk:ptr]
 # The program break (brk(0)).
-:asm brk_current [*] -> [* | brk:rax] {
+:asm brk_current [*] -> [* | brk:ptr:rax] {
     xor rdi, rdi
     mov rax, 12
     syscall
 }
 ;
 
-#stack_soft_limit_bytes [*] -> [* | bytes]
+#stack_soft_limit_bytes [*] -> [* | bytes:int]
 # The data stack's capacity (dstack..dstack_top; a thread's own).
-:asm stack_soft_limit_bytes [*] -> [* | bytes:rax] {
+:asm stack_soft_limit_bytes [*] -> [* | bytes:int:rax] {
     lea rcx, [rel dstack]
     lea rax, [rel dstack_top]
     cmp qword [rel l2_tls_on], 0
@@ -578,10 +578,10 @@ must-use
 }
 ;
 
-#native_stack_soft_limit_bytes [*] -> [* | bytes] || [* | neg_errno]
+#native_stack_soft_limit_bytes [*] -> [* | bytes:int] || [* | neg_errno:int]
 # The soft limit of the native stack's size (getrlimit RLIMIT_STACK): -1 for no limit
 # (RLIM_INFINITY, not an error: getrlimit has no EPERM), or a negative errno below -1.
-:asm native_stack_soft_limit_bytes [*] -> [* | bytes:rax] {
+:asm native_stack_soft_limit_bytes [*] -> [* | bytes:int:rax] {
     sub rsp, 16
     mov rax, 97             ; getrlimit
     mov rdi, 3              ; RLIMIT_STACK
@@ -595,12 +595,12 @@ must-use
 }
 ;
 
-#stack_bounds [*] -> [*, low | high]
+#stack_bounds [*] -> [*, low:ptr | high:ptr]
 # The lowest address and the top of the data stack the code runs on: the
 # thread's own (dstack .. dstack_top, a thread's from threads.sl), or the
 # ones stack_bounds_set gave (a coroutine's stack).  depth and
 # is_stack_addr? measure the same stack.
-:asm stack_bounds [*] -> [*, low:rcx | high:rdx] {
+:asm stack_bounds [*] -> [*, low:ptr:rcx | high:ptr:rdx] {
     lea rsi, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .blk
@@ -620,7 +620,7 @@ must-use
 }
 ;
 
-#stack_bounds_set [*, low | high] -> [*]
+#stack_bounds_set [*, low:ptr | high:ptr] -> [*]
 # The data stack the code runs on from now on, for depth, stack_bounds
 # and is_stack_addr?: a library that runs code on a data stack of its own
 # (a coroutine's, a generator's, a task's) sets it when it switches to that
@@ -631,10 +631,10 @@ word stack_bounds_set
     tls TLS_DSTACK + with b in b @ 8 + swap ! b @ swap ! end
 end
 
-#native_stack_bounds_estimate [*] -> [*, low | high]
+#native_stack_bounds_estimate [*] -> [*, low:ptr | high:ptr]
 # An estimate of the native stack's range: rsp minus its soft limit (0 when unlimited) and rsp; 0 0 when
 # the limit cannot be read.
-:asm native_stack_bounds_estimate [*] -> [*, low:rax | high:rdx] {
+:asm native_stack_bounds_estimate [*] -> [*, low:ptr:rax | high:ptr:rdx] {
     mov r8, rsp
     sub rsp, 16
     mov rax, 97
@@ -662,10 +662,10 @@ end
 }
 ;
 
-#is_stack_addr? [* | addr] -> [* | flag]
+#is_stack_addr? [* | addr:ptr] -> [* | flag:flag]
 # Exact check against the running thread's data stack (its end included:
 # the stack pointer of an empty stack).
-:asm is_stack_addr? [* | addr:rax] -> [* | flag:rax] {
+:asm is_stack_addr? [* | addr:ptr:rax] -> [* | flag:flag:rax] {
     lea rsi, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .blk
@@ -694,11 +694,11 @@ end
 }
 ;
 
-#_native_stack_top [*] -> [* | addr]
+#_native_stack_top [*] -> [* | addr:ptr]
 # The end of the native stack's mapping: the page boundary after the last of the strings the
 # kernel put above the initial stack pointer (the arguments, the environment, the program's
 # path).
-:asm _native_stack_top [*] -> [* | addr:rax] {
+:asm _native_stack_top [*] -> [* | addr:ptr:rax] {
     extern sys_argv
     mov rdi, [rel sys_argv]
     xor r9, r9              ; 0: argv, 1: the environment, 2: auxv
@@ -739,7 +739,7 @@ end
 }
 ;
 
-#is_native_stack_addr? [* | addr] -> [* | flag]
+#is_native_stack_addr? [* | addr:ptr] -> [* | flag:flag]
 # 1 if addr is on the native stack: from the stack pointer (no limit, RLIM_INFINITY) or
 # the top minus the RLIMIT_STACK soft limit, up to the end of the stack's mapping; so the
 # frames of the callers and the argument and environment strings count.  Best-effort: the
@@ -757,9 +757,9 @@ word is_native_stack_addr?
     end
 end
 
-#is_brk_heap_addr? [* | addr] -> [* | flag]
+#is_brk_heap_addr? [* | addr:ptr] -> [* | flag:flag]
 # 1 if addr is in the brk heap (from the program's end to the current break), else 0.
-:asm is_brk_heap_addr? [* | addr:r8] -> [* | flag:rax] {
+:asm is_brk_heap_addr? [* | addr:ptr:r8] -> [* | flag:flag:rax] {
     ; brk(0) -> current program break
     xor rdi, rdi
     mov rax, 12
@@ -780,7 +780,7 @@ end
 }
 ;
 
-#is_mmap_addr? [* | addr] -> [* | flag]
+#is_mmap_addr? [* | addr:ptr] -> [* | flag:flag]
 # 1 if addr is above the program break and on neither stack (mapped memory), else 0.
 word is_mmap_addr?
     dup is_stack_addr? if
@@ -802,9 +802,9 @@ end
 #  C-style strings and bytes
 # ---------------------------------------------------------------------------
 
-#strlen [* | addr] -> [* | len]
+#strlen [* | addr:ptr] -> [* | len:int]
 # The length of the NUL-terminated string at addr.
-:asm strlen [* | addr:rsi] -> [* | len:rdi] {
+:asm strlen [* | addr:ptr:rsi] -> [* | len:int:rdi] {
     mov rdi, rsi
 .bytes:
     test dil, 7
@@ -834,14 +834,14 @@ end
 }
 ;
 
-#streq [*, addr, len, addr | len] -> [* | flag]
+#streq [*, addr:ptr, len:int, addr:ptr | len:int] -> [* | flag:flag]
 # 1 when both strings have the same length and bytes.
 word streq
     dup 3 pick != if 2drop 2drop 0 ret end
     >r nip r> memeq
 end
 
-#strcmp [*, addr, len, addr | len] -> [* | n]
+#strcmp [*, addr:ptr, len:int, addr:ptr | len:int] -> [* | n:int]
 # Compares two strings byte by byte (as unsigned bytes), like C's strcmp:
 # negative when the first sorts before the second, 0 when they are equal,
 # positive otherwise.  A string sorts before a longer one it is a prefix of.
@@ -852,10 +852,10 @@ word strcmp
     end
 end
 
-#index_of_byte [*, addr, len | byte] -> [* | index]
+#index_of_byte [*, addr:ptr, len:int | byte:byte] -> [* | index:int]
 # The index of the first occurrence of the byte in the string, or -1 (also
 # for a value that is not a byte, 0 to 255).
-:asm index_of_byte [*, addr:rdi, len:rcx | byte:rax] -> [* | index:rdi] {
+:asm index_of_byte [*, addr:ptr:rdi, len:int:rcx | byte:byte:rax] -> [* | index:int:rdi] {
     cmp rax, 255
     ja .none                ; not a byte value: never found
     test rcx, rcx
@@ -872,9 +872,9 @@ end
 }
 ;
 
-#last_index_of_byte [*, addr, len | byte] -> [* | index]
+#last_index_of_byte [*, addr:ptr, len:int | byte:byte] -> [* | index:int]
 # The index of the last occurrence of the byte in the string, or -1.
-:asm last_index_of_byte [*, addr:rdi, len:rcx | byte:rax] -> [* | index:rcx] {
+:asm last_index_of_byte [*, addr:ptr:rdi, len:int:rcx | byte:byte:rax] -> [* | index:int:rcx] {
     cmp rax, 255
     ja .none
     test rcx, rcx
@@ -895,9 +895,9 @@ end
 #  Cells and byte order
 # ---------------------------------------------------------------------------
 
-#cells_swap [*, p | q] -> [*]
+#cells_swap [*, p:ptr | q:ptr] -> [*]
 # Swaps the cells at addresses p and q.
-:asm cells_swap [*, p:rdx | q:rax] -> [*] {
+:asm cells_swap [*, p:ptr:rdx | q:ptr:rax] -> [*] {
     mov rcx, [rax]
     mov rsi, [rdx]
     mov [rax], rsi
@@ -905,41 +905,41 @@ end
 }
 ;
 
-#be16@ [* | addr] -> [* | x]
+#be16@ [* | addr:ptr] -> [* | x:int]
 # The big-endian 16-bit value at addr (zero-extended).
 word be16@ dup c@ 8 shl swap 1 + c@ bor end
 
-#be16! [*, addr | x] -> [*]
+#be16! [*, addr:ptr | x] -> [*]
 # Stores the low 16 bits of x at addr, big-endian.
 word be16! 2dup 8 shr c! swap 1 + swap c! end
 
-#be32@ [* | addr] -> [* | x]
+#be32@ [* | addr:ptr] -> [* | x:int]
 # The big-endian 32-bit value at addr (zero-extended).
-:asm be32@ [* | addr:rax] -> [* | x:rax] {
+:asm be32@ [* | addr:ptr:rax] -> [* | x:int:rax] {
     mov eax, [rax]
     bswap eax
 }
 ;
 
-#be32! [*, addr | x] -> [*]
+#be32! [*, addr:ptr | x] -> [*]
 # Stores the low 32 bits of x at addr, big-endian.
-:asm be32! [*, addr:rdi | x:rax] -> [*] {
+:asm be32! [*, addr:ptr:rdi | x:rax] -> [*] {
     bswap eax
     mov [rdi], eax
 }
 ;
 
-#be64@ [* | addr] -> [* | x]
+#be64@ [* | addr:ptr] -> [* | x]
 # The big-endian 64-bit value at addr.
-:asm be64@ [* | addr:rax] -> [* | x:rax] {
+:asm be64@ [* | addr:ptr:rax] -> [* | x:rax] {
     mov rax, [rax]
     bswap rax
 }
 ;
 
-#be64! [*, addr | x] -> [*]
+#be64! [*, addr:ptr | x] -> [*]
 # Stores x at addr, big-endian.
-:asm be64! [*, addr:rdi | x:rax] -> [*] {
+:asm be64! [*, addr:ptr:rdi | x:rax] -> [*] {
     bswap rax
     mov [rdi], rax
 }
@@ -949,84 +949,84 @@ word be16! 2dup 8 shr c! swap 1 + swap c! end
 #  Sized loads and stores (little-endian, as the machine)
 # ---------------------------------------------------------------------------
 
-#u16@ [* | addr] -> [* | x]
+#u16@ [* | addr:ptr] -> [* | x:int]
 # The 16-bit value at addr, zero-extended.
-:asm u16@ [* | addr:rax] -> [* | x:rax] { movzx eax, word [rax] }
+:asm u16@ [* | addr:ptr:rax] -> [* | x:int:rax] { movzx eax, word [rax] }
 ;
 
-#i16@ [* | addr] -> [* | x]
+#i16@ [* | addr:ptr] -> [* | x:int]
 # The 16-bit value at addr, sign-extended.
-:asm i16@ [* | addr:rax] -> [* | x:rax] { movsx rax, word [rax] }
+:asm i16@ [* | addr:ptr:rax] -> [* | x:int:rax] { movsx rax, word [rax] }
 ;
 
-#u32@ [* | addr] -> [* | x]
+#u32@ [* | addr:ptr] -> [* | x:int]
 # The 32-bit value at addr, zero-extended.
-:asm u32@ [* | addr:rax] -> [* | x:rax] { mov eax, dword [rax] }
+:asm u32@ [* | addr:ptr:rax] -> [* | x:int:rax] { mov eax, dword [rax] }
 ;
 
-#i32@ [* | addr] -> [* | x]
+#i32@ [* | addr:ptr] -> [* | x:int]
 # The 32-bit value at addr, sign-extended.
-:asm i32@ [* | addr:rax] -> [* | x:rax] { movsxd rax, dword [rax] }
+:asm i32@ [* | addr:ptr:rax] -> [* | x:int:rax] { movsxd rax, dword [rax] }
 ;
 
-#i8@ [* | addr] -> [* | x]
+#i8@ [* | addr:ptr] -> [* | x:int]
 # The byte at addr, sign-extended (c@ zero-extends).
-:asm i8@ [* | addr:rax] -> [* | x:rax] { movsx rax, byte [rax] }
+:asm i8@ [* | addr:ptr:rax] -> [* | x:int:rax] { movsx rax, byte [rax] }
 ;
 
-#u16! [*, addr | x] -> [*]
+#u16! [*, addr:ptr | x] -> [*]
 # Stores the low 16 bits of x at addr.
-:asm u16! [*, addr:rdx | x:rax] -> [*] { mov [rdx], ax }
+:asm u16! [*, addr:ptr:rdx | x:rax] -> [*] { mov [rdx], ax }
 ;
 
-#u32! [*, addr | x] -> [*]
+#u32! [*, addr:ptr | x] -> [*]
 # Stores the low 32 bits of x at addr.
-:asm u32! [*, addr:rdx | x:rax] -> [*] { mov [rdx], eax }
+:asm u32! [*, addr:ptr:rdx | x:rax] -> [*] { mov [rdx], eax }
 ;
 
-#f32@ [* | addr] -> [* | x]
+#f32@ [* | addr:ptr] -> [* | x:float]
 # The 32-bit float at addr, as a double (L2's floats are doubles).
-:asm f32@ [* | addr:rax] -> [* | x:xmm0] { cvtss2sd xmm0, dword [rax] }
+:asm f32@ [* | addr:ptr:rax] -> [* | x:float:xmm0] { cvtss2sd xmm0, dword [rax] }
 ;
 
-#f32! [*, addr | x] -> [*]
+#f32! [*, addr:ptr | x:float] -> [*]
 # Stores the double x at addr as a 32-bit float (rounded to nearest).
-:asm f32! [*, addr:rdx | x:xmm0] -> [*] {
+:asm f32! [*, addr:ptr:rdx | x:float:xmm0] -> [*] {
     cvtsd2ss xmm0, xmm0
     movd dword [rdx], xmm0
 }
 ;
 
-#sext8 [* | x] -> [* | y]
+#sext8 [* | x:int] -> [* | y:int]
 # The low 8 bits of x, sign-extended.
-:asm sext8 [* | n:rax] -> [* | m:rax] { movsx rax, al }
+:asm sext8 [* | n:int:rax] -> [* | m:rax] { movsx rax, al }
 ;
 
-#sext16 [* | x] -> [* | y]
+#sext16 [* | x:int] -> [* | y:int]
 # The low 16 bits of x, sign-extended.
-:asm sext16 [* | n:rax] -> [* | m:rax] { movsx rax, ax }
+:asm sext16 [* | n:int:rax] -> [* | m:rax] { movsx rax, ax }
 ;
 
-#sext32 [* | x] -> [* | y]
+#sext32 [* | x:int] -> [* | y:int]
 # The low 32 bits of x, sign-extended.
-:asm sext32 [* | n:rax] -> [* | m:rax] { movsxd rax, eax }
+:asm sext32 [* | n:int:rax] -> [* | m:rax] { movsxd rax, eax }
 ;
 
-#zext32 [* | x] -> [* | y]
+#zext32 [* | x:int] -> [* | y:int]
 # The low 32 bits of x, zero-extended (x & 0xffffffff).
-:asm zext32 [* | n:rax] -> [* | m:rax] { mov eax, eax }
+:asm zext32 [* | n:int:rax] -> [* | m:rax] { mov eax, eax }
 ;
 
 # ---------------------------------------------------------------------------
 #  Digits
 # ---------------------------------------------------------------------------
 
-#hex_char [* | value] -> [* | byte]
+#hex_char [* | value:int] -> [* | byte:byte]
 # The lowercase hexadecimal digit of 0 .. 15 (and the letters on to z for
 # 16 .. 35).
 word hex_char dup 10 < if 48 + else 87 + end end
 
-#hex_digit_value [* | byte] -> [* | value]
+#hex_digit_value [* | byte:byte] -> [* | value:int]
 # The value of a hexadecimal digit (0-9, a-f, A-F), or -1 for any other
 # byte.
 word hex_digit_value
@@ -1034,7 +1034,7 @@ word hex_digit_value
     drop 32 bor 97 - dup 6 u< if 10 + else drop -1 end
 end
 
-#uint>buf [*, buf, n, base | width] -> [* | end]
+#uint>buf [*, buf:ptr, n, base:int | width:int] -> [* | end:ptr]
 # Writes the unsigned n in base (2 to 36, lowercase letters) at buf, with
 # zeros before it up to width digits (64 at most), and gives the address
 # after the last digit.

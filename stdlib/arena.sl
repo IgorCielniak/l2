@@ -54,7 +54,7 @@ import hma.sl
 import blk.sl
 import quot.sl
 
-#__arena_chunk [*, heap | size] -> [* | chunk]
+#__arena_chunk [*, heap:flag | size:int] -> [* | chunk:ptr]
 # A chunk of size bytes (a multiple of 16), from the heap or mapped, its
 # size recorded; 0 when there is no memory for it.
 word __arena_chunk
@@ -67,17 +67,17 @@ word __arena_chunk
     end
 end
 
-#__arena_chunk_size [* | chunk] -> [* | size]
+#__arena_chunk_size [* | chunk:ptr] -> [* | size:int]
 # A chunk's size in bytes.
 word __arena_chunk_size 8 + @ -2 band end
 
-#__arena_chunk_free [* | chunk] -> [*]
+#__arena_chunk_free [* | chunk:ptr] -> [*]
 # Gives a chunk back to the heap or unmaps it.
 word __arena_chunk_free
     dup 8 + @ dup 1 band if drop hfree else free end
 end
 
-#__arena_new [*, heap | chunk_size] -> [* | arena]
+#__arena_new [*, heap:flag | chunk_size:int] -> [* | arena:ptr]
 # An arena whose chunks are of chunk_size bytes at least; 0 when there is
 # no memory for it.
 word __arena_new
@@ -101,19 +101,19 @@ endif
     end
 end
 
-#arena_new [* | chunk_size] -> [* | arena]
+#arena_new [* | chunk_size:int] -> [* | arena:ptr]
 # An arena mapping chunks of chunk_size bytes (rounded up to whole 4096-byte
 # pages); 0 when the first cannot be mapped.
 word arena_new 0 swap __arena_new end
 must-use
 
-#arena_new_heap [* | chunk_size] -> [* | arena]
+#arena_new_heap [* | chunk_size:int] -> [* | arena:ptr]
 # An arena taking chunks of chunk_size bytes (64 at least, rounded up to a
 # multiple of 16) from the heap; 0 when the first cannot be had.
 word arena_new_heap 1 swap __arena_new end
 must-use
 
-#__arena_grow [*, arena | size] -> [* | ok]
+#__arena_grow [*, arena:ptr | size:int] -> [* | ok:flag]
 # Starts a new chunk with room for size bytes (from where the arena's
 # chunks come): 1, or 0 when there is no memory for it.
 word __arena_grow
@@ -138,10 +138,10 @@ ifdef __L2_CHECK_MEMORY
 # (--check-memory: arena_alloc's blocks are memcheck.sl's, their raw blocks
 # __arena_bump's)
 
-#__arena_bump [*, arena | size] -> [* | addr]
+#__arena_bump [*, arena:ptr | size:int] -> [* | addr:ptr]
 word __arena_bump
 elsedef
-#arena_alloc [*, arena | size] -> [* | addr]
+#arena_alloc [*, arena:ptr | size:int] -> [* | addr:ptr]
 # size bytes, 8-byte aligned; their contents are undefined.  0 for a size
 # below 0 or over 2^62, or when there is no memory for a new chunk.
 word arena_alloc
@@ -158,7 +158,7 @@ endif
 end
 
 ifdef __L2_CHECK_MEMORY
-#arena_alloc [*, arena | size] -> [* | addr]
+#arena_alloc [*, arena:ptr | size:int] -> [* | addr:ptr]
 # size bytes, 8-byte aligned; their contents are undefined.  0 for a size
 # below 0 or over 2^62, or when there is no memory for a new chunk.
 word arena_alloc
@@ -174,7 +174,7 @@ word arena_alloc
     end
 end noinline
 
-#arena_alloc_aligned [*, arena, size | align] -> [* | addr]
+#arena_alloc_aligned [*, arena:ptr, size:int | align:int] -> [* | addr:ptr]
 # size bytes at an address that is a multiple of align (a power of two);
 # 0 as for arena_alloc.
 word arena_alloc_aligned
@@ -194,7 +194,7 @@ word arena_alloc_aligned
     end
 end noinline
 
-#__arena_after? [*, arena, rec, chunk | mark] -> [* | flag]
+#__arena_after? [*, arena:ptr, rec:ptr, chunk:ptr | mark:ptr] -> [* | flag:flag]
 # Whether the arena's block of rec was allocated after the mark (in the
 # mark's chunk, at the mark or above it, or in a newer chunk).
 word __arena_after?
@@ -209,7 +209,7 @@ word __arena_after?
     end
 end
 
-#__arena_since [*, arena | mark] -> [*]
+#__arena_since [*, arena:ptr | mark:ptr] -> [*]
 # The arena's blocks allocated since the mark checked and forgotten.
 word __arena_since
     let a m in
@@ -223,10 +223,10 @@ word __arena_since
     end
 end
 
-#__arena_bump_aligned [*, arena, size | align] -> [* | addr]
+#__arena_bump_aligned [*, arena:ptr, size:int | align:int] -> [* | addr:ptr]
 word __arena_bump_aligned
 elsedef
-#arena_alloc_aligned [*, arena, size | align] -> [* | addr]
+#arena_alloc_aligned [*, arena:ptr, size:int | align:int] -> [* | addr:ptr]
 # size bytes at an address that is a multiple of align (a power of two);
 # 0 as for arena_alloc.
 word arena_alloc_aligned
@@ -243,13 +243,13 @@ endif
     end
 end
 
-#arena_zalloc [*, arena | size] -> [* | addr]
+#arena_zalloc [*, arena:ptr | size:int] -> [* | addr:ptr]
 # size bytes, 8-byte aligned, cleared to 0 (0 as for arena_alloc).
 word arena_zalloc
     dup >r arena_alloc dup if dup r> memzero else rdrop end
 end
 
-#arena_strdup [*, arena, addr | len] -> [*, addr | len]
+#arena_strdup [*, arena:ptr, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # A NUL-terminated copy of the string in the arena (0 0 when there is no
 # memory for it).
 word arena_strdup
@@ -262,11 +262,11 @@ word arena_strdup
     end
 end
 
-#arena_mark [* | arena] -> [* | mark]
+#arena_mark [* | arena:ptr] -> [* | mark:ptr]
 # The arena's current position, for arena_release.
 word arena_mark 8 + @ end
 
-#arena_release [*, arena | mark] -> [*]
+#arena_release [*, arena:ptr | mark:ptr] -> [*]
 # Frees everything allocated since arena_mark gave mark (on this arena,
 # after the last reset), unmapping the chunks started since.
 word arena_release
@@ -286,7 +286,7 @@ endif
     end
 end
 
-#arena_reset [* | arena] -> [* | arena]
+#arena_reset [* | arena:ptr] -> [* | arena:ptr]
 # Frees every allocation, unmapping all chunks but the first.
 word arena_reset
     let a in
@@ -308,14 +308,14 @@ endif
     end
 end
 
-#arena_free [* | arena] -> [*]
+#arena_free [* | arena:ptr] -> [*]
 # Unmaps all of the arena's memory.
 word arena_free
     arena_reset
     16 - __arena_chunk_free
 end
 
-#arena_chunks [* | arena] -> [* | n]
+#arena_chunks [* | arena:ptr] -> [* | n:int]
 # The number of chunks the arena holds now.
 word arena_chunks
     @ 0 swap
@@ -323,7 +323,7 @@ word arena_chunks
     drop
 end
 
-#__arena_realloc [*, ptr, old, new | arena] -> [* | ptr']
+#__arena_realloc [*, ptr:ptr, old:int, new:int | arena:ptr] -> [* | ptr':ptr]
 # The block made new bytes: itself when it is big enough, else a new one with
 # the old bytes (0 when there is no memory); the old one stays in the arena.
 word __arena_realloc
@@ -335,7 +335,7 @@ word __arena_realloc
     end
 end
 
-#arena_allocator [* | arena] -> [* | A]
+#arena_allocator [* | arena:ptr] -> [* | A:ptr]
 # An allocator (blk.sl) of the arena's memory, for a container's `_new_in` word.
 # A free gives nothing back (the arena's own reset or free does), a growth takes
 # a new block, and when the arena has no memory the block is 0.  Free the
@@ -375,13 +375,13 @@ word arena_scope_close
     8 + @ arena_free
 end
 
-#arena_current [*] -> [* | arena]
+#arena_current [*] -> [* | arena:ptr]
 # The innermost arena-scope's arena, 0 outside one.
 word arena_current
     tls 32 + @ dup if 8 + @ end
 end
 
-#arena_owns? [* | addr] -> [* | flag]
+#arena_owns? [* | addr:ptr] -> [* | flag:flag]
 # 1 when addr is in the memory of an arena-scope's arena (the current
 # one's or one around it).
 word arena_owns?
@@ -400,7 +400,7 @@ word arena_owns?
     end
 end
 
-#__arena_scope_alloc [* | size] -> [* | addr]
+#__arena_scope_alloc [* | size:int] -> [* | addr:ptr]
 # alloc in an arena-scope that takes it.
 word __arena_scope_alloc
     arena_current over arena_zalloc
@@ -408,14 +408,14 @@ word __arena_scope_alloc
     nip
 end
 
-#__arena_scope_free [*, addr | size] -> [*]
+#__arena_scope_free [*, addr:ptr | size:int] -> [*]
 # free in an arena-scope that takes it: nothing for the arenas' memory.
 word __arena_scope_free
     over arena_owns? if 2drop ret end
     map_free
 end
 
-#__arena_scope_realloc [*, addr, old | new] -> [* | addr']
+#__arena_scope_realloc [*, addr:ptr, old:int | new:int] -> [* | addr':ptr]
 # realloc in an arena-scope that takes it: a block of the arena with the
 # old one's first bytes, when that is the arenas' or new (else map_realloc).
 word __arena_scope_realloc
@@ -426,7 +426,7 @@ word __arena_scope_realloc
     end
 end
 
-#arena_redirect [* | flag] -> [*]
+#arena_redirect [* | flag:flag] -> [*]
 # alloc, free and realloc take the current arena's memory (flag 1) or not
 # (0) until the arena-scope ends; outside one the program ends.
 word arena_redirect

@@ -4153,6 +4153,14 @@ word own-file?
     end
 end
 
+#last-def-elsewhere? [*] -> [* | flag]
+# The last definition is another file's (an import's): a suffix
+# modifier is not its.
+word last-def-elsewhere?
+    last-def @ dup 0 == if ret end
+    lw-rec 8 + @ file @ !=
+end
+
 #lw-note [* | entry] -> [*]
 # The definition's place in the table: the keyword before its
 # name (the token) and its file.
@@ -55045,6 +55053,21 @@ word md-run
                     s @ tb-take str-text md-ctx-fail
                 end
             end
+            last-def-elsewhere? if
+                ct-tb-n @
+                with s in
+                    "[definition-modifier-invalid] " tb-append
+                    "immediate" tok= "compile-only" tok= or if
+                        tok @ tok-len @ tb-append
+                    elif "runtime" tok= "runtime-only" tok= or if
+                        "runtime" tb-append
+                    else
+                        m @ md-tb-name
+                    end
+                    " must follow a definition in this file" tb-append
+                    s @ tb-take str-text md-ctx-fail
+                end
+            end
             m @ last-def @ md-kind-check
             last-def @
             with d in
@@ -55943,6 +55966,14 @@ word compile-forms
                 end
                 tok-fail
             end
+            last-def-elsewhere? if
+                "immediate" tok= if
+                    "[definition-modifier-invalid] immediate must follow a definition in this file"
+                else
+                    "[definition-modifier-invalid] compile-only must follow a definition in this file"
+                end
+                tok-fail
+            end
             last-entry @ 0 != if
                 last-entry @ "immediate" tok= mod-ct-flag
             end
@@ -55964,6 +55995,7 @@ word compile-forms
         "noinline" tok= if
             # (not copied into its callers by the optimizer)
             last-def @ 0 == if "[definition-modifier-invalid] 'noinline' must follow a definition" tok-fail end
+            last-def-elsewhere? if "[definition-modifier-invalid] 'noinline' must follow a definition in this file" tok-fail end
             last-entry @ if last-entry @ 112 + dup @ 0x40000000 bor ! end
             continue
         end
@@ -55971,6 +56003,7 @@ word compile-forms
             # (a path does not go on after a call of it: the checks and
             # lints read it)
             last-def @ 0 == if "[definition-modifier-invalid] 'noreturn' must follow a definition" tok-fail end
+            last-def-elsewhere? if "[definition-modifier-invalid] 'noreturn' must follow a definition in this file" tok-fail end
             last-def @ 112 + dup @ 0x800000000 bor !
             continue
         end
@@ -55978,12 +56011,14 @@ word compile-forms
             # (no memory writes, no syscalls, only pure calls: pure-check;
             # a call with literal arguments is folded, rc-fold-pure)
             last-def @ 0 == if "[definition-modifier-invalid] 'pure' must follow a definition" tok-fail end
+            last-def-elsewhere? if "[definition-modifier-invalid] 'pure' must follow a definition in this file" tok-fail end
             last-def @ 112 + dup @ 0x200000000000 bor !
             continue
         end
         "must-use" tok= if
             # (its result is to be used: a drop of it is the must-use lint's)
             last-def @ 0 == if "[definition-modifier-invalid] 'must-use' must follow a definition" tok-fail end
+            last-def-elsewhere? if "[definition-modifier-invalid] 'must-use' must follow a definition in this file" tok-fail end
             last-def @ 112 + dup @ 0x100000000000 bor !
             continue
         end
@@ -55991,6 +56026,7 @@ word compile-forms
             # (its call may be gone on from again later, as get_addr's: -O3
             # does not take a word calling it)
             last-def @ 0 == if "[definition-modifier-invalid] 'returns-twice' must follow a definition" tok-fail end
+            last-def-elsewhere? if "[definition-modifier-invalid] 'returns-twice' must follow a definition in this file" tok-fail end
             last-def @ 112 + dup @ 0x1000000000 bor !
             continue
         end
@@ -56002,6 +56038,9 @@ word compile-forms
         "runtime-only" tok= "runtime" tok= or if
             last-def @ 0 == if
                 "[definition-modifier-invalid] runtime used without a preceding definition" tok-fail
+            end
+            last-def-elsewhere? if
+                "[definition-modifier-invalid] runtime must follow a definition in this file" tok-fail
             end
             last-entry @ 0 != if
                 last-entry @ mod-runtime-only

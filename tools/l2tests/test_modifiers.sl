@@ -156,3 +156,15 @@ test "pure: what is not pure"
     "bad" "import stdlib.sl\n:asm a { } ;\npure\n#w [*] -> [*]\nword w a end\npure\nword main w 0 end\n" "-o bad" build
     code 0 assert=
 end
+
+test "a suffix modifier needs a definition in its own file"
+    "bad" "import stdlib.sl\npure\nword main 0 end\n" "-o bad" build
+    code 1 assert=
+    err "error[definition-modifier-invalid]: 'pure' must follow a definition in this file" assert-contains
+    "bad" "import stdlib.sl\nimmediate\nword main 0 end\n" "-o bad" build
+    code 1 assert=
+    err "error[definition-modifier-invalid]: immediate must follow a definition in this file" assert-contains
+    "bad" "import stdlib.sl\nimport modifiers_builtin.sl\ncompile-time _mbi-defs\nnoreturn\nword main 0 end\n" "-o bad" build
+    code 1 assert=
+    err "error[definition-modifier-invalid]: 'noreturn' must follow a definition in this file" assert-contains
+end

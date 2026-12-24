@@ -265,6 +265,7 @@ word __en-new-state
         "seen" list-new map-set
         "default" 0 map-set
         "line" tok token-line map-set
+        "path" tok token-origin source-origin-path map-set
         "at" tok token-origin dup source-origin-path swap source-origin-start int>string
         ":" swap string-append string-append map-set
         "base" ct-control-depth map-set
@@ -514,6 +515,20 @@ word __en-at-match
 end
 compile-only
 
+#__en-elsewhere? [*, state | tok] -> [* | flag]
+# Whether the token is not the match's: of the body of an inline word used
+# in a clause, read where that word is written (in another file, or on a
+# line before the match) with its blocks' depths counted from its start.
+word __en-elsewhere?
+    let st tok in
+        tok token-origin source-origin-path st "path" map-get drop string-equal? not if 1 ret end
+        # (lines only: a macro's tokens have the line of its use, and
+        # columns of their own)
+        tok token-line st "line" map-get drop <
+    end
+end
+compile-only
+
 #__en-at-clause [* | token] -> [* | handled]
 # Inside a checked or compiled match: a clause's `[` and the match's
 # `end` at its depth.
@@ -523,6 +538,7 @@ word __en-at-clause
         sts list-empty? if 0 ret end
         sts list-last
         let st in
+            st tok __en-elsewhere? if 0 ret end
             st "form" map-get drop "variant" string-equal? if st tok __en-variant-step ret end
             st "depth" map-get drop ct-control-depth == not if 0 ret end
             tok token-lexeme "end" string-equal? if

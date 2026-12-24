@@ -1192,6 +1192,23 @@ word __fp_word?
     end
 end
 
+#__fp_load [* | n] -> [*]
+# The big integer M = n (from 0, below 10^18).
+word __fp_load
+    __fp_m over 1000000000 / __fp_set
+    __fp_m 1000000000 rot 1000000000 % __fp_mul_add
+end
+
+#__fp_exact [*, n | exp10] -> [* | xf:float]
+# n * 10^exp10 for an n below 2^53 and an exp10 from -22 to 22: both are
+# doubles without rounding, so one operation rounds correctly.
+word __fp_exact
+    dup abs 1.0 swap for 10.0 f* end
+    let n x p:float in
+        n int>float p x 0 < if f/ else f* end
+    end
+end
+
 #str>float [*, addr | len] -> [*, xf:float | ok]
 # The double nearest to the decimal number in the string (strtod's form:
 # an optional sign, digits with an optional point, an optional exponent
@@ -1212,9 +1229,9 @@ word str>float
             end
             s @ sn @ "nan" __fp_word? if minus @ if 0xfff8000000000000 else F_NAN end 1 ret end
         end
-        __fp_m 0 !
-        0 0 0 0 0 0 0 0 0
-        with point inexp eneg ev edig ndig nsig scale trunc in
+        # (up to 18 digits are kept in small, more in the big integer M)
+        0 0 0 0 0 0 0 0 0 0
+        with point inexp eneg ev edig ndig nsig scale trunc small in
             while i @ n @ < do
                 p @ i @ + c@
                 with c in
@@ -1228,7 +1245,12 @@ word str>float
                                 ndig 1 +!
                                 nsig @ 800 < if
                                     nsig @ 0 > d @ 0 != or if nsig 1 +! end
-                                    __fp_m 10 d @ __fp_mul_add
+                                    nsig @ 18 <= if
+                                        small small @ 10 * d @ + !
+                                    else
+                                        nsig @ 19 == if small @ __fp_load end
+                                        __fp_m 10 d @ __fp_mul_add
+                                    end
                                     point @ if scale -1 +! end
                                 else
                                     point @ not if scale 1 +! end
@@ -1260,7 +1282,15 @@ word str>float
                 scale -1 +!
                 nsig 1 +!
             end
-            minus @ nsig @ scale @ eneg @ if ev @ neg else ev @ end + __fp_double
+            scale @ eneg @ if ev @ neg else ev @ end +
+            nsig @ 18 <= if
+                small @ 53 shr 0 == over abs 22 <= and if
+                    small @ swap __fp_exact
+                    minus @ if as int 1 63 shl bor as float end 1 ret
+                end
+                small @ __fp_load
+            end
+            minus @ nsig @ rot __fp_double
             1
         end
     end

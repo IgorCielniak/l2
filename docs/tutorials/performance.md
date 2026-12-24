@@ -1,0 +1,723 @@
+# Performance: measure, change, measure
+
+This tutorial takes a program that works and makes it 3.7 times faster. `stations` reads lines such
+as `Oslo;-12.3`, and prints the least, the mean and the greatest temperature of each place. You will
+find out where its time goes, change one thing at a time, and look at what the compiler makes
+of your words.
+
+The fast program is
+[examples/tutorials/stations.sl](../../examples/tutorials/stations.sl). Read
+[containers.md](containers.md), [memory.md](memory.md) and [structs.md](structs.md) first.
+
+**The numbers.** All times here were measured on one machine: an Intel Core i5-8600T (6 cores,
+2.3 GHz) with Linux 7.0. Each is the CPU time of the best of 7 runs. On your machine they will be
+different. The proportions will be similar, but do not trust that: measure.
+
+## Something to measure
+
+First, input. This program makes any number of lines, the same ones each time:
+
+<!-- file: gen.sl -->
+
+```l2
+import stdlib.sl
+import str.sl
+import strbuf.sl
+import rand.sl
+import gvars.sl
+
+# gen N: N lines "STATION;TEMPERATURE", the same ones each time.
+
+sized_global rng 32
+
+#station [* | i] -> [*, addr | len]
+word station
+  match
+    [0] => "Oslo" [1] => "Lima" [2] => "Hamburg" [3] => "Nairobi" [4] => "Reykjavik"
+    [5] => "Palermo" [6] => "Perth" [7] => "Quebec City" [8] => "Sapporo" [_] => "Tunis"
+  end
+end
+
+word main
+  rng 1 xs64_init drop
+  argc 1 > if 1 arg parse_int drop else 10 end
+  65536 strbuf_new let n sb in
+    n for
+      sb rng 10 rng_below station strbuf_append ";" strbuf_append
+      rng 601 rng_below 200 - 1 strbuf_append_fixed "\n" strbuf_append sb!
+      sb strbuf_len 60000 > if sb strbuf_str write_buf sb strbuf_reset sb! end
+    end
+    sb strbuf_str write_buf sb strbuf_free
+  end
+  0
+end
+```
+
+And this is the first version of `stations`, written without a thought about speed. `lines` cuts the
+text into a list of lines, `split_char` cuts a line into a list of two parts, and `str>float`
+reads the number:
+
+<!-- file: stations1.sl -->
+
+```l2
+import stdlib.sl
+import str.sl
+import smap.sl
+import float.sl
+import fmt.sl
+import fs.sl
+
+struct Station
+  field min f64
+  field max f64
+  field sum f64
+  field count i64
+end
+
+#station-of [*, map, name | name_len] -> [* | s:Station]
+# The station's record, made when the name is new.
+word station-of
+  let map name:str in
+    map name smap_get if
+      nip
+    else
+      drop
+      Station.size alloc let s:Station in
+        1000.0 s.min!  -1000.0 s.max!  0.0 s.sum!  0 s.count!
+        name s smap_set drop
+        s
+      end
+    end
+  end
+end
+
+#add-line [*, map, line | line_len] -> [*]
+word add-line
+  ';' split_char let map parts in
+    map parts 0 strlist_get station-of
+    parts 1 strlist_get str>float drop
+    let s:Station t:float in
+      t s.min@ fmin s.min!
+      t s.max@ fmax s.max!
+      s.sum@ t + s.sum!
+      s.count@ 1 + s.count!
+    end
+    parts strlist_free
+  end
+end
+
+#print-station [*, map, name | name_len] -> [*]
+word print-station
+  let map name:str in
+    map name station-of let s:Station in
+      name s.min@ s.sum@ s.count@ int>float / s.max@ "%-12s %6.1f %6.1f %6.1f\n" printf
+    end
+  end
+end
+
+word main
+  read_stdin 0 < if 2drop "cannot read" eputs 2 ret end
+  16 smap_new let text:str map in
+    text lines let all in
+      all strlist_len for i in map all i strlist_get add-line end
+      all strlist_free
+    end
+    strlist_new map q( drop strlist_push ) smap_each strlist_sort let names in
+      names strlist_len for i in map names i strlist_get print-station end
+      names strlist_free
+    end
+    map q( nip nip Station.size free ) smap_each map smap_free
+    text str_free
+  end
+  0
+end
+```
+
+It works, and that comes first. Keep its output. Each faster version must print the same:
+
+```bash
+l2s gen.sl -o gen
+./gen 100000 > small.txt
+l2s stations1.sl -o stations1
+./stations1 < small.txt > right.txt
+cat right.txt
+```
+
+```text
+[info] built gen
+[info] built stations1
+Hamburg       -20.0   10.2   40.0
+Lima          -20.0   10.0   40.0
+Nairobi       -20.0   10.4   40.0
+Oslo          -20.0   10.3   40.0
+Palermo       -20.0   10.1   40.0
+Perth         -20.0    9.7   40.0
+Quebec City   -20.0   10.3   40.0
+Reykjavik     -20.0   10.1   40.0
+Sapporo       -20.0   10.1   40.0
+Tunis         -20.0    9.8   40.0
+```
+
+## How long does it take?
+
+Use an input that takes about a second. With 2 million lines the shell's `time` says:
+
+<!-- not run: it takes seconds, and the times are another machine's -->
+
+```bash
+./gen 2000000 > big.txt
+time ./stations1 < big.txt > /dev/null
+```
+
+`real` is the time on the clock, and `user` is the time the CPU worked for the program. Look at
+`user`, run it a few times, and take the *least*: other programs can only make a run slower.
+
+To measure a part of a program from the inside, `time.sl` has a clock:
+
+```l2
+import stdlib.sl
+import time.sl
+
+word main
+  monotonic_ns let start in
+    0 1000000 for i in i bxor end
+    start elapsed_ns 0 > if "took some time" puts end
+    drop
+  end
+  0
+end
+```
+
+```output
+took some time
+```
+
+`start elapsed_ns` is the number of nanoseconds since `start`. And `end timed`, with `modifiers.sl`,
+prints it for each call of a word: see [modifiers_and_plugins.md](modifiers_and_plugins.md).
+
+## The first step is free: -O3
+
+The compiler has four levels. This is the first version at each of them:
+
+| Build | Time |
+|---|---|
+| `--fast-build` | 3920 ms |
+| `-O0` | 1698 ms |
+| `-O1`, the default | 738 ms |
+| `-O2` | 695 ms |
+| `-O3` | 383 ms |
+
+- `--fast-build` optimizes nothing. It is for the shortest compile.
+- `-O0` puts small `:asm` words in the place of their calls, and checks the stack effects.
+- `-O1` keeps values in registers inside a piece of a word, computes constants, and puts other small
+  words in the place of their calls.
+- `-O2` does that with larger words too.
+- `-O3` looks at each word as a whole. Values stay in registers through its loops, and are handed
+  over in registers from word to word. The compile takes longer.
+
+`l2 build --release` and `l2 run --release` build with `-O3`.
+
+Do not use `--debug` to measure: it switches the optimizer off. `--coverage`, `--check-dstack` and
+`--check-rstack` slow the program too.
+
+## Where does the time go?
+
+Do not guess. `--profile` builds a program that notes, a thousand times in a second of CPU time,
+where it is. `l2 prof` builds with it, runs the program and prints the counts:
+
+<!-- run -->
+
+```bash
+l2 prof stations1.sl < small.txt
+```
+
+With the 2 million lines it said this (the two tables are cut here):
+
+```text
+1013 samples (1013 ms of CPU time); 100.0% with their whole call chain
+     %  samples  word                  total%
+ 18.76      190  str>float              27.64
+ 10.76      109  index_of_byte          10.76
+  7.31       74  da_push                13.03
+  4.34       44  da_get                  6.02
+  3.46       35  smap.sl:__smap_hash     3.46
+  3.16       32  da_len                  3.16
+  3.16       32  split_char             39.68
+...
+
+total%  samples  word (in it or its callees)
+100.00     1013  _start
+100.00     1013  main
+ 82.72      838  add-line
+ 39.68      402  split_char
+ 27.64      280  str>float
+ 13.03      132  da_push
+ 11.85      120  lines
+ 11.06      112  da_new
+ 10.76      109  index_of_byte
+```
+
+The first table counts a word's own code. Its right column, and the second table, count the words it
+called as well. Read the second table from the top. `add-line` is 83% of the time. In it:
+
+- `split_char` is 40%. It makes a list with two parts for each line, with `halloc`, and we free it
+  at once.
+- `str>float` is 28%.
+
+`lines`, which `main` calls, is 12% more. Printing does not even show up. So no work on `print-station` could make this program faster.
+
+The program left its samples in `l2prof.out`, and `l2prof` reads them again for another view. For that,
+build the program yourself. `--tree` shows who called whom:
+
+<!-- not run: it takes seconds, and the times are another machine's -->
+
+```bash
+l2s --profile stations1.sl -o stations1p
+./stations1p < big.txt > /dev/null
+l2prof stations1p --tree --min 8
+```
+
+```text
+total%  samples  call tree (at least 8%)
+100.00      964  _start
+100.00      964    main
+ 82.47      795      add-line
+ 29.05      280        split_char
+  9.96       96          da_new
+  9.54       92            halloc
+...
+ 28.63      276        str>float
+  8.92       86        station-of
+...
+```
+
+- `--callers halloc` prints who called one word, `--callees add-line` what a word called.
+- `--lines` prints the source lines. Build with `--debug` too for this one.
+- `--collapsed FILE` writes the stacks for a flame graph tool.
+
+## Step one: do not allocate in the loop
+
+A line's parts are already there, in the text. We need only their addresses and lengths. `str_cut`
+gives the two sides of a byte, and copies nothing:
+
+```l2
+# docs:skip-check (from the version between the two)
+word add-line
+  ';' str_cut drop let map name:str number:str in
+    map name station-of
+    number str>float drop
+```
+
+The list of all lines goes too. `main` keeps the rest of the text, and cuts one line after the
+other from it:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/stations.sl)
+    text let rest:str in
+      while rest.len do
+        rest '\n' str_cut drop rest!
+        let line:str in map line add-line end
+      end
+    end
+```
+
+| | `-O1` | `-O3` |
+|---|---|---|
+| first version | 738 ms | 383 ms |
+| no lists | 502 ms | 262 ms |
+
+This is the most common gain in L2 programs, and in most others: the fastest allocation is the one you
+do not make. `smap_get` takes the name as a view too. Only a new station's name is copied, once.
+
+## Step two: use what you know
+
+Now `str>float` is half of the time. It can read `6.02e23` and rounds correctly. Our numbers have
+one digit after the point, always. As whole tenths they are integers:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/stations.sl)
+#tenths [*, addr | len] -> [* | n]
+# "-12.3" as -123.
+word tenths
+  let s:str in
+    0 s.len for i in
+      s.ptr i + c@ let c in
+        c '0' >= c '9' <= and if 10 * c '0' - + end
+      end
+    end
+    s.ptr c@ '-' == if neg end
+  end
+end
+```
+
+The record's fields are `i64` now, and `print-station` divides by ten at the end. There is a second
+gain: a sum of integers has no rounding error.
+
+| | `-O1` | `-O3` |
+|---|---|---|
+| first version | 738 ms | 383 ms |
+| no lists | 502 ms | 262 ms |
+| whole tenths | 323 ms | 198 ms |
+
+That is 198 ms for 2 million lines, a tenth of a microsecond for a line. Is it still right?
+
+```bash
+l2s -O3 examples/tutorials/stations.sl -o stations
+./stations < small.txt | cmp - right.txt && echo same
+```
+
+```text
+[info] built stations
+same
+```
+
+A third of the time is now `index_of_byte`, which looks for the `;` and the end of the line. Each byte must be
+looked at, so here we stop. Knowing when to stop is a part of the work.
+
+## Memory: arenas
+
+`stations` got rid of its allocations. When you do need many small records, and they die together,
+take them from an arena ([memory.md](memory.md)). This program makes and drops lists of 100,000 nodes, 20 times:
+
+<!-- file: nodes.sl -->
+
+```l2
+import stdlib.sl
+import hma.sl
+import arena.sl
+
+struct Node
+  field next ptr
+  field value i64
+end
+
+#with-heap [* | n] -> [* | sum]
+word with-heap
+  0 0 let n head sum in
+    n for i in
+      Node.size halloc as Node let x:Node in head x.next! i x.value! x head! end
+    end
+    while head do
+      head as Node let x:Node in x.value@ sum + sum! x.next@ head! x hfree end
+    end
+    sum
+  end
+end
+
+#with-arena [* | n] -> [* | sum]
+word with-arena
+  65536 arena_new 0 0 let n a head sum in
+    n for i in
+      a Node.size arena_alloc as Node let x:Node in head x.next! i x.value! x head! end
+    end
+    while head do
+      head as Node let x:Node in x.value@ sum + sum! x.next@ head! end
+    end
+    a arena_free
+    sum
+  end
+end
+
+# With any argument the arena is used.
+word main
+  0 20 for 100000 argc 1 > if with-arena else with-heap end + end puti cr
+  0
+end
+```
+
+```output
+99999000000
+```
+
+| | `-O1` | `-O3` |
+|---|---|---|
+| `halloc` and `hfree` for each node | 117 ms | 62 ms |
+| an arena | 53 ms | 32 ms |
+
+An arena only moves a pointer, and gives everything back at once. For a buffer that is used again and
+again, `strbuf_reset`, `da_clear` and `smap_clear` empty it and keep its memory.
+
+Reuse helps with the input too. `stations` reads the whole text first, 25 MB. With a reader of
+`bufio.sl` ([files.md](files.md)) it reuses one buffer of 64 KB, and takes 182 ms in the place of
+198.
+
+## Floats
+
+A float lives in an `xmm` register while the CPU computes with it, but on the stack it is a cell like any
+other. The default build moves it to and fro. `-O3` keeps it in the register through the whole
+loop:
+
+<!-- file: floats.sl -->
+
+```l2
+import stdlib.sl
+import float.sl
+
+#dist2 [*, x:float | y:float] -> [* | r:float]
+word dist2 let x y in x x * y y * + end end
+
+word main
+  0.0 let sum in
+    argc 50000 * for i in i int>float 0.5 dist2 sum + sum! end
+    sum fputln
+  end
+  0
+end
+```
+
+```output
+41665416687500.000000
+```
+
+With 50 million rounds in the place of 50,000: 475 ms at `-O1`, and 64 ms at `-O3`. When a program computes
+with floats, `-O3` is the first thing to try. The kinds must be known (`x:float` in the effect comment),
+or `*` would be the one of integers: see [kinds.md](kinds.md).
+
+(`argc` is 1 here, but the compiler cannot know that. With a plain `50000`, it might do a part of the
+work itself, and you would measure nothing.)
+
+## Division
+
+A division is the slowest thing an integer can do. By a number in the source it is not one: the
+compiler makes a multiplication of it. By a number that comes from elsewhere it must divide:
+
+| 5 million digit sums at `-O3` | |
+|---|---|
+| `n 10 %`, `n 10 /` | 48 ms |
+| `n d %`, `n d /`, with `d` an input that is 10 | 591 ms |
+
+So a `const` is better than a global that never changes.
+
+## inline and pure
+
+`inline word` copies a word to each of its calls. l2s does this by itself for small words. With
+`inline` before `tenths`, `stations` takes 198 ms at `-O3`, as without it. It is worth a try for a small word in a hot loop, but keep it only when the numbers
+say so. Copies make the program larger.
+
+`pure` is for a word that computes the same result from the same inputs, always. With numbers from
+the source the compiler makes the call itself ([modifiers_and_plugins.md](modifiers_and_plugins.md)),
+and at `-O3` two calls with the same arguments become one.
+
+## Looking at what the compiler made
+
+At some point you want to know, not to guess. `--dump-ir` prints how `-O3` sees each word: a list of
+simple steps, each with a value's name, `v0`, `v1` and so on:
+
+<!-- file: look.sl -->
+
+```l2
+import stdlib.sl
+
+#twice [*, a | b] -> [* | r]
+word twice let a b in a b * 1 + a b * 2 + * end end noinline
+
+#scaled [*, a, b | n] -> [* | r]
+word scaled let a b n in 0 n for i in a b * i bxor + end end end noinline
+
+#add-to [*, sum:ptr | n] -> [*]
+word add-to let sum n in n for i in sum @ i bxor sum swap ! end end end noinline
+
+#add-local [*, sum:ptr | n] -> [*]
+word add-local
+  let sum n in
+    sum @ let s in
+      n for i in s i bxor s! end
+      sum s !
+    end
+  end
+end
+noinline
+
+word main
+  argc 2 twice puti cr
+  argc 2 10 scaled puti cr
+  8 alloc let cell in
+    cell 0 !
+    cell argc 5 + add-to cell argc 5 + add-local
+    cell @ puti cr
+    cell 8 free
+  end
+  0
+end
+```
+
+```output
+12
+49
+0
+```
+
+```bash
+l2s -O3 --dump-ir look.sl -o look 2> ir.txt
+sed -n '/^\[ir\] word twice/,/ret/p' ir.txt
+```
+
+```text
+[info] built look
+[ir] word twice
+  b0():
+    v2 = mul v1 v0    ; rsi
+    v4 = add v2 1    ; rax
+    v5 = const
+    v7 = add v2 2    ; rsi
+    v8 = mul v4 v7    ; rax
+    ret base 2 [v8]
+```
+
+`a b *` stands twice in the source, and once here: `v2`. Behind each `;` stands the register the value
+got. The locals `a` and `b` are gone: they are `v1` and `v0`, the two arguments.
+
+The optimizer also takes work out of a loop when its result is the same each time. In `scaled`,
+`a b *` is computed once, before the loop. `add-to` cannot win in this way. It reads and
+writes the memory at `sum` in each round:
+
+| 100 million rounds at `-O3` | |
+|---|---|
+| `add-to`: the sum in memory | 169 ms |
+| `add-local`: the sum in a local | 33 ms |
+
+The rule from this: **read a cell into a `let` name before the loop, and write it back after it.** The
+compiler does not do it for you, because another address in the loop might be the same cell.
+
+`--annotate-asm` goes to the bottom. It writes the assembly, with your source lines in it:
+
+```bash
+l2s -O3 --emit-asm --annotate-asm -o look.asm look.sl
+sed -n '/^wr_twice:/,/ret/p' look.asm
+```
+
+```text
+[info] wrote look.asm
+wr_twice:
+L_ir5_0:
+    ; look.sl:4  word twice let a b in a b * 1 + a b * 2 + * end end noinline
+    imul rsi, rdi
+    lea rax, [rsi + 1]
+    add rsi, 2
+    imul rax, rsi
+    ret
+```
+
+## What the optimizer does, and what it does not
+
+It does this for you, at `-O3`:
+
+- the same calculation is made once, and moved out of a loop when it can be;
+- small words are put in place of their calls;
+- `let` names, stack words and arguments cost nothing: `swap` and `dup` only say which value is
+  meant;
+- a division by a number in the source is a multiplication.
+
+It does not do this:
+
+- It does not change your algorithm, your data structure or your allocations. Step one and two
+  above were ours to make.
+- It does not keep a memory cell in a register across a loop that writes to memory.
+- It does not see through a call of an address (`call`, `qcall`) that only the running program knows.
+- It uses no vector instructions for your loops: an array is added up one element after the other.
+- It must compile some words as at `-O2`. `--o3-fallbacks` lists them, with the reason.
+
+<!-- file: raw.sl -->
+
+```l2
+import stdlib.sl
+
+#raw-write [*, fd, addr, len | nr] -> [* | result]
+# A system call with its number given at run time.
+word raw-write 3 swap syscall end
+
+word main
+  1 "hi\n" 1 raw-write drop
+  0
+end
+```
+
+```output
+hi
+```
+
+```bash
+l2s -O3 --o3-fallbacks raw.sl -o raw
+```
+
+```text
+raw.sl:5: 'raw-write' is compiled as at -O2: a syscall whose number or count is not known
+[info] -O3: 1 of 2 words compiled as at -O2
+[info] built raw
+```
+
+`raw-write` still works, it is only slower. `--ir-report` prints a line for every word: whether it takes
+its arguments in registers, and how many values had to go to memory ("spilled").
+
+## Comparing two builds
+
+- Check first that they print the same. A faster program with another output has a bug.
+- Keep the inputs unknown to the compiler, as with `argc` above.
+- Take the best of several runs, and run the two in turn, not one after the other.
+- A difference below a few percent is noise.
+
+The compiler's own benchmarks do it this way. `./build.sh bench_runtime` makes a tool that builds the
+programs in `tools/bench/runtime/` and compares two sets of options, `--flags=-O3 --vs-flags=-O2`, or
+two checkouts, `--ab ../other`.
+
+## When the compile is slow
+
+That is another program to measure, the compiler. `--time-report` prints where its time went: the
+phases, each imported file, the words that took the longest, and your compile-time words.
+
+<!-- not run: the times are another machine's -->
+
+```bash
+l2s stations1.sl --time-report --no-artifact
+```
+
+A macro that takes long shows up there. `--time-report-stacks PATH` writes the same as stacks for a
+flame graph tool.
+
+## The order of work
+
+1. Make it right, and keep an output to compare with.
+2. Take an input like the real one, large enough for a second.
+3. Build with `-O3`. Perhaps you are done.
+4. Profile. Change the *one* thing at the top.
+5. Measure again, and compare the output. No gain? Take the change back: simple code is worth
+   more.
+
+For a program that will run for years there is one more switch. `-O3 --profile-use l2prof.out`
+lets the compiler read the profile. For `stations` it made no difference worth the name: 195 ms and 198.
+It inlines more in the words the program was found in, and unrolls their short loops. Our hot words
+have little left to inline. Try it last, and measure.
+
+## Exercises
+
+1. Profile the fast version. Which word is at the top now?
+2. `print-station` looks each name up in the map again. Does it matter? How would you find out?
+3. Change `stations1.sl` so that it uses one `strbuf` or list again and again, with no other change.
+   Do you come near step one?
+
+### Solutions
+
+1. `index_of_byte`, with about a third of the samples:
+
+<!-- run -->
+
+```bash
+l2s -O3 --profile examples/tutorials/stations.sl -o stations
+./stations < small.txt > /dev/null
+```
+
+`l2prof stations` then prints the tables.
+
+2. No. There are as many lookups as stations, here ten, and two million lines. The profile says so:
+   `print-station` is not in it.
+
+3. `split_char` makes a new list each time, so you must write the split yourself, and then `str_cut`
+   is the shorter way. That is a good sign: the fast version is not always the ugly one.
+
+## Next steps
+
+- [debugging.md](debugging.md): more of the profiler, and the checks to switch on when a fast program is
+  wrong.
+- [memory.md](memory.md): arenas and pools.
+- [modifiers_and_plugins.md](modifiers_and_plugins.md): `inline`, `pure`, `timed`.
+- [Compiling](../reference/compilation.md): every option.

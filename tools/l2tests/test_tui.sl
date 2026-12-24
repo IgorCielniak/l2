@@ -577,7 +577,7 @@ end
 
 test "l2docs lists the library's words when stdout is not a terminal"
     "str_cat" l2docs ok
-    out "str_cat                  [*, addr, len, addr2 | len2] -> [*, addr | len]  [" assert-starts-with
+    out "str_cat                  [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, addr:ptr | len:int]  [" assert-starts-with
     out "stdlib/str.sl:" assert-contains
     err "[info] docs entries: " assert-contains
     "name:strlist_ -desc:free" l2docs ok
@@ -626,7 +626,7 @@ test "l2docs on a screen: browsing, search, the detail view"
     out "\n str_cat  " assert-contains
     "/str_cat\n\r\r" "30x100" screen
     out "\nstr_cat " assert-contains
-    out "Stack effect  [*, addr, len, addr2 | len2] -> [*, addr | len]" assert-contains
+    out "Stack effect  [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, addr:ptr | len:int]" assert-contains
     out "Cells         4 in, 2 out" assert-contains
     out "File          stdlib/str.sl:" assert-contains
     out "│ word str_cat" assert-contains
@@ -719,7 +719,7 @@ test "l2docs: fuzzy names, the search history, every tab at once"
     out "\n chmod  " assert-contains out "library" assert-contains
     out "line " assert-contains out "license" assert-contains
     "7/Sets the permission bits\r\r" "30x110" screen
-    out "Stack effect  [*, addr, len | mode] -> [* | res]" assert-contains
+    out "Stack effect  [*, addr:ptr, len:int | mode:int] -> [* | res:int]" assert-contains
     "7/ct-lang-activate\r" "20x110" screen
     out "compile-time" assert-contains
     "--tab all permission" l2docs ok
@@ -730,8 +730,8 @@ end
 test "l2docs: the detail view (the stack columns, references, links)"
     "/str_cat\r\r" "60x100" screen
     out "Stack         takes (top first)  leaves" assert-contains
-    out "\n                len2               len\n" assert-contains
-    out "\n                addr\n" assert-contains
+    out "\n                len2:int           len:int\n" assert-contains
+    out "\n                addr:ptr\n" assert-contains
     out "Calls (3)\n  strbuf_new  strbuf_append  strbuf_detach\n" assert-contains
     out "Called by (" assert-contains out "In the same file (" assert-contains
     out "│ word str_cat" assert-contains

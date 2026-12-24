@@ -105,7 +105,7 @@ word t
         0 g_bad!
         p pn fl regex_compile
         let re in
-            re 0 == if "bad pattern: " write_buf p pn write_buf cr ret end
+            re 0 == if "bad pattern: " write_buf p pn puts ret end
             0 with from in
                 while from @ tn <= do
                     re from @ one

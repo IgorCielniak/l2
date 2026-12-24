@@ -42,6 +42,414 @@ inline :asm ca-end [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4598] } ;
 inline :asm opt-irrep [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3478] } ;  # --ir-report: each definition's fate on stderr
 inline :asm opt-irdump [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3480] } ; # --dump-ir: the form of each on stderr
 
+# ---- The structures it reads ------------------------------------------------------------
+
+struct IntVec               # numbers, a cell each
+    field data ptr
+    field len int
+    field cap int           # how many there is room for
+end
+
+struct StrVec               # C strings
+    field data ptr
+    field len int
+    field cap int
+end
+
+struct CBuf                 # a text being made
+    field data ptr
+    field len int
+    field cap int
+end
+
+struct StrMap               # by C strings (hashed, open addressing)
+    field keys ptr          # C strings (0: a free place)
+    field values ptr
+    field cap int
+    field len int
+end
+
+struct Op
+    field kind int          # 0 a literal, 1 a word, 2 a jump when 0, 3 a jump, 4 a label,
+                            # 5 a `for`'s start, 6 its end, 7 its count dropped, 8 a list of
+                            # numbers, 11 a return, 14 a word's address, 15 and 16 a match's
+                            # choice and its end, 17 another
+    field lit_kind int      # a literal's: 0 an integer, 1 a float, 2 a string
+    field loc 8             # its place: a token of l2s's
+    field data 8            # its value, name or label
+    field data_end 8        # a loop's second label
+end
+
+struct OpVec
+    field data Op*
+    field len int
+    field cap int
+end
+
+struct SsaAlias          # a label merged into another
+    field from int
+    field to int
+end
+
+struct ExtCall              # a C call l2s wrote as text
+    field start int         # where in the code, how long
+    field len int
+    field entry Entry*
+    field nargs int         # a variadic call's count (-1: none)
+    field text ptr
+    field pushed flag       # its result is pushed by the op after the text
+end
+
+struct CovText              # the points of an op (--coverage)
+    field text ptr          # 0: none
+    field after flag        # it goes after the op
+end
+
+struct FileKeys             # the keys of a file's lines (g_ir_pk)
+    field next FileKeys*
+    field file File*
+    field keys ptr
+end
+
+struct ProfHead             # l2prof.out's start (its LineRows after it)
+    field magic int
+    field base int          # where the profiler's code was
+    field depth int         # the calls a sample has at most
+    field rows int
+end
+
+struct LineRow              # a row of __l2_prof_lines
+    field at ptr            # where the line's code starts
+    field key int
+end
+
+struct LineCount            # --profile-use's count of a line
+    field key int
+    field own int           # the samples in its code
+    field within int        # and those in words called from it
+    field last int          # the last sample counted there, or a definition's mark
+end
+
+struct MatchTest            # a { } list's or a string's
+    field kind int
+    field a int
+    field b int
+    field str ptr
+    field len int
+end
+
+struct MatchClause          # as a spec has it
+    field tests MatchTest*
+    field n int
+    field label ptr         # the clause body
+    field cov ptr           # the word that counts its tests (--coverage), or 0
+    field guard OpVec*
+end
+
+struct MatchSpec
+    field clauses MatchClause*
+    field len int
+    field cap int
+    field default_label ptr
+    field end_label ptr     # after the last clause
+    field is_str int
+end
+
+struct MatchTests           # a clause's, as the form's plan has them
+    field tests MatchTest*
+    field n int
+    field guard OpVec*
+    field label ptr
+    field cov ptr
+end
+
+struct MatchPlan
+    field is_str int
+    field clauses MatchTests*
+    field n int
+end
+
+struct BssList              # a { } list
+    field size int
+    field n int             # the values written, the rest 0
+    field values ptr
+    field ct_storage ptr
+    field label ptr         # its storage's
+end
+
+struct StackEffect
+    field comment int       # there is an effect comment
+    field exact int
+    field has_in int
+    field has_out int
+    field in int            # the cells it takes
+    field out int           # and leaves
+    field in_tag ptr
+    field out_tag ptr
+end
+
+struct Definition
+    field name ptr
+    field body OpVec
+    field immediate int
+    field compile_only int
+    field runtime_only int
+    field terminator ptr
+    field inline_def int
+    field preserve_def int
+    field ct_depth int
+    field fx StackEffect
+    field gotos StrVec      # the labels its `goto`s name
+    field l2s_entry Entry*  # its dictionary entry
+    field l2s_refused int   # not all its ops are the form's
+    field l2s_share int     # its samples plus 1 (see pgo-def-share)
+end
+
+struct AsmDefinition
+    field name ptr
+    field body ptr
+    field immediate int
+    field compile_only int
+    field runtime_only int
+    field effect_string_io int
+    field inline_def int
+    field preserve_def int
+    field fx StackEffect
+    field info_body ptr     # the body the five below were read from (0: none yet)
+    field info_inline_ok int
+    field info_sc_op int
+    field info_ir_known int
+    field info_ir_label ptr
+    field info_fold int     # the constant folder's body for it, + 1 (0: none)
+    field clobber_body ptr  # the body the masks below were read from
+    field clobber_mask int
+    field called_mask int
+    field rasm_body ptr     # the body read as code on registers, the effect it was read
+    field rasm_in int       # for, and what was read (0: it is not that)
+    field rasm_out int
+    field rasm ptr
+    field l2s_entry Entry*  # its dictionary entry
+    field twice_body ptr    # the body `twice` was read from
+    field twice int
+end
+
+struct Word
+    field name ptr
+    field immediate int
+    field compile_only int
+    field runtime_only int
+    field is_extern int
+    field extern_inputs int
+    field extern_outputs int
+    field in_place int
+    field extern_arg_types ptr
+    field extern_arg_count int
+    field extern_variadic int
+    field extern_ret_type ptr
+    field inline_def int
+    field noinline int
+    field definition Definition*
+    field asm_def AsmDefinition*
+    field macro_body ptr
+    field macro_expansion ptr
+    field ct_intrinsic ptr
+    field intrinsic ptr
+    field with_op int       # 1 opens the frame of a `with`, 2 closes it, 3 a local's cell
+    field with_a int
+    field with_b int
+    field l2s_entry Entry*  # its dictionary entry
+    field l2s_refused int   # a word the form does not take
+    field returns_twice int
+    field noreturn int
+end
+
+struct Form                 # a definition of the program
+    field kind int          # 0 a Definition, 1 an AsmDefinition
+    field ptr ptr
+end
+
+struct FormVec
+    field data Form*
+    field len int
+    field cap int
+end
+
+struct Parser
+    field dictionary ptr
+    field module FormVec
+end
+
+struct FunctionEmitter
+    field text StrVec*      # the lines written
+    field debug_enabled int
+end
+
+struct EmitContext
+    field emission ptr
+    field dictionary ptr
+    field string_labels StrMap
+    field externs StrMap
+    field label_cache StrMap
+    field unique_id int
+    field debug int
+    field pending_va int    # the extra arguments of the variadic extern called next (-1: none)
+    field reach StrMap*
+    field rstack_fail_used int
+    field string_counter int
+    field float_labels StrMap
+    field float_counter int
+    field bss_list_counter int
+    field generated_bss StrVec
+end
+
+struct Fx                   # an op's effect on the data stack
+    field kind int          # 0 not known, 1 an effect, 2 it does not return
+    field net int
+    field needs int         # the cells it reads (-1: not known)
+end
+
+struct IrRegWord            # a word called with its arguments in registers
+    field in int            # how many (-1: it is not one)
+    field out int
+    field xmm int           # which of them are in xmm registers (a mask)
+end
+
+struct IrAsmRegs            # an :asm body read as code on registers (see ir_asm_regs)
+    field nargs i32
+    field arg_cell i32 6    # the argument cells it loads (0: the top)
+    field arg_reg i32 6     # the registers (ir_regs) they go into
+    field out_from i32 16   # each result cell (0: the top): the argument cell it is, -1: the
+                            # result register
+    field out_reg i32       # the register its result is in (-1: none)
+    field code ptr          # the instructions between, a line each
+    field clobbers i32      # the registers it changes: the code's, the arguments' and the result's
+    field fp i32            # what it does with doubles (see ir_fp_op; 0: nothing)
+end
+
+struct IrValue
+    field kind i32          # see ir_kind_names
+    field block i32
+    field a i32             # operands (value numbers), -1 for none
+    field b i32
+    field k int             # const: the value; entry: the cell; param: its index; cmp: the
+                            # condition (see ir_cc)
+    field label ptr         # addr: the label
+    field c i32             # load, store: the address is a (or none: -1) + c * scale + disp
+    field scale i32         # rcall, rres: twice the mask of xmm arguments and results, + 1
+    field disp int
+    field asm_def AsmDefinition*    # call: the :asm word put in place (else `label` is called)
+    field args i32 6        # syscall: its arguments (first to rdi), k its number
+    field nargs i32
+    field pad0 i32
+    field ext Word*         # call: the C function called (an extern), else 0
+    field reads i32         # call: :asm code keeping to its cells: the cells it reads + 1 (0:
+                            # any), and r12's move after it; a variadic C function's call
+    field moves i32         # (reads 0): moves is its extra arguments + 1
+    field rasm IrAsmRegs*   # syscall: an :asm word's code on registers in its place (k unused)
+    field jump u8           # call: `jmp` to the address a (the word ends there)
+    field twice u8          # call: of a word that returns twice
+    field qcall u8          # call: through a word's address (the stdlib's qcall)
+    field pure u8           # rcall: of a pure word (merged and hoisted)
+    field loc i32           # its place in g_ir_vloc
+end
+
+struct ValueVec
+    field data IrValue*
+    field len int
+    field cap int
+end
+
+struct IrEdge
+    field target i32
+    field pad0 i32
+    field args IntVec       # what it passes for the target's parameters
+end
+
+struct IrState              # the stacks and locals at a point
+    field base i32          # the data stack: so many entry cells consumed,
+    field pad0 i32
+    field vals IntVec       # and these above them (bottom first; a local's address is -2 - k)
+    field rvals IntVec      # the return stack: what the word pushed (bottom first)
+    field nlocals i32       # the locals of the `with` frame (-1: none)
+    field pad1 i32
+    field locals IntVec
+    field frames IntVec     # the open `with` frames' sizes, outermost first (locals holds them all)
+    field frame_rs IntVec   # ... and the return stack's cells (rvals) when each opened: its end
+                            # drops those above
+    field off i32           # cells r12 moved since the word started (calls move it)
+    field mem u8            # the cells below may differ from the word's start: read them from memory
+    field pad2 3
+    field dyn i32           # where `off` counts from: 0 the word's start, else the call of a word
+                            # whose effect is not known it came after (r12 anywhere then: where
+                            # code joins, a way from another start takes the block's as its own,
+                            # all its cells where r12 says, as code at -O2 has them)
+    field roff i32          # cells of the caller's return stack taken (r13 moved up by as many)
+end
+
+struct IrBlock
+    field label ptr         # the op label it starts at, or 0
+    field params IntVec
+    field insns IntVec
+    field term i32          # 0 none, 1 a jump, 2 a branch, 3 a return
+    field cond i32          # branch: the value tested (nonzero: then)
+    field then_e IrEdge     # (a jump's too)
+    field else_e IrEdge
+    field ret_base i32      # ret: the data stack left
+    field pad0 i32
+    field ret_vals IntVec
+    field ret_mem u8        # ret: after a call (the cells are no longer the word's start's)
+    field pad1 3
+    field ret_adj i32       # ret of a register body: cells r12 goes back up
+    field ret_off i32       # ret: r12's offset in cells there (calls moved it)
+    field has_state u8
+    field started u8
+    field flat u8           # the data stack all in memory at entry (ways in write theirs back)
+    field pad2 1
+    field state IrState     # at entry: vals, rvals and locals are its params
+    field preds IntVec      # incoming edges: block * 2 + (0 then, 1 else)
+end
+
+struct IrBuilder
+    field ctx EmitContext*
+    field values ValueVec
+    field blocks IrBlock*
+    field nblocks int
+    field capblocks int
+    field order IntVec      # blocks in the order emitted
+    field labels StrMap     # op label -> block + 1
+    field minbase StrMap    # label -> entry cells its block takes (after a restart)
+    field memmode StrMap    # label -> its block reads the cells below from memory (after a restart)
+    field flat StrMap       # label -> its block has the data stack all in memory (after a restart)
+    field dynjoin StrMap    # label -> the ways into its block leave the stack at depths that
+                            # differ: all in memory, r12 where each way leaves it (a start for `off`)
+    field cur int           # the block being built, -1: unreachable code
+    field st IrState
+    field entry IntVec      # entry cell -> its value, -1
+    field fail ptr          # why the form does not take it
+    field restart int
+    field expansions int
+    field inlined_ops int   # the ops of the bodies inlined so far
+    field inl_names StrVec  # the word each inlined copy (__irN) is of
+    field inl_restarts StrMap       # the restarts each word's copies caused
+    field callnot StrMap    # the words called, not inlined, after their copies' second (the word
+    field reflatten int     # flattened again)
+    field dom_cache IrDomCache*     # the dominators last made, and the edges they were made of
+    field stack_calls int   # a register body that calls words on the stack: from its start r12
+                            # is below its arguments' cells, which hold them, as a word's on the
+                            # stack do (kept over restarts)
+    field dyn_count int     # calls of words whose effect is not known (each a start for `off`):
+    field dynamic int       # how many so far; whether there is one (the word's effect is then
+                            # not known either)
+    field values_hint int   # the values its array starts with room for (from the word's size)
+    field mem_locals int    # some `with` locals' addresses are taken as values: these locals are
+    field mem_all int       # in the frame, read and written through their addresses; after a few
+    field nescaped int      # such, every local (mem_all); which ones: bits of mem_local (below
+    field mem_local int 4   # 256). Kept over restarts
+    field nframe_locals int
+    field words ptr         # the words the ops name (0: an op that names none), looked up once
+    field lists IntVec      # list literals open: the stack's depth at `[` and its block, in pairs
+end
+
 # ---- The C model's own operations ------------------------------------------
 
 # (shifts, not :asm reading the cell: -O3 keeps them in registers)
@@ -462,75 +870,75 @@ end
 
 # ---- vectors (l2c's VEC_*: data, len, cap) ---------------------------------
 
-#vec-room [*, v | size:int] -> [*]
+#vec-room [*, v:CBuf | size:int] -> [*]
 # Room for one more element of size bytes.
 word vec-room
-    over dup 8 + @ swap 16 + @ < if 2drop ret end     # (the room there: no frame)
-    let v s in
-        v 16 + @ 2 * 8 max
+    over dup CBuf.len@ swap CBuf.cap@ < if 2drop ret end     # (the room there: no frame)
+    let v:CBuf s in
+        v.cap@ 2 * 8 max
         let c in
-            v @ if v @ c s * ca-realloc else c s * ca-alloc end
+            v.data@ if v.data@ c s * ca-realloc else c s * ca-alloc end
             dup 0 == if "out of memory" l2s-die end
-            v swap !
-            v 16 + c !
+            v.data!
+            c v.cap!
         end
     end
 end
 #vec-push [*, v | x] -> [*]
 word vec-push
     over 8 vec-room
-    over dup @ swap 8 + @ 8 * + swap !
-    8 + dup @ 1 + !
+    over dup CBuf.data@ swap CBuf.len@ 8 * + swap !
+    dup CBuf.len@ 1 + CBuf.len!
 end
 #vec-push-byte [*, v | x:int] -> [*]
 word vec-push-byte
     over 1 vec-room
-    over dup @ swap 8 + @ + swap c!
-    8 + dup @ 1 + !
+    over dup CBuf.data@ swap CBuf.len@ + swap c!
+    dup CBuf.len@ 1 + CBuf.len!
 end
 #vec-push-agg [*, v, src:ptr | size:int] -> [*]
 word vec-push-agg
-    let v s n in
+    let v:CBuf s n in
         v n vec-room
-        v @ v 8 + @ n * + s n memmove
-        v 8 + dup @ 1 + !
+        v.data@ v.len@ n * + s n memmove
+        v.len@ 1 + v.len!
     end
 end
 #vec-init [* | v] -> [*]
-word vec-init dup 0 ! dup 8 + 0 ! 16 + 0 ! end
+word vec-init dup 0 CBuf.data! dup 0 CBuf.len! 0 CBuf.cap! end
 #vec-free [* | v] -> [*]
-word vec-free dup @ c-free vec-init end
+word vec-free dup CBuf.data@ c-free vec-init end
 
 # ---- Formatted text (printf's) --------------------------------------------
 # A text is begun (tx-begin), parts appended, and taken (as a C string, into
 # a buffer, written to a file or emitted as a line); texts nest (a part's
 # value may format one of its own).
 
-#tx-top [*] -> [* | text:ptr]
+#tx-top [*] -> [* | text:CBuf]
 # The text being made.
-word tx-top tx-stk @ tx-n @ 1 - 24 * + end
+word tx-top tx-stk @ tx-n @ 1 - CBuf.[] end
 
 word tx-begin
-    tx-stk @ 0 == if tx-stk 64 24 * ca-alloc ! tx-stk @ 64 24 * 0 fill-bytes end
+    tx-stk @ 0 == if tx-stk 64 CBuf.size * ca-alloc ! tx-stk @ 64 CBuf.size * 0 fill-bytes end
     tx-n @ 64 >= if "texts formatted inside each other too deep" l2s-die end
     tx-n tx-n @ 1 + !
-    tx-top 8 + 0 !
+    tx-top 0 CBuf.len!
 end
 
 #tx-append [*, a:ptr | n:int] -> [*]
 word tx-append
     tx-top
-    let a n t in
-        t 8 + @ n + t 16 + @ > if
-            t 8 + @ n + 2 * 64 max
+    let a n t:CBuf in
+        t.len@ n + t.cap@ > if
+            t.len@ n + 2 * 64 max
             let c in
-                t @ if t @ c ca-realloc else c ca-alloc end
-                t swap !
-                t 16 + c !
+                t.data@ if t.data@ c ca-realloc else c ca-alloc end
+                t.data!
+                c t.cap!
             end
         end
-        t @ t 8 + @ + a n memmove
-        t 8 + dup @ n + !
+        t.data@ t.len@ + a n memmove
+        t.len@ n + t.len!
     end
 end
 
@@ -569,10 +977,10 @@ end
 # The text as a C string.
 word tx-string
     tx-top
-    let t in
-        t 8 + @ 1 + ca-alloc
-        dup t @ t 8 + @ memmove
-        dup t 8 + @ + 0 c!
+    let t:CBuf in
+        t.len@ 1 + ca-alloc
+        dup t.data@ t.len@ memmove
+        dup t.len@ + 0 c!
     end
     tx-n tx-n @ 1 - !
 end
@@ -580,12 +988,12 @@ end
 # As snprintf.
 word tx-into
     tx-top
-    let b s t in
+    let b s t:CBuf in
         s 0 > if
-            b t @ t 8 + @ s 1 - min memmove
-            b t 8 + @ s 1 - min + 0 c!
+            b t.data@ t.len@ s 1 - min memmove
+            b t.len@ s 1 - min + 0 c!
         end
-        t 8 + @
+        t.len@
     end
     tx-n tx-n @ 1 - !
 end
@@ -593,9 +1001,9 @@ end
 # As fprintf (f: 1 stdout, else stderr).
 word tx-write
     tx-top
-    let f t in
-        f 1 == if 1 else 2 end t @ t 8 + @ write-all
-        t 8 + @
+    let f t:CBuf in
+        f 1 == if 1 else 2 end t.data@ t.len@ write-all
+        t.len@
     end
     tx-n tx-n @ 1 - !
 end
@@ -717,21 +1125,21 @@ word c-str-of-cstr dup c-strlen c-str-of end
 # Zeroed memory.
 word c-zalloc dup ca-get if nip else dup rot 0 fill-bytes end end
 
-#ssa-name [* | entry] -> [* | s:ptr]
+#ssa-name [* | entry:Entry] -> [* | s:ptr]
 # Its name as a C string.
-word ssa-name dup @ swap 8 + @ c-str-of end
+word ssa-name dup Entry.name@ swap Entry.name_len@ c-str-of end
 
-#ssa-fx [*, entry | fx] -> [*]
+#ssa-fx [*, entry:Entry | fx:StackEffect] -> [*]
 # A StackEffect of the entry's declared (or commented) effect.
 word ssa-fx
-    let e fx in
+    let e fx:StackEffect in
         e fx-decl
-        fx StackEffect.comment + fd-c @ !
-        fx StackEffect.exact + fd-x @ !
-        fx StackEffect.has_in + fd-hi @ !
-        fx StackEffect.has_out + fd-ho @ !
-        fx StackEffect.in + fd-in @ !
-        fx StackEffect.out + fd-out @ !
+        fd-c @ fx.comment!
+        fd-x @ fx.exact!
+        fd-hi @ fx.has_in!
+        fd-ho @ fx.has_out!
+        fd-in @ fx.in!
+        fd-out @ fx.out!
     end
 end
 
@@ -740,7 +1148,7 @@ end
 # as 0xff), after a header of a mark and k (so its label is found again).
 word ssa-string
     let k in
-        k strings entry dup @ swap 8 + @
+        k strings entry text-of
         let a n in
             n 17 + ca-alloc
             let h in
@@ -768,8 +1176,8 @@ word ssa-unalias
     0
     let l i in
         while i ssa-nalias @ < do
-            ssa-alias @ i 16 * + @ l == if
-                ssa-alias @ i 16 * + 8 + @ ret
+            ssa-alias @ i SsaAlias.[] SsaAlias.from@ l == if
+                ssa-alias @ i SsaAlias.[] SsaAlias.to@ ret
             end
             i 1 + i!
         end
@@ -782,7 +1190,7 @@ end
 # not l2c's names, which two of l2s's labels can share).
 word ssa-label ssa-unalias tx-begin "L" tx-append tx-int tx-string end
 
-#ssa-aliases [*, p:ptr | n:int] -> [*]
+#ssa-aliases [*, p:CodeOp | n:int] -> [*]
 # The labels of ops p (n of them) that l2c's parser does not have,
 # merged into the label that follows (an if's end label in an else-chain
 # that ends at the chain's own: l2s's label unnamed in l2c's names).
@@ -790,18 +1198,19 @@ word ssa-aliases
     let p n in
         ssa-nalias 0 !
         ssa-alias @ dup if ca-free else drop end
-        n 16 * 16 + ca-alloc ssa-alias swap !
+        n 1 + SsaAlias.size * ca-alloc ssa-alias swap !
         n 1 -
         let i in
             while i 0 > do
-                p i 1 - 32 * +
-                let o in
-                    o @ 10 == if p i 32 * + @ 10 == else 0 end if
-                        o 8 + @
+                p i 1 - CodeOp.[]
+                let o:CodeOp in
+                    o.kind@ 10 == if p i CodeOp.[] CodeOp.kind@ 10 == else 0 end if
+                        o.x@
                         let l in
                             l 0 >= l pv-lmc @ < and if pv-lm @ l 8 * + @ else 0 end 0 == if
-                                ssa-alias @ ssa-nalias @ 16 * + l !
-                                ssa-alias @ ssa-nalias @ 16 * + 8 + p i 32 * + 8 + @ ssa-unalias !
+                                ssa-alias @ ssa-nalias @ SsaAlias.[]
+                                dup l SsaAlias.from!
+                                p i CodeOp.[] CodeOp.x@ ssa-unalias SsaAlias.to!
                                 ssa-nalias ssa-nalias @ 1 + !
                             end
                         end
@@ -813,70 +1222,70 @@ word ssa-aliases
     end
 end
 
-#ssa-op [*, o | def] -> [* | flag]
+#ssa-op [*, o:CodeOp | def:Definition] -> [* | flag]
 # Rc op o as an l2c op pushed on the definition's body (0:
 # one the form does not take).
 word ssa-op
-    let o def in
-        o @ Op.size c-zalloc
-        let k op in
+    let o:CodeOp def:Definition in
+        o.kind@ Op.size c-zalloc
+        let k op:Op in
             # (a plain build's marks of the stack cache: the flush before a
             # variadic call's count, and the span of a C call or a word's
             # address, its text read as one op)
             k 4 == k 15 == or k 20 == or k 22 == or k 23 == or if op ca-free 1 ret end
             k 3 == if
-                op Op.kind + 0 !
-                op Op.lit_kind + o 24 + @ 2 == if 1 else 0 end !
-                op Op.data + o 8 + @ !
+                0 op.kind!
+                o.z@ 2 == if 1 else 0 end op.lit_kind!
+                o.x@ op.data!
             else k 16 == if
-                op Op.kind + 0 !
-                op Op.lit_kind + 2 !
-                op Op.data + o 8 + @ ssa-string !
+                0 op.kind!
+                2 op.lit_kind!
+                o.x@ ssa-string op.data!
             else k 7 == if
-                op Op.kind + 1 !
-                op Op.data + o 8 + @ o 16 + @ c-str-of !
+                1 op.kind!
+                o.x@ o.y@ c-str-of op.data!
             else k 17 == if
-                op Op.kind + 1 !
-                op Op.data + tx-begin "__wl_" tx-append o 8 + @ tx-int "_" tx-append o 16 + @ tx-int tx-string !
+                1 op.kind!
+                tx-begin "__wl_" tx-append o.x@ tx-int "_" tx-append o.y@ tx-int tx-string op.data!
             else k 18 == if
-                op Op.kind + 1 !
-                op Op.data + tx-begin "__with_enter_" tx-append o 8 + @ tx-int tx-string !
+                1 op.kind!
+                tx-begin "__with_enter_" tx-append o.x@ tx-int tx-string op.data!
             else k 19 == if
-                op Op.kind + 1 !
-                op Op.data + "__with_leave" c-str-of !
+                1 op.kind!
+                "__with_leave" c-str-of op.data!
             else k 8 == if
-                op Op.kind + 2 !
-                op Op.data + o 8 + @ ssa-label !
+                2 op.kind!
+                o.x@ ssa-label op.data!
             else k 9 == if
-                op Op.kind + 3 !
-                op Op.data + o 8 + @ ssa-label !
+                3 op.kind!
+                o.x@ ssa-label op.data!
             else k 10 == if
-                o 8 + @ dup ssa-unalias != if op ca-free 1 ret end
-                op Op.kind + 4 !
-                op Op.data + o 8 + @ ssa-label !
+                o.x@ dup ssa-unalias != if op ca-free 1 ret end
+                4 op.kind!
+                o.x@ ssa-label op.data!
             else k 11 == k 12 == or if
-                op Op.kind + k 11 == if 5 else 6 end !
-                op Op.data + o 8 + @ ssa-label !
-                op Op.data + 8 + o 16 + @ ssa-label !
+                k 11 == if 5 else 6 end op.kind!
+                o.x@ ssa-label op.data!
+                o.y@ ssa-label op.data_end!
                 # (N kept with its counter, for its index: 1 more cell)
-                op Op.lit_kind + o 8 + @ li-marked? !
+                o.x@ li-marked? op.lit_kind!
             else k 13 == k 27 == or if
-                op Op.kind + 7 !
-                op Op.lit_kind + k 27 == if 1 else 0 end !
+                7 op.kind!
+                k 27 == if 1 else 0 end op.lit_kind!
             else k 28 == if
-                op Op.kind + 17 !
-                op Op.data + o 16 + @ ssa-label !
+                17 op.kind!
+                o.y@ ssa-label op.data!
             else k 29 == if
                 # (the cells of the for loops a ret leaves)
-                o 16 + @ 0 == if op ca-free 1 ret end
-                op Op.kind + 7 !
-                op Op.lit_kind + o 16 + @ 1 - !
+                o.y@ 0 == if op ca-free 1 ret end
+                7 op.kind!
+                o.y@ 1 - op.lit_kind!
             else k 14 == if
-                op Op.kind + 11 !
+                11 op.kind!
             else
                 op ca-free 0 ret
             end end end end end end end end end end end end end end
-            def Definition.body + op Op.size vec-push-agg
+            def.body.addr op Op.size vec-push-agg
             op ca-free
             1
         end
@@ -906,11 +1315,11 @@ word ssa-le-b
     "\n    mov r8, rdx\n    dec r8\n    sub r8, rcx\n    shl r8, 3\n    mov r9, [r12 + r8]\n    mov [rax + 8 + rcx*8], r9\n    inc rcx\n"
 end
 
-#ssa-text [* | o] -> [*, a:ptr | n:int]
+#ssa-text [* | o:CodeOp] -> [*, a:ptr | n:int]
 # A text op's text.
-word ssa-text dup 8 + @ code + swap 16 + @ end
+word ssa-text dup CodeOp.x@ code + swap CodeOp.y@ end
 
-#ssa-list-end? [*, p, i:int, n:int, a:ptr | n':int] -> [* | flag:flag]
+#ssa-list-end? [*, p:CodeOp, i:int, n:int, a:ptr | n':int] -> [* | flag:flag]
 # The text (a n') ends ops p's i'th, and a list
 # literal's ] is it and the ops after (its loop's labels and jump, the
 # push of the list).
@@ -918,17 +1327,17 @@ word ssa-list-end?
     let p i n a m in
         a m ssa-le-a s= not if 0 ret end
         i 6 + n >= if 0 ret end
-        p i 32 * +
+        p i CodeOp.[]
         let o in
-            o 32 + @ 10 != if 0 ret end
-            o 64 + @ 0 != if 0 ret end
-            o 96 + @ 9 != if 0 ret end
-            o 128 + @ 10 != if 0 ret end
-            o 160 + @ 0 != if 0 ret end
-            o 192 + @ 1 != if 0 ret end
-            o 32 + 8 + @ o 96 + 8 + @ != if 0 ret end
-            o 160 + ssa-text "    mov r12, rbx\n" s= not if 0 ret end
-            o 64 + ssa-text
+            o 1 CodeOp.[] CodeOp.kind@ 10 != if 0 ret end
+            o 2 CodeOp.[] CodeOp.kind@ 0 != if 0 ret end
+            o 3 CodeOp.[] CodeOp.kind@ 9 != if 0 ret end
+            o 4 CodeOp.[] CodeOp.kind@ 10 != if 0 ret end
+            o 5 CodeOp.[] CodeOp.kind@ 0 != if 0 ret end
+            o 6 CodeOp.[] CodeOp.kind@ 1 != if 0 ret end
+            o 1 CodeOp.[] CodeOp.x@ o 3 CodeOp.[] CodeOp.x@ != if 0 ret end
+            o 5 CodeOp.[] ssa-text "    mov r12, rbx\n" s= not if 0 ret end
+            o 2 CodeOp.[] ssa-text
             let b bn in
                 b bn "    cmp rcx, rdx\n    je " starts_with? not if 0 ret end
                 # (the je's label: up to the line's end)
@@ -950,7 +1359,7 @@ word ssa-hex-value
     drop -1
 end
 
-#ssa-label-word [*, a:ptr | n:int] -> [* | entry]
+#ssa-label-word [*, a:ptr | n:int] -> [* | entry:Entry]
 # entry, or 0: the word a label (w_ and its name mangled) names.
 word ssa-label-word
     let a n in
@@ -988,43 +1397,43 @@ end
 # An op of the kind pushed on the definition's body (its
 # data set after).
 word ssa-push-kind
-    let k def in
+    let k def:Definition in
         Op.size c-zalloc
-        dup Op.kind + k !
-        def Definition.body + over Op.size vec-push-agg
+        dup k Op.kind!
+        def.body.addr over Op.size vec-push-agg
         ca-free
-        def Definition.body + @ def Definition.body + 8 + @ 1 - Op.size * +
+        def.body.data@ def.body.len@ 1 - Op.size * +
     end
 end
 
-#ssa-ext-note [*, start | entry] -> [*]
+#ssa-ext-note [*, start:int | entry:Entry] -> [*]
 # A C call written as text since start, noted (with the
 # count of a variadic call's extra arguments, which l2s's ops do not keep).
 word ssa-ext-note
-    let s e in
+    let s e:Entry in
         ssa-next @ ssa-extcap @ >= if
             ssa-extcap @ 2 * 64 max
             let c in
-                ssa-ext @ if ssa-ext @ c 48 * ca-realloc else c 48 * ca-alloc end
+                ssa-ext @ if ssa-ext @ c ExtCall.size * ca-realloc else c ExtCall.size * ca-alloc end
                 ssa-ext swap !
                 ssa-extcap c !
             end
         end
-        ssa-ext @ ssa-next @ 48 * +
-        let r in
-            r s !
-            r 8 + on @ s - !
-            r 16 + e !
-            r 24 + e 40 + @ 16 + @ if lit-val @ else -1 end !
-            r 32 + code s + on @ s - c-str-of !
+        ssa-ext @ ssa-next @ ExtCall.[]
+        let r:ExtCall in
+            s r.start!
+            on @ s - r.len!
+            e r.entry!
+            e.body@ ExternSig.variadic@ if lit-val @ else -1 end r.nargs!
+            code s + on @ s - c-str-of r.text!
             # (its result pushed: the text ended by the push's op)
-            r 40 + rc-mark @ on @ == !
+            rc-mark @ on @ == r.pushed!
         end
         ssa-next ssa-next @ 1 + !
     end
 end
 
-#ssa-ext-at [*, a:ptr | n:int] -> [* | rec]
+#ssa-ext-at [*, a:ptr | n:int] -> [* | rec:ExtCall]
 # rec, or 0: the C call noted whose text the text (a n) starts with,
 # where it was written.
 word ssa-ext-at
@@ -1033,10 +1442,10 @@ word ssa-ext-at
         let i in
             while i 0 > do
                 i 1 - i!
-                ssa-ext @ i 48 * +
-                let r in
-                    code r @ + a == r 8 + @ n <= and if
-                        a r 8 + @ r 32 + @ r 8 + @ s= if r ret end
+                ssa-ext @ i ExtCall.[]
+                let r:ExtCall in
+                    code r.start@ + a == r.len@ n <= and if
+                        a r.len@ r.text@ r.len@ s= if r ret end
                     end
                 end
             end
@@ -1045,18 +1454,18 @@ word ssa-ext-at
     end
 end
 
-#ssa-text-ops [*, p, i:int, n:int | def] -> [* | i':int]
+#ssa-text-ops [*, p:CodeOp, i:int, n:int | def] -> [* | i':int]
 # The text op p's i'th (and the ops after it it takes) as
 # l2c's ops, the index of the next; -1 for text the form does not take.
 word ssa-text-ops
     let p i n def in
-        p i 32 * + ssa-text
+        p i CodeOp.[] ssa-text
         with a m in
             # (text split only by a C call's save of the stacks (an op of
             # its own, no text at the parse): one text)
-            while i 2 + n < if p i 1 + 32 * + @ 21 == p i 2 + 32 * + @ 0 == and else 0 end
-                  if p i 2 + 32 * + 8 + @ code + a @ m @ + == else 0 end do
-                m m @ p i 2 + 32 * + 16 + @ + !
+            while i 2 + n < if p i 1 + CodeOp.[] CodeOp.kind@ 21 == p i 2 + CodeOp.[] CodeOp.kind@ 0 == and else 0 end
+                  if p i 2 + CodeOp.[] CodeOp.x@ code + a @ m @ + == else 0 end do
+                m m @ p i 2 + CodeOp.[] CodeOp.y@ + !
                 i 2 + i!
             end
             # (a match clause's drop of the cell, its form's own)
@@ -1079,16 +1488,16 @@ word ssa-text-ops
                 # (a C function's call)
                 a @ m @ ssa-ext-at
                 dup if
-                    let r in
-                        r 24 + @ 0 >= if
-                            0 def ssa-push-kind Op.data + r 24 + @ !
+                    let r:ExtCall in
+                        r.nargs@ 0 >= if
+                            0 def ssa-push-kind r.nargs@ Op.data!
                         end
-                        1 def ssa-push-kind Op.data + r 16 + @ ssa-name !
-                        a a @ r 8 + @ + ! m m @ r 8 + @ - !
+                        1 def ssa-push-kind r.entry@ ssa-name Op.data!
+                        a a @ r.len@ + ! m m @ r.len@ - !
                         # (the push of its result: the op after the text)
-                        r 40 + @ if
+                        r.pushed@ if
                             m @ 0 != if -1 ret end
-                            i 1 + n < if p i 1 + 32 * + @ 1 == else 0 end not if -1 ret end
+                            i 1 + n < if p i 1 + CodeOp.[] CodeOp.kind@ 1 == else 0 end not if -1 ret end
                             i 2 + ret
                         end
                     end
@@ -1099,9 +1508,9 @@ word ssa-text-ops
                 # in the text, the label after its comment)
                 a @ m @ ssa-label-push
                 dup if
-                    let e in
+                    let e:Entry in
                         e 1 == if drop drop -1 ret end
-                        14 def ssa-push-kind Op.data + e ssa-name !
+                        14 def ssa-push-kind e ssa-name Op.data!
                     end
                     m swap ! a swap !
                     continue
@@ -1109,7 +1518,7 @@ word ssa-text-ops
                 drop drop drop
                 a m ssa-bss
                 ?ret
-                dup if 8 def ssa-push-kind Op.data + swap ! continue end
+                dup if 8 def ssa-push-kind swap Op.data! continue end
                 drop
                 a m def ssa-user-label if continue end
                 # (a call written as text: of a word defined later than it)
@@ -1119,10 +1528,10 @@ word ssa-text-ops
                         while j m @ < if a @ j + c@ '\n' != else 0 end do j 1 + j! end
                         j m @ < if
                             a @ 9 + j 9 - ssa-label-word
-                            let e in
+                            let e:Entry in
                                 e 0 == if -1 ret end
-                                e 112 + @ 0x20000 band if -1 ret end
-                                1 def ssa-push-kind Op.data + e ssa-name !
+                                e.flags@ 0x20000 band if -1 ret end
+                                1 def ssa-push-kind e ssa-name Op.data!
                             end
                             a a @ j + 1 + ! m m @ j - 1 - !
                             continue
@@ -1132,13 +1541,13 @@ word ssa-text-ops
                 # (a word's address: the whole text, the push of it next)
                 a @ m @ "    lea rax, [rel " starts_with? m @ 19 > and if
                     a @ m @ + 2 - c@ ']' == a @ m @ + 1 - c@ '\n' == and
-                    i 1 + n < if p i 1 + 32 * + @ 1 == else 0 end and if
+                    i 1 + n < if p i 1 + CodeOp.[] CodeOp.kind@ 1 == else 0 end and if
                         a @ 18 + m @ 20 - ssa-label-word
-                        let e in
+                        let e:Entry in
                             e 0 == if -1 ret end
                             # (a C function's address: l2s's code of it its own)
-                            e 112 + @ 0x20000 band if -1 ret end
-                            14 def ssa-push-kind Op.data + e ssa-name !
+                            e.flags@ 0x20000 band if -1 ret end
+                            14 def ssa-push-kind e ssa-name Op.data!
                             i 2 + ret
                         end
                     end
@@ -1165,81 +1574,80 @@ inline :asm ssa-mguard [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1dd8]
 inline :asm ssa-mgcopy [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1de0] } ;  # the ops of the copy of the cell before it left (a text and a push for each cell)
 inline :asm ssa-mgstart [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1de8] } ; # where its ops start in the definition's body
 
-#ssa-mtop [*] -> [* | rec]
+#ssa-mtop [*] -> [* | rec:MatchNote]
 # The innermost match's record.
 word ssa-mtop ssa-mstk @ ssa-mn @ 1 - 8 * + @ end
 
-#ssa-mclause? [*, l | k:int] -> [* | clause]
-# clause, or 0: the innermost match's clause (its record's) whose
-# field at k (0 the label its tests go to, 8 the label of the next
-# clause's tests) is label l.
+#ssa-mclause? [*, l | nx:flag] -> [* | clause:ClauseNote]
+# clause, or 0: the innermost match's clause (its record's) the label of
+# whose tests' end (nx: of the next clause's tests) is label l.
 word ssa-mclause?
     ssa-mtop
-    let l k r in
-        r 16 + @ for
-            r r 16 + @ r@ - mn-clause-at
-            dup k + @ l == if ret end
+    let l nx r:MatchNote in
+        r.count@ for
+            r r.count@ r@ - mn-clause-at
+            dup nx if ClauseNote.next@ else ClauseNote.hit@ end l == if ret end
             drop
         end
         0
     end
 end
 
-#ssa-match-spec [* | rec] -> [* | spec]
+#ssa-match-spec [* | rec:MatchNote] -> [* | spec:MatchSpec]
 # spec, or 0: l2c's MatchSpec of a match's record (0: the form does not
 # take it).
 word ssa-match-spec
-    let r in
-        r 32 + @ if 0 ret end
-        r 8 + @ 1 < r 8 + @ 2 > or if 0 ret end
-        r 16 + @
+    let r:MatchNote in
+        r.unfit@ if 0 ret end
+        r.cells@ 1 < r.cells@ 2 > or if 0 ret end
+        r.count@
         let nc in
             nc 0 == if 0 ret end
-            48 c-zalloc nc 1 + 56 * c-zalloc 0 0
-            let spec cl k c in
-                spec cl !
+            MatchSpec.size c-zalloc nc 1 + MatchClause.size * c-zalloc 0 0
+            let spec:MatchSpec cl:MatchClause k c in
+                cl spec.clauses!
                 while c nc < do
                     r c mn-clause-at
-                    let q in
-                        q 16 + @ 0 == if 0 ret end
+                    let q:ClauseNote in
+                        q.count@ 0 == if 0 ret end
                         # (_: the default, alone and the last clause)
-                        0 q 16 + @ for q 24 + @ r@ 1 - 40 * + @ 4 == or end if
-                            q 16 + @ 1 != c nc 1 - != or if 0 ret end
-                            spec 24 + q @ ssa-label !
+                        0 q.count@ for q.tests@ r@ 1 - TestNote.[] TestNote.kind@ 4 == or end if
+                            q.count@ 1 != c nc 1 - != or if 0 ret end
+                            q.hit@ ssa-label spec.default_label!
                         else
-                            cl k 56 * + q 16 + @ dup 40 * c-zalloc
-                            let mc nt ts in
-                                ts q 24 + @ nt 40 * memmove
+                            cl k MatchClause.[] q.count@ dup MatchTest.size * c-zalloc
+                            let mc:MatchClause nt ts:MatchTest in
+                                ts q.tests@ nt MatchTest.size * memmove
                                 nt for
-                                    ts r@ 1 - 40 * +
-                                    let t in
-                                        t @ 2 == if t 24 + dup @ ssa-string ! end
+                                    ts r@ 1 - MatchTest.[]
+                                    let t:MatchTest in
+                                        t.kind@ 2 == if t.str@ as int ssa-string t.str! end
                                     end
                                 end
-                                mc ts ! mc 8 + nt !
-                                mc 16 + q @ ssa-label !
-                                q 40 + mc !
+                                ts mc.tests! nt mc.n!
+                                q.hit@ ssa-label mc.label!
+                                mc as int q.first!
                             end
                             k 1 + k!
                         end
                     end
                     c 1 + c!
                 end
-                spec 8 + k ! spec 16 + k !
-                spec 32 + r @ ssa-label !
-                spec 40 + r 8 + @ 2 == !
+                k spec.len! k spec.cap!
+                r.done@ ssa-label spec.end_label!
+                r.cells@ 2 == spec.is_str!
                 spec
             end
         end
     end
 end
 
-#ssa-match-op [*, o | def] -> [* | r:int]
+#ssa-match-op [*, o:CodeOp | def:Definition] -> [* | r:int]
 # Op o of a match (1: taken, 0: not one, -1: the form does not
 # take it).
 word ssa-match-op
-    let o def in
-        o @
+    let o:CodeOp def:Definition in
+        o.kind@
         let k in
             ssa-mdrop @ if
                 k 0 != if -1 ret end
@@ -1251,54 +1659,54 @@ word ssa-match-op
             ssa-mgcopy @ if
                 ssa-mgcopy @ 2 % 0 == if
                     k 0 != if -1 ret end
-                    o ssa-text ssa-mtop 8 + @ 2 == if "    mov rax, [r12 + 8]\n" else "    mov rax, [r12]\n" end s= not if -1 ret end
+                    o ssa-text ssa-mtop MatchNote.cells@ 2 == if "    mov rax, [r12 + 8]\n" else "    mov rax, [r12]\n" end s= not if -1 ret end
                 else
                     k 1 != if -1 ret end
                 end
                 ssa-mgcopy ssa-mgcopy @ 1 - !
-                ssa-mgcopy @ 0 == if ssa-mgstart def Definition.body + 8 + @ ! end
+                ssa-mgcopy @ 0 == if ssa-mgstart def.body.len@ ! end
                 1 ret
             end
             ssa-mguard @ if
                 k 24 == if -1 ret end
-                k 8 == if o 24 + @ 0 != o 8 + @ ssa-mguard @ 8 + @ == and else 0 end if
+                k 8 == if o.z@ 0 != o.x@ ssa-mguard @ ClauseNote.next@ == and else 0 end if
                     ssa-mguard @
-                    let q in
-                        24 c-zalloc
-                        let g in
+                    let q:ClauseNote in
+                        OpVec.size c-zalloc
+                        let g:OpVec in
                             g vec-init
-                            def Definition.body + @ ssa-mgstart @ Op.size * +
-                            def Definition.body + 8 + @ ssa-mgstart @ -
+                            def.body.data@ ssa-mgstart @ Op.size * +
+                            def.body.len@ ssa-mgstart @ -
                             for g over Op.size vec-push-agg Op.size + end drop
-                            def Definition.body + 8 + ssa-mgstart @ !
-                            q 40 + @ 48 + g !
+                            ssa-mgstart @ def.body.len!
+                            q.first@ as ptr g MatchClause.guard!
                         end
-                        4 def ssa-push-kind Op.data + q @ ssa-label !
+                        4 def ssa-push-kind q.hit@ ssa-label Op.data!
                     end
                     ssa-mguard 0 !
-                    ssa-mdrop ssa-mtop 8 + @ 8 * !
+                    ssa-mdrop ssa-mtop MatchNote.cells@ 8 * !
                     1 ret
                 end
                 0 ret
             end
             ssa-mskip @ if
                 k 10 == if
-                    o 8 + @ 0 ssa-mclause?
+                    o.x@ 0 ssa-mclause?
                     dup if
-                        let q in
+                        let q:ClauseNote in
                             ssa-mskip 0 !
-                            q 32 + @ if
-                                q 40 + @ 0 == if -1 ret end
-                                ssa-mguard q ! ssa-mgcopy ssa-mtop 8 + @ 2 * !
+                            q.guarded@ if
+                                q.first@ 0 == if -1 ret end
+                                ssa-mguard q ! ssa-mgcopy ssa-mtop MatchNote.cells@ 2 * !
                                 1 ret
                             end
                         end
                         o def ssa-op not if -1 ret end
-                        ssa-mdrop ssa-mtop 8 + @ 8 * !
+                        ssa-mdrop ssa-mtop MatchNote.cells@ 8 * !
                         1 ret
                     end
                     drop
-                    o 8 + @ ssa-mtop @ == if
+                    o.x@ ssa-mtop MatchNote.done@ == if
                         ssa-mskip 0 !
                         o def ssa-op not if -1 ret end
                         ssa-mn ssa-mn @ 1 - !
@@ -1309,22 +1717,22 @@ word ssa-match-op
                 1 ret
             end
             k 24 == if
-                o 8 + @ ssa-match-spec
+                o.x@ ssa-match-spec
                 dup 0 == if drop -1 ret end
-                15 def ssa-push-kind Op.data + swap !
+                15 def ssa-push-kind swap Op.data!
                 ssa-mn @ 64 >= if -1 ret end
                 ssa-mstk @ 0 == if ssa-mstk 64 8 * ca-alloc ! end
-                ssa-mstk @ ssa-mn @ 8 * + o 8 + @ !
+                ssa-mstk @ ssa-mn @ 8 * + o.x@ !
                 ssa-mn ssa-mn @ 1 + !
                 ssa-mskip 1 !
                 1 ret
             end
             k 10 == ssa-mn @ 0 > and if
-                o 8 + @ 8 ssa-mclause? if ssa-mskip 1 ! 1 ret end
+                o.x@ 1 ssa-mclause? if ssa-mskip 1 ! 1 ret end
             end
             # (a clause's jump to the match's end: l2c's leave before it)
             k 9 == ssa-mn @ 0 > and if
-                o 8 + @ ssa-mtop @ == if 16 def ssa-push-kind drop end
+                o.x@ ssa-mtop MatchNote.done@ == if 16 def ssa-push-kind drop end
             end
             0
         end
@@ -1399,11 +1807,11 @@ word ssa-bss
             vals nv 8 * + swap !
             nv 1 + nv!
         again
-        40 c-zalloc
-        let bss in
-            bss size ! bss 8 + nv ! bss 16 + vals !
+        BssList.size c-zalloc
+        let bss:BssList in
+            size bss.size! nv bss.n! vals bss.values!
             # (its storage l2s's, made for the list)
-            bss 32 + tx-begin "bss_list_" tx-append k tx-int tx-string !
+            tx-begin "bss_list_" tx-append k tx-int tx-string bss.label!
             bss
         end
     end
@@ -1427,7 +1835,7 @@ word ssa-user-label
                 let j in
                     while j m < if a j + c@ ssa-lab-char? else 0 end do j 1 + j! end
                     j 2 + m <= if a j + c@ ':' == a j + 1 + c@ '\n' == and else 0 end if
-                        4 def ssa-push-kind Op.data + a j c-str-of !
+                        4 def ssa-push-kind a j c-str-of Op.data!
                         pa a j + 2 + ! pm m j - 2 - !
                         1 ret
                     end
@@ -1438,7 +1846,7 @@ word ssa-user-label
                 let j in
                     while j m < if a j + c@ ssa-lab-char? else 0 end do j 1 + j! end
                     j m < if a j + c@ '\n' == else 0 end if
-                        3 def ssa-push-kind Op.data + a 8 + j 8 - c-str-of !
+                        3 def ssa-push-kind a 8 + j 8 - c-str-of Op.data!
                         pa a j + 1 + ! pm m j - 1 - !
                         1 ret
                     end
@@ -1471,10 +1879,10 @@ word ssa-label-push
                 b l + bn l - "]\n    mov [r12], rax\n" starts_with? not if a0 n0 0 ret end
                 b l + 21 + bn l - 21 -
                 a l ssa-label-word
-                let e in
+                let e:Entry in
                     e 0 == if 1 ret end
                     # (a C function's address: l2s's code of it its own)
-                    e 112 + @ 0x20000 band if 1 ret end
+                    e.flags@ 0x20000 band if 1 ret end
                     e
                 end
             end
@@ -1488,15 +1896,15 @@ end
 # no cells, which the form keeps (it writes memory) and never merges with
 # another (each its own word).
 
-#ssa-cov-point [*, o | place] -> [* | after]
+#ssa-cov-point [*, o:CodeOp | place] -> [* | after]
 # The point rc-emit-cov writes with op o, written to the output; whether
 # it goes after the op (a label's, which a jump reaches).
 word ssa-cov-point
-    over @
-    let o pl k in
+    over CodeOp.kind@
+    let o:CodeOp pl k in
         k 0 == if
-            o 16 + @ 0 == o 8 + @ -7 == o 8 + @ -8 == or and if
-                o 8 + @ pl cov-guard-point 0 ret
+            o.y@ 0 == o.x@ -7 == o.x@ -8 == or and if
+                o.x@ pl cov-guard-point 0 ret
             end
         end
         cv-n @
@@ -1510,17 +1918,17 @@ word ssa-cov-point
     end
 end
 
-#ssa-cov-tail? [* | o] -> [* | flag:flag]
+#ssa-cov-tail? [* | o:CodeOp] -> [* | flag:flag]
 # Op o (op rc-ei of the ops rc-ep) is a call rc-call writes as a jump.
 word ssa-cov-tail?
-    dup @ 7 != if drop 0 ret end
+    dup CodeOp.kind@ 7 != if drop 0 ret end
     rc-res
-    let e in
+    let e:Entry in
         e 0 == if 0 ret end
         e rc-flag-inline? if
             e rc-copying? not if e rc-inline-ok? else 0 end if 0 ret end
         end
-        e 32 + @ 0 == if e rc-asm-inline? else 0 end if 0 ret end
+        e.kind@ 0 == if e rc-asm-inline? else 0 end if 0 ret end
         e rc-qcall? if 0 ret end
         e rc-auto-inline? if 0 ret end
         e dict == if 0 ret end
@@ -1528,39 +1936,37 @@ word ssa-cov-tail?
     end
 end
 
-#ssa-cov-plan [* | entry] -> [* | table]
-# The points of the definition's ops: two cells an op, its point's text
-# (a C string; 0: none) and whether it goes after the op (a label's,
-# which a jump reaches).
+#ssa-cov-plan [* | entry:Entry] -> [* | table:CovText]
+# The points of the definition's ops: a CovText an op.
 word ssa-cov-plan
-    dup rc-rec dup @ swap 8 + @
+    dup rc-rec dup CodeOps.at@ swap CodeOps.count@
     cv-emw @ cv-def @ cv-file @ cv-line @
-    let e p n ow od of ol in
+    let e:Entry p n ow od of ol in
         # (the words rc-emit-ops gives points (see there), and the inline
         # words, whose copies the form makes from these ops: l2s's own
         # code copies them with the caller's)
-        e 32 + @ dup 0 == swap 2 == or
-        e 112 + @ 0x200010 band 0 == and if e else 0 end
+        e.kind@ dup 0 == swap 2 == or
+        e.flags@ 0x200010 band 0 == and if e else 0 end
         cv-emw swap ! cv-def 0 !
         rc-ep @ rc-en @ rc-ei @ rc-dep @
-        e rc-dl-slot @ n 1 max 16 * c-zalloc 0
-        let sp sn si sd pl t i in
+        e rc-dl-slot @ n 1 max CovText.size * c-zalloc 0
+        let sp sn si sd pl t:CovText i in
             # (an inline word's ops copied: no call in it a jump)
-            rc-ep p ! rc-en n ! rc-dep e 32 + @ 2 == !
+            rc-ep p ! rc-en n ! rc-dep e.kind@ 2 == !
             while i n < do
-                on @ t i 16 * +
-                let o0 r in
-                    p i 32 * + pl dup if i 8 * + @ end ssa-cov-point
-                    r 8 + swap !
+                on @ t i CovText.[]
+                let o0 r:CovText in
+                    p i CodeOp.[] pl dup if i 8 * + @ end ssa-cov-point
+                    r.after!
                     on @ o0 > if
-                        r obuf @ o0 + on @ o0 - c-str-of !
+                        obuf @ o0 + on @ o0 - c-str-of r.text!
                         on o0 !
                     end
                     # (a call l2s's code makes a jump, the return right
                     # after it skipped: no point of the return)
                     rc-ei i !
-                    i 1 + n < if p i 1 + 32 * + @ 14 == else 0 end if
-                        p i 32 * + ssa-cov-tail? if i 1 + i! end
+                    i 1 + n < if p i 1 + CodeOp.[] CodeOp.kind@ 14 == else 0 end if
+                        p i CodeOp.[] ssa-cov-tail? if i 1 + i! end
                     end
                 end
                 i 1 + i!
@@ -1572,13 +1978,13 @@ word ssa-cov-plan
     end
 end
 
-#ssa-cov-op [*, text:ptr | def] -> [*]
+#ssa-cov-op [*, text:ptr | def:Definition] -> [*]
 # A call of an :asm word of the text and no cells pushed on the
 # definition's body.
 word ssa-cov-op
     swap ssa-cov-word
     let def nm in
-        1 def ssa-push-kind Op.data + nm !
+        1 def ssa-push-kind nm Op.data!
     end
 end
 
@@ -1588,36 +1994,36 @@ word ssa-cov-word
     let s in
         tx-begin "__l2s_cov_" tx-append s tx-hex tx-string
         AsmDefinition.size c-zalloc Word.size c-zalloc
-        let nm a w in
-            a AsmDefinition.name + nm !
-            a AsmDefinition.body + s !
-            a AsmDefinition.inline_def + 1 !
-            a AsmDefinition.fx +
-            let fx in
-                fx StackEffect.exact + 1 !
-                fx StackEffect.has_in + 1 !
-                fx StackEffect.has_out + 1 !
+        let nm a:AsmDefinition w:Word in
+            nm a.name!
+            s a.body!
+            1 a.inline_def!
+            a.fx.addr
+            let fx:StackEffect in
+                1 fx.exact!
+                1 fx.has_in!
+                1 fx.has_out!
             end
-            w Word.name + nm !
-            w Word.asm_def + a !
-            w Word.inline_def + 1 !
+            nm w.name!
+            a w.asm_def!
+            1 w.inline_def!
             ssa-dict @ nm w strmap_set
             nm
         end
     end
 end
 
-#ssa-loc-stamp [*, def, from | place] -> [*]
+#ssa-loc-stamp [*, def:Definition, from | place] -> [*]
 # The place given to the definition's ops from the cell from's count on,
 # the count set to all of them.
 word ssa-loc-stamp
-    let def fr pl in
-        def Definition.body + dup @ swap 8 + @
+    let def:Definition fr pl in
+        def.body.data@ def.body.len@
         let b n in
             fr @
             let k in
                 while k n < do
-                    b k Op.size * + Op.loc + pl !
+                    b k Op.size * + pl Op.loc!
                     k 1 + k!
                 end
             end
@@ -1626,16 +2032,16 @@ word ssa-loc-stamp
     end
 end
 
-#ssa-cov-join [*, table, from:int | to:int] -> [* | text:ptr]
+#ssa-cov-join [*, table:CovText, from:int | to:int] -> [* | text:ptr]
 # The points of ops from up to to as one text (0: none), taken.
 word ssa-cov-join
     0
-    let t a b n in
+    let t:CovText a b n in
         tx-begin
         while a b < do
-            t a 16 * +
-            let r in
-                r @ if r @ tx-cstr r 0 ! n 1 + n! end
+            t a CovText.[]
+            let r:CovText in
+                r.text@ if r.text@ tx-cstr 0 r.text! n 1 + n! end
             end
             a 1 + a!
         end
@@ -1644,16 +2050,16 @@ word ssa-cov-join
     end
 end
 
-#ssa-cov-flush [*, table, from:int, to:int, def | before:int] -> [*]
+#ssa-cov-flush [*, table:CovText, from:int, to:int, def:Definition | before:int] -> [*]
 # The points of ops from up to to not yet pushed, pushed (before: only
 # those that go before their ops).
 word ssa-cov-flush
-    let t a b def pre in
+    let t:CovText a b def pre in
         while a b < do
-            t a 16 * +
-            let r in
-                pre r 8 + @ and not if
-                    r @ dup if def ssa-cov-op r 0 ! else drop end
+            t a CovText.[]
+            let r:CovText in
+                pre r.after@ and not if
+                    r.text@ dup if def ssa-cov-op 0 r.text! else drop end
                 end
             end
             a 1 + a!
@@ -1671,15 +2077,15 @@ end
 # is a hash of its file's name, its text and how many lines above it have
 # the same text: lines added or taken out elsewhere leave it as it is.
 
-#line-keys-make [* | file] -> [* | keys]
+#line-keys-make [* | file:File] -> [* | keys]
 # The key of each line of the file, by its number (the first 1; 0: how many).
 word line-keys-make
-    dup @ dup c-strlen
-    let f nm nn in
+    dup File.path@ dup c-strlen
+    let f:File nm nn in
         # (the name without its directories)
         nn while dup 0 > if dup 1 - nm + c@ '/' != else 0 end do 1 - end
         0xcbf29ce484222325 nm 2 pick + nn 3 pick - fnv-bytes nip
-        f 40 + @ f 32 + @ 1
+        f.start@ f.end@ 1
         let h0 p e n in
             p while dup e < do dup c@ '\n' == if n 1 + n! end 1 + end drop
             16 while dup n 2 * < do 2 * end
@@ -1716,17 +2122,17 @@ end
 word place-key
     dup 7 band dup 1 == swap 4 == or if drop 0 ret end
     dup 47 shr swap 1 47 shl 1 - band -8 band
-    let ln f in
+    let ln f:File in
         f 0 == ln 0 == or if 0 ret end
         # (the files' keys: a list of file and keys, the last one read first)
         g_ir_pk @
-        while dup if dup 8 + @ f != else 0 end do @ end
+        while dup if dup FileKeys.file@ f != else 0 end do FileKeys.next@ end
         dup 0 == if
-            drop 24 c-zalloc
-            dup g_ir_pk @ ! dup 8 + f ! dup 16 + f line-keys-make !
+            drop FileKeys.size c-zalloc
+            dup g_ir_pk @ FileKeys.next! dup f FileKeys.file! dup f line-keys-make FileKeys.keys!
             g_ir_pk over !
         end
-        16 + @
+        FileKeys.keys@
         dup @ ln < if drop 0 ret end
         ln 8 * + @
     end
@@ -1735,37 +2141,36 @@ end
 #pgo-header? [*, a:ptr | n:int] -> [* | flag:flag]
 # The bytes are a profile with its program's lines.
 word pgo-header?
-    let a n in
-        n 32 < if 0 ret end
-        a @ 0x0300464f5250324c != if 0 ret end
-        a 24 + @ dup 0 > swap 16 * 32 + n <= and
+    let a:ProfHead n in
+        n ProfHead.size < if 0 ret end
+        a.magic@ 0x0300464f5250324c != if 0 ret end
+        a.rows@ dup 0 > swap LineRow.size * ProfHead.size + n <= and
     end
 end
 
 #pgo-row [* | addr:ptr] -> [* | key]
 # The line whose code the address is in (0: none).
 word pgo-row
-    opt-pgo @ @ dup 24 + @ swap 32 +
-    let x n p in
+    opt-pgo @ Text.at@ dup ProfHead.rows@ swap ProfHead.size + as LineRow
+    let x n p:LineRow in
         0 n
         let lo hi in
             while lo hi < do
                 lo hi + 2 /
-                dup 16 * p + @ x <= if 1 + lo! else hi! end
+                dup p swap LineRow.[] LineRow.at@ x <= if 1 + lo! else hi! end
             end
-            lo if lo 1 - 16 * p + 8 + @ else 0 end
+            lo if p lo 1 - LineRow.[] LineRow.key@ else 0 end
         end
     end
 end
 
-#pgo-slot [* | key] -> [* | rec]
-# The key's record: the key, the samples in its code, those in it or in a
-# word called from it, the last sample counted there.
+#pgo-slot [* | key] -> [* | rec:LineCount]
+# The key's record.
 word pgo-slot
     let key in
         key g_ir_pgo_cap @ 1 - band
-        while dup 32 * g_ir_pgo @ + @ dup 0 != swap key != and do 1 + g_ir_pgo_cap @ 1 - band end
-        32 * g_ir_pgo @ +
+        while dup g_ir_pgo @ swap LineCount.[] LineCount.key@ dup 0 != swap key != and do 1 + g_ir_pgo_cap @ 1 - band end
+        g_ir_pgo @ swap LineCount.[]
     end
 end
 
@@ -1773,15 +2178,15 @@ end
 # The samples counted by line (once).
 word pgo-load
     g_ir_pgo @ if ret end
-    opt-pgo @ dup @ swap 8 + @
-    let a n in
-        16 while dup a 24 + @ 2 * < do 2 * end
-        g_ir_pgo_cap over ! 32 * c-zalloc g_ir_pgo swap !
+    opt-pgo @ text-of
+    let a:ProfHead n in
+        16 while dup a.rows@ 2 * < do 2 * end
+        g_ir_pgo_cap over ! LineCount.size * c-zalloc g_ir_pgo swap !
         # (every line with code has a record)
-        a 24 + @ for
-            r@ 16 * a 24 + + @ dup if dup pgo-slot swap ! else drop end
+        a.rows@ for
+            a ProfHead.size + as LineRow r@ 1 - LineRow.[] LineRow.key@ dup if dup pgo-slot swap LineCount.key! else drop end
         end
-        a 24 + @ 2 * 4 + n 8 /
+        a.rows@ 2 * 4 + n 8 /
         let i cells in
             while i cells < do
                 a i 8 * + @ 0xffffffff band 0
@@ -1793,10 +2198,10 @@ word pgo-load
                         a i 1 + k + 8 * + @ k 0 != - pgo-row
                         dup if
                             pgo-slot
-                            let r in
-                                k 0 == if r 8 + dup @ 1 + ! end
-                                r 24 + @ g_ir_pgo_n @ != if
-                                    r 16 + dup @ 1 + ! r 24 + g_ir_pgo_n @ !
+                            let r:LineCount in
+                                k 0 == if r.own@ 1 + r.own! end
+                                r.last@ g_ir_pgo_n @ != if
+                                    r.within@ 1 + r.within! g_ir_pgo_n @ r.last!
                                 end
                             end
                         else drop end
@@ -1809,39 +2214,40 @@ word pgo-load
     end
 end
 
-#pgo-count [*, place | cell] -> [* | n:int]
-# The samples in the line's own code (cell 8) or in it or a word called from
-# it (16); -1: the profile's program had no code of the line.
+#pgo-count [*, place | own:flag] -> [* | n:int]
+# The samples in the line's own code, or in it or a word called from it;
+# -1: the profile's program had no code of the line.
 word pgo-count
     pgo-load
     swap place-key dup 0 == if 2drop -1 ret end
-    pgo-slot dup @ 0 == if 2drop -1 else + @ end
+    pgo-slot dup LineCount.key@ 0 == if 2drop -1 ret end
+    swap if LineCount.own@ else LineCount.within@ end
 end
 
-#pgo-def-share [* | def] -> [* | n:int]
+#pgo-def-share [* | def:Definition] -> [* | n:int]
 # The samples in the definition's lines (each once), kept in it.
 word pgo-def-share
-    let d in
-        d Definition.l2s_share + @ dup if 1 - ret end drop
-        d Definition.body + dup @ swap 8 + @ 0 0 
+    let d:Definition in
+        d.l2s_share@ dup if 1 - ret end drop
+        d.body.data@ d.body.len@ 0 0 
         let p n i last in 0 with sum in
             while i n < do
-                p i Op.size * + Op.loc + @
+                p i Op.[] Op.loc@
                 let pl in
                     pl last != if
                         pl last!
                         # (a line met before is left out: its record marked
                         # with the definition)
-                        pl place-key dup if pgo-slot dup @ else 0 end
+                        pl place-key dup if pgo-slot dup LineCount.key@ else 0 end
                         if
-                            dup 24 + @ d != if dup 24 + d ! sum over 8 + @ sum @ + ! end
+                            dup LineCount.last@ d as int != if dup d as int LineCount.last! sum over LineCount.own@ sum @ + ! end
                         end
                         drop
                     end
                 end
                 i 1 + i!
             end
-            d Definition.l2s_share + sum @ 1 + !
+            sum @ 1 + d.l2s_share!
             sum @
         end end
     end
@@ -1849,20 +2255,20 @@ end
 
 # ---- --annotate-asm: the source line of the code, from the ops' places --
 
-#ssa-line-of [*, file | line] -> [*, addr | n]
+#ssa-line-of [*, file:File | line] -> [*, addr | n]
 # The text of the file's line (1 the first), without its newline.
 word ssa-line-of
-    let f ln in
-        f 40 + @ 1
+    let f:File ln in
+        f.start@ 1
         g_ir_lf @ f == g_ir_ll @ ln <= and if drop drop g_ir_lp @ g_ir_ll @ end
         let p k in
-            while k ln < if p f 32 + @ < else 0 end do
+            while k ln < if p f.end@ < else 0 end do
                 p c@ '\n' == if k 1 + k! end
                 p 1 + p!
             end
             g_ir_lf f ! g_ir_ll k ! g_ir_lp p !
             p
-            while dup f 32 + @ < if dup c@ '\n' != else 0 end do 1 + end
+            while dup f.end@ < if dup c@ '\n' != else 0 end do 1 + end
             p - p swap
         end
     end
@@ -1948,28 +2354,28 @@ end
 # labels (see ssa-chk-enter), not as the parser reads them.
 word ssa-chk? opt-rs @ opt-ds @ or if ssa-plain? else 0 end end
 
-#ssa-rq-calls? [*, entry | depth:int] -> [* | flag:flag]
+#ssa-rq-calls? [*, entry:Entry | depth:int] -> [* | flag:flag]
 # The word calls one whose R: effect is `R: ?` (in the inline words it
 # copies too): it is not checked, as the parser's checks leave it.
 word ssa-rq-calls?
-    let e dp in
+    let e:Entry dp in
         dp 16 > if 0 ret end
-        e rc-rec dup @ swap 8 + @ 0
+        e rc-rec dup CodeOps.at@ swap CodeOps.count@ 0
         let p n i in
             while i n < do
-                p i 32 * +
-                let o in
-                    o @ 7 == if
+                p i CodeOp.[]
+                let o:CodeOp in
+                    o.kind@ 7 == if
                         o rc-res
-                        let c in
+                        let c:Entry in
                             c if
                                 c rq-word? if 1 ret end
-                                c 32 + @ 2 == if c dp 1 + ssa-rq-calls? if 1 ret end end
+                                c.kind@ 2 == if c dp 1 + ssa-rq-calls? if 1 ret end end
                             end
                         end
-                    elif o @ 5 == if
-                        o 8 + @
-                        let c in
+                    elif o.kind@ 5 == if
+                        o.x@
+                        let c:Entry in
                             c rq-word? if 1 ret end
                             c dp 1 + ssa-rq-calls? if 1 ret end
                         end
@@ -2015,13 +2421,13 @@ word ssa-chk-stubs
     g_chk_n 0 !
 end
 
-#ssa-chk-db [*, out | entry] -> [*]
+#ssa-chk-db [*, out | entry:Entry] -> [*]
 # "db" the name's bytes and 10 (after the call of a failed check's
 # routine, which prints them).
 word ssa-chk-db
-    let out e in
+    let out e:Entry in
         tx-begin "    db " tx-append
-        e @ e 8 + @
+        e.name@ e.name_len@
         let a n in
             0
             let i in
@@ -2037,13 +2443,13 @@ end
 # from its file).
 word ssa-chk-needs
     lw-rec
-    let r in
-        r @ 0 == r 8 + @ 0 == or if 0 ret end
-        file @ file r 8 + @ ! r @ fx-needs swap file swap !
+    let r:Def in
+        r.at@ 0 == r.file@ 0 == or if 0 ret end
+        file @ file r.file@ ! r.at@ fx-needs swap file swap !
     end
 end
 
-#ssa-chk-enter [*, entry | out] -> [*]
+#ssa-chk-enter [*, entry:Entry | out:FunctionEmitter] -> [*]
 # The checks at the word's label (just written): --check-dstack's of the
 # cells its effect comment says it takes, then --check-rstack's, which
 # calls the code after it (its body) and checks r13 when it returns (its
@@ -2052,20 +2458,20 @@ end
 # call of a word of `R: ?`.  A word with a register body has them there
 # (out: its text), not in the code moving its cells (out 0, the output).
 word ssa-chk-enter
-    let e out in
+    let e:Entry out in
         # (the program's code, written from its ops)
         ssa-chk? rc-off @ and not if ret end
-        e @ e 8 + @ "_start" s= if ret end
+        e.name@ e.name_len@ "_start" s= if ret end
         # (a word's: not an :asm word's, an inline word's or a callback's)
-        e 32 + @ 0 != e 112 + @ 0x200000 band 0 != or if ret end
+        e.kind@ 0 != e.flags@ 0x200000 band 0 != or if ret end
         ssa-ready @ not if ret end
         ssa-dict @ e ssa-name c-dictionary_lookup
-        dup if Word.definition + @ end
-        dup if Definition.l2s_entry + @ e == end
+        dup if Word.definition@ end
+        dup if Definition.l2s_entry@ e == end
         not if ret end
         out 0 == if
             g_ir_reg e ssa-name strmap_get
-            dup if IrRegWord.in + @ 0 >= end
+            dup if IrRegWord.in@ 0 >= end
             if ret end
         end
         opt-ds @ if
@@ -2113,26 +2519,26 @@ word ssa-chk-enter
     end
 end
 
-#ssa-def-make [* | entry] -> [* | Definition]
+#ssa-def-make [* | entry:Entry] -> [* | Definition]
 # The definition of a word of code, its ops l2c's.
 word ssa-def-make
     Definition.size c-zalloc
-    let e d in
-        d Definition.name + e ssa-name !
-        d Definition.l2s_entry + e !
-        e 112 + @
+    let e:Entry d:Definition in
+        e ssa-name d.name!
+        e d.l2s_entry!
+        e.flags@
         let f in
-            d Definition.immediate + f 1 band 0 != !
-            d Definition.compile_only + f 4 band 0 != !
-            d Definition.preserve_def + f 512 band 0 != !
+            f 1 band 0 != d.immediate!
+            f 4 band 0 != d.compile_only!
+            f 512 band 0 != d.preserve_def!
         end
-        d Definition.inline_def + e 32 + @ 2 == !
-        e d Definition.fx + ssa-fx
-        e rc-rec dup @ swap 8 + @
-        let p n in
+        e.kind@ 2 == d.inline_def!
+        e d.fx.addr ssa-fx
+        e rc-rec dup CodeOps.at@ swap CodeOps.count@
+        let p:CodeOp n in
             # (the definition's label first)
-            n 0 == if 1 else p @ 4 != end if
-                d Definition.l2s_refused + 100 !
+            n 0 == if 1 else p.kind@ 4 != end if
+                100 d.l2s_refused!
             end
             p n ssa-aliases
             ssa-mn 0 ! ssa-mskip 0 ! ssa-mdrop 0 ! ssa-mguard 0 ! ssa-mgcopy 0 !
@@ -2142,16 +2548,16 @@ word ssa-def-make
             cv-n @ opt-cov @ if e ssa-cov-plan else 0 end cv-n @ 0 0
             opt-annot @ opt-pgo @ or if e rc-dl-slot @ else 0 end 0
             let c0 ct c1 cd i pl pi in 0 with sn in
-                while i n < if d Definition.l2s_refused + @ not else 0 end do
+                while i n < if d.l2s_refused@ not else 0 end do
                     # (--annotate-asm: the ops made for the last op its place)
                     pl if d sn pl pi 8 * + @ ssa-loc-stamp i pi! end
                     ct if
                         # (a clause's label: the points of its tests the
                         # clause's, made where the form tests it)
-                        ssa-mskip @ if p i 32 * + @ 10 == else 0 end if
-                            p i 32 * + 8 + @ 0 ssa-mclause?
-                            dup if 40 + @ end
-                            dup if ct cd i ssa-cov-join dup if ssa-cov-word end swap 24 + swap ! i cd! else drop end
+                        ssa-mskip @ if p i CodeOp.[] CodeOp.kind@ 10 == else 0 end if
+                            p i CodeOp.[] CodeOp.x@ 0 ssa-mclause?
+                            dup if ClauseNote.first@ as ptr end
+                            dup if ct cd i ssa-cov-join dup if ssa-cov-word end MatchClause.cov! i cd! else drop end
                         end
                         ssa-mskip @ ssa-mdrop @ or ssa-mgcopy @ or not if
                             ct cd i d 0 ssa-cov-flush
@@ -2159,30 +2565,30 @@ word ssa-def-make
                             i cd!
                         end
                     end
-                    p i 32 * + d ssa-match-op
-                    dup 0 < if drop d Definition.l2s_refused + 1 ! continue end
+                    p i CodeOp.[] d ssa-match-op
+                    dup 0 < if drop 1 d.l2s_refused! continue end
                     if i 1 + i! continue end
-                    p i 32 * + @ 0 == if
+                    p i CodeOp.[] CodeOp.kind@ 0 == if
                         p i n d ssa-text-ops
-                        dup 0 < if drop d Definition.l2s_refused + 1 ! else i! end
+                        dup 0 < if drop 1 d.l2s_refused! else i! end
                     else
-                        p i 32 * + d ssa-op not if
+                        p i CodeOp.[] d ssa-op not if
                             # (the kind of the op, plus 1: the reason given)
-                            d Definition.l2s_refused + p i 32 * + @ 1 + !
+                            p i CodeOp.[] CodeOp.kind@ 1 + d.l2s_refused!
                         end
                         i 1 + i!
                     end
                 end
                 # (a match left open: not as l2s writes one)
                 ssa-mn @ ssa-mskip @ or ssa-mdrop @ or ssa-mguard @ or ssa-mgcopy @ or if
-                    d Definition.l2s_refused + @ 0 == if d Definition.l2s_refused + 1 ! end
+                    d.l2s_refused@ 0 == if 1 d.l2s_refused! end
                 end
                 pl if d sn pl pi 8 * + @ ssa-loc-stamp end
                 ct if
                     ct cd n d 0 ssa-cov-flush
                     # (a definition the form refuses: its points made again
                     # by l2s's own code, these taken back when the last)
-                    d Definition.l2s_refused + @ if cv-n @ c1 == if cv-n c0 ! end end
+                    d.l2s_refused@ if cv-n @ c1 == if cv-n c0 ! end end
                 end
             end end
         end
@@ -2190,21 +2596,21 @@ word ssa-def-make
     end
 end
 
-#ssa-asm-make [* | entry] -> [* | AsmDefinition]
+#ssa-asm-make [* | entry:Entry] -> [* | AsmDefinition]
 word ssa-asm-make
     AsmDefinition.size c-zalloc
-    let e d in
-        d AsmDefinition.name + e ssa-name !
-        d AsmDefinition.l2s_entry + e !
-        d AsmDefinition.body + e 120 + @ dup if 8 + else drop "" drop end !
-        e 112 + @
+    let e:Entry d:AsmDefinition in
+        e ssa-name d.name!
+        e d.l2s_entry!
+        e.asmtext@ dup if 8 + else drop "" drop end d.body!
+        e.flags@
         let f in
-            d AsmDefinition.immediate + f 1 band 0 != !
-            d AsmDefinition.compile_only + f 4 band 0 != !
-            d AsmDefinition.inline_def + f 128 band 0 != !
-            d AsmDefinition.preserve_def + f 512 band 0 != !
+            f 1 band 0 != d.immediate!
+            f 4 band 0 != d.compile_only!
+            f 128 band 0 != d.inline_def!
+            f 512 band 0 != d.preserve_def!
         end
-        e d AsmDefinition.fx + ssa-fx
+        e d.fx.addr ssa-fx
         d
     end
 end
@@ -2220,53 +2626,53 @@ word ssa-decl-reg
     dup '-' == if drop -1 else '0' - end
 end
 
-#ssa-decl-ra [* | rec] -> [* | ra]
+#ssa-decl-ra [* | rec:AsmDecl] -> [* | ra:IrAsmRegs]
 # A call of an :asm word that declares its operands, as the form's copies of
 # :asm bodies are (ir_asm_regs_read's record): its body copied in (ad-mid)
 # when it may be, else wr_NAME called; the inputs in their registers, at most
 # 6, one new value left (0: not so; kept in the record).
 word ssa-decl-ra
-    dup ad-ra @ dup if nip dup -1 == if drop 0 end ret end drop
-    let r in
-        r ad-ra -1 !
+    dup AsmDecl.ra@ as ptr dup if nip dup -1 == if drop 0 end ret end drop
+    let r:AsmDecl in
+        -1 r.ra!
         opt-leak @ if 0 ret end
-        r ad-flags @
+        r.flags@
         let f in
             f 8 band not if 0 ret end
             f 4 band not f 2 band not and if 0 ret end
         end
-        136 c-zalloc
-        let ra in
-            ra 116 + -1 ci32!
+        IrAsmRegs.size c-zalloc
+        let ra:IrAsmRegs in
+            -1 ra.out_reg!
             0 0
             let k c in
-                while k r ad-nin @ < do
+                while k r.nins@ < do
                     r k ad-in
-                    let it in
-                        it 16 + @ 0 >= if
+                    let it:OperandIn in
+                        it.reg@ 0 >= if
                             c 6 >= if ra c-free 0 ret end
-                            it 24 + @ ssa-decl-reg
+                            it.gen@ ssa-decl-reg
                             dup 0 < if drop ra c-free 0 ret end
-                            ra 28 + c 4 * + swap ci32!
-                            ra 4 + c 4 * + k ci32!
+                            c swap ra.arg_reg![]
+                            c k ra.arg_cell![]
                             c 1 + c!
                         end
                     end
                     k 1 + k!
                 end
-                ra c ci32!
+                c ra.nargs!
                 0 k! 0 c!
-                while k r ad-nout @ < do
+                while k r.nouts@ < do
                     r k ad-out
-                    let it in
-                        it 40 + @ 0 >= if
-                            ra 52 + k 4 * + it 40 + @ ci32!
+                    let it:OperandOut in
+                        it.input@ 0 >= if
+                            k it.input@ ra.out_from![]
                         else
                             c 1 >= if ra c-free 0 ret end
-                            it 24 + @ ssa-decl-reg
+                            it.gen@ ssa-decl-reg
                             dup 0 < if drop ra c-free 0 ret end
-                            ra 116 + swap ci32!
-                            ra 52 + k 4 * + -1 ci32!
+                            ra.out_reg!
+                            k -1 ra.out_from![]
                             c 1 + c!
                         end
                     end
@@ -2274,38 +2680,38 @@ word ssa-decl-ra
                 end
             end
             # (the body copied, or the call of wr_NAME; what it changes)
-            r ad-flags @ 4 band
+            r.flags@ 4 band
             let inl in
-                inl if r ad-mid @ else r ad-wrl @ end 8 + str_dup
-                ra 120 + swap !
-                r ad-mid @ 8 + inl not ir_asm_text_clobbers
+                inl if r.mid@ else r.wrl@ end 8 + str_dup
+                ra.code!
+                r.mid@ 8 + inl not ir_asm_text_clobbers
                 let m in
-                    m 1023 == m 129 band 0 != or if ra 120 + @ c-free ra c-free 0 ret end
+                    m 1023 == m 129 band 0 != or if ra.code@ c-free ra c-free 0 ret end
                     0
                     let i in
-                        while i ra ci32@ < do
-                            m 1 ra 28 + i 4 * + ci32@ shl bor m!
+                        while i ra.nargs@ < do
+                            m 1 i ra.arg_reg@[] shl bor m!
                             i 1 + i!
                         end
                     end
-                    ra 116 + ci32@ 0 >= if m 1 ra 116 + ci32@ shl bor m! end
-                    ra 128 + m ci32!
+                    ra.out_reg@ 0 >= if m 1 ra.out_reg@ shl bor m! end
+                    m ra.clobbers!
                 end
             end
-            r ad-flags @ 4 band if r ra ir_fp_decl end
-            r ad-ra ra !
+            r.flags@ 4 band if r ra ir_fp_decl end
+            ra as int r.ra!
             ra
         end
     end
 end
 
-#ssa-decl-call [*, b | word] -> [* | flag:flag]
+#ssa-decl-call [*, b:IrBuilder | word:Word] -> [* | flag:flag]
 # The call of an :asm word that declares its operands, made from the
 # declaration (ssa-decl-ra; 0: not so).
 word ssa-decl-call
-    let b w in
-        w 120 + @ dup 0 == if drop 0 ret end
-        AsmDefinition.l2s_entry + @ dup 0 == if drop 0 ret end
+    let b w:Word in
+        w.asm_def@ dup 0 == if drop 0 ret end
+        AsmDefinition.l2s_entry@ dup 0 == if drop 0 ret end
         ad-rec dup 0 == if drop 0 ret end
         dup ssa-decl-ra dup 0 == if 2drop 0 ret end
         let r ra in
@@ -2333,31 +2739,31 @@ word ssa-num
     end
 end
 
-#ssa-with-word [*, name:ptr | word] -> [* | flag:flag]
+#ssa-with-word [*, name:ptr | word:Word] -> [* | flag:flag]
 # The word made for one of l2c's with words (their names
 # l2c's: __with_enter_N, __with_leave, __wl_LEVEL_CELL).
 word ssa-with-word
     0 0 0
-    let s w a n body in
+    let s w:Word a n body in
         s a!
         s c-strlen n!
         a n "__with_leave" s= if
-            w Word.with_op + 2 !
+            2 w.with_op!
             "    mov r13, rbp\n    mov rbp, [r13]\n    add r13, 8\n" drop body!
         else a n "__with_enter_" ssa-starts? if
             a 13 + ssa-num not if drop 0 ret end
-            w Word.with_op + 1 !
-            w Word.with_a + over !
+            1 w.with_op!
+            dup w.with_a!
             tx-begin "    sub r13, 8\n    mov [r13], rbp\n    mov rbp, r13\n    sub r13, " tx-append 8 * tx-int "\n" tx-append
             tx-string body!
         else a n "__wl_" ssa-starts? if
             a 5 + ssa-num not if drop 0 ret end
-            w Word.with_a + over !
+            dup w.with_a!
             a 5 +
             while dup c@ '_' != do 1 + end
             1 + ssa-num not if 2drop 0 ret end
-            w Word.with_b + over !
-            w Word.with_op + 3 !
+            dup w.with_b!
+            3 w.with_op!
             let lv q in
                 tx-begin
                 lv 0 == if
@@ -2374,9 +2780,9 @@ word ssa-with-word
             0 ret
         end end end
         AsmDefinition.size c-zalloc
-        dup AsmDefinition.name + s !
-        dup AsmDefinition.body + body !
-        w Word.asm_def + swap !
+        dup s AsmDefinition.name!
+        dup body AsmDefinition.body!
+        w.asm_def!
         1
     end
 end
@@ -2388,22 +2794,22 @@ end
 # the entry, and the call keeps it written).
 word ssa-cb-asm
     AsmDefinition.size c-zalloc
-    let e s d in
-        d AsmDefinition.name + s !
-        d AsmDefinition.l2s_entry + e !
+    let e s d:AsmDefinition in
+        s d.name!
+        e d.l2s_entry!
         s dup c-strlen 3 - ct_strndup ssa-word-label-new
         let lab in
             tx-begin "    lea rax, [rel l2cb_" tx-append lab tx-cstr
             "]\n    sub r12, 8\n    mov [r12], rax\n    ret\nl2cb_" tx-append lab tx-cstr ":\n" tx-append
-            d AsmDefinition.body + tx-string !
+            tx-string d.body!
         end
-        d AsmDefinition.fx +
-        let fx in
-            fx StackEffect.exact + 1 !
-            fx StackEffect.has_in + 1 !
-            fx StackEffect.has_out + 1 !
-            fx StackEffect.in + 0 !
-            fx StackEffect.out + 1 !
+        d.fx.addr
+        let fx:StackEffect in
+            1 fx.exact!
+            1 fx.has_in!
+            1 fx.has_out!
+            0 fx.in!
+            1 fx.out!
         end
         d
     end
@@ -2417,56 +2823,56 @@ word c-dictionary_lookup
     ssa-dict @ over strmap_get dup if nip ret end drop
     c-str-of-cstr
     Word.size c-zalloc
-    let s w in
-        w Word.name + s !
+    let s w:Word in
+        s w.name!
         ssa-dict @ s w strmap_set
         s dup c-strlen find-name
-        let e in
+        let e:Entry in
             e 0 == if
-                s w ssa-with-word not if w Word.l2s_refused + 1 ! end
+                s w ssa-with-word not if 1 w.l2s_refused! end
                 w ret
             end
-            w Word.l2s_entry + e !
-            e 112 + @ e 32 + @
+            e w.l2s_entry!
+            e.flags@ e.kind@
             let f k in
-                w Word.immediate + f 1 band 0 != !
-                w Word.compile_only + f 4 band 0 != !
-                w Word.noinline + f 0x40000000 band 0 != !
-                w Word.returns_twice + f 0x1000000000 band 0 != !
-                w Word.noreturn + f 0x800000000 band 0 != !
-                w Word.runtime_only + f 2048 band 0 != !
+                f 1 band 0 != w.immediate!
+                f 4 band 0 != w.compile_only!
+                f 0x40000000 band 0 != w.noinline!
+                f 0x1000000000 band 0 != w.returns_twice!
+                f 0x800000000 band 0 != w.noreturn!
+                f 2048 band 0 != w.runtime_only!
                 f 0x200000 band if
-                    w Word.asm_def + e s ssa-cb-asm !
+                    e s ssa-cb-asm w.asm_def!
                     w ret
                 end
                 e extern? if
-                    e 40 + @
-                    let sig in
-                        sig 24 + @ if w Word.l2s_refused + 1 ! w ret end
-                        w Word.is_extern + 1 !
-                        w Word.extern_ret_type + sig @ 0 == if "void" else "long" end drop !
-                        w Word.extern_arg_count + sig 8 + @ !
-                        w Word.extern_inputs + sig 8 + @ !
-                        w Word.extern_outputs + sig @ 0 != !
-                        w Word.extern_variadic + sig 16 + @ 0 != !
+                    e.body@
+                    let sig:ExternSig in
+                        sig.bare@ if 1 w.l2s_refused! w ret end
+                        1 w.is_extern!
+                        sig.result@ 0 == if "void" else "long" end drop w.extern_ret_type!
+                        sig.count@ w.extern_arg_count!
+                        sig.count@ w.extern_inputs!
+                        sig.result@ 0 != w.extern_outputs!
+                        sig.variadic@ 0 != w.extern_variadic!
                     end
                     w ret
                 end
                 e dict == s "syscall" drop c-strcmp 0 == and if
-                    w Word.asm_def + g_builtin_syscall_def @ !
+                    g_builtin_syscall_def @ w.asm_def!
                     w ret
                 end
                 k 0 == f 16 band 0 != and if
-                    w Word.asm_def + e ssa-asm-make !
-                    w Word.inline_def + f 128 band 0 != !
+                    e ssa-asm-make w.asm_def!
+                    f 128 band 0 != w.inline_def!
                     w ret
                 end
                 k 0 == k 2 == or if
-                    w Word.definition + e ssa-def-make !
-                    w Word.inline_def + k 2 == !
+                    e ssa-def-make w.definition!
+                    k 2 == w.inline_def!
                     w ret
                 end
-                w Word.l2s_refused + 1 !
+                1 w.l2s_refused!
                 w
             end
         end
@@ -2554,41 +2960,41 @@ word ssa-lit-of
     end
 end
 
-#ir_literal_load [*, b, v | out] -> [* | flag:flag]
+#ir_literal_load [*, b:IrBuilder, v:IrValue | out:ptr] -> [* | flag:flag]
 # The value v, a load (17: 8 bytes, 18: one), reads bytes of a string
 # literal at a constant place in it (its NUL counts): out what is there.
 word ir_literal_load
-    let b v out in
-        v 32 + ci32@ 0 >= if 0 ret end
-        v 40 + @
+    let b:IrBuilder v:IrValue out in
+        v.c@ 0 >= if 0 ret end
+        v.k@
         v
-        let at x in
+        let at x:IrValue in
             # (the address: a literal's label, or constants added to one)
             5 for
-                x 24 + @ if break end
-                x ci32@ 3 == x v == or not if 0 ret end
+                x.label@ if break end
+                x.kind@ 3 == x v == or not if 0 ret end
                 x v == if
-                    x 8 + ci32@
+                    x.a@
                 else
                     0
                     with k in
-                        b x 12 + ci32@ k ir_is_const if x 8 + ci32@
-                        elif b x 8 + ci32@ k ir_is_const if x 12 + ci32@
+                        b x.b@ k ir_is_const if x.a@
+                        elif b x.a@ k ir_is_const if x.b@
                         else 0 ret end
                         at k @ + at!
                     end
                 end
                 dup 0 < if drop 0 ret end
-                120 * b 8 + @ + x!
+                b.values.data@ swap IrValue.[] x!
             end
             # (a label's address, or the load's own)
-            x v == if x 8 + ci32@ 0 >= else x ci32@ 21 != end if 0 ret end
-            x 24 + @ ssa-lit-of
+            x v == if x.a@ 0 >= else x.kind@ 21 != end if 0 ret end
+            x.label@ ssa-lit-of
             let s in
                 s 0 < if 0 ret end
-                s strings entry dup @ swap 8 + @
+                s strings entry text-of
                 let a n in
-                    v ci32@ 17 == if 8 else 1 end
+                    v.kind@ 17 == if 8 else 1 end
                     let size in
                         at 0 < at size + n 1 + > or if 0 ret end
                         # (from the last byte)
@@ -2606,28 +3012,28 @@ word ir_literal_load
     end
 end
 
-#c-emit_line [*, builder | line:ptr] -> [*]
+#c-emit_line [*, builder:FunctionEmitter | line:ptr] -> [*]
 # The line kept in the builder's text (the form reads
 # back what it wrote), written out once the definition's code is done.
 word c-emit_line
     # (--annotate-asm: a note kept for the code, before it)
     g_ir_pend @ if
-        over FunctionEmitter.text + @ g_ir_pend @ vec-push g_ir_pend 0 !
+        over FunctionEmitter.text@ g_ir_pend @ vec-push g_ir_pend 0 !
     end
-    c-str-of-cstr swap FunctionEmitter.text + @ swap vec-push
+    c-str-of-cstr swap FunctionEmitter.text@ swap vec-push
 end
 
-#ssa-capture [*, builder | from:int] -> [*]
+#ssa-capture [*, builder:FunctionEmitter | from:int] -> [*]
 # The output written since from (by l2s's own code) moved
 # into the builder's lines.
 word ssa-capture
-    let bld from in
+    let bld:FunctionEmitter from in
         obuf @ from +
         let p in
             while p obuf @ on @ + < do
                 p obuf @ on @ + line-end
                 let q in
-                    bld FunctionEmitter.text + @ p q p - c-str-of vec-push
+                    bld.text@ p q p - c-str-of vec-push
                     q 1 + p!
                 end
             end
@@ -2639,48 +3045,48 @@ end
 #ssa-flush [* | builder] -> [*]
 # Its lines written out.
 word ssa-flush
-    FunctionEmitter.text + @
-    let t in
+    FunctionEmitter.text@
+    let t:StrVec in
         0
-        while dup t 8 + @ < do
-            t @ over 8 * + @ ssa-say
+        while dup t.len@ < do
+            t.data@ over 8 * + @ ssa-say
             1 +
         end
         drop
-        t 8 + 0 !
+        0 t.len!
     end
 end
 
-#c-emit_extern [*, ctx | name:ptr] -> [*]
+#c-emit_extern [*, ctx:EmitContext | name:ptr] -> [*]
 # (l2s declares its externs where they are defined).
 word c-emit_extern 2drop end
 
-#c-emit_extern_call [*, ctx, builder | word] -> [*]
+#c-emit_extern_call [*, ctx:EmitContext, builder:FunctionEmitter | word:Word] -> [*]
 # The call of a C function, its arguments on the
 # data stack (a variadic one's count of extra arguments in the context's
 # pending_va, as the literal l2s's call takes back).
 word c-emit_extern_call
-    let ctx bld w in
-        w Word.l2s_entry + @
-        dup 40 + @ 16 + @ if
-            lit-end on @ ! lit-at on @ ! lit-val ctx EmitContext.pending_va + @ !
+    let ctx:EmitContext bld w:Word in
+        w.l2s_entry@
+        dup Entry.body@ 16 + @ if
+            lit-end on @ ! lit-at on @ ! lit-val ctx.pending_va@ !
         end
         on @ swap put-extern-call
         bld swap ssa-capture
     end
 end
 
-#c-emit_asm_inline_from [*, ctx, builder, def | skip] -> [*]
+#c-emit_asm_inline_from [*, ctx:EmitContext, builder:FunctionEmitter, def:AsmDefinition | skip] -> [*]
 # An :asm word's body copied.
 word c-emit_asm_inline_from
-    let ctx bld d skip in
+    let ctx bld d:AsmDefinition skip in
         on @
-        d AsmDefinition.l2s_entry + @
+        d.l2s_entry@
         dup if
             rc-asm-copy
         else
             drop
-            d AsmDefinition.body + @
+            d.body@
             begin
                 dup c@ 0 == if drop break end
                 dup
@@ -2694,26 +3100,26 @@ word c-emit_asm_inline_from
 end
 
 word c-ct_word_bare_operator drop 0 end
-#c-rt_match_plan_of [*, dict | spec] -> [* | plan]
+#c-rt_match_plan_of [*, dict | spec:MatchSpec] -> [* | plan:MatchPlan]
 # A match's RtMatchPlan, from the spec ssa-match-spec
 # made (its clauses' tests l2c's RtMatchTests, a string's or not in the
 # spec's line).
 word c-rt_match_plan_of
     nip
-    let spec in
-        24 c-zalloc spec 8 + @ dup 1 + 40 * c-zalloc
-        let plan n cl in
-            plan spec 40 + @ !
-            plan 8 + cl !
-            plan 16 + n !
+    let spec:MatchSpec in
+        MatchPlan.size c-zalloc spec.len@ dup 1 + MatchTests.size * c-zalloc
+        let plan:MatchPlan n cl:MatchTests in
+            spec.is_str@ plan.is_str!
+            cl plan.clauses!
+            n plan.n!
             0
             let c in
                 while c n < do
-                    cl c 40 * + spec @ c 56 * +
-                    let rc mc in
-                        rc mc @ ! rc 8 + mc 8 + @ !
-                        rc 16 + mc 48 + @ ! rc 24 + mc 16 + @ !
-                        rc 32 + mc 24 + @ !
+                    cl c MatchTests.[] spec.clauses@ c MatchClause.[]
+                    let rc:MatchTests mc:MatchClause in
+                        mc.tests@ rc.tests! mc.n@ rc.n!
+                        mc.guard@ rc.guard! mc.label@ rc.label!
+                        mc.cov@ rc.cov!
                     end
                     c 1 + c!
                 end
@@ -2764,11 +3170,11 @@ word ssa-setup
     EmitContext.size c-zalloc ssa-ctx swap !
     StrMap.size c-zalloc ssa-dict swap !
     ssa-dict @ strmap_init
-    ssa-ctx @ EmitContext.dictionary + ssa-dict @ !
+    ssa-ctx @ ssa-dict @ EmitContext.dictionary!
     Parser.size c-zalloc ssa-parser swap !
-    ssa-parser @ Parser.dictionary + ssa-dict @ !
+    ssa-parser @ ssa-dict @ Parser.dictionary!
     FunctionEmitter.size c-zalloc ssa-builder swap !
-    ssa-builder @ FunctionEmitter.text + 24 c-zalloc !
+    ssa-builder @ 24 c-zalloc FunctionEmitter.text!
     emit_inline_ops rc-inline-ops !
     emit_tail_calls opt-leak @ not !
     emit_no_string_dedup opt-nodedup @ !
@@ -2785,23 +3191,23 @@ word ssa-setup
     stdout 1 !
     # (l2c's built-in syscall: l2s's first word)
     AsmDefinition.size c-zalloc
-    dup AsmDefinition.name + "syscall" drop !
-    dup AsmDefinition.body + dict 120 + @ 8 + !
+    dup "syscall" drop AsmDefinition.name!
+    dup dict Entry.asmtext@ 8 + AsmDefinition.body!
     g_builtin_syscall_def swap !
     g_fx_exact strmap_init
     0
     let i in
         while i nwords @ < do
             i 128 * dict +
-            let e in
-                e 80 + @ opt-nofx @ not and if
+            let e:Entry in
+                e.seen@ opt-nofx @ not and if
                     e fx-rec
-                    let r in
-                        r @ 0 != r 8 + @ 1 == and r 40 + @ 0 == and if
+                    let r:FxRec in
+                        r.known@ 0 != r.kind@ 1 == and r.inexact@ 0 == and if
                             Fx.size c-zalloc
-                            dup Fx.kind + 1 !
-                            dup Fx.net + r 16 + @ !
-                            dup Fx.needs + r 24 + @ !
+                            dup 1 Fx.kind!
+                            dup r.net@ Fx.net!
+                            dup r.needs@ Fx.needs!
                             g_fx_exact e ssa-name rot strmap_set
                         end
                     end
@@ -2813,22 +3219,22 @@ word ssa-setup
         0 i!
         while i nwords @ < do
             i 128 * dict +
-            let e in
-                e 80 + @ e 88 + @ 0 >= and e extern? not and if
+            let e:Entry in
+                e.seen@ e.label@ 0 >= and e extern? not and if
                     ssa-dict @ e ssa-name c-dictionary_lookup
-                    let w in
-                        w Word.l2s_entry + @ e == if
-                            w Word.definition + @ if
+                    let w:Word in
+                        w.l2s_entry@ e == if
+                            w.definition@ if
                                 Form.size c-zalloc
-                                dup Form.kind + 0 !
-                                dup Form.ptr + w Word.definition + @ !
-                                ssa-parser @ Parser.module + over Form.size vec-push-agg
+                                dup 0 Form.kind!
+                                dup w.definition@ Form.ptr!
+                                ssa-parser @ Parser.module.addr over Form.size vec-push-agg
                                 ca-free
-                            else w Word.asm_def + @ if
+                            else w.asm_def@ if
                                 Form.size c-zalloc
-                                dup Form.kind + 1 !
-                                dup Form.ptr + w Word.asm_def + @ !
-                                ssa-parser @ Parser.module + over Form.size vec-push-agg
+                                dup 1 Form.kind!
+                                dup w.asm_def@ Form.ptr!
+                                ssa-parser @ Parser.module.addr over Form.size vec-push-agg
                                 ca-free
                             end end
                         end
@@ -2841,15 +3247,15 @@ word ssa-setup
     ssa-ctx @ ssa-parser @ 0 ir_plan_register_words
 end
 
-#ssa-reg-stub [*, rw | lab] -> [*]
+#ssa-reg-stub [*, rw:IrRegWord | lab] -> [*]
 # A word with a register body: its cells moved into the
 # registers, its body called, its results put back (as l2c's).
 word ssa-reg-stub
-    let rw lab in
+    let rw:IrRegWord lab in
         0
         let k in
-            while k rw IrRegWord.in + @ < do
-                rw IrRegWord.xmm + @ k shr 1 band if
+            while k rw.in@ < do
+                rw.xmm@ k shr 1 band if
                     tx-begin "    movsd xmm" tx-append k tx-int ", [r12 + " tx-append k 8 * tx-int "]" tx-append tx-string ssa-say
                     k 1 + k! continue
                 end
@@ -2861,17 +3267,17 @@ word ssa-reg-stub
             end
             # (its cells popped before the call, as a register call has
             # them: the body's depth is the stack's)
-            rw IrRegWord.in + @
+            rw.in@
             dup 0 > if tx-begin "    add r12, " tx-append dup 8 * tx-int tx-string ssa-say end
             drop
             tx-begin "    call wr_" tx-append lab 2 + tx-cstr tx-string ssa-say
-            rw IrRegWord.out + @
+            rw.out@
             dup 0 > if tx-begin "    sub r12, " tx-append dup 8 * tx-int tx-string ssa-say end
             drop
             0 k!
-            while k rw IrRegWord.out + @ < do
-                rw IrRegWord.xmm + @ k 8 + shr 1 band
-                tx-begin dup if "    movsd [r12 + " else "    mov [r12 + " end tx-append rw IrRegWord.out + @ 1 - k - 8 * tx-int "], " tx-append
+            while k rw.out@ < do
+                rw.xmm@ k 8 + shr 1 band
+                tx-begin dup if "    movsd [r12 + " else "    mov [r12 + " end tx-append rw.out@ 1 - k - 8 * tx-int "], " tx-append
                 if "xmm" tx-append k tx-int tx-string ssa-say k 1 + k! continue end
                 k 0 == if "rax" else k 1 == if "rdx" else k 2 == if "rcx" else "rsi" end end end tx-append
                 tx-string ssa-say
@@ -2882,7 +3288,7 @@ word ssa-reg-stub
     end
 end
 
-#ssa-emit [* | entry] -> [* | flag:flag]
+#ssa-emit [* | entry:Entry] -> [* | flag:flag]
 # ssa-form, and with --o3-fallbacks a line of a word the form does not
 # take: where it is defined and why.
 word ssa-emit
@@ -2890,14 +3296,14 @@ word ssa-emit
     ssa-setup
     g_ir_why 0 !
     dup ssa-form g_ir_why @
-    let e done why in
+    let e:Entry done why in
         done why or if g_ir_ntried g_ir_ntried @ 1 + ! end
         why if
             g_ir_nleft g_ir_nleft @ 1 + !
             tx-begin
             e def-place drop
             let f ln in f if f tx-path ':' tx-char ln tx-int ": " tx-append end end
-            "'" tx-append e @ e 8 + @ tx-append "' is compiled as at -O2: " tx-append
+            "'" tx-append e.name@ e.name_len@ tx-append "' is compiled as at -O2: " tx-append
             # (l2s's own reasons without their "l2s: ")
             why dup c-strlen
             over 5 "l2s: " s= if 5 - swap 5 + swap end
@@ -2921,25 +3327,25 @@ word ssa-fallbacks-end
     "\n" tx-append 2 tx-write drop
 end
 
-#ssa-form [* | entry] -> [* | flag:flag]
+#ssa-form [* | entry:Entry] -> [* | flag:flag]
 # The definition's code written by the SSA form, and the
 # pass over it (0: nothing written, the form does not take it).
 word ssa-form
     ssa-setup
     on @ 0 0 0
-    let e o0 w d rw in
-        e @ e 8 + @ "_start" s= if 0 ret end
+    let e:Entry o0 w:Word d:Definition rw:IrRegWord in
+        e.name@ e.name_len@ "_start" s= if 0 ret end
         ssa-dict @ e ssa-name c-dictionary_lookup w!
-        w Word.definition + @ d!
+        w.definition@ d!
         d 0 == if 0 ret end
-        d Definition.l2s_entry + @ e != if 0 ret end
+        d.l2s_entry@ e != if 0 ret end
         # (an inline word lives in its callers, as l2c's: not written by
         # the form unless preserved, main or its address taken)
-        e 32 + @ 2 == if
-            e 112 + @ 0x1000200 band 0 == if e @ e 8 + @ "main" s= not if 0 ret end end
+        e.kind@ 2 == if
+            e.flags@ 0x1000200 band 0 == if e.name@ e.name_len@ "main" s= not if 0 ret end end
         end
         # (one l2s keeps: only its fate told, with --ir-report)
-        d Definition.l2s_refused + @ if
+        d.l2s_refused@ if
             opt-irrep @ if
                 ssa-ctx @ d ssa-builder @ ir_emit_word drop
                 ssa-builder @ ssa-flush on o0 !
@@ -2947,11 +3353,11 @@ word ssa-form
             0 ret
         end
         # (its label: the first op)
-        e rc-rec @ rc-emit-op
+        e rc-rec CodeOps.at@ rc-emit-op
         ssa-bad 0 !
-        g_ir_reg d Definition.name + @ strmap_get rw!
-        rw if rw IrRegWord.in + @ 0 >= else 0 end if
-            rw ssa-ctx @ d Definition.name + @ c-emit_word_label ssa-reg-stub
+        g_ir_reg d.name@ strmap_get rw!
+        rw if rw.in@ 0 >= else 0 end if
+            rw ssa-ctx @ d.name@ c-emit_word_label ssa-reg-stub
             1
         else
             ssa-ctx @ d ssa-builder @ ir_emit_word
@@ -2960,7 +3366,7 @@ word ssa-form
         ssa-bad @ if drop 0 g_ir_why "code it could not write" drop ! end
         not if on o0 ! 0 ret end
         o0 ao-region
-        rw if rw IrRegWord.in + @ 0 >= else 0 end if
+        rw if rw.in@ 0 >= else 0 end if
             e on @ crash-rpos!
             e on @ dce-rblock-begin
             on @

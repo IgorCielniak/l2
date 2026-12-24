@@ -1,0 +1,7 @@
+scene: Shape.rect(at: Vec(x: 10, y: 10), size: Vec(x: 80, y: 40))
+scene: Shape.circle(at: Vec(x: 100, y: 50), r: 20)
+scene: Shape.circle(at: Vec(x: 100, y: 50), r: 20) is there twice
+scene: Shape.circle(at: Vec(x: 30, y: 60), r: -5) has no size
+scene: element 4 is no shape
+scene: Box(min: Vec(x: 10, y: 10), max: Vec(x: 120, y: 70))
+scene: area 4456

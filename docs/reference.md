@@ -279,6 +279,11 @@ assembles with nasm instead. See
 body that takes a string (address and length) when it runs at compile time, where
 a string is otherwise one value.
 
+An `inline :asm` word's body is copied to each place that uses the word. When a program has
+more than one copy of a label the body defines, each copy after the first gets a name of its
+own for it (`.next@2`), so such a word can be used any number of times in a word. A name the
+body only refers to stays as it is.
+
 ### `:asm` words that declare their operands
 
 ```

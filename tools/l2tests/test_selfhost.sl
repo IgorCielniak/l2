@@ -297,14 +297,16 @@ end
 # by the compiler under test with its own assembler (nasm takes many
 # minutes on l2s.sl's assembly), stage 1's assembly by stage 0
 # (stage1.asm), and stage 1 (by stage 0 itself for l2s, which builds
-# programs; from that assembly with nasm and ld for l2s_min).  "" when it
-# went well, else what failed.
+# programs; from that assembly with nasm and ld for l2s_min).  Stage 0 and
+# l2s's stage 1 are built at -O3, as the compiler shipped is: the tests run
+# them on thousands of programs ("stage 0 builds agree" has the other
+# levels).  "" when it went well, else what failed.
 word bootstrap
     with s sn d dn bp in
         d @ dn @ mkdir_p drop
         s @ sn @ root-path
         with src srcn in
-            root compiler-path cmd-in src @ srcn @ cmd_arg "--no-cache" cmd_arg "--backend" cmd_arg "native" cmd_arg
+            root compiler-path cmd-in src @ srcn @ cmd_arg "--no-cache" cmd_arg "--backend" cmd_arg "native" cmd_arg "-O3" cmd_arg
             "-o" cmd_arg d @ dn @ "stage0" path_join cmd_arg
             "--temp-dir" cmd_arg d @ dn @ "tmp_stage0" path_join cmd_arg run
             code if compiler-path " " str_cat s @ sn @ str_cat " failed:\n" str_cat err str_cat ret end
@@ -313,7 +315,7 @@ word bootstrap
             d @ dn @ "stage1.asm" path_join out file_write ignore
             bp @ if
                 src @ srcn @ path_dir d @ dn @ "stage0" path_join cmd-in
-                src @ srcn @ path_base cmd_arg "--backend" cmd_arg "native" cmd_arg
+                src @ srcn @ path_base cmd_arg "--backend" cmd_arg "native" cmd_arg "-O3" cmd_arg
                 "-o" cmd_arg d @ dn @ "stage1" path_join cmd_arg
                 "--temp-dir" cmd_arg d @ dn @ "tmp_stage1" path_join cmd_arg 600000 cmd_timeout run
                 code if "stage 0 did not build stage 1:\n" err str_cat ret end

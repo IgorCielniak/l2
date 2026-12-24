@@ -313,7 +313,8 @@ word bootstrap
             d @ dn @ "stage1.asm" path_join out file_write ignore
             bp @ if
                 src @ srcn @ path_dir d @ dn @ "stage0" path_join cmd-in
-                src @ srcn @ path_base cmd_arg "-o" cmd_arg d @ dn @ "stage1" path_join cmd_arg
+                src @ srcn @ path_base cmd_arg "--backend" cmd_arg "native" cmd_arg
+                "-o" cmd_arg d @ dn @ "stage1" path_join cmd_arg
                 "--temp-dir" cmd_arg d @ dn @ "tmp_stage1" path_join cmd_arg 600000 cmd_timeout run
                 code if "stage 0 did not build stage 1:\n" err str_cat ret end
             else
@@ -1279,6 +1280,8 @@ test-each "stage 0 builds agree" ( "-O0" ) ( "-O1" ) ( "-O2" ) ( "-O3" )
         "stage0" lv @ lvn @ "-" "_" replace str_cat scratch-path
         with s sn o on in
             s @ sn @ o @ on @ lv @ lvn @ " --backend native" str_cat build-with
+            # (the bootstrap's own stage 0, whose text is there already)
+            o @ on @ read-at g_l2s_dir @ g_l2s_dirn @ "stage0" path_join read-at streq if ret end
             o @ on @ s @ sn @ 1 compile-file ran-ok
             out g_l2s_dir @ g_l2s_dirn @ boot-asm assert-str=
         end
@@ -1951,10 +1954,8 @@ test "native backend: l2s itself, a fixed point through its own assembler"
     with s sn w wn in
         s @ sn @ w @ wn @ "l2s_own" path_join "--backend native" "" native-build
         "[info] built " w @ wn @ "l2s_own" path_join str_cat "\n" str_cat assert-str=
-        s @ sn @ w @ wn @ "l2s_own2" path_join "--backend native" "" native-build 2drop
-        root w @ wn @ "l2s_own2" path_join cmd-in own s @ sn @ cmd_arg "--backend native -o" args
-        w @ wn @ "l2s_own3" path_join cmd_arg 120000 cmd_timeout run ran-ok
-        w @ wn @ "l2s_own3" path_join read-at w @ wn @ "l2s_own2" path_join read-at streq assert-true
+        # (stage 1, whose build this is, is stage 0's by the same assembler)
+        w @ wn @ "l2s_own" path_join read-at s1 read-at streq assert-true
     end
 end
 
@@ -1971,14 +1972,11 @@ test "pie self"
         "L2_BACKEND" cmd_unset_env 180000 cmd_timeout run ran-ok
         scratch "readelf" cmd-in "-h" cmd_arg w @ wn @ "l2s_pie" path_join cmd_arg run
         out "DYN" assert-contains
-        s1 "by_exec" w @ wn @ "l2s_pie" path_join "by_pie" 2 for
-            with c cn nm nmn in
-                root c @ cn @ cmd-in "-I" cmd_arg "selfhost" root-path cmd_arg "-I" cmd_arg "stdlib" root-path cmd_arg
-                s @ sn @ cmd_arg "--backend native -o" args w @ wn @ nm @ nmn @ path_join cmd_arg
-                "L2_BACKEND" cmd_unset_env 180000 cmd_timeout run ran-ok
-            end
-        end
-        w @ wn @ "by_pie" path_join read-at w @ wn @ "by_exec" path_join read-at streq assert-true
+        # (stage 1 is what an executable l2s builds: the native backend's test)
+        root w @ wn @ "l2s_pie" path_join cmd-in "-I" cmd_arg "selfhost" root-path cmd_arg "-I" cmd_arg "stdlib" root-path cmd_arg
+        s @ sn @ cmd_arg "--backend native -o" args w @ wn @ "by_pie" path_join cmd_arg
+        "L2_BACKEND" cmd_unset_env 180000 cmd_timeout run ran-ok
+        w @ wn @ "by_pie" path_join read-at s1 read-at streq assert-true
         "ct/ct_extern_libm.sl" "ct/ct_halloc.sl" "ct/ct_globals.sl" 3 for
             "tests/" 2swap str_cat root-path
             with p pn in

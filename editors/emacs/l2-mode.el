@@ -192,6 +192,15 @@
     (,(concat "\\_<\\(struct\\|cstruct\\|cunion\\)\\_>[ \t]+\\(" l2--name-re "\\)")
      (1 font-lock-keyword-face)
      (2 font-lock-type-face))
+    ;; enum.sl's enum, bits and variant start their line (bits in the first
+    ;; column: a program's own word may have the name)
+    (,(concat "^\\(?:[ \t]*\\(enum\\|variant\\)\\|\\(bits\\)\\)[ \t]+\\(" l2--name-re "\\)")
+     (1 font-lock-keyword-face nil t)
+     (2 font-lock-keyword-face nil t)
+     (3 font-lock-type-face))
+    (,(concat "^[ \t]*\\(?:variant[ \t].*?[ \t]\\)?\\(case\\)[ \t]+\\(" l2--name-re "\\)")
+     (1 font-lock-keyword-face)
+     (2 font-lock-constant-face))
     (,(concat "\\_<\\(field\\|cfield\\)\\_>[ \t]+\\(" l2--name-re "\\)")
      (1 font-lock-keyword-face)
      (2 font-lock-variable-name-face))
@@ -254,7 +263,8 @@
 ;;
 ;; The scan of `l2 fmt' (libs/l2fmt.sl): the state at a line is the stack
 ;; of open blocks (e: closed by end/again, b: a begin, M: a match, C: its
-;; clause, ;: a macro, }: a { block), the line each opened on (a line
+;; clause, ;: a macro, }: a { block, N: an enum, bits or variant, P: a
+;; private block), the line each opened on (a line
 ;; opening several is one level), the depths at which an elif waits for
 ;; the if continuing its chain, the string or quotation still open, the
 ;; level of the :asm line whose body the line is in, and whether the next
@@ -341,7 +351,7 @@ defines them, and those it registers).")
   "A line that can change the state."
   (concat "\\(?:^\\|[ \t]\\)\\(?:"
           (regexp-opt (append l2--block-openers l2--extra
-                              '("macro" "end" "again" "else" "elif" ";" ":asm" "=>" "block-opener" "func" "fend")))
+                              '("macro" "enum" "bits" "variant" "private" "end" "again" "else" "elif" ";" ":asm" "=>" "block-opener" "func" "fend")))
           "\\)\\(?:[ \t]\\|$\\)\\|[{}\"`]"))
 
 (defun l2--new-state ()
@@ -429,7 +439,7 @@ a match's clause with the match."
       (l2--pop state)
       (when (eq (car (aref state 0)) ?M)
         (l2--pop state)))
-     ((memq top '(?M ?b ?e))
+     ((memq top '(?M ?b ?e ?P))
       (l2--pop state)))))
 
 (defun l2--elif-wait (state)
@@ -451,8 +461,22 @@ taken: an if there continues its chain, an end there closes it."
 
 (defun l2--track (token state)
   "Open or close the block TOKEN opens or closes in STATE."
-  (if (aref state 6)
-      (aset state 6 nil)
+  (cond
+   ((aref state 6)
+    (aset state 6 nil))
+   ;; (what an enum, bits or variant lists up to its end are names; at the
+   ;; top level only: elsewhere these are a program's own words)
+   ((eq (car (aref state 0)) ?N)
+    (when (equal token "end")
+      (l2--pop state)))
+   ((and (memq (car (aref state 0)) '(nil ?P))
+         (member token '("enum" "bits" "variant")))
+    (l2--push state ?N)
+    (aset state 6 t))
+   ;; (a private block: its definitions one level in)
+   ((and (null (aref state 0)) (equal token "private"))
+    (l2--push state ?P))
+   (t
     (when (member token '("word" "block-opener"))
       (aset state 6 t))
     (let ((top (car (aref state 0))))
@@ -478,7 +502,7 @@ taken: an if there continues its chain, an end there closes it."
         (l2--end state))
        ((equal token "again") (when (memq top '(?b ?e)) (l2--pop state)))
        ((equal token ";") (when (eq top ?\;) (l2--pop state)))
-       ((string-prefix-p "}" token) (when (eq top ?\}) (l2--pop state)))))))
+       ((string-prefix-p "}" token) (when (eq top ?\}) (l2--pop state))))))))
 
 (defun l2--clause-start (state tokens)
   "End a match clause in STATE before a line of TOKENS that starts the next
@@ -628,6 +652,8 @@ end, fend, else, elif, catch, finally, again, do, =>, ; or }."
   `(("Words" ,(concat "^[ \t]*\\(?:inline[ \t]+\\)?\\(?:word\\|:asm\\)[ \t]+\\(" l2--name-re "\\)") 1)
     ("Macros" ,(concat "^[ \t]*macro[ \t]+\\(" l2--name-re "\\)") 1)
     ("Constants" ,(concat "^[ \t]*const[ \t]+\\(" l2--name-re "\\)") 1)
+    ("Enums" ,(concat "^[ \t]*\\(?:enum\\|variant\\)[ \t]+\\(" l2--name-re "\\)") 1)
+    ("Bit sets" ,(concat "^bits[ \t]+\\(" l2--name-re "\\)") 1)
     ("Structs" ,(concat "^[ \t]*\\(?:struct\\|cstruct\\|cunion\\)[ \t]+\\(" l2--name-re "\\)") 1))
   "Imenu entries for `l2-mode'.")
 

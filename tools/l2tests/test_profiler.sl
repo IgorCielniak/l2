@@ -360,7 +360,7 @@ test "the two formats of l2prof.out"
     # of l2s's (a header, then each sample's chain), read with
     # any program's symbols (the tool's own).
     l2prof-cmd drop
-    "l2prof" scratch-path
+    tools-dir "l2prof" path_join
     with exe exen in
         3 cells alloc
         with b in

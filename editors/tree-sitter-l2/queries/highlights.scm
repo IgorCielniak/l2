@@ -70,6 +70,10 @@
   "cunion"
   "field"
   "cfield"
+  "enum"
+  "bits"
+  "variant"
+  "case"
 ] @keyword.type
 
 [
@@ -247,6 +251,21 @@
 
 (field_declaration
   name: (word) @property)
+
+(enum_definition
+  name: (word) @type.definition)
+
+(enum_definition
+  member: (word) @constant)
+
+(variant_definition
+  name: (word) @type.definition)
+
+(variant_case
+  name: (word) @constant)
+
+(variant_case
+  field: (word) @property)
 
 ; extern NAME IN OUT
 (extern_declaration

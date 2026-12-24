@@ -145,6 +145,29 @@
       "end"
     ]
   },
+  "enum": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:Name} ${2:first second} end"
+    ],
+    "description": "Named constants (enum.sl)"
+  },
+  "bits": {
+    "prefix": "bits",
+    "body": [
+      "bits ${1:Name} ${2:first second} end"
+    ],
+    "description": "Named bits: 1, 2, 4 ... (enum.sl)"
+  },
+  "variant": {
+    "prefix": "variant",
+    "body": [
+      "variant ${1:Name}",
+      "    case ${2:name} ${3:field:int}",
+      "end"
+    ],
+    "description": "A type of several cases, each with its fields (enum.sl)"
+  },
   "extern": {
     "prefix": "extern",
     "body": [

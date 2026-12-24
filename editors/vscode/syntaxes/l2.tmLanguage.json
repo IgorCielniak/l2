@@ -383,6 +383,42 @@
           }
         },
         {
+          "comment": "enum / variant NAME, starting a line",
+          "match": "^\\s*(enum|variant)\\s+([^\\s()\\[\\]{};,#\\\"'`]+)",
+          "captures": {
+            "1": {
+              "name": "storage.type.enum.l2"
+            },
+            "2": {
+              "name": "entity.name.type.enum.l2"
+            }
+          }
+        },
+        {
+          "comment": "bits NAME, in the first column (a program's own word may have the name)",
+          "match": "^(bits)\\s+([^\\s()\\[\\]{};,#\\\"'`]+)",
+          "captures": {
+            "1": {
+              "name": "storage.type.enum.l2"
+            },
+            "2": {
+              "name": "entity.name.type.enum.l2"
+            }
+          }
+        },
+        {
+          "comment": "a variant's case NAME",
+          "match": "(?:^\\s*|(?<=\\s))(case)\\s+([^\\s()\\[\\]{};,#\\\"'`]+)",
+          "captures": {
+            "1": {
+              "name": "storage.type.case.l2"
+            },
+            "2": {
+              "name": "entity.name.type.case.l2"
+            }
+          }
+        },
+        {
           "comment": "field NAME SIZE, cfield NAME TYPE [COUNT]",
           "match": "^\\s*(field|cfield)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+)((?:[ \\t]+[^\\s()\\[\\]{};,#\\\"'`]+)*)",
           "captures": {

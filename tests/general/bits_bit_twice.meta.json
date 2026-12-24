@@ -1,0 +1,4 @@
+{
+  "description": "two bits names of one bit are an error",
+  "expect_compile_error": true
+}

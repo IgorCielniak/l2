@@ -1,0 +1,472 @@
+# When things fail: errors
+
+Files are missing, numbers are not numbers, disks are full. This tutorial shows
+the two ways L2 programs deal with that: a negative number as a result, and an
+error that is thrown and caught. It builds `settings`, which reads files of
+`key = value` lines, follows their `include` lines, and says exactly where a bad
+line is.
+
+The whole program is
+[examples/tutorials/settings.sl](../../examples/tutorials/settings.sl). You should
+know `let`, `ret` and `defer` from [control_flow.md](control_flow.md).
+
+## A negative result
+
+Most stdlib words that can fail return a number. When it is negative, it is minus
+an *errno*, the kernel's error number. `errno.sl` names them: `ENOENT` is 2, so a
+missing file gives -2. `errno_name` and `strerror` turn the number into text, with
+either sign:
+
+```l2
+import stdlib.sl
+import fs.sl
+import errno.sl
+
+word main
+  "/nowhere/x" O_RDONLY 0 open_file
+  let fd in
+    fd puti cr
+    fd ENOENT neg == puti cr
+    fd errno_name puts
+    fd strerror puts
+  end
+  0
+end
+```
+
+```output
+-2
+1
+ENOENT
+No such file or directory
+```
+
+Words that return more than one cell have their own way to say it. `file_read` is
+`[*, path | path_len] -> [*, addr, len | ok]`. When it fails, `ok` is 0 and `len` is the
+negative errno. The comment above a word says what it does on failure:
+`l2 docs file_read` prints it.
+
+## Results you must not forget
+
+It is easy to write to a file and never look at the result. The stdlib marks its
+file, network and process words `must-use`. With `-W must-use` the compiler warns
+where such a result is dropped right after the call. With `--check` it is an error:
+
+<!-- file: save.sl -->
+
+```l2
+# docs:skip-check (a deliberate error)
+import stdlib.sl
+import fs.sl
+
+word main
+  "/nowhere/x" "hello" file_write drop
+  0
+end
+```
+
+```bash
+l2s --check save.sl
+```
+
+```text
+error[warning-must-use]: the result of 'file_write' is dropped: handle it, or drop it with `ignore`
+  --> /home/you/save.sl:6:35
+    |
+  6 |   "/nowhere/x" "hello" file_write drop
+    |                                   ^^^^
+
+1 error(s) emitted
+```
+
+When you do not care, say so with `ignore`. It is `drop` that means it. Mark your own
+words the same way: `word save ... end must-use`.
+
+## Passing a failure on: `?ret`
+
+A word that calls three words that can fail has three checks to make. `?ret` is that
+check. When the value on top is negative, the word returns it at once. When it is
+not, the word goes on with it:
+
+```l2
+import stdlib.sl
+import fs.sl
+import errno.sl
+
+#save-twice [*, text | len] -> [* | res]
+# Writes the text to two files: 0, or a negative errno.
+word save-twice
+  let text:str in
+    "/tmp/l2-errors-1" text file_write ?ret drop
+    "/nowhere/copy" text file_write ?ret drop
+    "saved both" puts
+  end
+  0
+end must-use
+
+word main
+  "hello" save-twice
+  dup 0 < if "not saved: " write_buf strerror puts else drop end
+  "/tmp/l2-errors-1" unlink ignore
+  0
+end
+```
+
+```output
+not saved: No such file or directory
+```
+
+This is the usual style for small words: return the number, and let the caller
+decide. The defers of the word run at a `?ret` as at any other way out.
+
+## Throwing
+
+`settings` is several words deep when it finds a bad line: `main` calls `load`, which
+calls `load-line`, which calls `load` again for an `include`. None of them can do
+anything about the error except pass it on. For this there are exceptions, in
+`except.sl`. `throw` (`[* | err] -> [*]`) leaves all the words up to the innermost
+`try`. Its `catch` part runs with the error on the stack:
+
+```l2
+import stdlib.sl
+import str.sl
+import errno.sl
+import except.sl
+
+#port [*, addr | len] -> [* | n]
+word port
+  parse_int not if "not a number" throw_msg end
+  dup 1 < over 65535 > or if ERANGE neg throw end
+end
+
+#show-port [*, addr | len] -> [*]
+word show-port
+  let text:str in
+    try
+      text port "port " write_buf puti cr
+    catch                          # [* | err]
+      let err in
+        text write_buf ": " write_buf err err_msg puts
+        err err_free
+      end
+    end
+  end
+end
+
+word main
+  "8080" show-port
+  "http" show-port
+  "99999" show-port
+  0
+end
+```
+
+```output
+port 8080
+http: not a number
+99999: Numerical result out of range
+```
+
+An error is one cell. It is either a small number, by convention a negative errno, or an
+error record with a code and a message:
+
+| Word | Effect |
+|---|---|
+| `throw` | `[* \| err] -> [*]`: throw a number or a record |
+| `throw_msg` | `[*, addr \| len] -> [*]`: throw a new record with this message and the code 1 |
+| `err_new` | `[*, code, addr \| len] -> [* \| err]`: a record, not thrown yet |
+| `err_code`, `err_msg` | read either kind; the message of a number is its `strerror` |
+| `err_free` | `[* \| err] -> [*]`: frees a record, does nothing for a number |
+| `rethrow` | `[* \| err] -> [*]`: throw it again, to the `try` around this one |
+
+When an error is thrown, the stacks go back to where they were at the `try`. So the
+`catch` part finds the cells that were there when the `try` began, and the error on
+top. The part after `try` and the part after `catch` must leave the stack at the same
+depth. Above, both leave nothing.
+
+`?fail "MESSAGE"` joins the two styles. When the value on top is negative, it throws a
+record with that code and the message:
+
+```l2
+import stdlib.sl
+import fs.sl
+import except.sl
+
+word main
+  try
+    "/nowhere/x" "hello" file_write ?fail "cannot save the settings" drop
+    "saved" puts
+  catch
+    dup err_msg puts dup err_code puti cr err_free
+  end
+  0
+end
+```
+
+```output
+cannot save the settings
+-2
+```
+
+## Cleaning up on the way out
+
+A throw jumps over the code between it and the `try`. A file that code would have
+closed stays open, unless you wrote the cleanup as a `defer`. The defers of every
+scope that is left run first, then the `catch` part:
+
+```l2
+import stdlib.sl
+import except.sl
+
+word work
+  "open" puts
+  defer "close" puts end
+  "it broke" throw_msg
+end
+
+word main
+  try work catch dup err_msg puts err_free end
+  0
+end
+```
+
+```output
+open
+close
+it broke
+```
+
+`load` uses three of them. They free the text, free the list of lines, and put the
+place for error messages back to the file that has the `include`:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/settings.sl)
+#load [*, path | path_len] -> [*]
+# Prints the settings of the file and of the ones it includes.
+word load
+  depth-now @ MAX_DEPTH == if E_DEEP "too many includes inside each other" fail end
+  file @ file-len @ line-no @
+  let path:str old:str old_line in
+    1 depth-now+!
+    defer -1 depth-now+! old file-len! file! old_line line-no! end
+    path text-of
+    let text:str in
+      defer text str_free end
+      path file-len! file!
+      0 line-no!
+      text lines
+      let ls in
+        defer ls strlist_free end
+        ls strlist_foreach
+          1 line-no+!
+          trim load-line
+        end
+      end
+    end
+  end
+end
+```
+
+`except.sl` also has `try ... finally ... end`. Its second part runs in both cases, and
+an error goes on afterwards. A `defer` does the same job and needs no nesting.
+
+## A message that helps
+
+"expected key = value" is not enough. In which file, in which line? The word that finds
+the mistake knows, so `fail` puts the place into the message:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/settings.sl)
+#fail [*, code, addr | len] -> [*]
+# Throws an error with the code and the message, after the file and the line.
+word fail
+  let code why:str in
+    code file @ file-len @ line-no @ why "%s:%d: %s" sprintf err_new throw
+  end
+end
+noreturn
+```
+
+`err_new` keeps the text's address and does not copy the text. So the text must still be
+there when the error is caught. A literal always is. A string from `sprintf` is too, and
+whoever catches the error frees it. A text freed by a `defer` on the way is not.
+
+`noreturn` after the `end` tells the compiler that a call of `fail` never comes back. The
+stack check then does not follow the path any further.
+
+## Catching at the right place
+
+A `catch` belongs where the program can go on. For `settings` that is one file of the
+command line. One bad file must not stop the others:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/settings.sl)
+#load-ok? [*, path | path_len] -> [* | flag]
+# Loads the file: 0 when it failed, the error reported.
+word load-ok?
+  let path:str in
+    try
+      path load 1
+    catch                       # [* | err]
+      let err in
+        err err_msg 2dup eputs str_free
+        err err_free
+      end
+      0
+    end
+  end
+end
+
+word main
+  argc 2 < if "usage: settings FILE..." eputs 2 ret end
+  0
+  argc 1 - for i in
+    i 1 + arg load-ok? not if drop 1 end
+  end
+end
+```
+
+The value `main` leaves is the exit status: 0 when all went well, 1 when a file failed, 2
+when the program was called wrongly. Error messages go to stderr (`eputs`, `eprintf`), so
+that the output can still go to another program.
+
+```bash
+cd examples/tutorials/settings
+l2 run ../settings.sl app.conf bad.conf nope.conf loop.conf; echo "exit $?"
+```
+
+```text
+name=demo
+host=localhost
+port=8080
+colour=green
+name=other
+bad.conf:3: expected key = value
+nope.conf: No such file or directory
+./loop.conf:1: too many includes inside each other
+exit 1
+```
+
+Never leave a `try` body with `ret`, `?ret` or `break`. Its handler would stay active.
+Leave it by its end, or by a throw.
+
+## When nobody catches it
+
+An error with no `try` around it ends the program with exit status 70:
+
+<!-- file: loose.sl -->
+
+```l2
+import stdlib.sl
+import except.sl
+import errno.sl
+
+word main
+  EACCES neg throw
+  0
+end
+```
+
+```bash
+l2 run loose.sl; echo "exit $?"
+```
+
+```text
+uncaught error: Permission denied (-13)
+exit 70
+```
+
+For a small script that is often good enough. `die` (`[*, addr | len] -> [*]`) prints
+`error: ` and a message, and ends the program with status 1. `dief` of `fmt.sl` formats
+the message as `printf` does.
+
+## Which one to use
+
+- Return a negative number from a word whose caller will look at it at once: "is there
+  such a file?" is a question, not a disaster.
+- Throw when the word that can do something about it is several calls away.
+- Use `die` when nothing can be done.
+
+## Exercises
+
+1. Write `retry` (`[* | n] -> [* | res]`) that calls a word `attempt` (`[*] -> [* | res]`) up to
+   n times, until its result is not negative, and returns the last result.
+2. Write `sum-file` (`[*, path | path_len] -> [* | sum]`): the sum of the numbers in a file, one in
+   each line. Throw a message when the file cannot be read or a line is no number. Leak
+   nothing in either case.
+
+### Solutions
+
+```l2
+import stdlib.sl
+import str.sl
+import fs.sl
+import errno.sl
+import except.sl
+import gvars.sl
+
+global tries
+
+#attempt [*] -> [* | res]
+# Fails twice, then works.
+word attempt 1 tries+! tries @ 3 < if EAGAIN neg else 7 end end
+
+#retry [* | n] -> [* | res]
+word retry
+  0 swap
+  for
+    drop attempt
+    dup 0 >= if ret end
+  end
+end
+
+#sum-file [*, path | path_len] -> [* | sum]
+word sum-file
+  file_read not if nip throw end
+  let text:str in
+    defer text str_free end
+    0 text lines
+    let sum ls in
+      defer ls strlist_free end
+      ls strlist_foreach
+        trim parse_int not if "a line is not a number" throw_msg end
+        sum + sum!
+      end
+      sum
+    end
+  end
+end
+
+#show-sum [*, path | path_len] -> [*]
+word show-sum
+  try sum-file puti cr catch nip nip dup err_msg puts err_free end
+end
+
+word main
+  5 retry puti cr
+  "/tmp/l2-errors-2" "1\n2\n39\n" file_write ignore
+  "/tmp/l2-errors-2" show-sum
+  "/tmp/l2-errors-2" "1\ntwo\n" file_write ignore
+  halloc_count
+  "/tmp/l2-errors-2" show-sum
+  halloc_count swap - puti " blocks leaked" puts
+  "/tmp/l2-errors-2" unlink ignore
+  "/tmp/l2-errors-2" show-sum
+  0
+end
+```
+
+```output
+7
+42
+a line is not a number
+0 blocks leaked
+No such file or directory
+```
+
+## Next steps
+
+- [files.md](files.md): files, directories and other programs.
+- [debugging.md](debugging.md): when the program does not fail but is wrong.
+- [The reference](../reference.md#defer) has the exact rules of `defer`, `?ret` and
+  `?fail`.

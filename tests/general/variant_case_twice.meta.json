@@ -1,0 +1,4 @@
+{
+  "description": "a variant with a case twice is an error at the second",
+  "expect_compile_error": true
+}

@@ -1,0 +1,4 @@
+{
+  "description": "a bits value that is not a power of two is an error",
+  "expect_compile_error": true
+}

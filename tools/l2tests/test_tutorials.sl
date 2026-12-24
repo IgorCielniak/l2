@@ -313,12 +313,12 @@ word check-parts
 end
 
 test-each "transcripts"
-    ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" )
+    ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" )
     run-transcripts
 end
 
 test-each "parts"
-    ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" )
+    ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" )
     check-parts
 end
 

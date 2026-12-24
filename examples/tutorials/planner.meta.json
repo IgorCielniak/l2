@@ -1,0 +1,4 @@
+{
+  "description": "the planner of docs/tutorials/containers.md: a dyn_arr of structs, an smap, an integer set and a priority queue",
+  "run_example": true
+}

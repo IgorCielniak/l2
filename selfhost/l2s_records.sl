@@ -69,8 +69,10 @@ struct Ref
     field line int
     field col int
     field by Entry*         # the definition it is in
-    field why int           # 0 a word used before its definition, 3 an op of no code,
-                            # 4 a runtime-only word called at compile time
+    field why int           # 0 a word used before its definition, 1 a const or macro a
+                            # pointer names, 2 a compile-only word one names, 3 an
+                            # op of no code, 4 a runtime-only word called at compile
+                            # time, 5 and 6 a compile-only word's (taint-keep-refs)
     field data 8            # of why 3 the op's data (a string's record); of a word
                             # 1 when its address is taken (`&word`), no call
 end

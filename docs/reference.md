@@ -631,6 +631,10 @@ end
 7
 ```
 
+`l2s --emit-structs FILE` lists a program's structs, a line each, `struct NAME SIZE ALIGN
+FORM`, and a line for each field, `field NAME.FIELD OFFSET SIZE COUNT TYPE` (SIZE of the
+whole field, COUNT `-` when it is no array).
+
 ### Globals
 
 `stdlib/gvars.sl` (not imported by `stdlib.sl`) defines `global NAME`, an 8-byte

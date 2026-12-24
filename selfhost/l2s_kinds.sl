@@ -5,7 +5,7 @@
 #
 # A kind is an id into kd-tab, 64 bytes each: its name (address, length),
 # its form, its base (an id), its cells, a tuple's parts (addresses of ids,
-# a cell each), a struct's fields (see kd-flds), and the next kind of its hash chain (an id + 1).
+# a cell each), a struct's record (see l2s_structs.sl; an id + 1), and the next kind of its hash chain (an id + 1).
 # Forms: 0 any, 1 integer-like (int, flag, byte), 2 ptr, 3 float,
 # 4 distinct (its base's cells under a name of its own), 5 a pointer to
 # what it names (a struct), 6 a tuple, 7 an enum, 8 a set of bits.
@@ -236,14 +236,14 @@ word kd-define
     end
 end
 
-#kd-struct [*, addr | n] -> [*]
+#kd-struct [*, addr, n | struct] -> [*]
 # A struct's, cstruct's or cunion's name, a pointer kind (a name that is
-# another kind's stays that one's).
+# another kind's stays that one's); struct: its record (an id + 1).
 word kd-struct
-    over over kd-find dup 0 < if drop 5 K-PTR 1 0 kd-define else nip nip end
-    # (its fields, read just before it)
-    dup kd-form 5 == if kd-ent 48 + kd-fldp @ ! else drop end
-    kd-fldp 0 !
+    let a n st in
+        a n kd-find dup 0 < if drop a n 5 K-PTR 1 0 kd-define end
+        dup kd-form 5 == if kd-ent 48 + st ! else drop end
+    end
 end
 
 #kd-taken [*, addr | n] -> [*, addr | n]
@@ -763,45 +763,6 @@ end
 
 # ---- The fields of structs
 
-global kd-flds          # 48 bytes a field: name (address, length), type (address, length), whether
-                        # it is a pointer to that type, the struct's next field (from 1, 0: none)
-global kd-fldn
-global kd-fldc
-global kd-fldp          # the last field of the struct being read
-
-#kd-field [*, addr, n, type, type_n | star] -> [*]
-# A field of the struct being read.
-word kd-field
-    let a n ta tn star in
-        kd-fldn @ kd-fldc @ == if
-            kd-fldc @ 2 * 256 max
-            let cap in
-                cap 48 * halloc
-                let t in
-                    kd-fldn @ if t kd-flds @ kd-fldn @ 48 * memmove end
-                    kd-flds t !
-                end
-                kd-fldc cap !
-            end
-        end
-        kd-fldn @ 48 * kd-flds @ +
-        let r in r a ! r 8 + n ! r 16 + ta ! r 24 + tn ! r 32 + star ! r 40 + kd-fldp @ ! end
-        kd-fldn kd-fldn @ 1 + !
-        kd-fldp kd-fldn @ !
-    end
-end
-
-#kd-cfield [*, addr | n] -> [*]
-# A cfield of type struct NAME, NAME the token: a pointer to one when a
-# star follows, else its bytes.
-word kd-cfield
-    tok @ tok-len @ 2dup + 1 - c@ '*' ==
-    peek-token if c@ '*' == else drop 0 end
-    let a n ta tn s1 s2 in
-        a n ta s1 s2 or if tn else 0 end s2 kd-field
-    end
-end
-
 #kd-type-kind [*, addr, n | star] -> [* | id]
 # The kind of a value of a field's or a C parameter's type (star: a
 # pointer to it).
@@ -850,15 +811,9 @@ word kf-field
                     a dot 1 - kd-find
                     let k in
                         k 0 < if 1 ret end
-                        k kd-ent 48 + @
-                        while dup do
-                            1 - 48 * kd-flds @ +
-                            let f in
-                                f @ f 8 + @ a dot + n dot - s= if f k op kf-field-sig ret end
-                                f 40 + @
-                            end
-                        end
-                        drop 1
+                        k kd-ent 48 + @ dup 0 == if drop 1 ret end
+                        1 - a dot + n dot - sr-field
+                        dup if k op kf-field-sig else drop 1 end
                     end
                 end
             end
@@ -873,7 +828,7 @@ word kf-field-sig
         let s in
             s 0 kf-cell k ! s 0 kf-cell 8 + -1 ! s 0 kf-cell 16 + "p" drop ! s 0 kf-cell 24 + 1 !
             s 1 kf-cell 8 + -1 ! s 1 kf-cell 16 + f @ ! s 1 kf-cell 24 + f 8 + @ !
-            s 1 kf-cell op 3 == if K-PTR else f 16 + @ f 24 + @ f 32 + @ kd-type-kind end !
+            s 1 kf-cell op 3 == if K-PTR else f sf-kind end !
             op 2 == if s 2 ! s 8 + 0 ! else s 1 ! s 8 + 1 ! end
             s
         end

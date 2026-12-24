@@ -1293,6 +1293,13 @@ selfhost/l2s source.sl --macro-profile build/profile.txt
 # Time the words compile-time code runs; print the stack each time it runs WORD
 selfhost/l2s source.sl --ct-profile
 selfhost/l2s source.sl --ct-break WORD
+
+# Where the compile's time went: phases (files and imports, checks, passes,
+# emission, backend), the slowest definitions and compile-time words
+selfhost/l2s source.sl --time-report --no-artifact
+selfhost/l2s source.sl --time-report report.json --time-report-format json
+# Compile-time code's collapsed stacks, for flame graph tools
+selfhost/l2s source.sl --time-report-stacks ct.folded --no-artifact
 ```
 
 Debug the built program with gdb or perf:

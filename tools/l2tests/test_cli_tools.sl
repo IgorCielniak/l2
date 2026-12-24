@@ -302,10 +302,74 @@ test "options in a flags pragma"
     "out/app" exe-out "hi\n" assert-str=
 end
 
+#ct-program [*] -> [*]
+# Writes c.sl: program's p.sl with an immediate word that runs
+# compile-time code (a word it calls twice).
+word ct-program
+    program
+    "c.sl" "import p.sl
+word ct-sq dup * end compile-only
+word ct-four 2 ct-sq ct-sq drop end immediate compile-only
+word unused ct-four end
+" write-scratch 2drop
+end
+
+test "--time-report: the phases, the slowest definitions, the compile-time words"
+    ct-program
+    "c.sl --no-cache --no-artifact --time-report" cli ok
+    err "time report: " assert-contains
+    err "\n  parse " assert-contains
+    err "\n    c.sl " assert-contains
+    err "\n      p.sl " assert-contains
+    err "\n  checks " assert-contains
+    err "\n  optimize " assert-contains
+    err "\n  emission " assert-contains
+    err "definitions that took the most time" assert-contains
+    err "  ct-sq  <- ct-four x2" assert-contains
+    err "  ct-four  <- (source) x1" assert-contains
+    # (written: no artifact, the backend's phases with one)
+    "c.sl --no-cache -o c --time-report r.txt" cli ok
+    "r.txt" read-scratch
+    with a n in
+        a @ n @ "\n  backend " assert-contains
+        a @ n @ "\n    parse and encode " assert-contains
+    end
+end
+
+test "--time-report-format json and --time-report-stacks"
+    ct-program
+    "c.sl --no-cache --no-artifact --time-report r.json --time-report-format json --time-report-stacks s.txt" cli ok
+    "r.json" read-scratch json_parse
+    with d in
+        d @ 0 assert!=
+        d @ if
+            d @ "phases" json_get "name" json_get json_str "compile" assert-str=
+            d @ "phases" json_get "children" json_get json_len 3 assert>=
+            d @ "definitions" json_get json_len 0 assert>
+            # (ct-sq's row: its calls and its caller)
+            d @ "compile_time" json_get 0 0
+            with ct row i in
+                while i @ ct @ json_len < do
+                    ct @ i @ json_at dup "name" json_get json_str "ct-sq" streq if row swap ! else drop end
+                    i i @ 1 + !
+                end
+                row @ 0 assert!=
+                row @ if
+                    row @ "calls" json_get json_int 2 assert=
+                    row @ "callers" json_get 0 json_at "name" json_get json_str "ct-four" assert-str=
+                end
+            end
+            d @ json_free
+        end
+    end
+    "s.txt" read-scratch "\nc.sl:4;ct-four;ct-sq " assert-contains
+end
+
 test "-v 1 times the phases"
     program
     "p.sl --no-cache -v 1 -o p" cli
-    err "[v1] parse and code emission:" assert-contains
+    err "[v1] parse:" assert-contains
+    err "[v1] checks, optimization and code emission:" assert-contains
     err "[v1] total:" assert-contains
 end
 

@@ -2105,7 +2105,7 @@ word vb-report
                 sl @ sl @ strlist_len r@ - strlist_get
                 with a n in
                     a @ n @ "^\\[v[1-4]\\] " 0 re-search?
-                    a @ n @ "^\\[v1\\] (load and preprocess|parse and code emission|compilation|assembly size|backend|assemble|link|total)|asm post-opt" 0 re-search? not and
+                    a @ n @ "^\\[v1\\] (load and preprocess|parse|checks, optimization and code emission|compilation|assembly size|backend|assemble|link|total)|asm post-opt" 0 re-search? not and
                     if a @ n @ "[0-9.]+ms$" 0 "Tms" re-replace strlist_push end
                 end
             end

@@ -2143,6 +2143,37 @@ word kw-returns
     end
 end
 
+#kw-named? [*, op, addr | n] -> [* | flag]
+# Whether the op is that word.
+word kw-named?
+    let o a n in o @ 3 == if o 8 + @ o 16 + @ a n s= else 0 end end
+end
+
+#kw-null-test [*, op, pc | d] -> [* | c]
+# An `if` of depth d on whether the address under the flag is one
+# (`dup 0 == if`, `dup 0 < if`, `dup not if`, `dup if`, `dup 0 != if`): the
+# kind it has where it is none, 0 or an errno, negated when that is in the
+# `else`; or 0.
+word kw-null-test
+    let o pc d in
+        d 2 - kw@ kc-id kd-form dup 2 != swap 5 != and if 0 ret end
+        K-INT KC-LIT bor KC-ZERO bor
+        let null in
+            pc 1 < if 0 ret end
+            o 48 - "dup" kw-named? if null neg ret end
+            pc 2 < if 0 ret end
+            o 96 - "dup" kw-named? if o 48 - "not" kw-named? if null else 0 end ret end
+            pc 3 < if 0 ret end
+            o 144 - "dup" kw-named? o 96 - @ 1 == and o 88 - @ 0 == and not if 0 ret end
+            o 48 - "==" kw-named? if null
+            elif o 48 - "!=" kw-named? if null neg
+            elif o 48 - "<" kw-named? o 48 - "<=" kw-named? or if K-INT
+            elif o 48 - ">=" kw-named? o 48 - ">" kw-named? or if K-INT neg
+            else 0 end
+        end
+    end
+end
+
 #kw-op [*, op, pc, d | nd] -> [* | live]
 # One op, the depth before and after it: whether the code goes on after it.
 word kw-op
@@ -2163,7 +2194,16 @@ word kw-op
                 if
                     o 40 - @ if 1 else pc pc kw-target kw-jump 0 end
                 else
-                    pc kw-target dup if pc swap 1 - kw-jump else drop end
+                    o pc d kw-null-test
+                    let c in
+                        d 2 - kw@
+                        let was in
+                            c 0 < if d 2 - c neg kw! end
+                            pc kw-target dup if pc swap 1 - kw-jump else drop end
+                            c 0 < if d 2 - was kw! end
+                            c 0 > if d 2 - c kw! end
+                        end
+                    end
                     1
                 end
             [5] => pc kw-target dup if pc swap 1 - kw-jump else drop end 0

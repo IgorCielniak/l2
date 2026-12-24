@@ -313,6 +313,20 @@ word kinds-told
     end
 end
 
+test-each "an address tested against 0 is none in one branch" ( "dup 0 == if ret end drop 1" "" ) ( "dup 0 < if ret end drop 1" "" )
+    ( "dup if drop 1 else ret end" "" ) ( "dup not if ret end drop 2" "" ) ( "dup 0 != if drop 3 end" "" )
+    ( "dup 0 >= if drop 1 end" "" ) ( "dup 0 == if drop 5 end drop 1" "" )
+    ( "dup 0 == if drop 1 ret end" "'t' leaves a ptr for its output r:int" )
+    ( "dup if ret end drop 1" "'t' leaves a ptr for its output r:int" )
+    ( "dup 8 == if ret end drop 1" "'t' leaves a ptr for its output r:int" )
+    let b bn m mn in
+        "null" "#t [* | p:ptr] -> [* | r:int]
+word t " b bn str_cat "\nend\nword main 0 end\n" str_cat "-O0" build
+        m mn "" streq if err "" assert-str= else err m mn assert-contains end
+        code 0 assert=
+    end
+end
+
 test-each "what does not fit"
     ( "3 let n:int in n \"hi\" fd_w drop end" "'fd_w' takes fd:Fd, but gets an int; write `as Fd` if it is one" )
     ( "\"hi\" drop \"hi\" fd_w drop" "'fd_w' takes fd:Fd, but gets a ptr" )

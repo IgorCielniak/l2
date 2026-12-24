@@ -15,7 +15,7 @@ the tools that close that gap, roughly in the order you reach for them:
 6. the profiler, and the optimization levels it helps you choose between.
 
 It assumes [getting started](getting_started.md), which introduces compile errors
-and the first warnings. The commands use `selfhost/l2s`, the compiler `make`
+and the first warnings. The commands use `selfhost/l2s`, the compiler `./build.sh`
 builds (`l2s` once installed).
 
 The outputs below are from real runs, trimmed where marked, with file paths shown
@@ -751,7 +751,7 @@ the C libraries call as well, so an overrun of a `strdup` copy is found.
 ## Profiling
 
 `--profile` makes the program sample where it is, every millisecond of CPU time,
-into `l2prof.out` in its working directory; `build/l2prof` (`make` builds it from
+into `l2prof.out` in its working directory; `build/l2prof` (`./build.sh` builds it from
 `tools/l2prof.sl`) reads the samples with the program's symbols and reports. This program spends its time in two places:
 
 ```l2
@@ -1117,7 +1117,7 @@ To compare two builds of the same program fairly:
   compiler cannot know that.
 - **Take the best of several runs**, on an otherwise idle machine.
 
-`build/bench_runtime` (`tools/bench_runtime.sl`; `make build/bench_runtime`) builds
+`build/bench_runtime` (`tools/bench_runtime.sl`; `./build.sh bench_runtime`) builds
 the programs in `tools/bench/runtime/` without the cache and times the best of several
 runs; `--flags=-O3 --vs-flags=-O2` compares
 two flag sets of the same compiler, and `--ab ../other-checkout` two checkouts'

@@ -6,7 +6,7 @@ passing strings, numbers, buffers and structs, getting C's errors, reading a C
 header with `cimport`, letting C call L2 words with `callback`, and linking. The
 rules in short are in the [language reference](../reference.md#extern).
 
-The commands below use `selfhost/l2s`, the compiler `make` builds (`l2s` once
+The commands below use `selfhost/l2s`, the compiler `./build.sh` builds (`l2s` once
 installed).
 
 ## Declaring a function

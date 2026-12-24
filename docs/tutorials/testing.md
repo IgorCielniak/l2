@@ -459,7 +459,7 @@ tools/l2tests/run.sh                                  # every suite
 tools/l2tests/run.sh tools/l2tests/test_lints.sl -- -v 'explain*'
 ```
 
-`make matrix` (`tools/matrix.sl`) runs each suite as a row of the matrix. A suite of this kind
+`./build.sh matrix` (`tools/matrix.sl`) runs each suite as a row of the matrix. A suite of this kind
 starts processes, so its time goes to the compilers it runs. Its tests run at once,
 and a long loop split over a few rows of `test-each` runs at once too.
 
@@ -479,7 +479,7 @@ build/l2test --compiler selfhost/l2s --durations 10     # the ten slowest cases
 
 `build/l2test --help` lists its options, which were `test.py`'s; without `--compiler`
 it tests `$L2C`, else `selfhost/l2s`. `tools/l2tests/run.sh tools/l2test.sl -- ARGS`
-builds it and runs it with ARGS (`make test` does that with `--compiler
+builds it and runs it with ARGS (`./build.sh test` does that with `--compiler
 selfhost/l2s`).
 
 It differed from `test.py` in these ways:

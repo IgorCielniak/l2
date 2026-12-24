@@ -28,7 +28,7 @@ example is the input the test suite gives it, so it is a good first run.
 
 ## Building and running
 
-Build the compiler first (`make` at the top of the repository). Then either
+Build the compiler first (`./build.sh` at the top of the repository). Then either
 build and run in one step with the `l2` command (what follows the file goes to
 the program):
 

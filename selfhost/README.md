@@ -121,15 +121,16 @@ instead of writing over the next one. After the tables are the code compile-time
 
 `selfhost/l2s` is built from the seed. `seed/l2s` is a static x86-64 executable of
 l2s, built from an earlier `l2s.sl` (its fixed point, at `-O3`), and `seed/l2s.asm`
-is its assembly (the `--emit-asm` of the same build). `tools/bootstrap_l2s.sh`
+is its assembly (the `--emit-asm` of the same build). `./build.sh l2s`
 builds `l2s.sl` with the seed at `-O3` into stage 1, each stage builds the next, and
 the first stage that is byte for byte the compiler that built it (within five
 builds), the fixed point, becomes `selfhost/l2s`.
 
-`./build.sh` runs it when `selfhost/l2s` is missing or older than its sources
-(`l2s.sl` and the files it imports, `libl2s.sl`), the stdlib or the seed; `make`
-and `tools/build_l2_lib.sh` when it is missing; `tools/build_l2_lib.sh --rebuild`
-always (it also builds the libraries).
+`./build.sh` does it when `selfhost/l2s` is missing or older than its sources
+(`l2s.sl` and the files it imports, `libl2s.sl`), the stdlib or the seed;
+`./build.sh KEEP=1` and `tools/build_l2_lib.sh` when it is missing; `./build.sh -f
+l2s` and `tools/build_l2_lib.sh --rebuild` always (it also builds the libraries).
+`tools/bootstrap_l2s.sh` does it with other paths:
 
 ```bash
 tools/bootstrap_l2s.sh                          # selfhost/seed/l2s -> selfhost/l2s
@@ -240,13 +241,13 @@ handlers and to `--events-stream` (see `tests/` for each event's cases).
 ## As a library: eval
 
 `libl2s.sl` is l2s as a library, with libl2's C API (`libs/l2.h`).
-`tools/build_libl2s.sh` builds `build/libl2s.a` (for L2 programs; built with
+`./build.sh libl2s` (or `tools/build_libl2s.sh`) builds `build/libl2s.a` (for L2 programs; built with
 `--extern-runtime`, so it uses the program's runtime) and `build/libl2s.so` (for C
-and Python hosts) with `selfhost/l2s` (`L2S` names another, `L2S_OUT` another output
-directory). The static library leaves out `l2_cli`, the entry that runs l2s's whole
+and Python hosts) with `selfhost/l2s` (the script takes another from `L2S`, another output
+directory from `L2S_OUT`). The static library leaves out `l2_cli`, the entry that runs l2s's whole
 command line, so that a program with an eval does not carry it; the shared one has
-it (`-D L2S_CLI`). `--full` (or `make libl2s-full`) builds `build/libl2s-full.a`, the
-static library with it (`L2S_LIB` names it for l2s to link). `make` and `tools/build_l2_lib.sh` copy the
+it (`-D L2S_CLI`). `./build.sh libl2s-full` (the script's `--full`) builds `build/libl2s-full.a`, the
+static library with it (`L2S_LIB` names it for l2s to link). `./build.sh` and `tools/build_l2_lib.sh` copy the
 library to `build/libl2.a` and `build/libl2.so`.
 
 An eval compiles its text with l2s, in a session kept for the process's life: the
@@ -268,7 +269,7 @@ words they reach and, without `l2_cli`, not l2s's command line.
 
 ```bash
 tools/l2tests/run.sh tools/l2test.sl -- --compiler selfhost/l2s   # the corpus, built by l2s
-make matrix                                                        # every suite, every mode
+./build.sh matrix                                                  # every suite, every mode
 tools/l2tests/run.sh tools/l2tests/test_selfhost.sl                # one of the tools' suites
 tools/l2tests/run.sh tools/l2tests/test_seed.sl                    # the seed reaches selfhost/l2s
 ```
@@ -278,7 +279,7 @@ built by l2s, and its output, its compile errors and the assembly lines its test
 ask for are checked. The L2 suites of `tools/l2tests/` test the compiler, the
 library and the tools from the outside; `tools/l2tests/support.sl` gives them the
 compiler under test (`L2C`, else `selfhost/l2s`) and its libraries.
-`build/l2matrix` (`make matrix`, `tools/matrix.sl`) is the gate: it builds l2s and
+`build/l2matrix` (`./build.sh matrix`, `tools/matrix.sl`) is the gate: it builds l2s and
 its library, runs the corpus through `selfhost/l2s` in each of its modes (the
 default, `-O0`, `-O2`, `-O3`, `--ct-run-main`, `--script`, `--leak-check` and `-O3
 --leak-check`, `--check-memory` and the return-stack check, both with

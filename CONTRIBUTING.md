@@ -3,7 +3,7 @@
 L2's compiler is `l2s`, written in L2 (`selfhost/l2s.sl`; its binary
 `selfhost/l2s` is not tracked, the build makes it from the seed in
 `selfhost/seed/`), with its library `selfhost/libl2s.sl`, which is `libl2`; the
-`l2` command runs it and `make` builds the tools with it.
+`l2` command runs it and `./build.sh` builds the tools with it.
 
 Two compilers came before it. One in Python (`main.py`, `l2_main.py`) was frozen
 on 2026-12-06 and removed on 2026-12-20. `l2c`, built from `main.c` (which is also
@@ -17,7 +17,7 @@ needs.
 
 To build you need GNU `ld` and Linux x86-64: the compiler, its library and the
 tools are L2 programs, built by `l2s`, and `l2s` is built from its seed (below), so
-`make` needs no C compiler. The tests also need NASM (2.16.03 for the byte-for-byte
+`./build.sh` needs no C compiler. The tests also need NASM (2.16.03 for the byte-for-byte
 comparisons with nasm's output, which the own assembler reproduces) and a C
 compiler (the corpus's cases with a C file, `--libc`, `cimport`); `gdb` is used by
 the debugger tests when installed. Python 3 is needed only for the Python
@@ -28,33 +28,40 @@ the ones that call C or are libraries), so most of its builds do not run NASM;
 library, and the tests that compare the own assembler with nasm's bytes do.
 
 ```bash
-./build.sh                             # everything below, then bin/l2s, bin/lev, bin/l2db, bin/test
-make                                   # selfhost/l2s (from the seed when it is missing),
-                                       # build/libl2.a, build/libl2.so and the tools
+./build.sh                             # selfhost/l2s, build/libl2.a, build/libl2.so, the tools,
+                                       # and bin/l2s, bin/lev, bin/l2db, bin/test
+./build.sh l2fmt lev                   # some targets (./build.sh --help)
 bash tools/build_l2_lib.sh             # the libraries (and selfhost/l2s when it is missing)
 bash tools/build_l2_lib.sh --rebuild   # selfhost/l2s again from the seed, to its fixed
                                        # point, then the libraries
 ```
 
-`./build.sh` builds `selfhost/l2s` again whenever it is older than its sources
+`./build.sh` runs the build script, `build.sl`, with `selfhost/l2s`, or with the seed
+when there is none (`rm selfhost/l2s` when a change left one that does not work). It
+is an L2 program on `stdlib/build.sl` ([docs/tutorials/build.md](docs/tutorials/build.md)):
+a table of targets, each run only when it is older than what it is made from (`-f`:
+always), the compilations at once (`-j N`: at most N). A new tool is one line there.
+
+It builds `selfhost/l2s` again whenever it is older than its sources
 (`selfhost/l2s.sl` and the files it imports, `libl2s.sl`), the stdlib or the
-seed; `make` and `tools/build_l2_lib.sh` keep one that is there (`--rebuild`
-builds it anyway). After changing `selfhost/l2s.sl` (or the stdlib it is written
+seed; `./build.sh KEEP=1` and `tools/build_l2_lib.sh` keep one that is there
+(`--rebuild` builds it anyway). After changing `selfhost/l2s.sl` (or the stdlib it is written
 with), run `./build.sh`.
 
-`libl2` is l2s's library (`selfhost/libl2s.sl`, built by `selfhost/l2s` with
-`tools/build_libl2s.sh` as `build/libl2s.*` and copied to `build/libl2.*`).
+`libl2` is l2s's library (`selfhost/libl2s.sl`, built by `selfhost/l2s`
+as `build/libl2s.*` and copied to `build/libl2.*`).
 `tools/l2test.sl` links the tests that use eval with it.
 
-Other Makefile targets:
+Other targets:
 
-| Target | Does |
+| Command | Does |
 |---|---|
-| `make libl2s-full` | `build/libl2s-full.a`: l2s's static library with `l2_cli` (l2s's command line), which `build/libl2s.a` leaves out |
-| `make man` | the man pages `l2s(1)` and `l2(1)` in `build/man` |
-| `make test`, `make matrix` | the corpus through `tools/l2test.sl` with `l2s`; every suite (`build/l2matrix`, `tools/matrix.sl`) |
-| `make install`, `make uninstall` | installs (removes) `l2s`, `l2`, the libraries, `l2.h`, `libl2.pc`, the man pages, and the stdlib, `l2s` and the tools under `PREFIX/share/l2` |
-| `make l2c`, `make asan`, `make warnings` | main.c's retired compiler and library, by hand (with a C compiler): `build/l2c` and `build/libl2c.*`; `build/asan/l2c` with AddressSanitizer and UBSan (`make build/sanitize_sweep` compiles every test program with it); `main.c` compiled with `-Wall -Wextra -Werror`. Nothing else builds or needs them |
+| `./build.sh libl2s-full` | `build/libl2s-full.a`: l2s's static library with `l2_cli` (l2s's command line), which `build/libl2s.a` leaves out |
+| `./build.sh man` | the man pages `l2s(1)` and `l2(1)` in `build/man` |
+| `./build.sh bench` | the benchmarks, `build/bench_compile`, `build/bench_runtime` and `build/bench_history` |
+| `./build.sh test`, `./build.sh matrix` | the corpus through `tools/l2test.sl` with `l2s`; every suite (`build/l2matrix`, `tools/matrix.sl`); options for them after `--`: `./build.sh matrix -- -j 8 --only lints` |
+| `./build.sh install`, `./build.sh uninstall` (`PREFIX=/usr/local`, `DESTDIR=`) | installs (removes) `l2s`, `l2`, the libraries, `l2.h`, `libl2.pc`, the man pages, and the stdlib, `l2s` and the tools under `PREFIX/share/l2` |
+| `make l2c`, `make asan`, `make warnings` | main.c's retired compiler and library, by hand (with a C compiler): `build/l2c` and `build/libl2c.*`; `build/asan/l2c` with AddressSanitizer and UBSan (`make build/sanitize_sweep` compiles every test program with it); `main.c` compiled with `-Wall -Wextra -Werror`. Nothing else builds or needs them, and the Makefile has nothing else of its own: `make`, `make install`, `make matrix MATRIX_ARGS="-j 8"` and the like call `./build.sh` |
 
 ## The seed
 
@@ -136,7 +143,7 @@ Every test is written in L2, in two kinds:
   drive the compiler and the tools from the outside (options, diagnostics, recorded
   results, the self-hosted compilers and the seed, random programs, the libraries).
 
-`make matrix` runs all of it (`tools/matrix.sl`, built into `build/l2matrix`).
+`./build.sh matrix` runs all of it (`tools/matrix.sl`, built into `build/l2matrix`).
 
 ### The corpus: `tools/l2test.sl`
 
@@ -281,8 +288,8 @@ The randomized suites take their seeds and sizes from the environment
 ### The full matrix
 
 ```bash
-make matrix                               # every suite, half the CPUs at a time
-build/l2matrix -j 8                       # 8 suites at a time (make builds build/l2matrix)
+./build.sh matrix                         # every suite, half the CPUs at a time
+build/l2matrix -j 8                       # 8 suites at a time (./build.sh builds build/l2matrix)
 build/l2matrix --list                     # the suites and their commands
 build/l2matrix --only selfhost            # only the suites whose name has "selfhost"
 ```
@@ -299,7 +306,7 @@ not pass. It prints a table and exits 1 when a suite fails; `-v` prints every
 suite's output, `--timeout` limits each suite (1800 s by default). The matrix sets
 `L2_REQUIRE_TARGET=1`, so a test whose build is missing fails instead of being
 skipped. `--target l2s` is taken and changes nothing (l2c, retired, has no matrix).
-CI (`.forgejo/workflows/test.yml`) runs `make matrix`, and on a pull request
+CI (`.forgejo/workflows/test.yml`) runs `./build.sh matrix`, and on a pull request
 compares l2s's compile time and its programs' run time with the base commit's.
 
 ## Recorded results
@@ -337,13 +344,13 @@ way (`test_c_leak_check`); one with stack-effect warnings needs them recorded
 l2s's diagnostic tables (codes, help, `--explain`), the compile-time built-ins'
 effects and its `--help` text are edited by hand in `selfhost/l2s.sl` (they were
 generated from the Python compiler's once; `main.c`'s copies are no longer
-updated). The man pages come from `--help`: `make man` runs `tools/gen_man.sl`
+updated). The man pages come from `--help`: `./build.sh man` runs `tools/gen_man.sl`
 (`build/gen_man`), which writes l2s(1) from `selfhost/l2s --help` and l2(1) from
 `build/l2 --help`.
 
 ## Migrating source for a change of the syntax
 
-`build/l2migrate` (`tools/migrate.sl`, built by `make` and `build.sh`) rewrites
+`build/l2migrate` (`tools/migrate.sl`, built by `./build.sh`) rewrites
 L2 source token by token for a change of the syntax, leaving every other byte
 (comments, layout, strings) as it is. Its rule `elif` writes today's else-if
 chains with `elif`, and the `end`s that an `end` closed silently, exactly as
@@ -444,13 +451,13 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
 - `build/bench_compile --ab ../other-checkout` and
   `build/bench_runtime --ab ../other-checkout`: compile and run time against
   another checkout, each timed with its own `selfhost/l2s`
-  (`make build/bench_compile build/bench_runtime`; CI runs both on a pull request,
+  (`./build.sh bench`; CI runs both on a pull request,
   against its base).
 - `build/bench_runtime --flags=-O3 --vs-flags=-O2`: the run time
   of the programs `l2s -O3` builds against `-O2` (CI fails a program more than
   10% slower with `-O3`).
 - `build/bench_history record` and `build/bench_history trend`
-  (`make build/bench_history`, `tools/bench_history.sl`): one run of the compile
+  (`./build.sh bench_history`, `tools/bench_history.sl`): one run of the compile
   and benchmark CPU times appended to `tools/bench/speed_history.jsonl`, and the
   drift over several runs, which the gates above do not see. Record a run after
   each batch of changes and commit the line with it.
@@ -494,6 +501,6 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
   mark a deliberately partial one with a `# docs:skip-check` line, or use another
   info string (`text`, `bash`).
 - Run the corpus (by default and with `--flags=-O3`) and the suites for the part you
-  changed while you work. Before you submit: `./bin/test` (or `make matrix`), which
+  changed while you work. Before you submit: `./bin/test` (or `./build.sh matrix`), which
   runs the corpus in every mode and every suite, `test_selfhost` and `test_seed`
   among them.

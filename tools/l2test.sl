@@ -1512,6 +1512,9 @@ word normalize-output
             ret
         end
         l ln "compile" streq if
+            # (a built program's line names the build directory, which
+            # the run's flags choose)
+            "^\\[info\\] (built .*|.* is up to date)\\n?" REGEX_MULTILINE "" re-sub
             "^(\\[ctvm\\]   .*?)0x[0-9a-f]+" REGEX_MULTILINE "\\g<1>0x<addr>" re-sub
             c c-src path_dir "/" str_cat "" replace
             g_root @ g_rootn @ "/" str_cat "" replace

@@ -1,0 +1,48 @@
+[note] word pick-me: using priority 5 over 0
+warning[warning-modifier]: show: sq kind=word place=suffix prio=0 tokens=2 noinline=0 inline=0 line=160 effect=1->1
+  --> modifier_api.sl:160:19
+      |
+  160 | word sq dup * end show note "square"
+      |                   ^^^^
+warning[warning-modifier]: show: cube kind=word place=prefix prio=0 tokens=4 noinline=0 inline=0 line=162 effect=?->?
+  --> modifier_api.sl:161:1
+      |
+  161 | show note "cube"
+      | ^^^^
+warning[warning-modifier]: show: one kind=:asm place=suffix prio=0 tokens=nil noinline=0 inline=0 line=163 effect=?->?
+  --> modifier_api.sl:164:20
+      |
+  164 |     sub r12, 8 } ; show
+      |                    ^^^^
+warning[warning-modifier]: show: plain kind=word place=suffix prio=0 tokens=2 noinline=1 inline=0 line=167 effect=?->?
+  --> modifier_api.sl:167:27
+      |
+  167 | word plain 1 + end pinned show
+      |                           ^^^^
+warning[warning-modifier]: show: eff kind=word place=suffix prio=0 tokens=2 noinline=0 inline=0 line=171 effect=1->1
+  --> modifier_api.sl:171:25
+      |
+  171 | word eff 1 + end effect show
+      |                         ^^^^
+note[ct-note-raised]: compiled after watch: after-watch
+  --> modifier_api.sl:130:39
+      |
+  130 |     "compiled after watch: " swap cat ct-diagnostic-note
+      |                                       ^
+note[ct-note-raised]: compiled after watch: last-one
+  --> modifier_api.sl:130:39
+      |
+  130 |     "compiled after watch: " swap cat ct-diagnostic-note
+      |                                       ^
+warning[warning-modifier]: notes: sq="square" cube="cube"
+  --> modifier_api.sl:201:21
+      |
+  201 | word last-one 3 end notes
+      |                     ^^^^^
+note[ct-note-raised]: compiled after watch: main
+  --> modifier_api.sl:130:39
+      |
+  130 |     "compiled after watch: " swap cat ct-diagnostic-note
+      |                                       ^
+
+6 warning(s) emitted

@@ -1149,6 +1149,106 @@ dictionary, rewrites, language packs, events, ...) are listed in
 higher-level helpers built on them. See
 [tutorials/macros.md](tutorials/macros.md) and [tutorials/ct_dsl.md](tutorials/ct_dsl.md).
 
+## User-defined modifiers
+
+A modifier of your own is a name written next to a definition, as `inline` or
+`noinline` are, whose handler runs at compile time with the definition's handle.
+`ct-modifier-define [*, name, handler, place | kinds]` makes one: `handler` names
+a compile-only word `[* | handle] -> [*]`; `place` is `"prefix"` (written before
+`word` or `:asm`, as `inline` is), `"suffix"` (after the definition's `end` or
+`;`, as `noinline` is) or `"both"`; `kinds` is a list of `"word"` and `":asm"`,
+or nil for both. A modifier name at the top level is the modifier; anywhere else
+it is an ordinary call of whatever has that name. Its arguments, if any, follow
+it, and its handler reads them with the parser words (`next-token`, ...).
+
+A suffix handler runs when it is read, the definition just before it complete. A
+prefix handler runs before its definition is read: what it changes is applied
+when the definition is complete, and the handle cannot be read before then; a
+word it names with `ct-modifier-later` runs with the handle once it is. Modifiers
+run in the order they are written. A modifier that is not followed by (prefix) or
+does not follow (suffix) a definition is `definition-modifier-invalid`, as is one
+used on a kind it does not take.
+
+What the handler can do with the handle:
+
+| Word | Effect |
+|---|---|
+| `ct-def-name`, `ct-def-kind` | its name; `"word"` or `":asm"` |
+| `ct-def-place` | where it is: a source origin (`source-origin-start-line`, ...) |
+| `ct-def-tokens` | a word's body (a Syntax value without `word NAME` and `end`); nil for `:asm` |
+| `ct-def-effect` | `[* \| h] -> [*, in \| out]`: its stack effect's counts, nil nil when it has none |
+| `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `immediate`, `compile-only`, `runtime-only`) is set |
+| `ct-def-set-flag` | `[*, h, flag \| on] -> [*]`: sets or clears a flag |
+| `ct-def-set-priority`, `ct-def-rename` | `[*, h \| n]`, `[*, h \| name]` |
+| `ct-def-set-effect` | `[*, h, in \| out] -> [*]`: the effect the stack check takes for it |
+| `ct-def-set-body` | `[*, h \| body] -> [*]`: a new body (a string or Syntax) |
+| `ct-def-wrap` | `[*, h, before \| after] -> [*]`: `before` runs first, `after` wherever the body is left (its end, `ret`, `?ret`, `break`, a throw), as a `defer` (so it leaves the stack as it found it) |
+| `ct-def-tag`, `ct-tags-of` | `[*, h, tag \| value] -> [*]` tags it; a map of its tags |
+| `ct-defs-tagged` | `[* \| tag] -> [* \| list]`: the handles of the definitions with the tag, in order |
+| `ct-modifier-error`, `ct-modifier-warning` | an error or a warning (`warning-modifier`) at the modifier |
+| `ct-modifier-name`, `ct-modifier-place` | the running modifier's name, and `"prefix"` or `"suffix"` |
+
+A handler can also define words (`ct-definition-register-source`, `emit`) and
+subscribe to compiler events (`ct-event-subscribe`). A program with no modifier of its
+own pays nothing for them.
+
+```l2
+import stdlib.sl
+
+#traced-h [* | h] -> [*]
+# "> NAME" printed when the word starts, "< NAME" wherever it is left.
+word traced-h
+  dup ct-def-name
+  let h name in
+    h "\"> " name string-append "\" puts" string-append
+    "\"< " name string-append "\" puts" string-append ct-def-wrap
+  end
+end
+compile-only
+#leaf-do [* | h] -> [*]
+# A warning when the word's body has more than 3 tokens.
+word leaf-do
+  ct-def-tokens syntax-length 3 > if "not a leaf: too long" ct-modifier-warning end
+end
+compile-only
+#leaf-h [* | h] -> [*]
+# leaf-do run once the definition is read (at once after it, later before it).
+word leaf-h "leaf-do" ct-modifier-later end
+compile-only
+word defs
+  "traced" "traced-h" "suffix" nil ct-modifier-define
+  "leaf" "leaf-h" "both" list-new "word" list-append ct-modifier-define
+end
+compile-only
+compile-time defs
+
+word half 2 / end leaf traced
+leaf
+word first dup 0 < if drop 0 ret end 1 + end traced
+
+word main
+  10 half puti cr
+  -5 first puti cr
+  0
+end
+```
+
+```output
+> half
+< half
+5
+> first
+< first
+0
+```
+
+`first` is left at its `ret`, and the wrap's `after` runs there too. `leaf` is
+written as a suffix (on the line of `half`'s `end`) and as a prefix (on a line of
+its own before `first`); the second warns, `warning[warning-modifier]: not a leaf:
+too long`, at the modifier. Its handler reads the body in `leaf-do`, which
+`ct-modifier-later` runs at once after a definition and once the definition is
+read before one.
+
 ## Modules and directives
 
 ### `import`

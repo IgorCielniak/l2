@@ -1262,7 +1262,7 @@ global ls_seq           # the temporary copies' count
 #__ls_keywords [*] -> [* | sl]
 # The keywords (a new string list).
 word __ls_keywords
-    "word end inline :asm macro const extern callback import cimport priority compile-time immediate compile-only noinline noreturn preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with in ret exit global sized_global"
+    "word end inline :asm macro const extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope in ret exit global sized_global"
     split_ws
 end
 

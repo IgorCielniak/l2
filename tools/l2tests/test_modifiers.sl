@@ -1,0 +1,90 @@
+# User-defined modifiers (ct-modifier-define) in l2s: their errors, at the
+# modifier.  What the handle does is tests/general/modifier_api.sl's.
+#
+#   selfhost/l2s tools/l2tests/test_modifiers.sl -o build/l2tests/test_modifiers
+#   build/l2tests/test_modifiers
+
+import ./support.sl
+
+#build [*, name, name_len, src, src_len, args | args_len] -> [*]
+# Writes the source to NAME.sl in the scratch directory and compiles it
+# there with the arguments (split at spaces) and --no-cache: code, out
+# and err are the compiler's.
+word build
+    let n nn s sn a an in
+        n nn ".sl" str_cat s sn write-scratch
+        let p pn in
+            scratch l2s-in p pn cmd_arg a an args "--no-cache" cmd_arg run
+        end
+    end
+end
+
+#exe [*, name | name_len] -> [*]
+# Runs the program NAME of the scratch directory: code, out and err are
+# its.
+word exe
+    scratch-path scratch 2swap _sup_command run
+end
+
+#mod-prelude [*] -> [*, addr | len]
+# Handlers and modifiers the cases use.
+word mod-prelude
+    "import stdlib.sl
+word nop-h drop end
+compile-only
+word reads-h ct-def-name drop end
+compile-only
+word later-h \"no-such-word\" ct-modifier-later end
+compile-only
+word defs
+    \"reads\" \"reads-h\" \"prefix\" nil ct-modifier-define
+    \"later\" \"later-h\" \"suffix\" nil ct-modifier-define
+    \"before\" \"nop-h\" \"prefix\" nil ct-modifier-define
+    \"after\" \"nop-h\" \"suffix\" nil ct-modifier-define
+end
+compile-only
+compile-time defs
+"
+end
+
+#mod-error [*, src, src_len, message | message_len] -> [*]
+# The source, after the prelude, fails to compile with the message.
+word mod-error
+    let s sn m mn in
+        "bad" mod-prelude s sn str_cat "\nword main 0 end\n" str_cat "-o bad" build
+        code 1 assert=
+        err m mn assert-contains
+    end
+end
+
+test "ct-modifier-define's arguments"
+    "word w \"word\" \"nop-h\" \"suffix\" nil ct-modifier-define end compile-only compile-time w"
+    "error[definition-modifier-invalid]: ct-modifier-define: 'word' is a keyword" mod-error
+    "word w \"x\" \"nop-h\" \"middle\" nil ct-modifier-define end compile-only compile-time w"
+    "ct-modifier-define: the place must be \"prefix\", \"suffix\" or \"both\", got \"middle\"" mod-error
+    "word w \"y\" \"nop-h\" \"suffix\" list-new \"struct\" list-append ct-modifier-define end compile-only compile-time w"
+    "ct-modifier-define: a kind must be \"word\" or \":asm\"" mod-error
+    "word w \"\" \"nop-h\" \"suffix\" nil ct-modifier-define end compile-only compile-time w"
+    "ct-modifier-define: the name must not be empty" mod-error
+    "word w \"z\" \"nop-h\" \"suffix\" 5 ct-modifier-define end compile-only compile-time w"
+    "error[definition-argument-type]: ct-modifier-define: the kinds must be a list of strings or nil" mod-error
+end
+
+test "a modifier before a definition"
+    "reads word e 1 end"
+    "error[definition-modifier-invalid]: ct-def-name: the definition after the modifier is not read yet" mod-error
+    "bad" mod-prelude "word main 0 end\nbefore\n" str_cat "-o bad" build
+    code 1 assert=
+    err "error[definition-modifier-invalid]: 'before' must be followed by a definition" assert-contains
+    "before const X 1"
+    "error[definition-modifier-invalid]: 'before' must be followed by a definition" mod-error
+    "word e 1 end later"
+    "error[definition-argument-invalid]: ct-modifier-later: 'no-such-word' is not defined" mod-error
+end
+
+test "a modifier is one only at the top level"
+    "bad" mod-prelude "word after 5 end\nword main after puti cr 0 end\n" str_cat "-o bad" build
+    code 0 assert=
+    "bad" exe
+    out "5\n" assert-str=
+end

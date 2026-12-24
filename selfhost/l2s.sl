@@ -66571,12 +66571,23 @@ word ad-wr-split
     end
 end
 
+#emission-quiet? [*] -> [* | flag]
+# No one takes an event of the emission (a subscription to others, such as
+# program.parsed, is no reason to emit; --check tells neither
+# program.emitted nor program.built).
+word emission-quiet?
+    ev-quiet? if 1 ret end
+    "optimization.begin" ev-taken? "optimization.end" ev-taken? or if 0 ret end
+    "dce.eliminate" ev-taken? "emit.section" ev-taken? or if 0 ret end
+    "word.compile.end" ev-taken? "compile.end" ev-taken? or not
+end
+
 #check-only? [*] -> [* | flag]
 # --check with nothing asked for that is made from the program's code:
 # none is written (what is checked is the ops, before it).
 word check-only?
     "--check" given? not opt-asm @ or opt-ir @ or ct-main? or if 0 ret end
-    ev-quiet? opt-verbose @ 1 < and opt-irrep @ 0 == and opt-prev @ not and opt-cfg @ 1 != and
+    emission-quiet? opt-verbose @ 1 < and opt-irrep @ 0 == and opt-prev @ not and opt-cfg @ 1 != and
 end
 
 #rc-checked [*] -> [*]
@@ -81208,7 +81219,7 @@ word l2s-main
     vb-emitting
     "emission" tr-in check-only? if rc-checked else rc-assemble end tr-out
     vb-emitted
-    emission-events
+    check-only? not if emission-events end
     "checks" tr-in
     "emission checks" tr-in
     ico-warnings

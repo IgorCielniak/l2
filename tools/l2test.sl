@@ -2736,6 +2736,7 @@ word l2s-newest
     g_root @ g_rootn @ "selfhost/l2s_structs.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_overflow.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_header.sl" path_join file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/l2s_fmt.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_dwarf.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_live.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s" path_join file_mtime_ns max
@@ -3113,7 +3114,7 @@ word main
     end
     g_tests @ g_testsn @ dir? not if "tests directory not found" eputs 1 ret end
     g_compiler @ g_compilern @ exists not if
-        g_compiler @ g_compilern @ " missing: build it first (./build.sh, or make)" str_cat eputs 1 ret
+        g_compiler @ g_compilern @ " missing: build it first (./build.sh)" str_cat eputs 1 ret
     end
     discover
     64 da_new

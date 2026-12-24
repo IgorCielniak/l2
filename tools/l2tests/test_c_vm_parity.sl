@@ -1074,6 +1074,8 @@ word snippets-31
     "ct-program-files" "word pm drop ct-program-files list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-program-imports" "word pm drop ct-program-imports list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-program-types" "word pm drop ct-program-types list-length 0 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
+    "ct-type-last" "struct Tl field x 8 end\nword tl ct-type-last puts end\nimmediate compile-only" "tl" snip
+    "ct-program-events?" "word pe ct-program-events? puti cr end\nimmediate compile-only" "pe" snip
     "ct-def-callees" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-callees list-length 0 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-def-callers" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-callers list-length 0 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-def-own?" "word pu 1 end\nword pm drop \"pu\" ct-definition-get-by-name drop \"handle\" map-get drop ct-def-own? if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip

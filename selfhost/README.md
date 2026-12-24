@@ -18,7 +18,7 @@ library, `libl2s`, is `libl2`, the eval library programs link ([As a library: ev
 
 | File | What it is |
 |---|---|
-| `l2s.sl` | The compiler (about 78,000 lines, its sections below). It imports `l2s_ssa.sl`, `l2s_ssa_c.sl`, `l2s_elf.sl`, `l2s_kinds.sl`, `l2s_structs.sl`, `l2s_overflow.sl`, `l2s_header.sl`, `l2s_meta.sl` and `l2s_dwarf.sl`. |
+| `l2s.sl` | The compiler (about 78,000 lines, its sections below). It imports `l2s_ssa.sl`, `l2s_ssa_c.sl`, `l2s_elf.sl`, `l2s_kinds.sl`, `l2s_structs.sl`, `l2s_overflow.sl`, `l2s_header.sl`, `l2s_meta.sl`, `l2s_dwarf.sl` and `l2s_fmt.sl`. |
 | `l2s_ssa.sl` | The memory and the C library functions that `l2s_ssa_c.sl` calls, and the structures it works on (words, definitions, ops), made from l2s's dictionary and ops. |
 | `l2s_ssa_c.sl` | The `-O3` SSA form and the table-driven part of the x86-64 encoder (about 20,000 lines). The encoder's instruction tables, `x86_reg_text` and `x86_table_text`, are literals in it that `tools/gen_x86_table.sl` writes and checks from NASM's `insns.dat` and `regs.dat`. |
 | `l2s_elf.sl` | The own linker: executables, shared libraries and archives from ELF objects. |
@@ -28,7 +28,9 @@ library, `libl2s`, is `libl2`, the eval library programs link ([As a library: ev
 | `l2s_overflow.sl` | `--check-overflow`: the arithmetic that stops the program when it overflows. |
 | `l2s_header.sl` | `--emit-header`: a library's C functions with C types, and their header. |
 | `l2s_meta.sl` | Programs that watch their own compilation: the `program.*` events and the source their handlers add. |
+| `l2s_fmt.sl` | `%v` in a literal format before a word marked `takes-format` (`printf`): the word that prints each value, picked by its kind. |
 | `libl2s.sl` | `l2s.sl` as a library, with the C API of libl2 (`libs/l2.h`) and the words of `stdlib/eval.sl` ([As a library](#as-a-library-eval)). |
+| `libl2s_build.sl` | In `libl2s.so` and `libl2s-full.a`: l2s's command line and builds from texts in memory (`l2_cli`, `l2_build_*`), each in a child process. |
 | `l2s_min.sl` | A compiler for a small subset (about 500 lines), written in that subset: `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin and writes assembly on stdout. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
 | `tests/` | `features.sl` (each construct `l2s.sl` takes) and `out.sl`, which it imports. |
@@ -121,15 +123,16 @@ instead of writing over the next one. After the tables are the code compile-time
 
 `selfhost/l2s` is built from the seed. `seed/l2s` is a static x86-64 executable of
 l2s, built from an earlier `l2s.sl` (its fixed point, at `-O3`), and `seed/l2s.asm`
-is its assembly (the `--emit-asm` of the same build). `tools/bootstrap_l2s.sh`
+is its assembly (the `--emit-asm` of the same build). `./build.sh l2s`
 builds `l2s.sl` with the seed at `-O3` into stage 1, each stage builds the next, and
 the first stage that is byte for byte the compiler that built it (within five
 builds), the fixed point, becomes `selfhost/l2s`.
 
-`./build.sh` runs it when `selfhost/l2s` is missing or older than its sources
-(`l2s.sl` and the files it imports, `libl2s.sl`), the stdlib or the seed; `make`
-and `tools/build_l2_lib.sh` when it is missing; `tools/build_l2_lib.sh --rebuild`
-always (it also builds the libraries).
+`./build.sh` does it when `selfhost/l2s` is missing or older than its sources
+(`l2s.sl` and the files it imports, `libl2s.sl`), the stdlib or the seed;
+`./build.sh KEEP=1` and `tools/build_l2_lib.sh` when it is missing; `./build.sh -f
+l2s` and `tools/build_l2_lib.sh --rebuild` always (it also builds the libraries).
+`tools/bootstrap_l2s.sh` does it with other paths:
 
 ```bash
 tools/bootstrap_l2s.sh                          # selfhost/seed/l2s -> selfhost/l2s
@@ -240,13 +243,13 @@ handlers and to `--events-stream` (see `tests/` for each event's cases).
 ## As a library: eval
 
 `libl2s.sl` is l2s as a library, with libl2's C API (`libs/l2.h`).
-`tools/build_libl2s.sh` builds `build/libl2s.a` (for L2 programs; built with
+`./build.sh libl2s` (or `tools/build_libl2s.sh`) builds `build/libl2s.a` (for L2 programs; built with
 `--extern-runtime`, so it uses the program's runtime) and `build/libl2s.so` (for C
-and Python hosts) with `selfhost/l2s` (`L2S` names another, `L2S_OUT` another output
-directory). The static library leaves out `l2_cli`, the entry that runs l2s's whole
+and Python hosts) with `selfhost/l2s` (the script takes another from `L2S`, another output
+directory from `L2S_OUT`). The static library leaves out `l2_cli`, the entry that runs l2s's whole
 command line, so that a program with an eval does not carry it; the shared one has
-it (`-D L2S_CLI`). `--full` (or `make libl2s-full`) builds `build/libl2s-full.a`, the
-static library with it (`L2S_LIB` names it for l2s to link). `make` and `tools/build_l2_lib.sh` copy the
+it (`-D L2S_CLI`). `./build.sh libl2s-full` (the script's `--full`) builds `build/libl2s-full.a`, the
+static library with it (`L2S_LIB` names it for l2s to link). `./build.sh` and `tools/build_l2_lib.sh` copy the
 library to `build/libl2.a` and `build/libl2.so`.
 
 An eval compiles its text with l2s, in a session kept for the process's life: the
@@ -262,13 +265,14 @@ An L2 program imports `stdlib/eval.sl` (`eval`, `eval-file`, `eval-ok?`,
 `compile-word`, `jit-asm`) and l2s links `build/libl2s.a` into it. Eval'd code goes
 through the optimizer as a program does, and the library is built at `-O3` with
 `--library-dce`: its roots are its C and L2 entry points (`preserve`), so it has the
-words they reach and, without `l2_cli`, not l2s's command line.
+words they reach and, without `l2_cli` and `l2_build_*` (`libl2s_build.sl`), not l2s's
+command line.
 
 ## Tests
 
 ```bash
 tools/l2tests/run.sh tools/l2test.sl -- --compiler selfhost/l2s   # the corpus, built by l2s
-make matrix                                                        # every suite, every mode
+./build.sh matrix                                                  # every suite, every mode
 tools/l2tests/run.sh tools/l2tests/test_selfhost.sl                # one of the tools' suites
 tools/l2tests/run.sh tools/l2tests/test_seed.sl                    # the seed reaches selfhost/l2s
 ```
@@ -278,7 +282,7 @@ built by l2s, and its output, its compile errors and the assembly lines its test
 ask for are checked. The L2 suites of `tools/l2tests/` test the compiler, the
 library and the tools from the outside; `tools/l2tests/support.sl` gives them the
 compiler under test (`L2C`, else `selfhost/l2s`) and its libraries.
-`build/l2matrix` (`make matrix`, `tools/matrix.sl`) is the gate: it builds l2s and
+`build/l2matrix` (`./build.sh matrix`, `tools/matrix.sl`) is the gate: it builds l2s and
 its library, runs the corpus through `selfhost/l2s` in each of its modes (the
 default, `-O0`, `-O2`, `-O3`, `--ct-run-main`, `--script`, `--leak-check` and `-O3
 --leak-check`, `--check-memory` and the return-stack check, both with

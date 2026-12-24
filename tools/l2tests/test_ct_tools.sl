@@ -5,8 +5,9 @@
 # compile-time code runs; --ct-break reports the stack and the calls;
 # compile-time I/O and the build cache (a file a compile-time C call opens
 # is an input of the build; the environment, the clock or an unknown C call
-# or syscall make the build uncacheable).  Each test compiles in its
-# scratch directory.
+# or syscall make the build uncacheable); a body read later is read with the
+# rules of its definition in every kind of build.  Each test compiles in
+# its scratch directory.
 #
 #   selfhost/l2s tools/l2tests/test_ct_tools.sl -o build/l2tests/test_ct_tools
 #   build/l2tests/test_ct_tools
@@ -132,4 +133,17 @@ word main e 0 end
     # the environment and output make a build uncacheable
     "" "env.sl" cached? +flag "env.sl" cached? +flag "00" assert-str=
     "" "pr.sl" cached? +flag "pr.sl" cached? +flag "00" assert-str=
+end
+
+test-each "a body read later has its definition's rules, hooks and packs"
+    ( "" ) ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--debug" ) ( "--check-rstack" ) ( "--check-dstack --stack-guard" )
+    ( "--check-memory" ) ( "--check-overflow" ) ( "-O3 --check-rstack --check-overflow" )
+    ( "--profile" ) ( "--coverage" ) ( "--annotate-asm" ) ( "--no-dce" ) ( "--script" )
+    let f fn in
+        # (what a plain build of it prints is in its .expected)
+        "tests/ct/ct_rules_of_definition.sl" root-path " --no-cache -o rules " str_cat f fn str_cat comp
+        rc 0 assert=
+        f fn "--script" streq if out else "rules" exe-out end
+        "tests/ct/ct_rules_of_definition.expected" root-path file_read assert-true assert-str=
+    end
 end

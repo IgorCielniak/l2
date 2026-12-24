@@ -1,0 +1,593 @@
+# The repository's build script: l2s, its libraries, the tools, the tests
+# and an install.  ./build.sh runs it, with selfhost/l2s, or with the seed
+# (selfhost/seed/l2s) when there is none yet:
+#
+#   ./build.sh                      # all: l2s, the libraries, the tools, bin/
+#   ./build.sh lev l2fmt            # some targets (--list names them)
+#   ./build.sh matrix -- -j 8 --only lints
+#   ./build.sh install PREFIX=/usr DESTDIR=/tmp/pkg
+#
+# A target runs only when it is older than what it is made from (-f: always),
+# so a second run does nothing.  l2s is built from the seed to its fixed
+# point: the seed builds it, then each l2s the next until two are the same.
+# All else is built by that l2s, as many at once as there are CPUs and
+# memory for (-j N: at most N).
+#
+# main.c's compiler, l2c, is retired: the Makefile alone builds it.
+
+import stdlib.sl
+import str.sl
+import strbuf.sl
+import dyn_arr.sl
+import fs.sl
+import process.sl
+import build.sl
+
+#usage [*] -> [*]
+word usage
+    "usage: ./build.sh [-f] [-j N] [--list] [NAME=VALUE...] [TARGET...] [-- ARGUMENTS]
+
+targets (--list names them all):
+  all          l2s, libs, tools and bin (the default)
+  l2s          selfhost/l2s, from the seed to its fixed point
+  libs         build/libl2.a and build/libl2.so (l2s's library: build/libl2s.*)
+  libl2s-full  build/libl2s-full.a: the static library with l2_cli and l2_build_*
+  tools        the tools in build/, each a target too: l2fmt l2cov l2prof l2lsp
+               l2docs lev l2db l2 l2migrate asm_same l2matrix gen_man
+  bin          bin/l2s, bin/lev, bin/l2db and bin/test
+  bench        build/bench_compile, build/bench_runtime and build/bench_history
+  man          build/man/man1/l2s.1 and l2.1
+  test         the corpus (tools/l2test.sl; ARGUMENTS are its options)
+  matrix       every suite (build/l2matrix; ARGUMENTS are its options)
+  install      into PREFIX (/usr/local), under DESTDIR
+  uninstall    what install put there
+  clean        removes build/install, build/man and what main.c's builds leave
+
+options:
+  -f, --force  the targets again, whether or not they are up to date
+  -j N         at most N compilations at once
+  -h, --help   this text
+  KEEP=1       selfhost/l2s as it is, though its sources are newer
+  L2S=PATH     another l2s builds the rest (selfhost/l2s is not built)
+  PREFIX=DIR, DESTDIR=DIR   for install and uninstall (or in the environment)
+  SEED=PATH, OUT=PATH, STAGES=DIR   for l2s: another seed, another output, and
+               where the stages are kept
+  LIB_DIR=DIR, LIB_ROOT=DIR   for the libraries: where they go (build), and the
+               tree whose stdlib eval'd code imports (this one)" puts
+end
+
+# ---------------------------------------------------------------------------
+#  Options and helpers
+# ---------------------------------------------------------------------------
+
+#option [*, name, name_len, default | default_len] -> [*, addr | len]
+# NAME=VALUE's value, or the default when it is not given or empty.
+word option
+    let na nn da dn in
+        na nn build-option
+        let va vn found in vn if va vn else da dn end end
+    end
+end
+
+#env-option [*, name, name_len, default | default_len] -> [*, addr | len]
+# The same, the environment's before the default.
+word env-option
+    let na nn da dn in
+        na nn getenv
+        let ea en found in na nn found en and if ea en else da dn end option end
+    end
+end
+
+#compiler [*] -> [*, addr | len]
+# The l2s that builds all but itself.
+word compiler "L2S" "selfhost/l2s" option path_abs end
+
+#prefix [*] -> [*, addr | len]
+word prefix "PREFIX" "/usr/local" env-option end
+
+#share [*] -> [*, addr | len]
+# Where an install has the stdlib, l2s and the tools.
+word share prefix "/share/l2" str_cat end
+
+#dest [*, path | path_len] -> [*, addr | len]
+# A path of an install, under DESTDIR.
+word dest "DESTDIR" "" env-option 2swap str_cat end
+
+#fail [*, addr | len] -> [*]
+# "build: " and the text on stderr, and exit 1.
+word fail "build: " 2swap str_cat eputs 1 exit end
+
+#check [*, res, what | what_len] -> [*]
+# Fails, naming what was tried, for a result that is not 0.
+word check
+    let res wa wn in
+        res if wa wn " failed (" str_cat res int>str str_cat ")" str_cat fail end
+    end
+end
+
+#run [* | sl] -> [*]
+# Runs the command (a string list); fails when it does.
+word run
+    let sl in
+        sl build-run
+        let code in code sl " " join check end
+        sl strlist_free
+    end
+end
+
+#put [*, from, from_len, to, to_len | mode] -> [*]
+# Copies the file with the mode, making the directory; a file there, which
+# may be running, is replaced, not written to.
+word put
+    let f fn t tn mode in
+        t tn ".new" str_cat
+        let na nn in
+            f fn na nn build-copy f fn " -> " str_cat t tn str_cat check
+            na nn mode chmod "chmod " na nn str_cat check
+            na nn t tn rename "replacing " t tn str_cat check
+        end
+    end
+end
+
+#write-text [*, path, path_len, text | text_len] -> [*]
+word write-text
+    let p pn a n in p pn a n file_write 0 min "writing " p pn str_cat check end
+end
+
+#same-files? [*, a, a_len, b | b_len] -> [* | flag]
+# The files are there and byte for byte the same.
+word same-files?
+    let a an b bn in
+        a an file_size b bn file_size != if 0 ret end
+        a an file_read b bn file_read
+        let ta tn ok1 ua un ok2 in
+            ok1 ok2 and if ta tn ua un streq else 0 end
+            ok1 if ta tn str_free end
+            ok2 if ua un str_free end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  l2s and its library
+# ---------------------------------------------------------------------------
+
+#l2s-stage [*, by, by_len, dir, dir_len, out | out_len] -> [* | code]
+# One stage: l2s.sl built by the l2s BY, at -O3.
+word l2s-stage
+    let b bn d dn o on in
+        compilation-new b bn compilation-compiler
+        "selfhost/l2s.sl" compilation-add-file o on compilation-output 3 compilation-opt
+        "--no-cache" compilation-argument
+        "--temp-dir" compilation-argument d dn "/tmp" str_cat compilation-argument
+        let c in
+            c compilation-run
+            c compilation-print
+            c compilation-free
+        end
+    end
+end
+
+#build-l2s [*] -> [* | code]
+# selfhost/l2s, the fixed point: each stage builds the next, from the seed
+# on, until one is the same as what built it (within five).
+word build-l2s
+    "SEED" "selfhost/seed/l2s" option
+    "STAGES" "" option
+    "OUT" "selfhost/l2s" option
+    let by byn d dn o on in
+        dn 0 >
+        let keep in
+            keep not if "build/l2s_stages" dn! d! end
+            by byn is_file? not if "no seed at " by byn str_cat fail end
+            by byn path_abs byn! by!
+            d dn rm_tree ignore
+            d dn mkdir_p "making " d dn str_cat check
+            5 for i in
+                d dn "/l2s" str_cat i 1 + int>str str_cat
+                let s sn in
+                    "[build] l2s: stage " i 1 + int>str str_cat " with " str_cat
+                    i if "stage " str_cat i int>str else "the seed" end str_cat puts
+                    by byn d dn s sn l2s-stage dup if ret end drop
+                    by byn s sn same-files? if
+                        s sn o on 0o755 put
+                        keep not if d dn rm_tree ignore end
+                        0 ret
+                    end
+                    s sn path_abs byn! by!
+                end
+            end
+            "build: l2s did not reach a fixed point in 5 stages (see " d dn str_cat ")" str_cat eputs
+            1
+        end
+    end
+end
+
+#root-text [*, tree | tree_len] -> [*, addr | len]
+# l2s_root.sl's text: the tree eval'd code imports the stdlib from, unless
+# L2_ROOT names one.
+word root-text
+    let t tn in "word l2s-root-dir \"" t tn str_cat "/\" end\n" str_cat end
+end
+
+#library-of [*, dir, dir_len, name, name_len, source, source_len | level] -> [* | c]
+# A compilation of the library selfhost/SOURCE to DIR/NAME.  --library-dce:
+# it has what its entries reach.
+word library-of
+    let d dn na nn sa sn level in
+        compilation-new compiler compilation-compiler
+        "selfhost/" sa sn str_cat path_abs compilation-add-file
+        d dn "/" str_cat na nn str_cat compilation-output
+        d dn "/libl2s" str_cat compilation-include
+        level compilation-opt "--library-dce -W redefine" compilation-flags
+        # (libl2s.sl defines exit, which ends an eval, not l2s, and what a C
+        # host's environment and the library's tree answer, over l2s's)
+        "word exit: priority 0 is below the selected priority 100; retained as a shadowed candidate" compilation-expect
+        "word env-value: using priority 1 over 0" compilation-expect
+        "word envp: using priority 1 over 0" compilation-expect
+        "word add-own-dirs: using priority 1 over 0" compilation-expect
+        "word l2s-exe: using priority 1 over 0" compilation-expect
+    end
+end
+
+#library [*, dir, dir_len, name | name_len] -> [* | c]
+# l2s's library, at -O3: it compiles what it is given faster.
+word library "libl2s.sl" 3 library-of end
+
+#static [* | c] -> [* | c]
+# For L2 programs, whose runtime it uses.
+word static "static" compilation-artifact "--extern-runtime" compilation-argument end
+
+#redefines? [* | c] -> [* | flag]
+# A word of libl2s.sl's has l2s's name by chance, and took the place of
+# l2s's everywhere.
+word redefines?
+    let c in
+        c compilation-diagnostic-count for i in
+            c i compilation-diagnostic diagnostic-code "warning-redefine" streq if 1 ret end
+        end
+        0
+    end
+end
+
+#libraries [*, dir, dir_len, tree, tree_len | list] -> [* | code]
+# Runs the libraries' compilations, at once, in DIR, for a stdlib in TREE,
+# and frees them.
+word libraries
+    let d dn t tn list in
+        d dn "/libl2s" str_cat mkdir_p "making " d dn str_cat check
+        d dn "/libl2s/l2s_root.sl" str_cat t tn root-text write-text
+        list build-jobs compilation-run-all
+        let failed in
+            list da_len for i in
+                list i da_get
+                let c in
+                    c redefines? if
+                        "build: libl2s.sl redefines a word of l2s.sl's (see above)" eputs
+                        c compilation-artifact-path unlink ignore
+                        1 failed!
+                    end
+                    c compilation-free
+                end
+            end
+            list da_free
+            failed 0 !=
+        end
+    end
+end
+
+#all-libraries [*, dir, dir_len, tree | tree_len] -> [* | code]
+# DIR/libl2s.a, the compiler alone (it is linked into every program with an
+# eval); DIR/libl2s-live.a, --live's, the compiler and the words that take
+# definitions into a running program; and DIR/libl2s.so, for C and Python
+# hosts, with l2_cli.
+word all-libraries
+    let d dn t tn in
+        d dn t tn
+        4 da_new
+        d dn "libl2s.a" library static da_push
+        d dn "libl2s-live.a" "libl2s_live.sl" 1 library-of static da_push
+        d dn "libl2s.so" library "shared" compilation-artifact "c" compilation-lib "m" compilation-lib
+        "L2S_CLI" compilation-define da_push
+        libraries
+    end
+end
+
+#libs-dir [*] -> [*, addr | len]
+word libs-dir "LIB_DIR" "build" option path_abs end
+
+#libs-root [*] -> [*, addr | len]
+word libs-root "LIB_ROOT" "." option path_abs end
+
+#build-libs-full [*] -> [* | code]
+word build-libs-full
+    libs-dir libs-root 1 da_new
+    libs-dir "libl2s-full.a" library static "L2S_CLI" compilation-define da_push
+    libraries
+end
+
+#symlink [*, target, target_len, link | link_len] -> [*]
+# A symbolic link to the target, in the place of one that is there.
+word symlink
+    let t tn l ln in
+        strlist_new "ln" strlist_push "-sfn" strlist_push t tn strlist_push l ln strlist_push run
+    end
+end
+
+#copy-libs [*] -> [* | code]
+# libl2, the name programs and hosts link, and its old name, libl2eval.
+word copy-libs
+    libs-dir "/" str_cat
+    let d dn in
+        d dn "libl2s.a" str_cat d dn "libl2.a" str_cat 0o644 put
+        d dn "libl2s.so" str_cat d dn "libl2.so" str_cat 0o755 put
+        "libl2.a" d dn "libl2eval.a" str_cat symlink
+        "libl2.so" d dn "libl2eval.so" str_cat symlink
+    end
+    0
+end
+
+# ---------------------------------------------------------------------------
+#  Commands
+# ---------------------------------------------------------------------------
+
+#run-with-arguments [* | sl] -> [* | code]
+# Runs the command (a string list) with the arguments after --.
+word run-with-arguments
+    build-arguments
+    let more in more strlist_len for i in more i strlist_get strlist_push end end
+    build-run
+end
+
+#run-test [*] -> [* | code]
+word run-test
+    strlist_new "bash" strlist_push "tools/l2tests/run.sh" strlist_push "tools/l2test.sl" strlist_push
+    "--" strlist_push "--compiler" strlist_push compiler strlist_push run-with-arguments
+end
+
+#run-matrix [*] -> [* | code]
+word run-matrix strlist_new "build/l2matrix" strlist_push run-with-arguments end
+
+#version [*] -> [*, addr | len]
+# There are no version numbers: the commit is the version.
+word version
+    "git rev-parse --short=12 HEAD 2>/dev/null || echo unknown" shell_output drop trim
+    "git status --porcelain --untracked-files=no 2>/dev/null" shell_output drop trim nip
+    if "-dirty" str_cat end
+end
+
+#copy-tree [* | name | name_len] -> [*]
+# The directory of the repository into the install's share directory.
+word copy-tree
+    let n nn in
+        strlist_new "cp" strlist_push "-r" strlist_push n nn strlist_push share dest "/" str_cat strlist_push run
+    end
+end
+
+#pkg-config-text [*] -> [*, addr | len]
+word pkg-config-text
+    "prefix=" prefix str_cat
+    "\nlibdir=${prefix}/lib\nincludedir=${prefix}/include\n\nName: libl2\nDescription: the L2 compiler, compile-time VM and eval runtime\nVersion: " str_cat
+    version str_cat "\nLibs: -L${libdir} -ll2 -ldl\nCflags: -I${includedir}\n" str_cat
+end
+
+# (each word of a list of names, at one spacing)
+const INSTALLED_TOOLS "l2fmt l2cov l2prof l2lsp l2docs lev l2db"
+const INSTALLED_DOCS "docs/reference.md docs/compile_time_reference.txt docs/faq.txt docs/philosophy.txt"
+
+#install [*] -> [* | code]
+word install
+    # (directories 755, texts 644, whatever the user's umask)
+    0o022 syscall.umask drop
+    prefix dest share dest
+    let p pn s sn in
+        p pn "/lib/pkgconfig" str_cat mkdir_p "making the directories" check
+        s sn mkdir_p "making the directories" check
+        "build/install/libl2s.a" p pn "/lib/libl2.a" str_cat 0o644 put
+        "build/install/libl2s.so" p pn "/lib/libl2.so" str_cat 0o755 put
+        p pn "/lib/pkgconfig/libl2.pc" str_cat pkg-config-text write-text
+        "libs/l2.h" p pn "/include/l2.h" str_cat 0o644 put
+        "build/man/man1/l2s.1" p pn "/share/man/man1/l2s.1" str_cat 0o644 put
+        "build/man/man1/l2.1" p pn "/share/man/man1/l2.1" str_cat 0o644 put
+        "stdlib" copy-tree "libs" copy-tree
+        s sn "/editors" str_cat rm_tree ignore
+        "editors" copy-tree
+        "build/l2" s sn "/l2" str_cat 0o755 put
+        # (l2s finds its stdlib by looking up from its executable: beside it)
+        compiler s sn "/l2s" str_cat 0o755 put
+        s sn "/COMMIT" str_cat version "\n" str_cat write-text
+        # (what --live, eval.sl and l2build.sl link: l2s looks for them in
+        # build/ beside its stdlib)
+        "build/install/libl2s-live.a" s sn "/build/libl2s-live.a" str_cat 0o644 put
+        "../../../lib/libl2.a" s sn "/build/libl2s.a" str_cat symlink
+        "../../../lib/libl2.so" s sn "/build/libl2s.so" str_cat symlink
+        INSTALLED_TOOLS split_ws
+        let l in
+            l strlist_len for i in
+                "build/" l i strlist_get str_cat s sn "/tools/" str_cat l i strlist_get str_cat 0o755 put
+            end
+        end
+        INSTALLED_DOCS split_ws
+        let l in
+            l strlist_len for i in l i strlist_get s sn "/" str_cat l i strlist_get str_cat 0o644 put end
+        end
+        "LICENSE" s sn "/LICENSE" str_cat 0o644 put
+        p pn "/bin" str_cat mkdir_p "making the directories" check
+        share "/l2" str_cat p pn "/bin/l2" str_cat symlink
+        share "/l2s" str_cat p pn "/bin/l2s" str_cat symlink
+    end
+    0
+end
+
+#uninstall [*] -> [* | code]
+# (l2c and its page: an earlier install's)
+word uninstall
+    "bin/l2c bin/l2 bin/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2c.1 share/man/man1/l2s.1 share/man/man1/l2.1"
+    split_ws
+    let l in l strlist_len for i in prefix dest "/" str_cat l i strlist_get str_cat unlink ignore end end
+    share dest rm_tree ignore
+    0
+end
+
+#clean [*] -> [* | code]
+word clean
+    "build/install" rm_tree ignore "build/man" rm_tree ignore "build/asan" rm_tree ignore
+    "build/l2_shared.o" unlink ignore "build/l2_static.o" unlink ignore
+    0
+end
+
+# ---------------------------------------------------------------------------
+#  The targets
+# ---------------------------------------------------------------------------
+
+#by-l2s [* | t] -> [* | t]
+# The last target is made by l2s: again when l2s, or the stdlib, changed.
+word by-l2s
+    "L2S" build-option nip nip if compiler target-input else "l2s" target-dep end
+    "stdlib/**/*.sl" build-glob target-inputs
+end
+
+#program [*, t, name, name_len, source, source_len, output, output_len, libs | libs_len] -> [* | t]
+# A program of the repository, with the files of libs/ it imports.
+word program
+    let t na nn sa sn oa on la ln in
+        t na nn
+        compilation-new compiler compilation-compiler sa sn compilation-add-file oa on compilation-output
+        "--no-cache --temp-dir build/tools" compilation-flags
+        target-compile by-l2s
+        la ln split_ws
+        let l in
+            l strlist_len for i in "libs/" l i strlist_get str_cat ".sl" str_cat target-input end
+            l strlist_free
+        end
+    end
+end
+
+#tool [*, t, name, name_len, libs | libs_len] -> [* | t]
+# The program tools/NAME.sl as build/NAME.
+word tool
+    let t na nn la ln in
+        t na nn "tools/" na nn str_cat ".sl" str_cat "build/" na nn str_cat la ln program
+    end
+end
+
+#deps [*, t, names | names_len] -> [* | t]
+# The last target depends on each of the targets named.
+word deps
+    split_ws
+    let l in l strlist_len for i in l i strlist_get target-dep end l strlist_free end
+end
+
+#library-target [*, t, name, name_len | fn] -> [* | t]
+# A target made from l2s's sources by l2s, with the options here.
+word library-target
+    target-add by-l2s "selfhost/*.sl" build-glob target-inputs "build.sl" target-input
+end
+
+#l2s-target [* | t] -> [* | t]
+# l2s: when it is missing or older than its sources, the stdlib or the
+# seed (with KEEP=1 only when missing).
+word l2s-target
+    "l2s" q( build-l2s ) target-add "OUT" "selfhost/l2s" option target-output
+    "KEEP" "0" option "0" streq if
+        "selfhost/*.sl" build-glob target-inputs "stdlib/*.sl" build-glob target-inputs
+        "SEED" "selfhost/seed/l2s" option target-input
+    end
+end
+
+#installed-root? [*] -> [* | flag]
+# The install's library is there and has the stdlib of this PREFIX.
+word installed-root?
+    "build/install/libl2s/l2s_root.sl" file_read
+    let a n ok in ok if a n share root-text streq else 0 end end
+end
+
+#targets [*] -> [* | t]
+word targets
+    targets-new
+    "all" 0 target-add "l2s libs tools bin" deps
+
+    "L2S" build-option nip nip if
+        "l2s" 0 target-add
+    else
+        l2s-target
+    end
+
+    "libs" q( copy-libs ) target-add "libl2s" target-dep
+    libs-dir "/libl2.a" str_cat target-output libs-dir "/libl2.so" str_cat target-output
+    "libl2s" q( libs-dir libs-root all-libraries ) library-target
+    libs-dir "/libl2s.a" str_cat target-output libs-dir "/libl2s.so" str_cat target-output
+    libs-dir "/libl2s-live.a" str_cat target-output
+    "libl2s-full" q( build-libs-full ) library-target libs-dir "/libl2s-full.a" str_cat target-output
+
+    "tools" 0 target-add
+    "l2fmt l2cov l2prof l2lsp l2docs lev l2db l2 l2migrate asm_same l2matrix gen_man" deps
+    "l2fmt" "l2fmt" tool
+    "l2cov" "l2cov" tool
+    "l2prof" "l2prof elf" tool
+    "l2lsp" "l2lsp lsp l2fmt" tool
+    "l2docs" "tui" tool
+    # (its flags pragma links build/libl2.a, for its scripts)
+    "lev" "text tui tui_ev vt l2lsp lsp l2fmt" tool "libs" target-dep
+    "l2db" "elf" tool
+    "l2" "l2editor" tool
+    "l2migrate" "tools/migrate.sl" "build/l2migrate" "" program
+    "asm_same" "" tool
+    "l2matrix" "tools/matrix.sl" "build/l2matrix" "" program
+    "gen_man" "" tool
+
+    "bin" 0 target-add "bin/l2s bin/lev bin/l2db bin/test" deps
+    "bin/l2s" q( compiler "bin/l2s" 0o755 put 0 ) target-add by-l2s "bin/l2s" target-output
+    "bin/lev" q( "build/lev" "bin/lev" 0o755 put 0 ) target-add "lev" target-dep "bin/lev" target-output
+    "bin/l2db" q( "build/l2db" "bin/l2db" 0o755 put 0 ) target-add "l2db" target-dep "bin/l2db" target-output
+    "bin/test" "tools/testsuite.sl" "bin/test" "" program
+
+    "bench" 0 target-add "bench_compile bench_runtime bench_history" deps
+    "bench_compile" "" tool
+    "bench_runtime" "" tool
+    "bench_history" "" tool
+
+    # (from what l2s and l2 print with --help and --version, the commit: always)
+    "man" q( strlist_new "build/gen_man" strlist_push "build/man" strlist_push build-run ) target-add
+    "l2s gen_man l2" deps
+    "test" q( run-test ) target-add "all" target-dep
+    "matrix" q( run-matrix ) target-add "all" target-dep
+
+    "libl2s-install" q( "build/install" path_abs share all-libraries ) library-target
+    "build/install/libl2s.a" target-output "build/install/libl2s.so" target-output
+    "build/install/libl2s-live.a" target-output
+    installed-root? not if target-force end
+    "install" q( install ) target-add
+    "l2s libl2s-install man" deps INSTALLED_TOOLS deps "l2" target-dep
+    "uninstall" q( uninstall ) target-add
+    "clean" q( clean ) target-add
+end
+
+#check-options [*] -> [*]
+# --help, and an error for an option there is not.
+word check-options
+    argc 1 - for i in
+        i 1 + arg
+        let a n in
+            a n "--" streq if ret end
+            a n "-h" streq a n "--help" streq or if usage 0 exit end
+            a n "-" starts_with? if
+                a n "-f" streq a n "--force" streq or a n "--list" streq or a n "--jobs" starts_with? or
+                a n "-j" starts_with? or not if
+                    "build.sh: unknown option '" a n str_cat "' (--help)" str_cat eputs 2 exit
+                end
+            end
+        end
+    end
+end
+
+word main
+    # (an l2s from before it did, as the seed may be, leaves the timer of its
+    # --ct-time-limit to a script it finds in the cache: SIGPROF after 0.1 s)
+    32 halloc let t in t 32 memzero 2 t 0 syscall.setitimer drop t hfree end
+    check-options
+    # (the names targets-main takes)
+    "PREFIX DESTDIR STAGES LIB_ROOT" split_ws
+    let l in l strlist_len for i in l i strlist_get build-option drop 2drop end end
+    targets targets-main
+end

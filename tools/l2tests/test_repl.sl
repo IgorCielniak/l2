@@ -357,3 +357,31 @@ test "an error names no word the compiler made for the input's code"
         p pty-end 0 assert=
     end
 end
+
+test "immediate words at a line's top level run once, their strings as values"
+    l2s "--repl" cmd_arg "word h \"a\" \"b\" string-append puts end immediate compile-only\nh\nh 7 puti cr\nimport enum.sl\nenum C x y end\nC.y puti cr\n" cmd_stdin run
+    out "l2> l2> ab\nl2> ab\n7\nl2> l2> l2> 1\nl2> " assert-contains
+    err "error" assert-not-contains
+end
+
+test "a body read later has its definition's token hook"
+    "word hk dup token-lexeme \"zz\" string-equal? if drop \"literal\" 5 ct-op-emit 1 else drop 0 end end compile-only
+word hk9 dup token-lexeme \"zz\" string-equal? if drop \"literal\" 9 ct-op-emit 1 else drop 0 end end compile-only
+word on \"hk\" ct-parser-set-token-hook end compile-only
+word on9 \"hk9\" ct-parser-set-token-hook end compile-only
+word off ct-parser-clear-token-hook end compile-only
+compile-time on
+inline word f zz 1 + end
+word g zz 2 + end
+compile-time on9
+f puti cr
+g puti cr
+inline word f9 zz f + end
+compile-time off
+f puti cr
+f9 puti cr
+"
+    let s sn in l2s "--repl" cmd_arg s sn cmd_stdin run end
+    err "error" assert-not-contains
+    out "l2> 6\nl2> 7\nl2> l2> l2> 6\nl2> 15\nl2> " assert-contains
+end

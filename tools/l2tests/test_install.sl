@@ -1,8 +1,8 @@
-# `make install` into a prefix in the scratch directory: the installed
+# `./build.sh install` into a prefix in the scratch directory: the installed
 # l2s and l2 compile and run a program from another directory (finding the
 # installed stdlib), the installed tools run (the documentation explorer
 # finding the installed texts), pkg-config describes libl2, the man pages
-# are there, and `make uninstall` removes everything it installed.
+# are there, and `./build.sh uninstall` removes everything it installed.
 #
 # The install is selfhost/l2s and l2s's libl2 (built for the prefix in
 # build/install), whatever the target.
@@ -12,21 +12,20 @@
 
 import ./tools_support.sl
 
-#make [*, target, target_len, prefix | prefix_len] -> [*]
-# Runs `make -s TARGET PREFIX=prefix` in the root.
-word make
+#build [*, target, target_len, prefix | prefix_len] -> [*]
+# Runs `./build.sh TARGET PREFIX=prefix`, with selfhost/l2s as it is.
+word build
     let t tn p pn in
-        "make" cmd_new "-s" cmd_arg t tn cmd_arg "PREFIX=" p pn str_cat cmd_arg root cmd_cwd
+        "build.sh" root-path cmd_new "KEEP=1" cmd_arg t tn cmd_arg "PREFIX=" p pn str_cat cmd_arg
         1200000 cmd_timeout run
     end
 end
 
 @timeout 1800000
-test "make install and make uninstall"
-    "make" have? not if "no make" skip-test end
+test "build.sh install and uninstall"
     "prefix" scratch-path
     let p pn in
-        "install" p pn make ok
+        "install" p pn build ok
         "bin/l2 bin/l2s share/l2/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2s.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2lsp share/l2/tools/l2docs share/l2/tools/lev share/l2/tools/l2db share/l2/docs/reference.md share/l2/docs/compile_time_reference.txt share/l2/docs/faq.txt share/l2/docs/philosophy.txt share/l2/LICENSE share/l2/editors/vim/plugin/l2.vim"
         split_ws
         let files in
@@ -72,6 +71,12 @@ test "make install and make uninstall"
 $P/bin/l2s v.sl --live --no-cache -o v >/dev/null && { ./v & } && p=$! && sleep 0.3
 sed -i 's/v 1 end/v 2 end/' v.sl && $P/bin/l2 live $p v.sl && wait $p" str_cat sh-ok
             out+err "live: replaced 'v'" assert-contains
+            # (the libraries eval.sl's and l2build.sl's words are in)
+            "work/ev.sl" "import stdlib.sl\nimport eval.sl\nword main \"6 7 *\" eval drop puti cr 0 end\n" write-scratch 2drop
+            "work/lb.sl" "import stdlib.sl\nimport l2build.sl\nword main l2_build_new let b in b \"m.sl\" \"import stdlib.sl\\nword main nope 0 end\" l2_build_source b \"--check\" l2_build_option b l2_build_run puti b l2_build_diags puti cr b l2_build_free end 0 end\n" write-scratch 2drop
+            "cd work && P='" p pn str_cat "'
+for f in ev lb; do $P/bin/l2s $f.sl --no-cache -o $f >/dev/null && ./$f; done" str_cat sh-ok
+            out "42\n11\n" assert-ends-with
             # (the installed explorer: the installed stdlib and texts)
             p pn "bin/l2" path_join cmd_new "docs" cmd_arg "str_cat" cmd_arg w wn cmd_cwd run
             code 0 assert= out "str_cat " assert-contains out p pn "share/l2/stdlib/str.sl:" path_join assert-contains
@@ -87,7 +92,7 @@ sed -i 's/v 1 end/v 2 end/' v.sl && $P/bin/l2 live $p v.sl && wait $p" str_cat s
             "PKG_CONFIG_PATH" p pn "lib/pkgconfig" path_join cmd_env run
             out "-ll2" assert-contains
         end
-        "uninstall" p pn make ok
+        "uninstall" p pn build ok
         # (the files and links left in the prefix)
         "find" cmd_new p pn cmd_arg "(" cmd_arg "-type" cmd_arg "f" cmd_arg "-o" cmd_arg "-type" cmd_arg
         "l" cmd_arg ")" cmd_arg "-print" cmd_arg run

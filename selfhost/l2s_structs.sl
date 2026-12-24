@@ -136,6 +136,7 @@ word sr-end
             b sr-n @ !
         end
         struct-name @ struct-name-len @ sr-n @ kd-struct
+        ty-last struct-name @ ! ty-last-n struct-name-len @ ! ty-last-f file @ !
     end
 end
 
@@ -230,7 +231,8 @@ word sf-type
         a n file @ kd-resolve
         let k in
             k 0 >= if
-                k kd-ent Kind.struct@ dup if 1 - dup sr-ent StructRec.bytes@ 0 rot 1 1 ret end drop
+                # (a variant's record is not in the struct: its address is)
+                k kd-ent Kind.struct@ dup if 1 - dup pm-variant? not if dup sr-ent StructRec.bytes@ 0 rot 1 1 ret end end drop
                 k kd-cells 1 == if 8 1 -1 1 1 ret end
             end
         end
@@ -655,7 +657,7 @@ word lf-find
         while dup 0 > do
             dup find call
             let k in
-                k 0 >= if k kd-ent 48 + @ else 0 end
+                k 0 >= if k kd-ent Kind.struct@ else 0 end
                 dup if 1 - ret end
                 drop
             end
@@ -720,7 +722,7 @@ word let-kind-of
     tok @ swap locals nlocals @ find-in
     let i in
         i floor @ < if -1 ret end
-        i locals entry dup 32 + @ 3 band 1 == if 56 + @ else drop -1 end
+        i locals entry dup Local.flags@ 3 band 1 == if Local.kind_id@ else drop -1 end
     end
 end
 

@@ -101,8 +101,8 @@ inline :asm ev-plain [*] -> [* | p:rax] { lea rax, [rel lib_vars + 128] } ;     
 
 # The session's cells (l2s's variables: a context has its own)
 inline :asm lib-ready [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2840] } ;      # the session is made
-inline :asm st-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2848] } ;         # the labels earlier evals placed: slots
-inline :asm st-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2850] } ;           # of 24 bytes (name, its length, address)
+inline :asm st-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2848] } ;         # the labels earlier evals placed: a hash
+inline :asm st-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2850] } ;           # table of NameAts
 inline :asm st-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2858] } ;
 inline :asm ev-seq [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2860] } ;         # the evals compiled (their run labels)
 inline :asm ev-a [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x2868] } ;           # the text being compiled and its name
@@ -378,9 +378,26 @@ inline :asm thunk-lo [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x28e8] } ;  
 }
 ;
 
-inline :asm lib-fault [*] -> [* | p:rax] { lea rax, [rel lib_vars + 136] } ;      # the signal that ended the eval's code (lib-guard)
+# What ended the eval's code (lib-guard).
+struct Fault
+    field sig int           # the signal (-1: a throw; 0: none)
+    field addr int          # the address, and the native stack's then
+    field sp int
+end
 
-inline :asm host-exc [*] -> [* | p:rax] { lea rax, [rel lib_vars + 392] } ;      # the host's exc_depth, _try_push, _try_pop, _caught, err_msg, err_free
+inline :asm lib-fault [*] -> [* | p:Fault:rax] { lea rax, [rel lib_vars + 136] } ;
+
+# The host's words for exceptions.
+struct HostExc
+    field depth ptr         # exc_depth
+    field push ptr          # _try_push
+    field pop ptr           # _try_pop
+    field caught ptr        # _caught
+    field msg ptr           # err_msg
+    field free ptr          # err_free
+end
+
+inline :asm host-exc [*] -> [* | p:HostExc:rax] { lea rax, [rel lib_vars + 392] } ;
 inline :asm host-exc-state [*] -> [* | p:rax] { lea rax, [rel lib_vars + 440] } ;      # 0: not looked for, 1: the host has them, -1: not
 
 #lib-arm [* | rec] -> [*]
@@ -388,16 +405,24 @@ inline :asm host-exc-state [*] -> [* | p:rax] { lea rax, [rel lib_vars + 440] } 
 :asm lib-arm [* | rec:rax] -> [*] { mov [rel lib_vars + 384], rax }
 ;
 
+# A name and its address: a word of the program's (l2_word_table), an entry
+# of the library's (lib_own), a label placed (st-tab).
+struct NameAt
+    field name ptr
+    field name_len int
+    field at int
+end
+
 #host-word [*, a | n] -> [* | addr]
 # The program's word of that name (its l2_word_table), or 0.
 word host-word
     word-table dup 0 == if nip nip ret end
     dup @ swap 8 + swap 0
-    with a n w k i in
-        while i @ k @ < do
-            w @ i @ 24 * +
-            with r in r @ @ r @ 8 + @ a @ n @ s= if r @ 16 + @ ret end end
-            i i @ 1 + !
+    let a n w k i in
+        while i k < do
+            w i NameAt.[]
+            let r:NameAt in r.name@ r.name_len@ a n s= if r.at@ ret end end
+            i 1 + i!
         end
         0
     end
@@ -412,16 +437,12 @@ word host-exc-find
     "eval_guard" host-word
     dup 0 == if drop host-exc-state -1 ! 0 ret end
     call
-    6 for host-exc r@ 1 - 8 * + swap ! end
-    1 0
-    with ok i in
-        while i @ 6 < do
-            host-exc i @ 8 * + @ 0 == if ok 0 ! end
-            i i @ 1 + !
-        end
-        host-exc-state ok @ if 1 else -1 end !
-        ok @
+    host-exc
+    let d pu po c m f h:HostExc in
+        d h.depth! pu h.push! po h.pop! c h.caught! m h.msg! f h.free!
+        d 0 != pu 0 != and po 0 != and c 0 != and m 0 != and f 0 != and
     end
+    dup if 1 else -1 end host-exc-state swap !
 end
 
 #lib-run-caught [*, sp | run] -> [* | sp']
@@ -430,12 +451,12 @@ end
 # it was), not the host; the tries the code left (an exit in one) undone.
 word lib-run-caught
     host-exc-find not if lib-run ret end
-    host-exc @ call
-    with d0 in
-        host-exc 8 + @ call lib-arm
+    host-exc HostExc.depth@ call
+    let d0 in
+        host-exc HostExc.push@ call lib-arm
         lib-run
-        lib-fault @ -1 != if
-            while host-exc @ call d0 @ > do host-exc 16 + @ call end
+        lib-fault Fault.sig@ -1 != if
+            while host-exc HostExc.depth@ call d0 > do host-exc HostExc.pop@ call end
         end
     end
 end
@@ -444,44 +465,44 @@ end
 # The error a throw ended the eval with, told; ev-failed set.
 word lib-thrown-report
     ct-tb-n @
-    with s in
+    let s in
         "[error] eval: uncaught error: " tb-append
-        host-exc 24 + @ call
-        dup host-exc 32 + @ call tb-append
-        host-exc 40 + @ call
+        host-exc HostExc.caught@ call
+        dup host-exc HostExc.msg@ call tb-append
+        host-exc HostExc.free@ call
         "\n" tb-append
-        2 ct-tb s @ + ct-tb-n @ s @ - write-all
-        ct-tb-n s @ !
+        2 ct-tb s + ct-tb-n @ s - write-all
+        ct-tb-n s !
     end
-    lib-fault 0 !
+    lib-fault 0 Fault.sig!
     ev-failed 1 !
 end
 
 #lib-fault-report [*] -> [*]
 # The error of eval'd code ended by a fault (lib-guard), on stderr.
 word lib-fault-report
-    lib-fault @ -1 == if lib-thrown-report ret end
+    lib-fault Fault.sig@ -1 == if lib-thrown-report ret end
     ct-tb-n @
-    with s in
-        lib-fault @
+    let s in
+        lib-fault Fault.sig@
         dup 8 == if
             "[error] eval: division by zero or overflow (SIGFPE)" tb-append
         else dup 4 == if
             "[error] eval: illegal instruction (SIGILL)" tb-append
-        else lib-fault 8 + @ lib-fault 16 + @ - abs 65536 < if
+        else lib-fault Fault.addr@ lib-fault Fault.sp@ - abs 65536 < if
             # (at the native stack's end: calls too deep)
             "[error] eval: stack overflow (calls too deep)" tb-append
         else
             "[error] eval: bad memory access at 0x" tb-append
-            lib-fault 8 + @ tb-hex
+            lib-fault Fault.addr@ tb-hex
             dup 7 == if " (SIGBUS)" else " (SIGSEGV)" end tb-append
         end end end
         drop
         "\n" tb-append
-        2 ct-tb s @ + ct-tb-n @ s @ - write-all
-        ct-tb-n s @ !
+        2 ct-tb s + ct-tb-n @ s - write-all
+        ct-tb-n s !
     end
-    lib-fault 0 !
+    lib-fault 0 Fault.sig!
     ev-failed 1 !
 end
 
@@ -522,18 +543,18 @@ word st-hash
     dup 32 shr bxor 0x9e3779b97f4a7c15 * dup 29 shr bxor
 end
 
-#st-slot [*, a | n] -> [* | slot]
+#st-slot [*, a | n] -> [* | slot:NameAt]
 # The name's slot (a free one: its name 0).
 word st-slot
     0
-    with a n i in
-        a @ n @ st-hash st-cap @ 1 - band i swap !
+    let a n i in
+        a n st-hash st-cap @ 1 - band i!
         begin
-            i @ 24 * st-tab @ +
-            dup @ 0 == if ret end
-            dup @ over 8 + @ a @ n @ s= if ret end
+            st-tab @ i NameAt.[]
+            dup NameAt.name@ 0 == if ret end
+            dup NameAt.name@ over NameAt.name_len@ a n s= if ret end
             drop
-            i i @ 1 + st-cap @ 1 - band !
+            i 1 + st-cap @ 1 - band i!
         again
     end
 end
@@ -541,43 +562,41 @@ end
 #st-put [*, a, n, v | copy] -> [*]
 # The name's address (the name copied when copy is set).
 word st-put
-    with a n v cp in
+    let a n v cp in
         st-n @ 4 * st-cap @ 3 * >= if st-grow end
-        a @ n @ st-slot
-        dup @ 0 == if
-            cp @ if
-                dup a @ n @ ct-str str-text drop !
-            else
-                dup a @ !
+        a n st-slot
+        let s:NameAt in
+            s.name@ 0 == if
+                cp if a n ct-str str-text drop else a end s.name!
+                n s.name_len!
+                st-n st-n @ 1 + !
             end
-            dup 8 + n @ !
-            st-n st-n @ 1 + !
+            v s.at!
         end
-        16 + v @ !
     end
 end
 
 #st-find [*, a | n] -> [*, v | flag]
 word st-find
     st-cap @ 0 == if 2drop 0 0 ret end
-    st-slot dup @ 0 == if drop 0 0 else 16 + @ 1 end
+    st-slot dup NameAt.name@ 0 == if drop 0 0 else NameAt.at@ 1 end
 end
 
 #st-grow [*] -> [*]
 # The table twice as large (65536 slots at first).
 word st-grow
     st-tab @ st-cap @
-    with ot oc in
-        oc @ 2 * 65536 max st-cap swap !
-        0 st-cap @ 24 * 3 0x22 -1 0 syscall.mmap st-tab swap !
+    let ot oc in
+        oc 2 * 65536 max st-cap swap !
+        0 st-cap @ NameAt.size * 3 0x22 -1 0 syscall.mmap st-tab swap !
         st-n 0 !
-        oc @ for
-            ot @ oc @ r@ - 24 * +
-            with s in
-                s @ @ 0 != if s @ @ s @ 8 + @ s @ 16 + @ 0 st-put end
+        oc for
+            ot oc r@ - NameAt.[]
+            let s:NameAt in
+                s.name@ 0 != if s.name@ s.name_len@ s.at@ 0 st-put end
             end
         end
-        ot @ 0 != if ot @ oc @ 24 * syscall.munmap drop end
+        ot 0 != if ot oc NameAt.size * syscall.munmap drop end
     end
 end
 
@@ -586,25 +605,25 @@ end
 # the L_ labels of blocks or the eval's own run and top-level words, which
 # no later eval names).
 word st-harvest
-    oa-syms 8 + @ 64 /
-    with cnt in
+    oa-syms OaBuf.n@ OaSym.size /
+    let cnt in
         0
-        with i in
-            while i @ cnt @ < do
-                i @ oa-sym@
-                with e in
-                    e @ 24 + @ 9 band 1 == e @ 32 + @ 4 != and if
-                        e @ @ oa-names @ + e @ 8 + @
-                        with a n in
-                            a @ n @ "." has-text? not
-                            n @ 2 > if a @ 2 "L_" s= not else 1 end and
-                            a @ n @ ev-own-label? not and if
-                                i @ oa-addr dup -1 != if a @ n @ rot 1 st-put else drop end
+        let i in
+            while i cnt < do
+                i oa-sym@
+                let e:OaSym in
+                    e.flags@ 9 band 1 == e.sect@ 4 != and if
+                        e.name@ oa-names OaBuf.a@ + e.len@
+                        let a n in
+                            a n "." has-text? not
+                            n 2 > if a 2 "L_" s= not else 1 end and
+                            a n ev-own-label? not and if
+                                i oa-addr dup -1 != if a n rot 1 st-put else drop end
                             end
                         end
                     end
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
         end
     end
@@ -614,9 +633,9 @@ end
 # An eval's run label or a top-level word's (__l2s_run_N,
 # w___l2s_top_N).
 word ev-own-label?
-    with a n in
-        n @ 10 > if a @ 10 "__l2s_run_" s= if 1 ret end end
-        n @ 12 > if a @ 12 "w___l2s_top_" s= if 1 ret end end
+    let a n in
+        n 10 > if a 10 "__l2s_run_" s= if 1 ret end end
+        n 12 > if a 12 "w___l2s_top_" s= if 1 ret end end
         0
     end
 end
@@ -651,10 +670,10 @@ word thunk
     code-end 16 -
     dup code-next @ < if "[error] eval: the code region is full" l2s-die end
     dup thunk-lo swap !
-    with a t in
-        t @ 0x49 c! t @ 1 + 0xbb c! t @ 2 + a @ !
-        t @ 10 + 0x41 c! t @ 11 + 0xff c! t @ 12 + 0xe3 c!
-        t @
+    let a t in
+        t 0x49 c! t 1 + 0xbb c! t 2 + a !
+        t 10 + 0x41 c! t 11 + 0xff c! t 12 + 0xe3 c!
+        t
     end
 end
 
@@ -690,10 +709,10 @@ end
 # The C symbol of the name (dlsym; 0: none, or no libc).
 word c-sym
     ct-tb-n @
-    with a n s in
-        a @ n @ tb-append 0 tb-byte
-        ct-tb s @ + c-dlsym
-        ct-tb-n s @ !
+    let a n s in
+        a n tb-append 0 tb-byte
+        ct-tb s + c-dlsym
+        ct-tb-n s !
     end
 end
 
@@ -705,13 +724,13 @@ end
 word ev-args
     "dstack" c-sym dup 0 == if drop own-dstack end ev-prog-stack swap !
     "sys_argc" sym-find "sys_argv" sym-find
-    with ca va in
-        ca @ 0 == va @ 0 == or if ret end
+    let ca va in
+        ca 0 == va 0 == or if ret end
         "sys_argc" c-sym "sys_argv" c-sym
-        with hc hv in
-            hc @ 0 == hv @ 0 == or if ret end
-            hc @ ca @ == if ret end
-            ca @ hc @ @ ! va @ hv @ @ !
+        let hc hv in
+            hc 0 == hv 0 == or if ret end
+            hc ca == if ret end
+            ca hc @ ! va hv @ !
         end
     end
 end
@@ -753,16 +772,16 @@ ifdef L2S_CLI
 ;
 endif
 
-#lib-own-in [*, a, n | table] -> [* | addr]
+#lib-own-in [*, a, n | table:NameAt] -> [* | addr]
 # The entry named a n in a table of lib_own's form (0: none).
 word lib-own-in
-    with a n e in
-        e @ 0 == if 0 ret end
-        while e @ @ 0 != do
-            e @ 8 + @ n @ == if
-                e @ @ a @ n @ memeq if e @ 16 + @ ret end
+    let a n e:NameAt in
+        e 0 == if 0 ret end
+        while e.name@ 0 != do
+            e.name_len@ n == if
+                e.name@ a n memeq if e.at@ ret end
             end
-            e e @ 24 + !
+            e NameAt.size + e!
         end
     end
     0
@@ -772,13 +791,13 @@ end
 # addr, or 0: one of the library's entries, L2 or C (a program linked
 # statically exports none for dlsym).
 word lib-own-find
-    with a n in
-        a @ n @ lib-own lib-own-in
+    let a n in
+        a n lib-own lib-own-in
         dup if ret end
-        drop a @ n @ lib-own-c lib-own-in
+        drop a n lib-own-c lib-own-in
 ifdef L2S_CLI
         dup if ret end
-        drop a @ n @ lib-own-cli lib-own-in
+        drop a n lib-own-cli lib-own-in
 endif
     end
 end
@@ -788,24 +807,24 @@ end
 # earlier eval's, compile-time memory's (l2c's runtime labels: print_buf,
 # persistent, ...), or a C function's (through a thunk, kept).
 word lib-resolve
-    with a n in
-        a @ n @ "l2s_evbase" s= if ev-base-cell 1 ret end
-        a @ n @ "l2s_ds" s= if ev-base-cell 8 + 1 ret end
-        a @ n @ "l2s_list_cap_stack" s= if ev-base-cell 16 + 1 ret end
-        a @ n @ st-find if 1 ret end drop
-        a @ n @ sym-find dup if 1 ret end drop
-        a @ n @ lib-own-find
+    let a n in
+        a n "l2s_evbase" s= if ev-base-cell 1 ret end
+        a n "l2s_ds" s= if ev-base-cell 8 + 1 ret end
+        a n "l2s_list_cap_stack" s= if ev-base-cell 16 + 1 ret end
+        a n st-find if 1 ret end drop
+        a n sym-find dup if 1 ret end drop
+        a n lib-own-find
         dup 0 == if
             drop
             ct-tb-n @
-            with s in
-                a @ n @ tb-append 0 tb-byte
-                ct-tb s @ + c-dlsym
-                ct-tb-n s @ !
+            let s in
+                a n tb-append 0 tb-byte
+                ct-tb s + c-dlsym
+                ct-tb-n s !
             end
         end
         dup 0 == if 0 ret end
-        thunk dup a @ n @ rot 1 st-put
+        thunk dup a n rot 1 st-put
         1
     end
 end
@@ -821,12 +840,12 @@ word lib-heap-init
     dup 0 < if
         "[error] eval: cannot map memory" l2s-die
     end
-    with r in
-        l2s-base r @ !
+    let r in
+        l2s-base r !
         tables-place
-        r @ 0x34f800000 3 0x4032 -1 0 syscall.mmap r @ ==
-        r @ 0x34f800000 + 0x10000000 7 0x4032 -1 0 syscall.mmap r @ 0x34f800000 + == and
-        r @ 0x35f800000 + 0x40000000 3 0x4032 -1 0 syscall.mmap r @ 0x35f800000 + == and
+        r 0x34f800000 3 0x4032 -1 0 syscall.mmap r ==
+        r 0x34f800000 + 0x10000000 7 0x4032 -1 0 syscall.mmap r 0x34f800000 + == and
+        r 0x35f800000 + 0x40000000 3 0x4032 -1 0 syscall.mmap r 0x35f800000 + == and
         not if
             "[error] eval: cannot map memory" l2s-die
         end
@@ -844,9 +863,9 @@ end
 # runs, as for a native call (a callback C calls runs the word: its stub
 # takes the lock).
 word lib-helper
-    with op x y z in
-        op @ 1 == if x @ c-dlsym ret end
-        op @ 2 == if x @ y @ z @ ctx-native-call ret end
+    let op x y z in
+        op 1 == if x c-dlsym ret end
+        op 2 == if x y z ctx-native-call ret end
         -1
     end
 end
@@ -869,8 +888,8 @@ end
 word lib-getenv
     argv if oa-getenv ret end
     "getenv" drop c-dlsym dup 0 == if drop 2drop 0 ret end
-    with a n f in
-        a @ n @ c-string drop f @ c-call1
+    let a n f in
+        a n c-string drop f c-call1
     end
 end
 
@@ -896,14 +915,14 @@ end
 word lib-dirs
     "L2_ROOT" lib-getenv dup if dup strlen else drop l2s-root-dir end
     pool-free @
-    with a n start in
-        a @ n @ pool-append
-        n @ 0 > if a @ n @ + 1 - c@ '/' != if "/" pool-str end end
-        pool-free @ start @ -
-        with dn in
-            0 incs entry dup start @ ! 8 + dn @ !
-            start @ dn @ pool-append "stdlib/" pool-str
-            1 incs entry dup start @ dn @ + ! 8 + dn @ 7 + !
+    let a n start in
+        a n pool-append
+        n 0 > if a n + 1 - c@ '/' != if "/" pool-str end end
+        pool-free @ start -
+        let dn in
+            0 incs entry dup start Text.at! dn Text.len!
+            start dn pool-append "stdlib/" pool-str
+            1 incs entry dup start dn + Text.at! dn 7 + Text.len!
         end
         nincs 2 !
     end
@@ -916,13 +935,13 @@ end
 priority 1
 word l2s-exe
     "L2_ROOT" lib-getenv dup if dup strlen else drop l2s-root-dir end
-    with a n in
+    let a n in
         ct-tb-n @
-        with s in
-            a @ n @ tb-append
-            n @ 0 > if a @ n @ + 1 - c@ '/' != if '/' tb-byte end end
+        let s in
+            a n tb-append
+            n 0 > if a n + 1 - c@ '/' != if '/' tb-byte end end
             "selfhost/l2s" tb-append 0 tb-byte
-            s @ tb-take str-text drop
+            s tb-take str-text drop
         end
     end
 end
@@ -964,7 +983,7 @@ word lib-begin
     brk -1 !
     "syscall" tok-len swap ! tok swap !
     add-word
-    dup 120 + syscall-body ct-str !
+    dup syscall-body ct-str Entry.asmtext!
     dup syscall-entry swap !
     publish
     lib-dirs
@@ -1020,22 +1039,22 @@ end
 
 word lib-prelude-text
     ct-tb-n @
-    with s in
+    let s in
         "priority 100 :asm exit {\n    mov rax, " tb-append exit-entry tb-dec
         "\n    jmp rax\n} ;\nimport stdlib.sl\n" tb-append
         # (quiet: the stdlib's exit under the session's is no news)
         tail-quiet 1 !
-        ct-tb s @ + ct-tb-n @ s @ - "<eval>" lib-compile 2drop
+        ct-tb s + ct-tb-n @ s - "<eval>" lib-compile 2drop
         tail-quiet 0 !
-        ct-tb-n s @ !
+        ct-tb-n s !
     end
     source-embed dup 0 > if
         2 syscall.dup
         "/dev/null" drop 1 0 syscall.open
-        with ea en saved null in
-            null @ 0 >= if null @ 2 syscall.dup2 drop null @ syscall.close drop end
-            ea @ en @ "<host>" lib-compile 2drop
-            saved @ 0 >= if saved @ 2 syscall.dup2 drop saved @ syscall.close drop end
+        let ea en saved null in
+            null 0 >= if null 2 syscall.dup2 drop null syscall.close drop end
+            ea en "<host>" lib-compile 2drop
+            saved 0 >= if saved 2 syscall.dup2 drop saved syscall.close drop end
         end
     else
         2drop
@@ -1043,27 +1062,27 @@ word lib-prelude-text
     word-table dup if
         dup @ swap 8 + swap
         ct-tb-n @
-        with w k s in
-            k @ for
-                w @ k @ r@ - 24 * +
-                with r in
+        let w k s in
+            k for
+                w k r@ - NameAt.[]
+                let r:NameAt in
                     # (a name the session has, the stdlib's, is the same
                     # word: the table gives the program's other words, as
                     # libl2 takes it for the names it does not know)
-                    r @ @ r @ 8 + @ find-name 0 == if
-                        ":asm " tb-append r @ @ r @ 8 + @ tb-append " {\n    mov rax, " tb-append
-                        r @ 16 + @ tb-dec "\n    call rax\n} ;\n" tb-append
+                    r.name@ r.name_len@ find-name 0 == if
+                        ":asm " tb-append r.name@ r.name_len@ tb-append " {\n    mov rax, " tb-append
+                        r.at@ tb-dec "\n    call rax\n} ;\n" tb-append
                     end
                 end
             end
             nwords @
-            ct-tb s @ + ct-tb-n @ s @ - "<host>" lib-compile 2drop
-            ct-tb-n s @ !
+            ct-tb s + ct-tb-n @ s - "<host>" lib-compile 2drop
+            ct-tb-n s !
             # (and one an eval defines again, an import of the file the
             # program had it from, replaces it without a notice)
-            with first in
-                nwords @ first @ - for
-                    first @ r@ + 1 - 128 * dict + quiet-def
+            let first in
+                nwords @ first - for
+                    dict first r@ + 1 - Entry.[] quiet-def
                 end
             end
         end
@@ -1113,9 +1132,11 @@ word lib-compile-body
     "default rel" say
     "section .text" say
     top-eval 1 !
+    fv-done fv-n @ !
     ev-a @ ev-n @ ev-fname @ ev-flen @ compile-text
     top-eval 0 !
     compile-tail
+    fv-nv @ if fv-define end
     dg-errs @ 0 > if dg-finish end
     # (the values of its matches' names defined after them)
     match-late-check
@@ -1138,39 +1159,39 @@ end
 word ev-check-refs
     nrefs @ m-nrefs @ - for
         nrefs @ r@ - refs entry
-        with e in
-            e @ 48 + @ 3 >= if 0 else e @ @ e @ 8 + @ find-name
+        let e:Ref in
+            e.why@ 3 >= if 0 else e.name@ e.name_len@ find-name
             dup 0 != if
-                32 + @ dup 1 == swap 5 == or e @ 48 + @ 1 == or
+                Entry.kind@ dup 1 == swap 5 == or e.why@ 1 == or
             else
                 drop 1
             end
             end
-            if e @ ref-unknown end
+            if e ref-unknown end
         end
     end
     # (a pointer to a compile-only word in a word the top-level code
     # reaches, as l2s's check-refs for the words main reaches; in the
     # text's words, which have no code to point at, any)
     if 0 else m-nrefs @ end
-    with i in
-        while i @ nrefs @ < do
-            i @ refs entry
-            with e in
-                e @ 48 + @ 2 == e @ 40 + @ 0 != and if
-                    reached e @ 40 + @ dict - 128 / + c@ i @ m-nrefs @ >= or if
-                        dg-emit e @ 40 + @ !
-                        dg-col e @ 32 + @ ! dg-len 1 ! dg-line e @ 24 + @ !
+    let i in
+        while i nrefs @ < do
+            i refs entry
+            let e:Ref in
+                e.why@ 2 == e.by@ 0 != and if
+                    reached e.by@ entry-no + c@ i m-nrefs @ >= or if
+                        dg-emit e.by@ !
+                        dg-col e.col@ ! dg-len 1 ! dg-line e.line@ !
                         ct-tb-n @
-                        with s in
-                            "[emission-compile-only-word] word '" tb-append e @ @ e @ 8 + @ tb-append
+                        let s in
+                            "[emission-compile-only-word] word '" tb-append e.name@ e.name_len@ tb-append
                             "' is compile-time only and cannot be used at runtime" tb-append
-                            s @ tb-take str-text 0 0 e @ 16 + @ e @ 24 + @ fail-at
+                            s tb-take str-text 0 0 e.file@ e.line@ fail-at
                         end
                     end
                 end
             end
-            i i @ 1 + !
+            i 1 + i!
         end
     end
 end
@@ -1182,45 +1203,45 @@ end
 word ev-reach
     m-nwords @
     m-nwords @ for
-        m-nwords @ r@ - 56 * taints + 40 + @ if drop 0 end
+        taints m-nwords @ r@ - Taint.[] Taint.has@ if drop 0 end
     end
     dup if
         m-nrefs @ for
-            m-nrefs @ r@ - refs entry dup 48 + @ 2 == swap 40 + @ 0 != and if drop 0 end
+            m-nrefs @ r@ - refs entry dup Ref.why@ 2 == swap Ref.by@ 0 != and if drop 0 end
         end
     end
     dup if m-ncalls @ else 0 end
-    with base cbase in
-        reached base @ + nwords @ base @ - 0 memset_bytes
+    let base cbase in
+        reached base + nwords @ base - 0 memset_bytes
         top-cnt @ for
-            top-list @ top-cnt @ r@ - 8 * + @ dict - 128 / reached + 1 c!
+            top-list @ top-cnt @ r@ - 8 * + @ entry-no reached + 1 c!
         end
         1
-        with more in
-            while more @ do
-                more 0 !
-                cbase @
-                with i in
-                    while i @ ncalls @ < do
-                        i @ 24 * cl-tab +
-                        with c in
-                            c @ @ dict - 128 / dup base @ >= if reached + c@ else drop 0 end if
-                                c @ 8 + @ c @ 16 + @ find-name
-                                with t in
-                                    t @ 0 != if t @ dict - 128 / base @ >= else 0 end if
-                                        reached t @ dict - 128 / + c@ not if
-                                            reached t @ dict - 128 / + 1 c! more 1 !
+        let more in
+            while more do
+                0 more!
+                cbase
+                let i in
+                    while i ncalls @ < do
+                        cl-tab i CallSite.[]
+                        let s:CallSite in
+                            s.by@ as Entry entry-no dup base >= if reached + c@ else drop 0 end if
+                                s.name@ s.name_len@ find-name
+                                let t in
+                                    t 0 != if t entry-no base >= else 0 end if
+                                        reached t entry-no + c@ not if
+                                            reached t entry-no + 1 c! 1 more!
                                         end
                                     end
                                 end
                             end
                         end
-                        i i @ 1 + !
+                        i 1 + i!
                     end
                 end
             end
         end
-        base @ 0 ==
+        base 0 ==
     end
 end
 
@@ -1229,29 +1250,29 @@ end
 # word: errors, as l2s's for the words main reaches.
 word ev-check-taints
     if 0 else m-nwords @ end
-    with i in
-        while i @ nwords @ < do
-            i @ 56 * taints +
-            with t in
-                t @ 40 + @ if reached i @ + c@ else 0 end if
-                    t @ @ t @ 8 + @ find-name
-                    with c in
-                        c @ 0 == if 1 else c @ dict - 128 / 56 * taints + 40 + @ not end if
-                            i @ 128 * dict + taint-pre-refs
+    let i in
+        while i nwords @ < do
+            taints i Taint.[]
+            let t:Taint in
+                t.has@ if reached i + c@ else 0 end if
+                    t.name@ t.name_len@ find-name
+                    let c in
+                        c 0 == if 1 else taints c entry-no Taint.[] Taint.has@ not end if
+                            dict i Entry.[] taint-pre-refs
                             ct-tb-n @
-                            with s in
-                                dg-emit i @ 128 * dict + !
-                                dg-col t @ 32 + @ ! dg-len 1 ! dg-line t @ 24 + @ !
-                                t @ 48 + @ if dg-len t @ 48 + @ 32 + @ ! t @ t @ 48 + @ via-note end
-                                "[emission-compile-only-word] word '" tb-append t @ @ t @ 8 + @ tb-append
+                            let s in
+                                dg-emit dict i Entry.[] !
+                                dg-col t.col@ ! dg-len 1 ! dg-line t.line@ !
+                                t.via@ if dg-len t.via@ WordRun.len@ ! t t.via@ via-note end
+                                "[emission-compile-only-word] word '" tb-append t.name@ t.name_len@ tb-append
                                 "' is compile-time only and cannot be used at runtime" tb-append
-                                s @ tb-take str-text 0 0 t @ 16 + @ t @ 24 + @ fail-at
+                                s tb-take str-text 0 0 t.file@ t.line@ fail-at
                             end
                         end
                     end
                 end
             end
-            i i @ 1 + !
+            i 1 + i!
         end
     end
 end
@@ -1261,12 +1282,12 @@ end
 word ev-put-literals
     nstrings @ m-nstrings @ - for
         nstrings @ r@ -
-        with k in
-            "S" type k @ put-dec ": db " type
-            k @ strings entry dup @ swap 8 + @
-            with a n in
-                n @ for
-                    a @ n @ + r@ - c@ put-dec "," type
+        let k in
+            "S" type k put-dec ": db " type
+            k strings entry dup Text.at@ swap Text.len@
+            let a n in
+                n for
+                    a n + r@ - c@ put-dec "," type
                 end
             end
             "0" say
@@ -1275,8 +1296,8 @@ word ev-put-literals
     # (the text's float literals: those of earlier texts are assembled)
     flt-n @ m-nflt @ - for
         flt-n @ r@ -
-        with i in
-            "flt_" type i @ put-dec ": dq " type flt-tab @ i @ 8 * + @ put-hex nl
+        let i in
+            "flt_" type i put-dec ": dq " type flt-tab @ i 8 * + @ put-hex nl
         end
     end
 end
@@ -1292,21 +1313,21 @@ word ev-epilogue
     "__l2s_run_" type ev-seq @ put-dec ":" say
     top-cnt @ for
         top-list @ top-cnt @ r@ - 8 * + @
-        "    call " type dup @ swap 8 + @ put-name nl
+        "    call " type dup Entry.name@ swap Entry.name_len@ put-name nl
     end
     "    ret" say
     # (the text's aliases, clones' and renamed words' names: of entries it
     # wrote; a jump to the entry's label, the in-memory assembler's equ
     # being a number's)
     nalias @ m-nalias @ - for
-        aliases nalias @ r@ - 16 * +
-        dup 8 + @ 88 + @ m-on @ < if drop else
-        with al in
-            al @ @ str-text put-name ":" say "    jmp " type
-            obuf @ al @ 8 + @ 88 + @ +
-            with p in
-                while p @ c@ ':' != do
-                    p @ c@ emit p p @ 1 + !
+        aliases nalias @ r@ - LabelAlias.[]
+        dup LabelAlias.entry@ Entry.label@ m-on @ < if drop else
+        let al:LabelAlias in
+            al.name@ str-text put-name ":" say "    jmp " type
+            obuf @ al.entry@ Entry.label@ +
+            let p in
+                while p c@ ':' != do
+                    p c@ emit p 1 + p!
                 end
             end
             nl
@@ -1319,8 +1340,8 @@ word ev-epilogue
     # numbers are not given again, so an earlier text's labels stay apart)
     mlate-n @ mlate-from @ - for
         mlate-n @ r@ -
-        with i in
-            "__l2s_mv" type i @ put-dec ": dq " type mlate @ i @ 64 * + 48 + @ put-hex nl
+        let i in
+            "__l2s_mv" type i put-dec ": dq " type mlate @ i LateName.[] LateName.value@ put-hex nl
         end
     end
     mlate-from mlate-n @ !
@@ -1359,21 +1380,21 @@ end
 # list_capture_stack (the brk heap's floor) from l2s_list_cap_stack, the
 # program's.
 word ev-depth-base
-    with ta tn in
-        ta @ tn @ + 12 - ta @
-        with last p in
-            while p @ last @ <= do
-                p @ "[rel dstack]" drop 12 memeq if
-                    p @ ta @ "l2s_ds" ev-stack-ref
+    let ta tn in
+        ta tn + 12 - ta
+        let last p in
+            while p last <= do
+                p "[rel dstack]" drop 12 memeq if
+                    p ta "l2s_ds" ev-stack-ref
                 else
-                    p @ 16 + ta @ tn @ + <= if p @ "[rel dstack_top]" drop 16 memeq else 0 end if
-                        p @ ta @ "l2s_evbase" ev-stack-ref
+                    p 16 + ta tn + <= if p "[rel dstack_top]" drop 16 memeq else 0 end if
+                        p ta "l2s_evbase" ev-stack-ref
                     end
-                    p @ 24 + ta @ tn @ + <= if p @ "[rel list_capture_stack]" drop 24 memeq else 0 end if
-                        p @ ta @ "l2s_list_cap_stack" ev-stack-ref
+                    p 24 + ta tn + <= if p "[rel list_capture_stack]" drop 24 memeq else 0 end if
+                        p ta "l2s_list_cap_stack" ev-stack-ref
                     end
                 end
-                p p @ 1 + !
+                p 1 + p!
             end
         end
     end
@@ -1383,15 +1404,15 @@ end
 # The operand at at ([rel dstack...]) the cell's name, its lea a mov
 # (the names as long as those they replace).
 word ev-stack-ref
-    with at start na nn in
-        at @
-        while dup start @ > if dup 1 - c@ '\n' != else 0 end do 1 - end
-        while dup at @ < if dup c@ 33 < else 0 end do 1 + end
-        with q in
-            q @ "lea " drop 4 memeq not if ret end
-            q @ "mov" drop 3 memmove
+    let at start na nn in
+        at
+        while dup start > if dup 1 - c@ '\n' != else 0 end do 1 - end
+        while dup at < if dup c@ 33 < else 0 end do 1 + end
+        let q in
+            q "lea " drop 4 memeq not if ret end
+            q "mov" drop 3 memmove
         end
-        at @ 5 + na @ nn @ memmove
+        at 5 + na nn memmove
     end
 end
 
@@ -1407,31 +1428,31 @@ word ev-place
     obuf @ m-on @ + on @ m-on @ -
     code-next @ code-end code-next @ -
     oa-resolver @
-    with ta tn org room ores in
+    let ta tn org room ores in
         oa-resolver &lib-resolve !
         # (L2S_EVAL_ASM set: the assembly written to stderr)
-        ev-asm-out @ if 2 ta @ tn @ write-all end
-        ta @ tn @ org @ org @ room @ oa-flat
-        oa-resolver ores @ !
+        ev-asm-out @ if 2 ta tn write-all end
+        ta tn org org room oa-flat
+        oa-resolver ores !
         dup 0 == if
             drop
             oa-free
             ct-tb-n @
-            with s in
+            let s in
                 "[error] eval: the code cannot be assembled: " tb-append
                 oa-why @ dup strlen tb-append
-                s @ tb-take str-text l2s-die
+                s tb-take str-text l2s-die
             end
         end
         st-harvest
         ct-tb-n @
-        with len s in
+        let len s in
             "__l2s_run_" tb-append ev-seq @ tb-dec
-            0 0 ct-tb s @ + ct-tb-n @ s @ - 0 oa-sym-look
-            ct-tb-n s @ !
+            0 0 ct-tb s + ct-tb-n @ s - 0 oa-sym-look
+            ct-tb-n s !
             dup 0 < if drop 0 else oa-addr end
             # (the assembler's buffers kept for the next eval)
-            len @ code-take drop
+            len code-take drop
         end
     end
 end
@@ -1441,50 +1462,56 @@ end
 # (it starts again where the eval's did; -2: written once, see ct-code-of).
 word ev-commit
     nwords @ m-nwords @ - for
-        nwords @ r@ - 128 * dict + 88 + -2 !
+        dict nwords @ r@ - Entry.[] -2 Entry.label!
     end
     on m-on @ !
     pushed -1 !
     top-cnt 0 !
 end
 
-#ev-unlink [* | entry] -> [*]
+#ev-unlink [* | entry:Entry] -> [*]
 # A definition the failed eval made taken out of its hash chain,
 # its name's definition chosen again.
 word ev-unlink
-    dup @ over 8 + @ bucket
-    with e b in
-        b @ @ e @ == if
-            b @ e @ 64 + @ !
+    dup Entry.name@ over Entry.name_len@ bucket
+    let e:Entry b in
+        b @ e == if
+            b e.next@ !
         else
-            b @ @
-            with p in
-                while p @ 0 != do
-                    p @ 64 + @ e @ == if
-                        p @ 64 + e @ 64 + @ !
-                        p 0 !
+            b @
+            let p:Entry in
+                while p 0 != do
+                    p.next@ e == if
+                        e.next@ p.next!
+                        0 p!
                     else
-                        p p @ 64 + @ !
+                        p.next@ p!
                     end
                 end
             end
         end
-        e @ @ e @ 8 + @ reselect
+        e.name@ e.name_len@ reselect
     end
+end
+
+#rows-clear [*, table, from, to | size] -> [*]
+# The table's records of that size from one number to another, zeros.
+word rows-clear
+    let t a b size in a size * t + b a - size * 0 fill-bytes end
 end
 
 #ev-rollback [*] -> [*]
 # What the failed eval made undone, the parser's state as before it.
 word ev-rollback
     nwords @ m-nwords @ - for
-        m-nwords @ r@ + 1 - 128 * dict + ev-unlink
+        dict m-nwords @ r@ + 1 - Entry.[] ev-unlink
     end
     # (their entries, and their records of compile-only and recursive
     # inline words, cleared: the next words take their places, and one
     # left selected would be found as its own earlier definition)
-    m-nwords @ 128 * dict + nwords @ m-nwords @ - 128 * 0 fill-bytes
-    m-nwords @ 56 * taints + nwords @ m-nwords @ - 56 * 0 fill-bytes
-    m-nwords @ 48 * irecs + nwords @ m-nwords @ - 48 * 0 fill-bytes
+    dict m-nwords @ nwords @ Entry.size rows-clear
+    taints m-nwords @ nwords @ Taint.size rows-clear
+    irecs m-nwords @ nwords @ SelfCall.size rows-clear
     nwords m-nwords @ !
     nstrings m-nstrings @ ! nbss m-nbss @ ! on m-on @ !
     flt-n m-nflt @ !
@@ -1511,18 +1538,18 @@ word ev-rc-rollback
     rc-off 0 ! rc-ns 0 ! rc-cur 0 ! rc-sp 0 ! rc-mute 0 ! obuf code !
     rc-isp 0 ! rc-sfx 0 ! rc-dep 0 !
     m-nwords @
-    with i in
-        while i @ rc-dcap @ < do
-            rc-defs @ i @ 16 * +
-            dup @ dup if hfree else drop end
-            dup 0 ! 8 + 0 !
-            i i @ 1 + !
+    let i in
+        while i rc-dcap @ < do
+            rc-defs @ i CodeOps.[]
+            dup CodeOps.at@ dup if hfree else drop end
+            dup 0 CodeOps.at! 0 CodeOps.count!
+            i 1 + i!
         end
         rc-info @ if
-            i m-nwords @ !
-            while i @ rc-icap @ < do
-                rc-info @ i @ 8 * + 0 !
-                i i @ 1 + !
+            m-nwords @ i!
+            while i rc-icap @ < do
+                rc-info @ i 8 * + 0 !
+                i 1 + i!
             end
         end
     end
@@ -1542,91 +1569,120 @@ end
 # level's, which only its own run called, and its words have no names a
 # text can use.
 
-inline word ev-snap-n 25 end
+# The tables' sizes.
+struct Snap
+    # (the ones ev-reclaim gives back first)
+    field nwords int
+    field lg_n int
+    field ncalls int
+    field nrefs int
+    field code_next ptr
+    field nfiles int
+    field src_free ptr
+    field ct_free ptr
+    # (the ones that tell whether it can)
+    field kept_n int
+    field nstrings int
+    field nbss int
+    field nalias int
+    field flt_n int
+    field ct_data_n int
+    field ct_bss_n int
+    field ct_pre_n int
+    field st_n int
+    field syscall_put int
+    field mt_n int
+    field ds_n int
+    field ndefs int
+    field data_next ptr
+    field top_n int         # the top-level words read
+    # (the tokens' positions and the texts injected at them, given back too)
+    field tok_count int
+    field ptop_n int
+end
 
-#ev-snap [*] -> [* | snap]
-# The tables' sizes (halloc'd, ev-snap-n cells): the ones ev-reclaim
-# gives back first (8), then the ones that tell whether it can (the
-# last, top-n, the top-level words read), then the tokens' positions and
-# the texts injected at them (given back too).
+#ev-snap [*] -> [* | snap:Snap]
+# Those now (halloc'd).
 word ev-snap
-    ev-snap-n 8 * halloc
-    with b in
-        nwords @ lg-n @ ncalls @ nrefs @ code-next @ nfiles @ src-free @ ct-free @
-        kept-n @ nstrings @ nbss @ nalias @ flt-n @ ct-data-n @ ct-bss-n @ ct-pre-n @
-        st-n @ syscall-put @ mt-n @ ds-n @ ndefs @ data-next @ top-n @
-        tok-count @ ptop-n @
-        ev-snap-n for b @ r@ 1 - 8 * + swap ! end
-        b @
+    Snap.size halloc
+    let b:Snap in
+        nwords @ b.nwords! lg-n @ b.lg_n! ncalls @ b.ncalls! nrefs @ b.nrefs!
+        code-next @ b.code_next! nfiles @ b.nfiles! src-free @ b.src_free! ct-free @ b.ct_free!
+        kept-n @ b.kept_n! nstrings @ b.nstrings! nbss @ b.nbss! nalias @ b.nalias! flt-n @ b.flt_n!
+        ct-data-n @ b.ct_data_n! ct-bss-n @ b.ct_bss_n! ct-pre-n @ b.ct_pre_n!
+        st-n @ b.st_n! syscall-put @ b.syscall_put! mt-n @ b.mt_n! ds-n @ b.ds_n! ndefs @ b.ndefs!
+        data-next @ b.data_next! top-n @ b.top_n!
+        tok-count @ b.tok_count! ptop-n @ b.ptop_n!
+        b
     end
 end
 
-#ev-snap-same? [*, a, b, from | to] -> [* | flag]
-# The two snapshots' cells from to to are the same.
-word ev-snap-same?
-    with a b i e in
-        while i @ e @ < do
-            a @ i @ 8 * + @ b @ i @ 8 * + @ != if 0 ret end
-            i i @ 1 + !
+#snap-same? [*, a, b | end] -> [* | flag]
+# The cells from a to end are those from b on.
+word snap-same?
+    let a b e in
+        while a e < do
+            a @ b @ != if 0 ret end
+            a 8 + a! b 8 + b!
         end
         1
     end
 end
 
-#ev-reclaim [*, before | read] -> [*]
+#ev-reclaim [*, before:Snap | read:Snap] -> [*]
 # The eval's top-level words and what they took given back, when its
 # text read nothing else (before: the snapshot from before it, read: from
 # after it was read).
 word ev-reclaim
-    with a b in
+    let a:Snap b:Snap in
         # (not in compile-time code: the compile of another text is going on)
         ct-calls @ 0 != if ret end
-        # (top-n, the last, counts its top-level words)
-        a @ b @ 8 22 ev-snap-same? not if ret end
+        # (top-n counts its top-level words)
+        a.kept_n.addr b.kept_n.addr a.top_n.addr snap-same? not if ret end
         # (its words are its top-level code's)
-        b @ @ a @ @ - b @ 176 + @ a @ 176 + @ - != if ret end
+        b.nwords@ a.nwords@ - b.top_n@ a.top_n@ - != if ret end
         ev-snap
-        with c in
-            b @ c @ 0 23 ev-snap-same? c @ hfree not if ret end
+        let c in
+            b c b.tok_count.addr snap-same? c hfree not if ret end
         end
-        a @ @ b @ @
-        with lo hi in
-            hi @ lo @ - for lo @ r@ + 1 - 128 * dict + ev-unlink end
-            lo @ 128 * dict + hi @ lo @ - 128 * 0 fill-bytes
-            lo @ 56 * taints + hi @ lo @ - 56 * 0 fill-bytes
-            lo @ 48 * irecs + hi @ lo @ - 48 * 0 fill-bytes
-            lo @ 64 * lw-tab + hi @ lo @ - 64 * 0 fill-bytes
-            lo @ 64 * fx-tab + hi @ lo @ - 64 * 0 fill-bytes
-            lo @ 8 * own-tab + hi @ lo @ - 8 * 0 fill-bytes
-            lo @ reached + hi @ lo @ - 0 fill-bytes
+        a.nwords@ b.nwords@
+        let lo hi in
+            hi lo - for dict lo r@ + 1 - Entry.[] ev-unlink end
+            dict lo hi Entry.size rows-clear
+            taints lo hi Taint.size rows-clear
+            irecs lo hi SelfCall.size rows-clear
+            lw-tab lo hi Def.size rows-clear
+            fx-tab lo hi FxRec.size rows-clear
+            own-tab lo hi 8 rows-clear
+            lo reached + hi lo - 0 fill-bytes
             # (the optimizer's ops of them)
-            lo @
-            with i in
-                while i @ hi @ < do
-                    i @ rc-dcap @ < if
-                        rc-defs @ i @ 16 * +
-                        dup @ dup if hfree else drop end
-                        dup 0 ! 8 + 0 !
+            lo
+            let i in
+                while i hi < do
+                    i rc-dcap @ < if
+                        rc-defs @ i CodeOps.[]
+                        dup CodeOps.at@ dup if hfree else drop end
+                        dup 0 CodeOps.at! 0 CodeOps.count!
                     end
-                    rc-info @ if i @ rc-icap @ < if rc-info @ i @ 8 * + 0 ! end end
-                    rc-dl @ if i @ rc-dlcap @ < if
-                        rc-dl @ i @ 8 * +
+                    rc-info @ if i rc-icap @ < if rc-info @ i 8 * + 0 ! end end
+                    rc-dl @ if i rc-dlcap @ < if
+                        rc-dl @ i 8 * +
                         dup @ dup if hfree else drop end
                         0 !
                     end end
-                    i i @ 1 + !
+                    i 1 + i!
                 end
             end
         end
-        nwords a @ @ ! lg-n a @ 8 + @ ! kd-notes-cut ncalls a @ 16 + @ ! nrefs a @ 24 + @ !
-        code-next a @ 32 + @ ! nfiles a @ 40 + @ ! src-free a @ 48 + @ ! ct-free a @ 56 + @ !
+        nwords a.nwords@ ! lg-n a.lg_n@ ! kd-notes-cut ncalls a.ncalls@ ! nrefs a.nrefs@ !
+        code-next a.code_next@ ! nfiles a.nfiles@ ! src-free a.src_free@ ! ct-free a.ct_free@ !
         # (the literal read last and the reader's record were the eval's)
-        a @ 192 + @ ptop-drop
-        tok-count a @ 184 + @ ! li-lit-tc -2 ! cli-lit-tc -2 ! pl-fr 0 !
+        a.ptop_n@ ptop-drop
+        tok-count a.tok_count@ ! li-lit-tc -2 ! cli-lit-tc -2 ! pl-fr 0 !
     end
 end
 
-#ev-undo-run [* | before] -> [*]
+#ev-undo-run [* | before:Snap] -> [*]
 # What an eval made undone when its code ended in an error (a fault, a
 # throw it did not catch, underflow), as when its text fails to compile:
 # the marks are the snapshot's from before it (the evals its code ran
@@ -1634,11 +1690,11 @@ end
 word ev-undo-run
     # (not in compile-time code: the compile of another text is going on)
     ct-calls @ 0 != if drop ret end
-    with b in
-        m-nwords b @ @ ! m-ncalls b @ 16 + @ ! m-nrefs b @ 24 + @ !
-        m-nstrings b @ 72 + @ ! m-nbss b @ 80 + @ ! m-nalias b @ 88 + @ !
-        m-nflt b @ 96 + @ ! m-ctdata b @ 104 + @ ! m-ctbss b @ 112 + @ !
-        m-ctpre b @ 120 + @ ! m-on on @ !
+    let b:Snap in
+        m-nwords b.nwords@ ! m-ncalls b.ncalls@ ! m-nrefs b.nrefs@ !
+        m-nstrings b.nstrings@ ! m-nbss b.nbss@ ! m-nalias b.nalias@ !
+        m-nflt b.flt_n@ ! m-ctdata b.ct_data_n@ ! m-ctbss b.ct_bss_n@ !
+        m-ctpre b.ct_pre_n@ ! m-on on @ !
     end
     ev-rollback
 end
@@ -1650,7 +1706,7 @@ end
 # when it fails).
 word ceval
     "<eval>"
-    with a n t m pa pn in
+    let a n t m pa pn in
         lib-init
         # (a modifier names a definition of this text, as l2c's eval reads
         # each text with a parser of its own: not one an earlier eval or the
@@ -1659,42 +1715,42 @@ word ceval
         # (the tables as they were, and after the text was read: its
         # top-level code given back after it ran, see ev-reclaim)
         ev-snap
-        with before in
-            m @ 2 == if
-                pa a @ ! pn n @ !
-                a @ n @ read-eval-file
-                dup 0 < if 2drop before @ hfree ev-failed 1 ! t @ ret end
-                n swap ! a swap !
+        let before in
+            m 2 == if
+                a pa! n pn!
+                a n read-eval-file
+                dup 0 < if 2drop before hfree ev-failed 1 ! t ret end
+                n! a!
             end
             prog-mode @ if 1 syscall.dup 2 1 syscall.dup2 drop else -1 end
-            a @ n @ pa @ pn @ lib-compile
+            a n pa pn lib-compile
             ev-snap
-            with saved run ok read in
-                saved @ 0 >= if saved @ 1 syscall.dup2 drop saved @ syscall.close drop end
-                ok @ if
+            let saved run ok read in
+                saved 0 >= if saved 1 syscall.dup2 drop saved syscall.close drop end
+                ok if
                     lib-flush
                     ev-args
                     1 lib-guard
-                    t @ run @ lib-run-caught
+                    t run lib-run-caught
                     0 lib-guard
-                    lib-fault @ if
-                        drop t @ lib-fault-report
-                        before @ ev-undo-run
-                    else dup t @ > t @ lib-stk-top == and if
+                    lib-fault Fault.sig@ if
+                        drop t lib-fault-report
+                        before ev-undo-run
+                    else dup t > t lib-stk-top == and if
                         # (more taken than the C host's empty stack had)
-                        drop t @
+                        drop t
                         "[error] eval: stack underflow\n" 2 -rot write-all
                         ev-failed 1 !
-                        before @ ev-undo-run
+                        before ev-undo-run
                     else
                         # (ended: an eval its code ran that failed is not this one)
                         ev-failed 0 !
-                        before @ read @ ev-reclaim
+                        before read ev-reclaim
                     end end
                 else
-                    t @
+                    t
                 end
-                before @ hfree read @ hfree
+                before hfree read hfree
             end
         end
     end
@@ -1717,23 +1773,23 @@ word read-eval-file
     dup 0 < if
         neg
         ct-tb-n @
-        with pa pn er s in
-            "[error] eval_file: cannot read " tb-append pa @ pn @ tb-append ": " tb-append
-            er @ errno-text tb-append "\n" tb-append
-            2 ct-tb s @ + ct-tb-n @ s @ - write-all
-            ct-tb-n s @ !
+        let pa pn er s in
+            "[error] eval_file: cannot read " tb-append pa pn tb-append ": " tb-append
+            er errno-text tb-append "\n" tb-append
+            2 ct-tb s + ct-tb-n @ s - write-all
+            ct-tb-n s !
         end
         -1 -1 ret
     end
     nip nip
     src-free @
-    with fd start in
+    let fd start in
         begin
-            fd @ src-free @ 1048576 syscall.read
+            fd src-free @ 1048576 syscall.read
             dup 0 > if src-free @ + src-free swap ! else drop break end
         again
-        fd @ syscall.close drop
-        start @ src-free @ start @ -
+        fd syscall.close drop
+        start src-free @ start -
     end
 end
 
@@ -1753,19 +1809,19 @@ word libjit
     lib-init
     code-next @ code-end code-next @ -
     oa-resolver @
-    with a n org room ores in
+    let a n org room ores in
         oa-resolver &lib-resolve !
-        a @ n @ org @ org @ room @ oa-flat
-        oa-resolver ores @ !
+        a n org org room oa-flat
+        oa-resolver ores !
         dup 0 == if
             drop
             ct-tb-n @
-            with s in
+            let s in
                 # (no reason: the text has no instructions)
                 "[error] l2_jit_from_asm: " tb-append
                 oa-why @ dup if dup strlen else drop "no instructions" end tb-append '\n' tb-byte
-                2 ct-tb s @ + ct-tb-n @ s @ - write-all
-                ct-tb-n s @ !
+                2 ct-tb s + ct-tb-n @ s - write-all
+                ct-tb-n s !
             end
             oa-free 0 ret
         end
@@ -1780,100 +1836,48 @@ end
 # malloc, which the caller frees with free() (status 0; -1: it cannot be
 # assembled, or there is no libc, the reason on stderr).
 word libksasm
-    with src ob ol in
-        src @ 0 == ob @ 0 == or ol @ 0 == or if -1 ret end
-        ob @ 0 ! ol @ 0 !
+    let src ob ol in
+        src 0 == ob 0 == or ol 0 == or if -1 ret end
+        ob 0 ! ol 0 !
         lib-init
         "malloc" c-sym
         dup 0 == if
             drop 2 "[error] l2_ks_assemble: no malloc (the host has no libc)\n" write-all -1 ret
         end
-        src @ dup strlen dup 16 * 65536 + 0 0
-        with mal a n room dest len in
+        src dup strlen dup 16 * 65536 + 0 0
+        let mal a n room dest len in
             # (the bytes at most room: assembled again into twice the room
             # while there is not enough)
             begin
-                room @ halloc dest swap !
-                dest @ room @ 0 fill-bytes
-                len a @ n @ 0 dest @ room @ oa-flat !
-                len @ if break end
-                dest @ hfree
+                room halloc dest!
+                dest room 0 fill-bytes
+                a n 0 dest room oa-flat len!
+                len if break end
+                dest hfree
                 # (no bytes and no reason: a text of no instructions, an
                 # error)
                 oa-why @ dup if dup strlen else drop "no instructions" end
-                2dup "out of room for the code" s= room @ 0x40000000 < and not if
+                2dup "out of room for the code" s= room 0x40000000 < and not if
                     ct-tb-n @
-                    with wa wn s in
-                        "[error] l2_ks_assemble: " tb-append wa @ wn @ tb-append '\n' tb-byte
-                        2 ct-tb s @ + ct-tb-n @ s @ - write-all
-                        ct-tb-n s @ !
+                    let wa wn s in
+                        "[error] l2_ks_assemble: " tb-append wa wn tb-append '\n' tb-byte
+                        2 ct-tb s + ct-tb-n @ s - write-all
+                        ct-tb-n s !
                     end
                     oa-free -1 ret
                 end
                 2drop
                 oa-free
-                room room @ 2 * !
+                room 2 * room!
             again
             # (the text's bytes alone when there is no data or bss; else
             # the three, the padding between them zeros)
-            oa-db 8 + @ oa-bssn @ or 0 == if len oa-tend @ ! end
-            len @ mal @ c-call1
-            dup 0 == if drop dest @ hfree oa-free -1 ret end
-            dup dest @ len @ memcpy 2drop
-            ob @ swap ! ol @ len @ !
-            dest @ hfree oa-free 0
-        end
-    end
-end
-
-#libcli [*, argc | argv] -> [* | status]
-# l2_cli's: l2s's command line run on the arguments (argv[0] the
-# program's name), in a child process, as the l2s program would; its exit
-# status (128 and the signal: killed by one).  The child's argv is a copy
-# with the environment after it, as a program's: l2s reads it there.
-word libcli
-    with n av in
-        n @ 1 < av @ 0 == or if 1 ret end
-        # (nothing of the library's set up: the child's l2s sets up its own)
-        "environ" drop c-dlsym dup if @ end
-        with env in
-            0 env @ if begin env @ over 8 * + @ 0 == if break end 1 + again end
-            with ec in
-                0 n @ ec @ + 3 + 8 * 3 0x22 -1 0 syscall.mmap
-                dup 0 < if drop 1 ret end
-                with arr in
-                    n @ for arr @ r@ 1 - 8 * + av @ r@ 1 - 8 * + @ ! end
-                    arr @ n @ 8 * + 0 !
-                    ec @ for arr @ n @ r@ + 8 * + env @ r@ 1 - 8 * + @ ! end
-                    arr @ n @ ec @ + 1 + 8 * + 0 !
-                    # (the host's buffered output written first)
-                    "fflush" drop c-dlsym dup if 0 swap c-call1 end drop
-                    syscall.fork
-                    dup 0 == if
-                        drop
-                        lib-unguard
-                        n @ set-argc arr @ set-argv
-                        main exit
-                    end
-                    dup 0 < if drop 1 ret end
-                    # (the status in the array's last cell)
-                    arr @ n @ ec @ + 2 + 8 * +
-                    with pid st in
-                        st @ 0 !
-                        begin
-                            pid @ st @ 0 0 syscall.wait4
-                            dup -4 != if
-                                0 < if 1 ret end
-                                break
-                            end
-                            drop
-                        again
-                        st @ @
-                        arr @ n @ ec @ + 3 + 8 * syscall.munmap drop
-                        dup 0x7f band 0 == if 8 shr 0xff band else 0x7f band 128 + end
-                    end
-                end
-            end
+            oa-db OaBuf.n@ oa-bssn @ or 0 == if oa-tend @ len! end
+            len mal c-call1
+            dup 0 == if drop dest hfree oa-free -1 ret end
+            dup dest len memcpy 2drop
+            ob swap ! ol len !
+            dest hfree oa-free 0
         end
     end
 end
@@ -1934,11 +1938,11 @@ word libprogram
         # (the program's main: not one an earlier eval defined, which an
         # eval_program in eval'd code has)
         "w_main" st-find not if drop 0 end
-        with old in
+        let old in
             "<program>" lib-compile
             not if drop 1 exit end
             drop
-            "w_main" st-find dup if over old @ == if 2drop 0 0 end end
+            "w_main" st-find dup if over old == if 2drop 0 0 end end
         end
         if
             # (a page no code may touch above the stack's top: taking a
@@ -1960,17 +1964,17 @@ word libprogram
         0 exit
     end
     16 ct-alloc
-    with pid st in
-        pid @ 0 < if 1 ret end
-        st @ 0 !
-        pid @ st @ 0 0 syscall.wait4 drop
-        st @ @ 0x7f band 0 != if
-            st @ @ 0x7f band 11 == if
+    let pid st in
+        pid 0 < if 1 ret end
+        st 0 !
+        pid st 0 0 syscall.wait4 drop
+        st @ 0x7f band 0 != if
+            st @ 0x7f band 11 == if
                 "error: eval_program: main ended on a fault (a stack underflow, or a bad address)\n" 2 -rot write-all
             end
             1 ret
         end
-        st @ @ 8 shr 255 band
+        st @ 8 shr 255 band
     end
 end
 
@@ -1988,9 +1992,13 @@ end
 # tables' places, ...: all of l2s_vars, and the globals of its files) and
 # hma.sl's heap kept in a block of its own while another is in force, its
 # region its own.  The default context (eval, eval_env, l2_compile, ...) is
-# 0.  A block (a mapping, as no context's heap may hold it): 0 whether it
-# holds the variables, 8 sandboxed (l2_ctx_set_sandbox), 16 the variables,
-# then the globals, then the heap's state.
+# 0.  A block (a mapping, as no context's heap may hold it): a LibCtx, the
+# variables, then the globals, then the heap's state.
+
+struct LibCtx
+    field held int          # it holds the variables
+    field sandbox int       # sandboxed (l2_ctx_set_sandbox)
+end
 
 #l2s-vars-size [*] -> [* | n]
 # The bytes of l2s's variables (l2s_vars, as l2s.sl declares them).
@@ -2009,7 +2017,7 @@ word l2s-globals-size l2s-globals-end l2s-globals - end
 
 #lib-ctx-size [*] -> [* | n]
 # A block's bytes.
-word lib-ctx-size 16 l2s-vars-size + l2s-globals-size + HEAP_STATE + end
+word lib-ctx-size LibCtx.size l2s-vars-size + l2s-globals-size + HEAP_STATE + end
 
 #ctx-heap [* | block] -> [* | addr]
 # Where the block keeps the heap's state.
@@ -2022,25 +2030,25 @@ word ctx-block-new
     dup 0 < if "[error] eval: cannot map memory" l2s-die end
 end
 
-#ctx-keep [* | block] -> [*]
+#ctx-keep [* | block:LibCtx] -> [*]
 # The variables, the globals and the heap in force into the block.
 word ctx-keep
-    let b in
-        l2s-vars b 16 + l2s-vars-size copy-bytes
-        l2s-globals b 16 + l2s-vars-size + l2s-globals-size copy-bytes
+    let b:LibCtx in
+        l2s-vars b LibCtx.size + l2s-vars-size copy-bytes
+        l2s-globals b LibCtx.size + l2s-vars-size + l2s-globals-size copy-bytes
         h_state b ctx-heap HEAP_STATE copy-bytes
-        b 1 !
+        1 b.held!
     end
 end
 
-#ctx-restore [* | block] -> [*]
+#ctx-restore [* | block:LibCtx] -> [*]
 # The block's in force; one that holds none yet: all zeros, and a heap with
 # nothing in it (the static region is the default context's).
 word ctx-restore
-    let b in
-        b @ if
-            b 16 + l2s-vars l2s-vars-size copy-bytes
-            b 16 + l2s-vars-size + l2s-globals l2s-globals-size copy-bytes
+    let b:LibCtx in
+        b.held@ if
+            b LibCtx.size + l2s-vars l2s-vars-size copy-bytes
+            b LibCtx.size + l2s-vars-size + l2s-globals l2s-globals-size copy-bytes
             b ctx-heap h_state HEAP_STATE copy-bytes
         else
             l2s-vars l2s-vars-size 0 memset_bytes
@@ -2066,12 +2074,12 @@ end
 # The context in force (its cells l2s's; the one in force before
 # kept in its block).
 word ctx-switch
-    with c in
-        cur-ctx @ c @ == if ret end
+    let c in
+        cur-ctx @ c == if ret end
         cur-ctx @ ctx-block ctx-keep
-        c @ ctx-block ctx-restore
+        c ctx-block ctx-restore
         asm-need-clear
-        cur-ctx c @ !
+        cur-ctx c !
     end
 end
 
@@ -2084,7 +2092,7 @@ word ctxnew ctx-block-new end
 
 #ctx-cell [*, ctx | var] -> [* | value]
 # The cell of l2s's variable (its address) in a context's block.
-word ctx-cell l2s-vars - + 16 + @ end
+word ctx-cell l2s-vars - + LibCtx.size + @ end
 
 #ctx-unmap [* | ctx] -> [*]
 # The context's mappings let go of: its heap's, its region, the log of ops
@@ -2100,7 +2108,7 @@ word ctx-unmap
         own HEAP_STATE free
         c l2s-base ctx-cell 0 == if ret end
         c zp-last ctx-cell
-        while dup 0 != do dup 8 + @ swap dup @ syscall.munmap drop end
+        while dup 0 != do dup Mapping.prev@ swap dup Mapping.bytes@ syscall.munmap drop end
         drop
         c lg-guard-page ctx-cell dup if
             4096 + c lg-buf-cell ctx-cell -
@@ -2112,7 +2120,7 @@ word ctx-unmap
         else
             drop
         end
-        c st-tab ctx-cell dup if c st-cap ctx-cell 24 * syscall.munmap end drop
+        c st-tab ctx-cell dup if c st-cap ctx-cell NameAt.size * syscall.munmap end drop
         c l2s-base ctx-cell 0x39f800000 syscall.munmap drop
     end
 end
@@ -2120,11 +2128,11 @@ end
 #ctxfree [* | ctx] -> [*]
 # The context gone (its mappings too).
 word ctxfree
-    with c in
-        c @ 0 == if ret end
-        cur-ctx @ c @ == if 0 ctx-switch end
-        c @ @ if c @ ctx-unmap end
-        c @ lib-ctx-size syscall.munmap drop
+    let c in
+        c 0 == if ret end
+        cur-ctx @ c == if 0 ctx-switch end
+        c LibCtx.held@ if c ctx-unmap end
+        c lib-ctx-size syscall.munmap drop
     end
 end
 
@@ -2132,10 +2140,10 @@ end
 # l2_ctx_eval's: the text in the context, on an
 # empty stack of its own; its top (0: none) and 0, or 0 and 1 when it fails.
 word ctx-eval
-    with a n c in
-        c @ ctx-switch
-        c @ 8 + @ sandbox swap !
-        a @ n @ lib-stk-top 0 ceval
+    let a n c in
+        c ctx-switch
+        c LibCtx.sandbox@ sandbox swap !
+        a n lib-stk-top 0 ceval
         sandbox 0 !
         ev-failed @ if drop 0 1 ret end
         dup lib-stk-top == if drop 0 else @ end
@@ -2155,16 +2163,16 @@ word wordsmarkc 2drop 0 ctx-switch nwords @ end
 word wordsforgetc
     0 ctx-switch
     nwords @ min 0
-    with lo hi cnt in
-        lo @ 0 max
-        while dup hi @ < do
-            dup 128 * dict +
-            with e in
-                e @ 8 + @ 0 > if
-                    cnt cnt @ 1 + !
-                    e @ @ e @ 8 + @ e @ 80 + @
+    let lo hi cnt in
+        lo 0 max
+        while dup hi < do
+            dup dict swap Entry.[]
+            let e:Entry in
+                e.name_len@ 0 > if
+                    cnt 1 + cnt!
+                    e.name@ e.name_len@ e.seen@
                     # (nameless: not found again, not seen again)
-                    e @ 80 + 0 ! e @ 8 + 0 !
+                    0 e.seen! 0 e.name_len!
                     if
                         2dup find-name 0 == if 2dup words-reveal end
                     end
@@ -2174,7 +2182,7 @@ word wordsforgetc
             1 +
         end
         drop
-        cnt @
+        cnt
     end
 end
 
@@ -2182,10 +2190,10 @@ end
 # The newest definition of the name (one not taken away) seen.
 word words-reveal
     over over bucket @
-    with a n e in
-        while e @ 0 != do
-            e @ @ e @ 8 + @ a @ n @ s= if e @ 80 + 1 ! ret end
-            e e @ 64 + @ !
+    let a n e:Entry in
+        while e 0 != do
+            e.name@ e.name_len@ a n s= if 1 e.seen! ret end
+            e.next@ e!
         end
     end
 end
@@ -2942,31 +2950,12 @@ section .text
 }
 ;
 
-# l2_cli, which runs l2s's whole command line: only in a library that is
+# l2_cli, which runs l2s's whole command line, and the builds that run it on
+# sources in memory (libl2s_build.sl): only in a library that is
 # asked for it (-D L2S_CLI: build/libl2s.so and libl2s-full.a), as
 # --library-dce keeps what the entries reach and this one reaches all of
 # l2s.  Without it (build/libl2s.a, linked into every program with an eval)
 # the library is the compiler alone.
 ifdef L2S_CLI
-preserve :asm lib-c-cli {
-    ret
-
-; l2_cli (argc, argv): l2s's command line, its exit status
-global l2_cli:function
-l2_cli:
-    mov rdx, rsi
-    movsxd rsi, edi
-    lea rdi, [rel w_libcli]
-    mov r8d, 2
-    call l2s_cword
-    ret
-
-section .data
-lib_own_cli:
-    dq lib_own_l2_cli, 6, l2_cli
-    dq 0
-lib_own_l2_cli: db "l2_cli"
-section .text
-}
-;
+import libl2s_build.sl
 endif

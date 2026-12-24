@@ -320,8 +320,8 @@ word doc-name
 end
 
 #doc-score [*, tab, i | terms] -> [* | score]
-# How well a file matches the terms: its name as an entry's, its header
-# 50, its text 10 (the examples'), or -1.
+# How well a file matches the terms: its path's or its last part's as an
+# entry's name, its header 50, its text 10 (the examples'), or -1.
 word doc-score
     0 with t i terms score in
         t @ i @ doc-name t @ i @ doc-text header-of t @ i @ doc-text
@@ -333,7 +333,7 @@ word doc-score
                         na nn q 1 + qn 1 - tui_has_ci? ha hn q 1 + qn 1 - tui_has_ci? or if -1 ret end
                         continue
                     end
-                    na nn q qn name-score
+                    na nn q qn name-score na nn path_base q qn name-score max
                     dup 0 == if drop ha hn q qn tui_has_ci? 50 * end
                     dup 0 == t @ T_EX == and if drop ta tn q qn tui_has_ci? 10 * end
                     dup 0 == if drop -1 ret end

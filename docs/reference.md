@@ -235,6 +235,7 @@ end
 | `word ... end must-use`, `:asm ... ; must-use` | its result must be used: a drop (`drop`, `2drop`) right after a call throws it away, which is a warning (`-W no-must-use` turns it off) and an error under `--check`; `ignore` drops it on purpose (marked so in the stdlib: the I/O, file, network, process, descriptor and thread words that return a negative errno, and those that allocate what they return: `alloc`, `halloc`, `strbuf_new`, `da_new`, `gen_new`, ...) |
 | `word ... end pure`, `:asm ... ; pure` | checked (`definition-pure-error` names the op): it reads and writes only its locals' cells, makes no list and calls only pure words (the stdlib's integer, comparison and stack words are; an `:asm` word's `pure` is taken as written); with folding on (not -O0 or --debug), a call whose arguments are integer literals runs at compile time and its results replace it (`10 fib` is `55`), when the word has an effect comment and the run ends in a million ops; at `-O3` its calls with the same arguments are made once, and out of a loop that is sure to make them |
 | `word ... end wrapping` | its arithmetic may wrap around on purpose (a hash, a random number, unsigned values): `--check-overflow` does not check the `+`, `-`, `*`, ... written in it and in its `q( ... )` quotations (the words it calls are checked unless marked too); without that option it says nothing |
+| `word ... end takes-format` | its last input is a printf format, the arguments before it (`...` in its effect comment): a `%v` in a literal format right before its call is printed by its value's kind (see `%v` under [Strings](#strings)) |
 | `word ... end noreturn`, `:asm ... ; noreturn` | a call of the word ends its path: the stack effect check, `--check-rstack` and the `unreachable` lint go no further (the stdlib's `exit`, `die`, `abort` and `abort_msg` are marked so) |
 | `word ... end returns-twice`, `:asm ... ; returns-twice` | a call of the word may be gone on from again later, with the registers put back (as C's `setjmp`: core's `get_addr`, except.sl's `try`); `-O3` compiles a word calling it with its stacks in memory across the call, or as `-O2` does when the code after the call reads a value made before it or the call is inside a `with` block |
 | `word ... end immediate` | the word runs when the parser meets it, inside a definition or at the top level, instead of being compiled into the caller |
@@ -958,6 +959,78 @@ with `__`, is its file's own, so two files may each declare a type of one name, 
 `import shapes.sl as P` gives `P.Shape`, matched as `[P.Shape.circle r] =>`. For this, and
 for `import shapes.sl only Shape`, the declaration starts its line: at the line's first
 column, or in a `private` block no further in than the block's first definition.
+
+
+### Words made for a type (`derive.sl`)
+
+`derive` makes the text, equality, hash and JSON words of a type from its fields:
+
+```l2
+import stdlib.sl
+import enum.sl
+import derive.sl
+import json.sl
+
+enum Color red green blue end derive show json
+struct Point field x i32 field y i32 field c Color end derive show eq hash json
+
+word main
+  Point.size alloc as Point 64 strbuf_new let p sb in
+    p 3 Point.x! p -4 Point.y! p Color.blue Point.c!
+    sb p Point.show strbuf_str puts               # Point(x: 3, y: -4, c: Color.blue)
+    p Point.json json_to_str puts                 # {"x":3,"y":-4,"c":"blue"}
+    "{\"x\":1,\"y\":2,\"c\":\"red\"}" json_parse Point.from-json if
+      Point.x@ puti cr                            # 1
+    else drop end
+  end
+  0
+end
+```
+
+`derive NAME ... [for TYPE]` takes the names up to the end of its line and makes
+their words for the type read last in the file, or for `TYPE`:
+
+| Name | Word | Effect |
+|---|---|---|
+| `show` | `T.show` | `[*, sb:ptr \| v:T] -> [* \| sb:ptr]`: `v` appended to a `strbuf.sl` buffer: `Point(x: 1, y: 2)`, `Color.red`, `Perm.r\|Perm.w`, `Shape.rect(w: 3, h: 4)`, `[1, 2, 3]` for an array |
+| `eq` | `T.eq` | `[*, a:T \| b:T] -> [* \| flag:flag]`: every field equal; of a variant the case, then its fields |
+| `hash` | `T.hash` | `[* \| v:T] -> [* \| hash:int]`: the same for equal values, never negative |
+| `json` | `T.json` | `[* \| v:T] -> [* \| node:ptr]`: a `json.sl` node: an object of the fields, an enum's value by its name, a bit set as an array of names, a variant as `{"case":"rect","w":3,"h":4}` |
+| | `T.from-json` | `[* \| node:ptr] -> [*, v:T \| ok:flag]`: and back; `0 0` when a field is missing, has another type or does not fit its type. A struct is on the heap (`hfree`) |
+| | `T.from-json.at` | `[*, node:ptr \| p:T] -> [* \| ok:flag]`: fills the struct at `p` (structs only) |
+
+`T` is a struct, a cstruct, an enum, a bits type, a variant or a `kind`. A field
+that is a struct, an enum, a bits type or a variant uses its type's word, which must
+exist (`derive show for Vec`, or written by hand); one of another `kind` uses its
+word when there is one, else what the kind is over. A pointer `T*` counts as its
+address; JSON takes neither pointers nor bytes without a type (`field name 24`).
+Doubles are compared as `f==` does. A record's address 0 is a value too:
+`Point(nil)`, `null` in JSON.
+
+The words are made once the program is read, so one the program defines itself is
+kept, wherever it is (a note says so: `derive-kept`), and types may use each other
+in any order. In an `eval` and in the REPL they are made at once. An error is
+`derive-invalid`, at the name in the `derive` line. When `from-json` fails, the
+variants it had made for the fields before are not freed.
+
+`derive-register NAME WORD` adds a name. `WORD` is compile-time code
+`[* | type] -> [* | text]`: it gets the type's map (as `ct-program-types` gives it; of a
+kind `name`, `form` `"kind"` and `base`) and gives the source of the words it makes, or
+`""`:
+
+```l2
+import stdlib.sl
+import derive.sl
+
+word make-fields let t in
+  "word " t "name" map-get drop string-append ".fields " string-append
+  t "fields" map-get drop list-length int>string string-append " end" string-append
+end end compile-only
+derive-register fields make-fields
+
+struct Pair field a 8 field b 8 end derive fields
+word main Pair.fields puti cr 0 end      # 2
+```
 
 ### Labels, word pointers and returns
 
@@ -1725,7 +1798,7 @@ What the handler can do with the handle:
 | `ct-def-place` | where it is: a source origin (`source-origin-start-line`, ...) |
 | `ct-def-tokens` | a word's body (a Syntax value without `word NAME` and `end`); nil for `:asm`. In a file imported `as` a name, its names with that name before them |
 | `ct-def-effect` | `[* \| h] -> [*, in \| out]`: its stack effect's counts, nil nil when it has none |
-| `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `wrapping`, `immediate`, `compile-only`, `runtime-only`) is set |
+| `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `wrapping`, `takes-format`, `immediate`, `compile-only`, `runtime-only`) is set |
 | `ct-def-set-flag` | `[*, h, flag \| on] -> [*]`: sets or clears a flag |
 | `ct-def-set-priority`, `ct-def-rename` | `[*, h \| n]`, `[*, h \| name]` |
 | `ct-def-set-effect` | `[*, h, in \| out] -> [*]`: the effect the stack check takes for it |
@@ -1814,7 +1887,7 @@ read before one.
 
 `import modifiers_builtin.sl` (imported by nothing else) makes the built-in
 modifiers (`inline`, `preserve`, `priority`, `noinline`, `noreturn`,
-`returns-twice`, `must-use`, `pure`, `wrapping`, `immediate`, `compile-only`, `runtime-only`, `runtime`) ones
+`returns-twice`, `must-use`, `pure`, `wrapping`, `takes-format`, `immediate`, `compile-only`, `runtime-only`, `runtime`) ones
 written with the API, as `control.sl` writes `if` and the loops: a program builds
 to the same code with the same messages either way
 (`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so).
@@ -2123,7 +2196,7 @@ In a handler of these events the program can be read. A definition is the handle
 | Word | Effect | Gives |
 |---|---|---|
 | `ct-program-defs` | `[*] -> [* \| list]` | the program's definitions, one for each name: by file, in the order the files were read, then by line |
-| `ct-program-types` | `[*] -> [* \| list]` | the types: maps `{name form size align file line fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type}`, an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
+| `ct-program-types` | `[*] -> [* \| list]` | the types: maps `{name form size align file line fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type kind holds array? signed?}` (`holds`: `value`, `struct` for a record in place, `bytes` for untyped ones; `kind`: what the word that reads it leaves), an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
 | `ct-program-imports` | `[*] -> [* \| list]` | the imports: maps `{path resolved file line column own?}` |
 | `ct-program-files` | `[*] -> [* \| list]` | the paths of the files read, the program's own first |
 | `ct-def-callees` | `[* \| h] -> [* \| list]` | the definitions it calls, each once, by their first call |
@@ -2131,7 +2204,10 @@ In a handler of these events the program can be read. A definition is the handle
 | `ct-def-reached?` | `[* \| h] -> [* \| flag]` | whether the program gets to it from `main`: by the calls as they were read, from `program.emitted` on by those the optimizer left |
 | `ct-def-own?` | `[* \| h] -> [* \| flag]` | whether it is in one of the program's own files (not the stdlib's) |
 
-While the program is still being read they are errors (`ct-argument-invalid`).
+While the program is still being read they are errors (`ct-argument-invalid`), except
+`ct-program-types`, which gives the types read so far. `ct-type-last [*] -> [* | name]`
+is the type read last in this file (nil: none), and `ct-program-events? [*] -> [* | flag]`
+tells whether the `program.*` events come: not in an eval or the REPL.
 
 ```l2
 import stdlib.sl
@@ -2568,7 +2644,9 @@ line. The path is searched for in the importing file's directory, then `.`,
 `./stdlib`, the `-I` directories, and the compiler's own directory and its
 `stdlib/`; so `import stdlib.sl` and `import libs/fn.sl` work from anywhere. A file
 next to the importer that hides a stdlib module of the same name is reported; write
-`import ./name.sl` to mean the local one.
+`import ./name.sl` to mean the local one. A file never imports itself: in a file
+`build.sl`, `import build.sl` is the library's, and `.` and the compiler's own
+directory, which may have another project's, are searched last.
 
 `import PATH as P` puts the names the file defines under the prefix `P.`: its words,
 `:asm` words, macros, constants, externs and structs (with their generated words),
@@ -2632,8 +2710,8 @@ does the same without a message.
 
 ### l2s built with `L2S_FULL_EVAL`
 
-`selfhost/l2s selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o l2s-full` (build.sh and
-make never do it) builds an l2s whose compile-time
+`selfhost/l2s selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o l2s-full` (build.sh
+never does it) builds an l2s whose compile-time
 code calls any of l2s's own words as `l2s.NAME` and compiles text into the
 program with `l2s-eval`; see § 12 of compile_time_reference.txt.  It carries
 its word table, so it is about 1.5 MB larger; it compiles as fast and writes
@@ -3120,6 +3198,56 @@ foo: 12 and bar
 string lists, ...), and `stdlib/fmt.sl` has printf-style formatting (`printf`,
 `sprintf`) with flags, widths and precisions, doubles included (`%f %e %g`).
 
+`%v` prints a value by its [kind](#kinds-kind-and-as):
+
+```l2
+import stdlib.sl
+import fmt.sl
+import enum.sl
+import derive.sl
+
+struct Point field x i32 field y i32 end derive show
+enum Color red green end
+
+#report [*, p:Point, c:Color | s:str] -> [*]
+word report "%v, %v: %v\n" printf end
+
+word main
+  Point.size alloc let p:Point in
+    1 p.x! 2 p.y!
+    p Color.green "a name" report
+    42 1.5 1.5 "%4v|%v|%.2v\n" printf
+  end
+  0
+end
+```
+
+```output
+Point(x: 1, y: 2), green: a name
+  42|1.5|1.50
+```
+
+The format must be a literal (or a `const` that is one) right before the call: the
+compiler then knows each value's kind there, from an effect comment, a `let` name or
+`as KIND`. An integer is printed as `%d` does it, a `ptr` as `%p`, a `str` (its two
+cells) as `%s`, a `float` as the shortest text that reads back as it (`%f` when a
+precision is given). A type with a `show` word, made by `derive show` or written by hand
+(`NAME.show [*, sb:ptr | v] -> [* | sb:ptr]`), is printed by it; an enum's or a bit set's
+value without one by its name. Width and precision are those of `%s`. A kind that is not
+known is an error at the `%v` (`format-kind-unknown`), and so is a type nothing prints
+(`format-show-missing`); in code run at compile time values have no kinds, so there `%v`
+is an error too. In a format that is no literal, `%v` takes two cells, the value and the
+address of its show word: `p &Point.show fmt printf`.
+
+The words of `fmt.sl` have this from their modifier `takes-format`, which a word of
+yours that hands its arguments on takes as well:
+
+```
+#logf [*, args ..., fmt:str] -> [*]
+word logf "log: " eprintf eprintf end
+takes-format
+```
+
 ## Standard library modules
 
 The other modules are imported by name (`import json.sl`); each imports what it
@@ -3153,13 +3281,15 @@ effect comment.
 | `term.sl`, `termios.sl` | ANSI terminal sequences, colours and styles (`term_sgr`, `SGR_RED`, ...), the terminal's size and whether to use colour (`term_size`, `term_color?`); raw terminal input and `isatty` |
 | `linedit.sl` | reading a line from a terminal, edited in place (`le_new`, `le_read`): the usual Emacs keys, a history kept in a file (`le_history_file`, `le_history_save`) and Tab completion from a word the program gives (`le_set_completer`); a plain read when not on a terminal |
 | `live.sl`, `live_client.sl` | `--live` (a program that takes new definitions while it runs): the program's side, which `--live` imports itself, and the client's: `live_send` sends a text to the program of a PID, `live_connect` and `live_answer` do so without waiting |
-| `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](tutorials/build.md)) |
+| `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `target-compile`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](tutorials/build.md)) |
 | `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
 | `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); see [tutorials/data_and_strings.md](tutorials/data_and_strings.md#code-as-a-value-quotations) |
 | `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
+| `l2build.sl` | programs compiled while the program runs, from texts in memory or files (`l2_build_new`, `l2_build_source`, `l2_build_option`, `l2_build_run`), with their diagnostics as structs (`l2_build_diag`, `BuildDiag`); needs l2s's shared library (see [embedding](tutorials/embedding.md)) |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
+| `derive.sl`, `derive_json.sl` | a type's text, equality, hash and JSON words made from its fields (see [Words made for a type](#words-made-for-a-type-derivesl)) |
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](#bodies-as-trees-and-new-bodies)) |
 | `plugins/lint/*.sl` | the lints of `-W NAME` (see [Lints](#lints)) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](#plugins)) |

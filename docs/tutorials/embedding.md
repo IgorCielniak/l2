@@ -12,11 +12,11 @@ tutorial shows the C API of
 ## Building and linking
 
 ```bash
-make                                 # selfhost/l2s, build/libl2.so, build/libl2.a, the tools
+./build.sh                           # selfhost/l2s, build/libl2.so, build/libl2.a, the tools
 bash tools/build_l2_lib.sh           # the libraries alone, as a script
 ```
 
-The library is built as `build/libl2s.*` (by `tools/build_libl2s.sh`, with
+The library is built as `build/libl2s.*` (with
 `selfhost/l2s`), and `build/libl2.*` is a copy of it. Without `selfhost/l2s`, the
 build makes it from its seed first (`selfhost/seed/l2s`).
 
@@ -26,7 +26,7 @@ A C host includes `libs/l2.h` and links `build/libl2.so`:
 cc -O2 host.c -I. -Lbuild -ll2 -Wl,-rpath,build -o host
 ```
 
-`make install` puts `libl2.so`, `libl2.a`, `l2.h` and a `libl2.pc` for
+`./build.sh install` puts `libl2.so`, `libl2.a`, `l2.h` and a `libl2.pc` for
 `pkg-config` under `PREFIX` (default `/usr/local`), with the stdlib, which the
 installed library finds by itself:
 
@@ -347,13 +347,53 @@ The libraries differ here:
 program would (`argv[0]` is the program's name), and returns its exit status. It
 runs in a child of the host, so a failed compile returns 1 and the host goes on.
 The diagnostics go to the host's stderr, and the host's buffered output is
-written first. l2s's finds the stdlib in the library's tree (`$L2_ROOT` when it is
+written first. l2s finds the stdlib in the library's tree (`$L2_ROOT` when it is
 set).
 
 ```c
 char *args[] = {"l2", "prog.sl", "-o", "prog", NULL};
 int status = l2_cli(4, args);
 ```
+
+### Compiling texts, with the diagnostics as structs
+
+A build (`l2_build`) is the same compile for a host that has the program in memory
+and wants to know what is wrong with it. Its sources are texts with names: the first
+is the program, and an import finds the others under their names before it looks for
+files. Its options are l2s's.
+
+```c
+#include "libs/l2.h"
+#include <stdio.h>
+
+int main(void) {
+    l2_build *b = l2_build_new();
+    l2_build_source(b, "main.sl", "import stdlib.sl\nimport rules.sl\n"
+                                  "word main 200 half puti cr 0 end\n", -1);
+    l2_build_source(b, "rules.sl", "word half 2 / end\n", -1);
+    l2_build_option(b, "-o");
+    l2_build_option(b, "prog");
+    l2_build_set_timeout(b, 10000);              /* milliseconds */
+    int status = l2_build_run(b);                /* 0: ./prog is there */
+    l2_diagnostic d;
+    for (int i = 0; l2_build_diag(b, i, &d); i++)
+        fprintf(stderr, "%s:%ld:%ld: %s: %s\n", d.path ? d.path : "-",
+                (long)d.line, (long)d.column, d.severity, d.message);
+    l2_build_free(b);
+    return status != 0;
+}
+```
+
+`l2_build_run` returns l2s's exit status, 128 and the signal's number when the
+compile crashed, -2 when it took longer than the timeout and -1 when it could not be
+started. What else it wrote (compile-time code's output, the assembly with
+`--emit-asm -o -`) is `l2_build_output`'s. The strings stay until the build's next
+run or its end. A text of length -1 goes up to its NUL.
+
+Like `l2_cli`, a build runs in a child of the host: compile-time code that crashes,
+exits or never ends does not take the host down, and the host's SIGCHLD handler does
+not hear of the child. It is no sandbox: compile-time code has the host's rights.
+One compile runs at a time, and evals in other threads wait for it.
 
 ## Eval from an L2 program
 
@@ -402,8 +442,8 @@ The self-hosted compiler's library, `selfhost/libl2s.sl`, is `libl2`
 (`build/libl2s.so` is the same library under its own name):
 
 ```bash
-bash tools/build_libl2s.sh      # build/libl2s.a and build/libl2s.so, with selfhost/l2s
-make libl2s-full                # build/libl2s-full.a: the static library with l2_cli too
+./build.sh libl2s               # build/libl2s.a and build/libl2s.so, with selfhost/l2s
+./build.sh libl2s-full          # build/libl2s-full.a: the static library with l2_cli and l2_build_* too
 ```
 
 It compiles eval'd text with l2s itself into memory and runs it as native code, so
@@ -412,9 +452,9 @@ it in its compile-time VM). The first eval starts the session, which compiles th
 stdlib (about 15 ms); each eval after it costs some microseconds. Eval'd code goes
 through l2s's optimizer (folding, inlining small words, an earlier eval's too, tail
 jumps, the asm pass), and the library has only the words its entry points reach
-(`--library-dce`). Only `l2_cli` reaches l2s's command line: `build/libl2s.so` has
-it, `build/libl2s.a` does not, and `build/libl2s-full.a` is the static library for an
-L2 program that calls it.
+(`--library-dce`). Only `l2_cli` and `l2_build_*` reach l2s's command line:
+`build/libl2s.so` has them, `build/libl2s.a` does not, and `build/libl2s-full.a` is
+the static library for an L2 program that calls them.
 
 An L2 program reaches it through `stdlib/eval.sl`, without the C API. l2s links
 `build/libl2s.a` into a program that imports it (`L2S_LIB` names another archive,
@@ -487,6 +527,38 @@ without `--source-embed` the text fails to compile with `unknown word 'tax'`
 (`--word-table` works too, with `--no-dce` or with `preserve word tax`). The path given
 to `eval-file` is opened as the program would open it, relative to its working
 directory.
+
+`stdlib/l2build.sl` has the builds of `libs/l2.h` for L2 programs (see
+[above](#compiling-texts-with-the-diagnostics-as-structs)), with `BuildDiag` for a
+diagnostic:
+
+```l2
+import stdlib.sl
+import l2build.sl
+
+word main
+  l2_build_new
+  let b in
+    b "main.sl" "import stdlib.sl\nword main oops 0 end" l2_build_source
+    b "--check" l2_build_option
+    b l2_build_run puti cr                 # 1
+    b l2_build_diags for i in
+      b i l2_build_diag
+      let d in
+        d BuildDiag.line@ puti ": " write_buf
+        d BuildDiag.message@ dup strlen puts  # 2: unknown word 'oops'
+      end
+    end
+    b l2_build_free
+  end
+  0
+end
+```
+
+l2s links such a program with `build/libl2s.so`, which it loads from there when it
+runs. `L2S_LIB=build/libl2s-full.a` puts the library into the program (5 MB). To run
+the l2s program instead, several compiles at a time and with a cache, use
+[build.sl](build.md).
 
 ## Common mistakes
 

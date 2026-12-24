@@ -72,19 +72,19 @@ word live-symbols
     let fd in
         fd 0 < if "[error] live: the program's file cannot be read" l2s-die end
         fd statbuf syscall.fstat drop
-        0 statbuf 48 + @ 1 2 fd 0 syscall.mmap
+        0 statbuf Stat.size@ 1 2 fd 0 syscall.mmap
         fd syscall.close drop
-        let m in
+        let m:ElfHdr in
             m 0 < if "[error] live: the program's file cannot be read" l2s-die end
-            m 40 + @ m +
-            let sh in
-                m 60 + u16@ for i in
-                    sh i 64 * + 4 + u32@ 2 == if
-                        m sh i 64 * +
-                        dup 24 + @ m + over 32 + @ 24 /
-                        2 pick 40 + u32@ 64 * sh + 24 + @ m +
-                        live-symbols-of
-                        2drop ret
+            m.shoff@ m + as ElfShdr
+            let sh:ElfShdr in
+                m.shnum@ for i in
+                    sh i ElfShdr.[]
+                    let s:ElfShdr in
+                        s.type@ 2 == if
+                            s.offset@ m + s.size@ ElfSym.size / sh s.link@ ElfShdr.[] ElfShdr.offset@ m +
+                            live-symbols-of ret
+                        end
                     end
                 end
             end
@@ -93,24 +93,24 @@ word live-symbols
     "[error] live: the program has no symbols (it is stripped)" l2s-die
 end
 
-#live-symbols-of [*, syms, n | strs] -> [*]
+#live-symbols-of [*, syms:ElfSym, n | strs] -> [*]
 word live-symbols-of
     0
-    let syms n strs base in
+    let syms:ElfSym n strs base in
         n for i in
-            syms i 24 * + u32@ strs + "l2_live_info\0" drop 13 memeq if
-                live-info syms i 24 * + 8 + @ - base!
+            syms i ElfSym.[] ElfSym.name@ strs + "l2_live_info\0" drop 13 memeq if
+                live-info syms i ElfSym.[] ElfSym.value@ - base!
             end
         end
         n for i in
-            syms i 24 * +
-            let s in
-                s 6 + u16@ dup 0 != swap 0xfff1 != and if
-                    s u32@ strs + dup strlen
+            syms i ElfSym.[]
+            let s:ElfSym in
+                s.shndx@ dup 0 != swap 0xfff1 != and if
+                    s.name@ strs + dup strlen
                     let a k in
                         k 0 > if a k "." has-text? not else 0 end
                         if a 2 "L_" s= not else 0 end if
-                            a k st-find nip not if a k s 8 + @ base + 0 st-put end
+                            a k st-find nip not if a k s.value@ base + 0 st-put end
                         end
                     end
                 end
@@ -121,12 +121,28 @@ end
 
 # ---- The program's text ----------------------------------------------------
 
+# A file embedded in the program.
+struct LiveFile
+    field path ptr
+    field path_len int
+    field text ptr
+    field text_len int
+end
+
 global live-files       # the files embedded: their table (its count first),
 global live-fds         # and each one's descriptor + 1 (0: not made)
 
 #live-after [* | table] -> [* | table']
 # The table after one of strings.
-word live-after dup @ 16 * + 8 + end
+word live-after dup @ Text.size * + 8 + end
+
+#live-string [*, table | i] -> [*, addr | n]
+# A string of the table.
+word live-string swap 8 + swap Text.[] dup Text.at@ swap Text.len@ end
+
+#live-embed [* | i] -> [* | file:LiveFile]
+# A file embedded.
+word live-embed live-files @ 8 + swap LiveFile.[] end
 
 #live-fd-path [* | fd] -> [* | path]
 # A path that opens the file again (this thread's: its descriptors are its
@@ -146,16 +162,16 @@ word live-embedded
     live-path str-text
     let a n in
         live-files @ @ for i in
-            live-files @ 8 + i 32 * +
-            let f in
-                f @ f 8 + @ a n s= if
+            i live-embed
+            let f:LiveFile in
+                f.path@ f.path_len@ a n s= if
                     live-fds @ i 8 * +
                     let c in
                         c @ 0 == if
                             "l2-live-source" drop 1 2 319 syscall
                             dup 0 < if "[error] live: cannot hold the program's text" l2s-die end
                             c over 1 + !
-                            f 16 + @ f 24 + @ write-all
+                            f.text@ f.text_len@ write-all
                         end
                         c @ 1 - live-fd-path 0 0 syscall.open ret
                     end
@@ -196,9 +212,9 @@ word live-source-line
             dup if ret end drop 2drop
         end
         live-files @ @ for i in
-            live-files @ 8 + i 32 * +
-            let q in
-                q @ q 8 + @ pa pn s= if q 16 + @ q 24 + @ ln live-nth-line ret end
+            i live-embed
+            let q:LiveFile in
+                q.path@ q.path_len@ pa pn s= if q.text@ q.text_len@ ln live-nth-line ret end
             end
         end
     end
@@ -210,27 +226,27 @@ end
 word live-setup
     live-info 8 +
     # (relative paths are as they were; the thread's directory is its own)
-    dup 8 + @ 1 80 syscall drop
+    dup 0 live-string drop 1 80 syscall drop
     live-after
     let input in
         input live-after
-        dup @ for i in dup 8 + i 16 * + dup @ swap 8 + @ add-define end
+        dup @ for i in dup i live-string add-define end
         live-after
         nincs 0 !
         dup @ for i in
-            dup 8 + i 16 * + dup @ swap 8 + @
+            dup i live-string
             i incs entry
-            let a n e in e a ! e 8 + n ! end
+            let a n e:Text in a e.at! n e.len! end
         end
         nincs over @ !
         live-after
-        dup @ for i in dup 8 + i 16 * + dup @ swap 8 + @ plg-add end
+        dup @ for i in dup i live-string plg-add end
         live-after
         live-files over !
         @ 1 max 8 *
         let n in live-fds n halloc ! live-fds @ n 0 fill-bytes end
         base-ndefs ndefs @ !
-        in-path input 8 + @ !
+        in-path input 0 live-string drop !
     end
     live-open &live-embedded !
     live-source &live-source-line !
@@ -262,6 +278,7 @@ word live-first-body
         a n a n live-embedded compile-file
     end
     compile-tail
+    fv-nv @ if fv-define end
     dg-errs @ 0 > if dg-finish end
     match-late-check
     stack-checks
@@ -292,10 +309,22 @@ global live-text-n      # length, and the line of its first character
 global live-path-a
 global live-path-n
 global live-line
-global live-new         # the text's words that replace one or are new: (entry,
-                        # the one replaced (0: none), its cells taken and left),
-global live-new-n       # 32 bytes each, how many
+global live-new         # the text's words that replace one or are new,
+global live-new-n       # how many
 global live-bad         # why the text is refused, so far (a count)
+
+# A word of the text's.
+struct LiveWord
+    field entry Entry*
+    field old Entry*        # the one it replaces (0: none)
+    field ins int           # the cells that one takes and leaves
+    field outs int
+    field cell ptr          # the name of its cell's label, a string's record (0: it
+                            # has none)
+end
+
+#live-word [* | i] -> [* | word:LiveWord]
+word live-word live-new @ swap LiveWord.[] end
 
 #live-say [* | from] -> [*]
 # The text put into ct-tb from there on, on stderr.
@@ -311,29 +340,29 @@ word live-refuse
     "\n" tb-append live-say
 end
 
-#live-at [* | entry] -> [*]
+#live-at [* | entry:Entry] -> [*]
 # "\n  --> FILE:LINE:COLUMN" of the definition.
 word live-at
     lw-rec
-    let r in
-        r 8 + @ if
-            "\n  --> " tb-append r 8 + @ file-abs-path str-text tb-append
-            ":" tb-append r 32 + @ tb-dec ":" tb-append r lw-col tb-dec
+    let r:Def in
+        r.file@ if
+            "\n  --> " tb-append r.file@ file-abs-path str-text tb-append
+            ":" tb-append r.line@ tb-dec ":" tb-append r lw-col tb-dec
         end
     end
 end
 
-#live-file-of [*] -> [* | file]
+#live-file-of [*] -> [* | file:File]
 # The program's file of the path sent (0: none), its main one for a text
 # that is not of a file (<repl>).
 word live-file-of
     live-path-n @ 1 > if live-path-a @ 1 + c@ '<' == else 0 end if main-file @ ret end
     nfiles @ for i in
         i files entry
-        let f in
-            f 8 + @ if
-                f @ c@ '<' != if
-                    f @ f 8 + @ live-path str-text live-path-a @ live-path-n @ s= if f ret end
+        let f:File in
+            f.path_len@ if
+                f.path@ c@ '<' != if
+                    f.path@ f.path_len@ live-path str-text live-path-a @ live-path-n @ s= if f ret end
                 end
             end
         end
@@ -341,21 +370,21 @@ word live-file-of
     0
 end
 
-#live-raw [* | file] -> [*, text | n]
+#live-raw [* | file:File] -> [*, text | n]
 # The text of a file of the program's as it was embedded (0 0: none).
 word live-raw
-    let f in
+    let f:File in
         live-files @ @ for i in
-            live-files @ 8 + i 32 * +
-            let q in
-                q @ q 8 + @ f @ f 8 + @ live-path str-text s= if q 16 + @ q 24 + @ ret end
+            i live-embed
+            let q:LiveFile in
+                q.path@ q.path_len@ f.path@ f.path_len@ live-path str-text s= if q.text@ q.text_len@ ret end
             end
         end
     end
     0 0
 end
 
-#live-rename-file [*, start, end | file] -> [*, start' | end']
+#live-rename-file [*, start, end | file:File] -> [*, start' | end']
 # ns-rename-file, the names of the program's file it is a part of (0: none)
 # known too: the private words of the file it does not define itself.
 word live-rename-file
@@ -372,7 +401,7 @@ word live-rename-file
                 let be in
                     ns-nskip 0 !
                     b be ns-names
-                    file @ 16 + @ file @ 24 + @ file @ @ file @ 8 + @ ns-prefixes
+                    file @ let f:File in f.dev@ f.ino@ f.path@ f.path_len@ end ns-prefixes
                     b be ns-only-scan or
                     ns-nskip 0 !
                     s e ns-only-scan drop
@@ -388,12 +417,12 @@ end
 # and its alias are the text's.
 word live-compile-text
     live-file-of nfiles @ files entry
-    let old rec in
-        rec live-path-a @ ! rec 8 + live-path-n @ !
-        rec 16 + old if old 16 + @ else 0 end !
-        rec 24 + old if old 24 + @ else 0 end !
-        rec 48 + old if old 48 + @ else 0 end !
-        rec 56 + old if old 56 + @ else 0 end !
+    let old:File rec:File in
+        live-path-a @ rec.path! live-path-n @ rec.path_len!
+        old if old.dev@ else 0 end rec.dev!
+        old if old.ino@ else 0 end rec.ino!
+        old if old.alias@ else 0 end rec.alias!
+        old if old.alias_len@ else 0 end rec.alias_len!
         own-c nfiles @ + 0 c!
         nfiles nfiles @ 1 + !
         src-free @ 0 c! src-free src-free @ 1 + !
@@ -403,13 +432,13 @@ word live-compile-text
             live-line @ 1 - 0 max for src-free @ '\n' c! src-free src-free @ 1 + ! end
             live-text @ src-free @ live-text-n @ copy-bytes
             src-free src-free @ live-text-n @ + !
-            rec 32 + src-free @ ! rec 40 + start !
+            src-free @ rec.end! start rec.start!
             file rec !
-            alias rec 48 + @ ! alias-len rec 56 + @ !
+            alias rec.alias@ ! alias-len rec.alias_len@ !
             start src-free @ old live-rename-file drop
             alias-len 0 !
             let s2 in
-                rec 32 + src-free @ ! rec 40 + s2 !
+                src-free @ rec.end! s2 rec.start!
                 cur s2 ! src-end src-free @ ! lineno 1 ! mfloor mdepth @ !
                 rec s2 compile-source-nested
             end
@@ -420,22 +449,22 @@ word live-compile-text
     dg-errs @ 0 > if dg-finish end
 end
 
-#live-older [* | entry] -> [* | entry']
+#live-older [* | entry:Entry] -> [* | entry':Entry]
 # The definition of its name before the text (0: none).
 word live-older
-    let e in
-        e 64 + @
-        let p in
+    let e:Entry in
+        e.next@
+        let p:Entry in
             while p do
-                p @ p 8 + @ e @ e 8 + @ s= if p dict - 128 / m-nwords @ < if p ret end end
-                p 64 + @ p!
+                p.name@ p.name_len@ e.name@ e.name_len@ s= if p entry-no m-nwords @ < if p ret end end
+                p.next@ p!
             end
         end
     end
     0
 end
 
-#live-cells [* | entry] -> [*, taken | left]
+#live-cells [* | entry:Entry] -> [*, taken | left]
 # The cells it takes and leaves, as the check found them, else as its
 # comment says (-1 -1: not known).
 word live-cells
@@ -450,21 +479,20 @@ end
 #live-collect [*] -> [*]
 # The text's words in force, with what they replace.
 word live-collect
-    live-new nwords @ m-nwords @ - 1 max 32 * ct-alloc !
+    live-new nwords @ m-nwords @ - 1 max LiveWord.size * ct-alloc !
     live-new-n 0 !
     nwords @ m-nwords @ - for i in
-        m-nwords @ i + 128 * dict +
-        let e in
-            e @ e 8 + @ find-name e == if
-                live-new @ live-new-n @ 32 * +
+        dict m-nwords @ i + Entry.[]
+        let e:Entry in
+            e.name@ e.name_len@ find-name e == if
+                live-new-n @ live-word
                 e live-older
-                let q old in
-                    q e ! q 8 + old !
-                    old if old live-cells else 0 0 end
-                    q 24 + swap ! q 16 + swap !
+                let q:LiveWord old in
+                    e q.entry! old q.old! 0 q.cell!
+                    old if old live-cells else 0 0 end q.outs! q.ins!
                     # (the checks take a name at its first definition, with
                     # none counted before it)
-                    e 96 + 0 !
+                    0 e.before!
                     live-new-n live-new-n @ 1 + !
                 end
             end
@@ -504,18 +532,18 @@ word struct-name-at?
     end
 end
 
-#live-struct-made? [* | entry] -> [* | flag]
+#live-struct-made? [* | entry:Entry] -> [* | flag]
 # A word a struct, cstruct or cunion made.
 word live-struct-made?
-    lw-rec dup @ swap 56 + @ dup rot == if drop 0 ret end
+    lw-rec dup Def.at@ swap Def.shown@ dup rot == if drop 0 ret end
     dup if struct-name-at? end
 end
 
-#live-changed? [*, new | old] -> [* | flag]
+#live-changed? [*, new:Entry | old:Entry] -> [* | flag]
 # Its text is another one (one not known is, but a word made by a macro or
 # compile-time code has none: 0).
 word live-changed?
-    over lw-rec dup @ swap 56 + @ == -rot
+    over lw-rec dup Def.at@ swap Def.shown@ == -rot
     def-source swap def-source
     let written a b in
         a 0 == b 0 == or if written ret end
@@ -523,63 +551,63 @@ word live-changed?
     end
 end
 
-#live-check-effect [* | q] -> [*]
+#live-check-effect [* | q:LiveWord] -> [*]
 # The word takes and leaves what the one it replaces does: the code calling
 # it was compiled for that.
 word live-check-effect
-    let q in
-        q @ live-cells
+    let q:LiveWord in
+        q.entry@ live-cells
         let i o in
-            i q 16 + @ == o q 24 + @ == and not if
+            i q.ins@ == o q.outs@ == and not if
                 ct-tb-n @
-                "live: '" tb-append q @ @ q @ 8 + @ fx-source-name tb-append "' was " tb-append
-                q 16 + @ q 24 + @ tb-effect ", not " tb-append i o tb-effect
-                q @ live-at
+                "live: '" tb-append q.entry@ dup Entry.name@ swap Entry.name_len@ fx-source-name tb-append "' was " tb-append
+                q.ins@ q.outs@ tb-effect ", not " tb-append i o tb-effect
+                q.entry@ live-at
                 live-refuse ret
             end
         end
-        q 8 + @ fx-rdecl fx-rok @ fx-rin @ fx-rout @
-        q @ fx-rdecl
+        q.old@ fx-rdecl fx-rok @ fx-rin @ fx-rout @
+        q.entry@ fx-rdecl
         let ok ri ro in
             fx-rok @ if ok if fx-rin @ ri == fx-rout @ ro == and else fx-rin @ fx-rout @ == end
             else ok if ri ro == else 1 end end
             not if
                 ct-tb-n @
-                "live: '" tb-append q @ @ q @ 8 + @ fx-source-name tb-append
+                "live: '" tb-append q.entry@ dup Entry.name@ swap Entry.name_len@ fx-source-name tb-append
                 "' had another effect on the return stack" tb-append
-                q @ live-at
+                q.entry@ live-at
                 live-refuse
             end
         end
     end
 end
 
-#live-check-word [* | q] -> [*]
+#live-check-word [* | q:LiveWord] -> [*]
 # A definition of the text that replaces one.
 word live-check-word
-    dup 8 + @
-    let q old in
+    dup LiveWord.old@
+    let q:LiveWord old:Entry in
         old 0 == if ret end
-        q @ live-struct-made? if ret end
-        old lw-rec 8 + @ dup if own-file? end not if
+        q.entry@ live-struct-made? if ret end
+        old lw-rec Def.file@ dup if own-file? end not if
             # (the text of an enum, a macro of the stdlib's: its words too)
-            q @ lw-rec 8 + @ dup if own-file? end if
+            q.entry@ lw-rec Def.file@ dup if own-file? end if
                 ct-tb-n @
-                "live: '" tb-append q @ @ q @ 8 + @ tb-append
+                "live: '" tb-append q.entry@ dup Entry.name@ swap Entry.name_len@ tb-append
                 "' is not a word of the program's own files: only those can be replaced" tb-append
-                q @ live-at
+                q.entry@ live-at
                 live-refuse
             end
             ret
         end
         # (compile-time code and constants have none)
         old ct-def? if ret end
-        q @ ct-def? if ret end
-        old 32 + @ 1 == if
-            q @ 32 + @ 1 == if
-                old 40 + @ old 48 + @ q @ 40 + @ q @ 48 + @ s= not if
+        q.entry@ ct-def? if ret end
+        old.kind@ 1 == if
+            q.entry@ Entry.kind@ 1 == if
+                old.body@ old.body_n@ q.entry@ dup Entry.body@ swap Entry.body_n@ s= not if
                     ct-tb-n @
-                    "live: warning: the constant '" tb-append q @ @ q @ 8 + @ tb-append
+                    "live: warning: the constant '" tb-append q.entry@ dup Entry.name@ swap Entry.name_len@ tb-append
                     "' has another value now: the words not sent keep the old one\n" tb-append
                     live-say
                 end
@@ -587,14 +615,14 @@ word live-check-word
             ret
         end
         q live-check-effect
-        q @ old live-changed? if
-            old 112 + @ 128 band 0 != if
+        q.entry@ old live-changed? if
+            old.flags@ 128 band 0 != if
                 ct-tb-n @
-                "live: warning: '" tb-append q @ @ q @ 8 + @ fx-source-name tb-append
+                "live: warning: '" tb-append q.entry@ dup Entry.name@ swap Entry.name_len@ fx-source-name tb-append
                 "' was inline: the words it was copied into keep the old code\n" tb-append
                 live-say
             end
-            q @ @ q @ 8 + @ "main" s= if
+            q.entry@ dup Entry.name@ swap Entry.name_len@ "main" s= if
                 "live: warning: 'main' is running: its new code would run when it is called again\n" 2 -rot write-all
             end
         end
@@ -606,33 +634,33 @@ end
 word live-check-words
     let same in
         live-new-n @ for i in
-            live-new @ i 32 * +
-            let q in
-                q 8 + @ if q @ q 8 + @ live-changed? not else 0 end same == if q live-check-word end
+            i live-word
+            let q:LiveWord in
+                q.old@ if q.entry@ q.old@ live-changed? not else 0 end same == if q live-check-word end
             end
         end
     end
 end
 
-#live-same-field? [*, field | field'] -> [* | flag]
+#live-same-field? [*, field:FieldRec | field':FieldRec] -> [* | flag]
 word live-same-field?
-    let a b in
-        a @ a 8 + @ b @ b 8 + @ s=
-        a 16 + @ b 16 + @ == and
-        a 24 + @ b 24 + @ == and
-        a 32 + @ b 32 + @ == and
-        a 40 + @ b 40 + @ == and
-        a 48 + @ 0 != b 48 + @ 0 != == and
+    let a:FieldRec b:FieldRec in
+        a.name@ a.name_len@ b.name@ b.name_len@ s=
+        a.off@ b.off@ == and
+        a.bytes@ b.bytes@ == and
+        a.access@ b.access@ == and
+        a.count@ b.count@ == and
+        a.struct@ 0 != b.struct@ 0 != == and
     end
 end
 
-#live-same-layout? [*, struct | struct'] -> [* | flag]
+#live-same-layout? [*, struct:StructRec | struct':StructRec] -> [* | flag]
 word live-same-layout?
-    let a b in
-        a 16 + @ b 16 + @ == a 24 + @ b 24 + @ == and a 32 + @ b 32 + @ == and a 48 + @ b 48 + @ == and
+    let a:StructRec b:StructRec in
+        a.bytes@ b.bytes@ == a.align@ b.align@ == and a.form@ b.form@ == and a.count@ b.count@ == and
         not if 0 ret end
-        a 48 + @ for i in
-            a 40 + @ i + sf-ent b 40 + @ i + sf-ent live-same-field? not if 0 ret end
+        a.count@ for i in
+            a.first@ i + sf-ent b.first@ i + sf-ent live-same-field? not if 0 ret end
         end
         1
     end
@@ -645,26 +673,26 @@ word live-check-structs
     let from in
         sr-n @ from - 0 max for i in
             from i + sr-ent
-            let s in
-                s 56 + @
+            let s:StructRec in
+                s.prev@
                 let p in
                     while p do
                         p 1 - sr-ent
-                        let o in
-                            o @ o 8 + @ s @ s 8 + @ s= if
+                        let o:StructRec in
+                            o.name@ o.name_len@ s.name@ s.name_len@ s= if
                                 o s live-same-layout? not if
                                     ct-tb-n @
-                                    "live: the layout of struct '" tb-append s @ s 8 + @ tb-append
+                                    "live: the layout of struct '" tb-append s.name@ s.name_len@ tb-append
                                     "' is not the running program's: build it again" tb-append
-                                    s 64 + @ if
-                                        "\n  --> " tb-append s 64 + @ file-abs-path str-text tb-append
-                                        ":" tb-append s 72 + @ tb-dec ":1" tb-append
+                                    s.file@ if
+                                        "\n  --> " tb-append s.file@ file-abs-path str-text tb-append
+                                        ":" tb-append s.line@ tb-dec ":1" tb-append
                                     end
                                     live-refuse
                                 end
                                 break
                             end
-                            o 56 + @ p!
+                            o.prev@ p!
                         end
                     end
                 end
@@ -736,10 +764,10 @@ end
 word live-reach
     top-cnt 0 !
     live-new-n @ for i in
-        live-new @ i 32 * +
-        let q in
-            q @ ct-def? q @ 32 + @ 1 == or q 8 + @ 0 == or if else
-                top-list @ top-cnt @ 8 * + q @ !
+        i live-word
+        let q:LiveWord in
+            q.entry@ ct-def? q.entry@ Entry.kind@ 1 == or q.old@ 0 == or if else
+                top-list @ top-cnt @ 8 * + q.entry@ !
                 top-cnt top-cnt @ 1 + !
             end
         end
@@ -753,20 +781,20 @@ end
 # cell of its own.
 word live-text-stubs
     live-new-n @ for i in
-        live-new @ i 32 * +
-        let q in
-            q @ live-own? if
+        i live-word
+        let q:LiveWord in
+            q.entry@ live-own? if
                 ct-tb-n @
                 let s in
-                    "lv_" tb-append q @ live-rename tb-append
+                    "lv_" tb-append q.entry@ live-rename tb-append
                     s tb-take
                     let v in
                         v str-text st-find nip not if v str-text 3 - swap 3 + swap live-stub end
                         # (kept: its label is gone once the code is placed)
-                        q 16 + v !
+                        v q.cell!
                     end
                 end
-            else q 16 + 0 ! end
+            end
         end
     end
 end
@@ -784,9 +812,11 @@ word live-body
     let structs in
         "default rel" say
         "section .text" say
+        fv-done fv-n @ !
         live-compile-text
         tail-quiet 1 !
         compile-tail
+        fv-nv @ if fv-define end
         dg-errs @ 0 > if dg-finish end
         top-form-check
         dg-errs @ 0 > if dg-finish end
@@ -826,20 +856,20 @@ end
 word live-apply
     0
     live-new-n @ for i in
-        live-new @ i 32 * +
-        let q in
-            q 16 + @ if
-                q 16 + @ str-text st-find
-                q 16 + @ str-text 1 - swap 1 + swap st-find
+        i live-word
+        let q:LiveWord in
+            q.cell@ if
+                q.cell@ str-text st-find
+                q.cell@ str-text 1 - swap 1 + swap st-find
                 let cell ok code ok2 in
                     ok ok2 and if
                         cell code !
                         1 +
-                        q 8 + @ 0 == if "live: new word '" 1 else q @ q 8 + @ live-changed? if "live: replaced '" 1 else 0 0 0 end end
+                        q.old@ 0 == if "live: new word '" 1 else q.entry@ q.old@ live-changed? if "live: replaced '" 1 else 0 0 0 end end
                         if
                             ct-tb-n @ -rot tb-append
-                            q @ live-struct-made? if ct-tb-n swap ! else
-                                q @ @ q @ 8 + @ fx-source-name tb-append "'\n" tb-append live-say
+                            q.entry@ live-struct-made? if ct-tb-n swap ! else
+                                q.entry@ dup Entry.name@ swap Entry.name_len@ fx-source-name tb-append "'\n" tb-append live-say
                             end
                         else 2drop end
                     end
@@ -855,7 +885,7 @@ word live-undo
     let ns nf files0 in
         while sr-n @ ns > do
             sr-n sr-n @ 1 - !
-            sr-n @ sr-ent dup @ over 8 + @ sr-bucket swap 56 + @ !
+            sr-n @ sr-ent dup StructRec.name@ over StructRec.name_len@ sr-bucket swap StructRec.prev@ !
         end
         sf-n nf !
         nfiles files0 !
@@ -865,11 +895,20 @@ end
 #live-again [*] -> [* | 0]
 word live-again tl-file 0 ! stack-checks dg-n 0 ! dg-errs 0 ! dg-warns 0 ! 0 end
 
-#livepatch [* | req] -> [* | status]
+# What l2s_live_patch is given.
+struct LiveRequest
+    field text ptr
+    field text_len int
+    field path ptr
+    field path_len int
+    field line int          # the line of the text's first character
+end
+
+#livepatch [* | req:LiveRequest] -> [* | status]
 # The text of the request taken into the program: 0 when its words are in
 # force.  What there is to say is on stderr.
 word livepatch
-    let req in
+    let req:LiveRequest in
         live-dead @ if "live: the program's own text could not be read: build it again\n" 2 -rot write-all 1 ret end
         live-ctx @ 0 == if
             live-ctx ctx-block-new !
@@ -878,14 +917,14 @@ word livepatch
         else
             live-ctx @ ctx-switch
         end
-        live-text req @ ! live-text-n req 8 + @ !
+        live-text req.text@ ! live-text-n req.text_len@ !
         # (<repl> is no file: /<repl>, a name none has, taken as the program's
         # own)
-        req 16 + @ req 24 + @ over c@ '<' == if
+        req.path@ req.path_len@ over c@ '<' == if
             ct-tb-n @ -rot '/' tb-byte tb-append tb-take
         else live-path end
         str-text live-path-n swap ! live-path-a swap !
-        live-line req 32 + @ !
+        live-line req.line@ !
         ev-mark
         last-def 0 ! last-entry 0 !
         sr-n @ sf-n @ nfiles @

@@ -98,6 +98,8 @@
 
 (modifier) @keyword.modifier
 
+"private" @keyword.modifier
+
 [
   "if"
   "else"
@@ -263,6 +265,17 @@
 
 (kind_declaration
   name: (word) @type)
+
+; VALUE as KIND, import PATH only NAMES
+((word) @keyword
+  .
+  (word) @type
+  (#eq? @keyword "as"))
+
+((import_statement)
+  .
+  (word) @keyword.import
+  (#eq? @keyword.import "only"))
 
 (struct_definition
   name: (word) @type.definition)

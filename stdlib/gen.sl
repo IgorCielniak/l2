@@ -62,7 +62,7 @@
 #   [gen + 160]  defers       its chain of scopes with defers, the same way
 #   [gen + 168]  the outermost of that chain, a frame as the compiler's
 #                (except.sl): a mask (0), the code a throw calls when it
-#                leaves the generator (__gen_left), the caller's chain; the
+#                leaves the generator (_gen_left), the caller's chain; the
 #                frame's address is gen + 192
 #   [gen + 192]  the caller's innermost try and [gen + 200] arena-scope at
 #                the last gen_next: what its own outermost ones link to
@@ -105,13 +105,13 @@ const GEN_SIZE 344
 # catch part).
 const __GEN_CLOSING -0x67656e636c6f7365
 
-#__gen_left [* | frame] -> [*]
+#_gen_left [* | frame] -> [*]
 # A throw's walk of the defers' scopes comes to the generator's outermost
 # frame: no try of the generator's catches it.  The generator is done, and
 # the error is thrown again in the caller, from its gen_next (throw's
 # address is in the record of the try it goes to: a cell except.sl's throw
 # sets).
-:asm __gen_left {
+:asm _gen_left {
     mov rax, [r12]
     sub rax, 192                ; gen
     lea rcx, [rel __tls_main]
@@ -173,7 +173,7 @@ word gen_new
         gen @ 136 + gen @ 8 + @ !
         gen @ 48 + base @ GEN_GUARD_SIZE 2 * + GEN_STACK_SIZE + GEN_RSTACK_SIZE + !
         gen @ 72 + base @ GEN_BLOCK_SIZE + !
-        gen @ 176 + &__gen_left !
+        gen @ 176 + &_gen_left !
         gen @ 160 + gen @ 192 + !
         gen @
     end
@@ -200,10 +200,10 @@ must-use
 # 1 when the generator's word has returned.
 word gen_done? @ GEN_DONE == end
 
-#__gen_recs_free [*, rec | end] -> [*]
+#_gen_recs_free [*, rec | end] -> [*]
 # Puts except.sl's records from rec to the one before end on its free list
 # (those of this thread's block).
-word __gen_recs_free
+word _gen_recs_free
     while 2dup != do
         over 64 + @ rot
         dup tls - TLS_SIZE u< if
@@ -400,33 +400,43 @@ end
 # A throw left a generator gen_free ends: its gen_next gives the error.
 word __gen_closed 2 end
 
-#__gen_unwind [*] -> (does not return)
-# gen_free's, on the generator's stacks as if its gen_yield had called it:
-# what it has open is ended.  With a try of its own by except.sl's throw,
-# else its defers one by one; both come to its outermost frame, __gen_left.
-word __gen_unwind
-    tls 16 + @
-    dup tls 56 + @ 224 + != if __GEN_CLOSING swap 88 + @ call end
-    drop
+#_gen_unwind [* | err] -> (does not return)
+# On the stacks of a generator that ends: what is open there ends with the
+# error.  With a try of its own by except.sl's throw (whose address its
+# record has; gen_free's own record has none until something is thrown), else
+# the defers one by one; both come to its outermost frame, _gen_left.
+word _gen_unwind
+    tls 16 + @ 88 + @ dup if call end
+    2drop
     while 1 do
         tls 24 + @ dup 8 - @ tls 24 + swap ! dup 16 - @ call
     end
 end
 noreturn
 
-#__gen_close [* | gen] -> [* | err]
+#__gen_unwind_start [*] -> (does not return)
+# _gen_close's, on the generator's stacks as if its gen_yield had called it.
+word __gen_unwind_start
+    tls 56 + dup @ 104 + @ !
+    __GEN_CLOSING _gen_unwind
+end
+noreturn
+
+#_gen_close [*, gen | inner] -> [* | err]
 # Ends what a suspended generator has open: the error that left it, or
-# __GEN_CLOSING.
-word __gen_close
-    let gen in
+# __GEN_CLOSING.  inner is the generator running where it stopped: itself
+# (async.sl ends its tasks here too, as generators, inner a task's own or 0).
+word _gen_close
+    let gen inner in
+        gen 104 + inner !
         # the try around it is gen_free's: what is thrown comes back here
         gen 224 + 64 + tls 16 + @ !
         gen 224 + 112 + __GEN_CLOSING !
         gen 216 + &__gen_closed !
         tls 16 + gen 224 + !
-        # it goes on in __gen_unwind, its gen_yield's place the return address
+        # it goes on in __gen_unwind_start, its gen_yield's place the return address
         gen 16 + dup @ 8 - !
-        gen 16 + @ &__gen_unwind !
+        gen 16 + @ &__gen_unwind_start !
         gen gen_next
         tls 16 + gen 224 + 64 + @ !
         dup 1 == if "gen_free: the generator yields in a defer or finally part, or after a catch part, while it is freed" die end
@@ -445,9 +455,9 @@ word gen_free
     __GEN_CLOSING
     let gen err in
         gen @ GEN_SUSPENDED == if
-            gen 160 + @ gen 192 + != gen 144 + @ gen 192 + @ != or if gen __gen_close err! end
+            gen 160 + @ gen 192 + != gen 144 + @ gen 192 + @ != or if gen gen _gen_close err! end
         end
-        gen 208 + @ 0 __gen_recs_free
+        gen 208 + @ 0 _gen_recs_free
         gen 224 + 88 + @
         gen 24 + @ GEN_BLOCK_SIZE map_free
         gen GEN_SIZE map_free

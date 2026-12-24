@@ -15,7 +15,7 @@ l2 build path/to/build.sl
 l2 build DIR -- test -j 4     # the arguments after -- go to the script
 ```
 
-It compiles the script (into the user's cache, `~/.cache/l2/run`), runs it in the
+It compiles the script (into the user's cache, `~/.cache/l2s`), runs it in the
 script's directory with the arguments after `--`, and exits with its status. `L2S`
 holds the path of the compiler, which the script's compilations run. A file of any
 other name is compiled as before (`l2 build hello.sl -o hello`). A build script has
@@ -23,7 +23,8 @@ the trust of any program you run: it can do anything you can.
 
 `l2s --build [DIR|FILE] [-- ARGS]` does the same without the `l2` tool: the compiler
 itself compiles the script into its cache (`~/.cache/l2s`, or `--temp-dir`) and
-becomes the script's program. There a FILE may have any name.
+becomes the script's program. There a FILE may have any name. (`l2 build` runs a
+script this way.)
 
 [examples/build_demo/](../../examples/build_demo/) is a complete one: two programs and
 a library compiled at once, with targets to build, test and clean.
@@ -62,6 +63,7 @@ back, so they chain. Strings are copied.
 | `compilation-include`, `compilation-define`, `compilation-lib` | `-I DIR`, `-D NAME`, `-l LIB` (each call adds one) |
 | `compilation-link-option` | an argument for the linker as l2s takes it (`-L/opt/lib`, `-Wl,-rpath,/opt/lib`) |
 | `compilation-flags` | any other options, as text split at spaces |
+| `compilation-argument` | one argument of the command line as it is, spaces and all |
 | `compilation-metaprogram`, `compilation-plugin` | `--metaprogram FILE`, `-p NAME` |
 | `compilation-compiler` | the compiler to run (`$L2S`, else the `l2s` in the PATH) |
 | `compilation-cwd` | the directory it runs in (the script's by default) |
@@ -83,7 +85,10 @@ nothing; what the compiler reported is kept in the compilation until the next ru
 | `compilation-time-report` | the time report as JSON text (`json_parse` it for the phases) |
 | `compilation-print` | the diagnostics, the log and a line when it failed, on stderr |
 
-The compiler runs with `--diagnostics-format json` and `--time-report-format json`;
+`compilation-exec` runs the compiler on the script's own terminal instead, as typed
+there: only its status and `compilation-ms` are kept.
+
+`compilation-run`'s compiler runs with `--diagnostics-format json` and `--time-report-format json`;
 each JSON line it writes becomes a `Diagnostic` record: `diagnostic-severity`
 (`"error"`, `"warning"`, ...), `diagnostic-code` (`l2s --explain CODE` tells what it
 means), `diagnostic-message`, `diagnostic-path`, `diagnostic-line`,

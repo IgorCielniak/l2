@@ -772,6 +772,15 @@
     above), base, cells (how many) and parts (its cells' kinds, or its
     base), or nil when there is none.
 
+  ct-definition-set-kinds [*, name | text] -> [* | ok]
+    Give a word, or a const, the effect in the text, with kinds, as a
+    comment above it would: "[* | c:Color] -> [* | s:str]". The name may
+    be defined later (generated code). ok is 0 when text has no effect.
+
+  ct-definition-kinds  [* | name] -> [* | text]
+    A word's effect with its kinds, from its comment, its operands, its
+    C declaration or ct-definition-set-kinds; nil when it is not known.
+
   ct-parser-register-block-opener   [* | name] -> [*]
   ct-parser-unregister-block-opener [* | name] -> [*]
     Edit the lexemes counted as block openers by `with` nesting and

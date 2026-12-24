@@ -46,13 +46,17 @@ syn keyword l2Exception try catch finally throw rethrow throw_msg
 syn keyword l2Keyword end in match when => defer arena-scope
 syn keyword l2Keyword with let nextgroup=l2Locals skipwhite
 syn keyword l2Return ret exit
-syn keyword l2Modifier immediate compile-only runtime runtime-only inline preserve noinline noreturn must-use pure priority
+syn keyword l2Modifier immediate compile-only runtime runtime-only inline preserve noinline noreturn returns-twice must-use pure priority
 syn keyword l2Directive label goto stack-effect frontend block-opener on-event emit-event static-assert
 syn keyword l2Directive compile-time nextgroup=l2DefName skipwhite
 
 " with a b c in, let a n:int in
-syn match l2Locals /\%(\%(in\>\)\@!\k\+\s\+\)\+\ze\<in\>/ contained contains=l2Local
-syn match l2Local /\k\+/ contained
+syn match l2Locals /\%(\%(in\>\)\@!\k\+\s\+\)\+\ze\<in\>/ contained contains=l2Local,l2LocalKind
+syn match l2Local /\%(\k\&[^:]\)\+/ contained
+" NAME:KIND
+syn match l2LocalKind /:\@1<=\k\+/ contained
+" VALUE as KIND
+syn keyword l2Keyword as nextgroup=l2TypeName skipwhite
 
 " ---------------------------------------------------------------------------
 " Definitions
@@ -111,16 +115,21 @@ syn match l2ExternName /\%(\<extern\s\+\)\@<=[^ \t(#]\+\ze\%(\s\+\d\+\)\{0,2}\s*
 " Imports and directives
 
 syn keyword l2Include import nextgroup=l2ImportPath skipwhite
-syn match l2ImportPath /[^ \t#]\+/ contained nextgroup=l2ImportAs skipwhite
+syn match l2ImportPath /[^ \t#]\+/ contained nextgroup=l2ImportAs,l2ImportOnly skipwhite
 syn keyword l2Include cimport nextgroup=l2CImportPath skipwhite
 syn match l2CImportPath /"[^"]*"/ contained nextgroup=l2ImportAs skipwhite
 syn keyword l2ImportAs as contained nextgroup=l2ImportAlias skipwhite
-syn match l2ImportAlias /[^ \t#]\+/ contained
+syn match l2ImportAlias /[^ \t#]\+/ contained nextgroup=l2ImportOnly skipwhite
+" (only NAMES, to the line's end)
+syn keyword l2ImportOnly only contained nextgroup=l2ImportName skipwhite
+syn match l2ImportName /[^ \t#]\+/ contained nextgroup=l2ImportName skipwhite
 
 syn match l2PreProc /^\s*\zs\%(ifdef\|ifndef\|define\)\ze\s/ nextgroup=l2PreProcName skipwhite
 syn match l2PreProcName /[^ \t#]\+/ contained
 syn match l2PreProc /^\s*\zs\%(elsedef\|endif\)\>/
 syn match l2PreProc /^\s*\zsflags\ze\s\+["-]/
+" (private ... end, alone on its line)
+syn match l2Keyword /^\s*\zsprivate\ze\s*\%(#.*\)\=$/
 
 " ---------------------------------------------------------------------------
 " Literals, quotations, comments
@@ -144,6 +153,8 @@ syn match l2EffectName /#\zs[^ \t\[]\+/ contained
 syn match l2EffectArrow /->\|[|*]\|\.\.\./ contained
 
 syn match l2Delimiter /[()\[\]{},]/
+" S.tags[], S.tags@[]: one word, its [] too
+syn match l2ArrayWord /[^ \t()\[\]{};,#"'`]\+\[\]/
 
 " Strings, quotations and :asm bodies span lines, and a definition's head
 " decides what follows it: parse from the start.
@@ -173,6 +184,7 @@ hi def link l2Return        Statement
 hi def link l2Modifier      StorageClass
 hi def link l2Directive     PreProc
 hi def link l2Local         Identifier
+hi def link l2LocalKind     Type
 hi def link l2Define        Keyword
 hi def link l2DefName       Function
 hi def link l2MacroName     Macro
@@ -201,6 +213,8 @@ hi def link l2ImportPath    String
 hi def link l2CImportPath   String
 hi def link l2ImportAs      Include
 hi def link l2ImportAlias   Identifier
+hi def link l2ImportOnly    Include
+hi def link l2ImportName    Identifier
 hi def link l2PreProc       PreProc
 hi def link l2PreProcName   Macro
 hi def link l2Splice        Identifier

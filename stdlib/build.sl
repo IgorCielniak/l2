@@ -41,11 +41,16 @@
 #   compilation-link-option  an argument for the linker as l2s takes it
 #                            ("-L/opt/lib", "-Wl,-rpath,/opt/lib")
 #   compilation-flags        any other options, as text split at spaces
+#   compilation-argument     one argument of the command line, as it is
 #   compilation-metaprogram  --metaprogram FILE
 #   compilation-plugin       -p NAME
 #   compilation-compiler     the compiler to run
 #   compilation-cwd          the directory it runs in (the program's when
 #                            not given)
+# compilation-exec runs it on the program's terminal instead, reading
+# nothing of what it reports: what a metaprogram (`l2s --metaprogram FILE`,
+# stdlib/meta/default.sl) does with the arguments it was given.
+#
 # A compilation of one file compiles that file; of more (or of source
 # text), a temporary file importing each one, by its absolute path.
 #
@@ -423,6 +428,11 @@ word compilation-flags
     end
 end
 
+#compilation-argument [*, c, addr | len] -> [* | c]
+# Adds one argument to the compiler's command line as it is, spaces and
+# all: an option, its value, a file, `--` and what is after it.
+word compilation-argument Compilation.flags.offset -rot __build_add end
+
 #__build_fail [*, c, addr | len] -> [* | c]
 # Records a failure found before a run (the first one is kept).
 word __build_fail
@@ -630,14 +640,15 @@ word __build_source
     Compilation.files@ 0 strlist_get
 end
 
-#__build_argv [* | c] -> [* | sl]
-# The compiler's command line (its strings the compilation's own).
+#__build_argv [*, c | told] -> [* | sl]
+# The compiler's command line (its strings the compilation's own), with
+# the options that make it report as compilation-run reads it when told.
 word __build_argv
-    let c in
+    let c told in
         strlist_new
         c Compilation.compiler.offset + __build_get strlist_push
-        "--diagnostics-format" strlist_push "json" strlist_push
-        c Compilation.report@ if
+        told if "--diagnostics-format" strlist_push "json" strlist_push end
+        told c Compilation.report@ 0 != and if
             "--time-report" strlist_push c Compilation.report.offset + __build_get strlist_push
             "--time-report-format" strlist_push "json" strlist_push
         end
@@ -651,7 +662,7 @@ word __build_argv
         c Compilation.link@ "" __build_opts
         c Compilation.metaprogram.offset "--metaprogram" __build_str_opt
         c Compilation.plugins@ "-p" __build_opts
-        c __build_source strlist_push
+        c Compilation.files@ strlist_len 0 > if c __build_source strlist_push end
         c Compilation.flags@ "" __build_opts
     end
 end
@@ -869,6 +880,39 @@ word __build_finish
     end
 end
 
+#__build_ready [* | c] -> [* | ok]
+# The compiler named and the file of the sources written; 0 when that
+# failed, the compilation finished with a status of 2.
+word __build_ready
+    let c in
+        c Compilation.failure@ if c 2 __build_finish 0 ret end
+        c Compilation.compiler@ 0 == if
+            __build_default_compiler
+            let a n in c Compilation.compiler.offset a n __build_set drop a n str_free end
+        end
+        c __build_driver if 1 ret end
+        c 2 __build_finish 0
+    end
+end
+
+#__build_run_command [*, c, told, out_fd | err_fd] -> [* | pid]
+# Starts the compiler in the compilation's directory (-1: the program's own
+# stdout, stderr).
+word __build_run_command
+    let c told o e in
+        c told __build_argv
+        let sl in
+            sl __build_command
+            c Compilation.cwd@ if c Compilation.cwd.offset + __build_get cmd_cwd end
+            let cmd in
+                cmd -1 o e cmd_spawn_fds
+                cmd cmd_free
+            end
+            sl strlist_free
+        end
+    end
+end
+
 #__build_start [* | c] -> [* | started]
 # Starts the compiler on the compilation: 1, its pid in the record; else
 # 0, the compilation finished with a status of 2 (nothing to compile, a
@@ -877,12 +921,7 @@ word __build_start
     __build_reset
     let c in
         c Compilation.files@ strlist_len 0 == if c "no source file" __build_fail drop end
-        c Compilation.failure@ if c 2 __build_finish 0 ret end
-        c Compilation.compiler@ 0 == if
-            __build_default_compiler
-            let a n in c Compilation.compiler.offset a n __build_set drop a n str_free end
-        end
-        c __build_driver not if c 2 __build_finish 0 ret end
+        c __build_ready not if 0 ret end
         "l2build-time-" temp_file
         let pa pn fd in
             fd 0 >= if fd close ignore c Compilation.report.offset + pa pn __build_put end
@@ -891,16 +930,7 @@ word __build_start
         c __build_memfd Compilation.outfd!
         c __build_memfd Compilation.errfd!
         c monotonic_ns Compilation.started!
-        c __build_argv
-        let sl in
-            sl __build_command
-            c Compilation.cwd@ if c Compilation.cwd.offset + __build_get cmd_cwd end
-            let cmd in
-                cmd -1 c Compilation.outfd@ c Compilation.errfd@ cmd_spawn_fds
-                cmd cmd_free
-            end
-            sl strlist_free
-        end
+        c 1 c Compilation.outfd@ c Compilation.errfd@ __build_run_command
         let pid in
             pid 0 < if c pid __build_finish 0 ret end
             c pid Compilation.pid!
@@ -916,6 +946,23 @@ end
 word compilation-run
     let c in
         c __build_start if c c Compilation.pid@ wait_code __build_finish end
+        c compilation-status
+    end
+end
+
+#compilation-exec [* | c] -> [* | code]
+# Runs the compiler on the compilation with the program's own stdin, stdout
+# and stderr, and waits for it: its exit status, as its command line would
+# give it.  The compiler reads the source files from its options when the
+# compilation has none; of the results, only compilation-status and
+# compilation-ms are kept.
+word compilation-exec
+    __build_reset
+    let c in
+        c __build_ready not if c compilation-log ewrite_buf c compilation-status ret end
+        c monotonic_ns Compilation.started!
+        c 0 -1 -1 __build_run_command dup 0 >= if wait_code end
+        c swap __build_finish
         c compilation-status
     end
 end

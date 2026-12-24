@@ -288,6 +288,18 @@ test "a compile without handlers has no events of its own"
     err "" assert-str=
 end
 
+test "--check makes the program's code only for the events of it"
+    "import stdlib.sl\nword h drop \"told\\n\" eputs end on-event \""
+    let h hn in
+        "chk" h hn "program.parsed\"\nword main 0 end\n" str_cat "--check --time-report" build
+        code 0 assert= "told" err-times 1 assert=
+        err "optimize" assert-contains err "runtime and tables" assert-not-contains
+        "chk" h hn "word.compile.end\"\nword main 0 end\n" str_cat "--check --time-report" build
+        code 0 assert= err "told" assert-contains
+        err "runtime and tables" assert-contains
+    end
+end
+
 # ---------------------------------------------------------------------------
 #  The program model
 # ---------------------------------------------------------------------------

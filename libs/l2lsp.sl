@@ -38,6 +38,7 @@ import fs.sl
 import smap.sl
 import dyn_arr.sl
 import process.sl
+import poll.sl
 import json.sl
 import ./lsp.sl
 import ./l2fmt.sl
@@ -219,6 +220,8 @@ word __ll_word_end
         do
             1 +
         end
+        # (a [] right after a word is a part of it: S.tags[])
+        dup 1 + n < if a over + c@ 91 == a 2 pick 1 + + c@ 93 == and if 2 + end end
         LK_WORD
     end
 end
@@ -400,29 +403,113 @@ word __ll_name
     end
 end
 
-#__ll_field_words [*, prefix, prefix_len, file, struct, keyword, field, cstruct | at] -> [*]
-# The words a struct's field makes: S.F.offset, S.F.size, S.F@ and S.F!.
-word __ll_field_words
-    with pa pn f s kw fl cs at in
-        f @ s @ __ll_tok_text f @ fl @ __ll_tok_text
-        with sa sn fa fn in
-            ".offset" ".size" "@" "!"
-            4 for
-                with xa xn in
-                    pa @ pn @ sa @ sn @ "." str_cat fa @ fn @ str_cat xa @ xn @ str_cat __ll_name
-                    let na nn in
-                        xn @ 1 == if
-                            xa @ c@ 64 == if "[* | ptr] -> [* | value]" else "[*, ptr | value] -> [*]" end
-                        else
-                            "[*] -> [* | bytes]"
+#__ll_field_word [*, prefix, prefix_len, base, base_len, file, at, keyword, suffix, suffix_len, effect | effect_len] -> [*]
+# One of the words of a struct's field (base: STRUCT.FIELD).
+word __ll_field_word
+    let pa pn ba bn f at kw xa xn ea en in
+        ba bn xa xn str_cat
+        let na nn in
+            pa pn na nn __ll_name LD_FIELD f at kw ea en __ll_add_def
+            na nn str_free
+        end
+    end
+end
+
+#__ll_field_type [*, prefix, prefix_len, file | at] -> [*, struct, scalar | array]
+# The type after a field's name at token `at`: the definition of the struct
+# it is (-1: none), whether @ and ! read and set it, and whether it is an
+# array.
+word __ll_field_type
+    let pa pn f at in
+        f at __ll_next
+        with t in
+            f t @ __ll_tok_text "struct" streq if t f t @ __ll_next ! end
+            t @ f _ll_ftoks ll_ntoks >= if -1 1 0 ret end
+            f t @ __ll_tok_text
+            let ta tn in
+                pa pn ta tn __ll_name
+                let na nn in
+                    # (a kind has no .size)
+                    na nn ".size" str_cat 2dup ll_find 0 >= rot rot str_free if na nn ll_find else -1 end
+                    na nn str_free
+                    ta tn __ll_number? if ta tn "1" streq ta tn "2" streq or ta tn "4" streq or ta tn "8" streq or else 1 end
+                    # (a count: the last token before the next field or end)
+                    t f t @ __ll_next !
+                    while t @ f _ll_ftoks ll_ntoks < do
+                        f t @ __ll_tok_text
+                        let xa xn in
+                            xa xn "field" streq xa xn "cfield" streq or xa xn "end" streq or if 0 ret end
+                            xa xn __ll_number? if 1 ret end
                         end
-                        let ea en in
-                            na nn LD_FIELD f @ at @ kw @ ea en __ll_add_def
-                        end
+                        t f t @ __ll_next !
                     end
+                    0
                 end
             end
         end
+    end
+end
+
+#__ll_field_words [*, prefix, prefix_len, file, struct, keyword, field | at] -> [*]
+# The words a struct's field makes: S.F.offset, S.F.size, S.F.addr, S.F@
+# and S.F!, an array's S.F.count, S.F[], S.F@[] and S.F![], and those of the
+# fields of a struct in it (S.F.G@).
+word __ll_field_words
+    let pa pn f s kw fl at in
+        f s __ll_tok_text "." str_cat f fl __ll_tok_text str_cat
+        let ba bn in
+            pa pn f fl __ll_field_type
+            let inner scalar array in
+                pa pn ba bn f at kw ".offset" "[*] -> [* | bytes]" __ll_field_word
+                pa pn ba bn f at kw ".size" "[*] -> [* | bytes]" __ll_field_word
+                pa pn ba bn f at kw ".addr" "[* | ptr] -> [* | addr]" __ll_field_word
+                array if
+                    pa pn ba bn f at kw ".count" "[*] -> [* | n]" __ll_field_word
+                    pa pn ba bn f at kw "[]" "[*, ptr | i] -> [* | addr]" __ll_field_word
+                end
+                inner 0 >= if
+                    array not if pa pn ba bn f at kw inner __ll_inner_words end
+                elif scalar if
+                    pa pn ba bn f at kw array if "@[]" "[*, ptr | i] -> [* | value]" else "@" "[* | ptr] -> [* | value]" end __ll_field_word
+                    pa pn ba bn f at kw array if "![]" "[*, ptr, i | value] -> [*]" else "!" "[*, ptr | value] -> [*]" end __ll_field_word
+                end
+            end
+            ba bn str_free
+        end
+    end
+end
+
+#__ll_inner_words [*, prefix, prefix_len, base, base_len, file, at, keyword | def] -> [*]
+# The words of the fields of the struct def, in the field `base` of another.
+word __ll_inner_words
+    let pa pn ba bn f at kw d in
+        d ll_def_name nip
+        d 1 +
+        with sn i in
+            while i @ ll_ndefs < if i @ 2 ll_def LD_FIELD == i @ ll_def_name d ll_def_name starts_with? and else 0 end do
+                i @ ll_def_name sn @ - swap sn @ + swap
+                let xa xn in
+                    # (the struct's own .size and .align and its .[] are at its name)
+                    i @ 4 ll_def d 4 ll_def != if
+                        pa pn ba bn f at kw xa xn i @ ll_effect __ll_field_word
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+    end
+end
+
+#__ll_type_name? [*, file | i] -> [* | flag]
+# Whether the `struct` at token i is a part of a C type (a cfield's or a C
+# declaration's), not a definition.
+word __ll_type_name?
+    let f i in
+        i 0 > if f i 1 - __ll_tok_text else "" end
+        let a n in
+            a n "extern" streq a n "callback" streq or a n "(" streq or a n "," streq or a n "const" streq or if 1 ret end
+        end
+        i 1 > if f i 2 - __ll_tok_text "cfield" streq else 0 end
     end
 end
 
@@ -443,6 +530,8 @@ word __ll_struct
                     pa pn na nn ".align" str_cat __ll_name LD_FIELD f f _ll_ftoks s 0 ll_tok
                     f _ll_ftoks i 0 ll_tok "[*] -> [* | bytes]" __ll_add_def
                 end
+                pa pn na nn ".[]" str_cat __ll_name LD_FIELD f f _ll_ftoks s 0 ll_tok
+                f _ll_ftoks i 0 ll_tok "[*, base | i] -> [* | ptr]" __ll_add_def
             end
             f s __ll_next
             with j in
@@ -454,7 +543,7 @@ word __ll_struct
                             f j @ __ll_next
                             let fl in
                                 fl f _ll_ftoks ll_ntoks < if
-                                    pa pn f s f _ll_ftoks i 0 ll_tok fl kw
+                                    pa pn f s f _ll_ftoks i 0 ll_tok fl
                                     f _ll_ftoks fl 0 ll_tok __ll_field_words
                                 end
                             end
@@ -849,7 +938,7 @@ word __ll_scan
                         ta tn "global" streq ta tn "sized_global" streq or if pa pn f i LD_GLOBAL __ll_simple end
                         ta tn "extern" streq if pa pn f i __ll_extern end
                         ta tn "callback" streq if pa pn f i __ll_callback end
-                        ta tn "struct" streq if pa pn f i 0 __ll_struct drop end
+                        ta tn "struct" streq if f i __ll_type_name? else 1 end not if pa pn f i 0 __ll_struct drop end
                         ta tn "cstruct" streq ta tn "cunion" streq or if pa pn f i 1 __ll_struct drop end
                         ta tn "import" streq if f i __ll_import end
                     end
@@ -1452,6 +1541,49 @@ word ll_rows_free
     end
 end
 
+#__ll_local_kind [*, file, i, name | name_len] -> [*, kind | kind_len]
+# The kind of the let name (NAME:KIND in a let block's header before token
+# i, in the same definition; "" for none).
+word __ll_local_kind
+    let f i a n in
+        i 1 -
+        while dup 0 >= do
+            f over __ll_tok_kind LK_WORD == if
+                f over __ll_tok_text
+                let ta tn in
+                    ta tn "word" streq if drop "" ret end
+                    tn n 1 + > if ta n a n streq ta n + c@ ':' == and else 0 end if
+                        drop ta n + 1 + tn n - 1 - ret
+                    end
+                end
+            end
+            1 -
+        end
+        drop ""
+    end
+end
+
+#ll_field_def [*, file | i] -> [* | def]
+# The struct's word a field of a let name stands for (p.x@ on `let p:Point`:
+# Point.x@), or -1.
+word ll_field_def
+    let f i in
+        f i __ll_tok_text
+        let a n in
+            a n 46 __ls_cut nip
+            let d in
+                d 0 <= d n >= or if -1 ret end
+                f i a d __ll_local_kind
+                let ka kn in
+                    kn 0 == if -1 ret end
+                    ka kn a d + n d - str_cat
+                    2dup ll_find rot rot str_free
+                end
+            end
+        end
+    end
+end
+
 #__ll_str_local? [*, locals, addr | len] -> [* | flag]
 # Whether the local of that name is a let block's str (NAME:str among
 # the locals).
@@ -1495,12 +1627,14 @@ word __ll_step
         end
         tn @ 1 > ta @ c@ 38 == and if st @ ta @ tn @ strlist_push ret end
         ta @ tn @ ll_find
-        let d in
+        dup 0 < if drop f @ i @ ll_field_def 1 else 0 end
+        let d local in
             d 0 < if 0 ret end
             d ll_effect d ll_def_name __ll_items
             let ins outs ok in
                 ok not if 0 ret end
-                st @ ins strlist_len __ll_pop
+                # (p.x@: the struct's address is p's)
+                st @ ins strlist_len local - 0 max __ll_pop
                 ins strlist_free
                 not if outs strlist_free 0 ret end
                 0
@@ -1779,11 +1913,13 @@ word __ls_tok_at
 end
 
 #__ls_lookup [* | i] -> [* | def]
-# The definition token i of the document names (&NAME too), or -1.
+# The definition token i of the document names (&NAME too, and p.x@ on a let
+# name p with a struct's kind), or -1.
 word __ls_lookup
-    0 swap __ll_tok_text
+    dup 0 swap __ll_tok_text
     over c@ 38 == over 1 > and if 1 - swap 1 + swap end
     ll_find
+    dup 0 < if drop 0 swap ll_field_def else nip end
 end
 
 #__ls_uri_of [* | file] -> [*, addr | len]
@@ -2226,6 +2362,36 @@ word __ls_symbol_kind
     12
 end
 
+#__ls_field_items [*, name, name_len, kind, kind_len | items] -> [*]
+# The words of a let name with a struct's kind (p.x@, p.x!, ...), completion
+# items (items: the array's cell).
+word __ls_field_items
+    let a n ka kn arr in
+        kn 0 == if ret end
+        ka kn ll_find
+        let d in
+            d 0 < if ret end
+            d 1 +
+            while dup ll_ndefs < if dup 2 ll_def LD_FIELD == over ll_def_name ka kn starts_with? and else 0 end do
+                dup ll_def_name
+                let xa xn in
+                    # (not the struct's own .size and .align)
+                    dup 4 ll_def d 4 ll_def != xn kn > and if
+                        a n xa kn + xn kn - str_cat
+                        let la ln in
+                            arr @ json_new_object "label" la ln json_new_str json_set "kind" 5 json_new_int json_set
+                            "detail" xa xn json_new_str json_set json_push arr swap !
+                            la ln str_free
+                        end
+                    end
+                end
+                1 +
+            end
+            drop
+        end
+    end
+end
+
 #ls_completion [* | params] -> [* | result]
 # The keywords, snippets for the blocks, and the words in scope (not
 # those starting __), each with its effect.
@@ -2280,6 +2446,7 @@ word ls_completion
                                 "kind" 6 json_new_int json_set "detail" da dn json_new_str json_set
                                 json_push arr swap !
                                 la ln2 str_free da dn str_free
+                                fns j 4 * strlist_get fns j 4 * 3 + strlist_get arr __ls_field_items
                             end
                         end
                     end
@@ -2843,45 +3010,125 @@ word __ls_where
     end
 end
 
-#__ls_compile [*, path, path_len, text | text_len] -> [*, model, model_len, out | out_len]
-# The compiler's diagnostics of the text (in a copy beside the path, so
-# its imports resolve as the file's): its output's lines, and its model of
-# the program (--emit-model's, empty when it failed); new strings.
-word __ls_compile
-    let pa pn ta tn in
-        pa pn path_dir ".l2lsp-" getpid int>str str_cat "-" str_cat ls_seq @ int>str str_cat ".sl" str_cat
-        path_join
+# The compiler's run on a document, one at a time, while the client is
+# served: a change of the document ends it (it is run again once the client
+# is quiet).
+global ls_job_pid       # the compiler (0: none runs), the end of the pipe it writes to,
+global ls_job_fd
+global ls_job_out       # what it wrote (a strbuf),
+global ls_job_uri       # the document's URI, the copy checked and the model's file (strings)
+global ls_job_uri_n
+global ls_job_copy
+global ls_job_copy_n
+global ls_job_model
+global ls_job_model_n
+global ls_changed       # when a document was last typed in (monotonic_ns; 0: opened or saved since)
+
+const __LS_QUIET_MS 150     # a document is checked once nothing was typed for that long
+const __LS_LIMIT_MS 120000  # a compiler running longer is ended
+
+#__ls_job_start [*, uri | uri_len] -> [* | pid]
+# The compiler started on the open document (its text in a copy beside its
+# file, so its imports resolve as the file's), told to write the program's
+# model (--emit-model) too; 0 or below when it cannot.
+word __ls_job_start
+    2dup lsp_doc not if 2drop 2drop 0 ret end
+    2over __ls_path
+    let ua un ta tn pa pn in
+        pa pn path_dir ".l2lsp-" getpid int>str str_cat "-" str_cat ls_seq @ int>str str_cat ".sl" str_cat path_join
         1 ls_seq+!
-        let xa xn in
-            xa xn ta tn file_write 0 < if "" str_copy "" str_copy ret end
-            xa xn ".json" str_cat
-            let ma mn in
-            ls_compiler @ ls_compiler_n @ cmd_new xa xn cmd_arg "--check" cmd_arg "--artifact" cmd_arg "obj" cmd_arg
-            "--diagnostics-format" cmd_arg "json" cmd_arg "--emit-model" cmd_arg ma mn cmd_arg pa pn path_dir cmd_cwd 120000 cmd_timeout
-            dup cmd_capture
-            let cmd oa on ea en code in
-                cmd cmd_free xa xn unlink drop
-                ma mn file_read if
-                    let ja jn in ja jn xa xn pa pn replace ja jn str_free end
-                else
-                    2drop "" str_copy
-                end
-                ma mn unlink drop ma mn str_free
-                oa on "\n" str_cat ea en str_cat
-                oa on str_free ea en str_free
-                code 0 < if
-                    str_free "{" "\"severity\":\"error\",\"message\":\"l2lsp: the compiler did not run: " str_cat
-                    ls_compiler @ ls_compiler_n @ str_cat "\",\"line\":1,\"column\":1,\"length\":1}" str_cat
-                end
-                # (the copy's path, the document's in the records)
-                let ra rn in
-                    ra rn xa xn pa pn replace ra rn str_free
-                end
-                xa xn str_free
-            end
-            end
+        2dup ls_job_copy_n! ls_job_copy! ".json" str_cat ls_job_model_n! ls_job_model!
+        ua un str_copy ls_job_uri_n! ls_job_uri!
+        256 strbuf_new ls_job_out! -1 ls_job_fd! 0 ls_job_pid!
+        ls_job_copy @ ls_job_copy_n @ ta tn file_write 0 < if pa pn str_free __ls_job_end 0 ret end
+        ls_compiler @ ls_compiler_n @ cmd_new ls_job_copy @ ls_job_copy_n @ cmd_arg "--check" cmd_arg
+        "--artifact" cmd_arg "obj" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg
+        "--emit-model" cmd_arg ls_job_model @ ls_job_model_n @ cmd_arg pa pn path_dir cmd_cwd cmd_tied
+        pa pn str_free
+        open_pipe
+        let cmd r w in
+            r 0 < if cmd cmd_free r ret end
+            cmd -1 w w cmd_spawn_fds
+            w close ignore cmd cmd_free
+            dup 0 < if r close ignore ret end
+            r ls_job_fd! dup ls_job_pid!
         end
     end
+end
+
+#__ls_job_end [*] -> [*]
+# The compiler's run over: ended if it still runs, its files removed.
+word __ls_job_end
+    ls_job_uri @ 0 == if ret end
+    ls_job_pid @ 0 > if
+        ls_job_pid @ SIGKILL kill ignore
+        ls_job_pid @ 0 waitpid ignore ignore
+        0 0 0 lsp_on_wait
+    end
+    ls_job_fd @ 0 >= if ls_job_fd @ close ignore end
+    ls_job_copy @ ls_job_copy_n @ unlink drop ls_job_model @ ls_job_model_n @ unlink drop
+    ls_job_copy @ ls_job_copy_n @ str_free ls_job_model @ ls_job_model_n @ str_free
+    ls_job_uri @ ls_job_uri_n @ str_free ls_job_out @ strbuf_free
+    0 ls_job_pid! 0 ls_job_uri! 0 ls_job_out! -1 ls_job_fd!
+end
+
+#__ls_job_read [*] -> [* | going]
+# What the compiler wrote, read once (waiting for it): 0 at its end.
+word __ls_job_read
+    ls_job_out @ 65536 strbuf_reserve ls_job_out!
+    ls_job_fd @ ls_job_out @ strbuf_data ls_job_out @ strbuf_len + 65536 syscall.read
+    dup -4 == if drop 1 ret end
+    dup 0 <= if drop 0 ret end
+    ls_job_out @ 8 + swap over @ + !
+    1
+end
+
+#__ls_job_result [* | ran] -> [*, model, model_len, out | out_len]
+# The compiler's diagnostics (its output's lines) and its model of the
+# program (empty when it failed), of the document and not its copy; new
+# strings.
+word __ls_job_result
+    ls_job_uri @ ls_job_uri_n @ __ls_path
+    let ran pa pn in
+        ls_job_model @ ls_job_model_n @ file_read if
+            2dup ls_job_copy @ ls_job_copy_n @ pa pn replace 2swap str_free
+        else
+            2drop "" str_copy
+        end
+        ran if
+            ls_job_out @ strbuf_str ls_job_copy @ ls_job_copy_n @ pa pn replace
+        else
+            "{" "\"severity\":\"error\",\"message\":\"l2lsp: the compiler did not run: " str_cat
+            ls_compiler @ ls_compiler_n @ str_cat "\",\"line\":1,\"column\":1,\"length\":1}" str_cat
+        end
+        pa pn str_free
+    end
+end
+
+#__ls_job_done [* | ran] -> [*]
+# The compiler ended (or could not run, or ran too long): its diagnostics
+# sent.
+word __ls_job_done
+    let ran in
+        # (its exit status: 127 when its program could not be started)
+        ran ls_job_pid @ 0 > and if ls_job_pid @ wait_code 0 ls_job_pid! dup 0 < swap 127 == or not ran! end
+        ls_job_uri @ ls_job_uri_n @ ran __ls_job_result
+    end
+    __ls_publish
+    __ls_job_end
+end
+
+#__ls_job_ready [* | ready] -> [*]
+# lsp_on_wait's handler as the compiler runs: its output read, and at its
+# end the next document checked.
+word __ls_job_ready
+    if
+        __ls_job_read if ls_job_fd @ __LS_LIMIT_MS &__ls_job_ready lsp_on_wait ret end
+        1 __ls_job_done
+    else
+        0 __ls_job_done
+    end
+    ls_idle
 end
 
 #__ls_word_named [*, message | message_len] -> [* | def]
@@ -2897,18 +3144,17 @@ word __ls_word_named
     end
 end
 
-#__ls_publish [*, uri | uri_len] -> [*]
-# The compiler's diagnostics of the open document, sent; their fixes kept
-# for code actions.
+#__ls_publish [*, uri, uri_len, model, model_len, out | out_len] -> [*]
+# The compiler's output and model for the open document (both freed): its
+# diagnostics sent, their fixes kept for code actions.
 word __ls_publish
-    with ua un in
-        ua @ un @ lsp_doc not if 2drop ret end
+    with ua un ma mn oa on in
+        ua @ un @ lsp_doc not if 2drop ma @ mn @ str_free oa @ on @ str_free ret end
         ua @ un @ __ls_analyse drop
         ua @ un @ __ls_path
         with ta tn pa pn in
-            pa @ pn @ ta @ tn @ __ls_compile
             json_new_array json_new_array
-            with ma mn oa on diags kept in
+            with diags kept in
                 oa @ on @ lines
                 with sl in
                     0
@@ -3023,7 +3269,7 @@ word ls_code_action
         p lsp_param_uri
         with arr ua un in
             # (the fixes come from the document's current diagnostics)
-            ls_dirty @ ua @ un @ strlist_has? if ls_idle end
+            ls_dirty @ ua @ un @ strlist_has? ua @ un @ __ls_job_of? or if __ls_settle end
             ls_diags @ ua @ un @ smap_get rot drop not if drop arr @ ret end
             p "range" json_get
             let kept rg in
@@ -3570,13 +3816,37 @@ word ls_initialize
     end
 end
 
-#ls_did_change [* | params] -> [*]
-# The document's diagnostics, put off until the client is quiet.
-word ls_did_change
-    lsp_param_uri
+#__ls_mark [*, uri | uri_len] -> [*]
+# The document's diagnostics are to be made again.
+word __ls_mark
     let ua un in
         ls_dirty @ ua un strlist_has? not if ls_dirty @ ua un str_copy strlist_push ls_dirty! end
     end
+end
+
+#__ls_job_of? [*, uri | uri_len] -> [* | flag]
+# The compiler runs on that document.
+word __ls_job_of?
+    ls_job_uri @ if ls_job_uri @ ls_job_uri_n @ streq else 2drop 0 end
+end
+
+#ls_did_change [* | params] -> [*]
+# The document's diagnostics, put off until the client is quiet; the
+# compiler's run on its text before is ended.
+word ls_did_change
+    lsp_param_uri
+    2dup __ls_job_of? if __ls_job_end end
+    __ls_mark
+    monotonic_ns ls_changed!
+end
+
+#ls_did_open [* | params] -> [*]
+# A document opened or saved: its diagnostics made as soon as no message
+# waits (a compiler that runs has its text already).
+word ls_did_open
+    lsp_param_uri
+    2dup __ls_job_of? if 2drop else __ls_mark end
+    0 ls_changed!
 end
 
 #ls_did_close [* | params] -> [*]
@@ -3584,6 +3854,7 @@ end
 word ls_did_close
     lsp_param_uri
     let ua un in
+        ua un __ls_job_of? if __ls_job_end end
         "textDocument/publishDiagnostics"
         json_new_object "uri" ua un json_new_str json_set "diagnostics" json_new_array json_set
         lsp_notify
@@ -3591,22 +3862,51 @@ word ls_did_close
     end
 end
 
-#ls_idle [*] -> [*]
-# The diagnostics of the documents that changed.
-word ls_idle
-    ls_dirty @ strlist_len 0 == if ret end
-    ls_dirty @ strlist_new ls_dirty!
-    let sl in
-        0
-        while dup sl strlist_len < do
-            sl over strlist_get 2dup lsp_doc nip nip if __ls_publish else 2drop end
-            1 +
-        end
-        drop
-        sl strlist_len for sl r@ 1 - strlist_get str_free end
-        sl strlist_free
+#__ls_next [*] -> [* | started]
+# The compiler started on the first document that changed (1 when it runs).
+word __ls_next
+    while ls_dirty @ strlist_len 0 > do
+        ls_dirty @ 0 strlist_get
+        ls_dirty @ 0 da_remove drop 0 da_remove drop ls_dirty!
+        2dup lsp_doc nip nip not if str_free continue end
+        2dup __ls_job_start -rot str_free
+        0 > if 1 ret end
+        ls_job_uri @ if 0 __ls_job_done end
     end
+    0
 end
+
+#__ls_settle [*] -> [*]
+# Every document that changed checked, waiting for the compiler.
+word __ls_settle
+    begin
+        ls_job_uri @ 0 == if __ls_next not if ret end end
+        1
+        begin
+            ls_job_fd @ 1 __LS_LIMIT_MS wait_fd 0 <= if drop 0 break end
+            __ls_job_read not if break end
+        again
+        __ls_job_done
+    again
+end
+
+#ls_idle [*] -> [*]
+# No message waits: the documents that changed checked, one after another,
+# the client served meanwhile; all of them to their end before shutdown.
+word ls_idle
+    lsp_ending? if __ls_settle ret end
+    ls_job_uri @ ls_dirty @ strlist_len 0 == or if ret end
+    ls_changed @ if
+        __LS_QUIET_MS monotonic_ns ls_changed @ - 1000000 / -
+        dup 0 > if -1 swap &__ls_quiet lsp_on_wait ret end
+        drop
+    end
+    __ls_next if ls_job_fd @ __LS_LIMIT_MS &__ls_job_ready lsp_on_wait end
+end
+
+#__ls_quiet [* | ready] -> [*]
+# lsp_on_wait's handler for the pause after a change.
+word __ls_quiet drop ls_idle end
 
 #__ls_version [*] -> [*, addr | len]
 # The compiler's version (the commit it is built from), or "unknown".
@@ -3645,9 +3945,9 @@ word ls_serve
     "textDocument/foldingRange" &ls_folding lsp_on_request
     "textDocument/semanticTokens/full" &ls_semantic_tokens lsp_on_request
     "textDocument/inlayHint" &ls_inlay_hints lsp_on_request
-    "textDocument/didOpen" &ls_did_change lsp_on_notify
+    "textDocument/didOpen" &ls_did_open lsp_on_notify
     "textDocument/didChange" &ls_did_change lsp_on_notify
-    "textDocument/didSave" &ls_did_change lsp_on_notify
+    "textDocument/didSave" &ls_did_open lsp_on_notify
     "textDocument/didClose" &ls_did_close lsp_on_notify
     &ls_idle lsp_on_idle
     json_new_object
@@ -3667,6 +3967,7 @@ word ls_serve
     lsp_capabilities
     "l2lsp" __ls_version lsp_server_info
     lsp_run
+    __ls_job_end
 end
 # ---------------------------------------------------------------------------
 #  The command line

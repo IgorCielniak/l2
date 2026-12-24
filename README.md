@@ -838,6 +838,9 @@ Common options:
 - `--build [DIR|FILE] [-- ARGS]`: Compile a build script (`DIR/build.sl`, `FILE`, else
   `./build.sl`) and run it in its directory, as `l2 build` does (see
   [docs/tutorials/build.md](docs/tutorials/build.md))
+- `--metaprogram FILE`: Run the program FILE, compiled into the cache, with the other
+  arguments: it decides what is compiled (see
+  [docs/reference.md](docs/reference.md#a-metaprogram-the-command-line-itself))
 - `--debug`, `--crash-handler`, `--profile`, `--coverage`: builds for gdb, crash
   reports, profiles and coverage (see [Debugging & Profiling](#debugging--profiling))
 - `--backend nasm`: Assemble with nasm instead of the own assembler
@@ -1521,6 +1524,7 @@ puts it in `PREFIX/bin`). It is an L2 program, `tools/l2.sl`: `make` builds it i
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
+| `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
 
 A project's dependencies are git repositories. `l2 add URL` clones one into the
@@ -1747,9 +1751,10 @@ copies, with state of their own.
 `lev --screen ROWSxCOLS --keys KEYS FILE` runs without a terminal and prints the
 screen: tools/l2tests/test_lev.sl tests it so.
 
-A file starting with `#!/usr/bin/env -S l2 run` runs as a script. [editors/](editors/)
-has editor support (a tree-sitter grammar, a VS Code extension, Vim and Emacs modes),
-all of which indent as `l2 fmt` and connect to `l2 lsp`.
+A file starting with `#!/usr/bin/env -S l2 run` runs as a script. 
+`l2 editor vim` (or `nvim`, `emacs`, `vscode`, `helix`) installs L2 support in that
+editor, with the language server; nothing is downloaded. The files are in
+[editors/](editors/), and all of them indent as `l2 fmt`.
 
 ---
 

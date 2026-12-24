@@ -19,7 +19,12 @@
 # the slots of finished tasks are reused.  `with` locals live on the task's
 # own return stack, so they are safe in code that yields.
 #
-# Task layout (144 bytes):
+# task_free of a task that waits or has yielded (from another task, or by
+# sched_free) ends it as a throw nothing catches would: its open defers,
+# finally parts and arena-scopes run, no catch part does.  They cannot wait:
+# a yield there ends the program with a message.
+#
+# Task layout (152 bytes):
 #   [task +  0]  status       0=ready, 1=running, 2=done, 3=waiting
 #   [task +  8]  data_sp      saved data stack pointer (r12)
 #   [task + 16]  ret_sp       saved native stack pointer (0 until it first runs)
@@ -40,6 +45,7 @@
 #   [task + 120] its innermost arena-scope (arena.sl's), the same way
 #   [task + 128] the generator it runs (gen.sl's), the same way
 #   [task + 136] its innermost finally part (except.sl's), the same way
+#   [task + 144] the scheduler it was added to, 0 before
 #
 # Scheduler layout (80 bytes):
 #   [sched +  0]  task_count    [sched +  8]  current_idx
@@ -52,6 +58,8 @@
 import mem.sl
 import linux.sl
 import errno.sl
+import gen.sl
+import io.sl
 
 # ── Constants ─────────────────────────────────────────────────
 
@@ -75,7 +83,7 @@ const TASK_RUNNING 1
 const TASK_DONE 2
 const TASK_WAITING 3
 # A task's record's size.
-const TASK_SIZE 144
+const TASK_SIZE 152
 
 # poll()'s events (POLLIN, POLLOUT) and fcntl's F_GETFL, F_SETFL are in
 # linux.sl.
@@ -178,7 +186,9 @@ word sched_current __async_sched_ptr end
 #current_task [*] -> [* | task]
 # The task the running scheduler is running now (call it from a task).
 word current_task
-    __async_sched_ptr dup sched_current_idx sched_task
+    __async_sched_ptr
+    dup 0 == if "async.sl: no scheduler runs this code (nor can a task that is freed wait)" die end
+    dup sched_current_idx sched_task
 end
 
 # ── Task creation ─────────────────────────────────────────────
@@ -214,14 +224,97 @@ word task_push_arg
     r> task_set_data_sp
 end
 
+# What gen.sl throws in what it ends (its own number, as in except.sl).
+const __GEN_CLOSING -0x67656e636c6f7365
+
+#__task_close [* | task] -> [*, err | thrower]
+# Ends what a suspended task has open: the error that left it (or
+# __GEN_CLOSING) and throw's address, when it was thrown.  The task ends as
+# a generator does: a record of one stands for it, its chains' ends linked
+# to that one's.
+word __task_close
+    GEN_SIZE map_alloc
+    let task g in
+        g GEN_SUSPENDED !
+        g 8 + task 8 + @ !                  # its stacks
+        g 16 + task 16 + @ !
+        g 48 + task 48 + @ !
+        g 80 + task 80 + @ !
+        g 128 + task 96 + @ !
+        g 136 + task 104 + @ !
+        g 144 + task 88 + @ !               # try, arena-scope, finally part
+        g 152 + task 120 + @ !
+        g 208 + task 136 + @ !
+        g 160 + task 112 + @ !              # its defers' scopes, then g's frame
+        g 176 + &_gen_left !
+        g 160 +
+        while dup @ do @ 8 - end
+        g 192 + !
+        # (a try entered with no such scope open goes back to g's frame)
+        task 88 + @
+        while dup do
+            dup 72 + @ 0 == if dup 72 + g 192 + ! end
+            64 + @
+        end
+        drop
+        # the generators running in it: the try around the outermost ones is
+        # g's, and each goes on ending the code that ran it
+        task 128 + @
+        while dup do
+            dup 192 + @ 0 == if dup 192 + g 224 + ! end
+            dup 216 + &_gen_unwind !
+            112 + @
+        end
+        drop
+        # (no scheduler and no arena-scope around it)
+        tls @ tls 32 + @
+        let sched arena in
+            tls 0 ! tls 32 + 0 !
+            task TASK_RUNNING !
+            g task 128 + @ _gen_close
+            tls sched ! tls 32 + arena !
+        end
+        g 208 + @ 0 _gen_recs_free
+        g 224 + 88 + @
+        g GEN_SIZE map_free
+    end
+end
+
+#__task_end [* | task] -> [*, err | thrower]
+# A task's stacks freed, after what it has open has ended (__task_close's
+# results; __GEN_CLOSING 0 when nothing was).
+word __task_end
+    let task in
+        task task_status TASK_RUNNING == if "task_free: the task is running" die end
+        __GEN_CLOSING 0
+        task task_status TASK_DONE != task 112 + @ task 88 + @ bor 0 != and if
+            2drop task __task_close
+        end
+        task task_stack_base if task task_stack_base ASYNC_BLOCK_SIZE map_free end
+        task 24 + 0 !
+        task TASK_DONE !
+    end
+end
+
+#__task_rethrow [*, err | thrower] -> [*]
+# The error a task that was freed ended with, if any, thrown here.
+word __task_rethrow
+    over __GEN_CLOSING == if 2drop else call end
+end
+
 #task_free [* | task] -> [*]
-# Frees a task and its stacks: one that has finished or has not run yet.
-# (sched_run returns only when each task has finished, so there is no other
-# after it.  One freed in between, when it waits or has yielded, does not
-# run its defers.)
+# Frees a task and its stacks.  One that has not finished ends first: its
+# open defers, finally parts and arena-scopes run (see the top of the
+# file); an error of theirs that nothing in it catches is thrown when it is
+# freed.  Of a task in a scheduler the record stays, done, until the
+# scheduler uses its slot again or is freed.
 word task_free
-    dup task_stack_base ASYNC_BLOCK_SIZE map_free
-    TASK_SIZE map_free
+    dup 144 + @
+    let task sched in
+        task __task_end
+        sched not if task TASK_SIZE map_free end
+        __task_rethrow
+    end
 end
 
 # ── Scheduler creation ───────────────────────────────────────
@@ -241,20 +334,34 @@ word sched_new
 end
 must-use
 
-#sched_free [* | sched] -> [*]
-# Frees the scheduler and all its tasks.
-word sched_free
-    dup sched_task_count
-    0
-    while 2dup > do
-        2 pick over sched_task task_free
-        1 +
-    end
-    2drop
+#__sched_unmap [* | sched] -> [*]
+# The scheduler's own memory freed.
+word __sched_unmap
     dup sched_tasks_ptr over sched_max_tasks 8 * map_free
     dup 56 + @ over sched_max_tasks 8 * map_free
     dup 64 + @ over sched_max_tasks 8 * map_free
     80 map_free
+end
+
+#sched_free [* | sched] -> [*]
+# Frees the scheduler and all its tasks, as task_free does (the last of
+# their errors is thrown once all is freed).
+word sched_free
+    __GEN_CLOSING 0
+    let sched err thrower in
+        0
+        while dup sched sched_task_count < do
+            sched over sched_task
+            dup __task_end
+            over __GEN_CLOSING == if 2drop else thrower! err! end
+            TASK_SIZE map_free
+            1 +
+        end
+        drop
+        sched_current sched == if 0 _async_set_sched_ptr end
+        sched __sched_unmap
+        err thrower __task_rethrow
+    end
 end
 
 #__sched_grow [* | sched] -> [* | sched]
@@ -290,8 +397,9 @@ word sched_add
             end
         end
         drop
+        task 144 + sched !
         dup 0 >= if
-            sched over sched_task task_free
+            sched over sched_task dup __task_end 2drop TASK_SIZE map_free
             8 * sched sched_tasks_ptr + task !
         else
             drop
@@ -433,6 +541,8 @@ end
     mov rcx, [gs:8]
 .tls5:
     mov rcx, [rcx]              ; scheduler
+    test rcx, rcx
+    jz .none
     mov rdx, [rcx + 8]
     mov rax, [rcx + 16]
     mov rax, [rax + rdx*8]      ; current task
@@ -482,6 +592,17 @@ end
     mov rbp, [rcx + 72]
     mov rsp, [rcx + 32]
     ret                         ; out of __async_resume, into the scheduler
+.none:
+    mov edi, 2
+    lea rsi, [rel .text]
+    mov edx, 78
+    mov eax, 1
+    syscall
+    mov edi, 1
+    mov eax, 231
+    syscall
+.text:
+    db "error: yield: no scheduler runs this code (nor can a task that is freed wait)", 10
 } ;
 
 # ── Scheduler loop ───────────────────────────────────────────
@@ -565,12 +686,18 @@ word _sched_round
 end
 
 #sched_run [* | sched] -> [* | sched]
-# Runs the tasks until all of them have finished.
+# Runs the tasks until all of them have finished.  (Run by a task, its own
+# scheduler is the current one again after it.)
 word sched_run
-    dup _async_set_sched_ptr
-    while dup _sched_live do
-        dup __sched_poll
-        dup _sched_round
+    __async_sched_ptr
+    let sched before in
+        sched _async_set_sched_ptr
+        while sched _sched_live do
+            sched __sched_poll
+            sched _sched_round
+        end
+        before if before _async_set_sched_ptr end
+        sched
     end
 end
 
@@ -609,8 +736,8 @@ word async_sleep_ms
         dup 0 ! dup 8 + 0 !
         dup 16 + ms 1000 / ! dup 24 + ms 1000 % 1000000 * !
         fd 0 rot 0 syscall.timerfd_settime drop
+        defer fd syscall.close drop end
         fd await_readable
-        fd syscall.close drop
     end
 end
 

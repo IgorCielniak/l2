@@ -543,21 +543,24 @@ end
 #read-meta-skip-flags [*, c | node] -> [*]
 # The "skip_flags" member, --flags' options the case cannot hold under and
 # why ({"--check-memory": "..."}): skipped when --flags has one (an option
-# named without its =VALUE is it with any).
+# named without its =VALUE is it with any); "--leak-check" is this program's
+# option of that name.
 word read-meta-skip-flags
     let c e in
         e json_type JSON_OBJECT != if
             c "skip_flags must be an object of option/reason pairs" meta-fail ret
         end
-        g_flags @ 0 == if ret end
         e json_len for
             e json_len r@ -
             let i in
                 e i json_key_at
                 let k kn in
-                    g_flags @ k kn strlist_index_of 0 >=
-                    g_flags @ strlist_len for
-                        g_flags @ dup strlist_len r@ - strlist_get k kn "=" str_cat starts_with? or
+                    g_leak @ k kn "--leak-check" streq and
+                    g_flags @ if
+                        g_flags @ k kn strlist_index_of 0 >= or
+                        g_flags @ strlist_len for
+                            g_flags @ dup strlist_len r@ - strlist_get k kn "=" str_cat starts_with? or
+                        end
                     end
                     if
                         c 1 Case.skip!
@@ -2729,6 +2732,7 @@ word l2s-newest
     g_root @ g_rootn @ "selfhost/l2s_elf.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_meta.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_kinds.sl" path_join file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/l2s_structs.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s" path_join file_mtime_ns max
 end
 

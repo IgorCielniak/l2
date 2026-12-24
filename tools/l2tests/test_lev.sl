@@ -37,16 +37,25 @@ word ctl-keys
     end
 end
 
+#lev-cmd [*] -> [* | cmd]
+# The editor, killed after two minutes, and when the test ends before it
+# (a test stopped must not leave one running).
+word lev-cmd __lev_tool "lev" _sup_tool dup strlen cmd_new 120000 cmd_timeout cmd_tied end
+
 #lev [*, file, file_len, text, text_len, keys, keys_len, size | size_len] -> [*]
 # Writes the text to the file (in the scratch directory) and runs the
 # editor on it with the keys (^X for Ctrl-X, see ctl-keys) on a screen of
 # the size (ROWSxCOLS): out is the screen.
-word lev
+word lev lev-run ok end
+
+#lev-run [*, file, file_len, text, text_len, keys, keys_len, size | size_len] -> [*]
+# lev, which may fail.
+word lev-run
     2swap ctl-keys 2swap
     with fa fn ta tn ka kn sa sn in
         fa @ fn @ ta @ tn @ write-scratch
         with pa pn in
-            __lev_tool "lev" _sup_tool dup strlen cmd_new
+            lev-cmd
             # (the file by its name: the editor runs in the scratch directory)
             "--screen" cmd_arg sa @ sn @ cmd_arg "--keys" cmd_arg ka @ kn @ cmd_arg
             __lev_args @ if __lev_args @ strlist_len upto __lev_args @ swap strlist_get cmd_arg end end
@@ -57,7 +66,6 @@ word lev
             "LEV_CLIPBOARD" "internal" cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env
             __lev_init @ if "-u" cmd_arg __lev_init @ dup strlen cmd_arg end
             scratch cmd_cwd run
-            ok
         end
     end
 end
@@ -616,6 +624,80 @@ test "CRLF files, a file changed on disk, recovery copies, a script's fault"
     "e.txt" "a\n" ":l2 word ff ff end\r\n:l2 ff\r\n:l2 1 0 /\r" "6x60" lev last-row "script: it faulted: SIGFPE" assert-str=
 end
 
+#crash-run [*, text, text_len, keys | keys_len] -> [*]
+# lev on c.txt, its recovery copies removed first: the keys end with a
+# script that sets g_script_depth to 0, which makes its fault the editor's.
+word crash-run
+    "\r" str_cat
+    let ta tn ka kn in
+        "rm -rf state/lev/recover" sh
+        "c.txt" ta tn ka kn "6x40" lev-run
+    end
+end
+
+#recovered [*] -> [*, addr | len]
+# The text of c.txt's recovery copy ("" for none); err and code are its
+# reading's after it.
+word recovered "tail -n +3 state/lev/recover/*c.txt.lev 2>/dev/null" sh out end
+
+test "a crash: lev ends at once by the signal, the changes written and where they are said"
+    # (one fault; the changes, each buffer's; none)
+    "one\n" "Ax^[:l2 0 g_script_depth! 0 @" crash-run
+    code 139 assert= err "lev: crashed (SIGSEGV)\n  c.txt: its changes are in " assert-starts-with
+    err " (:recover takes them back)\n" assert-contains recovered "onex\n" assert-str=
+    "one\n" ":l2 0 g_script_depth! 1 0 /" crash-run
+    code 136 assert= err "lev: crashed (SIGFPE); there were no unsaved changes\n" assert-str=
+    # (a kill, whose instruction does not fault again)
+    "one\n" "Ax^[:l2 0 g_script_depth! getpid 11 kill drop" crash-run code 139 assert= recovered "onex\n" assert-str=
+    # (in the heap's own code, its lock held; the heap damaged)
+    "one\n" "Ax^[:l2 0 g_script_depth! 12345 hfree" crash-run code 139 assert= recovered "onex\n" assert-str=
+    "one\n" "Ax^[:l2 0 g_script_depth! h_state 64 255 memset 0 @" crash-run code 139 assert= recovered "onex\n" assert-str=
+    # (a buffer damaged, a second fault: the others' changes are written; the buffers' list damaged)
+    "one\n" "Ax^[:l2 tb_new buf-new 1 Buf.tb! 0 g_script_depth! 0 @" crash-run
+    code 139 assert= err "\n  a buffer could not be written\n" assert-contains recovered "onex\n" assert-str=
+    "one\n" "Ax^[:l2 0 g_script_depth! 1 g_bufs! 0 @" crash-run code 139 assert= err "lev: crashed (SIGSEGV)" assert-starts-with
+    # (the same fault in a script: its error, and the heap still works)
+    "one\n" ":l2 12345 hfree\r\nAx^[:w" crash-run code 0 assert= "c.txt" read-scratch "onex\n" assert-str=
+end
+
+test "a crash: no file, no state directory, one that cannot be written, a stderr that is closed or takes nothing"
+    lev-cmd "--screen" cmd_arg "6x40" cmd_arg "--keys" cmd_arg "ix^[:l2 0 g_script_depth! 0 @\r" ctl-keys cmd_arg
+    "L2_ROOT" root cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env scratch cmd_cwd run
+    code 139 assert= err "\n  [No Name] (it has no file): its changes are in " assert-contains
+    lev-cmd "--screen" cmd_arg "6x40" cmd_arg "--keys" cmd_arg "ix^[:l2 0 g_script_depth! 0 @\r" ctl-keys cmd_arg
+    "L2_ROOT" root cmd_env "XDG_STATE_HOME" cmd_unset_env "HOME" cmd_unset_env scratch cmd_cwd run
+    code 139 assert= err "its changes are lost (no state directory: HOME is not set)" assert-contains
+    lev-cmd "--screen" cmd_arg "6x40" cmd_arg "--keys" cmd_arg "ix^[:l2 0 g_script_depth! 0 @\r" ctl-keys cmd_arg
+    "L2_ROOT" root cmd_env "XDG_STATE_HOME" "/dev/null" cmd_env scratch cmd_cwd run
+    code 139 assert= err "its changes are lost, cannot write /dev/null/lev/recover/crash-" assert-contains
+    # (a pipe no one reads, full; then its other end closed)
+    2 upto
+        let closed in
+            "rm -rf state/lev/recover" sh "c.txt" "one\n" write-scratch 2drop
+            lev-cmd "--screen" cmd_arg "6x40" cmd_arg "--keys" cmd_arg "Ax^[:l2 0 g_script_depth! 0 @\r" ctl-keys cmd_arg
+            "c.txt" cmd_arg "L2_ROOT" root cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env scratch cmd_cwd
+            open_pipe
+            let cmd r w in
+                closed if r close ignore else
+                    w F_SETFL O_NONBLOCK syscall.fcntl drop
+                    4096 alloc
+                    let buf in while w buf 4096 syscall.write 0 > do end buf 4096 free end
+                    w F_SETFL 0 syscall.fcntl drop
+                end
+                monotonic_ns cmd -1 w w cmd_spawn_fds
+                let t0 pid in
+                    cmd pid cmd_wait_status exit_code 139 assert=
+                    # (CRASH_MS, 8 s, not waited for)
+                    monotonic_ns t0 - 7000000000 assert<
+                end
+                w close ignore closed not if r close ignore end
+                cmd cmd_free
+            end
+            recovered "onex\n" assert-str=
+        end
+    end
+end
+
 test "arguments: -o -O -p, +N, +, +/PAT, -c, +CMD, -R, --, a bad option; narrow status lines; sessions"
     "b.txt" "bee\n" write-scratch 2drop "c.txt" "cee\n" write-scratch 2drop
     # (the files in their order: b.txt c.txt e.txt)
@@ -632,7 +714,7 @@ test "arguments: -o -O -p, +N, +, +/PAT, -c, +CMD, -R, --, a bad option; narrow 
     out "[+] [RO]" assert-contains "e.txt" read-scratch "1\n" assert-str=
     "e.txt" "1\n" "x:w!\r" "6x40" "-R" lev-args "e.txt" read-scratch "\n" assert-str=
     "e.txt" "1\n" "" "6x40" "-- -o" lev-args out " -o " assert-contains
-    __lev_tool "lev" _sup_tool dup strlen cmd_new "-x" cmd_arg "e.txt" cmd_arg dup cmd_capture
+    lev-cmd "-x" cmd_arg "e.txt" cmd_arg dup cmd_capture
     let cmd oa on ea en code in
         code 2 assert= ea en "lev: unknown option -x (lev --help)" assert-contains
         cmd cmd_free oa on str_free ea en str_free
@@ -1769,6 +1851,23 @@ test "language servers: one that ends started again"
     0 __lev_init!
 end
 
+test "language servers: one that does not answer, does not read or writes without end is stopped, and lev ends"
+    # (its end of the pipe closed; silent; nonsense, and messages, for ever)
+    "a.fk" "bad\n" write-scratch 2drop
+    "exec >&-; exec sleep 100\nexec sleep 100\nexec yes junk\nexec yes 'Content-Length: 2\r\n\r\n{}'\n" lines
+    let ss in
+        ss strlist_len upto
+            ss swap strlist_get "hung.sh" 2swap write-scratch 2drop
+            "\"fake\" \".fk\" \"sh " "hung.sh" scratch-path str_cat "\" lsp-server\n500 g_lsp_wait_ms!\n" str_cat init
+            "a.fk" "bad\n" "Ax^[:%action\rRepl\r:w\r" "8x60" lev
+            "a.fk" read-scratch "badx\n" assert-str=
+        end
+    end
+    "exec sleep 100\n" "hung.sh" 2swap write-scratch 2drop
+    "a.fk" "bad\n" "" "8x70" lev last-row "lsp (fake): it does not answer: stopped (:lsp restart starts it again)" assert-str=
+    0 __lev_init!
+end
+
 #sync-same [*, keys | keys_len] -> [*]
 # The keys (then :w) on a.fk: the text the fake server has is the file's.
 word sync-same
@@ -2087,6 +2186,17 @@ test "on a pseudo-terminal: a script's exit, a fault and Ctrl-C give the termina
         sh
         code 0 assert= out "script: it faulted: SIGSEGV" assert-contains out "stopped (Ctrl-C)" assert-contains
         "t.txt" read-scratch "hi\n" assert-str=
+        # (a crash: the terminal given back, the changes written; a hangup
+        # while a script runs without end: the same)
+        "(sleep 1; printf 'ohi\\033'; sleep 0.5; printf ':l2 0 g_script_depth! 0 @\\r'; sleep 1.5) | "
+        "timeout 20 script -qfec \"stty rows 20 cols 60; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " " str_cat p pn str_cat " -u NONE t.txt; echo rc=\\$?\" /dev/null; cat st/lev/recover/*t.txt.lev; rm -rf st" str_cat
+        sh
+        out "\e[?1049llev: crashed (SIGSEGV)\r\n  t.txt: its changes are in " assert-contains
+        out "rc=139" assert-contains out "/t.txt\nhi\nhi\n" assert-ends-with
+        "(sleep 1; printf 'ohi\\033'; sleep 0.5; printf ':l2 begin again\\r'; sleep 1.5; kill -HUP $(cat pid); sleep 1) | "
+        "timeout 20 script -qfec \"stty rows 20 cols 60; echo \\$\\$ > pid; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " exec " str_cat p pn str_cat " -u NONE t.txt\" /dev/null; cat st/lev/recover/*t.txt.lev; rm -rf st" str_cat
+        sh
+        out "\e[?1049l" assert-contains out "/t.txt\nhi\nhi\n" assert-ends-with
     end
 end
 
@@ -2124,7 +2234,7 @@ test "the keys fuzzed: no crash, no hang (a fixed seed; LEV_FUZZ_RUNS and LEV_FU
             strbuf_detach ctl-keys
             seed @ fuzz-next 30 % 3 + swap fuzz-next 100 % 10 + swap seed swap !
             let ka kn rows cols in
-                __lev_tool "lev" _sup_tool dup strlen cmd_new
+                lev-cmd
                 "--screen" cmd_arg rows int>str str_copy 2dup >r >r "x" str_cat cols int>str str_cat r> r> str_free
                 let sa sn in sa sn cmd_arg sa sn str_free end
                 "--keys" cmd_arg ka kn cmd_arg "-u" cmd_arg "NONE" cmd_arg "e.txt" cmd_arg

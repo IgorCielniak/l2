@@ -1,9 +1,10 @@
 import stdlib.sl
 import strbuf.sl
 import process.sl
+import signalfd.sl
 
 # process.sl's command options: environment changes, a working directory,
-# stdin text and a time limit.
+# stdin text, a time limit, no signal blocked for it, and cmd_tied.
 
 word show_out rot rot 2dup write_buf str_free puti cr end
 word main
@@ -19,5 +20,25 @@ word main
   cmd_free
   "true" cmd_new "/no/such/dir" cmd_cwd dup cmd_run puti cr cmd_free
   "sh" cmd_new "-c" cmd_arg "exit 3" cmd_arg 5000 cmd_timeout dup cmd_run puti cr cmd_free
+  # a signal the program has blocked ends a command all the same
+  SIGTERM sig_block drop
+  "sh" cmd_new "-c" cmd_arg "kill -TERM $$; echo still here" cmd_arg dup cmd_run puti cr cmd_free
+  SIGTERM sig_unblock drop
+  # cmd_tied: the sleep a child started is killed as the child ends (its
+  # end of the pipe closes, long before the sleep would)
+  open_pipe
+  let r w in
+    fork dup 0 == if
+      drop r close ignore
+      "sleep" cmd_new "30" cmd_arg cmd_tied -1 w -1 cmd_spawn_fds drop 0 exit
+    end
+    wait_code puti space w close ignore
+    8 alloc monotonic_ns
+    let buf t0 in
+      r buf 1 read puti space monotonic_ns t0 - 10000000000 < puti cr
+      buf 8 free
+    end
+    r close ignore
+  end
   0
 end

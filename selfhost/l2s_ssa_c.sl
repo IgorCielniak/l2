@@ -785,14 +785,34 @@ word sc_word_op
     end
 end
 
+#ir_vec_pop [* | v:IntVec] -> [* | x]
+# The vector's last number, taken off it.
+word ir_vec_pop
+    let v:IntVec in
+        v.len@ 1 - v.len!
+        v.data@ v.len@ 3 shl + @
+    end
+end
+
+struct TextNum              # a text and what it stands for (a table's row)
+    field text ptr
+    field num int
+end
+
+struct FoldBody
+    field text ptr
+    field a int
+    field b int
+end
+
 #sc_body_op [* | key:ptr] -> [* | r:int]
 word sc_body_op
     0
     let key i in
         0 i!
         while i 864 16 u/ u< do
-            sc_bodies i 4 shl + @ key c-strcmp 0 == if
-                sc_bodies i 4 shl + 8 + @ ret
+            sc_bodies i TextNum.[] TextNum.text@ key c-strcmp 0 == if
+                sc_bodies i TextNum.[] TextNum.num@ ret
             end
             i 1 + i!
         end
@@ -806,7 +826,7 @@ word fold_body_index
     let key i in
         0 i!
         while i 960 24 u/ u< do
-            fold_bodies i 24 * + @ key c-strcmp 0 == if
+            fold_bodies i FoldBody.[] FoldBody.text@ key c-strcmp 0 == if
                 i sx32 ret
             end
             i 1 + i!
@@ -876,6 +896,10 @@ word ao_is_gpr64
     end
 end
 
+struct AoFamily             # a register's names, by size
+    field names ptr 5
+end
+
 #ao_reg_family [* | name:ptr] -> [* | r:ptr]
 word ao_reg_family
     0 0 0 0 0 0
@@ -888,8 +912,8 @@ word ao_reg_family
         while i 320 40 u/ u< do
             0 k!
             while k 5 < do
-                ao_reg_family__fam i 40 * + k 3 shl + @ if ao_reg_family__fam i 40 * + k 3 shl + @ c@ sx8 c == else 0 end if ao_reg_family__fam i 40 * + k 3 shl + @ name c-strncasecmp_all 0 == else 0 end if
-                    ao_reg_family__fam i 40 * + @ ret
+                ao_reg_family__fam i AoFamily.[] k AoFamily.names@[] if ao_reg_family__fam i AoFamily.[] k AoFamily.names@[] c@ sx8 c == else 0 end if ao_reg_family__fam i AoFamily.[] k AoFamily.names@[] name c-strncasecmp_all 0 == else 0 end if
+                    ao_reg_family__fam i AoFamily.[] 0 AoFamily.names@[] ret
                 end
                 k 1 + k!
             end
@@ -1381,7 +1405,7 @@ word ir_value
             b.values.cap@ b.values_hint@ u< if
                 b.values_hint@ b.values.cap!
             end
-            b.values.data@ b.values.cap@ 120 * c-xrealloc b.values.data!
+            b.values.data@ b.values.cap@ IrValue.size * c-xrealloc b.values.data!
         end
         b.values.data@ b.values.len.addr dup @ swap over 1 + ! IrValue.[] v!
         v ir_zero120
@@ -1466,11 +1490,15 @@ word ir_insn
     end
 end
 
+struct IrEntryFrame
+    field v IrValue
+end
+
 #ir_entry [*, b:IrBuilder | k:int] -> [* | r:int]
 word ir_entry
     0
-    let b:IrBuilder k fp__ in
-        cstk @ fp__! cstk fp__ 120 + !
+    let b:IrBuilder k fr:IrEntryFrame in
+        cstk @ fr! cstk fr IrEntryFrame.size + !
         g_ir_regmode @ if k g_ir_reg_in @ >= else 0 end if
             b "reads below its arguments" drop str_dup ir_fail
         end
@@ -1478,12 +1506,12 @@ word ir_entry
             b.entry.addr -1 vec-push
         end
         b.entry.data@ k 3 shl + @ 0 < if
-            fp__ 120 0 fill-bytes
-            fp__ 1 ci32! fp__ 8 + -1 ci32! fp__ 12 + -1 ci32! fp__ 16 + k ! fp__ 32 + -1 ci32! fp__ 36 + 1 ci32!
-            b.values.addr fp__ 120 vec-push-agg
+            fr.v.addr IrValue.size 0 fill-bytes
+            1 fr.v.kind! -1 fr.v.a! -1 fr.v.b! k fr.v.k! -1 fr.v.c! 1 fr.v.scale!
+            b.values.addr fr.v.addr 120 vec-push-agg
             b.entry.data@ k 3 shl + b.values.len@ sx32 1 - !
         end
-        b.entry.data@ k 3 shl + @ cstk fp__ ! ret
+        b.entry.data@ k 3 shl + @ cstk fr ! ret
     end
 end
 
@@ -1504,7 +1532,7 @@ end
 word ir_pop
     let b:IrBuilder in
         b.st.vals.len@ if
-            b.st.vals.data@ b.st.vals.len.addr dup @ 1 - dup rot swap ! 3 shl + @ ret
+            b.st.vals.addr ir_vec_pop ret
         end
         b b.st.addr dup IrState.base@ swap over 1 + IrState.base! ir_cell ret
     end
@@ -1523,10 +1551,10 @@ word ir_new_block
     let b:IrBuilder label_ blk:IrBlock in
         b.nblocks@ b.capblocks@ == if
             b.capblocks@ if b.capblocks@ 2 * else 16 end b.capblocks!
-            b.blocks@ b.capblocks@ 352 * c-xrealloc b.blocks!
+            b.blocks@ b.capblocks@ IrBlock.size * c-xrealloc b.blocks!
         end
         b.blocks@ b.nblocks@ IrBlock.[] blk!
-        blk 0 352 c-memset drop
+        blk 0 IrBlock.size c-memset drop
         label_ blk.label!
         0 blk.term!
         -1 blk.cond!
@@ -1597,51 +1625,55 @@ word ir_edge_args
     end
 end
 
+struct IrBlockStateFrame
+    field s IrState
+end
+
 #ir_block_state [*, b:IrBuilder, blk:int, from:IrState | base:int] -> [*]
 word ir_block_state
     0 0 0 0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder blk from:IrState base t:IrBlock i i_2 pad nvals index i_3 p i_4 p_2 i_5 p_3 fp__ in
-        cstk @ fp__! cstk fp__ 152 + !
+    let b:IrBuilder blk from:IrState base t:IrBlock i i_2 pad nvals index i_3 p i_4 p_2 i_5 p_3 fr:IrBlockStateFrame in
+        cstk @ fr! cstk fr IrBlockStateFrame.size + !
         b.blocks@ blk IrBlock.[] t!
-        fp__ base ci32!
-        fp__ 56 + from.nlocals@ ci32!
-        fp__ 88 + vec-init
-        fp__ 112 + vec-init
-        fp__ 88 + from.frames.len@ ir_ivec_room
-        fp__ 112 + from.frame_rs.len@ ir_ivec_room
+        base fr.s.base!
+        from.nlocals@ fr.s.nlocals!
+        fr.s.frames.addr vec-init
+        fr.s.frame_rs.addr vec-init
+        fr.s.frames.addr from.frames.len@ ir_ivec_room
+        fr.s.frame_rs.addr from.frame_rs.len@ ir_ivec_room
         0 i!
         while i from.frames.len@ u< do
-            fp__ 88 + from.frames.data@ i 3 shl + @ vec-push
+            fr.s.frames.addr from.frames.data@ i 3 shl + @ vec-push
             i 1 + i!
         end
         0 i_2!
         while i_2 from.frame_rs.len@ u< do
-            fp__ 112 + from.frame_rs.data@ i_2 3 shl + @ vec-push
+            fr.s.frame_rs.addr from.frame_rs.data@ i_2 3 shl + @ vec-push
             i_2 1 + i_2!
         end
-        fp__ 136 + from.off@ ci32!
-        fp__ 144 + from.dyn@ ci32!
-        fp__ 148 + from.roff@ ci32!
-        fp__ 140 + from.mem@ if 1 else t.label@ if b.memmode.addr t.label@ strmap_get 0 != else 0 end end c!
-        fp__ 8 + vec-init
-        fp__ 32 + vec-init
-        fp__ 64 + vec-init
+        from.off@ fr.s.off!
+        from.dyn@ fr.s.dyn!
+        from.roff@ fr.s.roff!
+        from.mem@ if 1 else t.label@ if b.memmode.addr t.label@ strmap_get 0 != else 0 end end fr.s.mem!
+        fr.s.vals.addr vec-init
+        fr.s.rvals.addr vec-init
+        fr.s.locals.addr vec-init
         base from.base@ - pad!
         from.vals.len@ sx32 pad + nvals!
         0 index!
-        fp__ 8 + nvals ir_ivec_room
-        fp__ 32 + from.rvals.len@ ir_ivec_room
-        fp__ 64 + from.locals.len@ ir_ivec_room
+        fr.s.vals.addr nvals ir_ivec_room
+        fr.s.rvals.addr from.rvals.len@ ir_ivec_room
+        fr.s.locals.addr from.locals.len@ ir_ivec_room
         t.params.addr nvals from.rvals.len@ + from.locals.len@ + ir_ivec_room
         0 i_3!
         while i_3 nvals < do
             i_3 pad >= if from.vals.data@ i_3 pad - 3 shl + @ -2 <= else 0 end if
-                fp__ 8 + from.vals.data@ i_3 pad - 3 shl + @ vec-push
+                fr.s.vals.addr from.vals.data@ i_3 pad - 3 shl + @ vec-push
                 i_3 1 + i_3! continue
             end
             b 2 -1 -1 index index 1 + index! ir_value p!
             b.values.data@ p IrValue.[] blk IrValue.block!
-            fp__ 8 + p vec-push
+            fr.s.vals.addr p vec-push
             t.params.addr p vec-push
             i_3 1 + i_3!
         end
@@ -1649,7 +1681,7 @@ word ir_block_state
         while i_4 from.rvals.len@ u< do
             b 2 -1 -1 index index 1 + index! ir_value p_2!
             b.values.data@ p_2 IrValue.[] blk IrValue.block!
-            fp__ 32 + p_2 vec-push
+            fr.s.rvals.addr p_2 vec-push
             t.params.addr p_2 vec-push
             i_4 1 + i_4!
         end
@@ -1657,13 +1689,13 @@ word ir_block_state
         while i_5 from.locals.len@ u< do
             b 2 -1 -1 index index 1 + index! ir_value p_3!
             b.values.data@ p_3 IrValue.[] blk IrValue.block!
-            fp__ 64 + p_3 vec-push
+            fr.s.locals.addr p_3 vec-push
             t.params.addr p_3 vec-push
             i_5 1 + i_5!
         end
-        t.state.addr fp__ 152 memmove
+        t.state.addr fr.s.addr IrState.size memmove
         1 t.has_state!
-        cstk fp__ !
+        cstk fr !
     end
 end
 
@@ -1709,50 +1741,57 @@ word ir_copy_restart
     end
 end
 
+struct IrLinkFrame
+    field s IrState
+    field saved IrState
+    field saved_2 IrState
+    field to_ IrState
+end
+
 #ir_link [*, b:IrBuilder, which:int | blk:int] -> [*]
 word ir_link
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
-    let b:IrBuilder which blk t:IrBlock made i i_2 i_3 i_4 base want d via saved_cur more mem via_2 saved_cur_2 n base_2 i_5 v from:IrBlock edge:IrEdge fp__ in
-        cstk @ fp__! cstk fp__ 608 + !
+    let b:IrBuilder which blk t:IrBlock made i i_2 i_3 i_4 base want d via saved_cur more mem via_2 saved_cur_2 n base_2 i_5 v from:IrBlock edge:IrEdge fr:IrLinkFrame in
+        cstk @ fr! cstk fr IrLinkFrame.size + !
         b.blocks@ blk IrBlock.[] t!
         t.has_state@ not made!
         t.has_state@ not if
             t.label@ if b.flat.addr t.label@ strmap_get 0 != else 0 end if
-                fp__ 0 152 c-memset drop
-                fp__ 136 + b.st.off@ b.st.base@ + b.st.vals.len@ sx32 - ci32!
-                fp__ 144 + b.st.dyn@ ci32!
-                fp__ 148 + b.st.roff@ ci32!
+                fr.s.addr 0 IrState.size c-memset drop
+                b.st.off@ b.st.base@ + b.st.vals.len@ sx32 - fr.s.off!
+                b.st.dyn@ fr.s.dyn!
+                b.st.roff@ fr.s.roff!
                 b.dynjoin.addr t.label@ strmap_get if
-                    fp__ 136 + 0 ci32!
-                    fp__ 144 + b.dyn_count.addr dup @ 1 + dup rot swap ! ci32!
+                    0 fr.s.off!
+                    b.dyn_count.addr dup @ 1 + dup rot swap ! fr.s.dyn!
                     1 b.dynamic!
                 end
-                fp__ 0 ci32!
-                fp__ 140 + 1 c!
-                fp__ 56 + b.st.nlocals@ ci32!
+                0 fr.s.base!
+                1 fr.s.mem!
+                b.st.nlocals@ fr.s.nlocals!
                 0 i!
                 while i b.st.frames.len@ u< do
-                    fp__ 88 + b.st.frames.data@ i 3 shl + @ vec-push
+                    fr.s.frames.addr b.st.frames.data@ i 3 shl + @ vec-push
                     i 1 + i!
                 end
                 0 i_2!
                 while i_2 b.st.frame_rs.len@ u< do
-                    fp__ 112 + b.st.frame_rs.data@ i_2 3 shl + @ vec-push
+                    fr.s.frame_rs.addr b.st.frame_rs.data@ i_2 3 shl + @ vec-push
                     i_2 1 + i_2!
                 end
                 0 i_3!
                 while i_3 b.st.rvals.len@ u< do
-                    fp__ 32 + b.st.rvals.data@ i_3 3 shl + @ vec-push
+                    fr.s.rvals.addr b.st.rvals.data@ i_3 3 shl + @ vec-push
                     i_3 1 + i_3!
                 end
                 0 i_4!
                 while i_4 b.st.locals.len@ u< do
-                    fp__ 64 + b.st.locals.data@ i_4 3 shl + @ vec-push
+                    fr.s.locals.addr b.st.locals.data@ i_4 3 shl + @ vec-push
                     i_4 1 + i_4!
                 end
-                b blk fp__ 0 ir_block_state
-                fp__ ir_state_free
+                b blk fr.s.addr 0 ir_block_state
+                fr.s.addr ir_state_free
                 b.blocks@ blk IrBlock.[] t!
                 1 t.flat!
             else
@@ -1774,21 +1813,21 @@ word ir_link
                 b.flat.addr t.label@ 1 strmap_set
                 b.dynjoin.addr t.label@ 1 strmap_set
                 1 b.restart!
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             b.st.addr ir_depth t.state.addr ir_depth != if 1 else b.st.rvals.len@ t.state.rvals.len@ != end if 1 else b.st.roff@ t.state.roff@ != end if 1 else b.st.addr t.state.addr ir_frames_same not end if
                 b tx-begin "the stacks or locals differ where code joins (" tx-append t.label@ if t.label@ else "a branch" drop end tx-cstr ": depth " tx-append b.st.addr ir_depth tx-int " and " tx-append t.state.addr ir_depth tx-int ", return stack " tx-append b.st.rvals.len@ sx32 b.st.roff@ - tx-int " and " tx-append t.state.rvals.len@ sx32 t.state.roff@ - tx-int ", locals " tx-append b.st.nlocals@ tx-int " and " tx-append t.state.nlocals@ tx-int ")" tx-append tx-string ir_fail
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             b.st.off@ t.state.off@ != if b.st.base@ t.state.off@ b.st.off@ - >= else 0 end if
                 t.state.off@ b.st.off@ - d!
                 b 0 ir_new_block via!
                 b which via ir_link
                 b.fail@ if 1 else b.restart@ 0 != end if
-                    cstk fp__ ! ret
+                    cstk fr ! ret
                 end
                 b.cur@ saved_cur!
-                fp__ 152 + b.st.addr ir_state_copy
+                fr.saved.addr b.st.addr ir_state_copy
                 b via ir_start
                 b 33 -1 -1 d ir_insn drop
                 b.st.off@ d + b.st.off!
@@ -1798,18 +1837,18 @@ word ir_link
                 b 0 blk ir_link
                 saved_cur b.cur!
                 b.st.addr ir_state_free
-                b.st.addr fp__ 152 + 152 memmove
-                cstk fp__ ! ret
+                b.st.addr fr.saved.addr IrState.size memmove
+                cstk fr ! ret
             end
             b.st.off@ t.state.off@ != if
                 t.label@ not if
                     b "a branch joins after a call on one way" drop str_dup ir_fail
-                    cstk fp__ ! ret
+                    cstk fr ! ret
                 end
                 b.flat.addr t.label@ 1 strmap_set
                 b t.label@ ir_copy_restart
                 1 b.restart!
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             b.st.base@ t.state.base@ > more!
             b.st.mem@ if t.state.mem@ not else 0 end mem!
@@ -1820,7 +1859,7 @@ word ir_link
             more if 1 else mem 0 != end if
                 t.label@ not if
                     b "a branch takes more of the stack on one way" drop str_dup ir_fail
-                    cstk fp__ ! ret
+                    cstk fr ! ret
                 end
                 more if
                     b.minbase.addr t.label@ b.st.base@ 1 + strmap_set
@@ -1830,23 +1869,23 @@ word ir_link
                 end
                 b t.label@ ir_copy_restart
                 1 b.restart!
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
         end
         b.blocks@ blk IrBlock.[] t!
         t.flat@ if b.st.base@ if 1 else b.st.vals.len@ 0 != end else 0 end if
             b.st.addr ir_depth t.state.addr ir_depth != if 1 else b.st.roff@ t.state.roff@ != end if
                 b tx-begin "the stack is not the same depth where code joins (" tx-append t.label@ if t.label@ else "?" drop end tx-cstr ")" tx-append tx-string ir_fail
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             b 0 ir_new_block via_2!
             b.blocks@ blk IrBlock.[] t!
             b which via_2 ir_link
             b.fail@ if 1 else b.restart@ 0 != end if
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             b.cur@ saved_cur_2!
-            fp__ 304 + b.st.addr ir_state_copy
+            fr.saved_2.addr b.st.addr ir_state_copy
             b via_2 ir_start
             b.st.vals.len@ sx32 n!
             b.st.base@ base_2!
@@ -1873,20 +1912,20 @@ word ir_link
             end
             saved_cur_2 b.cur!
             b.st.addr ir_state_free
-            b.st.addr fp__ 304 + 152 memmove
-            cstk fp__ ! ret
+            b.st.addr fr.saved_2.addr IrState.size memmove
+            cstk fr ! ret
         end
         b.blocks@ b.cur@ IrBlock.[] from!
         which if from.else_e.addr else from.then_e.addr end edge!
         blk edge.target!
         edge.args.addr vec-init
-        fp__ 456 + t.state.addr 152 memmove
-        b b.st.addr fp__ 456 + edge.args.addr ir_edge_args not if
-            b tx-begin "the stacks or locals differ where code joins (" tx-append t.label@ if t.label@ else "a branch" drop end tx-cstr ": depth " tx-append b.st.addr ir_depth tx-int " and " tx-append fp__ 456 + ir_depth tx-int ", return stack " tx-append b.st.rvals.len@ tx-uint " and " tx-append fp__ 496 + @ tx-uint ", locals " tx-append b.st.nlocals@ tx-int " and " tx-append fp__ 512 + ci32@ tx-int ")" tx-append tx-string ir_fail
-            cstk fp__ ! ret
+        fr.to_.addr t.state.addr IrState.size memmove
+        b b.st.addr fr.to_.addr edge.args.addr ir_edge_args not if
+            b tx-begin "the stacks or locals differ where code joins (" tx-append t.label@ if t.label@ else "a branch" drop end tx-cstr ": depth " tx-append b.st.addr ir_depth tx-int " and " tx-append fr.to_.addr ir_depth tx-int ", return stack " tx-append b.st.rvals.len@ tx-uint " and " tx-append fr.to_.rvals.len@ tx-uint ", locals " tx-append b.st.nlocals@ tx-int " and " tx-append fr.to_.nlocals@ tx-int ")" tx-append tx-string ir_fail
+            cstk fr ! ret
         end
         b.blocks@ blk IrBlock.[] IrBlock.preds.addr b.cur@ 2 * which + vec-push
-        cstk fp__ !
+        cstk fr !
     end
 end
 
@@ -2015,8 +2054,8 @@ word ir_known_body
     let key i in
         0 i!
         while i 240 16 u/ u< do
-            ir_known_bodies i 4 shl + @ key c-strcmp 0 == if
-                ir_known_bodies i 4 shl + 8 + @ ret
+            ir_known_bodies i TextNum.[] TextNum.text@ key c-strcmp 0 == if
+                ir_known_bodies i TextNum.[] TextNum.num@ ret
             end
             i 1 + i!
         end
@@ -2200,17 +2239,23 @@ word ir_inline_limit
     0 pgo-count 200 * g_ir_pgo_n @ < if 64 else 160 end
 end
 
+struct IrFlattenFrame
+    field op Op
+    field copy OpVec
+    field end_ Op
+end
+
 #ir_flatten [*, b:IrBuilder, body:OpVec, out_:OpVec, stack:StrVec, depth:int | suffix:ptr] -> [* | r:flag]
 word ir_flatten
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder body:OpVec out_:OpVec stack:StrVec depth suffix i sw spec:MatchSpec copy:MatchSpec c sw_2 target:Word spec_2:MatchSpec guards c_2 copy_2:MatchSpec c_3 g:OpVec k gop:Op flat:OpVec word_:Word pushed callee:Definition small copies k_2 self_once k_3 jop:Op inner has_ret k_4 inlined k_5 fp__ in 0 with ok in
-        cstk @ fp__! cstk fp__ 104 + !
+    let b:IrBuilder body:OpVec out_:OpVec stack:StrVec depth suffix i sw spec:MatchSpec copy:MatchSpec c sw_2 target:Word spec_2:MatchSpec guards c_2 copy_2:MatchSpec c_3 g:OpVec k gop:Op flat:OpVec word_:Word pushed callee:Definition small copies k_2 self_once k_3 jop:Op inner has_ret k_4 inlined k_5 fr:IrFlattenFrame in 0 with ok in
+        cstk @ fr! cstk fr IrFlattenFrame.size + !
         0 i!
         while i body.len@ u< do
-            fp__ body.data@ i Op.[] 40 memmove
+            fr.op.addr body.data@ i Op.[] Op.size memmove
             suffix if
-                fp__ @ sw!
+                fr.op.kind@ sw!
                 sw
                 dup 4 == over 3 == or over 2 == or over 17 == or if drop 0 else
                 dup 5 == over 6 == or if drop 1 else
@@ -2220,23 +2265,23 @@ word ir_flatten
                 end end end end
                 sw!
                 sw 0 == if
-                    fp__ 24 + @ if
-                        fp__ 24 + tx-begin fp__ 24 + @ tx-cstr suffix tx-cstr tx-string !
+                    fr.op.data@ if
+                        tx-begin fr.op.data@ tx-cstr suffix tx-cstr tx-string fr.op.data!
                     end
                     -1 sw!
                 end
                 sw 1 == if
-                    fp__ 24 + tx-begin fp__ 24 + @ tx-cstr suffix tx-cstr tx-string !
-                    fp__ 32 + tx-begin fp__ 32 + @ tx-cstr suffix tx-cstr tx-string !
+                    tx-begin fr.op.data@ tx-cstr suffix tx-cstr tx-string fr.op.data!
+                    tx-begin fr.op.data_end@ tx-cstr suffix tx-cstr tx-string fr.op.data_end!
                     -1 sw!
                 end
                 sw 2 == if
-                    fp__ 3 !
-                    fp__ 24 + tx-begin "__ir_end" tx-append suffix tx-cstr tx-string !
+                    3 fr.op.kind!
+                    tx-begin "__ir_end" tx-append suffix tx-cstr tx-string fr.op.data!
                     -1 sw!
                 end
                 sw 3 == if
-                    fp__ 24 + @ spec!
+                    fr.op.data@ spec!
                     MatchSpec.size c-xmalloc copy!
                     copy spec MatchSpec.size memmove
                     spec.len@ 1 + MatchClause.size * c-xmalloc copy.clauses!
@@ -2255,14 +2300,14 @@ word ir_flatten
                     spec.end_label@ if
                         tx-begin spec.end_label@ tx-cstr suffix tx-cstr tx-string copy.end_label!
                     end
-                    fp__ 24 + copy !
+                    copy fr.op.data!
                     goto sw_end_ir_flatten_1
                 end
                 sw 4 == if
                 end
                 label sw_end_ir_flatten_1
             end
-            fp__ @ sw_2!
+            fr.op.kind@ sw_2!
             sw_2
             dup 0 == if drop 0 else
             dup 14 == if drop 1 else
@@ -2275,17 +2320,17 @@ word ir_flatten
             end end end end end end end
             sw_2!
             sw_2 0 == if
-                fp__ 8 + @ 0 != if fp__ 8 + @ 1 != else 0 end if fp__ 8 + @ 2 != else 0 end if
+                fr.op.lit_kind@ 0 != if fr.op.lit_kind@ 1 != else 0 end if fr.op.lit_kind@ 2 != else 0 end if
                     b "a literal of another kind" drop str_dup ir_fail
-                    0 cstk fp__ ! ret
+                    0 cstk fr ! ret
                 end
                 -1 sw_2!
             end
             sw_2 1 == if
-                fp__ 24 + @ if b.ctx@ EmitContext.dictionary@ fp__ 24 + @ c-dictionary_lookup else 0 end target!
+                fr.op.data@ if b.ctx@ EmitContext.dictionary@ fr.op.data@ c-dictionary_lookup else 0 end target!
                 target not if 1 else target emit_word_undefined 0 != end if 1 else target.macro_body@ 0 != end if 1 else target.macro_expansion@ 0 != end if 1 else target.is_extern@ not if target.compile_only@ 0 != else 0 end end if
                     b "a pointer to an unknown word" drop str_dup ir_fail
-                    0 cstk fp__ ! ret
+                    0 cstk fr ! ret
                 end
                 goto sw_end_ir_flatten_2
             end
@@ -2296,7 +2341,7 @@ word ir_flatten
                 i 1 + i! continue
             end
             sw_2 4 == if
-                fp__ 24 + @ spec_2!
+                fr.op.data@ spec_2!
                 0 guards!
                 0 c_2!
                 while c_2 spec_2.len@ u< do
@@ -2322,40 +2367,40 @@ word ir_flatten
                             g.data@ k Op.[] gop!
                             gop.kind@ 11 == if 1 else gop.kind@ 1 == if gop.data@ 0 != else 0 end if gop.data@ "jmp" drop c-strcmp 0 == else 0 end end if
                                 b "a match with a guard that returns" drop str_dup ir_fail
-                                0 cstk fp__ ! ret
+                                0 cstk fr ! ret
                             end
                             k 1 + k!
                         end
                         OpVec.size c-xmalloc flat!
                         flat vec-init
                         b spec_2.clauses@ c_3 MatchClause.[] MatchClause.guard@ flat stack depth suffix ir_flatten not if
-                            0 cstk fp__ ! ret
+                            0 cstk fr ! ret
                         end
                         copy_2.clauses@ c_3 MatchClause.[] flat MatchClause.guard!
                         c_3 1 + c_3!
                     end
-                    fp__ 24 + copy_2 ! copy_2 spec_2!
+                    copy_2 fr.op.data! copy_2 spec_2!
                 end
                 goto sw_end_ir_flatten_2
             end
             sw_2 5 == if
-                fp__ 24 + @ if b.ctx@ EmitContext.dictionary@ fp__ 24 + @ c-dictionary_lookup else 0 end word_!
+                fr.op.data@ if b.ctx@ EmitContext.dictionary@ fr.op.data@ c-dictionary_lookup else 0 end word_!
                 word_ not if 1 else word_ emit_word_undefined 0 != end if
-                    b tx-begin "calls " tx-append fp__ 24 + @ if fp__ 24 + @ else "?" drop end tx-cstr tx-string ir_fail
-                    0 cstk fp__ ! ret
+                    b tx-begin "calls " tx-append fr.op.data@ if fr.op.data@ else "?" drop end tx-cstr tx-string ir_fail
+                    0 cstk fr ! ret
                 end
                 emit_ct_run_main @ if word_.runtime_only@ 0 != else 0 end if word_.is_extern@ not else 0 end if
                     b tx-begin "calls " tx-append word_.name@ tx-cstr ", runtime-only" tx-append tx-string ir_fail
-                    0 cstk fp__ ! ret
+                    0 cstk fr ! ret
                 end
                 word_.l2s_refused@ if
                     b tx-begin "l2s: calls " tx-append word_.name@ tx-cstr ", which the form does not take" tx-append tx-string ir_fail
-                    0 cstk fp__ ! ret
+                    0 cstk fr ! ret
                 end
                 word_.definition@ if word_.definition@ Definition.l2s_refused@ 0 != else 0 end if
                     word_.inline_def@ if word_.definition@ Definition.preserve_def@ not else 0 end if
                         b tx-begin "l2s: calls the inline word " tx-append word_.name@ tx-cstr ", whose ops the form does not take" tx-append tx-string ir_fail
-                        0 cstk fp__ ! ret
+                        0 cstk fr ! ret
                     end
                     goto sw_end_ir_flatten_2
                 end
@@ -2377,7 +2422,7 @@ word ir_flatten
                     goto sw_end_ir_flatten_2
                 end
                 word_.definition@ callee!
-                callee if word_.inline_def@ if 1 else emit_inline_ops @ if word_.noinline@ not else 0 end if b.callnot.addr word_.name@ strmap_get not else 0 end if callee.body.len@ sx32 fp__ Op.loc@ callee ir_inline_limit <= else 0 end if b.inlined_ops@ callee.body.len@ sx32 + 2048 <= else 0 end end else 0 end small!
+                callee if word_.inline_def@ if 1 else emit_inline_ops @ if word_.noinline@ not else 0 end if b.callnot.addr word_.name@ strmap_get not else 0 end if callee.body.len@ sx32 fr.op.addr Op.loc@ callee ir_inline_limit <= else 0 end if b.inlined_ops@ callee.body.len@ sx32 + 2048 <= else 0 end end else 0 end small!
                 0 copies!
                 0 k_2!
                 while k_2 stack.len@ u< do
@@ -2409,46 +2454,46 @@ word ir_flatten
                         end
                         k_4 1 + k_4!
                     end
-                    fp__ 40 + vec-init
+                    fr.copy.addr vec-init
                     stack word_.name@ vec-push
                     b.inlined_ops@ inlined!
                     b.inlined_ops@ callee.body.len@ sx32 + b.inlined_ops!
-                    ok b callee.body.addr fp__ 40 + stack depth 1 + inner ir_flatten !
+                    ok b callee.body.addr fr.copy.addr stack depth 1 + inner ir_flatten !
                     stack.len@ 1 - stack.len!
                     ok @ if
                         0 k_5!
-                        while k_5 fp__ 48 + @ u< do
-                            out_ fp__ 40 + @ k_5 40 * + 40 vec-push-agg
+                        while k_5 fr.copy.len@ u< do
+                            out_ fr.copy.data@ k_5 Op.[] 40 vec-push-agg
                             k_5 1 + k_5!
                         end
-                        fp__ 40 + vec-free
+                        fr.copy.addr vec-free
                         has_ret if
-                            fp__ 64 + 40 0 fill-bytes
-                            fp__ 64 + 4 !
-                            fp__ 88 + tx-begin "__ir_end" tx-append inner tx-cstr tx-string !
-                            out_ fp__ 64 + 40 vec-push-agg
+                            fr.end_.addr Op.size 0 fill-bytes
+                            4 fr.end_.kind!
+                            tx-begin "__ir_end" tx-append inner tx-cstr tx-string fr.end_.data!
+                            out_ fr.end_.addr 40 vec-push-agg
                         end
                         i 1 + i! continue
                     end
-                    fp__ 40 + vec-free
+                    fr.copy.addr vec-free
                     inlined b.inlined_ops!
                     word_ 0 0 ir_callable not if
-                        0 cstk fp__ ! ret
+                        0 cstk fr ! ret
                     end
                     b.fail@ c-free
                     0 b.fail!
                 end
                 word_.inline_def@ if callee 0 != else 0 end if callee.preserve_def@ not else 0 end if
                     b tx-begin "calls the inline word " tx-append word_.name@ tx-cstr ", not inlined" tx-append tx-string ir_fail
-                    0 cstk fp__ ! ret
+                    0 cstk fr ! ret
                 end
                 word_ ir_returns_twice if g_ir_regmode @ else 0 end if
                     b tx-begin "calls " tx-append word_.name@ tx-cstr ", which returns twice (as get_addr)" tx-append tx-string ir_fail
-                    0 cstk fp__ ! ret
+                    0 cstk fr ! ret
                 end
                 word_ 0 0 ir_callable not if word_ ir_dynamic_callable not else 0 end if word_.name@ "jmp" drop c-strcmp 0 != else 0 end if
                     b tx-begin "calls " tx-append word_.name@ tx-cstr " (its effect is not known)" tx-append tx-string ir_fail
-                    0 cstk fp__ ! ret
+                    0 cstk fr ! ret
                 end
                 goto sw_end_ir_flatten_2
             end
@@ -2456,14 +2501,14 @@ word ir_flatten
                 -1 sw_2!
             end
             sw_2 7 == if
-                b tx-begin "an op it does not take (" tx-append fp__ @ tx-int ")" tx-append tx-string ir_fail
-                0 cstk fp__ ! ret
+                b tx-begin "an op it does not take (" tx-append fr.op.kind@ tx-int ")" tx-append tx-string ir_fail
+                0 cstk fr ! ret
             end
             label sw_end_ir_flatten_2
-            out_ fp__ 40 vec-push-agg
+            out_ fr.op.addr 40 vec-push-agg
             i 1 + i!
         end
-        1 cstk fp__ ! ret
+        1 cstk fr ! ret
     end end
 end
 
@@ -2698,19 +2743,23 @@ word ir_pop_value
     end
 end
 
+struct IrRcallFrame
+    field args int 6
+end
+
 #ir_rcall [*, b:IrBuilder, word_:Word | rw:IrRegWord] -> [*]
 word ir_rcall
     0 0 0 0 0 0 0 0
-    let b:IrBuilder word_:Word rw:IrRegWord i v rc cv:IrValue i_2 i_3 r fp__ in
-        cstk @ fp__! cstk fp__ 48 + !
+    let b:IrBuilder word_:Word rw:IrRegWord i v rc cv:IrValue i_2 i_3 r fr:IrRcallFrame in
+        cstk @ fr! cstk fr IrRcallFrame.size + !
         0 i!
         while i rw.in@ < do
             b ir_pop v!
             v -2 <= if
                 b v "a local's address passed to a call" drop str_dup ir_local_escapes
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
-            fp__ i 3 shl + v !
+            fr.args.addr i 3 shl + v !
             i 1 + i!
         end
         b 36 -1 -1 rw.out@ ir_insn rc!
@@ -2721,7 +2770,7 @@ word ir_rcall
         word_ ir_pure_word? if word_ cv.ext! 1 cv.pure! end
         0 i_2!
         while i_2 rw.in@ < do
-            i_2 fp__ i_2 3 shl + @ cv.args![]
+            i_2 fr.args.addr i_2 3 shl + @ cv.args![]
             i_2 1 + i_2!
         end
         0 i_3!
@@ -2731,21 +2780,25 @@ word ir_rcall
             b r ir_push
             i_3 1 + i_3!
         end
-        cstk fp__ !
+        cstk fr !
     end
+end
+
+struct IrAsmContainedFrame
+    field line u8 256
 end
 
 #ir_asm_contained [*, body:ptr, in_:int, out_:int | called:flag] -> [* | r:flag]
 word ir_asm_contained
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0
-    let body in_ out_ called moved lo hi p eol n k i a al t r q t_2 offset sign position fp__ in 0 0 0 with imm tail e in
-        cstk @ fp__! cstk fp__ 256 + !
+    let body in_ out_ called moved lo hi p eol n k i a al t r q t_2 offset sign position fr:IrAsmContainedFrame in 0 0 0 with imm tail e in
+        cstk @ fr! cstk fr IrAsmContainedFrame.size + !
         0 moved!
         8 in_ out_ < if in_ out_ - else 0 end * lo!
         8 in_ * hi!
         called if in_ out_ != else 0 end if
-            0 cstk fp__ ! ret
+            0 cstk fr ! ret
         end
         body if body else "" drop end p!
         while p c@ sx8 do
@@ -2755,14 +2808,14 @@ word ir_asm_contained
             0 i!
             while i n u< if p i + c@ sx8 59 != else 0 end do
                 k 1 + 256 u>= if
-                    0 cstk fp__ ! ret
+                    0 cstk fr ! ret
                 end
-                fp__ k k 1 + k! + p i + c@ sx8 255 band c-tolower sx8 c!
+                fr.line.addr k k 1 + k! + p i + c@ sx8 255 band c-tolower sx8 c!
                 i 1 + i!
             end
-            fp__ k + 0 c!
+            fr.line.addr k + 0 c!
             eol if eol 1 + else p n + end p!
-            fp__ a!
+            fr.line.addr a!
             while a c@ sx8 255 band c-isspace do
                 a 1 + a!
             end
@@ -2786,7 +2839,7 @@ word ir_asm_contained
                         t 1 + t!
                     end
                     t c@ sx8 46 != if 1 else t 32 c-strchr 0 != end if 1 else t 44 c-strchr 0 != end if
-                        0 cstk fp__ ! ret
+                        0 cstk fr ! ret
                     end
                     continue
                 end
@@ -2795,15 +2848,15 @@ word ir_asm_contained
                 end
             end
             a al 1 - + c@ sx8 58 == if 1 else a c@ sx8 106 == end if 1 else a c@ sx8 46 == end if 1 else a c@ sx8 37 == end if 1 else a "call" drop 4 c-strncmp 0 == end if 1 else a "ret" drop 3 c-strncmp 0 == end if 1 else a "loop" drop 4 c-strncmp 0 == end if
-                0 cstk fp__ ! ret
+                0 cstk fr ! ret
             end
             a "r13" drop c-strstr if 1 else a "rbp" drop c-strstr 0 != end if 1 else a "ebp" drop c-strstr 0 != end if
-                0 cstk fp__ ! ret
+                0 cstk fr ! ret
             end
             imm 0 !
             tail 0 !
             called if a "r12" drop c-strstr 0 != else 0 end if a 91 c-strchr not else 0 end if
-                0 cstk fp__ ! ret
+                0 cstk fr ! ret
             end
             a "add r12, %li %c" drop imm tail 2 c-sscanf 1 == if
                 moved imm @ + moved!
@@ -2816,14 +2869,14 @@ word ir_asm_contained
             a "r12" drop c-strstr r!
             while r do
                 r 3 + c@ sx8 255 band c-isalnum if 1 else r 3 + c@ sx8 95 == end if
-                    0 cstk fp__ ! ret
+                    0 cstk fr ! ret
                 end
                 r q!
                 while q a u> if q -1 + c@ sx8 255 band c-isspace 0 != else 0 end do
                     q 1 - q!
                 end
                 q a == if 1 else q -1 + c@ sx8 91 != end if
-                    0 cstk fp__ ! ret
+                    0 cstk fr ! ret
                 end
                 r 3 + t_2!
                 while t_2 c@ sx8 255 band c-isspace do
@@ -2837,7 +2890,7 @@ word ir_asm_contained
                         t_2 1 + t_2!
                     end
                     t_2 c@ sx8 255 band c-isdigit not if
-                        0 cstk fp__ ! ret
+                        0 cstk fr ! ret
                     end
                     e 0 !
                     sign t_2 e 0 c-strtol * offset!
@@ -2847,42 +2900,47 @@ word ir_asm_contained
                     end
                 end
                 t_2 c@ sx8 93 != if
-                    0 cstk fp__ ! ret
+                    0 cstk fr ! ret
                 end
                 moved offset + position!
                 position lo < if 1 else position hi >= end if
-                    0 cstk fp__ ! ret
+                    0 cstk fr ! ret
                 end
                 r 3 + "r12" drop c-strstr r!
             end
         end
-        moved 8 in_ out_ - * == cstk fp__ ! ret
+        moved 8 in_ out_ - * == cstk fr ! ret
     end end
+end
+
+struct IrRasmFrame
+    field vals int 16
+    field args int 6
 end
 
 #ir_rasm [*, b:IrBuilder, ra:IrAsmRegs, in_:int | out_:int] -> [*]
 word ir_rasm
     0 0 0 0 0 0 0 0
-    let b:IrBuilder ra:IrAsmRegs in_ out_ i v i_2 v_2 sv:IrValue i_3 i_4 fp__ in
-        cstk @ fp__! cstk fp__ 176 + !
+    let b:IrBuilder ra:IrAsmRegs in_ out_ i v i_2 v_2 sv:IrValue i_3 i_4 fr:IrRasmFrame in
+        cstk @ fr! cstk fr IrRasmFrame.size + !
         0 i!
         while i in_ < do
             b ir_pop v!
             v -2 <= if
                 b v "a local's address passed to a call" drop str_dup ir_local_escapes
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
-            fp__ i 3 shl + v !
+            fr.vals.addr i 3 shl + v !
             i 1 + i!
         end
         0 i_2!
         while i_2 ra.nargs@ < do
-            fp__ 128 + i_2 3 shl + fp__ i_2 ra.arg_cell@[] 3 shl + @ !
+            i_2 fr.vals.addr i_2 ra.arg_cell@[] 3 shl + @ fr.args![]
             i_2 1 + i_2!
         end
         ra.fp@ if g_ir_fp_seen 1 ! end
         ra.fp@ 255 band if
-            b ra fp__ 128 + ir_fp_insn v_2!
+            b ra fr.args.addr ir_fp_insn v_2!
             ra.nargs@ i_3!
         else
             b 34 -1 -1 0 ir_insn v_2!
@@ -2892,23 +2950,28 @@ word ir_rasm
             0 i_3!
         end
         while i_3 ra.nargs@ < do
-            i_3 fp__ 128 + i_3 3 shl + @ sv.args![]
+            i_3 i_3 fr.args@[] sv.args![]
             i_3 1 + i_3!
         end
         out_ 1 - i_4!
         while i_4 0 >= do
-            b i_4 ra.out_from@[] 0 >= if fp__ i_4 ra.out_from@[] 3 shl + @ else v_2 end ir_push
+            b i_4 ra.out_from@[] 0 >= if fr.vals.addr i_4 ra.out_from@[] 3 shl + @ else v_2 end ir_push
             i_4 1 - i_4!
         end
-        cstk fp__ !
+        cstk fr !
     end
+end
+
+struct IrAsmRstackFrame
+    field line u8 256
+    field op u8 16
 end
 
 #ir_asm_rstack [* | body:ptr] -> [* | r:flag]
 word ir_asm_rstack
     0 0 0 0 0 0 0 0 0 0
-    let body p eol n k i a ml t ol fp__ in
-        cstk @ fp__! cstk fp__ 272 + !
+    let body p eol n k i a ml t ol fr:IrAsmRstackFrame in
+        cstk @ fr! cstk fr IrAsmRstackFrame.size + !
         body if body else "" drop end p!
         while p c@ sx8 do
             p 10 c-strchr eol!
@@ -2916,50 +2979,67 @@ word ir_asm_rstack
             0 k!
             0 i!
             while i n u< if p i + c@ sx8 59 != else 0 end if k 1 + 256 u< else 0 end do
-                fp__ k k 1 + k! + p i + c@ sx8 255 band c-tolower sx8 c!
+                fr.line.addr k k 1 + k! + p i + c@ sx8 255 band c-tolower sx8 c!
                 i 1 + i!
             end
-            fp__ k + 0 c!
+            fr.line.addr k + 0 c!
             eol if eol 1 + else p n + end p!
-            fp__ a!
+            fr.line.addr a!
             while a c@ sx8 255 band c-isspace do
                 a 1 + a!
             end
             a " \t" drop c-strcspn ml!
-            fp__ "r13" drop c-strstr if fp__ "[r13" drop c-strstr if 1 else ml 3 != end if 1 else a "mov" drop 3 c-strncmp 0 != end else 0 end if
-                1 cstk fp__ ! ret
+            fr.line.addr "r13" drop c-strstr if fr.line.addr "[r13" drop c-strstr if 1 else ml 3 != end if 1 else a "mov" drop 3 c-strncmp 0 != end else 0 end if
+                1 cstk fr ! ret
             end
             a ml + t!
             while t c@ sx8 255 band c-isspace do
                 t 1 + t!
             end
             t " \t" drop c-strcspn ol!
-            tx-begin t ol 16 u< if ol else 16 1 - end sx32 tx-append fp__ 256 + 16 tx-into drop
-            ml 4 == if a "call" drop 4 c-strncmp not else 0 end if fp__ 256 + ao_is_gpr64 not else 0 end if
-                1 cstk fp__ ! ret
+            tx-begin t ol 16 u< if ol else 16 1 - end sx32 tx-append fr.op.addr 16 tx-into drop
+            ml 4 == if a "call" drop 4 c-strncmp not else 0 end if fr.op.addr ao_is_gpr64 not else 0 end if
+                1 cstk fr ! ret
             end
-            a c@ sx8 106 == if t c@ sx8 0 != else 0 end if t c@ sx8 46 != else 0 end if fp__ 256 + ao_is_gpr64 not else 0 end if
-                1 cstk fp__ ! ret
+            a c@ sx8 106 == if t c@ sx8 0 != else 0 end if t c@ sx8 46 != else 0 end if fr.op.addr ao_is_gpr64 not else 0 end if
+                1 cstk fr ! ret
             end
         end
-        0 cstk fp__ ! ret
+        0 cstk fr ! ret
     end
+end
+
+struct IrRsReachFrame
+    field unknown IrRsReach
+    field none IrRsReach
+    field r IrRsReach
+    field labels StrMap
+    field loop_begin StrMap
+    field loop_end StrMap
+    field work WorkVec
+    field first Work
+    field r_2 IrRsReach
+    field wk Work
+    field frames IntVec
+    field c IrRsReach
+    field more Work
+    field more_2 Work
 end
 
 #ir_rs_reach [*, dict:ptr | w:Word] -> [* | r:IrRsReach]
 word ir_rs_reach
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0
-    let dict w:Word memo:IrRsReach body sco body_2:OpVec n i op:Op seen i_2 known exited exit_depth pc depth op_2:Op need name callee lit:Op end_ i_3 t i_4 t_2 i_5 self i_6 fp__ in 0 with cells in
-        cstk @ fp__! cstk fp__ 464 + !
-        fp__ 16 0 fill-bytes
-        fp__ 2147483647 sx32 !
-        fp__ 16 + 16 0 fill-bytes
+    let dict w:Word memo:IrRsReach body sco body_2:OpVec n i op:Op seen i_2 known exited exit_depth pc depth op_2:Op need name callee lit:Op end_ i_3 t i_4 t_2 i_5 self i_6 fr:IrRsReachFrame in 0 with cells in
+        cstk @ fr! cstk fr IrRsReachFrame.size + !
+        fr.unknown.addr IrRsReach.size 0 fill-bytes
+        fr.unknown.addr 2147483647 sx32 !
+        fr.none.addr IrRsReach.size 0 fill-bytes
         w not if
-            ir_rs_reach__ret fp__ 16 memmove cstk fp__ ! ir_rs_reach__ret ret
+            ir_rs_reach__ret fr.unknown.addr IrRsReach.size memmove cstk fr ! ir_rs_reach__ret ret
         end
         w.is_extern@ if
-            ir_rs_reach__ret fp__ 16 + 16 memmove cstk fp__ ! ir_rs_reach__ret ret
+            ir_rs_reach__ret fr.none.addr IrRsReach.size memmove cstk fr ! ir_rs_reach__ret ret
         end
         g_ir_rs_reach_init @ not if
             g_ir_rs_reach strmap_init
@@ -2967,39 +3047,43 @@ word ir_rs_reach
         end
         g_ir_rs_reach w.name@ strmap_get memo!
         memo if
-            ir_rs_reach__ret memo 16 memmove cstk fp__ ! ir_rs_reach__ret ret
+            ir_rs_reach__ret memo IrRsReach.size memmove cstk fr ! ir_rs_reach__ret ret
         end
         w.asm_def@ if w.definition@ not else 0 end if
             w.asm_def@ AsmDefinition.body@ if w.asm_def@ AsmDefinition.body@ else "" drop end body!
             w sc_word_op sco!
-            fp__ 32 + sco 39 == if fp__ 48 + 16 0 fill-bytes fp__ 56 + 1 ! fp__ 48 + else sco 40 == if 1 else sco 41 == end if fp__ 64 + 16 0 fill-bytes fp__ 64 + 1 ! fp__ 72 + -1 ! fp__ 64 + else sco 38 == if fp__ 80 + 16 0 fill-bytes fp__ 80 + 1 ! fp__ 80 + else w ir_known_word 15 == if fp__ 96 + 16 0 fill-bytes fp__ 96 + 2 ! fp__ 96 + else body ir_asm_rstack if fp__ else fp__ 16 + end end end end end 16 memmove
+            # (>r; r> and rdrop; r@; rswap)
+            sco 39 == if 0 1 elif sco 40 == sco 41 == or if 1 -1 elif sco 38 == if 1 0
+            elif w ir_known_word 15 == if 2 0
+            elif body ir_asm_rstack if fr.unknown.reach@ fr.unknown.net@ else 0 0 end
+            fr.r.net! fr.r.reach!
             IrRsReach.size c-xmalloc memo!
-            memo fp__ 32 + 16 memmove
+            memo fr.r.addr IrRsReach.size memmove
             g_ir_rs_reach w.name@ memo strmap_set
-            ir_rs_reach__ret fp__ 32 + 16 memmove cstk fp__ ! ir_rs_reach__ret ret
+            ir_rs_reach__ret fr.r.addr IrRsReach.size memmove cstk fr ! ir_rs_reach__ret ret
         end
         w.definition@ not if
-            ir_rs_reach__ret fp__ 16 memmove cstk fp__ ! ir_rs_reach__ret ret
+            ir_rs_reach__ret fr.unknown.addr IrRsReach.size memmove cstk fr ! ir_rs_reach__ret ret
         end
         IrRsReach.size c-xmalloc memo!
-        memo fp__ 16 + 16 memmove
+        memo fr.none.addr IrRsReach.size memmove
         g_ir_rs_reach w.name@ memo strmap_set
         w.definition@ Definition.body.addr body_2!
         body_2.len@ n!
-        fp__ 112 + strmap_init
-        fp__ 144 + strmap_init
-        fp__ 176 + strmap_init
+        fr.labels.addr strmap_init
+        fr.loop_begin.addr strmap_init
+        fr.loop_end.addr strmap_init
         0 i!
         while i n u< do
             body_2.data@ i Op.[] op!
             op.kind@ 4 == if op.data@ 0 != else 0 end if
-                fp__ 112 + op.data@ i 1 + strmap_set
+                fr.labels.addr op.data@ i 1 + strmap_set
             end
             op.kind@ 5 == if op.data@ 0 != else 0 end if
-                fp__ 144 + op.data@ i 1 + strmap_set
+                fr.loop_begin.addr op.data@ i 1 + strmap_set
             end
             op.kind@ 6 == if op.data@ 0 != else 0 end if
-                fp__ 176 + op.data@ i 1 + strmap_set
+                fr.loop_end.addr op.data@ i 1 + strmap_set
             end
             i 1 + i!
         end
@@ -3009,19 +3093,20 @@ word ir_rs_reach
             seen i_2 3 shl + -2147483648 sx32 !
             i_2 1 + i_2!
         end
-        fp__ 208 + vec-init
-        fp__ 232 + 40 0 fill-bytes
-        fp__ 248 + vec-init
-        fp__ 208 + fp__ 232 + 40 vec-push-agg
-        fp__ 272 + fp__ 16 + 16 memmove
+        fr.work.addr vec-init
+        fr.first.addr Work.size 0 fill-bytes
+        fr.first.frames.addr vec-init
+        fr.work.addr fr.first.addr 40 vec-push-agg
+        fr.r_2.addr fr.none.addr IrRsReach.size memmove
         1 known!
         0 exited!
         0 exit_depth!
-        while fp__ 216 + @ if known 0 != else 0 end do
-            fp__ 288 + fp__ 208 + @ fp__ 216 + dup @ 1 - dup rot swap ! 40 * + 40 memmove
-            fp__ 288 + @ pc!
-            fp__ 296 + @ depth!
-            fp__ 328 + fp__ 304 + 24 memmove
+        while fr.work.len@ if known 0 != else 0 end do
+            fr.work.len@ 1 - fr.work.len!
+            fr.wk.addr fr.work.data@ fr.work.len@ Work.[] Work.size memmove
+            fr.wk.pc@ pc!
+            fr.wk.depth@ depth!
+            fr.frames.addr fr.wk.frames.addr IntVec.size memmove
             while 1 do
                 pc n u>= if 1 else body_2.data@ pc Op.[] Op.kind@ 11 == end if
                     exited if exit_depth depth != else 0 end if
@@ -3048,70 +3133,70 @@ word ir_rs_reach
                         break
                     end
                     name "__with_enter_" drop 13 c-strncmp 0 == if name 13 + "%d" drop cells 1 c-sscanf 1 == else 0 end if
-                        fp__ 328 + depth vec-push
+                        fr.frames.addr depth vec-push
                         depth cells @ 1 + + depth!
                     else
                         name "__with_leave" drop c-strcmp 0 == if
-                            fp__ 336 + @ if
-                                fp__ 336 + dup @ 1 - ! fp__ 328 + @ fp__ 336 + @ 3 shl + @ depth!
+                            fr.frames.len@ if
+                                fr.frames.len@ 1 - fr.frames.len! fr.frames.data@ fr.frames.len@ 3 shl + @ depth!
                             end
                         else
                             name "__wl_" drop 5 c-strncmp 0 != if
                                 dict name c-dictionary_lookup callee!
-                                fp__ 352 + dict callee ir_rs_reach 16 memmove
+                                fr.c.addr dict callee ir_rs_reach IrRsReach.size memmove
                                 pc if body_2.data@ pc 1 - Op.[] else 0 end lit!
                                 callee if callee ir_known_word 12 == else 0 end if lit 0 != else 0 end if lit.kind@ 0 == else 0 end if lit.lit_kind@ 0 == else 0 end if lit.data@ 0 >= else 0 end if lit.data@ 1000000 < else 0 end if
-                                    fp__ 352 + fp__ 368 + 16 0 fill-bytes fp__ 368 + lit.data@ sx32 1 + ! fp__ 368 + 16 memmove
+                                    fr.c.addr IrRsReach.size 0 fill-bytes lit.data@ sx32 1 + fr.c.reach!
                                 end
-                                fp__ 352 + @ 2147483647 == if 1 else callee w == if depth 0 < else 0 end end if
+                                fr.c.reach@ 2147483647 == if 1 else callee w == if depth 0 < else 0 end end if
                                     0 known!
                                     break
                                 end
-                                fp__ 352 + @ need!
-                                need depth - fp__ 272 + @ > if
-                                    fp__ 272 + need depth - !
+                                fr.c.reach@ need!
+                                need depth - fr.r_2.reach@ > if
+                                    need depth - fr.r_2.reach!
                                 end
-                                depth fp__ 360 + @ + depth!
+                                depth fr.c.net@ + depth!
                             end
                         end
                     end
                     pc 1 + pc!
                 else
                     op_2.kind@ 5 == if
-                        fp__ 176 + op_2.data@ fx_label_index end_!
+                        fr.loop_end.addr op_2.data@ fx_label_index end_!
                         end_ if
-                            fp__ 384 + 40 0 fill-bytes
-                            fp__ 384 + end_ ! fp__ 392 + depth !
-                            fp__ 400 + vec-init
+                            fr.more.addr Work.size 0 fill-bytes
+                            end_ fr.more.pc! depth fr.more.depth!
+                            fr.more.frames.addr vec-init
                             0 i_3!
-                            while i_3 fp__ 336 + @ u< do
-                                fp__ 400 + fp__ 328 + @ i_3 3 shl + @ vec-push
+                            while i_3 fr.frames.len@ u< do
+                                fr.more.frames.addr fr.frames.data@ i_3 3 shl + @ vec-push
                                 i_3 1 + i_3!
                             end
-                            fp__ 208 + fp__ 384 + 40 vec-push-agg
+                            fr.work.addr fr.more.addr 40 vec-push-agg
                         end
                         depth 1 + op_2.lit_kind@ + depth!
                         pc 1 + pc!
                     else
                         op_2.kind@ 6 == if 1 else op_2.kind@ 2 == end if
-                            op_2.kind@ 6 == if fp__ 144 + op_2.data@ fx_label_index else fp__ 112 + op_2.data@ fx_label_index end t!
+                            op_2.kind@ 6 == if fr.loop_begin.addr op_2.data@ fx_label_index else fr.labels.addr op_2.data@ fx_label_index end t!
                             op_2.kind@ 2 == if
                                 t if t 1 - else 0 end t!
                             end
                             t if 1 else op_2.kind@ 2 == end if
-                                op_2.kind@ 2 == if fp__ 112 + op_2.data@ fx_label_index not else 0 end if
+                                op_2.kind@ 2 == if fr.labels.addr op_2.data@ fx_label_index not else 0 end if
                                     0 known!
                                     break
                                 end
-                                fp__ 424 + 40 0 fill-bytes
-                                fp__ 424 + t ! fp__ 432 + depth !
-                                fp__ 440 + vec-init
+                                fr.more_2.addr Work.size 0 fill-bytes
+                                t fr.more_2.pc! depth fr.more_2.depth!
+                                fr.more_2.frames.addr vec-init
                                 0 i_4!
-                                while i_4 fp__ 336 + @ u< do
-                                    fp__ 440 + fp__ 328 + @ i_4 3 shl + @ vec-push
+                                while i_4 fr.frames.len@ u< do
+                                    fr.more_2.frames.addr fr.frames.data@ i_4 3 shl + @ vec-push
                                     i_4 1 + i_4!
                                 end
-                                fp__ 208 + fp__ 424 + 40 vec-push-agg
+                                fr.work.addr fr.more_2.addr 40 vec-push-agg
                             end
                             op_2.kind@ 6 == if
                                 depth 1 - op_2.lit_kind@ - depth!
@@ -3120,14 +3205,14 @@ word ir_rs_reach
                         else
                             op_2.kind@ 7 == if
                                 op_2.lit_kind@ 1 + need!
-                                need depth - fp__ 272 + @ > if
-                                    fp__ 272 + need depth - !
+                                need depth - fr.r_2.reach@ > if
+                                    need depth - fr.r_2.reach!
                                 end
                                 depth need - depth!
                                 pc 1 + pc!
                             else
                                 op_2.kind@ 3 == if
-                                    fp__ 112 + op_2.data@ fx_label_index t_2!
+                                    fr.labels.addr op_2.data@ fx_label_index t_2!
                                     t_2 not if
                                         0 known!
                                         break
@@ -3140,28 +3225,28 @@ word ir_rs_reach
                         end
                     end
                 end
-                depth neg fp__ 272 + @ > if
-                    fp__ 272 + depth neg !
+                depth neg fr.r_2.reach@ > if
+                    depth neg fr.r_2.reach!
                 end
             end
-            fp__ 328 + vec-free
+            fr.frames.addr vec-free
         end
         0 i_5!
-        while i_5 fp__ 216 + @ u< do
-            fp__ 208 + @ i_5 40 * + 16 + vec-free
+        while i_5 fr.work.len@ u< do
+            fr.work.data@ i_5 Work.[] Work.frames.addr vec-free
             i_5 1 + i_5!
         end
-        fp__ 208 + vec-free
+        fr.work.addr vec-free
         seen c-free
-        fp__ 112 + strmap_free
-        fp__ 144 + strmap_free
-        fp__ 176 + strmap_free
-        fp__ 280 + exited if exit_depth else 0 end !
+        fr.labels.addr strmap_free
+        fr.loop_begin.addr strmap_free
+        fr.loop_end.addr strmap_free
+        exited if exit_depth else 0 end fr.r_2.net!
         known not if
-            fp__ 272 + fp__ 16 memmove
+            fr.r_2.addr fr.unknown.addr IrRsReach.size memmove
         end
         g_ir_rs_reach w.name@ strmap_get memo!
-        fp__ 280 + @ 0 != if fp__ 272 + @ 2147483647 != else 0 end if
+        fr.r_2.net@ 0 != if fr.r_2.reach@ 2147483647 != else 0 end if
             0 self!
             0 i_6!
             while i_6 n u< if self not else 0 end do
@@ -3169,11 +3254,11 @@ word ir_rs_reach
                 i_6 1 + i_6!
             end
             self if
-                fp__ 272 + fp__ 16 memmove
+                fr.r_2.addr fr.unknown.addr IrRsReach.size memmove
             end
         end
-        memo fp__ 272 + 16 memmove
-        ir_rs_reach__ret fp__ 272 + 16 memmove cstk fp__ ! ir_rs_reach__ret ret
+        memo fr.r_2.addr IrRsReach.size memmove
+        ir_rs_reach__ret fr.r_2.addr IrRsReach.size memmove cstk fr ! ir_rs_reach__ret ret
     end end
 end
 
@@ -3412,6 +3497,19 @@ word ir_call
     end end
 end
 
+struct Shuffle              # a stack word: the cells it takes and those it leaves
+    field op int
+    field n int
+    field nout int
+    field out int 6
+end
+
+struct IrWordFrame
+    field args int 6
+    field v int 4
+    field operands int 4
+end
+
 #ir_word [*, b:IrBuilder | word_:Word] -> [*]
 word ir_word
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -3419,15 +3517,15 @@ word ir_word
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0
-    let b:IrBuilder word_:Word i size rs level f start i_2 k nr count i_3 v sv:IrValue i_4 pushed v_2 known sw y x up uq r kind x_2 y_2 x_3 fx fy y_3 x_4 depth n top k_3 r_2 k_4 addr op i_5 count_2 k_5 k_6 sw_2 depth_2 y_4 x_5 kind_2 y_5 x_6 x_7 x_8 x_9 addr_2 k_8 v_3 value addr_3 value_2 addr_4 k_9 v_4 old v_5 fp__ in 0 0 0 0 0 0 0 0 with number argc p q p_2 k_2 k_7 p_3 in
-        cstk @ fp__! cstk fp__ 112 + !
+    let b:IrBuilder word_:Word i size rs level f start i_2 k nr count i_3 v sv:IrValue i_4 pushed v_2 known sw y x up uq r kind x_2 y_2 x_3 fx fy y_3 x_4 depth n top k_3 r_2 k_4 addr op i_5 count_2 k_5 k_6 sw_2 depth_2 y_4 x_5 kind_2 y_5 x_6 x_7 x_8 x_9 addr_2 k_8 v_3 value addr_3 value_2 addr_4 k_9 v_4 old v_5 fr:IrWordFrame in 0 0 0 0 0 0 0 0 with number argc p q p_2 k_2 k_7 p_3 in
+        cstk @ fr! cstk fr IrWordFrame.size + !
         word_.l2s_refused@ if
             b tx-begin "l2s: calls " tx-append word_.name@ tx-cstr ", which the form does not take" tx-append tx-string ir_fail
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         word_.in_place@ if word_.name@ "CT" drop c-strcmp 0 == else 0 end if emit_ct_run_main @ not else 0 end if
             b b 0 ir_const ir_push
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         word_.with_op@ 1 == if
             b.st.nlocals@ 0 < if
@@ -3441,29 +3539,29 @@ word ir_word
                 b.st.locals.addr -1 vec-push
                 i 1 + i!
             end
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         word_.with_op@ 2 == if
             b.st.frames.len@ not if
                 b "a `with` end without its start" drop str_dup ir_fail
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
-            b.st.frames.data@ b.st.frames.len.addr dup @ 1 - dup rot swap ! 3 shl + @ size!
+            b.st.frames.addr ir_vec_pop size!
             b.st.locals.len@ size - b.st.locals.len!
             b.st.frame_rs.len@ if
-                b.st.frame_rs.data@ b.st.frame_rs.len.addr dup @ 1 - dup rot swap ! 3 shl + @ rs!
+                b.st.frame_rs.addr ir_vec_pop rs!
                 b.st.rvals.len@ sx32 rs > if
                     rs b.st.rvals.len!
                 end
             end
             b.st.frames.len@ if b.st.nlocals@ size - else -1 end b.st.nlocals!
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         word_.with_op@ 3 == if
             word_.with_a@ level!
             level 0 < if 1 else level b.st.frames.len@ sx32 >= end if
                 b "a local of a `with` block not open here" drop str_dup ir_fail
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             b.st.frames.len@ sx32 1 - level - f!
             0 start!
@@ -3474,7 +3572,7 @@ word ir_word
             end
             word_.with_b@ b.st.frames.data@ f 3 shl + @ >= if
                 b "a local beyond its frame" drop str_dup ir_fail
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             start word_.with_b@ + k!
             b.mem_all@ if 1 else k 256 < if k 6 sar b.mem_local@[] k 63 band shr 1 band 0 != else 0 end end if
@@ -3482,10 +3580,10 @@ word ir_word
                     k 1 + b.nframe_locals!
                 end
                 b b 38 -1 -1 k ir_insn ir_push
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             b -2 k - ir_push
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         word_.asm_def@ if word_.asm_def@ g_builtin_syscall_def @ == else 0 end if word_.definition@ not else 0 end if
             b ir_pop_value nr!
@@ -3494,11 +3592,11 @@ word ir_word
             argc 0 !
             b nr number ir_is_const not if 1 else b count argc ir_is_const not end if 1 else argc @ 0 < end if 1 else argc @ 6 > end if
                 b "a syscall whose number or count is not known" drop str_dup ir_fail
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             argc @ sx32 1 - i_3!
             while i_3 0 >= do
-                fp__ i_3 3 shl + b ir_pop_value !
+                fr.args.addr i_3 3 shl + b ir_pop_value !
                 i_3 1 - i_3!
             end
             b 34 -1 -1 number @ ir_insn v!
@@ -3506,11 +3604,11 @@ word ir_word
             argc @ sx32 sv.nargs!
             0 i_4!
             while i_4 argc @ < do
-                i_4 fp__ i_4 3 shl + @ sv.args![]
+                i_4 fr.args.addr i_4 3 shl + @ sv.args![]
                 i_4 1 + i_4!
             end
             b v ir_push
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         word_ ir_label_word pushed!
         pushed if
@@ -3527,7 +3625,7 @@ word ir_word
                 kc '!' == if
                     b ir_pop_value
                     let val in b 19 v_2 val 0 ir_insn drop end
-                    cstk fp__ ! ret
+                    cstk fr ! ret
                 end
                 kc '+' == if
                     b ir_pop_value
@@ -3535,11 +3633,11 @@ word ir_word
                         b 17 v_2 -1 0 ir_insn
                         let ov in b 19 v_2 b 3 ov av ir_binary 0 ir_insn drop end
                     end
-                    cstk fp__ ! ret
+                    cstk fr ! ret
                 end
             end
             b v_2 ir_push
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         word_ ir_known_word known!
         known 0 != if
@@ -3570,7 +3668,7 @@ word ir_word
                     known 1 == if 22 else known 2 == if 23 else known 3 == if 24 else 25 end end end kind!
                     b b kind x y 0 ir_insn ir_push
                 end
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             sw 1 == if
                 b ir_pop_value x_2!
@@ -3580,7 +3678,7 @@ word ir_word
                 else
                     b b 26 x_2 -1 0 ir_insn ir_push
                 end
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             sw 2 == if
                 b ir_pop_value y_2!
@@ -3588,32 +3686,32 @@ word ir_word
                 b 1 x_3 b 0 ir_const ir_compare fx!
                 b 1 y_2 b 0 ir_const ir_compare fy!
                 b b known 6 == if 6 else 7 end fx fy ir_binary ir_push
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             sw 3 == if
                 b ir_pop_value y_3!
                 b ir_pop_value x_4!
                 b b 6 known 8 - + x_4 y_3 ir_compare ir_push
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             sw 4 == if
                 b ir_pop_value depth!
                 k_2 0 !
                 b depth k_2 ir_is_const if k_2 @ b.st.rvals.len@ >= else 0 end if k_2 @ 1000000 < else 0 end if g_ir_regmode @ not else 0 end if
                     b b 31 -1 -1 k_2 @ b.st.rvals.len@ - ir_insn ir_push
-                    cstk fp__ ! ret
+                    cstk fr ! ret
                 end
                 b depth k_2 ir_is_const not if g_ir_regmode @ not else 0 end if
                     b depth ir_push
                     b word_ ir_call
-                    cstk fp__ ! ret
+                    cstk fr ! ret
                 end
                 b depth k_2 ir_is_const not if 1 else k_2 @ 0 < end if 1 else k_2 @ b.st.rvals.len@ >= end if
                     b "rpick of a value not pushed here" drop str_dup ir_fail
-                    cstk fp__ ! ret
+                    cstk fr ! ret
                 end
                 b b.st.rvals.data@ b.st.rvals.len@ 1 - k_2 @ - 3 shl + @ ir_push
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             sw 5 == if
                 b.st.rvals.len@ n!
@@ -3623,30 +3721,30 @@ word ir_word
                 b.st.rvals.data@ n 1 - 3 shl + @ top!
                 b.st.rvals.data@ n 1 - 3 shl + b.st.rvals.data@ n 2 - 3 shl + @ !
                 b.st.rvals.data@ n 2 - 3 shl + top !
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             sw 6 == if
                 3 k_3!
                 while k_3 0 >= do
-                    fp__ 48 + k_3 3 shl + b ir_pop !
+                    k_3 b ir_pop fr.v![]
                     k_3 1 - k_3!
                 end
                 0 r_2!
                 while r_2 2 < do
                     0 k_4!
                     while k_4 4 < do
-                        b fp__ 48 + k_4 3 shl + @ ir_push
+                        b k_4 fr.v@[] ir_push
                         k_4 1 + k_4!
                     end
                     r_2 1 + r_2!
                 end
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             sw 7 == if
                 b 21 -1 -1 0 ir_insn addr!
                 b.values.data@ addr IrValue.[] "sys_argc" drop IrValue.label!
                 b b 17 addr -1 0 ir_insn ir_push
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             sw 8 == if
             end
@@ -3655,25 +3753,25 @@ word ir_word
         word_ sc_word_op op!
         op 0 < if
             b word_ ir_call
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         0 i_5!
         while i_5 864 72 u/ u< do
-            sc_shuffles i_5 72 * + @ op != if
+            sc_shuffles i_5 Shuffle.[] Shuffle.op@ op != if
                 i_5 1 + i_5! continue
             end
-            sc_shuffles i_5 72 * + 8 + @ count_2!
+            sc_shuffles i_5 Shuffle.[] Shuffle.n@ count_2!
             count_2 1 - k_5!
             while k_5 0 >= do
-                fp__ 80 + k_5 3 shl + b ir_pop !
+                k_5 b ir_pop fr.operands![]
                 k_5 1 - k_5!
             end
             0 k_6!
-            while k_6 sc_shuffles i_5 72 * + 16 + @ < do
-                b fp__ 80 + sc_shuffles i_5 72 * + 24 + k_6 3 shl + @ 3 shl + @ ir_push
+            while k_6 sc_shuffles i_5 Shuffle.[] Shuffle.nout@ < do
+                b fr.operands.addr sc_shuffles i_5 Shuffle.[] k_6 Shuffle.out@[] 3 shl + @ ir_push
                 k_6 1 + k_6!
             end
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         op sw_2!
         sw_2
@@ -3697,36 +3795,36 @@ word ir_word
             b depth_2 k_7 ir_is_const not if 1 else k_7 @ 0 < end if 1 else k_7 @ 4096 > end if
                 g_ir_regmode @ if
                     b "pick with a depth not known" drop str_dup ir_fail
-                    cstk fp__ ! ret
+                    cstk fr ! ret
                 end
                 b depth_2 ir_push
                 b word_ ir_call
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             k_7 @ b.st.vals.len@ < if
                 b b.st.vals.data@ b.st.vals.len@ 1 - k_7 @ - 3 shl + @ ir_push
             else
                 b b b.st.base@ k_7 @ b.st.vals.len@ - sx32 + ir_cell ir_push
             end
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw_2 1 == if
             b ir_pop_value y_4!
             b ir_pop_value x_5!
             op 17 <= if ir_word__kinds op 12 - 3 shl + @ else op 18 == if 9 else op 19 == if 10 else op 20 == if 11 else op 28 == if 14 else 15 end end end end end kind_2!
             b b kind_2 x_5 y_4 ir_binary ir_push
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw_2 2 == if
             b ir_pop_value y_5!
             b ir_pop_value x_6!
             b b op 21 - x_6 y_5 ir_compare ir_push
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw_2 3 == if
             b ir_pop_value x_7!
             b b 0 x_7 b 0 ir_const ir_compare ir_push
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw_2 4 == if
             b ir_pop_value x_8!
@@ -3736,12 +3834,12 @@ word ir_word
             else
                 b b op 30 == if 12 else 13 end x_8 -1 0 ir_insn ir_push
             end
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw_2 5 == if
             b ir_pop_value x_9!
             b b op 32 == if 3 else 4 end x_9 b 1 ir_const ir_binary ir_push
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw_2 6 == if
             b ir_pop addr_2!
@@ -3749,14 +3847,14 @@ word ir_word
                 -2 addr_2 - k_8!
                 op 36 == if
                     b addr_2 "a byte of a local" drop str_dup ir_local_escapes
-                    cstk fp__ ! ret
+                    cstk fr ! ret
                 end
                 b.st.locals.data@ k_8 3 shl + @ v_3!
                 b v_3 0 >= if v_3 else b 0 ir_const end ir_push
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             b b op 34 == if 17 else 18 end addr_2 -1 0 ir_insn ir_push
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw_2 7 == if
             b ir_pop_value value!
@@ -3764,13 +3862,13 @@ word ir_word
             addr_3 -2 <= if
                 op 37 == if
                     b addr_3 "a byte of a local" drop str_dup ir_local_escapes
-                    cstk fp__ ! ret
+                    cstk fr ! ret
                 end
                 b.st.locals.data@ -2 addr_3 - 3 shl + value !
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             b op 35 == if 19 else 20 end addr_3 value 0 ir_insn drop
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw_2 8 == if
             b ir_pop_value value_2!
@@ -3779,11 +3877,11 @@ word ir_word
                 -2 addr_4 - k_9!
                 b.st.locals.data@ k_9 3 shl + @ v_4!
                 b.st.locals.data@ k_9 3 shl + b 3 v_4 0 >= if v_4 else b 0 ir_const end value_2 ir_binary !
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             b 17 addr_4 -1 0 ir_insn old!
             b 19 addr_4 b 3 old value_2 ir_binary 0 ir_insn drop
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw_2 9 == if
             b.st.rvals.len@ not if g_ir_regmode @ not else 0 end if
@@ -3795,27 +3893,27 @@ word ir_word
                     b.st.roff@ 1 + b.st.roff!
                     1 b.dynamic!
                 end
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             b.st.rvals.len@ not if
                 b "reads the caller's return stack" drop str_dup ir_fail
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
-            op 38 == if b.st.rvals.data@ b.st.rvals.len@ 1 - 3 shl + @ else b.st.rvals.data@ b.st.rvals.len.addr dup @ 1 - dup rot swap ! 3 shl + @ end v_5!
+            op 38 == if b.st.rvals.data@ b.st.rvals.len@ 1 - 3 shl + @ else b.st.rvals.addr ir_vec_pop end v_5!
             op 41 != if
                 b v_5 ir_push
             end
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw_2 10 == if
             b.st.rvals.addr b ir_pop_value vec-push
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw_2 11 == if
             b word_ ir_call
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
-        cstk fp__ !
+        cstk fr !
     end end
 end
 
@@ -3842,32 +3940,36 @@ word ir_branch_dropping
     end
 end
 
+struct IrBranchDroppingNFrame
+    field top int 2
+end
+
 #ir_branch_dropping_n [*, b:IrBuilder, cond:int, then:int, drop_:int | otherwise:flag] -> [*]
 word ir_branch_dropping_n
     0 0 0 0
-    let b:IrBuilder cond then drop_ otherwise cur:IrBlock i i_2 fp__ in
-        cstk @ fp__! cstk fp__ 16 + !
+    let b:IrBuilder cond then drop_ otherwise cur:IrBlock i i_2 fr:IrBranchDroppingNFrame in
+        cstk @ fr! cstk fr IrBranchDroppingNFrame.size + !
         b.blocks@ b.cur@ IrBlock.[] cur!
         2 cur.term!
         cond cur.cond!
         0 i!
         while i drop_ < do
-            fp__ i 3 shl + b.st.vals.data@ b.st.vals.len@ drop_ - i + 3 shl + @ !
+            fr.top.addr i 3 shl + b.st.vals.data@ b.st.vals.len@ drop_ - i + 3 shl + @ !
             i 1 + i!
         end
         b.st.vals.len@ drop_ - b.st.vals.len!
         b 0 then ir_link
         0 i_2!
         while i_2 drop_ < do
-            b.st.vals.addr fp__ i_2 3 shl + @ vec-push
+            b.st.vals.addr fr.top.addr i_2 3 shl + @ vec-push
             i_2 1 + i_2!
         end
         b.fail@ if 1 else b.restart@ 0 != end if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         b 1 otherwise ir_link
         -1 b.cur!
-        cstk fp__ !
+        cstk fr !
     end
 end
 
@@ -3882,28 +3984,32 @@ word ir_match_cov
     end
 end
 
+struct IrMatchFrame
+    field plan MatchPlan
+end
+
 #ir_match [*, b:IrBuilder | spec:MatchSpec] -> [*]
 word ir_match
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0
-    let b:IrBuilder spec:MatchSpec miss c rc:MatchTests body hit skip k t:MatchTest v cond d next before dyn g:OpVec flag fp__ in
-        cstk @ fp__! cstk fp__ 24 + !
-        fp__ b.ctx@ EmitContext.dictionary@ spec c-rt_match_plan_of 24 memmove
-        fp__ @ if
-            b spec fp__ ir_match_string
-            cstk fp__ ! ret
+    let b:IrBuilder spec:MatchSpec miss c rc:MatchTests body hit skip k t:MatchTest v cond d next before dyn g:OpVec flag fr:IrMatchFrame in
+        cstk @ fr! cstk fr IrMatchFrame.size + !
+        fr.plan.addr b.ctx@ EmitContext.dictionary@ spec c-rt_match_plan_of MatchPlan.size memmove
+        fr.plan.is_str@ if
+            b spec fr.plan.addr ir_match_string
+            cstk fr ! ret
         end
         b.st.vals.len@ not if
             b b ir_pop ir_push
         end
         b.st.vals.data@ b.st.vals.len@ 1 - 3 shl + @ -2 <= if
             b b.st.vals.data@ b.st.vals.len@ 1 - 3 shl + @ "a match on a local's address" drop str_dup ir_local_escapes
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         spec.default_label@ if spec.default_label@ else spec.end_label@ end miss!
         0 c!
-        while c fp__ 16 + @ u< if b.fail@ not else 0 end if b.restart@ not else 0 end do
-            fp__ 8 + @ c MatchTests.[] rc!
+        while c fr.plan.n@ u< if b.fail@ not else 0 end if b.restart@ not else 0 end do
+            fr.plan.clauses@ c MatchTests.[] rc!
             b rc ir_match_cov
             b rc.label@ ir_label_block body!
             rc.guard@ if b 0 ir_new_block else body end hit!
@@ -3950,7 +4056,7 @@ word ir_match
                     b ir_pop_value flag!
                     b.st.addr ir_depth before 1 - != if 1 else b.st.dyn@ dyn != end if
                         b "a guard that does not leave the matched cell and a flag" drop str_dup ir_fail
-                        cstk fp__ ! ret
+                        cstk fr ! ret
                     end
                     b.st.vals.len@ not if
                         b b ir_pop_value ir_push
@@ -3959,10 +4065,10 @@ word ir_match
                 end
             end
             b.fail@ if 1 else b.restart@ 0 != end if
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             b.blocks@ skip IrBlock.[] IrBlock.has_state@ not if
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             b skip ir_start
             c 1 + c!
@@ -3971,7 +4077,7 @@ word ir_match
             b.st.vals.len@ 1 - b.st.vals.len!
             b b miss ir_label_block ir_jump
         end
-        cstk fp__ !
+        cstk fr !
     end
 end
 
@@ -4182,7 +4288,7 @@ word ir_build
         -1 b.cur!
         b 0 ir_new_block entry!
         b.blocks@ entry IrBlock.[] 1 IrBlock.has_state!
-        b.blocks@ entry IrBlock.[] IrBlock.state.addr 0 152 c-memset drop
+        b.blocks@ entry IrBlock.[] IrBlock.state.addr 0 IrState.size c-memset drop
         b.blocks@ entry IrBlock.[] -1 IrBlock.state.nlocals!
         g_ir_regmode @ if b.stack_calls@ 0 != else 0 end if
             b.blocks@ entry IrBlock.[] g_ir_reg_in @ neg IrBlock.state.off!
@@ -4325,13 +4431,17 @@ word ir_qcall_fold
     end
 end
 
+struct IrBuildOpsFrame
+    field args int 6
+end
+
 #ir_build_ops [*, b:IrBuilder, ops:OpVec | words:ptr] -> [*]
 word ir_build_ops
     0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0
-    let b:IrBuilder ops:OpVec words op:Op at blk sw blk_2 cond next count loop end_ cond_2 cur:IrBlock loop_2 end__2 counter next_2 cond_3 cur_2:IrBlock bss:BssList ctx:EmitContext a k_3 v count_2 items i_2 i_3 v_2 i_4 n i_5 n_2 fp__ in 0 0 0 with i k k_2 in
-        cstk @ fp__! cstk fp__ 48 + !
+    let b:IrBuilder ops:OpVec words op:Op at blk sw blk_2 cond next count loop end_ cond_2 cur:IrBlock loop_2 end__2 counter next_2 cond_3 cur_2:IrBlock bss:BssList ctx:EmitContext a k_3 v count_2 items i_2 i_3 v_2 i_4 n i_5 n_2 fr:IrBuildOpsFrame in 0 0 0 with i k k_2 in
+        cstk @ fr! cstk fr IrBuildOpsFrame.size + !
         i 0 !
         while i @ ops.len@ u< if b.fail@ not else 0 end if b.restart@ not else 0 end do
             ops.data@ i @ Op.[] op!
@@ -4447,7 +4557,7 @@ word ir_build_ops
                     b "a for loop's end without its counter" drop str_dup ir_fail
                     goto sw_end_ir_build_ops_1
                 end
-                b.st.rvals.data@ b.st.rvals.len.addr dup @ 1 - dup rot swap ! 3 shl + @ counter!
+                b.st.rvals.addr ir_vec_pop counter!
                 b 4 counter b 1 ir_const ir_binary next_2!
                 b 3 next_2 b 0 ir_const ir_compare cond_3!
                 b.blocks@ b.cur@ IrBlock.[] cur_2!
@@ -4533,14 +4643,14 @@ word ir_build_ops
                 end
                 0 i_3!
                 while i_3 6 < do
-                    fp__ i_3 3 shl + b i_3 1 == if 8 count_2 1 + * else ir_build_ops__mmap_args i_3 3 shl + @ end ir_const !
+                    fr.args.addr i_3 3 shl + b i_3 1 == if 8 count_2 1 + * else ir_build_ops__mmap_args i_3 3 shl + @ end ir_const !
                     i_3 1 + i_3!
                 end
                 b 34 -1 -1 9 ir_insn v_2!
                 b.values.data@ v_2 IrValue.[] 6 IrValue.nargs!
                 0 i_4!
                 while i_4 6 < do
-                    b.values.data@ v_2 IrValue.[] IrValue.args.addr i_4 2 shl + fp__ i_4 3 shl + @ ci32!
+                    b.values.data@ v_2 IrValue.[] IrValue.args.addr i_4 2 shl + fr.args.addr i_4 3 shl + @ ci32!
                     i_4 1 + i_4!
                 end
                 b count_2 ir_const n!
@@ -4571,7 +4681,7 @@ word ir_build_ops
             label sw_end_ir_build_ops_1
             i i @ 1 + !
         end
-        cstk fp__ !
+        cstk fr !
     end end
 end
 
@@ -4934,19 +5044,23 @@ word ir_pred_counts
     end
 end
 
+struct IrInlineParamsFrame
+    field args IntVec
+end
+
 #ir_inline_params [*, b:IrBuilder, blk:int | in_:IrEdge] -> [*]
 word ir_inline_params
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0
-    let b:IrBuilder blk in_:IrEdge i oi t:IrBlock i_2 v:IrValue x_ x__2 x__3 x x__4 x__5 i_3 x__6 i_4 x__7 i_5 x__8 fp__ in
-        cstk @ fp__! cstk fp__ 24 + !
+    let b:IrBuilder blk in_:IrEdge i oi t:IrBlock i_2 v:IrValue x_ x__2 x__3 x x__4 x__5 i_3 x__6 i_4 x__7 i_5 x__8 fr:IrInlineParamsFrame in
+        cstk @ fr! cstk fr IrInlineParamsFrame.size + !
         in_.args.len@ not if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
-        fp__ vec-init
+        fr.args.addr vec-init
         0 i!
         while i in_.args.len@ u< do
-            fp__ in_.args.data@ i 3 shl + @ vec-push
+            fr.args.addr in_.args.data@ i 3 shl + @ vec-push
             i 1 + i!
         end
         0 oi!
@@ -4957,21 +5071,21 @@ word ir_inline_params
                 b.values.data@ t.insns.data@ i_2 3 shl + @ IrValue.[] v!
                 v.a@ x_!
                 x_ 0 >= if b.values.data@ x_ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ x_ IrValue.[] IrValue.block@ blk == else 0 end if
-                    fp__ @ b.values.data@ x_ IrValue.[] IrValue.k@ 3 shl + @ v.a!
+                    fr.args.data@ b.values.data@ x_ IrValue.[] IrValue.k@ 3 shl + @ v.a!
                 end
                 v.b@ x__2!
                 x__2 0 >= if b.values.data@ x__2 IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ x__2 IrValue.[] IrValue.block@ blk == else 0 end if
-                    fp__ @ b.values.data@ x__2 IrValue.[] IrValue.k@ 3 shl + @ v.b!
+                    fr.args.data@ b.values.data@ x__2 IrValue.[] IrValue.k@ 3 shl + @ v.b!
                 end
                 v.c@ x__3!
                 x__3 0 >= if b.values.data@ x__3 IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ x__3 IrValue.[] IrValue.block@ blk == else 0 end if
-                    fp__ @ b.values.data@ x__3 IrValue.[] IrValue.k@ 3 shl + @ v.c!
+                    fr.args.data@ b.values.data@ x__3 IrValue.[] IrValue.k@ 3 shl + @ v.c!
                 end
                 0 x!
                 while x v.nargs@ < do
                     x v.args@[] x__4!
                     x__4 0 >= if b.values.data@ x__4 IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ x__4 IrValue.[] IrValue.block@ blk == else 0 end if
-                        x fp__ @ b.values.data@ x__4 IrValue.[] IrValue.k@ 3 shl + @ v.args![]
+                        x fr.args.data@ b.values.data@ x__4 IrValue.[] IrValue.k@ 3 shl + @ v.args![]
                     end
                     x 1 + x!
                 end
@@ -4980,7 +5094,7 @@ word ir_inline_params
             t.term@ 2 == if
                 t.cond@ x__5!
                 x__5 0 >= if b.values.data@ x__5 IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ x__5 IrValue.[] IrValue.block@ blk == else 0 end if
-                    fp__ @ b.values.data@ x__5 IrValue.[] IrValue.k@ 3 shl + @ t.cond!
+                    fr.args.data@ b.values.data@ x__5 IrValue.[] IrValue.k@ 3 shl + @ t.cond!
                 end
             end
             t.term@ 1 == if 1 else t.term@ 2 == end if
@@ -4988,7 +5102,7 @@ word ir_inline_params
                 while i_3 t.then_e.args.len@ u< do
                     t.then_e.args.data@ i_3 3 shl + @ x__6!
                     x__6 0 >= if b.values.data@ x__6 IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ x__6 IrValue.[] IrValue.block@ blk == else 0 end if
-                        t.then_e.args.data@ i_3 3 shl + fp__ @ b.values.data@ x__6 IrValue.[] IrValue.k@ 3 shl + @ !
+                        t.then_e.args.data@ i_3 3 shl + fr.args.data@ b.values.data@ x__6 IrValue.[] IrValue.k@ 3 shl + @ !
                     end
                     i_3 1 + i_3!
                 end
@@ -4998,7 +5112,7 @@ word ir_inline_params
                 while i_4 t.else_e.args.len@ u< do
                     t.else_e.args.data@ i_4 3 shl + @ x__7!
                     x__7 0 >= if b.values.data@ x__7 IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ x__7 IrValue.[] IrValue.block@ blk == else 0 end if
-                        t.else_e.args.data@ i_4 3 shl + fp__ @ b.values.data@ x__7 IrValue.[] IrValue.k@ 3 shl + @ !
+                        t.else_e.args.data@ i_4 3 shl + fr.args.data@ b.values.data@ x__7 IrValue.[] IrValue.k@ 3 shl + @ !
                     end
                     i_4 1 + i_4!
                 end
@@ -5008,24 +5122,33 @@ word ir_inline_params
                 while i_5 t.ret_vals.len@ u< do
                     t.ret_vals.data@ i_5 3 shl + @ x__8!
                     x__8 0 >= if b.values.data@ x__8 IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ x__8 IrValue.[] IrValue.block@ blk == else 0 end if
-                        t.ret_vals.data@ i_5 3 shl + fp__ @ b.values.data@ x__8 IrValue.[] IrValue.k@ 3 shl + @ !
+                        t.ret_vals.data@ i_5 3 shl + fr.args.data@ b.values.data@ x__8 IrValue.[] IrValue.k@ 3 shl + @ !
                     end
                     i_5 1 + i_5!
                 end
             end
             oi 1 + oi!
         end
-        fp__ vec-free
-        cstk fp__ !
+        fr.args.addr vec-free
+        cstk fr !
     end
+end
+
+struct IrIfConvertFrame
+    field side int 2
+    field small int 2
+    field ways IrEdge* 2
+    field args IntVec
+    field old_then IntVec
+    field old_else IntVec
 end
 
 #ir_if_convert [* | b:IrBuilder] -> [*]
 word ir_if_convert
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0
-    let b:IrBuilder round changed preds oi bi blk:IrBlock cond:IrValue join s t:IrBlock i s_2 e:IrEdge t_2:IrBlock i_2 i_3 x y sel fp__ in
-        cstk @ fp__! cstk fp__ 120 + !
+    let b:IrBuilder round changed preds oi bi blk:IrBlock cond:IrValue join s t:IrBlock i s_2 e:IrEdge t_2:IrBlock i_2 i_3 x y sel fr:IrIfConvertFrame in
+        cstk @ fr! cstk fr IrIfConvertFrame.size + !
         0 round!
         while round 4 < do
             0 changed!
@@ -5041,67 +5164,67 @@ word ir_if_convert
                 cond.kind@ 16 != if
                     oi 1 + oi! continue
                 end
-                fp__ 16 0 fill-bytes
-                fp__ blk.then_e.target@ ! fp__ 8 + blk.else_e.target@ !
+                fr.side.addr 16 0 fill-bytes
+                fr.side.addr blk.then_e.target@ ! 1 blk.else_e.target@ fr.side![]
                 -1 join!
                 0 s!
                 while s 2 < do
-                    b.blocks@ fp__ s 3 shl + @ IrBlock.[] t!
-                    fp__ 16 + s 3 shl + fp__ s 3 shl + @ bi != if preds fp__ s 3 shl + @ 3 shl + @ 1 == else 0 end if t.term@ 1 == else 0 end if t.insns.len@ 3 u<= else 0 end !
+                    b.blocks@ fr.side.addr s 3 shl + @ IrBlock.[] t!
+                    s fr.side.addr s 3 shl + @ bi != if preds fr.side.addr s 3 shl + @ 3 shl + @ 1 == else 0 end if t.term@ 1 == else 0 end if t.insns.len@ 3 u<= else 0 end fr.small![]
                     0 i!
-                    while fp__ 16 + s 3 shl + @ if i t.insns.len@ u< else 0 end do
+                    while s fr.small@[] if i t.insns.len@ u< else 0 end do
                         b.values.data@ t.insns.data@ i 3 shl + @ IrValue.[] ir_speculable not if
-                            fp__ 16 + s 3 shl + 0 !
+                            s 0 fr.small![]
                         end
                         i 1 + i!
                     end
                     s 1 + s!
                 end
-                fp__ 16 + @ if fp__ 24 + @ 0 != else 0 end if b.blocks@ fp__ @ IrBlock.[] IrBlock.then_e.target@ b.blocks@ fp__ 8 + @ IrBlock.[] IrBlock.then_e.target@ == else 0 end if
-                    b.blocks@ fp__ @ IrBlock.[] IrBlock.then_e.target@ join!
+                0 fr.small@[] if 1 fr.small@[] 0 != else 0 end if b.blocks@ 0 fr.side@[] IrBlock.[] IrBlock.then_e.target@ b.blocks@ 1 fr.side@[] IrBlock.[] IrBlock.then_e.target@ == else 0 end if
+                    b.blocks@ 0 fr.side@[] IrBlock.[] IrBlock.then_e.target@ join!
                 else
-                    fp__ 16 + @ if b.blocks@ fp__ @ IrBlock.[] IrBlock.then_e.target@ fp__ 8 + @ == else 0 end if
-                        fp__ 8 + @ join!
-                        fp__ 24 + 0 !
+                    0 fr.small@[] if b.blocks@ 0 fr.side@[] IrBlock.[] IrBlock.then_e.target@ 1 fr.side@[] == else 0 end if
+                        1 fr.side@[] join!
+                        1 0 fr.small![]
                     else
-                        fp__ 24 + @ if b.blocks@ fp__ 8 + @ IrBlock.[] IrBlock.then_e.target@ fp__ @ == else 0 end if
-                            fp__ @ join!
-                            fp__ 16 + 0 !
+                        1 fr.small@[] if b.blocks@ 1 fr.side@[] IrBlock.[] IrBlock.then_e.target@ 0 fr.side@[] == else 0 end if
+                            0 fr.side@[] join!
+                            0 0 fr.small![]
                         else
                             oi 1 + oi! continue
                         end
                     end
                 end
-                join bi == if 1 else fp__ 16 + @ if fp__ @ join == else 0 end end if 1 else fp__ 24 + @ if fp__ 8 + @ join == else 0 end end if
+                join bi == if 1 else 0 fr.small@[] if 0 fr.side@[] join == else 0 end end if 1 else 1 fr.small@[] if 1 fr.side@[] join == else 0 end end if
                     oi 1 + oi! continue
                 end
                 0 s_2!
                 while s_2 2 < do
                     s_2 if blk.else_e.addr else blk.then_e.addr end e!
-                    fp__ 16 + s_2 3 shl + @ if
-                        b fp__ s_2 3 shl + @ e ir_inline_params
-                        b.blocks@ fp__ s_2 3 shl + @ IrBlock.[] t_2!
+                    s_2 fr.small@[] if
+                        b fr.side.addr s_2 3 shl + @ e ir_inline_params
+                        b.blocks@ fr.side.addr s_2 3 shl + @ IrBlock.[] t_2!
                         0 i_2!
                         while i_2 t_2.insns.len@ u< do
                             b.values.data@ t_2.insns.data@ i_2 3 shl + @ IrValue.[] bi IrValue.block!
                             b.blocks@ bi IrBlock.[] IrBlock.insns.addr t_2.insns.data@ i_2 3 shl + @ vec-push
                             i_2 1 + i_2!
                         end
-                        fp__ 32 + s_2 3 shl + b.blocks@ fp__ s_2 3 shl + @ IrBlock.[] IrBlock.then_e.addr !
+                        s_2 b.blocks@ fr.side.addr s_2 3 shl + @ IrBlock.[] IrBlock.then_e.addr fr.ways![]
                     else
-                        fp__ 32 + s_2 3 shl + e !
+                        s_2 e fr.ways![]
                     end
                     s_2 1 + s_2!
                 end
                 b.blocks@ bi IrBlock.[] blk!
                 b.values.data@ blk.cond@ IrValue.[] cond!
-                fp__ 48 + vec-init
+                fr.args.addr vec-init
                 0 i_3!
-                while i_3 fp__ 32 + @ 16 + @ u< do
-                    fp__ 32 + @ 8 + @ i_3 3 shl + @ x!
-                    fp__ 40 + @ 8 + @ i_3 3 shl + @ y!
+                while i_3 0 fr.ways@[] IrEdge.args.len@ u< do
+                    0 fr.ways@[] IrEdge.args.data@ i_3 3 shl + @ x!
+                    1 fr.ways@[] IrEdge.args.data@ i_3 3 shl + @ y!
                     x y == if
-                        fp__ 48 + x vec-push
+                        fr.args.addr x vec-push
                         i_3 1 + i_3! continue
                     end
                     b 35 cond.a@ cond.b@ cond.k@ ir_value sel!
@@ -5110,23 +5233,23 @@ word ir_if_convert
                     b.values.data@ sel IrValue.[] IrValue.args.addr x ci32!
                     b.values.data@ sel IrValue.[] 1 y IrValue.args![]
                     b.blocks@ bi IrBlock.[] IrBlock.insns.addr sel vec-push
-                    fp__ 48 + sel vec-push
+                    fr.args.addr sel vec-push
                     b.values.data@ blk.cond@ IrValue.[] cond!
                     i_3 1 + i_3!
                 end
                 b.blocks@ bi IrBlock.[] blk!
-                fp__ 72 + blk.then_e.args.addr 24 memmove
-                fp__ 96 + blk.else_e.args.addr 24 memmove
+                fr.old_then.addr blk.then_e.args.addr IntVec.size memmove
+                fr.old_else.addr blk.else_e.args.addr IntVec.size memmove
                 1 blk.term!
                 join blk.then_e.target!
-                blk.then_e.args.addr fp__ 48 + 24 memmove
+                blk.then_e.args.addr fr.args.addr IntVec.size memmove
                 blk.else_e.args.addr vec-init
                 -1 blk.else_e.target!
-                fp__ 16 + @ not if
-                    fp__ 72 + vec-free
+                0 fr.small@[] not if
+                    fr.old_then.addr vec-free
                 end
-                fp__ 24 + @ not if
-                    fp__ 96 + vec-free
+                1 fr.small@[] not if
+                    fr.old_else.addr vec-free
                 end
                 1 changed!
                 oi 1 + oi!
@@ -5138,7 +5261,7 @@ word ir_if_convert
             b ir_prune_unreachable
             round 1 + round!
         end
-        cstk fp__ !
+        cstk fr !
     end
 end
 
@@ -5458,12 +5581,16 @@ word ir_edges_same
     end end
 end
 
+struct IrFuseBoundsFrame
+    field in_args IntVec
+end
+
 #ir_fuse_bounds [* | b:IrBuilder] -> [*]
 word ir_fuse_bounds
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0
-    let b:IrBuilder preds uses oi ai a:IrBlock c1:IrValue out1:IrEdge bi bb:IrBlock c2:IrValue out2:IrEdge in2:IrEdge was_lt in_target fp__ in 0 0 with zero n in
-        cstk @ fp__! cstk fp__ 24 + !
+    let b:IrBuilder preds uses oi ai a:IrBlock c1:IrValue out1:IrEdge bi bb:IrBlock c2:IrValue out2:IrEdge in2:IrEdge was_lt in_target fr:IrFuseBoundsFrame in 0 0 with zero n in
+        cstk @ fr! cstk fr IrFuseBoundsFrame.size + !
         b ir_pred_counts preds!
         b ir_use_counts uses!
         0 oi!
@@ -5501,7 +5628,7 @@ word ir_fuse_bounds
                 oi 1 + oi! continue
             end
             c1.k@ 2 == was_lt!
-            fp__ in2.args.addr 24 memmove
+            fr.in_args.addr in2.args.addr IntVec.size memmove
             in2.target@ in_target!
             in2.args.addr vec-init
             -1 in2.target!
@@ -5511,10 +5638,10 @@ word ir_fuse_bounds
                 a.else_e.args.addr vec-free
             else
                 a.then_e.args.addr vec-free
-                a.then_e.addr a.else_e.addr 32 memmove
+                a.then_e.addr a.else_e.addr IrEdge.size memmove
             end
             in_target a.else_e.target!
-            a.else_e.args.addr fp__ 24 memmove
+            a.else_e.args.addr fr.in_args.addr IntVec.size memmove
             b.values.data@ a.cond@ IrValue.[] c1!
             9 c1.k!
             c2.b@ c1.b!
@@ -5524,7 +5651,7 @@ word ir_fuse_bounds
         preds c-free
         uses c-free
         b ir_prune_unreachable
-        cstk fp__ !
+        cstk fr !
     end end
 end
 
@@ -5943,7 +6070,7 @@ word ir_fold_known
                 b.values.data@ t.cond@ IrValue.[] IrValue.k@ k_3!
                 k_3 not if
                     t.then_e.args.addr vec-free
-                    t.then_e.addr t.else_e.addr 32 memmove
+                    t.then_e.addr t.else_e.addr IrEdge.size memmove
                     t.else_e.args.addr vec-init
                 else
                     t.else_e.args.addr vec-free
@@ -6012,37 +6139,45 @@ word ir_dom_cache_free
     end
 end
 
+struct IrDomDfsFrame
+    field succ int 2
+end
+
 #ir_dom_dfs [*, b:IrBuilder, blk:int, seen:ptr | post:IntVec] -> [*]
 word ir_dom_dfs
     0 0 0 0
-    let b:IrBuilder blk seen post:IntVec t:IrBlock n i fp__ in
-        cstk @ fp__! cstk fp__ 16 + !
+    let b:IrBuilder blk seen post:IntVec t:IrBlock n i fr:IrDomDfsFrame in
+        cstk @ fr! cstk fr IrDomDfsFrame.size + !
         seen blk 3 shl + 1 !
         b.blocks@ blk IrBlock.[] t!
         0 n!
         t.term@ 1 == if 1 else t.term@ 2 == end if
-            fp__ n n 1 + n! 3 shl + t.then_e.target@ !
+            fr.succ.addr n n 1 + n! 3 shl + t.then_e.target@ !
         end
         t.term@ 2 == if
-            fp__ n n 1 + n! 3 shl + t.else_e.target@ !
+            fr.succ.addr n n 1 + n! 3 shl + t.else_e.target@ !
         end
         n 1 - i!
         while i 0 >= do
-            seen fp__ i 3 shl + @ 3 shl + @ not if
-                b fp__ i 3 shl + @ seen post ir_dom_dfs
+            seen fr.succ.addr i 3 shl + @ 3 shl + @ not if
+                b fr.succ.addr i 3 shl + @ seen post ir_dom_dfs
             end
             i 1 - i!
         end
         post blk vec-push
-        cstk fp__ !
+        cstk fr !
     end
+end
+
+struct IrDominatorsFrame
+    field t IntVec
 end
 
 #ir_dominators [*, b:IrBuilder | d:IrDom] -> [*]
 word ir_dominators
     0 0 0 0
-    let b:IrBuilder d:IrDom c:IrDomCache sh:IrDomShared sh_2:IrDomShared fp__ in
-        cstk @ fp__! cstk fp__ 24 + !
+    let b:IrBuilder d:IrDom c:IrDomCache sh:IrDomShared sh_2:IrDomShared fr:IrDominatorsFrame in
+        cstk @ fr! cstk fr IrDominatorsFrame.size + !
         b.dom_cache@ c!
         c not if
             1 IrDomCache.size ir_calloc c! c b.dom_cache!
@@ -6058,12 +6193,12 @@ word ir_dominators
             sh.pred_slab@ d.pred_slab!
             sh.rpo@ d.rpo!
             sh.idom@ d.idom!
-            d.order.addr sh.order.addr 24 memmove
+            d.order.addr sh.order.addr IntVec.size memmove
             sh.nb@ d.nb!
             b.values.len@ d.npnz!
             0 d.pnz!
             0 d.repl!
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         b d ir_dominators_make
         1 IrDomShared.size ir_calloc sh_2!
@@ -6072,24 +6207,28 @@ word ir_dominators
         d.pred_slab@ sh_2.pred_slab!
         d.rpo@ sh_2.rpo!
         d.idom@ sh_2.idom!
-        sh_2.order.addr d.order.addr 24 memmove
+        sh_2.order.addr d.order.addr IntVec.size memmove
         d.nb@ sh_2.nb!
         sh_2 d.shared!
         c.shared@ ir_dom_shared_drop
         sh_2 c.shared!
-        fp__ c.shape.addr 24 memmove
-        c.shape.addr c.probe.addr 24 memmove
-        c.probe.addr fp__ 24 memmove
-        cstk fp__ !
+        fr.t.addr c.shape.addr IntVec.size memmove
+        c.shape.addr c.probe.addr IntVec.size memmove
+        c.probe.addr fr.t.addr IntVec.size memmove
+        cstk fr !
     end
+end
+
+struct IrDominatorsMakeFrame
+    field post IntVec
 end
 
 #ir_dominators_make [*, b:IrBuilder | d:IrDom] -> [*]
 word ir_dominators_make
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
-    let b:IrBuilder d:IrDom nb i nedges oi t:IrBlock at i_2 oi_2 bi t_2:IrBlock seen entry i_3 changed i_4 blk best k pr x y fp__ in
-        cstk @ fp__! cstk fp__ 24 + !
+    let b:IrBuilder d:IrDom nb i nedges oi t:IrBlock at i_2 oi_2 bi t_2:IrBlock seen entry i_3 changed i_4 blk best k pr x y fr:IrDominatorsMakeFrame in
+        cstk @ fr! cstk fr IrDominatorsMakeFrame.size + !
         b.nblocks@ nb!
         nb d.nb!
         0 d.shared!
@@ -6140,17 +6279,17 @@ word ir_dominators_make
             oi_2 1 + oi_2!
         end
         nb 1 + 8 ir_calloc seen!
-        fp__ vec-init
+        fr.post.addr vec-init
         b.order.data@ @ entry!
-        b entry seen fp__ ir_dom_dfs
+        b entry seen fr.post.addr ir_dom_dfs
         seen c-free
         d.order.addr vec-init
-        fp__ 8 + @ i_3!
+        fr.post.len@ i_3!
         while i_3 i_3 1 - i_3! 0 u> do
-            d.rpo@ fp__ @ i_3 3 shl + @ 3 shl + d.order.len@ sx32 !
-            d.order.addr fp__ @ i_3 3 shl + @ vec-push
+            d.rpo@ fr.post.data@ i_3 3 shl + @ 3 shl + d.order.len@ sx32 !
+            d.order.addr fr.post.data@ i_3 3 shl + @ vec-push
         end
-        fp__ vec-free
+        fr.post.addr vec-free
         d.idom@ entry 3 shl + entry !
         1 changed!
         while changed do
@@ -6189,7 +6328,7 @@ word ir_dominators_make
                 i_4 1 + i_4!
             end
         end
-        cstk fp__ !
+        cstk fr !
     end
 end
 
@@ -6374,7 +6513,7 @@ end
 .done:
 } ;
 
-#ir_gvn_push [*, table, len, cap, key | val:IrValue] -> [*]
+#ir_gvn_push [*, table, len, cap, key:IrKey | val:IrKey] -> [*]
 # A key and its value put on the value numbering's table (entries j and
 # j + 1), the key first in its hash's chain.
 word ir_gvn_push
@@ -6382,12 +6521,12 @@ word ir_gvn_push
     let table len cap key val j h in
         len @ 2 + cap @ u> if
             cap cap @ if cap @ 2 * else 64 end !
-            table table @ cap @ 80 * c-xrealloc !
+            table table @ cap @ IrKey.size * c-xrealloc !
             g_ir_gvn_links g_ir_gvn_links @ cap @ 8 * c-xrealloc !
         end
         len @ j!
-        table @ j 80 * + key 80 memmove
-        table @ j 1 + 80 * + val 80 memmove
+        table @ j IrKey.[] key IrKey.size memmove
+        table @ j 1 + IrKey.[] val IrKey.size memmove
         len j 2 + !
         key ir_gvn_hash g_ir_gvn_mask @ band h!
         g_ir_gvn_links @ j 3 shl + g_ir_gvn_heads @ h 3 shl + @ !
@@ -6417,8 +6556,8 @@ word ir_gvn_find
     let table key j in
         g_ir_gvn_heads @ key ir_gvn_hash g_ir_gvn_mask @ band 3 shl + @ j!
         while j 0 >= do
-            table @ j 80 * + key ir_gvn_same if
-                table @ j 1 + 80 * + 4 + ci32@ ret
+            table @ j IrKey.[] key ir_gvn_same if
+                table @ j 1 + IrKey.[] IrKey.a@ ret
             end
             g_ir_gvn_links @ j 3 shl + @ j!
         end
@@ -6426,13 +6565,18 @@ word ir_gvn_find
     end
 end
 
+struct IrGvnKeepLoadsFrame
+    field e IrKey
+    field value IrKey
+end
+
 #ir_gvn_keep_loads [*, b:IrBuilder, repl:ptr, store:IrValue, old:int, epoch:int, table:ptr, len:ptr | cap:ptr] -> [*]
 word ir_gvn_keep_loads
     0 0 0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder repl store:IrValue old epoch table len cap sb ssz n j ej:IrKey lsz sv:IrValue p q pv:IrValue qv:IrValue fp__ in 0 0 with so lo in
-        cstk @ fp__! cstk fp__ 160 + !
+    let b:IrBuilder repl store:IrValue old epoch table len cap sb ssz n j ej:IrKey lsz sv:IrValue p q pv:IrValue qv:IrValue fr:IrGvnKeepLoadsFrame in 0 0 with so lo in
+        cstk @ fr! cstk fr IrGvnKeepLoadsFrame.size + !
         store.c@ 0 >= if 1 else len @ 8192 u> end if 1 else "ir_gvn_keep_loads" drop ir_pass_off 0 != end if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         so 0 !
         b repl store.a@ so ir_addr_base sb!
@@ -6441,45 +6585,54 @@ word ir_gvn_keep_loads
         len @ n!
         0 j!
         while j 1 + n u< do
-            table @ j 80 * + ej!
+            table @ j IrKey.[] ej!
             ej.epoch@ old != if 1 else ej.kind@ 17 != if ej.kind@ 18 != else 0 end end if 1 else ej.c@ 0 >= end if
                 j 2 + j! continue
             end
-            fp__ ej 80 memmove
+            fr.e.addr ej IrKey.size memmove
             lo 0 !
-            b repl fp__ 4 + ci32@ lo ir_addr_base sb != if
+            b repl fr.e.a@ lo ir_addr_base sb != if
                 j 2 + j! continue
             end
-            lo lo @ fp__ 32 + @ + !
-            fp__ ci32@ 17 == if 8 else 1 end lsz!
+            lo lo @ fr.e.disp@ + !
+            fr.e.kind@ 17 == if 8 else 1 end lsz!
             so @ ssz + lo @ <= if 1 else lo @ lsz + so @ <= end not if
                 j 2 + j! continue
             end
-            fp__ 80 + table @ j 1 + 80 * + 80 memmove
-            b.values.data@ fp__ 84 + ci32@ IrValue.[] sv!
+            fr.value.addr table @ j 1 + IrKey.[] IrKey.size memmove
+            b.values.data@ fr.value.a@ IrValue.[] sv!
             sv.kind@ 3 == if 1 else sv.kind@ 4 == end if 1 else sv.kind@ 6 == end if 1 else sv.kind@ 7 == end if 1 else sv.kind@ 8 == end if
                 repl sv.a@ ir_resolve p!
                 repl sv.b@ ir_resolve q!
                 p 0 >= if b.values.data@ p IrValue.[] else 0 end pv!
                 q 0 >= if b.values.data@ q IrValue.[] else 0 end qv!
-                pv if pv.kind@ fp__ ci32@ == else 0 end if repl pv.a@ ir_resolve fp__ 4 + ci32@ == else 0 end if 1 else qv if qv.kind@ fp__ ci32@ == else 0 end if repl qv.a@ ir_resolve fp__ 4 + ci32@ == else 0 end end if
+                pv if pv.kind@ fr.e.kind@ == else 0 end if repl pv.a@ ir_resolve fr.e.a@ == else 0 end if 1 else qv if qv.kind@ fr.e.kind@ == else 0 end if repl qv.a@ ir_resolve fr.e.a@ == else 0 end end if
                     j 2 + j! continue
                 end
             end
-            fp__ 40 + epoch !
-            table len cap fp__ fp__ 80 + ir_gvn_push
+            epoch fr.e.epoch!
+            table len cap fr.e.addr fr.value.addr ir_gvn_push
             j 2 + j!
         end
-        cstk fp__ !
+        cstk fr !
     end end
+end
+
+struct IrGvnBlockFrame
+    field key IrKey
+    field value IrKey
+    field key_2 IrKey
+    field dkey IrKey
+    field dval IrKey
+    field value_2 IrKey
 end
 
 #ir_gvn_block [*, b:IrBuilder, d:IrDom, children:IntVec, blk:int, repl:ptr, table:ptr, len:ptr, cap:ptr, epoch_end:ptr | next_epoch:ptr] -> [*]
 word ir_gvn_block
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
-    let b:IrBuilder d:IrDom children:IntVec blk repl table len cap epoch_end next_epoch mark epoch t:IrBlock i id v:IrValue x old x_2 commutative x_3 x_4 found q x_5 y m i_2 i_3 i_4 i_5 fp__ in
-        cstk @ fp__! cstk fp__ 480 + !
+    let b:IrBuilder d:IrDom children:IntVec blk repl table len cap epoch_end next_epoch mark epoch t:IrBlock i id v:IrValue x old x_2 commutative x_3 x_4 found q x_5 y m i_2 i_3 i_4 i_5 fr:IrGvnBlockFrame in
+        cstk @ fr! cstk fr IrGvnBlockFrame.size + !
         len @ mark!
         0 epoch!
         d.preds@ blk IntVec.[] IntVec.len@ 1 == if d.idom@ blk 3 shl + @ d.preds@ blk IntVec.[] IntVec.data@ @ == else 0 end if
@@ -6508,17 +6661,17 @@ word ir_gvn_block
                     b.values.data@ id IrValue.[] v!
                 end
                 v.kind@ 19 == if
-                    fp__ 0 80 c-memset drop
-                    fp__ 17 ci32!
-                    fp__ 4 + v.a@ ci32!
-                    fp__ 8 + -1 ci32!
-                    fp__ 12 + v.c@ ci32!
-                    fp__ 16 + v.scale@ ci32!
-                    fp__ 32 + v.disp@ !
-                    fp__ 40 + epoch !
-                    fp__ 80 + 0 80 c-memset drop
-                    fp__ 84 + v.b@ ci32!
-                    table len cap fp__ fp__ 80 + ir_gvn_push
+                    fr.key.addr 0 IrKey.size c-memset drop
+                    17 fr.key.kind!
+                    v.a@ fr.key.a!
+                    -1 fr.key.b!
+                    v.c@ fr.key.c!
+                    v.scale@ fr.key.scale!
+                    v.disp@ fr.key.disp!
+                    epoch fr.key.epoch!
+                    fr.value.addr 0 IrKey.size c-memset drop
+                    v.b@ fr.value.a!
+                    table len cap fr.key.addr fr.value.addr ir_gvn_push
                 end
                 i 1 + i! continue
             end
@@ -6535,41 +6688,41 @@ word ir_gvn_block
             v.kind@ 16 == if 1 else v.kind@ 35 == end if
                 i 1 + i! continue
             end
-            fp__ 160 + 0 80 c-memset drop
-            fp__ 160 + v.kind@ ci32!
-            fp__ 164 + v.a@ ci32!
-            fp__ 168 + v.b@ ci32!
-            fp__ 172 + v.c@ ci32!
-            fp__ 184 + v.k@ !
-            fp__ 176 + v.scale@ ci32!
-            fp__ 192 + v.disp@ !
-            fp__ 208 + v ir_pure_call? if v.ext@ else v.label@ end !
-            fp__ 180 + v.nargs@ ci32!
+            fr.key_2.addr 0 IrKey.size c-memset drop
+            v.kind@ fr.key_2.kind!
+            v.a@ fr.key_2.a!
+            v.b@ fr.key_2.b!
+            v.c@ fr.key_2.c!
+            v.k@ fr.key_2.k!
+            v.scale@ fr.key_2.scale!
+            v.disp@ fr.key_2.disp!
+            v ir_pure_call? if v.ext@ else v.label@ end fr.key_2.label!
+            v.nargs@ fr.key_2.nargs!
             0 x_2!
             while x_2 v.nargs@ < do
-                fp__ 216 + x_2 2 shl + x_2 v.args@[] ci32!
+                x_2 x_2 v.args@[] fr.key_2.args![]
                 x_2 1 + x_2!
             end
             v.kind@ ir_reads_memory if
-                fp__ 200 + epoch !
+                epoch fr.key_2.epoch!
             end
             v.kind@ 3 == if 1 else v.kind@ 5 == end if 1 else v.kind@ 6 == end if 1 else v.kind@ 7 == end if 1 else v.kind@ 8 == end if 1 else v.kind@ 22 == end if 1 else v.kind@ 23 == end if 1 else v.kind@ 24 == end if 1 else v.kind@ 25 == end commutative!
-            commutative if fp__ 164 + ci32@ fp__ 168 + ci32@ > else 0 end if
-                fp__ 164 + ci32@ x_3!
-                fp__ 164 + fp__ 168 + ci32@ ci32!
-                fp__ 168 + x_3 ci32!
+            commutative if fr.key_2.a@ fr.key_2.b@ > else 0 end if
+                fr.key_2.a@ x_3!
+                fr.key_2.b@ fr.key_2.a!
+                x_3 fr.key_2.b!
             end
-            v.kind@ 16 == if 1 else v.kind@ 35 == end if fp__ 164 + ci32@ fp__ 168 + ci32@ > else 0 end if
-                fp__ 164 + ci32@ x_4!
-                fp__ 164 + fp__ 168 + ci32@ ci32!
-                fp__ 168 + x_4 ci32!
-                fp__ 184 + ir_mirror fp__ 184 + @ 3 shl + @ !
+            v.kind@ 16 == if 1 else v.kind@ 35 == end if fr.key_2.a@ fr.key_2.b@ > else 0 end if
+                fr.key_2.a@ x_4!
+                fr.key_2.b@ fr.key_2.a!
+                x_4 fr.key_2.b!
+                ir_mirror fr.key_2.k@ 3 shl + @ fr.key_2.k!
             end
             -1 found!
             v.kind@ 15 == if
-                fp__ 160 + 14 ci32!
-                table fp__ 160 + ir_gvn_find found!
-                fp__ 160 + 15 ci32!
+                14 fr.key_2.kind!
+                table fr.key_2.addr ir_gvn_find found!
+                15 fr.key_2.kind!
                 found 0 < if g_ir_gvn_mod_div @ 0 != else 0 end if g_ir_gvn_mod_div @ id + c@ sx8 0 != else 0 end if
                     b 14 v.a@ v.b@ 0 ir_value q!
                     b.values.data@ q IrValue.[] blk IrValue.block!
@@ -6577,11 +6730,11 @@ word ir_gvn_block
                     t.insns.data@ i 1 + 3 shl + t.insns.data@ i 3 shl + t.insns.len@ 1 - i - 8 * c-memmove drop
                     t.insns.data@ i i 1 + i! 3 shl + q !
                     b.values.data@ id IrValue.[] v!
-                    fp__ 240 + fp__ 160 + 80 memmove
-                    fp__ 240 + 14 ci32!
-                    fp__ 320 + 0 80 c-memset drop
-                    fp__ 324 + q ci32!
-                    table len cap fp__ 240 + fp__ 320 + ir_gvn_push
+                    fr.dkey.addr fr.key_2.addr IrKey.size memmove
+                    14 fr.dkey.kind!
+                    fr.dval.addr 0 IrKey.size c-memset drop
+                    q fr.dval.a!
+                    table len cap fr.dkey.addr fr.dval.addr ir_gvn_push
                     q found!
                 end
                 found 0 >= if
@@ -6600,7 +6753,7 @@ word ir_gvn_block
                     i 1 + i! continue
                 end
             end
-            table fp__ 160 + ir_gvn_find found!
+            table fr.key_2.addr ir_gvn_find found!
             found 0 >= if
                 v ir_pure_call? if g_ir_pure_won v.ext@ ir_note_word end
                 repl id 3 shl + found !
@@ -6610,9 +6763,9 @@ word ir_gvn_block
                 0 v.nargs!
                 i 1 + i! continue
             end
-            fp__ 400 + 0 80 c-memset drop
-            fp__ 404 + id ci32!
-            table len cap fp__ 160 + fp__ 400 + ir_gvn_push
+            fr.value_2.addr 0 IrKey.size c-memset drop
+            id fr.value_2.a!
+            table len cap fr.key_2.addr fr.value_2.addr ir_gvn_push
             i 1 + i!
         end
         t.term@ 2 == if
@@ -6646,7 +6799,7 @@ word ir_gvn_block
             i_5 1 + i_5!
         end
         len mark ir_gvn_pop
-        cstk fp__ !
+        cstk fr !
     end
 end
 
@@ -6984,18 +7137,22 @@ word ir_canon_consts
 end
 wrapping
 
+struct IrGvnFrame
+    field d IrDom
+end
+
 #ir_gvn [* | b:IrBuilder] -> [*]
 word ir_gvn
     0 0 0 0 0 0 0 0 0 0 0 0 
     0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder children:IntVec i room i_2 mod_div i_3 m:IrValue j q:IrValue repl i_4 epoch_end oi t:IrBlock i_5 v:IrValue x i_6 i_7 i_8 i_9 fp__ in 0 0 0 0 0 with k next_epoch table len cap in
-        cstk @ fp__! cstk fp__ 96 + !
+    let b:IrBuilder children:IntVec i room i_2 mod_div i_3 m:IrValue j q:IrValue repl i_4 epoch_end oi t:IrBlock i_5 v:IrValue x i_6 i_7 i_8 i_9 fr:IrGvnFrame in 0 0 0 0 0 with k next_epoch table len cap in
+        cstk @ fr! cstk fr IrGvnFrame.size + !
         b ir_canon_consts
-        b fp__ ir_dominators
+        b fr.d.addr ir_dominators
         b.nblocks@ 1 + 24 ir_calloc children!
         1 i!
-        while i fp__ 40 + @ u< do
-            children fp__ 24 + @ fp__ 32 + @ i 3 shl + @ 3 shl + @ IntVec.[] fp__ 32 + @ i 3 shl + @ vec-push
+        while i fr.d.order.len@ u< do
+            children fr.d.idom@ fr.d.order.data@ i 3 shl + @ 3 shl + @ IntVec.[] fr.d.order.data@ i 3 shl + @ vec-push
             i 1 + i!
         end
         b.values.len@ room!
@@ -7041,7 +7198,7 @@ word ir_gvn
         g_ir_gvn_heads g_ir_gvn_mask @ 1 + 8 * c-xmalloc !
         g_ir_gvn_heads @ g_ir_gvn_mask @ 1 + 8 * 255 fill-bytes
         g_ir_gvn_links 0 !
-        b fp__ children fp__ 32 + @ @ repl table len cap epoch_end next_epoch ir_gvn_block
+        b fr.d.addr children fr.d.order.data@ @ repl table len cap epoch_end next_epoch ir_gvn_block
         g_ir_gvn_heads @ c-free
         g_ir_gvn_heads 0 !
         g_ir_gvn_links @ c-free
@@ -7099,8 +7256,8 @@ word ir_gvn
             i_9 1 + i_9!
         end
         children c-free
-        b fp__ ir_dom_free
-        cstk fp__ !
+        b fr.d.addr ir_dom_free
+        cstk fr !
     end end
 end
 wrapping
@@ -7424,13 +7581,18 @@ word ir_param_facts
     end
 end
 
+struct IrKnownBranchesFrame
+    field d IrDom
+    field facts IntVec
+end
+
 #ir_known_branches [* | b:IrBuilder] -> [*]
 word ir_known_branches
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0
-    let b:IrBuilder entry changed repl i oi xi x:IrBlock y pi p:IrBlock outcome i_2 id v:IrValue r cx:IrValue known i_3 fp__ in
-        cstk @ fp__! cstk fp__ 120 + !
-        b fp__ ir_dominators
+    let b:IrBuilder entry changed repl i oi xi x:IrBlock y pi p:IrBlock outcome i_2 id v:IrValue r cx:IrValue known i_3 fr:IrKnownBranchesFrame in
+        cstk @ fr! cstk fr IrKnownBranchesFrame.size + !
+        b fr.d.addr ir_dominators
         b.order.data@ @ entry!
         0 changed!
         b.values.len@ 1 + 8 ir_calloc repl!
@@ -7439,36 +7601,36 @@ word ir_known_branches
             repl i 3 shl + -1 !
             i 1 + i!
         end
-        fp__ 72 + repl !
-        fp__ 96 + vec-init
+        repl fr.d.repl!
+        fr.facts.addr vec-init
         0 oi!
-        while oi fp__ 40 + @ u< do
-            fp__ 32 + @ oi 3 shl + @ xi!
+        while oi fr.d.order.len@ u< do
+            fr.d.order.data@ oi 3 shl + @ xi!
             b.blocks@ xi IrBlock.[] x!
             x.term@ 2 == if x.cond@ 0 >= else 0 end if
                 repl x.cond@ ir_resolve x.cond!
             end
-            fp__ 104 + 0 !
+            0 fr.facts.len!
             xi y!
             while y entry != do
-                b fp__ y fp__ 96 + ir_param_facts
-                fp__ 24 + @ y 3 shl + @ pi!
+                b fr.d.addr y fr.facts.addr ir_param_facts
+                fr.d.idom@ y 3 shl + @ pi!
                 pi 0 < if
                     break
                 end
                 b.blocks@ pi IrBlock.[] p!
-                p.term@ 2 != if 1 else p.cond@ 0 < end if 1 else p.then_e.target@ p.else_e.target@ == end if 1 else fp__ @ y 24 * + 8 + @ 1 != end if
-                    fp__ 24 + @ y 3 shl + @ y! continue
+                p.term@ 2 != if 1 else p.cond@ 0 < end if 1 else p.then_e.target@ p.else_e.target@ == end if 1 else fr.d.preds@ y IntVec.[] IntVec.len@ 1 != end if
+                    fr.d.idom@ y 3 shl + @ y! continue
                 end
                 p.then_e.target@ y == if 1 else p.else_e.target@ y == if 0 else -1 end end outcome!
                 outcome 0 < if
-                    fp__ 24 + @ y 3 shl + @ y! continue
+                    fr.d.idom@ y 3 shl + @ y! continue
                 end
-                fp__ 96 + p.cond@ vec-push
-                fp__ 96 + outcome vec-push
-                fp__ 24 + @ y 3 shl + @ y!
+                fr.facts.addr p.cond@ vec-push
+                fr.facts.addr outcome vec-push
+                fr.d.idom@ y 3 shl + @ y!
             end
-            fp__ 104 + @ not if
+            fr.facts.len@ not if
                 oi 1 + oi! continue
             end
             0 i_2!
@@ -7480,7 +7642,7 @@ word ir_known_branches
                 end
                 repl v.a@ ir_resolve v.a!
                 repl v.b@ ir_resolve v.b!
-                b fp__ 96 + v.kind@ 16 == if id else -1 end v.a@ v.b@ v.k@ sx32 ir_decide r!
+                b fr.facts.addr v.kind@ 16 == if id else -1 end v.a@ v.b@ v.k@ sx32 ir_decide r!
                 r 0 < if
                     i_2 1 + i_2! continue
                 end
@@ -7504,13 +7666,13 @@ word ir_known_branches
                 cx.k@ 0 != known!
             else
                 cx.kind@ 16 == if
-                    b fp__ 96 + x.cond@ cx.a@ cx.b@ cx.k@ sx32 ir_decide known!
+                    b fr.facts.addr x.cond@ cx.a@ cx.b@ cx.k@ sx32 ir_decide known!
                 else
                     -1 known!
                     0 i_3!
-                    while i_3 1 + fp__ 104 + @ u< do
-                        fp__ 96 + @ i_3 3 shl + @ x.cond@ == if
-                            fp__ 96 + @ i_3 1 + 3 shl + @ known!
+                    while i_3 1 + fr.facts.len@ u< do
+                        fr.facts.data@ i_3 3 shl + @ x.cond@ == if
+                            fr.facts.data@ i_3 1 + 3 shl + @ known!
                         end
                         i_3 2 + i_3!
                     end
@@ -7523,7 +7685,7 @@ word ir_known_branches
                 x.else_e.args.addr vec-free
             else
                 x.then_e.args.addr vec-free
-                x.then_e.addr x.else_e.addr 32 memmove
+                x.then_e.addr x.else_e.addr IrEdge.size memmove
             end
             x.else_e.args.addr vec-init
             -1 x.else_e.target!
@@ -7532,14 +7694,14 @@ word ir_known_branches
             1 changed!
             oi 1 + oi!
         end
-        fp__ 96 + vec-free
-        b fp__ ir_dom_free
+        fr.facts.addr vec-free
+        b fr.d.addr ir_dom_free
         changed if
             b repl ir_apply_repl
             b ir_prune_unreachable
         end
         repl c-free
-        cstk fp__ !
+        cstk fr !
     end
 end
 
@@ -7780,18 +7942,28 @@ word ir_reaches
     end
 end
 
+struct IrHoistCommonFrame
+    field d IrDom
+    field keys HoistVec
+    field key IrHoistKey
+    field ops int 2
+    field ov int 2
+    field oc int 2
+    field ops_2 int 3
+end
+
 #ir_hoist_common [* | b:IrBuilder] -> [*]
 word ir_hoist_common
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0
-    let b:IrBuilder nv def x entry k seen work round oi bi t:IrBlock i i_2 v val:IrValue kd o comm f changed g e first top m x_2 y tb:IrBlock keep i_3 m_2 fv:IrValue ok o_2 x_3 m_3 n cap m_4 mb t_2:IrBlock i_4 ck k_2 x_4 t_3:IrBlock i_5 ck_2 k_3 from:IrBlock i_6 pos m_5 v_2 fp__ in 0 0 with dk kk in
-        cstk @ fp__! cstk fp__ 264 + !
+    let b:IrBuilder nv def x entry k seen work round oi bi t:IrBlock i i_2 v val:IrValue kd o comm f changed g e first top m x_2 y tb:IrBlock keep i_3 m_2 fv:IrValue ok o_2 x_3 m_3 n cap m_4 mb t_2:IrBlock i_4 ck k_2 x_4 t_3:IrBlock i_5 ck_2 k_3 from:IrBlock i_6 pos m_5 v_2 fr:IrHoistCommonFrame in 0 0 with dk kk in
+        cstk @ fr! cstk fr IrHoistCommonFrame.size + !
         b.order.len@ 3 u< if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
-        b fp__ ir_dominators
+        b fr.d.addr ir_dominators
         b.values.len@ nv!
         nv 1 + 8 ir_calloc def!
         0 x!
@@ -7811,7 +7983,7 @@ word ir_hoist_common
         4 b.nblocks@ 1 + * 2 + 8 ir_calloc work!
         0 round!
         while round 3 < do
-            fp__ 96 + vec-init
+            fr.keys.addr vec-init
             0 oi!
             while oi b.order.len@ u< do
                 b.order.data@ oi 3 shl + @ bi!
@@ -7826,7 +7998,7 @@ word ir_hoist_common
                     t.insns.data@ i_2 3 shl + @ v!
                     def v 3 shl + bi !
                     b.values.data@ v IrValue.[] val!
-                    fp__ 16 + @ bi 3 shl + @ 0 < if
+                    fr.d.rpo@ bi 3 shl + @ 0 < if
                         i_2 1 + i_2! continue
                     end
                     val.kind@ kd!
@@ -7834,54 +8006,54 @@ word ir_hoist_common
                     kd 5 != if kd 14 == if 1 else kd 15 == end if b val.b@ dk ir_is_const 0 != else 0 end if dk @ 0 != else 0 end if dk @ -1 != else 0 end not else 0 end if
                         i_2 1 + i_2! continue
                     end
-                    fp__ 120 + 0 72 c-memset drop
-                    fp__ 120 + kd ci32!
-                    fp__ 192 + 16 0 fill-bytes
-                    fp__ 192 + val.a@ ! fp__ 200 + val.b@ !
+                    fr.key.addr 0 IrHoistKey.size c-memset drop
+                    kd fr.key.kind!
+                    fr.ops.addr 16 0 fill-bytes
+                    0 val.a@ fr.ops![] 1 val.b@ fr.ops![]
                     0 o!
                     while o 2 < do
                         kk 0 !
-                        fp__ 192 + o 3 shl + @ 0 < if
-                            fp__ 224 + o 3 shl + 2 !
-                            fp__ 208 + o 3 shl + 0 !
+                        o fr.ops@[] 0 < if
+                            o 2 fr.oc![]
+                            o 0 fr.ov![]
                         else
-                            b fp__ 192 + o 3 shl + @ kk ir_is_const if
-                                fp__ 224 + o 3 shl + 1 !
-                                fp__ 208 + o 3 shl + kk @ !
+                            b o fr.ops@[] kk ir_is_const if
+                                o 1 fr.oc![]
+                                o kk @ fr.ov![]
                             else
-                                fp__ 224 + o 3 shl + 0 !
-                                fp__ 208 + o 3 shl + fp__ 192 + o 3 shl + @ !
+                                o 0 fr.oc![]
+                                o o fr.ops@[] fr.ov![]
                             end
                         end
                         o 1 + o!
                     end
                     kd 5 == comm!
-                    comm if fp__ 224 + @ fp__ 232 + @ > if 1 else fp__ 224 + @ fp__ 232 + @ == if fp__ 208 + @ fp__ 216 + @ > else 0 end end else 0 end if 1 else 0 end f!
-                    fp__ 124 + fp__ 224 + f 3 shl + @ ci32!
-                    fp__ 152 + fp__ 208 + f 3 shl + @ !
-                    fp__ 128 + fp__ 224 + 1 f - 3 shl + @ ci32!
-                    fp__ 160 + fp__ 208 + 1 f - 3 shl + @ !
-                    fp__ 132 + val.c@ ci32!
-                    fp__ 168 + val.k@ !
-                    fp__ 136 + val.scale@ ci32!
-                    fp__ 176 + val.disp@ !
-                    fp__ 184 + val.label@ !
-                    fp__ 140 + v ci32!
-                    fp__ 144 + bi ci32!
-                    fp__ 148 + fp__ 16 + @ bi 3 shl + @ ci32!
-                    fp__ 96 + fp__ 120 + 72 vec-push-agg
+                    comm if 0 fr.oc@[] 1 fr.oc@[] > if 1 else 0 fr.oc@[] 1 fr.oc@[] == if 0 fr.ov@[] 1 fr.ov@[] > else 0 end end else 0 end if 1 else 0 end f!
+                    f fr.oc@[] fr.key.ac!
+                    f fr.ov@[] fr.key.a!
+                    1 f - fr.oc@[] fr.key.bc!
+                    1 f - fr.ov@[] fr.key.b!
+                    val.c@ fr.key.c!
+                    val.k@ fr.key.k!
+                    val.scale@ fr.key.scale!
+                    val.disp@ fr.key.disp!
+                    val.label@ fr.key.label!
+                    v fr.key.v!
+                    bi fr.key.blk!
+                    fr.d.rpo@ bi 3 shl + @ fr.key.rpo!
+                    fr.keys.addr fr.key.addr 72 vec-push-agg
                     i_2 1 + i_2!
                 end
                 oi 1 + oi!
             end
             0 changed!
-            fp__ 104 + @ 1 u> if
-                fp__ 96 + @ fp__ 104 + @ 72 &ir_hoist_key_cmp c-qsort
+            fr.keys.len@ 1 u> if
+                fr.keys.data@ fr.keys.len@ 72 &ir_hoist_key_cmp c-qsort
             end
             0 g!
-            while g fp__ 104 + @ u< do
+            while g fr.keys.len@ u< do
                 g 1 + e!
-                while e fp__ 104 + @ u< if fp__ 96 + @ g 72 * + fp__ 96 + @ e 72 * + ir_hoist_same 0 != else 0 end do
+                while e fr.keys.len@ u< if fr.keys.data@ g IrHoistKey.[] fr.keys.data@ e IrHoistKey.[] ir_hoist_same 0 != else 0 end do
                     e 1 + e!
                 end
                 g first!
@@ -7889,17 +8061,17 @@ word ir_hoist_common
                 e first - 2 u< if
                     continue
                 end
-                fp__ 96 + @ first 72 * + 24 + ci32@ top!
+                fr.keys.data@ first IrHoistKey.[] IrHoistKey.blk@ top!
                 first 1 + m!
                 while m e u< do
                     top x_2!
-                    fp__ 96 + @ m 72 * + 24 + ci32@ y!
+                    fr.keys.data@ m IrHoistKey.[] IrHoistKey.blk@ y!
                     while x_2 y != do
-                        while fp__ 16 + @ x_2 3 shl + @ fp__ 16 + @ y 3 shl + @ > do
-                            fp__ 24 + @ x_2 3 shl + @ x_2!
+                        while fr.d.rpo@ x_2 3 shl + @ fr.d.rpo@ y 3 shl + @ > do
+                            fr.d.idom@ x_2 3 shl + @ x_2!
                         end
-                        while fp__ 16 + @ y 3 shl + @ fp__ 16 + @ x_2 3 shl + @ > do
-                            fp__ 24 + @ y 3 shl + @ y!
+                        while fr.d.rpo@ y 3 shl + @ fr.d.rpo@ x_2 3 shl + @ > do
+                            fr.d.idom@ y 3 shl + @ y!
                         end
                     end
                     x_2 top!
@@ -7911,25 +8083,25 @@ word ir_hoist_common
                 while i_3 tb.insns.len@ u< if keep 0 < else 0 end do
                     first m_2!
                     while m_2 e u< if keep 0 < else 0 end do
-                        fp__ 96 + @ m_2 72 * + 24 + ci32@ top == if fp__ 96 + @ m_2 72 * + 20 + ci32@ tb.insns.data@ i_3 3 shl + @ == else 0 end if
-                            fp__ 96 + @ m_2 72 * + 20 + ci32@ keep!
+                        fr.keys.data@ m_2 IrHoistKey.[] IrHoistKey.blk@ top == if fr.keys.data@ m_2 IrHoistKey.[] IrHoistKey.v@ tb.insns.data@ i_3 3 shl + @ == else 0 end if
+                            fr.keys.data@ m_2 IrHoistKey.[] IrHoistKey.v@ keep!
                         end
                         m_2 1 + m_2!
                     end
                     i_3 1 + i_3!
                 end
                 keep 0 < if
-                    b.values.data@ fp__ 96 + @ first 72 * + 20 + ci32@ IrValue.[] fv!
-                    fp__ 240 + 24 0 fill-bytes
-                    fp__ 240 + fv.a@ ! fp__ 248 + fv.b@ ! fp__ 256 + fv.c@ !
+                    b.values.data@ fr.keys.data@ first IrHoistKey.[] IrHoistKey.v@ IrValue.[] fv!
+                    fr.ops_2.addr 24 0 fill-bytes
+                    0 fv.a@ fr.ops_2![] 1 fv.b@ fr.ops_2![] 2 fv.c@ fr.ops_2![]
                     1 ok!
                     0 o_2!
                     while o_2 3 < if ok 0 != else 0 end do
-                        fp__ 240 + o_2 3 shl + @ x_3!
+                        o_2 fr.ops_2@[] x_3!
                         x_3 0 < if 1 else b x_3 0 ir_is_const 0 != end if
                             o_2 1 + o_2! continue
                         end
-                        def x_3 3 shl + @ 0 < if 1 else fp__ def x_3 3 shl + @ top ir_dominates not end if
+                        def x_3 3 shl + @ 0 < if 1 else fr.d.addr def x_3 3 shl + @ top ir_dominates not end if
                             0 ok!
                         else
                             def x_3 3 shl + @ top == if tb.term@ 2 == else 0 end if x_3 tb.cond@ == else 0 end if
@@ -7941,7 +8113,7 @@ word ir_hoist_common
                     ok if b top top seen work ir_reaches 0 != else 0 end if
                         first m_3!
                         while m_3 e u< if ok 0 != else 0 end do
-                            b fp__ 96 + @ m_3 72 * + 24 + ci32@ top seen work ir_reaches ok!
+                            b fr.keys.data@ m_3 IrHoistKey.[] IrHoistKey.blk@ top seen work ir_reaches ok!
                             m_3 1 + m_3!
                         end
                     end
@@ -7951,17 +8123,17 @@ word ir_hoist_common
                         4 b.nblocks@ 1 + sx32 * cap!
                         first m_4!
                         while m_4 e u< if ok 0 != else 0 end do
-                            fp__ 96 + @ m_4 72 * + 24 + ci32@ mb!
+                            fr.keys.data@ m_4 IrHoistKey.[] IrHoistKey.blk@ mb!
                             b.blocks@ mb IrBlock.[] t_2!
                             0 i_4!
-                            while i_4 t_2.insns.len@ u< if t_2.insns.data@ i_4 3 shl + @ fp__ 96 + @ m_4 72 * + 20 + ci32@ != else 0 end if ok 0 != else 0 end do
+                            while i_4 t_2.insns.len@ u< if t_2.insns.data@ i_4 3 shl + @ fr.keys.data@ m_4 IrHoistKey.[] IrHoistKey.v@ != else 0 end if ok 0 != else 0 end do
                                 b.values.data@ t_2.insns.data@ i_4 3 shl + @ IrValue.[] IrValue.kind@ ck!
                                 ck 30 != if ck 36 != else 0 end if ck 34 != else 0 end ok!
                                 i_4 1 + i_4!
                             end
                             0 k_2!
-                            while k_2 fp__ @ mb 24 * + 8 + @ u< if n cap < else 0 end do
-                                work n n 1 + n! 3 shl + fp__ @ mb 24 * + @ k_2 3 shl + @ !
+                            while k_2 fr.d.preds@ mb IntVec.[] IntVec.len@ u< if n cap < else 0 end do
+                                work n n 1 + n! 3 shl + fr.d.preds@ mb IntVec.[] IntVec.data@ k_2 3 shl + @ !
                                 k_2 1 + k_2!
                             end
                             m_4 1 + m_4!
@@ -7980,8 +8152,8 @@ word ir_hoist_common
                                 i_5 1 + i_5!
                             end
                             0 k_3!
-                            while k_3 fp__ @ x_4 24 * + 8 + @ u< if n cap < else 0 end do
-                                work n n 1 + n! 3 shl + fp__ @ x_4 24 * + @ k_3 3 shl + @ !
+                            while k_3 fr.d.preds@ x_4 IntVec.[] IntVec.len@ u< if n cap < else 0 end do
+                                work n n 1 + n! 3 shl + fr.d.preds@ x_4 IntVec.[] IntVec.data@ k_3 3 shl + @ !
                                 k_3 1 + k_3!
                             end
                         end
@@ -7989,8 +8161,8 @@ word ir_hoist_common
                     ok not if
                         continue
                     end
-                    fp__ 96 + @ first 72 * + 20 + ci32@ keep!
-                    b.blocks@ fp__ 96 + @ first 72 * + 24 + ci32@ IrBlock.[] from!
+                    fr.keys.data@ first IrHoistKey.[] IrHoistKey.v@ keep!
+                    b.blocks@ fr.keys.data@ first IrHoistKey.[] IrHoistKey.blk@ IrBlock.[] from!
                     0 i_6!
                     while i_6 from.insns.len@ u< do
                         from.insns.data@ i_6 3 shl + @ keep != if
@@ -8013,7 +8185,7 @@ word ir_hoist_common
                 end
                 first m_5!
                 while m_5 e u< do
-                    fp__ 96 + @ m_5 72 * + 20 + ci32@ v_2!
+                    fr.keys.data@ m_5 IrHoistKey.[] IrHoistKey.v@ v_2!
                     v_2 keep == if
                         m_5 1 + m_5! continue
                     end
@@ -8023,7 +8195,7 @@ word ir_hoist_common
                 end
                 1 changed!
             end
-            fp__ 96 + vec-free
+            fr.keys.addr vec-free
             changed not if
                 break
             end
@@ -8032,9 +8204,14 @@ word ir_hoist_common
         seen c-free
         work c-free
         def c-free
-        b fp__ ir_dom_free
-        cstk fp__ !
+        b fr.d.addr ir_dom_free
+        cstk fr !
     end end
+end
+
+struct IrHoistJoinOpsFrame
+    field d IrDom
+    field xv IrValue
 end
 
 #ir_hoist_join_ops [* | b:IrBuilder] -> [*]
@@ -8043,9 +8220,9 @@ word ir_hoist_join_ops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
-    let b:IrBuilder def x entry k oi bi t:IrBlock i i_2 ndef seen work oi_2 ji loop e move_up j:IrBlock at x_2 pa pb ok side o ov:IrValue di dt:IrBlock pos ways pj qi q:IrBlock e_2 edge:IrEdge ta tb ca cb folds np pj_2 qi_2 e_3 q_2:IrBlock edge_2:IrEdge ta_2 tb_2 ca_2 cb_2 val fp__ in 0 0 0 0 0 with ka kb ka_2 kb_2 r in
-        cstk @ fp__! cstk fp__ 216 + !
-        b fp__ ir_dominators
+    let b:IrBuilder def x entry k oi bi t:IrBlock i i_2 ndef seen work oi_2 ji loop e move_up j:IrBlock at x_2 pa pb ok side o ov:IrValue di dt:IrBlock pos ways pj qi q:IrBlock e_2 edge:IrEdge ta tb ca cb folds np pj_2 qi_2 e_3 q_2:IrBlock edge_2:IrEdge ta_2 tb_2 ca_2 cb_2 val fr:IrHoistJoinOpsFrame in 0 0 0 0 0 with ka kb ka_2 kb_2 r in
+        cstk @ fr! cstk fr IrHoistJoinOpsFrame.size + !
+        b fr.d.addr ir_dominators
         b.values.len@ 1 + 8 ir_calloc def!
         0 x!
         while x b.values.len@ u< do
@@ -8082,13 +8259,13 @@ word ir_hoist_join_ops
         1 oi_2!
         while oi_2 b.order.len@ u< do
             b.order.data@ oi_2 3 shl + @ ji!
-            ji entry == if 1 else fp__ 16 + @ ji 3 shl + @ 0 < end if 1 else fp__ @ ji 24 * + 8 + @ 2 u< end if
+            ji entry == if 1 else fr.d.rpo@ ji 3 shl + @ 0 < end if 1 else fr.d.preds@ ji IntVec.[] IntVec.len@ 2 u< end if
                 oi_2 1 + oi_2! continue
             end
             0 loop!
             0 e!
-            while e fp__ @ ji 24 * + 8 + @ u< if loop not else 0 end do
-                fp__ ji fp__ @ ji 24 * + @ e 3 shl + @ ir_dominates loop!
+            while e fr.d.preds@ ji IntVec.[] IntVec.len@ u< if loop not else 0 end do
+                fr.d.addr ji fr.d.preds@ ji IntVec.[] IntVec.data@ e 3 shl + @ ir_dominates loop!
                 e 1 + e!
             end
             loop if
@@ -8105,8 +8282,8 @@ word ir_hoist_join_ops
                     break
                 end
                 j.insns.data@ at 3 shl + @ x_2!
-                fp__ 96 + b.values.data@ x_2 IrValue.[] 120 memmove
-                fp__ 96 + ci32@ 3 != if fp__ 96 + ci32@ 4 != else 0 end if fp__ 96 + ci32@ 6 != else 0 end if fp__ 96 + ci32@ 7 != else 0 end if fp__ 96 + ci32@ 8 != else 0 end if 1 else fp__ 104 + ci32@ 0 < end if 1 else fp__ 108 + ci32@ 0 < end if 1 else j.term@ 2 == if j.cond@ x_2 == else 0 end end if
+                fr.xv.addr b.values.data@ x_2 IrValue.[] IrValue.size memmove
+                fr.xv.kind@ 3 != if fr.xv.kind@ 4 != else 0 end if fr.xv.kind@ 6 != else 0 end if fr.xv.kind@ 7 != else 0 end if fr.xv.kind@ 8 != else 0 end if 1 else fr.xv.a@ 0 < end if 1 else fr.xv.b@ 0 < end if 1 else j.term@ 2 == if j.cond@ x_2 == else 0 end end if
                     break
                 end
                 -1 pa!
@@ -8114,7 +8291,7 @@ word ir_hoist_join_ops
                 1 ok!
                 0 side!
                 while side 2 < if ok 0 != else 0 end do
-                    side if fp__ 108 + ci32@ else fp__ 104 + ci32@ end o!
+                    side if fr.xv.b@ else fr.xv.a@ end o!
                     b.values.data@ o IrValue.[] ov!
                     ov.kind@ 2 == if o ndef u< else 0 end if def o 3 shl + @ ji == else 0 end if
                         side if
@@ -8123,7 +8300,7 @@ word ir_hoist_join_ops
                             ov.k@ sx32 pa!
                         end
                     else
-                        ov.kind@ 0 != if o ndef u>= if 1 else def o 3 shl + @ 0 < end if 1 else def o 3 shl + @ ji == end if 1 else fp__ def o 3 shl + @ ji ir_dominates not end else 0 end if
+                        ov.kind@ 0 != if o ndef u>= if 1 else def o 3 shl + @ 0 < end if 1 else def o 3 shl + @ ji == end if 1 else fr.d.addr def o 3 shl + @ ji ir_dominates not end else 0 end if
                             0 ok!
                         end
                     end
@@ -8133,7 +8310,7 @@ word ir_hoist_join_ops
                     break
                 end
                 pa 0 < if pb 0 < else 0 end if
-                    fp__ 24 + @ ji 3 shl + @ di!
+                    fr.d.idom@ ji 3 shl + @ di!
                     di ji == if 1 else di 0 < end if
                         break
                     end
@@ -8141,7 +8318,7 @@ word ir_hoist_join_ops
                         break
                     end
                     move_up 0 < if
-                        b fp__ ji di seen work ir_move_up_ok move_up!
+                        b fr.d.addr ji di seen work ir_move_up_ok move_up!
                     end
                     move_up not if
                         break
@@ -8173,9 +8350,9 @@ word ir_hoist_join_ops
                 end
                 0 ways!
                 0 pj!
-                while pj fp__ @ ji 24 * + 8 + @ u< if ok 0 != else 0 end do
-                    fp__ @ ji 24 * + @ pj 3 shl + @ qi!
-                    pj if fp__ @ ji 24 * + pj ir_seen_before 0 != else 0 end if
+                while pj fr.d.preds@ ji IntVec.[] IntVec.len@ u< if ok 0 != else 0 end do
+                    fr.d.preds@ ji IntVec.[] IntVec.data@ pj 3 shl + @ qi!
+                    pj if fr.d.preds@ ji IntVec.[] pj ir_seen_before 0 != else 0 end if
                         pj 1 + pj! continue
                     end
                     b.blocks@ qi IrBlock.[] q!
@@ -8191,13 +8368,13 @@ word ir_hoist_join_ops
                         edge.args.len@ j.params.len@ != if
                             0 ok!
                         else
-                            pa 0 >= if edge.args.data@ pa 3 shl + @ else fp__ 104 + ci32@ end ta!
-                            pb 0 >= if edge.args.data@ pb 3 shl + @ else fp__ 108 + ci32@ end tb!
+                            pa 0 >= if edge.args.data@ pa 3 shl + @ else fr.xv.a@ end ta!
+                            pb 0 >= if edge.args.data@ pb 3 shl + @ else fr.xv.b@ end tb!
                             ka 0 !
                             kb 0 !
                             b ta ka ir_is_const ca!
                             b tb kb ir_is_const cb!
-                            ca if cb 0 != else 0 end if 1 else cb if kb @ 0 == else 0 end if fp__ 96 + ci32@ 6 != else 0 end end if 1 else ca if ka @ 0 == else 0 end if fp__ 96 + ci32@ 3 == if 1 else fp__ 96 + ci32@ 7 == end if 1 else fp__ 96 + ci32@ 8 == end else 0 end end if 1 else fp__ 96 + ci32@ 6 == if ca if ka @ 0 == if 1 else ka @ -1 == end else 0 end if 1 else cb if kb @ 0 == if 1 else kb @ -1 == end else 0 end end else 0 end end folds!
+                            ca if cb 0 != else 0 end if 1 else cb if kb @ 0 == else 0 end if fr.xv.kind@ 6 != else 0 end end if 1 else ca if ka @ 0 == else 0 end if fr.xv.kind@ 3 == if 1 else fr.xv.kind@ 7 == end if 1 else fr.xv.kind@ 8 == end else 0 end end if 1 else fr.xv.kind@ 6 == if ca if ka @ 0 == if 1 else ka @ -1 == end else 0 end if 1 else cb if kb @ 0 == if 1 else kb @ -1 == end else 0 end end else 0 end end folds!
                             folds not if q.term@ 1 != else 0 end if
                                 0 ok!
                             end
@@ -8207,16 +8384,16 @@ word ir_hoist_join_ops
                     end
                     pj 1 + pj!
                 end
-                ok not if 1 else ways fp__ @ ji 24 * + 8 + @ sx32 != end if
+                ok not if 1 else ways fr.d.preds@ ji IntVec.[] IntVec.len@ sx32 != end if
                     break
                 end
                 b 2 -1 -1 b.blocks@ ji IrBlock.[] IrBlock.params.len@ ir_value np!
                 b.values.data@ np IrValue.[] ji IrValue.block!
                 b.blocks@ ji IrBlock.[] IrBlock.params.addr np vec-push
                 0 pj_2!
-                while pj_2 fp__ @ ji 24 * + 8 + @ u< do
-                    fp__ @ ji 24 * + @ pj_2 3 shl + @ qi_2!
-                    pj_2 if fp__ @ ji 24 * + pj_2 ir_seen_before 0 != else 0 end if
+                while pj_2 fr.d.preds@ ji IntVec.[] IntVec.len@ u< do
+                    fr.d.preds@ ji IntVec.[] IntVec.data@ pj_2 3 shl + @ qi_2!
+                    pj_2 if fr.d.preds@ ji IntVec.[] pj_2 ir_seen_before 0 != else 0 end if
                         pj_2 1 + pj_2! continue
                     end
                     0 e_3!
@@ -8229,33 +8406,33 @@ word ir_hoist_join_ops
                         edge_2.target@ ji != if
                             e_3 1 + e_3! continue
                         end
-                        pa 0 >= if edge_2.args.data@ pa 3 shl + @ else fp__ 104 + ci32@ end ta_2!
-                        pb 0 >= if edge_2.args.data@ pb 3 shl + @ else fp__ 108 + ci32@ end tb_2!
+                        pa 0 >= if edge_2.args.data@ pa 3 shl + @ else fr.xv.a@ end ta_2!
+                        pb 0 >= if edge_2.args.data@ pb 3 shl + @ else fr.xv.b@ end tb_2!
                         ka_2 0 !
                         kb_2 0 !
                         r 0 !
                         b ta_2 ka_2 ir_is_const ca_2!
                         b tb_2 kb_2 ir_is_const cb_2!
                         0 val!
-                        ca_2 if cb_2 0 != else 0 end if fp__ 96 + ci32@ ka_2 @ kb_2 @ 0 r ir_eval 0 != else 0 end if
+                        ca_2 if cb_2 0 != else 0 end if fr.xv.kind@ ka_2 @ kb_2 @ 0 r ir_eval 0 != else 0 end if
                             b r @ ir_const val!
                         else
-                            cb_2 if kb_2 @ 0 == else 0 end if fp__ 96 + ci32@ 6 != else 0 end if
+                            cb_2 if kb_2 @ 0 == else 0 end if fr.xv.kind@ 6 != else 0 end if
                                 ta_2 val!
                             else
-                                ca_2 if ka_2 @ 0 == else 0 end if fp__ 96 + ci32@ 3 == if 1 else fp__ 96 + ci32@ 7 == end if 1 else fp__ 96 + ci32@ 8 == end else 0 end if
+                                ca_2 if ka_2 @ 0 == else 0 end if fr.xv.kind@ 3 == if 1 else fr.xv.kind@ 7 == end if 1 else fr.xv.kind@ 8 == end else 0 end if
                                     tb_2 val!
                                 else
-                                    fp__ 96 + ci32@ 6 == if ca_2 if ka_2 @ 0 == else 0 end if 1 else cb_2 if kb_2 @ 0 == else 0 end end else 0 end if
+                                    fr.xv.kind@ 6 == if ca_2 if ka_2 @ 0 == else 0 end if 1 else cb_2 if kb_2 @ 0 == else 0 end end else 0 end if
                                         b 0 ir_const val!
                                     else
-                                        fp__ 96 + ci32@ 6 == if ca_2 0 != else 0 end if ka_2 @ -1 == else 0 end if
+                                        fr.xv.kind@ 6 == if ca_2 0 != else 0 end if ka_2 @ -1 == else 0 end if
                                             tb_2 val!
                                         else
-                                            fp__ 96 + ci32@ 6 == if cb_2 0 != else 0 end if kb_2 @ -1 == else 0 end if
+                                            fr.xv.kind@ 6 == if cb_2 0 != else 0 end if kb_2 @ -1 == else 0 end if
                                                 ta_2 val!
                                             else
-                                                b fp__ 96 + ci32@ ta_2 tb_2 0 ir_value val!
+                                                b fr.xv.kind@ ta_2 tb_2 0 ir_value val!
                                                 b.values.data@ val IrValue.[] qi_2 IrValue.block!
                                                 b.blocks@ qi_2 IrBlock.[] IrBlock.insns.addr val vec-push
                                             end
@@ -8281,8 +8458,8 @@ word ir_hoist_join_ops
         def c-free
         seen c-free
         work c-free
-        b fp__ ir_dom_free
-        cstk fp__ !
+        b fr.d.addr ir_dom_free
+        cstk fr !
     end end
 end
 
@@ -8391,6 +8568,16 @@ word ir_block_uses_add
     end
 end
 
+struct IrThreadKnownFrame
+    field facts IntVec
+    field d IrDom
+    field args IntVec
+    field past IntVec
+    field values IntVec
+    field r IrRepair
+    field before IntVec
+end
+
 #ir_thread_known [* | b:IrBuilder] -> [*]
 word ir_thread_known
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -8398,9 +8585,9 @@ word ir_thread_known
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
-    let b:IrBuilder uses uses_n round entry done oi ai a:IrBlock which e:IrEdge ji j:IrBlock made only i x ch:IrValue in_join known ca cb v cv:IrValue i_2 to:IrEdge i_3 k p own x_2 x_3 i_4 i_5 preds:IntVec pj bi pb:IrBlock under x_4 x_5 y k_2 i_6 p_2 nvals pj_2 ui u:IrBlock i_7 v_2:IrValue arg x_6 now x_7 v_ i_8 v__2 i_9 v__3 i_10 v__4 i_11 i_12 kept i_13 i_14 fp__ in 0 0 0 with x1 x2 r in
-        cstk @ fp__! cstk fp__ 288 + !
-        fp__ vec-init
+    let b:IrBuilder uses uses_n round entry done oi ai a:IrBlock which e:IrEdge ji j:IrBlock made only i x ch:IrValue in_join known ca cb v cv:IrValue i_2 to:IrEdge i_3 k p own x_2 x_3 i_4 i_5 preds:IntVec pj bi pb:IrBlock under x_4 x_5 y k_2 i_6 p_2 nvals pj_2 ui u:IrBlock i_7 v_2:IrValue arg x_6 now x_7 v_ i_8 v__2 i_9 v__3 i_10 v__4 i_11 i_12 kept i_13 i_14 fr:IrThreadKnownFrame in 0 0 0 with x1 x2 r in
+        cstk @ fr! cstk fr IrThreadKnownFrame.size + !
+        fr.facts.addr vec-init
         0 uses!
         0 uses_n!
         0 round!
@@ -8408,7 +8595,7 @@ word ir_thread_known
             b ir_thread_candidate not if
                 break
             end
-            b fp__ 24 + ir_dominators
+            b fr.d.addr ir_dominators
             uses not if 1 else uses_n b.values.len@ != end if
                 uses c-free
                 b ir_use_counts uses!
@@ -8428,7 +8615,7 @@ word ir_thread_known
                     which if a.else_e.addr else a.then_e.addr end e!
                     e.target@ ji!
                     b.blocks@ ji IrBlock.[] j!
-                    ji entry == if 1 else ji ai == end if 1 else fp__ 24 + @ ji 24 * + 8 + @ 2 u< end if 1 else j.term@ 2 != end if 1 else j.cond@ 0 < end if 1 else j.then_e.target@ ji == end if 1 else j.else_e.target@ ji == end if
+                    ji entry == if 1 else ji ai == end if 1 else fr.d.preds@ ji IntVec.[] IntVec.len@ 2 u< end if 1 else j.term@ 2 != end if 1 else j.cond@ 0 < end if 1 else j.then_e.target@ ji == end if 1 else j.else_e.target@ ji == end if
                         which 1 + which! continue
                     end
                     0 made!
@@ -8447,10 +8634,10 @@ word ir_thread_known
                         which 1 + which! continue
                     end
                     b.values.data@ j.cond@ IrValue.[] ch!
-                    b fp__ 24 + ai fp__ ir_block_facts
+                    b fr.d.addr ai fr.facts.addr ir_block_facts
                     a.term@ 2 == if a.then_e.target@ a.else_e.target@ != else 0 end if a.cond@ 0 >= else 0 end if
-                        fp__ a.cond@ vec-push
-                        fp__ which if 0 else 1 end vec-push
+                        fr.facts.addr a.cond@ vec-push
+                        fr.facts.addr which if 0 else 1 end vec-push
                     end
                     made 1 == in_join!
                     -1 known!
@@ -8463,7 +8650,7 @@ word ir_thread_known
                         b ca x1 ir_is_const if b cb x2 ir_is_const 0 != else 0 end if 16 x1 @ x2 @ ch.k@ r ir_eval 0 != else 0 end if
                             r @ 0 != known!
                         else
-                            b fp__ -1 ca cb ch.k@ sx32 ir_decide known!
+                            b fr.facts.addr -1 ca cb ch.k@ sx32 ir_decide known!
                         end
                     else
                         in_join if
@@ -8475,13 +8662,13 @@ word ir_thread_known
                             cv.k@ 0 != known!
                         else
                             cv.kind@ 16 == if
-                                b fp__ v cv.a@ cv.b@ cv.k@ sx32 ir_decide known!
+                                b fr.facts.addr v cv.a@ cv.b@ cv.k@ sx32 ir_decide known!
                             end
                         end
                         0 i_2!
-                        while known 0 < if i_2 1 + fp__ 8 + @ u< else 0 end do
-                            fp__ @ i_2 3 shl + @ v == if
-                                fp__ @ i_2 1 + 3 shl + @ known!
+                        while known 0 < if i_2 1 + fr.facts.len@ u< else 0 end do
+                            fr.facts.data@ i_2 3 shl + @ v == if
+                                fr.facts.data@ i_2 1 + 3 shl + @ known!
                             end
                             i_2 2 + i_2!
                         end
@@ -8490,14 +8677,14 @@ word ir_thread_known
                         which 1 + which! continue
                     end
                     known if j.then_e.addr else j.else_e.addr end to!
-                    fp__ 120 + vec-init
+                    fr.args.addr vec-init
                     0 i_3!
                     while i_3 to.args.len@ u< do
-                        fp__ 120 + to.args.data@ i_3 3 shl + @ 0 >= if b.values.data@ to.args.data@ i_3 3 shl + @ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ to.args.data@ i_3 3 shl + @ IrValue.[] IrValue.k@ j.params.len@ < else 0 end if j.params.data@ b.values.data@ to.args.data@ i_3 3 shl + @ IrValue.[] IrValue.k@ 3 shl + @ to.args.data@ i_3 3 shl + @ == else 0 end if e.args.data@ b.values.data@ to.args.data@ i_3 3 shl + @ IrValue.[] IrValue.k@ 3 shl + @ else to.args.data@ i_3 3 shl + @ end vec-push
+                        fr.args.addr to.args.data@ i_3 3 shl + @ 0 >= if b.values.data@ to.args.data@ i_3 3 shl + @ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ to.args.data@ i_3 3 shl + @ IrValue.[] IrValue.k@ j.params.len@ < else 0 end if j.params.data@ b.values.data@ to.args.data@ i_3 3 shl + @ IrValue.[] IrValue.k@ 3 shl + @ to.args.data@ i_3 3 shl + @ == else 0 end if e.args.data@ b.values.data@ to.args.data@ i_3 3 shl + @ IrValue.[] IrValue.k@ 3 shl + @ else to.args.data@ i_3 3 shl + @ end vec-push
                         i_3 1 + i_3!
                     end
-                    fp__ 144 + vec-init
-                    fp__ 168 + vec-init
+                    fr.past.addr vec-init
+                    fr.values.addr vec-init
                     0 k!
                     while k j.params.len@ u< do
                         j.params.data@ k 3 shl + @ p!
@@ -8519,8 +8706,8 @@ word ir_thread_known
                             own 1 + own!
                         end
                         uses p 3 shl + @ own > if
-                            fp__ 144 + p vec-push
-                            fp__ 168 + e.args.data@ k 3 shl + @ vec-push
+                            fr.past.addr p vec-push
+                            fr.values.addr e.args.data@ k 3 shl + @ vec-push
                         end
                         k 1 + k!
                     end
@@ -8532,17 +8719,17 @@ word ir_thread_known
                         i_4 1 + i_4!
                     end
                     0 i_5!
-                    while i_5 fp__ 128 + @ u< do
-                        fp__ 120 + @ i_5 3 shl + @ 0 >= if
-                            uses fp__ 120 + @ i_5 3 shl + @ 3 shl + dup @ 1 + !
+                    while i_5 fr.args.len@ u< do
+                        fr.args.data@ i_5 3 shl + @ 0 >= if
+                            uses fr.args.data@ i_5 3 shl + @ 3 shl + dup @ 1 + !
                         end
                         i_5 1 + i_5!
                     end
                     e.args.addr vec-free
                     to.target@ e.target!
-                    e.args.addr fp__ 120 + 24 memmove
+                    e.args.addr fr.args.addr IntVec.size memmove
                     1 done!
-                    fp__ 152 + @ if
+                    fr.past.len@ if
                         uses c-free
                         0 uses!
                         b.nblocks@ 1 + 24 ir_calloc preds!
@@ -8561,26 +8748,26 @@ word ir_thread_known
                         b.nblocks@ 1 + 1 ir_calloc under!
                         0 x_4!
                         while x_4 b.nblocks@ u< do
-                            under x_4 + x_4 fp__ 104 + @ u>= if 1 else fp__ 40 + @ x_4 3 shl + @ 0 < end 255 band c!
+                            under x_4 + x_4 fr.d.nb@ u>= if 1 else fr.d.rpo@ x_4 3 shl + @ 0 < end 255 band c!
                             x_4 1 + x_4!
                         end
                         0 x_5!
-                        while x_5 fp__ 64 + @ u< do
-                            fp__ 56 + @ x_5 3 shl + @ y!
-                            under y + y ji == if 1 else y entry != if fp__ 48 + @ y 3 shl + @ 0 >= else 0 end if fp__ 48 + @ y 3 shl + @ y != else 0 end if under fp__ 48 + @ y 3 shl + @ + c@ 0 != else 0 end end 255 band c!
+                        while x_5 fr.d.order.len@ u< do
+                            fr.d.order.data@ x_5 3 shl + @ y!
+                            under y + y ji == if 1 else y entry != if fr.d.idom@ y 3 shl + @ 0 >= else 0 end if fr.d.idom@ y 3 shl + @ y != else 0 end if under fr.d.idom@ y 3 shl + @ + c@ 0 != else 0 end end 255 band c!
                             x_5 1 + x_5!
                         end
                         0 k_2!
-                        while k_2 fp__ 152 + @ u< do
-                            fp__ 192 + 72 0 fill-bytes
-                            fp__ 192 + b ! fp__ 200 + preds ! fp__ 208 + ji ! fp__ 216 + fp__ 144 + @ k_2 3 shl + @ ! fp__ 224 + ai ! fp__ 232 + which ! fp__ 240 + fp__ 168 + @ k_2 3 shl + @ !
-                            fp__ 248 + b.nblocks@ 1 + 8 ir_calloc !
+                        while k_2 fr.past.len@ u< do
+                            fr.r.addr IrRepair.size 0 fill-bytes
+                            b fr.r.b! preds fr.r.preds! ji fr.r.join! fr.past.data@ k_2 3 shl + @ fr.r.param! ai fr.r.from! which fr.r.which! fr.values.data@ k_2 3 shl + @ fr.r.value!
+                            b.nblocks@ 1 + 8 ir_calloc fr.r.memo!
                             0 i_6!
                             while i_6 b.nblocks@ u< do
-                                fp__ 248 + @ i_6 3 shl + -1 !
+                                fr.r.memo@ i_6 3 shl + -1 !
                                 i_6 1 + i_6!
                             end
-                            fp__ 144 + @ k_2 3 shl + @ p_2!
+                            fr.past.data@ k_2 3 shl + @ p_2!
                             b.values.len@ nvals!
                             0 pj_2!
                             while pj_2 b.order.len@ u< do
@@ -8603,7 +8790,7 @@ word ir_thread_known
                                             i_7 1 + i_7! continue
                                         end
                                     end
-                                    fp__ 192 + ui ir_repair_start now!
+                                    fr.r.addr ui ir_repair_start now!
                                     b.blocks@ ui IrBlock.[] u!
                                     b.values.data@ u.insns.data@ i_7 3 shl + @ IrValue.[] v_2!
                                     v_2.a@ p_2 == if
@@ -8626,7 +8813,7 @@ word ir_thread_known
                                 end
                                 u.term@ 2 == if
                                     u.cond@ p_2 == if
-                                        fp__ 192 + ui ir_repair_start v_!
+                                        fr.r.addr ui ir_repair_start v_!
                                         b.blocks@ ui IrBlock.[] u!
                                         v_ u.cond!
                                     end
@@ -8635,7 +8822,7 @@ word ir_thread_known
                                     0 i_8!
                                     while i_8 u.then_e.args.len@ u< do
                                         u.then_e.args.data@ i_8 3 shl + @ p_2 == if
-                                            fp__ 192 + ui ir_repair_start v__2!
+                                            fr.r.addr ui ir_repair_start v__2!
                                             b.blocks@ ui IrBlock.[] u!
                                             u.then_e.args.data@ i_8 3 shl + v__2 !
                                         end
@@ -8646,7 +8833,7 @@ word ir_thread_known
                                     0 i_9!
                                     while i_9 u.else_e.args.len@ u< do
                                         u.else_e.args.data@ i_9 3 shl + @ p_2 == if
-                                            fp__ 192 + ui ir_repair_start v__3!
+                                            fr.r.addr ui ir_repair_start v__3!
                                             b.blocks@ ui IrBlock.[] u!
                                             u.else_e.args.data@ i_9 3 shl + v__3 !
                                         end
@@ -8657,7 +8844,7 @@ word ir_thread_known
                                     0 i_10!
                                     while i_10 u.ret_vals.len@ u< do
                                         u.ret_vals.data@ i_10 3 shl + @ p_2 == if
-                                            fp__ 192 + ui ir_repair_start v__4!
+                                            fr.r.addr ui ir_repair_start v__4!
                                             b.blocks@ ui IrBlock.[] u!
                                             u.ret_vals.data@ i_10 3 shl + v__4 !
                                         end
@@ -8667,7 +8854,7 @@ word ir_thread_known
                                 pj_2 1 + pj_2!
                             end
                             nvals drop
-                            fp__ 248 + @ c-free
+                            fr.r.memo@ c-free
                             k_2 1 + k_2!
                         end
                         0 i_11!
@@ -8678,26 +8865,26 @@ word ir_thread_known
                         preds c-free
                         under c-free
                     end
-                    fp__ 144 + vec-free
-                    fp__ 168 + vec-free
+                    fr.past.addr vec-free
+                    fr.values.addr vec-free
                     which 1 + which!
                 end
                 oi 1 + oi!
             end
-            b fp__ 24 + ir_dom_free
+            b fr.d.addr ir_dom_free
             done not if
                 break
             end
             uses if
-                fp__ 264 + vec-init
-                fp__ 264 + b.order.len@ ir_ivec_room
+                fr.before.addr vec-init
+                fr.before.addr b.order.len@ ir_ivec_room
                 0 i_12!
                 while i_12 b.order.len@ u< do
-                    fp__ 264 + b.order.data@ i_12 3 shl + @ vec-push
+                    fr.before.addr b.order.data@ i_12 3 shl + @ vec-push
                     i_12 1 + i_12!
                 end
                 b ir_prune_unreachable
-                fp__ 272 + @ b.order.len@ != if
+                fr.before.len@ b.order.len@ != if
                     b.nblocks@ 1 + 8 ir_calloc kept!
                     0 i_13!
                     while i_13 b.order.len@ u< do
@@ -8705,33 +8892,41 @@ word ir_thread_known
                         i_13 1 + i_13!
                     end
                     0 i_14!
-                    while i_14 fp__ 272 + @ u< do
-                        kept fp__ 264 + @ i_14 3 shl + @ 3 shl + @ not if
-                            b uses b.blocks@ fp__ 264 + @ i_14 3 shl + @ IrBlock.[] -1 ir_block_uses_add
+                    while i_14 fr.before.len@ u< do
+                        kept fr.before.data@ i_14 3 shl + @ 3 shl + @ not if
+                            b uses b.blocks@ fr.before.data@ i_14 3 shl + @ IrBlock.[] -1 ir_block_uses_add
                         end
                         i_14 1 + i_14!
                     end
                     kept c-free
                 end
-                fp__ 264 + vec-free
+                fr.before.addr vec-free
             else
                 b ir_prune_unreachable
             end
             round 1 + round!
         end
         uses c-free
-        fp__ vec-free
-        cstk fp__ !
+        fr.facts.addr vec-free
+        cstk fr !
     end end
+end
+
+struct IrRotateLoopsFrame
+    field d IrDom
+    field copies IntVec
+    field copy IrValue
+    field then_e IrEdge
+    field else_e IrEdge
 end
 
 #ir_rotate_loops [* | b:IrBuilder] -> [*]
 word ir_rotate_loops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0
-    let b:IrBuilder n oi li latch:IrBlock hi head:IrBlock plain i k nv map v i_2 i_3 orig x i_4 cond i_5 x_2 i_6 x_3 fp__ in
-        cstk @ fp__! cstk fp__ 304 + !
-        b fp__ ir_dominators
+    let b:IrBuilder n oi li latch:IrBlock hi head:IrBlock plain i k nv map v i_2 i_3 orig x i_4 cond i_5 x_2 i_6 x_3 fr:IrRotateLoopsFrame in
+        cstk @ fr! cstk fr IrRotateLoopsFrame.size + !
+        b fr.d.addr ir_dominators
         b.order.len@ n!
         0 oi!
         while oi n u< do
@@ -8742,7 +8937,7 @@ word ir_rotate_loops
             end
             latch.then_e.target@ hi!
             b.blocks@ hi IrBlock.[] head!
-            hi li == if 1 else head.term@ 2 != end if 1 else head.insns.len@ 4 u> end if 1 else fp__ hi li ir_dominates not end if
+            hi li == if 1 else head.term@ 2 != end if 1 else head.insns.len@ 4 u> end if 1 else fr.d.addr hi li ir_dominates not end if
                 oi 1 + oi! continue
             end
             1 plain!
@@ -8772,56 +8967,56 @@ word ir_rotate_loops
                 map head.params.data@ i_2 3 shl + @ 3 shl + latch.then_e.args.data@ i_2 3 shl + @ !
                 i_2 1 + i_2!
             end
-            fp__ 96 + vec-init
+            fr.copies.addr vec-init
             0 i_3!
             while i_3 head.insns.len@ u< do
                 b.blocks@ hi IrBlock.[] IrBlock.insns.data@ i_3 3 shl + @ orig!
-                fp__ 120 + b.values.data@ orig IrValue.[] 120 memmove
-                fp__ 124 + li ci32!
-                fp__ 128 + ci32@ 0 >= if fp__ 128 + ci32@ nv < else 0 end if
-                    fp__ 128 + map fp__ 128 + ci32@ 3 shl + @ ci32!
+                fr.copy.addr b.values.data@ orig IrValue.[] IrValue.size memmove
+                li fr.copy.block!
+                fr.copy.a@ 0 >= if fr.copy.a@ nv < else 0 end if
+                    map fr.copy.a@ 3 shl + @ fr.copy.a!
                 end
-                fp__ 132 + ci32@ 0 >= if fp__ 132 + ci32@ nv < else 0 end if
-                    fp__ 132 + map fp__ 132 + ci32@ 3 shl + @ ci32!
+                fr.copy.b@ 0 >= if fr.copy.b@ nv < else 0 end if
+                    map fr.copy.b@ 3 shl + @ fr.copy.b!
                 end
-                fp__ 152 + ci32@ 0 >= if fp__ 152 + ci32@ nv < else 0 end if
-                    fp__ 152 + map fp__ 152 + ci32@ 3 shl + @ ci32!
+                fr.copy.c@ 0 >= if fr.copy.c@ nv < else 0 end if
+                    map fr.copy.c@ 3 shl + @ fr.copy.c!
                 end
                 0 x!
-                while x fp__ 200 + ci32@ < do
-                    fp__ 176 + x 2 shl + ci32@ 0 >= if fp__ 176 + x 2 shl + ci32@ nv < else 0 end if
-                        fp__ 176 + x 2 shl + map fp__ 176 + x 2 shl + ci32@ 3 shl + @ ci32!
+                while x fr.copy.nargs@ < do
+                    x fr.copy.args@[] 0 >= if x fr.copy.args@[] nv < else 0 end if
+                        x map x fr.copy.args@[] 3 shl + @ fr.copy.args![]
                     end
                     x 1 + x!
                 end
-                b.values.addr fp__ 120 + 120 vec-push-agg
+                b.values.addr fr.copy.addr 120 vec-push-agg
                 map orig 3 shl + b.values.len@ sx32 1 - !
-                fp__ 96 + b.values.len@ sx32 1 - vec-push
+                fr.copies.addr b.values.len@ sx32 1 - vec-push
                 i_3 1 + i_3!
             end
             b.blocks@ li IrBlock.[] latch!
             b.blocks@ hi IrBlock.[] head!
             0 i_4!
-            while i_4 fp__ 104 + @ u< do
-                latch.insns.addr fp__ 96 + @ i_4 3 shl + @ vec-push
+            while i_4 fr.copies.len@ u< do
+                latch.insns.addr fr.copies.data@ i_4 3 shl + @ vec-push
                 i_4 1 + i_4!
             end
-            fp__ 96 + vec-free
+            fr.copies.addr vec-free
             head.cond@ cond!
             cond 0 >= if cond nv < else 0 end if
                 map cond 3 shl + @ cond!
             end
-            fp__ 240 + head.then_e.target@ ci32!
-            fp__ 272 + head.else_e.target@ ci32!
-            fp__ 248 + vec-init
-            fp__ 280 + vec-init
+            head.then_e.target@ fr.then_e.target!
+            head.else_e.target@ fr.else_e.target!
+            fr.then_e.args.addr vec-init
+            fr.else_e.args.addr vec-init
             0 i_5!
             while i_5 head.then_e.args.len@ u< do
                 head.then_e.args.data@ i_5 3 shl + @ x_2!
                 x_2 0 >= if x_2 nv < else 0 end if
                     map x_2 3 shl + @ x_2!
                 end
-                fp__ 248 + x_2 vec-push
+                fr.then_e.args.addr x_2 vec-push
                 i_5 1 + i_5!
             end
             0 i_6!
@@ -8830,19 +9025,19 @@ word ir_rotate_loops
                 x_3 0 >= if x_3 nv < else 0 end if
                     map x_3 3 shl + @ x_3!
                 end
-                fp__ 280 + x_3 vec-push
+                fr.else_e.args.addr x_3 vec-push
                 i_6 1 + i_6!
             end
             map c-free
             latch.then_e.args.addr vec-free
             2 latch.term!
             cond latch.cond!
-            latch.then_e.addr fp__ 240 + 32 memmove
-            latch.else_e.addr fp__ 272 + 32 memmove
+            latch.then_e.addr fr.then_e.addr IrEdge.size memmove
+            latch.else_e.addr fr.else_e.addr IrEdge.size memmove
             oi 1 + oi!
         end
-        b fp__ ir_dom_free
-        cstk fp__ !
+        b fr.d.addr ir_dom_free
+        cstk fr !
     end
 end
 
@@ -8875,7 +9070,7 @@ word ir_merge_blocks
                 end
                 b.blocks@ ti IrBlock.[] t!
                 blk.then_e.args.len@ if
-                    passed ti IntVec.[] blk.then_e.args.addr 24 memmove
+                    passed ti IntVec.[] blk.then_e.args.addr IntVec.size memmove
                     blk.then_e.args.addr vec-init
                     1 any!
                 end
@@ -8888,10 +9083,10 @@ word ir_merge_blocks
                 blk.then_e.args.addr vec-free
                 t.term@ blk.term!
                 t.cond@ blk.cond!
-                blk.then_e.addr t.then_e.addr 32 memmove
-                blk.else_e.addr t.else_e.addr 32 memmove
+                blk.then_e.addr t.then_e.addr IrEdge.size memmove
+                blk.else_e.addr t.else_e.addr IrEdge.size memmove
                 t.ret_base@ blk.ret_base!
-                blk.ret_vals.addr t.ret_vals.addr 24 memmove
+                blk.ret_vals.addr t.ret_vals.addr IntVec.size memmove
                 t.ret_mem@ blk.ret_mem!
                 t.ret_adj@ blk.ret_adj!
                 t.ret_off@ blk.ret_off!
@@ -9050,32 +9245,37 @@ word ir_merge_blocks
     end
 end
 
+struct IrPruneUnreachableFrame
+    field work IntVec
+    field succ int 2
+end
+
 #ir_prune_unreachable [* | b:IrBuilder] -> [*]
 word ir_prune_unreachable
     0 0 0 0 0 0 0
-    let b:IrBuilder reached blk:IrBlock n i k oi fp__ in
-        cstk @ fp__! cstk fp__ 40 + !
+    let b:IrBuilder reached blk:IrBlock n i k oi fr:IrPruneUnreachableFrame in
+        cstk @ fr! cstk fr IrPruneUnreachableFrame.size + !
         b.order.len@ not if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         b.nblocks@ 1 + 8 ir_calloc reached!
-        fp__ vec-init
-        fp__ b.order.data@ @ vec-push
+        fr.work.addr vec-init
+        fr.work.addr b.order.data@ @ vec-push
         reached b.order.data@ @ 3 shl + 1 !
-        while fp__ 8 + @ do
-            b.blocks@ fp__ @ fp__ 8 + dup @ 1 - dup rot swap ! 3 shl + @ IrBlock.[] blk!
+        while fr.work.len@ do
+            b.blocks@ fr.work.addr ir_vec_pop IrBlock.[] blk!
             0 n!
             blk.term@ 1 == if 1 else blk.term@ 2 == end if
-                fp__ 24 + n n 1 + n! 3 shl + blk.then_e.target@ !
+                n n 1 + n! blk.then_e.target@ fr.succ![]
             end
             blk.term@ 2 == if
-                fp__ 24 + n n 1 + n! 3 shl + blk.else_e.target@ !
+                n n 1 + n! blk.else_e.target@ fr.succ![]
             end
             0 i!
             while i n < do
-                fp__ 24 + i 3 shl + @ 0 >= if reached fp__ 24 + i 3 shl + @ 3 shl + @ not else 0 end if
-                    reached fp__ 24 + i 3 shl + @ 3 shl + 1 !
-                    fp__ fp__ 24 + i 3 shl + @ vec-push
+                i fr.succ@[] 0 >= if reached i fr.succ@[] 3 shl + @ not else 0 end if
+                    reached i fr.succ@[] 3 shl + 1 !
+                    fr.work.addr i fr.succ@[] vec-push
                 end
                 i 1 + i!
             end
@@ -9089,18 +9289,22 @@ word ir_prune_unreachable
             oi 1 + oi!
         end
         k b.order.len!
-        fp__ vec-free
+        fr.work.addr vec-free
         reached c-free
-        cstk fp__ !
+        cstk fr !
     end
+end
+
+struct IrThreadJumpsFrame
+    field args IntVec
 end
 
 #ir_thread_jumps [* | b:IrBuilder] -> [*]
 word ir_thread_jumps
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0
-    let b:IrBuilder round changed uses oi blk:IrBlock e edge:IrEdge mid:IrBlock read_past i p own j i_2 x xv:IrValue i_3 i_4 fp__ in
-        cstk @ fp__! cstk fp__ 24 + !
+    let b:IrBuilder round changed uses oi blk:IrBlock e edge:IrEdge mid:IrBlock read_past i p own j i_2 x xv:IrValue i_3 i_4 fr:IrThreadJumpsFrame in
+        cstk @ fr! cstk fr IrThreadJumpsFrame.size + !
         0 round!
         while round 8 < do
             0 changed!
@@ -9137,7 +9341,7 @@ word ir_thread_jumps
                     read_past if
                         e 1 + e! continue
                     end
-                    fp__ vec-init
+                    fr.args.addr vec-init
                     0 i_2!
                     while i_2 mid.then_e.args.len@ u< do
                         mid.then_e.args.data@ i_2 3 shl + @ x!
@@ -9145,7 +9349,7 @@ word ir_thread_jumps
                         xv.kind@ 2 == if xv.block@ edge.target@ == else 0 end if
                             edge.args.data@ xv.k@ 3 shl + @ x!
                         end
-                        fp__ x vec-push
+                        fr.args.addr x vec-push
                         i_2 1 + i_2!
                     end
                     0 i_3!
@@ -9154,12 +9358,12 @@ word ir_thread_jumps
                         i_3 1 + i_3!
                     end
                     0 i_4!
-                    while i_4 fp__ 8 + @ u< do
-                        uses fp__ @ i_4 3 shl + @ 3 shl + dup @ 1 + !
+                    while i_4 fr.args.len@ u< do
+                        uses fr.args.data@ i_4 3 shl + @ 3 shl + dup @ 1 + !
                         i_4 1 + i_4!
                     end
                     edge.args.addr vec-free
-                    edge.args.addr fp__ 24 memmove
+                    edge.args.addr fr.args.addr IntVec.size memmove
                     mid.then_e.target@ edge.target!
                     1 changed!
                     e 1 + e!
@@ -9173,38 +9377,46 @@ word ir_thread_jumps
             round 1 + round!
         end
         b ir_prune_unreachable
-        cstk fp__ !
+        cstk fr !
     end
+end
+
+struct IrEdgeCopyFrame
+    field c IrEdge
 end
 
 #ir_edge_copy [* | e:IrEdge] -> [* | r:IrEdge]
 word ir_edge_copy
     0 0
-    let e:IrEdge i fp__ in
-        cstk @ fp__! cstk fp__ 32 + !
-        fp__ e.target@ ci32!
-        fp__ 8 + vec-init
+    let e:IrEdge i fr:IrEdgeCopyFrame in
+        cstk @ fr! cstk fr IrEdgeCopyFrame.size + !
+        e.target@ fr.c.target!
+        fr.c.args.addr vec-init
         0 i!
         while i e.args.len@ u< do
-            fp__ 8 + e.args.data@ i 3 shl + @ vec-push
+            fr.c.args.addr e.args.data@ i 3 shl + @ vec-push
             i 1 + i!
         end
-        ir_edge_copy__ret fp__ 32 memmove cstk fp__ ! ir_edge_copy__ret ret
+        ir_edge_copy__ret fr.c.addr IrEdge.size memmove cstk fr ! ir_edge_copy__ret ret
     end
+end
+
+struct IrSplitBranchFrame
+    field t IrEdge
 end
 
 #ir_split_branch [*, b:IrBuilder, xi:int, uses:ptr | made:IntVec] -> [*]
 word ir_split_branch
     0 0 0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder xi uses made:IntVec x:IrBlock c cv:IrValue and first second ni n:IrBlock i kind to_n:IrEdge fp__ in 0 with k in
-        cstk @ fp__! cstk fp__ 32 + !
+    let b:IrBuilder xi uses made:IntVec x:IrBlock c cv:IrValue and first second ni n:IrBlock i kind to_n:IrEdge fr:IrSplitBranchFrame in 0 with k in
+        cstk @ fr! cstk fr IrSplitBranchFrame.size + !
         while 1 do
             b.blocks@ xi IrBlock.[] x!
             while x.insns.len@ if b.values.data@ x.insns.data@ x.insns.len@ 1 - 3 shl + @ IrValue.[] IrValue.kind@ 0 == else 0 end if x.insns.data@ x.insns.len@ 1 - 3 shl + @ x.cond@ != else 0 end do
                 x.insns.len@ 1 - x.insns.len!
             end
             x.term@ 2 != if 1 else x.cond@ 0 < end if 1 else x.insns.len@ not end if 1 else x.insns.data@ x.insns.len@ 1 - 3 shl + @ x.cond@ != end if 1 else uses x.cond@ 3 shl + @ 1 != end if 1 else x.then_e.target@ x.else_e.target@ == end if
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             x.cond@ c!
             b.values.data@ c IrValue.[] cv!
@@ -9212,9 +9424,9 @@ word ir_split_branch
             cv.kind@ 16 == if cv.k@ 0 == if 1 else cv.k@ 1 == end else 0 end if b cv.b@ k ir_is_const 0 != else 0 end if k @ 0 == else 0 end if cv.a@ 0 >= else 0 end if b cv.a@ 0 ir_is_const not else 0 end if
                 cv.a@ x.cond!
                 cv.k@ 0 == if
-                    fp__ x.then_e.addr 32 memmove
-                    x.then_e.addr x.else_e.addr 32 memmove
-                    x.else_e.addr fp__ 32 memmove
+                    fr.t.addr x.then_e.addr IrEdge.size memmove
+                    x.then_e.addr x.else_e.addr IrEdge.size memmove
+                    x.else_e.addr fr.t.addr IrEdge.size memmove
                 end
                 x.insns.len@ 1 - x.insns.len!
                 b c ir_kill
@@ -9222,12 +9434,12 @@ word ir_split_branch
             end
             cv.kind@ 6 == if b cv.a@ ir_is_flag 0 != else 0 end if b cv.b@ ir_is_flag 0 != else 0 end and!
             and not if cv.kind@ 7 != else 0 end if
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             cv.a@ first!
             cv.b@ second!
             first 0 < if 1 else second 0 < end if 1 else b first 0 ir_is_const 0 != end if 1 else b second 0 ir_is_const 0 != end if
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             x.insns.len@ 1 - x.insns.len!
             b c ir_kill
@@ -9236,8 +9448,8 @@ word ir_split_branch
             b.blocks@ ni IrBlock.[] n!
             2 n.term!
             second n.cond!
-            n.then_e.addr x.then_e.addr ir_edge_copy 32 memmove
-            n.else_e.addr x.else_e.addr ir_edge_copy 32 memmove
+            n.then_e.addr x.then_e.addr ir_edge_copy IrEdge.size memmove
+            n.else_e.addr x.else_e.addr ir_edge_copy IrEdge.size memmove
             uses second 3 shl + @ 1 == if
                 0 i!
                 while i x.insns.len@ u< do
@@ -9265,15 +9477,20 @@ word ir_split_branch
     end end
 end
 
+struct IrCountLoopsFrame
+    field d IrDom
+    field facts IntVec
+end
+
 #ir_count_loops [* | b:IrBuilder] -> [*]
 word ir_count_loops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0
-    let b:IrBuilder zero oi bi t:IrBlock c:IrValue x xv:IrValue p h at ok back oj qi q:IrBlock e edge:IrEdge a fp__ in 0 0 with k ka in
-        cstk @ fp__! cstk fp__ 120 + !
+    let b:IrBuilder zero oi bi t:IrBlock c:IrValue x xv:IrValue p h at ok back oj qi q:IrBlock e edge:IrEdge a fr:IrCountLoopsFrame in 0 0 with k ka in
+        cstk @ fr! cstk fr IrCountLoopsFrame.size + !
         b 0 ir_const zero!
-        b fp__ ir_dominators
-        fp__ 96 + vec-init
+        b fr.d.addr ir_dominators
+        fr.facts.addr vec-init
         0 oi!
         while oi b.order.len@ u< do
             b.order.data@ oi 3 shl + @ bi!
@@ -9335,12 +9552,12 @@ word ir_count_loops
                         end
                         e 1 + e! continue
                     end
-                    b fp__ qi fp__ 96 + ir_block_facts
+                    b fr.d.addr qi fr.facts.addr ir_block_facts
                     q.term@ 2 == if q.cond@ 0 >= else 0 end if q.then_e.target@ q.else_e.target@ != else 0 end if
-                        fp__ 96 + q.cond@ vec-push
-                        fp__ 96 + e if 0 else 1 end vec-push
+                        fr.facts.addr q.cond@ vec-push
+                        fr.facts.addr e if 0 else 1 end vec-push
                     end
-                    b fp__ 96 + -1 a zero 3 ir_decide 1 != if
+                    b fr.facts.addr -1 a zero 3 ir_decide 1 != if
                         0 ok!
                     end
                     e 1 + e!
@@ -9348,7 +9565,7 @@ word ir_count_loops
                 oj 1 + oj!
             end
             ok if back 0 != else 0 end not if
-                g_ir_ctx_dom fp__ !
+                g_ir_ctx_dom fr.d.addr !
                 g_ir_ctx_blk bi !
                 b x ir_nonneg ok! ok back!
                 g_ir_ctx_dom 0 !
@@ -9358,159 +9575,184 @@ word ir_count_loops
             end
             oi 1 + oi!
         end
-        fp__ 96 + vec-free
-        b fp__ ir_dom_free
-        cstk fp__ !
+        fr.facts.addr vec-free
+        b fr.d.addr ir_dom_free
+        cstk fr !
     end end
+end
+
+struct IrLinGetFrame
+    field l IrLin
 end
 
 #ir_lin_get [*, b:IrBuilder, hi:int, lin:IrLin, have:ptr, v:int | out_:IrLin] -> [* | r:flag]
 word ir_lin_get
     0
-    let b:IrBuilder hi lin:IrLin have v out_:IrLin fp__ in 0 with k in
-        cstk @ fp__! cstk fp__ 48 + !
+    let b:IrBuilder hi lin:IrLin have v out_:IrLin fr:IrLinGetFrame in 0 with k in
+        cstk @ fr! cstk fr IrLinGetFrame.size + !
         k 0 !
-        fp__ 48 0 fill-bytes
-        fp__ 16 + -1 ci32! fp__ 20 + -1 ci32! fp__ 24 + 1 ! fp__ 32 + -1 ci32!
+        fr.l.addr IrLin.size 0 fill-bytes
+        -1 fr.l.inv! -1 fr.l.acc! 1 fr.l.ki! -1 fr.l.inv2!
         v 0 < if
-            0 cstk fp__ ! ret
+            0 cstk fr ! ret
         end
         b v k ir_is_const if
-            fp__ 8 + k @ !
+            k @ fr.l.k0!
         else
             b.values.data@ v IrValue.[] IrValue.block@ hi == if
                 have v 3 shl + @ not if
-                    0 cstk fp__ ! ret
+                    0 cstk fr ! ret
                 end
-                fp__ lin v IrLin.[] 48 memmove
+                fr.l.addr lin v IrLin.[] IrLin.size memmove
             else
-                fp__ 16 + v ci32!
+                v fr.l.inv!
             end
         end
-        out_ fp__ 48 memmove
-        1 cstk fp__ ! ret
+        out_ fr.l.addr IrLin.size memmove
+        1 cstk fr ! ret
     end end
+end
+
+struct IrLinAddFrame
+    field x IrLin
+    field y IrLin
+    field vs int 4
+    field ks int 4
+    field r IrLin
 end
 
 #ir_lin_add [*, x_in:IrLin, y_in:IrLin, sign:int | out_:IrLin] -> [* | r:flag]
 word ir_lin_add
     0 0 0 0 0 0 0
-    let x_in y_in sign out_:IrLin kc k0 m n i j fp__ in
-        cstk @ fp__! cstk fp__ 208 + !
-        fp__ x_in 48 memmove
-        fp__ 48 + y_in 48 memmove
-        sign 0 < if fp__ 68 + ci32@ 0 >= else 0 end if
-            0 cstk fp__ ! ret
+    let x_in y_in sign out_:IrLin kc k0 m n i j fr:IrLinAddFrame in
+        cstk @ fr! cstk fr IrLinAddFrame.size + !
+        fr.x.addr x_in IrLin.size memmove
+        fr.y.addr y_in IrLin.size memmove
+        sign 0 < if fr.y.acc@ 0 >= else 0 end if
+            0 cstk fr ! ret
         end
-        fp__ 20 + ci32@ 0 >= if fp__ 68 + ci32@ 0 >= else 0 end if
-            0 cstk fp__ ! ret
+        fr.x.acc@ 0 >= if fr.y.acc@ 0 >= else 0 end if
+            0 cstk fr ! ret
         end
-        fp__ 48 + @ kc!
-        fp__ 56 + @ k0!
+        fr.y.kc@ kc!
+        fr.y.k0@ k0!
         sign 0 < if -1 else 1 end m!
-        fp__ 96 + 32 0 fill-bytes
-        fp__ 96 + fp__ 16 + ci32@ ! fp__ 104 + fp__ 32 + ci32@ ! fp__ 112 + fp__ 64 + ci32@ ! fp__ 120 + fp__ 80 + ci32@ !
-        fp__ 128 + 32 0 fill-bytes
-        fp__ 128 + fp__ 24 + @ ! fp__ 136 + fp__ 40 + @ ! fp__ 144 + m fp__ 72 + @ * ! fp__ 152 + m fp__ 88 + @ * !
-        fp__ 160 + 48 0 fill-bytes
-        fp__ 176 + -1 ci32! fp__ 180 + -1 ci32! fp__ 184 + 1 ! fp__ 192 + -1 ci32!
+        fr.vs.addr 32 0 fill-bytes
+        0 fr.x.inv@ fr.vs![] 1 fr.x.inv2@ fr.vs![] 2 fr.y.inv@ fr.vs![] 3 fr.y.inv2@ fr.vs![]
+        fr.ks.addr 32 0 fill-bytes
+        0 fr.x.ki@ fr.ks![] 1 fr.x.k2@ fr.ks![] 2 m fr.y.ki@ * fr.ks![] 3 m fr.y.k2@ * fr.ks![]
+        fr.r.addr IrLin.size 0 fill-bytes
+        -1 fr.r.inv! -1 fr.r.acc! 1 fr.r.ki! -1 fr.r.inv2!
         0 n!
         0 i!
         while i 4 < do
-            fp__ 96 + i 3 shl + @ 0 < if
+            i fr.vs@[] 0 < if
                 i 1 + i! continue
             end
             i 1 + j!
             while j 4 < do
-                fp__ 96 + j 3 shl + @ fp__ 96 + i 3 shl + @ == if
-                    fp__ 128 + i 3 shl + dup @ fp__ 128 + j 3 shl + @ + !
-                    fp__ 96 + j 3 shl + -1 !
+                j fr.vs@[] i fr.vs@[] == if
+                    i fr.ks[] dup @ j fr.ks@[] + !
+                    j -1 fr.vs![]
                 end
                 j 1 + j!
             end
-            fp__ 128 + i 3 shl + @ not if
+            i fr.ks@[] not if
                 i 1 + i! continue
             end
             n 2 == if
-                0 cstk fp__ ! ret
+                0 cstk fr ! ret
             end
             n n 1 + n! if
-                fp__ 192 + fp__ 96 + i 3 shl + @ ci32!
-                fp__ 200 + fp__ 128 + i 3 shl + @ !
+                i fr.vs@[] fr.r.inv2!
+                i fr.ks@[] fr.r.k2!
             else
-                fp__ 176 + fp__ 96 + i 3 shl + @ ci32!
-                fp__ 184 + fp__ 128 + i 3 shl + @ !
+                i fr.vs@[] fr.r.inv!
+                i fr.ks@[] fr.r.ki!
             end
             i 1 + i!
         end
-        fp__ 160 + fp__ @ m kc * + !
-        fp__ 168 + fp__ 8 + @ m k0 * + !
-        fp__ 180 + fp__ 20 + ci32@ 0 >= if fp__ 20 + ci32@ else fp__ 68 + ci32@ end ci32!
-        out_ fp__ 160 + 48 memmove
-        1 cstk fp__ ! ret
+        fr.x.kc@ m kc * + fr.r.kc!
+        fr.x.k0@ m k0 * + fr.r.k0!
+        fr.x.acc@ 0 >= if fr.x.acc@ else fr.y.acc@ end fr.r.acc!
+        out_ fr.r.addr IrLin.size memmove
+        1 cstk fr ! ret
     end
 end
 wrapping
+
+struct IrLinScaleFrame
+    field x IrLin
+end
 
 #ir_lin_scale [*, x_in:IrLin, k:int | out_:IrLin] -> [* | r:flag]
 word ir_lin_scale
     0 0
-    let x_in k out_:IrLin m fp__ in
-        cstk @ fp__! cstk fp__ 48 + !
-        fp__ x_in 48 memmove
-        fp__ 20 + ci32@ 0 >= if
-            0 cstk fp__ ! ret
+    let x_in k out_:IrLin m fr:IrLinScaleFrame in
+        cstk @ fr! cstk fr IrLinScaleFrame.size + !
+        fr.x.addr x_in IrLin.size memmove
+        fr.x.acc@ 0 >= if
+            0 cstk fr ! ret
         end
         k m!
-        fp__ fp__ @ m * !
-        fp__ 8 + fp__ 8 + @ m * !
-        fp__ 24 + fp__ 24 + @ m * !
-        fp__ 40 + fp__ 40 + @ m * !
-        fp__ 16 + ci32@ 0 >= if fp__ 24 + @ not else 0 end if
-            fp__ 16 + -1 ci32!
+        fr.x.kc@ m * fr.x.kc!
+        fr.x.k0@ m * fr.x.k0!
+        fr.x.ki@ m * fr.x.ki!
+        fr.x.k2@ m * fr.x.k2!
+        fr.x.inv@ 0 >= if fr.x.ki@ not else 0 end if
+            -1 fr.x.inv!
         end
-        fp__ 32 + ci32@ 0 >= if fp__ 40 + @ not else 0 end if
-            fp__ 32 + -1 ci32!
+        fr.x.inv2@ 0 >= if fr.x.k2@ not else 0 end if
+            -1 fr.x.inv2!
         end
-        fp__ 16 + ci32@ 0 < if fp__ 32 + ci32@ 0 >= else 0 end if
-            fp__ 16 + fp__ 32 + ci32@ ci32!
-            fp__ 24 + fp__ 40 + @ !
-            fp__ 32 + -1 ci32!
-            fp__ 40 + 0 !
+        fr.x.inv@ 0 < if fr.x.inv2@ 0 >= else 0 end if
+            fr.x.inv2@ fr.x.inv!
+            fr.x.k2@ fr.x.ki!
+            -1 fr.x.inv2!
+            0 fr.x.k2!
         end
-        out_ fp__ 48 memmove
-        1 cstk fp__ ! ret
+        out_ fr.x.addr IrLin.size memmove
+        1 cstk fr ! ret
     end
 end
 wrapping
 
+struct IrLinPlainFrame
+    field x IrLin
+end
+
 #ir_lin_plain [* | x_in:IrLin] -> [* | r:flag]
 word ir_lin_plain
     0
-    let x_in fp__ in
-        cstk @ fp__! cstk fp__ 48 + !
-        fp__ x_in 48 memmove
-        fp__ 32 + ci32@ 0 < if fp__ 16 + ci32@ 0 < if 1 else fp__ 24 + @ 1 == end else 0 end cstk fp__ ! ret
+    let x_in fr:IrLinPlainFrame in
+        cstk @ fr! cstk fr IrLinPlainFrame.size + !
+        fr.x.addr x_in IrLin.size memmove
+        fr.x.inv2@ 0 < if fr.x.inv@ 0 < if 1 else fr.x.ki@ 1 == end else 0 end cstk fr ! ret
     end
+end
+
+struct IrAddrLinFrame
+    field la IrLin
+    field lc IrLin
 end
 
 #ir_addr_lin [*, b:IrBuilder, hi:int, lin:IrLin, have:ptr, m:int | out_:IrLin] -> [* | r:flag]
 word ir_addr_lin
     0 0
-    let b:IrBuilder hi lin:IrLin have m out_:IrLin mv:IrValue fp__ in
-        cstk @ fp__! cstk fp__ 96 + !
+    let b:IrBuilder hi lin:IrLin have m out_:IrLin mv:IrValue fr:IrAddrLinFrame in
+        cstk @ fr! cstk fr IrAddrLinFrame.size + !
         b.values.data@ m IrValue.[] mv!
-        fp__ 48 + 48 0 fill-bytes
-        fp__ 64 + -1 ci32! fp__ 68 + -1 ci32! fp__ 72 + 1 ! fp__ 80 + -1 ci32!
-        mv.label@ if 1 else b hi lin have mv.a@ fp__ ir_lin_get not end if
-            0 cstk fp__ ! ret
+        fr.lc.addr IrLin.size 0 fill-bytes
+        -1 fr.lc.inv! -1 fr.lc.acc! 1 fr.lc.ki! -1 fr.lc.inv2!
+        mv.label@ if 1 else b hi lin have mv.a@ fr.la.addr ir_lin_get not end if
+            0 cstk fr ! ret
         end
-        mv.c@ 0 >= if b hi lin have mv.c@ fp__ 48 + ir_lin_get not if 1 else mv.scale@ 1 != if fp__ 48 + mv.scale@ fp__ 48 + ir_lin_scale not else 0 end end if 1 else fp__ fp__ 48 + 1 fp__ ir_lin_add not end else 0 end if
-            0 cstk fp__ ! ret
+        mv.c@ 0 >= if b hi lin have mv.c@ fr.lc.addr ir_lin_get not if 1 else mv.scale@ 1 != if fr.lc.addr mv.scale@ fr.lc.addr ir_lin_scale not else 0 end end if 1 else fr.la.addr fr.lc.addr 1 fr.la.addr ir_lin_add not end else 0 end if
+            0 cstk fr ! ret
         end
-        fp__ 8 + fp__ 8 + @ mv.disp@ + !
-        out_ fp__ 48 memmove
-        1 cstk fp__ ! ret
+        fr.la.k0@ mv.disp@ + fr.la.k0!
+        out_ fr.la.addr IrLin.size memmove
+        1 cstk fr ! ret
     end
 end
 wrapping
@@ -9591,6 +9833,46 @@ word ir_cf_make
     end end
 end
 
+#ir_param_from [*, b:IrBuilder, hi:int, nv:int, from:IntVec | v:int] -> [* | v':int]
+# The value, or if it is one of block hi's first nv parameters what from has
+# in its place; -1 for none.
+word ir_param_from
+    let b:IrBuilder hi nv from:IntVec v in
+        v 0 < if -1 ret end
+        b.values.data@ v IrValue.[]
+        let val:IrValue in
+            val.kind@ 2 == val.block@ hi == and v nv sx32 < and if from.data@ val.k@ 3 shl + @ else v end
+        end
+    end
+end
+
+struct IrCloseLoopsFrame
+    field d IrDom
+    field facts IntVec
+    field made IntVec
+    field np IntVec
+    field l IrLin
+    field x IrLin
+    field y IrLin
+    field r IrLin
+    field fv IrLin
+    field fa IrLin
+    field ca IrLin
+    field l_2 IrLin
+    field l_3 IrLin
+    field st IrLin
+    field from IntVec
+    field l_4 IrLin
+    field st_2 IrLin
+    field at int 2
+    field l_5 IrLin
+    field vs int 3
+    field ks int 3
+    field vs_2 int 3
+    field ks_2 int 3
+    field keep IrEdge
+end
+
 #ir_close_loops [* | b:IrBuilder] -> [*]
 word ir_close_loops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -9601,16 +9883,16 @@ word ir_close_loops
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0
-    let b:IrBuilder zero changed oi hi h:IrBlock back_then back_else c cv:IrValue xv:IrValue pc ic back:IrEdge out_:IrEdge ok only:IrEdge ways oj qi q:IrBlock e edge:IrEdge a nv lin:IrLin step:IrLin have fill load i p i_2 v val:IrValue sw side o w lv:IrValue fvv:IrValue w_2 na i_3 p_2 w_3 side_2 na_2 needed need_sum oj_2 qi_2 q_2:IrBlock i_4 v_2:IrValue t_ t__2 t__3 x t__4 t__5 i_5 t__6 i_6 t__7 i_7 t__8 i_8 t__9 v_3 i_9 p_3 i_10 n n1 sum e_2 u w_4 full i_11 v_4 k0 inv r j t part m_2 x_2 down y si w_5 side_3 x_3 f sv:IrValue w_6 start val_2 f_2 sv_2:IrValue kept i_12 x_4 i_13 i_14 i_15 fp__ in 0 0 0 0 0 0 with k ka m kn kn_2 kn_3 in
-        cstk @ fp__! cstk fp__ 960 + !
+    let b:IrBuilder zero changed oi hi h:IrBlock back_then back_else c cv:IrValue xv:IrValue pc ic back:IrEdge out_:IrEdge ok only:IrEdge ways oj qi q:IrBlock e edge:IrEdge a nv lin:IrLin step:IrLin have fill load i p i_2 v val:IrValue sw side o w lv:IrValue fvv:IrValue w_2 na i_3 p_2 w_3 side_2 na_2 needed need_sum oj_2 qi_2 q_2:IrBlock i_4 v_2:IrValue t_ t__2 t__3 x t__4 t__5 i_5 t__6 i_6 t__7 i_7 t__8 i_8 t__9 v_3 i_9 p_3 i_10 n n1 sum e_2 u w_4 full i_11 v_4 k0 inv r j t part m_2 x_2 down y si w_5 side_3 x_3 f sv:IrValue w_6 start val_2 f_2 sv_2:IrValue kept i_12 x_4 i_13 i_14 i_15 fr:IrCloseLoopsFrame in 0 0 0 0 0 0 with k ka m kn kn_2 kn_3 in
+        cstk @ fr! cstk fr IrCloseLoopsFrame.size + !
         b.order.len@ 2 u< if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         b 0 ir_const zero!
-        b fp__ ir_dominators
-        fp__ 96 + vec-init
-        fp__ 120 + vec-init
-        fp__ 144 + vec-init
+        b fr.d.addr ir_dominators
+        fr.facts.addr vec-init
+        fr.made.addr vec-init
+        fr.np.addr vec-init
         0 changed!
         1 oi!
         while oi b.order.len@ u< do
@@ -9694,15 +9976,15 @@ word ir_close_loops
                         end
                         e 1 + e! continue
                     end
-                    fp__ 16 + @ qi 3 shl + @ 0 < if
+                    fr.d.rpo@ qi 3 shl + @ 0 < if
                         e 1 + e! continue
                     end
-                    b fp__ qi fp__ 96 + ir_block_facts
+                    b fr.d.addr qi fr.facts.addr ir_block_facts
                     q.term@ 2 == if q.cond@ 0 >= else 0 end if q.then_e.target@ q.else_e.target@ != else 0 end if
-                        fp__ 96 + q.cond@ vec-push
-                        fp__ 96 + e if 0 else 1 end vec-push
+                        fr.facts.addr q.cond@ vec-push
+                        fr.facts.addr e if 0 else 1 end vec-push
                     end
-                    b fp__ 96 + -1 a zero 3 ir_decide 1 != if
+                    b fr.facts.addr -1 a zero 3 ir_decide 1 != if
                         0 ok!
                     end
                     e 1 + e!
@@ -9721,18 +10003,18 @@ word ir_close_loops
             0 i!
             while i h.params.len@ u< do
                 h.params.data@ i 3 shl + @ p!
-                fp__ 168 + 48 0 fill-bytes
-                fp__ 184 + -1 ci32! fp__ 188 + -1 ci32! fp__ 192 + 1 ! fp__ 200 + -1 ci32!
+                fr.l.addr IrLin.size 0 fill-bytes
+                -1 fr.l.inv! -1 fr.l.acc! 1 fr.l.ki! -1 fr.l.inv2!
                 p pc == if
-                    fp__ 168 + 1 !
+                    1 fr.l.kc!
                 else
                     back.args.data@ i 3 shl + @ p == if
-                        fp__ 184 + p ci32!
+                        p fr.l.inv!
                     else
-                        fp__ 188 + p ci32!
+                        p fr.l.acc!
                     end
                 end
-                lin p IrLin.[] fp__ 168 + 48 memmove
+                lin p IrLin.[] fr.l.addr IrLin.size memmove
                 have p 3 shl + 1 !
                 i 1 + i!
             end
@@ -9743,8 +10025,8 @@ word ir_close_loops
                 val.kind@ 0 == if 1 else v h.cond@ == if v c != else 0 end end if
                     i_2 1 + i_2! continue
                 end
-                fp__ 312 + 48 0 fill-bytes
-                fp__ 328 + -1 ci32! fp__ 332 + -1 ci32! fp__ 336 + 1 ! fp__ 344 + -1 ci32!
+                fr.r.addr IrLin.size 0 fill-bytes
+                -1 fr.r.inv! -1 fr.r.acc! 1 fr.r.ki! -1 fr.r.inv2!
                 m 0 !
                 val.kind@ sw!
                 sw
@@ -9756,7 +10038,7 @@ word ir_close_loops
                 end end end end
                 sw!
                 sw 0 == if
-                    b hi lin have val.a@ fp__ 216 + ir_lin_get if b hi lin have val.b@ fp__ 264 + ir_lin_get 0 != else 0 end if fp__ 216 + fp__ 264 + val.kind@ 3 == if 1 else -1 end fp__ 312 + ir_lin_add 0 != else 0 end ok!
+                    b hi lin have val.a@ fr.x.addr ir_lin_get if b hi lin have val.b@ fr.y.addr ir_lin_get 0 != else 0 end if fr.x.addr fr.y.addr val.kind@ 3 == if 1 else -1 end fr.r.addr ir_lin_add 0 != else 0 end ok!
                     -1 sw!
                 end
                 sw 1 == if
@@ -9768,13 +10050,13 @@ word ir_close_loops
                         side if val.kind@ 9 == else 0 end if
                             break
                         end
-                        b o m ir_is_const not if 1 else b hi lin have w fp__ 216 + ir_lin_get not end if
+                        b o m ir_is_const not if 1 else b hi lin have w fr.x.addr ir_lin_get not end if
                             side 1 + side! continue
                         end
                         val.kind@ 9 == if
                             m 1 m @ 63 band shl !
                         end
-                        fp__ 216 + m @ fp__ 312 + ir_lin_scale ok!
+                        fr.x.addr m @ fr.r.addr ir_lin_scale ok!
                         side 1 + side!
                     end
                     -1 sw!
@@ -9793,15 +10075,15 @@ word ir_close_loops
                     0 ok!
                 end
                 ok if
-                    lin v IrLin.[] fp__ 312 + 48 memmove
+                    lin v IrLin.[] fr.r.addr IrLin.size memmove
                     have v 3 shl + 1 !
                 end
                 i_2 1 + i_2!
             end
-            fp__ 360 + 48 0 fill-bytes
-            fp__ 376 + -1 ci32! fp__ 380 + -1 ci32! fp__ 384 + 1 ! fp__ 392 + -1 ci32!
-            fp__ 408 + fp__ 360 + 48 memmove
-            fp__ 456 + fp__ 360 + 48 memmove
+            fr.fv.addr IrLin.size 0 fill-bytes
+            -1 fr.fv.inv! -1 fr.fv.acc! 1 fr.fv.ki! -1 fr.fv.inv2!
+            fr.fa.addr fr.fv.addr IrLin.size memmove
+            fr.ca.addr fr.fv.addr IrLin.size memmove
             ok if load 0 >= else 0 end if
                 b.values.data@ load IrValue.[] lv!
                 fill 0 >= if b.values.data@ fill IrValue.[] IrValue.b@ load == else 0 end if lv.kind@ 17 == b.values.data@ fill IrValue.[] IrValue.kind@ 19 == == else 0 end ok!
@@ -9810,7 +10092,7 @@ word ir_close_loops
                 b.values.data@ fill IrValue.[] fvv!
                 fvv.kind@ 19 == if 8 else 1 end w_2!
                 kn 0 !
-                b hi lin have fill fp__ 408 + ir_addr_lin if b hi lin have fvv.b@ fp__ 360 + ir_lin_get 0 != else 0 end if fp__ 428 + ci32@ 0 < else 0 end if fp__ 408 + @ w_2 == if 1 else fp__ 408 + @ w_2 neg == end else 0 end if fp__ 380 + ci32@ 0 < else 0 end if fp__ 360 + @ 0 == else 0 end if fp__ 360 + ir_lin_plain 0 != else 0 end if fp__ 376 + ci32@ 0 < if 1 else fp__ 368 + @ 0 == end else 0 end ok!
+                b hi lin have fill fr.fa.addr ir_addr_lin if b hi lin have fvv.b@ fr.fv.addr ir_lin_get 0 != else 0 end if fr.fa.acc@ 0 < else 0 end if fr.fa.kc@ w_2 == if 1 else fr.fa.kc@ w_2 neg == end else 0 end if fr.fv.acc@ 0 < else 0 end if fr.fv.kc@ 0 == else 0 end if fr.fv.addr ir_lin_plain 0 != else 0 end if fr.fv.inv@ 0 < if 1 else fr.fv.k0@ 0 == end else 0 end ok!
                 only if only.args.data@ ic 3 shl + @ else -1 end na!
                 ways 1 == if b na kn ir_is_const 0 != else 0 end if kn @ w_2 * 64 < else 0 end if
                     0 ok!
@@ -9822,10 +10104,10 @@ word ir_close_loops
                 p_2 pc == if 1 else lin p_2 IrLin.[] IrLin.inv@ p_2 == end if
                     i_3 1 + i_3! continue
                 end
-                b hi lin have back.args.data@ i_3 3 shl + @ fp__ 504 + ir_lin_get not if 1 else fp__ 524 + ci32@ p_2 != end if 1 else fp__ 504 + ir_lin_plain not end if
+                b hi lin have back.args.data@ i_3 3 shl + @ fr.l_2.addr ir_lin_get not if 1 else fr.l_2.acc@ p_2 != end if 1 else fr.l_2.addr ir_lin_plain not end if
                     0 ok!
                 end
-                step i_3 IrLin.[] fp__ 504 + 48 memmove
+                step i_3 IrLin.[] fr.l_2.addr IrLin.size memmove
                 i_3 1 + i_3!
             end
             ok if load 0 >= else 0 end if
@@ -9833,20 +10115,20 @@ word ir_close_loops
                 kn_2 0 !
                 0 side_2!
                 while side_2 2 < if ok 0 != else 0 end do
-                    b hi lin have side_2 if fill else load end fp__ 552 + ir_addr_lin ok!
+                    b hi lin have side_2 if fill else load end fr.l_3.addr ir_addr_lin ok!
                     ok not if
                         break
                     end
-                    fp__ 572 + ci32@ 0 >= if
-                        fp__ 600 + step b.values.data@ fp__ 572 + ci32@ IrValue.[] IrValue.k@ IrLin.[] 48 memmove
-                        fp__ 552 + @ 0 == if fp__ 600 + @ 0 == else 0 end if fp__ 616 + ci32@ 0 < else 0 end if fp__ 608 + @ w_3 == else 0 end ok!
+                    fr.l_3.acc@ 0 >= if
+                        fr.st.addr step b.values.data@ fr.l_3.acc@ IrValue.[] IrValue.k@ IrLin.[] IrLin.size memmove
+                        fr.l_3.kc@ 0 == if fr.st.kc@ 0 == else 0 end if fr.st.inv@ 0 < else 0 end if fr.st.k0@ w_3 == else 0 end ok!
                     else
-                        fp__ 552 + @ w_3 neg == ok!
+                        fr.l_3.kc@ w_3 neg == ok!
                     end
                     side_2 if
-                        fp__ 408 + fp__ 552 + 48 memmove
+                        fr.fa.addr fr.l_3.addr IrLin.size memmove
                     else
-                        fp__ 456 + fp__ 552 + 48 memmove
+                        fr.ca.addr fr.l_3.addr IrLin.size memmove
                     end
                     side_2 1 + side_2!
                 end
@@ -9988,23 +10270,23 @@ word ir_close_loops
                 needed c-free
                 oi 1 + oi! continue
             end
-            fp__ 128 + 0 !
-            fp__ 152 + 0 !
+            0 fr.made.len!
+            0 fr.np.len!
             0 i_9!
             while i_9 h.params.len@ u< do
                 b 2 -1 -1 i_9 ir_value p_3!
                 b.values.data@ p_3 IrValue.[] hi IrValue.block!
-                fp__ 144 + p_3 vec-push
+                fr.np.addr p_3 vec-push
                 i_9 1 + i_9!
             end
             b.blocks@ hi IrBlock.[] h!
-            fp__ 648 + vec-init
+            fr.from.addr vec-init
             0 i_10!
-            while i_10 fp__ 152 + @ u< do
-                fp__ 648 + ways 1 == if i_10 only.args.len@ u< else 0 end if only.args.data@ i_10 3 shl + @ 0 >= else 0 end if only.args.data@ i_10 3 shl + @ else fp__ 144 + @ i_10 3 shl + @ end vec-push
+            while i_10 fr.np.len@ u< do
+                fr.from.addr ways 1 == if i_10 only.args.len@ u< else 0 end if only.args.data@ i_10 3 shl + @ 0 >= else 0 end if only.args.data@ i_10 3 shl + @ else fr.np.data@ i_10 3 shl + @ end vec-push
                 i_10 1 + i_10!
             end
-            fp__ 648 + @ ic 3 shl + @ n!
+            fr.from.data@ ic 3 shl + @ n!
             -1 n1!
             -1 sum!
             need_sum if
@@ -10012,10 +10294,10 @@ word ir_close_loops
                 b n kn_3 ir_is_const if
                     b kn_3 @ c-tri_u128 ir_const sum!
                 else
-                    b hi fp__ 120 + 6 n b 1 ir_const ir_cf_make e_2!
-                    b hi fp__ 120 + 10 b hi fp__ 120 + 3 n e_2 ir_cf_make b 1 ir_const ir_cf_make u!
-                    b hi fp__ 120 + 4 b hi fp__ 120 + 3 n b 1 ir_const ir_cf_make e_2 ir_cf_make w_4!
-                    b hi fp__ 120 + 5 u w_4 ir_cf_make sum!
+                    b hi fr.made.addr 6 n b 1 ir_const ir_cf_make e_2!
+                    b hi fr.made.addr 10 b hi fr.made.addr 3 n e_2 ir_cf_make b 1 ir_const ir_cf_make u!
+                    b hi fr.made.addr 4 b hi fr.made.addr 3 n b 1 ir_const ir_cf_make e_2 ir_cf_make w_4!
+                    b hi fr.made.addr 5 u w_4 ir_cf_make sum!
                 end
             end
             h.params.len@ 1 + 8 ir_calloc full!
@@ -10029,48 +10311,48 @@ word ir_close_loops
                 needed v_4 3 shl + @ not if
                     v_4 1 + v_4! continue
                 end
-                fp__ 672 + lin v_4 IrLin.[] 48 memmove
-                fp__ 672 + @ fp__ 680 + @ + k0!
-                fp__ 688 + ci32@ 0 >= if fp__ 688 + ci32@ 0 >= if b.values.data@ fp__ 688 + ci32@ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ fp__ 688 + ci32@ IrValue.[] IrValue.block@ hi == else 0 end if fp__ 688 + ci32@ nv sx32 < else 0 end if fp__ 648 + @ b.values.data@ fp__ 688 + ci32@ IrValue.[] IrValue.k@ 3 shl + @ else fp__ 688 + ci32@ end else -1 end inv!
+                fr.l_4.addr lin v_4 IrLin.[] IrLin.size memmove
+                fr.l_4.kc@ fr.l_4.k0@ + k0!
+                b hi nv fr.from.addr fr.l_4.inv@ ir_param_from inv!
                 -1 r!
-                fp__ 692 + ci32@ 0 >= if
-                    b.values.data@ fp__ 692 + ci32@ IrValue.[] IrValue.k@ sx32 j!
-                    fp__ 720 + step j IrLin.[] 48 memmove
+                fr.l_4.acc@ 0 >= if
+                    b.values.data@ fr.l_4.acc@ IrValue.[] IrValue.k@ sx32 j!
+                    fr.st_2.addr step j IrLin.[] IrLin.size memmove
                     full j 3 shl + @ 0 < if
-                        fp__ 648 + @ j 3 shl + @ t!
+                        fr.from.data@ j 3 shl + @ t!
                         0 part!
                         while part 2 < do
-                            part if fp__ 728 + @ else fp__ 720 + @ end m_2!
+                            part if fr.st_2.k0@ else fr.st_2.kc@ end m_2!
                             part if n else sum end x_2!
                             m_2 not if
                                 part 1 + part! continue
                             end
                             m_2 0 < if m_2 -9223372036854775808 != else 0 end down!
-                            b hi fp__ 120 + 5 x_2 b down if m_2 neg else m_2 end ir_const ir_cf_make y!
-                            b hi fp__ 120 + down if 4 else 3 end t y ir_cf_make t!
+                            b hi fr.made.addr 5 x_2 b down if m_2 neg else m_2 end ir_const ir_cf_make y!
+                            b hi fr.made.addr down if 4 else 3 end t y ir_cf_make t!
                             part 1 + part!
                         end
                         full j 3 shl + t !
                     end
                     full j 3 shl + @ r!
-                    k0 fp__ 720 + @ - fp__ 728 + @ - k0!
-                    fp__ 736 + ci32@ 0 >= if
-                        fp__ 736 + ci32@ 0 >= if b.values.data@ fp__ 736 + ci32@ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ fp__ 736 + ci32@ IrValue.[] IrValue.block@ hi == else 0 end if fp__ 736 + ci32@ nv sx32 < else 0 end if fp__ 648 + @ b.values.data@ fp__ 736 + ci32@ IrValue.[] IrValue.k@ 3 shl + @ else fp__ 736 + ci32@ end si!
+                    k0 fr.st_2.kc@ - fr.st_2.k0@ - k0!
+                    fr.st_2.inv@ 0 >= if
+                        fr.st_2.inv@ 0 >= if b.values.data@ fr.st_2.inv@ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ fr.st_2.inv@ IrValue.[] IrValue.block@ hi == else 0 end if fr.st_2.inv@ nv sx32 < else 0 end if fr.from.data@ b.values.data@ fr.st_2.inv@ IrValue.[] IrValue.k@ 3 shl + @ else fr.st_2.inv@ end si!
                         si inv == if
-                            b hi fp__ 120 + 3 r b hi fp__ 120 + 5 n si ir_cf_make ir_cf_make r!
+                            b hi fr.made.addr 3 r b hi fr.made.addr 5 n si ir_cf_make ir_cf_make r!
                             -1 inv!
                         else
                             n1 0 < if
-                                b hi fp__ 120 + 3 n b -1 ir_const ir_cf_make n1!
+                                b hi fr.made.addr 3 n b -1 ir_const ir_cf_make n1!
                             end
-                            b hi fp__ 120 + 3 r b hi fp__ 120 + 5 n1 si ir_cf_make ir_cf_make r!
+                            b hi fr.made.addr 3 r b hi fr.made.addr 5 n1 si ir_cf_make ir_cf_make r!
                         end
                     end
                 end
                 inv 0 >= if
-                    r 0 < if inv else b hi fp__ 120 + 3 r inv ir_cf_make end r!
+                    r 0 < if inv else b hi fr.made.addr 3 r inv ir_cf_make end r!
                 end
-                r 0 < if b k0 ir_const else b hi fp__ 120 + 3 r b k0 ir_const ir_cf_make end r!
+                r 0 < if b k0 ir_const else b hi fr.made.addr 3 r b k0 ir_const ir_cf_make end r!
                 b v_4 sx32 r ir_substitute
                 v_4 1 + v_4!
             end
@@ -10078,13 +10360,15 @@ word ir_close_loops
                 b.values.data@ load IrValue.[] IrValue.kind@ 17 == if 8 else 1 end w_5!
                 0 side_3!
                 while side_3 2 < do
-                    fp__ 784 + side_3 if fp__ 408 + else fp__ 456 + end 48 memmove
-                    fp__ 804 + ci32@ 0 >= if fp__ 648 + @ b.values.data@ fp__ 804 + ci32@ IrValue.[] IrValue.k@ 3 shl + @ else b 0 ir_const end x_3!
-                    fp__ 832 + 24 0 fill-bytes
-                    fp__ 832 + fp__ 800 + ci32@ 0 >= if fp__ 800 + ci32@ 0 >= if b.values.data@ fp__ 800 + ci32@ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ fp__ 800 + ci32@ IrValue.[] IrValue.block@ hi == else 0 end if fp__ 800 + ci32@ nv sx32 < else 0 end if fp__ 648 + @ b.values.data@ fp__ 800 + ci32@ IrValue.[] IrValue.k@ 3 shl + @ else fp__ 800 + ci32@ end else -1 end ! fp__ 840 + fp__ 816 + ci32@ 0 >= if fp__ 816 + ci32@ 0 >= if b.values.data@ fp__ 816 + ci32@ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ fp__ 816 + ci32@ IrValue.[] IrValue.block@ hi == else 0 end if fp__ 816 + ci32@ nv sx32 < else 0 end if fp__ 648 + @ b.values.data@ fp__ 816 + ci32@ IrValue.[] IrValue.k@ 3 shl + @ else fp__ 816 + ci32@ end else -1 end ! fp__ 848 + fp__ 804 + ci32@ 0 < if n else -1 end !
-                    fp__ 856 + 24 0 fill-bytes
-                    fp__ 856 + fp__ 808 + @ ! fp__ 864 + fp__ 824 + @ ! fp__ 872 + w_5 neg !
-                    fp__ 768 + side_3 3 shl + b hi fp__ 120 + x_3 fp__ 832 + fp__ 856 + 3 fp__ 792 + @ ir_cf_sum !
+                    fr.l_5.addr side_3 if fr.fa.addr else fr.ca.addr end IrLin.size memmove
+                    fr.l_5.acc@ 0 >= if fr.from.data@ b.values.data@ fr.l_5.acc@ IrValue.[] IrValue.k@ 3 shl + @ else b 0 ir_const end x_3!
+                    fr.vs.addr 24 0 fill-bytes
+                    0 b hi nv fr.from.addr fr.l_5.inv@ ir_param_from fr.vs![]
+                    1 b hi nv fr.from.addr fr.l_5.inv2@ ir_param_from fr.vs![]
+                    2 fr.l_5.acc@ 0 < if n else -1 end fr.vs![]
+                    fr.ks.addr 24 0 fill-bytes
+                    0 fr.l_5.ki@ fr.ks![] 1 fr.l_5.k2@ fr.ks![] 2 w_5 neg fr.ks![]
+                    side_3 b hi fr.made.addr x_3 fr.vs.addr fr.ks.addr 3 fr.l_5.k0@ ir_cf_sum fr.at![]
                     side_3 1 + side_3!
                 end
                 b 34 -1 -1 0 ir_value f!
@@ -10092,19 +10376,21 @@ word ir_close_loops
                 hi sv.block!
                 w_5 8 == if g_ir_copy_cells else g_ir_copy_bytes end sv.rasm!
                 3 sv.nargs!
-                0 fp__ 768 + @ sv.args![]
-                1 fp__ 776 + @ sv.args![]
+                0 fr.at.addr @ sv.args![]
+                1 1 fr.at@[] sv.args![]
                 2 n sv.args![]
-                fp__ 120 + f vec-push
+                fr.made.addr f vec-push
             else
                 fill 0 >= if
                     b.values.data@ fill IrValue.[] IrValue.kind@ 19 == if 8 else 1 end w_6!
-                    fp__ 880 + 24 0 fill-bytes
-                    fp__ 880 + fp__ 424 + ci32@ 0 >= if fp__ 424 + ci32@ 0 >= if b.values.data@ fp__ 424 + ci32@ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ fp__ 424 + ci32@ IrValue.[] IrValue.block@ hi == else 0 end if fp__ 424 + ci32@ nv sx32 < else 0 end if fp__ 648 + @ b.values.data@ fp__ 424 + ci32@ IrValue.[] IrValue.k@ 3 shl + @ else fp__ 424 + ci32@ end else -1 end ! fp__ 888 + fp__ 440 + ci32@ 0 >= if fp__ 440 + ci32@ 0 >= if b.values.data@ fp__ 440 + ci32@ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ fp__ 440 + ci32@ IrValue.[] IrValue.block@ hi == else 0 end if fp__ 440 + ci32@ nv sx32 < else 0 end if fp__ 648 + @ b.values.data@ fp__ 440 + ci32@ IrValue.[] IrValue.k@ 3 shl + @ else fp__ 440 + ci32@ end else -1 end ! fp__ 896 + fp__ 408 + @ 0 > if -1 else n end !
-                    fp__ 904 + 24 0 fill-bytes
-                    fp__ 904 + fp__ 432 + @ ! fp__ 912 + fp__ 448 + @ ! fp__ 920 + w_6 neg !
-                    b hi fp__ 120 + b 0 ir_const fp__ 880 + fp__ 904 + 3 fp__ 408 + @ 0 > if fp__ 416 + @ w_6 + else fp__ 416 + @ end ir_cf_sum start!
-                    fp__ 376 + ci32@ 0 >= if fp__ 376 + ci32@ 0 >= if b.values.data@ fp__ 376 + ci32@ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ fp__ 376 + ci32@ IrValue.[] IrValue.block@ hi == else 0 end if fp__ 376 + ci32@ nv sx32 < else 0 end if fp__ 648 + @ b.values.data@ fp__ 376 + ci32@ IrValue.[] IrValue.k@ 3 shl + @ else fp__ 376 + ci32@ end else b fp__ 368 + @ ir_const end val_2!
+                    fr.vs_2.addr 24 0 fill-bytes
+                    0 b hi nv fr.from.addr fr.fa.inv@ ir_param_from fr.vs_2![]
+                    1 b hi nv fr.from.addr fr.fa.inv2@ ir_param_from fr.vs_2![]
+                    2 fr.fa.kc@ 0 > if -1 else n end fr.vs_2![]
+                    fr.ks_2.addr 24 0 fill-bytes
+                    0 fr.fa.ki@ fr.ks_2![] 1 fr.fa.k2@ fr.ks_2![] 2 w_6 neg fr.ks_2![]
+                    b hi fr.made.addr b 0 ir_const fr.vs_2.addr fr.ks_2.addr 3 fr.fa.kc@ 0 > if fr.fa.k0@ w_6 + else fr.fa.k0@ end ir_cf_sum start!
+                    fr.fv.inv@ 0 >= if fr.fv.inv@ 0 >= if b.values.data@ fr.fv.inv@ IrValue.[] IrValue.kind@ 2 == else 0 end if b.values.data@ fr.fv.inv@ IrValue.[] IrValue.block@ hi == else 0 end if fr.fv.inv@ nv sx32 < else 0 end if fr.from.data@ b.values.data@ fr.fv.inv@ IrValue.[] IrValue.k@ 3 shl + @ else fr.fv.inv@ end else b fr.fv.k0@ ir_const end val_2!
                     b 34 -1 -1 0 ir_value f_2!
                     b.values.data@ f_2 IrValue.[] sv_2!
                     hi sv_2.block!
@@ -10113,11 +10399,11 @@ word ir_close_loops
                     0 start sv_2.args![]
                     1 n sv_2.args![]
                     2 val_2 sv_2.args![]
-                    fp__ 120 + f_2 vec-push
+                    fr.made.addr f_2 vec-push
                 end
             end
             full c-free
-            fp__ 648 + vec-free
+            fr.from.addr vec-free
             b.blocks@ hi IrBlock.[] h!
             0 kept!
             0 i_12!
@@ -10137,19 +10423,19 @@ word ir_close_loops
             end
             0 h.params.len!
             0 i_14!
-            while i_14 fp__ 152 + @ u< do
-                h.params.addr fp__ 144 + @ i_14 3 shl + @ vec-push
+            while i_14 fr.np.len@ u< do
+                h.params.addr fr.np.data@ i_14 3 shl + @ vec-push
                 i_14 1 + i_14!
             end
             kept h.insns.len!
             0 i_15!
-            while i_15 fp__ 128 + @ u< do
-                h.insns.addr fp__ 120 + @ i_15 3 shl + @ vec-push
+            while i_15 fr.made.len@ u< do
+                h.insns.addr fr.made.data@ i_15 3 shl + @ vec-push
                 i_15 1 + i_15!
             end
-            fp__ 928 + out_ 32 memmove
+            fr.keep.addr out_ IrEdge.size memmove
             back.args.addr vec-free
-            h.then_e.addr fp__ 928 + 32 memmove
+            h.then_e.addr fr.keep.addr IrEdge.size memmove
             -1 h.else_e.target!
             h.else_e.args.addr vec-init
             1 h.term!
@@ -10161,65 +10447,75 @@ word ir_close_loops
             needed c-free
             oi 1 + oi!
         end
-        fp__ 96 + vec-free
-        fp__ 120 + vec-free
-        fp__ 144 + vec-free
-        b fp__ ir_dom_free
+        fr.facts.addr vec-free
+        fr.made.addr vec-free
+        fr.np.addr vec-free
+        b fr.d.addr ir_dom_free
         changed if
             b ir_merge_blocks
         end
-        cstk fp__ !
+        cstk fr !
     end end
 end
 wrapping
 
+struct IrSplitBranchesFrame
+    field order IntVec
+    field stack IntVec
+    field made IntVec
+end
+
 #ir_split_branches [* | b:IrBuilder] -> [*]
 word ir_split_branches
     0 0 0 0 0
-    let b:IrBuilder uses oi xi i fp__ in
-        cstk @ fp__! cstk fp__ 72 + !
+    let b:IrBuilder uses oi xi i fr:IrSplitBranchesFrame in
+        cstk @ fr! cstk fr IrSplitBranchesFrame.size + !
         b ir_use_counts uses!
-        fp__ vec-init
-        fp__ 24 + vec-init
-        fp__ 48 + vec-init
+        fr.order.addr vec-init
+        fr.stack.addr vec-init
+        fr.made.addr vec-init
         0 oi!
         while oi b.order.len@ u< do
-            fp__ 24 + b.order.data@ oi 3 shl + @ vec-push
-            while fp__ 32 + @ do
-                fp__ 24 + @ fp__ 32 + dup @ 1 - dup rot swap ! 3 shl + @ xi!
-                fp__ xi vec-push
-                fp__ 56 + 0 !
-                b xi uses fp__ 48 + ir_split_branch
+            fr.stack.addr b.order.data@ oi 3 shl + @ vec-push
+            while fr.stack.len@ do
+                fr.stack.addr ir_vec_pop xi!
+                fr.order.addr xi vec-push
+                0 fr.made.len!
+                b xi uses fr.made.addr ir_split_branch
                 0 i!
-                while i fp__ 56 + @ u< do
-                    fp__ 24 + fp__ 48 + @ i 3 shl + @ vec-push
+                while i fr.made.len@ u< do
+                    fr.stack.addr fr.made.data@ i 3 shl + @ vec-push
                     i 1 + i!
                 end
             end
             oi 1 + oi!
         end
         b.order.addr vec-free
-        b.order.addr fp__ 24 memmove
-        fp__ 24 + vec-free
-        fp__ 48 + vec-free
+        b.order.addr fr.order.addr IntVec.size memmove
+        fr.stack.addr vec-free
+        fr.made.addr vec-free
         uses c-free
-        cstk fp__ !
+        cstk fr !
     end
+end
+
+struct IrForwardPutsFrame
+    field held int 128
 end
 
 #ir_forward_puts [* | b:IrBuilder] -> [*]
 word ir_forward_puts
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder repl oi t:IrBlock k off w i id v:IrValue at in_ sw x k_2 k_3 x_2 y oi_2 t_2:IrBlock i_2 v_2:IrValue x_3 i_3 i_4 i_5 fp__ in
-        cstk @ fp__! cstk fp__ 1024 + !
+    let b:IrBuilder repl oi t:IrBlock k off w i id v:IrValue at in_ sw x k_2 k_3 x_2 y oi_2 t_2:IrBlock i_2 v_2:IrValue x_3 i_3 i_4 i_5 fr:IrForwardPutsFrame in
+        cstk @ fr! cstk fr IrForwardPutsFrame.size + !
         0 repl!
         0 oi!
         while oi b.order.len@ u< do
             b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] t!
             0 k!
             while k 128 < do
-                fp__ k 3 shl + -1 !
+                fr.held.addr k 3 shl + -1 !
                 k 1 + k!
             end
             0 off!
@@ -10240,7 +10536,7 @@ word ir_forward_puts
                 end end end end
                 sw!
                 sw 0 == if
-                    in_ if fp__ at 3 shl + @ 0 >= else 0 end if
+                    in_ if fr.held.addr at 3 shl + @ 0 >= else 0 end if
                         repl not if
                             b.values.len@ 1 + 8 ir_calloc repl!
                             0 x!
@@ -10249,21 +10545,21 @@ word ir_forward_puts
                                 x 1 + x!
                             end
                         end
-                        repl id 3 shl + fp__ at 3 shl + @ !
+                        repl id 3 shl + fr.held.addr at 3 shl + @ !
                         i 1 + i! continue
                     end
                     in_ if
-                        fp__ at 3 shl + id !
+                        fr.held.addr at 3 shl + id !
                     end
                     -1 sw!
                 end
                 sw 1 == if
                     in_ if
-                        fp__ at 3 shl + v.a@ !
+                        fr.held.addr at 3 shl + v.a@ !
                     else
                         0 k_2!
                         while k_2 128 < do
-                            fp__ k_2 3 shl + -1 !
+                            fr.held.addr k_2 3 shl + -1 !
                             k_2 1 + k_2!
                         end
                     end
@@ -10276,7 +10572,7 @@ word ir_forward_puts
                 sw 3 == if
                     0 k_3!
                     while k_3 128 < do
-                        fp__ k_3 3 shl + -1 !
+                        fr.held.addr k_3 3 shl + -1 !
                         k_3 1 + k_3!
                     end
                     0 off!
@@ -10291,7 +10587,7 @@ word ir_forward_puts
             oi 1 + oi!
         end
         repl not if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         0 x_2!
         while x_2 b.values.len@ u< do
@@ -10361,21 +10657,25 @@ word ir_forward_puts
             oi_2 1 + oi_2!
         end
         repl c-free
-        cstk fp__ !
+        cstk fr !
     end
+end
+
+struct IrDropSamePutsFrame
+    field held int 128
 end
 
 #ir_drop_same_puts [* | b:IrBuilder] -> [*]
 word ir_drop_same_puts
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder oi t:IrBlock k off w i id v:IrValue at in_ sw k_2 k_3 fp__ in
-        cstk @ fp__! cstk fp__ 1024 + !
+    let b:IrBuilder oi t:IrBlock k off w i id v:IrValue at in_ sw k_2 k_3 fr:IrDropSamePutsFrame in
+        cstk @ fr! cstk fr IrDropSamePutsFrame.size + !
         0 oi!
         while oi b.order.len@ u< do
             b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] t!
             0 k!
             while k 128 < do
-                fp__ k 3 shl + -1 !
+                fr.held.addr k 3 shl + -1 !
                 k 1 + k!
             end
             0 off!
@@ -10397,20 +10697,20 @@ word ir_drop_same_puts
                 sw!
                 sw 0 == if
                     in_ if
-                        fp__ at 3 shl + id !
+                        fr.held.addr at 3 shl + id !
                     end
                     -1 sw!
                 end
                 sw 1 == if
-                    in_ if fp__ at 3 shl + @ v.a@ == else 0 end if
+                    in_ if fr.held.addr at 3 shl + @ v.a@ == else 0 end if
                         i 1 + i! continue
                     end
                     in_ if
-                        fp__ at 3 shl + v.a@ !
+                        fr.held.addr at 3 shl + v.a@ !
                     else
                         0 k_2!
                         while k_2 128 < do
-                            fp__ k_2 3 shl + -1 !
+                            fr.held.addr k_2 3 shl + -1 !
                             k_2 1 + k_2!
                         end
                     end
@@ -10423,7 +10723,7 @@ word ir_drop_same_puts
                 sw 3 == if
                     0 k_3!
                     while k_3 128 < do
-                        fp__ k_3 3 shl + -1 !
+                        fr.held.addr k_3 3 shl + -1 !
                         k_3 1 + k_3!
                     end
                     0 off!
@@ -10437,24 +10737,28 @@ word ir_drop_same_puts
             w t.insns.len!
             oi 1 + oi!
         end
-        cstk fp__ !
+        cstk fr !
     end
+end
+
+struct IrPutReadFrame
+    field next int 2
 end
 
 #ir_put_read [*, b:IrBuilder, blk:int, i:int, seen:ptr, seen_pos:ptr, epoch:int | work:IntVec] -> [* | r:flag]
 word ir_put_read
     0 0 0 0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder blk i seen seen_pos epoch work:IntVec cell pos from bi t:IrBlock written j v:IrValue sw n e x fp__ in
-        cstk @ fp__! cstk fp__ 16 + !
+    let b:IrBuilder blk i seen seen_pos epoch work:IntVec cell pos from bi t:IrBlock written j v:IrValue sw n e x fr:IrPutReadFrame in
+        cstk @ fr! cstk fr IrPutReadFrame.size + !
         b.values.data@ b.blocks@ blk IrBlock.[] IrBlock.insns.data@ i 3 shl + @ IrValue.[] IrValue.k@ sx32 cell!
         0 work.len!
         work blk vec-push
         work i sx32 1 + vec-push
         work 0 vec-push
         while work.len@ do
-            work.data@ work.len.addr dup @ 1 - dup rot swap ! 3 shl + @ pos!
-            work.data@ work.len.addr dup @ 1 - dup rot swap ! 3 shl + @ from!
-            work.data@ work.len.addr dup @ 1 - dup rot swap ! 3 shl + @ bi!
+            work ir_vec_pop pos!
+            work ir_vec_pop from!
+            work ir_vec_pop bi!
             b.blocks@ bi IrBlock.[] t!
             0 written!
             from j!
@@ -10472,7 +10776,7 @@ word ir_put_read
                 sw!
                 sw 0 == if
                     pos v.k@ + cell == if
-                        1 cstk fp__ ! ret
+                        1 cstk fr ! ret
                     end
                     -1 sw!
                 end
@@ -10488,17 +10792,17 @@ word ir_put_read
                 end
                 sw 3 == if
                     v.reads@ not if
-                        1 cstk fp__ ! ret
+                        1 cstk fr ! ret
                     end
                     pos v.k@ sx32 + pos!
                     cell pos >= if cell pos v.reads@ + 1 - < else 0 end if
-                        1 cstk fp__ ! ret
+                        1 cstk fr ! ret
                     end
                     pos v.moves@ + pos!
                     -1 sw!
                 end
                 sw 4 == if
-                    1 cstk fp__ ! ret
+                    1 cstk fr ! ret
                 end
                 sw 5 == if
                 end
@@ -10510,29 +10814,29 @@ word ir_put_read
             0 n!
             t.term@ 3 == if
                 g_ir_regmode @ not if
-                    1 cstk fp__ ! ret
+                    1 cstk fr ! ret
                 end
             else
                 t.term@ 1 == if
-                    fp__ n n 1 + n! 3 shl + t.then_e.target@ !
+                    fr.next.addr n n 1 + n! 3 shl + t.then_e.target@ !
                 else
                     t.term@ 2 == if
-                        fp__ n n 1 + n! 3 shl + t.then_e.target@ !
-                        fp__ n n 1 + n! 3 shl + t.else_e.target@ !
+                        fr.next.addr n n 1 + n! 3 shl + t.then_e.target@ !
+                        fr.next.addr n n 1 + n! 3 shl + t.else_e.target@ !
                     else
-                        1 cstk fp__ ! ret
+                        1 cstk fr ! ret
                     end
                 end
             end
             0 e!
             while e n < do
-                fp__ e 3 shl + @ x!
+                fr.next.addr e 3 shl + @ x!
                 x 0 < if
-                    1 cstk fp__ ! ret
+                    1 cstk fr ! ret
                 end
                 seen x 3 shl + @ epoch == if
                     seen_pos x 3 shl + @ pos != if
-                        1 cstk fp__ ! ret
+                        1 cstk fr ! ret
                     end
                     e 1 + e! continue
                 end
@@ -10544,15 +10848,19 @@ word ir_put_read
                 e 1 + e!
             end
         end
-        0 cstk fp__ ! ret
+        0 cstk fr ! ret
     end
+end
+
+struct IrDropDeadPutsFrame
+    field work IntVec
 end
 
 #ir_drop_dead_puts [* | b:IrBuilder] -> [*]
 word ir_drop_dead_puts
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder nputs oi t:IrBlock i seen seen_pos epoch oi_2 bi t_2:IrBlock w i_2 id fp__ in
-        cstk @ fp__! cstk fp__ 24 + !
+    let b:IrBuilder nputs oi t:IrBlock i seen seen_pos epoch oi_2 bi t_2:IrBlock w i_2 id fr:IrDropDeadPutsFrame in
+        cstk @ fr! cstk fr IrDropDeadPutsFrame.size + !
         0 nputs!
         0 oi!
         while oi b.order.len@ u< do
@@ -10565,11 +10873,11 @@ word ir_drop_dead_puts
             oi 1 + oi!
         end
         nputs not if 1 else nputs b.order.len@ * 4000000 u> end if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         b.nblocks@ 1 + 8 ir_calloc seen!
         b.nblocks@ 1 + 8 ir_calloc seen_pos!
-        fp__ vec-init
+        fr.work.addr vec-init
         0 epoch!
         0 oi_2!
         while oi_2 b.order.len@ u< do
@@ -10579,7 +10887,7 @@ word ir_drop_dead_puts
             0 i_2!
             while i_2 t_2.insns.len@ u< do
                 t_2.insns.data@ i_2 3 shl + @ id!
-                b.values.data@ id IrValue.[] IrValue.kind@ 28 == if b bi i_2 seen seen_pos epoch 1 + epoch! epoch fp__ ir_put_read not else 0 end if
+                b.values.data@ id IrValue.[] IrValue.kind@ 28 == if b bi i_2 seen seen_pos epoch 1 + epoch! epoch fr.work.addr ir_put_read not else 0 end if
                     i_2 1 + i_2! continue
                 end
                 t_2.insns.data@ w w 1 + w! 3 shl + id !
@@ -10588,18 +10896,22 @@ word ir_drop_dead_puts
             w t_2.insns.len!
             oi_2 1 + oi_2!
         end
-        fp__ vec-free
+        fr.work.addr vec-free
         seen c-free
         seen_pos c-free
-        cstk fp__ !
+        cstk fr !
     end
+end
+
+struct IrDupReturnsFrame
+    field vals IntVec
 end
 
 #ir_dup_returns [* | b:IrBuilder] -> [*]
 word ir_dup_returns
     0 0 0 0 0 0 0
-    let b:IrBuilder oi blk:IrBlock r:IrBlock i x xv:IrValue fp__ in
-        cstk @ fp__! cstk fp__ 24 + !
+    let b:IrBuilder oi blk:IrBlock r:IrBlock i x xv:IrValue fr:IrDupReturnsFrame in
+        cstk @ fr! cstk fr IrDupReturnsFrame.size + !
         0 oi!
         while oi b.order.len@ u< do
             b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] blk!
@@ -10610,7 +10922,7 @@ word ir_dup_returns
             r.insns.len@ if 1 else r.term@ 3 != end if 1 else blk.then_e.target@ b.order.data@ oi 3 shl + @ == end if
                 oi 1 + oi! continue
             end
-            fp__ vec-init
+            fr.vals.addr vec-init
             0 i!
             while i r.ret_vals.len@ u< do
                 r.ret_vals.data@ i 3 shl + @ x!
@@ -10618,7 +10930,7 @@ word ir_dup_returns
                 xv.kind@ 2 == if xv.block@ blk.then_e.target@ == else 0 end if
                     blk.then_e.args.data@ xv.k@ 3 shl + @ x!
                 end
-                fp__ x vec-push
+                fr.vals.addr x vec-push
                 i 1 + i!
             end
             blk.then_e.args.addr vec-free
@@ -10628,11 +10940,11 @@ word ir_dup_returns
             r.ret_mem@ blk.ret_mem!
             r.ret_adj@ blk.ret_adj!
             r.ret_off@ blk.ret_off!
-            blk.ret_vals.addr fp__ 24 memmove
+            blk.ret_vals.addr fr.vals.addr IntVec.size memmove
             oi 1 + oi!
         end
         b ir_prune_unreachable
-        cstk fp__ !
+        cstk fr !
     end
 end
 
@@ -10695,30 +11007,36 @@ word ir_insert_insn
     end
 end
 
+struct IrSinkAdjsFrame
+    field dom IrDom
+    field out IntVec
+    field stubs IntVec
+end
+
 #ir_sink_adjs [* | b:IrBuilder] -> [*]
 word ir_sink_adjs
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0
-    let b:IrBuilder nb delta pend at_end done oi bi d at t:IrBlock i id v:IrValue x s0 s1 want x_2 i_2 oi_2 bi_2 t_2:IrBlock s0_2 s1_2 e s queued q q_2 bi_3 e_2 ni t_3:IrBlock n:IrBlock edge:IrEdge fp__ in
-        cstk @ fp__! cstk fp__ 144 + !
+    let b:IrBuilder nb delta pend at_end done oi bi d at t:IrBlock i id v:IrValue x s0 s1 want x_2 i_2 oi_2 bi_2 t_2:IrBlock s0_2 s1_2 e s queued q q_2 bi_3 e_2 ni t_3:IrBlock n:IrBlock edge:IrEdge fr:IrSinkAdjsFrame in
+        cstk @ fr! cstk fr IrSinkAdjsFrame.size + !
         b.order.len@ not if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
-        b fp__ ir_dominators
+        b fr.dom.addr ir_dominators
         b.nblocks@ nb!
         nb 1 + 8 ir_calloc delta!
         nb 1 + 8 ir_calloc pend!
         nb 1 + 8 ir_calloc at_end!
         nb 1 + 8 ir_calloc done!
-        fp__ 96 + vec-init
-        fp__ 120 + vec-init
+        fr.out.addr vec-init
+        fr.stubs.addr vec-init
         0 oi!
-        while oi fp__ 40 + @ u< do
-            fp__ 32 + @ oi 3 shl + @ bi!
-            oi if b fp__ bi pend done ir_adj_at_join else 0 end d!
+        while oi fr.dom.order.len@ u< do
+            fr.dom.order.data@ oi 3 shl + @ bi!
+            oi if b fr.dom.addr bi pend done ir_adj_at_join else 0 end d!
             delta bi 3 shl + d !
-            fp__ 104 + 0 !
+            0 fr.out.len!
             0 at!
             b.blocks@ bi IrBlock.[] t!
             0 i!
@@ -10727,29 +11045,29 @@ word ir_sink_adjs
                 b.values.data@ id IrValue.[] v!
                 v.kind@ 33 == if
                     d v.k@ + d!
-                    fp__ 104 + @ at!
+                    fr.out.len@ at!
                     i 1 + i! continue
                 end
                 v.kind@ 28 == if 1 else v.kind@ 27 == end if
                     v.k@ d + v.k!
-                    fp__ 104 + @ 1 + at!
+                    fr.out.len@ 1 + at!
                 else
                     v.kind@ 30 == if
                         v.k@ d + v.k!
                         0 d!
-                        fp__ 104 + @ 1 + at!
+                        fr.out.len@ 1 + at!
                     else
                         v.kind@ 36 == if
                             d if
-                                fp__ 96 + b bi d ir_adj_value vec-push
+                                fr.out.addr b bi d ir_adj_value vec-push
                             end
                             b.blocks@ bi IrBlock.[] t!
                             0 d!
-                            fp__ 104 + @ 1 + at!
+                            fr.out.len@ 1 + at!
                         end
                     end
                 end
-                fp__ 96 + id vec-push
+                fr.out.addr id vec-push
                 i 1 + i!
             end
             b.blocks@ bi IrBlock.[] t!
@@ -10759,9 +11077,9 @@ word ir_sink_adjs
                 else
                     d if
                         b bi d ir_adj_value x!
-                        fp__ 96 + -1 vec-push
-                        fp__ 96 + @ at 1 + 3 shl + fp__ 96 + @ at 3 shl + fp__ 104 + @ 1 - at - 8 * c-memmove drop
-                        fp__ 96 + @ at 3 shl + x !
+                        fr.out.addr -1 vec-push
+                        fr.out.data@ at 1 + 3 shl + fr.out.data@ at 3 shl + fr.out.len@ 1 - at - 8 * c-memmove drop
+                        fr.out.data@ at 3 shl + x !
                     end
                 end
                 0 d!
@@ -10773,16 +11091,16 @@ word ir_sink_adjs
                         done s0 3 shl + @ if delta s0 3 shl + @ else delta s1 3 shl + @ end want!
                         d want != if
                             b bi d want - ir_adj_value x_2!
-                            fp__ 96 + -1 vec-push
-                            fp__ 96 + @ at 1 + 3 shl + fp__ 96 + @ at 3 shl + fp__ 104 + @ 1 - at - 8 * c-memmove drop
-                            fp__ 96 + @ at 3 shl + x_2 !
+                            fr.out.addr -1 vec-push
+                            fr.out.data@ at 1 + 3 shl + fr.out.data@ at 3 shl + fr.out.len@ 1 - at - 8 * c-memmove drop
+                            fr.out.data@ at 3 shl + x_2 !
                             at 1 + at!
                             want d!
                         end
                         s1 s0 != if done s0 3 shl + @ 0 != else 0 end if done s1 3 shl + @ 0 != else 0 end if delta s1 3 shl + @ d != else 0 end if
-                            fp__ 120 + bi vec-push
-                            fp__ 120 + 1 vec-push
-                            fp__ 120 + d delta s1 3 shl + @ - sx32 vec-push
+                            fr.stubs.addr bi vec-push
+                            fr.stubs.addr 1 vec-push
+                            fr.stubs.addr d delta s1 3 shl + @ - sx32 vec-push
                         end
                     end
                 end
@@ -10790,8 +11108,8 @@ word ir_sink_adjs
             b.blocks@ bi IrBlock.[] t!
             0 t.insns.len!
             0 i_2!
-            while i_2 fp__ 104 + @ u< do
-                t.insns.addr fp__ 96 + @ i_2 3 shl + @ vec-push
+            while i_2 fr.out.len@ u< do
+                t.insns.addr fr.out.data@ i_2 3 shl + @ vec-push
                 i_2 1 + i_2!
             end
             pend bi 3 shl + d !
@@ -10800,8 +11118,8 @@ word ir_sink_adjs
             oi 1 + oi!
         end
         0 oi_2!
-        while oi_2 fp__ 40 + @ u< do
-            fp__ 32 + @ oi_2 3 shl + @ bi_2!
+        while oi_2 fr.dom.order.len@ u< do
+            fr.dom.order.data@ oi_2 3 shl + @ bi_2!
             b.blocks@ bi_2 IrBlock.[] t_2!
             t_2.term@ 1 != if t_2.term@ 2 != else 0 end if
                 oi_2 1 + oi_2! continue
@@ -10819,45 +11137,45 @@ word ir_sink_adjs
                 e if s1_2 else s0_2 end s!
                 0 queued!
                 0 q!
-                while q fp__ 128 + @ u< do
-                    fp__ 120 + @ q 3 shl + @ bi_2 == if fp__ 120 + @ q 1 + 3 shl + @ e == else 0 end if
+                while q fr.stubs.len@ u< do
+                    fr.stubs.data@ q 3 shl + @ bi_2 == if fr.stubs.data@ q 1 + 3 shl + @ e == else 0 end if
                         1 queued!
                     end
                     q 3 + q!
                 end
                 queued not if pend bi_2 3 shl + @ delta s 3 shl + @ != else 0 end if
-                    fp__ 120 + bi_2 vec-push
-                    fp__ 120 + e vec-push
-                    fp__ 120 + pend bi_2 3 shl + @ delta s 3 shl + @ - sx32 vec-push
+                    fr.stubs.addr bi_2 vec-push
+                    fr.stubs.addr e vec-push
+                    fr.stubs.addr pend bi_2 3 shl + @ delta s 3 shl + @ - sx32 vec-push
                 end
                 e 1 + e!
             end
             oi_2 1 + oi_2!
         end
-        b fp__ ir_dom_free
+        b fr.dom.addr ir_dom_free
         0 q_2!
-        while q_2 fp__ 128 + @ u< do
-            fp__ 120 + @ q_2 3 shl + @ bi_3!
-            fp__ 120 + @ q_2 1 + 3 shl + @ e_2!
+        while q_2 fr.stubs.len@ u< do
+            fr.stubs.data@ q_2 3 shl + @ bi_3!
+            fr.stubs.data@ q_2 1 + 3 shl + @ e_2!
             b 0 ir_new_block ni!
             b.blocks@ bi_3 IrBlock.[] t_3!
             b.blocks@ ni IrBlock.[] n!
             e_2 if t_3.else_e.addr else t_3.then_e.addr end edge!
             1 n.term!
-            n.then_e.addr edge 32 memmove
+            n.then_e.addr edge IrEdge.size memmove
             ni edge.target!
             edge.args.addr vec-init
-            n.insns.addr b ni fp__ 120 + @ q_2 2 + 3 shl + @ ir_adj_value vec-push
+            n.insns.addr b ni fr.stubs.data@ q_2 2 + 3 shl + @ ir_adj_value vec-push
             b.order.addr ni vec-push
             q_2 3 + q_2!
         end
-        fp__ 96 + vec-free
-        fp__ 120 + vec-free
+        fr.out.addr vec-free
+        fr.stubs.addr vec-free
         delta c-free
         pend c-free
         at_end c-free
         done c-free
-        cstk fp__ !
+        cstk fr !
     end
 end
 
@@ -10960,11 +11278,15 @@ word ir_load_fuses
     end
 end
 
+struct IrDropDeadStoresFrame
+    field pending IntVec
+end
+
 #ir_drop_dead_stores [* | b:IrBuilder] -> [*]
 word ir_drop_dead_stores
     0 0 0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder nv norepl x oi blk:IrBlock i v val:IrValue k pv:IrValue k_2 fp__ in
-        cstk @ fp__! cstk fp__ 24 + !
+    let b:IrBuilder nv norepl x oi blk:IrBlock i v val:IrValue k pv:IrValue k_2 fr:IrDropDeadStoresFrame in
+        cstk @ fr! cstk fr IrDropDeadStoresFrame.size + !
         b.values.len@ nv!
         nv 1 + 8 ir_calloc norepl!
         0 x!
@@ -10972,34 +11294,34 @@ word ir_drop_dead_stores
             norepl x 3 shl + -1 !
             x 1 + x!
         end
-        fp__ vec-init
+        fr.pending.addr vec-init
         0 oi!
         while oi b.order.len@ u< do
             b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] blk!
-            fp__ 8 + 0 !
+            0 fr.pending.len!
             0 i!
             while i blk.insns.len@ u< do
                 blk.insns.data@ i 3 shl + @ v!
                 b.values.data@ v IrValue.[] val!
                 val.kind@ 19 == if 1 else val.kind@ 20 == end if
                     0 k!
-                    while k fp__ 8 + @ u< do
-                        b.values.data@ fp__ @ k 3 shl + @ IrValue.[] pv!
+                    while k fr.pending.len@ u< do
+                        b.values.data@ fr.pending.data@ k 3 shl + @ IrValue.[] pv!
                         pv.kind@ val.kind@ == if pv val ir_same_addr 0 != else 0 end if
-                            b fp__ @ k 3 shl + @ ir_kill
-                            fp__ @ k 3 shl + fp__ @ fp__ 8 + dup @ 1 - dup rot swap ! 3 shl + @ !
+                            b fr.pending.data@ k 3 shl + @ ir_kill
+                            fr.pending.data@ k 3 shl + fr.pending.addr ir_vec_pop !
                             break
                         end
                         k 1 + k!
                     end
-                    fp__ v vec-push
+                    fr.pending.addr v vec-push
                     i 1 + i! continue
                 end
                 val.kind@ 17 == if 1 else val.kind@ 18 == end if
                     0 k_2!
-                    while k_2 fp__ 8 + @ u< do
-                        b norepl b.values.data@ fp__ @ k_2 3 shl + @ IrValue.[] val ir_may_alias if
-                            fp__ @ k_2 3 shl + fp__ @ fp__ 8 + dup @ 1 - dup rot swap ! 3 shl + @ !
+                    while k_2 fr.pending.len@ u< do
+                        b norepl b.values.data@ fr.pending.data@ k_2 3 shl + @ IrValue.[] val ir_may_alias if
+                            fr.pending.data@ k_2 3 shl + fr.pending.addr ir_vec_pop !
                         else
                             k_2 1 + k_2!
                         end
@@ -11007,16 +11329,23 @@ word ir_drop_dead_stores
                     i 1 + i! continue
                 end
                 val.kind@ 30 == if 1 else val.kind@ 36 == end if 1 else val.kind@ 34 == end if 1 else val.kind@ 27 == end if 1 else val.kind@ 31 == end if 1 else val.kind@ 32 == end if 1 else val.kind@ 33 == end if
-                    fp__ 8 + 0 !
+                    0 fr.pending.len!
                 end
                 i 1 + i!
             end
             oi 1 + oi!
         end
-        fp__ vec-free
+        fr.pending.addr vec-free
         norepl c-free
-        cstk fp__ !
+        cstk fr !
     end
+end
+
+struct IrPreLoadsFrame
+    field d IrDom
+    field known IntVec
+    field xv IrValue
+    field ops int 2
 end
 
 #ir_pre_loads [* | b:IrBuilder] -> [*]
@@ -11024,12 +11353,12 @@ word ir_pre_loads
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder nv uses user x oi t:IrBlock i u uv:IrValue def norepl x_2 oi_2 bi t_2:IrBlock i_2 i_3 oi_3 ji head e at x_3 ok k o missing nmissing e_2 q v kv:IrValue side o_2 np made mv:IrValue e_3 q_2 v_2 w qb:IrBlock edge:IrEdge j:IrBlock fp__ in
-        cstk @ fp__! cstk fp__ 256 + !
+    let b:IrBuilder nv uses user x oi t:IrBlock i u uv:IrValue def norepl x_2 oi_2 bi t_2:IrBlock i_2 i_3 oi_3 ji head e at x_3 ok k o missing nmissing e_2 q v kv:IrValue side o_2 np made mv:IrValue e_3 q_2 v_2 w qb:IrBlock edge:IrEdge j:IrBlock fr:IrPreLoadsFrame in
+        cstk @ fr! cstk fr IrPreLoadsFrame.size + !
         b.nblocks@ 400 u> if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
-        b fp__ ir_dominators
+        b fr.d.addr ir_dominators
         b.values.len@ nv!
         b ir_use_counts uses!
         nv 1 + 8 ir_calloc user!
@@ -11079,17 +11408,17 @@ word ir_pre_loads
             end
             oi_2 1 + oi_2!
         end
-        fp__ 96 + vec-init
+        fr.known.addr vec-init
         0 oi_3!
-        while oi_3 fp__ 40 + @ u< do
-            fp__ 32 + @ oi_3 3 shl + @ ji!
-            fp__ @ ji 24 * + 8 + @ 2 u< if
+        while oi_3 fr.d.order.len@ u< do
+            fr.d.order.data@ oi_3 3 shl + @ ji!
+            fr.d.preds@ ji IntVec.[] IntVec.len@ 2 u< if
                 oi_3 1 + oi_3! continue
             end
             0 head!
             0 e!
-            while e fp__ @ ji 24 * + 8 + @ u< if head not else 0 end do
-                fp__ ji fp__ @ ji 24 * + @ e 3 shl + @ ir_dominates head!
+            while e fr.d.preds@ ji IntVec.[] IntVec.len@ u< if head not else 0 end do
+                fr.d.addr ji fr.d.preds@ ji IntVec.[] IntVec.data@ e 3 shl + @ ir_dominates head!
                 e 1 + e!
             end
             head if
@@ -11098,29 +11427,29 @@ word ir_pre_loads
             0 at!
             while at b.blocks@ ji IrBlock.[] IrBlock.insns.len@ u< do
                 b.blocks@ ji IrBlock.[] IrBlock.insns.data@ at 3 shl + @ x_3!
-                fp__ 120 + b.values.data@ x_3 IrValue.[] 120 memmove
-                fp__ 120 + ci32@ ir_writes_memory if
+                fr.xv.addr b.values.data@ x_3 IrValue.[] IrValue.size memmove
+                fr.xv.kind@ ir_writes_memory if
                     break
                 end
-                fp__ 120 + ci32@ 17 != if fp__ 120 + ci32@ 18 != else 0 end if
+                fr.xv.kind@ 17 != if fr.xv.kind@ 18 != else 0 end if
                     at 1 + at! continue
                 end
                 x_3 nv u< if b uses user x_3 ir_load_fuses 0 != else 0 end if
                     at 1 + at! continue
                 end
                 1 ok!
-                fp__ 240 + 16 0 fill-bytes
-                fp__ 240 + fp__ 128 + ci32@ ! fp__ 248 + fp__ 152 + ci32@ !
+                fr.ops.addr 16 0 fill-bytes
+                0 fr.xv.a@ fr.ops![] 1 fr.xv.c@ fr.ops![]
                 0 k!
                 while k 2 < if ok 0 != else 0 end do
-                    fp__ 240 + k 3 shl + @ o!
+                    k fr.ops@[] o!
                     o 0 < if 1 else b o 0 ir_is_const 0 != end if
                         k 1 + k! continue
                     end
                     o nv u< if def o 3 shl + @ 0 < else 0 end if b.values.data@ o IrValue.[] IrValue.kind@ 1 == else 0 end if
                         k 1 + k! continue
                     end
-                    o nv u>= if 1 else def o 3 shl + @ 0 < end if 1 else def o 3 shl + @ ji == end if 1 else fp__ def o 3 shl + @ ji ir_dominates not end if
+                    o nv u>= if 1 else def o 3 shl + @ 0 < end if 1 else def o 3 shl + @ ji == end if 1 else fr.d.addr def o 3 shl + @ ji ir_dominates not end if
                         0 ok!
                     end
                     k 1 + k!
@@ -11128,17 +11457,17 @@ word ir_pre_loads
                 ok not if
                     at 1 + at! continue
                 end
-                fp__ 104 + 0 !
+                0 fr.known.len!
                 -1 missing!
                 0 nmissing!
                 0 e_2!
-                while e_2 fp__ @ ji 24 * + 8 + @ u< if ok 0 != else 0 end do
-                    fp__ @ ji 24 * + @ e_2 3 shl + @ q!
-                    e_2 if fp__ @ ji 24 * + e_2 ir_seen_before 0 != else 0 end if
-                        fp__ 96 + fp__ 96 + @ @ vec-push
+                while e_2 fr.d.preds@ ji IntVec.[] IntVec.len@ u< if ok 0 != else 0 end do
+                    fr.d.preds@ ji IntVec.[] IntVec.data@ e_2 3 shl + @ q!
+                    e_2 if fr.d.preds@ ji IntVec.[] e_2 ir_seen_before 0 != else 0 end if
+                        fr.known.addr fr.known.data@ @ vec-push
                         e_2 1 + e_2! continue
                     end
-                    fp__ 16 + @ q 3 shl + @ 0 < if -1 else b fp__ norepl q fp__ 120 + ir_load_known_at end v!
+                    fr.d.rpo@ q 3 shl + @ 0 < if -1 else b fr.d.addr norepl q fr.xv.addr ir_load_known_at end v!
                     v 0 >= if v nv u< else 0 end if
                         b.values.data@ v IrValue.[] kv!
                         kv.kind@ 17 == if 1 else kv.kind@ 18 == end if b uses user v ir_load_fuses 0 != else 0 end if
@@ -11148,7 +11477,7 @@ word ir_pre_loads
                             0 side!
                             while side 2 < do
                                 side if kv.b@ else kv.a@ end o_2!
-                                o_2 0 >= if b.values.data@ o_2 IrValue.[] IrValue.kind@ fp__ 120 + ci32@ == else 0 end if b.values.data@ o_2 IrValue.[] fp__ 120 + ir_same_addr 0 != else 0 end if
+                                o_2 0 >= if b.values.data@ o_2 IrValue.[] IrValue.kind@ fr.xv.kind@ == else 0 end if b.values.data@ o_2 IrValue.[] fr.xv.addr ir_same_addr 0 != else 0 end if
                                     0 ok!
                                 end
                                 side 1 + side!
@@ -11158,14 +11487,14 @@ word ir_pre_loads
                     v 0 < if
                         nmissing 1 + nmissing!
                         q missing!
-                        b.blocks@ q IrBlock.[] IrBlock.term@ 1 != if 1 else q ji == end if 1 else fp__ 16 + @ q 3 shl + @ 0 < end if
+                        b.blocks@ q IrBlock.[] IrBlock.term@ 1 != if 1 else q ji == end if 1 else fr.d.rpo@ q 3 shl + @ 0 < end if
                             0 ok!
                         end
                     end
-                    fp__ 96 + v vec-push
+                    fr.known.addr v vec-push
                     e_2 1 + e_2!
                 end
-                ok not if 1 else nmissing 1 > end if 1 else nmissing fp__ @ ji 24 * + 8 + @ sx32 == end if
+                ok not if 1 else nmissing 1 > end if 1 else nmissing fr.d.preds@ ji IntVec.[] IntVec.len@ sx32 == end if
                     at 1 + at! continue
                 end
                 b 2 -1 -1 b.blocks@ ji IrBlock.[] IrBlock.params.len@ ir_value np!
@@ -11173,22 +11502,22 @@ word ir_pre_loads
                 b.blocks@ ji IrBlock.[] IrBlock.params.addr np vec-push
                 -1 made!
                 missing 0 >= if
-                    b fp__ 120 + ci32@ fp__ 128 + ci32@ fp__ 132 + ci32@ fp__ 136 + @ ir_value made!
+                    b fr.xv.kind@ fr.xv.a@ fr.xv.b@ fr.xv.k@ ir_value made!
                     b.values.data@ made IrValue.[] mv!
-                    fp__ 152 + ci32@ mv.c!
-                    fp__ 156 + ci32@ mv.scale!
-                    fp__ 160 + @ mv.disp!
-                    fp__ 144 + @ mv.label!
+                    fr.xv.c@ mv.c!
+                    fr.xv.scale@ mv.scale!
+                    fr.xv.disp@ mv.disp!
+                    fr.xv.label@ mv.label!
                     missing mv.block!
                     b.blocks@ missing IrBlock.[] IrBlock.insns.addr made vec-push
                 end
                 0 e_3!
-                while e_3 fp__ @ ji 24 * + 8 + @ u< do
-                    fp__ @ ji 24 * + @ e_3 3 shl + @ q_2!
-                    e_3 if fp__ @ ji 24 * + e_3 ir_seen_before 0 != else 0 end if
+                while e_3 fr.d.preds@ ji IntVec.[] IntVec.len@ u< do
+                    fr.d.preds@ ji IntVec.[] IntVec.data@ e_3 3 shl + @ q_2!
+                    e_3 if fr.d.preds@ ji IntVec.[] e_3 ir_seen_before 0 != else 0 end if
                         e_3 1 + e_3! continue
                     end
-                    q_2 missing == if made else fp__ 96 + @ e_3 3 shl + @ end v_2!
+                    q_2 missing == if made else fr.known.data@ e_3 3 shl + @ end v_2!
                     0 w!
                     while w 2 < do
                         b.blocks@ q_2 IrBlock.[] qb!
@@ -11212,14 +11541,20 @@ word ir_pre_loads
             end
             oi_3 1 + oi_3!
         end
-        fp__ 96 + vec-free
+        fr.known.addr vec-free
         def c-free
         norepl c-free
         uses c-free
         user c-free
-        b fp__ ir_dom_free
-        cstk fp__ !
+        b fr.d.addr ir_dom_free
+        cstk fr !
     end
+end
+
+struct IrLicmFrame
+    field d IrDom
+    field moved IntVec
+    field ops int 6
 end
 
 #ir_licm [* | b:IrBuilder] -> [*]
@@ -11228,14 +11563,14 @@ word ir_licm
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder round nb nv def x entry k oi bi t:IrBlock i i_2 in_loop hoisted moved_now work changed ri h nw back e q q_2 e_2 r pre ways ok e_3 q_3 oi_2 bi_2 t_2:IrBlock i_3 k_2 oi_3 bi_3 t_3:IrBlock i_4 v val:IrValue sw inv nops x_2 s2 o at ni pb:IrBlock n:IrBlock edge:IrEdge hp m v_2 t_4:IrBlock i_5 fp__ in
-        cstk @ fp__! cstk fp__ 168 + !
+    let b:IrBuilder round nb nv def x entry k oi bi t:IrBlock i i_2 in_loop hoisted moved_now work changed ri h nw back e q q_2 e_2 r pre ways ok e_3 q_3 oi_2 bi_2 t_2:IrBlock i_3 k_2 oi_3 bi_3 t_3:IrBlock i_4 v val:IrValue sw inv nops x_2 s2 o at ni pb:IrBlock n:IrBlock edge:IrEdge hp m v_2 t_4:IrBlock i_5 fr:IrLicmFrame in
+        cstk @ fr! cstk fr IrLicmFrame.size + !
         b.nblocks@ 400 u> if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         0 round!
         while round 3 < do
-            b fp__ ir_dominators
+            b fr.d.addr ir_dominators
             b.nblocks@ nb!
             b.values.len@ nv!
             nv 1 + 8 ir_calloc def!
@@ -11273,9 +11608,9 @@ word ir_licm
             nv 1 + 8 ir_calloc moved_now!
             nb 1 + 8 ir_calloc work!
             0 changed!
-            fp__ 40 + @ ri!
+            fr.d.order.len@ ri!
             while ri ri 1 - ri! 0 u> do
-                fp__ 32 + @ ri 3 shl + @ h!
+                fr.d.order.data@ ri 3 shl + @ h!
                 h entry == if
                     continue
                 end
@@ -11284,9 +11619,9 @@ word ir_licm
                 0 back!
                 in_loop h 3 shl + 1 !
                 0 e!
-                while e fp__ @ h 24 * + 8 + @ u< do
-                    fp__ @ h 24 * + @ e 3 shl + @ q!
-                    fp__ 16 + @ q 3 shl + @ 0 < if 1 else fp__ h q ir_dominates not end if
+                while e fr.d.preds@ h IntVec.[] IntVec.len@ u< do
+                    fr.d.preds@ h IntVec.[] IntVec.data@ e 3 shl + @ q!
+                    fr.d.rpo@ q 3 shl + @ 0 < if 1 else fr.d.addr h q ir_dominates not end if
                         e 1 + e! continue
                     end
                     1 back!
@@ -11303,9 +11638,9 @@ word ir_licm
                 while nw do
                     work nw 1 - nw! nw 3 shl + @ q_2!
                     0 e_2!
-                    while e_2 fp__ @ q_2 24 * + 8 + @ u< do
-                        fp__ @ q_2 24 * + @ e_2 3 shl + @ r!
-                        fp__ 16 + @ r 3 shl + @ 0 < if 1 else in_loop r 3 shl + @ 0 != end if
+                    while e_2 fr.d.preds@ q_2 IntVec.[] IntVec.len@ u< do
+                        fr.d.preds@ q_2 IntVec.[] IntVec.data@ e_2 3 shl + @ r!
+                        fr.d.rpo@ r 3 shl + @ 0 < if 1 else in_loop r 3 shl + @ 0 != end if
                             e_2 1 + e_2! continue
                         end
                         in_loop r 3 shl + 1 !
@@ -11317,8 +11652,8 @@ word ir_licm
                 0 ways!
                 1 ok!
                 0 e_3!
-                while e_3 fp__ @ h 24 * + 8 + @ u< if ok 0 != else 0 end do
-                    fp__ @ h 24 * + @ e_3 3 shl + @ q_3!
+                while e_3 fr.d.preds@ h IntVec.[] IntVec.len@ u< if ok 0 != else 0 end do
+                    fr.d.preds@ h IntVec.[] IntVec.data@ e_3 3 shl + @ q_3!
                     in_loop q_3 3 shl + @ if
                         e_3 1 + e_3! continue
                     end
@@ -11329,12 +11664,12 @@ word ir_licm
                     ways 1 + ways!
                     e_3 1 + e_3!
                 end
-                ok not if 1 else pre 0 < end if 1 else ways 1 != end if 1 else fp__ 16 + @ pre 3 shl + @ 0 < end if
+                ok not if 1 else pre 0 < end if 1 else ways 1 != end if 1 else fr.d.rpo@ pre 3 shl + @ 0 < end if
                     continue
                 end
                 0 oi_2!
-                while oi_2 fp__ 40 + @ u< if ok 0 != else 0 end do
-                    fp__ 32 + @ oi_2 3 shl + @ bi_2!
+                while oi_2 fr.d.order.len@ u< if ok 0 != else 0 end do
+                    fr.d.order.data@ oi_2 3 shl + @ bi_2!
                     in_loop bi_2 3 shl + @ not if
                         oi_2 1 + oi_2! continue
                     end
@@ -11352,16 +11687,16 @@ word ir_licm
                 ok not if
                     continue
                 end
-                fp__ 96 + vec-init
+                fr.moved.addr vec-init
                 0 oi_3!
-                while oi_3 fp__ 40 + @ u< if fp__ 104 + @ 4 u< else 0 end do
-                    fp__ 32 + @ oi_3 3 shl + @ bi_3!
+                while oi_3 fr.d.order.len@ u< if fr.moved.len@ 4 u< else 0 end do
+                    fr.d.order.data@ oi_3 3 shl + @ bi_3!
                     in_loop bi_3 3 shl + @ not if
                         oi_3 1 + oi_3! continue
                     end
                     b.blocks@ bi_3 IrBlock.[] t_3!
                     0 i_4!
-                    while i_4 t_3.insns.len@ u< if fp__ 104 + @ 4 u< else 0 end do
+                    while i_4 t_3.insns.len@ u< if fr.moved.len@ 4 u< else 0 end do
                         t_3.insns.data@ i_4 3 shl + @ v!
                         b.values.data@ v IrValue.[] val!
                         val.kind@ sw!
@@ -11380,17 +11715,17 @@ word ir_licm
                             i_4 1 + i_4! continue
                         end
                         val.nargs@ 4 <= inv!
-                        fp__ 120 + 48 0 fill-bytes
-                        fp__ 120 + val.a@ ! fp__ 128 + val.b@ ! fp__ 136 + -1 ! fp__ 144 + -1 ! fp__ 152 + -1 ! fp__ 160 + -1 !
+                        fr.ops.addr 48 0 fill-bytes
+                        0 val.a@ fr.ops![] 1 val.b@ fr.ops![] 2 -1 fr.ops![] 3 -1 fr.ops![] 4 -1 fr.ops![] 5 -1 fr.ops![]
                         2 nops!
                         0 x_2!
                         while x_2 val.nargs@ < if inv 0 != else 0 end do
-                            fp__ 120 + nops nops 1 + nops! 3 shl + x_2 val.args@[] !
+                            nops nops 1 + nops! x_2 val.args@[] fr.ops![]
                             x_2 1 + x_2!
                         end
                         0 s2!
                         while s2 nops < if inv 0 != else 0 end do
-                            fp__ 120 + s2 3 shl + @ o!
+                            s2 fr.ops@[] o!
                             o 0 < if 1 else b o 0 ir_is_const 0 != end if 1 else o nv u< if hoisted o 3 shl + @ 0 != else 0 end end if
                                 s2 1 + s2! continue
                             end
@@ -11409,13 +11744,13 @@ word ir_licm
                             i_4 1 + i_4! continue
                         end
                         hoisted v 3 shl + 1 !
-                        fp__ 96 + v vec-push
+                        fr.moved.addr v vec-push
                         i_4 1 + i_4!
                     end
                     oi_3 1 + oi_3!
                 end
-                fp__ 104 + @ not if
-                    fp__ 96 + vec-free
+                fr.moved.len@ not if
+                    fr.moved.addr vec-free
                     continue
                 end
                 pre at!
@@ -11425,7 +11760,7 @@ word ir_licm
                     b.blocks@ ni IrBlock.[] n!
                     pb.then_e.target@ h == if pb.then_e.addr else pb.else_e.addr end edge!
                     1 n.term!
-                    n.then_e.addr edge ir_edge_copy 32 memmove
+                    n.then_e.addr edge ir_edge_copy IrEdge.size memmove
                     edge.args.addr vec-free
                     edge.args.addr vec-init
                     ni edge.target!
@@ -11439,8 +11774,8 @@ word ir_licm
                     ni at!
                 end
                 0 m!
-                while m fp__ 104 + @ u< do
-                    fp__ 96 + @ m 3 shl + @ v_2!
+                while m fr.moved.len@ u< do
+                    fr.moved.data@ m 3 shl + @ v_2!
                     b.blocks@ def v_2 3 shl + @ IrBlock.[] t_4!
                     0 i_5!
                     while i_5 t_4.insns.len@ u< do
@@ -11457,7 +11792,7 @@ word ir_licm
                     moved_now v_2 3 shl + 1 !
                     m 1 + m!
                 end
-                fp__ 96 + vec-free
+                fr.moved.addr vec-free
                 1 changed!
             end
             def c-free
@@ -11465,13 +11800,13 @@ word ir_licm
             hoisted c-free
             moved_now c-free
             work c-free
-            b fp__ ir_dom_free
+            b fr.d.addr ir_dom_free
             changed not if
                 break
             end
             round 1 + round!
         end
-        cstk fp__ !
+        cstk fr !
     end
 end
 
@@ -11497,28 +11832,32 @@ word ir_hoist_pure
     end
 end
 
+struct IrHoistPureOneFrame
+    field d IrDom
+end
+
 #ir_hoist_pure_one [* | b:IrBuilder] -> [* | moved]
 # One call moved out of a loop, an inner loop's first.
 word ir_hoist_pure_one
     0 0 0 0 0 0 0
-    let b:IrBuilder in_loop inl ri h pre done fp__ in
-        cstk @ fp__! cstk fp__ 96 + !
-        b fp__ ir_dominators
+    let b:IrBuilder in_loop inl ri h pre done fr:IrHoistPureOneFrame in
+        cstk @ fr! cstk fr IrHoistPureOneFrame.size + !
+        b fr.d.addr ir_dominators
         b.nblocks@ 1 + 8 ir_calloc in_loop!
         b.values.len@ 1 + 8 ir_calloc inl!
-        fp__ 40 + @ ri!
+        fr.d.order.len@ ri!
         while ri 0 u> if done not else 0 end do
             ri 1 - ri!
-            fp__ 32 + @ ri 3 shl + @ h!
-            h b.order.data@ @ != if b fp__ h in_loop ir_loop_blocks else 0 end if
-                b fp__ h in_loop ir_loop_pre pre!
-                pre 0 >= if b fp__ h in_loop inl pre ir_hoist_pure_from done! end
+            fr.d.order.data@ ri 3 shl + @ h!
+            h b.order.data@ @ != if b fr.d.addr h in_loop ir_loop_blocks else 0 end if
+                b fr.d.addr h in_loop ir_loop_pre pre!
+                pre 0 >= if b fr.d.addr h in_loop inl pre ir_hoist_pure_from done! end
             end
         end
         in_loop c-free
         inl c-free
-        b fp__ ir_dom_free
-        cstk fp__ !
+        b fr.d.addr ir_dom_free
+        cstk fr !
         done
     end
 end
@@ -11680,7 +12019,7 @@ word ir_loop_entry
         b.blocks@ ni IrBlock.[] n!
         b.blocks@ pre IrBlock.[] dup IrBlock.then_e.target@ h != ir_edge_of edge!
         1 n.term!
-        n.then_e.addr edge ir_edge_copy 32 memmove
+        n.then_e.addr edge ir_edge_copy IrEdge.size memmove
         edge.args.addr vec-free
         edge.args.addr vec-init
         ni edge.target!
@@ -12096,6 +12435,11 @@ word ir_bitset_has
     end
 end
 
+struct RegNames
+    field names ptr 5
+    field bit int
+end
+
 #ir_reg_name_bit [*, name:ptr | n:int] -> [* | r:int]
 word ir_reg_name_bit
     0 0
@@ -12103,9 +12447,9 @@ word ir_reg_name_bit
         0 r!
         while r 480 48 u/ u< do
             0 k!
-            while k 5 < if ir_reg_name_bit__regs r 48 * + k 3 shl + @ 0 != else 0 end do
-                ir_reg_name_bit__regs r 48 * + k 3 shl + @ c-strlen n == if ir_reg_name_bit__regs r 48 * + k 3 shl + @ name n c-strncasecmp 0 == else 0 end if
-                    1 ir_reg_name_bit__regs r 48 * + 40 + @ shl ret
+            while k 5 < if ir_reg_name_bit__regs r RegNames.[] k RegNames.names@[] 0 != else 0 end do
+                ir_reg_name_bit__regs r RegNames.[] k RegNames.names@[] c-strlen n == if ir_reg_name_bit__regs r RegNames.[] k RegNames.names@[] name n c-strncasecmp 0 == else 0 end if
+                    1 ir_reg_name_bit__regs r RegNames.[] RegNames.bit@ shl ret
                 end
                 k 1 + k!
             end
@@ -12186,12 +12530,16 @@ word ir_has_operands?
     end
 end
 
+struct IrAsmTextClobbersFrame
+    field mnem u8 16
+end
+
 #ir_asm_text_clobbers [*, p:ptr | called:flag] -> [* | r:int]
 word ir_asm_text_clobbers
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0
-    let p called mask eol len semi q end_ colon t m mn rep i known i_2 t_2 i_3 operands in_word t_3 w fp__ in
-        cstk @ fp__! cstk fp__ 16 + !
+    let p called mask eol len semi q end_ colon t m mn rep i known i_2 t_2 i_3 operands in_word t_3 w fr:IrAsmTextClobbersFrame in
+        cstk @ fr! cstk fr IrAsmTextClobbersFrame.size + !
         0 mask!
         while p c@ sx8 do
             p 10 c-strchr eol!
@@ -12214,12 +12562,12 @@ word ir_asm_text_clobbers
             colon if q 91 colon q - c-memchr if 0 colon! end end
             colon if
                 called not if 1 else q c@ sx8 46 != end if 1 else q 1 + colon == end if
-                    1023 cstk fp__ ! ret
+                    1023 cstk fr ! ret
                 end
                 q 1 + t!
                 while t colon u< do
                     t c@ sx8 255 band c-isalnum not if t c@ sx8 95 != else 0 end if
-                        1023 cstk fp__ ! ret
+                        1023 cstk fr ! ret
                     end
                     t 1 + t!
                 end
@@ -12249,44 +12597,44 @@ word ir_asm_text_clobbers
                 q m - mn!
             end
             mn not if 1 else mn 16 u>= end if
-                1023 cstk fp__ ! ret
+                1023 cstk fr ! ret
             end
             0 i!
             while i mn u< do
-                fp__ i + m i + c@ sx8 255 band c-tolower sx8 c!
+                fr.mnem.addr i + m i + c@ sx8 255 band c-tolower sx8 c!
                 i 1 + i!
             end
-            fp__ mn + 0 c!
+            fr.mnem.addr mn + 0 c!
             0 known!
             0 i_2!
             while ir_asm_text_clobbers__plain i_2 3 shl + @ if known not else 0 end do
-                fp__ ir_asm_text_clobbers__plain i_2 3 shl + @ c-strcmp 0 == known!
+                fr.mnem.addr ir_asm_text_clobbers__plain i_2 3 shl + @ c-strcmp 0 == known!
                 i_2 1 + i_2!
             end
-            known not if fp__ "cmov" drop 4 c-strncmp 0 == if 1 else fp__ "set" drop 3 c-strncmp 0 == if mn 3 u> else 0 end end else 0 end if
+            known not if fr.mnem.addr "cmov" drop 4 c-strncmp 0 == if 1 else fr.mnem.addr "set" drop 3 c-strncmp 0 == if mn 3 u> else 0 end end else 0 end if
                 1 known!
             end
             # the direction flag (for rep movsb copying down) is no register
-            known not if fp__ "cld" drop c-strcmp 0 == if 1 else fp__ "std" drop c-strcmp 0 == end else 0 end if
+            known not if fr.mnem.addr "cld" drop c-strcmp 0 == if 1 else fr.mnem.addr "std" drop c-strcmp 0 == end else 0 end if
                 1 known!
             end
             # an SSE instruction with operands: the registers it names
-            known not if fp__ ir_sse_mnem? if q end_ ir_has_operands? else 0 end else 0 end if
+            known not if fr.mnem.addr ir_sse_mnem? if q end_ ir_has_operands? else 0 end else 0 end if
                 1 known!
             end
             # (--check-overflow's jump to a report, which does not come back)
             known not if q end_ ov-jump? else 0 end if 1 known! end
             known not if called 0 != else 0 end if rep not else 0 end if
-                fp__ "ret" drop c-strcmp 0 == if 1 else fp__ "push" drop c-strcmp 0 == end if 1 else fp__ "pop" drop c-strcmp 0 == end if
+                fr.mnem.addr "ret" drop c-strcmp 0 == if 1 else fr.mnem.addr "push" drop c-strcmp 0 == end if 1 else fr.mnem.addr "pop" drop c-strcmp 0 == end if
                     1 known!
                 else
-                    fp__ c@ sx8 106 == if fp__ "jrcxz" drop c-strcmp 0 != else 0 end if fp__ "jecxz" drop c-strcmp 0 != else 0 end if
+                    0 fr.mnem@[] sx8 106 == if fr.mnem.addr "jrcxz" drop c-strcmp 0 != else 0 end if fr.mnem.addr "jecxz" drop c-strcmp 0 != else 0 end if
                         q t_2!
                         while t_2 end_ u< if t_2 c@ sx8 255 band c-isspace 0 != else 0 end do
                             t_2 1 + t_2!
                         end
                         t_2 end_ == if 1 else t_2 c@ sx8 46 != end if
-                            1023 cstk fp__ ! ret
+                            1023 cstk fr ! ret
                         end
                         t_2 1 + t_2!
                         while t_2 end_ u< if t_2 c@ sx8 255 band c-isalnum if 1 else t_2 c@ sx8 95 == end else 0 end do
@@ -12296,7 +12644,7 @@ word ir_asm_text_clobbers
                             t_2 1 + t_2!
                         end
                         t_2 end_ != if
-                            1023 cstk fp__ ! ret
+                            1023 cstk fr ! ret
                         end
                         continue
                     end
@@ -12304,17 +12652,17 @@ word ir_asm_text_clobbers
             end
             0 i_3!
             while i_3 384 16 u/ u< if known not else 0 end do
-                fp__ ir_asm_text_clobbers__implicit i_3 4 shl + @ c-strcmp 0 == if
+                fr.mnem.addr ir_asm_text_clobbers__implicit i_3 TextNum.[] TextNum.text@ c-strcmp 0 == if
                     1 known!
-                    mask ir_asm_text_clobbers__implicit i_3 4 shl + 8 + @ bor mask!
+                    mask ir_asm_text_clobbers__implicit i_3 TextNum.[] TextNum.num@ bor mask!
                 end
                 i_3 1 + i_3!
             end
             known not if
-                1023 cstk fp__ ! ret
+                1023 cstk fr ! ret
             end
-            fp__ q end_ ir_asm_switches_stack? if
-                1023 cstk fp__ ! ret
+            fr.mnem.addr q end_ ir_asm_switches_stack? if
+                1023 cstk fr ! ret
             end
             rep if
                 mask 2 bor mask!
@@ -12344,11 +12692,11 @@ word ir_asm_text_clobbers
                 end
                 t_3 1 + t_3!
             end
-            fp__ "imul" drop c-strcmp 0 == if operands 1 <= else 0 end if
+            fr.mnem.addr "imul" drop c-strcmp 0 == if operands 1 <= else 0 end if
                 mask 768 bor mask!
             end
         end
-        mask cstk fp__ ! ret
+        mask cstk fr ! ret
     end
 end
 
@@ -12389,31 +12737,41 @@ word ir_reg64
     end
 end
 
+struct IrAsmRegsReadFrame
+    field r IrAsmRegs
+    field holds int 10
+    field cell int 40
+    field code CBuf
+    field line u8 256
+    field c u8 256
+    field reg u8 16
+end
+
 #ir_asm_regs_read [*, body:ptr, in_:int | out_:int] -> [* | r:IrAsmRegs]
 word ir_asm_regs_read
     0 0 0 0 0 0 0 0 0 0 0 0 0 
     0 0 0 0 0 0 0 0 0 0 0 0 0
-    let body in_ out_ i i_2 off state p ok eol n k i_3 a ci t at ce i_4 at_2 ce_2 m i_5 i_6 ce_3 w i_7 out_r:IrAsmRegs fp__ in 0 0 0 with imm rn end_ in
-        cstk @ fp__! cstk fp__ 1088 + !
+    let body in_ out_ i i_2 off state p ok eol n k i_3 a ci t at ce i_4 at_2 ce_2 m i_5 i_6 ce_3 w i_7 out_r:IrAsmRegs fr:IrAsmRegsReadFrame in 0 0 0 with imm rn end_ in
+        cstk @ fr! cstk fr IrAsmRegsReadFrame.size + !
         body not if 1 else in_ 0 < end if 1 else out_ 0 < end if 1 else in_ 16 > end if 1 else out_ 16 > end if
-            0 cstk fp__ ! ret
+            0 cstk fr ! ret
         end
-        fp__ 0 136 c-memset drop
-        fp__ 116 + -1 ci32!
+        fr.r.addr 0 IrAsmRegs.size c-memset drop
+        -1 fr.r.out_reg!
         0 i!
         while i 10 < do
-            fp__ 136 + i 3 shl + -1 !
+            i -1 fr.holds![]
             i 1 + i!
         end
         0 i_2!
         while i_2 40 < do
-            fp__ 216 + i_2 3 shl + -3 !
+            i_2 -3 fr.cell![]
             i_2 1 + i_2!
         end
         0 off!
         0 state!
-        fp__ 536 + 24 0 fill-bytes
-        fp__ 536 + "" drop cbuf_puts
+        fr.code.addr CBuf.size 0 fill-bytes
+        fr.code.addr "" drop cbuf_puts
         body p!
         1 ok!
         while p c@ sx8 if ok 0 != else 0 end do
@@ -12426,18 +12784,18 @@ word ir_asm_regs_read
                     0 ok!
                     break
                 end
-                fp__ 560 + k k 1 + k! + p i_3 + c@ sx8 c!
+                fr.line.addr k k 1 + k! + p i_3 + c@ sx8 c!
                 i_3 1 + i_3!
             end
             eol if eol 1 + else p n + end p!
             ok not if
                 break
             end
-            fp__ 560 + k + 0 c!
-            while k if fp__ 560 + k 1 - + c@ sx8 255 band c-isspace 0 != else 0 end do
-                fp__ 560 + k 1 - k! k + 0 c!
+            fr.line.addr k + 0 c!
+            while k if fr.line.addr k 1 - + c@ sx8 255 band c-isspace 0 != else 0 end do
+                fr.line.addr k 1 - k! k + 0 c!
             end
-            fp__ 560 + a!
+            fr.line.addr a!
             while a c@ sx8 255 band c-isspace do
                 a 1 + a!
             end
@@ -12447,30 +12805,30 @@ word ir_asm_regs_read
             0 ci!
             a t!
             while t c@ sx8 if t c@ sx8 255 band c-isspace not else 0 end do
-                fp__ 816 + ci ci 1 + ci! + t t 1 + t! c@ sx8 255 band c-tolower sx8 c!
+                fr.c.addr ci ci 1 + ci! + t t 1 + t! c@ sx8 255 band c-tolower sx8 c!
             end
             t c@ sx8 if
-                fp__ 816 + ci ci 1 + ci! + 32 c!
+                fr.c.addr ci ci 1 + ci! + 32 c!
             end
             while t c@ sx8 do
                 t c@ sx8 255 band c-isspace not if
-                    fp__ 816 + ci ci 1 + ci! + t c@ sx8 255 band c-tolower sx8 c!
+                    fr.c.addr ci ci 1 + ci! + t c@ sx8 255 band c-tolower sx8 c!
                 end
                 t 1 + t!
             end
-            fp__ 816 + ci + 0 c!
+            fr.c.addr ci + 0 c!
             imm 0 !
             rn 0 !
             end_ 0 !
-            end_ 0 ! fp__ 816 + "mov %15[a-z0-9],[r12]%n" drop fp__ 1072 + end_ 2 c-sscanf drop end_ @ 0 > if fp__ 816 + end_ @ + c@ sx8 0 == else 0 end if 1 else end_ 0 ! fp__ 816 + "mov %15[a-z0-9],[r12+%li]%n" drop fp__ 1072 + imm end_ 3 c-sscanf drop end_ @ 0 > if fp__ 816 + end_ @ + c@ sx8 0 == else 0 end 0 != end if fp__ 1072 + ir_reg64 dup rn swap ! 0 >= else 0 end if
+            end_ 0 ! fr.c.addr "mov %15[a-z0-9],[r12]%n" drop fr.reg.addr end_ 2 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + c@ sx8 0 == else 0 end if 1 else end_ 0 ! fr.c.addr "mov %15[a-z0-9],[r12+%li]%n" drop fr.reg.addr imm end_ 3 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + c@ sx8 0 == else 0 end 0 != end if fr.reg.addr ir_reg64 dup rn swap ! 0 >= else 0 end if
                 off imm @ + at!
                 at 8 / sx32 ce!
-                state 0 != if 1 else at 8 % 0 != end if 1 else ce 0 < end if 1 else ce in_ >= end if 1 else fp__ 216 + ce 16 + 3 shl + @ -3 != end if 1 else fp__ ci32@ 6 >= end if
+                state 0 != if 1 else at 8 % 0 != end if 1 else ce 0 < end if 1 else ce in_ >= end if 1 else ce 16 + fr.cell@[] -3 != end if 1 else fr.r.nargs@ 6 >= end if
                     0 ok!
                 end
                 0 i_4!
-                while ok if i_4 fp__ ci32@ < else 0 end do
-                    fp__ 28 + i_4 2 shl + ci32@ rn @ == if
+                while ok if i_4 fr.r.nargs@ < else 0 end do
+                    i_4 fr.r.arg_reg@[] rn @ == if
                         0 ok!
                     end
                     i_4 1 + i_4!
@@ -12478,41 +12836,41 @@ word ir_asm_regs_read
                 ok not if
                     break
                 end
-                fp__ 4 + fp__ ci32@ 2 shl + ce ci32!
-                fp__ 28 + fp__ dup ci32@ swap over 1 + ci32! 2 shl + rn @ ci32!
-                fp__ 136 + rn @ 3 shl + ce !
+                fr.r.nargs@ ce fr.r.arg_cell![]
+                fr.r.nargs@ rn @ fr.r.arg_reg![] fr.r.nargs@ 1 + fr.r.nargs!
+                rn @ ce fr.holds![]
                 continue
             end
-            end_ 0 ! fp__ 816 + "add r12,%li%n" drop imm end_ 2 c-sscanf drop end_ @ 0 > if fp__ 816 + end_ @ + c@ sx8 0 == else 0 end if
+            end_ 0 ! fr.c.addr "add r12,%li%n" drop imm end_ 2 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + c@ sx8 0 == else 0 end if
                 off imm @ + off!
                 continue
             end
-            end_ 0 ! fp__ 816 + "sub r12,%li%n" drop imm end_ 2 c-sscanf drop end_ @ 0 > if fp__ 816 + end_ @ + c@ sx8 0 == else 0 end if
+            end_ 0 ! fr.c.addr "sub r12,%li%n" drop imm end_ 2 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + c@ sx8 0 == else 0 end if
                 off imm @ - off!
                 continue
             end
             imm 0 !
-            end_ 0 ! fp__ 816 + "mov [r12],%15[a-z0-9]%n" drop fp__ 1072 + end_ 2 c-sscanf drop end_ @ 0 > if fp__ 816 + end_ @ + c@ sx8 0 == else 0 end if 1 else end_ 0 ! fp__ 816 + "mov [r12+%li],%15[a-z0-9]%n" drop imm fp__ 1072 + end_ 3 c-sscanf drop end_ @ 0 > if fp__ 816 + end_ @ + c@ sx8 0 == else 0 end 0 != end if fp__ 1072 + ir_reg64 dup rn swap ! 0 >= else 0 end if
+            end_ 0 ! fr.c.addr "mov [r12],%15[a-z0-9]%n" drop fr.reg.addr end_ 2 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + c@ sx8 0 == else 0 end if 1 else end_ 0 ! fr.c.addr "mov [r12+%li],%15[a-z0-9]%n" drop imm fr.reg.addr end_ 3 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + c@ sx8 0 == else 0 end 0 != end if fr.reg.addr ir_reg64 dup rn swap ! 0 >= else 0 end if
                 off imm @ + at_2!
                 at_2 8 / sx32 ce_2!
                 at_2 8 % if 1 else ce_2 -16 < end if 1 else ce_2 in_ >= end if 1 else ce_2 16 + 40 >= end if
                     0 ok!
                     break
                 end
-                fp__ 136 + rn @ 3 shl + @ 0 >= if
-                    fp__ 216 + ce_2 16 + 3 shl + fp__ 136 + rn @ 3 shl + @ !
+                rn @ fr.holds@[] 0 >= if
+                    ce_2 16 + rn @ fr.holds@[] fr.cell![]
                 else
-                    fp__ 116 + ci32@ 0 >= if fp__ 116 + ci32@ rn @ != else 0 end if
+                    fr.r.out_reg@ 0 >= if fr.r.out_reg@ rn @ != else 0 end if
                         0 ok!
                         break
                     end
-                    fp__ 116 + rn @ ci32!
-                    fp__ 216 + ce_2 16 + 3 shl + -1 !
+                    rn @ fr.r.out_reg!
+                    ce_2 16 + -1 fr.cell![]
                     2 state!
                 end
                 continue
             end
-            fp__ 816 + "r12" drop c-strstr if 1 else fp__ 816 + "r13" drop c-strstr 0 != end if 1 else fp__ 816 + "rsp" drop c-strstr 0 != end if 1 else fp__ 816 + "esp" drop c-strstr 0 != end if 1 else fp__ 816 + "rbp" drop c-strstr 0 != end if 1 else fp__ 816 + "ebp" drop c-strstr 0 != end if 1 else state 2 == end if
+            fr.c.addr "r12" drop c-strstr if 1 else fr.c.addr "r13" drop c-strstr 0 != end if 1 else fr.c.addr "rsp" drop c-strstr 0 != end if 1 else fr.c.addr "esp" drop c-strstr 0 != end if 1 else fr.c.addr "rbp" drop c-strstr 0 != end if 1 else fr.c.addr "ebp" drop c-strstr 0 != end if 1 else state 2 == end if
                 0 ok!
                 break
             end
@@ -12524,14 +12882,14 @@ word ir_asm_regs_read
             0 i_5!
             while i_5 10 < do
                 m 1 i_5 shl band if
-                    fp__ 136 + i_5 3 shl + -1 !
+                    i_5 -1 fr.holds![]
                 end
                 i_5 1 + i_5!
             end
-            fp__ 128 + dup ci32@ m bor ci32!
+            fr.r.clobbers@ m bor fr.r.clobbers!
             1 state!
-            fp__ 536 + a cbuf_puts
-            fp__ 536 + "\n" drop cbuf_puts
+            fr.code.addr a cbuf_puts
+            fr.code.addr "\n" drop cbuf_puts
         end
         ok if off 8 in_ out_ - * != else 0 end if
             0 ok!
@@ -12539,38 +12897,38 @@ word ir_asm_regs_read
         0 i_6!
         while ok if i_6 out_ < else 0 end do
             off 8 / sx32 i_6 + ce_3!
-            ce_3 16 + 0 >= if ce_3 16 + 40 < else 0 end if fp__ 216 + ce_3 16 + 3 shl + @ else -3 end w!
+            ce_3 16 + 0 >= if ce_3 16 + 40 < else 0 end if ce_3 16 + fr.cell@[] else -3 end w!
             w -3 == if ce_3 0 >= else 0 end if ce_3 in_ < else 0 end if
                 ce_3 w!
             end
             w -3 == if
                 0 ok!
             end
-            fp__ 52 + i_6 2 shl + w ci32!
+            i_6 w fr.r.out_from![]
             i_6 1 + i_6!
         end
         ok not if
-            fp__ 536 + @ c-free
-            0 cstk fp__ ! ret
+            fr.code.data@ c-free
+            0 cstk fr ! ret
         end
         0 i_7!
-        while i_7 fp__ ci32@ < do
-            fp__ 128 + dup ci32@ 1 fp__ 28 + i_7 2 shl + ci32@ shl bor ci32!
+        while i_7 fr.r.nargs@ < do
+            fr.r.clobbers@ 1 i_7 fr.r.arg_reg@[] shl bor fr.r.clobbers!
             i_7 1 + i_7!
         end
-        fp__ 116 + ci32@ 0 >= if
-            fp__ 128 + dup ci32@ 1 fp__ 116 + ci32@ shl bor ci32!
+        fr.r.out_reg@ 0 >= if
+            fr.r.clobbers@ 1 fr.r.out_reg@ shl bor fr.r.clobbers!
         end
         # (an operand in rbx or r14: a register body keeps them for its
         # caller, and saves only the ones its own values are in)
-        fp__ 128 + ci32@ 129 band if
-            fp__ 536 + @ c-free
-            0 cstk fp__ ! ret
+        fr.r.clobbers@ 129 band if
+            fr.code.data@ c-free
+            0 cstk fr ! ret
         end
-        fp__ 120 + fp__ 536 + @ !
+        fr.code.data@ fr.r.code!
         IrAsmRegs.size c-xmalloc out_r!
-        out_r fp__ 136 memmove
-        out_r cstk fp__ ! ret
+        out_r fr.r.addr IrAsmRegs.size memmove
+        out_r cstk fr ! ret
     end end
 end
 
@@ -12634,6 +12992,11 @@ word ir_needs_loc
     end
 end
 
+struct IrIntervalsFrame
+    field gval IntVec
+    field touched IntVec
+end
+
 #ir_intervals [* | L:IrLower] -> [*]
 word ir_intervals
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -12646,8 +13009,8 @@ word ir_intervals
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
-    let L:IrLower b:IrBuilder n nb oi blk:IrBlock i v:IrValue x i_2 i_3 i_4 pos oi_2 bi blk_2:IrBlock i_5 v_2 iv:IrValue mask i_6 v_3 def_blk gidx v_4 oi_3 bi_2 blk_3:IrBlock i_7 i_8 oi_4 bi_3 blk_4:IrBlock i_9 v_5:IrValue u_ u__2 u__3 x_2 u__4 u__5 i_10 u__6 i_11 u__7 i_12 u__8 words live_in live_out gen defs oi_5 bi_4 blk_5:IrBlock g d i_13 i_14 v_6:IrValue u__9 u__10 u__11 x_3 u__12 u__13 i_15 u__14 i_16 u__15 i_17 u__16 changed oi_6 bi_5 blk_6:IrBlock out_ in_ e edge:IrEdge tin w add g_2 d_2 w_2 now oi_7 bi_6 blk_7:IrBlock p i_18 v_7:IrValue x_4 t u__17 i_19 u__18 i_20 u__19 i_21 u__20 in__2 out__2 w_3 bits v_8 bits_2 v_9 seg_s seg_e v_10 oi_8 bi_7 blk_8:IrBlock in__3 out__3 w_4 bits_3 v_11 t_ bits_4 v_12 t__2 i_22 t__3 p_2 i_23 v_13:IrValue t__4 t__5 t__6 x_5 t__7 t__8 t_2 t__9 i_24 t__10 i_25 t__11 i_26 t__12 i_27 v_14 s0 e0 r:IntVec v_15 fp__ in 0 with dk in
-        cstk @ fp__! cstk fp__ 48 + !
+    let L:IrLower b:IrBuilder n nb oi blk:IrBlock i v:IrValue x i_2 i_3 i_4 pos oi_2 bi blk_2:IrBlock i_5 v_2 iv:IrValue mask i_6 v_3 def_blk gidx v_4 oi_3 bi_2 blk_3:IrBlock i_7 i_8 oi_4 bi_3 blk_4:IrBlock i_9 v_5:IrValue u_ u__2 u__3 x_2 u__4 u__5 i_10 u__6 i_11 u__7 i_12 u__8 words live_in live_out gen defs oi_5 bi_4 blk_5:IrBlock g d i_13 i_14 v_6:IrValue u__9 u__10 u__11 x_3 u__12 u__13 i_15 u__14 i_16 u__15 i_17 u__16 changed oi_6 bi_5 blk_6:IrBlock out_ in_ e edge:IrEdge tin w add g_2 d_2 w_2 now oi_7 bi_6 blk_7:IrBlock p i_18 v_7:IrValue x_4 t u__17 i_19 u__18 i_20 u__19 i_21 u__20 in__2 out__2 w_3 bits v_8 bits_2 v_9 seg_s seg_e v_10 oi_8 bi_7 blk_8:IrBlock in__3 out__3 w_4 bits_3 v_11 t_ bits_4 v_12 t__2 i_22 t__3 p_2 i_23 v_13:IrValue t__4 t__5 t__6 x_5 t__7 t__8 t_2 t__9 i_24 t__10 i_25 t__11 i_26 t__12 i_27 v_14 s0 e0 r:IntVec v_15 fr:IrIntervalsFrame in 0 with dk in
+        cstk @ fr! cstk fr IrIntervalsFrame.size + !
         L.b@ b!
         L.nvals@ n!
         b.nblocks@ sx32 nb!
@@ -12762,7 +13125,7 @@ word ir_intervals
             end
             oi_3 1 + oi_3!
         end
-        fp__ vec-init
+        fr.gval.addr vec-init
         0 oi_4!
         while oi_4 b.order.len@ u< do
             b.order.data@ oi_4 3 shl + @ bi_3!
@@ -12772,25 +13135,25 @@ word ir_intervals
                 b.values.data@ blk_4.insns.data@ i_9 3 shl + @ IrValue.[] v_5!
                 v_5.a@ u_!
                 u_ 0 >= if gidx u_ 3 shl + @ 0 < else 0 end if def_blk u_ 3 shl + @ bi_3 != else 0 end if b.values.data@ u_ IrValue.[] IrValue.kind@ 0 != else 0 end if
-                    gidx u_ 3 shl + fp__ 8 + @ sx32 !
-                    fp__ u_ vec-push
+                    gidx u_ 3 shl + fr.gval.len@ sx32 !
+                    fr.gval.addr u_ vec-push
                 end
                 v_5.b@ u__2!
                 u__2 0 >= if gidx u__2 3 shl + @ 0 < else 0 end if def_blk u__2 3 shl + @ bi_3 != else 0 end if b.values.data@ u__2 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                    gidx u__2 3 shl + fp__ 8 + @ sx32 !
-                    fp__ u__2 vec-push
+                    gidx u__2 3 shl + fr.gval.len@ sx32 !
+                    fr.gval.addr u__2 vec-push
                 end
                 v_5.c@ u__3!
                 u__3 0 >= if gidx u__3 3 shl + @ 0 < else 0 end if def_blk u__3 3 shl + @ bi_3 != else 0 end if b.values.data@ u__3 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                    gidx u__3 3 shl + fp__ 8 + @ sx32 !
-                    fp__ u__3 vec-push
+                    gidx u__3 3 shl + fr.gval.len@ sx32 !
+                    fr.gval.addr u__3 vec-push
                 end
                 0 x_2!
                 while x_2 v_5.nargs@ < do
                     x_2 v_5.args@[] u__4!
                     u__4 0 >= if gidx u__4 3 shl + @ 0 < else 0 end if def_blk u__4 3 shl + @ bi_3 != else 0 end if b.values.data@ u__4 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                        gidx u__4 3 shl + fp__ 8 + @ sx32 !
-                        fp__ u__4 vec-push
+                        gidx u__4 3 shl + fr.gval.len@ sx32 !
+                        fr.gval.addr u__4 vec-push
                     end
                     x_2 1 + x_2!
                 end
@@ -12799,8 +13162,8 @@ word ir_intervals
             blk_4.term@ 2 == if
                 blk_4.cond@ u__5!
                 u__5 0 >= if gidx u__5 3 shl + @ 0 < else 0 end if def_blk u__5 3 shl + @ bi_3 != else 0 end if b.values.data@ u__5 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                    gidx u__5 3 shl + fp__ 8 + @ sx32 !
-                    fp__ u__5 vec-push
+                    gidx u__5 3 shl + fr.gval.len@ sx32 !
+                    fr.gval.addr u__5 vec-push
                 end
             end
             blk_4.term@ 1 == if 1 else blk_4.term@ 2 == end if
@@ -12808,8 +13171,8 @@ word ir_intervals
                 while i_10 blk_4.then_e.args.len@ u< do
                     blk_4.then_e.args.data@ i_10 3 shl + @ u__6!
                     u__6 0 >= if gidx u__6 3 shl + @ 0 < else 0 end if def_blk u__6 3 shl + @ bi_3 != else 0 end if b.values.data@ u__6 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                        gidx u__6 3 shl + fp__ 8 + @ sx32 !
-                        fp__ u__6 vec-push
+                        gidx u__6 3 shl + fr.gval.len@ sx32 !
+                        fr.gval.addr u__6 vec-push
                     end
                     i_10 1 + i_10!
                 end
@@ -12819,8 +13182,8 @@ word ir_intervals
                 while i_11 blk_4.else_e.args.len@ u< do
                     blk_4.else_e.args.data@ i_11 3 shl + @ u__7!
                     u__7 0 >= if gidx u__7 3 shl + @ 0 < else 0 end if def_blk u__7 3 shl + @ bi_3 != else 0 end if b.values.data@ u__7 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                        gidx u__7 3 shl + fp__ 8 + @ sx32 !
-                        fp__ u__7 vec-push
+                        gidx u__7 3 shl + fr.gval.len@ sx32 !
+                        fr.gval.addr u__7 vec-push
                     end
                     i_11 1 + i_11!
                 end
@@ -12830,8 +13193,8 @@ word ir_intervals
                 while i_12 blk_4.ret_vals.len@ u< do
                     blk_4.ret_vals.data@ i_12 3 shl + @ u__8!
                     u__8 0 >= if gidx u__8 3 shl + @ 0 < else 0 end if def_blk u__8 3 shl + @ bi_3 != else 0 end if b.values.data@ u__8 IrValue.[] IrValue.kind@ 0 != else 0 end if
-                        gidx u__8 3 shl + fp__ 8 + @ sx32 !
-                        fp__ u__8 vec-push
+                        gidx u__8 3 shl + fr.gval.len@ sx32 !
+                        fr.gval.addr u__8 vec-push
                     end
                     i_12 1 + i_12!
                 end
@@ -12839,7 +13202,7 @@ word ir_intervals
             oi_4 1 + oi_4!
         end
         def_blk c-free
-        fp__ 8 + @ sx32 63 + 64 / words!
+        fr.gval.len@ sx32 63 + 64 / words!
         nb words * 8 ir_calloc live_in!
         nb words * 8 ir_calloc live_out!
         nb words * 8 ir_calloc gen!
@@ -13032,7 +13395,7 @@ word ir_intervals
             while w_3 words < do
                 in__2 w_3 3 shl + @ bits!
                 while bits do
-                    fp__ @ w_3 64 * bits ctz64 + 3 shl + @ v_8!
+                    fr.gval.data@ w_3 64 * bits ctz64 + 3 shl + @ v_8!
                     L.start@ v_8 3 shl + @ L.bstart@ bi_6 3 shl + @ > if
                         L.start@ v_8 3 shl + L.bstart@ bi_6 3 shl + @ !
                     end
@@ -13043,7 +13406,7 @@ word ir_intervals
                 end
                 out__2 w_3 3 shl + @ bits_2!
                 while bits_2 do
-                    fp__ @ w_3 64 * bits_2 ctz64 + 3 shl + @ v_9!
+                    fr.gval.data@ w_3 64 * bits_2 ctz64 + 3 shl + @ v_9!
                     L.end@ v_9 3 shl + @ L.bend@ bi_6 3 shl + @ < if
                         L.end@ v_9 3 shl + L.bend@ bi_6 3 shl + @ !
                     end
@@ -13060,23 +13423,23 @@ word ir_intervals
             seg_s v_10 3 shl + -1 ! seg_e v_10 3 shl + -1 !
             v_10 1 + v_10!
         end
-        fp__ 24 + vec-init
+        fr.touched.addr vec-init
         0 oi_8!
         while oi_8 b.order.len@ u< do
             b.order.data@ oi_8 3 shl + @ bi_7!
             b.blocks@ bi_7 IrBlock.[] blk_8!
             live_in bi_7 words * 3 shl + in__3!
             live_out bi_7 words * 3 shl + out__3!
-            fp__ 32 + 0 !
+            0 fr.touched.len!
             0 w_4!
             while w_4 words < do
                 in__3 w_4 3 shl + @ bits_3!
                 while bits_3 do
-                    fp__ @ w_4 64 * bits_3 ctz64 + 3 shl + @ v_11!
+                    fr.gval.data@ w_4 64 * bits_3 ctz64 + 3 shl + @ v_11!
                     v_11 t_!
                     t_ 0 >= if b.values.data@ t_ IrValue.[] IrValue.kind@ 0 != else 0 end if
                         seg_s t_ 3 shl + @ 0 < if seg_e t_ 3 shl + @ 0 < else 0 end if
-                            fp__ 24 + t_ vec-push
+                            fr.touched.addr t_ vec-push
                         end
                         b.values.data@ v_11 IrValue.[] IrValue.kind@ 1 == if oi_8 0 == else 0 end if 0 else L.bstart@ bi_7 3 shl + @ end 0 >= if seg_s t_ 3 shl + @ 0 < if 1 else b.values.data@ v_11 IrValue.[] IrValue.kind@ 1 == if oi_8 0 == else 0 end if 0 else L.bstart@ bi_7 3 shl + @ end seg_s t_ 3 shl + @ < end else 0 end if
                             seg_s t_ 3 shl + b.values.data@ v_11 IrValue.[] IrValue.kind@ 1 == if oi_8 0 == else 0 end if 0 else L.bstart@ bi_7 3 shl + @ end !
@@ -13089,11 +13452,11 @@ word ir_intervals
                 end
                 out__3 w_4 3 shl + @ bits_4!
                 while bits_4 do
-                    fp__ @ w_4 64 * bits_4 ctz64 + 3 shl + @ v_12!
+                    fr.gval.data@ w_4 64 * bits_4 ctz64 + 3 shl + @ v_12!
                     v_12 t__2!
                     t__2 0 >= if b.values.data@ t__2 IrValue.[] IrValue.kind@ 0 != else 0 end if
                         seg_s t__2 3 shl + @ 0 < if seg_e t__2 3 shl + @ 0 < else 0 end if
-                            fp__ 24 + t__2 vec-push
+                            fr.touched.addr t__2 vec-push
                         end
                         -1 0 >= if seg_s t__2 3 shl + @ 0 < if 1 else -1 seg_s t__2 3 shl + @ < end else 0 end if
                             seg_s t__2 3 shl + -1 !
@@ -13111,7 +13474,7 @@ word ir_intervals
                 blk_8.params.data@ i_22 3 shl + @ t__3!
                 t__3 0 >= if b.values.data@ t__3 IrValue.[] IrValue.kind@ 0 != else 0 end if
                     seg_s t__3 3 shl + @ 0 < if seg_e t__3 3 shl + @ 0 < else 0 end if
-                        fp__ 24 + t__3 vec-push
+                        fr.touched.addr t__3 vec-push
                     end
                     L.bstart@ bi_7 3 shl + @ 0 >= if seg_s t__3 3 shl + @ 0 < if 1 else L.bstart@ bi_7 3 shl + @ seg_s t__3 3 shl + @ < end else 0 end if
                         seg_s t__3 3 shl + L.bstart@ bi_7 3 shl + @ !
@@ -13129,7 +13492,7 @@ word ir_intervals
                 v_13.a@ t__4!
                 t__4 0 >= if b.values.data@ t__4 IrValue.[] IrValue.kind@ 0 != else 0 end if
                     seg_s t__4 3 shl + @ 0 < if seg_e t__4 3 shl + @ 0 < else 0 end if
-                        fp__ 24 + t__4 vec-push
+                        fr.touched.addr t__4 vec-push
                     end
                     -1 0 >= if seg_s t__4 3 shl + @ 0 < if 1 else -1 seg_s t__4 3 shl + @ < end else 0 end if
                         seg_s t__4 3 shl + -1 !
@@ -13141,7 +13504,7 @@ word ir_intervals
                 v_13.b@ t__5!
                 t__5 0 >= if b.values.data@ t__5 IrValue.[] IrValue.kind@ 0 != else 0 end if
                     seg_s t__5 3 shl + @ 0 < if seg_e t__5 3 shl + @ 0 < else 0 end if
-                        fp__ 24 + t__5 vec-push
+                        fr.touched.addr t__5 vec-push
                     end
                     -1 0 >= if seg_s t__5 3 shl + @ 0 < if 1 else -1 seg_s t__5 3 shl + @ < end else 0 end if
                         seg_s t__5 3 shl + -1 !
@@ -13153,7 +13516,7 @@ word ir_intervals
                 v_13.c@ t__6!
                 t__6 0 >= if b.values.data@ t__6 IrValue.[] IrValue.kind@ 0 != else 0 end if
                     seg_s t__6 3 shl + @ 0 < if seg_e t__6 3 shl + @ 0 < else 0 end if
-                        fp__ 24 + t__6 vec-push
+                        fr.touched.addr t__6 vec-push
                     end
                     -1 0 >= if seg_s t__6 3 shl + @ 0 < if 1 else -1 seg_s t__6 3 shl + @ < end else 0 end if
                         seg_s t__6 3 shl + -1 !
@@ -13167,7 +13530,7 @@ word ir_intervals
                     v_13.args.addr x_5 2 shl + ci32@ t__7!
                     t__7 0 >= if b.values.data@ t__7 IrValue.[] IrValue.kind@ 0 != else 0 end if
                         seg_s t__7 3 shl + @ 0 < if seg_e t__7 3 shl + @ 0 < else 0 end if
-                            fp__ 24 + t__7 vec-push
+                            fr.touched.addr t__7 vec-push
                         end
                         -1 0 >= if seg_s t__7 3 shl + @ 0 < if 1 else -1 seg_s t__7 3 shl + @ < end else 0 end if
                             seg_s t__7 3 shl + -1 !
@@ -13182,7 +13545,7 @@ word ir_intervals
                     blk_8.insns.data@ i_23 3 shl + @ t__8!
                     t__8 0 >= if b.values.data@ t__8 IrValue.[] IrValue.kind@ 0 != else 0 end if
                         seg_s t__8 3 shl + @ 0 < if seg_e t__8 3 shl + @ 0 < else 0 end if
-                            fp__ 24 + t__8 vec-push
+                            fr.touched.addr t__8 vec-push
                         end
                         p_2 0 >= if seg_s t__8 3 shl + @ 0 < if 1 else p_2 seg_s t__8 3 shl + @ < end else 0 end if
                             seg_s t__8 3 shl + p_2 !
@@ -13199,7 +13562,7 @@ word ir_intervals
                 blk_8.cond@ t__9!
                 t__9 0 >= if b.values.data@ t__9 IrValue.[] IrValue.kind@ 0 != else 0 end if
                     seg_s t__9 3 shl + @ 0 < if seg_e t__9 3 shl + @ 0 < else 0 end if
-                        fp__ 24 + t__9 vec-push
+                        fr.touched.addr t__9 vec-push
                     end
                     -1 0 >= if seg_s t__9 3 shl + @ 0 < if 1 else -1 seg_s t__9 3 shl + @ < end else 0 end if
                         seg_s t__9 3 shl + -1 !
@@ -13215,7 +13578,7 @@ word ir_intervals
                     blk_8.then_e.args.data@ i_24 3 shl + @ t__10!
                     t__10 0 >= if b.values.data@ t__10 IrValue.[] IrValue.kind@ 0 != else 0 end if
                         seg_s t__10 3 shl + @ 0 < if seg_e t__10 3 shl + @ 0 < else 0 end if
-                            fp__ 24 + t__10 vec-push
+                            fr.touched.addr t__10 vec-push
                         end
                         -1 0 >= if seg_s t__10 3 shl + @ 0 < if 1 else -1 seg_s t__10 3 shl + @ < end else 0 end if
                             seg_s t__10 3 shl + -1 !
@@ -13233,7 +13596,7 @@ word ir_intervals
                     blk_8.else_e.args.data@ i_25 3 shl + @ t__11!
                     t__11 0 >= if b.values.data@ t__11 IrValue.[] IrValue.kind@ 0 != else 0 end if
                         seg_s t__11 3 shl + @ 0 < if seg_e t__11 3 shl + @ 0 < else 0 end if
-                            fp__ 24 + t__11 vec-push
+                            fr.touched.addr t__11 vec-push
                         end
                         -1 0 >= if seg_s t__11 3 shl + @ 0 < if 1 else -1 seg_s t__11 3 shl + @ < end else 0 end if
                             seg_s t__11 3 shl + -1 !
@@ -13251,7 +13614,7 @@ word ir_intervals
                     blk_8.ret_vals.data@ i_26 3 shl + @ t__12!
                     t__12 0 >= if b.values.data@ t__12 IrValue.[] IrValue.kind@ 0 != else 0 end if
                         seg_s t__12 3 shl + @ 0 < if seg_e t__12 3 shl + @ 0 < else 0 end if
-                            fp__ 24 + t__12 vec-push
+                            fr.touched.addr t__12 vec-push
                         end
                         -1 0 >= if seg_s t__12 3 shl + @ 0 < if 1 else -1 seg_s t__12 3 shl + @ < end else 0 end if
                             seg_s t__12 3 shl + -1 !
@@ -13264,8 +13627,8 @@ word ir_intervals
                 end
             end
             0 i_27!
-            while i_27 fp__ 32 + @ u< do
-                fp__ 24 + @ i_27 3 shl + @ v_14!
+            while i_27 fr.touched.len@ u< do
+                fr.touched.data@ i_27 3 shl + @ v_14!
                 seg_s v_14 3 shl + @ 0 < if L.bstart@ bi_7 3 shl + @ else seg_s v_14 3 shl + @ end s0!
                 seg_e v_14 3 shl + @ s0 < if s0 else seg_e v_14 3 shl + @ end e0!
                 L.ranges@ v_14 IntVec.[] r!
@@ -13290,8 +13653,8 @@ word ir_intervals
             end
             v_15 1 + v_15!
         end
-        fp__ 24 + vec-free
-        fp__ vec-free
+        fr.touched.addr vec-free
+        fr.gval.addr vec-free
         gidx c-free
         seg_s c-free
         seg_e c-free
@@ -13299,7 +13662,7 @@ word ir_intervals
         live_out c-free
         gen c-free
         defs c-free
-        cstk fp__ !
+        cstk fr !
     end end
 end
 wrapping
@@ -13526,44 +13889,52 @@ word ir_stress_forbid
     end
 end
 
+struct IrAllocateFrame
+    field order IntVec
+    field active IntVec
+    field live IntVec
+    field taken int 10
+    field hints int 8
+end
+
 #ir_allocate [* | L:IrLower] -> [*]
 word ir_allocate
     0 0 0 0 0 0 0 0 0 0 0 0 
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    let L:IrLower stress v i v_2 k j j_2 hard forbid j_3 r reg r_2 h r_3 i_2 r_4 i_3 r_5 victim j_4 u r_6 alone q j_5 fp__ in 0 0 0 0 with across_call across_rcall soft nhints in
-        cstk @ fp__! cstk fp__ 216 + !
+    let L:IrLower stress v i v_2 k j j_2 hard forbid j_3 r reg r_2 h r_3 i_2 r_4 i_3 r_5 victim j_4 u r_6 alone q j_5 fr:IrAllocateFrame in 0 0 0 0 with across_call across_rcall soft nhints in
+        cstk @ fr! cstk fr IrAllocateFrame.size + !
         L.regmode@ ir_stress_forbid stress!
-        fp__ vec-init
+        fr.order.addr vec-init
         0 v!
         while v L.nvals@ < do
             L.loc@ v 3 shl + -1 !
             v ir_float? if 0 else L v ir_needs_loc end if
-                fp__ v vec-push
+                fr.order.addr v vec-push
             end
             v 1 + v!
         end
         g_ir_sort_ctx L !
-        fp__ 8 + @ if
-            fp__ @ fp__ 8 + @ 8 &ir_cmp_start_q c-qsort
+        fr.order.len@ if
+            fr.order.data@ fr.order.len@ 8 &ir_cmp_start_q c-qsort
         end
-        fp__ 24 + vec-init
+        fr.active.addr vec-init
         0 i!
-        while i fp__ 8 + @ u< do
-            fp__ @ i 3 shl + @ v_2!
+        while i fr.order.len@ u< do
+            fr.order.data@ i 3 shl + @ v_2!
             0 k!
             0 j!
-            while j fp__ 32 + @ u< do
-                L.end@ fp__ 24 + @ j 3 shl + @ 3 shl + @ L.start@ v_2 3 shl + @ > if
-                    fp__ 24 + @ k k 1 + k! 3 shl + fp__ 24 + @ j 3 shl + @ !
+            while j fr.active.len@ u< do
+                L.end@ fr.active.data@ j 3 shl + @ 3 shl + @ L.start@ v_2 3 shl + @ > if
+                    fr.active.data@ k k 1 + k! 3 shl + fr.active.data@ j 3 shl + @ !
                 end
                 j 1 + j!
             end
-            fp__ 32 + k !
-            fp__ 48 + vec-init
+            k fr.active.len!
+            fr.live.addr vec-init
             0 j_2!
-            while j_2 fp__ 32 + @ u< do
-                L fp__ 24 + @ j_2 3 shl + @ v_2 ir_overlap if
-                    fp__ 48 + fp__ 24 + @ j_2 3 shl + @ vec-push
+            while j_2 fr.active.len@ u< do
+                L fr.active.data@ j_2 3 shl + @ v_2 ir_overlap if
+                    fr.live.addr fr.active.data@ j_2 3 shl + @ vec-push
                 end
                 j_2 1 + j_2!
             end
@@ -13572,22 +13943,22 @@ word ir_allocate
             soft 0 !
             L v_2 across_call across_rcall soft ir_forbidden stress bor hard!
             hard soft @ bor forbid!
-            fp__ 72 + 80 0 fill-bytes
+            fr.taken.addr 80 0 fill-bytes
             0 j_3!
-            while j_3 fp__ 56 + @ u< do
-                L.loc@ fp__ 48 + @ j_3 3 shl + @ 3 shl + @ r!
+            while j_3 fr.live.len@ u< do
+                L.loc@ fr.live.data@ j_3 3 shl + @ 3 shl + @ r!
                 r 0 >= if r 10 < else 0 end if
-                    fp__ 72 + r 3 shl + 1 !
+                    r 1 fr.taken![]
                 end
                 j_3 1 + j_3!
             end
             -1 reg!
             nhints 0 !
-            L v_2 fp__ 152 + nhints ir_hints
+            L v_2 fr.hints.addr nhints ir_hints
             across_rcall @ if across_call @ not else 0 end if
                 0 r_2!
                 while r_2 10 < if reg 0 < else 0 end do
-                    129 1 r_2 shl band if fp__ 72 + r_2 3 shl + @ not else 0 end if forbid 1 r_2 shl band not else 0 end if
+                    129 1 r_2 shl band if r_2 fr.taken@[] not else 0 end if forbid 1 r_2 shl band not else 0 end if
                         r_2 reg!
                     end
                     r_2 1 + r_2!
@@ -13598,8 +13969,8 @@ word ir_allocate
             end
             0 h!
             while h nhints @ < if reg 0 < else 0 end do
-                fp__ 152 + h 3 shl + @ r_3!
-                r_3 10 < if fp__ 72 + r_3 3 shl + @ not else 0 end if forbid 1 r_3 shl band not else 0 end if
+                h fr.hints@[] r_3!
+                r_3 10 < if r_3 fr.taken@[] not else 0 end if forbid 1 r_3 shl band not else 0 end if
                     r_3 reg!
                 end
                 h 1 + h!
@@ -13607,7 +13978,7 @@ word ir_allocate
             0 i_2!
             while i_2 10 < if reg 0 < else 0 end do
                 L.regmode@ if ir_allocate__body_order i_2 3 shl + @ else i_2 end r_4!
-                fp__ 72 + r_4 3 shl + @ if 1 else forbid 1 r_4 shl band 0 != end if
+                r_4 fr.taken@[] if 1 else forbid 1 r_4 shl band 0 != end if
                     i_2 1 + i_2! continue
                 end
                 r_4 reg!
@@ -13616,7 +13987,7 @@ word ir_allocate
             0 i_3!
             while i_3 10 < if reg 0 < else 0 end if soft @ 0 != else 0 end do
                 L.regmode@ if ir_allocate__body_order i_3 3 shl + @ else i_3 end r_5!
-                fp__ 72 + r_5 3 shl + @ if 1 else hard 1 r_5 shl band 0 != end if
+                r_5 fr.taken@[] if 1 else hard 1 r_5 shl band 0 != end if
                     i_3 1 + i_3! continue
                 end
                 r_5 reg!
@@ -13627,19 +13998,19 @@ word ir_allocate
             end
             reg 0 >= if
                 L.loc@ v_2 3 shl + reg !
-                fp__ 24 + v_2 vec-push
-                fp__ 48 + vec-free
+                fr.active.addr v_2 vec-push
+                fr.live.addr vec-free
                 i 1 + i! continue
             end
             -1 victim!
             0 j_4!
-            while j_4 fp__ 56 + @ u< do
-                fp__ 48 + @ j_4 3 shl + @ u!
+            while j_4 fr.live.len@ u< do
+                fr.live.data@ j_4 3 shl + @ u!
                 L.loc@ u 3 shl + @ r_6!
                 1 alone!
                 0 q!
-                while q fp__ 56 + @ u< if alone 0 != else 0 end do
-                    fp__ 48 + @ q 3 shl + @ u != if L.loc@ fp__ 48 + @ q 3 shl + @ 3 shl + @ r_6 == else 0 end if
+                while q fr.live.len@ u< if alone 0 != else 0 end do
+                    fr.live.data@ q 3 shl + @ u != if L.loc@ fr.live.data@ q 3 shl + @ 3 shl + @ r_6 == else 0 end if
                         0 alone!
                     end
                     q 1 + q!
@@ -13659,22 +14030,27 @@ word ir_allocate
                 L.loc@ v_2 3 shl + L.loc@ victim 3 shl + @ !
                 L.loc@ victim 3 shl + 100 L.nslots.addr dup @ swap over 1 + ! + !
                 0 j_5!
-                while j_5 fp__ 32 + @ u< do
-                    fp__ 24 + @ j_5 3 shl + @ victim == if
-                        fp__ 24 + @ j_5 3 shl + v_2 !
+                while j_5 fr.active.len@ u< do
+                    fr.active.data@ j_5 3 shl + @ victim == if
+                        fr.active.data@ j_5 3 shl + v_2 !
                     end
                     j_5 1 + j_5!
                 end
             else
                 L.loc@ v_2 3 shl + 100 L.nslots.addr dup @ swap over 1 + ! + !
             end
-            fp__ 48 + vec-free
+            fr.live.addr vec-free
             i 1 + i!
         end
-        fp__ vec-free
-        fp__ 24 + vec-free
-        cstk fp__ !
+        fr.order.addr vec-free
+        fr.active.addr vec-free
+        cstk fr !
     end end
+end
+
+struct ByteName             # a register and its low byte
+    field reg ptr
+    field byte ptr
 end
 
 #ir_byte_of [* | reg:ptr] -> [* | r:ptr]
@@ -13683,8 +14059,8 @@ word ir_byte_of
     let reg i in
         0 i!
         while i 192 16 u/ u< do
-            ir_byte_of__names i 4 shl + @ reg c-strcmp 0 == if
-                ir_byte_of__names i 4 shl + 8 + @ ret
+            ir_byte_of__names i ByteName.[] ByteName.reg@ reg c-strcmp 0 == if
+                ir_byte_of__names i ByteName.[] ByteName.byte@ ret
             end
             i 1 + i!
         end
@@ -13954,18 +14330,22 @@ word ir_emit_binary
     end end
 end
 
+struct IrFlagsHoldFrame
+    field name u8 16
+end
+
 #ir_flags_hold [*, L:IrLower, reg:ptr | cc:int] -> [* | r:flag]
 word ir_flags_hold
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    let L:IrLower reg cc text:StrVec line back at m move dst dn fam n all i i_2 r k fp__ sk in
-        cstk @ fp__! cstk fp__ 16 + !
+    let L:IrLower reg cc text:StrVec line back at m move dst dn fam n all i i_2 r k fr sk in
+        cstk @ fr! cstk fr IrFlagsHoldFrame.size + !
         L.out@ FunctionEmitter.text@ text!
         0 line!
         1 back!
         while back 4 sk + u<= if back text.len@ u<= else 0 end do
             text.data@ text.len@ back - 3 shl + @ at!
             at "    " drop 4 c-strncmp 0 != if
-                0 cstk fp__ ! ret
+                0 cstk fr ! ret
             end
             at 4 + at!
             # (--annotate-asm's notes: no code)
@@ -13983,24 +14363,24 @@ word ir_flags_hold
             dst c@ sx8 91 != if dst "byte " drop 5 c-strncmp 0 != else 0 end if dst "qword " drop 6 c-strncmp 0 != else 0 end if
                 dst "," drop c-strcspn dn!
                 dn 16 u>= if
-                    0 cstk fp__ ! ret
+                    0 cstk fr ! ret
                 end
-                fp__ dst dn c-memcpy drop
-                fp__ dn + 0 c!
-                fp__ ao_reg_family fam!
+                fr dst dn c-memcpy drop
+                fr dn + 0 c!
+                fr ao_reg_family fam!
                 fam not if 1 else fam reg c-strcmp 0 == end if
-                    0 cstk fp__ ! ret
+                    0 cstk fr ! ret
                 end
             end
             back 1 + back!
         end
         line not if
-            0 cstk fp__ ! ret
+            0 cstk fr ! ret
         end
         0 n!
         0 all!
         line 59 c-strchr if
-            0 cstk fp__ ! ret
+            0 cstk fr ! ret
         end
         0 i!
         while ir_flags_hold__logic i 3 shl + @ if n not else 0 end do
@@ -14018,11 +14398,11 @@ word ir_flags_hold
             i_2 1 + i_2!
         end
         n not if 1 else all not if cc 1 > else 0 end end if
-            0 cstk fp__ ! ret
+            0 cstk fr ! ret
         end
         reg c-strlen r!
         line n + reg r c-strncmp 0 != if 1 else line n r + + c@ sx8 44 != if line n r + + c@ sx8 0 != else 0 end end if
-            0 cstk fp__ ! ret
+            0 cstk fr ! ret
         end
         line n r + + c@ sx8 44 == if
             line n + r + 1 + k!
@@ -14030,10 +14410,10 @@ word ir_flags_hold
                 k 1 + k!
             end
             k "0" drop c-strcmp not if 1 else k "0x0" drop c-strcmp not end if
-                0 cstk fp__ ! ret
+                0 cstk fr ! ret
             end
         end
-        1 cstk fp__ ! ret
+        1 cstk fr ! ret
     end
 end
 
@@ -14503,54 +14883,59 @@ word ir_emit_div
 end
 wrapping
 
+struct IrAddressFrame
+    field text u8 160
+    field text_2 u8 160
+end
+
 #ir_address [*, L:IrLower, val:IrValue, base_scratch:ptr | index_scratch:ptr] -> [* | r:ptr]
 word ir_address
     0 0 0 0 0 0
-    let L:IrLower val:IrValue base_scratch index_scratch index n base index_2 n_2 fp__ in
-        cstk @ fp__! cstk fp__ 320 + !
+    let L:IrLower val:IrValue base_scratch index_scratch index n base index_2 n_2 fr:IrAddressFrame in
+        cstk @ fr! cstk fr IrAddressFrame.size + !
         val.label@ g_ir_frame_label == if
             val.c@ 0 >= if L val.c@ index_scratch ir_get else 0 end index!
-            tx-begin "[rsp" tx-append fp__ 160 tx-into n!
+            tx-begin "[rsp" tx-append fr.text.addr 160 tx-into n!
             index if
-                n tx-begin " + " tx-append index tx-cstr fp__ n + 160 n - tx-into + n!
+                n tx-begin " + " tx-append index tx-cstr fr.text.addr n + 160 n - tx-into + n!
                 val.scale@ 1 != if
-                    n tx-begin " * " tx-append val.scale@ tx-int fp__ n + 160 n - tx-into + n!
+                    n tx-begin " * " tx-append val.scale@ tx-int fr.text.addr n + 160 n - tx-into + n!
                 end
             end
             val.disp@ if
-                n tx-begin " " tx-append val.disp@ 0 < if 45 else 43 end tx-char " " tx-append val.disp@ 0 < if val.disp@ neg else val.disp@ end tx-int fp__ n + 160 n - tx-into + n!
+                n tx-begin " " tx-append val.disp@ 0 < if 45 else 43 end tx-char " " tx-append val.disp@ 0 < if val.disp@ neg else val.disp@ end tx-int fr.text.addr n + 160 n - tx-into + n!
             end
-            tx-begin "]" tx-append fp__ n + 160 n - tx-into drop
-            fp__ str_dup cstk fp__ ! ret
+            tx-begin "]" tx-append fr.text.addr n + 160 n - tx-into drop
+            fr.text.addr str_dup cstk fr ! ret
         end
         val.label@ if val.a@ 0 < else 0 end if val.c@ 0 < else 0 end if
             val.disp@ not if
-                tx-begin "[rel " tx-append val.label@ tx-cstr "]" tx-append tx-string cstk fp__ ! ret
+                tx-begin "[rel " tx-append val.label@ tx-cstr "]" tx-append tx-string cstk fr ! ret
             end
-            tx-begin "[rel " tx-append val.label@ tx-cstr " " tx-append val.disp@ 0 < if 45 else 43 end tx-char " " tx-append val.disp@ 0 < if val.disp@ neg else val.disp@ end tx-int "]" tx-append tx-string cstk fp__ ! ret
+            tx-begin "[rel " tx-append val.label@ tx-cstr " " tx-append val.disp@ 0 < if 45 else 43 end tx-char " " tx-append val.disp@ 0 < if val.disp@ neg else val.disp@ end tx-int "]" tx-append tx-string cstk fr ! ret
         end
         val.a@ 0 >= if L val.a@ base_scratch ir_get else 0 end base!
         val.c@ 0 >= if L val.c@ index_scratch ir_get else 0 end index_2!
         0 n_2!
-        n_2 tx-begin "[" tx-append fp__ 160 + n_2 + 160 n_2 - tx-into + n_2!
+        n_2 tx-begin "[" tx-append n_2 fr.text_2[] 160 n_2 - tx-into + n_2!
         base if
-            n_2 tx-begin base tx-cstr fp__ 160 + n_2 + 160 n_2 - tx-into + n_2!
+            n_2 tx-begin base tx-cstr n_2 fr.text_2[] 160 n_2 - tx-into + n_2!
         end
         index_2 if
-            n_2 tx-begin base if " + " drop else "" drop end tx-cstr index_2 tx-cstr fp__ 160 + n_2 + 160 n_2 - tx-into + n_2!
+            n_2 tx-begin base if " + " drop else "" drop end tx-cstr index_2 tx-cstr n_2 fr.text_2[] 160 n_2 - tx-into + n_2!
             val.scale@ 1 != if
-                n_2 tx-begin " * " tx-append val.scale@ tx-int fp__ 160 + n_2 + 160 n_2 - tx-into + n_2!
+                n_2 tx-begin " * " tx-append val.scale@ tx-int n_2 fr.text_2[] 160 n_2 - tx-into + n_2!
             end
         end
         val.disp@ if 1 else base not if index_2 not else 0 end end if
             base if 1 else index_2 0 != end if
-                n_2 tx-begin " " tx-append val.disp@ 0 < if 45 else 43 end tx-char " " tx-append val.disp@ 0 < if val.disp@ neg else val.disp@ end tx-int fp__ 160 + n_2 + 160 n_2 - tx-into + n_2!
+                n_2 tx-begin " " tx-append val.disp@ 0 < if 45 else 43 end tx-char " " tx-append val.disp@ 0 < if val.disp@ neg else val.disp@ end tx-int n_2 fr.text_2[] 160 n_2 - tx-into + n_2!
             else
-                n_2 tx-begin val.disp@ tx-int fp__ 160 + n_2 + 160 n_2 - tx-into + n_2!
+                n_2 tx-begin val.disp@ tx-int n_2 fr.text_2[] 160 n_2 - tx-into + n_2!
             end
         end
-        tx-begin "]" tx-append fp__ 160 + n_2 + 160 n_2 - tx-into drop
-        fp__ 160 + str_dup cstk fp__ ! ret
+        tx-begin "]" tx-append n_2 fr.text_2[] 160 n_2 - tx-into drop
+        fr.text_2.addr str_dup cstk fr ! ret
     end
 end
 
@@ -14574,6 +14959,17 @@ word ir_emit_qcall
     end
 end
 
+struct IrEmitInsnFrame
+    field dst int 6
+    field src int 6
+    field rdst int 4
+    field rsrc int 4
+    field dst_2 int 6
+    field src_2 int 6
+    field dst_3 int 6
+    field src_3 int 6
+end
+
 #ir_emit_insn [*, L:IrLower, v:int | fused:flag] -> [*]
 word ir_emit_insn
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -14581,12 +14977,12 @@ word ir_emit_insn
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
-    let L:IrLower v fused val:IrValue x result sw d reg x_2 x_3 wrap i blk:IrBlock n i_2 r:IrValue ri cc d_2 t f fx fs fs_2 tx ts ra:IrAsmRegs i_3 q eol n_2 d_3 i_4 d_4 d_5 x_4 in_rcx c sh x_5 s count d_6 s_2 d_7 ka kb y s_3 d_8 x_6 d_9 d_10 cc_2 d_11 addr d_12 w:IrValue other op byte addr_2 x_7 imm value_in_reg index_in_reg addr_3 full x_8 fp__ in 0 0 with k k_2 in
+    let L:IrLower v fused val:IrValue x result sw d reg x_2 x_3 wrap i blk:IrBlock n i_2 r:IrValue ri cc d_2 t f fx fs fs_2 tx ts ra:IrAsmRegs i_3 q eol n_2 d_3 i_4 d_4 d_5 x_4 in_rcx c sh x_5 s count d_6 s_2 d_7 ka kb y s_3 d_8 x_6 d_9 d_10 cc_2 d_11 addr d_12 w:IrValue other op byte addr_2 x_7 imm value_in_reg index_in_reg addr_3 full x_8 fr:IrEmitInsnFrame in 0 0 with k k_2 in
         g_ir_annot @ 1 == if L v ir_emit_note end
-        cstk @ fp__! cstk fp__ 352 + !
+        cstk @ fr! cstk fr IrEmitInsnFrame.size + !
         L.b@ IrBuilder.values.data@ v IrValue.[] val!
         fused if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         L.slot_op@ if L.slot_op@ v 3 shl + @ 0 != else 0 end if
             L.slot_op@ v 3 shl + @ 1 - x!
@@ -14594,13 +14990,13 @@ word ir_emit_insn
             val.kind@ 4 == if val.a@ x == else 0 end if
                 L.out@ tx-begin "    neg rax" tx-append tx-string c-emit_line
             end
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         val.kind@ ir_has_result result!
         result if L v ir_has_loc not else 0 end if val.kind@ 14 != else 0 end if val.kind@ 15 != else 0 end if val.kind@ 17 != else 0 end if val.kind@ 18 != else 0 end if val.kind@ 34 != else 0 end if val.kind@ 37 != else 0 end if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
-        g_ir_fcls @ if L v ir_emit_fp if cstk fp__ ! ret end end
+        g_ir_fcls @ if L v ir_emit_fp if cstk fr ! ret end end
         val.kind@ sw!
         sw
         dup 27 == over 31 == or if drop 0 else
@@ -14630,7 +15026,7 @@ word ir_emit_insn
             L v ir_dest d!
             L.out@ tx-begin "    mov " tx-append d tx-cstr ", [" tx-append val.kind@ 27 == if "r12" drop else "r13" drop end tx-cstr " + " tx-append 8 val.k@ * tx-int "]" tx-append tx-string c-emit_line
             L v d ir_store_dest
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 1 == if
             val.kind@ 28 == if "r12" drop else "r13" drop end reg!
@@ -14641,7 +15037,7 @@ word ir_emit_insn
                 L val.a@ "r11" drop ir_get x_2!
                 L.out@ tx-begin "    mov [" tx-append reg tx-cstr " + " tx-append 8 val.k@ * tx-int "], " tx-append x_2 tx-cstr tx-string c-emit_line
             end
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 2 == if
             val.jump@ if
@@ -14661,7 +15057,7 @@ word ir_emit_insn
                 end
                 L ir_emit_frame_end
                 L.out@ tx-begin "    jmp rax" tx-append tx-string c-emit_line
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             val.disp@ if
                 L.out@ tx-begin "    sub r13, " tx-append 8 val.disp@ * tx-int tx-string c-emit_line
@@ -14705,11 +15101,11 @@ word ir_emit_insn
             wrap if L.wrap@ 1 band 0 != else 0 end if
                 L.out@ tx-begin "    pop rbx" tx-append tx-string c-emit_line
             end
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 3 == if
             L.out@ tx-begin "    add r13, " tx-append 8 val.k@ * tx-int tx-string c-emit_line
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 4 == if
             val.k@ 0 > if
@@ -14717,20 +15113,20 @@ word ir_emit_insn
             else
                 L.out@ tx-begin "    sub r12, " tx-append -8 val.k@ * tx-int tx-string c-emit_line
             end
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 5 == if
             0 i!
             while i val.nargs@ < do
-                fp__ i 3 shl + val ir_xmm_mask i ir_arg_place !
-                fp__ 48 + i 3 shl + i val.args@[] !
+                fr.dst.addr i 3 shl + val ir_xmm_mask i ir_arg_place !
+                i i val.args@[] fr.src![]
                 i 1 + i!
             end
-            L val.nargs@ fp__ fp__ 48 + ir_parallel_moves
+            L val.nargs@ fr.dst.addr fr.src.addr ir_parallel_moves
             v L.tail_call@ == if
                 L ir_emit_frame_end
                 L.out@ tx-begin "    jmp " tx-append val.label@ tx-cstr tx-string c-emit_line
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             L.out@ tx-begin "    call " tx-append val.label@ tx-cstr tx-string c-emit_line
             L.b@ IrBuilder.blocks@ val.block@ IrBlock.[] blk!
@@ -14740,17 +15136,17 @@ word ir_emit_insn
                 L.b@ IrBuilder.values.data@ blk.insns.data@ i_2 3 shl + @ IrValue.[] r!
                 r.kind@ 37 == if r.disp@ v == else 0 end if n 4 < else 0 end if
                     blk.insns.data@ i_2 3 shl + @ ri!
-                    fp__ 96 + n 3 shl + L ri ir_has_loc if L.res_in_place@ ri 3 shl + @ not else 0 end if L.loc@ ri 3 shl + @ else -1 end !
-                    fp__ 128 + n 3 shl + -1000 val ir_xmm_mask r.k@ ir_res_place - !
+                    n L ri ir_has_loc if L.res_in_place@ ri 3 shl + @ not else 0 end if L.loc@ ri 3 shl + @ else -1 end fr.rdst![]
+                    n -1000 val ir_xmm_mask r.k@ ir_res_place - fr.rsrc![]
                     n 1 + n!
                 end
                 i_2 1 + i_2!
             end
-            L n fp__ 96 + fp__ 128 + ir_parallel_moves
-            cstk fp__ ! ret
+            L n fr.rdst.addr fr.rsrc.addr ir_parallel_moves
+            cstk fr ! ret
         end
         sw 6 == if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 7 == if
             L val.a@ val.b@ val.k@ sx32 ir_emit_cmp cc!
@@ -14774,18 +15170,18 @@ word ir_emit_insn
                 ts c-free
             end
             L v d_2 ir_store_dest
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 8 == if
             val.rasm@ if
                 val.rasm@ ra!
                 0 i_3!
                 while i_3 val.nargs@ < do
-                    fp__ 160 + i_3 3 shl + i_3 ra.arg_reg@[] !
-                    fp__ 208 + i_3 3 shl + i_3 val.args@[] !
+                    i_3 i_3 ra.arg_reg@[] fr.dst_2![]
+                    i_3 i_3 val.args@[] fr.src_2![]
                     i_3 1 + i_3!
                 end
-                L val.nargs@ fp__ 160 + fp__ 208 + ir_parallel_moves
+                L val.nargs@ fr.dst_2.addr fr.src_2.addr ir_parallel_moves
                 # (a double's upper half: 0, as a load leaves it)
                 0 i_3!
                 while ra.fp@ 0x400 band if i_3 val.nargs@ < else 0 end do
@@ -14803,15 +15199,15 @@ word ir_emit_insn
                     L.loc@ v 3 shl + @ d_3!
                     d_3 ra.out_reg@ != if L d_3 ra.out_reg@ ir_emit_place_move end
                 end
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             0 i_4!
             while i_4 val.nargs@ < do
-                fp__ 256 + i_4 3 shl + ir_emit_insn__argreg i_4 3 shl + @ !
-                fp__ 304 + i_4 3 shl + i_4 val.args@[] !
+                i_4 ir_emit_insn__argreg i_4 3 shl + @ fr.dst_3![]
+                i_4 i_4 val.args@[] fr.src_3![]
                 i_4 1 + i_4!
             end
-            L val.nargs@ fp__ 256 + fp__ 304 + ir_parallel_moves
+            L val.nargs@ fr.dst_3.addr fr.src_3.addr ir_parallel_moves
             L.out@ tx-begin "    mov rax, " tx-append val.k@ tx-int tx-string c-emit_line
             L.out@ tx-begin "    syscall" tx-append tx-string c-emit_line
             L v ir_has_loc if
@@ -14821,11 +15217,11 @@ word ir_emit_insn
                 end
                 L v d_4 ir_store_dest
             end
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 9 == if
             L v ir_emit_binary
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 10 == if
             L v ir_dest d_5!
@@ -14848,7 +15244,7 @@ word ir_emit_insn
                 end
                 L.out@ tx-begin "    mov " tx-append d_5 tx-cstr ", r15" tx-append tx-string c-emit_line
                 L v d_5 ir_store_dest
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             L.b@ IrBuilder.values.data@ val.b@ IrValue.[] IrValue.k@ 63 band sx32 sh!
             val.kind@ 9 == if sh 1 >= else 0 end if sh 3 <= else 0 end if L val.a@ d_5 ir_in_reg not else 0 end if L.b@ val.a@ 0 ir_is_const not else 0 end if L.loc@ val.a@ 3 shl + @ 100 < else 0 end if
@@ -14859,7 +15255,7 @@ word ir_emit_insn
                     L.out@ tx-begin "    lea " tx-append d_5 tx-cstr ", [" tx-append x_5 tx-cstr "*" tx-append 1 sh shl tx-int "]" tx-append tx-string c-emit_line
                 end
                 L v d_5 ir_store_dest
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             L val.a@ d_5 ir_in_reg not if
                 L val.a@ "r15" drop ir_src s!
@@ -14871,7 +15267,7 @@ word ir_emit_insn
                 L.out@ tx-begin "    " tx-append ir_emit_insn__ops val.kind@ 9 - 3 shl + @ tx-cstr " " tx-append d_5 tx-cstr ", " tx-append count tx-int tx-string c-emit_line
             end
             L v d_5 ir_store_dest
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 11 == if
             L v ir_dest d_6!
@@ -14882,11 +15278,11 @@ word ir_emit_insn
             end
             L.out@ tx-begin "    " tx-append val.kind@ 12 == if "neg" drop else "not" drop end tx-cstr " " tx-append d_6 tx-cstr tx-string c-emit_line
             L v d_6 ir_store_dest
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 12 == if
             L v ir_emit_div
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 13 == if
             L v ir_dest d_7!
@@ -14909,7 +15305,7 @@ word ir_emit_insn
             L.out@ tx-begin "    cmp " tx-append d_7 tx-cstr ", " tx-append y tx-cstr tx-string c-emit_line
             L.out@ tx-begin "    " tx-append ir_emit_insn__moves val.kind@ 22 - 3 shl + @ tx-cstr " " tx-append d_7 tx-cstr ", " tx-append y tx-cstr tx-string c-emit_line
             L v d_7 ir_store_dest
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 14 == if
             L v ir_dest d_8!
@@ -14923,19 +15319,19 @@ word ir_emit_insn
             L.out@ tx-begin "    neg " tx-append d_8 tx-cstr tx-string c-emit_line
             L.out@ tx-begin "    cmovl " tx-append d_8 tx-cstr ", " tx-append x_6 tx-cstr tx-string c-emit_line
             L v d_8 ir_store_dest
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 15 == if
             L v ir_dest d_9!
             L.out@ tx-begin "    lea " tx-append d_9 tx-cstr ", [rel " tx-append val.label@ tx-cstr "]" tx-append tx-string c-emit_line
             L v d_9 ir_store_dest
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 16 == if
             L v ir_dest d_10!
             L.out@ tx-begin "    lea " tx-append d_10 tx-cstr ", [rsp + " tx-append 8 val.k@ * tx-int "]" tx-append tx-string c-emit_line
             L v d_10 ir_store_dest
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 17 == if
             L val.a@ val.b@ val.k@ sx32 ir_emit_cmp cc_2!
@@ -14943,7 +15339,7 @@ word ir_emit_insn
             L.out@ tx-begin "    set" tx-append ir_cc cc_2 3 shl + @ tx-cstr " r11b" tx-append tx-string c-emit_line
             L.out@ tx-begin "    movzx " tx-append d_11 tx-cstr ", r11b" tx-append tx-string c-emit_line
             L v d_11 ir_store_dest
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 18 == if
             L val "r15" drop "r11" drop ir_address addr!
@@ -14955,7 +15351,7 @@ word ir_emit_insn
             end
             addr c-free
             L v d_12 ir_store_dest
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 19 == if
             k_2 0 !
@@ -14976,7 +15372,7 @@ word ir_emit_insn
                     L.out@ tx-begin "    " tx-append op tx-cstr " " tx-append addr_2 tx-cstr ", " tx-append byte if x_7 ir_byte_of else x_7 end tx-cstr tx-string c-emit_line
                 end
                 addr_2 c-free
-                cstk fp__ ! ret
+                cstk fr ! ret
             end
             L.b@ val.b@ k_2 ir_is_const if val.kind@ 20 == if 1 else k_2 @ ir_imm32 0 != end else 0 end imm!
             L.b@ val.b@ 0 ir_is_const not if L.loc@ val.b@ 3 shl + @ 100 < else 0 end value_in_reg!
@@ -15005,12 +15401,12 @@ word ir_emit_insn
                 end
             end
             addr_3 c-free
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         sw 20 == if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
-        cstk fp__ !
+        cstk fr !
     end end
 end
 
@@ -15247,25 +15643,29 @@ word ir_emit_epilogue
     end
 end
 
+struct IrEmitRetValsFrame
+    field dst int 4
+end
+
 #ir_emit_ret_vals [*, L:IrLower, blk:IrBlock | vals:ptr] -> [*]
 word ir_emit_ret_vals
     0 0 0 0 0 0 0 0 0
-    let L:IrLower blk:IrBlock vals base n i i_2 v cell val:IrValue x fp__ in 0 with k in
-        cstk @ fp__! cstk fp__ 32 + !
+    let L:IrLower blk:IrBlock vals base n i i_2 v cell val:IrValue x fr:IrEmitRetValsFrame in 0 with k in
+        cstk @ fr! cstk fr IrEmitRetValsFrame.size + !
         blk.ret_base@ base!
         blk.ret_vals.len@ sx32 n!
         L.regmode@ if
             0 i!
             while i n < if i 4 < else 0 end do
-                fp__ i 3 shl + g_ir_reg_xmm @ i ir_res_place !
+                fr.dst.addr i 3 shl + g_ir_reg_xmm @ i ir_res_place !
                 i 1 + i!
             end
-            L n fp__ vals ir_parallel_moves
+            L n fr.dst.addr vals ir_parallel_moves
             blk.ret_adj@ if
                 L.out@ tx-begin "    add r12, " tx-append 8 blk.ret_adj@ * tx-int tx-string c-emit_line
             end
             L ir_emit_epilogue
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
         0 i_2!
         while i_2 n < do
@@ -15296,7 +15696,7 @@ word ir_emit_ret_vals
             end
         end
         L ir_emit_epilogue
-        cstk fp__ !
+        cstk fr !
     end end
 end
 
@@ -15318,11 +15718,15 @@ word ir_edge_returns
     end
 end
 
+struct IrEmitEdgeRetFrame
+    field vals int 64
+end
+
 #ir_emit_edge_ret [*, L:IrLower | edge:IrEdge] -> [*]
 word ir_emit_edge_ret
     0 0 0 0 0
-    let L:IrLower edge:IrEdge t:IrBlock i x xv:IrValue fp__ in
-        cstk @ fp__! cstk fp__ 512 + !
+    let L:IrLower edge:IrEdge t:IrBlock i x xv:IrValue fr:IrEmitEdgeRetFrame in
+        cstk @ fr! cstk fr IrEmitEdgeRetFrame.size + !
         L.b@ IrBuilder.blocks@ edge.target@ IrBlock.[] t!
         0 i!
         while i t.ret_vals.len@ u< do
@@ -15331,11 +15735,11 @@ word ir_emit_edge_ret
             xv.kind@ 2 == if xv.block@ edge.target@ == else 0 end if
                 edge.args.data@ xv.k@ 3 shl + @ x!
             end
-            fp__ i 3 shl + x !
+            fr.vals.addr i 3 shl + x !
             i 1 + i!
         end
-        L t fp__ ir_emit_ret_vals
-        cstk fp__ !
+        L t fr.vals.addr ir_emit_ret_vals
+        cstk fr !
     end
 end
 
@@ -15799,6 +16203,12 @@ word ir_jt_target
     end
 end
 
+struct IrJumpKey            # a test of a chain made a jump table
+    field key int           # the value it compares with
+    field blk int
+    field els flag          # its second edge is the one when equal
+end
+
 #ir_emit_switch [*, L:IrLower | bi] -> [* | done:flag]
 # The chain of tests from block bi as a jump table, when it is one.
 word ir_emit_switch
@@ -15809,17 +16219,16 @@ word ir_emit_switch
         "ir_jump_tables" drop ir_pass_off if 0 ret end
         L blk -1 ir_jt_test not if 2drop drop 0 ret end
         kh! reg! kk!
-        64 cap! cap 24 * c-xmalloc keys!
+        64 cap! cap IrJumpKey.size * c-xmalloc keys!
         bi cur!
         while go do
             # (the test's value and its block: its edge taken when equal)
             n cap >= if
                 cap 2 * cap!
-                keys cap 24 * c-xrealloc keys!
+                keys cap IrJumpKey.size * c-xrealloc keys!
             end
-            keys n 24 * + kk !
-            keys n 24 * + 8 + cur !
-            keys n 24 * + 16 + kh !
+            keys n IrJumpKey.[]
+            let jk:IrJumpKey in kk jk.key! cur jk.blk! kh jk.els! end
             n 1 + n!
             b.blocks@ cur IrBlock.[] kh not ir_edge_of IrEdge.target@
             let nx in
@@ -15829,11 +16238,11 @@ word ir_emit_switch
         end
         cur miss!
         # (distinct values: the first test of each)
-        keys @ dup lo! hi!
+        keys IrJumpKey.key@ dup lo! hi!
         0
         let i in
             while i n < do
-                keys i 24 * + @
+                keys i IrJumpKey.[] IrJumpKey.key@
                 dup lo < if dup lo! end
                 dup hi > if dup hi! end
                 drop
@@ -15852,9 +16261,9 @@ word ir_emit_switch
                     while i span < do slots i 8 * + 0 ! i 1 + i! end
                     0 i!
                     while i n < do
-                        keys i 24 * + @ lo - 8 * slots +
+                        keys i IrJumpKey.[] IrJumpKey.key@ lo - 8 * slots +
                         dup @ 0 == if
-                            keys i 24 * + 8 + @ keys i 24 * + 16 + @
+                            keys i IrJumpKey.[] IrJumpKey.blk@ keys i IrJumpKey.[] IrJumpKey.els@
                             let t h in
                                 L b.blocks@ t IrBlock.[] h ir_edge_of t h ir_jt_target !
                             end
@@ -15862,7 +16271,7 @@ word ir_emit_switch
                         i 1 + i!
                     end
                 end
-                keys n 1 - 24 * + 16 + @ not
+                keys n 1 - IrJumpKey.[] IrJumpKey.els@ not
                 let mh in
                     L b.blocks@ miss IrBlock.[] mh ir_edge_of miss mh ir_jt_target
                 end
@@ -15914,7 +16323,7 @@ word ir_emit_switch
                     1
                     let i in
                         while i n < do
-                            keys i 24 * + 8 + @ 3 shl g_ir_ronly @ +
+                            keys i IrJumpKey.[] IrJumpKey.blk@ 3 shl g_ir_ronly @ +
                             dup @ 2 >= if drop break end
                             1 !
                             i 1 + i!
@@ -16400,11 +16809,15 @@ word ir_tested_load
     end
 end
 
+struct IrStackCallInLoopFrame
+    field succ int 2
+end
+
 #ir_stack_call_in_loop [* | b:IrBuilder] -> [* | r:flag]
 word ir_stack_call_in_loop
     0 0 0 0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder pos oi found oi_2 blk:IrBlock calls i v:IrValue xi x:IrBlock n s fp__ in
-        cstk @ fp__! cstk fp__ 16 + !
+    let b:IrBuilder pos oi found oi_2 blk:IrBlock calls i v:IrValue xi x:IrBlock n s fr:IrStackCallInLoopFrame in
+        cstk @ fr! cstk fr IrStackCallInLoopFrame.size + !
         b.nblocks@ 1 + 8 ir_calloc pos!
         0 oi!
         while oi b.order.len@ u< do
@@ -16427,14 +16840,14 @@ word ir_stack_call_in_loop
                 b.blocks@ b.order.data@ xi 3 shl + @ IrBlock.[] x!
                 0 n!
                 x.term@ 1 == if 1 else x.term@ 2 == end if
-                    fp__ n n 1 + n! 3 shl + x.then_e.target@ !
+                    fr.succ.addr n n 1 + n! 3 shl + x.then_e.target@ !
                 end
                 x.term@ 2 == if
-                    fp__ n n 1 + n! 3 shl + x.else_e.target@ !
+                    fr.succ.addr n n 1 + n! 3 shl + x.else_e.target@ !
                 end
                 0 s!
                 while s n < do
-                    pos fp__ s 3 shl + @ 3 shl + @ xi sx32 <= if pos fp__ s 3 shl + @ 3 shl + @ oi_2 sx32 <= else 0 end if oi_2 sx32 xi sx32 <= else 0 end if
+                    pos fr.succ.addr s 3 shl + @ 3 shl + @ xi sx32 <= if pos fr.succ.addr s 3 shl + @ 3 shl + @ oi_2 sx32 <= else 0 end if oi_2 sx32 xi sx32 <= else 0 end if
                         1 found!
                     end
                     s 1 + s!
@@ -16444,8 +16857,17 @@ word ir_stack_call_in_loop
             oi_2 1 + oi_2!
         end
         pos c-free
-        found cstk fp__ ! ret
+        found cstk fr ! ret
     end
+end
+
+struct IrFindLateSavesFrame
+    field d IrDom
+    field heads IntVec
+    field calls IntVec
+    field cblk IntVec
+    field cidx IntVec
+    field sites IntVec
 end
 
 #ir_find_late_saves [* | L:IrLower] -> [*]
@@ -16453,14 +16875,14 @@ word ir_find_late_saves
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0
-    let L:IrLower b:IrBuilder nb def v k oi bi t:IrBlock i i_2 body work oi_2 bi_2 t_2:IrBlock e h k_2 in_ nw x j y v_2 ok oi_3 bi_3 t_3:IrBlock pos i_3 x_2:IrValue k_3 covered j_2 sb j_3 fp__ in
-        cstk @ fp__! cstk fp__ 216 + !
+    let L:IrLower b:IrBuilder nb def v k oi bi t:IrBlock i i_2 body work oi_2 bi_2 t_2:IrBlock e h k_2 in_ nw x j y v_2 ok oi_3 bi_3 t_3:IrBlock pos i_3 x_2:IrValue k_3 covered j_2 sb j_3 fr:IrFindLateSavesFrame in
+        cstk @ fr! cstk fr IrFindLateSavesFrame.size + !
         L.b@ b!
         b.nblocks@ nb!
         nb 400 u> if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
-        b fp__ ir_dominators
+        b fr.d.addr ir_dominators
         L.nvals@ 1 + 8 ir_calloc def!
         0 v!
         while v L.nvals@ < do
@@ -16490,7 +16912,7 @@ word ir_find_late_saves
             end
             oi 1 + oi!
         end
-        fp__ 96 + vec-init
+        fr.heads.addr vec-init
         0 body!
         nb 1 + 8 ir_calloc work!
         0 oi_2!
@@ -16503,11 +16925,11 @@ word ir_find_late_saves
                     e 1 + e! continue
                 end
                 e if t_2.else_e.target@ else t_2.then_e.target@ end h!
-                fp__ h bi_2 ir_dominates not if
+                fr.d.addr h bi_2 ir_dominates not if
                     e 1 + e! continue
                 end
-                fp__ 104 + @ k_2!
-                fp__ 96 + h vec-push
+                fr.heads.len@ k_2!
+                fr.heads.addr h vec-push
                 body k_2 1 + nb * 8 * c-realloc body!
                 body not if
                     tx-begin "out of memory\n" tx-append 2 tx-write drop
@@ -16524,9 +16946,9 @@ word ir_find_late_saves
                 while nw do
                     work nw 1 - nw! nw 3 shl + @ x!
                     0 j!
-                    while j fp__ @ x 24 * + 8 + @ u< do
-                        fp__ @ x 24 * + @ j 3 shl + @ y!
-                        fp__ 16 + @ y 3 shl + @ 0 < if 1 else in_ y 3 shl + @ 0 != end if
+                    while j fr.d.preds@ x IntVec.[] IntVec.len@ u< do
+                        fr.d.preds@ x IntVec.[] IntVec.data@ j 3 shl + @ y!
+                        fr.d.rpo@ y 3 shl + @ 0 < if 1 else in_ y 3 shl + @ 0 != end if
                             j 1 + j! continue
                         end
                         in_ y 3 shl + 1 !
@@ -16539,16 +16961,16 @@ word ir_find_late_saves
             oi_2 1 + oi_2!
         end
         work c-free
-        fp__ 120 + vec-init
-        fp__ 144 + vec-init
-        fp__ 168 + vec-init
-        fp__ 192 + vec-init
+        fr.calls.addr vec-init
+        fr.cblk.addr vec-init
+        fr.cidx.addr vec-init
+        fr.sites.addr vec-init
         0 v_2!
         while v_2 L.nvals@ < do
             L.saved@ v_2 3 shl + @ not if 1 else L v_2 ir_has_loc not end if 1 else L.loc@ v_2 3 shl + @ 100 >= end if 1 else def v_2 3 shl + @ 0 < end if
                 v_2 1 + v_2! continue
             end
-            fp__ 200 + 0 !
+            0 fr.sites.len!
             1 ok!
             0 oi_3!
             while oi_3 b.order.len@ u< if ok 0 != else 0 end do
@@ -16565,7 +16987,7 @@ word ir_find_late_saves
                         i_3 1 + i_3! pos 2 + pos! continue
                     end
                     0 k_3!
-                    while k_3 fp__ 104 + @ u< if ok 0 != else 0 end do
+                    while k_3 fr.heads.len@ u< if ok 0 != else 0 end do
                         body k_3 nb * bi_3 + 3 shl + @ if body k_3 nb * def v_2 3 shl + @ + 3 shl + @ not else 0 end if
                             0 ok!
                         end
@@ -16573,45 +16995,45 @@ word ir_find_late_saves
                     end
                     0 covered!
                     0 j_2!
-                    while j_2 fp__ 200 + @ u< if covered not else 0 end do
-                        fp__ 144 + @ fp__ 192 + @ j_2 3 shl + @ 3 shl + @ sb!
-                        sb bi_3 == if 1 else sb bi_3 != if fp__ sb bi_3 ir_dominates 0 != else 0 end end covered!
+                    while j_2 fr.sites.len@ u< if covered not else 0 end do
+                        fr.cblk.data@ fr.sites.data@ j_2 3 shl + @ 3 shl + @ sb!
+                        sb bi_3 == if 1 else sb bi_3 != if fr.d.addr sb bi_3 ir_dominates 0 != else 0 end end covered!
                         j_2 1 + j_2!
                     end
                     covered if
                         i_3 1 + i_3! pos 2 + pos! continue
                     end
-                    fp__ 120 + t_3.insns.data@ i_3 3 shl + @ vec-push
-                    fp__ 144 + bi_3 vec-push
-                    fp__ 168 + i_3 sx32 vec-push
-                    fp__ 192 + fp__ 128 + @ sx32 1 - vec-push
+                    fr.calls.addr t_3.insns.data@ i_3 3 shl + @ vec-push
+                    fr.cblk.addr bi_3 vec-push
+                    fr.cidx.addr i_3 sx32 vec-push
+                    fr.sites.addr fr.calls.len@ sx32 1 - vec-push
                     i_3 1 + i_3! pos 2 + pos!
                 end
                 oi_3 1 + oi_3!
             end
-            ok not if 1 else fp__ 200 + @ 2 u> end if 1 else fp__ 200 + @ not end if
-                fp__ 128 + dup @ fp__ 200 + @ - !
-                fp__ 152 + dup @ fp__ 200 + @ - !
-                fp__ 176 + dup @ fp__ 200 + @ - !
+            ok not if 1 else fr.sites.len@ 2 u> end if 1 else fr.sites.len@ not end if
+                fr.calls.len@ fr.sites.len@ - fr.calls.len!
+                fr.cblk.len@ fr.sites.len@ - fr.cblk.len!
+                fr.cidx.len@ fr.sites.len@ - fr.cidx.len!
                 v_2 1 + v_2! continue
             end
             L.late@ v_2 3 shl + 1 !
             0 j_3!
-            while j_3 fp__ 200 + @ u< do
-                L.store_before@ fp__ 120 + @ fp__ 192 + @ j_3 3 shl + @ 3 shl + @ IntVec.[] v_2 vec-push
+            while j_3 fr.sites.len@ u< do
+                L.store_before@ fr.calls.data@ fr.sites.data@ j_3 3 shl + @ 3 shl + @ IntVec.[] v_2 vec-push
                 j_3 1 + j_3!
             end
             v_2 1 + v_2!
         end
-        fp__ 192 + vec-free
-        fp__ 120 + vec-free
-        fp__ 144 + vec-free
-        fp__ 168 + vec-free
-        fp__ 96 + vec-free
+        fr.sites.addr vec-free
+        fr.calls.addr vec-free
+        fr.cblk.addr vec-free
+        fr.cidx.addr vec-free
+        fr.heads.addr vec-free
         body c-free
         def c-free
-        b fp__ ir_dom_free
-        cstk fp__ !
+        b fr.d.addr ir_dom_free
+        cstk fr !
     end
 end
 
@@ -16637,14 +17059,20 @@ word ir_stack_calls_in_a_row
     end
 end
 
+struct IrLowerFrame
+    field dst int 8
+    field src int 8
+    field saved_list IntVec
+end
+
 #ir_lower [* | L:IrLower] -> [*]
 word ir_lower
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0
-    let L:IrLower b:IrBuilder v unused n m k v_2 k_2 k_3 v_3 u ret_only oi blk:IrBlock oi_2 nx loop_head oi_3 blk_2:IrBlock e t oi_4 bi blk_3:IrBlock label_ fused first:IrEdge oj t_2:IrBlock n_2 dst i i_2 pos i_3 v_4 j u_2 vk cm j_2 u_3 i_4 fp__ in
+    let L:IrLower b:IrBuilder v unused n m k v_2 k_2 k_3 v_3 u ret_only oi blk:IrBlock oi_2 nx loop_head oi_3 blk_2:IrBlock e t oi_4 bi blk_3:IrBlock label_ fused first:IrEdge oj t_2:IrBlock n_2 dst i i_2 pos i_3 v_4 j u_2 vk cm j_2 u_3 i_4 fr:IrLowerFrame in
         g_ir_last_loc 0 ! g_ir_pend @ c-free g_ir_pend 0 !
-        cstk @ fp__! cstk fp__ 152 + !
+        cstk @ fr! cstk fr IrLowerFrame.size + !
         L.b@ b!
         L.regmode@ if
             0 v!
@@ -16675,12 +17103,12 @@ word ir_lower
                 v_2 0 < if 1 else L v_2 ir_has_loc not end if
                     k 1 + k! continue
                 end
-                fp__ m 3 shl + L.loc@ v_2 3 shl + @ !
-                fp__ 64 + m 3 shl + -1000 g_ir_reg_xmm @ k ir_arg_place - !
+                fr.dst.addr m 3 shl + L.loc@ v_2 3 shl + @ !
+                m -1000 g_ir_reg_xmm @ k ir_arg_place - fr.src![]
                 m 1 + m!
                 k 1 + k!
             end
-            L m fp__ fp__ 64 + ir_parallel_moves
+            L m fr.dst.addr fr.src.addr ir_parallel_moves
             0 k_2!
             while k_2 n < do
                 b.entry.data@ k_2 3 shl + @ 0 >= if
@@ -16704,11 +17132,11 @@ word ir_lower
             end
             k_3 1 + k_3!
         end
-        fp__ 128 + vec-init
+        fr.saved_list.addr vec-init
         0 u!
         while u L.nvals@ < do
             L.saved@ u 3 shl + @ if L u ir_has_loc 0 != else 0 end if L.loc@ u 3 shl + @ 100 < else 0 end if
-                fp__ 128 + u vec-push
+                fr.saved_list.addr u vec-push
             end
             u 1 + u!
         end
@@ -16820,8 +17248,8 @@ word ir_lower
                 vk 30 == if 1 else vk 36 == end if 1 else vk 34 == end if b.values.data@ v_4 IrValue.[] ir_clobbers else 0 end cm!
                 cm if
                     0 j_2!
-                    while j_2 fp__ 136 + @ u< do
-                        fp__ 128 + @ j_2 3 shl + @ u_3!
+                    while j_2 fr.saved_list.len@ u< do
+                        fr.saved_list.data@ j_2 3 shl + @ u_3!
                         L u_3 pos ir_lives_across if cm 1 L.loc@ u_3 3 shl + @ shl band 0 != else 0 end if L blk_3 i_3 1 + u_3 ir_read_before_reload 0 != else 0 end if L.no_reload@ v_4 3 shl + @ u_3 1 + != else 0 end if
                             L L.loc@ u_3 3 shl + @ L.saved@ u_3 3 shl + @ 99 + ir_emit_place_move
                         end
@@ -16844,8 +17272,8 @@ word ir_lower
         g_ir_fcls @ if L ir_fp_literals end
         loop_head c-free
         ret_only c-free
-        fp__ 128 + vec-free
-        cstk fp__ !
+        fr.saved_list.addr vec-free
+        cstk fr !
     end
 end
 
@@ -17013,17 +17441,21 @@ word ir_builder_free
     end
 end
 
+struct IrVerifyFrame
+    field d IrDom
+end
+
 #ir_verify [*, b:IrBuilder, name:ptr | stage:ptr] -> [*]
 word ir_verify
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder name stage pos bad bad_value bad_block oi bi t:IrBlock i x xv:IrValue oi_2 bi_2 t_2:IrBlock i_2 v:IrValue at x_ d_:IrValue db_ x__2 d__2:IrValue db__2 x__3 d__3:IrValue db__3 x_2 x__4 d__4:IrValue db__4 end_ x__5 d__5:IrValue db__5 e edge:IrEdge i_3 x__6 d__6:IrValue db__6 i_4 x__7 d__7:IrValue db__7 fp__ in
-        cstk @ fp__! cstk fp__ 96 + !
+    let b:IrBuilder name stage pos bad bad_value bad_block oi bi t:IrBlock i x xv:IrValue oi_2 bi_2 t_2:IrBlock i_2 v:IrValue at x_ d_:IrValue db_ x__2 d__2:IrValue db__2 x__3 d__3:IrValue db__3 x_2 x__4 d__4:IrValue db__4 end_ x__5 d__5:IrValue db__5 e edge:IrEdge i_3 x__6 d__6:IrValue db__6 i_4 x__7 d__7:IrValue db__7 fr:IrVerifyFrame in
+        cstk @ fr! cstk fr IrVerifyFrame.size + !
         "L2_IR_VERIFY" drop c-getenv not if 1 else b.order.len@ not end if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
-        b fp__ ir_dominators
+        b fr.d.addr ir_dominators
         b.values.len@ 1 + 8 ir_calloc pos!
         0 bad!
         -1 bad_value!
@@ -17050,7 +17482,7 @@ word ir_verify
         while oi_2 b.order.len@ u< if bad not else 0 end do
             b.order.data@ oi_2 3 shl + @ bi_2!
             b.blocks@ bi_2 IrBlock.[] t_2!
-            fp__ 16 + @ bi_2 3 shl + @ 0 < if
+            fr.d.rpo@ bi_2 3 shl + @ 0 < if
                 oi_2 1 + oi_2! continue
             end
             0 i_2!
@@ -17062,7 +17494,7 @@ word ir_verify
                     b.values.data@ x_ IrValue.[] d_!
                     d_.kind@ 0 != if d_.kind@ 1 != else 0 end if
                         d_.block@ db_!
-                        d_.kind@ 2 == if fp__ db_ bi_2 ir_dominates not else db_ bi_2 == if pos x_ 3 shl + @ 0 == if 1 else pos x_ 3 shl + @ at > end else fp__ db_ bi_2 ir_dominates not end end if
+                        d_.kind@ 2 == if fr.d.addr db_ bi_2 ir_dominates not else db_ bi_2 == if pos x_ 3 shl + @ 0 == if 1 else pos x_ 3 shl + @ at > end else fr.d.addr db_ bi_2 ir_dominates not end end if
                             "a value read where its definition does not reach" drop bad!
                             x_ bad_value!
                             bi_2 bad_block!
@@ -17074,7 +17506,7 @@ word ir_verify
                     b.values.data@ x__2 IrValue.[] d__2!
                     d__2.kind@ 0 != if d__2.kind@ 1 != else 0 end if
                         d__2.block@ db__2!
-                        d__2.kind@ 2 == if fp__ db__2 bi_2 ir_dominates not else db__2 bi_2 == if pos x__2 3 shl + @ 0 == if 1 else pos x__2 3 shl + @ at > end else fp__ db__2 bi_2 ir_dominates not end end if
+                        d__2.kind@ 2 == if fr.d.addr db__2 bi_2 ir_dominates not else db__2 bi_2 == if pos x__2 3 shl + @ 0 == if 1 else pos x__2 3 shl + @ at > end else fr.d.addr db__2 bi_2 ir_dominates not end end if
                             "a value read where its definition does not reach" drop bad!
                             x__2 bad_value!
                             bi_2 bad_block!
@@ -17086,7 +17518,7 @@ word ir_verify
                     b.values.data@ x__3 IrValue.[] d__3!
                     d__3.kind@ 0 != if d__3.kind@ 1 != else 0 end if
                         d__3.block@ db__3!
-                        d__3.kind@ 2 == if fp__ db__3 bi_2 ir_dominates not else db__3 bi_2 == if pos x__3 3 shl + @ 0 == if 1 else pos x__3 3 shl + @ at > end else fp__ db__3 bi_2 ir_dominates not end end if
+                        d__3.kind@ 2 == if fr.d.addr db__3 bi_2 ir_dominates not else db__3 bi_2 == if pos x__3 3 shl + @ 0 == if 1 else pos x__3 3 shl + @ at > end else fr.d.addr db__3 bi_2 ir_dominates not end end if
                             "a value read where its definition does not reach" drop bad!
                             x__3 bad_value!
                             bi_2 bad_block!
@@ -17100,7 +17532,7 @@ word ir_verify
                         b.values.data@ x__4 IrValue.[] d__4!
                         d__4.kind@ 0 != if d__4.kind@ 1 != else 0 end if
                             d__4.block@ db__4!
-                            d__4.kind@ 2 == if fp__ db__4 bi_2 ir_dominates not else db__4 bi_2 == if pos x__4 3 shl + @ 0 == if 1 else pos x__4 3 shl + @ at > end else fp__ db__4 bi_2 ir_dominates not end end if
+                            d__4.kind@ 2 == if fr.d.addr db__4 bi_2 ir_dominates not else db__4 bi_2 == if pos x__4 3 shl + @ 0 == if 1 else pos x__4 3 shl + @ at > end else fr.d.addr db__4 bi_2 ir_dominates not end end if
                                 "a value read where its definition does not reach" drop bad!
                                 x__4 bad_value!
                                 bi_2 bad_block!
@@ -17118,7 +17550,7 @@ word ir_verify
                     b.values.data@ x__5 IrValue.[] d__5!
                     d__5.kind@ 0 != if d__5.kind@ 1 != else 0 end if
                         d__5.block@ db__5!
-                        d__5.kind@ 2 == if fp__ db__5 bi_2 ir_dominates not else db__5 bi_2 == if pos x__5 3 shl + @ 0 == if 1 else pos x__5 3 shl + @ end_ > end else fp__ db__5 bi_2 ir_dominates not end end if
+                        d__5.kind@ 2 == if fr.d.addr db__5 bi_2 ir_dominates not else db__5 bi_2 == if pos x__5 3 shl + @ 0 == if 1 else pos x__5 3 shl + @ end_ > end else fr.d.addr db__5 bi_2 ir_dominates not end end if
                             "a value read where its definition does not reach" drop bad!
                             x__5 bad_value!
                             bi_2 bad_block!
@@ -17143,7 +17575,7 @@ word ir_verify
                         b.values.data@ x__6 IrValue.[] d__6!
                         d__6.kind@ 0 != if d__6.kind@ 1 != else 0 end if
                             d__6.block@ db__6!
-                            d__6.kind@ 2 == if fp__ db__6 bi_2 ir_dominates not else db__6 bi_2 == if pos x__6 3 shl + @ 0 == if 1 else pos x__6 3 shl + @ end_ > end else fp__ db__6 bi_2 ir_dominates not end end if
+                            d__6.kind@ 2 == if fr.d.addr db__6 bi_2 ir_dominates not else db__6 bi_2 == if pos x__6 3 shl + @ 0 == if 1 else pos x__6 3 shl + @ end_ > end else fr.d.addr db__6 bi_2 ir_dominates not end end if
                                 "a value read where its definition does not reach" drop bad!
                                 x__6 bad_value!
                                 bi_2 bad_block!
@@ -17162,7 +17594,7 @@ word ir_verify
                         b.values.data@ x__7 IrValue.[] d__7!
                         d__7.kind@ 0 != if d__7.kind@ 1 != else 0 end if
                             d__7.block@ db__7!
-                            d__7.kind@ 2 == if fp__ db__7 bi_2 ir_dominates not else db__7 bi_2 == if pos x__7 3 shl + @ 0 == if 1 else pos x__7 3 shl + @ end_ > end else fp__ db__7 bi_2 ir_dominates not end end if
+                            d__7.kind@ 2 == if fr.d.addr db__7 bi_2 ir_dominates not else db__7 bi_2 == if pos x__7 3 shl + @ 0 == if 1 else pos x__7 3 shl + @ end_ > end else fr.d.addr db__7 bi_2 ir_dominates not end end if
                                 "a value read where its definition does not reach" drop bad!
                                 x__7 bad_value!
                                 bi_2 bad_block!
@@ -17180,8 +17612,8 @@ word ir_verify
             1 c-exit
         end
         pos c-free
-        b fp__ ir_dom_free
-        cstk fp__ !
+        b fr.d.addr ir_dom_free
+        cstk fr !
     end
 end
 
@@ -17200,19 +17632,23 @@ word ir_builder_release
     end
 end
 
+struct IrFlattenWordFrame
+    field stack StrVec
+end
+
 #ir_flatten_word [*, b:IrBuilder, def:Definition | ops:OpVec] -> [* | r:flag]
 word ir_flatten_word
     0 0 0
-    let b:IrBuilder def:Definition ops:OpVec ok i fp__ in
-        cstk @ fp__! cstk fp__ 24 + !
-        fp__ vec-init
-        fp__ def.name@ vec-push
+    let b:IrBuilder def:Definition ops:OpVec ok i fr:IrFlattenWordFrame in
+        cstk @ fr! cstk fr IrFlattenWordFrame.size + !
+        fr.stack.addr vec-init
+        fr.stack.addr def.name@ vec-push
         0 b.inlined_ops!
         def.l2s_refused@ if
             def.l2s_refused@ 1 == if "l2s: code it writes as text (a match, a { } list, a label or goto, here)" drop else def.l2s_refused@ 6 == if "l2s: a definition inside it" drop else def.l2s_refused@ 7 == if "l2s: an asm body inside it" drop else "l2s: ops the form does not take" drop end end end str_dup b.fail!
         end
-        def.l2s_refused@ not if b def.body.addr ops fp__ 0 0 ir_flatten 0 != else 0 end ok!
-        fp__ vec-free
+        def.l2s_refused@ not if b def.body.addr ops fr.stack.addr 0 0 ir_flatten 0 != else 0 end ok!
+        fr.stack.addr vec-free
         ops.len@ 256 u< if 2 else ops.len@ 1024 u< if 4 else ops.len@ 4096 u< if 8 else 16 end end end ops.len@ * 16 + b.values_hint!
         ok if
             ops.len@ 1 + 8 ir_calloc b.words!
@@ -17224,7 +17660,7 @@ word ir_flatten_word
                 i 1 + i!
             end
         end
-        ok cstk fp__ ! ret
+        ok cstk fr ! ret
     end
 end
 
@@ -17256,7 +17692,7 @@ end
 word ir_build_word_once
     0 0 0 0 0
     let ctx def b:IrBuilder ops ok attempt keep keep_2 round in
-        b 0 688 c-memset drop
+        b 0 IrBuilder.size c-memset drop
         ctx b.ctx!
         b.minbase.addr strmap_init
         b.memmode.addr strmap_init
@@ -18302,71 +18738,77 @@ end
 # ir_cold_last's block (none in a word without the profile).
 word ir_cold? g_ir_cold @ if 3 shl g_ir_cold @ + @ else drop 0 end end
 
+struct IrCloneBlockFrame
+    field from IntVec
+    field to_ IntVec
+    field c IrValue
+end
+
 #ir_clone_block [*, b:IrBuilder, src:int | at:int] -> [* | r:int]
 word ir_clone_block
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0
-    let b:IrBuilder src at nb s:IrBlock i q i_2 x m_ m__2 m__3 k m__4 y t:IrBlock i_3 x_2 m__5 i_4 x_3 m__6 oi fp__ in
-        cstk @ fp__! cstk fp__ 168 + !
+    let b:IrBuilder src at nb s:IrBlock i q i_2 x m_ m__2 m__3 k m__4 y t:IrBlock i_3 x_2 m__5 i_4 x_3 m__6 oi fr:IrCloneBlockFrame in
+        cstk @ fr! cstk fr IrCloneBlockFrame.size + !
         b 0 ir_new_block nb!
-        fp__ vec-init
-        fp__ 24 + vec-init
+        fr.from.addr vec-init
+        fr.to_.addr vec-init
         b.blocks@ src IrBlock.[] s!
         0 i!
         while i s.params.len@ u< do
             b 2 -1 -1 i ir_value q!
             b.values.data@ q IrValue.[] nb IrValue.block!
             b.blocks@ nb IrBlock.[] IrBlock.params.addr q vec-push
-            fp__ b.blocks@ src IrBlock.[] IrBlock.params.data@ i 3 shl + @ vec-push
-            fp__ 24 + q vec-push
+            fr.from.addr b.blocks@ src IrBlock.[] IrBlock.params.data@ i 3 shl + @ vec-push
+            fr.to_.addr q vec-push
             i 1 + i!
         end
         0 i_2!
         while i_2 b.blocks@ src IrBlock.[] IrBlock.insns.len@ u< do
             b.blocks@ src IrBlock.[] IrBlock.insns.data@ i_2 3 shl + @ x!
-            fp__ 48 + b.values.data@ x IrValue.[] 120 memmove
-            fp__ 52 + nb ci32!
+            fr.c.addr b.values.data@ x IrValue.[] IrValue.size memmove
+            nb fr.c.block!
             0 m_!
-            while m_ fp__ 8 + @ u< do
-                fp__ 56 + ci32@ fp__ @ m_ 3 shl + @ == if
-                    fp__ 56 + fp__ 24 + @ m_ 3 shl + @ ci32!
+            while m_ fr.from.len@ u< do
+                fr.c.a@ fr.from.data@ m_ 3 shl + @ == if
+                    fr.to_.data@ m_ 3 shl + @ fr.c.a!
                     break
                 end
                 m_ 1 + m_!
             end
             0 m__2!
-            while m__2 fp__ 8 + @ u< do
-                fp__ 60 + ci32@ fp__ @ m__2 3 shl + @ == if
-                    fp__ 60 + fp__ 24 + @ m__2 3 shl + @ ci32!
+            while m__2 fr.from.len@ u< do
+                fr.c.b@ fr.from.data@ m__2 3 shl + @ == if
+                    fr.to_.data@ m__2 3 shl + @ fr.c.b!
                     break
                 end
                 m__2 1 + m__2!
             end
             0 m__3!
-            while m__3 fp__ 8 + @ u< do
-                fp__ 80 + ci32@ fp__ @ m__3 3 shl + @ == if
-                    fp__ 80 + fp__ 24 + @ m__3 3 shl + @ ci32!
+            while m__3 fr.from.len@ u< do
+                fr.c.c@ fr.from.data@ m__3 3 shl + @ == if
+                    fr.to_.data@ m__3 3 shl + @ fr.c.c!
                     break
                 end
                 m__3 1 + m__3!
             end
             0 k!
-            while k fp__ 128 + ci32@ < do
+            while k fr.c.nargs@ < do
                 0 m__4!
-                while m__4 fp__ 8 + @ u< do
-                    fp__ 104 + k 2 shl + ci32@ fp__ @ m__4 3 shl + @ == if
-                        fp__ 104 + k 2 shl + fp__ 24 + @ m__4 3 shl + @ ci32!
+                while m__4 fr.from.len@ u< do
+                    k fr.c.args@[] fr.from.data@ m__4 3 shl + @ == if
+                        k fr.to_.data@ m__4 3 shl + @ fr.c.args![]
                         break
                     end
                     m__4 1 + m__4!
                 end
                 k 1 + k!
             end
-            b.values.addr fp__ 48 + 120 vec-push-agg
+            b.values.addr fr.c.addr 120 vec-push-agg
             b.values.len@ sx32 1 - y!
             b.blocks@ nb IrBlock.[] IrBlock.insns.addr y vec-push
-            fp__ x vec-push
-            fp__ 24 + y vec-push
+            fr.from.addr x vec-push
+            fr.to_.addr y vec-push
             i_2 1 + i_2!
         end
         b.blocks@ src IrBlock.[] s!
@@ -18380,9 +18822,9 @@ word ir_clone_block
         while i_3 s.ret_vals.len@ u< do
             s.ret_vals.data@ i_3 3 shl + @ x_2!
             0 m__5!
-            while m__5 fp__ 8 + @ u< do
-                x_2 fp__ @ m__5 3 shl + @ == if
-                    fp__ 24 + @ m__5 3 shl + @ x_2!
+            while m__5 fr.from.len@ u< do
+                x_2 fr.from.data@ m__5 3 shl + @ == if
+                    fr.to_.data@ m__5 3 shl + @ x_2!
                     break
                 end
                 m__5 1 + m__5!
@@ -18395,9 +18837,9 @@ word ir_clone_block
         while s.term@ 1 == if i_4 s.then_e.args.len@ u< else 0 end do
             s.then_e.args.data@ i_4 3 shl + @ x_3!
             0 m__6!
-            while m__6 fp__ 8 + @ u< do
-                x_3 fp__ @ m__6 3 shl + @ == if
-                    fp__ 24 + @ m__6 3 shl + @ x_3!
+            while m__6 fr.from.len@ u< do
+                x_3 fr.from.data@ m__6 3 shl + @ == if
+                    fr.to_.data@ m__6 3 shl + @ x_3!
                     break
                 end
                 m__6 1 + m__6!
@@ -18405,8 +18847,8 @@ word ir_clone_block
             t.then_e.args.addr x_3 vec-push
             i_4 1 + i_4!
         end
-        fp__ vec-free
-        fp__ 24 + vec-free
+        fr.from.addr vec-free
+        fr.to_.addr vec-free
         0 oi!
         while oi b.order.len@ u< do
             b.order.data@ oi 3 shl + @ at != if
@@ -18417,7 +18859,7 @@ word ir_clone_block
             b.order.data@ oi 1 + 3 shl + nb !
             break
         end
-        nb cstk fp__ ! ret
+        nb cstk fr ! ret
     end
 end
 
@@ -18459,6 +18901,13 @@ word ir_frame_head_ok
     end
 end
 
+struct IrSplitFrameFrame
+    field d IrDom
+    field heads IntVec
+    field dup IntVec
+    field args int 6
+end
+
 #ir_split_frame [*, b:IrBuilder, in_frame_out:ptr, is_head_out:ptr | nheads:ptr] -> [* | r:int]
 word ir_split_frame
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -18468,11 +18917,11 @@ word ir_split_frame
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0
-    let b:IrBuilder in_frame_out is_head_out nheads entry fail oi bi t:IrBlock calls i k covered k_2 h w k_3 oi_2 bi_2 t_2:IrBlock h_2 k_4 e to k_5 bi_3 e_2 to_2 nb t_3:IrBlock in_frame is_head region h0 k_6 oi_3 bi_4 k_7 nv def v oi_4 bi_5 t_4:IrBlock i_2 i_3 copy h_3 oi_5 bi_6 v_2 t_5:IrBlock i_4 v_3:IrValue a c x nargs k_8 x_ hb:IrBlock q_ pj pb:IrBlock x__2 hb_2:IrBlock q__2 pj_2 pb_2:IrBlock x__3 hb_3:IrBlock q__3 pj_3 pb_3:IrBlock k_9 x__4 hb_4:IrBlock q__4 pj_4 pb_4:IrBlock k_10 x__5 hb_5:IrBlock q__5 pj_5 pb_5:IrBlock i_5 x__6 hb_6:IrBlock q__6 pj_6 pb_6:IrBlock i_6 x__7 hb_7:IrBlock q__7 pj_7 pb_7:IrBlock i_7 x__8 hb_8:IrBlock q__8 pj_8 pb_8:IrBlock fp__ in
-        cstk @ fp__! cstk fp__ 192 + !
+    let b:IrBuilder in_frame_out is_head_out nheads entry fail oi bi t:IrBlock calls i k covered k_2 h w k_3 oi_2 bi_2 t_2:IrBlock h_2 k_4 e to k_5 bi_3 e_2 to_2 nb t_3:IrBlock in_frame is_head region h0 k_6 oi_3 bi_4 k_7 nv def v oi_4 bi_5 t_4:IrBlock i_2 i_3 copy h_3 oi_5 bi_6 v_2 t_5:IrBlock i_4 v_3:IrValue a c x nargs k_8 x_ hb:IrBlock q_ pj pb:IrBlock x__2 hb_2:IrBlock q__2 pj_2 pb_2:IrBlock x__3 hb_3:IrBlock q__3 pj_3 pb_3:IrBlock k_9 x__4 hb_4:IrBlock q__4 pj_4 pb_4:IrBlock k_10 x__5 hb_5:IrBlock q__5 pj_5 pb_5:IrBlock i_5 x__6 hb_6:IrBlock q__6 pj_6 pb_6:IrBlock i_6 x__7 hb_7:IrBlock q__7 pj_7 pb_7:IrBlock i_7 x__8 hb_8:IrBlock q__8 pj_8 pb_8:IrBlock fr:IrSplitFrameFrame in
+        cstk @ fr! cstk fr IrSplitFrameFrame.size + !
         b.order.data@ @ entry!
-        b fp__ ir_dominators
-        fp__ 96 + vec-init
+        b fr.d.addr ir_dominators
+        fr.heads.addr vec-init
         0 fail!
         0 oi!
         while oi b.order.len@ u< if fail not else 0 end do
@@ -18485,56 +18934,56 @@ word ir_split_frame
                 k 30 == if 1 else k 36 == end calls!
                 i 1 + i!
             end
-            calls not if 1 else fp__ 16 + @ bi 3 shl + @ 0 < end if
+            calls not if 1 else fr.d.rpo@ bi 3 shl + @ 0 < end if
                 oi 1 + oi! continue
             end
             0 covered!
             0 k_2!
-            while k_2 fp__ 104 + @ u< if covered not else 0 end do
-                fp__ fp__ 96 + @ k_2 3 shl + @ bi ir_dominates covered!
+            while k_2 fr.heads.len@ u< if covered not else 0 end do
+                fr.d.addr fr.heads.data@ k_2 3 shl + @ bi ir_dominates covered!
                 k_2 1 + k_2!
             end
             covered if
                 oi 1 + oi! continue
             end
             bi h!
-            while h 0 >= if h entry != else 0 end if b fp__ h ir_frame_head_ok not else 0 end do
-                fp__ 24 + @ h 3 shl + @ h!
+            while h 0 >= if h entry != else 0 end if b fr.d.addr h ir_frame_head_ok not else 0 end do
+                fr.d.idom@ h 3 shl + @ h!
             end
             h 0 < if 1 else h entry == end if
                 1 fail!
             else
                 0 w!
                 0 k_3!
-                while k_3 fp__ 104 + @ u< do
-                    fp__ h fp__ 96 + @ k_3 3 shl + @ ir_dominates not if
-                        fp__ 96 + @ w w 1 + w! 3 shl + fp__ 96 + @ k_3 3 shl + @ !
+                while k_3 fr.heads.len@ u< do
+                    fr.d.addr h fr.heads.data@ k_3 3 shl + @ ir_dominates not if
+                        fr.heads.data@ w w 1 + w! 3 shl + fr.heads.data@ k_3 3 shl + @ !
                     end
                     k_3 1 + k_3!
                 end
-                fp__ 104 + w !
-                fp__ 96 + h vec-push
+                w fr.heads.len!
+                fr.heads.addr h vec-push
             end
             oi 1 + oi!
         end
-        fail if 1 else fp__ 104 + @ not end if
-            b fp__ ir_dom_free
-            fp__ 96 + vec-free
+        fail if 1 else fr.heads.len@ not end if
+            b fr.d.addr ir_dom_free
+            fr.heads.addr vec-free
             in_frame_out b.nblocks@ 1 + 8 ir_calloc !
             is_head_out b.nblocks@ 1 + 8 ir_calloc !
             nheads 0 !
-            -1 cstk fp__ ! ret
+            -1 cstk fr ! ret
         end
-        fp__ 120 + vec-init
+        fr.dup.addr vec-init
         0 oi_2!
         while oi_2 b.order.len@ u< do
             b.order.data@ oi_2 3 shl + @ bi_2!
             b.blocks@ bi_2 IrBlock.[] t_2!
             -1 h_2!
             0 k_4!
-            while k_4 fp__ 104 + @ u< if h_2 0 < else 0 end do
-                fp__ fp__ 96 + @ k_4 3 shl + @ bi_2 ir_dominates if
-                    fp__ 96 + @ k_4 3 shl + @ h_2!
+            while k_4 fr.heads.len@ u< if h_2 0 < else 0 end do
+                fr.d.addr fr.heads.data@ k_4 3 shl + @ bi_2 ir_dominates if
+                    fr.heads.data@ k_4 3 shl + @ h_2!
                 end
                 k_4 1 + k_4!
             end
@@ -18547,19 +18996,19 @@ word ir_split_frame
                     e 1 + e! continue
                 end
                 e if t_2.else_e.target@ else t_2.then_e.target@ end to!
-                fp__ h_2 to ir_dominates if 1 else b.blocks@ to IrBlock.[] ir_block_ret_only 0 != end if
+                fr.d.addr h_2 to ir_dominates if 1 else b.blocks@ to IrBlock.[] ir_block_ret_only 0 != end if
                     e 1 + e! continue
                 end
-                fp__ 120 + bi_2 vec-push
-                fp__ 120 + e vec-push
+                fr.dup.addr bi_2 vec-push
+                fr.dup.addr e vec-push
                 e 1 + e!
             end
             oi_2 1 + oi_2!
         end
         0 k_5!
-        while k_5 fp__ 128 + @ u< do
-            fp__ 120 + @ k_5 3 shl + @ bi_3!
-            fp__ 120 + @ k_5 1 + 3 shl + @ e_2!
+        while k_5 fr.dup.len@ u< do
+            fr.dup.data@ k_5 3 shl + @ bi_3!
+            fr.dup.data@ k_5 1 + 3 shl + @ e_2!
             e_2 if b.blocks@ bi_3 IrBlock.[] IrBlock.else_e.target@ else b.blocks@ bi_3 IrBlock.[] IrBlock.then_e.target@ end to_2!
             b to_2 bi_3 ir_clone_block nb!
             b.blocks@ bi_3 IrBlock.[] t_3!
@@ -18570,19 +19019,19 @@ word ir_split_frame
             end
             k_5 2 + k_5!
         end
-        fp__ 120 + vec-free
-        b fp__ ir_dom_free
-        b fp__ ir_dominators
+        fr.dup.addr vec-free
+        b fr.d.addr ir_dom_free
+        b fr.d.addr ir_dominators
         b.nblocks@ 1 + 8 ir_calloc in_frame!
         b.nblocks@ 1 + 8 ir_calloc is_head!
         b.nblocks@ 1 + 8 ir_calloc region!
         in_frame_out in_frame !
         is_head_out is_head !
-        nheads fp__ 104 + @ sx32 !
-        fp__ 96 + @ @ h0!
+        nheads fr.heads.len@ sx32 !
+        fr.heads.data@ @ h0!
         0 k_6!
-        while k_6 fp__ 104 + @ u< do
-            is_head fp__ 96 + @ k_6 3 shl + @ 3 shl + 1 !
+        while k_6 fr.heads.len@ u< do
+            is_head fr.heads.data@ k_6 3 shl + @ 3 shl + 1 !
             k_6 1 + k_6!
         end
         0 oi_3!
@@ -18590,18 +19039,18 @@ word ir_split_frame
             b.order.data@ oi_3 3 shl + @ bi_4!
             region bi_4 3 shl + -1 !
             0 k_7!
-            while k_7 fp__ 104 + @ u< do
-                fp__ fp__ 96 + @ k_7 3 shl + @ bi_4 ir_dominates not if
+            while k_7 fr.heads.len@ u< do
+                fr.d.addr fr.heads.data@ k_7 3 shl + @ bi_4 ir_dominates not if
                     k_7 1 + k_7! continue
                 end
                 in_frame bi_4 3 shl + 1 !
-                region bi_4 3 shl + fp__ 96 + @ k_7 3 shl + @ !
+                region bi_4 3 shl + fr.heads.data@ k_7 3 shl + @ !
                 k_7 1 + k_7!
             end
             oi_3 1 + oi_3!
         end
-        fp__ 96 + vec-free
-        b fp__ ir_dom_free
+        fr.heads.addr vec-free
+        b fr.d.addr ir_dom_free
         b.values.len@ nv!
         nv 1 + 8 ir_calloc def!
         0 v!
@@ -18651,7 +19100,7 @@ word ir_split_frame
                 v_3.nargs@ nargs!
                 0 k_8!
                 while k_8 nargs < do
-                    fp__ 144 + k_8 3 shl + k_8 v_3.args@[] !
+                    k_8 k_8 v_3.args@[] fr.args![]
                     k_8 1 + k_8!
                 end
                 a x_!
@@ -18722,7 +19171,7 @@ word ir_split_frame
                 end
                 0 k_9!
                 while k_9 nargs < do
-                    fp__ 144 + k_9 3 shl + @ x__4!
+                    k_9 fr.args@[] x__4!
                     x__4 0 >= if x__4 nv u< else 0 end if in_frame def x__4 3 shl + @ 3 shl + @ not else 0 end if b.values.data@ x__4 IrValue.[] IrValue.kind@ 0 != else 0 end if
                         copy x__4 3 shl + @ 0 < if
                             b.blocks@ h_3 IrBlock.[] hb_4!
@@ -18742,7 +19191,7 @@ word ir_split_frame
                                 pj_4 1 + pj_4!
                             end
                         end
-                        fp__ 144 + k_9 3 shl + copy x__4 3 shl + @ !
+                        k_9 copy x__4 3 shl + @ fr.args![]
                     end
                     k_9 1 + k_9!
                 end
@@ -18752,7 +19201,7 @@ word ir_split_frame
                 x v_3.c!
                 0 k_10!
                 while k_10 v_3.nargs@ < do
-                    k_10 fp__ 144 + k_10 3 shl + @ v_3.args![]
+                    k_10 k_10 fr.args@[] v_3.args![]
                     k_10 1 + k_10!
                 end
                 i_4 1 + i_4!
@@ -18871,7 +19320,7 @@ word ir_split_frame
         def c-free
         copy c-free
         region c-free
-        h0 cstk fp__ ! ret
+        h0 cstk fr ! ret
     end
 end
 
@@ -19059,38 +19508,42 @@ word ir_frame_at_head
     end
 end
 
+struct IrLowerWordFrame
+    field L IrLower
+end
+
 #ir_lower_word [*, b:IrBuilder, name:ptr, out_:FunctionEmitter | regmode:flag] -> [*]
 word ir_lower_word
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
-    let b:IrBuilder name out_:FunctionEmitter regmode oi blk:IrBlock i iv:IrValue x x_2 v oi_2 blk_2:IrBlock i_2 x_3 v_2 oi_3 blk_3:IrBlock i_3 u iv_2:IrValue sw i_4 oi_4 bi blk_4:IrBlock e edge:IrEdge oi_5 blk_5:IrBlock e_2 edge_2:IrEdge t:IrBlock i_5 a why v_3 v_4 v_5 v_6 i_6 fp__ in
-        cstk @ fp__! cstk fp__ 464 + !
-        fp__ 0 464 c-memset drop
-        fp__ b !
-        fp__ 8 + out_ !
-        fp__ 16 + g_ir_words @ g_ir_words g_ir_words @ 1 + ! !
-        fp__ 128 + regmode !
-        fp__ 360 + -1 !
-        fp__ 368 + -1 !
-        fp__ 88 + b.mem_locals@ if b.nframe_locals@ else 0 end !
+    let b:IrBuilder name out_:FunctionEmitter regmode oi blk:IrBlock i iv:IrValue x x_2 v oi_2 blk_2:IrBlock i_2 x_3 v_2 oi_3 blk_3:IrBlock i_3 u iv_2:IrValue sw i_4 oi_4 bi blk_4:IrBlock e edge:IrEdge oi_5 blk_5:IrBlock e_2 edge_2:IrEdge t:IrBlock i_5 a why v_3 v_4 v_5 v_6 i_6 fr:IrLowerWordFrame in
+        cstk @ fr! cstk fr IrLowerWordFrame.size + !
+        fr.L.addr 0 IrLower.size c-memset drop
+        b fr.L.b!
+        out_ fr.L.out!
+        g_ir_words @ g_ir_words g_ir_words @ 1 + ! fr.L.word!
+        regmode fr.L.regmode!
+        -1 fr.L.tail_call!
+        -1 fr.L.frame_head!
+        b.mem_locals@ if b.nframe_locals@ else 0 end fr.L.nslots!
         regmode if b.stack_calls@ not else 0 end if b.mem_locals@ not else 0 end if "ir_split_frame" drop ir_pass_off not else 0 end if
-            fp__ 368 + b fp__ 392 + fp__ 376 + fp__ 384 + ir_split_frame !
+            b fr.L.in_frame.addr fr.L.is_head.addr fr.L.nheads.addr ir_split_frame fr.L.frame_head!
         else
-            fp__ 392 + b.nblocks@ 1 + 8 ir_calloc !
-            fp__ 376 + b.nblocks@ 1 + 8 ir_calloc !
+            b.nblocks@ 1 + 8 ir_calloc fr.L.in_frame!
+            b.nblocks@ 1 + 8 ir_calloc fr.L.is_head!
         end
         b regmode ir_fp_classes
-        fp__ 24 + b.values.len@ sx32 !
-        fp__ 32 + fp__ 24 + @ 1 + 8 ir_calloc !
-        fp__ 40 + fp__ 24 + @ 1 + 8 ir_calloc !
-        fp__ 48 + fp__ 24 + @ 1 + 8 ir_calloc !
-        fp__ 56 + fp__ 24 + @ 1 + 8 ir_calloc !
-        fp__ 64 + b.nblocks@ 1 + 8 ir_calloc !
-        fp__ 72 + b.nblocks@ 1 + 8 ir_calloc !
-        fp__ 80 + b.nblocks@ 1 + 8 ir_calloc !
-        fp__ 280 + fp__ 24 + @ 1 + 24 ir_calloc !
-        fp__ 288 + fp__ 24 + @ 1 + 24 ir_calloc !
+        b.values.len@ sx32 fr.L.nvals!
+        fr.L.nvals@ 1 + 8 ir_calloc fr.L.loc!
+        fr.L.nvals@ 1 + 8 ir_calloc fr.L.start!
+        fr.L.nvals@ 1 + 8 ir_calloc fr.L.end!
+        fr.L.nvals@ 1 + 8 ir_calloc fr.L.uses!
+        b.nblocks@ 1 + 8 ir_calloc fr.L.bstart!
+        b.nblocks@ 1 + 8 ir_calloc fr.L.bend!
+        b.nblocks@ 1 + 8 ir_calloc fr.L.next!
+        fr.L.nvals@ 1 + 24 ir_calloc fr.L.passes!
+        fr.L.nvals@ 1 + 24 ir_calloc fr.L.rcall_args!
         0 oi!
         while oi b.order.len@ u< do
             b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] blk!
@@ -19101,7 +19554,7 @@ word ir_lower_word
                     0 x!
                     while x iv.nargs@ < do
                         x iv.args@[] 0 >= if
-                            fp__ 288 + @ x iv.args@[] 24 * + iv.rasm@ if iv.rasm@ IrAsmRegs.arg_reg.addr x 2 shl + ci32@ else ir_lower_word__argreg x 3 shl + @ end vec-push
+                            fr.L.rcall_args@ x iv.args@[] IntVec.[] iv.rasm@ if iv.rasm@ IrAsmRegs.arg_reg.addr x 2 shl + ci32@ else ir_lower_word__argreg x 3 shl + @ end vec-push
                         end
                         x 1 + x!
                     end
@@ -19113,7 +19566,7 @@ word ir_lower_word
                 0 x_2!
                 while x_2 iv.nargs@ < do
                     x_2 iv.args@[] 0 >= if
-                        fp__ 288 + @ x_2 iv.args@[] 24 * + iv ir_xmm_mask x_2 ir_arg_place vec-push
+                        fr.L.rcall_args@ x_2 iv.args@[] IntVec.[] iv ir_xmm_mask x_2 ir_arg_place vec-push
                     end
                     x_2 1 + x_2!
                 end
@@ -19121,10 +19574,10 @@ word ir_lower_word
             end
             oi 1 + oi!
         end
-        fp__ 296 + fp__ 24 + @ 1 + 8 ir_calloc !
+        fr.L.nvals@ 1 + 8 ir_calloc fr.L.ret_reg!
         0 v!
-        while v fp__ 24 + @ < do
-            fp__ 296 + @ v 3 shl + -1 !
+        while v fr.L.nvals@ < do
+            fr.L.ret_reg@ v 3 shl + -1 !
             v 1 + v!
         end
         0 oi_2!
@@ -19136,17 +19589,17 @@ word ir_lower_word
             0 i_2!
             while i_2 blk_2.ret_vals.len@ u< if i_2 4 u< else 0 end do
                 blk_2.ret_vals.data@ i_2 3 shl + @ x_3!
-                x_3 0 >= if fp__ 296 + @ x_3 3 shl + @ 0 < else 0 end if
-                    fp__ 296 + @ x_3 3 shl + g_ir_reg_xmm @ i_2 ir_res_place !
+                x_3 0 >= if fr.L.ret_reg@ x_3 3 shl + @ 0 < else 0 end if
+                    fr.L.ret_reg@ x_3 3 shl + g_ir_reg_xmm @ i_2 ir_res_place !
                 end
                 i_2 1 + i_2!
             end
             oi_2 1 + oi_2!
         end
-        fp__ 304 + fp__ 24 + @ 1 + 8 ir_calloc !
+        fr.L.nvals@ 1 + 8 ir_calloc fr.L.user!
         0 v_2!
-        while v_2 fp__ 24 + @ < do
-            fp__ 304 + @ v_2 3 shl + -1 !
+        while v_2 fr.L.nvals@ < do
+            fr.L.user@ v_2 3 shl + -1 !
             v_2 1 + v_2!
         end
         0 oi_3!
@@ -19164,14 +19617,14 @@ word ir_lower_word
                 end end
                 sw!
                 sw 0 == if
-                    iv_2.b@ 0 >= if fp__ 304 + @ iv_2.b@ 3 shl + @ 0 < else 0 end if
-                        fp__ 304 + @ iv_2.b@ 3 shl + u !
+                    iv_2.b@ 0 >= if fr.L.user@ iv_2.b@ 3 shl + @ 0 < else 0 end if
+                        fr.L.user@ iv_2.b@ 3 shl + u !
                     end
                     1 sw!
                 end
                 sw 1 == if
-                    iv_2.a@ 0 >= if fp__ 304 + @ iv_2.a@ 3 shl + @ 0 < else 0 end if
-                        fp__ 304 + @ iv_2.a@ 3 shl + u !
+                    iv_2.a@ 0 >= if fr.L.user@ iv_2.a@ 3 shl + @ 0 < else 0 end if
+                        fr.L.user@ iv_2.a@ 3 shl + u !
                     end
                     -1 sw!
                 end
@@ -19181,8 +19634,8 @@ word ir_lower_word
             end
             oi_3 1 + oi_3!
         end
-        fp__ 96 + fp__ 24 + @ 1 + 24 ir_calloc !
-        fp__ 104 + fp__ 24 + @ 1 + 8 ir_calloc !
+        fr.L.nvals@ 1 + 24 ir_calloc fr.L.ranges!
+        fr.L.nvals@ 1 + 8 ir_calloc fr.L.saved!
         0 i_4!
         while i_4 b.nblocks@ u< do
             b.blocks@ i_4 IrBlock.[] 0 IrBlock.preds.len!
@@ -19218,7 +19671,7 @@ word ir_lower_word
                 while i_5 edge_2.args.len@ u< if i_5 t.params.len@ u< else 0 end do
                     edge_2.args.data@ i_5 3 shl + @ a!
                     a 0 >= if
-                        fp__ 280 + @ a 24 * + t.params.data@ i_5 3 shl + @ vec-push
+                        fr.L.passes@ a IntVec.[] t.params.data@ i_5 3 shl + @ vec-push
                     end
                     i_5 1 + i_5!
                 end
@@ -19226,108 +19679,108 @@ word ir_lower_word
             end
             oi_5 1 + oi_5!
         end
-        fp__ 440 + fp__ 24 + @ 1 + 1 ir_calloc !
-        fp__ ir_intervals
-        fp__ ir_allocate
-        g_ir_fcls @ if fp__ ir_allocate_fp end
-        fp__ 368 + @ 0 >= if fp__ ir_frame_split_ok not else 0 end if
-            fp__ 368 + -1 !
+        fr.L.nvals@ 1 + 1 ir_calloc fr.L.div_shift!
+        fr.L.addr ir_intervals
+        fr.L.addr ir_allocate
+        g_ir_fcls @ if fr.L.addr ir_allocate_fp end
+        fr.L.frame_head@ 0 >= if fr.L.addr ir_frame_split_ok not else 0 end if
+            -1 fr.L.frame_head!
         end
-        fp__ 368 + @ 0 >= if
-            fp__ 400 + fp__ ir_frame_at_head !
+        fr.L.frame_head@ 0 >= if
+            fr.L.addr ir_frame_at_head fr.L.frame_at_head!
         end
-        fp__ 160 + fp__ 24 + @ 1 + 8 ir_calloc !
-        fp__ ir_find_rmw
-        fp__ 168 + fp__ 24 + @ 1 + 8 ir_calloc !
-        fp__ ir_find_lea
-        fp__ 176 + fp__ 24 + @ 1 + 8 ir_calloc !
-        fp__ ir_find_ldop
-        g_ir_fcls @ if "ir_float_loads" drop ir_pass_off not else 0 end if fp__ ir_find_fp_ldop end
-        fp__ 112 + fp__ 24 + @ 1 + 8 ir_calloc !
-        fp__ 120 + fp__ 24 + @ 1 + 24 ir_calloc !
+        fr.L.nvals@ 1 + 8 ir_calloc fr.L.rmw!
+        fr.L.addr ir_find_rmw
+        fr.L.nvals@ 1 + 8 ir_calloc fr.L.lea!
+        fr.L.addr ir_find_lea
+        fr.L.nvals@ 1 + 8 ir_calloc fr.L.ldop!
+        fr.L.addr ir_find_ldop
+        g_ir_fcls @ if "ir_float_loads" drop ir_pass_off not else 0 end if fr.L.addr ir_find_fp_ldop end
+        fr.L.nvals@ 1 + 8 ir_calloc fr.L.late!
+        fr.L.nvals@ 1 + 24 ir_calloc fr.L.store_before!
         "ir_late_saves" drop ir_pass_off not if
-            fp__ ir_find_late_saves
+            fr.L.addr ir_find_late_saves
         end
-        fp__ 432 + fp__ 24 + @ 1 + 8 ir_calloc !
-        fp__ 448 + fp__ 24 + @ 1 + 8 ir_calloc !
-        fp__ 456 + fp__ 24 + @ 1 + 8 ir_calloc !
+        fr.L.nvals@ 1 + 8 ir_calloc fr.L.slot_op!
+        fr.L.nvals@ 1 + 8 ir_calloc fr.L.no_reload!
+        fr.L.nvals@ 1 + 8 ir_calloc fr.L.res_in_place!
         "ir_slot_ops" drop ir_pass_off not if
-            fp__ ir_find_slot_ops
+            fr.L.addr ir_find_slot_ops
         end
         g_ir_dump @ if
-            b name fp__ ir_dump
+            b name fr.L.addr ir_dump
         end
         g_ir_report @ if
             regmode if 0 else g_ir_reg_why name strmap_get end why!
-            tx-begin "[ir] " tx-append name tx-cstr ": compiled" tx-append regmode if " with its arguments in registers" drop else "" drop end tx-cstr " (" tx-append b.order.len@ tx-uint " blocks, " tx-append b.values.len@ tx-uint " values, " tx-append fp__ 88 + @ b.mem_locals@ if b.nframe_locals@ else 0 end - tx-int " spilled)" tx-append why if "; on the stack: " drop else "" drop end tx-cstr why if why else "" drop end tx-cstr "\n" tx-append 2 tx-write drop
+            tx-begin "[ir] " tx-append name tx-cstr ": compiled" tx-append regmode if " with its arguments in registers" drop else "" drop end tx-cstr " (" tx-append b.order.len@ tx-uint " blocks, " tx-append b.values.len@ tx-uint " values, " tx-append fr.L.nslots@ b.mem_locals@ if b.nframe_locals@ else 0 end - tx-int " spilled)" tx-append why if "; on the stack: " drop else "" drop end tx-cstr why if why else "" drop end tx-cstr "\n" tx-append 2 tx-write drop
         end
         "ir_cold_last" drop ir_pass_off not if
             b ir_cold_last
         end
-        fp__ ir_lower
+        fr.L.addr ir_lower
         g_ir_fcls @ if g_ir_fcls @ c-free g_ir_fcls 0 ! end
         g_ir_cold @ if g_ir_cold @ ca-free g_ir_cold 0 ! end
-        fp__ 440 + @ c-free
-        fp__ 432 + @ c-free
-        fp__ 448 + @ c-free
-        fp__ 456 + @ c-free
-        fp__ 32 + @ c-free
-        fp__ 40 + @ c-free
-        fp__ 48 + @ c-free
-        fp__ 56 + @ c-free
-        fp__ 304 + @ c-free
-        fp__ 64 + @ c-free
-        fp__ 72 + @ c-free
-        fp__ 80 + @ c-free
-        fp__ 184 + vec-free
-        fp__ 208 + vec-free
-        fp__ 232 + vec-free
-        fp__ 256 + vec-free
+        fr.L.div_shift@ c-free
+        fr.L.slot_op@ c-free
+        fr.L.no_reload@ c-free
+        fr.L.res_in_place@ c-free
+        fr.L.loc@ c-free
+        fr.L.start@ c-free
+        fr.L.end@ c-free
+        fr.L.uses@ c-free
+        fr.L.user@ c-free
+        fr.L.bstart@ c-free
+        fr.L.bend@ c-free
+        fr.L.next@ c-free
+        fr.L.clobber_at.addr vec-free
+        fr.L.clobber_mask.addr vec-free
+        fr.L.clobber_kind.addr vec-free
+        fr.L.clobber_val.addr vec-free
         0 v_3!
-        while v_3 fp__ 24 + @ < do
-            fp__ 280 + @ v_3 24 * + vec-free
+        while v_3 fr.L.nvals@ < do
+            fr.L.passes@ v_3 IntVec.[] vec-free
             v_3 1 + v_3!
         end
-        fp__ 280 + @ c-free
+        fr.L.passes@ c-free
         0 v_4!
-        while v_4 fp__ 24 + @ < do
-            fp__ 288 + @ v_4 24 * + vec-free
+        while v_4 fr.L.nvals@ < do
+            fr.L.rcall_args@ v_4 IntVec.[] vec-free
             v_4 1 + v_4!
         end
-        fp__ 288 + @ c-free
+        fr.L.rcall_args@ c-free
         0 v_5!
-        while v_5 fp__ 24 + @ < do
-            fp__ 96 + @ v_5 24 * + vec-free
+        while v_5 fr.L.nvals@ < do
+            fr.L.ranges@ v_5 IntVec.[] vec-free
             v_5 1 + v_5!
         end
-        fp__ 96 + @ c-free
-        fp__ 104 + @ c-free
-        fp__ 160 + @ c-free
-        fp__ 168 + @ c-free
-        fp__ 176 + @ c-free
-        fp__ 112 + @ c-free
+        fr.L.ranges@ c-free
+        fr.L.saved@ c-free
+        fr.L.rmw@ c-free
+        fr.L.lea@ c-free
+        fr.L.ldop@ c-free
+        fr.L.late@ c-free
         0 v_6!
-        while v_6 fp__ 24 + @ < do
-            fp__ 120 + @ v_6 24 * + vec-free
+        while v_6 fr.L.nvals@ < do
+            fr.L.store_before@ v_6 IntVec.[] vec-free
             v_6 1 + v_6!
         end
-        fp__ 120 + @ c-free
-        fp__ 424 + @ if
-            b fp__ 424 + @ ir_dom_free
-            fp__ 424 + @ c-free
+        fr.L.store_before@ c-free
+        fr.L.dom@ if
+            b fr.L.dom@ ir_dom_free
+            fr.L.dom@ c-free
         end
-        fp__ 296 + @ c-free
-        fp__ 392 + @ c-free
-        fp__ 376 + @ c-free
-        fp__ 408 + @ c-free
-        fp__ 312 + vec-free
+        fr.L.ret_reg@ c-free
+        fr.L.in_frame@ c-free
+        fr.L.is_head@ c-free
+        fr.L.frame_defer@ c-free
+        fr.L.stubs.addr vec-free
         0 i_6!
-        while i_6 fp__ 344 + @ u< do
-            fp__ 336 + @ i_6 3 shl + @ c-free
+        while i_6 fr.L.placed.len@ u< do
+            fr.L.placed.data@ i_6 3 shl + @ c-free
             i_6 1 + i_6!
         end
-        fp__ 336 + vec-free
-        cstk fp__ !
+        fr.L.placed.addr vec-free
+        cstk fr !
     end
 end
 
@@ -19411,30 +19864,35 @@ word ir_kept_take
     end
 end
 
+struct IrEmitWordFrame
+    field b IrBuilder
+    field ops OpVec
+end
+
 #ir_emit_word [*, ctx:EmitContext, def:Definition | out_:FunctionEmitter] -> [* | r:flag]
 word ir_emit_word
     0 0
-    let ctx:EmitContext def:Definition out_:FunctionEmitter kept:IrKept fp__ in
-        cstk @ fp__! cstk fp__ 712 + !
+    let ctx:EmitContext def:Definition out_:FunctionEmitter kept:IrKept fr:IrEmitWordFrame in
+        cstk @ fr! cstk fr IrEmitWordFrame.size + !
         def.name@ ir_skipped if
-            0 cstk fp__ ! ret
+            0 cstk fr ! ret
         end
         def.name@ ir_kept_take kept!
         kept if
             kept IrKept.b.addr def.name@ out_ 0 ir_lower_word
             def.name@ ir_kept_drop
-            1 cstk fp__ ! ret
+            1 cstk fr ! ret
         end
-        ctx def fp__ fp__ 688 + ir_build_word not if
+        ctx def fr.b.addr fr.ops.addr ir_build_word not if
             g_ir_report @ if
-                tx-begin "[ir] " tx-append def.name@ tx-cstr ": not compiled: " tx-append fp__ 424 + @ tx-cstr "\n" tx-append 2 tx-write drop
+                tx-begin "[ir] " tx-append def.name@ tx-cstr ": not compiled: " tx-append fr.b.fail@ tx-cstr "\n" tx-append 2 tx-write drop
             end
-            g_ir_why fp__ 424 + @ !
-            0 cstk fp__ ! ret
+            g_ir_why fr.b.fail@ !
+            0 cstk fr ! ret
         end
-        fp__ def.name@ out_ 0 ir_lower_word
-        fp__ fp__ 688 + ir_builder_release
-        1 cstk fp__ ! ret
+        fr.b.addr def.name@ out_ 0 ir_lower_word
+        fr.b.addr fr.ops.addr ir_builder_release
+        1 cstk fr ! ret
     end
 end
 
@@ -19457,17 +19915,22 @@ word ir_values_trim
     let b:IrBuilder in
         b ir_dom_cache_free
         b.values.len@ if b.values.len@ b.values.cap@ u< else 0 end if
-            b.values.data@ b.values.len@ 120 * c-xrealloc b.values.data!
+            b.values.data@ b.values.len@ IrValue.size * c-xrealloc b.values.data!
             b.values.len@ b.values.cap!
         end
     end
 end
 
+struct IrRegisterBodyOkFrame
+    field b IrBuilder
+    field ops OpVec
+end
+
 #ir_register_body_ok [*, ctx:EmitContext, def:Definition, in_:int, out_:int, callees:StrVec | log:StrMap] -> [* | r:flag]
 word ir_register_body_ok
     0 0 0 0 0 0 0 0 0 0 0 0
-    let ctx:EmitContext def:Definition in_ out_ callees:StrVec log:StrMap saved_mode saved_in saved_out saved_log:StrMap ok oi t:IrBlock i iv:IrValue k built:IrBuilt fp__ in
-        cstk @ fp__! cstk fp__ 712 + !
+    let ctx:EmitContext def:Definition in_ out_ callees:StrVec log:StrMap saved_mode saved_in saved_out saved_log:StrMap ok oi t:IrBlock i iv:IrValue k built:IrBuilt fr:IrRegisterBodyOkFrame in
+        cstk @ fr! cstk fr IrRegisterBodyOkFrame.size + !
         g_ir_regmode @ saved_mode!
         g_ir_reg_in @ saved_in!
         g_ir_reg_out @ saved_out!
@@ -19476,15 +19939,15 @@ word ir_register_body_ok
         g_ir_reg_in in_ !
         g_ir_reg_out out_ !
         g_ir_reg_log log !
-        ctx def fp__ fp__ 688 + ir_build_word ok!
+        ctx def fr.b.addr fr.ops.addr ir_build_word ok!
         g_ir_reg_log saved_log !
         ok if
             0 oi!
-            while oi fp__ 64 + @ u< if ok 0 != else 0 end do
-                fp__ 32 + @ fp__ 56 + @ oi 3 shl + @ 352 * + t!
+            while oi fr.b.order.len@ u< if ok 0 != else 0 end do
+                fr.b.blocks@ fr.b.order.data@ oi 3 shl + @ IrBlock.[] t!
                 0 i!
                 while i t.insns.len@ u< if ok 0 != else 0 end do
-                    fp__ 8 + @ t.insns.data@ i 3 shl + @ 120 * + iv!
+                    fr.b.values.data@ t.insns.data@ i 3 shl + @ IrValue.[] iv!
                     iv.kind@ k!
                     k 36 == if callees 0 != else 0 end if
                         callees iv.label@ str_dup vec-push
@@ -19494,28 +19957,32 @@ word ir_register_body_ok
                 oi 1 + oi!
             end
             def.name@ ir_built_drop
-            fp__ ir_values_trim
+            fr.b.addr ir_values_trim
             IrBuilt.size c-xmalloc built!
-            built fp__ 688 memmove
-            built.ops.addr fp__ 688 + 24 memmove
+            built fr.b.addr IrBuilder.size memmove
+            built.ops.addr fr.ops.addr OpVec.size memmove
             g_ir_built def.name@ built strmap_set
         else
             g_ir_reg_fail @ c-free
-            g_ir_reg_fail fp__ 424 + @ !
+            g_ir_reg_fail fr.b.fail@ !
             def.name@ ir_built_drop
         end
         g_ir_regmode saved_mode !
         g_ir_reg_in saved_in !
         g_ir_reg_out saved_out !
-        ok cstk fp__ ! ret
+        ok cstk fr ! ret
     end
+end
+
+struct IrEmitRegisterBodyFrame
+    field fresh IrBuilt
 end
 
 #ir_emit_register_body [*, ctx:EmitContext, def:Definition | out_:FunctionEmitter] -> [*]
 word ir_emit_register_body
     0 0 0
-    let ctx:EmitContext def:Definition out_:FunctionEmitter rw:IrRegWord built:IrBuilt fp__ in
-        cstk @ fp__! cstk fp__ 712 + !
+    let ctx:EmitContext def:Definition out_:FunctionEmitter rw:IrRegWord built:IrBuilt fr:IrEmitRegisterBodyFrame in
+        cstk @ fr! cstk fr IrEmitRegisterBodyFrame.size + !
         g_ir_reg def.name@ strmap_get rw!
         g_ir_regmode 1 !
         g_ir_reg_in rw.in@ !
@@ -19523,23 +19990,23 @@ word ir_emit_register_body
         g_ir_reg_xmm rw.xmm@ !
         g_ir_built def.name@ strmap_get built!
         built not if
-            ctx def fp__ fp__ 688 + ir_build_word not if
-                tx-begin "[error] [internal-emitter] " tx-append def.name@ tx-cstr "'s register body: " tx-append fp__ 424 + @ tx-cstr "\n" tx-append 2 tx-write drop
+            ctx def fr.fresh.b.addr fr.fresh.ops.addr ir_build_word not if
+                tx-begin "[error] [internal-emitter] " tx-append def.name@ tx-cstr "'s register body: " tx-append fr.fresh.b.fail@ tx-cstr "\n" tx-append 2 tx-write drop
                 1 c-exit
             end
-            fp__ built!
+            fr.fresh.addr built!
         end
         out_ tx-begin "wr_" tx-append ctx def.name@ c-emit_word_label 2 + tx-cstr ":" tx-append tx-string c-emit_line
         def.l2s_entry@ out_ ssa-chk-enter
         built.b.addr def.name@ out_ 1 ir_lower_word
-        built fp__ == if
-            fp__ fp__ 688 + ir_builder_release
+        built fr.fresh.addr == if
+            fr.fresh.b.addr fr.fresh.ops.addr ir_builder_release
         else
             def.name@ ir_built_drop
         end
         g_ir_regmode 0 !
         g_ir_reg_xmm 0 !
-        cstk fp__ !
+        cstk fr !
     end
 end
 
@@ -19578,14 +20045,23 @@ word ir_first_check
     end
 end
 
+struct IrPlanRegisterWordsFrame
+    field cands IntVec
+    field form Form
+    field b IrBuilder
+    field ops OpVec
+    field log StrMap
+    field removed StrVec
+end
+
 #ir_plan_register_words [*, ctx:EmitContext, parser:Parser | reach:StrMap] -> [*]
 word ir_plan_register_words
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0
-    let ctx:EmitContext parser:Parser reach:StrMap i i_2 i_3 i_4 i_5 def:Definition word_:Word rw:IrRegWord callees:StrVec logs:StrMap logged i_6 def_2:Definition rw_2:IrRegWord self k op:Op found built_why regmode built kept:IrKept in__2 out__2 same k_2 oi t:IrBlock oi_2 t_2:IrBlock o in__3 out__3 recheck i_7 rw_3:IrRegWord same_2 k_3 was:IrRegWord now:IrRegWord changed i_8 rw_4:IrRegWord i_9 k_4 r r_2 i_10 k_5 fp__ in 0 0 with in_ out_ in
-        cstk @ fp__! cstk fp__ 808 + !
+    let ctx:EmitContext parser:Parser reach:StrMap i i_2 i_3 i_4 i_5 def:Definition word_:Word rw:IrRegWord callees:StrVec logs:StrMap logged i_6 def_2:Definition rw_2:IrRegWord self k op:Op found built_why regmode built kept:IrKept in__2 out__2 same k_2 oi t:IrBlock oi_2 t_2:IrBlock o in__3 out__3 recheck i_7 rw_3:IrRegWord same_2 k_3 was:IrRegWord now:IrRegWord changed i_8 rw_4:IrRegWord i_9 k_4 r r_2 i_10 k_5 fr:IrPlanRegisterWordsFrame in 0 0 with in_ out_ in
+        cstk @ fr! cstk fr IrPlanRegisterWordsFrame.size + !
         g_ir_reg strmap_init
         0 i!
         while g_ir_reg_why StrMap.keys@ if i g_ir_reg_why StrMap.cap@ u< else 0 end do
@@ -19626,16 +20102,16 @@ word ir_plan_register_words
         g_ir_kept strmap_free_keys
         g_ir_kept strmap_init
         "L2_IR_NO_REGISTER_CALLS" drop c-getenv g_ir_noreg @ or if
-            cstk fp__ ! ret
+            cstk fr ! ret
         end
-        fp__ vec-init
+        fr.cands.addr vec-init
         0 i_5!
         while i_5 parser.module.len@ u< do
-            fp__ 24 + parser.module.data@ i_5 4 shl + 16 memmove
-            fp__ 24 + @ 0 != if
+            fr.form.addr parser.module.data@ i_5 Form.[] Form.size memmove
+            fr.form.kind@ 0 != if
                 i_5 1 + i_5! continue
             end
-            fp__ 32 + @ def!
+            fr.form.ptr@ def!
             def.compile_only@ if 1 else def.immediate@ 0 != end if 1 else reach if reach def.name@ strmap_has not else 0 end end if
                 i_5 1 + i_5! continue
             end
@@ -19662,15 +20138,15 @@ word ir_plan_register_words
             in_ @ rw.in!
             out_ @ rw.out!
             g_ir_reg def.name@ rw strmap_set
-            fp__ def vec-push
+            fr.cands.addr def vec-push
             i_5 1 + i_5!
         end
-        fp__ 8 + @ 1 + 24 ir_calloc callees!
-        fp__ 8 + @ 1 + 32 ir_calloc logs!
-        fp__ 8 + @ 1 + 8 ir_calloc logged!
+        fr.cands.len@ 1 + 24 ir_calloc callees!
+        fr.cands.len@ 1 + 32 ir_calloc logs!
+        fr.cands.len@ 1 + 8 ir_calloc logged!
         0 i_6!
-        while i_6 fp__ 8 + @ u< do
-            fp__ @ i_6 3 shl + @ def_2!
+        while i_6 fr.cands.len@ u< do
+            fr.cands.data@ i_6 3 shl + @ def_2!
             g_ir_reg def_2.name@ strmap_get rw_2!
             rw_2.in@ 0 >= if
                 i_6 1 + i_6! continue
@@ -19687,40 +20163,40 @@ word ir_plan_register_words
             0 found!
             0 built_why!
             self not if
-                fp__ 752 + strmap_init
+                fr.log.addr strmap_init
                 g_ir_regmode @ regmode!
-                g_ir_reg_log fp__ 752 + !
-                ctx def_2 fp__ 40 + fp__ 728 + ir_build_word built!
+                g_ir_reg_log fr.log.addr !
+                ctx def_2 fr.b.addr fr.ops.addr ir_build_word built!
                 g_ir_reg_log 0 !
-                built if fp__ 616 + @ 0 != else 0 end if regmode not else 0 end if
+                built if fr.b.dynamic@ 0 != else 0 end if regmode not else 0 end if
                     "its effect is not known (an unknown call, a jmp, the caller's return stack, or depths that differ at a join)" drop str_dup built_why!
-                    fp__ 40 + ir_values_trim
+                    fr.b.addr ir_values_trim
                     IrKept.size c-xmalloc kept!
-                    kept fp__ 40 + 688 memmove
-                    kept.ops.addr fp__ 728 + 24 memmove
-                    kept.log.addr fp__ 752 + 32 memmove
+                    kept fr.b.addr IrBuilder.size memmove
+                    kept.ops.addr fr.ops.addr OpVec.size memmove
+                    kept.log.addr fr.log.addr StrMap.size memmove
                     def_2.name@ ir_kept_drop
                     g_ir_kept def_2.name@ kept strmap_set
                 else
-                    built if fp__ 616 + @ 0 != else 0 end if
+                    built if fr.b.dynamic@ 0 != else 0 end if
                         "its effect is not known (an unknown call, a jmp, the caller's return stack, or depths that differ at a join)" drop str_dup built_why!
-                        fp__ 40 + fp__ 728 + ir_builder_release
-                        fp__ 752 + ir_reg_log_free
+                        fr.b.addr fr.ops.addr ir_builder_release
+                        fr.log.addr ir_reg_log_free
                     else
-                        fp__ 752 + ir_reg_log_free fp__ 464 + @ not if
+                        fr.log.addr ir_reg_log_free fr.b.fail@ not if
                             -1 in__2!
                             -1 out__2!
                             1 same!
                             0 k_2!
-                            while k_2 fp__ 448 + @ u< do
-                                fp__ 440 + @ k_2 3 shl + @ 0 >= if k_2 sx32 1 + in__2 > else 0 end if
+                            while k_2 fr.b.entry.len@ u< do
+                                fr.b.entry.data@ k_2 3 shl + @ 0 >= if k_2 sx32 1 + in__2 > else 0 end if
                                     k_2 sx32 1 + in__2!
                                 end
                                 k_2 1 + k_2!
                             end
                             0 oi!
-                            while oi fp__ 104 + @ u< do
-                                fp__ 72 + @ fp__ 96 + @ oi 3 shl + @ 352 * + t!
+                            while oi fr.b.order.len@ u< do
+                                fr.b.blocks@ fr.b.order.data@ oi 3 shl + @ IrBlock.[] t!
                                 t.term@ 3 == if t.ret_base@ in__2 > else 0 end if
                                     t.ret_base@ in__2!
                                 end
@@ -19733,8 +20209,8 @@ word ir_plan_register_words
                                 0 in__2!
                             end
                             0 oi_2!
-                            while oi_2 fp__ 104 + @ u< if same 0 != else 0 end do
-                                fp__ 72 + @ fp__ 96 + @ oi_2 3 shl + @ 352 * + t_2!
+                            while oi_2 fr.b.order.len@ u< if same 0 != else 0 end do
+                                fr.b.blocks@ fr.b.order.data@ oi_2 3 shl + @ IrBlock.[] t_2!
                                 t_2.term@ 3 != if
                                     oi_2 1 + oi_2! continue
                                 end
@@ -19748,11 +20224,11 @@ word ir_plan_register_words
                                 end
                                 oi_2 1 + oi_2!
                             end
-                            fp__ 40 + fp__ 728 + ir_builder_release
+                            fr.b.addr fr.ops.addr ir_builder_release
                             same if out__2 0 >= else 0 end if in__2 6 <= else 0 end if out__2 4 <= else 0 end if
                                 in__2 rw_2.in!
                                 out__2 rw_2.out!
-                                ctx def_2 in__2 out__2 callees i_6 StrVec.[] logs i_6 5 shl + ir_first_check found! logged i_6 3 shl + found !
+                                ctx def_2 in__2 out__2 callees i_6 StrVec.[] logs i_6 StrMap.[] ir_first_check found! logged i_6 3 shl + found !
                                 found not if g_ir_reg_fail @ 0 != else 0 end if
                                     g_ir_reg_fail @ str_dup built_why!
                                 end
@@ -19764,7 +20240,7 @@ word ir_plan_register_words
                                 end
                             end
                         else
-                            fp__ 464 + @ built_why!
+                            fr.b.fail@ built_why!
                         end
                     end
                 end
@@ -19775,7 +20251,7 @@ word ir_plan_register_words
                 while out__3 3 <= if found not else 0 end do
                     in__3 rw_2.in!
                     out__3 rw_2.out!
-                    ctx def_2 in__3 out__3 callees i_6 StrVec.[] logs i_6 5 shl + ir_first_check dup logged i_6 3 shl + swap ! if
+                    ctx def_2 in__3 out__3 callees i_6 StrVec.[] logs i_6 StrMap.[] ir_first_check dup logged i_6 3 shl + swap ! if
                         1 found!
                     end
                     out__3 1 + out__3!
@@ -19784,27 +20260,27 @@ word ir_plan_register_words
             end
             found not if
                 -1 rw_2.in! -1 rw_2.out!
-                g_ir_reg fp__ @ i_6 3 shl + @ @ 0 strmap_set
+                g_ir_reg fr.cands.data@ i_6 3 shl + @ @ 0 strmap_set
                 def_2.name@ built_why if built_why else "calls itself, and no effect of a few cells bears out" drop str_dup end ir_reg_why
                 0 built_why!
             end
             built_why c-free
             i_6 1 + i_6!
         end
-        fp__ 8 + @ 1 + 8 ir_calloc recheck!
+        fr.cands.len@ 1 + 8 ir_calloc recheck!
         0 i_7!
-        while i_7 fp__ 8 + @ u< do
+        while i_7 fr.cands.len@ u< do
             recheck i_7 3 shl + 1 !
-            g_ir_reg fp__ @ i_7 3 shl + @ @ strmap_get rw_3!
+            g_ir_reg fr.cands.data@ i_7 3 shl + @ @ strmap_get rw_3!
             logged i_7 3 shl + @ if rw_3 0 != else 0 end if rw_3.in@ 0 >= else 0 end if
                 1 same_2!
                 0 k_3!
-                while same_2 if k_3 logs i_7 5 shl + 16 + @ u< else 0 end do
-                    logs i_7 5 shl + @ k_3 3 shl + @ not if
+                while same_2 if k_3 logs i_7 StrMap.[] StrMap.cap@ u< else 0 end do
+                    logs i_7 StrMap.[] StrMap.keys@ k_3 3 shl + @ not if
                         k_3 1 + k_3! continue
                     end
-                    logs i_7 5 shl + 8 + @ k_3 3 shl + @ was!
-                    g_ir_reg logs i_7 5 shl + @ k_3 3 shl + @ strmap_get now!
+                    logs i_7 StrMap.[] StrMap.values@ k_3 3 shl + @ was!
+                    g_ir_reg logs i_7 StrMap.[] StrMap.keys@ k_3 3 shl + @ strmap_get now!
                     now if now.in@ 0 < else 0 end if
                         0 now!
                     end
@@ -19813,7 +20289,7 @@ word ir_plan_register_words
                 end
                 recheck i_7 3 shl + same_2 not !
             end
-            logs i_7 5 shl + ir_reg_log_free
+            logs i_7 StrMap.[] ir_reg_log_free
             i_7 1 + i_7!
         end
         logs c-free
@@ -19821,33 +20297,33 @@ word ir_plan_register_words
         1 changed!
         while changed do
             0 changed!
-            fp__ 784 + vec-init
+            fr.removed.addr vec-init
             0 i_8!
-            while i_8 fp__ 8 + @ u< do
-                g_ir_reg fp__ @ i_8 3 shl + @ @ strmap_get rw_4!
+            while i_8 fr.cands.len@ u< do
+                g_ir_reg fr.cands.data@ i_8 3 shl + @ @ strmap_get rw_4!
                 rw_4 not if 1 else recheck i_8 3 shl + @ not end if
                     i_8 1 + i_8! continue
                 end
                 recheck i_8 3 shl + 0 !
                 callees i_8 StrVec.[] ir_reg_callees_clear
-                ctx fp__ @ i_8 3 shl + @ rw_4.in@ rw_4.out@ callees i_8 StrVec.[] 0 ir_register_body_ok not if
-                    fp__ @ i_8 3 shl + @ @ g_ir_reg_fail @ if g_ir_reg_fail @ else "?" drop end str_dup ir_reg_why
-                    g_ir_reg fp__ @ i_8 3 shl + @ @ 0 strmap_set
-                    fp__ 784 + tx-begin "wr_" tx-append ctx fp__ @ i_8 3 shl + @ @ c-emit_word_label 2 + tx-cstr tx-string vec-push
+                ctx fr.cands.data@ i_8 3 shl + @ rw_4.in@ rw_4.out@ callees i_8 StrVec.[] 0 ir_register_body_ok not if
+                    fr.cands.data@ i_8 3 shl + @ @ g_ir_reg_fail @ if g_ir_reg_fail @ else "?" drop end str_dup ir_reg_why
+                    g_ir_reg fr.cands.data@ i_8 3 shl + @ @ 0 strmap_set
+                    fr.removed.addr tx-begin "wr_" tx-append ctx fr.cands.data@ i_8 3 shl + @ @ c-emit_word_label 2 + tx-cstr tx-string vec-push
                     1 changed!
                 end
                 i_8 1 + i_8!
             end
             0 i_9!
-            while i_9 fp__ 8 + @ u< do
-                g_ir_reg fp__ @ i_9 3 shl + @ @ strmap_get not if
+            while i_9 fr.cands.len@ u< do
+                g_ir_reg fr.cands.data@ i_9 3 shl + @ @ strmap_get not if
                     i_9 1 + i_9! continue
                 end
                 0 k_4!
                 while k_4 callees i_9 StrVec.[] StrVec.len@ u< if recheck i_9 3 shl + @ not else 0 end do
                     0 r!
-                    while r fp__ 792 + @ u< if recheck i_9 3 shl + @ not else 0 end do
-                        callees i_9 StrVec.[] StrVec.data@ k_4 3 shl + @ fp__ 784 + @ r 3 shl + @ c-strcmp 0 == if
+                    while r fr.removed.len@ u< if recheck i_9 3 shl + @ not else 0 end do
+                        callees i_9 StrVec.[] StrVec.data@ k_4 3 shl + @ fr.removed.data@ r 3 shl + @ c-strcmp 0 == if
                             recheck i_9 3 shl + 1 !
                         end
                         r 1 + r!
@@ -19857,14 +20333,14 @@ word ir_plan_register_words
                 i_9 1 + i_9!
             end
             0 r_2!
-            while r_2 fp__ 792 + @ u< do
-                fp__ 784 + @ r_2 3 shl + @ c-free
+            while r_2 fr.removed.len@ u< do
+                fr.removed.data@ r_2 3 shl + @ c-free
                 r_2 1 + r_2!
             end
-            fp__ 784 + vec-free
+            fr.removed.addr vec-free
         end
         0 i_10!
-        while i_10 fp__ 8 + @ u< do
+        while i_10 fr.cands.len@ u< do
             0 k_5!
             while k_5 callees i_10 StrVec.[] StrVec.len@ u< do
                 callees i_10 StrVec.[] StrVec.data@ k_5 3 shl + @ c-free
@@ -19875,9 +20351,9 @@ word ir_plan_register_words
         end
         callees c-free
         recheck c-free
-        ctx fp__ ir_plan_xmm_calls
-        fp__ vec-free
-        cstk fp__ !
+        ctx fr.cands.addr ir_plan_xmm_calls
+        fr.cands.addr vec-free
+        cstk fr !
     end end
 end
 
@@ -19895,15 +20371,19 @@ word asm_trim
     end
 end
 
+struct AsmTermsFrame
+    field cur CBuf
+end
+
 #asm_terms [*, text:ptr, signs:ptr, terms:ptr | max:int] -> [* | r:int]
 word asm_terms
     0 0 0 0 0 0 0 0 0 0
-    let text signs terms max count sign depth p ch has i has_2 i_2 fp__ in 0 with quote in
-        cstk @ fp__! cstk fp__ 24 + !
+    let text signs terms max count sign depth p ch has i has_2 i_2 fr:AsmTermsFrame in 0 with quote in
+        cstk @ fr! cstk fr AsmTermsFrame.size + !
         0 count!
         1 sign!
-        fp__ 24 0 fill-bytes
-        fp__ "" drop cbuf_puts
+        fr.cur.addr CBuf.size 0 fill-bytes
+        fr.cur.addr "" drop cbuf_puts
         0 depth!
         quote 0 !
         text p!
@@ -19911,14 +20391,14 @@ word asm_terms
             p c@ sx8 ch!
             0 has!
             0 i!
-            while fp__ @ if fp__ @ i + c@ sx8 0 != else 0 end do
-                fp__ @ i + c@ sx8 255 band c-isspace not if
+            while fr.cur.data@ if fr.cur.data@ i + c@ sx8 0 != else 0 end do
+                fr.cur.data@ i + c@ sx8 255 band c-isspace not if
                     1 has!
                 end
                 i 1 + i!
             end
             quote @ if
-                fp__ p 1 cbuf_putn
+                fr.cur.addr p 1 cbuf_putn
                 ch quote @ == if
                     quote 0 c!
                 end
@@ -19926,24 +20406,24 @@ word asm_terms
             end
             ch 39 == if 1 else ch 34 == end if 1 else ch 96 == end if
                 quote ch c!
-                fp__ p 1 cbuf_putn
+                fr.cur.addr p 1 cbuf_putn
             else
                 ch 40 == if
                     depth 1 + depth!
-                    fp__ p 1 cbuf_putn
+                    fr.cur.addr p 1 cbuf_putn
                 else
                     ch 41 == if
                         depth 1 - depth!
-                        fp__ p 1 cbuf_putn
+                        fr.cur.addr p 1 cbuf_putn
                     else
                         ch 43 == if 1 else ch 45 == end if depth 0 == else 0 end if has 0 != else 0 end if
                             count max u< if
                                 signs count 3 shl + sign !
-                                terms count 3 shl + fp__ @ fp__ @ c-strlen asm_trim !
+                                terms count 3 shl + fr.cur.data@ fr.cur.data@ c-strlen asm_trim !
                                 count 1 + count!
                             end
-                            fp__ 8 + 0 !
-                            fp__ @ 0 c!
+                            0 fr.cur.len!
+                            fr.cur.data@ 0 c!
                             ch 43 == if 1 else -1 end sign!
                         else
                             ch 43 == if 1 else ch 45 == end if depth 0 == else 0 end if
@@ -19951,7 +20431,7 @@ word asm_terms
                                     sign neg sign!
                                 end
                             else
-                                fp__ p 1 cbuf_putn
+                                fr.cur.addr p 1 cbuf_putn
                             end
                         end
                     end
@@ -19961,19 +20441,19 @@ word asm_terms
         end
         0 has_2!
         0 i_2!
-        while fp__ @ if fp__ @ i_2 + c@ sx8 0 != else 0 end do
-            fp__ @ i_2 + c@ sx8 255 band c-isspace not if
+        while fr.cur.data@ if fr.cur.data@ i_2 + c@ sx8 0 != else 0 end do
+            fr.cur.data@ i_2 + c@ sx8 255 band c-isspace not if
                 1 has_2!
             end
             i_2 1 + i_2!
         end
         has_2 if count max u< else 0 end if
             signs count 3 shl + sign !
-            terms count 3 shl + fp__ @ fp__ @ c-strlen asm_trim !
+            terms count 3 shl + fr.cur.data@ fr.cur.data@ c-strlen asm_trim !
             count 1 + count!
         end
-        fp__ @ c-free
-        count cstk fp__ ! ret
+        fr.cur.data@ c-free
+        count cstk fr ! ret
     end end
 end
 
@@ -20101,7 +20581,7 @@ word x86_load
         p x86_reg_text @ !
         0 i!
         while i nreg u< do
-            g_x86_reg @ i 24 * + r!
+            g_x86_reg @ i X86Reg.[] r!
             p @ 32 c-strchr p @ - n!
             r p @ n c-memcpy drop
             r n + 0 c!
@@ -20223,23 +20703,27 @@ word x86_templates
     end end
 end
 
+struct X86RegisterFrame
+    field low u8 16
+end
+
 #x86_register [* | name:ptr] -> [* | r:int]
 word x86_register
     0 0 0 0
-    let name n i v fp__ in
-        cstk @ fp__! cstk fp__ 16 + !
+    let name n i v fr:X86RegisterFrame in
+        cstk @ fr! cstk fr X86RegisterFrame.size + !
         name c-strlen n!
         n 2 u< if 1 else n 5 u> end if
-            -1 cstk fp__ ! ret
+            -1 cstk fr ! ret
         end
         0 i!
         while i n u<= do
-            fp__ i + name i + c@ sx8 255 band c-tolower sx8 c!
+            fr.low.addr i + name i + c@ sx8 255 band c-tolower sx8 c!
             i 1 + i!
         end
         x86_load
-        g_x86_regs fp__ strmap_get v!
-        v if v sx32 1 - else -1 end cstk fp__ ! ret
+        g_x86_regs fr.low.addr strmap_get v!
+        v if v sx32 1 - else -1 end cstk fr ! ret
     end
 end
 
@@ -20256,8 +20740,8 @@ word x86_size_word
     let w i in
         0 i!
         while i 128 16 u/ u< do
-            w x86_size_word__words i 4 shl + @ c-strncasecmp_all not if
-                x86_size_word__words i 4 shl + 8 + @ ret
+            w x86_size_word__words i TextNum.[] TextNum.text@ c-strncasecmp_all not if
+                x86_size_word__words i TextNum.[] TextNum.num@ ret
             end
             i 1 + i!
         end
@@ -20336,48 +20820,52 @@ word x86_word
     end
 end
 
+struct X86BracesFrame
+    field body u8 16
+end
+
 #x86_braces [*, text:ptr | deco:ptr] -> [* | r:flag]
 word x86_braces
     0 0 0 0 0 0 0
-    let text deco n open bl p count j fp__ in
-        cstk @ fp__! cstk fp__ 16 + !
+    let text deco n open bl p count j fr:X86BracesFrame in
+        cstk @ fr! cstk fr X86BracesFrame.size + !
         while 1 do
             text c-strlen n!
             while n if text n 1 - + c@ sx8 255 band c-isspace 0 != else 0 end do
                 text n 1 - n! n + 0 c!
             end
             n not if 1 else text n 1 - + c@ sx8 125 != end if
-                1 cstk fp__ ! ret
+                1 cstk fr ! ret
             end
             text 123 c-strrchr open!
             open not if
-                0 cstk fp__ ! ret
+                0 cstk fr ! ret
             end
             0 bl!
             open 1 + p!
             while p c@ sx8 if p c@ sx8 125 != else 0 end if bl 1 + 16 u< else 0 end do
                 p c@ sx8 32 != if
-                    fp__ bl bl 1 + bl! + p c@ sx8 255 band c-tolower sx8 c!
+                    fr.body.addr bl bl 1 + bl! + p c@ sx8 255 band c-tolower sx8 c!
                 end
                 p 1 + p!
             end
-            fp__ bl + 0 c!
+            fr.body.addr bl + 0 c!
             open 0 c!
-            fp__ c@ sx8 107 == if fp__ 1 + c@ sx8 48 >= else 0 end if fp__ 1 + c@ sx8 55 <= else 0 end if fp__ 2 + c@ sx8 not else 0 end if
-                deco deco @ -16 band fp__ 1 + c@ sx8 48 - zx32 bor !
+            0 fr.body@[] sx8 107 == if 1 fr.body@[] sx8 48 >= else 0 end if 1 fr.body@[] sx8 55 <= else 0 end if 2 fr.body@[] sx8 not else 0 end if
+                deco deco @ -16 band 1 fr.body@[] sx8 48 - zx32 bor !
             else
-                fp__ "z" drop c-strcmp not if
+                fr.body.addr "z" drop c-strcmp not if
                     deco dup @ 16 zx32 bor !
                 else
-                    fp__ "1to" drop 3 c-strncmp not if
-                        fp__ 3 + c-atoi count!
+                    fr.body.addr "1to" drop 3 c-strncmp not if
+                        3 fr.body[] c-atoi count!
                         count 2 == if 0 else count 4 == if 1 else count 8 == if 2 else count 16 == if 3 else count 32 == if 4 else -1 end end end end end j!
                         j 0 < if
-                            0 cstk fp__ ! ret
+                            0 cstk fr ! ret
                         end
                         deco dup @ 32 zx32 j 12 shl zx32 bor bor !
                     else
-                        0 cstk fp__ ! ret
+                        0 cstk fr ! ret
                     end
                 end
             end
@@ -20385,21 +20873,28 @@ word x86_braces
     end
 end
 
+struct X86MrefFrame
+    field w u8 16
+    field signs int 32
+    field terms ptr 32
+    field low u8 96
+end
+
 #x86_mref [*, text:ptr, op:X86Opnd, equs:ptr, scope:ptr | seg:ptr] -> [* | r:flag]
 word x86_mref
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0
-    let text op:X86Opnd equs scope seg body p rest k ok b i s t lk ch reg star ra rb gpr fp__ in 0 0 with mult v in
-        cstk @ fp__! cstk fp__ 624 + !
+    let text op:X86Opnd equs scope seg body p rest k ok b i s t lk ch reg star ra rb gpr fr:X86MrefFrame in 0 0 with mult v in
+        cstk @ fr! cstk fr X86MrefFrame.size + !
         text text c-strlen asm_trim body!
         body p!
         while 1 do
-            p fp__ 16 x86_word rest!
-            fp__ c@ sx8 not if
+            p fr.w.addr 16 x86_word rest!
+            0 fr.w@[] sx8 not if
                 break
             end
-            rest c@ sx8 58 == if fp__ "es" drop c-strcmp not if 1 else fp__ "cs" drop c-strcmp not end if 1 else fp__ "ss" drop c-strcmp not end if 1 else fp__ "ds" drop c-strcmp not end if 1 else fp__ "fs" drop c-strcmp not end if 1 else fp__ "gs" drop c-strcmp not end else 0 end if
-                seg fp__ "es" drop c-strcmp not if 23 else fp__ "cs" drop c-strcmp not if 24 else fp__ "ss" drop c-strcmp not if 25 else fp__ "ds" drop c-strcmp not if 26 else fp__ "fs" drop c-strcmp not if 27 else 28 end end end end end !
+            rest c@ sx8 58 == if fr.w.addr "es" drop c-strcmp not if 1 else fr.w.addr "cs" drop c-strcmp not end if 1 else fr.w.addr "ss" drop c-strcmp not end if 1 else fr.w.addr "ds" drop c-strcmp not end if 1 else fr.w.addr "fs" drop c-strcmp not end if 1 else fr.w.addr "gs" drop c-strcmp not end else 0 end if
+                seg fr.w.addr "es" drop c-strcmp not if 23 else fr.w.addr "cs" drop c-strcmp not if 24 else fr.w.addr "ss" drop c-strcmp not if 25 else fr.w.addr "ds" drop c-strcmp not if 26 else fr.w.addr "fs" drop c-strcmp not if 27 else 28 end end end end end !
                 rest 1 + p!
                 while p c@ sx8 32 == do
                     p 1 + p!
@@ -20409,28 +20904,28 @@ word x86_mref
             rest p == if 1 else rest c@ sx8 43 == end if 1 else rest c@ sx8 45 == end if 1 else rest c@ sx8 42 == end if 1 else rest c@ sx8 93 == end if 1 else rest c@ sx8 not end if
                 break
             end
-            fp__ "rel" drop c-strcmp not if
+            fr.w.addr "rel" drop c-strcmp not if
                 op.eaflags@ 8 bor op.eaflags!
             else
-                fp__ "abs" drop c-strcmp not if
+                fr.w.addr "abs" drop c-strcmp not if
                     op.eaflags@ 16 bor op.eaflags!
                 else
-                    fp__ "nosplit" drop c-strcmp not if
+                    fr.w.addr "nosplit" drop c-strcmp not if
                         op.eaflags@ 4 bor op.eaflags!
                     else
-                        fp__ "byte" drop c-strcmp not if
+                        fr.w.addr "byte" drop c-strcmp not if
                             op.eaflags@ 1 bor op.eaflags!
                             8 op.disp_size!
                         else
-                            fp__ "word" drop c-strcmp not if
+                            fr.w.addr "word" drop c-strcmp not if
                                 op.eaflags@ 2 bor op.eaflags!
                                 16 op.disp_size!
                             else
-                                fp__ "dword" drop c-strcmp not if 1 else fp__ "long" drop c-strcmp not end if
+                                fr.w.addr "dword" drop c-strcmp not if 1 else fr.w.addr "long" drop c-strcmp not end if
                                     op.eaflags@ 2 bor op.eaflags!
                                     32 op.disp_size!
                                 else
-                                    fp__ "qword" drop c-strcmp not if
+                                    fr.w.addr "qword" drop c-strcmp not if
                                         op.eaflags@ 2 bor op.eaflags!
                                         64 op.disp_size!
                                     else
@@ -20444,7 +20939,7 @@ word x86_mref
             end
             rest p!
         end
-        p fp__ 16 + fp__ 272 + 32 asm_terms k!
+        p fr.signs.addr fr.terms.addr 32 asm_terms k!
         k 0 u> ok!
         -1 b!
         -1 i!
@@ -20452,35 +20947,35 @@ word x86_mref
         0 t!
         while t k u< do
             0 lk!
-            fp__ 272 + t 3 shl + @ ch!
+            t fr.terms@[] ch!
             while ch c@ sx8 if lk 1 + 96 u< else 0 end do
                 ch c@ sx8 32 != if
-                    fp__ 528 + lk lk 1 + lk! + ch c@ sx8 255 band c-tolower sx8 c!
+                    lk lk 1 + lk! ch c@ sx8 255 band c-tolower sx8 fr.low![]
                 end
                 ch 1 + ch!
             end
-            fp__ 528 + lk + 0 c!
+            lk 0 fr.low![]
             -1 reg!
             mult 1 !
-            fp__ 528 + 42 c-strchr star!
+            fr.low.addr 42 c-strchr star!
             star if
                 star 0 c!
-                fp__ 528 + x86_register ra!
+                fr.low.addr x86_register ra!
                 star 1 + x86_register rb!
                 ra 0 >= if equs star 1 + mult c-asm_value 0 != else 0 end if
                     ra reg!
                 else
-                    rb 0 >= if equs fp__ 528 + mult c-asm_value 0 != else 0 end if
+                    rb 0 >= if equs fr.low.addr mult c-asm_value 0 != else 0 end if
                         rb reg!
                     end
                 end
                 star 42 c!
             else
-                fp__ 528 + x86_register reg!
+                fr.low.addr x86_register reg!
             end
             reg 0 >= if
-                mult mult @ fp__ 16 + t 3 shl + @ * !
-                261 g_x86_reg @ reg 24 * + 8 + @ x86_is_class gpr!
+                mult mult @ t fr.signs@[] * !
+                261 g_x86_reg @ reg X86Reg.[] X86Reg.flags@ x86_is_class gpr!
                 reg b == if mult @ 1 == else 0 end if i 0 < else 0 end if
                     -1 b!
                     reg i!
@@ -20513,39 +21008,47 @@ word x86_mref
                     end
                 end
             else
-                fp__ 528 + "rip" drop c-strcmp not if
+                fr.low.addr "rip" drop c-strcmp not if
                     # (rip is no term of an address: NASM reads it as a symbol)
                     0 ok!
                 else
                     v 0 !
-                    equs fp__ 272 + t 3 shl + @ v c-asm_value if
-                        op.offset@ fp__ 16 + t 3 shl + @ v @ * + op.offset!
+                    equs t fr.terms@[] v c-asm_value if
+                        op.offset@ t fr.signs@[] v @ * + op.offset!
                     else
-                        fp__ 272 + t 3 shl + @ asm_is_symbol if op.symbol@ not else 0 end if fp__ 16 + t 3 shl + @ 0 > else 0 end if
-                            fp__ 272 + t 3 shl + @ scope c-asm_qualify op.symbol!
+                        t fr.terms@[] asm_is_symbol if op.symbol@ not else 0 end if t fr.signs@[] 0 > else 0 end if
+                            t fr.terms@[] scope c-asm_qualify op.symbol!
                         else
                             0 ok!
                         end
                     end
                 end
             end
-            fp__ 272 + t 3 shl + @ c-free
+            t fr.terms@[] c-free
             t 1 + t!
         end
         b op.basereg!
         i op.indexreg!
         s op.scale!
         body c-free
-        ok cstk fp__ ! ret
+        ok cstk fr ! ret
     end end
+end
+
+struct X86OperandFrame
+    field body u8 16
+    field w u8 16
+    field w_2 u8 16
+    field signs int 32
+    field terms ptr 32
 end
 
 #x86_operand [*, raw:ptr, ins:X86Insn, equs:ptr, scope:ptr | default_rel:flag] -> [* | r:flag]
 word x86_operand
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0
-    let raw ins:X86Insn equs scope default_rel text ok bl ch rm prev:X86Opnd op:X86Opnd p setsize rest bits n after sr num b i s is_rel ic reg rs k t v_2 fp__ in 0 0 with seg v in
-        cstk @ fp__! cstk fp__ 560 + !
+    let raw ins:X86Insn equs scope default_rel text ok bl ch rm prev:X86Opnd op:X86Opnd p setsize rest bits n after sr num b i s is_rel ic reg rs k t v_2 fr:X86OperandFrame in 0 0 with seg v in
+        cstk @ fr! cstk fr X86OperandFrame.size + !
         raw raw c-strlen asm_trim text!
         1 ok!
         text c@ sx8 123 == if
@@ -20553,29 +21056,29 @@ word x86_operand
             text 1 + ch!
             while ch c@ sx8 if ch c@ sx8 125 != else 0 end if bl 1 + 16 u< else 0 end do
                 ch c@ sx8 32 != if
-                    fp__ bl bl 1 + bl! + ch c@ sx8 255 band c-tolower sx8 c!
+                    fr.body.addr bl bl 1 + bl! + ch c@ sx8 255 band c-tolower sx8 c!
                 end
                 ch 1 + ch!
             end
-            fp__ bl + 0 c!
-            fp__ "rn-sae" drop c-strcmp not if 0 else fp__ "rd-sae" drop c-strcmp not if 1 else fp__ "ru-sae" drop c-strcmp not if 2 else fp__ "rz-sae" drop c-strcmp not if 3 else fp__ "sae" drop c-strcmp not if 4 else -1 end end end end end rm!
+            fr.body.addr bl + 0 c!
+            fr.body.addr "rn-sae" drop c-strcmp not if 0 else fr.body.addr "rd-sae" drop c-strcmp not if 1 else fr.body.addr "ru-sae" drop c-strcmp not if 2 else fr.body.addr "rz-sae" drop c-strcmp not if 3 else fr.body.addr "sae" drop c-strcmp not if 4 else -1 end end end end end rm!
             rm 0 < if 1 else ins.nops@ not end if
                 text c-free
-                0 cstk fp__ ! ret
+                0 cstk fr ! ret
             end
             ins.op.addr ins.nops@ 1 - X86Opnd.[] prev!
             prev.deco@ rm 4 == if 128 else 64 end zx32 bor prev.deco!
             rm ins.evex_rm!
             ins.nops@ 1 - ins.evex_brerop!
             text c-free
-            1 cstk fp__ ! ret
+            1 cstk fr ! ret
         end
         ins.nops@ 5 >= if
             text c-free
-            0 cstk fp__ ! ret
+            0 cstk fr ! ret
         end
         ins.op.addr ins.nops@ X86Opnd.[] op!
-        op 0 88 c-memset drop
+        op 0 X86Opnd.size c-memset drop
         -1 op.basereg! -1 op.hintbase! -1 op.indexreg!
         text op.deco.addr x86_braces not if
             0 ok!
@@ -20583,33 +21086,33 @@ word x86_operand
         text p!
         0 setsize!
         while 1 do
-            p fp__ 16 + 16 x86_word rest!
-            fp__ 16 + c@ sx8 not if 1 else rest c@ sx8 not end if 1 else rest p == end if
+            p fr.w.addr 16 x86_word rest!
+            0 fr.w@[] sx8 not if 1 else rest c@ sx8 not end if 1 else rest p == end if
                 break
             end
-            fp__ 16 + x86_size_word bits!
+            fr.w.addr x86_size_word bits!
             bits if
                 setsize not if
                     op dup X86Opnd.type@ bits x86_bits_flag bor X86Opnd.type!
                 end
                 1 setsize!
             else
-                fp__ 16 + "strict" drop c-strcmp not if
+                fr.w.addr "strict" drop c-strcmp not if
                     op dup X86Opnd.type@ 64 bor X86Opnd.type!
                 else
-                    fp__ 16 + "to" drop c-strcmp not if
+                    fr.w.addr "to" drop c-strcmp not if
                         op dup X86Opnd.type@ 16 bor X86Opnd.type!
                     else
-                        fp__ 16 + "far" drop c-strcmp not if
+                        fr.w.addr "far" drop c-strcmp not if
                             op dup X86Opnd.type@ 2199023255552 bor X86Opnd.type!
                         else
-                            fp__ 16 + "near" drop c-strcmp not if
+                            fr.w.addr "near" drop c-strcmp not if
                                 op dup X86Opnd.type@ 4398046511104 bor X86Opnd.type!
                             else
-                                fp__ 16 + "short" drop c-strcmp not if
+                                fr.w.addr "short" drop c-strcmp not if
                                     op dup X86Opnd.type@ 8796093022208 bor X86Opnd.type!
                                 else
-                                    fp__ 16 + "ptr" drop c-strcmp not if
+                                    fr.w.addr "ptr" drop c-strcmp not if
                                     else
                                         break
                                     end
@@ -20623,13 +21126,13 @@ word x86_operand
         end
         p c-strlen n!
         seg 0 !
-        p fp__ 32 + 16 x86_word after!
-        fp__ 32 + c@ sx8 if after c@ sx8 58 == else 0 end if after 1 + c@ sx8 91 == else 0 end if fp__ 32 + x86_register 0 >= else 0 end if
-            fp__ 32 + x86_register sr!
-            17179869697 g_x86_reg @ sr 24 * + 8 + @ x86_is_class not if
+        p fr.w_2.addr 16 x86_word after!
+        0 fr.w_2@[] sx8 if after c@ sx8 58 == else 0 end if after 1 + c@ sx8 91 == else 0 end if fr.w_2.addr x86_register 0 >= else 0 end if
+            fr.w_2.addr x86_register sr!
+            17179869697 g_x86_reg @ sr X86Reg.[] X86Reg.flags@ x86_is_class not if
                 0 ok!
             end
-            g_x86_reg @ sr 24 * + 16 + @ num!
+            g_x86_reg @ sr X86Reg.[] X86Reg.num@ num!
             seg 23 num + !
             after 1 + p!
             p c-strlen n!
@@ -20659,7 +21162,7 @@ word x86_operand
                 op dup X86Opnd.type@ is_rel if 1048588 else 524300 end bor X86Opnd.type!
             end
             i -1 != if
-                g_x86_reg @ i 24 * + 8 + @ ic!
+                g_x86_reg @ i X86Reg.[] X86Reg.flags@ ic!
                 4101 ic x86_is_class if
                     op dup X86Opnd.type@ 2097164 bor X86Opnd.type!
                 else
@@ -20677,29 +21180,29 @@ word x86_operand
             reg 0 >= if
                 op.type@ -17 band if op.type@ 17583596109824 band else 0 end rs!
                 op dup X86Opnd.type@ 16 band X86Opnd.type!
-                op dup X86Opnd.type@ 1 g_x86_reg @ reg 24 * + 8 + @ bor bor X86Opnd.type!
+                op dup X86Opnd.type@ 1 g_x86_reg @ reg X86Reg.[] X86Reg.flags@ bor bor X86Opnd.type!
                 reg op.basereg!
-                rs if g_x86_reg @ reg 24 * + 8 + @ 17583596109824 band not else 0 end if
+                rs if g_x86_reg @ reg X86Reg.[] X86Reg.flags@ 17583596109824 band not else 0 end if
                     op dup X86Opnd.type@ rs bor X86Opnd.type!
                 end
             else
-                p fp__ 48 + fp__ 304 + 32 asm_terms k!
+                p fr.signs.addr fr.terms.addr 32 asm_terms k!
                 k not if
                     0 ok!
                 end
                 0 t!
                 while t k u< do
                     v 0 !
-                    equs fp__ 304 + t 3 shl + @ v c-asm_value if
-                        op.offset@ fp__ 48 + t 3 shl + @ v @ * + op.offset!
+                    equs t fr.terms@[] v c-asm_value if
+                        op.offset@ t fr.signs@[] v @ * + op.offset!
                     else
-                        fp__ 304 + t 3 shl + @ asm_is_symbol if op.symbol@ not else 0 end if fp__ 48 + t 3 shl + @ 0 > else 0 end if
-                            fp__ 304 + t 3 shl + @ scope c-asm_qualify op.symbol!
+                        t fr.terms@[] asm_is_symbol if op.symbol@ not else 0 end if t fr.signs@[] 0 > else 0 end if
+                            t fr.terms@[] scope c-asm_qualify op.symbol!
                         else
                             0 ok!
                         end
                     end
-                    fp__ 304 + t 3 shl + @ c-free
+                    t fr.terms@[] c-free
                     t 1 + t!
                 end
                 op dup X86Opnd.type@ 2 bor X86Opnd.type!
@@ -20730,8 +21233,14 @@ word x86_operand
         end
         ins.nops@ 1 + ins.nops!
         text c-free
-        ok cstk fp__ ! ret
+        ok cstk fr ! ret
     end end
+end
+
+struct X86Prefix
+    field word ptr
+    field slot int          # its place in X86Insn.prefixes
+    field code int
 end
 
 #x86_prefix_word [*, w:ptr | slot:ptr] -> [* | r:int]
@@ -20740,9 +21249,9 @@ word x86_prefix_word
     let w slot i in
         0 i!
         while i 720 24 u/ u< do
-            w x86_prefix_word__words i 24 * + @ c-strcmp not if
-                slot x86_prefix_word__words i 24 * + 8 + @ !
-                x86_prefix_word__words i 24 * + 16 + @ ret
+            w x86_prefix_word__words i X86Prefix.[] X86Prefix.word@ c-strcmp not if
+                slot x86_prefix_word__words i X86Prefix.[] X86Prefix.slot@ !
+                x86_prefix_word__words i X86Prefix.[] X86Prefix.code@ ret
             end
             i 1 + i!
         end
@@ -20750,12 +21259,17 @@ word x86_prefix_word
     end
 end
 
+struct X86ParseFrame
+    field w u8 24
+    field parts ptr 8
+end
+
 #x86_parse [*, line:ptr, ins:X86Insn, equs:ptr, scope:ptr | default_rel:flag] -> [* | r:flag]
 word x86_parse
     0 0 0 0 0 0 0 0 0 0
-    let line ins:X86Insn equs scope default_rel mnemonic cap p n i value n_2 ok i_2 fp__ in 0 with slot in
-        cstk @ fp__! cstk fp__ 88 + !
-        ins 0 608 c-memset drop
+    let line ins:X86Insn equs scope default_rel mnemonic cap p n i value n_2 ok i_2 fr:X86ParseFrame in 0 with slot in
+        cstk @ fr! cstk fr X86ParseFrame.size + !
+        ins 0 X86Insn.size c-memset drop
         ins mnemonic!
         24 cap!
         -1 ins.evex_brerop!
@@ -20769,28 +21283,28 @@ word x86_parse
                 n 1 + n!
             end
             n not if 1 else n cap u>= end if
-                0 cstk fp__ ! ret
+                0 cstk fr ! ret
             end
             n 24 u>= if
-                0 cstk fp__ ! ret
+                0 cstk fr ! ret
             end
             0 i!
             while i n u< do
-                fp__ i + p i + c@ sx8 255 band c-tolower sx8 c!
+                fr.w.addr i + p i + c@ sx8 255 band c-tolower sx8 c!
                 i 1 + i!
             end
-            fp__ n + 0 c!
+            fr.w.addr n + 0 c!
             slot 0 !
-            fp__ slot x86_prefix_word value!
+            fr.w.addr slot x86_prefix_word value!
             value if p n + c@ sx8 0 != else 0 end if
                 slot @ ins.prefixes@[] if slot @ ins.prefixes@[] value != else 0 end if
-                    0 cstk fp__ ! ret
+                    0 cstk fr ! ret
                 end
                 slot @ value ins.prefixes![]
                 p n + p!
                 continue
             end
-            mnemonic fp__ n 1 + c-memcpy drop
+            mnemonic fr.w.addr n 1 + c-memcpy drop
             p n + p!
             break
         end
@@ -20798,19 +21312,19 @@ word x86_parse
             p 1 + p!
         end
         p c@ sx8 not if
-            1 cstk fp__ ! ret
+            1 cstk fr ! ret
         end
-        p fp__ 24 + 8 asm_split_operands n_2!
+        p fr.parts.addr 8 asm_split_operands n_2!
         n_2 6 u<= ok!
         0 i_2!
         while i_2 n_2 u< do
-            ok if fp__ 24 + i_2 3 shl + @ ins equs scope default_rel x86_operand not else 0 end if
+            ok if i_2 fr.parts@[] ins equs scope default_rel x86_operand not else 0 end if
                 0 ok!
             end
-            fp__ 24 + i_2 3 shl + @ c-free
+            i_2 fr.parts@[] c-free
             i_2 1 + i_2!
         end
-        ok cstk fp__ ! ret
+        ok cstk fr ! ret
     end end
 end
 
@@ -20831,14 +21345,18 @@ word x86_broadcast_num
     end
 end
 
+struct X86MatchesFrame
+    field size int 8
+end
+
 #x86_matches [*, t:X86Tpl | ins:X86Insn] -> [* | r:int]
 word x86_matches
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
-    let t:X86Tpl ins:X86Insn sw i asize sw_2 ar i_2 i_3 opsizemissing i_4 type deco ideco is_broadcast brcast_num template_opsize insn_opsize deco_brsize oprs i_5 j i_6 fp__ in
-        cstk @ fp__! cstk fp__ 64 + !
+    let t:X86Tpl ins:X86Insn sw i asize sw_2 ar i_2 i_3 opsizemissing i_4 type deco ideco is_broadcast brcast_num template_opsize insn_opsize deco_brsize oprs i_5 j i_6 fr:X86MatchesFrame in
+        cstk @ fr! cstk fr X86MatchesFrame.size + !
         t.nops@ ins.nops@ != if
-            0 cstk fp__ ! ret
+            0 cstk fr ! ret
         end
         6 ins.prefixes@[] sw!
         sw
@@ -20850,31 +21368,31 @@ word x86_matches
         sw!
         sw 0 == if
             t.iflags@ 4194304 band not if
-                10 cstk fp__ ! ret
+                10 cstk fr ! ret
             end
             -1 sw!
         end
         sw 1 == if
             t.iflags@ 2097152 band not if
-                10 cstk fp__ ! ret
+                10 cstk fr ! ret
             end
             -1 sw!
         end
         sw 2 == if
             t.iflags@ 6291456 band if
-                10 cstk fp__ ! ret
+                10 cstk fr ! ret
             end
             -1 sw!
         end
         sw 3 == if
             t.iflags@ 2097152 band if t.iflags@ 8388608 band 0 != else 0 end if
-                10 cstk fp__ ! ret
+                10 cstk fr ! ret
             end
         end
         0 i!
         while i t.nops@ < do
             ins.op.addr i X86Opnd.[] X86Opnd.type@ i t.opd@[] bnot band 48 band if
-                0 cstk fp__ ! ret
+                0 cstk fr ! ret
             end
             i 1 + i!
         end
@@ -20932,17 +21450,17 @@ word x86_matches
         sw_2 9 == if
             0 asize!
         end
-        fp__ 64 0 fill-bytes
+        fr.size.addr 64 0 fill-bytes
         t.iflags@ 11 shr 7 band sx32 ar!
         ar if
             1 ar 1 - shl 1 - i_2!
             i_2 8 < if
-                fp__ i_2 3 shl + asize !
+                fr.size.addr i_2 3 shl + asize !
             end
         else
             0 i_3!
             while i_3 8 < do
-                fp__ i_3 3 shl + asize !
+                fr.size.addr i_3 3 shl + asize !
                 i_3 1 + i_3!
             end
         end
@@ -20956,7 +21474,7 @@ word x86_matches
             0 brcast_num!
             0 template_opsize!
             type 17583596109824 band not if
-                type fp__ i_4 3 shl + @ bor type!
+                type fr.size.addr i_4 3 shl + @ bor type!
             end
             type 17583596109824 band insn_opsize!
             is_broadcast not if
@@ -20964,7 +21482,7 @@ word x86_matches
             else
                 ideco 3840 band deco_brsize!
                 ideco bnot 32 band if
-                    3 cstk fp__ ! ret
+                    3 cstk fr ! ret
                 end
                 deco_brsize if
                     deco_brsize x86_brsize_to_size template_opsize!
@@ -20974,40 +21492,40 @@ word x86_matches
                 end
             end
             ideco bnot deco band 15 band if
-                5 cstk fp__ ! ret
+                5 cstk fr ! ret
             end
             ideco bnot deco band 208 band if
-                6 cstk fp__ ! ret
+                6 cstk fr ! ret
             end
             i_4 t.opd@[] type bnot band -562941363486721 band if
-                0 cstk fp__ ! ret
+                0 cstk fr ! ret
             end
             i_4 t.opd@[] bnot type band 545357767376896 band if
-                i_4 t.opd@[] 545357767376896 band if 13 else 14 end cstk fp__ ! ret
+                i_4 t.opd@[] 545357767376896 band if 13 else 14 end cstk fr ! ret
             end
             template_opsize if
                 template_opsize insn_opsize != if
                     insn_opsize if
-                        0 cstk fp__ ! ret
+                        0 cstk fr ! ret
                     else
                         1 type x86_is_class not if
                             1 opsizemissing!
                         else
                             8602517765 type x86_is_class if 6 ins.prefixes@[] 0 != else 0 end if
-                                10 cstk fp__ ! ret
+                                10 cstk fr ! ret
                             end
                         end
                     end
                 else
                     is_broadcast if brcast_num 2 deco 28672 band 12 shr shl != else 0 end if
-                        4 cstk fp__ ! ret
+                        4 cstk fr ! ret
                     end
                 end
             end
             i_4 1 + i_4!
         end
         opsizemissing if
-            1 cstk fp__ ! ret
+            1 cstk fr ! ret
         end
         t.iflags@ 3 band if
             t.iflags@ 2 band if 2 else t.nops@ end oprs!
@@ -21017,7 +21535,7 @@ word x86_matches
                 asize if
                     0 j!
                     while j oprs < do
-                        fp__ j 3 shl + asize !
+                        fr.size.addr j 3 shl + asize !
                         j 1 + j!
                     end
                     break
@@ -21027,25 +21545,25 @@ word x86_matches
         end
         0 i_6!
         while i_6 t.nops@ < do
-            i_6 t.opd@[] 17583596109824 band not if ins.op.addr i_6 X86Opnd.[] X86Opnd.type@ 17583596109824 band fp__ i_6 3 shl + @ bnot band 0 != else 0 end if
-                2 cstk fp__ ! ret
+            i_6 t.opd@[] 17583596109824 band not if ins.op.addr i_6 X86Opnd.[] X86Opnd.type@ 17583596109824 band fr.size.addr i_6 3 shl + @ bnot band 0 != else 0 end if
+                2 cstk fr ! ret
             end
             i_6 1 + i_6!
         end
         t.iflags@ 131072 band if 1 ins.prefixes@[] 6 == if 1 else 1 ins.prefixes@[] 7 == end else 0 end if
-            9 cstk fp__ ! ret
+            9 cstk fr ! ret
         end
         t.code@ c@ -2 band 248 == if
-            15 cstk fp__ ! ret
+            15 cstk fr ! ret
         end
         t.iflags@ 262144 band not if 1 ins.prefixes@[] 8 == if 1 else 1 ins.prefixes@[] 9 == end else 0 end if
-            11 cstk fp__ ! ret
+            11 cstk fr ! ret
         else
             t.iflags@ 262144 band if 1 ins.prefixes@[] 5 == else 0 end if
-                12 cstk fp__ ! ret
+                12 cstk fr ! ret
             end
         end
-        16 cstk fp__ ! ret
+        16 cstk fr ! ret
     end
 end
 
@@ -21106,20 +21624,24 @@ word x86_jmp_match
     end end
 end
 
+struct X86FindMatchFrame
+    field xsizeflags int 5
+end
+
 #x86_find_match [*, ins:X86Insn, mnemonic:ptr, o:X86Out | out_:ptr] -> [* | r:int]
 word x86_find_match
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    let ins:X86Insn mnemonic o:X86Out out_ start broadcast i merr opsizemissing ti:X86Tpl t:X86Tpl m i_2 i_3 ti_2:X86Tpl t_2:X86Tpl m_2 fp__ in
-        cstk @ fp__! cstk fp__ 40 + !
+    let ins:X86Insn mnemonic o:X86Out out_ start broadcast i merr opsizemissing ti:X86Tpl t:X86Tpl m i_2 i_3 ti_2:X86Tpl t_2:X86Tpl m_2 fr:X86FindMatchFrame in
+        cstk @ fr! cstk fr X86FindMatchFrame.size + !
         mnemonic x86_templates start!
         out_ 0 !
         start not if
-            -1 cstk fp__ ! ret
+            -1 cstk fr ! ret
         end
         ins.evex_brerop@ broadcast!
         0 i!
         while i ins.nops@ < do
-            fp__ i 3 shl + i broadcast == if ins.op.addr i X86Opnd.[] X86Opnd.deco@ 3840 band else ins.op.addr i X86Opnd.[] X86Opnd.type@ 17583596109824 band end !
+            fr.xsizeflags.addr i 3 shl + i broadcast == if ins.op.addr i X86Opnd.[] X86Opnd.deco@ 3840 band else ins.op.addr i X86Opnd.[] X86Opnd.type@ 17583596109824 band end !
             i 1 + i!
         end
         0 merr!
@@ -21135,9 +21657,9 @@ word x86_find_match
                     0 i_2!
                     while i_2 t.nops@ < do
                         i_2 broadcast == if
-                            fp__ i_2 3 shl + dup @ i_2 t.deco@[] 3840 band bor !
+                            fr.xsizeflags.addr i_2 3 shl + dup @ i_2 t.deco@[] 3840 band bor !
                         else
-                            fp__ i_2 3 shl + dup @ i_2 t.opd@[] 17583596109824 band bor !
+                            fr.xsizeflags.addr i_2 3 shl + dup @ i_2 t.opd@[] 17583596109824 band bor !
                         end
                         i_2 1 + i_2!
                     end
@@ -21149,26 +21671,26 @@ word x86_find_match
             end
             merr 16 == if
                 out_ t !
-                merr cstk fp__ ! ret
+                merr cstk fr ! ret
             end
             ti.next@ ti!
         end
         opsizemissing not if
-            merr cstk fp__ ! ret
+            merr cstk fr ! ret
         end
         0 i_3!
         while i_3 ins.nops@ < do
             1 ins.op.addr i_3 X86Opnd.[] X86Opnd.type@ x86_is_class if
                 i_3 1 + i_3! continue
             end
-            fp__ i_3 3 shl + @ fp__ i_3 3 shl + @ 1 - band if
-                merr cstk fp__ ! ret
+            fr.xsizeflags.addr i_3 3 shl + @ fr.xsizeflags.addr i_3 3 shl + @ 1 - band if
+                merr cstk fr ! ret
             end
             i_3 broadcast == if
-                ins.op.addr i_3 X86Opnd.[] X86Opnd.deco.addr dup @ fp__ i_3 3 shl + @ zx32 bor !
-                ins.op.addr i_3 X86Opnd.[] dup X86Opnd.type@ fp__ i_3 3 shl + @ x86_brsize_to_size bor X86Opnd.type!
+                ins.op.addr i_3 X86Opnd.[] X86Opnd.deco.addr dup @ fr.xsizeflags.addr i_3 3 shl + @ zx32 bor !
+                ins.op.addr i_3 X86Opnd.[] dup X86Opnd.type@ fr.xsizeflags.addr i_3 3 shl + @ x86_brsize_to_size bor X86Opnd.type!
             else
-                ins.op.addr i_3 X86Opnd.[] dup X86Opnd.type@ fp__ i_3 3 shl + @ bor X86Opnd.type!
+                ins.op.addr i_3 X86Opnd.[] dup X86Opnd.type@ fr.xsizeflags.addr i_3 3 shl + @ bor X86Opnd.type!
             end
             i_3 1 + i_3!
         end
@@ -21184,11 +21706,11 @@ word x86_find_match
             end
             merr 16 == if
                 out_ t_2 !
-                merr cstk fp__ ! ret
+                merr cstk fr ! ret
             end
             ti_2.next@ ti_2!
         end
-        merr cstk fp__ ! ret
+        merr cstk fr ! ret
     end
 end
 wrapping
@@ -21295,8 +21817,8 @@ word x86_add_asp
             12 op.type@ x86_is_class not if
                 j 1 + j! continue
             end
-            op.indexreg@ 0 >= if op.scale@ 0 != else 0 end if g_x86_reg @ op.indexreg@ 24 * + 8 + @ else 0 end i!
-            op.basereg@ 0 >= if g_x86_reg @ op.basereg@ 24 * + 8 + @ else 0 end b!
+            op.indexreg@ 0 >= if op.scale@ 0 != else 0 end if g_x86_reg @ op.indexreg@ X86Reg.[] X86Reg.flags@ else 0 end i!
+            op.basereg@ 0 >= if g_x86_reg @ op.basereg@ X86Reg.[] X86Reg.flags@ else 0 end b!
             i not if b not else 0 end if
                 op.disp_size@ ds!
                 ds 16 == if
@@ -21371,7 +21893,7 @@ end
 #x86_op_rexflags [*, o:X86Opnd | mask:int] -> [* | r:int]
 word x86_op_rexflags
     let o:X86Opnd mask in
-        g_x86_reg @ o.basereg@ 24 * + 16 + @ g_x86_reg @ o.basereg@ 24 * + 8 + @ mask x86_rexflags ret
+        g_x86_reg @ o.basereg@ X86Reg.[] X86Reg.num@ g_x86_reg @ o.basereg@ X86Reg.[] X86Reg.flags@ mask x86_rexflags ret
     end
 end
 
@@ -21405,7 +21927,7 @@ end
 word x86_op_evexflags
     0
     let o:X86Opnd mask byte val in
-        o.basereg@ 0 >= if g_x86_reg @ o.basereg@ 24 * + 16 + @ else -1 end val!
+        o.basereg@ 0 >= if g_x86_reg @ o.basereg@ X86Reg.[] X86Reg.num@ else -1 end val!
         val o.deco@ mask byte x86_evexflags ret
     end
 end
@@ -21513,7 +22035,7 @@ word x86_process_ea
         out_.rex@ rfield rflags 204 x86_rexflags bor out_.rex!
         ins.evex_p.addr dup c@ rfield 0 16 0 x86_evexflags 255 band bor 255 band c!
         1 input.type@ x86_is_class if
-            input.basereg@ 0 < if 1 else 5 g_x86_reg @ input.basereg@ 24 * + 8 + @ x86_is_class not end if
+            input.basereg@ 0 < if 1 else 5 g_x86_reg @ input.basereg@ X86Reg.[] X86Reg.flags@ x86_is_class not end if
                 0 ret
             end
             input.deco@ 32 band if
@@ -21523,7 +22045,7 @@ word x86_process_ea
             ins.evex_p.addr dup c@ input 64 0 x86_op_evexflags 255 band bor 255 band c!
             0 out_.sib_present!
             0 out_.bytes!
-            192 rfield 7 band 3 shl bor g_x86_reg @ input.basereg@ 24 * + 16 + @ 7 band bor out_.modrm!
+            192 rfield 7 band 3 shl bor g_x86_reg @ input.basereg@ X86Reg.[] X86Reg.num@ 7 band bor out_.modrm!
         else
             input.deco@ 192 band if
                 0 ret
@@ -21567,15 +22089,15 @@ word x86_process_ea
                     -1 i!
                 end
                 i 0 >= if
-                    g_x86_reg @ i 24 * + 16 + @ it!
-                    g_x86_reg @ i 24 * + 8 + @ ix!
+                    g_x86_reg @ i X86Reg.[] X86Reg.num@ it!
+                    g_x86_reg @ i X86Reg.[] X86Reg.flags@ ix!
                 else
                     -1 it!
                     0 ix!
                 end
                 b 0 >= if
-                    g_x86_reg @ b 24 * + 16 + @ bt!
-                    g_x86_reg @ b 24 * + 8 + @ bx!
+                    g_x86_reg @ b X86Reg.[] X86Reg.num@ bt!
+                    g_x86_reg @ b X86Reg.[] X86Reg.flags@ bx!
                 else
                     -1 bt!
                     0 bx!
@@ -21792,12 +22314,16 @@ word x86_process_ea
     end
 end
 
+struct X86SizeFrame
+    field ea X86Ea
+end
+
 #x86_size [*, ins:X86Insn, t:X86Tpl | o:X86Out] -> [* | r:int]
 word x86_size
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0
-    let ins:X86Insn t:X86Tpl o:X86Out codes length rex_mask opex eat mib_index ch op1 op2 opx:X86Opnd sw cc rfield rflags opy:X86Opnd er:X86Opnd sw_2 sw_3 j sw_4 fp__ in
-        cstk @ fp__! cstk fp__ 72 + !
+    let ins:X86Insn t:X86Tpl o:X86Out codes length rex_mask opex eat mib_index ch op1 op2 opx:X86Opnd sw cc rfield rflags opy:X86Opnd er:X86Opnd sw_2 sw_3 j sw_4 fr:X86SizeFrame in
+        cstk @ fr! cstk fr X86SizeFrame.size + !
         t.code@ codes!
         0 length!
         -1 rex_mask!
@@ -21963,7 +22489,7 @@ word x86_size
             end
             sw 18 == if
                 ins.rex@ 1024 bor ins.rex!
-                g_x86_reg @ opx.basereg@ 24 * + 16 + @ ins.vexreg!
+                g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ ins.vexreg!
                 2 2 ins.evex_p@[] opx 8 2 x86_op_evexflags 255 band bor 255 band ins.evex_p![]
                 codes codes 1 + codes! c@ ins.vex_cm!
                 codes codes 1 + codes! c@ ins.vex_wlp!
@@ -21984,7 +22510,7 @@ word x86_size
             end
             sw 21 == if
                 ins.rex@ 256 bor ins.rex!
-                g_x86_reg @ opx.basereg@ 24 * + 16 + @ ins.vexreg!
+                g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ ins.vexreg!
                 codes codes 1 + codes! c@ ins.vex_cm!
                 codes codes 1 + codes! c@ ins.vex_wlp!
                 -1 sw!
@@ -22007,7 +22533,7 @@ word x86_size
                 -1 sw!
             end
             sw 26 == if
-                -1 cstk fp__ ! ret
+                -1 cstk fr ! ret
             end
             sw 27 == if
                 length 5 ins.prefixes@[] 11 != + length!
@@ -22018,7 +22544,7 @@ word x86_size
             end
             sw 29 == if
                 5 ins.prefixes@[] 10 == if 1 else 5 ins.prefixes@[] 11 == end if
-                    -1 cstk fp__ ! ret
+                    -1 cstk fr ! ret
                 end
                 -1 sw!
             end
@@ -22079,7 +22605,7 @@ word x86_size
                 -1 sw!
             end
             sw 43 == if
-                -1 cstk fp__ ! ret
+                -1 cstk fr ! ret
             end
             sw 44 == if
                 0 ins.prefixes@[] not if
@@ -22122,13 +22648,13 @@ word x86_size
             end
             sw 54 == if
                 ch 64 u>= if ch 127 u<= else 0 end if 1 else ch 128 u>= if ch 159 u<= else 0 end end if
-                    fp__ 0 72 c-memset drop
+                    fr.ea.addr 0 X86Ea.size c-memset drop
                     0 rfield!
                     0 rflags!
                     ins.op.addr op2 X86Opnd.[] opy!
                     ch 127 u<= if
-                        g_x86_reg @ opx.basereg@ 24 * + 8 + @ rflags!
-                        g_x86_reg @ opx.basereg@ 24 * + 16 + @ rfield!
+                        g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.flags@ rflags!
+                        g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ rfield!
                     else
                         0 rflags!
                         ch 7 band sx32 rfield!
@@ -22158,13 +22684,13 @@ word x86_size
                     t.iflags@ 1048576 band if
                         opy.eaflags@ 128 bor opy.eaflags!
                     end
-                    opy fp__ rfield rflags ins eat o x86_process_ea not if
-                        -1 cstk fp__ ! ret
+                    opy fr.ea.addr rfield rflags ins eat o x86_process_ea not if
+                        -1 cstk fr ! ret
                     end
-                    ins.rex@ fp__ 48 + @ bor ins.rex!
-                    length fp__ 64 + @ + length!
+                    ins.rex@ fr.ea.rex@ bor ins.rex!
+                    length fr.ea.size@ + length!
                 else
-                    -1 cstk fp__ ! ret
+                    -1 cstk fr ! ret
                 end
             end
             label sw_end_x86_size_1
@@ -22172,7 +22698,7 @@ word x86_size
         ins.rex@ rex_mask band ins.rex!
         ins.rex@ 512 band if
             ins.rex@ 128 band if
-                -1 cstk fp__ ! ret
+                -1 cstk fr ! ret
             end
             ins.rex@ -65 band ins.rex!
         end
@@ -22186,19 +22712,19 @@ word x86_size
         sw_2!
         sw_2 0 == if
             ins.rex@ 1024 band not if
-                -1 cstk fp__ ! ret
+                -1 cstk fr ! ret
             end
             -1 sw_2!
         end
         sw_2 1 == if
             ins.rex@ 256 band not if
-                -1 cstk fp__ ! ret
+                -1 cstk fr ! ret
             end
             -1 sw_2!
         end
         sw_2 2 == if
             ins.rex@ 1280 band if
-                -1 cstk fp__ ! ret
+                -1 cstk fr ! ret
             end
             ins.rex@ 64 bor ins.rex!
             -1 sw_2!
@@ -22207,7 +22733,7 @@ word x86_size
         end
         ins.rex@ 1280 band if
             ins.rex@ 128 band if
-                -1 cstk fp__ ! ret
+                -1 cstk fr ! ret
             end
             ins.vex_wlp@ 48 band sw_3!
             sw_3
@@ -22224,14 +22750,14 @@ word x86_size
                 ins.rex@ 8 bor ins.rex!
             end
             ins.rex@ 1024 band not if ins.vexreg@ 15 > if 1 else 0 ins.evex_p@[] 240 band 0 != end else 0 end if
-                -1 cstk fp__ ! ret
+                -1 cstk fr ! ret
             end
             ins.rex@ 1024 band if
                 length 4 + length!
             else
                 ins.vex_cm@ 1 != if 1 else ins.rex@ 11 band 0 != end if 1 else 6 ins.prefixes@[] 21 == end if
                     6 ins.prefixes@[] 20 == if
-                        -1 cstk fp__ ! ret
+                        -1 cstk fr ! ret
                     end
                     length 3 + length!
                 else
@@ -22241,7 +22767,7 @@ word x86_size
         else
             ins.rex@ 79 band if
                 ins.rex@ 128 band if
-                    -1 cstk fp__ ! ret
+                    -1 cstk fr ! ret
                 end
                 length 1 + length!
             end
@@ -22260,13 +22786,13 @@ word x86_size
                 -1 sw_4!
             end
             sw_4 1 == if
-                -1 cstk fp__ ! ret
+                -1 cstk fr ! ret
             end
             sw_4 2 == if
             end
             j 1 + j!
         end
-        length cstk fp__ ! ret
+        length cstk fr ! ret
     end
 end
 
@@ -22426,12 +22952,16 @@ word x86_emit_rex
     end
 end
 
+struct X86GencodeFrame
+    field ea X86Ea
+end
+
 #x86_gencode [*, ins:X86Insn, t:X86Tpl | o:X86Out] -> [*]
 word x86_gencode
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0
-    let ins:X86Insn t:X86Tpl o:X86Out codes opex eat ch op1 op2 opx:X86Opnd sw k cc r mask cc_2 reg:X86Opnd imm:X86Opnd r_2 cc_3 r_3 r_4 rfield rflags opy:X86Opnd fp__ in 0 with rex_done in
-        cstk @ fp__! cstk fp__ 72 + !
+    let ins:X86Insn t:X86Tpl o:X86Out codes opex eat ch op1 op2 opx:X86Opnd sw k cc r mask cc_2 reg:X86Opnd imm:X86Opnd r_2 cc_3 r_3 r_4 rfield rflags opy:X86Opnd fr:X86GencodeFrame in 0 with rex_done in
+        cstk @ fr! cstk fr X86GencodeFrame.size + !
         t.code@ codes!
         0 opex!
         0 eat!
@@ -22507,7 +23037,7 @@ word x86_gencode
             end
             sw 2 == if
                 ins o rex_done x86_emit_rex
-                o codes codes 1 + codes! c@ g_x86_reg @ opx.basereg@ 24 * + 16 + @ 7 band + x86_byte
+                o codes codes 1 + codes! c@ g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ 7 band + x86_byte
                 -1 sw!
             end
             sw 3 == if
@@ -22560,7 +23090,7 @@ word x86_gencode
             sw 15 == if
                 codes codes 1 + codes! c@ cc!
                 op2 -4 band cc 3 shr 3 band bor op2!
-                g_x86_reg @ ins.op.addr op2 X86Opnd.[] X86Opnd.basereg@ 24 * + 16 + @ r!
+                g_x86_reg @ ins.op.addr op2 X86Opnd.[] X86Opnd.basereg@ X86Reg.[] X86Reg.num@ r!
                 o cc -57 band r 7 band 3 shl zx32 bor sx32 x86_byte
                 goto sw_end_x86_gencode_1
             end
@@ -22572,18 +23102,18 @@ word x86_gencode
                 imm.symbol@ if
                     o "non-absolute expression not permitted as an argument" drop x86_fail
                 end
-                g_x86_reg @ reg.basereg@ 24 * + 16 + @ r_2!
+                g_x86_reg @ reg.basereg@ X86Reg.[] X86Reg.num@ r_2!
                 o r_2 4 shl r_2 16 band 1 sar bor imm.offset@ mask band sx32 bor x86_byte
                 goto sw_end_x86_gencode_1
             end
             sw 17 == if
                 codes codes 1 + codes! c@ cc_3!
-                g_x86_reg @ ins.op.addr cc_3 4 shr X86Opnd.[] X86Opnd.basereg@ 24 * + 16 + @ r_3!
+                g_x86_reg @ ins.op.addr cc_3 4 shr X86Opnd.[] X86Opnd.basereg@ X86Reg.[] X86Reg.num@ r_3!
                 o r_3 4 shl r_3 16 band 1 sar bor cc_3 15 band sx32 bor x86_byte
                 goto sw_end_x86_gencode_1
             end
             sw 18 == if
-                g_x86_reg @ opx.basereg@ 24 * + 16 + @ r_4!
+                g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ r_4!
                 o r_4 4 shl r_4 16 band 1 sar bor x86_byte
                 goto sw_end_x86_gencode_1
             end
@@ -22697,32 +23227,32 @@ word x86_gencode
                 -1 sw!
             end
             sw 43 == if
-                fp__ 0 72 c-memset drop
+                fr.ea.addr 0 X86Ea.size c-memset drop
                 0 rfield!
                 0 rflags!
                 ins.op.addr op2 X86Opnd.[] opy!
                 ch 127 u<= if
-                    g_x86_reg @ opx.basereg@ 24 * + 8 + @ rflags!
-                    g_x86_reg @ opx.basereg@ 24 * + 16 + @ rfield!
+                    g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.flags@ rflags!
+                    g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ rfield!
                 else
                     0 rflags!
                     ch 7 band sx32 rfield!
                 end
-                opy fp__ rfield rflags ins eat o x86_process_ea not if
+                opy fr.ea.addr rfield rflags ins eat o x86_process_ea not if
                     o "invalid effective address" drop x86_fail
                 end
-                o fp__ 32 + @ x86_byte
-                fp__ 8 + @ if
-                    o fp__ 40 + @ x86_byte
+                o fr.ea.modrm@ x86_byte
+                fr.ea.sib_present@ if
+                    o fr.ea.sib@ x86_byte
                 end
-                fp__ 24 + @ if
-                    fp__ 56 + @ if
-                        o fp__ 56 + @ 255 band x86_byte
+                fr.ea.bytes@ if
+                    fr.ea.disp8@ if
+                        o fr.ea.disp8@ 255 band x86_byte
                     else
-                        fp__ 16 + @ if
-                            o ins.op.addr op2 X86Opnd.[] fp__ 24 + @ 1 x86_rel
+                        fr.ea.rip@ if
+                            o ins.op.addr op2 X86Opnd.[] fr.ea.bytes@ 1 x86_rel
                         else
-                            o opy fp__ 24 + @ x86_abs
+                            o opy fr.ea.bytes@ x86_abs
                         end
                     end
                 end
@@ -22730,7 +23260,7 @@ word x86_gencode
             end
             label sw_end_x86_gencode_1
         end
-        cstk fp__ !
+        cstk fr !
     end end
 end
 
@@ -22765,24 +23295,29 @@ word x86_encode_core
     end end
 end
 
+struct X86L2sEncodeFrame
+    field ins X86Insn
+    field o X86Out
+end
+
 #x86_l2s_encode [*, line:ptr, default_rel:flag, out_:ptr, n:ptr, fields:ptr | nf:ptr] -> [* | r:ptr]
 word x86_l2s_encode
     0 0 0 0
-    let line default_rel out_ n fields nf bad i f:X86Field fp__ in
-        cstk @ fp__! cstk fp__ 920 + !
-        line fp__ 0 "" drop default_rel x86_parse not if
-            "cannot read the instruction" drop cstk fp__ ! ret
+    let line default_rel out_ n fields nf bad i f:X86Field fr:X86L2sEncodeFrame in
+        cstk @ fr! cstk fr X86L2sEncodeFrame.size + !
+        line fr.ins.addr 0 "" drop default_rel x86_parse not if
+            "cannot read the instruction" drop cstk fr ! ret
         end
-        fp__ 608 + 0 312 c-memset drop
-        fp__ fp__ 608 + x86_encode_core bad!
+        fr.o.addr 0 X86Out.size c-memset drop
+        fr.ins.addr fr.o.addr x86_encode_core bad!
         bad if
-            bad cstk fp__ ! ret
+            bad cstk fr ! ret
         end
-        out_ fp__ 624 + fp__ 656 + @ c-memcpy drop
-        n fp__ 656 + @ !
+        out_ fr.o.b.addr fr.o.n@ c-memcpy drop
+        n fr.o.n@ !
         0 i!
-        while i fp__ 904 + @ < do
-            fp__ 664 + i 40 * + f!
+        while i fr.o.nfld@ < do
+            fr.o.fld.addr i X86Field.[] f!
             fields 5 i * 3 shl + f.at@ !
             fields 5 i * 1 + 3 shl + f.size@ !
             fields 5 i * 2 + 3 shl + f.rel@ if 2 else 1 end f.rip@ if 4 else 0 end bor !
@@ -22790,8 +23325,8 @@ word x86_l2s_encode
             fields 5 i * 4 + 3 shl + f.op@ X86Opnd.offset@ !
             i 1 + i!
         end
-        nf fp__ 904 + @ !
-        0 cstk fp__ ! ret
+        nf fr.o.nfld@ !
+        0 cstk fr ! ret
     end
 end
 

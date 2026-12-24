@@ -1027,3 +1027,449 @@ word compilation-run-all
         list da_len for i in list i da_get compilation-ok? not if 1 + end end
     end
 end
+
+# ---------------------------------------------------------------------------
+#  Helpers for build scripts: processes, file times, globs, copies
+# ---------------------------------------------------------------------------
+
+#build-run [* | sl] -> [* | code]
+# Runs the command of the string list (the program first, looked up in the
+# PATH; no shell) and waits for it: its exit code (127 when it cannot
+# start).
+word build-run
+    __build_command dup cmd_run swap cmd_free
+end
+
+#build-sh [*, addr | len] -> [* | code]
+# Runs a shell command line (/bin/sh -c) and waits for it: its exit code.
+word build-sh run_shell end
+
+#build-list-free [* | sl] -> [*]
+# Frees a string list and its strings (build-glob's, a target's).
+word build-list-free __build_sl_free end
+
+#build-mtime [*, addr | len] -> [* | ns]
+# The file's modification time in nanoseconds since 1970, or -1 when it
+# is missing.
+word build-mtime
+    file_mtime_ns dup 0 < if drop -1 end
+end
+
+#build-newest [* | sl] -> [* | ns]
+# The newest modification time of the files of the list (build-mtime's
+# for each; -1 for an empty list).
+word build-newest
+    -1
+    let sl t in
+        sl strlist_len for i in sl i strlist_get build-mtime t max t! end
+        t
+    end
+end
+
+#build-stale? [*, outputs | inputs] -> [* | flag]
+# The outputs must be made again: one is missing, or one is older than
+# one of the inputs (a missing input counts as new).  Both are string
+# lists; no outputs is always stale.
+word build-stale?
+    let outs ins in
+        outs strlist_len 0 == if 1 ret end
+        0
+        ins strlist_len for i in
+            ins i strlist_get build-mtime
+            dup 0 < if 2drop 1 ret end
+            max
+        end
+        let newest in
+            outs strlist_len for i in
+                outs i strlist_get build-mtime
+                dup 0 < if drop 1 ret end
+                newest < if 1 ret end
+            end
+            0
+        end
+    end
+end
+
+#build-older? [*, path_addr, path_len | inputs] -> [* | flag]
+# The file must be made again from the inputs (a string list): build-stale?
+# of it alone.
+word build-older?
+    let a n ins in
+        strlist_new a n strlist_push
+        let outs in outs ins build-stale? outs strlist_free end
+    end
+end
+
+#__build_wild? [*, addr | len] -> [* | flag]
+# The text has a glob character (* ? [).
+word __build_wild?
+    let a n in
+        n for i in
+            a i + c@
+            let ch in ch '*' == ch '?' == or ch '[' == or if 1 ret end end
+        end
+        0
+    end
+end
+
+#__build_join [*, dir, dir_len, name | name_len] -> [*, addr | len]
+# dir/name, or the name alone for a dir of "" (a new string).
+word __build_join
+    let d dn a an in
+        dn 0 == if a an str_copy else d dn a an path_join end
+    end
+end
+
+#__build_tree [*, sl, dir | dir_len] -> [* | sl]
+# Adds the directory (as given) and every directory under it, in name
+# order, to the list (new strings); names starting with '.' are skipped.
+word __build_tree
+    let sl d dn in
+        sl d dn str_copy strlist_push sl!
+        dn if d dn else "." end listdir
+        let dl in
+            dl 0 >= if
+                dl dl_len for i in
+                    dl i dl_name
+                    let na nn in
+                        na c@ '.' != dl i dl_type DT_DIR == and if
+                            d dn na nn __build_join
+                            let pa pn in
+                                sl pa pn __build_tree sl!
+                                pa pn str_free
+                            end
+                        end
+                    end
+                end
+                dl dl_free
+            end
+        end
+        sl
+    end
+end
+
+#__build_glob_step [*, paths, part_addr | part_len] -> [* | paths]
+# The paths one part of a pattern further: "**" each directory at any depth
+# under each path, a part with glob characters the names in each path
+# that match it (not names starting with '.', unless the part does), any
+# other part the path with the part added.  The list given is freed.
+word __build_glob_step
+    let paths p pn in
+        strlist_new
+        let out in
+            paths strlist_len for i in
+                paths i strlist_get
+                let d dn in
+                    p pn "**" streq if
+                        out d dn __build_tree out!
+                    elif p pn __build_wild? if
+                        dn if d dn else "." end listdir
+                        let dl in
+                            dl 0 >= if
+                                dl dl_len for k in
+                                    dl k dl_name
+                                    let na nn in
+                                        na c@ '.' != p c@ '.' == or
+                                        na nn p pn glob_match? and if
+                                            out d dn na nn __build_join strlist_push out!
+                                        end
+                                    end
+                                end
+                                dl dl_free
+                            end
+                        end
+                    else
+                        out d dn p pn __build_join strlist_push out!
+                    end
+                end
+            end
+            paths __build_sl_free
+            out
+        end
+    end
+end
+
+#build-glob [*, pattern_addr | pattern_len] -> [* | sl]
+# The paths that exist and match the pattern, as a string list of new
+# strings, sorted (free it with build-list-free): the pattern is a
+# path whose parts may have * ? and [...] (glob_match?'s, within one part)
+# or be "**" (any number of directories): "src/*.sl", "**/*.sl",
+# "/usr/include/sys/*.h".  A part with glob characters matches no name
+# starting with '.' unless it starts with '.' itself.
+word build-glob
+    let a n in
+        strlist_new
+        a n is_absolute? if "/" else "" end str_copy strlist_push
+        a n 47 split_char
+        let parts in
+            parts strlist_len for i in
+                parts i strlist_get
+                let p pn in
+                    pn if p pn __build_glob_step end
+                end
+            end
+            parts strlist_free
+        end
+        # (what is left: the paths that exist, each once)
+        strlist_new
+        let paths out in
+            paths strlist_len for i in
+                paths i strlist_get
+                let pa pn in
+                    pn 0 > pa pn exists? and out pa pn strlist_has? not and if
+                        out pa pn str_copy strlist_push out!
+                    end
+                end
+            end
+            paths __build_sl_free
+            out strlist_sort
+        end
+    end
+end
+
+#build-copy [*, from_addr, from_len, to_addr | to_len] -> [* | res]
+# Copies the file (copy_file: its contents and permission bits), making
+# the target's directory when it is missing; into a directory, under the
+# file's own name.  0, or a negative errno.
+word build-copy
+    let f fn t tn in
+        t tn is_dir? if t tn f fn path_base path_join else t tn str_copy end
+        let da dn in
+            da dn path_dir mkdir_p
+            dup 0 < if da dn str_free ret end
+            drop
+            f fn da dn copy_file
+            da dn str_free
+        end
+    end
+end
+must-use
+
+# ---------------------------------------------------------------------------
+#  Targets
+# ---------------------------------------------------------------------------
+#
+#   targets-new
+#   "lib" q( build-lib ) target-add
+#       "src/lib.sl" target-input "build/libx.a" target-output
+#   "app" q( build-app ) target-add "lib" target-dep
+#       "src/*.sl" build-glob target-inputs "build/app" target-output
+#   "clean" q( "build" rm_tree ) target-add
+#   dup targets-main exit                 # the targets the command line names
+#
+# A target has a name, a quotation [*] -> [* | code] that makes it (0 for
+# one that only groups its dependencies), dependencies (other targets'
+# names), and files: inputs and outputs.  Running a target runs its
+# dependencies first, in the order given, each target once.  A target with
+# outputs is up to date, and skipped, when none of its dependencies ran and
+# no output is missing or older than an input (build-stale?); one without
+# outputs always runs.  The first code that is not 0 stops the run.
+# target-dep, target-input, target-inputs and target-output add to the
+# target added last.  A run prints "[build] NAME" for each target it runs
+# and "[build] NAME is up to date" for each it skips.
+
+struct BuildTarget
+    field name ptr
+    field name_len i64
+    field fn ptr
+    field deps ptr
+    field inputs ptr
+    field outputs ptr
+    field state i64
+end
+
+#targets-new [*] -> [* | t]
+# An empty target table.
+word targets-new 16 da_new end
+
+#target-add [*, t, name_addr, name_len | fn] -> [* | t]
+# Adds a target named name, made by the quotation fn [*] -> [* | code]
+# (0: nothing to run but its dependencies).
+word target-add
+    let t na nn fn in
+        BuildTarget.size halloc
+        dup BuildTarget.size memzero
+        dup BuildTarget.name.offset + na nn __build_put
+        dup fn BuildTarget.fn!
+        dup strlist_new BuildTarget.deps!
+        dup strlist_new BuildTarget.inputs!
+        dup strlist_new BuildTarget.outputs!
+        t swap da_push
+    end
+end
+
+#__build_last [*, t, offset, addr | len] -> [* | t]
+# Adds a copy of the string to the list at the offset of the target added
+# last.
+word __build_last
+    let t off a n in
+        t da_len 0 == if "build: target-dep, target-input or target-output before target-add" die end
+        t da_last off a n __build_add drop
+        t
+    end
+end
+
+#target-dep [*, t, name_addr | name_len] -> [* | t]
+# The last target depends on the target named name.
+word target-dep BuildTarget.deps.offset -rot __build_last end
+
+#target-input [*, t, path_addr | path_len] -> [* | t]
+# A file the last target is made from.
+word target-input BuildTarget.inputs.offset -rot __build_last end
+
+#target-output [*, t, path_addr | path_len] -> [* | t]
+# A file the last target makes.
+word target-output BuildTarget.outputs.offset -rot __build_last end
+
+#target-inputs [*, t | sl] -> [* | t]
+# Each string of the list an input of the last target; the list (a
+# build-glob's) is freed.
+word target-inputs
+    let t sl in
+        sl strlist_len for i in t sl i strlist_get target-input drop end
+        sl build-list-free
+        t
+    end
+end
+
+#target-find [*, t, name_addr | name_len] -> [* | target]
+# The target named name, or 0.
+word target-find
+    let t na nn in
+        t da_len for i in
+            t i da_get
+            dup BuildTarget.name.offset + __build_get na nn streq if ret end
+            drop
+        end
+        0
+    end
+end
+
+#__build_say [*, target, addr | len] -> [*]
+# "[build] NAME" and the text, a line on stdout.
+word __build_say
+    let g a n in
+        64 strbuf_new "[build] " strbuf_append
+        g BuildTarget.name.offset + __build_get strbuf_append
+        a n strbuf_append 10 strbuf_append_char
+        dup strbuf_str write_buf strbuf_free
+    end
+end
+
+# A target's state: 0 not yet seen, 1 being made (its dependencies), 2 made
+# by this run, 3 up to date.
+
+#__build_make [*, t | target] -> [* | code]
+# Makes the target after its dependencies (see above): 0, or the first
+# code that is not.
+word __build_make
+    let t g in
+        g BuildTarget.state@ 2 >= if 0 ret end
+        g BuildTarget.state@ 1 == if
+            "build: target " g BuildTarget.name.offset + __build_get str_cat " depends on itself" str_cat eputs
+            2 ret
+        end
+        g 1 BuildTarget.state!
+        0
+        let ran in
+            g BuildTarget.deps@ strlist_len for i in
+                g BuildTarget.deps@ i strlist_get
+                let da dn in
+                    t da dn target-find
+                    let d in
+                        d 0 == if
+                            "build: target " g BuildTarget.name.offset + __build_get str_cat
+                            " depends on '" str_cat da dn str_cat "', which is no target" str_cat eputs
+                            2 ret
+                        end
+                        t d __build_make
+                        dup if ret end
+                        drop
+                        d BuildTarget.state@ 2 == if 1 ran! end
+                    end
+                end
+            end
+            ran not g BuildTarget.outputs@ strlist_len and
+            g BuildTarget.outputs@ g BuildTarget.inputs@ build-stale? not and if
+                g 3 BuildTarget.state!
+                g " is up to date" __build_say
+                0 ret
+            end
+        end
+        g "" __build_say
+        g BuildTarget.fn@ dup if qcall else drop 0 end
+        dup if
+            "build: target " g BuildTarget.name.offset + __build_get str_cat " failed (status " str_cat
+            2 pick int>str str_cat ")" str_cat eputs
+        end
+        g 2 BuildTarget.state!
+    end
+end
+
+#targets-run [*, t, name_addr | name_len] -> [* | code]
+# Makes the target named name and its dependencies: 0, the first code that
+# was not, or 2 when there is no such target.
+word targets-run
+    let t na nn in
+        t na nn target-find
+        let g in
+            g 0 == if "build: no target '" na nn str_cat "'" str_cat eputs 2 ret end
+            t g __build_make
+        end
+    end
+end
+
+#targets-list [* | t] -> [*]
+# Prints the targets' names, a line each, the first (the default) first.
+word targets-list
+    let t in
+        t da_len for i in t i da_get BuildTarget.name.offset + __build_get puts end
+    end
+end
+
+#targets-main [* | t] -> [* | code]
+# Makes the targets the command line names (its arguments that are not
+# options, -j N's value neither), in order, else the first target added;
+# --list prints the names instead.  0, or the first code that was not.
+# The table is freed.
+word targets-main
+    0 0
+    let t named code in
+        argc 1 - for k in
+            k 1 + arg
+            let a an in
+                code 0 != if
+                elif a an "--list" streq if t targets-list 1 named!
+                elif a an "-j" streq a an "--jobs" streq or if
+                elif a an "-" starts_with? if
+                elif k 0 > k arg "-j" streq k arg "--jobs" streq or and if
+                else
+                    t a an targets-run code! 1 named!
+                end
+            end
+        end
+        named not t da_len and if
+            t 0 da_get BuildTarget.name.offset + __build_get let na nn in t na nn targets-run code! end
+        end
+        t targets-free
+        code
+    end
+end
+
+#targets-free [* | t] -> [*]
+# Frees the target table (not the quotations).
+word targets-free
+    let t in
+        t da_len for i in
+            t i da_get
+            let g in
+                g BuildTarget.name.offset + __build_drop_str
+                g BuildTarget.deps@ __build_sl_free
+                g BuildTarget.inputs@ __build_sl_free
+                g BuildTarget.outputs@ __build_sl_free
+                g hfree
+            end
+        end
+        t da_free
+    end
+end

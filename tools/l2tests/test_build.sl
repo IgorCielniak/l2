@@ -217,3 +217,167 @@ test "compilation-run-all: one at a time, the same output"
     out "failed 2\n0 slow 2500 from slow\n0 fast 2500 from fast\n1 bad 2500 from bad\n2  0 \n" assert-str=
     err "from slow" index_of err "from fast" index_of assert<
 end
+
+#sl-of [*, text | text_len] -> [* | sl]
+# The words of the text (split at spaces), a string list of copies.
+word sl-of
+    split_ws
+    let sl in
+        strlist_new
+        sl strlist_len for i in sl i strlist_get str_copy strlist_push end
+        sl strlist_free
+    end
+end
+
+#paths [*, names | names_len] -> [* | sl]
+# The scratch paths of the names (split at spaces), a string list.
+word paths
+    split_ws
+    let sl in
+        strlist_new
+        sl strlist_len for i in sl i strlist_get scratch-path strlist_push end
+        sl strlist_free
+    end
+end
+
+#rel-lines [* | sl] -> [*, addr | len]
+# The list's paths from the scratch directory, a line each (a new string);
+# the list is freed.
+word rel-lines
+    let sl in
+        "" sl strlist_len for i in
+            sl i strlist_get scratch path_relative str_cat "\n" str_cat
+        end
+        sl build-list-free
+    end
+end
+
+test "build-glob"
+    "g/src/sub/deep" mkdir-scratch 2drop
+    "g/src/.hid" mkdir-scratch 2drop
+    "g/src/a.sl" "" write-scratch 2drop
+    "g/src/b.sl" "" write-scratch 2drop
+    "g/src/c.txt" "" write-scratch 2drop
+    "g/src/.d.sl" "" write-scratch 2drop
+    "g/src/sub/e.sl" "" write-scratch 2drop
+    "g/src/sub/deep/f.sl" "" write-scratch 2drop
+    "g/src/.hid/h.sl" "" write-scratch 2drop
+    "g/src/*.sl" scratch-path build-glob rel-lines "g/src/a.sl\ng/src/b.sl\n" assert-str=
+    "g/src/[ab].sl" scratch-path build-glob rel-lines "g/src/a.sl\ng/src/b.sl\n" assert-str=
+    "g/src/.*.sl" scratch-path build-glob rel-lines "g/src/.d.sl\n" assert-str=
+    "g/**/*.sl" scratch-path build-glob rel-lines
+    "g/src/a.sl\ng/src/b.sl\ng/src/sub/deep/f.sl\ng/src/sub/e.sl\n" assert-str=
+    "g/*/sub/?.sl" scratch-path build-glob rel-lines "g/src/sub/e.sl\n" assert-str=
+    "g/src/c.txt" scratch-path build-glob rel-lines "g/src/c.txt\n" assert-str=
+    "g/src/none.txt" scratch-path build-glob rel-lines "" assert-str=
+    "g/nothere/*.sl" scratch-path build-glob rel-lines "" assert-str=
+end
+
+test "rebuild when older"
+    "in1" "a" write-scratch 2drop
+    "in2" "b" write-scratch 2drop
+    "out1" "x" write-scratch 2drop
+    "out2" "y" write-scratch 2drop
+    "in1" scratch-path 1000 set-mtime
+    "in2" scratch-path 2000 set-mtime
+    "out1" scratch-path 3000 set-mtime
+    "out2" scratch-path 3000 set-mtime
+    "out1 out2" paths "in1 in2" paths build-stale? assert-false
+    # (an output older than an input, then one missing, an input missing)
+    "out2" scratch-path 1500 set-mtime
+    "out1 out2" paths "in1 in2" paths build-stale? assert-true
+    "out1" scratch-path "in1 in2" paths build-older? assert-false
+    "out2" scratch-path "in1" paths build-older? assert-false
+    "out2" scratch-path "in1 in2" paths build-older? assert-true
+    "out1 out3" paths "in1" paths build-stale? assert-true
+    "out1" paths "in1 in3" paths build-stale? assert-true
+    "" paths "in1" paths build-stale? assert-true
+    "out1" paths "" paths build-stale? assert-false
+    "in1 in2" paths build-newest 2000 1000000000 * assert=
+    "in3" scratch-path build-mtime -1 assert=
+end
+
+test "build-copy, build-run and build-sh"
+    "c" mkdir-scratch 2drop
+    "c/f.txt" "data" write-scratch 2drop
+    "c/f.txt" scratch-path "c/new/deeper/g.txt" scratch-path build-copy 0 assert=
+    "c/new/deeper/g.txt" read-scratch "data" assert-str=
+    "c/f.txt" scratch-path "c/new" scratch-path build-copy 0 assert=
+    "c/new/f.txt" read-scratch "data" assert-str=
+    "c/none" scratch-path "c/x" scratch-path build-copy -2 assert=
+    "true" sl-of build-run 0 assert=
+    strlist_new "sh" strlist_push "-c" strlist_push "exit 3" strlist_push build-run 3 assert=
+    strlist_new "/nonexistent/prog" strlist_push build-run 127 assert=
+    "exit 5" build-sh 5 assert=
+end
+
+#targets-prog [*] -> [*]
+# Writes and builds tgt, a target table: all (no code of its own) on app
+# and check; app (app.out from gen.out) on gen (gen.out from in.txt);
+# check (no outputs); after on fail (status 4); loop1 and loop2 on each
+# other; missing on a target that is not there.
+word targets-prog
+    "tgt.sl" "import stdlib.sl
+import build.sl
+#gen [*] -> [* | code]
+word gen \"gen ran\" puts \"in.txt\" \"gen.out\" build-copy end
+#app [*] -> [* | code]
+word app \"app ran\" puts \"cat gen.out > app.out\" build-sh end
+word main
+    targets-new
+    \"all\" 0 target-add \"app\" target-dep \"check\" target-dep
+    \"app\" q( app ) target-add \"gen\" target-dep \"gen.out\" target-input \"app.out\" target-output
+    \"gen\" q( gen ) target-add \"in.txt\" target-input \"gen.out\" target-output
+    \"check\" q( \"check ran\" puts 0 ) target-add
+    \"fail\" q( 4 ) target-add
+    \"after\" q( \"after ran\" puts 0 ) target-add \"fail\" target-dep
+    \"loop1\" 0 target-add \"loop2\" target-dep
+    \"loop2\" 0 target-add \"loop1\" target-dep
+    \"missing\" 0 target-add \"nosuch\" target-dep
+    targets-main
+end
+" write-scratch 2drop
+    "tgt.sl --no-cache -o tgt" comp ok
+end
+
+#tgt [*, args | args_len] -> [*]
+# Runs tgt in the scratch directory with the arguments.
+word tgt let a n in "./tgt" prog a n args run end end
+
+test "a target table"
+    targets-prog
+    "in.txt" "one" write-scratch 2drop
+    "" tgt
+    code 0 assert=
+    out "[build] gen\ngen ran\n[build] app\napp ran\n[build] check\ncheck ran\n[build] all\n" assert-str=
+    "app.out" read-scratch "one" assert-str=
+    # (again: what has outputs is up to date)
+    "" tgt
+    out "[build] gen is up to date\n[build] app is up to date\n[build] check\ncheck ran\n[build] all\n" assert-str=
+    # (an input newer: it and what depends on it run)
+    "in.txt" "two" write-scratch 2drop
+    "in.txt" scratch-path 5000 set-mtime
+    "gen.out" scratch-path 4000 set-mtime
+    "app.out" scratch-path 6000 set-mtime
+    "app" tgt
+    out "[build] gen\ngen ran\n[build] app\napp ran\n" assert-str=
+    "app.out" read-scratch "two" assert-str=
+    # (only app's output older)
+    "app.out" scratch-path 1000 set-mtime
+    "app" tgt
+    out "[build] gen is up to date\n[build] app\napp ran\n" assert-str=
+    "check gen -j 3" tgt
+    out "[build] check\ncheck ran\n[build] gen is up to date\n" assert-str=
+    "--list" tgt
+    out "all\napp\ngen\ncheck\nfail\nafter\nloop1\nloop2\nmissing\n" assert-str=
+    "after check" tgt
+    code 4 assert=
+    out "[build] fail\n" assert-str=
+    err "build: target fail failed (status 4)\n" assert-str=
+    "loop1" tgt
+    code 2 assert= err "build: target loop1 depends on itself\n" assert-str=
+    "missing" tgt
+    code 2 assert= err "build: target missing depends on 'nosuch', which is no target\n" assert-str=
+    "nope" tgt
+    code 2 assert= err "build: no target 'nope'\n" assert-str=
+end

@@ -1612,7 +1612,8 @@ to a command's. Its keys are vi's:
   again when the buffer has no changes, and `:w` refuses to write over it (`:w!`);
   CRLF files stay CRLF. Changes not written are kept in recovery copies in
   `~/.local/state/lev/recover` (written after a pause, on a hangup, SIGTERM or a
-  crash; `:recover` takes one), and the terminal is given back however lev ends.
+  crash, which says where each buffer's went; `:recover` takes one), and the
+  terminal is given back however lev ends.
 
 L2 files are highlighted (comments, strings, numbers, keywords, the names being
 defined, effect comments), and lev knows them as `l2 lsp` does (`libs/l2lsp.sl`'s

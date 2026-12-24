@@ -6168,9 +6168,36 @@ word rec-read
     end
 end
 
+global g_rec_pid                # in the process a crash writes a copy with: lev's pid (0: this one is lev)
+
+#rec-pid [*] -> [* | pid]
+# The pid of the lev whose recovery copies these are.
+word rec-pid g_rec_pid @ dup 0 == if drop getpid end end
+
 #rec-other? [* | pid] -> [* | flag]
 # Whether the pid is another lev's that still runs.
-word rec-other? dup getpid != over 0 > and if 0 kill 0 == else drop 0 end end
+word rec-other? dup rec-pid != over 0 > and if 0 kill 0 == else drop 0 end end
+
+#rec-taken? [*, addr | len] -> [* | flag]
+# Whether the recovery copy at the path is another lev's that still runs.
+word rec-taken? rec-read if str_free rec-other? else drop 2drop 0 end end
+
+#rec-put [*, buf, addr | len] -> [* | res]
+# The buffer's text written as a recovery copy at the path: 0 or a
+# negative errno.
+word rec-put
+    let b pa pn in
+        pa pn path_dir mkdir_p drop
+        b Buf.tb@ tb_text
+        let ta tn in
+            tn 256 + strbuf_new "lev-recover " strbuf_append rec-pid strbuf_append_int 10 strbuf_append_char
+            b buf-abs 2dup >r >r strbuf_append r> r> str_free 10 strbuf_append_char
+            ta tn strbuf_append strbuf_detach
+            let ca cn in pa pn ca cn file_write_atomic ca cn str_free end
+            ta tn str_free
+        end
+    end
+end
 
 #rec-write [* | buf] -> [*]
 # The buffer's recovery copy written when its text changed since (and it
@@ -6186,17 +6213,8 @@ word rec-write
         let pa pn in
             pn if
                 # (another lev's copy of the file left as it is)
-                pa pn rec-read if str_free rec-other? else drop 2drop 0 end
-                not if
-                    pa pn path_dir mkdir_p drop
-                    b Buf.tb@ tb_text
-                    let ta tn in
-                        tn 256 + strbuf_new "lev-recover " strbuf_append getpid strbuf_append_int 10 strbuf_append_char
-                        b buf-abs 2dup >r >r strbuf_append r> r> str_free 10 strbuf_append_char
-                        ta tn strbuf_append strbuf_detach
-                        let ca cn in pa pn ca cn file_write_atomic ignore ca cn str_free end
-                        ta tn str_free
-                    end
+                pa pn rec-taken? not if
+                    b pa pn rec-put ignore
                     b 1 Buf.rec_on! b b buf-seq Buf.rec_seq!
                 end
             end
@@ -6235,29 +6253,173 @@ word script-timer
     end
 end
 
+sized_global g_sigs 8            # rt_sigpending's set
+
+#sig-ends? [*] -> [* | flag]
+# Whether a SIGHUP or a SIGTERM waits (blocked) for the loop.
+word sig-ends?
+    0 g_sigs! g_sigs 8 syscall.rt_sigpending drop
+    g_sigs @ 1 SIGHUP 1 - shl 1 SIGTERM 1 - shl bor band 0 !=
+end
+
+#script-stop [*, addr | len] -> [*]
+# From lev-tick: the running script stopped with the message as its error.
+word script-stop
+    SIGALRM sig_unblock drop
+    -1 g_script_depth+!
+    g_script_depth @ 0 == if 0 script-timer end
+    throw_msg
+end
+
 #lev-tick [* | sig] -> [*]
 # script-timer's signal: a Ctrl-C typed while a script runs stops it (a
-# throw to the try it runs in).
+# throw to the try it runs in), and so does a signal that ends lev.
 word lev-tick
     drop
-    g_script_depth @ 0 > if
-        tui_take_interrupt if
-            SIGALRM sig_unblock drop
-            -1 g_script_depth+!
-            g_script_depth @ 0 == if 0 script-timer end
-            "stopped (Ctrl-C)" throw_msg
-        end
+    # (in the middle of an allocation: at the next tick)
+    g_script_depth @ 0 > hlocked? not and if
+        sig-ends? if "stopped (lev ends)" script-stop end
+        tui_take_interrupt if "stopped (Ctrl-C)" script-stop end
     end
 end
 callback void lev-tick(int sig)
 
+#crash-limit [* | ms] -> [*]
+# This process ended by SIGALRM ms milliseconds from now, whatever it is
+# doing then.
+word crash-limit
+    SIGALRM signal_default drop SIGALRM sig_unblock drop
+    let ms in
+        0 g_itimer! g_itimer 8 + 0 ! g_itimer 16 + ms 1000 / ! g_itimer 24 + ms 1000 % 1000 * !
+        0 g_itimer 0 syscall.setitimer drop
+    end
+end
+
+const CRASH_NONE 0              # what became of a buffer's changes in a crash: it had none,
+const CRASH_SAVED 1             # ... written and said where,
+const CRASH_LOST 2              # ... not written and said why
+const CRASH_BUF_MS 2000         # the time a buffer's copy may take, and all of them
+const CRASH_MS 8000
+
+global g_crash_mute             # 1: stderr takes nothing now (a terminal stopped, a full pipe)
+
+#crash-say [*, addr | len] -> [*]
+# A part of what lev says as it crashes.
+word crash-say g_crash_mute @ if 2drop else ewrite_buf end end
+
+#crash-path [*, buf | i] -> [*, addr, len | own]
+# Where the changes of buffer number i go in a crash: its recovery copy (own
+# 1), or a name made from lev's pid and i when it has no file or another lev's
+# copy is there (a new string; "" with no state directory).
+word crash-path
+    let b i in
+        b rec-path
+        let pa pn in
+            pn if pa pn rec-taken? not else 0 end if pa pn 1 ret end
+        end
+        "recover" state-path
+        let da dn in
+            dn 0 == if da dn 0 ret end
+            32 strbuf_new "crash-" strbuf_append rec-pid strbuf_append_int 45 strbuf_append_char
+            i strbuf_append_int ".lev" strbuf_append strbuf_detach
+            let na nn in da dn na nn path_join end
+            0
+        end
+    end
+end
+
+#crash-write [*, buf | i] -> [* | code]
+# The changes of buffer number i written, and where they are said
+# (CRASH_NONE, CRASH_SAVED or CRASH_LOST).
+word crash-write
+    let b i in
+        b term? b dir? or b qf? or b help? or if CRASH_NONE ret end
+        b Buf.tb@ tb_modified? not if CRASH_NONE ret end
+        b i crash-path
+        let pa pn own in
+            # (first written, then said)
+            pn if b pa pn rec-put else 0 end
+            "\n  " crash-say b buf-name crash-say
+            let res in
+                pn 0 == if ": its changes are lost (no state directory: HOME is not set)" crash-say CRASH_LOST ret end
+                res 0 < if
+                    ": its changes are lost, cannot write " crash-say pa pn crash-say
+                    ": " crash-say res strerror crash-say CRASH_LOST ret
+                end
+            end
+            b Buf.name@ 0 == b Buf.tb@ tb_path nip 0 == and if " (it has no file)" crash-say end
+            ": its changes are in " crash-say pa pn crash-say
+            own if " (:recover takes them back)" crash-say end
+            CRASH_SAVED
+        end
+    end
+end
+
+#crash-save [*, buf | i] -> [* | code]
+# crash-write in a process of its own, with a heap of its own: one that
+# faults (the buffer damaged) or takes too long costs no other buffer its
+# changes.
+word crash-save
+    getpid
+    let b i pid in
+        fork
+        let child in
+            child 0 > if
+                child wait_code
+                dup CRASH_LOST > over 0 < or if
+                    drop "\n  a buffer could not be written" crash-say CRASH_LOST
+                end
+                ret
+            end
+            # (no process to be had: here)
+            pid g_rec_pid! heap_abandon
+            child 0 < if b i crash-write ret end
+            CRASH_BUF_MS crash-limit
+            b i crash-write exit
+        end
+    end
+end
+
+#crash-end [* | sig] -> [*]
+# lev ends: the terminal given back, each buffer's changes written, and
+# where they are said.  Nothing here takes memory from the heap, which the
+# fault may have left damaged or locked, and a second fault or CRASH_MS
+# milliseconds end lev at once.  With an output that takes nothing the
+# changes are written, nothing is said and lev ends here (the terminal is
+# then left to tui_guard's process).
+word crash-end
+    let sig in
+        # (SIGSEGV SIGBUS SIGFPE SIGILL)
+        11 signal_default drop 7 signal_default drop 8 signal_default drop 4 signal_default drop
+        CRASH_MS crash-limit
+        # (a closed stderr does not end lev before the changes are written)
+        SIGPIPE signal_ignore ignore
+        capture-abandon
+        tui_active? if 1 POLLOUT 0 wait_fd 0 == else 0 end 2 POLLOUT 0 wait_fd 0 == or g_crash_mute!
+        g_crash_mute @ not if tui_restore end
+        "lev: crashed (" crash-say sig signal_name crash-say ")" crash-say
+        0
+        with any in
+            g_bufs @ if
+                g_bufs @ da_len upto
+                    g_bufs @ over da_get swap crash-save CRASH_NONE != if any 1 ! end
+                end
+            end
+            any @ not if "; there were no unsaved changes" crash-say end
+        end
+        "\n" crash-say
+        g_crash_mute @ if sig signal_default drop sig sig_unblock drop sig raise drop end
+    end
+end
+
 #rec-crash [* | sig] -> [* | sig]
 # A fault: in a script's code, the script stopped with an error; else
-# lev ends, the terminal given back, the recovery copies written first
-# and where they are said.
+# lev ends (crash-end).
 word rec-crash
     g_script_depth @ 0 > if
         dup sig_unblock drop
+        # (a fault in the heap's own code left it locked)
+        hlock_reset
         # (the hook set again: one that throws does not return to tui)
         &rec-crash tui_on_crash
         -1 g_script_depth+!
@@ -6267,11 +6429,7 @@ word rec-crash
     end
     # (Ctrl-C while a command runs: it ended, lev goes on)
     dup SIGINT == if drop 0 ret end
-    tui_restore
-    capture-abandon
-    rec-all
-    "lev: crashed (" ewrite_buf dup signal_name ewrite_buf "); the changes not written are in " ewrite_buf
-    "recover" state-path 2dup ewrite_buf str_free " (:recover takes them back)" eputs
+    dup crash-end
 end
 
 #arm-recover [*] -> [*]
@@ -11030,6 +11188,7 @@ struct Ls
     field infd 8                # its stdin, stdout and stderr (-1: closed)
     field outfd 8
     field errfd 8
+    field rpos 8                # ... how much of rbuf is done with
     field rbuf 8                # what it wrote, not yet a whole message (a strbuf)
     field wbuf 8                # what is to be written to it, it not reading yet (a strbuf)
     field queue 8               # the messages held until initialize is answered (a strbuf)
@@ -21188,8 +21347,8 @@ end
 
 #lev-fault [* | sig] -> [*]
 # A fault without a terminal: as on one (rec-crash), then lev ends with
-# the signal.
-word lev-fault rec-crash signal_default drop end
+# the signal (sent again, as __tui_on_crash does).
+word lev-fault rec-crash dup signal_default drop raise drop end
 callback void lev-fault(int sig)
 
 #run-headless [*, rows, cols, keys | keys_len] -> [*]

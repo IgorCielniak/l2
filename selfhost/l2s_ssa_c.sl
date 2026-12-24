@@ -153,7 +153,7 @@ inline word Definition.fx 88 end
 inline word Definition.gotos 152 end
 inline word Definition.l2s_entry 176 end
 inline word Definition.l2s_refused 184 end
-inline word AsmDefinition.size 240 end
+inline word AsmDefinition.size 256 end
 inline word AsmDefinition.name 0 end
 inline word AsmDefinition.body 8 end
 inline word AsmDefinition.immediate 16 end
@@ -177,6 +177,8 @@ inline word AsmDefinition.rasm_in 208 end
 inline word AsmDefinition.rasm_out 216 end
 inline word AsmDefinition.rasm 224 end
 inline word AsmDefinition.l2s_entry 232 end
+inline word AsmDefinition.twice_body 240 end
+inline word AsmDefinition.twice 248 end
 inline word StackEffect.size 64 end
 inline word StackEffect.comment 0 end
 inline word StackEffect.exact 8 end
@@ -834,6 +836,19 @@ word asm_saves_return
     end
 end
 
+#asm_saves_return_cached [* | def] -> [* | r]
+# asm_saves_return of an :asm definition's text, kept with the text it
+# was found for.
+word asm_saves_return_cached
+    with def in
+        def @ AsmDefinition.twice_body + @ def @ AsmDefinition.body + @ != if
+            def @ AsmDefinition.twice + def @ AsmDefinition.body + @ asm_saves_return !
+            def @ AsmDefinition.twice_body + def @ AsmDefinition.body + @ !
+        end
+        def @ AsmDefinition.twice + @
+    end
+end
+
 #ir_returns_twice [* | word_] -> [* | r]
 # Whether a call of the word can return twice: marked returns-twice, or
 # an :asm word called (not copied in) whose text saves its return address.
@@ -841,7 +856,7 @@ word ir_returns_twice
     with word_ in
         word_ @ Word.returns_twice + @ if 1 ret end
         word_ @ 120 + @ if word_ @ 112 + @ not else 0 end if word_ @ 96 + @ not else 0 end if word_ @ 120 + @ 8 + @ 0 != else 0 end if
-            word_ @ 120 + @ 8 + @ asm_saves_return ret
+            word_ @ 120 + @ asm_saves_return_cached ret
         end
         0
     end

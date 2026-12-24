@@ -4,6 +4,7 @@
 # with gen_push_arg's after it.
 import stdlib.sl
 import gen.sl
+import arr.sl
 
 #range [*, from, to | step] -> [*]
 # Yields from, from + step, ... while below to.
@@ -18,6 +19,24 @@ end
 word show_all
     dup foreach_gen puti 32 putc end cr
     gen_free
+end
+
+#one [* | n] -> [*]
+word one gen_yield end
+
+#deferred [*] -> [*]
+# foreach_gen opens a block: a defer's body ends after it.
+word deferred
+    defer &one 7 gen_new_arg foreach_gen let v in v puti cr end end gen_free end
+    "deferred" puts
+end
+
+#in-range [*] -> [*]
+# ... and an upto NAME loop around it ends at its own end.
+word in-range
+    2 upto i in
+        &one i gen_new_arg foreach_gen puti end gen_free "." write_buf
+    end cr
 end
 
 word main
@@ -37,5 +56,7 @@ word main
     dup gen_next puti 32 putc puti 32 putc
     dup gen_done? puti cr
     gen_free
+    deferred
+    in-range
     0
 end

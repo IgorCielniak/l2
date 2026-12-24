@@ -38,8 +38,13 @@ pure
 word swap-sub swap - end
 pure
 
+#pick-first [*, a | b] -> [* | a]
+word pick-first ignore end
+pure
+
 word main
     10 fib puti cr
+    4 5 pick-first puti cr
     3 4 hyp2 puti cr
     7 even? puti 7 odd? puti cr
     answer puti cr

@@ -175,14 +175,15 @@ compile-only
 
 #__q-split [* | body] -> [*, names | body']
 # Compile time: the names before a quotation's first `|` outside the
-# parentheses inside it, and the tokens after it (no `|`: no names).
+# parentheses and brackets (a match clause's `[1 | 2]`) inside it, and the
+# tokens after it (no `|`: no names).
 word __q-split
     0 0 -1
     with body i depth at in
         while i @ body @ list-length < do
             body @ i @ list-get token-lexeme
-            dup "(" string-equal? if depth depth @ 1 + ! end
-            dup ")" string-equal? if depth depth @ 1 - ! end
+            dup "(" string-equal? over "[" string-equal? or if depth depth @ 1 + ! end
+            dup ")" string-equal? over "]" string-equal? or if depth depth @ 1 - ! end
             "|" string-equal? if depth @ 0 == if at i @ ! break end end
             i i @ 1 + !
         end

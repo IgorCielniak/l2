@@ -356,6 +356,7 @@ pure
 # drop is the must-use lint's), as `drop` does.
 :asm ignore [* | x] -> [*] { }
 ;
+pure
 
 #depth [*] -> [* | n]
 # The number of values on the data stack (before this one): the stack the

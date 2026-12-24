@@ -534,6 +534,7 @@ word __fw-opener-lex?
     dup "range" string-equal? if drop 1 exit end
     dup "da_foreach" string-equal? if drop 1 exit end
     dup "strlist_foreach" string-equal? if drop 1 exit end
+    dup "foreach_gen" string-equal? if drop 1 exit end
     drop 0
 end
 compile-only

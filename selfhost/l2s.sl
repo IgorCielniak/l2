@@ -12412,7 +12412,7 @@ end
 global dfr-tab      # the open scopes' defers, 96 bytes each (see dfr-site)
 global dfr-cap
 global dfr-n
-global dsc-tab      # the open scopes, 64 bytes each (see dsc-open)
+global dsc-tab      # the open scopes, 72 bytes each (see dfr-scope-open)
 global dsc-n
 global dsc-word     # the definition's scope (ret leaves it and those in it)
 global loop-dsc     # the scopes from it on are the innermost loop's
@@ -12449,14 +12449,46 @@ word dfr-find
     end
 end
 
+#dfr-text [*] -> [*, cur | end]
+# The text the next token is in, where it is read: past the ends of the
+# expansions that have nothing left.
+word dfr-text
+    cur @ src-end @ mdepth @
+    with c e d in
+        while d @ 47 shr 0 > do
+            while c @ e @ < if c @ c@ 33 < else 0 end do c c @ 1 + ! end
+            c @ e @ < if break end
+            d @ 0x7fffffffffff band
+            with m in c m @ @ ! e m @ 8 + @ ! d m @ 24 + @ ! end
+        end
+        c @ e @
+    end
+end
+
 #dfr-ahead? [*] -> [* | flag]
-# The source has the word `defer` from the token on (a scope's scan is
-# needed).  For each of 8 texts read last (by their end): the first such
-# from a place on (0: none); a scan reads only what that does not cover.
+# The word `defer` is somewhere from the token on, in what is left of the
+# expansions it is in or in the source (a scope's scan is needed).
 word dfr-ahead?
-    mdepth @ if sb-text? not if 0 ret end end
+    cur @ src-end @ mdepth @
+    with c e d in
+        while d @ 47 shr 0 > do
+            # (an expansion's text: not kept, its place used again)
+            e @ sb-pe @ == if c @ e @ dfr-kept-ahead? else c @ e @ e @ dfr-find 0 != end
+            if 1 ret end
+            d @ 0x7fffffffffff band
+            with m in c m @ @ ! e m @ 8 + @ ! d m @ 24 + @ ! end
+        end
+        c @ e @ dfr-kept-ahead?
+    end
+end
+
+#dfr-kept-ahead? [*, cur | end] -> [* | flag]
+# The word `defer` is from cur on in a text that is kept.  For each of 8
+# texts read last (by their end): the first such from a place on (0:
+# none); a scan reads only what that does not cover.
+word dfr-kept-ahead?
     dfr-tab8 @ 0 == if 8 24 * halloc dup 8 24 * 0 fill-bytes dfr-tab8 swap ! end
-    cur @ src-end @ -1
+    -1
     with c e k in
         8 for dfr-tab8 @ r@ 1 - 24 * + 8 + @ e @ == if k r@ 1 - ! end end
         k @ 0 < if
@@ -12627,7 +12659,7 @@ word dfr-scan
 end
 
 #dsc-rec [* | i] -> [* | scope]
-word dsc-rec 64 * dsc-tab @ + end
+word dsc-rec 72 * dsc-tab @ + end
 
 #dfr-rec [* | i] -> [* | defer]
 word dfr-rec 104 * dfr-tab @ + end
@@ -12774,12 +12806,12 @@ end
 # body) begins.
 word dfr-scope-open
     with kind in
-        dsc-tab @ 0 == if 65536 64 * halloc dsc-tab swap ! end
+        dsc-tab @ 0 == if 65536 72 * halloc dsc-tab swap ! end
         dsc-n @ 65536 >= if "[parser-defer-invalid] blocks nested too deep (65536 at most)" fail-tok end
         dsc-n @ dsc-rec
         with s in
             s @ dfr-n @ ! s @ 8 + ctl-n @ ! s @ 16 + 0 ! s @ 24 + 0 ! s @ 32 + 0 ! s @ 40 + 0 ! s @ 48 + 0 !
-            s @ 56 + dsc-word @ !
+            s @ 56 + dsc-word @ ! dfr-text s @ 64 + over ! 2drop
             kind @ 0 == if dsc-word dsc-n @ ! end
             dsc-n dsc-n @ 1 + !
             dfr-force @ dup if
@@ -12809,6 +12841,14 @@ end
 # The token is in the text a set body gave (kept: read again as a file's).
 word sb-text?
     sb-pa @ if tok @ sb-pa @ >= tok @ sb-pe @ < and else 0 end
+end
+
+#dfr-seen? [* | scope] -> [* | flag]
+# The token is in the source, or in the expansion the scope's code is in:
+# read by the scope's scan, and there as long as the scope is open.
+word dfr-seen?
+    mdepth @ 0 == sb-text? or if drop 1 ret end
+    64 + @ src-end @ ==
 end
 
 #dfr-site [*] -> [*]
@@ -12842,7 +12882,7 @@ end
 # macro's expansion.
 word dfr-place-check
     dsc-n @ 0 == if "outside a definition" dfr-fail end
-    mdepth @ sb-text? not and if "in a macro's expansion: write it in the source" dfr-fail end
+    dsc-n @ 1 - dsc-rec dfr-seen? not if "in a macro's expansion: write it in the source" dfr-fail end
     2drop
 end
 
@@ -13046,30 +13086,45 @@ end
 
 #dfr-run [*, scope | all] -> [*]
 # The scope's defers so far compiled, the latest first: those that may
-# not have run (all: each) tested with the mask.
+# not have run (all: each) tested with the mask.  A linked scope is on the
+# chain until its last defer is to run, each one's bit cleared before it:
+# when one throws, the throw runs those left.
 word dfr-run
     with s all in
-        s @ dsc-tab @ - 64 / 1 + dup dsc-n @ < if dsc-rec @ else drop dfr-n @ end
+        s @ dsc-tab @ - 72 / 1 + dup dsc-n @ < if dsc-rec @ else drop dfr-n @ end
         s @ @
         with hi lo in
+            hi @ lo @ > not if all @ not if s @ dfr-unlink end end
             hi @ lo @ - for
                 lo @ r@ 1 - +
                 dup dfr-rec
                 with i r in
+                    i @ lo @ == hi @ lo @ 1 + > all @ not or and if s @ dfr-unlink end
                     all @ r @ 64 + @ or s @ 16 + @ 0 != and if
                         new-label
                         with no in
                             s @ 2 dfr-cell "@" dfr-call 1 r @ 72 + @ shl dfr-lit "band" dfr-call
                             no @ 1 pv-name 4 no @ lg-lab no @ branch
+                            i @ lo @ > if s @ r @ dfr-ran end
                             i @ dfr-expand
                             6 no @ lg-lab no @ def-label
                         end
                     else
+                        i @ lo @ > if s @ r @ dfr-ran end
                         i @ dfr-expand
                     end
                 end
             end
         end
+    end
+end
+
+#dfr-ran [*, scope | defer] -> [*]
+# The defer's bit cleared in a linked scope's mask.
+word dfr-ran
+    with s r in
+        s @ 24 + @ not if ret end
+        s @ 2 dfr-cell "dup" dfr-call "@" dfr-call 1 r @ 72 + @ shl bnot dfr-lit "band" dfr-call "!" dfr-call
     end
 end
 
@@ -13106,7 +13161,6 @@ word dfr-leave
         k @ for
             to @ r@ 1 - + dsc-rec
             with s in
-                s @ dfr-unlink
                 s @ 0 dfr-run
             end
         end
@@ -13119,7 +13173,6 @@ end
 word dfr-scope-close
     dsc-n @ 1 - dsc-rec
     with s in
-        s @ dfr-unlink
         s @ 0 dfr-run
         s @ 24 + @ if
             new-label
@@ -13134,6 +13187,11 @@ word dfr-scope-close
                 "    add r12, 8" say
                 "    push r13" say
                 "    lea r13, [rbp - 24]" say
+                dfr-n @ s @ @ - 1 > if
+                    # (on the chain again until the last defer: see dfr-run)
+                    dfr-tls-rcx
+                    "    mov [rcx + 24], rbp" say
+                end
                 s @ 1 dfr-run
                 "    pop r13" say
                 "    pop rbp" say
@@ -13159,7 +13217,7 @@ end
 # arena_scope_close run as a defer's body is.
 word compile-arena-scope
     dsc-n @ 0 == if "[parser-defer-invalid] 'arena-scope' outside a definition" fail-tok end
-    mdepth @ sb-text? not and if "[parser-defer-invalid] 'arena-scope' in a macro's expansion: write it in the source" fail-tok end
+    dsc-n @ 1 - dsc-rec dfr-seen? not if "[parser-defer-invalid] 'arena-scope' in a macro's expansion: write it in the source" fail-tok end
     "arena_scope_open" find-name 0 == if "[parser-defer-invalid] 'arena-scope' needs arena.sl: import arena.sl" fail-tok end
     dfr-force 1 !
     blk-type 9 !
@@ -64884,6 +64942,28 @@ word hot-word?
     end
 end
 
+#rc-rets-caller? [*, entry | depth] -> [* | flag]
+# An inline word whose ret returns from the word it is copied into (its
+# own, or one of an inline word it calls, depth more deep).
+word rc-rets-caller?
+    with e d in
+        e @ rc-flag-inline? not if 0 ret end
+        d @ 0 == if 1 ret end
+        e @ rc-rec dup @ swap 8 + @
+        with p n in
+            n @ for
+                p @ r@ 1 - 32 * +
+                dup @ 14 == if drop 1 ret end
+                dup @ 7 == if
+                    rc-res dup if d @ 1 - rc-rets-caller? end
+                    if 1 ret end
+                else drop end
+            end
+        end
+        0
+    end
+end
+
 #rc-auto-inline? [* | entry] -> [* | flag]
 # A small word copied into its callers (as l2c's
 # auto-inlining: up to rc-inline-ops ops of plain code, not noinline).
@@ -64920,6 +65000,9 @@ word rc-auto-inline?
                                 c @ lim @ > if 0 ret end
                                 k @ 20 == k @ 22 == or not if k @ 7 == if
                                     o @ 8 + @ o @ 16 + @ rc-name-id dup 46 >= swap 48 <= and if 0 ret end
+                                    # (a copied inline word's ret would return from
+                                    # this word's caller)
+                                    o @ rc-res dup if 16 rc-rets-caller? end if 0 ret end
                                 else
                                     k @ 3 == k @ 8 >= k @ 13 <= and or k @ 16 >= k @ 19 <= and or not if 0 ret end
                                 end end

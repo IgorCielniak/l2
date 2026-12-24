@@ -6,10 +6,6 @@ import fmt.sl
 # float.sl's comparisons, math words, writing (f>str_f, f>str_e,
 # f>str_g) and reading (str>float); fmt.sl's %f %e %g.
 
-#show [*, addr | len] -> [*]
-# Writes the text (f>str_f and the rest write to a static buffer).
-word show puts end
-
 #showf [*, addr | len] -> [*]
 # Writes a new string, then frees it.
 word showf 2dup puts str_free end
@@ -29,16 +25,16 @@ word main
     -2.5 fabs g 2.0 fsqrt g 1.0 3.0 fmin g 1.0 3.0 fmax g cr
     -2.5 ffloor g -2.5 fceil g -2.7 ftrunc g 2.5 fround g -2.5 fround g cr
     7.5 2.0 fmod g -7.5 2.0 fmod g cr
-    0.0 fsin g F_PI 2.0 f/ fsin g 0.0 fcos g 0.25 F_PI f* ftan 6 f>str_f show
+    0.0 fsin g F_PI 2.0 f/ fsin g 0.0 fcos g 0.25 F_PI f* ftan 6 f>str_f puts
     1.0 1.0 fatan2 g 1.0 fatan g cr
     1.0 fexp g 0.0 fexp g F_E flog g 8.0 flog2 g 1000.0 flog10 g cr
     2.0 10.0 fpow g 2.0 0.5 fpow g -2.0 3.0 fpow g 2.0 -1.0 fpow g -8.0 0.5 fpow g cr
 
-    3.14159 2 f>str_f show 0.5 0 f>str_f show 1.5 0 f>str_f show -0.0 1 f>str_f show
-    1e21 0 f>str_f show 123.456 f>str show
-    123456.789 3 f>str_e show 0.0 2 f>str_e show 1e-300 4 f>str_e show
-    1e-5 6 f>str_g show 123456789.0 6 f>str_g show 100.0 6 f>str_g show 0.1 0.2 f+ 17 f>str_g show
-    F_INF 3 f>str_f show F_INF fneg 3 f>str_e show F_NAN 6 f>str_g show
+    3.14159 2 f>str_f puts 0.5 0 f>str_f puts 1.5 0 f>str_f puts -0.0 1 f>str_f puts
+    1e21 0 f>str_f puts 123.456 f>str puts
+    123456.789 3 f>str_e puts 0.0 2 f>str_e puts 1e-300 4 f>str_e puts
+    1e-5 6 f>str_g puts 123456789.0 6 f>str_g puts 100.0 6 f>str_g puts 0.1 0.2 f+ 17 f>str_g puts
+    F_INF 3 f>str_f puts F_INF fneg 3 f>str_e puts F_NAN 6 f>str_g puts
     5e-324 g 1.7976931348623157e308 g cr
 
     "3.25" parse "-1e3" parse "  0x1p3" parse ".5e-2" parse "inf" parse

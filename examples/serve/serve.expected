@@ -1,0 +1,12 @@
+usage: serve [options]
+
+Serves the files of a directory over HTTP (DIR: the current one).
+
+options:
+  -h, --help                     show this help and exit
+  -p, --port PORT                the port (default 8000; 0: any free one)
+  -b, --bind BIND                the address to listen on (default 127.0.0.1: this machine only)
+  -a, --hidden                   serve names that start with a dot too
+  -q, --quiet                    no line for each request
+  -c, --connections CONNECTIONS  at once at most (default 200)
+  -t, --timeout TIMEOUT          seconds a client may keep the server waiting (default 30)

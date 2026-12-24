@@ -35,8 +35,7 @@
 # registers, have operands in rbx, r14 or r15, or use rbp), kinds on a
 # let's names and after `as`, embedded files.
 #
-# Not made, as the language does not have them: an inline :asm word with a
-# local label (a word can use it once only); a ret, break or continue
+# Not made, as the language does not have them: a ret, break or continue
 # out of a try's body, a finally part or a defer (nor a break in a defer's
 # own loop), a ?fail in a defer; a defer, a name of an enum, an unnamed
 # upto or a store to a with cell in a pure word; a macro whose expansion is
@@ -477,6 +476,12 @@ end
 #o-let [* | with] -> [*]
 word o-let if " with " else " let " end o end
 
+#o-drop-of [* | e] -> [*]
+# The value of e, just written, dropped (a must-use word's by `ignore`).
+word o-drop-of
+    let e in e nk E_CALL == if e nx W_MUST w-flag? else 0 end if " ignore" else " drop" end o end
+end
+
 #o-expr [* | n] -> [*]
 word o-expr
     let n in
@@ -507,7 +512,7 @@ word o-expr
                     [1] => " over + *" o
                     [2] => " 2dup + -rot - *" o
                     [3] => " nip" o
-                    [4] => " drop" o
+                    [4] => n 1 kid o-drop-of
                     [5] => " tuck - +" o
                     [_] => c-pure @ if " over + +" else " 1 pick + +" end o
                 end
@@ -852,8 +857,6 @@ word m-asm-word
                     end
                 end
             end
-            # (a local label can be copied into a word once only)
-            w A_JUNK a@ 8 == if 0 w A_INLINE a! end
             0.2 g-chance w A_NOPS a!
             0.4 g-chance w A_NAMED a!
         end
@@ -978,8 +981,7 @@ word o-stmt
             [S_PRINT] => c-pure @ if bad end n 0 kid o-expr " pr" o
             [S_DROP] =>
                 n 0 kid let e in
-                    e o-expr
-                    e nk E_CALL == if e nx W_MUST w-flag? else 0 end if " ignore" else " drop" end o
+                    e o-expr e o-drop-of
                 end
             [S_SET] => n o-set
             [S_LET] =>

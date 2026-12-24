@@ -465,3 +465,145 @@ test-each "gdb's source lines" ( "-O0" ) ( "-O3" ) ( "-O0 --backend nasm" )
         end
     end
 end
+
+# ---------------------------------------------------------------------------
+#  Macros: functions inlined where they are called
+# ---------------------------------------------------------------------------
+
+# (mac.sl's, one calling another twice, with arguments between)
+const MACROS "macro sq `
+    dup
+    *` emit
+;
+
+macro sumsq (a b) `$a
+    sq
+    $b
+    sq
+    +` emit
+;
+"
+
+const EXPANDED "import stdlib.sl
+import mac.sl
+const LIMIT 5
+
+macro unless (body) `if else
+    $body end` emit
+;
+
+macro defw (n) `word $n
+    7
+    puti cr
+end noinline` emit
+;
+
+defw made
+
+word main
+    3
+    sq
+    puti cr
+    sumsq 3 4
+    puti cr
+    2 for
+        LIMIT sq drop
+    end
+    0 unless `\"none\" puts
+        LIMIT puti cr`
+    made
+    0
+end
+"
+
+#macro-program [*, flags | flags_len] -> [*, exe | exe_len]
+# EXPANDED built with --debug and the flags.
+word macro-program
+    let f fn in
+        "mac.sl" MACROS write-scratch 2drop
+        compiler-path "expanded.sl" EXPANDED write-scratch "expanded" scratch-path
+        "--debug " f fn str_cat build-in
+        "expanded" scratch-path
+    end
+end
+
+#inlined [*, exe | exe_len] -> [*, addr | len]
+# The inlined functions of .debug_info: "DEPTH NAME FILE:LINE" of the
+# function and of its call, joined by ", ".
+word inlined
+    let e en in "readelf" "--debug-dump=info" e en tool end
+    lines
+    let sl in
+        strlist_new strlist_new
+        let refs names in
+            # (the macros' own entries, by their places)
+            sl strlist_len upto
+                let i in
+                    sl i strlist_get "(DW_TAG_subprogram)" contains? if
+                        refs sl i strlist_get "<[0-9a-f]+><([0-9a-f]+)>" 0 1 find-groups 0 strlist_get strlist_push refs!
+                        names sl i 1 + strlist_get ":\\s*(\\S+)\\s*$" 0 1 find-groups 0 strlist_get strlist_push names!
+                    end
+                end
+            end
+            ""
+            sl strlist_len upto
+                let i in
+                    sl i strlist_get "(DW_TAG_inlined_subroutine)" contains? if
+                        dup if ", " str_cat end
+                        sl i strlist_get "<([0-9a-f]+)><" 0 1 find-groups 0 strlist_get str_cat " " str_cat
+                        refs sl i 1 + strlist_get "<0x([0-9a-f]+)>" 0 1 find-groups 0 strlist_get strlist_index_of
+                        names swap strlist_get str_cat " " str_cat
+                        sl i 4 + strlist_get ":\\s*(\\d+)" 0 1 find-groups 0 strlist_get str_cat ":" str_cat
+                        sl i 5 + strlist_get ":\\s*(\\d+)" 0 1 find-groups 0 strlist_get str_cat
+                    end
+                end
+            end
+        end
+    end
+end
+
+@timeout 600000
+test-each "a macro's code is a function inlined at its call" ( "" ) ( "--backend nasm" )
+    require-binutils
+    macro-program
+    # (file 2 is mac.sl; an argument is the caller's code: sumsq's in two
+    # pieces.  The macro that makes a word is not called in one)
+    inlined "2 sq 1:19, 2 sumsq 1:21, 3 sq 2:7, 2 sumsq 1:21, 3 sq 2:9, 2 sq 1:24, 2 unless 1:26" assert-str=
+end
+
+test "without --debug nothing is said of macros"
+    "mac.sl" MACROS write-scratch 2drop
+    compiler-path "expanded.sl" EXPANDED write-scratch "expanded.asm" scratch-path "--crash-handler --emit-asm" build-in
+    "expanded.asm" read-scratch
+    2dup "l2at" assert-not-contains "l2dw_m" assert-not-contains
+end
+
+@timeout 600000
+test-each "gdb shows a macro as a frame" ( "" ) ( "--backend nasm" )
+    require-binutils require-gdb
+    macro-program
+    let e en in
+        # (step goes in, next over; the frames of nested ones)
+        e en "break expanded.sl:21\nrun\nnext\nbt 1\nrun\nbt 1\nstep\nbt\nstep\nbt\nfinish\n" gdb-out
+        let o on in
+            o on "22\t    puti cr\n#0  main () at " assert-contains
+            o on "#0  sq () at " assert-contains
+            o on "mac.sl:2\n#1  " assert-contains
+            o on "sumsq () at " assert-contains
+            o on "#2  " assert-contains
+        end
+        # (a breakpoint at a macro, and at a line of one, is at each expansion)
+        e en "break sq\nbreak mac.sl:3\nrun\nbt" gdb-out
+        let o on in
+            o on "Breakpoint 1 at 0x" assert-contains
+            o on "sq. (4 locations)" assert-contains
+            o on "mac.sl:3. (4 locations)" assert-contains
+            o on frame-names 3 first "sq main _start" assert-str=
+        end
+        # (a call alone on its line has code for a breakpoint)
+        e en "break expanded.sl:19\nrun\nbt 1" gdb-out
+        "expanded.sl:19\n" assert-contains
+        # (the word a macro made has the lines of its text)
+        e en "break made\nrun" gdb-out "expanded.sl:10\n" assert-contains
+    end
+end

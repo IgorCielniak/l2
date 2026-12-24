@@ -88,6 +88,13 @@ word pg-notes
             end
         end
     end
+    pg-reading @ if
+        ct-tb-n @
+        let s in
+            "reading the bodies program.checked handlers gave" tb-append pg-rep-names
+            s tb-take str-text note+
+        end
+    end
     ev-sb @ 0 == pg-phase @ 0 == or if ret end
     ev-cnn @ 8 > if ev-cna @ 8 "program." s= else 0 end not if ret end
     ev-sb @ 16 + @ str-text find-name ct-tb-n @
@@ -221,8 +228,8 @@ end
 
 #program-parsed [*] -> [*]
 # program.parsed {round, added}, after the input's end: what its handlers
-# add is read and it is published again, until none adds anything (100
-# rounds at most).
+# add, and the bodies they give words, are read and it is published again,
+# until none does (100 rounds at most).
 word program-parsed
     dg-errs @ 0 > prio-set @ or if ret end
     "program.parsed" ev-wanted? not if ret end
@@ -239,7 +246,7 @@ word program-parsed
                 ct-eb-n @
                 let s in
                     1 pl pg-publish
-                    pg-srcs @ 0 == ct-eb-n @ s == and tail-n @ 0 == and if break end
+                    pg-srcs @ 0 == ct-eb-n @ s == and tail-n @ 0 == and ct-pend-n @ 0 == and if break end
                     round @ 100 >= if "program.parsed" 100 pg-limit end
                     s pg-emitted
                 end
@@ -253,6 +260,8 @@ word program-parsed
                     end
                 end
             end
+            # (the bodies its handlers gave words)
+            ct-pend-n @ if "" compile-late end
             compile-tail
             dg-errs @ 0 > if break end
             round round @ 1 + !
@@ -279,21 +288,137 @@ word pg-phase-run
                 b tb-take str-text 0 0 0 0 fail-at
             end
         end
+        p 2 > ct-pend-n @ 0 != and if
+            ct-tb-n @
+            let b in
+                "[ct-argument-invalid] a " tb-append p pg-phase-name tb-append
+                " handler changed a definition, whose code is made: it can be in a program.parsed or program.checked handler" tb-append
+                b tb-take str-text 0 0 0 0 fail-at
+            end
+        end
     end
 end
 
-#program-checked [*] -> [*]
-# program.checked {round, warnings, last}, after the stack checks; last: no other
-# phase follows (as the later ones').
-word program-checked
+global pg-reps      # the bodies a round's program.checked handlers replaced: handle, handler by twos (0: none)
+global pg-reading   # the bodies are being read
+global pg-marks     # what the stack checks told: check-mark's cells before them, and after
+
+#check-mark [* | cells] -> [*]
+# How much has been told so far.
+word check-mark
+    let c in
+        c ecap-n @ ! c 8 + dg-n @ ! c 16 + dg-warns @ ! c 24 + dg-errs @ ! c 32 + chk-errs @ !
+    end
+end
+
+#check-untell [*] -> [*]
+# What the stack checks told, taken back: they run again.
+word check-untell
+    pg-marks @ dup 40 +
+    let a b in
+        ecap-buf @ ecap-n a @ b @ cut-bytes
+        dg-buf dg-n a 8 + @ b 8 + @ cut-bytes
+        dg-warns dg-warns @ b 16 + @ a 16 + @ - - !
+        dg-errs dg-errs @ b 24 + @ a 24 + @ - - !
+        chk-errs chk-errs @ b 32 + @ a 32 + @ - - !
+    end
+end
+
+#cut-bytes [*, buffer, count-addr, from | to] -> [*]
+# The bytes from from to to taken out.
+word cut-bytes
+    let p c a b in
+        b a > if
+            p a + p b + c @ b - memmove
+            c c @ b a - - !
+        end
+    end
+end
+
+#stack-checks [*] -> [*]
+# The checks of the definitions selected that need no code: as l2c's
+# emission begins, before its errors.
+word stack-checks
+    pg-marks @ if pg-marks @ check-mark end
+    "checks" tr-in
+    "label clashes" tr-in label-clash-check tr-out
+    "return stack" tr-in rstack-check tr-out
+    "stack effects" tr-in
+    rc-st @ rc-off @ not and opt-nopass @ 1 band 0 == and if rc-rs-pre rc-rsd 1 ! end
+    fx-analyse
+    tr-out tr-out
+    pg-marks @ if pg-marks @ 40 + check-mark end
+end
+
+#program-checks [*] -> [*]
+# The stack checks, then program.checked {round, warnings, last}: the
+# bodies its handlers give words (ct-def-replace) are read, the checks run
+# again and the event is published again, until none is given (20 rounds at
+# most).  last: no other phase follows (as the later ones').
+word program-checks
+    dg-errs @ 0 > "program.checked" ev-wanted? not or if stack-checks ret end
+    pg-marks 80 ct-alloc !
+    stack-checks
     dg-errs @ 0 > if ret end
-    "program.checked" ev-wanted? not if ret end
-    map-make
-    let pl in
-        pl "round" 0 1 map-sput
-        pl "warnings" 0 dg-warns @ map-sput
-        pl "last" 0 "--check" given? opt-ir @ or opt-eff @ or 0 != map-sput
-        2 pl pg-phase-run
+    1
+    let round in
+        begin
+            pg-reps 0 !
+            map-make
+            let pl in
+                pl "round" 0 round map-sput
+                pl "warnings" 0 dg-warns @ map-sput
+                pl "last" 0 "--check" given? opt-ir @ or opt-eff @ or 0 != map-sput
+                2 pl pg-phase-run
+            end
+            ct-pend-n @ 0 == dg-errs @ 0 > or if break end
+            round 20 >= if pg-body-limit end
+            pg-reread
+            dg-errs @ 0 > if dg-finish end
+            check-untell stack-checks
+            round 1 + round!
+        again
+    end
+end
+
+#pg-reread [*] -> [*]
+# The definitions given a new body read, as the input's.
+word pg-reread
+    ltok @ ltok-len @ ltok-line @ ltok-file @
+    parse-done 0 !
+    ct-limits-begin pg-reading 1 !
+    "" compile-late compile-tail
+    pg-reading 0 !
+    ct-limits-end
+    parse-done 1 !
+    ltok-file swap ! ltok-line swap ! ltok-len swap ! ltok swap !
+end
+
+#pg-rep-names [*] -> [*]
+# ": 'WORD' (by 'HANDLER'), ..." of the bodies replaced last, into ct-tb.
+word pg-rep-names
+    pg-reps @ 0 == if ret end
+    pg-reps @
+    let l in
+        l @ 2 / 5 min for
+            l @ 2 / 5 min r@ - 2 *
+            let i in
+                i if ", '" else ": '" end tb-append
+                l i list-at 8 + @ dup @ swap 8 + @ fx-source-name tb-append "' (by '" tb-append
+                l i 1 + list-text fx-source-name tb-append "')" tb-append
+            end
+        end
+    end
+end
+
+#pg-body-limit [*] -> (does not return)
+# program.checked's handlers go on replacing bodies.
+word pg-body-limit
+    ct-tb-n @
+    let s in
+        "[program-rounds-exceeded] program.checked handlers still replace bodies after 20 rounds" tb-append
+        pg-rep-names
+        s tb-take str-text 0 0 0 0 fail-at
     end
 end
 
@@ -1364,5 +1489,453 @@ word build-lock
         # (O_CREAT | O_RDWR | O_CLOEXEC; LOCK_EX)
         0x80042 420 syscall.open
         dup 0 >= if 2 2 73 syscall drop else drop end
+    end
+end
+
+# ---- A definition's body as a tree -------------------------------------------
+#
+# ct-def-tree gives a word's body as nodes, maps that hold its tokens: each
+# token of the body is in one node, so the tree written back (bn-write) is
+# the body.  A node has op (what it is), token, line and column, and where
+# they apply:
+#   name, def   a call's, an address's, a macro's: the word and its handle
+#   value       an integer's or a constant's
+#   names       the tokens a block has before its body: `a b in`, a
+#               match clause's `[1] =>`
+#   children    the nodes in it (a while's: its condition)
+#   parts       more bodies of it, nodes: an if's elif, if and else, a
+#               while's do, a match's clauses
+#   end         the token that closes it
+
+global bn-l         # the body's tokens (a list), and the next one's index
+global bn-i
+global bn-sc        # the names of the with and let blocks around the node
+
+#bn-tokens [* | entry] -> [* | list]
+# The tokens of the definition's body, read where the parser read them (0:
+# its text is not known); of a body given in this round, that one's.
+word bn-tokens
+    dup lw-rec 40 + @ 0 == if
+        dup def-has-code? over 112 + @ 0x200010 band 0 == and if md-body-of else drop 0 end
+        dup if syntax-tokens end ret
+    end
+    let e in
+        # (a replaced body's: that text, not its declaration's, def-places)
+        e 104 + @ dup if 64 + @ end
+        dup if e @ def-keyword else 0 end swap
+        let s n in
+            s 0 == if 0 ret end
+            cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @ file @ tok-count @ list-make
+            let oc oe ol om ot otn otl of otc l in
+                cur s ! src-end n ! mfloor mdepth @ !
+                s addr-file dup if
+                    file over ! lineno swap s file-line-of !
+                else
+                    drop e 104 + @ let r in lineno r 16 + @ ! file r 24 + @ ! end
+                end
+                raw-bq 1 !
+                begin
+                    token
+                    tok-len @ 0 == if break end
+                    l 3 tok-value list-push
+                again
+                raw-bq 0 !
+                cur oc ! src-end oe ! lineno ol ! mfloor om !
+                tok ot ! tok-len otn ! tok-line otl ! file of ! tok-count otc !
+                # (from after `word NAME` to before `end`)
+                0
+                while dup l @ < if l over bn-text "word" s= not else 0 end do 1 + end
+                2 + l @ 1 - 0 max l bn-slice
+            end
+        end
+    end
+end
+
+#bn-text [*, list | i] -> [*, addr | n]
+# A token's text, of a list of them.
+word bn-text list-at 8 + @ @ str-text end
+
+#bn-slice [*, from, to | list] -> [* | list']
+word bn-slice
+    list-make
+    let a b l r in
+        while a b < do
+            r l a list-at val@ list-push
+            a 1 + a!
+        end
+        r
+    end
+end
+
+#bn-peek [* | k] -> [*, addr | n]
+# The text of the token k after the next (0 0: none).
+word bn-peek bn-i @ + dup bn-l @ @ < if bn-l @ swap bn-text else drop 0 0 end end
+
+#bn-is? [*, k, addr | n] -> [* | flag]
+word bn-is?
+    let k a n in k bn-peek a n s= end
+end
+
+#bn-next [*] -> [* | token]
+# The next token, taken.
+word bn-next bn-l @ bn-i @ list-at 8 + @ bn-i bn-i @ 1 + ! end
+
+#bn-clause? [*] -> [* | flag]
+# The next tokens are a match clause's `[pattern] =>`.
+word bn-clause?
+    0 "[" bn-is? not if 0 ret end
+    1
+    let k in
+        while k "]" bn-is? not bn-i @ k + bn-l @ @ < and do k 1 + k! end
+        k 1 + "=>" bn-is?
+    end
+end
+
+#bn-closer? [*] -> [* | flag]
+# The next token ends a body.
+word bn-closer?
+    0 bn-peek
+    match
+        ["end"] => 1 ["else"] => 1 ["elif"] => 1 ["do"] => 1 ["again"] => 1 [_] => 0
+    end
+end
+
+#bn-new [*, token, op-addr | op-n] -> [* | node]
+word bn-new
+    map-make
+    let t a n m in
+        m "op" 1 a n ct-str map-sput
+        m "token" 3 t map-sput
+        m "line" 0 t 8 + @ map-sput
+        m "column" 0 t 24 + @ map-sput
+        m
+    end
+end
+
+#bn-seq [* | where] -> [* | list]
+# The nodes to the token that ends the body (left to be read): in a match
+# (1) also to the next clause, in an elif's condition (2) to its if.
+word bn-seq
+    list-make
+    let c l in
+        while bn-i @ bn-l @ @ < if
+            bn-closer?
+            c 1 == if bn-clause? or end
+            c 2 == if 0 "if" bn-is? or end
+            not
+        else 0 end do
+            l 8 bn-node list-push
+        end
+        l
+    end
+end
+
+#bn-part [*, node, op-addr | op-n] -> [* | part]
+# A part of the block, the next token its first.
+word bn-part
+    bn-next -rot bn-new
+    let m p in
+        m "parts" map-lookup if
+            nip
+        else
+            2drop list-make
+            let l in m "parts" 2 l map-sput l end
+        end
+        8 p list-push
+        p
+    end
+end
+
+#bn-close [* | node] -> [*]
+# The block's end, when it is there.
+word bn-close
+    let m in
+        0 "end" bn-is? 0 "again" bn-is? or if m "end" 3 bn-next map-sput end
+    end
+end
+
+#bn-names [* | node] -> [*]
+# The names of a with, let or for block: the tokens to `in`; they are in
+# scope from there on.
+word bn-names
+    list-make
+    let m l in
+        while bn-i @ bn-l @ @ < if 0 "in" bn-is? not else 0 end do
+            0 bn-peek
+            let a n in
+                # (NAME:KIND)
+                n for a n r@ - + c@ ':' == n r@ != and if n r@ - n! break end end
+                bn-sc @ 1 a n ct-str list-push
+            end
+            l 3 bn-next list-push
+        end
+        bn-i @ bn-l @ @ < if l 3 bn-next list-push end
+        m "names" 2 l map-sput
+    end
+end
+
+#bn-local? [*, addr | n] -> [* | flag]
+word bn-local?
+    let a n in
+        bn-sc @ @ for bn-sc @ bn-sc @ @ r@ - list-text a n s= if 1 ret end end
+        0
+    end
+end
+
+#bn-children [* | node] -> [*]
+word bn-children "children" 2 0 bn-seq map-sput end
+
+#bn-if [* | node] -> [*]
+word bn-if
+    let m in
+        m bn-children
+        while 0 "elif" bn-is? do
+            m "elif" bn-part "children" 2 2 bn-seq map-sput
+            0 "if" bn-is? if m "if" bn-part bn-children end
+        end
+        0 "else" bn-is? if m "else" bn-part bn-children end
+        m bn-close
+    end
+end
+
+#bn-match [* | node] -> [*]
+word bn-match
+    let m in
+        m "children" 2 1 bn-seq map-sput
+        while bn-clause? do
+            m "clause" bn-part list-make
+            let p l in
+                while 0 "=>" bn-is? not do l 3 bn-next list-push end
+                l 3 bn-next list-push
+                p "names" 2 l map-sput
+                p "children" 2 1 bn-seq map-sput
+            end
+        end
+        m bn-close
+    end
+end
+
+#bn-scoped [* | node] -> [*]
+# with, let and `for i in`: names, then the body that sees them.
+word bn-scoped
+    bn-sc @ @
+    let m k in
+        m bn-names m bn-children m bn-close
+        bn-sc @ k !
+    end
+end
+
+#bn-flat [*, node, addr | n] -> [*]
+# A list literal's or a quotation's tokens to the one that closes it.
+word bn-flat
+    list-make
+    let m a n l in
+        while bn-i @ bn-l @ @ < if 0 a n bn-is? not else 0 end do
+            a c@ '`' == if l 8 bn-next "token" bn-new list-push else l 8 bn-node list-push end
+        end
+        m "children" 2 l map-sput
+        bn-i @ bn-l @ @ < if m "end" 3 bn-next map-sput end
+    end
+end
+
+#bn-node [*] -> [* | node]
+# The next token's node, with what it opens.
+word bn-node
+    bn-next dup @ str-text
+    let t a n in
+        a n match
+            ["if"] => t "if" bn-new dup bn-if ret
+            ["while"] =>
+                t "while" bn-new
+                let m in
+                    m bn-children
+                    0 "do" bn-is? if m "do" bn-part bn-children end
+                    m bn-close m ret
+                end
+            ["for"] => t "for" bn-new dup 1 "in" bn-is? if bn-scoped else dup bn-children bn-close end ret
+            ["begin"] => t "begin" bn-new dup bn-children dup bn-close ret
+            ["match"] => t "match" bn-new dup bn-match ret
+            ["with"] => t "with" bn-new dup bn-scoped ret
+            ["let"] => t "let" bn-new dup bn-scoped ret
+            ["["] => t "list" bn-new dup "]" bn-flat ret
+            ["{"] => t "list" bn-new dup "}" bn-flat ret
+            ["`"] => t "quote" bn-new dup "`" bn-flat ret
+            ["ret"] => t "ret" bn-new ret
+            ["break"] => t "break" bn-new ret
+            ["continue"] => t "continue" bn-new ret
+            [_] =>
+        end
+        t a n bn-leaf
+    end
+end
+
+#bn-leaf [*, token, addr | n] -> [* | node]
+# A token's node that is of no block of the language: a literal, a local,
+# or a word, which may be a macro that opens a block.
+word bn-leaf
+    let t a n in
+        a c@ '"' == if t "str" bn-new ret end
+        a c@ '\'' == n 2 > and if t "char" bn-new ret end
+        tok a ! tok-len n !
+        a n num-line? if
+            parse-number if
+                t "int" bn-new
+                let v m in m "value" 0 v map-sput m ret end
+            end
+            drop
+            tok a ! tok-len n !
+            parse-float nip if t "float" bn-new ret end
+        end
+        a n bn-local? if t "local" bn-new dup "name" 1 a n ct-str map-sput ret end
+        n 1 > if a n + 1 - c@ '!' == a n 1 - bn-local? and else 0 end if
+            t "local" bn-new dup "name" 1 a n 1 - ct-str map-sput dup "set" 0 1 map-sput ret
+        end
+        a c@ '&' == n 1 > and if
+            t "addr" bn-new dup a 1 + n 1 - bn-word drop ret
+        end
+        t "call" bn-new dup a n bn-word
+        let m e in
+            tok a ! tok-len n !
+            block-opener?
+            e if e macro-entry? e 112 + @ 1 band or else 0 end
+            let opens mac in
+                mac opens or if
+                    m "op" 1 opens if "block" else "macro" end ct-str map-sput
+                end
+                opens if m bn-children m bn-close end
+            end
+            e if e 32 + @ 1 == else 0 end if m "op" 1 "const" ct-str map-sput end
+            m
+        end
+    end
+end
+
+#bn-word [*, node, addr | n] -> [* | entry]
+# The node's name and def: the word named (0: a built-in, or none).
+word bn-word
+    let m a n in
+        m "name" 1 a n ct-str map-sput
+        a n find-name
+        let e in
+            e if m "def" 11 e map-sput end
+            e
+        end
+    end
+end
+
+#bn-read [* | entry] -> [* | list]
+# The body's nodes (0: its text is not known).
+word bn-read
+    let e in
+        e bn-tokens dup 0 == if ret end
+        bn-l swap !
+        bn-i 0 ! bn-sc list-make ! list-make
+        let l in
+            begin
+                0 bn-seq let s in s @ for l s s @ r@ - list-at val@ list-push end end
+                bn-i @ bn-l @ @ == if break end
+                # (the end of a block opened by a word not known to)
+                l 8 bn-next "token" bn-new list-push
+            again
+            l
+        end
+    end
+end
+
+#bn-write [*, list, kind | payload] -> [*]
+# The tokens of a tree, or of any value in it, added to the list: a node's,
+# a token, a list's; a string's or a Syntax's are read from its text; an
+# integer is its digits.
+word bn-write
+    let l k v in
+        k match
+            [0] => l 3 v bn-number list-push
+            [1] => v syntax-tokens let s in s @ for l s s @ r@ - list-at val@ list-push end end
+            [4] => v syntax-tokens let s in s @ for l s s @ r@ - list-at val@ list-push end end
+            [2] => v @ for l v v @ r@ - list-at val@ bn-write end
+            [3] => l 3 v list-push
+            [7] => 0 drop
+            [8] =>
+                l v "token" map-lookup drop bn-write
+                l v "names" map-lookup drop bn-write
+                l v "children" map-lookup drop bn-write
+                l v "parts" map-lookup drop bn-write
+                l v "end" map-lookup drop bn-write
+            [_] => k v "[ct-argument-type] ct-def-replace: a tree holds nodes, tokens, strings, Syntax values and integers" 0 type-fail
+        end
+    end
+end
+
+#bn-number [* | n] -> [* | token]
+word bn-number
+    64 ct-alloc
+    let v t in
+        t ct-tb-n @ let s in v tb-dec s tb-take end !
+        t
+    end
+end
+
+#bn-op [*, list | op] -> [*]
+# {op data line column file} of an op logged (more of them, at its place,
+# for one that holds a quotation's), added to the list.
+word bn-op
+    over @ over 40 + @ dup if file-abs-path end
+    let l o k f in
+        l o body-log-op
+        while k l @ < do
+            l k list-at 8 + @
+            let m in
+                m "line" 0 o 24 + @ map-sput
+                m "column" 0 o 32 + @ map-sput
+                f if m "file" 1 f map-sput end
+            end
+            k 1 + k!
+        end
+    end
+end
+
+#bn-ops [*, from | to] -> [* | list]
+# The ops logged there, as ct-definition-body gives them with their places.
+word bn-ops
+    list-make
+    let p q l in
+        while p q < do l p bn-op p 48 + p! end
+        l
+    end
+end
+
+#bn-replace [*, entry, kind | payload] -> [*]
+# ct-def-replace: a new body for the word, read once the handlers of the
+# event have run.
+word bn-replace
+    let e k v in
+        k 1 == k 4 == or if
+            v
+        else
+            list-make dup k v bn-write tokens-syntax
+        end
+        e swap md-set-body
+        pg-phase @ 2 == if
+            pg-reps @ 0 == if pg-reps list-make ! end
+            pg-reps @ 11 e list-push
+            pg-reps @ 1 ev-sb @ 16 + @ list-push
+        end
+    end
+end
+
+#b-def-tree [* | op] -> [*]
+# ct-def-ops (0), ct-def-tree (1), ct-def-replace (2).
+word b-def-tree
+    match
+        [0] =>
+            "ct-def-ops" md-reader lw-rec
+            let r in r 40 + @ if 2 r 16 + @ r 24 + @ bn-ops else 7 0 end cpush end
+        [1] => "ct-def-tree" md-reader bn-read dup if 2 swap else drop 7 0 end cpush
+        [_] =>
+            cpop "ct-def-replace" md-reader
+            let k v e in
+                "ct-def-replace" e md-word-check
+                e k v bn-replace
+            end
     end
 end

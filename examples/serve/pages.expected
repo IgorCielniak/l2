@@ -1,0 +1,9 @@
+TAP version 13
+ok 1 - paths_test
+ok 2 - content_types_test
+ok 3 - ranges_test
+ok 4 - dates_test
+ok 5 - escapes_test
+ok 6 - sizes_test
+ok 7 - page_test
+1..7

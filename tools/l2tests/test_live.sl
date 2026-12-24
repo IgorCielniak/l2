@@ -221,6 +221,9 @@ test "a word replaced in the running program"
     reply "live: replaced 'step'\n" assert-contains
     reply "'spin'" assert-not-contains
     "tick 101" wait-line
+    # printf's %v, its call's word made with the text
+    1 "import fmt.sl\nword step 1 \"%v0\" sprintf parse_int drop + end\n" sent
+    "tick 110" wait-line
     stop
 end
 

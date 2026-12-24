@@ -235,6 +235,7 @@ end
 | `word ... end must-use`, `:asm ... ; must-use` | its result must be used: a drop (`drop`, `2drop`) right after a call throws it away, which is a warning (`-W no-must-use` turns it off) and an error under `--check`; `ignore` drops it on purpose (marked so in the stdlib: the I/O, file, network, process, descriptor and thread words that return a negative errno, and those that allocate what they return: `alloc`, `halloc`, `strbuf_new`, `da_new`, `gen_new`, ...) |
 | `word ... end pure`, `:asm ... ; pure` | checked (`definition-pure-error` names the op): it reads and writes only its locals' cells, makes no list and calls only pure words (the stdlib's integer, comparison and stack words are; an `:asm` word's `pure` is taken as written); with folding on (not -O0 or --debug), a call whose arguments are integer literals runs at compile time and its results replace it (`10 fib` is `55`), when the word has an effect comment and the run ends in a million ops; at `-O3` its calls with the same arguments are made once, and out of a loop that is sure to make them |
 | `word ... end wrapping` | its arithmetic may wrap around on purpose (a hash, a random number, unsigned values): `--check-overflow` does not check the `+`, `-`, `*`, ... written in it and in its `q( ... )` quotations (the words it calls are checked unless marked too); without that option it says nothing |
+| `word ... end takes-format` | its last input is a printf format, the arguments before it (`...` in its effect comment): a `%v` in a literal format right before its call is printed by its value's kind (see `%v` under [Strings](#strings)) |
 | `word ... end noreturn`, `:asm ... ; noreturn` | a call of the word ends its path: the stack effect check, `--check-rstack` and the `unreachable` lint go no further (the stdlib's `exit`, `die`, `abort` and `abort_msg` are marked so) |
 | `word ... end returns-twice`, `:asm ... ; returns-twice` | a call of the word may be gone on from again later, with the registers put back (as C's `setjmp`: core's `get_addr`, except.sl's `try`); `-O3` compiles a word calling it with its stacks in memory across the call, or as `-O2` does when the code after the call reads a value made before it or the call is inside a `with` block |
 | `word ... end immediate` | the word runs when the parser meets it, inside a definition or at the top level, instead of being compiled into the caller |
@@ -1797,7 +1798,7 @@ What the handler can do with the handle:
 | `ct-def-place` | where it is: a source origin (`source-origin-start-line`, ...) |
 | `ct-def-tokens` | a word's body (a Syntax value without `word NAME` and `end`); nil for `:asm`. In a file imported `as` a name, its names with that name before them |
 | `ct-def-effect` | `[* \| h] -> [*, in \| out]`: its stack effect's counts, nil nil when it has none |
-| `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `wrapping`, `immediate`, `compile-only`, `runtime-only`) is set |
+| `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `wrapping`, `takes-format`, `immediate`, `compile-only`, `runtime-only`) is set |
 | `ct-def-set-flag` | `[*, h, flag \| on] -> [*]`: sets or clears a flag |
 | `ct-def-set-priority`, `ct-def-rename` | `[*, h \| n]`, `[*, h \| name]` |
 | `ct-def-set-effect` | `[*, h, in \| out] -> [*]`: the effect the stack check takes for it |
@@ -1886,7 +1887,7 @@ read before one.
 
 `import modifiers_builtin.sl` (imported by nothing else) makes the built-in
 modifiers (`inline`, `preserve`, `priority`, `noinline`, `noreturn`,
-`returns-twice`, `must-use`, `pure`, `wrapping`, `immediate`, `compile-only`, `runtime-only`, `runtime`) ones
+`returns-twice`, `must-use`, `pure`, `wrapping`, `takes-format`, `immediate`, `compile-only`, `runtime-only`, `runtime`) ones
 written with the API, as `control.sl` writes `if` and the loops: a program builds
 to the same code with the same messages either way
 (`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so).
@@ -3115,6 +3116,56 @@ foo: 12 and bar
 `str.sl` has more (`replace`, `parse_base`, `parse_hex`, case conversion, UTF-8,
 string lists, ...), and `stdlib/fmt.sl` has printf-style formatting (`printf`,
 `sprintf`) with flags, widths and precisions, doubles included (`%f %e %g`).
+
+`%v` prints a value by its [kind](#kinds-kind-and-as):
+
+```l2
+import stdlib.sl
+import fmt.sl
+import enum.sl
+import derive.sl
+
+struct Point field x i32 field y i32 end derive show
+enum Color red green end
+
+#report [*, p:Point, c:Color | s:str] -> [*]
+word report "%v, %v: %v\n" printf end
+
+word main
+  Point.size alloc let p:Point in
+    1 p.x! 2 p.y!
+    p Color.green "a name" report
+    42 1.5 1.5 "%4v|%v|%.2v\n" printf
+  end
+  0
+end
+```
+
+```output
+Point(x: 1, y: 2), green: a name
+  42|1.5|1.50
+```
+
+The format must be a literal (or a `const` that is one) right before the call: the
+compiler then knows each value's kind there, from an effect comment, a `let` name or
+`as KIND`. An integer is printed as `%d` does it, a `ptr` as `%p`, a `str` (its two
+cells) as `%s`, a `float` as the shortest text that reads back as it (`%f` when a
+precision is given). A type with a `show` word, made by `derive show` or written by hand
+(`NAME.show [*, sb:ptr | v] -> [* | sb:ptr]`), is printed by it; an enum's or a bit set's
+value without one by its name. Width and precision are those of `%s`. A kind that is not
+known is an error at the `%v` (`format-kind-unknown`), and so is a type nothing prints
+(`format-show-missing`); in code run at compile time values have no kinds, so there `%v`
+is an error too. In a format that is no literal, `%v` takes two cells, the value and the
+address of its show word: `p &Point.show fmt printf`.
+
+The words of `fmt.sl` have this from their modifier `takes-format`, which a word of
+yours that hands its arguments on takes as well:
+
+```
+#logf [*, args ..., fmt:str] -> [*]
+word logf "log: " eprintf eprintf end
+takes-format
+```
 
 ## Standard library modules
 

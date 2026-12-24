@@ -1132,9 +1132,11 @@ word lib-compile-body
     "default rel" say
     "section .text" say
     top-eval 1 !
+    fv-done fv-n @ !
     ev-a @ ev-n @ ev-fname @ ev-flen @ compile-text
     top-eval 0 !
     compile-tail
+    fv-nv @ if fv-define end
     dg-errs @ 0 > if dg-finish end
     # (the values of its matches' names defined after them)
     match-late-check

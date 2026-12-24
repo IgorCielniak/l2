@@ -34,6 +34,22 @@
 # bytes, and sets a double's digits (at most 40).  Widths and precisions
 # above 16777216 count as 16777216.  C length modifiers (l, ll, h, z, ...) are accepted and ignored.
 # Any other letter is copied with its %.
+#
+# %v prints a value by its kind.  With a literal format right before the
+# call, the compiler knows the kind (an effect comment's NAME:KIND, a let
+# name's, `as KIND`) and picks the way:
+#
+#   word report let p:Point c:Color in p c 1.5 "%v is %v, %v\n" printf end end
+#                                               # Point(x: 1, y: 2) is red, 1.5
+#
+# an integer as %d, a ptr as %p, a str as %s (its two cells), a float as the
+# shortest text that reads back as it, or as %f with a precision; a value of
+# a type with a show word (derive.sl's `derive show`, or one of your own,
+# NAME.show [*, sb:ptr | v] -> [* | sb:ptr]) as that writes it; an enum's
+# or a bit set's without one by its name.  A kind that is not known is an
+# error.  In a format that is not a literal %v takes two cells: the value
+# and the address of its show word (`p &Point.show fmt printf`).  Its width
+# and precision are a %s's.
 
 import stdlib.sl
 import strbuf.sl
@@ -125,7 +141,7 @@ end
 # The argument cells a conversion letter takes.
 word __fmt_conv_cells
     match
-        ['s'] => 2
+        ['s' | 'v'] => 2
         ['d' | 'i' | 'u' | 'x' | 'X' | 'o' | 'b' | 'p' | 'c'] => 1
         ['f' | 'e' | 'g' | 'F' | 'E' | 'G'] => 1
         [_] => 0
@@ -350,6 +366,34 @@ word __fmt_char
     end
 end
 
+#__fmt_shown [*, sb:ptr, v, show:ptr, opts:int, width:int | prec:int] -> [* | sb:ptr]
+# Appends the value v as its word show [*, sb:ptr | v] -> [* | sb:ptr]
+# writes it, cut to the precision and padded as a string.
+word __fmt_shown
+    let sb v show opts width prec in
+        width 0 == prec 0 < and if sb v show call ret end
+        64 strbuf_new v show call
+        let text in
+            sb text strbuf_str prec 0 >= if prec min end opts width __fmt_padded
+            text strbuf_free
+        end
+    end
+end
+
+# What the compiler puts after a %v's value in a call with a literal format,
+# where the value's kind has no show word of its own.
+
+#_fmt_show_float [*, sb:ptr | x] -> [* | sb:ptr]
+word _fmt_show_float as float f>str_short strbuf_append end
+
+#_fmt_show_name [*, sb:ptr, v:int | name:str] -> [* | sb:ptr]
+# The name of an enum's value or a bit set's, a number when it has none.
+word _fmt_show_name
+    let sb v name:str in
+        name nip if sb name strbuf_append else sb v strbuf_append_int end
+    end
+end
+
 # ---------------------------------------------------------------------------
 #  Formatting
 # ---------------------------------------------------------------------------
@@ -403,6 +447,9 @@ word _fmt_into
                         ['f' | 'e' | 'g' | 'F' | 'E' | 'G'] =>
                             sb @ n @ k @ 1 __fmt_arg conv @ opts @ width @ prec @ __fmt_float drop
                             k k @ 1 + !
+                        ['v'] =>
+                            sb @ n @ k @ 1 __fmt_arg n @ k @ 1 + 2 __fmt_arg opts @ width @ prec @ __fmt_shown drop
+                            k k @ 2 + !
                         ['%'] =>
                             sb @ 37 strbuf_append_char drop
                         [_] =>
@@ -423,6 +470,7 @@ word strbuf_printf
     2dup fmt_cells 2 + pick
     _fmt_into
 end
+takes-format
 
 #sprintf [*, args ..., fmt_addr:ptr | fmt_len:int] -> [*, addr:ptr | len:int]
 # The formatted text as a new string (NUL-terminated); free it with
@@ -431,6 +479,7 @@ word sprintf
     64 strbuf_new dup >r _fmt_into r>
     strbuf_detach
 end
+takes-format
 
 #dprintf [*, fd:Fd, args ..., fmt_addr:ptr | fmt_len:int] -> [*]
 # Writes the formatted text to the descriptor fd.
@@ -441,6 +490,7 @@ word dprintf
         sb strbuf_free
     end
 end
+takes-format
 
 #bprintf [*, buf:ptr, cap:int, args ..., fmt_addr:ptr | fmt_len:int] -> [* | n:int]
 # Writes the formatted text to the cap bytes at buf, as C's snprintf: at
@@ -458,6 +508,7 @@ word bprintf
         sb strbuf_free
     end
 end
+takes-format
 
 #printf [*, args ..., fmt_addr:ptr | fmt_len:int] -> [*]
 # Writes the formatted text to stdout.
@@ -466,6 +517,7 @@ word printf
     dup strbuf_str 1 -rot write_all ignore
     strbuf_free
 end
+takes-format
 
 #eprintf [*, args ..., fmt_addr:ptr | fmt_len:int] -> [*]
 # Writes the formatted text to stderr.
@@ -474,6 +526,7 @@ word eprintf
     dup strbuf_str 2 -rot write_all ignore
     strbuf_free
 end
+takes-format
 
 #dief [*, args ..., fmt_addr:ptr | fmt_len:int] -> [*]
 # io.sl's die with a formatted message: "error: ", the text and a newline
@@ -486,6 +539,7 @@ word dief
     strbuf_str ewrite_buf
     1 exit
 end
+takes-format
 
 #bw_printf [*, bw:ptr, args ..., fmt_addr:ptr | fmt_len:int] -> [* | bw:ptr]
 # Appends the formatted text to a bufio writer.
@@ -494,3 +548,4 @@ word bw_printf
     swap over strbuf_str bw_write
     swap strbuf_free
 end
+takes-format

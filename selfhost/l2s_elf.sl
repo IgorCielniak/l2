@@ -122,14 +122,6 @@ struct LkVec
     field rsize int         # a record's size
 end
 
-# In a file: a relocation with its addend (the other records of an ELF file
-# are in l2s_records.sl).
-struct ElfRela
-    field offset int
-    field info int          # the type, the symbol << 32
-    field addend int
-end
-
 # A symbol's GOT entries for thread-local variables, + 1 (0 until one
 # needs one).
 struct LkTls

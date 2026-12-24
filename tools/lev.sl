@@ -6168,9 +6168,36 @@ word rec-read
     end
 end
 
+global g_rec_pid                # in the process a crash writes a copy with: lev's pid (0: this one is lev)
+
+#rec-pid [*] -> [* | pid]
+# The pid of the lev whose recovery copies these are.
+word rec-pid g_rec_pid @ dup 0 == if drop getpid end end
+
 #rec-other? [* | pid] -> [* | flag]
 # Whether the pid is another lev's that still runs.
-word rec-other? dup getpid != over 0 > and if 0 kill 0 == else drop 0 end end
+word rec-other? dup rec-pid != over 0 > and if 0 kill 0 == else drop 0 end end
+
+#rec-taken? [*, addr | len] -> [* | flag]
+# Whether the recovery copy at the path is another lev's that still runs.
+word rec-taken? rec-read if str_free rec-other? else drop 2drop 0 end end
+
+#rec-put [*, buf, addr | len] -> [* | res]
+# The buffer's text written as a recovery copy at the path: 0 or a
+# negative errno.
+word rec-put
+    let b pa pn in
+        pa pn path_dir mkdir_p drop
+        b Buf.tb@ tb_text
+        let ta tn in
+            tn 256 + strbuf_new "lev-recover " strbuf_append rec-pid strbuf_append_int 10 strbuf_append_char
+            b buf-abs 2dup >r >r strbuf_append r> r> str_free 10 strbuf_append_char
+            ta tn strbuf_append strbuf_detach
+            let ca cn in pa pn ca cn file_write_atomic ca cn str_free end
+            ta tn str_free
+        end
+    end
+end
 
 #rec-write [* | buf] -> [*]
 # The buffer's recovery copy written when its text changed since (and it
@@ -6186,17 +6213,8 @@ word rec-write
         let pa pn in
             pn if
                 # (another lev's copy of the file left as it is)
-                pa pn rec-read if str_free rec-other? else drop 2drop 0 end
-                not if
-                    pa pn path_dir mkdir_p drop
-                    b Buf.tb@ tb_text
-                    let ta tn in
-                        tn 256 + strbuf_new "lev-recover " strbuf_append getpid strbuf_append_int 10 strbuf_append_char
-                        b buf-abs 2dup >r >r strbuf_append r> r> str_free 10 strbuf_append_char
-                        ta tn strbuf_append strbuf_detach
-                        let ca cn in pa pn ca cn file_write_atomic ignore ca cn str_free end
-                        ta tn str_free
-                    end
+                pa pn rec-taken? not if
+                    b pa pn rec-put ignore
                     b 1 Buf.rec_on! b b buf-seq Buf.rec_seq!
                 end
             end
@@ -6224,8 +6242,10 @@ sized_global g_itimer 32         # setitimer's struct itimerval
 
 #script-timer [* | on] -> [*]
 # While a script runs, a SIGALRM every 100 ms (lev-tick): a Ctrl-C typed
-# meanwhile stops it.  (Not the terminal's own SIGINT: that would go to
-# every process in its foreground, a shell that started lev too.)
+# meanwhile stops it, and so does a SIGHUP or a SIGTERM (blocked, as the
+# loop reads them once the script is done).  (Not the terminal's own
+# SIGINT: that would go to every process in its foreground, a shell that
+# started lev too.)
 word script-timer
     g_headless @ if drop ret end
     if 100000 else 0 end
@@ -6235,29 +6255,173 @@ word script-timer
     end
 end
 
+sized_global g_sigs 8            # rt_sigpending's set
+
+#sig-ends? [*] -> [* | flag]
+# Whether a SIGHUP or a SIGTERM waits (blocked) for the loop.
+word sig-ends?
+    0 g_sigs! g_sigs 8 syscall.rt_sigpending drop
+    g_sigs @ 1 SIGHUP 1 - shl 1 SIGTERM 1 - shl bor band 0 !=
+end
+
+#script-stop [*, addr | len] -> [*]
+# From lev-tick: the running script stopped with the message as its error.
+word script-stop
+    SIGALRM sig_unblock drop
+    -1 g_script_depth+!
+    g_script_depth @ 0 == if 0 script-timer end
+    throw_msg
+end
+
 #lev-tick [* | sig] -> [*]
 # script-timer's signal: a Ctrl-C typed while a script runs stops it (a
-# throw to the try it runs in).
+# throw to the try it runs in), and so does a signal that ends lev.
 word lev-tick
     drop
-    g_script_depth @ 0 > if
-        tui_take_interrupt if
-            SIGALRM sig_unblock drop
-            -1 g_script_depth+!
-            g_script_depth @ 0 == if 0 script-timer end
-            "stopped (Ctrl-C)" throw_msg
-        end
+    # (in the middle of an allocation: at the next tick)
+    g_script_depth @ 0 > hlocked? not and if
+        sig-ends? if "stopped (lev ends)" script-stop end
+        tui_take_interrupt if "stopped (Ctrl-C)" script-stop end
     end
 end
 callback void lev-tick(int sig)
 
+#crash-limit [* | ms] -> [*]
+# This process ended by SIGALRM ms milliseconds from now, whatever it is
+# doing then.
+word crash-limit
+    SIGALRM signal_default drop SIGALRM sig_unblock drop
+    let ms in
+        0 g_itimer! g_itimer 8 + 0 ! g_itimer 16 + ms 1000 / ! g_itimer 24 + ms 1000 % 1000 * !
+        0 g_itimer 0 syscall.setitimer drop
+    end
+end
+
+const CRASH_NONE 0              # what became of a buffer's changes in a crash: it had none,
+const CRASH_SAVED 1             # ... written and said where,
+const CRASH_LOST 2              # ... not written and said why
+const CRASH_BUF_MS 2000         # the time a buffer's copy may take, and all of them
+const CRASH_MS 8000
+
+global g_crash_mute             # 1: stderr takes nothing now (a terminal stopped, a full pipe)
+
+#crash-say [*, addr | len] -> [*]
+# A part of what lev says as it crashes.
+word crash-say g_crash_mute @ if 2drop else ewrite_buf end end
+
+#crash-path [*, buf | i] -> [*, addr, len | own]
+# Where the changes of buffer number i go in a crash: its recovery copy (own
+# 1), or a name made from lev's pid and i when it has no file or another lev's
+# copy is there (a new string; "" with no state directory).
+word crash-path
+    let b i in
+        b rec-path
+        let pa pn in
+            pn if pa pn rec-taken? not else 0 end if pa pn 1 ret end
+        end
+        "recover" state-path
+        let da dn in
+            dn 0 == if da dn 0 ret end
+            32 strbuf_new "crash-" strbuf_append rec-pid strbuf_append_int 45 strbuf_append_char
+            i strbuf_append_int ".lev" strbuf_append strbuf_detach
+            let na nn in da dn na nn path_join end
+            0
+        end
+    end
+end
+
+#crash-write [*, buf | i] -> [* | code]
+# The changes of buffer number i written, and where they are said
+# (CRASH_NONE, CRASH_SAVED or CRASH_LOST).
+word crash-write
+    let b i in
+        b term? b dir? or b qf? or b help? or if CRASH_NONE ret end
+        b Buf.tb@ tb_modified? not if CRASH_NONE ret end
+        b i crash-path
+        let pa pn own in
+            # (first written, then said)
+            pn if b pa pn rec-put else 0 end
+            "\n  " crash-say b buf-name crash-say
+            let res in
+                pn 0 == if ": its changes are lost (no state directory: HOME is not set)" crash-say CRASH_LOST ret end
+                res 0 < if
+                    ": its changes are lost, cannot write " crash-say pa pn crash-say
+                    ": " crash-say res strerror crash-say CRASH_LOST ret
+                end
+            end
+            b Buf.name@ 0 == b Buf.tb@ tb_path nip 0 == and if " (it has no file)" crash-say end
+            ": its changes are in " crash-say pa pn crash-say
+            own if " (:recover takes them back)" crash-say end
+            CRASH_SAVED
+        end
+    end
+end
+
+#crash-save [*, buf | i] -> [* | code]
+# crash-write in a process of its own, with a heap of its own: one that
+# faults (the buffer damaged) or takes too long costs no other buffer its
+# changes.
+word crash-save
+    getpid
+    let b i pid in
+        fork
+        let child in
+            child 0 > if
+                child wait_code
+                dup CRASH_LOST > over 0 < or if
+                    drop "\n  a buffer could not be written" crash-say CRASH_LOST
+                end
+                ret
+            end
+            # (no process to be had: here)
+            pid g_rec_pid! heap_abandon
+            child 0 < if b i crash-write ret end
+            CRASH_BUF_MS crash-limit
+            b i crash-write exit
+        end
+    end
+end
+
+#crash-end [* | sig] -> [*]
+# lev ends: the terminal given back, each buffer's changes written, and
+# where they are said.  Nothing here takes memory from the heap, which the
+# fault may have left damaged or locked, and a second fault or CRASH_MS
+# milliseconds end lev at once.  With an output that takes nothing the
+# changes are written, nothing is said and lev ends here (the terminal is
+# then left to tui_guard's process).
+word crash-end
+    let sig in
+        # (SIGSEGV SIGBUS SIGFPE SIGILL)
+        11 signal_default drop 7 signal_default drop 8 signal_default drop 4 signal_default drop
+        CRASH_MS crash-limit
+        # (a closed stderr does not end lev before the changes are written)
+        SIGPIPE signal_ignore ignore
+        capture-abandon
+        tui_active? if 1 POLLOUT 0 wait_fd 0 == else 0 end 2 POLLOUT 0 wait_fd 0 == or g_crash_mute!
+        g_crash_mute @ not if tui_restore end
+        "lev: crashed (" crash-say sig signal_name crash-say ")" crash-say
+        0
+        with any in
+            g_bufs @ if
+                g_bufs @ da_len upto
+                    g_bufs @ over da_get swap crash-save CRASH_NONE != if any 1 ! end
+                end
+            end
+            any @ not if "; there were no unsaved changes" crash-say end
+        end
+        "\n" crash-say
+        g_crash_mute @ if sig signal_default drop sig sig_unblock drop sig raise drop end
+    end
+end
+
 #rec-crash [* | sig] -> [* | sig]
 # A fault: in a script's code, the script stopped with an error; else
-# lev ends, the terminal given back, the recovery copies written first
-# and where they are said.
+# lev ends (crash-end).
 word rec-crash
     g_script_depth @ 0 > if
         dup sig_unblock drop
+        # (a fault in the heap's own code left it locked)
+        hlock_reset
         # (the hook set again: one that throws does not return to tui)
         &rec-crash tui_on_crash
         -1 g_script_depth+!
@@ -6267,11 +6431,7 @@ word rec-crash
     end
     # (Ctrl-C while a command runs: it ended, lev goes on)
     dup SIGINT == if drop 0 ret end
-    tui_restore
-    capture-abandon
-    rec-all
-    "lev: crashed (" ewrite_buf dup signal_name ewrite_buf "); the changes not written are in " ewrite_buf
-    "recover" state-path 2dup ewrite_buf str_free " (:recover takes them back)" eputs
+    dup crash-end
 end
 
 #arm-recover [*] -> [*]
@@ -9761,7 +9921,8 @@ end
 #kinds-of [*] -> [* | kinds]
 # The current L2 buffer's words coloured by kind (made once a change):
 # locals (with's names, a named for, upto or range's, where they are
-# seen), and the words naming macros, :asm words and compile-time words.
+# seen, the operands an :asm word declares), and the words naming macros,
+# :asm words and compile-time words.
 word kinds-of
     g_kinds_buf @ cbuf == g_kinds_chg @ g_changes @ == and g_kinds @ 0 != and if g_kinds @ ret end
     g_kinds @ 0 == if 64 da_new g_kinds! 64 da_new g_kinds_ct! end
@@ -9804,7 +9965,19 @@ word kinds-of
                         blk @ locs @ strlist_len da_push blk swap !
                         "word struct cstruct cunion" xa @ xn @ word-in? def swap !
                         i i @ 1 + !
-                    elif "const global sized_global :asm field cfield extern callback import embed" xa @ xn @ word-in? if
+                    elif xa @ xn @ ":asm" streq if
+                        # (the operands it declares)
+                        toks @ i @ ll_asm_decl_end
+                        let j in
+                            j i @ - 2 - 0 max upto k in
+                                i @ 2 + k +
+                                let o in
+                                    ta @ tn @ toks @ o ll_asm_operand? if toks @ o 0 ll_tok toks @ o 1 ll_tok HL_LOCAL kinds-add end
+                                end
+                            end
+                            i j !
+                        end
+                    elif "const global sized_global field cfield extern callback import embed" xa @ xn @ word-in? if
                         def 1 ! i i @ 1 + !
                     else
                         def @ if
@@ -9902,8 +10075,8 @@ word c-hover
         let d in
             d 0 < if "not defined in the analysis: " a n str_cat say-err-str a n str_free ret end
             g_popup @ strbuf_reset a n strbuf_append
-            d ll_effect
-            let ea en in en if "  " strbuf_append ea en strbuf_append end end
+            d ll_hover_effect
+            let ea en in en if "  " strbuf_append ea en strbuf_append end ea en str_free end
             10 strbuf_append_char
             ll_paths @ d 3 ll_def strlist_get short-path strbuf_append 58 strbuf_append_char
             d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 + strbuf_append_int
@@ -11030,6 +11203,7 @@ struct Ls
     field infd 8                # its stdin, stdout and stderr (-1: closed)
     field outfd 8
     field errfd 8
+    field rpos 8                # ... how much of rbuf is done with
     field rbuf 8                # what it wrote, not yet a whole message (a strbuf)
     field wbuf 8                # what is to be written to it, it not reading yet (a strbuf)
     field queue 8               # the messages held until initialize is answered (a strbuf)
@@ -11349,17 +11523,39 @@ word lsp-say-str let s a n in s a n lsp-say a n str_free end end
 # lsp-say-err of a new string, then freed.
 word lsp-say-err-str let s a n in s a n lsp-say-err a n str_free end end
 
+global g_lsp_wait_ms            # without a terminal: how long a server may take to answer
+
+#lsp-deadline [*] -> [* | ns]
+# When (monotonic_ns) a server that did nothing since now counts as hung.
+word lsp-deadline monotonic_ns g_lsp_wait_ms @ 1000000 * + end
+
+#lsp-hung [* | ls] -> [*]
+# Without a terminal: a server that does not answer, or does not read,
+# killed and not started again, so that the keys after it do not each wait
+# for it.
+word lsp-hung
+    let s in
+        s Ls.pid@ 0 > if s Ls.pid@ SIGKILL kill ignore s Ls.pid@ 1000 lsp-reap drop end
+        s LS_OFF Ls.state!
+        s 0 lsp-ended
+        s LS_FAILED Ls.state!
+        s "it does not answer: stopped (:lsp restart starts it again)" lsp-say-err
+    end
+end
+
 #lsp-try-write [* | ls] -> [*]
 # As much of what waits for the server as its stdin takes now (the rest
 # when it has room: the loop's watcher; without a terminal, waited for).
 word lsp-try-write
-    with s in
+    lsp-deadline
+    with s dl in
         begin
             s @ Ls.wbuf@ strbuf_len 0 == if break end
             s @ Ls.infd@ 0 < if s @ Ls.wbuf@ strbuf_reset drop break end
             s @ Ls.infd@ s @ Ls.wbuf@ strbuf_str syscall.write
             let w in
                 w 0 > if
+                    dl lsp-deadline !
                     s @ Ls.wbuf@
                     let sb in
                         sb strbuf_data dup w + sb strbuf_len w - memmove
@@ -11367,6 +11563,7 @@ word lsp-try-write
                     end
                 elif w EAGAIN neg == if
                     g_headless @ if
+                        monotonic_ns dl @ >= if s @ lsp-hung break end
                         # (the server may be writing to lev: read while waiting)
                         s @ lsp-read-avail
                         s @ Ls.infd@ 0 >= if s @ Ls.infd@ POLLOUT 100 wait_fd drop end
@@ -11551,9 +11748,14 @@ word lsp-cancel
 end
 
 #lsp-wait [*, ls | id] -> [*]
-# The server's output read and handled until the request is answered (or
-# ten seconds pass, or the server ends).
-word lsp-wait 10000 lsp-wait-ms end
+# The server's output read and handled until the request is answered, or
+# the server ends; one that takes longer than g_lsp_wait_ms is stopped.
+word lsp-wait
+    let s id in
+        s id g_lsp_wait_ms @ lsp-wait-ms
+        s id lsp-req-find 0 >= s Ls.outfd@ 0 >= and if s lsp-hung end
+    end
+end
 
 #lsp-wait-ms [*, ls, id | ms] -> [*]
 # lsp-wait, for up to ms milliseconds.
@@ -11620,52 +11822,70 @@ word lsp-clen
     end
 end
 
-#lsp-rbuf-cut [*, ls | n] -> [*]
-# The first n bytes of what the server wrote dropped.
+#lsp-rbuf-cut [* | ls] -> [*]
+# What is done with of what the server wrote dropped.
 word lsp-rbuf-cut
-    let s k in
+    let s in
         s Ls.rbuf@
         let sb in
-            sb strbuf_data dup k + sb strbuf_len k - memmove
-            sb sb strbuf_len k - 0 max strbuf_truncate drop
+            s Ls.rpos@ 0 > if
+                sb strbuf_data dup s Ls.rpos@ + sb strbuf_len s Ls.rpos@ - memmove
+                sb sb strbuf_len s Ls.rpos@ - 0 max strbuf_truncate drop
+                s 0 Ls.rpos!
+            end
         end
     end
 end
 
+const LSP_HEAD_MAX 65536        # a message's header is shorter
+
 #lsp-parse [* | ls] -> [* | n]
-# The whole messages the server wrote, handled: how many.
+# The whole messages the server wrote, handled: how many.  (A message is
+# passed over before it is handled: this word may run again meanwhile,
+# see lsp-dispatch.)  A server that writes no messages is killed.
 word lsp-parse
     0
     with s count in
         begin
-            s @ Ls.rbuf@ strbuf_str
+            s @ Ls.rbuf@ strbuf_str s @ Ls.rpos@ - swap s @ Ls.rpos@ + swap
             let a n in
-                a n "\r\n\r\n" index_of
-                dup 0 < if drop break end
+                a n LSP_HEAD_MAX min "\r\n\r\n" index_of
+                dup 0 < if
+                    drop
+                    n LSP_HEAD_MAX >= if
+                        s @ dup Ls.rbuf@ strbuf_len Ls.rpos!
+                        s @ "what it writes are no messages: stopped" lsp-say-err
+                        s @ LS_FAILED Ls.state!
+                        s @ Ls.pid@ 0 > if s @ Ls.pid@ SIGKILL kill ignore end
+                    end
+                    break
+                end
                 let he in
                     a he lsp-clen
                     let len in
-                        len 0 < if s @ he 4 + lsp-rbuf-cut continue end
+                        len 0 < if s @ dup Ls.rpos@ he 4 + + Ls.rpos! continue end
                         n he 4 + len + < if break end
+                        s @ dup Ls.rpos@ he 4 + len + + Ls.rpos!
                         a he + 4 + len json_parse
-                        s @ he 4 + len + lsp-rbuf-cut
                         dup if s @ swap lsp-dispatch count count @ 1 + ! else drop end
                     end
                 end
             end
         again
+        s @ lsp-rbuf-cut
         count @
     end
 end
 
 #lsp-read-avail [* | ls] -> [*]
-# What the server wrote (until it would block) read and its messages
-# handled; at the end of its output, its end seen to (lsp-eof).
+# What the server wrote (until it would block, 4 MB at most: the rest the
+# next time) read and its messages handled; at the end of its output, its
+# end seen to (lsp-eof).
 word lsp-read-avail
     0
     with s eof in
         s @ Ls.outfd@ 0 < if ret end
-        begin
+        64 upto drop
             s @ Ls.rbuf@ 65536 strbuf_reserve drop
             s @ Ls.outfd@ s @ Ls.rbuf@ strbuf_data s @ Ls.rbuf@ strbuf_len + 65536 syscall.read
             let got in
@@ -11677,7 +11897,7 @@ word lsp-read-avail
                     break
                 end
             end
-        again
+        end
         s @ lsp-parse
         g_headless @ not over 0 > and if draw g_scr @ tui_render end
         drop
@@ -11724,7 +11944,7 @@ word lsp-close-fds
         s Ls.outfd@ 0 >= if s Ls.outfd@ close ignore end s -1 Ls.outfd!
         s Ls.errfd@ 0 >= if s lsp-on-err end
         s Ls.errfd@ 0 >= if s Ls.errfd@ close ignore end s -1 Ls.errfd!
-        s Ls.wbuf@ strbuf_reset drop s Ls.rbuf@ strbuf_reset drop s Ls.queue@ strbuf_reset drop
+        s Ls.wbuf@ strbuf_reset drop s Ls.rbuf@ strbuf_reset drop s 0 Ls.rpos! s Ls.queue@ strbuf_reset drop
     end
 end
 
@@ -11764,13 +11984,19 @@ end
 
 #lsp-eof [* | ls] -> [*]
 # The server's output ended: on a terminal the loop tells its end
-# (lsp-ended); without one, waited for.
+# (lsp-ended); without one, waited for (one that runs on is stopped).
 word lsp-eof
     let s in
         s Ls.w_out@ dup if ev_cancel else drop end s 0 Ls.w_out!
         s Ls.outfd@ 0 >= if s Ls.outfd@ close ignore end s -1 Ls.outfd!
         s Ls.w_child@ 0 == if
-            s Ls.pid@ 0 > if s s Ls.pid@ 2000 lsp-reap lsp-ended end
+            s Ls.pid@ 0 > if
+                monotonic_ns
+                s Ls.pid@ 2000 lsp-reap
+                let t0 code in
+                    monotonic_ns t0 - 2000000000 < if s code lsp-ended else s 0 Ls.pid! s lsp-hung end
+                end
+            end
         end
     end
 end
@@ -11958,7 +12184,7 @@ word lsp-start
                     in_w lsp-nonblock out_r lsp-nonblock err_r lsp-nonblock
                     s @ pid Ls.pid! s @ in_w Ls.infd! s @ out_r Ls.outfd! s @ err_r Ls.errfd!
                     s @ LS_INIT Ls.state! s @ 1 Ls.synced!
-                    s @ Ls.rbuf@ strbuf_reset drop s @ Ls.wbuf@ strbuf_reset drop s @ Ls.queue@ strbuf_reset drop
+                    s @ Ls.rbuf@ strbuf_reset drop s @ 0 Ls.rpos! s @ Ls.wbuf@ strbuf_reset drop s @ Ls.queue@ strbuf_reset drop
                     g_headless @ not if
                         s @ g_loop @ out_r EPOLLIN q( s | drop s @ lsp-read-avail ) ev_on_fd Ls.w_out!
                         s @ g_loop @ err_r EPOLLIN q( s | drop s @ lsp-on-err ) ev_on_fd Ls.w_err!
@@ -12102,9 +12328,11 @@ word lsp-server-request
 end
 
 #lsp-dispatch [*, ls | message] -> [*]
-# A message from the server handled (then freed, unless it is kept).
+# A message from the server handled (then freed, unless it is kept).  One
+# may come while another is handled (lsp-try-write reads while it waits).
 word lsp-dispatch
-    let s m in
+    g_lsp_msg @ g_lsp_keep @
+    let s m m0 k0 in
         1 g_lsp_in+!
         0 g_lsp_keep! m g_lsp_msg!
         m "method" json_get json_str m "id" json_get
@@ -12118,7 +12346,7 @@ word lsp-dispatch
             end
         end
         g_lsp_keep @ not if m json_free end
-        0 g_lsp_msg!
+        m0 g_lsp_msg! k0 g_lsp_keep!
         -1 g_lsp_in+!
     end
 end
@@ -12132,7 +12360,7 @@ word lsp-new
             s c Ls.conf!
             ra rn str_copy s swap Ls.rootn! s swap Ls.root!
             s 0 Ls.pid! s -1 Ls.infd! s -1 Ls.outfd! s -1 Ls.errfd!
-            s 4096 strbuf_new Ls.rbuf! s 256 strbuf_new Ls.wbuf! s 256 strbuf_new Ls.queue!
+            s 4096 strbuf_new Ls.rbuf! s 0 Ls.rpos! s 256 strbuf_new Ls.wbuf! s 256 strbuf_new Ls.queue!
             s LS_OFF Ls.state! s 0 Ls.next_id! s 8 da_new Ls.reqs!
             s 0 Ls.init! s 0 Ls.caps! s 0 Ls.sync! s 16 Ls.enc!
             s 0 Ls.w_out! s 0 Ls.w_err! s 0 Ls.w_in! s 0 Ls.w_child! s 0 Ls.timer!
@@ -12204,6 +12432,7 @@ end
 # The client's state, and the servers lev knows.
 word lsp-init
     8 da_new g_lsp_confs! 8 da_new g_lsp_servers!
+    30000 g_lsp_wait_ms!
     1 g_lsp_on! 0 g_lsp_l2! 1 g_lsp_hints! 1 g_lsp_sem! 1 g_wordkinds!
     lsp-conf-defaults
 end
@@ -18184,17 +18413,19 @@ end
 
 #term-pump [* | buf] -> [*]
 # Without a terminal: the program's output read until it pauses (the first
-# wait as long as the term's wait, then 150 ms), or ends (then waited for).
+# wait as long as the term's wait, then 150 ms), ends (then waited for), or
+# went on for ten seconds.
 word term-pump
-    dup Buf.term@
-    let b t in
+    dup Buf.term@ monotonic_ns 10000000000 +
+    let b t dl in
         t Term.done@ if ret end
         t Term.wait@
         with ms in
             while t Term.fd@ POLLIN ms @ wait_fd 0 > do
                 b term-read 0 <= if
-                    b t Term.pid@ wait_code term-ended ret
+                    b t Term.pid@ 2000 lsp-reap term-ended ret
                 end
+                monotonic_ns dl >= if break end
                 ms 150 !
             end
             t 0 Term.wait!
@@ -18861,7 +19092,7 @@ word ex-doc
         let d in
             d 0 < if "not defined in the analysis: " a n str_cat say-err-str a n str_free ret end
             512 strbuf_new a n strbuf_append
-            d ll_effect let ea en in en if "  " strbuf_append ea en strbuf_append end end
+            d ll_hover_effect let ea en in en if "  " strbuf_append ea en strbuf_append end ea en str_free end
             10 strbuf_append_char
             ll_paths @ d 3 ll_def strlist_get short-path strbuf_append 58 strbuf_append_char
             d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 + strbuf_append_int
@@ -21188,8 +21419,8 @@ end
 
 #lev-fault [* | sig] -> [*]
 # A fault without a terminal: as on one (rec-crash), then lev ends with
-# the signal.
-word lev-fault rec-crash signal_default drop end
+# the signal (sent again, as __tui_on_crash does).
+word lev-fault rec-crash dup signal_default drop raise drop end
 callback void lev-fault(int sig)
 
 #run-headless [*, rows, cols, keys | keys_len] -> [*]
@@ -21235,7 +21466,8 @@ end
 # A key from the terminal (the loop calls it).
 word on-key
     dup TUI_KEY_RESIZE == if drop g_scr @ tui_term_size tui_screen_resize draw g_scr @ tui_render ret end
-    dup TUI_KEY_EOF == if drop g_loop @ ev_stop ret end
+    # (the terminal gone, maybe before its SIGHUP: as for that)
+    dup TUI_KEY_EOF == if drop rec-all 1 g_rec_keep! g_loop @ ev_stop ret end
     dup 26 == g_mode @ M_NORMAL == and if drop tui_suspend g_scr @ tui_invalidate draw g_scr @ tui_render ret end
     handle help-guard asm-sync
     g_quit @ if g_loop @ ev_stop ret end

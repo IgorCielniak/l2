@@ -58,11 +58,7 @@ __hma_reserve
 
 #_hma_static [*] -> [* | addr]
 # The static region's address.
-:asm _hma_static {
-    lea rax, [rel hma_static_region]
-    sub r12, 8
-    mov [r12], rax
-}
+:asm _hma_static [*] -> [* | addr:rax] { lea rax, [rel hma_static_region] }
 ;
 
 # ---- State accessors ----
@@ -662,6 +658,27 @@ word __hfree_locked __hma_lock _tls_lock __hfree __hma_lock _tls_unlock end noin
 
 #__hrealloc_locked [*, ptr | new_size] -> [* | new_ptr]
 word __hrealloc_locked __hma_lock _tls_lock __hrealloc __hma_lock _tls_unlock end noinline
+
+#hlocked? [*] -> [* | flag]
+# Whether an allocation or a free is under way (its lock taken; before
+# threads run it takes none): for a signal handler, which must not
+# allocate then.
+word hlocked? __hma_lock @ 0 != end
+
+#hlock_reset [*] -> [*]
+# The heap's lock let go of, whoever holds it: for a handler that leaves
+# (a throw) an allocation or a free that faulted.
+word hlock_reset 0 __hma_lock! end
+
+#heap_abandon [*] -> [*]
+# For a crash handler, when the heap may be damaged or its lock held by
+# the code that faulted: a new heap in its place.  The blocks of the old
+# one can still be read; do not free or resize them.
+word heap_abandon
+    hlock_reset
+    0 __h_spare!
+    1048576 hinit
+end
 
 ifdef __L2_CHECK_MEMORY
 # (--check-memory: the blocks are memcheck.sl's, their raw blocks these;

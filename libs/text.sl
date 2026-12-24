@@ -187,11 +187,7 @@ end
 
 #__tb_shift [*, arr, from | dx] -> [*]
 # Adds dx to the elements of the dyn_arr from index `from` on.
-:asm __tb_shift {
-    mov rdx, [r12]
-    mov rcx, [r12 + 8]
-    mov rsi, [r12 + 16]
-    add r12, 24
+:asm __tb_shift [*, arr:rsi, from:rcx | dx:rdx] -> [*] {
     mov rdi, [rsi + 16]
     mov rax, [rsi]
     sub rax, rcx

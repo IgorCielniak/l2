@@ -114,6 +114,18 @@ end
     ret
 } ;
 
+:asm sum [*, a:rax | b:rbx] -> [* | c:rax] {
+    add rax, rbx
+} ;
+
+:asm sum3 [*, a:rax, b:rbx
+    | c:rcx] ->
+    [* | d:rax]
+{
+    add rax, rbx
+    add rax, rcx
+} ;
+
 extern long labs(long n)
 const SIZE 4096
 
@@ -654,7 +666,7 @@ test "grammar.js loads and has the rules"
         g "word" jstr "word" assert-str=
         g "rules" jget
         let rules in
-            "source_file word_definition asm_definition macro_definition quotation match_block match_arm import_statement extern_declaration callback_declaration struct_definition enum_definition variant_definition variant_case string char number comment"
+            "source_file word_definition asm_definition macro_definition quotation match_block match_arm import_statement extern_declaration callback_declaration struct_definition enum_definition variant_definition variant_case asm_operands string char number comment"
             32 split_char
             let names in
                 strlist_new

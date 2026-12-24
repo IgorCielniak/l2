@@ -111,9 +111,7 @@ end
 #int3 [*] -> [*]
 # Executes the int3 breakpoint instruction: a debugger stops here, and
 # without one the program dies of SIGTRAP.
-:asm int3 {
-	int3
-}
+:asm int3 [*] -> [*] { int3 }
 ;
 
 #abort [*] -> [*]

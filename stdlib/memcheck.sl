@@ -229,7 +229,9 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
 # C: the first address of a word's code from the call's stack pointer up
 # (256 cells); its frame is the table's before the call's alignment of the
 # stack, from where r14 says (an extern's call keeps the stack pointer
-# there), or from one of the distances the alignment leaves.
+# there), or from one of the distances the alignment leaves.  (With -O3's
+# --check-rstack a word that left with a jump has its check's code as the
+# return address: the word's own is past the r13 kept above it.)
 :asm _mc_chain {
     mov rdi, [r12]
     add r12, 8
@@ -239,9 +241,8 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
     sub rdx, rax
     cmp rdx, 65536
     jb .from_c
-    lea r11, [rsp + 8]
-    mov r8, [rsp]
-    dec r8
+    mov r11, rsp
+    call .return
 .walk:
     mov [rdi + rbx * 8 + 8], r8
     inc rbx
@@ -251,10 +252,22 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
     test rax, rax
     js .done
     add r11, rax
+    call .return
+    jmp .walk
+.return:
     mov r8, [r11]
     add r11, 8
+    lea rax, [rel __l2_text_end]
+    cmp r8, rax
+    jb .returned
+    lea rax, [rel __l2_checks_end]
+    cmp r8, rax
+    jae .returned
+    add r11, 8
+    jmp .return
+.returned:
     dec r8
-    jmp .walk
+    ret
 .from_c:
     mov r11, [rel _mc_c_rsp_global]
     lea r14, [r11 + 2048]
@@ -302,14 +315,17 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
     jnz .walk
     jmp .done
 .caller:
-    mov r8, [r14 + r15]
-    dec r8
+    push r11
+    lea r11, [r14 + r15]
+    call .return
     call __l2_crash_word
     test rdx, rdx
     jz .no
-    lea r11, [r14 + r15 + 8]
+    add rsp, 8
     test rdx, rdx
+    ret
 .no:
+    pop r11
     ret
 .done:
     mov [rdi], rbx

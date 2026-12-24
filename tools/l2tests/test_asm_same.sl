@@ -108,6 +108,27 @@ test "--messages: the same assembly with other warnings differs"
     out "+ warning: stack effect: word 'show'" assert-contains
 end
 
+test "--code: other comments and spacing in :asm bodies are no difference"
+    "a" tree "b" tree
+    "a" "p.sl" "import stdlib.sl\n:asm f {\n    ; takes n; \"leaves\" n+1\n    mov   rax,[r12]\n\n    add rax , 1  ; one's more\n    mov [ r12+0 ], rax\n} ;\nword main 6 f puti cr 0 end\n" put
+    "b" "p.sl" "import stdlib.sl\n:asm f {\n    mov rax, [r12]\n    add rax, 1\n    mov [r12 + 0], rax\n} ;\nword main 6 f puti cr 0 end\n" put
+    "--old a --new b p.sl" asm-same
+    code 1 assert=
+    "--old a --new b --code p.sl" asm-same
+    code 0 assert=
+    out "1 same, 0 differ" assert-contains
+    # (an instruction, and the text between quotes)
+    "b" "p.sl" "import stdlib.sl\n:asm f {\n    mov rax, [r12]\n    add rax, 2\n    mov [r12 + 0], rax\n} ;\nword main 6 f puti cr 0 end\n" put
+    "--old a --new b --code p.sl" asm-same
+    code 1 assert=
+    out "    - add rax,1" assert-contains
+    out "    + add rax,2" assert-contains
+    "a" "q.sl" "import stdlib.sl\n:asm g {\n    mov eax, 'a ;b'\n} ;\nword main g 0 end\n" put
+    "b" "q.sl" "import stdlib.sl\n:asm g {\n    mov eax, 'a ;c'\n} ;\nword main g 0 end\n" put
+    "--old a --new b --code q.sl" asm-same
+    code 1 assert=
+end
+
 test "a change of the code differs, with where"
     trees
     "b" "p.sl" "import stdlib.sl\n\nword show 8 puti cr end\n\nword main show 0 end\n" put

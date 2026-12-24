@@ -235,8 +235,7 @@ end
 
 #sha256_init [* | ctx] -> [* | ctx]
 # Starts a new hash in the context.
-:asm sha256_init {
-    mov rdi, [r12]
+:asm sha256_init [* | ctx:rdi] -> [* | ctx] {
     mov dword [rdi], 0x6a09e667
     mov dword [rdi + 4], 0xbb67ae85
     mov dword [rdi + 8], 0x3c6ef372
@@ -392,10 +391,7 @@ end
 
 #__sha256_digest [*, ctx | out] -> [*]
 # Writes the state as the 32-byte big-endian digest.
-:asm __sha256_digest {
-    mov rdi, [r12]         ; out
-    mov rsi, [r12 + 8]     ; ctx
-    add r12, 16
+:asm __sha256_digest [*, ctx:rsi | out:rdi] -> [*] {
     xor ecx, ecx
 .loop:
     mov eax, [rsi + rcx*4]
@@ -431,15 +427,13 @@ end
 
 #__sha256_tmp [*] -> [* | addr]
 # The context used by sha256 and sha256_hex, followed by 32 bytes for a digest.
-:asm __sha256_tmp {
+:asm __sha256_tmp [*] -> [* | addr:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
     mov rax, [gs:8]
 .tls1:
     add rax, 416
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 
@@ -465,8 +459,7 @@ end
 
 #sha1_init [* | ctx] -> [* | ctx]
 # Starts a new SHA-1 hash in the context.
-:asm sha1_init {
-    mov rdi, [r12]
+:asm sha1_init [* | ctx:rdi] -> [* | ctx] {
     mov dword [rdi], 0x67452301
     mov dword [rdi + 4], 0xefcdab89
     mov dword [rdi + 8], 0x98badcfe
@@ -605,10 +598,7 @@ end
 
 #__sha1_digest [*, ctx | out] -> [*]
 # Writes the state as the 20-byte big-endian digest.
-:asm __sha1_digest {
-    mov rdi, [r12]         ; out
-    mov rsi, [r12 + 8]     ; ctx
-    add r12, 16
+:asm __sha1_digest [*, ctx:rsi | out:rdi] -> [*] {
     xor ecx, ecx
 .loop:
     mov eax, [rsi + rcx*4]

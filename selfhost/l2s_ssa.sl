@@ -1713,6 +1713,7 @@ word c-dictionary_lookup
                 w @ Word.compile_only + f @ 4 band 0 != !
                 w @ Word.noinline + f @ 0x40000000 band 0 != !
                 w @ Word.returns_twice + f @ 0x1000000000 band 0 != !
+                w @ Word.noreturn + f @ 0x800000000 band 0 != !
                 w @ Word.runtime_only + f @ 2048 band 0 != !
                 e @ extern? if
                     e @ 40 + @

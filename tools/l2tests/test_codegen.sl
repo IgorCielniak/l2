@@ -248,6 +248,23 @@ word main -13 m puti cr -13 mn puti cr -13 dn puti cr 13 dn puti cr 0 end
     end
 end
 
+# (exit's syscall, then the next block: no move of the value the join
+# would have taken)
+test "-O3: nothing after a call that does not return"
+    "nr.sl" "import stdlib.sl
+word check dup 0 < if drop 3 exit end 2 * end noinline
+word main 5 check puti cr -1 check puti cr 0 end
+" write-scratch
+    with src srcn in
+        src @ srcn @ "nr" scratch-path "-O3" compile
+        "nr" scratch-path cmd_new run
+        out "10\n" assert-str= code 3 assert=
+        src @ srcn @ "nr.asm" scratch-path "-O3 --emit-asm" compile
+        "nr.asm" read-scratch "wr_check" "wr_main:" body
+        "syscall\nL_ir" assert-contains
+    end
+end
+
 const GLOBALS "import stdlib.sl
 import gvars.sl
 global g1

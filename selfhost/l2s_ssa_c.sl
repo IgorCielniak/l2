@@ -99,7 +99,7 @@ inline word x86_disp8n__hv_n cglob @ 8976 + end
 inline word x86_disp8n__dup_n cglob @ 8984 + end
 
 # -- the layouts of the structs the C world's glue makes and reads
-inline word Word.size 208 end
+inline word Word.size 216 end
 inline word Word.name 0 end
 inline word Word.immediate 8 end
 inline word Word.compile_only 16 end
@@ -126,6 +126,7 @@ inline word Word.with_b 176 end
 inline word Word.l2s_entry 184 end
 inline word Word.l2s_refused 192 end
 inline word Word.returns_twice 200 end
+inline word Word.noreturn 208 end
 inline word Definition.size 192 end
 inline word Definition.name 0 end
 inline word Definition.body 8 end
@@ -3635,12 +3636,38 @@ word ir_match_string
     end
 end
 
+#ir_word_ends [*, b | word_] -> [*]
+# A call of the word; one of a word that does not return (noreturn) ends
+# the path: its block a ret that does nothing (ret_mem 2: no code after
+# the call), the ops up to the next label not built, no state where
+# code joins.
+word ir_word_ends
+    with b word_ in
+        b @ word_ @ ir_word
+        word_ @ not if ret end
+        word_ @ Word.noreturn + @ not if ret end
+        b @ 424 + @ if ret end
+        b @ 432 + @ if ret end
+        b @ 240 + @ 0 < if ret end
+        b @ 32 + @ b @ 240 + @ 352 * +
+        with cur in
+            cur @ 56 + 3 ci32!
+            cur @ 128 + b @ 248 + ci32@ ci32!
+            cur @ 160 + 2 c!
+            cur @ 164 + 0 ci32!
+            cur @ 168 + b @ 384 + ci32@ ci32!
+            cur @ 136 + vec-init
+        end
+        b @ 240 + -1 !
+    end
+end
+
 #ir_push_op [*, b | op] -> [*]
 word ir_push_op
     0 0 0 0
     with b op target addr bits addr_2 in
         op @ @ 1 == if
-            b @ b @ @ 8 + @ op @ 24 + @ c-dictionary_lookup ir_word
+            b @ b @ @ 8 + @ op @ 24 + @ c-dictionary_lookup ir_word_ends
         else
             op @ @ 14 == if
                 target b @ @ 8 + @ op @ 24 + @ c-dictionary_lookup !
@@ -3762,7 +3789,7 @@ word ir_build_ops
                 sw -1 !
             end
             sw @ 1 == if
-                b @ words @ if words @ i @ 3 shl + @ else b @ @ 8 + @ op @ 24 + @ c-dictionary_lookup end ir_word
+                b @ words @ if words @ i @ 3 shl + @ else b @ @ 8 + @ op @ 24 + @ c-dictionary_lookup end ir_word_ends
                 sw -1 !
             end
             sw @ 2 == if
@@ -14349,6 +14376,8 @@ end
 #ir_emit_ret [*, L | blk] -> [*]
 word ir_emit_ret
     with L blk in
+        # (a call that does not return ends the block: nothing after it)
+        blk @ 160 + c@ 2 == if ret end
         L @ blk @ blk @ 136 + @ ir_emit_ret_vals
     end
 end
@@ -14763,7 +14792,7 @@ word ir_tail_call
         blk @ 56 + ci32@ 3 == if blk @ 40 + @ 0 != else 0 end if b @ 8 + @ blk @ 32 + @ blk @ 40 + @ 1 - 3 shl + @ 120 * + 112 + c@ 0 != else 0 end if
             blk @ 32 + @ blk @ 40 + @ 1 - 3 shl + @ ret
         end
-        emit_tail_calls @ not if 1 else blk @ 56 + ci32@ 3 != end if 1 else blk @ 40 + @ not end if
+        emit_tail_calls @ not if 1 else blk @ 56 + ci32@ 3 != end if 1 else blk @ 40 + @ not end if 1 else blk @ 160 + c@ 2 == end if
             -1 ret
         end
         b @ 592 + @ if b @ 648 + @ 0 != else 0 end if

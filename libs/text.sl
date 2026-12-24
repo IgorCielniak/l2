@@ -1335,14 +1335,22 @@ word tb_find
     end
 end
 
+#__tb_chunk [*, i | tb] -> [*, addr | len]
+# The text of piece i (an address of 0 past the last).
+word __tb_chunk
+    let i tb in
+        i tb __tb_npieces < if tb tb i __tb_pget __tb_ptext else 0 0 end
+    end
+end
+
 #tb_regex_find [*, tb, from | re] -> [*, start | end]
 # The first match of the compiled regex (regex.sl) from `from` on: its
-# start and end, or -1 -1.  The regex runs over contiguous text: the text
-# of an unedited buffer (one piece) is searched where it is, an edited one
-# is copied first.
+# start and end, or -1 -1.  The pieces are searched where they are (a match
+# may span their borders), the text is not copied.  One piece (as after
+# opening a file) is searched as contiguous text, the quicker way; so is
+# a small or an every-position search, after a copy.
 word tb_regex_find
     let tb from re in
-        # (one piece, as after opening a file: searched in place, no copy)
         tb __tb_npieces 1 == if
             tb tb 0 __tb_pget __tb_ptext
             let t tn in
@@ -1351,11 +1359,22 @@ word tb_regex_find
             end
             ret
         end
-        tb tb_text
-        let t tn in
-            re t tn from regex_search_from
+        # (a pattern that tries every position runs slower over chunks than
+        # over one copy, and so does any search of a small text: copy those)
+        re regex_skips? not tb tb_len 262144 < or if
+            tb tb_text
+            let t tn in
+                re t tn from regex_search_from
+                if re 0 regex_group else -1 -1 end
+                t tn str_free
+            end
+            ret
+        end
+        tb q( __tb_chunk ) curry
+        let rd in
+            re rd from regex_search_chunks
             if re 0 regex_group else -1 -1 end
-            t tn str_free
+            rd qfree
         end
     end
 end

@@ -1467,7 +1467,8 @@ word run-expr
                 let a b which in
                     which n ny not and if n nx 1 + r-var a ! n nx 2 + r-var b ! end
                     which not if n nx r-var a ! end
-                    n which if 4 else 3 end kid run-expr
+                    # (in the let the text takes it apart in: its defers end there)
+                    r-nd @ n which if 4 else 3 end kid run-expr swap scope-out
                 end
             [E_LET] =>
                 n 0 kid run-expr r-st @ if drop 0 ret end

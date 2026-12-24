@@ -1,4 +1,5 @@
 {
-  "description": "modifiers.sl's modifiers (tag, hot, traced, timed, leaf, nosys) and ones flags-modifier, wrap-modifier and check-modifier make",
-  "stderr_regex": "^> half\\n< half\\nspin: [0-9]+ ns\\n$"
+  "description": "modifiers.sl's modifiers (tag, hot, traced, timed, leaf, nosys) and ones flags-modifier, wrap-modifier and check-modifier make (main at compile time is left out: its output would be in the compile's)",
+  "stderr_regex": "^> half\\n< half\\nspin: [0-9]+ ns\\n$",
+  "ct_run_main": false
 }

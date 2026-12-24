@@ -680,7 +680,7 @@ reported, with the callee's effect taken from its code, or else from its comment
 ```
 
 So a comment must count cells: `#show [*, msg_addr | msg_len] -> [*]`, not
-`[* | msg]`. A word that runs a word pointer (`call`, `exec_word_ptr`) has the
+`[* | msg]`. A word that runs a word pointer (`call`) has the
 effect of the word it runs, written `[*, args ... | ptr] -> [*, results ...]`.
 Compile-time words (compile-only or immediate) count values instead: there a string
 is one value, and their comments count it once. Their calls are checked the same way,

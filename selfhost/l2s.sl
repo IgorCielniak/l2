@@ -23904,7 +23904,7 @@ inline :asm wp-tab { lea rax, [rel l2s_vars + 0x3968]
 inline :asm wp-n { lea rax, [rel l2s_vars + 0x3970]
     sub r12, 8
     mov [r12], rax
-} ;         # (call, jmp and exec_word_ptr run them), how
+} ;         # (call and jmp run them), how
 inline :asm wp-cap { lea rax, [rel l2s_vars + 0x3978]
     sub r12, 8
     mov [r12], rax
@@ -26608,8 +26608,8 @@ word ctx-stub
 end
 
 #ct-word-ptr [*, addr | n] -> [*]
-# &name in compile-time code: the word's entry, an integer that call,
-# jmp and exec_word_ptr run the word of (as l2c's VM).
+# &name in compile-time code: the word's entry, an integer that call and
+# jmp run the word of.
 word ct-word-ptr
     2dup find-name
     with a n e in
@@ -26677,14 +26677,14 @@ word wp-value
 end
 
 #ct-wp-call? [* | entry] -> [* | flag]
-# call, jmp or exec_word_ptr given an entry &name pushed: the word run
+# call or jmp given an entry &name pushed: the word run
 # (after jmp's, the word that jumped ends).
 word ct-wp-call?
     with e in
         wp-n @ 0 == if 0 ret end
         e @ @ e @ 8 + @
         with a n in
-            a @ n @ "call" s= a @ n @ "jmp" s= or a @ n @ "exec_word_ptr" s= or not if 0 ret end
+            a @ n @ "call" s= a @ n @ "jmp" s= or not if 0 ret end
         end
         ct-sp @ 16 - dup ct-floor @ < if drop 0 ret end
         dup @ 0 != if drop 0 ret end

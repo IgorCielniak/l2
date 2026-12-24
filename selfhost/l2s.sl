@@ -7283,7 +7283,7 @@ word frame-note
     # (a list literal opened in the innermost block: l2c's innermost)
     lst-n @ if
         lst-n @ 1 - 8 * lsts + @ ctl-n @ == if
-            lst-n @ 1 - 16 * lstp +
+            lstp lst-n @ 1 - Place.[]
             ct-tb-n @
             let p s in
                 "inside 'list' block opened at " tb-append p @ tb-dec ":" tb-append p 8 + @ tb-dec
@@ -10507,21 +10507,252 @@ end
 
 # ---- Words -----------------------------------------------------------------
 #
-# A dictionary entry: the name and its length; an :asm body to copy where
-# it is called (address, length); the kind (0 a word, 1 a const, 2 an
-# inline word, 3 one being copied, 4 a const being read, 5 a macro, 6 a
-# compile-time word) and its token, body or text (address and length, or
-# address, line, file, or address, length, parameters); at 64 the next
-# entry of its hash chain; its priority; whether it is the definition of
-# its name that is seen; the place of its label in the output (-1: none);
-# and how many definitions of its name came before it.
-#
-# As in l2c, a definition is seen from its end on (its own body sees the
+# The dictionary (dict, a table of Entry).  As in l2c, a definition is seen from its end on (its own body sees the
 # name's earlier meaning), and of the definitions of a name the one of the
 # highest priority is seen, the newest of them on a tie.  Calls name the
 # word's label, and at the end the labels of the definitions not seen are
 # renamed: every call goes to the one seen, as l2c resolves calls when the
 # whole program is read.
+
+# ---- The records of the code generator --------------------------------------
+
+# A definition registered while another was read (rg-tab).
+struct Registered
+    field entry Entry*
+    field by Entry*         # the other
+end
+
+# A file import.begin was told of (isc-tab).
+struct FileId
+    field dev int
+    field ino int
+end
+
+# An if's end not placed (if-pend).
+struct PendingIf
+    field label int
+    field first int         # the first op that may jump to it
+end
+
+# An open for loop (li-stk).
+struct Loop
+    field label int         # -1: its code is text, not ops; -2: compile-time
+                            # code made it
+    field name ptr          # length 0: none
+    field name_len int
+    field depth int         # li-rd, its counter pushed
+    field lost int          # li-unk at its start
+    field withs int         # wdepth at its start
+    field kept int          # 1: the cell over its counter is the >r cell of a
+                            # named range
+    field line int
+end
+
+# A label ways go to in a loop (li-labs).
+struct LoopLabel
+    field label int
+    field depth int         # li-rd there
+    field known int         # whether it is known
+end
+
+# A word's effect on the return stack, once found (li-rfx, by entry).
+struct RstackMove
+    field name ptr          # the entry's (another: not found)
+    field cells int         # its cells + 0x100000000
+end
+
+# The loops' state of a definition another is read inside (li-sv): the
+# cells li-NAME, and inl-on.
+struct LoopState
+    field floor int
+    field rd int
+    field unk int
+    field dead int
+    field used int
+    field lflr int
+    field n int
+    field dflr int
+    field nlab int
+    field inlining int
+end
+
+# An open scope (dsc-tab).
+struct Scope
+    field defers int        # dfr-n at its start
+    field block int         # ctl-n at its start
+    field withs int         # its frame's wdepth (0: none)
+    field linked int        # the frame is on the thread's chain
+    field count int         # its defers so far
+    field landing int       # the label of its code for a throw
+    field has int           # a defer is in its text
+    field outer int         # dsc-word before it
+    field end ptr           # where the text it is in ends
+end
+
+# A defer of an open scope (dfr-tab).
+struct Defer
+    field at LexState       # where its body starts
+    field tokens int        # tok-count there
+    field in_block int      # it is in a block of the scope: it may not have run
+    field bit int           # its bit in the scope's mask
+    field locals int        # nlocals there
+    field close 8           # 0: the body read there, 1: arena_scope_close, else
+                            # a list of tokens
+    field body int          # its DeferBody's number + 1 (0: none)
+end
+
+# A defer's body to check (dfb-tab; see dfr-check-bodies).
+struct DeferBody
+    field first int         # its ops in the log (-1: not logged)
+    field end int
+    field file File*        # its place
+    field line int
+    field col int
+    field len int
+end
+
+# A text dfr-ahead? read (dfr-tab8).
+struct DeferText
+    field from ptr
+    field end ptr
+    field defer ptr         # the first `defer` in it (0: none)
+end
+
+# A label of an inline :asm word's copy, and what it is there (il-vars).
+struct CopyName
+    field name Text
+    field copy Text
+end
+
+# A match as -O3's SSA form reads it (mn-cur): an op of kind 24 names it.
+struct MatchNote
+    field done int          # its end's label
+    field cells int         # tested: 1, or 2 for a string
+    field count int         # of its clauses
+    field spare int
+    field unfit int         # the form cannot take it
+    field jump int          # its ops can become a jump table
+    field room int          # for clauses
+    field clauses ptr       # ClauseNotes
+end
+
+# A clause of a MatchNote.
+struct ClauseNote
+    field hit int           # the label its tests go to
+    field next int          # the label of the next clause's tests
+    field count int         # of its tests
+    field tests ptr         # TestNotes (room for 16, then for the next power of 2)
+    field guarded int
+    field first int         # its first op, or -O3's MatchClause
+end
+
+# A test of a clause.
+struct TestNote
+    field kind int          # 0 a value, 1 a range, 2 a string, 3 anything,
+                            # 4 the default's _
+    field a int
+    field b int
+    field str int           # the string's index and length
+    field len int
+end
+
+# A value of a match's jump table and its clause.
+struct CaseValue
+    field value int
+    field clause int
+end
+
+# A word whose body is one literal (mlit).
+struct LitWord
+    field entry Entry*
+    field value int
+end
+
+# An open block or list of a macro's body (mb-blocks, from 1 on).
+struct MacroBlock
+    field line int
+    field col int
+    field kind int          # its low byte (see mb-note); bit 40: an elif waits
+                            # for its if
+end
+
+# An embedded file (embeds, the last first).
+struct Embed
+    field at ptr
+    field len int
+    field path StrRec*
+    field number int
+    field label int         # its label's number + 1 (0: none yet)
+    field used int          # the code names it
+    field prev Embed*
+end
+
+# Names, their count before them: a macro's parameters, bo-names.
+struct Names
+    field count int
+    field name Text 1       # and the others after it
+end
+
+# A row of --macro-profile (mprof-tab).
+struct MacroRow
+    field name ptr
+    field name_len int
+    field calls int
+    field tokens int
+    field time int          # in ns
+    field longest int
+end
+
+# A run of the pool's bytes copied from elsewhere (xm-tab).
+struct CopiedRun
+    field at ptr
+    field len int
+    field from ptr
+end
+
+# A token of an expansion told (xm-tk) and its chain.
+struct ChainText
+    field at ptr
+    field len int
+    field chain List*
+end
+
+# A token's expansion frames (xm-ch).
+struct TokenFrame
+    field token TokenValue*
+    field frames List*
+end
+
+# A macro's expansion under way (xa-tab).
+struct Expanding
+    field entry Entry*
+    field at ptr            # the token that called it
+    field len int
+end
+
+# A cstruct or cunion as C passes it (ctypes, by entry's 64 bytes).
+struct CType
+    field name ptr
+    field name_len int
+    field size int
+    field align int
+    field nclasses int      # its eightbytes in registers (-1: in memory)
+    field class int 2       # of each: 0 none yet, 1 INTEGER, 2 SSE
+end
+
+# The name of a C type an extern's signature has, looked up at the call
+# (kept with the sources, as the pool is reused).
+struct CTypeName
+    field len int
+    field tagged int        # `struct NAME`
+    field name u8 1         # and the bytes after it
+end
+
+# Where an argument of a C call goes (xargs).
+struct ArgPlace
+    field at int            # its register's number or its offset
+    field how int           # see put-extern-call
+end
 
 #bucket [*, addr:ptr | n:int] -> [* | chain]
 # The address of the name's hash chain.
@@ -10540,17 +10771,17 @@ wrapping
 # The definition of that name that is seen (0: none).
 word find-name
     over over bucket @
-    let a n e in
+    let a n e:Entry in
         begin
             e 0 == if
                 0 ret
             end
-            e 80 + @ if
-                e @ e 8 + @ a n s= if
+            e.seen@ if
+                e.name@ e.name_len@ a n s= if
                     e ret
                 end
             end
-            e 64 + @ e!
+            e.next@ e!
         again
     end
 end
@@ -10562,25 +10793,25 @@ word find-word tok @ tok-len @ find-name end
 #add-word [*] -> [* | entry:Entry]
 # The token as a new definition, not seen yet.
 word add-word
-    nwords @ 128 * dict +
+    dict nwords @ Entry.[]
     tok @ tok-len @ bucket
-    let e b in
-        e tok @ Entry.name!
-        e tok-len @ Entry.name_len!
-        e b @ Entry.next!
+    let e:Entry b in
+        tok @ e.name!
+        tok-len @ e.name_len!
+        b @ e.next!
         b e !
-        e prio @ Entry.prio!
+        prio @ e.prio!
         prio 0 ! prio-set 0 !
-        e -1 Entry.label!
-        0 e Entry.next@
-        let count p in
+        -1 e.label!
+        0 e.next@
+        let count p:Entry in
             while p 0 != do
-                p @ p 8 + @ tok @ tok-len @ s= if
+                p.name@ p.name_len@ tok @ tok-len @ s= if
                     count 1 + count!
                 end
-                p 64 + @ p!
+                p.next@ p!
             end
-            e count Entry.before!
+            count e.before!
         end
         nwords nwords @ 1 + !
         e lw-note
@@ -10588,17 +10819,17 @@ word add-word
     end
 end
 
-#extern? [* | entry] -> [* | flag:flag]
+#extern? [* | entry:Entry] -> [* | flag:flag]
 # An extern's (flag 0x20000).
 word extern?
-    dup 32 + @ 7 == swap 112 + @ 0x20000 band 0 != or
+    dup Entry.kind@ 7 == swap Entry.flags@ 0x20000 band 0 != or
 end
 
-#quiet-def [* | entry] -> [*]
+#quiet-def [* | entry:Entry] -> [*]
 # A definition compile-time code made: the next of its name
 # replaces it without a notice (flag 0x10000).
 word quiet-def
-    112 + dup @ 0x10000 bor !
+    Entry.flags.addr dup @ 0x10000 bor !
 end
 
 #notice-out [*, addr:ptr | n:int] -> [*]
@@ -10617,20 +10848,21 @@ end
 
 inline :asm rp [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x39e0] } ;           # --repl's session (see repl-run; 0: none)
 
-#same-signature? [*, entry | entry'] -> [* | flag:flag]
+#same-signature? [*, entry:Entry | entry':Entry] -> [* | flag:flag]
 # The two externs' signatures are the same: their results, parameters,
 # whether they are variadic or bare calls (one without a signature, an
 # extern under a word's name: the same).
 word same-signature?
-    let a b in
-        a 32 + @ 7 == b 32 + @ 7 == and not if 1 ret end
-        a 40 + @ b 40 + @
-        let sa sb in
+    let a:Entry b:Entry in
+        a.kind@ 7 == b.kind@ 7 == and not if 1 ret end
+        a.body@ b.body@
+        let sa:ExternSig sb:ExternSig in
             sa 0 == sb 0 == or if 1 ret end
-            sa 8 + @ sb 8 + @ != if 0 ret end
+            sa.count@ sb.count@ != if 0 ret end
             # (a type named, as long or size_t, is a record of its name,
-            # one for each declaration: the names compared)
-            sa 8 + @ 4 +
+            # one for each declaration: the names compared; every cell of
+            # the signature, the types after its fields)
+            sa.count@ ExternSig.size 8 / +
             let k in
                 k for
                     sa k r@ - 8 * + @ sb k r@ - 8 * + @
@@ -10638,9 +10870,9 @@ word same-signature?
                         x y != if
                             x 0 < y 0 < and not if 0 ret end
                             0 x - 0 y -
-                            let rx ry in
-                                rx 8 + @ ry 8 + @ != if 0 ret end
-                                rx 16 + rx @ ry 16 + ry @ s= not if 0 ret end
+                            let rx:CTypeName ry:CTypeName in
+                                rx.tagged@ ry.tagged@ != if 0 ret end
+                                rx.name.addr rx.len@ ry.name.addr ry.len@ s= not if 0 ret end
                             end
                         end
                     end
@@ -10651,7 +10883,7 @@ word same-signature?
     end
 end
 
-#shadow-notice [*, old:Entry | new] -> [*]
+#shadow-notice [*, old:Entry | new:Entry] -> [*]
 # A definition of a name defined before, told (as l2c tells it).
 word shadow-notice
     # (none for a definition taking the built-in syscall's place: as
@@ -10660,19 +10892,19 @@ word shadow-notice
         drop drop ret
     end
     ct-tb-n @
-    let old e s in
-        e 72 + @ old 72 + @
+    let old:Entry e:Entry s in
+        e.prio@ old.prio@
         let now before in
             # (none for a definition compile-time code made or gave a body,
             # a cimport'd extern under a word, an extern declared again)
             # (nor in the REPL, as l2c's)
-            old 112 + @ e 112 + @ bor 0x10000 band tail-quiet @ or rp @ 0 != or if
+            old.flags@ e.flags@ bor 0x10000 band tail-quiet @ or rp @ 0 != or if
                 ret
             end
             now before < if e else now before > if old else 0 end end
-            let lo in
+            let lo:Entry in
                 lo if
-                    lo extern? lo 72 + @ 0 < and if
+                    lo extern? lo.prio@ 0 < and if
                         ret
                     end
                 else
@@ -10684,16 +10916,16 @@ word shadow-notice
                 end
             end
             now before > if
-                "[note] word " tb-append e @ e 8 + @ tb-append ": using priority " tb-append
+                "[note] word " tb-append e.name@ e.name_len@ tb-append ": using priority " tb-append
                 now tb-dec " over " tb-append before tb-dec
             else now before < if
-                "[note] word " tb-append e @ e 8 + @ tb-append ": priority " tb-append
+                "[note] word " tb-append e.name@ e.name_len@ tb-append ": priority " tb-append
                 now tb-dec " is below the selected priority " tb-append before tb-dec
                 "; retained as a shadowed candidate" tb-append
             else warn-redef @ opt-werror @ or if
                 # (-W redefine, --Werror: a diagnostic at the definition's
                 # end, the token)
-                "redefining word " tb-append e @ e 8 + @ tb-append " (priority " tb-append
+                "redefining word " tb-append e.name@ e.name_len@ tb-append " (priority " tb-append
                 now tb-dec ")" tb-append
                 s tb-take str-text
                 rd-tok @ if rd-line @ rd-tok @ col-of rd-len @ else tok-line @ tok-column tok-len @ end
@@ -10701,7 +10933,7 @@ word shadow-notice
                 # an importer's text, after an import's read again)
                 rd-tok @ if rd-tok @ else tok @ end
                 let ta in
-                    file @ if ta file @ 40 + @ >= ta file @ 32 + @ < and else 1 end if
+                    file @ if ta file @ File.start@ >= ta file @ File.end@ < and else 1 end if
                         file @
                     else
                         ta addr-file dup 0 == if drop file @ end
@@ -10713,7 +10945,7 @@ word shadow-notice
                 rd-tok 0 !
                 ret
             else
-                "[warn] redefining word " tb-append e @ e 8 + @ tb-append " (priority " tb-append
+                "[warn] redefining word " tb-append e.name@ e.name_len@ tb-append " (priority " tb-append
                 now tb-dec ")" tb-append
             end end end
             '\n' tb-byte
@@ -10728,17 +10960,17 @@ inline :asm wce-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xc40] } ;  
 inline :asm wce-k [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xc60] } ;        # (a word's end being published)
 inline :asm pub-quiet [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xc48] } ;    # the next publish tells no one (a const)
 
-#publish [* | entry] -> [*]
+#publish [* | entry:Entry] -> [*]
 # The definition seen from now on, unless one of a higher
 # priority is, and its events published (as l2c's: word.compile.end for a
 # word or an :asm word ending, then definition.candidates.changed and
 # definition.selection.changed when what the name selects changed).
 word publish
     ev-quiet? pub-quiet @ or over rs-again? or if wce-a 0 ! pub-quiet 0 ! publish-sel ret end
-    let e in
-        e @ e 8 + @ find-name
+    let e:Entry in
+        e.name@ e.name_len@ find-name
         e publish-sel
-        e @ e 8 + @ find-name
+        e.name@ e.name_len@ find-name
         e rot rot publish-events
     end
 end
@@ -10747,13 +10979,13 @@ inline :asm opt-nopass [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xc50] 
 inline :asm ltok-depth [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xc58] } ;   # the expansions the last token read came from (mdepth's)
                                         # (1 loop-unroll, 2 peephole, 4 constant-fold)
 
-#abs-path-str [*, addr:ptr | n:int] -> [* | str]
+#abs-path-str [*, addr:ptr | n:int] -> [* | str:Text]
 # A path made absolute (the working directory before it)
 # and without its . and .. parts, as realpath gives it (links not followed).
 word abs-path-str
-    16 ct-alloc
-    let a n r in
-        r a ! r 8 + n !
+    Text.size ct-alloc
+    let a n r:Text in
+        a r.at! n r.len!
         r file-abs-path
     end
 end
@@ -10843,23 +11075,23 @@ word emission-dce-events
     1
     let i in
         while i nwords @ < do
-            i 128 * dict +
-            let e in
-                e Entry.kind@
+            dict i Entry.[]
+            let e:Entry in
+                e.kind@
                 let k in
                     # (a word compile-only only by the compile-time words
                     # it uses is a runtime word to l2c)
                     k 1 != k 4 != and k 5 != and k 6 != and k 7 != and
-                    e Entry.flags@ 0x20004 band 0 == and
-                    i 56 * taints + 40 + @ 1 == k 6 == and or
+                    e.flags@ 0x20004 band 0 == and
+                    taints i Taint.[] Taint.has@ 1 == k 6 == and or
                     # (and an immediate word: a runtime word to l2c)
-                    k 6 == e Entry.flags@ 0x20005 band 1 == and or
-                    e Entry.flags@ 0x4000000 band 0 != or
-                    e Entry.seen@ 0 != and reached i + c@ 0 == and
-                    e Entry.name@ e Entry.name_len@ "main" s= not and if
+                    k 6 == e.flags@ 0x20005 band 1 == and or
+                    e.flags@ 0x4000000 band 0 != or
+                    e.seen@ 0 != and reached i + c@ 0 == and
+                    e.name@ e.name_len@ "main" s= not and if
                         map-make
                         let pl in
-                            pl "name" 1 e Entry.name@ e Entry.name_len@ ct-str map-sput
+                            pl "name" 1 e.name@ e.name_len@ ct-str map-sput
                             pl "reason" 1 "unreachable" ct-str map-sput
                             "dce.eliminate" pl ev-publish
                         end
@@ -10890,37 +11122,37 @@ word emit-word-walk
     0
     let i in
         while i nwords @ < do
-            i 128 * dict + Entry.flags.addr dup @ -33554433 band !
+            dict i Entry.[] Entry.flags.addr dup @ -33554433 band !
             i 1 + i!
         end
     end
     1
     let i in
         while i nwords @ < do
-            i 128 * dict +
-            let e in
+            dict i Entry.[]
+            let e:Entry in
                 e rg-emit-before
                 # (l2c's emission stops at a word it cannot emit: its error)
                 reached i + c@ if e word-fails? else 0 end if
                     # (-v's count goes on, as l2c's; its v3 lines stop at it)
-                    vb @ if vb @ 216 + @ else 0 end not if ret end
-                    vb @ 240 + @ 0 == if vb @ 240 + vb @ 6624 + @ 1 + ! end
+                    vb @ if vb @ Verbose.emitting@ else 0 end not if ret end
+                    vb @ Verbose.failed@ 0 == if vb @ vb @ Verbose.ndefs@ 1 + Verbose.failed! end
                 end
-                e Entry.flags@ 0x2000000 band if
-                    e Entry.flags.addr dup @ -33554433 band !
+                e.flags@ 0x2000000 band if
+                    e.flags.addr dup @ -33554433 band !
                 else
                     # (a definition compile-time code registered, compiled
                     # after the input: at its place, as l2c's)
-                    e Entry.seen@ 0 == e Entry.flags@ 0x10000 band 0 != and if
-                        e Entry.name@ e Entry.name_len@ find-name
-                        let s in
-                            s e > if s Entry.flags@ 0x2000000 band 0 == else 0 end if
+                    e.seen@ 0 == e.flags@ 0x10000 band 0 != and if
+                        e.name@ e.name_len@ find-name
+                        let s:Entry in
+                            s e > if s.flags@ 0x2000000 band 0 == else 0 end if
                                 s emit-word-event
-                                s Entry.flags.addr dup @ 0x2000000 bor !
+                                s.flags.addr dup @ 0x2000000 bor !
                             else
                                 # (its code not compiled yet: an error stops
                                 # the compile before it is)
-                                s e == reached i + c@ 0 != and e Entry.kind@ 0 == and if
+                                s e == reached i + c@ 0 != and e.kind@ 0 == and if
                                     e 0 emit-events-of
                                 end
                             end
@@ -10935,23 +11167,23 @@ word emit-word-walk
     end
 end
 
-#ref-bad? [* | ref] -> [* | flag:flag]
+#ref-bad? [* | ref:Ref] -> [* | flag:flag]
 # The reference is an error where the program runs it (see
 # check-refs).
 word ref-bad?
-    let e in
+    let e:Ref in
         # (one kept for the report of a compile-only word: taint-pre-refs's)
-        e 48 + @ 5 >= if 0 ret end
-        e 48 + @ 4 == if e ref-runtime-only? ret end
-        e 48 + @ 2 == e 48 + @ 3 == or if 1 ret end
-        e @ e 8 + @ find-name
-        dup 0 != if Entry.kind@ dup 1 == swap 5 == or e 48 + @ 1 == or else drop 1 end
+        e.why@ 5 >= if 0 ret end
+        e.why@ 4 == if e ref-runtime-only? ret end
+        e.why@ 2 == e.why@ 3 == or if 1 ret end
+        e.name@ e.name_len@ find-name
+        dup 0 != if Entry.kind@ dup 1 == swap 5 == or e.why@ 1 == or else drop 1 end
         # (a call the optimizer took: none)
         dup if drop e ref-folded? not end
     end
 end
 
-#word-fails? [* | entry] -> [* | flag:flag]
+#word-fails? [* | entry:Entry] -> [* | flag:flag]
 # Emitting the word is an error (an unknown or compile-only
 # word it uses: see check-refs and check-taints).
 word word-fails?
@@ -10959,51 +11191,51 @@ word word-fails?
     let w i in
         while i nrefs @ < do
             i refs entry
-            let r in
-                r 40 + @ w == if r ref-bad? if 1 ret end end
+            let r:Ref in
+                r.by@ w == if r ref-bad? if 1 ret end end
             end
             i 1 + i!
         end
-        w dict - 128 / 56 * taints +
-        let t in
-            t 40 + @ if
-                t @ t 8 + @ find-name
+        taints w dict - Entry.size / Taint.[]
+        let t:Taint in
+            t.has@ if
+                t.name@ t.name_len@ find-name
                 let c in
-                    c 0 == if 1 else c dict - 128 / 56 * taints + 40 + @ not end
+                    c 0 == if 1 else taints c dict - Entry.size / Taint.[] Taint.has@ not end
                 end
             else 0 end
         end
     end
 end
 
-#vb-rt? [* | entry] -> [* | flag:flag]
+#vb-rt? [* | entry:Entry] -> [* | flag:flag]
 # While -v counts the definitions emitted: one compile-only by what it
 # calls alone (l2c's runtime word).
 word vb-rt?
-    vb @ if vb @ 216 + @ else 0 end if 112 + @ 0x8020000 band 0x8000000 == else drop 0 end
+    vb @ if vb @ Verbose.emitting@ else 0 end if Entry.flags@ 0x8020000 band 0x8000000 == else drop 0 end
 end
 
-#emit-word-event [* | entry] -> [*]
+#emit-word-event [* | entry:Entry] -> [*]
 # Its events (see emit-word-events), when the program keeps it.
 word emit-word-event
-    let e in
+    let e:Entry in
         # (-v counting: one compile-only by its callees alone is l2c's
         # runtime word, which its emission fails at)
-        e 32 + @ 0 == e 32 + @ 2 == or e vb-rt? or
-        e 112 + @ 0x20004 band 0 == e vb-rt? or
-        and e 80 + @ 0 != and reached e dict - 128 / + c@ 0 != and
+        e.kind@ 0 == e.kind@ 2 == or e vb-rt? or
+        e.flags@ 0x20004 band 0 == e vb-rt? or
+        and e.seen@ 0 != and reached e dict - Entry.size / + c@ 0 != and
         # (an inline word is in its callers, but main, and a
         # struct's, l2c's regular words)
-        e 32 + @ 2 == e 112 + @ 0x800000 band 0 == and e 112 + @ 128 band 0 != or
-        e @ e 8 + @ "main" s= not and
+        e.kind@ 2 == e.flags@ 0x800000 band 0 == and e.flags@ 128 band 0 != or
+        e.name@ e.name_len@ "main" s= not and
         # (and one kept whole or whose address is taken, as l2c)
-        e 112 + @ 0x1000200 band 0 == and not and if
-            e 88 + @ e dict - 128 / 1 +
+        e.flags@ 0x1000200 band 0 == and not and if
+            e.label@ e dict - Entry.size / 1 +
             let at j in
                 # (its size: to the next definition's label)
                 on @
                 while j nwords @ < do
-                    j 128 * dict + Entry.label@ dup at > if nip nwords @ j! else drop j 1 + j! end
+                    dict j Entry.[] Entry.label@ dup at > if nip nwords @ j! else drop j 1 + j! end
                 end
                 at 0 < if drop 0 else at - end
                 e swap emit-events-of
@@ -11012,30 +11244,30 @@ word emit-word-event
     end
 end
 
-#rg-note [* | entry] -> [*]
+#rg-note [* | entry:Entry] -> [*]
 # A definition compile-time code registered while another was
 # being read: l2c's is before it (l2c registers a definition at its end).
 word rg-note
     let r in
         cur-def @ if
             rg-tab @ 0 == if "rg-tab" grow-table rg-tab swap ! end
-            rg-tab @ rg-n @ 16 * +
-            let q in q r ! q 8 + cur-def @ ! end
+            rg-tab @ rg-n @ Registered.[]
+            let q:Registered in r q.entry! cur-def @ q.by! end
             rg-n rg-n @ 1 + !
         end
     end
 end
 
-#rg-superseded? [* | entry] -> [* | flag:flag]
+#rg-superseded? [* | entry:Entry] -> [* | flag:flag]
 # A registered definition registered again after it.
 word rg-superseded?
-    dup dict - 128 / 1 +
-    let r j in
+    dup dict - Entry.size / 1 +
+    let r:Entry j in
         while j nwords @ < do
-            j 128 * dict +
-            let x in
-                x Entry.seen@ 0 == x Entry.flags@ 0x10000 band 0 != and
-                x Entry.name@ x Entry.name_len@ r @ r 8 + @ s= and if 1 ret end
+            dict j Entry.[]
+            let x:Entry in
+                x.seen@ 0 == x.flags@ 0x10000 band 0 != and
+                x.name@ x.name_len@ r.name@ r.name_len@ s= and if 1 ret end
             end
             j 1 + j!
         end
@@ -11043,26 +11275,26 @@ word rg-superseded?
     end
 end
 
-#rg-emit-before [* | entry] -> [*]
+#rg-emit-before [* | entry:Entry] -> [*]
 # The events of the definitions registered while it was read
 # (see rg-note), before its own.
 word rg-emit-before
     0
     let e i in
         while i rg-n @ < do
-            rg-tab @ i 16 * +
-            let q in
-                q 8 + @ e == if q @ rg-superseded? not else 0 end if
-                    q @ dup @ swap 8 + @ find-name q @
-                    let s r in
-                        s if reached s dict - 128 / + c@ else 0 end
-                        s Entry.flags@ 0x2000000 band 0 == and if
+            rg-tab @ i Registered.[]
+            let q:Registered in
+                q.by@ e == if q.entry@ rg-superseded? not else 0 end if
+                    q.entry@ dup Entry.name@ swap Entry.name_len@ find-name q.entry@
+                    let s:Entry r:Entry in
+                        s if reached s dict - Entry.size / + c@ else 0 end
+                        s.flags@ 0x2000000 band 0 == and if
                             s r > if
                                 s emit-word-event
                             else
-                                r 32 + @ 0 == if r 0 emit-events-of end
+                                r.kind@ 0 == if r 0 emit-events-of end
                             end
-                            s Entry.flags.addr dup @ 0x2000000 bor !
+                            s.flags.addr dup @ 0x2000000 bor !
                         end
                     end
                 end
@@ -11072,31 +11304,31 @@ word rg-emit-before
     end
 end
 
-#vb-note [* | entry] -> [*]
+#vb-note [* | entry:Entry] -> [*]
 # A definition the emission publishes word.compile.end of, noted for -v
 # (see vb-emitting).
 word vb-note
-    vb @ 6592 + @ vb @ 6624 + @ 8 * + swap !
-    vb @ 6624 + dup @ 1 + !
+    vb @ Verbose.defs@ vb @ Verbose.ndefs@ 8 * + swap !
+    vb @ Verbose.ndefs.addr dup @ 1 + !
 end
 
 #emit-events-of [*, entry:Entry | size:int] -> [*]
 # emit.section and word.compile.end of the word emitted.
 word emit-events-of
-    let e sz in
+    let e:Entry sz in
         # (-v counting the definitions emitted: noted, no events)
-        vb @ if vb @ 216 + @ else 0 end if e vb-note ret end
+        vb @ if vb @ Verbose.emitting@ else 0 end if e vb-note ret end
         map-make
         let pl in
             pl "section" 1 "text" ct-str map-sput
-            pl "word" 1 e @ e 8 + @ ct-str map-sput
+            pl "word" 1 e.name@ e.name_len@ ct-str map-sput
             pl "bytes_appended" 0 sz map-sput
             "emit.section" pl ev-publish
         end
         map-make
         let pl in
-            pl "name" 1 e @ e 8 + @ ct-str map-sput
-            pl "kind" 1 e 112 + @ 0x200010 band if "asm" else "regular" end ct-str map-sput
+            pl "name" 1 e.name@ e.name_len@ ct-str map-sput
+            pl "kind" 1 e.flags@ 0x200010 band if "asm" else "regular" end ct-str map-sput
             pl "duration_ns" 0 0 map-sput
             pl "size_bytes" 0 0 map-sput
             "word.compile.end" pl ev-publish
@@ -11168,13 +11400,13 @@ word root-cimport-size
             nincs @ 2 - for
                 dup 0 < if
                     drop drop drop
-                    nincs @ r@ - incs entry dup @ swap 8 + @ open-at
+                    nincs @ r@ - incs entry dup Text.at@ swap Text.len@ open-at
                 end
             end
             2 for
                 dup 0 < if
                     drop drop drop
-                    2 r@ - incs entry dup @ swap 8 + @ open-at
+                    2 r@ - incs entry dup Text.at@ swap Text.len@ open-at
                 end
             end
         end
@@ -11355,7 +11587,7 @@ word compile-begin-event
         let pl in
             pl "source" 1 a n abs-path-str map-sput
             fd statbuf syscall.fstat drop
-            statbuf 48 + @
+            statbuf Stat.size@
             dup 1 + ct-alloc
             let sz buf in
                 fd buf sz read-full drop
@@ -11375,8 +11607,8 @@ end
 # path and its depth.  Only the event stream takes them (no handler is
 # subscribed yet).
 
-inline :asm isc-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xc98] } ;        # the files walked: count, and their
-inline :asm isc-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xca0] } ;      # device and inode (16 bytes each)
+inline :asm isc-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xc98] } ;        # the files walked: how many,
+inline :asm isc-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xca0] } ;      # which (FileId)
 inline :asm isc-depth [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xca8] } ;    # the depth of the file being walked
 inline :asm isc-stop [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xcb0] } ;     # an import line l2c's preprocessor rejects
                                         # was met: the walk stops there
@@ -11407,20 +11639,20 @@ word isc-find
         nincs @ 2 - for
             dup 0 < if
                 drop drop drop
-                nincs @ r@ - incs entry dup @ swap 8 + @ open-at
+                nincs @ r@ - incs entry dup Text.at@ swap Text.len@ open-at
             end
         end
         2 for
             dup 0 < if
                 drop drop drop
-                2 r@ - incs entry dup @ swap 8 + @ open-at
+                2 r@ - incs entry dup Text.at@ swap Text.len@ open-at
             end
         end
         tok ot ! tok-len on !
     end
 end
 
-#isc-payload [*, addr:ptr, n:int, depth:int | payload] -> [*]
+#isc-payload [*, addr:ptr, n:int, depth:int | payload:Map] -> [*]
 # An import event's payload (its path, depth).
 word isc-payload
     let a n d pl in
@@ -11434,18 +11666,18 @@ end
 word isc-file
     let a n fd in
         fd statbuf syscall.fstat drop
-        statbuf @ statbuf 8 + @ statbuf 48 + @
+        statbuf Stat.dev@ statbuf Stat.ino@ statbuf Stat.size@
         let dev ino size in
             isc-n @ for
-                isc-tab @ r@ 1 - 16 * +
-                let t in
-                    t @ dev == t 8 + @ ino == and if
+                isc-tab @ r@ 1 - FileId.[]
+                let t:FileId in
+                    t.dev@ dev == t.ino@ ino == and if
                         fd syscall.close drop ret
                     end
                 end
             end
-            isc-tab @ isc-n @ 16 * +
-            let t in t dev ! t 8 + ino ! end
+            isc-tab @ isc-n @ FileId.[]
+            let t:FileId in dev t.dev! ino t.ino! end
             isc-n isc-n @ 1 + !
             map-make
             let pl in
@@ -11720,19 +11952,19 @@ word drop-unused-macros
     0
     let i in
         while i nwords @ < do
-            i 128 * dict +
-            let e in
-                e Entry.kind@ 5 == e Entry.kind@ 6 == e Entry.flags@ 2 band 0 != and or
+            dict i Entry.[]
+            let e:Entry in
+                e.kind@ 5 == e.kind@ 6 == e.flags@ 2 band 0 != and or
                 # (a const registered: l2c's macro)
-                e Entry.kind@ 1 == e Entry.flags@ 0x40000 band 0 != and or
-                e Entry.seen@ 0 != and e Entry.flags@ 0x80000 band 0 == and
-                e Entry.before@ 0 == and e own-of @ 0 == and if
+                e.kind@ 1 == e.flags@ 0x40000 band 0 != and or
+                e.seen@ 0 != and e.flags@ 0x80000 band 0 == and
+                e.before@ 0 == and e own-of @ 0 == and if
                     0
-                    e Entry.name@ e Entry.name_len@ bucket @
-                    let k p in
+                    e.name@ e.name_len@ bucket @
+                    let k p:Entry in
                         while p 0 != do
-                            p @ p 8 + @ e Entry.name@ e Entry.name_len@ s= if k 1 + k! end
-                            p 64 + @ p!
+                            p.name@ p.name_len@ e.name@ e.name_len@ s= if k 1 + k! end
+                            p.next@ p!
                         end
                         k 1 == if
                             # (its file the parser's meanwhile: text-origin
@@ -11740,21 +11972,21 @@ word drop-unused-macros
                             file @ file e def-name-at addr-file !
                             e def-record file rot !
                             let rec in
-                                e 0 Entry.seen!
+                                0 e.seen!
                                 map-make
                                 let pl in
                                     pl "operation" 1 "unregister" ct-str map-sput
                                     pl "candidate" 11 e map-sput
                                     pl "candidate-before" 8 rec map-sput
                                     pl "candidate-after" 7 0 map-sput
-                                    pl "name" 1 e Entry.name@ e Entry.name_len@ ct-str map-sput
+                                    pl "name" 1 e.name@ e.name_len@ ct-str map-sput
                                     pl "previous-selected" 11 e map-sput
                                     pl "selected" 7 0 map-sput
                                     "definition.candidates.changed" pl ev-publish
                                 end
                                 map-make
                                 let pl in
-                                    pl "name" 1 e Entry.name@ e Entry.name_len@ ct-str map-sput
+                                    pl "name" 1 e.name@ e.name_len@ ct-str map-sput
                                     pl "previous-handle" 11 e map-sput
                                     pl "selected-handle" 7 0 map-sput
                                     pl "cause" 1 "unregister" ct-str map-sput
@@ -11770,28 +12002,28 @@ word drop-unused-macros
     end
 end
 
-#const-announce [* | entry] -> [*]
+#const-announce [* | entry:Entry] -> [*]
 # A const used the first time: registered then (as l2c does,
 # as a macro).
 word const-announce
-    let e in
-        e 112 + @ 0x40000 band if ret end
-        e 112 + dup @ 0x40000 bor !
+    let e:Entry in
+        e.flags@ 0x40000 band if ret end
+        e.flags@ 0x40000 bor e.flags!
         ev-quiet? if ret end
         e 0 e publish-events
     end
 end
 
-#publish-events [*, entry, prev:Entry | cur:Entry] -> [*]
+#publish-events [*, entry:Entry, prev:Entry | cur:Entry] -> [*]
 # The events of a definition registered, the name's
 # selected definition before and after.
 word publish-events
-    let e prev cur in
+    let e:Entry prev:Entry cur in
         # (l2s's own syscall, the first entry, is a form of l2c's parser:
         # no candidate there)
         prev dict == if 0 prev! end
-        e 80 + @
-        cur dict == if e cur! e 80 + 1 ! end
+        e.seen@
+        cur dict == if e cur! 1 e.seen! end
         let sel0 in
         begin
             wce-k wce-a @ !
@@ -11800,7 +12032,7 @@ word publish-events
                 let pl in
                     pl "duration_ns" 0 0 map-sput
                     pl "kind" 1 wce-a @ wce-n @ ct-str map-sput
-                    pl "name" 1 e @ e 8 + @ ct-str map-sput
+                    pl "name" 1 e.name@ e.name_len@ ct-str map-sput
                     pl "size_bytes" 0 0 map-sput
                     wce-a 0 !
                     "word.compile.end" pl ev-publish
@@ -11809,8 +12041,8 @@ word publish-events
             # (a definition ct-definition-predeclare-all registered ahead
             # stands for this one: not registered again, as in l2c)
             prev 0 != prev e != and if
-                prev 112 + @ 0x100000 band e 112 + @ 0x100000 band not and if
-                    prev 112 + dup @ -1048577 band !
+                prev.flags@ 0x100000 band e.flags@ 0x100000 band not and if
+                    prev.flags@ -1048577 band prev.flags!
                     break
                 end
             end
@@ -11823,16 +12055,16 @@ word publish-events
                 # (a word's record as its end registers it: compile-only
                 # only by a modifier after it, as in l2c)
                 wce-k @ if
-                    e 112 + @
+                    e.flags@
                     let fl in
-                        e 112 + fl -5 band !
+                        fl -5 band e.flags!
                         pl "candidate-after" 8 e def-record map-sput
-                        e 112 + fl !
+                        fl e.flags!
                     end
                 else
                     pl "candidate-after" 8 e def-record map-sput
                 end
-                pl "name" 1 e @ e 8 + @ ct-str map-sput
+                pl "name" 1 e.name@ e.name_len@ ct-str map-sput
                 prev if pl "previous-selected" 11 prev map-sput else pl "previous-selected" 7 0 map-sput end
                 cur if pl "selected" 11 cur map-sput else pl "selected" 7 0 map-sput end
                 "definition.candidates.changed" pl ev-publish
@@ -11841,7 +12073,7 @@ word publish-events
             prev cur != if "definition.selection.changed" ev-taken? else 0 end if
                 map-make
                 let pl in
-                    pl "name" 1 e @ e 8 + @ ct-str map-sput
+                    pl "name" 1 e.name@ e.name_len@ ct-str map-sput
                     prev if pl "previous-handle" 11 prev map-sput else pl "previous-handle" 7 0 map-sput end
                     cur if pl "selected-handle" 11 cur map-sput else pl "selected-handle" 7 0 map-sput end
                     pl "cause" 1 "register" ct-str map-sput
@@ -11850,42 +12082,42 @@ word publish-events
             end
             break
         again
-        e 80 + sel0 !
+        sel0 e.seen!
         end
     end
 end
 
 word publish-sel
-    let e in
-        e @ e 8 + @ find-name
-        let old in
+    let e:Entry in
+        e.name@ e.name_len@ find-name
+        let old:Entry in
             old 0 != if
                 old e shadow-notice
             end
             old 0 != if
-                old Entry.prio@ e 72 + @ > if
+                old.prio@ e.prio@ > if
                     ret
                 end
-                old 0 Entry.seen!
+                0 old.seen!
             end
-            e 80 + 1 !
+            1 e.seen!
         end
     end
 end
 
-#put-def-label [* | entry] -> [*]
+#put-def-label [* | entry:Entry] -> [*]
 # The definition's label.
 word put-def-label
-    let e in
+    let e:Entry in
         # (while the program is read: its ops begin, the label the first)
         rc-off @ not obuf @ code == and if
             e rc-begin
-            e 88 + on @ !
+            on @ e.label!
             ret
         end
         opt-align @ if "    align 16" say end
-        e 88 + on @ !
-        e @ e 8 + @ put-name ":" say
+        on @ e.label!
+        e.name@ e.name_len@ put-name ":" say
         e 0 ssa-chk-enter
     end
 end
@@ -11900,16 +12132,16 @@ word rename-labels 0 rename-labels-from end
 # text's).
 word rename-labels-from
     nwords @ swap - 0 max for
-        nwords @ r@ - 128 * dict +
-        let e in
+        dict nwords @ r@ - Entry.[]
+        let e:Entry in
             # (a definition renamed by compile-time code: its label too)
-            e Entry.label@ 0 >= e Entry.seen@ not e Entry.flags@ 64 band or and if
-                e Entry.before@
+            e.label@ 0 >= e.seen@ not e.flags@ 64 band or and if
+                e.before@
                 let k in
                     k 52 >= if
                         "too many definitions of a name" l2s-die
                     end
-                    obuf @ e Entry.label@ +
+                    obuf @ e.label@ +
                     dup '?' c!
                     1 + k 26 < if
                         k 'a' +
@@ -11939,7 +12171,7 @@ word put-label
     rc-sfx @ 0 > if "__inl" type rc-sfx @ 1 - put-dec end
 end
 
-inline :asm if-pend [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2350] } ;    # the elif chains' if ends not placed: (label, first op) pairs,
+inline :asm if-pend [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2350] } ;    # the elif chains' if ends not placed (PendingIf),
 inline :asm if-pendn [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2358] } ;   # how many, and the room
 inline :asm if-pendcap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2360] } ;
 inline :asm c-cbs [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2368] } ;    # the program declares a callback
@@ -11967,14 +12199,8 @@ inline :asm flt-cap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2380] } 
 # meet at different depths) a read across that place is an error.  A
 # named range (`lo hi range NAME in`, see arr.sl) pushes hi with >r before
 # its loop (__for_kept): its index is that cell less the counter.
-#
-# A loop's record (64 bytes): its loop label (-1: its code is text, not
-# ops; -2: compile-time code made it), its name (address, length; 0 for
-# none), the depth with its counter pushed, li-unk at its start, wdepth
-# at its start, 1 when the cell over its counter is the >r cell of a named
-# range, its line.
 
-inline :asm li-stk [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x45c0] } ;    # the open for loops' records (li-rec), how many, the room
+inline :asm li-stk [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x45c0] } ;    # the open for loops (Loop), how many, the room
 inline :asm li-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x45c8] } ;
 inline :asm li-cap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x45d0] } ;
 inline :asm li-floor [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x45d8] } ;  # the first record the body being read sees (a definition's, an inline word's copy's)
@@ -11985,20 +12211,20 @@ inline :asm li-dead [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x45f8] } 
 inline :asm li-used [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4600] } ;   # the definition reads a loop's index
 inline :asm li-marks [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4608] } ;  # a byte for each label: its loop keeps N beside its counter; the room
 inline :asm li-mcap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4610] } ;
-inline :asm li-rfx [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4618] } ;    # each word's effect on the return stack once found (by entry: its name's address, cells + 2^32), the room
+inline :asm li-rfx [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4618] } ;    # each word's effect on the return stack (RstackMove, by entry), the room
 inline :asm li-rcap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4620] } ;
 inline :asm li-uname [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4628] } ;  # where the depth was lost last: a word's name (address, length), the line, 1 a word or 2 ways that meet
 inline :asm li-ulen [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4630] } ;
 inline :asm li-uline [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4638] } ;
 inline :asm li-ukind [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4640] } ;
-inline :asm li-labs [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4648] } ;   # the labels ways go to (24 bytes: label, depth, 1 when it is known), how many, the room, the definition's first
+inline :asm li-labs [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4648] } ;   # the labels ways go to (LoopLabel), how many, the room, the definition's first
 inline :asm li-nlab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4650] } ;
 inline :asm li-lcap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4658] } ;
 inline :asm li-lflr [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4660] } ;
 inline :asm li-wst [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4668] } ;    # the depth before each with frame open (by its depth), the room
 inline :asm li-wcap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4670] } ;
 inline :asm li-lit-tc [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4678] } ; # the token count at the last integer literal compiled (loop-index takes it back)
-inline :asm li-sv [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4680] } ;     # the states of the definitions read inside others (li-enter), how many
+inline :asm li-sv [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4680] } ;     # the states of the definitions others are read inside (LoopState), how many
 inline :asm li-svn [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4688] } ;
 inline :asm li-kept [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4690] } ;   # the next for loop's index is its counter's distance to the cell over it (__for_kept)
 inline :asm cli-stk [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4698] } ;   # compile-time code's for loops (32 bytes: name, its length, kept, the with depth), how many, the room, the first the body sees
@@ -12009,9 +12235,9 @@ inline :asm cli-lit-at [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x46b8]
 inline :asm cli-lit-tc [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x46c0] } ;
 inline :asm cli-kept [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x46c8] } ;  # compile-time code's next for loop is kept (__for_kept)
 
-#li-rec [* | i:int] -> [* | rec]
-# Loop record i.
-word li-rec 64 * li-stk @ + end
+#li-rec [* | i:int] -> [* | r:Loop]
+# The open for loop i.
+word li-rec li-stk @ swap Loop.[] end
 
 #li-push [*, label, addr:ptr | n:int] -> [*]
 # A for loop opened, its counter pushed (counted in li-rd already).
@@ -12019,13 +12245,13 @@ word li-push
     let l a n in
         li-n @ li-cap @ >= if
             li-cap li-cap @ 2 * 16 max !
-            li-stk @ 0 == if li-cap @ 64 * halloc else li-stk @ li-cap @ 64 * hrealloc end
+            li-stk @ 0 == if li-cap @ Loop.size * halloc else li-stk @ li-cap @ Loop.size * hrealloc end
             li-stk swap !
         end
         li-n @ li-rec
-        let r in
-            r l ! r 8 + a ! r 16 + n ! r 24 + li-rd @ ! r 32 + li-unk @ !
-            r 40 + wdepth @ ! r 48 + li-kept @ ! r 56 + tok-line @ !
+        let r:Loop in
+            l r.label! a r.name! n r.name_len! li-rd @ r.depth! li-unk @ r.lost!
+            wdepth @ r.withs! li-kept @ r.kept! tok-line @ r.line!
         end
         li-kept 0 !
         li-n li-n @ 1 + !
@@ -12037,7 +12263,7 @@ end
 # popped (a body that leaves the depth changed loses it).
 word li-close
     li-n @ li-floor @ > not if ret end
-    li-n @ 1 - li-rec 24 + @
+    li-n @ 1 - li-rec Loop.depth@
     let d in
         li-dead @ not li-rd @ d != and if 0 0 2 li-lost end
         li-rd d 1 - !
@@ -12057,56 +12283,56 @@ word li-lost
     end
 end
 
-#li-rfx-find [* | entry] -> [* | cells]
+#li-rfx-find [* | entry:Entry] -> [* | cells]
 # The word's net effect on the return stack (-1000000000: not known): its
 # R: effect, else its :asm body's moves of r13, else none.
 word li-rfx-find
-    let e in
+    let e:Entry in
         e fx-rdecl
         fx-rok @ if
             fx-rkn @ fx-rbt @ or if fx-rout @ fx-rin @ - else -1000000000 end
             ret
         end
-        e 112 + @ 16 band 0 == if 0 ret end
-        e 120 + @ dup 0 == if ret end
+        e.flags@ 16 band 0 == if 0 ret end
+        e.asmtext@ dup 0 == if ret end
         str-text rs-asm-effect drop
     end
 end
 
-#li-rfx-of [* | entry] -> [* | cells]
+#li-rfx-of [* | entry:Entry] -> [* | cells]
 # li-rfx-find's, found once for each word.
 word li-rfx-of
-    dup dict - 128 /
-    let e i in
+    dup dict - Entry.size /
+    let e:Entry i in
         i li-rcap @ >= if
             i 1024 + li-rcap @ 2 * max
             let c in
-                li-rfx @ 0 == if c 16 * halloc else li-rfx @ c 16 * hrealloc end
+                li-rfx @ 0 == if c RstackMove.size * halloc else li-rfx @ c RstackMove.size * hrealloc end
                 li-rfx swap !
-                li-rfx @ li-rcap @ 16 * + c li-rcap @ - 16 * 0 fill-bytes
+                li-rfx @ li-rcap @ RstackMove.[] c li-rcap @ - RstackMove.size * 0 fill-bytes
                 li-rcap c !
             end
         end
-        li-rfx @ i 16 * +
-        let s in
-            s @ e @ == s 8 + @ 0 != and if s 8 + @ 0x100000000 - ret end
+        li-rfx @ i RstackMove.[]
+        let s:RstackMove in
+            s.name@ e.name@ == s.cells@ 0 != and if s.cells@ 0x100000000 - ret end
             e li-rfx-find
-            s e @ ! dup 0x100000000 + s 8 + swap !
+            e.name@ s.name! dup 0x100000000 + s.cells!
         end
     end
 end
 
-#li-call [* | entry] -> [*]
+#li-call [* | entry:Entry] -> [*]
 # A word of code called (not a macro, a constant or an inline word whose
 # body is read here), in a loop: the depth moved by its effect on the
 # return stack; after one that does not return no way goes on.
 word li-call
-    let e in
+    let e:Entry in
         li-n @ 0 == if ret end
-        e 112 + @ 0x800000000 band if li-dead 1 ! ret end
+        e.flags@ 0x800000000 band if li-dead 1 ! ret end
         e li-rfx-of
         let c in
-            c -1000000000 == if e @ e 8 + @ 1 li-lost ret end
+            c -1000000000 == if e.name@ e.name_len@ 1 li-lost ret end
             li-rd li-rd @ c + !
         end
     end
@@ -12151,25 +12377,24 @@ word li-unwind
     end
 end
 
-#li-lab [* | label] -> [* | rec]
-# The label's record (label, depth, 1 when its depth is known) in the
-# definition's table, made when it is not there.
+#li-lab [* | label] -> [* | r:LoopLabel]
+# The label in the definition's table, put there when it is not in it.
 word li-lab
     let l in
         li-lflr @
         let i in
             while i li-nlab @ < do
-                li-labs @ i 24 * + dup @ l == if ret end drop
+                li-labs @ i LoopLabel.[] dup LoopLabel.label@ l == if ret end drop
                 i 1 + i!
             end
         end
         li-nlab @ li-lcap @ >= if
             li-lcap li-lcap @ 2 * 32 max !
-            li-labs @ 0 == if li-lcap @ 24 * halloc else li-labs @ li-lcap @ 24 * hrealloc end
+            li-labs @ 0 == if li-lcap @ LoopLabel.size * halloc else li-labs @ li-lcap @ LoopLabel.size * hrealloc end
             li-labs swap !
         end
-        li-labs @ li-nlab @ 24 * +
-        dup l ! dup 8 + 0 ! dup 16 + 0 !
+        li-labs @ li-nlab @ LoopLabel.[]
+        let r:LoopLabel in l r.label! 0 r.depth! 0 r.known! r end
         li-nlab li-nlab @ 1 + !
     end
 end
@@ -12179,12 +12404,12 @@ end
 word li-goto-at
     let l d in
         l li-lab
-        let r in
-            r 16 + @ if
-                r 8 + @ d != if 0 0 2 li-lost end
+        let r:LoopLabel in
+            r.known@ if
+                r.depth@ d != if 0 0 2 li-lost end
                 ret
             end
-            r 8 + d ! r 16 + 1 !
+            d r.depth! 1 r.known!
         end
     end
 end
@@ -12205,17 +12430,17 @@ word li-jump li-goto li-dead 1 ! end
 word li-label
     li-n @ 0 == if drop li-dead 0 ! ret end
     li-lab
-    let r in
-        r 16 + @ if
+    let r:LoopLabel in
+        r.known@ if
             li-dead @ if
-                li-rd r 8 + @ !
+                li-rd r.depth@ !
             else
-                r 8 + @ li-rd @ != if 0 0 2 li-lost end
+                r.depth@ li-rd @ != if 0 0 2 li-lost end
             end
         else
             # (a way back to it later is checked against this one; one only
             # a way not followed reaches keeps the depth the code has)
-            r 8 + li-rd @ ! r 16 + 1 !
+            li-rd @ r.depth! 1 r.known!
         end
         li-dead 0 !
     end
@@ -12228,9 +12453,9 @@ word li-pend-join
     let l in
         li-n @ 0 == if ret end
         if-pendn @ for
-            if-pend @ r@ 1 - 16 * + @ li-lab
-            let r in
-                r 16 + @ if l r 8 + @ li-goto-at end
+            if-pend @ r@ 1 - PendingIf.[] PendingIf.label@ li-lab
+            let r:LoopLabel in
+                r.known@ if l r.depth@ li-goto-at end
             end
         end
     end
@@ -12269,11 +12494,11 @@ end
 word li-enter
     cur-def @ 0 == if li-reset end
     li-sv @ 0 == if "li-sv" grow-table li-sv swap ! end
-    li-sv @ li-svn @ 80 * +
-    let s in
-        s li-floor @ ! s 8 + li-rd @ ! s 16 + li-unk @ ! s 24 + li-dead @ !
-        s 32 + li-used @ ! s 40 + li-lflr @ ! s 48 + li-n @ ! s 56 + li-dflr @ !
-        s 64 + li-nlab @ ! s 72 + inl-on @ !
+    li-sv @ li-svn @ LoopState.[]
+    let s:LoopState in
+        li-floor @ s.floor! li-rd @ s.rd! li-unk @ s.unk! li-dead @ s.dead!
+        li-used @ s.used! li-lflr @ s.lflr! li-n @ s.n! li-dflr @ s.dflr!
+        li-nlab @ s.nlab! inl-on @ s.inlining!
     end
     li-svn li-svn @ 1 + !
     li-floor li-n @ ! li-dflr li-n @ ! li-lflr li-nlab @ !
@@ -12287,11 +12512,11 @@ word li-leave
     rc? if li-resolve end
     li-svn @ 0 == if ret end
     li-svn li-svn @ 1 - !
-    li-sv @ li-svn @ 80 * +
-    let s in
-        li-floor s @ ! li-rd s 8 + @ ! li-unk s 16 + @ ! li-dead s 24 + @ !
-        li-used s 32 + @ ! li-lflr s 40 + @ ! li-n s 48 + @ ! li-dflr s 56 + @ !
-        li-nlab s 64 + @ ! s 72 + @ inl-on!
+    li-sv @ li-svn @ LoopState.[]
+    let s:LoopState in
+        li-floor s.floor@ ! li-rd s.rd@ ! li-unk s.unk@ ! li-dead s.dead@ !
+        li-used s.used@ ! li-lflr s.lflr@ ! li-n s.n@ ! li-dflr s.dflr@ !
+        li-nlab s.nlab@ ! s.inlining@ inl-on!
     end
 end
 
@@ -12331,14 +12556,14 @@ word li-lost-why
     end
 end
 
-#li-lost-error [* | rec] -> [*]
+#li-lost-error [* | r:Loop] -> [*]
 # (fails) a read of the loop's index where the depth from it is not known.
 word li-lost-error
-    let r in
+    let r:Loop in
         ct-tb-n @
         let s in
             "[parser-loop-index-invalid] the return stack's depth from the for loop at line " tb-append
-            r 56 + @ tb-dec " to this read of its index is not known: " tb-append
+            r.line@ tb-dec " to this read of its index is not known: " tb-append
             li-lost-why
             s tb-take str-text fail-tok
         end
@@ -12350,24 +12575,24 @@ end
 # resolves (see li-resolve), logged as a cell a name pushes.
 word li-read
     dup li-rec
-    let i r in
-        r @ -2 == if
+    let i r:Loop in
+        r.label@ -2 == if
             ct-tb-n @
             let s in
-                "[parser-loop-index-invalid] the for loop at line " tb-append r 56 + @ tb-dec
+                "[parser-loop-index-invalid] the for loop at line " tb-append r.line@ tb-dec
                 " is one compile-time code made (control.sl's for): its index cannot be read" tb-append
                 s tb-take str-text fail-tok
             end
         end
-        r @ 0 < rc? not or if
+        r.label@ 0 < rc? not or if
             "[parser-loop-index-invalid] a for loop's index can be read only in a definition's code" fail-tok
         end
-        r 32 + @ li-unk @ != if r li-lost-error end
-        r 48 + @ not if r @ li-mark end
+        r.lost@ li-unk @ != if r li-lost-error end
+        r.kept@ not if r.label@ li-mark end
         li-used 1 !
         ct-tb-n @ "__loop_index_" tb-append li-n @ 1 - i - tb-dec tb-take pv-pend-set
         3 "__wl_idx" lg-op
-        28 li-rd @ r 24 + @ - r @ rc-put
+        28 li-rd @ r.depth@ - r.label@ rc-put
     end
 end
 
@@ -12380,9 +12605,9 @@ word li-find
             i li-floor @ <= if -1 ret end
             i 1 - i!
             i li-rec
-            let r in
-                r 16 + @ tok-len @ == if
-                    r 8 + @ r 16 + @ tok @ tok-len @ s= if i ret end
+            let r:Loop in
+                r.name_len@ tok-len @ == if
+                    r.name@ r.name_len@ tok @ tok-len @ s= if i ret end
                 end
             end
         again
@@ -12399,7 +12624,7 @@ word li-seen
         find-local
         let l in
             l -1 != if
-                l locals entry 16 + @ i li-rec 40 + @ > if -1 ret end
+                l locals entry Local.depth@ i li-rec Loop.withs@ > if -1 ret end
             end
         end
         i
@@ -12420,7 +12645,7 @@ end
 word rt-local-kind
     li-n @ li-floor @ > if li-seen 0 >= if 4 ret end end
     find-local dup 0 < if drop 0 ret end
-    locals entry 32 + @ 3 band 1 +
+    locals entry Local.flags@ 3 band 1 +
 end
 
 #for-name [*] -> [*, addr:ptr | n:int]
@@ -12469,11 +12694,11 @@ end
 # The literal logged last taken out of the log (loop-index takes it).
 word lg-untake-lit
     lg-on @ lg-mute @ 0 == and not if ret end
-    lg-n @ 48 < if ret end
-    lg-buf lg-n @ + 48 -
-    let r in
+    lg-n @ LogOp.size < if ret end
+    lg-buf lg-n @ + LogOp.size - as LogOp
+    let r:LogOp in
         r lg-start @ < if ret end
-        r @ 1 == if lg-n lg-n @ 48 - ! kd-notes-cut end
+        r.kind@ 1 == if lg-n lg-n @ LogOp.size - ! kd-notes-cut end
     end
 end
 
@@ -12488,8 +12713,8 @@ word li-ret-cells
         li-n @ f - 0 max
         for
             li-n @ r@ - li-rec
-            let q in
-                q 40 + @ inl-on @ if inl-wd @ else 0 end == if k 1 + k! c 1 + q 48 + @ + c! end
+            let q:Loop in
+                q.withs@ inl-on @ if inl-wd @ else 0 end == if k 1 + k! c 1 + q.kept@ + c! end
             end
         end
         k c
@@ -12514,20 +12739,20 @@ end
 # may when it calls one that may (so the link is kept wherever a throw
 # could pass, except.sl imported or not).
 
-global dfr-tab      # the open scopes' defers, 96 bytes each (see dfr-site)
+global dfr-tab      # the open scopes' defers (Defer)
 global dfr-cap
 global dfr-n
-global dsc-tab      # the open scopes, 72 bytes each (see dfr-scope-open)
+global dsc-tab      # the open scopes (Scope)
 global dsc-n
 global dsc-word     # the definition's scope (ret leaves it and those in it)
 global loop-dsc     # the scopes from it on are the innermost loop's
-global dfr-tab8     # dfr-ahead?'s texts: from, end, the first `defer` (24 bytes each)
+global dfr-tab8     # the 8 texts dfr-ahead? read last (DeferText)
 global dfr-rr       # the one taken next
-global dfr-names    # the scan's names of with and let blocks (16 bytes each)
+global dfr-names    # the scan's names of with and let blocks (Text)
 global dfr-nn
 global dfr-sstk     # the scan's blocks, a byte each: 1 a scope
 global dfr-force    # the next scope has a defer whatever its text: 1 an arena-scope's, 2 compile-time code's
-global dfb-tab      # the defers' bodies to check (48 bytes each, see dfr-check-bodies)
+global dfb-tab      # the defers' bodies to check (DeferBody)
 global dfb-n
 global dfb-cap
 global dfr-rep      # the text read is ct-scope-on-exit's tokens
@@ -12563,8 +12788,8 @@ word dfr-text
         while d 47 shr 0 > do
             while c e < if c c@ 33 < else 0 end do c 1 + c! end
             c e < if break end
-            d 0x7fffffffffff band
-            let m in m @ c! m 8 + @ e! m 24 + @ d! end
+            d 0x7fffffffffff band as LexState
+            let m:LexState in m.cur@ c! m.end@ e! m.depth@ d! end
         end
         c e
     end
@@ -12580,8 +12805,8 @@ word dfr-ahead?
             # (an expansion's text: not kept, its place used again)
             e sb-pe @ == if c e dfr-kept-ahead? else c e e dfr-find 0 != end
             if 1 ret end
-            d 0x7fffffffffff band
-            let m in m @ c! m 8 + @ e! m 24 + @ d! end
+            d 0x7fffffffffff band as LexState
+            let m:LexState in m.cur@ c! m.end@ e! m.depth@ d! end
         end
         c e dfr-kept-ahead?
     end
@@ -12592,27 +12817,27 @@ end
 # texts read last (by their end): the first such from a place on (0:
 # none); a scan reads only what that does not cover.
 word dfr-kept-ahead?
-    dfr-tab8 @ 0 == if 8 24 * halloc dup 8 24 * 0 fill-bytes dfr-tab8! end
+    dfr-tab8 @ 0 == if DeferText.size 8 * halloc dup DeferText.size 8 * 0 fill-bytes dfr-tab8! end
     -1
     let c e k in
-        8 for dfr-tab8 @ r@ 1 - 24 * + 8 + @ e == if r@ 1 - k! end end
+        8 for dfr-tab8 @ r@ 1 - DeferText.[] DeferText.end@ e == if r@ 1 - k! end end
         k 0 < if
             dfr-rr @ 1 + 7 band dfr-rr! dfr-rr @ k!
-            dfr-tab8 @ k 24 * +
-            let t in t c ! t 8 + e ! t 16 + c e e dfr-find ! t 16 + @ 0 != ret end
+            dfr-tab8 @ k DeferText.[]
+            let t:DeferText in c t.from! e t.end! c e e dfr-find t.defer! t.defer@ 0 != ret end
         end
-        dfr-tab8 @ k 24 * +
-        let t in
-            c t @ < if
-                c t @ e dfr-find
-                dup if t 16 + swap ! else drop end
-                t c !
-                t 16 + @ 0 != ret
+        dfr-tab8 @ k DeferText.[]
+        let t:DeferText in
+            c t.from@ < if
+                c t.from@ e dfr-find
+                dup if t.defer! else drop end
+                c t.from!
+                t.defer@ 0 != ret
             end
-            t 16 + @ 0 != t 16 + @ c < and if
-                t c ! t 16 + c e e dfr-find !
+            t.defer@ 0 != t.defer@ c < and if
+                c t.from! c e e dfr-find t.defer!
             end
-            t 16 + @ 0 !=
+            t.defer@ 0 !=
         end
     end
 end
@@ -12659,8 +12884,8 @@ word dfr-name?
     let n in
         tok @ n locals nlocals @ find-in floor @ >= if 1 ret end
         dfr-nn @ for
-            dfr-names @ r@ 1 - 16 * +
-            let e in e @ e 8 + @ tok @ n s= if 1 ret end end
+            dfr-names @ r@ 1 - Text.[]
+            let e:Text in e.at@ e.len@ tok @ n s= if 1 ret end end
         end
         0
     end
@@ -12689,23 +12914,23 @@ word dfr-scan-names
         token
         tok-len @ 0 == if ret end
         "in" tok= if ret end
-        dfr-names @ dfr-nn @ 16 * +
-        let e in e tok @ ! e 8 + dfr-base ! end
+        dfr-names @ dfr-nn @ Text.[]
+        let e:Text in tok @ e.at! dfr-base e.len! end
         1 dfr-nn+!
     again
 end
 
-#dfr-taint [* | entry] -> [*]
+#dfr-taint [* | entry:Entry] -> [*]
 # A call of the word: the definition being read may throw when it may.
 word dfr-taint
-    let e in
+    let e:Entry in
         cur-def @ 0 == if ret end
-        e 112 + @ 0x80000000000 band 0 ==
+        e.flags@ 0x80000000000 band 0 ==
         if
-            e 8 + @
-            dup 5 == if drop e @ 5 "throw" s= e @ 5 "qcall" s= or e @ 5 "yield" s= or
-            elif dup 8 == over 9 == or if drop e @ e 8 + @ gen-switch?
-            elif dup 4 == if drop e @ 4 "call" s=
+            e.name_len@
+            dup 5 == if drop e.name@ 5 "throw" s= e.name@ 5 "qcall" s= or e.name@ 5 "yield" s= or
+            elif dup 8 == over 9 == or if drop e.name@ e.name_len@ gen-switch?
+            elif dup 4 == if drop e.name@ 4 "call" s=
             else drop 0 end
             not if ret end
         end
@@ -12764,18 +12989,18 @@ word dfr-scan
     end
 end
 
-#dsc-rec [* | i:int] -> [* | scope]
-word dsc-rec 72 * dsc-tab @ + end
+#dsc-rec [* | i:int] -> [* | s:Scope]
+word dsc-rec dsc-tab @ swap Scope.[] end
 
-#dfr-rec [* | i:int] -> [* | defer]
-word dfr-rec 104 * dfr-tab @ + end
+#dfr-rec [* | i:int] -> [* | r:Defer]
+word dfr-rec dfr-tab @ swap Defer.[] end
 
-#dfr-cell [*, scope | k:int] -> [*]
+#dfr-cell [*, scope:Scope | k:int] -> [*]
 # The address of cell k of the scope's frame (0 the chain's cell, 1 its
 # code, 2 its mask) pushed.
 word dfr-cell
-    let s k in
-        wdepth @ s 16 + @ -
+    let s:Scope k in
+        wdepth @ s.withs@ -
         let dd in
             ct-tb-n @ "__wl_" tb-append dd tb-dec '_' tb-byte k tb-dec tb-take pv-pend-set
             3 dd k wl-name lg-op
@@ -12864,12 +13089,12 @@ word dfr-tls-rcx
     end
 end
 
-#dfr-frame-linked [* | scope] -> [*]
+#dfr-frame-linked [* | scope:Scope] -> [*]
 # dfr-frame's linked frame as a definition's ops: the frame, its mask 0,
 # its code and the link on the thread's chain written out (the log has
 # core.sl's _dfr_link's ops, which they are).
 word dfr-frame-linked
-    let s in
+    let s:Scope in
         "_dfr_link" find-name 0 == if "[parser-defer-invalid] 'defer' needs core.sl's _dfr_link" fail-tok end
         1 0 0 lg-op 1 0 0 lg-op 1 0 0 lg-op
         3 "__with_enter_3" lg-op
@@ -12879,12 +13104,12 @@ word dfr-frame-linked
         end
         3 li-with
         wdepth wdepth @ 1 + !
-        wdepth @ 16 * wpos +
-        let w in w tok-line @ ! w 8 + tok-column ! end
-        s 16 + wdepth @ !
+        wpos wdepth @ Place.[]
+        let w:Place in tok-line @ w.line! tok-column w.col! end
+        wdepth @ s.withs!
         new-label
         let lb in
-            s 24 + 1 ! s 40 + lb !
+            1 s.linked! lb s.landing!
             1 0 0 lg-op 3 "_dfr_link" lg-op
             rc-flush
             "    sub r13, 32" say
@@ -12902,11 +13127,11 @@ word dfr-frame-linked
     end
 end
 
-#dfr-frame [*, scope | linked] -> [*]
+#dfr-frame [*, scope:Scope | linked] -> [*]
 # The scope's frame entered: three cells 0, and when it is linked the
 # frame put on the thread's chain with its code (except.sl's _dfr_link).
 word dfr-frame
-    let s lk in
+    let s:Scope lk in
         lk rc-st? and if s dfr-frame-linked ret end
         0 dfr-lit 0 dfr-lit 0 dfr-lit
         3 "__with_enter_3" lg-op
@@ -12926,13 +13151,13 @@ word dfr-frame
             3 for pop-rax "    mov [rbp - " type r@ 8 * put-dec "], rax" say end
         end
         wdepth wdepth @ 1 + !
-        wdepth @ 16 * wpos +
-        let w in w tok-line @ ! w 8 + tok-column ! end
-        s 16 + wdepth @ !
+        wpos wdepth @ Place.[]
+        let w:Place in tok-line @ w.line! tok-column w.col! end
+        wdepth @ s.withs!
         lk if
             new-label
             let lb in
-                s 24 + 1 ! s 40 + lb !
+                1 s.linked! lb s.landing!
                 1 0 0 lg-op
                 rc? if rc-flush end
                 "    lea rax, [rel " type lb put-label "]" say
@@ -12948,12 +13173,12 @@ end
 # body) begins.
 word dfr-scope-open
     let kind in
-        dsc-tab @ 0 == if 65536 72 * halloc dsc-tab! end
+        dsc-tab @ 0 == if 65536 Scope.size * halloc dsc-tab! end
         dsc-n @ 65536 >= if "[parser-defer-invalid] blocks nested too deep (65536 at most)" fail-tok end
         dsc-n @ dsc-rec
-        let s in
-            s dfr-n @ ! s 8 + ctl-n @ ! s 16 + 0 ! s 24 + 0 ! s 32 + 0 ! s 40 + 0 ! s 48 + 0 !
-            s 56 + dsc-word @ ! dfr-text s 64 + over ! 2drop
+        let s:Scope in
+            dfr-n @ s.defers! ctl-n @ s.block! 0 s.withs! 0 s.linked! 0 s.count! 0 s.landing! 0 s.has!
+            dsc-word @ s.outer! dfr-text s.end.addr over ! 2drop
             kind 0 == if dsc-n @ dsc-word! end
             1 dsc-n+!
             dfr-force @ dup if
@@ -12962,7 +13187,7 @@ word dfr-scope-open
                 let has cond thr in
                     thr cond or if s thr dfr-frame end
                 end
-                s 48 + 1 !
+                1 s.has!
                 # (an arena-scope's: its arena opened, closed as by a defer)
                 1 == if "arena_scope_open" dfr-call s 1 dfr-add end
             else
@@ -12970,7 +13195,7 @@ word dfr-scope-open
                 dfr-ahead? if
                     dfr-scan
                     let has cond thr in
-                        s 48 + has !
+                        has s.has!
                         has thr and cond or if s has thr and dfr-frame end
                     end
                 end
@@ -12985,12 +13210,12 @@ word sb-text?
     sb-pa @ if tok @ sb-pa @ >= tok @ sb-pe @ < and else 0 end
 end
 
-#dfr-seen? [* | scope] -> [* | flag:flag]
+#dfr-seen? [* | scope:Scope] -> [* | flag:flag]
 # The token is in the source, or in the expansion the scope's code is in:
 # read by the scope's scan, and there as long as the scope is open.
 word dfr-seen?
     mdepth @ 0 == sb-text? or if drop 1 ret end
-    64 + @ src-end @ ==
+    Scope.end@ src-end @ ==
 end
 
 #dfr-site [*] -> [*]
@@ -13033,8 +13258,8 @@ end
 # without a mask.
 word dfr-scope-check
     dsc-n @ 1 - dsc-rec
-    let s in
-        ctl-n @ s 8 + @ > s 16 + @ 0 == and if
+    let s:Scope in
+        ctl-n @ s.block@ > s.withs@ 0 == and if
             "inside a block its scope's scan ahead did not see (a block compile-time code made): put it in a with or let block there" dfr-fail
         end
     end
@@ -13043,7 +13268,7 @@ end
 
 #emit-src-word [*] -> [*, addr:ptr | n:int]
 # The name of the immediate word running.
-word emit-src-word emit-src @ dup if @ dup @ swap 8 + @ else drop "ct-scope-on-exit" end end
+word emit-src-word emit-src @ dup if WordRun.entry@ dup Entry.name@ swap Entry.name_len@ else drop "ct-scope-on-exit" end end
 
 #dfr-on-exit [* | tokens] -> [*]
 # ct-scope-on-exit: the tokens (a list, kept) a defer's body of the
@@ -13051,50 +13276,50 @@ word emit-src-word emit-src @ dup if @ dup @ swap 8 + @ else drop "ct-scope-on-e
 word dfr-on-exit
     ct-target @ if emit-src-word "in compile-time code: write the cleanup out where the code leaves" dfr-fail end
     emit-src-word dfr-place-check
-    dsc-n @ 1 - dsc-rec 48 + @ 0 == if
+    dsc-n @ 1 - dsc-rec Scope.has@ 0 == if
         emit-src-word "in a scope with no 'defer' in its text: open a block with \"exits\" set for it" dfr-fail
     end
     emit-src-word dfr-scope-check
     dsc-n @ 1 - dsc-rec swap dfr-add
 end
 
-#dfr-add [*, scope | close] -> [*]
+#dfr-add [*, scope:Scope | close] -> [*]
 # A defer of the scope recorded here: the one being read (close 0), an
 # arena-scope's arena_scope_close (1), or tokens (a list); its bit set in
 # the scope's mask when it has one.
 word dfr-add
-    let s cl in
-        s 32 + @ 64 >= if "[parser-defer-invalid] more than 64 defers in one scope" fail-tok end
-        dfr-tab @ 0 == if 64 dfr-cap! 64 104 * halloc dfr-tab! end
-        dfr-n @ dfr-cap @ >= if dfr-cap @ 2 * dfr-cap! dfr-tab @ dfr-cap @ 104 * hrealloc dfr-tab! end
+    let s:Scope cl in
+        s.count@ 64 >= if "[parser-defer-invalid] more than 64 defers in one scope" fail-tok end
+        dfr-tab @ 0 == if 64 dfr-cap! 64 Defer.size * halloc dfr-tab! end
+        dfr-n @ dfr-cap @ >= if dfr-cap @ 2 * dfr-cap! dfr-tab @ dfr-cap @ Defer.size * hrealloc dfr-tab! end
         dfr-n @ dfr-rec
-        let r in
+        let r:Defer in
             cl not if r lex-save end
-            r 56 + tok-count @ !
-            r 64 + ctl-n @ s 8 + @ > !
-            r 72 + s 32 + @ !
-            r 80 + nlocals @ !
-            r 88 + cl !
-            r 96 + cl 1 == if 0 else dfb-new end !
+            tok-count @ r.tokens!
+            ctl-n @ s.block@ > r.in_block!
+            s.count@ r.bit!
+            nlocals @ r.locals!
+            cl r.close!
+            cl 1 == if 0 else dfb-new end r.body!
             # (compile-time code's: at its word)
             cl 1 > emit-src @ and if
-                emit-src @ dfb-tab @ dfb-n @ 1 - 48 * +
-                let o b in
-                    b 16 + o 8 + @ ! b 24 + o 16 + @ ! b 32 + o 24 + @ ! b 40 + o 32 + @ !
+                emit-src @ dfb-tab @ dfb-n @ 1 - DeferBody.[]
+                let o:WordRun b:DeferBody in
+                    o.file@ b.file! o.line@ b.line! o.col@ b.col! o.len@ b.len!
                 end
             end
-            s 32 + dup @ 1 + !
+            s.count@ 1 + s.count!
             1 dfr-n+!
             # (its bit: the defers of a scope with a frame that ran)
-            s 16 + @ if
-                rc-st? wdepth @ s 16 + @ == and r 72 + @ 31 < and if
+            s.withs@ if
+                rc-st? wdepth @ s.withs@ == and r.bit@ 31 < and if
                     # (one instruction; the log has the ops it is)
                     ct-tb-n @ "__wl_0_2" tb-append tb-take pv-pend-set
-                    3 0 2 wl-name lg-op 3 "dup" lg-op 3 "@" lg-op 1 1 r 72 + @ shl 0 lg-op 3 "bor" lg-op 3 "!" lg-op
+                    3 0 2 wl-name lg-op 3 "dup" lg-op 3 "@" lg-op 1 1 r.bit@ shl 0 lg-op 3 "bor" lg-op 3 "!" lg-op
                     rc-flush
-                    "    or qword [rbp - 24], " type 1 r 72 + @ shl put-dec nl
+                    "    or qword [rbp - 24], " type 1 r.bit@ shl put-dec nl
                 else
-                    s 2 dfr-cell "dup" dfr-call "@" dfr-call 1 r 72 + @ shl dfr-lit "bor" dfr-call "!" dfr-call
+                    s 2 dfr-cell "dup" dfr-call "@" dfr-call 1 r.bit@ shl dfr-lit "bor" dfr-call "!" dfr-call
                 end
             end
         end
@@ -13142,23 +13367,23 @@ end
 # of its place), or found again (unhide: dfr-show).
 word dfr-hide
     let a b in
-        a b < if b a - for a r@ 1 - + locals entry 8 + dup @ 0x4000000000000000 bor ! end end
+        a b < if b a - for a r@ 1 - + locals entry Local.name_len.addr dup @ 0x4000000000000000 bor ! end end
     end
 end
 word dfr-show
     let a b in
-        a b < if b a - for a r@ 1 - + locals entry 8 + dup @ 0x3fffffffffffffff band ! end end
+        a b < if b a - for a r@ 1 - + locals entry Local.name_len.addr dup @ 0x3fffffffffffffff band ! end end
     end
 end
 
 #dfb-new [*] -> [* | n:int]
 # The defer at the token's body to check (dfr-check-bodies), its number + 1.
 word dfb-new
-    dfb-tab @ 0 == if 64 dfb-cap! 64 48 * halloc dfb-tab! end
-    dfb-n @ dfb-cap @ >= if dfb-cap @ 2 * dfb-cap! dfb-tab @ dfb-cap @ 48 * hrealloc dfb-tab! end
-    dfb-tab @ dfb-n @ 48 * +
-    let b in
-        b -1 ! b 8 + -1 ! b 16 + file @ ! b 24 + tok-line @ ! b 32 + tok-column ! b 40 + 5 !
+    dfb-tab @ 0 == if 64 dfb-cap! 64 DeferBody.size * halloc dfb-tab! end
+    dfb-n @ dfb-cap @ >= if dfb-cap @ 2 * dfb-cap! dfb-tab @ dfb-cap @ DeferBody.size * hrealloc dfb-tab! end
+    dfb-tab @ dfb-n @ DeferBody.[]
+    let b:DeferBody in
+        -1 b.first! -1 b.end! file @ b.file! tok-line @ b.line! tok-column b.col! 5 b.len!
     end
     1 dfb-n+!
     dfb-n @
@@ -13169,10 +13394,10 @@ end
 # at the defer when its effect is known and another.
 word dfr-check-bodies
     dfb-n @ for
-        dfb-tab @ dfb-n @ r@ - 48 * +
-        let b in
-            b @ 0 >= b 8 + @ b @ > and if
-                0 lg-buf b @ + b 8 + @ b @ - 48 / fx-follow-ops
+        dfb-tab @ dfb-n @ r@ - DeferBody.[]
+        let b:DeferBody in
+            b.first@ 0 >= b.end@ b.first@ > and if
+                0 lg-buf b.first@ + b.end@ b.first@ - LogOp.size / fx-follow-ops
                 let k net needs in
                     k 1 == net 0 != needs 0 > or and if
                         ct-tb-n @
@@ -13180,8 +13405,8 @@ word dfr-check-bodies
                             "[parser-defer-effect] a defer's body must leave the stack as it found it ([*] -> [*]): this one " tb-append
                             needs 0 > if "takes " tb-append needs tb-dec needs 1 == if " value" else " values" end tb-append " from below it" tb-append
                             else "changes it by " tb-append net tb-sdec end
-                            dg-col b 32 + @ ! dg-len b 40 + @ ! dg-line b 24 + @ !
-                            sb tb-take str-text 0 0 b 16 + @ b 24 + @ fail-at
+                            dg-col b.col@ ! dg-len b.len@ ! dg-line b.line@ !
+                            sb tb-take str-text 0 0 b.file@ b.line@ fail-at
                         end
                     end
                 end
@@ -13195,57 +13420,57 @@ end
 # Defer i's body compiled here (its tokens read again).
 word dfr-expand
     dfr-rec
-    dup 88 + @ 1 == if drop "arena_scope_close" dfr-call ret end
-    64 halloc tok-count @ blk-type @ nlocals @ sb-pa @ sb-pe @ dfr-rep @
-    let r sv otc obt onl opa ope orp in
+    dup Defer.close@ 1 == if drop "arena_scope_close" dfr-call ret end
+    LexState.size halloc tok-count @ blk-type @ nlocals @ sb-pa @ sb-pe @ dfr-rep @
+    let r:Defer sv otc obt onl opa ope orp in
         sv lex-save
-        r 88 + @ if
+        r.close@ if
             # (read as the source's text: a scope in it is scanned as one)
-            2 r 88 + @ cpush b-inject
+            2 r.close@ cpush b-inject
             sb-pa cur @ ! sb-pe src-end @ ! 1 dfr-rep!
         else
             r lex-load
         end
-        tok-count r 56 + @ !
-        r 80 + @ onl dfr-hide
+        tok-count r.tokens@ !
+        r.locals@ onl dfr-hide
         blk-type 8 !
         # (its first place logged: its ops checked as [*] -> [*])
-        r 96 + @ dup if 1 - 48 * dfb-tab @ + end
-        let b in
-            b if b @ 0 < lg-on @ and lg-mute @ 0 == and lg-full @ 0 == and not if 0 b! end end
-            b if b lg-n @ ! end
+        r.body@ dup if 1 - dfb-tab @ swap DeferBody.[] end
+        let b:DeferBody in
+            b if b.first@ 0 < lg-on @ and lg-mute @ 0 == and lg-full @ 0 == and not if 0 b! end end
+            b if lg-n @ b.first! end
             -1 2 0 block-body expect-end
-            b if b 8 + lg-n @ ! end
+            b if lg-n @ b.end! end
         end
-        r 80 + @ onl dfr-show
+        r.locals@ onl dfr-show
         # (what its immediate words injected is not there the next time)
-        r 56 + @ tok-count @ pl-forget
+        r.tokens@ tok-count @ pl-forget
         sv lex-load sv hfree
         sb-pa opa ! sb-pe ope ! orp dfr-rep!
         tok-count otc ! blk-type obt !
     end
 end
 
-#dfr-run [*, scope | all] -> [*]
+#dfr-run [*, scope:Scope | all] -> [*]
 # The scope's defers so far compiled, the latest first: those that may
 # not have run (all: each) tested with the mask.  A linked scope is on the
 # chain until its last defer is to run, each one's bit cleared before it:
 # when one throws, the throw runs those left.
 word dfr-run
-    let s all in
-        s dsc-tab @ - 72 / 1 + dup dsc-n @ < if dsc-rec @ else drop dfr-n @ end
-        s @
+    let s:Scope all in
+        s dsc-tab @ - Scope.size / 1 + dup dsc-n @ < if dsc-rec Scope.defers@ else drop dfr-n @ end
+        s.defers@
         let hi lo in
             hi lo > not if all not if s dfr-unlink end end
             hi lo - for
                 lo r@ 1 - +
                 dup dfr-rec
-                let i r in
+                let i r:Defer in
                     i lo == hi lo 1 + > all not or and if s dfr-unlink end
-                    all r 64 + @ or s 16 + @ 0 != and if
+                    all r.in_block@ or s.withs@ 0 != and if
                         new-label
                         let no in
-                            s 2 dfr-cell "@" dfr-call 1 r 72 + @ shl dfr-lit "band" dfr-call
+                            s 2 dfr-cell "@" dfr-call 1 r.bit@ shl dfr-lit "band" dfr-call
                             no 1 pv-name 4 no lg-lab no branch
                             i lo > if s r dfr-ran end
                             i dfr-expand
@@ -13261,22 +13486,22 @@ word dfr-run
     end
 end
 
-#dfr-ran [*, scope | defer] -> [*]
+#dfr-ran [*, scope:Scope | defer:Defer] -> [*]
 # The defer's bit cleared in a linked scope's mask.
 word dfr-ran
-    let s r in
-        s 24 + @ not if ret end
-        s 2 dfr-cell "dup" dfr-call "@" dfr-call 1 r 72 + @ shl bnot dfr-lit "band" dfr-call "!" dfr-call
+    let s:Scope r:Defer in
+        s.linked@ not if ret end
+        s 2 dfr-cell "dup" dfr-call "@" dfr-call 1 r.bit@ shl bnot dfr-lit "band" dfr-call "!" dfr-call
     end
 end
 
-#dfr-unlink [* | scope] -> [*]
+#dfr-unlink [* | scope:Scope] -> [*]
 # A linked scope off the thread's chain (core.sl's _dfr_head!, written out
 # in a definition's ops: the log has its ops).
 word dfr-unlink
-    dup 24 + @ not if drop ret end
+    dup Scope.linked@ not if drop ret end
     rc-st? not if 0 dfr-cell "@" dfr-call "_dfr_head!" dfr-call ret end
-    wdepth @ over 16 + @ -
+    wdepth @ over Scope.withs@ -
     let s dd in
         ct-tb-n @ "__wl_" tb-append dd tb-dec "_0" tb-append tb-take pv-pend-set
         3 dd 0 wl-name lg-op 3 "@" lg-op 3 "_dfr_head!" lg-op
@@ -13313,14 +13538,14 @@ end
 # frame left.
 word dfr-scope-close
     dsc-n @ 1 - dsc-rec
-    let s in
+    let s:Scope in
         s 0 dfr-run
-        s 24 + @ if
+        s.linked@ if
             new-label
             let skip in
                 lg-mute lg-mute @ 1 + !
                 skip jump
-                s 40 + @ def-label
+                s.landing@ def-label
                 rc? if rc-flush end
                 # (called with the frame on the data stack, as `call` does)
                 "    push rbp" say
@@ -13328,7 +13553,7 @@ word dfr-scope-close
                 "    add r12, 8" say
                 "    push r13" say
                 "    lea r13, [rbp - 24]" say
-                dfr-n @ s @ - 1 > if
+                dfr-n @ s.defers@ - 1 > if
                     # (on the chain again until the last defer: see dfr-run)
                     "rbp" dfr-chain!
                 end
@@ -13340,13 +13565,13 @@ word dfr-scope-close
                 lg-mute lg-mute @ 1 - !
             end
         end
-        s 16 + @ if
+        s.withs@ if
             3 "__with_leave" lg-op
             1 unwind
             wdepth wdepth @ 1 - !
         end
-        s @ dfr-n!
-        s 56 + @ dsc-word!
+        s.defers@ dfr-n!
+        s.outer@ dsc-word!
         dsc-n @ 1 - dsc-n!
     end
 end
@@ -13364,7 +13589,7 @@ word compile-arena-scope
     -1 2 0 block-body expect-end
 end
 
-#dfr-kind [*, blk-type | kind] -> [* | scope]
+#dfr-kind [*, blk-type | kind] -> [* | scope:int]
 # The scope a block's body is (see dfr-scope-open), -1 for none.
 word dfr-kind
     let bt k in
@@ -13428,10 +13653,10 @@ word compile-ret
     end
 end
 
-#qx-call [* | entry] -> [*]
+#qx-call [* | entry:Entry] -> [*]
 # A call ?ret or ?fail is made of, logged as the word's name.
 word qx-call
-    dup @ over 8 + @ 3 rot rot lg-op
+    dup Entry.name@ over Entry.name_len@ 3 rot rot lg-op
     call-entry
 end
 
@@ -13509,14 +13734,14 @@ end
 # An if's end not placed, its jumps (from op first on)
 # going to the next label placed.
 word if-pend-add
-    if-pendn @ 2 * if-pendcap @ >= if
+    if-pendn @ if-pendcap @ >= if
         if-pendcap if-pendcap @ 2 * 16 max !
-        if-pend @ 0 == if if-pendcap @ 8 * halloc else if-pend @ if-pendcap @ 8 * hrealloc end
+        if-pend @ 0 == if if-pendcap @ PendingIf.size * halloc else if-pend @ if-pendcap @ PendingIf.size * hrealloc end
         if-pend swap !
     end
-    if-pend @ if-pendn @ 16 * +
-    let l s p in
-        p l ! p 8 + s !
+    if-pend @ if-pendn @ PendingIf.[]
+    let l s p:PendingIf in
+        l p.label! s p.first!
     end
     if-pendn if-pendn @ 1 + !
 end
@@ -13525,12 +13750,12 @@ end
 # The jumps to the if ends not placed made jumps to label.
 word if-pend-resolve
     if-pendn @ for
-        if-pend @ r@ 1 - 16 * +
-        let to p in
-            p 8 + @
+        if-pend @ r@ 1 - PendingIf.[]
+        let to p:PendingIf in
+            p.first@
             while dup rc-n @ < do
-                rc-ops @ over 32 * +
-                dup @ 9 == over 8 + @ p @ == and if 8 + to ! else drop end
+                rc-ops @ over CodeOp.[]
+                dup CodeOp.kind@ 9 == over CodeOp.x@ p.label@ == and if to CodeOp.x! else drop end
                 1 +
             end
             drop
@@ -13663,11 +13888,11 @@ end
 word string-index
     let a n in
         embeds @ if
-            a embed-of
-            let r in
+            a embed-of as Embed
+            let r:Embed in
                 r if
-                    r 32 + @ 0 == if r 32 + a n string-add 1 + ! end
-                    r 32 + @ 1 - ret
+                    r.label@ 0 == if a n string-add 1 + r.label! end
+                    r.label@ 1 - ret
                 end
             end
         end
@@ -13687,8 +13912,8 @@ end
 # A new literal's number.
 word string-add
     nstrings @ strings entry
-    let a n e in
-        e a ! e 8 + n !
+    let a n e:Text in
+        a e.at! n e.len!
     end
     nstrings @ nstrings nstrings @ 1 + !
 end
@@ -13705,7 +13930,7 @@ word sl-find
                 dup 0 == if drop i ret end
                 1 -
                 dup nstrings @ < if
-                    strings entry dup @ swap 8 + @ a n s= if i ret end
+                    strings entry dup Text.at@ swap Text.len@ a n s= if i ret end
                 else
                     drop
                 end
@@ -13728,8 +13953,8 @@ word sl-grow
         nstrings @ r@ -
         let k in
             # (an embedded file is no literal's text)
-            embeds @ if k strings entry @ embed-of else 0 end not if
-                k strings entry dup @ swap 8 + @ sl-find
+            embeds @ if k strings entry Text.at@ embed-of else 0 end not if
+                k strings entry dup Text.at@ swap Text.len@ sl-find
                 8 * sl-tab @ + k 1 + !
             end
         end
@@ -13752,9 +13977,9 @@ end
 # The address of local i.
 word push-local
     locals entry
-    let e in
-        rc-st? if 17 wdepth @ e 16 + @ - e 24 + @ rc-put ret end
-        wdepth @ e 16 + @ -
+    let e:Local in
+        rc-st? if 17 wdepth @ e.depth@ - e.cell@ rc-put ret end
+        wdepth @ e.depth@ -
         dup 0 == if
             drop
             "    lea rax, [rbp - " type
@@ -13765,7 +13990,7 @@ word push-local
             end
             "    lea rax, [rax - " type
         end
-        e 24 + @ 1 + 8 * put-dec "]" say
+        e.cell@ 1 + 8 * put-dec "]" say
         push-rax
     end
 end
@@ -13951,15 +14176,15 @@ word unpush
     pushed -1 !
 end
 
-global il-names     # the labels the :asm bodies copied so far define: address, length (16 bytes each)
+global il-names     # the labels the :asm bodies copied so far define (Text)
 global il-nn        # how many
 global il-ncap
 global il-copy      # the number of the last copy whose labels got names of their own
 global il-defs      # the labels of the body being copied, the same way
 global il-dn
 global il-dcap
-global il-vars      # the names taken by copies: a name code elsewhere can write
-                    # (LABEL, LABEL.LOCAL), the copy's for it (32 bytes each)
+global il-vars      # the names taken by copies (CopyName): a name code elsewhere can
+                    # write (LABEL, LABEL.LOCAL), the copy's for it
 global il-vn
 global il-vcap
 
@@ -14031,11 +14256,11 @@ word il-directive?
     end
 end
 
-#il-find [*, tab, count:int, a | n:int] -> [* | flag:flag]
+#il-find [*, tab:Text, count:int, a | n:int] -> [* | flag:flag]
 # The name is in the table.
 word il-find
     let t c a n in
-        c for i in t i 16 * + dup @ swap 8 + @ a n s= if 1 ret end end
+        c for i in t i Text.[] dup Text.at@ swap Text.len@ a n s= if 1 ret end end
         0
     end
 end
@@ -14046,9 +14271,9 @@ word il-add
     let a n t c cap in
         c @ cap @ >= if
             cap cap @ 2 * 16 max !
-            t t @ if t @ cap @ 16 * hrealloc else cap @ 16 * halloc end !
+            t t @ if t @ cap @ Text.size * hrealloc else cap @ Text.size * halloc end !
         end
-        t @ c @ 16 * + dup a ! 8 + n !
+        t @ c @ Text.[] dup a Text.at! n Text.len!
         c c @ 1 + !
     end
 end
@@ -14093,7 +14318,7 @@ end
 # The labels of il-defs noted as in the program.
 word il-note
     il-dn @ for i in
-        il-defs @ i 16 * + dup @ swap 8 + @
+        il-defs @ i Text.[] dup Text.at@ swap Text.len@
         # (copied: the body's text may go)
         let a n in n halloc let m in a m n copy-bytes m n il-names il-nn il-ncap il-add end end
     end
@@ -14106,13 +14331,13 @@ word il-note-vars
     ct-tb-n @ 0 0
     let s ga gn in
         il-dn @ for i in
-            il-defs @ i 16 * + dup @ swap 8 + @
+            il-defs @ i Text.[] dup Text.at@ swap Text.len@
             let a n in
                 a c@ '.' != if a ga! n gn! end
                 gn if
                     il-vn @ il-vcap @ >= if
                         il-vcap @ 2 * 16 max il-vcap!
-                        il-vars @ if il-vars @ il-vcap @ 32 * hrealloc else il-vcap @ 32 * halloc end il-vars!
+                        il-vars @ if il-vars @ il-vcap @ CopyName.size * hrealloc else il-vcap @ CopyName.size * halloc end il-vars!
                     end
                     2 for k in
                         ga gn tb-append
@@ -14122,7 +14347,7 @@ word il-note-vars
                         let ta tn in
                             tn halloc let m in
                                 ta m tn copy-bytes
-                                il-vars @ il-vn @ 32 * + k 16 * + dup m ! 8 + tn !
+                                il-vars @ il-vn @ CopyName.[] CopyName.name.addr k Text.[] dup m Text.at! tn Text.len!
                             end
                         end
                     end
@@ -14139,7 +14364,7 @@ end
 word il-own
     2dup il-may-label? not if ret end
     2dup il-labels
-    0 il-dn @ for i in il-defs @ i 16 * + @ c@ '.' != or end
+    0 il-dn @ for i in il-defs @ i Text.[] Text.at@ c@ '.' != or end
     if il-fresh end
 end
 
@@ -14152,17 +14377,17 @@ word il-alias
     0
     let sel in
         il-vn @ for i in
-            il-vars @ i 32 * +
-            let v in
-                v @ v 8 + @
+            il-vars @ i CopyName.[]
+            let v:CopyName in
+                v.name.addr dup Text.at@ swap Text.len@
                 let a n in
                     1 while dup n < if a over + c@ '.' != else 0 end do 1 + end
                     n == if
                         il-defs @ il-dn @ a n il-find not
-                        if il-defs @ il-dn @ v 16 + @ v 24 + @ il-find else 0 end sel!
+                        if il-defs @ il-dn @ v.copy.addr dup Text.at@ swap Text.len@ il-find else 0 end sel!
                         sel if a n il-defs il-dn il-dcap il-add end
                     end
-                    sel if a n type " equ " type v 16 + @ v 24 + @ say end
+                    sel if a n type " equ " type v.copy.addr dup Text.at@ swap Text.len@ say end
                 end
             end
         end
@@ -14196,7 +14421,7 @@ word il-fresh
     2dup il-labels
     il-dn @ 0 == if ret end
     0 il-dn @ for i in
-        il-names @ il-nn @ il-defs @ i 16 * + dup @ swap 8 + @ il-find bor
+        il-names @ il-nn @ il-defs @ i Text.[] dup Text.at@ swap Text.len@ il-find bor
     end
     not if
         il-note
@@ -14256,28 +14481,28 @@ word inline-body
     end
 end
 
-#inline-end [* | entry] -> [* | addr]
+#inline-end [* | entry:Entry] -> [* | addr]
 # Where the text its body is in ends, cur being at it and file its file: a
 # generated word's is in the pool, a new body's (ct-def-replace) in neither.
 word inline-end
     cur @ pool >= cur @ pool-free @ < and if drop pool-free @ ret end
-    104 + @ dup if
-        cur @ file @ 40 + @ >= cur @ file @ 32 + @ < and not if
-            dup @ cur @ <= over 8 + @ cur @ > and if 8 + @ ret end
+    Entry.ct@ dup if
+        cur @ file @ File.start@ >= cur @ file @ File.end@ < and not if
+            dup CtBody.start@ cur @ <= over CtBody.end@ cur @ > and if CtBody.end@ ret end
         end
     end
-    drop file @ 32 + @
+    drop file @ File.end@
 end
 
-#expand-inline [* | entry] -> [*]
+#expand-inline [* | entry:Entry] -> [*]
 # An inline word's body compiled here, where its definition is
 # (the caller's locals and loops hidden from it).
 word expand-inline-read
-    let e in
-        e 32 + @ 3 == if
+    let e:Entry in
+        e.kind@ 3 == if
             irec-add ret
         end
-        e 32 + 3 !
+        3 e.kind!
         # (--dump-cfg: l2c's graph shows a call of it, not its ops)
         opt-cfg @ 1 == rc-st? and rc-mute @ 0 == and if rc-flush rc-n @ else -1 end
         cur @ src-end @ lineno @ file @ brk @ floor @ mfloor @ ctl-base @
@@ -14292,13 +14517,13 @@ word expand-inline-read
             inl-dep @ INL_MAX > if
                 "[emission-inline-invalid] inline words use one another more than 10000 deep: make one of them a plain word" fail-tok
             end
-            e 104 + @ dup if rw-for-record else drop end
+            e.ct@ dup if rw-for-record else drop end
             lab-x new-label 1 + ! lab-floor lab-n @ !
             mfloor mdepth @ !
             ctl-base ctl-n @ !
-            cur e 40 + @ !
-            lineno e 48 + @ !
-            file e 56 + @ !
+            cur e.body@ !
+            lineno e.body_n@ !
+            file e.body_x@ !
             # (a generated word's text is in the pool, not in its file's)
             src-end e inline-end !
             brk -1 !
@@ -14325,7 +14550,7 @@ word expand-inline-read
                 end
             end
         end
-        e 32 + 2 !
+        2 e.kind!
     end
 end
 
@@ -14373,12 +14598,12 @@ word rs-unret
     end
 end
 
-#call-entry [* | entry] -> [*]
+#call-entry [* | entry:Entry] -> [*]
 # A call of the word (or what stands for it).
 word call-entry
     ncalls @ swap
-    let ci e in
-        e @ e 8 + @ call-add
+    let ci e:Entry in
+        e.name@ e.name_len@ call-add
         e dfr-taint
         lg-mute @ ft-ev @ 2 == or not if e ft-called end
         # (--ct-run-main runs main at compile time: a runtime-only word it
@@ -14398,12 +14623,12 @@ word call-entry
         # (a pack's word: the program needs it seen at the end; a macro or
         # constant is expanded here)
         e own-of @ if
-            e 32 + @ dup 1 != swap 5 != and if
+            e.kind@ dup 1 != swap 5 != and if
                 add-ref
             end
         end
         # (an inline word compile-time code's flags made a word: called)
-        e 32 + @ dup 2 == e 112 + @ 0x10000000000 band 0 != and if drop 0 end
+        e.kind@ dup 2 == e.flags@ 0x10000000000 band 0 != and if drop 0 end
         let kind in
             kind 0 == if e li-call end
             kind 4 == if
@@ -14414,7 +14639,7 @@ word call-entry
                     let lim in
                         "[macro-expansion-limit] expansion depth limit (" tb-append lim tb-dec
                         ") exceeded while expanding '" tb-append
-                        e @ e 8 + @ tb-append "'" tb-append
+                        e.name@ e.name_len@ tb-append "'" tb-append
                         s tb-take str-text
                         ct-tb-n @
                         let s2 in
@@ -14422,8 +14647,8 @@ word call-entry
                             s2 tb-take str-text dg-xn swap ! dg-xa swap !
                         end
                     end
-                    dg-col e 40 + @ col-of ! dg-len 1 ! dg-line e 56 + @ 47 shr !
-                    0 0 e 56 + @ 0x7fffffffffff band dg-line @ fail-at
+                    dg-col e.body@ col-of ! dg-len 1 ! dg-line e.body_x@ 47 shr !
+                    0 0 e.body_x@ 0x7fffffffffff band dg-line @ fail-at
                 end
             end
             kind 1 == if
@@ -14431,22 +14656,22 @@ word call-entry
                 e exp-spend
                 e const-announce
                 # (expanded, as l2c's macro: kept after the parse)
-                e 112 + dup @ 0x80000 bor !
+                e.flags@ 0x80000 bor e.flags!
                 xm-want? if
-                    e tok @ tok-len @ e 40 + @ dup e 48 + @ + now-ns macro-event
+                    e tok @ tok-len @ e.body@ dup e.body_n@ + now-ns macro-event
                 end
-                e 32 + 4 !
-                tok e 40 + @ !
-                tok-len e 48 + @ !
+                4 e.kind!
+                tok e.body@ !
+                tok-len e.body_n@ !
                 e const-log
                 e lg-const
                 lg-mute lg-mute @ 1 + !
                 # (its ops placed where the const is defined, as l2c's)
-                cfg-at @ e 56 + @ cfg-at swap !
+                cfg-at @ e.body_x@ cfg-at swap !
                 tr @ if tr-tsc compile-token e tr-tsc rot - tr-macro-time else compile-token end
                 cfg-at swap !
                 lg-mute lg-mute @ 1 - !
-                e 32 + 1 !
+                1 e.kind!
                 ret
             end
             kind 5 == if
@@ -14485,13 +14710,13 @@ word call-entry
         e dict == rc? and if e rc-word ret end
         # (--check-overflow: the calls it checks, see ov-apply)
         opt-ov @ rc? and if e ov-word 0 != ov-in @ ov-wraps? not and if e rc-word ret end end
-        e 16 + @ 0 != if
-            e 16 + @ e 24 + @ inline-body ret
+        e.asm@ 0 != if
+            e.asm@ e.asm_len@ inline-body ret
         end
-        opt-leak @ if e 112 + @ 16 band e 88 + @ 0 >= and else 0 end if
-            "    call LA" type e dict - 128 / put-dec nl ret
+        opt-leak @ if e.flags@ 16 band e.label@ 0 >= and else 0 end if
+            "    call LA" type e dict - Entry.size / put-dec nl ret
         end
-        "    call " type e @ e 8 + @ put-name nl
+        "    call " type e.name@ e.name_len@ put-name nl
         # (no tail position, see tail-jumps)
         e rc-kept-call? if "    nop" say end
     end
@@ -14503,8 +14728,8 @@ word put-here
     # (where the token's text came from, as l2c's token keeps its origin:
     # a macro's text, not where it was expanded)
     pool-free @ tok-place
-    let start l c f in
-        f @ f 8 + @ over over dir-length
+    let start l c f:File in
+        f.path@ f.path_len@ over over dir-length
         let a n d in
             a d + n d - pool-append
         end
@@ -14532,9 +14757,9 @@ end
 word ptr-ref
     add-ref
     nrefs @ 1 - refs entry
-    let f e in
-        e 32 + dup @ 1 - !
-        e 48 + f !
+    let f e:Ref in
+        e.col@ 1 - e.col!
+        f e.why!
     end
 end
 
@@ -14545,13 +14770,14 @@ word word-pointer
     dup 0 == if
         drop add-ref
         # (at the &; a pointer, no call the optimizer may take)
-        nrefs @ 1 - refs entry dup 32 + dup @ 1 - ! 56 + 1 !
+        nrefs @ 1 - refs entry
+        let r:Ref in r.col@ 1 - r.col! 1 as ptr r.data! end
     else
         dup Entry.name@ over Entry.name_len@ call-add
         # (an inline word whose address is taken: l2c emits it)
         dup Entry.flags.addr dup @ 0x1000000 bor !
         dup Entry.kind@
-        let e k in
+        let e:Entry k in
             # (as l2c: a const's or macro's address is an unknown word, a
             # compile-only word's an error, where the program would take it)
             k 1 == k 4 == or k 5 == or if
@@ -14560,11 +14786,11 @@ word word-pointer
                 k 6 == if
                     # (an immediate word is a runtime word too, to l2c: read
                     # again as one after the input, see lib-reread)
-                    e Entry.flags@ 5 band 1 == if
-                        e Entry.flags.addr dup @ 0x400000000 bor !
+                    e.flags@ 5 band 1 == if
+                        e.flags.addr dup @ 0x400000000 bor !
                         ptr-reread 1 !
                     else
-                        e dict - 128 / 56 * taints + 40 + @ not if
+                        taints e dict - Entry.size / Taint.[] Taint.has@ not if
                             2 ptr-ref
                         end
                     end
@@ -14606,9 +14832,9 @@ end
 #elif-no-if [*] -> [*]
 # The block of the elif open ended before an if continued its chain.
 word elif-no-if
-    ctl-n @ 1 - 48 * ctl-fr + ct-tb-n @
-    let f s in
-        "[parser-control-mismatch] 'elif' at " tb-append f 24 + @ tb-dec ":" tb-append f 40 + @ tb-dec
+    ctl-fr ctl-n @ 1 - BlockFrame.[] ct-tb-n @
+    let f:BlockFrame s in
+        "[parser-control-mismatch] 'elif' at " tb-append f.line@ tb-dec ":" tb-append f.col@ tb-dec
         " has no 'if' before this '" tb-append tok @ tok-len @ tb-append
         "': write 'elif <condition> if <body>'" tb-append
         s tb-take str-text fail-tok
@@ -14670,16 +14896,16 @@ word eof-errors
     ctl-base @ 1 +
     let i in
         while i ctl-n @ < do
-            i 48 * ctl-fr + 8 + @ 4 == if
-                i 48 * ctl-fr + 32 + @ 16 * wpos +
-                let w in
+            ctl-fr i BlockFrame.[] BlockFrame.type@ 4 == if
+                wpos ctl-fr i BlockFrame.[] BlockFrame.withs@ Place.[]
+                let w:Place in
                     ctl-n i !
-                    dg-col w 8 + @ ! dg-len 4 ! dg-line w @ !
-                    rec-f ltok-file @ ! rec-ln w @ !
+                    dg-col w.col@ ! dg-len 4 ! dg-line w.line@ !
+                    rec-f ltok-file @ ! rec-ln w.line@ !
                     "unterminated 'with' block (missing 'end')" ct-str 1 "parser-with-invalid" "parser_error" rec-terminal
                     rec-f 0 !
-                    dg-col w 8 + @ ! dg-len 4 ! dg-line w @ !
-                    "[parser-with-invalid] unterminated 'with' block (missing 'end')" 0 0 ltok-file @ w @
+                    dg-col w.col@ ! dg-len 4 ! dg-line w.line@ !
+                    "[parser-with-invalid] unterminated 'with' block (missing 'end')" 0 0 ltok-file @ w.line@
                     dg-error 2drop dg-finish
                 end
             end
@@ -14794,12 +15020,12 @@ end
 word control-error
     ctl-n @ 1 - ct-tb-n @
     let wa wn i s in
-        i 48 * ctl-fr + 8 + @ 4 != if
-            while i 0 >= if i 48 * ctl-fr + 8 + @ 4 == else 0 end do
+        ctl-fr i BlockFrame.[] BlockFrame.type@ 4 != if
+            while i 0 >= if ctl-fr i BlockFrame.[] BlockFrame.type@ 4 == else 0 end do
                 i 1 - i!
             end
         end
-        i 0 < if 1 else i 16 * ctl + @ 0 == end if
+        i 0 < if 1 else ctl i Block.[] @ 0 == end if
             "[parser-control-underflow] '" tb-append tok @ tok-len @ tb-append "' without a matching " tb-append
             wa wn tb-append
             s tb-take str-text fail-tok
@@ -14807,19 +15033,19 @@ word control-error
         "[parser-control-mismatch] '" tb-append tok @ tok-len @ tb-append "' needs an open " tb-append
         wa wn tb-append ", but the innermost open block is '" tb-append
         # (one compile-time code opened: its type)
-        i 48 * ctl-fr + @ if
-            i 48 * ctl-fr + @ frame-type
+        ctl-fr i BlockFrame.[] @ if
+            ctl-fr i BlockFrame.[] @ frame-type
         else
-        i 48 * ctl-fr + 8 + @
+        ctl-fr i BlockFrame.[] BlockFrame.type@
         match
             [1] => "do" [6] => "while" [2] => "for" [3] => "begin" [4] => "with" [5] => "match" [7] => "let" [8] => "defer" [9] => "arena-scope"
             [_] =>
-                i 16 * ctl + 8 + @ drop
-                i 48 * ctl-fr + 16 + @ if-block-name
+                ctl i Block.[] Block.merged@ drop
+                ctl-fr i BlockFrame.[] BlockFrame.given@ if-block-name
         end
         end
         tb-append "' (opened at " tb-append
-        i 48 * ctl-fr + 24 + @ tb-dec ":" tb-append i 48 * ctl-fr + 40 + @ tb-dec ")" tb-append
+        ctl-fr i BlockFrame.[] BlockFrame.line@ tb-dec ":" tb-append ctl-fr i BlockFrame.[] BlockFrame.col@ tb-dec ")" tb-append
         s tb-take str-text fail-tok
     end
 end
@@ -15148,9 +15374,9 @@ word frame-enter
         end
         wdepth wdepth @ 1 + !
         # (where the block is, for an error at it)
-        wdepth @ 16 * wpos +
-        let w in
-            w wl ! w 8 + wc !
+        wpos wdepth @ Place.[]
+        let w:Place in
+            wl w.line! wc w.col!
         end
     end
 end
@@ -15167,7 +15393,7 @@ word compile-with
     # (l2c's frame names swap and !: the words main reaches have them)
     "swap" call-add "!" call-add
     wdepth @ 0 == if
-        wtop dsp @ ! wtop 8 + dsp-len @ ! wtop 16 + dsp-line @ ! wtop 24 + dsp-file @ !
+        wtop dsp @ TokenPlace.at! wtop dsp-len @ TokenPlace.len! wtop dsp-line @ TokenPlace.line! wtop dsp-file @ TokenPlace.file!
     end
     0 tok-line @ tok-column 0 0 0 0
     let n wl wc fa fn fl ff in
@@ -15185,16 +15411,16 @@ word compile-with
             end
             n for
                 nlocals @ r@ - locals entry
-                dup @ swap 8 + @ tok @ tok-len @ s= if
+                dup Local.name@ swap Local.name_len@ tok @ tok-len @ s= if
                     "[parser-with-invalid] duplicate variable name in 'with'" fail
                 end
             end
             nlocals @ locals entry
-            dup tok @ !
-            dup 8 + tok-len @ !
-            dup 16 + wdepth @ 1 + !
-            dup 32 + 0 !
-            24 + n !
+            dup tok @ Local.name!
+            dup tok-len @ Local.name_len!
+            dup wdepth @ 1 + Local.depth!
+            dup 0 Local.flags!
+            n Local.cell!
             nlocals nlocals @ 1 + !
             n 1 + n!
         again
@@ -15251,7 +15477,7 @@ word wl-name
         wl-tab @ not if
             16 64 * 16 * halloc wl-tab!
             1024 for i in
-                i 16 * wl-tab @ +
+                wl-tab @ i 16 * +
                 let p in
                     p "__wl_" memmove
                     i 64 / dup 9 > if p 5 + '1' c! p 6 + swap 10 - '0' + c! p 7 + else p 5 + swap '0' + c! p 6 + end
@@ -15263,7 +15489,7 @@ word wl-name
                 end
             end
         end
-        d 64 * k + 16 * wl-tab @ + 8 d 9 > if 1 + end k 9 > if 1 + end
+        wl-tab @ d 64 * k + 16 * + 8 d 9 > if 1 + end k 9 > if 1 + end
     end
 end
 
@@ -15305,10 +15531,10 @@ end
 word let-access
     let i st in
         i locals entry
-        let e in
-            wdepth @ e 16 + @ - e 24 + @
+        let e:Local in
+            wdepth @ e.depth@ - e.cell@
             let d k in
-                e 32 + @ 2 band if
+                e.flags@ 2 band if
                     st if
                         d k 1 + 1 let-cell d k 1 let-cell
                     else
@@ -15328,7 +15554,7 @@ word let-store-find
     tok-len @ 1 > if tok @ tok-len @ + 1 - c@ '!' == else 0 end not if -1 ret end
     tok @ tok-len @ 1 - locals nlocals @ find-in
     dup floor @ < if drop -1 ret end
-    dup locals entry 32 + @ 3 band 0 == if drop -1 end
+    dup locals entry Local.flags@ 3 band 0 == if drop -1 end
 end
 
 #let-colon [*, addr:ptr | n:int] -> [* | i:int]
@@ -15347,9 +15573,9 @@ end
 word let-local-add
     let a n k f ka kn in
         nlocals @ locals entry
-        let e in
-            e a ! e 8 + n ! e 16 + wdepth @ 1 + ! e 24 + k !
-            e 32 + f ! e 40 + ka ! e 48 + kn ! e 56 + ka if kd-last @ else -1 end !
+        let e:Local in
+            a e.name! n e.name_len! wdepth @ 1 + e.depth! k e.cell!
+            f e.flags! ka e.kind! kn e.kind_len! ka if kd-last @ else -1 end e.kind_id!
         end
         nlocals nlocals @ 1 + !
     end
@@ -15387,7 +15613,7 @@ word let-name
             end
             nlocals @ first - for
                 nlocals @ r@ - locals entry
-                dup @ swap 8 + @ a bn s= if
+                dup Local.name@ swap Local.name_len@ a bn s= if
                     1 lit-place "[parser-let-invalid] duplicate variable name in 'let'" fail-tok
                 end
             end
@@ -15417,8 +15643,8 @@ word let-kind-notes
     let first in
         nlocals @ first - for i in
             first i + locals entry
-            let e in
-                e 56 + @ 0 >= if 1 e 56 + @ e 24 + @ e @ e 8 + @ kd-note end
+            let e:Local in
+                e.kind_id@ 0 >= if 1 e.kind_id@ e.cell@ e.name@ e.name_len@ kd-note end
             end
         end
     end
@@ -15504,7 +15730,7 @@ word compile-token
     "const" tok= if const-in-def end
     li-n @ li-floor @ > if li-name-read if ret end end
     find-local dup -1 != if
-        dup locals entry 32 + @ 3 band if 0 let-access ret end
+        dup locals entry Local.flags@ 3 band if 0 let-access ret end
         dup pv-local-text dup local-wl 3 -rot lg-op push-local ret
     end
     drop
@@ -15611,14 +15837,14 @@ word compile-token
         # --script, --leak-check, as l2c runs it in its VM)
         3 tok @ tok-len @ lg-op ct-main? if 1 else 0 end push-value
         # (--dump-cfg: l2c's word CT)
-        opt-cfg @ rc-st? and if rc-last dup 16 + "CT" ct-str ! 24 + 3 ! end
+        opt-cfg @ rc-st? and if rc-last dup "CT" ct-str CodeOp.y! 3 CodeOp.z! end
         ret
     end
     "compile-time" tok= if
         1 compile-time-now
         # (l2c's op of the word, after it ran)
         opt-prev @ if 3 tok @ tok-len @ lg-op end
-        dup 32 + @ 6 != if
+        dup Entry.kind@ 6 != if
             call-entry
         else
             drop
@@ -15642,7 +15868,7 @@ word compile-token
         rc-st? if
             # (--dump-cfg: its text, as l2c's graph shows it)
             3 swap opt-cfg @ if tok @ tok-len @ pv-float-text else 0 end rc-put
-            rc-mute @ not if rc-ops @ rc-n @ 1 - 32 * + 24 + 2 ! end ret
+            rc-mute @ not if rc-ops @ rc-n @ 1 - CodeOp.[] 2 CodeOp.z! end ret
         end
         push-value ret
     end
@@ -15657,7 +15883,7 @@ word compile-token
         end
     end
     defining @ 0 != if
-        defining @ dup @ swap 8 + @ tok @ tok-len @ s= if
+        defining @ dup Entry.name@ swap Entry.name_len@ tok @ tok-len @ s= if
             3 tok @ tok-len @ lg-op irec-add ret
         end
     end
@@ -15697,7 +15923,7 @@ word in-list-check
             let a n s in
                 "[parser-control-mismatch] '" tb-append tok @ tok-len @ tb-append "' needs an open '" tb-append
                 a n tb-append "', but the innermost open block is '[' (opened at " tb-append
-                lst-n @ 1 - 16 * lstp + dup @ tb-dec ":" tb-append 8 + @ tb-dec ")" tb-append
+                lstp lst-n @ 1 - Place.[] dup Place.line@ tb-dec ":" tb-append Place.col@ tb-dec ")" tb-append
                 s tb-take str-text fail-tok
             end
         end
@@ -15729,7 +15955,7 @@ end
 # The innermost block open is a match's.
 word in-match-block?
     ctl-n @ ctl-base @ > if
-        ctl-n @ 1 - 48 * ctl-fr + 8 + @ 5 ==
+        ctl-fr ctl-n @ 1 - BlockFrame.[] BlockFrame.type@ 5 ==
     else
         0
     end
@@ -15746,7 +15972,7 @@ inline :asm top-eval [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2810] }
 # The top-level code read here is made run words (top-eval's text: the
 # REPL's own, not the files it imports).
 word top-code?
-    top-eval @ dup 2 == if drop file @ @ c@ '<' == end
+    top-eval @ dup 2 == if drop file @ File.path@ c@ '<' == end
 end
 inline :asm top-ctl [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2818] } ;       # the control depth a run word's body is read at (0: none)
 inline :asm top-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2820] } ;         # the run words made so far
@@ -15765,7 +15991,7 @@ inline :asm raw-bq [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2908] } ;
 word sandbox-check
     let wa wn in
         sandbox @ 0 == if ret end
-        file @ dup if dup @ swap 8 + @ "stdlib/" has-text? else drop 0 end if ret end
+        file @ dup if dup File.path@ swap File.path_len@ "stdlib/" has-text? else drop 0 end if ret end
         ct-tb-n @
         let s in
             "[error] [eval-sandboxed] " tb-append wa wn tb-append
@@ -15841,10 +16067,10 @@ word compile-body
             # (the code that closes a block is its end's line; a word's
             # return is not given one)
             # (coverage: an if's after its label, in compile-if)
-            opt-annot @ opt-debug @ or opt-cov @ or ctl-n @ 1 - 16 * ctl + @ 0 != and if
+            opt-annot @ opt-debug @ or opt-cov @ or ctl ctl-n @ 1 - Block.[] Block.kind@ 0 != and if
                 opt-cov @
                 let oc in
-                    ctl-n @ 1 - 16 * ctl + @ 1 == if opt-cov 0 ! end
+                    ctl ctl-n @ 1 - Block.[] Block.kind@ 1 == if opt-cov 0 ! end
                     annotate-here
                     opt-cov oc !
                 end
@@ -15887,16 +16113,16 @@ word block-body
     let line kind merged old bt in
         bt kind dfr-kind
         let sk in
-        ctl-n @ 16 * ctl +
-        dup kind !
-        8 + merged !
-        ctl-n @ 48 * ctl-fr +
-        dup 0 !
-        dup 8 + blk-type @ !
-        dup 16 + line !
-        dup 24 + open-line @ if open-line @ else tok-line @ end !
-        dup 32 + wdepth @ !
-        40 + open-col @ if open-col @ else tok-column end !
+        ctl ctl-n @ Block.[]
+        dup kind Block.kind!
+        merged Block.merged!
+        ctl-fr ctl-n @ BlockFrame.[]
+        dup 0 BlockFrame.frame!
+        dup blk-type @ BlockFrame.type!
+        dup line BlockFrame.given!
+        dup open-line @ if open-line @ else tok-line @ end BlockFrame.line!
+        dup wdepth @ BlockFrame.withs!
+        open-col @ if open-col @ else tok-column end BlockFrame.col!
         open-line 0 ! open-col 0 !
         blk-type 0 !
         popped-n 0 !
@@ -15914,7 +16140,7 @@ word block-body
                 chain-line old !
                 popped-n 0 !
                 ctl-pend over 1 + !
-                last-merged ctl-n @ 16 * ctl + 8 + @ !
+                last-merged ctl ctl-n @ Block.[] Block.merged@ !
                 ret
             end
             ctl-top-frame if
@@ -15932,7 +16158,7 @@ word block-body
         chain-line @ -2 == over 1 <= and if elif-no-if end
         chain-line old !
         ctl-n ctl-n @ 1 - !
-        last-merged ctl-n @ 16 * ctl + 8 + @ !
+        last-merged ctl ctl-n @ Block.[] Block.merged@ !
         end
     end
 end
@@ -15940,7 +16166,7 @@ end
 #ctl-get [* | i:int] -> [*, kind | merged]
 # The block i places from the innermost (0).
 word ctl-get
-    ctl-n @ 1 - swap - 16 * ctl + dup @ swap 8 + @
+    ctl swap ctl-n @ 1 - swap - Block.[] dup Block.kind@ swap Block.merged@
 end
 
 # ---- Lists -----------------------------------------------------------------
@@ -15953,7 +16179,7 @@ end
 
 word put-list-begin
     lst-n @ 8 * lsts + ctl-n @ !
-    lst-n @ 16 * lstp + dup tok-line @ ! 8 + tok-column !
+    lstp lst-n @ Place.[] dup tok-line @ Place.line! tok-column Place.col!
     lst-n lst-n @ 1 + !
     # (its text an op of its own, marked: --dump-cfg's list_begin)
     opt-cfg @ rc-st? and if rc-flush end
@@ -15969,7 +16195,7 @@ word put-list-begin
     "    mov [r11 + rax*8 + 8], r12" say
     "    inc rax" say
     "    mov [r11], rax" say
-    opt-cfg @ rc-st? and if rc-last 24 + 1 ! end
+    opt-cfg @ rc-st? and if rc-last 1 CodeOp.z! end
 end
 
 word put-list-end
@@ -16014,7 +16240,7 @@ word put-list-end
         "    mov [rax], rdx" say
         "    xor rcx, rcx" say
         # (marked: --dump-cfg's list_end, through the push after its loop)
-        opt-cfg @ rc-st? and if rc-last 24 + 2 ! end
+        opt-cfg @ rc-st? and if rc-last 2 CodeOp.z! end
         top def-label rc-internal
         "    cmp rcx, rdx" say
         "    je " type done put-label nl
@@ -16144,7 +16370,7 @@ word compile-bss-list
                     " }" tb-append size count != if " :" tb-append size tb-dec end
                     ct-tb s + ct-tb-n @ s - ct-str
                     ct-tb-n s !
-                    rc-last 24 + swap !
+                    rc-last swap CodeOp.z!
                 end
             end
         end
@@ -16190,23 +16416,15 @@ end
 # ---- A match told to -O3's SSA form ---------------------------------------
 #
 # l2s writes a match's tests as text; for -O3's SSA form (l2s_ssa.sl's
-# ssa-match-begin) each match keeps a record, named by an op of kind 24
-# before its code: its end label, the cells it tests (1, or 2 for a
-# string), whether the form cannot take it (a string with a 0 byte, too
-# many clauses or tests), its clauses' count, at +48 the room for clauses
-# and at +56 their array (48 bytes each, mn-clause-at: the label its tests
-# go to, the label of the next clause's tests, the tests' count and array
-# (room for 16, then for the next power of 2): 40 bytes each, l2c's
-# RtMatchTest: the kind (0 a value, 1 a range, 2 a string, 3 anything,
-# 4 the default's _), a, b, the string's index and length; whether it has
-# a guard; and a cell the form keeps its MatchClause in)
+# ssa-match-begin) each match keeps a MatchNote, named by an op of kind 24
+# before its code.
 
 inline :asm mn-cur [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1db0] } ;      # the record of the match whose tests are read (0: none kept)
 
-#mn-begin [* | done] -> [* | rec]
-# rec, or 0: a match's record begun, its op made (-O3's SSA form on);
-# without the SSA form, in a plain build, a record without the op, for
-# the jump table (+40 set, see mjt-finish).
+#mn-begin [* | done] -> [* | r:MatchNote]
+# (0: none) A match's record begun, its op made (-O3's SSA form on);
+# without the SSA form, in a plain build, one without the op, for
+# the jump table (see mjt-finish).
 word mn-begin
     rc-st? rc-mute @ not and
     let d ok in
@@ -16214,42 +16432,42 @@ word mn-begin
         dup 0 == if drop ok opt-cfg @ not and opt-cov @ not and if 2 else 0 end end
         let m in
             m 0 == if mn-cur 0 ! 0 ret end
-            64 halloc
-            let r in
-                r 64 0 fill-bytes
-                r d !
-                r 48 + 64 !
-                r 56 + 64 48 * halloc !
+            MatchNote.size halloc
+            let r:MatchNote in
+                r MatchNote.size 0 fill-bytes
+                d r.done!
+                64 r.room!
+                64 ClauseNote.size * halloc r.clauses!
                 mn-cur r !
-                m 2 == if r 40 + 1 ! else 24 r 0 rc-put end
+                m 2 == if 1 r.jump! else 24 r 0 rc-put end
                 r
             end
         end
     end
 end
 
-#mn-clause-at [*, rec | i:int] -> [* | addr:ptr]
+#mn-clause-at [*, r:MatchNote | i:int] -> [* | c:ClauseNote]
 # A match record's clause i.
-word mn-clause-at swap 56 + @ swap 48 * + end
+word mn-clause-at swap MatchNote.clauses@ swap ClauseNote.[] end
 
 #mn-clause [*, hit | next] -> [*]
 # A clause of the match begun.
 word mn-clause
     mn-cur @ dup 0 == if drop drop drop ret end
-    let h nx r in
+    let h nx r:MatchNote in
         # (room for twice as many when full)
-        r 16 + @ r 48 + @ >= if
-            r 48 + dup @ 2 * !
-            r 56 + dup @ r 48 + @ 48 * hrealloc !
+        r.count@ r.room@ >= if
+            r.room@ 2 * r.room!
+            r.clauses@ r.room@ ClauseNote.size * hrealloc r.clauses!
         end
-        r r 16 + @ mn-clause-at
-        let c in
-            c h ! c 8 + nx ! c 16 + 0 ! c 24 + 16 40 * halloc ! c 32 + 0 !
+        r r.count@ mn-clause-at
+        let c:ClauseNote in
+            h c.hit! nx c.next! 0 c.count! 16 TestNote.size * halloc c.tests! 0 c.guarded!
             # (for the jump table: where its tests' ops begin; else none, the
             # form's cell, which a default clause leaves as it is)
-            c 40 + r 40 + @ if rc-flush rc-n @ else 0 end !
+            r.jump@ if rc-flush rc-n @ else 0 end c.first!
         end
-        r 16 + dup @ 1 + !
+        r.count@ 1 + r.count!
     end
 end
 
@@ -16257,17 +16475,17 @@ end
 # A test of the clause begun.
 word mn-test
     mn-cur @ dup 0 == if drop drop drop drop drop drop ret end
-    let k a b s n r in
-        r r 16 + @ 1 - mn-clause-at
-        let c in
+    let k a b s n r:MatchNote in
+        r r.count@ 1 - mn-clause-at
+        let c:ClauseNote in
             # (room for 16, then twice as many each time it is full: at a
             # power of 2)
-            c 16 + @ dup 16 >= swap dup 1 - band 0 == and if
-                c 24 + dup @ c 16 + @ 2 * 40 * hrealloc !
+            c.count@ dup 16 >= swap dup 1 - band 0 == and if
+                c.tests@ c.count@ 2 * TestNote.size * hrealloc c.tests!
             end
-            c 24 + @ c 16 + @ 40 * +
-            let t in t k ! t 8 + a ! t 16 + b ! t 24 + s ! t 32 + n ! end
-            c 16 + dup @ 1 + !
+            c.tests@ c.count@ TestNote.[]
+            let t:TestNote in k t.kind! a t.a! b t.b! s t.str! n t.len! end
+            c.count@ 1 + c.count!
         end
     end
 end
@@ -16341,7 +16559,7 @@ word text-one-literal
     end
 end
 
-#word-literal-note [*, start:ptr, file | entry] -> [*]
+#word-literal-note [*, start:ptr, file | entry:Entry] -> [*]
 # The word's body, read from start in the file to here, kept when it is
 # one integer or character literal (l2c's match takes the word for a
 # constant): in mlit, the entry and the value.
@@ -16352,33 +16570,33 @@ word word-literal-note
         mlit-n @
         let v i in
             # (room for 16, then twice as many each time it is full)
-            i 0 == if mlit 16 16 * halloc ! end
-            i 16 >= i dup 1 - band 0 == and if mlit mlit @ i 2 * 16 * hrealloc ! end
-            mlit @ i 16 * + e !
-            mlit @ i 16 * + 8 + v !
+            i 0 == if mlit 16 LitWord.size * halloc ! end
+            i 16 >= i dup 1 - band 0 == and if mlit mlit @ i 2 * LitWord.size * hrealloc ! end
+            mlit @ i LitWord.[] e LitWord.entry!
+            mlit @ i LitWord.[] v LitWord.value!
             mlit-n i 1 + !
         end
     end
 end
 
-#word-literal-value [* | entry] -> [*, value | ok:flag]
+#word-literal-value [* | entry:Entry] -> [*, value | ok:flag]
 # The value of a word whose body is one integer or character literal,
 # which l2c's match takes for a constant.
 word word-literal-value
-    let e in
-        e 32 + @ 2 == if
-            e 56 + @
-            let f in
+    let e:Entry in
+        e.kind@ 2 == if
+            e.body_x@
+            let f:File in
                 f 0 == if 0 0 ret end
-                e 40 + @ dup f 40 + @ < swap f 32 + @ >= or if 0 0 ret end
-                e 40 + @ f 32 + @ text-one-literal
+                e.body@ dup f.start@ < swap f.end@ >= or if 0 0 ret end
+                e.body@ f.end@ text-one-literal
             end
             ret
         end
         0
         let i in
             while i mlit-n @ < do
-                mlit @ i 16 * + @ e == if mlit @ i 16 * + 8 + @ 1 ret end
+                mlit @ i LitWord.[] LitWord.entry@ e == if mlit @ i LitWord.[] LitWord.value@ 1 ret end
                 i 1 + i!
             end
         end
@@ -16393,9 +16611,9 @@ word pattern-value?
     tok @ tok-len @ text-value if 1 ret end
     drop
     find-word
-    let e in
+    let e:Entry in
         e 0 == if 0 0 ret end
-        e Entry.kind@ 1 == if e Entry.body@ e Entry.body_n@ text-value ret end
+        e.kind@ 1 == if e.body@ e.body_n@ text-value ret end
         e word-literal-value
     end
 end
@@ -16405,9 +16623,7 @@ end
 # column: l2c reads its value when it emits the match, after the whole
 # program, so the test compares with __l2s_mvID, written at the end
 # (put-late-matches), and an error then if it is no constant
-# (match-late-check).  Each record: the name (a copy: address, length),
-# the file, line and column, the definition, at 48 the value and at 56
-# whether there is one.
+# (match-late-check).
 word match-late
     let l clause in
         find-word 0 != if l clause pattern-fail end
@@ -16419,17 +16635,17 @@ word match-late
         mlate-n @
         let i in
             # (room for 16, then twice as many each time it is full)
-            i 0 == if mlate 16 64 * halloc ! end
-            i 16 >= i dup 1 - band 0 == and if mlate mlate @ i 2 * 64 * hrealloc ! end
-            mlate @ i 64 * +
-            let r in
+            i 0 == if mlate 16 LateName.size * halloc ! end
+            i 16 >= i dup 1 - band 0 == and if mlate mlate @ i 2 * LateName.size * hrealloc ! end
+            mlate @ i LateName.[]
+            let r:LateName in
                 tok-len @ 1 + halloc
                 let m in
                     tok-len @ for m r@ 1 - + tok @ r@ 1 - + c@ c! end
-                    r m !
+                    m r.name!
                 end
-                r 8 + tok-len @ ! r 16 + file @ ! r 24 + l ! r 32 + clause !
-                r 40 + cur-def @ ! r 48 + 0 ! r 56 + 0 !
+                tok-len @ r.name_len! file @ r.file! l r.line! clause r.col!
+                cur-def @ r.by! 0 r.value! 0 r.known!
             end
             mlate-n i 1 + !
             i
@@ -16445,20 +16661,20 @@ word match-late-check
     tok @ tok-len @ file @ cur-def @
     let ot on of od in
         mlate-n @ mlate-from @ - for
-            mlate @ mlate-n @ r@ - 64 * +
-            let r in
-                tok r @ ! tok-len r 8 + @ ! file r 16 + @ !
+            mlate @ mlate-n @ r@ - LateName.[]
+            let r:LateName in
+                tok r.name@ ! tok-len r.name_len@ ! file r.file@ !
                 pattern-value? if
-                    r 48 + swap ! r 56 + 1 !
+                    r.value! 1 r.known!
                 else
                     drop
-                    r 40 + @
-                    let d in
-                        d 0 == if 1 else d 88 + @ 0 >= end
+                    r.by@
+                    let d:Entry in
+                        d 0 == if 1 else d.label@ 0 >= end
                     end
                     if
-                        cur-def r 40 + @ !
-                        r 24 + @ r 32 + @ pattern-fail
+                        cur-def r.by@ !
+                        r.line@ r.col@ pattern-fail
                     end
                 end
             end
@@ -16474,7 +16690,7 @@ word put-late-matches
     0
     let i in
         while i mlate-n @ < do
-            "__l2s_mv" type i put-dec ": dq " type mlate @ i 64 * + 48 + @ put-hex nl
+            "__l2s_mv" type i put-dec ": dq " type mlate @ i LateName.[] LateName.value@ put-hex nl
             i 1 + i!
         end
     end
@@ -16714,7 +16930,7 @@ word number-test
                 # match then no jump table nor SSA form's)
                 drop ml mc match-late
                 3 0 0 0 0 mn-test
-                mn-cur @ if mn-cur @ 32 + 1 ! end
+                mn-cur @ if mn-cur @ 1 MatchNote.unfit! end
                 ld put-load
                 "    cmp rax, [rel __l2s_mv" type put-dec "]" say
             end
@@ -16729,7 +16945,7 @@ word string-test
     new-label decode-string over over string-index
     let hit out a n k in
         2 0 0 k n mn-test
-        0 n for a r@ 1 - + c@ 0 == or end if mn-cur @ if mn-cur @ 32 + 1 ! end end
+        0 n for a r@ 1 - + c@ 0 == or end if mn-cur @ if mn-cur @ 1 MatchNote.unfit! end end
         "    mov rcx, [r12]" say
         "    cmp rcx, " type n put-dec nl
         "    jne " type out put-label nl
@@ -16759,15 +16975,15 @@ word mk-byte+
     end
 end
 
-#mk-duplicate [*, keys, key, line:int, column:int, file | guarded] -> [*]
+#mk-duplicate [*, keys:List, key, line:int, column:int, file | guarded] -> [*]
 # A clause's pattern (not the default's, [_]) checked against the
 # unguarded clauses' before it: the
 # same pattern again can never be selected (l2c's warning, at its '['); the
 # key kept when the clause has no guard (a guard may fail).
 word mk-duplicate
-    let ks k l c f g in
+    let ks:List k l c f g in
         0
-        ks @ for
+        ks.count@ for
             ks r@ 1 - list-at val@ nip str-text k str-text s= or
         end
         dup if
@@ -16795,9 +17011,9 @@ end noreturn
 # parser has it open).
 word match-frame
     let l c in
-        ctl-n @ 16 * ctl + dup 2 ! 8 + 0 !
-        ctl-n @ 48 * ctl-fr +
-        dup 0 ! dup 8 + 5 ! dup 16 + chain-line @ ! dup 24 + l ! dup 32 + wdepth @ ! 40 + c !
+        ctl ctl-n @ Block.[] dup 2 Block.kind! 0 Block.merged!
+        ctl-fr ctl-n @ BlockFrame.[]
+        dup 0 BlockFrame.frame! dup 5 BlockFrame.type! dup chain-line @ BlockFrame.given! dup l BlockFrame.line! dup wdepth @ BlockFrame.withs! c BlockFrame.col!
         ctl-n ctl-n @ 1 + !
     end
 end
@@ -16823,44 +17039,44 @@ end
 # clause's entry jumps to its code, which drops the value, the table's
 # miss to the default's (or past the clauses, where the value is dropped).
 
-#mjt-has? [*, value, values | count:int] -> [* | flag:flag]
-# The value is among the (value, clause) records, 16 bytes each.
+#mjt-has? [*, value, values:CaseValue | count:int] -> [* | flag:flag]
+# The value is among them.
 word mjt-has?
     let v vs n in
-        n for vs r@ 1 - 16 * + @ v == if 1 ret end end
+        n for vs r@ 1 - CaseValue.[] CaseValue.value@ v == if 1 ret end end
         0
     end
 end
 
-#mjt-plan [* | rec] -> [*, default, values, count:int | flag:flag]
+#mjt-plan [* | r:MatchNote] -> [*, default, values, count:int | flag:flag]
 # The match's distinct values, each with the first clause that tests it
-# (a heap buffer), and its default clause (-1: none); flag 0 when it
+# (CaseValues, on the heap), and its default clause (-1: none); flag 0 when it
 # cannot have a table (a guard, a test of another kind).
 word mjt-plan
-    let r in
-        -1 0 0 r 16 + @
+    let r:MatchNote in
+        -1 0 0 r.count@
         let def vals cnt nc in
             nc 0 == if def 0 0 0 ret end
             0
-            nc for r r@ 1 - mn-clause-at 16 + @ + end
-            16 * 16 max halloc vals!
+            nc for r r@ 1 - mn-clause-at ClauseNote.count@ + end
+            CaseValue.size * 16 max halloc vals!
             0
             let c in
                 while c nc < do
                     r c mn-clause-at
-                    let cl in
-                        cl 32 + @ if vals hfree def 0 0 0 ret end
+                    let cl:ClauseNote in
+                        cl.guarded@ if vals hfree def 0 0 0 ret end
                         0
                         let t in
-                            while t cl 16 + @ < do
-                                cl 24 + @ t 40 * +
-                                let ts in
-                                    ts @ 4 == cl 16 + @ 1 == and c nc 1 - == and if
+                            while t cl.count@ < do
+                                cl.tests@ t TestNote.[]
+                                let ts:TestNote in
+                                    ts.kind@ 4 == cl.count@ 1 == and c nc 1 - == and if
                                         c def!
                                     else
-                                        ts @ 0 != if vals hfree def 0 0 0 ret end
-                                        ts 8 + @ vals cnt mjt-has? not if
-                                            vals cnt 16 * + dup ts 8 + @ ! 8 + c !
+                                        ts.kind@ 0 != if vals hfree def 0 0 0 ret end
+                                        ts.a@ vals cnt mjt-has? not if
+                                            vals cnt CaseValue.[] dup ts.a@ CaseValue.value! c CaseValue.clause!
                                             cnt 1 + cnt!
                                         end
                                     end
@@ -16883,8 +17099,8 @@ end
 word mjt-end-at
     let i l in
         while i rc-n @ < do
-            rc-ops @ i 32 * +
-            dup @ 10 == swap 8 + @ l == and if i ret end
+            rc-ops @ i CodeOp.[]
+            dup CodeOp.kind@ 10 == swap CodeOp.x@ l == and if i ret end
             i 1 + i!
         end
         -1
@@ -16895,19 +17111,19 @@ end
 # The table's labels: L_mjt_N_ (N the match's).
 word mjt-name "L_mjt_" type put-dec "_" type end
 
-#mjt-finish [* | rec] -> [*]
+#mjt-finish [* | r:MatchNote] -> [*]
 # The match's tests replaced by its jump table, when it can have one.
 word mjt-finish
     dup 0 == if drop ret end
-    dup 40 + @ 0 == if drop ret end
-    dup 8 + @ 1 != if drop ret end
+    dup MatchNote.jump@ 0 == if drop ret end
+    dup MatchNote.cells@ 1 != if drop ret end
     dup mjt-plan
-    let r def vals cnt ok in
+    let r:MatchNote def vals:CaseValue cnt ok in
         ok not if ret end
         cnt 4 < if vals hfree ret end
-        vals @ vals @ r 16 + @
+        vals.value@ vals.value@ r.count@
         let lo hi nc in
-            cnt for vals r@ 1 - 16 * + @ dup lo min lo! hi max hi! end
+            cnt for vals r@ 1 - CaseValue.[] CaseValue.value@ dup lo min lo! hi max hi! end
             # (the span, unsigned: hi less lo is exact modulo 2^64)
             hi lo - dup 4096 u< swap 1 + cnt 4 * <= and not if vals hfree ret end
             # (where each clause's tests end: its code's label)
@@ -16917,7 +17133,7 @@ word mjt-finish
                 let c in
                     while c nc < do
                         r c mn-clause-at
-                        dup 40 + @ swap @ mjt-end-at
+                        dup ClauseNote.first@ swap ClauseNote.hit@ mjt-end-at
                         dup 0 < if drop ends hfree vals hfree ret end
                         ends c 8 * + swap !
                         c 1 + c!
@@ -16925,16 +17141,16 @@ word mjt-finish
                 end
                 # (the tests' ops out, the last clause's first)
                 nc for
-                    r r@ 1 - mn-clause-at 40 + @ ends r@ 1 - 8 * + @
+                    r r@ 1 - mn-clause-at ClauseNote.first@ ends r@ 1 - 8 * + @
                     let st en in
-                        rc-ops @ st 32 * + rc-ops @ en 32 * + rc-n @ en - 32 * memmove
+                        rc-ops @ st CodeOp.[] rc-ops @ en CodeOp.[] rc-n @ en - CodeOp.size * memmove
                         rc-n rc-n @ en st - - !
                     end
                 end
                 ends hfree
             end
             hi lo - 1 +
-            r 0 mn-clause-at 40 + @
+            r 0 mn-clause-at ClauseNote.first@
             rc-flush rc-n @
             new-label
             let span s0 p0 tl in
@@ -16943,12 +17159,12 @@ word mjt-finish
                 let slots in
                     span for slots r@ 1 - 8 * + -1 ! end
                     cnt for
-                        vals r@ 1 - 16 * + dup @ lo - 8 * slots + swap 8 + @ !
+                        vals r@ 1 - CaseValue.[] dup CaseValue.value@ lo - 8 * slots + swap CaseValue.clause@ !
                     end
                     # (each entry the code of its clause, which drops the
                     # value; a miss the default's, else past the clauses,
                     # where the value is dropped)
-                    def 0 >= if r def mn-clause-at @ else r nc 1 - mn-clause-at 8 + @ end
+                    def 0 >= if r def mn-clause-at ClauseNote.hit@ else r nc 1 - mn-clause-at ClauseNote.next@ end
                     let miss in
                         "    mov rax, [r12]" say
                         "    mov rcx, " type lo put-sdec nl
@@ -16970,7 +17186,7 @@ word mjt-finish
                                     while j stop < do
                                         j k > if ", " type end
                                         slots j 8 * + @
-                                        dup 0 < if drop miss else r swap mn-clause-at @ end put-label
+                                        dup 0 < if drop miss else r swap mn-clause-at ClauseNote.hit@ end put-label
                                         " - " type tl mjt-name "t" type
                                         j 1 + j!
                                     end
@@ -16986,11 +17202,11 @@ word mjt-finish
                 # (the table's ops before the clauses')
                 rc-n @ p0 -
                 let tn in
-                    tn 32 * halloc
+                    tn CodeOp.size * halloc
                     let tmp in
-                        tmp rc-ops @ p0 32 * + tn 32 * memcpy 2drop
-                        rc-ops @ s0 tn + 32 * + rc-ops @ s0 32 * + p0 s0 - 32 * memmove
-                        rc-ops @ s0 32 * + tmp tn 32 * memcpy 2drop
+                        tmp rc-ops @ p0 CodeOp.[] tn CodeOp.size * memcpy 2drop
+                        rc-ops @ s0 tn + CodeOp.[] rc-ops @ s0 CodeOp.[] p0 s0 - CodeOp.size * memmove
+                        rc-ops @ s0 CodeOp.[] tmp tn CodeOp.size * memcpy 2drop
                         tmp hfree
                     end
                 end
@@ -17005,15 +17221,15 @@ end
 word compile-match-clauses
     tok-line @ tok-column
     new-label 0
-    lg-on @ lg-mute @ 0 == and if lg-mtn @ 24 * lg-mt + else 0 end
+    lg-on @ lg-mute @ 0 == and if lg-mt lg-mtn @ MatchCells.[] else 0 end
     2 pick mn-begin
     opt-cfg @ rc-st? and rc-mute @ 0 == and if rc-flush cfg-place rc-n @ else 0 -1 end
     cfg-mark @ 0
-    let ml mc done cells mrec sr mpl mix mold mop in
+    let ml mc done cells mrec:MatchCells sr:MatchNote mpl mix mold mop in
         1 cfg-mark!
         done 8 pv-name
         mrec if
-            mrec 0 ! mrec 8 + 0 ! mrec 16 + 0 ! lg-mtn lg-mtn @ 3 + !
+            0 mrec.cells! 0 mrec.first! 0 mrec.last! lg-mtn lg-mtn @ 3 + !
         end
         lg-buf lg-n @ + mop!
         10 mrec lg-lab
@@ -17025,9 +17241,9 @@ word compile-match-clauses
         end
         "[" tok= not if
             # (the match block is open, as l2c's frame)
-            ctl-n @ 16 * ctl + 2 !
-            ctl-n @ 48 * ctl-fr +
-            dup 8 + 5 ! dup 24 + dsp-line @ ! 40 + dsp @ col-of !
+            ctl ctl-n @ Block.[] 2 Block.kind!
+            ctl-fr ctl-n @ BlockFrame.[]
+            dup 5 BlockFrame.type! dup dsp-line @ BlockFrame.line! dsp @ col-of BlockFrame.col!
             ctl-n ctl-n @ 1 + !
             ct-tb-n @
             let s in
@@ -17175,7 +17391,7 @@ word compile-match-clauses
                 isdef not if keys key ol oc of "when" tok= mk-duplicate end
                 end
                 "when" tok= if
-                    sr if sr sr 16 + @ 1 - 0 max mn-clause-at 32 + 1 ! end
+                    sr if sr sr.count@ 1 - 0 max mn-clause-at 1 ClauseNote.guarded! end
                     cells 2 == if
                         "    mov rax, [r12 + 8]" say
                         push-rax
@@ -17221,7 +17437,7 @@ word compile-match-clauses
                     end
                 end
                 hit 9 pv-name
-                mrec if mrec cells ! end
+                mrec if cells mrec.cells! end
                 6 hit lg-lab
                 "    add r12, " type cells 8 * put-dec nl
                 mold cfg-mark!
@@ -17243,11 +17459,11 @@ word compile-match-clauses
         hasdef
         end
         mrec if
-            mrec cells !
+            cells mrec.cells!
             # (no default: the way past every clause)
-            dup not if mop 16 + 1 ! end
+            dup not if mop 1 LogOp.n! end
         end
-        sr if sr 8 + cells ! end
+        sr if cells sr.cells! end
         6 done lg-lab
         # (the value dropped where every clause failed: not after a last
         # [_], which nothing gets past)
@@ -17274,20 +17490,20 @@ word pool-cell
     pool-free pool-free @ 8 + !
 end
 
-#macro-param-check [*, entry:Entry, params | count:int] -> [*]
+#macro-param-check [*, entry:Entry, params:Names | count:int] -> [*]
 # The token as a parameter of the macro: a name
 # (not starting with a digit or holding brackets, quotes or $), not a
 # reserved word, and not given before.
 word macro-param-check
     ct-tb-n @
-    let e params count s in
+    let e:Entry params:Names count s in
         tok @ c@
         let c in
             c is_alpha? c '_' == or c 128 >= or not
         end
         tok @ tok-len @ "(){};,[]\"'`$" any-of? or if
             "[macro-signature-invalid] invalid macro parameter name '" tb-append tok @ tok-len @ tb-append
-            "' in macro '" tb-append e @ e 8 + @ tb-append "' at " tb-append
+            "' in macro '" tb-append e.name@ e.name_len@ tb-append "' at " tb-append
             tok-line @ tb-dec ":" tb-append tok @ col-of tb-dec
             s tb-take str-text fail-tok
         end
@@ -17296,14 +17512,14 @@ word macro-param-check
         "begin" tok= or "end" tok= or "again" tok= or "continue" tok= or "break" tok= or "exit" tok= or
         "get_addr" tok= or if
             "[macro-signature-invalid] '" tb-append tok @ tok-len @ tb-append
-            "' is a reserved word and cannot be a parameter of macro '" tb-append e @ e 8 + @ tb-append
+            "' is a reserved word and cannot be a parameter of macro '" tb-append e.name@ e.name_len@ tb-append
             "'" tb-append
             s tb-take str-text fail-tok
         end
         count for
-            params 8 + r@ 1 - 16 * + dup @ swap 8 + @ tok @ tok-len @ s= if
+            r@ 1 - params.name[] dup Text.at@ swap Text.len@ tok @ tok-len @ s= if
                 "[macro-signature-invalid] duplicate macro parameter '" tb-append tok @ tok-len @ tb-append
-                "' in macro '" tb-append e @ e 8 + @ tb-append "'" tb-append
+                "' in macro '" tb-append e.name@ e.name_len@ tb-append "'" tb-append
                 s tb-take str-text fail-tok
             end
         end
@@ -17335,13 +17551,13 @@ word byte-in?
     end
 end
 
-#body-token [* | entry] -> [*]
+#body-token [* | entry:Entry] -> [*]
 # The token a macro's body starts with read (a quotation's error
 # there is in the macro, as l2c's).
 word body-token
     cur-def @ cur-mac @ cur-mac-n @
-    let e d m n in
-        cur-def e ! cur-mac e @ ! cur-mac-n e 8 + @ !
+    let e:Entry d m n in
+        cur-def e ! cur-mac e.name@ ! cur-mac-n e.name_len@ !
         token
         cur-def d ! cur-mac m ! cur-mac-n n !
     end
@@ -17354,7 +17570,7 @@ word compile-macro
     end
     add-word
     pool-free @ 0
-    let e params count in
+    let e:Entry params:Names count in
         0 pool-cell
         e body-token
         "(" tok= if
@@ -17364,7 +17580,7 @@ word compile-macro
                     ct-tb-n @
                     let s in
                         "[macro-signature-invalid] unterminated parameter list for macro '" tb-append
-                        e Entry.name@ e Entry.name_len@ tb-append "'" tb-append
+                        e.name@ e.name_len@ tb-append "'" tb-append
                         s tb-take str-text fail
                     end
                 end
@@ -17377,46 +17593,46 @@ word compile-macro
             again
             e body-token
         end
-        params count !
+        count params.count!
         e params macro-body
-        e Entry.ct@ dup if 64 + cur @ ! else drop end
+        e.ct@ dup if cur @ CtBody.until! else drop end
         e publish
-        e Entry.kind@ 6 == if
+        e.kind@ 6 == if
             # (its errors the definition's, as l2c's parser reads it)
-            cur-def e ! cur-mac e Entry.name@ ! cur-mac-n e Entry.name_len@ !
-            e Entry.ct@ pv-eager drop
+            cur-def e ! cur-mac e.name@ ! cur-mac-n e.name_len@ !
+            e.ct@ pv-eager drop
             cur-def 0 ! cur-mac-n 0 !
         end
     end
 end
 
-#macro-body [*, entry:Entry | params] -> [*]
+#macro-body [*, entry:Entry | params:Names] -> [*]
 # A macro's body, from the token read on: a quotation
 # that it emits, or code (up to its ;).
 word macro-body
-    let e params in
-        e 56 + params !
-        e 32 + 6 !
+    let e:Entry params in
+        params e.body_x!
+        6 e.kind!
         e tok @ tok-line @ ct-record-at
-        e 104 + @
-        dup 40 + params !
-        48 + 7 !
-        e 112 + 2 !
+        e.ct@
+        dup params CtBody.params!
+        7 CtBody.ends!
+        2 e.flags!
         tok @ c@ '`' == tok @ tok-len @ has-splice? not and if
-            e 40 + tok @ 1 + !
-            e 48 + tok-len @ 2 - !
+            tok @ 1 + e.body!
+            tok-len @ 2 - e.body_n!
             token
             "emit" tok= if
                 token
                 ";" tok= if
-                    e 32 + 5 !
+                    5 e.kind!
                     ret
                 end
             end
         end
         # (read as l2c reads it, a definition of the macro's name: its ; at
         # the level of its blocks)
-        cur-def e ! cur-mac e @ ! cur-mac-n e 8 + @ !
+        cur-def e ! cur-mac e.name@ ! cur-mac-n e.name_len@ !
         # (fr: the frames open, blocks and lists, for mb-note; depth: the
         # blocks outside the lists)
         0 0 0 -1 0
@@ -17433,7 +17649,7 @@ word macro-body
                 tok-len @ 0 == if
                     ct-tb-n @
                     let s in
-                        "[parser-macro-unterminated] unterminated macro definition '" tb-append e @ e 8 + @ tb-append
+                        "[parser-macro-unterminated] unterminated macro definition '" tb-append e.name@ e.name_len@ tb-append
                         "' (missing ';')" tb-append
                         s tb-take str-text
                         # (published to compiler.error's handlers, as
@@ -17467,7 +17683,7 @@ word macro-body
                 # (in a match, a clause's header, [pattern] => or [pattern]
                 # when, as l2c tells it: read whole, no list)
                 "[" tok= fr 0 > and guard fr != and if
-                    fr 24 * mb-blocks + 16 + @ 0xff band 7 == if
+                    mb-blocks fr MacroBlock.[] MacroBlock.kind@ 0xff band 7 == if
                         0 mb-header? if
                             mb-skip-header token continue
                         end
@@ -17476,15 +17692,15 @@ word macro-body
                 "[" tok= if
                     lists 1 + lists!
                     fr 1 + fr!
-                    fr 24 * mb-blocks +
-                    let b in
-                        b tok-line @ ! b 8 + tok-column ! b 16 + 9 !
+                    mb-blocks fr MacroBlock.[]
+                    let b:MacroBlock in
+                        tok-line @ b.line! tok-column b.col! 9 b.kind!
                     end
                 end
                 "]" tok= lists 0 > and if
                     lists 1 - lists!
                     # (the list's frame, and any block left open in it)
-                    while fr 0 > if fr 24 * mb-blocks + 16 + @ 0xff band 9 != else 0 end do
+                    while fr 0 > if mb-blocks fr MacroBlock.[] MacroBlock.kind@ 0xff band 9 != else 0 end do
                         fr 1 - fr!
                     end
                     fr 0 > if fr 1 - fr! end
@@ -17492,7 +17708,7 @@ word macro-body
                 # (in a list: an end is an error, after the block it closes;
                 # an again closes a begin, as l2c's)
                 "end" tok= "again" tok= or lists 0 > and if
-                    fr 24 * mb-blocks + 16 + @ 0xff band 9 != if
+                    mb-blocks fr MacroBlock.[] MacroBlock.kind@ 0xff band 9 != if
                         fr 1 - fr!
                         "again" tok= not if
                             fr mb-note
@@ -17503,10 +17719,10 @@ word macro-body
                         "end" tok= if
                             "[parser-control-mismatch] 'end' inside an unclosed '[' list literal (missing ']')" fail
                         end
-                        fr 24 * mb-blocks + ct-tb-n @
-                        let b s in
+                        mb-blocks fr MacroBlock.[] ct-tb-n @
+                        let b:MacroBlock s in
                             "[parser-control-mismatch] 'again' needs an open 'begin', but the innermost open block is '[' (opened at " tb-append
-                            b @ tb-dec ":" tb-append b 8 + @ tb-dec ")" tb-append
+                            b.line@ tb-dec ":" tb-append b.col@ tb-dec ")" tb-append
                             s tb-take str-text fail
                         end
                     end
@@ -17548,11 +17764,11 @@ word macro-body
                 end
                 # (do: the while's block from there on, as l2c's)
                 "do" tok= fr 0 > and if
-                    fr 24 * mb-blocks +
-                    let b in
-                        b 16 + @ 0xff band 9 != if
-                            b tok-line @ ! b 8 + tok-column !
-                            b 16 + dup @ 0xff bnot band 2 bor !
+                    mb-blocks fr MacroBlock.[]
+                    let b:MacroBlock in
+                        b.kind@ 0xff band 9 != if
+                            tok-line @ b.line! tok-column b.col!
+                            b.kind@ 0xff bnot band 2 bor b.kind!
                         end
                     end
                 end
@@ -17567,14 +17783,14 @@ word macro-body
                     depth fr!
                 end
                 "elif" tok= lists 0 == and depth 0 > and if
-                    depth 24 * mb-blocks + 16 + dup @ 1 40 shl bor !
+                    mb-blocks depth MacroBlock.[] MacroBlock.kind.addr dup @ 1 40 shl bor !
                 end
                 "else" tok= "elif" tok= or if
                     # (the if's block an else's from here, as l2c's frame)
                     fr 0 > if
-                        fr 24 * mb-blocks +
-                        dup 16 + @ 0xff band 3 == if
-                            dup tok-line @ ! dup 8 + tok-column ! 16 + dup @ 0xff bnot band 8 bor !
+                        mb-blocks fr MacroBlock.[]
+                        dup MacroBlock.kind@ 0xff band 3 == if
+                            dup tok-line @ MacroBlock.line! dup tok-column MacroBlock.col! MacroBlock.kind.addr dup @ 0xff bnot band 8 bor !
                         else
                             drop
                         end
@@ -17582,19 +17798,18 @@ word macro-body
                 end
                 # (the if an elif waits for: in its block)
                 "if" tok= lists 0 == and depth mb-elif? and if
-                    depth 24 * mb-blocks + 16 + dup @ 1 40 shl bnot band !
+                    mb-blocks depth MacroBlock.[] MacroBlock.kind.addr dup @ 1 40 shl bnot band !
                     1 took!
                 end
                 "if" tok= took 1 == and not
                 "if" tok= "while" tok= or "for" tok= or "begin" tok= or "with" tok= or "match" tok= or block-opener? or and if
                     lists 0 == if depth 1 + depth! end
                     fr 1 + fr!
-                    fr 24 * mb-blocks +
-                    let b in
-                        b tok-line @ ! b 8 + tok-column !
-                        b 16 +
+                    mb-blocks fr MacroBlock.[]
+                    let b:MacroBlock in
+                        tok-line @ b.line! tok-column b.col!
                         "while" tok= if 1 else "if" tok= if 3 else "for" tok= if 4 else
-                        "begin" tok= if 5 else "with" tok= if 6 else mb-block-kind end end end end end !
+                        "begin" tok= if 5 else "with" tok= if 6 else mb-block-kind end end end end end b.kind!
                     end
                     # (a with's end ahead, as l2c looks for it: else its
                     # error, at the with)
@@ -17628,8 +17843,8 @@ word macro-body
     end
 end
 
-# The blocks open in a macro's body as it is read, by depth (from 1): line,
-# column, kind (1 while_open, 2 while, 3 if, 4 for, 5 begin, 6 with, 7
+# The blocks open in a macro's body as it is read, by depth (from 1; their
+# kinds: 1 while_open, 2 while, 3 if, 4 for, 5 begin, 6 with, 7
 # match, 8 else, 9 list; bit 40: an elif read, its if not yet)
 inline word mb-blocks wpos 0x380000 + end
 
@@ -17637,7 +17852,7 @@ inline word mb-blocks wpos 0x380000 + end
 # An elif read in the macro's block at that depth: the next if there
 # continues its chain.
 word mb-elif?
-    dup 0 > if 24 * mb-blocks + 16 + @ 1 40 shl band 0 != else drop 0 end
+    dup 0 > if mb-blocks swap MacroBlock.[] MacroBlock.kind@ 1 40 shl band 0 != else drop 0 end
 end
 
 #mb-header? [* | ahead] -> [* | flag:flag]
@@ -17719,7 +17934,7 @@ end
 # The registered word of that kind of block.
 word mb-opener
     dup 16 < if drop "block" ret end
-    16 - 16 * 8 + bo-names @ + dup @ swap 8 + @
+    16 - bo-names @ as Names swap Names.name[] dup Text.at@ swap Text.len@
 end
 
 #mb-note [* | depth:int] -> [*]
@@ -17727,20 +17942,20 @@ end
 # a `with`.
 word mb-note
     let d in
-        while d 0 > if d 24 * mb-blocks + 16 + @ 0xff band 6 == else 0 end do
+        while d 0 > if mb-blocks d MacroBlock.[] MacroBlock.kind@ 0xff band 6 == else 0 end do
             d 1 - d!
         end
         d 0 > if
-            d 24 * mb-blocks +
+            mb-blocks d MacroBlock.[]
             ct-tb-n @
-            let b s in
+            let b:MacroBlock s in
                 "inside '" tb-append
-                b 16 + @ 0xff band match
+                b.kind@ 0xff band match
                     [1] => "while_open" [2] => "while" [3] => "if" [4] => "for" [5] => "begin"
                     [7] => "match" [8] => "else" [9] => "list" [10] => "let" [11] => "defer" [12] => "arena-scope"
-                    [_] => b 16 + @ 0xff band mb-opener
+                    [_] => b.kind@ 0xff band mb-opener
                 end
-                tb-append "' block opened at " tb-append b @ tb-dec ":" tb-append b 8 + @ tb-dec
+                tb-append "' block opened at " tb-append b.line@ tb-dec ":" tb-append b.col@ tb-dec
                 s tb-take str-text dg-fn swap ! dg-fa swap !
             end
         end
@@ -17782,15 +17997,15 @@ word name-byte?
     end
 end
 
-#put-argument [*, addr:ptr, n:int, params | args] -> [*]
+#put-argument [*, addr:ptr, n:int, params:Names | args:Text] -> [*]
 # The argument of the parameter named.
 word put-argument
-    let a n params args in
-        params @ for
-            params @ r@ -
+    let a n params:Names args:Text in
+        params.count@ for
+            params.count@ r@ -
             let i in
-                params 8 + i 16 * + dup @ swap 8 + @ a n s= if
-                    args i 16 * + dup @ swap 8 + @ over over xm-note pool-append
+                i params.name[] dup Text.at@ swap Text.len@ a n s= if
+                    args i Text.[] dup Text.at@ swap Text.len@ over over xm-note pool-append
                     ret
                 end
             end
@@ -17799,18 +18014,18 @@ word put-argument
     end
 end
 
-#exp-deep [* | entry] -> [* | entry]
+#exp-deep [* | entry:Entry] -> [* | entry:Entry]
 # An expansion past the depth limit (the input's nesting, as l2c's tokens'
 # depth) is an error, as l2c's.
 word exp-deep
     mdepth @ 47 shr 1 + exp-limit @ dup 0 == if drop 256 end > if
         dup
-        let e in
+        let e:Entry in
             ct-tb-n @
             let s in
                 "[macro-expansion-limit] expansion depth limit (" tb-append
                 exp-limit @ dup 0 == if drop 256 end tb-dec
-                ") exceeded while expanding '" tb-append e @ e 8 + @ tb-append "'" tb-append
+                ") exceeded while expanding '" tb-append e.name@ e.name_len@ tb-append "'" tb-append
                 dg-nostack 1 !
                 tok-place
                 let l c f in
@@ -17822,19 +18037,19 @@ word exp-deep
     end
 end
 
-#exp-spend [* | entry] -> [*]
+#exp-spend [* | entry:Entry] -> [*]
 # A macro expansion, out of the compile's budget (--max-expansions, a
 # million by default): past it, l2c's error at the token read.
 word exp-spend
     exp-deep
     exp-count exp-count @ 1 + !
     exp-count @ exp-budget @ dup 0 == if drop 1000000 end > if
-        let e in
+        let e:Entry in
             ct-tb-n @
             let s in
                 "[macro-expansion-limit] macro expansion budget (" tb-append
                 exp-budget @ dup 0 == if drop 1000000 end tb-dec
-                " expansions) used up while expanding '" tb-append e @ e 8 + @ tb-append
+                " expansions) used up while expanding '" tb-append e.name@ e.name_len@ tb-append
                 "' (--max-expansions raises it)" tb-append
                 dg-nostack 1 !
                 # (at the token's place, an expansion's where its text came
@@ -17850,17 +18065,17 @@ word exp-spend
     drop
 end
 
-#expand-macro [* | entry] -> [*]
+#expand-macro [* | entry:Entry] -> [*]
 # A macro of text expanded: its text read next (a region, its frame
 # the macro's).
-#macro-rt-check [* | entry] -> [* | entry]
+#macro-rt-check [* | entry:Entry] -> [* | entry:Entry]
 # A macro made runtime-only: an error where it is used (it runs at compile
 # time), as l2c's.
 word macro-rt-check
-    dup 112 + @ 2048 band if
+    dup Entry.flags@ 2048 band if
         ct-tb-n @
-        let e s in
-            "[ct-runtime-only-target] macro '" tb-append e @ e 8 + @ tb-append
+        let e:Entry s in
+            "[ct-runtime-only-target] macro '" tb-append e.name@ e.name_len@ tb-append
             "' is runtime-only and cannot run at compile time" tb-append
             s tb-take str-text fail-tok
         end
@@ -17932,20 +18147,20 @@ word mt-splice-len
     end
 end
 
-#macro-text [* | entry] -> [*, start:ptr | end:ptr]
+#macro-text [* | entry:Entry] -> [*, start:ptr | end:ptr]
 # Its arguments read, the text it gives (in the pool).
 word macro-text
-    let e in
+    let e:Entry in
         # (expanded: kept after the parse)
-        e 112 + dup @ 0x80000 bor !
+        e.flags@ 0x80000 bor e.flags!
         # (its text mapped: the place of each token in it is where its
         # bytes came from, as l2c's tokens keep their origins)
         xm-want? xm-pub swap ! xm-on 1 !
         e exp-spend
-        e 56 + @ pool-free @ tok @ tok-len @ now-ns tr @ if tr-tsc else 0 end
-        let params args ta tn t0 tt in
+        e.body_x@ pool-free @ tok @ tok-len @ now-ns tr @ if tr-tsc else 0 end
+        let params:Names args ta tn t0 tt in
             xa-n @ e ta tn xa-push
-            params @ for
+            params.count@ for
                 token
                 tok-len @ 0 == if
                     "missing macro argument" fail
@@ -17960,7 +18175,7 @@ word macro-text
                     end
                 end
             end
-            e 40 + @ e 48 + @ pool-free @ 1
+            e.body@ e.body_n@ pool-free @ 1
             let p n start bot in
                 while n 0 > do
                     p c@
@@ -18023,19 +18238,19 @@ end
 # from.
 
 inline :asm xm-pub [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xef8] } ;       # macro.expansion wanted of the expansion
-inline :asm xm-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xcc0] } ;       # the pool's copied runs: start,
-inline :asm xm-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xcc8] } ;         # length, source (24 bytes each)
+inline :asm xm-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xcc0] } ;       # the pool's copied runs (CopiedRun),
+inline :asm xm-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xcc8] } ;         # how many
 inline :asm xm-on [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xcd0] } ;        # an expansion being mapped
-inline :asm xm-ch [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xcd8] } ;        # tokens' frames: token, frame (16
-inline :asm xm-chn [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xce0] } ;       # bytes each)
+inline :asm xm-ch [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xcd8] } ;        # tokens' frames (TokenFrame),
+inline :asm xm-chn [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xce0] } ;       # how many
 inline :asm xm-ct [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xce8] } ;        # a macro of code about to run: its
 inline :asm xm-ta [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xcf0] } ;        # entry and the token that called it
 inline :asm xm-tn [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xcf8] } ;
 inline :asm opt-mprev [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xd00] } ;    # --macro-preview
 inline :asm mprof-to [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xd08] } ;     # --macro-profile's destination (addr,
 inline :asm mprof-ton [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xd10] } ;    # length; 0: none)
-inline :asm mprof-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xd18] } ;      # its rows: name (addr, length), calls,
-inline :asm mprof-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xd20] } ;    # tokens, total and longest time (48 bytes)
+inline :asm mprof-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xd18] } ;      # how many rows it has
+inline :asm mprof-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xd20] } ;    # its rows (MacroRow)
 inline :asm xm-t0 [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xd28] } ;        # when the macro of code to run began
 inline :asm opt-clean [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xd30] } ;    # --clean
 inline :asm opt-tmp [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xd38] } ;      # --temp-dir (a C string; 0: build)
@@ -18169,45 +18384,45 @@ word xm-want?
     "macro.expansion" ev-wanted?
 end
 
-#mprof-add [*, entry | node] -> [*]
+#mprof-add [*, entry:Entry | node:CallNode] -> [*]
 # A call tree node of the macro added to --macro-profile's row of it
-# (name, calls, tokens, ns, the longest expansion's ns: 48 bytes).
+# (made when it has none).
 word mprof-add
-    let e nd in
+    let e:Entry nd:CallNode in
         0
         mprof-n @ for
             dup 0 == if
-                mprof-tab @ r@ 1 - 48 * +
-                dup @ over 8 + @ e @ e 8 + @ s= if nip else drop end
+                mprof-tab @ r@ 1 - MacroRow.[]
+                dup MacroRow.name@ over MacroRow.name_len@ e.name@ e.name_len@ s= if nip else drop end
             end
         end
         dup 0 == if
-            drop mprof-tab @ mprof-n @ 48 * +
-            dup e @ ! dup 8 + e 8 + @ !
-            dup 16 + 0 ! dup 24 + 0 ! dup 32 + 0 ! dup 40 + 0 !
+            drop mprof-tab @ mprof-n @ MacroRow.[]
+            dup e.name@ MacroRow.name! dup e.name_len@ MacroRow.name_len!
+            dup 0 MacroRow.calls! dup 0 MacroRow.tokens! dup 0 MacroRow.time! dup 0 MacroRow.longest!
             mprof-n mprof-n @ 1 + !
         end
-        let r in
+        let r:MacroRow in
             r if
-                r 16 + dup @ nd 64 + @ + !
-                r 24 + dup @ nd 88 + @ + !
-                r 32 + dup @ nd 56 + @ tr-ns + !
-                r 40 + dup @ nd 80 + @ tr-ns max !
+                r.calls@ nd.calls@ + r.calls!
+                r.tokens@ nd.tokens@ + r.tokens!
+                r.time@ nd.all@ tr-ns + r.time!
+                r.longest@ nd.longest@ tr-ns max r.longest!
             end
         end
     end
 end
 
-#mprof-node [* | node] -> [*]
+#mprof-node [* | node:CallNode] -> [*]
 # The node's and its children's macros added to the rows.
 word mprof-node
-    let nd in
-        nd @ dup if tr-macro? else drop 0 end if nd @ nd mprof-add end
-        nd 32 + @
-        let c in
+    let nd:CallNode in
+        nd.entry@ dup if tr-macro? else drop 0 end if nd.entry@ nd mprof-add end
+        nd.child@
+        let c:CallNode in
             while c do
                 c mprof-node
-                c 40 + @ c!
+                c.next@ c!
             end
         end
     end
@@ -18220,7 +18435,7 @@ word mprof-rows
     tr-calibrate
     mprof-tab @ 0 == if "mprof-tab" grow-table mprof-tab swap ! end
     mprof-n 0 !
-    tr @ 88 + @ mprof-node
+    tr @ TimeState.croot@ mprof-node
 end
 
 #tb-fixed [*, x | d] -> [*]
@@ -18248,15 +18463,15 @@ word xm-note
     let s n in
         xm-tab @ 0 == if "xm-tab" grow-table xm-tab swap ! end
         xm-n @ if
-            xm-tab @ xm-n @ 1 - 24 * +
-            let t in
-                t @ t 8 + @ + pool-free @ == t 16 + @ t 8 + @ + s == and if
-                    t 8 + t 8 + @ n + ! ret
+            xm-tab @ xm-n @ 1 - CopiedRun.[]
+            let t:CopiedRun in
+                t.at@ t.len@ + pool-free @ == t.from@ t.len@ + s == and if
+                    t.len@ n + t.len! ret
                 end
             end
         end
-        xm-tab @ xm-n @ 24 * +
-        let t in t pool-free @ ! t 8 + n ! t 16 + s ! end
+        xm-tab @ xm-n @ CopiedRun.[]
+        let t:CopiedRun in pool-free @ t.at! n t.len! s t.from! end
         xm-n xm-n @ 1 + !
     end
 end
@@ -18273,11 +18488,11 @@ word xm-src
                 let hit in
                     xm-n @ for
                         hit 0 == if
-                            xm-tab @ r@ 1 - 24 * +
-                            let t in
-                                a t @ >= a t @ t 8 + @ + < and if
+                            xm-tab @ r@ 1 - CopiedRun.[]
+                            let t:CopiedRun in
+                                a t.at@ >= a t.at@ t.len@ + < and if
                                     1 hit!
-                                    t 16 + @ a t @ - + a!
+                                    t.from@ a t.at@ - + a!
                                 end
                             end
                         end
@@ -18299,7 +18514,7 @@ word any-origin
         k 7 != if k v ret end
         # (a token compile-time code emitted: its own origin)
         a ao-find dup if
-            dup 8 + @ 0 == if 16 + @ token-origin-map 8 swap ret end
+            dup Origin.kind@ 0 == if Origin.from@ token-origin-map 8 swap ret end
         end
         drop
         # (a token compile-time code made, its text copied since: its own
@@ -18307,7 +18522,7 @@ word any-origin
         a addr-token dup if token-origin-map 8 swap ret end
         drop
         a addr-place
-        let f p in
+        let f:File p in
             f 0 == if 7 0 ret end
             # (the token there: its length where its last byte came from,
             # when that is in the same text; an escape's character is at
@@ -18321,14 +18536,14 @@ word any-origin
                         p2 p - 1 + k!
                     end
                 end
-                f 40 + @ f file-abs-path norm-path p f 40 + @ - dup k + text-origin
+                f.start@ f file-abs-path norm-path p f.start@ - dup k + text-origin
             end
             8 swap
         end
     end
 end
 
-#xm-tokens [*, list | frame] -> [*]
+#xm-tokens [*, list:List | frame:Map] -> [*]
 # The tokens of the text read, with their origins and the
 # frame (a quotation as its backticks and its tokens, as l2c's).
 word xm-tokens
@@ -18390,21 +18605,21 @@ word xm-tokens
     end
 end
 
-#xm-push [*, list | frame] -> [*]
+#xm-push [*, list:List | frame:Map] -> [*]
 # The token read, with its origin and its expansion chain
 # (the frame, after the chain of the token of an expansion its text was
 # copied from: outermost first, as l2c's).
 word xm-push
     tok-value
-    let l fr v in
+    let l fr v:TokenValue in
         tok @ tok-len @ any-origin
-        over 8 == if nip v 48 + swap ! else drop drop end
+        over 8 == if nip v.origin! else drop drop end
         v fr tok @ tok-len @ xm-chain
         l 3 v list-push
     end
 end
 
-#xm-chain [*, token, frame, addr:ptr | n:int] -> [*]
+#xm-chain [*, token:TokenValue, frame:Map, addr:ptr | n:int] -> [*]
 # The token's expansion chain: the frame after the
 # chain of the token of an expansion its text (n bytes at addr) was copied
 # from; noted for the expansions it is copied into.
@@ -18426,14 +18641,14 @@ word xm-chain
         ch 8 fr list-push
         v ch xm-frame-add
         xm-tk @ 0 == if "xm-tk" grow-table xm-tk swap ! end
-        xm-tk @ xm-tkn @ 24 * +
-        let q in q a ! q 8 + n ! q 16 + ch ! end
+        xm-tk @ xm-tkn @ ChainText.[]
+        let q:ChainText in a q.at! n q.len! ch q.chain! end
         xm-tkn xm-tkn @ 1 + !
     end
 end
 
-inline :asm xm-tk [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xfd8] } ;        # the tokens of the expansions told:
-inline :asm xm-tkn [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xfe0] } ;       # address, length, chain (24 bytes)
+inline :asm xm-tk [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xfd8] } ;        # the tokens of the expansions told (ChainText),
+inline :asm xm-tkn [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xfe0] } ;       # how many
 
 #xm-step [* | addr:ptr] -> [*, addr2 | flag:flag]
 # The address the pool's byte there was copied from.
@@ -18442,10 +18657,10 @@ word xm-step
     let a i hit in
         while i 0 > hit 0 == and do
             i 1 - i!
-            xm-tab @ i 24 * +
-            let t in
-                a t @ >= a t @ t 8 + @ + < and if
-                    t 16 + @ a t @ - + a! 1 hit!
+            xm-tab @ i CopiedRun.[]
+            let t:CopiedRun in
+                a t.at@ >= a t.at@ t.len@ + < and if
+                    t.from@ a t.at@ - + a! 1 hit!
                 end
             end
         end
@@ -18461,9 +18676,9 @@ word xm-tk-find
     let a i in
         while i 0 > do
             i 1 - i!
-            xm-tk @ i 24 * +
-            let q in
-                a q @ >= a q @ q 8 + @ + < and if q 16 + @ ret end
+            xm-tk @ i ChainText.[]
+            let q:ChainText in
+                a q.at@ >= a q.at@ q.len@ + < and if q.chain@ ret end
             end
         end
         0
@@ -18483,9 +18698,9 @@ word xm-prev-chain
             a addr-file if 0 ret end
             ao-tab @ if a ao-find else 0 end
             dup if
-                let r in
-                    r 8 + @ 0 == if r 16 + @ xm-frame-of ret end
-                    r 16 + @ a r @ - + a!
+                let r:Origin in
+                    r.kind@ 0 == if r.from@ xm-frame-of ret end
+                    r.from@ a r.at@ - + a!
                 end
             else
                 drop
@@ -18500,7 +18715,7 @@ word xm-prev-chain
     end
 end
 
-#xm-tick [*, list, frame | addr:ptr] -> [*]
+#xm-tick [*, list:List, frame:Map | addr:ptr] -> [*]
 # A quotation's backtick there.
 word xm-tick
     let l fr a in
@@ -18508,9 +18723,9 @@ word xm-tick
         let ot on in
             tok a ! tok-len 1 !
             bt-value
-            let v in
+            let v:TokenValue in
                 a 1 any-origin
-                over 8 == if nip v 48 + swap ! else drop drop end
+                over 8 == if nip v.origin! else drop drop end
                 v fr a 1 xm-chain
                 l 3 v list-push
             end
@@ -18526,7 +18741,7 @@ word xm-origin
     let a n in
         a xm-src
         dup addr-file
-        let s f in
+        let s f:File in
             f 0 == if 7 0 ret end
             # (its length there: an escape's character is at its escape)
             n 0 > if
@@ -18534,7 +18749,7 @@ word xm-origin
                 dup c@ '\\' == if 1 + end
                 dup s >= over s n 2 * + < and if s - 1 + n! else drop end
             end
-            f 40 + @ f file-abs-path norm-path s f 40 + @ - dup n + text-origin
+            f.start@ f file-abs-path norm-path s f.start@ - dup n + text-origin
             8 swap
         end
     end
@@ -18546,50 +18761,50 @@ end
 word xm-frame-of
     let v in
         xm-chn @ for
-            xm-ch @ r@ 1 - 16 * +
-            dup @ v == if 8 + @ ret end
+            xm-ch @ r@ 1 - TokenFrame.[]
+            dup TokenFrame.token@ v == if TokenFrame.frames@ ret end
             drop
         end
         0
     end
 end
 
-#xm-frame-add [*, token | frame] -> [*]
+#xm-frame-add [*, token:TokenValue | frame:List] -> [*]
 word xm-frame-add
     let v fr in
         xm-ch @ 0 == if "xm-ch" grow-table xm-ch swap ! end
-        xm-ch @ xm-chn @ 16 * +
-        let t in t v ! t 8 + fr ! end
+        xm-ch @ xm-chn @ TokenFrame.[]
+        let t:TokenFrame in v t.token! fr t.frames! end
         xm-chn xm-chn @ 1 + !
     end
 end
 
-#macro-event [*, entry, trig-addr, trig-n, start:ptr, end:ptr | t0] -> [*]
+#macro-event [*, entry:Entry, trig-addr, trig-n, start:ptr, end:ptr | t0] -> [*]
 # The expansion told (macro.expansion,
 # --macro-preview, --macro-profile), its text start to end, begun at t0.
 word macro-event-read
-    let e ta tn s en t0 in
+    let e:Entry ta tn s en t0 in
         map-make
         let fr in
             fr "expansion-frame" 0 1 map-sput
             fr "kind" 1 "macro" ct-str map-sput
-            fr "name" 1 e @ e 8 + @ ct-str map-sput
+            fr "name" 1 e.name@ e.name_len@ ct-str map-sput
             fr "call-site" ta tn any-origin map-sput
             fr "definition-origin" e def-origin map-sput
             # (its tokens, read as the parser reads them)
             list-make
             lex-keep
             ltok @ ltok-len @ ltok-line @ ltok-file @
-            let l st lt ltl ltln ltf in
+            let l:List st lt ltl ltln ltf in
                 cur s ! src-end en ! mfloor mdepth @ !
                 l fr xm-tokens
-                mprof-to @ if e l @ tr-macro-tokens end
+                mprof-to @ if e l.count@ tr-macro-tokens end
                 opt-mprev @ if l ta tn e macro-preview end
                 st lex-back
                 ltok lt ! ltok-len ltl ! ltok-line ltln ! ltok-file ltf !
                 map-make
                 let pl in
-                    pl "macro" 1 e @ e 8 + @ ct-str map-sput
+                    pl "macro" 1 e.name@ e.name_len@ ct-str map-sput
                     pl "call-site" ta tn any-origin map-sput
                     pl "depth" 0 0 map-sput
                     pl "attempt" 0 1 map-sput
@@ -18608,13 +18823,13 @@ word macro-event
     pl-off @ pl-off 1 ! >r macro-event-read r> pl-off swap !
 end
 
-#xa-push [*, entry, trig-addr | trig-n] -> [*]
+#xa-push [*, entry:Entry, trig-addr | trig-n] -> [*]
 # An expansion begun (told failed when an error
 # unwinds it).
 word xa-push
     xa-tab @ 0 == if "xa-tab" grow-table xa-tab swap ! end
-    xa-tab @ xa-n @ 24 * +
-    let e a n q in q e ! q 8 + a ! q 16 + n ! end
+    xa-tab @ xa-n @ Expanding.[]
+    let e a n q:Expanding in e q.entry! a q.at! n q.len! end
     xa-n xa-n @ 1 + !
 end
 
@@ -18626,12 +18841,12 @@ word xa-fail
         while xa-n @ 0 > do
             xa-n xa-n @ 1 - !
             "macro.expansion" ev-wanted? if
-                xa-tab @ xa-n @ 24 * +
-                let q in
+                xa-tab @ xa-n @ Expanding.[]
+                let q:Expanding in
                     map-make
                     let pl in
-                        pl "macro" 1 q @ dup @ swap 8 + @ ct-str map-sput
-                        pl "call-site" q 8 + @ q 16 + @ any-origin map-sput
+                        pl "macro" 1 q.entry@ dup Entry.name@ swap Entry.name_len@ ct-str map-sput
+                        pl "call-site" q.at@ q.len@ any-origin map-sput
                         pl "depth" 0 0 map-sput
                         pl "attempt" 0 1 map-sput
                         pl "status" 1 "failed" ct-str map-sput
@@ -18655,12 +18870,12 @@ word xa-fail
     end
 end
 
-#macro-preview [*, list, trig-addr, trig-n | entry] -> [*]
+#macro-preview [*, list:List, trig-addr, trig-n | entry:Entry] -> [*]
 # --macro-preview's lines of an expansion.
 word macro-preview
     ct-tb-n @
-    let l ta tn e s in
-        "[macro-preview] " tb-append e @ e 8 + @ tb-append " at " tb-append
+    let l:List ta tn e:Entry s in
+        "[macro-preview] " tb-append e.name@ e.name_len@ tb-append " at " tb-append
         ta tn any-origin
         over 8 == if
             nip
@@ -18675,11 +18890,11 @@ word macro-preview
         "\n  expand: " tb-append
         ct-tb-n @
         let x in
-            l @ for
-                l @ r@ - 
+            l.count@ for
+                l.count@ r@ - 
                 let i in
                     i if ' ' tb-byte end
-                    l 16 + @ i 16 * + 8 + @ @ str-text tb-append
+                    l.items@ i Value.[] Value.payload@ @ str-text tb-append
                 end
             end
             ct-tb-n @ x - 240 > if
@@ -18737,12 +18952,12 @@ word mprof-report
                 mprof-n @ i - 1 - for
                     mprof-n @ r@ - 
                     let j in
-                        mprof-tab @ i 48 * + mprof-tab @ j 48 * +
-                        let a b in
-                            b 16 + @ a 16 + @ >
-                            b 16 + @ a 16 + @ == b 32 + @ a 32 + @ > and or
-                            b 16 + @ a 16 + @ == b 32 + @ a 32 + @ == and
-                            b @ b 8 + @ a @ a 8 + @ strcmp 0 < and or
+                        mprof-tab @ i MacroRow.[] mprof-tab @ j MacroRow.[]
+                        let a:MacroRow b:MacroRow in
+                            b.calls@ a.calls@ >
+                            b.calls@ a.calls@ == b.time@ a.time@ > and or
+                            b.calls@ a.calls@ == b.time@ a.time@ == and
+                            b.name@ b.name_len@ a.name@ a.name_len@ strcmp 0 < and or
                             if
                                 6 for
                                     a r@ 1 - 8 * + @ b r@ 1 - 8 * + @
@@ -18762,13 +18977,13 @@ word mprof-report
         else
             "[macro-profile] name calls tokens total-ms avg-us max-us" tb-append
             mprof-n @ for
-                mprof-tab @ mprof-n @ r@ - 48 * +
-                let r in
-                    "\n[macro-profile] " tb-append r @ r 8 + @ tb-append ' ' tb-byte
-                    r 16 + @ tb-dec ' ' tb-byte r 24 + @ tb-dec ' ' tb-byte
-                    r 32 + @ 1000 div_round 3 tb-fixed ' ' tb-byte
-                    r 32 + @ r 16 + @ 10 * div_round 2 tb-fixed ' ' tb-byte
-                    r 40 + @ 10 div_round 2 tb-fixed
+                mprof-tab @ mprof-n @ r@ - MacroRow.[]
+                let r:MacroRow in
+                    "\n[macro-profile] " tb-append r.name@ r.name_len@ tb-append ' ' tb-byte
+                    r.calls@ tb-dec ' ' tb-byte r.tokens@ tb-dec ' ' tb-byte
+                    r.time@ 1000 div_round 3 tb-fixed ' ' tb-byte
+                    r.time@ r.calls@ 10 * div_round 2 tb-fixed ' ' tb-byte
+                    r.longest@ 10 div_round 2 tb-fixed
                 end
             end
         end
@@ -18809,9 +19024,9 @@ word ev-handled?
     let a n in
         events-off @ if 0 ret end
         nsubs @ for
-            subs nsubs @ r@ - 32 * +
-            let sb in
-                sb 24 + @ 1 != if sb 8 + @ str-text a n 2swap glob_match? if 1 ret end end
+            subs nsubs @ r@ - Subscription.[]
+            let sb:Subscription in
+                sb.owner@ 1 != if sb.pattern@ str-text a n 2swap glob_match? if 1 ret end end
             end
         end
         0
@@ -18831,9 +19046,8 @@ end
 #
 #     ld prog.o -o prog -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm
 #
-# An extern's signature, in the pool: its result's type, the number of its
-# parameters, whether it is variadic, whether it is a bare call, and the
-# type of each parameter.  The types: 0 void, 1 a 64-bit integer or a
+# An extern's signature, in the pool: an ExternSig and the type of each
+# parameter after it, a cell each.  The types: 0 void, 1 a 64-bit integer or a
 # pointer, 2 double, 3 float, 11 int, 12 unsigned int, 13 short, 14
 # unsigned short, 15 char, 16 unsigned char or bool.
 
@@ -18860,13 +19074,11 @@ word type-code
             st if
                 a 7 + a! n 7 - n!
             end
-            # (a record of the name: its length, whether struct, its bytes;
-            # kept with the sources, as the pool is reused)
-            src-free @ 7 + -8 band src-free swap !
+                        src-free @ 7 + -8 band src-free swap !
             src-free @
-            dup n !
-            dup 8 + st !
-            src-free over 16 + !
+            dup n CTypeName.len!
+            dup st CTypeName.tagged!
+            src-free over CTypeName.name.addr !
             a n src-append
             0 swap -
         end
@@ -18882,7 +19094,7 @@ word qualifier?
     end
 end
 
-#c-type [*, parts, n:int, stars | default] -> [* | type]
+#c-type [*, parts:Text, n:int, stars | default] -> [* | type]
 # The type the n tokens of parts (an array
 # of address and length pairs) spell, with the stars after them; with no
 # words, the default (-1: an error).
@@ -18890,7 +19102,7 @@ word c-type
     pool-free @
     let parts n stars default start in
         n for
-            parts n r@ - 16 * + dup @ swap 8 + @
+            parts n r@ - Text.[] dup Text.at@ swap Text.len@
             pool-free @
             let a k mark in
                 pool-free @ start > if
@@ -18999,7 +19211,7 @@ word read-prefix
     end
 end
 
-#put-signature [*, n:int, variadic, bare | result] -> [* | sig]
+#put-signature [*, n:int, variadic, bare | result] -> [* | sig:ExternSig]
 # The signature, for the entry (its types in xargs).
 word put-signature
     pool-free @
@@ -19023,7 +19235,7 @@ word read-params
         end
         begin
             pool-free @ 0 0
-            let parts count closing in
+            let parts:Text count closing in
                 begin
                     token
                     tok-len @ 0 == if
@@ -19037,7 +19249,7 @@ word read-params
                     count 1 + count!
                 again
                 count 1 == if
-                    parts @ parts 8 + @ "..." s= if
+                    parts.at@ parts.len@ "..." s= if
                         closing not if
                             "expected ) after ..." fail-tok
                         end
@@ -19048,14 +19260,14 @@ word read-params
                     "missing parameter type" fail-tok
                 end
                 count 1 == n 0 == and closing and if
-                    parts @ parts 8 + @ "void" s= if
+                    parts.at@ parts.len@ "void" s= if
                         0 0 ret
                     end
                 end
                 count 0
                 let types stars in
                     count 1 > if
-                        parts count 1 - 16 * + dup @ swap 8 + @
+                        parts count 1 - Text.[] dup Text.at@ swap Text.len@
                         let a k in
                             while k 0 > if a c@ '*' == else 0 end do
                                 a 1 + a! k 1 - k! stars 1 + stars!
@@ -19099,7 +19311,7 @@ word mc-import
         tok "memcheck.sl" tok-len swap ! !
         "stdlib/" open-at
         2 for
-            dup 0 < if drop 2drop 2 r@ - incs entry dup @ swap 8 + @ open-at end
+            dup 0 < if drop 2drop 2 r@ - incs entry dup Text.at@ swap Text.len@ open-at end
         end
         dup 0 >= if
             dup imported? if syscall.close drop 2drop else compile-file end
@@ -19118,7 +19330,7 @@ word compile-extern
         compile-extern-decl
         nwords @ n0 > if
             # (a C signature's end is its `)`, its name read again after it)
-            nwords @ 1 - 128 * dict + kw ds-end @ dup 0 == if drop tok @ tok-len @ + end ds-note
+            dict nwords @ 1 - Entry.[] kw ds-end @ dup 0 == if drop tok @ tok-len @ + end ds-note
         end
     end
 end
@@ -19159,11 +19371,11 @@ word compile-extern-decl
         ret
     end
     read-prefix
-    let pre np found in
+    let pre:Text np found in
         found not if
             add-word 0 0 1 0 put-signature extern-entry ret
         end
-        pre np 1 - 16 * + dup @ swap 8 + @
+        pre np 1 - Text.[] dup Text.at@ swap Text.len@
         0
         let a k stars in
             while k 0 > if a c@ '*' == else 0 end do
@@ -19239,11 +19451,11 @@ word compile-callback
     ds-kw tok @ !
     token
     read-prefix
-    let pre np found in
+    let pre:Text np found in
         found not np 2 < or if
             "[parser-extern-invalid] callback expects a C signature: <type> NAME(<params>)" fail
         end
-        pre np 1 - 16 * + dup @ swap 8 + @
+        pre np 1 - Text.[] dup Text.at@ swap Text.len@
         0
         let a k stars in
             while k 0 > if a c@ '*' == else 0 end do
@@ -19276,10 +19488,10 @@ word compile-callback
                     a k pool-append ".cb" pool-str
                     tok swap ! tok-len k 3 + !
                     add-word
-                    let e in
+                    let e:Entry in
                         e ds-kw @ ds-end @ ds-note
                         # (l2c's is an :asm word, its place the callback line's)
-                        e Entry.flags.addr dup @ 0x200000 bor !
+                        e.flags.addr dup @ 0x200000 bor !
                         c-cbs 1 !
                         o-init e w so-put
                         # (it calls the word)
@@ -19421,7 +19633,7 @@ word compile-callback
     end
 end
 
-#mc-c-name? [* | entry] -> [* | flag:flag]
+#mc-c-name? [* | entry:Entry] -> [* | flag:flag]
 # The extern is C's malloc, free, calloc or realloc.
 word mc-c-name?
     ct-tb-n @
@@ -19432,13 +19644,13 @@ word mc-c-name?
     end
 end
 
-#extern-entry [*, entry:Entry | signature] -> [*]
+#extern-entry [*, entry:Entry | signature:ExternSig] -> [*]
 # The entry an extern's.
 word extern-entry
-    let e sig in
-        e 32 + 7 !
-        e 40 + sig !
-        e @ e 8 + @ "l2_source_catalog_lookup" s= opt-se @ not and if
+    let e:Entry sig in
+        7 e.kind!
+        sig e.body!
+        e.name@ e.name_len@ "l2_source_catalog_lookup" s= opt-se @ not and if
             # (l2c's runtime's: the program has no sources embedded, so
             # the lookup finds none: 0, and 0 at out_len)
             "l2_source_catalog_lookup:" say
@@ -19455,7 +19667,7 @@ word extern-entry
             mc-on? if e mc-c-name? else 0 end if ";" type end
             "extern " type e put-symbol nl
         end
-        e 112 + dup @ 0x20000 bor !
+        e.flags@ 0x20000 bor e.flags!
         e publish
     end
 end
@@ -19464,17 +19676,17 @@ end
 # A C type with its name found (see type-code).
 word c-resolve-type
     dup 0 >= if ret end
-    0 swap -
-    let r in
-        r 16 + r @ ctypes nctypes @ find-in
+    0 swap - as CTypeName
+    let r:CTypeName in
+        r.name.addr r.len@ ctypes nctypes @ find-in
         dup -1 != if
             100 + ret
         end
         drop
-        r 8 + @ if
+        r.tagged@ if
             ct-tb-n @
             let s in
-                "[extern-type-invalid] unknown cstruct '" tb-append r 16 + r @ tb-append
+                "[extern-type-invalid] unknown cstruct '" tb-append r.name.addr r.len@ tb-append
                 "' used in extern signature" tb-append
                 # (l2c finds it as it emits the call: while emitting the
                 # definition)
@@ -19486,11 +19698,11 @@ word c-resolve-type
     end
 end
 
-#put-symbol [* | entry] -> [*]
+#put-symbol [* | entry:Entry] -> [*]
 # An extern's C name: its name after the last dot (an aliased
 # extern's).
 word put-symbol
-    dup @ swap 8 + @
+    dup Entry.name@ swap Entry.name_len@
     let a n in
         n
         while dup 0 > if dup 1 - a + c@ '.' != else 0 end do
@@ -19564,7 +19776,7 @@ end
 # The k-th cell of the stack, [r12 + 8k].
 word put-cell dup if "[r12 + " type 8 * put-dec "]" type else drop "[r12]" type end end
 
-#put-c-call [* | entry] -> [*]
+#put-c-call [* | entry:Entry] -> [*]
 # The call of a C function (through the PLT in a library or a
 # position-independent executable).
 word put-c-call
@@ -19573,21 +19785,21 @@ word put-c-call
     nl
 end
 
-#put-extern-call [* | entry] -> [*]
+#put-extern-call [* | entry:Entry] -> [*]
 # A call of the extern.
 word put-extern-call
-    dup 40 + @
-    let e sig in
+    dup Entry.body@
+    let e sig:ExternSig in
         # (a plain build's call is one op, of the ops between 22 and 23: a
         # word calling it is copied into its callers when small, as l2c's)
         # (the op 22 notes the extern, for the call-site checks)
-        sig 24 + @ if
+        sig.bare@ if
             rc-st? if 22 2 e rc-put end
             e put-c-call
             ret
         end
-        sig 8 + @
-        sig 16 + @ if
+        sig.count@
+        sig.variadic@ if
             lit-taken? not if
                 "a variadic C function takes the count of its extra arguments, a literal, last" fail-tok
             end
@@ -19597,11 +19809,11 @@ word put-extern-call
             lit-val @ +
         end
         rc-st? if 22 2 e rc-put end
-        0 0 0 sig @ c-resolve-type
+        0 0 0 sig.result@ c-resolve-type
         let argc ints sses off result in
             # (a struct result in memory: its address first)
             result 100 >= if
-                result ctype-entry 32 + @ 0 < if
+                result ctype-entry CType.nclasses@ 0 < if
                     1 ints!
                 end
             end
@@ -19617,8 +19829,8 @@ word put-extern-call
             argc for
                 argc r@ -
                 let i in
-                    i sig 8 + @ < if
-                        sig 32 + i 8 * + @ c-resolve-type
+                    i sig.count@ < if
+                        sig ExternSig.size + i 8 * + @ c-resolve-type
                     else
                         1
                     end
@@ -19626,23 +19838,21 @@ word put-extern-call
                     let type sse in
                         type 100 >= if
                             type ctype-entry 0 0
-                            let ce ni nx in
-                                ce 32 + @ for
-                                    ce 40 + ce 32 + @ r@ - 8 * + @ 2 == if
+                            let ce:CType ni nx in
+                                ce.nclasses@ for
+                                    ce.nclasses@ r@ - ce.class@[] 2 == if
                                         nx 1 + nx!
                                     else
                                         ni 1 + ni!
                                     end
                                 end
-                                ce 32 + @ 0 >= ints ni + 6 <= and sses nx + 8 <= and if
-                                    xargs i 16 * + ints sses 8 shl bor !
-                                    xargs i 16 * + 8 + 5 !
+                                ce.nclasses@ 0 >= ints ni + 6 <= and sses nx + 8 <= and if
+                                    xargs i ArgPlace.[] dup ints sses 8 shl bor ArgPlace.at! 5 ArgPlace.how!
                                     ints ni + ints!
                                     sses nx + sses!
                                 else
-                                    xargs i 16 * + off !
-                                    xargs i 16 * + 8 + 6 !
-                                    off ce 16 + @ 7 + 8 / 8 * + off!
+                                    xargs i ArgPlace.[] dup off ArgPlace.at! 6 ArgPlace.how!
+                                    off ce.size@ 7 + 8 / 8 * + off!
                                 end
                             end
                             continue
@@ -19660,8 +19870,7 @@ word put-extern-call
                             off 8 + off!
                         end
                         let where how in
-                            xargs i 16 * + where !
-                            xargs i 16 * + 8 + how !
+                            xargs i ArgPlace.[] dup where ArgPlace.at! how ArgPlace.how!
                         end
                     end
                 end
@@ -19670,25 +19879,25 @@ word put-extern-call
             "    sub rsp, " type off 15 + put-dec nl
             "    and rsp, -16" say
             result 100 >= if
-                result ctype-entry 16 + @ 1 max put-mmap
-                result ctype-entry 32 + @ 0 < if
+                result ctype-entry CType.size@ 1 max put-mmap
+                result ctype-entry CType.nclasses@ 0 < if
                     "    mov rdi, r15" say
                 end
             end
             argc for
                 argc r@ -
                 let idx in
-                    xargs argc 1 - idx - 16 * + dup @ swap 8 + @
-                    argc 1 - idx - dup sig 8 + @ < if 8 * sig 32 + + @ c-resolve-type else drop 1 end
+                    xargs argc 1 - idx - ArgPlace.[] dup ArgPlace.at@ swap ArgPlace.how@
+                    argc 1 - idx - dup sig.count@ < if 8 * sig ExternSig.size + + @ c-resolve-type else drop 1 end
                     let where how ty in
                         how 5 == if
                             "    mov rax, " type idx put-cell nl
                             where 0xff band where 8 shr ty ctype-entry
-                            let gi xi ce in
-                                ce 32 + @ for
-                                    ce 32 + @ r@ -
+                            let gi xi ce:CType in
+                                ce.nclasses@ for
+                                    ce.nclasses@ r@ -
                                     let k in
-                                        ce 40 + k 8 * + @ 2 == if
+                                        k ce.class@[] 2 == if
                                             "    movq xmm" type xi put-dec
                                             xi 1 + xi!
                                         else
@@ -19702,7 +19911,7 @@ word put-extern-call
                         end
                         how 6 == if
                             "    mov rax, " type idx put-cell nl
-                            ty ctype-entry 16 + @ 0
+                            ty ctype-entry CType.size@ 0
                             let size done in
                                 while done 8 + size <= do
                                     "    mov r11, [rax + " type done put-dec "]" say
@@ -19750,11 +19959,11 @@ word put-extern-call
             "    mov rsp, r14" say
             result 100 >= if
                 result ctype-entry 0 0
-                let ce ri rx in
-                    ce 32 + @ for
-                        ce 32 + @ r@ -
+                let ce:CType ri rx in
+                    ce.nclasses@ for
+                        ce.nclasses@ r@ -
                         let k in
-                            ce 40 + k 8 * + @ 2 == if
+                            k ce.class@[] 2 == if
                                 "    movq [r15 + " type k 8 * put-dec "], xmm" type rx put-dec nl
                                 rx 1 + rx!
                             else
@@ -19793,10 +20002,8 @@ word put-extern-call
     end
 end
 
-# A cstruct passed or returned by value (a type of 100 + its index): its
-# eightbytes' classes, as l2c's (the SysV ABI's): ctypes' entry holds the
-# count of eightbytes in registers (-1: in memory) at 32 and each one's
-# class at 40 and 48: 0 none yet, 1 INTEGER, 2 SSE.
+# A cstruct passed or returned by value is a type of 100 + its index: its
+# eightbytes' classes (CType) are the SysV ABI's, as l2c's.
 
 #merge-class [*, cur | in] -> [* | class]
 # The two merged.
@@ -19809,27 +20016,26 @@ word merge-class
     end
 end
 
-#add-class [*, entry, chunk | class] -> [*]
+#add-class [*, entry:CType, chunk | class] -> [*]
 # Merged into the entry's chunk (one past the second:
 # in memory).
 word add-class
-    let e k c in
+    let e:CType k c in
         k 1 > if
-            e 32 + -1 !
+            -1 e.nclasses!
             ret
         end
-        e 40 + k 8 * +
-        dup @ c merge-class !
+        k k e.class@[] c merge-class e.class![]
     end
 end
 
-#ctype-entry [* | type] -> [* | entry]
+#ctype-entry [* | type] -> [* | c:CType]
 # A cstruct type's.
 word ctype-entry 100 - ctypes entry end
 
 #c-size [* | type] -> [* | size:int]
 word c-size
-    dup 100 >= if ctype-entry 16 + @ ret end
+    dup 100 >= if ctype-entry CType.size@ ret end
     dup 2 == over 1 == or if drop 8 ret end
     dup 3 == over 11 == or over 12 == or if drop 4 ret end
     dup 13 == swap 14 == or if 2 ret end
@@ -19996,7 +20202,7 @@ end
 # The words of a struct are made at its name (the token, when it is in
 # its file), as l2c's.
 word gen-place
-    file @ if tok @ file @ 40 + @ >= tok @ file @ 32 + @ < and tok @ in-cimp? or else 0 end if
+    file @ if tok @ file @ File.start@ >= tok @ file @ File.end@ < and tok @ in-cimp? or else 0 end if
         gen-at tok @ GenAt.at! gen-at file @ GenAt.file! gen-at tok-line @ GenAt.line!
         # (in a cimport's declarations: on the cimport's line, as l2c's)
         tok @ in-cimp? if gen-at cimp-f @ cimp-ls @ file-line-of GenAt.line! end
@@ -20058,7 +20264,7 @@ word compile-cstruct
     pool-free @ 0 1 0
     let indef union start off maxalign usize in
         nctypes @ ctypes entry
-        dup 32 + 0 ! dup 40 + 0 ! 48 + 0 !
+        dup 0 CType.nclasses! dup 0 0 CType.class![] 1 0 CType.class![]
         begin
             token
             tok-len @ 0 == if
@@ -20106,7 +20312,7 @@ word compile-cstruct
                         end
                     end
                     tok @ tok-len @ sr-find sf-st!
-                    dup ctypes entry dup 16 + @ swap 24 + @ rot
+                    dup ctypes entry dup CType.size@ swap CType.align@ rot
                 end
             else
                 tok @ tok-len @ cfield-size
@@ -20147,19 +20353,19 @@ word compile-cstruct
                 end
                 # (the classes of its elements' eightbytes)
                 nctypes @ ctypes entry
-                let ce in
+                let ce:CType in
                     count for
                         off count r@ - size * +
                         let at in
                             cls 0 >= if
                                 cls ctypes entry
-                                let ne in
-                                    ne 32 + @ 0 < if
-                                        ce 32 + -1 !
+                                let ne:CType in
+                                    ne.nclasses@ 0 < if
+                                        -1 ce.nclasses!
                                     else
-                                        ne 32 + @ for
-                                            ce at 8 / ne 32 + @ r@ - +
-                                            ne 40 + ne 32 + @ r@ - 8 * + @ add-class
+                                        ne.nclasses@ for
+                                            ce at 8 / ne.nclasses@ r@ - +
+                                            ne.nclasses@ r@ - ne.class@[] add-class
                                         end
                                     end
                                 end
@@ -20167,7 +20373,7 @@ word compile-cstruct
                                 at 8 / at size + 1 - 8 /
                                 let first last in
                                     cls -2 == first last != and if
-                                        ce 32 + -1 !
+                                        -1 ce.nclasses!
                                     end
                                     last first - 1 + for
                                         ce last 1 + r@ - cls -2 == 2 1 rot if drop else nip end add-class
@@ -20200,19 +20406,18 @@ word compile-cstruct
         let total in
             total maxalign union 1 + sr-end
             nctypes @ ctypes entry
-            dup struct-name @ !
-            dup 8 + struct-name-len @ !
-            dup 16 + total !
-            dup 24 + maxalign !
+            dup struct-name @ CType.name!
+            dup struct-name-len @ CType.name_len!
+            dup total CType.size!
+            dup maxalign CType.align!
             # (in memory past 16 bytes; else an eightbyte without a class
             # is INTEGER)
             total 16 > if
-                dup 32 + -1 !
+                dup -1 CType.nclasses!
             end
-            dup 32 + @ 0 == if
-                dup 32 + total 7 + 8 / !
-                dup 40 + @ 0 == if dup 40 + 1 ! end
-                dup 48 + @ 0 == if dup 48 + 1 ! end
+            dup CType.nclasses@ 0 == if
+                dup total 7 + 8 / CType.nclasses!
+                2 for i in dup i CType.class@[] 0 == if dup i 1 CType.class![] end end
             end
             drop
             nctypes nctypes @ 1 + !

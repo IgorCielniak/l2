@@ -118,35 +118,35 @@ word ca-get
     ca-bins @ 0 == if 136 8 * halloc dup 136 8 * 0 fill-bytes ca-bins swap ! end
     dup 1008 > over 1073741824 <= and if
         ca-log2up 100 +
-        with c in
-            ca-bins @ c @ 8 * + @
+        let c in
+            ca-bins @ c 8 * + @
             dup if
-                dup @ ca-bins @ c @ 8 * + swap !
+                dup @ ca-bins @ c 8 * + swap !
                 0 ret
             end
             drop
-            1 c @ 100 - shl 16 +
+            1 c 100 - shl 16 +
             dup 1048592 > if
                 zero-pages
             else
                 ca-carve
             end
-            dup 8 + c @ !
+            dup 8 + c !
             16 + 1
         end
         ret
     end
     dup 1008 <= if
         15 + 4 shr 1 +
-        with c in
-            ca-bins @ c @ 8 * + @
+        let c in
+            ca-bins @ c 8 * + @
             dup if
-                dup @ ca-bins @ c @ 8 * + swap !
+                dup @ ca-bins @ c 8 * + swap !
                 0 ret
             end
             drop
-            c @ 16 * ca-carve
-            dup 8 + c @ !
+            c 16 * ca-carve
+            dup 8 + c !
             16 + 1
         end
         ret
@@ -165,9 +165,9 @@ word ca-alloc ca-get drop end
 word ca-free
     dup 8 - @
     dup 0 == if drop 16 - hfree ret end
-    with p c in
-        p @ ca-bins @ c @ 8 * + @ !
-        ca-bins @ c @ 8 * + p @ !
+    let p c in
+        p ca-bins @ c 8 * + @ !
+        ca-bins @ c 8 * + p !
     end
 end
 
@@ -176,11 +176,11 @@ end
 word ca-realloc
     over 0 == if nip ca-alloc ret end
     over 8 - @ dup 0 == if drop over 16 - @ else dup 100 >= if 100 - 1 swap shl else 16 * 16 - end end
-    with p n cap in
-        n @ cap @ <= if p @ ret end
-        n @ ca-alloc
-        dup p @ cap @ memmove
-        p @ ca-free
+    let p n cap in
+        n cap <= if p ret end
+        n ca-alloc
+        dup p cap memmove
+        p ca-free
     end
 end
 
@@ -200,26 +200,26 @@ word c-exit exit end
 #c-memset [*, p:ptr, c:int | n:int] -> [* | p:ptr]
 # (C's memset).
 word c-memset
-    with p c n in
-        p @ n @ c @ fill-bytes
-        p @
+    let p c n in
+        p n c fill-bytes
+        p
     end
 end
 #c-memcpy [*, d:ptr, s:ptr | n:int] -> [* | d:ptr]
 word c-memcpy
-    with d s n in
-        d @ s @ n @ memmove
-        d @
+    let d s n in
+        d s n memmove
+        d
     end
 end
 word c-memmove c-memcpy end
 
 #c-memcmp [*, a:ptr, b:ptr | n:int] -> [* | r:int]
 word c-memcmp
-    with a b n in
+    let a b n in
         0
-        while dup n @ < do
-            a @ over + c@ b @ 2 pick + c@ -
+        while dup n < do
+            a over + c@ b 2 pick + c@ -
             dup 0 != if nip ret end
             drop 1 +
         end
@@ -230,10 +230,10 @@ end
 #c-memchr [*, p:ptr, c:int | n:int] -> [* | q:ptr]
 # (0: none).
 word c-memchr
-    with p c n in
+    let p c n in
         0
-        while dup n @ < do
-            p @ over + c@ c @ 255 band == if p @ + ret end
+        while dup n < do
+            p over + c@ c 255 band == if p + ret end
             1 +
         end
         drop 0
@@ -249,22 +249,22 @@ end
 
 #c-strcmp [*, a:ptr | b:ptr] -> [* | r:int]
 word c-strcmp
-    with a b in
+    let a b in
         begin
-            a @ c@ b @ c@
+            a c@ b c@
             over over != if - ret end
             drop 0 == if 0 ret end
-            a a @ 1 + ! b b @ 1 + !
+            a 1 + a! b 1 + b!
         again
     end
 end
 
 #c-strncmp [*, a:ptr, b:ptr | n:int] -> [* | r:int]
 word c-strncmp
-    with a b n in
+    let a b n in
         0
-        while dup n @ < do
-            a @ over + c@ b @ 2 pick + c@
+        while dup n < do
+            a over + c@ b 2 pick + c@
             over over != if - nip ret end
             drop 0 == if drop 0 ret end
             1 +
@@ -278,10 +278,10 @@ word c-tolower dup 'A' >= over 'Z' <= and if 32 + end end
 
 #c-strncasecmp [*, a:ptr, b:ptr | n:int] -> [* | r:int]
 word c-strncasecmp
-    with a b n in
+    let a b n in
         0
-        while dup n @ < do
-            a @ over + c@ c-tolower b @ 2 pick + c@ c-tolower
+        while dup n < do
+            a over + c@ c-tolower b 2 pick + c@ c-tolower
             over over != if - nip ret end
             drop 0 == if drop 0 ret end
             1 +
@@ -295,10 +295,10 @@ word c-strncasecmp_all 0x7fffffffffffffff c-strncasecmp end
 #c-strrchr [*, s:ptr | c:int] -> [* | p:ptr]
 # (0: none).
 word c-strrchr
-    with s c in
-        0 s @
+    let s c in
+        0 s
         begin
-            dup c@ c @ 255 band == if nip dup end
+            dup c@ c 255 band == if nip dup end
             dup c@ 0 == if drop ret end
             1 +
         again
@@ -313,9 +313,9 @@ end
 #c-asm_value [*, equs, term | out:ptr] -> [* | ok:flag]
 # A constant term (l2c's asm_value): l2s's oa-value (its equs l2s's).
 word c-asm_value
-    with e t out in
-        t @ dup c-strlen oa-value
-        dup if drop out @ swap ! 1 else nip end
+    let e t out in
+        t dup c-strlen oa-value
+        dup if drop out swap ! 1 else nip end
     end
 end
 
@@ -330,10 +330,10 @@ word c-asm_resolve 2drop drop 0 end
 #c-strchr [*, s:ptr | c:int] -> [* | p:ptr]
 # (0: none; the NUL found for c 0).
 word c-strchr
-    with s c in
-        s @
+    let s c in
+        s
         begin
-            dup c@ c @ 255 band == if ret end
+            dup c@ c 255 band == if ret end
             dup c@ 0 == if drop 0 ret end
             1 +
         again
@@ -343,12 +343,12 @@ end
 #c-strstr [*, s:ptr | t] -> [* | p:ptr]
 # (0: none).
 word c-strstr
-    with s t in
-        t @ c-strlen
-        with n in
-            s @
+    let s t in
+        t c-strlen
+        let n in
+            s
             begin
-                dup t @ n @ c-strncmp 0 == if ret end
+                dup t n c-strncmp 0 == if ret end
                 dup c@ 0 == if drop 0 ret end
                 1 +
             again
@@ -358,9 +358,9 @@ end
 
 #c-strcspn [*, s:ptr | reject:ptr] -> [* | n:int]
 word c-strcspn
-    with s r in
+    let s r in
         0
-        while s @ over + c@ dup 0 != if r @ swap c-strchr 0 == else drop 0 end do 1 + end
+        while s over + c@ dup 0 != if r swap c-strchr 0 == else drop 0 end do 1 + end
     end
 end
 
@@ -372,36 +372,36 @@ word c-isalnum dup c-isdigit swap c-isalpha or end
 #c-digit [*, c:int | base:int] -> [* | digit:int]
 # (-1: not one).
 word c-digit
-    with c b in
-        c @ c-isdigit if c @ '0' - else
-            c @ c-isalpha if c @ 32 bor 'a' - 10 + else -1 end
+    let c b in
+        c c-isdigit if c '0' - else
+            c c-isalpha if c 32 bor 'a' - 10 + else -1 end
         end
-        dup b @ >= if drop -1 end
+        dup b >= if drop -1 end
     end
 end
 
 #c-strtol [*, s:ptr, endp:ptr | base:int] -> [* | n:int]
 # (C's strtol, without its overflow).
 word c-strtol
-    with s e b in
-        s @
+    let s e b in
+        s
         while dup c@ c-isspace do 1 + end
         0
-        with p neg in
-            p @ c@ '-' == if neg 1 ! p p @ 1 + ! else p @ c@ '+' == if p p @ 1 + ! end end
-            b @ 0 == b @ 16 == or if
-                p @ c@ '0' == p @ 1 + c@ 32 bor 'x' == and p @ 2 + c@ 16 c-digit 0 >= and if
-                    p p @ 2 + ! b 16 !
+        let p neg in
+            p c@ '-' == if 1 neg! p 1 + p! else p c@ '+' == if p 1 + p! end end
+            b 0 == b 16 == or if
+                p c@ '0' == p 1 + c@ 32 bor 'x' == and p 2 + c@ 16 c-digit 0 >= and if
+                    p 2 + p! 16 b!
                 end
             end
-            b @ 0 == if p @ c@ '0' == if 8 else 10 end b swap ! end
-            0 p @
-            with v q in
-                while q @ c@ b @ c-digit dup 0 >= if v @ b @ * + v swap ! 1 else drop 0 end do
-                    q q @ 1 + !
+            b 0 == if p c@ '0' == if 8 else 10 end b! end
+            0 p
+            let v q in
+                while q c@ b c-digit dup 0 >= if v b * + v! 1 else drop 0 end do
+                    q 1 + q!
                 end
-                e @ if e @ q @ p @ == if s @ else q @ end ! end
-                v @ neg @ if 0 swap - end
+                e if e q p == if s else q end ! end
+                v neg if 0 swap - end
             end
         end
     end
@@ -416,46 +416,46 @@ word c-getenv dup c-strlen oa-getenv end
 #c-qsort [*, base:ptr, n:int, size:int | cmp:ptr] -> [*]
 # C's qsort (stable: a merge sort).
 word c-qsort
-    with base n size cmp in
-        n @ 2 < if ret end
-        n @ size @ * ca-alloc
-        with tmp in
+    let base n size cmp in
+        n 2 < if ret end
+        n size * ca-alloc
+        let tmp in
             1
-            with w in
-                while w @ n @ < do
+            let w in
+                while w n < do
                     0
-                    with lo in
-                        while lo @ n @ < do
-                            lo @ w @ + n @ min lo @ w @ 2 * + n @ min
-                            with mid hi in
-                                lo @ mid @ 0 0
-                                with i j k x in
-                                    i lo @ ! j mid @ ! k lo @ !
-                                    while k @ hi @ < do
-                                        i @ mid @ < if
-                                            j @ hi @ < if
-                                                base @ i @ size @ * + base @ j @ size @ * + cmp @ call sx32 0 <=
+                    let lo in
+                        while lo n < do
+                            lo w + n min lo w 2 * + n min
+                            let mid hi in
+                                lo mid 0 0
+                                let i j k x in
+                                    lo i! mid j! lo k!
+                                    while k hi < do
+                                        i mid < if
+                                            j hi < if
+                                                base i size * + base j size * + cmp call sx32 0 <=
                                             else 1 end
                                         else 0 end
                                         if
-                                            tmp @ k @ size @ * + base @ i @ size @ * + size @ memmove
-                                            i i @ 1 + !
+                                            tmp k size * + base i size * + size memmove
+                                            i 1 + i!
                                         else
-                                            tmp @ k @ size @ * + base @ j @ size @ * + size @ memmove
-                                            j j @ 1 + !
+                                            tmp k size * + base j size * + size memmove
+                                            j 1 + j!
                                         end
-                                        k k @ 1 + !
+                                        k 1 + k!
                                     end
                                 end
                             end
-                            lo lo @ w @ 2 * + !
+                            lo w 2 * + lo!
                         end
                     end
-                    base @ tmp @ n @ size @ * memmove
-                    w w @ 2 * !
+                    base tmp n size * memmove
+                    w 2 * w!
                 end
             end
-            tmp @ ca-free
+            tmp ca-free
         end
     end
 end
@@ -466,13 +466,13 @@ end
 # Room for one more element of size bytes.
 word vec-room
     over dup 8 + @ swap 16 + @ < if 2drop ret end     # (the room there: no frame)
-    with v s in
-        v @ 16 + @ 2 * 8 max
-        with c in
-            v @ @ if v @ @ c @ s @ * ca-realloc else c @ s @ * ca-alloc end
+    let v s in
+        v 16 + @ 2 * 8 max
+        let c in
+            v @ if v @ c s * ca-realloc else c s * ca-alloc end
             dup 0 == if "out of memory" l2s-die end
-            v @ swap !
-            v @ 16 + c @ !
+            v swap !
+            v 16 + c !
         end
     end
 end
@@ -490,10 +490,10 @@ word vec-push-byte
 end
 #vec-push-agg [*, v, src:ptr | size:int] -> [*]
 word vec-push-agg
-    with v s n in
-        v @ n @ vec-room
-        v @ @ v @ 8 + @ n @ * + s @ n @ memmove
-        v @ 8 + dup @ 1 + !
+    let v s n in
+        v n vec-room
+        v @ v 8 + @ n * + s n memmove
+        v 8 + dup @ 1 + !
     end
 end
 #vec-init [* | v] -> [*]
@@ -520,17 +520,17 @@ end
 #tx-append [*, a:ptr | n:int] -> [*]
 word tx-append
     tx-top
-    with a n t in
-        t @ 8 + @ n @ + t @ 16 + @ > if
-            t @ 8 + @ n @ + 2 * 64 max
-            with c in
-                t @ @ if t @ @ c @ ca-realloc else c @ ca-alloc end
-                t @ swap !
-                t @ 16 + c @ !
+    let a n t in
+        t 8 + @ n + t 16 + @ > if
+            t 8 + @ n + 2 * 64 max
+            let c in
+                t @ if t @ c ca-realloc else c ca-alloc end
+                t swap !
+                t 16 + c !
             end
         end
-        t @ @ t @ 8 + @ + a @ n @ memmove
-        t @ 8 + dup @ n @ + !
+        t @ t 8 + @ + a n memmove
+        t 8 + dup @ n + !
     end
 end
 
@@ -569,10 +569,10 @@ end
 # The text as a C string.
 word tx-string
     tx-top
-    with t in
-        t @ 8 + @ 1 + ca-alloc
-        dup t @ @ t @ 8 + @ memmove
-        dup t @ 8 + @ + 0 c!
+    let t in
+        t 8 + @ 1 + ca-alloc
+        dup t @ t 8 + @ memmove
+        dup t 8 + @ + 0 c!
     end
     tx-n tx-n @ 1 - !
 end
@@ -580,12 +580,12 @@ end
 # As snprintf.
 word tx-into
     tx-top
-    with b s t in
-        s @ 0 > if
-            b @ t @ @ t @ 8 + @ s @ 1 - min memmove
-            b @ t @ 8 + @ s @ 1 - min + 0 c!
+    let b s t in
+        s 0 > if
+            b t @ t 8 + @ s 1 - min memmove
+            b t 8 + @ s 1 - min + 0 c!
         end
-        t @ 8 + @
+        t 8 + @
     end
     tx-n tx-n @ 1 - !
 end
@@ -593,9 +593,9 @@ end
 # As fprintf (f: 1 stdout, else stderr).
 word tx-write
     tx-top
-    with f t in
-        f @ 1 == if 1 else 2 end t @ @ t @ 8 + @ write-all
-        t @ 8 + @
+    let f t in
+        f 1 == if 1 else 2 end t @ t 8 + @ write-all
+        t 8 + @
     end
     tx-n tx-n @ 1 - !
 end
@@ -608,89 +608,89 @@ end
 #c-sscanf [*, s:ptr, fmt:ptr, args ... | n:int] -> [* | count:int]
 # (-1: the input ended before the first).
 word c-sscanf
-    with n in
-        n @ 8 * 8 + ca-alloc
-        with args in
-            n @ for
-                args @ r@ 1 - 8 * + swap !
+    let n in
+        n 8 * 8 + ca-alloc
+        let args in
+            n for
+                args r@ 1 - 8 * + swap !
             end
-            args @
+            args
         end
     end
-    0 0 0 0 0 0 0 0 0 0
-    with s f args ai count failed p width conv ss se d k in
-        p s @ !
+    0 0 0 0 0 0 0 0 0
+    let s f args ai count failed width conv ss se d k in 0 with p in
+        p s !
         begin
-            f @ c@ 0 == if break end
-            f @ c@ c-isspace if
+            f c@ 0 == if break end
+            f c@ c-isspace if
                 while p @ c@ c-isspace do p p @ 1 + ! end
-                f f @ 1 + !
+                f 1 + f!
                 continue
             end
-            f @ c@ '%' != if
-                p @ c@ f @ c@ != if break end
-                p p @ 1 + ! f f @ 1 + !
+            f c@ '%' != if
+                p @ c@ f c@ != if break end
+                p p @ 1 + ! f 1 + f!
                 continue
             end
-            f f @ 1 + !
-            width 0 !
-            while f @ c@ c-isdigit do width width @ 10 * f @ c@ '0' - + ! f f @ 1 + ! end
-            while f @ c@ 'l' == f @ c@ 'h' == or do f f @ 1 + ! end
-            conv f @ c@ !
-            f f @ 1 + !
-            conv @ 'n' == if
-                args @ ai @ 8 * + @ p @ s @ - !
-                ai ai @ 1 + !
+            f 1 + f!
+            0 width!
+            while f c@ c-isdigit do width 10 * f c@ '0' - + width! f 1 + f! end
+            while f c@ 'l' == f c@ 'h' == or do f 1 + f! end
+            f c@ conv!
+            f 1 + f!
+            conv 'n' == if
+                args ai 8 * + @ p @ s - !
+                ai 1 + ai!
                 continue
             end
-            p @ c@ 0 == if count @ 0 == if count -1 ! end break end
-            conv @ 'c' == if
-                args @ ai @ 8 * + @ p @ c@ c!
-                p p @ 1 + ! ai ai @ 1 + ! count count @ 1 + !
+            p @ c@ 0 == if count 0 == if -1 count! end break end
+            conv 'c' == if
+                args ai 8 * + @ p @ c@ c!
+                p p @ 1 + ! ai 1 + ai! count 1 + count!
                 continue
             end
-            conv @ 'd' == conv @ 'i' == or if
-                d p @ !
-                p @ p conv @ 'd' == if 10 else 0 end c-strtol
-                p @ d @ == if drop break end
-                args @ ai @ 8 * + @ swap !
-                ai ai @ 1 + ! count count @ 1 + !
+            conv 'd' == conv 'i' == or if
+                p @ d!
+                p @ p conv 'd' == if 10 else 0 end c-strtol
+                p @ d == if drop break end
+                args ai 8 * + @ swap !
+                ai 1 + ai! count 1 + count!
                 continue
             end
-            conv @ '[' != if break end
-            ss f @ !
-            while f @ c@ ']' != do f f @ 1 + ! end
-            se f @ !
-            f f @ 1 + !
-            d args @ ai @ 8 * + @ !
-            k 0 !
+            conv '[' != if break end
+            f ss!
+            while f c@ ']' != do f 1 + f! end
+            f se!
+            f 1 + f!
+            args ai 8 * + @ d!
+            0 k!
             while
-                width @ 0 == k @ width @ < or if p @ c@ ss @ se @ c-in-set else 0 end
+                width 0 == k width < or if p @ c@ ss se c-in-set else 0 end
             do
-                d @ k @ + p @ c@ c!
-                p p @ 1 + ! k k @ 1 + !
+                d k + p @ c@ c!
+                p p @ 1 + ! k 1 + k!
             end
-            k @ 0 == if break end
-            d @ k @ + 0 c!
-            ai ai @ 1 + ! count count @ 1 + !
+            k 0 == if break end
+            d k + 0 c!
+            ai 1 + ai! count 1 + count!
         again
-        args @ ca-free
-        count @
-    end
+        args ca-free
+        count
+    end end
 end
 
 #c-in-set [*, c:int, set:ptr | end:ptr] -> [* | flag:flag]
 # c is in the set [set, end) (ranges as a-z).
 word c-in-set
-    with c s e in
-        c @ 0 == if 0 ret end
-        while s @ e @ < do
-            s @ 2 + e @ < if s @ 1 + c@ '-' == else 0 end if
-                c @ s @ c@ >= c @ s @ 2 + c@ <= and if 1 ret end
-                s s @ 3 + !
+    let c s e in
+        c 0 == if 0 ret end
+        while s e < do
+            s 2 + e < if s 1 + c@ '-' == else 0 end if
+                c s c@ >= c s 2 + c@ <= and if 1 ret end
+                s 3 + s!
             else
-                s @ c@ c @ == if 1 ret end
-                s s @ 1 + !
+                s c@ c == if 1 ret end
+                s 1 + s!
             end
         end
         0
@@ -702,10 +702,10 @@ end
 #c-str-of [*, addr:ptr | n:int] -> [* | s:ptr]
 # A C string of the bytes (a copy).
 word c-str-of
-    with a n in
-        n @ 1 + ca-alloc
-        dup a @ n @ memmove
-        dup n @ + 0 c!
+    let a n in
+        n 1 + ca-alloc
+        dup a n memmove
+        dup n + 0 c!
     end
 end
 
@@ -724,14 +724,14 @@ word ssa-name dup @ swap 8 + @ c-str-of end
 #ssa-fx [*, entry | fx] -> [*]
 # A StackEffect of the entry's declared (or commented) effect.
 word ssa-fx
-    with e fx in
-        e @ fx-decl
-        fx @ StackEffect.comment + fd-c @ !
-        fx @ StackEffect.exact + fd-x @ !
-        fx @ StackEffect.has_in + fd-hi @ !
-        fx @ StackEffect.has_out + fd-ho @ !
-        fx @ StackEffect.in + fd-in @ !
-        fx @ StackEffect.out + fd-out @ !
+    let e fx in
+        e fx-decl
+        fx StackEffect.comment + fd-c @ !
+        fx StackEffect.exact + fd-x @ !
+        fx StackEffect.has_in + fd-hi @ !
+        fx StackEffect.has_out + fd-ho @ !
+        fx StackEffect.in + fd-in @ !
+        fx StackEffect.out + fd-out @ !
     end
 end
 
@@ -739,24 +739,24 @@ end
 # String literal k's bytes as the C string l2c's op holds (a NUL
 # as 0xff), after a header of a mark and k (so its label is found again).
 word ssa-string
-    with k in
-        k @ strings entry dup @ swap 8 + @
-        with a n in
-            n @ 17 + ca-alloc
-            with h in
-                h @ 0x5353415f4c495431 !
-                h @ 8 + k @ !
-                h @ 16 + a @ n @ memmove
-                h @ 16 + n @ + 0 c!
-                h @ 16 +
+    let k in
+        k strings entry dup @ swap 8 + @
+        let a n in
+            n 17 + ca-alloc
+            let h in
+                h 0x5353415f4c495431 !
+                h 8 + k !
+                h 16 + a n memmove
+                h 16 + n + 0 c!
+                h 16 +
             end
             0
-            with s i in
-                while i @ n @ < do
-                    s @ i @ + c@ 0 == if s @ i @ + 255 c! end
-                    i i @ 1 + !
+            let s i in
+                while i n < do
+                    s i + c@ 0 == if s i + 255 c! end
+                    i 1 + i!
                 end
-                s @
+                s
             end
         end
     end
@@ -766,14 +766,14 @@ end
 # The label n stands for (itself unless merged into a later one).
 word ssa-unalias
     0
-    with l i in
-        while i @ ssa-nalias @ < do
-            ssa-alias @ i @ 16 * + @ l @ == if
-                ssa-alias @ i @ 16 * + 8 + @ ret
+    let l i in
+        while i ssa-nalias @ < do
+            ssa-alias @ i 16 * + @ l == if
+                ssa-alias @ i 16 * + 8 + @ ret
             end
-            i i @ 1 + !
+            i 1 + i!
         end
-        l @
+        l
     end
 end
 
@@ -787,27 +787,27 @@ word ssa-label ssa-unalias tx-begin "L" tx-append tx-int tx-string end
 # merged into the label that follows (an if's end label in an else-chain
 # that ends at the chain's own: l2s's label unnamed in l2c's names).
 word ssa-aliases
-    with p n in
+    let p n in
         ssa-nalias 0 !
         ssa-alias @ dup if ca-free else drop end
-        n @ 16 * 16 + ca-alloc ssa-alias swap !
-        n @ 1 -
-        with i in
-            while i @ 0 > do
-                p @ i @ 1 - 32 * +
-                with o in
-                    o @ @ 10 == if p @ i @ 32 * + @ 10 == else 0 end if
-                        o @ 8 + @
-                        with l in
-                            l @ 0 >= l @ pv-lmc @ < and if pv-lm @ l @ 8 * + @ else 0 end 0 == if
-                                ssa-alias @ ssa-nalias @ 16 * + l @ !
-                                ssa-alias @ ssa-nalias @ 16 * + 8 + p @ i @ 32 * + 8 + @ ssa-unalias !
+        n 16 * 16 + ca-alloc ssa-alias swap !
+        n 1 -
+        let i in
+            while i 0 > do
+                p i 1 - 32 * +
+                let o in
+                    o @ 10 == if p i 32 * + @ 10 == else 0 end if
+                        o 8 + @
+                        let l in
+                            l 0 >= l pv-lmc @ < and if pv-lm @ l 8 * + @ else 0 end 0 == if
+                                ssa-alias @ ssa-nalias @ 16 * + l !
+                                ssa-alias @ ssa-nalias @ 16 * + 8 + p i 32 * + 8 + @ ssa-unalias !
                                 ssa-nalias ssa-nalias @ 1 + !
                             end
                         end
                     end
                 end
-                i i @ 1 - !
+                i 1 - i!
             end
         end
     end
@@ -817,67 +817,67 @@ end
 # Rc op o as an l2c op pushed on the definition's body (0:
 # one the form does not take).
 word ssa-op
-    with o def in
-        o @ @ Op.size c-zalloc
-        with k op in
+    let o def in
+        o @ Op.size c-zalloc
+        let k op in
             # (a plain build's marks of the stack cache: the flush before a
             # variadic call's count, and the span of a C call or a word's
             # address, its text read as one op)
-            k @ 4 == k @ 15 == or k @ 20 == or k @ 22 == or k @ 23 == or if op @ ca-free 1 ret end
-            k @ 3 == if
-                op @ Op.kind + 0 !
-                op @ Op.lit_kind + o @ 24 + @ 2 == if 1 else 0 end !
-                op @ Op.data + o @ 8 + @ !
-            else k @ 16 == if
-                op @ Op.kind + 0 !
-                op @ Op.lit_kind + 2 !
-                op @ Op.data + o @ 8 + @ ssa-string !
-            else k @ 7 == if
-                op @ Op.kind + 1 !
-                op @ Op.data + o @ 8 + @ o @ 16 + @ c-str-of !
-            else k @ 17 == if
-                op @ Op.kind + 1 !
-                op @ Op.data + tx-begin "__wl_" tx-append o @ 8 + @ tx-int "_" tx-append o @ 16 + @ tx-int tx-string !
-            else k @ 18 == if
-                op @ Op.kind + 1 !
-                op @ Op.data + tx-begin "__with_enter_" tx-append o @ 8 + @ tx-int tx-string !
-            else k @ 19 == if
-                op @ Op.kind + 1 !
-                op @ Op.data + "__with_leave" c-str-of !
-            else k @ 8 == if
-                op @ Op.kind + 2 !
-                op @ Op.data + o @ 8 + @ ssa-label !
-            else k @ 9 == if
-                op @ Op.kind + 3 !
-                op @ Op.data + o @ 8 + @ ssa-label !
-            else k @ 10 == if
-                o @ 8 + @ dup ssa-unalias != if op @ ca-free 1 ret end
-                op @ Op.kind + 4 !
-                op @ Op.data + o @ 8 + @ ssa-label !
-            else k @ 11 == k @ 12 == or if
-                op @ Op.kind + k @ 11 == if 5 else 6 end !
-                op @ Op.data + o @ 8 + @ ssa-label !
-                op @ Op.data + 8 + o @ 16 + @ ssa-label !
+            k 4 == k 15 == or k 20 == or k 22 == or k 23 == or if op ca-free 1 ret end
+            k 3 == if
+                op Op.kind + 0 !
+                op Op.lit_kind + o 24 + @ 2 == if 1 else 0 end !
+                op Op.data + o 8 + @ !
+            else k 16 == if
+                op Op.kind + 0 !
+                op Op.lit_kind + 2 !
+                op Op.data + o 8 + @ ssa-string !
+            else k 7 == if
+                op Op.kind + 1 !
+                op Op.data + o 8 + @ o 16 + @ c-str-of !
+            else k 17 == if
+                op Op.kind + 1 !
+                op Op.data + tx-begin "__wl_" tx-append o 8 + @ tx-int "_" tx-append o 16 + @ tx-int tx-string !
+            else k 18 == if
+                op Op.kind + 1 !
+                op Op.data + tx-begin "__with_enter_" tx-append o 8 + @ tx-int tx-string !
+            else k 19 == if
+                op Op.kind + 1 !
+                op Op.data + "__with_leave" c-str-of !
+            else k 8 == if
+                op Op.kind + 2 !
+                op Op.data + o 8 + @ ssa-label !
+            else k 9 == if
+                op Op.kind + 3 !
+                op Op.data + o 8 + @ ssa-label !
+            else k 10 == if
+                o 8 + @ dup ssa-unalias != if op ca-free 1 ret end
+                op Op.kind + 4 !
+                op Op.data + o 8 + @ ssa-label !
+            else k 11 == k 12 == or if
+                op Op.kind + k 11 == if 5 else 6 end !
+                op Op.data + o 8 + @ ssa-label !
+                op Op.data + 8 + o 16 + @ ssa-label !
                 # (N kept with its counter, for its index: 1 more cell)
-                op @ Op.lit_kind + o @ 8 + @ li-marked? !
-            else k @ 13 == k @ 27 == or if
-                op @ Op.kind + 7 !
-                op @ Op.lit_kind + k @ 27 == if 1 else 0 end !
-            else k @ 28 == if
-                op @ Op.kind + 17 !
-                op @ Op.data + o @ 16 + @ ssa-label !
-            else k @ 29 == if
+                op Op.lit_kind + o 8 + @ li-marked? !
+            else k 13 == k 27 == or if
+                op Op.kind + 7 !
+                op Op.lit_kind + k 27 == if 1 else 0 end !
+            else k 28 == if
+                op Op.kind + 17 !
+                op Op.data + o 16 + @ ssa-label !
+            else k 29 == if
                 # (the cells of the for loops a ret leaves)
-                o @ 16 + @ 0 == if op @ ca-free 1 ret end
-                op @ Op.kind + 7 !
-                op @ Op.lit_kind + o @ 16 + @ 1 - !
-            else k @ 14 == if
-                op @ Op.kind + 11 !
+                o 16 + @ 0 == if op ca-free 1 ret end
+                op Op.kind + 7 !
+                op Op.lit_kind + o 16 + @ 1 - !
+            else k 14 == if
+                op Op.kind + 11 !
             else
-                op @ ca-free 0 ret
+                op ca-free 0 ret
             end end end end end end end end end end end end end end
-            def @ Definition.body + op @ Op.size vec-push-agg
-            op @ ca-free
+            def Definition.body + op Op.size vec-push-agg
+            op ca-free
             1
         end
     end
@@ -893,8 +893,8 @@ end
 word ssa-list-begin?
     over over
     "    ; list begin\n    lea r11, [rel list_capture_sp]\n    cmp qword [rel l2_tls_on], 0\n    db 0x74, 0x09\n    mov r11, [gs:16]\n    mov rax, [r11]\n    mov [r11 + rax*8 + 8], r12\n    inc rax\n    mov [r11], rax\n"
-    with pa pn in
-        pa @ pn @ starts_with? if pn @ - swap pn @ + swap 1 else 0 end
+    let pa pn in
+        pa pn starts_with? if pn - swap pn + swap 1 else 0 end
     end
 end
 
@@ -915,27 +915,27 @@ word ssa-text dup 8 + @ code + swap 16 + @ end
 # literal's ] is it and the ops after (its loop's labels and jump, the
 # push of the list).
 word ssa-list-end?
-    with p i n a m in
-        a @ m @ ssa-le-a s= not if 0 ret end
-        i @ 6 + n @ >= if 0 ret end
-        p @ i @ 32 * +
-        with o in
-            o @ 32 + @ 10 != if 0 ret end
-            o @ 64 + @ 0 != if 0 ret end
-            o @ 96 + @ 9 != if 0 ret end
-            o @ 128 + @ 10 != if 0 ret end
-            o @ 160 + @ 0 != if 0 ret end
-            o @ 192 + @ 1 != if 0 ret end
-            o @ 32 + 8 + @ o @ 96 + 8 + @ != if 0 ret end
-            o @ 160 + ssa-text "    mov r12, rbx\n" s= not if 0 ret end
-            o @ 64 + ssa-text
-            with b bn in
-                b @ bn @ "    cmp rcx, rdx\n    je " starts_with? not if 0 ret end
+    let p i n a m in
+        a m ssa-le-a s= not if 0 ret end
+        i 6 + n >= if 0 ret end
+        p i 32 * +
+        let o in
+            o 32 + @ 10 != if 0 ret end
+            o 64 + @ 0 != if 0 ret end
+            o 96 + @ 9 != if 0 ret end
+            o 128 + @ 10 != if 0 ret end
+            o 160 + @ 0 != if 0 ret end
+            o 192 + @ 1 != if 0 ret end
+            o 32 + 8 + @ o 96 + 8 + @ != if 0 ret end
+            o 160 + ssa-text "    mov r12, rbx\n" s= not if 0 ret end
+            o 64 + ssa-text
+            let b bn in
+                b bn "    cmp rcx, rdx\n    je " starts_with? not if 0 ret end
                 # (the je's label: up to the line's end)
                 24
-                with k in
-                    while k @ bn @ < if b @ k @ + c@ '\n' != else 0 end do k k @ 1 + ! end
-                    b @ k @ + bn @ k @ - ssa-le-b s=
+                let k in
+                    while k bn < if b k + c@ '\n' != else 0 end do k 1 + k! end
+                    b k + bn k - ssa-le-b s=
                 end
             end
         end
@@ -953,33 +953,33 @@ end
 #ssa-label-word [*, a:ptr | n:int] -> [* | entry]
 # entry, or 0: the word a label (w_ and its name mangled) names.
 word ssa-label-word
-    with a n in
-        a @ n @ "w_" starts_with? not if 0 ret end
-        a a @ 2 + ! n n @ 2 - !
+    let a n in
+        a n "w_" starts_with? not if 0 ret end
+        a 2 + a! n 2 - n!
         # (each _ and two hex digits as its byte, else the label as it is)
-        n @ 1 + ca-alloc 0 0
-        with s k j in
-            while j @ n @ < do
-                a @ j @ + c@ '_' == j @ 2 + n @ < and if
-                    a @ j @ + 1 + c@ ssa-hex-value a @ j @ + 2 + c@ ssa-hex-value
-                    with h l in
-                        h @ 0 >= l @ 0 >= and if
-                            s @ k @ + h @ 4 shl l @ bor c!
-                            k k @ 1 + ! j j @ 3 + !
+        n 1 + ca-alloc 0 0
+        let s k j in
+            while j n < do
+                a j + c@ '_' == j 2 + n < and if
+                    a j + 1 + c@ ssa-hex-value a j + 2 + c@ ssa-hex-value
+                    let h l in
+                        h 0 >= l 0 >= and if
+                            s k + h 4 shl l bor c!
+                            k 1 + k! j 3 + j!
                         else
-                            s @ k @ + '_' c! k k @ 1 + ! j j @ 1 + !
+                            s k + '_' c! k 1 + k! j 1 + j!
                         end
                     end
                 else
-                    s @ k @ + a @ j @ + c@ c! k k @ 1 + ! j j @ 1 + !
+                    s k + a j + c@ c! k 1 + k! j 1 + j!
                 end
             end
             # (the decoded name's word when it has a label of its own: a
             # const or an extern of that name is not the label's)
-            s @ k @ find-name
+            s k find-name
             dup if dup label-clash-entry? not if drop 0 end end
-            dup 0 == if drop a @ n @ find-name end
-            s @ ca-free
+            dup 0 == if drop a n find-name end
+            s ca-free
         end
     end
 end
@@ -988,12 +988,12 @@ end
 # An op of the kind pushed on the definition's body (its
 # data set after).
 word ssa-push-kind
-    with k def in
+    let k def in
         Op.size c-zalloc
-        dup Op.kind + k @ !
-        def @ Definition.body + over Op.size vec-push-agg
+        dup Op.kind + k !
+        def Definition.body + over Op.size vec-push-agg
         ca-free
-        def @ Definition.body + @ def @ Definition.body + 8 + @ 1 - Op.size * +
+        def Definition.body + @ def Definition.body + 8 + @ 1 - Op.size * +
     end
 end
 
@@ -1001,24 +1001,24 @@ end
 # A C call written as text since start, noted (with the
 # count of a variadic call's extra arguments, which l2s's ops do not keep).
 word ssa-ext-note
-    with s e in
+    let s e in
         ssa-next @ ssa-extcap @ >= if
             ssa-extcap @ 2 * 64 max
-            with c in
-                ssa-ext @ if ssa-ext @ c @ 48 * ca-realloc else c @ 48 * ca-alloc end
+            let c in
+                ssa-ext @ if ssa-ext @ c 48 * ca-realloc else c 48 * ca-alloc end
                 ssa-ext swap !
-                ssa-extcap c @ !
+                ssa-extcap c !
             end
         end
         ssa-ext @ ssa-next @ 48 * +
-        with r in
-            r @ s @ !
-            r @ 8 + on @ s @ - !
-            r @ 16 + e @ !
-            r @ 24 + e @ 40 + @ 16 + @ if lit-val @ else -1 end !
-            r @ 32 + code s @ + on @ s @ - c-str-of !
+        let r in
+            r s !
+            r 8 + on @ s - !
+            r 16 + e !
+            r 24 + e 40 + @ 16 + @ if lit-val @ else -1 end !
+            r 32 + code s + on @ s - c-str-of !
             # (its result pushed: the text ended by the push's op)
-            r @ 40 + rc-mark @ on @ == !
+            r 40 + rc-mark @ on @ == !
         end
         ssa-next ssa-next @ 1 + !
     end
@@ -1028,15 +1028,15 @@ end
 # rec, or 0: the C call noted whose text the text (a n) starts with,
 # where it was written.
 word ssa-ext-at
-    with a n in
+    let a n in
         ssa-next @
-        with i in
-            while i @ 0 > do
-                i i @ 1 - !
-                ssa-ext @ i @ 48 * +
-                with r in
-                    code r @ @ + a @ == r @ 8 + @ n @ <= and if
-                        a @ r @ 8 + @ r @ 32 + @ r @ 8 + @ s= if r @ ret end
+        let i in
+            while i 0 > do
+                i 1 - i!
+                ssa-ext @ i 48 * +
+                let r in
+                    code r @ + a == r 8 + @ n <= and if
+                        a r 8 + @ r 32 + @ r 8 + @ s= if r ret end
                     end
                 end
             end
@@ -1049,15 +1049,15 @@ end
 # The text op p's i'th (and the ops after it it takes) as
 # l2c's ops, the index of the next; -1 for text the form does not take.
 word ssa-text-ops
-    with p i n def in
-        p @ i @ 32 * + ssa-text
+    let p i n def in
+        p i 32 * + ssa-text
         with a m in
             # (text split only by a C call's save of the stacks (an op of
             # its own, no text at the parse): one text)
-            while i @ 2 + n @ < if p @ i @ 1 + 32 * + @ 21 == p @ i @ 2 + 32 * + @ 0 == and else 0 end
-                  if p @ i @ 2 + 32 * + 8 + @ code + a @ m @ + == else 0 end do
-                m m @ p @ i @ 2 + 32 * + 16 + @ + !
-                i i @ 2 + !
+            while i 2 + n < if p i 1 + 32 * + @ 21 == p i 2 + 32 * + @ 0 == and else 0 end
+                  if p i 2 + 32 * + 8 + @ code + a @ m @ + == else 0 end do
+                m m @ p i 2 + 32 * + 16 + @ + !
+                i 2 + i!
             end
             # (a match clause's drop of the cell, its form's own)
             ssa-mdrop @ if
@@ -1065,31 +1065,31 @@ word ssa-text-ops
                 ssa-mdrop 0 !
             end
             begin
-                m @ 0 == if i @ 1 + ret end
+                m @ 0 == if i 1 + ret end
                 a @ m @ ssa-list-begin? if
                     m swap ! a swap !
-                    9 def @ ssa-push-kind drop
+                    9 def ssa-push-kind drop
                     continue
                 end
                 drop drop
-                p @ i @ n @ a @ m @ ssa-list-end? if
-                    10 def @ ssa-push-kind drop
-                    i @ 7 + ret
+                p i n a @ m @ ssa-list-end? if
+                    10 def ssa-push-kind drop
+                    i 7 + ret
                 end
                 # (a C function's call)
                 a @ m @ ssa-ext-at
                 dup if
-                    with r in
-                        r @ 24 + @ 0 >= if
-                            0 def @ ssa-push-kind Op.data + r @ 24 + @ !
+                    let r in
+                        r 24 + @ 0 >= if
+                            0 def ssa-push-kind Op.data + r 24 + @ !
                         end
-                        1 def @ ssa-push-kind Op.data + r @ 16 + @ ssa-name !
-                        a a @ r @ 8 + @ + ! m m @ r @ 8 + @ - !
+                        1 def ssa-push-kind Op.data + r 16 + @ ssa-name !
+                        a a @ r 8 + @ + ! m m @ r 8 + @ - !
                         # (the push of its result: the op after the text)
-                        r @ 40 + @ if
+                        r 40 + @ if
                             m @ 0 != if -1 ret end
-                            i @ 1 + n @ < if p @ i @ 1 + 32 * + @ 1 == else 0 end not if -1 ret end
-                            i @ 2 + ret
+                            i 1 + n < if p i 1 + 32 * + @ 1 == else 0 end not if -1 ret end
+                            i 2 + ret
                         end
                     end
                     continue
@@ -1099,9 +1099,9 @@ word ssa-text-ops
                 # in the text, the label after its comment)
                 a @ m @ ssa-label-push
                 dup if
-                    with e in
-                        e @ 1 == if drop drop -1 ret end
-                        14 def @ ssa-push-kind Op.data + e @ ssa-name !
+                    let e in
+                        e 1 == if drop drop -1 ret end
+                        14 def ssa-push-kind Op.data + e ssa-name !
                     end
                     m swap ! a swap !
                     continue
@@ -1109,22 +1109,22 @@ word ssa-text-ops
                 drop drop drop
                 a m ssa-bss
                 ?ret
-                dup if 8 def @ ssa-push-kind Op.data + swap ! continue end
+                dup if 8 def ssa-push-kind Op.data + swap ! continue end
                 drop
-                a m def @ ssa-user-label if continue end
+                a m def ssa-user-label if continue end
                 # (a call written as text: of a word defined later than it)
                 a @ m @ "    call w_" starts_with? if
                     9
-                    with j in
-                        while j @ m @ < if a @ j @ + c@ '\n' != else 0 end do j j @ 1 + ! end
-                        j @ m @ < if
-                            a @ 9 + j @ 9 - ssa-label-word
-                            with e in
-                                e @ 0 == if -1 ret end
-                                e @ 112 + @ 0x20000 band if -1 ret end
-                                1 def @ ssa-push-kind Op.data + e @ ssa-name !
+                    let j in
+                        while j m @ < if a @ j + c@ '\n' != else 0 end do j 1 + j! end
+                        j m @ < if
+                            a @ 9 + j 9 - ssa-label-word
+                            let e in
+                                e 0 == if -1 ret end
+                                e 112 + @ 0x20000 band if -1 ret end
+                                1 def ssa-push-kind Op.data + e ssa-name !
                             end
-                            a a @ j @ + 1 + ! m m @ j @ - 1 - !
+                            a a @ j + 1 + ! m m @ j - 1 - !
                             continue
                         end
                     end
@@ -1132,14 +1132,14 @@ word ssa-text-ops
                 # (a word's address: the whole text, the push of it next)
                 a @ m @ "    lea rax, [rel " starts_with? m @ 19 > and if
                     a @ m @ + 2 - c@ ']' == a @ m @ + 1 - c@ '\n' == and
-                    i @ 1 + n @ < if p @ i @ 1 + 32 * + @ 1 == else 0 end and if
+                    i 1 + n < if p i 1 + 32 * + @ 1 == else 0 end and if
                         a @ 18 + m @ 20 - ssa-label-word
-                        with e in
-                            e @ 0 == if -1 ret end
+                        let e in
+                            e 0 == if -1 ret end
                             # (a C function's address: l2s's code of it its own)
-                            e @ 112 + @ 0x20000 band if -1 ret end
-                            14 def @ ssa-push-kind Op.data + e @ ssa-name !
-                            i @ 2 + ret
+                            e 112 + @ 0x20000 band if -1 ret end
+                            14 def ssa-push-kind Op.data + e ssa-name !
+                            i 2 + ret
                         end
                     end
                 end
@@ -1175,10 +1175,10 @@ word ssa-mtop ssa-mstk @ ssa-mn @ 1 - 8 * + @ end
 # clause's tests) is label l.
 word ssa-mclause?
     ssa-mtop
-    with l k r in
-        r @ 16 + @ for
-            r @ r @ 16 + @ r@ - mn-clause-at
-            dup k @ + @ l @ == if ret end
+    let l k r in
+        r 16 + @ for
+            r r 16 + @ r@ - mn-clause-at
+            dup k + @ l == if ret end
             drop
         end
         0
@@ -1189,46 +1189,46 @@ end
 # spec, or 0: l2c's MatchSpec of a match's record (0: the form does not
 # take it).
 word ssa-match-spec
-    with r in
-        r @ 32 + @ if 0 ret end
-        r @ 8 + @ 1 < r @ 8 + @ 2 > or if 0 ret end
-        r @ 16 + @
-        with nc in
-            nc @ 0 == if 0 ret end
-            48 c-zalloc nc @ 1 + 56 * c-zalloc 0 0
-            with spec cl k c in
-                spec @ cl @ !
-                while c @ nc @ < do
-                    r @ c @ mn-clause-at
-                    with q in
-                        q @ 16 + @ 0 == if 0 ret end
+    let r in
+        r 32 + @ if 0 ret end
+        r 8 + @ 1 < r 8 + @ 2 > or if 0 ret end
+        r 16 + @
+        let nc in
+            nc 0 == if 0 ret end
+            48 c-zalloc nc 1 + 56 * c-zalloc 0 0
+            let spec cl k c in
+                spec cl !
+                while c nc < do
+                    r c mn-clause-at
+                    let q in
+                        q 16 + @ 0 == if 0 ret end
                         # (_: the default, alone and the last clause)
-                        0 q @ 16 + @ for q @ 24 + @ r@ 1 - 40 * + @ 4 == or end if
-                            q @ 16 + @ 1 != c @ nc @ 1 - != or if 0 ret end
-                            spec @ 24 + q @ @ ssa-label !
+                        0 q 16 + @ for q 24 + @ r@ 1 - 40 * + @ 4 == or end if
+                            q 16 + @ 1 != c nc 1 - != or if 0 ret end
+                            spec 24 + q @ ssa-label !
                         else
-                            cl @ k @ 56 * + q @ 16 + @ dup 40 * c-zalloc
-                            with mc nt ts in
-                                ts @ q @ 24 + @ nt @ 40 * memmove
-                                nt @ for
-                                    ts @ r@ 1 - 40 * +
-                                    with t in
-                                        t @ @ 2 == if t @ 24 + dup @ ssa-string ! end
+                            cl k 56 * + q 16 + @ dup 40 * c-zalloc
+                            let mc nt ts in
+                                ts q 24 + @ nt 40 * memmove
+                                nt for
+                                    ts r@ 1 - 40 * +
+                                    let t in
+                                        t @ 2 == if t 24 + dup @ ssa-string ! end
                                     end
                                 end
-                                mc @ ts @ ! mc @ 8 + nt @ !
-                                mc @ 16 + q @ @ ssa-label !
-                                q @ 40 + mc @ !
+                                mc ts ! mc 8 + nt !
+                                mc 16 + q @ ssa-label !
+                                q 40 + mc !
                             end
-                            k k @ 1 + !
+                            k 1 + k!
                         end
                     end
-                    c c @ 1 + !
+                    c 1 + c!
                 end
-                spec @ 8 + k @ ! spec @ 16 + k @ !
-                spec @ 32 + r @ @ ssa-label !
-                spec @ 40 + r @ 8 + @ 2 == !
-                spec @
+                spec 8 + k ! spec 16 + k !
+                spec 32 + r @ ssa-label !
+                spec 40 + r 8 + @ 2 == !
+                spec
             end
         end
     end
@@ -1238,11 +1238,11 @@ end
 # Op o of a match (1: taken, 0: not one, -1: the form does not
 # take it).
 word ssa-match-op
-    with o def in
-        o @ @
-        with k in
+    let o def in
+        o @
+        let k in
             ssa-mdrop @ if
-                k @ 0 != if -1 ret end
+                k 0 != if -1 ret end
                 0 ret
             end
             # (a guard: the copy of the cell skipped, its ops up to its
@@ -1250,30 +1250,30 @@ word ssa-match-op
             # clause's label after it)
             ssa-mgcopy @ if
                 ssa-mgcopy @ 2 % 0 == if
-                    k @ 0 != if -1 ret end
-                    o @ ssa-text ssa-mtop 8 + @ 2 == if "    mov rax, [r12 + 8]\n" else "    mov rax, [r12]\n" end s= not if -1 ret end
+                    k 0 != if -1 ret end
+                    o ssa-text ssa-mtop 8 + @ 2 == if "    mov rax, [r12 + 8]\n" else "    mov rax, [r12]\n" end s= not if -1 ret end
                 else
-                    k @ 1 != if -1 ret end
+                    k 1 != if -1 ret end
                 end
                 ssa-mgcopy ssa-mgcopy @ 1 - !
-                ssa-mgcopy @ 0 == if ssa-mgstart def @ Definition.body + 8 + @ ! end
+                ssa-mgcopy @ 0 == if ssa-mgstart def Definition.body + 8 + @ ! end
                 1 ret
             end
             ssa-mguard @ if
-                k @ 24 == if -1 ret end
-                k @ 8 == if o @ 24 + @ 0 != o @ 8 + @ ssa-mguard @ 8 + @ == and else 0 end if
+                k 24 == if -1 ret end
+                k 8 == if o 24 + @ 0 != o 8 + @ ssa-mguard @ 8 + @ == and else 0 end if
                     ssa-mguard @
-                    with q in
+                    let q in
                         24 c-zalloc
-                        with g in
-                            g @ vec-init
-                            def @ Definition.body + @ ssa-mgstart @ Op.size * +
-                            def @ Definition.body + 8 + @ ssa-mgstart @ -
-                            for g @ over Op.size vec-push-agg Op.size + end drop
-                            def @ Definition.body + 8 + ssa-mgstart @ !
-                            q @ 40 + @ 48 + g @ !
+                        let g in
+                            g vec-init
+                            def Definition.body + @ ssa-mgstart @ Op.size * +
+                            def Definition.body + 8 + @ ssa-mgstart @ -
+                            for g over Op.size vec-push-agg Op.size + end drop
+                            def Definition.body + 8 + ssa-mgstart @ !
+                            q 40 + @ 48 + g !
                         end
-                        4 def @ ssa-push-kind Op.data + q @ @ ssa-label !
+                        4 def ssa-push-kind Op.data + q @ ssa-label !
                     end
                     ssa-mguard 0 !
                     ssa-mdrop ssa-mtop 8 + @ 8 * !
@@ -1282,49 +1282,49 @@ word ssa-match-op
                 0 ret
             end
             ssa-mskip @ if
-                k @ 10 == if
-                    o @ 8 + @ 0 ssa-mclause?
+                k 10 == if
+                    o 8 + @ 0 ssa-mclause?
                     dup if
-                        with q in
+                        let q in
                             ssa-mskip 0 !
-                            q @ 32 + @ if
-                                q @ 40 + @ 0 == if -1 ret end
-                                ssa-mguard q @ ! ssa-mgcopy ssa-mtop 8 + @ 2 * !
+                            q 32 + @ if
+                                q 40 + @ 0 == if -1 ret end
+                                ssa-mguard q ! ssa-mgcopy ssa-mtop 8 + @ 2 * !
                                 1 ret
                             end
                         end
-                        o @ def @ ssa-op not if -1 ret end
+                        o def ssa-op not if -1 ret end
                         ssa-mdrop ssa-mtop 8 + @ 8 * !
                         1 ret
                     end
                     drop
-                    o @ 8 + @ ssa-mtop @ == if
+                    o 8 + @ ssa-mtop @ == if
                         ssa-mskip 0 !
-                        o @ def @ ssa-op not if -1 ret end
+                        o def ssa-op not if -1 ret end
                         ssa-mn ssa-mn @ 1 - !
                         1 ret
                     end
                 end
-                k @ 24 == if -1 ret end
+                k 24 == if -1 ret end
                 1 ret
             end
-            k @ 24 == if
-                o @ 8 + @ ssa-match-spec
+            k 24 == if
+                o 8 + @ ssa-match-spec
                 dup 0 == if drop -1 ret end
-                15 def @ ssa-push-kind Op.data + swap !
+                15 def ssa-push-kind Op.data + swap !
                 ssa-mn @ 64 >= if -1 ret end
                 ssa-mstk @ 0 == if ssa-mstk 64 8 * ca-alloc ! end
-                ssa-mstk @ ssa-mn @ 8 * + o @ 8 + @ !
+                ssa-mstk @ ssa-mn @ 8 * + o 8 + @ !
                 ssa-mn ssa-mn @ 1 + !
                 ssa-mskip 1 !
                 1 ret
             end
-            k @ 10 == ssa-mn @ 0 > and if
-                o @ 8 + @ 8 ssa-mclause? if ssa-mskip 1 ! 1 ret end
+            k 10 == ssa-mn @ 0 > and if
+                o 8 + @ 8 ssa-mclause? if ssa-mskip 1 ! 1 ret end
             end
             # (a clause's jump to the match's end: l2c's leave before it)
-            k @ 9 == ssa-mn @ 0 > and if
-                o @ 8 + @ ssa-mtop @ == if 16 def @ ssa-push-kind drop end
+            k 9 == ssa-mn @ 0 > and if
+                o 8 + @ ssa-mtop @ == if 16 def ssa-push-kind drop end
             end
             0
         end
@@ -1335,9 +1335,9 @@ end
 # The text (a and m at pa and pm) past s, when it
 # starts with it.
 word ssa-eat-at
-    with pa pm s n in
-        pa @ @ pm @ @ s @ n @ starts_with? if
-            pa @ dup @ n @ + ! pm @ dup @ n @ - ! 1
+    let pa pm s n in
+        pa @ pm @ s n starts_with? if
+            pa dup @ n + ! pm dup @ n - ! 1
         else
             0
         end
@@ -1348,20 +1348,20 @@ end
 # The decimal number the text starts with, read.
 word ssa-dec-at
     0 0 0
-    with pa pm v neg j in
-        pa @ @ pm @ @
-        with a m in
-            m @ 0 > if a @ c@ '-' == else 0 end if neg 1 ! j 1 ! end
-            j @
-            with j0 in
-                while j @ m @ < if a @ j @ + c@ dup '0' >= swap '9' <= and else 0 end do
-                    v v @ 10 * a @ j @ + c@ '0' - + !
-                    j j @ 1 + !
+    let pa pm v neg j in
+        pa @ pm @
+        let a m in
+            m 0 > if a c@ '-' == else 0 end if 1 neg! 1 j! end
+            j
+            let j0 in
+                while j m < if a j + c@ dup '0' >= swap '9' <= and else 0 end do
+                    v 10 * a j + c@ '0' - + v!
+                    j 1 + j!
                 end
-                j @ j0 @ == if 0 0 ret end
+                j j0 == if 0 0 ret end
             end
-            pa @ a @ j @ + ! pm @ m @ j @ - !
-            neg @ if 0 v @ - else v @ end 1
+            pa a j + ! pm m j - !
+            neg if 0 v - else v end 1
         end
     end
 end
@@ -1371,40 +1371,40 @@ end
 # BssList (0: not one, -1: not as l2s writes it).
 word ssa-bss
     0 0 0 0
-    with pa pm k size vals nv in
-        pa @ pm @ "    ; bss list literal\n    lea rax, [rel bss_list_" ssa-eat-at not if 0 ret end
-        pa @ pm @ ssa-dec-at not if drop -1 ret end k swap !
-        pa @ pm @ "]\n    mov qword [rax], " ssa-eat-at not if -1 ret end
-        pa @ pm @ ssa-dec-at not if drop -1 ret end size swap !
-        pa @ pm @ "\n" ssa-eat-at not if -1 ret end
-        size @ 0 < size @ 4096 > or if -1 ret end
-        vals size @ 1 max 8 * ca-alloc !
+    let pa pm k size vals nv in
+        pa pm "    ; bss list literal\n    lea rax, [rel bss_list_" ssa-eat-at not if 0 ret end
+        pa pm ssa-dec-at not if drop -1 ret end k!
+        pa pm "]\n    mov qword [rax], " ssa-eat-at not if -1 ret end
+        pa pm ssa-dec-at not if drop -1 ret end size!
+        pa pm "\n" ssa-eat-at not if -1 ret end
+        size 0 < size 4096 > or if -1 ret end
+        size 1 max 8 * ca-alloc vals!
         begin
-            pa @ pm @ "    sub r12, 8\n    mov [r12], rax\n" ssa-eat-at if break end
-            nv @ size @ >= if -1 ret end
-            pa @ pm @ "    mov r11, " ssa-eat-at if
-                pa @ pm @ ssa-dec-at not if drop -1 ret end
-                pa @ pm @ "\n    mov qword [rax + " ssa-eat-at not if drop -1 ret end
-                pa @ pm @ ssa-dec-at not if drop drop -1 ret end
-                nv @ 1 + 8 * != if drop -1 ret end
-                pa @ pm @ "], r11\n" ssa-eat-at not if drop -1 ret end
+            pa pm "    sub r12, 8\n    mov [r12], rax\n" ssa-eat-at if break end
+            nv size >= if -1 ret end
+            pa pm "    mov r11, " ssa-eat-at if
+                pa pm ssa-dec-at not if drop -1 ret end
+                pa pm "\n    mov qword [rax + " ssa-eat-at not if drop -1 ret end
+                pa pm ssa-dec-at not if drop drop -1 ret end
+                nv 1 + 8 * != if drop -1 ret end
+                pa pm "], r11\n" ssa-eat-at not if drop -1 ret end
             else
-                pa @ pm @ "    mov qword [rax + " ssa-eat-at not if -1 ret end
-                pa @ pm @ ssa-dec-at not if drop -1 ret end
-                nv @ 1 + 8 * != if -1 ret end
-                pa @ pm @ "], " ssa-eat-at not if -1 ret end
-                pa @ pm @ ssa-dec-at not if drop -1 ret end
-                pa @ pm @ "\n" ssa-eat-at not if drop -1 ret end
+                pa pm "    mov qword [rax + " ssa-eat-at not if -1 ret end
+                pa pm ssa-dec-at not if drop -1 ret end
+                nv 1 + 8 * != if -1 ret end
+                pa pm "], " ssa-eat-at not if -1 ret end
+                pa pm ssa-dec-at not if drop -1 ret end
+                pa pm "\n" ssa-eat-at not if drop -1 ret end
             end
-            vals @ nv @ 8 * + swap !
-            nv nv @ 1 + !
+            vals nv 8 * + swap !
+            nv 1 + nv!
         again
         40 c-zalloc
-        with bss in
-            bss @ size @ ! bss @ 8 + nv @ ! bss @ 16 + vals @ !
+        let bss in
+            bss size ! bss 8 + nv ! bss 16 + vals !
             # (its storage l2s's, made for the list)
-            bss @ 32 + tx-begin "bss_list_" tx-append k @ tx-int tx-string !
-            bss @
+            bss 32 + tx-begin "bss_list_" tx-append k tx-int tx-string !
+            bss
         end
     end
 end
@@ -1419,27 +1419,27 @@ end
 # A label of the definition (label NAME) or a goto (goto
 # NAME) as l2s writes it, read as l2c's label or jump (1), else 0.
 word ssa-user-label
-    with pa pm def in
-        pa @ @ pm @ @
-        with a m in
-            a @ m @ "L_" starts_with? if
+    let pa pm def in
+        pa @ pm @
+        let a m in
+            a m "L_" starts_with? if
                 0
-                with j in
-                    while j @ m @ < if a @ j @ + c@ ssa-lab-char? else 0 end do j j @ 1 + ! end
-                    j @ 2 + m @ <= if a @ j @ + c@ ':' == a @ j @ + 1 + c@ '\n' == and else 0 end if
-                        4 def @ ssa-push-kind Op.data + a @ j @ c-str-of !
-                        pa @ a @ j @ + 2 + ! pm @ m @ j @ - 2 - !
+                let j in
+                    while j m < if a j + c@ ssa-lab-char? else 0 end do j 1 + j! end
+                    j 2 + m <= if a j + c@ ':' == a j + 1 + c@ '\n' == and else 0 end if
+                        4 def ssa-push-kind Op.data + a j c-str-of !
+                        pa a j + 2 + ! pm m j - 2 - !
                         1 ret
                     end
                 end
             end
-            a @ m @ "    jmp L_" starts_with? if
+            a m "    jmp L_" starts_with? if
                 8
-                with j in
-                    while j @ m @ < if a @ j @ + c@ ssa-lab-char? else 0 end do j j @ 1 + ! end
-                    j @ m @ < if a @ j @ + c@ '\n' == else 0 end if
-                        3 def @ ssa-push-kind Op.data + a @ 8 + j @ 8 - c-str-of !
-                        pa @ a @ j @ + 1 + ! pm @ m @ j @ - 1 - !
+                let j in
+                    while j m < if a j + c@ ssa-lab-char? else 0 end do j 1 + j! end
+                    j m < if a j + c@ '\n' == else 0 end if
+                        3 def ssa-push-kind Op.data + a 8 + j 8 - c-str-of !
+                        pa a j + 1 + ! pm m j - 1 - !
                         1 ret
                     end
                 end
@@ -1456,26 +1456,26 @@ end
 word ssa-label-push
     over over "    ; push " starts_with? not if 0 ret end
     over over
-    with a n a0 n0 in
-        a a @ 11 + ! n n @ 11 - !
+    let a n a0 n0 in
+        a 11 + a! n 11 - n!
         0
-        with l in
-            while l @ n @ < if a @ l @ + c@ '\n' != else 0 end do l l @ 1 + ! end
-            l @ 0 == l @ n @ >= or if a0 @ n0 @ 0 ret end
-            a @ l @ + 1 + n @ l @ - 1 -
-            with b bn in
-                b @ bn @ "    sub r12, 8\n    lea rax, [rel " starts_with? not if a0 @ n0 @ 0 ret end
-                b b @ 33 + ! bn bn @ 33 - !
-                bn @ l @ 21 + < if a0 @ n0 @ 0 ret end
-                b @ l @ a @ l @ streq not if a0 @ n0 @ 0 ret end
-                b @ l @ + bn @ l @ - "]\n    mov [r12], rax\n" starts_with? not if a0 @ n0 @ 0 ret end
-                b @ l @ + 21 + bn @ l @ - 21 -
-                a @ l @ ssa-label-word
-                with e in
-                    e @ 0 == if 1 ret end
+        let l in
+            while l n < if a l + c@ '\n' != else 0 end do l 1 + l! end
+            l 0 == l n >= or if a0 n0 0 ret end
+            a l + 1 + n l - 1 -
+            let b bn in
+                b bn "    sub r12, 8\n    lea rax, [rel " starts_with? not if a0 n0 0 ret end
+                b 33 + b! bn 33 - bn!
+                bn l 21 + < if a0 n0 0 ret end
+                b l a l streq not if a0 n0 0 ret end
+                b l + bn l - "]\n    mov [r12], rax\n" starts_with? not if a0 n0 0 ret end
+                b l + 21 + bn l - 21 -
+                a l ssa-label-word
+                let e in
+                    e 0 == if 1 ret end
                     # (a C function's address: l2s's code of it its own)
-                    e @ 112 + @ 0x20000 band if 1 ret end
-                    e @
+                    e 112 + @ 0x20000 band if 1 ret end
+                    e
                 end
             end
         end
@@ -1493,20 +1493,20 @@ end
 # it goes after the op (a label's, which a jump reaches).
 word ssa-cov-point
     over @
-    with o pl k in
-        k @ 0 == if
-            o @ 16 + @ 0 == o @ 8 + @ -7 == o @ 8 + @ -8 == or and if
-                o @ 8 + @ pl @ cov-guard-point 0 ret
+    let o pl k in
+        k 0 == if
+            o 16 + @ 0 == o 8 + @ -7 == o 8 + @ -8 == or and if
+                o 8 + @ pl cov-guard-point 0 ret
             end
         end
         cv-n @
-        with n0 in
-            k @ 4 == k @ 5 == or k @ 15 == or k @ 20 == or k @ 21 == or k @ 23 == or not if
-                pl @ cov-point
+        let n0 in
+            k 4 == k 5 == or k 15 == or k 20 == or k 21 == or k 23 == or not if
+                pl cov-point
             end
-            pl @ 7 band 2 == if n0 @ cov-match-begin end
+            pl 7 band 2 == if n0 cov-match-begin end
         end
-        k @ 10 ==
+        k 10 ==
     end
 end
 
@@ -1515,16 +1515,16 @@ end
 word ssa-cov-tail?
     dup @ 7 != if drop 0 ret end
     rc-res
-    with e in
-        e @ 0 == if 0 ret end
-        e @ rc-flag-inline? if
-            e @ rc-copying? not if e @ rc-inline-ok? else 0 end if 0 ret end
+    let e in
+        e 0 == if 0 ret end
+        e rc-flag-inline? if
+            e rc-copying? not if e rc-inline-ok? else 0 end if 0 ret end
         end
-        e @ 32 + @ 0 == if e @ rc-asm-inline? else 0 end if 0 ret end
-        e @ rc-qcall? if 0 ret end
-        e @ rc-auto-inline? if 0 ret end
-        e @ dict == if 0 ret end
-        e @ rc-word-kind? rc-tail? and
+        e 32 + @ 0 == if e rc-asm-inline? else 0 end if 0 ret end
+        e rc-qcall? if 0 ret end
+        e rc-auto-inline? if 0 ret end
+        e dict == if 0 ret end
+        e rc-word-kind? rc-tail? and
     end
 end
 
@@ -1535,39 +1535,39 @@ end
 word ssa-cov-plan
     dup rc-rec dup @ swap 8 + @
     cv-emw @ cv-def @ cv-file @ cv-line @
-    with e p n ow od of ol in
+    let e p n ow od of ol in
         # (the words rc-emit-ops gives points (see there), and the inline
         # words, whose copies the form makes from these ops: l2s's own
         # code copies them with the caller's)
-        e @ 32 + @ dup 0 == swap 2 == or
-        e @ 112 + @ 0x200010 band 0 == and if e @ else 0 end
+        e 32 + @ dup 0 == swap 2 == or
+        e 112 + @ 0x200010 band 0 == and if e else 0 end
         cv-emw swap ! cv-def 0 !
         rc-ep @ rc-en @ rc-ei @ rc-dep @
-        e @ rc-dl-slot @ n @ 1 max 16 * c-zalloc 0
-        with sp sn si sd pl t i in
+        e rc-dl-slot @ n 1 max 16 * c-zalloc 0
+        let sp sn si sd pl t i in
             # (an inline word's ops copied: no call in it a jump)
-            rc-ep p @ ! rc-en n @ ! rc-dep e @ 32 + @ 2 == !
-            while i @ n @ < do
-                on @ t @ i @ 16 * +
-                with o0 r in
-                    p @ i @ 32 * + pl @ dup if i @ 8 * + @ end ssa-cov-point
-                    r @ 8 + swap !
-                    on @ o0 @ > if
-                        r @ obuf @ o0 @ + on @ o0 @ - c-str-of !
-                        on o0 @ !
+            rc-ep p ! rc-en n ! rc-dep e 32 + @ 2 == !
+            while i n < do
+                on @ t i 16 * +
+                let o0 r in
+                    p i 32 * + pl dup if i 8 * + @ end ssa-cov-point
+                    r 8 + swap !
+                    on @ o0 > if
+                        r obuf @ o0 + on @ o0 - c-str-of !
+                        on o0 !
                     end
                     # (a call l2s's code makes a jump, the return right
                     # after it skipped: no point of the return)
-                    rc-ei i @ !
-                    i @ 1 + n @ < if p @ i @ 1 + 32 * + @ 14 == else 0 end if
-                        p @ i @ 32 * + ssa-cov-tail? if i i @ 1 + ! end
+                    rc-ei i !
+                    i 1 + n < if p i 1 + 32 * + @ 14 == else 0 end if
+                        p i 32 * + ssa-cov-tail? if i 1 + i! end
                     end
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
-            cv-emw ow @ ! cv-def od @ ! cv-file of @ ! cv-line ol @ !
-            rc-ep sp @ ! rc-en sn @ ! rc-ei si @ ! rc-dep sd @ !
-            t @
+            cv-emw ow ! cv-def od ! cv-file of ! cv-line ol !
+            rc-ep sp ! rc-en sn ! rc-ei si ! rc-dep sd !
+            t
         end
     end
 end
@@ -1577,32 +1577,32 @@ end
 # definition's body.
 word ssa-cov-op
     swap ssa-cov-word
-    with def nm in
-        1 def @ ssa-push-kind Op.data + nm @ !
+    let def nm in
+        1 def ssa-push-kind Op.data + nm !
     end
 end
 
 #ssa-cov-word [* | text:ptr] -> [* | name:ptr]
 # An :asm word of the text and no cells, its name.
 word ssa-cov-word
-    with s in
-        tx-begin "__l2s_cov_" tx-append s @ tx-hex tx-string
+    let s in
+        tx-begin "__l2s_cov_" tx-append s tx-hex tx-string
         AsmDefinition.size c-zalloc Word.size c-zalloc
-        with nm a w in
-            a @ AsmDefinition.name + nm @ !
-            a @ AsmDefinition.body + s @ !
-            a @ AsmDefinition.inline_def + 1 !
-            a @ AsmDefinition.fx +
-            with fx in
-                fx @ StackEffect.exact + 1 !
-                fx @ StackEffect.has_in + 1 !
-                fx @ StackEffect.has_out + 1 !
+        let nm a w in
+            a AsmDefinition.name + nm !
+            a AsmDefinition.body + s !
+            a AsmDefinition.inline_def + 1 !
+            a AsmDefinition.fx +
+            let fx in
+                fx StackEffect.exact + 1 !
+                fx StackEffect.has_in + 1 !
+                fx StackEffect.has_out + 1 !
             end
-            w @ Word.name + nm @ !
-            w @ Word.asm_def + a @ !
-            w @ Word.inline_def + 1 !
-            ssa-dict @ nm @ w @ strmap_set
-            nm @
+            w Word.name + nm !
+            w Word.asm_def + a !
+            w Word.inline_def + 1 !
+            ssa-dict @ nm w strmap_set
+            nm
         end
     end
 end
@@ -1611,17 +1611,17 @@ end
 # The place given to the definition's ops from the cell from's count on,
 # the count set to all of them.
 word ssa-loc-stamp
-    with def fr pl in
-        def @ Definition.body + dup @ swap 8 + @
-        with b n in
-            fr @ @
-            with k in
-                while k @ n @ < do
-                    b @ k @ Op.size * + Op.loc + pl @ !
-                    k k @ 1 + !
+    let def fr pl in
+        def Definition.body + dup @ swap 8 + @
+        let b n in
+            fr @
+            let k in
+                while k n < do
+                    b k Op.size * + Op.loc + pl !
+                    k 1 + k!
                 end
             end
-            fr @ n @ !
+            fr n !
         end
     end
 end
@@ -1630,17 +1630,17 @@ end
 # The points of ops from up to to as one text (0: none), taken.
 word ssa-cov-join
     0
-    with t a b n in
+    let t a b n in
         tx-begin
-        while a @ b @ < do
-            t @ a @ 16 * +
-            with r in
-                r @ @ if r @ @ tx-cstr r @ 0 ! n n @ 1 + ! end
+        while a b < do
+            t a 16 * +
+            let r in
+                r @ if r @ tx-cstr r 0 ! n 1 + n! end
             end
-            a a @ 1 + !
+            a 1 + a!
         end
         tx-string
-        n @ 0 == if ca-free 0 end
+        n 0 == if ca-free 0 end
     end
 end
 
@@ -1648,15 +1648,15 @@ end
 # The points of ops from up to to not yet pushed, pushed (before: only
 # those that go before their ops).
 word ssa-cov-flush
-    with t a b def pre in
-        while a @ b @ < do
-            t @ a @ 16 * +
-            with r in
-                pre @ r @ 8 + @ and not if
-                    r @ @ dup if def @ ssa-cov-op r @ 0 ! else drop end
+    let t a b def pre in
+        while a b < do
+            t a 16 * +
+            let r in
+                pre r 8 + @ and not if
+                    r @ dup if def ssa-cov-op r 0 ! else drop end
                 end
             end
-            a a @ 1 + !
+            a 1 + a!
         end
     end
 end
@@ -1675,37 +1675,37 @@ end
 # The key of each line of the file, by its number (the first 1; 0: how many).
 word line-keys-make
     dup @ dup c-strlen
-    with f nm nn in
+    let f nm nn in
         # (the name without its directories)
-        nn @ while dup 0 > if dup 1 - nm @ + c@ '/' != else 0 end do 1 - end
-        0xcbf29ce484222325 nm @ 2 pick + nn @ 3 pick - fnv-bytes nip
-        f @ 40 + @ f @ 32 + @ 1
-        with h0 p e n in
-            p @ while dup e @ < do dup c@ '\n' == if n n @ 1 + ! end 1 + end drop
-            16 while dup n @ 2 * < do 2 * end
-            n @ 1 + 8 * c-zalloc over 16 * c-zalloc 1
-            with cap keys tab ln in
-                keys @ n @ !
-                while ln @ n @ <= do
-                    p @ while dup e @ < if dup c@ '\n' != else 0 end do 1 + end
-                    with q in
-                        h0 @ p @ q @ trim-span over - fnv-bytes
-                        with h in
-                            h @ dup 29 shr bxor cap @ 1 - band
-                            while dup 16 * tab @ + dup 8 + @ 0 != swap @ h @ != and do 1 + cap @ 1 - band end
-                            16 * tab @ + dup h @ !
+        nn while dup 0 > if dup 1 - nm + c@ '/' != else 0 end do 1 - end
+        0xcbf29ce484222325 nm 2 pick + nn 3 pick - fnv-bytes nip
+        f 40 + @ f 32 + @ 1
+        let h0 p e n in
+            p while dup e < do dup c@ '\n' == if n 1 + n! end 1 + end drop
+            16 while dup n 2 * < do 2 * end
+            n 1 + 8 * c-zalloc over 16 * c-zalloc 1
+            let cap keys tab ln in
+                keys n !
+                while ln n <= do
+                    p while dup e < if dup c@ '\n' != else 0 end do 1 + end
+                    let q in
+                        h0 p q trim-span over - fnv-bytes
+                        let h in
+                            h dup 29 shr bxor cap 1 - band
+                            while dup 16 * tab + dup 8 + @ 0 != swap @ h != and do 1 + cap 1 - band end
+                            16 * tab + dup h !
                             8 + dup @ 1 + tuck !
-                            h @ swap 0x9e3779b97f4a7c15 * bxor
+                            h swap 0x9e3779b97f4a7c15 * bxor
                             dup 32 shr bxor 0xd6e8feb86659fd93 * dup 32 shr bxor
                             0x3fffffffffffffff band 1 bor
-                            keys @ ln @ 8 * + swap !
+                            keys ln 8 * + swap !
                         end
-                        p q @ 1 + !
+                        q 1 + p!
                     end
-                    ln ln @ 1 + !
+                    ln 1 + ln!
                 end
-                tab @ ca-free
-                keys @
+                tab ca-free
+                keys
             end
         end
     end
@@ -1716,29 +1716,29 @@ end
 word place-key
     dup 7 band dup 1 == swap 4 == or if drop 0 ret end
     dup 47 shr swap 1 47 shl 1 - band -8 band
-    with ln f in
-        f @ 0 == ln @ 0 == or if 0 ret end
+    let ln f in
+        f 0 == ln 0 == or if 0 ret end
         # (the files' keys: a list of file and keys, the last one read first)
         g_ir_pk @
-        while dup if dup 8 + @ f @ != else 0 end do @ end
+        while dup if dup 8 + @ f != else 0 end do @ end
         dup 0 == if
             drop 24 c-zalloc
-            dup g_ir_pk @ ! dup 8 + f @ ! dup 16 + f @ line-keys-make !
+            dup g_ir_pk @ ! dup 8 + f ! dup 16 + f line-keys-make !
             g_ir_pk over !
         end
         16 + @
-        dup @ ln @ < if drop 0 ret end
-        ln @ 8 * + @
+        dup @ ln < if drop 0 ret end
+        ln 8 * + @
     end
 end
 
 #pgo-header? [*, a:ptr | n:int] -> [* | flag:flag]
 # The bytes are a profile with its program's lines.
 word pgo-header?
-    with a n in
-        n @ 32 < if 0 ret end
-        a @ @ 0x0300464f5250324c != if 0 ret end
-        a @ 24 + @ dup 0 > swap 16 * 32 + n @ <= and
+    let a n in
+        n 32 < if 0 ret end
+        a @ 0x0300464f5250324c != if 0 ret end
+        a 24 + @ dup 0 > swap 16 * 32 + n <= and
     end
 end
 
@@ -1746,14 +1746,14 @@ end
 # The line whose code the address is in (0: none).
 word pgo-row
     opt-pgo @ @ dup 24 + @ swap 32 +
-    with x n p in
-        0 n @
-        with lo hi in
-            while lo @ hi @ < do
-                lo @ hi @ + 2 /
-                dup 16 * p @ + @ x @ <= if 1 + lo swap ! else hi swap ! end
+    let x n p in
+        0 n
+        let lo hi in
+            while lo hi < do
+                lo hi + 2 /
+                dup 16 * p + @ x <= if 1 + lo! else hi! end
             end
-            lo @ if lo @ 1 - 16 * p @ + 8 + @ else 0 end
+            lo if lo 1 - 16 * p + 8 + @ else 0 end
         end
     end
 end
@@ -1762,9 +1762,9 @@ end
 # The key's record: the key, the samples in its code, those in it or in a
 # word called from it, the last sample counted there.
 word pgo-slot
-    with key in
-        key @ g_ir_pgo_cap @ 1 - band
-        while dup 32 * g_ir_pgo @ + @ dup 0 != swap key @ != and do 1 + g_ir_pgo_cap @ 1 - band end
+    let key in
+        key g_ir_pgo_cap @ 1 - band
+        while dup 32 * g_ir_pgo @ + @ dup 0 != swap key != and do 1 + g_ir_pgo_cap @ 1 - band end
         32 * g_ir_pgo @ +
     end
 end
@@ -1774,35 +1774,35 @@ end
 word pgo-load
     g_ir_pgo @ if ret end
     opt-pgo @ dup @ swap 8 + @
-    with a n in
-        16 while dup a @ 24 + @ 2 * < do 2 * end
+    let a n in
+        16 while dup a 24 + @ 2 * < do 2 * end
         g_ir_pgo_cap over ! 32 * c-zalloc g_ir_pgo swap !
         # (every line with code has a record)
-        a @ 24 + @ for
-            r@ 16 * a @ 24 + + @ dup if dup pgo-slot swap ! else drop end
+        a 24 + @ for
+            r@ 16 * a 24 + + @ dup if dup pgo-slot swap ! else drop end
         end
-        a @ 24 + @ 2 * 4 + n @ 8 /
-        with i cells in
-            while i @ cells @ < do
-                a @ i @ 8 * + @ 0xffffffff band 0
-                with m k in
-                    m @ 0 == i @ 1 + m @ + cells @ > or if ret end
-                    g_ir_pgo_n dup @ 1 + !
-                    while k @ m @ < do
+        a 24 + @ 2 * 4 + n 8 /
+        let i cells in
+            while i cells < do
+                a i 8 * + @ 0xffffffff band 0
+                let m k in
+                    m 0 == i 1 + m + cells > or if ret end
+                    g_ir_pgo_n g_ir_pgo_n @ 1 + !
+                    while k m < do
                         # (a return address: the call before it)
-                        a @ i @ 1 + k @ + 8 * + @ k @ 0 != - pgo-row
+                        a i 1 + k + 8 * + @ k 0 != - pgo-row
                         dup if
                             pgo-slot
-                            with r in
-                                k @ 0 == if r @ 8 + dup @ 1 + ! end
-                                r @ 24 + @ g_ir_pgo_n @ != if
-                                    r @ 16 + dup @ 1 + ! r @ 24 + g_ir_pgo_n @ !
+                            let r in
+                                k 0 == if r 8 + dup @ 1 + ! end
+                                r 24 + @ g_ir_pgo_n @ != if
+                                    r 16 + dup @ 1 + ! r 24 + g_ir_pgo_n @ !
                                 end
                             end
                         else drop end
-                        k k @ 1 + !
+                        k 1 + k!
                     end
-                    i i @ 1 + m @ + !
+                    i 1 + m + i!
                 end
             end
         end
@@ -1821,29 +1821,29 @@ end
 #pgo-def-share [* | def] -> [* | n:int]
 # The samples in the definition's lines (each once), kept in it.
 word pgo-def-share
-    with d in
-        d @ Definition.l2s_share + @ dup if 1 - ret end drop
-        d @ Definition.body + dup @ swap 8 + @ 0 0 0
-        with p n i last sum in
-            while i @ n @ < do
-                p @ i @ Op.size * + Op.loc + @
-                with pl in
-                    pl @ last @ != if
-                        last pl @ !
+    let d in
+        d Definition.l2s_share + @ dup if 1 - ret end drop
+        d Definition.body + dup @ swap 8 + @ 0 0 
+        let p n i last in 0 with sum in
+            while i n < do
+                p i Op.size * + Op.loc + @
+                let pl in
+                    pl last != if
+                        pl last!
                         # (a line met before is left out: its record marked
                         # with the definition)
-                        pl @ place-key dup if pgo-slot dup @ else 0 end
+                        pl place-key dup if pgo-slot dup @ else 0 end
                         if
-                            dup 24 + @ d @ != if dup 24 + d @ ! sum over 8 + @ sum @ + ! end
+                            dup 24 + @ d != if dup 24 + d ! sum over 8 + @ sum @ + ! end
                         end
                         drop
                     end
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
-            d @ Definition.l2s_share + sum @ 1 + !
+            d Definition.l2s_share + sum @ 1 + !
             sum @
-        end
+        end end
     end
 end
 
@@ -1852,18 +1852,18 @@ end
 #ssa-line-of [*, file | line] -> [*, addr | n]
 # The text of the file's line (1 the first), without its newline.
 word ssa-line-of
-    with f ln in
-        f @ 40 + @ 1
-        g_ir_lf @ f @ == g_ir_ll @ ln @ <= and if drop drop g_ir_lp @ g_ir_ll @ end
-        with p k in
-            while k @ ln @ < if p @ f @ 32 + @ < else 0 end do
-                p @ c@ '\n' == if k k @ 1 + ! end
-                p p @ 1 + !
+    let f ln in
+        f 40 + @ 1
+        g_ir_lf @ f == g_ir_ll @ ln <= and if drop drop g_ir_lp @ g_ir_ll @ end
+        let p k in
+            while k ln < if p f 32 + @ < else 0 end do
+                p c@ '\n' == if k 1 + k! end
+                p 1 + p!
             end
-            g_ir_lf f @ ! g_ir_ll k @ ! g_ir_lp p @ !
-            p @
-            while dup f @ 32 + @ < if dup c@ '\n' != else 0 end do 1 + end
-            p @ - p @ swap
+            g_ir_lf f ! g_ir_ll k ! g_ir_lp p !
+            p
+            while dup f 32 + @ < if dup c@ '\n' != else 0 end do 1 + end
+            p - p swap
         end
     end
 end
@@ -1877,11 +1877,11 @@ word tx-path
     end
     file-abs-path norm-path str-text
     g_ir_cwd @ dup c-strlen
-    with pa pn ca cn in
-        cn @ 0 > pn @ cn @ > and if pa @ cn @ ca @ cn @ s= pa @ cn @ + c@ '/' == and else 0 end if
-            pa pa @ cn @ + 1 + ! pn pn @ cn @ - 1 - !
+    let pa pn ca cn in
+        cn 0 > pn cn > and if pa cn ca cn s= pa cn + c@ '/' == and else 0 end if
+            pa cn + 1 + pa! pn cn - 1 - pn!
         end
-        pa @ pn @ tx-append
+        pa pn tx-append
     end
 end
 
@@ -1892,26 +1892,26 @@ end
 word ssa-annot-text
     dup 7 band dup 1 == swap 4 == or if drop 0 ret end
     dup dup 47 shr swap 1 47 shl 1 - band -8 band
-    with pl ln f in
-        f @ 0 == ln @ 0 == or if 0 ret end
+    let pl ln f in
+        f 0 == ln 0 == or if 0 ret end
         # (--profile's: the line's key, see frame-table)
         tx-begin
         opt-annot @ 2 band if
-            "    ;@ " tx-append pl @ place-key tx-int
-            opt-annot @ 2 == if tx-string g_ir_last_loc pl @ -8 band ! ret end
+            "    ;@ " tx-append pl place-key tx-int
+            opt-annot @ 2 == if tx-string g_ir_last_loc pl -8 band ! ret end
             '\n' tx-char
         end
         "    ; " tx-append
-        f @ tx-path
-        ':' tx-char ln @ tx-int
-        f @ ln @ ssa-line-of
-        with la lk in
-            while lk @ 0 > if la @ c@ dup 32 == swap 9 == or else 0 end do la la @ 1 + ! lk lk @ 1 - ! end
-            while lk @ 0 > if la @ lk @ + 1 - c@ dup 32 == over 9 == or swap 13 == or else 0 end do lk lk @ 1 - ! end
-            lk @ if "  " tx-append la @ lk @ tx-append end
+        f tx-path
+        ':' tx-char ln tx-int
+        f ln ssa-line-of
+        let la lk in
+            while lk 0 > if la c@ dup 32 == swap 9 == or else 0 end do la 1 + la! lk 1 - lk! end
+            while lk 0 > if la lk + 1 - c@ dup 32 == over 9 == or swap 13 == or else 0 end do lk 1 - lk! end
+            lk if "  " tx-append la lk tx-append end
         end
         tx-string
-        g_ir_last_loc pl @ -8 band !
+        g_ir_last_loc pl -8 band !
     end
 end
 
@@ -1920,15 +1920,15 @@ end
 # (one that writes code) after the comment of its place, when its line is
 # not the last one's.
 word ssa-annot-rc
-    with k pl in
-        k @ 4 == k @ 5 == or k @ 15 == or k @ 20 == or k @ 21 == or k @ 23 == or if ret end
-        pl @ 0 == if ret end
-        pl @ 47 shr pl @ 1 47 shl 1 - band -8 band
-        with ln f in
-            f @ an-file @ == ln @ an-line @ == and if ret end
-            pl @ ssa-annot-text
+    let k pl in
+        k 4 == k 5 == or k 15 == or k 20 == or k 21 == or k 23 == or if ret end
+        pl 0 == if ret end
+        pl 47 shr pl 1 47 shl 1 - band -8 band
+        let ln f in
+            f an-file @ == ln an-line @ == and if ret end
+            pl ssa-annot-text
             dup 0 == if drop ret end
-            an-file f @ ! an-line ln @ !
+            an-file f ! an-line ln !
             dup dup c-strlen say ca-free
         end
     end
@@ -1952,30 +1952,30 @@ word ssa-chk? opt-rs @ opt-ds @ or if ssa-plain? else 0 end end
 # The word calls one whose R: effect is `R: ?` (in the inline words it
 # copies too): it is not checked, as the parser's checks leave it.
 word ssa-rq-calls?
-    with e dp in
-        dp @ 16 > if 0 ret end
-        e @ rc-rec dup @ swap 8 + @ 0
-        with p n i in
-            while i @ n @ < do
-                p @ i @ 32 * +
-                with o in
-                    o @ @ 7 == if
-                        o @ rc-res
-                        with c in
-                            c @ if
-                                c @ rq-word? if 1 ret end
-                                c @ 32 + @ 2 == if c @ dp @ 1 + ssa-rq-calls? if 1 ret end end
+    let e dp in
+        dp 16 > if 0 ret end
+        e rc-rec dup @ swap 8 + @ 0
+        let p n i in
+            while i n < do
+                p i 32 * +
+                let o in
+                    o @ 7 == if
+                        o rc-res
+                        let c in
+                            c if
+                                c rq-word? if 1 ret end
+                                c 32 + @ 2 == if c dp 1 + ssa-rq-calls? if 1 ret end end
                             end
                         end
-                    elif o @ @ 5 == if
-                        o @ 8 + @
-                        with c in
-                            c @ rq-word? if 1 ret end
-                            c @ dp @ 1 + ssa-rq-calls? if 1 ret end
+                    elif o @ 5 == if
+                        o 8 + @
+                        let c in
+                            c rq-word? if 1 ret end
+                            c dp 1 + ssa-rq-calls? if 1 ret end
                         end
                     end
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
         end
         0
@@ -1986,21 +1986,21 @@ end
 # A line of the checks: into the output (out 0), the code after the
 # program's (-1, see ssa-chk-stubs) or the SSA form's text.
 word ssa-chk-say
-    with out s in
-        out @ 0 == if s @ dup c-strlen say
-        elif out @ -1 == if
-            s @ c-strlen
-            with n in
-                g_chk_n @ n @ + 1 + g_chk_cap @ > if
-                    g_chk_n @ n @ + 1 + g_chk_cap @ 2 * max 4096 max
-                    with c in g_chk_txt g_chk_txt @ c @ c-xrealloc ! g_chk_cap c @ ! end
+    let out s in
+        out 0 == if s dup c-strlen say
+        elif out -1 == if
+            s c-strlen
+            let n in
+                g_chk_n @ n + 1 + g_chk_cap @ > if
+                    g_chk_n @ n + 1 + g_chk_cap @ 2 * max 4096 max
+                    let c in g_chk_txt g_chk_txt @ c c-xrealloc ! g_chk_cap c ! end
                 end
-                g_chk_txt @ g_chk_n @ + s @ n @ memmove
-                g_chk_txt @ g_chk_n @ + n @ + 10 c!
-                g_chk_n g_chk_n @ n @ + 1 + !
+                g_chk_txt @ g_chk_n @ + s n memmove
+                g_chk_txt @ g_chk_n @ + n + 10 c!
+                g_chk_n g_chk_n @ n + 1 + !
             end
-        else out @ s @ c-emit_line end
-        s @ ca-free
+        else out s c-emit_line end
+        s ca-free
     end
 end
 
@@ -2019,16 +2019,16 @@ end
 # "db" the name's bytes and 10 (after the call of a failed check's
 # routine, which prints them).
 word ssa-chk-db
-    with out e in
+    let out e in
         tx-begin "    db " tx-append
-        e @ @ e @ 8 + @
-        with a n in
+        e @ e 8 + @
+        let a n in
             0
-            with i in
-                while i @ n @ < do a @ i @ + c@ tx-int "," tx-append i i @ 1 + ! end
+            let i in
+                while i n < do a i + c@ tx-int "," tx-append i 1 + i! end
             end
         end
-        "10" tx-append tx-string out @ swap ssa-chk-say
+        "10" tx-append tx-string out swap ssa-chk-say
     end
 end
 
@@ -2037,9 +2037,9 @@ end
 # from its file).
 word ssa-chk-needs
     lw-rec
-    with r in
-        r @ @ 0 == r @ 8 + @ 0 == or if 0 ret end
-        file @ file r @ 8 + @ ! r @ @ fx-needs swap file swap !
+    let r in
+        r @ 0 == r 8 + @ 0 == or if 0 ret end
+        file @ file r 8 + @ ! r @ fx-needs swap file swap !
     end
 end
 
@@ -2052,61 +2052,61 @@ end
 # call of a word of `R: ?`.  A word with a register body has them there
 # (out: its text), not in the code moving its cells (out 0, the output).
 word ssa-chk-enter
-    with e out in
+    let e out in
         # (the program's code, written from its ops)
         ssa-chk? rc-off @ and not if ret end
-        e @ @ e @ 8 + @ "_start" s= if ret end
+        e @ e 8 + @ "_start" s= if ret end
         # (a word's: not an :asm word's, an inline word's or a callback's)
-        e @ 32 + @ 0 != e @ 112 + @ 0x200000 band 0 != or if ret end
+        e 32 + @ 0 != e 112 + @ 0x200000 band 0 != or if ret end
         ssa-ready @ not if ret end
-        ssa-dict @ e @ ssa-name c-dictionary_lookup
+        ssa-dict @ e ssa-name c-dictionary_lookup
         dup if Word.definition + @ end
-        dup if Definition.l2s_entry + @ e @ == end
+        dup if Definition.l2s_entry + @ e == end
         not if ret end
-        out @ 0 == if
-            g_ir_reg e @ ssa-name strmap_get
+        out 0 == if
+            g_ir_reg e ssa-name strmap_get
             dup if IrRegWord.in + @ 0 >= end
             if ret end
         end
         opt-ds @ if
-            e @ ssa-chk-needs new-label
-            with nd lab in
+            e ssa-chk-needs new-label
+            let nd lab in
                 tx-begin
-                nd @ 0 > if "    lea rax, [r12 + " tx-append nd @ 8 * 1 - tx-int "]" tx-append
+                nd 0 > if "    lea rax, [r12 + " tx-append nd 8 * 1 - tx-int "]" tx-append
                 else "    lea rax, [r12 - 1]" tx-append end
-                tx-string out @ swap ssa-chk-say
-                out @ "    lea rcx, [rel dstack_top]" drop str_dup ssa-chk-say
-                out @ "    sub rax, rcx" drop str_dup ssa-chk-say
-                tx-begin "    cmp rax, " tx-append opt-dsz @ dup 0 == if drop 65536 end tx-int tx-string out @ swap ssa-chk-say
-                tx-begin "    jae L2DK" tx-append lab @ tx-int tx-string out @ swap ssa-chk-say
-                out @ "    call __l2_dstack_fail" drop str_dup ssa-chk-say
-                out @ e @ ssa-chk-db
-                tx-begin "L2DK" tx-append lab @ tx-int ":" tx-append tx-string out @ swap ssa-chk-say
+                tx-string out swap ssa-chk-say
+                out "    lea rcx, [rel dstack_top]" drop str_dup ssa-chk-say
+                out "    sub rax, rcx" drop str_dup ssa-chk-say
+                tx-begin "    cmp rax, " tx-append opt-dsz @ dup 0 == if drop 65536 end tx-int tx-string out swap ssa-chk-say
+                tx-begin "    jae L2DK" tx-append lab tx-int tx-string out swap ssa-chk-say
+                out "    call __l2_dstack_fail" drop str_dup ssa-chk-say
+                out e ssa-chk-db
+                tx-begin "L2DK" tx-append lab tx-int ":" tx-append tx-string out swap ssa-chk-say
             end
         end
         opt-rs @ if
-            e @ fx-rdecl
+            e fx-rdecl
             fx-rok @ fx-rkn @ not and if ret end
             fx-rok @ if fx-rout @ fx-rin @ - else 0 end
             # (after the effect read: the callees' are read then)
-            e @ 0 ssa-rq-calls? if drop ret end
+            e 0 ssa-rq-calls? if drop ret end
             new-label
-            with net lab in
+            let net lab in
                 # (r13 as it is to be at the returns, then where they go:
                 # the check, out of the words' code; r11 is free at a call)
-                out @ "    push r13" drop str_dup ssa-chk-say
-                net @ 0 > if tx-begin "    sub qword [rsp], " tx-append net @ 8 * tx-int tx-string out @ swap ssa-chk-say end
-                net @ 0 < if tx-begin "    add qword [rsp], " tx-append 0 net @ - 8 * tx-int tx-string out @ swap ssa-chk-say end
-                tx-begin "    lea r11, [rel L2RC" tx-append lab @ tx-int "]" tx-append tx-string out @ swap ssa-chk-say
-                out @ "    push r11" drop str_dup ssa-chk-say
-                tx-begin "L2RC" tx-append lab @ tx-int ":" tx-append tx-string -1 swap ssa-chk-say
+                out "    push r13" drop str_dup ssa-chk-say
+                net 0 > if tx-begin "    sub qword [rsp], " tx-append net 8 * tx-int tx-string out swap ssa-chk-say end
+                net 0 < if tx-begin "    add qword [rsp], " tx-append 0 net - 8 * tx-int tx-string out swap ssa-chk-say end
+                tx-begin "    lea r11, [rel L2RC" tx-append lab tx-int "]" tx-append tx-string out swap ssa-chk-say
+                out "    push r11" drop str_dup ssa-chk-say
+                tx-begin "L2RC" tx-append lab tx-int ":" tx-append tx-string -1 swap ssa-chk-say
                 -1 "    cmp r13, [rsp]" drop str_dup ssa-chk-say
-                tx-begin "    jne L2RS" tx-append lab @ tx-int tx-string -1 swap ssa-chk-say
+                tx-begin "    jne L2RS" tx-append lab tx-int tx-string -1 swap ssa-chk-say
                 -1 "    lea rsp, [rsp + 8]" drop str_dup ssa-chk-say
                 -1 "    ret" drop str_dup ssa-chk-say
-                tx-begin "L2RS" tx-append lab @ tx-int ":" tx-append tx-string -1 swap ssa-chk-say
+                tx-begin "L2RS" tx-append lab tx-int ":" tx-append tx-string -1 swap ssa-chk-say
                 -1 "    call __rstack_fail" drop str_dup ssa-chk-say
-                -1 e @ ssa-chk-db
+                -1 e ssa-chk-db
                 rs-used 1 !
             end
         end
@@ -2117,95 +2117,95 @@ end
 # The definition of a word of code, its ops l2c's.
 word ssa-def-make
     Definition.size c-zalloc
-    with e d in
-        d @ Definition.name + e @ ssa-name !
-        d @ Definition.l2s_entry + e @ !
-        e @ 112 + @
-        with f in
-            d @ Definition.immediate + f @ 1 band 0 != !
-            d @ Definition.compile_only + f @ 4 band 0 != !
-            d @ Definition.preserve_def + f @ 512 band 0 != !
+    let e d in
+        d Definition.name + e ssa-name !
+        d Definition.l2s_entry + e !
+        e 112 + @
+        let f in
+            d Definition.immediate + f 1 band 0 != !
+            d Definition.compile_only + f 4 band 0 != !
+            d Definition.preserve_def + f 512 band 0 != !
         end
-        d @ Definition.inline_def + e @ 32 + @ 2 == !
-        e @ d @ Definition.fx + ssa-fx
-        e @ rc-rec dup @ swap 8 + @
-        with p n in
+        d Definition.inline_def + e 32 + @ 2 == !
+        e d Definition.fx + ssa-fx
+        e rc-rec dup @ swap 8 + @
+        let p n in
             # (the definition's label first)
-            n @ 0 == if 1 else p @ @ 4 != end if
-                d @ Definition.l2s_refused + 100 !
+            n 0 == if 1 else p @ 4 != end if
+                d Definition.l2s_refused + 100 !
             end
-            p @ n @ ssa-aliases
+            p n ssa-aliases
             ssa-mn 0 ! ssa-mskip 0 ! ssa-mdrop 0 ! ssa-mguard 0 ! ssa-mgcopy 0 !
             # (--coverage: the points made first, pushed before their ops, a
             # label's after it, those of a match's skipped tests and of the
             # copy of its cell once they are past)
-            cv-n @ opt-cov @ if e @ ssa-cov-plan else 0 end cv-n @ 0 0
-            opt-annot @ opt-pgo @ or if e @ rc-dl-slot @ else 0 end 0 0
-            with c0 ct c1 cd i pl sn pi in
-                while i @ n @ < if d @ Definition.l2s_refused + @ not else 0 end do
+            cv-n @ opt-cov @ if e ssa-cov-plan else 0 end cv-n @ 0 0
+            opt-annot @ opt-pgo @ or if e rc-dl-slot @ else 0 end 0
+            let c0 ct c1 cd i pl pi in 0 with sn in
+                while i n < if d Definition.l2s_refused + @ not else 0 end do
                     # (--annotate-asm: the ops made for the last op its place)
-                    pl @ if d @ sn pl @ pi @ 8 * + @ ssa-loc-stamp pi i @ ! end
-                    ct @ if
+                    pl if d sn pl pi 8 * + @ ssa-loc-stamp i pi! end
+                    ct if
                         # (a clause's label: the points of its tests the
                         # clause's, made where the form tests it)
-                        ssa-mskip @ if p @ i @ 32 * + @ 10 == else 0 end if
-                            p @ i @ 32 * + 8 + @ 0 ssa-mclause?
+                        ssa-mskip @ if p i 32 * + @ 10 == else 0 end if
+                            p i 32 * + 8 + @ 0 ssa-mclause?
                             dup if 40 + @ end
-                            dup if ct @ cd @ i @ ssa-cov-join dup if ssa-cov-word end swap 24 + swap ! cd i @ ! else drop end
+                            dup if ct cd i ssa-cov-join dup if ssa-cov-word end swap 24 + swap ! i cd! else drop end
                         end
                         ssa-mskip @ ssa-mdrop @ or ssa-mgcopy @ or not if
-                            ct @ cd @ i @ d @ 0 ssa-cov-flush
-                            ct @ i @ i @ 1 + d @ 1 ssa-cov-flush
-                            cd i @ !
+                            ct cd i d 0 ssa-cov-flush
+                            ct i i 1 + d 1 ssa-cov-flush
+                            i cd!
                         end
                     end
-                    p @ i @ 32 * + d @ ssa-match-op
-                    dup 0 < if drop d @ Definition.l2s_refused + 1 ! continue end
-                    if i i @ 1 + ! continue end
-                    p @ i @ 32 * + @ 0 == if
-                        p @ i @ n @ d @ ssa-text-ops
-                        dup 0 < if drop d @ Definition.l2s_refused + 1 ! else i swap ! end
+                    p i 32 * + d ssa-match-op
+                    dup 0 < if drop d Definition.l2s_refused + 1 ! continue end
+                    if i 1 + i! continue end
+                    p i 32 * + @ 0 == if
+                        p i n d ssa-text-ops
+                        dup 0 < if drop d Definition.l2s_refused + 1 ! else i! end
                     else
-                        p @ i @ 32 * + d @ ssa-op not if
+                        p i 32 * + d ssa-op not if
                             # (the kind of the op, plus 1: the reason given)
-                            d @ Definition.l2s_refused + p @ i @ 32 * + @ 1 + !
+                            d Definition.l2s_refused + p i 32 * + @ 1 + !
                         end
-                        i i @ 1 + !
+                        i 1 + i!
                     end
                 end
                 # (a match left open: not as l2s writes one)
                 ssa-mn @ ssa-mskip @ or ssa-mdrop @ or ssa-mguard @ or ssa-mgcopy @ or if
-                    d @ Definition.l2s_refused + @ 0 == if d @ Definition.l2s_refused + 1 ! end
+                    d Definition.l2s_refused + @ 0 == if d Definition.l2s_refused + 1 ! end
                 end
-                pl @ if d @ sn pl @ pi @ 8 * + @ ssa-loc-stamp end
-                ct @ if
-                    ct @ cd @ n @ d @ 0 ssa-cov-flush
+                pl if d sn pl pi 8 * + @ ssa-loc-stamp end
+                ct if
+                    ct cd n d 0 ssa-cov-flush
                     # (a definition the form refuses: its points made again
                     # by l2s's own code, these taken back when the last)
-                    d @ Definition.l2s_refused + @ if cv-n @ c1 @ == if cv-n c0 @ ! end end
+                    d Definition.l2s_refused + @ if cv-n @ c1 == if cv-n c0 ! end end
                 end
-            end
+            end end
         end
-        d @
+        d
     end
 end
 
 #ssa-asm-make [* | entry] -> [* | AsmDefinition]
 word ssa-asm-make
     AsmDefinition.size c-zalloc
-    with e d in
-        d @ AsmDefinition.name + e @ ssa-name !
-        d @ AsmDefinition.l2s_entry + e @ !
-        d @ AsmDefinition.body + e @ 120 + @ dup if 8 + else drop "" drop end !
-        e @ 112 + @
-        with f in
-            d @ AsmDefinition.immediate + f @ 1 band 0 != !
-            d @ AsmDefinition.compile_only + f @ 4 band 0 != !
-            d @ AsmDefinition.inline_def + f @ 128 band 0 != !
-            d @ AsmDefinition.preserve_def + f @ 512 band 0 != !
+    let e d in
+        d AsmDefinition.name + e ssa-name !
+        d AsmDefinition.l2s_entry + e !
+        d AsmDefinition.body + e 120 + @ dup if 8 + else drop "" drop end !
+        e 112 + @
+        let f in
+            d AsmDefinition.immediate + f 1 band 0 != !
+            d AsmDefinition.compile_only + f 4 band 0 != !
+            d AsmDefinition.inline_def + f 128 band 0 != !
+            d AsmDefinition.preserve_def + f 512 band 0 != !
         end
-        e @ d @ AsmDefinition.fx + ssa-fx
-        d @
+        e d AsmDefinition.fx + ssa-fx
+        d
     end
 end
 
@@ -2227,74 +2227,74 @@ end
 # 6, one new value left (0: not so; kept in the record).
 word ssa-decl-ra
     dup ad-ra @ dup if nip dup -1 == if drop 0 end ret end drop
-    with r in
-        r @ ad-ra -1 !
+    let r in
+        r ad-ra -1 !
         opt-leak @ if 0 ret end
-        r @ ad-flags @
-        with f in
-            f @ 8 band not if 0 ret end
-            f @ 4 band not f @ 2 band not and if 0 ret end
+        r ad-flags @
+        let f in
+            f 8 band not if 0 ret end
+            f 4 band not f 2 band not and if 0 ret end
         end
         136 c-zalloc
-        with ra in
-            ra @ 116 + -1 ci32!
+        let ra in
+            ra 116 + -1 ci32!
             0 0
-            with k c in
-                while k @ r @ ad-nin @ < do
-                    r @ k @ ad-in
-                    with it in
-                        it @ 16 + @ 0 >= if
-                            c @ 6 >= if ra @ c-free 0 ret end
-                            it @ 24 + @ ssa-decl-reg
-                            dup 0 < if drop ra @ c-free 0 ret end
-                            ra @ 28 + c @ 4 * + swap ci32!
-                            ra @ 4 + c @ 4 * + k @ ci32!
-                            c c @ 1 + !
+            let k c in
+                while k r ad-nin @ < do
+                    r k ad-in
+                    let it in
+                        it 16 + @ 0 >= if
+                            c 6 >= if ra c-free 0 ret end
+                            it 24 + @ ssa-decl-reg
+                            dup 0 < if drop ra c-free 0 ret end
+                            ra 28 + c 4 * + swap ci32!
+                            ra 4 + c 4 * + k ci32!
+                            c 1 + c!
                         end
                     end
-                    k k @ 1 + !
+                    k 1 + k!
                 end
-                ra @ c @ ci32!
-                k 0 ! c 0 !
-                while k @ r @ ad-nout @ < do
-                    r @ k @ ad-out
-                    with it in
-                        it @ 40 + @ 0 >= if
-                            ra @ 52 + k @ 4 * + it @ 40 + @ ci32!
+                ra c ci32!
+                0 k! 0 c!
+                while k r ad-nout @ < do
+                    r k ad-out
+                    let it in
+                        it 40 + @ 0 >= if
+                            ra 52 + k 4 * + it 40 + @ ci32!
                         else
-                            c @ 1 >= if ra @ c-free 0 ret end
-                            it @ 24 + @ ssa-decl-reg
-                            dup 0 < if drop ra @ c-free 0 ret end
-                            ra @ 116 + swap ci32!
-                            ra @ 52 + k @ 4 * + -1 ci32!
-                            c c @ 1 + !
+                            c 1 >= if ra c-free 0 ret end
+                            it 24 + @ ssa-decl-reg
+                            dup 0 < if drop ra c-free 0 ret end
+                            ra 116 + swap ci32!
+                            ra 52 + k 4 * + -1 ci32!
+                            c 1 + c!
                         end
                     end
-                    k k @ 1 + !
+                    k 1 + k!
                 end
             end
             # (the body copied, or the call of wr_NAME; what it changes)
-            r @ ad-flags @ 4 band
-            with inl in
-                inl @ if r @ ad-mid @ else r @ ad-wrl @ end 8 + str_dup
-                ra @ 120 + swap !
-                r @ ad-mid @ 8 + inl @ not ir_asm_text_clobbers
-                with m in
-                    m @ 1023 == m @ 129 band 0 != or if ra @ 120 + @ c-free ra @ c-free 0 ret end
+            r ad-flags @ 4 band
+            let inl in
+                inl if r ad-mid @ else r ad-wrl @ end 8 + str_dup
+                ra 120 + swap !
+                r ad-mid @ 8 + inl not ir_asm_text_clobbers
+                let m in
+                    m 1023 == m 129 band 0 != or if ra 120 + @ c-free ra c-free 0 ret end
                     0
-                    with i in
-                        while i @ ra @ ci32@ < do
-                            m m @ 1 ra @ 28 + i @ 4 * + ci32@ shl bor !
-                            i i @ 1 + !
+                    let i in
+                        while i ra ci32@ < do
+                            m 1 ra 28 + i 4 * + ci32@ shl bor m!
+                            i 1 + i!
                         end
                     end
-                    ra @ 116 + ci32@ 0 >= if m m @ 1 ra @ 116 + ci32@ shl bor ! end
-                    ra @ 128 + m @ ci32!
+                    ra 116 + ci32@ 0 >= if m 1 ra 116 + ci32@ shl bor m! end
+                    ra 128 + m ci32!
                 end
             end
-            r @ ad-flags @ 4 band if r @ ra @ ir_fp_decl end
-            r @ ad-ra ra @ !
-            ra @
+            r ad-flags @ 4 band if r ra ir_fp_decl end
+            r ad-ra ra !
+            ra
         end
     end
 end
@@ -2303,13 +2303,13 @@ end
 # The call of an :asm word that declares its operands, made from the
 # declaration (ssa-decl-ra; 0: not so).
 word ssa-decl-call
-    with b w in
-        w @ 120 + @ dup 0 == if drop 0 ret end
+    let b w in
+        w 120 + @ dup 0 == if drop 0 ret end
         AsmDefinition.l2s_entry + @ dup 0 == if drop 0 ret end
         ad-rec dup 0 == if drop 0 ret end
         dup ssa-decl-ra dup 0 == if 2drop 0 ret end
-        with r ra in
-            b @ ra @ r @ ad-nin @ r @ ad-nout @ ir_rasm
+        let r ra in
+            b ra r ad-nin @ r ad-nout @ ir_rasm
             1
         end
     end
@@ -2317,9 +2317,9 @@ end
 
 #ssa-starts? [*, addr:ptr, n:int, prefix-addr:ptr | prefix-n:int] -> [* | flag:flag]
 word ssa-starts?
-    with a n pa pn in
-        pn @ n @ > if 0 ret end
-        a @ pn @ pa @ pn @ s=
+    let a n pa pn in
+        pn n > if 0 ret end
+        a pn pa pn s=
     end
 end
 
@@ -2327,9 +2327,9 @@ end
 # The decimal number at s, and whether one was there.
 word ssa-num
     0 0
-    with s v k in
-        while s @ k @ + c@ c-isdigit do v v @ 10 * s @ k @ + c@ '0' - + ! k k @ 1 + ! end
-        v @ k @ 0 >
+    let s v k in
+        while s k + c@ c-isdigit do v 10 * s k + c@ '0' - + v! k 1 + k! end
+        v k 0 >
     end
 end
 
@@ -2338,45 +2338,45 @@ end
 # l2c's: __with_enter_N, __with_leave, __wl_LEVEL_CELL).
 word ssa-with-word
     0 0 0
-    with s w a n body in
-        s @ a swap !
-        n s @ c-strlen !
-        a @ n @ "__with_leave" s= if
-            w @ Word.with_op + 2 !
-            body "    mov r13, rbp\n    mov rbp, [r13]\n    add r13, 8\n" drop !
-        else a @ n @ "__with_enter_" ssa-starts? if
-            a @ 13 + ssa-num not if drop 0 ret end
-            w @ Word.with_op + 1 !
-            w @ Word.with_a + over !
+    let s w a n body in
+        s a!
+        s c-strlen n!
+        a n "__with_leave" s= if
+            w Word.with_op + 2 !
+            "    mov r13, rbp\n    mov rbp, [r13]\n    add r13, 8\n" drop body!
+        else a n "__with_enter_" ssa-starts? if
+            a 13 + ssa-num not if drop 0 ret end
+            w Word.with_op + 1 !
+            w Word.with_a + over !
             tx-begin "    sub r13, 8\n    mov [r13], rbp\n    mov rbp, r13\n    sub r13, " tx-append 8 * tx-int "\n" tx-append
-            body tx-string !
-        else a @ n @ "__wl_" ssa-starts? if
-            a @ 5 + ssa-num not if drop 0 ret end
-            w @ Word.with_a + over !
-            a @ 5 +
+            tx-string body!
+        else a n "__wl_" ssa-starts? if
+            a 5 + ssa-num not if drop 0 ret end
+            w Word.with_a + over !
+            a 5 +
             while dup c@ '_' != do 1 + end
             1 + ssa-num not if 2drop 0 ret end
-            w @ Word.with_b + over !
-            w @ Word.with_op + 3 !
-            with lv q in
+            w Word.with_b + over !
+            w Word.with_op + 3 !
+            let lv q in
                 tx-begin
-                lv @ 0 == if
+                lv 0 == if
                     "    lea rax, [rbp - " tx-append
                 else
                     "    mov rax, rbp\n" tx-append
-                    lv @ for "    mov rax, [rax]\n" tx-append end
+                    lv for "    mov rax, [rax]\n" tx-append end
                     "    lea rax, [rax - " tx-append
                 end
-                q @ 1 + 8 * tx-int "]\n    sub r12, 8\n    mov [r12], rax\n" tx-append
-                body tx-string !
+                q 1 + 8 * tx-int "]\n    sub r12, 8\n    mov [r12], rax\n" tx-append
+                tx-string body!
             end
         else
             0 ret
         end end end
         AsmDefinition.size c-zalloc
-        dup AsmDefinition.name + s @ !
-        dup AsmDefinition.body + body @ !
-        w @ Word.asm_def + swap !
+        dup AsmDefinition.name + s !
+        dup AsmDefinition.body + body !
+        w Word.asm_def + swap !
         1
     end
 end
@@ -2388,24 +2388,24 @@ end
 # the entry, and the call keeps it written).
 word ssa-cb-asm
     AsmDefinition.size c-zalloc
-    with e s d in
-        d @ AsmDefinition.name + s @ !
-        d @ AsmDefinition.l2s_entry + e @ !
-        s @ dup c-strlen 3 - ct_strndup ssa-word-label-new
-        with lab in
-            tx-begin "    lea rax, [rel l2cb_" tx-append lab @ tx-cstr
-            "]\n    sub r12, 8\n    mov [r12], rax\n    ret\nl2cb_" tx-append lab @ tx-cstr ":\n" tx-append
-            d @ AsmDefinition.body + tx-string !
+    let e s d in
+        d AsmDefinition.name + s !
+        d AsmDefinition.l2s_entry + e !
+        s dup c-strlen 3 - ct_strndup ssa-word-label-new
+        let lab in
+            tx-begin "    lea rax, [rel l2cb_" tx-append lab tx-cstr
+            "]\n    sub r12, 8\n    mov [r12], rax\n    ret\nl2cb_" tx-append lab tx-cstr ":\n" tx-append
+            d AsmDefinition.body + tx-string !
         end
-        d @ AsmDefinition.fx +
-        with fx in
-            fx @ StackEffect.exact + 1 !
-            fx @ StackEffect.has_in + 1 !
-            fx @ StackEffect.has_out + 1 !
-            fx @ StackEffect.in + 0 !
-            fx @ StackEffect.out + 1 !
+        d AsmDefinition.fx +
+        let fx in
+            fx StackEffect.exact + 1 !
+            fx StackEffect.has_in + 1 !
+            fx StackEffect.has_out + 1 !
+            fx StackEffect.in + 0 !
+            fx StackEffect.out + 1 !
         end
-        d @
+        d
     end
 end
 
@@ -2417,57 +2417,57 @@ word c-dictionary_lookup
     ssa-dict @ over strmap_get dup if nip ret end drop
     c-str-of-cstr
     Word.size c-zalloc
-    with s w in
-        w @ Word.name + s @ !
-        ssa-dict @ s @ w @ strmap_set
-        s @ dup c-strlen find-name
-        with e in
-            e @ 0 == if
-                s @ w @ ssa-with-word not if w @ Word.l2s_refused + 1 ! end
-                w @ ret
+    let s w in
+        w Word.name + s !
+        ssa-dict @ s w strmap_set
+        s dup c-strlen find-name
+        let e in
+            e 0 == if
+                s w ssa-with-word not if w Word.l2s_refused + 1 ! end
+                w ret
             end
-            w @ Word.l2s_entry + e @ !
-            e @ 112 + @ e @ 32 + @
-            with f k in
-                w @ Word.immediate + f @ 1 band 0 != !
-                w @ Word.compile_only + f @ 4 band 0 != !
-                w @ Word.noinline + f @ 0x40000000 band 0 != !
-                w @ Word.returns_twice + f @ 0x1000000000 band 0 != !
-                w @ Word.noreturn + f @ 0x800000000 band 0 != !
-                w @ Word.runtime_only + f @ 2048 band 0 != !
-                f @ 0x200000 band if
-                    w @ Word.asm_def + e @ s @ ssa-cb-asm !
-                    w @ ret
+            w Word.l2s_entry + e !
+            e 112 + @ e 32 + @
+            let f k in
+                w Word.immediate + f 1 band 0 != !
+                w Word.compile_only + f 4 band 0 != !
+                w Word.noinline + f 0x40000000 band 0 != !
+                w Word.returns_twice + f 0x1000000000 band 0 != !
+                w Word.noreturn + f 0x800000000 band 0 != !
+                w Word.runtime_only + f 2048 band 0 != !
+                f 0x200000 band if
+                    w Word.asm_def + e s ssa-cb-asm !
+                    w ret
                 end
-                e @ extern? if
-                    e @ 40 + @
-                    with sig in
-                        sig @ 24 + @ if w @ Word.l2s_refused + 1 ! w @ ret end
-                        w @ Word.is_extern + 1 !
-                        w @ Word.extern_ret_type + sig @ @ 0 == if "void" else "long" end drop !
-                        w @ Word.extern_arg_count + sig @ 8 + @ !
-                        w @ Word.extern_inputs + sig @ 8 + @ !
-                        w @ Word.extern_outputs + sig @ @ 0 != !
-                        w @ Word.extern_variadic + sig @ 16 + @ 0 != !
+                e extern? if
+                    e 40 + @
+                    let sig in
+                        sig 24 + @ if w Word.l2s_refused + 1 ! w ret end
+                        w Word.is_extern + 1 !
+                        w Word.extern_ret_type + sig @ 0 == if "void" else "long" end drop !
+                        w Word.extern_arg_count + sig 8 + @ !
+                        w Word.extern_inputs + sig 8 + @ !
+                        w Word.extern_outputs + sig @ 0 != !
+                        w Word.extern_variadic + sig 16 + @ 0 != !
                     end
-                    w @ ret
+                    w ret
                 end
-                e @ dict == s @ "syscall" drop c-strcmp 0 == and if
-                    w @ Word.asm_def + g_builtin_syscall_def @ !
-                    w @ ret
+                e dict == s "syscall" drop c-strcmp 0 == and if
+                    w Word.asm_def + g_builtin_syscall_def @ !
+                    w ret
                 end
-                k @ 0 == f @ 16 band 0 != and if
-                    w @ Word.asm_def + e @ ssa-asm-make !
-                    w @ Word.inline_def + f @ 128 band 0 != !
-                    w @ ret
+                k 0 == f 16 band 0 != and if
+                    w Word.asm_def + e ssa-asm-make !
+                    w Word.inline_def + f 128 band 0 != !
+                    w ret
                 end
-                k @ 0 == k @ 2 == or if
-                    w @ Word.definition + e @ ssa-def-make !
-                    w @ Word.inline_def + k @ 2 == !
-                    w @ ret
+                k 0 == k 2 == or if
+                    w Word.definition + e ssa-def-make !
+                    w Word.inline_def + k 2 == !
+                    w ret
                 end
-                w @ Word.l2s_refused + 1 !
-                w @
+                w Word.l2s_refused + 1 !
+                w
             end
         end
     end
@@ -2495,17 +2495,17 @@ end
 word ssa-word-label-new
     tx-begin "w_" tx-append
     dup c-strlen 0
-    with a n i in
-        n @ 0 == if "a" tx-append tx-string ret end
-        a @ c@ c-isdigit if "_" tx-append end
-        while i @ n @ < do
-            a @ i @ + c@
+    let a n i in
+        n 0 == if "a" tx-append tx-string ret end
+        a c@ c-isdigit if "_" tx-append end
+        while i n < do
+            a i + c@
             dup is_alnum? over '_' == or if
                 tx-char
             else
                 '_' tx-char dup 4 shr hex_char tx-char 15 band hex_char tx-char
             end
-            i i @ 1 + !
+            i 1 + i!
         end
     end
     tx-string
@@ -2515,26 +2515,26 @@ end
 # A string literal's label (S and its number).
 word c-emit_string_literal
     nip
-    with s in
-        s @ 16 - @ 0x5353415f4c495431 != if
+    let s in
+        s 16 - @ 0x5353415f4c495431 != if
             ssa-bad 1 ! "S0" drop ret
         end
-        s @ 8 - @
-        with k in
+        s 8 - @
+        let k in
             # (one label string for each literal, as l2c's: its form takes
             # two addresses of one literal for one value)
-            k @ ssa-scap @ >= if
-                k @ 1 + 2 * 256 max
-                with c in
-                    ssa-strs @ if ssa-strs @ c @ 8 * ca-realloc else c @ 8 * ca-alloc end
+            k ssa-scap @ >= if
+                k 1 + 2 * 256 max
+                let c in
+                    ssa-strs @ if ssa-strs @ c 8 * ca-realloc else c 8 * ca-alloc end
                     ssa-strs swap !
-                    ssa-strs @ ssa-scap @ 8 * + c @ ssa-scap @ - 8 * 0 fill-bytes
-                    ssa-scap c @ !
+                    ssa-strs @ ssa-scap @ 8 * + c ssa-scap @ - 8 * 0 fill-bytes
+                    ssa-scap c !
                 end
             end
-            ssa-strs @ k @ 8 * + @ dup if ret end
-            drop tx-begin "S" tx-append k @ tx-int tx-string
-            dup ssa-strs @ k @ 8 * + swap !
+            ssa-strs @ k 8 * + @ dup if ret end
+            drop tx-begin "S" tx-append k tx-int tx-string
+            dup ssa-strs @ k 8 * + swap !
         end
     end
 end
@@ -2562,40 +2562,40 @@ word ir_literal_load
         v 32 + ci32@ 0 >= if 0 ret end
         v 40 + @
         v
-        with at x in
+        let at x in
             # (the address: a literal's label, or constants added to one)
             5 for
-                x @ 24 + @ if break end
-                x @ ci32@ 3 == x @ v == or not if 0 ret end
-                x @ v == if
-                    x @ 8 + ci32@
+                x 24 + @ if break end
+                x ci32@ 3 == x v == or not if 0 ret end
+                x v == if
+                    x 8 + ci32@
                 else
                     0
                     with k in
-                        b x @ 12 + ci32@ k ir_is_const if x @ 8 + ci32@
-                        elif b x @ 8 + ci32@ k ir_is_const if x @ 12 + ci32@
+                        b x 12 + ci32@ k ir_is_const if x 8 + ci32@
+                        elif b x 8 + ci32@ k ir_is_const if x 12 + ci32@
                         else 0 ret end
-                        at at @ k @ + !
+                        at k @ + at!
                     end
                 end
                 dup 0 < if drop 0 ret end
-                120 * b 8 + @ + x swap !
+                120 * b 8 + @ + x!
             end
             # (a label's address, or the load's own)
-            x @ v == if x @ 8 + ci32@ 0 >= else x @ ci32@ 21 != end if 0 ret end
-            x @ 24 + @ ssa-lit-of
+            x v == if x 8 + ci32@ 0 >= else x ci32@ 21 != end if 0 ret end
+            x 24 + @ ssa-lit-of
             let s in
                 s 0 < if 0 ret end
                 s strings entry dup @ swap 8 + @
                 let a n in
                     v ci32@ 17 == if 8 else 1 end
                     let size in
-                        at @ 0 < at @ size + n 1 + > or if 0 ret end
+                        at 0 < at size + n 1 + > or if 0 ret end
                         # (from the last byte)
                         0
                         size for
                             8 shl
-                            at @ r@ + 1 - dup n < if a + c@ else drop 0 end bor
+                            at r@ + 1 - dup n < if a + c@ else drop 0 end bor
                         end
                         out swap !
                     end
@@ -2621,18 +2621,18 @@ end
 # The output written since from (by l2s's own code) moved
 # into the builder's lines.
 word ssa-capture
-    with bld from in
-        obuf @ from @ +
-        with p in
-            while p @ obuf @ on @ + < do
-                p @ obuf @ on @ + line-end
-                with q in
-                    bld @ FunctionEmitter.text + @ p @ q @ p @ - c-str-of vec-push
-                    p q @ 1 + !
+    let bld from in
+        obuf @ from +
+        let p in
+            while p obuf @ on @ + < do
+                p obuf @ on @ + line-end
+                let q in
+                    bld FunctionEmitter.text + @ p q p - c-str-of vec-push
+                    q 1 + p!
                 end
             end
         end
-        on from @ !
+        on from !
     end
 end
 
@@ -2640,14 +2640,14 @@ end
 # Its lines written out.
 word ssa-flush
     FunctionEmitter.text + @
-    with t in
+    let t in
         0
-        while dup t @ 8 + @ < do
-            t @ @ over 8 * + @ ssa-say
+        while dup t 8 + @ < do
+            t @ over 8 * + @ ssa-say
             1 +
         end
         drop
-        t @ 8 + 0 !
+        t 8 + 0 !
     end
 end
 
@@ -2660,27 +2660,27 @@ word c-emit_extern 2drop end
 # data stack (a variadic one's count of extra arguments in the context's
 # pending_va, as the literal l2s's call takes back).
 word c-emit_extern_call
-    with ctx bld w in
-        w @ Word.l2s_entry + @
+    let ctx bld w in
+        w Word.l2s_entry + @
         dup 40 + @ 16 + @ if
-            lit-end on @ ! lit-at on @ ! lit-val ctx @ EmitContext.pending_va + @ !
+            lit-end on @ ! lit-at on @ ! lit-val ctx EmitContext.pending_va + @ !
         end
         on @ swap put-extern-call
-        bld @ swap ssa-capture
+        bld swap ssa-capture
     end
 end
 
 #c-emit_asm_inline_from [*, ctx, builder, def | skip] -> [*]
 # An :asm word's body copied.
 word c-emit_asm_inline_from
-    with ctx bld d skip in
+    let ctx bld d skip in
         on @
-        d @ AsmDefinition.l2s_entry + @
+        d AsmDefinition.l2s_entry + @
         dup if
             rc-asm-copy
         else
             drop
-            d @ AsmDefinition.body + @
+            d AsmDefinition.body + @
             begin
                 dup c@ 0 == if drop break end
                 dup
@@ -2689,7 +2689,7 @@ word c-emit_asm_inline_from
                 dup c@ if 1 + end
             again
         end
-        bld @ swap ssa-capture
+        bld swap ssa-capture
     end
 end
 
@@ -2700,25 +2700,25 @@ word c-ct_word_bare_operator drop 0 end
 # spec's line).
 word c-rt_match_plan_of
     nip
-    with spec in
-        24 c-zalloc spec @ 8 + @ dup 1 + 40 * c-zalloc
-        with plan n cl in
-            plan @ spec @ 40 + @ !
-            plan @ 8 + cl @ !
-            plan @ 16 + n @ !
+    let spec in
+        24 c-zalloc spec 8 + @ dup 1 + 40 * c-zalloc
+        let plan n cl in
+            plan spec 40 + @ !
+            plan 8 + cl !
+            plan 16 + n !
             0
-            with c in
-                while c @ n @ < do
-                    cl @ c @ 40 * + spec @ @ c @ 56 * +
-                    with rc mc in
-                        rc @ mc @ @ ! rc @ 8 + mc @ 8 + @ !
-                        rc @ 16 + mc @ 48 + @ ! rc @ 24 + mc @ 16 + @ !
-                        rc @ 32 + mc @ 24 + @ !
+            let c in
+                while c n < do
+                    cl c 40 * + spec @ c 56 * +
+                    let rc mc in
+                        rc mc @ ! rc 8 + mc 8 + @ !
+                        rc 16 + mc 48 + @ ! rc 24 + mc 16 + @ !
+                        rc 32 + mc 24 + @ !
                     end
-                    c c @ 1 + !
+                    c 1 + c!
                 end
             end
-            plan @
+            plan
         end
     end
 end
@@ -2790,44 +2790,44 @@ word ssa-setup
     g_builtin_syscall_def swap !
     g_fx_exact strmap_init
     0
-    with i in
-        while i @ nwords @ < do
-            i @ 128 * dict +
-            with e in
-                e @ 80 + @ opt-nofx @ not and if
-                    e @ fx-rec
-                    with r in
-                        r @ @ 0 != r @ 8 + @ 1 == and r @ 40 + @ 0 == and if
+    let i in
+        while i nwords @ < do
+            i 128 * dict +
+            let e in
+                e 80 + @ opt-nofx @ not and if
+                    e fx-rec
+                    let r in
+                        r @ 0 != r 8 + @ 1 == and r 40 + @ 0 == and if
                             Fx.size c-zalloc
                             dup Fx.kind + 1 !
-                            dup Fx.net + r @ 16 + @ !
-                            dup Fx.needs + r @ 24 + @ !
-                            g_fx_exact e @ ssa-name rot strmap_set
+                            dup Fx.net + r 16 + @ !
+                            dup Fx.needs + r 24 + @ !
+                            g_fx_exact e ssa-name rot strmap_set
                         end
                     end
                 end
             end
-            i i @ 1 + !
+            i 1 + i!
         end
         # (the definitions written, in their order: l2c's forms)
-        i 0 !
-        while i @ nwords @ < do
-            i @ 128 * dict +
-            with e in
-                e @ 80 + @ e @ 88 + @ 0 >= and e @ extern? not and if
-                    ssa-dict @ e @ ssa-name c-dictionary_lookup
-                    with w in
-                        w @ Word.l2s_entry + @ e @ == if
-                            w @ Word.definition + @ if
+        0 i!
+        while i nwords @ < do
+            i 128 * dict +
+            let e in
+                e 80 + @ e 88 + @ 0 >= and e extern? not and if
+                    ssa-dict @ e ssa-name c-dictionary_lookup
+                    let w in
+                        w Word.l2s_entry + @ e == if
+                            w Word.definition + @ if
                                 Form.size c-zalloc
                                 dup Form.kind + 0 !
-                                dup Form.ptr + w @ Word.definition + @ !
+                                dup Form.ptr + w Word.definition + @ !
                                 ssa-parser @ Parser.module + over Form.size vec-push-agg
                                 ca-free
-                            else w @ Word.asm_def + @ if
+                            else w Word.asm_def + @ if
                                 Form.size c-zalloc
                                 dup Form.kind + 1 !
-                                dup Form.ptr + w @ Word.asm_def + @ !
+                                dup Form.ptr + w Word.asm_def + @ !
                                 ssa-parser @ Parser.module + over Form.size vec-push-agg
                                 ca-free
                             end end
@@ -2835,7 +2835,7 @@ word ssa-setup
                     end
                 end
             end
-            i i @ 1 + !
+            i 1 + i!
         end
     end
     ssa-ctx @ ssa-parser @ 0 ir_plan_register_words
@@ -2845,37 +2845,37 @@ end
 # A word with a register body: its cells moved into the
 # registers, its body called, its results put back (as l2c's).
 word ssa-reg-stub
-    with rw lab in
+    let rw lab in
         0
-        with k in
-            while k @ rw @ IrRegWord.in + @ < do
-                rw @ IrRegWord.xmm + @ k @ shr 1 band if
-                    tx-begin "    movsd xmm" tx-append k @ tx-int ", [r12 + " tx-append k @ 8 * tx-int "]" tx-append tx-string ssa-say
-                    k k @ 1 + ! continue
+        let k in
+            while k rw IrRegWord.in + @ < do
+                rw IrRegWord.xmm + @ k shr 1 band if
+                    tx-begin "    movsd xmm" tx-append k tx-int ", [r12 + " tx-append k 8 * tx-int "]" tx-append tx-string ssa-say
+                    k 1 + k! continue
                 end
                 tx-begin "    mov " tx-append
-                k @ 0 == if "rdi" else k @ 1 == if "rsi" else k @ 2 == if "rdx" else k @ 3 == if "rcx"
-                else k @ 4 == if "r8" else "r9" end end end end end tx-append
-                ", [r12 + " tx-append k @ 8 * tx-int "]" tx-append tx-string ssa-say
-                k k @ 1 + !
+                k 0 == if "rdi" else k 1 == if "rsi" else k 2 == if "rdx" else k 3 == if "rcx"
+                else k 4 == if "r8" else "r9" end end end end end tx-append
+                ", [r12 + " tx-append k 8 * tx-int "]" tx-append tx-string ssa-say
+                k 1 + k!
             end
             # (its cells popped before the call, as a register call has
             # them: the body's depth is the stack's)
-            rw @ IrRegWord.in + @
+            rw IrRegWord.in + @
             dup 0 > if tx-begin "    add r12, " tx-append dup 8 * tx-int tx-string ssa-say end
             drop
-            tx-begin "    call wr_" tx-append lab @ 2 + tx-cstr tx-string ssa-say
-            rw @ IrRegWord.out + @
+            tx-begin "    call wr_" tx-append lab 2 + tx-cstr tx-string ssa-say
+            rw IrRegWord.out + @
             dup 0 > if tx-begin "    sub r12, " tx-append dup 8 * tx-int tx-string ssa-say end
             drop
-            k 0 !
-            while k @ rw @ IrRegWord.out + @ < do
-                rw @ IrRegWord.xmm + @ k @ 8 + shr 1 band
-                tx-begin dup if "    movsd [r12 + " else "    mov [r12 + " end tx-append rw @ IrRegWord.out + @ 1 - k @ - 8 * tx-int "], " tx-append
-                if "xmm" tx-append k @ tx-int tx-string ssa-say k k @ 1 + ! continue end
-                k @ 0 == if "rax" else k @ 1 == if "rdx" else k @ 2 == if "rcx" else "rsi" end end end tx-append
+            0 k!
+            while k rw IrRegWord.out + @ < do
+                rw IrRegWord.xmm + @ k 8 + shr 1 band
+                tx-begin dup if "    movsd [r12 + " else "    mov [r12 + " end tx-append rw IrRegWord.out + @ 1 - k - 8 * tx-int "], " tx-append
+                if "xmm" tx-append k tx-int tx-string ssa-say k 1 + k! continue end
+                k 0 == if "rax" else k 1 == if "rdx" else k 2 == if "rcx" else "rsi" end end end tx-append
                 tx-string ssa-say
-                k k @ 1 + !
+                k 1 + k!
             end
             "    ret" say
         end
@@ -2890,20 +2890,20 @@ word ssa-emit
     ssa-setup
     g_ir_why 0 !
     dup ssa-form g_ir_why @
-    with e done why in
-        done @ why @ or if g_ir_ntried dup @ 1 + ! end
-        why @ if
-            g_ir_nleft dup @ 1 + !
+    let e done why in
+        done why or if g_ir_ntried g_ir_ntried @ 1 + ! end
+        why if
+            g_ir_nleft g_ir_nleft @ 1 + !
             tx-begin
-            e @ def-place drop
-            with f ln in f @ if f @ tx-path ':' tx-char ln @ tx-int ": " tx-append end end
-            "'" tx-append e @ @ e @ 8 + @ tx-append "' is compiled as at -O2: " tx-append
+            e def-place drop
+            let f ln in f if f tx-path ':' tx-char ln tx-int ": " tx-append end end
+            "'" tx-append e @ e 8 + @ tx-append "' is compiled as at -O2: " tx-append
             # (l2s's own reasons without their "l2s: ")
-            why @ dup c-strlen
+            why dup c-strlen
             over 5 "l2s: " s= if 5 - swap 5 + swap end
             tx-append "\n" tx-append 2 tx-write drop
         end
-        done @
+        done
     end
 end
 
@@ -2927,44 +2927,44 @@ end
 word ssa-form
     ssa-setup
     on @ 0 0 0
-    with e o0 w d rw in
-        e @ @ e @ 8 + @ "_start" s= if 0 ret end
-        ssa-dict @ e @ ssa-name c-dictionary_lookup w swap !
-        w @ Word.definition + @ d swap !
-        d @ 0 == if 0 ret end
-        d @ Definition.l2s_entry + @ e @ != if 0 ret end
+    let e o0 w d rw in
+        e @ e 8 + @ "_start" s= if 0 ret end
+        ssa-dict @ e ssa-name c-dictionary_lookup w!
+        w Word.definition + @ d!
+        d 0 == if 0 ret end
+        d Definition.l2s_entry + @ e != if 0 ret end
         # (an inline word lives in its callers, as l2c's: not written by
         # the form unless preserved, main or its address taken)
-        e @ 32 + @ 2 == if
-            e @ 112 + @ 0x1000200 band 0 == if e @ @ e @ 8 + @ "main" s= not if 0 ret end end
+        e 32 + @ 2 == if
+            e 112 + @ 0x1000200 band 0 == if e @ e 8 + @ "main" s= not if 0 ret end end
         end
         # (one l2s keeps: only its fate told, with --ir-report)
-        d @ Definition.l2s_refused + @ if
+        d Definition.l2s_refused + @ if
             opt-irrep @ if
-                ssa-ctx @ d @ ssa-builder @ ir_emit_word drop
-                ssa-builder @ ssa-flush on o0 @ !
+                ssa-ctx @ d ssa-builder @ ir_emit_word drop
+                ssa-builder @ ssa-flush on o0 !
             end
             0 ret
         end
         # (its label: the first op)
-        e @ rc-rec @ rc-emit-op
+        e rc-rec @ rc-emit-op
         ssa-bad 0 !
-        g_ir_reg d @ Definition.name + @ strmap_get rw swap !
-        rw @ if rw @ IrRegWord.in + @ 0 >= else 0 end if
-            rw @ ssa-ctx @ d @ Definition.name + @ c-emit_word_label ssa-reg-stub
+        g_ir_reg d Definition.name + @ strmap_get rw!
+        rw if rw IrRegWord.in + @ 0 >= else 0 end if
+            rw ssa-ctx @ d Definition.name + @ c-emit_word_label ssa-reg-stub
             1
         else
-            ssa-ctx @ d @ ssa-builder @ ir_emit_word
+            ssa-ctx @ d ssa-builder @ ir_emit_word
             ssa-builder @ ssa-flush
         end
         ssa-bad @ if drop 0 g_ir_why "code it could not write" drop ! end
-        not if on o0 @ ! 0 ret end
-        o0 @ ao-region
-        rw @ if rw @ IrRegWord.in + @ 0 >= else 0 end if
-            e @ on @ crash-rpos!
-            e @ on @ dce-rblock-begin
+        not if on o0 ! 0 ret end
+        o0 ao-region
+        rw if rw IrRegWord.in + @ 0 >= else 0 end if
+            e on @ crash-rpos!
+            e on @ dce-rblock-begin
             on @
-            ssa-ctx @ d @ ssa-builder @ ir_emit_register_body
+            ssa-ctx @ d ssa-builder @ ir_emit_register_body
             ssa-builder @ ssa-flush
             ssa-bad @ if "l2s: a register body the SSA form could not write" l2s-die end
             ao-region
@@ -2979,9 +2979,9 @@ end
 word rc-slot
     # (the label after it: the last region's, not the SSA form's first)
     ao-next @ ao-next 0 !
-    with nx in
+    let nx in
         ssa-on? if dup ssa-emit if drop ret end end
-        ao-next nx @ !
+        ao-next nx !
         on @ swap rc-emit ao-region
     end
 end

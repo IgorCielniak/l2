@@ -4,6 +4,7 @@
   (macro_definition)
   (struct_definition)
   (static_assert)
+  (private_block)
   (enum_definition)
   (variant_definition)
   (if_block)

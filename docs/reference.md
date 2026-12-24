@@ -636,6 +636,10 @@ end
 7
 ```
 
+`l2s --emit-structs FILE` lists a program's structs, a line each, `struct NAME SIZE ALIGN
+FORM`, and a line for each field, `field NAME.FIELD OFFSET SIZE COUNT TYPE` (SIZE of the
+whole field, COUNT `-` when it is no array).
+
 ### Globals
 
 `stdlib/gvars.sl` (not imported by `stdlib.sl`) defines `global NAME`, an 8-byte
@@ -1385,8 +1389,9 @@ that starts threads. Other scopes cost nothing
 beyond their defers' code. `r@` in a loop body with such a
 frame reads the frame, not the counter: name the index (`for i in`). An -O3 build
 compiles a word with a linked scope as -O2 does. Compile-time code has no defer.
-`gen_free` of a generator suspended in a scope runs the scope's defers too, so a call of
-`gen_yield` counts as one that may throw.
+`gen_free` of a generator suspended in a scope runs the scope's defers too, and so does
+`task_free` of an async.sl task that waits or has yielded, so a call of `gen_yield` or
+`yield` counts as one that may throw.
 `l2 migrate --rule defer` writes the old defer.sl's `func NAME ... fend` and `&W defer`
 as words and defer blocks.
 
@@ -2187,6 +2192,39 @@ greet: say hello
 leave: say goodbye
 quit: the same
 ```
+
+### A metaprogram: the command line itself
+
+`l2s --metaprogram FILE ARGS...` compiles the program FILE into the user's cache (as
+`--build` does with a build script) and runs it in place of the compiler, where the
+compiler was started, with all the other arguments (those after `--` too) and `L2S`
+set to the compiler. Its status is the command's. It decides what is compiled, with
+the words of [stdlib/build.sl](../stdlib/build.sl); the compiles it runs with `$L2S`
+are plain ones. A FILE with a `/` or ending in `.sl` is a path; another is
+`meta/FILE.sl`, looked for as a plugin is.
+
+`default` (stdlib/meta/default.sl) compiles what its arguments say: `l2s --metaprogram
+default app.sl -O2` does what `l2s app.sl -O2` does, and no other command line goes
+through it. It is what a metaprogram starts from:
+
+```
+# tools/strict.sl: l2s --metaprogram tools/strict.sl app.sl -o app
+import stdlib.sl
+import meta/default.sl as default
+
+word main
+    default.default-args
+    "-W" strlist_push "all" strlist_push "--Werror" strlist_push
+    default.default-main
+end
+```
+
+(Options added at the end go to the program when the arguments have a `--`.)
+`compilation-exec` runs a compilation on the program's own terminal, as
+`default-main` does; `compilation-run` keeps what the compiler reports as records.
+`compilation-metaprogram` gives a build script's compilation the option.
+
+A build script, a plugin and a metaprogram have the trust of any program you run.
 
 ## Modules and directives
 

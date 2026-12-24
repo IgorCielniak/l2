@@ -38,7 +38,10 @@
 #
 # lsp_on_idle's handler runs when no message is waiting and before
 # shutdown is answered: work put off while the client sends, such as the
-# diagnostics of a document that changed.
+# diagnostics of a document that changed.  Work done by another program
+# need not keep the client waiting: lsp_on_wait has the server call a
+# handler when a descriptor has input, or after a time, while it waits for
+# the next message (a compiler's output, a pause in the typing).
 #
 # lsp_notify sends a notification (textDocument/publishDiagnostics, ...),
 # lsp_log a window/logMessage.  The position words convert between LSP's
@@ -50,6 +53,7 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 import json.sl
+import time.sl
 import smap.sl
 import dyn_arr.sl
 
@@ -88,6 +92,10 @@ global __lsp_doc_texts  # their texts (a strbuf each, 0 once closed)
 global __lsp_doc_vers   # their versions
 global __lsp_next_id    # the next id of a request the server sends
 global __lsp_idle       # the idle handler, or 0
+global __lsp_ending     # shutdown is being answered
+global __lsp_wait_fn    # lsp_on_wait's handler, or 0
+global __lsp_wait_fd    # its descriptor (-1: none)
+global __lsp_wait_end   # when its time is up (monotonic_ns; 0: never)
 
 #__lsp_init [*] -> [*]
 # The tables, the first time.
@@ -124,6 +132,23 @@ end
 # off until the client stops sending, such as diagnostics after a burst
 # of changes.
 word lsp_on_idle __lsp_idle! end
+
+#lsp_ending? [*] -> [* | flag]
+# In an idle handler: it runs before shutdown is answered, and none runs
+# after it (what it would put off or leave to lsp_on_wait is done now).
+word lsp_ending? __lsp_ending @ end
+
+#lsp_on_wait [*, fd, ms | handler] -> [*]
+# While the server waits for the next message, HANDLER [* | ready] -> [*]
+# is called once: with 1 when the descriptor has input or has ended, with
+# 0 when ms milliseconds from now have passed before that (fd -1: only the
+# time, ms -1: only the descriptor).  It replaces the one set before, and
+# may set the next; a handler of 0 takes it away.
+word lsp_on_wait
+    __lsp_wait_fn!
+    dup 0 < if drop 0 else 1000000 * monotonic_ns + end __lsp_wait_end!
+    __lsp_wait_fd!
+end
 
 #lsp_capabilities [* | caps] -> [*]
 # The capabilities initialize answers with (a JSON object, the library's
@@ -674,7 +699,7 @@ word __lsp_request
         end
         a n "shutdown" streq if
             # (the work put off, done before the server stops)
-            __lsp_idle @ if __lsp_idle @ call end
+            __lsp_idle @ if 1 __lsp_ending! __lsp_idle @ call 0 __lsp_ending! end
             2 __lsp_state! id 0 0 __lsp_respond ret
         end
         __lsp_requests @ a n smap_get rot drop not if
@@ -727,6 +752,29 @@ word __lsp_waiting?
     end
 end
 
+#__lsp_wait [*] -> [*]
+# Waits for the next message, lsp_on_wait's handler called on the way.
+word __lsp_wait
+    16 alloc
+    let pfd in
+        while __lsp_wait_fn @ if __lsp_find_end 0 < else 0 end do
+            pfd 0 u32! pfd 4 + 1 u32!
+            pfd 8 + __lsp_wait_fd @ u32! pfd 12 + 1 u32!
+            pfd 2
+            __lsp_wait_end @ dup if monotonic_ns - 999999 + 1000000 / 0 max else drop -1 end
+            syscall.poll
+            let n in
+                n 0 < n -4 != and if break end
+                n 0 > if pfd 4 + u32@ 16 shr if break end end
+                n 0 > n 0 == __lsp_wait_end @ monotonic_ns <= and or if
+                    __lsp_wait_fn @ 0 __lsp_wait_fn! n 0 > swap call
+                end
+            end
+        end
+        pfd 16 free
+    end
+end
+
 #__lsp_free [*] -> [*]
 # The library's state freed (lsp_run's end): the handlers, the documents,
 # the input and the strings it keeps.
@@ -744,7 +792,7 @@ word __lsp_free
     __lsp_in @ strbuf_free
     __lsp_name @ if __lsp_name @ __lsp_name_n @ str_free __lsp_version @ __lsp_version_n @ str_free end
     __lsp_caps @ if __lsp_caps @ json_free end
-    0 __lsp_requests! 0 __lsp_name! 0 __lsp_caps!
+    0 __lsp_requests! 0 __lsp_name! 0 __lsp_caps! 0 __lsp_wait_fn!
 end
 
 #lsp_run [*] -> [* | status]
@@ -754,6 +802,7 @@ word lsp_run
     __lsp_init
     while
         __lsp_idle @ if __lsp_waiting? not if __lsp_idle @ call end end
+        __lsp_wait
         __lsp_read
     do
         let a n in

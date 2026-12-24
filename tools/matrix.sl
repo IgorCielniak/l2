@@ -456,6 +456,9 @@ word find-env
             2 pick 2 pick "L2_REQUIRE_TARGET=" starts_with? not and
             2 pick 2 pick "L2_CACHE_DIR=" starts_with? not and
             2 pick 2 pick "L2_NASM_CACHE_" starts_with? not and
+            # (this program's own, for the suites it starts: start)
+            2 pick 2 pick "L2_CORPUS_JOBS=" starts_with? not and
+            2 pick 2 pick "L2_CHANGED=" starts_with? not and
             if str_copy drop m_env! else 2drop end
             e e @ 8 + !
         end

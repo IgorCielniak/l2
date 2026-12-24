@@ -3,7 +3,8 @@
 # @ and ! read and write that width, a field of another width has an
 # address word), and the warning on a word made compile-only by a
 # compile-only word it calls (-W implicit-compile-only), with the place
-# of a compile-only word an immediate word emitted.
+# of a compile-only word an immediate word emitted; :asm words that declare
+# their operands.
 #
 #   selfhost/l2s tools/l2tests/test_language.sl -o build/l2tests/test_language
 #   build/l2tests/test_language
@@ -1065,4 +1066,158 @@ test "arena-scope's errors"
     "bad" "import stdlib.sl\nimport arena.sl\narena-scope end\nword main 0 end" "-o bad" build
     code 1 assert=
     err "unknown word 'arena-scope' outside a definition" assert-contains
+end
+
+# ---------------------------------------------------------------------------
+#  :asm words that declare their operands
+# ---------------------------------------------------------------------------
+
+#ops-prog [*] -> [*, addr | len]
+# Declared :asm words of each kind: an xmm one, a swap, a dup, a store, an
+# input left in its cell, three pushed, three summed, an input dropped
+# unloaded, an inline one, bodies with labels (-O3 calls their wr_ entry),
+# one of them on xmm registers.
+word ops-prog
+    "import stdlib.sl
+import float.sl
+#fadd [*, x1 | x2] -> [* | x3]
+:asm fadd [*, a:xmm1 | b:xmm0] -> [* | c:xmm1] { addsd xmm1, xmm0 } ;
+:asm swp [*, a:rbx | b:rax] -> [*, b | a] { } ;
+:asm dp [* | x:rax] -> [*, x | x] { } ;
+:asm st [*, v:rax | p:rbx] -> [*] { mov [rbx], al } ;
+:asm keep [*, x | y:rax] -> [*, x | z:rax] { inc rax } ;
+:asm three [*] -> [*, a:rax, b:rcx | c:rdx] {
+    mov eax, 1
+    mov ecx, 2
+    mov edx, 3
+} ;
+:asm sum3 [*, a:rax, b:rcx | c:rdx] -> [* | s:rax] {
+    add rax, rcx    ; a comment
+    add rax, rdx
+} ;
+:asm nip2 [*, a, b | c:rsi] -> [* | c] { } ;
+inline :asm twice [* | x:rdi] -> [* | y:rdi] { add rdi, rdi } ;
+:asm next [* | n:rax] -> [* | n:rax] { inc rax } ;
+:asm clamp0 [* | x:rax] -> [* | y:rax] {
+    test rax, rax
+    jns .ok
+    xor eax, eax
+.ok:
+} ;
+:asm fbig [*, a:xmm0 | b:xmm1] -> [* | c:xmm0] {
+    ucomisd xmm0, xmm1
+    ja .keep
+    movapd xmm0, xmm1
+.keep:
+} ;
+#show [* | n] -> [*]
+word show puti 32 putc end
+word main
+    1.5 2.25 fadd 4.0 fadd float>int show
+    1 2 swp show show
+    7 dp show show
+    8 alloc dup 65 swap st dup c@ show 8 free
+    10 20 keep show show
+    three show show show
+    1 2 3 sum3 show
+    4 5 6 nip2 show
+    20 next twice show
+    5 clamp0 -3 clamp0 + show
+    2.0 3.5 fbig float>int show
+    3.0 -1.0 fbig float>int show cr
+    0
+end
+"
+end
+
+test ":asm words that declare their operands: loads and stores written"
+    "ops" ops-prog "7 1 2 7 7 65 21 10 3 2 1 6 6 42 5 3 3 \n" "-O0" run-at
+    "ops" ops-prog "7 1 2 7 7 65 21 10 3 2 1 6 6 42 5 3 3 \n" "-O1" run-at
+    "ops" ops-prog "7 1 2 7 7 65 21 10 3 2 1 6 6 42 5 3 3 \n" "-O2" run-at
+    "ops" ops-prog "7 1 2 7 7 65 21 10 3 2 1 6 6 42 5 3 3 \n" "-O3" run-at
+end
+
+test ":asm words that declare their operands: the code is the hand-written one's"
+    "ops" ops-prog "--emit-asm --no-dce -o ops.asm" build
+    code 0 assert=
+    "ops.asm" read-scratch
+    let a n in
+        a n "w_fadd:\n    movq xmm0, [r12]\n    add r12, 8\n    movq xmm1, [r12]\n    addsd xmm1, xmm0\n    movq [r12], xmm1\n    ret\n" assert-contains
+        a n "w_swp:\n    mov rax, [r12]\n    mov rbx, [r12 + 8]\n    mov [r12], rbx\n    mov [r12 + 8], rax\n    ret\n" assert-contains
+        a n "w_dp:\n    mov rax, [r12]\n    sub r12, 8\n    mov [r12], rax\n    ret\n" assert-contains
+        a n "w_st:\n    mov rbx, [r12]\n    mov rax, [r12 + 8]\n    add r12, 16\n    mov [rbx], al\n    ret\n" assert-contains
+        a n "w_keep:\n    mov rax, [r12]\n    inc rax\n    mov [r12], rax\n    ret\n" assert-contains
+        a n "    mov edx, 3\n    sub r12, 24\n    mov [r12], rdx\n    mov [r12 + 8], rcx\n    mov [r12 + 16], rax\n    ret\n" assert-contains
+        a n "w_sum3:\n    mov rdx, [r12]\n    mov rcx, [r12 + 8]\n    mov rax, [r12 + 16]\n    add r12, 16\n    add rax, rcx    ; a comment\n    add rax, rdx\n    mov [r12], rax\n    ret\n" assert-contains
+        a n "w_nip2:\n    mov rsi, [r12]\n    add r12, 16\n    mov [r12], rsi\n    ret\n" assert-contains
+        a n "wr_" assert-not-contains
+    end
+end
+
+test ":asm words that declare their operands at -O3: in their registers"
+    "ops" ops-prog "-O3 --emit-asm -o ops3.asm" build
+    code 0 assert=
+    "ops3.asm" read-scratch
+    let a n in
+        # (the bodies with labels called at wr_NAME, the operands in their
+        # registers: an xmm one in a general register moved in and out)
+        a n "wr_clamp0:\n    test rax, rax\n    jns .ok\n    xor eax, eax\n.ok:\n    ret\n" assert-contains
+        a n "    call wr_clamp0\n" assert-contains
+        a n "    call wr_fbig\n" assert-contains
+        a n "wr_fbig:\n    movq xmm1, " assert-contains
+        # (fadd copied in on registers: no load of an xmm register from the
+        # data stack in main)
+        a n "w_main:" index_of
+        let m in
+            a m + n m - "\n    addsd xmm1, xmm0\n" assert-contains
+            a m + n m - "movq xmm0, [r12]" assert-not-contains
+        end
+    end
+end
+
+test ":asm words that declare their operands: kinds beside the registers"
+    # (NAME:KIND:REG, either left out: the code is the one without the kinds)
+    "ks" "import stdlib.sl\nimport float.sl\n:asm fadd [*, a:float:xmm1 | b:float:xmm0] -> [* | c:float:xmm1] { addsd xmm1, xmm0 } ;\n:asm keep [*, p:Node* | n:int:rax] -> [*, p | m:int:rax] { inc rax } ;\n:asm dr [* | x:ptr] -> [*] { } ;\n:asm swp [*, a:rbx | b:flag:rax] -> [*, b | a:rbx] { } ;\nword main 1.5 2.5 fadd float>int puti 7 8 keep puti puti 9 dr 1 2 swp puti puti cr 0 end\n" "49712\n"
+    let n nn s sn o on in
+        n nn s sn o on "-O0" run-at
+        n nn s sn o on "-O3" run-at
+    end
+end
+
+#ops-error [*, src, src_len, message | message_len] -> [*]
+# The definition fails to compile with the message.
+word ops-error
+    let s sn m mn in
+        "bad" "import stdlib.sl\n" s sn str_cat "\nword main 0 end\n" str_cat "-o bad" build
+        code 1 assert=
+        err m mn assert-contains
+    end
+end
+
+test ":asm declared operands' errors"
+    ":asm w [* | x:int:foo] -> [*] { } ;" "error[parser-asm-operand-register]: unknown register 'foo' for operand 'x' of ':asm w' (an operand is NAME:KIND:REG" ops-error
+    # (one part is a register when it names one, or looks like it; else a kind)
+    ":asm w [* | x:eax] -> [*] { } ;" "error[parser-asm-operand-register]: unknown register 'eax' for operand 'x'" ops-error
+    ":asm w [* | x:xmm16] -> [*] { } ;" "error[parser-asm-operand-register]: unknown register 'xmm16' for operand 'x'" ops-error
+    ":asm w [* | x:] -> [*] { } ;" "error[parser-asm-operand-register]: unknown register ':' for operand 'x'" ops-error
+    ":asm w [* | a:rax] -> [* | b:foo] { } ;" "error[parser-asm-operand-register]: output 'b' of ':asm w' has no register ('foo' is not a register: it is read as its kind)" ops-error
+    ":asm w [* | x:r12] -> [*] { } ;" "error[parser-asm-operand-register]: register 'r12' of operand 'x' of ':asm w' is the compiler's" ops-error
+    ":asm w [* | a:rax] -> [* | b] { } ;" "error[parser-asm-operand-register]: output 'b' of ':asm w' has no register" ops-error
+    ":asm w [*, a | b:rax] -> [*, b | a] { } ;" "error[parser-asm-operand-register]: output 'a' of ':asm w' has no register: its input has none" ops-error
+    ":asm w [*, a:rax | b:rax] -> [*] { } ;" "error[parser-asm-operand-clash]: inputs 'b' and 'a' of ':asm w' are both in rax" ops-error
+    ":asm w [* | a:rax] -> [*, b:rcx | c:rcx] { } ;" "error[parser-asm-operand-clash]: outputs 'c' and 'b' of ':asm w' are both in rcx" ops-error
+    ":asm w [*, a:rax | b:rbx] -> [*, b | a] { mov ebx, 1 } ;" "error[parser-asm-operand-clash]: output 'b' of ':asm w' is its input's value unchanged, but the body changes rbx" ops-error
+    ":asm w [*, a:rcx | b:rdi] -> [*, b | a] { rep stosb } ;" "error[parser-asm-operand-clash]: output 'a' of ':asm w' is its input's value unchanged, but the body changes rcx" ops-error
+    ":asm w [*, a:rax | a:rbx] -> [*] { } ;" "error[parser-asm-operand-clash]: two inputs of ':asm w' are named 'a'" ops-error
+    "#w [*, a | b] -> [*]\n:asm w [* | a:rax] -> [*] { } ;" "error[parser-asm-operand-count]: the declaration of ':asm w' takes 1 and leaves 0, its effect comment takes 2 and leaves 0" ops-error
+    ":asm w [* | a:rax] -> [* | b:rax] { ret } ;" "error[parser-asm-invalid]: the body of ':asm w' has a ret" ops-error
+    ":asm w [* | a:rax] { } ;" "error[parser-asm-invalid]: expected '->' and the outputs after the inputs" ops-error
+    ":asm w [* | a:rax] -> [*, x ... | b:rax] { } ;" "error[parser-asm-invalid]: a declaration of operands has no '...'" ops-error
+    ":asm w [* | a:rax] -> [* | b:rax] || [*] { } ;" "error[parser-asm-invalid]: a declaration of operands has one set of outputs" ops-error
+end
+
+test ":asm declared operands: the declaration is the effect"
+    "fx" "import stdlib.sl\n:asm sum3 [*, a:rax, b:rcx | c:rdx] -> [* | s:rax] { add rax, rcx\nadd rax, rdx } ;\n#g [*] -> [*]\nword g 1 2 3 sum3 end\nword main g drop 0 end\n" "-o fx" build
+    code 0 assert=
+    err "word 'g' has the comment [0 in] -> [0 out] (net +0) but its net effect is +1" assert-contains
 end

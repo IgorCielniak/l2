@@ -279,6 +279,67 @@ assembles with nasm instead. See
 body that takes a string (address and length) when it runs at compile time, where
 a string is otherwise one value.
 
+### `:asm` words that declare their operands
+
+```
+#f+ [*, x1 | x2] -> [* | x3]
+:asm f+ [*, a:xmm1 | b:xmm0] -> [* | c:xmm1] { addsd xmm1, xmm0 } ;
+:asm swap [*, a:rbx | b:rax] -> [*, b | a] { } ;
+:asm c! [*, v:rax | p:rbx] -> [*] { mov [rbx], al } ;
+```
+
+A declaration between the name and the body, written as an effect, names the
+register each cell is in: `name:REG` for an input loaded into REG before the
+body and an output stored from REG after it. The registers are `rax`, `rbx`,
+`rcx`, `rdx`, `rsi`, `rdi`, `r8`-`r11`, `r14`, `r15` and `xmm0`-`xmm15` (an xmm
+register is moved with `movq`); `rsp`, `rbp`, `r12` and `r13` are the compiler's.
+An operand may name its kind before the register, `a:float:xmm0`; either may be
+left out: `a:X` is a register when X names one and a kind otherwise (`x:ptr`: a
+cell not loaded, of kind ptr). A kind here is kept and not checked.
+The compiler writes the loads and the stores, and the declaration is the word's
+stack effect (an effect comment above it must agree with it, as `#f+` does; it
+may follow with an `R:` effect, but has no `...` and no `||` alternatives).
+
+An input without a register is not loaded (`[* | x] -> [*]` drops it). An output
+written by an input's name alone is that input's value unchanged: stored from
+its register (which the body must not change), and not stored at all when it
+stays in its own cell (`[*, a | b:rax] -> [*, a | c:rax]` leaves `a` where it is). Any
+other output, an input's name with a register too, is a new value: what its
+register holds after the body. The code is:
+
+- the inputs from their cells, top first (`mov rax, [r12]`, `mov rbx, [r12 + 8]`,
+  ...);
+- the pop of the inputs the word drops (it takes more than it leaves): `add r12,
+  8*N` after the loads, or for one, right after its own load (`mov rax, [r12]`,
+  `add r12, 8`, `mov rbx, [r12]`);
+- the body;
+- for a word that leaves more than it takes, `sub r12, 8*N`;
+- the outputs, top first, to `[r12]`, `[r12 + 8]`, ...; then the `ret`.
+
+So `f+` above is the code the stdlib's `f+` spelled out by hand, and the body is
+only the arithmetic. A `ret` in the body is an error when outputs are stored or
+r12 moves after it. Everything else is as for `:asm`: `inline`, effect clauses
+(`[...] -> [...] (effects string-io) { ... }`), the copy of a small body into its
+callers.
+
+At `-O3` the declaration is the word's register convention: a call puts the
+inputs straight into their registers and takes the outputs from theirs, with no
+data stack traffic. A small body (as for inlining: no label, jump, `ret`, `call`
+or `loop`, nothing of `rsp`, `rbp`, `r12` or `r13`, up to 8 lines) is copied in
+place; a larger one is called at a second entry `wr_NAME`, which `-O3` writes
+after `w_NAME`: the body without the loads and the stores. The registers the
+body changes are read from its code. An xmm operand travels in a general
+register the compiler picks (one the body does not name) and is moved to and
+from its xmm register around the body. A call is made this way when the word
+loads at most 6 inputs, leaves at most one new value, and its body leaves `rbx`
+and `r14` alone; otherwise it is called as any `:asm` word.
+
+The errors: `parser-asm-operand-register` (an unknown register, one of the
+compiler's, an output without one), `parser-asm-operand-count` (the effect
+comment disagrees, more than 16 operands on a side) and `parser-asm-operand-clash`
+(two operands in one register, two inputs of one name, an input's value given
+back by its name when the body changes its register).
+
 ### `macro NAME (PARAMS) ... ;` and `const`
 
 A macro runs at compile time where its name is used: it takes one token or one

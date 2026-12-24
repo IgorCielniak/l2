@@ -2098,6 +2098,110 @@ word ssa-asm-make
     end
 end
 
+#ssa-decl-reg [* | reg] -> [* | r]
+# A declared operand's general register (x86's number) as the form numbers
+# its registers (ir_regs: rbx rcx rsi rdi r8 r9 r10 r14 rax rdx; -1: one it
+# does not allocate).
+word ssa-decl-reg
+    dup 0 < over 15 > or if drop -1 ret end
+    "8190--23456---7-" drop + c@
+    dup '-' == if drop -1 else '0' - end
+end
+
+#ssa-decl-ra [* | rec] -> [* | ra]
+# A call of an :asm word that declares its operands, as the form's copies of
+# :asm bodies are (ir_asm_regs_read's record): its body copied in (ad-mid)
+# when it may be, else wr_NAME called; the inputs in their registers, at most
+# 6, one new value left (0: not so; kept in the record).
+word ssa-decl-ra
+    dup ad-ra @ dup if nip dup -1 == if drop 0 end ret end drop
+    with r in
+        r @ ad-ra -1 !
+        opt-leak @ if 0 ret end
+        r @ ad-flags @
+        with f in
+            f @ 8 band not if 0 ret end
+            f @ 4 band not f @ 2 band not and if 0 ret end
+        end
+        136 c-zalloc
+        with ra in
+            ra @ 116 + -1 ci32!
+            0 0
+            with k c in
+                while k @ r @ ad-nin @ < do
+                    r @ k @ ad-in
+                    with it in
+                        it @ 16 + @ 0 >= if
+                            c @ 6 >= if ra @ c-free 0 ret end
+                            it @ 24 + @ ssa-decl-reg
+                            dup 0 < if drop ra @ c-free 0 ret end
+                            ra @ 28 + c @ 4 * + swap ci32!
+                            ra @ 4 + c @ 4 * + k @ ci32!
+                            c c @ 1 + !
+                        end
+                    end
+                    k k @ 1 + !
+                end
+                ra @ c @ ci32!
+                k 0 ! c 0 !
+                while k @ r @ ad-nout @ < do
+                    r @ k @ ad-out
+                    with it in
+                        it @ 40 + @ 0 >= if
+                            ra @ 52 + k @ 4 * + it @ 40 + @ ci32!
+                        else
+                            c @ 1 >= if ra @ c-free 0 ret end
+                            it @ 24 + @ ssa-decl-reg
+                            dup 0 < if drop ra @ c-free 0 ret end
+                            ra @ 116 + swap ci32!
+                            ra @ 52 + k @ 4 * + -1 ci32!
+                            c c @ 1 + !
+                        end
+                    end
+                    k k @ 1 + !
+                end
+            end
+            # (the body copied, or the call of wr_NAME; what it changes)
+            r @ ad-flags @ 4 band
+            with inl in
+                inl @ if r @ ad-mid @ else r @ ad-wrl @ end 8 + str_dup
+                ra @ 120 + swap !
+                r @ ad-mid @ 8 + inl @ not ir_asm_text_clobbers
+                with m in
+                    m @ 1023 == m @ 129 band 0 != or if ra @ 120 + @ c-free ra @ c-free 0 ret end
+                    0
+                    with i in
+                        while i @ ra @ ci32@ < do
+                            m m @ 1 ra @ 28 + i @ 4 * + ci32@ shl bor !
+                            i i @ 1 + !
+                        end
+                    end
+                    ra @ 116 + ci32@ 0 >= if m m @ 1 ra @ 116 + ci32@ shl bor ! end
+                    ra @ 128 + m @ ci32!
+                end
+            end
+            r @ ad-ra ra @ !
+            ra @
+        end
+    end
+end
+
+#ssa-decl-call [*, b | word] -> [* | flag]
+# The call of an :asm word that declares its operands, made from the
+# declaration (ssa-decl-ra; 0: not so).
+word ssa-decl-call
+    with b w in
+        w @ 120 + @ dup 0 == if drop 0 ret end
+        AsmDefinition.l2s_entry + @ dup 0 == if drop 0 ret end
+        ad-rec dup 0 == if drop 0 ret end
+        dup ssa-decl-ra dup 0 == if 2drop 0 ret end
+        with r ra in
+            b @ ra @ r @ ad-nin @ r @ ad-nout @ ir_rasm
+            1
+        end
+    end
+end
+
 #ssa-starts? [*, addr, n, prefix-addr | prefix-n] -> [* | flag]
 word ssa-starts?
     with a n pa pn in

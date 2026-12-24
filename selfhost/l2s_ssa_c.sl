@@ -3015,6 +3015,11 @@ word ir_call
                 ret
             end
         end
+        # (an :asm word that declares its operands: in their registers, its
+        # body copied or its register entry called)
+        word_ @ 120 + @ if word_ @ 112 + @ not else 0 end if word_ @ 32 + @ not else 0 end if word_ @ ir_returns_twice not else 0 end if
+            b @ word_ @ ssa-decl-call if ret end
+        end
         g_ir_regmode @ if b @ 560 + @ not else 0 end if
             b @ 560 + 1 !
             b @ 432 + 1 !
@@ -11700,6 +11705,37 @@ word ir_asm_switches_stack?
     end
 end
 
+#ir_sse_mnem? [* | mnem] -> [* | flag]
+# An SSE instruction's mnemonic (lowercase, a C string) that writes only
+# its first operand: movsd as the string instruction has no operands.
+word ir_sse_mnem?
+    dup c-strlen
+    match
+        ["movq"] => 1 ["movd"] => 1 ["movsd"] => 1 ["movss"] => 1 ["movapd"] => 1 ["movaps"] => 1
+        ["movupd"] => 1 ["movups"] => 1 ["addsd"] => 1 ["addss"] => 1 ["subsd"] => 1 ["subss"] => 1
+        ["mulsd"] => 1 ["mulss"] => 1 ["divsd"] => 1 ["divss"] => 1 ["sqrtsd"] => 1 ["sqrtss"] => 1
+        ["minsd"] => 1 ["minss"] => 1 ["maxsd"] => 1 ["maxss"] => 1 ["andpd"] => 1 ["andps"] => 1
+        ["andnpd"] => 1 ["andnps"] => 1 ["orpd"] => 1 ["orps"] => 1 ["xorpd"] => 1 ["xorps"] => 1
+        ["ucomisd"] => 1 ["ucomiss"] => 1 ["comisd"] => 1 ["comiss"] => 1 ["cvtsi2sd"] => 1
+        ["cvtsi2ss"] => 1 ["cvttsd2si"] => 1 ["cvttss2si"] => 1 ["cvtsd2si"] => 1 ["cvtss2si"] => 1
+        ["cvtsd2ss"] => 1 ["cvtss2sd"] => 1 ["roundsd"] => 1 ["roundss"] => 1 ["pxor"] => 1
+        ["unpcklpd"] => 1 ["movmskpd"] => 1
+        [_] => 0
+    end
+end
+
+#ir_has_operands? [*, p | end] -> [* | flag]
+# Something but blanks from p to end.
+word ir_has_operands?
+    with p e in
+        while p @ e @ u< do
+            p @ c@ 32 > if 1 ret end
+            p p @ 1 + !
+        end
+        0
+    end
+end
+
 #ir_asm_text_clobbers [*, p | called] -> [* | r]
 word ir_asm_text_clobbers
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -11780,6 +11816,11 @@ word ir_asm_text_clobbers
             end
             # the direction flag (for rep movsb copying down) is no register
             known @ not if fp__ @ "cld" drop c-strcmp 0 == if 1 else fp__ @ "std" drop c-strcmp 0 == end else 0 end if
+                known 1 !
+            end
+            # an SSE instruction with operands: the general registers it names
+            # (the form keeps no value in an xmm register)
+            known @ not if fp__ @ ir_sse_mnem? if q @ end_ @ ir_has_operands? else 0 end else 0 end if
                 known 1 !
             end
             known @ not if called @ 0 != else 0 end if rep @ not else 0 end if

@@ -1,0 +1,6 @@
+{
+  "description": "a try over return stack cells at -O3",
+  "compile_args": [
+    "-O3"
+  ]
+}

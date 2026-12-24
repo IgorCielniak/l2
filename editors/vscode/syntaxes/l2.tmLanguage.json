@@ -442,6 +442,18 @@
           }
         },
         {
+          "comment": "embed NAME \"path\"",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(embed)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+)(?=\\s+\")",
+          "captures": {
+            "1": {
+              "name": "storage.type.constant.l2"
+            },
+            "2": {
+              "name": "variable.other.constant.l2"
+            }
+          }
+        },
+        {
           "comment": "const NAME VALUE",
           "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(const)(?![^\\s()\\[\\]{};,#\\\"'`])\\s+([^\\s()\\[\\]{};,#\\\"'`]+)",
           "captures": {

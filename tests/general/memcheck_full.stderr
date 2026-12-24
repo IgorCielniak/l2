@@ -1,0 +1,11 @@
+memcheck: overrun: a read of 8 bytes from a block of 16 bytes from halloc, at bytes 16 to 23
+  read by @ in reader <- main
+  allocated by halloc in main
+memcheck: use after free: a write of 1 byte to a block of 32 bytes from halloc, freed, at byte 3
+  written by c! in main
+  allocated by halloc in main
+  freed by hfree in main
+memcheck: underrun: a read of 1 byte from a block of 24 bytes from halloc, at byte -1
+  read by c@ in main
+  allocated by halloc in main
+memcheck: 3 errors

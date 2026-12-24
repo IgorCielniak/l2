@@ -1,4 +1,5 @@
 {
   "compile_only": true,
-  "description": "Source flags pragma enables preview output without a CLI flag"
+  "description": "Source flags pragma enables preview output without a CLI flag",
+  "skip_flags": {"--check-memory=full": "the trace names core.sl's compile-time words, which has one more then"}
 }

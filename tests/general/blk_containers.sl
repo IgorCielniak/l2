@@ -12,9 +12,9 @@ import strbuf.sl
 word main
     # blocks: both sides of the limit, a block grown across it
     BLK_BIG puti cr
-    100 blk_alloc dup 77 ! dup 100 blk_realloc 77 over @ == puti cr
-    dup 100 BLK_BIG 3 * blk_realloc dup @ puti cr
-    dup BLK_BIG 3 * BLK_BIG 6 * blk_realloc dup @ puti cr
+    100 blk_alloc dup 77 ! 100 100 blk_realloc 77 over @ == puti cr
+    100 BLK_BIG 3 * blk_realloc dup @ puti cr
+    BLK_BIG 3 * BLK_BIG 6 * blk_realloc dup @ puti cr
     BLK_BIG 6 * blk_free
     BLK_BIG 2 + blk_alloc0 dup BLK_BIG 1 + + c@ puti cr BLK_BIG 2 + blk_free
     64 blk_alloc0 dup 63 + c@ puti cr 64 blk_free

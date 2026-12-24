@@ -64,6 +64,35 @@ word __en-name?
 end
 compile-only
 
+#__en-shown [* | name] -> [* | name]
+# A name as the source has it: a private one is UNIT:NAME in the text the
+# compiler reads, and in the store.
+word __en-shown
+    ":" string-split list-last
+end
+compile-only
+
+#__en-type-name? [* | text] -> [* | flag]
+# A type's name: an identifier, after what the compiler puts before the
+# names of a private block (UNIT:) and of an import with `as` (ALIAS.).
+word __en-type-name?
+    __en-shown "." string-split
+    let parts in
+        parts list-length for k in
+            parts k list-get string-length 0 == if 0 ret end
+        end
+        parts list-last __en-name?
+    end
+end
+compile-only
+
+#__en-shown-type [* | t] -> [* | name]
+# The type's name (its token) in a message.
+word __en-shown-type
+    token-lexeme __en-shown
+end
+compile-only
+
 #__en-syntax [*, template | text] -> [* | syntax]
 # The text's tokens, each made from the template token, so what they define
 # is located at the declaration.
@@ -95,12 +124,12 @@ word __en-type
         let t in
             t token-lexeme
             let n in
-                n __en-name? not n "end" string-equal? or if
-                    form " needs a name, an identifier: '" string-append n string-append
+                n __en-type-name? not n "end" string-equal? or if
+                    form " needs a name, an identifier: '" string-append n __en-shown string-append
                     "' is not one" string-append t __en-err
                 end
                 "enum.type:" n string-append ct-store-has? if
-                    form " " string-append n string-append
+                    form " " string-append n __en-shown string-append
                     ": the name is already an enum, variant or bits type" string-append t __en-err
                 end
             end
@@ -122,13 +151,13 @@ word __en-body
                 let tok in
                     "word :asm macro const struct cstruct cunion enum variant bits import global sized_global"
                     " " string-split tok token-lexeme list-contains? if
-                        form " " string-append t token-lexeme string-append " has no end before '" string-append
+                        form " " string-append t __en-shown-type string-append " has no end before '" string-append
                         tok token-lexeme string-append "'" string-append tok __en-err
                     end
                 end
             end
             found not if
-                form " " string-append t token-lexeme string-append " has no end" string-append t __en-err
+                form " " string-append t __en-shown-type string-append " has no end" string-append t __en-err
             end
             toks
         end
@@ -245,7 +274,7 @@ word __en-check-end
         let miss in
             miss string-length 0 > if warned st "at" map-get drop list-contains? not else 0 end if
                 "enum.warned" warned st "at" map-get drop list-append ct-store-set
-                "match on " st "type" map-get drop string-append
+                "match on " st "type" map-get drop __en-shown string-append
                 " (line " string-append st "line" map-get drop int>string string-append
                 ") has no clause for " string-append miss string-append
                 " and no [_] clause" string-append ct-parser-warning
@@ -265,6 +294,7 @@ word __en-new-state
         "seen" list-new map-set
         "default" 0 map-set
         "line" tok token-line map-set
+        "path" tok token-origin source-origin-path map-set
         "at" tok token-origin dup source-origin-path swap source-origin-start int>string
         ":" swap string-append string-append map-set
         "base" ct-control-depth map-set
@@ -326,7 +356,7 @@ word __en-vcases
                 else
                     st tok token-lexeme __en-case
                     dup nil? if
-                        drop st "type" map-get drop " has no case '" string-append tok token-lexeme string-append
+                        drop st "type" map-get drop __en-shown " has no case '" string-append tok __en-shown-type string-append
                         "'" string-append tok __en-err
                     end
                     let c in
@@ -351,7 +381,7 @@ word __en-vbind
         c "fields" map-get drop
         let fs in
             pat list-length 1 - dup 0 > swap fs list-length != and if
-                c "full" map-get drop " has " string-append fs list-length int>string string-append
+                c "full" map-get drop __en-shown " has " string-append fs list-length int>string string-append
                 " field(s)" string-append
                 fs list-length for k in
                     k 0 == if ": " else " " end string-append fs k list-get "name" map-get drop string-append
@@ -427,7 +457,7 @@ word __en-vclause
                 end
                 st ct token-lexeme __en-case
                 dup nil? if
-                    drop st "type" map-get drop " has no case '" string-append ct token-lexeme string-append
+                    drop st "type" map-get drop __en-shown " has no case '" string-append ct __en-shown-type string-append
                     "'" string-append ct __en-err
                 end
                 st ct rot pat __en-vbind
@@ -514,6 +544,20 @@ word __en-at-match
 end
 compile-only
 
+#__en-elsewhere? [*, state | tok] -> [* | flag]
+# Whether the token is not the match's: of the body of an inline word used
+# in a clause, read where that word is written (in another file, or on a
+# line before the match) with its blocks' depths counted from its start.
+word __en-elsewhere?
+    let st tok in
+        tok token-origin source-origin-path st "path" map-get drop string-equal? not if 1 ret end
+        # (lines only: a macro's tokens have the line of its use, and
+        # columns of their own)
+        tok token-line st "line" map-get drop <
+    end
+end
+compile-only
+
 #__en-at-clause [* | token] -> [* | handled]
 # Inside a checked or compiled match: a clause's `[` and the match's
 # `end` at its depth.
@@ -523,6 +567,7 @@ word __en-at-clause
         sts list-empty? if 0 ret end
         sts list-last
         let st in
+            st tok __en-elsewhere? if 0 ret end
             st "form" map-get drop "variant" string-equal? if st tok __en-variant-step ret end
             st "depth" map-get drop ct-control-depth == not if 0 ret end
             tok token-lexeme "end" string-equal? if
@@ -608,14 +653,14 @@ word __en-members
                 let s in
                     s try-string>int if
                         named not if
-                            form " " string-append t token-lexeme string-append
+                            form " " string-append t __en-shown-type string-append
                             ": a value comes after a name, but '" string-append s string-append
                             "' follows " string-append
                             k 0 == if "the type's name" else "a value" end string-append tok __en-err
                         end
                         form "bits" string-equal? if
                             dup __en-bit? not if
-                                "bits " t token-lexeme string-append ": " string-append s string-append
+                                "bits " t __en-shown-type string-append ": " string-append s string-append
                                 " is not a bit (a power of two from 1 to 2^62)" string-append tok __en-err
                             end
                         end
@@ -624,18 +669,18 @@ word __en-members
                     else
                         drop
                         s __en-name? not s "case" string-equal? or if
-                            form " " string-append t token-lexeme string-append ": '" string-append
+                            form " " string-append t __en-shown-type string-append ": '" string-append
                             s string-append "' is not a name (an identifier) or an integer value" string-append
                             tok __en-err
                         end
                         out list-length for j in
                             out j list-get "name" map-get drop s string-equal? if
-                                form " " string-append t token-lexeme string-append ": the name '" string-append
+                                form " " string-append t __en-shown-type string-append ": the name '" string-append
                                 s string-append "' is there twice" string-append tok __en-err
                             end
                         end
                         form "bits" string-equal? next __en-bit? not and if
-                            "bits " t token-lexeme string-append ": " string-append s string-append
+                            "bits " t __en-shown-type string-append ": " string-append s string-append
                             " would be past bit 62, the last a bits type has" string-append tok __en-err
                         end
                         map-new "name" s map-set
@@ -647,7 +692,7 @@ word __en-members
                 end
             end
         end
-        out list-empty? if form " " string-append t token-lexeme string-append " has no names" string-append t __en-err end
+        out list-empty? if form " " string-append t __en-shown-type string-append " has no names" string-append t __en-err end
         out
     end
 end
@@ -660,7 +705,7 @@ word __en-distinct
         ms list-length for k in
             k for j in
                 ms j list-get "value" map-get drop ms k list-get "value" map-get drop == if
-                    form " " string-append t token-lexeme string-append ": " string-append
+                    form " " string-append t __en-shown-type string-append ": " string-append
                     ms k list-get "name" map-get drop string-append "'s value " string-append
                     ms k list-get "value" map-get drop int>string string-append " is also " string-append
                     ms j list-get "name" map-get drop string-append "'s" string-append
@@ -839,7 +884,7 @@ compile-only
 #__en-verr [*, t, message | tok] -> [*]
 # Stops the compile with "variant T: message" at tok.
 word __en-verr
-    >r swap "variant " swap token-lexeme string-append ": " string-append swap string-append r> __en-err
+    >r swap "variant " swap __en-shown-type string-append ": " string-append swap string-append r> __en-err
 end
 compile-only
 
@@ -880,7 +925,7 @@ compile-only
 word __en-cases
     0 list-new
     let t toks i out in
-        toks list-empty? if "variant " t token-lexeme string-append " has no cases" string-append t __en-err end
+        toks list-empty? if "variant " t __en-shown-type string-append " has no cases" string-append t __en-err end
         toks 0 list-get token-lexeme "case" string-equal? not if
             t "'" toks 0 list-get token-lexeme string-append "' comes before the first case" string-append
             toks 0 list-get __en-verr

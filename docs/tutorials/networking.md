@@ -350,6 +350,8 @@ word client
       let n in buf n "client got: %s\n" printf end
       fd sock_close
     end
+    sa SOCKADDR_SIZE free
+    buf 64 free
   end
 end
 
@@ -357,13 +359,14 @@ word main
   INADDR_LOOPBACK 0 udp_bind
   SOCKADDR_SIZE alloc 64 alloc
   let fd sa buf in
+    defer fd sock_close sa SOCKADDR_SIZE free buf 64 free end
     fork
     let pid in
       pid 0 == if fd sock_local_port client 0 exit end
       fd buf 64 sa sock_recvfrom             # sa becomes the sender
       let n in
         buf n "server got: %s\n" printf
-        n "%d" sprintf let text:str in fd text sa sock_sendto ignore end
+        n "%d" sprintf let text:str in fd text sa sock_sendto ignore text str_free end
       end
       pid wait_code drop
     end

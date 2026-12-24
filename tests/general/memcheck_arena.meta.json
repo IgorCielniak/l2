@@ -1,0 +1,5 @@
+{
+  "description": "--check-memory: arena blocks written past their end or before their start, found at arena_release and at arena_reset; exit 1",
+  "compile_args": ["--check-memory"],
+  "expected_exit": 1
+}

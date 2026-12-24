@@ -76,6 +76,8 @@ syn region l2AsmBody matchgroup=l2AsmBrace start=/{/ end=/}/ contained
       \ contains=@l2Nasm,l2AsmLabel,l2AsmComment
 
 syn keyword l2Define const nextgroup=l2ConstName skipwhite
+" (embed NAME "path"; a program's own word may have the name)
+syn match l2Define /\<embed\ze\s\+[^ \t"]\+\s\+"/ nextgroup=l2ConstName skipwhite
 syn match l2ConstName /[^ \t()\[\]{};,#"'`]\+/ contained
 
 syn keyword l2Structure struct cstruct cunion nextgroup=l2TypeName skipwhite

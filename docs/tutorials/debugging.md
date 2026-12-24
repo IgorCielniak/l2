@@ -10,7 +10,8 @@ the tools that close that gap, roughly in the order you reach for them:
    `--crash-handler`, and `--debug`, which turns most of them on);
 3. gdb on a `--debug` build, with L2's words and source lines;
 4. printing the stack from inside the program (`debug.sl`);
-5. `--leak-check` for memory and file descriptors;
+5. `--leak-check` for memory and file descriptors, and `--check-memory` for
+   blocks written past their end or after their free;
 6. the profiler, and the optimization levels it helps you choose between.
 
 It assumes [getting started](getting_started.md), which introduces compile errors
@@ -666,6 +667,85 @@ end
 
 A test that runs some code and checks that `halloc_count` is back where it was
 catches such leaks in that code.
+
+## Overruns, double frees and use after free
+
+A write one byte past a block's end usually lands in the allocator's own
+bookkeeping or the next block, and the program goes on until something far away
+breaks. `--check-memory` builds the program with checking allocators: each block
+of `halloc`, `salloc`, `blk_alloc` and `arena_alloc` (and the words built on them:
+strings, `strbuf.sl`, the containers) gets 16 guard bytes before it and at least 16
+after it, a freed block is filled with `0xfd` and kept out of reuse for a while
+(8 MiB or 32768 blocks), and the guards and the freed blocks are checked when a
+block is freed and when the program exits:
+
+```l2
+import stdlib.sl
+import hma.sl
+
+#copy0 [*, addr | len] -> [* | buf]
+# The string copied into a new block with a 0 after it, as C wants it; but
+# the block has no room for the 0.
+word copy0
+    let a n in
+        n halloc
+        dup a n memcpy 2drop
+        dup n + 0 c!
+    end
+end
+
+word main
+    "hello" copy0
+    dup 5 puts
+    hfree
+    0
+end
+```
+
+```bash
+selfhost/l2s copy.sl --check-memory && ./copy; echo "exit $?"
+```
+
+```text
+hello
+memcheck: overrun: a block of 5 bytes from halloc written past its end, at byte 5
+  allocated by halloc in copy0 <- main
+  found when freed by hfree in main
+memcheck: 1 error
+exit 1
+```
+
+The report names the word that allocated the block and its callers, then where
+the damage was found; a double free names the first free too, and a write to a
+freed block names where it was freed (`found at exit` when no later free looked at
+it). A free of an address that is no block's start, or of a block by the wrong
+allocator's free (an `salloc` block with `hfree`), is reported and the block left
+alone. After any report the program exits with status 1 (or its own, when that is
+not 0). A word whose last call is compiled as a jump (a tail call) is not in the
+chains, as in a crash report. `halloc_count` counts the live checked blocks.
+
+`--check-memory=full` also checks every `@`, `!`, `c@`, `c!` and `+!` that touches
+a guard or a freed block's page, as it happens, and names the word that did it.
+It builds the program as `-O0` (where every access is a call that can check), so
+it runs several times slower:
+
+```text
+memcheck: overrun: a write of 1 byte to a block of 5 bytes from halloc, at byte 5
+  written by c! in copy0 <- main
+  allocated by halloc in copy0 <- main
+hello
+memcheck: 1 error
+```
+
+Both turn on `--crash-handler`, whose tables give the chains. They check a
+program (`--artifact exe`, also under `--run`, `--ct-run-main` and `--leak-check`);
+for a library they do nothing. Without them nothing changes: a normal build is the
+same code.
+
+In a program that calls C functions, C's `malloc`, `calloc`, `realloc` and `free`
+are checked too, from the program's start to its exit: the program has its own, which
+the C libraries call as well, so an overrun of a `strdup` copy is found.
+`aligned_alloc`'s blocks and those of `alloc` and `map_alloc` are not checked.
 
 ## Profiling
 

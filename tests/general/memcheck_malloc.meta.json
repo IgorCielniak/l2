@@ -1,0 +1,7 @@
+{
+  "description": "--check-memory with C's malloc, free, calloc, realloc and strdup: an overrun, an underrun and a use after free",
+  "compile_args": ["--check-memory"],
+  "expected_exit": 1,
+  "ct_run_main": false,
+  "skip_flags": {"--check-memory=full": "it reports each write as it happens (test_runtime_checks.sl has those reports)"}
+}

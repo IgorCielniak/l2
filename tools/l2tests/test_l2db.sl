@@ -112,7 +112,7 @@ end
 
 test "a signal, stepi, regs and x"
     CRASH "--debug -O0" build
-    "p" "break bad\nrun\nstepi\nregs\nx 0 1\nc\nwhere\nc\nq\n" l2db
+    "p" "break bad\nrun\nstepi\nregs\nx 0 1\nc\nwhere\nc\nc\nq\n" l2db
     ok
     out "Breakpoint 1, bad at p.sl:4\n" assert-contains
     out "(l2db) 0x" assert-contains
@@ -121,7 +121,8 @@ test "a signal, stepi, regs and x"
     out "0x0: 0x0  0\n" assert-contains
     out "Program received SIGSEGV\nbad at p.sl:5\n5\t    0 @\n" assert-contains
     out "#0  bad at p.sl:5\n#1  main at p.sl:12\n" assert-contains
-    out "[exited with code 139]" assert-contains
+    # (the crash handler's report, then the signal again)
+    out "[ended by SIGSEGV]" assert-contains
 end
 
 test "a program without a line table"

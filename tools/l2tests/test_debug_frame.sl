@@ -435,3 +435,71 @@ test-each "nasm's macros in an :asm body" ( "--profile" ) ( "--crash-handler" ) 
         end
     end
 end
+
+# ---- An uncaught throw's report -------------------------------------------
+
+const THROWS "import stdlib.sl
+import except.sl
+import gen.sl
+word deep 1 if ENOENT neg throw end end
+word anew try deep catch dup err_code drop rethrow end end
+word fin try anew finally 1 drop end end
+word unwinds defer 1 drop end \"left\" throw_msg end
+word inside \"in a generator\" throw_msg end
+word gives 1 gen_yield inside end
+word caught try 5 throw catch drop end end
+word main
+    argc 1 == if fin end
+    argc 2 == if caught \"after\" throw_msg end
+    argc 3 == if q( caught unwinds ) qcall end
+    argc 4 == if &gives gen_new dup gen_next 2drop gen_next 2drop end
+    0
+end
+"
+
+#throws [*, exe, exe_len, args, args_len, want | want_len] -> [*]
+# The program ends with 70 and reports that on stderr.
+word throws
+    let exe en a an w wn in
+        exe en cmd_new a an args scratch cmd_cwd run
+        code 70 assert= err w wn assert-str=
+    end
+end
+
+test-each "an uncaught throw names its word" ( "--debug" ) ( "--debug --backend nasm" ) ( "--debug --check-rstack" ) ( "--debug --libc" )
+    let f fn in
+        "throws" scratch-path
+        let exe en in
+            compiler-path "throws.sl" THROWS write-scratch exe en f fn build-in
+            # (caught, thrown again by rethrow and by finally: the first throw)
+            exe en "" "uncaught error: No such file or directory (-2)\n  thrown in word deep\n" throws
+            exe en "a" "uncaught error: after\n  thrown in word main\n" throws
+            exe en "a b" "uncaught error: left\n  thrown in word unwinds\n" throws
+            exe en "a b c" "uncaught error: in a generator\n  thrown in word inside\n" throws
+        end
+    end
+end
+
+test "an uncaught throw without --debug"
+    "throws" scratch-path
+    let exe en in
+        compiler-path "throws.sl" THROWS write-scratch exe en "" build-in
+        exe en "" "uncaught error: No such file or directory (-2)\n" throws
+        exe en "a b c" "uncaught error: in a generator\n" throws
+    end
+end
+
+test "an uncaught throw on a thread names its word"
+    "throwt" scratch-path
+    let exe en in
+        compiler-path "throwt.sl" "import stdlib.sl
+import except.sl
+import threads.sl
+word worker drop \"on a thread\" throw_msg 0 end
+word main &worker 0 thread_spawn thread_join drop 0 end
+" write-scratch exe en "--debug" build-in
+        # (it ends the thread; its frames are the few cells at the stack's end)
+        exe en cmd_new run
+        err "uncaught error: on a thread\n  thrown in word worker\n" assert-str=
+    end
+end

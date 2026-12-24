@@ -832,6 +832,9 @@ Common options:
   [Optimization levels](#optimization-levels)); `-O3` is the one for release builds
   (`l2 build --release`); the last `-O` given counts
 - `--run`: Run the program once built (the arguments after `--` are its own)
+- `--build [DIR|FILE] [-- ARGS]`: Compile a build script (`DIR/build.sl`, `FILE`, else
+  `./build.sl`) and run it in its directory, as `l2 build` does (see
+  [docs/tutorials/build.md](docs/tutorials/build.md))
 - `--debug`, `--crash-handler`, `--profile`, `--coverage`: builds for gdb, crash
   reports, profiles and coverage (see [Debugging & Profiling](#debugging--profiling))
 - `--backend nasm`: Assemble with nasm instead of the own assembler
@@ -1110,6 +1113,13 @@ echo $?                              # 1 when something leaked
 A `word` definition is not inlined into its callers under `--leak-check`, so the
 report names it.
 `--libc` cannot be combined with `--leak-check` or `--ct-run-main`.
+
+`--check-memory` builds the program with checking allocators: `halloc`, `salloc`,
+`blk_alloc` and `arena_alloc` blocks (and C's `malloc`'s) get guard bytes, freed
+blocks are poisoned and quarantined, and overruns, double frees and writes after a free are reported (at the
+free and at exit) with the words that allocated and freed the block;
+`--check-memory=full` checks every `@` and `!` too. See
+[the debugging tutorial](docs/tutorials/debugging.md#overruns-double-frees-and-use-after-free).
 
 `--check-rstack` (or `L2_CHECK_RSTACK=1`) checks that every word leaves the return stack
 as its comment says (as it found it, unless an `R:` effect says otherwise; see

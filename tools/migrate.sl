@@ -325,6 +325,8 @@ word lx-step
             i 1 +
             with j in
                 while a n j @ lx-word-end? not do j j @ 1 + ! end
+                # (a [] right after a word is a part of it: S.tags[])
+                a n j @ '[' lx-at? if a n j @ 1 + ']' lx-at? if j j @ 2 + ! end end
                 a n i j @ i - lx-word
             end
         end

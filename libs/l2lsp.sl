@@ -220,6 +220,8 @@ word __ll_word_end
         do
             1 +
         end
+        # (a [] right after a word is a part of it: S.tags[])
+        dup 1 + n < if a over + c@ 91 == a 2 pick 1 + + c@ 93 == and if 2 + end end
         LK_WORD
     end
 end

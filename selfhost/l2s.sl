@@ -170,7 +170,7 @@ import errno.sl only strerror
 # l2s's variables: a cell each, in its bss, and the globals of its files
 # (libl2s keeps all of them for each of its contexts: from l2s_vars to
 # l2s_vars_end, and from l2s-globals to l2s-globals-end)
-word l2s-vars-decl "alignb 16\nl2s_vars: resb 0x4b00" ct-output-append-bss end
+word l2s-vars-decl "alignb 16\nl2s_vars: resb 0x4b08" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
 global l2s-globals
@@ -8917,7 +8917,7 @@ word zero-pages
     end
 end
 
-inline :asm gt-last [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4af8] } ;   # grow-table's last mapping (0: none)
+inline :asm gt-last [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4b00] } ;   # grow-table's last mapping (0: none)
 
 #grow-table [*, name | name-len] -> [* | addr]
 # The room of a table that grows: zeros in a mapping of its own (kept), of

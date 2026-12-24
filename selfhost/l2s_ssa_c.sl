@@ -2226,6 +2226,42 @@ word ir_pure_keep?
     end
 end
 
+#ir_small_leaf? [*, b:IrBuilder | def:Definition] -> [* | flag:flag]
+# Whether def's body is a few ops that call no word written in L2 but one
+# that is a number, as a struct field's: inlined it is no longer than a
+# call to it.
+word ir_small_leaf?
+    0
+    let b:IrBuilder def:Definition i in
+        def.body.len@ 5 > if 0 ret end
+        while i def.body.len@ < do
+            def.body.data@ i Op.[]
+            let op:Op in
+                op.kind@ 1 == if op.data@ else 0 end if
+                    b.ctx@ EmitContext.dictionary@ op.data@ c-dictionary_lookup
+                    let w:Word in
+                        w not if 0 ret end
+                        w.definition@
+                        let d:Definition in
+                            d if d.body.len@ 1 != if 1 else d.body.data@ Op.kind@ end else 0 end if 0 ret end
+                        end
+                    end
+                end
+            end
+            i 1 + i!
+        end
+        1
+    end
+end
+
+#ir_inline_room? [*, b:IrBuilder | def:Definition] -> [* | flag:flag]
+# Whether def's body still fits in the ops a word may inline; a small leaf
+# always does.
+word ir_inline_room?
+    over IrBuilder.inlined_ops@ over Definition.body.len@ sx32 + 2048 <= if 2drop 1 ret end
+    ir_small_leaf?
+end
+
 #ir_inline_limit [*, place | def:Definition] -> [* | ops:int]
 # The most ops of a word copied into a caller at the place: more when
 # --profile-use's profile found the program both there and in the word.
@@ -2421,7 +2457,7 @@ word ir_flatten
                     goto sw_end_ir_flatten_2
                 end
                 word_.definition@ callee!
-                callee if word_.inline_def@ if 1 else emit_inline_ops @ if word_.noinline@ not else 0 end if b.callnot.addr word_.name@ strmap_get not else 0 end if callee.body.len@ sx32 fr.op.addr Op.loc@ callee ir_inline_limit <= else 0 end if b.inlined_ops@ callee.body.len@ sx32 + 2048 <= else 0 end end else 0 end small!
+                callee if word_.inline_def@ if 1 else emit_inline_ops @ if word_.noinline@ not else 0 end if b.callnot.addr word_.name@ strmap_get not else 0 end if callee.body.len@ sx32 fr.op.addr Op.loc@ callee ir_inline_limit <= else 0 end if b callee ir_inline_room? else 0 end end else 0 end small!
                 0 copies!
                 0 k_2!
                 while k_2 stack.len@ u< do

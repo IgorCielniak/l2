@@ -81965,28 +81965,28 @@ end
 word run-built
     opt-build @ if build-run-script ret end
     ct-tb-n @
-    with s in
+    let s in
         opt-dbg @ if "gdb --args" tb-append end
         # (its argv[0] the output's real path, as l2c's)
         out-path @ real-path
-        with a n in
-            a @ n @ "/" has-text? if
-                a @ n @ tb-quoted
+        let a n in
+            a n "/" has-text? if
+                a n tb-quoted
             else
-                " './" tb-append a @ n @ tb-append "'" tb-append
+                " './" tb-append a n tb-append "'" tb-append
             end
         end
         run-from @ if
             run-from @
-            with i in
-                while i @ argc < do
-                    argv i @ 8 * + @ dup strlen tb-quoted
-                    i i @ 1 + !
+            let i in
+                while i argc < do
+                    argv i 8 * + @ dup strlen tb-quoted
+                    i 1 + i!
                 end
             end
         end
-        ct-tb s @ + ct-tb-n @ s @ - sh-run
-        ct-tb-n s @ !
+        ct-tb s + ct-tb-n @ s - sh-run
+        ct-tb-n s !
         8 shr 255 band
     end
 end
@@ -81997,9 +81997,9 @@ end
 # The ticks as milliseconds with two decimals, right-aligned in width.
 word tr-tb-ms
     swap tr-ns 10000 /
-    with w c in
-        c @ 100 / dec-len 3 + w @ tb-pad
-        c @ 100 / tb-dec '.' tb-byte c @ 100 % dup 10 < if '0' tb-byte end tb-dec
+    let w c in
+        c 100 / dec-len 3 + w tb-pad
+        c 100 / tb-dec '.' tb-byte c 100 % dup 10 < if '0' tb-byte end tb-dec
     end
 end
 
@@ -82007,11 +82007,11 @@ end
 # The ticks' share of the compile's (tr's 208), as a percentage with one
 # decimal, right-aligned in width.
 word tr-tb-share
-    with k w in
-        k @ 1000 * tr @ 208 + @ 1 max /
-        with p in
-            p @ 10 / dec-len 3 + w @ tb-pad
-            p @ 10 / tb-dec '.' tb-byte p @ 10 % tb-dec '%' tb-byte
+    let k w in
+        k 1000 * tr @ 208 + @ 1 max /
+        let p in
+            p 10 / dec-len 3 + w tb-pad
+            p 10 / tb-dec '.' tb-byte p 10 % tb-dec '%' tb-byte
         end
     end
 end
@@ -82030,9 +82030,9 @@ end
 word tr-kids
     dup 56 + @ over 64 + @ + over 72 + @ +
     swap 40 + @
-    with k c in
-        while c @ do k k @ c @ 24 + @ + ! c c @ 48 + @ ! end
-        k @
+    let k c in
+        while c do k c 24 + @ + k! c 48 + @ c! end
+        k
     end
 end
 
@@ -82040,15 +82040,15 @@ end
 # A line of the phase tree: the name indented, the time, its share, the
 # phase's own time (self: -1 for none) and how often it ran.
 word tr-tb-line
-    with a n k sf d c in
+    let a n k sf d c in
         ct-tb-n @
-        with s0 in
-            d @ 2 * for ' ' tb-byte end
-            a @ n @ tb-append
-            ct-tb-n @ s0 @ - 46 tb-pad
-            k @ 11 tr-tb-ms k @ 8 tr-tb-share
-            sf @ 0 >= if sf @ 11 tr-tb-ms else 11 for ' ' tb-byte end end
-            c @ 1 > if "  x" tb-append c @ tb-dec end
+        let s0 in
+            d 2 * for ' ' tb-byte end
+            a n tb-append
+            ct-tb-n @ s0 - 46 tb-pad
+            k 11 tr-tb-ms k 8 tr-tb-share
+            sf 0 >= if sf 11 tr-tb-ms else 11 for ' ' tb-byte end end
+            c 1 > if "  x" tb-append c tb-dec end
             '\n' tb-byte
         end
     end
@@ -82057,18 +82057,18 @@ end
 #tr-tb-node [*, node | depth:int] -> [*]
 # The phase's lines and its children's.
 word tr-tb-node
-    with nd d in
-        nd @ 40 + @ nd @ 56 + @ or nd @ 64 + @ or nd @ 72 + @ or if
-            nd @ 24 + @ nd @ tr-kids - 0 max
+    let nd d in
+        nd 40 + @ nd 56 + @ or nd 64 + @ or nd 72 + @ or if
+            nd 24 + @ nd tr-kids - 0 max
         else -1 end
-        with sf in
-            nd @ @ nd @ 8 + @ nd @ 24 + @ sf @ d @ nd @ 32 + @ tr-tb-line
-            nd @ 56 + @ if "lexing" nd @ 56 + @ -1 d @ 1 + 0 tr-tb-line end
-            nd @ 64 + @ if "compile-time code" nd @ 64 + @ -1 d @ 1 + 0 tr-tb-line end
-            nd @ 72 + @ if "macros" nd @ 72 + @ -1 d @ 1 + 0 tr-tb-line end
-            nd @ 40 + @
-            with c in
-                while c @ do c @ d @ 1 + tr-tb-node c c @ 48 + @ ! end
+        let sf in
+            nd @ nd 8 + @ nd 24 + @ sf d nd 32 + @ tr-tb-line
+            nd 56 + @ if "lexing" nd 56 + @ -1 d 1 + 0 tr-tb-line end
+            nd 64 + @ if "compile-time code" nd 64 + @ -1 d 1 + 0 tr-tb-line end
+            nd 72 + @ if "macros" nd 72 + @ -1 d 1 + 0 tr-tb-line end
+            nd 40 + @
+            let c in
+                while c do c d 1 + tr-tb-node c 48 + @ c! end
             end
         end
     end
@@ -82085,23 +82085,23 @@ end
 #tr-js-node [* | node] -> [*]
 # The phase as JSON: its name, time, share, own time, runs and children.
 word tr-js-node
-    with nd in
-        "{\"name\": " tb-append nd @ @ nd @ 8 + @ tb-json
-        ", \"ms\": " tb-append nd @ 24 + @ tr-js-ms
-        ", \"self_ms\": " tb-append nd @ 24 + @ nd @ tr-kids - 0 max tr-js-ms
-        ", \"share\": " tb-append nd @ 24 + @ tr-js-share
-        ", \"count\": " tb-append nd @ 32 + @ tb-dec
+    let nd in
+        "{\"name\": " tb-append nd @ nd 8 + @ tb-json
+        ", \"ms\": " tb-append nd 24 + @ tr-js-ms
+        ", \"self_ms\": " tb-append nd 24 + @ nd tr-kids - 0 max tr-js-ms
+        ", \"share\": " tb-append nd 24 + @ tr-js-share
+        ", \"count\": " tb-append nd 32 + @ tb-dec
         ", \"children\": [" tb-append
         0
-        with any in
-            nd @ 56 + @ if any @ if ", " tb-append end any 1 ! "{\"name\": \"lexing\", \"ms\": " tb-append nd @ 56 + @ tr-js-ms '}' tb-byte end
-            nd @ 64 + @ if any @ if ", " tb-append end any 1 ! "{\"name\": \"compile-time code\", \"ms\": " tb-append nd @ 64 + @ tr-js-ms '}' tb-byte end
-            nd @ 72 + @ if any @ if ", " tb-append end any 1 ! "{\"name\": \"macros\", \"ms\": " tb-append nd @ 72 + @ tr-js-ms '}' tb-byte end
-            nd @ 40 + @
-            with c in
-                while c @ do
-                    any @ if ", " tb-append end any 1 !
-                    c @ tr-js-node c c @ 48 + @ !
+        let any in
+            nd 56 + @ if any if ", " tb-append end 1 any! "{\"name\": \"lexing\", \"ms\": " tb-append nd 56 + @ tr-js-ms '}' tb-byte end
+            nd 64 + @ if any if ", " tb-append end 1 any! "{\"name\": \"compile-time code\", \"ms\": " tb-append nd 64 + @ tr-js-ms '}' tb-byte end
+            nd 72 + @ if any if ", " tb-append end 1 any! "{\"name\": \"macros\", \"ms\": " tb-append nd 72 + @ tr-js-ms '}' tb-byte end
+            nd 40 + @
+            let c in
+                while c do
+                    any if ", " tb-append end 1 any!
+                    c tr-js-node c 48 + @ c!
                 end
             end
         end
@@ -82114,21 +82114,21 @@ end
 # (taken: a byte by entry), -1 for none.
 word tr-def-top
     -1 0
-    with tk best bt in
+    let tk best bt in
         tr @ 120 + @ nwords @ min
-        with lim in
+        let lim in
             0
-            with i in
-                while i @ lim @ < do
-                    tk @ i @ + c@ 0 == if
-                        tr @ 112 + @ i @ 16 * + dup @ swap 8 + @ +
-                        dup bt @ > if bt swap ! best i @ ! else drop end
+            let i in
+                while i lim < do
+                    tk i + c@ 0 == if
+                        tr @ 112 + @ i 16 * + dup @ swap 8 + @ +
+                        dup bt > if bt! i best! else drop end
                     end
-                    i i @ 1 + !
+                    i 1 + i!
                 end
             end
         end
-        best @
+        best
     end
 end
 
@@ -82136,10 +82136,10 @@ end
 # The definition's file and line ("FILE:LINE").
 word tr-tb-place
     lw-rec
-    with r in
-        r @ 8 + @
-        with f in
-            f @ if f @ @ f @ 8 + @ tb-append ':' tb-byte r @ 32 + @ tb-dec end
+    let r in
+        r 8 + @
+        let f in
+            f if f @ f 8 + @ tb-append ':' tb-byte r 32 + @ tb-dec end
         end
     end
 end
@@ -82148,35 +82148,35 @@ end
 # The definitions that took the most time to compile (tr's 136 of them).
 word tr-defs
     nwords @ 1 + tr-zalloc 0
-    with js tk k in
-        js @ if ", \"definitions\": [" tb-append else
+    let js tk k in
+        js if ", \"definitions\": [" tb-append else
             "\ndefinitions that took the most time (parse and emission)\n" tb-append
             "      total ms    parse ms     emit ms  definition\n" tb-append
         end
         tr @ 112 + @ if
-            while k @ tr @ 136 + @ < do
-                tk @ tr-def-top
+            while k tr @ 136 + @ < do
+                tk tr-def-top
                 dup 0 < if drop break end
-                dup tk @ + 1 c!
+                dup tk + 1 c!
                 dup 128 * dict + swap 16 * tr @ 112 + @ +
-                with e r in
-                    js @ if
-                        k @ if ", " tb-append end
-                        "{\"name\": " tb-append e @ Entry.name@ e @ Entry.name_len@ tb-json
-                        ", \"place\": \"" tb-append e @ tr-tb-place
-                        "\", \"ms\": " tb-append r @ @ r @ 8 + @ + tr-js-ms
-                        ", \"parse_ms\": " tb-append r @ @ tr-js-ms
-                        ", \"emit_ms\": " tb-append r @ 8 + @ tr-js-ms '}' tb-byte
+                let e r in
+                    js if
+                        k if ", " tb-append end
+                        "{\"name\": " tb-append e Entry.name@ e Entry.name_len@ tb-json
+                        ", \"place\": \"" tb-append e tr-tb-place
+                        "\", \"ms\": " tb-append r @ r 8 + @ + tr-js-ms
+                        ", \"parse_ms\": " tb-append r @ tr-js-ms
+                        ", \"emit_ms\": " tb-append r 8 + @ tr-js-ms '}' tb-byte
                     else
-                        r @ @ r @ 8 + @ + 14 tr-tb-ms r @ @ 12 tr-tb-ms r @ 8 + @ 12 tr-tb-ms
-                        "  " tb-append e @ Entry.name@ e @ Entry.name_len@ tb-append "  " tb-append e @ tr-tb-place '\n' tb-byte
+                        r @ r 8 + @ + 14 tr-tb-ms r @ 12 tr-tb-ms r 8 + @ 12 tr-tb-ms
+                        "  " tb-append e Entry.name@ e Entry.name_len@ tb-append "  " tb-append e tr-tb-place '\n' tb-byte
                     end
                 end
-                k k @ 1 + !
+                k 1 + k!
             end
         end
-        js @ if ']' tb-byte end
-        tk @ hfree
+        js if ']' tb-byte end
+        tk hfree
     end
 end
 
@@ -82185,26 +82185,26 @@ end
 # added to list (16 bytes each: the caller's entry, 0 for the source, and
 # calls; 64 at most, the count in its 1024th cell).
 word tr-callers
-    with nd e l in
-        nd @ @ e @ == if
-            nd @ 24 + @ @
-            with c in
-                l @ 8192 + @
+    let nd e l in
+        nd @ e == if
+            nd 24 + @ @
+            let c in
+                l 8192 + @
                 0
-                with n j in
-                    while j @ n @ < if l @ j @ 16 * + @ c @ != else 0 end do j j @ 1 + ! end
-                    j @ n @ == n @ 64 < and if
-                        l @ j @ 16 * + c @ ! l @ j @ 16 * + 8 + 0 ! l @ 8192 + n @ 1 + !
+                let n j in
+                    while j n < if l j 16 * + @ c != else 0 end do j 1 + j! end
+                    j n == n 64 < and if
+                        l j 16 * + c ! l j 16 * + 8 + 0 ! l 8192 + n 1 + !
                     end
-                    j @ n @ < j @ n @ == n @ 64 < and or if
-                        l @ j @ 16 * + 8 + dup @ nd @ 64 + @ + !
+                    j n < j n == n 64 < and or if
+                        l j 16 * + 8 + dup @ nd 64 + @ + !
                     end
                 end
             end
         end
-        nd @ 32 + @
-        with c in
-            while c @ do c @ e @ l @ tr-callers c c @ 40 + @ ! end
+        nd 32 + @
+        let c in
+            while c do c e l tr-callers c 40 + @ c! end
         end
     end
 end
@@ -82213,14 +82213,14 @@ end
 # The caller (see tr-callers) with the most calls left, 0 for none.
 word tr-best-caller
     0 0 0
-    with l best bc j in
-        while j @ l @ 8192 + @ < do
-            l @ j @ 16 * + 8 + @ bc @ > if
-                l @ j @ 16 * + best swap ! l @ j @ 16 * + 8 + @ bc swap !
+    let l best bc j in
+        while j l 8192 + @ < do
+            l j 16 * + 8 + @ bc > if
+                l j 16 * + best! l j 16 * + 8 + @ bc!
             end
-            j j @ 1 + !
+            j 1 + j!
         end
-        best @
+        best
     end
 end
 
@@ -82229,43 +82229,43 @@ end
 # and its callers (the 3 with the most calls).
 word tr-ct-word
     8200 tr-zalloc
-    with e r js first l in
-        tr @ 88 + @ e @ l @ tr-callers
-        js @ if
-            first @ not if ", " tb-append end
-            "{\"name\": " tb-append e @ @ e @ 8 + @ tb-json
-            ", \"macro\": " tb-append e @ tr-macro? if "true" else "false" end tb-append
-            ", \"calls\": " tb-append r @ @ tb-dec
-            ", \"self_ms\": " tb-append r @ 8 + @ tr-js-ms
-            ", \"total_ms\": " tb-append r @ 16 + @ tr-js-ms
+    let e r js first l in
+        tr @ 88 + @ e l tr-callers
+        js if
+            first not if ", " tb-append end
+            "{\"name\": " tb-append e @ e 8 + @ tb-json
+            ", \"macro\": " tb-append e tr-macro? if "true" else "false" end tb-append
+            ", \"calls\": " tb-append r @ tb-dec
+            ", \"self_ms\": " tb-append r 8 + @ tr-js-ms
+            ", \"total_ms\": " tb-append r 16 + @ tr-js-ms
             ", \"callers\": [" tb-append
         else
-            r @ @ dup dec-len 10 tb-pad tb-dec r @ 8 + @ 12 tr-tb-ms r @ 16 + @ 12 tr-tb-ms
-            "  " tb-append e @ @ e @ 8 + @ tb-append e @ tr-macro? if " (macro)" tb-append end
+            r @ dup dec-len 10 tb-pad tb-dec r 8 + @ 12 tr-tb-ms r 16 + @ 12 tr-tb-ms
+            "  " tb-append e @ e 8 + @ tb-append e tr-macro? if " (macro)" tb-append end
         end
-        js @ if 64 else 3 end 0
-        with lim k in
-            while k @ lim @ < do
-                l @ tr-best-caller
+        js if 64 else 3 end 0
+        let lim k in
+            while k lim < do
+                l tr-best-caller
                 dup 0 == if drop break end
-                with c in
-                    js @ if
-                        k @ if ", " tb-append end
+                let c in
+                    js if
+                        k if ", " tb-append end
                         "{\"name\": " tb-append
-                        c @ @ if c @ @ dup @ swap 8 + @ tb-json else "\"(source)\"" tb-append end
-                        ", \"calls\": " tb-append c @ 8 + @ tb-dec '}' tb-byte
+                        c @ if c @ dup @ swap 8 + @ tb-json else "\"(source)\"" tb-append end
+                        ", \"calls\": " tb-append c 8 + @ tb-dec '}' tb-byte
                     else
-                        k @ if ", " else "  <- " end tb-append
-                        c @ @ if c @ @ dup @ swap 8 + @ tb-append else "(source)" tb-append end
-                        " x" tb-append c @ 8 + @ tb-dec
+                        k if ", " else "  <- " end tb-append
+                        c @ if c @ dup @ swap 8 + @ tb-append else "(source)" tb-append end
+                        " x" tb-append c 8 + @ tb-dec
                     end
-                    c @ 8 + 0 !
+                    c 8 + 0 !
                 end
-                k k @ 1 + !
+                k 1 + k!
             end
         end
-        js @ if "]}" tb-append else '\n' tb-byte end
-        l @ hfree
+        js if "]}" tb-append else '\n' tb-byte end
+        l hfree
     end
 end
 
@@ -82274,46 +82274,46 @@ end
 # 50 in JSON), with their callers.
 word tr-ct-section
     tr-agg 0 0
-    with js tab k any in
-        js @ if ", \"compile_time\": [" tb-append else
+    let js tab k any in
+        js if ", \"compile_time\": [" tb-append else
             "\ncompile-time code by the time in its own code\n" tb-append
             "     calls     self ms    total ms  word <- its callers\n" tb-append
         end
         nwords @ 1 + tr-zalloc
-        with tk in
-            while k @ js @ if 50 else 20 end < do
+        let tk in
+            while k js if 50 else 20 end < do
                 -1 0 0
-                with best bs i in
-                    while i @ nwords @ < do
-                        tk @ i @ + c@ 0 == tab @ i @ 24 * + @ 0 > and if
-                            tab @ i @ 24 * + 8 + @ bs @ > best @ 0 < or if
-                                i @ best swap ! tab @ i @ 24 * + 8 + @ bs swap !
+                let best bs i in
+                    while i nwords @ < do
+                        tk i + c@ 0 == tab i 24 * + @ 0 > and if
+                            tab i 24 * + 8 + @ bs > best 0 < or if
+                                i best! tab i 24 * + 8 + @ bs!
                             end
                         end
-                        i i @ 1 + !
+                        i 1 + i!
                     end
-                    best @ 0 < if break end
-                    tk @ best @ + 1 c!
-                    best @ 128 * dict + tab @ best @ 24 * + js @ any @ not tr-ct-word
-                    any 1 !
+                    best 0 < if break end
+                    tk best + 1 c!
+                    best 128 * dict + tab best 24 * + js any not tr-ct-word
+                    1 any!
                 end
-                k k @ 1 + !
+                k 1 + k!
             end
-            tk @ hfree
+            tk hfree
         end
-        js @ if ']' tb-byte else any @ not if "  (none)\n" tb-append end end
-        tab @ hfree
+        js if ']' tb-byte else any not if "  (none)\n" tb-append end end
+        tab hfree
     end
 end
 
 #tr-tb-text [*, addr:ptr, n:int | json] -> [*]
 # The text, as it is or (json) escaped for a JSON string.
 word tr-tb-text
-    with a n js in
-        js @ not if a @ n @ tb-append ret end
+    let a n js in
+        js not if a n tb-append ret end
         0
-        with i in
-            while i @ n @ < do a @ i @ + c@ tb-json-byte i i @ 1 + ! end
+        let i in
+            while i n < do a i + c@ tb-json-byte i 1 + i! end
         end
     end
 end
@@ -82321,13 +82321,13 @@ end
 #tr-tb-frame [*, node | json] -> [*]
 # A call tree node's frame: its word's name, or its line (FILE:LINE).
 word tr-tb-frame
-    with nd js in
-        nd @ @ if nd @ @ dup @ swap 8 + @ js @ tr-tb-text ret end
-        nd @ 8 + @
-        with f in
-            f @ if f @ @ f @ 8 + @ js @ tr-tb-text else "?" tb-append end
+    let nd js in
+        nd @ if nd @ dup @ swap 8 + @ js tr-tb-text ret end
+        nd 8 + @
+        let f in
+            f if f @ f 8 + @ js tr-tb-text else "?" tb-append end
         end
-        ':' tb-byte nd @ 16 + @ tb-dec
+        ':' tb-byte nd 16 + @ tb-dec
     end
 end
 
@@ -82336,32 +82336,32 @@ end
 # frame's own code) of the node and its children; n: the stacks written
 # before (the count after).
 word tr-stack-node
-    with nd d js p n in
-        d @ 4096 < if
-            p @ d @ 8 * + nd @ !
-            d @ 0 > nd @ 48 + @ 0 > and if
-                js @ if n @ if ", " tb-append end '"' tb-byte end
+    let nd d js p n in
+        d 4096 < if
+            p d 8 * + nd !
+            d 0 > nd 48 + @ 0 > and if
+                js if n if ", " tb-append end '"' tb-byte end
                 1
-                with i in
-                    while i @ d @ <= do
-                        i @ 1 > if ';' tb-byte end
-                        p @ i @ 8 * + @ js @ tr-tb-frame
-                        i i @ 1 + !
+                let i in
+                    while i d <= do
+                        i 1 > if ';' tb-byte end
+                        p i 8 * + @ js tr-tb-frame
+                        i 1 + i!
                     end
                 end
-                ' ' tb-byte nd @ 48 + @ tr-ns 1000 / tb-dec
-                js @ if '"' tb-byte else '\n' tb-byte end
-                n n @ 1 + !
+                ' ' tb-byte nd 48 + @ tr-ns 1000 / tb-dec
+                js if '"' tb-byte else '\n' tb-byte end
+                n 1 + n!
             end
-            nd @ 32 + @
-            with c in
-                while c @ do
-                    c @ d @ 1 + js @ p @ n @ tr-stack-node n swap !
-                    c c @ 40 + @ !
+            nd 32 + @
+            let c in
+                while c do
+                    c d 1 + js p n tr-stack-node n!
+                    c 40 + @ c!
                 end
             end
         end
-        n @
+        n
     end
 end
 
@@ -82369,24 +82369,24 @@ end
 # The call tree's collapsed stacks.
 word tr-stacks
     4100 8 * halloc
-    with js p in
-        tr @ 88 + @ 0 js @ p @ 0 tr-stack-node drop
-        p @ hfree
+    let js p in
+        tr @ 88 + @ 0 js p 0 tr-stack-node drop
+        p hfree
     end
 end
 
 #tr-write [*, addr:ptr, n:int | path:ptr] -> [*]
 # The text written to path (a C string; 0: stderr, -: stdout).
 word tr-write
-    with a n p in
-        p @ 0 == if 2 a @ n @ write-all ret end
-        p @ dup strlen "-" s= if 1 a @ n @ write-all ret end
-        p @ oa-mkdirs
-        p @ 0x241 420 syscall.open
+    let a n p in
+        p 0 == if 2 a n write-all ret end
+        p dup strlen "-" s= if 1 a n write-all ret end
+        p oa-mkdirs
+        p 0x241 420 syscall.open
         dup 0 < if
-            drop 2 "[error] cannot write " write-all 2 p @ dup strlen write-all 2 "\n" write-all ret
+            drop 2 "[error] cannot write " write-all 2 p dup strlen write-all 2 "\n" write-all ret
         end
-        dup a @ n @ write-all syscall.close drop
+        dup a n write-all syscall.close drop
     end
 end
 
@@ -82400,36 +82400,36 @@ word tr-report
     tr @ 64 + dup @ -2 band !
     tr-calibrate
     tr @
-    with t in
-        t @ @ 24 + tr-tsc t @ 48 + @ - !
-        t @ @ 32 + 1 !
-        t @ 56 + @ t-start @ - 0 max t @ 200 + @ * 1000 /
-        t @ @ "startup" tr-node dup 32 + 1 ! 24 + over !
-        t @ @ 24 + dup @ rot + !
-        t @ 208 + t @ @ 24 + @ !
+    let t in
+        t @ 24 + tr-tsc t 48 + @ - !
+        t @ 32 + 1 !
+        t 56 + @ t-start @ - 0 max t 200 + @ * 1000 /
+        t @ "startup" tr-node dup 32 + 1 ! 24 + over !
+        t @ 24 + dup @ rot + !
+        t 208 + t @ 24 + @ !
         ct-tb-n @
-        with s in
-            t @ 144 + @ if
-                "{\"total_ms\": " tb-append t @ 208 + @ tr-js-ms
-                ", \"phases\": " tb-append t @ @ tr-js-node
+        let s in
+            t 144 + @ if
+                "{\"total_ms\": " tb-append t 208 + @ tr-js-ms
+                ", \"phases\": " tb-append t @ tr-js-node
                 1 tr-defs 1 tr-ct-section
                 ", \"stacks\": [" tb-append 1 tr-stacks "]}\n" tb-append
             else
-                "time report: " tb-append t @ 208 + @ 0 tr-tb-ms " ms in all\n" tb-append
+                "time report: " tb-append t 208 + @ 0 tr-tb-ms " ms in all\n" tb-append
                 "phase" tb-append 41 for ' ' tb-byte end
                 "         ms   share     self ms\n" tb-append
-                t @ @ 0 tr-tb-node
+                t @ 0 tr-tb-node
                 0 tr-defs 0 tr-ct-section
             end
-            ct-tb s @ + ct-tb-n @ s @ - t @ 152 + @ tr-write
-            ct-tb-n s @ !
+            ct-tb s + ct-tb-n @ s - t 152 + @ tr-write
+            ct-tb-n s !
         end
-        t @ 160 + @ if
+        t 160 + @ if
             ct-tb-n @
-            with s in
+            let s in
                 0 tr-stacks
-                ct-tb s @ + ct-tb-n @ s @ - t @ 160 + @ tr-write
-                ct-tb-n s @ !
+                ct-tb s + ct-tb-n @ s - t 160 + @ tr-write
+                ct-tb-n s !
             end
         end
     end
@@ -82474,116 +82474,116 @@ word l2s-main
         while i @ argc < do
             argv i @ 8 * + @ dup strlen
             over c@ '-' == over 2 >= and if over 1 + c@ else 0 end
-            with a n opt in
+            let a n opt in
                 # (--macro-profile's value: the next argument, unless an option)
-                take @ 7 == a @ c@ '-' == and if take 0 ! end
+                take @ 7 == a c@ '-' == and if take 0 ! end
                 # (--ct-profile's: the next argument, unless an option or a .sl file)
-                take @ 8 == if a @ c@ '-' == a @ n @ ".sl" has-text? or if take 0 ! end end
+                take @ 8 == if a c@ '-' == a n ".sl" has-text? or if take 0 ! end end
                 # (--dump-cfg's: the next argument, unless an option)
-                take @ 9 == a @ c@ '-' == and if take 0 ! end
+                take @ 9 == a c@ '-' == and if take 0 ! end
                 # (--time-report's: as --ct-profile's)
-                take @ 10 == if a @ c@ '-' == a @ n @ ".sl" has-text? or if take 0 ! end end
-                a @ n @ "--" s= take @ 0 == and if
+                take @ 10 == if a c@ '-' == a n ".sl" has-text? or if take 0 ! end end
+                a n "--" s= take @ 0 == and if
                     run-from i @ 1 + !
                     i argc !
                     continue
                 end
-                take @ 0 == opt @ 0 != and if a @ n @ note-option end
+                take @ 0 == opt 0 != and if a n note-option end
                 take @ 5 == if
                     take 0 !
                 elif take @ 7 == if
-                    mprof-to a @ ! mprof-ton n @ !
+                    mprof-to a ! mprof-ton n !
                     take 0 !
                 elif take @ 8 == if
-                    ctp-to a @ !
+                    ctp-to a !
                     take 0 !
                 elif take @ 9 == if
-                    cfg-path a @ !
+                    cfg-path a !
                     take 0 !
                 elif take @ 10 == if
-                    tr @ 152 + a @ !
+                    tr @ 152 + a !
                     take 0 !
                 elif take @ 6 == if
-                    take-a @ take-n @ a @ n @ long-value
+                    take-a @ take-n @ a n long-value
                     take 0 !
                 elif take @ 1 == if
-                    a @ n @ add-inc
+                    a n add-inc
                     take 0 !
                 elif take @ 2 == if
-                    a @ n @ add-define
+                    a n add-define
                     take 0 !
                 elif take @ 3 == if
-                    a @ n @ set-artifact
+                    a n set-artifact
                     take 0 !
                 elif take @ 4 == if
-                    out-path a @ !
+                    out-path a !
                     take 0 !
-                elif opt @ '-' == if
-                    a @ n @ "--artifact" s= if
+                elif opt '-' == if
+                    a n "--artifact" s= if
                         take 3 !
-                    elif a @ n @ "--include" s= if
+                    elif a n "--include" s= if
                         take 1 !
-                    else a @ n @ "--macro-profile" s= if
+                    else a n "--macro-profile" s= if
                         mprof-to "stderr" mprof-ton swap ! ! 4 tr-init take 7 !
-                    else a @ n @ "--ct-profile" s= if
+                    else a n "--ct-profile" s= if
                         ctp-on 1 ! 2 tr-init take 8 !
-                    else a @ n @ "--time-report" s= if
+                    else a n "--time-report" s= if
                         1 tr-init take 10 !
-                    else a @ n @ "--dump-cfg" s= if
+                    else a n "--dump-cfg" s= if
                         opt-cfg 1 ! take 9 !
-                    else a @ n @ value-option? if
-                        a @ n @ "--verbose" s= i @ verbose-value? not and if
+                    else a n value-option? if
+                        a n "--verbose" s= i @ verbose-value? not and if
                             opt-verbose 1 !
                         else
-                            take 6 ! take-a a @ ! take-n n @ !
+                            take 6 ! take-a a ! take-n n !
                         end
                     else
-                        a @ n @ long-option
+                        a n long-option
                     end end end end end end
-                elif opt @ 'o' == if
-                    n @ 2 == if take 4 ! else out-path a @ 2 + ! end
-                elif opt @ 'I' == if
-                    n @ 2 == if take 1 ! else a @ 2 + n @ 2 - add-inc end
-                elif opt @ 'D' == if
-                    n @ 2 == if take 2 ! else a @ 2 + n @ 2 - add-define end
-                elif opt @ 'l' == opt @ 'L' == or if
+                elif opt 'o' == if
+                    n 2 == if take 4 ! else out-path a 2 + ! end
+                elif opt 'I' == if
+                    n 2 == if take 1 ! else a 2 + n 2 - add-inc end
+                elif opt 'D' == if
+                    n 2 == if take 2 ! else a 2 + n 2 - add-define end
+                elif opt 'l' == opt 'L' == or if
                     # (for the linker: read again when it runs)
-                    n @ 2 == if take 5 ! end
-                elif a @ n @ "-Wl," starts_with? if
-                elif a @ n @ "-h" s= if
+                    n 2 == if take 5 ! end
+                elif a n "-Wl," starts_with? if
+                elif a n "-h" s= if
                     usage
-                elif a @ n @ "-v" s= a @ n @ "-W" s= or if
+                elif a n "-v" s= a n "-W" s= or if
                     # (-v alone: level 1; -v N when N is a number)
-                    a @ n @ "-v" s= i @ verbose-value? not and if
+                    a n "-v" s= i @ verbose-value? not and if
                         opt-verbose 1 !
                     else
-                        take 6 ! take-a a @ ! take-n n @ !
+                        take 6 ! take-a a ! take-n n !
                     end
-                elif opt @ 'v' == if
+                elif opt 'v' == if
                     # (-vN)
-                    "-v" a @ 2 + n @ 2 - long-value
-                elif opt @ 'W' == if
-                    a @ 2 + n @ 2 - warn-option
-                elif a @ n @ "-p" s= if
-                    take 6 ! take-a a @ ! take-n n @ !
-                elif opt @ 'p' == if
-                    "-p" a @ 2 + n @ 2 - long-value
-                elif opt @ 'O' == n @ 3 == and a @ 2 + c@ '0' >= and a @ 2 + c@ '3' <= and if
+                    "-v" a 2 + n 2 - long-value
+                elif opt 'W' == if
+                    a 2 + n 2 - warn-option
+                elif a n "-p" s= if
+                    take 6 ! take-a a ! take-n n !
+                elif opt 'p' == if
+                    "-p" a 2 + n 2 - long-value
+                elif opt 'O' == n 3 == and a 2 + c@ '0' >= and a 2 + c@ '3' <= and if
                     # (the last one counts: set after the options are read)
                     opt-oset 1 !
-                    opt-olev a @ 2 + c@ '0' - 1 + !
-                elif opt @ 0 != if
+                    opt-olev a 2 + c@ '0' - 1 + !
+                elif opt 0 != if
                     ct-tb-n @
-                    with s in
-                        "unknown option: " tb-append a @ n @ tb-append " (l2s --help lists them)" tb-append
-                        ct-tb s @ + ct-tb-n @ s @ - die-opt
+                    let s in
+                        "unknown option: " tb-append a n tb-append " (l2s --help lists them)" tb-append
+                        ct-tb s + ct-tb-n @ s - die-opt
                     end
-                elif a @ n @ link-file? if
-                    opt-linkf @ 0 == if opt-linkf a @ ! end
+                elif a n link-file? if
+                    opt-linkf @ 0 == if opt-linkf a ! end
                 elif input @ 0 != if
                     "more than one input file" die-opt
                 else
-                    input a @ !
+                    input a !
                 end
             end
             i i @ 1 + !
@@ -82592,12 +82592,12 @@ word l2s-main
             # (the option is the last argument: l2c's report, the Python
             # compiler's)
             argv argc 1 - 8 * + @ dup strlen ct-tb-n @
-            with a n s in
+            let a n s in
                 "[error] argument " tb-append
-                a @ n @ tb-append
+                a n tb-append
                 ": expected one argument\n" tb-append
                 ecap-end
-                2 ct-tb s @ + ct-tb-n @ s @ - write-all
+                2 ct-tb s + ct-tb-n @ s - write-all
                 2 exit
             end
         end
@@ -82656,21 +82656,21 @@ word l2s-main
         live-begin
         input @ 0 != if
             input @ dup strlen
-            with a n in
-                a @ 0 0 syscall.open
+            let a n in
+                a 0 0 syscall.open
                 dup 0 < if
                     # (as l2c's: an error of no place)
                     drop ct-tb-n @
-                    with s in
-                        "failed to read " tb-append a @ n @ tb-append
-                        ct-tb s @ + ct-tb-n @ s @ - fail
+                    let s in
+                        "failed to read " tb-append a n tb-append
+                        ct-tb s + ct-tb-n @ s - fail
                     end
                 end
                 main-file nfiles @ files entry !
-                input-dirless a @ n @ "/" has-text? not !
-                a @ n @ import-events
-                a @ n @ 2 pick compile-begin-event
-                a @ n @ rot compile-file
+                input-dirless a n "/" has-text? not !
+                a n import-events
+                a n 2 pick compile-begin-event
+                a n rot compile-file
             end
         else
             "<stdin>" 0 compile-file
@@ -82683,21 +82683,21 @@ word l2s-main
     opt-verbose @ if t-parsed now-ns ! end
     prio-set @ if
         ct-tb-n @
-        with s in
+        let s in
             "[parser-priority-invalid] dangling priority " tb-append prio @ tb-dec
             " without following definition" tb-append
             dsp pr-tok @ ! dsp-len pr-len @ ! dsp-line pr-line @ ! dsp-file pr-file @ !
             # (at the end of the input: terminal, as l2c's)
-            s @ tb-take str-text
-            with ma mn in
+            s tb-take str-text
+            let ma mn in
                 dg-col dsp @ col-of ! dg-len dsp @ dsp-len @ cp-count ! dg-line dsp-line @ ! dg-noctx 1 !
                 rec-f dsp-file @ ! rec-ln dsp-line @ !
                 dg-n @
-                ma @ 26 + mn @ 26 - ct-str 1 "parser-priority-invalid" "parser_error" rec-terminal
+                ma 26 + mn 26 - ct-str 1 "parser-priority-invalid" "parser_error" rec-terminal
                 rec-f 0 !
                 dg-n @
                 dg-col dsp @ col-of ! dg-len dsp @ dsp-len @ cp-count ! dg-line dsp-line @ ! dg-noctx 1 !
-                ma @ mn @ 0 0 dsp-file @ dsp-line @ dg-error 2drop
+                ma mn 0 0 dsp-file @ dsp-line @ dg-error 2drop
                 dg-first
             end
         end
@@ -82817,7 +82817,7 @@ word l2s-main
         # report of nothing, as l2c's)
         run-entry dup 0 != swap ct-ran-entry @ == and if
             "[ctvm] mmap leak check passed: leaked_regions=0 leaked_bytes=0 mmap_calls=0 munmap_calls=0 mremap_calls=0 anomalies=0\n"
-            with a n in 1 a @ n @ write-all end
+            let a n in 1 a n write-all end
             info-skipped 0 ret
         end
         lk-run

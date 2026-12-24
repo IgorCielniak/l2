@@ -492,6 +492,7 @@ word let-prog
 word show 32 putc puti end
 word arith let a b in a b + a * puti a b - show cr end end
 word store 5 let n in n 1 + n! n 10 * n! n puti cr end end
+kind Point int
 word kinds 3 4 let p:Point n:int in p n * puti cr end end
 word strs
     \"hello\" 42

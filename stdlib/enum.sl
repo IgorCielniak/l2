@@ -38,8 +38,8 @@
 #                         has ops, the words that take two of it and give
 #                         one (bor band bxor)
 #   "enum.case:FULLNAME"  the type a member belongs to (Color.red -> Color)
-# Color, Perm and Shape are to be kinds of their own, distinct from int, once
-# kinds exist.
+# Each name is also a kind (c:Color in an effect comment or a let): an enum's
+# and a bits type's of its own over int, a variant's of a pointer.
 
 import stdlib.sl
 import ct_store.sl
@@ -607,13 +607,16 @@ compile-only
 # ---------------------------------------------------------------------------
 
 #__en-record [*, name | record] -> [*]
-# Stores the type's record and its members' "enum.case:" keys, and turns
-# the match checks on.
+# Stores the type's record and its members' "enum.case:" keys, declares
+# its kind, and turns the match checks on.
 word __en-record
     let name rec in
         "enum.type:" name string-append rec ct-store-set
         "enum.types" list-new ct-store-get-or name list-append
         "enum.types" swap ct-store-set
+        name rec "form" map-get drop
+        dup "variant" string-equal? if drop "pointer" "ptr" else "int" end
+        list-new swap list-append ct-kind-define
         rec "members" map-get drop
         let ms in
             ms list-length for k in

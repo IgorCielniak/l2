@@ -533,9 +533,9 @@ immediate compile-only
 # The modifier test, after a word's end: `word NAME BODY end test`
 # declares the test "NAME" that runs the word, when the plugin test is
 # loaded (l2s -p test); without it the word stays as it is, called by
-# nothing.
+# nothing (the tag tells the lint of unused words that it is meant to be).
 word _l2t-tested
-    "l2t.plugin" ct-store-has? not if drop __l2t-done ret end
+    "l2t.plugin" ct-store-has? not if "used" 1 ct-def-tag __l2t-done ret end
     let h in
         ct-parser-current
         dup h ct-def-name __l2t-strtok 0 nil h ct-def-name __l2t-record

@@ -1,230 +1,220 @@
-# Build scripts with build.sl
+# Build scripts
 
-A build script is an L2 program, `build.sl`, that describes how a project is built:
-which files are compiled with which options, and what runs before and after.
-`stdlib/build.sl` gives it compilations (one run of l2s each, with their results as
-records), a way to run many at once, and the helpers a build needs: running
-programs, file times, globs, copies and a table of targets.
+One program needs one command: `l2s app.sl -o app`. A project has more: two programs, a
+library, tests, options that nobody wants to type. In L2 you write that down as a program
+too, `build.sl`, and `l2 build` runs it. There is no other language to learn.
 
-`l2 build` runs one:
+This tutorial makes the build script of a small project. The
+[reference](../reference/build.md) lists all the words.
 
+## The project
+
+Two programs share a file. (`mkdir -p shop/src` makes the directories.)
+
+<!-- run -->
+
+```bash
+mkdir -p shop/src
 ```
-l2 build                      # ./build.sl
-l2 build DIR                  # DIR/build.sl
-l2 build path/to/build.sl
-l2 build DIR -- test -j 4     # the arguments after -- go to the script
+
+<!-- file: shop/src/prices.sl -->
+
+```l2
+import stdlib.sl
+
+#with-tax [* | cents:int] -> [* | cents:int]
+word with-tax let cents in cents cents 23 * 100 / + end end
 ```
 
-It compiles the script (into the user's cache, `~/.cache/l2s`), runs it in the
-script's directory with the arguments after `--`, and exits with its status. `L2S`
-holds the path of the compiler, which the script's compilations run. A file of any
-other name is compiled as before (`l2 build hello.sl -o hello`). A build script has
-the trust of any program you run: it can do anything you can.
+<!-- file: shop/src/label.sl -->
 
-`l2s --build [DIR|FILE] [-- ARGS]` does the same without the `l2` tool: the compiler
-itself compiles the script into its cache (`~/.cache/l2s`, or `--temp-dir`) and
-becomes the script's program. There a FILE may have any name. (`l2 build` runs a
-script this way.)
-
-[examples/build_demo/](../../examples/build_demo/) is a complete one: two programs and
-a library compiled at once, with targets to build, test and clean. L2's own
-[build.sl](../../build.sl), which `./build.sh` runs, is a larger one: a compiler built
-until it builds itself, libraries, some twenty programs, an install.
-
-## A compilation
-
+```l2
+# docs:skip-check (a file of the project)
+import ./prices.sl
+word main "price: " write_buf 500 with-tax puti cr 0 end
 ```
+
+<!-- file: shop/src/total.sl -->
+
+```l2
+# docs:skip-check (a file of the project)
+import ./prices.sl
+word main 500 with-tax 1200 with-tax + puti cr 0 end
+```
+
+## The first script
+
+A *compilation* is one run of the compiler. Make one, say what it should do, and run it:
+
+<!-- file: shop/build.sl -->
+
+```l2
 import stdlib.sl
 import build.sl
 
 word main
+    "build" mkdir_p ignore
     compilation-new
-    "src/app.sl" compilation-add-file
-    "build/app" compilation-output
+    "src/label.sl" compilation-add-file
+    "build/label" compilation-output
     2 compilation-opt
-    "-W all" compilation-flags
     let c in
-        c compilation-run                   # the exit status, main's too
-        dup 0 != if c compilation-print end
-        c compilation-free
+        c compilation-run let status in
+            c compilation-print
+            c compilation-free
+            status
+        end
     end
 end
 ```
 
-`compilation-new` makes an empty compilation; each option word takes it and gives it
-back, so they chain. Strings are copied.
-
-| Word | Option |
-|---|---|
-| `compilation-add-file` | a source file |
-| `compilation-add-source` | source text, written to a temporary file (removed by `compilation-free`) |
-| `compilation-output` | `-o PATH` |
-| `compilation-artifact` | `--artifact KIND`: `exe`, `shared`, `static`, `obj`, `module` |
-| `compilation-opt` | `-O0` to `-O3` (`-1`, the default, gives none) |
-| `compilation-debug` | `--debug` when the flag is set |
-| `compilation-include`, `compilation-define`, `compilation-lib` | `-I DIR`, `-D NAME`, `-l LIB` (each call adds one) |
-| `compilation-link-option` | an argument for the linker as l2s takes it (`-L/opt/lib`, `-Wl,-rpath,/opt/lib`) |
-| `compilation-flags` | any other options, as text split at spaces |
-| `compilation-argument` | one argument of the command line as it is, spaces and all |
-| `compilation-metaprogram`, `compilation-plugin` | `--metaprogram FILE`, `-p NAME` |
-| `compilation-compiler` | the compiler to run (`$L2S`, else the `l2s` in the PATH) |
-| `compilation-cwd` | the directory it runs in (the script's by default) |
-
-l2s compiles one file: a compilation of more files (or of source text) compiles a
-temporary file that imports each of them by its absolute path.
-
-`compilation-run` runs the compiler in a child process and waits for it. It prints
-nothing; what the compiler reported is kept in the compilation until the next run:
-
-| Word | Result |
-|---|---|
-| `compilation-status`, `compilation-ok?` | the exit status (`-1` before a run; `2` when there was nothing to compile) |
-| `compilation-artifact-path` | the path of what was built (`""` for none, as with `--check`) |
-| `compilation-diagnostic-count`, `compilation-diagnostic` | the diagnostics, as records, in the order reported |
-| `compilation-errors`, `compilation-warnings` | how many of them are errors and warnings |
-| `compilation-log` | the compiler's other output (a program it ran with `--run` included) |
-| `compilation-ms`, `compilation-compile-us` | the run's wall time; the compile's own time, from its time report |
-| `compilation-time-report` | the time report as JSON text (`json_parse` it for the phases) |
-| `compilation-print` | the diagnostics, the log and a line when it failed, on stderr |
-
-`compilation-exec` runs the compiler on the script's own terminal instead, as typed
-there: only its status and `compilation-ms` are kept.
-
-`compilation-run`'s compiler runs with `--diagnostics-format json` and `--time-report-format json`;
-each JSON line it writes becomes a `Diagnostic` record: `diagnostic-severity`
-(`"error"`, `"warning"`, ...), `diagnostic-code` (`l2s --explain CODE` tells what it
-means), `diagnostic-message`, `diagnostic-path`, `diagnostic-line`,
-`diagnostic-column`, `diagnostic-length`, `diagnostic-notes` and `diagnostic-helps`
-(string lists), `diagnostic-error?`; `diagnostic-text` and `diagnostic-print` write it
-as l2s does, without the source lines:
-
-```
-error[parser-nested-definition]: 'word' inside the definition of 'main': ...
-  --> /home/me/proj/src/app.sl:3:1
-  = note: while parsing definition 'main'
+```bash
+cd shop
+l2 build
+./build/label
 ```
 
-## Many at once
-
-`compilation-run-all [*, list | jobs] -> [* | failed]` runs a `dyn_arr` of
-compilations, up to `jobs` at once, each compiler in a process of its own, and gives
-the number that failed. `build-jobs` reads the script's `-j N` (`-jN`, `--jobs N`);
-without it, it gives 0, which leaves the number to `compilation-run-all`: as many as
-there are CPUs (`build-cpus`), and as the free memory has room for. As the runs end,
-each one's report (`compilation-print`) is printed in the order of the list, a
-compilation's once all before it have ended, so the output is the same however the
-runs overlap. One that fails stops none of the others:
-
-```
-    4 da_new
-    compilation-new "src/hello.sl" compilation-add-file "build/hello" compilation-output da_push
-    compilation-new "src/count.sl" compilation-add-file "build/count" compilation-output da_push
-    compilation-new "lib/shapes.sl" compilation-add-file
-    "build/libshapes.a" compilation-output "static" compilation-artifact da_push
-    let list in
-        list build-jobs compilation-run-all     # the number that failed
-        list da_len for i in list i da_get compilation-free end
-        list da_free
-    end
+```text
+price: 615
 ```
 
-The room for each compilation is counted as 256 MB, 512 with `--debug` and 1 GB at
-`-O3` (l2s's 75,000 lines take 220 MB, 890 at `-O3`; a small program takes under 10).
-The memory is what the system has available, or what a container's limit leaves
-(`build-memory`); `L2_BUILD_MEMORY=2000` in the environment sets it, in MB. One
-compilation always runs, and a `-j N` is taken as it is.
-
-Ctrl-C (or SIGTERM, SIGHUP, SIGQUIT) is passed on to the compilers, whatever they
-started is killed when they have ended, and then the script ends; a second Ctrl-C
-kills them at once. The compilers run with an empty stdin.
-
-## Helpers
-
-| Word | Does |
-|---|---|
-| `build-run [* \| sl] -> [* \| code]` | runs a command given as a string list (no shell): its exit code |
-| `build-sh [*, addr \| len] -> [* \| code]` | runs a shell command line |
-| `build-mtime [*, addr \| len] -> [* \| ns]` | a file's modification time, `-1` when it is missing |
-| `build-newest [* \| sl] -> [* \| ns]` | the newest of a list of files |
-| `build-stale? [*, outputs \| inputs] -> [* \| flag]` | an output is missing or older than an input (a missing input counts as new) |
-| `build-older? [*, path, path_len \| inputs] -> [* \| flag]` | the same for one output |
-| `build-glob [*, addr \| len] -> [* \| sl]` | the paths matching a pattern, sorted: `*`, `?` and `[...]` within a part, `**` for any number of directories (`"src/**/*.sl"`); names starting with `.` only for a part that does |
-| `build-copy [*, from, from_len, to \| to_len] -> [* \| res]` | copies a file, making the target's directory; into a directory, under its own name |
-| `build-list-free [* \| sl] -> [*]` | frees a list of `build-glob`'s and its strings |
-
-`fs.sl` and `process.sl` (which `build.sl` imports) have the rest: `mkdir_p`,
-`rm_tree`, `walk`, `file_write_atomic`, commands with environment changes and time
-limits.
+`l2 build` compiles the script, runs it in its directory, and ends with its status. Each word
+with an option leaves the compilation, so they follow each other. `2 compilation-opt` is
+`-O2`. `compilation-flags` takes any other options as text: `"-W all"`.
 
 ## Targets
 
-A target table names the steps of a build and what each one needs:
+A script like this compiles everything each time. A table of *targets* does only what is
+needed. A target has a name, what it is made from, and what must be there before it:
 
-```
+<!-- file: shop/build.sl -->
+
+```l2
+import stdlib.sl
+import build.sl
+
+#program [* | name:str] -> [* | c]
+# The compilation of src/NAME.sl into build/NAME.
+word program
+    let name:str in
+        "src/" name str_cat ".sl" str_cat "build/" name str_cat let source:str output:str in
+            compilation-new source compilation-add-file output compilation-output
+            2 compilation-opt
+        end
+    end
+end
+
+#run-tests [*] -> [* | code]
+word run-tests "test \"$(build/total)\" = 2091 && echo tests passed" build-sh end
+
 word main
+    "build" mkdir_p ignore
     targets-new
-    "all" q( compile-all ) target-add
-    "src/*.sl" build-glob target-inputs
-    "build/hello" target-output "build/count" target-output
-    "test" q( run-tests ) target-add "all" target-dep
+    "all" 0 target-add "label" target-dep "total" target-dep
+    "label" "label" program target-compile "src/prices.sl" target-input
+    "total" "total" program target-compile "src/prices.sl" target-input
+    "test" q( run-tests ) target-add "total" target-dep
     "clean" q( "build" rm_tree ) target-add
     targets-main
 end
 ```
 
-`target-add [*, t, name, name_len | fn]` adds a target made by the quotation `fn`,
-`[*] -> [* | code]` (0 for a target that only groups its dependencies);
-`target-compile [*, t, name, name_len | c]` adds one made by a compilation: its source
-files are the inputs, its output is the output, and the table frees it. `target-dep`,
-`target-input`, `target-inputs` (a list, freed), `target-output` and `target-force`
-(it runs whatever the files' times say) add to the target added last.
-
-Making a target makes its dependencies first, in the order given, each target once,
-and stops at the first code that is not 0 (a dependency on itself, or on a target that
-is not there, is reported with code 2). Compilations next to each other in that order
-run at once, as `compilation-run-all` runs them:
-
+```bash
+cd shop
+rm -r build
+l2 build
+l2 build
+touch src/label.sl
+l2 build
+l2 build . -- test
 ```
+
+```text
+[build] label
+[build] total
+[build] all is up to date
+[build] label
+[build] test
+tests passed
+```
+
+- `target-compile` adds a target that a compilation makes. The source and the output of the
+  compilation belong to it. What the source *imports* you have to name: `target-input`.
+  `"src/**/*.sl" build-glob target-inputs` names all files that fit a pattern.
+- `target-add` adds one that a quotation makes, which leaves 0 when all is well. With 0
+  instead of a quotation the target only stands for others.
+- `target-dep` names a target that has to be made before.
+- `targets-main` makes the targets you name after `--`, or else the first. It compiles as
+  many programs at once as there are processors.
+
+When nothing has changed, nothing is compiled. `-f` makes the targets all the same, `-j N`
+limits how many compilers run, and `--list` prints the names.
+
+## When a compile fails
+
+The message is printed, and the build ends with a status that is not 0:
+
+```bash
+cd shop
+sed -i 's/1200 with-tax/1200 with-tx/' src/total.sl
+l2 build 2>&1 | grep -v '^ '
+```
+
+```text
+[build] total
+error[emission-unknown-word]: unknown word 'with-tx'
+build: build/total failed (status 1)
+```
+
+A script can also look at the messages itself. `compilation-diagnostic` gives each as a
+record: the code, the text, the file and the line.
+
+## Your own settings
+
+An argument `NAME=VALUE` is a setting. `build-option` reads it, with a flag that tells whether
+it is there:
+
+<!-- run -->
+
+```bash
+mkdir -p settings
+```
+
+<!-- file: settings/build.sl -->
+
+```l2
+import stdlib.sl
+import build.sl
+
 word main
-    targets-new
-    "all" 0 target-add "app" target-dep "tool" target-dep
-    "app" "src/app.sl" "build/app" program target-compile "src/lib.sl" target-input
-    "tool" "src/tool.sl" "build/tool" program target-compile
-    targets-main
+    "PREFIX" build-option not if 2drop "/usr/local" end
+    let prefix:str in "installing into " write_buf prefix puts end
+    0
 end
 ```
 
-A target with outputs is up to date, and skipped, when none of its dependencies ran and
-no output is missing, older than an input or older than what a dependency made; a target
-that only groups others when none of them ran; any other always runs. Only the times of
-the files named count: name what a source imports (a `build-glob`), and the compiler
-when it changes too. Each target made prints `[build] NAME`; one asked for that is
-skipped prints `[build] NAME is up to date`.
-
-`targets-main` makes the targets the command line names, in order (options, and
-`-j N`'s value, are not names), else the first target added; `-f` (`--force`) makes them
-whatever is up to date, `--list` prints the names. It frees the table and gives the
-code. `targets-run [*, t, name | name_len]` makes one by name.
-
-A script has settings and arguments of its own: `build-option [*, name | name_len] ->
-[*, addr, len | found]` is the value of an argument `NAME=VALUE`, and `build-arguments`
-the list of the arguments after a second `--`:
-
-```
-$ l2 build . -- install PREFIX=/usr          # "PREFIX" build-option
-$ l2 build . -- test -- --only parser        # build-arguments: --only parser
+```bash
+l2 build settings
+l2 build settings -- PREFIX=/opt
 ```
 
-`targets-main` refuses a `NAME=VALUE` the script did not ask for before it.
+```text
+installing into /usr/local
+installing into /opt
+```
 
-```
-$ l2 build examples/build_demo -- test
-[build] all
-built hello in 112 ms
-built count in 240 ms
-built libshapes.a in 108 ms
-[build] test
-tests passed
-$ l2 build examples/build_demo
-[build] all is up to date
-```
+## Larger examples
+
+- [examples/build_demo/](../../examples/build_demo/) builds two programs and a library and
+  tests them.
+- [build.sl](../../build.sl) at the top of the repository builds L2 itself: the compiler, until
+  it builds an equal copy of itself, the libraries, some twenty programs, and an install.
+
+A build script may do what any program may. Look at one before you run it.
+
+## Next steps
+
+- [Build scripts](../reference/build.md) in the reference: every word.
+- [Files and processes](files.md): `cmd_new`, `mkdir_p`, `walk` and the others that a script
+  needs.
+- [Testing](testing.md).

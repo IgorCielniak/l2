@@ -1125,7 +1125,7 @@ report names it.
 blocks are poisoned and quarantined, and overruns, double frees and writes after a free are reported (at the
 free and at exit) with the words that allocated and freed the block;
 `--check-memory=full` checks every `@` and `!` too. See
-[the debugging tutorial](docs/tutorials/debugging.md#overruns-double-frees-and-use-after-free).
+[the memory tutorial](docs/tutorials/memory.md#overruns-and-use-after-free).
 
 `--check-rstack` (or `L2_CHECK_RSTACK=1`) checks that every word leaves the return stack
 as its comment says (as it found it, unless an `R:` effect says otherwise; see

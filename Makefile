@@ -79,37 +79,37 @@ $(BUILD)/libl2.a: $(BUILD)/libl2s.a
 # The tools are L2 programs, built by l2s.
 #
 # The formatter (`l2 fmt`), a program written in L2.
-$(BUILD)/l2fmt: tools/l2fmt.sl libs/l2fmt.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl) $(L2S)
+$(BUILD)/l2fmt: tools/l2fmt.sl libs/l2fmt.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/l2fmt.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
-$(BUILD)/l2cov: tools/l2cov.sl libs/l2cov.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl) $(L2S)
+$(BUILD)/l2cov: tools/l2cov.sl libs/l2cov.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/l2cov.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
-$(BUILD)/l2prof: tools/l2prof.sl libs/l2prof.sl libs/elf.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl) $(L2S)
+$(BUILD)/l2prof: tools/l2prof.sl libs/l2prof.sl libs/elf.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/l2prof.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 # The debugger (`l2 db`), on libs/elf.sl.
-$(BUILD)/l2db: tools/l2db.sl libs/elf.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl) $(L2S)
+$(BUILD)/l2db: tools/l2db.sl libs/elf.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/l2db.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
-$(BUILD)/l2: tools/l2.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl) $(L2S)
+$(BUILD)/l2: tools/l2.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/l2.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 # The migration tool (token-precise rewrites of L2 source for a change of
 # the syntax: else-if chains as elif, from l2s's --chain-report).
-$(BUILD)/l2migrate: tools/migrate.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl) $(L2S)
+$(BUILD)/l2migrate: tools/migrate.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/migrate.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
-$(BUILD)/l2lsp: tools/l2lsp.sl libs/l2lsp.sl libs/lsp.sl libs/l2fmt.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl) $(L2S)
+$(BUILD)/l2lsp: tools/l2lsp.sl libs/l2lsp.sl libs/lsp.sl libs/l2fmt.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/l2lsp.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 # The documentation explorer (`l2 docs`), on the TUI library libs/tui.sl.
-$(BUILD)/l2docs: tools/l2docs.sl libs/tui.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl) $(L2S)
+$(BUILD)/l2docs: tools/l2docs.sl libs/tui.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/l2docs.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 # The editor (`l2 lev`), on libs/text.sl, libs/tui.sl, evloop.sl and libs/l2lsp.sl,
 # with l2s's eval (build/libl2.a, which its flags pragma links) for scripts.
-$(BUILD)/lev: tools/lev.sl libs/text.sl libs/tui.sl libs/tui_ev.sl libs/l2lsp.sl libs/l2fmt.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl) $(L2S) $(BUILD)/libl2.a
+$(BUILD)/lev: tools/lev.sl libs/text.sl libs/tui.sl libs/tui_ev.sl libs/l2lsp.sl libs/l2fmt.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S) $(BUILD)/libl2.a
 	$(L2S) tools/lev.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 # The installed build's eval library takes the stdlib from $(SHARE),
@@ -134,7 +134,7 @@ $(BUILD)/install/libl2.pc: $(BUILD)/install/share.stamp
 	    'Name: libl2' 'Description: the L2 compiler, compile-time VM and eval runtime' 'Version: $(VERSION)' \
 	    'Libs: -L$${libdir} -ll2 -ldl' 'Cflags: -I$${includedir}' > $@
 
-$(BUILD)/gen_man: tools/gen_man.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl) $(L2S)
+$(BUILD)/gen_man: tools/gen_man.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/gen_man.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 # (the pages from selfhost/l2s --help and build/l2 --help)
@@ -150,20 +150,20 @@ matrix:
 	$(BUILD)/l2matrix $(MATRIX_ARGS)
 
 # (the compile-time and runtime benchmarks, and their history)
-$(BUILD)/bench_compile: tools/bench_compile.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl) $(L2S)
+$(BUILD)/bench_compile: tools/bench_compile.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/bench_compile.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
-$(BUILD)/bench_runtime: tools/bench_runtime.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl) $(L2S)
+$(BUILD)/bench_runtime: tools/bench_runtime.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/bench_runtime.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
-$(BUILD)/bench_history: tools/bench_history.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl) $(L2S)
+$(BUILD)/bench_history: tools/bench_history.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/bench_history.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
-$(BUILD)/l2matrix: tools/matrix.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl) $(L2S)
+$(BUILD)/l2matrix: tools/matrix.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/matrix.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 # (whether two trees or compilers write the same assembly: tools/asm_same.sl)
-$(BUILD)/asm_same: tools/asm_same.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl) $(L2S)
+$(BUILD)/asm_same: tools/asm_same.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/asm_same.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 install: $(L2S) $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so $(BUILD)/install/libl2.pc man \
@@ -241,7 +241,7 @@ warnings:
 	$(CC) -O2 -Wall -Wextra -Werror -fsyntax-only tools/l2c_main.c
 
 # (the sanitizer sweep: make asan's build/asan/l2c over every test program)
-$(BUILD)/sanitize_sweep: tools/sanitize_sweep.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl) $(L2S)
+$(BUILD)/sanitize_sweep: tools/sanitize_sweep.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/sanitize_sweep.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 FORCE:

@@ -838,6 +838,9 @@ Common options:
 - `--build [DIR|FILE] [-- ARGS]`: Compile a build script (`DIR/build.sl`, `FILE`, else
   `./build.sl`) and run it in its directory, as `l2 build` does (see
   [docs/tutorials/build.md](docs/tutorials/build.md))
+- `--metaprogram FILE`: Run the program FILE, compiled into the cache, with the other
+  arguments: it decides what is compiled (see
+  [docs/reference.md](docs/reference.md#a-metaprogram-the-command-line-itself))
 - `--debug`, `--crash-handler`, `--profile`, `--coverage`: builds for gdb, crash
   reports, profiles and coverage (see [Debugging & Profiling](#debugging--profiling))
 - `--backend nasm`: Assemble with nasm instead of the own assembler

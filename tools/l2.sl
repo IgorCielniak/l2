@@ -1032,47 +1032,18 @@ word build-script
 end
 
 #cmd-build-script [*, args, script, script_len | index] -> [* | code]
-# Compiles the build script (into the user's cache, with the options
-# before --) and runs it in its directory with the arguments after --;
-# L2S is the compiler.
+# The compiler's --build of the script, with the options before -- and the
+# arguments after it: compiled into the user's cache and run in its
+# directory.
 word cmd-build-script
     let args sa sn at in
         at 0 >= if args at sl-remove drop end
         args compiler-cmd
-        strlist_new strlist_new 0
-        let opts rest past in
-            args strlist_len for i in
-                args i strlist_get
-                past if rest -rot strlist_push rest!
-                elif 2dup "--" streq if 2drop 1 past!
-                else opts -rot strlist_push opts!
-                end
-            end
-            sa sn path_abs g_filen! g_file!
-            # (into the cache: the output's stem would be the temp dir's name)
-            cache-dir g_file @ g_filen @ hex16 path_join
-            let da dn in
-                da dn mkdir_p ignore
-                opts "-o" strlist_push da dn "build-script" path_join strlist_push
-                "--temp-dir" strlist_push da dn "tmp" path_join strlist_push opts!
-            end
-            opts g_opts! rest g_rest! 0 g_cwd!
-            strlist_new build-for-run not if 2drop 1 ret end
-            let ea en in
-                g_compiler @ 0 strlist_get path_abs
-                let ca cn in
-                    ea en cmd_new
-                    rest strlist_len for i in rest i strlist_get cmd_arg end
-                    g_file @ g_filen @ path_dir cmd_cwd
-                    "L2S" ca cn cmd_env
-                    dup cmd_exec
-                    swap cmd_free
-                    "l2: cannot run the build script " g_file @ g_filen @ str_cat ": " str_cat
-                    rot neg strerror str_cat fail
-                end
-            end
-            1
-        end
+        g_compiler @ "--build" strlist_push sa sn strlist_push args append command
+        dup cmd_exec
+        swap cmd_free
+        "l2: cannot run " g_compiler @ 0 strlist_get str_cat ": " str_cat
+        rot neg strerror str_cat fail
     end
 end
 

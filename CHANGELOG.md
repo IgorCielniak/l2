@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2s --metaprogram FILE ARGS...` compiles the program FILE into the cache and runs it in place of the compiler with the other arguments; it decides what is compiled, with stdlib/build.sl's words. `--metaprogram default` (stdlib/meta/default.sl) does what the plain command line does. build.sl: `compilation-exec` (the compiler on the program's own terminal) and `compilation-argument` (one argument as it is).
+- `l2 build` runs a build script through `l2s --build`, so both keep its program in `~/.cache/l2s`. Two builds of one script at the same time wait for each other's compile.
+- Fixed: with an argument commented out (`l2s --/strip app.sl`) l2s saw no environment variables (`PATH`, `L2_CACHE_DIR`, ...).
 - A scope with a `defer` a throw may leave costs half as much in an executable (0.8 ns in place of 1.6): its code finds the thread's chain of scopes through GS, which such a program's start now sets for the main thread (one system call). `--no-gs` turns it off; libraries never do it. Code that starts threads of its own: a thread's block must now be 128 bytes after its header (core.sl's `tls`), as the ones threads.sl and callbacks make are.
 - New stdlib/fault.sl: `stack_guard` makes the lowest page of the data and return stacks inaccessible, so an overflow faults at once and overwrites nothing; `signal_handle_fault` runs a fault's handler on stacks with room, and `fault_stack` names the stack that overflowed. tui.sl uses them: lev says `lev: crashed (data stack overflow)` and saves the changes (it ended with no message and lost them), and a script that overflows a stack stops with an error.
 - Fixed: a signal handler that interrupted a `callback` word called from C ran on the stacks as they were at the C call, over that word's own cells.

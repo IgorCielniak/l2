@@ -8260,8 +8260,7 @@ word skip
                 adv
             end
         else
-            # (and the end of a token read as it is, see token)
-            peek is_space? peek 2 == or not if
+            peek is_space? not if
                 break
             end
             adv
@@ -8285,7 +8284,7 @@ word skip-word
         while p e < do
             cl p c@ + c@
             dup '0' != if
-                dup '7' == p 1 + e < and if p 1 + c@ '`' == else dup '7' != end if drop break end
+                dup '7' == p 1 + e < and if p 1 + c@ '`' == else dup '7' != over '2' != and end if drop break end
             end
             drop
             p 1 + p!
@@ -8925,6 +8924,106 @@ inline :asm tr [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4720] } ;       #
     or rax, rdx
 } ;
 
+global esc-key      # the number in this run's escapes (0: none made)
+global esc-tab      # the escapes read: where, the token's text, its length (24 bytes each)
+global esc-n
+global esc-cap
+
+#esc-end [* | addr] -> [* | end]
+# Past the escape there, 0 when there is none: byte 1, byte 3, the key,
+# byte 3, a token's bytes in hex, byte 2.  To all that reads text a byte at
+# a time it is a word, whatever the token has in it; the key, the time it
+# was made, is in no file.
+word esc-end
+    esc-key @ 0 == if drop 0 ret end
+    let a in
+        a 1 + c@ 3 != if 0 ret end
+        a 2 + a!
+        0 while a c@ is_digit? do 10 * a c@ '0' - + a 1 + a! end
+        esc-key @ != a c@ 3 != or if 0 ret end
+        a 1 + a!
+        while a c@ dup '0' >= swap 'f' <= and do a 1 + a! end
+        a c@ 2 == if a 1 + else 0 end
+    end
+end
+
+#esc-text [*, addr | end] -> [*, text | n]
+# The token the escape (addr to end) holds, its text kept: the same one
+# each time it is read.
+word esc-text
+    let a e in
+        a 2 + while dup c@ 3 != do 1 + end 1 +
+        let h in
+            e 1 - h - 2 / dup 1 + halloc
+            let n m in
+                n for i in
+                    0 2 for k in 16 * h i 2 * + k + c@ dup '9' > if 'a' - 10 + else '0' - end + end
+                    m i + swap c!
+                end
+                esc-n @ 64 min for k in
+                    esc-tab @ esc-n @ 1 - k - 24 * +
+                    let t in
+                        t @ a == if t 8 + @ t 16 + @ m n s= else 0 end if
+                            m hfree t 8 + @ t 16 + @ ret
+                        end
+                    end
+                end
+                esc-n @ esc-cap @ >= if
+                    esc-cap esc-cap @ 2 * 16 max !
+                    esc-tab esc-tab @ if esc-tab @ esc-cap @ 24 * hrealloc else esc-cap @ 24 * halloc end !
+                end
+                esc-tab @ esc-n @ 24 * + dup a ! dup 8 + m ! 16 + n !
+                esc-n esc-n @ 1 + !
+                # (its place and origin: the escape's)
+                o-init
+                ao-n @ o-max < if
+                    a ao-find
+                    let o in
+                        ao-n @ 32 * ao-tab @ +
+                        let q in
+                            q m ! q 24 + n 1 max !
+                            o if o 8 + @ 0 == else 0 end if
+                                q 8 + 0 ! q 16 + o 16 + @ !
+                            else
+                                q 8 + 1 ! q 16 + a !
+                            end
+                        end
+                        ao-add
+                    end
+                end
+                m n
+            end
+        end
+    end
+end
+
+#esc-place [* | addr] -> [* | addr']
+# The escape whose token's text the address is in (0: none).
+word esc-place
+    let a in
+        esc-n @ for k in
+            esc-tab @ esc-n @ 1 - k - 24 * +
+            let t in a t 8 + @ >= a t 8 + @ t 16 + @ 1 max + < and if t @ ret end end
+        end
+        0
+    end
+end
+
+#token-esc? [*] -> [* | flag]
+# The escape next read as its token: any bytes at all, a token as they are
+# (one that only starts as a string or a quotation does is a word).
+word token-esc?
+    cur @ esc-end
+    let e in
+        e 0 == if 0 ret end
+        cur @ e esc-text tok-len swap ! tok swap !
+        cur e !
+        tok-count @ tok-log-put tok-count tok-count @ 1 + ! tok-pc swap !
+        pl-off @ if pl-invalid else pl-base end
+        1
+    end
+end
+
 word token-read
     tok-len @ 0 > if
         ltok tok @ ! ltok-len tok-len @ ! ltok-line tok-line @ ! ltok-file file @ !
@@ -8943,12 +9042,8 @@ word token-read
     tok cur @ !
     tok-line lineno @ !
     more if
-        peek 1 == if
-            # (a token as it is, spaces and all: a rewrite's that would
-            # not read back as one, its end the byte 2 skip passes)
-            adv tok cur @ !
-            while more if peek 2 != else 0 end do adv end
-        else
+        # (a token that would not read back as itself, see esc-end)
+        peek 1 == if token-esc? if ret end end
         peek '\\' == cur @ 1 + src-end @ < and if cur @ 1 + c@ '`' == else 0 end if
             # (an escaped backtick: a token of its own, as l2c's reader's)
             adv adv
@@ -8974,7 +9069,6 @@ word token-read
             end
         end
         end
-        end
     end
     tok-len cur @ tok @ - !
     tok-len @ if
@@ -8996,6 +9090,17 @@ word tr-token
     tr @ 40 + @ if token-read ret end
     tr-tsc token-read tr-tsc swap -
     tr @ 16 + @ 56 + dup @ rot + !
+end
+
+#bq-tok? [*] -> [* | flag]
+# The token, a backtick its first byte, is a backtick alone or a whole
+# quotation (not a word that starts with one, see token-esc).
+word bq-tok? tok-len @ 1 == if 1 else tok @ tok-len @ + 1 - c@ '`' == end end
+
+#quote-tok? [*] -> [* | flag]
+# The token is a whole quotation.
+word quote-tok?
+    tok @ c@ '`' == tok-len @ 1 > and if bq-tok? else 0 end
 end
 
 # The next token (see token-read).
@@ -15609,14 +15714,21 @@ word control-word?
     end
 end
 
+#closed? [* | c] -> [* | flag]
+# The token ends as it started, with c (a rewrite's or compile-time code's
+# may not: such a one is a word).
+word closed?
+    tok-len @ 1 > if tok @ tok-len @ + 1 - c@ == else drop 0 end
+end
+
 word compile-token
     opt-annot @ opt-debug @ or opt-cov @ or if annotate-here end
-    tok @ c@ '"' == if
+    tok @ c@ '"' == if '"' closed? else 0 end if
         tok @ tok-len @ pv-string-text pv-pend-set
         2 lg-op0 push-string ret
     end
-    tok @ c@ '\'' == if char-value dup 1 swap 0 lg-op push-value ret end
-    tok @ c@ '`' == tok-len @ 1 > and if tok @ tok-len @ pv-quote-text pv-pend-set end
+    tok @ c@ '\'' == if '\'' closed? else 0 end if char-value dup 1 swap 0 lg-op push-value ret end
+    quote-tok? if tok @ tok-len @ pv-quote-text pv-pend-set end
     # (a const: l2c's error before a local of its name is looked up)
     "const" tok= if const-in-def end
     li-n @ li-floor @ > if li-name-read if ret end end
@@ -17542,7 +17654,7 @@ word macro-body
                 disp-set
                 # (a $( ) of code in a $( )* repetition: the error here, in
                 # the macro and its blocks, as l2c's)
-                tok @ c@ '`' == tok-len @ 1 > and if
+                quote-tok? if
                     tok @ 1 + tok-len @ 2 - 0 rep-splice-at
                     dup if fr @ mb-note splice-in-rep end
                     drop
@@ -18067,10 +18179,14 @@ word macro-text
                 tok-len @ 0 == if
                     "missing macro argument" fail
                 end
-                tok @ c@ '`' == if
+                tok @ c@ '`' == if bq-tok? else 0 end if
                     tok @ 1 + pool-cell tok-len @ 2 - pool-cell
                 else
-                    tok @ pool-cell tok-len @ pool-cell
+                    # (an escape's token: as the escape)
+                    tok @ esc-place
+                    let h in
+                        h if h pool-cell h esc-end h - pool-cell else tok @ pool-cell tok-len @ pool-cell end
+                    end
                 end
             end
             e @ 40 + @ e @ 48 + @ pool-free @ 1
@@ -18489,7 +18605,7 @@ word xm-tokens
                     ":asm" tok= ":py" tok= or if hs 1 ! py ":py" tok= ! end
                 end end end
             end
-            tok @ c@ '`' == tok-len @ 1 > and if
+            quote-tok? if
                 tok @ tok-len @ cur @ src-end @
                 with qa qn oc oe in
                     l @ fr @ qa @ xm-tick
@@ -24572,7 +24688,11 @@ word ct-render
             v @ str-text tb-append ret
         end
         k @ 3 == if
-            v @ @ str-text tb-append ret
+            v @ @ str-text
+            # (one that was an escape's, or would not be read back)
+            2dup half-quoted? if 1 else v @ 32 + @ dup if esc-place end end
+            if tb-esc else tb-append end
+            ret
         end
         k @ 2 == if
             v @ @ for
@@ -25169,7 +25289,7 @@ word syntax-tokens-read
                 break
             end
             # (a quotation is its backticks and its tokens, as in l2c)
-            tok @ c@ '`' == tok-len @ 1 > and if
+            quote-tok? if
                 l @ 3 bt-value dup r @ syn-place list-push
                 r @ tok @ 1 + tok-len @ 2 - syn-sub syntax-tokens
                 0
@@ -26272,15 +26392,15 @@ word lit-place
 end
 
 word ct-token
-    tok @ c@ '"' == if
+    tok @ c@ '"' == if '"' closed? else 0 end if
         pv-c? if tok @ tok-len @ pv-string-text str-text pv-cop-add end
         1 lit-place 1 decode-string ct-str 0 lit-place ct-const-op ret
     end
-    tok @ c@ '\'' == if
+    tok @ c@ '\'' == if '\'' closed? else 0 end if
         pv-c? if ct-tb-n @ char-value tb-dec pv-cop-made end
         1 char-value cg-op ret
     end
-    tok @ c@ '`' == if
+    tok @ c@ '`' == if bq-tok? else 0 end if
         ct-quote "syntax" pv-cop-add ret
     end
     cli-n @ cli-floor @ > if ct-li-name if ret end end
@@ -28693,7 +28813,7 @@ word mi-read
     end
     mi-n @ 80 * ct-mi +
     with m in
-        tok @ c@ '`' == if
+        tok @ c@ '`' == if bq-tok? else 0 end if
             m @ 4 tok @ 1 + tok-len @ 2 - quote-text val!
         else
             m @ 3 tok-value val!
@@ -32036,7 +32156,7 @@ word tw-start
     tw-n 1 ! tw-eof 0 ! tw-split 0 !
     # (l2c's rules see a quotation as its backticks and tokens: the window
     # starts at its backtick, the parser's token kept to go back to)
-    tok @ c@ '`' == tok-len @ 1 > and if
+    quote-tok? if
         tw-orig lex-save
         tw-split 1 !
         tw 8 + 1 !
@@ -32222,10 +32342,48 @@ word rw-step
     end
 end
 
+#half-quoted? [*, a | n] -> [* | flag]
+# The token has a quote or a backtick and is no string, character or
+# quotation (nor \`): the reader would take what follows it for its text.
+word half-quoted?
+    let a n in
+        n 0 == if 0 ret end
+        a c@
+        let q in
+            q '`' == if n 1 > a n + 1 - c@ '`' != and ret end
+            q '"' == q '\'' == or not if
+                q '\\' == n 2 == and if 0 ret end
+                n for i in a i + c@ dup '"' == over '\'' == or swap '`' == or if 1 ret end end
+                0 ret
+            end
+            1
+            let i in
+                while i n < if a i + c@ q != else 0 end do
+                    i a i + c@ '\\' == if 2 else 1 end + i!
+                end
+                i n 1 - !=
+            end
+        end
+    end
+end
+
+#tb-esc [*, a | n] -> [*]
+# A token's text put in ct-tb as an escape (see esc-end).
+word tb-esc
+    esc-key @ 0 == if esc-key tr-tsc 0xffffffffffff band 1 bor ! end
+    let a n in
+        1 tb-byte 3 tb-byte esc-key @ tb-dec 3 tb-byte
+        n for i in a i + c@ dup 4 shr "0123456789abcdef" drop + c@ tb-byte 15 band "0123456789abcdef" drop + c@ tb-byte end
+        2 tb-byte
+    end
+end
+
 #tb-token [*, a | n] -> [*]
-# A token's text put in ct-tb to be read back as it (it must read back as
+# A token's text put in ct-tb to be read back as it (it reads back as
 # itself, or is put to be read as it is).
 word tb-token
+    2dup "`" s= if tb-append ret end
+    2dup half-quoted? if tb-esc ret end
     tok-count @
     with a n otc in
         lex-state
@@ -32235,16 +32393,7 @@ word tb-token
         token tok-len @ 0 == and
         with ok in
             lex-leave tok-count otc @ !
-            ok @ not if
-                # (read as it is, as l2c's token: between bytes 1 and 2;
-                # not a quote's, which the parser would take for a literal)
-                n @ 0 > if a @ c@ dup '"' != over '\'' != and swap '`' != and else 0 end
-                a @ n @ 1 byte-in? not and a @ n @ 2 byte-in? not and if
-                    1 tb-byte a @ n @ tb-append 2 tb-byte ret
-                end
-                "l2s does not take a token that does not read back as one token" a @ n @
-                file @ tok-line @ fail-at
-            end
+            ok @ not if a @ n @ tb-esc ret end
         end
         a @ n @ tb-append
     end
@@ -32786,9 +32935,10 @@ word rw-commit
                 with ta tn in
                     a @ a @ n @ + r @ 8 + @ stage-name r @ 24 + @ str-text ta @ tn @ 0 ta @ xr-add
                 end
-                # (its first token's address: one read as it is starts
-                # after its byte 1)
-                rw-loopdet @ if r @ en @ a @ dup c@ 1 == if 1 + end rw-lp-move end
+                # (its first token's address: an escape's, its token's)
+                rw-loopdet @ if
+                    r @ en @ a @ dup c@ 1 == if dup esc-end dup if esc-text end drop end rw-lp-move
+                end
                 a @ a @ n @ + push-input
             end
         else
@@ -34030,7 +34180,7 @@ word b-peek
                 c @ e @ l @ d @ mf @ t @ n @ tl @ lex-leave tok-count otc @ !
                 7 0 cpush ret
             end
-            tok @ c@ '`' == tok-len @ 1 > and if
+            quote-tok? if
                 tok @ tok-len @ ct-str syntax-tokens
                 with q in
                     k @ q @ @ < if
@@ -34140,7 +34290,7 @@ word remaining-count
                 rem-rec @ @ 0 == k @ 0 >= and if rem-rec @ 48 + cnt @ ! rem-rec @ 1 ! end
                 break
             end
-            tok @ c@ '`' == tok-len @ 1 > and if
+            quote-tok? if
                 cnt cnt @ tok @ tok-len @ ct-str syntax-tokens @ + !
             else
                 cnt cnt @ 1 + !
@@ -34826,7 +34976,7 @@ word hook-call
             ct-floor ct-sp @ !
             ct-args 0 !
             ct-eb-base ct-eb-n @ !
-            tok @ c@ '`' == if
+            tok @ c@ '`' == if bq-tok? else 0 end if
                 tok-len 1 !
             end
             3 tok-value cpush
@@ -40499,7 +40649,8 @@ word xr-find
             end
             i i @ 1 - !
         end
-        0
+        # (an escape's token: the region it was read in)
+        a @ esc-place dup if xr-find end
     end
 end
 
@@ -47648,7 +47799,7 @@ word ct-expand-macro
                     "missing macro argument" fail
                 end
                 args @ e @ 56 + @ @ r@ - 16 * +
-                tok @ c@ '`' == if
+                tok @ c@ '`' == if bq-tok? else 0 end if
                     # (its tokens' origins: the source's text)
                     tok @ 1 + tok-len @ 2 - ct-str
                     o-init so-obn @
@@ -48816,15 +48967,12 @@ word b-inject
                 2drop
                 # (a backtick opens or closes a quotation, whose tokens are
                 # in the list too)
-                v @ @ str-text 2dup "`" s= if tb-append else pl-off @ pl-off 1 ! >r tb-token r> pl-off swap ! end
+                v @ @ str-text pl-off @ pl-off 1 ! >r tb-token r> pl-off swap !
                 tr-tab @ 0 == if o-max 32 * zero-pages tr-tab swap ! end
                 tr-n @ o-max < if
                     tr-tab @ tr-n @ 32 * +
                     with q in
                         q @ o @ ! q @ 8 + 0 ! q @ 16 + v @ ! q @ 24 + ct-tb-n @ s @ - o @ - !
-                        ct-tb s @ + o @ + c@ 1 == if
-                            q @ o @ 1 + ! q @ 24 + dup @ 2 - !
-                        end
                     end
                     tr-n tr-n @ 1 + !
                 end
@@ -49864,7 +50012,7 @@ word b-body-by-name-read
                 tok @ c@ '\'' == if
                     ops @ "literal" 0 char-value op-push continue
                 end
-                tok @ c@ '`' == if
+                tok @ c@ '`' == if bq-tok? else 0 end if
                     ops @ "syntax" 7 0 op-push continue
                 end
                 "ret" tok= if
@@ -57260,7 +57408,7 @@ word top-form-check
         with s in
             tok tl-tok @ ! tok-len tl-len @ !
             "[emission-top-level-form] " tb-append
-            tok @ c@ '`' == if
+            tok @ c@ '`' == if bq-tok? else 0 end if
                 # (at its first $( when it has one: the code there)
                 tl-tok @ 1 +
                 with q in
@@ -58633,7 +58781,7 @@ word tb-pv-code-read
         begin
             token
             tok-len @ 0 == if break end
-            tok @ c@ '`' == tok-len @ 1 > and if
+            quote-tok? if
                 tok @ tok-len @ tb-pv-quote
             else
                 "\n    " tb-append

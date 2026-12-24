@@ -18929,6 +18929,9 @@ word compile-callback
                         "    jz " type w @ wn @ put-cb-label "_stacks" say
                         "    mov r12, rax" say
                         "    mov r13, [rbx + 8]" say
+                        # (the word's code from here on: a signal handler
+                        # that interrupts it takes its registers, not these)
+                        "    mov qword [rbx], 0" say
                         w @ wn @ put-cb-label "_stacks:" say
                         "    sub r12, 512" say
                         "    sub r13, 512" say

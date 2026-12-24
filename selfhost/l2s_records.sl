@@ -71,7 +71,8 @@ struct Ref
     field by Entry*         # the definition it is in
     field why int           # 0 a word used before its definition, 3 an op of no code,
                             # 4 a runtime-only word called at compile time
-    field data ptr
+    field data 8            # of why 3 the op's data (a string's record); of a word
+                            # 1 when its address is taken (`&word`), no call
 end
 
 # A struct, cstruct or cunion read (sr-tab, its id its number there; see
@@ -123,6 +124,10 @@ struct Text
     field at ptr
     field len int
 end
+
+#text-of [* | t:Text] -> [*, a:ptr | n:int]
+# The text's bytes.
+inline word text-of dup Text.at@ swap Text.len@ end
 
 # A name and what it stands for (map-set's entries: cknown, tdefs, ce-names).
 struct NameTo
@@ -776,4 +781,55 @@ struct Rule
     field pack Pack*        # the pack that owns it (0: none)
     field applied int       # how often
     field free int
+end
+
+# ---- An ELF file: its header, a program header, a section header, a symbol
+struct ElfHdr
+    field ident u8 16
+    field type u16
+    field machine u16
+    field version u32
+    field entry int
+    field phoff int
+    field shoff int
+    field flags u32
+    field ehsize u16
+    field phentsize u16
+    field phnum u16
+    field shentsize u16
+    field shnum u16
+    field shstrndx u16
+end
+
+struct ElfPhdr
+    field type u32
+    field flags u32
+    field offset int
+    field vaddr int
+    field paddr int
+    field filesz int
+    field memsz int
+    field align int
+end
+
+struct ElfShdr
+    field name u32          # in the sections' names
+    field type u32
+    field flags int
+    field addr int
+    field offset int
+    field size int
+    field link u32
+    field info u32
+    field addralign int
+    field entsize int
+end
+
+struct ElfSym
+    field name u32          # in the symbols' names
+    field info u8           # the type, the binding * 16
+    field other u8          # the visibility
+    field shndx u16
+    field value int
+    field size int
 end

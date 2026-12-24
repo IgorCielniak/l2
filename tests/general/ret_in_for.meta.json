@@ -1,0 +1,6 @@
+{
+  "description": "a ret inside for loops drops their counters; cells >r moved stay",
+  "compile_args": [
+    "--check-rstack"
+  ]
+}

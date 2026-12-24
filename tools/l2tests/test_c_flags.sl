@@ -439,10 +439,14 @@ end
 
 # ARGS (between semicolons), the exit status and the error.
 test-each "values an option refuses"
-    ( "--error-limit;0" 2 "argument --error-limit: expected a positive count, got '0'" )
-    ( "--error-limit;x" 2 "argument --error-limit: expected a positive count, got 'x'" )
-    ( "--diagnostics-format;xml" 2 "argument --diagnostics-format: invalid choice: 'xml' (choose from 'text', 'json', 'sarif')" )
-    ( "--artifact;foo" 1 "[error] --artifact must be exe, shared, static, obj or module (got 'foo')" )
+    ( "--error-limit;0" 2 "[error] argument --error-limit: expected a positive count, got '0'" )
+    ( "--error-limit;x" 2 "[error] argument --error-limit: expected a positive count, got 'x'" )
+    ( "--diagnostics-format;xml" 2 "[error] argument --diagnostics-format: invalid choice: 'xml' (choose from 'text', 'json', 'sarif')" )
+    ( "--artifact;foo" 2 "[error] --artifact must be exe, shared, static, obj or module (got 'foo')" )
+    ( "--stack-size;4100" 2 "[error] a stack size must be a multiple of 16 of at least 4096 (got 4100)" )
+    ( "--bogus" 2 "[error] unknown option: --bogus (l2s --help lists them)" )
+    ( "-Q" 2 "[error] unknown option: -Q (l2s --help lists them)" )
+    ( "more.sl" 2 "[error] more than one input file" )
     with aa an st ma mn in
         "run.sl" "import stdlib.sl\nword main 42 puti cr 0 end\n" write-scratch
         with src srcn in
@@ -532,23 +536,29 @@ test "--clean"
     "cl/p.asm" scratch-path exists? assert-true
     compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl" scratch-path cmd_arg run
     assert-ok
-    tout "[info] removed 13 files from " assert-contains
+    tout "[info] removed 12 files and the build cache from " assert-contains
     "cl" scratch-path dir-text "l2c\nnotes.txt\nother.o\nsub" assert-str=
     # (nothing else in it: the directory goes too)
     "cl2" scratch-path mkdir_p drop
     "cl2/r.asm" "" write-scratch 2drop
     "cl2/r.o" "" write-scratch 2drop
     compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl2" scratch-path cmd_arg run
-    tout "[info] removed " "cl2" scratch-path str_cat "\n" str_cat assert-contains
+    "[info] removed 2 files from " "cl2" scratch-path str_cat ", and " str_cat "cl2" scratch-path str_cat
+    ", left empty\n" str_cat tout 2swap assert-contains
     "cl2" scratch-path exists? assert-false
     compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl2" scratch-path cmd_arg run
-    tout "does not exist" assert-contains
+    tout "does not exist: nothing to remove" assert-contains
+    # (nothing of a compile's)
+    "cl3" scratch-path mkdir_p drop
+    "cl3/keep.txt" "" write-scratch 2drop
+    compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl3" scratch-path cmd_arg run
+    tout "[info] nothing to remove in " assert-contains
 end
 
 test "--docs FILE"
     "d" scratch-path mkdir_p drop
     "d/lib.sl" "#bye [*] -> [*]\n# Says goodbye.\nword bye end\n" write-scratch 2drop
-    "d/main.sl" "import ./lib.sl\nimport str.sl\n#hello [* | x] -> [* | y]\n# Says hello.\nword hello 1 + end\n"
+    "d/main.sl" "import ./lib.sl\nimport str.sl\n#hello [* | x] -> [* | y]\n# Says hello.\nword hello 1 + end\n#__inner [*] -> [*]\n# Its own.\nword __inner end\n"
     write-scratch
     with src srcn in
         compile src @ srcn @ cmd_arg "--docs" cmd_arg temp-dir run
@@ -557,11 +567,16 @@ test "--docs FILE"
         tout "bye " assert-contains
         tout "str_cat " assert-contains
         tout "/stdlib/str.sl:" assert-contains
-        # (not imported: not listed)
+        # (not imported: not listed; a file's private __ words neither)
         tout "json_parse" assert-not-contains
+        tout "__inner" assert-not-contains
+        tout "__" assert-not-contains
         compile src @ srcn @ cmd_arg "--docs-query" cmd_arg "goodbye" cmd_arg temp-dir run
         tout "bye " assert-contains
         tout "hello " assert-not-contains
+        # (but for a query of them)
+        compile src @ srcn @ cmd_arg "--docs-query" cmd_arg "__in" cmd_arg temp-dir run
+        tout "__inner " assert-contains
     end
     compile "nosuch.sl" cmd_arg "--docs" cmd_arg temp-dir run
     rc 1 assert=

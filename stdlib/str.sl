@@ -358,11 +358,11 @@ word parse_base
         n @ 0 == base @ 2 < or base @ 36 > or if 0 0 ret end
         n @ for
             s @ n @ r@ - + c@ __digit_value
-            dup base @ >= if drop 0 0 rdrop ret end
+            dup base @ >= if drop 0 0 ret end
             # v * base + digit must fit in 64 bits
-            v @ base @ um* nip 0 != if drop 0 0 rdrop ret end
+            v @ base @ um* nip 0 != if drop 0 0 ret end
             v @ base @ *
-            2dup + over u< if 2drop 0 0 rdrop ret end
+            2dup + over u< if 2drop 0 0 ret end
             + v swap !
         end
         v @ 1
@@ -507,7 +507,7 @@ word utf8_decode
             size @ n @ > if 65533 1 ret end
             size @ 1 - for
                 s @ size @ r@ - + c@
-                dup 192 band 128 != if drop 65533 1 rdrop ret end
+                dup 192 band 128 != if drop 65533 1 ret end
                 63 band cp @ 6 shl bor cp swap !
             end
             cp @ least @ < cp @ 1114111 > or

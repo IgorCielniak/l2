@@ -26,7 +26,7 @@ its own syntax from the source, checks it, and emits an ordinary `word`
 definition. This tutorial uses it as the worked example of such a DSL and then
 builds a small one from the same pieces. It assumes you have read
 [macros.md](macros.md); the words it uses are documented by `selfhost/l2s --docs` (a
-searchable explorer; `--docs-html PATH` writes them as one page).
+list; `build/l2docs` is the interactive browser).
 
 ## The language `fn` adds
 

@@ -1597,6 +1597,10 @@ global ls_cur_ver
 global ls_dirty         # the documents whose diagnostics are to be published (a string list)
 global ls_diags         # uri -> the last diagnostics' records (a JSON array, the fixes in them)
 global ls_seq           # the temporary copies' count
+global ls_models        # uri -> what compile-time code made in the document's program, as its last
+                        # good compile told it (a JSON array of --emit-model's definitions)
+global ls_made_from     # the analysis's definitions from this one on are those (see __ls_add_made)
+global ls_makers        # and what made each (a string list)
 
 #__ls_keywords [*] -> [* | sl]
 # The keywords (a new string list).
@@ -1614,6 +1618,114 @@ end
 # The document's path (a new string).
 word __ls_path lsp_uri_to_path end
 
+#__ls_side [*, sb, cells | first] -> [* | sb]
+# A side of an effect of so many cells, named from the letter first on:
+# "[*]", "[* | a]", "[*, a | b]".
+word __ls_side
+    with sb n c in
+        sb @ "[*" strbuf_append drop
+        n @ for i in
+            sb @ i 1 + n @ == if " | " else ", " end strbuf_append c @ i + strbuf_append_char drop
+        end
+        sb @ "]" strbuf_append
+    end
+end
+
+#__ls_made_effect [* | def] -> [*, addr | len]
+# The effect of a definition of the compiler's model: its comment's, else
+# one of the cells it takes and leaves ("": not known); a new string.
+word __ls_made_effect
+    let d in
+        d "effect" json_get json_str dup if str_copy ret end 2drop
+        d "in" json_get d "out" json_get
+        let ni no in
+            ni json_type JSON_INT == no json_type JSON_INT == and not if "" str_copy ret end
+            64 strbuf_new ni json_int 'a' __ls_side " -> " strbuf_append
+            no json_int no json_int 3 <= if 'x' else 'p' end __ls_side strbuf_detach
+        end
+    end
+end
+
+#__ls_file_index [*, path | path_len] -> [* | f]
+# The analysis's file of the path, or -1.
+word __ls_file_index
+    let pa pn in
+        ll_paths @ strlist_len upto
+            dup ll_paths @ swap strlist_get pa pn streq if ret end
+            drop
+        end
+        -1
+    end
+end
+
+#__ls_add_made [*, uri | uri_len] -> [*]
+# The definitions compile-time code made, by the last good compile of the
+# document, added to its analysis (those it has not found itself): each at
+# the word that made it.
+word __ls_add_made
+    ll_ndefs ls_made_from!
+    ls_makers @ if
+        ls_makers @ strlist_len upto ls_makers @ swap strlist_get str_free end
+        ls_makers @ strlist_free
+    end
+    strlist_new ls_makers!
+    ls_models @ -rot smap_get rot drop not if drop ret end
+    let model in
+        model json_len upto
+            model swap json_at
+            let d in
+                d "name" json_get json_str d "made_by" json_get
+                let na nn by in
+                    na nn ll_find 0 < if by "file" json_get json_str __ls_file_index else -1 end
+                    let f in
+                        f 0 >= if
+                            f __ll_ftext by "line" json_get json_int by "column" json_get json_int __ls_place
+                            let at in
+                                f at ll_tok_index 0 >= if
+                                    d __ls_made_effect
+                                    let ea en in
+                                        na nn str_copy d "kind" json_get json_str "macro" streq if LD_MACRO else LD_FIELD end
+                                        f at at ea en __ll_add_def
+                                        ea en str_free
+                                    end
+                                    ls_makers @ by "name" json_get json_str str_copy strlist_push ls_makers!
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#__ls_set_model [*, uri, uri_len, text | text_len] -> [*]
+# What --emit-model wrote of the document's program (freed; empty: the
+# compile failed, the last model stays): its made definitions kept, and
+# the analysis made again when they are others.
+word __ls_set_model
+    let ua un ta tn in
+        tn 0 == if ta tn str_free ret end
+        ta tn lines json_new_array
+        with sl arr in
+            sl @ strlist_len upto
+                sl @ swap strlist_get trim
+                let la ln in
+                    la ln "\"made_by\":{" contains? if
+                        # (a definition a line, a comma after it)
+                        la la ln + 1 - c@ ',' == if ln 1 - else ln end json_parse
+                        dup if arr @ swap json_push arr swap ! else drop end
+                    end
+                end
+            end
+            sl @ strlist_free ta tn str_free
+            ls_models @ ua un smap_get rot drop if json_free else drop end
+            ls_models @ ua un arr @ smap_set ls_models!
+        end
+        ls_cur_uri @ if ls_cur_uri @ ls_cur_uri_n @ ua un streq if ls_cur_uri @ ls_cur_uri_n @ str_free 0 ls_cur_uri! end end
+    end
+end
+
 #__ls_analyse [*, uri | uri_len] -> [* | ok]
 # The analysis of the open document (made again when it changed).
 word __ls_analyse
@@ -1624,6 +1736,7 @@ word __ls_analyse
         ua un lsp_doc not if 2drop 0 ret end
         let ta tn in
             ua un __ls_path ta tn ll_analyse
+            ua un __ls_add_made
             ua un str_copy ls_cur_uri_n! ls_cur_uri!
             ls_cur_ver ua un lsp_doc_version !
         end
@@ -2031,7 +2144,12 @@ word ls_hover
                             dn if sb "\n\n" strbuf_append da dn strbuf_append drop end
                             da dn str_free
                         end
-                        d 3 ll_def if
+                        d ls_made_from @ >= if
+                            sb "\n\nmade by `" strbuf_append ls_makers @ d ls_made_from @ - strlist_get strbuf_append
+                            "` at " strbuf_append ll_paths @ d 3 ll_def strlist_get path_base strbuf_append
+                            ":" strbuf_append d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 +
+                            int>str strbuf_append drop
+                        elif d 3 ll_def if
                             sb "\n\ndefined in " strbuf_append ll_paths @ d 3 ll_def strlist_get strbuf_append
                             ":" strbuf_append d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 +
                             int>str strbuf_append drop
@@ -2725,21 +2843,30 @@ word __ls_where
     end
 end
 
-#__ls_compile [*, path, path_len, text | text_len] -> [*, out | out_len]
+#__ls_compile [*, path, path_len, text | text_len] -> [*, model, model_len, out | out_len]
 # The compiler's diagnostics of the text (in a copy beside the path, so
-# its imports resolve as the file's): its output's lines (a new string).
+# its imports resolve as the file's): its output's lines, and its model of
+# the program (--emit-model's, empty when it failed); new strings.
 word __ls_compile
     let pa pn ta tn in
         pa pn path_dir ".l2lsp-" getpid int>str str_cat "-" str_cat ls_seq @ int>str str_cat ".sl" str_cat
         path_join
         1 ls_seq+!
         let xa xn in
-            xa xn ta tn file_write 0 < if "" str_copy ret end
+            xa xn ta tn file_write 0 < if "" str_copy "" str_copy ret end
+            xa xn ".json" str_cat
+            let ma mn in
             ls_compiler @ ls_compiler_n @ cmd_new xa xn cmd_arg "--check" cmd_arg "--artifact" cmd_arg "obj" cmd_arg
-            "--diagnostics-format" cmd_arg "json" cmd_arg pa pn path_dir cmd_cwd 120000 cmd_timeout
+            "--diagnostics-format" cmd_arg "json" cmd_arg "--emit-model" cmd_arg ma mn cmd_arg pa pn path_dir cmd_cwd 120000 cmd_timeout
             dup cmd_capture
             let cmd oa on ea en code in
                 cmd cmd_free xa xn unlink drop
+                ma mn file_read if
+                    let ja jn in ja jn xa xn pa pn replace ja jn str_free end
+                else
+                    2drop "" str_copy
+                end
+                ma mn unlink drop ma mn str_free
                 oa on "\n" str_cat ea en str_cat
                 oa on str_free ea en str_free
                 code 0 < if
@@ -2751,6 +2878,7 @@ word __ls_compile
                     ra rn xa xn pa pn replace ra rn str_free
                 end
                 xa xn str_free
+            end
             end
         end
     end
@@ -2780,7 +2908,7 @@ word __ls_publish
         with ta tn pa pn in
             pa @ pn @ ta @ tn @ __ls_compile
             json_new_array json_new_array
-            with oa on diags kept in
+            with ma mn oa on diags kept in
                 oa @ on @ lines
                 with sl in
                     0
@@ -2840,6 +2968,7 @@ word __ls_publish
                 "textDocument/publishDiagnostics"
                 json_new_object "uri" ua @ un @ json_new_str json_set "diagnostics" diags @ json_set
                 lsp_notify
+                ua @ un @ ma @ mn @ __ls_set_model
             end
             pa @ pn @ str_free
         end
@@ -3501,7 +3630,7 @@ end
 #ls_serve [*] -> [* | status]
 # The language server, on stdin and stdout.
 word ls_serve
-    strlist_new ls_dirty! 16 smap_new ls_diags!
+    strlist_new ls_dirty! 16 smap_new ls_diags! 16 smap_new ls_models!
     "initialize" &ls_initialize lsp_on_request
     "textDocument/hover" &ls_hover lsp_on_request
     "textDocument/definition" &ls_definition lsp_on_request

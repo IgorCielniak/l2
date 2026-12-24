@@ -1,18 +1,18 @@
-#get_addr [*] -> [* | addr]
+#get_addr [*] -> [* | addr:ptr]
 # The address of the instruction after it (a later `jmp` to it goes back there).
-:asm get_addr [*] -> [* | addr:rax] { mov rax, [rsp] };
+:asm get_addr [*] -> [* | addr:ptr:rax] { mov rax, [rsp] };
 returns-twice
 
 # Jumps to addr, the word there deciding the effect (R: ?: past it, unknown).
 # Always inlined: the word that uses it ends there, a tail jump, at any -O.
-#jmp [*, args ... | addr] -> [*, results ... | r]  R: ?
+#jmp [*, args ... | addr:ptr] -> [*, results ... | r]  R: ?
 inline :asm jmp {
     mov rax, [r12]
     add r12, 8
     jmp rax
 };
 
-#call [*, args ... | addr] -> [*, results ...]
+#call [*, args ... | addr:ptr] -> [*, results ...]
 # Calls the word at addr: its effect is the call's.
 :asm call {
     mov rax, [r12]
@@ -99,19 +99,19 @@ const TLS_HDR_C_STACKS 48
 const TLS_HDR_FS 64
 const TLS_HDR_SIZE 72
 
-#_threads_on? [*] -> [* | flag]
+#_threads_on? [*] -> [* | flag:flag]
 # Nonzero once threads run (l2_tls_on): a word with a lock calls its body
 # without one before that.
-inline :asm _threads_on? [*] -> [* | flag:rax] { mov rax, [rel l2_tls_on] }
+inline :asm _threads_on? [*] -> [* | flag:flag:rax] { mov rax, [rel l2_tls_on] }
 ;
 
-#_tls_lock [* | cell] -> [*]
+#_tls_lock [* | cell:ptr] -> [*]
 # Takes the lock in the cell (0 free) once threads run (l2_tls_on); before
 # that, does nothing.  A futex lock, as threads.sl's mutex_lock: one locked
 # instruction when it is free.  The lock is the aligned 32-bit word in the
 # cell, which may be at any address (a global's is at a multiple of 8): the
 # kernel refuses to wait on a word that is not aligned (a spinning wait).
-:asm _tls_lock [* | cell:rdi] -> [*] {
+:asm _tls_lock [* | cell:ptr:rdi] -> [*] {
     add rdi, 3
     and rdi, -4
     cmp qword [rel l2_tls_on], 0
@@ -135,9 +135,9 @@ inline :asm _threads_on? [*] -> [* | flag:rax] { mov rax, [rel l2_tls_on] }
 }
 ;
 
-#_tls_unlock [* | cell] -> [*]
+#_tls_unlock [* | cell:ptr] -> [*]
 # Releases the lock _tls_lock took (nothing before threads run).
-:asm _tls_unlock [* | cell:rdi] -> [*] {
+:asm _tls_unlock [* | cell:ptr:rdi] -> [*] {
     add rdi, 3                  ; (the aligned word, as _tls_lock)
     and rdi, -4
     cmp qword [rel l2_tls_on], 0
@@ -154,9 +154,9 @@ inline :asm _threads_on? [*] -> [* | flag:rax] { mov rax, [rel l2_tls_on] }
 }
 ;
 
-#tls [*] -> [* | block]
+#tls [*] -> [* | block:ptr]
 # The running thread's block of state (see above).
-:asm tls [*] -> [* | block:rax] {
+:asm tls [*] -> [* | block:ptr:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
@@ -165,9 +165,9 @@ inline :asm _threads_on? [*] -> [* | flag:rax] { mov rax, [rel l2_tls_on] }
 }
 ;
 
-#tls_header [*] -> [* | header]
+#tls_header [*] -> [* | header:ptr]
 # The running thread's header (see above), or 0 before threads run.
-:asm tls_header [*] -> [* | header:rax] {
+:asm tls_header [*] -> [* | header:ptr:rax] {
     xor eax, eax
     cmp qword [rel l2_tls_on], 0
     je .none
@@ -177,26 +177,26 @@ inline :asm _threads_on? [*] -> [* | flag:rax] { mov rax, [rel l2_tls_on] }
 ;
 
 
-#argc [*] -> [* | n]
+#argc [*] -> [* | n:int]
 # The number of command-line arguments, the program's name included.
-:asm argc [*] -> [* | n:rax] {
+:asm argc [*] -> [* | n:int:rax] {
     extern sys_argc
     mov rax, [rel sys_argc]
 }
 ;
 
-#argv [*] -> [* | ptr]
+#argv [*] -> [* | ptr:ptr]
 # The address of the argument pointer array (argv[0] is the program's name).
-:asm argv [*] -> [* | ptr:rax] {
+:asm argv [*] -> [* | ptr:ptr:rax] {
     extern sys_argv
     mov rax, [rel sys_argv]
 }
 ;
 
-#envp [*] -> [* | ptr]
+#envp [*] -> [* | ptr:ptr]
 # The environment: a NULL-terminated array of "NAME=value" C strings, which
 # Linux places right after argv's terminating NULL.
-:asm envp [*] -> [* | ptr:rax] {
+:asm envp [*] -> [* | ptr:ptr:rax] {
     extern sys_argc
     extern sys_argv
     mov rax, [rel sys_argc]
@@ -205,9 +205,9 @@ inline :asm _threads_on? [*] -> [* | flag:rax] { mov rax, [rel l2_tls_on] }
 }
 ;
 
-#argv@ [* | n] -> [* | ptr]
+#argv@ [* | n:int] -> [* | ptr:ptr]
 # The n-th argument's address, a NUL-terminated string (use strlen for its length).
-:asm argv@ [* | n:rcx] -> [* | ptr:rax] {
+:asm argv@ [* | n:int:rcx] -> [* | ptr:ptr:rax] {
     extern sys_argv
     mov rax, [rel sys_argv]
     mov rax, [rax + rcx*8]
@@ -229,7 +229,7 @@ end
 immediate compile-only
 __mc_reserve
 
-#c@ [* | addr] -> [* | byte]
+#c@ [* | addr:ptr] -> [* | byte:byte]
 # The byte at addr, zero-extended.
 
 :asm c@ {
@@ -271,7 +271,7 @@ __mc_reserve
 }
 ;
 
-#c! [*, addr | byte] -> [*]
+#c! [*, addr:ptr | byte:byte] -> [*]
 # Stores the low byte of byte at addr.
 
 :asm c! {
@@ -314,14 +314,14 @@ __mc_reserve
 }
 ;
 elsedef
-#c@ [* | addr] -> [* | byte]
+#c@ [* | addr:ptr] -> [* | byte:byte]
 # The byte at addr, zero-extended.
-:asm c@ [* | addr:rax] -> [* | byte:rax] {
+:asm c@ [* | addr:ptr:rax] -> [* | byte:byte:rax] {
     movzx rax, byte [rax]  ; load byte at address, zero-extend to rax
 }
 ;
 
-#c! [*, addr | byte] -> [*]
+#c! [*, addr:ptr | byte:byte] -> [*]
 # Stores the low byte of byte at addr.
 :asm c! {
     mov rax, [r12]         ; get byte value (TOS)
@@ -361,7 +361,7 @@ pure
 ;
 pure
 
-#depth [*] -> [* | n]
+#depth [*] -> [* | n:int]
 # The number of values on the data stack (before this one): the stack the
 # code runs on (stack_bounds).
 :asm depth {
@@ -539,9 +539,9 @@ pure
 ;
 pure
 
-#== [*, x1 | x2] -> [* | flag]
+#== [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 equals x2, else 0.
-:asm == [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
+:asm == [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     sete bl                ; set if equal
@@ -549,9 +549,9 @@ pure
 ;
 pure
 
-#!= [*, x1 | x2] -> [* | flag]
+#!= [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 differs from x2, else 0.
-:asm != [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
+:asm != [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setne bl               ; set if not equal
@@ -559,9 +559,9 @@ pure
 ;
 pure
 
-#< [*, x1 | x2] -> [* | flag]
+#< [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 < x2 (signed), else 0.
-:asm < [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
+:asm < [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setl bl                ; set if less
@@ -569,9 +569,9 @@ pure
 ;
 pure
 
-#> [*, x1 | x2] -> [* | flag]
+#> [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 > x2 (signed), else 0.
-:asm > [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
+:asm > [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setg bl                ; set if greater
@@ -579,9 +579,9 @@ pure
 ;
 pure
 
-#<= [*, x1 | x2] -> [* | flag]
+#<= [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 <= x2 (signed), else 0.
-:asm <= [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
+:asm <= [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setle bl               ; set if less or equal
@@ -589,9 +589,9 @@ pure
 ;
 pure
 
-#>= [*, x1 | x2] -> [* | flag]
+#>= [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 >= x2 (signed), else 0.
-:asm >= [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
+:asm >= [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setge bl               ; set if greater or equal
@@ -600,7 +600,7 @@ pure
 pure
 
 ifdef __L2_CHECK_MEMORY_FULL
-#@ [* | addr] -> [* | x]
+#@ [* | addr:ptr] -> [* | x]
 # The 64-bit cell at addr.
 # (--check-memory=full: an access to a page of a block's guards or of a
 # freed block calls memcheck.sl's hook, which looks it up: see c@)
@@ -643,16 +643,16 @@ ifdef __L2_CHECK_MEMORY_FULL
 }
 ;
 elsedef
-#@ [* | addr] -> [* | x]
+#@ [* | addr:ptr] -> [* | x]
 # The 64-bit cell at addr.
-:asm @ [* | addr:rax] -> [* | x:rax] {
+:asm @ [* | addr:ptr:rax] -> [* | x:rax] {
     mov rax, [rax]         ; load value
 }
 ;
 endif
 
 ifdef __L2_CHECK_MEMORY_FULL
-#! [*, addr | x] -> [*]
+#! [*, addr:ptr | x] -> [*]
 # Stores the 64-bit cell x at addr.
 :asm ! {
     mov rax, [r12 + 8]
@@ -694,7 +694,7 @@ ifdef __L2_CHECK_MEMORY_FULL
 }
 ;
 elsedef
-#! [*, addr | x] -> [*]
+#! [*, addr:ptr | x] -> [*]
 # Stores the 64-bit cell x at addr.
 :asm ! {
     mov rax, [r12]         ; get value (TOS)
@@ -707,7 +707,7 @@ elsedef
 endif
 
 ifdef __L2_CHECK_MEMORY_FULL
-#+! [*, addr | n] -> [*]
+#+! [*, addr:ptr | n:int] -> [*]
 # Adds n to the cell at addr.
 :asm +! {
     mov rax, [r12 + 8]
@@ -749,18 +749,18 @@ ifdef __L2_CHECK_MEMORY_FULL
 }
 ;
 elsedef
-#+! [*, addr | n] -> [*]
+#+! [*, addr:ptr | n:int] -> [*]
 # Adds n to the cell at addr.
-:asm +! [*, addr:rdx | n:rax] -> [*] { add [rdx], rax }
+:asm +! [*, addr:ptr:rdx | n:int:rax] -> [*] { add [rdx], rax }
 ;
 endif
 
-#cells [* | n] -> [* | bytes]
+#cells [* | n:int] -> [* | bytes:int]
 # The size of n cells: n * 8.
-:asm cells [* | n:rax] -> [* | bytes:rax] { shl rax, 3 }
+:asm cells [* | n:int:rax] -> [* | bytes:int:rax] { shl rax, 3 }
 ;
 
-#cell@ [*, addr | i] -> [* | x]
+#cell@ [*, addr:ptr | i:int] -> [* | x]
 # The cell at index i of the cells at addr: addr + i * 8, loaded.
 :asm cell@ {
     mov rax, [r12]         ; i
@@ -771,37 +771,37 @@ endif
 }
 ;
 
-#cell! [*, addr, i | x] -> [*]
+#cell! [*, addr:ptr, i:int | x] -> [*]
 # Stores x at index i of the cells at addr.
-:asm cell! [*, addr:rdx, i:rcx | x:rax] -> [*] { mov [rdx + rcx * 8], rax }
+:asm cell! [*, addr:ptr:rdx, i:int:rcx | x:rax] -> [*] { mov [rdx + rcx * 8], rax }
 ;
 
-#mmap [*, addr, len, prot, flags, fd | offset] -> [* | result]
+#mmap [*, addr:ptr, len:int, prot:int, flags:int, fd:int | offset:int] -> [* | result]
 # The mmap system call: the mapping's address, or a negative errno.
-:asm mmap [*, addr:rdi, len:rsi, prot:rdx, flags:r10, fd:r8 | offset:r9] -> [* | res:rax] {
+:asm mmap [*, addr:ptr:rdi, len:int:rsi, prot:int:rdx, flags:int:r10, fd:int:r8 | offset:int:r9] -> [* | res:rax] {
     mov rax, 9             ; syscall: mmap
     syscall
 }
 ;
 
-#munmap [*, addr | len] -> [* | res]
+#munmap [*, addr:ptr | len:int] -> [* | res:int]
 # The munmap system call: 0, or a negative errno.
-:asm munmap [*, addr:rdi | len:rsi] -> [* | res:rax] {
+:asm munmap [*, addr:ptr:rdi | len:int:rsi] -> [* | res:int:rax] {
     mov rax, 11            ; syscall: munmap
     syscall
 }
 ;
 
 ifdef __L2_CHECK_MEMORY
-#exit [* | code] -> [*]
+#exit [* | code:int] -> [*]
 # Ends the process with code (the exit system call).
 # (--check-memory: through its last checks, which the compiler writes)
-:asm exit [* | code:rdi] -> [*] { jmp __l2_mc_exit }
+:asm exit [* | code:int:rdi] -> [*] { jmp __l2_mc_exit }
 ;
 elsedef
-#exit [* | code] -> [*]
+#exit [* | code:int] -> [*]
 # Ends the process with code (the exit system call).
-:asm exit [* | code:rdi] -> [*] {
+:asm exit [* | code:int:rdi] -> [*] {
     mov rax, 60            ; syscall: exit
     syscall
 }
@@ -809,9 +809,9 @@ elsedef
 endif
 noreturn
 
-#and [*, x1 | x2] -> [* | flag]
+#and [*, x1 | x2] -> [* | flag:flag]
 # Logical and: 1 if both are nonzero, else 0.
-:asm and [*, x1:rbx | x2:rax] -> [* | flag:rcx] {
+:asm and [*, x1:rbx | x2:rax] -> [* | flag:flag:rcx] {
     test rax, rax
     setnz cl               ; 1 if nonzero
     test rbx, rbx
@@ -823,9 +823,9 @@ noreturn
 ;
 pure
 
-#or [*, x1 | x2] -> [* | flag]
+#or [*, x1 | x2] -> [* | flag:flag]
 # Logical or: 1 if either is nonzero, else 0.
-:asm or [*, x1:rbx | x2:rax] -> [* | flag:rcx] {
+:asm or [*, x1:rbx | x2:rax] -> [* | flag:flag:rcx] {
     test rax, rax
     setnz cl               ; 1 if nonzero
     test rbx, rbx
@@ -837,9 +837,9 @@ pure
 ;
 pure
 
-#not [* | x] -> [* | flag]
+#not [* | x] -> [* | flag:flag]
 # Logical not: 1 if x is 0, else 0.
-:asm not [* | x:rax] -> [* | flag:rax] {
+:asm not [* | x:rax] -> [* | flag:flag:rax] {
     test rax, rax
     setz al                ; set if zero
     movzx rax, al
@@ -883,7 +883,7 @@ pure
 }
 ;
 
-#pick [* | n] -> [* | x]
+#pick [* | n:int] -> [* | x]
 # A copy of the value n cells down (0 pick is dup, 1 pick is over).
 :asm pick {
     mov rcx, [r12]         ; get index
@@ -894,7 +894,7 @@ pure
 }
 ;
 
-#rpick [* | n] -> [* | x]  R: [*, n ... | x] -> [*, n ... | x]
+#rpick [* | n:int] -> [* | x]  R: [*, n ... | x] -> [*, n ... | x]
 # A copy of the return stack's value n cells down (0 rpick is r@): n + 1
 # cells of its caller's reached, which the return stack check knows when n
 # is a literal (`2 rpick`).
@@ -917,7 +917,7 @@ pure
 
 #abs [* | x] -> [* | |x|]
 # |x| (the most negative value stays itself).
-:asm abs [* | x:rax] -> [* | x:rax] {
+:asm abs [* | x:rax] -> [* | y:rax] {
     test rax, rax    ; check sign
     jge .done        ; keep if non-negative
     neg rax          ; flip sign when negative
@@ -926,9 +926,9 @@ pure
 ;
 pure
 
-#bitnot [* | bool] -> [* | bool]
+#bitnot [* | bool:flag] -> [* | bool:flag]
 # Flips a flag: 0 becomes 1, 1 becomes 0 (xor 1).
-:asm bitnot [* | bool:rax] -> [* | bool:rax] {
+:asm bitnot [* | bool:flag:rax] -> [* | bool:flag:rax] {
     xor rax, 1       ; flip lowest bit
 }
 ;
@@ -964,7 +964,7 @@ pure
 ;
 pure
 
-#bnot [* | x] -> [* | x]
+#bnot [* | x] -> [* | y]
 # Bitwise complement.
 :asm bnot {
     not qword [r12]        ; bitwise not
@@ -1072,9 +1072,9 @@ pure
 # Unsigned arithmetic: the cells read as 0 .. 2^64-1 (-1 is the largest).
 # The compilers fold u< u> u<= u>= u/ u% umin umax on constants.
 
-#u< [*, x1 | x2] -> [* | flag]
+#u< [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 < x2 as unsigned numbers, else 0.
-:asm u< [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
+:asm u< [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setb bl                ; set if below
@@ -1082,9 +1082,9 @@ pure
 ;
 pure
 
-#u> [*, x1 | x2] -> [* | flag]
+#u> [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 > x2 as unsigned numbers, else 0.
-:asm u> [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
+:asm u> [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     seta bl                ; set if above
@@ -1092,9 +1092,9 @@ pure
 ;
 pure
 
-#u<= [*, x1 | x2] -> [* | flag]
+#u<= [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 <= x2 as unsigned numbers, else 0.
-:asm u<= [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
+:asm u<= [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setbe bl               ; set if below or equal
@@ -1102,9 +1102,9 @@ pure
 ;
 pure
 
-#u>= [*, x1 | x2] -> [* | flag]
+#u>= [*, x1 | x2] -> [* | flag:flag]
 # 1 if x1 >= x2 as unsigned numbers, else 0.
-:asm u>= [*, x1:rbx | x2:rax] -> [* | flag:rbx] {
+:asm u>= [*, x1:rbx | x2:rax] -> [* | flag:flag:rbx] {
     cmp rbx, rax           ; compare
     mov rbx, 0
     setae bl               ; set if above or equal
@@ -1130,18 +1130,18 @@ pure
 ;
 pure
 
-#u/mod [*, x1 | x2] -> [*, rem | quot]
+#u/mod [*, x1 | x2] -> [*, rem:int | quot:int]
 # The remainder and the quotient of x1 / x2 as unsigned numbers.
-:asm u/mod [*, a:rax | b:rcx] -> [*, r:rdx | q:rax] {
+:asm u/mod [*, a:rax | b:rcx] -> [*, r:int:rdx | q:int:rax] {
     xor edx, edx           ; zero-extend
     div rcx                ; divide
 }
 ;
 pure
 
-#um* [*, x1 | x2] -> [*, lo | hi]
+#um* [*, x1 | x2] -> [*, lo:int | hi:int]
 # The full 128-bit product: the low cell, then the high cell on top.
-:asm um* [*, a:rcx | b:rax] -> [*, low:rax | high:rdx] { mul rcx }
+:asm um* [*, a:rcx | b:rax] -> [*, low:int:rax | high:int:rdx] { mul rcx }
 ;
 pure
 
@@ -1163,7 +1163,7 @@ pure
 ;
 pure
 
-#clamp [*, x, lo | hi] -> [* | y]
+#clamp [*, x:int, lo:int | hi:int] -> [* | y:int]
 # x limited to lo..hi (lo when x < lo, hi when x > hi; hi wins if lo > hi).
 :asm clamp {
     mov rax, [r12]         ; hi
@@ -1179,19 +1179,19 @@ pure
 ;
 pure
 
-#time [*] -> [* | t]
+#time [*] -> [* | t:int]
 # Seconds since the Unix epoch (the time system call).
-:asm time [*] -> [* | t:rax] {
+:asm time [*] -> [* | t:int:rax] {
     mov rax, 201           ; syscall: time
     xor rdi, rdi
     syscall
 }
 ;
 
-#rand [*] -> [* | n]
+#rand [*] -> [* | n:int]
 # A pseudo-random number in 0..32767 (a linear congruential generator seeded from the time,
 # or by srand).
-:asm rand [*] -> [* | n:rax] {
+:asm rand [*] -> [* | n:int:rax] {
     lea r8, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls3
@@ -1217,7 +1217,7 @@ pure
 }
 ;
 
-#srand [* | seed] -> [*]
+#srand [* | seed:int] -> [*]
 # Sets rand's state: the same seed gives the same numbers (0: the next rand seeds it from the time).
 word srand tls 8 + swap ! end
 
@@ -1284,12 +1284,12 @@ compile-only
 # runs it): a linked scope's frame (rbp) has the scope before it at
 # rbp - 8, the code running its defers at rbp - 16.
 
-#_dfr_link [* | code] -> [*]
+#_dfr_link [* | code:ptr] -> [*]
 # A scope with defers (its frame rbp's, see above) put on the thread's
 # chain with the code that runs them on a throw ([* | frame] -> [*]).  (Returns twice for the
 # compilers' -O3: a word calling it keeps its frames in memory.  l2s writes
 # both out in a definition, where they are the log's ops.)
-:asm _dfr_link [* | code:rax] -> [*] {
+:asm _dfr_link [* | code:ptr:rax] -> [*] {
     mov [rbp - 16], rax
     lea rcx, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
@@ -1303,10 +1303,10 @@ compile-only
 ;
 returns-twice
 
-#_dfr_head! [* | scope] -> [*]
+#_dfr_head! [* | scope:ptr] -> [*]
 # The thread's chain of defers' scopes set (a scope left: the one before
 # it).
-:asm _dfr_head! [* | scope:rax] -> [*] {
+:asm _dfr_head! [* | scope:ptr:rax] -> [*] {
     lea rcx, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1

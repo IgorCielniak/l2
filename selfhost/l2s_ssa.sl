@@ -587,7 +587,7 @@ end
 # p's block made n bytes (p itself when it has the room).
 word ca-realloc
     over 0 == if nip ca-alloc ret end
-    over 8 - @ dup 0 == if drop over 16 - @ else dup 100 >= if 100 - 1 swap shl else 16 * 16 - end end
+    over 8 - @ dup 0 == if drop over 16 - @ elif dup 100 >= if 100 - 1 swap shl else 16 * 16 - end
     let p n cap in
         n cap <= if p ret end
         n ca-alloc
@@ -800,7 +800,7 @@ word c-strtol
         while dup c@ c-isspace do 1 + end
         0
         let p neg in
-            p c@ '-' == if 1 neg! p 1 + p! else p c@ '+' == if p 1 + p! end end
+            p c@ '-' == if 1 neg! p 1 + p! elif p c@ '+' == if p 1 + p! end
             b 0 == b 16 == or if
                 p c@ '0' == p 1 + c@ 32 bor 'x' == and p 2 + c@ 16 c-digit 0 >= and if
                     p 2 + p! 16 b!
@@ -892,12 +892,6 @@ end
 word vec-push
     over 8 vec-room
     over dup CBuf.data@ swap CBuf.len@ 8 * + swap !
-    dup CBuf.len@ 1 + CBuf.len!
-end
-#vec-push-byte [*, v | x:int] -> [*]
-word vec-push-byte
-    over 1 vec-room
-    over dup CBuf.data@ swap CBuf.len@ + swap c!
     dup CBuf.len@ 1 + CBuf.len!
 end
 #vec-push-agg [*, v, src:ptr | size:int] -> [*]
@@ -1241,54 +1235,54 @@ word ssa-op
                 0 op.kind!
                 o.z@ 2 == if 1 else 0 end op.lit_kind!
                 o.x@ op.data!
-            else k 16 == if
+            elif k 16 == if
                 0 op.kind!
                 2 op.lit_kind!
                 o.x@ ssa-string op.data!
-            else k 7 == if
+            elif k 7 == if
                 1 op.kind!
                 o.x@ o.y@ c-str-of op.data!
-            else k 17 == if
+            elif k 17 == if
                 1 op.kind!
                 tx-begin "__wl_" tx-append o.x@ tx-int "_" tx-append o.y@ tx-int tx-string op.data!
-            else k 18 == if
+            elif k 18 == if
                 1 op.kind!
                 tx-begin "__with_enter_" tx-append o.x@ tx-int tx-string op.data!
-            else k 19 == if
+            elif k 19 == if
                 1 op.kind!
                 "__with_leave" c-str-of op.data!
-            else k 8 == if
+            elif k 8 == if
                 2 op.kind!
                 o.x@ ssa-label op.data!
-            else k 9 == if
+            elif k 9 == if
                 3 op.kind!
                 o.x@ ssa-label op.data!
-            else k 10 == if
+            elif k 10 == if
                 o.x@ dup ssa-unalias != if op ca-free 1 ret end
                 4 op.kind!
                 o.x@ ssa-label op.data!
-            else k 11 == k 12 == or if
+            elif k 11 == k 12 == or if
                 k 11 == if 5 else 6 end op.kind!
                 o.x@ ssa-label op.data!
                 o.y@ ssa-label op.data_end!
                 # (N kept with its counter, for its index: 1 more cell)
                 o.x@ li-marked? op.lit_kind!
-            else k 13 == k 27 == or if
+            elif k 13 == k 27 == or if
                 7 op.kind!
                 k 27 == if 1 else 0 end op.lit_kind!
-            else k 28 == if
+            elif k 28 == if
                 17 op.kind!
                 o.y@ ssa-label op.data!
-            else k 29 == if
+            elif k 29 == if
                 # (the cells of the for loops a ret leaves)
                 o.y@ 0 == if op ca-free 1 ret end
                 7 op.kind!
                 o.y@ 1 - op.lit_kind!
-            else k 14 == if
+            elif k 14 == if
                 11 op.kind!
             else
                 op ca-free 0 ret
-            end end end end end end end end end end end end end end
+            end
             def.body.addr op Op.size vec-push-agg
             op ca-free
             1
@@ -1397,7 +1391,7 @@ word ssa-label-word
     end
 end
 
-#ssa-push-kind [*, kind | def] -> [* | op]
+#ssa-push-kind [*, kind:int | def:Definition] -> [* | op:Op]
 # An op of the kind pushed on the definition's body (its
 # data set after).
 word ssa-push-kind
@@ -1458,7 +1452,7 @@ word ssa-ext-at
     end
 end
 
-#ssa-text-ops [*, p:CodeOp, i:int, n:int | def] -> [* | i':int]
+#ssa-text-ops [*, p:CodeOp, i:int, n:int | def:Definition] -> [* | i':int]
 # The text op p's i'th (and the ops after it it takes) as
 # l2c's ops, the index of the next; -1 for text the form does not take.
 word ssa-text-ops
@@ -1827,7 +1821,7 @@ word ssa-lab-char?
     dup '_' == over 'a' >= 2 pick 'z' <= and or over 'A' >= 2 pick 'Z' <= and or swap dup '0' >= swap '9' <= and or
 end
 
-#ssa-user-label [*, pa:ptr, pm:ptr | def] -> [* | r:int]
+#ssa-user-label [*, pa:ptr, pm:ptr | def:Definition] -> [* | r:int]
 # A label of the definition (label NAME) or a goto (goto
 # NAME) as l2s writes it, read as l2c's label or jump (1), else 0.
 word ssa-user-label
@@ -2442,7 +2436,7 @@ word ssa-chk-db
     end
 end
 
-#ssa-chk-needs [* | entry] -> [* | n:int]
+#ssa-chk-needs [* | entry:Entry] -> [* | n:int]
 # The cells its effect comment says it takes (the parser's fx-needs, read
 # from its file).
 word ssa-chk-needs
@@ -2754,13 +2748,13 @@ word ssa-with-word
         a n "__with_leave" s= if
             2 w.with_op!
             "    mov r13, rbp\n    mov rbp, [r13]\n    add r13, 8\n" drop body!
-        else a n "__with_enter_" ssa-starts? if
+        elif a n "__with_enter_" ssa-starts? if
             a 13 + ssa-num not if drop 0 ret end
             1 w.with_op!
             dup w.with_a!
             tx-begin "    sub r13, 8\n    mov [r13], rbp\n    mov rbp, r13\n    sub r13, " tx-append 8 * tx-int "\n" tx-append
             tx-string body!
-        else a n "__wl_" ssa-starts? if
+        elif a n "__wl_" ssa-starts? if
             a 5 + ssa-num not if drop 0 ret end
             dup w.with_a!
             a 5 +
@@ -2782,7 +2776,7 @@ word ssa-with-word
             end
         else
             0 ret
-        end end end
+        end
         AsmDefinition.size c-zalloc
         dup s AsmDefinition.name!
         dup body AsmDefinition.body!
@@ -2791,7 +2785,7 @@ word ssa-with-word
     end
 end
 
-#ssa-cb-asm [*, entry | name:ptr] -> [* | AsmDefinition]
+#ssa-cb-asm [*, entry:Entry | name:ptr] -> [* | AsmDefinition]
 # A callback's word (NAME.cb, l2s's code as text): an :asm word pushing
 # the address of its C entry ([*] -> [* | fn]), called (its code, the
 # entry's label after the stub's ret, not copied: the code's text holds
@@ -2885,7 +2879,7 @@ end
 
 inline :asm ssa-labmap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1e00] } ;   # the words' labels made (by name), as l2c's label_cache
 
-#c-emit_word_label [*, ctx | name:ptr] -> [* | label]
+#c-emit_word_label [*, ctx:EmitContext | name:ptr] -> [* | label:ptr]
 # l2c's emit_word_label (w_ and the name mangled as
 # l2s's labels are), one string for each name (the form takes two
 # addresses of one word, its labels the same pointer, for one value).
@@ -2921,7 +2915,7 @@ word ssa-word-label-new
     tx-string
 end
 
-#c-emit_string_literal [*, ctx | s:ptr] -> [* | label]
+#c-emit_string_literal [*, ctx:EmitContext | s:ptr] -> [* | label:ptr]
 # A string literal's label (S and its number).
 word c-emit_string_literal
     nip
@@ -3095,7 +3089,7 @@ word c-emit_asm_inline_from
                 dup c@ 0 == if drop break end
                 dup
                 while dup c@ dup 0 != swap '\n' != and do 1 + end
-                over over swap - rot swap type nl
+                let from to in from to from - type nl to end
                 dup c@ if 1 + end
             again
         end
@@ -3185,7 +3179,7 @@ word ssa-setup
     emit_ct_run_main ct-main? !
     g_ir_enabled 1 !
     g_ir_report opt-irrep @ 1 band !
-    g_ir_annot opt-annot @ if 1 else opt-pgo @ if 2 else 0 end end !
+    g_ir_annot opt-annot @ if 1 elif opt-pgo @ if 2 else 0 end !
     # (--check-dstack: a word's cells on the data stack when it is called,
     # for its check)
     g_ir_noreg opt-ds @ !
@@ -3234,13 +3228,13 @@ word ssa-setup
                                 dup w.definition@ Form.ptr!
                                 ssa-parser @ Parser.module.addr over Form.size vec-push-agg
                                 ca-free
-                            else w.asm_def@ if
+                            elif w.asm_def@ if
                                 Form.size c-zalloc
                                 dup 1 Form.kind!
                                 dup w.asm_def@ Form.ptr!
                                 ssa-parser @ Parser.module.addr over Form.size vec-push-agg
                                 ca-free
-                            end end
+                            end
                         end
                     end
                 end
@@ -3264,8 +3258,8 @@ word ssa-reg-stub
                     k 1 + k! continue
                 end
                 tx-begin "    mov " tx-append
-                k 0 == if "rdi" else k 1 == if "rsi" else k 2 == if "rdx" else k 3 == if "rcx"
-                else k 4 == if "r8" else "r9" end end end end end tx-append
+                k 0 == if "rdi" elif k 1 == if "rsi" elif k 2 == if "rdx" elif k 3 == if "rcx"
+                elif k 4 == if "r8" else "r9" end tx-append
                 ", [r12 + " tx-append k 8 * tx-int "]" tx-append tx-string ssa-say
                 k 1 + k!
             end
@@ -3283,7 +3277,7 @@ word ssa-reg-stub
                 rw.xmm@ k 8 + shr 1 band
                 tx-begin dup if "    movsd [r12 + " else "    mov [r12 + " end tx-append rw.out@ 1 - k - 8 * tx-int "], " tx-append
                 if "xmm" tx-append k tx-int tx-string ssa-say k 1 + k! continue end
-                k 0 == if "rax" else k 1 == if "rdx" else k 2 == if "rcx" else "rsi" end end end tx-append
+                k 0 == if "rax" elif k 1 == if "rdx" elif k 2 == if "rcx" else "rsi" end tx-append
                 tx-string ssa-say
                 k 1 + k!
             end
@@ -3383,7 +3377,7 @@ word ssa-form
     end
 end
 
-#rc-slot [* | entry] -> [*]
+#rc-slot [* | entry:Entry] -> [*]
 # A definition's code (its ops' or, -O3, the SSA form's) and the
 # pass over it.
 word rc-slot

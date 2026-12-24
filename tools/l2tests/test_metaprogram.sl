@@ -329,6 +329,15 @@ test "--emit-model is written with every artifact"
     code 1 assert=
 end
 
+test "the copies -O2 makes of words for quotations are not the program's definitions"
+    "copies" "import quot.sl\nword inc 1 + end noinline\nword twice let x f in x f qcall f qcall end end
+word h drop ct-program-defs let l in l list-length for i in l i list-get dup ct-def-own? if ct-def-name puts else drop end end end
+end on-event \"program.emitted\"
+word main 1 &inc quot twice puti cr 0 end\n" "-O2 -o copies" build
+    code 0 assert=
+    out "inc\ntwice\nh\nmain\n" assert-contains
+end
+
 test "the model words in a handler"
     "words" "word leaf 1 end\nword both leaf leaf + 2 * end\nword unused both drop end
 word names let l in l list-length for i in l i list-get ct-def-name puts end end end compile-only

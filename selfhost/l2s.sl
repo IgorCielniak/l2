@@ -65868,7 +65868,8 @@ word qs-calls
 end
 
 #qs-define [*, entry, a | n] -> [* | copy]
-# A definition of the word's name and [a n], in the program after it.
+# A definition of the word's name and [a n], in the program after it (flag
+# 0x400000000000: no definition of the program's to those that read it).
 word qs-define
     nwords @ 128 * dict +
     let e a n cp in
@@ -65889,6 +65890,7 @@ word qs-define
         end
         cp 80 + 1 !
         cp 96 + 0 !
+        cp 112 + dup @ 0x400000000000 bor !
         reached cp dict - 128 / + 1 c!
         # (its record made: not an earlier word's of that number)
         cp rc-rec dup 0 ! 8 + 0 !

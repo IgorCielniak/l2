@@ -13,6 +13,9 @@
 (embed_declaration
   name: (word) @name) @definition.constant
 
+(kind_declaration
+  name: (word) @name) @definition.type
+
 (struct_definition
   name: (word) @name) @definition.class
 

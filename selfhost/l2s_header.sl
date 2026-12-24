@@ -294,26 +294,26 @@ end
 # The kind of the struct's name (-1: none).
 word hd-sr-kind sr-ent dup @ swap 8 + @ kd-find end
 
-#hd-struct [* | kind] -> [* | struct]
+#hd-struct [* | kind] -> [* | struct:StructRec]
 # The record of the struct the kind points to (0: it is a variant, whose
 # fields C does not see, or one of a C header).
 word hd-struct
     kd-ent 48 + @ dup if 1 - sr-ent dup hd-c-struct? over hd-opaque? or if drop 0 end end
 end
 
-#hd-opaque? [* | struct] -> [* | flag]
+#hd-opaque? [* | struct:StructRec] -> [* | flag]
 # Compile-time code laid it out (a variant): its fields may share their place.
-word hd-opaque? 32 + @ 3 == end
+word hd-opaque? StructRec.form@ 3 == end
 
-#hd-inner [* | field] -> [* | struct]
+#hd-inner [* | field:FieldRec] -> [* | struct]
 # The struct the field holds (an id + 1; 0: it holds none, or one whose
 # fields C does not see: it is bytes there).
-word hd-inner 48 + @ dup if dup 1 - sr-ent hd-opaque? if drop 0 end end end
+word hd-inner FieldRec.struct@ dup if dup 1 - sr-ent hd-opaque? if drop 0 end end end
 
-#hd-c-struct? [* | struct] -> [* | flag]
+#hd-c-struct? [* | struct:StructRec] -> [* | flag]
 # The struct is a C header's: the program that includes it has it from there.
 word hd-c-struct?
-    64 + @ dup if
+    StructRec.file@ dup if
         @ dup strlen
         let a n in n 2 > if a n + 2 - 2 ".h" s= else 0 end end
     end
@@ -392,56 +392,56 @@ word hd-field-size
     match [1] => 8 [2] => 1 [3] => 1 [4] => 2 [5] => 2 [6] => 4 [7] => 4 [8] => 4 [_] => 0 end
 end
 
-#hd-fits? [* | field] -> [* | flag]
+#hd-fits? [* | field:FieldRec] -> [* | flag]
 # The field's elements are of the size C's type for it has (else they are
 # bytes).
 word hd-fits?
-    let f in
-        f hd-inner if 1 else f 32 + @ hd-field-size dup 0 != swap f 24 + @ == and end
+    let f:FieldRec in
+        f hd-inner if 1 else f.access@ hd-field-size dup 0 != swap f.bytes@ == and end
     end
 end
 
-#hd-align [* | struct] -> [* | bytes]
+#hd-align [* | struct:StructRec] -> [* | bytes]
 # The alignment C gives it (1: it is packed).
 word hd-align
-    let s in
+    let s:StructRec in
         s hd-natural? not if 1 ret end
         1
-        s 48 + @ for i in s 40 + @ i + sf-ent hd-field-align max end
+        s.count@ for i in s.first@ i + sf-ent hd-field-align max end
     end
 end
 
-#hd-field-align [* | field] -> [* | bytes]
+#hd-field-align [* | field:FieldRec] -> [* | bytes]
 word hd-field-align
-    let f in
+    let f:FieldRec in
         f hd-inner dup if 1 - sr-ent hd-align
-        else drop f hd-fits? if f 24 + @ else 1 end end
+        else drop f hd-fits? if f.bytes@ else 1 end end
     end
 end
 
-#hd-natural? [* | struct] -> [* | flag]
+#hd-natural? [* | struct:StructRec] -> [* | flag]
 # C lays the fields out where L2 does.
 word hd-natural?
     0 1 0
-    let s at al big in
-        s 48 + @ for i in
-            s 40 + @ i + sf-ent
-            let f in
+    let s:StructRec at al big in
+        s.count@ for i in
+            s.first@ i + sf-ent
+            let f:FieldRec in
                 f hd-field-align
                 let a in
                     a al max al!
-                    s 32 + @ 2 == if 0 else at a + 1 - a / a * end
-                    f 16 + @ != if 0 ret end
-                    f 16 + @ f sf-size + at!
+                    s.form@ 2 == if 0 else at a + 1 - a / a * end
+                    f.off@ != if 0 ret end
+                    f.off@ f sf-size + at!
                     at big max big!
                 end
             end
         end
-        big al + 1 - al / al * s 16 + @ ==
+        big al + 1 - al / al * s.bytes@ ==
     end
 end
 
-#hd-field-type [* | field] -> [*]
+#hd-field-type [* | field:FieldRec] -> [*]
 # The C type of one element of the field.
 word hd-field-type
     let f in
@@ -473,12 +473,12 @@ word hd-pad
     let n k in "    unsigned char _pad" type k put-dec "[" type n put-dec "];" say end
 end
 
-#hd-field [* | field] -> [*]
+#hd-field [* | field:FieldRec] -> [*]
 word hd-field
-    let f in
+    let f:FieldRec in
         "    " type f hd-field-type
-        f @ f 8 + @ c-abi-name 2dup type hd-c-names hd-listed? if "_" type end
-        f 40 + @
+        f.name@ f.name_len@ c-abi-name 2dup type hd-c-names hd-listed? if "_" type end
+        f.count@
         let count in
             f hd-inner 0 == if f hd-fits? not else 0 end if
                 # (bytes, all its elements')
@@ -489,31 +489,31 @@ word hd-field
     end
 end
 
-#hd-struct-body [*, kind | struct] -> [*]
+#hd-struct-body [*, kind | struct:StructRec] -> [*]
 # The struct written, after those it holds.
 word hd-struct-body
-    let k s in
+    let k s:StructRec in
         k 8 * hd-done @ + dup @ if drop ret end 1 !
-        s 48 + @ for i in
-            s 40 + @ i + sf-ent hd-inner dup if
+        s.count@ for i in
+            s.first@ i + sf-ent hd-inner dup if
                 1 - dup hd-sr-kind swap sr-ent hd-struct-body
             else drop end
         end
-        s hd-natural? s 32 + @ 2 == 0 0
+        s hd-natural? s.form@ 2 == 0 0
         let natural union at pads in
             union if "union " else "struct " end type k hd-kind-name type " {" say
-            s 48 + @ for i in
-                s 40 + @ i + sf-ent
-                let f in
+            s.count@ for i in
+                s.first@ i + sf-ent
+                let f:FieldRec in
                     natural union or not if
-                        f 16 + @ at > if f 16 + @ at - pads hd-pad pads 1 + pads! end
+                        f.off@ at > if f.off@ at - pads hd-pad pads 1 + pads! end
                     end
                     f hd-field
-                    f 16 + @ f sf-size + at max at!
+                    f.off@ f sf-size + at max at!
                 end
             end
-            natural not s 16 + @ at > and if
-                s 16 + @ union if 0 else at end - pads hd-pad
+            natural not s.bytes@ at > and if
+                s.bytes@ union if 0 else at end - pads hd-pad
             end
             natural if "};" else "} __attribute__((packed));" end say
             "" say

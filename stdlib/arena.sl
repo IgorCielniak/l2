@@ -88,7 +88,13 @@ word __arena_new
         dup 0 == if ret end
         dup 0 !
         dup 16 + over !
+ifdef __L2_CHECK_MEMORY
+        # (--check-memory: the arena's cell 32 its newest block's record)
+        dup 24 + over 56 + !
+        dup 48 + 0 !
+elsedef
         dup 24 + over 48 + !
+endif
         dup 32 + over cs @ + !
         dup 40 + cs @ !
         16 +
@@ -126,10 +132,18 @@ word __arena_grow
     end
 end
 
+ifdef __L2_CHECK_MEMORY
+# (--check-memory: arena_alloc's blocks are memcheck.sl's, their raw blocks
+# __arena_bump's)
+
+#__arena_bump [*, arena | size] -> [* | addr]
+word __arena_bump
+elsedef
 #arena_alloc [*, arena | size] -> [* | addr]
 # size bytes, 8-byte aligned; their contents are undefined.  0 for a size
 # below 0 or over 2^62, or when there is no memory for a new chunk.
 word arena_alloc
+endif
     with a n in
         n @ 0 < n @ 4611686018427387904 > or if 0 ret end
         n @ 7 + -8 band n swap !
@@ -141,10 +155,80 @@ word arena_alloc
     end
 end
 
+ifdef __L2_CHECK_MEMORY
+#arena_alloc [*, arena | size] -> [* | addr]
+# size bytes, 8-byte aligned; their contents are undefined.  0 for a size
+# below 0 or over 2^62, or when there is no memory for a new chunk.
+word arena_alloc
+    _mc_on? not if __arena_bump ret end
+    let a n in
+        n 0 < n 4611686018427387904 > or if 0 ret end
+        n _mc_raw_size
+        let rs in
+            a rs __arena_bump
+            dup 0 == if ret end
+            a swap rs n "arena_alloc" _mc_arena_track
+        end
+    end
+end noinline
+
 #arena_alloc_aligned [*, arena, size | align] -> [* | addr]
 # size bytes at an address that is a multiple of align (a power of two);
 # 0 as for arena_alloc.
 word arena_alloc_aligned
+    _mc_on? not if __arena_bump_aligned ret end
+    let a n al in
+        n 0 < n 4611686018427387904 > or if 0 ret end
+        # (the guard before the block: a multiple of align, 16 bytes at least)
+        al 16 max
+        let bf in
+            bf n 7 + -8 band + 16 +
+            let rs in
+                a rs al __arena_bump_aligned
+                dup 0 == if ret end
+                rs bf n 4 0 a "arena_alloc_aligned" _mc_track
+            end
+        end
+    end
+end noinline
+
+#__arena_after? [*, arena, rec, chunk | mark] -> [* | flag]
+# Whether the arena's block of rec was allocated after the mark (in the
+# mark's chunk, at the mark or above it, or in a newer chunk).
+word __arena_after?
+    let a r mc m in
+        r _mc_rec_chunk mc == if r _mc_rec_user m u>= ret end
+        a @
+        while dup dup mc != and do
+            dup r _mc_rec_chunk == if drop 1 ret end
+            @
+        end
+        drop 0
+    end
+end
+
+#__arena_since [*, arena | mark] -> [*]
+# The arena's blocks allocated since the mark checked and forgotten.
+word __arena_since
+    let a m in
+        a @
+        while dup if dup 16 + m u<= m 2 pick dup __arena_chunk_size + u<= and not else 0 end do @ end
+        let mc in
+            while a _mc_arena_newest dup if a swap mc m __arena_after? else drop 0 end do
+                a "found when the arena was released" "arena_release" _mc_arena_forget
+            end
+        end
+    end
+end
+
+#__arena_bump_aligned [*, arena, size | align] -> [* | addr]
+word __arena_bump_aligned
+elsedef
+#arena_alloc_aligned [*, arena, size | align] -> [* | addr]
+# size bytes at an address that is a multiple of align (a power of two);
+# 0 as for arena_alloc.
+word arena_alloc_aligned
+endif
     let a n al in
         n 0 < n 4611686018427387904 > or if 0 ret end
         a 8 + @ al 1 - + al neg band
@@ -185,6 +269,9 @@ word arena_mark 8 + @ end
 # after the last reset), unmapping the chunks started since.
 word arena_release
     let a m in
+ifdef __L2_CHECK_MEMORY
+        a m __arena_since
+endif
         begin
             # (a chunk's allocations start 16 bytes in: a mark at its very
             # start is the end of another)
@@ -201,12 +288,19 @@ end
 # Frees every allocation, unmapping all chunks but the first.
 word arena_reset
     let a in
+ifdef __L2_CHECK_MEMORY
+        while a _mc_arena_newest do a "found when the arena was reset" "arena_reset" _mc_arena_forget end
+endif
         a @
         while dup a 16 - != do
             dup @ swap __arena_chunk_free
         end
         a swap !
+ifdef __L2_CHECK_MEMORY
+        a 8 + a 40 + !
+elsedef
         a 8 + a 32 + !
+endif
         a 16 + a 16 - dup __arena_chunk_size + !
         a
     end

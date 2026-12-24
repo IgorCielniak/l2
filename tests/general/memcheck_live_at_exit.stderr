@@ -1,0 +1,7 @@
+memcheck: overrun: a block of 10 bytes from halloc written past its end, at byte 10
+  allocated by halloc in main
+  found at exit
+memcheck: overrun: a block of 400000 bytes from blk_alloc written past its end, at byte 400008
+  allocated by blk_alloc in main
+  found at exit
+memcheck: 2 errors

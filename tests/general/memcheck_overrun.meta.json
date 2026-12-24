@@ -1,0 +1,5 @@
+{
+  "description": "--check-memory: a write one byte past a halloc block's end, found at its free with the allocation's and free's call chains; exit 1",
+  "compile_args": ["--check-memory"],
+  "expected_exit": 1
+}

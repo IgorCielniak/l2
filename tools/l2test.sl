@@ -538,6 +538,35 @@ word read-meta-env
     end
 end
 
+#read-meta-skip-flags [*, c | node] -> [*]
+# The "skip_flags" member, --flags' options the case cannot hold under and
+# why ({"--check-memory": "..."}): skipped when --flags has one (an option
+# named without its =VALUE is it with any).
+word read-meta-skip-flags
+    let c e in
+        e json_type JSON_OBJECT != if
+            c "skip_flags must be an object of option/reason pairs" meta-fail ret
+        end
+        g_flags @ 0 == if ret end
+        e json_len for
+            e json_len r@ -
+            let i in
+                e i json_key_at
+                let k kn in
+                    g_flags @ k kn strlist_index_of 0 >=
+                    g_flags @ strlist_len for
+                        g_flags @ dup strlist_len r@ - strlist_get k kn "=" str_cat starts_with? or
+                    end
+                    if
+                        c 1 Case.skip!
+                        e i json_at json_str str_copy c swap Case.skipwhy_len! c swap Case.skipwhy!
+                    end
+                end
+            end
+        end
+    end
+end
+
 #read-meta [* | c] -> [*]
 # Sets the case's configuration from its .meta.json (TestCaseConfig).
 word read-meta
@@ -561,6 +590,7 @@ word read-meta
             c m "skip_reason" 1 meta-str if
                 c swap Case.skipwhy_len! c swap Case.skipwhy!
             else 2drop end
+            m "skip_flags" json_get dup if c swap read-meta-skip-flags else drop end
             m "env" json_get dup if c swap read-meta-env else drop end
             c m "args" 0 meta-list dup if c swap Case.args! else drop end
             c m "stdin" 0 meta-str if c swap Case.stdin_len! c swap Case.stdin! else 2drop end

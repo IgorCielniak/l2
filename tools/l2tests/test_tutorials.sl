@@ -8,6 +8,7 @@
 #   <!-- file: NAME -->      the fenced block after it is written to NAME
 #   ```bash then ```text     the commands are run by sh, and what they print
 #                            (stdout and stderr, as they come) is the text
+#                            (the directory's path shown as /home/you)
 #   <!-- varies: A | B -->   (between the two) lines holding A or B are not
 #                            compared: addresses, times
 #   <!-- run -->             the ```bash block after it is run, whatever it
@@ -281,7 +282,7 @@ word run-transcripts
                     let j in
                         da j "text" fence? if
                             p text-of commands
-                            out varies without da j da_get text-of varies without assert-str=
+                            out scratch "/home/you" replace varies without da j da_get text-of varies without assert-str=
                         elif da i 1 - "run" note nip nip if
                             p text-of commands
                             code 0 != if p text-of out str_cat fail-test end
@@ -313,12 +314,12 @@ word check-parts
 end
 
 test-each "transcripts"
-    ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" )
+    ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" )
     run-transcripts
 end
 
 test-each "parts"
-    ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" )
+    ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" )
     check-parts
 end
 

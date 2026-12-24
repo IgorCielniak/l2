@@ -27076,8 +27076,7 @@ word ctx-cells-out
                 let k v in
                     k 1 == if
                         sp 16 - sp!
-                        sp 8 + v StrRec.size + @ !
-                        sp v StrRec.len@ !
+                        v str-text sp swap ! sp 8 + swap !
                     else
                         sp 8 - sp!
                         k 0 == if

@@ -6,7 +6,8 @@
 # compile-time I/O and the build cache (a file a compile-time C call opens
 # is an input of the build; the environment, the clock or an unknown C call
 # or syscall make the build uncacheable); a body read later is read with the
-# rules of its definition in every kind of build.  Each test compiles in
+# rules of its definition in every kind of build; a string returned to
+# native code.  Each test compiles in
 # its scratch directory.
 #
 #   selfhost/l2s tools/l2tests/test_ct_tools.sl -o build/l2tests/test_ct_tools
@@ -146,4 +147,19 @@ test-each "a body read later has its definition's rules, hooks and packs"
         f fn "--script" streq if out else "rules" exe-out end
         "tests/ct/ct_rules_of_definition.expected" root-path file_read assert-true assert-str=
     end
+end
+
+test "a word called by address from compile-time asm returns a string"
+    "ret.sl" "import stdlib.sl
+:asm call-at [* | f:rdi] -> [*] {
+    call rdi
+} ;
+word lit 7 \"a text of the word\" end compile-only
+word go &lit call-at puts puti cr end compile-only
+compile-time go
+word main 0 end
+" write-scratch 2drop
+    "ret.sl --no-cache -o ret" comp
+    rc 0 assert=
+    out "a text of the word\n7\n" assert-contains
 end

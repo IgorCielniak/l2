@@ -29,6 +29,7 @@ l2c's said `(l2c)`).
 - `-W unused` reads `&f` as a use of `f`, and says nothing of the structs of C headers.
 - Compile-time maps with 16 keys or more are looked up through an index (a map of 6000 keys: 0.02 s in place of 0.11 s).
 - `ct-program-imports` gives an import's `column`, `ct-def-ops` of a `const` its literal, `ct-def-flag?` knows `implicit-compile-only`.
+- Fixed: a word that native code called by its address (`&NAME`) at compile time returned a string with the first bytes of its text as the address.
 - Fixed: `import core.sl as NAME` failed (the `*` of its effect comments was read as a word).
 - Fixed: the operations of a macro of another file (`ct-def-ops`, the lints) had lines counted on from the call; they are at the call.
 - Fixed: `ct-def-place` of a struct's word was nil once the struct was read, and `ct-def-reached?` was 1 for every word with `--no-dce`.

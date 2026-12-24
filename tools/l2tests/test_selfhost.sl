@@ -3708,7 +3708,7 @@ test "eval library"
             err "[note]" assert-not-contains
         end
         # (built with --library-dce: the words its entries reach; l2_cli's
-        # are l2s's main and the driver)
+        # and l2_build_run's are l2s's main and the driver)
         scratch "nm" cmd-in lib @ libn @ "libl2s.so" path_join cmd_arg run ran-ok out nm-words
         with names in
             names @ "w_cevalc" strlist_has? assert-true
@@ -3731,16 +3731,18 @@ test "eval library"
             names @ "w_main" strlist_has? assert-false
             names @ strlist_len words @ strlist_len 9 * 10 / assert<
         end
-        # (all of libs/l2.h's entries but l2_cli; that one too in the full
-        # library and the shared one)
+        # (all of libs/l2.h's entries but l2_cli and l2_build_*; those, and
+        # l2build.sl's l2s_build, too in the full library and the shared one)
         lib @ libn @ "libl2s.a" path_join c-entries
         lib @ libn @ "libl2s-full.a" path_join c-entries
         lib @ libn @ "libl2s.so" path_join c-entries
         with core full so in
             core @ "l2_cli" strlist_has? assert-false
+            core @ "l2_build_run" strlist_has? assert-false
+            core @ "l2s_build" strlist_has? assert-false
             core @ "eval_env l2_eval l2_compile l2_ctx_eval l2_ks_assemble l2_source_catalog_lookup" has-each
-            full @ "l2_cli" strlist_has? assert-true
-            full @ strlist_len core @ strlist_len 1 + assert=
+            full @ "l2_cli l2s_build l2_build_new l2_build_option l2_build_source l2_build_set_timeout l2_build_run l2_build_diag_count l2_build_diag l2_build_output l2_build_free" has-each
+            full @ strlist_len core @ strlist_len 11 + assert=
             core @ so @ all-in
             full @ so @ all-in
         end

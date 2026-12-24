@@ -278,7 +278,7 @@ end
 word ev-args
     8 da_new
     ev-skip ev-c 41 == if 1 ev-adv ret end
-    while 1 do
+    begin
         ev-expr da_push
         ev-skip
         ev-c 44 == if
@@ -288,7 +288,7 @@ word ev-args
             ret
         end
         ev_fail @ if ret end
-    end
+    again
 end
 
 #ev-text [*, addr, len | env] -> [*, value | ok]

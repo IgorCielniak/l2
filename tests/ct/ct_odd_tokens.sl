@@ -13,7 +13,12 @@ word peek-len 0 ct-parser-peek token-lexeme string-length ct-parser-consume drop
 word put-in ct-parser-current swap token-with-lexeme list-new ct-parser-current "next-len" token-with-lexeme list-append swap list-append ct-parser-inject end compile-only
 macro run (b) `$b` emit ;
 macro len-of (x) `next-len $x` emit ;
+word bracketed-ok
+    ct-parser-consume token-lexeme "a \"b[]" string-equal? not if "the [] is lost" ct-parser-error end
+end immediate compile-only
+macro with-brackets (x) `bracketed-ok $x[] next-len $x[] ` emit ;
 word setup
+    list-new "bracketed" list-append list-new "with-brackets" list-append "a \"b" list-append ct-rewrite-add-grammar drop
     list-new "n0" list-append list-new "next-len" list-append "\"half a" list-append ct-rewrite-add-grammar drop
     list-new "p0" list-append list-new "peek-len" list-append "\"half a" list-append ct-rewrite-add-grammar drop
     list-new "w0" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "\"half a" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
@@ -168,5 +173,7 @@ word main
     n18 show p18 show i18 show 100 w18 show q18 show a18 show cr
     n19 show p19 show i19 show 100 w19 show q19 show a19 show cr
     svn puti cr
+    # (a [] right after one is part of it)
+    bracketed puti cr
     0
 end

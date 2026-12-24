@@ -57,10 +57,12 @@ fi
 # stdlib and the scripts that build them, and copied since they were built
 current() {
     local ext f
+    [[ -s "${BUILD_DIR}/libl2s-live.a" ]] || return 1
     for ext in a so; do
         [[ -s "${BUILD_DIR}/libl2s.${ext}" && -s "${BUILD_DIR}/libl2.${ext}" ]] || return 1
         [[ -e "${BUILD_DIR}/libl2eval.${ext}" ]] || return 1
         [[ "${BUILD_DIR}/libl2.${ext}" -ot "${BUILD_DIR}/libl2s.${ext}" ]] && return 1
+        [[ "${BUILD_DIR}/libl2s-live.a" -ot "${BUILD_DIR}/libl2s.a" ]] && return 1
         for f in "${ROOT_DIR}"/selfhost/l2s "${ROOT_DIR}"/selfhost/*.sl "${ROOT_DIR}"/stdlib/*.sl \
                 "${ROOT_DIR}"/tools/build_libl2s.sh "${ROOT_DIR}"/tools/build_l2_lib.sh; do
             [[ "${f}" -nt "${BUILD_DIR}/libl2s.${ext}" ]] && return 1

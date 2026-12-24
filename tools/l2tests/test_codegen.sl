@@ -357,6 +357,53 @@ word main 4 2 f puti cr 1 2 g puti cr 0 end
     end
 end
 
+# (each double comes from a general register once, and goes back once: the
+# loop's are in xmm registers alone, the constant is read in the operation)
+test "-O3: doubles stay in xmm registers from one operation to the next"
+    "fl.sl" "import stdlib.sl
+import float.sl
+
+word mad f* f+ end noinline
+
+word sum
+    let a n in
+        0.0 with acc in
+            n for
+                a r@ 1 - 8 * + @ acc @ f+ acc swap !
+            end
+            acc @ 0.5 f*
+        end
+    end
+end noinline
+
+word main
+    1.0 2.0 3.0 mad fputln
+    32 alloc
+    let a in
+        4 for a r@ 1 - 8 * + r@ int>float ! end
+        a 4 sum fputln
+    end
+    0
+end
+" write-scratch
+    let src srcn in
+        src srcn "fl" scratch-path "-O3" compile
+        "fl" scratch-path stdout-of "7.000000\n5.000000\n" assert-str=
+        src srcn "fl.asm" scratch-path "-O3 --emit-asm" compile
+        "fl.asm" read-scratch
+        let a an in
+            a an "mad" "w_" word-body
+            2dup "mulsd xmm0, xmm1\n    movq xmm1, rdx\n    addsd xmm1, xmm0\n    movq rax, xmm1\n    ret" assert-contains
+            "[r12" assert-not-contains
+            a an "sum" "w_" word-body
+            2dup "movq xmm" assert-not-contains
+            2dup "[r12" assert-not-contains
+            2dup "[rsp" assert-not-contains
+            "mulsd xmm1, [rel " assert-contains
+        end
+    end
+end
+
 # (a body with a label is not copied: called at wr_NAME, or at w_NAME when
 # it looks at the native stack above its own room)
 test "-O3: an :asm word with room of its own on the native stack has a register entry"

@@ -149,7 +149,7 @@ end
 # while that child comes out before it (restores the order after a pop).
 word __pq_sift_down
     with q i in
-        while 1 do
+        begin
             i @ 2 * 1 +
             dup q @ pq_len >= if drop break end
             # The child that comes out first.
@@ -159,7 +159,7 @@ word __pq_sift_down
             dup q @ swap __pq_entry q @ i @ __pq_entry __pq_before not if drop break end
             q @ over __pq_entry q @ i @ __pq_entry __pq_swap_entries
             i swap !
-        end
+        again
     end
 end
 

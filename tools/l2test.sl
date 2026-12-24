@@ -2729,6 +2729,7 @@ word l2s-newest
     g_root @ g_rootn @ "selfhost/l2s.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_ssa.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_ssa_c.sl" path_join file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/l2s_ssa_fp.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_elf.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_meta.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_kinds.sl" path_join file_mtime_ns max
@@ -2736,6 +2737,7 @@ word l2s-newest
     g_root @ g_rootn @ "selfhost/l2s_overflow.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_header.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_dwarf.sl" path_join file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/l2s_live.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s" path_join file_mtime_ns max
 end
 

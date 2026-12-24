@@ -371,6 +371,100 @@ word t " b bn str_cat "\nend\nword main 0 end\n" str_cat "-O0" build
     end
 end
 
+test-each "a descriptor below 0 is an errno in one branch, a local too"
+    ( "dup 0 < if ret end drop 1" "" ) ( "dup 0 >= if drop 1 end" "" ) ( "0 over 0 < if drop ret end 2drop 1" "" )
+    ( "let f in f 0 < if f ret end 1 end" "" ) ( "let f in f 0 >= if 1 else f end end" "" )
+    ( "let f:Fd in f 0 < if f ret end 1 end" "" ) ( "with f in f @ 0 < if f @ ret end 1 end" "" )
+    ( "&main let f p in p 0 == if p ret end 1 end" "" )
+    ( "dup 0 == if ret end drop 1" "'t' leaves a Fd for its output r:int" )
+    ( "let f in f 0 < if 1 else f end end" "'t' leaves a Fd for its output r:int" )
+    ( "let f in f 0 < if 1 ret end f end" "'t' leaves a Fd for its output r:int" )
+    ( "let f in f 0 < if 3 as Fd f! f ret end 1 end" "'t' leaves a Fd for its output r:int" )
+    let b bn m mn in
+        "below" "kind Fd int
+word main 0 end
+#t [* | f:Fd] -> [* | r:int]
+word t " b bn str_cat "\nend\n" str_cat "-O0" build
+        m mn "" streq if err "" assert-str= else err m mn assert-contains end
+        code 0 assert=
+    end
+end
+
+test-each "a C function's integer parameter takes a kind over int, an L2 word's int does not"
+    ( "3 as Fd labs drop 3 as Sock labs drop" "" ) ( "3 as Fd wctob drop" "" ) ( "3 as Fd 1 calloc drop" "" )
+    ( "3 labs num" "" )
+    ( "3 as Fd num" "'num' takes n:int, but gets a Fd" ) ( "0 as Addr labs drop" "'labs' takes long x, but gets an Addr" )
+    ( "1.5 as Angle labs drop" "'labs' takes long x, but gets an Angle" ) ( "3 as Fd fabs drop" "'fabs' takes double x, but gets a Fd" )
+    ( "3 as Fd atoi drop" "'atoi' takes const char *s, but gets a Fd" ) ( "&main labs drop" "'labs' takes long x, but gets a ptr" )
+    let b bn m mn in
+        "cint" "kind Fd int
+kind Sock Fd
+kind Addr ptr
+kind Angle float
+extern long labs(long x)
+extern int wctob(unsigned int c)
+extern void *calloc(size_t n, size_t size)
+extern int atoi(const char *s)
+extern double fabs(double x)
+#num [* | n:int] -> [*]
+word num drop end
+word main " b bn str_cat " 0 end\n" str_cat "-O0" build
+        m mn "" streq if err "" assert-str= else err m mn assert-contains end
+        code 0 assert=
+    end
+end
+
+test-each "a C function's integer result fits a kind over int, and is an int elsewhere"
+    ( "3 labs fdin 3 labs sockin 3 labs num" "" ) ( "3 labs let f in f fdin f num end" "" )
+    ( "3 labs with f in f @ fdin end" "" ) ( "3 labs let f:Fd in f fdin end" "" ) ( "0 let f:Fd in 3 labs f! end" "" )
+    ( "0 let f in 3 labs f! f fdin end" "" ) ( "1 2 < if 3 labs else -1 end fdin" "" )
+    ( "1 2 < if 3 labs else 3 as Fd end fdin" "" ) ( "3 labs 3 as Fd == drop 3 as Fd 3 labs != drop" "" )
+    ( "3 labs dup 0 < if drop ret end fdin" "" ) ( "3 labs same fdin" "" ) ( "\"%d\" drop 1 printf fdin" "" )
+    ( "2 for 3 labs fdin end" "" ) ( "0 as Paint paint_next paintin" "" )
+    ( "3 labs addrin" "'addrin' takes a:Addr, but gets an int" ) ( "3 labs ptrin" "'ptrin' takes p:ptr, but gets an int" )
+    ( "3 labs angin" "'angin' takes a:Angle, but gets an int" ) ( "3 labs floatin" "'floatin' takes x:float, but gets an int" )
+    ( "3 labs as int fdin" "'fdin' takes f:Fd, but gets an int; write `as Fd` if it is one" )
+    ( "3 labs 1 + fdin" "'fdin' takes f:Fd, but gets an int; write `as Fd` if it is one" )
+    ( "1 2 < if 3 labs else 2 same end fdin" "'fdin' takes f:Fd, but gets an int; write `as Fd` if it is one" )
+    ( "1 let n in 3 labs n! n 1 + n! n fdin end" "'fdin' takes f:Fd, but gets an int; write `as Fd` if it is one" )
+    ( "3 labs let n:int in n fdin end" "'fdin' takes f:Fd, but gets an int; write `as Fd` if it is one" )
+    ( "0 as Paint paint_next fdin" "'fdin' takes f:Fd, but gets a Paint" )
+    ( "\"1\" drop strdup fdin" "'fdin' takes f:Fd, but gets a ptr" )
+    let b bn m mn in
+        "cres" "import enum.sl
+kind Fd int
+kind Sock Fd
+kind Addr ptr
+kind Angle float
+enum Paint red green end
+extern long labs(long x)
+extern char *strdup(const char *name)
+extern int printf(const char *f, ...)
+extern Paint paint_next(Paint p)
+#num [* | n:int] -> [*]
+word num drop end
+#fdin [* | f:Fd] -> [*]
+word fdin drop end
+#sockin [* | s:Sock] -> [*]
+word sockin drop end
+#addrin [* | a:Addr] -> [*]
+word addrin drop end
+#ptrin [* | p:ptr] -> [*]
+word ptrin drop end
+#angin [* | a:Angle] -> [*]
+word angin drop end
+#floatin [* | x:float] -> [*]
+word floatin drop end
+#paintin [* | p:Paint] -> [*]
+word paintin drop end
+#same [* | n:int] -> [* | n]
+word same end
+word go " b bn str_cat "\nend\nword main 0 end\n" str_cat "-O0 --no-artifact" build
+        m mn "" streq if err "" assert-str= else err m mn assert-contains end
+        code 0 assert=
+    end
+end
+
 test-each "what does not fit"
     ( "3 let n:int in n \"hi\" fd_w drop end" "'fd_w' takes fd:Fd, but gets an int; write `as Fd` if it is one" )
     ( "\"hi\" drop \"hi\" fd_w drop" "'fd_w' takes fd:Fd, but gets a ptr" )

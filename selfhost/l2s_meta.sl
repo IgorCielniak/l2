@@ -12,6 +12,7 @@
 # Without a subscriber (and without --events-stream) each is one look at
 # the subscriptions.
 
+global pg-comes     # program-parsed is to run at the input's end
 global pg-phase     # the phase whose event is published (0: none, 1 parsed, 2 checked, 3 emitted, 4 built)
 global pg-srcs      # the source added in this round (a list of pg-src records; 0: none)
 global pg-late      # the last record added (the round limit's place)
@@ -915,11 +916,24 @@ word pm-put-const
 end
 
 #pm-field [* | field] -> [* | map]
-# A struct's field {name offset size count type}, count 1 when it is no
-# array.
+# A struct's field {name offset size count type array? signed? holds kind},
+# count 1 when it is no array (array? 0); holds what it, or an element, is:
+# "value" (it is read and written, signed? or not), "struct" or "bytes"; kind the
+# value's kind or the struct's name (nil: none).
 word pm-field
     map-make
     let f m in
+        f 32 + @ match
+            [2 | 4 | 6] => 0
+            [1] => f 56 + @ let a in a c@ 'u' == a 6 "size_t" s= f 64 + @ 6 == and or not end
+            [_] => 1
+        end
+        let sg in m "signed?" 0 sg map-sput end
+        m "array?" 0 f 40 + @ 0 >= map-sput
+        f 32 + @ if "value" elif f 48 + @ if "struct" else "bytes" end
+        let ha hn in m "holds" 1 ha hn ct-str map-sput end
+        f sf-kind
+        let k in m "kind" k 0 > if 1 k kd-name ct-str else 7 0 end map-sput end
         m "name" 1 f @ f 8 + @ ct-str map-sput
         m "offset" 0 f 16 + @ map-sput
         m "size" 0 f sf-size map-sput
@@ -1067,7 +1081,8 @@ end
 # ct-def-callers (5), ct-def-reached? (6), ct-def-own? (7).
 word b-program-model
     let op in
-        pg-phase @ 0 == if
+        # (the types read so far)
+        pg-phase @ 0 == op 1 != and if
             ct-tb-n @
             let s in
                 "[ct-argument-invalid] " tb-append op pm-word-name tb-append
@@ -2506,9 +2521,21 @@ word b-made-by
     end
 end
 
+#b-type-last [*] -> [*]
+# ct-type-last [*] -> [* | name]: the type read last in the file being read
+# (nil: the last one is in another, or there is none).
+word b-type-last
+    ty-last @ if ty-last-f @ file @ == else 0 end if 1 ty-last @ ty-last-n @ ct-str else 7 0 end cpush
+end
+
+#b-program-events? [*] -> [*]
+# ct-program-events? [*] -> [* | flag]: program.* events are to come.
+word b-program-events? pg-comes @ events-off @ 0 == and cpush-int end
+
 #b-lint [* | op] -> [*]
 word b-lint
     match
-        [0] => b-lint-define [1] => b-lint-warn [2] => b-find-ops [3] => b-file-words [4] => b-source-token [_] => b-made-by
+        [0] => b-lint-define [1] => b-lint-warn [2] => b-find-ops [3] => b-file-words [4] => b-source-token [5] => b-made-by
+        [6] => b-type-last [_] => b-program-events?
     end
 end

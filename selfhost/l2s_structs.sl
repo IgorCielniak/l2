@@ -147,6 +147,7 @@ word sr-end
             b sr-n @ !
         end
         struct-name @ struct-name-len @ sr-n @ kd-struct
+        ty-last struct-name @ ! ty-last-n struct-name-len @ ! ty-last-f file @ !
     end
 end
 
@@ -241,7 +242,8 @@ word sf-type
         a n file @ kd-resolve
         let k in
             k 0 >= if
-                k kd-ent 48 + @ dup if 1 - dup sr-ent 16 + @ 0 rot 1 1 ret end drop
+                # (a variant's record is not in the struct: its address is)
+                k kd-ent 48 + @ dup if 1 - dup pm-variant? not if dup sr-ent 16 + @ 0 rot 1 1 ret end end drop
                 k kd-cells 1 == if 8 1 -1 1 1 ret end
             end
         end

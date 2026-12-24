@@ -7,6 +7,12 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- New stdlib/derive.sl: `derive show eq hash json` after a struct, enum, bits type, variant or kind makes `T.show`, `T.eq`, `T.hash`, `T.json` and `T.from-json` from its fields; `derive-register` adds names of one's own.
+- `ct-program-types` works while the program is read (the types so far), and a field's map tells its `kind`, `holds`, `array?` and `signed?`. New: `ct-type-last` and `ct-program-events?`.
+- `ct-diagnostic-raise` reports at the Diagnostic's own origin, and `ct-diagnostic-warning` and `ct-diagnostic-note` take a Diagnostic too.
+- Fixed: at `-O3`, a word with doubles could keep an address in an xmm register ("invalid 64-bit effective address").
+- Fixed: in the REPL, an immediate word used at a line's top level ran twice, the second time with its strings as addresses and lengths, so `enum` and others failed there.
+- Fixed: a struct's field of a variant's kind was read as the record itself, not as its address.
 - l2s: the lints are plugins, `stdlib/plugins/lint/NAME.sl`, loaded only when `-W NAME` (or `-W all`, `--lint`) asks for them; `plugins/lint/NAME.sl` in the program's directory is one of your own. New words for them: `ct-lint-define`, `ct-lint-warn`, `ct-def-find-ops` (operations that match a pattern, `"%int exit"`), `ct-file-words`, `ct-source-token` and `ct-def-made-by`. Their warnings are told together, sorted by place, `--lint` takes about half the time on tools/lev.sl, and a `-W` name that is no lint is an error (`plugin-not-found`).
 - New lints: `syscall-names` (a system call by number that linux.sl has a name for), `stack-juggling` (three or more of `rot -rot swap over pick` in a row) and `else-if` (`else COND if ... end end`, which `elif` writes with one `end`).
 - `-W unused` reads `&f` as a use of `f`, and says nothing of the structs of C headers.

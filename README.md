@@ -794,6 +794,7 @@ Small stdlib libraries build on these APIs:
 | `ct_store.sl` | A compile-time key/value store shared by all macros (`ct-store-set`, `ct-store-get`, `ct-store-keys`, ...) |
 | `metaprogram.sl` | A compile-time word that follows its own program's compile in one loop (`compiler-loop`, `compiler-next-message`) |
 | `plugins/test.sl` | `l2s -p test app.sl`: a program's tests run whatever its `main`, words marked `test` too |
+| `derive.sl` | `derive show eq hash json` after a struct, enum, bits type or variant makes its text, equality, hash and JSON words; `derive-register` adds names |
 | `tree.sl` | Walks the trees `ct-def-tree` gives of words' bodies (`tree-lists`, `tree-nodes`, `node-is?`) |
 | `plugins/lint/*.sl` | The lints of `-W NAME` and `--lint`, each a file of compile-time code; one of your own is `plugins/lint/NAME.sl` in the program's directory |
 | `plugins/registry.sl` | A table of commands made from the words marked `command "NAME"` (`command-find`, `command-count`, ...) |

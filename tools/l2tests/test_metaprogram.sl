@@ -371,10 +371,10 @@ word main both drop 0 end\n" "-o words" build
 end
 
 test "the model outside a phase is an error"
-    8 for i in
+    7 for i in
         i match
-            [0] => "ct-program-defs" [1] => "ct-program-types" [2] => "ct-program-imports" [3] => "ct-program-files"
-            [4] => "0 ct-def-callees" [5] => "0 ct-def-callers" [6] => "0 ct-def-reached?" [_] => "0 ct-def-own?"
+            [0] => "ct-program-defs" [1] => "0 ct-def-own?" [2] => "ct-program-imports" [3] => "ct-program-files"
+            [4] => "0 ct-def-callees" [5] => "0 ct-def-callers" [_] => "0 ct-def-reached?"
         end
         let w wn in
             "early" "word h " w wn str_cat " drop end immediate compile-only\nh\nword main 0 end\n" str_cat "--check" build
@@ -383,6 +383,27 @@ test "the model outside a phase is an error"
         err "error[ct-argument-invalid]:" assert-contains
         err "the program is still being read (use it in a program.* handler)" assert-contains
     end
+end
+
+test "the types read so far, the last one, and whether the events come"
+    "sofar" "import enum.sl\nword h ct-type-last dup nil? if drop \"none\" end puts ct-program-types list-length puti ct-program-events? puti cr end immediate compile-only
+h struct A field x 8 end h enum E a b end h kind K int h\nword main 0 end\n" "--check" build
+    code 0 assert=
+    out "none\n01\nA\n11\nE\n21\nK\n21\n" assert-str=
+end
+
+test "a Diagnostic is told at its own origin"
+    "orig" "word h ct-parser-consume token-origin let o in
+    \"warning\" \"my-warn\" \"c\" nil \"w\" \"\" o list-new diagnostic-new ct-diagnostic-warning
+    \"note\" \"my-note\" \"c\" nil \"n\" \"\" o list-new diagnostic-new ct-diagnostic-note
+    \"error\" \"my-err\" \"c\" nil \"e\" \"\" o list-new diagnostic-new ct-diagnostic-raise
+end end immediate compile-only
+word main 0 end\n   h here\n" "--check" build
+    code 1 assert=
+    err "warning[my-warn]: w\n" assert-contains
+    err "note[my-note]: n\n" assert-contains
+    err "error[my-err]: e\n" assert-contains
+    err "orig.sl:8:6\n" assert-contains
 end
 
 test "the macros and the store of a program stay for its later handlers"

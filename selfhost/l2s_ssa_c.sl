@@ -18451,6 +18451,19 @@ word ir_frame_head_ok
     end
 end
 
+#ir_split_param [*, b, i | x] -> [* | v]
+# A new parameter, the i-th, that stands for the value x: a double when x
+# is one.
+word ir_split_param
+    with b i x in
+        b @ 2 -1 -1 i @ ir_value
+        g_ir_fcls @ if
+            g_ir_fcls g_ir_fcls @ b @ 16 + @ 1 + c-xrealloc !
+            dup g_ir_fcls @ + x @ ir_float? c!
+        end
+    end
+end
+
 #ir_split_frame [*, b, in_frame_out, is_head_out | nheads] -> [* | r]
 word ir_split_frame
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -18650,7 +18663,7 @@ word ir_split_frame
                 x_ @ 0 >= if x_ @ nv @ u< else 0 end if in_frame @ def @ x_ @ 3 shl + @ 3 shl + @ not else 0 end if b @ 8 + @ x_ @ 120 * + ci32@ 0 != else 0 end if
                     copy @ x_ @ 3 shl + @ 0 < if
                         hb b @ 32 + @ h_3 @ 352 * + !
-                        q_ b @ 2 -1 -1 hb @ 16 + @ ir_value !
+                        q_ b @ hb @ 16 + @ x_ @ ir_split_param !
                         b @ 8 + @ q_ @ 120 * + 4 + h_3 @ ci32!
                         hb @ 8 + q_ @ vec-push
                         copy @ x_ @ 3 shl + q_ @ !
@@ -18672,7 +18685,7 @@ word ir_split_frame
                 x__2 @ 0 >= if x__2 @ nv @ u< else 0 end if in_frame @ def @ x__2 @ 3 shl + @ 3 shl + @ not else 0 end if b @ 8 + @ x__2 @ 120 * + ci32@ 0 != else 0 end if
                     copy @ x__2 @ 3 shl + @ 0 < if
                         hb_2 b @ 32 + @ h_3 @ 352 * + !
-                        q__2 b @ 2 -1 -1 hb_2 @ 16 + @ ir_value !
+                        q__2 b @ hb_2 @ 16 + @ x__2 @ ir_split_param !
                         b @ 8 + @ q__2 @ 120 * + 4 + h_3 @ ci32!
                         hb_2 @ 8 + q__2 @ vec-push
                         copy @ x__2 @ 3 shl + q__2 @ !
@@ -18694,7 +18707,7 @@ word ir_split_frame
                 x__3 @ 0 >= if x__3 @ nv @ u< else 0 end if in_frame @ def @ x__3 @ 3 shl + @ 3 shl + @ not else 0 end if b @ 8 + @ x__3 @ 120 * + ci32@ 0 != else 0 end if
                     copy @ x__3 @ 3 shl + @ 0 < if
                         hb_3 b @ 32 + @ h_3 @ 352 * + !
-                        q__3 b @ 2 -1 -1 hb_3 @ 16 + @ ir_value !
+                        q__3 b @ hb_3 @ 16 + @ x__3 @ ir_split_param !
                         b @ 8 + @ q__3 @ 120 * + 4 + h_3 @ ci32!
                         hb_3 @ 8 + q__3 @ vec-push
                         copy @ x__3 @ 3 shl + q__3 @ !
@@ -18718,7 +18731,7 @@ word ir_split_frame
                     x__4 @ 0 >= if x__4 @ nv @ u< else 0 end if in_frame @ def @ x__4 @ 3 shl + @ 3 shl + @ not else 0 end if b @ 8 + @ x__4 @ 120 * + ci32@ 0 != else 0 end if
                         copy @ x__4 @ 3 shl + @ 0 < if
                             hb_4 b @ 32 + @ h_3 @ 352 * + !
-                            q__4 b @ 2 -1 -1 hb_4 @ 16 + @ ir_value !
+                            q__4 b @ hb_4 @ 16 + @ x__4 @ ir_split_param !
                             b @ 8 + @ q__4 @ 120 * + 4 + h_3 @ ci32!
                             hb_4 @ 8 + q__4 @ vec-push
                             copy @ x__4 @ 3 shl + q__4 @ !
@@ -18755,7 +18768,7 @@ word ir_split_frame
                 x__5 @ 0 >= if x__5 @ nv @ u< else 0 end if in_frame @ def @ x__5 @ 3 shl + @ 3 shl + @ not else 0 end if b @ 8 + @ x__5 @ 120 * + ci32@ 0 != else 0 end if
                     copy @ x__5 @ 3 shl + @ 0 < if
                         hb_5 b @ 32 + @ h_3 @ 352 * + !
-                        q__5 b @ 2 -1 -1 hb_5 @ 16 + @ ir_value !
+                        q__5 b @ hb_5 @ 16 + @ x__5 @ ir_split_param !
                         b @ 8 + @ q__5 @ 120 * + 4 + h_3 @ ci32!
                         hb_5 @ 8 + q__5 @ vec-push
                         copy @ x__5 @ 3 shl + q__5 @ !
@@ -18781,7 +18794,7 @@ word ir_split_frame
                     x__6 @ 0 >= if x__6 @ nv @ u< else 0 end if in_frame @ def @ x__6 @ 3 shl + @ 3 shl + @ not else 0 end if b @ 8 + @ x__6 @ 120 * + ci32@ 0 != else 0 end if
                         copy @ x__6 @ 3 shl + @ 0 < if
                             hb_6 b @ 32 + @ h_3 @ 352 * + !
-                            q__6 b @ 2 -1 -1 hb_6 @ 16 + @ ir_value !
+                            q__6 b @ hb_6 @ 16 + @ x__6 @ ir_split_param !
                             b @ 8 + @ q__6 @ 120 * + 4 + h_3 @ ci32!
                             hb_6 @ 8 + q__6 @ vec-push
                             copy @ x__6 @ 3 shl + q__6 @ !
@@ -18809,7 +18822,7 @@ word ir_split_frame
                     x__7 @ 0 >= if x__7 @ nv @ u< else 0 end if in_frame @ def @ x__7 @ 3 shl + @ 3 shl + @ not else 0 end if b @ 8 + @ x__7 @ 120 * + ci32@ 0 != else 0 end if
                         copy @ x__7 @ 3 shl + @ 0 < if
                             hb_7 b @ 32 + @ h_3 @ 352 * + !
-                            q__7 b @ 2 -1 -1 hb_7 @ 16 + @ ir_value !
+                            q__7 b @ hb_7 @ 16 + @ x__7 @ ir_split_param !
                             b @ 8 + @ q__7 @ 120 * + 4 + h_3 @ ci32!
                             hb_7 @ 8 + q__7 @ vec-push
                             copy @ x__7 @ 3 shl + q__7 @ !
@@ -18837,7 +18850,7 @@ word ir_split_frame
                     x__8 @ 0 >= if x__8 @ nv @ u< else 0 end if in_frame @ def @ x__8 @ 3 shl + @ 3 shl + @ not else 0 end if b @ 8 + @ x__8 @ 120 * + ci32@ 0 != else 0 end if
                         copy @ x__8 @ 3 shl + @ 0 < if
                             hb_8 b @ 32 + @ h_3 @ 352 * + !
-                            q__8 b @ 2 -1 -1 hb_8 @ 16 + @ ir_value !
+                            q__8 b @ hb_8 @ 16 + @ x__8 @ ir_split_param !
                             b @ 8 + @ q__8 @ 120 * + 4 + h_3 @ ci32!
                             hb_8 @ 8 + q__8 @ vec-push
                             copy @ x__8 @ 3 shl + q__8 @ !

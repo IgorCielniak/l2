@@ -195,6 +195,40 @@ word main argc f puti cr argc neg f puti cr 0 end
     end
 end
 
+#nest-body [*, name, name_len, chain | chain_len] -> [*, addr | len]
+# The -O3 code of a word whose else holds the chain (an if nested in it,
+# or an elif) in the scratch file NAME, and that the program prints
+# what it should.
+word nest-body
+    with nm nmn c cn in
+        "import stdlib.sl
+word dyn pick nip nip end noinline
+word sq dup * end noinline
+word ways
+    dup 0 > if 2dup + 0 dyn nip " c @ cn @ str_cat "
+end noinline
+word main 1 2 ways puti cr 20 0 ways puti cr 3 0 ways puti cr 0 end
+" str_cat
+        with t tn in
+            nm @ nmn @ ".sl" str_cat t @ tn @ write-scratch
+            with src srcn in
+                src @ srcn @ nm @ nmn @ scratch-path "-O3" compile
+                nm @ nmn @ scratch-path stdout-of "3\n0\n3\n" assert-str=
+                src @ srcn @ nm @ nmn @ ".asm" str_cat scratch-path "-O3 --emit-asm" compile
+                nm @ nmn @ ".asm" str_cat read-scratch "w_ways" "w_main:" body
+            end
+        end
+    end
+end
+
+# (r12's moves made later leave the nested if's join one that only jumps
+# on, then one that only returns: each way returns, as the elif's do)
+test "-O3: an if nested in an else is compiled as an elif"
+    "nested" "else over 10 < if sq 1 dyn else nip end end" nest-body
+    "flat" "elif over 10 < if sq 1 dyn else nip end" nest-body
+    assert-str=
+end
+
 const GLOBALS "import stdlib.sl
 import gvars.sl
 global g1

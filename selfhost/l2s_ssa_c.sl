@@ -16200,6 +16200,14 @@ word ir_build_word
         "ir_sink_adjs" drop ir_pass_off not if
             b @ ir_sink_adjs
         end
+        # the moves made later can leave a block that only jumps on, and
+        # a join that only returns (an else whose if nests in it)
+        "ir_thread_jumps" drop ir_pass_off not if
+            b @ ir_thread_jumps
+        end
+        "ir_dup_returns" drop ir_pass_off not if
+            b @ ir_dup_returns
+        end
         "ir_drop_dead_params" drop ir_pass_off not if
             b @ ir_drop_dead_params
         end

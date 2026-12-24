@@ -947,7 +947,7 @@ word lib-init
     lib-dirs
     ev-asm-out "L2S_EVAL_ASM" lib-getenv 0 != !
     file 0 !
-    top-list 0x80000 zero-pages !
+    "top-list" grow-table top-list swap !
     st-grow
     asm-init
     ndefs @ base-ndefs swap !

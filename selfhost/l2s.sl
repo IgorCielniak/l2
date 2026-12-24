@@ -168,7 +168,7 @@ import errno.sl only strerror
 # l2s's variables: a cell each, in its bss, and the globals of its files
 # (libl2s keeps all of them for each of its contexts: from l2s_vars to
 # l2s_vars_end, and from l2s-globals to l2s-globals-end)
-word l2s-vars-decl "alignb 16\nl2s_vars: resb 0x4af8" ct-output-append-bss end
+word l2s-vars-decl "alignb 16\nl2s_vars: resb 0x4b00" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
 global l2s-globals
@@ -1769,19 +1769,17 @@ word cov-mark-tok
         f @ 0 == if ret end
         cur-def @ cv-def @ == f @ cv-file @ == and ln @ cv-line @ == and not if
             cv-def cur-def @ ! cv-file f @ ! cv-line ln @ !
-            cv-tab @ 0 == if 262144 32 * zero-pages cv-tab swap ! end
-            cv-n @ 262144 < if
-                cv-tab @ cv-n @ 32 * +
-                with t in
-                    t @ f @ file-abs-path norm-path !
-                    t @ 8 + ln @ !
-                    t @ 16 + cur-def @ !
-                    t @ 24 + cv-key !
-                end
-                # (its byte's place given once the words main reaches are known)
-                "    mov byte [rel __l2_cov + __l2_cv" type cv-n @ put-dec "], 1" say
-                cv-n cv-n @ 1 + !
+            cv-tab @ 0 == if "cv-tab" grow-table cv-tab swap ! end
+            cv-tab @ cv-n @ 32 * +
+            with t in
+                t @ f @ file-abs-path norm-path !
+                t @ 8 + ln @ !
+                t @ 16 + cur-def @ !
+                t @ 24 + cv-key !
             end
+            # (its byte's place given once the words main reaches are known)
+            "    mov byte [rel __l2_cov + __l2_cv" type cv-n @ put-dec "], 1" say
+            cv-n cv-n @ 1 + !
         end
     end
 end
@@ -8911,6 +8909,52 @@ word zero-pages
     end
 end
 
+inline :asm gt-last [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4af8] } ;   # grow-table's last mapping (0: none)
+
+#grow-table [*, name | name-len] -> [* | addr]
+# The room of a table that grows: zeros in a mapping of its own (kept), of
+# 1 GiB, else 64 MiB, else 4 MiB, whose pages cost nothing until they are
+# used.  Its last page is a guard: a table that fills it stops l2s with its
+# name (on-fault).
+word grow-table
+    0x40000000 gt-map-try dup if nip nip ret end drop
+    0x4000000 gt-map-try dup if nip nip ret end drop
+    0x400000 gt-map-try dup if nip nip ret end drop
+    2drop "out of memory" l2s-die
+end
+
+#gt-map-try [*, name, name-len | size] -> [*, name, name-len | addr]
+# grow-table with a mapping of that size (0: it cannot be mapped).  Before
+# the table: zero-pages' cells, the mapping of the table made before it, its
+# name.
+word gt-map-try
+    let a n size in
+        a n
+        0 size 3 0x4022 -1 0 syscall.mmap
+        dup 0 < if drop 0 ret end
+        dup size + 4096 - 4096 0 syscall.mprotect drop
+        # (left out of a core dump: a crash's dump walks none of it)
+        dup size 16 syscall.madvise drop
+        dup size ! dup 8 + zp-last @ ! dup zp-last swap !
+        dup 16 + gt-last @ ! dup gt-last swap !
+        dup 24 + a ! dup 32 + n !
+        48 +
+    end
+end
+
+#gt-guard-name [* | addr] -> [*, name | name-len]
+# The table that grows whose guard page the address is in (0 0: none).
+word gt-guard-name
+    let at in
+        gt-last @
+        while dup 0 != do
+            dup dup @ + 4096 - at swap - 4096 u< if dup 24 + @ swap 32 + @ ret end
+            16 + @
+        end
+        0
+    end
+end
+
 #log-at [* | pos] -> [* | addr]
 # The entry of the position.
 word log-at
@@ -11007,12 +11051,10 @@ end
 word rg-note
     with r in
         cur-def @ if
-            rg-tab @ 0 == if 64 16 * zero-pages rg-tab swap ! end
-            rg-n @ 64 < if
-                rg-tab @ rg-n @ 16 * +
-                with q in q @ r @ ! q @ 8 + cur-def @ ! end
-                rg-n rg-n @ 1 + !
-            end
+            rg-tab @ 0 == if "rg-tab" grow-table rg-tab swap ! end
+            rg-tab @ rg-n @ 16 * +
+            with q in q @ r @ ! q @ 8 + cur-def @ ! end
+            rg-n rg-n @ 1 + !
         end
     end
 end
@@ -11434,11 +11476,9 @@ word isc-file
                     end
                 end
             end
-            isc-n @ 4096 < if
-                isc-tab @ isc-n @ 16 * +
-                with t in t @ dev @ ! t @ 8 + ino @ ! end
-                isc-n isc-n @ 1 + !
-            end
+            isc-tab @ isc-n @ 16 * +
+            with t in t @ dev @ ! t @ 8 + ino @ ! end
+            isc-n isc-n @ 1 + !
             map-make
             with pl in
                 a @ n @ isc-depth @ pl @ isc-payload
@@ -11685,7 +11725,7 @@ end
 word import-events
     with a n in
         "import.begin" evs-takes? "import.end" evs-takes? or not if ret end
-        4096 16 * ct-alloc isc-tab swap !
+        isc-tab @ 0 == if "isc-tab" grow-table isc-tab swap ! end
         ndefs @ nincs @
         with nd ni in
             a @ 0 0 syscall.open
@@ -12257,14 +12297,12 @@ end
 # state of one it is read inside kept).
 word li-enter
     cur-def @ 0 == if li-reset end
-    li-sv @ 0 == if li-sv 64 80 * halloc ! end
-    li-svn @ 64 < if
-        li-sv @ li-svn @ 80 * +
-        with s in
-            s @ li-floor @ ! s @ 8 + li-rd @ ! s @ 16 + li-unk @ ! s @ 24 + li-dead @ !
-            s @ 32 + li-used @ ! s @ 40 + li-lflr @ ! s @ 48 + li-n @ ! s @ 56 + li-dflr @ !
-            s @ 64 + li-nlab @ ! s @ 72 + inl-on @ !
-        end
+    li-sv @ 0 == if "li-sv" grow-table li-sv swap ! end
+    li-sv @ li-svn @ 80 * +
+    with s in
+        s @ li-floor @ ! s @ 8 + li-rd @ ! s @ 16 + li-unk @ ! s @ 24 + li-dead @ !
+        s @ 32 + li-used @ ! s @ 40 + li-lflr @ ! s @ 48 + li-n @ ! s @ 56 + li-dflr @ !
+        s @ 64 + li-nlab @ ! s @ 72 + inl-on @ !
     end
     li-svn li-svn @ 1 + !
     li-floor li-n @ ! li-dflr li-n @ ! li-lflr li-nlab @ !
@@ -12278,13 +12316,11 @@ word li-leave
     rc? if li-resolve end
     li-svn @ 0 == if ret end
     li-svn li-svn @ 1 - !
-    li-svn @ 64 < if
-        li-sv @ li-svn @ 80 * +
-        with s in
-            li-floor s @ @ ! li-rd s @ 8 + @ ! li-unk s @ 16 + @ ! li-dead s @ 24 + @ !
-            li-used s @ 32 + @ ! li-lflr s @ 40 + @ ! li-n s @ 48 + @ ! li-dflr s @ 56 + @ !
-            li-nlab s @ 64 + @ ! inl-on s @ 72 + @ !
-        end
+    li-sv @ li-svn @ 80 * +
+    with s in
+        li-floor s @ @ ! li-rd s @ 8 + @ ! li-unk s @ 16 + @ ! li-dead s @ 24 + @ !
+        li-used s @ 32 + @ ! li-lflr s @ 40 + @ ! li-n s @ 48 + @ ! li-dflr s @ 56 + @ !
+        li-nlab s @ 64 + @ ! inl-on s @ 72 + @ !
     end
 end
 
@@ -12677,16 +12713,14 @@ end
 #dfr-scan-names [*] -> [*]
 # A with or let block's names read (to its in) and kept for dfr-name?.
 word dfr-scan-names
-    dfr-names @ 0 == if 512 16 * halloc dfr-names swap ! end
+    dfr-names @ 0 == if "dfr-names" grow-table dfr-names swap ! end
     begin
         token
         tok-len @ 0 == if ret end
         "in" tok= if ret end
-        dfr-nn @ 512 < if
-            dfr-names @ dfr-nn @ 16 * +
-            with e in e @ tok @ ! e @ 8 + dfr-base ! end
-            dfr-nn dfr-nn @ 1 + !
-        end
+        dfr-names @ dfr-nn @ 16 * +
+        with e in e @ tok @ ! e @ 8 + dfr-base ! end
+        dfr-nn dfr-nn @ 1 + !
     again
 end
 
@@ -17665,7 +17699,7 @@ inline :asm stem-lock [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3638] } ; 
 inline :asm inc-rel [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3650] } ;    # the path -I directories are relative to (0: the file's)
 inline :asm inc-rel-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3658] } ;
 inline :asm rch-raw [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3660] } ;    # mark-reached follows a CT reader's calls as parsed too
-inline :asm rwp-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3668] } ;    # the rewrites applied, by 4096 (see rwp-add)
+inline :asm rwp-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3668] } ;    # the rewrites applied (see rwp-add)
 inline :asm rwp-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3670] } ;
 inline :asm bc-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3698] } ;    # the build cache is used: what the compile reads recorded
 inline :asm bc-fx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x36a0] } ;    # compile-time code with effects ran
@@ -17777,7 +17811,7 @@ word mprof-add
                 dup @ over 8 + @ e @ @ e @ 8 + @ s= if nip else drop end
             end
         end
-        dup 0 == mprof-n @ 4096 < and if
+        dup 0 == if
             drop mprof-tab @ mprof-n @ 48 * +
             dup e @ @ ! dup 8 + e @ 8 + @ !
             dup 16 + 0 ! dup 24 + 0 ! dup 32 + 0 ! dup 40 + 0 !
@@ -17814,7 +17848,7 @@ end
 # macros' nodes added up by macro.
 word mprof-rows
     tr-calibrate
-    mprof-tab @ 0 == if 4096 48 * zero-pages mprof-tab swap ! end
+    mprof-tab @ 0 == if "mprof-tab" grow-table mprof-tab swap ! end
     mprof-n 0 !
     tr @ 88 + @ mprof-node
 end
@@ -17842,7 +17876,7 @@ end
 word xm-note
     xm-on @ 0 == if drop drop ret end
     with s n in
-        xm-tab @ 0 == if 65536 24 * zero-pages xm-tab swap ! end
+        xm-tab @ 0 == if "xm-tab" grow-table xm-tab swap ! end
         xm-n @ if
             xm-tab @ xm-n @ 1 - 24 * +
             with t in
@@ -17851,11 +17885,9 @@ word xm-note
                 end
             end
         end
-        xm-n @ 65536 < if
-            xm-tab @ xm-n @ 24 * +
-            with t in t @ pool-free @ ! t @ 8 + n @ ! t @ 16 + s @ ! end
-            xm-n xm-n @ 1 + !
-        end
+        xm-tab @ xm-n @ 24 * +
+        with t in t @ pool-free @ ! t @ 8 + n @ ! t @ 16 + s @ ! end
+        xm-n xm-n @ 1 + !
     end
 end
 
@@ -18023,12 +18055,10 @@ word xm-chain
         end
         ch @ 8 fr @ list-push
         v @ ch @ xm-frame-add
-        xm-tk @ 0 == if 65536 24 * zero-pages xm-tk swap ! end
-        xm-tkn @ 65536 < if
-            xm-tk @ xm-tkn @ 24 * +
-            with q in q @ a @ ! q @ 8 + n @ ! q @ 16 + ch @ ! end
-            xm-tkn xm-tkn @ 1 + !
-        end
+        xm-tk @ 0 == if "xm-tk" grow-table xm-tk swap ! end
+        xm-tk @ xm-tkn @ 24 * +
+        with q in q @ a @ ! q @ 8 + n @ ! q @ 16 + ch @ ! end
+        xm-tkn xm-tkn @ 1 + !
     end
 end
 
@@ -18157,12 +18187,10 @@ end
 #xm-frame-add [*, token | frame] -> [*]
 word xm-frame-add
     with v fr in
-        xm-ch @ 0 == if 65536 16 * zero-pages xm-ch swap ! end
-        xm-chn @ 65536 < if
-            xm-ch @ xm-chn @ 16 * +
-            with t in t @ v @ ! t @ 8 + fr @ ! end
-            xm-chn xm-chn @ 1 + !
-        end
+        xm-ch @ 0 == if "xm-ch" grow-table xm-ch swap ! end
+        xm-ch @ xm-chn @ 16 * +
+        with t in t @ v @ ! t @ 8 + fr @ ! end
+        xm-chn xm-chn @ 1 + !
     end
 end
 
@@ -18215,14 +18243,10 @@ end
 # An expansion begun (told failed when an error
 # unwinds it).
 word xa-push
-    xa-tab @ 0 == if 64 24 * zero-pages xa-tab swap ! end
-    xa-n @ 64 < if
-        xa-tab @ xa-n @ 24 * +
-        with e a n q in q @ e @ ! q @ 8 + a @ ! q @ 16 + n @ ! end
-        xa-n xa-n @ 1 + !
-    else
-        drop drop drop
-    end
+    xa-tab @ 0 == if "xa-tab" grow-table xa-tab swap ! end
+    xa-tab @ xa-n @ 24 * +
+    with e a n q in q @ e @ ! q @ 8 + a @ ! q @ 16 + n @ ! end
+    xa-n xa-n @ 1 + !
 end
 
 #xa-fail [*, code-addr | code-n] -> [*]
@@ -20382,9 +20406,9 @@ inline :asm ns-units [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4430] } ;  
 inline :asm ns-nunits [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4438] } ;
 inline :asm ns-popen [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4440] } ;     # an open private block: its private's address (0: none)
 inline :asm ns-pfile [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4448] } ;     # and its file
-inline :asm ns-onames [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4450] } ;     # an import's only names (address, length; 256 of them), their count
+inline :asm ns-onames [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4450] } ;     # an import's only names (address, length: from its 64th byte), their count
 inline :asm ns-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4458] } ;
-inline :asm ns-skips [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4460] } ;     # the text's import ... only lines, not renamed (start, end; 64)
+inline :asm ns-skips [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4460] } ;     # the text's import ... only lines, not renamed (start, end)
 inline :asm ns-nskip [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4468] } ;
 inline :asm mlate [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4538] } ;     # the names a match tests that are not defined where it is (64 bytes each, see match-late)
 inline :asm mlate-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4548] } ;
@@ -20426,7 +20450,7 @@ end
 # The string of the unit of the file (its device and inode; its path
 # when it has none) under the alias (an 0: none), made the first time.
 word ns-unit
-    ns-units @ 0 == if 4096 64 * zero-pages ns-units swap ! end
+    ns-units @ 0 == if "ns-units" grow-table ns-units swap ! end
     with dev ino pa pn aa an in
         ns-nunits @ for
             ns-nunits @ r@ - 64 * ns-units @ +
@@ -20819,12 +20843,10 @@ word ns-only-line
             t t4 @ !
         end
         # (the line keeps its names)
-        ns-skips @ 0 == if 64 16 * zero-pages ns-skips swap ! end
-        ns-nskip @ 64 < if
-            t @ e @ over - 10 index_of_byte dup 0 < if drop e @ else t @ + end
-            ns-skips @ ns-nskip @ 16 * + dup s @ ! 8 + swap !
-            ns-nskip ns-nskip @ 1 + !
-        end
+        ns-skips @ 0 == if "ns-skips" grow-table ns-skips swap ! end
+        t @ e @ over - 10 index_of_byte dup 0 < if drop e @ else t @ + end
+        ns-skips @ ns-nskip @ 16 * + dup s @ ! 8 + swap !
+        ns-nskip ns-nskip @ 1 + !
         pa @ pn @ ns-target-unit
         dup 0 == if 2drop 0 ret end
         "." ns-prefix-str
@@ -21082,11 +21104,9 @@ word ns-rename-text
                                 with h in
                                     last @ a @ over - src-append
                                     # (not in the file: its origins skip it)
-                                    ains-tab @ 0 == if 65536 16 * zero-pages ains-tab swap ! end
-                                    ains-n @ 65536 < if
-                                        ains-tab @ ains-n @ 16 * + dup src-free @ ! 8 + h @ 40 + @ !
-                                        ains-n ains-n @ 1 + !
-                                    end
+                                    ains-tab @ 0 == if "ains-tab" grow-table ains-tab swap ! end
+                                    ains-tab @ ains-n @ 16 * + dup src-free @ ! 8 + h @ 40 + @ !
+                                    ains-n ains-n @ 1 + !
                                     h @ 32 + @ h @ 40 + @ src-append
                                     a @ n @ src-append
                                     last a @ n @ + !
@@ -22715,7 +22735,7 @@ word c-join-words
 end
 
 inline :asm csl-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4540] } ;      # the header's structs' sizes and alignments (map-set entries:
-         # the name, the size, the alignment; 4096 of them)
+         # the name, the size, the alignment)
 inline :asm csl-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4550] } ;
 inline :asm csl-off [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4560] } ;      # the fields written so far, laid out as gcc does: the offset
          # after them (a union's size),
@@ -23015,7 +23035,8 @@ word c-structs
     # (a field of a type the header typedefs: that type)
     over over c-typedefs c-typedef-words
     ncknown 0 !
-    4096 32 * ct-alloc csl-tab swap ! csl-n 0 !
+    csl-tab @ 0 == if "csl-tab" grow-table csl-tab swap ! end
+    csl-n 0 !
     0
     with t n i in
         while i @ 5 + n @ <= do
@@ -23069,9 +23090,7 @@ word c-structs
                                                         end
                                                     end
                                                     cknown ncknown na @ nn @ na @ nn @ map-set
-                                                    csl-n @ 4096 < if
-                                                        csl-tab @ csl-n na @ nn @ lsize @ lal @ map-set
-                                                    end
+                                                    csl-tab @ csl-n na @ nn @ lsize @ lal @ map-set
                                                 end
                                             end
                                         end
@@ -23497,12 +23516,10 @@ word compile-cimport
             while q @ file @ 40 + @ > if q @ 1 - c@ '\n' != else 0 end do q q @ 1 - ! end
             cimp-ls q @ !
         end
-        cimp-tab @ 0 == if 1024 32 * zero-pages cimp-tab swap ! end
-        cimp-n @ 1024 < if
-            cimp-tab @ cimp-n @ 32 * +
-            dup cimp-a @ ! dup 8 + cimp-e @ ! dup 16 + cimp-ls @ ! 24 + cimp-f @ !
-            cimp-n cimp-n @ 1 + !
-        end
+        cimp-tab @ 0 == if "cimp-tab" grow-table cimp-tab swap ! end
+        cimp-tab @ cimp-n @ 32 * +
+        dup cimp-a @ ! dup 8 + cimp-e @ ! dup 16 + cimp-ls @ ! 24 + cimp-f @ !
+        cimp-n cimp-n @ 1 + !
         push-input
     end
 end
@@ -24905,10 +24922,7 @@ inline :asm ctb-floor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e80] } ;
 #ctb-push [* | kind] -> [*]
 # A block opens at the token.
 word ctb-push
-    ctb-tab @ 0 == if ctb-tab 4096 32 * zero-pages ! end
-    ctb-n @ 4096 >= if
-        "compile-time code nests its blocks too deeply" fail-tok
-    end
+    ctb-tab @ 0 == if "ctb-tab" grow-table ctb-tab swap ! end
     ctb-n @ 32 * ctb-tab @ +
     with k b in
         b @ k @ ! b @ 8 + tok-line @ ! b @ 16 + tok-column ! b @ 24 + 0 !
@@ -27053,7 +27067,7 @@ word seg-text
             o-init so-obn @
             with r b in
                 qs-rn @ for
-                    qs-runs qs-rn @ r@ - 24 * +
+                    qs-runs @ qs-rn @ r@ - 24 * +
                     with q in q @ @ 1 q @ 8 + @ q @ 16 + @ ob-add end
                 end
                 r @ b @ ob-take
@@ -27077,8 +27091,9 @@ inline :asm qs-runs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1100] } ;
 # The run read, to the text's offset end.
 word qs-run-flush
     with e in
-        qs-src @ if e @ qs-off @ > qs-rn @ 64 < and else 0 end if
-            qs-runs qs-rn @ 24 * +
+        qs-src @ if e @ qs-off @ > else 0 end if
+            qs-runs @ 0 == if "qs-runs" grow-table qs-runs swap ! end
+            qs-runs @ qs-rn @ 24 * +
             with q in q @ qs-off @ ! q @ 8 + qs-src @ ! q @ 16 + e @ qs-off @ - ! end
             qs-rn qs-rn @ 1 + !
         end
@@ -27703,24 +27718,20 @@ word ct-code
     end
 end
 
-inline :asm ct-failed [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4518] } ;    # the bodies being compiled, the innermost last (256 cells; an
+inline :asm ct-failed [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4518] } ;    # the bodies being compiled, the innermost last (cells; an
 inline :asm ct-failed-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4520] } ;  # error that ended one leaves it there: a body that failed)
 
 #ct-failed-add [* | rec] -> [*]
 word ct-failed-add
-    ct-failed @ 0 == if ct-failed 256 8 * zero-pages ! end
-    ct-failed-n @ 256 < if
-        ct-failed @ ct-failed-n @ 8 * + swap !
-    else
-        drop
-    end
+    ct-failed @ 0 == if "ct-failed" grow-table ct-failed swap ! end
+    ct-failed @ ct-failed-n @ 8 * + swap !
     ct-failed-n ct-failed-n @ 1 + !
 end
 
 #ct-failed? [* | rec] -> [* | flag]
 word ct-failed?
     ct-failed @ 0 == if drop 0 ret end
-    ct-failed-n @ 256 min
+    ct-failed-n @
     with r k in
         0
         with i in
@@ -29708,8 +29719,7 @@ word cl-num-as
                 i i @ 1 + !
             end
         end
-        cel-tab @ 0 == if cel-tab 4096 40 * halloc ! end
-        cel-n @ 4096 >= if "too many labels named in the source" die end
+        cel-tab @ 0 == if "cel-tab" grow-table cel-tab swap ! end
         new-label
         cel-tab @ cel-n @ 40 * +
         with l c in
@@ -32229,12 +32239,10 @@ end
 # its tokens after: see rwp-text; see rw-preview).
 word rwp-add
     with a e l in
-        rwp-tab @ 0 == if 4096 40 * zero-pages rwp-tab swap ! end
-        rwp-n @ 4096 < if
-            rwp-tab @ rwp-n @ 40 * +
-            dup a @ ! dup 8 + e @ ! dup 16 + l @ ! dup 24 + 0 ! 32 + 0 !
-            rwp-n rwp-n @ 1 + !
-        end
+        rwp-tab @ 0 == if "rwp-tab" grow-table rwp-tab swap ! end
+        rwp-tab @ rwp-n @ 40 * +
+        dup a @ ! dup 8 + e @ ! dup 16 + l @ ! dup 24 + 0 ! 32 + 0 !
+        rwp-n rwp-n @ 1 + !
     end
 end
 
@@ -34232,12 +34240,10 @@ word hook-call
             hf @ and if
                 list-make dup 8 hf @ list-push
                 with ch in
-                    xm-tk @ 0 == if 65536 24 * zero-pages xm-tk swap ! end
-                    xm-tkn @ 65536 < if
-                        xm-tk @ xm-tkn @ 24 * +
-                        with q in q @ cur @ ! q @ 8 + src-end @ cur @ - ! q @ 16 + ch @ ! end
-                        xm-tkn xm-tkn @ 1 + !
-                    end
+                    xm-tk @ 0 == if "xm-tk" grow-table xm-tk swap ! end
+                    xm-tk @ xm-tkn @ 24 * +
+                    with q in q @ cur @ ! q @ 8 + src-end @ cur @ - ! q @ 16 + ch @ ! end
+                    xm-tkn xm-tkn @ 1 + !
                 end
             end
             end
@@ -36439,6 +36445,7 @@ word on-fault
     fault-addr @ l2s-base @ - guard-table
     # (the log's own mapping's guard)
     lg-guard-page @ dup if fault-addr @ swap - 4096 u< end if 2drop "lg-buf" end
+    dup 0 == if 2drop fault-addr @ gt-guard-name end
     dup if
         with a n in
             2 "l2s: out of room: its table '" syscall.write drop 2 a @ n @ syscall.write drop
@@ -37038,12 +37045,10 @@ inline :asm na-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xff0] } ;
 # The definition's name is at addr in the source.
 word name-at-add
     with e a in
-        na-tab @ 0 == if 4096 16 * zero-pages na-tab swap ! end
-        na-n @ 4096 < if
-            na-tab @ na-n @ 16 * +
-            with q in q @ e @ ! q @ 8 + a @ ! end
-            na-n na-n @ 1 + !
-        end
+        na-tab @ 0 == if "na-tab" grow-table na-tab swap ! end
+        na-tab @ na-n @ 16 * +
+        with q in q @ e @ ! q @ 8 + a @ ! end
+        na-n na-n @ 1 + !
     end
 end
 
@@ -39800,17 +39805,13 @@ end
 # A macro's output a running macro's body added to its own (its place in
 # the text emitted).
 word xp-add
-    xp-tab @ 0 == if 256 64 * zero-pages xp-tab swap ! end
-    xp-n @ 256 < if
-        xp-n @ 64 * xp-tab @ +
-        with s e d ta tn t src q in
-            q @ s @ ! q @ 8 + e @ ! q @ 16 + d @ ! q @ 24 + ta @ ! q @ 32 + tn @ !
-            q @ 40 + t @ ! q @ 48 + src @ !
-        end
-        xp-n xp-n @ 1 + !
-    else
-        drop drop drop drop drop drop drop
+    xp-tab @ 0 == if "xp-tab" grow-table xp-tab swap ! end
+    xp-n @ 64 * xp-tab @ +
+    with s e d ta tn t src q in
+        q @ s @ ! q @ 8 + e @ ! q @ 16 + d @ ! q @ 24 + ta @ ! q @ 32 + tn @ !
+        q @ 40 + t @ ! q @ 48 + src @ !
     end
+    xp-n xp-n @ 1 + !
 end
 
 #xp-commit [*, text | from] -> [*]
@@ -40347,22 +40348,18 @@ end
 
 inline :asm rs-regs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xed8] } ;       # the texts ct-definition-register-source read
 inline :asm rs-nregs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xee0] } ;      # (start, length, the word that read it, see emit-rec:
-                # 24 bytes each, 4096)
+                # 24 bytes each)
 global rs-src   # that word's record, of the text rs-region found last (0: none)
 
 #rs-region-add [*, addr | n] -> [*]
 # A text ct-definition-register-source reads.
 word rs-region-add
-    rs-regs @ 0 == if 4096 24 * zero-pages rs-regs swap ! end
-    rs-nregs @ 4096 < if
-        rs-nregs @ 24 * rs-regs @ +
-        with a n q in
-            q @ a @ ! q @ 8 + n @ ! q @ 16 + emit-src @ !
-        end
-        rs-nregs rs-nregs @ 1 + !
-    else
-        2drop
+    rs-regs @ 0 == if "rs-regs" grow-table rs-regs swap ! end
+    rs-nregs @ 24 * rs-regs @ +
+    with a n q in
+        q @ a @ ! q @ 8 + n @ ! q @ 16 + emit-src @ !
     end
+    rs-nregs rs-nregs @ 1 + !
 end
 
 #rs-moved [*, from, to | n] -> [*]
@@ -40671,7 +40668,7 @@ word def-places
 end
 
 inline :asm sbo-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e60] } ;     # the places of definitions whose bodies were set: name, length, start, end
-inline :asm sbo-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e68] } ;       # how many (4096 at most)
+inline :asm sbo-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e68] } ;       # how many
 
 #ds-copy [*, to | from] -> [*]
 # The places of from's definition noted as to's.
@@ -40688,8 +40685,8 @@ end
 word sbo-add
     dup def-places
     with e a n in
-        a @ 0 == sbo-n @ 4096 >= or if ret end
-        sbo-tab @ 0 == if sbo-tab 4096 32 * zero-pages ! end
+        a @ 0 == if ret end
+        sbo-tab @ 0 == if "sbo-tab" grow-table sbo-tab swap ! end
         sbo-n @ 32 * sbo-tab @ +
         with q in
             q @ e @ @ ! q @ 8 + e @ 8 + @ ! q @ 16 + a @ ! q @ 24 + n @ !
@@ -46427,7 +46424,7 @@ word tr-ct-rows
     tr-calibrate
     tr-agg
     with tab in
-        ctp-tab @ 0 == if 4096 32 * zero-pages ctp-tab swap ! end
+        ctp-tab @ 0 == if "ctp-tab" grow-table ctp-tab swap ! end
         ctp-n 0 !
         nwords @ for
             nwords @ r@ -
@@ -46435,7 +46432,7 @@ word tr-ct-rows
                 tab @ i @ 24 * +
                 i @ 128 * dict +
                 with r e in
-                    r @ @ 0 > e @ tr-macro? not and ctp-n @ 4096 < and if
+                    r @ @ 0 > e @ tr-macro? not and if
                         ctp-tab @ ctp-n @ 32 * +
                         dup e @ @ ! dup 8 + e @ 8 + @ ! dup 16 + r @ @ ! 24 + r @ 16 + @ tr-ns !
                         ctp-n ctp-n @ 1 + !
@@ -46503,13 +46500,11 @@ word ct-exec-begin
             pl @ "runtime_mode" 0 cx-rt @ map-sput
             "ct.execute.begin" pl @ ev-publish
         end
-        cx-tab @ 0 == if 4096 24 * zero-pages cx-tab swap ! end
+        cx-tab @ 0 == if "cx-tab" grow-table cx-tab swap ! end
         cx-n @
-        dup 4096 < if
-            dup 24 * cx-tab @ +
-            dup a @ ! dup 8 + n @ ! 16 + now-ns !
-            cx-n cx-n @ 1 + !
-        end
+        dup 24 * cx-tab @ +
+        dup a @ ! dup 8 + n @ ! 16 + now-ns !
+        cx-n cx-n @ 1 + !
     end
 end
 
@@ -46547,7 +46542,7 @@ word ct-exec-unwind
     ev-sb @ if ev-cx @ else 0 end
     with fl in
         cx-n @ fl @ > if
-            cx-sv @ 0 == if 4096 24 * zero-pages cx-sv swap ! end
+            cx-sv @ 0 == if "cx-sv" grow-table cx-sv swap ! end
             cx-tab @ fl @ 24 * + cx-sv @ cx-n @ fl @ - 24 * copy-bytes
             cx-sv-n cx-n @ fl @ - !
             while cx-n @ fl @ > do
@@ -47020,12 +47015,12 @@ word ct-word-ahead?
 end
 
 inline :asm wa-blocks [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4528] } ;    # ct-word-ahead-scan's blocks by depth: -2 when an elif there
-#        waits for its if, else -1 (4096 of 16 bytes)
+#        waits for its if, else -1 (16 bytes each)
 
 #wa-block [* | depth] -> [* | addr]
 word wa-block
-    wa-blocks @ 0 == if wa-blocks 4097 16 * zero-pages ! end
-    4096 min 16 * wa-blocks @ +
+    wa-blocks @ 0 == if "wa-blocks" grow-table wa-blocks swap ! end
+    16 * wa-blocks @ +
 end
 
 #wa-open [* | depth] -> [*]
@@ -51996,15 +51991,13 @@ word repl-run
                     tn @ 0 == if continue end
                 end
                 # (the pending input: its own buffer, past the builder's)
-                qa @ 0 == if 1048576 zero-pages qa swap ! end
+                qa @ 0 == if "the REPL's input" grow-table qa swap ! end
                 ln @ 0 > if la @ ln @ + 1 - c@ '\\' == else 0 end
                 with more in
                     more @ if ln ln @ 1 - ! end
-                    qn @ ln @ + 1 + 1048576 < if
-                        la @ qa @ qn @ + ln @ copy-bytes
-                        qa @ qn @ + ln @ + '\n' c!
-                        qn qn @ ln @ + 1 + !
-                    end
+                    la @ qa @ qn @ + ln @ copy-bytes
+                    qa @ qn @ + ln @ + '\n' c!
+                    qn qn @ ln @ + 1 + !
                     more @ if continue end
                 end
                 qa @ qn @ repl-depth 0 > if continue end
@@ -52035,7 +52028,7 @@ end
 word repl-eval
     ct-rtstr 0 !
     with a n in
-        top-list @ 0 == if 0x80000 zero-pages top-list swap ! end
+        top-list @ 0 == if "top-list" grow-table top-list swap ! end
         top-cnt 0 !
         top-eval 2 !
         a @ n @ "<repl>" compile-text
@@ -54452,8 +54445,8 @@ word compile-import
             statbuf @ statbuf 8 + @ a @ n @ 0 0 ns-unit
             alias-len @ if "." ns-prefix-str alias @ alias-len @ ns-prefix-str end
             alias-len swap ! alias swap !
-            ns-onames @ 4120 + alias @ ! ns-onames @ 4128 + alias-len @ !
-            ns-onames @ 4136 + a @ ! ns-onames @ 4144 + n @ !
+            ns-onames @ 24 + alias @ ! ns-onames @ 32 + alias-len @ !
+            ns-onames @ 40 + a @ ! ns-onames @ 48 + n @ !
         end
         # (the import, for the lints: the file it is in, its place, its
         # target and the file it reads)
@@ -54504,14 +54497,20 @@ word ns-only-read
         ns-on 0 !
         peek-token "only" s= not if ret end
         ln @ ns-line-token not if ret end
-        262 16 * ct-alloc ns-onames swap !
-        # (the import's line and target, for ns-only-check)
-        ns-onames @ 4096 + imp-line @ ! ns-onames @ 4104 + imp-ta @ ! ns-onames @ 4112 + imp-tn @ !
+        64 32 16 * + ct-alloc ns-onames swap !
+        # (the import's line and target, for ns-only-check, and the room)
+        ns-onames @ imp-line @ ! ns-onames @ 8 + imp-ta @ ! ns-onames @ 16 + imp-tn @ !
+        ns-onames @ 56 + 32 !
         while ln @ ns-line-token do
-            ns-on @ 256 < if
-                ns-onames @ ns-on @ 16 * + dup tok @ ! 8 + tok-len @ !
-                ns-on ns-on @ 1 + !
+            # (room for 32, then twice as many each time it is full)
+            ns-on @ ns-onames @ 56 + @ == if
+                64 ns-on @ 32 * + ct-alloc
+                ns-onames @ over 64 ns-on @ 16 * + copy-bytes
+                dup 56 + ns-on @ 2 * !
+                ns-onames swap !
             end
+            ns-onames @ 64 + ns-on @ 16 * + dup tok @ ! 8 + tok-len @ !
+            ns-on ns-on @ 1 + !
         end
         ns-on @ 0 == if "[import-malformed] 'only' must be followed by the names to import" ns-fail-plain end
     end
@@ -54539,7 +54538,7 @@ word ns-only-check
     # text there)
     src-free @
     with save in
-        ns-onames @ 4136 + @ 0 0 syscall.open
+        ns-onames @ 40 + @ 0 0 syscall.open
         with fd in
             fd @ 0 >= if
                 begin
@@ -54553,14 +54552,14 @@ word ns-only-check
         src-free save @ !
     end
     ns-on @ for
-        ns-onames @ ns-on @ r@ - 16 * +
+        ns-onames @ 64 + ns-on @ r@ - 16 * +
         with q in
             q @ @ q @ 8 + @ ns-public? not if
                 ct-tb-n @
                 with b in
-                    "[import-malformed] " tb-append file @ @ file @ 8 + @ tb-append ":" tb-append ns-onames @ 4096 + @ tb-dec
+                    "[import-malformed] " tb-append file @ @ file @ 8 + @ tb-append ":" tb-append ns-onames @ @ tb-dec
                     ": import ... only " tb-append q @ @ q @ 8 + @ tb-append ": " tb-append
-                    ns-onames @ 4104 + @ ns-onames @ 4112 + @ tb-append " defines no public " tb-append q @ @ q @ 8 + @ tb-append
+                    ns-onames @ 8 + @ ns-onames @ 16 + @ tb-append " defines no public " tb-append q @ @ q @ 8 + @ tb-append
                     b @ tb-take str-text ns-fail-plain
                 end
             end
@@ -59376,12 +59375,10 @@ word compile-source
                 cur ra @ ! src-end re @ ! lineno 1 !
                 fe-unit u @ ! fe-raw 1 !
                 # (its text's tokens have the frontend's frame)
-                fe-rg @ 0 == if 64 24 * zero-pages fe-rg swap ! end
-                fe-rgn @ 64 < if
-                    fe-rgn @ 24 * fe-rg @ +
-                    dup ra @ ! dup 8 + re @ ! 16 + u @ !
-                    fe-rgn fe-rgn @ 1 + !
-                end
+                fe-rg @ 0 == if "fe-rg" grow-table fe-rg swap ! end
+                fe-rgn @ 24 * fe-rg @ +
+                dup ra @ ! dup 8 + re @ ! 16 + u @ !
+                fe-rgn fe-rgn @ 1 + !
             end
         else
             drop
@@ -60632,19 +60629,17 @@ word cov-guard-point
             f @ 0 == if ret end
             cv-emw @ cv-ddef @ == f @ cv-dfile @ == and ln @ cv-dline @ == and not if
                 cv-ddef cv-emw @ ! cv-dfile f @ ! cv-dline ln @ !
-                cv-tab @ 0 == if 262144 32 * zero-pages cv-tab swap ! end
-                cv-n @ 262144 < if
-                    cv-tab @ cv-n @ 32 * +
-                    with t in
-                        t @ f @ file-abs-path norm-path !
-                        t @ 8 + ln @ !
-                        t @ 16 + cv-emw @ !
-                        cv-gk2 cv-gk2 @ 1 + !
-                        t @ 24 + cv-gkey @ cv-gk2 @ + !
-                    end
-                    "    mov byte [rel __l2_cov + __l2_cv" type cv-n @ put-dec "], 1" say
-                    cv-n cv-n @ 1 + !
+                cv-tab @ 0 == if "cv-tab" grow-table cv-tab swap ! end
+                cv-tab @ cv-n @ 32 * +
+                with t in
+                    t @ f @ file-abs-path norm-path !
+                    t @ 8 + ln @ !
+                    t @ 16 + cv-emw @ !
+                    cv-gk2 cv-gk2 @ 1 + !
+                    t @ 24 + cv-gkey @ cv-gk2 @ + !
                 end
+                "    mov byte [rel __l2_cov + __l2_cv" type cv-n @ put-dec "], 1" say
+                cv-n cv-n @ 1 + !
             end
             tag @ -7 == if cv-def cv-ddef @ ! cv-file cv-dfile @ ! cv-line cv-dline @ ! end
         end
@@ -60663,18 +60658,16 @@ word cov-point
         f @ 0 == if ret end
         cv-emw @ cv-def @ == f @ cv-file @ == and ln @ cv-line @ == and if ret end
         cv-def cv-emw @ ! cv-file f @ ! cv-line ln @ !
-        cv-tab @ 0 == if 262144 32 * zero-pages cv-tab swap ! end
-        cv-n @ 262144 < if
-            cv-tab @ cv-n @ 32 * +
-            with t in
-                t @ f @ file-abs-path norm-path !
-                t @ 8 + ln @ !
-                t @ 16 + cv-emw @ !
-                t @ 24 + cv-n @ 20 shl !
-            end
-            "    mov byte [rel __l2_cov + __l2_cv" type cv-n @ put-dec "], 1" say
-            cv-n cv-n @ 1 + !
+        cv-tab @ 0 == if "cv-tab" grow-table cv-tab swap ! end
+        cv-tab @ cv-n @ 32 * +
+        with t in
+            t @ f @ file-abs-path norm-path !
+            t @ 8 + ln @ !
+            t @ 16 + cv-emw @ !
+            t @ 24 + cv-n @ 20 shl !
         end
+        "    mov byte [rel __l2_cov + __l2_cv" type cv-n @ put-dec "], 1" say
+        cv-n cv-n @ 1 + !
     end
 end
 
@@ -66066,7 +66059,7 @@ end
 # (l2prof --hot writes the file), inlined at their calls when up
 # to 32 ops, as a word called with a constant at -O2 (l2c's)
 
-inline :asm hot-ws [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1df0] } ;      # the words (address and length each, 4096 at most)
+inline :asm hot-ws [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1df0] } ;      # the words (address and length each)
 inline :asm hot-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1df8] } ;       # how many
 
 #hot-read [*, a | n] -> [*]
@@ -66074,7 +66067,7 @@ inline :asm hot-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1df8] } ;     
 word hot-read
     over +
     with p e in
-        hot-ws @ 0 == if hot-ws 4096 16 * halloc ! end
+        hot-ws @ 0 == if "hot-ws" grow-table hot-ws swap ! end
         while p @ e @ < do
             p @ e @ line-end
             with q in
@@ -66082,7 +66075,7 @@ word hot-read
                 while dup q @ < if dup c@ '#' != else 0 end do 1 + end
                 p @ swap trim-span
                 with s t in
-                    t @ s @ > hot-n @ 4096 < and if
+                    t @ s @ > if
                         hot-ws @ hot-n @ 16 * +
                         with h in h @ s @ ! h @ 8 + t @ s @ - ! end
                         hot-n hot-n @ 1 + !

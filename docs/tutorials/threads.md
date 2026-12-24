@@ -346,6 +346,7 @@ word main
     a thread_join drop b thread_join drop c thread_join drop
     a thread_free b thread_free c thread_free
   end
+  numbers @ chan_free squares @ chan_free group @ wg_free
   0
 end
 ```

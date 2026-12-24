@@ -82,12 +82,12 @@ word _fs_cpath
     let a n buf in
         n 4096 >= if
             -36
-        else a n 0 index_of_byte 0 >= if
+        elif a n 0 index_of_byte 0 >= if
             -22
         else
             buf a n memcpy + 0 c!
             buf
-        end end
+        end
     end
 end
 
@@ -281,7 +281,7 @@ end
 #  Whole files
 # ---------------------------------------------------------------------------
 
-#open_file [*, path_addr:ptr, path_len:int, flags:int | mode:int] -> [* | fd:int]
+#open_file [*, path_addr:ptr, path_len:int, flags:int | mode:int] -> [* | fd:Fd]
 # Opens the path (no NUL needed) with the open(2) flags (O_RDONLY,
 # O_WRONLY O_CREAT bor O_TRUNC bor, ...: see linux.sl) and the permission
 # bits for a file it creates (0o644 is 420): the descriptor, or a
@@ -345,7 +345,7 @@ word file_read_into
 end
 must-use
 
-#fd_read_all [* | fd] -> [*, addr:ptr, len:int | res:int]
+#fd_read_all [* | fd:Fd] -> [*, addr:ptr, len:int | res:int]
 # Everything that can be read from fd until the end of its input, as a new
 # string (free it with str_free).  res is 0 when the input ended, or the
 # negative errno of a read that failed; the string holds what was read
@@ -856,7 +856,7 @@ word mkdtemp
 end
 must-use
 
-#temp_file [*, prefix_addr:ptr | prefix_len:int] -> [*, addr:ptr, len:int | fd:int]
+#temp_file [*, prefix_addr:ptr | prefix_len:int] -> [*, addr:ptr, len:int | fd:Fd]
 # Creates and opens (read and write, permissions 0600) a new file named
 # the prefix and random characters, as mkdtemp names directories: its path
 # as a new string (free it with str_free, also on failure) and the
@@ -887,7 +887,7 @@ word file_write_atomic
             let fd in
                 fd 0 < if fd else
                     fd d dn write_all
-                    dup dn == if drop fd syscall.fsync else dup 0 >= if drop -5 end end
+                    dup dn == if drop fd syscall.fsync elif dup 0 >= if drop -5 end
                     fd syscall.close drop
                     dup 0 == if drop 2dup p pn rename end
                     dup 0 < if >r 2dup unlink drop r> end

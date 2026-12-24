@@ -43,7 +43,7 @@ echo \"[info] built $out\"
 " write-scratch 493 chmod ignore
     "mkdir -p t/selfhost/seed t/stdlib/meta t/libs t/tools && mv seed t/selfhost/seed/l2s && cd t && cp '" root str_cat
     "'/build.sh '" str_cat root str_cat "'/Makefile . && cp '" str_cat root str_cat "'/tools/build_*.sh '" str_cat root str_cat
-    "'/tools/bootstrap_l2s.sh tools/ && touch selfhost/l2s.sl selfhost/libl2s.sl stdlib/core.sl stdlib/meta/default.sl" str_cat
+    "'/tools/bootstrap_l2s.sh tools/ && touch selfhost/l2s.sl selfhost/libl2s.sl selfhost/libl2s_live.sl stdlib/core.sl stdlib/meta/default.sl" str_cat
     " && for f in l2fmt l2cov l2prof l2lsp l2docs lev l2db l2 migrate asm_same matrix gen_man testsuite bench_compile bench_runtime bench_history; do touch tools/$f.sl; done" str_cat
     " && for f in l2fmt l2cov l2prof elf l2lsp lsp tui text tui_ev l2editor; do touch libs/$f.sl; done" str_cat
     " && find . -exec touch -h -d @1000 {} + && touch build.sl -d @1000" str_cat
@@ -155,7 +155,7 @@ test "the scripts and make hand over to it"
     "bash tools/build_l2_lib.sh --rebuild" in-tree
     ok out stages "[build] libl2s\n[build] libs\n" str_cat assert-str=
     "cd tools && L2S=../selfhost/l2s L2S_OUT=../out L2S_ROOT=/else bash build_libl2s.sh && cd .. && ls out && cat out/libl2s/l2s_root.sl" in-tree
-    ok out "[build] libl2s\nlibl2s\nlibl2s.a\nlibl2s.so\nword l2s-root-dir \"/else/\" end\n" assert-str=
+    ok out "[build] libl2s\nlibl2s\nlibl2s-live.a\nlibl2s.a\nlibl2s.so\nword l2s-root-dir \"/else/\" end\n" assert-str=
     "bash tools/build_libl2s.sh --full && ls build/libl2s-full.a" in-tree
     ok out "[build] libl2s-full\nbuild/libl2s-full.a\n" assert-str=
     "cp selfhost/seed/l2s s && bash tools/bootstrap_l2s.sh --seed s -o o/l2s --stages st && ls o st && cmp o/l2s selfhost/l2s" in-tree

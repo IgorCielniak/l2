@@ -408,9 +408,9 @@ word __gen_closed 2 end
 word _gen_unwind
     tls 16 + @ 88 + @ dup if call end
     2drop
-    while 1 do
+    begin
         tls 24 + @ dup 8 - @ tls 24 + swap ! dup 16 - @ call
-    end
+    again
 end
 noreturn
 

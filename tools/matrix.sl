@@ -114,20 +114,22 @@ word add-suite
     end
 end
 
-#corpus [*, pre, pre_len, post | post_len] -> [* | cmd]
+#corpus [*, pre, pre_len, flags, flags_len, post | post_len] -> [* | cmd]
 # A run of the corpus through l2test: PRE's words (an env and its
-# settings, or ""), l2test with its jobs and compiler options, then POST's
-# (the build directory is added when it is run).
+# settings, or ""), l2test with its jobs and compiler options, FLAGS as one
+# --flags (l2test splits them at spaces; "": none), then POST's words,
+# options of l2test's own (the build directory is added when it is run).
 word corpus
-    let pa pn qa qn in
+    let pa pn fa fn qa qn in
         strlist_new pa pn push-words
         L2TEST strlist_push "-j" strlist_push m_case_jobs @ int>str str_copy strlist_push
         m_copts @ m_copts_n @ push-words
+        fn if "--flags=" fa fn str_cat strlist_push end
         qa qn push-words
     end
 end
 
-#suite-of [*, name, name_len, pre, pre_len, post | post_len] -> [*]
+#suite-of [*, name, name_len, pre, pre_len, flags, flags_len, post | post_len] -> [*]
 # A corpus suite (see corpus).
 word suite-of
     corpus 0 add-suite
@@ -197,21 +199,23 @@ word l2s-suites
             "Build the nasm cache" strlist_new ea en push-words
             "bash tools/l2tests/run.sh --build-only tools/l2tests/nasm_cache.sl" push-words 1 add-suite
         end
-        "l2s runtime suite" "" "" suite-of
-        "l2s -O0 runtime suite" "" "--flags=-O0" suite-of
-        "l2s -O2 runtime suite" "" "--flags=-O2" suite-of
-        "l2s -O3 runtime suite" "" "--flags=-O3" suite-of
-        "l2s compile-time main" "" "--ct-run-main" suite-of
-        "l2s script mode" "" "--script" suite-of
-        "l2s leak-check mode" "" "--leak-check" suite-of
-        "l2s -O3 leak-check mode" "" "--flags=-O3 --leak-check" suite-of
-        "l2s memory check" "" "--flags=--check-memory" suite-of
-        "l2s full memory check" "" "--flags=--check-memory=full" suite-of
-        "l2s return-stack check" "env L2_CHECK_RSTACK=1" "" suite-of
-        "l2s -O3 return-stack check" "env L2_CHECK_RSTACK=1" "--flags=-O3" suite-of
+        "l2s runtime suite" "" "" "" suite-of
+        "l2s -O0 runtime suite" "" "-O0" "" suite-of
+        "l2s -O2 runtime suite" "" "-O2" "" suite-of
+        "l2s -O3 runtime suite" "" "-O3" "" suite-of
+        "l2s compile-time main" "" "" "--ct-run-main" suite-of
+        "l2s script mode" "" "" "--script" suite-of
+        "l2s leak-check mode" "" "" "--leak-check" suite-of
+        "l2s -O3 leak-check mode" "" "-O3" "--leak-check" suite-of
+        # (--check-overflow in these, to have the corpus under it without runs
+        # of its own)
+        "l2s memory check" "" "--check-memory --check-overflow" "" suite-of
+        "l2s full memory check" "" "--check-memory=full" "" suite-of
+        "l2s return-stack check" "env L2_CHECK_RSTACK=1" "--check-overflow" "" suite-of
+        "l2s -O3 return-stack check" "env L2_CHECK_RSTACK=1" "-O3 --check-overflow" "" suite-of
         # (the own assembler is l2s's default too: nasm and ld when asked for)
-        "l2s nasm backend" "env L2_BACKEND=nasm" "" suite-of
-        "l2s -O3 nasm backend" "env L2_BACKEND=nasm" "--flags=-O3" suite-of
+        "l2s nasm backend" "env L2_BACKEND=nasm" "" "" suite-of
+        "l2s -O3 nasm backend" "env L2_BACKEND=nasm" "-O3" "" suite-of
         ea en l2-suites
     end
 end
@@ -331,15 +335,15 @@ end
 word tier-paths
     let na nn in
         na nn "L2: tools/l2tests/test_lev.sl" streq if
-            "selfhost/*.sl stdlib libs l2 tools/lev.sl tools/l2db.sl tools/build_libl2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/tools_support.sl tools/l2tests/test_lev.sl tools/l2tests/lev_fake_lsp.sl"
+            "selfhost/*.sl stdlib libs l2 tools/lev.sl tools/l2db.sl build.sh build.sl tools/build_libl2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/tools_support.sl tools/l2tests/test_lev.sl tools/l2tests/lev_fake_lsp.sl"
             ret
         end
         na nn "L2: tools/l2tests/test_seed.sl" streq if
-            "selfhost/*.sl selfhost/seed stdlib tools/bootstrap_l2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/test_seed.sl"
+            "selfhost/*.sl selfhost/seed stdlib build.sh build.sl tools/bootstrap_l2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/test_seed.sl"
             ret
         end
         na nn "nasm backend" ends_with? if
-            "selfhost/*.sl stdlib libs tests extra_tests examples docs README.md tools/l2test.sl tools/l2tests/nasm_cache.sl tools/build_libl2s.sh tools/l2tests/run.sh"
+            "selfhost/*.sl stdlib libs tests extra_tests examples docs README.md tools/l2test.sl tools/l2tests/nasm_cache.sl build.sh build.sl tools/build_libl2s.sh tools/l2tests/run.sh"
             ret
         end
         # (and the own assembler's part of selfhost/l2s.sl: differs)

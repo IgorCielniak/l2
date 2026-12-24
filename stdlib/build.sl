@@ -130,8 +130,8 @@ struct Compilation
     field failure_len i64
     field pid i64
     field started i64
-    field outfd i64
-    field errfd i64
+    field outfd Fd
+    field errfd Fd
     field driver ptr
     field driver_len i64
     field report ptr
@@ -737,11 +737,11 @@ word __build_driver
     end
 end
 
-#__build_memfd [*] -> [* | fd:int]
+#__build_memfd [*] -> [* | fd:Fd]
 # An anonymous file for a child's output, or a negative errno.
 word __build_memfd "l2-build" drop 1 syscall.memfd_create end
 
-#__build_slurp [* | fd] -> [*, addr:ptr | len:int]
+#__build_slurp [* | fd:Fd] -> [*, addr:ptr | len:int]
 # The contents of the descriptor's file from its start (a new string); the
 # descriptor is closed.
 word __build_slurp
@@ -918,7 +918,7 @@ word __build_ready
     end
 end
 
-#__build_run_command [*, c:ptr, told:flag, in_fd, out_fd | err_fd] -> [* | pid:int]
+#__build_run_command [*, c:ptr, told:flag, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [* | pid:int]
 # Starts the compiler in the compilation's directory (-1: the program's own
 # stdin, stdout, stderr).  It ends when the script does; with an in_fd of
 # its own it is a process group too (the terminal's Ctrl-C does not reach
@@ -939,7 +939,7 @@ word __build_run_command
     end
 end
 
-#__build_start [*, c:ptr | in_fd] -> [* | started:flag]
+#__build_start [*, c:ptr | in_fd:Fd] -> [* | started:flag]
 # Starts the compiler on the compilation (in_fd: see __build_run_command): 1, its pid in the record; else
 # 0, the compilation finished with a status of 2 (nothing to compile, a
 # file that could not be written) or the negative errno of the start.

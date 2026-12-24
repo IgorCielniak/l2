@@ -12,7 +12,8 @@
 # command line.  build/libl2s.so has it; --full builds build/libl2s-full.a
 # alone instead, the static library with it, for a program that calls
 # l2_cli (L2S_LIB names it for l2s to link).  Which words a library holds
-# follows from its entries (--library-dce).
+# follows from its entries (--library-dce).  build/libl2s-live.a, built with
+# the two, is what --live links.
 set -e
 target=libl2s
 case "${1:-}" in

@@ -19,7 +19,7 @@ global ov-own           # by entry number, the definition a q( ... )'s word is w
 
 const OV_SITE 40
 
-#ov-word [* | entry] -> [* | k]
+#ov-word [* | entry] -> [* | k:int]
 # Which of the words checked the entry is (0: none): the stdlib's.
 word ov-word
     let e in
@@ -35,7 +35,7 @@ word ov-word
     end
 end
 
-#ov-wraps? [* | entry] -> [* | flag]
+#ov-wraps? [* | entry] -> [* | flag:flag]
 # The definition is marked `wrapping`, or is a quotation in one that is.
 word ov-wraps?
     begin
@@ -81,7 +81,7 @@ word ov-owners
     end
 end
 
-#ov-place [*] -> [* | place]
+#ov-place [*] -> [* | place:ptr]
 # An op's place (cfg-place), for an expansion's the line of its call: that
 # of the first text under it which is a file's (the options that read the
 # places too keep theirs).
@@ -101,7 +101,7 @@ word ov-place
     cfg-place
 end
 
-#ov-site [*, k, entry | place] -> [* | n]
+#ov-site [*, k:int, entry | place:ptr] -> [* | n:int]
 # A site's number.
 word ov-site
     ov-n @ ov-cap @ >= if
@@ -118,7 +118,7 @@ word ov-site
     ov-n @ ov-n over 1 + !
 end
 
-#ov-body [* | k] -> [*, addr | n]
+#ov-body [* | k:int] -> [*, addr:ptr | n:int]
 # The checked word's declaration and body, its label numbered 0: the values stay in rax and rcx, which the report reads.
 word ov-body
     match
@@ -136,7 +136,7 @@ word ov-body
     end
 end
 
-#ov-shown [* | k] -> [*, addr | n]
+#ov-shown [* | k:int] -> [*, addr:ptr | n:int]
 # How the report shows it: @ the first value, $ the second.
 word ov-shown
     match
@@ -159,7 +159,7 @@ word ov-protos
     compile-tail
 end
 
-#ov-number [*, addr | n] -> [*]
+#ov-number [*, addr:ptr | n:int] -> [*]
 # A site's number written at addr, 7 digits.
 word ov-number
     let a n in
@@ -170,7 +170,7 @@ word ov-number
     end
 end
 
-#ov-text [*, addr, len | n] -> [* | str]
+#ov-text [*, addr:ptr, len:int | n:int] -> [* | str]
 # A copy of the text, its labels site n's.
 word ov-text
     let a len n in
@@ -191,7 +191,7 @@ word ov-text
     end
 end
 
-#ov-define [*, k | n] -> [*, addr | len]
+#ov-define [*, k:int | n:int] -> [*, addr:ptr | len:int]
 # Site n's word, a copy of __l2_ov_K: its name.
 word ov-define
     let k n in
@@ -226,7 +226,7 @@ word ov-define
     end
 end
 
-#ov-op [*, entry, i | op] -> [*]
+#ov-op [*, entry, i:int | op] -> [*]
 # Op i of the definition: a call of a word checked made one of its site's.
 word ov-op
     dup rc-callee ov-word
@@ -272,11 +272,11 @@ word ov-apply
     end
 end
 
-#ov-jump? [*, start | end] -> [* | flag]
+#ov-jump? [*, start:ptr | end:ptr] -> [* | flag:flag]
 # The line of :asm text jumps to a site's report.
 word ov-jump? over - "L2OV_" has-text? end
 
-#ov-put-report [* | n] -> [*]
+#ov-put-report [* | n:int] -> [*]
 # Site n's report: the routine called, and what it says (1 and 2: the
 # first and the second value).
 word ov-put-report

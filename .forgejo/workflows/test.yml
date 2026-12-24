@@ -47,10 +47,10 @@ jobs:
       - name: Run the full test matrix
         # All suites, through l2s (tools/matrix.sl), built from the seed
         # (selfhost/seed/l2s) to its fixed point: runtime, compile-time
-        # main, script, leak-check, return-stack check, the runtime library
-        # build, the backends, the optimization levels, and the L2 suites of
-        # tools/l2tests (test_seed among them: the seed's assembly through
-        # nasm and ld).
+        # main, script, leak-check, memory check and return-stack check (both
+        # with --check-overflow), the runtime library build, the backends,
+        # the optimization levels, and the L2 suites of tools/l2tests
+        # (test_seed among them: the seed's assembly through nasm and ld).
         run: ./build.sh matrix
         timeout-minutes: 90
 

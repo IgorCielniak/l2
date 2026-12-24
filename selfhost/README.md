@@ -282,7 +282,8 @@ compiler under test (`L2C`, else `selfhost/l2s`) and its libraries.
 `build/l2matrix` (`./build.sh matrix`, `tools/matrix.sl`) is the gate: it builds l2s and
 its library, runs the corpus through `selfhost/l2s` in each of its modes (the
 default, `-O0`, `-O2`, `-O3`, `--ct-run-main`, `--script`, `--leak-check` and `-O3
---leak-check`, the return-stack check, and the nasm backend), and
+--leak-check`, `--check-memory` and the return-stack check, both with
+`--check-overflow`, and the nasm backend), and
 every L2 suite. A build that is missing fails there instead of
 skipping.
 

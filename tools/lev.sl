@@ -119,7 +119,9 @@
 # it and the screen): :term [CMD] (a shell, or sh -c CMD), :repl
 # [FILE] (the compiler's REPL), :run (the L2 file built and run), :test
 # [ARGS] (`l2 test`); :[range]send types the lines (the definition at the
-# cursor without a range) to the REPL's window, starting one.  In such a window i a I A o O type to the program (Esc
+# cursor without a range) to the REPL's window, starting one.  :attach PID
+# chooses a running program built with l2s --live, and :patch puts the
+# definition at the cursor into it while it runs.  In such a window i a I A o O type to the program (Esc
 # back to normal mode, Ctrl-\ sends an Esc) and Enter on a line naming a
 # place (FILE:LINE[:COL], as the compilers' errors do) goes there.  :doc
 # [WORD] shows a word's effect, place, comment and source in a window.
@@ -173,6 +175,7 @@ import poll.sl
 import except.sl
 import time.sl
 import plugins/registry.sl
+import live_client.sl
 
 extern eval 2 0
 extern eval_file 2 0
@@ -558,6 +561,13 @@ global g_chk_pathn
 global g_chk_code               # ... its exit code
 global g_chk_w                  # ... the loop's watchers of its output and its end
 global g_chk_cw
+global g_live_pid               # the program :attach chose (0: none)
+global g_live_fd                # :patch's answer is read from there + 1 (0: none waited for),
+global g_live_w                 # the loop's watcher of it,
+global g_live_out               # what has come,
+global g_live_buf               # the buffer the definition is in (0: gone since),
+global g_live_line              # its first line (from 0)
+global g_live_chg               # and the changes the text had
 global g_chk_next               # ... the buffer to check after it (0: none)
 global g_changed_at             # when a text last changed (monotonic_ns)
 global g_hooks                  # the scripts' hooks (on): records of an event's name and a quotation
@@ -1610,7 +1620,7 @@ word win-exchange
             p 0 == if ret end
             p.kids@ dup leaf da_find over da_len
             let kids i k in
-                n if n 1 - else i k 1 - < if i 1 + else i 1 - end end
+                n if n 1 - elif i k 1 - < if i 1 + else i 1 - end
                 let j in
                     j 0 < j k >= or j i == or if ret end
                     kids j da_get
@@ -3072,7 +3082,7 @@ word tobj-quote
         with off st e i in
             while i @ n < e @ 0 < and do
                 a i @ + c@ qc == if i @ 0 > if a i @ + 1 - c@ 92 != else 1 end else 0 end if
-                    st @ 0 < if st i @ ! else i @ off @ >= if e i @ ! else st -1 ! end end
+                    st @ 0 < if st i @ ! elif i @ off @ >= if e i @ ! else st -1 ! end
                 end
                 i i @ 1 + !
             end
@@ -4521,7 +4531,7 @@ word blk-op
                 visual-end l1 l2 op 62 == if 1 else -1 end shift-lines l1 first-nonblank cpos! ret
             end
             op 126 == op 85 == or op 117 == or if
-                op 126 == if 0 else op 85 == if 1 else 2 end end
+                op 126 == if 0 elif op 85 == if 1 else 2 end
                 let how in
                     l2 l1 - 1 + upto l1 + c1 c2 blk-span how op-case end
                 end
@@ -5308,7 +5318,7 @@ word insert-key
         k @ 21 == if cline first-nonblank cpos min dup cpos swap - swap dup cpos! swap del ret end
         k @ TUI_KEY_F1 == if TUI_KEY_ESC insert-key "" help-open ret end
         k @ TUI_KEY_DELETE == if
-            cpos cline lend < if cpos dup next-char over - del else cpos tlen < if cpos 1 del end end ret
+            cpos cline lend < if cpos dup next-char over - del elif cpos tlen < if cpos 1 del end ret
         end
         k @ TUI_KEY_LEFT == if cpos cline lstart > if cpos prev-char cpos! end set-want ret end
         k @ TUI_KEY_RIGHT == if cpos next-char cpos! set-want ret end
@@ -6027,6 +6037,7 @@ word buf-delete
         b lsp-detach
         b g_asm_src @ == if 0 g_asm_src! end
         b check-forget
+        b g_live_buf @ == if 0 g_live_buf! end
         b buf-other
         let o in
             # (o is in the list before b leaves it)
@@ -8897,6 +8908,9 @@ word define-command-docs
     "run" ":run" "the L2 file (written first when it changed) built and run, in a window" doc-cmd
     "test" ":test [ARGS]" "l2 test, the project's tests, in a window" doc-cmd
     "send" ":[range]send" "type the lines (without a range: the definition at the cursor) to the REPL's window, starting the REPL when none runs" doc-cmd
+    "attach" ":attach [PID]" "the running program (built with l2s --live) :patch sends to; without PID the only one that runs, or which it is" doc-cmd
+    "detach" ":detach" "no program is attached any more" doc-cmd
+    "patch" ":[range]patch" "the definition at the cursor (or the lines) compiled and put into the attached program while it runs; its errors shown in place (]d [d)" doc-cmd
     "docs" ":docs [QUERY]" "the documentation explorer, l2docs, in a window; its E opens the entry's file here" doc-cmd
     "db" ":db [ARGS]" "the L2 file built with --debug and run in l2db, in a window that takes the keys; its stops shown in the file's window" doc-cmd
     "break" ":break" "a breakpoint at the cursor's line, in the debugger's window" doc-cmd
@@ -9335,7 +9349,7 @@ word normal-key
         g_op @ if g_pend @ da_len 1 == k @ g_op @ == and if g_pend @ da_clear drop op-lines ret end end
         # (the maps :nmap :vmap :omap made, first: their keys, or held for one)
         g_xskip @ 0 g_xskip! not g_noremap @ 0 == and if
-            g_op @ if XM_O else g_mode @ M_NORMAL == if XM_N else XM_V end end g_pend @ xmap-find
+            g_op @ if XM_O elif g_mode @ M_NORMAL == if XM_N else XM_V end g_pend @ xmap-find
             let r kind in
                 kind 2 == if g_pend @ da_clear drop 0 g_xheld! r xmap-run ret end
                 kind 1 == if 1 g_xheld! map-wait ret end
@@ -9370,7 +9384,7 @@ word normal-key
             g_op @ 0 == g_umode @ and g_mode @ M_NORMAL == and if g_umode @ ea en km-prefix? or end
             ea en str_free
             # (keys held for a map that they are not: typed again, the first without the maps)
-            if 0 g_xheld! else g_xheld @ g_pend @ da_len 1 > and if pend-retype else reset-op end end
+            if 0 g_xheld! elif g_xheld @ g_pend @ da_len 1 > and if pend-retype else reset-op end
         end
     end
 end
@@ -17874,7 +17888,7 @@ word draw-win
                                 g_scr @ r w.col@ 1 w.w@ 32 0 tui_fill
                                 l nlines < cbuf l fold-closed-at nip nip and if
                                     w r l gw @ draw-fold-line
-                                else l nlines < if
+                                elif l nlines < if
                                     gw @ if
                                         # (int>str's buffer is static: not freed)
                                         l 1 + int>str
@@ -17889,7 +17903,7 @@ word draw-win
                                     draw-line
                                 else
                                     g_scr @ r w.col@ "~" TUI_BLUE tui_color tui_put drop
-                                end end
+                                end
                             end
                         end
                     end
@@ -18366,7 +18380,7 @@ word term-start
             cmd rows cols pty_spawn
             let pid fd in
                 cmd cmd_free
-                pid 0 == if "cannot start the program: " fd strerror str_cat say-err-str ret end
+                pid 0 == if "cannot start the program: " fd as int strerror str_cat say-err-str ret end
                 tb_new buf-new
                 Term.size halloc dup Term.size 0 memset
                 with b t in
@@ -18696,6 +18710,193 @@ word ex-send
     end
     "sent to the REPL" say
 end command "send"
+
+#live-pids [*] -> [*, how-many | pid]
+# How many sockets of programs built with --live there are, and the last
+# one's PID.
+word live-pids
+    "XDG_RUNTIME_DIR" getenv not if 2drop 0 0 ret end
+    0 0
+    let d dn k pid in
+        d dn listdir
+        let dl in
+            dl 0 < if 0 0 ret end
+            dl dl_len upto
+                dl swap dl_name
+                2dup "l2-live-" starts_with? if 8 - swap 8 + swap parse_int else 2drop 0 0 end
+                if
+                    # (not one whose program was killed)
+                    dup 0 kill 0 < if drop else pid! k 1 + k! end
+                else drop end
+            end
+            dl dl_free
+        end
+        k pid
+    end
+end
+
+#ex-attach [*] -> [*]
+# :attach [PID]: the program :patch sends to.
+word ex-attach
+    ex-arg dup if
+        parse_int not if drop "attach: a PID" say-err ret end
+    else
+        2drop
+        g_live_pid @ dup 0 == if
+            drop live-pids
+            swap 1 != if drop "attach: which one? (l2 live lists the programs built with --live)" say-err ret end
+        end
+    end
+    g_live_pid!
+    "attached to process " g_live_pid @ int>str str_cat say-str
+end command "attach"
+
+word ex-detach 0 g_live_pid! "detached" say end command "detach"
+
+#live-place [*, line | len] -> [*, path, path_len, line, column | flag]
+# The place in a line `  --> PATH:LINE:COLUMN` (from 1).
+word live-place
+    trim
+    let a n in
+        a n "--> " starts_with? not if 0 0 0 0 0 ret end
+        a 4 + a! n 4 - n!
+        a n 58 last_index_of_byte
+        let i in
+            i 0 <= if 0 0 0 0 0 ret end
+            a i 58 last_index_of_byte
+            let j in
+                j 0 <= if 0 0 0 0 0 ret end
+                a j
+                a j 1 + + i j 1 + - parse_int drop
+                a i 1 + + n i 1 + - parse_int drop
+                1
+            end
+        end
+    end
+end
+
+#live-diag [*, message, len, line | column] -> [*]
+# A diagnostic of the buffer's (line and column from 0).
+word live-diag
+    Diag.size halloc
+    let m mn line col d in
+        d line Diag.line! d col Diag.col! d 1 Diag.len!
+        d m mn "warning" index_of 0 >= if 2 else 1 end Diag.sev!
+        d m mn str_copy d swap Diag.msgn! Diag.msg!
+        d 0 Diag.frep! d 0 Diag.frepn!
+        g_live_buf @ Buf.diags@ d da_push g_live_buf @ swap Buf.diags!
+    end
+end
+
+#live-diags [*, reply | len] -> [*]
+# What the program answered, on the buffer: each message with the place
+# that follows it (one in another file, or with none, at the definition).
+word live-diags
+    g_live_buf @ diags-clear
+    g_live_buf @ g_live_chg @ Buf.diag_chg!
+    g_live_buf @ buf-abs
+    let pa pn in
+        lines
+        0 0
+        let sl m mn in
+            sl strlist_len upto
+                sl swap strlist_get
+                let a n in
+                    # (the messages start their lines; what is indented says
+                    # more about one)
+                    n 0 > if a c@ 32 != else 0 end if
+                        mn 0 > if m mn g_live_line @ 0 live-diag end
+                        a n "live: replaced" starts_with? a n "live: new word" starts_with? or
+                        a n "emitted" ends_with? or if 0 mn! else a m! n mn! end
+                    elif mn 0 > if
+                        a n live-place
+                        let p k line col ok in
+                            ok if
+                                m mn
+                                p k pa pn streq if line 1 - 0 max col 1 - 0 max else g_live_line @ 0 end
+                                live-diag
+                                0 mn!
+                            end
+                        end
+                    end
+                end
+            end
+            mn 0 > if m mn g_live_line @ 0 live-diag end
+            sl strlist_free
+        end
+        pa pn str_free
+    end
+end
+
+#live-done [*] -> [*]
+# The answer is read: shown, its errors in place.
+word live-done
+    g_live_w @ if g_live_w @ ev_cancel 0 g_live_w! end
+    g_live_fd @ 1 - close ignore 0 g_live_fd!
+    g_live_out @ strbuf_str live_answer
+    let r rn status in
+        g_live_buf @ if r rn live-diags end
+        # (its first line; the program that ended says nothing)
+        r rn 2dup 10 index_of_byte dup 0 < if drop else nip end
+        dup 0 == if 2drop "live: nothing changed" end
+        status if say-err else say end
+    end
+    g_headless @ not if draw g_scr @ tui_render end
+end
+
+#live-read [*] -> [* | ended]
+# What has come of the answer, read (until it would block).
+word live-read
+    4096 alloc
+    let buf in
+        begin
+            g_live_fd @ 1 - buf 4096 read
+            dup 0 <= if buf 4096 free 0 == ret end
+            g_live_out @ buf rot strbuf_append drop
+        again
+    end
+end
+
+#ex-patch [*] -> [*]
+# :[range]patch: the definition at the cursor (or the lines) compiled by the
+# attached program and put into it while it runs.
+word ex-patch
+    cbuf l2-file? not if "patch: not an L2 file" say-err ret end
+    g_live_fd @ if "patch: the one before is not answered yet" say-err ret end
+    g_live_pid @ 0 == if ex-attach g_live_pid @ 0 == if ret end end
+    g_ra @ 0 < if def-lines else ex-range end
+    let l1 l2 in
+        256 strbuf_new
+        l1
+        while dup l2 <= do
+            dup ltext 3 pick -rot strbuf_append 10 strbuf_append_char drop
+            1 +
+        end
+        drop
+        cbuf buf-abs
+        let sb pa pn in
+            g_live_pid @ pa pn l1 1 + sb strbuf_str live_connect
+            sb strbuf_free pa pn str_free
+        end
+        let fd in
+            fd 0 < if
+                "patch: no program built with --live is process " g_live_pid @ int>str str_cat say-err-str
+                0 g_live_pid! ret
+            end
+            g_live_out @ 0 == if 256 strbuf_new g_live_out! end
+            g_live_out @ strbuf_reset drop
+            g_live_fd fd 1 + ! g_live_buf cbuf ! g_live_line l1 ! g_live_chg cbuf buf-seq !
+            g_headless @ if
+                # (no loop: waited for)
+                live-read drop live-done
+            else
+                "sent to the program" say
+                fd dup F_GETFL 0 syscall.fcntl O_NONBLOCK bor F_SETFL swap syscall.fcntl drop
+                g_live_w g_loop @ fd EPOLLIN q( drop live-read if live-done end ) ev_on_fd !
+            end
+        end
+    end
+end command "patch"
 
 #ex-build-run [*] -> [*]
 # :run: the buffer (an L2 file) written when it changed, then built and run
@@ -19382,7 +19583,7 @@ end
 word mode-km
     let a n in
         g_umodes @ a n smap_get rot drop if ret end
-        drop "no mode " a n str_cat throw_msg 0
+        drop "no mode " a n str_cat throw_msg
     end
 end
 

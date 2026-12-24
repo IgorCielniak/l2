@@ -210,16 +210,16 @@ word root-text
     let t tn in "word l2s-root-dir \"" t tn str_cat "/\" end\n" str_cat end
 end
 
-#library [*, dir, dir_len, name | name_len] -> [* | c]
-# A compilation of l2s's library to DIR/NAME.  --library-dce: it has what
-# its entries reach.
-word library
-    let d dn na nn in
+#library-of [*, dir, dir_len, name, name_len, source, source_len | level] -> [* | c]
+# A compilation of the library selfhost/SOURCE to DIR/NAME.  --library-dce:
+# it has what its entries reach.
+word library-of
+    let d dn na nn sa sn level in
         compilation-new compiler compilation-compiler
-        "selfhost/libl2s.sl" path_abs compilation-add-file
+        "selfhost/" sa sn str_cat path_abs compilation-add-file
         d dn "/" str_cat na nn str_cat compilation-output
         d dn "/libl2s" str_cat compilation-include
-        3 compilation-opt "--library-dce -W redefine" compilation-flags
+        level compilation-opt "--library-dce -W redefine" compilation-flags
         # (libl2s.sl defines exit, which ends an eval, not l2s, and what a C
         # host's environment and the library's tree answer, over l2s's)
         "word exit: priority 0 is below the selected priority 100; retained as a shadowed candidate" compilation-expect
@@ -229,6 +229,10 @@ word library
         "word l2s-exe: using priority 1 over 0" compilation-expect
     end
 end
+
+#library [*, dir, dir_len, name | name_len] -> [* | c]
+# l2s's library, at -O3: it compiles what it is given faster.
+word library "libl2s.sl" 3 library-of end
 
 #static [* | c] -> [* | c]
 # For L2 programs, whose runtime it uses.
@@ -272,14 +276,17 @@ word libraries
     end
 end
 
-#both-libraries [*, dir, dir_len, tree | tree_len] -> [* | code]
+#all-libraries [*, dir, dir_len, tree | tree_len] -> [* | code]
 # DIR/libl2s.a, the compiler alone (it is linked into every program with an
-# eval), and DIR/libl2s.so, for C and Python hosts, with l2_cli.
-word both-libraries
+# eval); DIR/libl2s-live.a, --live's, the compiler and the words that take
+# definitions into a running program; and DIR/libl2s.so, for C and Python
+# hosts, with l2_cli.
+word all-libraries
     let d dn t tn in
         d dn t tn
-        2 da_new
+        4 da_new
         d dn "libl2s.a" library static da_push
+        d dn "libl2s-live.a" "libl2s_live.sl" 1 library-of static da_push
         d dn "libl2s.so" library "shared" compilation-artifact "c" compilation-lib "m" compilation-lib
         "L2S_CLI" compilation-define da_push
         libraries
@@ -389,6 +396,8 @@ word install
         # (l2s finds its stdlib by looking up from its executable: beside it)
         compiler s sn "/l2s" str_cat 0o755 put
         s sn "/COMMIT" str_cat version "\n" str_cat write-text
+        # (what --live links: l2s looks for it in build/ beside its stdlib)
+        "build/install/libl2s-live.a" s sn "/build/libl2s-live.a" str_cat 0o644 put
         INSTALLED_TOOLS split_ws
         let l in
             l strlist_len for i in
@@ -503,8 +512,9 @@ word targets
 
     "libs" q( copy-libs ) target-add "libl2s" target-dep
     libs-dir "/libl2.a" str_cat target-output libs-dir "/libl2.so" str_cat target-output
-    "libl2s" q( libs-dir libs-root both-libraries ) library-target
+    "libl2s" q( libs-dir libs-root all-libraries ) library-target
     libs-dir "/libl2s.a" str_cat target-output libs-dir "/libl2s.so" str_cat target-output
+    libs-dir "/libl2s-live.a" str_cat target-output
     "libl2s-full" q( build-libs-full ) library-target libs-dir "/libl2s-full.a" str_cat target-output
 
     "tools" 0 target-add
@@ -540,8 +550,9 @@ word targets
     "test" q( run-test ) target-add "all" target-dep
     "matrix" q( run-matrix ) target-add "all" target-dep
 
-    "libl2s-install" q( "build/install" path_abs share both-libraries ) library-target
+    "libl2s-install" q( "build/install" path_abs share all-libraries ) library-target
     "build/install/libl2s.a" target-output "build/install/libl2s.so" target-output
+    "build/install/libl2s-live.a" target-output
     installed-root? not if target-force end
     "install" q( install ) target-add
     "l2s libl2s-install man" deps INSTALLED_TOOLS deps "l2" target-dep

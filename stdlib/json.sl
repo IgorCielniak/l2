@@ -267,7 +267,7 @@ word __json_ix_get
     let o p k in
         o 40 + @ let tb in
             p k __json_hash tb @ 1 - band
-            while 1 do
+            begin
                 dup 8 * tb + 8 + @
                 dup 0 == if 2drop 0 ret end
                 1 - 24 * o 8 + @ +
@@ -276,8 +276,7 @@ word __json_ix_get
                 end
                 drop
                 1 + tb @ 1 - band
-            end
-            drop 0
+            again
         end
     end
 end
@@ -735,11 +734,11 @@ word __json_plain? dup 32 >= over 34 != and swap 92 != and end
 # The number of bytes from addr (len at most) before a quote, a backslash
 # or a control character.
 word __json_plain_len
-    over swap over + with p e in
-        while p @ e @ < if p @ c@ __json_plain? else 0 end do
-            p p @ 1 + !
+    let a n in
+        a n + a let e p in
+            while p e < if p c@ __json_plain? else 0 end do p 1 + p! end
+            p a -
         end
-        p @ swap -
     end
 end
 

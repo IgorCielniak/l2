@@ -337,9 +337,10 @@ data stack traffic. A small body (as for inlining: no label, jump, `ret`, `call`
 or `loop`, nothing of `rsp`, `rbp`, `r12` or `r13`, up to 8 lines) is copied in
 place; a larger one is called at a second entry `wr_NAME`, which `-O3` writes
 after `w_NAME`: the body without the loads and the stores. The registers the
-body changes are read from its code. An xmm operand travels in a general
-register the compiler picks (one the body does not name) and is moved to and
-from its xmm register around the body. A call is made this way when the word
+body changes are read from its code. An xmm operand
+stays in an xmm register when it is a double the compiler keeps in one (below);
+else it travels in a general register the compiler picks (one the body does not
+name) and is moved to and from its xmm register around the body. A call is made this way when the word
 loads at most 6 inputs, leaves at most one new value, and its body leaves `rbx`
 and `r14` alone; otherwise it is called as any `:asm` word. The body may use the
 native stack for room of its own (`sub rsp, 32`, `[rsp + 8]` in it, `lea` or `mov`
@@ -462,6 +463,15 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
   difference is an `int`) and on two different kinds; an address and an offset make a `ptr`, and `%` and
   `shr` of an address an `int`.
   Comparisons take two of a family, or a literal. `if`, `while` and `for` warn on a float.
+- After a test of a value against 0 (`dup 0 == if`, `dup 0 < if`, `dup if`, `p 0 == if` of a
+  local) an address is 0 or an `int` in the branch where it is none, and a kind over `int`
+  below 0 has no kind there: `open_file dup 0 < if ret end` may return the errno as an `int`.
+- A C function's integer parameter (`int`, `long`, `size_t`, ...) takes a kind over `int` too,
+  as C has no such kinds: an `Fd` goes to `extern int isatty(int fd)`. An L2 word's `n:int`
+  does not take it.
+- `linux.sl` (so `stdlib.sl`) has `kind Fd int`, a file descriptor, which the words of
+  `io.sl`, `fs.sl`, `net.sl` and the others take and leave. A program's own descriptors are
+  made over it: `kind Socket Fd`.
 - Compile-time words, words whose effect varies (`...`) and those the stack check gives up
   on are not checked.
 
@@ -2112,7 +2122,7 @@ In a handler of these events the program can be read. A definition is the handle
 |---|---|---|
 | `ct-program-defs` | `[*] -> [* \| list]` | the program's definitions, one for each name: by file, in the order the files were read, then by line |
 | `ct-program-types` | `[*] -> [* \| list]` | the types: maps `{name form size align file line fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type}`, an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
-| `ct-program-imports` | `[*] -> [* \| list]` | the imports: maps `{path resolved file line own?}` |
+| `ct-program-imports` | `[*] -> [* \| list]` | the imports: maps `{path resolved file line column own?}` |
 | `ct-program-files` | `[*] -> [* \| list]` | the paths of the files read, the program's own first |
 | `ct-def-callees` | `[* \| h] -> [* \| list]` | the definitions it calls, each once, by their first call |
 | `ct-def-callers` | `[* \| h] -> [* \| list]` | the definitions that call it |
@@ -2236,7 +2246,8 @@ word main 21 2 * puti cr 0 end
 `ct-def-ops [* | h] -> [* | list]` gives the operations the compiler made of the body,
 macros expanded and blocks turned into branches and labels: maps `{op data line column
 file}` as `ct-definition-body` gives them, with the place each came from (nil for a word
-whose new body is not read yet).
+whose new body is not read yet). Those of a macro of another file are at its call. A
+`const` has one, its literal.
 
 ### The model as JSON
 
@@ -2255,6 +2266,69 @@ and `ct-diagnostic-note` report at the call. `--ct-time-limit` and
 `--ct-memory-limit` hold in every phase. A build with a `program.built` handler is
 not kept in the build cache, since a cached build would not run it. Code evaluated by
 libl2 or the REPL has no `program.*` events.
+
+### Lints
+
+`-W NAME` turns a lint on, `-W all` (and `--lint`) those l2s comes with, `-W no-NAME` one
+off again; `--Werror` makes their warnings errors. A lint is a plugin,
+`plugins/lint/NAME.sl`, looked for as `-p` looks for one and loaded only when it is
+asked for; a name that is none is `plugin-not-found`. These come with l2s:
+
+| Lint | Finds |
+|---|---|
+| `self-recursion` | a word that calls itself before any branch or return |
+| `unreachable` | code after a `ret`, or after a call that does not return |
+| `idiom` | code that does nothing (`dup drop`, `swap swap`, an empty `for`), conditions that never change |
+| `exit-code` | `exit` with a number the kernel cuts to 8 bits |
+| `main-effect` | a `main` documented to leave more than its exit code |
+| `unused` | words and structs of the program that nothing uses. A word that a macro, an enum or a variant made and named is left out, and one with the tag `used` |
+| `unused-import` | an import of which the file names nothing |
+| `syscall-names` | a system call by its number (`3 1 syscall`) that has a name in linux.sl (`syscall.write`) |
+| `stack-juggling` | three or more of `rot -rot swap over pick` in a row: `let` names the cells |
+| `else-if` | `else COND if ... end end`, which `elif` writes with one `end` (not where COND itself has an `if`) |
+
+`must-use`, `kinds` and `implicit-compile-only` are on by default and part of the compiler.
+
+A lint of your own is a file `plugins/lint/NAME.sl` in the working directory or an `-I`
+directory. Its `plugin-init` names a word that is given the program's own definitions once
+the code is made:
+
+```sl
+# plugins/lint/exit-zero.sl: l2s -W exit-zero app.sl
+import core.sl
+
+#run [* | defs] -> [*]
+word run
+  let defs in
+    defs list-length for i in
+      defs i list-get "%int exit" ct-def-find-ops let found in
+        found list-length for k in
+          found k list-get 0 list-get let op in
+            op "data" map-get drop 0 == if
+              "exit-zero" "`0 exit`: end main with 0" op ct-lint-warn
+            end
+          end
+        end
+      end
+    end
+  end
+end compile-only
+
+word plugin-init "exit-zero" "run" ct-lint-define end compile-only
+```
+
+| Word | Effect | What it does |
+|---|---|---|
+| `ct-lint-define` | `[*, name \| word] -> [*]` | the word (a string) `[* \| defs] -> [*]` runs when the lint is on |
+| `ct-lint-warn` | `[*, name, message \| place] -> [*]` | the warning `warning-NAME`. The place is a definition, a token, a node of `ct-def-tree`, an operation of `ct-def-ops`, what `ct-def-place` gives, or a map `{file line column length}` |
+| `ct-def-find-ops` | `[*, h \| pattern] -> [* \| list]` | the places in the word's operations where the pattern matches, each the list of its operations (with their `index`). A pattern is names separated by spaces, `a\|b` for either; `%int`, `%any`, `%end` and `%KIND` (`%ret`, `%label`, `%for_begin`, ...) stand for any operation of the kind, `%exit` for a `ret` or a call that does not return |
+| `ct-file-words` | `[* \| path] -> [* \| map]` | how many times each word is in the file, without comments and strings (`&f` is an `f`) |
+| `ct-source-token` | `[* \| place] -> [* \| str]` | the token in the source at the place |
+| `ct-def-made-by` | `[* \| h] -> [* \| map]` | what made a definition that is not written in a file: `{name file line column named?}`, the last whether its name is written in the program (a macro's argument); else nil |
+
+The warnings of all lints are told together, sorted by their places. The files a lint
+imports are shared with the program, as any plugin's: in a program without the stdlib the
+words of core.sl are there when a lint is on.
 
 ### One loop instead of handlers
 
@@ -2619,6 +2693,16 @@ code calls it with the arguments in `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9` and t
 results in `rax`, `rdx`, `rcx`, `rsi`, and it keeps `rbx` and `r14`. Its usual
 entry, which everything else calls, follows the rules above and moves the cells in
 and out. `--ir-report` says which words have one.
+
+At `-O3` doubles stay in xmm registers from one operation to the next: the results of
+float.sl's `f+ f- f* f/ fsqrt fneg fabs`, `int>float`, comparisons and the like, and of
+other `:asm` words with declared xmm operands, in locals, across loops and joins. A call
+takes every xmm register, so a double that is needed after one is kept in the word's
+frame meanwhile. The results are bit for bit those of `-O0`: nothing is reordered or
+fused, and a NaN keeps its bits. A program that may change how doubles are rounded (an
+`:asm` body with `ldmxcsr`, or an extern `fesetround`, `fesetenv`, `feupdateenv` or
+`feholdexcept`) gets none of this, and with `--debug` every local stays in memory at
+`-O3` too, where `l2 db`'s `rstack` shows it.
 
 ### What an `:asm` body may use
 
@@ -2985,6 +3069,7 @@ effect comment.
 | `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`); DEFLATE decoding (`inflate`, `zlib_decompress`, `gunzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
 | `term.sl`, `termios.sl` | ANSI terminal sequences, colours and styles (`term_sgr`, `SGR_RED`, ...), the terminal's size and whether to use colour (`term_size`, `term_color?`); raw terminal input and `isatty` |
 | `linedit.sl` | reading a line from a terminal, edited in place (`le_new`, `le_read`): the usual Emacs keys, a history kept in a file (`le_history_file`, `le_history_save`) and Tab completion from a word the program gives (`le_set_completer`); a plain read when not on a terminal |
+| `live.sl`, `live_client.sl` | `--live` (a program that takes new definitions while it runs): the program's side, which `--live` imports itself, and the client's: `live_send` sends a text to the program of a PID, `live_connect` and `live_answer` do so without waiting |
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `target-compile`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](tutorials/build.md)) |
 | `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
 | `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); see [tutorials/data_and_strings.md](tutorials/data_and_strings.md#code-as-a-value-quotations) |
@@ -2993,4 +3078,5 @@ effect comment.
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](#bodies-as-trees-and-new-bodies)) |
+| `plugins/lint/*.sl` | the lints of `-W NAME` (see [Lints](#lints)) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](#plugins)) |

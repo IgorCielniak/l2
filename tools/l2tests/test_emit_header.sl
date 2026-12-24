@@ -156,6 +156,7 @@ typedef struct Node Node;
 typedef union Any Any;
 typedef struct Shape Shape;
 typedef struct Mixed Mixed;
+typedef int64_t Fd;
 typedef int64_t Color;
 enum {
     Color_red = 0,
@@ -170,7 +171,6 @@ enum {
     Perm_all = 3,
     Perm_count = 2
 };
-typedef int64_t Fd;
 typedef double Meters;
 
 struct Point {
@@ -559,13 +559,13 @@ test "--emit-header-prefix is on every name"
     "--emit-header-prefix=x_" header-of
     err "" assert-str= code 0 assert=
     "n.h" read-scratch "typedef struct x_P x_P;
+typedef int64_t x_Fd;
 typedef int64_t x_Color;
 enum {
     x_Color_red = 0,
     x_Color_green = 1,
     x_Color_count = 2
 };
-typedef int64_t x_Fd;
 
 struct x_P {
     int64_t a;

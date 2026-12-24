@@ -43,7 +43,6 @@
 import stdlib.sl
 import hma.sl
 import gvars.sl
-import lambda.sl
 
 #qcall [*, ... | q:ptr] -> [*, ...]
 # Pushes q's cells, the first deepest, and runs its code (the code's ret

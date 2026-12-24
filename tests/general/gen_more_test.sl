@@ -20,6 +20,16 @@ word show_all
     gen_free
 end
 
+#one [* | n] -> [*]
+word one gen_yield end
+
+#deferred [*] -> [*]
+# foreach_gen opens a block: a defer's body ends after it.
+word deferred
+    defer &one 7 gen_new_arg foreach_gen let v in v puti cr end end gen_free end
+    "deferred" puts
+end
+
 word main
     &range gen_new
     dup 3 gen_push_arg
@@ -37,5 +47,6 @@ word main
     dup gen_next puti 32 putc puti 32 putc
     dup gen_done? puti cr
     gen_free
+    deferred
     0
 end

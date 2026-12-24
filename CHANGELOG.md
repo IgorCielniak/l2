@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed, found by random programs: a defer's body with a `foreach_gen` loop ended at the loop's `end`; a match clause's `|` in a quotation (`q( match [1 | 2] => ... end )`) was taken for the one after captured names; a small word calling an `inline` word with a `ret` was copied into its own callers at -O1 and up, so the ret returned from them; `ignore` can be used in `pure` words.
 - `-W unreachable` no longer reports the closing `end` of a `let`, `with`, `defer`, `arena-scope`, `try` or `finally` after a call that does not return; a word written after the block is still reported.
 - `-W unused` no longer reports the words a struct, cstruct or cunion makes (`P.x.size`, `P.x@`, ...) one by one: a struct none of whose words the program names is reported once (`struct 'P' is never used`).
 - `static-assert CODE "message" end` at the top level: CODE runs at compile time and the compilation stops with the message when the condition it leaves is false; nothing is added to the program. `condition static-assert` in compile-time code is as before. The formatter, the language server, lev and the editor files know the block.

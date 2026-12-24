@@ -31587,8 +31587,10 @@ word frame-opens
         sc 2 == if m frame-type dfr-place-check end
         l if
             "swap" call-add "!" call-add "@" call-add
+            nlocals @
             l frame-names
             m "line" map-lookup drop nip m "column" map-lookup drop nip frame-enter
+            let-kind-notes
         end
     end
 end

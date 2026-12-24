@@ -1,0 +1,6 @@
+{
+  "description": "the command language of docs/tutorials/ct_dsl.md: an immediate word that reads lines, checks them and emits definitions",
+  "run_example": true,
+  "args": ["up", "up", "show", "reset", "show", "jump"],
+  "expected_exit": 1
+}

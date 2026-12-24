@@ -15,6 +15,7 @@ import fs.sl
 import process.sl
 import hash.sl
 import errno.sl
+import plugins/registry.sl
 
 #usage [*] -> [*, addr | len]
 word usage
@@ -766,7 +767,7 @@ word cmd-deps
         end
     end
     0
-end
+end command "deps"
 
 #cmd-update [* | args] -> [* | code]
 # l2 update [NAME...]: the dependencies (those named) at their REF's newest
@@ -786,7 +787,7 @@ word cmd-update
         pa pn 1 names sync-deps drop
     end
     0
-end
+end command "update"
 
 #url-name [*, url | url_len] -> [*, addr | len]
 # A dependency's default name: its URL's last part without ".git".
@@ -855,7 +856,7 @@ word cmd-add
         end
     end
     0
-end
+end command "add"
 
 #cmd-remove [* | args] -> [* | code]
 # l2 remove NAME: the dependency's line gone, and its lock entry and
@@ -906,7 +907,7 @@ word cmd-remove
         "removed " na nn str_cat puts
     end
     0
-end
+end command "remove"
 
 # ---------------------------------------------------------------------------
 #  The commands
@@ -923,7 +924,7 @@ word cmd-run
     dup compiler-cmd source-or-project drop-dashes
     strlist_new build-for-run not if 2drop 1 ret end
     program exec-list 1
-end
+end command "run"
 
 #cmd-debug [* | args] -> [* | code]
 # Builds with source line info and no optimization, and runs gdb on it.
@@ -936,7 +937,7 @@ word cmd-debug
         "--args" strlist_push
         ea en strlist_push g_rest @ append exec-list 1
     end
-end
+end command "debug"
 
 #cmd-db [* | args] -> [* | code]
 # Builds with source line info and no optimization, and runs l2db on it.
@@ -947,7 +948,7 @@ word cmd-db
     let ea en da dn in
         strlist_new da dn strlist_push ea en strlist_push g_rest @ append exec-list 1
     end
-end
+end command "db"
 
 #cmd-cov [* | args] -> [* | code]
 # Builds with --coverage, runs the program (it writes l2cov.out here), and
@@ -962,7 +963,7 @@ word cmd-cov
         # (L2_ROOT: the stdlib the report leaves out is this tree's)
         cmd_new ea en cmd_arg "l2cov.out" cmd_arg "L2_ROOT" root cmd_env dup cmd_run swap cmd_free
     end
-end
+end command "cov"
 
 #cmd-prof [* | args] -> [* | code]
 # Builds with --profile, runs the program (it writes l2prof.out here),
@@ -976,7 +977,7 @@ word cmd-prof
         "l2prof" tool not if 2drop 1 ret end
         strlist_new -rot strlist_push ea en strlist_push "l2prof.out" strlist_push run-list
     end
-end
+end command "prof"
 
 #cmd-compile [*, args | extra] -> [* | code]
 # The compiler on the file (or the project), the extra options first.
@@ -1085,7 +1086,7 @@ word cmd-build
         2drop drop
         args strlist_new cmd-compile
     end
-end
+end command "build"
 
 #words [*, addr | len] -> [* | sl]
 # The text's words (split at spaces), a new list.
@@ -1136,7 +1137,7 @@ word cmd-test
             end
         end
     end
-end
+end command "test"
 
 #test-files [*, list, dir | dir_len] -> [* | list]
 # The .sl files in the directory, in name order.
@@ -1261,7 +1262,7 @@ word cmd-new
         end
         0
     end
-end
+end command "new"
 
 #cmd-tool [*, args, name | name_len] -> [* | code]
 # The tool with the arguments.
@@ -1603,51 +1604,51 @@ word cmd-effects
             end
         end
     end
-end
+end command "effects"
+
+# The commands of a line, [* | args] -> [* | code] as the others (command:
+# plugins/registry.sl).
+word cmd-check "--check" words cmd-compile end command "check"
+word cmd-lint "--lint --no-artifact" words cmd-compile end command "lint"
+word cmd-asm "--emit-asm --annotate-asm -o -" words cmd-compile end command "asm"
+word cmd-ir "--emit-ir" words cmd-compile end command "ir"
+word cmd-tokens "--emit-tokens" words cmd-compile end command "tokens"
+word cmd-fmt "l2fmt" cmd-tool end command "fmt"
+word cmd-docs "l2docs" cmd-tool end command "docs"
+word cmd-lev "lev" cmd-tool end command "lev"
+word cmd-repl "--repl" cmd-flag end command "repl"
+word cmd-explain "--explain" cmd-flag end command "explain"
+word cmd-clean "--clean" cmd-flag end command "clean"
+word cmd-version "--version" cmd-flag end command "version"
+
+#cmd-stack [* | args] -> [* | code]
+word cmd-stack
+    let args in
+        args strlist_len 2 != if "usage: l2 stack FILE WORD" fail end
+        strlist_new "--root" strlist_push root strlist_push "--stack" strlist_push args append
+        "l2lsp" cmd-tool
+    end
+end command "stack"
+
+#cmd-lsp [* | args] -> [* | code]
+word cmd-lsp
+    let args in
+        "l2lsp" tool not if 2drop 1 ret end
+        strlist_new -rot strlist_push "--root" strlist_push root strlist_push
+        l2s-path 2dup is_file? if
+            let pa pn in "--compiler" strlist_push pa pn strlist_push end
+        else
+            2drop
+        end
+        args append exec-list 1
+    end
+end command "lsp"
 
 #dispatch [*, args, cmd | cmd_len] -> [* | code]
 word dispatch
     let args ca cn in
-        ca cn "build" streq if args cmd-build ret end
-        ca cn "run" streq if args cmd-run ret end
-        ca cn "debug" streq if args cmd-debug ret end
-        ca cn "db" streq if args cmd-db ret end
-        ca cn "prof" streq if args cmd-prof ret end
-        ca cn "cov" streq if args cmd-cov ret end
-        ca cn "check" streq if args "--check" words cmd-compile ret end
-        ca cn "lint" streq if args "--lint --no-artifact" words cmd-compile ret end
-        ca cn "asm" streq if args "--emit-asm --annotate-asm -o -" words cmd-compile ret end
-        ca cn "ir" streq if args "--emit-ir" words cmd-compile ret end
-        ca cn "tokens" streq if args "--emit-tokens" words cmd-compile ret end
-        ca cn "test" streq if args cmd-test ret end
-        ca cn "new" streq if args cmd-new ret end
-        ca cn "add" streq if args cmd-add ret end
-        ca cn "deps" streq if args cmd-deps ret end
-        ca cn "update" streq if args cmd-update ret end
-        ca cn "remove" streq if args cmd-remove ret end
-        ca cn "fmt" streq if args "l2fmt" cmd-tool ret end
-        ca cn "effects" streq if args cmd-effects ret end
-        ca cn "stack" streq if
-            args strlist_len 2 != if "usage: l2 stack FILE WORD" fail end
-            strlist_new "--root" strlist_push root strlist_push "--stack" strlist_push args append
-            "l2lsp" cmd-tool ret
-        end
-        ca cn "lsp" streq if
-            "l2lsp" tool not if 2drop 1 ret end
-            strlist_new -rot strlist_push "--root" strlist_push root strlist_push
-            l2s-path 2dup is_file? if
-                let pa pn in "--compiler" strlist_push pa pn strlist_push end
-            else
-                2drop
-            end
-            args append exec-list 1 ret
-        end
-        ca cn "docs" streq if args "l2docs" cmd-tool ret end
-        ca cn "lev" streq if args "lev" cmd-tool ret end
-        ca cn "repl" streq if args "--repl" cmd-flag ret end
-        ca cn "explain" streq if args "--explain" cmd-flag ret end
-        ca cn "clean" streq if args "--clean" cmd-flag ret end
-        ca cn "version" streq if args "--version" cmd-flag ret end
+        ca cn command-find if args swap call ret end
+        drop
         "l2: unknown command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2
     end
 end

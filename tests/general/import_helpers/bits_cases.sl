@@ -22,8 +22,8 @@ word main
     Perm.all Perm.name puts
     0 Perm.name puts
     Perm.write 8 bor 0x100 bor Perm.name puts
-    16 Perm.name puts
-    -1 Perm.name puts
+    16 as Perm Perm.name puts
+    -1 as Perm Perm.name puts
     Open.all Open.name puts
     Open.wr Open.name puts
     Perm.all Perm.write bxor Perm.name puts

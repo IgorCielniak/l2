@@ -9,9 +9,9 @@ struct Entry
     field kind int          # 0 a word, 1 a const, 2 an inline word, 3 one being
                             # copied, 4 a const being read, 5 a macro, 6 a
                             # compile-time word, 7 an extern
-    field body ptr          # its token, a const's or a macro's text, an extern's signature
-    field body_n int        # the text's length, or the token's line
-    field body_x int        # a macro's parameters, or the token's file
+    field body 8            # its token, a const's or a macro's text, an extern's signature
+    field body_n 8          # the text's length, or the token's line
+    field body_x 8          # a macro's parameters, or the token's file
     field next Entry*       # the next one of its hash chain
     field prio int          # its priority
     field seen int          # it is the definition of its name that is seen
@@ -42,7 +42,7 @@ struct LogOp
                             # label, 7 a for's start, 8 its end, 9 ret, 10 a
                             # match's choice of clause, 11 a clause's end, 12 a
                             # word's address, 16 a float literal
-    field a int             # its value, or its name
+    field a 8               # its value, or its name
     field n int             # the name's length
     field line int
     field col int
@@ -122,4 +122,149 @@ end
 struct Text
     field at ptr
     field len int
+end
+
+# A name and what it stands for (map-set's entries: cknown, tdefs, ce-names).
+struct NameTo
+    field name ptr
+    field name_len int
+    field to ptr
+    field to_len int
+end
+
+# A kind (kd-tab, its id its number there; see l2s_kinds.sl).
+struct Kind
+    field name ptr
+    field name_len int
+    field form int          # 0 any, 1 integer-like (int, flag, byte), 2 ptr, 3 float,
+                            # 4 distinct (its base's cells under a name of its own),
+                            # 5 a pointer to what it names (a struct), 6 a tuple, 7 an
+                            # enum (its parts 1: a C header's, which an int fits and
+                            # which fits an int), 8 a set of bits, 9 another name of
+                            # its base
+    field base int          # an id
+    field cells int
+    field parts ptr         # a tuple's: ids, a cell each
+    field struct int        # a struct's (its id + 1; 0: none)
+    field next int          # the next kind of its hash chain (an id + 1)
+end
+
+# A word's signature, its cells' SigCells after it (the inputs', then the
+# outputs').
+struct Sig
+    field ins int           # how many; bit 32: an extern of C's with `...`
+    field outs int
+end
+
+struct SigCell
+    field kind int          # a cell's (see KC-LIT)
+    field like int          # the input whose kind an output without one has (a name
+                            # on both sides; -1: none; -2: an extern's)
+    field item ptr          # its item in the effect comment or the C declaration
+    field item_len int
+end
+
+# An extern's signature (its entry's body), its parameters' type codes after
+# it, a cell each.
+struct ExternSig
+    field result int        # its type's code (0: void)
+    field count int         # the parameters
+    field variadic int
+    field bare int          # a call without a signature
+end
+
+# A file's module (ns-units).
+struct Unit
+    field dev int
+    field ino int
+    field path ptr
+    field path_len int
+    field alias ptr
+    field alias_len int
+    field text ptr          # the alias's string
+    field text_len int
+end
+
+# What the stack check found of a definition (fx-tab, by entry).
+struct FxRec
+    field known int         # it was computed
+    field kind int          # 0 none, 1 an effect, 2 it does not return
+    field net int
+    field needs int         # the cells it reads (-1: not known)
+    field busy int          # it is being followed
+    field inexact int
+    field note ptr          # a string (0: none)
+    field drops int         # how far below its start its lowest depth is
+end
+
+# An operand an :asm word declares (see ad-rec).
+struct OperandIn
+    field name ptr
+    field name_len int
+    field reg int           # its register
+    field gen int           # the general one -O3's text uses
+    field kind ptr          # its kind's text (0: none)
+    field kind_len int
+end
+
+struct OperandOut
+    field name ptr
+    field name_len int
+    field reg int
+    field gen int
+    field cell int          # the input it is kept in the cell of (-1: stored)
+    field input int         # the input whose value it is (-1: a new one)
+    field kind ptr
+    field kind_len int
+end
+
+# A local of a with or let block being read (locals).
+struct Local
+    field name ptr
+    field name_len int
+    field depth int         # how many blocks were open, this one with them
+    field cell int          # its frame's cell
+    field flags int         # 0 a with name, 1 a let name, 2 a str's two cells
+    field kind ptr          # its kind's name (0: none)
+    field kind_len int
+    field kind_id int       # and the kind (-1: none)
+end
+
+# ---- Compile-time values
+
+# A value: its kind (0 an integer, 1 a string, 2 a list, 3 a token, 4 Syntax,
+# 5 a source cursor, 7 nil, 8 a map, 9 a RewriteHandle, 10 a TokenHookHandle,
+# 11 a DefinitionHandle) and its cell.
+struct Value
+    field kind int
+    field payload 8
+end
+
+# A string's record, its bytes and a 0 after it.
+struct StrRec
+    field len int
+end
+
+struct List
+    field count int
+    field room int
+    field items Value*
+end
+
+struct Map
+    field keys List*
+    field vals List*
+    field index ptr         # by the keys' hashes (0: not made)
+end
+
+# A token as a value.
+struct TokenValue
+    field text StrRec*
+    field line int
+    field file File*
+    field col int
+    field at ptr            # where its text is
+    field len int           # its length (0: it is nowhere)
+    field origin ptr        # 0: from its text
+    field place ptr         # the token of the input it was made at
 end

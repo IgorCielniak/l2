@@ -42,8 +42,8 @@ word pg-file-named
         n 10 > if a 10 "<added by " s= else 0 end not if 0 ret end
         nfiles @ for
             nfiles @ r@ - files entry
-            let f in
-                f pg-added if f @ f 8 + @ a n s= else 0 end if f ret end
+            let f:File in
+                f pg-added if f.path@ f.path_len@ a n s= else 0 end if f ret end
             end
         end
         0
@@ -100,8 +100,8 @@ word pg-notes
     ev-sb @ 16 + @ str-text find-name ct-tb-n @
     let h s in
         "event handler '" tb-append ev-sb @ 16 + @ str-text fx-source-name tb-append "'" tb-append
-        h if h lw-rec 8 + @ else 0 end if
-            " (" tb-append h lw-rec 8 + @ h lw-rec 32 + @ pg-place ")" tb-append
+        h if h lw-rec Def.file@ else 0 end if
+            " (" tb-append h lw-rec Def.file@ h lw-rec Def.line@ pg-place ")" tb-append
         end
         " failed in " tb-append ev-cna @ ev-cnn @ tb-append
         s tb-take str-text note+
@@ -433,7 +433,7 @@ word program-emitted
     with pl n in
         nwords @ for
             nwords @ r@ - 128 * dict +
-            dup pg-def? if 88 + @ 0 >= if n n @ 1 + ! end else drop end
+            dup pg-def? if Entry.label@ 0 >= if n n @ 1 + ! end else drop end
         end
         pl @ "words" 0 n @ map-sput
         pl @ "bytes" 0 on @ map-sput
@@ -738,7 +738,7 @@ word pm-place
     let e in
         e pm-made dup if dup 24 + @ swap 32 + @ ret end
         drop
-        e lw-rec 8 + @ dup if e lw-rec 32 + @ ret end
+        e lw-rec Def.file@ dup if e lw-rec Def.line@ ret end
         drop
         e extern? if
             e def-name-at addr-place
@@ -896,12 +896,12 @@ word pm-const
         a n tb-append b bn tb-append
         ct-tb s + ct-tb-n @ s - find-name
         ct-tb-n s !
-        let e in
+        let e:Entry in
             e 0 == if 0 0 ret end
-            e 32 + @ 1 == if e 40 + @ e 48 + @ text-value ret end
-            e lw-rec dup 16 + @ swap 24 + @
-            let o oe in
-                oe o - 48 == if o @ 1 == else 0 end if o 8 + @ 1 else 0 0 end
+            e.kind@ 1 == if e.body@ e.body_n@ text-value ret end
+            e lw-rec dup Def.ops@ swap Def.ops_end@
+            let o:LogOp oe in
+                oe o - 48 == if o.kind@ 1 == else 0 end if o.a@ 1 else 0 0 end
             end
         end
     end
@@ -1546,7 +1546,7 @@ global bn-sc        # the names of the with and let blocks around the node
 # The tokens of the definition's body, read where the parser read them (0:
 # its text is not known); of a body given in this round, that one's.
 word bn-tokens
-    dup lw-rec 40 + @ 0 == if
+    dup lw-rec Def.logged@ 0 == if
         dup def-has-code? over 112 + @ 0x200010 band 0 == and if md-body-of else drop 0 end
         dup if syntax-tokens end ret
     end
@@ -1948,9 +1948,9 @@ word bn-const-ops
                 m "op" 1 int if "int" else "literal" end ct-str map-sput
                 m "data" int if 0 v else 1 e 40 + @ e 48 + @ ct-str end map-sput
             end
-            m "line" 0 e lw-rec 32 + @ map-sput
+            m "line" 0 e lw-rec Def.line@ map-sput
             m "column" 0 e lw-rec lw-col map-sput
-            e lw-rec 8 + @ let f in f if m "file" 1 f file-abs-path map-sput end end
+            e lw-rec Def.file@ let f in f if m "file" 1 f file-abs-path map-sput end end
             l 8 m list-push
             l
         end
@@ -2142,10 +2142,10 @@ word lint-program-defs
     let l in
         nwords @ for i in
             i 128 * dict +
-            let e in
-                e 96 + @ 0 == if e @ e 8 + @ find-name else 0 end
+            let e:Entry in
+                e.before@ 0 == if e.name@ e.name_len@ find-name else 0 end
                 let s in
-                    s if s lint-own? else 0 end if s lw-rec 8 + @ pm-file-num plg-files @ >= else 0 end if
+                    s if s lint-own? else 0 end if s lw-rec Def.file@ pm-file-num plg-files @ >= else 0 end if
                         l 11 s list-push
                     end
                 end
@@ -2190,7 +2190,7 @@ word lint-file
     let p in
         nfiles @ for i in
             i files entry
-            let f in f @ if f file-abs-path str-text p str-text s= if f ret end end end
+            let f:File in f.path@ if f file-abs-path str-text p str-text s= if f ret end end end
         end
         0
     end
@@ -2251,7 +2251,7 @@ word cpop-place
         k 3 == if
             v 16 + @ if v 16 + @ v 8 + @ v 24 + @ v 40 + @ ret end
         elif k 11 == if
-            v lw-rec let r in r 8 + @ r 32 + @ r lw-col 4 ret end
+            v lw-rec let r:Def in r.file@ r.line@ r lw-col 4 ret end
         elif k 8 == if
             # (an origin, as ct-def-place gives)
             v "start_line" map-lookup nip nip if v v "path" map-lookup drop origin-place ret end
@@ -2461,9 +2461,9 @@ word b-find-ops
     "ct-def-find-ops" cpop-string-for str-text
     "ct-def-find-ops" md-reader lw-rec
     list-make
-    let a n r l in
-        r 40 + @ if
-            r 16 + @ r 24 + @
+    let a n r:Def l in
+        r.logged@ if
+            r.ops@ r.ops_end@
             let p e in
                 while p e < do
                     p e a n ops-match?
@@ -2475,7 +2475,7 @@ word b-find-ops
                                     m @
                                     let k in
                                         m p i 48 * + bn-op
-                                        m k list-at 8 + @ "index" 0 p r 16 + @ - 48 / i + map-sput
+                                        m k list-at 8 + @ "index" 0 p r.ops@ - 48 / i + map-sput
                                     end
                                 end
                                 l 2 m list-push

@@ -310,9 +310,10 @@ end
 ```
 
 A struct pointer (`struct timespec*`) is an ordinary pointer: pass the address of
-memory laid out by the `cstruct`, from `NAME.size alloc`. A `cstruct` defines
-`@` and `!` words only for its 8-byte fields; read a smaller field with
-`NAME.field.offset +` and `c@`, or mask an `@` as with `errno` above.
+memory laid out by the `cstruct`, from `NAME.size alloc`. A `cstruct` has
+`@` and `!` words for the fields of every C number type (`Stat.st_mode@` reads an
+`unsigned int`'s 4 bytes), `[]` words for its arrays (`p i Msg.data@[]`) and the
+fields of a struct in it by their path (`Stat.st_mtim.tv_sec@`).
 
 ## One name, one function
 

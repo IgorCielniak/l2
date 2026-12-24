@@ -63,6 +63,7 @@ word main
         4 upto i in hs i cells + &rounds 20000 thread_spawn ! end
         "beside " write_buf 20000 rounds puti cr
         4 upto i in hs i cells + @ dup thread_join puti cr thread_free end
+        hs 1 cells - arr_free
     end
     "after " write_buf 1000 rounds puti cr
     0

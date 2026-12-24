@@ -569,8 +569,9 @@ end                   end                     end
 ```
 
 `struct` lays its fields out one after the other, with no padding; `field NAME
-WIDTH`, WIDTH a number of bytes or a type: `i8 u8 i16 u16 i32 u32 i64 u64 ptr f32
-f64`. `cstruct` lays them out as C does (each field aligned to its type, the size
+TYPE`, or `field NAME TYPE COUNT` for an array, TYPE a number of bytes, a type (`i8 u8
+i16 u16 i32 u32 i64 u64 ptr f32 f64`) or one of those of [Fields of other
+types](#fields-of-other-types). `cstruct` lays them out as C does (each field aligned to its type, the size
 rounded up to the largest alignment); `cfield NAME TYPE`, or `cfield NAME TYPE COUNT`
 for an array (a COUNT of 0, as C's flexible array member, takes no room but aligns
 the field and the struct). `cunion` is a `cstruct` with every field at offset 0. They define:
@@ -590,8 +591,11 @@ sign-extended; `f32` is read as a double and written from one (L2's floats are
 doubles); a field of 8 bytes, `i64`, `u64`, `ptr` or `f64`, is a cell. `!` writes the
 value's low bytes, and nothing past the field. A field of any other width (3 bytes, 16
 bytes) has no `@` or `!`, only `NAME.FIELD.addr`. The words use `mem.sl`'s sized loads
-and stores (`stdlib.sl` imports it). A `cstruct` gets `@` and `!` only for its 8-byte
-fields.
+and stores (`stdlib.sl` imports it). A `cstruct`'s
+fields have the words of their C types: `char`, `short`, `int` and `long` are
+sign-extended, the unsigned ones and `bool` zero-extended, `float` is read as a
+double, and arrays and structs in it have the words of [Fields of other
+types](#fields-of-other-types). A bit-field has none.
 
 ```
 struct Packet
@@ -635,6 +639,61 @@ end
 8
 7
 ```
+
+#### Fields of other types
+
+A field of a `struct` may also be
+
+- a `struct`, `cstruct` or `cunion` defined before: it lies in the struct, its whole size;
+- `NAME*`, a pointer to a struct (8 bytes); NAME may be the struct itself or one defined
+  later;
+- a kind of one cell (`kind`, `enum`, `bits`, a variant's name): 8 bytes;
+- any of the types with a COUNT after it: that many of them, one after the other.
+
+```l2
+import stdlib.sl
+
+struct Point field x i32 field y i32 end
+kind Fd int
+struct Shape
+    field pos Point            # a Point, 8 bytes
+    field next Shape*          # a pointer to a Shape
+    field fd Fd                # a cell, an Fd
+    field tags u32 16          # an array
+end
+
+word main
+    Shape.size alloc
+    let s in
+        s 3 Shape.pos.x!  s s Shape.next!  s 5 as Fd Shape.fd!
+        s Shape.next@ Shape.pos.x@ puti cr          # 3
+        Shape.pos.y.offset puti cr                  # 4
+        s Shape.tags.addr s - puti cr               # 24
+        Shape.tags.count puti cr                    # 16
+        s Shape.size free
+    end
+    0
+end
+```
+
+| Word | Effect |
+|---|---|
+| `S.f@`, `S.f!` | a pointer, a kind: the cell, of the field's kind |
+| `S.f.addr` | `[* \| s:S] -> [* \| addr]`: the field's address (of an embedded struct, a pointer to that struct); any field has it |
+| `S.f.size`, `S.f.offset` | the size of the whole field, its offset |
+| `S.f.count` | an array's COUNT |
+| `S.pos.x@`, `S.pos.x!`, `S.pos.x.addr`, ... | every word of a field of an embedded struct, at the two offsets together, at any depth |
+| `S.tags@[]`, `S.tags![]` | `[*, s:S \| i] -> [* \| v]`, `[*, s:S, i \| v] -> [*]`: element i of an array |
+| `S.tags[]` | `[*, s:S \| i] -> [* \| addr]`: its address (an array of structs has this one only) |
+| `S.[]` | `[*, a:S \| i] -> [* \| b:S]`: struct i of an array of S that starts at a (S's `.size` apart) |
+
+`s 3 Shape.tags@[]` reads element 3, `s 3 9 Shape.tags![]` sets it to 9; no index is checked.
+A `[]` right after a word, with nothing in it, is a part of the word anywhere in a program
+(`foo[]` is one token; `foo [ ]` and `foo[1]` are not).
+
+These words are made when the program uses them: a word of your own with such a name,
+wherever it is defined, is the one called. They take and leave the kinds of the fields, so
+the stack check tells a `Point` from a `Shape`, and `+` of two `f32` fields adds floats.
 
 `l2s --emit-structs FILE` lists a program's structs, a line each, `struct NAME SIZE ALIGN
 FORM`, and a line for each field, `field NAME.FIELD OFFSET SIZE COUNT TYPE` (SIZE of the
@@ -739,6 +798,9 @@ blue
 3
 1
 ```
+
+The generated words have [kinds](#kinds-kind-and-as): `Color.red` is a `Color`, `Color.name` takes
+one, `Shape.rect` takes its fields' kinds and leaves a `Shape`.
 
 The form records each type in `ct_store.sl`'s store, for tools and the kinds:
 `"enum.types"` lists the names, `"enum.type:NAME"` is a map (`form`, `name`,
@@ -1313,11 +1375,22 @@ a [kind](#kinds-kind-and-as) and does not change the code, except one of two cel
 cells (address and length), `s` pushes both, `s.ptr` and `s.len` push one each and
 `s!` sets both. A malformed block (no `in`, no names, a name twice, a `:` without a
 kind, a word that is not an identifier) stops the compile with
-`parser-let-invalid`. `l2 migrate --rule let` writes the `with` blocks whose names
+`parser-let-invalid`.
+
+A name with a struct's kind has the words of the struct's fields, by the name: on `let
+p:Shape`, `p.pos.x@` is `p Shape.pos.x@`, `v p.pos.x!` is `p v Shape.pos.x!`, `i
+p.tags@[]`, `i v p.tags![]` and `i p.tags[]` are an array's elements, `p.pos.addr` an
+address, and `p.tags.count` a constant. The code is the same as with the struct's words.
+A field the struct does not have is an error, `let-field-unknown`, unless a word has the
+whole name. Compile-time code and the interpreter have these words too.
+
+`l2 migrate --rule let` writes the `with` blocks whose names
 are only read (`x @`) as `let` blocks.
 
 ```l2
 import stdlib.sl
+
+struct Point field x i32 field y i32 end
 
 #hyp2 [*, a | b] -> [* | a*a+b*b]
 word hyp2
@@ -1340,6 +1413,10 @@ word main
   3 4 hyp2 puti cr               # 25
   4 count_down puti cr           # 10
   "hello" let s:str in s.len puti cr s puts end
+  Point.size alloc let p:Point in
+    3 p.x!  4 p.y!  p.x@ p.y@ hyp2 puti cr    # 25
+    p Point.size free
+  end
   0
 end
 ```
@@ -1349,6 +1426,7 @@ end
 10
 5
 hello
+25
 ```
 
 ### `defer`
@@ -1478,7 +1556,7 @@ end
 `import scopes_builtin.sl` (imported by nothing else) makes the three forms words
 written with the compile-time API, as `control.sl` writes `if` and the loops. A
 program builds to the same code with the same messages either way
-(`tools/l2tests/test_scopes_builtin.sl` builds the corpus so). The compiler's own
+(`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so). The compiler's own
 forms stay the default, and compile-time code always has the compiler's own `let`.
 
 A definition of one of the names after the import takes its place. It is an

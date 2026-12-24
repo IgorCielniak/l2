@@ -18,9 +18,9 @@
 #
 # An install puts l2s and l2 in PREFIX/bin, the libraries in PREFIX/lib (with
 # pkgconfig/libl2.pc), l2.h in PREFIX/include, the man pages in
-# PREFIX/share/man/man1, and the stdlib, l2s, the tools and the texts the
-# documentation explorer shows (docs/, LICENSE) in PREFIX/share/l2, where
-# the installed l2s looks.
+# PREFIX/share/man/man1, and the stdlib, l2s, the tools, the editors' files
+# (for l2 editor) and the texts the documentation explorer shows (docs/,
+# LICENSE) in PREFIX/share/l2, where the installed l2s looks.
 #
 # libl2 is l2s's library (selfhost/libl2s.sl, built by selfhost/l2s with
 # tools/build_libl2s.sh: build/libl2s.a and .so); build/libl2.a and .so are
@@ -48,7 +48,7 @@ SHARE := $(PREFIX)/share/l2
 VERSION := $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)$(shell git status --porcelain --untracked-files=no 2>/dev/null | grep -q . && echo -dirty)
 
 # (what l2s's library is built from)
-L2S_SOURCES := selfhost/libl2s.sl selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl selfhost/l2s_elf.sl selfhost/l2s_meta.sl selfhost/l2s_kinds.sl selfhost/l2s_structs.sl
+L2S_SOURCES := selfhost/libl2s.sl selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl selfhost/l2s_elf.sl selfhost/l2s_meta.sl selfhost/l2s_kinds.sl selfhost/l2s_structs.sl selfhost/l2s_dwarf.sl
 
 all: $(BUILD)/libl2.a $(BUILD)/libl2.so \
      $(BUILD)/l2fmt $(BUILD)/l2cov $(BUILD)/l2prof $(BUILD)/l2lsp $(BUILD)/l2docs $(BUILD)/lev $(BUILD)/l2db $(BUILD)/l2
@@ -92,7 +92,7 @@ $(BUILD)/l2prof: tools/l2prof.sl libs/l2prof.sl libs/elf.sl $(wildcard stdlib/*.
 $(BUILD)/l2db: tools/l2db.sl libs/elf.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/l2db.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
-$(BUILD)/l2: tools/l2.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
+$(BUILD)/l2: tools/l2.sl libs/l2editor.sl $(wildcard stdlib/*.sl stdlib/plugins/*.sl stdlib/meta/*.sl) $(L2S)
 	$(L2S) tools/l2.sl --no-cache --temp-dir $(BUILD)/tools -o $@ >/dev/null
 
 # The migration tool (token-precise rewrites of L2 source for a change of
@@ -176,6 +176,8 @@ install: $(L2S) $(BUILD)/install/libl2.a $(BUILD)/install/libl2.so $(BUILD)/inst
 	install -m 644 libs/l2.h $(DESTDIR)$(PREFIX)/include/l2.h
 	install -m 644 $(BUILD)/man/man1/l2s.1 $(BUILD)/man/man1/l2.1 $(DESTDIR)$(PREFIX)/share/man/man1/
 	cp -r stdlib libs $(DESTDIR)$(SHARE)/
+	rm -rf $(DESTDIR)$(SHARE)/editors
+	cp -r editors $(DESTDIR)$(SHARE)/
 	install -m 755 $(BUILD)/l2 $(DESTDIR)$(SHARE)/l2
 	# (l2s finds its stdlib by looking up from its executable: beside it, in SHARE)
 	install -m 755 $(L2S) $(DESTDIR)$(SHARE)/l2s

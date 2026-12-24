@@ -69,8 +69,10 @@ struct Ref
     field line int
     field col int
     field by Entry*         # the definition it is in
-    field why int           # 0 a word used before its definition, 3 an op of no code,
-                            # 4 a runtime-only word called at compile time
+    field why int           # 0 a word used before its definition, 1 a const or macro a
+                            # pointer names, 2 a compile-only word one names, 3 an
+                            # op of no code, 4 a runtime-only word called at compile
+                            # time, 5 and 6 a compile-only word's (taint-keep-refs)
     field data 8            # of why 3 the op's data (a string's record); of a word
                             # 1 when its address is taken (`&word`), no call
 end
@@ -434,6 +436,74 @@ struct Mapping
     field prev Mapping*     # the one made before it (0: none)
 end
 
+# grow-table's: before the table, with room to 48 bytes.
+struct TableMapping
+    field map Mapping
+    field prev TableMapping* # of the table made before it (0: none)
+    field name ptr
+    field name_len int
+    field free 8
+end
+
+# The rest of the reader's state (pl-frame), shared by the positions it is
+# the same at.
+struct ReadState
+    field end ptr           # src-end
+    field depth int         # mdepth
+    field floor int         # mfloor
+    field file File*
+    field close ptr         # in a quotation read as a token: its closing backtick
+end
+
+# A token read, by its position (tok-log), and the reader's state at the
+# position, before the token.
+struct ReadToken
+    field at ptr
+    field len_line int      # its length, its line above 32 bits
+    field file 8            # its File (0 or a lexeme of its own above bit 62: 0 none,
+                            # 1 swap, 2 !, 3 a with's cell __wl_0_K), K from bit 48
+    field cur ptr           # (0: none the reader can be put in)
+    field line int          # above its 32 bits the latest state with text injected
+                            # there (see pl-push)
+    field rest ReadState*
+end
+
+# A state of the reader with text injected (ptop-at).
+struct InjectedAt
+    field pos int           # the position
+    field before int        # the number of the one before it there
+    field cur ptr
+    field end ptr
+    field line int
+    field depth int
+    field floor int
+    field file File*
+end
+
+# The text a cimport gives (cimp-tab; the one read last: cimp-a, cimp-e,
+# cimp-ls, cimp-f).
+struct CimportText
+    field start ptr
+    field end ptr
+    field line_start ptr    # of the cimport's line
+    field file File*
+end
+
+# A token of an expansion told (xm-tk).
+struct ToldToken
+    field at ptr
+    field len int
+    field frames List*      # the expansions it is in
+end
+
+# An entry of a directory, as getdents64 gives it, its name after it.
+struct DirEntry
+    field ino int
+    field off int
+    field size u16
+    field type u8
+end
+
 # A file's stat, as the kernel gives it (statbuf).
 struct Stat
     field dev int
@@ -557,11 +627,28 @@ struct TokenPlace
     field file File*
 end
 
+# A file read by a frontend.
+struct FrontUnit
+    field path StrRec*      # the file's
+    field impl StrRec*      # the implementation's
+    field entry StrRec*     # the entry's name
+    field by File*          # where its frontend was selected: the file,
+    field line int          # the line, the column (from 1) and the width
+    field col int
+    field width int
+    field file File*        # the file
+    field imported int      # an import in a frontend's tokens read it
+    field text StrRec*
+    field depth int         # its import depth (an import in a frontend's tokens:
+                            # one past its unit's)
+    field site ptr          # the header's text: its frontend frames' call site
+end
+
 # The text of a frontend's tokens (fe-rg).
 struct FrontText
     field start ptr
     field end ptr
-    field unit ptr          # the frontend's unit (fe-unit)
+    field unit FrontUnit*
 end
 
 # ---- --time-report (times are ticks, the time stamp counter's)
@@ -783,7 +870,28 @@ struct Rule
     field free int
 end
 
-# ---- An ELF file: its header, a program header, a section header, a symbol
+# An operation of a compiled body (see cg-op).
+struct CgOp
+    field op int
+    field arg 8
+end
+
+# A compiled body.
+struct CgCode
+    field cells int         # its frame's
+    field count int
+    field ops CgOp 1        # count of them
+end
+
+# A word compile-time code runs, its ct.execute.end to come (cx-tab).
+struct CtRun
+    field name ptr
+    field name_len int
+    field start int         # when it began (now-ns)
+end
+
+# ---- An ELF file: its header, a program header, a section header, a symbol,
+# an entry of .dynamic
 struct ElfHdr
     field ident u8 16
     field type u16
@@ -832,4 +940,9 @@ struct ElfSym
     field shndx u16
     field value int
     field size int
+end
+
+struct ElfDyn
+    field tag int
+    field val int
 end

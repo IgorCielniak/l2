@@ -122,14 +122,8 @@ struct LkVec
     field rsize int         # a record's size
 end
 
-# In a file: an entry of .dynamic and a relocation with its addend (the
-# header, a program header, a section header and a symbol are in
-# l2s_records.sl).
-struct ElfDyn
-    field tag int
-    field val int
-end
-
+# In a file: a relocation with its addend (the other records of an ELF file
+# are in l2s_records.sl).
 struct ElfRela
     field offset int
     field info int          # the type, the symbol << 32

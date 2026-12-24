@@ -31,7 +31,8 @@
 # opens a scope with a defer and goes on with a body given to them, :asm
 # words that declare their operands (in general and xmm registers, or left
 # in their cell; small ones and ones too large to copy, that change other
-# registers), kinds on a let's names and after `as`, embedded files.
+# registers, have operands in rbx, r14 or r15, or use rbp), kinds on a
+# let's names and after `as`, embedded files.
 #
 # Not made, as the language does not have them: a ret, break or continue
 # out of a try's body, a finally part or a defer (nor a break in a defer's
@@ -124,6 +125,8 @@ const W_FUEL 64         # its first parameter counts its recursion down
 const W_FLAT 128        # written on one line
 const W_WITH 256        # its parameters taken by with
 const W_LATE 512        # written after the words that call it
+const W_REG 1024        # made of what -O3 compiles on registers, with many
+                        # :asm words and calls: values kept across those
 
 const FF_VARS 16384
 const FF_WORDS 1024
@@ -510,10 +513,10 @@ word o-expr
             [E_ENUM] => n nx ff-member o
             [E_VARIANT] => n o-variant
             [E_ASM] =>
-                c-pure @ n nlen n nx asm-args != or if bad end
+                c-pure @ n ny and n nlen n nx asm-args != or if bad end
                 n nlen for i in n i kid o-expr " " o 1 c-d+ end
                 n nlen neg c-d+
-                n ny if "&" o end "a-" o "mix keep swap tee xor add drop three loop many" 32 n nx item-at o
+                n ny if "&" o end "a-" o "mix keep swap tee xor add drop three loop many hi last base text plain all" 32 n nx item-at o
                 n ny if " call" o end
                 n nx match [1 | 2] => " -" o [3] => " *" o [_] => 0 drop end
             [E_EMBED] =>
@@ -531,22 +534,22 @@ word o-expr
 end
 
 #asm-args [* | which] -> [* | n]
-word asm-args 7 == if 3 else 2 end end
+word asm-args dup 7 == swap 15 == or if 3 else 2 end end
 
 #asm-text [*] -> [*, addr | len]
 # The :asm words, a-NAME each.
 word asm-text
     "
 #a-mix [*, a | b] -> [* | c]
-:asm a-mix [*, a:rax | b:rbx] -> [* | c:rax] { lea rax, [rax + rbx*2] } ;
+:asm a-mix [*, a:rax | b:rbx] -> [* | c:rax] { lea rax, [rax + rbx*2] } ; pure
 #a-keep [*, a | b] -> [*, a | c]
-:asm a-keep [*, a | b:rbx] -> [*, a | c:rbx] { add rbx, 5 } ;
+:asm a-keep [*, a | b:rbx] -> [*, a | c:rbx] { add rbx, 5 } ; pure
 #a-swap [*, a | b] -> [*, b | a]
-inline :asm a-swap [*, a:rsi | b:r8] -> [*, b | a] { } ;
+inline :asm a-swap [*, a:rbx | b:r14] -> [*, b | a] { } ; pure
 #a-tee [*, a | b] -> [*, c | a]
-:asm a-tee [*, a:rdi | b:rsi] -> [*, c:rax | a] { lea rax, [rdi + rsi] } ;
+:asm a-tee [*, a:rdi | b:rsi] -> [*, c:rax | a] { lea rax, [rdi + rsi] } ; pure
 #a-xor [*, a | b] -> [* | c]
-:asm a-xor [*, a:int:xmm1 | b:int:xmm0] -> [* | c:int:xmm1] { pxor xmm1, xmm0 } ;
+:asm a-xor [*, a:int:xmm1 | b:int:xmm0] -> [* | c:int:xmm1] { pxor xmm1, xmm0 } ; pure
 #a-add [*, a | b] -> [* | c]
 :asm a-add [*, a:xmm7 | b:r9] -> [* | c:rdx] {
     movq rdx, xmm7
@@ -554,14 +557,14 @@ inline :asm a-swap [*, a:rsi | b:r8] -> [*, b | a] { } ;
     mov rcx, 4
     mov r11, 5
     add rdx, r9
-} ;
+} ; pure
 #a-drop [*, a | b] -> [* | c]
-:asm a-drop [*, a:rax | b] -> [* | c:rax] { neg rax } ;
+:asm a-drop [*, a:rax | b] -> [* | c:rax] { neg rax } ; pure
 #a-three [*, a, b | c] -> [* | d]
 :asm a-three [*, a:r8, b:r9 | c:r10] -> [* | d:r11] {
     lea r11, [r8 + r9*2]
     sub r11, r10
-} ;
+} ; pure
 #a-loop [*, a | b] -> [* | c]
 :asm a-loop [*, a:rcx | b:rdx] -> [* | c:rsi] {
     and rcx, 7
@@ -576,7 +579,7 @@ inline :asm a-swap [*, a:rsi | b:r8] -> [*, b | a] { } ;
     add rsi, 3
     dec rcx
     jns .again
-} ;
+} ; pure
 #a-many [*, a | b] -> [* | c]
 :asm a-many [*, a:xmm2 | b:r14] -> [* | c:xmm3] {
     movq rax, xmm2
@@ -593,7 +596,47 @@ inline :asm a-swap [*, a:rsi | b:r8] -> [*, b | a] { } ;
     mov r15, 9
     pxor xmm0, xmm0
     pxor xmm1, xmm1
-} ;
+} ; pure
+#a-hi [*, a | b] -> [* | c]
+:asm a-hi [*, a:r14 | b:rax] -> [* | c:rax] { sub rax, r14 } ; pure
+#a-last [*, a | b] -> [* | c]
+:asm a-last [*, a:r15 | b:rbx] -> [* | c:r15] { lea r15, [r15 + rbx*4] } ; pure
+#a-base [*, a | b] -> [* | c]
+:asm a-base [*, a:rbx | b:rcx] -> [* | c:rbx] {
+    push rbp
+    mov rbp, rcx
+    sub rbx, rbp
+    mov r14, rbp
+    pop rbp
+} ; pure
+#a-text [*, a | b] -> [* | c]
+inline :asm a-text {
+    mov rax, [r12]
+    mov rbx, [r12 + 8]
+    add r12, 8
+    lea rax, [rax + rbx*2]
+    mov [r12], rax
+} ; pure
+#a-plain [*, a | b] -> [* | c]
+:asm a-plain {
+    mov r14, [r12]
+    mov r15, [r12 + 8]
+    add r12, 8
+    xor r15, r14
+    mov [r12], r15
+    mov rbx, r14
+} ; pure
+#a-all [*, a, b | c] -> [* | d]
+:asm a-all [*, a:rbx, b:r14 | c:r15] -> [* | d:rbx] {
+    and rbx, 3
+.next:
+    add r14, r15
+    dec rbx
+    jns .next
+    mov rbx, r14
+    mov r14, 11
+    mov r15, 12
+} ; pure
 "
 end
 
@@ -1084,6 +1127,12 @@ word r-asm
             [6] => a neg
             [7] => a b 2 * + c -
             [8] => a 7 band 1 + 3 * b +
+            [10] => b a -
+            [11] => a b 4 * +
+            [12] => a b -
+            [13] => a 2 * b +
+            [14] => a b bxor
+            [15] => a 3 band 1 + c * b +
             [_] => a b *
         end
     end
@@ -1485,6 +1534,7 @@ end
 
 global m-word                           # the word being made
 global m-first                          # its case's first word
+global m-reg                            # it is a W_REG one
 global m-nodes                          # how many nodes it may still have
 
 #m-name [*] -> [* | c]
@@ -1602,6 +1652,18 @@ word m-cond
     end
 end
 
+#m-asm [* | fuel] -> [* | n]
+# A use of an :asm word that declares its operands, or loads them itself.
+word m-asm
+    let f in
+        0 15 g-int let w in
+            E_ASM w c-pure @ if 0 else 0.15 g-chance end nd
+            w asm-args for i in f 1 - m-expr n+ 1 c-d+ end
+            w asm-args neg c-d+
+        end
+    end
+end
+
 #m-quot [* | fuel] -> [* | n]
 word m-quot
     let f in
@@ -1693,6 +1755,12 @@ word m-expr
         f 0 <= m-nodes @ 0 < or if m-leaf ret end
         0.3 g-chance if m-leaf ret end
         0 99 g-int let r in
+            # (no match there)
+            m-reg @ if
+                r 20 < if f m-asm ret end
+                r 40 < if f m-call ret end
+                r 66 >= r 71 < and if f m-bin ret end
+            end
             r 22 < if f m-bin
             elif r 30 < if
                 0 9 g-int let op in
@@ -1701,15 +1769,9 @@ word m-expr
                 end
             elif r 38 < if
                 E_STK 0 6 g-int 0 nd f 1 - m-expr n+ 1 c-d+ f 1 - m-expr n+ -1 c-d+
+            elif r 44 < if f m-asm
             elif r 54 < if f m-call
-            elif r 56 < c-pure @ not and if
-                0.85 g-chance if
-                    0 9 g-int let w in
-                        E_ASM w 0.15 g-chance nd
-                        w asm-args for i in f 1 - m-expr n+ 1 c-d+ end
-                        w asm-args neg c-d+
-                    end
-                else E_EMBED 0 3 g-int 0 nd f 1 - m-expr n+ end
+            elif r 55 < c-pure @ not and if E_EMBED 0 3 g-int 0 nd f 1 - m-expr n+
             elif r 60 < if E_IF 0 0 nd f m-cond n+ f 1 - m-expr n+ f 1 - m-expr n+
             elif r 66 < if f 1 - m-body
             elif r 71 < if
@@ -1830,6 +1892,7 @@ word m-stmt
         end
         c-gen @ 0.25 g-chance and if S_YIELD 0 0 nd f 1 - m-expr n+ ret end
         0 99 g-int let r in
+            m-reg @ if r 88 >= if f m-set ret end end
             r 12 < c-pure @ not and if S_PRINT 0 0 nd f m-expr n+
             elif r 24 < if f m-set
             elif r 35 < if
@@ -1936,6 +1999,7 @@ word m-def
             c-sn 0 ! c-ln 0 ! c-def 0 ! ctx-word
             c-pure fl W_PURE band 0 != !
             c-gen fl W_GEN band 0 != !
+            fl W_REG band m-reg!
             w ff-wnp t@ for i in
                 i 0 == fl W_FUEL band and if V_FIXED
                 elif fl W_WITH band if V_WITH
@@ -1953,6 +2017,10 @@ end
 # A new word's flags; the last of a case is not a generator.
 word m-flags
     let last in
+        last not if 0.3 g-chance if
+            W_REG W_PURE bor W_NOINLINE bor
+            0.4 g-chance if W_WITH bor end ret
+        end end
         0
         0 9 g-int let r in
             r 2 < if W_PURE bor
@@ -1978,7 +2046,7 @@ word m-case
         begin
             nw ff-nw! nv ff-nv! ff-cases @ i da_truncate ff-cases!
             nw m-first!
-            2 5 g-int let c in
+            2 6 g-int let c in
                 c for k in
                     k c 1 - == m-flags m-def
                 end

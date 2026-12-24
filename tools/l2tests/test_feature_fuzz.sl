@@ -50,13 +50,14 @@ word why
 end
 
 #try-level [*, level | len] -> [* | bad]
-# Builds the program at the level and runs it: 0, or a BAD_ code.
+# Builds the program at the level and runs it: 0, or a BAD_ code.  (The
+# kinds of its names are random: whether they fit is not looked at.)
 word try-level
     let l ln in
         "d0.txt" ff-data0 write-scratch 2drop "d1.txt" "" write-scratch 2drop
         "p.sl" ff-text write-scratch
         let p pn in
-            scratch l2s-in p pn cmd_arg l ln args "--no-cache" cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg
+            scratch l2s-in p pn cmd_arg l ln args "-W no-kinds" args "--no-cache" cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg
             "--temp-dir" cmd_arg "p.t" scratch-path cmd_arg 120000 cmd_timeout run
         end
         0 l-why! 0 l-whyn!

@@ -129,16 +129,16 @@ end
 # without any, or with one in xmm14 or xmm15: as it is).
 word ir_fp_decl
     0 0 0 0
-    let r ra:IrAsmRegs ni no k c in
-        while k r ad-nin @ < do
-            r k ad-in OperandIn.reg@
+    let r:AsmDecl ra:IrAsmRegs ni no k c in
+        while k r.nins@ < do
+            k r.ins[] OperandIn.reg@
             dup 30 >= if drop ret end
             16 >= if ni 1 + ni! end
             k 1 + k!
         end
         0 k!
-        while k r ad-nout @ < do
-            r k ad-out
+        while k r.nouts@ < do
+            k r.outs[]
             let it:OperandOut in
                 it.input@ 0 < if
                     it.reg@ 30 >= if ret end
@@ -147,7 +147,7 @@ word ir_fp_decl
             end
             k 1 + k!
         end
-        r ad-mid @ 8 + ni no ir_fp_body
+        r.mid@ 8 + ni no ir_fp_body
         let body in
             body ir_fp_op
             let op in
@@ -158,8 +158,8 @@ word ir_fp_decl
                 let m in
                     m 1023 == if 0x3ffffff m! end
                     0 k!
-                    while k r ad-nin @ < do
-                        r k ad-in OperandIn.reg@
+                    while k r.nins@ < do
+                        k r.ins[] OperandIn.reg@
                         let g in
                             g 0 >= if
                                 g 16 >= if c g 6 - ra.arg_reg![] end
@@ -170,8 +170,8 @@ word ir_fp_decl
                         k 1 + k!
                     end
                     0 k!
-                    while k r ad-nout @ < do
-                        r k ad-out
+                    while k r.nouts@ < do
+                        k r.outs[]
                         let it:OperandOut in
                             it.input@ 0 < it.reg@ 16 >= and if it.reg@ 6 - ra.out_reg! end
                         end

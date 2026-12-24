@@ -226,7 +226,7 @@ end
 
 | Form | Meaning |
 |---|---|
-| `inline word NAME ... end` | every call gets a copy of the body; the word itself is emitted only when its address is taken (`&NAME`) or it is `main` (a recursive inline word is an error) |
+| `inline word NAME ... end` | every call gets a copy of the body; the word itself is emitted only when its address is taken (`&NAME`) or it is `main` (a recursive inline word is an error). A `ret` or `?ret` in it leaves the inline word only, as when it is called: the frames and loops it opened are left, its defers run, and the caller goes on after the use |
 | `preserve word ...`, `inline preserve word ...`, `preserve :asm ...` | the word is emitted even when nothing calls it (for `&NAME`, `--word-table`, C callers) |
 | `word ... end noinline` | the word is never inlined automatically (see the README's optimization levels) |
 | `word ... end must-use`, `:asm ... ; must-use` | its result must be used: `-W must-use` warns where a drop (`drop`, `2drop`) right after a call throws it away, and `--check` makes that an error; `ignore` drops it on purpose (the stdlib's I/O, file, network and process words returning a negative errno are marked so) |

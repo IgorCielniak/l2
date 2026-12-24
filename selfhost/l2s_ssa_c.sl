@@ -2221,18 +2221,6 @@ word ir_flatten
                     end
                     k_3 dup @ 1 + !
                 end
-                # (an inline word's ret returns from the word it is copied
-                # into, as at -O2: not the form's, which ends the copy alone)
-                word_ @ 96 + @ if callee @ 0 != else 0 end if word_ @ 32 + @ not else 0 end if
-                    k_4 0 !
-                    while k_4 @ callee @ 16 + @ u< do
-                        callee @ 8 + @ k_4 @ 40 * + @ 11 == if
-                            b @ tx-begin "calls the inline word " tx-append word_ @ @ tx-cstr ", whose ret returns from its caller" tx-append tx-string ir_fail
-                            0 cstk fp__ @ ! ret
-                        end
-                        k_4 dup @ 1 + !
-                    end
-                end
                 callee @ if word_ @ 16 + @ not else 0 end if word_ @ 32 + @ not else 0 end if word_ @ 56 + @ not else 0 end if small @ 0 != else 0 end if depth @ 8 < if 1 else word_ @ 96 + @ 0 != end else 0 end if copies @ not if 1 else self_once @ 0 != end else 0 end if
                     inner tx-begin "__ir" tx-append b @ 440 + dup @ swap over 1 + ! tx-int tx-string !
                     b @ 456 + word_ @ @ vec-push

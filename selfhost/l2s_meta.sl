@@ -353,9 +353,6 @@ global pm-bidx
 global pm-mark      # the last walk (pm-walk) that saw each definition
 global pm-walk
 global pm-rch       # the definitions the program reaches, a byte each (0: not known)
-global pm-tys       # the structs read: records of 4 cells (see pm-struct)
-global pm-tyn
-global pm-tycap
 global pm-mk        # what made the definitions not written in a file as they
 global pm-mkn       # are: records of 6 cells (see pm-note-made)
 global pm-mkcap
@@ -759,23 +756,8 @@ word pm-imports
     end
 end
 
-# The types: the structs, cstructs and cunions as they are read (pm-struct),
+# The types: the structs, cstructs and cunions read (see l2s_structs.sl),
 # and enum.sl's, which it keeps in ct_store.sl's store.
-
-#pm-struct [*, addr | n] -> [*]
-# A struct, cstruct or cunion being read (its name): its record, the name
-# (a string), where the name stands, its file and its line.
-word pm-struct
-    let a n in
-        pm-tys pm-tys @ pm-tyn @ pm-tycap 32 pm-grow !
-        pm-tyn @ 32 * pm-tys @ +
-        let r in
-            r a n ct-str ! r 8 + a !
-            r 16 + gen-at 8 + @ ! r 24 + gen-at 16 + @ !
-        end
-        pm-tyn 1 +!
-    end
-end
 
 #pm-const [*, addr, n, suffix | suffix-n] -> [*, value | flag]
 # The value of the word named by the two texts, one that is a number.
@@ -796,21 +778,6 @@ word pm-const
     end
 end
 
-#pm-token [* | at] -> [*, addr | n]
-# The text's next token from at on (comments passed over; n 0: its end).
-word pm-token
-    with p in
-        begin
-            while p @ c@ c-space? if p @ c@ 0 != else 0 end do p p @ 1 + ! end
-            p @ c@ '#' != if break end
-            while p @ c@ '\n' != p @ c@ 0 != and do p p @ 1 + ! end
-        again
-        p @
-        while p @ c@ c-space? not if p @ c@ 0 != else 0 end do p p @ 1 + ! end
-        p @ over -
-    end
-end
-
 #pm-put-const [*, map, key, key-n, addr, n, suffix | suffix-n] -> [*]
 # The map's key: the value of the word named by the texts, or nil.
 word pm-put-const
@@ -818,97 +785,35 @@ word pm-put-const
     let m k kn v ok in m k kn ok if 0 v else 7 0 end map-sput end
 end
 
-#pm-field [*, name, name-n, field, field-n, type, type-n | elem] -> [* | map]
-# A struct's field {name offset size count type}; elem: the size of one of
-# its count elements (0: it is one).
+#pm-field [* | field] -> [* | map]
+# A struct's field {name offset size count type}, count 1 when it is no
+# array.
 word pm-field
-    map-make ct-tb-n @
-    let na nn fa fn ta tn elem m s in
-        na nn tb-append "." tb-append fa fn tb-append
-        s tb-take str-text
-        let qa qn in
-            m "name" 1 fa fn ct-str map-sput
-            m "offset" qa qn ".offset" pm-put-const
-            m "size" qa qn ".size" pm-put-const
-            m "count" 0 elem map-sput
-            m "type" 1 ta tn ct-str map-sput
-        end
+    map-make
+    let f m in
+        m "name" 1 f @ f 8 + @ ct-str map-sput
+        m "offset" 0 f 16 + @ map-sput
+        m "size" 0 f sf-size map-sput
+        m "count" 0 f 40 + @ dup 0 < if drop 1 end map-sput
+        m "type" 1 f 56 + @ f 64 + @ ct-str map-sput
         m
     end
 end
 
-#pm-struct-map [* | record] -> [* | map]
-# A struct's map, its fields read from its text.
+#pm-struct-map [* | struct] -> [* | map]
+# A struct's map.
 word pm-struct-map
-    map-make list-make
-    let r m l in
-        r @ str-text
-        let na nn in
-            m "name" 1 r @ map-sput
-            # (the word before the name)
-            r 8 + @ 1 -
-            with q in
-                while q @ c@ c-space? do q q @ 1 - ! end
-                q @ 1 + 6 - 6 "cunion" s= if "cunion" else q @ 1 + 7 - 7 "cstruct" s= if "cstruct" else "struct" end end
-                let fa fn in m "form" 1 fa fn ct-str map-sput end
-            end
-            m "size" na nn ".size" pm-put-const
-            na nn ".align" pm-const
-            let al ok in m "align" 0 ok if al else 1 end map-sput end
-            m "file" r 16 + @ if 1 r 16 + @ file-abs-path else 7 0 end map-sput
-            m "line" 0 r 24 + @ map-sput
-            # (field NAME TYPE... and cfield NAME TYPE...)
-            r 8 + @ nn +
-            with p in
-                begin
-                    p @ pm-token
-                    let ka kn in
-                        kn 0 == if break end
-                        ka kn "end" s= if break end
-                        ka kn + pm-token
-                        let fa fn in
-                            fa fn + pm-token drop
-                            let ta in
-                                # (to the next field's word or the end)
-                                ta p swap !
-                                ta
-                                with te in
-                                    begin
-                                        p @ pm-token
-                                        let xa xn in
-                                            xn 0 == xa xn ka kn s= or xa xn "end" s= or if break end
-                                            te xa xn + ! p xa xn + !
-                                        end
-                                    again
-                                    ta te @ ta - pm-elems
-                                    let ty tyn cnt in l 8 na nn fa fn ty tyn cnt pm-field list-push end
-                                end
-                            end
-                        end
-                    end
-                again
-            end
-        end
+    sr-ent map-make list-make
+    let s m l in
+        m "name" 1 s @ s 8 + @ ct-str map-sput
+        s 32 + @ sr-form-name let fa fn in m "form" 1 fa fn ct-str map-sput end
+        m "size" 0 s 16 + @ map-sput
+        m "align" 0 s 24 + @ map-sput
+        m "file" s 64 + @ if 1 s 64 + @ file-abs-path else 7 0 end map-sput
+        m "line" 0 s 72 + @ map-sput
+        s 48 + @ for i in l 8 s 40 + @ i + sf-ent pm-field list-push end
         m "fields" 2 l map-sput
         m
-    end
-end
-
-#pm-elems [*, type | type-n] -> [*, type, type-n' | count]
-# A field's type without its count (int 4: int, 4), one when it has none.
-word pm-elems
-    let a n in
-        n
-        with k in
-            while k @ 0 > if a k @ 1 - + c@ digit-value 10 < else 0 end do k k @ 1 - ! end
-            k @ 0 == k @ n == or if 1 else a k @ 1 - + c@ c-space? not end if a n 1 ret end
-            0
-            n k @ - for i in 10 * a k @ i + + c@ '0' - + end
-            let c in
-                while a k @ 1 - + c@ c-space? do k k @ 1 - ! end
-                a k @ c
-            end
-        end
     end
 end
 
@@ -981,7 +886,7 @@ end
 word pm-types
     list-make
     let l in
-        pm-tyn @ for i in l 8 i 32 * pm-tys @ + pm-struct-map list-push end
+        sr-n @ for i in l 8 i pm-struct-map list-push end
         pm-store
         let st in
             st "enum.types" pm-get

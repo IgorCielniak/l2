@@ -754,7 +754,7 @@ end
 # One read, waiting (and letting other tasks run) until data is there.
 # 0 at the end of the input.
 word async_read
-    while 1 do
+    begin
         2 pick 2 pick 2 pick syscall.read
         dup EAGAIN neg == if
             drop 2 pick await_readable
@@ -763,7 +763,7 @@ word async_read
         else
             nip nip nip break
         end
-    end
+    again
 end
 
 #async_write_all [*, fd:Fd, buf:ptr | len:int] -> [* | written:int] || [* | neg_errno:int]
@@ -792,7 +792,7 @@ must-use
 # Waits for a connection on a non-blocking listening socket; the new socket
 # is non-blocking too.
 word async_accept
-    while 1 do
+    begin
         dup 0 0 O_NONBLOCK O_CLOEXEC bor syscall.accept4
         dup EAGAIN neg == if
             drop dup await_readable
@@ -801,6 +801,6 @@ word async_accept
         else
             nip break
         end
-    end
+    again
 end
 must-use

@@ -1,5 +1,4 @@
 import stdlib/stdlib.sl
-import stdlib/linux.sl
 import stdlib/mem.sl
 import stdlib/process.sl
 

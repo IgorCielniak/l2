@@ -2912,7 +2912,7 @@ word lint-bit
     end
 end
 
-#warn-name? [*, addr | n] -> [* | flag]
+#warn-name? [*, addr:ptr | n:int] -> [* | flag:flag]
 # A warning that is no lint.
 word warn-name?
     let a n in
@@ -3200,8 +3200,10 @@ end
 
 #last-def-elsewhere? [*] -> [* | flag:flag]
 # The last definition is another file's (an import's): a suffix
-# modifier is not its.
+# modifier is not its.  (Not in the new bodies compile-time code gave: each
+# definition there has its own modifiers after it.)
 word last-def-elsewhere?
+    bd-read-e @ if tok @ bd-read-a @ >= tok @ bd-read-e @ <= and if 0 ret end end
     last-def @ dup 0 == if ret end
     lw-rec 8 + @ file @ !=
 end
@@ -6416,9 +6418,6 @@ end
 word macro-refs-of
     dup 104 + @
     with e r in
-        # (not compiled here when the rewrite rules or token hooks, changed
-        # since its definition, would change it: rw-for-record's error)
-        r @ 32 + @ 0 == if r @ 56 + @ dup rw-epoch @ == swap -1 == or not if ret end end
         r @ 32 + @ dup 0 == if drop r @ ct-compile end
         dup 8 + @ 0
         with code n i in
@@ -6889,7 +6888,7 @@ end
 inline :asm fx-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xa58] } ;         # the fixes (40 bytes each: line, column,
 inline :asm fx-buf [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3328] } ;       # length, replacement, its length)
 
-#dg-record [*, label-a, label-n, code-a, code-n:int, msg-a, msg-n, path-a, path-n, line:int, col | len:int] -> [*]
+#dg-record [*, label-a, label-n, code-a, code-n:int, msg-a, msg-n, path-a, path-n, line:int, col:int | len:int] -> [*]
 # dg-render's diagnostic
 # as a record: a JSON line in dg-buf (json), or a SARIF result kept for the
 # log (sarif).
@@ -7154,7 +7153,7 @@ word source-line
     end
 end
 
-#dg-render [*, level-a, level-n, code-a, code-n:int, msg-a, msg-n, path-a, path-n, line:int, col | len:int] -> [*]
+#dg-render [*, level-a, level-n, code-a, code-n:int, msg-a, msg-n, path-a, path-n, line:int, col:int | len:int] -> [*]
 # The diagnostic, with the notes and helps made, into dg-buf.
 word dg-render
     opt-dfmt @ if
@@ -8293,6 +8292,27 @@ word paren-closes?
     end
 end
 
+#quote-unclosed [*] -> [*]
+# No backtick closes the quotation at tok: as l2c, the parse goes on after
+# its opening one.
+word quote-unclosed
+    ct-tb-n @
+    with s in
+        "[syntax-unterminated-quotation] unterminated quotation: no closing backtick before end of input (opened at " tb-append
+        tok-line @ tb-dec ":" tb-append tok @ col-of tb-dec ")" tb-append
+        # (at its backtick, l2c's token, which spans the input
+        # to its last token)
+        dsp tok @ ! dsp-len 1 ! dsp-line tok-line @ ! dsp-file file @ !
+        src-end @
+        with q in
+            while q @ tok @ > if q @ 1 - c@ 32 <= else 0 end do q q @ 1 - ! end
+            pe-a q @ !
+        end
+        quote-resume
+        s @ tb-take str-text fail
+    end
+end
+
 # A quotation, up to its closing backtick: one inside its $( ) (with its
 # strings and quotations) does not close it.  A $( no ) closes in the
 # input is text: the quotation is an error then, at its backtick.
@@ -8311,23 +8331,7 @@ word scan-quotation
                 bq-noalt @ bq-noalt 0 ! not hooks-live? and if
                     cur tok @ 1 + ! lineno tok-line @ ! bq-open 1 ! ret
                 end
-                # (no backtick closes it: as l2c, the parse goes on after its
-                # opening one)
-                ct-tb-n @
-                with s in
-                    "[syntax-unterminated-quotation] unterminated quotation: no closing backtick before end of input (opened at " tb-append
-                    tok-line @ tb-dec ":" tb-append tok @ col-of tb-dec ")" tb-append
-                    # (at its backtick, l2c's token, which spans the input
-                    # to its last token)
-                    dsp tok @ ! dsp-len 1 ! dsp-line tok-line @ ! dsp-file file @ !
-                    src-end @
-                    with q in
-                        while q @ tok @ > if q @ 1 - c@ 32 <= else 0 end do q q @ 1 - ! end
-                        pe-a q @ !
-                    end
-                    quote-resume
-                    s @ tb-take str-text fail
-                end
+                quote-unclosed
             end
             peek '\\' == if
                 # (a token \X: only \$name, \` and \\ are escapes, as l2c
@@ -8609,7 +8613,7 @@ word esc-end
     end
 end
 
-#ao-note [*, text, n | addr] -> [*]
+#ao-note [*, text, n:int | addr:ptr] -> [*]
 # The place and origin of a token's text made here: those at addr.
 word ao-note
     o-init
@@ -8689,7 +8693,7 @@ word token-esc?
             # (a [] right after it: part of it, as of a word)
             tok-len @ 2 + dup ct-alloc
             let n m in
-                m tok @ tok-len @ copy-bytes m tok-len @ + dup '[' c! 1 + ']' c!
+                tok @ m tok-len @ copy-bytes m tok-len @ + dup '[' c! 1 + ']' c!
                 m n e ao-note
                 tok m ! tok-len n !
             end
@@ -8958,6 +8962,7 @@ word pl-frame
 end
 
 global pl-top       # the log is of the input up to this position too (compile-time code went back; 0: no further than the reader)
+global pl-floor     # the states with text injected (ptop-n) of a reading before this one of the text (see hook-call)
 global pl-in        # in a quotation read as a token: its positions' record (0: none)
 
 #pl-quote [* | close] -> [* | rec]
@@ -8989,13 +8994,13 @@ word tok-log-made
     tok-count tok-count @ 1 + !
 end
 
-#pos-made? [* | pos] -> [* | flag]
+#pos-made? [* | pos:int] -> [* | flag:flag]
 # The log has such a token at the position.
 word pos-made?
     dup tok-count @ pl-top @ max < if log-at 16 + @ 48 shr 0 != else drop 0 end
 end
 
-#log-tok [* | pos] -> [*]
+#log-tok [* | pos:int] -> [*]
 # The token of the log at the position, as the reader's last.
 word log-tok
     log-at
@@ -9021,7 +9026,7 @@ end
 word pl-base
     tok-count @ log-at 24 +
     with s in
-        s @ @ cur @ == if s @ 8 + @ 32 shr 0 != else 0 end if s @ 16 + @ pl-frame? else 0 end if
+        s @ @ cur @ == if s @ 8 + @ 32 shr pl-floor @ > else 0 end if s @ 16 + @ pl-frame? else 0 end if
             s @ 8 + @ 32 shr ptop-at
             with t in
                 cur t @ 16 + @ ! src-end t @ 24 + @ ! lineno t @ 32 + @ !
@@ -13703,7 +13708,7 @@ word string-add
     nstrings @ nstrings nstrings @ 1 + !
 end
 
-#sl-find [*, addr:ptr | n:int] -> [* | slot]
+#sl-find [*, addr:ptr | n:int] -> [* | slot:int]
 # The slot of the literal with these bytes, or the empty one where it
 # goes (a slot of a number past the literals there are passed over).
 word sl-find
@@ -14266,6 +14271,19 @@ word inline-body
     end
 end
 
+#inline-end [* | entry] -> [* | addr]
+# Where the text its body is in ends, cur being at it and file its file: a
+# generated word's is in the pool, a new body's (ct-def-replace) in neither.
+word inline-end
+    cur @ pool >= cur @ pool-free @ < and if drop pool-free @ ret end
+    104 + @ dup if
+        cur @ file @ 40 + @ >= cur @ file @ 32 + @ < and not if
+            dup @ cur @ <= over 8 + @ cur @ > and if 8 + @ ret end
+        end
+    end
+    drop file @ 32 + @
+end
+
 #expand-inline [* | entry] -> [*]
 # An inline word's body compiled here, where its definition is
 # (the caller's locals and loops hidden from it).
@@ -14283,8 +14301,8 @@ word expand-inline-read
         tok-count @
         # (all in the frame: a cell more on the data stack for each copy open
         # is one that a long chain of inline words has no room for)
-        li-floor @ inl-on @ inl-end @ inl-wd @
-        with cix oc oe ol of ob ofl omf ocb orw olx oln olf otc olif oion oie oiw in
+        li-floor @ inl-on @ inl-end @ inl-wd @ rw-snap @
+        with cix oc oe ol of ob ofl omf ocb orw olx oln olf otc olif oion oie oiw osn in
             inl-dep inl-dep @ 1 + !
             inl-dep @ INL_MAX > if
                 "[emission-inline-invalid] inline words use one another more than 10000 deep: make one of them a plain word" fail-tok
@@ -14297,7 +14315,7 @@ word expand-inline-read
             lineno e @ 48 + @ !
             file e @ 56 + @ !
             # (a generated word's text is in the pool, not in its file's)
-            src-end cur @ pool >= cur @ pool-free @ < and if pool-free @ else file @ 32 + @ end !
+            src-end e @ inline-end !
             brk -1 !
             floor nlocals @ !
             li-floor li-n @ !
@@ -14308,7 +14326,7 @@ word expand-inline-read
             inl-dep inl-dep @ 1 - !
             cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! brk ob @ ! floor ofl @ ! mfloor omf @ !
             e @ lab-check
-            ctl-base ocb @ ! rw-off orw @ !
+            ctl-base ocb @ ! rw-off orw @ ! osn @ rw-in
             lab-x olx @ ! lab-n oln @ ! lab-floor olf @ !
             tok-count otc @ !
             cix @ 0 >= if
@@ -15115,7 +15133,7 @@ inline :asm wtop [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xf60] } ;   
 inline :asm wtop-use [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xf80] } ;     # 1: the restore point is there,
                                         # 2: a struct's `word` at its name
 
-#frame-enter [*, cells, line:int | col] -> [*]
+#frame-enter [*, cells, line:int | col:int] -> [*]
 # A with's or let's frame entered: its cells from the stack, the last
 # from the top; the block is at that line and column.
 word frame-enter
@@ -20870,7 +20888,7 @@ word ns-unit
     end
 end
 
-#ns-col [*, addr:ptr | lo] -> [*, col | first?]
+#ns-col [*, addr:ptr | lo] -> [*, col:int | first?]
 # The column of a token of a text starting at lo (bytes from its line's
 # start) and whether only blanks come before it on its line.
 word ns-col
@@ -20949,7 +20967,7 @@ word ns-enum-word?
     let a n in a n "enum" s= a n "bits" s= or a n "variant" s= or a n "kind" s= or end
 end
 
-#ns-enum? [*, s:ptr, t, e, lo | col] -> [* | flag:flag]
+#ns-enum? [*, s:ptr, t, e, lo | col:int] -> [* | flag:flag]
 # The token s..t (e the text's end, lo its start) is kind, or enum, bits or
 # variant (enum.sl's forms), declaring the name after it on its line: first on its
 # line, at most col columns in (a word's body, where bits may be a local,
@@ -20967,7 +20985,7 @@ word ns-enum?
     end
 end
 
-#ns-first-col [*, t, e | lo] -> [* | col]
+#ns-first-col [*, t, e | lo] -> [* | col:int]
 # The column of the first token after t.
 word ns-first-col
     let t e lo in t e alias-next 2drop lo ns-col drop end
@@ -21477,7 +21495,7 @@ word alias-rename
     over over alias-names ns-alias-all ns-rename-text
 end
 
-#effect-star? [*, addr | n] -> [* | flag]
+#effect-star? [*, addr:ptr | n:int] -> [* | flag:flag]
 # The name is the `*` of an effect ([* | x], [*, a | b] or [*]), not the
 # word: one with a `[` before it and `]`, `,` or `|` after.
 word effect-star?
@@ -24069,7 +24087,7 @@ word fill-bytes
     over 0 > if memset_bytes else drop 2drop end
 end noinline
 
-#copy-bytes [*, src:ptr, dst:ptr | n] -> [*]
+#copy-bytes [*, src:ptr, dst:ptr | n:int] -> [*]
 # n bytes copied from src to dst (rep movsb, through the stdlib's memmove).
 word copy-bytes >r swap r> memmove end
 
@@ -24465,7 +24483,7 @@ word tb-dec
     tb-udec
 end
 
-#tb-take [* | start] -> [* | rec]
+#tb-take [* | start:int] -> [* | rec]
 # The text from start on, as a string record (the text is
 # taken back).
 word tb-take
@@ -24579,7 +24597,7 @@ end
 inline :asm so-cap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44e0] } ;      # the slots of so-tab (0: 65536)
 inline :asm so-used [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44e8] } ;     # and how many are taken
 
-#so-slot [* | rec] -> [* | slot]
+#so-slot [* | rec] -> [* | slot:ptr]
 # The hash slot of a Syntax (the table grown when half of it is taken).
 word so-slot
     so-cap @ 0 == if so-cap 65536 ! end
@@ -26008,7 +26026,7 @@ word ct-let-part
     end
 end
 
-#ct-let-cell [*, slot | store] -> [*]
+#ct-let-cell [*, slot:int | store] -> [*]
 # A frame's cell (ct-find-local's slot) read or set in compile-time code.
 word ct-let-cell
     with sl st in
@@ -26030,7 +26048,7 @@ word ct-let-call
     ct-word-ref
 end
 
-#ct-let-access [*, slot | store] -> [*]
+#ct-let-access [*, slot:int | store] -> [*]
 # The let local found last (ct-floc) read or set (a str's two cells:
 # the pointer then the length; set from the top, the length first).
 word ct-let-access
@@ -27534,7 +27552,7 @@ word seg-push
     cg-nsegs cg-nsegs @ 1 + !
 end
 
-#seg-text [* | start:ptr] -> [*]
+#seg-text [* | start:int] -> [*]
 # The quotation's text since start, a part of it.
 word seg-text
     dup ct-tb-n @ < if
@@ -27566,7 +27584,7 @@ inline :asm qs-off [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xef0] } ; 
 inline :asm qs-rn [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xfb0] } ;        # the runs read (offset, source, length)
 inline :asm qs-runs [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1100] } ;
 
-#qs-run-flush [* | end:ptr] -> [*]
+#qs-run-flush [* | end:int] -> [*]
 # The run read, to the text's offset end.
 word qs-run-flush
     with e in
@@ -28268,8 +28286,8 @@ end
 # A body compiled (see ct-compile-body), with the control
 # frames and labels of compile-time code in it its own.
 word ct-compile
-    ct-target @ cgf-floor @ cg-loopf @ cg-labfloor @ cg-lfixfloor @ rw-off @ ct-cur-rec @
-    with r ot ocf olf olb olx orw ocr in
+    ct-target @ cgf-floor @ cg-loopf @ cg-labfloor @ cg-lfixfloor @ rw-off @ ct-cur-rec @ rw-snap @
+    with r ot ocf olf olb olx orw ocr osn in
         ct-cur-rec r @ !
         r @ rw-for-record
         ct-target 1 !
@@ -28282,7 +28300,7 @@ word ct-compile
         dup cg-resolve
         cg-nlab cg-labfloor @ ! cg-nlfix cg-lfixfloor @ !
         ct-target ot @ ! cgf-floor ocf @ ! cg-loopf olf @ !
-        cg-labfloor olb @ ! cg-lfixfloor olx @ ! rw-off orw @ !
+        cg-labfloor olb @ ! cg-lfixfloor olx @ ! rw-off orw @ ! osn @ rw-in
         ct-cur-rec ocr @ !
     end
 end
@@ -30196,7 +30214,7 @@ word op-kind-error
     end
 end
 
-#loop-labels [*, kind | payload] -> [*, la, ln, ea | en]
+#loop-labels [*, kind | payload] -> [*, la, ln:int, ea | en]
 # A for_begin's or for_end's labels.
 word loop-labels
     with k v in
@@ -31332,7 +31350,8 @@ end
 # the rules in force at its definition: when they change, the bodies
 # defined since the last change are searched for a match of them; with
 # none, a body is read without rewrites (its record's rule epoch -1), else
-# reading it is an error (-2).
+# with the rules, the token hooks and the packs as they were then (it is
+# the address of a copy of them, see rw-save).
 
 #rw-arr [* | stage] -> [* | addr:ptr]
 # The stage's rules.
@@ -31362,6 +31381,9 @@ end
 # The rules change: the bodies read later classified first.
 word rw-changed
     rw-init
+    # (by a body read with the rules as they were: they change for the rest
+    # of it, the change made when it was defined)
+    rw-snap @ if ret end
     rw-classify
     rw-epoch rw-epoch @ 1 + !
 end
@@ -31962,7 +31984,7 @@ end
 # The lexer after the parser's token (no rule matched).
 word tw-restore tw-split @ if tw-orig else tw 16 + end lex-load end
 
-#tw-has [* | i] -> [* | flag:flag]
+#tw-has [* | i:int] -> [* | flag:flag]
 # Token i is there (read when it is needed).
 word tw-has
     with i in
@@ -31996,7 +32018,7 @@ word tw-avail?
     1 - tw-has
 end
 
-#tw-lexeme [* | i] -> [*, addr:ptr | n:int]
+#tw-lexeme [* | i:int] -> [*, addr:ptr | n:int]
 word tw-lexeme 80 * tw + dup @ swap 8 + @ end
 
 #tw-same [*, i:int | j] -> [* | flag:flag]
@@ -32331,7 +32353,7 @@ word rw-budget
     end
 end
 
-#rw-first-col [* | col] -> [* | col']
+#rw-first-col [* | col:int] -> [* | col']
 # The column of the window's first token in its file (a token a rewrite
 # gave has the place of the first one it replaced, as l2c's), else col.
 word rw-first-col
@@ -33188,9 +33210,10 @@ end
 # reads again).
 word rewrite?
     bq-open @ bq-open 0 !
-    rewrite-in? dup if nip ret end
+    rewrite-in? dup if nip bq-open 0 ! ret end
     drop
-    if
+    # (or one a hook left so, see quote-rest)
+    bq-open @ bq-open 0 ! dup 2 == if quote-unclosed end or if
         # (an unclosed quotation's backtick no hook took: its error)
         bq-noalt 1 ! cur tok @ ! lineno tok-line @ ! token
     end
@@ -33301,64 +33324,129 @@ end
 
 inline :asm rw-freezing [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x37e0] } ;  # a body compiled by rw-freeze
 
-#rw-freeze-text [*, entry:Entry | rec] -> [*]
-# An inline word's body made the text the rules and hooks in force make of
-# it, read with them now (as l2c reads a body once, its uses copying its
-# ops): its uses read that text again with none (its record's epoch -1),
-# from a file record of its own (its file's name, the body's first line;
-# the lines its tokens were on kept, the columns not).
-word rw-freeze-text
-    lex-state tok-count @ pl-off @ events-off @ file @
-    with e r c en l d mf t n tl otc opl oev of in
-        pl-off 1 ! events-off 1 !
-        r @ lex-record file r @ 24 + @ !
-        mdepth @ ct-tb-n @ r @ 16 + @
-        with base s last in
-            begin
-                token
-                tok-len @ 0 == if break end
-                mdepth @ base @ == r @ 64 + @ 0 != and if
-                    tok @ r @ 64 + @ >= if break end
+global rw-snap     # the rules in force are a copy (its address; 0: the program's own)
+global rw-live     # the program's own then (a copy)
+
+#rw-cell [* | i] -> [* | addr]
+# The i-th cell of what a copy of the rules, hooks and packs keeps.
+word rw-cell
+    match
+        [0] => rw-nrules [1] => rw-nrules 8 + [2] => rw-total [3] => rw-pipes [4] => rw-pipes 8 +
+        [5] => rw-max [6] => rw-loopdet [7] => hk-n [8] => tok-hook [9] => tg-id [_] => tg-bound
+    end
+end
+
+#rw-save [*] -> [* | copy]
+# A copy of the rules, token hooks and packs in force: the cells (11), the
+# packs' number and the definitions' (0 without packs), then of each rule its
+# address, priority, whether it is enabled, its pipeline and guard, the hooks'
+# table, of each pack whether it is active and was removed, and the pack of
+# each definition.
+word rw-save
+    0 rw-n @ 1 rw-n @ + lp-n @ dup if drop nwords @ end
+    let nr nw in
+        104 nr 40 * + hk-n @ 48 * + lp-n @ 16 * + nw 8 * + halloc
+        let m in
+            11 for i in m i 8 * + i rw-cell @ ! end
+            m 88 + lp-n @ ! m 96 + nw !
+            m 104 +
+            let q in
+                2 for st in
+                    st rw-n @ for i in
+                        st rw-arr i 8 * + @
+                        let x in
+                            q x ! q 8 + x 88 + @ ! q 16 + x 96 + @ ! q 24 + x 104 + @ ! q 32 + x 112 + @ !
+                        end
+                        q 40 + q!
+                    end
                 end
-                rewrite-in? if continue end
-                tok-line @ last @ > if
-                    tok-line @ last @ - for 10 tb-byte end
-                    last tok-line @ !
-                else
-                    ' ' tb-byte
+                hk-tab q hk-n @ 48 * copy-bytes
+                q hk-n @ 48 * + q!
+                lp-n @ for i in
+                    i 48 * lp-tab +
+                    let x in q x 8 + @ ! q 8 + x 40 + @ ! end
+                    q 16 + q!
                 end
-                tok @ tok-len @ tb-append
-            again
-            "\nend\n" tb-append
-            ct-tb s @ + ct-tb-n @ s @ - ct-str str-text
-            ct-tb-n s @ !
-            with a ln in
-                nfiles @ files entry
-                with g in
-                    g @ r @ 24 + @ @ ! g @ 8 + r @ 24 + @ 8 + @ !
-                    g @ 16 + 0 ! g @ 24 + 0 ! g @ 48 + 0 ! g @ 56 + 0 !
-                    g @ 40 + a @ ! g @ 32 + a @ ln @ + !
-                    nfiles nfiles @ 1 + !
-                    e @ 40 + a @ ! e @ 48 + r @ 16 + @ ! e @ 56 + g @ !
-                    r @ a @ ! r @ 8 + a @ ln @ + ! r @ 24 + g @ !
-                    r @ 64 + a @ ln @ + 4 - !
+                own-tab q nw 8 * copy-bytes
+            end
+            m
+        end
+    end
+end
+
+#rw-load [* | copy] -> [*]
+# The rules, token hooks and packs of the copy in force.
+word rw-load
+    dup 104 +
+    let m q in
+        11 for i in i rw-cell m i 8 * + @ ! end
+        2 for st in
+            st rw-n @ for i in
+                q @
+                let x in
+                    st rw-arr i 8 * + x !
+                    x 88 + q 8 + @ ! x 96 + q 16 + @ ! x 104 + q 24 + @ ! x 112 + q 32 + @ !
+                end
+                q 40 + q!
+            end
+        end
+        q hk-tab hk-n @ 48 * copy-bytes
+        q hk-n @ 48 * + q!
+        lp-n @ 0 == if ret end
+        # (a pack made since: not active; the names of the definitions seen
+        # or not seen now chosen again)
+        q m 88 + @ 16 * + m 96 + @
+        let own nw in
+            lp-n @ for i in
+                i 48 * lp-tab +
+                let x in
+                    i m 88 + @ < if q i 16 * + dup @ swap 8 + @ else 0 x 40 + @ end
+                    let act gone in
+                        x 8 + @ act != x 40 + @ gone != or if
+                            x 8 + act ! x 40 + gone !
+                            nwords @ for k in
+                                own-tab k 8 * + @ x == if k 128 * dict + dup @ swap 8 + @ reselect end
+                            end
+                        end
+                    end
+                end
+            end
+            nw for k in
+                own-tab k 8 * + own k 8 * + @
+                let at o in
+                    at @ o != if at o ! k 128 * dict + dup @ swap 8 + @ reselect end
                 end
             end
         end
-        c @ en @ l @ d @ mf @ t @ n @ tl @ lex-leave
-        tok-count otc @ ! pl-off opl @ ! events-off oev @ ! file of @ !
+    end
+end
+
+#rw-in [* | copy] -> [*]
+# The rules, token hooks and packs of the copy in force (0: the program's own).
+word rw-in
+    dup rw-snap @ == if drop ret end
+    let m in
+        rw-snap @ 0 == if rw-live rw-save ! end
+        rw-snap m !
+        m if
+            m rw-load
+            # (its own lists of pipelines, which its text may change)
+            2 for i in rw-pipes i 8 * + dup @ list-copy ! end
+        else
+            rw-live @ dup rw-load hfree
+        end
     end
 end
 
 # The bodies defined since the last change of the rules that may be read
 # later (inline words', and those not compiled to operations yet: any word
-# can run at compile time), classified (see above); a word's not read
+# can run at compile time), classified (see Rewrites); a word's not read
 # inline compiled now when the change would change it, or when a pack is
 # active (what a pack's macros made of it), as l2c reads it once (not
 # while token hooks run, which would run again)
 word rw-classify
-    packs-on?
-    with pk in
+    packs-on? 0
+    with pk snap in
     0
     with i in
         while i @ nwords @ < do
@@ -33392,13 +33480,17 @@ word rw-classify
                                             e @ rw-freeze
                                         end
                                     end
-                                    # (an inline word's: its text as the rules
-                                    # make it, which its uses read with none;
-                                    # not while token hooks run, which may
-                                    # emit operations rather than tokens)
-                                    dup -2 == k @ 2 == and e @ cur-def @ != and rw-freezing @ not and
-                                    hooks-live? not and if
-                                        drop e @ r @ rw-freeze-text -1
+                                    # (read again with them as they are: an
+                                    # inline word's with a pack active, whose
+                                    # words it may use; the word being read,
+                                    # whose rest they change for too)
+                                    dup -2 == k @ 2 == k @ 3 == or pk @ and or e @ cur-def @ == or if
+                                        drop
+                                        snap @ 0 == if
+                                            snap rw-save !
+                                            2 for i in snap @ 24 + i 8 * + dup @ list-copy ! end
+                                        end
+                                        snap @
                                     end
                                     r @ 56 + swap !
                                 end
@@ -33426,20 +33518,19 @@ word ct-eager
 end
 
 #rw-for-record [* | rec] -> [*]
-# Rewriting on or off for the body (an error when the rules in
-# force at its definition, changed since, would have changed it).
+# Rewriting on or off for the body, with the rules in force at its
+# definition.
 word rw-for-record
     56 + @
     dup rw-epoch @ == if
         # (with the packs and hooks as they were: the hooks run on it again,
         # see ct-eager)
-        drop rw-off 0 ! ret
+        drop rw-off 0 ! 0 rw-in ret
     end
-    -1 == if
-        rw-off 1 ! ret
+    dup -1 == if
+        drop rw-off 1 ! 0 rw-in ret
     end
-    "l2s cannot read this body: the rewrite rules or token hooks in force at its definition, changed since, would change it"
-    fail-tok
+    rw-off 0 ! rw-in
 end
 
 #sim-window [*] -> [*]
@@ -34748,6 +34839,76 @@ word hook-target
     end
 end
 
+#hook-enter [*] -> [*, cur, lineno, tok-count | tok-pc]
+# A hook runs on the parser's token: of a quotation, its backtick, the
+# reader after it (as l2c's tokens are).  The reader's place is kept.
+word hook-enter
+    cur @ lineno @ tok-count @ tok-pc @
+    tok @ c@ '`' == tok-len @ 1 > and if bq-tok? if
+        bq-close tok @ tok-len @ + 1 - !
+        cur tok @ 1 + ! lineno tok-line @ ! tok-count tok-pc @ 1 + !
+        tok-len 1 !
+    end end
+end
+
+#hook-leave [*, cur, lineno, tok-count, tok-pc | took] -> [* | took]
+# The hook ran, the token the parser's again: a quotation it did not take is
+# past the reader once more, or what is left of it when the hook read on.
+word hook-leave
+    let c l tc pc took in
+        tok @ c@ '`' == tok-len @ 1 > and if bq-tok? else 0 end took not and if
+            cur @ tok @ 1 + == tok-count @ pc 1 + == and if
+                cur c ! lineno l ! tok-count tc ! tok-pc pc !
+            else
+                quote-rest
+            end
+        end
+        took
+    end
+end
+
+#quote-rest [*] -> [*]
+# A hook read on, or put text, after a quotation's backtick, the token, and
+# left it to the parser: the quotation is that and what the reader is at up
+# to its closing backtick.
+word quote-rest
+    tok @ tok-line @ lineno @ list-make ct-tb-n @
+    let ot ol l0 parts s in
+        '`' tb-byte
+        begin
+            cur @ lineno @ lexscan @
+            let a l ls in
+                # (scanned as from an opening backtick before it)
+                lexscan 1 ! cur a 1 - ! scan-quotation lexscan ls !
+                a 1 - c@ '\n' == if lineno lineno @ 1 - ! end
+                parts 0 ct-tb-n @ s - list-push parts 0 a list-push parts 0 cur @ a - list-push
+                a cur @ a - tb-append
+                cur @ a > if cur @ 1 - c@ '`' == else 0 end if break end
+            end
+            mdepth @ mfloor @ <= if
+                # (none closes it: the error, when no other hook takes it)
+                ct-tb-n s ! bq-open 2 ! tok-len 1 ! ret
+            end
+            pop-input ' ' tb-byte
+        again
+        s tb-take str-text
+        let m n in
+            m 1 ot ao-note
+            parts @ 3 / for i in
+                m parts i 3 * list-at val@ nip + parts i 3 * 2 + list-at val@ nip
+                parts i 3 * 1 + list-at val@ nip ao-note
+            end
+            # (its text the input, at the line of what was left)
+            lineno @ lineno l0 !
+            m m n + push-input
+            mdepth @ 0x7fffffffffff band 16 + swap !
+        end
+        tok-count tok-count @ 1 - !
+        token
+        tok-line ol !
+    end
+end
+
 #hook-call [* | name-rec] -> [* | flag:flag]
 # The hook (a word's name) run on the parser's token
 # (a quotation's: its backtick, as l2c reads it); true: it took the token.
@@ -34771,9 +34932,12 @@ word hook-call
             ct-floor ct-sp @ !
             ct-args 0 !
             ct-eb-base ct-eb-n @ !
-            tok @ c@ '`' == if bq-tok? else 0 end if
-                tok-len 1 !
-            end
+            hook-enter
+            # (in a text read on its own the hook can go back to where it
+            # was too, to nothing of the text read before)
+            pl-off @ pl-floor @
+            pl-off @ if pl-off 0 ! pl-floor ptop-n @ ! pl-base end
+            >r >r
             3 tok-value cpush
             # (the expansion frame of the tokens it gives, as l2c's)
             hk-frame @
@@ -34795,6 +34959,7 @@ word hook-call
             hk-name @ hk-ta @ hk-tn @
             hk-name h @ ! hk-ta tok @ ! hk-tn otl @ !
             e @ ct-call
+            r> pl-off swap ! r> pl-floor swap !
             hk-tn swap ! hk-ta swap ! hk-name swap !
             hk-frame @ swap hk-frame swap !
             with hf in
@@ -34824,18 +34989,7 @@ word hook-call
             emit-direct odir @ !
             # (the token stays the parser's, when the hook read on)
             tok ot @ ! tok-len otl @ ! tok-line otline @ !
-            with took in
-                took @ tok @ c@ '`' == and tok-len @ 1 > and if
-                    # (its backtick a token of its own, as l2c's reader's: the
-                    # input goes on after it)
-                    cur @ tok @ tok-len @ + == if
-                        cur tok @ 1 + ! lineno tok-line @ !
-                    else
-                        "l2s does not take a token hook that takes a quotation's backtick and reads on" rw-error
-                    end
-                end
-                took @
-            end
+            hook-leave
         end
     end
 end
@@ -36113,7 +36267,7 @@ word sym-add
     end
 end
 
-#line-label [*, addr:ptr | n:int] -> [*, la | ln]
+#line-label [*, addr:ptr | n:int] -> [*, la | ln:int]
 # The label a line of data starts with (ln 0: none).
 word line-label
     with a n in
@@ -36798,7 +36952,7 @@ word asm-plain?
     asm-body-slot 16 + @
 end
 
-#asm-body-slot [* | body] -> [* | slot]
+#asm-body-slot [* | body] -> [* | slot:ptr]
 # The body's slot of asm-need-tab, its results read once.
 word asm-body-slot
     asm-need-tab @ 0 == if
@@ -37246,7 +37400,7 @@ word tb-json
     end
 end
 
-#tb-json-made [* | start:ptr] -> [*]
+#tb-json-made [* | start:int] -> [*]
 # The text, made in the text buffer from start, as a JSON string.
 word tb-json-made
     with s in
@@ -38042,7 +38196,7 @@ end
 # string), 0 when it is not set.
 word env-value getenv if drop else 2drop 0 end end
 
-#fnv-bytes [*, h, a | n:int] -> [* | h']
+#fnv-bytes [*, h:int, a | n:int] -> [* | h']
 # FNV-1a over the bytes.
 word fnv-bytes
     with a n in
@@ -38377,7 +38531,7 @@ word extern-code
     end
 end
 
-#extern-code-lines [*, text | slot] -> [*]
+#extern-code-lines [*, text | slot:ptr] -> [*]
 # The call's code (its text, the C function called through the slot)
 # and a ret, in the text buffer.
 word extern-code-lines
@@ -38404,7 +38558,7 @@ word extern-code-lines
     end
 end
 
-#extern-code-own [*, text | slot] -> [* | code]
+#extern-code-own [*, text | slot:ptr] -> [* | code]
 # The call's code assembled by the own assembler where compile-time code
 # goes (0: it does not take it).
 word extern-code-own
@@ -40052,13 +40206,13 @@ end
 
 global ow-tab   # where text-origin's walks of the texts are, by the text's address: text, prefixes put in, i, offset, line, column (64)
 
-#ow-slot [* | text] -> [* | slot]
+#ow-slot [* | text] -> [* | slot:ptr]
 word ow-slot
     ow-tab @ 0 == if ow-tab 64 48 * zero-pages ! end
     0x9e3779b97f4a7c15 * 58 shr 48 * ow-tab @ +
 end
 
-#origin-walk [*, text, i, off, ln | col] -> [*]
+#origin-walk [*, text, i:int, off:int, ln:int | col:int] -> [*]
 # The walk of the text is there.
 word origin-walk
     let t i off ln col in
@@ -40068,7 +40222,7 @@ word origin-walk
     end
 end
 
-#origin-walked [*, text | start] -> [*, col, ln, off | i]
+#origin-walked [*, text | start:int] -> [*, col:int, ln:int, off:int | i:int]
 # Where the walk to the place starts: where the last one was, when it is
 # before it.
 word origin-walked
@@ -40081,7 +40235,7 @@ word origin-walked
     end
 end
 
-#text-origin [*, text-addr:ptr, path:ptr, start:ptr | end:ptr] -> [* | map]
+#text-origin [*, text-addr:ptr, path:ptr, start:int | end:int] -> [* | map]
 # The origin of bytes start to end of
 # the text (a NUL ends it; an alias's prefix put in it is not counted, as
 # the file has none).
@@ -40280,7 +40434,7 @@ word has-line-end?
     end
 end
 
-#origin-shift [*, origin, start:ptr | end:ptr] -> [* | origin']
+#origin-shift [*, origin, start:int | end:int] -> [* | origin']
 # Code points start to end of a one-line origin's span, a new origin.
 word origin-shift
     map-make
@@ -40414,7 +40568,7 @@ word xr-add
     end
 end
 
-#xp-add [*, start:ptr, end:ptr, entry, trig-addr, trig-n, template | src:ptr] -> [*]
+#xp-add [*, start:int, end:int, entry, trig-addr, trig-n, template | src:ptr] -> [*]
 # A macro's output a running macro's body added to its own (its place in
 # the text emitted).
 word xp-add
@@ -40648,7 +40802,7 @@ word b-frame-field
 end
 
 # source-cursor-span [* | cursor start end] -> [* | origin]
-#cursor-range-check [*, cursor, start, end, word-addr:ptr | word-n:int] -> [*]
+#cursor-range-check [*, cursor, start:int, end, word-addr:ptr | word-n:int] -> [*]
 # start and end offsets of the cursor's text, start not after end, as
 # l2c checks them (an error otherwise).
 word cursor-range-check
@@ -41798,7 +41952,7 @@ end
 # in it, as l2c's parser reads its list of tokens), and on reading the
 # tokens up to it.
 
-#pos-last [* | pos] -> [*]
+#pos-last [* | pos:int] -> [*]
 # The position is q's: the token before it the last read.
 word pos-last
     let q in
@@ -41807,7 +41961,7 @@ word pos-last
     end
 end
 
-#cell-name [* | pos] -> [* | pos']
+#cell-name [* | pos:int] -> [* | pos':int]
 # A with's cell (__wl_0_K) at the position: its name's, which the parser
 # reads for it (K names after the first, the cells the other way round after
 # the in).  Any other position as it is.
@@ -41845,7 +41999,7 @@ word pos-settle
     end
 end
 
-#made-next [*] -> [* | flag]
+#made-next [*] -> [* | flag:flag]
 # The next token of compile-time code that went back is one the source does
 # not have: taken from the log (the reader is already past them).
 word made-next
@@ -43504,7 +43658,7 @@ word tl-eol
     again
 end
 
-#tl-skip [* | pos:int] -> [* | pos']
+#tl-skip [* | pos:int] -> [* | pos':int]
 # Past the blanks at pos, on its line.
 word tl-skip
     begin
@@ -43514,7 +43668,7 @@ word tl-skip
     again
 end
 
-#tl-label [*, from:int, addr:ptr | n:int] -> [* | pos]
+#tl-label [*, from:int, addr:ptr | n:int] -> [* | pos:int]
 # Where the output's text from from has the line `NAME:` (the name at
 # addr): the start of the line after it, or -1.
 word tl-label
@@ -48525,7 +48679,7 @@ end
 #map-alloc [*] -> [* | map]
 word map-alloc 24 ct-alloc dup 16 + 0 ! end
 
-#key-hash [*, kind | payload] -> [* | h]
+#key-hash [*, kind | payload] -> [* | h:int]
 word key-hash
     let k v in
         k 1 == if v str-text dce-hash else v 0x9e3779b97f4a7c15 * end
@@ -48533,7 +48687,7 @@ word key-hash
     end
 end
 
-#map-index-add [*, index, kind, payload | i] -> [*]
+#map-index-add [*, index, kind, payload | i:int] -> [*]
 # The key numbered i put into the index, after the ones of its hash.
 word map-index-add
     let x k v i in
@@ -49640,6 +49794,7 @@ word md-mod-tokens
         f 0x1000000000 band if " returns-twice" tb-append end
         f 0x100000000000 band if " must-use" tb-append end
         f 0x200000000000 band if " pure" tb-append end
+        f 0x2000000000000 band if " wrapping" tb-append end
     end
 end
 
@@ -52719,7 +52874,7 @@ word rp-quit
     0 exit
 end
 
-#rp-attach [*, a | n] -> [*]
+#rp-attach [*, a | n:int] -> [*]
 # :attach PID: the definitions typed from now on go to that program.
 word rp-attach
     0
@@ -52739,7 +52894,7 @@ word rp-attach
     end
 end
 
-#rp-send [*, a | n] -> [*]
+#rp-send [*, a | n:int] -> [*]
 # A definition typed while attached: into the program; what it answers.
 word rp-send
     let a n in
@@ -56302,6 +56457,97 @@ word md-after-def
     md-pend-n @ if md-bind end
 end
 
+global md-stale   # how many bodies were replaced
+
+#def-made? [* | entry] -> [* | flag:flag]
+# Not written in a file as it is: a macro or compile-time code made it.
+word def-made?
+    dup 112 + @ 0x8000000000000 band if drop 1 ret end
+    lw-rec dup @ swap 56 + @ !=
+end
+
+#md-replaced [*, old | new] -> [*]
+# The definition's new body is read: the old one is marked (md-stales), and
+# what made it made the new one.
+word md-replaced
+    let o e in
+        o 112 + dup @ 0x4000000000000 bor ! md-stale 1 +!
+        o def-made? not if ret end
+        e 112 + dup @ 0x8000000000000 bor !
+        pm-mkn @ for i in
+            i 48 * pm-mk @ + let r in
+                r @ o == if e r 8 + @ r 16 + @ r 24 + @ r 32 + @ r 40 + @ pm-note-add pm-mkw -1 ! ret end
+            end
+        end
+    end
+end
+
+#md-stales [*] -> [*]
+# The words compile-time code made for the bodies that were replaced (their
+# quotations), and those made for them, marked as those are: they go when
+# nothing else reaches them, with --no-dce too (mark-reached).
+word md-stales
+    md-stale @ 0 == if ret end
+    pm-makers
+    nwords @ for i in
+        i 128 * dict + dup 112 + @ 0x4000000000000 band if md-stale-of else drop end
+    end
+end
+
+#md-stale-of [* | entry] -> [*]
+word md-stale-of
+    dup 112 + dup @ 0x4000000000000 bor !
+    lw-rec dup 24 + @ swap 16 + @
+    let to p in
+        while p to < do
+            p @ 3 == p @ 12 == or if p 8 + @ p 16 + @ find-name dup if md-stale-made else drop end end
+            p 48 + p!
+        end
+    end
+end
+
+#md-stale-made [* | entry] -> [*]
+# md-stale-of a word that was made, and of its neighbours made at the same
+# place (a global's NAME! beside it).
+word md-stale-made
+    let m in
+        m md-made-free? not if ret end
+        m md-stale-of
+        m pm-made 0 == if ret end
+        128 let step in
+            2 for
+                m step +
+                let q in
+                    while q dict >= q nwords @ 128 * dict + < and if q md-made-free? if q pm-made m pm-made pm-made-same? else 0 end else 0 end do
+                        q md-stale-of
+                        q step + q!
+                    end
+                end
+                step neg step!
+            end
+        end
+    end
+end
+
+#md-made-free? [* | entry] -> [* | flag:flag]
+# A word that was made, its name too, and that is not marked yet.
+word md-made-free?
+    let m in
+        m 112 + @ 0x4000000000000 band if 0 ret end
+        m def-made? not if 0 ret end
+        m lint-named-by-hand? not
+    end
+end
+
+#pm-made-same? [*, record | record'] -> [* | flag:flag]
+# Both made at one place (record 0: none is known).
+word pm-made-same?
+    let a b in
+        a 0 == if 0 ret end
+        a 24 + @ b 24 + @ == a 32 + @ b 32 + @ == and a 40 + @ b 40 + @ == and
+    end
+end
+
 #md-redef-done [*] -> [* | flag:flag]
 # The definition read is one a modifier gave a new body (its name a
 # pending one's): the old one's tags and body are its.
@@ -56323,6 +56569,7 @@ word md-redef-done
                         md-bodies @ md-bodies-n @ r@ - 16 * +
                         dup @ o @ == if e @ ! else drop end
                     end
+                    o @ e @ md-replaced
                     1 ret
                 end
             end
@@ -57038,12 +57285,13 @@ end
 
 #compile-top-1 [*] -> [*]
 word compile-top-1
-    jb @ jb 8 + @ jb 16 + @ jb 24 + @ jb 32 + @ jb-on @ emit-src @
+    jb @ jb 8 + @ jb 16 + @ jb 24 + @ jb 32 + @ jb-on @ emit-src @ rw-snap @
     tr-save
-    with j0 j1 j2 j3 j4 j5 es t0 t1 t2 t3 in
+    with j0 j1 j2 j3 j4 j5 es rs t0 t1 t2 t3 in
         jb-on 1 !
-        # (after an error: no modifier's handler runs)
-        jb-set if md-ctx 40 + 0 ! md-ctx 8 + 0 ! end
+        # (after an error: no modifier's handler runs, the rules are those
+        # of the text's start)
+        jb-set if md-ctx 40 + 0 ! md-ctx 8 + 0 ! rs @ rw-in end
         t0 @ t1 @ t2 @ t3 @ tr-restore
         compile-forms
         jb j0 @ ! jb 8 + j1 @ ! jb 16 + j2 @ ! jb 24 + j3 @ ! jb 32 + j4 @ ! jb-on j5 @ !
@@ -57055,7 +57303,7 @@ end
 word compile-forms
     # (the parser's input, after an error in a text read on its own too;
     # no expansion running, no immediate word)
-    pl-off 0 ! hk-name 0 ! xr-ct 0 ! xr-pend 0 ! xp-n 0 ! pv-lg 0 ! pl-fr 0 ! emit-src 0 ! md-eb 0 !
+    pl-off 0 ! pl-floor 0 ! hk-name 0 ! xr-ct 0 ! xr-pend 0 ! xp-n 0 ! pv-lg 0 ! pl-fr 0 ! emit-src 0 ! md-eb 0 !
     begin
         rec-mark
         md-eb @ if md-flush end
@@ -58678,7 +58926,7 @@ word xr-origin
     end
 end
 
-#tok-place [*] -> [*, line:int, col | file]
+#tok-place [*] -> [*, line:int, col:int | file]
 # The token's place, as l2c's token keeps it (one
 # compile-time code injected, a macro expanded or the compiler made: where
 # its text came from).
@@ -62260,7 +62508,7 @@ word sc-alloc 0 sc-alloc-av end
 # A free register but rax and rdx, held.
 word sc-alloc-bd 1 sc-alloc-av dup sc-hold end
 
-#sc-cell-reg [* | slot] -> [* | reg:int]
+#sc-cell-reg [* | slot:int] -> [* | reg:int]
 # reg, or -1: the register holding that stack cell.
 word sc-cell-reg
     0
@@ -66015,7 +66263,7 @@ word vb-digits
     end
 end
 
-#vb-round [*, digits, n, point | p:int] -> [*, digits, n | point]
+#vb-round [*, digits, n:int, point | p:int] -> [*, digits, n:int | point]
 # The digits rounded to p of them (half to even, by the exact rest): a
 # new buffer, and its point.
 word vb-round
@@ -66442,7 +66690,7 @@ word vb-codes
     end
 end
 
-#tb-vb-range [*, start:ptr | stop] -> [*]
+#tb-vb-range [*, start:int | stop] -> [*]
 # A range of a hunk's header, as difflib writes it.
 word tb-vb-range
     with a b in
@@ -67451,7 +67699,7 @@ word tr-slot
     end
 end
 
-#ad-wr-split [*, entry, start:ptr | block] -> [*]
+#ad-wr-split [*, entry, start:int | block] -> [*]
 # An :asm word's register entry (wr_NAME, ad-wr-emit) in the word's code,
 # written from start on: a block of its own for drop-unused (block), its
 # place kept for the crash handler; taken out when no call is made to it
@@ -67648,7 +67896,7 @@ word reach-call
     end
 end
 
-#label-of? [*, a, n:int, la | ln] -> [* | flag:flag]
+#label-of? [*, a, n:int, la | ln:int] -> [* | flag:flag]
 # la ln is the label of the name a n (w_ and the name as
 # put-mangled writes it).
 word label-of?
@@ -67836,13 +68084,19 @@ end
 
 #mark-reached [*] -> [*]
 # The words main reaches marked (every word, without main, in a
-# library, or with --no-dce).
+# library, or with --no-dce; but for the words made for a body that was
+# replaced: those only when another reaches them).
 word mark-reached
-    dce-on? not if reached nwords @ 1 memset_bytes ret end
+    md-stales
+    dce-on? not md-stale @ 0 == and if reached nwords @ 1 memset_bytes ret end
     reached nwords @ 0 memset_bytes
     reach-index
     rch-stk nwords @ 1 max 8 * halloc ! rch-sp 0 !
-    dce-lib? not if
+    dce-on? not if
+        nwords @ for i in
+            i 128 * dict + dup 112 + @ 0x4000000000000 band 0 == if reach-push drop else drop end
+        end
+    elif dce-lib? not if
         "main" find-name reach-push drop
         # (a _start of the program's own is one too)
         "_start" find-name dup if reach-push drop else drop end
@@ -67931,7 +68185,7 @@ word dce-text-before
     end
 end
 
-#dce-rblock-begin [*, entry | start:ptr] -> [*]
+#dce-rblock-begin [*, entry | start:int] -> [*]
 # A definition's -O3 register body begins: a block of its
 # own (kept when wr_ and its name is read), as l2c's, so a stub nothing
 # calls goes.
@@ -67953,7 +68207,7 @@ word dce-rblock-begin
     end
 end
 
-#dce-block-begin [*, entry | start:ptr] -> [*]
+#dce-block-begin [*, entry | start:int] -> [*]
 # A definition's code begins (a block).
 word dce-block-begin
     dce-nb @ dce-bcap @ >= if
@@ -67987,7 +68241,7 @@ word dce-block-end
     dce-cur 0 !
 end
 
-#dce-hash [*, addr:ptr | n:int] -> [* | h]
+#dce-hash [*, addr:ptr | n:int] -> [* | h:int]
 word dce-hash
     1469598103
     with a n h in
@@ -68704,7 +68958,7 @@ word ao-label-name?
     end
 end
 
-#ao-label-only [*, addr:ptr | n:int] -> [*, la, ln | flag:flag]
+#ao-label-only [*, addr:ptr | n:int] -> [*, la, ln:int | flag:flag]
 # A label alone on the line.
 word ao-label-only
     ao-trim
@@ -69202,7 +69456,7 @@ word ao-label-table
     ao-label-index
 end
 
-#ao-lhash [*, addr:ptr | n:int] -> [* | h]
+#ao-lhash [*, addr:ptr | n:int] -> [* | h:int]
 # The text's FNV-1a hash.
 :asm ao-lhash [*, addr:ptr:rsi | n:int:rcx] -> [* | h:rax] {
     mov rax, 1469598103934665603
@@ -70041,7 +70295,7 @@ word ao-add-line
     over over ao-split-line if 2drop else ao-push-line end
 end
 
-#ao-region [* | start:ptr] -> [*]
+#ao-region [* | start:int] -> [*]
 # The pass over the output from start to its end (a definition's
 # code), its time counted for the time report.
 word ao-region
@@ -70049,7 +70303,7 @@ word ao-region
     tr-tsc swap ao-region-run tr-tsc swap - tr @ 192 + dup @ rot + !
 end
 
-#ao-region-run [* | start:ptr] -> [*]
+#ao-region-run [* | start:int] -> [*]
 word ao-region-run
     ao-next @ ao-next 0 !
     with nx in
@@ -70351,11 +70605,11 @@ word oa-gname
     2 == if ".debug_abbrev" else ".debug_line" end
 end
 
-#oa-gstart [* | k:int] -> [* | start:ptr]
+#oa-gstart [* | k:int] -> [* | start:int]
 # Where section k starts in oa-gb (-1: not given).
 word oa-gstart 8 * oa-gsec + @ end
 
-#oa-gend [* | k:int] -> [* | end:ptr]
+#oa-gend [* | k:int] -> [* | end:int]
 # Where it ends: where the next one starts, or oa-gb's end.
 word oa-gend
     oa-gstart oa-gb 8 + @
@@ -71059,7 +71313,7 @@ word oa-tab-put
 end
 wrapping
 
-#oa-strhash [*, h, a | n:int] -> [* | h']
+#oa-strhash [*, h:int, a | n:int] -> [* | h']
 # The hash continued over the bytes (h * 31 + byte).
 :asm oa-strhash [*, h:rax, a:rsi | n:int:rcx] -> [* | h':rax] {
     test rcx, rcx
@@ -73400,7 +73654,7 @@ word oa-fill
     end
 end
 
-#oa-align-data [*, buf:ptr, amount, fill | from:ptr] -> [*]
+#oa-align-data [*, buf:ptr, amount, fill | from:int] -> [*]
 # A data section's align: the bytes added to its buffer, in which the
 # section starts at from.
 word oa-align-data
@@ -76245,7 +76499,7 @@ word uses-eval?
     code on @ "\nextern l2s_" has-text?
 end
 
-#eval-lib-file [*] -> [*, addr | n]
+#eval-lib-file [*] -> [*, addr:ptr | n:int]
 # The library's file (--live: the one that takes definitions too).
 word eval-lib-file opt-live @ if "build/libl2s-live.a" else "build/libl2s.a" end end
 
@@ -78741,7 +78995,7 @@ end
 # text changes, nasm runs only when it did (or the object is older), and
 # the linker only when its inputs changed.
 
-#bc-fnv2 [*, addr:ptr, n:int, h | h2] -> [*, h' | h2']
+#bc-fnv2 [*, addr:ptr, n:int, h:int | h2] -> [*, h' | h2']
 # FNV-1a over the bytes from h and from h2 (63 bits each), in one loop:
 # the two chains of multiplies run side by side.
 :asm bc-fnv2 [*, addr:ptr:rsi, n:int:rcx, h:r8 | h2:r9] -> [*, h':r8 | h2':r9] {

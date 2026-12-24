@@ -2497,7 +2497,7 @@ end
 word b-made-by
     "ct-def-made-by" md-reader pm-makers
     let e in
-        e lw-rec dup Def.at@ swap Def.shown@ == if 7 0 cpush ret end
+        e def-made? not if 7 0 cpush ret end
         e pm-made dup if pm-made-by else drop map-make end
         let m in
             m "named?" 0 e lint-named-by-hand? map-sput

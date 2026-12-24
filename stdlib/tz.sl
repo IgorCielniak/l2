@@ -43,7 +43,7 @@ end
 word __tz_hms
     with a n i in
         1 i @ n @ < if
-            a @ i @ + c@ dup 45 == if 2drop -1 i 1 +! else 43 == if i 1 +! end end
+            a @ i @ + c@ dup 45 == if 2drop -1 i 1 +! elif 43 == if i 1 +! end
         end
         let sign in
             a @ n @ i @ __tz_num not if 2drop 0 i @ 0 ret end

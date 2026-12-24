@@ -50,6 +50,8 @@ module.exports = grammar({
       $.asm_definition,
       $.macro_definition,
       $.struct_definition,
+      $.enum_definition,
+      $.variant_definition,
       $.const_declaration,
       $.import_statement,
       $.cimport_statement,
@@ -59,6 +61,7 @@ module.exports = grammar({
       $.flags_directive,
       $.priority_directive,
       $.compile_time,
+      $.static_assert,
       $.modifier,
       $._atom,
       ']',
@@ -128,6 +131,28 @@ module.exports = grammar({
       repeat(choice($.word, $.number)),
     ),
 
+    // enum NAME a b 5 c end, bits NAME a b 8 c end (enum.sl)
+    enum_definition: $ => seq(
+      field('kind', choice('enum', 'bits')),
+      field('name', $.word),
+      repeat(choice(field('member', $.word), field('value', $.number))),
+      $._closing_end,
+    ),
+
+    // variant NAME case c x:int case d ... end (enum.sl)
+    variant_definition: $ => seq(
+      'variant',
+      field('name', $.word),
+      repeat($.variant_case),
+      $._closing_end,
+    ),
+
+    variant_case: $ => seq(
+      'case',
+      field('name', $.word),
+      repeat(field('field', $.word)),
+    ),
+
     // const NAME VALUE
     const_declaration: $ => seq(
       'const',
@@ -177,6 +202,10 @@ module.exports = grammar({
     priority_directive: $ => seq('priority', choice($.number, $.word)),
 
     compile_time: $ => seq('compile-time', field('name', $.word)),
+
+    // static-assert CODE "message" end, at the top level (in compile-time
+    // code, after a condition, it is a word)
+    static_assert: $ => seq('static-assert', repeat($._item), $._closing_end),
 
     // Written after a definition (`immediate`, `compile-only`, ...) or
     // before one (`inline word`, `preserve word`).

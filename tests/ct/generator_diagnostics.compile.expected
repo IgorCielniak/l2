@@ -1,0 +1,21 @@
+notes: 4
+note[ct-note-raised]: first
+  --> generator_diagnostics.sl:11:13
+     |
+  11 |     "first" ct-diagnostic-note
+     |             ^
+note[ct-note-raised]: from helper
+  --> generator_diagnostics.sl:7:27
+    |
+  7 | word helper "from helper" ct-diagnostic-note end
+    |                           ^
+note[ct-note-raised]: second
+  --> generator_diagnostics.sl:14:14
+     |
+  14 |     "second" ct-diagnostic-note
+     |              ^
+note[ct-note-raised]: from helper
+  --> generator_diagnostics.sl:7:27
+    |
+  7 | word helper "from helper" ct-diagnostic-note end
+    |                           ^

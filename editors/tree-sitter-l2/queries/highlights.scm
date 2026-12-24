@@ -49,7 +49,7 @@
 
 ((word) @keyword.directive
   (#any-of? @keyword.directive
-    "label" "goto" "stack-effect" "frontend" "block-opener" "on-event" "emit-event"
+    "label" "goto" "stack-effect" "frontend" "block-opener" "on-event" "emit-event" "static-assert"
     "ifdef" "ifndef" "elsedef" "endif" "define"))
 
 ; ----------------------------------------------------------------------
@@ -70,6 +70,10 @@
   "cunion"
   "field"
   "cfield"
+  "enum"
+  "bits"
+  "variant"
+  "case"
 ] @keyword.type
 
 [
@@ -87,6 +91,7 @@
   "flags"
   "priority"
   "compile-time"
+  "static-assert"
 ] @keyword.directive
 
 (modifier) @keyword.modifier
@@ -247,6 +252,21 @@
 
 (field_declaration
   name: (word) @property)
+
+(enum_definition
+  name: (word) @type.definition)
+
+(enum_definition
+  member: (word) @constant)
+
+(variant_definition
+  name: (word) @type.definition)
+
+(variant_case
+  name: (word) @constant)
+
+(variant_case
+  field: (word) @property)
 
 ; extern NAME IN OUT
 (extern_declaration

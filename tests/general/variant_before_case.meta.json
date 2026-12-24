@@ -1,0 +1,4 @@
+{
+  "description": "a field before a variant's first case is an error",
+  "expect_compile_error": true
+}

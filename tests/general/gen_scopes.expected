@@ -1,0 +1,56 @@
+caller throws
+caught 5
+caught 6
+resumed
+1
+2
+  deferring left
+0
+0
+generator throws
+  value 1
+  throwing left
+  freed
+caught 7
+  throwing left
+caught 7
+1
+0
+0
+nested
+  value 1
+  throwing left
+  freed
+107
+10
+  value 1
+  throwing left
+  freed
+  outer-gen left
+caught 7
+1
+0
+own tries
+1
+8
+2
+  finally
+3
+caught 4
+caught 9
+0
+finally parts
+caught 20
+caught 21
+caught 22
+arenas
+1
+1
+1
+1
+1
+1
+0
+0
+freed early
+caught 3

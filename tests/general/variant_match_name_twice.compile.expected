@@ -1,0 +1,10 @@
+error[ct-parser-error-raised]: the name 'w' is in the clause twice
+  --> variant_match_name_twice.sl:9:23
+    |
+  9 |         [Shape.rect w w] => w
+    |                       ^^
+    | = note: compile-time stack: _enum-hook -> enum.sl:__en-at-match -> enum.sl:__en-variant-open -> enum.sl:__en-vclause -> enum.sl:__en-vbind -> enum.sl:__en-err -> ct-parser-error-at
+    | = note: while parsing definition 'f'
+    | = note: raised by compile-time code at: stdlib/enum.sl:56:38
+
+1 error(s) emitted

@@ -239,23 +239,57 @@ end
 # The compiler under test, run in the root.
 word l2s root l2s-in end
 
-global __sup_l2fmt          # the formatter this test built (a path), or 0
-global __sup_l2cov          # the coverage tool this test built, or 0
-global __sup_l2prof         # the profile tool this test built, or 0
-global __sup_l2lsp          # the language server this test built, or 0
+global __sup_l2fmt          # the formatter this suite built (a path), or 0
+global __sup_l2cov          # the coverage tool this suite built, or 0
+global __sup_l2prof         # the profile tool this suite built, or 0
+global __sup_l2lsp          # the language server this suite built, or 0
+
+#tools-dir [*] -> [*, addr | len]
+# Where the tools this run of the suite built are (absolute): one
+# directory for all its tests, removed with their scratch directories.
+word tools-dir
+    "build/l2tests/scratch/" root-path
+    __sup_runner @ dup 0 == if drop getpid end int>s str_cat "/tools" str_cat
+end
+
+#__sup_build_tool [*, name, name_len, path | path_len] -> [*]
+# Builds tools/NAME.sl into PATH; when that fails, what the compiler said
+# is left in PATH.failed.  PATH is there only once it is whole.
+word __sup_build_tool
+    let na nn pa pn in
+        l2s "tools/" na nn str_cat ".sl" str_cat root-path cmd_arg "--no-cache" cmd_arg
+        "--temp-dir" cmd_arg pa pn "-build" str_cat cmd_arg
+        "-o" cmd_arg pa pn ".new" str_cat cmd_arg target-env 300000 cmd_timeout run
+        code 0 == if
+            pa pn ".new" str_cat pa pn rename 0 < if "cannot rename a built tool" fail-test end
+        else
+            pa pn ".failed" str_cat err file_write drop
+        end
+    end
+end
 
 #_sup_tool [*, cell, name | name_len] -> [* | path]
 # A tool written in L2 (tools/NAME.sl): built by the compiler under test
-# into the test's scratch directory the first time the test asks for it
-# (the cell holds its path then; the test fails when that build does).
+# once for the whole suite, by the first of its tests that asks for it
+# (the others wait for that build under a lock; when it fails they all
+# fail with what it said).  The cell holds its path (NUL-terminated).
 word _sup_tool
     let c na nn in
-        c @ 0 == if
-            c na nn scratch-path str_copy drop !
-            l2s "tools/" na nn str_cat ".sl" str_cat root-path cmd_arg "--no-cache" cmd_arg
-            "--temp-dir" cmd_arg na nn "-build" str_cat scratch-path cmd_arg
-            "-o" cmd_arg c @ dup strlen cmd_arg target-env 300000 cmd_timeout run
-            code 0 != if "building tools/" na nn str_cat ".sl failed:\n" str_cat err str_cat fail-test end
+        c @ if c @ ret end
+        tools-dir 2dup mkdir_p drop na nn path_join
+        let pa pn in
+            pa pn ".lock" str_cat drop 0x80241 420 syscall.open
+            let fd in
+                fd 0 >= if fd 2 syscall.flock drop end
+                pa pn exists? pa pn ".failed" str_cat exists? or not if na nn pa pn __sup_build_tool end
+                fd 0 >= if fd syscall.close drop end
+            end
+            pa pn ".failed" str_cat file_read if
+                let ea en in "building tools/" na nn str_cat ".sl failed:\n" str_cat ea en str_cat fail-test end
+            else
+                2drop
+            end
+            c pa pn str_copy drop !
         end
         c @
     end
@@ -595,12 +629,21 @@ end
 # golden of the last run's report.
 word golden-report report golden end
 
-#main [*] -> [* | status]
-# Runs the tests, then removes the runner's scratch directories.
-word main
-    getpid __sup_runner!
-    run-tests
+#__sup_clean [*] -> [*]
+# Removes the runner's scratch directories.
+word __sup_clean
     "rm" cmd_new "-rf" cmd_arg
     "build/l2tests/scratch/" root-path getpid int>s str_cat cmd_arg
     dup cmd_run drop cmd_free
+end
+
+#main [*] -> [* | status]
+# Runs the tests, then removes the runner's scratch directories (first
+# those a killed runner of the same pid left: its tools are not this
+# compiler's).
+word main
+    getpid __sup_runner!
+    __sup_clean
+    run-tests
+    __sup_clean
 end

@@ -1,0 +1,4 @@
+{
+  "description": "a clause after the [_] of a match on a variant is an error",
+  "expect_compile_error": true
+}

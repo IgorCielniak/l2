@@ -337,6 +337,58 @@ test "-W unused and compile-time words"
     err "'imm' is never used" assert-not-contains
 end
 
+# The words a struct gives its fields are one thing to use: the lint names a
+# struct nothing uses, once.
+test "-W unused and a struct's words"
+    "st.sl" "import stdlib.sl
+struct P
+    field x 8
+    field y 4
+end
+cstruct Q cfield a i64 cfield b i32 end
+cunion U cfield a i64 cfield b i32 end
+struct Idle
+    field a 8
+    field b 8
+end
+word main P.size alloc dup 5 P.x! P.x@ puti Q.b.offset puti &U.size drop 0 end
+" "-W unused" check-scratch
+    code 0 assert=
+    err "struct 'Idle' is never used" assert-contains
+    err "1 warning(s) emitted" assert-contains
+end
+
+# What a block's `end` compiles (a let's or with's locals, a defer's body, an
+# arena-scope's or a try's frame) is not code after the call that ends the
+# path; a word written after the block is.
+test "-W unreachable and the ends of blocks"
+    "ends.sl" "import stdlib.sl
+import except.sl
+import arena.sl
+word f let a b in \"x\" throw_msg end end noreturn
+word f1 with a b in \"x\" throw_msg end end noreturn
+word f2 defer 1 drop end \"x\" throw_msg end noreturn
+word f3 arena-scope \"x\" throw_msg end end noreturn
+word f4 let a in let b in 1 exit end end end
+word f5 try \"x\" throw_msg catch drop end end
+word f6 try \"x\" throw_msg finally 1 drop end end
+word f7 let a in if a drop \"x\" throw_msg else \"y\" throw_msg end end end noreturn
+word main argc 1 == if 1 2 f else argc 2 == if 1 2 f1 else argc 3 == if f2 else argc 4 == if f3 else
+    1 2 f4 f5 f6 0 1 f7 end end end end 0 end
+" "-W unreachable" check-scratch
+    code 0 assert=
+    err "" assert-str=
+    "after.sl" "import stdlib.sl
+word f let a in 1 exit end 5 puti end
+word g let a in defer 1 drop end 1 exit end 2 puti end
+word main argc if 1 f end 1 g 0 end
+" "-W unreachable" check-scratch
+    code 0 assert=
+    err "after.sl:2:28\n" assert-contains
+    err "after.sl:3:45\n" assert-contains
+    err "2 warning(s) emitted" assert-contains
+end
+
 # A compile-only word's body: &NAME is the word's address (a use of it),
 # and a list's [ and ] are no words.
 test "&NAME and a list in a compile-only body"

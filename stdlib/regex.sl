@@ -1153,12 +1153,7 @@ end
 
 #__re_set_skip [*, text, len, set | pos] -> [* | pos]
 # The first position from pos whose byte is in the 256-bit set, len + 1 when none is.
-:asm __re_set_skip {
-    mov rcx, [r12]          ; pos
-    mov rdi, [r12 + 8]      ; the set
-    mov rdx, [r12 + 16]     ; len
-    mov rsi, [r12 + 24]     ; text
-    add r12, 24
+:asm __re_set_skip [*, text:rsi, len:rdx, set:rdi | pos:rcx] -> [* | pos:rcx] {
 .loop:
     cmp rcx, rdx
     jge .none
@@ -1174,7 +1169,6 @@ end
 .none:
     lea rcx, [rdx + 1]
 .found:
-    mov [r12], rcx
 }
 ;
 

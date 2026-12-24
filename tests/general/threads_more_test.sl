@@ -6,7 +6,9 @@
 # kept waiting until the last reader leaves); thread_puts, thread_eputs and
 # thread_puti from a thread; thread_hrealloc (the bytes kept); and
 # exit_process from a thread ending the whole process (in a child process,
-# whose main thread waits for that thread forever).
+# whose main thread waits for that thread forever); and core.sl's
+# _tls_lock in a cell at an odd address (as a global's may be): a thread
+# waiting for it sleeps.
 import stdlib.sl
 import hma.sl
 import mem.sl
@@ -183,4 +185,51 @@ word ending
     0 waitpid nip exit_code puti cr
 end
 
-word main futexes yielding conditions readwrite printing ending 0 end
+#thread_cpu_ms [*] -> [* | ms]
+# The CPU time the calling thread used.
+word thread_cpu_ms
+    16 alloc
+    let ts in
+        3 ts syscall.clock_gettime drop
+        ts @ 1000 * ts 8 + @ 1000000 / +
+        ts 16 free
+    end
+end
+
+#locker [* | cell] -> [* | res]
+# Waits for the lock: 1 when it slept meanwhile.
+word locker
+    flag @ 1 atomic_store
+    dup _tls_lock _tls_unlock
+    thread_cpu_ms 30 <
+end
+
+word odd-lock
+    8 alloc flag!
+    flag @ 0 atomic_store
+    16 alloc
+    let block in
+        block 16 memzero
+        block 1 +
+        let cell in
+            # (the lock is one once a thread runs)
+            &spinner 0 flag @ 1 atomic_store thread_spawn dup thread_join drop thread_free
+            flag @ 0 atomic_store
+            cell _tls_lock
+            &locker cell thread_spawn
+            let t in
+                begin flag @ atomic_load if break end thread_yield again
+                400 sleep_ms
+                cell _tls_unlock
+                t thread_join puti 32 putc
+                # (free again, nothing beside the cell written)
+                block @ block 8 + @ bor puti cr
+                t thread_free
+            end
+        end
+        block 16 free
+    end
+    flag @ 8 free
+end
+
+word main futexes yielding conditions readwrite printing odd-lock ending 0 end

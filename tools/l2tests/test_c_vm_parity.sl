@@ -1057,6 +1057,7 @@ word snippets-31
         "3 as Vm let v:Vm in v puti cr end" snip
     "ct-kind-info" "word ki \"str\" ct-kind-info \"parts\" map-get drop dup list-length puti 1 list-get puts \"nokind\" ct-kind-info nil? puti cr end\nimmediate compile-only"
         "ki" snip
+    "ct-program-add-source" "word pa drop \"pw\" ct-definition-exists? not if \"word pw 9 end\" ct-program-add-source end end on-event \"program.parsed\"" "1 puti cr" snip
     "ct-parser-warning" "word pw \"heads up\" ct-parser-warning end\nimmediate compile-only" "pw 1 puti cr" snip
 end
 

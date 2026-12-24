@@ -279,6 +279,67 @@ assembles with nasm instead. See
 body that takes a string (address and length) when it runs at compile time, where
 a string is otherwise one value.
 
+### `:asm` words that declare their operands
+
+```
+#f+ [*, x1 | x2] -> [* | x3]
+:asm f+ [*, a:xmm1 | b:xmm0] -> [* | c:xmm1] { addsd xmm1, xmm0 } ;
+:asm swap [*, a:rbx | b:rax] -> [*, b | a] { } ;
+:asm c! [*, v:rax | p:rbx] -> [*] { mov [rbx], al } ;
+```
+
+A declaration between the name and the body, written as an effect, names the
+register each cell is in: `name:REG` for an input loaded into REG before the
+body and an output stored from REG after it. The registers are `rax`, `rbx`,
+`rcx`, `rdx`, `rsi`, `rdi`, `r8`-`r11`, `r14`, `r15` and `xmm0`-`xmm15` (an xmm
+register is moved with `movq`); `rsp`, `rbp`, `r12` and `r13` are the compiler's.
+An operand may name its kind before the register, `a:float:xmm0`; either may be
+left out: `a:X` is a register when X names one and a kind otherwise (`x:ptr`: a
+cell not loaded, of kind ptr). A kind here is kept and not checked.
+The compiler writes the loads and the stores, and the declaration is the word's
+stack effect (an effect comment above it must agree with it, as `#f+` does; it
+may follow with an `R:` effect, but has no `...` and no `||` alternatives).
+
+An input without a register is not loaded (`[* | x] -> [*]` drops it). An output
+written by an input's name alone is that input's value unchanged: stored from
+its register (which the body must not change), and not stored at all when it
+stays in its own cell (`[*, a | b:rax] -> [*, a | c:rax]` leaves `a` where it is). Any
+other output, an input's name with a register too, is a new value: what its
+register holds after the body. The code is:
+
+- the inputs from their cells, top first (`mov rax, [r12]`, `mov rbx, [r12 + 8]`,
+  ...);
+- the pop of the inputs the word drops (it takes more than it leaves): `add r12,
+  8*N` after the loads, or for one, right after its own load (`mov rax, [r12]`,
+  `add r12, 8`, `mov rbx, [r12]`);
+- the body;
+- for a word that leaves more than it takes, `sub r12, 8*N`;
+- the outputs, top first, to `[r12]`, `[r12 + 8]`, ...; then the `ret`.
+
+So `f+` above is the code the stdlib's `f+` spelled out by hand, and the body is
+only the arithmetic. A `ret` in the body is an error when outputs are stored or
+r12 moves after it. Everything else is as for `:asm`: `inline`, effect clauses
+(`[...] -> [...] (effects string-io) { ... }`), the copy of a small body into its
+callers.
+
+At `-O3` the declaration is the word's register convention: a call puts the
+inputs straight into their registers and takes the outputs from theirs, with no
+data stack traffic. A small body (as for inlining: no label, jump, `ret`, `call`
+or `loop`, nothing of `rsp`, `rbp`, `r12` or `r13`, up to 8 lines) is copied in
+place; a larger one is called at a second entry `wr_NAME`, which `-O3` writes
+after `w_NAME`: the body without the loads and the stores. The registers the
+body changes are read from its code. An xmm operand travels in a general
+register the compiler picks (one the body does not name) and is moved to and
+from its xmm register around the body. A call is made this way when the word
+loads at most 6 inputs, leaves at most one new value, and its body leaves `rbx`
+and `r14` alone; otherwise it is called as any `:asm` word.
+
+The errors: `parser-asm-operand-register` (an unknown register, one of the
+compiler's, an output without one), `parser-asm-operand-count` (the effect
+comment disagrees, more than 16 operands on a side) and `parser-asm-operand-clash`
+(two operands in one register, two inputs of one name, an input's value given
+back by its name when the body changes its register).
+
 ### `macro NAME (PARAMS) ... ;` and `const`
 
 A macro runs at compile time where its name is used: it takes one token or one
@@ -1282,6 +1343,8 @@ call), one instruction per defer and six at each way out; other scopes cost noth
 beyond their defers' code. `r@` in a loop body with such a
 frame reads the frame, not the counter: name the index (`for i in`). An -O3 build
 compiles a word with a linked scope as -O2 does. Compile-time code has no defer.
+`gen_free` of a generator suspended in a scope runs the scope's defers too, so a call of
+`gen_yield` counts as one that may throw.
 `l2 migrate --rule defer` writes the old defer.sl's `func NAME ... fend` and `&W defer`
 as words and defer blocks.
 
@@ -1856,6 +1919,56 @@ word main 2 3 old-add puti cr 0 end
 5
 ```
 
+## Programs that watch their own compilation
+
+A compile publishes four events a program's own compile-time code can handle
+(`on-event`, `ct-event-subscribe`; a handler gets the event, a map
+`{event, timestamp_ns, payload}`). Without a handler they cost nothing.
+
+| Event | Published | Payload |
+|---|---|---|
+| `program.parsed` | the input is read; a handler may add source | `round` (1, 2, ...), `added`: the handles of the definitions the last round's source made (none in round 1) |
+| `program.checked` | the stack effects are checked, before the optimizer; a handler may warn or fail | `round`, `warnings`: how many there were |
+| `program.emitted` | the program's code is made and what nothing uses dropped (not with `--check`) | `words`: the definitions with code in it, `bytes`: the size of its assembly |
+| `program.built` | the artifact is written (not with `--check`, `--no-artifact` or an `--emit-` option) | `artifact`: its path, `kind`: `exe`, `shared`, `static`, `obj` or `module` |
+
+`ct-program-add-source [* | text]` adds source to the program, in a
+`program.parsed` handler only. Once the handlers have run, what they added is read
+as if it stood at the input's end (its imports are looked for next to the input),
+and `program.parsed` is published again, until a round adds nothing. So a handler
+runs once a round and must add its source once: it tests `ct-definition-exists?`,
+or looks at `round` or `added`. After 100 rounds that still add source the compile
+stops with `program-rounds-exceeded`. Errors in added source are shown in the file
+`<added by HANDLER>`, with the call that added it; the tokens of a Syntax value
+(and what `emit` gives in the handler) keep the places they came from.
+
+```l2
+import stdlib.sl
+
+#add-answer [* | event] -> [*]
+# Defines answer when the program does not.
+word add-answer
+  drop
+  "answer" ct-definition-exists? not if
+    "word answer 42 end" ct-program-add-source
+  end
+end on-event "program.parsed"
+
+word main answer puti cr 0 end
+```
+
+```output
+42
+```
+
+Handlers run in the order they were subscribed. An error in one ends the compile
+with exit status 1 and names the handler and its event; nothing is built, except in
+`program.built`, whose artifact stays. `ct-diagnostic-error`, `ct-diagnostic-warning`
+and `ct-diagnostic-note` report at the call. `--ct-time-limit` and
+`--ct-memory-limit` hold in every phase. A build with a `program.built` handler is
+not kept in the build cache, since a cached build would not run it. Code evaluated by
+libl2 or the REPL has no `program.*` events.
+
 ## Modules and directives
 
 ### `import`
@@ -2342,7 +2455,7 @@ effect comment.
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](tutorials/build.md)) |
 | `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
 | `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); see [tutorials/data_and_strings.md](tutorials/data_and_strings.md#code-as-a-value-quotations) |
-| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
+| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/systems.md](tutorials/systems.md#errors-with-try--catch) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |

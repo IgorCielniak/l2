@@ -425,12 +425,14 @@ test "debugging: --leak-check"
     err "still mapped, mapped in mmap <- alloc <- scratch <- main" assert-contains
 end
 
-test "debugging: --ir-report and --dump-ir"
+test "debugging: --ir-report, --dump-ir and --o3-fallbacks"
     "ir" "debugging.md" "word raw-write" example "-O3 --ir-report -o ir" build
     code 0 assert=
     out+err "debugging.md" "word raw-write" 1 shown "" shows
     "ir" "debugging.md" "word raw-write" example "-O3 --dump-ir -o ir" build
     out+err "debugging.md" "word raw-write" 2 shown "" shows
+    "ir" "debugging.md" "word raw-write" example "-O3 --o3-fallbacks -o ir" build
+    err "debugging.md" "word raw-write" 3 shown "" shows
 end
 
 # ---------------------------------------------------------------------------

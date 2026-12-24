@@ -178,6 +178,14 @@
     handler resumes it publication continues. `--no-events-json` turns
     off the JSONL file only.
 
+  ct-program-add-source [* | text] -> [*]
+    Add source to the program, in a handler of program.parsed only: a
+    string, read as the file `<added by HANDLER>` at the input's end, or
+    a Syntax, read as what emit gives. program.parsed is published again
+    after each round that added source (100 at most). The events
+    program.parsed, program.checked, program.emitted and program.built
+    are in reference.md, "Programs that watch their own compilation".
+
   Every compiler error is published twice with the same payload:
   first as compiler.error.<category> (for example
   compiler.error.parser_error), then as compiler.error. The payload

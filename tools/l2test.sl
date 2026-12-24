@@ -2727,6 +2727,7 @@ word l2s-newest
     g_root @ g_rootn @ "selfhost/l2s_ssa.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_ssa_c.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_elf.sl" path_join file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/l2s_meta.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_kinds.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s" path_join file_mtime_ns max
 end

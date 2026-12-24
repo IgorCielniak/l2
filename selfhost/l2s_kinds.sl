@@ -686,6 +686,37 @@ word kf-of
     end
 end
 
+#kf-operands [*, sig | entry] -> [*]
+# The cells of an :asm word that declares its operands: the declaration's
+# names and kinds (the record has the top one first).
+word kf-operands
+    dup ad-rec
+    let s e d in
+        s @ for i in
+            d s @ 1 - i - ad-in
+            let it in s i kf-cell it it 32 + @ it 40 + @ e kf-operand end
+        end
+        s 8 + @ for i in
+            d s 8 + @ 1 - i - ad-out
+            let it in s s @ i + kf-cell it it 48 + @ it 56 + @ e kf-operand end
+        end
+    end
+end
+
+#kf-operand [*, cell, item, kind, kind_len | entry] -> [*]
+word kf-operand
+    let p it ka kn e in
+        p 0 ! p 8 + -1 ! p 16 + it @ ! p 24 + it 8 + @ !
+        ka 0 == kn 0 == or if ret end
+        ka kn kd-file @ kd-resolve
+        let k in
+            k 0 < if e ka kn kw-unknown-kind ret end
+            # (one register: a kind of one cell)
+            k kd-cells 1 == if p k ! kf-ino 1 ! end
+        end
+    end
+end
+
 #kf-make [* | entry] -> [* | sig]
 word kf-make
     let e in
@@ -703,8 +734,12 @@ word kf-make
             s fx-in @ ! s 8 + fx-out @ !
             fx-outa @ fx-outn @
             let oa on in
-                s 0 kf-cell fx-ina @ fx-inn @ e 0 kf-side
-                s s @ kf-cell oa on e 1 kf-side
+                oa if
+                    s 0 kf-cell fx-ina @ fx-inn @ e 0 kf-side
+                    s s @ kf-cell oa on e 1 kf-side
+                else
+                    s e kf-operands
+                end
             end
             s kf-carry
             kf-ino @ if s else 1 end

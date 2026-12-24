@@ -345,6 +345,39 @@ end
     end
 end
 
+test "-O3 --o3-fallbacks lists the words compiled as at -O2"
+    "fb.sl" "import stdlib.sl
+word sq dup * end
+#raw [*, fd, addr, len | nr] -> [* | result]
+word raw 3 swap syscall end
+word main 1 \"hi\\n\" 1 raw drop 3 sq puti cr 0 end
+" write-scratch
+    let src srcn in
+        l2s src srcn cmd_arg "-O3 --o3-fallbacks --no-cache -o" args "fb" scratch-path cmd_arg run
+        "compiling with -O3 --o3-fallbacks" ok
+        err "fb.sl:4: 'raw' is compiled as at -O2: a syscall whose number or count is not known\n" assert-contains
+        err "[info] -O3: 1 of 3 words compiled as at -O2\n" assert-contains
+        err "'sq'" assert-not-contains
+        "fb" scratch-path stdout-of "hi\n9\n" assert-str=
+        # (a plain build is quiet)
+        l2s src srcn cmd_arg "-O3 --no-cache -o" args "fb" scratch-path cmd_arg run
+        "compiling with -O3" ok
+        out+err "as at -O2" assert-not-contains
+        l2s src srcn cmd_arg "-O3 --o3-fallbacks --no-peephole --no-cache -o" args "fb" scratch-path cmd_arg run
+        "compiling with --no-peephole" ok
+        err "[info] -O3: this build's options compile every word as at -O2\n" assert-contains
+        l2s src srcn cmd_arg "-O2 --o3-fallbacks -o" args "fb" scratch-path cmd_arg run
+        code 2 assert=
+        err "[error] --o3-fallbacks needs -O3" assert-contains
+    end
+    "ok.sl" "import stdlib.sl\nword main 3 puti cr 0 end\n" write-scratch
+    let src srcn in
+        l2s src srcn cmd_arg "-O3 --o3-fallbacks --no-cache -o" args "fb" scratch-path cmd_arg run
+        "a program without any" ok
+        err "[info] -O3: none of 1 words is compiled as at -O2\n" assert-contains
+    end
+end
+
 # (gcd2 is small: put in place, but where its call merges with another;
 # dm divides: not moved out of a loop that may not make it (maybe: in some
 # rounds), or may do something else first (late))
@@ -412,7 +445,8 @@ word main 16 alloc dup 16 0 memset dup 10 f puti cr 16 free 0 end
         out "0\n" assert-str=
         src srcn "am.asm" scratch-path "-O3 --emit-asm" compile
         "am.asm" read-scratch "wr_f" "w_main:" body
-        "call w_memmove\n    mov rcx, [r13 + 0]\n    add r13, 8\n    mov rax, [r12 + 0]\n    movzx rsi, byte [r10" assert-contains
+        # (memmove declares its operands: called on registers)
+        "call wr_memmove\n    movzx r10, byte [r10]" assert-contains
     end
 end
 

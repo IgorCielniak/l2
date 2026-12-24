@@ -465,8 +465,9 @@ global __tui_crashed            # 1 once a fault came (a second one in the word:
 #__tui_on_crash [* | sig] -> [*]
 # A fault (SIGSEGV, SIGBUS, SIGFPE, SIGILL): the terminal restored, the
 # program's tui_on_crash word run first, the signal's default action back; the
-# faulting instruction then runs again and ends the program with the
-# signal (a core dump as without the handler).  It runs on the thread's
+# signal, sent again and blocked until the handler returns, then ends the
+# program where it faulted (a core dump as without the handler), also when
+# it was no fault but a kill, whose instruction would not fault again.  It runs on the thread's
 # alternate signal stack, so a native stack overflow also restores the
 # terminal.
 word __tui_on_crash
@@ -475,7 +476,7 @@ word __tui_on_crash
         0 __tui_crashed!
     end
     __tui_leave
-    signal_default drop
+    dup signal_default drop raise drop
 end
 callback void __tui_on_crash(int sig)
 

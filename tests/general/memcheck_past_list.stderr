@@ -1,0 +1,4 @@
+memcheck: overrun: a block of 16 bytes from halloc written past its end, at byte 16
+  allocated by halloc in make <- main
+  found when freed by hfree in main
+memcheck: 1 error

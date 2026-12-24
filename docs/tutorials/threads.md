@@ -357,6 +357,6 @@ end
 
 ## Next steps
 
-- [debugging.md](debugging.md#optimization-levels): first find out what is slow.
+- [Finding bugs](debugging.md): build with `--debug` when a thread crashes.
 - [systems.md](systems.md): tasks, generators and the event loop.
 - `stdlib/threads.sl`'s header has the rules in full.

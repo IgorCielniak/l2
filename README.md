@@ -1125,7 +1125,7 @@ report names it.
 blocks are poisoned and quarantined, and overruns, double frees and writes after a free are reported (at the
 free and at exit) with the words that allocated and freed the block;
 `--check-memory=full` checks every `@` and `!` too. See
-[the debugging tutorial](docs/tutorials/debugging.md#overruns-double-frees-and-use-after-free).
+[the memory tutorial](docs/tutorials/memory.md#overruns-and-use-after-free).
 
 `--check-rstack` (or `L2_CHECK_RSTACK=1`) checks that every word leaves the return stack
 as its comment says (as it found it, unless an `R:` effect says otherwise; see
@@ -1932,7 +1932,7 @@ static library has all of `libs/l2.h` but `l2_cli` and `l2_build_*`, which run l
 whole command line and would add about a fifth to each program with an eval;
 `build/libl2s.so` has them. `l2_build_*` ([stdlib/l2build.sl](stdlib/l2build.sl) in L2)
 compile programs from texts in memory and give their diagnostics as structs; see
-[embedding L2](docs/tutorials/embedding.md#compiling-texts-with-the-diagnostics-as-structs).
+[embedding L2](docs/tutorials/embedding.md#compiling-whole-programs).
 For an L2 program with a static library that has them, `./build.sh libl2s-full` (or
 `tools/build_libl2s.sh --full`) builds `build/libl2s-full.a`, and
 `L2S_LIB=build/libl2s-full.a` makes l2s link that one instead of `build/libl2s.a`.

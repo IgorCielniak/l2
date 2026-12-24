@@ -191,3 +191,28 @@ word main
   0
 end" "4\nd\nd\nd\ne\ne\nt\nw\nw\nt\nw\n" compiled
 end
+
+test "the kinds of let's names are known: %v, a wrong kind, floats"
+    0 lib 1 lib
+    "import derive.sl
+import fmt.sl
+struct Box field a i64 field c i64 end
+derive show
+struct Pin field a i64 end
+#pin [* | p:Pin] -> [*]
+word pin Pin.a@ puti cr end
+word main
+  Box.size alloc 7 let b:Box n in
+    1 b.a! 2 b.c! b n \"%v %v\\n\" printf
+    b pin
+  end
+  1.5 2.5 let x:float y:float in x y f+ x \"%v %v\\n\" printf end
+  0
+end
+" "-O2" same
+    let s sn in
+        s sn "Box(a: 1, c: 2) 7\n" assert-contains
+        s sn "'pin' takes p:Pin, but gets a Box" assert-contains
+        s sn "4.0 1.5\n" assert-contains
+    end
+end

@@ -77,7 +77,7 @@ program exits 1. In a program that calls C functions, C's `malloc`, `calloc`,
 `--check-memory=full` also checks each `@`, `!`, `c@`, `c!` and
 `+!` (the program is built as `-O0`). Both turn on `--crash-handler`; for a library
 they do nothing, and without them the code is unchanged. See
-[the debugging tutorial](../tutorials/debugging.md#overruns-double-frees-and-use-after-free).
+[the memory tutorial](../tutorials/memory.md#overruns-and-use-after-free).
 
 `[ a b c ]` runs the code between the brackets and captures the cells it leaves
 into a new mapping laid out as the count followed by the cells; it pushes the

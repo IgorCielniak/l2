@@ -1023,6 +1023,8 @@
     The condition must be a boolean or an integer (other types are a
     type error). False or zero raises static-assertion-failed
     (ct_execution_error) at the call site.
+    At the top level, `static-assert CODE "message" end` runs CODE and
+    checks the condition it leaves (see reference.md).
 
   ct-parser-error         [* | message] -> (aborts)
     Abort compilation with the given error message. The error is

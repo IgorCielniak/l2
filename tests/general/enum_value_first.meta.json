@@ -1,0 +1,4 @@
+{
+  "description": "an enum value with no name before it is an error",
+  "expect_compile_error": true
+}

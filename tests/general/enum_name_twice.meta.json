@@ -1,0 +1,4 @@
+{
+  "description": "an enum with a name twice is an error at the second",
+  "expect_compile_error": true
+}

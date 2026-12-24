@@ -1,0 +1,4 @@
+{
+  "description": "a match on a variant naming a case the variant does not have is an error",
+  "expect_compile_error": true
+}

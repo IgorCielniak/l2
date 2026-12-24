@@ -265,6 +265,138 @@ word main 5 check puti cr -1 check puti cr 0 end
     end
 end
 
+# (a match of 7 values from -3 to 6, an elif chain of 5 tests of one
+# value, a match in a loop; 5 values 10 times apart stay a chain)
+test "-O3: a dense match or elif chain is a jump table"
+    "jt.sl" "import stdlib.sl
+word cls
+    match [-3] => 1 [-1] => 2 [0] => 3 [2] => 4 [3] => 5 [5] => 6 [6] => 7 [_] => 99 end
+end noinline
+word chain
+    dup 10 == if drop 100
+    elif dup 11 == if drop 110
+    elif dup 12 == if 7 +
+    elif dup 14 == if 2 *
+    elif dup 13 == if drop 130
+    elif dup 15 == if 3 -
+    elif dup 16 == if drop 160
+    else 1000 + end
+end noinline
+word loopy
+    0 swap for i in
+        r@ 6 % match [0] => 1 + [1] => 2 + [2] => 3 + [3] => 4 - [4] => 1 - [5] => 5 + end
+    end
+end noinline
+word sparse
+    match [1] => 1 [10] => 2 [100] => 3 [1000] => 4 [10000] => 5 [_] => drop 0 end
+end noinline
+word main
+    -5 13 for i in i -5 + cls puti 32 putc end cr
+    8 9 for i in i 8 + chain puti 32 putc end cr
+    10 loopy puti cr 37 loopy puti cr
+    1 sparse puti 10000 sparse puti 7 sparse puti cr
+    0
+end
+" write-scratch
+    let src srcn in
+        src srcn "jt" scratch-path "-O3" compile
+        "jt" scratch-path stdout-of
+        src srcn "jt0" scratch-path "-O0" compile
+        "jt0" scratch-path stdout-of assert-str=
+        src srcn "jt.asm" scratch-path "-O3 --emit-asm" compile
+        "jt.asm" read-scratch
+        let a an in
+            a an "wr_cls" "wr_chain:" body "jmp r11" assert-contains
+            a an "wr_chain" "wr_loopy:" body "jmp r11" assert-contains
+            a an "wr_loopy" "w_sparse:" body "jmp r11" assert-contains
+            a an "w_sparse" "w_main:" body "jmp r11" assert-not-contains
+        end
+    end
+end
+
+# (reads of the innermost and outer loops, by name and by number, past
+# cells of the return stack and in a with; ret, break and continue in them)
+test "-O3: words that read a loop's index go through the SSA form"
+    "li.sl" "import stdlib.sl
+word sumsq with n in 0 n @ for i in i i * + end end end noinline
+word nest 0 swap for i in 5 for j in i j * + 1 loop-index 0 loop-index - + end end end noinline
+word mix 0 swap for r@ + r@ 2 % if r@ >r 3 for k in k + end r> + end end end noinline
+word find with a n x in n @ for i in a @ i 8 * + @ x @ == if i ret end end -1 end end noinline
+word brk 0 swap for i in i 5 == if break end i 2 % if continue end i + end end noinline
+word iret 0 swap for i in dup 20 > if i 100 * + ret end i + 4 for dup 1000 > if ret end end end end noinline
+word two for i in i 3 == if i ret end end -1 end
+word calls 0 swap for i in i two + i 1 + for j in j + end end end noinline
+word stringy with a n in 0 n @ for i in a @ i + c@ '0' - i 1 + * + end end end noinline
+word main
+    10 sumsq puti cr 6 nest puti cr 7 mix puti cr
+    [ 4 8 15 16 23 42 ] dup 8 + 6 16 find puti cr dup 8 + 6 17 find puti cr drop
+    20 brk puti cr 30 iret puti cr 3 iret puti cr 6 calls puti cr
+    \"12345\" stringy puti cr
+    0 sumsq puti cr
+    0
+end
+" write-scratch
+    let src srcn in
+        l2s src srcn cmd_arg "-O3 --ir-report --no-cache -o" args "li" scratch-path cmd_arg run
+        "compiling with -O3 --ir-report" ok
+        err "not compiled" assert-not-contains
+        "li" scratch-path stdout-of
+        "285\n165\n56\n3\n-1\n6\n721\n3\n37\n55\n0\n" assert-str=
+    end
+end
+
+# (gcd2 is small: put in place, but where its call merges with another;
+# dm divides: not moved out of a loop that may not make it (maybe: in some
+# rounds), or may do something else first (late))
+test "-O3: equal calls of a pure word are one, and one a loop repeats goes before it"
+    "pu.sl" "import stdlib.sl
+import gvars.sl
+#gcd [*, a | b] -> [* | c]
+word gcd while dup 0 != do swap over % end drop end pure noinline
+#gcd2 [*, a | b] -> [* | c]
+word gcd2 while dup 0 != do swap over % end drop end pure
+#dm [*, a | b] -> [*, q | r]
+word dm 2dup / >r % r> swap end pure noinline
+word one with x y in x @ y @ gcd2 x @ y @ gcd2 + end end noinline
+word diff with x y in x @ y @ gcd2 y @ 5 gcd2 + end end noinline
+word maybe with x y n in 0 n @ for r@ 100 == if x @ y @ dm + + end end end end noinline
+word late with x y n in 0 n @ for r@ puti cr x @ y @ dm + + end end end noinline
+word early with x y n p in 0 n @ for p @ r@ ! x @ y @ dm + + end end end noinline
+word nest with x y n in 0 n @ for 3 for x @ y @ dm + + end end end end noinline
+word whil with x y n in 0 0 while dup n @ < do 1 + swap x @ y @ dm + + swap end drop end end noinline
+word loads with p x y in p @ @ x @ y @ dm + p @ @ + + x @ y @ dm - + end end noinline
+global g
+word main
+    12 18 one puti cr 12 18 diff puti cr
+    7 0 5 maybe puti cr
+    7 2 0 late puti cr 7 2 2 late puti cr
+    7 2 3 g early puti g @ puti cr
+    17 5 4 nest puti cr 17 5 4 whil puti cr 17 0 0 whil puti cr
+    g 17 5 loads puti cr
+    0
+end
+" write-scratch
+    let src srcn in
+        src srcn "pu" scratch-path "-O3" compile
+        "pu" scratch-path stdout-of
+        src srcn "pu0" scratch-path "-O0" compile
+        "pu0" scratch-path stdout-of assert-str=
+        src srcn "pu.asm" scratch-path "-O3 --emit-asm" compile
+        "pu.asm" read-scratch
+        let a an in
+            a an "wr_one" "wr_diff:" body "call wr_gcd2" count_of 1 assert=
+            a an "wr_diff" "wr_maybe:" body "call wr_gcd2" assert-not-contains
+            a an "wr_loads" "w_main:" body "call wr_dm" count_of 1 assert=
+            # (up to the loop's head)
+            a an "wr_early" "    align 16" body "call wr_dm" assert-contains
+            a an "wr_nest" "    align 16" body "call wr_dm" assert-contains
+            a an "wr_whil" "    align 16" body "call wr_dm" assert-contains
+            a an "wr_late" "    align 16" body "call wr_dm" assert-not-contains
+            a an "wr_maybe" "    align 16" body "call wr_dm" assert-not-contains
+        end
+    end
+end
+
 test "-O3: a register an :asm word called does not write is kept across the call"
     "am.sl" "import stdlib.sl
 word f

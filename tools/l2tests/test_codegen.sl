@@ -51,6 +51,21 @@ word body
     end
 end
 
+#word-body [*, asm, asm_len, name, name_len, end | end_len] -> [*, addr | len]
+# A word's own code at -O3: its register entry's (wr_NAME) when it has one,
+# as w_NAME then only loads the arguments and calls it, or is dropped with
+# no call left; else w_NAME's.
+word word-body
+    let a an w wn en enn in
+        "wr_" w wn str_cat
+        let r rn in
+            a an "\n" r rn str_cat ":" str_cat index_of 0 < if a an "w_" w wn str_cat
+            else a an r rn end
+            en enn body
+        end
+    end
+end
+
 #main-body [*, asm | asm_len] -> [*, addr | len]
 # main's code: from w_main: to its first ret.
 word main-body "w_main" "ret" body end
@@ -215,7 +230,7 @@ word main 1 2 ways puti cr 20 0 ways puti cr 3 0 ways puti cr 0 end
                 src srcn nm nmn scratch-path "-O3" compile
                 nm nmn scratch-path stdout-of "3\n0\n3\n" assert-str=
                 src srcn nm nmn ".asm" str_cat scratch-path "-O3 --emit-asm" compile
-                nm nmn ".asm" str_cat read-scratch "_ways:" "w_main:" body
+                nm nmn ".asm" str_cat read-scratch "ways" "w_main:" word-body
             end
         end
     end

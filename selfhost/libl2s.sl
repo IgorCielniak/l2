@@ -1507,18 +1507,20 @@ end
 # level's, which only its own run called, and its words have no names a
 # text can use.
 
-inline word ev-snap-n 23 end
+inline word ev-snap-n 25 end
 
 #ev-snap [*] -> [* | snap]
 # The tables' sizes (halloc'd, ev-snap-n cells): the ones ev-reclaim
 # gives back first (8), then the ones that tell whether it can (the
-# last, top-n, the top-level words read).
+# last, top-n, the top-level words read), then the tokens' positions and
+# the texts injected at them (given back too).
 word ev-snap
     ev-snap-n 8 * halloc
     with b in
         nwords @ lg-n @ ncalls @ nrefs @ code-next @ nfiles @ src-free @ ct-free @
         kept-n @ nstrings @ nbss @ nalias @ flt-n @ ct-data-n @ ct-bss-n @ ct-pre-n @
         st-n @ syscall-put @ mt-n @ ds-n @ ndefs @ data-next @ top-n @
+        tok-count @ ptop-n @
         ev-snap-n for b @ r@ 1 - 8 * + swap ! end
         b @
     end
@@ -1545,12 +1547,12 @@ word ev-reclaim
         # (not in compile-time code: the compile of another text is going on)
         ct-calls @ 0 != if ret end
         # (top-n, the last, counts its top-level words)
-        a @ b @ 8 ev-snap-n 1 - ev-snap-same? not if ret end
+        a @ b @ 8 22 ev-snap-same? not if ret end
         # (its words are its top-level code's)
         b @ @ a @ @ - b @ 176 + @ a @ 176 + @ - != if ret end
         ev-snap
         with c in
-            b @ c @ 0 ev-snap-n ev-snap-same? c @ hfree not if ret end
+            b @ c @ 0 23 ev-snap-same? c @ hfree not if ret end
         end
         a @ @ b @ @
         with lo hi in
@@ -1583,6 +1585,9 @@ word ev-reclaim
         end
         nwords a @ @ ! lg-n a @ 8 + @ ! kd-notes-cut ncalls a @ 16 + @ ! nrefs a @ 24 + @ !
         code-next a @ 32 + @ ! nfiles a @ 40 + @ ! src-free a @ 48 + @ ! ct-free a @ 56 + @ !
+        # (the literal read last and the reader's record were the eval's)
+        a @ 192 + @ ptop-drop
+        tok-count a @ 184 + @ ! li-lit-tc -2 ! cli-lit-tc -2 ! pl-fr 0 !
     end
 end
 

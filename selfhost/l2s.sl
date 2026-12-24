@@ -1766,7 +1766,7 @@ word cov-mark-tok
         f @ 0 == if ret end
         cur-def @ cv-def @ == f @ cv-file @ == and ln @ cv-line @ == and not if
             cv-def cur-def @ ! cv-file f @ ! cv-line ln @ !
-            cv-tab @ 0 == if 262144 32 * ct-alloc cv-tab swap ! end
+            cv-tab @ 0 == if 262144 32 * zero-pages cv-tab swap ! end
             cv-n @ 262144 < if
                 cv-tab @ cv-n @ 32 * +
                 with t in
@@ -5710,7 +5710,7 @@ end
 word ev-json
     with k v in
         k @ 2 == k @ 8 == or if
-            ev-jstk @ 0 == if 1024 8 * ct-alloc ev-jstk swap ! end
+            ev-jstk @ 0 == if 1024 8 * zero-pages ev-jstk swap ! end
             ev-jn @
             with d in
                 d @ 1024 >= if ev-jcyc 1 ! "null" tb-append ret end
@@ -9008,7 +9008,7 @@ word ptop-at
             "l2s keeps at most 268435456 injections" l2s-die
         end
         ptop-tab @ n @ 12 shr 8 * +
-        dup @ 0 == if 4096 64 * ct-alloc over swap ! end
+        dup @ 0 == if 4096 64 * zero-pages over swap ! end
         @ n @ 4095 band 64 * +
     end
 end
@@ -11074,7 +11074,7 @@ end
 word rg-note
     with r in
         cur-def @ if
-            rg-tab @ 0 == if 64 16 * ct-alloc rg-tab swap ! end
+            rg-tab @ 0 == if 64 16 * zero-pages rg-tab swap ! end
             rg-n @ 64 < if
                 rg-tab @ rg-n @ 16 * +
                 with q in q @ r @ ! q @ 8 + cur-def @ ! end
@@ -17838,7 +17838,7 @@ end
 # macros' nodes added up by macro.
 word mprof-rows
     tr-calibrate
-    mprof-tab @ 0 == if 4096 48 * ct-alloc mprof-tab swap ! end
+    mprof-tab @ 0 == if 4096 48 * zero-pages mprof-tab swap ! end
     mprof-n 0 !
     tr @ 88 + @ mprof-node
 end
@@ -17866,7 +17866,7 @@ end
 word xm-note
     xm-on @ 0 == if drop drop ret end
     with s n in
-        xm-tab @ 0 == if 65536 24 * ct-alloc xm-tab swap ! end
+        xm-tab @ 0 == if 65536 24 * zero-pages xm-tab swap ! end
         xm-n @ if
             xm-tab @ xm-n @ 1 - 24 * +
             with t in
@@ -18047,7 +18047,7 @@ word xm-chain
         end
         ch @ 8 fr @ list-push
         v @ ch @ xm-frame-add
-        xm-tk @ 0 == if 65536 24 * ct-alloc xm-tk swap ! end
+        xm-tk @ 0 == if 65536 24 * zero-pages xm-tk swap ! end
         xm-tkn @ 65536 < if
             xm-tk @ xm-tkn @ 24 * +
             with q in q @ a @ ! q @ 8 + n @ ! q @ 16 + ch @ ! end
@@ -18181,7 +18181,7 @@ end
 #xm-frame-add [*, token | frame] -> [*]
 word xm-frame-add
     with v fr in
-        xm-ch @ 0 == if 65536 16 * ct-alloc xm-ch swap ! end
+        xm-ch @ 0 == if 65536 16 * zero-pages xm-ch swap ! end
         xm-chn @ 65536 < if
             xm-ch @ xm-chn @ 16 * +
             with t in t @ v @ ! t @ 8 + fr @ ! end
@@ -18239,7 +18239,7 @@ end
 # An expansion begun (told failed when an error
 # unwinds it).
 word xa-push
-    xa-tab @ 0 == if 64 24 * ct-alloc xa-tab swap ! end
+    xa-tab @ 0 == if 64 24 * zero-pages xa-tab swap ! end
     xa-n @ 64 < if
         xa-tab @ xa-n @ 24 * +
         with e a n q in q @ e @ ! q @ 8 + a @ ! q @ 16 + n @ ! end
@@ -20436,7 +20436,7 @@ end
 # The string of the unit of the file (its device and inode; its path
 # when it has none) under the alias (an 0: none), made the first time.
 word ns-unit
-    ns-units @ 0 == if 4096 64 * ct-alloc ns-units swap ! end
+    ns-units @ 0 == if 4096 64 * zero-pages ns-units swap ! end
     with dev ino pa pn aa an in
         ns-nunits @ for
             ns-nunits @ r@ - 64 * ns-units @ +
@@ -20829,7 +20829,7 @@ word ns-only-line
             t t4 @ !
         end
         # (the line keeps its names)
-        ns-skips @ 0 == if 64 16 * ct-alloc ns-skips swap ! end
+        ns-skips @ 0 == if 64 16 * zero-pages ns-skips swap ! end
         ns-nskip @ 64 < if
             t @ e @ over - 10 index_of_byte dup 0 < if drop e @ else t @ + end
             ns-skips @ ns-nskip @ 16 * + dup s @ ! 8 + swap !
@@ -21092,7 +21092,7 @@ word ns-rename-text
                                 with h in
                                     last @ a @ over - src-append
                                     # (not in the file: its origins skip it)
-                                    ains-tab @ 0 == if 65536 16 * ct-alloc ains-tab swap ! end
+                                    ains-tab @ 0 == if 65536 16 * zero-pages ains-tab swap ! end
                                     ains-n @ 65536 < if
                                         ains-tab @ ains-n @ 16 * + dup src-free @ ! 8 + h @ 40 + @ !
                                         ains-n ains-n @ 1 + !
@@ -23507,7 +23507,7 @@ word compile-cimport
             while q @ file @ 40 + @ > if q @ 1 - c@ '\n' != else 0 end do q q @ 1 - ! end
             cimp-ls q @ !
         end
-        cimp-tab @ 0 == if 1024 32 * ct-alloc cimp-tab swap ! end
+        cimp-tab @ 0 == if 1024 32 * zero-pages cimp-tab swap ! end
         cimp-n @ 1024 < if
             cimp-tab @ cimp-n @ 32 * +
             dup cimp-a @ ! dup 8 + cimp-e @ ! dup 16 + cimp-ls @ ! 24 + cimp-f @ !
@@ -24913,7 +24913,7 @@ inline :asm ctb-floor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e80] } ;
 #ctb-push [* | kind] -> [*]
 # A block opens at the token.
 word ctb-push
-    ctb-tab @ 0 == if ctb-tab 4096 32 * ct-alloc ! end
+    ctb-tab @ 0 == if ctb-tab 4096 32 * zero-pages ! end
     ctb-n @ 4096 >= if
         "compile-time code nests its blocks too deeply" fail-tok
     end
@@ -27712,7 +27712,7 @@ inline :asm ct-failed-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4520] } 
 
 #ct-failed-add [* | rec] -> [*]
 word ct-failed-add
-    ct-failed @ 0 == if ct-failed 256 8 * ct-alloc ! end
+    ct-failed @ 0 == if ct-failed 256 8 * zero-pages ! end
     ct-failed-n @ 256 < if
         ct-failed @ ct-failed-n @ 8 * + swap !
     else
@@ -32233,7 +32233,7 @@ end
 # its tokens after: see rwp-text; see rw-preview).
 word rwp-add
     with a e l in
-        rwp-tab @ 0 == if 4096 40 * ct-alloc rwp-tab swap ! end
+        rwp-tab @ 0 == if 4096 40 * zero-pages rwp-tab swap ! end
         rwp-n @ 4096 < if
             rwp-tab @ rwp-n @ 40 * +
             dup a @ ! dup 8 + e @ ! dup 16 + l @ ! dup 24 + 0 ! 32 + 0 !
@@ -34236,7 +34236,7 @@ word hook-call
             hf @ and if
                 list-make dup 8 hf @ list-push
                 with ch in
-                    xm-tk @ 0 == if 65536 24 * ct-alloc xm-tk swap ! end
+                    xm-tk @ 0 == if 65536 24 * zero-pages xm-tk swap ! end
                     xm-tkn @ 65536 < if
                         xm-tk @ xm-tkn @ 24 * +
                         with q in q @ cur @ ! q @ 8 + src-end @ cur @ - ! q @ 16 + ch @ ! end
@@ -34299,7 +34299,7 @@ word run-hooks
         # (the ct-parser-set-token-hook one: in the chain by its
         # registration, as the Python compiler's)
         tok-hook @ if
-            tg-ent @ 0 == if 48 ct-alloc tg-ent swap ! end
+            tg-ent @ 0 == if 48 zero-pages tg-ent swap ! end
             tg-ent @
             with k in
                 k @ tg-id @ ! k @ 16 + tok-hook @ ! k @ 24 + 0 !
@@ -36783,7 +36783,7 @@ inline :asm na-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xff0] } ;
 # The definition's name is at addr in the source.
 word name-at-add
     with e a in
-        na-tab @ 0 == if 4096 16 * ct-alloc na-tab swap ! end
+        na-tab @ 0 == if 4096 16 * zero-pages na-tab swap ! end
         na-n @ 4096 < if
             na-tab @ na-n @ 16 * +
             with q in q @ e @ ! q @ 8 + a @ ! end
@@ -39524,7 +39524,7 @@ word xr-at
             "l2s keeps at most 268435456 expansions" l2s-die
         end
         xr-tab @ n @ 12 shr 8 * +
-        dup @ 0 == if 4096 96 * ct-alloc over swap ! end
+        dup @ 0 == if 4096 96 * zero-pages over swap ! end
         @ n @ 4095 band 96 * +
     end
 end
@@ -39545,7 +39545,7 @@ end
 # A macro's output a running macro's body added to its own (its place in
 # the text emitted).
 word xp-add
-    xp-tab @ 0 == if 256 64 * ct-alloc xp-tab swap ! end
+    xp-tab @ 0 == if 256 64 * zero-pages xp-tab swap ! end
     xp-n @ 256 < if
         xp-n @ 64 * xp-tab @ +
         with s e d ta tn t src q in
@@ -40096,7 +40096,7 @@ inline :asm rs-nregs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xee0] } ;   
 #rs-region-add [*, addr | n] -> [*]
 # A text ct-definition-register-source reads.
 word rs-region-add
-    rs-regs @ 0 == if 4096 16 * ct-alloc rs-regs swap ! end
+    rs-regs @ 0 == if 4096 16 * zero-pages rs-regs swap ! end
     rs-nregs @ 4096 < if
         rs-nregs @ 16 * rs-regs @ +
         with a n q in
@@ -40431,7 +40431,7 @@ word sbo-add
     dup def-places
     with e a n in
         a @ 0 == sbo-n @ 4096 >= or if ret end
-        sbo-tab @ 0 == if sbo-tab 4096 32 * ct-alloc ! end
+        sbo-tab @ 0 == if sbo-tab 4096 32 * zero-pages ! end
         sbo-n @ 32 * sbo-tab @ +
         with q in
             q @ e @ @ ! q @ 8 + e @ 8 + @ ! q @ 16 + a @ ! q @ 24 + n @ !
@@ -46119,7 +46119,7 @@ word tr-ct-rows
     tr-calibrate
     tr-agg
     with tab in
-        ctp-tab @ 0 == if 4096 32 * ct-alloc ctp-tab swap ! end
+        ctp-tab @ 0 == if 4096 32 * zero-pages ctp-tab swap ! end
         ctp-n 0 !
         nwords @ for
             nwords @ r@ -
@@ -46195,7 +46195,7 @@ word ct-exec-begin
             pl @ "runtime_mode" 0 cx-rt @ map-sput
             "ct.execute.begin" pl @ ev-publish
         end
-        cx-tab @ 0 == if 4096 24 * ct-alloc cx-tab swap ! end
+        cx-tab @ 0 == if 4096 24 * zero-pages cx-tab swap ! end
         cx-n @
         dup 4096 < if
             dup 24 * cx-tab @ +
@@ -46239,7 +46239,7 @@ word ct-exec-unwind
     ev-sb @ if ev-cx @ else 0 end
     with fl in
         cx-n @ fl @ > if
-            cx-sv @ 0 == if 4096 24 * ct-alloc cx-sv swap ! end
+            cx-sv @ 0 == if 4096 24 * zero-pages cx-sv swap ! end
             cx-tab @ fl @ 24 * + cx-sv @ cx-n @ fl @ - 24 * copy-bytes
             cx-sv-n cx-n @ fl @ - !
             while cx-n @ fl @ > do
@@ -46710,7 +46710,7 @@ inline :asm wa-blocks [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4528] } ; 
 
 #wa-block [* | depth] -> [* | addr]
 word wa-block
-    wa-blocks @ 0 == if wa-blocks 4097 16 * ct-alloc ! end
+    wa-blocks @ 0 == if wa-blocks 4097 16 * zero-pages ! end
     4096 min 16 * wa-blocks @ +
 end
 
@@ -47786,7 +47786,7 @@ word b-inject
                 # all: read as it is, as rw-put's)
                 2drop
                 pl-off @ pl-off 1 ! >r v @ @ str-text tb-token r> pl-off swap !
-                tr-tab @ 0 == if o-max 32 * ct-alloc tr-tab swap ! end
+                tr-tab @ 0 == if o-max 32 * zero-pages tr-tab swap ! end
                 tr-n @ o-max < if
                     tr-tab @ tr-n @ 32 * +
                     with q in
@@ -51677,7 +51677,7 @@ word repl-run
                     tn @ 0 == if continue end
                 end
                 # (the pending input: its own buffer, past the builder's)
-                qa @ 0 == if 1048576 ct-alloc qa swap ! end
+                qa @ 0 == if 1048576 zero-pages qa swap ! end
                 ln @ 0 > if la @ ln @ + 1 - c@ '\\' == else 0 end
                 with more in
                     more @ if ln ln @ 1 - ! end
@@ -51716,7 +51716,7 @@ end
 word repl-eval
     ct-rtstr 0 !
     with a n in
-        top-list @ 0 == if 0x80000 ct-alloc top-list swap ! end
+        top-list @ 0 == if 0x80000 zero-pages top-list swap ! end
         top-cnt 0 !
         top-eval 2 !
         a @ n @ "<repl>" compile-text
@@ -54766,7 +54766,7 @@ word md-run
         else
             md-pend-n @ 64 >= if "[definition-modifier-invalid] too many modifiers before a definition" md-ctx-fail end
             md-pend-n @ 0 == if md-q-n 0 ! md-inl 0 ! end
-            md-pend @ 0 == if md-pend 64 40 * ct-alloc ! md-q 1024 48 * ct-alloc ! end
+            md-pend @ 0 == if md-pend 64 40 * zero-pages ! md-q 1024 48 * zero-pages ! end
             md-pend @ md-pend-n @ 40 * +
             dup m @ ! dup 8 + tok @ ! dup 16 + tok-len @ ! dup 24 + tok-line @ ! 32 + file @ !
             md-pend-n md-pend-n @ 1 + !
@@ -54999,7 +54999,7 @@ end
 # modifiers (once: a body given again before that replaces the text).
 word md-set-body
     with e b in
-        md-bodies @ 0 == if md-bodies 1024 16 * ct-alloc ! md-redef 64 16 * ct-alloc ! end
+        md-bodies @ 0 == if md-bodies 1024 16 * zero-pages ! md-redef 64 16 * zero-pages ! end
         0 md-bodies-n @
         with done i in
             while i @ 0 > do
@@ -55221,7 +55221,7 @@ word b-modifier-define
                 dup 0 == if
                     drop
                     md-n @ 256 >= if "[definition-modifier-invalid] ct-modifier-define: too many modifiers" fail-tok end
-                    md-tab @ 0 == if md-tab 256 32 * ct-alloc ! end
+                    md-tab @ 0 == if md-tab 256 32 * zero-pages ! end
                     md-tab @ md-n @ 32 * +
                     md-n md-n @ 1 + !
                 end
@@ -59057,7 +59057,7 @@ word compile-source
                 cur ra @ ! src-end re @ ! lineno 1 !
                 fe-unit u @ ! fe-raw 1 !
                 # (its text's tokens have the frontend's frame)
-                fe-rg @ 0 == if 64 24 * ct-alloc fe-rg swap ! end
+                fe-rg @ 0 == if 64 24 * zero-pages fe-rg swap ! end
                 fe-rgn @ 64 < if
                     fe-rgn @ 24 * fe-rg @ +
                     dup ra @ ! dup 8 + re @ ! 16 + u @ !
@@ -60310,7 +60310,7 @@ word cov-guard-point
             f @ 0 == if ret end
             cv-emw @ cv-ddef @ == f @ cv-dfile @ == and ln @ cv-dline @ == and not if
                 cv-ddef cv-emw @ ! cv-dfile f @ ! cv-dline ln @ !
-                cv-tab @ 0 == if 262144 32 * ct-alloc cv-tab swap ! end
+                cv-tab @ 0 == if 262144 32 * zero-pages cv-tab swap ! end
                 cv-n @ 262144 < if
                     cv-tab @ cv-n @ 32 * +
                     with t in
@@ -60341,7 +60341,7 @@ word cov-point
         f @ 0 == if ret end
         cv-emw @ cv-def @ == f @ cv-file @ == and ln @ cv-line @ == and if ret end
         cv-def cv-emw @ ! cv-file f @ ! cv-line ln @ !
-        cv-tab @ 0 == if 262144 32 * ct-alloc cv-tab swap ! end
+        cv-tab @ 0 == if 262144 32 * zero-pages cv-tab swap ! end
         cv-n @ 262144 < if
             cv-tab @ cv-n @ 32 * +
             with t in

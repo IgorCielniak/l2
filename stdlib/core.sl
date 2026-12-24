@@ -258,14 +258,6 @@ inline :asm _threads_on? {
 }
 ;
 
-# must-use and pure for a compiler that does not have the modifiers (the
-# seed, until it is made again): nothing.  One that has them never runs
-# these.
-word must-use end
-immediate compile-only
-word pure end
-immediate compile-only
-
 #r@ [*] -> [* | x]  R: [* | x] -> [* | x]
 # A copy of the top of the return stack (a `for` loop's counter, or what >r pushed).
 :asm r@ {

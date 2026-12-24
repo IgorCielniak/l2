@@ -57459,7 +57459,7 @@ end
 # else before the next definition).
 word md-top?
     md-here
-    dup 0 == if ret end
+    dup 0 == if drop 0 ret end
     md-eb @ 0 == if ct-eb-n @ 1 + md-eb! end
     >r md-ctx-save r> md-run md-ctx-restore
     1
@@ -66336,7 +66336,7 @@ word rc-std-call?
         let o:CodeOp in
             o.kind@ 7 != if 0 ret end
             o.x@ o.y@ a n s= not if 0 ret end
-            o rc-res dup 0 == if ret end
+            o rc-res dup 0 == if drop 0 ret end
             lw-rec Def.file@ file-stdlib?
         end
     end

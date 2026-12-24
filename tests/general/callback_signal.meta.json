@@ -1,0 +1,6 @@
+{
+  "description": "a signal in a callback's word: the handler takes the stacks as they are then",
+  "libs": [
+    "libc.so.6"
+  ]
+}

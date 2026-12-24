@@ -195,6 +195,21 @@ test "--word-table emits l2_word_table"
     prog "--word-table" asm-of "l2_word_table" count-lines-with 0 assert>
 end
 
+test "--no-gs, and which programs find the thread's block through GS"
+    "import stdlib.sl\nimport except.sl\n#may [* | n] -> [*]\nword may 0 < if 7 throw end end\nword f defer 1 puti cr end -1 may end\nword main try f catch puti cr end 0 end\n"
+    let p pn in
+        p pn "" asm-of 2dup "[gs:152]" count-lines-with 0 assert>
+        "call l2_gs_start" count-lines-with 1 assert=
+        p pn "--no-gs" asm-of 2dup "[gs:152]" count-lines-with 0 assert=
+        "l2_gs_start" count-lines-with 0 assert=
+        p pn "--artifact obj" asm-of "[gs:152]" count-lines-with 0 assert=
+        # (no such scope: no system call)
+        prog "" asm-of "l2_gs_start" count-lines-with 0 assert=
+        "gs" p pn "-o gs --no-gs" build code 0 assert=
+        "gs" exe out "1\n7\n" assert-str=
+    end
+end
+
 test "--dump-ir prints the SSA form of -O3"
     "ir" prog "-O3 --dump-ir --no-artifact" build
     code 0 assert=

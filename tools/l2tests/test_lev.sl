@@ -656,6 +656,15 @@ test "a crash: lev ends at once by the signal, the changes written and where the
     "one\n" "Ax^[:l2 tb_new buf-new 1 Buf.tb! 0 g_script_depth! 0 @" crash-run
     code 139 assert= err "\n  a buffer could not be written\n" assert-contains recovered "onex\n" assert-str=
     "one\n" "Ax^[:l2 0 g_script_depth! 1 g_bufs! 0 @" crash-run code 139 assert= err "lev: crashed (SIGSEGV)" assert-starts-with
+    # (an overflow of a stack, by lev's own code: it says which)
+    "one\n" "Ax^[:l2 word ff begin 1 again end\r\n:l2 0 g_script_depth! ff" crash-run
+    code 139 assert= err "lev: crashed (data stack overflow)\n  c.txt: its changes are in " assert-starts-with recovered "onex\n" assert-str=
+    "one\n" "Ax^[:l2 word ff begin 1 >r again end\r\n:l2 0 g_script_depth! ff" crash-run
+    code 139 assert= err "lev: crashed (return stack overflow)\n  c.txt: its changes are in " assert-starts-with recovered "onex\n" assert-str=
+    "one\n" "Ax^[:l2 word ff ff 1 end\r\n:l2 0 g_script_depth! ff" crash-run
+    code 139 assert= err "lev: crashed (native stack overflow)\n  c.txt: its changes are in " assert-starts-with recovered "onex\n" assert-str=
+    # (in a script: its error, and lev goes on)
+    "one\n" "Ax^[:l2 word ff begin 1 again end\r\n:l2 ff" crash-run code 0 assert= last-row "script: it faulted: data stack overflow" assert-str= out " 1 onex" assert-contains
     # (the same fault in a script: its error, and the heap still works)
     "one\n" ":l2 12345 hfree\r\nAx^[:w" crash-run code 0 assert= "c.txt" read-scratch "onex\n" assert-str=
 end

@@ -30,7 +30,7 @@ inline :asm jmp {
 # reserve it, TLS_SIZE bytes, with the stacks), and `tls` is a
 # lea and a test; after it (l2_tls_on, a cell the compilers emit, set) the
 # GS segment's base is the running thread's header:
-#   [gs:0]  the header itself      [gs:8]  its block
+#   [gs:0]  the header itself      [gs:8]  its block, 128 bytes after it
 #   [gs:16] its list literals' capture block (list_capture_sp's layout:
 #           the count, then 1024 cells)
 #   [gs:24] its data stack's top   [gs:32] its data stack's lowest cell
@@ -44,7 +44,7 @@ inline :asm jmp {
 # (the main thread's: __tls_main, list_capture_sp, dstack_top, dstack,
 # the compilers' l2_c_stacks).  The TLS_HDR_ constants name the cells;
 # code that starts threads of its own (not threads.sl's) gives each such
-# a header and sets GS to it (arch_prctl ARCH_SET_GS) before it runs L2
+# a header, its block after it, and sets GS to it (arch_prctl) before L2
 # code.  A callback C calls on a thread whose thread pointer is not its
 # header's (one C started: pthread_create's) gets a header, a block and
 # stacks of its own first, which it keeps until the program ends.  The

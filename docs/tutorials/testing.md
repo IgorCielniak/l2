@@ -389,6 +389,34 @@ end
 The tests also run under `--ct-run-main` and `--script`, where the compiler runs
 `main` itself (`--ct-argv ARG` passes the runner its options).
 
+## Tests in the program itself
+
+A program with a `main` of its own can hold its tests beside the words they check:
+write them as words, with `test` after the `end`.
+
+```l2
+import stdlib.sl
+import test.sl
+
+#double [* | x] -> [* | y]
+word double 2 * end
+
+word doubles
+  4 double 8 assert=
+  0 double 0 assert=
+end test
+
+word main 21 double puti cr 0 end
+```
+
+```output
+42
+```
+
+A plain build leaves these words out, as nothing calls them. `l2s -p test app.sl --run`
+loads the plugin `test`, which makes a program that runs them instead of `main`; the
+runner's options go after `--` (`-- --format tap`).
+
 ## Tests that drive the compiler
 
 The suites in `tools/l2tests` test the compilers themselves (every check of the

@@ -917,6 +917,10 @@ word lk-obj-syms
             while k @ o @ 48 + @ < do
                 o @ k @ lk-sym
                 with s in
+                    # (an IFUNC needs an IRELATIVE relocation the own linker does not write)
+                    s @ 4 + c@ 15 band 10 == s @ 6 + u16@ 0 != and if
+                        "an IFUNC symbol (STT_GNU_IFUNC), " o @ s @ lk-sym-name lk-unsupported-s
+                    end
                     k @ o @ 88 + @ >= s @ 4 + c@ 4 shr 0 != and if
                         o @ s @ lk-sym-name lk-gsym
                         with g in

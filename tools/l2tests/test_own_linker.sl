@@ -611,6 +611,21 @@ test "--linker own refuses what only ld links"
     "p" exe-out "3\n" assert-str=
 end
 
+# (an IFUNC's callers need the address its resolver returns: ld's, the
+# own linker called the resolver itself)
+test "--linker own refuses an IFUNC"
+    need-tools
+    "fi.c" "static long impl(void) { return 11; }\nstatic long (*pick(void))(void) { return impl; }\nlong fi_get(void) __attribute__((ifunc(\"pick\")));\n" write-scratch 2drop
+    "cc -O2 -c fi.c -o fi.o && rm -f libfi.a && ar rcs libfi.a fi.o" sh-ok
+    "p.sl" "import stdlib.sl\nextern long fi_get()\nword main fi_get puti cr 0 end\n" write-scratch 2drop
+    "p.sl --no-cache libfi.a -o p --linker own" comp-cmd no-env run
+    rc 1 assert=
+    err "[error] linker own: an IFUNC symbol (STT_GNU_IFUNC), fi_get" assert-contains
+    "p.sl --no-cache libfi.a -o p -v" build
+    err "; using ld" assert-contains
+    "p" exe-out "11\n" assert-str=
+end
+
 test "--linker and L2_LINKER's values"
     "p.sl" "import stdlib.sl\nextern long labs(long x)\nword main -3 labs drop 0 end\n" write-scratch 2drop
     "p.sl --no-cache -o p --linker gold" comp-cmd no-env run

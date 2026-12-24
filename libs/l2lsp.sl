@@ -403,29 +403,113 @@ word __ll_name
     end
 end
 
-#__ll_field_words [*, prefix, prefix_len, file, struct, keyword, field, cstruct | at] -> [*]
-# The words a struct's field makes: S.F.offset, S.F.size, S.F@ and S.F!.
-word __ll_field_words
-    with pa pn f s kw fl cs at in
-        f @ s @ __ll_tok_text f @ fl @ __ll_tok_text
-        with sa sn fa fn in
-            ".offset" ".size" "@" "!"
-            4 for
-                with xa xn in
-                    pa @ pn @ sa @ sn @ "." str_cat fa @ fn @ str_cat xa @ xn @ str_cat __ll_name
-                    let na nn in
-                        xn @ 1 == if
-                            xa @ c@ 64 == if "[* | ptr] -> [* | value]" else "[*, ptr | value] -> [*]" end
-                        else
-                            "[*] -> [* | bytes]"
+#__ll_field_word [*, prefix, prefix_len, base, base_len, file, at, keyword, suffix, suffix_len, effect | effect_len] -> [*]
+# One of the words of a struct's field (base: STRUCT.FIELD).
+word __ll_field_word
+    let pa pn ba bn f at kw xa xn ea en in
+        ba bn xa xn str_cat
+        let na nn in
+            pa pn na nn __ll_name LD_FIELD f at kw ea en __ll_add_def
+            na nn str_free
+        end
+    end
+end
+
+#__ll_field_type [*, prefix, prefix_len, file | at] -> [*, struct, scalar | array]
+# The type after a field's name at token `at`: the definition of the struct
+# it is (-1: none), whether @ and ! read and set it, and whether it is an
+# array.
+word __ll_field_type
+    let pa pn f at in
+        f at __ll_next
+        with t in
+            f t @ __ll_tok_text "struct" streq if t f t @ __ll_next ! end
+            t @ f _ll_ftoks ll_ntoks >= if -1 1 0 ret end
+            f t @ __ll_tok_text
+            let ta tn in
+                pa pn ta tn __ll_name
+                let na nn in
+                    # (a kind has no .size)
+                    na nn ".size" str_cat 2dup ll_find 0 >= rot rot str_free if na nn ll_find else -1 end
+                    na nn str_free
+                    ta tn __ll_number? if ta tn "1" streq ta tn "2" streq or ta tn "4" streq or ta tn "8" streq or else 1 end
+                    # (a count: the last token before the next field or end)
+                    t f t @ __ll_next !
+                    while t @ f _ll_ftoks ll_ntoks < do
+                        f t @ __ll_tok_text
+                        let xa xn in
+                            xa xn "field" streq xa xn "cfield" streq or xa xn "end" streq or if 0 ret end
+                            xa xn __ll_number? if 1 ret end
                         end
-                        let ea en in
-                            na nn LD_FIELD f @ at @ kw @ ea en __ll_add_def
-                        end
+                        t f t @ __ll_next !
                     end
+                    0
                 end
             end
         end
+    end
+end
+
+#__ll_field_words [*, prefix, prefix_len, file, struct, keyword, field | at] -> [*]
+# The words a struct's field makes: S.F.offset, S.F.size, S.F.addr, S.F@
+# and S.F!, an array's S.F.count, S.F[], S.F@[] and S.F![], and those of the
+# fields of a struct in it (S.F.G@).
+word __ll_field_words
+    let pa pn f s kw fl at in
+        f s __ll_tok_text "." str_cat f fl __ll_tok_text str_cat
+        let ba bn in
+            pa pn f fl __ll_field_type
+            let inner scalar array in
+                pa pn ba bn f at kw ".offset" "[*] -> [* | bytes]" __ll_field_word
+                pa pn ba bn f at kw ".size" "[*] -> [* | bytes]" __ll_field_word
+                pa pn ba bn f at kw ".addr" "[* | ptr] -> [* | addr]" __ll_field_word
+                array if
+                    pa pn ba bn f at kw ".count" "[*] -> [* | n]" __ll_field_word
+                    pa pn ba bn f at kw "[]" "[*, ptr | i] -> [* | addr]" __ll_field_word
+                end
+                inner 0 >= if
+                    array not if pa pn ba bn f at kw inner __ll_inner_words end
+                elif scalar if
+                    pa pn ba bn f at kw array if "@[]" "[*, ptr | i] -> [* | value]" else "@" "[* | ptr] -> [* | value]" end __ll_field_word
+                    pa pn ba bn f at kw array if "![]" "[*, ptr, i | value] -> [*]" else "!" "[*, ptr | value] -> [*]" end __ll_field_word
+                end
+            end
+            ba bn str_free
+        end
+    end
+end
+
+#__ll_inner_words [*, prefix, prefix_len, base, base_len, file, at, keyword | def] -> [*]
+# The words of the fields of the struct def, in the field `base` of another.
+word __ll_inner_words
+    let pa pn ba bn f at kw d in
+        d ll_def_name nip
+        d 1 +
+        with sn i in
+            while i @ ll_ndefs < if i @ 2 ll_def LD_FIELD == i @ ll_def_name d ll_def_name starts_with? and else 0 end do
+                i @ ll_def_name sn @ - swap sn @ + swap
+                let xa xn in
+                    # (the struct's own .size and .align and its .[] are at its name)
+                    i @ 4 ll_def d 4 ll_def != if
+                        pa pn ba bn f at kw xa xn i @ ll_effect __ll_field_word
+                    end
+                end
+                i i @ 1 + !
+            end
+        end
+    end
+end
+
+#__ll_type_name? [*, file | i] -> [* | flag]
+# Whether the `struct` at token i is a part of a C type (a cfield's or a C
+# declaration's), not a definition.
+word __ll_type_name?
+    let f i in
+        i 0 > if f i 1 - __ll_tok_text else "" end
+        let a n in
+            a n "extern" streq a n "callback" streq or a n "(" streq or a n "," streq or a n "const" streq or if 1 ret end
+        end
+        i 1 > if f i 2 - __ll_tok_text "cfield" streq else 0 end
     end
 end
 
@@ -446,6 +530,8 @@ word __ll_struct
                     pa pn na nn ".align" str_cat __ll_name LD_FIELD f f _ll_ftoks s 0 ll_tok
                     f _ll_ftoks i 0 ll_tok "[*] -> [* | bytes]" __ll_add_def
                 end
+                pa pn na nn ".[]" str_cat __ll_name LD_FIELD f f _ll_ftoks s 0 ll_tok
+                f _ll_ftoks i 0 ll_tok "[*, base | i] -> [* | ptr]" __ll_add_def
             end
             f s __ll_next
             with j in
@@ -457,7 +543,7 @@ word __ll_struct
                             f j @ __ll_next
                             let fl in
                                 fl f _ll_ftoks ll_ntoks < if
-                                    pa pn f s f _ll_ftoks i 0 ll_tok fl kw
+                                    pa pn f s f _ll_ftoks i 0 ll_tok fl
                                     f _ll_ftoks fl 0 ll_tok __ll_field_words
                                 end
                             end
@@ -852,7 +938,7 @@ word __ll_scan
                         ta tn "global" streq ta tn "sized_global" streq or if pa pn f i LD_GLOBAL __ll_simple end
                         ta tn "extern" streq if pa pn f i __ll_extern end
                         ta tn "callback" streq if pa pn f i __ll_callback end
-                        ta tn "struct" streq if pa pn f i 0 __ll_struct drop end
+                        ta tn "struct" streq if f i __ll_type_name? else 1 end not if pa pn f i 0 __ll_struct drop end
                         ta tn "cstruct" streq ta tn "cunion" streq or if pa pn f i 1 __ll_struct drop end
                         ta tn "import" streq if f i __ll_import end
                     end
@@ -1455,6 +1541,49 @@ word ll_rows_free
     end
 end
 
+#__ll_local_kind [*, file, i, name | name_len] -> [*, kind | kind_len]
+# The kind of the let name (NAME:KIND in a let block's header before token
+# i, in the same definition; "" for none).
+word __ll_local_kind
+    let f i a n in
+        i 1 -
+        while dup 0 >= do
+            f over __ll_tok_kind LK_WORD == if
+                f over __ll_tok_text
+                let ta tn in
+                    ta tn "word" streq if drop "" ret end
+                    tn n 1 + > if ta n a n streq ta n + c@ ':' == and else 0 end if
+                        drop ta n + 1 + tn n - 1 - ret
+                    end
+                end
+            end
+            1 -
+        end
+        drop ""
+    end
+end
+
+#ll_field_def [*, file | i] -> [* | def]
+# The struct's word a field of a let name stands for (p.x@ on `let p:Point`:
+# Point.x@), or -1.
+word ll_field_def
+    let f i in
+        f i __ll_tok_text
+        let a n in
+            a n 46 __ls_cut nip
+            let d in
+                d 0 <= d n >= or if -1 ret end
+                f i a d __ll_local_kind
+                let ka kn in
+                    kn 0 == if -1 ret end
+                    ka kn a d + n d - str_cat
+                    2dup ll_find rot rot str_free
+                end
+            end
+        end
+    end
+end
+
 #__ll_str_local? [*, locals, addr | len] -> [* | flag]
 # Whether the local of that name is a let block's str (NAME:str among
 # the locals).
@@ -1498,12 +1627,14 @@ word __ll_step
         end
         tn @ 1 > ta @ c@ 38 == and if st @ ta @ tn @ strlist_push ret end
         ta @ tn @ ll_find
-        let d in
+        dup 0 < if drop f @ i @ ll_field_def 1 else 0 end
+        let d local in
             d 0 < if 0 ret end
             d ll_effect d ll_def_name __ll_items
             let ins outs ok in
                 ok not if 0 ret end
-                st @ ins strlist_len __ll_pop
+                # (p.x@: the struct's address is p's)
+                st @ ins strlist_len local - 0 max __ll_pop
                 ins strlist_free
                 not if outs strlist_free 0 ret end
                 0
@@ -1782,11 +1913,13 @@ word __ls_tok_at
 end
 
 #__ls_lookup [* | i] -> [* | def]
-# The definition token i of the document names (&NAME too), or -1.
+# The definition token i of the document names (&NAME too, and p.x@ on a let
+# name p with a struct's kind), or -1.
 word __ls_lookup
-    0 swap __ll_tok_text
+    dup 0 swap __ll_tok_text
     over c@ 38 == over 1 > and if 1 - swap 1 + swap end
     ll_find
+    dup 0 < if drop 0 swap ll_field_def else nip end
 end
 
 #__ls_uri_of [* | file] -> [*, addr | len]
@@ -2229,6 +2362,36 @@ word __ls_symbol_kind
     12
 end
 
+#__ls_field_items [*, name, name_len, kind, kind_len | items] -> [*]
+# The words of a let name with a struct's kind (p.x@, p.x!, ...), completion
+# items (items: the array's cell).
+word __ls_field_items
+    let a n ka kn arr in
+        kn 0 == if ret end
+        ka kn ll_find
+        let d in
+            d 0 < if ret end
+            d 1 +
+            while dup ll_ndefs < if dup 2 ll_def LD_FIELD == over ll_def_name ka kn starts_with? and else 0 end do
+                dup ll_def_name
+                let xa xn in
+                    # (not the struct's own .size and .align)
+                    dup 4 ll_def d 4 ll_def != xn kn > and if
+                        a n xa kn + xn kn - str_cat
+                        let la ln in
+                            arr @ json_new_object "label" la ln json_new_str json_set "kind" 5 json_new_int json_set
+                            "detail" xa xn json_new_str json_set json_push arr swap !
+                            la ln str_free
+                        end
+                    end
+                end
+                1 +
+            end
+            drop
+        end
+    end
+end
+
 #ls_completion [* | params] -> [* | result]
 # The keywords, snippets for the blocks, and the words in scope (not
 # those starting __), each with its effect.
@@ -2283,6 +2446,7 @@ word ls_completion
                                 "kind" 6 json_new_int json_set "detail" da dn json_new_str json_set
                                 json_push arr swap !
                                 la ln2 str_free da dn str_free
+                                fns j 4 * strlist_get fns j 4 * 3 + strlist_get arr __ls_field_items
                             end
                         end
                     end

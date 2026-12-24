@@ -1,0 +1,5 @@
+{
+  "description": "the part of examples/serve that opens files (no main); tools/l2tests/test_serve.sl tests it through the server",
+  "skip": true,
+  "skip_reason": "a file serve.sl and pages.sl import"
+}

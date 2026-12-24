@@ -1,6 +1,7 @@
 # Examples
 
-Complete L2 programs, each a single file with comments explaining how it works.
+Complete L2 programs with comments explaining how they work, each a single file
+but for `serve/`.
 Most read from standard input or take arguments; the `.stdin` file next to an
 example is the input the test suite gives it, so it is a good first run.
 
@@ -17,6 +18,7 @@ example is the input the test suite gives it, so it is a good first run.
 | [kvstore.sl](kvstore.sl) | a key-value store with string keys in a sorted map, saved to and loaded from a file (`fs.sl`) |
 | [game_of_life.sl](game_of_life.sl) | Conway's Game of Life in the terminal (an argument: 4 generations without pauses) |
 | [snake.sl](snake.sl) | the Snake game in the terminal, in real time (WASD to steer, q to quit) |
+| [serve/](serve/serve.sl) | a file server to use: directory pages, parts of files, an access log, a status page, and no way out of the directory; the language as it is now (`let`, `defer`, `arena-scope`, kinds, enums, a variant and `match`, structs in structs, a generator, quotations, `embed`), with its unit tests beside the words |
 | [http_server.sl](http_server.sl) | an HTTP/1.1 server on raw syscalls, one connection at a time (127.0.0.1:8080, `/shutdown` stops it) |
 | [http_server_async.sl](http_server_async.sl) | the same server with a task of `async.sl` per connection |
 | [lsp_notes.sl](lsp_notes.sl) | a language server for plain-text notes on `libs/lsp.sl`: hover counts the word, each TODO is a warning; its `.stdin` is an editor's session |
@@ -74,6 +76,9 @@ An example that runs without an `.expected` file is only checked for running
 cleanly; to give a new one an expected output, create the file empty and run
 `--update` on it.
 
-The servers and the snake game need a network or a terminal, so the corpus only
+`serve/`'s unit tests run in the corpus (`pages.sl`, built with `-p test`), and
+`tools/l2tests/test_serve.sl` drives the server over sockets.
+
+The other servers and the snake game need a network or a terminal, so the corpus only
 compiles them; `tools/l2tests/test_examples_run.sl` runs snake under a
 pseudo-terminal and drives the HTTP server over a socket.

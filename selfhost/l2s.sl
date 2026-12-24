@@ -3704,7 +3704,7 @@ word fx-memo-key
     let e:Entry in
         e lw-rec let r:Def in r.at@ r.file@ r.intext@ end
         e.name@
-        e ad-rec dup if ad-decl @ end
+        e ad-rec dup if AsmDecl.decl@ end
         kd-n @ md-n @ ns-nunits @
     end
 end
@@ -3754,7 +3754,7 @@ word fx-read-anew
     ks-n @ if dup ks-read if drop ret end end
     dup fx-read-comment
     ad-rec dup 0 == if drop ret end
-    ad-decl @ str-text
+    AsmDecl.decl@ str-text
     let a n in
         a n "R:" has-text? if
             fx-clear
@@ -55134,20 +55134,14 @@ inline :asm ad-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4a90] } ;
 inline :asm ad-cap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4a98] } ;        # ad-tab's entries
 inline :asm ad-cur [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4aa0] } ;        # the record of the :asm word being read (0: none)
 
-# (as l2s_kinds, l2s_ssa and l2s_overflow read a record)
+# (as l2s_ssa and l2s_ssa_fp read a record)
 inline word ad-nin 0 + end
 inline word ad-nout 8 + end
 #ad-in [*, rec:AsmDecl | i:int] -> [* | operand:OperandIn]
 inline word ad-in swap AsmDecl.ins.addr swap OperandIn.size * + end
 #ad-out [*, rec:AsmDecl | i:int] -> [* | operand:OperandOut]
 inline word ad-out swap AsmDecl.outs.addr swap OperandOut.size * + end
-inline word ad-ssa 1808 + end
-inline word ad-flags 1816 + end
-inline word ad-decl 1824 + end
 inline word ad-mid 1840 + end
-inline word ad-wrl 1848 + end
-inline word ad-ra 1856 + end
-inline word ad-size AsmDecl.size end
 inline word ad-max 16 end
 
 #ad-rec [* | entry:Entry] -> [* | rec:AsmDecl]
@@ -55535,7 +55529,7 @@ end
 # The declaration of an :asm word, from after its [ (the reader past it):
 # its record, ad-cur.
 word asm-decl-read
-    ad-size ct-alloc dup ad-size 0 fill-bytes
+    AsmDecl.size ct-alloc dup AsmDecl.size 0 fill-bytes
     cur @ 1 -
     let r:AsmDecl st in
         -1 r.wrat!
@@ -68860,8 +68854,8 @@ end
 word ad-wr-split
     let e st bk in
         e ad-rec dup 0 == if drop ret end
-        dup ad-flags @ 2 band 0 == if drop ret end
-        ad-wrl @ str-text 5 - swap 5 + swap
+        dup AsmDecl.flags@ 2 band 0 == if drop ret end
+        AsmDecl.wrl@ str-text 5 - swap 5 + swap
         let a n in
             obuf @ on @ + obuf @ st +
             let en p in

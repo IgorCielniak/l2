@@ -14096,6 +14096,10 @@ global il-copy      # the number of the last copy whose labels got names of thei
 global il-defs      # the labels of the body being copied, the same way
 global il-dn
 global il-dcap
+global il-vars      # the names taken by copies: a name code elsewhere can write
+                    # (LABEL, LABEL.LOCAL), the copy's for it (32 bytes each)
+global il-vn
+global il-vcap
 
 #il-char? [* | c] -> [* | flag]
 # A character of a name of the assembler's.
@@ -14233,6 +14237,76 @@ word il-note
     end
 end
 
+#il-note-vars [*] -> [*]
+# The names of the body's labels in this copy noted, but those of the
+# labels local to a label outside it.
+word il-note-vars
+    ct-tb-n @ 0 0
+    let s ga gn in
+        il-dn @ for i in
+            il-defs @ i 16 * + dup @ swap 8 + @
+            let a n in
+                a c@ '.' != if a ga! n gn! end
+                gn if
+                    il-vn @ il-vcap @ >= if
+                        il-vcap il-vcap @ 2 * 16 max !
+                        il-vars il-vars @ if il-vars @ il-vcap @ 32 * hrealloc else il-vcap @ 32 * halloc end !
+                    end
+                    2 for k in
+                        ga gn tb-append
+                        k if "@" tb-append il-copy @ tb-dec end
+                        a ga != if a n tb-append k if "@" tb-append il-copy @ tb-dec end end
+                        s tb-take str-text
+                        let ta tn in
+                            tn halloc let m in
+                                ta m tn copy-bytes
+                                il-vars @ il-vn @ 32 * + k 16 * + dup m ! 8 + tn !
+                            end
+                        end
+                    end
+                    il-vn il-vn @ 1 + !
+                end
+            end
+        end
+    end
+end
+
+#il-own [*, addr | n] -> [*, addr' | n']
+# The text of an inline :asm word's own body, as a copy's: its labels that
+# are not local to the word are the program's too.
+word il-own
+    2dup il-may-label? not if ret end
+    2dup il-labels
+    0 il-dn @ for i in il-defs @ i 16 * + @ c@ '.' != or end
+    if il-fresh end
+end
+
+#il-alias [* | start] -> [*]
+# The program's code (from start on) is written, its unused words gone: a
+# name whose copy went with them is a name of another copy's label.
+word il-alias
+    il-vn @ 0 == if drop ret end
+    obuf @ + obuf @ on @ + over - il-labels
+    0
+    let sel in
+        il-vn @ for i in
+            il-vars @ i 32 * +
+            let v in
+                v @ v 8 + @
+                let a n in
+                    1 while dup n < if a over + c@ '.' != else 0 end do 1 + end
+                    n == if
+                        il-defs @ il-dn @ a n il-find not
+                        if il-defs @ il-dn @ v 16 + @ v 24 + @ il-find else 0 end sel!
+                        sel if a n il-defs il-dn il-dcap il-add end
+                    end
+                    sel if a n type " equ " type v 16 + @ v 24 + @ say end
+                end
+            end
+        end
+    end
+end
+
 #il-put-name [*, a | n] -> [*]
 # A name of the body put in ct-tb: one the body defines with the copy's
 # number after it, and each part of LABEL.LOCAL so.
@@ -14267,6 +14341,7 @@ word il-fresh
         ret
     end
     il-copy il-copy @ 1 + !
+    il-note-vars
     ct-tb-n @
     let a n s in
         a n + let e in
@@ -54751,7 +54826,7 @@ word compile-asm
         adv
     end
     ad-cur @ if ad-apply end
-    over over say-asm-lines
+    over over force-inline @ if il-own end say-asm-lines
     with e a n in
         e @ 120 + a @ n @ ct-str !
         e @ 112 + dup @ 16 bor !
@@ -81765,7 +81840,7 @@ word l2s-main
     check-irecs
     match-late-check
     tr-out tr-out
-    check-only? not if "emission" tr-in "unused code dropped" tr-in drop-unused tr-out tr-out end
+    check-only? not if "emission" tr-in "unused code dropped" tr-in drop-unused 0 il-alias tr-out tr-out end
     # (without dead code removal the labels after the words stay, named
     # or not)
     dce-on? not if dce-ran 0 ! end

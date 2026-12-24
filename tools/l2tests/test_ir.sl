@@ -167,7 +167,11 @@ word ir-step
             elif c 0.44 f< d @ 1 >= and if
                 sb @ part 0 70 g-int +n " " +s "shl shr sar" g-pick +s drop
             elif c 0.48 f< d @ 1 >= and if
-                sb @ part "3 -7 1 10 8 -16 1000000007 -1 2 64" g-pick +s " " +s "/ %" g-pick +s drop
+                # (by -1, of a value halved: the least number's quotient traps)
+                "3 -7 1 10 8 -16 1000000007 -1 2 64" g-pick
+                let k kn in
+                    sb @ part k kn "-1" streq if "1 sar " +s end k kn +s " " +s "/ %" g-pick +s drop
+                end
             elif c 0.52 f< d @ 1 >= and if
                 sb @ part d @ 6 min g-below +n " pick" +s drop d 1 +!
             elif c 0.64 f< if
@@ -373,6 +377,11 @@ word ir-helper
         let pk in
             pk helpers @ 1 + == if
                 sb @ part "pr" +s drop
+            elif 0.2 g-chance if
+                # calls of pure words with the same arguments, in a line and
+                # in loops (made each round, in some rounds, after a store)
+                sb @ part "2dup pl >r pl r> bxor 5 +,2dup pl >r pl r> 3 * +,2dup pm - >r pm + r> -,0 4 for 2 pick 2 pick pl + end + bxor,0 5 for r@ 2 == if 2 pick 2 pick pl + end end + bxor,0 3 for 2 pick 2 pick pm - + r@ buf swap ! end + bxor,0 zero @ 2 + for 1 pick 7 pl r@ + + end + bxor,0 3 for 2 pick 2 pick pl 2 for 3 pick 3 pick pl + end + end + bxor"
+                44 g-pick-by +s drop d -1 +!
             elif 0.3 g-chance if
                 # :asm put in place that keeps to its cells: two values in, one out
                 sb @ part "csub" +s drop d -1 +!
@@ -653,7 +662,13 @@ end
 # recurse (one through a tail call), and a word of two values in and two
 # out.
 word fixed
-    "#stk [*, a | b] -> [* | c]
+    "#pl [*, a | b] -> [* | c]
+word pl 7 band 3 + for dup 1 shr bxor r@ + end end pure
+
+#pm [*, a | b] -> [*, c | d]
+word pm 2dup bxor 3 band for swap r@ + end end pure noinline
+
+#stk [*, a | b] -> [* | c]
 :asm stk {
     mov rax, [r12]
     add r12, 8

@@ -345,6 +345,58 @@ end
     end
 end
 
+# (gcd2 is small: put in place, but where its call merges with another;
+# dm divides: not moved out of a loop that may not make it (maybe: in some
+# rounds), or may do something else first (late))
+test "-O3: equal calls of a pure word are one, and one a loop repeats goes before it"
+    "pu.sl" "import stdlib.sl
+import gvars.sl
+#gcd [*, a | b] -> [* | c]
+word gcd while dup 0 != do swap over % end drop end pure noinline
+#gcd2 [*, a | b] -> [* | c]
+word gcd2 while dup 0 != do swap over % end drop end pure
+#dm [*, a | b] -> [*, q | r]
+word dm 2dup / >r % r> swap end pure noinline
+word one with x y in x @ y @ gcd2 x @ y @ gcd2 + end end noinline
+word diff with x y in x @ y @ gcd2 y @ 5 gcd2 + end end noinline
+word maybe with x y n in 0 n @ for r@ 100 == if x @ y @ dm + + end end end end noinline
+word late with x y n in 0 n @ for r@ puti cr x @ y @ dm + + end end end noinline
+word early with x y n p in 0 n @ for p @ r@ ! x @ y @ dm + + end end end noinline
+word nest with x y n in 0 n @ for 3 for x @ y @ dm + + end end end end noinline
+word whil with x y n in 0 0 while dup n @ < do 1 + swap x @ y @ dm + + swap end drop end end noinline
+word loads with p x y in p @ @ x @ y @ dm + p @ @ + + x @ y @ dm - + end end noinline
+global g
+word main
+    12 18 one puti cr 12 18 diff puti cr
+    7 0 5 maybe puti cr
+    7 2 0 late puti cr 7 2 2 late puti cr
+    7 2 3 g early puti g @ puti cr
+    17 5 4 nest puti cr 17 5 4 whil puti cr 17 0 0 whil puti cr
+    g 17 5 loads puti cr
+    0
+end
+" write-scratch
+    let src srcn in
+        src srcn "pu" scratch-path "-O3" compile
+        "pu" scratch-path stdout-of
+        src srcn "pu0" scratch-path "-O0" compile
+        "pu0" scratch-path stdout-of assert-str=
+        src srcn "pu.asm" scratch-path "-O3 --emit-asm" compile
+        "pu.asm" read-scratch
+        let a an in
+            a an "wr_one" "wr_diff:" body "call wr_gcd2" count_of 1 assert=
+            a an "wr_diff" "wr_maybe:" body "call wr_gcd2" assert-not-contains
+            a an "wr_loads" "w_main:" body "call wr_dm" count_of 1 assert=
+            # (up to the loop's head)
+            a an "wr_early" "    align 16" body "call wr_dm" assert-contains
+            a an "wr_nest" "    align 16" body "call wr_dm" assert-contains
+            a an "wr_whil" "    align 16" body "call wr_dm" assert-contains
+            a an "wr_late" "    align 16" body "call wr_dm" assert-not-contains
+            a an "wr_maybe" "    align 16" body "call wr_dm" assert-not-contains
+        end
+    end
+end
+
 test "-O3: a register an :asm word called does not write is kept across the call"
     "am.sl" "import stdlib.sl
 word f

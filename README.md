@@ -1013,7 +1013,9 @@ into a join whose test it settles goes straight past it), bounds checks of one
 value fused, a branch on `a and b` or `a or b` of tests made a compare and a
 jump per test, a `match` on integers or an if/elif chain of tests of one value
 against at least 5 constants close together (a span of at most 4 times as many) made
-a jump through a table, loop-invariant code moved out of loops, counted loops of sums made
+a jump through a table, equal calls of a `pure` word made once and one that a loop
+repeats with the same arguments moved before it (when the loop's first round is sure
+to make it, before any other call: the word may divide by 0 or not return), loop-invariant code moved out of loops, counted loops of sums made
 into their closed forms and loops filling or copying memory into `rep stos` /
 `rep movs`, shrink-wrapping (a base case returns before the frame is made), and
 divisions by constants without the rounding fix-up where branches tell the

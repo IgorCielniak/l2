@@ -1,0 +1,7 @@
+{
+  "description": "the unit tests of examples/serve (the words with `test` after them, of pages.sl and request.sl), run by the test plugin",
+  "run_example": true,
+  "compile_args": ["-p", "test"],
+  "env": {"L2TEST_OPTS": "--format tap -j 1"},
+  "skip_flags": {"--leak-check": "the runner of test.sl keeps its lists until the program ends"}
+}

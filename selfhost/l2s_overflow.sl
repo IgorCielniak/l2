@@ -252,7 +252,7 @@ word ov-apply
         while i top < do
             i 128 * dict +
             let e:Entry in
-                e rc-rec dup @ swap 8 + @
+                e rc-rec dup CodeOps.at@ swap CodeOps.count@
                 let p n in
                     n 0 != if opt-lib @ if 1 else reached i + c@ end else 0 end
                     e.flags@ 16 band 0 == and

@@ -26,8 +26,6 @@
 #                                 --stack-guard with --crash-handler,
 #                                 --check-rstack, the crash report,
 #                                 --leak-check, --ir-report and --dump-ir
-#   docs/tutorials/embedding.md   a host program linking libl2, eval.sl,
-#                                 eval-file, compile-word and l2build.sl
 #   docs/tutorials/testing.md     the test runner's reports
 #
 #   selfhost/l2s tools/l2tests/test_tutorials.sl -o build/l2tests/test_tutorials
@@ -241,10 +239,12 @@ word without
 end
 
 #tutorial-dir [*] -> [*]
-# Makes the scratch directory a reader's: examples/, and l2 and l2s.
+# Makes the scratch directory a reader's: examples/, libs/, build/, and l2
+# and l2s.
 word tutorial-dir
     "/bin/sh" cmd_new scratch cmd_cwd "-c" cmd_arg
     "mkdir -p bin cache && ln -sfn '" root str_cat "/examples' examples && ln -sfn '" str_cat
+    root str_cat "/libs' libs && ln -sfn '" str_cat root str_cat "/build' build && ln -sfn '" str_cat
     compiler-path str_cat "' bin/l2s && ln -sfn '" str_cat root str_cat "/l2' bin/l2" str_cat cmd_arg run
     code 0 assert=
 end
@@ -439,53 +439,10 @@ end
 #  embedding.md
 # ---------------------------------------------------------------------------
 
-#with-libl2s [*, args | args_len] -> [*, addr | len]
-# The arguments (l2s links the library an eval.sl program needs itself).
-word with-libl2s end
-
-test "embedding: a host program calling eval_env"
-    lib-a "the target's eval library (tools/build_l2_lib.sh, tools/build_libl2s.sh)" require
-    "host" "embedding.md" "extern eval_env 3 0" example
-    "-o host -l " lib-a str_cat " -lc" str_cat build
-    code 0 assert=
-    "host" "" exe
-    code 0 assert=
-    out "100\n1\n" assert-str=
-    err "nosuchword" assert-contains
-end
-
-test "embedding: eval.sl"
-    "build/libl2s.a" root-path "l2s's library (tools/build_libl2s.sh)" require
-    "evals" "embedding.md" "\"1 2 +\" eval" example "-o evals" with-libl2s build
-    code 0 assert=
-    "evals" "" exe
-    code 0 assert=
-    out "3\n100\n0\n" assert-str=
-end
-
-test "embedding: l2build.sl"
-    "build/libl2s.so" root-path "l2s's shared library (tools/build_libl2s.sh)" require
-    "builds" "embedding.md" "import l2build.sl" example "-o builds" build
-    code 0 assert=
-    "builds" "" exe
-    code 0 assert=
-    out "1\n2: unknown word 'oops'\n" assert-str=
-end
-
-test "embedding: eval-file and compile-word"
-    "build/libl2s.a" root-path "l2s's library (tools/build_libl2s.sh)" require
-    # (rules.sl is the first text the tutorial shows after the example)
-    "rules.sl" "embedding.md" "word tax 3 * 100 / end" 1 shown write-scratch 2drop
-    "prices" "embedding.md" "word tax 3 * 100 / end" example "--source-embed -o prices" with-libl2s build
-    code 0 assert=
-    "prices" "" exe
-    code 0 assert=
-    out "embedding.md" "word tax 3 * 100 / end" 2 shown assert-str=
-    # (without --source-embed, the program's own tax is unknown to eval)
-    "prices" "embedding.md" "word tax 3 * 100 / end" example "-o prices" with-libl2s build
-    "prices" "" exe
-    out "140\n" assert-starts-with
-    out "206" assert-not-contains
+test "embedding"
+    "build/libl2.so" root-path "libl2 (./build.sh libs)" require
+    "build/libl2s.a" root-path "l2s's library (./build.sh libs)" require
+    "embedding.md" run-transcripts
 end
 
 # ---------------------------------------------------------------------------

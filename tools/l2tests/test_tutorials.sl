@@ -27,7 +27,7 @@
 #                                 --check-rstack, the crash report,
 #                                 --leak-check, --ir-report and --dump-ir
 #   docs/tutorials/embedding.md   a host program linking libl2, eval.sl,
-#                                 eval-file and compile-word
+#                                 eval-file, compile-word and l2build.sl
 #   docs/tutorials/testing.md     the test runner's reports
 #
 #   selfhost/l2s tools/l2tests/test_tutorials.sl -o build/l2tests/test_tutorials
@@ -461,6 +461,15 @@ test "embedding: eval.sl"
     "evals" "" exe
     code 0 assert=
     out "3\n100\n0\n" assert-str=
+end
+
+test "embedding: l2build.sl"
+    "build/libl2s.so" root-path "l2s's shared library (tools/build_libl2s.sh)" require
+    "builds" "embedding.md" "import l2build.sl" example "-o builds" build
+    code 0 assert=
+    "builds" "" exe
+    code 0 assert=
+    out "1\n2: unknown word 'oops'\n" assert-str=
 end
 
 test "embedding: eval-file and compile-word"

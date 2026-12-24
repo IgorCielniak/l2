@@ -420,6 +420,44 @@ test "--time-report-format json and --time-report-stacks"
     "s.txt" read-scratch "\nc.sl:4;ct-four;ct-sq " assert-contains
 end
 
+test "--time-report: every caller of a word, and calls nested 4500 deep"
+    "" 100 upto
+        let i in
+            "word c" str_cat i int>s str_cat " leaf end compile-only\ncompile-time c" str_cat i int>s str_cat "\n" str_cat
+        end
+    end
+    "many.sl" 2swap "import stdlib.sl\nword leaf 1 drop end compile-only\n" 2swap str_cat
+    "word deep dup 0 > if 1 - deep end end compile-only\nword go 4500 deep drop end compile-only\ncompile-time go\nword main 0 end\n" str_cat
+    write-scratch 2drop
+    "many.sl --no-cache --no-artifact --ct-max-depth 9000 --time-report r.json --time-report-format json" cli ok
+    "r.json" read-scratch json_parse
+    let d in
+        d 0 assert!=
+        d if
+            d "compile_time" json_get
+            let ct in
+                0
+                ct json_len upto
+                    let found i in
+                        ct i json_at
+                        let row in
+                            row "name" json_get json_str "leaf" streq if
+                                row "callers" json_get json_len 100 assert= found 1 + found!
+                            end
+                            row "name" json_get json_str "deep" streq if
+                                row "calls" json_get json_int 4501 assert= found 1 + found!
+                            end
+                        end
+                        found
+                    end
+                end
+                2 assert=
+            end
+            d json_free
+        end
+    end
+end
+
 test "-v 1 times the phases"
     program
     "p.sl --no-cache -v 1 -o p" cli

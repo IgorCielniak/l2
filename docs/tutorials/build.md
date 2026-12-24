@@ -27,7 +27,9 @@ becomes the script's program. There a FILE may have any name. (`l2 build` runs a
 script this way.)
 
 [examples/build_demo/](../../examples/build_demo/) is a complete one: two programs and
-a library compiled at once, with targets to build, test and clean.
+a library compiled at once, with targets to build, test and clean. L2's own
+[build.sl](../../build.sl), which `./build.sh` runs, is a larger one: a compiler built
+until it builds itself, libraries, some twenty programs, an install.
 
 ## A compilation
 
@@ -172,18 +174,48 @@ end
 
 `target-add [*, t, name, name_len | fn]` adds a target made by the quotation `fn`,
 `[*] -> [* | code]` (0 for a target that only groups its dependencies);
-`target-dep`, `target-input`, `target-inputs` (a list, freed) and `target-output`
-add to the target added last. Making a target makes its dependencies first, in the
-order given, each target once, and stops at the first code that is not 0 (a
-dependency on itself, or on a target that is not there, is reported with code 2). A
-target with outputs is up to date, and skipped, when none of its dependencies ran and
-no output is missing or older than an input; one without outputs always runs. Each
-target made prints `[build] NAME`, each one skipped `[build] NAME is up to date`.
+`target-compile [*, t, name, name_len | c]` adds one made by a compilation: its source
+files are the inputs, its output is the output, and the table frees it. `target-dep`,
+`target-input`, `target-inputs` (a list, freed), `target-output` and `target-force`
+(it runs whatever the files' times say) add to the target added last.
+
+Making a target makes its dependencies first, in the order given, each target once,
+and stops at the first code that is not 0 (a dependency on itself, or on a target that
+is not there, is reported with code 2). Compilations next to each other in that order
+run at once, as `compilation-run-all` runs them:
+
+```
+word main
+    targets-new
+    "all" 0 target-add "app" target-dep "tool" target-dep
+    "app" "src/app.sl" "build/app" program target-compile "src/lib.sl" target-input
+    "tool" "src/tool.sl" "build/tool" program target-compile
+    targets-main
+end
+```
+
+A target with outputs is up to date, and skipped, when none of its dependencies ran and
+no output is missing, older than an input or older than what a dependency made; a target
+that only groups others when none of them ran; any other always runs. Only the times of
+the files named count: name what a source imports (a `build-glob`), and the compiler
+when it changes too. Each target made prints `[build] NAME`; one asked for that is
+skipped prints `[build] NAME is up to date`.
 
 `targets-main` makes the targets the command line names, in order (options, and
-`-j N`'s value, are not names), else the first target added, prints the names with
-`--list`, frees the table and gives the code; `targets-run [*, t, name | name_len]`
-makes one by name.
+`-j N`'s value, are not names), else the first target added; `-f` (`--force`) makes them
+whatever is up to date, `--list` prints the names. It frees the table and gives the
+code. `targets-run [*, t, name | name_len]` makes one by name.
+
+A script has settings and arguments of its own: `build-option [*, name | name_len] ->
+[*, addr, len | found]` is the value of an argument `NAME=VALUE`, and `build-arguments`
+the list of the arguments after a second `--`:
+
+```
+$ l2 build . -- install PREFIX=/usr          # "PREFIX" build-option
+$ l2 build . -- test -- --only parser        # build-arguments: --only parser
+```
+
+`targets-main` refuses a `NAME=VALUE` the script did not ask for before it.
 
 ```
 $ l2 build examples/build_demo -- test

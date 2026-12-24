@@ -1100,47 +1100,43 @@ end
 word kd-find-last-exact 2dup kd-find dup 0 >= if nip nip ret end drop kd-find-last end
 
 #kf-field [* | entry] -> [* | sig]
-# The signature of a struct's word: S.f@ [* | p:S] -> [* | f], S.f!
-# [*, p:S | f] -> [*], S.f.addr [* | p:S] -> [* | addr:ptr] (1: it is none).
+# The signature of a struct's word, by its name (1: it is none, or a size,
+# an offset or a count).
 word kf-field
-    dup @ swap 8 + @
-    let a n in
-        n 4 < if 1 ret end
-        a n + 1 - c@
-        let c in
-            c '@' == if 1 elif c '!' == if 2 elif n 6 > if a n + 5 - 5 ".addr" s= if 3 else 0 end else 0 end
-            let op in
-                op 0 == if 1 ret end
-                op 3 == if n 5 - else n 1 - end n!
-                n
-                while dup 0 > if a over + 1 - c@ '.' != else 0 end do 1 - end
-                let dot in
-                    dot 2 < if 1 ret end
-                    a dot 1 - kd-find
-                    let k in
-                        k 0 < if 1 ret end
-                        k kd-ent 48 + @ dup 0 == if drop 1 ret end
-                        1 - a dot + n dot - sr-field
-                        dup if k op kf-field-sig else drop 1 end
-                    end
-                end
+    dup @ swap 8 + @ sw-read
+    dup SW-SIZE >= over SW-COUNT <= and swap 0 == or if 1 else 144 halloc dup kf-field-sig end
+end
+
+#kf-field-sig [* | sig] -> [*]
+# The signature of the word sw-read read (no size, offset or count), made
+# there (144 bytes).
+word kf-field-sig
+    sw-op @ match
+        [1] => 1 1 [2] => 2 0 [3] => 1 1 [7] => 2 1 [8] => 2 1 [9] => 3 0
+        [_] => 2 1
+    end
+    let s nin nout in
+        s nin ! s 8 + nout !
+        s 0 kf-cell sw-s @ sr-kind "p" kf-put
+        sw-op @ SW-ELEM >= if s 1 kf-cell K-INT "i" kf-put end
+        sw-f @
+        let f in
+            s nin nout + 1 - kf-cell
+            sw-op @ match
+                [3] => f 48 + @ if f sf-kind else K-PTR end "addr"
+                [7] => f 48 + @ if f sf-kind else K-PTR end "addr"
+                [10] => sw-s @ sr-kind "p"
+                [_] => f sf-kind f @ f 8 + @
             end
+            kf-put
         end
     end
 end
 
-#kf-field-sig [*, field, struct | op] -> [* | sig]
-word kf-field-sig
-    let f k op in
-        112 halloc
-        let s in
-            s 0 kf-cell k ! s 0 kf-cell 8 + -1 ! s 0 kf-cell 16 + "p" drop ! s 0 kf-cell 24 + 1 !
-            s 1 kf-cell 8 + -1 ! s 1 kf-cell 16 + f @ ! s 1 kf-cell 24 + f 8 + @ !
-            s 1 kf-cell op 3 == if K-PTR else f sf-kind end !
-            op 2 == if s 2 ! s 8 + 0 ! else s 1 ! s 8 + 1 ! end
-            s
-        end
-    end
+#kf-put [*, cell, kind, name | name_n] -> [*]
+# A signature's cell of that kind and name.
+word kf-put
+    let c k a n in c k ! c 8 + -1 ! c 16 + a ! c 24 + n ! end
 end
 
 # ---------------------------------------------------------------------------
@@ -2018,6 +2014,8 @@ end
 # the loops' heads, the depth at its end and the lowest it reaches.
 word kd-walk
     neg kw-nin swap ! kw-end swap ! kw-lh swap ! kw-tgt swap ! kw-seen swap ! kw-sdep swap ! kw-n swap ! kw-ops swap ! kw-e swap !
+    # (the words a struct makes: right as they are)
+    kw-e @ sw-own? if ret end
     kw-e @ kf-of dup 100 >= if @ else drop 0 end kw-nin @ max kw-nin swap !
     kw-wn0 kw-wn @ !
     kw-n @
@@ -2910,6 +2908,15 @@ word ft-note
     end
 end
 
+sized_global ft-field 144
+
+#ft-struct [*] -> [*]
+# The struct's word sw-read read is called in the definition read.
+word ft-struct
+    lg-mute @ ft-ev @ 2 == or if ret end
+    sw-op @ dup SW-GET == swap SW-ELEM-GET == or if sw-f @ sf-kind ft-float? if ft-ev 2 ! end end
+end
+
 #ft-word [* | op] -> [*]
 # A word's op.
 word ft-word
@@ -2935,6 +2942,11 @@ word ft-word
             a n fx-entry
             let e in
                 e 0 == if
+                    # (a struct's word, not made yet)
+                    a n sw-read dup if
+                        dup SW-SIZE >= swap SW-COUNT <= and if 0 ft-push else ft-field kf-field-sig ft-field ft-call end ret
+                    end
+                    drop
                     ft-forget
                     a n fx-noret? if ft-live 0 ! end
                     ret

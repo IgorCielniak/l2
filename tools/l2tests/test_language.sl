@@ -302,7 +302,7 @@ end
 word main 0 end
 " "-o badtype" build
     code 1 assert=
-    err "error[parser-struct-invalid]: invalid field size 'u17' in struct 'P': a number of bytes or a type (i8 u8 i16 u16 i32 u32 i64 u64 ptr f32 f64)" assert-contains
+    err "error[parser-struct-invalid]: invalid type 'u17' of the field 'x' in struct 'P': a number of bytes, a type (i8 u8 i16 u16 i32 u32 i64 u64 ptr f32 f64), a struct, NAME* or a kind" assert-contains
     # (a struct in a definition: its own error, the field's type read)
     "badtype" "import stdlib.sl
 word w

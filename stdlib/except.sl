@@ -50,7 +50,7 @@
 # Under -O3 a word holding a try is compiled with its stacks in memory
 # across the try (its _try_save returns twice, as C's setjmp), or as at
 # -O2 when the code after the try reads a value made before it or the try
-# is inside a `with` block; every level keeps the registers a caller
+# is inside a `with` block or a `for` loop, or over cells `>r` moved; every level keeps the registers a caller
 # relies on across a call (rbx, r14, r15) as they were at try.
 
 import stdlib.sl
@@ -69,7 +69,7 @@ import hma.sl
 #   +16  how many records were ever taken
 #   +24  the innermost finally part running (0: none; async.sl and gen.sl
 #        keep it per task and generator): a record, its first cell the
-#        pending error (1 is none: 1 is never an address), at +64 the
+#        pending error (__EXC_NONE: none), at +64 the
 #        finally part around it
 #   +32  the records, 120 bytes each:
 #         rbx, rbp, r12, r13, r14, r15, rsp, the address to go on at,
@@ -81,6 +81,8 @@ import hma.sl
 const __EXC_RECORDS 32
 const __EXC_MAX 256
 const __EXC_REC_SIZE 120
+# (no pending error: not a code, not an address)
+const __EXC_NONE -9223372036854775808
 
 
 #__exc_mem [*] -> [* | addr]
@@ -305,7 +307,7 @@ end
 
 #_fin_none [*] -> [*]
 # The body before a finally part ended normally: no error is pending.
-word _fin_none _try_pop 1 __fin_push end
+word _fin_none _try_pop __EXC_NONE __fin_push end
 
 #_fin_caught [*] -> [*]
 # The body before a finally part threw: its error is pending.
@@ -317,7 +319,7 @@ word _fin_end
     __exc_mem 24 + @
     dup 64 + @ __exc_mem 24 + swap !
     dup @ swap __rec_free
-    dup 1 == if drop else throw end
+    dup __EXC_NONE == if drop else throw end
 end
 
 #try [*] -> [*]

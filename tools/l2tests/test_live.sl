@@ -363,6 +363,9 @@ end
 
 test "another user's process, a real one (run as root)"
     syscall.geteuid 0 != if "needs root: a second user's process" skip-test end
+    # (root of a user namespace with no other user's id in it)
+    "touch own && chown 65534 own" sh
+    err "Invalid argument" contains? if "needs a second user's id" skip-test end
     "" build-app
     # (the program is nobody's, the client root's, which the mode lets in)
     "chmod 755 . app && mkdir -p rt && chmod 700 rt && chown 65534 rt" sh-ok

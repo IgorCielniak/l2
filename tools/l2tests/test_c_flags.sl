@@ -439,10 +439,14 @@ end
 
 # ARGS (between semicolons), the exit status and the error.
 test-each "values an option refuses"
-    ( "--error-limit;0" 2 "argument --error-limit: expected a positive count, got '0'" )
-    ( "--error-limit;x" 2 "argument --error-limit: expected a positive count, got 'x'" )
-    ( "--diagnostics-format;xml" 2 "argument --diagnostics-format: invalid choice: 'xml' (choose from 'text', 'json', 'sarif')" )
-    ( "--artifact;foo" 1 "[error] --artifact must be exe, shared, static, obj or module (got 'foo')" )
+    ( "--error-limit;0" 2 "[error] argument --error-limit: expected a positive count, got '0'" )
+    ( "--error-limit;x" 2 "[error] argument --error-limit: expected a positive count, got 'x'" )
+    ( "--diagnostics-format;xml" 2 "[error] argument --diagnostics-format: invalid choice: 'xml' (choose from 'text', 'json', 'sarif')" )
+    ( "--artifact;foo" 2 "[error] --artifact must be exe, shared, static, obj or module (got 'foo')" )
+    ( "--stack-size;4100" 2 "[error] a stack size must be a multiple of 16 of at least 4096 (got 4100)" )
+    ( "--bogus" 2 "[error] unknown option: --bogus (l2s --help lists them)" )
+    ( "-Q" 2 "[error] unknown option: -Q (l2s --help lists them)" )
+    ( "more.sl" 2 "[error] more than one input file" )
     with aa an st ma mn in
         "run.sl" "import stdlib.sl\nword main 42 puti cr 0 end\n" write-scratch
         with src srcn in

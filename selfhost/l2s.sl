@@ -42167,7 +42167,7 @@ word long-option
             ct-tb-n @
             with s in
                 "unknown option: " tb-append a @ n @ tb-append " (l2s --help lists them)" tb-append
-                ct-tb s @ + ct-tb-n @ s @ - l2s-die
+                ct-tb s @ + ct-tb-n @ s @ - die-opt
             end
         end
     end
@@ -42200,7 +42200,7 @@ word option-count-cli
         tok ot @ ! tok-len otn @ !
         over lo @ >= and not if
             drop
-            2 "l2s: error: argument " write-all 2 oa @ on @ write-all
+            2 "[error] argument " write-all 2 oa @ on @ write-all
             lo @ if 2 ": expected a positive count, got '" write-all
             else 2 ": expected a count of 0 or more, got '" write-all end
             2 va @ vn @ write-all 2 "'\n" write-all
@@ -42234,7 +42234,7 @@ word long-value
             va @ vn @ "text" s= if opt-dfmt 0 ! ret end
             va @ vn @ "json" s= if opt-dfmt 1 ! ret end
             va @ vn @ "sarif" s= if opt-dfmt 2 ! ret end
-            2 "l2s: error: argument --diagnostics-format: invalid choice: '" write-all 2 va @ vn @ write-all
+            2 "[error] argument --diagnostics-format: invalid choice: '" write-all 2 va @ vn @ write-all
             2 "' (choose from 'text', 'json', 'sarif')\n" write-all
             2 exit
         end
@@ -42334,7 +42334,7 @@ word long-value
                     with sz s in
                         "[error] a stack size must be a multiple of 16 of at least 4096 (got " tb-append
                         sz @ tb-idec ")\n" tb-append
-                        2 ct-tb s @ + ct-tb-n @ s @ - write-all 1 exit
+                        2 ct-tb s @ + ct-tb-n @ s @ - write-all 2 exit
                     end
                 end
                 oa @ on @ "--stack-size" s= if opt-dsz else opt-rsz end swap !
@@ -43814,10 +43814,10 @@ word set-artifact
         a @ n @ "module" s= if
             opt-lib 1 ! art-kind 3 ! mod-on 1 ! opt-rtx 1 ! ret
         end
-        # (as l2c's report: the value given, exit status 1)
+        # (a usage error: the value given, exit status 2)
         2 "[error] --artifact must be exe, shared, static, obj or module (got '" write-all
         2 a @ n @ write-all 2 "')\n" write-all
-        1 exit
+        2 exit
     end
 end
 
@@ -77238,12 +77238,12 @@ word main
                     ct-tb-n @
                     with s in
                         "unknown option: " tb-append a @ n @ tb-append " (l2s --help lists them)" tb-append
-                        ct-tb s @ + ct-tb-n @ s @ - l2s-die
+                        ct-tb s @ + ct-tb-n @ s @ - die-opt
                     end
                 elif a @ n @ link-file? if
                     opt-linkf @ 0 == if opt-linkf a @ ! end
                 elif input @ 0 != if
-                    "more than one input file" l2s-die
+                    "more than one input file" die-opt
                 else
                     input a @ !
                 end

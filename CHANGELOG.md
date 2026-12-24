@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s: an unknown option, a second input file, a bad `--artifact` kind or
+  stack size are usage errors as the others: `[error] ...` and exit status
+  2 (they were `l2s: ...` and 1); the `l2s: error:` prefix of a bad count
+  or `--diagnostics-format` is `[error]` too.
 - `--ct-time-limit` is 60 s by default (was 300) and counts the CPU time
   of compile-time code only: the parse, time asleep or waiting, the
   programs it starts and the parse of text it compiles do not count.  At

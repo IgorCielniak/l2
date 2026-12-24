@@ -13,13 +13,18 @@
 # the subscriptions.
 
 global pg-phase     # the phase whose event is published (0: none, 1 parsed, 2 checked, 3 emitted, 4 built)
-global pg-srcs      # the source added in this round (a list of pg-src records; 0: none)
+global pg-srcs      # the source added in this round (a list of AddedSources; 0: none)
 global pg-late      # the last record added (the round limit's place)
 global pg-file-rec  # compile-text's text is this added source's (0: another text)
 
-# A source added: its text (a string), the handler that added it (a
-# string), the file and line of the call, and the file record it is read
-# as (0 until then).
+# A source added.
+struct AddedSource
+    field text StrRec*
+    field handler StrRec*   # what added it
+    field file File*        # the place of the call
+    field line int
+    field read File*        # the file it is read as (0 until then)
+end
 
 #pg-phase-name [* | phase] -> [*, addr | n]
 word pg-phase-name
@@ -28,14 +33,14 @@ word pg-phase-name
     end
 end
 
-#pg-added [* | file] -> [* | record]
+#pg-added [* | file:File] -> [* | record:AddedSource]
 # The record of the source a program.parsed handler added that is read as
 # the file (0: another file).
 word pg-added
-    dup if dup 16 + @ 0 == if 24 + @ else drop 0 end end
+    dup if dup File.dev@ 0 == if File.ino@ as AddedSource else drop 0 end end
 end
 
-#pg-file-named [*, addr | n] -> [* | file]
+#pg-file-named [*, addr | n] -> [* | file:File]
 # The file of the added source shown by that name (0: none).
 word pg-file-named
     let a n in
@@ -50,10 +55,10 @@ word pg-file-named
     end
 end
 
-#pg-source-line [*, file | line] -> [*, addr, n | flag]
+#pg-source-line [*, file:File | line] -> [*, addr, n | flag]
 # The line of the added source's text.
 word pg-source-line
-    swap dup 40 + @ swap 32 + @
+    swap dup File.start@ swap File.end@
     with ln p e in
         ln @ 1 - for
             while p @ e @ < if p @ c@ '\n' != else 0 end do p p @ 1 + ! end
@@ -74,16 +79,16 @@ word pg-place
     swap file-abs-path str-text tb-append ':' tb-byte tb-dec
 end
 
-#pg-notes [* | file] -> [*]
+#pg-notes [* | file:File] -> [*]
 # The notes of an error: in a handler of a program.* event, its name and
 # place; in a source a handler added, the call that added it.
 word pg-notes
     pg-added
-    let r in
+    let r:AddedSource in
         r if
             ct-tb-n @
             let s in
-                "added by ct-program-add-source at " tb-append r 16 + @ r 24 + @ pg-place
+                "added by ct-program-add-source at " tb-append r.file@ r.line@ pg-place
                 s tb-take str-text note+
             end
         end
@@ -97,9 +102,9 @@ word pg-notes
     end
     ev-sb @ 0 == pg-phase @ 0 == or if ret end
     ev-cnn @ 8 > if ev-cna @ 8 "program." s= else 0 end not if ret end
-    ev-sb @ 16 + @ str-text find-name ct-tb-n @
+    ev-sb @ Subscription.handler@ str-text find-name ct-tb-n @
     let h s in
-        "event handler '" tb-append ev-sb @ 16 + @ str-text fx-source-name tb-append "'" tb-append
+        "event handler '" tb-append ev-sb @ Subscription.handler@ str-text fx-source-name tb-append "'" tb-append
         h if h lw-rec Def.file@ else 0 end if
             " (" tb-append h lw-rec Def.file@ h lw-rec Def.line@ pg-place ")" tb-append
         end
@@ -122,14 +127,12 @@ word b-program-add-source
         k @ 1 != if
             k @ v @ "[ct-argument-type] ct-program-add-source expects a string or a Syntax" 0 type-fail
         end
-        40 ct-alloc
-        let r in
-            r v @ !
-            r 8 + ev-sb @ 16 + @ !
-            r 16 + 0 ! r 24 + 0 ! r 32 + 0 !
+        AddedSource.size ct-alloc
+        let r:AddedSource in
+            v @ r.text! ev-sb @ Subscription.handler@ r.handler! 0 r.file! 0 r.line! 0 r.read!
             ct-op-loc @ if
-                ct-op-loc @ 40 * ct-locs +
-                let l in r 16 + l @ ! r 24 + l 8 + @ ! end
+                ct-locs ct-op-loc @ CtPlace.[]
+                let l:CtPlace in l.file@ r.file! l.line@ r.line! end
             end
             pg-srcs @ 0 == if pg-srcs list-make ! end
             pg-srcs @ 0 r list-push
@@ -138,7 +141,7 @@ word b-program-add-source
     end
 end
 
-#pg-read [* | record] -> [*]
+#pg-read [* | record:AddedSource] -> [*]
 # The added source read as the file "<added by HANDLER>" (then
 # "<added by HANDLER #2>" and so on).
 word pg-read
@@ -146,17 +149,17 @@ word pg-read
     with r s k in
         begin
             ct-tb-n s @ !
-            "<added by " tb-append r @ 8 + @ str-text fx-source-name tb-append
+            "<added by " tb-append r @ AddedSource.handler@ str-text fx-source-name tb-append
             k @ 1 > if " #" tb-append k @ tb-dec end
             ">" tb-append
             ct-tb s @ + ct-tb-n @ s @ - pg-file-named 0 == if break end
             k k @ 1 + !
         again
         s @ tb-take
-        r @ 32 + nfiles @ files entry !
+        r @ nfiles @ files entry AddedSource.read!
         pg-file-rec r @ !
         at-end 0 !
-        r @ @ str-text rot str-text compile-text
+        r @ AddedSource.text@ str-text rot str-text compile-text
         pg-file-rec 0 !
     end
 end
@@ -180,10 +183,10 @@ word pg-limit
     let a n k s in
         "[program-rounds-exceeded] " tb-append a n tb-append " handlers still add source after " tb-append
         k tb-dec " rounds" tb-append
-        pg-late @ if ": '" tb-append pg-late @ 8 + @ str-text fx-source-name tb-append "'" tb-append end
+        pg-late @ if ": '" tb-append pg-late @ AddedSource.handler@ str-text fx-source-name tb-append "'" tb-append end
         s tb-take str-text
         pg-late @ if
-            pg-late @ 16 + @ pg-late @ 24 + @
+            pg-late @ AddedSource.file@ pg-late @ AddedSource.line@
             let f l in dg-noctx 1 ! 0 0 f l fail-at end
         end
         fail
@@ -221,7 +224,7 @@ end
 word pg-def?
     let e in
         e @ e 8 + @ "__l2s_top_" starts? if 0 ret end
-        e 112 + @ 0x400000000000 band if 0 ret end
+        e Entry.flags@ 0x400000000000 band if 0 ret end
         e @ e 8 + @ find-name e ==
     end
 end
@@ -252,11 +255,11 @@ word program-parsed
                 end
             end
             pg-srcs @ pg-srcs 0 !
-            let l in
+            let l:List in
                 l if
                     0
                     with i in
-                        while i @ l @ < do l i @ list-at Value.payload@ pg-read i i @ 1 + ! end
+                        while i @ l.count@ < do l i @ list-at Value.payload@ pg-read i i @ 1 + ! end
                     end
                 end
             end
@@ -301,26 +304,34 @@ end
 
 global pg-reps      # the bodies a round's program.checked handlers replaced: handle, handler by twos (0: none)
 global pg-reading   # the bodies are being read
-global pg-marks     # what the stack checks told: check-mark's cells before them, and after
+global pg-marks     # what the stack checks told: two Tolds, before them and after
 
-#check-mark [* | cells] -> [*]
+struct Told
+    field cap int           # ecap-buf's bytes
+    field buf int           # dg-buf's
+    field warns int
+    field errs int
+    field checks int        # chk-errs
+end
+
+#check-mark [* | told:Told] -> [*]
 # How much has been told so far.
 word check-mark
-    let c in
-        c ecap-n @ ! c 8 + dg-n @ ! c 16 + dg-warns @ ! c 24 + dg-errs @ ! c 32 + chk-errs @ !
+    let c:Told in
+        ecap-n @ c.cap! dg-n @ c.buf! dg-warns @ c.warns! dg-errs @ c.errs! chk-errs @ c.checks!
     end
 end
 
 #check-untell [*] -> [*]
 # What the stack checks told, taken back: they run again.
 word check-untell
-    pg-marks @ dup 40 +
-    let a b in
-        ecap-buf @ ecap-n a @ b @ cut-bytes
-        dg-buf dg-n a 8 + @ b 8 + @ cut-bytes
-        dg-warns dg-warns @ b 16 + @ a 16 + @ - - !
-        dg-errs dg-errs @ b 24 + @ a 24 + @ - - !
-        chk-errs chk-errs @ b 32 + @ a 32 + @ - - !
+    pg-marks @ dup Told.size +
+    let a:Told b:Told in
+        ecap-buf @ ecap-n a.cap@ b.cap@ cut-bytes
+        dg-buf dg-n a.buf@ b.buf@ cut-bytes
+        dg-warns dg-warns @ b.warns@ a.warns@ - - !
+        dg-errs dg-errs @ b.errs@ a.errs@ - - !
+        chk-errs chk-errs @ b.checks@ a.checks@ - - !
     end
 end
 
@@ -347,7 +358,7 @@ word stack-checks
     rc-st @ rc-off @ not and opt-nopass @ 1 band 0 == and if rc-rs-pre rc-rsd 1 ! end
     fx-analyse
     tr-out tr-out
-    pg-marks @ if pg-marks @ 40 + check-mark end
+    pg-marks @ if pg-marks @ Told.size + check-mark end
 end
 
 #program-checks [*] -> [*]
@@ -479,17 +490,28 @@ global pm-mark      # the last walk (pm-walk) that saw each definition
 global pm-walk
 global pm-rch       # the definitions the program reaches, a byte each (0: not known)
 global pm-mk        # what made the definitions not written in a file as they
-global pm-mkn       # are: records of 6 cells (see pm-note-made)
+global pm-mkn       # are (MadeBy)
 global pm-mkcap
 global pm-mkof      # each definition's record (its number from 1; 0: none), and
 global pm-mkw       # (pm-mkof made of that many definitions)
 global pm-lns       # its line in its file (pm-place)
 global pm-path      # --emit-model's file (0: none)
 
-#pm-entry [* | i] -> [* | entry]
-inline word pm-entry 128 * dict + end
-#pm-num [* | entry] -> [* | i]
-inline word pm-num dict - 128 / end
+# What made a definition no file has as it is: the word compile-time code
+# ran it from, the struct or the macro.
+struct MadeBy
+    field entry Entry*      # the definition made
+    field name ptr
+    field name_len int
+    field file File*        # its place in a file
+    field line int
+    field col int
+end
+
+#pm-entry [* | i:int] -> [* | entry:Entry]
+inline word pm-entry Entry.size * dict + end
+#pm-num [* | entry:Entry] -> [* | i:int]
+inline word pm-num entry-no end
 #pm-cell [*, i | cells-var] -> [* | addr]
 inline word pm-cell @ swap 8 * + end
 
@@ -508,38 +530,36 @@ word pm-grow
     end
 end
 
-#pm-frame [*, entry | token] -> [*]
+#pm-frame [*, entry:Entry | token] -> [*]
 # The text just pushed (push-input) is the expansion of the macro named at
 # the token.
 word pm-frame
     mdepth @ 0x7fffffffffff band
     with e t f in
-        f @ 56 + e @ ! f @ 64 + t @ !
+        f @ e @ InputFrame.macro! f @ t @ InputFrame.mactok!
     end
 end
 
-#pm-frame-macro [*] -> [*, entry | token]
+#pm-frame-macro [*] -> [*, entry:Entry | token]
 # The outermost macro whose expansion is being read (0 0: none).
 word pm-frame-macro
     0 0 mdepth @
     with e t m in
         while m @ 47 shr 0 > do
             m @ 0x7fffffffffff band
-            let f in
-                f 56 + @ if e f 56 + @ ! t f 64 + @ ! end
-                m f 24 + @ !
+            let f:InputFrame in
+                f.macro@ if e f.macro@ ! t f.mactok@ ! end
+                m f.depth@ !
             end
         end
         e @ t @
     end
 end
 
-#pm-note-made [* | lw-rec] -> [*]
-# What makes the definition being read, which no file has as it is: the
-# word compile-time code ran it from, the struct or the macro, by its name
-# (address, length) and place in a file (the file, line and column).
+#pm-note-made [* | rec:Def] -> [*]
+# What makes the definition being read, which no file has as it is (a MadeBy).
 word pm-note-made
-    lw-tab - 64 / pm-entry tok-emitter
+    lw-tab - Def.size / pm-entry tok-emitter
     let e w0 in
         w0
         dup 0 == if drop tok @ rs-region if rs-src @ else 0 end end
@@ -561,32 +581,32 @@ word pm-note-made
             ret
         end
         pm-frame-macro
-        let m t in
+        let m:Entry t in
             m if
                 t addr-place
                 let f a in
-                    f if e m @ m 8 + @ f f a file-line-of a col-of pm-note-add end
+                    f if e m.name@ m.name_len@ f f a file-line-of a col-of pm-note-add end
                 end
             end
         end
     end
 end
 
-#pm-note-word [*, entry | rec] -> [*]
+#pm-note-word [*, entry:Entry | rec:WordRun] -> [*]
 # Made by an immediate word's run (its emit-rec): the outermost one's, the
 # word that is in a file.
 word pm-note-word
-    while dup 40 + @ do 40 + @ end
-    let e w in w @ let d in e d @ d 8 + @ w 8 + @ w 16 + @ w 24 + @ pm-note-add end end
+    while dup WordRun.by@ do WordRun.by@ end
+    let e w:WordRun in w.entry@ let d:Entry in e d.name@ d.name_len@ w.file@ w.line@ w.col@ pm-note-add end end
 end
 
-#pm-note-add [*, entry, name, name-n, file:File, line | column] -> [*]
+#pm-note-add [*, entry:Entry, name, name-n, file:File, line | column] -> [*]
 word pm-note-add
-    pm-mk pm-mk @ pm-mkn @ pm-mkcap 48 pm-grow !
-    pm-mkn @ 48 * pm-mk @ +
+    pm-mk pm-mk @ pm-mkn @ pm-mkcap MadeBy.size pm-grow !
+    pm-mk @ pm-mkn @ MadeBy.[]
     pm-mkn 1 +!
-    let e a n f l c r in
-        r e ! r 8 + a ! r 16 + n ! r 24 + f ! r 32 + l ! r 40 + c !
+    let e a n f l c r:MadeBy in
+        e r.entry! a r.name! n r.name_len! f r.file! l r.line! c r.col!
     end
 end
 
@@ -631,10 +651,10 @@ word pm-index
         pm-to ncalls @ 1 max 8 * halloc !
         pm-mark nwords @ 1 + 8 * halloc ! pm-mark @ nwords @ 1 + 8 * 0 memset_bytes pm-walk 0 !
         ncalls @ for i in
-            i 24 * cl-tab +
-            let c in
-                from i 8 * + c @ -2 band pm-num !
-                i pm-to pm-cell c 8 + @ c 16 + @ find-name dup if pm-num else drop -1 end !
+            cl-tab i CallSite.[]
+            let c:CallSite in
+                from i 8 * + c.by@ -2 band as Entry pm-num !
+                i pm-to pm-cell c.name@ c.name_len@ find-name dup if pm-num else drop -1 end !
             end
         end
         from ncalls @ nwords @ pm-coff pm-cidx pm-group
@@ -676,8 +696,8 @@ word pm-callers
         e 1 + pm-boff pm-cell @ e pm-boff pm-cell @
         let to from in
             to from - for i in
-                from i + pm-bidx pm-cell @ 24 * cl-tab + @ -2 band
-                let c in
+                cl-tab from i + pm-bidx pm-cell @ CallSite.[] CallSite.by@ -2 band as Entry
+                let c:Entry in
                     c pg-def? if c pm-num pm-mark pm-cell @ pm-walk @ != else 0 end if
                         c pm-num pm-mark pm-cell pm-walk @ !
                         l 11 c list-push
@@ -725,18 +745,18 @@ word pm-drop
 end
 
 #pm-file-num [* | file] -> [* | i]
-inline word pm-file-num files - 64 / end
+inline word pm-file-num files - File.size / end
 
-#pm-made [* | entry] -> [* | record]
+#pm-made [* | entry:Entry] -> [* | record:MadeBy]
 # What made it (pm-note-made's record; 0: it is written in a file).
-word pm-made pm-num pm-mkof pm-cell @ dup if 1 - 48 * pm-mk @ + end end
+word pm-made pm-num pm-mkof pm-cell @ dup if 1 - pm-mk @ swap MadeBy.[] end end
 
-#pm-place [* | entry] -> [*, file | line]
+#pm-place [* | entry:Entry] -> [*, file | line]
 # Where it is: the file and line of what made it, or its keyword's, or its
 # name's (an extern's); file 0: nowhere.
 word pm-place
     let e in
-        e pm-made dup if dup 24 + @ swap 32 + @ ret end
+        e pm-made dup if dup MadeBy.file@ swap MadeBy.line@ ret end
         drop
         e lw-rec Def.file@ dup if e lw-rec Def.line@ ret end
         drop
@@ -751,12 +771,12 @@ word pm-place
             e w pm-note-word
             e pm-num pm-mkof pm-cell pm-mkn @ !
             e pm-made
-            let r in r 24 + @ r 32 + @ end
+            let r:MadeBy in r.file@ r.line@ end
         end
     end
 end
 
-#pm-made-place [* | entry] -> [*, file | line]
+#pm-made-place [* | entry:Entry] -> [*, file | line]
 # pm-place, the records of what made the definitions looked up first.
 word pm-made-place pm-makers pm-place end
 
@@ -824,10 +844,10 @@ word pm-defs
     end
 end
 
-#pm-made? [* | file] -> [* | flag]
+#pm-made? [* | file:File] -> [* | flag]
 # A text the compiler made, no file of its own (a frontend's tokens, a
 # definition written again, added source).
-word pm-made? dup 16 + @ swap 24 + @ over 0 == if drop drop 1 else drop drop 0 end end
+word pm-made? dup File.dev@ swap File.ino@ over 0 == if drop drop 1 else drop drop 0 end end
 
 #pm-files [*] -> [* | list]
 # The paths of the files read, each once: the program's own first, then
@@ -861,21 +881,21 @@ word pm-imports
     list-make
     let l in
         nedges @ for i in
-            i 48 * edges +
-            let g in
-                g @ if
+            edges i ImportEdge.[]
+            let g:ImportEdge in
+                g.file@ if
                     map-make
                     let m in
-                        m "path" 1 g 24 + @ g 32 + @ ct-str map-sput
-                        g 40 + @ if
-                            m "resolved" 1 g 40 + @ file-abs-path map-sput
+                        m "path" 1 g.path@ g.path_len@ ct-str map-sput
+                        g.to@ if
+                            m "resolved" 1 g.to@ file-abs-path map-sput
                         else
                             m "resolved" 7 0 map-sput
                         end
-                        m "file" 1 g @ file-abs-path map-sput
-                        m "line" 0 g 8 + @ map-sput
-                        m "column" 0 g 16 + @ map-sput
-                        m "own?" 0 g @ own-file? 0 != map-sput
+                        m "file" 1 g.file@ file-abs-path map-sput
+                        m "line" 0 g.line@ map-sput
+                        m "column" 0 g.col@ map-sput
+                        m "own?" 0 g.file@ own-file? 0 != map-sput
                         l 8 m list-push
                     end
                 end
@@ -1090,15 +1110,15 @@ end
 
 # ---- --emit-model ------------------------------------------------------------
 
-#pm-made-by [* | record] -> [* | map]
+#pm-made-by [* | record:MadeBy] -> [* | map]
 # {name file line column}: what made a definition (pm-note-made's record).
 word pm-made-by
     map-make
-    let r m in
-        m "name" 1 r 8 + @ r 16 + @ fx-source-name ct-str map-sput
-        m "file" 1 r 24 + @ file-abs-path map-sput
-        m "line" 0 r 32 + @ map-sput
-        m "column" 0 r 40 + @ map-sput
+    let r:MadeBy m in
+        m "name" 1 r.name@ r.name_len@ fx-source-name ct-str map-sput
+        m "file" 1 r.file@ file-abs-path map-sput
+        m "line" 0 r.line@ map-sput
+        m "column" 0 r.col@ map-sput
         m
     end
 end
@@ -1552,8 +1572,8 @@ word bn-tokens
     end
     let e in
         # (a replaced body's: that text, not its declaration's, def-places)
-        e 104 + @ dup if 64 + @ end
-        dup if e @ def-keyword else 0 end swap
+        e Entry.ct@ dup if CtBody.until@ end
+        dup if e Entry.name@ def-keyword else 0 end swap
         let s n in
             s 0 == if 0 ret end
             cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @ file @ tok-count @ list-make
@@ -1562,7 +1582,7 @@ word bn-tokens
                 s addr-file dup if
                     file over ! lineno swap s file-line-of !
                 else
-                    drop e 104 + @ let r in lineno r 16 + @ ! file r 24 + @ ! end
+                    drop e Entry.ct@ let r:CtBody in lineno r.line@ ! file r.file@ ! end
                 end
                 raw-bq 1 !
                 begin
@@ -1971,7 +1991,7 @@ word bn-replace
         pg-phase @ 2 == if
             pg-reps @ 0 == if pg-reps list-make ! end
             pg-reps @ 11 e list-push
-            pg-reps @ 1 ev-sb @ 16 + @ list-push
+            pg-reps @ 1 ev-sb @ Subscription.handler@ list-push
         end
     end
 end
@@ -2083,28 +2103,40 @@ word b-lint-define
     end
 end
 
+# lint-report's arguments kept, and whether it is an error.
+struct HeldLint
+    field name ptr
+    field name_len int
+    field msg ptr
+    field msg_len int
+    field file File*
+    field line int
+    field col int
+    field len int
+    field error int
+end
+
 #lint-hold [*, name-addr, name-n, message-addr, message-n, file, line, column | length] -> [*]
-# lint-report's arguments kept, and whether it is an error, while the lints
-# run.
+# Kept while the lints run.
 word lint-hold
     let na nn ma mn f l c n in
-        72 ct-alloc
-        let r in
-            r 64 + opt-werror @ !
-            r na ! r 8 + nn ! r 16 + ma ! r 24 + mn ! r 32 + f ! r 40 + l ! r 48 + c ! r 56 + n !
+        HeldLint.size ct-alloc
+        let r:HeldLint in
+            opt-werror @ r.error!
+            na r.name! nn r.name_len! ma r.msg! mn r.msg_len! f r.file! l r.line! c r.col! n r.len!
             lint-held @ 0 r list-push
         end
     end
 end
 
-#lint-before? [*, a | b] -> [* | flag]
+#lint-before? [*, a:HeldLint | b:HeldLint] -> [* | flag]
 # The place of the warning a is before b's: by file, as they were read,
 # line and column.
 word lint-before?
-    let a b in
-        a 32 + @ b 32 + @ != if a 32 + @ b 32 + @ < ret end
-        a 40 + @ b 40 + @ != if a 40 + @ b 40 + @ < ret end
-        a 48 + @ b 48 + @ <
+    let a:HeldLint b:HeldLint in
+        a.file@ b.file@ != if a.file@ b.file@ < ret end
+        a.line@ b.line@ != if a.line@ b.line@ < ret end
+        a.col@ b.col@ <
     end
 end
 
@@ -2124,9 +2156,9 @@ word lint-tell
         end
         opt-werror @ l @ for i in
             l i list-at Value.payload@
-            let r in
-                opt-werror r 64 + @ !
-                r @ r 8 + @ r 16 + @ r 24 + @ r 32 + @ r 40 + @ r 48 + @ r 56 + @ lint-report
+            let r:HeldLint in
+                opt-werror r.error@ !
+                r.name@ r.name_len@ r.msg@ r.msg_len@ r.file@ r.line@ r.col@ r.len@ lint-report
             end
         end
         opt-werror swap !
@@ -2328,11 +2360,11 @@ word b-file-words
     end
 end
 
-#file-words-read [*, file | map:Map] -> [*]
+#file-words-read [*, file:File | map:Map] -> [*]
 word file-words-read
     lex-state tok-count @
     with f m c e l d mf t n tl otc in
-        cur f @ 40 + @ ! src-end f @ 32 + @ ! lineno 1 ! mfloor mdepth @ !
+        cur f @ File.start@ ! src-end f @ File.end@ ! lineno 1 ! mfloor mdepth @ !
         528 ct-alloc dup 0 !
         with qs in
             begin

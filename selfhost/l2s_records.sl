@@ -17,7 +17,7 @@ struct Entry
     field seen int          # it is the definition of its name that is seen
     field label int         # the place of its label in the output (-1: none)
     field before int        # how many definitions of its name came before it
-    field ct ptr            # its body for compile-time code (0: none)
+    field ct CtBody*        # its body for compile-time code (0: none)
     field flags int         # 1 immediate, 2 a macro of code, 4 compile-only, ...
     field asmtext ptr       # an :asm word's body, a string's record (0: none)
 end
@@ -261,6 +261,147 @@ end
 struct CodeOps
     field at CodeOp*
     field count int
+end
+
+# A call in a definition (cl-tab).
+struct CallSite
+    field by int            # the definition it is in (its entry; bit 0 set: the call
+                            # is an op 7 of its ops, see rc-ops)
+    field name ptr
+    field name_len int
+end
+
+# An import (edges).
+struct ImportEdge
+    field file File*        # the file it is in
+    field line int
+    field col int
+    field path ptr          # its target as it is written
+    field path_len int
+    field to File*          # the file it reads
+end
+
+# A place compile-time code tells its errors at (ct-locs).
+struct CtPlace
+    field file File*
+    field line int
+    field col int
+    field tok ptr
+    field tok_len int
+end
+
+# An input under the one read (see push-input).
+struct InputFrame
+    field cur ptr           # where its reading goes on
+    field end ptr
+    field line int
+    field depth int         # its mdepth
+    field file File*        # the file read after it (0: the same; see import-resume)
+    field injected int      # tokens compile-time code injected (see exp-depth)
+    field emitter WordRun*  # the immediate word whose run pushed it (0: none)
+    field macro Entry*      # the macro it expands (0: none), and its name's token
+    field mactok ptr
+end
+
+# An immediate word's run (emit-rec).
+struct WordRun
+    field entry Entry*
+    field file File*        # the token's: in text an immediate word emitted, those
+                            # of that one's
+    field line int
+    field col int
+    field len int
+    field by WordRun*       # the run of the word that emitted the token (0: none)
+    field free 8
+end
+
+# An event's subscription (subs).
+struct Subscription
+    field id int
+    field pattern StrRec*
+    field handler StrRec*
+    field owner Entry*      # its handler runs while this is eligible (0: none)
+end
+
+# A definition's body for compile-time code (its entry's ct).
+struct CtBody
+    field start ptr
+    field end ptr
+    field line int
+    field file File*
+    field code ptr          # its code (0: not compiled)
+    field params ptr        # a macro's parameters
+    field ends int          # what ends it: 0 `end`, 7 `;`
+    field epoch int         # the rewriting rules it is read with
+    field until ptr         # where its reading ended (0: not known)
+end
+
+# A definition's first use of a compile-only word (taints, by entry).
+struct Taint
+    field name ptr          # the word used
+    field name_len int
+    field file File*
+    field line int
+    field col int
+    field has int           # whether it has one
+    field via WordRun*      # the immediate word that emitted it (0: none)
+end
+
+# A file's stat, as the kernel gives it (statbuf).
+struct Stat
+    field dev int
+    field ino int
+    field nlink int
+    field mode u32
+    field uid u32
+    field gid u32
+    field pad u32
+    field rdev int
+    field size int
+    field blksize int
+    field blocks int
+    field atime int
+    field atime_ns int
+    field mtime int
+    field mtime_ns int
+    field ctime int
+    field ctime_ns int
+    field spare int 3
+end
+
+# -v's state (vb).
+struct Verbose
+    field kinds int 11      # the asm post-opt's rewrites by kind, in l2c's order
+    field pad int
+    field was int 11        # their count before a pass
+    field pad2 int
+    field rounds int        # the most rounds a region took
+    field emit_start int    # when the emission started, and the passes (ns)
+    field start int
+    field emitting int
+    field level int
+    field issues int        # what the type check told
+    field failed int        # the definition the emission stopped at (from 1; 0: none)
+    field pad3 int
+    field passkinds int 770 # each round's (10) passes' (7) rewrites by kind
+    field ran u8 80         # whether a round's pass ran
+    field ia ptr            # a diff's lists (see vb-diff)
+    field ib ptr
+    field pop ptr
+    field cur ptr
+    field prev ptr
+    field pad4 int
+    field da ptr            # the diff told: its two sides,
+    field db ptr
+    field name ptr          # the definition and the pass it is of
+    field name_len int
+    field pass ptr
+    field pass_len int
+    field defs ptr          # the definitions emitted (entries)
+    field count int         # a pass's: the ops and lines before it
+    field lines ptr
+    field nlines int
+    field ndefs int
 end
 
 # ---- Compile-time values

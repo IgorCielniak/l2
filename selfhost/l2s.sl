@@ -1218,7 +1218,7 @@ inline :asm pool [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3028] } ;  
 inline :asm srcbuf [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3030] } ;       # the files' text
 inline :asm code [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3038] } ;         # the output
 inline :asm errbuf [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3040] } ;       # an error message
-inline :asm statbuf [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3048] } ;      # a file's stat
+inline :asm statbuf [*] -> [* | p:Stat:rax] { mov rax, [rel l2s_vars + 0x3048] } ;      # a file's stat
 inline :asm ctypes [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3070] } ;       # cstructs: name, length, size, alignment,
                                         # their C classes (see eightbytes)
 inline :asm defs [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3080] } ;         # names given by define: name, length
@@ -28445,9 +28445,7 @@ inline :asm rec-ln [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x960] } ; 
 inline :asm irecs [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3380] } ;        # each word's first recursive inline call (as a taint)
 inline :asm wpos [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3388] } ;         # each depth's `with`: its line and column
 inline :asm lstp [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3390] } ;         # each list literal open: its line and column
-inline :asm taints [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3368] } ;       # each word's first compile-only word
-                                        # (48 bytes): name, length, file,
-                                        # line, column, whether it has one
+inline :asm taints [*] -> [* | p:Taint:rax] { mov rax, [rel l2s_vars + 0x3368] } ;     # each word's first compile-only word
 inline :asm ct-pend-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x378] } ;    # definitions compile-time code made,
 inline :asm ct-pend [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3198] } ;      # read at the next top-level form
 
@@ -65998,11 +65996,7 @@ end
 # asm post-opt pass's rewrites.  The ops after the passes are l2s's (see
 # "Runtime bodies as ops"), written as l2c's.
 #
-# The state (vb, 8192 bytes): at 0 the asm post-opt's rewrites by kind (11
-# cells, in l2c's order), 96 their count before a pass, 192 the most
-# rounds a region took, 200 when the emission started, 208 when the
-# passes did, 256 each round's (10) passes' (7) rewrites by kind, 6416 a
-# byte a round's pass ran, 6496 a diff's lists (see vb-diff).
+# The state (vb) is a Verbose.
 
 #vb-time [*, label, label_n | t0] -> [*]
 # "[v1] LABEL: Xms", the time since t0 (ns), in ms with two decimals.

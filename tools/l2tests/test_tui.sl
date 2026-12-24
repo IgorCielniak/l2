@@ -597,8 +597,8 @@ end
 
 test "l2docs lists the references' entries (--tab)"
     "--tab lang with" l2docs ok
-    out "with locals              Control words  [" assert-contains
-    out "docs/reference.md:" assert-contains
+    out "with locals              Locals and scopes  [" assert-contains
+    out "docs/reference/locals.md:" assert-contains
     "--tab ct ct-lang-activate" l2docs ok
     out "ct-lang-activate         [* | name] -> [* | changed]  [" assert-starts-with
     "--tab ct section:hooks compile-time" l2docs ok
@@ -643,11 +643,11 @@ test "l2docs on a screen: the tabs, the help and the filters"
     "2" "30x100" screen
     out "Lexical syntax" assert-contains
     "2/with\n\r\r" "30x100" screen
-    out "with locals" assert-contains out "Category      Control words" assert-contains
+    out "with locals" assert-contains out "Category      Locals and scopes" assert-contains
     "3/ct-lang-act\n\r\r" "20x100" screen
     out "Section       " assert-contains out "ct-lang-deactivate" assert-contains
     "3/compile-time\n\r\ro" "20x100" screen
-    out "rows " assert-contains out "  compile-time                             [immediate]" assert-contains
+    out "rows " assert-contains out "- compile-time (immediate)" assert-contains
     "4" "16x100" screen
     out "4 Q&A" assert-contains
     "6" "16x100" screen

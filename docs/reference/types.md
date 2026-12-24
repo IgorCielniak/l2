@@ -1,0 +1,459 @@
+# Data types
+
+Structs, globals, enums, bit sets and variants, and the words that can be made for a
+type. (Part of the [language reference](README.md).)
+
+- [`struct`, `cstruct` and `cunion`](#struct-cstruct-and-cunion)
+  - [Fields of other types](#fields-of-other-types)
+- [Globals](#globals)
+- [Enums (`enum.sl`)](#enums-enumsl)
+- [Bit sets (`bits`, `enum.sl`)](#bit-sets-bits-enumsl)
+- [Variants (`variant`, `enum.sl`)](#variants-variant-enumsl)
+- [Words made for a type (`derive.sl`)](#words-made-for-a-type-derivesl)
+
+## `struct`, `cstruct` and `cunion`
+
+```
+struct Point          cstruct Pair            cunion Num
+  field x 8             cfield a char           cfield i long
+  field y 8             cfield b long           cfield d double
+end                   end                     end
+```
+
+`struct` lays its fields out one after the other, with no padding; `field NAME
+TYPE`, or `field NAME TYPE COUNT` for an array, TYPE a number of bytes, a type (`i8 u8
+i16 u16 i32 u32 i64 u64 ptr f32 f64`) or one of those of [Fields of other
+types](#fields-of-other-types). `cstruct` lays them out as C does (each field aligned to its type, the size
+rounded up to the largest alignment); `cfield NAME TYPE`, or `cfield NAME TYPE COUNT`
+for an array (a COUNT of 0, as C's flexible array member, takes no room but aligns
+the field and the struct). `cunion` is a `cstruct` with every field at offset 0. They define:
+
+| Word | Effect |
+|---|---|
+| `Point.size` | `[*] -> [* \| bytes]` |
+| `Pair.align` (cstruct and cunion only) | `[*] -> [* \| bytes]` |
+| `Point.x.offset`, `Point.x.size` | `[*] -> [* \| bytes]` |
+| `Point.x@` | `[* \| ptr] -> [* \| value]`: reads the field |
+| `Point.x!` | `[*, ptr \| value] -> [*]`: writes the field |
+| `Point.x.addr` (a `struct` field without `@` and `!`) | `[* \| ptr] -> [* \| addr]`: the field's address |
+
+A `struct` field's `@` and `!` read and write its width. A field of 1, 2 or 4 bytes,
+`u8`, `u16` or `u32`, is zero-extended when read; `i8`, `i16` and `i32` are
+sign-extended; `f32` is read as a double and written from one (L2's floats are
+doubles); a field of 8 bytes, `i64`, `u64`, `ptr` or `f64`, is a cell. `!` writes the
+value's low bytes, and nothing past the field. A field of any other width (3 bytes, 16
+bytes) has no `@` or `!`, only `NAME.FIELD.addr`. The words use `mem.sl`'s sized loads
+and stores (`stdlib.sl` imports it). A `cstruct`'s
+fields have the words of their C types: `char`, `short`, `int` and `long` are
+sign-extended, the unsigned ones and `bool` zero-extended, `float` is read as a
+double, and arrays and structs in it have the words of [Fields of other
+types](#fields-of-other-types). A bit-field has none.
+
+```
+struct Packet
+  field kind u8          # Packet.kind@ reads 1 byte, zero-extended
+  field delta i16        # Packet.delta@ sign-extends 2 bytes
+  field len u32
+  field scale f32        # read and written as a double
+  field payload 9        # Packet.payload.addr, no @ or !
+end                      # Packet.size is 20
+```
+
+```l2
+import stdlib.sl
+
+struct Point
+  field x 8
+  field y 8
+end
+
+cstruct Pair
+  cfield a char
+  cfield b long
+end
+
+word main
+  Point.size puti cr             # 16
+  Pair.size puti cr              # 16: b is aligned to 8
+  Pair.b.offset puti cr          # 8
+  Point.size alloc
+  dup 3 Point.x!
+  dup 4 Point.y!
+  dup Point.x@ over Point.y@ + puti cr
+  Point.size free
+  0
+end
+```
+
+```output
+16
+16
+8
+7
+```
+
+### Fields of other types
+
+A field of a `struct` may also be
+
+- a `struct`, `cstruct` or `cunion` defined before: it lies in the struct, its whole size;
+- `NAME*`, a pointer to a struct (8 bytes); NAME may be the struct itself or one defined
+  later;
+- a kind of one cell (`kind`, `enum`, `bits`, a variant's name): 8 bytes;
+- any of the types with a COUNT after it: that many of them, one after the other.
+
+```l2
+import stdlib.sl
+
+struct Point field x i32 field y i32 end
+kind Fd int
+struct Shape
+    field pos Point            # a Point, 8 bytes
+    field next Shape*          # a pointer to a Shape
+    field fd Fd                # a cell, an Fd
+    field tags u32 16          # an array
+end
+
+word main
+    Shape.size alloc
+    let s in
+        s 3 Shape.pos.x!  s s Shape.next!  s 5 as Fd Shape.fd!
+        s Shape.next@ Shape.pos.x@ puti cr          # 3
+        Shape.pos.y.offset puti cr                  # 4
+        s Shape.tags.addr s - puti cr               # 24
+        Shape.tags.count puti cr                    # 16
+        s Shape.size free
+    end
+    0
+end
+```
+
+| Word | Effect |
+|---|---|
+| `S.f@`, `S.f!` | a pointer, a kind: the cell, of the field's kind |
+| `S.f.addr` | `[* \| s:S] -> [* \| addr]`: the field's address (of an embedded struct, a pointer to that struct); any field has it |
+| `S.f.size`, `S.f.offset` | the size of the whole field, its offset |
+| `S.f.count` | an array's COUNT |
+| `S.pos.x@`, `S.pos.x!`, `S.pos.x.addr`, ... | every word of a field of an embedded struct, at the two offsets together, at any depth |
+| `S.tags@[]`, `S.tags![]` | `[*, s:S \| i] -> [* \| v]`, `[*, s:S, i \| v] -> [*]`: element i of an array |
+| `S.tags[]` | `[*, s:S \| i] -> [* \| addr]`: its address (an array of structs has this one only) |
+| `S.[]` | `[*, a:S \| i] -> [* \| b:S]`: struct i of an array of S that starts at a (S's `.size` apart) |
+
+`s 3 Shape.tags@[]` reads element 3, `s 3 9 Shape.tags![]` sets it to 9; no index is checked.
+A `[]` right after a word, with nothing in it, is a part of the word anywhere in a program
+(`foo[]` is one token; `foo [ ]` and `foo[1]` are not).
+
+These words are made when the program uses them: a word of your own with such a name,
+wherever it is defined, is the one called. They take and leave the kinds of the fields, so
+the stack check tells a `Point` from a `Shape`, and `+` of two `f32` fields adds floats.
+
+`l2s --emit-structs FILE` lists a program's structs, a line each, `struct NAME SIZE ALIGN
+FORM`, and a line for each field, `field NAME.FIELD OFFSET SIZE COUNT TYPE` (SIZE of the
+whole field, COUNT `-` when it is no array).
+
+## Globals
+
+`stdlib/gvars.sl` (not imported by `stdlib.sl`) defines `global NAME`, an 8-byte
+variable, and `sized_global NAME BYTES`. Both start zeroed, at an address that is
+a multiple of 8 (so either can hold a mutex of `threads.sl`). They are top-level
+forms, and each defines three words:
+
+| Word | Effect |
+|---|---|
+| `NAME` | `[*] -> [* \| addr]`: the variable's address |
+| `NAME!` | `[* \| v] -> [*]`: stores v in it (the first 8 bytes of a `sized_global`) |
+| `NAME+!` | `[* \| n] -> [*]`: adds n to it |
+
+`v NAME!` is `NAME v !`, and `n NAME+!` is `NAME n +!`, each one instruction
+after the value. NAME can be any word name (`line-no`, `done?`, `café`): the
+variable's data label is NAME made into a label as word labels are
+(`line_2dno_global`). The three words are definitions like any other, so a
+global whose `NAME!` names an existing word replaces it (`global cell` would
+replace core's `cell!`).
+
+```l2
+import stdlib.sl
+import gvars.sl
+
+global counter
+
+word bump 1 counter+! end
+
+word main
+  bump bump bump
+  counter @ puti cr
+  10 counter!
+  counter @ puti cr
+  0
+end
+```
+
+```output
+3
+10
+```
+
+## Enums (`enum.sl`)
+
+`stdlib/enum.sl` (not imported by `stdlib.sl`) defines the top-level form
+
+```
+enum NAME MEMBER [VALUE] MEMBER [VALUE] ... end
+```
+
+Each member is a constant `NAME.MEMBER`; the first is 0 and each next one more than
+the one before, and an integer after a member sets its value, the members after it
+counting on from there: `enum Color red green 5 blue end` makes `Color.red` 0,
+`Color.green` 5 and `Color.blue` 6. It also defines:
+
+| Word | Effect |
+|---|---|
+| `NAME.count` | `[*] -> [* \| n]`: the number of members |
+| `NAME.name` | `[* \| c:NAME] -> [* \| s:str]`: the member's name, a static string; `""` for a value that is no member's |
+
+Members are identifiers (letters, digits and `_`, as `const` takes); a member twice,
+two members of one value, an integer with no member before it, any other token, a
+missing `end` (a word such as `word` before it) and a name already taken by an enum
+are errors at the token (`ct-parser-error-raised`).
+
+A `match` whose first clause names a member of an enum (`[Color.red]`) is checked:
+when it has no `[_]` clause, the members no unguarded clause names are a warning at
+its `end` ("match on Color (line 12) has no clause for blue and no [_] clause"). The
+match itself is the built-in one: the members are constants.
+
+```l2
+import stdlib.sl
+import enum.sl
+
+enum Color red green 5 blue end
+
+#warm? [* | c] -> [* | flag]
+word warm?
+  match
+    [Color.red] => 1
+    [Color.green | Color.blue] => 0
+  end
+end
+
+word main
+  Color.green puti cr
+  Color.blue Color.name puts
+  Color.count puti cr
+  Color.red warm? puti cr
+  0
+end
+```
+
+```output
+5
+blue
+3
+1
+```
+
+The generated words have [kinds](kinds.md): `Color.red` is a `Color`, `Color.name` takes
+one, `Shape.rect` takes its fields' kinds and leaves a `Shape`.
+
+The form records each type in `ct_store.sl`'s store, for tools and the kinds:
+`"enum.types"` lists the names, `"enum.type:NAME"` is a map (`form`, `name`,
+`members`: maps of `name`, `full` and `value`), and `"enum.case:NAME.MEMBER"` names
+the member's type. An enum is meant to be a kind of its own, distinct from `int`.
+
+## Bit sets (`bits`, `enum.sl`)
+
+```
+bits NAME MEMBER [BIT] MEMBER [BIT] ... end
+```
+
+is an enum of bits: the members are 1, 2, 4 and on, and an integer after a member
+sets its bit (a power of two up to 2^62), the members after it taking the next ones.
+`bits Perm read write exec end` makes `Perm.read` 1, `Perm.write` 2 and `Perm.exec`
+4. It also defines:
+
+| Word | Effect |
+|---|---|
+| `NAME.all` | `[*] -> [* \| bits]`: every member's bit |
+| `NAME.count` | `[*] -> [* \| n]`: the number of members |
+| `NAME.bit` | `[* \| i] -> [*, bit, addr \| len]`: the i-th member's bit and name (0 and `""` past the last) |
+| `NAME.name` | `[* \| p:NAME] -> [* \| s:str]`: the names of p's bits joined with `\|` (`read\|exec`), then any bits no member has as one hexadecimal number (`write\|0x108`); `0` for 0 |
+
+`NAME.name` writes the text in a buffer of the type's (`NAME.name.buf`, a
+`sized_global`), which its next call overwrites; copy it to keep it. `bor`, `band`
+and `bxor` combine the bits; the record says they take two of the type and give one
+(`ops` in `"enum.type:NAME"`), for the kinds. A bit not a power of two or past bit
+62, a member past bit 62 and two members of one bit are errors, and the errors of
+an enum's members.
+
+```l2
+import stdlib.sl
+import enum.sl
+
+bits Perm read write exec end
+
+word main
+  Perm.read Perm.exec bor
+  dup puti cr
+  dup Perm.name puts
+  Perm.write band 0 != puti cr
+  Perm.all Perm.name puts
+  Perm.all 8 bor Perm.write bxor Perm.name puts
+  0
+end
+```
+
+```output
+5
+read|exec
+0
+read|write|exec
+read|exec|0x8
+```
+
+## Variants (`variant`, `enum.sl`)
+
+```
+variant NAME case CASE FIELD ... case CASE FIELD ... end
+```
+
+defines a type whose value is one of several cases, each with its own fields. A
+value is the address of a record: a cell with the case's tag (0 for the first case, 1
+for the next), then a cell for each field. A field is `name` or `name:kind`, of a
+kind that takes one cell (a `str` takes two: write a `ptr` and an `int`).
+`variant Shape case circle r:int case rect w:int h:int end` defines:
+
+| Word | Effect |
+|---|---|
+| `Shape.rect` | `[*, w \| h] -> [* \| s]`: a new record on the heap |
+| `Shape.rect.at` | `[*, w, h \| ptr] -> [* \| ptr]`: the record written at ptr |
+| `Shape.rect.w@`, `Shape.rect.w!` | `[* \| s] -> [* \| w]`, `[*, s \| w] -> [*]`: a field (the tag is not checked) |
+| `Shape.rect.tag`, `Shape.rect.size` | the case's tag, and its record's bytes |
+| `Shape.tag` | `[* \| s] -> [* \| tag]`: the tag of a value |
+| `Shape.size`, `Shape.count` | the bytes of the largest case's record, and the number of cases |
+| `Shape.free` | `[* \| s] -> [*]`: frees a record a constructor made (not the values its fields point to) |
+
+On a `let` name with the variant's kind a field is `s.rect.w@` and `w s.rect.w!`, as a
+struct's (see [`let` locals](locals.md#let-locals)): `let s:Shape in s.rect.w@ s.rect.h@ * end`.
+
+A constructor allocates its own case's size; to write another case over a record,
+give `.at` one of `Shape.size` bytes.
+
+A `match` whose first clause names a case of a variant takes the value and goes by
+its tag. `[Shape.rect w h] =>` binds all the case's fields, in their order, as `let`
+locals of the clause (`_` skips one); `[Shape.rect] =>` binds none; `[Shape.circle |
+Shape.dot] =>` takes several cases, without fields; `[_] =>` the rest, as the last
+clause. A `when` guard is an error. Cases with no clause and no `[_]` are a warning,
+as an enum's are, and a value of theirs does nothing.
+
+```l2
+import stdlib.sl
+import enum.sl
+
+variant Shape
+  case circle r:int
+  case rect w:int h:int
+  case dot
+end
+
+#area [* | s] -> [* | n]
+word area
+  match
+    [Shape.circle r] => r r * 3 *
+    [Shape.rect w h] => w h *
+    [Shape.dot] => 0
+  end
+end
+
+word main
+  3 4 Shape.rect
+  dup area puti cr
+  dup 10 Shape.rect.w!
+  dup area puti cr
+  Shape.free
+  0
+end
+```
+
+```output
+12
+40
+```
+
+The record in the store has `form` `"variant"` and, for each case in `members`, its
+`fields`: maps of `name` and `kind` (`""` when it has none).
+
+An enum, a bit set or a variant declared in a `private` block, or with a name that starts
+with `__`, is its file's own, so two files may each declare a type of one name, and
+`import shapes.sl as P` gives `P.Shape`, matched as `[P.Shape.circle r] =>`. For this, and
+for `import shapes.sl only Shape`, the declaration starts its line: at the line's first
+column, or in a `private` block no further in than the block's first definition.
+
+## Words made for a type (`derive.sl`)
+
+`derive` makes the text, equality, hash and JSON words of a type from its fields:
+
+```l2
+import stdlib.sl
+import enum.sl
+import derive.sl
+import json.sl
+
+enum Color red green blue end derive show json
+struct Point field x i32 field y i32 field c Color end derive show eq hash json
+
+word main
+  Point.size alloc as Point 64 strbuf_new let p sb in
+    p 3 Point.x! p -4 Point.y! p Color.blue Point.c!
+    sb p Point.show strbuf_str puts               # Point(x: 3, y: -4, c: Color.blue)
+    p Point.json json_to_str puts                 # {"x":3,"y":-4,"c":"blue"}
+    "{\"x\":1,\"y\":2,\"c\":\"red\"}" json_parse Point.from-json if
+      Point.x@ puti cr                            # 1
+    else drop end
+  end
+  0
+end
+```
+
+`derive NAME ... [for TYPE]` takes the names up to the end of its line and makes
+their words for the type read last in the file, or for `TYPE`:
+
+| Name | Word | Effect |
+|---|---|---|
+| `show` | `T.show` | `[*, sb:ptr \| v:T] -> [* \| sb:ptr]`: `v` appended to a `strbuf.sl` buffer: `Point(x: 1, y: 2)`, `Color.red`, `Perm.r\|Perm.w`, `Shape.rect(w: 3, h: 4)`, `[1, 2, 3]` for an array |
+| `eq` | `T.eq` | `[*, a:T \| b:T] -> [* \| flag:flag]`: every field equal; of a variant the case, then its fields |
+| `hash` | `T.hash` | `[* \| v:T] -> [* \| hash:int]`: the same for equal values, never negative |
+| `json` | `T.json` | `[* \| v:T] -> [* \| node:ptr]`: a `json.sl` node: an object of the fields, an enum's value by its name, a bit set as an array of names, a variant as `{"case":"rect","w":3,"h":4}` |
+| | `T.from-json` | `[* \| node:ptr] -> [*, v:T \| ok:flag]`: and back; `0 0` when a field is missing, has another type or does not fit its type. A struct is on the heap (`hfree`) |
+| | `T.from-json.at` | `[*, node:ptr \| p:T] -> [* \| ok:flag]`: fills the struct at `p` (structs only) |
+
+`T` is a struct, a cstruct, an enum, a bits type, a variant or a `kind`. A field
+that is a struct, an enum, a bits type or a variant uses its type's word, which must
+exist (`derive show for Vec`, or written by hand); one of another `kind` uses its
+word when there is one, else what the kind is over. A pointer `T*` counts as its
+address; JSON takes neither pointers nor bytes without a type (`field name 24`).
+Doubles are compared as `f==` does. A record's address 0 is a value too:
+`Point(nil)`, `null` in JSON.
+
+The words are made once the program is read, so one the program defines itself is
+kept, wherever it is (a note says so: `derive-kept`), and types may use each other
+in any order. In an `eval` and in the REPL they are made at once. An error is
+`derive-invalid`, at the name in the `derive` line. When `from-json` fails, the
+variants it had made for the fields before are not freed.
+
+`derive-register NAME WORD` adds a name. `WORD` is compile-time code
+`[* | type] -> [* | text]`: it gets the type's map (as `ct-program-types` gives it; of a
+kind `name`, `form` `"kind"` and `base`) and gives the source of the words it makes, or
+`""`:
+
+```l2
+import stdlib.sl
+import derive.sl
+
+word make-fields let t in
+  "word " t "name" map-get drop string-append ".fields " string-append
+  t "fields" map-get drop list-length int>string string-append " end" string-append
+end end compile-only
+derive-register fields make-fields
+
+struct Pair field a 8 field b 8 end derive fields
+word main Pair.fields puti cr 0 end      # 2
+```

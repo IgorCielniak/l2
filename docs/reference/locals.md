@@ -1,0 +1,317 @@
+# Locals and scopes
+
+Names for values (`let`, `with`), and code that runs when a block is left (`defer`,
+`arena-scope`). (Part of the [language reference](README.md).)
+
+- [`let` locals](#let-locals)
+- [`with` locals](#with-locals)
+- [`defer`](#defer)
+- [`arena-scope`](#arena-scope)
+- [`let`, `defer` and `arena-scope` written in L2](#let-defer-and-arena-scope-written-in-l2)
+
+## `let` locals
+
+```
+let NAME1 NAME2 ... in BODY end
+let NAME:KIND ... in BODY end
+```
+
+takes its values off the stack as `with` does (the last name gets the top), into
+the same kind of frame, but a name pushes its value: `x`, one load, where `with`
+needs `x @`. `NAME!` sets it (`x 1 + x!`); `NAME!` exists only inside its block.
+`let` and `with` blocks nest in each other, and `ret`, `break` and `continue`
+leave them as they leave `with` blocks.
+
+A name may carry a kind after a colon: `let p:Point n:int in`. The kind is
+a [kind](kinds.md) and does not change the code, except one of two cells: `s:str` takes two
+cells (address and length), `s` pushes both, `s.ptr` and `s.len` push one each and
+`s!` sets both. A malformed block (no `in`, no names, a name twice, a `:` without a
+kind, a word that is not an identifier) stops the compile with
+`parser-let-invalid`.
+
+A name with a struct's kind has the words of the struct's fields, by the name: on `let
+p:Shape`, `p.pos.x@` is `p Shape.pos.x@`, `v p.pos.x!` is `p v Shape.pos.x!`, `i
+p.tags@[]`, `i v p.tags![]` and `i p.tags[]` are an array's elements, `p.pos.addr` an
+address, and `p.tags.count` a constant. The code is the same as with the struct's words.
+A field the struct does not have is an error, `let-field-unknown`, unless a word has the
+whole name. Compile-time code and the interpreter have these words too.
+
+`l2 migrate --rule let` writes the `with` blocks whose names
+are only read (`x @`) as `let` blocks.
+
+```l2
+import stdlib.sl
+
+struct Point field x i32 field y i32 end
+
+#hyp2 [*, a | b] -> [* | a*a+b*b]
+word hyp2
+  let a b in a a * b b * + end
+end
+
+#count_down [* | n] -> [* | sum]
+word count_down
+  0 swap
+  let acc n in
+    while n 0 > do
+      acc n + acc!
+      n 1 - n!
+    end
+    acc
+  end
+end
+
+word main
+  3 4 hyp2 puti cr               # 25
+  4 count_down puti cr           # 10
+  "hello" let s:str in s.len puti cr s puts end
+  Point.size alloc let p:Point in
+    3 p.x!  4 p.y!  p.x@ p.y@ hyp2 puti cr    # 25
+    p Point.size free
+  end
+  0
+end
+```
+
+```output
+25
+10
+5
+hello
+25
+```
+
+## `with` locals
+
+```
+with NAME1 NAME2 ... in BODY end
+```
+
+pops one cell per name (the last name gets the top of the stack) into a frame of
+cells on the return stack, addressed through `rbp`. Inside the body a name pushes
+the address of its cell, as a global does: `x @` reads it and `x VALUE !` writes it.
+Each run of the block gets its own frame, so recursion, other words using the same
+names and async tasks each see their own locals; an inner block's name shadows an
+outer one. The frame is dropped at `end`, by `ret`, and by `break` and `continue`
+out of the block. The cells are valid only inside the block. A name is an
+identifier other than the words that open, close or leave blocks and forms (`end`,
+`if`, `elif`, `else`, `do`, `while`, `for`, `begin`, `again`, `with`, `let`,
+`defer`, `arena-scope`, `match`, `word`, `struct`, `cstruct`, `cunion`, `ret`,
+`jmp`, `break`, `continue`).
+
+```l2
+import stdlib.sl
+
+#hyp2 [*, a | b] -> [* | a*a+b*b]
+word hyp2
+  with a b in
+    a @ a @ *
+    b @ b @ * +
+  end
+end
+
+#fact [* | n] -> [* | n!]
+word fact
+  with n in
+    n @ 1 <= if 1 ret end
+    n @ 1 - fact n @ *
+  end
+end
+
+word main
+  3 4 hyp2 puti cr               # 25
+  10 fact puti cr
+  0
+end
+```
+
+```output
+25
+3628800
+```
+
+## `defer`
+
+```
+defer BODY end
+```
+
+runs BODY where the scope it is in is left: the definition's body, a `with` or
+`let` block, or one run of a loop's body (`for`, `while`, `begin`, and the
+stdlib's loops built on them: `upto`, `range`, `foreach`, ...), whichever is
+innermost. It runs at the scope's `end` and at every other way out of it (`ret`,
+`?ret`, `break`, `continue`), the latest defer first, and when a throw (except.sl)
+leaves the scope. Its tokens are compiled again at each of those places, with the
+names of the place it is written at. The body takes nothing and leaves nothing
+(`[*] -> [*]`; else `parser-defer-effect` at the defer, when its effect is known), and
+has no `ret`, `?ret`, `?fail`, `break`, `continue` or `defer`. A defer inside an
+`if` or a `match` of its scope runs only when that code ran it; one inside a `try`
+body belongs to the scope around the `try`.
+
+A scope whose defers may not all have run where it is left (one inside an `if`),
+or with a defer and a call that may throw, keeps a frame of three cells on the return
+stack, as a `with` block does: the previous scope on the thread's chain, the code
+running its defers on a throw, and a mask of the defers that ran. A call may throw
+when it is `throw`'s, a call through a pointer or a quotation, gen.sl's `gen_next`, a
+call of a word not yet defined, or of a word with such a call, whether except.sl is imported yet or not.
+In an executable, linking such a scope takes six instructions after the frame's four at
+its start (no call), one instruction per defer and two at each way out (measured: 0.8 ns
+for a scope with a defer, half of what it was): the chain of scopes is found through the
+GS segment, which the program's start makes the main thread's with one system call (0.1
+to 0.8 us of a start of 190 us; a program with no such scope makes none). In a library,
+whose host may use GS itself, and with `--no-gs` it is nine and six. Use `--no-gs` for a
+program that sets GS for something of its own, or that loads (dlopen) an L2 library
+that starts threads. Other scopes cost nothing
+beyond their defers' code. `r@` in a loop body with such a
+frame reads the frame, not the counter: name the index (`for i in`). An -O3 build
+compiles a word with a linked scope as -O2 does. Compile-time code has no defer.
+`gen_free` of a generator suspended in a scope runs the scope's defers too, and so does
+`task_free` of an async.sl task that waits or has yielded, so a call of `gen_yield` or
+`yield` counts as one that may throw.
+`l2 migrate --rule defer` writes the old defer.sl's `func NAME ... fend` and `&W defer`
+as words and defer blocks.
+
+```l2
+import stdlib.sl
+
+#show [* | n] -> [*]
+word show
+  defer "done" puts end
+  dup 0 < if drop "negative" puts ret end
+  3 for i in
+    defer i puti cr end
+    i 1 == if continue end
+    "-" puts
+  end
+  drop
+end
+
+word main
+  -1 show
+  5 show
+  0
+end
+```
+
+```output
+negative
+done
+-
+0
+1
+-
+2
+done
+```
+
+## `arena-scope`
+
+```
+arena-scope BODY end
+```
+
+runs BODY with an arena of its own (arena.sl, which must be imported): `arena_current` is
+it until the block ends, and it is freed (`arena_free`) wherever the block is left, as a
+`defer`'s body would run: its end, `ret`, `?ret`, `break`, `continue`, and a throw that
+leaves it (with except.sl imported before the code). The block is a scope for `defer` as a
+`with` block is. Scopes nest: the inner one is current until it ends, then the outer one
+again. `1 arena_redirect` in a scope makes `alloc`, `free` and `realloc` (mem.sl) take the
+arena's memory until the scope ends, in the scopes inside it too: alloc gives the arena's
+memory (zeroed, 8-byte aligned), free of it does nothing (other memory is unmapped), realloc
+of it copies into a new block of the arena. That is for code whose alloc'd memory dies with
+the scope; `map_alloc`, `map_free` and `map_realloc` are never taken (blk.sl's large blocks
+and the thread, task and generator stacks use them). `arena_owns?` tells whether an address
+is in a scope's arena. Each thread and each async task has its own current scope. The block
+costs a call at its start and one at each way out, plus a frame as `defer`'s when a call in
+it may throw. `q arena_quot` calls a quotation in an arena-scope.
+
+```l2
+import stdlib.sl
+import arena.sl
+
+#total [* | n] -> [* | sum]
+word total
+  arena-scope
+    let n in
+      arena_current n 8 * arena_alloc
+      n for i in dup i 8 * + i 1 + ! end
+      0 n for i in over i 8 * + @ + end nip
+    end
+  end
+end
+
+word main
+  100 total puti cr
+  arena_current puti cr
+  0
+end
+```
+
+```output
+5050
+0
+```
+
+## `let`, `defer` and `arena-scope` written in L2
+
+`import scopes_builtin.sl` (imported by nothing else) makes the three forms words
+written with the compile-time API, as `control.sl` writes `if` and the loops. A
+program builds to the same code with the same messages either way
+(`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so). The compiler's own
+forms stay the default, and compile-time code always has the compiler's own `let`.
+
+A definition of one of the names after the import takes its place. It is an
+immediate word that opens a block with `ct-control-push` (its frame's `locals`,
+`scope` and `exits` fields, see [the compile-time API](compile_time_api.md#control-frames-operations-and-labels)) or gives the
+scope tokens to run at its exits with `ct-scope-on-exit`; `scope-names` reads
+`let`'s names and `scope-body` a body to its `end`. This `defer` says when it runs:
+
+```l2
+import stdlib.sl
+import scopes_builtin.sl
+
+#defer [*] -> [*]
+# Compile time: scopes_builtin.sl's defer, saying on stdout that its body
+# runs, and the line it was written at.
+priority 1 word defer
+  ct-parser-current token-line int>string
+  "defer" scope-body
+  let line body in
+    "\"defer of line " line string-append " runs\" puts" string-append
+    "(defer)" ct-tokenizer-run body list-extend ct-scope-on-exit
+  end
+end
+immediate
+compile-only
+
+word half
+  let n in
+    defer "done with" puts n puti cr end
+    n 2 % if -1 ret end
+    n 2 /
+  end
+end
+
+word main
+  10 half puti cr
+  7 half puti cr
+  0
+end
+```
+
+```output
+defer of line 20 runs
+done with
+10
+5
+defer of line 20 runs
+done with
+7
+-1
+```
+
+(`priority 1` puts it before the module's `defer`; without it the compiler warns
+that the word is redefined.) A word of another name can call `ct-scope-on-exit`
+too, in a block opened with `exits` set or where the scope's text has a `defer`:
+the compiler looks ahead for that word to know whether a throw must run the scope's
+exits, and elsewhere the call is an error.

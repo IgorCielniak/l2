@@ -170,7 +170,7 @@ word main 5 odd end 0 end" "error[parser-control-frame-invalid]: control frame f
 end
 
 test "the reference's defer that says when it runs"
-    "awk '/^### .let., .defer. and .arena-scope. written in L2/ { on = 1 } /^```/ { if (f != \"\") f = \"\"; else if (on && $0 == \"```l2\") f = \"p.sl\"; else if (on && $0 == \"```output\") { f = \"want\"; last = 1 } if (f == \"\" && last) exit; next } f != \"\" { print > f }' \"$ROOT/docs/reference.md\"" sh-tree
+    "awk '/^## .let., .defer. and .arena-scope. written in L2/ { on = 1 } /^```/ { if (f != \"\") f = \"\"; else if (on && $0 == \"```l2\") f = \"p.sl\"; else if (on && $0 == \"```output\") { f = \"want\"; last = 1 } if (f == \"\" && last) exit; next } f != \"\" { print > f }' \"$ROOT/docs/reference/locals.md\"" sh-tree
     "p.sl --no-cache -o p" comp ok
     "want" scratch-path file_read drop "p" exe-out 2swap assert-str=
 end

@@ -264,7 +264,7 @@ word puti "custom puti" puts drop end   # used instead of stdlib's puti
 ```
 
 Compile-time code can inspect and change candidates with the
-`ct-definition-*` words (see [docs/compile_time_reference.txt](docs/compile_time_reference.txt), § 11B).
+`ct-definition-*` words (see [the compile-time API](docs/reference/compile_time_api.md#definitions)).
 
 ### Inline Assembly (`:asm` blocks)
 
@@ -297,7 +297,7 @@ end
 hello
 ```
 
-The [language reference](docs/reference.md#calling-convention) lists the registers an
+The [language reference](docs/reference/machine.md#calling-convention) lists the registers an
 `:asm` body may use and what it must preserve.
 
 ### External C Functions
@@ -673,7 +673,7 @@ It also warns when a word reads deeper
 than the inputs its comment lists (a word that uses a value its caller did not pass,
 even when its net effect is right). An `:asm` word's effect is read from its `add`/`sub`
 of `r12` and its `[r12 + N]` operands; a compile-time built-in's from the reference in
-`docs/compile_time_reference.txt`. Compile-only and immediate words are checked too, with a string literal as one
+`docs/reference/compile_time_api.md`. Compile-only and immediate words are checked too, with a string literal as one
 value, as in the compile-time VM. A word the checker cannot follow (it switches stacks,
 uses `jmp`, or has a loop that changes the depth) is taken at its comment's word. `--no-stack-check` turns the
 check off. Every stdlib and libs word carries such a comment.
@@ -808,7 +808,7 @@ Small stdlib libraries build on these APIs:
 | `lambda.sl` | `lambda( ... )`: an anonymous word, pushed as a word pointer |
 
 **For the complete API reference:** the compile-time words are described in
-[docs/compile_time_reference.txt](docs/compile_time_reference.txt), and
+[the compile-time API](docs/reference/compile_time_api.md), and
 `l2 docs [QUERY]` explores the stdlib's words with their effect comments and both
 references (see [the documentation explorer](#the-documentation-explorer));
 `l2s --docs` lists the words (`--docs FILE`: FILE's and those of what it imports).
@@ -846,7 +846,7 @@ Common options:
   [docs/tutorials/build.md](docs/tutorials/build.md))
 - `--metaprogram FILE`: Run the program FILE, compiled into the cache, with the other
   arguments: it decides what is compiled (see
-  [docs/reference.md](docs/reference.md#a-metaprogram-the-command-line-itself))
+  [the language reference](docs/reference/compilation.md#a-metaprogram-the-command-line-itself))
 - `--debug`, `--crash-handler`, `--profile`, `--coverage`: builds for gdb, crash
   reports, profiles and coverage (see [Debugging & Profiling](#debugging--profiling))
 - `--live`: a program that takes new definitions of its words while it runs (see
@@ -985,7 +985,7 @@ The seed is made again (`tools/refresh_seed.sh`) only before `selfhost/l2s.sl`, 
 stdlib it imports, uses syntax or a word the seed lacks; otherwise the seed it has
 builds the current `l2s.sl`. Its assembly makes the same compiler with nasm and ld,
 for auditing it without running the committed executable. See
-[selfhost/README.md](selfhost/README.md#bootstrapping) for both, and
+[selfhost/README.md](selfhost/README.md#building) for both, and
 `tools/l2tests/test_seed.sl`, which checks that both forms of the seed reach
 `selfhost/l2s`.
 
@@ -1074,7 +1074,7 @@ follows it, nor under `--check-rstack` (each word checks its own return) or
 `--leak-check` (the report names the words that mapped memory). The single passes
 can also be turned off: `--no-folding`, `--no-peephole` (also the stack cache),
 `--no-loop-unroll`, `--no-auto-inline` (all automatic inlining, and the stack
-cache), `--no-asm-opt`, `--no-gs` (see `defer` in docs/reference.md). `--debug` turns them all off, as `-O0`.
+cache), `--no-asm-opt`, `--no-gs` (see [`defer`](docs/reference/locals.md#defer)). `--debug` turns them all off, as `-O0`.
 
 ### Running `main` while compiling, and the run-time checks
 
@@ -1117,7 +1117,7 @@ process's life.
 
 `--check-overflow` stops the program where signed arithmetic does not fit in 64 bits,
 with the word, the line and the values (exit status 134); words marked `wrapping`,
-which wrap on purpose, are left alone (see "Cells and stacks" in docs/reference.md).
+which wrap on purpose, are left alone (see [Cells and stacks](docs/reference/machine.md#cells-and-stacks)).
 
 `--leak-check` implies `--ct-run-main` and writes no executable. The compile exits
 with status 1 when the check fails and with the program's own status when it passes;
@@ -1276,7 +1276,7 @@ selfhost/l2s geo.sl --artifact shared --c-abi --emit-header   # libgeo.so and li
 
 `libgeo.h` declares `double area(double w, double h);`. Structs, enums and
 kinds are defined in it too; see "A library's C header" in
-[docs/reference.md](docs/reference.md).
+[the language reference](docs/reference/README.md).
 
 ### Caching & Optimization
 
@@ -1839,8 +1839,8 @@ editor, with the language server; nothing is downloaded. The files are in
 ### Browse the Compile-Time API
 
 The compile-time words are described in
-[docs/compile_time_reference.txt](docs/compile_time_reference.txt) (with a Q&A in
-[docs/faq.txt](docs/faq.txt) and the language's [philosophy](docs/philosophy.txt)).
+[the compile-time API](docs/reference/compile_time_api.md) (with a Q&A in
+[docs/faq.md](docs/faq.md) and the language's [philosophy](docs/philosophy.md)).
 
 ### The documentation explorer
 
@@ -1848,7 +1848,7 @@ The compile-time words are described in
 terminal interface to the documentation, in nine tabs: the library's entries
 (every documented word, macro, `:asm` word, inline word, compile-time word,
 const, global, struct and extern of `stdlib/` and `libs/`), the language
-reference ([docs/reference.md](docs/reference.md)) by section, the compile-time
+reference ([the language reference](docs/reference/README.md)) by section, the compile-time
 reference by entry, the Q&A, the philosophy, the license, Everything (the
 search over all of them at once, a text's lines among them), the library's
 files (each one's header comment and entries) and the examples (each one's
@@ -1881,7 +1881,7 @@ with their effect comments.
 
 ### Learning Resources
 
-- **Language reference**: [docs/reference.md](docs/reference.md): the lexical syntax, every
+- **Language reference**: [the language reference](docs/reference/README.md): the lexical syntax, every
   definition form and control word, the memory model, the calling convention and the
   core runtime words
 - **Tutorials**: [writing a macro](docs/tutorials/macros.md), [a compile-time DSL](docs/tutorials/ct_dsl.md)

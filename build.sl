@@ -373,7 +373,6 @@ end
 
 # (each word of a list of names, at one spacing)
 const INSTALLED_TOOLS "l2fmt l2cov l2prof l2lsp l2docs lev l2db"
-const INSTALLED_DOCS "docs/reference.md docs/compile_time_reference.txt docs/faq.txt docs/philosophy.txt"
 
 #install [*] -> [* | code]
 word install
@@ -392,6 +391,8 @@ word install
         "stdlib" copy-tree "libs" copy-tree
         s sn "/editors" str_cat rm_tree ignore
         "editors" copy-tree
+        s sn "/docs" str_cat rm_tree ignore
+        "docs" copy-tree
         "build/l2" s sn "/l2" str_cat 0o755 put
         # (l2s finds its stdlib by looking up from its executable: beside it)
         compiler s sn "/l2s" str_cat 0o755 put
@@ -406,10 +407,6 @@ word install
             l strlist_len for i in
                 "build/" l i strlist_get str_cat s sn "/tools/" str_cat l i strlist_get str_cat 0o755 put
             end
-        end
-        INSTALLED_DOCS split_ws
-        let l in
-            l strlist_len for i in l i strlist_get s sn "/" str_cat l i strlist_get str_cat 0o644 put end
         end
         "LICENSE" s sn "/LICENSE" str_cat 0o644 put
         p pn "/bin" str_cat mkdir_p "making the directories" check

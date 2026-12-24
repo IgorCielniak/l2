@@ -94,7 +94,7 @@ end
 ```
 
 Numbers match too: `[0]`, `[1 | 2 | 3]`, a range `[10..20]`, or a guard,
-`[*] when 100 > => ...`. See [the reference](../reference.md#match-in-runtime-code).
+`[*] when 100 > => ...`. See [the reference](../reference/control.md#match-in-runtime-code).
 
 ## Naming values: `let`
 
@@ -485,4 +485,4 @@ end
 
 - [memory.md](memory.md): where memory comes from, and how to give it back.
 - [errors.md](errors.md): exceptions, errno and results that must be used.
-- [The reference](../reference.md#control-words) has every control word.
+- [The reference](../reference/control.md) has every control word.

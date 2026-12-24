@@ -216,11 +216,11 @@ word ov-define
                 p.asmtext@ str-text n ov-text e.asmtext!
                 p ad-rec
                 let r in
-                    ad-size halloc
-                    let q in
-                        q r ad-size memmove
-                        q ad-mid q ad-mid @ str-text n ov-text !
-                        q ad-ra 0 !
+                    AsmDecl.size halloc
+                    let q:AsmDecl in
+                        q r AsmDecl.size memmove
+                        q.mid@ str-text n ov-text q.mid!
+                        0 q.ra!
                         e q ad-set
                     end
                 end

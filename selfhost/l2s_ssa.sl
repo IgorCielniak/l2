@@ -16,100 +16,31 @@
 # by the million) hold their ints in 4 bytes and their bools in 1, read
 # and written by ci32@, cu32@ and ci32!.
 
-inline :asm cstk { lea rax, [rel l2s_vars + 0x3400]
-    sub r12, 8
-    mov [r12], rax
-} ;       # the struct and array locals' stack (its top)
-inline :asm cglob { lea rax, [rel l2s_vars + 0x3408]
-    sub r12, 8
-    mov [r12], rax
-} ;      # the translated code's globals
-inline :asm tx-stk { lea rax, [rel l2s_vars + 0x3410]
-    sub r12, 8
-    mov [r12], rax
-} ;     # the texts being formatted (24 bytes each:
-inline :asm tx-n { lea rax, [rel l2s_vars + 0x3418]
-    sub r12, 8
-    mov [r12], rax
-} ;       # address, length, room), how many
-inline :asm ssa-ctx { lea rax, [rel l2s_vars + 0x3420]
-    sub r12, 8
-    mov [r12], rax
-} ;    # l2c's EmitContext, the Dictionary, the
-inline :asm ssa-dict { lea rax, [rel l2s_vars + 0x3428]
-    sub r12, 8
-    mov [r12], rax
-} ;   # Parser (the definitions), the builder
-inline :asm ssa-parser { lea rax, [rel l2s_vars + 0x3430]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ssa-builder { lea rax, [rel l2s_vars + 0x3438]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm ssa-bad { lea rax, [rel l2s_vars + 0x3440]
-    sub r12, 8
-    mov [r12], rax
-} ;    # a word the form cannot take was met: the
+inline :asm cstk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3400] } ;       # the struct and array locals' stack (its top)
+inline :asm cglob [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3408] } ;      # the translated code's globals
+inline :asm tx-stk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3410] } ;     # the texts being formatted (24 bytes each:
+inline :asm tx-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3418] } ;       # address, length, room), how many
+inline :asm ssa-ctx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3420] } ;    # l2c's EmitContext, the Dictionary, the
+inline :asm ssa-dict [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3428] } ;   # Parser (the definitions), the builder
+inline :asm ssa-parser [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3430] } ;
+inline :asm ssa-builder [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3438] } ;
+inline :asm ssa-bad [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3440] } ;    # a word the form cannot take was met: the
                                         # definition's code is l2s's own
-inline :asm ssa-strs { lea rax, [rel l2s_vars + 0x3448]
-    sub r12, 8
-    mov [r12], rax
-} ;   # each string literal's label (C string), by
+inline :asm ssa-strs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3448] } ;   # each string literal's label (C string), by
                                         # its number; the room
-inline :asm ssa-scap { lea rax, [rel l2s_vars + 0x3458]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm opt-o3 { lea rax, [rel l2s_vars + 0x3460]
-    sub r12, 8
-    mov [r12], rax
-} ;     # -O3: the SSA form
-inline :asm ssa-ready { lea rax, [rel l2s_vars + 0x3468]
-    sub r12, 8
-    mov [r12], rax
-} ;  # its structures made
-inline :asm ssa-alias { lea rax, [rel l2s_vars + 0x3470]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the definition's merged labels: pairs of label and the one it is
-inline :asm ssa-nalias { lea rax, [rel l2s_vars + 0x3488]
-    sub r12, 8
-    mov [r12], rax
-} ; # their count
-inline :asm ssa-ext { lea rax, [rel l2s_vars + 0x3490]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the C calls l2s wrote as text: where in the code, the
-inline :asm ssa-next { lea rax, [rel l2s_vars + 0x3498]
-    sub r12, 8
-    mov [r12], rax
-} ;   # function, the count a variadic one took, its text and
-inline :asm ssa-extcap { lea rax, [rel l2s_vars + 0x34a0]
-    sub r12, 8
-    mov [r12], rax
-} ; # whether its result is pushed (48 bytes each), how many, the room
-inline :asm ca-bins { lea rax, [rel l2s_vars + 0x34a8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the C world's heap: its free blocks by size class,
-inline :asm ca-cur { lea rax, [rel l2s_vars + 0x4590]
-    sub r12, 8
-    mov [r12], rax
-} ;     # where the next block is carved from the chunk, the
-inline :asm ca-end { lea rax, [rel l2s_vars + 0x4598]
-    sub r12, 8
-    mov [r12], rax
-} ;     # chunk's end
-inline :asm opt-irrep { lea rax, [rel l2s_vars + 0x3478]
-    sub r12, 8
-    mov [r12], rax
-} ;  # --ir-report: each definition's fate on stderr
-inline :asm opt-irdump { lea rax, [rel l2s_vars + 0x3480]
-    sub r12, 8
-    mov [r12], rax
-} ; # --dump-ir: the form of each on stderr
+inline :asm ssa-scap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3458] } ;
+inline :asm opt-o3 [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3460] } ;     # -O3: the SSA form
+inline :asm ssa-ready [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3468] } ;  # its structures made
+inline :asm ssa-alias [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3470] } ;  # the definition's merged labels: pairs of label and the one it is
+inline :asm ssa-nalias [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3488] } ; # their count
+inline :asm ssa-ext [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3490] } ;    # the C calls l2s wrote as text: where in the code, the
+inline :asm ssa-next [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3498] } ;   # function, the count a variadic one took, its text and
+inline :asm ssa-extcap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x34a0] } ; # whether its result is pushed (48 bytes each), how many, the room
+inline :asm ca-bins [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x34a8] } ;    # the C world's heap: its free blocks by size class,
+inline :asm ca-cur [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4590] } ;     # where the next block is carved from the chunk, the
+inline :asm ca-end [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4598] } ;     # chunk's end
+inline :asm opt-irrep [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3478] } ;  # --ir-report: each definition's fate on stderr
+inline :asm opt-irdump [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3480] } ; # --dump-ir: the form of each on stderr
 
 # ---- The C model's own operations ------------------------------------------
 
@@ -120,18 +51,10 @@ inline word zx32 32 shl 32 shr end
 # (a 32-bit int field of a struct laid out as C does: -O3 makes each a
 # movsxd, mov or 32-bit store in place)
 #ci32@ [* | addr] -> [* | n]
-:asm ci32@ {
-    mov rax, [r12]
-    movsxd rax, dword [rax]
-    mov [r12], rax
-}
+:asm ci32@ [* | addr:rax] -> [* | n:rax] { movsxd rax, dword [rax] }
 ;
 #cu32@ [* | addr] -> [* | n]
-:asm cu32@ {
-    mov rax, [r12]
-    mov eax, dword [rax]
-    mov [r12], rax
-}
+:asm cu32@ [* | addr:rax] -> [* | n:rax] { mov eax, dword [rax] }
 ;
 #ci32! [*, addr | n] -> [*]
 :asm ci32! {
@@ -169,12 +92,10 @@ end
 
 #ca-log2up [* | n] -> [* | k]
 # The least k with 2^k >= n (n > 1).
-inline :asm ca-log2up {
-    mov rax, [r12]
+inline :asm ca-log2up [* | n:rax] -> [* | k:rax] {
     dec rax
     bsr rax, rax
     inc rax
-    mov [r12], rax
 } ;
 
 #ca-carve [* | n] -> [* | p]
@@ -1235,35 +1156,14 @@ end
 # body, the cell dropped first: the drop's text skipped too) and from the
 # label of the next clause's tests.
 
-inline :asm ssa-mstk { lea rax, [rel l2s_vars + 0x1db8]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the records of the matches open (64 at most)
-inline :asm ssa-mn { lea rax, [rel l2s_vars + 0x1dc0]
-    sub r12, 8
-    mov [r12], rax
-} ;      # how many
-inline :asm ssa-mskip { lea rax, [rel l2s_vars + 0x1dc8]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the innermost's tests are skipped
-inline :asm ssa-mdrop { lea rax, [rel l2s_vars + 0x1dd0]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the bytes the drop of a clause's cell takes (the text next starts with it)
+inline :asm ssa-mstk [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1db8] } ;    # the records of the matches open (64 at most)
+inline :asm ssa-mn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1dc0] } ;      # how many
+inline :asm ssa-mskip [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1dc8] } ;   # the innermost's tests are skipped
+inline :asm ssa-mdrop [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1dd0] } ;   # the bytes the drop of a clause's cell takes (the text next starts with it)
 
-inline :asm ssa-mguard { lea rax, [rel l2s_vars + 0x1dd8]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the clause (its record's) whose guard is read
-inline :asm ssa-mgcopy { lea rax, [rel l2s_vars + 0x1de0]
-    sub r12, 8
-    mov [r12], rax
-} ;  # the ops of the copy of the cell before it left (a text and a push for each cell)
-inline :asm ssa-mgstart { lea rax, [rel l2s_vars + 0x1de8]
-    sub r12, 8
-    mov [r12], rax
-} ; # where its ops start in the definition's body
+inline :asm ssa-mguard [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1dd8] } ;  # the clause (its record's) whose guard is read
+inline :asm ssa-mgcopy [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1de0] } ;  # the ops of the copy of the cell before it left (a text and a push for each cell)
+inline :asm ssa-mgstart [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1de8] } ; # where its ops start in the definition's body
 
 #ssa-mtop [*] -> [* | rec]
 # The innermost match's record.
@@ -2309,6 +2209,110 @@ word ssa-asm-make
     end
 end
 
+#ssa-decl-reg [* | reg] -> [* | r]
+# A declared operand's general register (x86's number) as the form numbers
+# its registers (ir_regs: rbx rcx rsi rdi r8 r9 r10 r14 rax rdx; -1: one it
+# does not allocate).
+word ssa-decl-reg
+    dup 0 < over 15 > or if drop -1 ret end
+    "8190--23456---7-" drop + c@
+    dup '-' == if drop -1 else '0' - end
+end
+
+#ssa-decl-ra [* | rec] -> [* | ra]
+# A call of an :asm word that declares its operands, as the form's copies of
+# :asm bodies are (ir_asm_regs_read's record): its body copied in (ad-mid)
+# when it may be, else wr_NAME called; the inputs in their registers, at most
+# 6, one new value left (0: not so; kept in the record).
+word ssa-decl-ra
+    dup ad-ra @ dup if nip dup -1 == if drop 0 end ret end drop
+    with r in
+        r @ ad-ra -1 !
+        opt-leak @ if 0 ret end
+        r @ ad-flags @
+        with f in
+            f @ 8 band not if 0 ret end
+            f @ 4 band not f @ 2 band not and if 0 ret end
+        end
+        136 c-zalloc
+        with ra in
+            ra @ 116 + -1 ci32!
+            0 0
+            with k c in
+                while k @ r @ ad-nin @ < do
+                    r @ k @ ad-in
+                    with it in
+                        it @ 16 + @ 0 >= if
+                            c @ 6 >= if ra @ c-free 0 ret end
+                            it @ 24 + @ ssa-decl-reg
+                            dup 0 < if drop ra @ c-free 0 ret end
+                            ra @ 28 + c @ 4 * + swap ci32!
+                            ra @ 4 + c @ 4 * + k @ ci32!
+                            c c @ 1 + !
+                        end
+                    end
+                    k k @ 1 + !
+                end
+                ra @ c @ ci32!
+                k 0 ! c 0 !
+                while k @ r @ ad-nout @ < do
+                    r @ k @ ad-out
+                    with it in
+                        it @ 40 + @ 0 >= if
+                            ra @ 52 + k @ 4 * + it @ 40 + @ ci32!
+                        else
+                            c @ 1 >= if ra @ c-free 0 ret end
+                            it @ 24 + @ ssa-decl-reg
+                            dup 0 < if drop ra @ c-free 0 ret end
+                            ra @ 116 + swap ci32!
+                            ra @ 52 + k @ 4 * + -1 ci32!
+                            c c @ 1 + !
+                        end
+                    end
+                    k k @ 1 + !
+                end
+            end
+            # (the body copied, or the call of wr_NAME; what it changes)
+            r @ ad-flags @ 4 band
+            with inl in
+                inl @ if r @ ad-mid @ else r @ ad-wrl @ end 8 + str_dup
+                ra @ 120 + swap !
+                r @ ad-mid @ 8 + inl @ not ir_asm_text_clobbers
+                with m in
+                    m @ 1023 == m @ 129 band 0 != or if ra @ 120 + @ c-free ra @ c-free 0 ret end
+                    0
+                    with i in
+                        while i @ ra @ ci32@ < do
+                            m m @ 1 ra @ 28 + i @ 4 * + ci32@ shl bor !
+                            i i @ 1 + !
+                        end
+                    end
+                    ra @ 116 + ci32@ 0 >= if m m @ 1 ra @ 116 + ci32@ shl bor ! end
+                    ra @ 128 + m @ ci32!
+                end
+            end
+            r @ ad-ra ra @ !
+            ra @
+        end
+    end
+end
+
+#ssa-decl-call [*, b | word] -> [* | flag]
+# The call of an :asm word that declares its operands, made from the
+# declaration (ssa-decl-ra; 0: not so).
+word ssa-decl-call
+    with b w in
+        w @ 120 + @ dup 0 == if drop 0 ret end
+        AsmDefinition.l2s_entry + @ dup 0 == if drop 0 ret end
+        ad-rec dup 0 == if drop 0 ret end
+        dup ssa-decl-ra dup 0 == if 2drop 0 ret end
+        with r ra in
+            b @ ra @ r @ ad-nin @ r @ ad-nout @ ir_rasm
+            1
+        end
+    end
+end
+
 #ssa-starts? [*, addr, n, prefix-addr | prefix-n] -> [* | flag]
 word ssa-starts?
     with a n pa pn in
@@ -2467,10 +2471,7 @@ word c-dictionary_lookup
     end
 end
 
-inline :asm ssa-labmap { lea rax, [rel l2s_vars + 0x1e00]
-    sub r12, 8
-    mov [r12], rax
-} ;   # the words' labels made (by name), as l2c's label_cache
+inline :asm ssa-labmap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e00] } ;   # the words' labels made (by name), as l2c's label_cache
 
 #c-emit_word_label [*, ctx | name] -> [* | label]
 # l2c's emit_word_label (w_ and the name mangled as
@@ -2671,10 +2672,7 @@ end
 # A line of the output.
 word ssa-say dup c-strlen type nl end
 
-inline :asm c-ready { lea rax, [rel l2s_vars + 0x38b0]
-    sub r12, 8
-    mov [r12], rax
-} ;    # the C world made
+inline :asm c-ready [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x38b0] } ;    # the C world made
 
 #c-world [*] -> [*]
 # The translated code's memory: its stack of struct and array locals, its

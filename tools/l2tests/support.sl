@@ -269,14 +269,15 @@ word __sup_build_tool
 end
 
 #_sup_tool [*, cell, name | name_len] -> [* | path]
-# A tool written in L2 (tools/NAME.sl): built by the compiler under test
+# A tool written in L2 (tools/NAME.sl; the program is named NAME's last
+# part): built by the compiler under test
 # once for the whole suite, by the first of its tests that asks for it
 # (the others wait for that build under a lock; when it fails they all
 # fail with what it said).  The cell holds its path (NUL-terminated).
 word _sup_tool
     let c na nn in
         c @ if c @ ret end
-        tools-dir 2dup mkdir_p drop na nn path_join
+        tools-dir 2dup mkdir_p drop na nn path_base path_join
         let pa pn in
             pa pn ".lock" str_cat drop 0x80241 420 syscall.open
             let fd in

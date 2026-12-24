@@ -445,7 +445,8 @@ word main 16 alloc dup 16 0 memset dup 10 f puti cr 16 free 0 end
         out "0\n" assert-str=
         src srcn "am.asm" scratch-path "-O3 --emit-asm" compile
         "am.asm" read-scratch "wr_f" "w_main:" body
-        "call w_memmove\n    mov rcx, [r13 + 0]\n    add r13, 8\n    mov rax, [r12 + 0]\n    movzx rsi, byte [r10" assert-contains
+        # (memmove declares its operands: called on registers)
+        "call wr_memmove\n    movzx r10, byte [r10]" assert-contains
     end
 end
 

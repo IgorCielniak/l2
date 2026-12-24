@@ -226,6 +226,21 @@ test "hover, definition, references and rename"
     7 result "stack after `2`: `[n 2]`" assert-contains
 end
 
+test "an :asm word's declared operands: their registers in hover, tokens and the stack"
+    begin-session
+    "ws/ops.sl" "import stdlib.sl\n\n#wsub [*, x | y] -> [* | z]\n# x less y.\n:asm wsub [*, a:rax |\n  b:rbx] -> [* | dif:rax] {\n    sub rax, rbx\n} ;\nword main\n    5 3 wsub puti 0\nend\n" write-scratch 2drop
+    "ops.sl" open-doc
+    2 "textDocument/hover" "ops.sl" 9 10 at request
+    3 "textDocument/semanticTokens/full" "{\"textDocument\":" "ops.sl" doc str_cat "}" str_cat request
+    end-session
+    2 result
+    2dup "wsub [*, a:rax | b:rbx] -> [* | dif:rax]" assert-contains
+    2dup "x less y." assert-contains
+    "stack after `wsub`: `[z]`" assert-contains
+    # (the operands a, b and dif: locals)
+    3 result "0,5,4,10,0,0,9,5,11,0,1,2,5,11,0,0,15,7,11,0,3," assert-contains
+end
+
 test "loop names in hover and completion"
     begin-session
     "ws/loops.sl" "import stdlib.sl\nword loops\n    3 for idx in\n        idx puti\n    end\n    2 5 range jj in\n        1 if idx else jj puti end\n    end\n    4 upto kk in kk end\nend\n" write-scratch 2drop

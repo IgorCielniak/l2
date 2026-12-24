@@ -5,7 +5,8 @@
 # matches and encodes them, so that it writes NASM's bytes.  This program
 # turns NASM's x86/insns.dat (with the operand flags of include/opflags.h
 # and include/nasm.h) into the table the encoder carries: one line per template
-# of an instruction valid in 64-bit mode, in NASM's order,
+# of an instruction valid in 64-bit mode, sorted by the mnemonic, one
+# mnemonic's in NASM's order (the encoder finds a mnemonic's by bisection),
 #
 #     mnemonic nops opflags... decoflags... iflags bytecode
 #
@@ -1176,6 +1177,15 @@ word reg-range
     end
 end
 
+#by-mnemonic [*, p | q] -> [* | order]
+# The order of the lines at two entries of a list of strings by their first
+# words.
+word by-mnemonic
+    let p q in
+        p @ dup p 8 + @ " " index_of 1 + q @ dup q 8 + @ " " index_of 1 + strcmp
+    end
+end
+
 #table-text [*, src | src_len] -> [*, addr | len]
 # The lines of selfhost/l2s_ssa_c.sl that set the texts: the registers
 # (x86_reg_text), then NASM's license notice as a comment, then the
@@ -1196,13 +1206,15 @@ word table-text
         end
         "    x86_table_text \"" strbuf_append
         gx_table @ strbuf_str lines
+        # (stable)
+        dup da_data over strlist_len 16 q( by-mnemonic ) sort_records
         let tl in
             tl strlist_len upto
                 tl swap strlist_get strbuf_append "\\n" strbuf_append
             end
             tl strlist_free
         end
-        "\" drop !\n" strbuf_append
+        "\" x86_table_len swap ! !\n" strbuf_append
         strbuf_detach
     end
 end
@@ -1229,11 +1241,11 @@ word main
                 ma mn "\n    x86_table_text \"" index_of
                 let s t in
                     s 0 < t 0 < or if "selfhost/l2s_ssa_c.sl has no x86 table lines" fail-run end
-                    ma mn "\" drop !\n" t index_of_from
+                    ma mn "\" x86_table_len swap ! !\n" t index_of_from
                     let e in
                         e 0 < if "selfhost/l2s_ssa_c.sl's x86_table_text is not closed" fail-run end
                         256 strbuf_new ma s 1 + strbuf_append sa sn table-text strbuf_append
-                        ma e + 9 + mn e - 9 - strbuf_append strbuf_detach
+                        ma e + 25 + mn e - 25 - strbuf_append strbuf_detach
                         let na nn in
                             na nn ma mn streq if 0 ret end
                             ap "check" ap_flag? if

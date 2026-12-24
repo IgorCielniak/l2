@@ -490,12 +490,7 @@ must-use
 #sock_setopt [*, fd, level, option | value] -> [* | res]
 # setsockopt with an int value (SOL_SOCKET SO_REUSEADDR 1, IPPROTO_IPV6
 # IPV6_V6ONLY 1, ...): 0 or a negative errno.
-:asm sock_setopt {
-    mov rax, [r12]              ; value
-    mov rdx, [r12 + 8]          ; option
-    mov rsi, [r12 + 16]         ; level
-    mov rdi, [r12 + 24]         ; fd
-    add r12, 24
+:asm sock_setopt [*, fd:rdi, level:rsi, option:rdx | value:rax] -> [* | res:rax] {
     sub rsp, 16
     mov [rsp], eax
     mov r10, rsp
@@ -503,7 +498,6 @@ must-use
     mov eax, 54                 ; setsockopt
     syscall
     add rsp, 16
-    mov [r12], rax
 }
 ;
 must-use
@@ -558,17 +552,12 @@ must-use
 
 #__sock_name [*, fd, sa | nr] -> [* | res]
 # getsockname (51) or getpeername (52) into sa.
-:asm __sock_name {
-    mov rax, [r12]              ; the system call
-    mov rsi, [r12 + 8]          ; sa
-    mov rdi, [r12 + 16]         ; fd
-    add r12, 16
+:asm __sock_name [*, fd:rdi, sa:rsi | nr:rax] -> [* | res:rax] {
     sub rsp, 16
     mov qword [rsp], 28
     mov rdx, rsp
     syscall
     add rsp, 16
-    mov [r12], rax
 }
 ;
 

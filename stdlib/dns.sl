@@ -371,7 +371,7 @@ end
 
 #__dns_random16 [*] -> [* | n]
 # 16 random bits (getrandom), for query ids.
-:asm __dns_random16 {
+:asm __dns_random16 [*] -> [* | n:rax] {
     sub rsp, 16
     mov qword [rsp], 0
     mov rdi, rsp
@@ -381,8 +381,6 @@ end
     syscall
     movzx eax, word [rsp]
     add rsp, 16
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 

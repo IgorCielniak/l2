@@ -27,6 +27,10 @@
 # (L2_OWN_ASM_SEED and L2_OWN_ASM_COUNT choose the random instructions:
 # seed 1 and 3000 by default; L2_OWN_ASM_SHOW how many differences a
 # failure shows, 10 by default.)
+#
+# L2_OWN_ASM_LARGE=0 (tools/matrix.sl's --changed) leaves out the objects
+# with more than LARGE bytes of code: nasm's time grows with the square of
+# their size, and these few take most of it.
 
 import ./asm_support.sl
 import encoding.sl
@@ -36,10 +40,14 @@ import encoding.sl
 const CMP_SKIP 0
 const CMP_OK 1
 const CMP_BAD 2
+const CMP_LEFT 3            # a large object left out
 
 # The number of tests each kind of program comparison is split into (the
 # shards: shard-of).
 const SHARDS 8
+
+# The .text size from which an object is a large one (L2_OWN_ASM_LARGE).
+const LARGE 100000
 
 # ---------------------------------------------------------------------------
 #  The programs
@@ -300,6 +308,14 @@ word add-missing
     end
 end
 
+#large-left-out? [*, path | len] -> [* | flag]
+# Whether the object is a large one and those are left out.
+word large-left-out?
+    "L2_OWN_ASM_LARGE" getenv not if 2drop 2drop 0 ret end
+    "0" streq not if 2drop 0 ret end
+    file_read ignore ".text" elf-body LARGE > nip
+end
+
 #compare-object [*, source, source_len, tmp | tmp_len] -> [*, why, why_len | kind]
 # Whether the program's object (--artifact obj) has the same code, data and
 # relocations with --backend native as with --backend nasm.
@@ -308,6 +324,7 @@ word compare-object
         s sn "--artifact obj" t tn "own.o" path_join t tn own-build
         dup CMP_OK != if ret end
         drop 2drop
+        t tn "own.o" path_join large-left-out? if "" CMP_LEFT ret end
         s sn "--artifact obj --backend nasm" t tn "nasm.o" path_join t tn "build-nasm" path_join build
         code 0 != t tn "nasm.o" path_join exists? not or if
             "builds with native, not nasm: " out+err tail-300 str_cat CMP_BAD ret
@@ -468,6 +485,7 @@ word check-programs
                         sl @ i @ strlist_get 2dup t @ tn @ fn @ call
                         match
                             [CMP_OK] => 2drop 2drop ok ok @ 1 + !
+                            [CMP_LEFT] => 2drop 2drop total total @ 1 - !
                             [CMP_BAD] => 2swap rel sb @ -rot strbuf_append ": " strbuf_append -rot strbuf_append 10 strbuf_append_char drop
                             [_] => 2drop 2drop
                         end

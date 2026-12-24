@@ -278,7 +278,8 @@ endfunction
 
 " The level of a line (-1: keep its indentation), with st (the open blocks,
 " an open string or quotation, the level of an :asm line whose body this is)
-" moved past it.
+" the level of an :asm line whose `{` is on a later one, after the operands
+" it declares) moved past it.
 function! s:Step(st, raw) abort
   let a:st.n += 1
   if a:st.asm >= 0
@@ -301,6 +302,14 @@ function! s:Step(st, raw) abort
     return s:Level(a:st, len(a:st.stack))
   endif
   let tokens = s:Split(a:raw, a:st)
+  if a:st.head >= 0
+    let head = a:st.head
+    if empty(tokens) || index(['word', 'inline', ':asm', 'end', 'import'], tokens[0]) < 0
+      call s:AsmBody(join(tokens, ' '), head, a:st)
+      return head + (get(tokens, 0, '')[0] !=# '{')
+    endif
+    let a:st.head = -1
+  endif
   call s:ClauseStart(a:st, tokens)
   let depth = len(a:st.stack)
   let level = s:Level(a:st, depth)
@@ -320,17 +329,23 @@ function! s:Step(st, raw) abort
   for tok in tokens
     if tok ==# ':asm'
       " :asm NAME { body } ;  -- the body is not L2.
-      let rest = join(tokens[index :], ' ')
-      let brace = stridx(rest, '{')
-      if brace >= 0 && stridx(rest, '}', brace + 1) < 0
-        let a:st.asm = level
-      endif
+      call s:AsmBody(join(tokens[index :], ' '), level, a:st)
       break
     endif
     call s:Track(tok, a:st)
     let index += 1
   endfor
   return level
+endfunction
+
+" An :asm word's head (from :asm on, or a later line of it), at the level:
+" its body opens, or without a `{` the head goes on.
+function! s:AsmBody(text, level, st) abort
+  let brace = stridx(a:text, '{')
+  let a:st.head = brace < 0 ? a:level : -1
+  if brace >= 0 && stridx(a:text, '}', brace + 1) < 0
+    let a:st.asm = a:level
+  endif
 endfunction
 
 function! s:HasExtra(tokens) abort
@@ -360,7 +375,7 @@ function! s:Scan(st, lines) abort
       let i = match(a:lines, s:asm_end, i + 1)
     elseif a:st.quote !=# ''
       let i = match(a:lines, a:st.quote, i + 1)
-    elseif a:st.named
+    elseif a:st.named || a:st.head >= 0
       let i += 1
     else
       let i = match(a:lines, changes, i + 1)
@@ -438,7 +453,7 @@ function! GetL2Indent() abort
     endif
     let above = getline(1, lnum - 1)
   else
-    let st = {'stack': [], 'from': [], 'elif': [], 'quote': '', 'asm': -1, 'n': 0, 'named': 0}
+    let st = {'stack': [], 'from': [], 'elif': [], 'quote': '', 'asm': -1, 'head': -1, 'n': 0, 'named': 0}
     let above = getline(1, lnum - 1)
     call s:Scan(st, above)
   endif

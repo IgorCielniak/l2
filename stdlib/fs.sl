@@ -51,29 +51,25 @@ __fs_reserve
 #__fs_path_buf [*] -> [* | addr]
 # The two static 4096-byte buffers that paths are copied into,
 # NUL-terminated, for the system calls.
-:asm __fs_path_buf {
+:asm __fs_path_buf [*] -> [* | addr:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls1
     mov rax, [gs:8]
 .tls1:
     add rax, 4096
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 
 #_fs_stat_buf [*] -> [* | addr]
 # The static struct stat (144 bytes) that __fs_stat and file_read fill.
-:asm _fs_stat_buf {
+:asm _fs_stat_buf [*] -> [* | addr:rax] {
     lea rax, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls2
     mov rax, [gs:8]
 .tls2:
     add rax, 272
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 

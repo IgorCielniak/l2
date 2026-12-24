@@ -1634,8 +1634,8 @@ can open it (mode 0600), and it asks the kernel who connected: any other user's
 process is refused, root's too. Whoever may send definitions runs code in the program,
 so `--live` is for development; a build without it has none of this. When
 `XDG_RUNTIME_DIR` is unset or others may write there, the program says so and runs
-without. One that ends through `exit` or a signal leaves the socket's file, which
-`l2 live` removes.
+without. A program ended by a signal or by `exit_process` leaves the socket's file,
+which `l2 live` removes.
 
 `--live` implies `--word-table --no-dce --no-auto-inline`, adds the compiler's library
 (4 MB) and a jump to each call. It does not go with `-O2`, `-O3`, `--strip`,

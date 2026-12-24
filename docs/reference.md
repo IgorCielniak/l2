@@ -2641,6 +2641,79 @@ calls; C preserves `rbx`, `rbp`, `r12`-`r15` and `rsp`, so the stacks survive it
 A callback entry point saves the C callee-saved registers, runs the word on the
 program's stacks and restores them.
 
+### A library's C header
+
+`--c-abi` alone gives every word of a library, the stdlib's too, a variadic wrapper
+`int64_t l2_NAME(size_t argc, ...)` and a header that declares them. With
+`--emit-header` as well, the library has C functions with types in their place, one
+for each of the program's own words, under the word's own name:
+
+```l2
+import stdlib.sl
+import float.sl
+
+struct Point field x i64 field y i64 end
+
+#area [*, w:float | h:float] -> [* | a:float]
+word area f* end
+
+#Point.len2 [* | p:Point] -> [* | n:int]
+word Point.len2 let p in p Point.x@ dup * p Point.y@ dup * + end end
+
+#divmod [*, a:int | b:int] -> [*, q:int | r:int]
+word divmod 2dup / -rot % end
+```
+
+`l2s geo.sl --artifact shared --c-abi --emit-header` makes `libgeo.so` and `libgeo.h`:
+
+```text
+struct Point {
+    int64_t x;
+    int64_t y;
+};
+
+double area(double w, double h);
+int64_t Point_len2(Point *p);
+int64_t divmod(int64_t a, int64_t b, int64_t *q);
+```
+
+A word's own effect comment gives its parameters and results, and
+[their kinds](#kinds-kind-and-as) the types; a word without a comment has the
+effect its code has, of `int64_t` cells named `x1`, `x2`, ... The top result is
+returned; those below it are written through pointers, which come after the
+parameters, the deepest first (`NULL`: not wanted).
+
+| Kind | C |
+|---|---|
+| `int`, no kind | `int64_t` |
+| `float` | `double` |
+| `flag` | `int`, 0 or 1 |
+| `byte` | `uint8_t` |
+| `ptr` | `void *` |
+| `str` | `const char *s, size_t s_len`; as a result, `const char **s, size_t *s_len` |
+| `kind Fd int` | `typedef int64_t Fd` |
+| an enum, bits | `typedef int64_t Color` and an `enum` of its members, `Color_red` |
+| a struct, `cstruct`, `cunion` | a pointer to it; the header defines it, packed as `struct` lays it out |
+| a variant | a pointer to a type that is only declared |
+
+- Characters C has no names with become `_` (`even?` is `even_`), and `_` comes before
+  a digit at the start. Two words that would have one name each get `__` and the bytes
+  of their own in hexadecimal: `my-w` and `my_w` are `my_w__6d792d77` and
+  `my_w__6d795f77`.
+- A name that C, its library or the runtime's assembly has is an error
+  (`c-header-name`); `--emit-header-prefix P` puts P before every name of the header.
+- An effect comment that the word's code does not bear out is an error
+  (`c-header-effect`).
+- Private words, macros and `extern`s have no function. Nor do words that take or leave
+  a number of cells that varies, whose effect is not known (a recursive word without a
+  comment) or that have an `R:` effect: a comment in the header names them.
+- Any thread may call: a thread of C's gets data and return stacks of its own at its
+  first call, which a later thread uses again when it has ended. A function may call C
+  that calls the library again. An L2 program, or another L2 library, may be the caller.
+- Beside the functions, only the weak symbols `dstack`, `dstack_top`, `sys_argc` and
+  `sys_argv` are visible from outside, so a program can link several such libraries,
+  static ones too.
+
 ## Core runtime words
 
 These are the words of `stdlib/core.sl`, `mem.sl` and `io.sl`, which

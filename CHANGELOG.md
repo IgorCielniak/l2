@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `--emit-header[=FILE]`, with `--c-abi`: a library's own words are C functions with types, under their own names (`double area(double w, double h)`), in place of the variadic `l2_NAME` wrappers of every word. The types come from the kinds of the effect comments; the header defines the structs, enums, bits and kinds they name; results below the top one are written through pointers. Any thread can call them, and C they call can call them again. `--emit-header-prefix P` puts P before each name. New errors: `c-header-name` (a name C has), `c-header-effect` (an effect comment the code does not bear out).
 - Fixed: at `-O3` an `:asm` word whose operand is in rbx or r14, but whose code does not name that register, overwrote a value the caller's caller kept there. Such a word is now called as an ordinary one; the stdlib's hot words use other registers.
 - Fixed: the `l2_NAME` wrappers of `--sysv-wrappers` did not keep the C caller's r14 and r15.
 - l2s: 32 of its tables had a fixed number of entries and most dropped what came after them without a word. They grow now, each in a mapping of its own (no memory until it is used) that ends in a guard page: a full one stops l2s with the table's name. So the names after the 256th of an `import ... only` are checked, and a REPL input of more than 1 MiB keeps all its lines.

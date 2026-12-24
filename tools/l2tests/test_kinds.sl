@@ -357,6 +357,18 @@ test-each "a kind fits where the one it is made over is asked, not the other way
     end
 end
 
+test "a word without an effect comment is told of what a call leaves in the place of its input"
+    "kept" "#mk [* | n:int] -> [* | p:ptr]
+word mk 8 * as ptr end
+#num [* | n:int] -> [* | r:int]
+word num end
+word t mk num end
+word main 0 t drop 0 end
+" "-O0" build
+    err "'num' takes n:int, but gets a ptr" assert-contains
+    code 0 assert=
+end
+
 test-each "an address tested against 0 is none in one branch" ( "dup 0 == if ret end drop 1" "" ) ( "dup 0 < if ret end drop 1" "" )
     ( "dup if drop 1 else ret end" "" ) ( "dup not if ret end drop 2" "" ) ( "dup 0 != if drop 3 end" "" )
     ( "dup 0 >= if drop 1 end" "" ) ( "dup 0 == if drop 5 end drop 1" "" )

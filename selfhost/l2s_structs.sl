@@ -230,7 +230,7 @@ word sf-type
         a n file @ kd-resolve
         let k in
             k 0 >= if
-                k kd-ent 48 + @ dup if 1 - dup sr-ent StructRec.bytes@ 0 rot 1 1 ret end drop
+                k kd-ent Kind.struct@ dup if 1 - dup sr-ent StructRec.bytes@ 0 rot 1 1 ret end drop
                 k kd-cells 1 == if 8 1 -1 1 1 ret end
             end
         end
@@ -629,7 +629,7 @@ global let-nst          # the let names of the open blocks that have a struct's 
 # A let name of that kind was made.
 word lf-kind
     dup 0 < if drop ret end
-    kd-ent 48 + @
+    kd-ent Kind.struct@
     let s in s if s 1 - sr-ent 1 StructRec.letname! let-nst let-nst @ 1 + ! end end
 end
 

@@ -2501,6 +2501,8 @@ word ssa-setup
     # (--check-dstack: a word's cells on the data stack when it is called,
     # for its check)
     g_ir_noreg opt-ds @ !
+    # (L2_IR_JT_MIN: the fewest values of a jump table, for measuring)
+    g_ir_jt_min "L2_IR_JT_MIN" drop c-getenv dup if c-atoi else drop 5 end !
     g_ir_dump opt-irdump @ !
     stdout 1 !
     # (l2c's built-in syscall: l2s's first word)

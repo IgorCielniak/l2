@@ -1011,7 +1011,9 @@ stores to data stack cells that nothing reads after them dropped,
 folding of constants, tests that the tests above them settle (dropped, and a way
 into a join whose test it settles goes straight past it), bounds checks of one
 value fused, a branch on `a and b` or `a or b` of tests made a compare and a
-jump per test, loop-invariant code moved out of loops, counted loops of sums made
+jump per test, a `match` on integers or an if/elif chain of tests of one value
+against at least 5 constants close together (a span of at most 4 times as many) made
+a jump through a table, loop-invariant code moved out of loops, counted loops of sums made
 into their closed forms and loops filling or copying memory into `rep stos` /
 `rep movs`, shrink-wrapping (a base case returns before the frame is made), and
 divisions by constants without the rounding fix-up where branches tell the
@@ -1039,8 +1041,7 @@ and no such call is in a loop), and its call in tail position is a jump. A word 
 (one that takes the address of its own code with `get_addr`, ways into a join with
 return stacks or `with` blocks that differ, a guard that returns, a list literal of
 a number of values not known, a syscall whose number or count is not known) is
-compiled as at `-O2`, and so is every word under
-`--coverage`, `--check-dstack` or `--check-rstack` (and under `--debug` every word is compiled as at `-O0`); `--ir-report` says which words went through the
+compiled as at `-O2` (and under `--debug` every word is compiled as at `-O0`); `--ir-report` says which words went through the
 form and why the others did not, and `--dump-ir` prints the form with the registers
 given out.
 

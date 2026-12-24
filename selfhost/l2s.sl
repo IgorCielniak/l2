@@ -68179,6 +68179,10 @@ end
 word ao-refs-of
     with oa on in
         oa @ on @ ao-label-name? if oa @ on @ ao-hold-name 1 ret end
+        # (a jump table's entry, `L - T`: L)
+        oa @ on @ " - " index_of
+        dup 0 > if oa @ over ao-label-name? else 0 end
+        if oa @ swap ao-hold-name 1 ret else drop end
         0 0
         with q cnt in
             while q @ 3 + on @ <= do
@@ -77945,6 +77949,7 @@ word tb-cache-key
     "\ncwd=" tb-append bc-cwd @ dup strlen tb-append
     "\nL2_CHECK_RSTACK=" tb-append "L2_CHECK_RSTACK" env-value dup if dup strlen tb-append else drop end
     "\nL2_OPT_DISABLE=" tb-append "L2_OPT_DISABLE" env-value dup if dup strlen tb-append else drop end
+    "\nL2_IR_JT_MIN=" tb-append "L2_IR_JT_MIN" env-value dup if dup strlen tb-append else drop end
     # (the install's directories imports are looked for in last, $L2_ROOT's
     # or l2s's own: the files there are what another root would hide)
     "\nroot=" tb-append

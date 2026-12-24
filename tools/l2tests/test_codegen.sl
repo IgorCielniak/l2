@@ -265,6 +265,55 @@ word main 5 check puti cr -1 check puti cr 0 end
     end
 end
 
+# (a match of 7 values from -3 to 6, an elif chain of 5 tests of one
+# value, a match in a loop; 5 values 10 times apart stay a chain)
+test "-O3: a dense match or elif chain is a jump table"
+    "jt.sl" "import stdlib.sl
+word cls
+    match [-3] => 1 [-1] => 2 [0] => 3 [2] => 4 [3] => 5 [5] => 6 [6] => 7 [_] => 99 end
+end noinline
+word chain
+    dup 10 == if drop 100
+    elif dup 11 == if drop 110
+    elif dup 12 == if 7 +
+    elif dup 14 == if 2 *
+    elif dup 13 == if drop 130
+    elif dup 15 == if 3 -
+    elif dup 16 == if drop 160
+    else 1000 + end
+end noinline
+word loopy
+    0 swap for i in
+        r@ 6 % match [0] => 1 + [1] => 2 + [2] => 3 + [3] => 4 - [4] => 1 - [5] => 5 + end
+    end
+end noinline
+word sparse
+    match [1] => 1 [10] => 2 [100] => 3 [1000] => 4 [10000] => 5 [_] => drop 0 end
+end noinline
+word main
+    -5 13 for i in i -5 + cls puti 32 putc end cr
+    8 9 for i in i 8 + chain puti 32 putc end cr
+    10 loopy puti cr 37 loopy puti cr
+    1 sparse puti 10000 sparse puti 7 sparse puti cr
+    0
+end
+" write-scratch
+    let src srcn in
+        src srcn "jt" scratch-path "-O3" compile
+        "jt" scratch-path stdout-of
+        src srcn "jt0" scratch-path "-O0" compile
+        "jt0" scratch-path stdout-of assert-str=
+        src srcn "jt.asm" scratch-path "-O3 --emit-asm" compile
+        "jt.asm" read-scratch
+        let a an in
+            a an "wr_cls" "wr_chain:" body "jmp r11" assert-contains
+            a an "wr_chain" "wr_loopy:" body "jmp r11" assert-contains
+            a an "wr_loopy" "w_sparse:" body "jmp r11" assert-contains
+            a an "w_sparse" "w_main:" body "jmp r11" assert-not-contains
+        end
+    end
+end
+
 test "-O3: a register an :asm word called does not write is kept across the call"
     "am.sl" "import stdlib.sl
 word f

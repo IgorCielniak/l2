@@ -339,4 +339,5 @@ The second is one more line in `commands`, before its last two `end`s:
 ## Next steps
 
 - [Macros](macros.md), when a pattern is enough.
+- [Modifiers and plugins](modifiers_and_plugins.md): code that looks at the words of a program.
 - [All compile-time words](../reference/compile_time_api.md), also with `l2 docs`.

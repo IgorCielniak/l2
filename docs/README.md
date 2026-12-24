@@ -29,10 +29,14 @@ the tests, so what you see is what you get.
 - [Networking](tutorials/networking.md): an HTTP server and its client
 - [Threads](tutorials/threads.md)
 - [System calls, signals and tasks](tutorials/systems.md)
+- [A terminal program](tutorials/terminal_app.md) with `libs/tui.sl`: a to-do list, with its
+  tests
 
 **Making it work, making it a project**
 
 - [Finding bugs](tutorials/debugging.md): the compiler's checks, crash reports, gdb
+- [Performance](tutorials/performance.md): measure, find the slow part, change it; what the
+  optimizer does
 - [Testing](tutorials/testing.md) with `stdlib/test.sl`
 - [Build scripts](tutorials/build.md) with `stdlib/build.sl`
 
@@ -46,6 +50,8 @@ the tests, so what you see is what you get.
 - [Macros](tutorials/macros.md)
 - [A language of your own](tutorials/ct_dsl.md): words that read their own syntax and write
   code
+- [Modifiers and plugins](tutorials/modifiers_and_plugins.md): `must-use`, `pure` and your own;
+  a lint and a plugin for a project
 
 The [examples](../examples/README.md) are larger programs to read and change.
 

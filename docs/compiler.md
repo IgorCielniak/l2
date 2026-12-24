@@ -1,7 +1,8 @@
 # The compiler: `l2s`
 
 What the options of the compiler do, and what is behind them. For how to use them step by
-step see the tutorials: [Finding bugs](tutorials/debugging.md) for the checks, [Calling
+step see the tutorials: [Finding bugs](tutorials/debugging.md) for the checks,
+[Performance](tutorials/performance.md) for the optimizer and the profiler, [Calling
 C](tutorials/calling_c.md) for libraries. `l2s --help` lists every option, and
 `l2s --help OPTION` says all about one.
 

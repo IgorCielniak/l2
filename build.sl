@@ -12,8 +12,6 @@
 # point: the seed builds it, then each l2s the next until two are the same.
 # All else is built by that l2s, as many at once as there are CPUs and
 # memory for (-j N: at most N).
-#
-# main.c's compiler, l2c, is retired: the Makefile alone builds it.
 
 import stdlib.sl
 import str.sl
@@ -41,7 +39,7 @@ targets (--list names them all):
   matrix       every suite (build/l2matrix; ARGUMENTS are its options)
   install      into PREFIX (/usr/local), under DESTDIR
   uninstall    what install put there
-  clean        removes build/install, build/man and what main.c's builds leave
+  clean        removes build/install and build/man
 
 options:
   -f, --force  the targets again, whether or not they are up to date
@@ -417,7 +415,7 @@ word install
 end
 
 #uninstall [*] -> [* | code]
-# (l2c and its page: an earlier install's)
+# (l2c and its page: of an install from before the compiler in C was removed)
 word uninstall
     "bin/l2c bin/l2 bin/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2c.1 share/man/man1/l2s.1 share/man/man1/l2.1"
     split_ws
@@ -428,8 +426,7 @@ end
 
 #clean [*] -> [* | code]
 word clean
-    "build/install" rm_tree ignore "build/man" rm_tree ignore "build/asan" rm_tree ignore
-    "build/l2_shared.o" unlink ignore "build/l2_static.o" unlink ignore
+    "build/install" rm_tree ignore "build/man" rm_tree ignore
     0
 end
 

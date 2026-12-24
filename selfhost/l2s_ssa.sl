@@ -103,8 +103,9 @@ inline :asm ca-log2up [* | n:rax] -> [* | k:rax] {
 # mapped when it has not the room.
 word ca-carve
     ca-cur @ over + ca-end @ > if
-        4194304 try_alloc
-        dup 4194304 + ca-end swap !
+        # (4 MiB with zero-pages' own cells)
+        4194288 zero-pages
+        dup 4194288 + ca-end swap !
         ca-cur swap !
     end
     ca-cur @ dup rot + ca-cur swap !
@@ -126,8 +127,7 @@ word ca-get
             drop
             1 c @ 100 - shl 16 +
             dup 1048592 > if
-                try_alloc
-                dup 0 < if drop 0 0 ret end
+                zero-pages
             else
                 ca-carve
             end

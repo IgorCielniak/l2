@@ -17,7 +17,7 @@
 # These are libs/l2.h's functions of the same names.  They need the library
 # with l2s's whole command line: l2s links a program that uses them with
 # build/libl2s.so, which it then loads from there; with
-# L2S_LIB=build/libl2s-full.a (make libl2s-full builds it) the program holds
+# L2S_LIB=build/libl2s-full.a (./build.sh libl2s-full builds it) the program holds
 # the library itself (5 MB).
 #
 # A compile runs in a child process: a crash, an exit or an endless loop in

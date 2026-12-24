@@ -12,11 +12,11 @@ tutorial shows the C API of
 ## Building and linking
 
 ```bash
-make                                 # selfhost/l2s, build/libl2.so, build/libl2.a, the tools
+./build.sh                           # selfhost/l2s, build/libl2.so, build/libl2.a, the tools
 bash tools/build_l2_lib.sh           # the libraries alone, as a script
 ```
 
-The library is built as `build/libl2s.*` (by `tools/build_libl2s.sh`, with
+The library is built as `build/libl2s.*` (with
 `selfhost/l2s`), and `build/libl2.*` is a copy of it. Without `selfhost/l2s`, the
 build makes it from its seed first (`selfhost/seed/l2s`).
 
@@ -26,7 +26,7 @@ A C host includes `libs/l2.h` and links `build/libl2.so`:
 cc -O2 host.c -I. -Lbuild -ll2 -Wl,-rpath,build -o host
 ```
 
-`make install` puts `libl2.so`, `libl2.a`, `l2.h` and a `libl2.pc` for
+`./build.sh install` puts `libl2.so`, `libl2.a`, `l2.h` and a `libl2.pc` for
 `pkg-config` under `PREFIX` (default `/usr/local`), with the stdlib, which the
 installed library finds by itself:
 
@@ -442,8 +442,8 @@ The self-hosted compiler's library, `selfhost/libl2s.sl`, is `libl2`
 (`build/libl2s.so` is the same library under its own name):
 
 ```bash
-bash tools/build_libl2s.sh      # build/libl2s.a and build/libl2s.so, with selfhost/l2s
-make libl2s-full                # build/libl2s-full.a: the static library with l2_cli and l2_build_* too
+./build.sh libl2s               # build/libl2s.a and build/libl2s.so, with selfhost/l2s
+./build.sh libl2s-full          # build/libl2s-full.a: the static library with l2_cli and l2_build_* too
 ```
 
 It compiles eval'd text with l2s itself into memory and runs it as native code, so

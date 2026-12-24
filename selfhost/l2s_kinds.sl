@@ -213,12 +213,17 @@ word kd-same?
     end
 end
 
+global ty-last      # the name of the kind, struct or enum.sl type read last
+global ty-last-n
+global ty-last-f     # and the file it is in
+
 #kd-define [*, addr, n, form, base, cells | parts] -> [* | id]
 # The kind of that name declared: the same as it was declared before, or a
 # new one; -1 when the name is another kind's.
 word kd-define
     let a n form base cells parts in
         kd-init
+        ty-last a ! ty-last-n n ! ty-last-f file @ !
         form 6 == base 0 == and if kd-n @ base! end
         a n kd-find
         let k in

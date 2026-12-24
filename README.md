@@ -95,12 +95,12 @@ end
 Hello, World!
 ```
 
-Build the compiler once (`make` builds `selfhost/l2s` from the seed when it is not
-there, then the runtime library, `build/libl2.a` and `build/libl2.so`, and the
-tools, all with it), then compile and run:
+Build the compiler once (`./build.sh` builds `selfhost/l2s` from the seed, then the
+runtime library, `build/libl2.a` and `build/libl2.so`, and the tools, all with it),
+then compile and run:
 
 ```bash
-make
+./build.sh
 selfhost/l2s hello.sl -o hello
 ./hello
 ./l2 run hello.sl              # or: build and run in one step
@@ -117,7 +117,7 @@ removed on 2026-12-20. `l2c`, the compiler in C ([main.c](main.c)), was frozen o
 2026-12-20 and is retired: the build, the tests and CI no longer use it (see
 [l2c, retired](#l2c-retired)).
 
-`make install [PREFIX=/usr/local]` installs `l2s` and `l2` in `PREFIX/bin`, the
+`./build.sh install [PREFIX=/usr/local]` installs `l2s` and `l2` in `PREFIX/bin`, the
 libraries, `l2.h`, the man pages `l2s(1)` and `l2(1)`, and the stdlib and the tools
 under `PREFIX/share/l2`.
 
@@ -130,8 +130,11 @@ Build everything and run the whole test suite:
 ./bin/test        # every suite of the matrix, with l2s
 ```
 
-`build.sh` does only what changed (`-f` all of it again): `selfhost/l2s` from the seed when its sources, the stdlib or the seed changed,
-then `make` (the libraries, the tools, `build/l2matrix`). `bin/test` builds itself
+`build.sh` runs the build script, [build.sl](build.sl), an L2 program (see
+[docs/tutorials/build.md](docs/tutorials/build.md)), and does only what changed (`-f`
+all of it again): `selfhost/l2s` from the seed when its sources, the stdlib or the
+seed changed, then the libraries, the tools and `bin/`. `./build.sh --help` lists its
+targets (`./build.sh lev` builds one) and options. `bin/test` builds itself
 again when its source, `tools/testsuite.sl`, the stdlib or `selfhost/l2s` changes,
 runs `build.sh` first (`--no-build` skips it), and takes the matrix's options
 (`--only TEXT`, `-j N`, `--list`). Parts of it (see [CONTRIBUTING.md](CONTRIBUTING.md)
@@ -794,6 +797,7 @@ Small stdlib libraries build on these APIs:
 | `ct_store.sl` | A compile-time key/value store shared by all macros (`ct-store-set`, `ct-store-get`, `ct-store-keys`, ...) |
 | `metaprogram.sl` | A compile-time word that follows its own program's compile in one loop (`compiler-loop`, `compiler-next-message`) |
 | `plugins/test.sl` | `l2s -p test app.sl`: a program's tests run whatever its `main`, words marked `test` too |
+| `derive.sl` | `derive show eq hash json` after a struct, enum, bits type or variant makes its text, equality, hash and JSON words; `derive-register` adds names |
 | `tree.sl` | Walks the trees `ct-def-tree` gives of words' bodies (`tree-lists`, `tree-nodes`, `node-is?`) |
 | `plugins/lint/*.sl` | The lints of `-W NAME` and `--lint`, each a file of compile-time code; one of your own is `plugins/lint/NAME.sl` in the program's directory |
 | `plugins/registry.sl` | A table of commands made from the words marked `command "NAME"` (`command-find`, `command-count`, ...) |
@@ -880,13 +884,11 @@ the files it imports) by the seed (see [The seed](#the-seed)), and it
 builds its library and the tools:
 
 ```bash
-make                                   # selfhost/l2s (from the seed when missing), build/libl2.a,
-                                       # build/libl2.so and the tools
+./build.sh                             # what changed of selfhost/l2s (from the seed),
+                                       # build/libl2.a, build/libl2.so, the tools and bin/
 bash tools/build_l2_lib.sh             # the libraries alone (selfhost/l2s when missing)
 bash tools/build_l2_lib.sh --rebuild   # selfhost/l2s again from the seed, to its fixed
                                        # point, then the libraries
-./build.sh                             # selfhost/l2s again when its sources, the stdlib or
-                                       # the seed changed, then make, and bin/
 ```
 
 Building with it:
@@ -963,12 +965,13 @@ writes the assembly instead, to stdout with `-o -`. `l2s --help` lists its optio
 `selfhost/l2s` is built, not kept in the repository. What is kept is its seed,
 `selfhost/seed/`: `l2s`, a static x86-64 executable (an l2s built from an earlier
 `selfhost/l2s.sl`, at its fixed point, at `-O3`), and `l2s.asm`, its assembly (the
-`--emit-asm` of the same build). `tools/bootstrap_l2s.sh` builds `selfhost/l2s.sl`
+`--emit-asm` of the same build). `./build.sh l2s` builds `selfhost/l2s.sl`
 from it: the seed builds stage 1, each stage builds the next, until one is byte for
 byte the compiler that built it (l2s's fixed point, within five builds), and that
 one becomes `selfhost/l2s`. `./build.sh` does this when `selfhost/l2s` is missing or
-older than its sources, the stdlib or the seed; `make` and `tools/build_l2_lib.sh`
-when it is missing; `tools/build_l2_lib.sh --rebuild` always. By hand:
+older than its sources, the stdlib or the seed (with `KEEP=1`, and in
+`tools/build_l2_lib.sh`, only when it is missing); `./build.sh -f l2s` and
+`tools/build_l2_lib.sh --rebuild` always. By hand:
 
 ```bash
 tools/bootstrap_l2s.sh                                # selfhost/seed/l2s -> selfhost/l2s
@@ -1339,7 +1342,7 @@ instead, so errors and warnings are nasm's own. `L2_NASM_PARALLEL=0` turns it of
 Run-time performance is tracked with `tools/bench_runtime.sl` (the programs of
 `tools/bench/runtime`, built by `selfhost/l2s` and timed; `--compiler`, `--flags`,
 `--ab` for another checkout), and `l2s`'s compile time with
-`tools/bench_compile.sl` (`make build/bench_runtime build/bench_compile` builds
+`tools/bench_compile.sl` (`./build.sh bench` builds
 them; with `--ab` each checkout's own `selfhost/l2s` is timed). To compare this
 checkout against another one (for example a worktree of `main`), run an interleaved
 A/B:
@@ -1539,8 +1542,8 @@ there too:
 
 ## Tools
 
-The `l2` command is the toolchain's one entry point (`./l2 --help`; `make install`
-puts it in `PREFIX/bin`). It is an L2 program, `tools/l2.sl`: `make` builds it into
+The `l2` command is the toolchain's one entry point (`./l2 --help`; `./build.sh install`
+puts it in `PREFIX/bin`). It is an L2 program, `tools/l2.sl`: `./build.sh` builds it into
 `build/l2`, and the checkout's `./l2` runs that. It builds and runs with l2s
 (`--compiler PATH` names another compiler):
 
@@ -1887,7 +1890,7 @@ with their effect comments.
   [testing](docs/tutorials/testing.md) with `stdlib/test.sl`, [build scripts](docs/tutorials/build.md)
   with `stdlib/build.sl`
 - **Examples**: Start with [examples/](examples/) (Game of Life, Snake, HTTP servers, eval_runtime)
-- **Tests**: Run `./bin/test` (after `./build.sh`) or `make matrix` to see the test
+- **Tests**: Run `./bin/test` (after `./build.sh`) or `./build.sh matrix` to see the test
   suite; `l2 test` runs a project's own tests
 - **Stdlib**: Browse [stdlib/](stdlib/) for reusable words and patterns (see [The standard library](#the-standard-library))
 
@@ -1899,9 +1902,9 @@ You can call L2 from C (and vice versa) via the L2 runtime library, `libl2`. The
 
 `libl2` is the self-hosted compiler's library with this C API ([libs/l2.h](libs/l2.h)):
 [selfhost/libl2s.sl](selfhost/libl2s.sl), l2s as a library, built by `selfhost/l2s`
-into `build/libl2s.a` and `build/libl2s.so` (`bash tools/build_libl2s.sh`). `make`
+into `build/libl2s.a` and `build/libl2s.so` (`./build.sh libl2s`). `./build.sh`
 and `tools/build_l2_lib.sh` copy it to `build/libl2.a` and `build/libl2.so` (and
-`make install` installs it). `build/l2tests/l2test` links the tests that use eval
+`./build.sh install` installs it). `build/l2tests/l2test` links the tests that use eval
 with it, and the tools' tests check it (see
 [tools/l2tests/support.sl](tools/l2tests/support.sl)). main.c's library, with a
 compiler of its own in C (`build/libl2c.a`, `build/libl2c.so`), is retired with l2c
@@ -1946,7 +1949,7 @@ whole command line and would add about a fifth to each program with an eval;
 `build/libl2s.so` has them. `l2_build_*` ([stdlib/l2build.sl](stdlib/l2build.sl) in L2)
 compile programs from texts in memory and give their diagnostics as structs; see
 [embedding L2](docs/tutorials/embedding.md#compiling-texts-with-the-diagnostics-as-structs).
-For an L2 program with a static library that has them, `make libl2s-full` (or
+For an L2 program with a static library that has them, `./build.sh libl2s-full` (or
 `tools/build_libl2s.sh --full`) builds `build/libl2s-full.a`, and
 `L2S_LIB=build/libl2s-full.a` makes l2s link that one instead of `build/libl2s.a`.
 
@@ -2237,7 +2240,7 @@ To contribute:
 2. Make changes in `l2s` (`selfhost/l2s.sl`; `./build.sh` builds it again), the
    stdlib or the tools; `l2c` (`main.c`) is retired and takes none
 3. Test: `build/l2tests/l2test --compiler selfhost/l2s` (and with `--flags=-O3`)
-   while you work, and `./bin/test` (or `make matrix`) for everything
+   while you work, and `./bin/test` (or `./build.sh matrix`) for everything
 4. Submit a PR with a clear description
 
 [CONTRIBUTING.md](CONTRIBUTING.md) describes the test suite and its modes, the recorded

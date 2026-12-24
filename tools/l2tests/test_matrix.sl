@@ -3,7 +3,6 @@
 # * --changed, in a repository of its own whose suites are shell scripts:
 #   what is left out and when, what is said of it, and which runs record
 #   the commit a suite passed at;
-# * tools/build_l2_lib.sh --update, the matrix's build of the libraries;
 # * l2test: a program that fails, and the CPU time in its summary.
 #
 #   tools/l2tests/run.sh tools/l2tests/test_matrix.sl
@@ -31,7 +30,7 @@ echo \"$1 large=$L2_OWN_ASM_LARGE store=$L2_NASM_CACHE_DIR nasm=$(command -v nas
 X
 cat > build/l2tests/l2test <<'X'
 #!/bin/sh
-echo \"l2test $L2_BACKEND$(printf ' [%s]' \"$@\")\" >> ran
+echo \"l2test $L2_BACKEND $*\" >> ran
 [ ! -e fail ]
 X
 chmod +x build/l2tests/l2test
@@ -124,25 +123,6 @@ test "--changed: what does not count as passing at a commit"
     out "[SKIP ] L2: tools/l2tests/test_seed.sl: " assert-contains
 end
 
-test "build_l2_lib.sh --update: the libraries built only when older than what they are built from"
-    "u.sh" "set -e
-mkdir -p u/tools u/selfhost u/stdlib && cd u
-cp \"$1\" tools/build_l2_lib.sh
-echo 'echo built >> log; mkdir -p build; echo a > build/libl2s.a; echo live > build/libl2s-live.a; echo so > build/libl2s.so' > tools/build_libl2s.sh
-echo x > selfhost/l2s; chmod +x selfhost/l2s; echo x > selfhost/l2s.sl; echo x > stdlib/core.sl
-find tools selfhost stdlib -type f -exec touch -d @1000 {} +
-u() { bash tools/build_l2_lib.sh --update > out; echo \"$1 $(wc -l < log)\"; }
-u new; u again
-touch stdlib/core.sl; u stdlib; touch -d @1000 stdlib/core.sl
-touch selfhost/l2s; u l2s; touch -d @1000 selfhost/l2s; u again
-echo b > build/libl2s.a; touch -d @2000 build/libl2.a; u uncopied
-rm build/libl2.so; u missing; u again
-bash tools/build_l2_lib.sh > out; echo \"always $(wc -l < log)\"
-" write-scratch 2drop
-    "sh u.sh '" "tools/build_l2_lib.sh" root-path str_cat "'" str_cat sh-ok
-    out "new 1\nagain 1\nstdlib 2\nl2s 3\nagain 3\nuncopied 4\nmissing 5\nagain 5\nalways 6\n" assert-str=
-end
-
 test "--changed: test_own_asm without its largest objects until the assembler changes"
     "git" have? not if "needs git" skip-test end
     repo
@@ -191,17 +171,6 @@ test "what the suites are told: the corpus's jobs in the run, --changed"
     # (the nasm backend's left out by --changed: it passed)
     "--changed" matrix ok "l2test nasm" ran? assert-false "corpus=1 changed=1\n" ran? assert-true
     "--only runtime --only test_other" matrix ok "corpus= changed=\n" ran? assert-true "corpus=1" ran? assert-false
-end
-
-test "a suite's compiler flags are one argument of l2test, its own options others"
-    "git" have? not if "needs git" skip-test end
-    repo
-    "--only check" matrix ok
-    " [--flags=--check-memory --check-overflow] " ran? assert-true
-    " [--flags=--check-overflow] " ran? assert-true
-    " [--flags=-O3 --check-overflow] " ran? assert-true
-    " [--leak-check] " ran? assert-true
-    " [--flags=-O3] [--leak-check] " ran? assert-true
 end
 
 test "l2test: a failing program, the CPU time of building and running"

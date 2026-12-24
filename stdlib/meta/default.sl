@@ -17,7 +17,8 @@
 # (imported, its main is the importing program's: write `as`.)
 
 import stdlib.sl
-import build.sl
+# (by its path: the project it is run in may have a build.sl of its own)
+import stdlib/build.sl
 
 #default-args [*] -> [* | args]
 # The program's arguments, a string list.

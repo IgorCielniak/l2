@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s: a body read later (an inline word's, a compile-time word's) is read with the rewriting rules, the token hooks and the language packs of its definition, however they changed since: the error "l2s cannot read this body" is gone. A word whose own body changes them reads its rest with the new ones.
 - l2s: a token hook on a quotation gets its backtick with the parser right after it: it can read on, look ahead and put text there, and leave the backtick (the quotation is then what is left of it). It was an error when it took the backtick, and else read past the quotation. A hook can also go back to where it was (`ct-parser-set-pos`) in the body of a compile-time word.
 - l2s: `ct-parser-set-pos` and the other words that move the parser reach every position before it, also those inside a quotation, a constant's value, a `with`'s names and an `:asm` body ("l2s cannot move to position"). Gone back, `ct-parser-remaining`, `ct-parser-peek` and `ct-parser-consume` count and give the same tokens again, and the parser left there reads them.
 - l2s: the tokens of an `:asm` word's operand declaration count as tokens read (`ct-parser-get-pos`).

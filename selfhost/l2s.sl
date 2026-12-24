@@ -6551,9 +6551,6 @@ end
 word macro-refs-of
     dup 104 + @
     with e r in
-        # (not compiled here when the rewrite rules or token hooks, changed
-        # since its definition, would change it: rw-for-record's error)
-        r @ 32 + @ 0 == if r @ 56 + @ dup rw-epoch @ == swap -1 == or not if ret end end
         r @ 32 + @ dup 0 == if drop r @ ct-compile end
         dup 8 + @ 0
         with code n i in
@@ -14624,8 +14621,8 @@ word expand-inline-read
         tok-count @
         # (all in the frame: a cell more on the data stack for each copy open
         # is one that a long chain of inline words has no room for)
-        li-floor @ inl-on @ inl-end @ inl-wd @
-        with cix oc oe ol of ob ofl omf ocb orw olx oln olf otc olif oion oie oiw in
+        li-floor @ inl-on @ inl-end @ inl-wd @ rw-snap @
+        with cix oc oe ol of ob ofl omf ocb orw olx oln olf otc olif oion oie oiw osn in
             inl-dep inl-dep @ 1 + !
             inl-dep @ INL_MAX > if
                 "[emission-inline-invalid] inline words use one another more than 10000 deep: make one of them a plain word" fail-tok
@@ -14649,7 +14646,7 @@ word expand-inline-read
             inl-dep inl-dep @ 1 - !
             cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! brk ob @ ! floor ofl @ ! mfloor omf @ !
             e @ lab-check
-            ctl-base ocb @ ! rw-off orw @ !
+            ctl-base ocb @ ! rw-off orw @ ! osn @ rw-in
             lab-x olx @ ! lab-n oln @ ! lab-floor olf @ !
             tok-count otc @ !
             cix @ 0 >= if
@@ -28584,8 +28581,8 @@ end
 # A body compiled (see ct-compile-body), with the control
 # frames and labels of compile-time code in it its own.
 word ct-compile
-    ct-target @ cgf-floor @ cg-loopf @ cg-labfloor @ cg-lfixfloor @ rw-off @ ct-cur-rec @
-    with r ot ocf olf olb olx orw ocr in
+    ct-target @ cgf-floor @ cg-loopf @ cg-labfloor @ cg-lfixfloor @ rw-off @ ct-cur-rec @ rw-snap @
+    with r ot ocf olf olb olx orw ocr osn in
         ct-cur-rec r @ !
         r @ rw-for-record
         ct-target 1 !
@@ -28598,7 +28595,7 @@ word ct-compile
         dup cg-resolve
         cg-nlab cg-labfloor @ ! cg-nlfix cg-lfixfloor @ !
         ct-target ot @ ! cgf-floor ocf @ ! cg-loopf olf @ !
-        cg-labfloor olb @ ! cg-lfixfloor olx @ ! rw-off orw @ !
+        cg-labfloor olb @ ! cg-lfixfloor olx @ ! rw-off orw @ ! osn @ rw-in
         ct-cur-rec ocr @ !
     end
 end
@@ -31647,7 +31644,8 @@ end
 # the rules in force at its definition: when they change, the bodies
 # defined since the last change are searched for a match of them; with
 # none, a body is read without rewrites (its record's rule epoch -1), else
-# reading it is an error (-2).
+# with the rules, the token hooks and the packs as they were then (it is
+# the address of a copy of them, see rw-save).
 
 #rw-arr [* | stage] -> [* | addr]
 # The stage's rules.
@@ -31677,6 +31675,9 @@ end
 # The rules change: the bodies read later classified first.
 word rw-changed
     rw-init
+    # (by a body read with the rules as they were: they change for the rest
+    # of it, the change made when it was defined)
+    rw-snap @ if ret end
     rw-classify
     rw-epoch rw-epoch @ 1 + !
 end
@@ -33617,64 +33618,129 @@ end
 
 inline :asm rw-freezing [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x37e0] } ;  # a body compiled by rw-freeze
 
-#rw-freeze-text [*, entry | rec] -> [*]
-# An inline word's body made the text the rules and hooks in force make of
-# it, read with them now (as l2c reads a body once, its uses copying its
-# ops): its uses read that text again with none (its record's epoch -1),
-# from a file record of its own (its file's name, the body's first line;
-# the lines its tokens were on kept, the columns not).
-word rw-freeze-text
-    lex-state tok-count @ pl-off @ events-off @ file @
-    with e r c en l d mf t n tl otc opl oev of in
-        pl-off 1 ! events-off 1 !
-        r @ lex-record file r @ 24 + @ !
-        mdepth @ ct-tb-n @ r @ 16 + @
-        with base s last in
-            begin
-                token
-                tok-len @ 0 == if break end
-                mdepth @ base @ == r @ 64 + @ 0 != and if
-                    tok @ r @ 64 + @ >= if break end
+global rw-snap     # the rules in force are a copy (its address; 0: the program's own)
+global rw-live     # the program's own then (a copy)
+
+#rw-cell [* | i] -> [* | addr]
+# The i-th cell of what a copy of the rules, hooks and packs keeps.
+word rw-cell
+    match
+        [0] => rw-nrules [1] => rw-nrules 8 + [2] => rw-total [3] => rw-pipes [4] => rw-pipes 8 +
+        [5] => rw-max [6] => rw-loopdet [7] => hk-n [8] => tok-hook [9] => tg-id [_] => tg-bound
+    end
+end
+
+#rw-save [*] -> [* | copy]
+# A copy of the rules, token hooks and packs in force: the cells (11), the
+# packs' number and the definitions' (0 without packs), then of each rule its
+# address, priority, whether it is enabled, its pipeline and guard, the hooks'
+# table, of each pack whether it is active and was removed, and the pack of
+# each definition.
+word rw-save
+    0 rw-n @ 1 rw-n @ + lp-n @ dup if drop nwords @ end
+    let nr nw in
+        104 nr 40 * + hk-n @ 48 * + lp-n @ 16 * + nw 8 * + halloc
+        let m in
+            11 for i in m i 8 * + i rw-cell @ ! end
+            m 88 + lp-n @ ! m 96 + nw !
+            m 104 +
+            let q in
+                2 for st in
+                    st rw-n @ for i in
+                        st rw-arr i 8 * + @
+                        let x in
+                            q x ! q 8 + x 88 + @ ! q 16 + x 96 + @ ! q 24 + x 104 + @ ! q 32 + x 112 + @ !
+                        end
+                        q 40 + q!
+                    end
                 end
-                rewrite-in? if continue end
-                tok-line @ last @ > if
-                    tok-line @ last @ - for 10 tb-byte end
-                    last tok-line @ !
-                else
-                    ' ' tb-byte
+                hk-tab q hk-n @ 48 * copy-bytes
+                q hk-n @ 48 * + q!
+                lp-n @ for i in
+                    i 48 * lp-tab +
+                    let x in q x 8 + @ ! q 8 + x 40 + @ ! end
+                    q 16 + q!
                 end
-                tok @ tok-len @ tb-append
-            again
-            "\nend\n" tb-append
-            ct-tb s @ + ct-tb-n @ s @ - ct-str str-text
-            ct-tb-n s @ !
-            with a ln in
-                nfiles @ files entry
-                with g in
-                    g @ r @ 24 + @ @ ! g @ 8 + r @ 24 + @ 8 + @ !
-                    g @ 16 + 0 ! g @ 24 + 0 ! g @ 48 + 0 ! g @ 56 + 0 !
-                    g @ 40 + a @ ! g @ 32 + a @ ln @ + !
-                    nfiles nfiles @ 1 + !
-                    e @ 40 + a @ ! e @ 48 + r @ 16 + @ ! e @ 56 + g @ !
-                    r @ a @ ! r @ 8 + a @ ln @ + ! r @ 24 + g @ !
-                    r @ 64 + a @ ln @ + 4 - !
+                own-tab q nw 8 * copy-bytes
+            end
+            m
+        end
+    end
+end
+
+#rw-load [* | copy] -> [*]
+# The rules, token hooks and packs of the copy in force.
+word rw-load
+    dup 104 +
+    let m q in
+        11 for i in i rw-cell m i 8 * + @ ! end
+        2 for st in
+            st rw-n @ for i in
+                q @
+                let x in
+                    st rw-arr i 8 * + x !
+                    x 88 + q 8 + @ ! x 96 + q 16 + @ ! x 104 + q 24 + @ ! x 112 + q 32 + @ !
+                end
+                q 40 + q!
+            end
+        end
+        q hk-tab hk-n @ 48 * copy-bytes
+        q hk-n @ 48 * + q!
+        lp-n @ 0 == if ret end
+        # (a pack made since: not active; the names of the definitions seen
+        # or not seen now chosen again)
+        q m 88 + @ 16 * + m 96 + @
+        let own nw in
+            lp-n @ for i in
+                i 48 * lp-tab +
+                let x in
+                    i m 88 + @ < if q i 16 * + dup @ swap 8 + @ else 0 x 40 + @ end
+                    let act gone in
+                        x 8 + @ act != x 40 + @ gone != or if
+                            x 8 + act ! x 40 + gone !
+                            nwords @ for k in
+                                own-tab k 8 * + @ x == if k 128 * dict + dup @ swap 8 + @ reselect end
+                            end
+                        end
+                    end
+                end
+            end
+            nw for k in
+                own-tab k 8 * + own k 8 * + @
+                let at o in
+                    at @ o != if at o ! k 128 * dict + dup @ swap 8 + @ reselect end
                 end
             end
         end
-        c @ en @ l @ d @ mf @ t @ n @ tl @ lex-leave
-        tok-count otc @ ! pl-off opl @ ! events-off oev @ ! file of @ !
+    end
+end
+
+#rw-in [* | copy] -> [*]
+# The rules, token hooks and packs of the copy in force (0: the program's own).
+word rw-in
+    dup rw-snap @ == if drop ret end
+    let m in
+        rw-snap @ 0 == if rw-live rw-save ! end
+        rw-snap m !
+        m if
+            m rw-load
+            # (its own lists of pipelines, which its text may change)
+            2 for i in rw-pipes i 8 * + dup @ list-copy ! end
+        else
+            rw-live @ dup rw-load hfree
+        end
     end
 end
 
 # The bodies defined since the last change of the rules that may be read
 # later (inline words', and those not compiled to operations yet: any word
-# can run at compile time), classified (see above); a word's not read
+# can run at compile time), classified (see Rewrites); a word's not read
 # inline compiled now when the change would change it, or when a pack is
 # active (what a pack's macros made of it), as l2c reads it once (not
 # while token hooks run, which would run again)
 word rw-classify
-    packs-on?
-    with pk in
+    packs-on? 0
+    with pk snap in
     0
     with i in
         while i @ nwords @ < do
@@ -33708,13 +33774,17 @@ word rw-classify
                                             e @ rw-freeze
                                         end
                                     end
-                                    # (an inline word's: its text as the rules
-                                    # make it, which its uses read with none;
-                                    # not while token hooks run, which may
-                                    # emit operations rather than tokens)
-                                    dup -2 == k @ 2 == and e @ cur-def @ != and rw-freezing @ not and
-                                    hooks-live? not and if
-                                        drop e @ r @ rw-freeze-text -1
+                                    # (read again with them as they are: an
+                                    # inline word's with a pack active, whose
+                                    # words it may use; the word being read,
+                                    # whose rest they change for too)
+                                    dup -2 == k @ 2 == k @ 3 == or pk @ and or e @ cur-def @ == or if
+                                        drop
+                                        snap @ 0 == if
+                                            snap rw-save !
+                                            2 for i in snap @ 24 + i 8 * + dup @ list-copy ! end
+                                        end
+                                        snap @
                                     end
                                     r @ 56 + swap !
                                 end
@@ -33742,20 +33812,19 @@ word ct-eager
 end
 
 #rw-for-record [* | rec] -> [*]
-# Rewriting on or off for the body (an error when the rules in
-# force at its definition, changed since, would have changed it).
+# Rewriting on or off for the body, with the rules in force at its
+# definition.
 word rw-for-record
     56 + @
     dup rw-epoch @ == if
         # (with the packs and hooks as they were: the hooks run on it again,
         # see ct-eager)
-        drop rw-off 0 ! ret
+        drop rw-off 0 ! 0 rw-in ret
     end
-    -1 == if
-        rw-off 1 ! ret
+    dup -1 == if
+        drop rw-off 1 ! 0 rw-in ret
     end
-    "l2s cannot read this body: the rewrite rules or token hooks in force at its definition, changed since, would change it"
-    fail-tok
+    rw-off 0 ! rw-in
 end
 
 #sim-window [*] -> [*]
@@ -57245,12 +57314,13 @@ word md-nest
 end
 
 word compile-top-1
-    jb @ jb 8 + @ jb 16 + @ jb 24 + @ jb 32 + @ jb-on @ emit-src @
+    jb @ jb 8 + @ jb 16 + @ jb 24 + @ jb 32 + @ jb-on @ emit-src @ rw-snap @
     tr-save
-    with j0 j1 j2 j3 j4 j5 es t0 t1 t2 t3 in
+    with j0 j1 j2 j3 j4 j5 es rs t0 t1 t2 t3 in
         jb-on 1 !
-        # (after an error: no modifier's handler runs)
-        jb-set if md-ctx 40 + 0 ! md-ctx 8 + 0 ! end
+        # (after an error: no modifier's handler runs, the rules are those
+        # of the text's start)
+        jb-set if md-ctx 40 + 0 ! md-ctx 8 + 0 ! rs @ rw-in end
         t0 @ t1 @ t2 @ t3 @ tr-restore
         compile-forms
         jb j0 @ ! jb 8 + j1 @ ! jb 16 + j2 @ ! jb 24 + j3 @ ! jb 32 + j4 @ ! jb-on j5 @ !

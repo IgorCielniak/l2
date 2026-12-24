@@ -10,6 +10,7 @@ import regex.sl
 import libs/text.sl
 
 global g_seed
+global g_step
 #rnd [* | n] -> [* | r]
 # A pseudo-random number below n.
 word rnd
@@ -54,7 +55,7 @@ word rcheck
                         if re 0 regex_group else -1 -1 end
                         tb from @ re tb_regex_find
                         let s1 e1 s2 e2 in s1 s2 != e1 e2 != or if bad dup @ 1 + ! end end
-                        from from @ 1 + !
+                        from from @ g_step @ + !
                     end
                     bad @
                 end
@@ -66,7 +67,7 @@ word rcheck
 end
 
 word main
-    7 g_seed!
+    7 g_seed! 1 g_step!
     # a text of a and b, cut into many pieces by inserts and deletes
     256 strbuf_new
     let sb in
@@ -105,7 +106,22 @@ word main
             tb "[a]{3}b" 0 rcheck puti cr
             tb tb_free
         end
+        # a large edited buffer is searched in its pieces (the same answers)
         sb strbuf_free
+        65536 strbuf_new
+        let big in
+            150000 for big "ab" strbuf_append drop end
+            big strbuf_str tb_from
+            let tb in
+                300 for tb tb tb_len rnd "baab" tb_insert end
+                40009 g_step!
+                tb "ab+a" 0 rcheck puti
+                tb "a(?<=ba)b" 0 rcheck puti
+                tb "ba+b(?=ab)" 0 rcheck puti cr
+                tb tb_free
+            end
+            big strbuf_free
+        end
     end
     # a large file is mapped: no copy, edits and save as for a read one
     "tbfind" mkdtemp drop

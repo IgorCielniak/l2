@@ -1347,7 +1347,8 @@ end
 # The first match of the compiled regex (regex.sl) from `from` on: its
 # start and end, or -1 -1.  The pieces are searched where they are (a match
 # may span their borders), the text is not copied.  One piece (as after
-# opening a file) is searched as contiguous text, the quicker way.
+# opening a file) is searched as contiguous text, the quicker way; so is
+# a small or an every-position search, after a copy.
 word tb_regex_find
     let tb from re in
         tb __tb_npieces 1 == if
@@ -1355,6 +1356,17 @@ word tb_regex_find
             let t tn in
                 re t tn from regex_search_from
                 if re 0 regex_group else -1 -1 end
+            end
+            ret
+        end
+        # (a pattern that tries every position runs slower over chunks than
+        # over one copy, and so does any search of a small text: copy those)
+        re regex_skips? not tb tb_len 262144 < or if
+            tb tb_text
+            let t tn in
+                re t tn from regex_search_from
+                if re 0 regex_group else -1 -1 end
+                t tn str_free
             end
             ret
         end

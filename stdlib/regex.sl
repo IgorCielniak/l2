@@ -1236,6 +1236,11 @@ word __rx_skip
     end
 end
 
+#regex_skips? [* | re] -> [* | flag]
+# Whether a search can skip to where a match may start (its first byte, or a
+# line start) instead of trying every position.
+word regex_skips? 56 + @ dup 1 == swap dup 2 == swap 4 == or or end
+
 #regex_search_from [*, re, text, text_len | start] -> [* | found]
 # Searches the text from the position start for the first match (see
 # regex_group for where it is).

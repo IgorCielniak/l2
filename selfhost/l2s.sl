@@ -46106,6 +46106,92 @@ end
 # mapped and the descriptors still open (past 2) are reported with the words
 # that made them, as l2c reports them.
 
+# The program's code: a loaded part of its file (lk-rng).
+struct LeakRange
+    field start int
+    field end int
+    field offset int        # in the file
+end
+
+# The registers of the program stopped (user_regs_struct, lk-regs).
+struct LeakRegs
+    field r15 int
+    field r14 int
+    field r13 int
+    field r12 int
+    field rbp int
+    field rbx int
+    field r11 int
+    field r10 int
+    field r9 int
+    field r8 int
+    field rax int
+    field rcx int
+    field rdx 8
+    field rsi int
+    field rdi int
+    field nr int            # the system call
+    field rip int
+    field cs int
+    field eflags int
+    field rsp int
+    field ss int
+    field rest int 6
+end
+
+# A region mapped (lk-mreg).  A site is an array: its length, the place of
+# the call, then the addresses of code on the stack.
+struct LeakRegion
+    field start ptr
+    field len int
+    field site ptr
+end
+
+# A call that went wrong: what is said of it (lk-man, lk-fan).
+struct LeakAnomaly
+    field text ptr
+    field len int
+    field site ptr
+end
+
+# A descriptor open (lk-fds).
+struct LeakFd
+    field fd int
+    field how ptr           # the call that opened it
+    field how_len int
+    field site ptr
+end
+
+# How many calls were made, and descriptors opened and closed (lk-cnt).
+struct LeakCounts
+    field mmap int
+    field munmap int
+    field mremap int
+    field opened int
+    field closed int
+end
+
+# A function of the program (lk-fn, ascending).
+struct LeakFn
+    field at int
+    field name ptr
+    field name_len int
+end
+
+# The lines of a report with the same kind and call site (lk-grp).
+struct LeakGroup
+    field kind ptr
+    field kind_len int
+    field site ptr          # as text
+    field site_len int
+    field count int
+    field bytes int
+    field start ptr         # the first region, and its size
+    field len int
+    field fds ptr           # the descriptors: 9 at most, as the report names 8 and "..."
+    field nfds int
+end
+
 #lk-alloc [* | n:int] -> [* | addr:ptr]
 # n bytes of zeros (ct-alloc's memory is fresh).
 word lk-alloc ct-alloc end
@@ -46119,15 +46205,15 @@ word tb-hex
     15 band hex_char tb-byte
 end
 
-#lk-own? [* | addr:ptr] -> [* | flag:flag]
+#lk-own? [* | addr:int] -> [* | flag:flag]
 # In the program's code (a range of lk-rng: start, end, file
 # offset).
 word lk-own?
     let a in
         a lk-lib-lo @ >= a lk-lib-hi @ < and if 0 ret end
         lk-nrng @ for
-            lk-rng @ lk-nrng @ r@ - 24 * +
-            dup @ a <= swap 8 + @ a >= and if
+            lk-rng @ lk-nrng @ r@ - LeakRange.[]
+            dup LeakRange.start@ a <= swap LeakRange.end@ a >= and if
                 1 ret
             end
         end
@@ -46144,9 +46230,9 @@ word lk-load-exe
         "--leak-check: cannot read the program" l2s-die
     end
     statbuf
-    let fd sb in
+    let fd sb:Stat in
         fd sb syscall.fstat drop
-        sb 48 + @
+        sb.size@
         let size in
             size 8 + lk-alloc lk-file swap !
             fd lk-file @ size read-full drop
@@ -46154,18 +46240,18 @@ word lk-load-exe
         end
     end
     lk-file @
-    let f in
-        8 24 * lk-alloc lk-rng swap ! lk-nrng 0 !
-        f 32 + @ f 54 + u16@ f 56 + u16@
+    let f:ElfHdr in
+        8 LeakRange.size * lk-alloc lk-rng swap ! lk-nrng 0 !
+        f.phoff@ f.phentsize@ f.phnum@
         let phoff phsize phnum in
             phnum for
                 f phoff + phnum r@ - phsize * +
-                let ph in
-                    ph u32@ 1 == ph 4 + u32@ 1 band and lk-nrng @ 8 < and if
-                        lk-rng @ lk-nrng @ 24 * +
-                        dup ph 16 + @ !
-                        dup 8 + ph 16 + @ ph 40 + @ + !
-                        16 + ph 8 + @ !
+                let ph:ElfPhdr in
+                    ph.type@ 1 == ph.flags@ 1 band and lk-nrng @ 8 < and if
+                        lk-rng @ lk-nrng @ LeakRange.[]
+                        dup ph.vaddr@ LeakRange.start!
+                        dup ph.vaddr@ ph.memsz@ + LeakRange.end!
+                        ph.offset@ LeakRange.offset!
                         lk-nrng lk-nrng @ 1 + !
                     end
                 end
@@ -46188,23 +46274,23 @@ end
 word lk-lib-range
     lk-lib-lo 0 ! lk-lib-hi 0 !
     lk-file @
-    let f in
-        f 40 + @ f 58 + u16@ f 60 + u16@
+    let f:ElfHdr in
+        f.shoff@ f.shentsize@ f.shnum@
         let sho she shn in
             shn for
                 f sho + shn r@ - she * +
-                let sh in
-                    sh 4 + u32@ 2 == if
-                        f sho + sh 40 + u32@ she * + 24 + @ f +
-                        f sh 24 + @ +
-                        sh 32 + @ 24 /
+                let sh:ElfShdr in
+                    sh.type@ 2 == if
+                        f sho + sh.link@ she * + ElfShdr.offset@ f +
+                        f sh.offset@ +
+                        sh.size@ ElfSym.size /
                         let str sy ns in
                             ns for
-                                sy ns r@ - 24 * +
-                                let e in
-                                    str e u32@ +
-                                    dup "l2s_lib_text_lo" lk-sym-is? if lk-lib-lo e 8 + @ ! end
-                                    "l2s_lib_text_hi" lk-sym-is? if lk-lib-hi e 8 + @ ! end
+                                sy as ElfSym ns r@ - ElfSym.[]
+                                let e:ElfSym in
+                                    str e.name@ +
+                                    dup "l2s_lib_text_lo" lk-sym-is? if lk-lib-lo e.value@ ! end
+                                    "l2s_lib_text_hi" lk-sym-is? if lk-lib-hi e.value@ ! end
                                 end
                             end
                         end
@@ -46215,16 +46301,16 @@ word lk-lib-range
     end
 end
 
-#lk-code [* | addr:ptr] -> [*, addr':ptr | flag:flag]
+#lk-code [* | addr:int] -> [*, addr':ptr | flag:flag]
 # The bytes of the program's code at a run-time address,
 # in lk-file.
 word lk-code
     let a in
         lk-nrng @ for
-            lk-rng @ lk-nrng @ r@ - 24 * +
-            let g in
-                g @ a <= a 5 + g 8 + @ <= and if
-                    lk-file @ g 16 + @ + a g @ - + 1 ret
+            lk-rng @ lk-nrng @ r@ - LeakRange.[]
+            let g:LeakRange in
+                g.start@ a <= a 5 + g.end@ <= and if
+                    lk-file @ g.offset@ + a g.start@ - + 1 ret
                 end
             end
         end
@@ -46232,19 +46318,19 @@ word lk-code
     end
 end
 
-#lk-site [*] -> [* | site]
+#lk-site [*] -> [* | site:ptr]
 # The call site of the system call stopped at: rip, then the
 # values of the 1024 bytes above rsp that are addresses in the program's
 # code (an array: its length, then them).
 word lk-site
     lk-regs @
-    let rg in
-        lk-mem @ lk-scan @ 1024 rg 152 + @ syscall.pread64
+    let rg:LeakRegs in
+        lk-mem @ lk-scan @ 1024 rg.rsp@ syscall.pread64
         dup 0 < if drop 0 end 8 /
         let words in
             words 2 + 8 * lk-alloc
             let s in
-                s 8 + rg 128 + @ !
+                s 8 + rg.rip@ !
                 1
                 let k in
                     words for
@@ -46264,18 +46350,18 @@ word lk-site
     end
 end
 
-# ---- The ledger of regions (start, length, site: 24 bytes each)
+# ---- The ledger of regions
 
-#lk-add [*, start:ptr, len:int | site] -> [*]
+#lk-add [*, start:ptr, len:int | site:ptr] -> [*]
 word lk-add
-    lk-mreg @ lk-nmreg @ 24 * +
-    let st ln si r in
-        r st ! r 8 + ln ! r 16 + si !
+    lk-mreg @ lk-nmreg @ LeakRegion.[]
+    let st ln si r:LeakRegion in
+        st r.start! ln r.len! si r.site!
     end
     lk-nmreg lk-nmreg @ 1 + !
 end
 
-#lk-release [*, lo | length] -> [*, covered | site]
+#lk-release [*, lo | length] -> [*, covered | site:ptr]
 # [lo, lo + length in pages) taken out of the
 # regions it overlaps (what is left of each kept); the bytes it covered,
 # and the site of the lowest region.
@@ -46285,8 +46371,8 @@ word lk-release
     let lo hi covered first fsite i initial in
         initial for
             i lk-nmreg @ < if
-                lk-mreg @ i 24 * +
-                dup @ over 8 + @ over + rot 16 + @
+                lk-mreg @ i LeakRegion.[]
+                dup LeakRegion.start@ over LeakRegion.len@ over + rot LeakRegion.site@
                 let rs re rsite in
                     rs hi >= re lo <= or if
                         i 1 + i!
@@ -46294,7 +46380,7 @@ word lk-release
                         rs first < first -1 == or if
                             rs first! rsite fsite!
                         end
-                        lk-mreg @ i 24 * + dup 24 + swap lk-nmreg @ i - 1 - 24 * copy-bytes
+                        lk-mreg @ i LeakRegion.[] dup LeakRegion.size + swap lk-nmreg @ i - 1 - LeakRegion.size * copy-bytes
                         lk-nmreg lk-nmreg @ 1 - !
                         covered re hi min rs lo max - + covered!
                         rs lo < if
@@ -46311,12 +46397,12 @@ word lk-release
     end
 end
 
-#lk-anomaly [*, text-addr:ptr, text-n:int, site, list | count-var] -> [*]
+#lk-anomaly [*, text-addr:ptr, text-n:int, site:ptr, list:LeakAnomaly | count-var] -> [*]
 # An anomaly (its text, site).
 word lk-anomaly
     let ta tn si list cv in
-        list cv @ 24 * +
-        dup ta ! dup 8 + tn ! 16 + si !
+        list cv @ LeakAnomaly.[]
+        let a:LeakAnomaly in ta a.text! tn a.len! si a.site! end
         cv cv @ 1 + !
     end
 end
@@ -46330,9 +46416,9 @@ word lk-text
     end
 end
 
-#lk-mmap [*, length, result | site] -> [*]
+#lk-mmap [*, length, result | site:ptr] -> [*]
 word lk-mmap
-    lk-cnt @ dup @ 1 + !
+    lk-cnt @ dup LeakCounts.mmap@ 1 + LeakCounts.mmap!
     let ln res si in
         res 0 < ln 0 <= or if
             ret
@@ -46342,9 +46428,9 @@ word lk-mmap
     end
 end
 
-#lk-munmap [*, addr:ptr, length, result | site] -> [*]
+#lk-munmap [*, addr:ptr, length, result | site:ptr] -> [*]
 word lk-munmap
-    lk-cnt @ 8 + dup @ 1 + !
+    lk-cnt @ dup LeakCounts.munmap@ 1 + LeakCounts.munmap!
     let ad ln res si in
         res 0 != ln 0 <= or if
             ret
@@ -46360,9 +46446,9 @@ word lk-munmap
     end
 end
 
-#lk-mremap [*, old, len:int, new-len, result | site] -> [*]
+#lk-mremap [*, old, len:int, new-len, result | site:ptr] -> [*]
 word lk-mremap
-    lk-cnt @ 16 + dup @ 1 + !
+    lk-cnt @ dup LeakCounts.mremap@ 1 + LeakCounts.mremap!
     let old oln nln res si in
         res 0 < if
             ret
@@ -46392,8 +46478,8 @@ word lk-mremap
     end
 end
 
-# ---- The ledger of descriptors (fd, how as addr and length, site: 32
-# bytes each), and those the program was started with (lk-inh)
+# ---- The ledger of descriptors, and those the program was started with
+# (lk-inh)
 
 #lk-inh-drop [* | fd:int] -> [*]
 word lk-inh-drop
@@ -46418,7 +46504,7 @@ word lk-fd-index
     let fd in
         lk-nfds @ for
             lk-nfds @ r@ -
-            dup 32 * lk-fds @ + @ fd == if
+            lk-fds @ over LeakFd.[] LeakFd.fd@ fd == if
                 ret
             end
             drop
@@ -46430,28 +46516,28 @@ end
 #lk-fd-remove [* | index] -> [*]
 word lk-fd-remove
     let i in
-        lk-fds @ i 32 * + dup 32 + swap lk-nfds @ i - 1 - 32 * copy-bytes
+        lk-fds @ i LeakFd.[] dup LeakFd.size + swap lk-nfds @ i - 1 - LeakFd.size * copy-bytes
         lk-nfds lk-nfds @ 1 - !
     end
 end
 
-#lk-fd-open [*, fd:int, how-addr, how-n | site] -> [*]
+#lk-fd-open [*, fd:int, how-addr, how-n | site:ptr] -> [*]
 word lk-fd-open
     let fd ha hn si in
         fd 0 < if
             ret
         end
-        lk-cnt @ 24 + dup @ 1 + !
+        lk-cnt @ dup LeakCounts.opened@ 1 + LeakCounts.opened!
         fd lk-inh-drop
         fd lk-fd-index
         dup 0 >= if lk-fd-remove else drop end
-        lk-fds @ lk-nfds @ 32 * +
-        dup fd ! dup 8 + ha ! dup 16 + hn ! 24 + si !
+        lk-fds @ lk-nfds @ LeakFd.[]
+        let f:LeakFd in fd f.fd! ha f.how! hn f.how_len! si f.site! end
         lk-nfds lk-nfds @ 1 + !
     end
 end
 
-#lk-fd-replace [*, fd:int, how-addr, how-n | site] -> [*]
+#lk-fd-replace [*, fd:int, how-addr, how-n | site:ptr] -> [*]
 word lk-fd-replace
     let fd ha hn si in
         fd 0 < if
@@ -46459,7 +46545,7 @@ word lk-fd-replace
         end
         fd lk-fd-index
         dup 0 >= if
-            lk-cnt @ 32 + dup @ 1 + !
+            lk-cnt @ dup LeakCounts.closed@ 1 + LeakCounts.closed!
             lk-fd-remove
         else
             drop
@@ -46468,7 +46554,7 @@ word lk-fd-replace
     end
 end
 
-#lk-fd-close [*, fd:int, result | site] -> [*]
+#lk-fd-close [*, fd:int, result | site:ptr] -> [*]
 word lk-fd-close
     let fd res si in
         res -9 == if
@@ -46481,7 +46567,7 @@ word lk-fd-close
         end
         fd lk-fd-index
         dup 0 >= if
-            lk-cnt @ 32 + dup @ 1 + !
+            lk-cnt @ dup LeakCounts.closed@ 1 + LeakCounts.closed!
             lk-fd-remove
         else
             drop fd lk-inh-drop
@@ -46498,9 +46584,9 @@ word lk-fd-close-range
         0
         let i in
             while i lk-nfds @ < do
-                lk-fds @ i 32 * + @
+                lk-fds @ i LeakFd.[] LeakFd.fd@
                 dup first >= swap last <= and if
-                    lk-cnt @ 32 + dup @ 1 + !
+                    lk-cnt @ dup LeakCounts.closed@ 1 + LeakCounts.closed!
                     i lk-fd-remove
                 else
                     i 1 + i!
@@ -46544,7 +46630,7 @@ word lk-traced?
     swap lk-opener drop 0 != or
 end
 
-#lk-record [*, nr, a0, a1, a2:ptr, a3, result | site] -> [*]
+#lk-record [*, nr, a0, a1, a2:ptr, a3, result | site:ptr] -> [*]
 # A call made, in the ledgers.
 word lk-record
     let nr a0 a1 a2 a3 res si in
@@ -46678,9 +46764,9 @@ word lk-load-names
         drop ret
     end
     statbuf
-    let fd sb in
+    let fd sb:Stat in
         fd sb syscall.fstat drop
-        sb 48 + @
+        sb.size@
         let size in
             size 8 + lk-alloc
             let text in
@@ -46688,7 +46774,7 @@ word lk-load-names
                 fd syscall.close drop
                 0 asm-tmp drop syscall.unlink drop
                 # (a line each: "ADDRESS T NAME\n", 21 bytes at least)
-                size 21 / 2 + 24 * lk-alloc lk-fn swap !
+                size 21 / 2 + LeakFn.size * lk-alloc lk-fn swap !
                 text dup size +
                 let p e in
                     while p e < do
@@ -46746,11 +46832,10 @@ word lk-nm-line
                 ln 9 >= if la 8 "syscall_" s= la 8 + c@ is_digit? and else 0 end if
                     ret
                 end
-                lk-fn @ lk-fnn @ 24 * +
-                dup v !
-                8 + la ln lk-demangle
-                let na nn in
-                    dup na ! 8 + nn !
+                lk-fn @ lk-fnn @ LeakFn.[]
+                let g:LeakFn in
+                    v g.at!
+                    la ln lk-demangle g.name_len! g.name!
                 end
                 lk-fnn lk-fnn @ 1 + !
             end
@@ -46758,14 +46843,14 @@ word lk-nm-line
     end
 end
 
-#lk-function [* | addr:ptr] -> [* | index]
+#lk-function [* | addr:int] -> [* | index]
 # The function at addr (-1: before the first).
 word lk-function
     0 lk-fnn @
     let a lo hi in
         while lo hi < do
             lo hi + 2 /
-            dup 24 * lk-fn @ + @ a <= if
+            lk-fn @ over LeakFn.[] LeakFn.at@ a <= if
                 1 + lo!
             else
                 hi!
@@ -46776,9 +46861,9 @@ word lk-function
 end
 
 #lk-fname [* | index] -> [*, addr:ptr | n:int]
-word lk-fname 24 * lk-fn @ + 8 + dup @ swap 8 + @ end
+word lk-fname lk-fn @ swap LeakFn.[] dup LeakFn.name@ swap LeakFn.name_len@ end
 
-#lk-resolve [* | site] -> [*, addr:ptr | n:int]
+#lk-resolve [* | site:ptr] -> [*, addr:ptr | n:int]
 # "word <- caller <- ..." ("" when unknown).
 word lk-resolve
     let si in
@@ -46850,27 +46935,28 @@ word lk-resolve
 end
 
 # ---- The report: lines grouped by (kind, call site), the biggest groups
-# first (group: kind addr, n, site addr, n, count, sum, first addr, first
-# size, fds list address, its count (9 at most: the report names 8 and
-# "..."): 80 bytes)
+# first
 
-#lk-group [*, kind-a, kind-n, site-a | site-n] -> [* | group]
+#lk-group [*, kind-a, kind-n, site-a | site-n] -> [* | group:LeakGroup]
 word lk-group
     let ka kn sa sn in
         lk-ngrp @ for
-            lk-grp @ lk-ngrp @ r@ - 80 * +
-            let g in
-                g @ g 8 + @ ka kn s= g 16 + @ g 24 + @ sa sn s= and if
+            lk-grp @ lk-ngrp @ r@ - LeakGroup.[]
+            let g:LeakGroup in
+                g.kind@ g.kind_len@ ka kn s= g.site@ g.site_len@ sa sn s= and if
                     g ret
                 end
             end
         end
-        lk-grp @ lk-ngrp @ 80 * +
+        lk-grp @ lk-ngrp @ LeakGroup.[]
         # (a new group: the fds report reuses the memory report's groups)
-        dup 80 0 fill-bytes
-        dup ka ! dup 8 + kn ! dup 16 + sa ! dup 24 + sn !
-        dup 64 + 9 8 * lk-alloc !
-        lk-ngrp lk-ngrp @ 1 + !
+        let g:LeakGroup in
+            g LeakGroup.size 0 fill-bytes
+            ka g.kind! kn g.kind_len! sa g.site! sn g.site_len!
+            9 8 * lk-alloc g.fds!
+            lk-ngrp lk-ngrp @ 1 + !
+            g
+        end
     end
 end
 
@@ -46890,10 +46976,10 @@ word lk-print-details
             while i lk-ngrp @ < do
                 i
                 let j in
-                    while j 0 > if lk-grp @ j 1 - 80 * + 32 + @ lk-grp @ j 80 * + 32 + @ < else 0 end do
-                        lk-grp @ j 1 - 80 * + lk-scan @ 80 copy-bytes
-                        lk-grp @ j 80 * + lk-grp @ j 1 - 80 * + 80 copy-bytes
-                        lk-scan @ lk-grp @ j 80 * + 80 copy-bytes
+                    while j 0 > if lk-grp @ j 1 - LeakGroup.[] LeakGroup.count@ lk-grp @ j LeakGroup.[] LeakGroup.count@ < else 0 end do
+                        lk-grp @ j 1 - LeakGroup.[] lk-scan @ 80 copy-bytes
+                        lk-grp @ j LeakGroup.[] lk-grp @ j 1 - LeakGroup.[] 80 copy-bytes
+                        lk-scan @ lk-grp @ j LeakGroup.[] 80 copy-bytes
                         j 1 - j!
                     end
                 end
@@ -46901,34 +46987,34 @@ word lk-print-details
             end
         end
         lk-ngrp @ 12 min for
-            lk-ngrp @ 12 min r@ - 80 * lk-grp @ +
+            lk-grp @ lk-ngrp @ 12 min r@ - LeakGroup.[]
             ct-tb-n @
-            let g s in
-                g dup @ swap 8 + @
+            let g:LeakGroup s in
+                g.kind@ g.kind_len@
                 let ka kn in
                     kn 8 >= if ka 8 "anomaly:" s= else 0 end if
                         "[ctvm]   " tb-append ka 8 + kn 8 - tb-append
-                        g 32 + @ 1 > if " (x" tb-append g 32 + @ tb-dec ")" tb-append end
-                        g 24 + @ if ", in " tb-append g 16 + @ g 24 + @ tb-append end
+                        g.count@ 1 > if " (x" tb-append g.count@ tb-dec ")" tb-append end
+                        g.site_len@ if ", in " tb-append g.site@ g.site_len@ tb-append end
                     else
                         lk-fdmode @ not if
-                            g 32 + @ 1 == if
-                                "[ctvm]   " tb-append g 56 + @ tb-dec " bytes at 0x" tb-append g 48 + @ tb-hex
+                            g.count@ 1 == if
+                                "[ctvm]   " tb-append g.len@ tb-dec " bytes at 0x" tb-append g.start@ tb-hex
                                 " still mapped" tb-append
                             else
-                                "[ctvm]   " tb-append g 32 + @ tb-dec " regions, " tb-append g 40 + @ tb-dec
+                                "[ctvm]   " tb-append g.count@ tb-dec " regions, " tb-append g.bytes@ tb-dec
                                 " bytes still mapped" tb-append
                             end
-                            g 24 + @ if ", mapped in " tb-append g 16 + @ g 24 + @ tb-append end
+                            g.site_len@ if ", mapped in " tb-append g.site@ g.site_len@ tb-append end
                         else
-                            g 32 + @ 1 == if
+                            g.count@ 1 == if
                                 "[ctvm]   fd " tb-append g lk-fd-list " (" tb-append ka kn tb-append
                                 ") still open" tb-append
                             else
-                                "[ctvm]   " tb-append g 32 + @ tb-dec " fds (" tb-append ka kn tb-append
+                                "[ctvm]   " tb-append g.count@ tb-dec " fds (" tb-append ka kn tb-append
                                 ": " tb-append g lk-fd-list ") still open" tb-append
                             end
-                            g 24 + @ if ", opened in " tb-append g 16 + @ g 24 + @ tb-append end
+                            g.site_len@ if ", opened in " tb-append g.site@ g.site_len@ tb-append end
                         end
                     end
                 end
@@ -46946,16 +47032,16 @@ word lk-print-details
     end
 end
 
-#lk-fd-list [* | group] -> [*]
+#lk-fd-list [* | group:LeakGroup] -> [*]
 # Its descriptors, 8 at most, ", " between.
 word lk-fd-list
-    let g in
-        g 72 + @ 8 min for
-            g 72 + @ 8 min r@ -
+    let g:LeakGroup in
+        g.nfds@ 8 min for
+            g.nfds@ 8 min r@ -
             dup 0 > if ", " tb-append end
-            8 * g 64 + @ + @ tb-dec
+            8 * g.fds@ + @ tb-dec
         end
-        g 72 + @ 8 > if ", ..." tb-append end
+        g.nfds@ 8 > if ", ..." tb-append end
     end
 end
 
@@ -46966,7 +47052,7 @@ word lk-report-maps
     0
     let bytes in
         lk-nmreg @ for
-            bytes lk-mreg @ lk-nmreg @ r@ - 24 * + 8 + @ + bytes!
+            bytes lk-mreg @ lk-nmreg @ r@ - LeakRegion.[] LeakRegion.len@ + bytes!
         end
         lk-nmreg @ 0 > lk-nman @ 0 > or
         let issues in
@@ -46975,22 +47061,22 @@ word lk-report-maps
             let fd s in
                 "[ctvm] mmap leak check " tb-append issues if "failed" else "passed" end tb-append
                 ": leaked_regions=" tb-append lk-nmreg @ tb-dec " leaked_bytes=" tb-append bytes tb-dec
-                " mmap_calls=" tb-append lk-cnt @ @ tb-dec " munmap_calls=" tb-append lk-cnt @ 8 + @ tb-dec
-                " mremap_calls=" tb-append lk-cnt @ 16 + @ tb-dec " anomalies=" tb-append lk-nman @ tb-dec
+                " mmap_calls=" tb-append lk-cnt @ LeakCounts.mmap@ tb-dec " munmap_calls=" tb-append lk-cnt @ LeakCounts.munmap@ tb-dec
+                " mremap_calls=" tb-append lk-cnt @ LeakCounts.mremap@ tb-dec " anomalies=" tb-append lk-nman @ tb-dec
                 "\n" tb-append
                 s lk-text fd lk-write
                 issues if
                     lk-ngrp 0 ! lk-fdmode 0 !
                     lk-nmreg @ for
-                        lk-mreg @ lk-nmreg @ r@ - 24 * +
-                        let r in
-                            "leak" r 16 + @ lk-resolve lk-group
-                            let g in
-                                g 32 + @ 0 == if
-                                    g 48 + r @ ! g 56 + r 8 + @ !
+                        lk-mreg @ lk-nmreg @ r@ - LeakRegion.[]
+                        let r:LeakRegion in
+                            "leak" r.site@ lk-resolve lk-group
+                            let g:LeakGroup in
+                                g.count@ 0 == if
+                                    r.start@ g.start! r.len@ g.len!
                                 end
-                                g 32 + dup @ 1 + !
-                                g 40 + dup @ r 8 + @ + !
+                                g.count@ 1 + g.count!
+                                g.bytes@ r.len@ + g.bytes!
                             end
                         end
                     end
@@ -47003,17 +47089,17 @@ word lk-report-maps
     end
 end
 
-#lk-group-anomalies [*, count:int | list] -> [*]
+#lk-group-anomalies [*, count:int | list:LeakAnomaly] -> [*]
 # Anomalies into groups, as "anomaly:" and their text.
 word lk-group-anomalies
     let cnt list in
         cnt for
-            list cnt r@ - 24 * +
+            list cnt r@ - LeakAnomaly.[]
             ct-tb-n @
-            let an s in
-                "anomaly:" tb-append an @ an 8 + @ tb-append
-                s lk-text an 16 + @ lk-resolve lk-group
-                32 + dup @ 1 + !
+            let an:LeakAnomaly s in
+                "anomaly:" tb-append an.text@ an.len@ tb-append
+                s lk-text an.site@ lk-resolve lk-group
+                dup LeakGroup.count@ 1 + LeakGroup.count!
             end
         end
     end
@@ -47025,7 +47111,7 @@ word lk-report-fds
     0
     let leaked in
         lk-nfds @ for
-            lk-fds @ lk-nfds @ r@ - 32 * + @ 2 > if leaked 1 + leaked! end
+            lk-fds @ lk-nfds @ r@ - LeakFd.[] LeakFd.fd@ 2 > if leaked 1 + leaked! end
         end
         leaked 0 > lk-nfan @ 0 > or
         let issues in
@@ -47033,8 +47119,8 @@ word lk-report-fds
             ct-tb-n @
             let fd s in
                 "[ctvm] fd leak check " tb-append issues if "failed" else "passed" end tb-append
-                ": leaked_fds=" tb-append leaked tb-dec " opened=" tb-append lk-cnt @ 24 + @ tb-dec
-                " closed=" tb-append lk-cnt @ 32 + @ tb-dec " anomalies=" tb-append lk-nfan @ tb-dec
+                ": leaked_fds=" tb-append leaked tb-dec " opened=" tb-append lk-cnt @ LeakCounts.opened@ tb-dec
+                " closed=" tb-append lk-cnt @ LeakCounts.closed@ tb-dec " anomalies=" tb-append lk-nfan @ tb-dec
                 "\n" tb-append
                 s lk-text fd lk-write
                 issues if
@@ -47044,10 +47130,10 @@ word lk-report-fds
                         while i lk-nfds @ < do
                             i
                             let j in
-                                while j 0 > if lk-fds @ j 1 - 32 * + @ lk-fds @ j 32 * + @ > else 0 end do
-                                    lk-fds @ j 1 - 32 * + lk-scan @ 32 copy-bytes
-                                    lk-fds @ j 32 * + lk-fds @ j 1 - 32 * + 32 copy-bytes
-                                    lk-scan @ lk-fds @ j 32 * + 32 copy-bytes
+                                while j 0 > if lk-fds @ j 1 - LeakFd.[] LeakFd.fd@ lk-fds @ j LeakFd.[] LeakFd.fd@ > else 0 end do
+                                    lk-fds @ j 1 - LeakFd.[] lk-scan @ 32 copy-bytes
+                                    lk-fds @ j LeakFd.[] lk-fds @ j 1 - LeakFd.[] 32 copy-bytes
+                                    lk-scan @ lk-fds @ j LeakFd.[] 32 copy-bytes
                                     j 1 - j!
                                 end
                             end
@@ -47056,15 +47142,15 @@ word lk-report-fds
                     end
                     lk-ngrp 0 ! lk-fdmode 1 !
                     lk-nfds @ for
-                        lk-fds @ lk-nfds @ r@ - 32 * +
-                        let f in
-                            f @ 2 > if
-                                f 8 + @ f 16 + @ f 24 + @ lk-resolve lk-group
-                                let g in
-                                    g 32 + dup @ 1 + !
-                                    g 72 + @ 9 < if
-                                        g 64 + @ g 72 + @ 8 * + f @ !
-                                        g 72 + dup @ 1 + !
+                        lk-fds @ lk-nfds @ r@ - LeakFd.[]
+                        let f:LeakFd in
+                            f.fd@ 2 > if
+                                f.how@ f.how_len@ f.site@ lk-resolve lk-group
+                                let g:LeakGroup in
+                                    g.count@ 1 + g.count!
+                                    g.nfds@ 9 < if
+                                        g.fds@ g.nfds@ 8 * + f.fd@ !
+                                        g.nfds@ 1 + g.nfds!
                                     end
                                 end
                             end
@@ -47206,21 +47292,21 @@ word lk-run
                                     else
                                         12 pid 0 lk-regs @ syscall.ptrace drop
                                         lk-regs @
-                                        let rg in
+                                        let rg:LeakRegs in
                                             incall not if
                                                 1 incall!
-                                                rg 120 + @ lk-traced? rg 128 + @ lk-own? and if
+                                                rg.nr@ lk-traced? rg.rip@ lk-own? and if
                                                     1 pending!
-                                                    rg 120 + @ pnr!
-                                                    rg 112 + @ pa0! rg 104 + @ pa1!
-                                                    rg 96 + @ pa2! rg 56 + @ pa3!
+                                                    rg.nr@ pnr!
+                                                    rg.rdi@ pa0! rg.rsi@ pa1!
+                                                    rg.rdx@ pa2! rg.r10@ pa3!
                                                     lk-site psite!
                                                 end
                                             else
                                                 0 incall!
                                                 pending if
                                                     0 pending!
-                                                    pnr pa0 pa1 pa2 pa3 rg 80 + @ psite lk-record
+                                                    pnr pa0 pa1 pa2 pa3 rg.rax@ psite lk-record
                                                 end
                                             end
                                         end

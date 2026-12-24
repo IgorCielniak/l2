@@ -27,14 +27,17 @@
 # guards, `_`), strings and an enum's names, enums, bits and variants,
 # quotations with captures, generators, calls through pointers, words
 # before and after their callers, recursion, and inline, noinline, pure and
-# must-use words.
+# must-use words, foreach (also over a dyn_arr), macros whose expansion
+# opens a scope with a defer and goes on with a body given to them, :asm
+# words that declare their operands (in general and xmm registers, or left
+# in their cell; small ones and ones too large to copy, that change other
+# registers), kinds on a let's names and after `as`, embedded files.
 #
 # Not made, as the language does not have them: a ret, break or continue
 # out of a try's body, a finally part or a defer (nor a break in a defer's
 # own loop), a ?fail in a defer; a defer, a name of an enum, an unnamed
-# upto or a store to a with cell in a pure word.  Nor a ret in an inline
-# word (it returns from the word it is copied into and leaves that one's
-# frames), foreach over arrays, or macros whose expansion has a defer.
+# upto or a store to a with cell in a pure word; a macro whose expansion is
+# a defer of the scope around it; a gen_yield in what gen_free runs.
 
 import stdlib.sl
 import str.sl
@@ -69,6 +72,8 @@ const E_LET 14          # x the variable, y 1: with; value, body
 const E_ARENA 15        # whether an arena scope is open
 const E_FAIL 16         # a ?fail, a brought near 0
 const E_ENUM 17         # x the name's number (0 1 2: Hue's, 3 4 5: Perm's)
+const E_ASM 19          # x which :asm word, y 1: through a pointer; its arguments
+const E_EMBED 20        # x what is read of the embedded files; a
 const E_VARIANT 18      # x the fields' first variable, y 1: with a [_] clause;
                         # which, a, b, the value for each clause
 # Statements: the stacks as they were.
@@ -94,6 +99,11 @@ const S_ARENA 46        # x a cell's variable, y 1: by alloc; its value, body
 const S_MATCH 47        # x 1: Hue's names, not str-of's; the value, then a pattern and a block per clause
 const S_GEN 48          # x the value's variable, y the generator; argument, body
 const S_YIELD 49        # e
+const S_EACH 50         # x the element's variable, y 0: a list by foreach, 1:
+                        # foreachwith, 2: a dyn_arr, 3: its indexes named, z how
+                        # many; elements, body
+const S_MARK 51         # y 0: a scope a macro opens, its defer prints a's value,
+                        # 1: a for loop's; a, body
 const N_PAT 60          # x what kind, y, z
 
 # Variables' kinds
@@ -204,6 +214,7 @@ word c-d ff-ctx end                     # the cells on the data stack
 word c-ld ff-ctx 8 + end                # ... at the loop's start (-1: no break here)
 word c-ret ff-ctx 16 + end              # ret may be written
 word c-pure ff-ctx 24 + end
+word c-mac ff-ctx 32 + end              # in a macro's argument
 word c-def ff-ctx 40 + end              # in a defer (a quotation in one is too)
 word c-sb ff-ctx 48 + end               # the definition's first name in ff-scope
 word c-sn ff-ctx 56 + end               # the names in ff-scope
@@ -260,6 +271,7 @@ end
 
 #loop-at [* | v] -> [* | k]
 # How many for loops are inside the variable's one (-1: it is not around).
+# (-1 in ff-loops: a for loop without a variable of the program's.)
 word loop-at
     let v in
         c-ln @ c-lb @ - for i in
@@ -310,6 +322,23 @@ word o-name
     let v in
         v FF_GLOBALS < if "g" o v on ret end
         ff-sb @ v ff-vname t@ strbuf_append_char ff-sb!
+    end
+end
+
+global ff-kinds                         # kinds are written (they change nothing)
+
+#o-bind [* | v] -> [*]
+# A let's name where it is bound, some with a kind.
+word o-bind
+    let v in
+        v o-name
+        ff-kinds @ if
+            v ff-vkind t@ match
+                [V_LET | V_FIXED] => v 6 % match [0] => ":int" o [1] => ":Num" o [2] => ":any" o [_] => 0 drop end
+                [V_CELL] => v 1 band if ":ptr" o end
+                [_] => 0 drop
+            end
+        end
     end
 end
 
@@ -436,6 +465,7 @@ word o-expr
                     [5] => n ny on " %" o
                     [6] => n ny on " shl" o
                     [7] => n ny on " shr" o
+                    [9] => ff-kinds @ if " as " o n ny match [1 | 2 | 3] => "Num" [4 | 5] => "any" [_] => "int" end o end
                     [_] => "dup *" o
                 end
             [E_STK] =>
@@ -460,7 +490,7 @@ word o-expr
                 c-pure @ if bad end
                 "try " o
                 ctx-save ctx-shut n 0 kid o-expr ctx-back
-                " catch err_code let " o n nx o-name " in " o
+                " catch err_code let " o n nx o-bind " in " o
                 ctx-save n nx see n 1 kid o-expr ctx-back
                 " end end" o
             [E_QUOT] => n o-quot
@@ -472,16 +502,99 @@ word o-expr
                 c-ret @ c-d @ 0 == and c-gen @ not and need
                 n 0 kid o-expr " ?ret" o
             [E_LET] =>
-                n 0 kid o-expr n ny o-let n nx o-name " in " o
+                n 0 kid o-expr n ny o-let n nx o-bind " in " o
                 ctx-save n nx see n 1 kid o-expr ctx-back
                 " end" o
             [E_ARENA] => c-pure @ if bad end "arena_current 0 !=" o
             [E_FAIL] => c-pure @ c-def @ or if bad end n 0 kid o-expr " 1023 band 500 - ?fail \"m\"" o
             [E_ENUM] => n nx ff-member o
             [E_VARIANT] => n o-variant
+            [E_ASM] =>
+                c-pure @ n nlen n nx asm-args != or if bad end
+                n nlen for i in n i kid o-expr " " o 1 c-d+ end
+                n nlen neg c-d+
+                n ny if "&" o end "a-" o "mix keep swap tee xor add drop three loop many" 32 n nx item-at o
+                n ny if " call" o end
+                n nx match [1 | 2] => " -" o [3] => " *" o [_] => 0 drop end
+            [E_EMBED] =>
+                c-pure @ if bad end
+                n 0 kid o-expr
+                n nx match
+                    [0] => " 7 band D0 drop + c@" o
+                    [1] => " D0 nip +" o
+                    [2] => " D1 nip D1 drop c@ + +" o
+                    [_] => " D0 + c@ +" o
+                end
             [_] => bad
         end
     end
+end
+
+#asm-args [* | which] -> [* | n]
+word asm-args 7 == if 3 else 2 end end
+
+#asm-text [*] -> [*, addr | len]
+# The :asm words, a-NAME each.
+word asm-text
+    "
+#a-mix [*, a | b] -> [* | c]
+:asm a-mix [*, a:rax | b:rbx] -> [* | c:rax] { lea rax, [rax + rbx*2] } ;
+#a-keep [*, a | b] -> [*, a | c]
+:asm a-keep [*, a | b:rbx] -> [*, a | c:rbx] { add rbx, 5 } ;
+#a-swap [*, a | b] -> [*, b | a]
+inline :asm a-swap [*, a:rsi | b:r8] -> [*, b | a] { } ;
+#a-tee [*, a | b] -> [*, c | a]
+:asm a-tee [*, a:rdi | b:rsi] -> [*, c:rax | a] { lea rax, [rdi + rsi] } ;
+#a-xor [*, a | b] -> [* | c]
+:asm a-xor [*, a:int:xmm1 | b:int:xmm0] -> [* | c:int:xmm1] { pxor xmm1, xmm0 } ;
+#a-add [*, a | b] -> [* | c]
+:asm a-add [*, a:xmm7 | b:r9] -> [* | c:rdx] {
+    movq rdx, xmm7
+    mov r15, 2
+    mov rcx, 4
+    mov r11, 5
+    add rdx, r9
+} ;
+#a-drop [*, a | b] -> [* | c]
+:asm a-drop [*, a:rax | b] -> [* | c:rax] { neg rax } ;
+#a-three [*, a, b | c] -> [* | d]
+:asm a-three [*, a:r8, b:r9 | c:r10] -> [* | d:r11] {
+    lea r11, [r8 + r9*2]
+    sub r11, r10
+} ;
+#a-loop [*, a | b] -> [* | c]
+:asm a-loop [*, a:rcx | b:rdx] -> [* | c:rsi] {
+    and rcx, 7
+    mov rsi, rdx
+    mov r8, 1
+    mov r9, 2
+    mov r10, 3
+    mov r11, 4
+    mov rdi, 5
+    mov rax, 6
+.again:
+    add rsi, 3
+    dec rcx
+    jns .again
+} ;
+#a-many [*, a | b] -> [* | c]
+:asm a-many [*, a:xmm2 | b:r14] -> [* | c:xmm3] {
+    movq rax, xmm2
+    imul rax, r14
+    movq xmm3, rax
+    mov rbx, 1
+    mov rcx, 2
+    mov rdx, 3
+    mov rsi, 4
+    mov rdi, 5
+    mov r8, 6
+    mov r9, 7
+    mov r14, 8
+    mov r15, 9
+    pxor xmm0, xmm0
+    pxor xmm1, xmm1
+} ;
+"
 end
 
 #o-call [* | n] -> [*]
@@ -610,7 +723,7 @@ word o-stmt
                 n nz for i in n i kid o-expr " " o 1 c-d+ end
                 n nz neg c-d+
                 n ny if "with " else "let " end o
-                n nz for i in n nx i + o-name " " o end
+                n nz for i in n nx i + o-bind " " o end
                 "in" o
                 ctx-save n nz for i in n nx i + see end n n nz kid o-body ctx-back
                 "end" o
@@ -634,7 +747,7 @@ word o-stmt
                     "while dup 0 > do 1 -" o 1 c-d+ ctx-loop n 1 kid o-body "end drop" o
                 else
                     n nx let v in
-                        "let " o v o-name " in while " o v o-name " 0 > do " o
+                        "let " o v o-bind " in while " o v o-name " 0 > do " o
                         v o-name " 1 - " o v o-name "!" o
                         ctx-loop v see n 1 kid o-body "end end" o
                     end
@@ -682,7 +795,7 @@ word o-stmt
                 c-pure @ if bad end
                 "arena-scope " o n 0 kid o-expr " " o
                 n ny if "1 arena_redirect 16 alloc" else "arena_current 16 arena_alloc" end o
-                " tuck swap ! let " o n nx o-name " in" o
+                " tuck swap ! let " o n nx o-bind " in" o
                 ctx-save n nx see n 1 kid o-body ctx-back
                 "end end" o
             [S_MATCH] => n q( o-body ) o-match
@@ -692,9 +805,45 @@ word o-stmt
                 " gen_new_arg foreach_gen let " o n nx o-name " in" o
                 ctx-save 1 c-d+ ctx-loop n nx see n 1 kid o-body ctx-back
                 "end end gen_free" o
+            [S_EACH] => n o-each
+            [S_MARK] =>
+                c-pure @ c-mac @ or if bad end
+                n ny if "each-marked " else "marked " end o
+                n 0 kid dup nk E_NUM == need o-expr " `" o
+                ctx-save c-mac 1 !
+                # (the scope the macro opens has names of its own)
+                n ny if ctx-loop -1 see-loop end
+                n 1 kid o-body ctx-back
+                "`" o
             [S_YIELD] => c-gen @ need n 0 kid o-expr " gen_yield" o
             [_] => bad
         end
+    end
+end
+
+#o-each [* | n] -> [*]
+# A loop over a list or a dyn_arr.
+word o-each
+    let n in
+        c-pure @ n nlen n nz 1 + != or if bad end
+        n nx ff-vkind t@ V_WITH == n ny 1 == == need
+        n ny 2 < if
+            # (the elements of a list are read on its own stack)
+            "[ " o n nz for i in n i kid dup nk E_NUM == over nk E_VAR == or need o-expr " " o end "] " o
+            n ny if "foreachwith " o n nx o-name else "foreach let " o n nx o-bind " in" o end
+            ctx-save ctx-loop
+        else
+            "4 da_new " o 1 c-d+
+            n nz for i in n i kid o-expr " da_push " o end
+            -1 c-d+
+            "let L in L da_foreach " o
+            n ny 3 == if "i in " o end "let " o n nx o-bind " in" o
+            n ny 3 == if " i 1 band drop" o end
+            ctx-save ctx-loop
+            n ny 3 == if -1 see-loop end
+        end
+        n nx see n n nz kid o-body ctx-back
+        n ny match [0] => "end end" [1] => "end" [_] => "end end L da_free end" end o
     end
 end
 
@@ -731,7 +880,6 @@ word o-def
         c-sn 0 ! c-ln 0 ! c-def 0 ! ctx-word
         c-pure w W_PURE w-flag? !
         c-gen w W_GEN w-flag? !
-        w W_INLINE w-flag? if c-ret 0 ! end
         w ff-wnp t@ let np in
             "\n#" o w o-word " [*" o
             np for i in i np 1 - == if " | p" else ", p" end o i on end
@@ -740,7 +888,7 @@ word o-def
             "word " o w o-word
             w W_FLAT w-flag? if -1 else 1 end ff-ind!
             o-nl w W_WITH w-flag? if "with " else "let " end o
-            np for i in w ff-wv0 t@ i + dup o-name " " o see end
+            np for i in w ff-wv0 t@ i + dup o-bind " " o see end
             "in" o o-in
             w W_GEN w-flag? if w ff-wbody t@ o-block else o-nl w ff-wbody t@ o-expr end
             o-out o-nl "end" o
@@ -761,9 +909,11 @@ word ff-has-gen? ff-nw @ for i in i W_GEN w-flag? if 1 ret end end 0 end
 word ff-text
     0 ff-bad!
     8192 strbuf_new ff-sb!
-    "import stdlib.sl\nimport except.sl\nimport arena.sl\nimport quot.sl\nimport gvars.sl\nimport arr.sl\nimport enum.sl\n" o
+    "import stdlib.sl\nimport except.sl\nimport arena.sl\nimport quot.sl\nimport gvars.sl\nimport arr.sl\nimport enum.sl\nimport dyn_arr.sl\n" o
     ff-has-gen? if "import gen.sl\n" o end
-    "\nglobal g0\nglobal g1\nglobal g2\nconst K0 0\nconst K1 3\nconst K2 -2\nconst K3 5\nenum Hue red green 5 blue end\nbits Perm r w x 16 end\nvariant Shape case circle r:int case rect w:int h:int end\n" o
+    "\nglobal g0\nglobal g1\nglobal g2\nconst K0 0\nconst K1 3\nconst K2 -2\nconst K3 5\nenum Hue red green 5 blue end\nbits Perm r w x 16 end\nvariant Shape case circle r:int case rect w:int h:int end\nkind Num int\nembed D0 \"d0.txt\"\nembed D1 \"d1.txt\"\n" o
+    "macro marked (n b) `$n let M in defer M pr end $b end` emit ;\nmacro each-marked (n b) `$n for defer 77 pr end $b end` emit ;\n" o
+    asm-text o
     "\n#pr [* | n] -> [*]\nword pr puti 32 putc end\n" o
     "\n#str-of [* | n] -> [*, addr | len]\nword str-of 3 band match [0] => \"\" [1] => \"a\" [2] => \"ab\" [_] => \"abc\" end end pure\n" o
     "\n#q-twice [*, x | q] -> [* | r]\nword q-twice let x q in x q qcall x 1 + q qcall + end end\n" o
@@ -800,8 +950,9 @@ const R_BREAK 1
 const R_CONT 2
 const R_RET 3
 const R_THROW 4
-const R_LIMIT 5         # too long a run: not a program to test
-const R_GONE 6          # a generator given up while it waits: no defer runs
+const R_CLOSE 5         # gen_free of a generator that waits: what it has open ends
+const R_LIMIT 6         # too long a run: not a program to test
+const R_GONE 7          # a generator given up while it waits, not freed: nothing of it runs
 
 const ENV_CELLS 65536
 const STEP_LIMIT 6000
@@ -823,6 +974,7 @@ global r-arena                          # the arena scopes open
 global r-use                            # the generator loop running (0: none), a node
 global r-use-fb
 global r-use-up                         # the record of the one around it
+global r-closing                        # the running generator is ended by gen_free
 
 #r-var [* | v] -> [* | addr]
 word r-var
@@ -873,6 +1025,7 @@ word r-un
                 [5] => a k %
                 [6] => a k shl
                 [7] => a k shr
+                [9] => a
                 [_] => a a *
             end
         end
@@ -910,6 +1063,28 @@ word r-stk
             [4] => a
             [5] => a b - b +
             [_] => a b + a +
+        end
+    end
+end
+
+#ff-data0 [*] -> [*, addr | len]
+# What d0.txt holds (d1.txt is empty); at least 8 bytes.
+word ff-data0 "hello, embed\n" end
+
+#r-asm [*, a, b, c | which] -> [* | v]
+word r-asm
+    let a b c w in
+        w match
+            [0] => a b 2 * +
+            [1] => a b 5 + -
+            [2] => b a -
+            [3] => a b + a *
+            [4] => a b bxor
+            [5] => a b +
+            [6] => a neg
+            [7] => a b 2 * + c -
+            [8] => a 7 band 1 + 3 * b +
+            [_] => a b *
         end
     end
 end
@@ -984,6 +1159,14 @@ word run-expr
                 n 0 kid run-expr r-st @ if drop 0 ret end
                 dup 0 < if r-v! R_RET r-st! 0 end
             [E_ENUM] => n nx ff-member-value
+            [E_ASM] =>
+                n 0 kid run-expr r-st @ if drop 0 ret end
+                n 1 kid run-expr r-st @ if 2drop 0 ret end
+                n nlen 3 == if n 2 kid run-expr r-st @ if drop 2drop 0 ret end else 0 end
+                n nx r-asm
+            [E_EMBED] =>
+                n 0 kid run-expr r-st @ if drop 0 ret end
+                n nx match [0] => 7 band ff-data0 drop + c@ [1] => ff-data0 nip + [_] => 0 drop end
             [E_FAIL] =>
                 n 0 kid run-expr r-st @ if drop 0 ret end
                 1023 band 500 - dup 0 < if r-v! R_THROW r-st! 0 end
@@ -1089,13 +1272,15 @@ word run-gen
         n 0 kid run-expr r-st @ if drop ret end
         r-use @ r-use-fb @ r-use-up @ r-arena @ r-top @ r-nd @
         let arg use ufb up ar top nd0 in
-            32 halloc let rec in
+            r-closing @ 0 r-closing!
+            32 halloc let closing rec in
                 rec use ! rec 8 + ufb ! rec 16 + up ! rec 24 + ar !
                 n r-use! r-fb @ r-use-fb! rec r-use-up!
                 arg top ff-env t!
                 n ny top run-word drop
                 use r-use! ufb r-use-fb! up r-use-up!
-                ar r-arena! top r-top!
+                ar r-arena! top r-top! closing r-closing!
+                r-st @ R_CLOSE == if 0 r-st! end
                 r-st @ R_GONE == if
                     nd0 r-nd!
                     r-gone @ r-st!
@@ -1111,6 +1296,8 @@ global r-gone                           # how the loop's body ended that gave it
 
 #run-yield [* | v] -> [*]
 word run-yield
+    # (gen_free lets it wait no more: that ends the program)
+    r-closing @ if drop R_LIMIT r-st! ret end
     r-use @ r-use-fb @ r-use-up @ r-fb @ r-arena @
     let v n ufb up fb ar in
         up @ r-use! up 8 + @ r-use-fb! up 16 + @ r-use-up! up 24 + @ r-arena!
@@ -1119,8 +1306,10 @@ word run-yield
         n 1 kid run-scope
         n r-use! ufb r-use-fb! up r-use-up! ar r-arena!
         fb r-fb!
+        0 r-closing!
         r-st @ R_CONT == if 0 r-st! end
-        r-st @ dup 0 != swap R_LIMIT < and if r-st @ r-gone! R_GONE r-st! end
+        r-st @ R_BREAK == if R_CLOSE r-st! 1 r-closing! end
+        r-st @ dup 0 != swap R_CLOSE < and if r-st @ r-gone! R_GONE r-st! end
     end
 end
 
@@ -1207,6 +1396,29 @@ word run-stmt
                 n 0 kid run-expr r-st @ if drop ret end
                 n swap clause dup if run-stmt else drop end
             [S_GEN] => n run-gen
+            [S_EACH] =>
+                n nz for i in
+                    n i kid run-expr r-st @ if drop i drops-r ret end
+                    r-top @ ff-env t! 1 r-top+!
+                end
+                # (the list's cells stay while the body runs)
+                r-top @ n nz - let base in
+                    n nz for i in
+                        n nx r-var base i + ff-env t@ !
+                        n n nz kid run-scope
+                        loop-end? if break end
+                    end
+                    base r-top!
+                end
+            [S_MARK] =>
+                n 0 kid nx let v in
+                    n ny if v 0 max else 1 end for
+                        n 1 kid run-scope
+                        # (the macro's own defer is the scope's first)
+                        r-st @ R_LIMIT < if n ny if 77 else v end say-n end
+                        n ny if loop-end? else r-st @ end if break end
+                    end
+                end
             [S_YIELD] => n 0 kid run-expr r-st @ if drop else run-yield end
         end
     end
@@ -1245,7 +1457,7 @@ word run-case
     let i in
         ff-cases @ i da_get let c in
             c 0 == if ret end
-            0 r-top! 0 r-nd! 0 r-st! 0 r-steps! 0 r-deep! 0 r-arena! 0 r-use!
+            0 r-top! 0 r-nd! 0 r-st! 0 r-steps! 0 r-deep! 0 r-arena! 0 r-use! 0 r-closing!
             ff-out @ "#" strbuf_append i strbuf_append_int 32 strbuf_append_char ff-out!
             c run-expr
             r-st @ R_THROW == if drop ff-out @ "E" strbuf_append ff-out! r-v @ 0 r-st! end
@@ -1483,13 +1695,21 @@ word m-expr
         0 99 g-int let r in
             r 22 < if f m-bin
             elif r 30 < if
-                0 8 g-int let op in
+                0 9 g-int let op in
                     E_UN op op match [6 | 7] => 0 63 g-int [_] => 1 9 g-int end nd
                     f 1 - m-expr n+
                 end
             elif r 38 < if
                 E_STK 0 6 g-int 0 nd f 1 - m-expr n+ 1 c-d+ f 1 - m-expr n+ -1 c-d+
             elif r 54 < if f m-call
+            elif r 56 < c-pure @ not and if
+                0.85 g-chance if
+                    0 9 g-int let w in
+                        E_ASM w 0.15 g-chance nd
+                        w asm-args for i in f 1 - m-expr n+ 1 c-d+ end
+                        w asm-args neg c-d+
+                    end
+                else E_EMBED 0 3 g-int 0 nd f 1 - m-expr n+ end
             elif r 60 < if E_IF 0 0 nd f m-cond n+ f 1 - m-expr n+ f 1 - m-expr n+
             elif r 66 < if f 1 - m-body
             elif r 71 < if
@@ -1508,7 +1728,7 @@ word m-expr
                 ctx-save ctx-shut f 1 - m-expr swap ctx-back n+
             elif r 92 < c-ret @ c-d @ 0 == and c-gen @ not and and if
                 E_QRET 0 0 nd f 1 - m-expr n+
-            elif r 94 < c-pure @ not and if E_ARENA 0 0 nd
+            elif r 93 < c-pure @ not and if E_ARENA 0 0 nd
             elif r 95 < c-pure @ c-def @ or not and if E_FAIL 0 0 nd f 1 - m-expr n+
             elif r 96 < if E_ENUM 0 5 g-int 0 nd
             elif r 97 < c-pure @ not and if
@@ -1582,6 +1802,25 @@ word m-exit
     end
 end
 
+#m-each [* | fuel] -> [* | n]
+# A loop over a list or a dyn_arr.
+word m-each
+    let f in
+        0 3 g-int 0 3 g-int let how k in
+            S_EACH 0 how nd
+            let n in
+                n 24 + k !
+                how 1 > if 1 c-d+ end
+                k for i in n how 1 > if f 1 - m-expr else m-leaf dup nk E_VAR == if dup ny if drop 5 num end end end n+ drop end
+                how 1 > if -1 c-d+ end
+                n 8 + how 1 == if V_WITH else V_LET end m-name new-var !
+                n ctx-save swap ctx-loop how 3 == if -1 see-loop end n nx see
+                f 1 - m-in
+            end
+        end
+    end
+end
+
 #m-stmt [* | fuel] -> [* | n]
 word m-stmt
     let f in
@@ -1633,7 +1872,13 @@ word m-stmt
                     ctx-save swap st if 1 c-d+ else v see end ctx-loop
                     f 1 - m-in
                 end
-            elif r 62 < c-def @ not and if
+            elif r 60 < c-pure @ not and if f m-each
+            elif r 61 < c-pure @ c-mac @ or not and if
+                S_MARK 0 0.5 g-chance nd dup ny if 0 3 g-int else -9 99 g-int end num n+
+                ctx-save swap c-mac 1 !
+                dup ny if ctx-loop -1 see-loop end
+                f 1 - m-in
+            elif r 63 < c-def @ not and if
                 S_BEGIN 1 3 g-int 0 nd
                 ctx-save swap 1 c-d+ ctx-loop f 1 - m-in
             elif r 70 < if f m-exit
@@ -1691,7 +1936,6 @@ word m-def
             c-sn 0 ! c-ln 0 ! c-def 0 ! ctx-word
             c-pure fl W_PURE band 0 != !
             c-gen fl W_GEN band 0 != !
-            fl W_INLINE band if c-ret 0 ! end
             w ff-wnp t@ for i in
                 i 0 == fl W_FUEL band and if V_FIXED
                 elif fl W_WITH band if V_WITH
@@ -1765,7 +2009,7 @@ end
 # Makes the seed's program.
 word ff-program
     let seed cases in
-        seed mt_new dup py-use
+        seed mt_new dup py-use 1 ff-kinds!
         0 ff-nw! 0 ff-nv! 8 da_new ff-cases!
         FF_GLOBALS for V_GLOBAL 0 new-var drop end
         cases for m-case end
@@ -1885,7 +2129,7 @@ word s-kid
                 c 8 + 0 s-cell if 1 ret end
                 c nx abs 1 > if c 8 + 1 s-cell if 1 ret end c 8 + c nx 2 / s-cell if 1 ret end end
             end
-            c nk dup E_CALL == over S_SET == or over S_IF == or over S_ARENA == or over S_FOR == or swap S_WHILE == or
+            c nk dup E_CALL == over S_SET == or over S_IF == or over S_ARENA == or over S_FOR == or over S_WHILE == or over S_EACH == or over S_MARK == or swap E_ASM == or
             if c 16 + 0 s-cell if 1 ret end end
             c nk E_QUOT == if
                 c 8 + 0 s-cell if 1 ret end
@@ -2004,6 +2248,7 @@ word ff-shrink
     1000000 * monotonic_ns + s-until!
     s-test!
     s-cases
+    ff-kinds 0 s-cell drop
     begin
         0 s-any!
         ff-nw @ for i in

@@ -46,7 +46,7 @@ global dw-path-at       # the last one asked for
 #dw-rec [* | id:int] -> [* | record]
 word dw-rec 1 - 96 * dw-ptr @ + end
 
-#dw-path-make [* | file:int] -> [*]
+#dw-path-make [* | file:File] -> [*]
 # The file's path added to dw-paths, its \ and " escaped.
 word dw-path-make
     let f in
@@ -68,7 +68,7 @@ word dw-path-make
     end
 end
 
-#dw-path [* | file:int] -> [*, addr:ptr | n:int]
+#dw-path [* | file:File] -> [*, addr:ptr | n:int]
 # The file's path as %line has it (always the same address).
 word dw-path
     let f in

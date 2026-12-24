@@ -498,17 +498,6 @@ global pm-mkw       # (pm-mkof made of that many definitions)
 global pm-lns       # its line in its file (pm-place)
 global pm-path      # --emit-model's file (0: none)
 
-# What made a definition no file has as it is: the word compile-time code
-# ran it from, the struct or the macro.
-struct MadeBy
-    field entry Entry*      # the definition made
-    field name ptr
-    field name_len int
-    field file File*        # its place in a file
-    field line int
-    field col int
-end
-
 #pm-entry [* | i:int] -> [* | entry:Entry]
 inline word pm-entry Entry.size * dict + end
 #pm-num [* | entry:Entry] -> [* | i:int]

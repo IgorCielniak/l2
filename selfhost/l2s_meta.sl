@@ -1152,3 +1152,234 @@ word pm-emit
         pg-phase ph !
     end
 end
+
+# ---- Plugins (-p NAME[=ARG]) ------------------------------------------------
+#
+# Each is a file read before the input as `import PATH as NAME` in a file
+# <plugins>, so its words are NAME.w; then its plugin-init runs, if it has
+# one, ct-plugin-arg giving ARG.
+
+global plg-list     # the options' values, strings (0: no -p)
+global plg-paths    # the files read of them: NAME, path, real path (strings)
+global plg-files    # how many file records they read: the input's is after them
+global plg-arg      # the argument of the plugin whose plugin-init runs (0: none)
+global plg-tok      # NAME, looked for
+
+#plg-add [*, addr | n] -> [*]
+# An option -p's value.
+word plg-add
+    plg-list @ 0 == if plg-list list-make ! end
+    let a n in plg-list @ 1 a n ct-str list-push end
+end
+
+#input-file [*] -> [* | rec]
+# The input's file record.
+word input-file plg-files @ files entry end
+
+#b-plugin-arg [*] -> [*]
+# ct-plugin-arg [*] -> [* | arg]: the argument given to the plugin whose
+# plugin-init runs, nil when none.
+word b-plugin-arg plg-arg @ if 1 plg-arg @ else 7 0 end cpush end
+
+#plg-is-path? [*, addr | n] -> [* | flag]
+# NAME is a path: it has a / or ends in .sl.
+word plg-is-path?
+    let a n in
+        a n '/' index_of_byte 0 >= if 1 ret end
+        n 3 > if a n + 3 - 3 ".sl" s= else 0 end
+    end
+end
+
+#plg-stem [*, addr | n] -> [*, addr | n]
+# The name of a plugin's words: the file's, without .sl.
+word plg-stem
+    let a n in
+        a n dir-length
+        let d in
+            a d + n d -
+            let b m in b m 3 > if b m + 3 - 3 ".sl" s= else 0 end if m 3 - else m end end
+        end
+    end
+end
+
+#plg-dirs [*, quotation] -> [*]
+# The directories plugins are looked for in, as an import's: each a word
+# [*, addr | n] -> [* | stop?] runs on, until one gives 1.
+word plg-dirs
+    let w in
+        "" w call if ret end
+        "stdlib/" w call if ret end
+        nincs @ 2 - 0 max for
+            nincs @ r@ - incs entry dup @ swap 8 + @ w call if ret end
+        end
+        nincs @ 2 min for
+            nincs @ 2 min r@ - incs entry dup @ swap 8 + @ w call if ret end
+        end
+    end
+end
+
+global plg-found    # plg-find's: the path found (a string, 0: none)
+global plg-real     # and the file it is
+global plg-best     # plg-near's: the nearest name yet, and its distance
+global plg-bestd
+
+#plg-try [*, dir | dir-len] -> [* | found?]
+# The file (the token) looked for in the directory.
+word plg-try
+    let a n in
+        # (a directory without its /)
+        n 0 > if a n + 1 - c@ '/' != else 0 end if
+            ct-tb-n @
+            let s in a n tb-append '/' tb-byte s tb-take str-text end
+        else a n end
+        open-at
+        let p pn fd in
+            fd 0 < if 0 ret end
+            plg-found p pn ct-str !
+            ct-tb-n @ fd tb-real-path tb-take plg-real swap !
+            fd syscall.close drop
+            1
+        end
+    end
+end
+
+#plg-tried [*, dir | dir-len] -> [* | 0]
+# "\n  - PATH", for the error.
+word plg-tried tried+ 0 end
+
+#plg-see [*, dir | dir-len] -> [* | 0]
+# The plugins in the directory compared with the name (plg-tok).
+word plg-see
+    ct-tb-n @
+    let s in
+        dup 0 == if drop drop "./" end tb-append "/plugins" tb-append
+        s tb-cstr
+    end
+    let p in
+        p 0x10000 0 syscall.open dup 0 < if drop 0 ret end syscall.close drop
+        p dir-names
+        let l in
+            l @ for
+                l @ r@ - l swap list-at 8 + @ str-text
+                let a n in
+                    n 3 > if a n + 3 - 3 ".sl" s= else 0 end if
+                        plg-tok @ str-text a n 3 - plg-bestd @ 1 - osa
+                        let d in
+                            d plg-bestd @ < if plg-bestd d ! plg-best a n 3 - ct-str ! end
+                        end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+#plg-unfound [* | name] -> (does not return)
+word plg-unfound
+    ct-tb-n @
+    let nm s in
+        "[plugin-not-found] plugin '" tb-append nm str-text tb-append "' not found" tb-append
+        plg-best 0 ! plg-bestd nm @ 3 / 1 + 3 min 1 + ! plg-tok nm !
+        nm str-text plg-is-path? not if
+            &plg-see plg-dirs
+            plg-best @ if "; did you mean '" tb-append plg-best @ str-text tb-append "'?" tb-append end
+        end
+        "\ntried:" tb-append
+        nm str-text plg-is-path? if "" tried+ else &plg-tried plg-dirs end
+        s tb-take str-text fail
+    end
+end
+
+#plg-find [* | name] -> [* | path]
+# The plugin's file (an error when there is none).
+word plg-find
+    let nm in
+        plg-found 0 !
+        nm str-text plg-is-path? if
+            nm str-text tok-len swap ! tok swap !
+            "" plg-try drop
+        else
+            ct-tb-n @
+            let s in
+                "plugins/" tb-append nm str-text tb-append ".sl" tb-append
+                s tb-take str-text tok-len swap ! tok swap !
+            end
+            &plg-try plg-dirs
+        end
+        plg-found @ dup 0 == if drop nm plg-unfound end
+    end
+end
+
+#plg-text [* | from] -> [*]
+# The text put into ct-tb from there on read as <plugins>.
+word plg-text
+    tb-take
+    at-end 0 !
+    str-text "<plugins>" compile-text
+end
+
+#plg-one [*, addr | n] -> [*]
+# The plugin NAME[=ARG] loaded.
+word plg-one
+    let a n in
+        a n '=' index_of_byte
+        let k in
+            plg-arg k 0 < if 0 else a k + 1 + n k - 1 - ct-str end !
+            k 0 < if n else k end
+        end
+        let m in
+            m 0 == if "[plugin-invalid] -p: a plugin's name is expected (-p NAME[=ARG])" fail end
+            a m ct-str plg-find
+            let path in
+                a m plg-stem
+                let na nn in
+                    # (read once, its plugin-init run for each -p)
+                    plg-paths @ @ 3 / for
+                        plg-paths @ @ 3 / r@ - 3 *
+                        let i in
+                            plg-paths @ i list-at 8 + @ str-text na nn s= if
+                                plg-paths @ i 2 + list-at 8 + @ str-text plg-real @ str-text s= not if
+                                    ct-tb-n @
+                                    let s in
+                                        "[plugin-invalid] two plugins are named '" tb-append na nn tb-append "': " tb-append
+                                        plg-paths @ i 1 + list-at 8 + @ str-text tb-append " and " tb-append path str-text tb-append
+                                        s tb-take str-text fail
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    plg-paths @ 1 na nn ct-str list-push plg-paths @ 1 path list-push plg-paths @ 1 plg-real @ list-push
+                    ct-tb-n @
+                    let s in
+                        "import \"" tb-append path str-text tb-append "\" as " tb-append na nn tb-append "\n" tb-append
+                        s plg-text
+                    end
+                    ct-tb-n @
+                    let s in
+                        na nn tb-append ".plugin-init" tb-append
+                        ct-tb s + ct-tb-n @ s - find-name if
+                            ct-tb-n s !
+                            "compile-time " tb-append na nn tb-append ".plugin-init\n" tb-append
+                            s plg-text
+                        else ct-tb-n s ! end
+                    end
+                end
+            end
+        end
+        plg-arg 0 !
+    end
+end
+
+#plg-load [*] -> [*]
+# The plugins of the command line, in their order.
+word plg-load
+    plg-paths list-make !
+    plg-list @ @ for
+        plg-list @ plg-list @ @ r@ - list-at 8 + @ str-text plg-one
+        dg-errs @ 0 > if dg-finish end
+    end
+    plg-files nfiles @ !
+    last-def 0 ! last-entry 0 !
+end

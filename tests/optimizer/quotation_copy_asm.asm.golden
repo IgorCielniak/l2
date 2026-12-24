@@ -1,0 +1,55 @@
+w_inc3:
+    mov rax, [r12]
+    add rax, 3
+    mov [r12], rax
+    ret
+w_main:
+    mov qword [r12 - 8], 1
+    sub r12, 8
+    ; push w_inc3
+    sub r12, 8
+    lea rax, [rel w_inc3]
+    mov [r12], rax
+    mov qword [r12 - 8], 0
+    mov qword [r12 - 16], 24
+    sub r12, 16
+    call w_halloc
+    mov rax, [r12]
+    add rax, 8
+    mov rbx, [r12 + 8]
+    mov [rax], rbx
+    mov rax, [r12]
+    mov rbx, [r12 + 16]
+    mov [rax], rbx
+    mov rbx, rax
+    add rbx, 16
+    mov qword [rbx], 1
+    mov [r12 + 16], rax
+    add r12, 16
+    call w_twice_5binc3_5d
+    call w_puti
+    mov qword [r12 - 8], 10
+    sub r12, 8
+    call w_putc
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+    mov [r12], rax
+    ; push w_quot_1
+    sub r12, 8
+    lea rax, [rel w_quot_1]
+    mov [r12], rax
+    call w_quot_1_qb
+    mov rax, [r12]
+    mov rbx, [r12 + 8]
+    mov [rax], rbx
+    mov [r12 + 8], rax
+    add r12, 8
+    call w_twice_5bquot_1_5d
+    call w_puti
+    mov qword [r12 - 8], 10
+    sub r12, 8
+    call w_putc
+    mov qword [r12 - 8], 0
+    sub r12, 8
+    ret

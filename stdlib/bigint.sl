@@ -133,6 +133,7 @@ word big_copy
         sz halloc dup a sz memcpy 2drop
     end
 end
+must-use
 
 #big_from_int [* | n] -> [* | big]
 word big_from_int

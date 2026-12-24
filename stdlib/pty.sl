@@ -6,7 +6,7 @@
 #       ... m @ buf 4096 syscall.read ... # its output, colours and all
 #       m @ "q" write_all drop            # what it reads, as if typed
 #       m @ 40 120 pty_resize drop        # a new size (it gets SIGWINCH)
-#       m @ close drop  pid @ wait_code
+#       m @ close ignore  pid @ wait_code
 #   end
 #
 # A pseudo-terminal is a pair of descriptors: what is written to the
@@ -40,15 +40,16 @@ word pty_open
     dup 0 < if 0 swap ret end
     0 0 with m zero n in
         # unlocked, then the slave's name: /dev/pts/N
-        m @ TIOCSPTLCK zero syscall.ioctl dup 0 < if m @ close drop 0 swap ret end drop
-        m @ TIOCGPTN n syscall.ioctl dup 0 < if m @ close drop 0 swap ret end drop
+        m @ TIOCSPTLCK zero syscall.ioctl dup 0 < if m @ close ignore 0 swap ret end drop
+        m @ TIOCGPTN n syscall.ioctl dup 0 < if m @ close ignore 0 swap ret end drop
         "/dev/pts/" n u32@ int>str str_cat
         2dup O_RDWR O_NOCTTY bor O_CLOEXEC bor 0 open_file
         -rot str_free
-        dup 0 < if m @ close drop 0 swap ret end
+        dup 0 < if m @ close ignore 0 swap ret end
         m @ swap
     end
 end
+must-use
 
 #pty_resize [*, fd, rows | cols] -> [* | res]
 # Sets the size of the pseudo-terminal (either descriptor); the program on
@@ -87,7 +88,7 @@ word pty_spawn
             let path argv env in
                 path 0 == if
                     argv hfree env envp != if env hfree end
-                    m close drop s close drop
+                    m close ignore s close ignore
                     0 -2 ret
                 end
                 cmd _cmd_fork
@@ -101,18 +102,19 @@ word pty_spawn
                         cmd 32 + @ strbuf_data syscall.chdir 0 < if 127 exit end
                     end
                     cmd _cmd_child
-                    path argv env execve drop
+                    path argv env execve ignore
                     127 exit
                 end
                 path hfree argv hfree
                 env envp != if env hfree end
-                s close drop
-                dup 0 < if m close drop 0 swap ret end
+                s close ignore
+                dup 0 < if m close ignore 0 swap ret end
                 m
             end
         end
     end
 end
+must-use
 
 #pty_read_all [*, fd | ms] -> [*, addr | len]
 # What the master reads until the program's side closes (EIO), or ms

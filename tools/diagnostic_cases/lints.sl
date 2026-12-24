@@ -1,7 +1,7 @@
 # flags: --lint
 import stdlib.sl
 
-#takes_c [* | s:cstr] -> [* | n:int]
+#takes_c [* | s] -> [* | n]
 word takes_c drop 0 end
 
 word forever forever end

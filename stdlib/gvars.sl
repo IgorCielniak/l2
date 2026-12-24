@@ -99,12 +99,14 @@ compile-only
 
 # global <name>: an 8-byte zeroed variable; <name> pushes its address,
 # <name>! ([* | v] -> [*]) stores v in it and <name>+! ([* | n] -> [*])
-# adds n to it.
+# adds n to it.  Its address, as a sized_global's, is a multiple of 8,
+# whatever stands before it in the data: a locked instruction and a futex
+# (threads.sl's mutexes, core.sl's _tls_lock) need that of a cell.
 #global [*] -> [*]
 word global
     ct-parser-consume                       # nameTok
     dup token-lexeme gvars-label            # nameTok label
-    dup ": dq 0" string-append ct-output-append-data
+    "align 8\n" over string-append ": dq 0" string-append ct-output-append-data
     gvars-accessor
 end
 immediate
@@ -121,7 +123,7 @@ word sized_global
     dup try-string>int not if drop "sized_global needs a size, a number of bytes" ct-parser-error end
     nip dup 0 < if drop "sized_global's size is below 0" ct-parser-error end
     int>string
-    over ": times " string-append swap string-append " db 0" string-append
+    "align 8\n" 2 pick string-append ": times " string-append swap string-append " db 0" string-append
     ct-output-append-data
     gvars-accessor
 end

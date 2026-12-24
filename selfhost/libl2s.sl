@@ -51,7 +51,7 @@ import l2s_root.sl
 # guarded (lib-guard) and 168 the thread they run on; 176 the host's
 # alternate signal stack; 256 the host's actions for the signals guarded
 word lib-vars-decl
-    "lib_vars: resb 512\nalignb 16\nlib_stk: resb 4194304\nlib_stk_top:\nlib_rstk: resb 1048576\nlib_rstk_top:\nlib_sigstk: resb 65536"
+    "alignb 16\nlib_vars: resb 512\nalignb 16\nlib_stk: resb 4194304\nlib_stk_top:\nlib_rstk: resb 1048576\nlib_rstk_top:\nlib_sigstk: resb 65536"
     ct-output-append-bss
 end
 compile-only
@@ -62,7 +62,7 @@ compile-time lib-vars-decl
 # and l2_source_catalog (--word-table, --source-embed); in .data, so that
 # the shared library's text has no relocations
 word lib-ext-decl
-    "lib_ext: dq dlsym, l2_word_table, l2_source_embed, l2_source_embed_len, l2_source_catalog"
+    "align 8\nlib_ext: dq dlsym, l2_word_table, l2_source_embed, l2_source_embed_len, l2_source_catalog"
     ct-output-append-data
 end
 compile-only

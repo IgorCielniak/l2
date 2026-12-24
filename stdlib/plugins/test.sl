@@ -15,14 +15,16 @@
 import ../test.sl
 
 #_tests-main [* | event] -> [*]
-# program.parsed: main runs the tests.
+# program.parsed: main runs the tests (the program's own is program-main
+# then).
 word _tests-main
     "round" event-payload-get drop 1 == not if ret end
     "run-tests" ct-definition-exists? not if
         "the program has no tests (word NAME ... end test, or test \"NAME\" ... end)" ct-diagnostic-error
         ret
     end
-    "priority 1000 word main run-tests end" ct-program-add-source
+    "main" "program-main" ct-definition-rename-by-name drop
+    "word main run-tests end" ct-program-add-source
 end
 compile-only
 

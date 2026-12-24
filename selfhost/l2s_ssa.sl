@@ -2212,10 +2212,11 @@ end
 #ssa-decl-reg [* | reg] -> [* | r]
 # A declared operand's general register (x86's number) as the form numbers
 # its registers (ir_regs: rbx rcx rsi rdi r8 r9 r10 r14 rax rdx; -1: one it
-# does not allocate).
+# does not allocate, or rbx or r14, which a register body keeps for its
+# caller).
 word ssa-decl-reg
     dup 0 < over 15 > or if drop -1 ret end
-    "8190--23456---7-" drop + c@
+    "819---23456-----" drop + c@
     dup '-' == if drop -1 else '0' - end
 end
 

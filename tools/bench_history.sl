@@ -48,9 +48,7 @@ word fail-run eputs 2 exit end
 
 #spin [* | n] -> [*]
 # n rounds of four dependent instructions: the reference for the clock.
-:asm spin {
-    mov rax, [r12]
-    add r12, 8
+:asm spin [* | n:rax] -> [*] {
     xor rcx, rcx
 .again:
     add rcx, rax

@@ -226,10 +226,10 @@ end
 
 | Form | Meaning |
 |---|---|
-| `inline word NAME ... end` | every call gets a copy of the body; the word itself is emitted only when its address is taken (`&NAME`) or it is `main` (a recursive inline word is an error) |
+| `inline word NAME ... end` | every call gets a copy of the body; the word itself is emitted only when its address is taken (`&NAME`) or it is `main` (a recursive inline word is an error). A `ret` or `?ret` in it leaves the inline word only, as when it is called: the frames and loops it opened are left, its defers run, and the caller goes on after the use |
 | `preserve word ...`, `inline preserve word ...`, `preserve :asm ...` | the word is emitted even when nothing calls it (for `&NAME`, `--word-table`, C callers) |
 | `word ... end noinline` | the word is never inlined automatically (see the README's optimization levels) |
-| `word ... end must-use`, `:asm ... ; must-use` | its result must be used: `-W must-use` warns where a drop (`drop`, `2drop`) right after a call throws it away, and `--check` makes that an error; `ignore` drops it on purpose (the stdlib's I/O, file, network and process words returning a negative errno are marked so) |
+| `word ... end must-use`, `:asm ... ; must-use` | its result must be used: a drop (`drop`, `2drop`) right after a call throws it away, which is a warning (`-W no-must-use` turns it off) and an error under `--check`; `ignore` drops it on purpose (marked so in the stdlib: the I/O, file, network, process, descriptor and thread words that return a negative errno, and those that allocate what they return: `alloc`, `halloc`, `strbuf_new`, `da_new`, `gen_new`, ...) |
 | `word ... end pure`, `:asm ... ; pure` | checked (`definition-pure-error` names the op): it reads and writes only its locals' cells, makes no list and calls only pure words (the stdlib's integer, comparison and stack words are; an `:asm` word's `pure` is taken as written); with folding on (not -O0 or --debug), a call whose arguments are integer literals runs at compile time and its results replace it (`10 fib` is `55`), when the word has an effect comment and the run ends in a million ops; at `-O3` its calls with the same arguments are made once, and out of a loop that is sure to make them |
 | `word ... end noreturn`, `:asm ... ; noreturn` | a call of the word ends its path: the stack effect check, `--check-rstack` and the `unreachable` lint go no further (the stdlib's `exit`, `die`, `abort` and `abort_msg` are marked so) |
 | `word ... end returns-twice`, `:asm ... ; returns-twice` | a call of the word may be gone on from again later, with the registers put back (as C's `setjmp`: core's `get_addr`, except.sl's `try`); `-O3` compiles a word calling it with its stacks in memory across the call, or as `-O2` does when the code after the call reads a value made before it or the call is inside a `with` block |
@@ -427,6 +427,34 @@ of its own over `int`.
 - A program that defines a word named `kind` or `as` keeps it: from there on the name is
   that word. A local named `as` or `kind` is the local inside its block.
 
+The stack check knows the kinds of the cells it follows, through locals, branches, loops
+and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
+
+| Asked for | What fits |
+|---|---|
+| no kind, `any` | everything (and a value whose kind is not known fits everywhere) |
+| `int`, `byte`, `flag` | each other, a number literal |
+| `ptr` | an address of any kind, the literal 0 |
+| a struct's or variant's name | that one, `ptr`, the literal 0; not another struct's |
+| `float` | `float`, the literal 0 |
+| `kind Fd int` | `Fd`, a number literal; not an `int` (`n as Fd` says it is one) |
+| an `enum`'s name | its own; a `bits` type's also the literal 0 |
+| a tuple | its own cells, or cells that fit its parts; not another tuple of a name |
+
+- An output with an input's name has that input's kind: `#pass [* | x] -> [* | x]` of a
+  `Point` leaves a `Point`. An input with a kind keeps it when the argument's is not known.
+- A field's words have its type's: `Point.x@` takes a `Point` and leaves an `int`, a `float`
+  (`f32`, `f64`), a `ptr` or a `byte` (`u8`); one given by a width (`field x 8`) has none.
+- A `let` or `with` name without a kind has that of what is stored in it.
+- `+ - *` and the other integer operators warn on a float, on two addresses (their
+  difference is an `int`) and on two different kinds; an address and an offset make a `ptr`.
+  Comparisons take two of a family, or a literal. `if`, `while` and `for` warn on a float.
+- Compile-time words, words whose effect varies (`...`) and those the stack check gives up
+  on are not checked.
+
+`-W no-kinds` turns the warnings off, `--check` makes them errors, and they go with the
+stack check (`--no-stack-check`).
+
 `l2s --emit-kinds FILE` lists a program's kinds, a line each: `NAME FORM BASE CELLS PARTS`
 (`Span tuple Span 2 ptr,int`). A wrong declaration or an unknown name in a `kind`, a `let`
 or after `as` is `error[parser-kind-invalid]`.
@@ -579,7 +607,8 @@ end
 ### Globals
 
 `stdlib/gvars.sl` (not imported by `stdlib.sl`) defines `global NAME`, an 8-byte
-variable, and `sized_global NAME BYTES`. Both start zeroed. They are top-level
+variable, and `sized_global NAME BYTES`. Both start zeroed, at an address that is
+a multiple of 8 (so either can hold a mutex of `threads.sl`). They are top-level
 forms, and each defines three words:
 
 | Word | Effect |
@@ -2037,6 +2066,85 @@ word main answer puti cr 0 end
 
 Several loops run in the order they were started. A compile that fails does not go
 on in them.
+
+### Plugins
+
+`-p NAME[=ARG]` (`--plugin`, repeatable) loads a file of compile-time code before the
+program, whose source stays as it is. A NAME with a `/` or ending in `.sl` is a path;
+another is `plugins/NAME.sl`, looked for as an import is (in the working directory,
+`stdlib/`, the `-I` directories and the compiler's own stdlib). The file is read as
+`import PATH as NAME`, so its words are `NAME.w` and take none of the program's names
+(those of the files it imports are shared, as any import's). Then its `plugin-init
+[*] -> [*]` runs, if it has one: it subscribes to events, defines modifiers.
+`ct-plugin-arg [*] -> [* | arg]` gives it ARG, or nil.
+
+```sl
+# rules.sl: l2s -p ./rules.sl program.sl
+import stdlib.sl
+
+#check-all [* | event] -> [*]
+word check-all
+  drop ct-program-defs
+  let defs in
+    defs list-length for
+      defs r@ 1 - list-get
+      let h in
+        h ct-def-own? if
+          h ct-def-name string-length 40 > if h ct-def-name " is a long name" string-append ct-diagnostic-warning end
+        end
+      end
+    end
+  end
+end compile-only
+
+word plugin-init "program.checked" "check-all" nil ct-event-subscribe drop end compile-only
+```
+
+A handler named in a string (`ct-event-subscribe`, `ct-modifier-define`,
+`ct-modifier-later`) is first looked for among the words of the file whose code names
+it, so a file works the same as a plugin, imported, or imported `as` a name. A plugin
+that is not found is `plugin-not-found`; `-p` in a `flags` line is `plugin-invalid`
+(plugins are loaded before the files are read). `--repl` loads plugins too.
+
+Two come with the stdlib:
+
+- `test` runs the program's tests, whatever its `main`: those of `test.sl`'s forms, and
+  every word with `test` after its end (on that line), which another build leaves a
+  word nothing calls. `l2s -p test app.sl --run -- --format tap` (or `json`, `junit`).
+
+  ```sl
+  import test.sl
+  word adds 2 2 + 4 assert= end test
+  ```
+- `registry` makes a table of commands from the words themselves. A program that needs
+  the table imports it (`import plugins/registry.sl`), and then builds without `-p`.
+  `command "NAME" ["DOC"]` follows a definition (more than once for more names); the
+  program calls `command-find [*, name | len] -> [*, fn | found]`, and
+  `command-count`, `command-name`, `command-doc` and `command-fn` (by index, in the
+  order of the source) for a list.
+
+```l2
+import stdlib.sl
+import plugins/registry.sl
+
+word greet "hello" puts end command "greet" "say hello"
+word leave "bye" puts end command "leave" "say goodbye" command "quit"
+
+word main
+  "leave" command-find if call else drop end
+  command-count for
+    command-count r@ - dup command-name write_buf ": " write_buf command-doc puts
+  end
+  0
+end
+```
+
+```output
+bye
+greet: say hello
+leave: say goodbye
+quit:
+```
 
 ## Modules and directives
 

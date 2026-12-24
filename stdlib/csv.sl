@@ -77,10 +77,12 @@ word csv_parse_sep
         end
     end
 end
+must-use
 
 #csv_parse [*, addr | len] -> [* | rows]
 # csv_parse_sep with a comma.
 word csv_parse 44 csv_parse_sep end
+must-use
 
 #csv_free [* | rows] -> [*]
 # Frees the rows, their fields and the strings in them.

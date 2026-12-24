@@ -7,9 +7,8 @@ const TCGETS 0x5401
 # 1 when fd refers to a terminal, otherwise 0 (also for a closed or invalid
 # fd, as libc's isatty).
 # (a 64-byte buffer on the native stack for the termios the call fills)
-:asm isatty {
+:asm isatty [* | fd:rdi] -> [* | flag:rcx] {
     sub rsp, 64
-    mov rdi, [r12]
     mov esi, 0x5401
     mov rdx, rsp
     mov eax, 16
@@ -18,7 +17,6 @@ const TCGETS 0x5401
     xor ecx, ecx
     test rax, rax
     sete cl
-    mov [r12], rcx
 }
 ;
 

@@ -83,6 +83,7 @@ word ev_new
     dup 32 + EV_BATCH POLL_EVENT_SIZE * alloc !
     dup 40 + 4096 alloc !
 end
+must-use
 
 #__ev_free_dead [* | loop] -> [*]
 # Frees the watchers ended since the last round.
@@ -107,7 +108,7 @@ word ev_cancel
         w 24 + @
         let loop in
             loop @ w 8 + @ poller_remove drop
-            w @ EV_FD != if w 8 + @ close drop end
+            w @ EV_FD != if w 8 + @ close ignore end
             w @ EV_SIGNAL == if w 40 + @ sig_unblock drop end
             w 16 + @ qfree
             # off the live list, onto the ended one
@@ -130,7 +131,7 @@ word ev_free
         loop 16 + @ da_free
         loop 32 + @ EV_BATCH POLL_EVENT_SIZE * free
         loop 40 + @ 4096 free
-        loop @ close drop
+        loop @ close ignore
         loop hfree
     end
 end
@@ -149,7 +150,7 @@ word __ev_add
             w 40 + extra !
             loop @ fd ev w poller_add
             dup 0 < if
-                kind EV_FD != if fd close drop end
+                kind EV_FD != if fd close ignore end
                 w hfree q qfree ret
             end
             drop
@@ -175,7 +176,7 @@ word ev_timer
         timerfd_new dup 0 < if q qfree ret end
         let fd in
             fd ms 1000000 * 1 max every 1000000 * timerfd_set
-            dup 0 < if fd close drop q qfree ret end
+            dup 0 < if fd close ignore q qfree ret end
             drop
             loop EV_TIMER fd EPOLLIN q every __ev_add
         end
@@ -199,7 +200,7 @@ word ev_watch
         inotify_new dup 0 < if q qfree ret end
         let fd in
             fd a n mask inotify_add
-            dup 0 < if fd close drop q qfree ret end
+            dup 0 < if fd close ignore q qfree ret end
             drop
             loop EV_WATCH fd EPOLLIN q 0 __ev_add
         end

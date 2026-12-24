@@ -72,10 +72,12 @@ word sm_new_cmp
         over 32 + swap !
     end
 end
+must-use
 
 #sm_new [*] -> [* | sm]
 # An empty map with signed integer keys.
 word sm_new 0 sm_new_cmp end
+must-use
 
 #__sm_cmp [*, a, b | sm] -> [* | n]
 # Compares two keys in the map's order.

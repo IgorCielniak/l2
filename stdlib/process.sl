@@ -242,6 +242,7 @@ word cmd_new
     dup 64 strbuf_new !
     -rot cmd_arg
 end
+must-use
 
 #__cmd_free_field [* | addr] -> [*]
 # Frees the strbuf at the address, when there is one.
@@ -478,17 +479,19 @@ word _cmd_envp
     end
 end
 
-#__cmd_stdin_fd [* | cmd] -> [* | fd]
+#__cmd_stdin_fd [* | cmd] -> [*, fd | res]
 # An anonymous file holding the command's stdin text, read from its
-# start; -1 without one (or when it cannot be made).
+# start (fd -1 without a text) and 0, or -1 and a negative errno.
 word __cmd_stdin_fd
-    40 + @ dup 0 == if drop -1 ret end
+    40 + @ dup 0 == if drop -1 0 ret end
     "l2-stdin" drop 1 syscall.memfd_create
-    dup 0 < if nip drop -1 ret end
+    dup 0 < if nip -1 swap ret end
     let sb fd in
-        fd sb strbuf_str write_all drop
+        fd sb strbuf_str write_all
+        dup 0 < if fd syscall.close drop -1 swap ret end
+        drop
         fd 0 0 syscall.lseek drop
-        fd
+        fd 0
     end
 end
 
@@ -517,7 +520,11 @@ word _cmd_fork 64 + dup @ if getpid ! else drop end fork end
 # has one, for an in_fd of -1).  The child's pid, or a negative errno.
 word _cmd_fork3
     with cmd in_fd out_fd err_fd in
-        -1 in_fd @ 0 < if drop cmd @ __cmd_stdin_fd dup in_fd swap ! end
+        -1 in_fd @ 0 < if
+            drop cmd @ __cmd_stdin_fd
+            dup 0 < if nip ret end
+            drop dup in_fd swap !
+        end
         cmd @ _cmd_path cmd @ _cmd_argv cmd @ _cmd_envp
         let own_in path argv env in
             cmd @ _cmd_fork
@@ -530,7 +537,7 @@ word _cmd_fork3
                     cmd @ 32 + @ strbuf_data syscall.chdir 0 < if 127 exit end
                 end
                 cmd @ _cmd_child
-                path 0 != if path argv env execve drop end
+                path 0 != if path argv env execve ignore end
                 127 exit
             end
             cmd @ 56 + @ over 0 > and if dup dup syscall.setpgid drop end
@@ -559,7 +566,7 @@ end
 #__cmd_kill_wait [*, cmd | pid] -> [*]
 # Kills the child (and its group) and collects it.
 word __cmd_kill_wait
-    dup >r __cmd_kill r> 0 waitpid 2drop
+    dup >r __cmd_kill r> 0 waitpid ignore ignore
 end
 
 #__cmd_code [* | status] -> [* | code]
@@ -784,9 +791,10 @@ word cmd_capture
         end
         let pid a n code in
             err 0 0 syscall.lseek drop
-            err fd_read_all drop
+            err fd_read_all
             err syscall.close drop
-            let b m in a n b m code end
+            # (an error reading it back is the result, unless there is one)
+            let b m res in a n b m code dup 0 >= res 0 < and if drop res end end
         end
     end
 end

@@ -14051,10 +14051,213 @@ word unpush
     pushed -1 !
 end
 
+global il-names     # the labels the :asm bodies copied so far define: address, length (16 bytes each)
+global il-nn        # how many
+global il-ncap
+global il-copy      # the number of the last copy whose labels got names of their own
+global il-defs      # the labels of the body being copied, the same way
+global il-dn
+global il-dcap
+
+#il-char? [* | c] -> [* | flag]
+# A character of a name of the assembler's.
+word il-char?
+    let c in
+        c is_alnum? c '_' == or c '.' == or c '$' == or c '@' == or c '#' == or c '~' == or c '?' ==  or
+    end
+end
+
+#il-name-end [*, p | e] -> [* | q]
+# The end of the name at p.
+word il-name-end
+    let p e in while p e < if p c@ il-char? else 0 end do p 1 + p! end p end
+end
+
+#il-may-label? [*, addr | n] -> [* | flag]
+# Whether the body may define a label: it has a `:`, or a word of a data
+# directive (`NAME dq 1`).
+:asm il-may-label? [*, a:rsi | n:rcx] -> [* | flag:rax] {
+    xor eax, eax
+    test rcx, rcx
+    jle .none
+.next:
+    movzx edx, byte [rsi]
+    cmp edx, 58
+    je .may
+    cmp edx, 32
+    ja .on
+    cmp rcx, 4
+    jb .on
+    mov edx, [rsi + 1]
+    or edx, 0x20202020
+    and edx, 0xffffff
+    cmp edx, 0x757165
+    je .may
+    cmp edx, 0x736572
+    je .may
+    cmp dl, 100
+    jne .on
+    shr edx, 16
+    cmp edx, 32
+    je .may
+    cmp edx, 41
+    je .may
+.on:
+    inc rsi
+    dec rcx
+    jnz .next
+    jmp .none
+.may:
+    mov eax, 1
+.none:
+}
+;
+
+#il-in? [*, c, a | n] -> [* | flag]
+word il-in? let c a n in n for i in a i + c@ c == if 1 ret end end 0 end end
+
+#il-directive? [*, a | n] -> [* | flag]
+# The word makes a name before it a label without a `:`.
+word il-directive?
+    let a n in
+        n 2 == if a c@ 32 bor 'd' == if a 1 + c@ 32 bor "bwdqtoyz" il-in? ret end 0 ret end
+        n 3 == if a c@ 32 bor 'e' == a 1 + c@ 32 bor 'q' == and a 2 + c@ 32 bor 'u' == and ret end
+        n 4 == if a c@ 32 bor 'r' == a 1 + c@ 32 bor 'e' == and a 2 + c@ 32 bor 's' == and ret end
+        0
+    end
+end
+
+#il-find [*, tab, count, a | n] -> [* | flag]
+# The name is in the table.
+word il-find
+    let t c a n in
+        c for i in t i 16 * + dup @ swap 8 + @ a n s= if 1 ret end end
+        0
+    end
+end
+
+#il-add [*, a, n, tab, count | cap] -> [*]
+# The name put in a table (its cells).
+word il-add
+    let a n t c cap in
+        c @ cap @ >= if
+            cap cap @ 2 * 16 max !
+            t t @ if t @ cap @ 16 * hrealloc else cap @ 16 * halloc end !
+        end
+        t @ c @ 16 * + dup a ! 8 + n !
+        c c @ 1 + !
+    end
+end
+
+#il-labels [*, addr | n] -> [*]
+# The labels the body defines into il-defs (a $ before a name left out).
+word il-labels
+    over + il-dn 0 !
+    let p e in
+        while p e < do
+            p e line-end
+            let q in
+                begin
+                    while p q < if p c@ 32 <= else 0 end do p 1 + p! end
+                    p q < if p c@ il-char? p c@ is_digit? not and else 0 end not if break end
+                    p q il-name-end
+                    let t in
+                        t while dup q < if dup c@ 32 <= else 0 end do 1 + end
+                        let u in
+                            p c@ '$' == t p - 1 > and if p 1 + else p end
+                            let nm in
+                                u q < if u c@ ':' == else 0 end if
+                                    nm t nm - il-defs il-dn il-dcap il-add
+                                    u 1 + p!
+                                else
+                                    u t > if u u q il-name-end over - il-directive? else 0 end if
+                                        nm t nm - il-defs il-dn il-dcap il-add
+                                    end
+                                    break
+                                end
+                            end
+                        end
+                    end
+                again
+                q 1 + p!
+            end
+        end
+    end
+end
+
+#il-note [*] -> [*]
+# The labels of il-defs noted as in the program.
+word il-note
+    il-dn @ for i in
+        il-defs @ i 16 * + dup @ swap 8 + @
+        # (copied: the body's text may go)
+        let a n in n halloc let m in a m n copy-bytes m n il-names il-nn il-ncap il-add end end
+    end
+end
+
+#il-put-name [*, a | n] -> [*]
+# A name of the body put in ct-tb: one the body defines with the copy's
+# number after it, and each part of LABEL.LOCAL so.
+word il-put-name
+    let a n in
+        a c@ '$' == n 1 > and if a 1 tb-append a 1 + a! n 1 - n! end
+        il-defs @ il-dn @ a n il-find if a n tb-append "@" tb-append il-copy @ tb-dec ret end
+        # (a dot past the first character)
+        1 while dup n < if a over + c@ '.' != else 0 end do 1 + end
+        let k in
+            k n < if il-defs @ il-dn @ a k il-find else 0 end if
+                a k il-put-name a k + n k - il-put-name
+            else a n tb-append end
+        end
+    end
+end
+
+#il-fresh [*, addr | n] -> [*, addr' | n']
+# The text of an :asm body about to be copied: the same when it is the
+# first copy with labels of these names (code outside may refer to them),
+# else with names of its own for them (NAME@K).  Strings, comments and
+# names it does not define stay.
+word il-fresh
+    2dup il-may-label? not if ret end
+    2dup il-labels
+    il-dn @ 0 == if ret end
+    0 il-dn @ for i in
+        il-names @ il-nn @ il-defs @ i 16 * + dup @ swap 8 + @ il-find bor
+    end
+    not if
+        il-note
+        ret
+    end
+    il-copy il-copy @ 1 + !
+    ct-tb-n @
+    let a n s in
+        a n + let e in
+            while a e < do
+                a c@ let c in
+                    c ';' == if
+                        a e line-end let q in a q a - tb-append q a! end
+                    elif c '"' == c '\'' == or c '`' == or if
+                        a 1 + while dup e < if dup c@ dup c != swap '\n' != and else 0 end do 1 + end
+                        dup e < if 1 + end
+                        let q in a q a - tb-append q a! end
+                    elif c il-char? if
+                        a e il-name-end let q in
+                            c is_digit? if a q a - tb-append else a q a - il-put-name end
+                            q a!
+                        end
+                    else a 1 tb-append a 1 + a! end
+                end
+            end
+        end
+        s tb-take str-text
+    end
+end
+
 #inline-body [*, addr | n] -> [*]
 # The body's lines, but blank ones and ret.
 word inline-body
     rc? if 6 rot rot rc-put ret end
+    il-fresh
     on @ pushed @ == if
         pops-first? if
             unpush
@@ -60849,7 +61052,7 @@ word rc-asm-copy 0 rc-asm-copy-from end
 #rc-asm-copy-from [*, entry | skip] -> [*]
 # Its :asm body in place without its first skip lines.
 word rc-asm-copy-from
-    swap 120 + @ str-text over +
+    swap 120 + @ str-text il-fresh over +
     with skip p e in
         while p @ e @ < do
             p @ e @ line-end

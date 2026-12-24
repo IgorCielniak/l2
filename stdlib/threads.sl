@@ -76,16 +76,16 @@
 #   [t +   24]  its result              [t + 32]  size of the mapping
 #   [t +   40]  data stack top          [t + 48]  return stack top
 #   [t +   56]  native stack top        [t + 64]  thread id (kept)
-#   [t +  128]  the thread's header, its GS segment's base (see core.sl's
-#               tls and TLS_HDR_): itself, its block, its capture
-#               block, its data stack's top and lowest address, its C
-#               calls' record (its own, at 48), the thread pointer
 #   [t + 4096]  alternate signal stack (16 KiB), starting with what the
 #               crash handler knows of the thread's stacks: the data
 #               stack's top and lowest address, the start and end of the
 #               data stack's guard page, then of the return stack's, and
 #               the native stack's top
-#   [t + 20480] its block (TLS_SIZE bytes), then its list literals'
+#   [t + 20480] its header, its GS segment's base (see core.sl's tls and
+#               TLS_HDR_): itself, its block, its capture block, its data
+#               stack's top and lowest address, its C calls' record (its
+#               own, at 48), the thread pointer
+#   [t + 20608] its block (TLS_SIZE bytes), then its list literals'
 #               capture block (the count, then 1024 cells)
 #   [t + 98304] guard page, native stack, guard page, return stack,
 #               guard page, data stack (its top 64 bytes below the
@@ -259,7 +259,7 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
     syscall
     add rsp, 24
     mov edi, 0x1001             ; ARCH_SET_GS: its header
-    lea rsi, [r15 + 128]
+    lea rsi, [r15 + 20480]
     mov eax, 158                ; arch_prctl
     syscall
     mov r12, [r15 + 40]         ; its data stack, with the argument
@@ -282,15 +282,6 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
 }
 ;
 
-#__threads_reserve [*] -> [*]
-# Compile time: the main thread's header (see core.sl's tls), in .bss.
-word __threads_reserve
-    "alignb 64" ct-output-append-bss
-    "__thread_main_hdr: resq 9" ct-output-append-bss
-end
-immediate compile-only
-__threads_reserve
-
 #__thread_tls_on [*] -> [*]
 # Before the first thread starts: the main thread's header filled in and
 # made its GS base, then l2_tls_on set, after which the stdlib finds each
@@ -298,7 +289,7 @@ __threads_reserve
 :asm __thread_tls_on [*] -> [*] {
     cmp qword [rel l2_tls_on], 0
     jne .done
-    lea rsi, [rel __thread_main_hdr]
+    lea rsi, [rel __tls_main - 128]
     mov [rsi], rsi
     lea rax, [rel __tls_main]
     mov [rsi + 8], rax
@@ -371,13 +362,13 @@ word thread_spawn_sized
                     # its capture block, its data stack's top and lowest
                     # address, its C calls' record, the thread pointer
                     # (this thread's: clone gives it no other)
-                    t @ 128 + dup !
-                    t @ 136 + t @ 20480 + !
-                    t @ 144 + t @ 86016 + !
-                    t @ 152 + t @ size @ + 64 - !
-                    t @ 160 + rtop @ 4096 + !
-                    t @ 168 + t @ 176 + !
-                    t @ 192 + tls_header TLS_HDR_FS + @ !
+                    t @ 20480 + dup !
+                    t @ 20488 + t @ 20608 + !
+                    t @ 20496 + t @ 86144 + !
+                    t @ 20504 + t @ size @ + 64 - !
+                    t @ 20512 + rtop @ 4096 + !
+                    t @ 20520 + t @ 20528 + !
+                    t @ 20544 + tls_header TLS_HDR_FS + @ !
                     # what the crash handler knows of the stacks
                     t @ 4096 + t @ size @ + 64 - !
                     t @ 4104 + rtop @ !

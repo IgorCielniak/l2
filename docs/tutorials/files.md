@@ -156,7 +156,7 @@ word show
 end
 
 word main
-  "l2-files" mkdtemp drop
+  "l2-files" mkdtemp 0 < if "cannot make a directory" die end
   let dir:str in
     dir chdir ignore
     "site/img" mkdir_p ignore

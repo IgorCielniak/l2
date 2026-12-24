@@ -265,18 +265,18 @@ end
 #puti [* | int] -> [*]
 # Writes a signed integer in decimal to standard output (no newline).
 :asm puti [* | int:rax] -> [*] {
-    mov rbx, rax
+    mov r9, rax
     mov r8, 0           ; sign flag
-    cmp rbx, 0
+    cmp r9, 0
     jge .puti_pos
-    neg rbx
+    neg r9
     mov r8, 1
 .puti_pos:
     sub rsp, 32
     lea rsi, [rsp + 32]
     mov rcx, 0
     mov r10, 0xCCCCCCCCCCCCCCCD     ; (2^67 + 2) / 10: x / 10 is the high half of x * r10 >> 3
-    cmp rbx, 0
+    cmp r9, 0
     jne .puti_digits
     dec rsi
     mov byte [rsi], '0'
@@ -284,18 +284,18 @@ end
     jmp .puti_sign
 .puti_digits:
 .puti_loop:
-    mov rax, rbx
+    mov rax, r9
     mul r10
-    shr rdx, 3          ; rdx = rbx / 10
+    shr rdx, 3          ; rdx = r9 / 10
     lea rax, [rdx + rdx*4]
     add rax, rax
-    sub rbx, rax        ; rbx = the last digit
-    add bl, '0'
+    sub r9, rax        ; r9 = the last digit
+    add r9b, '0'
     dec rsi
-    mov [rsi], bl
+    mov [rsi], r9b
     inc rcx
-    mov rbx, rdx
-    test rbx, rbx
+    mov r9, rdx
+    test r9, r9
     jne .puti_loop
 .puti_sign:
     cmp r8, 0
@@ -342,12 +342,12 @@ end
 
 #putu [* | uint] -> [*]
 # Writes an unsigned integer in decimal to standard output (no newline).
-:asm putu [* | uint:rbx] -> [*] {
+:asm putu [* | uint:r9] -> [*] {
     sub rsp, 32
     lea rsi, [rsp + 32]
     mov rcx, 0
     mov r10, 0xCCCCCCCCCCCCCCCD     ; (2^67 + 2) / 10: x / 10 is the high half of x * r10 >> 3
-    cmp rbx, 0
+    cmp r9, 0
     jne .putu_digits
     dec rsi
     mov byte [rsi], '0'
@@ -355,18 +355,18 @@ end
     jmp .putu_done
 .putu_digits:
 .putu_loop:
-    mov rax, rbx
+    mov rax, r9
     mul r10
-    shr rdx, 3          ; rdx = rbx / 10
+    shr rdx, 3          ; rdx = r9 / 10
     lea rax, [rdx + rdx*4]
     add rax, rax
-    sub rbx, rax        ; rbx = the last digit
-    add bl, '0'
+    sub r9, rax        ; r9 = the last digit
+    add r9b, '0'
     dec rsi
-    mov [rsi], bl
+    mov [rsi], r9b
     inc rcx
-    mov rbx, rdx
-    test rbx, rbx
+    mov r9, rdx
+    test r9, r9
     jne .putu_loop
 .putu_done:
     mov rax, 1          ; syscall: write
@@ -380,8 +380,7 @@ end
 #uint>str [* | uint] -> [*, addr | len]
 # The decimal digits of an unsigned cell, in a buffer of the thread's:
 # valid until its next uint>str.
-:asm uint>str {
-    mov rbx, [r12]      ; get uint
+:asm uint>str [* | uint:rdi] -> [*, addr:rsi | len:rcx] {
     lea rsi, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls2
@@ -390,30 +389,27 @@ end
     add rsi, 96         ; the end of its TLS_UINT_BUF
     mov rcx, 0
     mov r10, 0xCCCCCCCCCCCCCCCD     ; (2^67 + 2) / 10: x / 10 is the high half of x * r10 >> 3
-    cmp rbx, 0
+    cmp rdi, 0
     jne .ustr_loop
     dec rsi
     mov byte [rsi], '0'
     inc rcx
     jmp .ustr_done
 .ustr_loop:
-    mov rax, rbx
+    mov rax, rdi
     mul r10
-    shr rdx, 3          ; rdx = rbx / 10
+    shr rdx, 3          ; rdx = rdi / 10
     lea rax, [rdx + rdx*4]
     add rax, rax
-    sub rbx, rax        ; rbx = the last digit
-    add bl, '0'
+    sub rdi, rax        ; rdi = the last digit
+    add dil, '0'
     dec rsi
-    mov [rsi], bl
+    mov [rsi], dil
     inc rcx
-    mov rbx, rdx
-    test rbx, rbx
+    mov rdi, rdx
+    test rdi, rdi
     jne .ustr_loop
 .ustr_done:
-    mov [r12], rsi      ; addr
-    sub r12, 8
-    mov [r12], rcx      ; len
 }
 ;
 

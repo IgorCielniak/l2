@@ -4,7 +4,7 @@ import stdlib.sl
 # realloc, halloc or hrealloc cannot get memory, the word is called first (to free something,
 # say); if it returns, the allocation is tried once more, and on a second failure the program
 # ends.  Set it with `&word oom_handler!`.
-word __oom_data "oom_handler_global: dq 0" ct-output-append-data end
+word __oom_data "align 8\noom_handler_global: dq 0" ct-output-append-data end
 immediate compile-only
 __oom_data
 
@@ -94,6 +94,7 @@ word try_alloc
     0      # offset
     mmap
 end
+must-use
 
 #_oom_call [*] -> [*]
 # Calls the out-of-memory handler, when one is set.
@@ -126,6 +127,7 @@ word map_alloc
     mmap
     dup 0 < if __alloc_failed else nip end
 end
+must-use
 
 #map_free [*, addr | size] -> [*]
 # Releases memory map_alloc gave (the same size).
@@ -153,6 +155,7 @@ word alloc
     mmap
     dup 0 < if __alloc_failed else nip end
 end
+must-use
 
 #free [*, addr | size] -> [*]
 # Releases memory alloc gave (the same size): nothing for memory of an arena-scope's arena.
@@ -164,12 +167,8 @@ end
 #memcpy [*, dst_addr, src_addr | len] -> [*, dst_addr | len]
 # Copies len bytes from src to dst (none for a len of 0 or less).  The
 # regions must not overlap; use memmove when they may.
-:asm memcpy {
-    mov rcx, [r12]         ; len
-    mov rsi, [r12 + 8]     ; src
-    mov rdi, [r12 + 16]    ; dst
-    mov [r12 + 8], rcx     ; len over src: dst stays below it
-    add r12, 8
+:asm memcpy [*, dst:rdi, src:rsi | len:rcx] -> [*, dst | len2:r10] {
+    mov r10, rcx
     test rcx, rcx          ; a length of 0 or less: nothing
     jle .done
     ; under 64 bytes: cells, the last one ending at the end (under 8:
@@ -362,11 +361,7 @@ end
 #memeq [*, a_addr, b_addr | len] -> [* | flag]
 # 1 when the len bytes at a and b are the same.
 # (a cell at a time, the last one ending at the end; under 8 bytes, bytes)
-:asm memeq {
-    mov rcx, [r12]         ; len
-    mov rdi, [r12 + 8]     ; b
-    mov rsi, [r12 + 16]    ; a
-    add r12, 16
+:asm memeq [*, a:rsi, b:rdi | len:rcx] -> [* | same:rax] {
     test rcx, rcx          ; (a length of 0 or less: equal)
     jle .same
     cmp rcx, 8
@@ -396,10 +391,10 @@ end
     dec rcx
     jnz .byte
 .same:
-    mov qword [r12], 1
+    mov eax, 1
     jmp .done
 .differ:
-    mov qword [r12], 0
+    xor eax, eax
 .done:
 }
 ;
@@ -524,6 +519,7 @@ word map_realloc
         end
     end
 end
+must-use
 
 #realloc [*, addr, old_len | new_len] -> [* | new_addr]
 # map_realloc for alloc's memory; in an arena-scope that takes alloc, a block of the arena
@@ -543,6 +539,7 @@ word realloc
         end
     end
 end
+must-use
 
 #get_stack_top [*] -> [* | r12]
 # The data stack pointer (r12) as it was before this push (eval_env's argument).
@@ -570,21 +567,21 @@ end
 #stack_soft_limit_bytes [*] -> [* | bytes]
 # The data stack's capacity (dstack..dstack_top; a thread's own).
 :asm stack_soft_limit_bytes [*] -> [* | bytes:rax] {
-    lea rbx, [rel dstack]
+    lea rcx, [rel dstack]
     lea rax, [rel dstack_top]
     cmp qword [rel l2_tls_on], 0
     je .main
-    mov rbx, [gs:32]            ; the thread's
+    mov rcx, [gs:32]            ; the thread's
     mov rax, [gs:24]
 .main:
-    sub rax, rbx
+    sub rax, rcx
 }
 ;
 
 #native_stack_soft_limit_bytes [*] -> [* | bytes] || [* | neg_errno]
 # The soft limit of the native stack's size (getrlimit RLIMIT_STACK): -1 for no limit
 # (RLIM_INFINITY, not an error: getrlimit has no EPERM), or a negative errno below -1.
-:asm native_stack_soft_limit_bytes {
+:asm native_stack_soft_limit_bytes [*] -> [* | bytes:rax] {
     sub rsp, 16
     mov rax, 97             ; getrlimit
     mov rdi, 3              ; RLIMIT_STACK
@@ -593,14 +590,8 @@ end
     cmp rax, 0
     jl .rlim_fail
     mov rax, [rsp]
-    add rsp, 16
-    sub r12, 8
-    mov [r12], rax
-    ret
 .rlim_fail:
     add rsp, 16
-    sub r12, 8
-    mov [r12], rax
 }
 ;
 
@@ -609,7 +600,7 @@ end
 # thread's own (dstack .. dstack_top, a thread's from threads.sl), or the
 # ones stack_bounds_set gave (a coroutine's stack).  depth and
 # is_stack_addr? measure the same stack.
-:asm stack_bounds {
+:asm stack_bounds [*] -> [*, low:rcx | high:rdx] {
     lea rsi, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .blk
@@ -626,9 +617,6 @@ end
     mov rcx, [gs:32]
     mov rdx, [gs:24]
 .have:
-    sub r12, 16
-    mov [r12 + 8], rcx
-    mov [r12], rdx
 }
 ;
 
@@ -646,8 +634,8 @@ end
 #native_stack_bounds_estimate [*] -> [*, low | high]
 # An estimate of the native stack's range: rsp minus its soft limit (0 when unlimited) and rsp; 0 0 when
 # the limit cannot be read.
-:asm native_stack_bounds_estimate {
-    mov r15, rsp
+:asm native_stack_bounds_estimate [*] -> [*, low:rax | high:rdx] {
+    mov r8, rsp
     sub rsp, 16
     mov rax, 97
     mov rdi, 3
@@ -655,40 +643,29 @@ end
     syscall
     cmp rax, 0
     jl .fail
-
     mov rcx, [rsp]          ; soft stack limit
     add rsp, 16
-    mov rdx, r15            ; high
+    mov rdx, r8            ; high
     cmp rcx, -1             ; RLIM_INFINITY => unknown low bound
     je .infinite
     mov rax, rdx
     sub rax, rcx            ; low estimate = high - soft_limit
     jmp .push
-
 .infinite:
     xor rax, rax
     jmp .push
-
 .fail:
     add rsp, 16
     xor rax, rax
     xor rdx, rdx
-
 .push:
-    sub r12, 8
-    mov [r12], rax
-    sub r12, 8
-    mov [r12], rdx
 }
 ;
 
 #is_stack_addr? [* | addr] -> [* | flag]
 # Exact check against the running thread's data stack (its end included:
 # the stack pointer of an empty stack).
-:asm is_stack_addr? {
-    mov rbx, [r12]          ; addr
-    add r12, 8
-
+:asm is_stack_addr? [* | addr:rax] -> [* | flag:rax] {
     lea rsi, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .blk
@@ -705,19 +682,15 @@ end
     mov rcx, [gs:32]
     mov rdx, [gs:24]
 .have:
-
-    cmp rbx, rcx
+    cmp rax, rcx
     jb .false
-    cmp rbx, rdx            ; dstack_top too: an empty stack's pointer
+    cmp rax, rdx            ; dstack_top too: an empty stack's pointer
     ja .false
-
-    sub r12, 8
-    mov qword [r12], 1
-    ret
-
+    mov eax, 1
+    jmp .done
 .false:
-    sub r12, 8
-    mov qword [r12], 0
+    xor eax, eax
+.done:
 }
 ;
 
@@ -786,33 +759,24 @@ end
 
 #is_brk_heap_addr? [* | addr] -> [* | flag]
 # 1 if addr is in the brk heap (from the program's end to the current break), else 0.
-:asm is_brk_heap_addr? {
-    mov rbx, [r12]
-    add r12, 8
-
+:asm is_brk_heap_addr? [* | addr:r8] -> [* | flag:rax] {
     ; brk(0) -> current program break
     xor rdi, rdi
     mov rax, 12
     syscall
-    mov r14, rax
-
     ; Place the floor above the runtime .bss area so data/return stacks and
     ; static buffers are not misclassified as brk-heap addresses.
-    lea r15, [rel list_capture_stack]
-    add r15, 8192             ; list_capture_stack: resq 1024
-
-    cmp rbx, r15
+    lea rdx, [rel list_capture_stack]
+    add rdx, 8192             ; list_capture_stack: resq 1024
+    cmp r8, rdx
     jb .false
-    cmp rbx, r14
+    cmp r8, rax
     jae .false
-
-    sub r12, 8
-    mov qword [r12], 1
-    ret
-
+    mov eax, 1
+    jmp .done
 .false:
-    sub r12, 8
-    mov qword [r12], 0
+    xor eax, eax
+.done:
 }
 ;
 
@@ -891,11 +855,7 @@ end
 #index_of_byte [*, addr, len | byte] -> [* | index]
 # The index of the first occurrence of the byte in the string, or -1 (also
 # for a value that is not a byte, 0 to 255).
-:asm index_of_byte {
-    mov rax, [r12]          ; byte
-    mov rcx, [r12 + 8]      ; len
-    mov rdi, [r12 + 16]     ; addr
-    add r12, 16
+:asm index_of_byte [*, addr:rdi, len:rcx | byte:rax] -> [* | index:rdi] {
     cmp rax, 255
     ja .none                ; not a byte value: never found
     test rcx, rcx
@@ -905,21 +865,16 @@ end
     jne .none
     sub rdi, rsi
     dec rdi
-    mov [r12], rdi
     jmp .done
 .none:
-    mov qword [r12], -1
+    mov rdi, -1
 .done:
 }
 ;
 
 #last_index_of_byte [*, addr, len | byte] -> [* | index]
 # The index of the last occurrence of the byte in the string, or -1.
-:asm last_index_of_byte {
-    mov rax, [r12]          ; byte
-    mov rcx, [r12 + 8]      ; len
-    mov rdi, [r12 + 16]     ; addr
-    add r12, 16
+:asm last_index_of_byte [*, addr:rdi, len:rcx | byte:rax] -> [* | index:rcx] {
     cmp rax, 255
     ja .none
     test rcx, rcx
@@ -928,11 +883,10 @@ end
     std
     repne scasb             ; stops one before the match
     cld
-    jne .none
-    mov [r12], rcx          ; the count left is the match's index
+    jne .none               ; (the count left is the match's index)
     jmp .done
 .none:
-    mov qword [r12], -1
+    mov rcx, -1
 .done:
 }
 ;
@@ -1037,44 +991,30 @@ word be16! 2dup 8 shr c! swap 1 + swap c! end
 
 #f32! [*, addr | x] -> [*]
 # Stores the double x at addr as a 32-bit float (rounded to nearest).
-:asm f32! {
-    mov rdx, [r12 + 8]
-    cvtsd2ss xmm0, qword [r12]
-    add r12, 16
+:asm f32! [*, addr:rdx | x:xmm0] -> [*] {
+    cvtsd2ss xmm0, xmm0
     movd dword [rdx], xmm0
 }
 ;
 
 #sext8 [* | x] -> [* | y]
 # The low 8 bits of x, sign-extended.
-:asm sext8 {
-    movsx rax, byte [r12]
-    mov [r12], rax
-}
+:asm sext8 [* | n:rax] -> [* | m:rax] { movsx rax, al }
 ;
 
 #sext16 [* | x] -> [* | y]
 # The low 16 bits of x, sign-extended.
-:asm sext16 {
-    movsx rax, word [r12]
-    mov [r12], rax
-}
+:asm sext16 [* | n:rax] -> [* | m:rax] { movsx rax, ax }
 ;
 
 #sext32 [* | x] -> [* | y]
 # The low 32 bits of x, sign-extended.
-:asm sext32 {
-    movsxd rax, dword [r12]
-    mov [r12], rax
-}
+:asm sext32 [* | n:rax] -> [* | m:rax] { movsxd rax, eax }
 ;
 
 #zext32 [* | x] -> [* | y]
 # The low 32 bits of x, zero-extended (x & 0xffffffff).
-:asm zext32 {
-    mov eax, dword [r12]
-    mov [r12], rax
-}
+:asm zext32 [* | n:rax] -> [* | m:rax] { mov eax, eax }
 ;
 
 # ---------------------------------------------------------------------------

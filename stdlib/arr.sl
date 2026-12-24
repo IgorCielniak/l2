@@ -456,6 +456,7 @@ word arr_clone
     arr_copy_elements
     r>
 end
+must-use
 
 #sorted [*, addr | len] -> [* | sorted_addr]
 # A sorted copy of len qword elements (len * 8 bytes, at least 8: free it

@@ -232,6 +232,7 @@ word tz_parse
     __TZ_HEAD halloc dup __TZ_HEAD memzero
     dup 2swap __tz_rule not if hfree 0 end
 end
+must-use
 
 #__tz_be32 [* | addr] -> [* | x]
 # The big-endian 32-bit value at addr, sign-extended.
@@ -346,7 +347,7 @@ end
 # The cell local_offset keeps its zone in, and the lock its first call
 # takes (core.sl's _tls_lock), in .bss.
 word __time_tz_reserve
-    "time_local_tz: resq 2" ct-output-append-bss
+    "alignb 8\ntime_local_tz: resq 2" ct-output-append-bss
 end
 immediate compile-only
 __time_tz_reserve

@@ -263,7 +263,8 @@ word __sup_build_tool
         code 0 == if
             pa pn ".new" str_cat pa pn rename 0 < if "cannot rename a built tool" fail-test end
         else
-            pa pn ".failed" str_cat err file_write drop
+            pa pn ".failed" str_cat err file_write
+            0 < if "cannot write why a tool did not build" fail-test end
         end
     end
 end

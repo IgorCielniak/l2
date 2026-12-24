@@ -257,6 +257,7 @@ word tls_new_client
         end
     end
 end
+must-use
 
 #tls_new_server [*, ctx | fd] -> [* | ssl]
 # A server connection over the accepted socket fd, the handshake still to
@@ -270,6 +271,7 @@ word tls_new_server
         nip
     end
 end
+must-use
 
 #__tls_result [*, ssl | ret] -> [* | res]
 # ret when positive, 0 for a closed connection, else the negative code.
@@ -334,9 +336,17 @@ word tls_write
     end
 end
 
+#__tls_wait [*, ssl | events] -> [* | res]
+# Waits until the connection's socket has one of the events: 0 (also when
+# a signal interrupts it), or the negative errno of a wait that failed.
+word __tls_wait
+    swap SSL_get_fd swap -1 sock_wait
+    dup -4 == if drop 0 end 0 min
+end
+
 #tls_write_all [*, ssl, buf | len] -> [* | n]
 # tls_write until every byte is written, waiting on the socket while it
-# would block: len, or a negative code.
+# would block: len, or a negative code (a failed wait's errno).
 word tls_write_all
     0
     with ssl buf len done in
@@ -345,8 +355,8 @@ word tls_write_all
             drop
             ssl @ buf @ done @ + len @ done @ - tls_write
             dup 0 > if done done @ 2 pick + ! drop 0 else
-                dup TLS_WANT_READ == if drop ssl @ SSL_get_fd 1 -1 sock_wait drop 0 else
-                dup TLS_WANT_WRITE == if drop ssl @ SSL_get_fd 4 -1 sock_wait drop 0 end
+                dup TLS_WANT_READ == if drop ssl @ 1 __tls_wait else
+                dup TLS_WANT_WRITE == if drop ssl @ 4 __tls_wait end
                 end
             end
         end

@@ -97,12 +97,7 @@ const MSG_NOSIGNAL 16384
 
 # swap impl is provided so this can be used without stdlib
 # _linux_swap [*, x1 | x2] -> [*, x2 | x1]
-:asm _linux_swap {
-    mov rax, [r12]
-    mov rbx, [r12 + 8]
-    mov [r12], rbx
-    mov [r12 + 8], rax
-}
+:asm _linux_swap [*, a:rbx | b:rax] -> [*, b | a] { }
 ;
 
 macro syscall0 `

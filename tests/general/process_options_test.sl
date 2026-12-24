@@ -21,7 +21,7 @@ word main
   "true" cmd_new "/no/such/dir" cmd_cwd dup cmd_run puti cr cmd_free
   "sh" cmd_new "-c" cmd_arg "exit 3" cmd_arg 5000 cmd_timeout dup cmd_run puti cr cmd_free
   # a signal the program has blocked ends a command all the same
-  SIGTERM sig_block drop
+  SIGTERM sig_block 0 < if "sig_block failed" puts end
   "sh" cmd_new "-c" cmd_arg "kill -TERM $$; echo still here" cmd_arg dup cmd_run puti cr cmd_free
   SIGTERM sig_unblock drop
   # cmd_tied: the sleep a child started is killed as the child ends (its
@@ -30,7 +30,7 @@ word main
   let r w in
     fork dup 0 == if
       drop r close ignore
-      "sleep" cmd_new "30" cmd_arg cmd_tied -1 w -1 cmd_spawn_fds drop 0 exit
+      "sleep" cmd_new "30" cmd_arg cmd_tied -1 w -1 cmd_spawn_fds 0 < 1 band exit
     end
     wait_code puti space w close ignore
     8 alloc monotonic_ns

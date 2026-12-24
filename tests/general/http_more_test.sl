@@ -195,9 +195,9 @@ end
 # Sends a request in two pieces, letting the server run between them,
 # then reads everything until the server closes.
 word client
-    client_fd @ "GET /hello?who=" async_write_all drop
+    client_fd @ "GET /hello?who=" async_write_all 0 < if "write failed" puts end
     yield
-    client_fd @ "l2 HTTP/1.1\r\nHost: x\r\n\r\n" async_write_all drop
+    client_fd @ "l2 HTTP/1.1\r\nHost: x\r\n\r\n" async_write_all 0 < if "write failed" puts end
     256 alloc
     let buf in
         64 strbuf_new

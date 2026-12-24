@@ -32,330 +32,90 @@
 # the dynamic loader has relocated it (-z norelro: none).
 
 # The linker's variables, a cell each, in a bss of their own.
-word lk-vars-decl "l2s_elf_vars: resb 0x300" ct-output-append-bss end
+word lk-vars-decl "alignb 16\nl2s_elf_vars: resb 0x300" ct-output-append-bss end
 compile-only
 compile-time lk-vars-decl
 
-inline :asm lk-objs { lea rax, [rel l2s_elf_vars + 0]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-sos { lea rax, [rel l2s_elf_vars + 8]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-syms { lea rax, [rel l2s_elf_vars + 16]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-smap { lea rax, [rel l2s_elf_vars + 24]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-kind { lea rax, [rel l2s_elf_vars + 32]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-pie { lea rax, [rel l2s_elf_vars + 40]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-strip { lea rax, [rel l2s_elf_vars + 48]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-dyn { lea rax, [rel l2s_elf_vars + 56]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-base { lea rax, [rel l2s_elf_vars + 64]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-osec { lea rax, [rel l2s_elf_vars + 72]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-err { lea rax, [rel l2s_elf_vars + 80]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-why { lea rax, [rel l2s_elf_vars + 88]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-ldirs { lea rax, [rel l2s_elf_vars + 96]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-rpath { lea rax, [rel l2s_elf_vars + 104]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-soname { lea rax, [rel l2s_elf_vars + 112]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-nplt { lea rax, [rel l2s_elf_vars + 120]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-ngot { lea rax, [rel l2s_elf_vars + 128]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-nrela { lea rax, [rel l2s_elf_vars + 136]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-ndsym { lea rax, [rel l2s_elf_vars + 144]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-dynstr { lea rax, [rel l2s_elf_vars + 152]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-rela { lea rax, [rel l2s_elf_vars + 160]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-dsyms { lea rax, [rel l2s_elf_vars + 168]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-maps { lea rax, [rel l2s_elf_vars + 176]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-sodefs { lea rax, [rel l2s_elf_vars + 184]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-soundefs { lea rax, [rel l2s_elf_vars + 192]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-libc { lea rax, [rel l2s_elf_vars + 200]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-out { lea rax, [rel l2s_elf_vars + 208]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-bindnow { lea rax, [rel l2s_elf_vars + 216]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-expall { lea rax, [rel l2s_elf_vars + 224]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-groups { lea rax, [rel l2s_elf_vars + 232]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-ars { lea rax, [rel l2s_elf_vars + 240]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-asneeded { lea rax, [rel l2s_elf_vars + 248]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-interp { lea rax, [rel l2s_elf_vars + 256]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-msg { lea rax, [rel l2s_elf_vars + 264]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-keep { lea rax, [rel l2s_elf_vars + 272]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-gotv { lea rax, [rel l2s_elf_vars + 280]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-mode { lea rax, [rel l2s_elf_vars + 288]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-unsup { lea rax, [rel l2s_elf_vars + 296]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-nlocal { lea rax, [rel l2s_elf_vars + 304]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-ndtag { lea rax, [rel l2s_elf_vars + 312]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-copysz { lea rax, [rel l2s_elf_vars + 320]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-syn { lea rax, [rel l2s_elf_vars + 328]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-nph { lea rax, [rel l2s_elf_vars + 336]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-symtab { lea rax, [rel l2s_elf_vars + 344]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-strtab { lea rax, [rel l2s_elf_vars + 352]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-shstr { lea rax, [rel l2s_elf_vars + 360]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-rplt { lea rax, [rel l2s_elf_vars + 368]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-ehsz { lea rax, [rel l2s_elf_vars + 376]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-rc { lea rax, [rel l2s_elf_vars + 384]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-gotplt-g { lea rax, [rel l2s_elf_vars + 392]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-nneed { lea rax, [rel l2s_elf_vars + 400]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-sonoff { lea rax, [rel l2s_elf_vars + 408]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-rpoff { lea rax, [rel l2s_elf_vars + 416]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-njs { lea rax, [rel l2s_elf_vars + 424]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-tlsb { lea rax, [rel l2s_elf_vars + 432]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-tlsoff { lea rax, [rel l2s_elf_vars + 440]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-skip { lea rax, [rel l2s_elf_vars + 448]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-ldgot { lea rax, [rel l2s_elf_vars + 456]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-stls { lea rax, [rel l2s_elf_vars + 464]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-textrel { lea rax, [rel l2s_elf_vars + 472]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-relro { lea rax, [rel l2s_elf_vars + 480]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-hashst { lea rax, [rel l2s_elf_vars + 488]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-nodefs { lea rax, [rel l2s_elf_vars + 496]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-relro-end { lea rax, [rel l2s_elf_vars + 504]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-vdelta { lea rax, [rel l2s_elf_vars + 512]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-ztext { lea rax, [rel l2s_elf_vars + 520]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-nverneed { lea rax, [rel l2s_elf_vars + 528]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-vers { lea rax, [rel l2s_elf_vars + 536]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-nvn { lea rax, [rel l2s_elf_vars + 544]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-ngh { lea rax, [rel l2s_elf_vars + 552]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-gnb { lea rax, [rel l2s_elf_vars + 560]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-gmw { lea rax, [rel l2s_elf_vars + 568]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-gsh { lea rax, [rel l2s_elf_vars + 576]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-tbmode { lea rax, [rel l2s_elf_vars + 584]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-fx { lea rax, [rel l2s_elf_vars + 592]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-f1x { lea rax, [rel l2s_elf_vars + 600]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-oldtags { lea rax, [rel l2s_elf_vars + 608]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-bstatic { lea rax, [rel l2s_elf_vars + 616]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-ehv { lea rax, [rel l2s_elf_vars + 624]
-    sub r12, 8
-    mov [r12], rax
-} ;
-inline :asm lk-nsecs { lea rax, [rel l2s_elf_vars + 632]
-    sub r12, 8
-    mov [r12], rax
-} ;
+inline :asm lk-objs [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 0] } ;
+inline :asm lk-sos [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 8] } ;
+inline :asm lk-syms [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 16] } ;
+inline :asm lk-smap [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 24] } ;
+inline :asm lk-kind [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 32] } ;
+inline :asm lk-pie [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 40] } ;
+inline :asm lk-strip [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 48] } ;
+inline :asm lk-dyn [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 56] } ;
+inline :asm lk-base [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 64] } ;
+inline :asm lk-osec [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 72] } ;
+inline :asm lk-err [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 80] } ;
+inline :asm lk-why [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 88] } ;
+inline :asm lk-ldirs [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 96] } ;
+inline :asm lk-rpath [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 104] } ;
+inline :asm lk-soname [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 112] } ;
+inline :asm lk-nplt [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 120] } ;
+inline :asm lk-ngot [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 128] } ;
+inline :asm lk-nrela [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 136] } ;
+inline :asm lk-ndsym [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 144] } ;
+inline :asm lk-dynstr [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 152] } ;
+inline :asm lk-rela [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 160] } ;
+inline :asm lk-dsyms [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 168] } ;
+inline :asm lk-maps [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 176] } ;
+inline :asm lk-sodefs [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 184] } ;
+inline :asm lk-soundefs [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 192] } ;
+inline :asm lk-libc [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 200] } ;
+inline :asm lk-out [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 208] } ;
+inline :asm lk-bindnow [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 216] } ;
+inline :asm lk-expall [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 224] } ;
+inline :asm lk-groups [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 232] } ;
+inline :asm lk-ars [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 240] } ;
+inline :asm lk-asneeded [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 248] } ;
+inline :asm lk-interp [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 256] } ;
+inline :asm lk-msg [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 264] } ;
+inline :asm lk-keep [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 272] } ;
+inline :asm lk-gotv [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 280] } ;
+inline :asm lk-mode [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 288] } ;
+inline :asm lk-unsup [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 296] } ;
+inline :asm lk-nlocal [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 304] } ;
+inline :asm lk-ndtag [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 312] } ;
+inline :asm lk-copysz [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 320] } ;
+inline :asm lk-syn [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 328] } ;
+inline :asm lk-nph [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 336] } ;
+inline :asm lk-symtab [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 344] } ;
+inline :asm lk-strtab [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 352] } ;
+inline :asm lk-shstr [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 360] } ;
+inline :asm lk-rplt [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 368] } ;
+inline :asm lk-ehsz [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 376] } ;
+inline :asm lk-rc [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 384] } ;
+inline :asm lk-gotplt-g [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 392] } ;
+inline :asm lk-nneed [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 400] } ;
+inline :asm lk-sonoff [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 408] } ;
+inline :asm lk-rpoff [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 416] } ;
+inline :asm lk-njs [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 424] } ;
+inline :asm lk-tlsb [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 432] } ;
+inline :asm lk-tlsoff [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 440] } ;
+inline :asm lk-skip [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 448] } ;
+inline :asm lk-ldgot [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 456] } ;
+inline :asm lk-stls [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 464] } ;
+inline :asm lk-textrel [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 472] } ;
+inline :asm lk-relro [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 480] } ;
+inline :asm lk-hashst [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 488] } ;
+inline :asm lk-nodefs [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 496] } ;
+inline :asm lk-relro-end [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 504] } ;
+inline :asm lk-vdelta [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 512] } ;
+inline :asm lk-ztext [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 520] } ;
+inline :asm lk-nverneed [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 528] } ;
+inline :asm lk-vers [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 536] } ;
+inline :asm lk-nvn [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 544] } ;
+inline :asm lk-ngh [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 552] } ;
+inline :asm lk-gnb [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 560] } ;
+inline :asm lk-gmw [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 568] } ;
+inline :asm lk-gsh [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 576] } ;
+inline :asm lk-tbmode [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 584] } ;
+inline :asm lk-fx [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 592] } ;
+inline :asm lk-f1x [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 600] } ;
+inline :asm lk-oldtags [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 608] } ;
+inline :asm lk-bstatic [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 616] } ;
+inline :asm lk-ehv [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 624] } ;
+inline :asm lk-nsecs [*] -> [* | p:rax] { lea rax, [rel l2s_elf_vars + 632] } ;
 
 # The relocation being linked (lk-rc's block): its object, its section,
 # its symbol (rc.g its global, -1 for a local one), type, offset, addend,

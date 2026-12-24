@@ -204,7 +204,7 @@ test "--dump-ir prints the SSA form of -O3"
     out+err "[ir] word" assert-not-contains
 end
 
-test-each "-O3 with an option its SSA form does not write: a note" ( "--check-rstack" ) ( "--check-dstack" ) ( "--annotate-asm" )
+test-each "-O3 with an option its SSA form does not write: a note" ( "--check-rstack" ) ( "--check-dstack" )
     let a an in
         "o3n" prog "-O3 --no-artifact " a an str_cat build
         code 0 assert=
@@ -214,7 +214,7 @@ test-each "-O3 with an option its SSA form does not write: a note" ( "--check-rs
     end
 end
 
-test-each "-O3 with an option it works with: no note, the SSA form" ( "--profile" ) ( "--crash-handler" ) ( "--leak-check" ) ( "--coverage" )
+test-each "-O3 with an option it works with: no note, the SSA form" ( "--profile" ) ( "--crash-handler" ) ( "--leak-check" ) ( "--coverage" ) ( "--annotate-asm" )
     let a an in
         "o3w" prog "-O3 --ir-report --no-artifact " a an str_cat build
         code 0 assert=

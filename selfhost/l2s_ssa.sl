@@ -1696,6 +1696,25 @@ word ssa-cov-word
     end
 end
 
+#ssa-loc-stamp [*, def, from | place] -> [*]
+# The place given to the definition's ops from the cell from's count on,
+# the count set to all of them.
+word ssa-loc-stamp
+    with def fr pl in
+        def @ Definition.body + dup @ swap 8 + @
+        with b n in
+            fr @ @
+            with k in
+                while k @ n @ < do
+                    b @ k @ Op.size * + Op.loc + pl @ !
+                    k k @ 1 + !
+                end
+            end
+            fr @ n @ !
+        end
+    end
+end
+
 #ssa-cov-join [*, table, from | to] -> [* | text]
 # The points of ops from up to to as one text (0: none), taken.
 word ssa-cov-join
@@ -1731,6 +1750,86 @@ word ssa-cov-flush
     end
 end
 
+# ---- --annotate-asm: the source line of the code, from the ops' places --
+
+#ssa-line-of [*, file | line] -> [*, addr | n]
+# The text of the file's line (1 the first), without its newline.
+word ssa-line-of
+    with f ln in
+        f @ 40 + @ 1
+        g_ir_lf @ f @ == g_ir_ll @ ln @ <= and if drop drop g_ir_lp @ g_ir_ll @ end
+        with p k in
+            while k @ ln @ < if p @ f @ 32 + @ < else 0 end do
+                p @ c@ '\n' == if k k @ 1 + ! end
+                p p @ 1 + !
+            end
+            g_ir_lf f @ ! g_ir_ll k @ ! g_ir_lp p @ !
+            p @
+            while dup f @ 32 + @ < if dup c@ '\n' != else 0 end do 1 + end
+            p @ - p @ swap
+        end
+    end
+end
+
+#ssa-annot-text [* | place] -> [* | s]
+# The comment --annotate-asm writes for the place (as annotate-here's: the
+# path from the working directory when under it, the line, its text), a C
+# string; 0 for none (a place the parser hid).
+word ssa-annot-text
+    dup 7 band dup 1 == swap 4 == or if drop 0 ret end
+    dup dup 47 shr swap 1 47 shl 1 - band -8 band
+    with pl ln f in
+        f @ 0 == ln @ 0 == or if 0 ret end
+        g_ir_cwd @ 0 == if
+            256 c-zalloc dup 256 2 79 syscall 0 > not if dup 0 c! end g_ir_cwd swap !
+        end
+        tx-begin "    ; " tx-append
+        f @ file-abs-path norm-path str-text
+        g_ir_cwd @ dup c-strlen
+        with pa pn ca cn in
+            cn @ 0 > pn @ cn @ > and if pa @ cn @ ca @ cn @ s= pa @ cn @ + c@ '/' == and else 0 end if
+                pa pa @ cn @ + 1 + ! pn pn @ cn @ - 1 - !
+            end
+            pa @ pn @ tx-append
+        end
+        ':' tx-char ln @ tx-int
+        f @ ln @ ssa-line-of
+        with la lk in
+            while lk @ 0 > if la @ c@ dup 32 == swap 9 == or else 0 end do la la @ 1 + ! lk lk @ 1 - ! end
+            while lk @ 0 > if la @ lk @ + 1 - c@ dup 32 == over 9 == or swap 13 == or else 0 end do lk lk @ 1 - ! end
+            lk @ if "  " tx-append la @ lk @ tx-append end
+        end
+        tx-string
+        g_ir_last_loc pl @ -8 band !
+    end
+end
+
+#ssa-annot-rc [*, kind | place] -> [*]
+# --annotate-asm in a plain build: l2s's own code of an op of the kind
+# (one that writes code) after the comment of its place, when its line is
+# not the last one's.
+word ssa-annot-rc
+    with k pl in
+        k @ 4 == k @ 5 == or k @ 15 == or k @ 20 == or k @ 21 == or k @ 23 == or if ret end
+        pl @ 0 == if ret end
+        pl @ 47 shr pl @ 1 47 shl 1 - band -8 band
+        with ln f in
+            f @ an-file @ == ln @ an-line @ == and if ret end
+            pl @ ssa-annot-text
+            dup 0 == if drop ret end
+            an-file f @ ! an-line ln @ !
+            dup dup c-strlen say ca-free
+        end
+    end
+end
+
+#ssa-plain? [*] -> [* | flag]
+# -O3's SSA form may write the code: --annotate-asm's build is a plain one
+# then, the form writing its notes from the ops' places.
+word ssa-plain?
+    opt-o3 @ opt-o0 @ opt-noai @ or not and opt-nopass @ 2 band 0 == and
+end
+
 #ssa-def-make [* | entry] -> [* | Definition]
 # The definition of a word of code, its ops l2c's.
 word ssa-def-make
@@ -1758,8 +1857,11 @@ word ssa-def-make
             # label's after it, those of a match's skipped tests and of the
             # copy of its cell once they are past)
             cv-n @ opt-cov @ if e @ ssa-cov-plan else 0 end cv-n @ 0 0
-            with c0 ct c1 cd i in
+            opt-annot @ if e @ rc-dl-slot @ else 0 end 0 0
+            with c0 ct c1 cd i pl sn pi in
                 while i @ n @ < if d @ Definition.l2s_refused + @ not else 0 end do
+                    # (--annotate-asm: the ops made for the last op its place)
+                    pl @ if d @ sn pl @ pi @ 8 * + @ ssa-loc-stamp pi i @ ! end
                     ct @ if
                         # (a clause's label: the points of its tests the
                         # clause's, made where the form tests it)
@@ -1792,6 +1894,7 @@ word ssa-def-make
                 ssa-mn @ ssa-mskip @ or ssa-mdrop @ or ssa-mguard @ or ssa-mgcopy @ or if
                     d @ Definition.l2s_refused + @ 0 == if d @ Definition.l2s_refused + 1 ! end
                 end
+                pl @ if d @ sn pl @ pi @ 8 * + @ ssa-loc-stamp end
                 ct @ if
                     ct @ cd @ n @ d @ 0 ssa-cov-flush
                     # (a definition the form refuses: its points made again
@@ -2053,7 +2156,13 @@ end
 #c-emit_line [*, builder | line] -> [*]
 # The line kept in the builder's text (the form reads
 # back what it wrote), written out once the definition's code is done.
-word c-emit_line c-str-of-cstr swap FunctionEmitter.text + @ swap vec-push end
+word c-emit_line
+    # (--annotate-asm: a note kept for the code, before it)
+    g_ir_pend @ if
+        over FunctionEmitter.text + @ g_ir_pend @ vec-push g_ir_pend 0 !
+    end
+    c-str-of-cstr swap FunctionEmitter.text + @ swap vec-push
+end
 
 #ssa-capture [*, builder | from] -> [*]
 # The output written since from (by l2s's own code) moved
@@ -2216,6 +2325,7 @@ word ssa-setup
     emit_ct_run_main ct-main? !
     g_ir_enabled 1 !
     g_ir_report opt-irrep @ !
+    g_ir_annot opt-annot @ !
     g_ir_dump opt-irdump @ !
     stdout 1 !
     # (l2c's built-in syscall: l2s's first word)

@@ -257,6 +257,46 @@ test "assembly to stdout, and annotated"
     "p.sl --no-cache --emit-asm --annotate-asm --debug -o -" cli-out "%line" assert-contains
 end
 
+#code-of [*, addr | len] -> [*, addr | len]
+# The assembly's lines that are code: not a comment, not empty.
+word code-of
+    lines strlist_new
+    with all sl in
+        all @ strlist_len upto
+            all @ swap strlist_get trim
+            2dup ";" starts_with? over 0 == or if 2drop else sl @ -rot strlist_push sl swap ! end
+        end
+        sl @ strlist-show
+    end
+end
+
+# -O3's SSA form keeps each op's source line: its code has them as the
+# comments -O2 writes, and is the code it writes without them.
+test "-O3 annotated: the SSA form's code with its lines"
+    "o3a.sl" "import stdlib.sl
+word sq dup * end
+word tri dup 0 > if dup 1 + * 2 / end end noinline
+word main
+    3 sq puti cr
+    10 tri puti cr
+    0
+end
+" write-scratch 2drop
+    "o3a.sl --no-cache -O3 --ir-report --annotate-asm --no-artifact" cli ok
+    err "[ir] tri: compiled" assert-contains
+    err "[note]" assert-not-contains
+    "o3a.sl --no-cache -O3 --emit-asm --annotate-asm -o -" cli-out
+    let a an in
+        a an "    ; o3a.sl:3  word tri dup 0 > if dup 1 + * 2 / end end noinline\n" assert-contains
+        a an "    ; o3a.sl:5  3 sq puti cr\n" assert-contains
+        a an "    ; o3a.sl:6  10 tri puti cr\n" assert-contains
+        a an code-of
+        "o3a.sl --no-cache -O3 --emit-asm -o -" cli-out code-of assert-str=
+    end
+    "o3a.sl --no-cache -O3 --annotate-asm -o o3a" cli ok
+    "o3a" exe-out "9\n55\n" assert-str=
+end
+
 test "the builtin syscall is written in place with --annotate-asm and --debug"
     "sys.sl" "import stdlib.sl
 word main 1 \"hi\\n\" 3 1 syscall drop 0 end

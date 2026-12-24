@@ -16771,8 +16771,9 @@ word mn-clause
         r @ r @ 16 + @ mn-clause-at
         with c in
             c @ h @ ! c @ 8 + nx @ ! c @ 16 + 0 ! c @ 24 + 16 40 * halloc ! c @ 32 + 0 !
-            # (for the jump table: where its tests' ops begin)
-            r @ 40 + @ if rc-flush c @ 40 + rc-n @ ! end
+            # (for the jump table: where its tests' ops begin; else none, the
+            # form's cell, which a default clause leaves as it is)
+            c @ 40 + r @ 40 + @ if rc-flush rc-n @ else 0 end !
         end
         r @ 16 + dup @ 1 + !
     end

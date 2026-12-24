@@ -252,7 +252,7 @@ Mersenne Twister, so they make the programs the Python tests made) and
 | `test_options`, `test_c_flags`, `test_cli_tools`, `test_link_modes`, `test_limits`, `test_ct_tools`, `test_ct_run_native`, `test_import_shadow`, `test_library_references`, `test_sysv_wrappers`, `test_modules`, `test_install` | the command-line options, the tools around them (`l2`, the REPL, `make install`), `--ct-run-main` and `--script`, imports, `--artifact` and `--c-abi` |
 | `test_build_cache`, `test_c_build_cache`, `test_cache_notices` | the build cache, its keys and its size limit |
 | `test_lints`, `test_c_diagnostics`, `test_c_stack_check`, `test_rstack_check`, `test_c_leak_check`, `test_c_previews`, `test_c_events`, `test_c_ct_scenarios`, `test_c_vm_parity` | diagnostics, lints, the stack and leak checks, previews, events and the compile-time VM, against the recorded results |
-| `test_codegen`, `test_stack_cache`, `test_ir`, `test_fold_property`, `test_diff_fuzz`, `test_optimizer_mutation` | the optimizer: inlining, random programs at each level, the SSA form, folding, every rule pinned |
+| `test_codegen`, `test_stack_cache`, `test_ir`, `test_fold_property`, `test_diff_fuzz`, `test_feature_fuzz`, `test_optimizer_mutation` | the optimizer: inlining, random programs at each level, the SSA form, folding, every rule pinned |
 | `test_own_asm`, `test_x86_encoder` | the own assembler against nasm |
 | `test_debug_frame`, `test_debug_info`, `test_gdb`, `test_runtime_checks`, `test_profiler`, `test_coverage` | `--debug`, `--crash-handler` and the run-time checks, gdb, the profiler and coverage |
 | `test_l2_api`, `test_l2_ctx`, `test_c_frontend`, `test_eval_parity`, `test_eval_leaks` | `libl2`: its C API, contexts, frontends, eval against the compiled programs, memory |
@@ -263,7 +263,7 @@ Mersenne Twister, so they make the programs the Python tests made) and
 | `test_tui` | `libs/tui.sl` (keys, the screen, wrapping, the widgets) and `l2 docs` (its listing, its screens driven by `--keys`, a pseudo-terminal run) |
 
 The randomized suites take their seeds and sizes from the environment
-(`L2_FUZZ_SEED`, `L2_FUZZ_ITERATIONS`, `L2_STACK_CACHE_SEED`, `L2_STACK_CACHE_N`,
+(`L2_FUZZ_SEED`, `L2_FUZZ_ITERATIONS`, `L2_FUZZ_PROGRAMS`, `L2_FUZZ_SECONDS`, `L2_STACK_CACHE_SEED`, `L2_STACK_CACHE_N`,
 `L2_IR_SEED`, `L2_IR_N`, `L2_FOLD_SEED`, `L2_FOLD_COUNT`, `L2_OWN_ASM_SEED`,
 `L2_X86_SEED`, `L2_X86_FUZZ`, ...; each suite's header lists its own).
 
@@ -321,6 +321,7 @@ way (`test_c_leak_check`); one with stack-effect warnings needs them recorded
 | `test_c_vm_parity` | every compile-time word of the library's VM, snippet by snippet |
 | `test_c_flags`, `test_c_previews`, `test_c_events`, `test_lints`, `test_modules` | the flags, previews, the program's own events, lints and `.l2i` interfaces |
 | `test_diff_fuzz` | random programs: the same behaviour at `-O0`, `-O1`, `-O2` and `-O3`, with every fourth one's output recorded for the default seed; random token soup and block nests: the diagnostics recorded |
+| `test_feature_fuzz` | random programs that combine defer, let, with, match, try, arena-scope, generators, quotations, enums, variants and the loops (`feature_fuzz.sl`): they print what the generator worked out, at every level and under the stack checks; a failing one is made small; `L2_FUZZ_SECONDS=N` runs new seeds for N seconds in each shard |
 
 l2s's diagnostic tables (codes, help, `--explain`), the compile-time built-ins'
 effects and its `--help` text are edited by hand in `selfhost/l2s.sl` (they were

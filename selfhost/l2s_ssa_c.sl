@@ -758,6 +758,72 @@ word asm_label_prefix
     end
 end
 
+#asm_line_rsp [* | line] -> [* | r]
+# 1: the line of :asm text reads [rsp ...] (an operand after its first);
+# 2: it moves rsp (push, pop, call, enter, leave, or rsp its first
+# operand); else 0.  (The line is changed: its comment cut.)
+word asm_line_rsp
+    0 0 0 0 0
+    with line semi a comma m op in
+        semi line @ 59 c-strchr !
+        semi @ if semi @ 0 c! end
+        a line @ !
+        while a @ c@ dup 32 == swap 9 == or do a dup @ 1 + ! end
+        comma a @ 44 c-strchr !
+        m a @ "[rsp" drop c-strstr !
+        m @ if comma @ if m @ comma @ u> else 0 end else 0 end if 1 ret end
+        a @ "push" drop 4 c-strncmp 0 == if 2 ret end
+        a @ "pop" drop 3 c-strncmp 0 == if 2 ret end
+        a @ "call" drop 4 c-strncmp 0 == if 2 ret end
+        a @ "enter" drop 5 c-strncmp 0 == if 2 ret end
+        a @ "leave" drop 5 c-strncmp 0 == if 2 ret end
+        op a @ !
+        while op @ c@ dup 0 != swap dup 32 != swap 9 != and and do op dup @ 1 + ! end
+        while op @ c@ dup 32 == swap 9 == or do op dup @ 1 + ! end
+        op @ "rsp" drop 3 c-strncmp 0 == if
+            op @ 3 + c@ dup 0 == over 44 == or over 32 == or swap 9 == or if 2 ret end
+        end
+        0
+    end
+end
+
+#asm_saves_return [* | text] -> [* | r]
+# Whether :asm text reads its return address or the stack pointer it was
+# called with ([rsp ...] read before rsp moves), as a setjmp's (jb-set,
+# get_addr): a word that can return twice.
+word asm_saves_return
+    0 0 0 0 0
+    with text p eol n line r in
+        text @ not if 0 ret end
+        text @ "[rsp" drop c-strstr not if 0 ret end
+        p text @ !
+        while p @ c@ sx8 do
+            eol p @ 10 c-strchr !
+            n eol @ if eol @ p @ - else p @ c-strlen end !
+            line p @ n @ ct_strndup !
+            r line @ asm_line_rsp !
+            line @ c-free
+            r @ 1 == if 1 ret end
+            r @ 2 == if 0 ret end
+            p eol @ if eol @ 1 + else p @ n @ + end !
+        end
+        0
+    end
+end
+
+#ir_returns_twice [* | word_] -> [* | r]
+# Whether a call of the word can return twice: marked returns-twice, or
+# an :asm word called (not copied in) whose text saves its return address.
+word ir_returns_twice
+    with word_ in
+        word_ @ Word.returns_twice + @ if 1 ret end
+        word_ @ 120 + @ if word_ @ 112 + @ not else 0 end if word_ @ 96 + @ not else 0 end if
+            word_ @ 120 + @ 8 + @ asm_saves_return ret
+        end
+        0
+    end
+end
+
 #asm_auto_inline_ok [* | def] -> [* | r]
 word asm_auto_inline_ok
     with def in
@@ -2030,7 +2096,7 @@ word ir_flatten
                     b @ tx-begin "calls the inline word " tx-append word_ @ @ tx-cstr ", not inlined" tx-append tx-string ir_fail
                     0 cstk fp__ @ ! ret
                 end
-                word_ @ Word.returns_twice + @ if g_ir_regmode @ else 0 end if
+                word_ @ ir_returns_twice if g_ir_regmode @ else 0 end if
                     b @ tx-begin "calls " tx-append word_ @ @ tx-cstr ", which returns twice (as get_addr)" tx-append tx-string ir_fail
                     0 cstk fp__ @ ! ret
                 end
@@ -2829,18 +2895,18 @@ word ir_call
             b @ ir_jump_word
             ret
         end
-        word_ @ Word.returns_twice + @ if b @ 304 + ci32@ 0 >= else 0 end if
+        word_ @ ir_returns_twice if b @ 304 + ci32@ 0 >= else 0 end if
             b @ tx-begin "calls " tx-append word_ @ @ tx-cstr ", which returns twice, in a `with` block" tx-append tx-string ir_fail
             ret
         end
-        rw word_ @ Word.returns_twice + @ if 0 else word_ @ @ ir_reg_effect end !
+        rw word_ @ ir_returns_twice if 0 else word_ @ @ ir_reg_effect end !
         rw @ if
             b @ word_ @ rw @ ir_rcall
             ret
         end
         in_ 0 !
         out_ 0 !
-        word_ @ 120 + @ if word_ @ Word.returns_twice + @ not else 0 end if word_ @ 112 + @ not else 0 end if word_ @ 32 + @ not else 0 end if word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_auto_inline_ok 0 != end else 0 end if word_ @ in_ out_ ir_callable 0 != else 0 end if
+        word_ @ 120 + @ if word_ @ ir_returns_twice not else 0 end if word_ @ 112 + @ not else 0 end if word_ @ 32 + @ not else 0 end if word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_auto_inline_ok 0 != end else 0 end if word_ @ in_ out_ ir_callable 0 != else 0 end if
             ra word_ @ 120 + @ in_ @ out_ @ ir_asm_regs !
             ra @ if
                 b @ ra @ in_ @ out_ @ ir_rasm
@@ -2890,7 +2956,7 @@ word ir_call
         end
         inl word_ @ 120 + @ if word_ @ 112 + @ not else 0 end if word_ @ 32 + @ not else 0 end if word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_auto_inline_ok 0 != end else 0 end !
         called dynamic @ not if inl @ not else 0 end if word_ @ 120 + @ 0 != else 0 end if word_ @ 112 + @ not else 0 end if word_ @ 32 + @ not else 0 end if word_ @ 120 + @ 8 + @ in_ @ out_ @ 1 ir_asm_contained 0 != else 0 end !
-        word_ @ Word.returns_twice + @ if
+        word_ @ ir_returns_twice if
             inl 0 !
             called 0 !
         end
@@ -2952,8 +3018,8 @@ word ir_call
         cv @ 40 + m @ !
         # (one that returns twice: called by its label, marked for the
         # check after the passes)
-        cv @ 113 + word_ @ Word.returns_twice + @ 0 != c!
-        word_ @ Word.returns_twice + @ if
+        cv @ 113 + word_ @ ir_returns_twice 0 != c!
+        word_ @ ir_returns_twice if
             cv @ 24 + b @ @ word_ @ @ c-emit_word_label !
         elif word_ @ 32 + @ if
             cv @ 88 + word_ @ !

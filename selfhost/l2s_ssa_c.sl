@@ -15771,11 +15771,14 @@ word ir_emit_switch
                     # (2: this one, a loop's header not to be written again at
                     # the loop's end, whose copy would go to those)
                     g_ir_ronly @ bi @ 3 shl + 2 !
-                    0
+                    # (from the first one written already on, they are: that
+                    # one goes to the next)
+                    1
                     with i in
                         while i @ n @ < do
-                            keys @ i @ 24 * + 8 + @
-                            dup bi @ != if g_ir_ronly @ swap 3 shl + 1 ! else drop end
+                            keys @ i @ 24 * + 8 + @ 3 shl g_ir_ronly @ +
+                            dup @ 2 >= if drop break end
+                            1 !
                             i i @ 1 + !
                         end
                     end
@@ -16612,6 +16615,8 @@ word ir_lower
                 oi_4 dup @ 1 + ! continue
             end
             L @ 416 + bi @ !
+            # (3: written)
+            ret_only @ bi @ 3 shl + 3 !
             label_ L @ bi @ ir_block_label !
             L @ bi @ ir_place_stub
             loop_head @ bi @ 3 shl + @ if

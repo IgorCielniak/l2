@@ -897,7 +897,7 @@ selfhost/l2s prog.sl -O3 --profile-use l2prof.out -o prog
 
 Words of up to 256 operations (64 without a profile) are inlined at calls the program
 was found in, when 1% of its samples are in the word too; loops of one block that count by 1 and have
-1% of the samples are unrolled, 2 or 4 rounds at a time; and in the words with samples, the code never
+1% of the samples are unrolled (not one that divides and is all in registers), 2 or 4 rounds at a time; and in the words with samples, the code never
 seen running goes after the rest. Train on input like what the program is for, for a
 second or more. A line is known by its file's name and its text, so the profile stays
 good for the lines not changed since; lines it does not know are compiled as without it.

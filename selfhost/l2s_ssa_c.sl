@@ -17665,19 +17665,26 @@ end
 
 #ir_unroll_copies [*, b | bi] -> [* | n]
 # How many rounds of the loop bi (one block) go in one: 4 of a small one,
-# 2 of a larger one, 0 when it has what is not copied (calls) or is large.
+# 2 of a larger one, 0 when it has what is not copied (calls) or is large,
+# or divides and is all in registers (the divisions take the time then, one
+# after the other; in memory the copies pass on what they store).
 word ir_unroll_copies
-    0 0
-    with b bi i n in
+    0 0 0 0
+    with b bi i n div mem in
         b @ 32 + @ bi @ 352 * +
         with t in
             while i @ t @ 40 + @ u< do
                 b @ 8 + @ t @ 32 + @ i @ 3 shl + @ 120 * + ci32@
-                dup 30 == over 31 > or swap 35 != and if 0 ret end
+                with k in
+                    k @ 30 == k @ 31 > or k @ 35 != and if 0 ret end
+                    k @ 14 == k @ 15 == or if div 1 ! end
+                    k @ 17 >= k @ 20 <= and if mem 1 ! end
+                end
                 i i @ 1 + !
             end
             t @ 40 + @
         end
+        div @ mem @ not and if drop 0 ret end
         dup 14 <= if drop 4 ret end
         30 <= if 2 else 0 end
     end

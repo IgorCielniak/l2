@@ -1731,7 +1731,7 @@ test "programs in windows: :term, :run, :repl, a place's line, :doc"
     last-row "break: no debugger running (:db starts one)" assert-contains
     # :doc WORD
     "r.sl" "import stdlib.sl\nword main\n    \"hi from run\" puts\n    0\nend\n" ":doc puts\r" "20x70" lev
-    out " 1 puts  [*, addr | len] -> [*]\n 2 stdlib/io.sl:" assert-contains
+    out " 1 puts  [*, addr:ptr | len:int] -> [*]\n 2 stdlib/io.sl:" assert-contains
     out "Writes len bytes at addr" assert-contains
     out "word puts" assert-contains
     out " [doc] puts" assert-contains

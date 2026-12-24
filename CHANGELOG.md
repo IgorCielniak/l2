@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `-O3`: a word that calls `halloc`, `alloc`, `die`, `qcall` or anything that calls them gets its arguments in registers too (98 % of l2s's words, 82 % before): l2s and lev are 6 % smaller.
 - `--live` works in containers: its thread is made with descriptors of its
   own, where it called unshare(2) before, which Docker's default seccomp
   profile refuses.  `bench_runtime --ab` and `tools/perf_gate.sh` leave out

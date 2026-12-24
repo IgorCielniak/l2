@@ -3024,15 +3024,22 @@ word ir_asm_rstack
                 a 1 + a!
             end
             a " \t" drop c-strcspn ml!
-            fr.line.addr "r13" drop c-strstr if fr.line.addr "[r13" drop c-strstr if 1 else ml 3 != end if 1 else a "mov" drop 3 c-strncmp 0 != end else 0 end if
-                1 cstk fr ! ret
-            end
             a ml + t!
             while t c@ sx8 255 band c-isspace do
                 t 1 + t!
             end
             t " \t" drop c-strcspn ol!
             tx-begin t ol 16 u< if ol else 16 1 - end sx32 tx-append fr.op.addr 16 tx-into drop
+            # (r13 moved, or pushed and popped whole: no cell of it read)
+            fr.line.addr "r13" drop c-strstr if
+                ml 3 == if a "mov" drop 3 c-strncmp 0 == if 1 else a "pop" drop 3 c-strncmp 0 == fr.op.addr "r13" drop c-strcmp 0 == band end else 0 end
+                ml 4 == if a "push" drop 4 c-strncmp 0 == else 0 end bor
+                if fr.line.addr "[r13" drop c-strstr 0 != else 1 end if
+                    1 cstk fr ! ret
+                end
+            end
+            # (a word's address in memory: as one in a register)
+            fr.op.addr c@ '[' == if fr.op.addr "rax" drop 4 c-memcpy drop end
             ml 4 == if a "call" drop 4 c-strncmp not else 0 end if fr.op.addr ao_is_gpr64 not else 0 end if
                 1 cstk fr ! ret
             end
@@ -3065,7 +3072,7 @@ end
 word ir_rs_reach
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0
-    let dict w:Word memo:IrRsReach body sco body_2:OpVec n i op:Op seen i_2 known exited exit_depth pc depth op_2:Op need name callee lit:Op end_ i_3 t i_4 t_2 i_5 self i_6 fr:IrRsReachFrame in 0 with cells in
+    let dict w:Word memo:IrRsReach body sco body_2:OpVec n i op:Op seen i_2 known exited exit_depth pc depth op_2:Op need name callee:Word lit:Op end_ i_3 t i_4 t_2 i_5 self i_6 fr:IrRsReachFrame in 0 with cells in
         cstk @ fr! cstk fr IrRsReachFrame.size + !
         fr.unknown.addr IrRsReach.size 0 fill-bytes
         fr.unknown.addr 2147483647 sx32 !
@@ -3191,6 +3198,8 @@ word ir_rs_reach
                                 need depth - fr.r_2.reach@ > if
                                     need depth - fr.r_2.reach!
                                 end
+                                # (nothing goes on after a word that does not return)
+                                callee if callee.noreturn@ else 0 end if break end
                                 depth fr.c.net@ + depth!
                             end
                         end

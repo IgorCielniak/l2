@@ -20,6 +20,27 @@ word build
     end
 end
 
+#model [*, src | src_len] -> [*, text | len]
+# What --emit-model writes of the source (m.sl, checked only) that is the
+# program's own: its definitions, all types and the imports it has, with
+# the scratch directory's path as "@".
+word model
+    let s sn in "m" s sn "--check --emit-model m.json" build end
+    code 0 assert=
+    "m.json" read-scratch scratch "@" replace rel-root lines
+    let ls in
+        "" ls strlist_len for i in
+            ls i strlist_get
+            let l ln in
+                l ln "\"file\":\"@/" contains? l ln "\"form\":" contains? or l ln "\":[" contains? or if
+                    l ln str_cat "\n" str_cat
+                end
+            end
+        end
+        ls strlist_free
+    end
+end
+
 #exe [*, name | name_len] -> [*]
 # Runs the program NAME of the scratch directory: code, out and err are
 # its.
@@ -74,9 +95,9 @@ word main three four + puti cr 0 end
     err "\"payload\":{\"added\":[\"<DefinitionHandle " assert-contains
     err ">\"],\"round\":2}" assert-contains
     "program.parsed" err-times 2 assert=
-    err "\"payload\":{\"round\":1,\"warnings\":0}" assert-contains
+    err "\"payload\":{\"last\":0,\"round\":1,\"warnings\":0}" assert-contains
     err "\"words\":" assert-contains
-    err "\"payload\":{\"artifact\":\"" scratch str_cat "/pay\",\"kind\":\"exe\"}" str_cat assert-contains
+    err "\"payload\":{\"artifact\":\"" scratch str_cat "/pay\",\"kind\":\"exe\",\"last\":1}" str_cat assert-contains
     "pay" exe
     out "7\n" assert-str=
     "pay" "word tell \"kind\" event-payload-get drop ct-diagnostic-note end on-event \"program.built\"\nword main 0 end\n" "--artifact static -o pay.a" build
@@ -265,4 +286,86 @@ test "a compile without handlers has no events of its own"
     "none" "word h drop end on-event \"compile.*\"\nword main 0 end\n" "-o none" build
     code 0 assert=
     err "" assert-str=
+end
+
+# ---------------------------------------------------------------------------
+#  The program model
+# ---------------------------------------------------------------------------
+
+test "--emit-model: every kind of definition"
+    "lib.sl" "#twice [* | n] -> [* | m]\nword twice 2 * end\nword __hidden 3 end\nword uses __hidden end\n" write-scratch 2drop
+    "import gvars.sl\nimport lib.sl\nimport lib.sl as other\nextern int getpid()\nextern double pow(double x, double y)
+const LIMIT 10\nglobal counter\n:asm nopw { ret } ;\ninline word small 1 + end
+macro sq (x) `$x $x *` emit ;\nmacro defw (n) `word $n 4 end` emit ;\nmacro text 2 dup * ;
+word mk `word made 7 end` emit end immediate compile-only
+word reg \"word registered 8 end\" ct-definition-register-source drop end immediate compile-only
+mk\ndefw nine\nreg\n
+#pair [* | a] -> [*, a | b]\nword pair dup made + end\nword loops begin again end\nword main 0 end\n"
+    model let t tn in "test_metaprogram" "definitions" t tn golden end
+end
+
+test "--emit-model: types"
+    "import enum.sl
+struct Point field x i32 field y f64 field name 24 end
+cstruct C cfield a int cfield s char* cfield arr int 4 cfield next struct C * end
+cunion U
+    cfield i int    # a comment
+    cfield d double
+end
+enum Color red green blue end\nbits Perm read write end
+variant Shape\n    case circle r\n    case rect w h\nend
+word main 0 end\n"
+    model let t tn in "test_metaprogram" "types" t tn golden end
+end
+
+test "--emit-model is written with every artifact"
+    "a" "word main 0 end\n" "-o a --emit-model out/dir/m.json" build
+    code 0 assert=
+    "out/dir/m.json" read-scratch "\"name\":\"main\"" assert-contains
+    "b" "word main 0 end\n" "--emit-asm -o b.asm --emit-model b.json" build
+    code 0 assert=
+    "b.json" read-scratch "\"name\":\"main\"" assert-contains
+    "c" "word main nope end\n" "-o c --emit-model c.json" build
+    code 1 assert=
+end
+
+test "the model words in a handler"
+    "words" "word leaf 1 end\nword both leaf leaf + 2 * end\nword unused both drop end
+word names let l in l list-length for i in l i list-get ct-def-name puts end end end compile-only
+word get ct-definition-get-by-name drop \"handle\" map-get drop end compile-only
+word own let l in list-new l list-length for i in l i list-get dup ct-def-own? if list-append else drop end end end end compile-only
+word h drop
+    \"defs\" puts ct-program-defs own names
+    \"callees\" puts \"both\" get ct-def-callees names
+    \"callers\" puts \"leaf\" get ct-def-callers names
+    \"both\" get ct-def-reached? puti \"unused\" get ct-def-reached? puti cr
+    ct-program-files 0 list-get ct-program-imports 0 list-get dup \"path\" map-get drop puts
+    dup \"line\" map-get drop puti \"own?\" map-get drop puti cr
+    \"words.sl\" string-contains? puti cr
+end on-event \"program.checked\"
+word main both drop 0 end\n" "-o words" build
+    code 0 assert=
+    out "defs\nleaf\nboth\nunused\nnames\nget\nown\nh\nmain\n" assert-contains
+    out "callees\nleaf\n+\n*\ncallers\nboth\n10\nstdlib.sl\n11\n1\n" assert-contains
+end
+
+test "the model outside a phase is an error"
+    8 for i in
+        i match
+            [0] => "ct-program-defs" [1] => "ct-program-types" [2] => "ct-program-imports" [3] => "ct-program-files"
+            [4] => "0 ct-def-callees" [5] => "0 ct-def-callers" [6] => "0 ct-def-reached?" [_] => "0 ct-def-own?"
+        end
+        let w wn in
+            "early" "word h " w wn str_cat " drop end immediate compile-only\nh\nword main 0 end\n" str_cat "--check" build
+        end
+        code 1 assert=
+        err "error[ct-argument-invalid]:" assert-contains
+        err "the program is still being read (use it in a program.* handler)" assert-contains
+    end
+end
+
+test "the macros and the store of a program stay for its later handlers"
+    "store" "import ct_store.sl\nword h drop \"k\" 5 ct-store-set \"k\" ct-store-get drop puti cr end on-event \"program.checked\"\nword main 0 end\n" "-o store" build
+    code 0 assert=
+    out "5\n" assert-contains
 end

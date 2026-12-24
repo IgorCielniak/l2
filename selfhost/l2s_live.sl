@@ -47,7 +47,7 @@ end
 word live-begin
     opt-live @ 0 == if ret end
     live-defs list-make !
-    ndefs @ for i in live-defs @ 1 i defs entry dup @ swap 8 + @ ct-str list-push end
+    ndefs @ for i in live-defs @ 1 i defs entry dup Text.at@ swap Text.len@ ct-str list-push end
     live-incs nincs @ !
     ct-tb-n @
     let s in
@@ -57,14 +57,14 @@ word live-begin
     last-def 0 ! last-entry 0 !
 end
 
-#live-own? [* | entry] -> [* | flag]
+#live-own? [* | entry:Entry] -> [* | flag]
 # A definition with code, in force, of a file of the program's own.
 word live-own?
-    let e in
-        e 88 + @ 0 < if 0 ret end
-        e 80 + @ 0 == if 0 ret end
-        obuf @ e 88 + @ + 2 "w_" s= not if 0 ret end
-        e lw-rec 8 + @ dup if own-file? 0 != end
+    let e:Entry in
+        e.label@ 0 < if 0 ret end
+        e.seen@ 0 == if 0 ret end
+        obuf @ e.label@ + 2 "w_" s= not if 0 ret end
+        e lw-rec Def.file@ dup if own-file? 0 != end
     end
 end
 
@@ -81,10 +81,10 @@ word live-stub
     end
 end
 
-#live-rename [* | entry] -> [*, addr | n]
+#live-rename [* | entry:Entry] -> [*, addr | n]
 # Its code's label made v_NAME: NAME, mangled.
 word live-rename
-    dup 88 + @ obuf @ + 'v' c!
+    dup Entry.label@ obuf @ + 'v' c!
     label-text let a n in a 2 + n 2 - end
 end
 
@@ -92,7 +92,7 @@ end
 # The program's own words' cells (in .text, after the words).
 word live-stubs
     nwords @ for i in
-        i 128 * dict +
+        dict i Entry.[]
         let e in
             e live-own? if
                 # (copied: the output may move as it grows)
@@ -139,16 +139,16 @@ end
 word live-file?
     let i in
         i files entry
-        let f in
-            f 8 + @ 0 == if 0 ret end
-            f @ c@ '<' == if 0 ret end
+        let f:File in
+            f.path_len@ 0 == if 0 ret end
+            f.path@ c@ '<' == if 0 ret end
             f pg-added if 0 ret end
-            f @ f 8 + @ live-path str-text
+            f.path@ f.path_len@ live-path str-text
             let a n in
                 i for j in
                     j files entry
-                    let g in
-                        g 8 + @ if g @ g 8 + @ live-path str-text a n s= if 0 ret end end
+                    let g:File in
+                        g.path_len@ if g.path@ g.path_len@ live-path str-text a n s= if 0 ret end end
                     end
                 end
             end
@@ -169,23 +169,23 @@ word put-live-info
     "" live-path str-text live-str
     "    dq 1" say
     in-path @ dup strlen live-path str-text live-str
-    "    dq " type live-defs @ @ put-dec nl
-    live-defs @ @ for i in live-defs @ i list-at 8 + @ str-text live-str end
+    "    dq " type live-defs @ List.count@ put-dec nl
+    live-defs @ List.count@ for i in live-defs @ i list-at Value.payload@ str-text live-str end
     "    dq " type live-incs @ put-dec nl
     live-incs @ for i in
         ct-tb-n @
         let s in
-            i incs entry dup @ swap 8 + @ live-path str-text tb-append "/" tb-append
+            i incs entry dup Text.at@ swap Text.len@ live-path str-text tb-append "/" tb-append
             s tb-take str-text live-str
         end
     end
-    "    dq " type plg-list @ if plg-list @ @ else 0 end put-dec nl
-    plg-list @ if plg-list @ @ for i in plg-list @ i list-at 8 + @ str-text live-str end end
+    "    dq " type plg-list @ if plg-list @ List.count@ else 0 end put-dec nl
+    plg-list @ if plg-list @ List.count@ for i in plg-list @ i list-at Value.payload@ str-text live-str end end
     0 nfiles @ for i in i live-file? if 1 + end end
     "    dq " type put-dec nl
     nfiles @ for i in
         i live-file? if
-            i files entry dup @ swap 8 + @ live-path str-text
+            i files entry dup File.path@ swap File.path_len@ live-path str-text
             labels @ labels labels @ 1 + !
             let a n k in
                 a n "\"" has-text? a n "\n" has-text? or if

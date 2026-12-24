@@ -2905,7 +2905,6 @@ word lint-bit
         a @ n @ "self-recursion" s= if 1 ret end
         a @ n @ "unreachable" s= if 2 ret end
         a @ n @ "idiom" s= if 4 ret end
-        a @ n @ "main-effect" s= if 32 ret end
         a @ n @ "unused" s= if 64 ret end
         a @ n @ "unused-import" s= if 128 ret end
         a @ n @ "must-use" s= if 256 ret end
@@ -6499,15 +6498,6 @@ word lint-word
                     256 lint? k @ 3 == and x @ 0 != and if o @ x @ lint-must-use end
                 end
                 p p @ 48 + !
-            end
-        end
-        e @ @ e @ 8 + @ "main" s= opt-lib @ not and 32 lint? and if
-            e @ fx-read
-            fx-ok @ if fx-out @ 0 >= fx-out @ 1 != and else 0 end if
-                ct-tb-n @ lint-s swap !
-                "'main' is documented to leave " tb-append fx-out @ tb-dec
-                " item(s): the exit code is its top cell, 0 when it leaves nothing" tb-append
-                "main-effect" lint-s @ tb-take str-text r @ 8 + @ r @ 32 + @ r @ lw-col 4 lint-report
             end
         end
     end

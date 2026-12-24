@@ -19,9 +19,9 @@ the tests, so what you see is what you get.
   what you forgot
 - [Errors](tutorials/errors.md): results below zero, `?ret`, `throw` and `catch`
 - [Containers](tutorials/containers.md): arrays, maps, sets, queues
-- [Arrays, structs, JSON and more](tutorials/data_and_strings.md)
 - [Structs, variants and `derive`](tutorials/structs.md)
 - [Kinds](tutorials/kinds.md): say what a value is, and let the compiler check it
+- [Regular expressions, quotations and JSON](tutorials/data.md)
 
 **Programs that talk to the world**
 

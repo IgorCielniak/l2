@@ -1,0 +1,5 @@
+{
+  "description": "the log reader of docs/tutorials/data.md: regular expressions, JSON read and written, string-keyed map, quotations",
+  "run_example": true,
+  "args": ["examples/tutorials/weblog/rules.json"]
+}

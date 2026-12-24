@@ -1986,7 +1986,7 @@ word ir_flatten
                     b @ tx-begin "calls the inline word " tx-append word_ @ @ tx-cstr ", not inlined" tx-append tx-string ir_fail
                     0 cstk fp__ @ ! ret
                 end
-                word_ @ Word.returns_twice + @ if
+                word_ @ Word.returns_twice + @ if g_ir_regmode @ else 0 end if
                     b @ tx-begin "calls " tx-append word_ @ @ tx-cstr ", which returns twice (as get_addr)" tx-append tx-string ir_fail
                     0 cstk fp__ @ ! ret
                 end
@@ -2785,14 +2785,18 @@ word ir_call
             b @ ir_jump_word
             ret
         end
-        rw word_ @ @ ir_reg_effect !
+        word_ @ Word.returns_twice + @ if b @ 304 + ci32@ 0 >= else 0 end if
+            b @ tx-begin "calls " tx-append word_ @ @ tx-cstr ", which returns twice, in a `with` block" tx-append tx-string ir_fail
+            ret
+        end
+        rw word_ @ Word.returns_twice + @ if 0 else word_ @ @ ir_reg_effect end !
         rw @ if
             b @ word_ @ rw @ ir_rcall
             ret
         end
         in_ 0 !
         out_ 0 !
-        word_ @ 120 + @ if word_ @ 112 + @ not else 0 end if word_ @ 32 + @ not else 0 end if word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_auto_inline_ok 0 != end else 0 end if word_ @ in_ out_ ir_callable 0 != else 0 end if
+        word_ @ 120 + @ if word_ @ Word.returns_twice + @ not else 0 end if word_ @ 112 + @ not else 0 end if word_ @ 32 + @ not else 0 end if word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_auto_inline_ok 0 != end else 0 end if word_ @ in_ out_ ir_callable 0 != else 0 end if
             ra word_ @ 120 + @ in_ @ out_ @ ir_asm_regs !
             ra @ if
                 b @ ra @ in_ @ out_ @ ir_rasm
@@ -2842,6 +2846,10 @@ word ir_call
         end
         inl word_ @ 120 + @ if word_ @ 112 + @ not else 0 end if word_ @ 32 + @ not else 0 end if word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_auto_inline_ok 0 != end else 0 end !
         called dynamic @ not if inl @ not else 0 end if word_ @ 120 + @ 0 != else 0 end if word_ @ 112 + @ not else 0 end if word_ @ 32 + @ not else 0 end if word_ @ 120 + @ 8 + @ in_ @ out_ @ 1 ir_asm_contained 0 != else 0 end !
+        word_ @ Word.returns_twice + @ if
+            inl 0 !
+            called 0 !
+        end
         called @ if 1 else dynamic @ not if inl @ 0 != else 0 end if word_ @ 120 + @ 8 + @ in_ @ out_ @ 0 ir_asm_contained 0 != else 0 end end if
             keep n @ in_ @ > if n @ in_ @ - else 0 end !
             i keep @ !
@@ -2898,7 +2906,12 @@ word ir_call
         call__2 b @ 30 -1 -1 base @ n @ - ir_insn !
         cv b @ 8 + @ call__2 @ 120 * + !
         cv @ 40 + m @ !
-        word_ @ 32 + @ if
+        # (one that returns twice: called by its label, marked for the
+        # check after the passes)
+        cv @ 113 + word_ @ Word.returns_twice + @ 0 != c!
+        word_ @ Word.returns_twice + @ if
+            cv @ 24 + b @ @ word_ @ @ c-emit_word_label !
+        elif word_ @ 32 + @ if
             cv @ 88 + word_ @ !
             va @ 0 >= if
                 cv @ 100 + va @ 1 + ci32!
@@ -16280,7 +16293,171 @@ word ir_build_word
             b @ ir_sink_loads
         end
         b @ def @ @ "after the passes" drop ir_verify
+        b @ ir_twice_ok not if
+            b @ "a value kept in a register across a call that returns twice" drop str_dup ir_fail
+            0 ret
+        end
         1 ret
+    end
+end
+
+#ir_twice_use [*, b, d, bc, ci, defb, defp | u] -> [* | r]
+# Whether a use after the call (the ci'th value of block bc) that returns
+# twice reads u as the call's second return leaves it: none, a constant,
+# or a value made after the call (later in bc, or in a block bc
+# dominates).
+word ir_twice_use
+    with b d bc ci defb defp u in
+        u @ 0 < if 1 ret end
+        b @ u @ 0 ir_is_const if 1 ret end
+        defb @ u @ 3 shl + @
+        with ub in
+            ub @ bc @ == if defp @ u @ 3 shl + @ ci @ > ret end
+            ub @ 0 < if 0 ret end
+            d @ bc @ ub @ ir_dominates
+        end
+    end
+end
+
+#ir_twice_block [*, b, d, bc, ci, defb, defp, blk | from] -> [* | r]
+# Whether the uses of block blk from its value from on are ir_twice_use's.
+word ir_twice_block
+    0 0 0
+    with b d bc ci defb defp blk from i v x in
+        i from @ !
+        while i @ blk @ 40 + @ u< do
+            v b @ 8 + @ blk @ 32 + @ i @ 3 shl + @ 120 * + !
+            b @ d @ bc @ ci @ defb @ defp @ v @ 8 + ci32@ ir_twice_use not if 0 ret end
+            b @ d @ bc @ ci @ defb @ defp @ v @ 12 + ci32@ ir_twice_use not if 0 ret end
+            b @ d @ bc @ ci @ defb @ defp @ v @ 32 + ci32@ ir_twice_use not if 0 ret end
+            x 0 !
+            while x @ v @ 80 + ci32@ < do
+                b @ d @ bc @ ci @ defb @ defp @ v @ 56 + x @ 2 shl + ci32@ ir_twice_use not if 0 ret end
+                x dup @ 1 + !
+            end
+            i dup @ 1 + !
+        end
+        blk @ 56 + ci32@ 2 == if
+            b @ d @ bc @ ci @ defb @ defp @ blk @ 60 + ci32@ ir_twice_use not if 0 ret end
+        end
+        blk @ 56 + ci32@ 1 == blk @ 56 + ci32@ 2 == or if
+            x 0 !
+            while x @ blk @ 80 + @ u< do
+                b @ d @ bc @ ci @ defb @ defp @ blk @ 72 + @ x @ 3 shl + @ ir_twice_use not if 0 ret end
+                x dup @ 1 + !
+            end
+        end
+        blk @ 56 + ci32@ 2 == if
+            x 0 !
+            while x @ blk @ 112 + @ u< do
+                b @ d @ bc @ ci @ defb @ defp @ blk @ 104 + @ x @ 3 shl + @ ir_twice_use not if 0 ret end
+                x dup @ 1 + !
+            end
+        end
+        blk @ 56 + ci32@ 3 == if
+            x 0 !
+            while x @ blk @ 144 + @ u< do
+                b @ d @ bc @ ci @ defb @ defp @ blk @ 136 + @ x @ 3 shl + @ ir_twice_use not if 0 ret end
+                x dup @ 1 + !
+            end
+        end
+        1
+    end
+end
+
+#ir_twice_succ [*, work | blk] -> [*]
+# The blocks blk goes on to, pushed.
+word ir_twice_succ
+    with work blk in
+        blk @ 56 + ci32@ 1 == blk @ 56 + ci32@ 2 == or if work @ blk @ 64 + ci32@ vec-push end
+        blk @ 56 + ci32@ 2 == if work @ blk @ 96 + ci32@ vec-push end
+    end
+end
+
+#ir_twice_at [*, b, bc | ci] -> [* | r]
+# Whether the code after the call (value ci of block bc) that returns
+# twice reads only what its second return leaves: nothing made before
+# it but constants (the stacks are in memory across it; a value in a
+# register or a slot of the frame is not put back).
+word ir_twice_at
+    0 0 0 0 0 0 0 0 0 0 0
+    with b bc ci d defb defp seen work ok oi blk i x t in
+        d 1 96 ir_calloc !
+        b @ d @ ir_dominators
+        defb b @ 16 + @ 1 + 8 ir_calloc !
+        defp b @ 16 + @ 1 + 8 ir_calloc !
+        i 0 !
+        while i @ b @ 16 + @ u<= do
+            defb @ i @ 3 shl + -1 !
+            i dup @ 1 + !
+        end
+        oi 0 !
+        while oi @ b @ 64 + @ u< do
+            t b @ 56 + @ oi @ 3 shl + @ !
+            blk b @ 32 + @ t @ 352 * + !
+            i 0 !
+            while i @ blk @ 16 + @ u< do
+                x blk @ 8 + @ i @ 3 shl + @ !
+                defb @ x @ 3 shl + t @ !
+                defp @ x @ 3 shl + -1 !
+                i dup @ 1 + !
+            end
+            i 0 !
+            while i @ blk @ 40 + @ u< do
+                x blk @ 32 + @ i @ 3 shl + @ !
+                defb @ x @ 3 shl + t @ !
+                defp @ x @ 3 shl + i @ !
+                i dup @ 1 + !
+            end
+            oi dup @ 1 + !
+        end
+        seen b @ 40 + @ 1 + 8 ir_calloc !
+        work 24 c-xmalloc !
+        work @ vec-init
+        blk b @ 32 + @ bc @ 352 * + !
+        ok b @ d @ bc @ ci @ defb @ defp @ blk @ ci @ 1 + ir_twice_block !
+        work @ blk @ ir_twice_succ
+        while ok @ if work @ 8 + @ 0 != else 0 end do
+            t work @ @ work @ 8 + @ 1 - 3 shl + @ !
+            work @ 8 + dup @ 1 - !
+            t @ 0 >= if seen @ t @ 3 shl + @ not else 0 end if
+                seen @ t @ 3 shl + 1 !
+                blk b @ 32 + @ t @ 352 * + !
+                ok b @ d @ bc @ ci @ defb @ defp @ blk @ 0 ir_twice_block !
+                work @ blk @ ir_twice_succ
+            end
+        end
+        work @ vec-free
+        work @ c-free
+        seen @ c-free
+        defb @ c-free
+        defp @ c-free
+        b @ d @ ir_dom_free
+        d @ c-free
+        ok @
+    end
+end
+
+#ir_twice_ok [* | b] -> [* | r]
+# Whether each call in it that returns twice is ir_twice_at's.
+word ir_twice_ok
+    0 0 0 0
+    with b oi bi blk i in
+        oi 0 !
+        while oi @ b @ 64 + @ u< do
+            bi b @ 56 + @ oi @ 3 shl + @ !
+            blk b @ 32 + @ bi @ 352 * + !
+            i 0 !
+            while i @ blk @ 40 + @ u< do
+                b @ 8 + @ blk @ 32 + @ i @ 3 shl + @ 120 * +
+                dup ci32@ 30 == swap 113 + c@ 0 != and if
+                    b @ bi @ i @ ir_twice_at not if 0 ret end
+                end
+                i dup @ 1 + !
+            end
+            oi dup @ 1 + !
+        end
+        1
     end
 end
 

@@ -46,8 +46,10 @@
 #
 # l2s's eval (eval.sl, l2 repl) runs tries as a program does.
 #
-# A word holding a try is compiled as at -O2 under -O3 (its _try_save
-# returns twice, as C's setjmp); every level keeps the registers a caller
+# Under -O3 a word holding a try is compiled with its stacks in memory
+# across the try (its _try_save returns twice, as C's setjmp), or as at
+# -O2 when the code after the try reads a value made before it or the try
+# is inside a `with` block; every level keeps the registers a caller
 # relies on across a call (rbx, r14, r15) as they were at try.
 
 import stdlib.sl

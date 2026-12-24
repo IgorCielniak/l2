@@ -1689,6 +1689,34 @@ word ssa-with-word
     end
 end
 
+#ssa-cb-asm [*, entry | name] -> [* | AsmDefinition]
+# A callback's word (NAME.cb, l2s's code as text): an :asm word pushing
+# the address of its C entry ([*] -> [* | fn]), called (its code, the
+# entry's label after the stub's ret, not copied: the code's text holds
+# the entry, and the call keeps it written).
+word ssa-cb-asm
+    AsmDefinition.size c-zalloc
+    with e s d in
+        d @ AsmDefinition.name + s @ !
+        d @ AsmDefinition.l2s_entry + e @ !
+        s @ dup c-strlen 3 - ct_strndup ssa-word-label-new
+        with lab in
+            tx-begin "    lea rax, [rel l2cb_" tx-append lab @ tx-cstr
+            "]\n    sub r12, 8\n    mov [r12], rax\n    ret\nl2cb_" tx-append lab @ tx-cstr ":\n" tx-append
+            d @ AsmDefinition.body + tx-string !
+        end
+        d @ AsmDefinition.fx +
+        with fx in
+            fx @ StackEffect.exact + 1 !
+            fx @ StackEffect.has_in + 1 !
+            fx @ StackEffect.has_out + 1 !
+            fx @ StackEffect.in + 0 !
+            fx @ StackEffect.out + 1 !
+        end
+        d @
+    end
+end
+
 #c-dictionary_lookup [*, dict | name] -> [* | Word]
 # l2c's dictionary_lookup (a name not known: a word the
 # form refuses).
@@ -1715,6 +1743,10 @@ word c-dictionary_lookup
                 w @ Word.returns_twice + f @ 0x1000000000 band 0 != !
                 w @ Word.noreturn + f @ 0x800000000 band 0 != !
                 w @ Word.runtime_only + f @ 2048 band 0 != !
+                f @ 0x200000 band if
+                    w @ Word.asm_def + e @ s @ ssa-cb-asm !
+                    w @ ret
+                end
                 e @ extern? if
                     e @ 40 + @
                     with sig in

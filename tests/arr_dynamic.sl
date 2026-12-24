@@ -8,7 +8,7 @@ word main
 
     dup da_len puti cr
     dup da_cap puti cr
-    dup da_data over 24 + == puti cr
+    dup da_data over 32 + == puti cr
 
     # da_push
     dup 10 da_push

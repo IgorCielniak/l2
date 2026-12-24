@@ -7,6 +7,7 @@
 #   [hm + 24]  vals_ptr  (qword)  — pointer to values array (cap * 8 bytes)
 #   [hm + 32]  flags_ptr (qword)  — pointer to flags array  (cap bytes, 0=empty 1=live 2=tombstone)
 #   [hm + 40]  tombstones (qword) — number of tombstone slots
+#   [hm + 48]  allocator  (qword) — the map's memory comes from it (0: blk.sl's)
 #
 # Keys and values are 64-bit integers. For string keys, store
 # a hash or pointer; the caller is responsible for hashing.
@@ -51,9 +52,9 @@ word hm_flags 32 + @ end
 
 # ── Constructor / Destructor ──────────────────────────────────
 
-#__hm_arrays [* | cap] -> [* | keys]
-# The arrays of cap slots, zeroed (by mmap).
-word __hm_arrays 17 * blk_alloc0 end
+#__hm_arrays [*, cap | A] -> [* | keys]
+# The arrays of cap slots, zeroed.
+word __hm_arrays swap 17 * a_alloc0 end
 
 #__hm_set_arrays [*, hm, keys | cap] -> [* | hm]
 # Puts the capacity and the arrays at keys (from __hm_arrays) in hm.
@@ -67,22 +68,35 @@ word __hm_set_arrays
     end
 end
 
-#hm_new [* | cap_hint] -> [* | hm]
-# Create a new hash map. Capacity is rounded up to next power of 2 (min 8).
-word hm_new
-    dup 8 < if drop 8 end
+#hm_new_in [*, cap_hint | A] -> [* | hm]
+# As hm_new, its memory from the allocator A (blk.sl; 0 is hm_new's own): the map
+# keeps it for its growth and hm_free.
+word hm_new_in
+    swap dup 8 < if drop 8 end
     # Round up to power of 2
     1 while 2dup swap < do 2 * end nip
     # the header (zeroed: no entries, no tombstones), then the arrays
-    48 blk_alloc0
-    over __hm_arrays rot __hm_set_arrays
+    swap with cap a in
+        a @ 56 a_alloc0
+        dup 48 + a @ !
+        cap @ a @ __hm_arrays
+        cap @ __hm_set_arrays
+    end
 end
+
+#hm_new [* | cap_hint] -> [* | hm]
+# Create a new hash map. Capacity is rounded up to next power of 2 (min 8).
+word hm_new 0 hm_new_in end
+
+#hm_allocator [* | hm] -> [* | A]
+# The allocator the map's memory comes from (0: blk.sl's).
+word hm_allocator 48 + @ end
 
 #hm_free [* | hm] -> [*]
 # Free a hash map and all its internal buffers.
 word hm_free
-    dup hm_keys over hm_cap 17 * blk_free
-    48 blk_free
+    dup hm_allocator over dup hm_keys swap hm_cap 17 * a_free
+    dup hm_allocator swap 56 a_free
 end
 
 # ── Core probe: find slot in assembly ─────────────────────────
@@ -244,10 +258,10 @@ end
 word __hm_resize
     over hm_keys 2 pick hm_cap
     with hm cap old ocap in
-        hm @ cap @ __hm_arrays cap @ __hm_set_arrays
+        hm @ cap @ hm @ hm_allocator __hm_arrays cap @ __hm_set_arrays
         dup 0 !  40 + 0 !
         hm @ old @ ocap @ __hm_move
-        old @ ocap @ 17 * blk_free
+        hm @ hm_allocator old @ ocap @ 17 * a_free
         hm @
     end
 end

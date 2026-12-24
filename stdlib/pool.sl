@@ -29,6 +29,7 @@
 # The first object starts at first chunk + 72.
 
 import stdlib.sl
+import blk.sl
 
 #pool_new [* | object_size] -> [* | pool]
 # A new pool of objects of object_size bytes (rounded up to a multiple of
@@ -108,4 +109,35 @@ word pool_free
         dup @ swap dup 8 + @ free
     end
     drop
+end
+
+#__pool_fit [*, size | pool] -> [* | pool]
+# Ends the program when size is more than the pool's objects.
+word __pool_fit
+    swap over pool_object_size > if "pool allocator: block larger than the pool's objects" die end
+end
+
+#__pool_alloc [*, size | pool] -> [* | addr]
+word __pool_alloc __pool_fit pool_alloc end
+
+#__pool_free [*, ptr, size | pool] -> [*]
+word __pool_free swap drop swap pool_release end
+
+#__pool_realloc [*, ptr, old, new | pool] -> [* | ptr']
+word __pool_realloc
+    with p o n a in
+        n @ a @ __pool_fit drop
+        p @
+    end
+end
+
+#pool_allocator [* | pool] -> [* | A]
+# An allocator (blk.sl) of the pool's objects, for a container's `_new_in` word:
+# every block is one object, so a block may be no larger than the pool's
+# objects (a larger one ends the program) and a container made in it must not
+# outgrow one.  Free the record with allocator_free (the pool stays).
+word pool_allocator
+    with a in
+        q( a | a @ __pool_alloc ) q( a | a @ __pool_free ) q( a | a @ __pool_realloc ) allocator_new
+    end
 end

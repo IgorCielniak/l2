@@ -7076,8 +7076,8 @@ word ex-sort
                     g_bang @ if k @ 1 - swap - end
                     with i in
                         # (u: one of each, the ones after it the same in the order)
-                        g_sort_how @ 4 band i @ 0 > and if
-                            g_bang @ if i @ 1 + else i @ 1 - end
+                        g_sort_how @ 4 band i @ 0 > and g_bang @ not and if
+                            i @ 1 -
                             sl @ da_data swap 16 * + sl @ da_data i @ 16 * + sort-cmp 0 ==
                         else 0 end
                         g_bang @ g_sort_how @ 4 band and i @ k @ 1 - < and if

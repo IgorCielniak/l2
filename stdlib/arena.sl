@@ -31,6 +31,7 @@
 
 import stdlib.sl
 import hma.sl
+import blk.sl
 
 #__arena_chunk [*, heap | size] -> [* | chunk]
 # A chunk of size bytes (a multiple of 16), from the heap or mapped, its
@@ -203,4 +204,27 @@ word arena_chunks
     @ 0 swap
     while dup 0 != do @ swap 1 + swap end
     drop
+end
+
+#__arena_realloc [*, ptr, old, new | arena] -> [* | ptr']
+# The block made new bytes: itself when it is big enough, else a new one with
+# the old bytes (0 when there is no memory); the old one stays in the arena.
+word __arena_realloc
+    with p o n a in
+        n @ o @ <= if p @ ret end
+        a @ n @ arena_alloc
+        dup 0 == if ret end
+        dup p @ o @ memcpy 2drop
+    end
+end
+
+#arena_allocator [* | arena] -> [* | A]
+# An allocator (blk.sl) of the arena's memory, for a container's `_new_in` word.
+# A free gives nothing back (the arena's own reset or free does), a growth takes
+# a new block, and when the arena has no memory the block is 0.  Free the
+# record with allocator_free (the arena stays).
+word arena_allocator
+    with a in
+        q( a | a @ swap arena_alloc ) q( 2drop ) q( a | a @ __arena_realloc ) allocator_new
+    end
 end

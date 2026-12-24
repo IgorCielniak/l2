@@ -16,6 +16,7 @@
 
 import stdlib.sl
 import hma.sl
+import blk.sl
 
 #__slab_reserve [*] -> [*]
 word __slab_reserve
@@ -185,4 +186,12 @@ word slab_realloc
         dup p @ cap @ memmove
         p @ slab_free
     end
+end
+
+#slab_allocator [*] -> [* | A]
+# An allocator (blk.sl) of slab's blocks, for a container's `_new_in` word: a
+# free puts the block back on its list, a growth is slab_realloc.  Free the
+# record with allocator_free.
+word slab_allocator
+    q( slab_alloc ) q( drop slab_free ) q( nip slab_realloc ) allocator_new
 end

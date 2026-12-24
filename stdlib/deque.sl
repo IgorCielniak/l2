@@ -14,12 +14,13 @@
 # push words leave the deque on the stack, so calls chain.  Popping an
 # empty deque gives 0 (check dq_empty? or dq_len first when 0 is a value).
 #
-# Layout (32 bytes, hma.sl; the buffer is a blk.sl block, a mapping of its own
+# Layout (40 bytes, hma.sl; the buffer is a blk.sl block, a mapping of its own
 # over BLK_BIG bytes):
 #   [dq + 0]   buffer address
 #   [dq + 8]   capacity, a power of two
 #   [dq + 16]  buffer index of the front element
 #   [dq + 24]  length
+#   [dq + 32]  allocator the memory comes from (0: blk.sl's)
 
 import stdlib.sl
 import blk.sl
@@ -38,26 +39,36 @@ word dq_empty? 24 + @ 0 == end
 # two).
 word dq_cap 8 + @ end
 
-#dq_new [* | cap_hint] -> [* | dq]
-# An empty deque with room for cap_hint cells (rounded up to a power of
-# two, at least 8).
-word dq_new
-    8 max
+#dq_new_in [*, cap_hint | A] -> [* | dq]
+# As dq_new, its memory from the allocator A (blk.sl; 0 is dq_new's own): the
+# deque keeps it for its growth and dq_free.
+word dq_new_in
+    swap 8 max
     1 while 2dup swap < do 2 * end nip
-    with cap in
-        32 halloc
-        dup cap @ 8 * blk_alloc !
+    swap with cap a in
+        a @ 40 a_alloc
+        dup a @ cap @ 8 * a_alloc !
         dup 8 + cap @ !
         dup 16 + 0 !
         dup 24 + 0 !
+        dup 32 + a @ !
     end
 end
+
+#dq_new [* | cap_hint] -> [* | dq]
+# An empty deque with room for cap_hint cells (rounded up to a power of
+# two, at least 8).
+word dq_new 0 dq_new_in end
+
+#dq_allocator [* | dq] -> [* | A]
+# The allocator the deque's memory comes from (0: blk.sl's).
+word dq_allocator 32 + @ end
 
 #dq_free [* | dq] -> [*]
 # Frees the deque and its buffer.
 word dq_free
-    dup @ over 8 + @ 8 * blk_free
-    hfree
+    dup dq_allocator over dup @ swap 8 + @ 8 * a_free
+    dup dq_allocator swap 40 a_free
 end
 
 #__dq_slot [*, dq | i] -> [* | addr]
@@ -70,12 +81,13 @@ end
 # Doubles the buffer when it is full, moving the elements to its start.
 word __dq_grow
     dup 24 + @ over 8 + @ == if
-        dup 8 + @ over 16 + @ over 2 * 8 * blk_alloc
+        dup 8 + @ over 16 + @
+        2 pick dq_allocator 2 pick 2 * 8 * a_alloc
         with q cap h nd in
             # the front part runs to the end of the old buffer, the rest wrapped to its start
             nd @ q @ @ h @ 8 * + cap @ h @ - 8 * memcpy 2drop
             nd @ cap @ h @ - 8 * + q @ @ h @ 8 * memcpy 2drop
-            q @ @ cap @ 8 * blk_free
+            q @ dq_allocator q @ @ cap @ 8 * a_free
             q @ nd @ !
             q @ 8 + cap @ 2 * !
             q @ 16 + 0 !

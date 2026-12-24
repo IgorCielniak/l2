@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- stdlib: containers take an allocator (a record of alloc, free and realloc quotations): `da_new_in`, `hm_new_in`, `pq_new_in`, `dq_new_in`, `strbuf_new_in`, with `allocator_hma`, `arena_allocator`, `pool_allocator`, `slab_allocator` and `allocator_free`; the plain constructors are the same words with allocator 0 (the headers of dyn_arr, hashmap, pq, deque and strbuf grew by a cell); fixed: lev's `:sort! u` read a cell past its lines.
 - stdlib: blk.sl (`blk_alloc`, `blk_free`, `blk_realloc`): the containers' blocks come from hma up to 256 KiB and are a mapping of their own above, grown with mremap (growing a dyn_arr to 100M cells: 1.6 s and 1 GB peak, now 0.9 s and 760 MB); dyn_arr and hashmap no longer map a page per container; `pq_pop` leaves the queue on the stack (`[* | pq] -> [*, pq, priority | value]`); fixed: `strbuf_append` of a part of its own buffer read freed memory when the buffer moved.
 - stdlib: `strlen` reads eight bytes at a time (about 9 times faster on a long string); `isatty` needs no
   allocation (one system call); `term_goto` writes its escape sequence at once, `fmt.sl`'s padding in

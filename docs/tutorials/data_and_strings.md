@@ -1058,6 +1058,48 @@ kept
 `json.sl` puts each parsed document in an arena of its own, which is why freeing a
 large parsed tree costs one call; `json_parse_in` parses into an arena you give it.
 
+### Containers in an allocator
+
+The containers take their memory from `blk.sl` by default: `halloc` up to 256 KiB, a
+mapping of their own above (grown with `mremap`, so a very large array does not copy
+as it grows). Each also has a `_new_in` word taking an allocator, a record of three
+quotations (alloc, free, realloc) that the container keeps for its growth and its free:
+`da_new_in`, `hm_new_in`, `pq_new_in`, `dq_new_in` and `strbuf_new_in` (the
+allocator is the last argument, and `da_allocator`, `hm_allocator`, ... read it back;
+`da_clone` makes its copy in the same one). The allocators are made by
+`allocator_hma` (the default), `arena_allocator`, `pool_allocator` and `slab_allocator`, and
+freed with `allocator_free` (the arena, the pool stay). An arena's free does nothing and
+its growth takes a new block, so everything goes at once with the arena; a pool's blocks
+are one object each, so a container in it must fit one (a larger block ends the program).
+
+```l2
+import stdlib.sl
+import arena.sl
+import dyn_arr.sl
+import hashmap.sl
+
+word main
+  65536 arena_new
+  dup arena_allocator                   # the arena as an allocator
+  4 over da_new_in                      # a growable array in it
+  100 upto da_push end
+  dup da_len puti " cells" puts
+  da_free                               # gives nothing back: the arena owns it
+  8 over hm_new_in
+  3 30 hm_set
+  3 hm_get puti 32 putc puti cr
+  hm_free
+  allocator_free
+  arena_free                            # the array and the map, at once
+  0
+end
+```
+
+```output
+100 cells
+1 30
+```
+
 ## Reading data from files
 
 `fs.sl`'s `file_read` reads a whole file into a heap string (`ok` is 0 on failure,

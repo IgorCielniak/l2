@@ -8,10 +8,25 @@
 # of the two a block is follows from its size, so the size is given again to
 # blk_free and blk_realloc (as alloc's free takes it).  The containers (dyn_arr,
 # hashmap, pq, deque, strbuf) take their memory from these.
+#
+# An allocator is a record of three quotations (24 bytes), what a container
+# made by its `_new_in` word (`da_new_in`, `hm_new_in`, `pq_new_in`,
+# `dq_new_in`, `strbuf_new_in`) takes its memory from, in place of the
+# default (0, the blk_ words):
+#
+#   [A + 0]   alloc    [* | size] -> [* | ptr]
+#   [A + 8]   free     [*, ptr | size] -> [*]           (nothing, when the memory is
+#                                                        given back all at once)
+#   [A + 16]  realloc  [*, ptr, old | new] -> [* | ptr']  (the first bytes kept)
+#
+# Made by allocator_new, allocator_hma, arena_allocator, pool_allocator and
+# slab_allocator; freed with allocator_free (the container first).  The
+# memory alloc gives need not be zeroed.
 
 import stdlib.sl
 import hma.sl
 import mem.sl
+import quot.sl
 
 # The size above which a block is a mapping of its own.
 const BLK_BIG 262144
@@ -53,5 +68,62 @@ word blk_realloc
         new @ blk_alloc
         dup p @ old @ new @ min memcpy 2drop
         p @ old @ blk_free
+    end
+end
+
+#allocator_new [*, alloc_q, free_q | realloc_q] -> [* | A]
+# An allocator of the three quotations (see above); free it with
+# allocator_free.
+word allocator_new
+    24 halloc
+    with a f r h in
+        h @ a @ !
+        h @ 8 + f @ !
+        h @ 16 + r @ !
+        h @
+    end
+end
+
+#allocator_free [* | A] -> [*]
+# Frees the record and the quotations in it (a static quotation: nothing).
+word allocator_free
+    dup @ qfree dup 8 + @ qfree dup 16 + @ qfree hfree
+end
+
+#allocator_hma [*] -> [* | A]
+# An allocator of the blk_ words: what a container with no allocator uses (hma,
+# a mapping of its own over BLK_BIG bytes).
+word allocator_hma
+    q( blk_alloc ) q( blk_free ) q( blk_realloc ) allocator_new
+end
+
+#a_alloc [*, A | size] -> [* | ptr]
+# size bytes from the allocator A (0: blk_alloc).
+word a_alloc
+    over if swap @ qcall else nip blk_alloc end
+end
+
+#a_alloc0 [*, A | size] -> [* | ptr]
+# size zeroed bytes from the allocator A.
+word a_alloc0
+    over 0 == if nip blk_alloc0 ret end
+    dup >r a_alloc dup r> memzero
+end
+
+#a_free [*, A, ptr | size] -> [*]
+# Gives a block from a_alloc back (its size given again).
+word a_free
+    2 pick if rot 8 + @ qcall else rot drop blk_free end
+end
+
+#a_realloc [*, A, ptr, old | new] -> [* | ptr']
+# The block made new bytes (old is its size now), its first bytes kept.
+word a_realloc
+    with a p o n in
+        a @ if
+            p @ o @ n @ a @ 16 + @ qcall
+        else
+            p @ o @ n @ blk_realloc
+        end
     end
 end

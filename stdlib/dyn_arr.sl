@@ -3,11 +3,13 @@
 # Layout at address `arr`:
 #   [arr + 0]  len   (qword)
 #   [arr + 8]  cap   (qword)
-#   [arr + 16] data  (qword)  = arr + 24
-#   [arr + 24] elements (cap * 8 bytes)
+#   [arr + 16] data  (qword)  = arr + 32
+#   [arr + 24] allocator (qword) the array's memory comes from (0: blk.sl's)
+#   [arr + 32] elements (cap * 8 bytes)
 #
-# Allocation: blk.sl's blocks, the header and the elements in one: from hma
-# up to BLK_BIG bytes, a mapping of its own above.
+# Allocation: blk.sl's blocks (or those of the allocator da_new_in was
+# given), the header and the elements in one: from hma up to BLK_BIG bytes,
+# a mapping of its own above.
 # Growth: a new block, the elements copied, the old block freed (a mapping
 # is grown with mremap instead).
 
@@ -20,22 +22,30 @@ import quot.sl
 # with room for twice as many; std_arr is unchanged.  Free it with
 # da_free.
 word arr>da
-    dup @ dup dup 2 * 3 + 8 * blk_alloc dup rot !
-    dup rot 2 * swap 8 + swap ! dup 16 +
-    dup 8 + dup -rot ! 0 swap 3 pick dup @
-    8 * swap 8 + swap memcpy 2drop drop nip
+    dup @ with src n in
+        n @ 2 * da_new
+        dup da_data src @ 8 + n @ 8 * memcpy 2drop
+        dup n @ !
+    end
+end
+
+#da_new_in [*, cap | A] -> [* | arr]
+# As da_new, its memory from the allocator A (blk.sl; 0 is da_new's own): the
+# array keeps it for its growth and da_free, and da_clone's copy takes it too.
+word da_new_in
+    swap dup 1 < if drop 1 end swap
+    with cap a in
+        a @ cap @ 8 * 32 + a_alloc
+        dup 0 !                        # len = 0
+        dup 8 + cap @ !                # cap = requested cap
+        dup 32 + over 16 + swap !      # data = arr + 32
+        dup 24 + a @ !
+    end
 end
 
 #da_new [* | cap] -> [* | arr]
 # Create a new array with given initial capacity (minimum 1)
-word da_new
-    dup 1 < if drop 1 end
-    dup 8 * 24 + blk_alloc
-    dup 0 !                        # len = 0
-    over over 8 + swap !           # cap = requested cap
-    dup 24 + over 16 + swap !      # data = arr + 24
-    nip
-end
+word da_new 0 da_new_in end
 
 #da_len [* | arr] -> [* | len]
 # The number of elements in the array.
@@ -52,8 +62,12 @@ word da_data 16 + @ end
 #da_free [* | arr] -> [*]
 # Frees the array: its header and elements, sized by its capacity.
 word da_free
-    dup da_cap 8 * 24 + blk_free
+    dup da_allocator swap dup da_cap 8 * 32 + a_free
 end
+
+#da_allocator [* | arr] -> [* | A]
+# The allocator the array's memory comes from (0: blk.sl's).
+word da_allocator 24 + @ end
 
 #da_reserve [*, arr | cap] -> [* | arr]
 # Ensures capacity >= cap; returns (possibly moved) arr pointer.
@@ -67,9 +81,9 @@ word da_reserve
     else
         # The block made bigger, its header and elements kept (a mapping
         # grows in place); then the new capacity and data address
-        dup dup da_cap 8 * 24 + 3 pick 8 * 24 + blk_realloc
+        dup da_allocator over dup da_cap 8 * 32 + 4 pick 8 * 32 + a_realloc
         2 pick over 8 + swap !
-        dup 24 + over 16 + swap !
+        dup 32 + over 16 + swap !
         nip nip
     end
 end
@@ -130,7 +144,7 @@ end
 # 1); the original is unchanged.  Free it with da_free.
 word da_clone
     dup da_len
-    dup da_new
+    dup 2 pick da_allocator da_new_in
 
     dup da_data
     3 pick da_data

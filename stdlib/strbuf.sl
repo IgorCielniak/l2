@@ -15,11 +15,12 @@
 # buffer grows as needed (to at least twice its size), so the address
 # strbuf_str returns is valid only until the next append.
 #
-# Layout (24 bytes, heap allocated; the data is a blk.sl block, a mapping of
+# Layout (32 bytes, heap allocated; the data is a blk.sl block, a mapping of
 # its own over BLK_BIG bytes):
 #   [sb + 0]   data address
 #   [sb + 8]   length
 #   [sb + 16]  capacity
+#   [sb + 24]  allocator the memory comes from (0: blk.sl's)
 
 import stdlib.sl
 import hma.sl
@@ -37,26 +38,36 @@ word strbuf_len 8 + @ end
 # The number of bytes the buffer holds before it has to grow.
 word strbuf_cap 16 + @ end
 
-#strbuf_new [* | capacity] -> [* | sb]
-# A new, empty buffer with room for `capacity` bytes (at least 16).
-word strbuf_new
-    16 max
-    with cap in
-        24 halloc
+#strbuf_new_in [*, capacity | A] -> [* | sb]
+# As strbuf_new, its memory from the allocator A (blk.sl; 0 is strbuf_new's
+# own): the buffer keeps it for its growth and strbuf_free.
+word strbuf_new_in
+    swap 16 max swap
+    with cap a in
+        a @ 32 a_alloc
         dup 0 == if "strbuf: out of memory" die end
-        cap @ blk_alloc
+        a @ cap @ a_alloc
         dup 0 == if "strbuf: out of memory" die end
         over swap !
         dup 8 + 0 !
         dup 16 + cap @ !
+        dup 24 + a @ !
     end
 end
+
+#strbuf_new [* | capacity] -> [* | sb]
+# A new, empty buffer with room for `capacity` bytes (at least 16).
+word strbuf_new 0 strbuf_new_in end
+
+#strbuf_allocator [* | sb] -> [* | A]
+# The allocator the buffer's memory comes from (0: blk.sl's).
+word strbuf_allocator 24 + @ end
 
 #strbuf_free [* | sb] -> [*]
 # Frees the buffer and its contents.
 word strbuf_free
-    dup strbuf_data over strbuf_cap blk_free
-    hfree
+    dup strbuf_allocator over dup strbuf_data swap strbuf_cap a_free
+    dup strbuf_allocator swap 32 a_free
 end
 
 #strbuf_detach [* | sb] -> [*, addr | len]
@@ -65,12 +76,12 @@ end
 # str_free.
 word strbuf_detach
     0 strbuf_append_char
-    dup strbuf_cap blk_big? if
-        # a mapping of its own: the string is copied to a block str_free takes
+    dup strbuf_cap blk_big? over strbuf_allocator or if
+        # a mapping of its own, or an allocator's block: the string is copied
+        # to a block str_free takes
         dup strbuf_len dup halloc
         dup 3 pick strbuf_data 3 pick memcpy 2drop
-        2 pick strbuf_data 3 pick strbuf_cap blk_free
-        rot hfree
+        2 pick strbuf_free rot drop
         swap 1 - ret
     end
     dup strbuf_data over strbuf_len 1 -
@@ -106,7 +117,7 @@ word strbuf_reserve
             dup 0 < if "strbuf: out of memory" die end
             sb @ strbuf_cap 2 * max
             with cap in
-                sb @ strbuf_data sb @ strbuf_cap cap @ blk_realloc
+                sb @ strbuf_allocator sb @ strbuf_data sb @ strbuf_cap cap @ a_realloc
                 dup 0 == if "strbuf: out of memory" die end
                 sb @ swap !
                 sb @ 16 + cap @ !

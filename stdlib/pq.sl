@@ -10,11 +10,12 @@
 # comes out first; entries with equal priorities come out in the order they
 # were pushed.  push and pop take O(log n) time.
 #
-# Layout (32 bytes, heap allocated):
+# Layout (40 bytes, heap allocated):
 #   [pq + 0]   entries address
 #   [pq + 8]   number of entries
 #   [pq + 16]  capacity (entries)
 #   [pq + 24]  next insertion number
+#   [pq + 32]  allocator the memory comes from (0: blk.sl's)
 # Each entry is 24 bytes: priority, insertion number, value.
 
 import stdlib.sl
@@ -22,22 +23,34 @@ import blk.sl
 import arr.sl
 import quot.sl
 
+#pq_new_in [* | A] -> [* | pq]
+# As pq_new, its memory from the allocator A (blk.sl; 0 is pq_new's own): the
+# queue keeps it for its growth and pq_free.
+word pq_new_in
+    with a in
+        a @ 40 a_alloc
+        dup a @ 8 24 * a_alloc !
+        dup 8 + 0 !
+        dup 16 + 8 !
+        dup 24 + 0 !
+        dup 32 + a @ !
+    end
+end
+
 #pq_new [*] -> [* | pq]
 # A new, empty queue with room for 8 entries (it grows as needed); free
 # it with pq_free.
-word pq_new
-    32 halloc
-    dup 8 24 * blk_alloc !
-    dup 8 + 0 !
-    dup 16 + 8 !
-    dup 24 + 0 !
-end
+word pq_new 0 pq_new_in end
+
+#pq_allocator [* | pq] -> [* | A]
+# The allocator the queue's memory comes from (0: blk.sl's).
+word pq_allocator 32 + @ end
 
 #pq_free [* | pq] -> [*]
 # Frees the queue and its entries.
 word pq_free
-    dup @ over 16 + @ 24 * blk_free
-    32 blk_free
+    dup pq_allocator over dup @ swap 16 + @ 24 * a_free
+    dup pq_allocator swap 40 a_free
 end
 
 #pq_len [* | pq] -> [* | n]
@@ -143,7 +156,7 @@ end
 word pq_push
     with q p v in
         q @ pq_len q @ 16 + @ >= if
-            q @ dup @ q @ 16 + @ 24 * q @ 16 + @ 2 * 24 * blk_realloc !
+            q @ q @ pq_allocator q @ @ q @ 16 + @ 24 * q @ 16 + @ 2 * 24 * a_realloc !
             q @ 16 + dup @ 2 * !
         end
         q @ q @ pq_len __pq_entry

@@ -3,7 +3,7 @@
 # the words made when they are first used, the kinds of all of them,
 # --emit-structs and the program's model read it.
 #
-# A struct is an id into sr-tab, 88 bytes each: its name (address, length),
+# A struct is an id into sr-tab, 96 bytes each: its name (address, length),
 # its size, its alignment, its form (0 struct, 1 cstruct, 2 cunion), its
 # first field (an id) and how many it has, the struct before it in its hash
 # chain (an id + 1), and the file and the line of its name.
@@ -32,7 +32,7 @@ global sf-tn
 global sf-counted
 
 #sr-ent [* | id] -> [* | addr]
-inline word sr-ent 88 * sr-tab @ + end
+inline word sr-ent 96 * sr-tab @ + end
 #sf-ent [* | id] -> [* | addr]
 inline word sf-ent 88 * sf-tab @ + end
 
@@ -134,13 +134,15 @@ word sf-size dup 24 + @ swap 40 + @ dup 0 < if drop else * end end
 word sr-end
     let size align form in
         sr-buckets @ not if sr-buckets 2048 halloc ! sr-buckets @ 2048 0 fill-bytes end
-        sr-tab sr-n sr-cap 88 sr-room
+        sr-tab sr-n sr-cap 96 sr-room
         struct-name @ struct-name-len @ sr-bucket sr-n @ sr-ent
         let b s in
             s struct-name @ ! s 8 + struct-name-len @ ! s 16 + size ! s 24 + align ! s 32 + form !
             s 40 + sf-first @ ! s 48 + sf-n @ sf-first @ - !
             s 56 + b @ !
             s 64 + gen-at 8 + @ ! s 72 + gen-at 16 + @ ! s 80 + 0 !
+            # (where its words are made: its name, or the token ct-struct-record ran at)
+            s 88 + form 3 == if gen-at @ else struct-name @ end !
             sr-n sr-n @ 1 + !
             b sr-n @ !
         end
@@ -284,6 +286,44 @@ word field-read
     end
 end
 
+#b-struct-record [*] -> [*]
+# ct-struct-record [*, name, size | fields] -> [*]: the name's struct, a list
+# of maps of its fields (name, offset, type: as `field NAME TYPE` has it).
+# Its fields' words are made as those of a `struct`, its kind a pointer.
+word b-struct-record
+    2 cpop-kind "[ct-argument-type] ct-struct-record: the size must be an integer" 0 cpop-int-as "ct-struct-record" cpop-string-for
+    tok @ tok-len @ gen-at @ gen-at 8 + @ gen-at 16 + @
+    let fields size name t tn ga gf gl in
+        name str-text struct-name-len swap ! struct-name swap !
+        gen-place
+        kd-init sr-begin
+        fields @ for i in
+            fields i list-at val@
+            let k m in
+                k 8 == if m "name" map-str-field m "type" map-str-field m "offset" map-lookup else 0 0 0 0 0 end
+                let fname type ok off found in
+                    fname 0 == type 0 == or found 0 == or ok or if
+                        "[ct-argument-type] ct-struct-record: a field is a map of a name, an offset and a type" fail-tok
+                    end
+                    type str-text tok-len swap ! tok swap !
+                    sf-type
+                    let fsize acc st new known in
+                        known not if
+                            fname str-text sf-type-error tok t ! tok-len tn !
+                            ret
+                        end
+                        fname str-text off fsize acc -1 st type str-text sf-add
+                        sf-n @ 1 - sf-ent 80 + new !
+                    end
+                    tok t ! tok-len tn !
+                end
+            end
+        end
+        size 8 3 sr-end
+        gen-at ga ! gen-at 8 + gf ! gen-at 16 + gl !
+    end
+end
+
 #sr-emit [*] -> [*]
 # --emit-structs: `struct NAME SIZE ALIGN FORM`, then a line a field,
 # `field NAME.FIELD OFFSET SIZE COUNT TYPE` (SIZE of all its elements,
@@ -311,7 +351,7 @@ end
 
 #sr-form-name [* | form] -> [*, addr | n]
 word sr-form-name
-    match [0] => "struct" [1] => "cstruct" [_] => "cunion" end
+    match [0] => "struct" [1] => "cstruct" [2] => "cunion" [_] => "record" end
 end
 
 
@@ -527,7 +567,7 @@ word sw-compile
         let t tn in
             sw-s @ sr-ent
             let r in
-                gen-at r @ ! gen-at 8 + r 64 + @ ! gen-at 16 + r 72 + @ !
+                gen-at r 88 + @ ! gen-at 8 + r 64 + @ ! gen-at 16 + r 72 + @ !
             end
             gen-at 24 + t ! gen-at 32 + t tn + !
             t tn compile-late
@@ -539,7 +579,7 @@ end
 # The definition is a struct's own word of that name (made at the struct's
 # name).
 word sw-own?
-    dup @ over 8 + @ sw-read if lw-rec 56 + @ sw-s @ sr-ent @ == else drop 0 end
+    dup @ over 8 + @ sw-read if lw-rec 56 + @ sw-s @ sr-ent 88 + @ == else drop 0 end
 end
 
 #sr-used? [* | struct] -> [* | flag]

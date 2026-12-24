@@ -890,6 +890,9 @@ kind that takes one cell (a `str` takes two: write a `ptr` and an `int`).
 | `Shape.size`, `Shape.count` | the bytes of the largest case's record, and the number of cases |
 | `Shape.free` | `[* \| s] -> [*]`: frees a record a constructor made (not the values its fields point to) |
 
+On a `let` name with the variant's kind a field is `s.rect.w@` and `w s.rect.w!`, as a
+struct's (see [`let` locals](#let-locals)): `let s:Shape in s.rect.w@ s.rect.h@ * end`.
+
 A constructor allocates its own case's size; to write another case over a record,
 give `.at` one of `Shape.size` bytes.
 

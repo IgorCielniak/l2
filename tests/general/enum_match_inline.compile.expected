@@ -1,0 +1,7 @@
+warning[ct-warning-raised]: match on Hue (line 47) has no clause for blue and no [_] clause
+  --> enum_match_inline.sl:50:5
+     |
+  50 |     end
+     |     ^^^
+
+1 warning(s) emitted

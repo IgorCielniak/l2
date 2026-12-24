@@ -50,7 +50,7 @@
 # Under -O3 a word holding a try is compiled with its stacks in memory
 # across the try (its _try_save returns twice, as C's setjmp), or as at
 # -O2 when the code after the try reads a value made before it or the try
-# is inside a `with` block; every level keeps the registers a caller
+# is inside a `with` block or a `for` loop, or over cells `>r` moved; every level keeps the registers a caller
 # relies on across a call (rbx, r14, r15) as they were at try.
 
 import stdlib.sl
@@ -69,7 +69,7 @@ import hma.sl
 #   +16  how many records were ever taken
 #   +24  the innermost finally part running (0: none; async.sl and gen.sl
 #        keep it per task and generator): a record, its first cell the
-#        pending error (1 is none: 1 is never an address), at +64 the
+#        pending error (__EXC_NONE: none), at +64 the
 #        finally part around it
 #   +32  the records, 120 bytes each:
 #         rbx, rbp, r12, r13, r14, r15, rsp, the address to go on at,
@@ -81,6 +81,8 @@ import hma.sl
 const __EXC_RECORDS 32
 const __EXC_MAX 256
 const __EXC_REC_SIZE 120
+# (no pending error: not a code, not an address)
+const __EXC_NONE -9223372036854775808
 
 
 #__exc_mem [*] -> [* | addr]
@@ -426,7 +428,7 @@ word throw_msg 1 -rot err_new throw end
 noreturn
 
 #__fin_push [* | err] -> [*]
-# A finally part's pending error (1: none) is kept.
+# A finally part's pending error is kept.
 word __fin_push
     __exc_mem @ dup if dup 64 + @ __exc_mem swap ! else drop __rec_fresh end
     tuck swap !
@@ -441,7 +443,7 @@ noinline
 word _fin_none
     tls 16 + @
     dup 64 + @ tls 16 + swap !
-    dup 1 !
+    dup __EXC_NONE !
     dup 64 + __exc_mem 24 + @ !
     __exc_mem 24 + swap !
 end
@@ -457,9 +459,9 @@ word _fin_end
     dup 64 + @ __exc_mem 24 + swap !
     dup @ swap __rec_free
 ifdef L2_DEBUG_NAMES
-    dup 1 != if __exc_again end
+    dup __EXC_NONE != if __exc_again end
 endif
-    dup 1 == if drop else throw end
+    dup __EXC_NONE == if drop else throw end
 end
 
 #try [*] -> [*]

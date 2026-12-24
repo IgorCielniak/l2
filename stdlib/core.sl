@@ -398,6 +398,7 @@ pure
     add r12, 8             ; remove top of stack
 }
 ;
+pure
 
 #depth [*] -> [* | n]
 # The number of values on the data stack (before this one): the stack the

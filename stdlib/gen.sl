@@ -466,3 +466,10 @@ end
 # generator stays below it); the body takes the value.
 #   gen foreach_gen puti cr end
 macro foreach_gen () `while dup gen_pull do` emit ;
+
+#_gen-register [*] -> [*]
+# Compile time: foreach_gen opens a block, for the scans ahead for an `end`
+# (a defer's body, a loop around it).
+word _gen-register "foreach_gen" ct-parser-register-block-opener end
+compile-only
+compile-time _gen-register

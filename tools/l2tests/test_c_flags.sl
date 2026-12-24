@@ -638,6 +638,22 @@ test-each "an inline word's ret returns from its caller" ( "-O2" ) ( "-O3" )
     end
 end
 
+# A word calling such an inline word is not copied into its own callers: the
+# ret would return from them.
+test-each "a small word whose inline word returns from it is called" ( "-O0" ) ( "-O1" ) ( "-O2" ) ( "-O3" )
+    let oa on in
+        "iret2.sl" "import stdlib.sl\ninline word f let a in a 3 > if a ret end a 9 end end\ninline word f2 f drop end\nword g f puti cr end\nword h f2 puti cr 1 end\nword main 5 g puti cr 2 g puti cr 6 h puti cr 0 end\n" write-scratch
+        let src srcn in
+            compile src srcn cmd_arg oa on cmd_arg "--no-cache" cmd_arg
+            "-o" cmd_arg "iret2" on 1 - oa 1 + swap str_cat scratch-path cmd_arg temp-dir run
+            assert-ok
+            "iret2" on 1 - oa 1 + swap str_cat scratch-path cmd_new 60000 cmd_timeout run
+            rc 0 assert=
+            tout "5\n9\n2\n6\n" assert-str=
+        end
+    end
+end
+
 # --hot-words FILE with the options that turn inlining off: refused.
 test-each "--hot-words without inlining"
     ( "--fast-build" "[error] --hot-words cannot be used with --fast-build: --fast-build does no inlining" )

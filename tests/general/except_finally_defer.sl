@@ -52,6 +52,9 @@ word main
     catch
         "caught " write_buf puti cr
     end
+    # (the error 1, and one with each bit, are errors as any other)
+    try try 1 throw finally "f " write_buf end catch "caught " write_buf puti cr end
+    try try -1 throw finally "f " write_buf end catch "caught " write_buf puti cr end
     exc_depth puti cr
     0
 end

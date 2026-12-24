@@ -568,7 +568,7 @@ word sc_word_op
         word_ @ 120 + @ not if 1 else word_ @ 112 + @ 0 != end if 1 else word_ @ 120 + @ 8 + @ not end if
             -1 ret
         end
-        word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_auto_inline_ok 0 != end not if
+        word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_inline_text_ok 0 != end not if
             -1 ret
         end
         word_ @ 120 + @ asm_def_info
@@ -763,6 +763,15 @@ word asm_auto_inline_ok
     with def in
         # (--leak-check: the :asm words stay calls, named in a report's chain)
         opt-leak @ if 0 ret end
+        def @ asm_inline_text_ok ret
+    end
+end
+
+#asm_inline_text_ok [* | def] -> [* | r]
+# Whether an :asm word's text may be copied in (--leak-check or not: the
+# stack ops, as pick, and the labels pushed are the form's own ops).
+word asm_inline_text_ok
+    with def in
         def @ not if 1 else def @ 8 + @ not end if
             0 ret
         end
@@ -2145,7 +2154,7 @@ word ir_label_word
         word_ @ 120 + @ not if 1 else word_ @ 112 + @ 0 != end if 1 else word_ @ 120 + @ 8 + @ not end if
             0 ret
         end
-        word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_auto_inline_ok 0 != end not if
+        word_ @ 96 + @ if 1 else word_ @ 120 + @ asm_inline_text_ok 0 != end not if
             0 ret
         end
         word_ @ 120 + @ asm_def_info

@@ -5,7 +5,8 @@
 #
 # L2_NASM_CACHE_DIR names the store (without it nasm just runs).  An object
 # is stored under the SHA-256 of all it is made from: the real nasm's file
-# (its path, inode, size, and the times of its last changes), the arguments
+# (its path, inode, size, and the times of its last changes, and those of
+# any nasm after it in the PATH), the arguments
 # but the output's name, the input's name (for a format other than bin: an
 # object holds it) and the input's text.  Only a run that exits with 0 and
 # prints nothing is stored.  nasm runs without the store for arguments not
@@ -28,7 +29,7 @@ import hash.sl
 import process.sl
 
 # Changes when what an entry holds or its key does.
-const VERSION "l2 nasm cache 1"
+const VERSION "l2 nasm cache 2"
 
 # An entry's first bytes: this mark, the object's length, its CRC-32C (a
 # cell each).
@@ -37,6 +38,9 @@ const MAGIC 0x31434e324c
 
 global real                 # the real nasm's path (a string)
 global real_n
+global nasms                # which file each nasm of the PATH after this one is
+global rest                 # the PATH from the real nasm's directory on
+global rest_n
 global source               # the input's path, 0 when none was given
 global source_n
 global output
@@ -68,30 +72,47 @@ word file-id
 end
 
 #find-real [*] -> [*]
-# The first nasm in PATH that is not this program.
+# The first nasm in PATH that is not this program, and what comes with it:
+# the nasms after it, and the PATH it gets (it may be another worktree's
+# cache, which looks for its real one after itself in turn).
 word find-real
     "PATH" getenv not if 2drop "/usr/bin:/bin" end
-    58 split_char
-    64 strbuf_new "/proc/self/exe" file-id
-    let dirs self in
-        dirs strlist_len upto
-            dirs swap strlist_get "nasm" path_join
-            let p pn in
-                p pn is_file? if
-                    64 strbuf_new p pn file-id strbuf_str self strbuf_str streq not if
-                        p real! pn real_n! ret
+    256 strbuf_new nasms!
+    64 strbuf_new "/proc/self/exe" file-id strbuf_str
+    0
+    let path pathn self selfn at in
+        path pathn 58 split_char
+        let dirs in
+            dirs strlist_len upto
+                dirs swap strlist_get
+                let d dn in
+                    d dn "nasm" path_join
+                    let p pn in
+                        p pn is_file? if
+                            64 strbuf_new p pn file-id strbuf_str
+                            let id idn in
+                                id idn self selfn streq not if
+                                    nasms @ id idn strbuf_append drop
+                                    real @ 0 == if
+                                        p real! pn real_n!
+                                        path at + rest! pathn at - rest_n!
+                                    end
+                                end
+                            end
+                        end
                     end
+                    at dn 1 + + at!
                 end
             end
         end
-        "no nasm in PATH" fail
     end
+    real @ 0 == if "no nasm in PATH" fail end
 end
 
 #run-real [*] -> [*]
 # The real nasm in this process's place.
 word run-real
-    real @ real_n @ cmd_new
+    real @ real_n @ cmd_new "PATH" rest @ rest_n @ cmd_env
     argc 1 > if argc 1 - upto 1 + arg cmd_arg end end
     cmd_exec ignore "cannot run nasm" fail
 end
@@ -292,7 +313,7 @@ word main
         "NASMENV" getenv nip nip if run-real end
         4096 strbuf_new key!
         VERSION keyed
-        key @ real @ real_n @ strbuf_append real @ real_n @ file-id drop
+        real @ real_n @ keyed nasms @ strbuf_str keyed
         read-args not if run-real end
         source @ source_n @ file_read not if 2drop run-real end
         let t tn in
@@ -304,7 +325,7 @@ word main
         let hash hashn in
             dir dirn hash hashn path_join entry_n! entry!
             hit if 0 ret end
-            real @ real_n @ cmd_new
+            real @ real_n @ cmd_new "PATH" rest @ rest_n @ cmd_env
             argc 1 - upto 1 + arg cmd_arg end
             cmd_capture
             let oa on ea en code in

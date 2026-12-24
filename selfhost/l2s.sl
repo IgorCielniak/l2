@@ -22097,6 +22097,7 @@ word alias-definer?
     end
 end
 
+# (and each of these)
 word alias-struct?
     with a n in
         a @ n @ "struct" s= a @ n @ "cstruct" s= or a @ n @ "cunion" s= or
@@ -22408,6 +22409,12 @@ word ns-global-words
     end
 end
 
+#ns-enum-word? [*, addr | n] -> [* | flag]
+# The word of one of enum.sl's forms.
+word ns-enum-word?
+    let a n in a n "enum" s= a n "bits" s= or a n "variant" s= or a n "kind" s= or end
+end
+
 #ns-enum? [*, s, t, e, lo | col] -> [* | flag]
 # The token s..t (e the text's end, lo its start) is kind, or enum, bits or
 # variant (enum.sl's forms), declaring the name after it on its line: first on its
@@ -22416,7 +22423,7 @@ end
 word ns-enum?
     let s t e lo col in
         s t over -
-        let a n in a n "enum" s= a n "bits" s= or a n "variant" s= or a n "kind" s= or not if 0 ret end end
+        ns-enum-word? not if 0 ret end
         s lo ns-col not if drop 0 ret end
         col > if 0 ret end
         t e alias-next
@@ -22433,7 +22440,8 @@ word ns-first-col
 end
 
 #ns-keyword? [*, addr | n] -> [* | flag]
-# A word ns-names looks at (alias-definer?'s and ns-enum?'s among them).
+# A word ns-names looks at (alias-definer?'s and alias-struct?'s
+# among them).
 word ns-keyword?
     let a n in
         n 3 < n 12 > or if 0 ret end
@@ -22442,15 +22450,14 @@ word ns-keyword?
             ['w'] => a n "word" s=
             [':'] => a n ":asm" s= a n ":py" s= or
             ['c'] => a n "const" s= a n "cstruct" s= or a n "cunion" s= or a n "callback" s= or
-            ['e'] => a n "end" s= a n "enum" s= or a n "extern" s= or a n "embed" s= or
+            ['e'] => a n "end" s= a n "extern" s= or a n "embed" s= or
             ['g'] => a n "global" s=
             ['s'] => a n "struct" s= a n "sized_global" s= or
             ['m'] => a n "macro" s=
             ['p'] => a n "private" s=
-            ['b'] => a n "bits" s=
-            ['v'] => a n "variant" s=
             [_] => 0
         end
+        dup if ret end drop a n ns-enum-word?
     end
 end
 

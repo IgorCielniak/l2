@@ -99,7 +99,19 @@ test "the real nasm's object"
     setup
     "h.sl" "import stdlib.sl\nword main \"hi\" puts 0 end\n" write-scratch 2drop
     "h.sl --artifact obj --emit-asm -o h.asm" comp ok
-    "rm real/nasm; nasm -f elf64 --before '%use smartalign' h.asm -o r.o
+    # (the PATH's first nasm may be the matrix's cache, with a store of its
+    # own: the entries are counted without it)
+    "rm real/nasm; PATH=$(echo \"$PATH\" | tr : '\\n' | grep -v l2tests/nasm-cache | paste -sd:); nasm -f elf64 --before '%use smartalign' h.asm -o r.o
 . ./env.sh; for i in 1 2; do nasm -f elf64 --before '%use smartalign' h.asm -o $i.o; cmp r.o $i.o; done; ls store | wc -l" sh-ok
     out "1\n" assert-str=
+end
+
+test "a cache before another one: each runs the one after it"
+    setup
+    "mkdir -p d; cp c/nasm d/nasm; echo >> d/nasm; PATH=$PWD/d:$PATH; export PATH
+nasm -f elf64 a.asm -o 1.o; runs first; nasm -f elf64 a.asm -o 2.o; runs again; cmp 1.o 2.o
+sed -i 's/echo one/echo two/' real/nasm
+nasm -f elf64 a.asm -o 3.o; runs new-nasm; grep -ac two 3.o
+L2_NASM_CACHE_DIR= nasm -f elf64 a.asm -o 4.o; runs no-store; cmp 3.o 4.o
+" "first 1\nagain 0\nnew-nasm 1\n1\nno-store 1\n" steps
 end

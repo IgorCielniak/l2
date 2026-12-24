@@ -1,0 +1,4 @@
+{
+  "description": "fault.sl: stack overflows handled (native only: it faults on purpose, and its handlers' stacks stay mapped)",
+  "native_only": true
+}

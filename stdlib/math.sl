@@ -97,6 +97,7 @@ word ipow
         end
     end
 end
+wrapping
 
 #gcd [*, a | b] -> [* | g]
 # The greatest common divisor of |a| and |b| (gcd 0 0 is 0).  The result is
@@ -132,6 +133,7 @@ word lcm
         end
     end
 end
+wrapping
 
 #isqrt [* | n] -> [* | root]
 # The integer square root of unsigned n: the largest r with r*r <= n.
@@ -348,6 +350,7 @@ end
 word is_pow2?
     dup 0 != swap dup 1 - band 0 == and
 end
+wrapping
 
 #next_pow2 [* | x] -> [* | p]
 # The smallest power of two >= unsigned x (1 for 0); 0 when that is 2^64.
@@ -387,3 +390,4 @@ word mix64
     dup 27 shr bxor 0x94d049bb133111eb *
     dup 31 shr bxor
 end
+wrapping

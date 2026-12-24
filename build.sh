@@ -9,7 +9,7 @@
 #
 # Each step runs only when its inputs changed (with -f, always):
 # - selfhost/l2s, when it is missing or older than its sources
-#   (selfhost/l2s.sl, l2s_ssa.sl, l2s_ssa_c.sl, l2s_elf.sl, l2s_meta.sl, l2s_kinds.sl, l2s_structs.sl, l2s_dwarf.sl, libl2s.sl), the stdlib or the
+#   (selfhost/l2s.sl, l2s_ssa.sl, l2s_ssa_c.sl, l2s_elf.sl, l2s_meta.sl, l2s_kinds.sl, l2s_structs.sl, l2s_dwarf.sl, l2s_overflow.sl, libl2s.sl), the stdlib or the
 #   seed: tools/bootstrap_l2s.sh builds it to its fixed point (the seed,
 #   selfhost/seed/l2s, builds it, then it builds itself until two builds
 #   are the same);
@@ -50,7 +50,7 @@ newer() {
     return 1
 }
 
-if newer selfhost/l2s selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl selfhost/l2s_elf.sl selfhost/l2s_meta.sl selfhost/l2s_kinds.sl selfhost/l2s_structs.sl selfhost/l2s_dwarf.sl \
+if newer selfhost/l2s selfhost/l2s.sl selfhost/l2s_ssa.sl selfhost/l2s_ssa_c.sl selfhost/l2s_elf.sl selfhost/l2s_meta.sl selfhost/l2s_kinds.sl selfhost/l2s_structs.sl selfhost/l2s_dwarf.sl selfhost/l2s_overflow.sl \
         selfhost/libl2s.sl stdlib/*.sl selfhost/seed/l2s; then
     echo "[build] selfhost/l2s: building it from the seed to its fixed point"
     bash tools/bootstrap_l2s.sh

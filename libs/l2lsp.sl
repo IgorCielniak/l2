@@ -1739,7 +1739,7 @@ global ls_makers        # and what made each (a string list)
 #__ls_keywords [*] -> [* | sl]
 # The keywords (a new string list).
 word __ls_keywords
-    "word end inline :asm macro const embed kind as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope in ret exit static-assert global sized_global"
+    "word end inline :asm macro const embed kind as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure wrapping runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope in ret exit static-assert global sized_global"
     split_ws
 end
 

@@ -3151,7 +3151,7 @@ word own-file?
         with oc in
             oc @ c@ if oc @ c@ 2 == ret end
             f @ file-abs-path str-text "/stdlib/" has-text? if 1 else 2 end
-            oc over c!
+            oc @ over c!
             2 ==
         end
     end
@@ -3224,7 +3224,7 @@ word lg-begin
         lg-mute 0 !
         # (a definition of a text the compiler made, not in a file, is
         # not: l2c places it where the text came from)
-        lg-on 1 ! lg-npend 0 ! kd-own e @ !
+        lg-on 1 ! lg-npend 0 ! kd-own e @ ! e @ fx-forget
         e @ lw-rec 16 + lg-buf lg-n @ + !
         lg-start lg-buf lg-n @ + !
         on @ mu @ 16 shl bor
@@ -3609,13 +3609,69 @@ word fx-line-comment
     end
 end
 
+# What fx-read found, by the definition's number modulo FX_MEMO: a check
+# asks for a definition's effect at each call of it.  A record is 28 cells:
+# what it was read from (the definition; its keyword's place, its file, its
+# comment's place, its name, its operands' declaration; the kinds, the
+# modifiers and the units there are), then the 18 cells fx-read sets.
+const FX_MEMO 8192
+global fx-memo          # the records (0: none kept, as for libl2, whose texts come and go)
+
+#fx-memo-rec [* | entry] -> [* | rec]
+inline word fx-memo-rec dict - 128 / FX_MEMO 1 - band 224 * fx-memo @ + end
+
+#fx-memo-key [* | entry] -> [*, keyword, file, place, name, operands, kinds, modifiers | units]
+word fx-memo-key
+    let e in
+        e lw-rec let r in r @ r 8 + @ r 48 + @ end
+        e @
+        e ad-rec dup if ad-decl @ end
+        kd-n @ md-n @ ns-nunits @
+    end
+end
+
+#fx-forget [* | entry] -> [*]
+# The definition is made anew.
+word fx-forget
+    fx-memo @ if fx-memo-rec 0 ! else drop end
+end
+
 #fx-read [* | entry] -> [*]
+# The effect of the definition (fx-read-anew), kept for the next time.
+word fx-read
+    fx-memo @ 0 == if fx-read-anew ret end
+    dup fx-memo-key 8 pick fx-memo-rec
+    let e k f p n d kn mn un m in
+        m @ e == if
+            m 8 + @ k == m 16 + @ f == and m 24 + @ p == and m 32 + @ n == and
+            m 40 + @ d == and m 48 + @ kn == and m 56 + @ mn == and m 64 + @ un == and if
+                fx-ok m 80 + @ ! fx-in m 88 + @ ! fx-out m 96 + @ !
+                fx-ina m 104 + @ ! fx-inn m 112 + @ ! fx-outa m 120 + @ ! fx-outn m 128 + @ !
+                fx-rok m 136 + @ ! fx-rkn m 144 + @ ! fx-rin m 152 + @ ! fx-rout m 160 + @ !
+                fx-rbt m 168 + @ ! fx-rq m 176 + @ !
+                fx-tna m 184 + @ ! fx-tnn m 192 + @ ! fx-txa m 200 + @ ! fx-txn m 208 + @ !
+                kd-file m 216 + @ !
+                ret
+            end
+        end
+        e fx-read-anew
+        m e ! m 8 + k ! m 16 + f ! m 24 + p ! m 32 + n ! m 40 + d ! m 48 + kn ! m 56 + mn ! m 64 + un !
+        m 80 + fx-ok @ ! m 88 + fx-in @ ! m 96 + fx-out @ !
+        m 104 + fx-ina @ ! m 112 + fx-inn @ ! m 120 + fx-outa @ ! m 128 + fx-outn @ !
+        m 136 + fx-rok @ ! m 144 + fx-rkn @ ! m 152 + fx-rin @ ! m 160 + fx-rout @ !
+        m 168 + fx-rbt @ ! m 176 + fx-rq @ !
+        m 184 + fx-tna @ ! m 192 + fx-tnn @ ! m 200 + fx-txa @ ! m 208 + fx-txn @ !
+        m 216 + kd-file @ !
+    end
+end
+
+#fx-read-anew [* | entry] -> [*]
 # The effect comment of the definition, on its keyword's
 # line or in the comment block just above it (fx-ok 0: none).
 # An :asm word that declares its operands has the declaration's (its
 # registers no :type), its return stack's effect the comment's unless the
 # declaration has one.
-word fx-read
+word fx-read-anew
     dup fx-read-comment
     ad-rec dup 0 == if drop ret end
     ad-decl @ str-text
@@ -6167,27 +6223,45 @@ end
 #ct-effect [*, addr | n] -> [*, in, out | flag]
 # A compile-time built-in's effect (flag 0: none).
 word ct-effect
-    ct-effects
-    with a n t tn in
-        while tn @ 0 > do
-            0
-            with i in
-                while i @ tn @ < if t @ i @ + c@ ' ' != else 0 end do i i @ 1 + ! end
-                t @ i @ a @ n @ s=
-                t t @ i @ + 1 + ! tn tn @ i @ - 1 - !
-                t @ tn @ fx-num
-                with v1 a1 n1 ok1 in
-                    a1 @ 1 + n1 @ 1 - fx-num
-                    with v2 a2 n2 ok2 in
-                        t a2 @ 1 + ! tn n2 @ 1 - !
-                        if v1 @ v2 @ 1 ret end
-                    end
-                end
-            end
-        end
-        0 0 0
-    end
+    ct-effects ct-effect-line
+    dup 0 == if 0 0 ret end
+    20 fx-num drop drop 1 + 20 fx-num drop drop drop 1
 end
+
+#ct-effect-line [*, name, name-n, text | text-n] -> [* | addr]
+# What follows the name and a space, on the text's line that starts with
+# them (0: none does).
+:asm ct-effect-line [*, name:rsi, nn:rdx, p:rdi | tn:rcx] -> [* | addr:rax] {
+    add rcx, rdi                    ; the text's end
+.line:
+    lea r8, [rdi + rdx]
+    cmp r8, rcx
+    jae .none
+    cmp byte [r8], ' '
+    jne .next
+    xor r9d, r9d
+.byte:
+    cmp r9, rdx
+    jae .found
+    mov al, [rdi + r9]
+    cmp al, [rsi + r9]
+    jne .next
+    inc r9
+    jmp .byte
+.next:
+    cmp rdi, rcx
+    jae .none
+    inc rdi
+    cmp byte [rdi - 1], 10
+    jne .next
+    jmp .line
+.found:
+    lea rax, [r8 + 1]
+    jmp .done
+.none:
+    xor eax, eax
+.done:
+} ;
 
 #ct-string-op? [* | op] -> [* | flag]
 # A string literal of a compile-time body (logged as one value, its text
@@ -6543,8 +6617,8 @@ word refs-of
                         n @ 4 >= if a @ 4 "__wl" s= else 0 end or
                         n @ 7 >= if a @ 7 "__with_" s= else 0 end or
                         n @ 13 > if a @ 13 "__loop_index_" s= else 0 end or
-                        a @ n @ ct-builtin-id 0 != or a @ c@ '`' == or
-                        not if a @ n @ find-name 0 == else 0 end if
+                        a @ c@ '`' == or
+                        not if a @ n @ find-name 0 == if a @ n @ ct-builtin-id 0 == else 0 end else 0 end if
                             ct-tb-n @
                             with s in
                                 "'" tb-append e @ @ e @ 8 + @ tb-append "' refers to unknown word '" tb-append
@@ -24467,14 +24541,11 @@ word tok-column tok @ col-of end
 # given prefixes (a private block's, an alias's), not counting the
 # prefixes before it on the line.
 word col-of
-    ains-n @ 0 == if col-raw ret end
-    dup col-raw over
-    with a c p in
-        # (the line's start)
-        while p @ a @ 4096 - > if p @ 1 - c@ dup 0 != swap '\n' != and else 0 end do
-            p p @ 1 - !
-        end
-        p @ ains-index
+    ains-n @ 0 == if col-raw nip ret end
+    dup col-raw
+    with a p c in
+        # (the line's start, or 4096 bytes before)
+        p @ a @ 4096 - max ains-index
         with i in
             while i @ ains-at a @ u< do
                 i @ 16 * ains-tab @ + dup @ swap 8 + @
@@ -24490,11 +24561,11 @@ word col-of
     end
 end
 
-#col-raw [* | addr] -> [* | column]
+#col-raw [* | addr] -> [*, start | column]
 # Of the byte at addr on its line (from 1, in code points; 4097 at
 # most): the bytes back to the line's start that do not continue a UTF-8
 # character, counted.
-:asm col-raw [* | addr:rsi] -> [* | column:rcx] {
+:asm col-raw [* | addr:rsi] -> [*, start:rsi | column:rcx] {
     xor ecx, ecx
 .back:
     cmp rcx, 4096
@@ -66249,6 +66320,25 @@ word ad-wr-split
     end
 end
 
+#check-only? [*] -> [* | flag]
+# --check with nothing asked for that is made from the program's code:
+# none is written (what is checked is the ops, before it).
+word check-only?
+    "--check" given? not opt-asm @ or opt-ir @ or ct-main? or if 0 ret end
+    ev-quiet? opt-verbose @ 1 < and opt-irrep @ 0 == and opt-prev @ not and opt-cfg @ 1 != and
+end
+
+#rc-checked [*] -> [*]
+# rc-assemble without the code, for check-only?: the optimizer's passes
+# (the words the program reaches are those its rewritten ops name).
+word rc-checked
+    rc-off @ if ret end
+    pure-check
+    rc-optd @ if rc-optd 0 ! else rc-optimize end
+    rc-off 1 !
+    mark-reached
+end
+
 #rc-assemble [*] -> [*]
 # The program's code: the parse's output, each slot's text replaced by
 # the code of the definition's ops (written after it, then moved to its
@@ -80556,6 +80646,7 @@ word l2s-main
     nseps -1 !
     fault-init
     ct-init
+    FX_MEMO 28 * 8 * zero-pages fx-memo!
     obuf code !
     src-free srcbuf !
     pool-free pool !
@@ -80833,6 +80924,12 @@ word l2s-main
     fx-analyse
     tr-out tr-out
     program-checked
+    # (--ct-run-main among the source's flags: the command line's is
+    # refused with the options)
+    opt-ctmain @ opt-lib @ and if
+        "--check" given? not if ecap-end "--ct-run-main requires --artifact exe" die-opt end
+        opt-ctmain 0 !
+    end
     pm-emit
     # (--emit-effects: what the check found, nothing built)
     # (--emit-kinds: the kinds)
@@ -80848,7 +80945,7 @@ word l2s-main
     opt-nofx @ opt-noext @ and not vb-level 1 >= and if "type/stack checking" rot vb-time else drop end
     ecap-end
     vb-emitting
-    "emission" tr-in rc-assemble tr-out
+    "emission" tr-in check-only? if rc-checked else rc-assemble end tr-out
     vb-emitted
     emission-events
     "checks" tr-in
@@ -80859,7 +80956,7 @@ word l2s-main
     check-irecs
     match-late-check
     tr-out tr-out
-    "emission" tr-in "unused code dropped" tr-in drop-unused tr-out tr-out
+    check-only? not if "emission" tr-in "unused code dropped" tr-in drop-unused tr-out tr-out end
     # (without dead code removal the labels after the words stay, named
     # or not)
     dce-on? not if dce-ran 0 ! end
@@ -80878,11 +80975,13 @@ word l2s-main
         0 ret
     end
     program-emitted
-    "emission" tr-in "runtime and tables" tr-in
-    rename-labels
-    epilogue
-    opt-prof @ opt-ch @ or opt-lib @ not opt-debug @ or and if frame-table end
-    tr-out tr-out
+    check-only? not if
+        "emission" tr-in "runtime and tables" tr-in
+        rename-labels
+        epilogue
+        opt-prof @ opt-ch @ or opt-lib @ not opt-debug @ or and if frame-table end
+        tr-out tr-out
+    end
     ssa-fallbacks-end
     compile-end-event
     # (--preview's report, as l2c's: before the lints' and the

@@ -658,3 +658,21 @@ word main 9007199254740993.0 drop 12345678901234567.0 drop 0.30000000000000001 d
         out "    9007199254740992.0\n    drop\n    12345678901234568.0\n    drop\n    0.3\n" assert-contains
     end
 end
+
+test "--ct-run-main in a source's flags needs a program"
+    "flags \"--ct-run-main\"
+import stdlib.sl
+word main \"ran\" puts 0 end
+" let s sn in
+        "fl" s sn "--artifact obj" build
+        code 2 assert=
+        err "--ct-run-main requires --artifact exe" assert-contains
+        # (a check of the file runs nothing)
+        "fl" s sn "--artifact obj --check" build
+        code 0 assert=
+        out "ran" assert-not-contains
+        "fl" s sn "--check" build
+        code 0 assert=
+        out "ran" assert-contains
+    end
+end

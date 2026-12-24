@@ -279,7 +279,7 @@ word hd-need
                         s 48 + @ for i in
                             s 40 + @ i + sf-ent
                             let f in
-                                f 48 + @ dup if 1 - hd-sr-kind else drop f sf-kind end
+                                f hd-inner dup if 1 - hd-sr-kind else drop f sf-kind end
                                 dup 0 >= if e hd-need else drop end
                             end
                         end
@@ -298,8 +298,17 @@ word hd-sr-kind sr-ent dup @ swap 8 + @ kd-find end
 # The record of the struct the kind points to (0: it is a variant, whose
 # fields C does not see, or one of a C header).
 word hd-struct
-    kd-ent 48 + @ dup if 1 - sr-ent dup hd-c-struct? if drop 0 end end
+    kd-ent 48 + @ dup if 1 - sr-ent dup hd-c-struct? over hd-opaque? or if drop 0 end end
 end
+
+#hd-opaque? [* | struct] -> [* | flag]
+# Compile-time code laid it out (a variant): its fields may share their place.
+word hd-opaque? 32 + @ 3 == end
+
+#hd-inner [* | field] -> [* | struct]
+# The struct the field holds (an id + 1; 0: it holds none, or one whose
+# fields C does not see: it is bytes there).
+word hd-inner 48 + @ dup if dup 1 - sr-ent hd-opaque? if drop 0 end end end
 
 #hd-c-struct? [* | struct] -> [* | flag]
 # The struct is a C header's: the program that includes it has it from there.
@@ -388,7 +397,7 @@ end
 # bytes).
 word hd-fits?
     let f in
-        f 48 + @ if 1 else f 32 + @ hd-field-size dup 0 != swap f 24 + @ == and end
+        f hd-inner if 1 else f 32 + @ hd-field-size dup 0 != swap f 24 + @ == and end
     end
 end
 
@@ -405,7 +414,7 @@ end
 #hd-field-align [* | field] -> [* | bytes]
 word hd-field-align
     let f in
-        f 48 + @ dup if 1 - sr-ent hd-align
+        f hd-inner dup if 1 - sr-ent hd-align
         else drop f hd-fits? if f 24 + @ else 1 end end
     end
 end
@@ -436,7 +445,7 @@ end
 # The C type of one element of the field.
 word hd-field-type
     let f in
-        f 48 + @ if f 48 + @ 1 - hd-sr-kind hd-kind-name type " " type ret end
+        f hd-inner if f hd-inner 1 - hd-sr-kind hd-kind-name type " " type ret end
         f hd-fits? not if "unsigned char " type ret end
         f sf-kind hd-real f 56 + @ f 64 + @
         let k a n in
@@ -471,7 +480,7 @@ word hd-field
         f @ f 8 + @ c-abi-name 2dup type hd-c-names hd-listed? if "_" type end
         f 40 + @
         let count in
-            f 48 + @ 0 == if f hd-fits? not else 0 end if
+            f hd-inner 0 == if f hd-fits? not else 0 end if
                 # (bytes, all its elements')
                 "[" type f sf-size put-dec "]" type
             elif count 0 >= if "[" type count put-dec "]" type end
@@ -486,7 +495,7 @@ word hd-struct-body
     let k s in
         k 8 * hd-done @ + dup @ if drop ret end 1 !
         s 48 + @ for i in
-            s 40 + @ i + sf-ent 48 + @ dup if
+            s 40 + @ i + sf-ent hd-inner dup if
                 1 - dup hd-sr-kind swap sr-ent hd-struct-body
             else drop end
         end

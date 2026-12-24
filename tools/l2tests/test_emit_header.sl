@@ -45,6 +45,7 @@ struct Mixed
     field fd Fd
     field tags u16 3
     field pair Point 2
+    field shape Shape
 end
 
 #area [*, w:float | h:float] -> [* | a:float]
@@ -206,6 +207,7 @@ struct Mixed {
     Fd fd;
     uint16_t tags[3];
     Point pair[2];
+    unsigned char shape[16];
 } __attribute__((packed));
 
 double area(double w, double h);
@@ -291,7 +293,7 @@ int main(void) {
     Mixed m;
     memset(&m, 0, sizeof m);
     m.size = 77;
-    CHECK(sizeof m == 1 + 4 + 3 + 8 + 8 + 16 + 8 + 8 + 6 + 32);
+    CHECK(sizeof m == 1 + 4 + 3 + 8 + 8 + 16 + 8 + 8 + 6 + 32 + 16);
     m.next = &m;
     m.at = p;
     Point at = m.next->at;

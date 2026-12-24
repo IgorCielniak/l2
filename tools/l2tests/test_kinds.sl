@@ -542,3 +542,95 @@ word main told 0 end
     err "" assert-str=
     out "25.000000\n3.000000\n3.500000\n1.000000\n" assert-contains
 end
+
+# ---- C declarations ----------------------------------------------------------
+
+#c-header [*] -> [*]
+word c-header
+    "h.h" "typedef double real;
+typedef enum color { RED, GREEN = 5, BLUE } Color;
+enum shape { SQUARE = 3, ROUND };
+struct Point { int x; int y; };
+typedef struct Point Point;
+typedef struct Point Pt;
+typedef struct size_tag { int w; } Size;
+int area(const struct size_tag *s, Pt *p);
+Size *size_of(Pt *p);
+real twice(real x);
+Color next_color(Color c);
+enum shape next_shape(enum shape);
+int px(const struct Point *p);
+int py(Point *p);
+_Bool is_red(Color c);
+char *name_of(Color c);
+double sum(int n, ...);
+int log_to(const char *f, ...);
+unsigned long len(const char *s);
+" write-scratch 2drop
+end
+
+#c-body [*, body | body_len] -> [*]
+# The body in a word of a program that reads the header.
+word c-body
+    let b bn in
+        c-header
+        "chk" "import float.sl
+cimport \"h.h\"
+struct Other field a i32 end
+#mk [*] -> [* | p:Point]
+word mk 8 alloc as Point end
+#hue [* | c:Color] -> [* | n:int]
+word hue as int end
+word w " b bn str_cat "\nend\nword main 0 end\n" str_cat "-O0 --no-artifact" build
+    end
+end
+
+test-each "what fits a C function"
+    ( "1.5 twice 2.0 * fputln" ) ( "RED next_color hue drop" ) ( "7 next_color GREEN == drop" )
+    ( "5 1 + next_color 3 + drop" ) ( "SQUARE next_shape ROUND == drop" ) ( "RED GREEN bor next_color drop" )
+    ( "RED SQUARE == drop" ) ( "mk px mk py + drop" ) ( "mk 8 + px drop" ) ( "0 px drop" ) ( "\"abc\" drop len 1 - drop" )
+    ( "RED is_red if RED name_of c@ drop end" ) ( "8 alloc as Size mk area drop" ) ( "mk size_of mk area drop" ) ( "1 1.5 1 sum 1.0 + fputln" ) ( "\"a\" drop 1 2 2 log_to 1 + drop" ) ( "1 2 1.5 \"a\" 4 sum fputln drop" )
+    let b bn in
+        b bn c-body
+        err "" assert-str=
+        code 0 assert=
+    end
+end
+
+test-each "what does not fit a C function"
+    ( "3 let n:int in n twice drop end" "'twice' takes double x, but gets an int" )
+    ( "1.5 next_color drop" "'next_color' takes enum Color c, but gets a float" )
+    ( "SQUARE next_color drop" "'next_color' takes enum Color c, but gets a shape" )
+    ( "8 alloc as Other px drop" "'px' takes const struct Point *p, but gets an Other" )
+    ( "5 py drop" "'py' takes Point *p, but gets an int" ) ( "\"abc\" len 2drop" "'len' takes const char *s, but gets an int" )
+    ( "1.5 1.5 1 sum drop" "'sum' takes int n, but gets a float" ) ( "mk mk area drop" "'area' takes const struct size_tag *s, but gets a Point" )
+    ( "8 alloc as Size dup area drop" "'area' takes Pt *p, but gets a Size" )
+    ( "ROUND hue drop" "'hue' takes c:Color, but gets a shape" )
+    ( "3 name_of hue drop" "'hue' takes c:Color, but gets a ptr" ) ( "1.5 twice hue drop" "'hue' takes c:Color, but gets a float" )
+    ( "1 mk py +  1.5 swap drop hue drop" "'hue' takes c:Color, but gets a float" )
+    let b bn m mn in
+        b bn c-body
+        err m mn assert-contains
+        kinds-told 1 assert=
+        code 0 assert=
+    end
+end
+
+test "a cimport's kinds under a name"
+    c-header
+    "chk" "import float.sl
+cimport \"h.h\" as H
+#hue [* | c:H.Color] -> [* | n]
+word hue drop 1 end
+word w H.RED hue drop H.SQUARE hue drop 1.5 H.twice 2.0 * fputln 5 H.px drop end
+word main 0 end
+" "-O0 --no-artifact" build
+    err "'hue' takes c:H.Color, but gets a shape" assert-contains
+    err "'H.px' takes const struct H.Point *p, but gets an int" assert-contains
+    kinds-told 2 assert=
+end
+
+test "a const or struct parameter of an extern of an aliased module"
+    "m.sl" "extern double floor(const double x)\nextern long labs(const long x)\nword both 2 * end\n" write-scratch 2drop
+    "al" "import float.sl\nimport m.sl as M\nword main 1.0 drop 2.5 M.floor 0.5 + fputln -3 M.labs M.both puti cr 0 end\n" "-O2" "2.500000\n6\n" runs
+end

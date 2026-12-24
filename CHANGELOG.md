@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `--profile-use l2prof.out` steers `-O3` by the profile a program built with `-O3 --profile` wrote. Words of up to 256 ops (64 otherwise) are inlined where the program was found in them; the one-block loops it was found in that count by 1 are unrolled 2 or 4 rounds at a time; blocks it never ran in go after the rest of their word. The bench programs, trained on one input and timed on another where they take one: wordfreq -21%, sort -34%, json -13%, strbuild -15 to -23%, hashmap -4%; json_query, minigrep, sieve and bf within 4% (noise); summing an array of 10000 cells -40%. Such a `--profile` build notes its code's source lines, and `l2prof.out` has them before the samples (its first cell is `L2PROF\0\3` then; l2prof reads both).
 - `-W unreachable` no longer reports the closing `end` of a `let`, `with`, `defer`, `arena-scope`, `try` or `finally` after a call that does not return; a word written after the block is still reported.
 - `-W unused` no longer reports the words a struct, cstruct or cunion makes (`P.x.size`, `P.x@`, ...) one by one: a struct none of whose words the program names is reported once (`struct 'P' is never used`).
 - `static-assert CODE "message" end` at the top level: CODE runs at compile time and the compilation stops with the message when the condition it leaves is false; nothing is added to the program. `condition static-assert` in compile-time code is as before. The formatter, the language server, lev and the editor files know the block.

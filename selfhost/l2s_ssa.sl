@@ -1761,6 +1761,192 @@ word ssa-cov-flush
     end
 end
 
+# ---- the lines of -O3 --profile's builds, and --profile-use ---------------
+#
+# An -O3 --profile build's code has the key of its source line before it
+# (";@ KEY", see ssa-annot-text), which frame-table makes the table
+# __l2_prof_lines: where each line's code starts.  The program writes it
+# into l2prof.out before the samples, so --profile-use FILE reads there how
+# often each line ran, whatever became of the program since.  A line's key
+# is a hash of its file's name, its text and how many lines above it have
+# the same text: lines added or taken out elsewhere leave it as it is.
+
+#line-keys-make [* | file] -> [* | keys]
+# The key of each line of the file, by its number (the first 1; 0: how many).
+word line-keys-make
+    dup @ dup c-strlen
+    with f nm nn in
+        # (the name without its directories)
+        nn @ while dup 0 > if dup 1 - nm @ + c@ '/' != else 0 end do 1 - end
+        0xcbf29ce484222325 nm @ 2 pick + nn @ 3 pick - fnv-bytes nip
+        f @ 40 + @ f @ 32 + @ 1
+        with h0 p e n in
+            p @ while dup e @ < do dup c@ '\n' == if n n @ 1 + ! end 1 + end drop
+            16 while dup n @ 2 * < do 2 * end
+            n @ 1 + 8 * c-zalloc over 16 * c-zalloc 1
+            with cap keys tab ln in
+                keys @ n @ !
+                while ln @ n @ <= do
+                    p @ while dup e @ < if dup c@ '\n' != else 0 end do 1 + end
+                    with q in
+                        h0 @ p @ q @ trim-span over - fnv-bytes
+                        with h in
+                            h @ dup 29 shr bxor cap @ 1 - band
+                            while dup 16 * tab @ + dup 8 + @ 0 != swap @ h @ != and do 1 + cap @ 1 - band end
+                            16 * tab @ + dup h @ !
+                            8 + dup @ 1 + tuck !
+                            h @ swap 0x9e3779b97f4a7c15 * bxor
+                            dup 32 shr bxor 0xd6e8feb86659fd93 * dup 32 shr bxor
+                            0x3fffffffffffffff band 1 bor
+                            keys @ ln @ 8 * + swap !
+                        end
+                        p q @ 1 + !
+                    end
+                    ln ln @ 1 + !
+                end
+                tab @ ca-free
+                keys @
+            end
+        end
+    end
+end
+
+#place-key [* | place] -> [* | key]
+# The key of the place's line (0: none).
+word place-key
+    dup 7 band dup 1 == swap 4 == or if drop 0 ret end
+    dup 47 shr swap 1 47 shl 1 - band -8 band
+    with ln f in
+        f @ 0 == ln @ 0 == or if 0 ret end
+        # (the files' keys: a list of file and keys, the last one read first)
+        g_ir_pk @
+        while dup if dup 8 + @ f @ != else 0 end do @ end
+        dup 0 == if
+            drop 24 c-zalloc
+            dup g_ir_pk @ ! dup 8 + f @ ! dup 16 + f @ line-keys-make !
+            g_ir_pk over !
+        end
+        16 + @
+        dup @ ln @ < if drop 0 ret end
+        ln @ 8 * + @
+    end
+end
+
+#pgo-header? [*, a | n] -> [* | flag]
+# The bytes are a profile with its program's lines.
+word pgo-header?
+    with a n in
+        n @ 32 < if 0 ret end
+        a @ @ 0x0300464f5250324c != if 0 ret end
+        a @ 24 + @ dup 0 > swap 16 * 32 + n @ <= and
+    end
+end
+
+#pgo-row [* | addr] -> [* | key]
+# The line whose code the address is in (0: none).
+word pgo-row
+    opt-pgo @ @ dup 24 + @ swap 32 +
+    with x n p in
+        0 n @
+        with lo hi in
+            while lo @ hi @ < do
+                lo @ hi @ + 2 /
+                dup 16 * p @ + @ x @ <= if 1 + lo swap ! else hi swap ! end
+            end
+            lo @ if lo @ 1 - 16 * p @ + 8 + @ else 0 end
+        end
+    end
+end
+
+#pgo-slot [* | key] -> [* | rec]
+# The key's record: the key, the samples in its code, those in it or in a
+# word called from it, the last sample counted there.
+word pgo-slot
+    with key in
+        key @ g_ir_pgo_cap @ 1 - band
+        while dup 32 * g_ir_pgo @ + @ dup 0 != swap key @ != and do 1 + g_ir_pgo_cap @ 1 - band end
+        32 * g_ir_pgo @ +
+    end
+end
+
+#pgo-load [*] -> [*]
+# The samples counted by line (once).
+word pgo-load
+    g_ir_pgo @ if ret end
+    opt-pgo @ dup @ swap 8 + @
+    with a n in
+        16 while dup a @ 24 + @ 2 * < do 2 * end
+        g_ir_pgo_cap over ! 32 * c-zalloc g_ir_pgo swap !
+        # (every line with code has a record)
+        a @ 24 + @ for
+            r@ 16 * a @ 24 + + @ dup if dup pgo-slot swap ! else drop end
+        end
+        a @ 24 + @ 2 * 4 + n @ 8 /
+        with i cells in
+            while i @ cells @ < do
+                a @ i @ 8 * + @ 0xffffffff band 0
+                with m k in
+                    m @ 0 == i @ 1 + m @ + cells @ > or if ret end
+                    g_ir_pgo_n dup @ 1 + !
+                    while k @ m @ < do
+                        # (a return address: the call before it)
+                        a @ i @ 1 + k @ + 8 * + @ k @ 0 != - pgo-row
+                        dup if
+                            pgo-slot
+                            with r in
+                                k @ 0 == if r @ 8 + dup @ 1 + ! end
+                                r @ 24 + @ g_ir_pgo_n @ != if
+                                    r @ 16 + dup @ 1 + ! r @ 24 + g_ir_pgo_n @ !
+                                end
+                            end
+                        else drop end
+                        k k @ 1 + !
+                    end
+                    i i @ 1 + m @ + !
+                end
+            end
+        end
+    end
+end
+
+#pgo-count [*, place | cell] -> [* | n]
+# The samples in the line's own code (cell 8) or in it or a word called from
+# it (16); -1: the profile's program had no code of the line.
+word pgo-count
+    pgo-load
+    swap place-key dup 0 == if 2drop -1 ret end
+    pgo-slot dup @ 0 == if 2drop -1 else + @ end
+end
+
+#pgo-def-share [* | def] -> [* | n]
+# The samples in the definition's lines (each once), kept in it.
+word pgo-def-share
+    with d in
+        d @ Definition.l2s_share + @ dup if 1 - ret end drop
+        d @ Definition.body + dup @ swap 8 + @ 0 0 0
+        with p n i last sum in
+            while i @ n @ < do
+                p @ i @ Op.size * + Op.loc + @
+                with pl in
+                    pl @ last @ != if
+                        last pl @ !
+                        # (a line met before is left out: its record marked
+                        # with the definition)
+                        pl @ place-key dup if pgo-slot dup @ else 0 end
+                        if
+                            dup 24 + @ d @ != if dup 24 + d @ ! sum over 8 + @ sum @ + ! end
+                        end
+                        drop
+                    end
+                end
+                i i @ 1 + !
+            end
+            d @ Definition.l2s_share + sum @ 1 + !
+            sum @
+        end
+    end
+end
+
 # ---- --annotate-asm: the source line of the code, from the ops' places --
 
 #ssa-line-of [*, file | line] -> [*, addr | n]
@@ -1791,10 +1977,17 @@ word ssa-annot-text
     dup dup 47 shr swap 1 47 shl 1 - band -8 band
     with pl ln f in
         f @ 0 == ln @ 0 == or if 0 ret end
+        # (--profile's: the line's key, see frame-table)
+        tx-begin
+        opt-annot @ 2 band if
+            "    ;@ " tx-append pl @ place-key tx-int
+            opt-annot @ 2 == if tx-string g_ir_last_loc pl @ -8 band ! ret end
+            '\n' tx-char
+        end
         g_ir_cwd @ 0 == if
             256 c-zalloc dup 256 2 79 syscall 0 > not if dup 0 c! end g_ir_cwd swap !
         end
-        tx-begin "    ; " tx-append
+        "    ; " tx-append
         f @ file-abs-path norm-path str-text
         g_ir_cwd @ dup c-strlen
         with pa pn ca cn in
@@ -2040,7 +2233,7 @@ word ssa-def-make
             # label's after it, those of a match's skipped tests and of the
             # copy of its cell once they are past)
             cv-n @ opt-cov @ if e @ ssa-cov-plan else 0 end cv-n @ 0 0
-            opt-annot @ if e @ rc-dl-slot @ else 0 end 0 0
+            opt-annot @ opt-pgo @ or if e @ rc-dl-slot @ else 0 end 0 0
             with c0 ct c1 cd i pl sn pi in
                 while i @ n @ < if d @ Definition.l2s_refused + @ not else 0 end do
                     # (--annotate-asm: the ops made for the last op its place)
@@ -2508,7 +2701,7 @@ word ssa-setup
     emit_ct_run_main ct-main? !
     g_ir_enabled 1 !
     g_ir_report opt-irrep @ !
-    g_ir_annot opt-annot @ !
+    g_ir_annot opt-annot @ if 1 else opt-pgo @ if 2 else 0 end end !
     # (--check-dstack: a word's cells on the data stack when it is called,
     # for its check)
     g_ir_noreg opt-ds @ !

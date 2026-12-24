@@ -2,7 +2,7 @@
 # test (support.sl's compiler-path): --profile builds sample where they run into
 # l2prof.out (also with the own assembler), tools/l2prof.sl attributes the
 # samples to words and writes the hot ones (--hot), --hot-words inlines
-# them, and `l2 prof` does it in one command.  The builds also record the
+# them, --profile-use steers -O3 by the profile, and `l2 prof` does it in one command.  The builds also record the
 # words each sample was called from (walked with the frame table they
 # emit), which l2prof reports as callers, callees, chains, a call tree and
 # collapsed stacks; the frame table of an :asm word has the distances
@@ -166,6 +166,94 @@ test-each "profile and hot words" ( "nasm" ) ( "native" )
     end
 end
 
+# (big is copied only into the hot loop with a profile, sum's loop is
+# unrolled, and what never ran goes after the rest)
+const GUIDED "import stdlib.sl
+word big
+    with a b in
+        a @ b @ bxor 13 shl b @ + 7 * dup 11 shr bxor
+        b @ a @ bxor 17 shl a @ + 5 * dup 13 shr bxor +
+        a @ b @ + 3 * dup 5 shr bxor a @ 9 * + b @ 11 bxor + 21 * +
+        dup 7 band 3 == if a @ + else b @ - end
+        dup 31 band 9 == if b @ 3 * + else a @ 9 / + end
+        dup 15 band 5 == if b @ 11 * + end
+    end
+end
+word hot 0 swap for r@ 7 big + end end noinline
+word cold 3 4 big 1 + end noinline
+word sum
+    0 0
+    with a n i s in
+        while i @ n @ < do s s @ a @ i @ + c@ + ! i i @ 1 + ! end
+        s @
+    end
+end noinline
+word main
+    4096 alloc dup 4096 1 memset
+    with a in
+        0 60000 for drop a @ 4093 sum end puti cr
+        20000000 hot puti cr
+        cold puti cr
+    end
+    0
+end
+"
+
+#calls [*, word, word_len, callee | callee_len] -> [* | n]
+# How many times the last run's assembly has CALLEE called in WORD's code.
+word calls
+    with w wn c cn in
+        out "\n" w @ wn @ str_cat ":" str_cat split
+        let parts in
+            parts strlist_len 2 assert=
+            parts 1 strlist_get "\nw" split 0 strlist_get c @ cn @ count_of
+        end
+    end
+end
+
+test "--profile-use"
+    "g.sl" GUIDED write-scratch
+    with src srcn in
+        "g" scratch-path "g2" scratch-path
+        with a an b bn in
+            scratch l2s-in src @ srcn @ a @ an @ "native" "-O3" profile-build
+            a @ an @ in-scratch "the training run" ok
+            out str_copy
+            with want wantn in
+                # (the profile of an -O3 build, with its lines: l2prof reads it)
+                a @ an @ " l2prof.out" str_cat l2prof "l2prof" ok
+                out "hot" assert-contains
+                scratch l2s-in src @ srcn @ cmd_arg "--no-cache -O3 --emit-asm -o -" args 300000 cmd_timeout run
+                "wr_hot" "call wr_big" calls 1 assert=
+                scratch l2s-in src @ srcn @ cmd_arg "--no-cache -O3 --emit-asm -o - --profile-use l2prof.out" args 300000 cmd_timeout run
+                "--profile-use" ok
+                "wr_hot" "call wr_big" calls 0 assert=
+                "wr_cold" "call wr_big" calls 1 assert=
+                # (4 rounds and the loop itself)
+                "wr_sum" "movzx" calls 5 assert=
+                # (lines put above leave the profile good)
+                "g.sl" "# a line\n# more\n" GUIDED str_cat write-scratch 2drop
+                scratch l2s-in src @ srcn @ cmd_arg "--no-cache -O3 --profile-use l2prof.out -o" args b @ bn @ cmd_arg 300000 cmd_timeout run
+                "--profile-use of the changed file" ok
+                b @ bn @ in-scratch "the program" ok
+                out want @ wantn @ assert-str=
+                scratch l2s-in src @ srcn @ cmd_arg "--no-cache -O3 --emit-asm -o - --profile-use l2prof.out" args 300000 cmd_timeout run
+                "wr_hot" "call wr_big" calls 0 assert=
+            end
+            scratch l2s-in src @ srcn @ cmd_arg "-O2 --profile-use l2prof.out -o g2" args run
+            code 2 assert= err "[error] --profile-use needs -O3" assert-contains
+            # (one of an -O2 build has no lines)
+            scratch l2s-in src @ srcn @ a @ an @ "native" "-O2" profile-build
+            a @ an @ in-scratch "the -O2 build" ok
+            scratch l2s-in src @ srcn @ cmd_arg "-O3 --profile-use l2prof.out -o g2" args run
+            code 1 assert=
+            err "l2prof.out is no profile of a program built with -O3 --profile" assert-contains
+            scratch l2s-in src @ srcn @ cmd_arg "-O3 --profile-use none.out -o g2" args run
+            code 1 assert= err "[error] --profile-use: cannot read none.out" assert-contains
+        end
+    end
+end
+
 test "l2prof names the missing file"
     # the program, or the profile ("/proc/self/exe" is the tool, a
     # program that is there)
@@ -222,7 +310,8 @@ test-each "call chains" ( "-O0" "nasm" ) ( "-O0" "native" ) ( "-O3" "nasm" ) ( "
                 "the program" ok
                 "l2prof.out" read-scratch
                 24 assert>=
-                dup @ magic assert=
+                # (an -O3 build's has its lines before the samples: format 3)
+                dup @ lv @ lvn @ "-O3" streq if 1 56 shl - end magic assert=
                 16 + @ 64 assert=
                 exe @ exen @ " l2prof.out --callers leaf --callees top --tree --collapsed stacks.txt" str_cat l2prof
                 "l2prof" ok
@@ -278,12 +367,14 @@ word frame-states
                             keys @ c @ cn @ 1 - strlist_index_of
                             dup 0 < if drop "None" else vals @ swap strlist_get end
                             staten swap ! state swap !
+                        # (-O3's lines' labels)
+                        else c @ cn @ "..@l2ln_" starts_with? if
                         else c @ cn @ "^[A-Za-z_][\\w.]*:$" regex_matches? if
                             inside @ if break end
                             c @ cn @ l @ ln @ ":" str_cat streq inside swap !
                         else inside @ if
                             c @ cn @ str_cat "=" str_cat state @ staten @ str_cat "\n" str_cat
-                        end end end end
+                        end end end end end
                     end
                 end
             end

@@ -806,8 +806,25 @@ toward the words that move many values; use it to find lines, and a plain
 
 `./l2 prof FILE.sl` builds with `--profile`, runs, and prints the report in one
 step. `l2prof --hot FILE` writes the words above a share of the samples, and
-`--hot-words FILE` inlines those at their calls in the next build (profile-guided
-inlining). `perf record --call-graph dwarf ./prog` works on `--profile`,
+`--hot-words FILE` inlines those at their calls in the next build.
+
+An `-O3` build can be steered by the profile itself:
+
+```bash
+selfhost/l2s prog.sl -O3 --profile -o prog && ./prog        # writes l2prof.out
+selfhost/l2s prog.sl -O3 --profile-use l2prof.out -o prog
+```
+
+Words of up to 256 operations (64 without a profile) are inlined at calls the program
+was found in, when 1% of its samples are in the word too; loops of one block that count by 1 and have
+1% of the samples are unrolled, 2 or 4 rounds at a time; and in the words with samples, the code never
+seen running goes after the rest. Train on input like what the program is for, for a
+second or more. A line is known by its file's name and its text, so the profile stays
+good for the lines not changed since; lines it does not know are compiled as without it.
+`L2_IR_OFF=ir_inline_hot`, `ir_unroll_hot` and `ir_cold_last` (commas between) turn off a
+part, to see what it brings.
+
+`perf record --call-graph dwarf ./prog` works on `--profile`,
 `--crash-handler` and `--debug` builds, which carry the frame information perf
 unwinds with.
 

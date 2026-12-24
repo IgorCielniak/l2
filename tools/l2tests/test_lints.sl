@@ -648,6 +648,7 @@ word f
         end
         x if drop 3 elif x 4 == if drop 4 end
         x if drop 5 else x if drop 6 end drop 7 end
+        x 1 == if drop 8 else x if x 5 < else 0 end if drop 9 end end
     end
 end
 word main 1 f puti cr 0 end

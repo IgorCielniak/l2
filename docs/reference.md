@@ -2275,7 +2275,7 @@ asked for; a name that is none is `plugin-not-found`. These come with l2s:
 | `unused-import` | an import of which the file names nothing |
 | `syscall-names` | a system call by its number (`3 1 syscall`) that has a name in linux.sl (`syscall.write`) |
 | `stack-juggling` | three or more of `rot -rot swap over pick` in a row: `let` names the cells |
-| `else-if` | `else COND if ... end end`, which `elif` writes with one `end` |
+| `else-if` | `else COND if ... end end`, which `elif` writes with one `end` (not where COND itself has an `if`) |
 
 `must-use`, `kinds` and `implicit-compile-only` are on by default and part of the compiler.
 

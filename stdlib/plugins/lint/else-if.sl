@@ -3,7 +3,8 @@
 #   l2s -W else-if app.sl
 #
 # An else part that is a condition and an if, begun on the line of the else.
-# An if on a line of its own under the else is left alone.
+# An if on a line of its own under the else is left alone, and so is a
+# condition with an if in it: elif takes the first if for its own.
 
 import ../../core.sl
 import ../../tree.sl
@@ -50,6 +51,7 @@ word nested
         p "children" map-get not if drop ret end
         let cs in
             cs list-length 0 == if ret end
+            cs list-length 1 - for i in cs i list-get "if" node-op-is? if ret end end
             cs cs list-length 1 - list-get let last in
                 last "if" node-op-is? if last "line" map-get drop p "line" map-get drop == else 0 end if
                     "else-if" "`else ... if ... end end` is `elif ... if ... end`" p ct-lint-warn

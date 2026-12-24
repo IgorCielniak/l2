@@ -1931,14 +1931,14 @@ word gv-code-end
                 k @ "!" gv= if d @ 1 == k @ i > and if k @ else -1 end ret end
                 k @ gv-number? k @ tok-kind Kind.char == or if
                     d d @ 1 + ! k k @ 1 + !
-                elif k @ gv-global? if k @ 1 + "@" gv= else 0 end if
+                else k @ gv-global? if k @ 1 + "@" gv= else 0 end if
                     d d @ 1 + ! k k @ 2 + !
                 elif k @ gv-binop? if
                     d @ 2 < if -1 ret end
                     d d @ 1 - ! k k @ 1 + !
                 else
                     -1 ret
-                end
+                end end
             end
             -1
         end

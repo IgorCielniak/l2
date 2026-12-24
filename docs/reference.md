@@ -1868,6 +1868,66 @@ word main answer puti cr 0 end
 42
 ```
 
+### The program model
+
+In a handler of these events the program can be read. A definition is the handle
+`ct-definition-get` and the `ct-def-` words take (`ct-def-name`, `ct-def-effect`,
+`ct-def-tokens`, ...).
+
+| Word | Effect | Gives |
+|---|---|---|
+| `ct-program-defs` | `[*] -> [* \| list]` | the program's definitions, one for each name: by file, in the order the files were read, then by line |
+| `ct-program-types` | `[*] -> [* \| list]` | the types: maps `{name form size align file line fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type}`, an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
+| `ct-program-imports` | `[*] -> [* \| list]` | the imports: maps `{path resolved file line own?}` |
+| `ct-program-files` | `[*] -> [* \| list]` | the paths of the files read, the program's own first |
+| `ct-def-callees` | `[* \| h] -> [* \| list]` | the definitions it calls, each once, by their first call |
+| `ct-def-callers` | `[* \| h] -> [* \| list]` | the definitions that call it |
+| `ct-def-reached?` | `[* \| h] -> [* \| flag]` | whether the program gets to it from `main`: by the calls as they were read, from `program.emitted` on by those the optimizer left |
+| `ct-def-own?` | `[* \| h] -> [* \| flag]` | whether it is in one of the program's own files (not the stdlib's) |
+
+While the program is still being read they are errors (`ct-argument-invalid`).
+
+```l2
+import stdlib.sl
+
+#list-calls [* | event] -> [*]
+# Prints what each of the program's own words calls, before the program is
+# optimized.
+word list-calls
+  drop
+  ct-program-defs let defs in
+    defs list-length for i in
+      defs i list-get let d in
+        d ct-def-own? if d ct-def-reached? else 0 end if
+          d ct-def-name " calls" string-append
+          d ct-def-callees let cs in
+            cs list-length for k in " " string-append cs k list-get ct-def-name string-append end
+          end
+          puts
+        end
+      end
+    end
+  end
+end on-event "program.checked"
+
+word square dup * end
+word main 3 square drop 0 end
+```
+
+```sh
+$ l2s calls.sl --check
+square calls dup *
+main calls square drop
+```
+
+`--emit-model FILE` writes the same as one JSON object, `{"defs": [...], "types":
+[...], "imports": [...]}`, once the checks are done (`--check --emit-model FILE`
+writes nothing else). A definition there is `{name kind file line own? in out
+effect made_by}`: `in` and `out` the cells it takes and leaves (null when they are
+not known), `effect` its effect comment, and `made_by` `{name file line column}`,
+the word, macro or struct in the source that made it, for one that is not written
+in a file.
+
 Handlers run in the order they were subscribed. An error in one ends the compile
 with exit status 1 and names the handler and its event; nothing is built, except in
 `program.built`, whose artifact stays. `ct-diagnostic-error`, `ct-diagnostic-warning`

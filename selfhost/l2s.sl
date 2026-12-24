@@ -2132,9 +2132,9 @@ word ws-walk
                                     let q in
                                         d.type@ 4 == if
                                             na c@ '.' == na nn "build" s= or not if q ws-walk end
-                                        else d.type@ 8 == if
+                                        elif d.type@ 8 == if
                                             nn 3 > if na nn + 3 - 3 ".sl" s= else 0 end if q ws-file end
-                                        end end
+                                        end
                                     end
                                 end
                             end
@@ -2214,11 +2214,11 @@ word watch-told
     0
     let fd buf n in
         fd 0 < if 0 ret end
-        while 1 do
+        begin
             fd buf n + 1048576 n syscall.pread64
             dup 1 < if drop break end
             n + n!
-        end
+        again
         fd 0 syscall.ftruncate drop
         fd 0 0 syscall.lseek drop
         n
@@ -3169,11 +3169,11 @@ word lg-const
             tok @ c@ '"' == if
                 tok @ tok-len @ pv-string-text pv-pend-set
                 2 0 0
-            else tok @ c@ '\'' == if
+            elif tok @ c@ '\'' == if
                 1 char-value 0
             else
                 parse-number if 1 swap else drop pv-const-text ft-ev 2 ! 16 tok @ c@ dup '&' != swap '{' != and end 0
-            end end
+            end
             e.body_x@ 47 shr tok-column file @
             let k v n l c f in
                 file e.body_x@ 0x7fffffffffff band !
@@ -3233,7 +3233,7 @@ word lw-note
                     p r.at!
                     intext if
                         l r.line! 1 r.intext! p r.shown!
-                    else sbo-decl dup if
+                    elif sbo-decl dup if
                         # (a body set: its declaration's, for its comment)
                         dup addr-file
                         let d f in
@@ -3254,7 +3254,7 @@ word lw-note
                             end
                         end
                         r pm-note-made
-                    end end end
+                    end end
                 end
             end
         else
@@ -4600,9 +4600,9 @@ word fx-follow-ops
                         ops i LogOp.[] LogOp.kind@
                         let k in
                             k 4 == k 5 == or if ops n i 6 fx-find
-                            else k 7 == if ops n i 8 fx-find
-                            else k 8 == if ops n i 7 fx-find
-                            else 0 end end end
+                            elif k 7 == if ops n i 8 fx-find
+                            elif k 8 == if ops n i 7 fx-find
+                            else 0 end
                             tgt i 8 * + swap !
                             k 7 == if heads i 1 + + 1 c! end
                             k 4 == k 5 == or if
@@ -4766,7 +4766,7 @@ word fx-follow-ops
                                                 let t cst in
                                                     cst if o LogOp.size - LogOp.a@ 0 != else 0 end if
                                                         pc 1 + pc!
-                                                    else cst if
+                                                    elif cst if
                                                         t 0 == if 1 gave! break end
                                                         t 1 - pc!
                                                     else
@@ -4775,7 +4775,7 @@ word fx-follow-ops
                                                             nw 1 + nw!
                                                         end
                                                         pc 1 + pc!
-                                                    end end
+                                                    end
                                                 end
                                                 continue
                                             end
@@ -5360,9 +5360,9 @@ word rs-follow
                         ops i LogOp.[] LogOp.kind@
                         let k in
                             k 4 == k 5 == or if ops n i 6 fx-find
-                            else k 7 == if ops n i 8 fx-find
-                            else k 8 == if ops n i 7 fx-find
-                            else 0 end end end
+                            elif k 7 == if ops n i 8 fx-find
+                            elif k 8 == if ops n i 7 fx-find
+                            else 0 end
                             tgt i 8 * + swap !
                             k 7 == if heads i 1 + + 1 c! end
                             k 4 == k 5 == or if
@@ -5539,10 +5539,10 @@ word rs-follow
                                     end
                                     s tb-take note!
                                 end
-                            else note 0 == if
-                                nex @ if ex @ else fx-rok @ fx-rkn @ and if fx-rout @ fx-rin @ - else 0 end end
+                            elif note 0 == if
+                                nex @ if ex @ elif fx-rok @ fx-rkn @ and if fx-rout @ fx-rin @ - else 0 end
                                 nd rs-compare note!
-                            end end
+                            end
                             break
                         again
                         note rs-raw @ and if e rs-rec nd RsRec.needs! -1000000000 ret end
@@ -5914,7 +5914,7 @@ word ev-json-in
         "{\"id\":" tb-append
         k 11 == if v def-handle-id else v end tb-dec
         ",\"kind\":\"" tb-append
-        k 9 == if "RewriteHandle" else k 10 == if "TokenHookHandle" else "DefinitionHandle" end end
+        k 9 == if "RewriteHandle" elif k 10 == if "TokenHookHandle" else "DefinitionHandle" end
         tb-append "\"}" tb-append
     end
 end
@@ -6190,23 +6190,23 @@ word ct-call-sites-of
                 let k in
                     k 13 == if
                         dk lst.known! d lst.depth! lst ListOpen.size + lst!
-                    else k 14 == if
+                    elif k 14 == if
                         lst fx-scr > if
                             lst ListOpen.size - lst!
                             lst.known@ dk! lst.depth@ 1 + d!
                         else
                             0 dk!
                         end
-                    else k 1 == k 12 == or k 16 == or if
+                    elif k 1 == k 12 == or k 16 == or if
                         d 1 + d!
-                    else k 3 == if
+                    elif k 3 == if
                         p.a@ p.n@
                         let a n in
                             a n ct-call-effect
                             let ci co ok in
                                 ok not if
                                     0 dk!
-                                else d ci < if
+                                elif d ci < if
                                     ct-tb-n @
                                     "[stack-check] warning: in '" tb-append e.name@ e.name_len@ tb-append
                                     "': '" tb-append a n tb-append "' needs " tb-append ci tb-dec
@@ -6220,12 +6220,12 @@ word ct-call-sites-of
                                     0 dk!
                                 else
                                     d co + ci - d!
-                                end end
+                                end
                             end
                         end
                     else
                         0 dk!
-                    end end end end
+                    end
                 end
                 p LogOp.size + p!
             end
@@ -6282,7 +6282,7 @@ end
 word call-sites-of
     over fx-decl
     let e:Entry pass in
-        fd-hi @ if fd-in @ else e.name@ e.name_len@ "main" s= if 0 else -1 end end
+        fd-hi @ if fd-in @ elif e.name@ e.name_len@ "main" s= if 0 else -1 end
         fd-x @ fd-ho @ and fd-out @
     let known declared dout in
         e cs-ops
@@ -6294,14 +6294,14 @@ word call-sites-of
                     dk 0 == k 3 == and pass 0 == and vb-level 3 >= and if e p cs-skipped end
                     k 13 == if
                         dk lst.known! d lst.depth! lst ListOpen.size + lst!
-                    else k 14 == if
+                    elif k 14 == if
                         lst fx-scr > if
                             lst ListOpen.size - lst!
                             lst.known@ dk and if lst.depth@ 1 + d! else 0 dk! end
                         else
                             0 dk!
                         end
-                    else dk if
+                    elif dk if
                         k 1 == k 12 == or k 16 == or if d 1 + d! end
                         k 2 == if d 2 + d! end
                         k 10 == k 4 == or k 5 == or k 6 == or k 7 == or k 8 == or if 0 dk! end
@@ -6369,7 +6369,7 @@ word call-sites-of
                                 end
                             end
                         end
-                    end end end
+                    end
                 end
                 p LogOp.size + p!
             end
@@ -6437,15 +6437,6 @@ end
     xor eax, eax
 .done:
 } ;
-
-#ct-string-op? [* | op] -> [* | flag:flag]
-# A string literal of a compile-time body (logged as one value, its text
-# beside it: see pv-line-log).
-word ct-string-op?
-    dup @ 1 != if drop 0 ret end
-    body-log-side dup 0 == if drop 0 ret end
-    str-text 0 > if c@ '"' == else drop 0 end
-end
 
 #lint-must-use [*, op | next] -> [*]
 # must-use: the next op a drop or 2drop of the result of the op's call of
@@ -6519,12 +6510,12 @@ word check-references-of
                 # when it is defined)
                 e Entry.flags@ 2 band e Entry.ct@ 0 != and if
                     e macro-refs-of
-                else e Entry.before@ 0 == if
+                elif e Entry.before@ 0 == if
                     e Entry.name@ e Entry.name_len@ find-name
                     let s in
                         s if s lw-rec Def.logged@ else 0 end if s refs-of end
                     end
-                end end
+                end
             end
             i 1 + i!
         end
@@ -6881,17 +6872,17 @@ word json-str
             a n + r@ - c@
             let c in
                 c '"' == if "\\\"" type
-                else c '\\' == if "\\\\" type
-                else c '\n' == if "\\n" type
-                else c '\r' == if "\\r" type
-                else c '\t' == if "\\t" type
-                else c 8 == if "\\b" type
-                else c 12 == if "\\f" type
-                else c 32 < if
+                elif c '\\' == if "\\\\" type
+                elif c '\n' == if "\\n" type
+                elif c '\r' == if "\\r" type
+                elif c '\t' == if "\\t" type
+                elif c 8 == if "\\b" type
+                elif c 12 == if "\\f" type
+                elif c 32 < if
                     "\\u00" type c 4 shr et-hex emit c 15 band et-hex emit
                 else
                     c emit
-                end end end end end end end end
+                end
             end
         end
     end
@@ -7065,7 +7056,7 @@ word dg-record
                 obuf dg-buf ! on dg-n @ !
                 "{\"ruleId\":" type cn if ca cn else "l2" end json-str
                 ",\"level\":" type
-                la ln "error" s= if "error" else la ln "warning" s= if "warning" else "note" end end json-str
+                la ln "error" s= if "error" elif la ln "warning" s= if "warning" else "note" end json-str
                 ",\"message\":{\"text\":" type ma mn json-str '}' emit
                 located if
                     ",\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":" type pa pn json-str
@@ -7199,12 +7190,12 @@ word chk-notice
                 ta w + 9 + tn w - 9 - 1 -
                 l 0 > f 0 != and if f file-abs-path str-text l c 1 else 0 0 0 0 0 end
                 notice-record-at
-            else opt-werror @ if
+            elif opt-werror @ if
                 2 ta w write-all 2 "error: " write-all
                 2 ta w + 9 + tn w - 9 - write-all
             else
                 2 ta tn write-all
-            end end
+            end
         end
     end
 end
@@ -7306,7 +7297,7 @@ word dg-render
             pa pn type ":" type line put-dec
             col 0 > if ":" type col put-dec end
             nl
-        else pn 0 > line 0 > and if
+        elif pn 0 > line 0 > and if
             "  " type "\e[1;34m" dg-esc "-->" type "\e[0m" dg-esc ' ' emit
             pa pn type ":" type line put-dec
             col 0 > if
@@ -7339,7 +7330,7 @@ word dg-render
         else
             nt-buf nt-n @ 0 0 dg-lines
             hp-buf hp-n @ 1 0 dg-lines
-        end end
+        end
         dg-n on @ !
         obuf sb ! on so !
     end
@@ -7940,7 +7931,7 @@ end
 # it names its code).
 word fail-tok
     over c@ '[' == ct-calls @ 0 > or if
-        fail ret
+        fail
     end
     tok @ tok-len @ file @ tok-line @ fail-at
 end noreturn
@@ -8411,11 +8402,11 @@ word paren-closes?
                         p c@ '\\' == if p 1 + p! end
                         p 1 + p!
                     end
-                else c '(' == if
+                elif c '(' == if
                     d 1 + d!
-                else c ')' == if
+                elif c ')' == if
                     d 1 - d! d 0 == if 1 ret end
-                end end end
+                end
             end
             p 1 + p!
         end
@@ -8840,7 +8831,7 @@ word token-read
             adv adv
         elif peek '`' == if
             raw-bq @ if adv else scan-quotation end
-        else peek '"' == peek '\'' == or if
+        elif peek '"' == peek '\'' == or if
             peek scan-quoted
         else
             sep-len dup if
@@ -8858,7 +8849,6 @@ word token-read
                 end
                 skip-brackets
             end
-        end
         end
     end
     tok-len cur @ tok @ - !
@@ -9483,7 +9473,7 @@ word fits?
             v 1844674407370955161 < if 1 ret end
             v 1844674407370955161 == d 5 <= and ret
         end
-        v 64 radix 2 == if 1 else radix 8 == if 3 else 4 end end - shr 0 ==
+        v 64 radix 2 == if 1 elif radix 8 == if 3 else 4 end - shr 0 ==
     end
 end
 
@@ -9692,7 +9682,7 @@ word parse-float
                         else
                             ndig 1 + ndig!
                         end
-                    else c '_' == if
+                    elif c '_' == if
                         i 0 > i 1 + n < and if
                             p i + 1 - c@ is_digit? p i + 1 + c@ is_digit? and
                         else
@@ -9702,9 +9692,9 @@ word parse-float
                             0 0 ret
                         end
                         1 under!
-                    else c '.' == point not and inexp not and if
+                    elif c '.' == point not and inexp not and if
                         1 point!
-                    else c 'e' == c 'E' == or inexp not and ndig 0 > and if
+                    elif c 'e' == c 'E' == or inexp not and ndig 0 > and if
                         1 inexp!
                         i 1 + n < if
                             p i + 1 + c@ dup '-' == swap '+' == or if
@@ -9713,9 +9703,6 @@ word parse-float
                         end
                     else
                         0 0 ret
-                    end
-                    end
-                    end
                     end
                 end
                 i 1 + i!
@@ -10217,44 +10204,6 @@ word irec-add
             tok @ t.name! tok-len @ t.name_len! file @ t.file!
             tok-line @ t.line! tok-column t.col! 1 t.has!
         end
-    end
-end
-
-#emit-owner [* | entry:Entry] -> [* | entry:Entry]
-# The word emitted with it (an inline word's: a word the
-# program runs that calls it, as l2c emits it there).
-word emit-owner
-    64
-    let e:Entry k in
-        while e.kind@ 2 == k 0 > and do
-            k 1 - k!
-            # (a caller not inline first)
-            0 0 0
-            let j found cand in
-                while j ncalls @ < found not and do
-                    cl-tab j CallSite.[]
-                    dup CallSite.name@ over CallSite.name_len@ rot CallSite.by@ -2 band as Entry
-                    let ca cn c:Entry in
-                        ca cn e.name@ e.name_len@ s=
-                        c dup 0 != if entry-no reached + c@ else drop 0 end and
-                        c e != and if
-                            c.kind@ 2 != if
-                                c cand! 1 found!
-                            else
-                                cand 0 == if c cand! end
-                            end
-                        end
-                    end
-                    j 1 + j!
-                end
-                cand 0 == if
-                    0 k!
-                else
-                    cand e!
-                end
-            end
-        end
-        e
     end
 end
 
@@ -11011,7 +10960,7 @@ word shadow-notice
             old.flags@ e.flags@ bor 0x10000 band tail-quiet @ or rp @ 0 != or if
                 ret
             end
-            now before < if e else now before > if old else 0 end end
+            now before < if e elif now before > if old else 0 end
             let lo:Entry in
                 lo if
                     lo extern? lo.prio@ 0 < and if
@@ -11028,11 +10977,11 @@ word shadow-notice
             now before > if
                 "[note] word " tb-append e.name@ e.name_len@ tb-append ": using priority " tb-append
                 now tb-dec " over " tb-append before tb-dec
-            else now before < if
+            elif now before < if
                 "[note] word " tb-append e.name@ e.name_len@ tb-append ": priority " tb-append
                 now tb-dec " is below the selected priority " tb-append before tb-dec
                 "; retained as a shadowed candidate" tb-append
-            else warn-redef @ opt-werror @ or if
+            elif warn-redef @ opt-werror @ or if
                 # (-W redefine, --Werror: a diagnostic at the definition's
                 # end, the token)
                 "redefining word " tb-append e.name@ e.name_len@ tb-append " (priority " tb-append
@@ -11057,7 +11006,7 @@ word shadow-notice
             else
                 "[warn] redefining word " tb-append e.name@ e.name_len@ tb-append " (priority " tb-append
                 now tb-dec ")" tb-append
-            end end end
+            end
             '\n' tb-byte
             ct-tb s + ct-tb-n @ s - notice-out
             ct-tb-n s !
@@ -11116,7 +11065,7 @@ word norm-path
                 i over -
                 let ps pn in
                     pn 0 == a ps + pn "." s= or if
-                    else a ps + pn ".." s= if
+                    elif a ps + pn ".." s= if
                         # (back to the / before the last part)
                         while ct-tb-n @ s > if ct-tb ct-tb-n @ + 1 - c@ '/' != else 0 end do
                             ct-tb-n ct-tb-n @ 1 - !
@@ -11124,7 +11073,7 @@ word norm-path
                         ct-tb-n @ s > if ct-tb-n ct-tb-n @ 1 - ! end
                     else
                         '/' tb-byte a ps + pn tb-append
-                    end end
+                    end
                 end
             end
         end
@@ -11832,7 +11781,7 @@ word isc-text
                 let c in
                     c '\n' == if
                         i 1 + i! 1 ls!
-                    else c isc-space? inactive 0 == c isc-sep? and or if
+                    elif c isc-space? inactive 0 == c isc-sep? and or if
                         i 1 + i!
                         ls c isc-space? and ls!
                     else
@@ -11879,9 +11828,9 @@ word isc-text
                                                         nc 1 + nc!
                                                         active not if inactive 1 + inactive! end
                                                     end
-                                                else d c@ 'd' == if
+                                                elif d c@ 'd' == if
                                                     al if d as + al add-define end
-                                                else nc 0 > if
+                                                elif nc 0 > if
                                                     d 1 + c@ 'l' == if
                                                         conds nc 1 - 8 * + @
                                                         let was in
@@ -11896,7 +11845,7 @@ word isc-text
                                                             conds nc 8 * + @ not if inactive 1 - inactive! end
                                                         end
                                                     end
-                                                end end end
+                                                end
                                             end
                                         end
                                     end
@@ -11905,7 +11854,7 @@ word isc-text
                             dirv inactive or c '#' == or if
                                 # (a directive, a line left out, a comment: to the line's end)
                                 while i n < if t i + c@ '\n' != else 0 end do i 1 + i! end
-                            else c '"' == c '`' == or c '\'' == or if
+                            elif c '"' == c '`' == or c '\'' == or if
                                 i 1 + i!
                                 while i n < if t i + c@ c != else 0 end do
                                     t i + c@ '\\' == i 1 + n < and if i 1 + i! end
@@ -11925,7 +11874,7 @@ word isc-text
                                             t over + c@ '"' == if
                                                 1 +
                                                 while dup n < if t over + c@ dup '"' != swap '\n' != and else 0 end do 1 + end
-                                                dup n >= if drop isc-stop 1 ! else t swap + c@ '\n' == if isc-stop 1 ! end end
+                                                dup n >= if drop isc-stop 1 ! elif t swap + c@ '\n' == if isc-stop 1 ! end
                                             else drop end
                                         end
                                     end
@@ -11941,12 +11890,12 @@ word isc-text
                                             t fp + c@ '"' == if
                                                 isc-flags 1 !
                                                 t n fp isc-path drop flags-text
-                                            else t fp + c@ '-' == if
+                                            elif t fp + c@ '-' == if
                                                 isc-flags 1 !
                                                 fp
                                                 while dup n < if t over + c@ '\n' != else 0 end do 1 + end
                                                 fp - t fp + swap flags-text
-                                            end end
+                                            end
                                             inc-rel 0 !
                                         end
                                     end
@@ -11994,9 +11943,9 @@ word isc-text
                                         end
                                     end
                                 end
-                            end end
+                            end
                         end
-                    end end
+                    end
                 end
             end
         end
@@ -16187,7 +16136,7 @@ word compile-body
                     annotate-here
                     opt-cov oc !
                 end
-            else opt-debug @ if dw-leave end end
+            elif opt-debug @ if dw-leave end
             ctl-top-frame if
                 close-ctl-frame
                 continue
@@ -16274,12 +16223,6 @@ word block-body
         last-merged ctl ctl-n @ Block.[] Block.merged@ !
         end
     end
-end
-
-#ctl-get [* | i:int] -> [*, kind:int | merged:int]
-# The block i places from the innermost (0).
-word ctl-get
-    ctl swap ctl-n @ 1 - swap - Block.[] dup Block.kind@ swap Block.merged@
 end
 
 # ---- Lists -----------------------------------------------------------------
@@ -17921,8 +17864,8 @@ word macro-body
                     mb-blocks fr MacroBlock.[]
                     let b:MacroBlock in
                         tok-line @ b.line! tok-column b.col!
-                        "while" tok= if 1 else "if" tok= if 3 else "for" tok= if 4 else
-                        "begin" tok= if 5 else "with" tok= if 6 else mb-block-kind end end end end end b.kind!
+                        "while" tok= if 1 elif "if" tok= if 3 elif "for" tok= if 4 else
+                        "begin" tok= if 5 elif "with" tok= if 6 else mb-block-kind end end b.kind!
                     end
                     # (a with's end ahead, as l2c looks for it: else its
                     # error, at the with)
@@ -18685,22 +18628,22 @@ word xm-tokens
             else
                 hs 1 == if
                     2 hs!
-                else hs 2 == if
+                elif hs 2 == if
                     "(" tok= py not and if
                         3 hs!
                     elif "[" tok= py not and if
                         asm-decl-skip
-                    else ":asm" tok= ":py" tok= or if
+                    elif ":asm" tok= ":py" tok= or if
                         1 hs! ":py" tok= py!
                     else
                         0 hs!
                         "{" tok= py not and if 1 qa! end
-                    end end
-                else hs 3 == if
+                    end
+                elif hs 3 == if
                     ")" tok= if 2 hs! end
                 else
                     ":asm" tok= ":py" tok= or if 1 hs! ":py" tok= py! end
-                end end end
+                end
             end
             quote-tok? if
                 tok @ tok-len @ cur @ src-end @
@@ -19105,11 +19048,11 @@ word mprof-report
         let a n in
             a n "stderr" s-ieq? n 0 == or if
                 2 ct-tb s + ct-tb-n @ s - write-all
-            else a n "-" s= a n "stdout" s-ieq? or if
+            elif a n "-" s= a n "stdout" s-ieq? or if
                 1 ct-tb s + ct-tb-n @ s - write-all
             else
                 ct-tb s + ct-tb-n @ s - a n mprof-write
-            end end
+            end
         end
         ct-tb-n s !
     end
@@ -19677,7 +19620,7 @@ word compile-callback
                                                 # (no extension: stored from its register, as l2c's)
                                                 "    mov " type n 1 - i - put-cell ", " type gp put-int-reg nl
                                                 gp 1 + gp!
-                                            else fp xmm 8 < and if
+                                            elif fp xmm 8 < and if
                                                 ty 3 == if
                                                     "    cvtss2sd xmm" type xmm put-dec ", xmm" type xmm put-dec nl
                                                 end
@@ -19702,7 +19645,7 @@ word compile-callback
                                                 else
                                                     drop drop
                                                 end
-                                            end end
+                                            end
                                             direct not if
                                                 "    mov " type n 1 - i - put-cell ", rax" say
                                             end
@@ -20145,15 +20088,6 @@ end
 #ctype-entry [* | type:int] -> [* | c:CType]
 # A cstruct type's.
 word ctype-entry 100 - ctypes entry end
-
-#c-size [* | type:int] -> [* | size:int]
-word c-size
-    dup 100 >= if ctype-entry CType.size@ ret end
-    dup 2 == over 1 == or if drop 8 ret end
-    dup 3 == over 11 == or over 12 == or if drop 4 ret end
-    dup 13 == swap 14 == or if 2 ret end
-    1
-end
 
 # ---- Structs ---------------------------------------------------------------
 #
@@ -20661,23 +20595,6 @@ end
 struct CgJump
     field op int            # the operation
     field label int
-end
-
-# A word of l2s's that l2s.NAME reaches (fe-table's, after its count).
-struct OwnWord
-    field name ptr
-    field name_len int
-    field code ptr
-end
-struct OwnWords
-    field count int
-    field items OwnWord 1   # count of them
-end
-
-# The entry made for an l2s.NAME used (fe-list).
-struct OwnEntry
-    field entry Entry
-    field next OwnEntry*
 end
 
 # The compile-time code's state of a context (see ctx-save).
@@ -21414,30 +21331,6 @@ word alias-names
                 end
             end
         again
-    end
-end
-
-#alias-hit? [*, addr:ptr | n:int] -> [* | flag:flag]
-# One of the file's names, or a word of one of its structs.
-word alias-hit?
-    let a n in
-        nanames @ for
-            nanames @ r@ - anames entry
-            let e:AliasName in
-                e.name@ e.name_len@
-                let ea en in
-                    ea en a n s= if
-                        1 ret
-                    end
-                    e.struct@ n en 1 + > and if
-                        a en ea en s= a en + c@ '.' == and if
-                            1 ret
-                        end
-                    end
-                end
-            end
-        end
-        0
     end
 end
 
@@ -22555,7 +22448,7 @@ word c-typedefs
                                         end
                                     end
                                 end
-                            else hp hb not and if
+                            elif hp hb not and if
                                 # typedef R (*NAME)(params);
                                 d dl 0 '(' find-byte 1 +
                                 while d dl 2 pick byte-at ' ' == do 1 + end
@@ -22583,7 +22476,7 @@ word c-typedefs
                                 else
                                     drop
                                 end
-                            else hb not hp not and if
+                            elif hb not hp not and if
                                 # typedef TYPE NAME; : the last word is the name
                                 dl
                                 while dup 0 > if d over + 1 - c@ c-word? else 0 end do 1 - end
@@ -22614,8 +22507,6 @@ word c-typedefs
                                         end
                                     end
                                 end
-                            end
-                            end
                             end
                         end
                     end
@@ -23984,7 +23875,7 @@ word c-struct-fields
         # (the bit-fields' alignment where their bytes did not give it: a
         # field of none at the end)
         csl-al @ csl-wal @ > co-free @ mark > and if
-            csl-al @ 2 == if "u16" else csl-al @ 4 == if "u32" else "u64" end end
+            csl-al @ 2 == if "u16" elif csl-al @ 4 == if "u32" else "u64" end
             let ta tn in
                 " cfield _bits" co-str cbits-no @ co-dec ' ' co-byte ta tn co-str " 0" co-str
                 cbits-no cbits-no @ 1 + !
@@ -24285,7 +24176,7 @@ word print-version
     l2s-exe pool-free @ 4096 syscall.readlink
     # (not a link: the path itself)
     dup 0 <= if drop l2s-exe pool-free @ over strlen dup >r copy-bytes r> end
-    pool-free @ swap over swap dir-length
+    pool-free @ swap dir-of
     let da dn in
         cs-free @ "git -C '" cs-str da dn cs-str "' rev-parse --short=12 HEAD 2>/dev/null" cs-str 0 cs-byte
         sh-out
@@ -24465,9 +24356,9 @@ word shadow-check
         let i in
             # (nincs and l2s's own two: shadow-dir names the last two)
             while i nincs @ 2 + < do
-                i 0 == if "" else i 1 == if "stdlib/" else
+                i 0 == if "" elif i 1 == if "stdlib/" else
                     i nincs @ < if i incs entry dup Text.at@ swap Text.len@ else 0 0 end
-                end end
+                end
                 # (the include directories as find-import looks in them: "",
                 # stdlib/, the -I ones, then l2s's own two)
                 i 2 >= if drop drop i shadow-dir end
@@ -24809,7 +24700,7 @@ word ct-kind-error
             # repr)
             "[ct-argument-type] expected integer on compile-time stack, got " tb-append gk py-type tb-append
             ": " tb-append gk gv py-repr
-        else k 5 == if
+        elif k 5 == if
             "[source-cursor-invalid-argument] " tb-append tb-top-frame ": expected a source cursor, got " tb-append
             gk kind-text tb-append
         else
@@ -24822,7 +24713,7 @@ word ct-kind-error
                 [_] => "another kind of value"
             end
             tb-append ", got " tb-append gk kind-text tb-append
-        end end
+        end
         s tb-take str-text fail
     end
 end
@@ -25165,7 +25056,7 @@ word ct-render
         k 3 == if
             v TokenValue.text@ str-text
             # (one that was an escape's, or would not be read back)
-            2dup half-quoted? if 1 else v TokenValue.at@ dup if esc-place end end
+            2dup half-quoted? if 1 elif v TokenValue.at@ dup if esc-place end
             if tb-esc else tb-append end
             ret
         end
@@ -26170,7 +26061,7 @@ word ct-if
         ct-seq
         dup 1 == if
             drop
-            merged if och 1 - else pv-c? if pv-clab else -1 end end
+            merged if och 1 - elif pv-c? if pv-clab else -1 end
             ctb-top
             let b:CtBlock in 2 b.kind! tok-line @ b.line! tok-column b.col! end
             cg-n @
@@ -27073,6 +26964,25 @@ word builtin-call?
 end
 
 ifdef L2S_FULL_EVAL
+# A word of l2s's that l2s.NAME reaches (fe-table's, after its count).
+struct OwnWord
+    field name ptr
+    field name_len int
+    field code ptr
+end
+
+# l2s's l2_word_table.
+struct OwnWords
+    field count int
+    field items OwnWord 1   # count of them
+end
+
+# The entry made for an l2s.NAME used (fe-list).
+struct OwnEntry
+    field entry Entry
+    field next OwnEntry*
+end
+
 global fe-list
 
 #fe-table [*] -> [* | table:OwnWords]
@@ -30246,8 +30156,9 @@ end
 # The elements of tokens first .. last-1, separated
 # by commas.
 word parse-elems
-    over over swap - 1 + MatchElem.size * ct-alloc 0 1
-    let i last es cnt expect in
+    0 0 1
+    let i last es:MatchElem cnt expect in
+        last i - 1 + MatchElem.size * ct-alloc es!
         while i last < do
             expect not if
                 i pat-tok "," s= not if
@@ -31089,7 +31000,7 @@ word asm-emit-op
                     a n "label" s= if dup li-label else
                         a n "jump" s= if dup li-jump else dup li-goto end
                     end
-                    a n "label" s= if 10 else a n "jump" s= if 9 else 8 end end
+                    a n "label" s= if 10 elif a n "jump" s= if 9 else 8 end
                     swap 0 rc-put ret
                 end
                 v str-text li-hkey
@@ -33562,20 +33473,6 @@ word rwp-row
     end
 end
 
-#rwp-log-lexeme [* | entry:LogToken] -> [*]
-# A logged token's text into ct-tb (a with's own tokens by their kind).
-word rwp-log-lexeme
-    let q:LogToken in
-        q.made@ 62 shr
-        let k in
-            k 1 == if "swap" tb-append ret end
-            k 2 == if "!" tb-append ret end
-            k 3 == if "__wl_0_" tb-append q.made@ 48 shr 0x3fff band tb-dec ret end
-            q.at@ q.len@ 0xffffffff band tb-append
-        end
-    end
-end
-
 #rwp-add [*, start:ptr, end:ptr | list] -> [*]
 # A rewrite the parser applied in a file's text, its tokens matched start
 # to end there, the list its tokens (Applied; the text of its tokens after:
@@ -33830,10 +33727,10 @@ word rw-preview
                                                     w 0 == if
                                                         ct-tb-n @ rwp-ns @ != if ' ' tb-byte end
                                                         q.at@ q.len@ tb-append
-                                                    else w @ q.at@ == if
+                                                    elif w @ q.at@ == if
                                                         # (a rewrite's tokens, at its first)
                                                         w Applied.list@ rwp-list
-                                                    end end
+                                                    end
                                                 end
                                                 q.at@ ln inj ninj rwp-given
                                             end
@@ -43683,9 +43580,9 @@ word print-options
             let a n in
                 a n "--" s= if
                     argc 1 - i!
-                else a c@ '-' != n 2 < or if
+                elif a c@ '-' != n 2 < or if
                     input 0 == if a input! end
-                else a n "-h" s= a n "--help" s= or if
+                elif a n "-h" s= a n "--help" s= or if
                     # (--help --help: --help's own help)
                     help about 0 == and if a about! end
                     1 help!
@@ -43697,9 +43594,9 @@ word print-options
                         v 0 == nl n == and if
                             a nl value-option-c? if
                                 i 1 + argc < if i 1 + i! argv i 8 * + @ v! end
-                            else i 1 + argc < if
+                            elif i 1 + argc < if
                                 a nl argv i 1 + 8 * + @ optional-value? if i 1 + i! argv i 8 * + @ v! end
-                            end end
+                            end
                         end
                         v 0 == nl n < and a 1 + c@ '-' != and if a 2 + v! end
                         a nl "--version" s= if 1 vers! end
@@ -43713,7 +43610,7 @@ word print-options
                             a nl "--include" s= a 1 + c@ 'I' == or if il 1 v dup strlen ct-str list-push end
                         end
                     end
-                end end end
+                end
             end
             i 1 + i!
         end
@@ -45584,17 +45481,6 @@ word imm-reread?
     end
 end
 
-#put-hex-bytes [*, addr:ptr | n:int] -> [*]
-# The bytes as two hex digits each.
-word put-hex-bytes
-    let a n in
-        n for
-            a n + r@ - c@
-            dup 4 shr hex_char emit 15 band hex_char emit
-        end
-    end
-end
-
 #put-sysv-wrappers [*] -> [*]
 # l2c's SysV wrapper of each exported word, l2_NAME(argc, ...), and
 # their C declarations (for the header).
@@ -45930,34 +45816,6 @@ word build-program
     lk-choice 2 < if lk-ct-link drop end
 end
 
-#tb-ct-argv [*] -> [*]
-# The --ct-argv arguments and those after --, for the program --ct-run-main
-# runs.
-word tb-ct-argv
-    1
-    let i in
-        while i run-from @ if run-from @ 1 - else argc end < do
-            argv i 8 * + @ dup strlen
-            let a n in
-                a n "--ct-argv" s= i 1 + argc < and if
-                    i 1 + i!
-                    argv i 8 * + @ dup strlen tb-quoted
-                else a n "--ct-argv=" starts_with? if
-                    a 10 + n 10 - tb-quoted
-                end end
-            end
-            i 1 + i!
-        end
-        run-from @ if
-            run-from @ i!
-            while i argc < do
-                argv i 8 * + @ dup strlen tb-quoted
-                i 1 + i!
-            end
-        end
-    end
-end
-
 #run-argv0 [*] -> [* | addr:ptr]
 # The program's argv[0] (a C string), as l2c's cli_run_argv0
 # names it: the output's path (a.out when none was given), ./ before a
@@ -45983,12 +45841,12 @@ word run-argv0
                     a
                 end
             end
-        else a n "../" starts_with? a n "./" starts_with? or if
+        elif a n "../" starts_with? a n "./" starts_with? or if
             a
         else
             "./" pool-str a n pool-append 0 pool-byte
             start
-        end end
+        end
     end
 end
 
@@ -46005,10 +45863,10 @@ word ct-argv-list
                     i 1 + i!
                     dst k 8 * + argv i 8 * + @ !
                     k 1 + k!
-                else a n "--ct-argv=" starts_with? if
+                elif a n "--ct-argv=" starts_with? if
                     dst k 8 * + a 10 + !
                     k 1 + k!
-                end end
+                end
             end
             i 1 + i!
         end
@@ -47340,7 +47198,6 @@ word cpop-event
                 k kind-text tb-append
                 s tb-take str-text fail-tok
             end
-            0
         end
     end
 end
@@ -47937,7 +47794,7 @@ word publish-def
         else
             drop
         end
-        if 1 else file @ if tok @ file @ File.start@ >= tok @ file @ File.end@ < and else 1 end end not if
+        if 1 elif file @ if tok @ file @ File.start@ >= tok @ file @ File.end@ < and else 1 end not if
             tok @ addr-place
             let pf pa in
                 pf if
@@ -50872,7 +50729,7 @@ word body-log-line
     let l ta tn in
         ta c@ '"' == if
             l "literal" 1 ta tn ct-str body-log-string op-push
-        else ta tn num-line? if
+        elif ta tn num-line? if
             ta tn text-int if
                 let v in l "literal" 0 v op-push end
             else
@@ -50880,11 +50737,11 @@ word body-log-line
             end
         else tn 8 > if ta 8 "binding " s= else 0 end if
             l "binding" 1 ta 8 + tn 8 - ct-str op-push
-        else ta tn "syntax" s= if
+        elif ta tn "syntax" s= if
             l "syntax" 7 0 op-push
         else
             l "word" 1 ta tn ct-str op-push
-        end end end end
+        end end
     end
 end
 
@@ -50931,13 +50788,13 @@ word body-log-op
                     # quotation's ops: the lines of its text)
                     n 1 > if a c@ '`' == else 0 end sd 0 != and if
                         l sd str-text body-log-lines
-                    else r body-log-open? if
+                    elif r body-log-open? if
                         l "list_begin" 1 sd op-push
-                    else r body-log-close? if
+                    elif r body-log-close? if
                         l "list_end" 1 r body-log-list op-push
                     else
                         l "word" 1 sd if sd else a n ct-str end op-push
-                    end end end
+                    end
                 [4] => l "branch_zero" 1 r body-log-label op-push
                 [5] => l "jump" 1 r body-log-label op-push
                 [6] => l "label" 1 r body-log-label op-push
@@ -50978,11 +50835,11 @@ word body-log-op
                     sd if sd str-text drop c@ 1 == else 0 end if
                         # (a quotation's $( )'s start or end)
                         l "word" 1 sd op-push
-                    else sd if
+                    elif sd if
                         l sd str-text 7 0 op-push
                     else
                         l "other" 7 0 op-push
-                    end end
+                    end
             end
         end
     end
@@ -51228,7 +51085,7 @@ word builtin-cand
         ct-sp @ ct-floor @ - Value.size / d <= if id ct-builtin ret end
         ct-sp @ d 1 + Value.size * - val@
         let k v in
-            k 1 == if v str-text find-name else k 11 == if v else 0 end end
+            k 1 == if v str-text find-name elif k 11 == if v else 0 end
         end
         dup 0 == if drop id ct-builtin ret end
         id 154 == id 312 == or if dup macro-state else 0 end ct-ms swap !
@@ -52677,29 +52534,6 @@ struct AsmLine
     field g1 int            # the second's 64-bit register
     field mems AsmMem 2     # the memory the two name
     field imm1 int          # the second's value
-end
-
-#tb-ct-values [*] -> [*]
-# Compile-time code's stack, as l2c prints it: [1 "text" <value>].
-word tb-ct-values
-    '[' tb-byte
-    ct-sp @ ct-stack - 16 /
-    let nv in
-        nv for
-            nv r@ -
-            let i in
-                i if ' ' tb-byte end
-                ct-stack i Value.[]
-                let v:Value in
-                    v.kind@ 0 == if v.payload@ tb-dec else
-                    v.kind@ 1 == if '"' tb-byte v.payload@ str-text tb-append '"' tb-byte else
-                        "<value>" tb-append
-                    end end
-                end
-            end
-        end
-    end
-    ']' tb-byte
 end
 
 #out-text [*, a:ptr | n:int] -> [*]
@@ -55198,14 +55032,6 @@ inline :asm ad-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4a90] } ;
 inline :asm ad-cap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4a98] } ;        # ad-tab's entries
 inline :asm ad-cur [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4aa0] } ;        # the record of the :asm word being read (0: none)
 
-# (as l2s_ssa and l2s_ssa_fp read a record)
-inline word ad-nin 0 + end
-inline word ad-nout 8 + end
-#ad-in [*, rec:AsmDecl | i:int] -> [* | operand:OperandIn]
-inline word ad-in swap AsmDecl.ins.addr swap OperandIn.size * + end
-#ad-out [*, rec:AsmDecl | i:int] -> [* | operand:OperandOut]
-inline word ad-out swap AsmDecl.outs.addr swap OperandOut.size * + end
-inline word ad-mid 1840 + end
 inline word ad-max 16 end
 
 #ad-rec [* | entry:Entry] -> [* | rec:AsmDecl]
@@ -55386,7 +55212,7 @@ word ad-side
                                 "[parser-asm-invalid] '*' (the cells below the operands) comes first in a side of the declaration" ct-str
                                 ia ilen il ad-fail
                             end
-                        else ia ilen "..." has-text? if
+                        elif ia ilen "..." has-text? if
                             "[parser-asm-invalid] a declaration of operands has no '...': each operand is a cell" ct-str
                             ia ilen il ad-fail
                         else
@@ -55443,7 +55269,7 @@ word ad-side
                                 end
                             end
                             cnt 1 + cnt!
-                        end end
+                        end
                         0 first!
                     end
                 end
@@ -56023,10 +55849,10 @@ word ad-gp
                 let it:OperandOut in
                     it.input@ 0 >= if
                         it.input@ r.ins[] OperandIn.gen@ it.gen!
-                    else it.reg@ 16 >= if
+                    elif it.reg@ 16 >= if
                         r a n ad-pick dup 0 < if drop 0 ret end
                         it.gen!
-                    end end
+                    end
                 end
                 i 1 + i!
             end
@@ -56645,6 +56471,9 @@ word imported?
     end
 end
 
+#dir-of [*, path-addr:ptr | path-len:int] -> [*, dir-addr:ptr | dir-len:int]
+word dir-of over swap dir-length end
+
 #dir-length [*, path-addr:ptr | path-len:int] -> [* | n:int]
 # The length of the directory part, with its /.
 word dir-length
@@ -57238,7 +57067,7 @@ word add-own-dirs
         dup 0 <= if
             drop ret
         end
-        pool-free @ swap over swap dir-length
+        pool-free @ swap dir-of
         let a n in
             pool-free a n + !
             n 0
@@ -58052,7 +57881,6 @@ word md-just-read
             ": immediate and compile-only can be set only on the definition just read" tb-append
             s tb-take str-text md-ctx-fail
         end
-        0
     end
 end
 
@@ -58191,7 +58019,6 @@ word md-place-bits
             tb-append a n tb-append "\"" tb-append
             s tb-take str-text fail-tok
         end
-        0
     end
 end
 
@@ -60236,24 +60063,24 @@ word pv-ct-op-text
                     a n tb-append " {'loop': '" tb-append la ln tb-append
                     "', 'end': '" tb-append ea en tb-append "'}" tb-append
                 end
-            else a n "literal" s= if
+            elif a n "literal" s= if
                 k 0 == if v tb-dec else
                 k 1 == if '"' tb-byte v str-text pv-esc-text '"' tb-byte else
                     a n tb-append
                 end end
-            else a n "word_ptr" s= k 1 == and if
+            elif a n "word_ptr" s= k 1 == and if
                 '&' tb-byte v str-text tb-append
-            else a n "word" s= k 1 == and if
+            elif a n "word" s= k 1 == and if
                 v str-text tb-append
-            else a n "label" s= a n "jump" s= or a n "branch_zero" s= or k 1 == and if
+            elif a n "label" s= a n "jump" s= or a n "branch_zero" s= or k 1 == and if
                 a n tb-append 32 tb-byte v str-text tb-append
-            else a n "list_begin" s= if
+            elif a n "list_begin" s= if
                 '[' tb-byte
-            else a n "list_end" s= if
+            elif a n "list_end" s= if
                 ']' tb-byte
             else
                 a n tb-append
-            end end end end end end end
+            end
         end
         s tb-take
     end
@@ -60315,9 +60142,9 @@ word tb-pv-code-read
                 "\n    " tb-append
                 tok @ c@ '"' == if
                     tok @ tok-len @ tb-pv-string
-                else tok @ c@ '\'' == if
+                elif tok @ c@ '\'' == if
                     char-value tb-dec
-                else parse-number if
+                elif parse-number if
                     tb-dec
                 else
                     drop
@@ -60326,7 +60153,7 @@ word tb-pv-code-read
                     else
                         tok @ tok-len @ tb-append
                     end
-                end end end
+                end
             end
         again
         c e l d mf t n tl lex-leave
@@ -60557,7 +60384,7 @@ word tb-pv-word
                     end
                 end
             end
-        else r.logged@ if
+        elif r.logged@ if
             r.ops@
             let p:LogOp in
                 while p r.ops_end@ < do
@@ -60565,7 +60392,7 @@ word tb-pv-word
                     p LogOp.size + p!
                 end
             end
-        end end
+        end
         "end\n" tb-append
         e tb-pv-flags
         '\n' tb-byte
@@ -60651,7 +60478,7 @@ word tb-ir-escaped
                 let c in
                     c '\\' == i 1 + n < and if
                         c tb-byte a i + 1 + c@ tb-byte i 1 + i!
-                    else c '\t' == if "\\t" tb-append else
+                    elif c '\t' == if "\\t" tb-append else
                     c '\r' == if "\\r" tb-append else
                     c 0xff == if
                         # (a \0, tagged 1, or a 0xff byte, tagged 2)
@@ -60667,7 +60494,7 @@ word tb-ir-escaped
                         c 15 band "0123456789abcdef" drop + c@ tb-byte
                     else
                         c tb-byte
-                    end end end end end
+                    end end end end
                 end
                 i 1 + i!
             end
@@ -61208,28 +61035,28 @@ word emit-tokens
                 end
                 a n "`" s= if
                     inq not inq! st 5 == if 0 st! end
-                else st 5 == if
+                elif st 5 == if
                     a n "}" s= if 0 st! end
                 else
                     a n ":asm" s= a n ":py" s= or
                     let hd in
                         st 0 == if
                             hd if 1 st! a 1 + c@ 'p' == py! end
-                        else st 1 == if
+                        elif st 1 == if
                             2 st!
-                        else st 2 == if
+                        elif st 2 == if
                             a n "(" s= py not and if
                                 3 st!
                             elif a n "[" s= py not and if
                                 6 st!
-                            else hd if
+                            elif hd if
                                 1 st! a 1 + c@ 'p' == py!
                             else
                                 0 st!
                                 a n "{" s= if
                                     inq if py not if 5 st! end else 4 st! end
                                 end
-                            end end
+                            end
                         elif st 6 == if
                             # (an :asm word's declaration of its operands)
                             a n "(" s= if 3 st! end
@@ -61239,9 +61066,9 @@ word emit-tokens
                             end
                         else
                             a n ")" s= if 2 st! end
-                        end end end
+                        end
                     end
-                end end
+                end
                 a n + p!
             end
         again
@@ -61283,14 +61110,14 @@ word et-put
                     a n + r@ - c@
                     let c in
                         c '\\' == c '"' == or if '\\' emit c emit
-                        else c '\n' == if "\\n" type
-                        else c '\t' == if "\\t" type
-                        else c '\r' == if "\\r" type
-                        else c 32 < c 127 == or if
+                        elif c '\n' == if "\\n" type
+                        elif c '\t' == if "\\t" type
+                        elif c '\r' == if "\\r" type
+                        elif c 32 < c 127 == or if
                             "\\x" type c 4 shr et-hex emit c 15 band et-hex emit
                         else
                             c emit
-                        end end end end end
+                        end
                     end
                 end
                 '"' emit
@@ -61319,7 +61146,7 @@ word et-asm-end
                 c '}' == if i ret end
                 c ';' == if
                     while i e < if i c@ '\n' != else 0 end do i 1 + i! end
-                else c '\'' == c '"' == or c '`' == or if
+                elif c '\'' == c '"' == or c '`' == or if
                     i 1 +
                     let j in
                         while j e < if j c@ dup '\n' != swap c != and else 0 end do j 1 + j! end
@@ -61328,7 +61155,7 @@ word et-asm-end
                     end
                 else
                     i 1 + i!
-                end end
+                end
             end
         end
         0
@@ -61347,11 +61174,11 @@ word et-py-end
                 c '}' == if
                     d 0 == if i ret end
                     d 1 - d! i 1 + i!
-                else c '{' == if
+                elif c '{' == if
                     d 1 + d! i 1 + i!
-                else c '#' == if
+                elif c '#' == if
                     while i e < if i c@ '\n' != else 0 end do i 1 + i! end
-                else c '\'' == c '"' == or if
+                elif c '\'' == c '"' == or if
                     i 2 + e < if i 1 + c@ c == i 2 + c@ c == and else 0 end if
                         i 3 + 0
                         let from found in
@@ -61380,7 +61207,7 @@ word et-py-end
                     end
                 else
                     i 1 + i!
-                end end end end
+                end
             end
         end
         0
@@ -61421,11 +61248,11 @@ word et-next
                             let d in
                                 esc if
                                     0 esc!
-                                else d '\\' == if
+                                elif d '\\' == if
                                     1 esc!
-                                else d '"' == if
+                                elif d '"' == if
                                     p i 1 + p - ret
-                                end end end
+                                end
                             end
                             i 1 + i!
                         end
@@ -61642,7 +61469,7 @@ word fe-header
                                         f fe-hl @ 1 fe-hw @ fe-die
                                     end
                                     q 1 + q!
-                                else q c@ fe-sep? if
+                                elif q c@ fe-sep? if
                                     q 1 + q!
                                 else
                                     while q stop < if
@@ -61650,7 +61477,7 @@ word fe-header
                                     else 0 end do
                                         q 1 + q!
                                     end
-                                end end
+                                end
                                 k 1 == if s0 a1! q s0 - n1! end
                                 k 2 == if s0 a2! q s0 - n2! end
                                 k 1 + k!
@@ -61792,7 +61619,7 @@ word fe-unit-of
                 f fc 0 != fe-load u.impl!
                 u
             end
-        else fc if
+        elif fc if
             FrontUnit.size ct-alloc
             let u:FrontUnit in
                 fc u FrontUnit.size copy-bytes
@@ -61800,7 +61627,7 @@ word fe-unit-of
             end
         else
             0 ret
-        end end
+        end
         let u:FrontUnit in
             f.path@ f.path_len@ ct-str u.path!
             f u.file!
@@ -61908,9 +61735,9 @@ word fe-render
                         tl rl > if
                             while rl tl < do p '\n' c! p 1 + p! rl 1 + rl! end
                             1 rc!
-                        else rc 1 > tc rc <= and if
+                        elif rc 1 > tc rc <= and if
                             p 32 c! p 1 + p! rc 1 + rc!
-                        end end
+                        end
                         while rc tc < do p 32 c! p 1 + p! rc 1 + rc! end
                         t.text@ str-text
                         let la ln in
@@ -62444,11 +62271,11 @@ word epilogue
             # (main by that name, for the :asm _start, which calls it)
             "main:" say
             "    jmp w_main" say
-        else opt-libc @ if
+        elif opt-libc @ if
             put-libc-main
         else
             put-start
-        end end
+        end
     end
     put-check-routines
     c-cbs @ opt-lib @ not and own-start @ not and if put-threads-init end
@@ -62883,7 +62710,7 @@ end
 # to that name, else 0.
 word rc-keyword
     let a n in
-        a c@ 'c' == if 4 else a c@ 'g' == if 6 else a c@ 'e' == if 6 else 0 end end end
+        a c@ 'c' == if 4 elif a c@ 'g' == if 6 elif a c@ 'e' == if 6 else 0 end
         let k in
             k 0 == k n >= or if 0 ret end
             a k "call" s= a k "global" s= or a k "extern" s= or not if 0 ret end
@@ -63407,9 +63234,8 @@ global rc-end-op    # rc-copy-end's op
 # number no body's label has, the copy's own as theirs are.
 word rc-copy-end
     rc-end-op @ 0 == if CodeOp.size halloc dup CodeOp.size 0 fill-bytes rc-end-op! end
-    rc-end-op @ swap over swap CodeOp.kind!
-    dup 0x3fffffff CodeOp.x!
-    rc-emit-op
+    rc-end-op @
+    let kind op:CodeOp in kind op.kind! 0x3fffffff op.x! op rc-emit-op end
 end
 
 #rc-expand [* | entry:Entry] -> [*]
@@ -63549,7 +63375,7 @@ end
 # Its low byte's name.
 word sc-b
     dup 5 * "al   bl   cl   dl   sil  dil  r8b  r9b  r10b r11b " drop +
-    swap dup 4 < if drop 2 else 8 < if 3 else 4 end end type
+    swap dup 4 < if drop 2 elif 8 < if 3 else 4 end type
 end
 
 #sc-d [* | r:int] -> [*]
@@ -63563,7 +63389,7 @@ end
 # Its low 16 bits' name.
 word sc-w
     dup 4 * "ax  bx  cx  dx  si  di  r8w r9w r10wr11w" drop +
-    swap dup 6 < if drop 2 else 8 < if 3 else 4 end end type
+    swap dup 6 < if drop 2 elif 8 < if 3 else 4 end type
 end
 
 #sc-cc [* | cc:int] -> [*]
@@ -64158,8 +63984,8 @@ word sc-binop
     let op bt bx at ax in
         at 0 == bt 0 == and if
             ax bx
-            op 12 == if + else op 13 == if - else op 14 == if * else
-            op 15 == if band else op 16 == if bor else bxor end end end end end
+            op 12 == if + elif op 13 == if - elif op 14 == if * else
+            op 15 == if band elif op 16 == if bor else bxor end end
             0 swap sc-push ret
         end
         op 13 != if
@@ -64178,8 +64004,8 @@ word sc-binop
             else
                 bt bx sc-operand
                 let ok ox in
-                    op 12 == if "add" else op 13 == if "sub" else op 14 == if "imul" else
-                    op 15 == if "and" else op 16 == if "or" else "xor" end end end end end
+                    op 12 == if "add" elif op 13 == if "sub" elif op 14 == if "imul" else
+                    op 15 == if "and" elif op 16 == if "or" else "xor" end end
                     sc-i g sc-r sc-c ok ox sc-opd nl
                 end
             end
@@ -64208,18 +64034,18 @@ word sc-divmod
             bt sv-kind 1 == if bt sv-reg dup 0 == swap 3 == or else 0 end if
                 sc-alloc-bd dv!
                 "mov" sc-i dv sc-r sc-c bt sv-reg sc-r nl
-            else bt 2 == if
+            elif bt 2 == if
                 bx sc-cell-reg 0 < if
                     2 dk! bx 8 * dv!
                 else
                     bt bx sc-operand dv! drop dv sc-hold
                 end
-            else bt sv-kind 1 == if
+            elif bt sv-kind 1 == if
                 bt sv-reg dv! dv sc-hold
             else
                 sc-alloc-bd dv!
                 bt bx dv sc-load-into
-            end end end
+            end
             at sv-kind 1 == at sv-reg 0 == and not if at ax 0 sc-load-into end
             0 sc-hold 3 sc-hold
             0 sc-cellp sc-none ! 3 sc-cellp sc-none ! 0 sc-framep 0 ! 3 sc-framep 0 !
@@ -64237,13 +64063,13 @@ word sc-shift
     sc-pop nip 63 band sc-pop
     let op cnt at ax in
         at 0 == if
-            ax cnt op 18 == if shl else op 19 == if shr else sar end end
+            ax cnt op 18 == if shl elif op 19 == if shr else sar end
             0 swap sc-push ret
         end
         at ax 7 0 sc-writable
         let g in
             cnt if
-                op 18 == if "shl" else op 19 == if "shr" else "sar" end end
+                op 18 == if "shl" elif op 19 == if "shr" else "sar" end
                 sc-i g sc-r sc-c cnt put-dec nl
             end
             g sv-r sc-push
@@ -64260,8 +64086,8 @@ word sc-compare
         let cc in
             at 0 == bt 0 == and if
                 ax bx
-                cc 0 == if == else cc 1 == if != else cc 2 == if < else
-                cc 3 == if > else cc 4 == if <= else >= end end end end end
+                cc 0 == if == elif cc 1 == if != elif cc 2 == if < else
+                cc 3 == if > elif cc 4 == if <= else >= end end
                 if 1 else 0 end 0 swap sc-push ret
             end
             at 0 == if
@@ -64298,12 +64124,12 @@ word sc-unary
     sc-pop
     let op t x in
         t 0 == if
-            op 30 == if 0 x - else op 31 == if x -1 bxor else op 32 == if x 1 + else x 1 - end end end
+            op 30 == if 0 x - elif op 31 == if x -1 bxor elif op 32 == if x 1 + else x 1 - end
             0 swap sc-push ret
         end
         t x 7 0 sc-writable
         let g in
-            op 30 == if "neg" else op 31 == if "not" else op 32 == if "inc" else "dec" end end end
+            op 30 == if "neg" elif op 31 == if "not" elif op 32 == if "inc" else "dec" end
             sc-i g sc-r nl
             g sv-r sc-push
         end
@@ -64909,7 +64735,7 @@ word rc-label-store-key
         n 40 <= if 0 ret end
         a 26 "mov rax, [r12]\nadd r12, 8\n" s= not if 0 ret end
         a n + 6 - 6 "], rax" s= not if 0 ret end
-        a 26 + 9 "mov [rel " s= if 254 else a 26 + 9 "add [rel " s= if 253 else 0 ret end end
+        a 26 + 9 "mov [rel " s= if 254 elif a 26 + 9 "add [rel " s= if 253 else 0 ret end
         a 35 + n 41 -
         let c p m in
             0
@@ -68440,7 +68266,7 @@ word qs-takes?
                 i 1 + i!
             end
             0
-            n for refs r@ 1 - 8 * + @ over if drop else d 1 + qs-takes? if drop 1 end end end
+            n for refs r@ 1 - 8 * + @ over if drop elif d 1 + qs-takes? if drop 1 end end
             refs hfree
         end
     end
@@ -68996,7 +68822,7 @@ word rc-assemble-at
     # dropped when nothing names it, its calls all copied, as l2c writes
     # none; but --debug's code calls one defined after it)
     mark-reached dce-unreached dce-reset
-    dce-on? if 1 else opt-wt @ if 0 else 2 end end
+    dce-on? if 1 elif opt-wt @ if 0 else 2 end
     crash-rpos-reset
     on @ 4095 + -4096 band on @
     let start blocks fb stop in
@@ -70505,9 +70331,6 @@ end
 # for none.
 word ao-gpr64 0 ao-key ao-reg64 end
 
-#ao-gpr64? [*, addr:ptr | n:int] -> [* | flag:flag]
-word ao-gpr64? ao-gpr64 0 >= end
-
 #ao-gpr32? [*, addr:ptr | n:int] -> [* | flag:flag]
 # A 32-bit register's name (a write clears the upper half).
 word ao-gpr32? 0 ao-key ao-reg32? end
@@ -71257,10 +71080,6 @@ word ao-forget
     end
 end
 
-#ao-plain-reg [*, addr:ptr | n:int] -> [* | r:int]
-# A 64-bit register other than r12 and rsp (-1: not one).
-word ao-plain-reg ao-gpr64 dup 12 == over 7 == or if drop -1 end end
-
 #ao-forward [*, rec:AsmCell, dst:int | i:int] -> [*]
 # A load of the cell into dst (line i), the cell held by a
 # register: a move from it, or nothing when dst holds it.
@@ -71402,10 +71221,10 @@ word ao-g-line
             let o in
                 o 2 < if
                     o ao-mk
-                    dup 2 == if drop o ao-cell ao-cell-drop else 1 == if ao-celln 0 ! end end
+                    dup 2 == if drop o ao-cell ao-cell-drop elif 1 == if ao-celln 0 ! end
                 else
                     o ao-op ao-mem-kind
-                    dup 2 == if drop ao-cell-k @ ao-off @ + ao-cell-drop else 1 == if ao-celln 0 ! end end
+                    dup 2 == if drop ao-cell-k @ ao-off @ + ao-cell-drop elif 1 == if ao-celln 0 ! end
                 end
             end
         end
@@ -74904,7 +74723,7 @@ end
 word oa-data
     let a n size rep in
         oa-sect @ 3 == if "data in .bss" oa-fail ret end
-        oa-sect @ 1 == if oa-tb oa-tfx else oa-sect @ 5 >= if oa-gb oa-gfx else oa-db oa-dfx end end
+        oa-sect @ 1 == if oa-tb oa-tfx elif oa-sect @ 5 >= if oa-gb oa-gfx else oa-db oa-dfx end
         oa-fxv swap ! oa-dst swap !
         oa-dst @ OaBuf.n@ oa-fxv @ OaBuf.n@
         let d0 f0 in
@@ -74957,7 +74776,7 @@ word oa-incbin
                     f 0 == if "incbin cannot read " path dup strlen oa-fail2 ret end
                     len 0 < if size skip - 0 max len! end
                     skip 0 < skip len + size > or if "incbin past the end of " path dup strlen oa-fail2 ret end
-                    oa-sect @ 1 == if oa-tb oa-tfx else oa-sect @ 5 >= if oa-gb oa-gfx else oa-db oa-dfx end end
+                    oa-sect @ 1 == if oa-tb oa-tfx elif oa-sect @ 5 >= if oa-gb oa-gfx else oa-db oa-dfx end
                     let d:OaBuf x:OaBuf in
                         d.n@ x.n@
                         let d0 f0 in
@@ -76159,7 +75978,7 @@ word oa-patch
                         p z 8 == if 1 else 10 end s a oa-reloc ret
                     end
                     z 4 != z 8 != and if "a label in a field of other than 4 or 8 bytes" oa-fail ret end
-                    p z 8 == if 1 else fl 8 band if 10 else 11 end end s a oa-reloc
+                    p z 8 == if 1 elif fl 8 band if 10 else 11 end s a oa-reloc
                 end
             end
         end
@@ -76783,7 +76602,7 @@ word oa-write-obj
         # (each one, then its relocations)
         5 for
             5 r@ - dup oa-glen if
-                dup 0 == if 8 else dup 4 == if 16 else 1 end end oa-pad
+                dup 0 == if 8 elif dup 4 == if 16 else 1 end oa-pad
                 dup 8 * oa-goff + oa-img OaBuf.n@ !
                 oa-img oa-gb OaBuf.a@ 2 pick oa-gstart + 2 pick oa-glen oa-put
                 oa-rga 0 OaBuf.n!
@@ -76813,7 +76632,7 @@ word oa-write-obj
                 5 r@ - dup oa-glen if
                     # (.rodata is loaded, at 16 bytes)
                     over 1 2 pick 4 == if 2 else 0 end 0 4 pick 8 * oa-goff + @ 5 pick oa-glen 0 0
-                    8 pick 0 == if 8 else 8 pick 4 == if 16 else 1 end end 0 oa-shdr
+                    8 pick 0 == if 8 elif 8 pick 4 == if 16 else 1 end 0 oa-shdr
                     over over oa-gname nip + 1 + 4 0x40 0 4 pick 8 * oa-groff + @ 5 pick 8 * oa-grlen + @
                     7 7 pick oa-grank 2 * 10 + 8 24 oa-shdr
                     oa-gname nip 2 * 7 + +
@@ -76917,18 +76736,18 @@ word oa-probe
                         1 "error: " write-all 1 oa-why @ dup strlen write-all 1 "\n" write-all
                     else
                         # (the line in the byte classes' spare room)
-                        oa-cls @ 384 + 0
-                        while dup oa-tb OaBuf.n@ < over 60 < and do
-                            dup oa-tb OaBuf.a@ + c@
-                            let b in
-                                2dup 2 * + b 4 shr hex_char c!
-                                2dup 2 * + 1 + b 15 band hex_char c!
+                        oa-cls @ 384 + oa-tb OaBuf.n@ 60 min
+                        let line k in
+                            k for i in
+                                oa-tb OaBuf.a@ i + c@
+                                let b in
+                                    line i 2 * + b 4 shr hex_char c!
+                                    line i 2 * + 1 + b 15 band hex_char c!
+                                end
                             end
-                            1 +
+                            line k 2 * + 10 c!
+                            1 line k 2 * 1 + write-all
                         end
-                        2 *
-                        2dup + 10 c!
-                        1 + 1 swap rot swap write-all
                     end
                     p len + 1 + p!
                 end
@@ -77657,9 +77476,9 @@ word lib-installed?
                         let b bn in
                             b bn "-L" s= i 1 + argc < and if
                                 argv i 1 + 8 * + @ dup strlen f fn lib-there? hit!
-                            else b bn "-L" starts_with? bn 2 > and if
+                            elif b bn "-L" starts_with? bn 2 > and if
                                 b 2 + bn 2 - f fn lib-there? hit!
-                            end end
+                            end
                         end
                         i 1 + i!
                     end
@@ -78271,7 +78090,7 @@ word pf-dnames-of
                         i 1 + i!
                         while i n < if a i + c@ c != else 0 end do i 1 + i! end
                         i n < if i 1 + i! end
-                    else oa-cls @ c + c@ 1 band 0 != c '$' != and if
+                    elif oa-cls @ c + c@ 1 band 0 != c '$' != and if
                         a i + n i - oa-identlen
                         let m in
                             pf-dnames 8 oa-room
@@ -78279,11 +78098,11 @@ word pf-dnames-of
                             pf-dnames dup OaBuf.n@ 8 + OaBuf.n!
                             i m + i!
                         end
-                    else c 'a' >= c 'z' <= and c 'A' >= c 'Z' <= and or c '0' >= c '9' <= and or if
+                    elif c 'a' >= c 'z' <= and c 'A' >= c 'Z' <= and or c '0' >= c '9' <= and or if
                         while i n < if oa-cls @ a i + c@ + c@ 2 band 0 != else 0 end do i 1 + i! end
                     else
                         i 1 + i!
-                    end end end
+                    end
                 end
             end
         end
@@ -78347,15 +78166,15 @@ word pf-insn
                     # (a tail call of a word that has -O3's return stack
                     # check: the called word's return address is the check's)
                     pf-saved @ PfState.rcheck@ a n "w" starts? and if -16 d! end
-                else cl 9 == if
+                elif cl 9 == if
                     3 k!
                     a n pf-target if 2 f! end nm!
                     pf-rax -1 !
-                else cl 10 == if
+                elif cl 10 == if
                     # (exit and exit_group do not return)
                     pf-rax @ 60 == pf-rax @ 231 == or if 6 k! end
                     pf-rax -1 !
-                else cl 11 == if
+                elif cl 11 == if
                     8 d!
                     a n1 "word" starts? if 1 f! end
                     r1 0 >= r1 4 != and if
@@ -78363,18 +78182,18 @@ word pf-insn
                         a n1 + 1 - c@ 32 bor dup 'd' != over 'w' != and swap 'b' != and
                         and if f r1 1 + 48 shl bor f! end
                     end
-                else cl 12 == if
+                elif cl 12 == if
                     -8 d!
-                    r1 4 == if 1 f! else r1 0 >= if 1 r1 shl 32 shl f! end end
-                else cl 13 == if
+                    r1 4 == if 1 f! elif r1 0 >= if 1 r1 shl 32 shl f! end
+                elif cl 13 == if
                     1 f!
-                else cl 14 == if
+                elif cl 14 == if
                     r1 4 == r2 4 == or if 1 f! end
                     r1 0 >= if f 1 r1 shl 32 shl bor f! end
                     r2 0 >= if f 1 r2 shl 32 shl bor f! end
-                else cl 15 == if
+                elif cl 15 == if
                     0xf 32 shl f!
-                else r1 4 == if
+                elif r1 4 == if
                     cl 16 == if
                     else cl 17 == cl 18 == or n2 0 >= and if a2 n2 oa-int else 0 0 end if
                         cl 17 == if else neg end d!
@@ -78391,7 +78210,7 @@ word pf-insn
                     cl 20 == r2 4 == and r1 0 >= and if a c@ 'r' == else 0 end if
                         f r1 1 + 8 shl bor f!
                     end
-                end end end end end end end end end end
+                end end
                 f 32 shr 1 band if
                     cl 20 == r1 0 == and n2 0 >= and if a2 n2 oa-int else 0 0 end
                     if pf-rax swap ! else drop pf-rax -1 ! end
@@ -78501,24 +78320,24 @@ word pf-parse
                 a m oa-key dup if pf-tab @ oa-tab-get end
                 let cl in
                     cl 1 == a c@ '[' == or pa pn "equ " starts? or if
-                    else cl 2 == if
+                    elif cl 2 == if
                         pa pn ".text" starts? if
                             pn 5 == if 1 else pa 5 + c@ pf-space? end
                         else 0 end
                         pf-intext swap !
-                    else cl 3 == cl 4 == or if
+                    elif cl 3 == cl 4 == or if
                         pa pn cl 2 - pf-global
-                    else pf-intext @ 0 == if
+                    elif pf-intext @ 0 == if
                     # (a je over the next instruction, see put-list-begin and
                     # rc-c-stacks: rsp the same both ways)
                     else cl 5 == if a n "db 0x74, 0x09" s= else 0 end if
-                    else cl 5 == cl 6 == or if
+                    elif cl 5 == cl 6 == or if
                         pf-dnames OaBuf.n@ 8 /
                         let first in
                             cl 6 == if pa pn pf-dnames-of end
                             -1 1 0 0 first pf-dnames OaBuf.n@ 8 / first - pf-push
                         end
-                    else a c@ '%' == cl 7 == or if
+                    elif a c@ '%' == cl 7 == or if
                         # (nasm's preprocessor, or an instruction repeated)
                         a c@ '%' == pa pn "push" has-text? or pa pn "pop" has-text? or
                         pa pn "rsp" has-text? or if
@@ -78526,7 +78345,7 @@ word pf-parse
                         end
                     else
                         a m cl pa pn pf-insn
-                    end end end end end end end
+                    end end
                 end
             end
         end
@@ -78595,7 +78414,7 @@ word pf-pass
                                 at nm 8 * + @ cur!
                             end
                             0 any!
-                        else k 1 == if
+                        elif k 1 == if
                             # (code does not run into data: what follows a call
                             # that does not return, a check's failure's, is the
                             # name it reports)
@@ -78612,7 +78431,7 @@ word pf-pass
                                 end
                             end
                             -3 cur!
-                        else k 2 == if
+                        elif k 2 == if
                             cur -3 != cur -2 != and if
                                 e.flags@
                                 let f in
@@ -78623,14 +78442,14 @@ word pf-pass
                                     end
                                     f 1 band if
                                         -1 cur!
-                                    else f 16 shr 255 band if
+                                    elif f 16 shr 255 band if
                                         any if sv f 16 shr 255 band 1 - 8 * + @ else -3 end
                                         dup 0 < if drop -1 end
                                         cur!
-                                    else cur 0 >= if
+                                    elif cur 0 >= if
                                         cur e.push@ + cur!
                                         cur 0 < if -1 cur! end
-                                    end end end
+                                    end
                                     f 8 shr 255 band if
                                         any 0 == if
                                             16 for sv 16 r@ - 8 * + -3 ! end
@@ -78640,9 +78459,9 @@ word pf-pass
                                     end
                                 end
                             end
-                        else k 3 == if
+                        elif k 3 == if
                             e.flags@ 2 band 0 == if 0 any! end
-                        else k 4 == k 5 == or if
+                        elif k 4 == k 5 == or if
                             cur -3 != if
                                 e.name@ dup 0 >= if
                                     at swap cur dup 0 >= if e.push@ + end pf-reach if 1 changed! end
@@ -78653,7 +78472,7 @@ word pf-pass
                             k 4 == if -3 cur! end
                         else
                             -3 cur!
-                        end end end end end
+                        end
                     end
                 end
                 i 1 + i!
@@ -78730,10 +78549,10 @@ word pf-cfi-change
             to.reg@ fr.reg@ != if
                 # (DW_CFA_def_cfa)
                 12 pf-cfi-byte to.reg@ pf-cfi-uleb to.off@ pf-cfi-uleb
-            else to.off@ fr.off@ != if
+            elif to.off@ fr.off@ != if
                 # (DW_CFA_def_cfa_offset)
                 14 pf-cfi-byte to.off@ pf-cfi-uleb
-            end end
+            end
         end
         0
         let k in
@@ -78775,10 +78594,10 @@ word pf-cfi-rows
                         undef to.undef!
                         row.dist@ 0 >= if
                             7 to.reg! row.dist@ 8 + to.off!
-                        else row.alt@ 0 >= if
+                        elif row.alt@ 0 >= if
                             row.alt@ 15 band pf-dwarf to.reg!
                             row.alt@ 4 shr 8 + to.off!
-                        end end
+                        end
                         undef if
                             -1 to.pro! 0 to.pushed!
                         else
@@ -79293,7 +79112,7 @@ word frame-table
                                             al nx 8 * + @ alt!
                                             proof nx 8 * + @ lp!
                                             lp 0 >= if
-                                                state 0 >= if state else alt 0 >= if alt 4 shr else 0 end end
+                                                state 0 >= if state elif alt 0 >= if alt 4 shr else 0 end
                                                 8 / pcnt lp 8 * + @ min lpu!
                                             end
                                             lpu 0 == if -1 lp! end
@@ -79462,22 +79281,22 @@ word tb-py-str
                 let c in
                     c 92 == if
                         92 tb-byte 92 tb-byte
-                    else c q == if
+                    elif c q == if
                         92 tb-byte q tb-byte
-                    else c 10 == if
+                    elif c 10 == if
                         92 tb-byte 'n' tb-byte
-                    else c 13 == if
+                    elif c 13 == if
                         92 tb-byte 'r' tb-byte
-                    else c 9 == if
+                    elif c 9 == if
                         92 tb-byte 't' tb-byte
-                    else c 0 == if
+                    elif c 0 == if
                         # (l2c keeps a NUL in a string as FF)
                         255 tb-byte
-                    else c 32 < c 127 == or if
+                    elif c 32 < c 127 == or if
                         92 tb-byte 'x' tb-byte c 4 shr tb-hexd c 15 band tb-hexd
                     else
                         c tb-byte
-                    end end end end end end end
+                    end
                 end
                 i 1 + i!
             end
@@ -79702,11 +79521,11 @@ word tb-cfg-row
         o.kind@
         dup 8 == over 9 == or over 11 == or over 12 == or if
             drop "<TR><TD ALIGN=\"LEFT\" BGCOLOR=\"#fff9c4\"><FONT COLOR=\"#f57f17\" FACE=\"Courier New\">" tb-append
-        else 10 == if
+        elif 10 == if
             "<TR><TD ALIGN=\"LEFT\" BGCOLOR=\"#f5f5f5\"><FONT COLOR=\"#9e9e9e\" FACE=\"Courier New\">" tb-append
         else
             "<TR><TD ALIGN=\"LEFT\"><FONT FACE=\"Courier New\">" tb-append
-        end end
+        end
         ct-tb-n @
         let rs in
             "  " tb-append
@@ -79866,21 +79685,21 @@ word tb-cfg-def
                             k 8 == if
                                 o.x@ cfg-lab-ix b swap 7 cfg-edge+
                                 b last 1 + 6 cfg-edge+
-                            else k 9 == if
+                            elif k 9 == if
                                 o.x@ cfg-lab-ix b swap 3 cfg-edge+
-                            else k 11 == if
+                            elif k 11 == if
                                 b last 1 + 1 cfg-edge+
                                 pair last 8 * + @ dup 0 >= if
                                     b swap 1 + 0 cfg-edge+
                                 else drop end
-                            else k 12 == if
+                            elif k 12 == if
                                 pair last 8 * + @ dup 0 >= if
                                     b swap 1 + 4 cfg-edge+
                                 else drop end
                                 b last 1 + 2 cfg-edge+
                             else
                                 b last 1 + 5 cfg-edge+
-                            end end end end
+                            end
                         end
                         b 1 + b!
                     end
@@ -79920,9 +79739,9 @@ word tb-cfg-def
                             let en ex lp in
                                 "        " tb-append e tb-cfg-name "_b" tb-append b tb-dec
                                 " [label=<<TABLE BORDER=\"1\" CELLBORDER=\"0\" CELLSPACING=\"0\" CELLPADDING=\"4\"><TR><TD BGCOLOR=\"" tb-append
-                                en if "#c8e6c9" else ex if "#ffcdd2" else lp if "#bbdefb" else "#e0e0e0" end end end tb-append
+                                en if "#c8e6c9" elif ex if "#ffcdd2" elif lp if "#bbdefb" else "#e0e0e0" end tb-append
                                 "\" ALIGN=\"LEFT\"><FONT COLOR=\"" tb-append
-                                en if "#1b5e20" else ex if "#b71c1c" else lp if "#0d47a1" else "#212121" end end end tb-append
+                                en if "#1b5e20" elif ex if "#b71c1c" elif lp if "#0d47a1" else "#212121" end tb-append
                                 "\"><B>" tb-append
                                 # (the place of its first op not a label)
                                 0 start b 8 * + @
@@ -80626,9 +80445,9 @@ word asm-mov-rax
                 a c@
                 let c in
                     c '0' >= c '9' <= and if c '0' -
-                    else c 'a' >= c 'f' <= and base 16 == and if c 'a' - 10 +
-                    else c 'A' >= c 'F' <= and base 16 == and if c 'A' - 10 +
-                    else -1 end end end
+                    elif c 'a' >= c 'f' <= and base 16 == and if c 'a' - 10 +
+                    elif c 'A' >= c 'F' <= and base 16 == and if c 'A' - 10 +
+                    else -1 end
                     dup 0 < if
                         drop
                         c is_alnum? c '_' == or if 0 0 ret end
@@ -80689,8 +80508,8 @@ word bc-extern-note
                 argc 0 > ct-sp @ ct-floor @ - 16 / argc >= and if
                     ct-sp @ argc Value.size * - val@
                     let k v in
-                        k 1 == if v str-text drop else k 3 == if v TokenValue.text@ str-text drop else
-                        k 0 == v 4096 > and if v else 0 end end end
+                        k 1 == if v str-text drop elif k 3 == if v TokenValue.text@ str-text drop else
+                        k 0 == v 4096 > and if v else 0 end end
                     end
                     dup if dup c@ 0 != else 0 end if
                         dup file-there? if 'f' else 'a' end swap bc-note-c ret
@@ -81206,13 +81025,13 @@ word mod-def-name
             tn 0 == if 0 0 ret end
             ta tn "inline" s= ta tn "preserve" s= or if
                 ra rn
-            else ta tn "priority" s= if
+            elif ta tn "priority" s= if
                 ra rn mod-tok 2drop
-            else ta tn "word" s= ta tn ":asm" s= or if
+            elif ta tn "word" s= ta tn ":asm" s= or if
                 ra rn mod-tok 2swap 2drop ret
             else
                 0 0 ret
-            end end end
+            end
         end
     again
 end
@@ -81235,7 +81054,7 @@ word module-words
                 let la ln in
                     ln 0 == if
                         0 cn!
-                    else la c@ '#' == if
+                    elif la c@ '#' == if
                         la ca! ln cn!
                     else
                         la ln mod-def-name
@@ -81247,7 +81066,7 @@ word module-words
                             end
                         end
                         0 cn!
-                    end end
+                    end
                 end
             end
             p 1 + p!
@@ -82867,9 +82686,9 @@ word write-output
     v1-emitted
     opt-hdr @ if
         asm-out @ not hd-file @ or if hd-write end
-    else opt-cabi @ asm-out @ not and if
+    elif opt-cabi @ asm-out @ not and if
         write-c-header
-    end end
+    end
     asm-out @ if
         out-fd @ code on @ write-all ret
     end
@@ -82991,7 +82810,7 @@ word write-output
                     uses-eval? if tb-eval-lib end
                     tb-link-args
                     " -lm" tb-append
-                else art-kind @ 0 == if
+                elif art-kind @ 0 == if
                     "ld -z noexecstack --eh-frame-hdr -o" tb-append oa on2 tb-quoted op dup strlen tb-quoted
                     opt-strip @ if " -s" tb-append end
                     opt-strip @ 2 == if " -z noseparate-code" tb-append end
@@ -83007,7 +82826,7 @@ word write-output
                             " -lc -lm" tb-append
                         end
                     end
-                end end
+                end
                 " >&2" tb-append
                 vb-t0 now-ns ! "link" tr-in
                 ct-tb s + ct-tb-n @ s - sh-run
@@ -83040,14 +82859,6 @@ word tool-check
             2 ct-tb s + ct-tb-n @ s - write-all
             1 exit
         end
-    end
-end
-
-#tb-quoted-o [*, addr:ptr | n:int] -> [*]
-# The path with .o after it, quoted.
-word tb-quoted-o
-    let a n in
-        " '" tb-append a n tb-append ".o'" tb-append
     end
 end
 
@@ -83549,7 +83360,7 @@ word tr-ct-section
             end
             tk hfree
         end
-        js if ']' tb-byte else any not if "  (none)\n" tb-append end end
+        js if ']' tb-byte elif any not if "  (none)\n" tb-append end
         tab hfree
     end
 end

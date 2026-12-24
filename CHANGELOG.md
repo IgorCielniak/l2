@@ -8,6 +8,7 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - Removed: main.c, the frozen compiler in C (`l2c`) and its library `libl2c`, with what only they used: tools/l2c_main.c, tools/sanitize_sweep.sl, `bench_runtime --l2c` and the Makefile, whose other targets were `./build.sh`'s (`make matrix MATRIX_ARGS="-j 8"` is `./build.sh matrix -- -j 8`). l2s, built from selfhost/seed/l2s, is the compiler.
+- Fixed: the lint `unused` read an `:asm` body as L2 text, so a quote in one of its comments hid the uses after it (and `ct-file-words` missed names); `unused-import` says nothing of the import of a file with a `preserve` word.
 - The documentation has a map, docs/README.md. The language reference is a folder of chapters, docs/reference/, each to be read alone; the compile-time reference is its chapter compile_time_api.md; the Q&A and the philosophy are docs/faq.md and docs/philosophy.md. `./build.sh install` installs all of docs/, `l2 docs` reads the chapters, and test_docs_links checks every link.
 - Fixed: an `as` right after a checkpoint (`#: [* | n:Cents]` and then `as int`) changed the kind the checkpoint saw: it warned where it held, and said nothing where it did not. The kind warnings write "a User", not "an User".
 - New tutorials: docs/tutorials/kinds.md (a till: kinds, enums, bits, C handles) and docs/tutorials/structs.md (a scene: structs, variants, `derive`, one of your own).

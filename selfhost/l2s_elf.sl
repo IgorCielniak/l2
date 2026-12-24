@@ -486,26 +486,6 @@ word msg-dec
     end
 end
 
-#msg-hex [* | x:int] -> [*]
-# A number added to the message, as 0x and hexadecimal digits.
-word msg-hex
-    "0x" msg
-    32 lk-z
-    let x b in
-        31
-        let i in
-            begin
-                i 1 - i!
-                x 15 band dup 10 < if '0' else 87 end + b i + swap c!
-                x 4 shr x!
-                x 0 == if break end
-            again
-            b i + 31 i - msg
-        end
-        b hfree
-    end
-end
-
 #msg-out [*] -> [*]
 # The message and a newline on stderr; a new message starts.
 word msg-out
@@ -2357,10 +2337,6 @@ word lk-weak-alias
     end
 end
 
-#lk-strtab-add [*, v, addr:ptr | n:int] -> [* | off:int]
-# A name added to a string table (one already there at its end shared).
-word lk-strtab-add buf-str end
-
 #lk-prepare [*] -> [*]
 # After the relocations' scan: the symbols the output exports, the
 # copies, the commons, the PLT and .dynsym's order, the dynamic strings,
@@ -3658,7 +3634,7 @@ word lk-eh-fde
         enc 0x70 band 0 != enc 0x70 band 0x10 != and enc 128 band or
         enc lk-eh-size 4 < or if 0 -1 ret end
         enc lk-eh-size 8 == if p 16 + @ p 8 + @
-        else p 12 + u32@ p 8 + u32@ enc 8 band if 32 shl 32 sar end end
+        elif p 12 + u32@ p 8 + u32@ enc 8 band if 32 shl 32 sar end
         enc 0x70 band if va 8 + + end
         LK_TEXT lk-os dup LkOsec.addr@ swap LkOsec.size@ over +
         let len pc t te in

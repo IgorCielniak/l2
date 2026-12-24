@@ -667,9 +667,85 @@ test "-W unused-import: a file that only imports"
     err "import of 'float.sl'" assert-contains
 end
 
+# A preserve word is for who links it: its file is not named where it is
+# imported.
+test "-W unused-import: a file with a preserve word"
+    "kept.sl" "preserve word hook 1 end\n" write-scratch 2drop
+    "plain.sl" "word other 1 end\n" write-scratch 2drop
+    "keeps.sl" "import stdlib.sl\nimport kept.sl\nimport plain.sl\nword main 1 puti 0 end\n" "-W unused-import" check-scratch
+    err "import of 'plain.sl'" assert-contains
+    err "import of 'kept.sl'" assert-not-contains
+end
+
+# An :asm body is text: the quotes in its comments open nothing, and what it
+# names is used.
+test "-W unused after an :asm body with a quote in a comment"
+    "aq.sl" "import stdlib.sl
+:asm one [*] -> [* | n:rax] {
+    mov eax, 1          ; the caller's
+} ;
+struct P field a 8 end
+word p-at P.a@ end
+word idle 1 end
+:asm two [*] -> [* | n:rax] {
+    mov eax, 2          ; not the caller's
+} ;
+word main one two + puti &one p-at drop 0 end
+" "-W unused" check-scratch
+    code 0 assert=
+    err "'idle' is never used" assert-contains
+    err "1 warning(s) emitted" assert-contains
+end
+
 # A word of the program with the name of a built-in the lint calls: the
 # lint's words are checked with the built-in's effect.
 test "a program's word named as a built-in"
     "b.sl" "import stdlib.sl\nword map-get 2drop 2drop 5 end\nword main 1 2 3 4 map-get puti cr 0 end\n" "--lint" check-scratch
     err "stack effect" assert-not-contains
+end
+
+# ---- l2s's own sources -------------------------------------------------------
+
+#left-out? [*, line | line_len] -> [* | flag]
+# A place in a file whose findings are still there.
+word left-out?
+    let a n in a n "/selfhost/l2s_ssa" contains? end
+end
+
+#clean [*, args | args_len] -> [*]
+# --lint has nothing to say of selfhost/'s files, read by the compiler under
+# test with the arguments; a failure shows each finding and its place.
+word clean
+    "--lint --check -W no-redefine -I " 2swap str_cat lint
+    code 0 assert=
+    err lines "" ""
+    let sl f fn out on in
+        sl strlist_len for i in
+            sl i strlist_get
+            let a n in
+                a n "warning[" starts_with? if
+                    a n fn! f!
+                elif a n "  --> " starts_with? fn 0 > and if
+                    a n left-out? not if out on f fn str_cat " " str_cat a n str_cat "\n" str_cat on! out! end
+                    0 fn!
+                end
+            end
+        end
+        out on "" assert-str=
+    end
+end
+
+# (l2s_root.sl: the file ./build.sh writes beside the library)
+test "l2s's sources have no findings"
+    scratch " selfhost/l2s.sl" str_cat clean
+end
+
+test "libl2s's sources have no findings"
+    "l2s_root.sl" "word l2s-root-dir \"/\" end\n" write-scratch 2drop
+    scratch " -D L2S_CLI selfhost/libl2s_live.sl" str_cat clean
+end
+
+# (l2s_min.sl defines dup, drop and the like itself: hence no-redefine)
+test "l2s_min's source has no findings"
+    scratch " selfhost/l2s_min.sl" str_cat clean
 end

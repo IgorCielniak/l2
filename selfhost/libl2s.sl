@@ -487,16 +487,16 @@ word lib-fault-report
         lib-fault Fault.sig@
         dup 8 == if
             "[error] eval: division by zero or overflow (SIGFPE)" tb-append
-        else dup 4 == if
+        elif dup 4 == if
             "[error] eval: illegal instruction (SIGILL)" tb-append
-        else lib-fault Fault.addr@ lib-fault Fault.sp@ - abs 65536 < if
+        elif lib-fault Fault.addr@ lib-fault Fault.sp@ - abs 65536 < if
             # (at the native stack's end: calls too deep)
             "[error] eval: stack overflow (calls too deep)" tb-append
         else
             "[error] eval: bad memory access at 0x" tb-append
             lib-fault Fault.addr@ tb-hex
             dup 7 == if " (SIGBUS)" else " (SIGSEGV)" end tb-append
-        end end end
+        end
         drop
         "\n" tb-append
         2 ct-tb s + ct-tb-n @ s - write-all
@@ -1733,7 +1733,7 @@ word ceval
                     lib-fault Fault.sig@ if
                         drop t lib-fault-report
                         before ev-undo-run
-                    else dup t > t lib-stk-top == and if
+                    elif dup t > t lib-stk-top == and if
                         # (more taken than the C host's empty stack had)
                         drop t
                         "[error] eval: stack underflow\n" 2 -rot write-all
@@ -1743,7 +1743,7 @@ word ceval
                         # (ended: an eval its code ran that failed is not this one)
                         ev-failed 0 !
                         before read ev-reclaim
-                    end end
+                    end
                 else
                     t
                 end

@@ -1,0 +1,4 @@
+{
+  "description": "the tally of docs/tutorials/memory.md: a pool, an arena, arena-scope, a dyn_arr in an arena allocator, halloc_count",
+  "run_example": true
+}

@@ -11,7 +11,7 @@ You should know the basics of [getting_started.md](getting_started.md): the
 stack, words, strings as two cells.
 
 Every example here is a complete program. Save it as `x.sl` and run it with
-`l2 run x.sl` (or `selfhost/l2s x.sl -o x && ./x`).
+`l2 run x.sl` (or `l2s x.sl -o x && ./x`).
 
 ## Deciding: `if`, `elif` and `else`
 
@@ -355,7 +355,12 @@ word run-command
     end
   end
 end
+```
 
+`main` reads the lines and counts the bad ones:
+
+```l2
+# docs:skip-check (a part of examples/tutorials/ledger.sl)
 word main
   16 da_new history!
   defer history @ da_free end
@@ -422,7 +427,7 @@ The exit status is the value `main` leaves: here the number of bad lines.
 1. The new clause in `run-command` is `["undo"] => undo`, and:
 
 ```l2
-# docs:skip-check (a part of examples/tutorials/ledger.sl)
+# docs:skip-check (an addition to examples/tutorials/ledger.sl)
 const E_EMPTY -4
 
 #undo [*] -> [* | n]

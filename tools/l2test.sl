@@ -301,6 +301,8 @@ global g_color
 global g_durations          # --durations N: the N slowest cases are listed
 global g_base_env           # the environment, a string list of "NAME=value"
 global g_rstack_env         # L2_CHECK_RSTACK is set
+global g_build_us           # the CPU time of the case's compiler, cc and ar runs, in microseconds
+global g_run_us             # and of its program's (the summary adds the cases')
 
 # ---------------------------------------------------------------------------
 #  Cases
@@ -352,6 +354,8 @@ struct Case
     field det 8
     field det_len 8
     field ns 8
+    field build_us 8
+    field run_us 8
     field done 8
     field example 8
     field doc 8
@@ -1871,6 +1875,27 @@ word case-env
     end
 end
 
+#children-us [*] -> [* | us]
+# The CPU time (user and system) of the commands this process has waited
+# for, in microseconds.
+word children-us
+    144 alloc
+    let ru in
+        -1 ru syscall.getrusage drop
+        ru @ ru 16 + @ + 1000000 * ru 8 + @ + ru 24 + @ +
+    end
+end
+
+#timed-run [*, argv, env, in, inn, timeout_ms | cell] -> [* | proc]
+# run, with the command's CPU time added to the cell.
+word timed-run
+    children-us
+    let cell before in
+        run
+        cell children-us before - cell @ + !
+    end
+end
+
 #collect-output [* | p] -> [*, addr | len]
 # _collect_compile_output: stdout, then stderr on a line of its own.
 word collect-output
@@ -1964,7 +1989,7 @@ word compile
             end
             cmd @ c case-env
             ct @ if c stdin-data else 0 -1 end
-            -1 run
+            -1 g_build_us timed-run
             let p in
                 p p-out translate-newlines p swap Proc.out_len! p swap Proc.out!
                 p p-err translate-newlines p swap Proc.err_len! p swap Proc.err!
@@ -2005,7 +2030,7 @@ end
 word run-binary
     let c in
         strlist_new c runtime-entry strlist_push c runtime-args strs-push emulated
-        c case-env c stdin-data c c-timeout run
+        c case-env c stdin-data c c-timeout g_run_us timed-run
     end
 end
 
@@ -2045,13 +2070,13 @@ word native-libs
             let o on lib libn in
                 strlist_new cc ccn strlist_push "-O2" strlist_push "-fno-stack-protector" strlist_push
                 "-c" strlist_push src srcn strlist_push "-o" strlist_push o on strlist_push
-                c case-env 0 -1 -1 run
+                c case-env 0 -1 -1 g_build_us timed-run
                 dup Proc.code@ if
                     format-proc "failed to compile C fixture:\n" 2swap str_cat 0 -1 check 0 0 ret
                 end
                 drop
                 strlist_new ar arn strlist_push "rcs" strlist_push lib libn strlist_push o on strlist_push
-                c case-env 0 -1 -1 run
+                c case-env 0 -1 -1 g_build_us timed-run
                 dup Proc.code@ if
                     format-proc "failed to archive C fixture:\n" 2swap str_cat 0 -1 check 0 0 ret
                 end
@@ -2164,13 +2189,13 @@ word run-external
                 g_build @ g_buildn @ strlist_push caller @ callern @ strlist_push
                 "-L" strlist_push g_build @ g_buildn @ strlist_push "-l" ln lnn str_cat strlist_push
                 "-Wl,-rpath," g_build @ g_buildn @ str_cat strlist_push "-o" strlist_push exe exen strlist_push
-                c case-env 0 -1 -1 run
+                c case-env 0 -1 -1 g_build_us timed-run
                 dup Proc.code@ if
                     format-proc "failed to compile external caller:\n" 2swap str_cat 0 -1 check 0 0 ret
                 end
                 drop
                 strlist_new exe exen strlist_push c runtime-args strs-push emulated
-                c case-env c stdin-data c c-timeout run
+                c case-env c stdin-data c c-timeout g_run_us timed-run
                 # (read as text: "\r\n" as "\n"; a timeout's note is test.py's
                 # for a caller)
                 dup Proc.timed_out@ if
@@ -2479,6 +2504,20 @@ word print-result
     end
 end
 
+#cpu-of [*, cases, n | running] -> [* | us]
+# The CPU time of the cases' compiles, or of their programs' runs.
+word cpu-of
+    let cs n running in
+        0 n upto cs swap da_get running if Case.run_us@ else Case.build_us@ end + end
+    end
+end
+
+#put-secs [* | us] -> [*]
+# Microseconds as seconds with two decimals.
+word put-secs
+    5000 + 10000 / 32 strbuf_new swap 2 strbuf_append_fixed strbuf_detach out
+end
+
 #print-summary [*, cases, n | ns] -> [*]
 # _print_summary, and how long the run took.
 word print-summary
@@ -2498,6 +2537,7 @@ word print-summary
             "Time: " out ns 1000000000 / puti "." out
             ns 1000000000 % 10000000 / dup 10 < if "0" out end puti
             "s (-j " out g_jobs @ puti ")" out cr
+            "CPU: " out cs n 0 cpu-of put-secs "s building, " out cs n 1 cpu-of put-secs "s running" out cr
             nf @ if
                 cr "Failures:" out cr
                 n for
@@ -2588,6 +2628,7 @@ word send-result
     let c fd in
         256 strbuf_new
         c Case.status@ put-cell c Case.ns@ put-cell
+        c Case.build_us@ put-cell c Case.run_us@ put-cell
         c Case.stage_len@ put-cell c Case.msg_len@ put-cell c Case.det_len@ put-cell
         c Case.stage@ c Case.stage_len@ strbuf_append
         c Case.msg@ c Case.msg_len@ strbuf_append
@@ -2613,16 +2654,17 @@ word receive-result
                 fd buf 2 pick + size 3 pick - 3 pick syscall.pread64
                 dup 0 <= if drop break end +
             end
-            40 < if
+            56 < if
                 c "run" "the case's process ended without a result" 0 -1 fail ret
             end
             c buf @ Case.status! c buf 8 + @ Case.ns!
-            buf 16 + @ buf 24 + @ buf 32 + @
+            c buf 16 + @ Case.build_us! c buf 24 + @ Case.run_us!
+            buf 32 + @ buf 40 + @ buf 48 + @
             let sn mn dn in
-                buf 40 + sn str_copy c swap Case.stage_len! c swap Case.stage!
-                buf 40 + sn + mn str_copy c swap Case.msg_len! c swap Case.msg!
+                buf 56 + sn str_copy c swap Case.stage_len! c swap Case.stage!
+                buf 56 + sn + mn str_copy c swap Case.msg_len! c swap Case.msg!
                 dn 0 > if
-                    buf 40 + sn + mn + dn str_copy c swap Case.det_len! c swap Case.det!
+                    buf 56 + sn + mn + dn str_copy c swap Case.det_len! c swap Case.det!
                 else
                     c dn Case.det_len!
                 end
@@ -2638,6 +2680,7 @@ word case-process
         monotonic_ns
         c run-case
         monotonic_ns swap - c swap Case.ns!
+        c g_build_us @ Case.build_us! c g_run_us @ Case.run_us!
     end
 end
 

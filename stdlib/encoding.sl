@@ -278,6 +278,7 @@ word uleb_decode
         0 0
     end
 end
+wrapping
 
 #sleb_decode [*, addr | len] -> [*, value | size]
 # The signed LEB128 number at the start of the bytes and how many bytes it
@@ -300,3 +301,4 @@ word sleb_decode
         0 0
     end
 end
+wrapping

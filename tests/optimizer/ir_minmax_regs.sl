@@ -22,10 +22,10 @@ word ab2 dup 7 - abs swap end noinline
 
 # a choice of -x or x by x's sign: abs
 #abs_lt [* | x] -> [* | v]
-word abs_lt dup 0 < if neg end end noinline
+word abs_lt dup 0 < if neg end end noinline wrapping
 
 #abs_ge [* | x] -> [* | v]
-word abs_ge dup 0 >= if else neg end 1 + end noinline
+word abs_ge dup 0 >= if else neg end 1 + end noinline wrapping
 
 #abs_gt_mirrored [* | x] -> [* | v]
 word abs_gt_mirrored dup 0 swap < if else neg end end noinline

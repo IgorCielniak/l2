@@ -384,6 +384,7 @@ word hash_str
         hash @ ret
     end
 end
+wrapping
 
 #strmap_init [* | map] -> [*]
 word strmap_init
@@ -464,6 +465,7 @@ word strmap_set
         map @ 24 + dup @ 1 + !
     end
 end
+wrapping
 
 #strmap_get [*, map | key] -> [* | r]
 word strmap_get
@@ -487,6 +489,7 @@ word strmap_get
         0 ret
     end
 end
+wrapping
 
 #strmap_has [*, map | key] -> [* | r]
 word strmap_has
@@ -691,6 +694,7 @@ word division_magic
         shift @ p @ 64 - !
     end
 end
+wrapping
 
 #ao_label_char [* | c] -> [* | r]
 word ao_label_char
@@ -2525,6 +2529,7 @@ word ir_binary
         b @ kind @ x @ y @ 0 ir_insn ret
     end
 end
+wrapping
 
 #ir_compare [*, b, cc, x | y] -> [* | r]
 word ir_compare
@@ -5216,6 +5221,7 @@ word ir_eval
         0
     end
 end
+wrapping
 
 #ir_is_flag [*, b | v] -> [* | r]
 word ir_is_flag
@@ -5580,6 +5586,7 @@ word ir_cmp_floor
         end
     end
 end
+wrapping
 
 #ir_bit_len [* | c] -> [* | r]
 word ir_bit_len
@@ -5647,6 +5654,8 @@ word ir_sext_of
 end
 
 #ir_fold_known [* | b] -> [*]
+# (A load of a string literal's bytes is the constant: literals are
+# read-only, ir_literal_load.)
 word ir_fold_known
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -5662,6 +5671,15 @@ word ir_fold_known
                 v b @ 8 + @ id @ 120 * + !
                 p 0 !
                 q 0 !
+                r 0 !
+                v @ ci32@ 17 == if 1 else v @ ci32@ 18 == end if "ir_fold_literals" drop ir_pass_off not else 0 end if b @ v @ r ir_literal_load else 0 end if
+                    v @ 0 ci32!
+                    v @ 16 + r @ !
+                    v @ 24 + 0 !
+                    v @ 40 + 0 !
+                    v @ 8 + -1 dup v @ 32 + swap ci32! dup v @ 12 + swap ci32! ci32!
+                    i dup @ 1 + ! continue
+                end
                 r 0 !
                 unary v @ ci32@ 12 == if 1 else v @ ci32@ 13 == end if 1 else v @ ci32@ 26 == end !
                 v @ ci32@ 16 == if 1 else v @ ci32@ 35 == end if v @ 16 + @ 0 >= else 0 end if v @ 16 + @ 10 < else 0 end if
@@ -5849,6 +5867,7 @@ word ir_fold_known
         end
     end
 end
+wrapping
 
 #ir_dom_shared_drop [* | sh] -> [*]
 word ir_dom_shared_drop
@@ -6867,6 +6886,7 @@ word ir_canon_consts
         ids @ c-free
     end
 end
+wrapping
 
 #ir_gvn [* | b] -> [*]
 word ir_gvn
@@ -6987,6 +7007,7 @@ word ir_gvn
         cstk fp__ @ !
     end
 end
+wrapping
 
 #ir_range_decides [*, k, lo, hi | c] -> [* | r]
 word ir_range_decides
@@ -9356,6 +9377,7 @@ word ir_lin_add
         cstk fp__ @ !
     end
 end
+wrapping
 
 #ir_lin_scale [*, x_in, k | out_] -> [* | r]
 word ir_lin_scale
@@ -9388,6 +9410,7 @@ word ir_lin_scale
         cstk fp__ @ !
     end
 end
+wrapping
 
 #ir_lin_plain [* | x_in] -> [* | r]
 word ir_lin_plain
@@ -9420,6 +9443,7 @@ word ir_addr_lin
         cstk fp__ @ !
     end
 end
+wrapping
 
 #ir_cf_sum [*, b, hi, insns, x, vs, ks, n | k0] -> [* | r]
 word ir_cf_sum
@@ -9460,6 +9484,7 @@ word ir_cf_sum
         b @ hi @ insns @ 3 x @ b @ k0 @ ir_const ir_cf_make ret
     end
 end
+wrapping
 
 #ir_cf_make [*, b, hi, insns, kind, x | y] -> [* | r]
 word ir_cf_make
@@ -10078,6 +10103,7 @@ word ir_close_loops
         cstk fp__ @ !
     end
 end
+wrapping
 
 #ir_split_branches [* | b] -> [*]
 word ir_split_branches
@@ -11878,6 +11904,7 @@ word ir_fold_addresses
         addr_uses @ c-free
     end
 end
+wrapping
 
 #ir_sink_counts [* | b] -> [*]
 word ir_sink_counts
@@ -12183,6 +12210,8 @@ word ir_asm_text_clobbers
             known @ not if fp__ @ ir_sse_mnem? if q @ end_ @ ir_has_operands? else 0 end else 0 end if
                 known 1 !
             end
+            # (--check-overflow's jump to a report, which does not come back)
+            known @ not if q @ end_ @ ov-jump? else 0 end if known 1 ! end
             known @ not if called @ 0 != else 0 end if rep @ not else 0 end if
                 fp__ @ "ret" drop c-strcmp 0 == if 1 else fp__ @ "push" drop c-strcmp 0 == end if 1 else fp__ @ "pop" drop c-strcmp 0 == end if
                     known 1 !
@@ -13210,6 +13239,7 @@ word ir_intervals
         cstk fp__ @ !
     end
 end
+wrapping
 
 #ir_overlap [*, L, u | v] -> [* | r]
 word ir_overlap
@@ -14274,6 +14304,7 @@ word ir_neg_pow2
     dup -1073741824 < if drop 0 ret end
     neg dup 1 - band 0 ==
 end
+wrapping
 
 #ir_emit_div [*, L | v] -> [*]
 word ir_emit_div
@@ -14427,6 +14458,7 @@ word ir_emit_div
         L @ v @ d @ ir_store_dest
     end
 end
+wrapping
 
 #ir_address [*, L, val, base_scratch | index_scratch] -> [* | r]
 word ir_address
@@ -21118,6 +21150,7 @@ word x86_find_match
         cstk fp__ @ !
     end
 end
+wrapping
 
 #x86_match_error [* | m] -> [* | r]
 word x86_match_error
@@ -21447,6 +21480,7 @@ word x86_mod01
         input @ 56 + @ 1 band if 1 else o @ -128 >= if o @ 127 <= else 0 end if seg @ not else 0 end end ret
     end
 end
+wrapping
 
 #x86_process_ea [*, input, out_, rfield, rflags, ins, expected | o] -> [* | r]
 word x86_process_ea

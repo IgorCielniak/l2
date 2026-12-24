@@ -19,7 +19,7 @@ word tri 0 swap for r@ + end end noinline
 
 # (k times the counts' sum past 2^64: it wraps as the loop's does)
 #big [* | n] -> [* | s]
-word big 0 swap for r@ 1099511627776 * + end end noinline
+word big 0 swap for r@ 1099511627776 * + end end noinline wrapping
 
 #steps [* | n] -> [* | s]
 word steps 5 swap for 7 + end end noinline
@@ -37,7 +37,7 @@ word both 0 0 rot for r@ + swap r@ - 2 + swap end end noinline
 word prev 0 0 rot for drop dup r@ + swap r@ + swap end drop end noinline
 
 #doubling [* | n] -> [* | s]
-word doubling 1 swap for 2 * end end noinline
+word doubling 1 swap for 2 * end end noinline wrapping
 
 #stores [*, p | n] -> [* | s]
 word stores 0 swap for over r@ ! r@ + end nip end noinline

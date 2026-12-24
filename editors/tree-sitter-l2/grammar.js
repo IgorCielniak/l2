@@ -255,6 +255,7 @@ module.exports = grammar({
       'returns-twice',
       'must-use',
       'pure',
+      'wrapping',
     ),
 
     // ----------------------------------------------------------------

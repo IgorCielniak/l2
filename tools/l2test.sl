@@ -2733,6 +2733,7 @@ word l2s-newest
     g_root @ g_rootn @ "selfhost/l2s_meta.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_kinds.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_structs.sl" path_join file_mtime_ns max
+    g_root @ g_rootn @ "selfhost/l2s_overflow.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s_dwarf.sl" path_join file_mtime_ns max
     g_root @ g_rootn @ "selfhost/l2s" path_join file_mtime_ns max
 end

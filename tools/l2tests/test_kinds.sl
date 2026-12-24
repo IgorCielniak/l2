@@ -291,7 +291,7 @@ test-each "what fits" ( "1 \"hi\" fd_w drop" ) ( "3 let n in n \"hi\" fd_w drop 
     ( "1 if mk else 0 end point" ) ( "1 2 < if 1 else mk end drop" )
     ( "0 let i in while i 9 < do i num i 1 + i! end end" ) ( "mk 5 for dup point 8 + end addr" )
     ( "1.5 2.5 f+ 0.0 f< num" ) ( "mk Point.r@ let r in r r f* f>s 2drop end" ) ( "5 untold point" )
-    ( "&main addr 'a' num" ) ( "\"abc\" for dup c@ num 1 + end drop" )
+    ( "&main addr 'a' num" ) ( "1.5 2.5 * 0.5 < num" ) ( "\"abc\" for dup c@ num 1 + end drop" )
     ( "mk 4 shr 7 % num mk 16 % num mk 15 band addr" )
     ( "3 as Fd dup 3 == swap dup == 2drop" ) ( "mk as int num mk as Other other" )
     ( "0 let p in 8 for p if p 8 + @ p! else mk p! end end end" )
@@ -335,8 +335,6 @@ test-each "what does not fit"
     ( "mk mk +" "'+' has two addresses" ) ( "mk 2 *" "'*' has a Point and an int" )
     ( "1.5 2 +" "'+' has a float and an int: convert the int with int>float" )
     ( "1.5 5 untold +" "'+' works on integers, and one side is a float" )
-    ( "1.5 2.5 *" "'*' works on integers, and both sides are floats: use f*" )
-    ( "1.5 0.5 <" "'<' works on integers, and both sides are floats: use f<" )
     ( "1.5 if 1 drop end" "a float is tested" ) ( "1.5 for end" "a float is tested" )
     ( "1.5 1 and" "a float is tested" ) ( "mk 5 ==" "" ) ( "mk \"ab\" nip ==" "'==' has a Point and an int" )
     ( "3 as Fd \"ab\" nip +" "'+' has a Fd and an int" ) ( "\"ab\" nip @" "'@' takes an address, but gets an int" )
@@ -403,4 +401,236 @@ word main nul same drop pair drop 1 good drop 1 bad drop 1 early drop 1 run drop
     err "'early' leaves an int for its output p:ptr" assert-contains
     err "the effect of 'lost' names the kind 'Fdd', which is not defined; did you mean 'Fd'?" assert-contains
     kinds-told 3 assert=
+end
+
+# ---- Checkpoints -------------------------------------------------------------
+
+#stack-at [*, body, body_len, args | args_len] -> [*]
+# Compiles a word w [*, a | n:int] -> [* | r] of that body, its checkpoints
+# after `@:` for `#:`.
+word stack-at
+    let b bn a an in
+        "cp" "kind Fd int
+struct Point field x 8 end
+#w [*, a | n:int] -> [* | r]
+word w " b bn "@:" "#:" replace str_cat "\nend\nword main 1 2 w drop 0 end\n" str_cat a an build
+        code 0 assert=
+    end
+end
+
+test-each "checkpoints that hold"
+    ( "@: [*, a | n:int]\n over @: [*, ptr:ptr, n | a]\n 2drop" ) ( "\"abc\" @: [*, a, n | s:str]\n 2drop drop" )
+    ( "@: just words\n drop" ) ( "\"x\" @: [*, ... | l:int]\n 2drop nip" ) ( "nip @: [* | n]" )
+    ( "dup if 1 + @: [*, a | n:int]\n else 2 + end nip" ) ( "while dup 10 < do 1 + @: [*, a | n]\n end nip" )
+    ( "1 2 + @: [*, a, b | c:Fd]\n 2drop" ) ( "drop drop 1 ret @: [*, a, b, c | d]\n" )
+    ( "drop drop 0 as Point @: [* | p:Point]\n @: [* | p:ptr]\n" ) ( "2drop \"@: [* | n]\" nip" )
+    ( "let a b in @: [*]\n a b + @: [* | c]\n end" )
+    let b bn in b bn "-O0" stack-at err "" assert-str= end
+end
+
+test-each "checkpoints that do not"
+    ( "dup @: [*, a | n]\n 2drop" "the stack has 3 cells here, not 2: [*, ?, int | int]" "cp.sl:5:12" )
+    ( "nip @: [*, a | b]\n" "the stack has 1 cell here, not 2: [* | int]" "cp.sl:5:12" )
+    ( "nip @: [* | p:ptr]\n" "'p' is an int here, not a ptr" "cp.sl:5:20" )
+    ( "nip dup if 5 @: [* | n]\n drop end" "the stack has 2 cells here, not 1" "" )
+    ( "nip 3 for 1 @: [* | n]\n drop end" "the stack has 2 cells here, not 1" "" )
+    ( "@: [*, a:Fd | n]\n nip @: [* | n:float]\n" "'n' is an int here, not a float" "cp.sl:6" )
+    ( "nip 1 2 3 @: [*, ... | s:str]\n 2drop drop" "'s' is an int here, not a ptr" "" )
+    ( "nip @: [* | n\n" "the checkpoint has no closing ']' on its line" "" )
+    ( "nip match [1] => 2 @: [* | n]\n [_] => 4 end" "the checkpoint cannot be checked: the stack's depth is not known here" "" )
+    let b bn m mn p pn in
+        b bn "-O0" stack-at
+        err "warning[warning-stack-checkpoint]: " assert-contains
+        err m mn assert-contains
+        err p pn assert-contains
+        err lines strlist_len 7 <= assert-true
+        b bn "-O0 -W no-kinds" stack-at
+        err m mn assert-contains
+        b bn "-O0 --no-stack-check" stack-at
+        err "" assert-str=
+    end
+end
+
+# ---- Floats ------------------------------------------------------------------
+
+#floats [*] -> [*, addr | len]
+# Words with operators on floats; `+.` and the like are the float words
+# when written out.
+word floats
+    "import float.sl
+kind Meters float
+struct P field x 8 field r f64 end
+#norm [*, x:float | y:float] -> [* | r:float]
+word norm let x y in x x *. y y *. +. fsqrt end end
+#half [* | x:float] -> [* | r:float]
+inline word half 0.5 *. end
+macro sq (x) `$x $x *.` emit ;
+#far [*, a:Meters | b:Meters] -> [* | m:Meters]
+word far +. end
+#cmp [*, a:float | b:float] -> [* | n]
+word cmp let a b in a b <. a b ==. or a b !=. and a b >. a b <=. or and a b >=. or end end
+#acc [* | n] -> [* | r:float]
+word acc 0.0 with n s in n @ for s s @ 1.5 +. ! end s @ 2.0 /. end end
+word clause match [1] => 1.5 [2] => 2.5 [_] => 3.5 end 1.0 +. end
+word under 1.5 swap match [1] => 2.0 +. [2] => 3.0 *. end 1.0 +. end
+word either if 1.5 else 2.5 end 0.5 -. end
+word chain 1.5 over 1 == if 2.0 +. elif over 2 == if 3.0 *. end nip 1.0 -. end
+word turns 1.0 swap while dup 0 > do 1 - swap 2.0 *. swap end drop 1.0 +. end
+word items [ 1.5 2.5 +. 1 ] drop 1.5 2.0 +. end
+word late defer 1.0 2.0 +. fputln end 5.0 fputln end
+const PI 3.25
+word field 16 alloc as P let p in p 1.25 P.r! p P.r@ p P.r@ +. p 16 free end end
+word given 1 shl 1 shr as float 1.0 +. end
+word main
+    3.0 4.0 norm fputln 3.0 half fputln sq 1.5 fputln
+    1.5 as Meters 2.5 as Meters far fputln
+    1.0 2.0 cmp puti cr 4 acc fputln
+    1 clause fputln 3 clause fputln 2 under fputln 7 under fputln
+    1 either fputln 0 either fputln 1 chain fputln 2 chain fputln 5 turns fputln
+    items fputln late PI 2.0 *. fputln field fputln 1.5 given fputln
+    1 2 + 3 * puti cr
+    0
+end
+"
+end
+
+#spelled [*, addr, len | dotted] -> [*, addr' | len']
+# The program with `+` for `+.`, or with `f+`.
+word spelled
+    let s sn dotted in
+        s sn
+        "+-*/<>" let ops n in
+            n for i in
+                ops i + 1 let o on in
+                    o on "." str_cat dotted if "f" o on str_cat else o on end replace
+                end
+            end
+        end
+        "==." dotted if "f==" else "==" end replace
+        "!=." dotted if "f!=" else "!=" end replace
+        "<=." dotted if "f<=" else "<=" end replace
+        ">=." dotted if "f>=" else ">=" end replace
+    end
+end
+
+word floats-out
+    "5.000000\n1.500000\n2.250000\n4.000000\n1\n3.000000\n2.500000\n4.500000\n5.500000\n2.500000\n1.000000\n2.000000\n2.500000\n3.500000\n33.000000\n3.500000\n5.000000\n3.000000\n6.500000\n2.500000\n2.500000\n9\n"
+end
+
+test-each "operators on floats are the float words" ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--debug" ) ( "-O2 --no-stack-check" )
+    let a an in
+        "f" floats 0 spelled a an floats-out runs
+        scratch l2s-in "f.sl --emit-asm -o a.asm" args a an args run
+        "f" floats 1 spelled a an floats-out runs
+        scratch l2s-in "f.sl --emit-asm -o b.asm" args a an args run
+        "a.asm" scratch-path file_read drop "b.asm" scratch-path file_read drop assert-str=
+    end
+end
+
+test "operators on floats in compile-time code"
+    "f.sl" "import stdlib.sl\n" floats 0 spelled str_cat write-scratch 2drop
+    scratch l2s-in "f.sl --script" args run
+    out floats-out assert-contains
+    "ct" "import float.sl
+#hyp [*, x:float | y:float] -> [* | r:float]
+word hyp let x y in x x * y y * + end end
+word told 3.0 4.0 hyp f>str puts 1.5 2.0 * f>str puts
+    0x3ff8000000000000 0x4000000000000000 let a:float b:float in a b + f>str puts end
+    1.5 1 shl 1 shr as float 0.5 - f>str puts end immediate compile-only
+word main told 0 end
+" "-O0" build
+    err "" assert-str=
+    out "25.000000\n3.000000\n3.500000\n1.000000\n" assert-contains
+end
+
+# ---- C declarations ----------------------------------------------------------
+
+#c-header [*] -> [*]
+word c-header
+    "h.h" "typedef double real;
+typedef enum color { RED, GREEN = 5, BLUE } Color;
+enum shape { SQUARE = 3, ROUND };
+struct Point { int x; int y; };
+typedef struct Point Point;
+typedef struct Point Pt;
+typedef struct size_tag { int w; } Size;
+int area(const struct size_tag *s, Pt *p);
+Size *size_of(Pt *p);
+real twice(real x);
+Color next_color(Color c);
+enum shape next_shape(enum shape);
+int px(const struct Point *p);
+int py(Point *p);
+_Bool is_red(Color c);
+char *name_of(Color c);
+double sum(int n, ...);
+int log_to(const char *f, ...);
+unsigned long len(const char *s);
+" write-scratch 2drop
+end
+
+#c-body [*, body | body_len] -> [*]
+# The body in a word of a program that reads the header.
+word c-body
+    let b bn in
+        c-header
+        "chk" "import float.sl
+cimport \"h.h\"
+struct Other field a i32 end
+#mk [*] -> [* | p:Point]
+word mk 8 alloc as Point end
+#hue [* | c:Color] -> [* | n:int]
+word hue as int end
+word w " b bn str_cat "\nend\nword main 0 end\n" str_cat "-O0 --no-artifact" build
+    end
+end
+
+test-each "what fits a C function"
+    ( "1.5 twice 2.0 * fputln" ) ( "RED next_color hue drop" ) ( "7 next_color GREEN == drop" )
+    ( "5 1 + next_color 3 + drop" ) ( "SQUARE next_shape ROUND == drop" ) ( "RED GREEN bor next_color drop" )
+    ( "RED SQUARE == drop" ) ( "mk px mk py + drop" ) ( "mk 8 + px drop" ) ( "0 px drop" ) ( "\"abc\" drop len 1 - drop" )
+    ( "RED is_red if RED name_of c@ drop end" ) ( "8 alloc as Size mk area drop" ) ( "mk size_of mk area drop" ) ( "1 1.5 1 sum 1.0 + fputln" ) ( "\"a\" drop 1 2 2 log_to 1 + drop" ) ( "1 2 1.5 \"a\" 4 sum fputln drop" )
+    let b bn in
+        b bn c-body
+        err "" assert-str=
+        code 0 assert=
+    end
+end
+
+test-each "what does not fit a C function"
+    ( "3 let n:int in n twice drop end" "'twice' takes double x, but gets an int" )
+    ( "1.5 next_color drop" "'next_color' takes enum Color c, but gets a float" )
+    ( "SQUARE next_color drop" "'next_color' takes enum Color c, but gets a shape" )
+    ( "8 alloc as Other px drop" "'px' takes const struct Point *p, but gets an Other" )
+    ( "5 py drop" "'py' takes Point *p, but gets an int" ) ( "\"abc\" len 2drop" "'len' takes const char *s, but gets an int" )
+    ( "1.5 1.5 1 sum drop" "'sum' takes int n, but gets a float" ) ( "mk mk area drop" "'area' takes const struct size_tag *s, but gets a Point" )
+    ( "8 alloc as Size dup area drop" "'area' takes Pt *p, but gets a Size" )
+    ( "ROUND hue drop" "'hue' takes c:Color, but gets a shape" )
+    ( "3 name_of hue drop" "'hue' takes c:Color, but gets a ptr" ) ( "1.5 twice hue drop" "'hue' takes c:Color, but gets a float" )
+    ( "1 mk py +  1.5 swap drop hue drop" "'hue' takes c:Color, but gets a float" )
+    let b bn m mn in
+        b bn c-body
+        err m mn assert-contains
+        kinds-told 1 assert=
+        code 0 assert=
+    end
+end
+
+test "a cimport's kinds under a name"
+    c-header
+    "chk" "import float.sl
+cimport \"h.h\" as H
+#hue [* | c:H.Color] -> [* | n]
+word hue drop 1 end
+word w H.RED hue drop H.SQUARE hue drop 1.5 H.twice 2.0 * fputln 5 H.px drop end
+word main 0 end
+" "-O0 --no-artifact" build
+    err "'hue' takes c:H.Color, but gets a shape" assert-contains
+    err "'H.px' takes const struct H.Point *p, but gets an int" assert-contains
+    kinds-told 2 assert=
+end
+
+test "a const or struct parameter of an extern of an aliased module"
+    "m.sl" "extern double floor(const double x)\nextern long labs(const long x)\nword both 2 * end\n" write-scratch 2drop
+    "al" "import float.sl\nimport m.sl as M\nword main 1.0 drop 2.5 M.floor 0.5 + fputln -3 M.labs M.both puti cr 0 end\n" "-O2" "2.500000\n6\n" runs
 end

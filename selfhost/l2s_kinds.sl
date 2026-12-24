@@ -8,7 +8,9 @@
 # a cell each), a struct's fields (see kd-flds), and the next kind of its hash chain (an id + 1).
 # Forms: 0 any, 1 integer-like (int, flag, byte), 2 ptr, 3 float,
 # 4 distinct (its base's cells under a name of its own), 5 a pointer to
-# what it names (a struct), 6 a tuple, 7 an enum, 8 a set of bits.
+# what it names (a struct), 6 a tuple, 7 an enum (its parts 1: a C
+# header's, which an int fits and which fits an int), 8 a set of bits, 9
+# another name of its base.
 
 global kd-tab
 global kd-n
@@ -90,6 +92,18 @@ word kd-init
     end
 end
 
+#kd-real [* | id] -> [* | id']
+# The kind an other name stands for.
+word kd-real dup kd-form 9 == if kd-base end end
+
+#kd-alias [*, addr, n | id] -> [*]
+# Another name of a kind (none when the name is taken).
+word kd-alias
+    let a n id in
+        a n kd-find 0 < if a n 9 id 1 0 kd-put drop end
+    end
+end
+
 #kd-find [*, addr | n] -> [* | id]
 # The kind of that name (-1: none).
 word kd-find
@@ -99,7 +113,7 @@ word kd-find
         while dup do
             dup 1 - kd-ent
             let e in
-                e @ e 8 + @ a n s= if 1 - ret end
+                e @ e 8 + @ a n s= if 1 - kd-real ret end
                 drop e 56 + @
             end
         end
@@ -467,6 +481,7 @@ word kd-note
             r lg-n @ ! r 8 + kd-own @ 4 * what + ! r 16 + k ! r 24 + cell ! r 32 + a ! r 40 + n !
         end
         kd-ntn kd-ntn @ 1 + !
+        k kd-cells 1 == if k ft-float? if ft-ev 2 ! end else ft-ev 2 ! end
     end
 end
 
@@ -525,6 +540,7 @@ global kd-file          # the file whose comment is read (a files entry, 0: none
 word kd-emit
     kd-init
     kd-n @ for i in
+        i kd-form 9 == if continue end
         ct-tb-n @
         let s in
             i kd-name tb-append ' ' tb-byte
@@ -551,19 +567,23 @@ end
 # tuple in 16-23 (from 0; a tuple's cell only), bit 24 a literal's, bit 25
 # the literal 0's, bit 26 a word's address or quotation (the entry's number
 # from bit 32 on), bit 27 the address of a frame's cell (its frame's number
-# from bit 32 on, the cell from 48 on).
+# from bit 32 on, the cell from 48 on), bit 28 a literal's that is as large
+# as the bits of a float (0x3ff0000000000000 for 1.0).
 
 inline word KC-LIT 0x1000000 end
 inline word KC-ZERO 0x2000000 end
 inline word KC-WORD 0x4000000 end
 inline word KC-CELL 0x8000000 end
+inline word KC-BITS 0x10000000 end
 
 # A signature: the inputs' count, the outputs', then 32 bytes a cell (the
 # inputs', then the outputs'): its kind, the input whose kind an output
-# without one has (a name on both sides; -1: none), its item in the effect
-# comment (address, length).
+# without one has (a name on both sides; -1: none; -2: an extern's), its
+# item in the effect comment or the C declaration (address, length).  An
+# extern of C's with `...` has bit 32 set in the inputs' count.
 
 global kf-tab           # by entry: 0 not made, 1 none, 2-99 an operator's rule, else its signature
+global kf-quiet         # an unknown kind is not told (it may be defined further on)
 global kf-ino           # an item's: whether a side has a kind or a name of the other's
 
 #kf-cell [*, sig | i] -> [* | addr]
@@ -720,14 +740,25 @@ end
 #kf-make [* | entry] -> [* | sig]
 word kf-make
     let e in
-        e 32 + @ 7 == if 1 ret end
+        e 32 + @ 7 == if e kf-extern ret end
         e lw-rec 8 + @ own-file? not if
             e @ e 8 + @ kf-rule dup 1 != if ret end drop
         end
         e effect-of if 1 ret end
+        e kf-build dup 0 == if drop e kf-field ret end
+        kf-ino @ not if drop 1 end
+    end
+end
+
+#kf-build [* | entry] -> [* | sig]
+# The signature its effect comment or its operands' declaration gives (0:
+# it has none, or the effect varies); kf-ino is set when it says a kind or
+# has a name on both sides.
+word kf-build
+    let e in
+        e 32 + @ 7 == if e kf-extern ret end
         e fx-read
-        fx-ok @ if fx-in @ 0 >= fx-out @ 0 >= and else 0 end not if e kf-field ret end
-        fx-in @ fx-out @ + 0 == if 1 ret end
+        fx-ok @ if fx-in @ 0 >= fx-out @ 0 >= and else 0 end not if 0 ret end
         kf-ino 0 !
         fx-in @ fx-out @ + 32 * 16 + halloc
         let s in
@@ -742,7 +773,298 @@ word kf-make
                 end
             end
             s kf-carry
-            kf-ino @ if s else 1 end
+            s
+        end
+    end
+end
+
+# ---- C functions
+
+#kf-extern [* | entry] -> [* | sig]
+# An extern's, read from its C declaration (1: it has none).
+word kf-extern
+    let e in
+        e 40 + @ e lw-rec @
+        let g p in
+            g 0 == if 1 ret end
+            g 24 + @ if 1 ret end
+            e extern-c? not if 1 ret end
+            g 8 + @ g @ 0 !=
+            let nin nout in
+                nin nout + 32 * 16 + halloc
+                let s in
+                    s nin g 16 + @ if 0x100000000 bor end ! s 8 + nout !
+                    while p c@ '(' != do p 1 + p! end
+                    nout if s nin kf-cell p kc-result 0 kf-ctype end
+                    nin for i in
+                        p 1 + p!
+                        p kc-param-end
+                        let q in
+                            s i kf-cell p q p - 1 kf-ctype
+                            q p!
+                        end
+                    end
+                    s
+                end
+            end
+        end
+    end
+end
+
+#kc-result [* | open] -> [*, addr | n]
+# The result's type, before the function's name and its `(`.
+word kc-result
+    while dup 1 - c@ c-space? do 1 - end
+    while dup 1 - c@ c-word? over 1 - c@ dup '.' == swap ':' == or or do 1 - end
+    dup dup
+    let e p q in
+        begin
+            while q 1 - c@ dup c-space? swap '*' == or do q 1 - q! end
+            q
+            while dup 1 - c@ dup c-word? swap '.' == or do 1 - end
+            let w in
+                w q == if break end
+                w q w - "extern" s= if break end
+                w q! w p!
+            end
+        again
+        p e p -
+    end
+end
+
+#kc-param-end [* | addr] -> [* | addr']
+# The `,` or `)` a parameter ends at.
+word kc-param-end
+    0
+    let q depth in
+        begin
+            q c@
+            let c in
+                c 0 == if break end
+                c '(' == if depth 1 + depth!
+                elif c ')' == if depth 0 == if break end depth 1 - depth!
+                elif c ',' == depth 0 == and if break end
+            end
+            q 1 + q!
+        again
+        q
+    end
+end
+
+#kf-ctype [*, cell, addr, n | param] -> [*]
+# A cell of the C type written there (with a parameter's name after it).
+word kf-ctype
+    0 0 0 0 0
+    let cell a n param stars w wn w2 wn2 in
+        a n fx-trim n! a!
+        cell 0 ! cell 8 + -2 ! cell 16 + a ! cell 24 + n !
+        0
+        let i in
+            while i n < do
+                a i + c@
+                let c in
+                    c '*' == c '[' == or c '(' == or if stars 1 + stars! end
+                    c c-word? not if i 1 + i! continue end
+                end
+                i
+                while dup n < if a over + c@ dup c-word? swap '.' == or else 0 end do 1 + end
+                let j in
+                    a i + j i - kc-qualifier? not if w w2! wn wn2! a i + w! j i - wn! end
+                    j i!
+                end
+            end
+        end
+        # (the last of several is the parameter's name)
+        param w2 0 != and if w2 w! wn2 wn! end
+        w 0 == if ret end
+        ce-namen @ if w wn ce-named wn! w! end
+        w wn stars kd-type-kind
+        let k in
+            k K-INT == if w wn kc-int-type? not if ret end end
+            cell k !
+        end
+    end
+end
+
+#kc-qualifier? [*, addr | n] -> [* | flag]
+# A word of a C type that says nothing of its kind.
+word kc-qualifier?
+    match
+        ["const"] => 1 ["volatile"] => 1 ["restrict"] => 1 ["register"] => 1
+        ["struct"] => 1 ["union"] => 1 ["enum"] => 1 ["extern"] => 1
+        [_] => 0
+    end
+end
+
+#kc-int-type? [*, addr | n] -> [* | flag]
+# The name of one of C's integer types (one that holds addresses too is
+# not told from them).
+word kc-int-type?
+    let a n in
+        a n
+        match
+            ["int"] => 1 ["long"] => 1 ["short"] => 1 ["char"] => 1 ["signed"] => 1 ["unsigned"] => 1
+            ["i8"] => 1 ["i16"] => 1 ["i32"] => 1 ["i64"] => 1 ["u16"] => 1 ["u32"] => 1 ["u64"] => 1
+            ["isize"] => 1 ["usize"] => 1
+            ["intptr_t"] => 0 ["uintptr_t"] => 0
+            [_] => n 2 > if a n + 2 - 2 "_t" s= else 0 end
+        end
+    end
+end
+
+# The consts made with a kind (a C enum's, or by compile-time code): by
+# entry, the kind (0: none).
+
+global kc-tab
+global kc-tabc
+
+#kc-set [*, entry | id] -> [*]
+word kc-set
+    swap dict - 128 /
+    let id i in
+        i kc-tabc @ >= if
+            i 1024 + kc-tabc @ 2 * max
+            let cap in
+                cap 8 * halloc
+                let m in
+                    m cap 8 * 0 fill-bytes
+                    kc-tabc @ if m kc-tab @ kc-tabc @ 8 * memmove kc-tab @ hfree end
+                    kc-tab m !
+                end
+                kc-tabc cap !
+            end
+        end
+        kc-tab @ i 8 * + id !
+    end
+end
+
+#kc-get [* | entry] -> [* | id]
+word kc-get dict - 128 / dup kc-tabc @ < if 8 * kc-tab @ + @ else drop 0 end end
+
+# ---- The enums of C headers
+
+global ce-int           # the type of a typedef of an enum in tdefs: this "int"
+global ce-keep          # such a typedef's name is kept (`enum NAME`)
+global ce-kind          # the kind of the enum whose values are read (0: none)
+global ce-from          # how many kinds there were before the cimport
+
+#ce-define [*, tag, tag_n, name | n] -> [*]
+# An enum of a header with its tag, its typedef's name, or both.
+word ce-define
+    let t tn a n in
+        ce-kind 0 !
+        n 0 == if t a! tn n! end
+        n 0 == if ret end
+        a n 7 K-INT 1 1 kd-define
+        let k in
+            k 0 < if ret end
+            ce-kind k !
+            tn if t tn k kd-alias end
+        end
+    end
+end
+
+# The other names of the headers' structs (a tag beside the typedef's name,
+# a second typedef): 32 bytes each, the name and the name it stands for
+# (map-set's entries).
+
+global ce-names
+global ce-namen
+global ce-namec
+
+#c-copy-n [*, addr | n] -> [*, addr' | n]
+word c-copy-n dup >r c-copy r> end
+
+#ce-other [*, addr, n, addr' | n'] -> [*]
+# The first name stands for the second.
+word ce-other
+    let a n b bn in
+        a n b bn s= n 0 == or if ret end
+        ce-names @ ce-namen a n map-get if ret end
+        ce-namen @ ce-namec @ == if
+            ce-namec @ 2 * 64 max
+            let cap in
+                cap 32 * halloc
+                let m in
+                    ce-namen @ if m ce-names @ ce-namen @ 32 * memmove ce-names @ hfree end
+                    ce-names m !
+                end
+                ce-namec cap !
+            end
+        end
+        ce-names @ ce-namen a n c-copy-n b bn c-copy-n map-set
+    end
+end
+
+#ce-tagless [*, addr | n] -> [*, addr' | n']
+# Without a `struct ` or `union ` before it (0 0: neither is).
+word ce-tagless
+    let a n in
+        n 7 > if a 7 "struct " s= if a 7 + n 7 - ret end end
+        n 6 > if a 6 "union " s= if a 6 + n 6 - ret end end
+        0 0
+    end
+end
+
+#ce-others [*] -> [*]
+# The cimport's (its maps of structs and typedefs).
+word ce-others
+    ncknown @ for i in
+        cknown i 32 * +
+        let e in e @ e 8 + @ ce-tagless dup if e 16 + @ e 24 + @ ce-other else 2drop end end
+    end
+    ntdefs @ for i in
+        tdefs i 32 * +
+        let e in
+            e 16 + @ e 24 + @ ce-tagless
+            let b bn in bn if e @ e 8 + @ b bn ce-other end end
+        end
+    end
+end
+
+#ce-named [*, addr | n] -> [*, addr' | n']
+# The name of a struct's kind for one of its other names.
+word ce-named
+    let a n in
+        8 for
+            a n kd-find-last-exact 0 >= if break end
+            ce-names @ ce-namen a n map-get
+            let e in e 0 == if break end e 16 + @ a! e 24 + @ n! end
+        end
+        a n
+    end
+end
+
+#ce-aliases [*] -> [*]
+# The names of the cimport's enums under its `as` name.
+word ce-aliases
+    kd-n @
+    let n in
+        while ce-from @ n < do
+            ce-from @ kd-real dup kd-loose? if
+                ct-tb-n @
+                let k s in
+                    alias @ alias-len @ tb-append '.' tb-byte ce-from @ kd-name tb-append
+                    ct-tb s + ct-tb-n @ s - k kd-alias
+                    ct-tb-n s !
+                end
+            else drop end
+            ce-from ce-from @ 1 + !
+        end
+    end
+end
+
+#ce-const [* | entry] -> [*]
+# A const of a cimport's declarations: its enum's kind.
+word ce-const
+    let e in
+        e 40 + @ dup cimp-a @ >= swap cimp-e @ < and not if ret end
+        e @ e 8 + @
+        let a n in
+            n
+            while dup 0 > if a over + 1 - c@ '.' != else 0 end do 1 - end
+            let d in cemitted ncemitted a d + n d - map-get end
+            dup if 16 + @ dup if e swap kc-set else drop end else drop end
         end
     end
 end
@@ -881,9 +1203,21 @@ word kc-one
     end
 end
 
+#kc-literal [* | n] -> [* | c]
+# An integer literal's kind.
+word kc-literal
+    dup 0 == if drop K-INT KC-LIT bor KC-ZERO bor ret end
+    dup 0 < if neg dup 0 > if 2 * end end
+    dup 0 < swap 0x10000000000000 >= or if K-INT KC-LIT bor KC-BITS bor else K-INT KC-LIT bor end
+end
+
 #kc-root [* | id] -> [* | id']
 # What a kind of its own is made over in the end.
 word kc-root while dup kd-form 4 == do kd-base end end
+
+#kd-loose? [* | id] -> [* | flag]
+# An enum of a C header.
+word kd-loose? dup kd-form 7 == if kd-parts 0 != else drop 0 end end
 
 #kc-fits? [*, c | id] -> [* | flag]
 # A cell of kind c fits where one of the kind is asked (a kind of one cell).
@@ -895,11 +1229,12 @@ word kc-fits?
             p 0 == k 0 == or k p == or if 1 ret end
             p kd-form
             match
-                [1] => k kd-form 1 ==
+                [1] => k kd-form 1 == k kd-loose? or
                 [2] => k kd-form 5 == c KC-ZERO band 0 != or
-                [3] => c KC-ZERO band 0 !=
+                [3] => c KC-ZERO KC-BITS bor band 0 !=
                 [4] => c KC-LIT band 0 != p kc-root kd-form k kd-form == and
                 [5] => k K-PTR == c KC-ZERO band 0 != or
+                [7] => p kd-loose? k kd-form 1 == and
                 [8] => c KC-ZERO band 0 !=
                 [_] => 0
             end
@@ -917,7 +1252,12 @@ word kc-join
             a b == if a ret end
         end
         # (the same kind: a literal when both are)
-        a 0xffffff band b 0xffffff band == if a b band 0x3ffffff band ret end
+        a 0xffffff band b 0xffffff band == if
+            a b band 0x13ffffff band
+            # (0 and a float's bits: both may be a float)
+            a KC-ZERO KC-BITS bor band 0 != b KC-ZERO KC-BITS bor band 0 != and if KC-BITS bor end
+            ret
+        end
         a kc-one b kc-one
         let x y in
             x kc-id 0 == y kc-id 0 == or if 0 ret end
@@ -995,6 +1335,7 @@ end
 #kw-unknown-kind [*, entry, addr | n] -> [*]
 # The word's effect names a kind there is none of.
 word kw-unknown-kind
+    kf-quiet @ if 2drop drop ret end
     kw-e @
     let e a n was in
         kw-e e !
@@ -1260,14 +1601,14 @@ end
 word kw-compare
     kc-one swap kc-one swap
     let o a b in
-        a kc-id b kc-id
+        a kc-id dup kd-loose? if drop K-INT end b kc-id dup kd-loose? if drop K-INT end
         let i j in
             i 0 == j 0 == or if
                 i K-FLOAT == j K-FLOAT == or if o 5 a b 0 kw-warn end
                 ret
             end
             i K-FLOAT == j K-FLOAT == or if
-                i j == if o 6 0 0 0 kw-warn elif a b bor KC-ZERO band not if o 4 a b 0 kw-warn end
+                i j == if o 6 0 0 0 kw-warn elif a b bor KC-ZERO KC-BITS bor band not if o 4 a b 0 kw-warn end
                 ret
             end
             a i j kw-alike? b j i kw-alike? or not if o 7 a b 0 kw-warn end
@@ -1361,6 +1702,7 @@ end
 # A call of a word with a signature, the depth before and after it.
 word kw-call
     let o s d nd in
+        s @ 32 shr if o s d nd kw-variadic ret end
         s @ s 8 + @
         let nin nout in
             nd d - nout nin - != nin 32 > or nout 32 > or if d nin - d nd kw-forget ret end
@@ -1391,6 +1733,23 @@ word kw-call
                 end
             end
             nout for i in d nin - i + i 8 * kw-out + @ kw! end
+        end
+    end
+end
+
+#kw-variadic [*, op, sig, d | nd] -> [*]
+# A call of a C function with `...`: the parameters it names, the first
+# ones, and its result.
+word kw-variadic
+    let o s d nd in
+        s @ 0xffffffff band s 8 + @
+        let nin nout in
+            nd nout -
+            let at in
+                at nin + d <= at kw-nin @ neg >= and if o s at nin kw-args end
+                at d nd kw-forget
+                nout if at s nin kf-cell @ kw! end
+            end
         end
     end
 end
@@ -1588,11 +1947,32 @@ word kw-named
                                 qs 100 < if kw-nin @ neg d nd kw-forget else o qs d 1 - nd kw-call end
                             end
                         end
-                    else
+                    elif a n d kw-float-op not if
                         o sig d nd kw-call
                     end
                 end
                 e 112 + @ 0x800000000 band 0 ==
+            end
+        end
+    end
+end
+
+#kw-float-op [*, addr, n | d] -> [* | done]
+# A float word of an operator's on two of one kind made over float: that
+# kind (a flag for a comparison).
+word kw-float-op
+    let a n d in
+        n 3 > n 2 < or if 0 ret end
+        a c@ 'f' != if 0 ret end
+        a 1 + c@ "+-*/<>=!" rot byte-in? not if 0 ret end
+        d 2 - kw@ kc-one d 1 - kw@ kc-one
+        let x y in
+            x kc-id kd-form 4 == if x kc-id else y kc-id end
+            let k in
+                k kd-form 4 != if 0 ret end
+                x k kc-fits? y k kc-fits? and k kc-root K-FLOAT == and not if 0 ret end
+                d 2 - a 1 + c@ "+-*/" rot byte-in? if k else K-FLAG end kw!
+                1
             end
         end
     end
@@ -1640,7 +2020,7 @@ word kw-op
         o @
         match
             [3] => o pc d nd kw-named
-            [1] => d K-INT KC-LIT bor o 8 + @ 0 == if KC-ZERO bor end kw! 1
+            [1] => d o 8 + @ kc-literal kw! 1
             [16] => d o 8 + @ if K-FLOAT KC-LIT bor else K-PTR end kw! 1
             [2] => d K-STR KC-LIT bor kw! d 1 + K-STR KC-LIT bor 1 16 shl bor kw! 1
             [12] =>
@@ -1702,6 +2082,8 @@ word kd-walk
             end
         end
     end
+    cp-any 0 !
+    cp-n @ if cp-begin end
     kw-round 0 !
     begin
         kw-round kw-round @ 1 + !
@@ -1734,6 +2116,7 @@ word kw-ops-round
                     let t in live t 8 + @ 4 / kw-e @ == and if t o pc kw-depth-at kw-note end end
                     nt 1 + nt!
                 end
+                cp-any @ live and if pc pc kw-depth-at cp-check end
                 pc kw-n @ == if 1 else pc kw-seen @ + c@ end if
                     pc kw-depth-at
                     let d in
@@ -1800,7 +2183,7 @@ end
 word kw-tb-item
     let c in
         c 16 + @ c 24 + @ tb-append
-        c @ kc-id 0 != if c kf-name nip c 24 + @ == if ':' tb-byte c @ kc-id kd-name tb-append end end
+        c @ kc-id 0 != c 8 + @ -2 != and if c kf-name nip c 24 + @ == if ':' tb-byte c @ kc-id kd-name tb-append end end
     end
 end
 
@@ -1858,11 +2241,26 @@ word kw-tb-message
                 [4] => o kw-tb-op " has a float and an int: convert the int with int>float" tb-append
                 [5] =>
                     o kw-tb-op " works on integers, and one side is a float" tb-append
-                [6] => o kw-tb-op " works on integers, and both sides are floats: use f" tb-append o 8 + @ o 16 + @ tb-append
+                [6] =>
+                    o 8 + @ o 16 + @ ft-name
+                    let fa fn in
+                        o kw-tb-op
+                        fa fn find-name if
+                            " on two floats was compiled as the integer '" tb-append o 8 + @ o 16 + @ tb-append
+                            "': the operator is read before both sides are known to be floats; use " tb-append
+                            fa fn tb-append ", or give them the kind float before it" tb-append
+                        else
+                            " on two floats needs " tb-append fa fn tb-append ": import float.sl" tb-append
+                        end
+                    end
                 [7] => o kw-tb-op " has " tb-append x kw-tb-kind " and " tb-append y kw-tb-kind
                 [8] => "a float is tested: compare it with f== or the like" tb-append
                 [9] => o kw-tb-op " takes an address, but gets " tb-append x kw-tb-kind
                 [10] => o kw-tb-op " takes a number, but gets " tb-append x kw-tb-kind
+                [12] => w cp-tb-message
+                [13] => w cp-tb-message
+                [14] => w cp-tb-message
+                [15] => w cp-tb-message
                 [_] =>
                     '\'' tb-byte w @ @ w @ 8 + @ fx-source-name tb-append "' leaves " tb-append
                     x @ kc-id kd-form 6 == if y z kw-tb-pair else y kw-tb-kind end
@@ -1881,7 +2279,8 @@ word kw-place
             o if
                 o 40 + @ o 24 + @ o 32 + @ o @ 3 == if o 16 + @ else 1 end ret
             end
-            w 16 + @ dup 0 == if
+            w kw-checkpoint? w 16 + @ 13 != and if w cp-msg-place ret end
+            w 16 + @ dup 0 == over 13 == or if
                 drop w 24 + @ w 32 + @
             else 2 == if
                 w 24 + @ w 32 + @
@@ -1897,9 +2296,28 @@ word kw-place
     end
 end
 
+#kw-float-error [*, warning, addr | n] -> [*]
+# Two floats and an integer operator: an error, as it adds their bits.
+word kw-float-error
+    let w a n in
+        w kw-place
+        let f l c len in
+            "error"
+            w 8 + @ dup 8 + @ swap 16 + @ ft-name find-name if "kind-float-late" else "kind-float-word" end
+            a n f file-abs-path str-text l c len dg-render
+        end
+        dg-errs dg-errs @ 1 + !
+    end
+end
+
+#kw-checkpoint? [* | warning] -> [* | flag]
+# About a checkpoint, not a kind.
+word kw-checkpoint? 16 + @ dup 12 >= swap 15 <= and end
+
 #kw-report [*] -> [*]
 # The warnings, in the order of the definitions.
 word kw-report
+    cp-unseen
     kw-wn @ 0 == if ret end
     opt-werror @
     let was in
@@ -1918,11 +2336,15 @@ word kw-report
                     kw-wn @ for i in
                         i 48 * kw-w @ +
                         let w in
-                            w @ next == if
+                            w @ next == w kw-checkpoint? kd-off @ 0 == or and if
                                 ct-tb-n @
                                 let s in
                                     w kw-tb-message
-                                    "kinds" s tb-take str-text w kw-place lint-report
+                                    w 16 + @ 6 == if
+                                        w s tb-take str-text kw-float-error
+                                    else
+                                        w kw-checkpoint? if "stack-checkpoint" else "kinds" end s tb-take str-text w kw-place lint-report
+                                    end
                                 end
                             end
                         end
@@ -1932,5 +2354,927 @@ word kw-report
             again
         end
         opt-werror was !
+    end
+end
+
+# ---- Checkpoints
+
+# The `#: [*, a | b]` comments of the texts read: 40 bytes each, ascending in
+# a file (the address of the '#', its file, the definition it is in, the op
+# it stands before (from 1; 0: not known), whether the walk came by).
+global cp-tab
+global cp-n
+global cp-c
+global cp-any           # the definition being walked has some
+
+#cp-at [* | i] -> [* | rec]
+inline word cp-at 40 * cp-tab @ + end
+
+#cp-note [* | addr] -> [*]
+# A checkpoint at addr of the file read, unless it was read before (a look
+# ahead reads a text twice).
+word cp-note
+    let at in
+        file @ 0 == if ret end
+        at file @ 40 + @ < at file @ 32 + @ >= or if ret end
+        cp-n @ let i in
+            while i 0 > do
+                i 1 - i!
+                i cp-at 8 + @ file @ == if i cp-at @ at >= if ret end break end
+            end
+        end
+        cp-n @ cp-c @ == if
+            cp-c @ 2 * 64 max
+            let cap in
+                cap 40 * halloc
+                let t in
+                    cp-n @ if t cp-tab @ cp-n @ 40 * memmove end
+                    cp-tab t !
+                end
+                cp-c cap !
+            end
+        end
+        cp-n @ cp-at
+        let r in r at ! r 8 + file @ ! r 16 + 0 ! r 24 + 0 ! r 32 + 0 ! end
+        cp-n cp-n @ 1 + !
+    end
+end
+
+#cp-own [* | entry] -> [*]
+# The definition's end was read: the checkpoints in it are its.
+word cp-own
+    let e in
+        e lw-rec dup 56 + @ swap 8 + @
+        let from f in
+            from 0 == if ret end
+            cp-n @ for i in
+                i cp-at
+                let r in
+                    r 8 + @ f == r @ from > and r @ cur @ < and r 16 + @ 0 == and if r 16 + e ! end
+                end
+            end
+        end
+    end
+end
+
+#cp-place [* | rec] -> [*, file, line | column]
+word cp-place dup 8 + @ swap @ over over file-line-of swap col-of end
+
+#cp-begin [*] -> [*]
+# The op each checkpoint of the definition walked stands before: the first
+# one whose place in its file is after it, or its end.
+word cp-begin
+    cp-any 0 !
+    cp-n @ for i in
+        i cp-at
+        let r in
+            r 16 + @ kw-e @ == if
+                cp-any 1 !
+                r cp-place
+                let f l c in
+                    0
+                    let pc in
+                        while pc kw-n @ < do
+                            kw-ops @ pc 48 * +
+                            let o in
+                                o 40 + @ f == if
+                                    o 24 + @ l > o 24 + @ l == o 32 + @ c > and or if break end
+                                end
+                            end
+                            pc 1 + pc!
+                        end
+                        r 24 + pc 1 + !
+                    end
+                end
+            end
+        end
+    end
+end
+
+#cp-inputs [*] -> [* | n]
+# The cells below its start that are the walked definition's own: its effect
+# comment's inputs, or those it reads.
+word cp-inputs
+    kw-e @ fx-read
+    fx-ok @ if fx-in @ 0 >= else 0 end if fx-in @ else kw-nin @ end
+end
+
+#cp-text [* | rec] -> [*, addr | n]
+# What is between its brackets (n -1: no '[' after "#:", a plain comment;
+# -2: no ']').
+word cp-text
+    @ 2 +
+    let a in
+        while a c@ dup ' ' == swap '\t' == or do a 1 + a! end
+        a c@ '[' != if 0 -1 ret end
+        a 1 + a!
+        a
+        let p in
+            begin
+                p c@
+                match
+                    [']'] => a p a - ret
+                    [0] => 0 -2 ret
+                    ['\n'] => 0 -2 ret
+                    [_] => p 1 + p!
+                end
+            again
+        end
+    end
+end
+
+#cp-check [*, pc | d] -> [*]
+# The checkpoints before that op, the depth being d there.
+word cp-check
+    let pc d in
+        cp-n @ for i in
+            i cp-at
+            let r in
+                r 16 + @ kw-e @ == r 24 + @ pc 1 + == and if
+                    r 32 + 1 !
+                    r cp-text
+                    let a n in
+                        n 0 >= if r a n d cp-compare elif n -2 == if r 14 0 0 cp-warn end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#cp-warn [*, rec, what, x | y] -> [*]
+word cp-warn let r what x y in 0 what r x y kw-warn end end
+
+#cp-rest [*, addr | n] -> [* | from]
+# Where the items after a `...` start (0: there is none).
+word cp-rest
+    let a n in
+        0
+        let i in
+            while i 3 + n <= do
+                a i + 3 "..." s= if
+                    i 3 + i!
+                    while i n < if a i + c@ dup ',' == swap '|' == or not else 0 end do i 1 + i! end
+                    i 1 + n min ret
+                end
+                i 1 + i!
+            end
+        end
+        0
+    end
+end
+
+#cp-compare [*, rec, addr, n | d] -> [*]
+# The stack at depth d against the items (after a `...`, only the cells on
+# top of it), whose kinds the cells not known take.
+word cp-compare
+    let r a n d in
+        a n cp-rest cp-inputs d + 0 max
+        let from have in
+            a from + a! n from - n!
+            a n fx-count
+            let want in
+                from if have want < else have want != end if
+                    r 12 have want 16 shl bor d have cp-stack cp-warn ret
+                end
+                kw-top @ want 32 * + src-scr >= if ret end
+                kw-top @ a n kw-e @ 0 kf-side
+                want for i in kw-top @ i 32 * + d want - i + cp-cell end
+            end
+        end
+    end
+end
+
+#cp-cell [*, cell | at] -> [*]
+# One item of a checkpoint and the cell at that depth.
+word cp-cell
+    let c at in
+        c @ at kw@ kc-one
+        let k got in
+            k kc-id 0 == if ret end
+            got kc-id 0 == if at k kw! ret end
+            k 0xffffff band at kw@ 0xffffff band == if ret end
+            got k kc-part-id kc-fits? if ret end
+            0 13 c kf-name k kc-part-id got kc-part-id 16 shl bor kw-warn
+        end
+    end
+end
+
+#cp-stack [*, d | have] -> [* | string]
+# The definition's own cells at that depth as `[*, ptr, ? | int]`.
+word cp-stack
+    ct-tb-n @
+    let d have s in
+        "[*" tb-append
+        have 12 > if ", ..." tb-append end
+        have 12 - 0 max
+        let i in
+            while i have < do
+                i 1 + have == if " | " else ", " end tb-append
+                d have - i + kw@ kc-part-id
+                let k in k if k kd-name tb-append else '?' tb-byte end end
+                i 1 + i!
+            end
+        end
+        ']' tb-byte
+        s tb-take
+    end
+end
+
+#cp-unseen [*] -> [*]
+# A warning for each checkpoint of a definition the walk did not come by:
+# the stack's depth is not known there.
+word cp-unseen
+    cp-n @ for i in
+        i cp-at
+        let r in
+            r 24 + @ 0 == r 16 + @ 0 != and if
+                r 16 + @ dup @ over 8 + @ find-name ==
+                r cp-text nip -1 != and if kw-e r 16 + @ ! r 15 0 0 cp-warn end
+            end
+        end
+    end
+end
+
+#cp-tb-message [* | warning] -> [*]
+word cp-tb-message
+    let w in
+        w 24 + @ w 32 + @ w 40 + @
+        let x y z in
+            w 16 + @
+            match
+                [12] =>
+                    "the stack has " tb-append y 0xffff band cp-tb-cells
+                    " here, not " tb-append y 16 shr tb-dec ": " tb-append z str-text tb-append
+                [13] =>
+                    '\'' tb-byte x y tb-append "' is " tb-append z 16 shr kw-tb-id
+                    " here, not " tb-append z 0xffff band kw-tb-id
+                [14] => "the checkpoint has no closing ']' on its line" tb-append
+                [_] => "the checkpoint cannot be checked: the stack's depth is not known here" tb-append
+            end
+        end
+    end
+end
+
+#cp-tb-cells [* | n] -> [*]
+word cp-tb-cells dup tb-dec 1 == if " cell" else " cells" end tb-append end
+
+#cp-msg-place [* | warning] -> [*, file, line, column | length]
+word cp-msg-place
+    24 + @
+    let r in
+        r cp-place r cp-text
+        let a n in n 0 >= if a n + 1 + r @ - else 2 end end
+    end
+end
+
+# ---- Floats at the token
+#
+# `+` and the like of two floats is the float word (f+): chosen where the
+# operator is read, from the ops logged of its definition so far.  They are
+# gone through only when there is an operator in a definition with a float in
+# it: a literal, a kind given by `let` or `as`, a word that leaves one, or an
+# input.  What is read again without a log (an inline word where it is
+# called, a word for compile-time use) takes the choice made at the token.
+
+global ft-ev            # the definition read: 0 not looked at, 1 has no float, 2 has one
+global ft-pos           # where in the log the ops not gone through start
+global ft-nt            # and the first of kd-nt's notes not seen
+global ft-made          # the state below is this definition's
+global ft-live          # the code goes on here
+global ft-st            # what each cell is: 0 not known, 1 a float, else a frame's cell's
+global ft-sp            # address (FT-CELL, the frame from bit 16, the cell); 1024 of them, and
+                        # how many
+global ft-frs           # the frames entered: the one around it, its cells' count and address (24
+global ft-frn           # bytes; from 1 on)
+global ft-frc
+global ft-fr            # the innermost one
+global ft-pnd           # the ways to a label not placed: the op, the frame, the 32 cells on top
+global ft-pndn
+global ft-pndc
+global ft-tab           # by entry: what tells its definition and its signature (0: not made, 1: none)
+global ft-tabc
+global ft-set           # the tokens a float word was chosen at (keys, hashed)
+global ft-setn
+global ft-setc
+global ft-exp           # the macros' expansions: start, end, the token expanded
+global ft-expn
+global ft-expc
+
+inline word FT-CELL 0x4000000000000000 end
+inline word FT-WAY 272 end
+
+#ft-grow [*, table, count, cap, size | first] -> [*]
+# Room for one more in the table of items of that size (its three globals'
+# addresses).
+word ft-grow
+    let t n c size first in
+        n @ c @ < if ret end
+        c @ 2 * first max
+        let cap in
+            cap size * halloc
+            let m in
+                n @ if m t @ n @ size * memmove t @ hfree end
+                t m !
+            end
+            c cap !
+        end
+    end
+end
+
+#ft-begin [*] -> [*]
+# A definition's ops start here.
+word ft-begin ft-ev 0 ! ft-made 0 ! ft-pos lg-n @ ! ft-nt kd-ntn @ ! end
+
+#ft-float? [* | kind] -> [* | flag]
+# A kind of floats (float, or one made over it).
+word ft-float? dup 0 <= if drop 0 ret end kc-root K-FLOAT == end
+
+#ft-sig [* | entry] -> [* | sig]
+# The word's inputs and outputs with their kinds, as far as they are known
+# where it is called (1: not known).
+word ft-sig
+    let e in
+        e dict - 128 /
+        let i in
+            i ft-tabc @ >= if
+                i 1024 + ft-tabc @ 2 * max
+                let cap in
+                    cap 16 * halloc
+                    let m in
+                        m cap 16 * 0 fill-bytes
+                        ft-tabc @ if m ft-tab @ ft-tabc @ 16 * memmove ft-tab @ hfree end
+                        ft-tab m !
+                    end
+                    ft-tabc cap !
+                end
+            end
+            ft-tab @ i 16 * +
+            let r in
+                # (an eval's entries and names give their places to the next)
+                r @ e @ e 40 + @ 31 * + == if r 8 + @ dup if ret end drop end
+                r e @ e 40 + @ 31 * + !
+                kf-quiet 1 !
+                e effect-of if 1 else e kf-build dup 0 == if drop e kf-field end end
+                kf-quiet 0 !
+                dup r 8 + swap !
+            end
+        end
+    end
+end
+
+#ft-look [* | entry] -> [*]
+# Whether the word leaves a float, found at its first call (flags
+# 0x800000000000: looked at, 0x400000000000: it does).
+word ft-look
+    let e in
+        e 112 + dup @ 0x800000000000 bor !
+        e 32 + @ dup 1 == over 4 >= or swap 7 != and if ret end
+        # (most words' effects name no kind)
+        e 32 + @ 7 == if fx-ok 0 ! else e fx-read end
+        fx-ok @ fx-outa @ 0 != and if fx-outa @ fx-outn @ ':' index_of_byte 0 < if ret end end
+        e ft-sig
+        let s in
+            s 1 == if ret end
+            s 8 + @ for i in
+                s s @ 0xffffffff band i + kf-cell @ kc-id ft-float? if e 112 + dup @ 0x400000000000 bor ! ret end
+            end
+        end
+    end
+end
+
+#ft-called [* | entry] -> [*]
+# A word called in the definition read.
+word ft-called
+    dup 112 + @ dup 0x800000000000 band 0 == if drop dup ft-look dup 112 + @ end
+    0x400000000000 band if ft-ev 2 ! end
+    drop
+end
+
+#ft-own [*] -> [*]
+# An operator in a definition with no float so far: whether an input is one.
+word ft-own
+    ft-ev 1 !
+    kd-own @ dup 0 == if drop ret end
+    # (most words' effects name no kind)
+    dup fx-read
+    fx-ok @ fx-ina @ 0 != and if fx-ina @ fx-inn @ ':' index_of_byte 0 < if drop ret end end
+    ft-sig
+    let s in
+        s 1 == if ret end
+        s @ for i in s i kf-cell @ kc-id ft-float? if ft-ev 2 ! ret end end
+    end
+end
+
+# ---- The cells
+
+#ft-push [* | c] -> [*]
+word ft-push
+    ft-sp @ 1024 >= if
+        # (the lower half goes)
+        ft-st @ dup 4096 + 4096 memmove ft-sp 512 !
+    end
+    ft-st @ ft-sp @ 8 * + swap !
+    ft-sp ft-sp @ 1 + !
+end
+
+#ft-pop [*] -> [* | c]
+word ft-pop
+    ft-sp @ 0 == if 0 ret end
+    ft-sp ft-sp @ 1 - !
+    ft-st @ ft-sp @ 8 * + @
+end
+
+#ft-top [* | i] -> [* | c]
+# The cell i below the top one.
+word ft-top ft-sp @ 1 - swap - dup 0 < if drop 0 else 8 * ft-st @ + @ end end
+
+#ft-start [*] -> [*]
+# The state at the definition's start: its inputs.
+word ft-start
+    ft-made 1 ! ft-live 1 ! ft-frn 0 ! ft-fr 0 ! ft-pndn 0 ! ft-sp 0 !
+    ft-st @ 0 == if ft-st 8192 halloc ! end
+    kd-own @ dup if ft-sig else drop 1 end
+    let s in
+        s 1 == if ret end
+        s @ for i in s i kf-cell @ kc-id ft-float? ft-push end
+    end
+end
+
+#ft-frame [* | number] -> [* | addr]
+inline word ft-frame 24 * ft-frs @ + end
+
+#ft-enter [* | cells] -> [*]
+word ft-enter
+    ft-frs ft-frn ft-frc 24 16 ft-grow
+    # (0 is none: one more place)
+    ft-frn @ 1 + ft-frc @ >= if ft-frn ft-frn @ 1 + ! ft-frs ft-frn ft-frc 24 16 ft-grow ft-frn ft-frn @ 1 - ! end
+    ft-frn ft-frn @ 1 + !
+    ft-frn @ ft-frame
+    let n f in
+        f ft-fr @ ! f 8 + n ! f 16 + n 1 max 8 * halloc !
+        n for i in f 16 + @ i 8 * + -1 ! end
+        ft-fr ft-frn @ !
+    end
+end
+
+#ft-slot [* | c] -> [* | addr]
+# Where it is kept what a frame's cell holds: -1 nothing yet, 1 a float, 0
+# another; 2 and 3 the same by the kind its name was given.
+word ft-slot dup 16 shr 0xffffffff band ft-frame 16 + @ swap 0xffff band 8 * + end
+
+#ft-cell [*, addr | n] -> [* | c]
+# The address of the frame's cell an op names (__wl_D_K).
+word ft-cell
+    let a n in
+        a 5 + c@ is_digit? not if 0 ret end
+        a 5 + n 5 - kw-number
+        let q m d in
+            q 1 + m 1 - kw-number nip nip
+            ft-fr @
+            let k f in
+                d for f if f ft-frame @ f! end end
+                f 0 == if 0 ret end
+                k f ft-frame 8 + @ >= if 0 ret end
+                FT-CELL f 16 shl bor k bor
+            end
+        end
+    end
+end
+
+# ---- The ways
+
+#ft-way [* | op] -> [*]
+# A way from the op to a label further on.
+word ft-way
+    ft-pnd ft-pndn ft-pndc FT-WAY 32 ft-grow
+    ft-pndn @ FT-WAY * ft-pnd @ +
+    let o r in
+        r o ! r 8 + ft-fr @ !
+        32 for i in r 16 + i 8 * + i ft-top ! end
+    end
+    ft-pndn ft-pndn @ 1 + !
+end
+
+#ft-meet [*, op | kind] -> [*]
+# The label op placed: what is the same on all ways to it (those of a kind,
+# 0: a jump's or a branch's).
+word ft-meet
+    let o kind in
+        0
+        let i in
+            while i ft-pndn @ < do
+                i FT-WAY * ft-pnd @ +
+                let r in
+                    r @
+                    let w in
+                        w o ft-same-label?
+                        kind if w @ kind == else w @ dup 4 == swap 5 == or end and
+                    end
+                    if
+                        r ft-join
+                        ft-pndn ft-pndn @ 1 - !
+                        i ft-pndn @ < if r ft-pndn @ FT-WAY * ft-pnd @ + FT-WAY memmove end
+                    else
+                        i 1 + i!
+                    end
+                end
+            end
+        end
+    end
+end
+
+#ft-same-label? [*, op | op] -> [* | flag]
+# Two ops of one label: its number, or its name.
+word ft-same-label?
+    let o w in
+        o 16 + @ w 16 + @ != if 0 ret end
+        o 8 + @ w 8 + @ == if 1 ret end
+        o 16 + @ if o 8 + @ w 8 + @ o 16 + @ memeq else 0 end
+    end
+end
+
+#ft-join [* | way] -> [*]
+word ft-join
+    let r in
+        ft-live @ not if
+            ft-live 1 ! ft-sp 0 ! ft-fr r 8 + @ !
+            32 for i in r 16 + 31 i - 8 * + @ ft-push end
+            ret
+        end
+        # (the cells further down are known no more)
+        ft-sp @ 32 - 0 max for i in ft-st @ i 8 * + 0 ! end
+        ft-sp @ 32 min for i in
+            ft-st @ ft-sp @ 1 - i - 8 * +
+            let c in c @ r 16 + i 8 * + @ != if c 0 ! end end
+        end
+    end
+end
+
+#ft-join-under [*, way | cells] -> [*]
+# The way joined without its cells on top.
+word ft-join-under
+    let r cells in
+        32 cells - for i in r 16 + i 8 * + dup cells 8 * + @ ! end
+        cells for i in r 16 + 31 i - 8 * + 0 ! end
+        r ft-join
+    end
+end
+
+# ---- The ops
+
+#ft-forget [*] -> [*]
+# Nothing is known of the stack.
+word ft-forget ft-sp 0 ! end
+
+#ft-note [* | note] -> [*]
+# A let name's kind or an `as`.
+word ft-note
+    let t in
+        t 16 + @
+        let k in
+            t 8 + @ 3 band 2 == if
+                k kd-cells
+                let w in
+                    w for ft-pop drop end
+                    w for i in w 1 == if k else k kd-parts i 8 * + @ end ft-float? ft-push end
+                end
+                ret
+            end
+            ft-fr @ 0 == if ret end
+            k kd-cells for i in
+                t 24 + @ i +
+                let c in
+                    c ft-fr @ ft-frame 8 + @ < if
+                        ft-fr @ ft-frame 16 + @ c 8 * +
+                        k kd-cells 1 == if k else k kd-parts i 8 * + @ end ft-float? 2 bor !
+                    end
+                end
+            end
+        end
+    end
+end
+
+#ft-word [* | op] -> [*]
+# A word's op.
+word ft-word
+    let o in
+        o 8 + @ o 16 + @
+        let a n in
+            n 5 > if a 5 "__wl_" s= else 0 end if a n ft-cell ft-push ret end
+            n 1 == if
+                a c@ '@' == if
+                    ft-pop
+                    let c in c FT-CELL band if c ft-slot @ dup 0 > swap 1 band and else 0 end ft-push end
+                    ret
+                end
+                a c@ '!' == if ft-store ret end
+            end
+            a c@ '_' == if
+                a n "__with_leave" s= if ft-fr @ if ft-fr dup @ ft-frame @ ! end ret end
+                n 13 > if a 13 "__with_enter_" s= else 0 end if
+                    a 13 + n 13 - kw-number nip nip ft-enter ret
+                end
+            end
+            a c@ '`' == if 0 ft-push ret end
+            a n fx-entry
+            let e in
+                e 0 == if
+                    ft-forget
+                    a n fx-noret? if ft-live 0 ! end
+                    ret
+                end
+                e 112 + @ 0x800000000 band if ft-live 0 ! ret end
+                e ft-sig dup 1 == if drop ft-forget else ft-call end
+            end
+        end
+    end
+end
+
+#ft-store [*] -> [*]
+# `!`: a frame's cell is what is stored in it first.
+word ft-store
+    ft-pop ft-pop
+    let v c in
+        c FT-CELL band if
+            c ft-slot
+            let s in s @ -1 == if s v 1 == ! end end
+        end
+    end
+end
+
+#ft-call [* | sig] -> [*]
+# A word's inputs taken and its outputs left: a float by its kind, or the
+# input of the same name.
+word ft-call
+    let s in
+        s @ 32 shr if
+            ft-forget
+            s 8 + @ if s s @ 0xffffffff band kf-cell @ kc-id ft-float? ft-push end
+            ret
+        end
+        s @ s 8 + @
+        let nin nout in
+            ft-sp @ nout + 1024 > if ft-forget end
+            ft-sp @
+            let was in
+                nout for i in
+                    s nin i + kf-cell
+                    let c in
+                        ft-st @ was i + 8 * +
+                        c 8 + @ 0 < if c @ kc-id ft-float?
+                        elif s c 8 + @ kf-cell @ kc-id ft-float? if 1
+                        else nin 1 - c 8 + @ - ft-top end
+                        !
+                    end
+                end
+                was nin - 0 max
+                let to in
+                    ft-st @ to 8 * + ft-st @ was 8 * + nout 8 * memmove
+                    ft-sp to nout + !
+                end
+            end
+        end
+    end
+end
+
+#ft-op [* | op] -> [*]
+# One op of the log.
+word ft-op
+    let o in
+        o @ 6 == if
+            o ft-clause if ret end
+            o 0 ft-meet
+            # (a label of the program's own: any way may come to it)
+            o 16 + @ if o 8 + @ 2 "L_" s= not if ft-forget ft-live 1 ! end end
+            ret
+        end
+        o @ 8 == if o 7 ft-meet ret end
+        ft-live @ not if ret end
+        o @
+        match
+            [3] => o ft-word
+            [1] => 0 ft-push
+            [16] => o 8 + @ 1 == ft-push
+            [2] => 0 ft-push 0 ft-push
+            [12] => 0 ft-push
+            [4] => ft-pop drop o ft-way
+            [5] => o ft-way ft-live 0 !
+            [7] => ft-pop drop o ft-way
+            [9] => o 8 + @ 1 == if ft-forget else ft-live 0 ! end
+            [10] => o ft-way
+            [11] =>
+            [13] => o ft-way
+            [14] => o ft-list
+            [15] =>
+            [_] => ft-forget
+        end
+    end
+end
+
+#ft-list [* | op] -> [*]
+# A list's end: the stack is that of its start, and the list.
+word ft-list
+    drop
+    13 ft-last
+    let i in
+        i 0 < if ft-forget ret end
+        ft-live 0 ! i FT-WAY * ft-pnd @ + ft-join 0 ft-push
+        ft-pndn i !
+    end
+end
+
+#ft-last [* | kind] -> [* | i]
+# The last way an op of that kind left (-1: none).
+word ft-last
+    ft-pndn @
+    let k i in
+        while i 0 > do
+            i 1 - i!
+            i FT-WAY * ft-pnd @ + @ @ k == if i ret end
+        end
+        -1
+    end
+end
+
+#ft-clause [* | op] -> [* | done]
+# A label of a match: a clause's start (the stack at the match, the value
+# taken), or its end, which is left to ft-meet.  The op before is the
+# match's own, or the jump at a clause's end.
+word ft-clause
+    let o in
+        o 48 - @ dup 10 == swap 5 == if o 96 - @ 11 == else 0 end or not if 0 ret end
+        10 ft-last
+        let i in
+            i 0 < if 0 ret end
+            i FT-WAY * ft-pnd @ +
+            let r in
+                r @ 8 + @ @ r @ 16 + @
+                let cells nodef in
+                    o 48 - @ 5 == if o 40 - @ o 8 + @ == else 0 end
+                    let ends in
+                        ends if
+                            # (no clause may match without a default)
+                            nodef if r cells ft-join-under end
+                        else
+                            ft-live 0 ! r ft-join cells for ft-pop drop end
+                            1 ret
+                        end
+                    end
+                end
+            end
+            ft-pndn @ 1 - i - 0 max
+            let m in
+                i FT-WAY * ft-pnd @ + dup FT-WAY + m FT-WAY * memmove
+                ft-pndn ft-pndn @ 1 - !
+            end
+        end
+        0
+    end
+end
+
+#ft-follow [*] -> [*]
+# The ops not gone through yet, up to here.
+word ft-follow
+    ft-made @ not if ft-start end
+    lg-n @
+    let last in
+        begin
+            while ft-nt @ kd-ntn @ < if ft-nt @ 48 * kd-nt @ + @ ft-pos @ <= else 0 end do
+                ft-live @ if ft-nt @ 48 * kd-nt @ + ft-note end
+                ft-nt ft-nt @ 1 + !
+            end
+            ft-pos @ last >= if break end
+            lg-buf ft-pos @ + ft-op
+            ft-pos ft-pos @ 48 + !
+        again
+    end
+end
+
+# ---- The choice
+
+#ft-name [*, addr | n] -> [*, addr' | n']
+# The float word of an operator ("" for another word).
+word ft-name
+    match
+        ["+"] => "f+" ["-"] => "f-" ["*"] => "f*" ["/"] => "f/"
+        ["=="] => "f==" ["!="] => "f!=" ["<"] => "f<" [">"] => "f>" ["<="] => "f<=" [">="] => "f>="
+        [_] => "" 
+    end
+end
+
+#ft-expanded [*, start, end | tok] -> [*]
+# A macro's text, given for the token.
+word ft-expanded
+    ft-exp ft-expn ft-expc 24 256 ft-grow
+    ft-expn @ 24 * ft-exp @ +
+    let s e t r in r s ! r 8 + e ! r 16 + t ! end
+    ft-expn ft-expn @ 1 + !
+end
+
+#ft-key [* | addr] -> [* | key]
+# A token's key, the same each time its text is read (0: it has none): its
+# place in a file, or in the text of a macro whose token has a key.
+word ft-key
+    let a in
+        a addr-file if a ret end
+        ft-expn @
+        let i in
+            while i 0 > do
+                i 1 - i!
+                ft-exp @ i 24 * +
+                let r in
+                    r @ a <= r 8 + @ a > and if
+                        r 16 + @ ft-key
+                        dup if 0x100000001b3 * a r @ - 1 + + 0x7fffffffffffffff band end
+                        ret
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+#ft-find [* | key] -> [* | slot]
+# The key's slot, or the empty one where it goes.
+word ft-find
+    dup 0x9E3779B97F4A7C15 * 32 shr
+    let k h in
+        begin
+            h ft-setc @ 1 - band h!
+            ft-set @ h 8 * + dup @ dup 0 == swap k == or if ret end drop
+            h 1 + h!
+        again
+    end
+end
+
+#ft-add [* | key] -> [*]
+word ft-add
+    ft-setn @ 2 * ft-setc @ >= if
+        ft-set @ ft-setc @
+        let old c in
+            ft-setc c 2 * 256 max !
+            ft-set ft-setc @ 8 * halloc dup ft-setc @ 8 * 0 fill-bytes !
+            c for i in old i 8 * + @ let k in k 1 > if k ft-find k ! end end end
+            c if old hfree end
+        end
+    end
+    let k in
+        k ft-find
+        let s in s @ 0 == if s k ! ft-setn ft-setn @ 1 + ! end end
+    end
+end
+
+#ft-pick [* | logged] -> [* | entry]
+# The float word the operator read stands for (0: the operator itself is
+# meant, or another word was read), chosen from the ops logged, or as it was
+# the first time.
+word ft-pick
+    tok-len @ 2 > if drop 0 ret end
+    tok @ c@
+    let c in
+        # (! * + - / < = >)
+        c 63 > if drop 0 ret end
+        0x7000ac0200000000 c shr 1 band 0 == if drop 0 ret end
+    end
+    let logged in
+        logged if ft-ev @ 0 == if ft-own end end
+        ft-setn @ 0 == if logged if ft-ev @ 1 == else 1 end if 0 ret end end
+        tok @ tok-len @ ft-name
+        let a n in
+            n 0 == if 0 ret end
+            # (the stdlib's operator and the stdlib's float word)
+            find-word dup if lw-rec 8 + @ own-file? end if 0 ret end
+            a n find-name dup if dup lw-rec 8 + @ own-file? if drop 0 end end
+            let e in
+                e 0 == if 0 ret end
+                logged if
+                    ft-floats? tok @ ft-key ft-choose if e else 0 end
+                else
+                    tok @ ft-key dup if ft-find @ 0 != end if e else 0 end
+                end
+            end
+        end
+    end
+end
+
+#ft-floats? [*] -> [* | flag]
+# The two cells on top are floats here.
+word ft-floats?
+    ft-ev @ 1 == if 0 ret end
+    ft-follow
+    ft-live @ 0 ft-top 1 == and 1 ft-top 1 == and
+end
+
+#ft-choose [*, floats | key] -> [* | flag]
+# The choice kept for the token's key (one the text there before had, an
+# eval's, taken back).
+word ft-choose
+    let f k in
+        k 0 == if 0 ret end
+        f if k ft-add 1 ret end
+        ft-setn @ if k ft-find let s in s @ if s 1 ! end end end
+        0
     end
 end

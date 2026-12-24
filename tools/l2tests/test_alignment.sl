@@ -34,7 +34,7 @@ word check-program
         "tests/general/global_alignment.sl" root-path f fn build
         "p" scratch-path cmd_new run
         "the program of '" f fn str_cat "'" str_cat ok
-        out "tests/general/global_alignment.expected" root-path file_read drop assert-str=
+        out "tests/general/global_alignment.expected" root-path file_read 1 assert= assert-str=
     end
 end
 
@@ -75,7 +75,7 @@ test-each "after a C object's data of an odd size" ( "native" "own" ) ( "native"
         "libo.a" scratch-path " --backend " str_cat b bn str_cat " --linker " str_cat l ln str_cat build
         "p" scratch-path cmd_new run
         "the program" ok
-        out "tests/general/global_alignment.expected" root-path file_read drop assert-str=
+        out "tests/general/global_alignment.expected" root-path file_read 1 assert= assert-str=
     end
 end
 
@@ -87,7 +87,7 @@ test-each "an object linked by cc after one of an odd size" ( "native" ) ( "nasm
         "m.c" "#include <stddef.h>\nlong l2_main(size_t, ...);\nint main(void) { return l2_main(0); }\n" write-scratch 2drop
         "tests/general/global_alignment.sl" root-path "--artifact obj --c-abi --backend " b bn str_cat build
         "cc -c o.s -o o.o && cc o.o m.c p -o linked && ./linked" sh-ok
-        out "tests/general/global_alignment.expected" root-path file_read drop assert-str=
+        out "tests/general/global_alignment.expected" root-path file_read 1 assert= assert-str=
     end
 end
 

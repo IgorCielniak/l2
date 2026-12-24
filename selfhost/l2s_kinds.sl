@@ -446,7 +446,7 @@ struct KindNote
                             # format; the definition's entry times 4 on top
     field kind int          # (3: its number in fv-tab)
     field cell int          # the let name's cell in its frame
-    field name ptr
+    field name ptr          # (2: the kind's place in the text, 0 for none)
     field name_len int
 end
 
@@ -700,14 +700,14 @@ end
 # names and kinds (the record has the top one first).
 word kf-operands
     dup ad-rec
-    let s:Sig e d in
+    let s:Sig e d:AsmDecl in
         s.ins@ for i in
-            d s.ins@ 1 - i - ad-in
-            let it in s i kf-cell it it OperandIn.kind@ it OperandIn.kind_len@ e kf-operand end
+            s.ins@ 1 - i - d.ins[]
+            let it:OperandIn in s i kf-cell it it.kind@ it.kind_len@ e kf-operand end
         end
         s.outs@ for i in
-            d s.outs@ 1 - i - ad-out
-            let it in s s.ins@ i + kf-cell it it OperandOut.kind@ it OperandOut.kind_len@ e kf-operand end
+            s.outs@ 1 - i - d.outs[]
+            let it:OperandOut in s s.ins@ i + kf-cell it it.kind@ it.kind_len@ e kf-operand end
         end
     end
 end
@@ -1256,7 +1256,7 @@ end
 
 #kf-field-sig [* | sig:Sig] -> [*]
 # The signature of the word sw-read read (no size, offset or count), made
-# there (144 bytes).
+# there.
 word kf-field-sig
     sw-op @ match
         [1] => 1 1 [2] => 2 0 [3] => 1 1 [7] => 2 1 [8] => 2 1 [9] => 3 0
@@ -2450,13 +2450,20 @@ word kw-ops-round
         kw-n @ 1 + for pc in
             kw-ops @ pc LogOp.[]
             let o:LogOp in
+                cp-from 0 !
                 while nt kd-ntn @ < if kd-nt @ nt KindNote.[] KindNote.pos@ o lg-buf - <= else 0 end do
                     kd-nt @ nt KindNote.[]
                     # (one at its end is before the next one's first op too)
-                    let t:KindNote in live t.what@ 4 / as Entry kw-e @ == and if t o pc kw-depth-at kw-note end end
+                    let t:KindNote in
+                        live t.what@ 4 / as Entry kw-e @ == and if
+                            # (an `as` changes the cells the checkpoints after it see)
+                            cp-any @ t.what@ 3 band 2 == and t.name@ and if pc pc kw-depth-at t.name@ cp-check end
+                            t o pc kw-depth-at kw-note
+                        end
+                    end
                     nt 1 + nt!
                 end
-                cp-any @ live and if pc pc kw-depth-at cp-check end
+                cp-any @ live and if pc pc kw-depth-at 0 cp-check end
                 pc kw-n @ == if 1 else pc kw-seen @ + c@ end if
                     pc kw-depth-at
                     let d in
@@ -2508,12 +2515,19 @@ end
 # "an int", "a Point": the cell's kind appended to ct-tb.
 word kw-tb-kind kc-part-id kw-tb-id end
 
+#vowel? [* | c] -> [* | flag]
+word vowel?
+    32 bor
+    let c in c 'a' == c 'e' == or c 'i' == or c 'o' == or c 'u' == or end
+end
+
 #kw-tb-id [* | id] -> [*]
+# (u, a letter and a vowel sounds as in "a User", "a Unit")
 word kw-tb-id
     kd-name
     let a n in
-        a c@ dup 'a' == over 'e' == or over 'i' == or over 'o' == or over 'u' == or
-        over 'A' == or over 'E' == or over 'I' == or over 'O' == or swap 'U' == or
+        a c@ vowel?
+        a c@ 32 bor 'u' == n 2 > and if a 1 + c@ vowel? a 2 + c@ vowel? not or and end
         if "an " else "a " end tb-append a n tb-append
     end
 end
@@ -2819,14 +2833,27 @@ word cp-text
     end
 end
 
-#cp-check [*, pc | d] -> [*]
-# The checkpoints before that op, the depth being d there.
+global cp-from          # those of the op before this place are checked
+
+#cp-before? [*, rec:Checkpoint | place] -> [* | flag]
+# Whether it stands before a place of its own file.
+word cp-before?
+    let r:Checkpoint place in
+        r.file@
+        let f:File in r.at@ place < place f.start@ >= place f.end@ < and and end
+    end
+end
+
+#cp-check [*, pc, d | to] -> [*]
+# The checkpoints before that op not checked yet, the depth being d there:
+# those before the place `to`, or all of them (0).
 word cp-check
-    let pc d in
+    let pc d to in
         cp-n @ for i in
             i cp-at
             let r:Checkpoint in
-                r.own@ kw-e @ == r.op@ pc 1 + == and if
+                r.own@ kw-e @ == r.op@ pc 1 + == and
+                if r cp-from @ cp-before? not to 0 == r to cp-before? or and else 0 end if
                     1 r.seen!
                     r cp-text
                     let a n in
@@ -2835,6 +2862,7 @@ word cp-check
                 end
             end
         end
+        to if cp-from to ! end
     end
 end
 

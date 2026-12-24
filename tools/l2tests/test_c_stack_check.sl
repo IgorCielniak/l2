@@ -13,7 +13,7 @@
 #
 # Also: the compiler's table of the compile-time built-ins' effects
 # (selfhost/l2s.sl's ct-effects) is the one
-# docs/compile_time_reference.txt documents.
+# docs/reference/compile_time_api.md documents.
 #
 #   selfhost/l2s tools/l2tests/test_c_stack_check.sl -o build/l2tests/test_c_stack_check
 #   build/l2tests/test_c_stack_check
@@ -54,14 +54,14 @@ word row
 end
 
 #documented-rows [*] -> [* | sl]
-# The rows of the effects docs/compile_time_reference.txt documents: its
-# `  name  [ins] -> [outs]` lines, the first for a name, leaving out a
+# The rows of the effects docs/reference/compile_time_api.md documents: its
+# "- `name` `[ins] -> [outs]`" lines, the first for a name, leaving out a
 # name whose effect has a side written with "...".
 word documented-rows
-    "docs/compile_time_reference.txt" root-path file_read not if
-        2drop "cannot read docs/compile_time_reference.txt" fail-test strlist_new ret
+    "docs/reference/compile_time_api.md" root-path file_read not if
+        2drop "cannot read docs/reference/compile_time_api.md" fail-test strlist_new ret
     end
-    "(?m)^  ([^\\s\"]+)\\s+\\[([^\\]]*)\\]\\s*->\\s*\\[([^\\]]*)\\]" 0 regex_compile
+    "(?m)^[- ] `([^`]+)` `\\[([^\\]]*)\\]\\s*->\\s*\\[([^\\]]*)\\]" 0 regex_compile
     strlist_new strlist_new 0
     with t tn re seen rows at in
         begin

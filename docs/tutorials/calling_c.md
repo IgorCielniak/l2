@@ -4,7 +4,7 @@ An L2 program can call any C function the linker can find: libc's, libm's, or
 your own library's. This tutorial covers declaring functions with `extern`,
 passing strings, numbers, buffers and structs, getting C's errors, reading a C
 header with `cimport`, letting C call L2 words with `callback`, and linking. The
-rules in short are in the [language reference](../reference.md#extern).
+rules in short are in the [language reference](../reference/c.md#extern).
 
 The commands below use `selfhost/l2s`, the compiler `./build.sh` builds (`l2s` once
 installed).
@@ -465,4 +465,4 @@ functions at compile time stopped`).
 
 - [embedding.md](embedding.md) goes the other way: C and Python programs that
   compile and run L2 through libl2.
-- The [reference](../reference.md#extern) lists every C type name `extern` takes.
+- The [reference](../reference/c.md#extern) lists every C type name `extern` takes.

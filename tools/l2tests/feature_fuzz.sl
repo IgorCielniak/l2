@@ -11,7 +11,7 @@
 # walks read it: ff-text writes it as L2, and finds whether it is a valid
 # program (each name read is the one meant where it is read, no break
 # outside a loop, no ret out of a try, ...); ff-expected runs it, by the
-# rules of docs/reference.md (which defers run when, where a throw lands,
+# rules of docs/reference/locals.md (which defers run when, where a throw lands,
 # ...), so a bug that every optimization level has shows too; ff-shrink
 # changes it, keeping what is still valid and still fails.
 #

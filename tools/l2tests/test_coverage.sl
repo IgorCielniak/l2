@@ -250,3 +250,101 @@ end
         "the -O3 --coverage build" ok
     end
 end
+
+test "a program without the stdlib, with a word of a name the stdlib has"
+    "own.sl" ":asm puts { mov rdi, 7 } ;\nword main puts 3 end\n" write-scratch 2drop
+    scratch l2s-in "own.sl --no-cache --coverage -o new/own" args run
+    "the build" ok
+    err "" assert-str=
+    "new/own" scratch-path in-scratch
+    code 3 assert=
+    "new/own.covmap" read-scratch "\t2\tmain\n" assert-contains
+    "l2cov.out" read-scratch nip 4096 assert=
+end
+
+# (the reference's example)
+test-each "a plugin's points: how often each line runs" ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "-O2 --backend nasm" )
+    let o on in
+        "lines.sl" "#start [*] -> [*]
+:asm start [*] -> [*] {
+  lea rdi, [rel .path]
+  mov esi, 578                      ; O_RDWR | O_CREAT | O_TRUNC
+  mov edx, 420
+  mov eax, 2
+  syscall
+  mov r8, rax
+  mov rdi, rax
+  mov esi, __l2_points_size
+  mov eax, 77                       ; ftruncate
+  syscall
+  lea rdi, [rel __l2_points]
+  mov esi, __l2_points_size
+  mov edx, 3
+  mov r10d, 17                      ; MAP_SHARED | MAP_FIXED
+  xor r9d, r9d
+  mov eax, 9
+  syscall
+  ret
+.path: db \"lines.out\", 0
+}
+;
+word names
+  event-payload \"artifact\" map-get if
+    \".lines\" string-append ct-program-points ct-file-write drop
+  else drop end
+end compile-only
+word plugin-init
+  \"pushfq\\ninc qword [rel __l2_points + % * 8]\\npopfq\" 8 ct-program-point-code
+  \"start\" ct-program-at-start
+  \"program.emitted\" \"names\" nil ct-event-subscribe drop
+end compile-only
+" write-scratch 2drop
+        "loop.sl" "import stdlib.sl
+word main
+    0
+    50 for
+        3 +
+    end
+    puti cr
+    0
+end
+" write-scratch 2drop
+        scratch l2s-in "loop.sl --no-cache -p ./lines.sl -o loop" args o on args run
+        "the build" ok
+        "loop" scratch-path in-scratch
+        code 0 assert=
+        out "150\n" assert-str=
+        "loop.lines" read-scratch lines "lines.out" read-scratch
+        let names c cn in
+            0
+            names strlist_len upto
+                let seen i in
+                    names i strlist_get "loop.sl\t5\tmain" contains? if c i cells + @ 50 assert= seen 1 + seen! end
+                    names i strlist_get "loop.sl\t7\tmain" contains? if c i cells + @ 1 assert= seen 1 + seen! end
+                    seen
+                end
+            end
+            2 assert=
+        end
+    end
+end
+
+test "ct-program-point-code: errors"
+    "two.sl" "word plugin-init \"nop\" 0 ct-program-point-code end compile-only\n" write-scratch 2drop
+    "p.sl" "import stdlib.sl\nword s \"nop\" 0 ct-program-point-code end compile-only\ncompile-time s\nword main 0 end\n" write-scratch 2drop
+    scratch l2s-in "p.sl --no-cache -o p" args run
+    code 1 assert=
+    err "ct-program-point-code: the program is being read" assert-contains
+    "p.sl" "word main 0 end\n" write-scratch 2drop
+    scratch l2s-in "p.sl --no-cache --coverage -p ./two.sl -o p" args run
+    code 1 assert=
+    err "ct-program-point-code: the points have code already" assert-contains
+    "two.sl" "word plugin-init \"nop\" 5000 ct-program-point-code end compile-only\n" write-scratch 2drop
+    scratch l2s-in "p.sl --no-cache -p ./two.sl -o p" args run
+    code 1 assert=
+    err "ct-program-point-code: the room of a point is 0 to 4096 bytes" assert-contains
+    "two.sl" "word h drop ct-program-points drop end compile-only\nword plugin-init \"program.emitted\" \"h\" nil ct-event-subscribe drop end compile-only\n" write-scratch 2drop
+    scratch l2s-in "p.sl --no-cache -p ./two.sl -o p" args run
+    code 1 assert=
+    err "ct-program-points: the points are known in" assert-contains
+end

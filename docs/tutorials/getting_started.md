@@ -6,7 +6,7 @@ strings, memory, modules, command-line arguments and compile errors. It ends wit
 three small complete programs. Every example is a whole program: save it to a file,
 build it and run it, and it prints what is shown below it.
 
-The [language reference](../reference.md) states the rules in full; this tutorial
+The [language reference](../reference/README.md) states the rules in full; this tutorial
 explains them by example.
 
 ## Building the compiler
@@ -398,7 +398,7 @@ An `if` after an `else` is a new, nested block, which needs its own `end`:
 `else 0 > if 1 else 0 end end` is the same test written as nested blocks.
 
 For many cases on one value, `match` is often clearer: see the
-[reference](../reference.md#match-in-runtime-code).
+[reference](../reference/control.md#match-in-runtime-code).
 
 ## Loops
 
@@ -1390,4 +1390,4 @@ run only when the first passed.
 - [Calling C](calling_c.md): `extern`, `cimport` and callbacks.
 - [Macros](macros.md) and [a compile-time DSL](ct_dsl.md): running L2 code at
   compile time to extend the language.
-- The [language reference](../reference.md) for the exact rules.
+- The [language reference](../reference/README.md) for the exact rules.

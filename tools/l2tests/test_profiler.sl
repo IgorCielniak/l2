@@ -254,6 +254,20 @@ test "--profile-use"
     end
 end
 
+# (--profile's plugin takes nothing from the program: neither the stdlib
+# it does not import nor a word of the same name)
+test "--profile of a program without the stdlib, and beside a plugins/profile.sl of its own"
+    "plugins" scratch-path mkdir_p drop
+    "plugins/profile.sl" "word plugin-init nosuchword end compile-only\n" write-scratch 2drop
+    "own.sl" ":asm puts { mov rdi, 7 } ;\nword main puts 3 end\n" write-scratch 2drop
+    scratch l2s-in "own.sl --no-cache --profile -o own" args run
+    "the build" ok
+    err "" assert-str=
+    "own" scratch-path in-scratch
+    code 3 assert=
+    "l2prof.out" read-scratch nip 24 assert>=
+end
+
 test "l2prof names the missing file"
     # the program, or the profile ("/proc/self/exe" is the tool, a
     # program that is there)

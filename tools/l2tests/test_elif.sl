@@ -1,5 +1,5 @@
 # elif: `c1 if A elif c2 if B else C end`, one end closing the chain
-# (docs/reference.md, "if, elif and else"): chains, blocks in a condition,
+# (docs/reference/control.md, "if, elif and else"): chains, blocks in a condition,
 # nested chains, compile-time code and macros, a chain in a block
 # stdlib/arr.sl reads (upto) to its end, an if after an else nested (an end
 # short: did you mean elif?), and the errors of an elif before no if or

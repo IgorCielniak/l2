@@ -496,12 +496,13 @@ struct ToldToken
     field frames List*      # the expansions it is in
 end
 
-# An entry of a directory, as getdents64 gives it, its name after it.
+# An entry of a directory, as getdents64 gives it.
 struct DirEntry
     field ino int
     field off int
     field size u16
-    field type u8
+    field type u8           # 4 a directory, 8 a file
+    field name u8 1         # to its NUL
 end
 
 # A file's stat, as the kernel gives it (statbuf).
@@ -627,11 +628,28 @@ struct TokenPlace
     field file File*
 end
 
+# A file read by a frontend.
+struct FrontUnit
+    field path StrRec*      # the file's
+    field impl StrRec*      # the implementation's
+    field entry StrRec*     # the entry's name
+    field by File*          # where its frontend was selected: the file,
+    field line int          # the line, the column (from 1) and the width
+    field col int
+    field width int
+    field file File*        # the file
+    field imported int      # an import in a frontend's tokens read it
+    field text StrRec*
+    field depth int         # its import depth (an import in a frontend's tokens:
+                            # one past its unit's)
+    field site ptr          # the header's text: its frontend frames' call site
+end
+
 # The text of a frontend's tokens (fe-rg).
 struct FrontText
     field start ptr
     field end ptr
-    field unit ptr          # the frontend's unit (fe-unit)
+    field unit FrontUnit*
 end
 
 # ---- --time-report (times are ticks, the time stamp counter's)
@@ -853,6 +871,26 @@ struct Rule
     field free int
 end
 
+# An operation of a compiled body (see cg-op).
+struct CgOp
+    field op int
+    field arg 8
+end
+
+# A compiled body.
+struct CgCode
+    field cells int         # its frame's
+    field count int
+    field ops CgOp 1        # count of them
+end
+
+# A word compile-time code runs, its ct.execute.end to come (cx-tab).
+struct CtRun
+    field name ptr
+    field name_len int
+    field start int         # when it began (now-ns)
+end
+
 # ---- An ELF file: its header, a program header, a section header, a symbol,
 # an entry of .dynamic
 struct ElfHdr
@@ -908,4 +946,11 @@ end
 struct ElfDyn
     field tag int
     field val int
+end
+
+# A relocation with its addend, in an ELF file.
+struct ElfRela
+    field offset int
+    field info int          # the type, the symbol << 32
+    field addend int
 end

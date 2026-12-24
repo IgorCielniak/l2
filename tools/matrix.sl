@@ -1,4 +1,4 @@
-# The full L2 test matrix (make matrix): every suite, a table of them.
+# The full L2 test matrix (./build.sh matrix): every suite, a table of them.
 #
 #   build/l2matrix [--target l2s] [-j N] [--only TEXT]... [--timeout S]
 #                  [--changed] [--no-cache] [--list] [-v]

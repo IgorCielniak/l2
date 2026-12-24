@@ -1,8 +1,8 @@
-# `make install` into a prefix in the scratch directory: the installed
+# `./build.sh install` into a prefix in the scratch directory: the installed
 # l2s and l2 compile and run a program from another directory (finding the
 # installed stdlib), the installed tools run (the documentation explorer
 # finding the installed texts), pkg-config describes libl2, the man pages
-# are there, and `make uninstall` removes everything it installed.
+# are there, and `./build.sh uninstall` removes everything it installed.
 #
 # The install is selfhost/l2s and l2s's libl2 (built for the prefix in
 # build/install), whatever the target.
@@ -12,21 +12,20 @@
 
 import ./tools_support.sl
 
-#make [*, target, target_len, prefix | prefix_len] -> [*]
-# Runs `make -s TARGET PREFIX=prefix` in the root.
-word make
+#build [*, target, target_len, prefix | prefix_len] -> [*]
+# Runs `./build.sh TARGET PREFIX=prefix`, with selfhost/l2s as it is.
+word build
     let t tn p pn in
-        "make" cmd_new "-s" cmd_arg t tn cmd_arg "PREFIX=" p pn str_cat cmd_arg root cmd_cwd
+        "build.sh" root-path cmd_new "KEEP=1" cmd_arg t tn cmd_arg "PREFIX=" p pn str_cat cmd_arg
         1200000 cmd_timeout run
     end
 end
 
 @timeout 1800000
-test "make install and make uninstall"
-    "make" have? not if "no make" skip-test end
+test "build.sh install and uninstall"
     "prefix" scratch-path
     let p pn in
-        "install" p pn make ok
+        "install" p pn build ok
         "bin/l2 bin/l2s share/l2/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2s.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2lsp share/l2/tools/l2docs share/l2/tools/lev share/l2/tools/l2db share/l2/docs/reference.md share/l2/docs/compile_time_reference.txt share/l2/docs/faq.txt share/l2/docs/philosophy.txt share/l2/LICENSE share/l2/editors/vim/plugin/l2.vim"
         split_ws
         let files in
@@ -81,7 +80,7 @@ test "make install and make uninstall"
             "PKG_CONFIG_PATH" p pn "lib/pkgconfig" path_join cmd_env run
             out "-ll2" assert-contains
         end
-        "uninstall" p pn make ok
+        "uninstall" p pn build ok
         # (the files and links left in the prefix)
         "find" cmd_new p pn cmd_arg "(" cmd_arg "-type" cmd_arg "f" cmd_arg "-o" cmd_arg "-type" cmd_arg
         "l" cmd_arg ")" cmd_arg "-print" cmd_arg run

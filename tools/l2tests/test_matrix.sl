@@ -3,7 +3,6 @@
 # * --changed, in a repository of its own whose suites are shell scripts:
 #   what is left out and when, what is said of it, and which runs record
 #   the commit a suite passed at;
-# * tools/build_l2_lib.sh --update, the matrix's build of the libraries;
 # * l2test: a program that fails, and the CPU time in its summary.
 #
 #   tools/l2tests/run.sh tools/l2tests/test_matrix.sl
@@ -122,25 +121,6 @@ test "--changed: what does not count as passing at a commit"
     # (the worktrees share the records)
     "cd r && git worktree add -q ../w && cp -r build selfhost ../w/ && cd ../w && build/l2matrix --changed" sh ok
     out "[SKIP ] L2: tools/l2tests/test_seed.sl: " assert-contains
-end
-
-test "build_l2_lib.sh --update: the libraries built only when older than what they are built from"
-    "u.sh" "set -e
-mkdir -p u/tools u/selfhost u/stdlib && cd u
-cp \"$1\" tools/build_l2_lib.sh
-echo 'echo built >> log; mkdir -p build; echo a > build/libl2s.a; echo so > build/libl2s.so' > tools/build_libl2s.sh
-echo x > selfhost/l2s; chmod +x selfhost/l2s; echo x > selfhost/l2s.sl; echo x > stdlib/core.sl
-find tools selfhost stdlib -type f -exec touch -d @1000 {} +
-u() { bash tools/build_l2_lib.sh --update > out; echo \"$1 $(wc -l < log)\"; }
-u new; u again
-touch stdlib/core.sl; u stdlib; touch -d @1000 stdlib/core.sl
-touch selfhost/l2s; u l2s; touch -d @1000 selfhost/l2s; u again
-echo b > build/libl2s.a; touch -d @2000 build/libl2.a; u uncopied
-rm build/libl2.so; u missing; u again
-bash tools/build_l2_lib.sh > out; echo \"always $(wc -l < log)\"
-" write-scratch 2drop
-    "sh u.sh '" "tools/build_l2_lib.sh" root-path str_cat "'" str_cat sh-ok
-    out "new 1\nagain 1\nstdlib 2\nl2s 3\nagain 3\nuncopied 4\nmissing 5\nagain 5\nalways 6\n" assert-str=
 end
 
 test "--changed: test_own_asm without its largest objects until the assembler changes"

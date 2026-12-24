@@ -51,7 +51,7 @@ jobs:
         # build, the backends, the optimization levels, and the L2 suites of
         # tools/l2tests (test_seed among them: the seed's assembly through
         # nasm and ld).
-        run: make matrix
+        run: ./build.sh matrix
         timeout-minutes: 90
 
   perf-gate:
@@ -94,7 +94,7 @@ jobs:
       - name: Build l2s in both checkouts
         run: |
           bash tools/build_l2_lib.sh --rebuild
-          make build/bench_compile
+          ./build.sh bench_compile
           (cd ../l2-base && bash tools/build_l2_lib.sh --rebuild)
 
       - name: Compare compile time with the base
@@ -144,7 +144,7 @@ jobs:
       - name: Build l2s in both checkouts
         run: |
           bash tools/build_l2_lib.sh --rebuild
-          make build/bench_runtime
+          ./build.sh bench_runtime
           (cd ../l2-base && bash tools/build_l2_lib.sh --rebuild)
 
       - name: Compare runtime speed with the base
@@ -175,7 +175,7 @@ jobs:
         run: git config --global --add safe.directory '*'
 
       - name: Build l2s (from the seed) and the benchmark
-        run: make build/bench_runtime
+        run: ./build.sh bench_runtime
 
       - name: Compare -O3 with -O2
         run: build/bench_runtime --flags=-O3 --vs-flags=-O2 -n 5 --max-regression 10

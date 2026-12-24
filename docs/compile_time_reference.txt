@@ -1384,8 +1384,8 @@
   § 12  EVAL
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-  An l2s built with -D L2S_FULL_EVAL (by hand: build.sh and make
-  build none) opens itself to compile-time code:
+  An l2s built with -D L2S_FULL_EVAL (by hand: build.sh builds
+  none) opens itself to compile-time code:
 
       selfhost/l2s selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o l2s-full
 

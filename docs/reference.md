@@ -1007,8 +1007,8 @@ A scope whose defers may not all have run where it is left (one inside an `if`),
 or with a defer and a call that may throw, keeps a frame of three cells on the return
 stack, as a `with` block does: the previous scope on the thread's chain, the code
 running its defers on a throw, and a mask of the defers that ran. A call may throw
-when it is `throw`'s, a call through a pointer or a quotation, a call of a word not
-yet defined, or of a word with such a call, whether except.sl is imported yet or not.
+when it is `throw`'s, a call through a pointer or a quotation, gen.sl's `gen_next`, a
+call of a word not yet defined, or of a word with such a call, whether except.sl is imported yet or not.
 Linking such a scope takes nine instructions after the frame's four at its start (no
 call), one instruction per defer and six at each way out; other scopes cost nothing
 beyond their defers' code. `r@` in a loop body with such a

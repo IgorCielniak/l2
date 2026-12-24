@@ -24,7 +24,14 @@
 # leave its stack as it found it; what it leaves when it returns is dropped
 # with its stacks.  `with` locals live on the generator's own return stack.
 #
-# Generator layout (144 bytes):
+# Its tries, defers and arena-scopes are its own: while it is suspended a
+# throw in the code that runs it leaves them alone, and arena_current is
+# that code's.  A throw in it that no try of its own catches runs its defers
+# and goes on from the gen_next that ran it, as if gen_next had thrown; the
+# generator is then done.  gen_free of one that has not finished frees its
+# stacks only: its defers do not run (nor its arena-scopes' ends).
+#
+# Generator layout (216 bytes):
 #   [gen +   0]  status       0=new, 1=running, 2=suspended, 3=done
 #   [gen +   8]  data_sp      saved data stack pointer (r12)
 #   [gen +  16]  native_sp    saved native stack pointer (0 until it first runs)
@@ -39,6 +46,18 @@
 #   [gen + 112]  previous     the generator running when this one was resumed
 #   [gen + 128]  its data stack's lowest address and top (stack_bounds_set)
 #                while it does not run, its caller's while it runs
+#   [gen + 144]  try          its innermost try (except.sl's), and
+#   [gen + 152]  arena        its innermost arena-scope (arena.sl's), while it
+#                             does not run
+#   [gen + 160]  defers       its chain of scopes with defers, the same way
+#   [gen + 168]  the outermost of that chain, a frame as the compiler's
+#                (except.sl): a mask (0), the code a throw calls when it
+#                leaves the generator (__gen_left), the caller's chain; the
+#                frame's address is gen + 192
+#   [gen + 192]  the caller's innermost try and [gen + 200] arena-scope at
+#                the last gen_next: what its own outermost ones link to
+#   [gen + 208]  its pending errors (except.sl's finally parts) while it does
+#                not run, the caller's while it runs
 #
 # The generator running now is kept in a cell of the thread's block
 # (core.sl's tls, + 56).
@@ -65,10 +84,57 @@ const GEN_RUNNING 1
 const GEN_SUSPENDED 2
 const GEN_DONE 3
 
+# The generator's record's size.
+const GEN_SIZE 216
+
+#__gen_left [* | frame] -> [*]
+# A throw's walk of the defers' scopes comes to the generator's outermost
+# frame: no try of the generator's catches it.  The generator is done, and
+# the error is thrown again in the caller, from its gen_next (throw's
+# address is in the record of the try it goes to: a cell except.sl's throw
+# sets).
+:asm __gen_left {
+    mov rax, [r12]
+    sub rax, 192                ; gen
+    lea rcx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rcx, [gs:8]
+.tls1:
+    mov qword [rax], 3          ; done
+    mov rdx, [rax + 112]
+    mov [rcx + 56], rdx
+    mov rdx, [rax + 128]        ; the caller's data stack bounds,
+    mov [rcx + 49408], rdx
+    mov rdx, [rax + 136]
+    mov [rcx + 49416], rdx
+    mov rdx, [rax + 200]        ; arena-scope,
+    mov [rcx + 32], rdx
+    mov rdx, [rax + 184]        ; defers' scopes,
+    mov [rcx + 24], rdx
+    mov rdx, [rcx + 12312]      ; pending errors (gen_free frees its own)
+    mov rsi, [rax + 208]
+    mov [rcx + 12312], rsi
+    mov [rax + 208], rdx
+    mov rdx, [rax + 192]        ; and try back
+    mov [rcx + 16], rdx
+    mov [rax + 144], rdx        ; (it has none left)
+    mov r12, [rax + 56]
+    mov r13, [rax + 88]
+    mov rbp, [rax + 96]
+    mov rsp, [rax + 64]
+    mov rsi, [rcx + 12296]      ; the error
+    sub r12, 8
+    mov [r12], rsi
+    jmp [rdx + 88]
+}
+;
+noreturn
+
 #gen_new [* | fn_ptr] -> [* | gen]
 # A generator that will run the word at fn_ptr.
 word gen_new
-    144 map_alloc GEN_BLOCK_SIZE map_alloc
+    GEN_SIZE map_alloc GEN_BLOCK_SIZE map_alloc
     with fn gen base in
         base @ __gen_guard
         base @ GEN_GUARD_SIZE + GEN_STACK_SIZE + __gen_guard
@@ -84,6 +150,8 @@ word gen_new
         gen @ 136 + gen @ 8 + @ !
         gen @ 48 + base @ GEN_GUARD_SIZE 2 * + GEN_STACK_SIZE + GEN_RSTACK_SIZE + !
         gen @ 72 + base @ GEN_BLOCK_SIZE + !
+        gen @ 176 + &__gen_left !
+        gen @ 160 + gen @ 192 + !
         gen @
     end
 end
@@ -107,16 +175,35 @@ end
 # 1 when the generator's word has returned.
 word gen_done? @ GEN_DONE == end
 
-#gen_free [* | gen] -> [*]
-# Frees a generator and its stacks (it need not have finished).
-word gen_free
-    dup 24 + @ GEN_BLOCK_SIZE map_free
-    144 map_free
+#__gen_recs_free [*, rec | end] -> [*]
+# Puts except.sl's records from rec to the one before end on its free list
+# (those of this thread's block).
+word __gen_recs_free
+    while 2dup != do
+        over 64 + @ rot
+        dup tls - TLS_SIZE u< if
+            dup 64 + tls TLS_EXC + @ !
+            tls TLS_EXC + over !
+        end
+        drop swap
+    end
+    2drop
 end
 
-#gen_next [* | gen] -> [*, value | 1] || [*, 0 | 0]
+#gen_free [* | gen] -> [*]
+# Frees a generator and its stacks (it need not have finished; its defers
+# do not run then).
+word gen_free
+    dup @ GEN_SUSPENDED == if dup 144 + @ over 192 + @ __gen_recs_free end
+    dup 208 + @ 0 __gen_recs_free
+    dup 24 + @ GEN_BLOCK_SIZE map_free
+    GEN_SIZE map_free
+end
+
+#gen_next [* | gen] -> [*, value | 1] || [*, 0 | 0]  R: [*] -> [*]
 # Runs the generator until it yields (its value, then 1) or returns (0 0;
-# also for one that had finished).
+# also for one that had finished).  Throws what the generator's word throws
+# and does not catch.
 :asm gen_next {
     mov rax, [r12]              ; gen
     add r12, 8
@@ -142,6 +229,28 @@ end
     mov rsi, [rax + 136]
     mov [rcx + 49416], rsi
     mov [rax + 136], rdx
+    mov rdx, [rcx + 24]         ; the defers' scopes: its in, the caller's
+    mov rsi, [rax + 160]        ; after its outermost
+    mov [rcx + 24], rsi
+    mov [rax + 184], rdx
+    mov rdx, [rcx + 12312]      ; the pending errors
+    mov rsi, [rax + 208]
+    mov [rcx + 12312], rsi
+    mov [rax + 208], rdx
+    mov rdx, [rcx + 16]         ; the innermost try: its own, the outermost
+    mov rsi, [rax + 192]        ; of them linked to the caller's
+    cmp rdx, rsi
+    jne .try
+.try_in:
+    mov rdx, [rax + 144]
+    mov [rcx + 16], rdx
+    mov rdx, [rcx + 32]         ; the innermost arena-scope, the same way
+    mov rsi, [rax + 200]
+    cmp rdx, rsi
+    jne .arena
+.arena_in:
+    mov rdx, [rax + 152]
+    mov [rcx + 32], rdx
     mov rsi, [rax + 16]
     mov qword [rax], 1          ; running
     test rsi, rsi
@@ -157,6 +266,31 @@ end
     xor ebp, ebp
     mov rsp, [rax + 72]
     mov rdi, [rax + 40]
+    jmp .call
+.try:                           ; another try around than the last time
+    mov [rax + 192], rdx
+    lea rdi, [rax + 144]
+.try_next:
+    cmp [rdi], rsi
+    je .try_link
+    mov rdi, [rdi]
+    add rdi, 64
+    jmp .try_next
+.try_link:
+    mov [rdi], rdx
+    jmp .try_in
+.arena:
+    mov [rax + 200], rdx
+    lea rdi, [rax + 152]
+.arena_next:
+    cmp [rdi], rsi
+    je .arena_link
+    mov rdi, [rdi]
+    jmp .arena_next
+.arena_link:
+    mov [rdi], rdx
+    jmp .arena_in
+.call:
     call rdi
     ; Its word returned: it is done.
     lea rcx, [rel __tls_main]
@@ -172,6 +306,15 @@ end
     mov [rcx + 49408], rdx
     mov rdx, [rax + 136]
     mov [rcx + 49416], rdx
+    mov rdx, [rax + 184]        ; its defers' scopes, pending errors, try
+    mov [rcx + 24], rdx
+    mov rdx, [rax + 208]
+    mov [rcx + 12312], rdx
+    mov qword [rax + 208], 0
+    mov rdx, [rax + 192]
+    mov [rcx + 16], rdx
+    mov rdx, [rax + 200]        ; and arena-scope
+    mov [rcx + 32], rdx
     mov r12, [rax + 56]
     mov r13, [rax + 88]
     mov rbp, [rax + 96]
@@ -183,7 +326,7 @@ end
     ret
 } ;
 
-#gen_yield [* | value] -> [*]
+#gen_yield [* | value] -> [*]  R: [*] -> [*]
 # Inside a generator's word: hands value to the gen_next that runs it, and
 # goes on from here at the next gen_next.
 :asm gen_yield {
@@ -211,6 +354,22 @@ end
     mov rsi, [rax + 136]
     mov [rcx + 49416], rsi
     mov [rax + 136], rdx
+    mov rdx, [rcx + 24]         ; the defers' scopes, the pending errors,
+    mov rsi, [rax + 184]        ; the innermost try and arena-scope: the
+    mov [rcx + 24], rsi         ; caller's in, its out
+    mov [rax + 160], rdx
+    mov rdx, [rcx + 12312]
+    mov rsi, [rax + 208]
+    mov [rcx + 12312], rsi
+    mov [rax + 208], rdx
+    mov rdx, [rcx + 16]
+    mov rsi, [rax + 192]
+    mov [rcx + 16], rsi
+    mov [rax + 144], rdx
+    mov rdx, [rcx + 32]
+    mov rsi, [rax + 200]
+    mov [rcx + 32], rsi
+    mov [rax + 152], rdx
     mov r12, [rax + 56]         ; back on the caller's stacks
     mov r13, [rax + 88]
     mov rbp, [rax + 96]

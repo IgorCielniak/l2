@@ -167,7 +167,7 @@ import errno.sl only strerror
 
 # l2s's variables: a cell each, in its bss
 # (l2s_vars_end: libl2s keeps all of them for each of its contexts)
-word l2s-vars-decl "l2s_vars: resb 0x4aa0\nl2s_vars_end:" ct-output-append-bss end
+word l2s-vars-decl "l2s_vars: resb 0x4af0\nl2s_vars_end:" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
 
@@ -36899,11 +36899,11 @@ end
 #   list literals open, 232 the depth of the time report's tree, 256
 #   ctx-save's record, 4096 to 8192 the native stack (its top cell the block)
 
-inline :asm tw-rec { lea rax, [rel l2s_vars + 0x4a90]
+inline :asm tw-rec { lea rax, [rel l2s_vars + 0x4ae0]
     sub r12, 8
     mov [r12], rax
 } ;   # the block of the returns-twice word being called, or returning
-inline :asm tw-list { lea rax, [rel l2s_vars + 0x4a98]
+inline :asm tw-list { lea rax, [rel l2s_vars + 0x4ae8]
     sub r12, 8
     mov [r12], rax
 } ;
@@ -36976,7 +36976,7 @@ returns-twice
     ret
 .again:
     mov [rdi + 24], r12
-    mov [rel l2s_vars + 0x4a90], rdi
+    mov [rel l2s_vars + 0x4ae0], rdi
     mov r13, [rdi + 56]
     mov rbp, [rdi + 64]
     mov rbx, [rdi + 72]

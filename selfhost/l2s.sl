@@ -24091,7 +24091,7 @@ end noinline
 # n bytes copied from src to dst (rep movsb, through the stdlib's memmove).
 word copy-bytes >r swap r> memmove end
 
-#ct-str [*, addr:ptr | n:int] -> [* | rec]
+#ct-str [*, addr:ptr | n:int] -> [* | rec:StrRec]
 # A string's record.
 word ct-str
     with a n in
@@ -24102,12 +24102,13 @@ word ct-str
     end
 end
 
-#str-text [* | rec] -> [*, addr:ptr | n:int]
+#str-text [* | rec:StrRec] -> [*, addr:ptr | n:int]
 word str-text dup 8 + swap @ end
 
+#val@ [* | value:Value] -> [*, kind:int | payload]
 inline word val@ dup @ swap 8 + @ end
 
-#val! [*, addr:ptr, kind | payload] -> [*]
+#val! [*, value:Value, kind:int | payload] -> [*]
 word val!
     with a k v in
         a @ k @ !
@@ -24859,7 +24860,7 @@ end
 
 # ---- Lists
 
-#list-make [*] -> [* | rec]
+#list-make [*] -> [* | list:List]
 word list-make
     24 ct-alloc
     dup 0 !
@@ -24867,7 +24868,7 @@ word list-make
     dup 16 + 128 ct-alloc !
 end
 
-#list-push [*, list, kind | payload] -> [*]
+#list-push [*, list:List, kind:int | payload] -> [*]
 word list-push
     with l k v in
         l @ @ l @ 8 + @ == if
@@ -24883,7 +24884,7 @@ word list-push
     end
 end
 
-#list-norm [*, list | i:int] -> [* | i']
+#list-norm [*, list:List | i:int] -> [* | i']
 # An index from the end when it is negative.
 word list-norm
     with l i in
@@ -24895,7 +24896,7 @@ word list-norm
     end
 end
 
-#list-at [*, list | i:int] -> [* | addr:ptr]
+#list-at [*, list:List | i:int] -> [* | value:Value]
 # Value i's cells (i from the end when it is negative).
 word list-at
     with l i in
@@ -24909,7 +24910,7 @@ end
 
 # ---- Tokens and Syntax
 
-#tok-value [*] -> [* | payload]
+#tok-value [*] -> [* | token:TokenValue]
 # The parser's token as a token value: its lexeme's record,
 # line, file and column, where its text is and its length (0: none), and
 # its origin (0: from its text).
@@ -30025,7 +30026,7 @@ word map-copy
     end
 end
 
-#map-sput [*, map, addr:ptr, n:int, kind | payload] -> [*]
+#map-sput [*, map:Map, addr:ptr, n:int, kind:int | payload] -> [*]
 # The map's string key set.
 word map-sput
     with m a n k v in
@@ -48676,8 +48677,8 @@ end
 # first set, and the index of its keys (0: none): for 16 keys or more, how
 # many of them it holds, its slots, and in each a key's number from 1.
 
-#map-alloc [*] -> [* | map]
-word map-alloc 24 ct-alloc dup 16 + 0 ! end
+#map-alloc [*] -> [* | map:Map]
+word map-alloc Map.size ct-alloc dup 16 + 0 ! end
 
 #key-hash [*, kind | payload] -> [* | h:int]
 word key-hash
@@ -48700,7 +48701,7 @@ word map-index-add
     end
 end
 
-#map-indexed [* | map] -> [*]
+#map-indexed [* | map:Map] -> [*]
 # The index of the map's keys, when they are 16 or more, made or completed.
 word map-indexed
     let m in
@@ -48724,6 +48725,7 @@ word map-indexed
     end
 end
 
+#map-make [*] -> [* | map:Map]
 word map-make
     map-alloc
     dup list-make !
@@ -48743,7 +48745,7 @@ word map-key-check
     end
 end
 
-#map-find [*, map, kind | payload] -> [* | i:int]
+#map-find [*, map:Map, kind | payload] -> [* | i:int]
 # The key's index, or -1.
 word map-find
     let m k v in
@@ -48764,7 +48766,7 @@ word map-find
     end
 end
 
-#map-put [*, map, kk, kp, vk | vp] -> [*]
+#map-put [*, map:Map, kk, kp, vk | vp] -> [*]
 word map-put
     with m kk kp vk vp in
         m @ kk @ kp @ map-find
@@ -49547,7 +49549,7 @@ word syn-ao
     end
 end
 
-#map-lookup [*, map, addr:ptr | n:int] -> [*, kind, payload | flag:flag]
+#map-lookup [*, map:Map, addr:ptr | n:int] -> [*, kind:int, payload | flag:flag]
 # The value of the map's string key.
 word map-lookup
     ct-str 1 swap
@@ -49598,7 +49600,7 @@ word macro-redefine-read
                     pl @ i @ list-at val@ swap 1 != if
                         "ct-macro-set-by-name: a parameter that is not a string" fail-tok
                     end
-                    str-text pb @ 8 + i @ 16 * + rot rot val!
+                    str-text pb @ 8 + i @ Text.[] let t:Text in t.len! t.at! end
                     i i @ 1 + !
                 end
             end

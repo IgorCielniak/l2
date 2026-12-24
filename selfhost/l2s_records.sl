@@ -217,3 +217,54 @@ struct OperandOut
     field kind ptr
     field kind_len int
 end
+
+# A local of a with or let block being read (locals).
+struct Local
+    field name ptr
+    field name_len int
+    field depth int         # how many blocks were open, this one with them
+    field cell int          # its frame's cell
+    field flags int         # 0 a with name, 1 a let name, 2 a str's two cells
+    field kind ptr          # its kind's name (0: none)
+    field kind_len int
+    field kind_id int       # and the kind (-1: none)
+end
+
+# ---- Compile-time values
+
+# A value: its kind (0 an integer, 1 a string, 2 a list, 3 a token, 4 Syntax,
+# 5 a source cursor, 7 nil, 8 a map, 9 a RewriteHandle, 10 a TokenHookHandle,
+# 11 a DefinitionHandle) and its cell.
+struct Value
+    field kind int
+    field payload 8
+end
+
+# A string's record, its bytes and a 0 after it.
+struct StrRec
+    field len int
+end
+
+struct List
+    field count int
+    field room int
+    field items Value*
+end
+
+struct Map
+    field keys List*
+    field vals List*
+    field index ptr         # by the keys' hashes (0: not made)
+end
+
+# A token as a value.
+struct TokenValue
+    field text StrRec*
+    field line int
+    field file File*
+    field col int
+    field at ptr            # where its text is
+    field len int           # its length (0: it is nowhere)
+    field origin ptr        # 0: from its text
+    field place ptr         # the token of the input it was made at
+end

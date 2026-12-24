@@ -731,16 +731,13 @@ end
 ;
 
 #lib-own-c [*] -> [* | table]
-# The library's C entries by name (lib_own_c, in lib-c-api); 0 in an
-# L2-only build (-D L2S_NO_CAPI).
-ifndef L2S_NO_CAPI
+# The library's C entries by name (lib_own_c, in lib-c-api).
 :asm lib-own-c [*] -> [* | p:rax] { lea rax, [rel lib_own_c] }
 ;
-elsedef
-:asm lib-own-c {
-    sub r12, 8
-    mov qword [r12], 0
-}
+
+# l2_cli's own table (lib-c-cli), in a library that has it.
+ifdef L2S_CLI
+:asm lib-own-cli [*] -> [* | p:rax] { lea rax, [rel lib_own_cli] }
 ;
 endif
 
@@ -767,6 +764,10 @@ word lib-own-find
         a @ n @ lib-own lib-own-in
         dup if ret end
         drop a @ n @ lib-own-c lib-own-in
+ifdef L2S_CLI
+        dup if ret end
+        drop a @ n @ lib-own-cli lib-own-in
+endif
     end
 end
 
@@ -2407,10 +2408,8 @@ section .text
 ;
 
 # The C API of libs/l2.h: entry points with the SysV calling convention that
-# set up stacks of the library's own and call the L2 words.  Left out of an
-# L2-only build (-D L2S_NO_CAPI: tools/build_libl2s.sh's libl2s-l2.a), which
-# L2 programs reach only through stdlib/eval.sl's words.
-ifndef L2S_NO_CAPI
+# set up stacks of the library's own and call the L2 words (l2_cli's is
+# lib-c-cli).
 preserve :asm lib-c-api {
     ret
 
@@ -2698,16 +2697,6 @@ l2_ks_available:
     mov eax, 1
     ret
 
-; l2_cli (argc, argv): l2s's command line, its exit status
-global l2_cli:function
-l2_cli:
-    mov rdx, rsi
-    movsxd rsi, edi
-    lea rdi, [rel w_libcli]
-    mov r8d, 2
-    call l2s_cword
-    ret
-
 ; l2_ks_assemble (src, uint8_t **out_buf, size_t *out_len): 0, or -1
 global l2_ks_assemble:function
 l2_ks_assemble:
@@ -2881,7 +2870,6 @@ lib_own_c:
     dq lib_own_l2_invoke_trampoline, 20, l2_invoke_trampoline
     dq lib_own_l2_ks_available, 15, l2_ks_available
     dq lib_own_l2_ks_assemble, 14, l2_ks_assemble
-    dq lib_own_l2_cli, 6, l2_cli
     dq lib_own_l2_ctx_new, 10, l2_ctx_new
     dq lib_own_l2_ctx_free, 11, l2_ctx_free
     dq lib_own_l2_ctx_set_sandbox, 18, l2_ctx_set_sandbox
@@ -2912,7 +2900,6 @@ lib_own_l2_jit_release: db "l2_jit_release"
 lib_own_l2_invoke_trampoline: db "l2_invoke_trampoline"
 lib_own_l2_ks_available: db "l2_ks_available"
 lib_own_l2_ks_assemble: db "l2_ks_assemble"
-lib_own_l2_cli: db "l2_cli"
 lib_own_l2_ctx_new: db "l2_ctx_new"
 lib_own_l2_ctx_free: db "l2_ctx_free"
 lib_own_l2_ctx_set_sandbox: db "l2_ctx_set_sandbox"
@@ -2923,4 +2910,31 @@ section .text
 }
 ;
 
+# l2_cli, which runs l2s's whole command line: only in a library that is
+# asked for it (-D L2S_CLI: build/libl2s.so and libl2s-full.a), as
+# --library-dce keeps what the entries reach and this one reaches all of
+# l2s.  Without it (build/libl2s.a, linked into every program with an eval)
+# the library is the compiler alone.
+ifdef L2S_CLI
+preserve :asm lib-c-cli {
+    ret
+
+; l2_cli (argc, argv): l2s's command line, its exit status
+global l2_cli:function
+l2_cli:
+    mov rdx, rsi
+    movsxd rsi, edi
+    lea rdi, [rel w_libcli]
+    mov r8d, 2
+    call l2s_cword
+    ret
+
+section .data
+lib_own_cli:
+    dq lib_own_l2_cli, 6, l2_cli
+    dq 0
+lib_own_l2_cli: db "l2_cli"
+section .text
+}
+;
 endif

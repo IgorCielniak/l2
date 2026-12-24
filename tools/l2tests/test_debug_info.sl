@@ -216,6 +216,82 @@ test-each "the sections" ( "--crash-handler" ) ( "--debug" ) ( "--debug -O3" ) (
     end
 end
 
+# (a branch and a loop, whose blocks have labels, and an :asm word with
+# two of its own)
+const BLOCKS "import stdlib.sl
+:asm spin [*, n:rax | m:rcx] -> [* | r:rax] {
+.again:
+    add rax, rcx
+    dec rcx
+    jnz .again
+L_mine_1:
+    nop
+}
+;
+word pick
+    let n in
+        n 3 > if n 2 * else 0 with i in while i @ n < do i @ putc i i @ 1 + ! end i @ end end
+    end
+end noinline
+word main 5 pick 3 spin puti cr 0 end
+"
+
+const EXPORTED "import stdlib.sl
+preserve :asm out {
+    ret
+global L_out_2:function
+L_out_2:
+    ret
+}
+;
+word main 0 end
+"
+
+#symbol-names [*, exe | exe_len] -> [* | sl]
+# The file's symbols by name (nm -p), sorted.
+word symbol-names
+    let e en in "nm" "" e en tool end "^[0-9a-f ]{16} \\w (\\S+)$" REGEX_MULTILINE 1 find-groups
+end
+
+@timeout 300000
+test-each "the symbol table has the words, not their blocks" ( "" ) ( "-O3" ) ( "--artifact obj" ) ( "-O3 --artifact obj" ) ( "--debug" )
+    # nm shows the same names from both assemblers: a block's label (L_ and
+    # a number) only with --debug, and none with a dot; a global one stays
+    require-binutils
+    "exported.sl" EXPORTED write-scratch 2drop
+    "blocks.sl" BLOCKS write-scratch
+    let f fn src srcn in
+        debug-compilers dup strlist_len upto
+            over swap strlist_get
+            let c cn in
+                "native nasm" 32 split_char
+                let bs in
+                    2 upto
+                        bs swap strlist_get
+                        let b bn in
+                            f fn " --backend " str_cat b bn str_cat
+                            let o on in
+                                c cn src srcn "blocks_" b bn str_cat scratch-path o on build-in
+                                c cn "exported.sl" scratch-path "exported" scratch-path o on build-in
+                            end
+                            "exported" scratch-path symbol-names "L_out_2" strlist_has? assert-true
+                        end
+                    end
+                end
+                "blocks_native" scratch-path symbol-names
+                "blocks_nasm" scratch-path symbol-names
+                let own nasm in
+                    own show nasm show assert-str=
+                    own "w_spin" strlist_has? assert-true
+                    own "L_mine_1" strlist_has? f fn "--debug" streq assert=
+                    own show 2dup "w_spin." assert-not-contains
+                    f fn "--debug" streq if 2drop else "L_ir" assert-not-contains end
+                end
+            end
+        end drop
+    end
+end
+
 #obj-sections [*, compiler, compiler_len, src, src_len, backend | backend_len] -> [*, addr | len]
 # Builds SRC as an object with --crash-handler and --backend BACKEND: the
 # names of its DWARF sections and their relocation sections (readelf -S),

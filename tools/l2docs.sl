@@ -172,6 +172,10 @@ word real-dir?
     is_dir?
 end
 
+#lint-dir? [*, addr | len] -> [* | flag]
+# The lints' directory: their words are their own.
+word lint-dir? "/plugins/lint" ends_with? end
+
 #add-dir [*, addr | len] -> [*]
 # Adds the .sl files of the directory, recursively, in the order of
 # their names (hidden directories, build/ and links to directories left
@@ -188,7 +192,7 @@ word add-dir
                         da @ dn @ na @ nn @ path_join
                         with fa fn in
                             fa @ fn @ real-dir? if
-                                fa @ fn @ add-dir
+                                fa @ fn @ lint-dir? not if fa @ fn @ add-dir end
                             elif fa @ fn @ ".sl" ends_with? if
                                 fa @ fn @ add-file
                             end
@@ -1954,7 +1958,7 @@ word hl-code
             let b in
                 b 32 <= if
                     at at @ 1 + !
-                else b 35 == asm @ not and b 59 == asm @ and or if
+                elif b 35 == asm @ not and b 59 == asm @ and or if
                     s @ at @ + n @ at @ -
                     let ca cn in
                         ca cn "->" contains? ca cn "[" contains? and if g_a_eff @ else g_a_dim @ end
@@ -1974,7 +1978,7 @@ word hl-code
                         end
                         at e !
                     end
-                end end
+                end
             end
         end
     end
@@ -2103,7 +2107,7 @@ word body-tokens
                     let b in
                         b 32 <= if
                             at at @ 1 + !
-                        else b 35 == if
+                        elif b 35 == if
                             while at @ e @ < if s at @ + c@ 10 != else 0 end do at at @ 1 + ! end
                         else
                             s e @ at @ __tok_end
@@ -2118,7 +2122,7 @@ word body-tokens
                                 end
                                 at t !
                             end
-                        end end
+                        end
                     end
                 end
             end
@@ -2564,7 +2568,7 @@ word text-tokens
             let b in
                 b 32 <= if
                     at at @ 1 + !
-                else b 35 == if
+                elif b 35 == if
                     while at @ n @ < if s @ at @ + c@ 10 != else 0 end do at at @ 1 + ! end
                 else
                     s @ n @ at @ __tok_end
@@ -2572,7 +2576,7 @@ word text-tokens
                         b 34 != if s @ at @ + t at @ - f @ call end
                         at t !
                     end
-                end end
+                end
             end
         end
     end
@@ -4301,7 +4305,7 @@ word main
             # (every tab's search reads the texts the views hold, the examples)
             tab @ T_ALL >= if setup end
             query @ strbuf_str
-            tab @ T_LANG == if print-lang elif tab @ T_CT == if print-ct else tab @ T_ALL == if print-all else tab @ T_FILES >= if tab @ print-docs else print-lib end end end
+            tab @ T_LANG == if print-lang elif tab @ T_CT == if print-ct elif tab @ T_ALL == if print-all elif tab @ T_FILES >= if tab @ print-docs else print-lib end
             0 exit
         end
         setup

@@ -198,13 +198,13 @@ word wait_code
 end
 must-use
 
-#pidfd_open [* | pid:int] -> [* | fd:int]
+#pidfd_open [* | pid:int] -> [* | fd:Fd]
 # A descriptor for the child (close-on-exec): readable (POLLIN, EPOLLIN)
 # once it has ended, so a poller can wait for it; a negative errno.
 word pidfd_open 0 syscall.pidfd_open end
 must-use
 
-#pidfd_reap [* | pidfd] -> [* | code:int]
+#pidfd_reap [* | pidfd:Fd] -> [* | code:int]
 # Waits for the child of a pidfd to end (at once when it has) and gives
 # its exit code; a negative errno.
 word pidfd_reap
@@ -479,7 +479,7 @@ word _cmd_envp
     end
 end
 
-#__cmd_stdin_fd [* | cmd:ptr] -> [*, fd:int | res:int]
+#__cmd_stdin_fd [* | cmd:ptr] -> [*, fd:Fd | res:int]
 # An anonymous file holding the command's stdin text, read from its
 # start (fd -1 without a text) and 0, or -1 and a negative errno.
 word __cmd_stdin_fd
@@ -514,7 +514,7 @@ end
 # _cmd_child.
 word _cmd_fork 64 + dup @ if getpid ! else drop end fork end
 
-#_cmd_fork3 [*, cmd:ptr, in_fd, out_fd | err_fd] -> [* | pid:int]
+#_cmd_fork3 [*, cmd:ptr, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [* | pid:int]
 # Starts the command: in the child, in_fd, out_fd and err_fd (when not -1)
 # become its stdin, stdout and stderr (the command's stdin text, when it
 # has one, for an in_fd of -1).  The child's pid, or a negative errno.
@@ -612,7 +612,7 @@ word __cmd_reap
     drop __cmd_wait_status
 end
 
-#_cmd_read [*, fd | deadline:int] -> [*, addr:ptr, len:int | res:int]
+#_cmd_read [*, fd:Fd | deadline:int] -> [*, addr:ptr, len:int | res:int]
 # Reads the descriptor to its end, or until the deadline (when not 0), as
 # a new string.  res is 0 when the input ended (or the deadline passed),
 # or the negative errno of a poll or a read that failed (what was read is
@@ -644,7 +644,7 @@ word _cmd_read
     end
 end
 
-#__cmd_fork [*, cmd:ptr, in_fd | out_fd] -> [* | pid:int]
+#__cmd_fork [*, cmd:ptr, in_fd:Fd | out_fd:Fd] -> [* | pid:int]
 # _cmd_fork3 keeping the program's stderr.
 word __cmd_fork -1 _cmd_fork3 end
 
@@ -654,7 +654,7 @@ word __cmd_fork -1 _cmd_fork3 end
 word cmd_spawn -1 -1 __cmd_fork end
 must-use
 
-#cmd_spawn_fds [*, cmd:ptr, in_fd, out_fd | err_fd] -> [* | pid:int]
+#cmd_spawn_fds [*, cmd:ptr, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [* | pid:int]
 # Starts the command with the descriptors as its stdin, stdout and stderr
 # (-1 for the program's own; the command's stdin text, when it has one,
 # for an in_fd of -1): its pid (wait for it with wait_code or waitpid),
@@ -705,7 +705,7 @@ word cmd_exec
 end
 must-use
 
-#cmd_spawn_pipes [* | cmd:ptr] -> [*, pid:int, stdin_fd:int | stdout_fd:int]
+#cmd_spawn_pipes [* | cmd:ptr] -> [*, pid:int, stdin_fd:Fd | stdout_fd:Fd]
 # Starts the command with pipes as its stdin and stdout: write its input
 # to stdin_fd (close it to end the input), read its output from stdout_fd,
 # then close it and wait for pid.  On failure pid is a negative errno and

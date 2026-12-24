@@ -526,3 +526,141 @@ test "must-use: on by default, an error under --check, -W no-must-use"
     scratch "mu.sl --check -W no-must-use" lint-in
     code 0 assert=
 end
+
+# ---- Lints as plugins ---------------------------------------------------------
+
+#own-lint [*] -> [*]
+# A lint of the program's directory: plugins/lint/lone-cr.sl.
+word own-lint
+    "plugins/lint" scratch-path mkdir_p drop
+    "plugins/lint/lone-cr.sl" "import core.sl
+word run let defs in
+    defs list-length for i in
+        defs i list-get let h in
+            h \"%int|puti cr\" ct-def-find-ops let ms in
+                ms list-length for k in
+                    \"lone-cr\" \"a cr\" ms k list-get 1 list-get ct-lint-warn
+                end
+            end
+        end
+    end
+end end compile-only
+word plugin-init \"lone-cr\" \"run\" ct-lint-define end compile-only
+" write-scratch 2drop
+end
+
+#cr-prog [*] -> [*, addr | len]
+word cr-prog "import stdlib.sl\nword unused_one 1 puti cr end\nword main\n    2 puti cr 3 cr drop 0\nend\n" end
+
+test "a lint of one's own"
+    own-lint
+    "p.sl" cr-prog "-W lone-cr" check-scratch
+    code 0 assert=
+    err "warning[warning-lone-cr]: a cr" count_of 3 assert=
+    err "p.sl:2:24" assert-contains
+    err "p.sl:4:12" assert-contains
+    err "p.sl:4:17" assert-contains
+    err "never used" assert-not-contains
+    "p.sl" cr-prog "-W lone-cr --Werror" check-scratch
+    code 1 assert=
+    err "error[warning-lone-cr]: a cr" assert-contains
+    "p.sl" cr-prog "-W lone-cr -W no-lone-cr" check-scratch
+    err "" assert-str=
+end
+
+test "the lints of -W all, and all but one"
+    own-lint
+    "p.sl" cr-prog "-W all" check-scratch
+    err "'unused_one' is never used" assert-contains
+    err "lone-cr" assert-not-contains
+    "p.sl" cr-prog "-W all -W no-unused" check-scratch
+    code 0 assert=
+    err "" assert-str=
+end
+
+test "a lint that is not there"
+    "p.sl" cr-prog "-W exitcode" check-scratch
+    code 1 assert=
+    err "lint 'exitcode' not found; did you mean 'exit-code'?" assert-contains
+end
+
+# The places ct-lint-warn takes, and what ct-source-token reads at them.
+test "the places of a lint's warnings"
+    "plugins/lint" scratch-path mkdir_p drop
+    "plugins/lint/places.sl" "import core.sl
+word tell let p in \"places\" \"at \" p ct-source-token string-append p ct-lint-warn end end compile-only
+word run
+    0 list-get let h in
+        h tell
+        h ct-def-place tell
+        h ct-def-ops 1 list-get tell
+        h ct-def-tree 2 list-get tell
+        h ct-def-ops 0 list-get map-clone \"column\" 8 map-set tell
+    end
+end compile-only
+word plugin-init \"places\" \"run\" ct-lint-define end compile-only
+" write-scratch 2drop
+    "p.sl" "import stdlib.sl\nword a 1 2 + end\nword main a drop 0 end\n" "-W places" check-scratch
+    code 0 assert=
+    err "at word" count_of 2 assert=
+    err "at 2" assert-contains
+    err "at +" assert-contains
+    err "at 1" assert-contains
+end
+
+test "-W syscall-names"
+    "s.sl" "import stdlib.sl
+import linux.sl
+const SYS 1
+word main
+    1 \"a\" swap 1 3 1 syscall drop
+    1 \"a\" swap 1 1 syscall3 drop
+    1 \"a\" swap 1 syscall.write drop
+    1 \"a\" swap 1 3 SYS syscall drop
+    0 2 60 syscall drop
+    0
+end
+" "-W syscall-names" check-scratch
+    code 0 assert=
+    err "`3 1 syscall` is `syscall.write` (linux.sl)" count_of 1 assert=
+    err "`1 syscall3` is `syscall.write` (linux.sl)" count_of 1 assert=
+    err "2 warning(s) emitted" assert-contains
+end
+
+test "-W stack-juggling"
+    "j.sl" "import stdlib.sl
+word f rot swap rot over 2drop 2drop end
+word g swap over end
+word main 1 2 3 f 4 5 g drop 2drop 0 end
+" "-W stack-juggling" check-scratch
+    err "`rot swap rot over` moves the cells about: name them with `let`" assert-contains
+    err "j.sl:2:8" assert-contains
+    err "1 warning(s) emitted" assert-contains
+end
+
+test "-W else-if"
+    "e.sl" "import stdlib.sl
+word f
+    let x in
+        x 1 == if 10 else x 2 == if 20 else x 3 == if 30 else 0 end end end
+        x 4 == if drop 1 else
+            x 5 == if drop 2 end
+        end
+        x if drop 3 elif x 4 == if drop 4 end
+        x if drop 5 else x if drop 6 end drop 7 end
+        x 1 == if drop 8 else x if x 5 < else 0 end if drop 9 end end
+    end
+end
+word main 1 f puti cr 0 end
+" "-W else-if" check-scratch
+    err "`else ... if ... end end` is `elif ... if ... end`" count_of 2 assert=
+    err "e.sl:4:22" assert-contains
+    err "e.sl:4:40" assert-contains
+end
+
+# A word of the program with the name of a built-in the lint calls: the
+# lint's words are checked with the built-in's effect.
+test "a program's word named as a built-in"
+    "b.sl" "import stdlib.sl\nword map-get 2drop 2drop 5 end\nword main 1 2 3 4 map-get puti cr 0 end\n" "--lint" check-scratch
+    err "stack effect" assert-not-contains
+end

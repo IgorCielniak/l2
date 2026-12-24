@@ -1,0 +1,7 @@
+error[import-malformed]: 'o"d' cannot be an import's name after as: it is no word
+  --> ct_odd_alias_error.sl:10
+     |
+  10 | take
+     | = note: during macro expansion depth 1
+
+1 error(s) emitted

@@ -348,7 +348,7 @@ word dw-place-out
     end
 end
 
-#dw-fn [* | id:int] -> [* | fn:ptr]
+#dw-fn [* | id:int] -> [* | fn:int]
 # The number of the function of the expansion's macro (one for all of its
 # expansions).
 word dw-fn

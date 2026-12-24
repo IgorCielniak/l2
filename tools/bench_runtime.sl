@@ -8,7 +8,8 @@
 #   build/bench_runtime --ab ../l2-base --max-regression 10
 #       # this checkout against another one (the programs of this one,
 #       # built by each checkout's selfhost/l2s, runs interleaved); exits 1
-#       # when a program is more than 10% slower here
+#       # when a program is more than 10% slower here; one the other
+#       # checkout's l2s cannot build (it uses something newer) is only timed
 #   build/bench_runtime --flags=-O3 --vs-flags=-O2 --max-regression 10
 #       # the same compiler with other flags as the base: -O3 against -O2
 #   build/bench_runtime --compiler build/session/l2s ...
@@ -49,10 +50,10 @@ end
 # The message on stderr, and exit status 1.
 word fail-run eputs 1 exit end
 
-#build [*, root, root_len, compiler, compiler_len, source, source_len, out, out_len | flags] -> [*]
+#try-build [*, root, root_len, compiler, compiler_len, source, source_len, out, out_len | flags] -> [*, addr, len | ok]
 # Builds the program in ROOT with the compiler (ROOT/selfhost/l2s for "") and
-# the flags (a string of words); a failure ends the run.
-word build
+# the flags (a string of words): what the compiler said, and whether it did.
+word try-build
     let ra rn ca cn sa sn oa on fl in
         cn if ca cn else ra rn "selfhost/l2s" path_join end
         cmd_new sa sn cmd_arg "-o" cmd_arg oa on cmd_arg "--no-cache" cmd_arg
@@ -60,12 +61,20 @@ word build
         ra rn cmd_cwd
         dup cmd_capture
         let cmd xa xn ea en code in
-            code 0 != if
-                "bench_runtime: building " sa sn str_cat " failed:\n" str_cat xa xn str_cat
-                ea en str_cat fail-run
-            end
+            xa xn ea en str_cat code 0 ==
             xa xn str_free ea en str_free cmd cmd_free
         end
+    end
+end
+
+#build [*, root, root_len, compiler, compiler_len, source, source_len, out, out_len | flags] -> [*]
+# try-build; a failure ends the run.
+word build
+    let ra rn ca cn sa sn oa on fl in
+        ra rn ca cn sa sn oa on fl try-build not if
+            "bench_runtime: building " sa sn str_cat " failed:\n" str_cat 2swap str_cat fail-run
+        end
+        str_free
     end
 end
 
@@ -170,13 +179,15 @@ word main
                                 2dup ".base" str_cat
                                 let exe exen base basen in
                                     br_root @ br_root_n @ ca cn src srcn exe exen flags build
+                                    # (whether there is a base to time)
+                                    abn vs or
                                     abn if
-                                        bra @ brn @ "" src srcn base basen flags build
+                                        bra @ brn @ "" src srcn base basen flags try-build
+                                        let xa xn ok in xa xn str_free ok not if drop 0 end end
                                     end
                                     vs if
                                         br_root @ br_root_n @ ca cn src srcn base basen vflags @ build
                                     end
-                                    abn vs or
                                     -1 -1 0 0
                                     with two best bbest oa on in
                                         runs for
@@ -220,6 +231,9 @@ word main
                                                         failed 1 !
                                                     end
                                                 end
+                                            end
+                                            two @ 0 == abn 0 != and if
+                                                sb "   the base cannot build it: not compared" strbuf_append drop
                                             end
                                             sb "   " strbuf_append oa @ on @ strbuf_append strbuf_str puts
                                             sb strbuf_free

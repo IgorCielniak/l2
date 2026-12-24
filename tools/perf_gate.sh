@@ -5,7 +5,8 @@
 #   tools/perf_gate.sh runtime ../l2-base [MAX_PERCENT]   # tools/bench/runtime programs, built by each l2s, run
 #
 # Each checkout's own selfhost/l2s is used (build it first); the files and
-# programs are this checkout's.  The comparison is always printed; the exit
+# programs are this checkout's; one the base's l2s cannot build (it uses
+# something newer) is left out.  The comparison is always printed; the exit
 # status is 1 only when the total is more than MAX_PERCENT (default 5)
 # higher than the base's.  Without perf counters (no perf, or the kernel
 # refuses them) it prints that and exits 0: the numbers are only reported.
@@ -47,6 +48,9 @@ measure() { # name, command for the base side, command for this side
 
 if [ "$mode" = compile ]; then
     for f in $compile_files; do
+        if ! (cd "$base" && ./selfhost/l2s "$here/$f" --emit-asm --no-cache -o "$tmp/a.asm") >/dev/null 2>&1; then
+            printf '%-34s %s\n' "$f" "(the base cannot build it: not compared)"; continue
+        fi
         measure "$f" \
             "(cd $base && insns ./selfhost/l2s $here/$f --emit-asm --no-cache -o $tmp/a.asm)" \
             "(cd $here && insns ./selfhost/l2s $f --emit-asm --no-cache -o $tmp/b.asm)"
@@ -54,7 +58,9 @@ if [ "$mode" = compile ]; then
 else
     for f in tools/bench/runtime/*.sl; do
         n=$(basename "$f" .sl)
-        "$base/selfhost/l2s" "$here/$f" -o "$tmp/a_$n" >/dev/null 2>&1
+        if ! "$base/selfhost/l2s" "$here/$f" -o "$tmp/a_$n" >/dev/null 2>&1; then
+            printf '%-34s %s\n' "$n" "(the base cannot build it: not compared)"; continue
+        fi
         "$here/selfhost/l2s" "$f" -o "$tmp/b_$n" >/dev/null 2>&1
         measure "$n" "insns $tmp/a_$n" "insns $tmp/b_$n"
     done

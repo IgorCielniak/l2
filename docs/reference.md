@@ -686,9 +686,11 @@ end
 The record in the store has `form` `"variant"` and, for each case in `members`, its
 `fields`: maps of `name` and `kind` (`""` when it has none).
 
-The names of an enum, a bit set and a variant are the program's: a `private` block and
-an `import ... as P` do not rename them, so two files cannot each declare a type of
-one name.
+An enum, a bit set or a variant declared in a `private` block, or with a name that starts
+with `__`, is its file's own, so two files may each declare a type of one name, and
+`import shapes.sl as P` gives `P.Shape`, matched as `[P.Shape.circle r] =>`. For this, and
+for `import shapes.sl only Shape`, the declaration starts its line: at the line's first
+column, or in a `private` block no further in than the block's first definition.
 
 ### Labels, word pointers and returns
 

@@ -21499,14 +21499,34 @@ end
 # macro, const, struct, cstruct, cunion, global, sized_global, and an
 # extern's) become P.NAME in its text, and so do its references to them
 # (&NAME too, and the words of its structs, NAME.FIELD...).  The text is
-# read with l2c's rules for this: strings and character literals on one
-# line, comments, and ( ) { } [ ] ; , each a token.
+# read with rules of its own: strings, character literals on one line,
+# comments, and ( ) { } [ ] ; , each a token.
 
 #alias-sep? [* | c] -> [* | flag]
 word alias-sep?
     with c in
         c @ '(' == c @ ')' == or c @ '{' == or c @ '}' == or
         c @ ';' == or c @ ',' == or c @ '[' == or c @ ']' == or
+    end
+end
+
+#alias-multi? [*, p | e] -> [* | flag]
+# The string whose first byte (after the ") is at p goes on past its line,
+# to a " further on: not when a ; before it on the line may start an
+# assembly comment (a lone " there is no string).
+word alias-multi?
+    let p e in
+        p 2 -
+        while dup c@ dup 10 != swap 0 != and do
+            dup c@ ';' == if drop 0 ret end
+            1 -
+        end
+        drop
+        while p e < do
+            p c@ '"' == if 1 ret end
+            p c@ '\\' == if p 2 + else p 1 + end p!
+        end
+        0
     end
 end
 
@@ -21538,6 +21558,10 @@ word alias-next
                     p @ 1 +
                     while dup e @ < if dup c@ c @ != over c@ '\n' != and else 0 end do
                         dup c@ '\\' == if 2 + else 1 + end
+                    end
+                    # (a string goes on over lines)
+                    dup e @ < if dup c@ '\n' == c @ '"' == and else 0 end if p @ 1 + e @ alias-multi? else 0 end if
+                        while dup c@ '"' != do dup c@ '\\' == if 2 + else 1 + end end
                     end
                     dup e @ < if 1 + end
                     e @ min
@@ -21878,6 +21902,30 @@ word ns-global-words
     end
 end
 
+#ns-enum? [*, s, t, e, lo | col] -> [* | flag]
+# The token s..t (e the text's end, lo its start) is enum, bits or variant
+# (enum.sl's forms) declaring the name after it on its line: first on its
+# line, at most col columns in (a word's body, where bits may be a local,
+# is further in).
+word ns-enum?
+    let s t e lo col in
+        s t over -
+        let a n in a n "enum" s= a n "bits" s= or a n "variant" s= or not if 0 ret end end
+        s lo ns-col not if drop 0 ret end
+        col > if 0 ret end
+        t e alias-next
+        let s2 t2 nm in
+            nm t s2 e ns-same-line? and if s2 t2 over - "end" s= not else 0 end
+        end
+    end
+end
+
+#ns-first-col [*, t, e | lo] -> [* | col]
+# The column of the first token after t.
+word ns-first-col
+    let t e lo in t e alias-next 2drop lo ns-col drop end
+end
+
 #ns-names [*, start | end] -> [*]
 # The names the text defines (alias-names'), each private or not: a
 # private block is a `private` alone on its line, its end the first `end`
@@ -21886,8 +21934,8 @@ end
 # function's, never private.
 word ns-names
     nanames 0 !
-    over 0 0
-    with p e lo open ocol in
+    over 0 0 0
+    with p e lo open ocol icol in
         begin
             p @ e @ alias-next
             with s t nm in
@@ -21902,12 +21950,17 @@ word ns-names
                         s @ lo @ ns-col
                         with col first in
                             first @ open @ 0 == and if
-                                t @ e @ ns-alone? if open 1 ! ocol col @ ! continue end
+                                t @ e @ ns-alone? if open 1 ! ocol col @ ! icol t @ e @ lo @ ns-first-col ! continue end
                             end
                             first @ open @ and col @ ocol @ <= and if
-                                open 0 ! continue
+                                open 0 ! icol 0 ! continue
                             end
                         end
+                    end
+                    s @ t @ e @ lo @ icol @ ns-enum? if
+                        # (its words are NAME.MEMBER, as a struct's)
+                        p @ e @ alias-next drop over -
+                        2dup "__" starts? open @ or >r 1 add-aname r> ns-mark
                     end
                     s @ t @ over - alias-definer? if
                         p @ e @ alias-next

@@ -150,6 +150,33 @@ word t@ swap 8 * + @ end
 #t! [*, x, i | table] -> [*]
 word t! swap 8 * + swap ! end
 
+# The program's own :asm words, a0 to a11, 32 cells each.  A word works out
+# z from its inputs, then changes registers its declaration does not name,
+# and leaves z and inputs of its own; an input it does not read, or only
+# passes on, has its register named by the declaration (or a load) alone.
+const FF_ASMS 12
+const A_N 0             # how many inputs
+const A_DECL 1          # its operands are declared
+const A_INLINE 2
+const A_OUT 3           # z's register
+const A_CONST 4         # what z starts from, when that is no input's register
+const A_REG 5           # the inputs' registers
+const A_OP 9            # what each input does to z (0: nothing, + - bxor, z + 2x)
+const A_NOUT 13
+const A_OUTS 14         # what it leaves, the top last: an input, or -1: z
+const A_FOLD 18         # the operators that make one value of those
+const A_JUNK 21         # which registers it changes besides, and how
+const A_JREG 22
+const A_NOPS 23         # too long to be copied
+const A_NAMED 24        # an input passed on is written with its register
+sized_global ff-asm 3072
+
+#a@ [*, w | cell] -> [* | v]
+word a@ swap 32 * + ff-asm t@ end
+
+#a! [*, v, w | cell] -> [*]
+word a! swap 32 * + ff-asm t! end
+
 #nd [*, kind, x | y] -> [* | n]
 # A new node with no children.
 word nd
@@ -516,9 +543,14 @@ word o-expr
                 c-pure @ n ny and n nlen n nx asm-args != or if bad end
                 n nlen for i in n i kid o-expr " " o 1 c-d+ end
                 n nlen neg c-d+
-                n ny if "&" o end "a-" o "mix keep swap tee xor add drop three loop many hi last base text plain all" 32 n nx item-at o
+                n ny if "&" o end n nx o-asm-name
                 n ny if " call" o end
-                n nx match [1 | 2] => " -" o [3] => " *" o [_] => 0 drop end
+                n nx 16 < if n nx match [1 | 2] => " -" o [3] => " *" o [_] => 0 drop end
+                else
+                    n nx 16 - let w in
+                        w A_NOUT a@ 1 - for i in " " o w A_FOLD i + a@ match [0] => "+" [1] => "bxor" [_] => "-" end o end
+                    end
+                end
             [E_EMBED] =>
                 c-pure @ if bad end
                 n 0 kid o-expr
@@ -534,7 +566,10 @@ word o-expr
 end
 
 #asm-args [* | which] -> [* | n]
-word asm-args dup 7 == swap 15 == or if 3 else 2 end end
+word asm-args
+    dup 16 >= if 16 - A_N a@ ret end
+    dup 7 == swap 15 == or if 3 else 2 end
+end
 
 #asm-text [*] -> [*, addr | len]
 # The :asm words, a-NAME each.
@@ -638,6 +673,187 @@ inline :asm a-text {
     mov r15, 12
 } ; pure
 "
+end
+
+#o-reg [* | r] -> [*]
+word o-reg let r in "rax rbx rcx rdx rsi rdi r8 r9 r10 r11 r14 r15" 32 r item-at o end end
+
+#o-reg8 [* | r] -> [*]
+word o-reg8 let r in "al bl cl dl sil dil r8b r9b r10b r11b r14b r15b" 32 r item-at o end end
+
+#o-reg32 [* | r] -> [*]
+word o-reg32 let r in "eax EBX ecx edx esi edi r8d r9d r10d r11d R14D r15d" 32 r item-at o end end
+
+#junk-hits? [*, w | r] -> [* | flag]
+# Whether the word's junk changes the register.
+word junk-hits?
+    let w r in
+        w A_JREG a@ r == let own in
+            w A_JUNK a@ match
+                [0] => 0
+                [3] => r 4 <
+                [4] => r 0 == r 3 == or
+                [5] => r 0 == r 2 == or r 3 == or
+                [10] => r 0 == r 2 == or r 9 == or
+                [11] => own r 4 == or
+                [12] => own r 0 == or r 5 == or
+                [_] => own
+            end
+        end
+    end
+end
+
+#o-junk [* | w] -> [*]
+word o-junk
+    let w in
+        w A_JREG a@ let g in
+            w A_JUNK a@ match
+                [1] => "    mov " o g o-reg32 ", 77\n" o
+                [2] => "    mov " o g o-reg8 ", 5\n" o
+                [3] => "    xor ecx, ecx\n    xor eax, eax\n    cpuid\n" o
+                [4] => "    mov eax, 3\n    mov edx, 5\n    mul rdx\n" o
+                [5] => "    xor edx, edx\n    mov eax, 9\n    mov ecx, 2\n    div rcx\n" o
+                [6] => "    push " o g o-reg "\n    mov " o g o-reg ", 5\n    pop " o g o-reg "\n" o
+                [7] => "    push 11\n    pop " o g o-reg "\n" o
+                [8] => "    mov " o g o-reg ", 3\n.turn:\n    dec " o g o-reg "\n    jnz .turn\n" o
+                [9] => "    movq xmm3, r12\n    movq " o g o-reg ", xmm3\n" o
+                [10] => "    mov eax, 39\n    syscall\n" o
+                [11] => "    xchg " o g o-reg ", rsi\n" o
+                [12] => "    mov eax, 1\n    cmp eax, eax\n    setne dil\n    cmove " o g o-reg ", rax\n" o
+                [_] => 0 drop
+            end
+        end
+    end
+end
+
+#o-asm-name [* | w] -> [*]
+# A word of the table, or a fixed one of asm-text.
+word o-asm-name
+    let w in
+        "a" o
+        w 16 < if "-" o "mix keep swap tee xor add drop three loop many hi last base text plain all" 32 w item-at o
+        else w 16 - on end
+    end
+end
+
+#asm-outs [*, w | input] -> [* | n]
+# How many of the outputs are the input.
+word asm-outs
+    let w c in
+        0 w A_NOUT a@ for i in w A_OUTS i + a@ c == if 1 + end end
+    end
+end
+
+#o-asm-side [*, w | outs] -> [*]
+# One side of a declaration, or of the effect comment of a word that has
+# none.
+word o-asm-side
+    let w outs in
+        outs if w A_NOUT a@ else w A_N a@ end let n in
+            "[*" o
+            n for i in
+                i n 1 - == if " | " else ", " end o
+                outs if w A_OUTS i + a@ else i end let c in
+                    c 0 < if "z" o i on else "abcd" drop c + 1 o end
+                    w A_DECL a@ if
+                        c 0 < if ":" o w A_OUT a@ o-reg
+                        elif outs not if ":" o w A_REG c + a@ o-reg
+                        elif w A_NAMED a@ w c asm-outs 1 == and if i on ":" o w A_REG c + a@ o-reg end
+                    elif outs c 0 >= and if i on end
+                end
+            end
+            "]" o
+        end
+    end
+end
+
+#o-asm [* | w] -> [*]
+# A word of the table, its definition.
+word o-asm
+    let w in
+        w A_N a@ w A_NOUT a@ w A_DECL a@ let n q decl in
+            decl not if "#a" o w on " " o w 0 o-asm-side " -> " o w 1 o-asm-side "\n" o end
+            w A_INLINE a@ if "inline " o end
+            ":asm a" o w on
+            decl if " " o w 0 o-asm-side " -> " o w 1 o-asm-side end
+            " {\n" o
+            decl not if n for i in "    mov " o w A_REG i + a@ o-reg ", [r12 + " o n 1 - i - 8 * on "]\n" o end end
+            w A_CONST a@ dup 0 >= if "    mov " o w A_OUT a@ o-reg ", " o on "\n" o else drop end
+            n for i in
+                w A_OP i + a@ let k in
+                    k if
+                        "    " o k match [1] => "add " [2] => "sub " [3] => "xor " [_] => "lea " end o
+                        w A_OUT a@ o-reg ", " o
+                        k 4 == if "[" o w A_OUT a@ o-reg " + " o w A_REG i + a@ o-reg "*2]" o else w A_REG i + a@ o-reg end
+                        "\n" o
+                    end
+                end
+            end
+            w o-junk
+            w A_NOPS a@ if 9 for "    nop\n" o end end
+            decl not if
+                n q > if "    add r12, " o n q - 8 * on "\n" o elif n q < if "    sub r12, " o q n - 8 * on "\n" o end
+                q for i in
+                    "    mov [r12 + " o q 1 - i - 8 * on "], " o
+                    w A_OUTS i + a@ let c in c 0 < if w A_OUT a@ else w A_REG c + a@ end end o-reg "\n" o
+                end
+            end
+            "} ; pure\n" o
+        end
+    end
+end
+
+#m-reg-of [* | taken] -> [* | r]
+# A register none of the mask, often one that -O3 keeps for a caller.
+word m-reg-of
+    let taken in
+        begin
+            0.5 g-chance if "1 10 11" g-pick parse_int drop else 0 11 g-int end
+            dup 1 swap shl taken band 0 == if ret end
+            drop
+        again
+    end
+end
+
+#m-asm-word [* | w] -> [*]
+# Makes a word of the table.
+word m-asm-word
+    let w in
+        32 for i in 0 w i a! end
+        1 4 g-int 0.6 g-chance 0.45 g-chance let n decl inl in
+            n w A_N a! decl w A_DECL a! inl w A_INLINE a!
+            0 let taken in
+                n for i in taken taken m-reg-of dup w A_REG i + a! 1 swap shl bor taken! end
+                # z starts from an input, or from a number
+                0.5 g-chance if 0 n 1 - g-int else -1 end let own in
+                    own 0 >= if w A_REG own + a@ -1 else taken m-reg-of 0 99 g-int end
+                    w A_CONST a! w A_OUT a!
+                    n for i in i own != if 0.45 g-chance if 1 4 g-int w A_OP i + a! end end end
+                    # (a declaration names a register for one output: z is there once)
+                    decl n 1 == and own 0 == and if 1 else 1 4 g-int end let q in
+                        q w A_NOUT a!
+                        0 q 1 - g-int let at in
+                            q for i in
+                                0 n 1 - g-int let c in
+                                    decl c own == and if c 1 + n % c! end
+                                    i at == c own == or if -1 else c end w A_OUTS i + a!
+                                end
+                            end
+                        end
+                        3 for i in 0 2 g-int w A_FOLD i + a! end
+                        0.6 g-chance if 0 else 0 12 g-int end w A_JUNK a!
+                        0 11 g-int w A_JREG a!
+                        # (not a register of what it leaves)
+                        w w A_OUT a@ junk-hits?
+                        q for i in w A_OUTS i + a@ let c in c 0 >= if w w A_REG c + a@ junk-hits? or end end end
+                        if 0 w A_JUNK a! end
+                    end
+                end
+            end
+            0.2 g-chance w A_NOPS a!
+            0.4 g-chance w A_NAMED a!
+        end
+    end
 end
 
 #o-call [* | n] -> [*]
@@ -947,6 +1163,25 @@ end
 #ff-has-gen? [*] -> [* | flag]
 word ff-has-gen? ff-nw @ for i in i W_GEN w-flag? if 1 ret end end 0 end
 
+#asm-in? [*, n | w] -> [* | flag]
+# The tree uses the word of the table.
+word asm-in?
+    let n w in
+        n nk E_ASM == n nx w 16 + == and if 1 ret end
+        n nlen for i in n i kid w asm-in? if 1 ret end end
+        0
+    end
+end
+
+#asm-used? [* | w] -> [* | flag]
+word asm-used?
+    let w in
+        ff-nw @ for i in i ff-wbody t@ dup if w asm-in? end if 1 ret end end
+        ff-cases @ da_len for i in ff-cases @ i da_get dup if w asm-in? end if 1 ret end end
+        0
+    end
+end
+
 #ff-text [*] -> [*, addr | len]
 # The program's source (a new string); ff-bad is 1 when it is not valid.
 word ff-text
@@ -957,6 +1192,7 @@ word ff-text
     "\nglobal g0\nglobal g1\nglobal g2\nconst K0 0\nconst K1 3\nconst K2 -2\nconst K3 5\nenum Hue red green 5 blue end\nbits Perm r w x 16 end\nvariant Shape case circle r:int case rect w:int h:int end\nkind Num int\nembed D0 \"d0.txt\"\nembed D1 \"d1.txt\"\n" o
     "macro marked (n b) `$n let M in defer M pr end $b end` emit ;\nmacro each-marked (n b) `$n for defer 77 pr end $b end` emit ;\n" o
     asm-text o
+    FF_ASMS for w in w asm-used? if w o-asm end end
     "\n#pr [* | n] -> [*]\nword pr puti 32 putc end\n" o
     "\n#str-of [* | n] -> [*, addr | len]\nword str-of 3 band match [0] => \"\" [1] => \"a\" [2] => \"ab\" [_] => \"abc\" end end pure\n" o
     "\n#q-twice [*, x | q] -> [* | r]\nword q-twice let x q in x q qcall x 1 + q qcall + end end\n" o
@@ -1209,6 +1445,7 @@ word run-expr
                 dup 0 < if r-v! R_RET r-st! 0 end
             [E_ENUM] => n nx ff-member-value
             [E_ASM] =>
+                n nx 16 >= if n run-asm ret end
                 n 0 kid run-expr r-st @ if drop 0 ret end
                 n 1 kid run-expr r-st @ if 2drop 0 ret end
                 n nlen 3 == if n 2 kid run-expr r-st @ if drop 2drop 0 ret end else 0 end
@@ -1235,6 +1472,36 @@ word run-expr
             [_] => r-arena @ 0 !=
         end
         r-st @ if drop 0 end
+    end
+end
+
+#run-asm [* | n] -> [* | v]
+# A use of a word of the table.
+word run-asm
+    let n in
+        r-top @ n nx 16 - let base w in
+            n nlen for i in
+                n i kid run-expr
+                r-st @ if drop base r-top! 0 ret end
+                r-top @ ff-env t! 1 r-top+!
+            end
+            w A_CONST a@
+            w A_N a@ for i in w A_OUT a@ w A_REG i + a@ == if drop base i + ff-env t@ end end
+            w A_N a@ for i in
+                base i + ff-env t@ w A_OP i + a@ match
+                    [0] => drop
+                    [1] => +
+                    [2] => -
+                    [3] => bxor
+                    [_] => 2 * +
+                end
+            end
+            w A_NOUT a@ let z q in
+                q for i in w A_OUTS i + a@ let c in c 0 < if z else base c + ff-env t@ end end end
+                q 1 - for i in w A_FOLD i + a@ match [0] => + [1] => bxor [_] => - end end
+            end
+            base r-top!
+        end
     end
 end
 
@@ -1534,6 +1801,7 @@ end
 
 global m-word                           # the word being made
 global m-first                          # its case's first word
+global m-regs                           # the case is of such words alone
 global m-reg                            # it is a W_REG one
 global m-nodes                          # how many nodes it may still have
 
@@ -1656,7 +1924,7 @@ end
 # A use of an :asm word that declares its operands, or loads them itself.
 word m-asm
     let f in
-        0 15 g-int let w in
+        0.25 g-chance if 0 15 g-int else 16 15 FF_ASMS + g-int end let w in
             E_ASM w c-pure @ if 0 else 0.15 g-chance end nd
             w asm-args for i in f 1 - m-expr n+ 1 c-d+ end
             w asm-args neg c-d+
@@ -1757,8 +2025,8 @@ word m-expr
         0 99 g-int let r in
             # (no match there)
             m-reg @ if
-                r 20 < if f m-asm ret end
-                r 40 < if f m-call ret end
+                r 18 < if f m-asm ret end
+                r 45 < if f m-call ret end
                 r 66 >= r 71 < and if f m-bin ret end
             end
             r 22 < if f m-bin
@@ -1820,6 +2088,39 @@ word m-block
     let f in
         S_BLOCK 0 0 nd
         1 f 1 > if 3 else 2 end g-int for f m-stmt n+ end
+    end
+end
+
+#m-kept [*] -> [* | n]
+# A loop that adds what a call or an :asm word gives to a local, kept
+# across it.
+word m-kept
+    V_LOOP m-name new-var let v in
+        S_FOR v 0 nd 2 3 g-int num n+
+        ctx-save ctx-loop v see-loop v see
+        1 V_LET shl m-var
+        let saved sum in
+            S_BLOCK 0 0 nd
+            sum 0 < if S_DROP 0 0 nd else S_SET sum 1 nd 1 c-d+ end
+            0.75 g-chance if 1 m-call else 1 m-asm end n+
+            sum 0 < not if -1 c-d+ end
+            n+ n+
+            saved ctx-back
+        end
+    end
+end
+
+#m-lets [*, fuel | k] -> [* | n]
+# k locals, made of calls and :asm words, each added after what is in it.
+word m-lets
+    let f k in
+        k 0 <= if f m-body ret end
+        V_LET m-name new-var let v in
+            E_LET v 0 nd 0.6 g-chance if 2 m-asm else 2 m-call end n+
+            ctx-save v see
+            E_BIN 0 0 nd f k 1 - m-lets n+ E_VAR v 0 nd n+
+            swap ctx-back n+
+        end
     end
 end
 
@@ -1892,7 +2193,10 @@ word m-stmt
         end
         c-gen @ 0.25 g-chance and if S_YIELD 0 0 nd f 1 - m-expr n+ ret end
         0 99 g-int let r in
-            m-reg @ if r 88 >= if f m-set ret end end
+            m-reg @ if
+                r 25 < if m-kept ret end
+                r 88 >= if f m-set ret end
+            end
             r 12 < c-pure @ not and if S_PRINT 0 0 nd f m-expr n+
             elif r 24 < if f m-set
             elif r 35 < if
@@ -2006,7 +2310,9 @@ word m-def
                 else V_LET end
                 "abc" drop i + c@ new-var see
             end
-            fl W_GEN band if 3 m-block else 3 m-body end w ff-wbody t!
+            fl W_GEN band if 3 m-block
+            elif fl W_REG band if 0.35 g-chance if 1 m-asm else 1 2 4 g-int m-lets end
+            else 3 m-body end w ff-wbody t!
             ff-nv @ w ff-wv0 t@ - w ff-wnv t!
             1 ff-nw+!
         end
@@ -2017,10 +2323,10 @@ end
 # A new word's flags; the last of a case is not a generator.
 word m-flags
     let last in
-        last not if 0.3 g-chance if
+        m-regs @ last not 0.15 g-chance and or if
             W_REG W_PURE bor W_NOINLINE bor
             0.4 g-chance if W_WITH bor end ret
-        end end
+        end
         0
         0 9 g-int let r in
             r 2 < if W_PURE bor
@@ -2046,7 +2352,8 @@ word m-case
         begin
             nw ff-nw! nv ff-nv! ff-cases @ i da_truncate ff-cases!
             nw m-first!
-            2 6 g-int let c in
+            0.35 g-chance m-regs!
+            m-regs @ if 3 6 else 2 5 end g-int let c in
                 c for k in
                     k c 1 - == m-flags m-def
                 end
@@ -2080,6 +2387,7 @@ word ff-program
         seed mt_new dup py-use 1 ff-kinds!
         0 ff-nw! 0 ff-nv! 8 da_new ff-cases!
         FF_GLOBALS for V_GLOBAL 0 new-var drop end
+        FF_ASMS for w in w m-asm-word end
         cases for m-case end
         mt_free
     end

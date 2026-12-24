@@ -7,7 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
-- An `inline :asm` word with labels in its body can be used more than once in a word (the assembler said that the label was redefined): each copy after the first gets names of its own for the labels the body defines.
+- An `inline :asm` word with labels in its body can be used more than once in a word (the assembler said that the label was redefined): each copy after the first gets names of its own for the labels the body defines. The word's own body, written when its address is taken, counts as one too (a label that was not a `.local` one was defined twice).
 - `--debug`: a macro's code has the lines of the macro's body and is a function inlined at the macro's call (DWARF), so gdb, `l2 db` and lev's debugger show the macro as a frame, `step` goes into it and `next` over it, and `break` takes a macro's name or a line of it. `step` stopped only at the call's line before; `next` still goes over the macro.
 - libs/elf.sl: `elf_inlines` reads those functions. l2db: a line that is only a call of a macro takes a breakpoint, and a line of a macro has one in each expansion.
 - Fixed: a macro's backtick argument in the body of `foreach`, `foreachwith`, `da_foreach`, `upto` or `range` (an unterminated quotation error); `ct-parser-eof?` and `ct-parser-peek` read a quotation `ct-parser-consume` is in as it does.

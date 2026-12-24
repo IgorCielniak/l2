@@ -3,7 +3,7 @@
 #   pq_new
 #   5 50 pq_push                 # priority 5, value 50
 #   1 10 pq_push                 # priority 1, value 10
-#   dup pq_pop                   # pq 1 10 (smallest priority first)
+#   pq_pop                       # pq 1 10 (smallest priority first)
 #   2drop pq_free
 #
 # Entries are (priority, value) pairs of integers.  The smallest priority
@@ -18,7 +18,7 @@
 # Each entry is 24 bytes: priority, insertion number, value.
 
 import stdlib.sl
-import hma.sl
+import blk.sl
 import arr.sl
 import quot.sl
 
@@ -27,7 +27,7 @@ import quot.sl
 # it with pq_free.
 word pq_new
     32 halloc
-    dup 8 24 * halloc !
+    dup 8 24 * blk_alloc !
     dup 8 + 0 !
     dup 16 + 8 !
     dup 24 + 0 !
@@ -36,8 +36,8 @@ end
 #pq_free [* | pq] -> [*]
 # Frees the queue and its entries.
 word pq_free
-    dup @ hfree
-    hfree
+    dup @ over 16 + @ 24 * blk_free
+    32 blk_free
 end
 
 #pq_len [* | pq] -> [* | n]
@@ -143,9 +143,8 @@ end
 word pq_push
     with q p v in
         q @ pq_len q @ 16 + @ >= if
-            q @ 16 + @ 2 *
-            dup q @ 16 + swap !
-            q @ dup @ rot 24 * hrealloc !
+            q @ dup @ q @ 16 + @ 24 * q @ 16 + @ 2 * 24 * blk_realloc !
+            q @ 16 + dup @ 2 * !
         end
         q @ q @ pq_len __pq_entry
         dup p @ __pq_prio!
@@ -165,12 +164,13 @@ word pq_peek
     0 __pq_entry dup __pq_prio@ swap __pq_value@
 end
 
-#pq_pop [* | pq] -> [*, priority | value]
-# Removes and returns the entry with the smallest priority.  The queue must
-# not be empty (check pq_empty?).
+#pq_pop [* | pq] -> [*, pq, priority | value]
+# Removes and returns the entry with the smallest priority; pq stays on the
+# stack under it, as da_pop leaves its array.  The queue must not be empty
+# (check pq_empty?).
 word pq_pop
     with q in
-        q @ pq_peek
+        q @ q @ pq_peek
         q @ 8 + dup @ 1 - !
         q @ pq_len 0 > if
             q @ 0 __pq_entry q @ q @ pq_len __pq_entry __pq_swap_entries

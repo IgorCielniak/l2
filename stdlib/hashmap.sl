@@ -11,14 +11,16 @@
 # Keys and values are 64-bit integers. For string keys, store
 # a hash or pointer; the caller is responsible for hashing.
 #
-# Allocation: mmap; free: munmap.  The header is a mapping of its own (its
-# address stays when the map grows), the three arrays one mapping: the
-# values cap * 8 bytes after the keys, the flags cap * 16.
+# Allocation: blk.sl's blocks.  The header is a block of its own (its
+# address stays when the map grows), the three arrays one block (from hma, or
+# a mapping once it is over BLK_BIG bytes): the values cap * 8 bytes after
+# the keys, the flags cap * 16.
 # Growth: doubles capacity when load factor exceeds 70%; when live entries
 # and tombstones together exceed it, the map is rebuilt at its size (the
 # probe needs an empty slot to stop at).
 
 import mem.sl
+import blk.sl
 import math.sl
 import quot.sl
 
@@ -51,7 +53,7 @@ word hm_flags 32 + @ end
 
 #__hm_arrays [* | cap] -> [* | keys]
 # The arrays of cap slots, zeroed (by mmap).
-word __hm_arrays 17 * alloc end
+word __hm_arrays 17 * blk_alloc0 end
 
 #__hm_set_arrays [*, hm, keys | cap] -> [* | hm]
 # Puts the capacity and the arrays at keys (from __hm_arrays) in hm.
@@ -67,21 +69,20 @@ end
 
 #hm_new [* | cap_hint] -> [* | hm]
 # Create a new hash map. Capacity is rounded up to next power of 2 (min 8).
-# Note: alloc uses mmap(MAP_ANONYMOUS) which returns zeroed pages.
 word hm_new
     dup 8 < if drop 8 end
     # Round up to power of 2
     1 while 2dup swap < do 2 * end nip
     # the header (zeroed: no entries, no tombstones), then the arrays
-    48 alloc
+    48 blk_alloc0
     over __hm_arrays rot __hm_set_arrays
 end
 
 #hm_free [* | hm] -> [*]
 # Free a hash map and all its internal buffers.
 word hm_free
-    dup hm_keys over hm_cap 17 * free
-    48 free
+    dup hm_keys over hm_cap 17 * blk_free
+    48 blk_free
 end
 
 # ── Core probe: find slot in assembly ─────────────────────────
@@ -246,7 +247,7 @@ word __hm_resize
         hm @ cap @ __hm_arrays cap @ __hm_set_arrays
         dup 0 !  40 + 0 !
         hm @ old @ ocap @ __hm_move
-        old @ ocap @ 17 * free
+        old @ ocap @ 17 * blk_free
         hm @
     end
 end

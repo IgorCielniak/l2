@@ -6,9 +6,12 @@
 #   [arr + 16] data  (qword)  = arr + 24
 #   [arr + 24] elements (cap * 8 bytes)
 #
-# Allocation: heap alloc/free.
-# Growth: allocate new block, copy elements, free old block.
+# Allocation: blk.sl's blocks, the header and the elements in one: from hma
+# up to BLK_BIG bytes, a mapping of its own above.
+# Growth: a new block, the elements copied, the old block freed (a mapping
+# is grown with mremap instead).
 
+import blk.sl
 import arr.sl
 import quot.sl
 
@@ -17,7 +20,7 @@ import quot.sl
 # with room for twice as many; std_arr is unchanged.  Free it with
 # da_free.
 word arr>da
-    dup @ dup dup 2 * 3 + 8 * alloc dup rot !
+    dup @ dup dup 2 * 3 + 8 * blk_alloc dup rot !
     dup rot 2 * swap 8 + swap ! dup 16 +
     dup 8 + dup -rot ! 0 swap 3 pick dup @
     8 * swap 8 + swap memcpy 2drop drop nip
@@ -27,7 +30,7 @@ end
 # Create a new array with given initial capacity (minimum 1)
 word da_new
     dup 1 < if drop 1 end
-    dup 8 * 24 + alloc
+    dup 8 * 24 + blk_alloc
     dup 0 !                        # len = 0
     over over 8 + swap !           # cap = requested cap
     dup 24 + over 16 + swap !      # data = arr + 24
@@ -49,7 +52,7 @@ word da_data 16 + @ end
 #da_free [* | arr] -> [*]
 # Frees the array: its header and elements, sized by its capacity.
 word da_free
-    dup da_cap 8 * 24 + free
+    dup da_cap 8 * 24 + blk_free
 end
 
 #da_reserve [*, arr | cap] -> [* | arr]
@@ -62,23 +65,12 @@ word da_reserve
     >= if
         nip
     else
-        # Allocate new block
-        over 8 * 24 + alloc
-
-        # Copy header
-        over da_len over swap !       # len
-        2 pick over 8 + swap !         # cap = reqcap
-        dup 24 + over 16 + swap !      # data = newarr + 24
-
-        # Copy elements
-        dup da_data
-        2 pick da_data
-        3 pick da_len
-        arr_copy_elements
-
-        # Free old and return new
-        swap da_free
-        nip
+        # The block made bigger, its header and elements kept (a mapping
+        # grows in place); then the new capacity and data address
+        dup dup da_cap 8 * 24 + 3 pick 8 * 24 + blk_realloc
+        2 pick over 8 + swap !
+        dup 24 + over 16 + swap !
+        nip nip
     end
 end
 

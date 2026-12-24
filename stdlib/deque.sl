@@ -14,14 +14,15 @@
 # push words leave the deque on the stack, so calls chain.  Popping an
 # empty deque gives 0 (check dq_empty? or dq_len first when 0 is a value).
 #
-# Layout (32 bytes, hma.sl):
+# Layout (32 bytes, hma.sl; the buffer is a blk.sl block, a mapping of its own
+# over BLK_BIG bytes):
 #   [dq + 0]   buffer address
 #   [dq + 8]   capacity, a power of two
 #   [dq + 16]  buffer index of the front element
 #   [dq + 24]  length
 
 import stdlib.sl
-import hma.sl
+import blk.sl
 import quot.sl
 
 #dq_len [* | dq] -> [* | n]
@@ -45,7 +46,7 @@ word dq_new
     1 while 2dup swap < do 2 * end nip
     with cap in
         32 halloc
-        dup cap @ 8 * halloc !
+        dup cap @ 8 * blk_alloc !
         dup 8 + cap @ !
         dup 16 + 0 !
         dup 24 + 0 !
@@ -55,7 +56,7 @@ end
 #dq_free [* | dq] -> [*]
 # Frees the deque and its buffer.
 word dq_free
-    dup @ hfree
+    dup @ over 8 + @ 8 * blk_free
     hfree
 end
 
@@ -69,12 +70,12 @@ end
 # Doubles the buffer when it is full, moving the elements to its start.
 word __dq_grow
     dup 24 + @ over 8 + @ == if
-        dup 8 + @ over 16 + @ over 2 * 8 * halloc
+        dup 8 + @ over 16 + @ over 2 * 8 * blk_alloc
         with q cap h nd in
             # the front part runs to the end of the old buffer, the rest wrapped to its start
             nd @ q @ @ h @ 8 * + cap @ h @ - 8 * memcpy 2drop
             nd @ cap @ h @ - 8 * + q @ @ h @ 8 * memcpy 2drop
-            q @ @ hfree
+            q @ @ cap @ 8 * blk_free
             q @ nd @ !
             q @ 8 + cap @ 2 * !
             q @ 16 + 0 !

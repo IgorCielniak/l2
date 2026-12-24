@@ -100,4 +100,5 @@ word main
     dup 1 da_get puti cr
     dup 2 da_get puti cr
     da_free
+    0
 end

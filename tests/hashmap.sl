@@ -77,4 +77,5 @@ word main
     dup 1000000 hm_get drop puti cr  # 77
 
     hm_free
+    0
 end

@@ -17,7 +17,7 @@ word main
     l2_eval_last_failed if "failed" puts drop else puti cr end
     "strbuf " write_buf 0 "import stdlib.sl\nimport strbuf.sl\nword f 4 strbuf_new \"abcdefghij\" strbuf_append dup strbuf_len swap strbuf_free end f" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
-    "pq " write_buf 0 "import stdlib.sl\nimport pq.sl\nword f pq_new 5 50 pq_push 1 10 pq_push dup pq_pop nip swap pq_free end f" get_stack_top eval_env
+    "pq " write_buf 0 "import stdlib.sl\nimport pq.sl\nword f pq_new 5 50 pq_push 1 10 pq_push pq_pop nip swap pq_free end f" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
     "list " write_buf 0 "import stdlib.sl\n[ 4 5 6 ] dup @ swap 16 + @ +" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end

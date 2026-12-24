@@ -15,13 +15,15 @@
 # buffer grows as needed (to at least twice its size), so the address
 # strbuf_str returns is valid only until the next append.
 #
-# Layout (24 bytes, heap allocated):
+# Layout (24 bytes, heap allocated; the data is a blk.sl block, a mapping of
+# its own over BLK_BIG bytes):
 #   [sb + 0]   data address
 #   [sb + 8]   length
 #   [sb + 16]  capacity
 
 import stdlib.sl
 import hma.sl
+import blk.sl
 
 #strbuf_data [* | sb] -> [* | addr]
 # The address of the contents; it changes when the buffer grows.
@@ -42,7 +44,7 @@ word strbuf_new
     with cap in
         24 halloc
         dup 0 == if "strbuf: out of memory" die end
-        cap @ halloc
+        cap @ blk_alloc
         dup 0 == if "strbuf: out of memory" die end
         over swap !
         dup 8 + 0 !
@@ -53,7 +55,7 @@ end
 #strbuf_free [* | sb] -> [*]
 # Frees the buffer and its contents.
 word strbuf_free
-    dup strbuf_data hfree
+    dup strbuf_data over strbuf_cap blk_free
     hfree
 end
 
@@ -63,6 +65,14 @@ end
 # str_free.
 word strbuf_detach
     0 strbuf_append_char
+    dup strbuf_cap blk_big? if
+        # a mapping of its own: the string is copied to a block str_free takes
+        dup strbuf_len dup halloc
+        dup 3 pick strbuf_data 3 pick memcpy 2drop
+        2 pick strbuf_data 3 pick strbuf_cap blk_free
+        rot hfree
+        swap 1 - ret
+    end
     dup strbuf_data over strbuf_len 1 -
     rot hfree
 end
@@ -96,7 +106,7 @@ word strbuf_reserve
             dup 0 < if "strbuf: out of memory" die end
             sb @ strbuf_cap 2 * max
             with cap in
-                sb @ strbuf_data cap @ hrealloc
+                sb @ strbuf_data sb @ strbuf_cap cap @ blk_realloc
                 dup 0 == if "strbuf: out of memory" die end
                 sb @ swap !
                 sb @ 16 + cap @ !
@@ -109,10 +119,17 @@ word strbuf_reserve
 end
 
 #strbuf_append [*, sb, addr | len] -> [* | sb]
-# Appends the len bytes at addr, growing the buffer as needed.
+# Appends the len bytes at addr (which may be inside the buffer), growing
+# the buffer as needed.
 word strbuf_append
     with sb src n in
+        sb @ strbuf_data
         sb @ n @ strbuf_reserve
+        # a source inside the buffer follows it when it moved
+        over sb @ strbuf_data != if
+            src @ 2 pick - dup sb @ strbuf_len u< if sb @ strbuf_data + src swap ! else drop end
+        end
+        nip
         dup strbuf_data over strbuf_len + src @ n @ memcpy 2drop
         dup 8 + over strbuf_len n @ + !
     end

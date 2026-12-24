@@ -496,12 +496,13 @@ struct ToldToken
     field frames List*      # the expansions it is in
 end
 
-# An entry of a directory, as getdents64 gives it, its name after it.
+# An entry of a directory, as getdents64 gives it.
 struct DirEntry
     field ino int
     field off int
     field size u16
-    field type u8
+    field type u8           # 4 a directory, 8 a file
+    field name u8 1         # to its NUL
 end
 
 # A file's stat, as the kernel gives it (statbuf).

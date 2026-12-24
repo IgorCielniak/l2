@@ -3,15 +3,7 @@
 # types are the kinds of the words' effects (l2s_kinds.sl), the structs'
 # fields those l2s_structs.sl keeps.
 #
-# A function is an id into hd-tab, 72 bytes each: its entry, its C name
-# (address, length), its parameters (a list of 48 bytes each) and their
-# count, the word's inputs and outputs (cells), its result (a parameter's
-# record; 0: void) and its signature (0: none).
-#
-# A parameter: its name (address, length), its kind, how it is passed (0 its
-# value, 1 the address an output goes to), its cell (an input's from the
-# deepest, an output's likewise), and its place in a string (0 no string's,
-# 1 the characters, 2 the length).
+# A function is an id into hd-tab (HdFn), its parameters are HdPar's.
 
 global opt-hdr          # --emit-header
 global hd-file          # its FILE (0: beside the output)
@@ -38,7 +30,7 @@ struct HdPar
     field name_len int
     field kind int
     field out int           # it is the address of an output
-    field cell int          # the input's or the output's number
+    field cell int          # the input's or the output's number, from the deepest
     field part int          # of a string: 1 its address, 2 its length (else 0)
 end
 
@@ -51,7 +43,7 @@ struct HdFn
     field count int         # the parameters
     field ins int           # the cells the word takes and leaves
     field outs int
-    field result HdPar*     # what it returns (0: nothing)
+    field result HdPar*     # what it returns (0: void)
     field sig Sig*          # (0: the word has none)
 end
 

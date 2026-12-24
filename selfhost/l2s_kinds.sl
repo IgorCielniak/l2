@@ -1256,7 +1256,7 @@ end
 
 #kf-field-sig [* | sig:Sig] -> [*]
 # The signature of the word sw-read read (no size, offset or count), made
-# there (144 bytes).
+# there.
 word kf-field-sig
     sw-op @ match
         [1] => 1 1 [2] => 2 0 [3] => 1 1 [7] => 2 1 [8] => 2 1 [9] => 3 0

@@ -1118,7 +1118,7 @@ word md-outputs
         while re @ t @ tn @ pos @ regex_search_from do
             re @ 0 regex_group nip pos swap !
             re @ t @ 1 group trim to_lower
-            2dup "l2" streq 2swap "sl" streq or if
+            2dup "l2" streq -rot "sl" streq or if
                 re @ t @ 2 group strip-nl
                 2dup "^\\s*(?:#\\s*)?(?:docs:skip-check|l2-test:skip)\\b" REGEX_MULTILINE REGEX_ICASE bor
                 re-search? if 2drop else

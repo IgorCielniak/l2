@@ -1053,6 +1053,10 @@ word snippets-31
     "ct-modifier-place" "drop ct-modifier-place puts cr" "0 puti cr" mod-snip
     "ct-parser-local-kind" "word lk ct-parser-consume token-lexeme ct-parser-local-kind dup nil? if drop \"-\" end puts end\nimmediate compile-only"
         "1 2 \"s\" let a s:str in 4 with b in 2 for i in lk a lk b lk s lk i lk s.len lk nope end end end" snip
+    "ct-kind-define" "word kinds \"Vm\" \"distinct\" list-new \"int\" list-append ct-kind-define end\ncompile-only\ncompile-time kinds"
+        "3 as Vm let v:Vm in v puti cr end" snip
+    "ct-kind-info" "word ki \"str\" ct-kind-info \"parts\" map-get drop dup list-length puti 1 list-get puts \"nokind\" ct-kind-info nil? puti cr end\nimmediate compile-only"
+        "ki" snip
     "ct-parser-warning" "word pw \"heads up\" ct-parser-warning end\nimmediate compile-only" "pw 1 puti cr" snip
 end
 

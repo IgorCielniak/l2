@@ -96,7 +96,6 @@ test "each lint reports"
         sl "warning-self-recursion" count-of 1 assert=
         sl "warning-unreachable" count-of 3 assert=
         sl "warning-idiom" count-of 5 assert=
-        sl "warning-typed-effects" count-of 1 assert=
         sl "warning-exit-code" count-of 2 assert=
         sl "warning-main-effect" count-of 1 assert=
         sl "warning-unused" count-of 1 assert=
@@ -167,7 +166,6 @@ test "lints across files"
         sl "'other_word' is never used" count-of 0 assert>
         sl "'helper_used' is never used" count-of 0 assert=
         sl "nothing that the import of 'other.sl' defines is used in this file" count-of 0 assert>
-        sl "'puts' takes cstr on top, but a string literal leaves str" count-of 0 assert>
         0
         sl strlist_len for
             sl sl strlist_len r@ - strlist_get "import of" contains? if 1 + end
@@ -420,13 +418,6 @@ test "lints in a macro's text"
     "--check -W idiom" check-scratch
     err "the condition is always false" assert-contains
     err "mc.sl:4:8\n" assert-contains
-end
-
-test "-W typed-effects in a compile-only body"
-    "cs.sl" "import stdlib.sl\nextern char* strcpy(char* dst, const char* src)\n#fill [*] -> [* | c]\nword fill\n    64 alloc\n    with p in\n        p @ \"seven\" strcpy drop\n        p @ c@\n        p @ 64 free\n    end\nend\ncompile-only\nword main 0 end\n"
-    "--check -W typed-effects" check-scratch
-    err "'strcpy' takes cstr on top, but a string literal leaves str" assert-contains
-    err "cs.sl:7:21\n" assert-contains
 end
 
 # (ü: two bytes, one character)

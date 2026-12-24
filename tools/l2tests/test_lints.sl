@@ -649,6 +649,7 @@ word f
         x if drop 3 elif x 4 == if drop 4 end
         x if drop 5 else x if drop 6 end drop 7 end
         x 1 == if drop 8 else x if x 5 < else 0 end if drop 9 end end
+        x x 1 == if drop else if 10 else 11 end drop end
     end
 end
 word main 1 f puti cr 0 end
@@ -656,6 +657,14 @@ word main 1 f puti cr 0 end
     err "`else ... if ... end end` is `elif ... if ... end`" count_of 2 assert=
     err "e.sl:4:22" assert-contains
     err "e.sl:4:40" assert-contains
+end
+
+# A file of imports only is there for them.
+test "-W unused-import: a file that only imports"
+    "all.sl" "import stdlib.sl\nimport gvars.sl\n" write-scratch 2drop
+    "some.sl" "import all.sl\nimport float.sl\nglobal g\nword main 0 end\n" "-W unused-import" check-scratch
+    err "all.sl:" assert-not-contains
+    err "import of 'float.sl'" assert-contains
 end
 
 # A word of the program with the name of a built-in the lint calls: the

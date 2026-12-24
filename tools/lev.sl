@@ -19583,7 +19583,7 @@ end
 word mode-km
     let a n in
         g_umodes @ a n smap_get rot drop if ret end
-        drop "no mode " a n str_cat throw_msg 0
+        drop "no mode " a n str_cat throw_msg
     end
 end
 

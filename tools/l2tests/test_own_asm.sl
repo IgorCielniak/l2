@@ -317,7 +317,7 @@ word large-left-out?
 end
 
 #compare-object [*, source, source_len, tmp | tmp_len] -> [*, why, why_len | kind]
-# Whether the program's object (--artifact obj) has the same code, data and
+# Whether the program's object (--artifact obj) has the same code, data (.rodata too) and
 # relocations with --backend native as with --backend nasm.
 word compare-object
     let s sn t tn in
@@ -343,6 +343,7 @@ word compare-object
                 end
             end
             a ".data" elf-body b ".data" elf-body streq not if ".data differs" CMP_BAD ret end
+            a ".rodata" elf-body b ".rodata" elf-body streq not if ".rodata differs" CMP_BAD ret end
             a elf-relocs b elf-relocs
             let ra rb in
                 ra rb strlists= if "" CMP_OK ret end
@@ -369,7 +370,7 @@ end
 
 #nasm-asm [*, asm, asm_len, data | data_len] -> [*, addr | len]
 # The program's assembly for `nasm -f bin`, as the compiler runs NASM: bits
-# 64, smartalign's p6 alignment, its .text, .data and .bss at the
+# 64, smartalign's p6 alignment, its .text, .rodata, .data and .bss at the
 # executable's addresses (data) and aligned to 1, without .note sections,
 # globals and externs.
 word nasm-asm
@@ -382,11 +383,13 @@ word nasm-asm
                 sl @ swap strlist_get
                 2dup trim to_lower
                 with l ln lo lon in
-                    ".bss" ".data" ".text" 3 for
+                    ".rodata" ".bss" ".data" ".text" 4 for
                         let nm nmn in
                             lo @ lon @ "section " nm nmn str_cat starts_with? if
                                 "section " nm nmn str_cat " start=" str_cat
-                                d nm nmn elf-section dup if 16 + @ else drop 0 end int>s str_cat
+                                # (one the executable leaves out, empty: after its code)
+                                d nm nmn elf-section dup if 16 + @
+                                else drop d ".text" elf-section dup 16 + @ swap 32 + @ + end int>s str_cat
                                 nm nmn ".bss" streq if " nobits" str_cat end
                                 " align=1" str_cat ln swap ! l swap !
                             end
@@ -887,6 +890,22 @@ word dollar-program
     "word main zz 5 for puti cr end 0 end\n" str_cat
 end
 
+#rodata-program [*] -> [*, addr | len]
+# .rodata with alignments in it, given twice, before the strings and the
+# floats go there: a main printing two cells of it.
+word rodata-program
+    "import stdlib.sl\nimport float.sl\n:asm zz {\n    lea rax, [rel zr_q]\n    mov rax, [rax]\n"
+    "    sub r12, 8\n    mov [r12], rax\n    movzx rax, byte [rel zr_z]\n    sub r12, 8\n    mov [r12], rax\n    ret\n" str_cat
+    "section .rodata\n    db 1, 2, 3\n    align 8\nzr_q: dq 77\n    db 7\nsection .text\n    nop\n" str_cat
+    "section .rodata\n    align 16, db 9\nzr_z: db 5\nsection .text\n}\n;\n" str_cat
+    "word main zz puti cr puti cr \"ab\" puts 1.5 2.25 f+ fputln 0 end\n" str_cat
+end
+
+test "align in .rodata"
+    compiler-path "the compiler under test" require
+    rodata-program native-run "5\n77\nab\n3.750000\n" assert-str=
+end
+
 test "$ is its line's position, [abs LABEL] absolute under default rel"
     compiler-path "the compiler under test" require
     # (zd_b - zd_a; mov rax, [abs zd_a]'s first bytes 48 8b 04 25, no
@@ -906,6 +925,8 @@ test "strings, alignments, relocations, $: objects as nasm's"
     "reloc.sl" reloc-program write-scratch "reloc" scratch-path 2dup mkdir_p drop compare-object
     CMP_OK assert= "" assert-str=
     "dollar.sl" dollar-program write-scratch "dollar" scratch-path 2dup mkdir_p drop compare-object
+    CMP_OK assert= "" assert-str=
+    "rodata.sl" rodata-program write-scratch "rodata" scratch-path 2dup mkdir_p drop compare-object
     CMP_OK assert= "" assert-str=
 end
 

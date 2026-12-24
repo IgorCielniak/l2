@@ -5654,6 +5654,8 @@ word ir_sext_of
 end
 
 #ir_fold_known [* | b] -> [*]
+# (A load of a string literal's bytes is the constant: literals are
+# read-only, ir_literal_load.)
 word ir_fold_known
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -5669,6 +5671,15 @@ word ir_fold_known
                 v b @ 8 + @ id @ 120 * + !
                 p 0 !
                 q 0 !
+                r 0 !
+                v @ ci32@ 17 == if 1 else v @ ci32@ 18 == end if "ir_fold_literals" drop ir_pass_off not else 0 end if b @ v @ r ir_literal_load else 0 end if
+                    v @ 0 ci32!
+                    v @ 16 + r @ !
+                    v @ 24 + 0 !
+                    v @ 40 + 0 !
+                    v @ 8 + -1 dup v @ 32 + swap ci32! dup v @ 12 + swap ci32! ci32!
+                    i dup @ 1 + ! continue
+                end
                 r 0 !
                 unary v @ ci32@ 12 == if 1 else v @ ci32@ 13 == end if 1 else v @ ci32@ 26 == end !
                 v @ ci32@ 16 == if 1 else v @ ci32@ 35 == end if v @ 16 + @ 0 >= else 0 end if v @ 16 + @ 10 < else 0 end if

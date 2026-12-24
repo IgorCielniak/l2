@@ -464,7 +464,7 @@ global kd-last          # the kind of the let name read last
 # A note at the end of the log.
 word kd-note
     let what k cell a n in
-        lg-on @ lg-mute @ 0 == and lg-n @ lg-guards >= and k 0 > and not if ret end
+        lg-on @ lg-mute @ 0 == and lg-n @ lg-guards >= and k 0 >= and not if ret end
         kd-ntn @ kd-ntc @ == if
             kd-ntc @ 2 * 256 max
             let cap in

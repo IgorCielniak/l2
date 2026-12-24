@@ -702,3 +702,78 @@ S.size alloc let s:S in 1 s.a! s.a@ puti cr end
     out "33\n" assert-contains out "1\n" assert-contains
     err "the struct 'S' has no field 'b' (it has a, t)" assert-contains
 end
+
+const VARIANT "import enum.sl
+struct Pt field x i32 field y i32 end
+variant Shape case dot case rect w h:int case at p:Pt next:Shape end
+word main
+    7 9 Shape.rect let s:Shape in
+        s.rect.w@ puti 5 s.rect.h! s.rect.h@ puti s.rect.h.addr s - puti cr
+        s Shape.free
+    end
+    Pt.size halloc 0 Shape.at let s:Shape in
+        8 s.at.p@ let p:Pt in p.y! p.y@ puti end
+        s s.at.next! s.at.next@ s == puti cr
+        s.at.p@ hfree s Shape.free
+    end
+    0
+end
+"
+
+test-each "a variant's fields through a let name" ( "" ) ( "-O3 --Werror" ) ( "--ct-run-main" )
+    let a an in
+        "vari" VARIANT a an build
+        code 0 assert= err "" assert-str=
+        "vari" scratch-path scratch 2swap _sup_command run
+        out "7516\n81\n" assert-str=
+    end
+end
+
+test "the kinds of a variant's fields"
+    VARIANT "\nword f 0 let s:Shape in s.at.next@ let p:Pt in p drop end s s.at.p! end end\n" str_cat
+    "varik" 2swap "" build
+    code 0 assert=
+    err "'p' is a Pt; a Shape is stored in it" assert-contains
+    err "'Shape.at.p!' takes " assert-contains
+    err "2 warning(s) emitted" assert-contains
+    "import enum.sl\nvariant S case a x end\nword main 0 let s:S in s.a.y@ end 0 end\n"
+    "'s' is a S: the struct 'S' has no field 'a.y' (it has a.x)" fails
+end
+
+const RECORD "word field-map let name off type in map-new \"name\" name map-set \"offset\" off map-set \"type\" type map-set end end compile-only
+word mk
+    \"Rec\" 24 list-new
+    \"head.kind\" 0 \"u16\" field-map list-append \"head.pos\" 4 \"Point\" field-map list-append
+    \"next\" 16 \"Rec*\" field-map list-append
+    ct-struct-record
+end
+compile-only
+struct Point field x i32 field y i32 end
+compile-time mk
+"
+
+test "ct-struct-record: a struct compile-time code describes"
+    "recs" RECORD "#f [* | r:Rec] -> [* | p:Point]
+word f let r:Rec in r.head.pos.addr end end
+word main
+    24 alloc let r:Rec in
+        70001 r.head.kind! r.head.kind@ puti -3 r.head.pos.y! r f Point.y@ puti r r.next! r.next@ r == puti
+        r Rec.next.offset + @ r == puti cr r 24 free
+    end
+    0
+end
+" str_cat "--Werror -W all" "4465-311\n" runs
+    "recs" RECORD "word main 0 end\n" str_cat "--emit-structs" build
+    out "struct Rec 24 8 record
+field Rec.head.kind 0 2 - u16
+field Rec.head.pos 4 8 - Point
+field Rec.next 16 8 - Rec*
+" assert-contains
+    "word mk \"R\" 8 list-new \"x\" list-append ct-struct-record end compile-only\ncompile-time mk\nword main 0 end\n"
+    "error[ct-argument-type]: ct-struct-record: a field is a map of a name, an offset and a type" fails
+    "word mk \"R\" \"8\" list-new ct-struct-record end compile-only\ncompile-time mk\nword main 0 end\n"
+    "error[ct-argument-type]: ct-struct-record: the size must be an integer" fails
+    "word mk \"R\" 8 list-new map-new \"name\" \"a\" map-set \"offset\" 0 map-set \"type\" \"nope\" map-set list-append ct-struct-record end compile-only
+compile-time mk\nword main 0 end\n"
+    "error[parser-struct-invalid]: invalid type 'nope' of the field 'a' in struct 'R'" fails
+end

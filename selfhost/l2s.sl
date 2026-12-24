@@ -6240,7 +6240,7 @@ end
 #ct-effects [*] -> [*, addr | n]
 # The compile-time built-ins' effects, a line "NAME IN OUT" each.
 word ct-effects
-    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-kinds 2 1\nct-definition-kinds 1 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
+    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-kinds 2 1\nct-definition-kinds 1 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
 end
 # END CT EFFECTS
 
@@ -9010,8 +9010,8 @@ inline :asm tok-pc [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1cf8] } ;
 # backticks and the tokens between them, read as any) logged, each at its
 # position.
 word quote-log
-    tok @ tok-len @ tok-line @ cur @ src-end @ lineno @ mdepth @ mfloor @
-    with t n l oc oe ol od omf in
+    tok @ tok-len @ tok-line @ lex-keep
+    with t n l st in
         # (no position in it is one the reader can be put at)
         pl-off @ pl-off 1 !
         tok-len 1 ! tok-log-put tok-count tok-count @ 1 + ! pl-invalid
@@ -9020,8 +9020,8 @@ word quote-log
         tok t @ n @ + 1 - ! tok-len 1 ! tok-line lineno @ !
         tok-log-put tok-count tok-count @ 1 + !
         pl-off swap !
-        cur oc @ ! src-end oe @ ! lineno ol @ ! mdepth od @ ! mfloor omf @ !
-        tok t @ ! tok-len n @ ! tok-line l @ !
+        # (its tokens stay counted)
+        st @ lex-back-counted
     end
 end
 
@@ -9465,12 +9465,11 @@ end
 #peek-token [*] -> [*, addr | n]
 # The token after this one (read again by the next token).
 word peek-token
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
-    with c e l d t n tl otc in
+    lex-keep
+    with st in
         token
         tok @ tok-len @
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count otc @ !
+        st @ lex-back
     end
 end
 
@@ -12562,8 +12561,8 @@ end
 # A for loop's name (`for NAME in`), its two tokens read; 0 0 when the
 # loop has none (nothing read).
 word for-name
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
-    with c e l d t n tl otc in
+    lex-keep
+    with st in
         token
         tok-len @ 0 > if '_' name? with-reserved? not and else 0 end tok @ tok-len @
         with ok na nn in
@@ -12578,12 +12577,12 @@ word for-name
                             s @ tb-take str-text fail-here
                         end
                     end
+                    st @ lex-drop
                     na @ nn @ ret
                 end
             end
         end
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count otc @ !
+        st @ lex-back
         0 0
     end
 end
@@ -12857,9 +12856,9 @@ end
 word dfr-scan
     dfr-sstk @ 0 == if 4096 halloc dfr-sstk swap ! end
     dfr-nn 0 !
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
+    lex-keep
     0 0 0 0 0 -1
-    with c e l d t n tl otc depth sd has cond thr elm in
+    with st depth sd has cond thr elm in
         begin
             token
             tok-len @ 0 == if break end
@@ -12897,8 +12896,7 @@ word dfr-scan
             end
             thr @ 0 == if dfr-throws? if thr 1 ! end end
         again
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count otc @ !
+        st @ lex-back
         has @ cond @ thr @
     end
 end
@@ -15155,14 +15153,14 @@ word ws-pop
     end
 end
 
-#with-end-check-scan [*, line | column] -> [*]
+#with-end-check [*, line | column] -> [*]
 # The `with` there (its names read) has its `end` ahead,
 # as l2c looks for it before reading its block (else its error, at the
 # `with`): blocks opened after it are closed by theirs (the `if` an `elif`
 # waits for goes on its block), a struct's `end` its own.
-word with-end-check-scan
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0 0 0
-    with wl wc c e l d t n tl depth begins lists found in
+word with-end-check
+    lex-keep 0 0 0 0
+    with wl wc st depth begins lists found in
         ws-else -1 !
         begin
             token
@@ -15223,8 +15221,7 @@ word with-end-check-scan
                 end
             end
         again
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ !
+        st @ lex-back
         found @ not if
             dg-col wc @ ! dg-len 4 ! dg-line wl @ !
             # (dispatched to compiler.error's handlers, at the `with`, as
@@ -15238,9 +15235,6 @@ word with-end-check-scan
         end
     end
 end
-
-# (a look ahead: the tokens it reads are not the input's)
-word with-end-check tok-count @ >r with-end-check-scan r> tok-count swap ! end
 
 # (the outermost with's token: l2c's scan for its end finds an `end`
 # in a list, so the error's restore point is there)
@@ -16285,12 +16279,12 @@ end
 # run on a copy of the value, leaves a nonzero cell.  A string match takes
 # two cells.
 
-#header-ahead?-scan [*] -> [* | flag]
+#header-ahead? [*] -> [* | flag]
 # The [ read is a clause's header: [ ... ] followed by => or when
 # (the input as it was).
-word header-ahead?-scan
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @
-    with c e l d t n tl in
+word header-ahead?
+    lex-keep
+    with st in
         0
         begin
             token
@@ -16307,13 +16301,9 @@ word header-ahead?-scan
                 break
             end
         again
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ !
+        st @ lex-back
     end
 end
-
-# (a look ahead: the tokens it reads are not the input's)
-word header-ahead? tok-count @ >r header-ahead?-scan r> tok-count swap ! end
 
 # ---- A match told to -O3's SSA form ---------------------------------------
 #
@@ -16726,8 +16716,8 @@ end
 # ahead (l2c reads the whole match before it emits it): a '[' at the
 # match's depth, its first value before a ']' followed by => or when.
 word match-cells-ahead
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
-    with c e l d t n tl otc in
+    lex-keep mdepth @
+    with st d in
         0 0 0 0 1 0
         with depth hdr hk cand cells elm in
             begin
@@ -16764,8 +16754,7 @@ word match-cells-ahead
             again
             cells @
         end
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count otc @ !
+        st @ lex-back
     end
 end
 
@@ -17815,12 +17804,11 @@ end
 # A match in a macro's body followed by a clause, as l2c's parser reads
 # it: a [ whose pattern ends in ] and => or when.
 word mb-match-check
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
-    with d c e l md t n tl tc in
+    lex-keep
+    with d st in
         token
         "[" tok= if match-header? else 0 end
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth md @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count tc @ !
+        st @ lex-back
         not if
             d @ mb-note
             ct-tb-n @
@@ -18710,15 +18698,14 @@ word macro-event-read
             fr @ "definition-origin" e @ def-origin map-sput
             # (its tokens, read as the parser reads them)
             list-make
-            cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @ tok-count @
+            lex-keep
             ltok @ ltok-len @ ltok-line @ ltok-file @
-            with l oc oe ol omf ot otl otline otc lt ltl ltln ltf in
+            with l st lt ltl ltln ltf in
                 cur s @ ! src-end en @ ! mfloor mdepth @ !
                 l @ fr @ xm-tokens
                 mprof-to @ if e @ l @ @ tr-macro-tokens end
                 opt-mprev @ if l @ ta @ tn @ e @ macro-preview end
-                cur oc @ ! src-end oe @ ! lineno ol @ ! mfloor omf @ !
-                tok ot @ ! tok-len otl @ ! tok-line otline @ ! tok-count otc @ !
+                st @ lex-back
                 ltok lt @ ! ltok-len ltl @ ! ltok-line ltln @ ! ltok-file ltf @ !
                 map-make
                 with pl in
@@ -19108,9 +19095,10 @@ end
 # The tokens up to a (, and whether there is one (else the
 # input is as it was after the first).
 word read-prefix
-    pool-free @ 0 cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @
-    with pre np c e l d t n tl in
+    pool-free @ 0 lex-keep
+    with pre np st in
         tok @ tok-len @ prefix-token? not if
+            st @ lex-drop
             pre @ 0 0 ret
         end
         tok @ pool-cell tok-len @ pool-cell
@@ -19120,11 +19108,11 @@ word read-prefix
             with pa pn in
                 pa @ pn @ "(" s= if
                     token
+                    st @ lex-drop
                     pre @ np @ 1 ret
                 end
                 pa @ pn @ prefix-token? not if
-                    cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-                    tok t @ ! tok-len n @ ! tok-line tl @ !
+                    st @ lex-back-counted
                     pre @ 0 0 ret
                 end
                 token
@@ -25181,8 +25169,8 @@ end
 #syntax-tokens [* | rec] -> [* | list]
 # Syntax's tokens (its text read as the source is).
 word syntax-tokens-read
-    cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @ list-make tok-count @
-    with r oc oe ol omf ot otl otline l otc in
+    lex-keep list-make
+    with r st l in
         cur r @ 8 + ! src-end r @ 8 + r @ @ + ! mfloor mdepth @ !
         begin
             token
@@ -25208,10 +25196,8 @@ word syntax-tokens-read
             end
             l @ 3 tok-value dup r @ syn-place list-push
         again
-        cur oc @ ! src-end oe @ ! lineno ol @ ! mfloor omf @ !
-        tok ot @ ! tok-len otl @ ! tok-line otline @ !
         # (a Syntax's text read: not the parser's tokens)
-        tok-count otc @ !
+        st @ lex-back
         l @
     end
 end
@@ -27733,12 +27719,11 @@ end
 #ct-compile-text [*, addr | n] -> [*]
 # Compiled as code (of a quotation's $( )).
 word ct-compile-text-read
-    cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @
-    with a n oc oe ol omf ot otl otline in
+    lex-keep
+    with a n st in
         cur a @ ! src-end a @ n @ + ! mfloor mdepth @ !
         ct-seq 4 ct-expect
-        cur oc @ ! src-end oe @ ! lineno ol @ ! mfloor omf @ !
-        tok ot @ ! tok-len otl @ ! tok-line otline @ !
+        st @ lex-back-counted
     end
 end
 
@@ -28398,11 +28383,11 @@ word ct-compile
 end
 
 word ct-compile-body-read
-    cur @ src-end @ lineno @ file @ mfloor @ tok @ tok-len @ tok-line @
+    lex-keep
     cg-base @ cg-n @ cg-locfloor @ cg-slots @ cg-slot @ cg-params @ cg-else @
-    cg-loop @ cg-cont @ cg-fixfloor @ cg-mdepth @ cg-loopm @ cg-mtop @ tok-count @ ctb-floor @
+    cg-loop @ cg-cont @ cg-fixfloor @ cg-mdepth @ cg-loopm @ cg-mtop @ ctb-floor @
     cli-floor @
-    with r oc oe ol of omf ot otl otline ob ocn olf osl osn opa oel olp oct off omd olm omt otc ocf
+    with r st ob ocn olf osl osn opa oel olp oct off omd olm omt ocf
             ocl in
         # (the loops of the body around it hidden from it)
         cli-floor cli-n @ !
@@ -28426,15 +28411,13 @@ word ct-compile-body-read
         dup cg-slots @ !
         dup 8 + cg-n @ !
         cg-base @ over 16 + cg-n @ 16 * copy-bytes
-        cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! mfloor omf @ !
-        tok ot @ ! tok-len otl @ ! tok-line otline @ !
         cg-base ob @ ! cg-n ocn @ ! cg-locfloor olf @ ! cg-slots osl @ ! cg-slot osn @ !
         cg-params opa @ ! cg-else oel @ ! cg-loop olp @ ! cg-cont oct @ ! cg-fixfloor off @ !
         cg-mdepth omd @ ! cg-loopm olm @ ! cg-mtop omt @ !
         ctb-n ctb-floor @ ! ctb-floor ocf @ !
         cli-n cli-floor @ ! cli-floor ocl @ !
         # (the body's text read: not the parser's tokens)
-        tok-count otc @ !
+        st @ lex-back
     end
 end
 
@@ -28565,6 +28548,46 @@ word lex-load
         cur m @ @ ! src-end m @ 8 + @ ! lineno m @ 16 + @ ! mdepth m @ 24 + @ !
         tok m @ 32 + @ ! tok-len m @ 40 + @ ! tok-line m @ 48 + @ !
     end
+end
+
+global lx-free      # the records lex-back gave back, the first 8 bytes of each the next
+
+#lex-keep [*] -> [* | st]
+# The input's state in a record of its own, for one lex-back or lex-drop:
+# all a look ahead, or a text read on its own, changes of it.
+word lex-keep
+    lx-free @ dup if lx-free over @ ! else drop 80 halloc end
+    let m in
+        m lex-save
+        m 56 + tok-count @ ! m 64 + mfloor @ ! m 72 + file @ !
+        m
+    end
+end
+
+#lex-back [* | st] -> [*]
+# The state put back (the tokens read since then are read again), the
+# record given back.
+word lex-back
+    let m in
+        tok-count m 56 + @ !
+        m lex-back-counted
+    end
+end
+
+#lex-back-counted [* | st] -> [*]
+# The same, the tokens read since then counted as read.
+word lex-back-counted
+    let m in
+        m lex-load
+        mfloor m 64 + @ ! file m 72 + @ !
+        m lex-drop
+    end
+end
+
+#lex-drop [* | st] -> [*]
+# The record given back, the input as it is.
+word lex-drop
+    let m in m lx-free @ ! lx-free m ! end
 end
 
 #save-push [*] -> [* | addr]
@@ -29797,12 +29820,12 @@ word match-header
     end
 end
 
-#match-header?-scan [*] -> [* | flag]
+#match-header? [*] -> [* | flag]
 # The tokens after a [ are a clause's pattern (a ] that => or
 # when follows).
-word match-header?-scan
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0
-    with c e l d t n tl r in
+word match-header?
+    lex-keep 0
+    with st r in
         begin
             token
             tok-len @ 0 == if
@@ -29818,14 +29841,10 @@ word match-header?-scan
                 break
             end
         again
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ !
+        st @ lex-back
         r @
     end
 end
-
-# (a look ahead: the tokens it reads are not the input's)
-word match-header? tok-count @ >r match-header?-scan r> tok-count swap ! end
 
 # A match: per clause, its pattern tried (18, to the next clause when it
 # does not fit), its guard (19), the input taken (20), its body, the
@@ -29889,8 +29908,8 @@ word ct-match
                     end
                     dflt 1 !
                     # (a body of _ alone: what it was once, an error)
-                    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
-                    with c e l d t n tl otc in
+                    lex-keep
+                    with st in
                         token
                         "_" tok= if
                             tok @ tok-len @ tok-line @
@@ -29907,8 +29926,7 @@ word ct-match
                                 end
                             end
                         end
-                        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-                        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count otc @ !
+                        st @ lex-back
                     end
                     23 0 cg-op
                 else
@@ -33338,13 +33356,12 @@ word rw-freeze
     # (read again: its events and previews were given when it was read, as
     # l2c's)
     events-off @ ct-reread @ opt-mprev @
-    cur @ src-end @ lineno @ file @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
-    with e evo rr mp oc oe ol of od ot otl otline otc in
+    lex-keep
+    with e evo rr mp st in
         events-off 1 ! ct-reread 1 ! opt-mprev 0 !
         e @ ct-code-of drop
         events-off evo @ ! ct-reread rr @ ! opt-mprev mp @ !
-        cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! mdepth od @ !
-        tok ot @ ! tok-len otl @ ! tok-line otline @ ! tok-count otc @ !
+        st @ lex-back
     end
     rw-freezing 0 !
 end
@@ -33468,11 +33485,10 @@ end
 # as in l2c: its errors are reported then, and the rewrites and token hooks
 # of then apply to it (a word not defined yet is found when it runs).
 word ct-eager
-    cur @ src-end @ lineno @ file @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
-    with r oc oe ol of od ot otl otline otc in
+    lex-keep
+    with r st in
         r @ ct-code drop
-        cur oc @ ! src-end oe @ ! lineno ol @ ! file of @ ! mdepth od @ !
-        tok ot @ ! tok-len otl @ ! tok-line otline @ ! tok-count otc @ !
+        st @ lex-back
     end
 end
 
@@ -43402,12 +43418,11 @@ word checks-enter
         # (--debug: the checks belong to the body's first line, as l2c's: a
         # debugger's breakpoint on the word stops in its source)
         opt-debug @ opt-rs @ opt-ds @ or and obuf @ code == and file @ 0 != and if
-            tok @ tok-len @ tok-line @ cur @ src-end @ lineno @ mdepth @ tok-count @
-            with ot otn ol oc oe oln od otc in
+            lex-keep
+            with st in
                 token
                 dw-start
-                cur oc @ ! src-end oe @ ! lineno oln @ ! mdepth od @ !
-                tok ot @ ! tok-len otn @ ! tok-line ol @ ! tok-count otc @ !
+                st @ lex-back
             end
         end
         opt-rs @ if
@@ -47764,8 +47779,8 @@ end
 word wa-open wa-block -1 ! end
 
 word ct-word-ahead-scan
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ 0 0 0 0 0 0 tok-count @ 0
-    with c e l d t n tl seen ac ae al ad inq otc depth in
+    lex-keep 0 0 0 0 0 0 0
+    with st seen ac ae al ad inq depth in
         0 wa-open
         begin
             token
@@ -47791,6 +47806,7 @@ word ct-word-ahead-scan
                     rd-tok et-a @ ! rd-len et-n @ ! rd-line et-l @ !
                     # (the body read, to its end: the modifier is read again)
                     tok-count tok-pc @ !
+                    st @ lex-drop
                     1 ret
                 end
             end
@@ -47820,10 +47836,8 @@ word ct-word-ahead-scan
                 et-a tok @ ! et-n tok-len @ ! et-l tok-line @ !
             end
         again
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ !
         # (the tokens read ahead are read again)
-        tok-count otc @ !
+        st @ lex-back
         0
     end
 end
@@ -47966,7 +47980,7 @@ word ct-builtin-id
         ["ct-event-current"] => 410 ["ct-plugin-arg"] => 411
         ["ct-def-ops"] => 412 ["ct-def-tree"] => 413 ["ct-def-replace"] => 414
         ["ct-kind-define"] => 373 ["ct-kind-info"] => 374
-        ["ct-definition-set-kinds"] => 375 ["ct-definition-kinds"] => 376
+        ["ct-definition-set-kinds"] => 375 ["ct-definition-kinds"] => 376 ["ct-struct-record"] => 377
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -48993,7 +49007,7 @@ word add-builtins
         "ct-output-append-text-preamble ct-output-clear-bss ct-output-clear-data " pa @ pn @ l @ add-builtin-names
         "ct-output-clear-text-preamble ct-output-set-bss ct-output-set-data " pa @ pn @ l @ add-builtin-names
         "ct-output-set-text-preamble ct-parser-checkpoint " pa @ pn @ l @ add-builtin-names
-        "ct-parser-collect-block ct-scope-on-exit ct-kind-define ct-kind-info ct-definition-kinds ct-definition-set-kinds " pa @ pn @ l @ add-builtin-names
+        "ct-parser-collect-block ct-scope-on-exit ct-kind-define ct-kind-info ct-definition-kinds ct-definition-set-kinds ct-struct-record " pa @ pn @ l @ add-builtin-names
         "ct-parser-clear-token-hook ct-parser-collect-balanced " pa @ pn @ l @ add-builtin-names
         "ct-parser-collect-until ct-parser-consume ct-parser-current ct-parser-eof? " pa @ pn @ l @ add-builtin-names
         "ct-parser-error ct-parser-error-at ct-parser-expected ct-parser-get-pos " pa @ pn @ l @ add-builtin-names
@@ -51055,7 +51069,7 @@ word ct-builtin
         [412] => 0 b-def-tree [413] => 1 b-def-tree [414] => 2 b-def-tree
         [370] => b-local-kind [371] => b-collect-block [372] => b-scope-on-exit
         [373] => b-kind-define [374] => b-kind-info
-        [375] => b-def-set-kinds [376] => b-def-kinds
+        [375] => b-def-set-kinds [376] => b-def-kinds [377] => b-struct-record
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end
@@ -53520,13 +53534,12 @@ end
 # the error reads on), then the error of the definitions it makes there,
 # at its name.
 word cstruct-in-def
-    cur @ src-end @ lineno @ mdepth @ tok @ tok-len @ tok-line @ tok-count @
-    with u c e l d t n tl otc in
+    lex-keep
+    with u st in
         # (the name's place: the token after the keyword)
         token
         tok @ tok-len @ tok-line @ tok-column
-        cur c @ ! src-end e @ ! lineno l @ ! mdepth d @ !
-        tok t @ ! tok-len n @ ! tok-line tl @ ! tok-count otc @ !
+        st @ lex-back
         with na nn nl nc in
             u @ 2 bor compile-cstruct
             tok na @ ! tok-len nn @ ! tok-line nl @ !
@@ -54558,10 +54571,94 @@ word ad-mid-make
     end
 end
 
+#ad-digits [*, a | e] -> [*, n | flag]
+# The text is a decimal number of 1 to 9 digits.
+word ad-digits
+    let a e in
+        e a - 1 < e a - 9 > or if 0 0 ret end
+        0
+        a
+        while dup e < do
+            dup c@ '0' - dup 0 < over 9 > or if 2drop drop 0 0 ret end
+            rot 10 * + swap 1 +
+        end
+        drop 1
+    end
+end
+
+#ad-rsp-at [*, s | t] -> [* | k]
+# The line's rsp in brackets: the k of its [rsp + k] (0: [rsp]; -1: another
+# form).
+word ad-rsp-at
+    let s t in
+        s t s - "[rsp" index_of
+        let i in
+            i 0 < if -1 ret end
+            s i + 4 +
+            begin
+                dup t >= if drop -1 ret end
+                dup c@ ']' == if drop 0 ret end
+                dup c@ 32 == if 1 + else break end
+            again
+            dup c@ '+' != if drop -1 ret end
+            1 +
+            while dup t < if dup c@ 32 == else 0 end do 1 + end
+            dup
+            while dup t < if dup c@ ']' != else 0 end do 1 + end
+            ad-digits not if drop -1 end
+        end
+    end
+end
+
+#ad-rsp-ok? [*, addr | n] -> [* | flag]
+# The body uses the native stack only for room of its own: every line with
+# rsp in it takes room (`sub rsp, N`), gives it back (`add rsp, N`), or
+# reads rsp or [rsp + K] in the room there is.  (What is above its return
+# address is the caller's frame, laid out otherwise at -O3.)
+word ad-rsp-ok?
+    with a n in
+        a @ n @ "rsp" has-text? not if 1 ret end
+        a @ n @ + a @ 0
+        with e p room in
+            while p @ e @ < do
+                p @ e @ ad-line-at
+                let nx s t in
+                    s t "rsp" ad-has? if
+                        s t s - "sub rsp, " starts? if
+                            s 9 + t ad-digits not if drop 0 ret end
+                            room @ + room swap !
+                        elif s t s - "add rsp, " starts? if
+                            s 9 + t ad-digits not if drop 0 ret end
+                            room @ swap - dup 0 < if drop 0 ret end
+                            room swap !
+                        else
+                            room @ 0 == s t s - "xchg" starts? or if 0 ret end
+                            # (its first operand is not rsp)
+                            s
+                            while dup t < if dup c@ 32 != else 0 end do 1 + end
+                            while dup t < if dup c@ 32 == else 0 end do 1 + end
+                            t over - "rsp" starts? if 0 ret end
+                            s t "[" ad-has? if
+                                s t ad-rsp-at
+                                dup 0 < if drop 0 ret end
+                                # (lea may give the room's end)
+                                room @ s t s - "lea " starts? if 1 + end >= if 0 ret end
+                            end
+                        end
+                    end
+                    p nx !
+                end
+            end
+        end
+        1
+    end
+end
+
 #ad-wr? [*, entry | rec] -> [* | flag]
 # -O3 writes a register entry wr_NAME beside it: the SSA form on, a body
 # not copied where it is called, at most 6 inputs in registers and one new
-# value stored, nothing of the stacks' registers in the body.
+# value stored, nothing of the stacks' registers in the body but room of its
+# own on the native stack (ad-rsp-ok?).
 word ad-wr?
     with e r in
         ssa-on? not opt-leak @ or if 0 ret end
@@ -54584,8 +54681,9 @@ word ad-wr?
         end
         r @ ad-mid @ str-text
         with a n in
-            a @ n @ "r12" has-text? a @ n @ "r13" has-text? or a @ n @ "rsp" has-text? or
-            a @ n @ "rbp" has-text? or a @ n @ "ebp" has-text? or a @ n @ "esp" has-text? or not
+            a @ n @ "r12" has-text? a @ n @ "r13" has-text? or
+            a @ n @ "rbp" has-text? or a @ n @ "ebp" has-text? or a @ n @ "esp" has-text? or
+            if 0 else a @ n @ ad-rsp-ok? end
         end
     end
 end
@@ -60725,7 +60823,8 @@ word epilogue
     c-cbs @ opt-lib @ not and own-start @ not and if put-threads-init end
     put-gs-start
     opt-rtx @ mod-on @ not and if "l2s_lib_text_hi:" say end
-    "section .data" say
+    # (the strings and floats: read-only)
+    "section .rodata" say
     # (the strings the code kept names: none of the dropped words' only)
     str-used
     with used in
@@ -60751,6 +60850,7 @@ word epilogue
         used @ if used @ hfree end
     end
     put-flts
+    "section .data" say
     put-late-matches
     opt-se @ if
         # (meta.sl's `extern l2_source_catalog:weak` made a comment: the
@@ -69159,12 +69259,29 @@ word ao-rule-b
     end
 end
 
-# C: code after jmp, ret or ud2, up to the next label.
+#ao-reached? [* | i] -> [* | flag]
+# The line may be reached, or be data that is read, whatever is before it:
+# a label, also with something after it on the line, or another section.
+word ao-reached?
+    dup ao-label? if drop 1 ret end
+    ao-line ao-trim
+    let a n in
+        a n "section" starts? a n "segment" starts? or if 1 ret end
+        n for
+            a n + r@ - c@
+            dup ':' == if drop 1 ret end
+            ao-label-char? not if 0 ret end
+        end
+        0
+    end
+end
+
+# C: code after jmp, ret or ud2, up to the next label or section.
 word ao-rule-c
     0 0
     with i dead in
         while i @ ao-ln @ < do
-            i @ ao-label? if dead 0 ! end
+            dead @ if i @ ao-reached? if dead 0 ! end end
             i @ ao-code-line? if
                 i @ ao-parse-line
                 with parsed in
@@ -73107,26 +73224,37 @@ word oa-fill
     end
 end
 
+#oa-align-data [*, buf, amount, fill | from] -> [*]
+# A data section's align: the bytes added to its buffer, in which the
+# section starts at from.
+word oa-align-data
+    with buf amt fill from in
+        buf @ 8 + @ from @ - dup amt @ 1 - + amt @ neg band swap -
+        with pad in
+            fill @ 1 == if
+                buf @ pad @ oa-nops-data
+            else
+                buf @ pad @ oa-room
+                buf @ @ buf @ 8 + @ + pad @ fill @ 0xff band memset_bytes
+                buf @ 8 + dup @ pad @ + !
+            end
+        end
+    end
+end
+
 #oa-align [*, amount | fill] -> [*]
 # Align (fill: 1 NOPs, 0x100 bor a byte that byte), alignb (0x100:
 # zeros).
 word oa-align
     with amt fill in
-        oa-sect @ 5 >= if "only data in " oa-sect @ 5 - oa-gname oa-fail2 ret end
+        # (.rodata, 9, is placed at 16 bytes)
+        oa-sect @ 9 == amt @ 16 <= and not oa-sect @ 5 >= and if "only data in " oa-sect @ 5 - oa-gname oa-fail2 ret end
         oa-sect @ 1 == if 4 amt @ fill @ 0 oa-item amt @ oa-tal @ > if oa-tal amt @ ! end end
         oa-sect @ 2 == if
             amt @ oa-dal @ > if oa-dal amt @ ! end
-            oa-db 8 + @ dup amt @ 1 - + amt @ neg band swap -
-            with pad in
-                fill @ 1 == if
-                    oa-db pad @ oa-nops-data
-                else
-                    oa-db pad @ oa-room
-                    oa-db @ oa-db 8 + @ + pad @ fill @ 0xff band memset_bytes
-                    oa-db 8 + dup @ pad @ + !
-                end
-            end
+            oa-db amt @ fill @ 0 oa-align-data
         end
+        oa-sect @ 9 == if oa-gb amt @ fill @ 4 oa-gstart oa-align-data end
         oa-sect @ 3 == if
             oa-bssn dup @ amt @ 1 - + amt @ neg band !
             amt @ oa-bssal @ > if oa-bssal amt @ ! end
@@ -79983,7 +80111,7 @@ word np-directives
                                                             na @ nn @ ".note.GNU-stack" s=
                                                             with note in
                                                                 note @ na @ nn @ ".text" s= or na @ nn @ ".data" s= or
-                                                                na @ nn @ ".bss" s= or not if 0 ret end
+                                                                na @ nn @ ".bss" s= or na @ nn @ ".rodata" s= or not if 0 ret end
                                                                 note @ if cx @ 56 + la @ ! cx @ 64 + ln @ ! end
                                                             end
                                                         end

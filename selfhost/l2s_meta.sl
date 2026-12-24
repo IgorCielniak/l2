@@ -1005,13 +1005,29 @@ word pm-enum-map
     end
 end
 
+#pm-variant? [* | struct] -> [* | flag]
+# The record is of one of enum.sl's variants.
+word pm-variant?
+    sr-ent
+    let s in
+        s 32 + @ 3 != if 0 ret end
+        ct-tb-n @
+        let b in
+            "enum.type:" tb-append s @ s 8 + @ tb-append
+            b tb-take str-text
+        end
+        let ka kn in pm-store ka kn pm-get 0 != end
+    end
+end
+
 #pm-types [*] -> [* | list]
 # The program's types: maps {name form size align file line fields}, the
 # structs, then enum.sl's.
 word pm-types
     list-make
     let l in
-        sr-n @ for i in l 8 i pm-struct-map list-push end
+        # (a variant's record is listed with enum.sl's)
+        sr-n @ for i in i pm-variant? not if l 8 i pm-struct-map list-push end end
         pm-store
         let st in
             st "enum.types" pm-get

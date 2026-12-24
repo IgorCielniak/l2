@@ -12795,20 +12795,20 @@ global dfr-rep      # the text read is ct-scope-on-exit's tokens
 # the source that ends at end, 0 for nowhere.
 word dfr-find
     let c t e in
-        c
-        while dup t < do
-            dup c@ 'd' == if
-                dup 5 + e <= if
-                    dup 5 "defer" s= if
-                        dup c > if dup 1 - c@ 33 < else 1 end
-                        over 5 + e < if over 5 + c@ 33 < else 1 end and
-                        if ret end
-                    end
-                end
-            end
-            1 +
+        # (a match starts before to)
+        t 4 + e min
+        let last in
+            c
+            begin
+                dup last over - "defer" text-find
+                dup 0 < if 2drop 0 ret end
+                +
+                dup c > if dup 1 - c@ 33 < else 1 end
+                over 5 + e < if over 5 + c@ 33 < else 1 end and
+                if ret end
+                1 +
+            again
         end
-        drop 0
     end
 end
 
@@ -12851,6 +12851,9 @@ end
 # none); a scan reads only what that does not cover.
 word dfr-kept-ahead?
     dfr-tab8 @ 0 == if DeferText.size 8 * halloc dup DeferText.size 8 * 0 fill-bytes dfr-tab8! end
+    # (a short one, an inline word's body: read each time, or many of them
+    # would take the place of the long ones)
+    2dup swap - 1024 < if over swap dup dfr-find 0 != nip ret end
     -1
     let c e k in
         8 for dfr-tab8 @ r@ 1 - DeferText.[] DeferText.end@ e == if r@ 1 - k! end end
@@ -21888,20 +21891,45 @@ word ns-only-scan
     end
 end
 
+global ns-chains    # the names with a prefix, by ns-chain-of (256 chains of AliasName, the first first)
+
+#ns-chain-of [*, addr:ptr | n:int] -> [* | chain:ptr]
+# The chain of the names that start as the text does up to its first '.'
+# (a name's, and a struct's that it is a word of).
+word ns-chain-of
+    0
+    let a n h in
+        n for
+            a c@
+            let c in
+                c '.' == if break end
+                h 31 * c + h!
+            end
+            a 1 + a!
+        end
+        h dup 8 shr bxor 255 band 8 * ns-chains @ +
+    end
+end
+wrapping
+
 #ns-firsts [*] -> [*, lo | hi]
 # The first bytes (128 to 255 as 0 to 127) of the names with a prefix, a
-# bit each.
+# bit each; the names in their chains.
 word ns-firsts
+    ns-chains @ 0 == if 2048 halloc ns-chains! end
+    ns-chains @ 2048 0 fill-bytes
     0 0
     let lo hi in
-        nanames @ upto
-            anames entry
+        nanames @ for
+            r@ 1 - anames entry
             let e:AliasName in
                 e.prefix_len@ if
                     e.name@ c@
                     let c in
                         c 64 band if hi 1 c 63 band shl bor hi! else lo 1 c 63 band shl bor lo! end
                     end
+                    e.name@ e.name_len@ ns-chain-of
+                    let h in h @ e.next! h e ! end
                 end
             end
         end
@@ -21911,29 +21939,22 @@ end
 
 #ns-hit [*, addr:ptr, n:int, lo | hi] -> [* | entry]
 # The name's entry with a prefix (or a struct's whose words NAME.FIELD...
-# it is): 0 for none (lo and hi ns-firsts').
+# it is), the first: 0 for none (lo and hi ns-firsts').
 word ns-hit
     3 pick c@
     let c in c 64 band if nip else drop end c 63 band shr 1 band end
     0 == if 2drop 0 ret end
-    let a n in
-        nanames @ for
-            nanames @ r@ - anames entry
-            let e:AliasName in
-                e.prefix_len@ if
-                    e.name@ e.name_len@
-                    let ea en in
-                        ea en a n s= if
-                            e ret
-                        end
-                        e.struct@ n en 1 + > and if
-                            a en ea en s= a en + c@ '.' == and if
-                                e ret
-                            end
-                        end
-                    end
+    2dup ns-chain-of @
+    let a n e:AliasName in
+        while e 0 != do
+            e.name@ e.name_len@
+            let ea en in
+                ea en a n s= if e ret end
+                e.struct@ n en 1 + > and if
+                    a en ea en s= a en + c@ '.' == and if e ret end
                 end
             end
+            e.next@ e!
         end
         0
     end
@@ -37057,24 +37078,74 @@ inline word asm-code-size 0x10000000 end
 inline :asm asm-data-base [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x33a0] } ;
 inline word asm-data-size 0x40000000 end
 
-#has-text? [*, addr:ptr, n:int, sa | sn] -> [* | flag:flag]
-# The text has sa sn in it (a scan for its first byte, then the rest
-# compared: the assembly is searched so, and a compare at each place,
-# slow to start, made that a part of a large program's build).
-:asm has-text? [*, addr:ptr:rsi, n:int:rcx, sa:r8 | sn:r9] -> [* | flag:flag:rax] {
-    xor eax, eax
+#text-find [*, addr:ptr, n:int, sub-addr | sub-n] -> [* | index]
+# Where the text first has the other in it (-1: nowhere).
+# (The assembly and the sources are searched so: 16 places at a time for
+# the two bytes it starts with, the rest compared where they are.  The 17
+# bytes read are the text's: 16 places are left, and the other is 2 or more.)
+:asm text-find [*, addr:ptr:rsi, n:int:rcx, sa:r8 | sn:r9] -> [* | index:rax] {
+    mov rdi, rsi
+    sub rcx, r9            ; the last place it can be at
+    jl .none
     test r9, r9
-    jle .yes
-    sub rcx, r9
-    jl .done
+    jle .found
     movzx edx, byte [r8]
+    cmp r9, 2
+    jb .scan
+    cmp rcx, 15
+    jl .scan
+    imul edx, edx, 0x01010101
+    movd xmm1, edx
+    pshufd xmm1, xmm1, 0
+    movzx edx, byte [r8 + 1]
+    imul edx, edx, 0x01010101
+    movd xmm2, edx
+    pshufd xmm2, xmm2, 0
+.block:
+    movdqu xmm0, [rsi]
+    movdqu xmm3, [rsi + 1]
+    pcmpeqb xmm0, xmm1
+    pcmpeqb xmm3, xmm2
+    pand xmm0, xmm3
+    pmovmskb edx, xmm0
+    test edx, edx
+    jnz .places
+.next_block:
+    add rsi, 16
+    sub rcx, 16
+    cmp rcx, 15
+    jge .block
+    movzx edx, byte [r8]
+    test rcx, rcx
+    jns .scan
+    jmp .none
+.places:
+    bsf eax, edx
+    add rax, rsi
+    mov r10d, 2
+.tail:
+    cmp r10, r9
+    jae .at
+    movzx r11d, byte [rax + r10]
+    cmp r11b, [r8 + r10]
+    jne .not_there
+    inc r10
+    jmp .tail
+.at:
+    mov rsi, rax
+    jmp .found
+.not_there:
+    lea eax, [rdx - 1]
+    and edx, eax
+    jnz .places
+    jmp .next_block
 .scan:
     cmp [rsi], dl
     jne .next
     mov r10d, 1
 .rest:
     cmp r10, r9
-    jae .yes
+    jae .found
     movzx r11d, byte [rsi + r10]
     cmp r11b, [r8 + r10]
     jne .next
@@ -37084,27 +37155,19 @@ inline word asm-data-size 0x40000000 end
     inc rsi
     dec rcx
     jns .scan
+.none:
+    mov rax, -1
     jmp .done
-.yes:
-    mov eax, 1
+.found:
+    mov rax, rsi
+    sub rax, rdi
 .done:
 }
 ;
 
-#text-find [*, addr:ptr, n:int, sub-addr | sub-n] -> [* | index]
-# Where the text first has the other in it (-1: nowhere).
-word text-find
-    let a n sa sn in
-        0
-        let i in
-            while i sn + n <= do
-                a i + sn sa sn s= if i ret end
-                i 1 + i!
-            end
-        end
-        -1
-    end
-end
+#has-text? [*, addr:ptr, n:int, sa | sn] -> [* | flag:flag]
+# The text has sa sn in it.
+word has-text? text-find 0 >= end
 
 #cmd-str [*, dst:ptr, addr:ptr | n:int] -> [* | next]
 # The text copied to dst, a 0 after it (next: past the 0).
@@ -47842,21 +47905,61 @@ struct LinePlace
     field line int
 end
 
+#count-lines [*, addr:ptr | n:int] -> [* | count:int]
+# The '\n's in the text (16 bytes at a time).
+:asm count-lines [*, addr:ptr:rsi | n:int:rcx] -> [* | count:int:rax] {
+    xor eax, eax
+    sub rcx, 16
+    jl .tail
+    mov edx, 0x0a0a0a0a
+    movd xmm1, edx
+    pshufd xmm1, xmm1, 0
+    pxor xmm3, xmm3
+    pxor xmm4, xmm4        ; the count, in its two halves
+.block:
+    movdqu xmm0, [rsi]
+    pcmpeqb xmm0, xmm1     ; (-1 for each)
+    pxor xmm2, xmm2
+    psubb xmm2, xmm0
+    psadbw xmm2, xmm3
+    paddq xmm4, xmm2
+    add rsi, 16
+    sub rcx, 16
+    jge .block
+    movq rax, xmm4
+    psrldq xmm4, 8
+    movq rdx, xmm4
+    add rax, rdx
+.tail:
+    add rcx, 16
+    jle .done
+.byte:
+    cmp byte [rsi], 10
+    jne .no
+    inc rax
+.no:
+    inc rsi
+    dec rcx
+    jnz .byte
+.done:
+}
+;
+
 #file-line-of [*, file:File | addr:ptr] -> [* | line:int]
 # The line of the byte in the file's text (from 1).
 word file-line-of
     line-rec @ 0 == if line-rec 32 zero-pages ! end
     line-rec @
     let f:File a r:LinePlace in
-        # (counted on from the last place asked for, when it is before this
-        # one in the same text)
+        # (counted from the last place asked for, when it is nearer than the
+        # start of the same text)
         1 f.start@
-        r.file@ f == r.start@ f.start@ == and r.at@ a <= and if 2drop r.line@ r.at@ end
+        r.file@ f == r.start@ f.start@ == and r.at@ a <= r.at@ a - a f.start@ - < or and if 2drop r.line@ r.at@ end
         let l p in
-            while p a < do
-                p c@ '\n' == if l 1 + l! end
-                p 1 + p!
-            end
+            # (a place before the text: its first line)
+            a p f.start@ min < if 1 ret end
+            p a <= if l p a p - count-lines + else l a p a - count-lines - end l!
+            a p!
             f r.file! f.start@ r.start! p r.at! l r.line!
             l
         end

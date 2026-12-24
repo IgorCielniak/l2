@@ -76697,6 +76697,16 @@ struct PfName
                         # its word's number in pf-dwn + 1, << 8
 end
 
+# What the pass knows of the registers, and while the lines are read, where
+# they are (pf-saved).
+struct PfState
+    field kept int 16   # the distance each register keeps (mov REG, rsp)
+    field depth int     # how deep in macro bodies
+    field macro int     # the macro being defined (its name's id, -1: none)
+    field macros int    # how many there are
+    field rcheck int    # the word has -O3's return stack check
+end
+
 # A row of the frame table.
 struct PfRow
     field dist int      # rsp's distance (-1 unknown)
@@ -76740,10 +76750,7 @@ inline :asm pf-intext [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1fc0] 
 inline :asm pf-rax [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1fc8] } ;       # the constant in rax (-1: none known)
 inline :asm pf-line [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1fd0] } ;       # the line read
 inline :asm pf-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1fd8] } ;       # the mnemonics and directives it tells apart (see pf-class)
-inline :asm pf-saved [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1fe0] } ;       # 16 cells: the distance each register keeps (mov REG, rsp);
-                                        # then, while the lines are read, how
-                                        # deep in macro bodies, the macro being
-                                        # defined (its name's id), the macros
+inline :asm pf-saved [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1fe0] } ;       # (PfState)
 inline :asm pf-cfi-out [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4008] } ;       # the CFI's bytes are written (else only counted)
 inline :asm pf-cfi-size [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4010] } ;       # the bytes of the FDE's instructions so far
 inline :asm pf-cfi-pend [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4018] } ;       # the bytes on the db line being written
@@ -76779,7 +76786,7 @@ word pf-init
     oa-init
     pf-tab @ 0 == if
         16384 halloc dup 16384 0 memset_bytes pf-tab swap !
-        160 halloc pf-saved swap !
+        PfState.size halloc pf-saved swap !
         "align" 1 pf-class! "alignb" 1 pf-class! "default" 1 pf-class! "bits" 1 pf-class!
         "cpu" 1 pf-class! "%define" 1 pf-class! "%xdefine" 1 pf-class! "%assign" 1 pf-class!
         "%undef" 1 pf-class! "%line" 1 pf-class! "static" 1 pf-class! "common" 1 pf-class!
@@ -76799,8 +76806,8 @@ word pf-init
         "%macro" 22 pf-class! "%imacro" 22 pf-class! "%rmacro" 22 pf-class! "%irmacro" 22 pf-class!
         "%endmacro" 23 pf-class! "%rep" 24 pf-class! "%endrep" 25 pf-class!
     end
-    pf-saved @ 128 + 0 ! pf-saved @ 136 + -1 ! pf-saved @ 144 + 0 !
-    pf-saved @ 152 + 0 !
+    pf-saved @
+    let st:PfState in 0 st.depth! -1 st.macro! 0 st.macros! 0 st.rcheck! end
     pf-items oa-unbuf pf-names oa-unbuf pf-ntext oa-unbuf pf-dnames oa-unbuf
     pf-hash @ dup if hfree else drop end
     8192 halloc dup 8192 0 memset_bytes pf-hash swap !
@@ -77068,7 +77075,7 @@ word pf-insn
                     a n pf-target drop nm!
                     # (a tail call of a word that has -O3's return stack
                     # check: the called word's return address is the check's)
-                    pf-saved @ 152 + @ a n "w" starts? and if -16 d! end
+                    pf-saved @ PfState.rcheck@ a n "w" starts? and if -16 d! end
                 else cl 9 == if
                     3 k!
                     a n pf-target if 2 f! end nm!
@@ -77109,7 +77116,7 @@ word pf-insn
                     end end end end
                 else
                     r1 0 >= cl 16 != and if 1 r1 shl 32 shl f! end
-                    cl 19 == if a n "r11, [rel L2RC" starts? if pf-saved @ 152 + 1 ! end end
+                    cl 19 == if a n "r11, [rel L2RC" starts? if pf-saved @ 1 PfState.rcheck! end end
                     cl 20 == r2 4 == and r1 0 >= and if a c@ 'r' == else 0 end if
                         f r1 1 + 8 shl bor f!
                     end
@@ -77136,27 +77143,27 @@ word pf-macro-line
         let m in
             while m n < if a m + c@ pf-space? not else 0 end do m 1 + m! end
             a m oa-key dup if pf-tab @ oa-tab-get end
-            pf-saved @ 128 +
-            let cl depth in
-                depth @ 0 > if
-                    cl 22 == cl 24 == or if depth dup @ 1 + ! end
-                    cl 23 == cl 25 == or if depth dup @ 1 - ! end
-                    pf-saved @ 136 + @ dup 0 >= if
+            pf-saved @
+            let cl st:PfState in
+                st.depth@ 0 > if
+                    cl 22 == cl 24 == or if st.depth@ 1 + st.depth! end
+                    cl 23 == cl 25 == or if st.depth@ 1 - st.depth! end
+                    st.macro@ dup 0 >= if
                         a n "push" has-text? a n "pop" has-text? or a n "rsp" has-text? or
                         a n "leave" has-text? or a n "enter" has-text? or if
                             pf-label dup PfName.flags@ 16 bor PfName.flags!
                         else drop end
                     else drop end
-                    depth @ 0 == if pf-saved @ 136 + -1 ! end
+                    st.depth@ 0 == if -1 st.macro! end
                     1 ret
                 end
                 cl 24 == if
                     pf-intext @ if -1 2 1 0 0 0 pf-push end
-                    depth 1 !
+                    1 st.depth!
                     1 ret
                 end
                 cl 22 == if
-                    depth 1 !
+                    1 st.depth!
                     a m + n m -
                     let p q in
                         while q 0 > if p c@ pf-space? else 0 end do p 1 + p! q 1 - q! end
@@ -77165,15 +77172,15 @@ word pf-macro-line
                             k if
                                 0 0 p k pf-name
                                 dup pf-label dup PfName.flags@ 4 bor PfName.flags!
-                                pf-saved @ 136 + swap !
-                                pf-saved @ 144 + dup @ 1 + !
+                                st.macro!
+                                st.macros@ 1 + st.macros!
                             end
                         end
                     end
                     1 ret
                 end
                 # (a macro used: what it does unknown when its body moves rsp)
-                cl 0 == m 0 > and pf-saved @ 144 + @ 0 > and pf-intext @ and if
+                cl 0 == m 0 > and st.macros@ 0 > and pf-intext @ and if
                     a m + 1 - c@ ':' != if
                         0 0 a m pf-name pf-label PfName.flags@
                         dup 4 band if
@@ -77206,7 +77213,7 @@ word pf-parse
                     0 0 0 0 0 pf-push
                 end
                 a c@ '.' != if pf-scope-a a ! pf-scope-n k ! end
-                a c@ 'w' == if pf-saved @ 152 + 0 ! end
+                a c@ 'w' == if pf-saved @ 0 PfState.rcheck! end
                 pf-rax -1 !
                 a k + 1 + a! n k - 1 - n!
                 while n 0 > if a c@ pf-space? else 0 end do a 1 + a! n 1 - n! end

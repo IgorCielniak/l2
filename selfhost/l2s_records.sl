@@ -436,6 +436,74 @@ struct Mapping
     field prev Mapping*     # the one made before it (0: none)
 end
 
+# grow-table's: before the table, with room to 48 bytes.
+struct TableMapping
+    field map Mapping
+    field prev TableMapping* # of the table made before it (0: none)
+    field name ptr
+    field name_len int
+    field free 8
+end
+
+# The rest of the reader's state (pl-frame), shared by the positions it is
+# the same at.
+struct ReadState
+    field end ptr           # src-end
+    field depth int         # mdepth
+    field floor int         # mfloor
+    field file File*
+    field close ptr         # in a quotation read as a token: its closing backtick
+end
+
+# A token read, by its position (tok-log), and the reader's state at the
+# position, before the token.
+struct ReadToken
+    field at ptr
+    field len_line int      # its length, its line above 32 bits
+    field file 8            # its File (0 or a lexeme of its own above bit 62: 0 none,
+                            # 1 swap, 2 !, 3 a with's cell __wl_0_K), K from bit 48
+    field cur ptr           # (0: none the reader can be put in)
+    field line int          # above its 32 bits the latest state with text injected
+                            # there (see pl-push)
+    field rest ReadState*
+end
+
+# A state of the reader with text injected (ptop-at).
+struct InjectedAt
+    field pos int           # the position
+    field before int        # the number of the one before it there
+    field cur ptr
+    field end ptr
+    field line int
+    field depth int
+    field floor int
+    field file File*
+end
+
+# The text a cimport gives (cimp-tab; the one read last: cimp-a, cimp-e,
+# cimp-ls, cimp-f).
+struct CimportText
+    field start ptr
+    field end ptr
+    field line_start ptr    # of the cimport's line
+    field file File*
+end
+
+# A token of an expansion told (xm-tk).
+struct ToldToken
+    field at ptr
+    field len int
+    field frames List*      # the expansions it is in
+end
+
+# An entry of a directory, as getdents64 gives it, its name after it.
+struct DirEntry
+    field ino int
+    field off int
+    field size u16
+    field type u8
+end
+
 # A file's stat, as the kernel gives it (statbuf).
 struct Stat
     field dev int
@@ -785,7 +853,8 @@ struct Rule
     field free int
 end
 
-# ---- An ELF file: its header, a program header, a section header, a symbol
+# ---- An ELF file: its header, a program header, a section header, a symbol,
+# an entry of .dynamic
 struct ElfHdr
     field ident u8 16
     field type u16
@@ -834,4 +903,9 @@ struct ElfSym
     field shndx u16
     field value int
     field size int
+end
+
+struct ElfDyn
+    field tag int
+    field val int
 end

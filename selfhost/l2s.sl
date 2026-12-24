@@ -11114,7 +11114,7 @@ word norm-path
     end
 end
 
-#pass-event [*, name-addr:ptr, name-n:int, pass-addr | pass-n] -> [*]
+#pass-event [*, name-addr:ptr, name-n:int, pass-addr:ptr | pass-n:int] -> [*]
 # An optimization pass's event.
 word pass-event
     map-make
@@ -11464,7 +11464,7 @@ word compile-end-event
     end
 end
 
-#root-cimport-size [*, path-addr:ptr, path-len:int, arg-addr | arg-len] -> [* | size:int]
+#root-cimport-size [*, path-addr:ptr, path-len:int, arg-addr:ptr | arg-len:int] -> [* | size:int]
 # A cimport line's size in
 # the root file's text as l2c holds it (the header's declarations, then
 # what follows on the line); -1 when the header is not found.
@@ -11492,13 +11492,13 @@ word root-cimport-size
             nincs @ 2 - for
                 dup 0 < if
                     drop drop drop
-                    nincs @ r@ - incs entry dup Text.at@ swap Text.len@ open-at
+                    nincs @ r@ - incs entry text-of open-at
                 end
             end
             2 for
                 dup 0 < if
                     drop drop drop
-                    2 r@ - incs entry dup Text.at@ swap Text.len@ open-at
+                    2 r@ - incs entry text-of open-at
                 end
             end
         end
@@ -11706,7 +11706,7 @@ inline :asm isc-stop [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xcb0] } 
                                         # was met: the walk stops there
 inline :asm isc-flags [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xcb8] } ;    # a flags line was met
 
-#isc-sep? [* | c] -> [* | flag:flag]
+#isc-sep? [* | c:int] -> [* | flag:flag]
 # A character the preprocessor takes as a separator.
 word isc-sep?
     let c in
@@ -11715,10 +11715,10 @@ word isc-sep?
     end
 end
 
-#isc-space? [* | c] -> [* | flag:flag]
+#isc-space? [* | c:int] -> [* | flag:flag]
 word isc-space? dup 32 == over 9 == or over 10 == or over 13 == or over 11 == or swap 12 == or end
 
-#isc-find [*, dir-addr, dir-n, path-addr:ptr | path-n] -> [*, addr:ptr, n:int | fd:int]
+#isc-find [*, dir-addr:ptr, dir-n:int, path-addr:ptr | path-n:int] -> [*, addr:ptr, n:int | fd:int]
 # An import's file found as
 # find-import finds it (fd below 0: none).
 word isc-find
@@ -11731,13 +11731,13 @@ word isc-find
         nincs @ 2 - for
             dup 0 < if
                 drop drop drop
-                nincs @ r@ - incs entry dup Text.at@ swap Text.len@ open-at
+                nincs @ r@ - incs entry text-of open-at
             end
         end
         2 for
             dup 0 < if
                 drop drop drop
-                2 r@ - incs entry dup Text.at@ swap Text.len@ open-at
+                2 r@ - incs entry text-of open-at
             end
         end
         tok ot ! tok-len on !
@@ -11800,7 +11800,7 @@ word isc-file
     end
 end
 
-#isc-text [*, text, n:int, path-addr:ptr | path-n] -> [*]
+#isc-text [*, text, n:int, path-addr:ptr | path-n:int] -> [*]
 # A file's text walked.
 word isc-text
     # (the ifdef levels' states: an ifdef has a line of its own)
@@ -12331,7 +12331,7 @@ inline :asm cli-kept [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x46c8] }
 # The open for loop i.
 word li-rec li-stk @ swap Loop.[] end
 
-#li-push [*, label, addr:ptr | n:int] -> [*]
+#li-push [*, label:int, addr:ptr | n:int] -> [*]
 # A for loop opened, its counter pushed (counted in li-rd already).
 word li-push
     let l a n in
@@ -12364,7 +12364,7 @@ word li-close
     li-dead 0 !
 end
 
-#li-lost [*, addr:ptr, n:int | kind] -> [*]
+#li-lost [*, addr:ptr, n:int | kind:int] -> [*]
 # The depth is not known from here (kind 1: a word's effect, its name
 # given; 2: ways meet at different depths).
 word li-lost
@@ -12375,7 +12375,7 @@ word li-lost
     end
 end
 
-#li-rfx-find [* | entry:Entry] -> [* | cells]
+#li-rfx-find [* | entry:Entry] -> [* | cells:int]
 # The word's net effect on the return stack (-1000000000: not known): its
 # R: effect, else its :asm body's moves of r13, else none.
 word li-rfx-find
@@ -12391,7 +12391,7 @@ word li-rfx-find
     end
 end
 
-#li-rfx-of [* | entry:Entry] -> [* | cells]
+#li-rfx-of [* | entry:Entry] -> [* | cells:int]
 # li-rfx-find's, found once for each word.
 word li-rfx-of
     dup dict - Entry.size /
@@ -12469,7 +12469,7 @@ word li-unwind
     end
 end
 
-#li-lab [* | label] -> [* | r:LoopLabel]
+#li-lab [* | label:int] -> [* | r:LoopLabel]
 # The label in the definition's table, put there when it is not in it.
 word li-lab
     let l in
@@ -12491,7 +12491,7 @@ word li-lab
     end
 end
 
-#li-goto-at [*, label | depth:int] -> [*]
+#li-goto-at [*, label:int | depth:int] -> [*]
 # A way to the label at that depth.
 word li-goto-at
     let l d in
@@ -12506,18 +12506,18 @@ word li-goto-at
     end
 end
 
-#li-goto [* | label] -> [*]
+#li-goto [* | label:int] -> [*]
 # A way from here to the label (a jump or a branch, in a loop).
 word li-goto
     li-n @ 0 == li-dead @ or if drop ret end
     li-rd @ li-goto-at
 end
 
-#li-jump [* | label] -> [*]
+#li-jump [* | label:int] -> [*]
 # A jump from here to the label: no way goes on.
 word li-jump li-goto li-dead 1 ! end
 
-#li-label [* | label] -> [*]
+#li-label [* | label:int] -> [*]
 # The label placed: the ways to it join the one into it.
 word li-label
     li-n @ 0 == if drop li-dead 0 ! ret end
@@ -12538,7 +12538,7 @@ word li-label
     end
 end
 
-#li-pend-join [* | label] -> [*]
+#li-pend-join [* | label:int] -> [*]
 # The label placed takes the ways to the else-chains' if ends not placed
 # (if-pend).
 word li-pend-join
@@ -12612,14 +12612,14 @@ word li-leave
     end
 end
 
-#li-marked? [* | label] -> [* | flag:flag]
+#li-marked? [* | label:int] -> [* | flag:flag]
 # The loop of that label keeps N beside its counter.
 word li-marked?
     dup 0 < if drop 0 ret end
     dup li-mcap @ < if li-marks @ + c@ else drop 0 end
 end
 
-#li-mark [* | label] -> [*]
+#li-mark [* | label:int] -> [*]
 # The loop of that label keeps N beside its counter.
 word li-mark
     let l in
@@ -12730,7 +12730,7 @@ word li-name-read
     li-read 1
 end
 
-#rt-local-kind [*] -> [* | kind]
+#rt-local-kind [*] -> [* | kind:int]
 # What the token names in the definition's code: 0 no local, 1 a with
 # block's, 2 a let block's, 3 a let block's of two cells (a str), 4 a for
 # loop's index.
@@ -12794,7 +12794,7 @@ word lg-untake-lit
     end
 end
 
-#li-ret-cells [* | floor] -> [*, k:int | cells]
+#li-ret-cells [* | floor:int] -> [*, k:int | cells:int]
 # The for loops from record floor on outside the word's with blocks (those
 # in one go with its frame): how many, and their cells (a named range's
 # two, its >r cell over its counter).  An inline word's copy counts the
@@ -12871,7 +12871,7 @@ word dfr-find
     end
 end
 
-#dfr-text [*] -> [*, cur | end:ptr]
+#dfr-text [*] -> [*, cur:ptr | end:ptr]
 # The text the next token is in, where it is read: past the ends of the
 # expansions that have nothing left.
 word dfr-text
@@ -12904,7 +12904,7 @@ word dfr-ahead?
     end
 end
 
-#dfr-kept-ahead? [*, cur | end:ptr] -> [* | flag:flag]
+#dfr-kept-ahead? [*, cur:ptr | end:ptr] -> [* | flag:flag]
 # The word `defer` is from cur on in a text that is kept.  For each of 8
 # texts read last (by their end): the first such from a place on (0:
 # none); a scan reads only what that does not cover.
@@ -13260,7 +13260,7 @@ word dfr-frame
     end
 end
 
-#dfr-scope-open [* | kind] -> [*]
+#dfr-scope-open [* | kind:int] -> [*]
 # A scope (0 a definition's body, 1 a with or let block's, 2 a loop's
 # body) begins.
 word dfr-scope-open
@@ -13320,7 +13320,7 @@ word dfr-site
     dfr-skip
 end
 
-#dfr-fail [*, name-addr, name-n, msg-addr | msg-n] -> [*]
+#dfr-fail [*, name-addr:ptr, name-n:int, msg-addr:ptr | msg-n:int] -> [*]
 # The error "'NAME' MSG" at the token, an immediate word's at its use.
 word dfr-fail
     ct-tb-n @
@@ -13625,7 +13625,7 @@ word dfr-leave
     end
 end
 
-#dfr-scope-close [* | ending] -> [* | ending]
+#dfr-scope-close [* | ending:int] -> [* | ending:int]
 # The scope's end: its defers run, its code for a throw after it, its
 # frame left.
 word dfr-scope-close
@@ -13681,7 +13681,7 @@ word compile-arena-scope
     -1 2 0 block-body expect-end
 end
 
-#dfr-kind [*, blk-type | kind] -> [* | scope:int]
+#dfr-kind [*, blk-type | kind:int] -> [* | scope:int]
 # The scope a block's body is (see dfr-scope-open), -1 for none.
 word dfr-kind
     let bt k in
@@ -13715,7 +13715,7 @@ word inline-ret
     li-dead 1 !
 end
 
-#compile-ret [* | early] -> [*]
+#compile-ret [* | early:int] -> [*]
 # A return from the word: its with frames left, and the counters of its
 # for loops outside them dropped (a for_drop each in the log; cells >r
 # moved stay); early (?ret's), its ret the checker's ?ret path.  The
@@ -13752,7 +13752,7 @@ word qx-call
     call-entry
 end
 
-#qx-test [*] -> [* | label]
+#qx-test [*] -> [* | label:int]
 # ?ret's and ?fail's test, `dup 0 < if`: the label past their code.
 word qx-test
     "dup" find-name "<" find-name
@@ -13773,7 +13773,7 @@ word qx-test
     end
 end
 
-#qx-end [* | label] -> [*]
+#qx-end [* | label:int] -> [*]
 # Past ?ret's or ?fail's code.
 word qx-end
     let no in
@@ -13822,7 +13822,7 @@ word if-chain-skip?
     if last-merged @ if 1 else peek-token "end" s= end else 0 end
 end
 
-#if-pend-add [*, label | first] -> [*]
+#if-pend-add [*, label:int | first:int] -> [*]
 # An if's end not placed, its jumps (from op first on)
 # going to the next label placed.
 word if-pend-add
@@ -13838,7 +13838,7 @@ word if-pend-add
     if-pendn if-pendn @ 1 + !
 end
 
-#if-pend-resolve [* | label] -> [* | label]
+#if-pend-resolve [* | label:int] -> [* | label:int]
 # The jumps to the if ends not placed made jumps to label.
 word if-pend-resolve
     if-pendn @ for
@@ -13888,7 +13888,7 @@ word push-rax
     pushed on @ !
 end
 
-#branch [* | label] -> [*]
+#branch [* | label:int] -> [*]
 # Pop, and to the label when it was 0.
 word branch
     dup li-goto
@@ -14022,7 +14022,7 @@ word sl-find
                 dup 0 == if drop i ret end
                 1 -
                 dup nstrings @ < if
-                    strings entry dup Text.at@ swap Text.len@ a n s= if i ret end
+                    strings entry text-of a n s= if i ret end
                 else
                     drop
                 end
@@ -14046,7 +14046,7 @@ word sl-grow
         let k in
             # (an embedded file is no literal's text)
             embeds @ if k strings entry Text.at@ embed-of else 0 end not if
-                k strings entry dup Text.at@ swap Text.len@ sl-find
+                k strings entry text-of sl-find
                 8 * sl-tab @ + k 1 + !
             end
         end
@@ -14214,7 +14214,7 @@ word inlinable?
     end
 end
 
-#code-line [*, p:ptr | e] -> [*, s:ptr, t | next]
+#code-line [*, p:ptr | e] -> [*, s:ptr, t | next:ptr]
 # The first line from p on that is not blank, trimmed,
 # and where the line after it starts (s = t = next = e when there is none).
 word code-line
@@ -14280,7 +14280,7 @@ global il-vars      # the names taken by copies (CopyName): a name code elsewher
 global il-vn
 global il-vcap
 
-#il-char? [* | c] -> [* | flag:flag]
+#il-char? [* | c:int] -> [* | flag:flag]
 # A character of a name of the assembler's.
 word il-char?
     let c in
@@ -14334,7 +14334,7 @@ end
 }
 ;
 
-#il-in? [*, c, a | n:int] -> [* | flag:flag]
+#il-in? [*, c:int, a | n:int] -> [* | flag:flag]
 word il-in? let c a n in n for i in a i + c@ c == if 1 ret end end 0 end end
 
 #il-directive? [*, a | n:int] -> [* | flag:flag]
@@ -14352,7 +14352,7 @@ end
 # The name is in the table.
 word il-find
     let t c a n in
-        c for i in t i Text.[] dup Text.at@ swap Text.len@ a n s= if 1 ret end end
+        c for i in t i Text.[] text-of a n s= if 1 ret end end
         0
     end
 end
@@ -14410,7 +14410,7 @@ end
 # The labels of il-defs noted as in the program.
 word il-note
     il-dn @ for i in
-        il-defs @ i Text.[] dup Text.at@ swap Text.len@
+        il-defs @ i Text.[] text-of
         # (copied: the body's text may go)
         let a n in n halloc let m in a m n copy-bytes m n il-names il-nn il-ncap il-add end end
     end
@@ -14423,7 +14423,7 @@ word il-note-vars
     ct-tb-n @ 0 0
     let s ga gn in
         il-dn @ for i in
-            il-defs @ i Text.[] dup Text.at@ swap Text.len@
+            il-defs @ i Text.[] text-of
             let a n in
                 a c@ '.' != if a ga! n gn! end
                 gn if
@@ -14471,15 +14471,15 @@ word il-alias
         il-vn @ for i in
             il-vars @ i CopyName.[]
             let v:CopyName in
-                v.name.addr dup Text.at@ swap Text.len@
+                v.name.addr text-of
                 let a n in
                     1 while dup n < if a over + c@ '.' != else 0 end do 1 + end
                     n == if
                         il-defs @ il-dn @ a n il-find not
-                        if il-defs @ il-dn @ v.copy.addr dup Text.at@ swap Text.len@ il-find else 0 end sel!
+                        if il-defs @ il-dn @ v.copy.addr text-of il-find else 0 end sel!
                         sel if a n il-defs il-dn il-dcap il-add end
                     end
-                    sel if a n type " equ " type v.copy.addr dup Text.at@ swap Text.len@ say end
+                    sel if a n type " equ " type v.copy.addr text-of say end
                 end
             end
         end
@@ -14513,7 +14513,7 @@ word il-fresh
     2dup il-labels
     il-dn @ 0 == if ret end
     0 il-dn @ for i in
-        il-names @ il-nn @ il-defs @ i Text.[] dup Text.at@ swap Text.len@ il-find bor
+        il-names @ il-nn @ il-defs @ i Text.[] text-of il-find bor
     end
     not if
         il-note
@@ -14864,7 +14864,7 @@ word word-pointer
         drop add-ref
         # (at the &; a pointer, no call the optimizer may take)
         nrefs @ 1 - refs entry
-        let r:Ref in r.col@ 1 - r.col! 1 as ptr r.data! end
+        let r:Ref in r.col@ 1 - r.col! 1 r.data! end
     else
         dup Entry.name@ over Entry.name_len@ call-add
         # (an inline word whose address is taken: l2c emits it)
@@ -15070,7 +15070,7 @@ word eof-at
     0 0 dsp-file @ dsp-line @
 end
 
-#expect [*, ending | wanted] -> [*]
+#expect [*, ending:int | wanted:int] -> [*]
 # The ending a block wanted (its frame, just closed, at
 # ctl-n).
 word expect
@@ -15106,7 +15106,7 @@ word expect
     end
 end
 
-#control-error [*, wanted-addr | wanted-n] -> [*]
+#control-error [*, wanted-addr:ptr | wanted-n:int] -> [*]
 # The token, a keyword continuing a block, is not
 # in a block of its kind: the innermost open (as l2c's, a with block's only
 # when it is the innermost).
@@ -15145,7 +15145,7 @@ end
 
 word expect-end 0 expect end
 
-#loop-body [*, continue-label, break-label | ending] -> [*]
+#loop-body [*, continue-label:int, break-label:int | ending:int] -> [*]
 # A loop's body, break and continue
 # going to the labels.
 word loop-body
@@ -15157,7 +15157,7 @@ word loop-body
     end
 end
 
-#compile-if [* | merged] -> [*]
+#compile-if [* | merged:int] -> [*]
 # An if, merged into an elif chain or not.
 word compile-if
     new-label rc-n @
@@ -15291,7 +15291,7 @@ word compile-begin
     end
 end
 
-#loop-jump [* | label] -> [*]
+#loop-jump [* | label:int] -> [*]
 # To a loop's label, leaving the with frames opened inside it.
 word loop-jump
     brk @ 0 < if
@@ -15435,7 +15435,7 @@ inline :asm wtop [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xf60] } ;   
 inline :asm wtop-use [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xf80] } ;     # 1: the restore point is there,
                                         # 2: a struct's `word` at its name
 
-#frame-enter [*, cells, line:int | col:int] -> [*]
+#frame-enter [*, cells:int, line:int | col:int] -> [*]
 # A with's or let's frame entered: its cells from the stack, the last
 # from the top; the block is at that line and column.
 word frame-enter
@@ -15660,7 +15660,7 @@ word let-colon
     end
 end
 
-#let-local-add [*, addr:ptr, n:int, cell, flags, kind-addr | kind-n] -> [*]
+#let-local-add [*, addr:ptr, n:int, cell:int, flags, kind-addr:ptr | kind-n:int] -> [*]
 # A local of the let block being read: its name, its frame's cell and
 # flags (1 a value, 2 a str's two cells), its kind's name (0 0: none).
 word let-local-add
@@ -15674,7 +15674,7 @@ word let-local-add
     end
 end
 
-#let-part-add [*, addr:ptr, n:int, cell, suffix-addr | suffix-n] -> [*]
+#let-part-add [*, addr:ptr, n:int, cell:int, suffix-addr:ptr | suffix-n:int] -> [*]
 # A str local's part (NAME.ptr or NAME.len), a local of its own.
 word let-part-add
     let a n k sa sn in
@@ -15686,7 +15686,7 @@ word let-part-add
     end
 end
 
-#let-name [*, cell | first] -> [* | cells]
+#let-name [*, cell:int | first:int] -> [* | cells:int]
 # The token, a let block's name (NAME or NAME:KIND), made its local(s)
 # from that cell on (first: the block's first local); the cells it takes
 # (2 for a str or another kind of two cells, else 1).
@@ -15729,7 +15729,7 @@ word let-name
     end
 end
 
-#let-kind-notes [* | first] -> [*]
+#let-kind-notes [* | first:int] -> [*]
 # The kinds of the let block's names (its locals from first on) noted for
 # the stack check.
 word let-kind-notes
@@ -15804,7 +15804,7 @@ word control-word?
     end
 end
 
-#closed? [* | c] -> [* | flag:flag]
+#closed? [* | c:int] -> [* | flag:flag]
 # The token ends as it started, with c (a rewrite's or compile-time code's
 # may not: such a one is a word).
 word closed?
@@ -16079,7 +16079,7 @@ inline :asm sandbox [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2838] } 
 
 inline :asm raw-bq [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2908] } ;       # a backtick read as a token of its own (ct-parser-consume)
 
-#sandbox-check [*, what-a | what-n] -> [*]
+#sandbox-check [*, what-a | what-n:int] -> [*]
 # In a sandboxed eval, what is refused (unless the
 # stdlib's own text has it): an error that ends the eval.
 word sandbox-check
@@ -16196,7 +16196,7 @@ word compile-body
     again
 end
 
-#block-body [*, line:int, kind | merged] -> [* | ending]
+#block-body [*, line:int, kind:int | merged:int] -> [* | ending:int]
 # A block's body (line: -1, or an else's line, -2 an elif's, whose
 # block the next if of its level continues, the end of that if ending the
 # block too).  The block is on the control stack while it is read: kind 0
@@ -16257,7 +16257,7 @@ word block-body
     end
 end
 
-#ctl-get [* | i:int] -> [*, kind | merged]
+#ctl-get [* | i:int] -> [*, kind:int | merged:int]
 # The block i places from the innermost (0).
 word ctl-get
     ctl swap ctl-n @ 1 - swap - Block.[] dup Block.kind@ swap Block.merged@
@@ -16516,9 +16516,9 @@ end
 inline :asm mn-cur [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1db0] } ;      # the record of the match whose tests are read (0: none kept)
 
 #mn-begin [* | done] -> [* | r:MatchNote]
-# (0: none) A match's record begun, its op made (-O3's SSA form on);
-# without the SSA form, in a plain build, one without the op, for
-# the jump table (see mjt-finish).
+# A match's record begun (0: none is kept): with -O3's SSA form its op
+# is made; in a plain build it is for the jump table alone (see
+# mjt-finish).
 word mn-begin
     rc-st? rc-mute @ not and
     let d ok in
@@ -16544,7 +16544,7 @@ end
 # A match record's clause i.
 word mn-clause-at swap MatchNote.clauses@ swap ClauseNote.[] end
 
-#mn-clause [*, hit | next] -> [*]
+#mn-clause [*, hit:int | next:int] -> [*]
 # A clause of the match begun.
 word mn-clause
     mn-cur @ dup 0 == if drop drop drop ret end
@@ -16565,7 +16565,7 @@ word mn-clause
     end
 end
 
-#mn-test [*, kind, a, b, str | len:int] -> [*]
+#mn-test [*, kind:int, a, b, str | len:int] -> [*]
 # A test of the clause begun.
 word mn-test
     mn-cur @ dup 0 == if drop drop drop drop drop drop ret end
@@ -16790,7 +16790,7 @@ word put-late-matches
     end
 end
 
-#pattern-fail [*, line | column] -> [*]
+#pattern-fail [*, line:int | column:int] -> [*]
 # The token is no value a match can test (l2c's error, at the match).
 word pattern-fail
     ct-tb-n @
@@ -16801,7 +16801,7 @@ word pattern-fail
     end
 end noreturn
 
-#pattern-big-fail [*, line | column] -> [*]
+#pattern-big-fail [*, line:int | column:int] -> [*]
 # The token is an integer that does not fit in 64 bits (l2c's error, at
 # the match).
 word pattern-big-fail
@@ -16813,7 +16813,7 @@ word pattern-big-fail
     end
 end noreturn
 
-#pattern-error-at [*, start, line, column | len] -> [*]
+#pattern-error-at [*, start:int, line:int, column:int | len:int] -> [*]
 # The text from start on in ct-tb, an error of a pattern as l2c's parser
 # has it ("... at L:C"), at that place.
 word pattern-error-at
@@ -16902,7 +16902,7 @@ word pattern-range-end
     end
 end
 
-#match-cells-ahead [*] -> [* | cells]
+#match-cells-ahead [*] -> [* | cells:int]
 # A match whose clauses so far test no value: the cells of its value, 2 a
 # string's or 1 a number's, as the next clause that tests one has it, read
 # ahead (l2c reads the whole match before it emits it): a '[' at the
@@ -16966,7 +16966,7 @@ end
 # (its alternatives after it find it there, as l2c's).
 word put-load if "    mov rax, [r12]" say end end
 
-#number-test [*, hit, line:int, column:int | load] -> [*]
+#number-test [*, hit:int, line:int, column:int | load] -> [*]
 # The test of a number (or a range of them, lo..hi as l2c's parser reads
 # it: else the text is a value), in the match at line and column; LOAD:
 # the value is read into rax first.
@@ -17033,7 +17033,7 @@ word number-test
     end
 end
 
-#string-test [* | hit] -> [*]
+#string-test [* | hit:int] -> [*]
 # The test of a string.
 word string-test
     new-label decode-string over over string-index
@@ -17089,7 +17089,7 @@ word mk-duplicate
     end
 end
 
-#match-emit-fail [*, msg-addr, msg-len, line | column] -> [*]
+#match-emit-fail [*, msg-addr:ptr, msg-len:int, line:int | column:int] -> [*]
 # An error of a match l2c finds when it emits it: at its keyword, while
 # emitting the definition.
 word match-emit-fail
@@ -17187,7 +17187,7 @@ word mjt-plan
     end
 end
 
-#mjt-end-at [*, start:int | label] -> [* | end:int]
+#mjt-end-at [*, start:int | label:int] -> [* | end:int]
 # The index of the label's op from start on (-1: none): a clause's tests
 # end where its code's label is.
 word mjt-end-at
@@ -17611,7 +17611,7 @@ word macro-param-check
             s tb-take str-text fail-tok
         end
         count for
-            r@ 1 - params.name[] dup Text.at@ swap Text.len@ tok @ tok-len @ s= if
+            r@ 1 - params.name[] text-of tok @ tok-len @ s= if
                 "[macro-signature-invalid] duplicate macro parameter '" tb-append tok @ tok-len @ tb-append
                 "' in macro '" tb-append e.name@ e.name_len@ tb-append "'" tb-append
                 s tb-take str-text fail-tok
@@ -17620,7 +17620,7 @@ word macro-param-check
     end
 end
 
-#any-of? [*, addr:ptr, n:int, set-addr | set-n] -> [* | flag:flag]
+#any-of? [*, addr:ptr, n:int, set-addr:ptr | set-n:int] -> [* | flag:flag]
 # A byte of the text is in the set.
 word any-of?
     let a n sa sn in
@@ -17633,7 +17633,7 @@ word any-of?
     end
 end
 
-#byte-in? [*, set-addr, set-n | byte:byte] -> [* | flag:flag]
+#byte-in? [*, set-addr:ptr, set-n:int | byte:byte] -> [* | flag:flag]
 word byte-in?
     let sa sn b in
         sn for
@@ -18012,7 +18012,7 @@ word mb-match-check
     end
 end
 
-#mb-block-kind [*] -> [* | kind]
+#mb-block-kind [*] -> [* | kind:int]
 # The kind of the block the token opens, for mb-blocks: a match's 7, let
 # 10, defer 11, arena-scope 12, a registered word's 16 + its place in
 # bo-names (15: one past those a byte holds).
@@ -18024,11 +18024,11 @@ word mb-block-kind
     tok @ tok-len @ bo-find 16 + dup 255 > if drop 15 end
 end
 
-#mb-opener [* | kind] -> [*, addr:ptr | len:int]
+#mb-opener [* | kind:int] -> [*, addr:ptr | len:int]
 # The registered word of that kind of block.
 word mb-opener
     dup 16 < if drop "block" ret end
-    16 - bo-names @ as Names swap Names.name[] dup Text.at@ swap Text.len@
+    16 - bo-names @ as Names swap Names.name[] text-of
 end
 
 #mb-note [* | depth:int] -> [*]
@@ -18056,7 +18056,7 @@ word mb-note
     end
 end
 
-#ltok-at [*, msg-addr:ptr | msg-len:int] -> [*, msg-addr:ptr, msg-len:int, extra-addr, extra-len, file | line:int]
+#ltok-at [*, msg-addr:ptr | msg-len:int] -> [*, msg-addr:ptr, msg-len:int, extra-addr:ptr, extra-len:int, file | line:int]
 # An error at the token
 # before the token (the last one read, at the end of the input), without
 # the parser's notes; no extra text (0 0).
@@ -18083,7 +18083,7 @@ word has-splice?
     end
 end
 
-#name-byte? [* | c] -> [* | flag:flag]
+#name-byte? [* | c:int] -> [* | flag:flag]
 # A byte of a parameter's name.
 word name-byte?
     let c in
@@ -18098,8 +18098,8 @@ word put-argument
         params.count@ for
             params.count@ r@ -
             let i in
-                i params.name[] dup Text.at@ swap Text.len@ a n s= if
-                    args i Text.[] dup Text.at@ swap Text.len@ over over xm-note pool-append
+                i params.name[] text-of a n s= if
+                    args i Text.[] text-of over over xm-note pool-append
                     ret
                 end
             end
@@ -18721,11 +18721,11 @@ word xm-chain
     list-make
     let v fr a n ch in
         a xm-prev-chain
-        let pc in
+        let pc:List in
             pc if
                 0
                 let i in
-                    while i pc @ < do
+                    while i pc.count@ < do
                         ch pc i list-at val@ list-push
                         i 1 + i!
                     end
@@ -18762,7 +18762,7 @@ word xm-step
     end
 end
 
-#xm-tk-find [* | addr:ptr] -> [* | chain]
+#xm-tk-find [* | addr:ptr] -> [* | chain:List]
 # chain, or 0: the chain of the token of an expansion told the text
 # there was copied from.
 word xm-tk-find
@@ -18779,7 +18779,7 @@ word xm-tk-find
     end
 end
 
-#xm-prev-chain [* | addr:ptr] -> [* | chain]
+#xm-prev-chain [* | addr:ptr] -> [* | chain:List]
 # chain, or 0: the expansion chain the text there had before (its
 # copies followed back, as addr-place follows them).
 word xm-prev-chain
@@ -18849,7 +18849,7 @@ word xm-origin
     end
 end
 
-#xm-frame-of [* | token] -> [* | chain]
+#xm-frame-of [* | token] -> [* | chain:List]
 # A macro token's expansion chain (a list of frames; 0:
 # none).
 word xm-frame-of
@@ -18873,7 +18873,7 @@ word xm-frame-add
     end
 end
 
-#macro-event [*, entry:Entry, trig-addr, trig-n, start:ptr, end:ptr | t0] -> [*]
+#macro-event [*, entry:Entry, trig-addr:ptr, trig-n:int, start:ptr, end:ptr | t0] -> [*]
 # The expansion told (macro.expansion,
 # --macro-preview, --macro-profile), its text start to end, begun at t0.
 word macro-event-read
@@ -18917,7 +18917,7 @@ word macro-event
     pl-off @ pl-off 1 ! >r macro-event-read r> pl-off swap !
 end
 
-#xa-push [*, entry:Entry, trig-addr | trig-n] -> [*]
+#xa-push [*, entry:Entry, trig-addr:ptr | trig-n:int] -> [*]
 # An expansion begun (told failed when an error
 # unwinds it).
 word xa-push
@@ -18964,7 +18964,7 @@ word xa-fail
     end
 end
 
-#macro-preview [*, list:List, trig-addr, trig-n | entry:Entry] -> [*]
+#macro-preview [*, list:List, trig-addr:ptr, trig-n:int | entry:Entry] -> [*]
 # --macro-preview's lines of an expansion.
 word macro-preview
     ct-tb-n @
@@ -19015,7 +19015,7 @@ word s-ieq?
     end
 end
 
-#mprof-write [*, data, n:int, path-addr:ptr | path-n] -> [*]
+#mprof-write [*, data, n:int, path-addr:ptr | path-n:int] -> [*]
 # --macro-profile's report written to the file.
 word mprof-write
     let d dn pa pn in
@@ -19145,7 +19145,7 @@ end
 # pointer, 2 double, 3 float, 11 int, 12 unsigned int, 13 short, 14
 # unsigned short, 15 char, 16 unsigned char or bool.
 
-#type-code [*, addr:ptr | n:int] -> [* | type]
+#type-code [*, addr:ptr | n:int] -> [* | type:int]
 # Of a C type's name, its words joined by spaces.
 word type-code
     let a n in
@@ -19188,7 +19188,7 @@ word qualifier?
     end
 end
 
-#c-type [*, parts:Text, n:int, stars | default] -> [* | type]
+#c-type [*, parts:Text, n:int, stars | default] -> [* | type:int]
 # The type the n tokens of parts (an array
 # of address and length pairs) spell, with the stars after them; with no
 # words, the default (-1: an error).
@@ -19196,7 +19196,7 @@ word c-type
     pool-free @
     let parts n stars default start in
         n for
-            parts n r@ - Text.[] dup Text.at@ swap Text.len@
+            parts n r@ - Text.[] text-of
             pool-free @
             let a k mark in
                 pool-free @ start > if
@@ -19343,7 +19343,7 @@ word read-params
                     count 1 + count!
                 again
                 count 1 == if
-                    parts.at@ parts.len@ "..." s= if
+                    parts text-of "..." s= if
                         closing not if
                             "expected ) after ..." fail-tok
                         end
@@ -19354,14 +19354,14 @@ word read-params
                     "missing parameter type" fail-tok
                 end
                 count 1 == n 0 == and closing and if
-                    parts.at@ parts.len@ "void" s= if
+                    parts text-of "void" s= if
                         0 0 ret
                     end
                 end
                 count 0
                 let types stars in
                     count 1 > if
-                        parts count 1 - Text.[] dup Text.at@ swap Text.len@
+                        parts count 1 - Text.[] text-of
                         let a k in
                             while k 0 > if a c@ '*' == else 0 end do
                                 a 1 + a! k 1 - k! stars 1 + stars!
@@ -19405,7 +19405,7 @@ word mc-import
         tok "memcheck.sl" tok-len swap ! !
         "stdlib/" open-at
         2 for
-            dup 0 < if drop 2drop 2 r@ - incs entry dup Text.at@ swap Text.len@ open-at end
+            dup 0 < if drop 2drop 2 r@ - incs entry text-of open-at end
         end
         dup 0 >= if
             dup imported? if syscall.close drop 2drop else compile-file end
@@ -19469,7 +19469,7 @@ word compile-extern-decl
         found not if
             add-word 0 0 1 0 put-signature extern-entry ret
         end
-        pre np 1 - Text.[] dup Text.at@ swap Text.len@
+        pre np 1 - Text.[] text-of
         0
         let a k stars in
             while k 0 > if a c@ '*' == else 0 end do
@@ -19496,7 +19496,7 @@ end
 # integers extended by their types, a float widened), the top cell
 # returned.
 
-#extension [* | type] -> [*, addr:ptr | n:int]
+#extension [* | type:int] -> [*, addr:ptr | n:int]
 # The instruction extending a narrow integer (0 0 when none).
 word extension
     dup 11 == if drop "movsxd rax, eax" ret end
@@ -19508,7 +19508,7 @@ word extension
     0 0
 end
 
-#put-cb-label [*, name-addr:ptr | name-len] -> [*]
+#put-cb-label [*, name-addr:ptr | name-len:int] -> [*]
 # The label of a callback's C entry.
 word put-cb-label "l2cb_" type put-name end
 
@@ -19549,7 +19549,7 @@ word compile-callback
         found not np 2 < or if
             "[parser-extern-invalid] callback expects a C signature: <type> NAME(<params>)" fail
         end
-        pre np 1 - Text.[] dup Text.at@ swap Text.len@
+        pre np 1 - Text.[] text-of
         0
         let a k stars in
             while k 0 > if a c@ '*' == else 0 end do
@@ -19766,7 +19766,7 @@ word extern-entry
     end
 end
 
-#c-resolve-type [* | type] -> [* | type]
+#c-resolve-type [* | type:int] -> [* | type:int]
 # A C type with its name found (see type-code).
 word c-resolve-type
     dup 0 >= if ret end
@@ -19830,7 +19830,7 @@ word put-mmap
     "    mov r15, rax" say
 end
 
-#put-c-stacks [* | after] -> [*]
+#put-c-stacks [* | after:int] -> [*]
 # 0|1: the program's stacks recorded before a C call (0), the record
 # cleared after it (1); a plain build's (an op, written once the program
 # is read) only where a callback is declared.
@@ -20099,7 +20099,7 @@ end
 # A cstruct passed or returned by value is a type of 100 + its index: its
 # eightbytes' classes (CType) are the SysV ABI's, as l2c's.
 
-#merge-class [*, cur | in] -> [* | class]
+#merge-class [*, cur:int | in:int] -> [* | class:int]
 # The two merged.
 word merge-class
     let cur inc in
@@ -20110,7 +20110,7 @@ word merge-class
     end
 end
 
-#add-class [*, entry:CType, chunk | class] -> [*]
+#add-class [*, entry:CType, chunk:int | class:int] -> [*]
 # Merged into the entry's chunk (one past the second:
 # in memory).
 word add-class
@@ -20123,11 +20123,11 @@ word add-class
     end
 end
 
-#ctype-entry [* | type] -> [* | c:CType]
+#ctype-entry [* | type:int] -> [* | c:CType]
 # A cstruct type's.
 word ctype-entry 100 - ctypes entry end
 
-#c-size [* | type] -> [* | size:int]
+#c-size [* | type:int] -> [* | size:int]
 word c-size
     dup 100 >= if ctype-entry CType.size@ ret end
     dup 2 == over 1 == or if drop 8 ret end
@@ -20152,7 +20152,7 @@ end
 # Into the pool.
 word pool-str pool-append end
 
-#gen-head [*, field-addr, field-n, suffix-addr | suffix-n] -> [*]
+#gen-head [*, field-addr:ptr, field-n:int, suffix-addr:ptr | suffix-n:int] -> [*]
 # "word NAME.FIELDSUFFIX "
 # (NAME the struct's, in the pool before the text, at sa sn).
 word gen-head
@@ -20166,7 +20166,7 @@ word gen-head
     end
 end
 
-#gen-value [*, field-addr, field-n, suffix-addr, suffix-n | value] -> [*]
+#gen-value [*, field-addr:ptr, field-n:int, suffix-addr:ptr, suffix-n:int | value] -> [*]
 # A word of that value.
 word gen-value
     let v in
@@ -20174,7 +20174,7 @@ word gen-value
     end
 end
 
-#gen-access [*, field-addr | field-n] -> [*]
+#gen-access [*, field-addr:ptr | field-n:int] -> [*]
 # Its @ and ! (8 bytes)
 word gen-access 1 gen-access-of end
 
@@ -20196,7 +20196,7 @@ word field-store
     end
 end
 
-#gen-access-of [*, field-addr, field-n | access] -> [*]
+#gen-access-of [*, field-addr:ptr, field-n:int | access] -> [*]
 # Its @ and ! of that access (see field-width), or (0) its .addr.
 word gen-access-of
     let fa fn k in
@@ -20342,7 +20342,7 @@ word cfield-size
     end
 end
 
-#compile-cstruct [* | kind] -> [*]
+#compile-cstruct [* | kind:int] -> [*]
 # A cstruct (kind 0) or a cunion (1); 2 added: in a definition (its
 # words' text pushed after the error's notes are taken, see
 # cstruct-in-def).

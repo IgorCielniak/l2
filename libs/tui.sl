@@ -79,6 +79,7 @@ import strbuf.sl
 import dyn_arr.sl
 import gvars.sl
 import process.sl
+import fault.sl
 import termios.sl
 import term.sl
 import encoding.sl
@@ -484,11 +485,12 @@ callback void __tui_on_crash(int sig)
 # The fault signals' handler installed (on) or their default actions.
 word __tui_crash_signals
     if
-        signal_stack ignore
-        11 __tui_on_crash.cb signal_handle_onstack drop     # SIGSEGV
-        7 __tui_on_crash.cb signal_handle_onstack drop      # SIGBUS
-        8 __tui_on_crash.cb signal_handle_onstack drop      # SIGFPE
-        4 __tui_on_crash.cb signal_handle_onstack drop      # SIGILL
+        # (an overflow of a stack faults, and the handler has room)
+        stack_guard ignore
+        11 __tui_on_crash.cb signal_handle_fault ignore     # SIGSEGV
+        7 __tui_on_crash.cb signal_handle_fault ignore      # SIGBUS
+        8 __tui_on_crash.cb signal_handle_fault ignore      # SIGFPE
+        4 __tui_on_crash.cb signal_handle_fault ignore      # SIGILL
     else
         11 signal_default drop 7 signal_default drop
         8 signal_default drop 4 signal_default drop

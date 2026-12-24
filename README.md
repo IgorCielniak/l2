@@ -792,6 +792,9 @@ Small stdlib libraries build on these APIs:
 | Library | What it gives |
 |---------|---------------|
 | `ct_store.sl` | A compile-time key/value store shared by all macros (`ct-store-set`, `ct-store-get`, `ct-store-keys`, ...) |
+| `metaprogram.sl` | A compile-time word that follows its own program's compile in one loop (`compiler-loop`, `compiler-next-message`) |
+| `plugins/test.sl` | `l2s -p test app.sl`: a program's tests run whatever its `main`, words marked `test` too |
+| `plugins/registry.sl` | A table of commands made from the words marked `command "NAME"` (`command-find`, `command-count`, ...) |
 | `macro_variadic.sl` | Variadic macro arguments: `"end" variadic-rest` takes the input up to a terminator, `"(" ")" variadic-balanced` a balanced group |
 | `macro_switch.sl` | `macros-off` ... `macros-on`: macro names in between compile as ordinary word calls |
 | `rewrite_trace.sl` | `rewrite-trace-on` ... `rewrite-trace-off`: each applied rewrite is reported as a note with its location |
@@ -1060,7 +1063,7 @@ follows it, nor under `--check-rstack` (each word checks its own return) or
 `--leak-check` (the report names the words that mapped memory). The single passes
 can also be turned off: `--no-folding`, `--no-peephole` (also the stack cache),
 `--no-loop-unroll`, `--no-auto-inline` (all automatic inlining, and the stack
-cache), `--no-asm-opt`. `--debug` turns them all off, as `-O0`.
+cache), `--no-asm-opt`, `--no-gs` (see `defer` in docs/reference.md). `--debug` turns them all off, as `-O0`.
 
 ### Running `main` while compiling, and the run-time checks
 
@@ -1473,7 +1476,7 @@ ownership rules all modules follow are in
 | Data structures | `arr.sl` (list literals: sorting, searching), `dyn_arr.sl`, `deque.sl`, `hashmap.sl`, `set.sl`, `sortedmap.sl`, `pq.sl`, `intern.sl` |
 | Text | `str.sl`, `strbuf.sl`, `fmt.sl` (printf-style formatting), `unicode.sl` (widths, grapheme clusters, case), `encoding.sl` (hex, base64, percent-encoding), `regex.sl` (a backtracking matcher), `json.sl`, `csv.sl`, `ini.sl`, `diff.sl` (line diffs), `url.sl` |
 | Numbers | `math.sl` (integer math), `float.sl` (doubles), `bigint.sl` (integers of any size), `rand.sl` (xorshift64*, PCG32), `mt.sl` (Python's Mersenne Twister), `hash.sl` (FNV-1a, CRC-32, Adler-32, SHA-256, SHA-1, SipHash), `compress.sl` (inflate, zlib, gzip), `uuid.sl`, `bitset.sl` |
-| System | `linux.sl` (the system call numbers and flags), `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` (time zones), `poll.sl` (epoll, timerfd, eventfd), `evloop.sl` (an event loop: descriptors, timers, signals, file changes, children), `pty.sl` (pseudo-terminals), `signalfd.sl`, `inotify.sl`, `term.sl`, `termios.sl`, `linedit.sl` (line editing with history and completion), `argparse.sl`, `log.sl` |
+| System | `linux.sl` (the system call numbers and flags), `fs.sl`, `bufio.sl`, `process.sl`, `fault.sl` (stack overflows handled), `time.sl`, `tz.sl` (time zones), `poll.sl` (epoll, timerfd, eventfd), `evloop.sl` (an event loop: descriptors, timers, signals, file changes, children), `pty.sl` (pseudo-terminals), `signalfd.sl`, `inotify.sl`, `term.sl`, `termios.sl`, `linedit.sl` (line editing with history and completion), `argparse.sl`, `log.sl` |
 | Network | `net.sl` (TCP and UDP sockets, IPv4 and IPv6), `dns.sl` (a stub resolver), `tls.sl` (TLS through OpenSSL), `http.sl` (an HTTP/1.1 server toolkit and client), `http_async.sl` (the server words for `async.sl`'s tasks) |
 | Concurrency | `threads.sl` (threads, mutexes, condition variables, atomics), `async.sl` (cooperative tasks with non-blocking I/O), `gen.sl` (generators) |
 | Language | `gvars.sl` (`global`), `except.sl` (`try ... catch ... end`, `throw`), `quot.sl` (quotations: code with the values it captured), `debug.sl` (`dump`, `assert`, ...), `test.sl` (unit tests), `eval.sl` (L2 text compiled and run by the program), `control.sl` and the compile-time libraries of [More Metaprogramming](#more-metaprogramming) |

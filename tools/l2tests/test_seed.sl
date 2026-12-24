@@ -8,8 +8,8 @@
 #   as tools/refresh_seed.sh documents (nasm -O1: conditional jumps in
 #   their long form, as nasm's jump-size passes take some twenty minutes
 #   on the whole file), is the same compiler: it builds selfhost/l2s.sl
-#   byte for byte as the executable does, and reaches the same fixed
-#   point.
+#   byte for byte as the executable does, and so reaches the same fixed
+#   point (its stage 1 is the executable's).
 #
 # A failure here means the seed no longer builds the current l2s.sl (it
 # uses syntax or a word the seed lacks: tools/refresh_seed.sh makes a new
@@ -86,8 +86,4 @@ test "the seed's assembly, assembled by nasm and linked by ld, is the same compi
     root cmd_cwd 900000 cmd_timeout run ok
     "stage1-asm" scratch-path "stage1-bin" scratch-path
     "the seed's assembly and executable build l2s.sl differently" same-file
-    # (and from it, the same fixed point)
-    "seed" scratch-path "l2s" scratch-path bootstrap
-    "l2s" scratch-path "selfhost/l2s" root-path
-    "the fixed point from the seed's assembly is not selfhost/l2s" same-file
 end

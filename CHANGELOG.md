@@ -22,6 +22,7 @@ l2c's said `(l2c)`).
 - Fixed: `-l :FILE` (the exact file name, as ld's) reached the linker as `-l::FILE`, which none finds.
 - The own linker defines `__start_NAME` and `__stop_NAME` for a section named as a C identifier, whose parts it keeps together, as ld does (they were undefined, 0 when weak).
 - Fixed in the own linker: C constructors and destructors with a priority (`.init_array.N`, `.fini_array.N`) ran in the inputs' order; they are sorted as ld sorts them. Old `.ctors` and `.dtors` sections are left to ld (they were not run).
+- tools/bench_history.sl (`make build/bench_history`): `record` appends the CPU time of each compile and benchmark to a history, `trend` flags a slow drift over several runs. A nightly CI job runs `./bin/test`, the fuzzers with a new seed (tools/nightly_fuzz.sh) and records the history.
 - `-W unreachable` no longer reports the closing `end` of a `let`, `with`, `defer`, `arena-scope`, `try` or `finally` after a call that does not return; a word written after the block is still reported.
 - `-W unused` no longer reports the words a struct, cstruct or cunion makes (`P.x.size`, `P.x@`, ...) one by one: a struct none of whose words the program names is reported once (`struct 'P' is never used`).
 - `static-assert CODE "message" end` at the top level: CODE runs at compile time and the compilation stops with the message when the condition it leaves is false; nothing is added to the program. `condition static-assert` in compile-time code is as before. The formatter, the language server, lev and the editor files know the block.

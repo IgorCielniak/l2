@@ -1,0 +1,75 @@
+name: Nightly
+
+# Beside test.yml: once a night on the default branch (or started by hand),
+# the complete ./bin/test, the fuzzers with a new seed each night
+# (tools/nightly_fuzz.sh prints it), and one run of the speed history
+# (tools/bench_history.sl).
+#
+# The history of these runs is the file speed_history.jsonl on the branch
+# speed-history, which only this job writes: it outlives the runner's
+# containers, and no commit lands on a code branch.  The job pushes with
+# the token the checkout action leaves in the clone.
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+env:
+  DEBIAN_FRONTEND: noninteractive
+
+jobs:
+  nightly:
+    runs-on: docker
+    container:
+      image: buildpack-deps:trixie
+
+    steps:
+      - name: Install system dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends nodejs git ca-certificates curl build-essential nasm binutils gdb
+          apt-get install -y --no-install-recommends linux-perf || echo 'no perf package: CPU times only'
+
+      - uses: https://code.forgejo.org/actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Let git read the checkout (another owner in the container)
+        run: git config --global --add safe.directory '*'
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Run the complete test suite
+        run: ./bin/test
+        timeout-minutes: 120
+
+      - name: Fuzz with a new seed
+        if: always()
+        run: bash tools/nightly_fuzz.sh
+        timeout-minutes: 120
+
+      - name: Record the speed history
+        if: always()
+        run: |
+          make build/bench_history
+          if git fetch origin speed-history; then
+            parent=$(git rev-parse FETCH_HEAD)
+            git show FETCH_HEAD:speed_history.jsonl > build/speed_history.jsonl
+          else
+            parent=
+            : > build/speed_history.jsonl
+          fi
+          build/bench_history record --file build/speed_history.jsonl
+          blob=$(git hash-object -w build/speed_history.jsonl)
+          tree=$(printf '100644 blob %s\tspeed_history.jsonl\n' "$blob" | git mktree)
+          commit=$(GIT_AUTHOR_NAME=nightly GIT_AUTHOR_EMAIL=nightly@localhost \
+                   GIT_COMMITTER_NAME=nightly GIT_COMMITTER_EMAIL=nightly@localhost \
+                   git commit-tree "$tree" ${parent:+-p "$parent"} -m "speed history: $(git rev-parse --short HEAD)")
+          git push origin "$commit:refs/heads/speed-history"
+        timeout-minutes: 30
+
+      - name: Look for a slow drift
+        if: always()
+        run: build/bench_history trend --file build/speed_history.jsonl

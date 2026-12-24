@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- tools/bench_history.sl (`make build/bench_history`): `record` appends the CPU time of each compile and benchmark to a history, `trend` flags a slow drift over several runs. A nightly CI job runs `./bin/test`, the fuzzers with a new seed (tools/nightly_fuzz.sh) and records the history.
 - `-W unreachable` no longer reports the closing `end` of a `let`, `with`, `defer`, `arena-scope`, `try` or `finally` after a call that does not return; a word written after the block is still reported.
 - `-W unused` no longer reports the words a struct, cstruct or cunion makes (`P.x.size`, `P.x@`, ...) one by one: a struct none of whose words the program names is reported once (`struct 'P' is never used`).
 - `static-assert CODE "message" end` at the top level: CODE runs at compile time and the compilation stops with the message when the condition it leaves is false; nothing is added to the program. `condition static-assert` in compile-time code is as before. The formatter, the language server, lev and the editor files know the block.

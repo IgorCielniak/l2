@@ -170,7 +170,7 @@ import errno.sl only strerror
 # l2s's variables: a cell each, in its bss, and the globals of its files
 # (libl2s keeps all of them for each of its contexts: from l2s_vars to
 # l2s_vars_end, and from l2s-globals to l2s-globals-end)
-word l2s-vars-decl "alignb 16\nl2s_vars: resb 0x4b00" ct-output-append-bss end
+word l2s-vars-decl "alignb 16\nl2s_vars: resb 0x4b08" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
 global l2s-globals
@@ -928,11 +928,11 @@ word heap-init
     # (--repl: private, each input's process a copy of the prompt's)
     0
     argc for argv argc r@ - 8 * + @ dup strlen "--repl" s= or end
-    argv @ 1 2 319 syscall
+    argv @ 1 syscall.memfd_create
     with repl fd in
-        fd @ 0 >= repl @ and if fd @ 1 3 syscall drop fd -1 ! end
+        fd @ 0 >= repl @ and if fd @ syscall.close drop fd -1 ! end
         fd @ 0 >= if
-            fd @ 0x79f800000 2 77 syscall 0 != if fd @ 1 3 syscall drop fd -1 ! end
+            fd @ 0x79f800000 syscall.ftruncate 0 != if fd @ syscall.close drop fd -1 ! end
         end
         # (reserved, nothing usable in it yet)
         0x20000000 0x79f800000 0 0x4022 -1 0 syscall.mmap
@@ -950,7 +950,7 @@ word heap-init
                 r @ 0x34f800000 + 0x10000000 7 0x11 fd @ 0x34f800000 syscall.mmap r @ 0x34f800000 + == and
                 r @ 0x35f800000 + 0x40000000 3 0x11 fd @ 0x35f800000 syscall.mmap r @ 0x35f800000 + == and
                 r @ 0x39f800000 + 0x400000000 3 0x11 fd @ 0x39f800000 syscall.mmap r @ 0x39f800000 + == and
-                if mem-fd fd @ ! drop 1 else fd @ 1 3 syscall drop end
+                if mem-fd fd @ ! drop 1 else fd @ syscall.close drop end
             end
             not if
                 r @ 0x34f800000 3 0x4032 -1 0 syscall.mmap r @ ==
@@ -1703,7 +1703,7 @@ end
 word lstat-dir?
     144 ct-alloc
     with p st in
-        p @ st @ 2 6 syscall 0 < if 0 ret end
+        p @ st @ syscall.newlstat 0 < if 0 ret end
         st @ 24 + @ 0xf000 band 0x4000 ==
     end
 end
@@ -1718,7 +1718,7 @@ word dir-names
         32768 ct-alloc
         with fd buf in
             begin
-                fd @ buf @ 32768 3 217 syscall
+                fd @ buf @ 32768 syscall.getdents64
                 dup 0 < if p @ swap clean-fail end
                 dup 0 == if drop break end
                 0
@@ -1793,19 +1793,17 @@ word cov-mark-tok
         f @ 0 == if ret end
         cur-def @ cv-def @ == f @ cv-file @ == and ln @ cv-line @ == and not if
             cv-def cur-def @ ! cv-file f @ ! cv-line ln @ !
-            cv-tab @ 0 == if 262144 32 * zero-pages cv-tab swap ! end
-            cv-n @ 262144 < if
-                cv-tab @ cv-n @ 32 * +
-                with t in
-                    t @ f @ file-abs-path norm-path !
-                    t @ 8 + ln @ !
-                    t @ 16 + cur-def @ !
-                    t @ 24 + cv-key !
-                end
-                # (its byte's place given once the words main reaches are known)
-                "    mov byte [rel __l2_cov + __l2_cv" type cv-n @ put-dec "], 1" say
-                cv-n cv-n @ 1 + !
+            cv-tab @ 0 == if "cv-tab" grow-table cv-tab swap ! end
+            cv-tab @ cv-n @ 32 * +
+            with t in
+                t @ f @ file-abs-path norm-path !
+                t @ 8 + ln @ !
+                t @ 16 + cur-def @ !
+                t @ 24 + cv-key !
             end
+            # (its byte's place given once the words main reaches are known)
+            "    mov byte [rel __l2_cov + __l2_cv" type cv-n @ put-dec "], 1" say
+            cv-n cv-n @ 1 + !
         end
     end
 end
@@ -1876,7 +1874,7 @@ word annotate-here
                 f @ file-abs-path norm-path str-text
                 256 ct-alloc
                 with pa pn cw in
-                    cw @ 256 2 79 syscall 0 > if
+                    cw @ 256 syscall.getcwd 0 > if
                         cw @ dup strlen
                         with ca cn in
                             pn @ cn @ > if pa @ cn @ ca @ cn @ s= pa @ cn @ + c@ '/' == and else 0 end if
@@ -1909,12 +1907,12 @@ word rm-tree
                 l @ l @ @ r@ - list-text p @ rot rot path-in
                 with q in
                     q @ lstat-dir? if q @ rm-tree else
-                        q @ 1 87 syscall dup 0 < if q @ swap clean-fail end drop
+                        q @ syscall.unlink dup 0 < if q @ swap clean-fail end drop
                     end
                 end
             end
         end
-        p @ 1 84 syscall dup 0 < if p @ swap clean-fail end drop
+        p @ syscall.rmdir dup 0 < if p @ swap clean-fail end drop
     end
 end
 
@@ -1986,7 +1984,7 @@ word clean-temp
     opt-tmp @ dup 0 == if drop "build" c-string drop end
     144 ct-alloc
     with src d st in
-        d @ st @ 2 4 syscall 0 < if
+        d @ st @ syscall.newstat 0 < if
             ct-tb-n @
             with s in
                 "[info] " tb-append d @ dup strlen tb-append " does not exist: nothing to remove\n" tb-append
@@ -2007,7 +2005,7 @@ word clean-temp
                             q @ lstat-dir? if
                                 a @ n @ ".l2cache" s= if q @ rm-tree cache 1 ! end
                             else
-                                q @ 1 87 syscall dup 0 < if q @ swap clean-fail end drop
+                                q @ syscall.unlink dup 0 < if q @ swap clean-fail end drop
                                 removed removed @ 1 + !
                             end
                         end
@@ -2017,7 +2015,7 @@ word clean-temp
             # ("[info] removed N files and the build cache from DIR, and
             # DIR, left empty", or "nothing to remove in DIR")
             ct-tb-n @
-            removed @ cache @ + all @ @ == if d @ 1 84 syscall 0 == else 0 end
+            removed @ cache @ + all @ @ == if d @ syscall.rmdir 0 == else 0 end
             with s gone in
                 removed @ cache @ or if
                     "[info] removed " tb-append
@@ -2072,7 +2070,7 @@ end
 word ws-file
     144 ct-alloc
     with p st in
-        p @ st @ 2 6 syscall 0 < if ret end
+        p @ st @ syscall.newlstat 0 < if ret end
         ct-tb-n @
         with s in
             p @ dup strlen tb-append ' ' tb-byte st @ 88 + @ tb-dec '.' tb-byte
@@ -2100,7 +2098,7 @@ word ws-walk
         32768 ct-alloc
         with fd buf in
             begin
-                fd @ buf @ 32768 3 217 syscall
+                fd @ buf @ 32768 syscall.getdents64
                 dup 0 > not if drop break end
                 0
                 with got off in
@@ -2175,7 +2173,7 @@ end
 # A descriptor for the build's embedded files, and the environment with
 # L2S_WATCH_FD naming it (the environment as it is when there is none).
 word watch-env
-    "embeds" drop 0 2 319 syscall
+    "embeds" drop 0 syscall.memfd_create
     let fd in
         fd 0 < if fd envp ret end
         0 while dup 8 * envp + @ do 1 + end
@@ -2197,12 +2195,12 @@ word watch-told
     let fd buf n in
         fd 0 < if 0 ret end
         while 1 do
-            fd buf n + 8388607 n - n 4 17 syscall
+            fd buf n + 8388607 n - n syscall.pread64
             dup 1 < if drop break end
             n + n!
         end
-        fd 0 2 77 syscall drop
-        fd 0 0 3 8 syscall drop
+        fd 0 syscall.ftruncate drop
+        fd 0 0 syscall.lseek drop
         n
     end
 end
@@ -2282,7 +2280,7 @@ word watch-run
         ct-tb-n @
         with s in
             ia @ c@ '/' != if
-                s @ ct-tb + 4096 2 79 syscall 0 > if
+                s @ ct-tb + 4096 syscall.getcwd 0 > if
                     while ct-tb ct-tb-n @ + c@ 0 != do ct-tb-n ct-tb-n @ 1 + ! end
                     '/' tb-byte
                 end
@@ -2299,19 +2297,19 @@ word watch-run
             dup dup strlen "--watch" s= if drop else cv @ k @ 8 * + swap ! k k @ 1 + ! end
         end
         cv @ k @ 8 * + 0 !
-        cwd @ 4096 2 79 syscall drop
+        cwd @ 4096 syscall.getcwd drop
         begin
             src @ seen @ ws-take 0
             with sn tn in
                 0
                 with files in
-                    0 57 syscall
+                    syscall.fork
                     dup 0 == if
-                        drop exe @ cv @ env @ 3 59 syscall drop
-                        127 1 60 syscall
+                        drop exe @ cv @ env @ syscall.execve drop
+                        127 syscall.exit
                     end
                     ts @ 0 !
-                    ts @ 0 0 4 61 syscall drop
+                    ts @ 0 0 syscall.wait4 drop
                     ts @ @ 0xffff band
                     dup 0x7f band 0 == if 8 shr 255 band else 0x7f band 128 + end
                     # (the files it embedded, as they were when it read them)
@@ -2335,7 +2333,7 @@ word watch-run
                     with ca cn in
                         begin
                             ts @ 0 ! ts @ 8 + 300000000 !
-                            ts @ 0 2 35 syscall drop
+                            ts @ 0 syscall.nanosleep drop
                             src @ now @ ws-take drop
                             told @ tn @ ws-embeds ws-n @
                             with nn in
@@ -2541,7 +2539,7 @@ end
 word reg-file?
     144 ct-alloc
     with p st in
-        p @ st @ 2 4 syscall 0 < if 0 ret end
+        p @ st @ syscall.newstat 0 < if 0 ret end
         st @ 24 + @ 0xf000 band 0x8000 ==
     end
 end
@@ -3076,7 +3074,7 @@ word lg-map-try
         with a in
             a @ 0 < if 0 ret end
             # (left out of a core dump: a crash's dump walks none of it)
-            a @ n @ 16 3 28 syscall drop
+            a @ n @ 16 syscall.madvise drop
             lg-buf-cell a @ !
             lg-guard-page a @ n @ + 4096 - !
             lg-guard-page @ 4096 0 syscall.mprotect drop
@@ -3084,7 +3082,7 @@ word lg-map-try
             # (and the texts beside the ops, a cell each: pv-ensure's else)
             0 n @ 6 / 3 0x4022 -1 0 syscall.mmap
             dup 0 < if drop else
-                dup n @ 6 / 16 3 28 syscall drop
+                dup n @ 6 / 16 syscall.madvise drop
                 pv-side swap ! pv-sidec n @ 48 / !
             end
             1
@@ -9060,6 +9058,52 @@ word zero-pages
     end
 end
 
+inline :asm gt-last [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4b00] } ;   # grow-table's last mapping (0: none)
+
+#grow-table [*, name | name-len] -> [* | addr]
+# The room of a table that grows: zeros in a mapping of its own (kept), of
+# 1 GiB, else 64 MiB, else 4 MiB, whose pages cost nothing until they are
+# used.  Its last page is a guard: a table that fills it stops l2s with its
+# name (on-fault).
+word grow-table
+    0x40000000 gt-map-try dup if nip nip ret end drop
+    0x4000000 gt-map-try dup if nip nip ret end drop
+    0x400000 gt-map-try dup if nip nip ret end drop
+    2drop "out of memory" l2s-die
+end
+
+#gt-map-try [*, name, name-len | size] -> [*, name, name-len | addr]
+# grow-table with a mapping of that size (0: it cannot be mapped).  Before
+# the table: zero-pages' cells, the mapping of the table made before it, its
+# name.
+word gt-map-try
+    let a n size in
+        a n
+        0 size 3 0x4022 -1 0 syscall.mmap
+        dup 0 < if drop 0 ret end
+        dup size + 4096 - 4096 0 syscall.mprotect drop
+        # (left out of a core dump: a crash's dump walks none of it)
+        dup size 16 syscall.madvise drop
+        dup size ! dup 8 + zp-last @ ! dup zp-last swap !
+        dup 16 + gt-last @ ! dup gt-last swap !
+        dup 24 + a ! dup 32 + n !
+        48 +
+    end
+end
+
+#gt-guard-name [* | addr] -> [*, name | name-len]
+# The table that grows whose guard page the address is in (0 0: none).
+word gt-guard-name
+    let at in
+        gt-last @
+        while dup 0 != do
+            dup dup @ + 4096 - at swap - 4096 u< if dup 24 + @ swap 32 + @ ret end
+            16 + @
+        end
+        0
+    end
+end
+
 #log-at [* | pos] -> [* | addr]
 # The entry of the position.
 word log-at
@@ -11143,12 +11187,10 @@ end
 word rg-note
     with r in
         cur-def @ if
-            rg-tab @ 0 == if 64 16 * zero-pages rg-tab swap ! end
-            rg-n @ 64 < if
-                rg-tab @ rg-n @ 16 * +
-                with q in q @ r @ ! q @ 8 + cur-def @ ! end
-                rg-n rg-n @ 1 + !
-            end
+            rg-tab @ 0 == if "rg-tab" grow-table rg-tab swap ! end
+            rg-tab @ rg-n @ 16 * +
+            with q in q @ r @ ! q @ 8 + cur-def @ ! end
+            rg-n rg-n @ 1 + !
         end
     end
 end
@@ -11485,7 +11527,7 @@ word compile-begin-event
             dup 1 + ct-alloc
             with sz buf in
                 fd @ buf @ sz @ read-full drop
-                fd @ 0 0 3 8 syscall drop
+                fd @ 0 0 syscall.lseek drop
                 pl @ "bytes" 0 a @ n @ buf @ sz @ root-text-size map-sput
             end
             pp-empty @ not if "compile.begin" pl @ ev-publish end
@@ -11570,11 +11612,9 @@ word isc-file
                     end
                 end
             end
-            isc-n @ 4096 < if
-                isc-tab @ isc-n @ 16 * +
-                with t in t @ dev @ ! t @ 8 + ino @ ! end
-                isc-n isc-n @ 1 + !
-            end
+            isc-tab @ isc-n @ 16 * +
+            with t in t @ dev @ ! t @ 8 + ino @ ! end
+            isc-n isc-n @ 1 + !
             map-make
             with pl in
                 a @ n @ isc-depth @ pl @ isc-payload
@@ -11821,7 +11861,7 @@ end
 word import-events
     with a n in
         "import.begin" evs-takes? "import.end" evs-takes? or not if ret end
-        4096 16 * ct-alloc isc-tab swap !
+        isc-tab @ 0 == if "isc-tab" grow-table isc-tab swap ! end
         ndefs @ nincs @
         with nd ni in
             a @ 0 0 syscall.open
@@ -12398,14 +12438,12 @@ end
 # state of one it is read inside kept).
 word li-enter
     cur-def @ 0 == if li-reset end
-    li-sv @ 0 == if li-sv 64 80 * halloc ! end
-    li-svn @ 64 < if
-        li-sv @ li-svn @ 80 * +
-        with s in
-            s @ li-floor @ ! s @ 8 + li-rd @ ! s @ 16 + li-unk @ ! s @ 24 + li-dead @ !
-            s @ 32 + li-used @ ! s @ 40 + li-lflr @ ! s @ 48 + li-n @ ! s @ 56 + li-dflr @ !
-            s @ 64 + li-nlab @ ! s @ 72 + inl-on @ !
-        end
+    li-sv @ 0 == if "li-sv" grow-table li-sv swap ! end
+    li-sv @ li-svn @ 80 * +
+    with s in
+        s @ li-floor @ ! s @ 8 + li-rd @ ! s @ 16 + li-unk @ ! s @ 24 + li-dead @ !
+        s @ 32 + li-used @ ! s @ 40 + li-lflr @ ! s @ 48 + li-n @ ! s @ 56 + li-dflr @ !
+        s @ 64 + li-nlab @ ! s @ 72 + inl-on @ !
     end
     li-svn li-svn @ 1 + !
     li-floor li-n @ ! li-dflr li-n @ ! li-lflr li-nlab @ !
@@ -12419,13 +12457,11 @@ word li-leave
     rc? if li-resolve end
     li-svn @ 0 == if ret end
     li-svn li-svn @ 1 - !
-    li-svn @ 64 < if
-        li-sv @ li-svn @ 80 * +
-        with s in
-            li-floor s @ @ ! li-rd s @ 8 + @ ! li-unk s @ 16 + @ ! li-dead s @ 24 + @ !
-            li-used s @ 32 + @ ! li-lflr s @ 40 + @ ! li-n s @ 48 + @ ! li-dflr s @ 56 + @ !
-            li-nlab s @ 64 + @ ! inl-on s @ 72 + @ !
-        end
+    li-sv @ li-svn @ 80 * +
+    with s in
+        li-floor s @ @ ! li-rd s @ 8 + @ ! li-unk s @ 16 + @ ! li-dead s @ 24 + @ !
+        li-used s @ 32 + @ ! li-lflr s @ 40 + @ ! li-n s @ 48 + @ ! li-dflr s @ 56 + @ !
+        li-nlab s @ 64 + @ ! inl-on s @ 72 + @ !
     end
 end
 
@@ -12818,16 +12854,14 @@ end
 #dfr-scan-names [*] -> [*]
 # A with or let block's names read (to its in) and kept for dfr-name?.
 word dfr-scan-names
-    dfr-names @ 0 == if 512 16 * halloc dfr-names swap ! end
+    dfr-names @ 0 == if "dfr-names" grow-table dfr-names swap ! end
     begin
         token
         tok-len @ 0 == if ret end
         "in" tok= if ret end
-        dfr-nn @ 512 < if
-            dfr-names @ dfr-nn @ 16 * +
-            with e in e @ tok @ ! e @ 8 + dfr-base ! end
-            dfr-nn dfr-nn @ 1 + !
-        end
+        dfr-names @ dfr-nn @ 16 * +
+        with e in e @ tok @ ! e @ 8 + dfr-base ! end
+        dfr-nn dfr-nn @ 1 + !
     again
 end
 
@@ -18183,7 +18217,7 @@ inline :asm stem-lock [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3638] } ; 
 inline :asm inc-rel [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3650] } ;    # the path -I directories are relative to (0: the file's)
 inline :asm inc-rel-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3658] } ;
 inline :asm rch-raw [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3660] } ;    # mark-reached follows a CT reader's calls as parsed too
-inline :asm rwp-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3668] } ;    # the rewrites applied, by 4096 (see rwp-add)
+inline :asm rwp-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3668] } ;    # the rewrites applied (see rwp-add)
 inline :asm rwp-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3670] } ;
 inline :asm bc-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3698] } ;    # the build cache is used: what the compile reads recorded
 inline :asm bc-fx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x36a0] } ;    # compile-time code with effects ran
@@ -18295,7 +18329,7 @@ word mprof-add
                 dup @ over 8 + @ e @ @ e @ 8 + @ s= if nip else drop end
             end
         end
-        dup 0 == mprof-n @ 4096 < and if
+        dup 0 == if
             drop mprof-tab @ mprof-n @ 48 * +
             dup e @ @ ! dup 8 + e @ 8 + @ !
             dup 16 + 0 ! dup 24 + 0 ! dup 32 + 0 ! dup 40 + 0 !
@@ -18332,7 +18366,7 @@ end
 # macros' nodes added up by macro.
 word mprof-rows
     tr-calibrate
-    mprof-tab @ 0 == if 4096 48 * zero-pages mprof-tab swap ! end
+    mprof-tab @ 0 == if "mprof-tab" grow-table mprof-tab swap ! end
     mprof-n 0 !
     tr @ 88 + @ mprof-node
 end
@@ -18360,7 +18394,7 @@ end
 word xm-note
     xm-on @ 0 == if drop drop ret end
     with s n in
-        xm-tab @ 0 == if 65536 24 * zero-pages xm-tab swap ! end
+        xm-tab @ 0 == if "xm-tab" grow-table xm-tab swap ! end
         xm-n @ if
             xm-tab @ xm-n @ 1 - 24 * +
             with t in
@@ -18369,11 +18403,9 @@ word xm-note
                 end
             end
         end
-        xm-n @ 65536 < if
-            xm-tab @ xm-n @ 24 * +
-            with t in t @ pool-free @ ! t @ 8 + n @ ! t @ 16 + s @ ! end
-            xm-n xm-n @ 1 + !
-        end
+        xm-tab @ xm-n @ 24 * +
+        with t in t @ pool-free @ ! t @ 8 + n @ ! t @ 16 + s @ ! end
+        xm-n xm-n @ 1 + !
     end
 end
 
@@ -18541,12 +18573,10 @@ word xm-chain
         end
         ch @ 8 fr @ list-push
         v @ ch @ xm-frame-add
-        xm-tk @ 0 == if 65536 24 * zero-pages xm-tk swap ! end
-        xm-tkn @ 65536 < if
-            xm-tk @ xm-tkn @ 24 * +
-            with q in q @ a @ ! q @ 8 + n @ ! q @ 16 + ch @ ! end
-            xm-tkn xm-tkn @ 1 + !
-        end
+        xm-tk @ 0 == if "xm-tk" grow-table xm-tk swap ! end
+        xm-tk @ xm-tkn @ 24 * +
+        with q in q @ a @ ! q @ 8 + n @ ! q @ 16 + ch @ ! end
+        xm-tkn xm-tkn @ 1 + !
     end
 end
 
@@ -18675,12 +18705,10 @@ end
 #xm-frame-add [*, token | frame] -> [*]
 word xm-frame-add
     with v fr in
-        xm-ch @ 0 == if 65536 16 * zero-pages xm-ch swap ! end
-        xm-chn @ 65536 < if
-            xm-ch @ xm-chn @ 16 * +
-            with t in t @ v @ ! t @ 8 + fr @ ! end
-            xm-chn xm-chn @ 1 + !
-        end
+        xm-ch @ 0 == if "xm-ch" grow-table xm-ch swap ! end
+        xm-ch @ xm-chn @ 16 * +
+        with t in t @ v @ ! t @ 8 + fr @ ! end
+        xm-chn xm-chn @ 1 + !
     end
 end
 
@@ -18732,14 +18760,10 @@ end
 # An expansion begun (told failed when an error
 # unwinds it).
 word xa-push
-    xa-tab @ 0 == if 64 24 * zero-pages xa-tab swap ! end
-    xa-n @ 64 < if
-        xa-tab @ xa-n @ 24 * +
-        with e a n q in q @ e @ ! q @ 8 + a @ ! q @ 16 + n @ ! end
-        xa-n xa-n @ 1 + !
-    else
-        drop drop drop
-    end
+    xa-tab @ 0 == if "xa-tab" grow-table xa-tab swap ! end
+    xa-tab @ xa-n @ 24 * +
+    with e a n q in q @ e @ ! q @ 8 + a @ ! q @ 16 + n @ ! end
+    xa-n xa-n @ 1 + !
 end
 
 #xa-fail [*, code-addr | code-n] -> [*]
@@ -20915,9 +20939,9 @@ inline :asm ns-units [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4430] } ;  
 inline :asm ns-nunits [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4438] } ;
 inline :asm ns-popen [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4440] } ;     # an open private block: its private's address (0: none)
 inline :asm ns-pfile [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4448] } ;     # and its file
-inline :asm ns-onames [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4450] } ;     # an import's only names (address, length; 256 of them), their count
+inline :asm ns-onames [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4450] } ;     # an import's only names (address, length: from its 64th byte), their count
 inline :asm ns-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4458] } ;
-inline :asm ns-skips [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4460] } ;     # the text's import ... only lines, not renamed (start, end; 64)
+inline :asm ns-skips [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4460] } ;     # the text's import ... only lines, not renamed (start, end)
 inline :asm ns-nskip [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4468] } ;
 inline :asm mlate [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4538] } ;     # the names a match tests that are not defined where it is (64 bytes each, see match-late)
 inline :asm mlate-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4548] } ;
@@ -20959,7 +20983,7 @@ end
 # The string of the unit of the file (its device and inode; its path
 # when it has none) under the alias (an 0: none), made the first time.
 word ns-unit
-    ns-units @ 0 == if 4096 64 * zero-pages ns-units swap ! end
+    ns-units @ 0 == if "ns-units" grow-table ns-units swap ! end
     with dev ino pa pn aa an in
         ns-nunits @ for
             ns-nunits @ r@ - 64 * ns-units @ +
@@ -21354,12 +21378,10 @@ word ns-only-line
             t t4 @ !
         end
         # (the line keeps its names)
-        ns-skips @ 0 == if 64 16 * zero-pages ns-skips swap ! end
-        ns-nskip @ 64 < if
-            t @ e @ over - 10 index_of_byte dup 0 < if drop e @ else t @ + end
-            ns-skips @ ns-nskip @ 16 * + dup s @ ! 8 + swap !
-            ns-nskip ns-nskip @ 1 + !
-        end
+        ns-skips @ 0 == if "ns-skips" grow-table ns-skips swap ! end
+        t @ e @ over - 10 index_of_byte dup 0 < if drop e @ else t @ + end
+        ns-skips @ ns-nskip @ 16 * + dup s @ ! 8 + swap !
+        ns-nskip ns-nskip @ 1 + !
         pa @ pn @ ns-target-unit
         dup 0 == if 2drop 0 ret end
         "." ns-prefix-str
@@ -21617,11 +21639,9 @@ word ns-rename-text
                                 with h in
                                     last @ a @ over - src-append
                                     # (not in the file: its origins skip it)
-                                    ains-tab @ 0 == if 65536 16 * zero-pages ains-tab swap ! end
-                                    ains-n @ 65536 < if
-                                        ains-tab @ ains-n @ 16 * + dup src-free @ ! 8 + h @ 40 + @ !
-                                        ains-n ains-n @ 1 + !
-                                    end
+                                    ains-tab @ 0 == if "ains-tab" grow-table ains-tab swap ! end
+                                    ains-tab @ ains-n @ 16 * + dup src-free @ ! 8 + h @ 40 + @ !
+                                    ains-n ains-n @ 1 + !
                                     h @ 32 + @ h @ 40 + @ src-append
                                     a @ n @ src-append
                                     last a @ n @ + !
@@ -23277,7 +23297,7 @@ word c-join-words
 end
 
 inline :asm csl-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4540] } ;      # the header's structs' sizes and alignments (map-set entries:
-         # the name, the size, the alignment; 4096 of them)
+         # the name, the size, the alignment)
 inline :asm csl-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4550] } ;
 inline :asm csl-off [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4560] } ;      # the fields written so far, laid out as gcc does: the offset
          # after them (a union's size),
@@ -23577,7 +23597,8 @@ word c-structs
     # (a field of a type the header typedefs: that type)
     over over c-typedefs c-typedef-words
     ncknown 0 !
-    4096 32 * ct-alloc csl-tab swap ! csl-n 0 !
+    csl-tab @ 0 == if "csl-tab" grow-table csl-tab swap ! end
+    csl-n 0 !
     0
     with t n i in
         while i @ 5 + n @ <= do
@@ -23631,9 +23652,7 @@ word c-structs
                                                         end
                                                     end
                                                     cknown ncknown na @ nn @ na @ nn @ map-set
-                                                    csl-n @ 4096 < if
-                                                        csl-tab @ csl-n na @ nn @ lsize @ lal @ map-set
-                                                    end
+                                                    csl-tab @ csl-n na @ nn @ lsize @ lal @ map-set
                                                 end
                                             end
                                         end
@@ -23665,23 +23684,23 @@ word sh-out
         args @ 16 + cmd @ !
         args @ 24 + 0 !
         cs-free args @ 32 + !
-        cs-free @ 1 22 syscall 0 < if 0 0 -1 ret end
+        cs-free @ syscall.pipe 0 < if 0 0 -1 ret end
         cs-free @ @ dup 0xffffffff band swap 32 shr
         cs-free cs-free @ 8 + !
         with rfd wfd in
-            0 57 syscall
+            syscall.fork
             dup 0 == if
                 drop
-                wfd @ 1 2 33 syscall drop
-                rfd @ 1 3 syscall drop
-                wfd @ 1 3 syscall drop
-                path @ args @ envp 3 59 syscall drop
-                127 1 60 syscall
+                wfd @ 1 syscall.dup2 drop
+                rfd @ syscall.close drop
+                wfd @ syscall.close drop
+                path @ args @ envp syscall.execve drop
+                127 syscall.exit
             end
             with pid in
-                wfd @ 1 3 syscall drop
+                wfd @ syscall.close drop
                 pid @ 0 < if
-                    rfd @ 1 3 syscall drop
+                    rfd @ syscall.close drop
                     0 0 -1 ret
                 end
                 cs-free @
@@ -23691,10 +23710,10 @@ word sh-out
                         dup 0 <= if drop break end
                         cs-free @ + cs-free swap !
                     again
-                    rfd @ 1 3 syscall drop
+                    rfd @ syscall.close drop
                     cs-free @ 8 + -8 band
                     dup 0 !
-                    pid @ swap 0 0 4 61 syscall drop
+                    pid @ swap 0 0 syscall.wait4 drop
                     start @ cs-done
                     cs-free @ 8 + -8 band @ 0xffffffff band
                     dup 0x7f band if drop -1 else 8 shr 255 band end
@@ -23710,7 +23729,7 @@ end
 # and the Python compiler print theirs.
 word print-version
     cs-free @ 0 == if cs-free cs-base ! end
-    l2s-exe pool-free @ 4096 3 89 syscall
+    l2s-exe pool-free @ 4096 syscall.readlink
     # (not a link: the path itself)
     dup 0 <= if drop l2s-exe pool-free @ over strlen dup >r copy-bytes r> end
     pool-free @ swap over swap dir-length
@@ -23755,7 +23774,7 @@ word c-preprocess
     # (for the build cache: the headers it includes, from cc's make rule)
     bc-on @ if
         ct-tb-n @
-        with s in "/tmp/l2s-deps-" tb-append 0 39 syscall tb-dec s @ tb-cstr end
+        with s in "/tmp/l2s-deps-" tb-append syscall.getpid tb-dec s @ tb-cstr end
     else 0 end
     with pa pn ra rn dp in
         # (the command, then sh's arguments, in the scratch)
@@ -23776,23 +23795,23 @@ word c-preprocess
             args @ 24 + 0 !
             cs-free args @ 32 + !
             # pipe, fork; the child's output into the pipe
-            cs-free @ 1 22 syscall 0 < if ra @ rn @ ret end
+            cs-free @ syscall.pipe 0 < if ra @ rn @ ret end
             cs-free @ @ dup 0xffffffff band swap 32 shr
             cs-free cs-free @ 8 + !
             with rfd wfd in
-                0 57 syscall
+                syscall.fork
                 dup 0 == if
                     drop
-                    wfd @ 1 2 33 syscall drop
-                    rfd @ 1 3 syscall drop
-                    wfd @ 1 3 syscall drop
-                    path @ args @ envp 3 59 syscall drop
-                    127 1 60 syscall
+                    wfd @ 1 syscall.dup2 drop
+                    rfd @ syscall.close drop
+                    wfd @ syscall.close drop
+                    path @ args @ envp syscall.execve drop
+                    127 syscall.exit
                 end
                 with pid in
-                    wfd @ 1 3 syscall drop
+                    wfd @ syscall.close drop
                     pid @ 0 < if
-                        rfd @ 1 3 syscall drop
+                        rfd @ syscall.close drop
                         ra @ rn @ ret
                     end
                     cs-free @
@@ -23802,11 +23821,11 @@ word c-preprocess
                             dup 0 <= if drop break end
                             cs-free @ + cs-free swap !
                         again
-                        rfd @ 1 3 syscall drop
+                        rfd @ syscall.close drop
                         cs-free @ 8 + -8 band
                         dup 0 !
-                        pid @ swap 0 0 4 61 syscall drop
-                        dp @ if dp @ bc-note-deps dp @ 1 87 syscall drop end
+                        pid @ swap 0 0 syscall.wait4 drop
+                        dp @ if dp @ bc-note-deps dp @ syscall.unlink drop end
                         cs-free @ 8 + -8 band @ 0xffffffff band
                         start @ cs-done
                         with status oa on in
@@ -23945,7 +23964,7 @@ word tb-real-path
     ct-tb-n @
     with fd s in
         "/proc/self/fd/" tb-append fd @ tb-dec 0 tb-byte
-        ct-tb s @ + ct-tb s @ + 8192 + 4096 3 89 syscall
+        ct-tb s @ + ct-tb s @ + 8192 + 4096 syscall.readlink
         with n in
             ct-tb-n s @ !
             n @ 0 > if ct-tb s @ + 8192 + n @ tb-shown end
@@ -23960,7 +23979,7 @@ word tb-shown
     with a n in
         ct-tb ct-tb-n @ + 16384 +
         with c in
-            c @ 4096 2 79 syscall 0 > if
+            c @ 4096 syscall.getcwd 0 > if
                 0
                 with k in
                     while c @ k @ + c@ 0 != do k k @ 1 + ! end
@@ -24062,12 +24081,10 @@ word compile-cimport
             while q @ file @ 40 + @ > if q @ 1 - c@ '\n' != else 0 end do q q @ 1 - ! end
             cimp-ls q @ !
         end
-        cimp-tab @ 0 == if 1024 32 * zero-pages cimp-tab swap ! end
-        cimp-n @ 1024 < if
-            cimp-tab @ cimp-n @ 32 * +
-            dup cimp-a @ ! dup 8 + cimp-e @ ! dup 16 + cimp-ls @ ! 24 + cimp-f @ !
-            cimp-n cimp-n @ 1 + !
-        end
+        cimp-tab @ 0 == if "cimp-tab" grow-table cimp-tab swap ! end
+        cimp-tab @ cimp-n @ 32 * +
+        dup cimp-a @ ! dup 8 + cimp-e @ ! dup 16 + cimp-ls @ ! 24 + cimp-f @ !
+        cimp-n cimp-n @ 1 + !
         push-input
     end
 end
@@ -25465,10 +25482,7 @@ inline :asm ctb-floor [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e80] } ;
 #ctb-push [* | kind] -> [*]
 # A block opens at the token.
 word ctb-push
-    ctb-tab @ 0 == if ctb-tab 4096 32 * zero-pages ! end
-    ctb-n @ 4096 >= if
-        "compile-time code nests its blocks too deeply" fail-tok
-    end
+    ctb-tab @ 0 == if "ctb-tab" grow-table ctb-tab swap ! end
     ctb-n @ 32 * ctb-tab @ +
     with k b in
         b @ k @ ! b @ 8 + tok-line @ ! b @ 16 + tok-column ! b @ 24 + 0 !
@@ -27203,7 +27217,7 @@ word cth-syscall
         mem-fd @ 0 < cth-block @ 0 == or if 0 0 ret end
         # (a process compile-time code forked maps memory of its own: the
         # heap's list is this process's)
-        0 39 syscall cth-pid @ != if 0 0 ret end
+        syscall.getpid cth-pid @ != if 0 0 ret end
         nr @ 9 == if a0 @ a1 @ a2 @ a3 @ cth-mmap ret end
         nr @ 11 == if a0 @ a1 @ cth-munmap ret end
         nr @ 25 == if a0 @ a1 @ a2 @ a3 @ cth-mremap ret end
@@ -27225,7 +27239,7 @@ word cth-fork
     with nr a0 a1 a2 a3 a4 a5 in
         cth-vars 0x68 +
         with pb in
-            pb @ 0x80000 2 293 syscall 0 < if
+            pb @ 0x80000 syscall.pipe2 0 < if
                 a0 @ a1 @ a2 @ a3 @ a4 @ a5 @ 6 nr @ syscall 1 ret
             end
             pb @ @ 0xffffffff band pb @ @ 32 shr
@@ -27255,22 +27269,22 @@ end
 word cth-private
     cth-vars 0x68 +
     with pb in
-        "l2s\0" drop 1 2 319 syscall
+        "l2s\0" drop 1 syscall.memfd_create
         dup 0 < if drop ret end
         mem-fd @
         with new old in
-            new @ 0x79f800000 2 77 syscall 0 != if new @ syscall.close drop ret end
+            new @ 0x79f800000 syscall.ftruncate 0 != if new @ syscall.close drop ret end
             0
             with off in
                 begin
-                    old @ off @ 3 3 8 syscall
+                    old @ off @ 3 syscall.lseek
                     dup 0 < if drop break end
-                    old @ over 4 3 8 syscall
+                    old @ over 4 syscall.lseek
                     with d h in
                         pb @ d @ ! pb @ 8 + d @ !
                         while
                             pb @ @ h @ < if
-                                old @ pb @ new @ pb @ 8 + h @ pb @ @ - 0 6 326 syscall 0 >
+                                old @ pb @ new @ pb @ 8 + h @ pb @ @ - 0 syscall.copy_file_range 0 >
                             else 0 end
                         do end
                         off h @ !
@@ -27291,7 +27305,7 @@ word cth-private
                 helper-in @ syscall.close drop helper-out @ syscall.close drop
                 helper-in 0 ! helper-out 0 !
             end
-            0 39 syscall cth-pid swap !
+            syscall.getpid cth-pid swap !
         end
     end
 end
@@ -27356,7 +27370,7 @@ word cth-init
         cth-free cth-free-max 16 * zero-pages !
         cth-nfree 0 !
         l2s-base @ 0x39f800000 + dup cth-next swap ! 0x400000000 + cth-end swap !
-        0 39 syscall cth-pid swap !
+        syscall.getpid cth-pid swap !
     end
     # (in each region: libl2s's contexts have one each, their labels too)
     "__l2s_systrap" cth-trap sym-add
@@ -27638,7 +27652,7 @@ word seg-text
             o-init so-obn @
             with r b in
                 qs-rn @ for
-                    qs-runs qs-rn @ r@ - 24 * +
+                    qs-runs @ qs-rn @ r@ - 24 * +
                     with q in q @ @ 1 q @ 8 + @ q @ 16 + @ ob-add end
                 end
                 r @ b @ ob-take
@@ -27662,8 +27676,9 @@ inline :asm qs-runs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1100] } ;
 # The run read, to the text's offset end.
 word qs-run-flush
     with e in
-        qs-src @ if e @ qs-off @ > qs-rn @ 64 < and else 0 end if
-            qs-runs qs-rn @ 24 * +
+        qs-src @ if e @ qs-off @ > else 0 end if
+            qs-runs @ 0 == if "qs-runs" grow-table qs-runs swap ! end
+            qs-runs @ qs-rn @ 24 * +
             with q in q @ qs-off @ ! q @ 8 + qs-src @ ! q @ 16 + e @ qs-off @ - ! end
             qs-rn qs-rn @ 1 + !
         end
@@ -28287,24 +28302,20 @@ word ct-code
     end
 end
 
-inline :asm ct-failed [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4518] } ;    # the bodies being compiled, the innermost last (256 cells; an
+inline :asm ct-failed [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4518] } ;    # the bodies being compiled, the innermost last (cells; an
 inline :asm ct-failed-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4520] } ;  # error that ended one leaves it there: a body that failed)
 
 #ct-failed-add [* | rec] -> [*]
 word ct-failed-add
-    ct-failed @ 0 == if ct-failed 256 8 * zero-pages ! end
-    ct-failed-n @ 256 < if
-        ct-failed @ ct-failed-n @ 8 * + swap !
-    else
-        drop
-    end
+    ct-failed @ 0 == if "ct-failed" grow-table ct-failed swap ! end
+    ct-failed @ ct-failed-n @ 8 * + swap !
     ct-failed-n ct-failed-n @ 1 + !
 end
 
 #ct-failed? [* | rec] -> [* | flag]
 word ct-failed?
     ct-failed @ 0 == if drop 0 ret end
-    ct-failed-n @ 256 min
+    ct-failed-n @
     with r k in
         0
         with i in
@@ -28326,20 +28337,20 @@ word ct-code-of
     dup 104 + @
     with e r in
         r @ 32 + @ 0 == e @ 88 + @ -1 != and mute-fd @ 0 == and if
-            1 1 32 syscall
+            1 syscall.dup
             dup 0 >= if
-                "/dev/null" drop 1 0 3 2 syscall
+                "/dev/null" drop 1 0 syscall.open
                 dup 0 >= if
                     with sv nf in
-                        nf @ 1 2 33 syscall drop
-                        nf @ 1 3 syscall drop
+                        nf @ 1 syscall.dup2 drop
+                        nf @ syscall.close drop
                         mute-fd sv @ 1 + !
                         r @ ct-code
                         unmute
                     end
                     ret
                 end
-                drop 1 3 syscall drop
+                drop syscall.close drop
             else
                 drop
             end
@@ -28354,7 +28365,7 @@ inline :asm mute-fd [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x3628] } ;   
 # stdout back (see ct-code-of).
 word unmute
     mute-fd @ if
-        mute-fd @ 1 - dup 1 2 33 syscall drop 1 3 syscall drop
+        mute-fd @ 1 - dup 1 syscall.dup2 drop syscall.close drop
         mute-fd 0 !
     end
 end
@@ -30325,8 +30336,7 @@ word cl-num-as
                 i i @ 1 + !
             end
         end
-        cel-tab @ 0 == if cel-tab 4096 40 * halloc ! end
-        cel-n @ 4096 >= if "too many labels named in the source" die end
+        cel-tab @ 0 == if "cel-tab" grow-table cel-tab swap ! end
         new-label
         cel-tab @ cel-n @ 40 * +
         with l c in
@@ -32846,12 +32856,10 @@ end
 # its tokens after: see rwp-text; see rw-preview).
 word rwp-add
     with a e l in
-        rwp-tab @ 0 == if 4096 40 * zero-pages rwp-tab swap ! end
-        rwp-n @ 4096 < if
-            rwp-tab @ rwp-n @ 40 * +
-            dup a @ ! dup 8 + e @ ! dup 16 + l @ ! dup 24 + 0 ! 32 + 0 !
-            rwp-n rwp-n @ 1 + !
-        end
+        rwp-tab @ 0 == if "rwp-tab" grow-table rwp-tab swap ! end
+        rwp-tab @ rwp-n @ 40 * +
+        dup a @ ! dup 8 + e @ ! dup 16 + l @ ! dup 24 + 0 ! 32 + 0 !
+        rwp-n rwp-n @ 1 + !
     end
 end
 
@@ -34877,12 +34885,10 @@ word hook-call
             hf @ and if
                 list-make dup 8 hf @ list-push
                 with ch in
-                    xm-tk @ 0 == if 65536 24 * zero-pages xm-tk swap ! end
-                    xm-tkn @ 65536 < if
-                        xm-tk @ xm-tkn @ 24 * +
-                        with q in q @ cur @ ! q @ 8 + src-end @ cur @ - ! q @ 16 + ch @ ! end
-                        xm-tkn xm-tkn @ 1 + !
-                    end
+                    xm-tk @ 0 == if "xm-tk" grow-table xm-tk swap ! end
+                    xm-tk @ xm-tkn @ 24 * +
+                    with q in q @ cur @ ! q @ 8 + src-end @ cur @ - ! q @ 16 + ch @ ! end
+                    xm-tkn xm-tkn @ 1 + !
                 end
             end
             end
@@ -36037,18 +36043,18 @@ word sh-run
             args @ 8 + c0 @ !
             args @ 16 + p @ !
             args @ 24 + 0 !
-            0 57 syscall
+            syscall.fork
             dup 0 == if
                 drop
-                path @ args @ envp 3 59 syscall drop
-                127 1 60 syscall
+                path @ args @ envp syscall.execve drop
+                127 syscall.exit
             end
             with pid in
                 pid @ 0 < if
                     -1 ret
                 end
                 args @ 32 + dup 0 !
-                pid @ swap 0 0 4 61 syscall drop
+                pid @ swap 0 0 syscall.wait4 drop
                 args @ 32 + @ 0xffff band
             end
         end
@@ -36063,7 +36069,7 @@ word asm-tmp
         p @ "/tmp/l2s-ct-" cmd-str 1 -
         ct-tb-n @
         with q s in
-            0 39 syscall tb-dec
+            syscall.getpid tb-dec
             k @ if ".bin" else ".s" end tb-append
             q @ ct-tb s @ + ct-tb-n @ s @ - cmd-str drop
             ct-tb-n s @ !
@@ -36109,7 +36115,7 @@ word asm-nasm
             ct-tb s @ + ct-tb-n @ s @ - sh-run
             ct-tb-n s @ !
         end
-        0 asm-tmp drop 1 87 syscall drop
+        0 asm-tmp drop syscall.unlink drop
         0 ==
     end
 end
@@ -36136,7 +36142,7 @@ word asm-read
                 end
             again
             fd @ syscall.close drop
-            1 asm-tmp drop 1 87 syscall drop
+            1 asm-tmp drop syscall.unlink drop
             got @ room @ >= if
                 -1 ret
             end
@@ -36415,10 +36421,10 @@ word asm-init
     data-next asm-data-base !
     # (what compile-time code writes to stdout goes to stderr: stdout is
     # the assembly's, unless none is written)
-    asm-out @ if 1 1 32 syscall else -1 end
+    asm-out @ if 1 syscall.dup else -1 end
     dup 0 >= if
         out-fd swap !
-        2 1 2 33 syscall drop
+        2 1 syscall.dup2 drop
     else
         drop
     end
@@ -37085,6 +37091,7 @@ word on-fault
     fault-addr @ l2s-base @ - guard-table
     # (the log's own mapping's guard)
     lg-guard-page @ dup if fault-addr @ swap - 4096 u< end if 2drop "lg-buf" end
+    dup 0 == if 2drop fault-addr @ gt-guard-name end
     dup if
         with a n in
             2 "l2s: out of room: its table '" syscall.write drop 2 a @ n @ syscall.write drop
@@ -37111,12 +37118,12 @@ word fault-init
     asm-scr
     with a in
         a @ fault-stack ! a @ 8 + 0 ! a @ 16 + 0x10000 !
-        a @ 0 2 131 syscall drop
+        a @ 0 syscall.sigaltstack drop
         # (SA_ONSTACK, SA_RESTORER, SA_SIGINFO: the handler does not
         # return; it is told the address)
         a @ &fault-entry ! a @ 8 + 0x0c000004 ! a @ 16 + &fault-entry ! a @ 24 + 0 !
-        11 a @ 0 8 4 13 syscall drop
-        7 a @ 0 8 4 13 syscall drop
+        11 a @ 0 8 syscall.rt_sigaction drop
+        7 a @ 0 8 syscall.rt_sigaction drop
     end
 end
 
@@ -37152,7 +37159,7 @@ word ct-timer
     100000 * 32 ct-alloc
     with us a in
         a @ 0 ! a @ 8 + us @ ! a @ 16 + 0 ! a @ 24 + us @ !
-        2 a @ 0 3 38 syscall drop
+        2 a @ 0 syscall.setitimer drop
     end
 end
 
@@ -37199,7 +37206,7 @@ word ct-limits-begin
                 # SA_SIGINFO: on fault-init's stack, a system call it
                 # stops goes on)
                 a @ &prof-entry ! a @ 8 + 0x5c000004 ! a @ 16 + &prof-restorer ! a @ 24 + 0 !
-                27 a @ 0 8 4 13 syscall drop
+                27 a @ 0 8 syscall.rt_sigaction drop
             end
             1 ct-timer
         end
@@ -37686,12 +37693,10 @@ inline :asm na-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xff0] } ;
 # The definition's name is at addr in the source.
 word name-at-add
     with e a in
-        na-tab @ 0 == if 4096 16 * zero-pages na-tab swap ! end
-        na-n @ 4096 < if
-            na-tab @ na-n @ 16 * +
-            with q in q @ e @ ! q @ 8 + a @ ! end
-            na-n na-n @ 1 + !
-        end
+        na-tab @ 0 == if "na-tab" grow-table na-tab swap ! end
+        na-tab @ na-n @ 16 * +
+        with q in q @ e @ ! q @ 8 + a @ ! end
+        na-n na-n @ 1 + !
     end
 end
 
@@ -38140,8 +38145,8 @@ word helper-cache-path
                 dup strlen pool-append "/.cache" pool-str
             end
             # (each directory made, as needed)
-            0 pool-byte start @ 0x1c0 2 83 syscall drop pool-free pool-free @ 1 - !
-            "/l2s" pool-str 0 pool-byte start @ 0x1c0 2 83 syscall drop pool-free pool-free @ 1 - !
+            0 pool-byte start @ 0x1c0 syscall.mkdir drop pool-free pool-free @ 1 - !
+            "/l2s" pool-str 0 pool-byte start @ 0x1c0 syscall.mkdir drop pool-free pool-free @ 1 - !
             "/helper-" pool-str
             ct-tb-n @
             with s in
@@ -38214,7 +38219,7 @@ word helper-init
     begin
         # (kept from an earlier run when its source is the same)
         helper-text 2dup helper-cache-path helper-bin swap !
-        helper-bin @ dup if 1 2 21 syscall 0 == else drop 0 end if
+        helper-bin @ dup if 1 syscall.access 0 == else drop 0 end if
             2drop break
         end
         # (written by l2s itself, with its own assembler)
@@ -38229,7 +38234,7 @@ word helper-init
                     ca @ cn @ pool-append "." pool-str
                     ct-tb-n @
                     with s in
-                        0 39 syscall tb-dec
+                        syscall.getpid tb-dec
                         ct-tb s @ + ct-tb-n @ s @ - pool-append
                         ct-tb-n s @ !
                     end
@@ -38257,31 +38262,31 @@ word helper-init
         1 asm-tmp drop helper-bin swap ! helper-tmp 1 !
     else
         helper-tmp 0 !
-        1 asm-tmp drop 1 87 syscall drop
+        1 asm-tmp drop syscall.unlink drop
     end
     # (two pipes: requests, replies)
     # (close-on-exec: the helper has only its own ends, as 3, 4 and 5,
     # and sees the end of its requests when l2s ends)
     helper-io
     with b in
-        b @ 0x80000 2 293 syscall drop
-        b @ 8 + 0x80000 2 293 syscall drop
+        b @ 0x80000 syscall.pipe2 drop
+        b @ 8 + 0x80000 syscall.pipe2 drop
         b @ @ 0xffffffff band b @ @ 32 shr b @ 8 + @ 0xffffffff band b @ 8 + @ 32 shr
         with qr qw pr pw in
             helper-bin @ asm-cmd
             with path args in
                 args @ path @ ! args @ 8 + 0 !
-                0 57 syscall
+                syscall.fork
                 dup 0 == if
                     drop
-                    mem-fd @ 100 2 33 syscall drop
-                    qr @ 101 2 33 syscall drop
-                    pw @ 102 2 33 syscall drop
-                    100 3 2 33 syscall drop
-                    101 4 2 33 syscall drop
-                    102 5 2 33 syscall drop
-                    path @ args @ envp 3 59 syscall drop
-                    127 1 60 syscall
+                    mem-fd @ 100 syscall.dup2 drop
+                    qr @ 101 syscall.dup2 drop
+                    pw @ 102 syscall.dup2 drop
+                    100 3 syscall.dup2 drop
+                    101 4 syscall.dup2 drop
+                    102 5 syscall.dup2 drop
+                    path @ args @ envp syscall.execve drop
+                    127 syscall.exit
                 end
                 dup 0 < if
                     "cannot call C functions at compile time: cannot start the helper" fail-tok
@@ -38299,7 +38304,7 @@ word helper-init
             pr @ b @ 16 read-full not if
                 "cannot call C functions at compile time: the helper did not start" fail-tok
             end
-            helper-tmp @ if helper-bin @ 1 87 syscall drop end
+            helper-tmp @ if helper-bin @ syscall.unlink drop end
         end
     end
 end
@@ -40059,7 +40064,7 @@ word file-abs-path
         ct-tb-n @
         with s in
             f @ @ c@ '/' != if
-                s @ ct-tb + 4096 2 79 syscall 0 > if
+                s @ ct-tb + 4096 syscall.getcwd 0 > if
                     s @ ct-tb +
                     0
                     with p m in
@@ -40451,17 +40456,13 @@ end
 # A macro's output a running macro's body added to its own (its place in
 # the text emitted).
 word xp-add
-    xp-tab @ 0 == if 256 64 * zero-pages xp-tab swap ! end
-    xp-n @ 256 < if
-        xp-n @ 64 * xp-tab @ +
-        with s e d ta tn t src q in
-            q @ s @ ! q @ 8 + e @ ! q @ 16 + d @ ! q @ 24 + ta @ ! q @ 32 + tn @ !
-            q @ 40 + t @ ! q @ 48 + src @ !
-        end
-        xp-n xp-n @ 1 + !
-    else
-        drop drop drop drop drop drop drop
+    xp-tab @ 0 == if "xp-tab" grow-table xp-tab swap ! end
+    xp-n @ 64 * xp-tab @ +
+    with s e d ta tn t src q in
+        q @ s @ ! q @ 8 + e @ ! q @ 16 + d @ ! q @ 24 + ta @ ! q @ 32 + tn @ !
+        q @ 40 + t @ ! q @ 48 + src @ !
     end
+    xp-n xp-n @ 1 + !
 end
 
 #xp-commit [*, text | from] -> [*]
@@ -40998,22 +40999,18 @@ end
 
 inline :asm rs-regs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xed8] } ;       # the texts ct-definition-register-source read
 inline :asm rs-nregs [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xee0] } ;      # (start, length, the word that read it, see emit-rec:
-                # 24 bytes each, 4096)
+                # 24 bytes each)
 global rs-src   # that word's record, of the text rs-region found last (0: none)
 
 #rs-region-add [*, addr | n] -> [*]
 # A text ct-definition-register-source reads.
 word rs-region-add
-    rs-regs @ 0 == if 4096 24 * zero-pages rs-regs swap ! end
-    rs-nregs @ 4096 < if
-        rs-nregs @ 24 * rs-regs @ +
-        with a n q in
-            q @ a @ ! q @ 8 + n @ ! q @ 16 + emit-src @ !
-        end
-        rs-nregs rs-nregs @ 1 + !
-    else
-        2drop
+    rs-regs @ 0 == if "rs-regs" grow-table rs-regs swap ! end
+    rs-nregs @ 24 * rs-regs @ +
+    with a n q in
+        q @ a @ ! q @ 8 + n @ ! q @ 16 + emit-src @ !
     end
+    rs-nregs rs-nregs @ 1 + !
 end
 
 #rs-moved [*, from, to | n] -> [*]
@@ -41322,7 +41319,7 @@ word def-places
 end
 
 inline :asm sbo-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e60] } ;     # the places of definitions whose bodies were set: name, length, start, end
-inline :asm sbo-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e68] } ;       # how many (4096 at most)
+inline :asm sbo-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1e68] } ;       # how many
 
 #ds-copy [*, to | from] -> [*]
 # The places of from's definition noted as to's.
@@ -41339,8 +41336,8 @@ end
 word sbo-add
     dup def-places
     with e a n in
-        a @ 0 == sbo-n @ 4096 >= or if ret end
-        sbo-tab @ 0 == if sbo-tab 4096 32 * zero-pages ! end
+        a @ 0 == if ret end
+        sbo-tab @ 0 == if "sbo-tab" grow-table sbo-tab swap ! end
         sbo-n @ 32 * sbo-tab @ +
         with q in
             q @ e @ @ ! q @ 8 + e @ 8 + @ ! q @ 16 + a @ ! q @ 24 + n @ !
@@ -44706,7 +44703,9 @@ word put-sysv-wrapper
         "    push rbx" say
         "    push r12" say
         "    push r13" say
-        "    sub rsp, 56" say
+        "    sub rsp, 72" say
+        "    mov [rbp - 96], r14" say
+        "    mov [rbp - 88], r15" say
         "    mov [rbp - 80], rdi" say
         "    mov [rbp - 72], rsi" say
         "    mov [rbp - 64], rdx" say
@@ -44734,7 +44733,9 @@ word put-sysv-wrapper
         "    call " type e @ label-text type nl
         "    mov rax, [r12]" say
         "    add r12, 8" say
-        "    add rsp, 56" say
+        "    mov r14, [rbp - 96]" say
+        "    mov r15, [rbp - 88]" say
+        "    add rsp, 72" say
         "    pop r13" say
         "    pop r12" say
         "    pop rbx" say
@@ -44973,7 +44974,7 @@ word run-argv0
         a @ c@ '/' == if
             # (the working directory read past the pool's end, the name
             # made after it)
-            start @ 0x1000 + 4096 2 79 syscall drop
+            start @ 0x1000 + 4096 syscall.getcwd drop
             start @ 0x1000 + dup strlen
             with ca cn in
                 cn @ 0 > n @ cn @ 1 + > and if
@@ -45057,18 +45058,18 @@ word run-program
             # as l2c's)
             cx-rt 1 !
             ct-exec-wanted? if "main" ct-exec-begin else -1 end
-            0 57 syscall
+            syscall.fork
             dup 0 == if
                 drop
-                fd @ 1 != if fd @ 1 2 33 syscall drop end
-                bin @ av @ envp 3 59 syscall drop
-                127 1 60 syscall
+                fd @ 1 != if fd @ 1 syscall.dup2 drop end
+                bin @ av @ envp syscall.execve drop
+                127 syscall.exit
             end
             with pid in
                 0
                 pid @ 0 >= if
                     drop av @ 0x7f8 + dup 0 !
-                    pid @ swap 0 0 4 61 syscall drop
+                    pid @ swap 0 0 syscall.wait4 drop
                     av @ 0x7f8 + @
                     # (a signal's status as the shell reports it: 128 + its
                     # number)
@@ -45077,7 +45078,7 @@ word run-program
             end
             swap dup 0 >= if ct-exec-end else drop end
             cx-rt 0 !
-            bin @ 1 87 syscall drop
+            bin @ syscall.unlink drop
         end
     end
 end
@@ -45221,7 +45222,7 @@ end
 word lk-site
     lk-regs @
     with rg in
-        lk-mem @ lk-scan @ 1024 rg @ 152 + @ 4 17 syscall
+        lk-mem @ lk-scan @ 1024 rg @ 152 + @ syscall.pread64
         dup 0 < if drop 0 end 8 /
         with words in
             words @ 2 + 8 * lk-alloc
@@ -45554,7 +45555,7 @@ word lk-record
             res @ 0 == lk-mem @ 0 >= and if
                 nr @ 53 == if a3 @ else a0 @ end
                 with at in
-                    lk-mem @ lk-scan @ 8 at @ 4 17 syscall 8 == if
+                    lk-mem @ lk-scan @ 8 at @ syscall.pread64 8 == if
                         "socketpair"
                         nr @ 293 == if drop drop "pipe2" end
                         nr @ 22 == if drop drop "pipe" end
@@ -45675,7 +45676,7 @@ word lk-load-names
             with text in
                 fd @ text @ size @ read-full drop
                 fd @ syscall.close drop
-                0 asm-tmp drop 1 87 syscall drop
+                0 asm-tmp drop syscall.unlink drop
                 # (a line each: "ADDRESS T NAME\n", 21 bytes at least)
                 size @ 21 / 2 + 24 * lk-alloc lk-fn swap !
                 text @ dup size @ +
@@ -46085,7 +46086,7 @@ word lk-inherited
     4096 lk-alloc
     with fd buf in
         begin
-            fd @ buf @ 4096 3 217 syscall
+            fd @ buf @ 4096 syscall.getdents64
             dup 0 <= if
                 drop fd @ syscall.close drop ret
             end
@@ -46141,28 +46142,28 @@ word lk-run
     24 lk-alloc 16 lk-alloc
     with path args st in
         args @ run-argv0 ! args @ 8 + 0 !
-        0 57 syscall
+        syscall.fork
         dup 0 == if
             drop
             # (the program's stdout is l2s's)
             out-fd @ 1 != if
-                out-fd @ 1 2 33 syscall drop
+                out-fd @ 1 syscall.dup2 drop
             end
-            0 0 0 0 4 101 syscall drop
-            path @ args @ envp 3 59 syscall drop
-            127 1 60 syscall
+            0 0 0 0 syscall.ptrace drop
+            path @ args @ envp syscall.execve drop
+            127 syscall.exit
         end
         with pid in
             pid @ 0 < if
                 "--leak-check: cannot trace the program here" l2s-die
             end
-            pid @ st @ 0 0 4 61 syscall drop
+            pid @ st @ 0 0 syscall.wait4 drop
             st @ @ 0xff band 0x7f != if
                 "--leak-check: cannot trace the program here" l2s-die
             end
             # (TRACESYSGOOD, EXITKILL and TRACEEXEC: an exec's stop is an
             # event, so a plain SIGTRAP is the program's own, an int3's)
-            0x4200 pid @ 0 0x100011 4 101 syscall drop
+            0x4200 pid @ 0 0x100011 syscall.ptrace drop
             pid @ lk-inherited
             ct-tb-n @
             with s in
@@ -46172,9 +46173,9 @@ word lk-run
             0 0 0 0 0 0 0 0 0 0 1
             with incall pending pnr pa0 pa1 pa2 pa3 psite deliver code go in
                 while go @ do
-                    24 pid @ 0 deliver @ 4 101 syscall drop
+                    24 pid @ 0 deliver @ syscall.ptrace drop
                     deliver 0 !
-                    pid @ st @ 0 0 4 61 syscall 0 < if
+                    pid @ st @ 0 0 syscall.wait4 0 < if
                         go 0 !
                     else
                         st @ @ 0xffffffff band
@@ -46192,7 +46193,7 @@ word lk-run
                                         # (a signal for the program, not an event's stop)
                                         sv @ 16 shr 0 == if deliver stop @ ! end
                                     else
-                                        12 pid @ 0 lk-regs @ 4 101 syscall drop
+                                        12 pid @ 0 lk-regs @ syscall.ptrace drop
                                         lk-regs @
                                         with rg in
                                             incall @ not if
@@ -46223,7 +46224,7 @@ word lk-run
                 end
                 lk-report-maps lk-report-fds or
                 dup lk-issues swap !
-                1 asm-tmp drop 1 87 syscall drop
+                1 asm-tmp drop syscall.unlink drop
                 if 1 else code @ 0xff band end
             end
         end
@@ -46302,7 +46303,7 @@ end
 #now-ns [*] -> [* | ns]
 # The time, in nanoseconds.
 word now-ns
-    asm-scr dup 0 swap 2 228 syscall drop
+    asm-scr dup 0 swap syscall.clock_gettime drop
     dup @ 1000000000 * swap 8 + @ +
 end
 
@@ -46865,7 +46866,7 @@ word publish-def
             ct-tb-n @
             with s in
                 lf @ @ c@ '/' != if
-                    s @ ct-tb + 4096 2 79 syscall 0 > if
+                    s @ ct-tb + 4096 syscall.getcwd 0 > if
                         s @ ct-tb +
                         0
                         with p m in
@@ -47172,7 +47173,7 @@ word tr-ct-rows
     tr-calibrate
     tr-agg
     with tab in
-        ctp-tab @ 0 == if 4096 32 * zero-pages ctp-tab swap ! end
+        ctp-tab @ 0 == if "ctp-tab" grow-table ctp-tab swap ! end
         ctp-n 0 !
         nwords @ for
             nwords @ r@ -
@@ -47180,7 +47181,7 @@ word tr-ct-rows
                 tab @ i @ 24 * +
                 i @ 128 * dict +
                 with r e in
-                    r @ @ 0 > e @ tr-macro? not and ctp-n @ 4096 < and if
+                    r @ @ 0 > e @ tr-macro? not and if
                         ctp-tab @ ctp-n @ 32 * +
                         dup e @ @ ! dup 8 + e @ 8 + @ ! dup 16 + r @ @ ! 24 + r @ 16 + @ tr-ns !
                         ctp-n ctp-n @ 1 + !
@@ -47248,13 +47249,11 @@ word ct-exec-begin
             pl @ "runtime_mode" 0 cx-rt @ map-sput
             "ct.execute.begin" pl @ ev-publish
         end
-        cx-tab @ 0 == if 4096 24 * zero-pages cx-tab swap ! end
+        cx-tab @ 0 == if "cx-tab" grow-table cx-tab swap ! end
         cx-n @
-        dup 4096 < if
-            dup 24 * cx-tab @ +
-            dup a @ ! dup 8 + n @ ! 16 + now-ns !
-            cx-n cx-n @ 1 + !
-        end
+        dup 24 * cx-tab @ +
+        dup a @ ! dup 8 + n @ ! 16 + now-ns !
+        cx-n cx-n @ 1 + !
     end
 end
 
@@ -47292,7 +47291,7 @@ word ct-exec-unwind
     ev-sb @ if ev-cx @ else 0 end
     with fl in
         cx-n @ fl @ > if
-            cx-sv @ 0 == if 4096 24 * zero-pages cx-sv swap ! end
+            cx-sv @ 0 == if "cx-sv" grow-table cx-sv swap ! end
             cx-tab @ fl @ 24 * + cx-sv @ cx-n @ fl @ - 24 * copy-bytes
             cx-sv-n cx-n @ fl @ - !
             while cx-n @ fl @ > do
@@ -47767,12 +47766,12 @@ word ct-word-ahead?
 end
 
 inline :asm wa-blocks [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4528] } ;    # ct-word-ahead-scan's blocks by depth: -2 when an elif there
-#        waits for its if, else -1 (4096 of 16 bytes)
+#        waits for its if, else -1 (16 bytes each)
 
 #wa-block [* | depth] -> [* | addr]
 word wa-block
-    wa-blocks @ 0 == if wa-blocks 4097 16 * zero-pages ! end
-    4096 min 16 * wa-blocks @ +
+    wa-blocks @ 0 == if "wa-blocks" grow-table wa-blocks swap ! end
+    16 * wa-blocks @ +
 end
 
 #wa-open [* | depth] -> [*]
@@ -52086,7 +52085,7 @@ word rp-write
         dup 0 < if drop 0 ret end
         with fd in
             fd @ a @ n @ write-all
-            fd @ 1 3 syscall drop
+            fd @ syscall.close drop
         end
         1
     end
@@ -52121,7 +52120,7 @@ word rp-wait
     with pid st in
         st @ 0 !
         begin
-            pid @ st @ 0 0 4 61 syscall
+            pid @ st @ 0 0 syscall.wait4
             -4 != if break end
         again
         st @ @
@@ -52155,12 +52154,12 @@ word rp-compile
                 end
                 av @ k @ 8 * + 0 !
             end
-            0 57 syscall
+            syscall.fork
             dup 0 == if
                 drop
-                "/dev/null" c-copy 1 0 3 2 syscall
-                dup 0 >= if 1 2 33 syscall drop else drop end
-                l2s-exe av @ envp 3 59 syscall drop
+                "/dev/null" c-copy 1 0 syscall.open
+                dup 0 >= if 1 syscall.dup2 drop else drop end
+                l2s-exe av @ envp syscall.execve drop
                 127 exit
             end
             dup 0 < if drop 0 ret end
@@ -52270,7 +52269,7 @@ word rp-restart
                     env @ k @ 8 * + s @ tb-take str-text drop ! k k @ 1 + !
                 end
                 env @ k @ 8 * + 0 !
-                l2s-exe argv env @ 3 59 syscall drop
+                l2s-exe argv env @ syscall.execve drop
                 "\e[31m" "[repl] cannot restart" rp-say
             end
         end
@@ -52282,8 +52281,8 @@ end
 word rp-same-file?
     144 ct-alloc 144 ct-alloc
     with p q sp sq in
-        p @ sp @ 2 4 syscall 0 != if 0 ret end
-        q @ sq @ 2 4 syscall 0 != if 0 ret end
+        p @ sp @ syscall.newstat 0 != if 0 ret end
+        q @ sq @ syscall.newstat 0 != if 0 ret end
         sp @ @ sq @ @ == sp @ 8 + @ sq @ 8 + @ == and
     end
 end
@@ -52296,9 +52295,9 @@ word rp-edit
         0 rp-write-source
         fn @ if fa @ fn @ c-copy else rp @ 56 + @ end
         with target in
-            target @ 0 2 21 syscall 0 != if
+            target @ 0 syscall.access 0 != if
                 target @ oa-mkdirs
-                target @ 0x441 420 syscall.open dup 0 >= if 1 3 syscall drop else drop end
+                target @ 0x441 420 syscall.open dup 0 >= if syscall.close drop else drop end
             end
             ct-tb-n @
             with s in
@@ -52309,9 +52308,9 @@ word rp-edit
             with cmd av in
                 av @ "sh" c-copy ! av @ 8 + "-c" c-copy ! av @ 16 + cmd @ !
                 av @ 24 + "sh" c-copy ! av @ 32 + target @ ! av @ 40 + 0 !
-                0 57 syscall
+                syscall.fork
                 dup 0 == if
-                    drop "/bin/sh" c-copy av @ envp 3 59 syscall drop 127 exit
+                    drop "/bin/sh" c-copy av @ envp syscall.execve drop 127 exit
                 end
                 dup 0 < if drop 0x7f00 else rp-wait end
                 with st in
@@ -52333,7 +52332,7 @@ end
 # when it succeeds; when it fails (an error ends l2s) the parent, as it
 # was before, goes on (0, its stack emptied, as l2c's after an error).
 word rp-fork
-    0 57 syscall
+    syscall.fork
     dup 0 == if drop 1 ret end
     dup 0 < if drop 1 ret end
     rp-wait
@@ -52353,7 +52352,7 @@ word rp-load
         with p in
             144 ct-alloc
             with st in
-                p @ st @ 2 4 syscall 0 == if st @ 24 + @ 0xf000 band 0x8000 == else 0 end
+                p @ st @ syscall.newstat 0 == if st @ 24 + @ 0xf000 band 0x8000 == else 0 end
             end
             not if "\e[31m" "[repl] file not found: " pa @ pn @ "" rp-say-word ret end
             rp-fork if
@@ -52772,15 +52771,13 @@ word repl-run
                     tn @ 0 == if continue end
                 end
                 # (the pending input: its own buffer, past the builder's)
-                qa @ 0 == if 1048576 zero-pages qa swap ! end
+                qa @ 0 == if "the REPL's input" grow-table qa swap ! end
                 ln @ 0 > if la @ ln @ + 1 - c@ '\\' == else 0 end
                 with more in
                     more @ if ln ln @ 1 - ! end
-                    qn @ ln @ + 1 + 1048576 < if
-                        la @ qa @ qn @ + ln @ copy-bytes
-                        qa @ qn @ + ln @ + '\n' c!
-                        qn qn @ ln @ + 1 + !
-                    end
+                    la @ qa @ qn @ + ln @ copy-bytes
+                    qa @ qn @ + ln @ + '\n' c!
+                    qn qn @ ln @ + 1 + !
                     more @ if continue end
                 end
                 qa @ qn @ repl-depth 0 > if continue end
@@ -52811,7 +52808,7 @@ end
 word repl-eval
     ct-rtstr 0 !
     with a n in
-        top-list @ 0 == if 0x80000 zero-pages top-list swap ! end
+        top-list @ 0 == if "top-list" grow-table top-list swap ! end
         top-cnt 0 !
         top-eval 2 !
         a @ n @ "<repl>" compile-text
@@ -53024,7 +53021,7 @@ word embed-abs
     ct-tb-n @
     let a n s in
         a c@ '/' != if
-            ct-tb s + 4096 2 79 syscall 0 > if
+            ct-tb s + 4096 syscall.getcwd 0 > if
                 while ct-tb ct-tb-n @ + c@ do ct-tb-n ct-tb-n @ 1 + ! end
                 '/' tb-byte
             end
@@ -55191,7 +55188,7 @@ word tried+
         ct-tb-n @
         with p in
             da @ c@ '/' != dn @ 0 == or if
-                ct-tb ct-tb-n @ + 4096 2 79 syscall 0 > if
+                ct-tb ct-tb-n @ + 4096 syscall.getcwd 0 > if
                     0
                     with m in
                         while ct-tb ct-tb-n @ + m @ + c@ 0 != do
@@ -55309,8 +55306,8 @@ word compile-import
             statbuf @ statbuf 8 + @ a @ n @ 0 0 ns-unit
             alias-len @ if "." ns-prefix-str alias @ alias-len @ ns-prefix-str end
             alias-len swap ! alias swap !
-            ns-onames @ 4120 + alias @ ! ns-onames @ 4128 + alias-len @ !
-            ns-onames @ 4136 + a @ ! ns-onames @ 4144 + n @ !
+            ns-onames @ 24 + alias @ ! ns-onames @ 32 + alias-len @ !
+            ns-onames @ 40 + a @ ! ns-onames @ 48 + n @ !
         end
         # (the import, for the lints: the file it is in, its place, its
         # target and the file it reads)
@@ -55361,14 +55358,20 @@ word ns-only-read
         ns-on 0 !
         peek-token "only" s= not if ret end
         ln @ ns-line-token not if ret end
-        262 16 * ct-alloc ns-onames swap !
-        # (the import's line and target, for ns-only-check)
-        ns-onames @ 4096 + imp-line @ ! ns-onames @ 4104 + imp-ta @ ! ns-onames @ 4112 + imp-tn @ !
+        64 32 16 * + ct-alloc ns-onames swap !
+        # (the import's line and target, for ns-only-check, and the room)
+        ns-onames @ imp-line @ ! ns-onames @ 8 + imp-ta @ ! ns-onames @ 16 + imp-tn @ !
+        ns-onames @ 56 + 32 !
         while ln @ ns-line-token do
-            ns-on @ 256 < if
-                ns-onames @ ns-on @ 16 * + dup tok @ ! 8 + tok-len @ !
-                ns-on ns-on @ 1 + !
+            # (room for 32, then twice as many each time it is full)
+            ns-on @ ns-onames @ 56 + @ == if
+                64 ns-on @ 32 * + ct-alloc
+                ns-onames @ over 64 ns-on @ 16 * + copy-bytes
+                dup 56 + ns-on @ 2 * !
+                ns-onames swap !
             end
+            ns-onames @ 64 + ns-on @ 16 * + dup tok @ ! 8 + tok-len @ !
+            ns-on ns-on @ 1 + !
         end
         ns-on @ 0 == if "[import-malformed] 'only' must be followed by the names to import" ns-fail-plain end
     end
@@ -55396,7 +55399,7 @@ word ns-only-check
     # text there)
     src-free @
     with save in
-        ns-onames @ 4136 + @ 0 0 syscall.open
+        ns-onames @ 40 + @ 0 0 syscall.open
         with fd in
             fd @ 0 >= if
                 begin
@@ -55410,14 +55413,14 @@ word ns-only-check
         src-free save @ !
     end
     ns-on @ for
-        ns-onames @ ns-on @ r@ - 16 * +
+        ns-onames @ 64 + ns-on @ r@ - 16 * +
         with q in
             q @ @ q @ 8 + @ ns-public? not if
                 ct-tb-n @
                 with b in
-                    "[import-malformed] " tb-append file @ @ file @ 8 + @ tb-append ":" tb-append ns-onames @ 4096 + @ tb-dec
+                    "[import-malformed] " tb-append file @ @ file @ 8 + @ tb-append ":" tb-append ns-onames @ @ tb-dec
                     ": import ... only " tb-append q @ @ q @ 8 + @ tb-append ": " tb-append
-                    ns-onames @ 4104 + @ ns-onames @ 4112 + @ tb-append " defines no public " tb-append q @ @ q @ 8 + @ tb-append
+                    ns-onames @ 8 + @ ns-onames @ 16 + @ tb-append " defines no public " tb-append q @ @ q @ 8 + @ tb-append
                     b @ tb-take str-text ns-fail-plain
                 end
             end
@@ -55702,7 +55705,7 @@ word add-own-dirs
         end
     else
         drop
-        "/proc/self/exe" drop pool-free @ 4096 3 89 syscall
+        "/proc/self/exe" drop pool-free @ 4096 syscall.readlink
         dup 0 <= if
             drop ret
         end
@@ -55715,7 +55718,7 @@ word add-own-dirs
                     pool-free @
                     with dc in
                         a @ dk @ pool-append "stdlib/stdlib.sl" pool-append 0 pool-byte
-                        dc @ 0 2 21 syscall 0 == dfound swap !
+                        dc @ 0 syscall.access 0 == dfound swap !
                         pool-free dc @ !
                     end
                     dfound @ not if a @ dk @ 1 - dir-length dk swap ! end
@@ -59906,7 +59909,7 @@ word tb-abs-path
         a @ c@ '/' != if
             ct-tb-n @
             with s in
-                s @ ct-tb + 4096 2 79 syscall 0 > if
+                s @ ct-tb + 4096 syscall.getcwd 0 > if
                     0
                     with m in
                         while s @ ct-tb + m @ + c@ 0 != do m m @ 1 + ! end
@@ -60388,12 +60391,10 @@ word compile-source
                 cur ra @ ! src-end re @ ! lineno 1 !
                 fe-unit u @ ! fe-raw 1 !
                 # (its text's tokens have the frontend's frame)
-                fe-rg @ 0 == if 64 24 * zero-pages fe-rg swap ! end
-                fe-rgn @ 64 < if
-                    fe-rgn @ 24 * fe-rg @ +
-                    dup ra @ ! dup 8 + re @ ! 16 + u @ !
-                    fe-rgn fe-rgn @ 1 + !
-                end
+                fe-rg @ 0 == if "fe-rg" grow-table fe-rg swap ! end
+                fe-rgn @ 24 * fe-rg @ +
+                dup ra @ ! dup 8 + re @ ! 16 + u @ !
+                fe-rgn fe-rgn @ 1 + !
             end
         else
             drop
@@ -61680,19 +61681,17 @@ word cov-guard-point
             f @ 0 == if ret end
             cv-emw @ cv-ddef @ == f @ cv-dfile @ == and ln @ cv-dline @ == and not if
                 cv-ddef cv-emw @ ! cv-dfile f @ ! cv-dline ln @ !
-                cv-tab @ 0 == if 262144 32 * zero-pages cv-tab swap ! end
-                cv-n @ 262144 < if
-                    cv-tab @ cv-n @ 32 * +
-                    with t in
-                        t @ f @ file-abs-path norm-path !
-                        t @ 8 + ln @ !
-                        t @ 16 + cv-emw @ !
-                        cv-gk2 cv-gk2 @ 1 + !
-                        t @ 24 + cv-gkey @ cv-gk2 @ + !
-                    end
-                    "    mov byte [rel __l2_cov + __l2_cv" type cv-n @ put-dec "], 1" say
-                    cv-n cv-n @ 1 + !
+                cv-tab @ 0 == if "cv-tab" grow-table cv-tab swap ! end
+                cv-tab @ cv-n @ 32 * +
+                with t in
+                    t @ f @ file-abs-path norm-path !
+                    t @ 8 + ln @ !
+                    t @ 16 + cv-emw @ !
+                    cv-gk2 cv-gk2 @ 1 + !
+                    t @ 24 + cv-gkey @ cv-gk2 @ + !
                 end
+                "    mov byte [rel __l2_cov + __l2_cv" type cv-n @ put-dec "], 1" say
+                cv-n cv-n @ 1 + !
             end
             tag @ -7 == if cv-def cv-ddef @ ! cv-file cv-dfile @ ! cv-line cv-dline @ ! end
         end
@@ -61711,18 +61710,16 @@ word cov-point
         f @ 0 == if ret end
         cv-emw @ cv-def @ == f @ cv-file @ == and ln @ cv-line @ == and if ret end
         cv-def cv-emw @ ! cv-file f @ ! cv-line ln @ !
-        cv-tab @ 0 == if 262144 32 * zero-pages cv-tab swap ! end
-        cv-n @ 262144 < if
-            cv-tab @ cv-n @ 32 * +
-            with t in
-                t @ f @ file-abs-path norm-path !
-                t @ 8 + ln @ !
-                t @ 16 + cv-emw @ !
-                t @ 24 + cv-n @ 20 shl !
-            end
-            "    mov byte [rel __l2_cov + __l2_cv" type cv-n @ put-dec "], 1" say
-            cv-n cv-n @ 1 + !
+        cv-tab @ 0 == if "cv-tab" grow-table cv-tab swap ! end
+        cv-tab @ cv-n @ 32 * +
+        with t in
+            t @ f @ file-abs-path norm-path !
+            t @ 8 + ln @ !
+            t @ 16 + cv-emw @ !
+            t @ 24 + cv-n @ 20 shl !
         end
+        "    mov byte [rel __l2_cov + __l2_cv" type cv-n @ put-dec "], 1" say
+        cv-n cv-n @ 1 + !
     end
 end
 
@@ -64199,13 +64196,13 @@ word real-path-of
     ct-tb-n @
     with a n s in
         a @ n @ tb-append 0 tb-byte
-        ct-tb s @ + 0x200000 0 3 2 syscall
+        ct-tb s @ + 0x200000 0 syscall.open
         with fd in
             ct-tb-n s @ !
             fd @ 0 < if 0 0 ret end
             "/proc/self/fd/" tb-append fd @ tb-dec 0 tb-byte
-            ct-tb s @ + ct-tb s @ + 8192 + 4096 3 89 syscall
-            fd @ 1 3 syscall drop
+            ct-tb s @ + ct-tb s @ + 8192 + 4096 syscall.readlink
+            fd @ syscall.close drop
             ct-tb-n s @ !
             dup 0 > if ct-tb s @ + 8192 + swap else drop 0 0 end
         end
@@ -67125,7 +67122,7 @@ end
 # (l2prof --hot writes the file), inlined at their calls when up
 # to 32 ops, as a word called with a constant at -O2 (l2c's)
 
-inline :asm hot-ws [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1df0] } ;      # the words (address and length each, 4096 at most)
+inline :asm hot-ws [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1df0] } ;      # the words (address and length each)
 inline :asm hot-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1df8] } ;       # how many
 
 #hot-read [*, a | n] -> [*]
@@ -67133,7 +67130,7 @@ inline :asm hot-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x1df8] } ;     
 word hot-read
     over +
     with p e in
-        hot-ws @ 0 == if hot-ws 4096 16 * halloc ! end
+        hot-ws @ 0 == if "hot-ws" grow-table hot-ws swap ! end
         while p @ e @ < do
             p @ e @ line-end
             with q in
@@ -67141,7 +67138,7 @@ word hot-read
                 while dup q @ < if dup c@ '#' != else 0 end do 1 + end
                 p @ swap trim-span
                 with s t in
-                    t @ s @ > hot-n @ 4096 < and if
+                    t @ s @ > if
                         hot-ws @ hot-n @ 16 * +
                         with h in h @ s @ ! h @ 8 + t @ s @ - ! end
                         hot-n hot-n @ 1 + !
@@ -70989,7 +70986,7 @@ wrapping
 #oa-now [*] -> [* | ns]
 # The monotonic clock.
 word oa-now
-    1 oa-cls @ 256 + 2 228 syscall drop
+    1 oa-cls @ 256 + syscall.clock_gettime drop
     oa-cls @ 256 + @ 1000000000 * oa-cls @ 264 + @ +
 end
 
@@ -75236,8 +75233,8 @@ word oa-write-file
                 mode @ 420 != if
                     144 halloc
                     with st in
-                        dup st @ 2 5 syscall 0 == if
-                            st @ 24 + u32@ 0xf000 band 0x8000 == if dup mode @ 2 91 syscall drop end
+                        dup st @ syscall.newfstat 0 == if
+                            st @ 24 + u32@ 0xf000 band 0x8000 == if dup mode @ syscall.fchmod drop end
                         end
                         st @ hfree
                     end
@@ -75248,8 +75245,8 @@ word oa-write-file
             dup a @ n @ write-all
             syscall.close drop
             # (chmod, as l2c's fopen and chmod leave it, whatever the umask)
-            mode @ 420 != if tmp @ mode @ 2 90 syscall drop end
-            tmp @ path @ 2 82 syscall drop
+            mode @ 420 != if tmp @ mode @ syscall.chmod drop end
+            tmp @ path @ syscall.rename drop
         end
     end
 end
@@ -75263,7 +75260,7 @@ word oa-mkdirs
         pn @ for
             pa @ pn @ r@ - + c@ '/' == pn @ r@ - 0 > and if
                 pa @ pn @ r@ - pool-append 0 pool-byte
-                start @ 0x1ed 2 83 syscall drop
+                start @ 0x1ed syscall.mkdir drop
                 pool-free start @ !
             end
         end
@@ -75458,7 +75455,7 @@ word tool-on-path?
                         p @ q @ p @ - pool-append
                         q @ p @ == if "." pool-str end
                         '/' pool-byte a @ n @ pool-append 0 pool-byte
-                        dup 1 2 21 syscall
+                        dup 1 syscall.access
                         swap pool-free swap !
                         0 == if 1 ret end
                         q @ c@ 0 == if break end
@@ -76083,11 +76080,11 @@ word write-temp-asm
         tn @ for
             ta @ tn @ r@ - + c@ '/' == tn @ r@ - 0 > and if
                 ta @ tn @ r@ - pool-append 0 pool-byte
-                start @ 0x1ed 2 83 syscall drop
+                start @ 0x1ed syscall.mkdir drop
                 pool-free start @ !
             end
         end
-        ta @ 0x1ed 2 83 syscall drop
+        ta @ 0x1ed syscall.mkdir drop
         # (<stem>.lock there held to the end, as l2c's and the Python
         # compiler's: builds of sources of one name in one directory wait
         # for each other, not write over each other's files)
@@ -76095,7 +76092,7 @@ word write-temp-asm
             ta @ tn @ pool-append "/" pool-str input-stem pool-str ".lock" pool-str 0 pool-byte
             start @ 0x80042 420 syscall.open
             dup 0 >= if
-                dup 2 2 73 syscall 0 == if stem-lock 1 ! drop else syscall.close drop end
+                dup 2 syscall.flock 0 == if stem-lock 1 ! drop else syscall.close drop end
             else
                 drop
             end
@@ -78594,7 +78591,7 @@ end
 #tb-identity [* | path] -> [* | flag]
 # The file's identity (its times, size and inode; flag: it is there).
 word tb-identity
-    statbuf 2 4 syscall 0 < if 0 ret end
+    statbuf syscall.newstat 0 < if 0 ret end
     statbuf 88 + @ tb-dec '.' tb-byte statbuf 96 + @ tb-dec ':' tb-byte
     statbuf 48 + @ tb-dec ':' tb-byte
     statbuf 104 + @ tb-dec '.' tb-byte statbuf 112 + @ tb-dec ':' tb-byte
@@ -78647,7 +78644,7 @@ end
 # The file holds exactly the bytes.
 word bc-same?
     with p a n in
-        p @ statbuf 2 4 syscall 0 < if 0 ret end
+        p @ statbuf syscall.newstat 0 < if 0 ret end
         statbuf 48 + @ n @ != if 0 ret end
         p @ bc-read
         with b bn in
@@ -78662,9 +78659,9 @@ end
 # File a's modification time is before b's (or either is not there).
 word mtime-before?
     with a b in
-        a @ statbuf 2 4 syscall 0 < if 1 ret end
+        a @ statbuf syscall.newstat 0 < if 1 ret end
         statbuf 88 + @ statbuf 96 + @
-        b @ statbuf 2 4 syscall 0 < if 2drop 1 ret end
+        b @ statbuf syscall.newstat 0 < if 2drop 1 ret end
         with as an in
             as @ statbuf 88 + @ != if as @ statbuf 88 + @ < ret end
             an @ statbuf 96 + @ <
@@ -78673,7 +78670,7 @@ word mtime-before?
 end
 
 #file-there? [* | path] -> [* | flag]
-word file-there? 0 2 21 syscall 0 == end
+word file-there? 0 syscall.access 0 == end
 
 #bc-note [*, kind, addr | n] -> [*]
 # What the compile read ('f' a file) or looked for and did not find
@@ -78875,11 +78872,11 @@ word bc-mkdirs
         pn @ for
             pa @ pn @ r@ - + c@ '/' == pn @ r@ - 0 > and if
                 pa @ pn @ r@ - pool-append 0 pool-byte
-                start @ 0x1ed 2 83 syscall drop
+                start @ 0x1ed syscall.mkdir drop
                 pool-free start @ !
             end
         end
-        pa @ 0x1ed 2 83 syscall drop
+        pa @ 0x1ed syscall.mkdir drop
     end
 end
 
@@ -78958,7 +78955,7 @@ end
 word bc-begin
     # (--watch's build reads its sources: it tells the files they embed)
     bc-wanted? watch-fd 0 < and not if ret end
-    4096 halloc dup 4096 2 79 syscall 0 < if drop ret end
+    4096 halloc dup 4096 syscall.getcwd 0 < if drop ret end
     bc-cwd swap !
     ct-tb-n @
     with s in
@@ -79049,8 +79046,8 @@ word bc-load
                 obuf code ! on got @ !
             end
             # (used now: the least recently used entries go first)
-            -100 ap @ 0 0 4 280 syscall drop
-            -100 bc-man @ 0 0 4 280 syscall drop
+            -100 ap @ 0 0 syscall.utimensat drop
+            -100 bc-man @ 0 0 syscall.utimensat drop
         end
         1
     end
@@ -79235,7 +79232,7 @@ word bc-prune
                 while i @ l @ @ < do
                     l @ i @ list-text bc-dir @ rot rot path-in
                     with p in
-                        p @ statbuf 2 6 syscall 0 == if
+                        p @ statbuf syscall.newlstat 0 == if
                             statbuf 24 + @ 0xf000 band 0x8000 == if
                                 t @ n @ 16 * + p @ !
                                 t @ n @ 16 * + 8 + statbuf 88 + @ 1000000000 * statbuf 96 + @ + !
@@ -79271,9 +79268,9 @@ word bc-prune
                     while i @ n @ < total @ limit @ 4 * 5 / > and do
                         t @ i @ 16 * + @
                         with p in
-                            p @ statbuf 2 6 syscall 0 == if
+                            p @ statbuf syscall.newlstat 0 == if
                                 statbuf 48 + @
-                                p @ 1 87 syscall 0 == if total total @ rot - ! else drop end
+                                p @ syscall.unlink 0 == if total total @ rot - ! else drop end
                             end
                         end
                         i i @ 1 + !
@@ -79565,7 +79562,7 @@ word write-interface
                 with s2 in
                     "/proc/self/fd/" tb-append fd @ tb-dec s2 @ tb-cstr
                 end
-                ct-tb ct-tb-n @ + 4096 3 89 syscall
+                ct-tb ct-tb-n @ + 4096 syscall.readlink
                 dup 0 > if ct-tb-n ct-tb-n @ rot + ! else drop out-path @ dup strlen tb-append end
                 fd @ syscall.close drop
             end
@@ -80750,7 +80747,7 @@ word np-cpus
     128 halloc
     with m in
         m @ 128 0 fill-bytes
-        0 128 m @ 3 204 syscall
+        0 128 m @ syscall.sched_getaffinity
         dup 1 < if drop m @ hfree 1 ret end
         0 0
         with nb c i in
@@ -81121,7 +81118,7 @@ word real-path
         ct-tb-n @
         with s in
             "/proc/self/fd/" tb-append fd @ tb-dec 0 tb-byte
-            ct-tb s @ + buf @ 4095 3 89 syscall
+            ct-tb s @ + buf @ 4095 syscall.readlink
             ct-tb-n s @ !
         end
         fd @ syscall.close drop
@@ -81239,8 +81236,8 @@ word build-run-script
             in-path @ dup strlen
             while dup 0 > if 2dup + 1 - c@ '/' != else 0 end do 1 - end
             let env a len in
-                len opt-meta @ not and if a len c-copy 1 80 syscall drop end
-                av @ av env 3 59 syscall
+                len opt-meta @ not and if a len c-copy syscall.chdir drop end
+                av @ av env syscall.execve
             end
             drop
             2 "[error] cannot run the program " write-all

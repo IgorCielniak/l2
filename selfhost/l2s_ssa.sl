@@ -1873,7 +1873,7 @@ end
 # under it.
 word tx-path
     g_ir_cwd @ 0 == if
-        256 c-zalloc dup 256 2 79 syscall 0 > not if dup 0 c! end g_ir_cwd swap !
+        256 c-zalloc dup 256 syscall.getcwd 0 > not if dup 0 c! end g_ir_cwd swap !
     end
     file-abs-path norm-path str-text
     g_ir_cwd @ dup c-strlen

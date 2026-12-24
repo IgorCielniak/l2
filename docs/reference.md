@@ -94,9 +94,12 @@ A character literal holds exactly one character or one escape.
 ### String literals
 
 `"text"` pushes two cells: the address of the bytes and their length (on top). The
-bytes live in the program's data section and are followed by a NUL byte (so
-`"text" drop` is a C string). Equal literals share their bytes (unless
-`--no-string-dedup` is given), so writing into one changes them all. A string may
+bytes live in the program's read-only data and are followed by a NUL byte (so
+`"text" drop` is a C string). A store into them is a segmentation fault: change a
+copy (`str_copy`, or a `strbuf`). Equal literals share their bytes (unless
+`--no-string-dedup` is given): the same text in two places is one address. In
+compile-time code and `eval` the bytes are in writable memory, and a store would
+change them for every use. A string may
 span lines; the line break is part of it. Escapes:
 
 | Escape | Byte |
@@ -338,7 +341,9 @@ body changes are read from its code. An xmm operand travels in a general
 register the compiler picks (one the body does not name) and is moved to and
 from its xmm register around the body. A call is made this way when the word
 loads at most 6 inputs, leaves at most one new value, and its body leaves `rbx`
-and `r14` alone; otherwise it is called as any `:asm` word.
+and `r14` alone; otherwise it is called as any `:asm` word. The body may use the
+native stack for room of its own (`sub rsp, 32`, `[rsp + 8]` in it, `lea` or `mov`
+from `rsp`, `add rsp, 32`, balanced pushes and pops), not look above it.
 
 The errors: `parser-asm-operand-register` (an unknown register, one of the
 compiler's, an output without one), `parser-asm-operand-count` (the effect
@@ -2528,7 +2533,8 @@ room; `fault_stack` names the stack that overflowed. `tui.sl` does both, so
 
 | Where | What lives there |
 |---|---|
-| data section | string literals, `global` and `sized_global` variables, what compile-time code adds with `ct-output-append-data` |
+| read-only data (`.rodata`) | string and float literals, embedded files |
+| data section | `global` and `sized_global` variables, what compile-time code adds with `ct-output-append-data` |
 | `.bss` | the stacks, `{ ... }` lists, the main thread's block `tls` points at |
 | anonymous mappings | `alloc`, `[ ... ]` lists, structs returned by C functions |
 

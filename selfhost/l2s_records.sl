@@ -17,7 +17,7 @@ struct Entry
     field seen int          # it is the definition of its name that is seen
     field label int         # the place of its label in the output (-1: none)
     field before int        # how many definitions of its name came before it
-    field ct ptr            # its body for compile-time code (0: none)
+    field ct CtBody*        # its body for compile-time code (0: none)
     field flags int         # 1 immediate, 2 a macro of code, 4 compile-only, ...
     field asmtext ptr       # an :asm word's body, a string's record (0: none)
 end
@@ -218,6 +218,24 @@ struct OperandOut
     field kind_len int
 end
 
+# An :asm word that declares its operands (ad-tab, by entry).
+struct AsmDecl
+    field nins int
+    field nouts int
+    field ins OperandIn 16
+    field outs OperandOut 16
+    field ssa ptr           # the text -O3's SSA form reads (a string's record; 0:
+                            # the word's)
+    field flags int         # 1 an xmm register, 2 a register entry wr_NAME written
+    field decl ptr          # the declaration's text (a string's record)
+    field wrat int          # wr_NAME's place in the output (-1: none)
+    field mid ptr           # the body between the loads and the stores (-O3's, with
+                            # the general registers)
+    field wrl ptr           # the call of wr_NAME
+    field ra int            # -O3's record of a call (ssa-decl-ra; 0: not made, -1:
+                            # none)
+end
+
 # A local of a with or let block being read (locals).
 struct Local
     field name ptr
@@ -263,6 +281,241 @@ struct CodeOps
     field count int
 end
 
+# A call in a definition (cl-tab).
+struct CallSite
+    field by int            # the definition it is in (its entry; bit 0 set: the call
+                            # is an op 7 of its ops, see rc-ops)
+    field name ptr
+    field name_len int
+end
+
+# An import (edges).
+struct ImportEdge
+    field file File*        # the file it is in
+    field line int
+    field col int
+    field path ptr          # its target as it is written
+    field path_len int
+    field to File*          # the file it reads
+end
+
+# A place compile-time code tells its errors at (ct-locs).
+struct CtPlace
+    field file File*
+    field line int
+    field col int
+    field tok ptr
+    field tok_len int
+end
+
+# An input under the one read (see push-input).
+struct InputFrame
+    field cur ptr           # where its reading goes on
+    field end ptr
+    field line int
+    field depth int         # its mdepth
+    field file File*        # the file read after it (0: the same; see import-resume)
+    field injected int      # tokens compile-time code injected (see exp-depth)
+    field emitter WordRun*  # the immediate word whose run pushed it (0: none)
+    field macro Entry*      # the macro it expands (0: none), and its name's token
+    field mactok ptr
+end
+
+# An immediate word's run (emit-rec).
+struct WordRun
+    field entry Entry*
+    field file File*        # the token's: in text an immediate word emitted, those
+                            # of that one's
+    field line int
+    field col int
+    field len int
+    field by WordRun*       # the run of the word that emitted the token (0: none)
+    field free 8
+end
+
+# An event's subscription (subs).
+struct Subscription
+    field id int
+    field pattern StrRec*
+    field handler StrRec*
+    field owner Entry*      # its handler runs while this is eligible (0: none)
+end
+
+# A definition's body for compile-time code (its entry's ct).
+struct CtBody
+    field start ptr
+    field end ptr
+    field line int
+    field file File*
+    field code ptr          # its code (0: not compiled)
+    field params ptr        # a macro's parameters
+    field ends int          # what ends it: 0 `end`, 7 `;`
+    field epoch int         # the rewriting rules it is read with
+    field until ptr         # where its reading ended (0: not known)
+end
+
+# A definition's first use of a compile-only word (taints, by entry).
+struct Taint
+    field name ptr          # the word used
+    field name_len int
+    field file File*
+    field line int
+    field col int
+    field has int           # whether it has one
+    field via WordRun*      # the immediate word that emitted it (0: none)
+end
+
+# A file's stat, as the kernel gives it (statbuf).
+struct Stat
+    field dev int
+    field ino int
+    field nlink int
+    field mode u32
+    field uid u32
+    field gid u32
+    field pad u32
+    field rdev int
+    field size int
+    field blksize int
+    field blocks int
+    field atime int
+    field atime_ns int
+    field mtime int
+    field mtime_ns int
+    field ctime int
+    field ctime_ns int
+    field spare int 3
+end
+
+# -v's state (vb).
+struct Verbose
+    field kinds int 11      # the asm post-opt's rewrites by kind, in l2c's order
+    field pad int
+    field was int 11        # their count before a pass
+    field pad2 int
+    field rounds int        # the most rounds a region took
+    field emit_start int    # when the emission started, and the passes (ns)
+    field start int
+    field emitting int
+    field level int
+    field issues int        # what the type check told
+    field failed int        # the definition the emission stopped at (from 1; 0: none)
+    field pad3 int
+    field passkinds int 770 # each round's (10) passes' (7) rewrites by kind
+    field ran u8 80         # whether a round's pass ran
+    field ia ptr            # a diff's lists (see vb-diff)
+    field ib ptr
+    field pop ptr
+    field cur ptr
+    field prev ptr
+    field pad4 int
+    field da ptr            # the diff told: its two sides,
+    field db ptr
+    field name ptr          # the definition and the pass it is of
+    field name_len int
+    field pass ptr
+    field pass_len int
+    field defs ptr          # the definitions emitted (entries)
+    field count int         # a pass's: the ops and lines before it
+    field lines ptr
+    field nlines int
+    field ndefs int
+end
+
+# ---- --time-report (times are ticks, the time stamp counter's)
+
+# A phase of the compile.
+struct TimeNode
+    field name ptr
+    field name_len int
+    field parent TimeNode*
+    field ticks int
+    field runs int          # how often it ran
+    field child TimeNode*   # its first
+    field next TimeNode*    # its next sibling
+    field lexing int        # the time in its own: the lexing's,
+    field ct int            # compile-time code's
+    field macros int        # and the macros'
+    field last TimeNode*    # its last child
+    field spare int
+end
+
+# A node of the call tree: a word called at compile time, or a source line
+# (a child of the root).
+struct CallNode
+    field entry Entry*      # the word (0: a line's)
+    field file File*        # the line's
+    field line int
+    field parent CallNode*
+    field child CallNode*   # its first
+    field next CallNode*    # its next sibling
+    field self int          # the time in the word's own code, and in all of it
+    field all int
+    field calls int
+    field last CallNode*    # its last child
+    field longest int       # a macro's longest expansion, and its expansions'
+    field tokens int        # tokens
+end
+
+# The phase the compile is in, and those around it.
+struct PhaseFrame
+    field node TimeNode*
+    field start int
+end
+
+# A compile-time call running.
+struct CallFrame
+    field node CallNode*
+    field start int
+    field calls int         # the time of the calls in it
+end
+
+# A definition's times (by entry).
+struct DefTime
+    field parse int
+    field emit int
+end
+
+# A word's in the whole call tree (by entry).
+struct WordTime
+    field calls int
+    field self int
+    field all int
+end
+
+# The report's state (tr).
+struct TimeState
+    field nodes TimeNode*   # 4096
+    field nnodes int
+    field at TimeNode*      # the one the compile is in
+    field stack PhaseFrame* # 256 deep
+    field depth int
+    field busy int          # compile-time code and macros running (no lexing is
+                            # counted then)
+    field tsc0 int          # the counter and the clock (ns) at the start
+    field clock0 int
+    field on int            # 1 the report, 2 --ct-profile, 4 --macro-profile
+    field cblock CallNode*  # the call tree's nodes: a block of 4096, how many of it
+    field cused int         # are used, and the root
+    field croot CallNode*
+    field cstack CallFrame* # 4096 deep
+    field cdepth int
+    field defs DefTime*
+    field defs_room int
+    field last_line CallNode*
+    field shown int         # the definitions shown
+    field json int          # its format (0: text)
+    field path ptr          # its file (0: stderr)
+    field stacks_path ptr   # the collapsed stacks'
+    field early int         # the time before the report began (ns)
+    field emit_t int        # the code emission's time in a word's emission,
+    field emit_depth int
+    field asm_t int         # and the assembly pass's
+    field rate int          # ticks in a microsecond
+    field total int
+    field spare int 5
+end
+
 # ---- Compile-time values
 
 # A value: its kind (0 an integer, 1 a string, 2 a list, 3 a token, 4 Syntax,
@@ -300,4 +553,90 @@ struct TokenValue
     field len int           # its length (0: it is nowhere)
     field origin ptr        # 0: from its text
     field place ptr         # the token of the input it was made at
+end
+
+# ---- Blocks, rewrites, packs
+
+# An open block of code being read (ctl), and what it is (ctl-fr, by the
+# same index).
+struct Block
+    field kind int
+    field merged int
+end
+
+struct BlockFrame
+    field frame Map*        # compile-time code's frame (0: the compiler's own block)
+    field type int          # see ctl-type-name
+    field given int         # an if's or else's: -1 an if's, -2 an elif's (else an
+                            # else's; see if-block-name)
+    field line int          # where it opens
+    field withs int         # the with frames open before it (wdepth)
+    field col int
+end
+
+# Where a token compile-time code emitted is from (so-ob, eo-tab, ao-tab).
+struct Origin
+    field at ptr            # its address (ao), or its offset in the text (so, eo)
+    field kind int          # 0 a token value, 1 text copied from a source
+    field from ptr          # the TokenValue, or the text's address
+    field len int
+end
+
+# A language pack (lp-tab).
+struct Pack
+    field name StrRec*
+    field active int
+    field meta Map*
+    field owned List*       # the names of its words and macros,
+    field macros List*      # and whether each is a macro
+    field removed int
+end
+
+# A token hook (hk-tab).
+struct Hook
+    field id int
+    field pack Pack*        # (0: none)
+    field handler StrRec*
+    field priority int
+    field enabled int
+    field removed int
+end
+
+# An element of a rewrite rule's pattern.
+struct RuleElem
+    field kind int          # 0 a literal, 1 *, 2 a capture
+    field text StrRec*      # its text, or the capture's name
+    field constraint int    # as match's
+    field negated int
+    field min int
+    field max int           # (-1: no bound)
+    field seq int           # it captures a sequence
+end
+
+# A part of its replacement.
+struct RulePart
+    field kind int          # 0 a literal, 1 a capture's token, 2 a capture's tokens
+    field text StrRec*
+end
+
+# A rewrite rule (rw-rules).
+struct Rule
+    field id int
+    field stage int         # 0 reader, 1 grammar
+    field order int
+    field name StrRec*
+    field pattern List*     # as given (strings)
+    field replacement List*
+    field elems RuleElem*
+    field nelems int
+    field least ptr         # by element: the fewest tokens those from it on take
+    field parts RulePart*
+    field nparts int
+    field priority int
+    field enabled int
+    field pipeline StrRec*
+    field guard StrRec*     # (0: none)
+    field pack Pack*        # the pack that owns it (0: none)
+    field applied int       # how often
+    field free int
 end

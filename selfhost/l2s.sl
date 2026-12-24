@@ -1218,15 +1218,13 @@ inline :asm pool [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3028] } ;  
 inline :asm srcbuf [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3030] } ;       # the files' text
 inline :asm code [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3038] } ;         # the output
 inline :asm errbuf [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3040] } ;       # an error message
-inline :asm statbuf [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3048] } ;      # a file's stat
+inline :asm statbuf [*] -> [* | p:Stat:rax] { mov rax, [rel l2s_vars + 0x3048] } ;      # a file's stat
 inline :asm ctypes [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3070] } ;       # cstructs: name, length, size, alignment,
                                         # their C classes (see eightbytes)
 inline :asm defs [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3080] } ;         # names given by define: name, length
 inline :asm conds [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3088] } ;        # the open ifdefs: whether each is active
-inline :asm ctl [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3090] } ;          # the blocks open: kind, merged
-inline :asm ctl-fr [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31a0] } ;       # and of each: compile-time code's frame
-                                        # (0: the compiler's block), type, line
-                                        # given, line, with frames, column
+inline :asm ctl [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3090] } ;          # the blocks open (Block)
+inline :asm ctl-fr [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31a0] } ;       # and of each (BlockFrame)
 inline :asm cgf [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31a8] } ;          # frames in compile-time code: map, matches
 inline :asm cg-labs [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31b0] } ;      # labels: name, operation (-1: not placed)
 inline :asm cg-lfix [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31b8] } ;      # operations going to labels: index, label
@@ -6272,7 +6270,7 @@ end
 #ct-effects [*] -> [*, addr:ptr | n:int]
 # The compile-time built-ins' effects, a line "NAME IN OUT" each.
 word ct-effects
-    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-find-ops 2 1\nct-file-words 1 1\nct-lint-define 2 0\nct-lint-warn 3 0\nct-source-token 1 1\nct-def-made-by 1 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-kinds 2 1\nct-definition-kinds 1 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
+    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-find-ops 2 1\nct-file-words 1 1\nct-lint-define 2 0\nct-lint-warn 3 0\nct-source-token 1 1\nct-def-made-by 1 1\nct-type-last 0 1\nct-program-events? 0 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-kinds 2 1\nct-definition-kinds 1 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
 end
 # END CT EFFECTS
 
@@ -8559,24 +8557,7 @@ end
 
 # ---- --time-report: where the compile's time goes (the report: tr-report)
 #
-# The state (tr, 256 bytes): 0 the phase nodes, 8 how many, 16 the node
-# the compile is in, 24 the phase stack (node and start, 16 bytes each, 256
-# deep), 32 its depth, 40 compile-time code and macros running (no lexing
-# counted then), 48 the time stamp counter and 56 the clock (ns) at the
-# start, 64 what is on (1 the report, 2 --ct-profile, 4 --macro-profile),
-# 72 the call tree's block, 80 the nodes used in it, 88 its root, 96 the
-# compile-time call stack (node, start, the calls' time in it: 24 bytes
-# each, 4096 deep), 104 its depth, 112 the definitions' times (parse and
-# emission, 16 bytes each, by entry), 120 their room, 128 the last line's
-# node, 136 the definitions shown, 144 the format (0 text, 1 json), 152 the
-# report's path (0: stderr), 160 the collapsed stacks' path, 168 the time
-# before the report began (ns), 176 the code emission's time in a word's
-# emission and 184 its depth, 192 the assembly pass's time in it.
-#
-# A phase node (96 bytes): 0 its name's address and 8 length, 16 its
-# parent, 24 its time (ticks), 32 how often it ran, 40 its first child, 48
-# its next sibling, 56 the lexing, 64 the compile-time code's and 72 the
-# macros' time in its own, 80 its last child.  Ticks are the time stamp
+# The state (tr) is a TimeState, its phases TimeNodes.  Ticks are the time stamp
 # counter's (rdtsc), milliseconds by the clock read at the start and at
 # the report.
 
@@ -9238,13 +9219,8 @@ word tr-restore
     end
 end
 
-# The compile-time calls are a tree (the call tree) of nodes of 96 bytes:
-# 0 the word's entry (0: a source line's node, a child of the root), 8 the
-# line's file and 16 its number, 24 the parent, 32 the first child, 40
-# the next sibling, 48 the time in the word's own code and 56 in all of
-# it, 64 its calls, 72 the last child, and for a macro 80 its longest
-# expansion and 88 its expansions' tokens.  The nodes are taken from blocks
-# of 4096.
+# The compile-time calls are a tree (the call tree) of CallNodes, taken
+# from blocks of 4096.
 
 #tr-cct-new [*, parent, entry, file | line:int] -> [* | node]
 # A node of the call tree, the parent's last child (none for the root).
@@ -23655,7 +23631,7 @@ word print-version
                         st2 @ 0 == on @ 0 > and if "-dirty" tb-append end
                     end
                 else
-                    # (an install: the commit make install wrote beside it)
+                    # (an install: the commit ./build.sh install wrote beside it)
                     cs-free @ "cat '" cs-str da @ dn @ cs-str "/COMMIT' 2>/dev/null" cs-str 0 cs-byte
                     sh-out
                     with ca cn st3 in
@@ -23755,29 +23731,40 @@ end
 # The file to import or cimport (the token): path-addr path-len fd (fd
 # < 0 when it cannot be opened); looked for next to the importing file,
 # then as the path says, in stdlib/, in the -I directories, and next to
-# l2s and in its stdlib/; never the importing file itself (an import of
-# io.sl in a file io.sl means another, further along, as in l2c).
+# l2s and in its stdlib/; never the importing file itself: an import of
+# io.sl in a file io.sl means a library's, further along, so the working
+# directory and the one of l2s, where another project's file of that name
+# may be (build.sl), come last for it.
 word find-import
     # (in source a program.parsed handler added: next to the input)
     file @ dup pg-added if drop input-file end
-    dup @ swap dup @ swap 8 + @ dir-length open-at not-self
-    dup 0 >= if dup shadow-check end
-    dup 0 < if
-        drop drop drop "" open-at not-self
-    end
-    dup 0 < if
-        drop drop drop "stdlib/" open-at not-self
-    end
-    nincs @ 2 - for
-        dup 0 < if
-            drop drop drop
-            nincs @ r@ - incs entry dup @ swap 8 + @ open-at not-self
+    dup @ swap dup @ swap 8 + @ dir-length open-at
+    dup 0 >= let found in not-self dup 0 < found and end
+    let self in
+        dup 0 >= if dup shadow-check end
+        dup 0 < self not and if
+            drop drop drop "" open-at not-self
         end
-    end
-    2 for
         dup 0 < if
-            drop drop drop
-            2 r@ - incs entry dup @ swap 8 + @ open-at not-self
+            drop drop drop "stdlib/" open-at not-self
+        end
+        nincs @ 2 - for i in
+            dup 0 < if
+                drop drop drop
+                i 2 + incs entry dup @ swap 8 + @ open-at not-self
+            end
+        end
+        dup 0 < self not and if
+            drop drop drop 0 incs entry dup @ swap 8 + @ open-at not-self
+        end
+        dup 0 < if
+            drop drop drop 1 incs entry dup @ swap 8 + @ open-at not-self
+        end
+        dup 0 < self and if
+            drop drop drop "" open-at not-self
+        end
+        dup 0 < self and if
+            drop drop drop 0 incs entry dup @ swap 8 + @ open-at not-self
         end
     end
 end
@@ -28445,9 +28432,7 @@ inline :asm rec-ln [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x960] } ; 
 inline :asm irecs [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3380] } ;        # each word's first recursive inline call (as a taint)
 inline :asm wpos [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3388] } ;         # each depth's `with`: its line and column
 inline :asm lstp [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3390] } ;         # each list literal open: its line and column
-inline :asm taints [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3368] } ;       # each word's first compile-only word
-                                        # (48 bytes): name, length, file,
-                                        # line, column, whether it has one
+inline :asm taints [*] -> [* | p:Taint:rax] { mov rax, [rel l2s_vars + 0x3368] } ;     # each word's first compile-only word
 inline :asm ct-pend-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x378] } ;    # definitions compile-time code made,
 inline :asm ct-pend [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3198] } ;      # read at the next top-level form
 
@@ -35373,9 +35358,10 @@ word b-set-token-hook
             end
             # (the definition it names now: a later one of the name is
             # not it, as the Python compiler's and l2c's)
+            # (after the copy kept of the hooks as they were, which has it)
+            rw-hook-changed
             tg-bound e @ !
         end
-        rw-hook-changed
         tok-hook h @ !
         # (a registration of its own, after those before it)
         hk-next hk-next @ 1 + ! tg-id hk-next @ !
@@ -39755,7 +39741,51 @@ word b-diag-list
     2 diag-list @ deep-copy cpush
 end
 
+#diag-place [* | diagnostic] -> [*, file, line, column | length]
+# Where its origin is (file 0: in no file of the program).
+word diag-place
+    "primary" map-lookup drop swap 8 == if
+        dup "path" map-lookup drop
+        let m k p in
+            k 1 == if p lint-file else 0 end m "start_line" pm-get 0 > and if
+                m 1 p origin-place ret
+            end
+        end
+    else drop end
+    0 0 0 0
+end
+
+#diag-told? [*, severity, severity-n, word-addr | word-n] -> [* | told:flag]
+# A Diagnostic of that severity popped, when the top is one: reported at its
+# origin with its code, and recorded.
+word diag-told?
+    cpop
+    let sa sn wa wn k d in
+        k 8 == if d "diagnostic" map-has-key? else 0 end not if k d cpush 0 ret end
+        d "severity" map-str-field str-text sa sn s= not if
+            ct-tb-n @
+            let s in
+                "[ct-argument-invalid] " tb-append wa wn tb-append " got a Diagnostic that is no " tb-append
+                sa sn tb-append s tb-take str-text fail-tok
+            end
+        end
+        ct-reread @ if 1 ret end
+        sa sn d "code" map-str-field str-text d "message" map-str-field str-text
+        d diag-place let f l c n in
+            f if f file-abs-path str-text else 0 0 end l c n dg-render
+        end
+        sa sn "warning" s= if dg-warns 1 +! end
+        diag-list @ 0 == if diag-list list-make ! end
+        diag-list @ 8 d list-push
+        "compile.diagnostic" ev-wanted? if
+            map-make let pl in pl "diagnostic" 8 d map-sput "compile.diagnostic" pl ev-publish end
+        end
+        1
+    end
+end
+
 word b-diag-warning
+    "warning" "ct-diagnostic-warning" diag-told? if ret end
     "ct-diagnostic-warning" cpop-string-for
     # (a body read again: given when it was read, as what it prints)
     ct-reread @ if drop ret end
@@ -39800,6 +39830,7 @@ word b-parser-warning
 end
 
 word b-diag-note
+    "note" "ct-diagnostic-note" diag-told? if ret end
     "ct-diagnostic-note" cpop-string-for
     # (a body read again: given when it was read, as what it prints)
     ct-reread @ if drop ret end
@@ -39963,7 +39994,15 @@ word b-diag-raise
             # ("[code] message": the diagnostic's code its error's)
             "[" tb-append d @ "code" map-str-field str-text tb-append "] " tb-append
             d @ "message" map-str-field str-text tb-append
-            s @ tb-take str-text fail
+            s @ tb-take str-text d @ diag-place
+            let f l c n in
+                # (at its origin, when that is in a file of the program)
+                f if
+                    raised-note pl-at 1 ! dg-col c ! dg-len n ! dg-line l !
+                    0 0 f l fail-at ret
+                end
+            end
+            fail
         end
     end
 end
@@ -47723,7 +47762,10 @@ word ct-call-body
         cs-n @ 0x20000 < if 0x100000 + ct-op-loc @ ! else drop end
         cs-n cs-n @ 1 + !
         ct-calls ct-calls @ 1 + !
-        ct-reread @ ct-reread 1 ! e @ ct-code-of swap ct-reread swap !
+        # (what runs while it is read, immediate words, is the compiler's:
+        # its strings are values, in the REPL too)
+        ct-rtstr @ ct-reread @ ct-rtstr 0 ! ct-reread 1 !
+        e @ ct-code-of -rot ct-reread swap ! ct-rtstr swap !
         ct-lp @ ct-rp @ ct-bind-n @ ct-save-n @
         with cd fp rp bn sn in
             ct-lp fp @ cd @ @ 16 * + !
@@ -48168,6 +48210,7 @@ word ct-builtin-id
         ["ct-def-ops"] => 412 ["ct-def-tree"] => 413 ["ct-def-replace"] => 414
         ["ct-lint-define"] => 415 ["ct-lint-warn"] => 416 ["ct-def-find-ops"] => 417 ["ct-file-words"] => 418
         ["ct-source-token"] => 419 ["ct-def-made-by"] => 420
+        ["ct-type-last"] => 421 ["ct-program-events?"] => 422
         ["ct-kind-define"] => 373 ["ct-kind-info"] => 374
         ["ct-definition-set-kinds"] => 375 ["ct-definition-kinds"] => 376 ["ct-struct-record"] => 377
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
@@ -49274,7 +49317,7 @@ word add-builtins
         "ct-program-defs ct-program-files ct-program-imports ct-program-types " pa @ pn @ l @ add-builtin-names
         "ct-def-callees ct-def-callers ct-def-own? ct-def-reached? " pa @ pn @ l @ add-builtin-names
         "ct-program-add-source ct-event-current ct-plugin-arg ct-def-ops ct-def-tree ct-def-replace " pa @ pn @ l @ add-builtin-names
-        "ct-lint-define ct-lint-warn ct-def-find-ops ct-file-words ct-source-token ct-def-made-by " pa @ pn @ l @ add-builtin-names
+        "ct-lint-define ct-lint-warn ct-def-find-ops ct-file-words ct-source-token ct-def-made-by ct-type-last ct-program-events? " pa @ pn @ l @ add-builtin-names
         "ct-parser-slice ct-parser-tail ct-parser-unregister-block-opener " pa @ pn @ l @ add-builtin-names
         "ct-recovery-get-restore-point ct-recovery-get-retry-limit ct-recovery-jump " pa @ pn @ l @ add-builtin-names
         "ct-recovery-list-restore-points ct-recovery-resume " pa @ pn @ l @ add-builtin-names
@@ -51329,6 +51372,7 @@ word ct-builtin
         [410] => b-event-current [411] => b-plugin-arg
         [412] => 0 b-def-tree [413] => 1 b-def-tree [414] => 2 b-def-tree
         [415] => 0 b-lint [416] => 1 b-lint [417] => 2 b-lint [418] => 3 b-lint [419] => 4 b-lint [420] => 5 b-lint
+        [421] => 6 b-lint [422] => 7 b-lint
         [370] => b-local-kind [371] => b-collect-block [372] => b-scope-on-exit
         [373] => b-kind-define [374] => b-kind-info
         [375] => b-def-set-kinds [376] => b-def-kinds [377] => b-struct-record
@@ -53128,11 +53172,17 @@ word repl-eval
                     # (its body read to where it ends, no end after it: the
                     # input's end ends it)
                     top-list @ i @ 8 * + @
-                    dup 104 + @
-                    with rr in
-                        rr @ if rr @ 8 + rr @ 64 + @ ! rr @ 48 + 4 ! end
+                    # (only immediate words, which made nothing: they ran
+                    # when it was read)
+                    dup lw-rec dup 40 + @ if dup 16 + @ swap 24 + @ == else drop 0 end if
+                        drop
+                    else
+                        dup 104 + @
+                        with rr in
+                            rr @ if rr @ 8 + rr @ 64 + @ ! rr @ 48 + 4 ! end
+                        end
+                        repl-call
                     end
-                    repl-call
                     i i @ 1 + !
                 end
             end
@@ -53981,12 +54031,7 @@ inline :asm ad-tab [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4a90] } ;
 inline :asm ad-cap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4a98] } ;        # ad-tab's entries
 inline :asm ad-cur [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4aa0] } ;        # the record of the :asm word being read (0: none)
 
-# A record: its inputs' and outputs' counts, the items (OperandIn, 16 of
-# them, and OperandOut), the text -O3's SSA form reads (0: the word's), flags (1:
-# an xmm register, 2: a register entry wr_NAME written), the declaration's
-# text, wr_NAME's place in the output (-1: none), the body between the loads
-# and the stores (-O3's, with the general registers), the call of wr_NAME,
-# and -O3's record of a call (ssa-decl-ra: 0 not made, -1 none).
+# The fields of a record (AsmDecl).
 inline word ad-nin 0 + end
 inline word ad-nout 8 + end
 #ad-in [*, rec | i:int] -> [* | operand:OperandIn]
@@ -65998,11 +66043,7 @@ end
 # asm post-opt pass's rewrites.  The ops after the passes are l2s's (see
 # "Runtime bodies as ops"), written as l2c's.
 #
-# The state (vb, 8192 bytes): at 0 the asm post-opt's rewrites by kind (11
-# cells, in l2c's order), 96 their count before a pass, 192 the most
-# rounds a region took, 200 when the emission started, 208 when the
-# passes did, 256 each round's (10) passes' (7) rewrites by kind, 6416 a
-# byte a round's pass ran, 6496 a diff's lists (see vb-diff).
+# The state (vb) is a Verbose.
 
 #vb-time [*, label, label_n | t0] -> [*]
 # "[v1] LABEL: Xms", the time since t0 (ns), in ms with two decimals.
@@ -81963,6 +82004,9 @@ end
 # --run: the program built run with the arguments after --, its
 # exit status.
 word run-built
+    # (a build found in the cache comes here with the timer still running,
+    # which would end the script)
+    ct-limits-end
     opt-build @ if build-run-script ret end
     ct-tb-n @
     let s in
@@ -82652,6 +82696,7 @@ word l2s-main
         ct-limits-begin
         bc-begin
         "parse" tr-in
+        pg-comes 1 !
         plg-list @ lint-want @ or if plg-load end
         live-begin
         input @ 0 != if

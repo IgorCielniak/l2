@@ -13,44 +13,48 @@
 global opt-ov           # --check-overflow
 global ov-in            # the inline word whose body is read in the caller (0: none)
 global ov-n             # the sites made
-global ov-tab           # the sites, 40 bytes each: the word (1 to 10, as
-global ov-cap           # ov-word), the definition, the place (as cfg-place's), 2 free
+global ov-tab           # the sites (OvSite)
+global ov-cap
 global ov-own           # by entry number, the definition a q( ... )'s word is written in
 
-const OV_SITE 40
+struct OvSite
+    field word int          # the word checked (1 to 10, as ov-word)
+    field entry Entry*      # the definition it is called in
+    field place int         # as cfg-place's
+end
 
-#ov-word [* | entry] -> [* | k:int]
+#ov-word [* | entry:Entry] -> [* | k:int]
 # Which of the words checked the entry is (0: none): the stdlib's.
 word ov-word
-    let e in
+    let e:Entry in
         e 0 == if 0 ret end
-        e 112 + @ 16 band 0 == if 0 ret end
-        e @ e 8 + @
+        e.flags@ 16 band 0 == if 0 ret end
+        e.name@ e.name_len@
         match
             ["+"] => 1 ["-"] => 2 ["*"] => 3 ["neg"] => 4 ["abs"] => 5
             ["inc"] => 6 ["dec"] => 7 ["shl"] => 8 ["sal"] => 9 ["+!"] => 10
             [_] => 0
         end
-        dup if e lw-rec 8 + @ file-stdlib? not if drop 0 end end
+        dup if e lw-rec Def.file@ file-stdlib? not if drop 0 end end
     end
 end
 
-#ov-wraps? [* | entry] -> [* | flag:flag]
+#ov-wraps? [* | entry:Entry] -> [* | flag:flag]
 # The definition is marked `wrapping`, or is a quotation in one that is.
 word ov-wraps?
     begin
         dup 0 == if ret end
         # (the modifier's flag)
-        dup 112 + @ 0x2000000000000 band if drop 1 ret end
+        dup Entry.flags@ 0x2000000000000 band if drop 1 ret end
         ov-outer
     again
 end
 
-#ov-outer [* | entry] -> [* | entry']
+#ov-outer [* | entry:Entry] -> [* | entry':Entry]
 # The definition the q( ... )'s word is written in (0: no such word).
 word ov-outer
     ov-own @ 0 == if drop 0 ret end
-    dict - 128 / 8 * ov-own @ + @
+    entry-no 8 * ov-own @ + @
 end
 
 #ov-owners [*] -> [*]
@@ -60,16 +64,16 @@ word ov-owners
     ncalls @ 0
     let n i in
         while i n < do
-            cl-tab i 24 * +
-            let c in
-                c 8 + @ c 16 + @
+            cl-tab i CallSite.[]
+            let c:CallSite in
+                c.name@ c.name_len@
                 let a len in
                     len 3 > if a len + 3 - 3 "_qb" s= else 0 end if
                         a len 3 - find-name
-                        c @ -2 band
+                        c.by@ -2 band as Entry
                         let w outer in
                             w 0 != w outer != and if
-                                w dict - 128 / 8 * ov-own @ +
+                                w entry-no 8 * ov-own @ +
                                 dup @ 0 == if outer ! else drop end
                             end
                         end
@@ -81,39 +85,39 @@ word ov-owners
     end
 end
 
-#ov-place [*] -> [* | place:ptr]
+#ov-place [*] -> [* | place]
 # An op's place (cfg-place), for an expansion's the line of its call: that
 # of the first text under it which is a file's (the options that read the
 # places too keep theirs).
 word ov-place
     cfg-at @ opt-cov @ or opt-annot @ or opt-pgo @ or if cfg-place ret end
     tok @ addr-file if cfg-place ret end
-    mdepth @ 0x7fffffffffff band
-    let m in
+    mdepth @ 0x7fffffffffff band as InputFrame
+    let m:InputFrame in
         while m do
-            m @ addr-file
+            m.cur@ addr-file
             let f in
-                f if m 16 + @ 47 shl f bor ret end
+                f if m.line@ 47 shl f bor ret end
             end
-            m 24 + @ 0x7fffffffffff band m!
+            m.depth@ 0x7fffffffffff band as InputFrame m!
         end
     end
     cfg-place
 end
 
-#ov-site [*, k:int, entry | place:ptr] -> [* | n:int]
+#ov-site [*, k:int, entry:Entry | place] -> [* | n:int]
 # A site's number.
 word ov-site
     ov-n @ ov-cap @ >= if
         ov-cap @ 2 * 256 max
         let c in
-            ov-tab ov-tab @ dup if c OV_SITE * hrealloc else drop c OV_SITE * halloc end !
+            ov-tab ov-tab @ dup if c OvSite.size * hrealloc else drop c OvSite.size * halloc end !
             ov-cap c !
         end
     end
-    ov-tab @ ov-n @ OV_SITE * +
-    let k e pl s in
-        s k ! s 8 + e ! s 16 + pl !
+    ov-tab @ ov-n @ OvSite.[]
+    let k e pl s:OvSite in
+        k s.word! e s.entry! pl s.place!
     end
     ov-n @ ov-n over 1 + !
 end
@@ -226,16 +230,16 @@ word ov-define
     end
 end
 
-#ov-op [*, entry:Entry, i:int | op] -> [*]
+#ov-op [*, entry:Entry, i:int | op:CodeOp] -> [*]
 # Op i of the definition: a call of a word checked made one of its site's.
 word ov-op
     dup rc-callee ov-word
-    let e i o k in
+    let e i o:CodeOp k in
         k 0 == if ret end
         k e e rc-dl-slot @ dup if i 8 * + @ end ov-site
         let n in
             k n ov-define
-            let a len in o 8 + a ! o 16 + len ! o 24 + 0 ! end
+            let a len in a o.x! len o.y! 0 o.z! end
         end
     end
 end
@@ -250,9 +254,9 @@ word ov-apply
     nwords @ 0
     let top i in
         while i top < do
-            i 128 * dict +
+            dict i Entry.[]
             let e:Entry in
-                e rc-rec dup @ swap 8 + @
+                e rc-rec dup CodeOps.at@ swap CodeOps.count@
                 let p n in
                     n 0 != if opt-lib @ if 1 else reached i + c@ end else 0 end
                     e.flags@ 16 band 0 == and
@@ -260,7 +264,7 @@ word ov-apply
                         0
                         let j in
                             while j n < do
-                                p j 32 * + dup @ 7 == if e j rot ov-op else drop end
+                                p j CodeOp.[] dup CodeOp.kind@ 7 == if e j rot ov-op else drop end
                                 j 1 + j!
                             end
                         end
@@ -280,23 +284,23 @@ word ov-jump? over - "L2OV_" has-text? end
 # Site n's report: the routine called, and what it says (1 and 2: the
 # first and the second value).
 word ov-put-report
-    ov-tab @ over OV_SITE * +
-    let n s in
+    ov-tab @ over OvSite.[]
+    let n s:OvSite in
         "L2OV_0000000:\n" n ov-text str-text type
         "    call __l2_ov_fail" say
         ct-tb-n @
         let t in
             # (a quotation's: the word it is written in)
-            s 8 + @ while dup ov-outer dup do nip end drop
-            dup @ swap 8 + @ tb-append
-            s 16 + @
+            s.entry@ while dup ov-outer dup do nip end drop
+            dup Entry.name@ swap Entry.name_len@ tb-append
+            s.place@
             let pl in
-                pl 0x7fffffffffff band dup 4096 > if
-                    " (" tb-append dup @ swap 8 + @ tb-append ":" tb-append pl 47 shr tb-dec ")" tb-append
+                pl 0x7fffffffffff band as File dup 4096 > if
+                    " (" tb-append dup File.path@ swap File.path_len@ tb-append ":" tb-append pl 47 shr tb-dec ")" tb-append
                 else drop end
             end
             ": " tb-append
-            s @ ov-shown
+            s.word@ ov-shown
             let a len in
                 0
                 let i in

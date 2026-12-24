@@ -15,14 +15,14 @@ You need Linux on x86-64 (the compiler assembles and links programs itself). Fro
 the root of the repository:
 
 ```bash
-make
+./build.sh
 ```
 
 This builds `selfhost/l2s`, the compiler, from the seed the repository keeps
 (`selfhost/seed/l2s`), then the runtime library (`build/libl2.a`,
 `build/libl2.so`) and the tools, all with it. The compiler is written in L2 and
 compiles itself; no C compiler is needed. It is run as `selfhost/l2s FILE -o
-PROGRAM` (`./build.sh` copies it to `bin/l2s`, and `make install` installs it as
+PROGRAM` (`./build.sh` copies it to `bin/l2s`, and `./build.sh install` installs it as
 `l2s`).
 
 ## Your first program

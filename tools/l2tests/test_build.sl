@@ -9,7 +9,8 @@
 #   tools/l2tests/run.sh tools/l2tests/test_build.sl
 
 import ./tools_support.sl
-import build.sl
+# (not the repository's own build.sl)
+import stdlib/build.sl
 
 #comp-in [*, file | file_len] -> [* | c]
 # A compilation of the file, in the scratch directory, by the compiler
@@ -511,16 +512,40 @@ end
 # Runs tgt in the scratch directory with the arguments.
 word tgt let a n in "./tgt" prog a n args run end end
 
+test "compilation-expect: a known message is no result"
+    fake-compiler
+    compilation-new "./fakec" compilation-compiler scratch compilation-cwd
+    "x.sl" compilation-add-file "x" compilation-output
+    "from x" compilation-expect "another" compilation-expect
+    let c in
+        c compilation-run 0 assert=
+        c compilation-diagnostic-count 0 assert= c compilation-warnings 0 assert=
+        c compilation-log "plain x\n" assert-str=
+        c compilation-free
+    end
+    # (an error stays)
+    "bad.sl" "import stdlib.sl\nword main nosuchword 0 end\n" write-scratch 2drop
+    "bad.sl" comp-in
+    let c in
+        c compilation-run ignore
+        c 0 compilation-diagnostic diagnostic-message str_copy
+        let ma mn in c ma mn compilation-expect drop end
+        c compilation-run 0 assert>
+        c compilation-errors 0 assert>
+        c compilation-free
+    end
+end
+
 test "a target table"
     targets-prog
     "in.txt" "one" write-scratch 2drop
     "" tgt
     code 0 assert=
-    out "[build] gen\ngen ran\n[build] app\napp ran\n[build] check\ncheck ran\n[build] all\n" assert-str=
+    out "[build] gen\ngen ran\n[build] app\napp ran\n[build] check\ncheck ran\n" assert-str=
     "app.out" read-scratch "one" assert-str=
     # (again: what has outputs is up to date)
     "" tgt
-    out "[build] gen is up to date\n[build] app is up to date\n[build] check\ncheck ran\n[build] all\n" assert-str=
+    out "[build] check\ncheck ran\n" assert-str=
     # (an input newer: it and what depends on it run)
     "in.txt" "two" write-scratch 2drop
     "in.txt" scratch-path 5000 set-mtime
@@ -532,7 +557,12 @@ test "a target table"
     # (only app's output older)
     "app.out" scratch-path 1000 set-mtime
     "app" tgt
-    out "[build] gen is up to date\n[build] app\napp ran\n" assert-str=
+    out "[build] app\napp ran\n" assert-str=
+    # (-f: whatever is up to date)
+    "app" tgt
+    out "[build] app is up to date\n" assert-str=
+    "-f app" tgt
+    out "[build] gen\ngen ran\n[build] app\napp ran\n" assert-str=
     "check gen -j 3" tgt
     out "[build] check\ncheck ran\n[build] gen is up to date\n" assert-str=
     "--list" tgt
@@ -547,6 +577,89 @@ test "a target table"
     code 2 assert= err "build: target missing depends on 'nosuch', which is no target\n" assert-str=
     "nope" tgt
     code 2 assert= err "build: no target 'nope'\n" assert-str=
+end
+
+#ctgt-prog [*] -> [*]
+# Writes and builds ctgt, whose targets are compilations: one and two, a
+# group progs of both, three (on the copy of one that the command cp
+# makes), bad (does not compile); opt prints an option and the arguments
+# after --.
+word ctgt-prog
+    "ctgt.sl" "import stdlib.sl
+import build.sl
+#c [*, name | name_len] -> [* | c]
+word c
+    let a n in compilation-new a n \".sl\" str_cat compilation-add-file \"bin/\" a n str_cat compilation-output end
+end
+#opt [*] -> [* | code]
+word opt
+    \"MODE\" build-option puti \" \" write_buf puts
+    build-arguments dup \"|\" join puts strlist_free
+    0
+end
+word main
+    \"MODE\" build-option drop 2drop
+    targets-new
+    \"all\" 0 target-add \"progs\" target-dep \"three\" target-dep
+    \"progs\" 0 target-add \"one\" target-dep \"two\" target-dep
+    \"one\" \"one\" c target-compile
+    \"two\" \"two\" c target-compile \"dep.txt\" target-input
+    \"cp\" q( \"bin/one\" \"bin/one2\" build-copy ) target-add \"one\" target-dep \"bin/one2\" target-output
+    \"three\" \"three\" c target-compile \"cp\" target-dep
+    \"bad\" \"bad\" c target-compile
+    \"opt\" q( opt ) target-add
+    targets-main
+end
+" write-scratch 2drop
+    "one.sl" "import stdlib.sl\nword main 1 puti cr 0 end\n" write-scratch 2drop
+    "two.sl" "import stdlib.sl\nword main 2 puti cr 0 end\n" write-scratch 2drop
+    "three.sl" "import stdlib.sl\nword main 3 puti cr 0 end\n" write-scratch 2drop
+    "bad.sl" "import stdlib.sl\nword main nosuchword 0 end\n" write-scratch 2drop
+    "dep.txt" "x" write-scratch 2drop
+    "ctgt.sl --no-cache -o ctgt" comp ok
+end
+
+#ctgt [*, args | args_len] -> [*]
+# Runs ctgt in the scratch directory with the arguments.
+word ctgt let a n in "./ctgt" prog a n args "L2S" compiler-path path_abs cmd_env run end end
+
+test "targets made by compilations"
+    ctgt-prog
+    "" ctgt
+    code 0 assert= err "" assert-str=
+    out "[build] one\n[build] two\n[build] cp\n[build] three\n" assert-str=
+    "bin/one" exe-out "1\n" assert-str= "bin/three" exe-out "3\n" assert-str=
+    "" ctgt
+    out "[build] all is up to date\n" assert-str=
+    "progs two" ctgt
+    out "[build] progs is up to date\n[build] two is up to date\n" assert-str=
+    # (an input of one of the group)
+    "dep.txt" scratch-path realtime drop 10 + set-mtime
+    "progs" ctgt
+    out "[build] two\n" assert-str=
+    "dep.txt" scratch-path 1000 set-mtime
+    # (compiled again to the same program: up to date all the same)
+    "two.sl" "import stdlib.sl\n\nword main 2 puti cr 0 end\n" write-scratch 2drop
+    "progs" ctgt
+    out "[build] two\n" assert-str=
+    "progs" ctgt
+    out "[build] progs is up to date\n" assert-str=
+    # (what a dependency made is newer, though it did not run now)
+    "bin/three" scratch-path 2000 set-mtime
+    "" ctgt
+    out "[build] three\n" assert-str=
+    "-f three" ctgt
+    out "[build] one\n[build] cp\n[build] three\n" assert-str=
+    # (one that does not compile stops the run)
+    "bad opt" ctgt
+    code 0 assert> out "[build] bad\n" assert-str= err "nosuchword" assert-contains
+    # (NAME=VALUE and the arguments after --)
+    "opt MODE=a=b -- -j 7 x MODE=c" ctgt
+    code 0 assert= out "[build] opt\n1 a=b\n-j|7|x|MODE=c\n" assert-str=
+    "opt" ctgt
+    out "[build] opt\n0 \n\n" assert-str=
+    "opt MODES=1" ctgt
+    code 2 assert= out "" assert-str= err "build: no option 'MODES=1'\n" assert-str=
 end
 
 #l2-in [*, dir, dir_len, args | args_len] -> [*]
@@ -657,6 +770,24 @@ test "l2 build runs a build script"
     code 1 assert= err "nosuchword" assert-contains
 end
 
+test "a build script that takes its time, compiled or from the cache"
+    "proj" mkdir-scratch 2drop
+    "proj/build.sl" "import stdlib.sl\nword main 0 400000000 for i in i bxor end drop\n    64 alloc let b in 2 b syscall.getitimer drop b 8 + @ b 24 + @ + end puti cr 0 end\n" write-scratch 2drop
+    2 for i in
+        "." "--build proj" build-in-dir
+        code 0 assert= out "0\n" assert-str=
+    end
+end
+
+test "a build script below a directory with one"
+    # (import build.sl in build.sl: the library's, not the working directory's)
+    "proj" mkdir-scratch 2drop
+    "build.sl" "import stdlib.sl\nword main \"the outer one\" puts 9 end\n" write-scratch 2drop
+    "proj/build.sl" "import stdlib.sl\nimport build.sl\nword main targets-new \"inner\" q( 0 ) target-add targets-main end\n" write-scratch 2drop
+    "." "--build proj" build-in-dir
+    code 0 assert= err "" assert-str= out "[build] inner\n" assert-str=
+end
+
 test "examples/build_demo"
     "selfhost/l2s" root-path "the l2 entry point's compiler" require
     "cp -r '" "examples/build_demo" root-path str_cat "' demo" str_cat sh-ok
@@ -728,6 +859,13 @@ test-each "the default metaprogram is the plain command line"
             w-files fa fn assert-str=
         end
     end
+end
+
+test "the default metaprogram in a project with a build script"
+    fresh-w
+    "w/build.sl" "import stdlib.sl\nword main 9 end\n" write-scratch 2drop
+    "--metaprogram default a.sl -o app" meta-in
+    code 0 assert= err "" assert-str= out "[info] built app\n" assert-str=
 end
 
 test "a metaprogram decides what is compiled"

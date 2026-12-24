@@ -1,4 +1,4 @@
-# The full L2 test matrix (make matrix): every suite, a table of them.
+# The full L2 test matrix (./build.sh matrix): every suite, a table of them.
 #
 #   build/l2matrix [--target l2s] [-j N] [--only TEXT]... [--timeout S]
 #                  [--changed] [--no-cache] [--list] [-v]
@@ -335,15 +335,15 @@ end
 word tier-paths
     let na nn in
         na nn "L2: tools/l2tests/test_lev.sl" streq if
-            "selfhost/*.sl stdlib libs l2 tools/lev.sl tools/l2db.sl tools/build_libl2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/tools_support.sl tools/l2tests/test_lev.sl tools/l2tests/lev_fake_lsp.sl"
+            "selfhost/*.sl stdlib libs l2 tools/lev.sl tools/l2db.sl build.sh build.sl tools/build_libl2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/tools_support.sl tools/l2tests/test_lev.sl tools/l2tests/lev_fake_lsp.sl"
             ret
         end
         na nn "L2: tools/l2tests/test_seed.sl" streq if
-            "selfhost/*.sl selfhost/seed stdlib tools/bootstrap_l2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/test_seed.sl"
+            "selfhost/*.sl selfhost/seed stdlib build.sh build.sl tools/bootstrap_l2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/test_seed.sl"
             ret
         end
         na nn "nasm backend" ends_with? if
-            "selfhost/*.sl stdlib libs tests extra_tests examples docs README.md tools/l2test.sl tools/l2tests/nasm_cache.sl tools/build_libl2s.sh tools/l2tests/run.sh"
+            "selfhost/*.sl stdlib libs tests extra_tests examples docs README.md tools/l2test.sl tools/l2tests/nasm_cache.sl build.sh build.sl tools/build_libl2s.sh tools/l2tests/run.sh"
             ret
         end
         # (and the own assembler's part of selfhost/l2s.sl: differs)

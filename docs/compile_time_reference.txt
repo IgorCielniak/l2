@@ -208,8 +208,16 @@
     (paths);
     the definitions one calls and those that call it, whether the program
     gets to it, and whether it is in one of the program's own files. An
-    error while the program is still being read. See reference.md, "The
+    error while the program is still being read (but ct-program-types:
+    the types read so far). See reference.md, "The
     program model"; --emit-model FILE writes it as JSON.
+
+  ct-type-last       [*] -> [* | name]
+    The name of the struct, enum, bits type, variant or kind read last
+    in the file being read, nil when there is none.
+
+  ct-program-events? [*] -> [* | flag]
+    Whether the program.* events come: 0 in an eval and in the REPL.
 
   ct-def-tree        [* | handle] -> [* | tree]
   ct-def-replace     [*, handle | body] -> [*]
@@ -1190,7 +1198,9 @@
 
   ct-diagnostic-raise [* | diagnostic] -> (raises)
     Raise an error Diagnostic through normal error handling, keeping
-    all its fields. Custom frontends report syntax errors this way.
+    all its fields: it is reported at its primary origin when that is in
+    a file of the program, else at the call. Custom frontends report
+    syntax errors this way.
 
   ct-diagnostic-error    [* | message] -> (raises)
   ct-diagnostic-error-at [* | message line column] -> (raises)
@@ -1202,7 +1212,9 @@
   ct-diagnostic-note    [* | message] -> [*]
     Report at the calling CT code's location. The warning and
     note are recorded (codes ct-warning-raised, ct-note-raised) and
-    published as compile.diagnostic events.
+    published as compile.diagnostic events. A Diagnostic of that
+    severity in place of the message is reported with its own code at
+    its primary origin.
 
   ct-diagnostic-list  [*] -> [* | maps]
     The recorded diagnostics in order, as maps with keys severity,
@@ -1401,8 +1413,8 @@
   § 12  EVAL
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-  An l2s built with -D L2S_FULL_EVAL (by hand: build.sh and make
-  build none) opens itself to compile-time code:
+  An l2s built with -D L2S_FULL_EVAL (by hand: build.sh builds
+  none) opens itself to compile-time code:
 
       selfhost/l2s selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o l2s-full
 

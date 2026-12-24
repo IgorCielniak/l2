@@ -51,11 +51,23 @@ import l2s_root.sl
 # guarded (lib-guard) and 168 the thread they run on; 176 the host's
 # alternate signal stack; 256 the host's actions for the signals guarded
 word lib-vars-decl
-    "alignb 16\nlib_vars: resb 512\nalignb 16\nlib_stk: resb 4194304\nlib_stk_top:\nlib_rstk: resb 1048576\nlib_rstk_top:\nlib_sigstk: resb 65536"
+    "alignb 16\nlib_vars: resb 512\nlib_stk_guard: resb 8192\nalignb 16\nlib_stk: resb 4194304\nlib_stk_top:\nlib_rstk_guard: resb 8192\nlib_rstk: resb 1048576\nlib_rstk_top:\nlib_sigstk: resb 65536"
     ct-output-append-bss
 end
 compile-only
 compile-time lib-vars-decl
+
+#lib-stk-guards [*] -> [*, page | page]
+# A page under each of the library's stacks, the data stack's and the
+# return stack's: one that is full faults there, not writing over what is
+# under it.
+:asm lib-stk-guards [*] -> [*, d:rax | r:rcx] {
+    lea rax, [rel lib_stk_guard + 4095]
+    and rax, -4096
+    lea rcx, [rel lib_rstk_guard + 4095]
+    and rcx, -4096
+}
+;
 
 # The program's symbols the library reads when they are there (weak: 0
 # when not): libc's dlsym, and the program's l2_word_table, l2_source_embed
@@ -928,6 +940,7 @@ word add-own-dirs lib-dirs end
 word lib-init
     lib-ready @ if ret end
     lib-ready 1 !
+    lib-stk-guards 4096 0 syscall.mprotect drop 4096 0 syscall.mprotect drop
     lib-heap-init
     lg-log-init
     # (the words of every eval stay for the evals after it: none left out)

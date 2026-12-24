@@ -1606,7 +1606,6 @@ word kw-rec
             at @ dup if ret end drop
             d kw-cells 2 + 8 *
             let n in
-                kw-top @ n + src-scr >= if 0 ret end
                 at kw-top @ !
                 kw-top kw-top @ n + !
                 at @ 0 !
@@ -2041,7 +2040,6 @@ word kw-enter
         kw-frn @ kw-frame
         let f in
             f 16 + @ 0 == if
-                kw-top @ n 24 * + src-scr >= if kw-fr 0 ! ret end
                 f 16 + kw-top @ ! f 8 + n !
                 kw-top kw-top @ n 24 * + !
                 n for i in f 16 + @ i 24 * + let s in s -1 ! s 8 + 0 ! s 16 + 0 ! end end
@@ -2292,7 +2290,9 @@ word kd-walk
     kw-wn0 kw-wn @ !
     kw-n @
     let n in
-        fx-sp @
+        # (with the kinds kept at each branch: two records an op at most, of
+        # 66 cells)
+        n 1100 * 65536 + fx-room
         let p in
             kw-st p !
             kw-fwd p 512 + !
@@ -2302,7 +2302,6 @@ word kd-walk
             0 n for i in kw-ops @ i 48 * + let o in o @ 3 == if o 16 + @ 13 > if o 8 + @ 13 "__with_enter_" s= if 1 + end end end end end
             let frames in
                 kw-top kw-frs @ frames 1 + 24 * + !
-                kw-top @ src-scr >= if ret end
                 p kw-top @ p - 0 fill-bytes
             end
         end
@@ -2762,7 +2761,6 @@ word cp-compare
                 from if have want < else have want != end if
                     r 12 have want 16 shl bor d have cp-stack cp-warn ret
                 end
-                kw-top @ want 32 * + src-scr >= if ret end
                 kw-top @ a n kw-e @ 0 kf-side
                 want for i in kw-top @ i 32 * + d want - i + cp-cell end
             end

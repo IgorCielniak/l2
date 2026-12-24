@@ -1366,6 +1366,41 @@ test "tables that grow: 300 names after an import's only, a REPL input of 1.2 MB
     out "200\n" assert-contains
 end
 
+test "tables that grow: the ?rets of a word, open blocks before a defer, the ops of a word"
+    "rets" "import stdlib.sl\nimport gvars.sl\nglobal G\n#f [*] -> [* | y]\nword f\n" "    G @ ?ret drop\n" 100 lines-of str_cat
+    "    7 G @ ?ret drop drop\n    1\nend\nword main f puti cr 0 end\n" str_cat "-o rets" build
+    code 1 assert=
+    err "'?ret' in 'f' returns with the stack at +2" assert-contains
+    "deep" "import stdlib.sl\nword main\n    1 let x in\n" "1 if\n" 4500 lines-of str_cat
+    "defer \"bye\" puts end\n" str_cat "end\n" 4500 lines-of str_cat
+    "    \"mid\" puts\n    end\n    \"out\" puts 0\nend\n" str_cat "-o deep" build
+    code 0 assert=
+    "deep" exe out "mid\nbye\nout\n" assert-str=
+    "ops" "import stdlib.sl\n#f [*] -> [*]\nword f\n" "1 drop 1 drop 1 drop 1 drop\n" 110000 lines-of str_cat
+    "5 end\nword main f 0 end\n" str_cat "-o ops" build
+    err "word 'f' has the comment [0 in] -> [0 out]" assert-contains
+end
+
+test "tables that grow: ifdefs in one another"
+    "two.sl" "word two 2 end\n" write-scratch 2drop
+    "ifs" "import stdlib.sl\n" "ifndef A%\n" 4200 lines-of str_cat
+    "ifdef NOPE\n1 2 3\nendif\n" str_cat "endif\n" 4200 lines-of str_cat
+    "import two.sl\nword main two puti cr 0 end\n" str_cat "-o ifs --events-stream ifs.ev" build
+    code 0 assert=
+    "ifs" exe out "2\n" assert-str=
+    "ifs.ev" read-scratch "/two.sl" assert-contains
+end
+
+test "tables that grow: the places of 67000 tokens compile-time code gave"
+    "places" "import stdlib.sl\nimport arr.sl\n"
+    "word w% let n in n upto let i in n upto let j in j i + drop end end end end end end\n" 1300 lines-of str_cat
+    "word last\n    5 upto\n        let i in i\n            nosuchword drop\n        end\n    end\nend\nword main last 0 end\n" str_cat
+    "-o places" build
+    code 1 assert=
+    err "unknown word 'nosuchword'" assert-contains
+    err ".sl:1306:13" assert-contains
+end
+
 # ---------------------------------------------------------------------------
 #  --emit-structs
 # ---------------------------------------------------------------------------

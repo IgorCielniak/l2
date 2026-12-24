@@ -173,6 +173,10 @@ import errno.sl only strerror
 word l2s-vars-decl "alignb 16\nl2s_vars: resb 0x4b08" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
+# (not of a session: a finished context's mapping, for the next of any, 0:
+# none; see ct-native-stub)
+global ctx-spare
+
 global l2s-globals
 
 # ---- Memory ----------------------------------------------------------------
@@ -2056,10 +2060,8 @@ end
 # Bytes added to the snapshot being taken.
 word ws-add
     with a n in
-        ws-n @ n @ + 8388608 < if
-            a @ ws-buf @ ws-n @ + n @ copy-bytes
-            ws-n ws-n @ n @ + !
-        end
+        a @ ws-buf @ ws-n @ + n @ copy-bytes
+        ws-n ws-n @ n @ + !
     end
 end
 
@@ -2187,14 +2189,14 @@ word watch-env
 end
 
 #watch-told [*, fd | buf] -> [* | n]
-# What the build wrote to the descriptor, read into buf (8 MiB) and the
+# What the build wrote to the descriptor, read into buf and the
 # descriptor emptied for the next one.
 word watch-told
     0
     let fd buf n in
         fd 0 < if 0 ret end
         while 1 do
-            fd buf n + 8388607 n - n syscall.pread64
+            fd buf n + 1048576 n syscall.pread64
             dup 1 < if drop break end
             n + n!
         end
@@ -2288,8 +2290,8 @@ word watch-run
             s @ tb-take norm-path
         end
     end
-    8388608 ct-alloc 8388608 ct-alloc
-    argc 1 + 8 * ct-alloc 0 l2s-exe 4096 ct-alloc 16 ct-alloc watch-env 8388608 ct-alloc
+    "the files watched" grow-table "the files watched" grow-table
+    argc 1 + 8 * ct-alloc 0 l2s-exe 4096 ct-alloc 16 ct-alloc watch-env "the files watched" grow-table
     with src seen now cv k exe cwd ts efd env told in
         argc for
             argv argc r@ - 8 * + @
@@ -3904,6 +3906,26 @@ inline :asm fx-taint [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3318] } ;  
                                         # comment or a busy one used (a cell each)
 inline :asm fx-scr [*] -> [* | p:rax] { mov rax, [rel l2s_vars + 0x3340] } ;       # each definition's work (to src-scr)
 inline :asm fx-sp [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xb98] } ;        # the work's free memory
+global fx-big        # the same for a word fx-scr has no room for (a table that grows)
+global fx-bsp        # and its free memory
+
+#fx-room [* | n] -> [* | addr]
+# n bytes of the work's free memory, which fx-room-to takes.
+word fx-room
+    fx-sp @ + src-scr < if fx-sp @ ret end
+    fx-big @ 0 == if "fx-big" grow-table dup fx-big swap ! fx-bsp swap ! end
+    fx-bsp @
+end
+
+#fx-room-to [* | addr] -> [*]
+# The work's free memory starts at addr (in fx-room's).
+word fx-room-to
+    dup fx-scr >= over src-scr < and if fx-sp else fx-bsp end swap !
+end
+
+#fx-room-reset [*] -> [*]
+word fx-room-reset fx-sp fx-scr ! fx-bsp fx-big @ ! end
+
 inline :asm fx-td [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xba0] } ;        # the definitions followed (fx-taint)
 inline :asm opt-nofx [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xba8] } ;     # --no-stack-check, --fast-build
 inline :asm fd-c [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xbb0] } ;         # a definition's effect: a comment, inputs and
@@ -4052,7 +4074,7 @@ word fx-asm-effect
                 while ln @ left @ < if p @ ln @ + c@ '\n' != else 0 end do ln ln @ 1 + ! end
                 0
                 with cn in
-                    while cn @ ln @ < if p @ cn @ + c@ ';' != cn @ 511 < and else 0 end do
+                    while cn @ ln @ < if p @ cn @ + c@ ';' != else 0 end do
                         p @ cn @ + c@ dup 'A' >= over 'Z' <= and if 32 + end
                         fx-line-buf cn @ + swap c!
                         cn cn @ 1 + !
@@ -4367,7 +4389,8 @@ word fx-reach
 end
 
 #fx-exit [*, dep, pc, exits | nex] -> [*]
-# A return at that depth (once each).
+# A return at that depth (once each; past 64 depths, all told as
+# different, no more are kept).
 word fx-exit
     with dep pc ex nex in
         nex @ @
@@ -4460,7 +4483,7 @@ end
 # match guard's, its problems not told).
 word fx-follow-ops
     with e ops n in
-        fx-sp @
+        n @ 96 * 4096 + fx-room
         e @ if e @ ct-def? else 0 end
         e @ if e @ fx-varying? else 0 end
         with base ct vary in
@@ -4474,11 +4497,10 @@ word fx-follow-ops
             dup n @ 2 + 24 * +
             dup n @ 1 + 16 * +
             dup 64 16 * +
-            dup 64 16 * +
+            dup n @ 1 + 16 * +
             dup 65 8 * +
             with tgt heads seen sdep work nodes ex qx qs top in
-                top @ src-scr >= if 0 0 -1 ret end
-                fx-sp top @ !
+                top @ fx-room-to
                 qs @ 1 ! qs @ fxq-clear
                 heads @ n @ 2 + 0 fill-bytes
                 seen @ n @ 1 + 0 fill-bytes
@@ -4677,7 +4699,8 @@ word fx-follow-ops
                                             # (?ret's: checked against the word's
                                             # returns, see fx-qrets)
                                             o @ 8 + @ 1 == e @ 0 != and if
-                                                nq @ 64 < if qx @ nq @ 16 * + dup depth @ ! 8 + pc @ ! nq nq @ 1 + ! end
+                                                # (each op is gone through once: at most n)
+                                                qx @ nq @ 16 * + dup depth @ ! 8 + pc @ ! nq nq @ 1 + !
                                             else
                                                 depth @ pc @ ex @ nex fx-exit
                                             end
@@ -4698,7 +4721,7 @@ word fx-follow-ops
                     gave @ note @ or ct @ or nex @ 1 > or e @ 0 == or kd-off @ cp-n @ 0 == and or not if
                         e @ ops @ n @ sdep @ seen @ tgt @ heads @ nex @ if ex @ @ else 0 end mind @ kd-walk
                     end
-                    fx-sp base @ !
+                    base @ fx-room-to
                     e @ if e @ fx-rec 56 + 0 mind @ - ! end
                     gave @ if 0 0 -1 ret end
                     note @ 0 == nex @ 1 > and vary @ not and if
@@ -4827,7 +4850,7 @@ end
 word fx-analyse
     opt-nofx @ if ret end
     kw-begin
-    fx-sp fx-scr ! fx-td 0 !
+    fx-room-reset fx-td 0 !
     fx-tab nwords @ 64 * 0 fill-bytes
     0
     with i in
@@ -5195,7 +5218,7 @@ word rs-follow
     dup lw-rec
     with e lr in
         lr @ 16 + @ lr @ 24 + @ over - 48 /
-        fx-sp @
+        dup 96 * 4096 + fx-room
         with ops n base in
             base @
             base @ n @ 8 * +
@@ -5206,8 +5229,7 @@ word rs-follow
             dup n @ 1 + 16 * +
             dup 64 16 * +
             with tgt heads seen sdep work nodes ex top in
-                top @ src-scr >= if 0 ret end
-                fx-sp top @ !
+                top @ fx-room-to
                 heads @ n @ 2 + 0 fill-bytes
                 seen @ n @ 1 + 0 fill-bytes
                 0
@@ -5345,7 +5367,7 @@ word rs-follow
                             again
                         end
                     end
-                    fx-sp base @ !
+                    base @ fx-room-to
                     e @ fx-rdecl
                     # (its own R: effect again: following a word not seen yet
                     # read the callee's)
@@ -5431,7 +5453,7 @@ end
 # told in the order of their names.
 word rstack-check
     opt-rs @ not if ret end
-    fx-sp fx-scr !
+    fx-room-reset
     fx-tab nwords @ 64 * 0 fill-bytes
     0
     with i in
@@ -9317,7 +9339,6 @@ word tr-node
                 c c @ 48 + @ !
             end
         end
-        tr @ 8 + @ 4096 >= if p @ ret end
         tr @ @ tr @ 8 + @ 96 * +
         with nd in
             tr @ 8 + dup @ 1 + !
@@ -9334,13 +9355,11 @@ end
 word tr-in
     tr @ dup 0 == if drop 2drop ret end
     with a n t in
-        t @ 32 + @ 256 < if
-            t @ 16 + @ a @ n @ tr-node
-            with nd in
-                t @ 24 + @ t @ 32 + @ 16 * +
-                dup nd @ ! 8 + tr-tsc !
-                t @ 16 + nd @ !
-            end
+        t @ 16 + @ a @ n @ tr-node
+        with nd in
+            t @ 24 + @ t @ 32 + @ 16 * +
+            dup nd @ ! 8 + tr-tsc !
+            t @ 16 + nd @ !
         end
         t @ 32 + dup @ 1 + !
     end
@@ -9459,12 +9478,12 @@ word tr-init
     256 tr-zalloc
     with what t in
         t @ 64 + what @ !
-        t @ 4096 96 * tr-zalloc !
+        t @ "tr-nodes" grow-table !
         t @ 8 + 1 !
         t @ @ "compile" with nd na nn in nd @ na @ ! nd @ 8 + nn @ ! end
         t @ 16 + t @ @ !
-        t @ 24 + 256 16 * halloc !
-        t @ 96 + 4096 24 * halloc !
+        t @ 24 + "tr-phases" grow-table !
+        t @ 96 + "tr-calls" grow-table !
         t @ 136 + 20 !
         tr t @ !
         t @ @ "startup" tr-node drop
@@ -11421,7 +11440,8 @@ end
 # lines, each ending in one newline, but a flags line's and the
 # preprocessor's lines' text, and the lines an ifdef leaves out.
 word root-text-size
-    ndefs @ 256 8 * ct-alloc 0 0 0 0 0 0 0 0 0 0 0
+    # (the ifdef levels' states: an ifdef has a line of its own)
+    ndefs @ over 6 / 1 + 8 * ct-alloc 0 0 0 0 0 0 0 0 0 0 0
     with pth pln a n nd0 cond size inactive nc p le w wl ar al sl dir in
         p a @ !
         while p @ a @ n @ + < do
@@ -11459,7 +11479,7 @@ word root-text-size
                         w @ k @ + sl @ k @ - defined?
                         w @ 2 + c@ 'n' == if not end inactive @ 0 == and
                         with act in
-                            nc @ 256 < if cond @ nc @ 8 * + act @ ! nc nc @ 1 + ! end
+                            cond @ nc @ 8 * + act @ ! nc nc @ 1 + !
                             act @ not if inactive inactive @ 1 + ! end
                         end
                     end
@@ -11646,8 +11666,8 @@ end
 #isc-text [*, text, n, path-addr | path-n] -> [*]
 # A file's text walked.
 word isc-text
-    # (the ifdef levels' states: 4096 kept, the levels past them not read)
-    4096 8 * ct-alloc
+    # (the ifdef levels' states: an ifdef has a line of its own)
+    2 pick 6 / 1 + 8 * ct-alloc
     with t n pa pn conds in
         0 1 0 0
         with i ls nc inactive in
@@ -11699,14 +11719,14 @@ word isc-text
                                                         d @ 2 + c@ 'n' == if not end
                                                     else 0 end
                                                     with active in
-                                                        nc @ 4096 < if conds @ nc @ 8 * + active @ ! end
+                                                        conds @ nc @ 8 * + active @ !
                                                         nc nc @ 1 + !
                                                         active @ not if inactive inactive @ 1 + ! end
                                                     end
                                                 else d @ c@ 'd' == if
                                                     al @ if d @ as @ + al @ add-define end
                                                 else nc @ 0 > if
-                                                    d @ 1 + c@ 'l' == nc @ 4096 <= and if
+                                                    d @ 1 + c@ 'l' == if
                                                         conds @ nc @ 1 - 8 * + @
                                                         with was in
                                                             inactive @ was @ if 0 else 1 end == if
@@ -11717,9 +11737,7 @@ word isc-text
                                                     else
                                                         d @ 1 + c@ 'l' != if
                                                             nc nc @ 1 - !
-                                                            nc @ 4096 < if
-                                                                conds @ nc @ 8 * + @ not if inactive inactive @ 1 - ! end
-                                                            end
+                                                            conds @ nc @ 8 * + @ not if inactive inactive @ 1 - ! end
                                                         end
                                                     end
                                                 end end end
@@ -12887,7 +12905,7 @@ end
 # `defer` is in it (not in a scope inside it), one of them inside an if or
 # a match of it, and whether a call in it may throw.
 word dfr-scan
-    dfr-sstk @ 0 == if 4096 halloc dfr-sstk swap ! end
+    dfr-sstk @ 0 == if "dfr-sstk" grow-table dfr-sstk swap ! end
     dfr-nn 0 !
     lex-keep
     0 0 0 0 0 -1
@@ -12895,7 +12913,6 @@ word dfr-scan
         begin
             token
             tok-len @ 0 == if break end
-            depth @ 4000 >= if break end
             "elif" tok= if elm depth @ ! continue end
             "if" tok= if
                 elm @ depth @ == if elm -1 ! continue end
@@ -24623,7 +24640,7 @@ end
 # keyword's origin, as l2c's.
 
 inline :asm so-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe88] } ;        # Syntax -> its records (65536 slots of 16 bytes)
-inline :asm so-ob [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe90] } ;         # records being made (o-max of them)
+inline :asm so-ob [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe90] } ;         # records being made (a table that grows, as eo-tab, ao-tab and tr-tab)
 inline :asm so-obn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xe98] } ;
 inline :asm eo-tab [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xea0] } ;        # records of the text emitted
 inline :asm eo-n [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xea8] } ;
@@ -24661,16 +24678,15 @@ inline :asm fx-tnn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x39d8] } ;    
 inline :asm ro-on [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xec0] } ;         # ct-render records origins: where the text
 inline :asm ro-tb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xec8] } ;         # being made starts, and where it goes in ct-eb
 inline :asm ro-eb [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0xed0] } ;
-inline word o-max 65536 end
 
 #o-init [*] -> [*]
 # The tables made.
 word o-init
     so-tab @ if ret end
     so-tab 65536 16 * zero-pages !
-    o-max 32 * ct-alloc so-ob swap !
-    o-max 32 * ct-alloc eo-tab swap !
-    o-max 32 * ct-alloc ao-tab swap !
+    "so-ob" grow-table so-ob swap !
+    "eo-tab" grow-table eo-tab swap !
+    "ao-tab" grow-table ao-tab swap !
 end
 
 inline :asm so-cap [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x44e0] } ;      # the slots of so-tab (0: 65536)
@@ -24756,13 +24772,11 @@ end
 # A record made.
 word ob-add
     with off ty v ln in
-        so-obn @ o-max < if
-            so-obn @ 32 * so-ob @ +
-            with q in
-                q @ off @ ! q @ 8 + ty @ ! q @ 16 + v @ ! q @ 24 + ln @ !
-            end
-            so-obn so-obn @ 1 + !
+        so-obn @ 32 * so-ob @ +
+        with q in
+            q @ off @ ! q @ 8 + ty @ ! q @ 16 + v @ ! q @ 24 + ln @ !
         end
+        so-obn so-obn @ 1 + !
     end
 end
 
@@ -24808,77 +24822,123 @@ word eo-add
         while eo-n @ 0 > if eo-n @ 1 - 32 * eo-tab @ + @ off @ >= else 0 end do
             eo-n eo-n @ 1 - !
         end
-        eo-n @ o-max < if
-            eo-n @ 32 * eo-tab @ +
-            with q in
-                q @ off @ ! q @ 8 + ty @ ! q @ 16 + v @ ! q @ 24 + ln @ !
-            end
-            eo-n eo-n @ 1 + !
+        eo-n @ 32 * eo-tab @ +
+        with q in
+            q @ off @ ! q @ 8 + ty @ ! q @ 16 + v @ ! q @ 24 + ln @ !
         end
+        eo-n eo-n @ 1 + !
     end
 end
 
 #eo-read [*, s, n | text] -> [*]
 # ct-eb's bytes s to n are read from text: their records by
-# address.
+# address, and those from s on gone (they are in the order of their
+# offsets).
 word eo-read
-    with s n t in
-        0
-        with i in
-            while i @ eo-n @ < do
-                i @ 32 * eo-tab @ +
-                with q in
-                    q @ @ s @ >= q @ @ n @ < and ao-n @ o-max < and if
-                        ao-n @ 32 * ao-tab @ +
-                        with a in
-                            a @ t @ q @ @ s @ - + ! a @ 8 + q @ 8 + @ !
-                            a @ 16 + q @ 16 + @ ! a @ 24 + q @ 24 + @ !
-                        end
-                        ao-add
+    let s n text in
+        eo-n @
+        let i in
+            while i 0 > if i 1 - 32 * eo-tab @ + @ s >= else 0 end do i 1 - i! end
+            eo-n @ eo-n i !
+            let end_ in
+                while i end_ < do
+                    i 32 * eo-tab @ +
+                    let q in
+                        q @ n < if text q @ s - + q 8 + @ q 16 + @ q 24 + @ ao-add end
                     end
+                    i 1 + i!
                 end
-                i i @ 1 + !
             end
-        end
-        # (those records used)
-        while eo-n @ 0 > if eo-n @ 1 - 32 * eo-tab @ + @ s @ >= else 0 end do
-            eo-n eo-n @ 1 - !
         end
     end
 end
 
-#ao-add [*] -> [*]
-# The record at ao-n counted, the addresses the records cover widened
-# to its.
+# The records of the text read are found by a hash of the 64 bytes (the
+# number of them from 0) an address is in: each bucket is a chain of nodes,
+# the newest first.
+
+global ax-heads     # the buckets: each the number of its newest node (0: none)
+global ax-cap       # how many, a power of two
+global ax-nodes     # the nodes (a table that grows): a record's number, the next node
+global ax-n         # the number of the last node
+
+#ao-add [*, addr, type, val | len] -> [*]
+# A record of the text read, the addresses the records cover widened to
+# its.
 word ao-add
-    ao-n @ 32 * ao-tab @ +
-    dup @ swap 24 + @ 1 max over +
-    with s e in
-        ao-lo @ 0 == s @ ao-lo @ < or if ao-lo s @ ! end
-        e @ ao-hi @ > if ao-hi e @ ! end
+    let at ty v n in
+        ao-n @ 32 * ao-tab @ +
+        let q in q at ! q 8 + ty ! q 16 + v ! q 24 + n ! end
+        ao-lo @ 0 == at ao-lo @ < or if ao-lo at ! end
+        at n 1 max + ao-hi @ > if ao-hi at n 1 max + ! end
     end
+    ao-n @ ao-index
     ao-n ao-n @ 1 + !
+    ax-n @ ax-cap @ > if ao-reindex end
+end
+
+#ao-index [* | i] -> [*]
+# A node for each 64 bytes the record is in (a token's: where it starts).
+word ao-index
+    ax-heads @ 0 == if
+        "ax-nodes" grow-table ax-nodes swap !
+        4096 ao-buckets
+    end
+    dup 32 * ao-tab @ +
+    let i q in
+        q @ 6 shr
+        q 8 + @ if q @ q 24 + @ 1 max + 1 - 6 shr else dup end
+        let c last in
+            while c last <= do
+                ax-n ax-n @ 1 + !
+                c ax-cap @ 1 - band 8 * ax-heads @ +
+                ax-n @ 16 * ax-nodes @ +
+                let head node in
+                    node i ! node 8 + head @ ! head ax-n @ !
+                end
+                c 1 + c!
+            end
+        end
+    end
+end
+
+#ao-buckets [* | n] -> [*]
+# n empty buckets, no nodes.
+word ao-buckets
+    ax-heads @ if ax-heads @ hfree end
+    ax-cap swap !
+    ax-cap @ 8 * halloc dup ax-cap @ 8 * 0 fill-bytes ax-heads swap !
+    ax-n 0 !
+end
+
+#ao-reindex [*] -> [*]
+# Four times the buckets, each record's nodes made again.
+word ao-reindex
+    ax-cap @ 4 * ao-buckets
+    0
+    let i in
+        while i ao-n @ < do i ao-index i 1 + i! end
+    end
 end
 
 #ao-find [* | addr] -> [* | record]
 # record, or 0: the record of the text compile-time code emitted that
 # the parser reads at that address (a token's at its start, a source's
-# text's in it).
+# text's in it), the newest.
 word ao-find
     ao-tab @ 0 == if drop 0 ret end
-    # (an address no record covers: none, without a look at each)
+    # (an address no record covers: none, without a look at any)
     dup ao-lo @ < over ao-hi @ >= or if drop 0 ret end
-    ao-n @
-    with a i in
-        while i @ 0 > do
-            i i @ 1 - !
-            i @ 32 * ao-tab @ +
-            with q in
-                q @ 8 + @ 0 == if
-                    q @ @ a @ == if q @ ret end
-                else
-                    q @ @ a @ <= q @ @ q @ 24 + @ + a @ > and if q @ ret end
+    dup 6 shr ax-cap @ 1 - band 8 * ax-heads @ + @
+    let at node in
+        while node do
+            node 16 * ax-nodes @ +
+            let nd in
+                nd @ 32 * ao-tab @ +
+                let q in
+                    q 8 + @ if at q @ - q 24 + @ u< else at q @ == end if q ret end
                 end
+                nd 8 + @ node!
             end
         end
         0
@@ -26590,7 +26650,7 @@ end
 # switch stacks, as a coroutine does (gen.sl's generators, async.sl's
 # tasks, a program's own): so that compile-time execution follows it as it
 # would run natively, a word native code calls runs in a context of its
-# own, a mapping (ctx-block-size) with
+# own, a mapping (ctx-block-size; one finished is kept for the next) with
 #   - its native stack, l2s's data and return stacks (where the VM's calls
 #     nest: the native stack a coroutine library makes is small);
 #   - the VM's state (the compile-time data, return and loop stacks, the
@@ -26610,13 +26670,14 @@ inline :asm ctx-outer [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4308] } ; 
 inline :asm ctx-vacant [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4310] } ;   # the VM holds no context's state (one finished)
 inline :asm ctx-entry-fn [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4320] } ; # &ctx-enter, for ct-native-stub
 
-# A context's mapping: a guard page, its native stack (32 MiB), l2s's data
-# and return stacks (1 MiB each), the compile-time data, return and loop
-# stacks, call stack and places (2 MiB each), its record, asm-run's
-# scratch (512 KiB).
-inline word ctx-block-size 0x2C82000 end
-inline word ctx-arrays 0x2201000 end
-inline word ctx-rec-at 0x2C01000 end
+# A context's mapping: its native stack (32 MiB), l2s's data and return
+# stacks (1 MiB each), a guard page under each of the three, the compile-time data, return and loop
+# stacks (2 MiB each), the call stack and its calls' places (32 MiB each,
+# as ct-cstack: room for ct-max-depth), its record, asm-run's scratch
+# (512 KiB).
+inline word ctx-block-size 0x6884000 end
+inline word ctx-arrays 0x2203000 end
+inline word ctx-rec-at 0x6803000 end
 
 # A context's record: [+0] where its data stack goes on natively (0: the
 # outermost's), [+8] the return stack native code called it with, [+16]
@@ -26852,21 +26913,37 @@ inline :asm ctx-lock-cell [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4318] 
     jmp .wait
 .locked:
     push r12
+    xor eax, eax
+    xchg rax, [rel ctx_2dspare_global]
+    test rax, rax
+    jnz .kept
     xor edi, edi
-    mov rsi, 0x2C82000
+    mov rsi, 0x6884000
     mov edx, 3
     mov r10d, 0x24022
     mov r8, -1
     xor r9d, r9d
     mov eax, 9
     syscall
-    pop rdx
     mov r15, rax
+    ; (the guard pages: under the native stack, l2s's data stack and its
+    ; return stack, whichever a deep recursion fills first)
+    mov rdi, rax
+    call .guard
+    lea rdi, [r15 + 0x2001000]
+    call .guard
+    lea rdi, [r15 + 0x2102000]
+    call .guard
+    mov rax, r15
+.kept:
+    mov r15, rax
+    pop rdx
     mov rbx, rsp
     mov rcx, r13
     lea rsp, [r15 + 0x2001000]
-    lea r13, [r15 + 0x2201000]
-    lea r12, [r15 + 0x2101000]
+    lea r13, [r15 + 0x2203000]
+    ; (the cells above an empty data stack may be read)
+    lea r12, [r15 + 0x2102000 - 64]
     sub r12, 32
     mov [r12 + 24], r15
     mov [r12 + 16], r14
@@ -26882,9 +26959,13 @@ inline :asm ctx-lock-cell [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4318] 
     mov rsp, rbx
     push rax
     mov rdi, r15
-    mov rsi, 0x2C82000
+    xchg rdi, [rel ctx_2dspare_global]
+    test rdi, rdi
+    jz .unlock
+    mov rsi, 0x6884000
     mov eax, 11
     syscall
+.unlock:
     xor eax, eax
     xchg rax, [rel l2s_vars + 0x4318]
     cmp rax, 2
@@ -26901,6 +26982,12 @@ inline :asm ctx-lock-cell [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x4318] 
     pop r13
     pop rbx
     pop rbp
+    ret
+.guard:
+    mov esi, 4096
+    xor edx, edx
+    mov eax, 10
+    syscall
     ret
 } ;
 
@@ -27047,7 +27134,6 @@ inline word cth-next cth-vars 16 + end
 inline word cth-end cth-vars 24 + end
 inline word cth-free cth-vars 32 + end
 inline word cth-nfree cth-vars 40 + end
-inline word cth-free-max 65536 end
 inline word cth-pid cth-vars 0x60 + end
 # (cth-vars 0x68 to 0x78: cth-fork's and cth-private's cells)
 
@@ -27124,7 +27210,6 @@ word cth-give
                 cth-next lo @ !
                 ret
             end
-            cth-nfree @ cth-free-max >= if ret end
             # (kept by address)
             0
             with i in
@@ -27358,7 +27443,7 @@ end
 word cth-init
     cth-block @ 0 == if
         cth-block 0x60000 zero-pages !
-        cth-free cth-free-max 16 * zero-pages !
+        cth-free "cth-free" grow-table !
         cth-nfree 0 !
         l2s-base @ 0x39f800000 + dup cth-next swap ! 0x400000000 + cth-end swap !
         syscall.getpid cth-pid swap !
@@ -32780,15 +32865,11 @@ word rw-commit
                 opt-mprev @ if a @ n @ rwp-text end
                 k @ 8 == xm-want? "rewrite.applied" ev-wanted? or opt-mprev @ or and if
                     o-init
-                    ao-n @ o-max < if
-                        64 ct-alloc
-                        with t in
-                            t @ 64 0 fill-bytes
-                            t @ 32 + a @ ! t @ 40 + n @ ! t @ 48 + v @ !
-                            ao-n @ 32 * ao-tab @ +
-                            with q in q @ a @ ! q @ 8 + 0 ! q @ 16 + t @ ! q @ 24 + n @ ! end
-                            ao-add
-                        end
+                    64 ct-alloc
+                    with t in
+                        t @ 64 0 fill-bytes
+                        t @ 32 + a @ ! t @ 40 + n @ ! t @ 48 + v @ !
+                        a @ 0 t @ n @ ao-add
                     end
                 end
                 # (its region: the first matched token its template)
@@ -32858,7 +32939,7 @@ end
 # The text the parser reads the last rewrite's tokens in.
 word rwp-text
     with a n in
-        rwp-n @ 0 > rwp-n @ 4096 <= and if
+        rwp-n @ 0 > if
             rwp-tab @ rwp-n @ 1 - 40 * + dup 24 + a @ ! 32 + n @ !
         end
     end
@@ -32936,6 +33017,9 @@ word rwp-given
     end
 end
 
+global rwp-toks     # rw-preview's tokens of the file (tables that grow)
+global rwp-inj      # and those compile-time code gave
+
 #rw-preview [*, rule | list] -> [*]
 # --macro-preview's lines of a rewrite the parser applies, the list its
 # tokens (as l2c's): where, the tokens, the lines of the source around it
@@ -32964,7 +33048,7 @@ word rw-preview
         end
         # (the file's tokens on those lines, read from the start of the
         # first, the reader as it was after)
-        4096 24 * ct-alloc toks swap !
+        rwp-toks @ 0 == if "rwp-toks" grow-table rwp-toks swap ! end rwp-toks @ toks swap !
         fr @ pn @ 0 != and if
             fr @ 40 + @ fr @ 32 + @ 1
             with p e ln in
@@ -32977,7 +33061,6 @@ word rw-preview
                 with sv otc opc opl olt oltl oltln oltf in
                     cur p @ ! src-end e @ ! lineno ln @ ! mdepth mfloor @ ! pl-off 1 !
                     begin
-                        ntok @ 4096 >= if break end
                         token
                         tok-len @ 0 == if break end
                         tok-line @ last @ > if break end
@@ -32993,7 +33076,7 @@ word rw-preview
             # (and the tokens compile-time code gave the parser there, a
             # token hook's: after the file's token read before them, as
             # l2c's list has them where they were put)
-            4096 40 * ct-alloc inj swap !
+            rwp-inj @ 0 == if "rwp-inj" grow-table rwp-inj swap ! end rwp-inj @ inj swap !
             0
             with q in
                 while q @ tok-count @ < do
@@ -33002,7 +33085,7 @@ word rw-preview
                         e2 @ @ fr @ 40 + @ >= e2 @ @ fr @ 32 + @ < and if
                             anc e2 @ @ !
                         else
-                            e2 @ 8 + @ 32 shr dup first @ >= swap last @ <= and ninj @ 4096 < and
+                            e2 @ 8 + @ 32 shr dup first @ >= swap last @ <= and
                             e2 @ 16 + @ 62 shr 0 == and if e2 @ @ rwp-made? not else 0 end if
                                 e2 @ @ ao-find dup if dup 8 + @ 0 == else 0 end if
                                     16 + @ token-origin-map
@@ -35620,7 +35703,7 @@ word ct-throw-fail
     with f k in
         while k @ ct-cfloor @ > do
             k k @ 1 - !
-            k @ 0x20000 < if k @ 8 * ct-cstack + dup @ 0x4000000000000000 band 0 == if 0x100000 + @ else drop 0 end else 0 end
+            k @ 8 * ct-cstack + dup @ 0x4000000000000000 band 0 == if 0x2000000 + @ else drop 0 end
             with l in
                 l @ if
                     l @ 40 * ct-locs + @ f @ != if ct-op-loc l @ ! break end
@@ -45215,9 +45298,6 @@ end
 
 #lk-add [*, start, len | site] -> [*]
 word lk-add
-    lk-nmreg @ 65536 >= if
-        "--leak-check: too many regions mapped" l2s-die
-    end
     lk-mreg @ lk-nmreg @ 24 * +
     with st ln si r in
         r @ st @ ! r @ 8 + ln @ ! r @ 16 + si @ !
@@ -45265,11 +45345,9 @@ end
 # An anomaly (its text, site).
 word lk-anomaly
     with ta tn si list cv in
-        cv @ @ 4096 < if
-            list @ cv @ @ 24 * +
-            dup ta @ ! dup 8 + tn @ ! 16 + si @ !
-            cv @ cv @ @ 1 + !
-        end
+        list @ cv @ @ 24 * +
+        dup ta @ ! dup 8 + tn @ ! 16 + si @ !
+        cv @ cv @ @ 1 + !
     end
 end
 
@@ -45397,11 +45475,9 @@ word lk-fd-open
         fd @ lk-inh-drop
         fd @ lk-fd-index
         dup 0 >= if lk-fd-remove else drop end
-        lk-nfds @ 16384 < if
-            lk-fds @ lk-nfds @ 32 * +
-            dup fd @ ! dup 8 + ha @ ! dup 16 + hn @ ! 24 + si @ !
-            lk-nfds lk-nfds @ 1 + !
-        end
+        lk-fds @ lk-nfds @ 32 * +
+        dup fd @ ! dup 8 + ha @ ! dup 16 + hn @ ! 24 + si @ !
+        lk-nfds lk-nfds @ 1 + !
     end
 end
 
@@ -45805,7 +45881,8 @@ end
 
 # ---- The report: lines grouped by (kind, call site), the biggest groups
 # first (group: kind addr, n, site addr, n, count, sum, first addr, first
-# size, fds list address, its count: 80 bytes)
+# size, fds list address, its count (9 at most: the report names 8 and
+# "..."): 80 bytes)
 
 #lk-group [*, kind-a, kind-n, site-a | site-n] -> [* | group]
 word lk-group
@@ -45822,7 +45899,7 @@ word lk-group
         # (a new group: the fds report reuses the memory report's groups)
         dup 80 0 fill-bytes
         dup ka @ ! dup 8 + kn @ ! dup 16 + sa @ ! dup 24 + sn @ !
-        dup 64 + 4096 8 * lk-alloc !
+        dup 64 + 9 8 * lk-alloc !
         lk-ngrp lk-ngrp @ 1 + !
     end
 end
@@ -46015,7 +46092,7 @@ word lk-report-fds
                                 f @ 8 + @ f @ 16 + @ f @ 24 + @ lk-resolve lk-group
                                 with g in
                                     g @ 32 + dup @ 1 + !
-                                    g @ 72 + @ 4096 < if
+                                    g @ 72 + @ 9 < if
                                         g @ 64 + @ g @ 72 + @ 8 * + f @ @ !
                                         g @ 72 + dup @ 1 + !
                                     end
@@ -46059,7 +46136,7 @@ word lk-inherited
                 while at @ got @ < do
                     buf @ at @ + 19 +
                     with nm in
-                        nm @ c@ dup '0' >= swap '9' <= and lk-ninh @ 1024 < and if
+                        nm @ c@ dup '0' >= swap '9' <= and if
                             0
                             with v in
                                 while nm @ c@ dup '0' >= swap '9' <= and do
@@ -46088,13 +46165,13 @@ word lk-run
     lk-lib-range
     216 lk-alloc lk-regs swap !
     1024 lk-alloc lk-scan swap !
-    65536 24 * lk-alloc lk-mreg swap ! lk-nmreg 0 !
-    16384 32 * lk-alloc lk-fds swap ! lk-nfds 0 !
-    1024 8 * lk-alloc lk-inh swap ! lk-ninh 0 !
-    4096 24 * lk-alloc lk-man swap ! lk-nman 0 !
-    4096 24 * lk-alloc lk-fan swap ! lk-nfan 0 !
+    "lk-mreg" grow-table lk-mreg swap ! lk-nmreg 0 !
+    "lk-fds" grow-table lk-fds swap ! lk-nfds 0 !
+    "lk-inh" grow-table lk-inh swap ! lk-ninh 0 !
+    "lk-man" grow-table lk-man swap ! lk-nman 0 !
+    "lk-fan" grow-table lk-fan swap ! lk-nfan 0 !
     48 lk-alloc lk-cnt swap !
-    4096 80 * lk-alloc lk-grp swap ! lk-ngrp 0 !
+    "lk-grp" grow-table lk-grp swap ! lk-ngrp 0 !
     lk-fnn -1 !
     lk-mem -1 !
     # (the program's path, and its argv: argv[0] alone, l2c's name for it)
@@ -46954,9 +47031,10 @@ word compile-emit-event
 end
 
 #ct-max-depth [*] -> [* | n]
-# The compile-time calls that may nest.
+# The compile-time calls that may nest (ct-cstack has room for 4194304 and
+# their places).
 word ct-max-depth
-    opt-ctdepth @ dup 0 == if drop 1000 end
+    opt-ctdepth @ dup 0 == if drop 1000 end 0x400000 min
 end
 
 #ct-call [* | entry] -> [*]
@@ -46998,9 +47076,6 @@ word tr-ct-call
     with e t in
         t @ 104 + @
         with d in
-            d @ 4096 >= if
-                t @ 104 + d @ 1 + ! e @ ct-call-body t @ 104 + d @ ! ret
-            end
             t @ 40 + dup @ 1 + !
             d @ 0 == if tr-site else t @ 96 + @ d @ 1 - 24 * + @ end
             e @ tr-cct-child
@@ -47498,7 +47573,7 @@ word ct-call-body
         e @ 112 + @ 2 band e @ 32 + @ 5 == or if e @ exp-spend end
         cs-n @ 8 * ct-cstack + dup e @ !
         # (and the place it is called at, for ct-throw-fail)
-        cs-n @ 0x20000 < if 0x100000 + ct-op-loc @ ! else drop end
+        0x2000000 + ct-op-loc @ !
         cs-n cs-n @ 1 + !
         ct-calls ct-calls @ 1 + !
         ct-reread @ ct-reread 1 ! e @ ct-code-of swap ct-reread swap !
@@ -48816,17 +48891,15 @@ word b-inject
                 # (a backtick opens or closes a quotation, whose tokens are
                 # in the list too)
                 v @ @ str-text 2dup "`" s= if tb-append else pl-off @ pl-off 1 ! >r tb-token r> pl-off swap ! end
-                tr-tab @ 0 == if o-max 32 * zero-pages tr-tab swap ! end
-                tr-n @ o-max < if
-                    tr-tab @ tr-n @ 32 * +
-                    with q in
-                        q @ o @ ! q @ 8 + 0 ! q @ 16 + v @ ! q @ 24 + ct-tb-n @ s @ - o @ - !
-                        ct-tb s @ + o @ + c@ 1 == if
-                            q @ o @ 1 + ! q @ 24 + dup @ 2 - !
-                        end
+                tr-tab @ 0 == if "tr-tab" grow-table tr-tab swap ! end
+                tr-tab @ tr-n @ 32 * +
+                with q in
+                    q @ o @ ! q @ 8 + 0 ! q @ 16 + v @ ! q @ 24 + ct-tb-n @ s @ - o @ - !
+                    ct-tb s @ + o @ + c@ 1 == if
+                        q @ o @ 1 + ! q @ 24 + dup @ 2 - !
                     end
-                    tr-n tr-n @ 1 + !
                 end
+                tr-n tr-n @ 1 + !
             end
             32 tb-byte
         end
@@ -48869,13 +48942,7 @@ word tr-add
         while i @ tr-n @ < do
             tr-tab @ i @ 32 * +
             with q in
-                ao-n @ o-max < if
-                    ao-n @ 32 * ao-tab @ +
-                    with a in
-                        a @ t @ q @ @ + ! a @ 8 + 0 ! a @ 16 + q @ 16 + @ ! a @ 24 + q @ 24 + @ !
-                    end
-                    ao-add
-                end
+                t @ q @ @ + 0 q @ 16 + @ q @ 24 + @ ao-add
             end
             i i @ 1 + !
         end
@@ -49237,14 +49304,7 @@ word syn-ao
         s @ @ for
             s @ 8 + s @ @ r@ - 32 * +
             with q in
-                ao-n @ o-max < if
-                    ao-n @ 32 * ao-tab @ +
-                    with t in
-                        t @ a @ q @ @ + ! t @ 8 + q @ 8 + @ !
-                        t @ 16 + q @ 16 + @ ! t @ 24 + q @ 24 + @ !
-                    end
-                    ao-add
-                end
+                a @ q @ @ + q @ 8 + @ q @ 16 + @ q @ 24 + @ ao-add
             end
         end
     end
@@ -60253,11 +60313,7 @@ word fe-render
                             la @ p @ ln @ copy-bytes
                             # (its place: the token's, as the tokens compile-time
                             # code injects keep theirs)
-                            ao-n @ o-max < if
-                                ao-n @ 32 * ao-tab @ +
-                                with q in q @ p @ ! q @ 8 + 0 ! q @ 16 + t @ ! q @ 24 + ln @ ! end
-                                ao-add
-                            end
+                            p @ 0 t @ ln @ ao-add
                             p p @ ln @ + !
                             rc rc @ la @ ln @ cp-count + !
                         end
@@ -61954,9 +62010,11 @@ word sv-has?
 end
 
 #sc-hold [* | reg] -> [*]
-# Held (not handed out) while the op is written.
+# Held (not handed out) while the op is written (kept once: there are no
+# more than the 16 registers).
 word sc-hold
-    sc-nh @ 64 < if sc-m @ 1024 + sc-nh @ 8 * + swap ! sc-nh sc-nh @ 1 + ! else drop end
+    sc-nh @ for sc-m @ 1024 + r@ 1 - 8 * + @ over == if drop ret end end
+    sc-m @ 1024 + sc-nh @ 8 * + swap ! sc-nh sc-nh @ 1 + !
 end
 
 #sc-hold-value [*, t | x] -> [*]
@@ -66598,7 +66656,7 @@ end
 # (its counter is there).  Before fx-analyse, which takes fx-tab, as
 # l2c's opt_rs_prepass.
 word rc-rs-pre
-    fx-sp fx-scr ! fx-tab nwords @ 64 * 0 fill-bytes
+    fx-room-reset fx-tab nwords @ 64 * 0 fill-bytes
     rs-raw 1 !
     rc-from @
     with i in
@@ -81418,30 +81476,23 @@ end
 
 #tr-callers [*, node, entry | list] -> [*]
 # The calls of the word from each caller in the call tree under the node
-# added to list (16 bytes each: the caller's entry, 0 for the source, and
-# calls; 64 at most, the count in its 1024th cell).
+# added to list: the callers' count, their records in the order met (16
+# bytes each: the caller's entry, 0 for the source, and calls) with room
+# for every word and the source, then each word's record's number + 1 (4
+# bytes each, the source's first).
 word tr-callers
-    with nd e l in
-        nd @ @ e @ == if
-            nd @ 24 + @ @
-            with c in
-                l @ 8192 + @
-                0
-                with n j in
-                    while j @ n @ < if l @ j @ 16 * + @ c @ != else 0 end do j j @ 1 + ! end
-                    j @ n @ == n @ 64 < and if
-                        l @ j @ 16 * + c @ ! l @ j @ 16 * + 8 + 0 ! l @ 8192 + n @ 1 + !
-                    end
-                    j @ n @ < j @ n @ == n @ 64 < and or if
-                        l @ j @ 16 * + 8 + dup @ nd @ 64 + @ + !
-                    end
+    let nd e l in
+        nd @ e == if
+            nd 24 + @ @ dup if dict - 128 / 1 + end 4 * l 24 + nwords @ 16 * + +
+            let at in
+                at cu32@ 0 == if
+                    l @ 16 * l 8 + + nd 24 + @ @ !
+                    l l @ 1 + ! at l @ ci32!
                 end
+                at cu32@ 1 - 16 * l 16 + + dup @ nd 64 + @ + !
             end
         end
-        nd @ 32 + @
-        with c in
-            while c @ do c @ e @ l @ tr-callers c c @ 40 + @ ! end
-        end
+        nd 32 + @ while dup do dup e l tr-callers 40 + @ end drop
     end
 end
 
@@ -81450,9 +81501,9 @@ end
 word tr-best-caller
     0 0 0
     with l best bc j in
-        while j @ l @ 8192 + @ < do
-            l @ j @ 16 * + 8 + @ bc @ > if
-                l @ j @ 16 * + best swap ! l @ j @ 16 * + 8 + @ bc swap !
+        while j @ l @ @ < do
+            l @ j @ 16 * + 16 + @ bc @ > if
+                l @ j @ 16 * + 8 + best swap ! l @ j @ 16 * + 16 + @ bc swap !
             end
             j j @ 1 + !
         end
@@ -81464,7 +81515,7 @@ end
 # A compile-time word's line (or JSON object): calls, own time, all of it,
 # and its callers (the 3 with the most calls).
 word tr-ct-word
-    8200 tr-zalloc
+    nwords @ 1 + 20 * 8 + tr-zalloc
     with e r js first l in
         tr @ 88 + @ e @ l @ tr-callers
         js @ if
@@ -81479,7 +81530,7 @@ word tr-ct-word
             r @ @ dup dec-len 10 tb-pad tb-dec r @ 8 + @ 12 tr-tb-ms r @ 16 + @ 12 tr-tb-ms
             "  " tb-append e @ @ e @ 8 + @ tb-append e @ tr-macro? if " (macro)" tb-append end
         end
-        js @ if 64 else 3 end 0
+        js @ if l @ @ else 3 end 0
         with lim k in
             while k @ lim @ < do
                 l @ tr-best-caller
@@ -81573,28 +81624,26 @@ end
 # before (the count after).
 word tr-stack-node
     with nd d js p n in
-        d @ 4096 < if
-            p @ d @ 8 * + nd @ !
-            d @ 0 > nd @ 48 + @ 0 > and if
-                js @ if n @ if ", " tb-append end '"' tb-byte end
-                1
-                with i in
-                    while i @ d @ <= do
-                        i @ 1 > if ';' tb-byte end
-                        p @ i @ 8 * + @ js @ tr-tb-frame
-                        i i @ 1 + !
-                    end
+        p @ d @ 8 * + nd @ !
+        d @ 0 > nd @ 48 + @ 0 > and if
+            js @ if n @ if ", " tb-append end '"' tb-byte end
+            1
+            with i in
+                while i @ d @ <= do
+                    i @ 1 > if ';' tb-byte end
+                    p @ i @ 8 * + @ js @ tr-tb-frame
+                    i i @ 1 + !
                 end
-                ' ' tb-byte nd @ 48 + @ tr-ns 1000 / tb-dec
-                js @ if '"' tb-byte else '\n' tb-byte end
-                n n @ 1 + !
             end
-            nd @ 32 + @
-            with c in
-                while c @ do
-                    c @ d @ 1 + js @ p @ n @ tr-stack-node n swap !
-                    c c @ 40 + @ !
-                end
+            ' ' tb-byte nd @ 48 + @ tr-ns 1000 / tb-dec
+            js @ if '"' tb-byte else '\n' tb-byte end
+            n n @ 1 + !
+        end
+        nd @ 32 + @
+        with c in
+            while c @ do
+                c @ d @ 1 + js @ p @ n @ tr-stack-node n swap !
+                c c @ 40 + @ !
             end
         end
         n @
@@ -81604,11 +81653,8 @@ end
 #tr-stacks [* | json] -> [*]
 # The call tree's collapsed stacks.
 word tr-stacks
-    4100 8 * halloc
-    with js p in
-        tr @ 88 + @ 0 js @ p @ 0 tr-stack-node drop
-        p @ hfree
-    end
+    "nested calls of --ct-profile" grow-table
+    with js p in tr @ 88 + @ 0 js @ p @ 0 tr-stack-node drop end
 end
 
 #tr-write [*, addr, n | path] -> [*]

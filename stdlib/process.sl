@@ -237,8 +237,8 @@ end
 # A command running the program (looked up in PATH when it has no '/');
 # the name is also its argv[0].
 word cmd_new
-    64 halloc
-    dup 64 memzero
+    72 halloc
+    dup 72 memzero
     dup 64 strbuf_new !
     -rot cmd_arg
 end
@@ -320,6 +320,12 @@ end
 word cmd_group
     dup 56 + 1 !
 end
+
+#cmd_tied [* | cmd] -> [* | cmd]
+# Ties the command's life to the program's: it is killed (SIGKILL) when
+# the thread that starts it ends, however that ends (killed too).  Not the
+# processes the command starts.
+word cmd_tied dup 64 + 1 ! end
 
 #_cmd_argv [* | cmd] -> [* | argv]
 # A NULL-terminated array pointing to the command's strings (free it with
@@ -486,6 +492,25 @@ word __cmd_stdin_fd
     end
 end
 
+#_cmd_child [* | cmd] -> [*]
+# In the child, before execve: no signal blocked, as execve keeps the
+# mask (the program may have some blocked, evloop.sl's ev_signal does,
+# and a command that knows nothing of it could not be ended by a SIGTERM);
+# cmd_tied's wish.
+word _cmd_child
+    __proc_scratch dup 0 ! 2 swap 0 8 syscall.rt_sigprocmask drop      # SIG_SETMASK
+    64 + @ dup if
+        1 SIGKILL 0 0 0 syscall.prctl drop                              # PR_SET_PDEATHSIG
+        # (the program ended before that)
+        getppid != if 127 exit end
+    else drop end
+end
+
+#_cmd_fork [* | cmd] -> [* | pid]
+# fork for a command; a tied one's cell keeps this process's pid for
+# _cmd_child.
+word _cmd_fork 64 + dup @ if getpid ! else drop end fork end
+
 #_cmd_fork3 [*, cmd, in_fd, out_fd | err_fd] -> [* | pid]
 # Starts the command: in the child, in_fd, out_fd and err_fd (when not -1)
 # become its stdin, stdout and stderr (the command's stdin text, when it
@@ -495,7 +520,7 @@ word _cmd_fork3
         -1 in_fd @ 0 < if drop cmd @ __cmd_stdin_fd dup in_fd swap ! end
         cmd @ _cmd_path cmd @ _cmd_argv cmd @ _cmd_envp
         let own_in path argv env in
-            fork
+            cmd @ _cmd_fork
             dup 0 == if
                 cmd @ 56 + @ if 0 0 syscall.setpgid drop end
                 in_fd @ 0 >= if in_fd @ 0 syscall.dup2 drop end
@@ -504,6 +529,7 @@ word _cmd_fork3
                 cmd @ 32 + @ if
                     cmd @ 32 + @ strbuf_data syscall.chdir 0 < if 127 exit end
                 end
+                cmd @ _cmd_child
                 path 0 != if path argv env execve drop end
                 127 exit
             end

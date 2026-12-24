@@ -1,12 +1,11 @@
-# l2s's SSA form (-O3): l2c's pass over each definition's ops into a
-# graph of values in SSA form, its passes over that graph, the allocation
-# of registers and the code written from it, with the words called with
-# their arguments in registers (wr_NAME).  The pass is l2c's own code
-# (main.c's "The SSA form" through "Code for the SSA form"), in L2 in
-# l2s_ssa_c.sl (translated from the C once, edited by hand since).
-# This file is the C world that code sees: its memory model, the C library
-# it calls, and l2c's structures (Word, Definition, Op, EmitContext ...)
-# made from l2s's dictionary and ops.
+# l2s's SSA form (-O3): the pass over each definition's ops into a graph
+# of values in SSA form, its passes over that graph, the allocation of
+# registers and the code written from it, with the words called with
+# their arguments in registers (wr_NAME), is l2s_ssa_c.sl (first
+# translated from the retired l2c's C, hand-written L2 since).  This file
+# is the C world that code sees: its memory model, the C library it
+# calls, and the structures it reads (Word, Definition, Op, EmitContext
+# ...) made from l2s's dictionary and ops.
 #
 # The memory model of the translated code: every scalar is a cell (8
 # bytes, a char 1), a struct a field per cell; scalar locals are a with

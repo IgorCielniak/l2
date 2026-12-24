@@ -1,6 +1,9 @@
-# main.c's SSA form (-O3) and the table-driven part of its x86-64 encoder,
-# in L2 (translated from main.c's C once; edited by hand since, alongside
-# main.c's); selfhost/l2s_ssa.sl gives it its C world.
+# l2s's SSA form (-O3): each definition's ops made into a graph of values
+# in SSA form, the passes over it, the allocation of registers and the code
+# written from it; and the table-driven part of l2s's x86-64 encoder (its
+# tables from NASM's insns.dat, by tools/gen_x86_table.sl).  Hand-written
+# L2, kept in the C-like shape it was first translated in from the retired
+# l2c; selfhost/l2s_ssa.sl gives it its C world.
 
 # -- the globals (8992 bytes)
 inline word emit_inline_ops cglob @ 0 + end

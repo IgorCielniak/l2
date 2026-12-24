@@ -421,3 +421,21 @@ test "l2 build runs a build script"
     "." "build proj" l2-in
     code 1 assert= err "nosuchword" assert-contains
 end
+
+test "examples/build_demo"
+    "selfhost/l2s" root-path "the l2 entry point's compiler" require
+    "cp -r '" "examples/build_demo" root-path str_cat "' demo" str_cat sh-ok
+    "." "build demo -- test -j 2" l2-in
+    code 0 assert=
+    out "^\\[build\\] all\nbuilt hello in \\d+ ms\nbuilt count in \\d+ ms\nbuilt libshapes.a in \\d+ ms\n\\[build\\] test\ntests passed\n$" assert-match
+    "demo/build/libshapes.a" scratch-path is_file? assert-true
+    "." "build demo" l2-in
+    code 0 assert= out "[build] all is up to date\n" assert-str=
+    "demo/src/greet.sl" scratch-path realtime drop 10 + set-mtime
+    "." "build demo -- -j1" l2-in
+    code 0 assert= out "[build] all\n" assert-starts-with
+    "." "build demo -- --list" l2-in
+    out "all\ntest\nclean\n" assert-str=
+    "." "build demo -- clean" l2-in
+    code 0 assert= "demo/build" scratch-path exists? assert-false
+end

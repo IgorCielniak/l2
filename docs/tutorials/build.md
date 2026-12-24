@@ -1,0 +1,177 @@
+# Build scripts with build.sl
+
+A build script is an L2 program, `build.sl`, that describes how a project is built:
+which files are compiled with which options, and what runs before and after.
+`stdlib/build.sl` gives it compilations (one run of l2s each, with their results as
+records), a way to run many at once, and the helpers a build needs: running
+programs, file times, globs, copies and a table of targets.
+
+`l2 build` runs one:
+
+```
+l2 build                      # ./build.sl
+l2 build DIR                  # DIR/build.sl
+l2 build path/to/build.sl
+l2 build DIR -- test -j 4     # the arguments after -- go to the script
+```
+
+It compiles the script (into the user's cache, `~/.cache/l2/run`), runs it in the
+script's directory with the arguments after `--`, and exits with its status. `L2S`
+holds the path of the compiler, which the script's compilations run. A file of any
+other name is compiled as before (`l2 build hello.sl -o hello`). A build script has
+the trust of any program you run: it can do anything you can.
+
+[examples/build_demo/](../../examples/build_demo/) is a complete one: two programs and
+a library compiled at once, with targets to build, test and clean.
+
+## A compilation
+
+```
+import stdlib.sl
+import build.sl
+
+word main
+    compilation-new
+    "src/app.sl" compilation-add-file
+    "build/app" compilation-output
+    2 compilation-opt
+    "-W all" compilation-flags
+    let c in
+        c compilation-run                   # the exit status, main's too
+        dup 0 != if c compilation-print end
+        c compilation-free
+    end
+end
+```
+
+`compilation-new` makes an empty compilation; each option word takes it and gives it
+back, so they chain. Strings are copied.
+
+| Word | Option |
+|---|---|
+| `compilation-add-file` | a source file |
+| `compilation-add-source` | source text, written to a temporary file (removed by `compilation-free`) |
+| `compilation-output` | `-o PATH` |
+| `compilation-artifact` | `--artifact KIND`: `exe`, `shared`, `static`, `obj`, `module` |
+| `compilation-opt` | `-O0` to `-O3` (`-1`, the default, gives none) |
+| `compilation-debug` | `--debug` when the flag is set |
+| `compilation-include`, `compilation-define`, `compilation-lib` | `-I DIR`, `-D NAME`, `-l LIB` (each call adds one) |
+| `compilation-link-option` | an argument for the linker as l2s takes it (`-L/opt/lib`, `-Wl,-rpath,/opt/lib`) |
+| `compilation-flags` | any other options, as text split at spaces |
+| `compilation-metaprogram`, `compilation-plugin` | `--metaprogram FILE`, `-p NAME` |
+| `compilation-compiler` | the compiler to run (`$L2S`, else the `l2s` in the PATH) |
+| `compilation-cwd` | the directory it runs in (the script's by default) |
+
+l2s compiles one file: a compilation of more files (or of source text) compiles a
+temporary file that imports each of them by its absolute path.
+
+`compilation-run` runs the compiler in a child process and waits for it. It prints
+nothing; what the compiler reported is kept in the compilation until the next run:
+
+| Word | Result |
+|---|---|
+| `compilation-status`, `compilation-ok?` | the exit status (`-1` before a run; `2` when there was nothing to compile) |
+| `compilation-artifact-path` | the path of what was built (`""` for none, as with `--check`) |
+| `compilation-diagnostic-count`, `compilation-diagnostic` | the diagnostics, as records, in the order reported |
+| `compilation-errors`, `compilation-warnings` | how many of them are errors and warnings |
+| `compilation-log` | the compiler's other output (a program it ran with `--run` included) |
+| `compilation-ms`, `compilation-compile-us` | the run's wall time; the compile's own time, from its time report |
+| `compilation-time-report` | the time report as JSON text (`json_parse` it for the phases) |
+| `compilation-print` | the diagnostics, the log and a line when it failed, on stderr |
+
+The compiler runs with `--diagnostics-format json` and `--time-report-format json`;
+each JSON line it writes becomes a `Diagnostic` record: `diagnostic-severity`
+(`"error"`, `"warning"`, ...), `diagnostic-code` (`l2s --explain CODE` tells what it
+means), `diagnostic-message`, `diagnostic-path`, `diagnostic-line`,
+`diagnostic-column`, `diagnostic-length`, `diagnostic-notes` and `diagnostic-helps`
+(string lists), `diagnostic-error?`; `diagnostic-text` and `diagnostic-print` write it
+as l2s does, without the source lines:
+
+```
+error[parser-nested-definition]: 'word' inside the definition of 'main': ...
+  --> /home/me/proj/src/app.sl:3:1
+  = note: while parsing definition 'main'
+```
+
+## Many at once
+
+`compilation-run-all [*, list | jobs] -> [* | failed]` runs a `dyn_arr` of
+compilations, up to `jobs` at once, each compiler in a process of its own, and gives
+the number that failed. `build-jobs` reads the script's `-j N` (`-jN`, `--jobs N`),
+else gives the number of CPUs (`build-cpus`). As the runs end, each one's report
+(`compilation-print`) is printed in the order of the list, a compilation's once all
+before it have ended, so the output is the same however the runs overlap:
+
+```
+    4 da_new
+    compilation-new "src/hello.sl" compilation-add-file "build/hello" compilation-output da_push
+    compilation-new "src/count.sl" compilation-add-file "build/count" compilation-output da_push
+    compilation-new "lib/shapes.sl" compilation-add-file
+    "build/libshapes.a" compilation-output "static" compilation-artifact da_push
+    let list in
+        list build-jobs compilation-run-all     # the number that failed
+        list da_len for i in list i da_get compilation-free end
+        list da_free
+    end
+```
+
+## Helpers
+
+| Word | Does |
+|---|---|
+| `build-run [* \| sl] -> [* \| code]` | runs a command given as a string list (no shell): its exit code |
+| `build-sh [*, addr \| len] -> [* \| code]` | runs a shell command line |
+| `build-mtime [*, addr \| len] -> [* \| ns]` | a file's modification time, `-1` when it is missing |
+| `build-newest [* \| sl] -> [* \| ns]` | the newest of a list of files |
+| `build-stale? [*, outputs \| inputs] -> [* \| flag]` | an output is missing or older than an input (a missing input counts as new) |
+| `build-older? [*, path, path_len \| inputs] -> [* \| flag]` | the same for one output |
+| `build-glob [*, addr \| len] -> [* \| sl]` | the paths matching a pattern, sorted: `*`, `?` and `[...]` within a part, `**` for any number of directories (`"src/**/*.sl"`); names starting with `.` only for a part that does |
+| `build-copy [*, from, from_len, to \| to_len] -> [* \| res]` | copies a file, making the target's directory; into a directory, under its own name |
+| `build-list-free [* \| sl] -> [*]` | frees a list of `build-glob`'s and its strings |
+
+`fs.sl` and `process.sl` (which `build.sl` imports) have the rest: `mkdir_p`,
+`rm_tree`, `walk`, `file_write_atomic`, commands with environment changes and time
+limits.
+
+## Targets
+
+A target table names the steps of a build and what each one needs:
+
+```
+word main
+    targets-new
+    "all" q( compile-all ) target-add
+    "src/*.sl" build-glob target-inputs
+    "build/hello" target-output "build/count" target-output
+    "test" q( run-tests ) target-add "all" target-dep
+    "clean" q( "build" rm_tree ) target-add
+    targets-main
+end
+```
+
+`target-add [*, t, name, name_len | fn]` adds a target made by the quotation `fn`,
+`[*] -> [* | code]` (0 for a target that only groups its dependencies);
+`target-dep`, `target-input`, `target-inputs` (a list, freed) and `target-output`
+add to the target added last. Making a target makes its dependencies first, in the
+order given, each target once, and stops at the first code that is not 0 (a
+dependency on itself, or on a target that is not there, is reported with code 2). A
+target with outputs is up to date, and skipped, when none of its dependencies ran and
+no output is missing or older than an input; one without outputs always runs. Each
+target made prints `[build] NAME`, each one skipped `[build] NAME is up to date`.
+
+`targets-main` makes the targets the command line names, in order (options, and
+`-j N`'s value, are not names), else the first target added, prints the names with
+`--list`, frees the table and gives the code; `targets-run [*, t, name | name_len]`
+makes one by name.
+
+```
+$ l2 build examples/build_demo -- test
+[build] all
+built hello in 112 ms
+built count in 240 ms
+built libshapes.a in 108 ms
+[build] test
+tests passed
+$ l2 build examples/build_demo
+[build] all is up to date
+```

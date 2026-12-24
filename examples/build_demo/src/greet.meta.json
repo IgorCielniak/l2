@@ -1,0 +1,5 @@
+{
+  "description": "build_demo's shared module: the programs import it (no main of its own)",
+  "skip": true,
+  "skip_reason": "a module the demo's programs import"
+}

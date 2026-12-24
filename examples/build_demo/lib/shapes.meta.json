@@ -1,0 +1,5 @@
+{
+  "description": "build_demo's library: build.sl compiles it with --artifact static (no main)",
+  "skip": true,
+  "skip_reason": "a library build.sl compiles with --artifact static"
+}

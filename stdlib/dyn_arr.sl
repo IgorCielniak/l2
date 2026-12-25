@@ -257,23 +257,13 @@ end
 #da_find [*, arr:ptr | x] -> [* | index:int]
 # The index of the first element equal to x, or -1.
 word da_find
-    with arr x in
-        -1 arr @ da_len upto
-            arr @ over da_get x @ == if nip break end
-            drop
-        end
-    end
+    over da_len swap rot da_data -rot _index_of_cell
 end
 
 #da_reverse [* | arr:ptr] -> [* | arr:ptr]
 # Reverses the elements in place.
 word da_reverse
-    dup da_data over da_len
-    with p n in
-        n @ 2 / upto
-            dup p @ swap cells + swap n @ 1 - swap - p @ swap cells + cells_swap
-        end
-    end
+    dup da_data over da_len _reverse_cells
 end
 
 #da_foreach [*] -> [*]

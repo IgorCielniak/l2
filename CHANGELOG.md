@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `pq_push` and `pq_pop` take a third of the time, `sort_by`, `da_sort_by` and `sort_records` two thirds (and runs already in order are only copied), `da_find`, `arr_find`, `arr_contains?` and `da_reverse` a tenth, `br_int` a tenth (150 -> 16 ns a number), `bw_int`, `bw_uint` and `bw_hex` an eighth, `sprintf` and the words like it a half.
 - `base64_encode`, `base64_decode`, `from_hex`, `hex_decode`, `hex_encode`, `url_encode` and `url_decode` take a tenth to a fiftieth of the time (base64: 14 -> 0.3 ns a byte), `adler32` a fortieth, `crc32` a third, `hmac_sha256` a fourth, `sha256`, `sha512` and `sha1` three quarters to two thirds. A program that imports hash.sl is 1 KB smaller.
 - The heap keeps its free blocks in lists by size: `halloc` and `hfree` take half to a third of the time, and no longer more with many free blocks of other sizes (random sizes, 20,000 blocks: 190 -> 60 ns a pair); `hrealloc` in place half. Programs with blocks of mixed sizes need up to a fourth less memory.
 - Fixed: a `const` whose value is another const's name was taken for a float by the kind warnings.

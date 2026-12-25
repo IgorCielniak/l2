@@ -81,87 +81,88 @@ word __pq_entry
     24 * swap @ +
 end
 
-# Entry fields.
+#__pq_sift_up [*, entries:ptr, i:int, prio, seq:int | value] -> [*]
+# Puts the entry at i or, while it comes out before the parent of its
+# place, further toward the root (each parent passed moves down).
+:asm __pq_sift_up [*, entries:ptr:rdi, i:int:rcx, prio:rsi, seq:int:r8 | value:r9] -> [*] {
+    lea rdx, [rcx + rcx*2]
+    lea rdx, [rdi + rdx*8]         ; the entry's place
+.up:
+    sub rcx, 1
+    js .put
+    shr rcx, 1                     ; its parent
+    lea rax, [rcx + rcx*2]
+    lea rax, [rdi + rax*8]
+    cmp rsi, [rax]
+    jg .put
+    jl .move
+    cmp r8, [rax + 8]
+    jge .put
+.move:
+    movdqu xmm0, [rax]
+    mov r10, [rax + 16]
+    movdqu [rdx], xmm0
+    mov [rdx + 16], r10
+    mov rdx, rax
+    jmp .up
+.put:
+    mov [rdx], rsi
+    mov [rdx + 8], r8
+    mov [rdx + 16], r9
+}
+;
 
-#__pq_prio@ [* | entry:ptr] -> [* | prio]
-# The entry's priority.
-word __pq_prio@ @ end
-#__pq_seq@ [* | entry:ptr] -> [* | seq:int]
-# The entry's insertion number, which orders equal priorities.
-word __pq_seq@ 8 + @ end
-#__pq_value@ [* | entry:ptr] -> [* | value]
-# The entry's value.
-word __pq_value@ 16 + @ end
-#__pq_prio! [*, entry:ptr | prio] -> [*]
-# Sets the entry's priority; the heap order is not restored.
-word __pq_prio! ! end
-#__pq_seq! [*, entry:ptr | seq:int] -> [*]
-# Sets the entry's insertion number; the heap order is not restored.
-word __pq_seq! swap 8 + swap ! end
-#__pq_value! [*, entry:ptr | value] -> [*]
-# Sets the entry's value.
-word __pq_value! swap 16 + swap ! end
-
-#__pq_before [*, a:ptr | b:ptr] -> [* | bool:flag]
-# 1 when entry a comes out before entry b.
-word __pq_before
-    let a b in
-        a __pq_prio@ b __pq_prio@ < if
-            1
-        else
-            a __pq_prio@ b __pq_prio@ == if a __pq_seq@ b __pq_seq@ < else 0 end
-        end
-    end
-end
-
-#__pq_swap_entries [*, a:ptr | b:ptr] -> [*]
-# Exchanges the contents of entries a and b.
-word __pq_swap_entries
-    let a b in
-        0
-        while dup 24 < do
-            dup a + @ over b + @
-            2 pick a + swap !
-            over b + swap !
-            8 +
-        end
-        drop
-    end
-end
-
-#__pq_sift_up [*, pq:ptr | i:int] -> [*]
-# Moves entry i toward the root while it comes out before its parent
-# (restores the heap order after a push).
-word __pq_sift_up
-    with q i in
-        while i @ 0 > do
-            i @ 1 - 2 /
-            # Stop once the entry no longer comes out before its parent.
-            q @ i @ __pq_entry q @ 2 pick __pq_entry __pq_before not if drop break end
-            q @ over __pq_entry q @ i @ __pq_entry __pq_swap_entries
-            i swap !
-        end
-    end
-end
-
-#__pq_sift_down [*, pq:ptr | i:int] -> [*]
-# Moves entry i down, swapping it with the child that comes out first,
-# while that child comes out before it (restores the order after a pop).
-word __pq_sift_down
-    with q i in
-        begin
-            i @ 2 * 1 +
-            dup q @ pq_len >= if drop break end
-            # The child that comes out first.
-            dup 1 + q @ pq_len < if
-                dup 1 + q @ swap __pq_entry over q @ swap __pq_entry __pq_before if 1 + end
-            end
-            dup q @ swap __pq_entry q @ i @ __pq_entry __pq_before not if drop break end
-            q @ over __pq_entry q @ i @ __pq_entry __pq_swap_entries
-            i swap !
-        again
-    end
-end
+#__pq_sift_down [*, entries:ptr | n:int] -> [*]
+# Puts entry n in the root's place or, while a child of the place comes
+# out before it, further down (each child passed moves up): the n entries
+# without the first one.
+:asm __pq_sift_down [*, entries:ptr:rdi | n:int:rcx] -> [*] {
+    lea rdx, [rcx + rcx*2]
+    lea rdx, [rdi + rdx*8]
+    mov rsi, [rdx]                 ; the entry
+    mov r8, [rdx + 8]
+    mov r9, [rdx + 16]
+    mov rdx, rdi                   ; its place, r10 in order
+    xor r10d, r10d
+.down:
+    lea r10, [r10 + r10 + 1]       ; the first child
+    cmp r10, rcx
+    jge .put
+    lea rax, [r10 + r10*2]
+    lea rax, [rdi + rax*8]
+    lea r11, [r10 + 1]
+    cmp r11, rcx
+    jge .child
+    ; the one of the two that comes out first
+    mov r11, [rax + 24]
+    cmp r11, [rax]
+    jg .child
+    jl .second
+    mov r11, [rax + 32]
+    cmp r11, [rax + 8]
+    jge .child
+.second:
+    add rax, 24
+    inc r10
+.child:
+    cmp [rax], rsi
+    jg .put
+    jl .move
+    cmp [rax + 8], r8
+    jge .put
+.move:
+    movdqu xmm0, [rax]
+    mov r11, [rax + 16]
+    movdqu [rdx], xmm0
+    mov [rdx + 16], r11
+    mov rdx, rax
+    jmp .down
+.put:
+    mov [rdx], rsi
+    mov [rdx + 8], r8
+    mov [rdx + 16], r9
+}
+;
 
 #pq_push [*, pq:ptr, priority | value] -> [* | pq:ptr]
 # Adds value with the given priority, doubling the entry array when it
@@ -172,13 +173,9 @@ word pq_push
             q q pq_allocator q @ q 16 + @ 24 * q 16 + @ 2 * 24 * a_realloc !
             q 16 + dup @ 2 * !
         end
-        q q pq_len __pq_entry
-        dup p __pq_prio!
-        dup q 24 + @ __pq_seq!
-        v __pq_value!
-        q 24 + dup @ 1 + !
-        q 8 + dup @ 1 + !
-        q q pq_len 1 - __pq_sift_up
+        q @ q pq_len p q 24 + @ v __pq_sift_up
+        q 24 + 1 +!
+        q 8 + 1 +!
         q
     end
 end
@@ -187,7 +184,7 @@ end
 # The entry pq_pop would return, left in the queue.  The queue must not be
 # empty (check pq_empty?).
 word pq_peek
-    0 __pq_entry dup __pq_prio@ swap __pq_value@
+    @ dup @ swap 16 + @
 end
 
 #pq_pop [* | pq:ptr] -> [*, pq:ptr, priority | value]
@@ -199,8 +196,7 @@ word pq_pop
         q q pq_peek
         q 8 + dup @ 1 - !
         q pq_len 0 > if
-            q 0 __pq_entry q q pq_len __pq_entry __pq_swap_entries
-            q 0 __pq_sift_down
+            q @ q pq_len __pq_sift_down
         end
     end
 end
@@ -221,7 +217,7 @@ end
 word pq_each
     with q fn in
         q @ pq_len upto
-            q @ swap __pq_entry dup __pq_prio@ swap __pq_value@ fn @ qcall
+            q @ swap __pq_entry dup @ swap 16 + @ fn @ qcall
         end
     end
 end

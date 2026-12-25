@@ -9,18 +9,77 @@
 
 import mem.sl
 import quot.sl
+import blk.sl
 
-# Helper: copy n qwords from src to dst
 #arr_copy_elements [*, dst:ptr, src:ptr | n:int] -> [*]
+# Copies n cells from src to dst.
 word arr_copy_elements
-    while dup 0 > do
-        over @ 3 pick swap !   # dst = *src
-        swap 8 + swap          # src += 8
-        rot 8 + -rot           # dst += 8
-        1 -
-    end
-    drop 2drop
+    8 * memcpy 2drop
 end
+
+#_index_of_cell [*, addr:ptr, n:int | x] -> [* | index:int]
+# The index of the first of the n cells at addr that is x, or -1.
+:asm _index_of_cell [*, addr:ptr:rdi, n:int:rcx | x:rdx] -> [* | index:int:rax] {
+    mov rsi, rdi
+    movq xmm3, rdx
+    punpcklqdq xmm3, xmm3
+    sub rcx, 4
+    jl .rest
+.four:
+    movdqu xmm0, [rsi]
+    movdqu xmm1, [rsi + 16]
+    pcmpeqd xmm0, xmm3             ; (by halves: SSE2 compares no cells)
+    pcmpeqd xmm1, xmm3
+    movdqa xmm2, xmm0
+    shufps xmm0, xmm1, 0x88        ; the low halves of the four
+    shufps xmm2, xmm1, 0xdd        ; the high ones
+    andps xmm0, xmm2
+    movmskps eax, xmm0
+    test eax, eax
+    jnz .in_four
+    add rsi, 32
+    sub rcx, 4
+    jge .four
+.rest:
+    add rcx, 4
+    jle .none
+.one:
+    cmp [rsi], rdx
+    je .found
+    add rsi, 8
+    dec rcx
+    jnz .one
+.none:
+    mov rax, -1
+    jmp .done
+.in_four:
+    bsf eax, eax
+    lea rsi, [rsi + rax*8]
+.found:
+    mov rax, rsi
+    sub rax, rdi
+    shr rax, 3
+.done:
+}
+;
+
+#_reverse_cells [*, addr:ptr | n:int] -> [*]
+# Reverses the n cells at addr in place.
+:asm _reverse_cells [*, addr:ptr:rdi | n:int:rcx] -> [*] {
+    lea rsi, [rdi + rcx*8 - 8]
+    jmp .check
+.pair:
+    mov rax, [rdi]
+    mov rdx, [rsi]
+    mov [rdi], rdx
+    mov [rsi], rax
+    add rdi, 8
+    sub rsi, 8
+.check:
+    cmp rdi, rsi
+    jb .pair
+}
+;
 
 #arr_item_ptr [*, i:int | arr:ptr] -> [* | ptr:ptr]
 # The address of element i of the list arr; i is not checked.
@@ -499,22 +558,13 @@ end
 #arr_contains? [*, addr:ptr | x] -> [* | bool:flag]
 # 1 when an element of the list at addr equals x, else 0.
 word arr_contains?
-    over @ >r >r 8 + r> r>
-    for
-        2dup swap @ == if 1 nip nip ret end
-        swap 8 + swap
-    end 0 nip nip
+    arr_find 0 >=
 end
 
 #arr_find [*, addr:ptr | x] -> [* | index:int]
 # The index of the first element equal to x, or -1.
 word arr_find
-    over @ >r >r 8 + r> r>
-    0 >r
-    for
-        2dup swap @ == if rswap r> nip nip ret end
-        swap 8 + swap rswap r> 1 + >r rswap
-    end rdrop -1 nip nip
+    swap dup 8 + swap @ rot _index_of_cell
 end
 
 #__fw-opener-lex? [* | lexeme] -> [* | flag]
@@ -852,44 +902,52 @@ word arr_bsearch
     swap dup 8 + swap @ rot bsearch
 end
 
-#__sort_ins [*, a:ptr, lo:int, hi:int | f:ptr] -> [*]
-# Insertion sort of the cells a[lo..hi) by the comparator f (stable).
+#__sort_ins [*, first:ptr, end:ptr | f:ptr] -> [*]
+# Insertion sort of the cells from first to end by the comparator f
+# (stable).
 word __sort_ins
-    with a lo hi f in
-        lo @ 1 +
-        while dup hi @ < do
-            a @ over cell@ over
-            with x j in
-                while j @ lo @ > if a @ j @ 1 - cell@ x @ f @ qcall 0 > else 0 end do
-                    a @ j @ a @ j @ 1 - cell@ cell!
-                    j -1 +!
+    let first end_ f in
+        first 8 + let i in
+            while i end_ < do
+                i i @ let p x in
+                    while p first > if p 8 - @ x f qcall 0 > else 0 end do
+                        p p 8 - @ !
+                        p 8 - p!
+                    end
+                    p x !
                 end
-                a @ j @ x @ cell!
+                i 8 + i!
             end
-            1 +
         end
-        drop
     end
 end
 
-#__sort_merge [*, src:ptr, dst:ptr, lo:int, mid:int, hi:int | f:ptr] -> [*]
-# Merges the sorted runs src[lo..mid) and src[mid..hi) into dst[lo..hi),
-# the left run's cell first among equals.
+#__sort_merge [*, k:ptr, i:ptr, mid:ptr, end:ptr | f:ptr] -> [*]
+# Merges the sorted runs of cells from i to mid and from mid to end into
+# those at k, the left run's cell first among equals.
 word __sort_merge
-    with src dst lo mid hi f in
-        lo @ mid @ lo @
-        with i j k in
-            while i @ mid @ < j @ hi @ < and do
-                src @ j @ cell@ src @ i @ cell@ f @ qcall 0 < if
-                    dst @ k @ src @ j @ cell@ cell! j 1 +!
+    let k i mid end_ f in
+        mid end_ < if mid @ mid 8 - @ f qcall 0 < else 0 end not if
+            # (in order as they are)
+            k i end_ i - memcpy 2drop ret
+        end
+        mid i @ mid @ let j a b in
+            begin
+                b a f qcall 0 < if
+                    k b ! k 8 + k!
+                    j 8 + j!
+                    j end_ == if break end
+                    j @ b!
                 else
-                    dst @ k @ src @ i @ cell@ cell! i 1 +!
+                    k a ! k 8 + k!
+                    i 8 + i!
+                    i mid == if break end
+                    i @ a!
                 end
-                k 1 +!
-            end
-            dst @ k @ cells + src @ i @ cells + mid @ i @ - cells memcpy 2drop
-            k mid @ i @ - +!
-            dst @ k @ cells + src @ j @ cells + hi @ j @ - cells memcpy 2drop
+            again
+            # what is left of one of them
+            k i mid i - memcpy 2drop
+            k mid i - + j end_ j - memcpy 2drop
         end
     end
 end
@@ -900,33 +958,30 @@ end
 # order will do, positive when b goes first; math.sl's cmp is one).  The
 # sort is stable: cells that compare equal keep their order.
 word sort_by
-    with a n f in
-        n @ 2 < if ret end
-        0 while dup n @ < do
-            a @ over dup 16 + n @ min f @ __sort_ins
-            16 +
-        end
-        drop
-        n @ 16 <= if ret end
-        n @ cells alloc a @ 16
-        with tmp src w in
-            tmp @
-            with dst in
-                while w @ n @ < do
-                    0 while dup n @ < do
-                        src @ dst @ 2 pick
-                        3 pick w @ + n @ min
-                        4 pick w @ 2 * + n @ min
-                        f @ __sort_merge
-                        w @ 2 * +
+    let a n f in
+        n 2 < if ret end
+        n cells let size in
+            0 while dup size < do
+                a over + a 2 pick 128 + size min + f __sort_ins
+                128 +
+            end
+            drop
+            size 128 <= if ret end
+            size blk_alloc dup a 128 let tmp dst src w in
+                while w size < do
+                    0 while dup size < do
+                        let at in
+                            dst at + src at + src at w + size min + src at w 2 * + size min + f __sort_merge
+                            at w 2 * +
+                        end
                     end
                     drop
-                    src @ dst @ src swap ! dst swap !
-                    w w @ 2 * !
+                    src dst src! dst!
+                    w 2 * w!
                 end
-                src @ a @ != if a @ src @ n @ cells memcpy 2drop end
+                src a != if a src size memcpy 2drop end
+                tmp size blk_free
             end
-            tmp @ n @ cells free
         end
     end
 end
@@ -974,19 +1029,19 @@ end
 word sort_records
     with a n size f in
         n @ 2 < if ret end
-        n @ cells alloc
+        n @ cells blk_alloc
         with ptrs in
             n @ upto ptrs @ swap dup size @ * a @ + cell! end
             ptrs @ n @ f @ sort_by
-            n @ size @ * alloc
+            n @ size @ * blk_alloc
             with tmp in
                 n @ upto
                     dup size @ * tmp @ + ptrs @ rot cell@ size @ memcpy 2drop
                 end
                 a @ tmp @ n @ size @ * memcpy 2drop
-                tmp @ n @ size @ * free
+                tmp @ n @ size @ * blk_free
             end
-            ptrs @ n @ cells free
+            ptrs @ n @ cells blk_free
         end
     end
 end

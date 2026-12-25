@@ -409,10 +409,30 @@ word xi-def-notes
     def-name-at xi-notes
 end
 
+# ---- A part of a string -----------------------------------------------------
+
+#b-string-slice [*] -> [*]
+# string-slice [*, text, start | end] -> [* | text]: code points start to
+# end, as list-slice takes them.
+word b-string-slice
+    0 cpop-kind 0 cpop-kind cpop-text
+    let en st a n in
+        a n cp-count
+        let k in
+            en 0 < if en k + en! end st 0 < if st k + st! end
+            en 0 max k min en! st 0 max en min st!
+        end
+        a n st cp-offset
+        let from in
+            1 a from + a n en cp-offset from - ct-str cpush
+        end
+    end
+end
+
 #b-expand [* | op] -> [*]
 word b-expand
     match
         [0] => b-parser-definition [1] => b-definition-form [2] => b-collect-definitions
-        [3] => b-token-comment [4] => b-set-doc [5] => b-doc [_] => b-inject-as
+        [3] => b-token-comment [4] => b-set-doc [5] => b-doc [6] => b-inject-as [_] => b-string-slice
     end
 end

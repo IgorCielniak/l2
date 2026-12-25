@@ -152,6 +152,14 @@ word __tp-lexemes
 end
 compile-only
 
+#__tp-place [* | token] -> [* | text]
+# "FILE:LINE" of the token, the file without its directory.
+word __tp-place
+    token-origin dup source-origin-path "/" string-split list-last ":" string-append
+    swap source-origin-start-line int>string string-append
+end
+compile-only
+
 #__tp-top [* | what] -> [*]
 # An error at the word running when it is in a definition.
 word __tp-top
@@ -308,17 +316,17 @@ compile-only
 word __tp-comment
     dup 0 list-get token-comment let t part text in
         text nil? if ret end
-        t __tp-names part 1 list-get token-lexeme nil list-new let names word effect doc in
-            t "words" __tp-get word names 0 __tp-cut list-append
+        t __tp-names part 1 list-get token-lexeme nil list-new let names w effect doc in
+            t "words" __tp-get w names 0 __tp-cut list-append
             # (a comment has the template's name as it is written)
             names 0 t "written" __tp-get list-set drop
-            "#" t "written" __tp-get string-append word t "name" __tp-get string-length word string-length string-slice string-append " " string-append
-            word!
+            "#" t "written" __tp-get string-append w t "name" __tp-get string-length w string-length string-slice string-append " " string-append
+            w!
             text "\n" string-split let lines in
                 lines list-length for i in
                     lines i list-get let line in
-                        effect nil? line word string-starts-with? and line "->" string-contains? and if
-                            line word string-length line string-length string-slice string-strip effect!
+                        effect nil? line w string-starts-with? and line "->" string-contains? and if
+                            line w string-length line string-length string-slice string-strip effect!
                         else
                             doc line "# " string-starts-with? if 2 else 1 end line swap line string-length string-slice list-append drop
                         end
@@ -449,7 +457,7 @@ word template
         "template:" name token-lexeme string-append "template " name token-lexeme __tp-shown string-append let key label in
             key ct-store-get if
                 "where" __tp-get let w in
-                    label " is there already (" string-append w token-place string-append ")" string-append name __tp-fail
+                    label " is there already (" string-append w __tp-place string-append ")" string-append name __tp-fail
                 end
             else drop end
             label __tp-params map-new let params t in
@@ -460,6 +468,289 @@ word template
                 ct-parser-collect-definitions not if label " has no end" string-append at __tp-fail end
                 t swap __tp-body
                 key t ct-store-set
+            end
+        end
+    end
+end
+immediate
+compile-only
+
+# ---------------------------------------------------------------------------
+#  make
+# ---------------------------------------------------------------------------
+
+#__tp-argument [*, t, i | token] -> [*]
+# An error when the token cannot be the template's i-th argument.
+word __tp-argument
+    let t i tok in
+        tok token-lexeme "'" over __tp-shown string-append "'" string-append
+        t "label" __tp-get ": " string-append t "params" __tp-get i list-get string-append
+        let name shown what in
+            t "kinds" __tp-get i list-get let kind in
+                name try-string>int nip if
+                    kind if what " is a kind there, and " string-append shown string-append " is a number" string-append tok __tp-fail end
+                    ret
+                end
+                name ct-kind-info let k in
+                    k nil? if
+                        # (a const, for a parameter that is no kind)
+                        kind not name ct-definition-exists? and if ret end
+                        shown " is no kind (a struct, enum, variant or `kind` before the make, int, ptr ...)" string-append
+                        kind not if " and no number" string-append end tok __tp-fail
+                    end
+                    k "cells" __tp-get 1 == not if
+                        shown " is " string-append k "cells" __tp-get int>string string-append
+                        " cells, and an argument is a kind of one" string-append
+                        name "str" string-equal? if " (a string's address is a ptr)" string-append end tok __tp-fail
+                    end
+                end
+            end
+        end
+    end
+end
+compile-only
+
+#__tp-derived? [*, kind | word] -> [* | flag]
+# derive.sl makes KIND.WORD later (it was asked to).
+word __tp-derived?
+    let kind w in
+        "derive.done" map-new ct-store-get-or kind "." string-append w string-append map-has? if 1 ret end
+        "derive.requests" list-new ct-store-get-or let rs in
+            rs list-length for i in
+                rs i list-get let r in
+                    r "type" __tp-get kind string-equal? if
+                        r "names" __tp-get let ns in ns list-length for k in ns k list-get w __tp-is? if 1 ret end end end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+compile-only
+
+#__tp-base [* | kind] -> [* | kind]
+# What the kind is over, nil for one that is over nothing with words.
+word __tp-base
+    ct-kind-info let k in
+        k nil? if nil ret end
+        k "form" __tp-get let form in
+            form "enum" string-equal? form "bits" string-equal? or if "int" ret end
+            form "distinct" string-equal? if k "base" __tp-get ret end
+            form k "name" __tp-get string-equal? if nil else form end
+            # (a struct, a variant or a tuple is over nothing)
+            dup nil? not if "int ptr float" " " string-split over list-contains? not if drop nil end end
+        end
+    end
+end
+compile-only
+
+#__tp-need [*, need | argument] -> [*, word | own?]
+# The word `K.hash` stands for: the argument's own, or that of the kind the
+# argument is over (own? 0) when there is one.
+word __tp-need
+    let need arg in
+        need "." string-split 1 list-get let w in
+            arg "." string-append w string-append let own in
+                own ct-definition-exists? arg w __tp-derived? or if own 1 ret end
+                arg __tp-base let k in
+                    begin
+                        k nil? if break end
+                        k "." string-append w string-append dup ct-definition-exists? if 0 ret end drop
+                        k __tp-base k!
+                    again
+                end
+                own 1
+            end
+        end
+    end
+end
+compile-only
+
+#__tp-no-need [*, t, need, argument | token] -> [*]
+# The error for a word the template needs and the argument lacks.
+word __tp-no-need
+    let t need arg tok in
+        need "." string-split 1 list-get arg __tp-shown let w shown in
+            t "label" __tp-get " needs " string-append shown string-append "." string-append w string-append ", which is not defined: " string-append
+            "show eq hash json" " " string-split w list-contains? arg "" string-equal? not and if
+                "`derive " string-append w string-append " for " string-append shown string-append "` makes it (import derive.sl), or define it" string-append
+            else "define it" string-append end
+            "int." w string-append ct-definition-kinds dup nil? if drop else
+                " as int." swap string-append " " string-append "int." w string-append ct-definition-kinds string-append string-append
+            end
+            tok __tp-fail
+        end
+    end
+end
+compile-only
+
+#__tp-check [* | check] -> [*]
+# A make's needs once the program is read: [template, needs, arguments, words,
+# the make's token].
+word __tp-check
+    let c in
+        c 0 list-get c 1 list-get c 2 list-get c 3 list-get c 4 list-get let t needs args words tok in
+            needs list-length for i in
+                needs i list-get args i list-get words i list-get let need arg w in
+                    arg "." string-append need "." string-split 1 list-get string-append let own in
+                        w ct-definition-exists? not if t need arg tok __tp-no-need end
+                        w own string-equal? not own ct-definition-exists? and if
+                            own __tp-shown " is defined after this make, which took " string-append w string-append
+                            " in its place: define it before" string-append tok __tp-fail
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+compile-only
+
+#_template-checked [* | event] -> [*]
+word _template-checked
+    drop
+    "template.checks" list-new ct-store-get-or let cs in
+        cs list-length 0 == if ret end
+        "template.checks" list-new ct-store-set
+        cs list-length for i in cs i list-get __tp-check end
+    end
+end
+compile-only
+
+#__tp-later [* | check] -> [*]
+# __tp-check at the end of the program, or now where there is none (an eval).
+word __tp-later
+    ct-program-events? not if __tp-check ret end
+    "template.checks" "template.checks" list-new ct-store-get-or let c key cs in
+        "template.on" ct-store-has? not if
+            "template.on" 1 ct-store-set
+            "program.checked" "_template-checked" nil ct-event-subscribe drop
+        end
+        key cs c list-append ct-store-set
+    end
+end
+compile-only
+
+#__tp-values [*, t, args | at] -> [* | values]
+# What stands for the template's names: the new name (put in later), the
+# arguments and the needs' words.
+word __tp-values
+    list-new "" list-append let t args at out in
+        out args list-extend drop
+        t "needs" __tp-get let needs in
+            needs list-length 0 == if out ret end
+            list-new list-new let words of in
+                needs list-length for i in
+                    needs i list-get let need in
+                        args t "params" __tp-get need "." string-split 0 list-get list-find drop list-get let arg in
+                            of arg list-append drop
+                            words need arg __tp-need drop list-append drop
+                        end
+                    end
+                end
+                map-new "label" t "label" __tp-get map-set let small in
+                    list-new small list-append needs list-append of list-append words list-append at list-append __tp-later
+                end
+                out words list-extend
+            end
+        end
+    end
+end
+compile-only
+
+#__tp-deep [*, name | at] -> [*]
+# An error when the make is in too many others.
+word __tp-deep
+    dup token-expansion-chain 0 let name at frames n in
+        frames list-length for i in frames i list-get expansion-frame-kind "template" string-equal? if n 1 + n! end end
+        n 32 > if
+            "make " name string-append ": the templates make one another without end (32 deep): " string-append
+            frames list-length 3 min for i in frames i list-get expansion-frame-name string-append " -> " string-append end
+            "..." string-append at __tp-fail
+        end
+    end
+end
+compile-only
+
+#__tp-again? [*, name, what | token] -> [* | flag]
+# NEW is made of the same already; an error when it is anything else.
+word __tp-again?
+    let name what tok in
+        "template.made" map-new ct-store-get-or let made in
+            made name map-get let m found in
+                found if
+                    m 0 list-get what string-equal? if 1 ret end
+                    "'" name __tp-shown string-append "' is " string-append m 0 list-get __tp-shown string-append " already (" string-append
+                    m 1 list-get string-append ")" string-append tok __tp-fail
+                end
+            end
+            name ct-kind-info nil? not name ct-definition-exists? or if
+                "'" name __tp-shown string-append "' is taken: a kind, type or word has the name" string-append tok __tp-fail
+            end
+            "template.made" made name list-new what list-append tok __tp-place list-append map-set ct-store-set
+        end
+        0
+    end
+end
+compile-only
+
+#__tp-give [*, t | values] -> [*]
+# The effects and the documentation of the words made.
+word __tp-give
+    swap "words" __tp-get let values ws in
+        ws list-length 3 / for k in
+            ws k 3 * list-get values __tp-fill let name in
+                ws k 3 * 1 + list-get dup nil? if drop else name swap values __tp-fill ct-definition-set-kinds drop end
+                ws k 3 * 2 + list-get dup nil? if drop else name swap values __tp-fill ct-definition-set-doc end
+            end
+        end
+    end
+end
+compile-only
+
+#__tp-tokens [*, t | values] -> [* | tokens]
+# The body with the names put in.
+word __tp-tokens
+    over "holes" __tp-get 2 pick "body" __tp-get list-clone let t values holes out in
+        holes list-length 2 / for k in
+            holes k 2 * list-get let i in
+                out i out i list-get holes k 2 * 1 + list-get values __tp-fill token-with-lexeme list-set drop
+            end
+        end
+        out
+    end
+end
+compile-only
+
+#make [*] -> [*]
+# make NEW NAME(ARGUMENT ...): the template's definitions for the arguments.
+word make
+    ct-parser-current "a make" __tp-top
+    "make needs a name and a template: make Points Stack(Point)" let at usage in
+        usage __tp-next usage __tp-next let new of in
+            new token-lexeme of token-lexeme let name tname in
+                name __tp-name? not if
+                    "make: '" name __tp-shown string-append "' is no name (" string-append usage string-append ")" string-append new __tp-fail
+                end
+                "template:" tname string-append ct-store-get not if
+                    "make: there is no template '" tname __tp-shown string-append "' before it" string-append of __tp-fail
+                end
+                "make: " tname __tp-shown string-append __tp-list let t toks in
+                    toks list-length t "params" __tp-get list-length == not if
+                        t "label" __tp-get " takes (" string-append t "params" __tp-get " " string-join string-append "), not " string-append
+                        toks list-length int>string string-append " arguments" string-append of __tp-fail
+                    end
+                    toks list-length for i in t i toks i list-get __tp-argument end
+                    toks __tp-lexemes let args in
+                        name tname "(" string-append args " " string-join string-append ")" string-append new __tp-again? if ret end
+                        name at __tp-deep
+                        t args at __tp-values 0 name list-set let values in
+                            t values __tp-give
+                            t values __tp-tokens "template" t "name" __tp-get __tp-shown at ct-parser-inject-as
+                        end
+                    end
+                end
             end
         end
     end

@@ -14,7 +14,8 @@
 # A failure here means the seed no longer builds the current l2s.sl (it
 # uses syntax or a word the seed lacks: tools/refresh_seed.sh makes a new
 # seed), or that selfhost/l2s is not what the seed builds (./build.sh
-# builds it again).  Each test bootstraps in its scratch directory.
+# builds it again).  What the executable builds, stage 1, is built once,
+# before the tests: the first goes on from it, the second compares with it.
 #
 #   selfhost/l2s tools/l2tests/test_seed.sl -o build/l2tests/test_seed
 #   build/l2tests/test_seed
@@ -56,11 +57,45 @@ word need-seed
     "selfhost/seed/l2s.asm" root-path is_file? not if "selfhost/seed/l2s.asm is missing" fail-test end
 end
 
+global g_stage1             # the seed's build of l2s.sl (a path), 0 when there is none
+global g_stage1n
+global g_stage1_err         # ... and why
+global g_stage1_errn
+
+#build-with [*, seed, seed_len, out, out_len, temp | temp_len] -> [*]
+# l2s.sl built by the seed as a stage of the bootstrap is.
+word build-with
+    let sa sn oa on ta tn in
+        sa sn cmd_new "selfhost/l2s.sl" cmd_arg "-O3" cmd_arg "--no-cache" cmd_arg
+        "--temp-dir" cmd_arg ta tn cmd_arg "-o" cmd_arg oa on cmd_arg
+        root cmd_cwd "L2_ROOT" root cmd_env 900000 cmd_timeout run
+    end
+end
+
+# (in the runner: the tests' processes know the path)
+before-all
+    "selfhost/seed/l2s" root-path is_file? if
+        "stage1" scratch-path
+        let a n in
+            "selfhost/seed/l2s" root-path a n "tmp-stage1" scratch-path build-with
+            code 0 == if g_stage1 a ! g_stage1n n !
+            else "exit " code int>s str_cat ":\n" str_cat out str_cat err str_cat g_stage1_errn! g_stage1_err! end
+        end
+    end
+end
+
+#stage1 [*] -> [*, path | path_len]
+# The seed's stage 1; the test fails when the seed did not build it.
+word stage1
+    g_stage1 @ 0 == if "the seed does not build l2s.sl: " g_stage1_err @ g_stage1_errn @ str_cat fail-test end
+    g_stage1 @ g_stage1n @
+end
+
 @timeout 900000
 test "the seed builds l2s to its fixed point, selfhost/l2s"
     need-seed
     "selfhost/l2s" root-path "the build's l2s (./build.sh)" require
-    "selfhost/seed/l2s" root-path "l2s" scratch-path bootstrap
+    stage1 "l2s" scratch-path bootstrap
     "l2s" scratch-path "selfhost/l2s" root-path
     "the seed's fixed point is not selfhost/l2s (./build.sh builds it again)" same-file
 end
@@ -70,7 +105,7 @@ test "the seed's assembly, assembled by nasm and linked by ld, is the same compi
     need-seed
     "nasm" have? not if "needs nasm" skip-test end
     "ld" have? not if "needs ld" skip-test end
-    "selfhost/l2s" root-path "the build's l2s (./build.sh)" require
+    stage1 2drop
     "nasm" cmd_new "-O1" cmd_arg "-f" cmd_arg "elf64" cmd_arg
     "--before" cmd_arg "%use smartalign" cmd_arg "--before" cmd_arg "alignmode p6" cmd_arg
     "-o" cmd_arg "seed.o" scratch-path cmd_arg "selfhost/seed/l2s.asm" root-path cmd_arg
@@ -78,12 +113,7 @@ test "the seed's assembly, assembled by nasm and linked by ld, is the same compi
     "ld" cmd_new "-z" cmd_arg "noexecstack" cmd_arg "-o" cmd_arg "seed" scratch-path cmd_arg
     "seed.o" scratch-path cmd_arg run ok
     # (its build of l2s.sl is the executable's, byte for byte)
-    "seed" scratch-path cmd_new "selfhost/l2s.sl" cmd_arg "-O3" cmd_arg "--no-cache" cmd_arg
-    "--temp-dir" cmd_arg "tmp-asm" scratch-path cmd_arg "-o" cmd_arg "stage1-asm" scratch-path cmd_arg
-    root cmd_cwd "L2_ROOT" root cmd_env 900000 cmd_timeout run ok
-    "selfhost/seed/l2s" root-path cmd_new "selfhost/l2s.sl" cmd_arg "-O3" cmd_arg "--no-cache" cmd_arg
-    "--temp-dir" cmd_arg "tmp-bin" scratch-path cmd_arg "-o" cmd_arg "stage1-bin" scratch-path cmd_arg
-    root cmd_cwd 900000 cmd_timeout run ok
-    "stage1-asm" scratch-path "stage1-bin" scratch-path
+    "seed" scratch-path "stage1-asm" scratch-path "tmp-asm" scratch-path build-with ok
+    "stage1-asm" scratch-path stage1
     "the seed's assembly and executable build l2s.sl differently" same-file
 end

@@ -1,6 +1,7 @@
 /* Repeated eval through libl2 (tools/l2tests/test_eval_leaks.sl builds this
  * against the target's library): memory a run keeps grows with each eval
- * only if eval leaks. Prints the resident size after warm-up and at the end. */
+ * only if eval leaks. Prints the resident size after warm-up and at the end.
+ * Its arguments: the rounds, the source. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,7 +20,7 @@ static long rss_kb(void) {
 
 int main(int argc, char **argv) {
     int rounds = argc > 1 ? atoi(argv[1]) : 200;
-    const char *src = "1 2 + 3 * drop";
+    const char *src = argc > 2 ? argv[2] : "1 2 + 3 * drop";
     for (int i = 0; i < 20; i++) l2_eval_cstr(src);
     long before = rss_kb();
     for (int i = 0; i < rounds; i++) {

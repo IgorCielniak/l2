@@ -23,6 +23,7 @@ import arr.sl
 # How many bytes there are before the first separator, newline or carriage
 # return (len when there is none).
 :asm __csv_run [*, addr:ptr:rsi, len:int:rcx | sep:int:rdx] -> [* | n:int:rax] {
+    ; rax the place, edi its byte: most are over 13, so two tests each
     xor eax, eax
     jmp .check
 .byte:

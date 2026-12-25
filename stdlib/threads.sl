@@ -516,6 +516,19 @@ word mutex_lock __sync_at __mutex_lock end
     xor eax, eax
     lock cmpxchg [rdi], ecx     ; 0 -> 1: taken at once
     jz .done
+    ; most are held for less time than a sleep and a wake take: looked at
+    ; for a microsecond or two first
+    mov edx, 40
+.spin:
+    pause
+    dec edx
+    jz .wait
+    cmp dword [rdi], 0
+    jne .spin
+    xor eax, eax
+    lock cmpxchg [rdi], ecx
+    jz .done
+    jmp .spin
 .wait:
     mov ecx, 2
     xchg [rdi], ecx             ; marked as waited for
@@ -565,7 +578,9 @@ word mutex_trylock __sync_at __mutex_trylock end
 word mutex_locked? atomic_load 0 != end
 
 # ---------------------------------------------------------------------------
-#  Condition variables: a 32-bit sequence number bumped by each signal
+#  Condition variables: a 32-bit sequence number bumped by each signal, and
+#  above it the number of threads in a wait (none: a signal has no one to
+#  wake, so it makes no system call)
 # ---------------------------------------------------------------------------
 
 #cond_init [* | addr:ptr] -> [*]
@@ -590,7 +605,8 @@ word cond_free 8 map_free end
     mov rbx, [r12 + 8]          ; mutex
     mov r14, [r12 + 16]         ; cond
     add r12, 16
-    mov r15d, [r14]             ; the sequence before unlocking
+    lock inc dword [r14 + 4]    ; one more in a wait, before the sequence is
+    mov r15d, [r14]             ; read: a signal sees it or is seen by it
     sub rsp, 16
     xor r10d, r10d
     test rax, rax
@@ -618,6 +634,7 @@ word cond_free 8 map_free end
     mov eax, 202
     syscall                     ; r10: the timeout (or none)
     mov [r12], rax
+    lock dec dword [r14 + 4]
 .relock:
     mov ecx, 2                  ; as waited for: others may be queued
     xchg [rbx], ecx
@@ -648,10 +665,13 @@ word cond_wait_ms 1000000 * -rot __sync_at swap __sync_at swap rot __cond_wait -
 # Wakes one thread waiting on the condition variable.
 :asm cond_signal [* | cond:ptr:rdi] -> [*] {
     lock inc dword [rdi]
+    cmp dword [rdi + 4], 0      ; anyone waiting?
+    je .done
     mov esi, 129                ; FUTEX_WAKE_PRIVATE one
     mov edx, 1
     mov eax, 202
     syscall
+.done:
 }
 ;
 
@@ -659,10 +679,13 @@ word cond_wait_ms 1000000 * -rot __sync_at swap __sync_at swap rot __cond_wait -
 # Wakes every thread waiting on the condition variable.
 :asm cond_broadcast [* | cond:ptr:rdi] -> [*] {
     lock inc dword [rdi]
+    cmp dword [rdi + 4], 0      ; anyone waiting?
+    je .done
     mov esi, 129                ; FUTEX_WAKE_PRIVATE all
     mov edx, 2147483647
     mov eax, 202
     syscall
+.done:
 }
 ;
 
@@ -896,6 +919,29 @@ word thread_puti >r "" r> thread_putsi end
 #   [ch + 16]  "not full"          [ch + 48]  the number of cells in it
 #   [ch + 24]  the queue           [ch + 56]  1 once closed
 
+#__cond_note [* | cond:ptr] -> [* | waiting:int]
+# cond_signal without its wake: how many threads wait.  Done under the
+# channel's mutex, and the wake (__chan_unlock_wake) after it is let go of, so that
+# the thread woken does not run into it.
+:asm __cond_note [* | cond:ptr:rdi] -> [* | waiting:int:rax] {
+    lock inc dword [rdi]
+    mov eax, [rdi + 4]
+}
+;
+
+#__chan_unlock_wake [*, ch:ptr | cond:ptr] -> [*]
+# Lets go of the channel and wakes a thread that waits on cond, if one does.
+# (Once it is let go of, another thread may take what it waited for and free
+# the channel: only the address is used then, and the kernel wakes nothing
+# at one that is unmapped.)
+word __chan_unlock_wake
+    dup __cond_note
+    let ch cond waiting in
+        ch @ mutex_unlock
+        waiting if cond 1 futex_wake drop end
+    end
+end
+
 #chan_new [* | cap:int] -> [* | ch:ptr]
 # A new channel holding up to cap cells (at least 1).
 word chan_new
@@ -922,10 +968,10 @@ word chan_put
             ch 16 + @ ch @ cond_wait
         end
         ch 56 + @ if ch @ mutex_unlock 0 ret end
-        ch 24 + @ ch 40 + @ ch 48 + @ + ch 32 + @ % x cell!
+        # (the place after the last cell, round the queue's end)
+        ch 24 + @ ch 40 + @ ch 48 + @ + dup ch 32 + @ >= if ch 32 + @ - end x cell!
         ch 48 + 1 +!
-        ch 8 + @ cond_signal
-        ch @ mutex_unlock
+        ch ch 8 + @ __chan_unlock_wake
         1
     end
 end
@@ -941,10 +987,9 @@ word chan_get
         end
         ch 48 + @ 0 == if ch @ mutex_unlock 0 0 ret end
         ch 24 + @ ch 40 + @ cell@
-        ch 40 + dup @ 1 + ch 32 + @ % !
+        ch 40 + dup @ 1 + dup ch 32 + @ == if drop 0 end !
         ch 48 + -1 +!
-        ch 16 + @ cond_signal
-        ch @ mutex_unlock
+        ch ch 16 + @ __chan_unlock_wake
         1
     end
 end
@@ -956,10 +1001,9 @@ word chan_try_get
         ch @ mutex_lock
         ch 48 + @ 0 == if ch @ mutex_unlock 0 0 ret end
         ch 24 + @ ch 40 + @ cell@
-        ch 40 + dup @ 1 + ch 32 + @ % !
+        ch 40 + dup @ 1 + dup ch 32 + @ == if drop 0 end !
         ch 48 + -1 +!
-        ch 16 + @ cond_signal
-        ch @ mutex_unlock
+        ch ch 16 + @ __chan_unlock_wake
         1
     end
 end

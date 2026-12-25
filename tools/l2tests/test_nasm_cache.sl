@@ -60,6 +60,11 @@ test "another nasm, a damaged entry, NASMENV and no store"
 sed -i 's/echo one/echo two/' real/nasm
 nasm -f elf64 a.asm -o 2.o; runs new-nasm; grep -ac two 2.o
 nasm -f elf64 a.asm -o 2.o; runs again
+cp -p real/nasm other; mv other real/nasm; touch real/nasm
+nasm -f elf64 a.asm -o 3.o; runs copied-nasm; cmp 2.o 3.o
+rm store/.nasm-*; nasm -f elf64 a.asm -o 3.o; runs no-ids; cmp 2.o 3.o
+for f in store/.nasm-*; do printf X > $f; done
+nasm -f elf64 a.asm -o 3.o; runs bad-ids; cmp 2.o 3.o
 for f in store/*; do printf X | dd of=$f bs=1 seek=30 conv=notrunc 2>/dev/null; done
 nasm -f elf64 a.asm -o 3.o; runs damaged; cmp 2.o 3.o
 for f in store/*; do : > $f; done
@@ -67,7 +72,7 @@ nasm -f elf64 a.asm -o 3.o; runs emptied; cmp 2.o 3.o
 NASMENV=-g nasm -f elf64 a.asm -o 3.o; runs nasmenv
 L2_NASM_CACHE_DIR= nasm -f elf64 a.asm -o 3.o; runs no-store
 nasm -f elf64 -l x.lst a.asm -o 3.o; runs listing
-" "first 1\nnew-nasm 1\n1\nagain 0\ndamaged 1\nemptied 1\nnasmenv 1\nno-store 1\nlisting 1\n" steps
+" "first 1\nnew-nasm 1\n1\nagain 0\ncopied-nasm 0\nno-ids 0\nbad-ids 0\ndamaged 1\nemptied 1\nnasmenv 1\nno-store 1\nlisting 1\n" steps
 end
 
 test "a run that fails, prints, or whose input reads something else is not kept"

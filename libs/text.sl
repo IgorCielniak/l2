@@ -489,36 +489,35 @@ word tb_line_count 40 + @ 1 + end
 #tb_slice [*, tb, pos | len] -> [*, addr | len]
 # The len bytes from pos, as a new string (fewer at the end of the text).
 word tb_slice
-    with tb pos n in
-        pos @ 0 max tb @ tb_len min pos swap !
-        n @ tb @ tb_len pos @ - min 0 max n swap !
-        n @ 16 + strbuf_new
-        0
-        with sb at in
-            tb @ __tb_npieces upto
-                n @ 0 <= if drop else
-                    tb @ swap __tb_pget
+    let tb pos n in
+        pos 0 max tb tb_len min pos!
+        n tb tb_len pos - min 0 max n!
+        n 1 + halloc 0 0
+        # (at: where the piece starts in the text; got: the bytes taken)
+        let out at got in
+            tb __tb_npieces upto
+                got n >= if drop else
+                    tb swap __tb_pget
                     let p in
                         p 16 + @
                         let pl in
-                            at @ pl + pos @ > if
-                                tb @ p __tb_ptext drop
-                                pos @ at @ - 0 max
-                                let pa skip in
-                                    pl skip - n @ min
+                            at pl + pos got + > if
+                                pos got + at -
+                                let skip in
+                                    pl skip - n got - min
                                     let take in
-                                        sb @ pa skip + take strbuf_append sb swap !
-                                        n n @ take - !
-                                        pos pos @ take + !
+                                        out got + tb p __tb_ptext drop skip + take memcpy 2drop
+                                        got take + got!
                                     end
                                 end
                             end
-                            at at @ pl + !
+                            at pl + at!
                         end
                     end
                 end
             end
-            sb @ strbuf_detach
+            out got + 0 c!
+            out got
         end
     end
 end

@@ -241,6 +241,11 @@ test "try, catch and finally; defer"
     "word g\n    defer h\n    end\n    1 if\n        2\n    end\nend\n" assert-str=
 end
 
+test "task groups"
+    "import taskgroup.sl\nword w\ntask-group\ntry\n5 task-group-ms\nq( x ) task_start\nend\ncatch drop\nend\nend\nend\n" format
+    "import taskgroup.sl\nword w\n    task-group\n        try\n            5 task-group-ms\n                q( x ) task_start\n            end\n        catch drop\n        end\n    end\nend\n" assert-str=
+end
+
 test "a [] right after a word stays there"
     "word f\nlet p:S in\n2  p.t@[]  3 S.t[]\t[ ] f[1]\nend\nend\n" format
     "word f\n    let p:S in\n        2 p.t@[] 3 S.t[] [ ] f[1]\n    end\nend\n" assert-str=

@@ -520,6 +520,17 @@ test "the REPL: :attach PID sends the definitions typed"
     out "[repl] no program built with --live is process " assert-contains
 end
 
+test "the REPL: what :attach sent stays after :forget; a global is sent too"
+    "" build-app "" start
+    ":mark\n:attach " g_pid @ int>s str_cat "\nglobal extra\nword step\n __hidden 4 + +\nend\n:forget\nword step\n __hidden 5 + +\nend\n:quit\n" str_cat repl-says
+    out "[repl] back at mark 1: nothing was defined since\nl2> [repl] what went to a running program (:attach) stays there" assert-not-contains
+    out "[repl] back at mark 1: nothing was defined since\n[repl] what went to a running program (:attach) stays there\n" assert-contains
+    # (still attached)
+    out "[repl] what went to a running program (:attach) stays there\nl2> ... ... live: replaced 'step'\n" assert-contains
+    out "extra" assert-contains
+    stop
+end
+
 #lev-on-app [*, keys | keys_len] -> [*]
 # lev on app.sl as it is in the scratch directory, with the keys: out is the
 # screen.

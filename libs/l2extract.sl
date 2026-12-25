@@ -48,7 +48,7 @@ const LU_STORE 6        # a ! on the address of a with local that is on the stac
 const LR_BODY 0         # the word's own body
 const LR_BRANCH 1       # an if's branch or a match's clause
 const LR_LOOP 2         # a loop's body, or its condition
-const LR_LET 3          # a let's, with's or arena-scope's body
+const LR_LET 3          # a let's, with's, arena-scope's or task-group's body
 const LR_DEFER 4
 const LR_TRY 5          # a try's body, its catch and its finally
 const LR_LIST 6         # a list's values
@@ -971,6 +971,7 @@ word __lx_defer
 end
 
 #__lx_arena [*] -> [*]
+# The arena-scope or task-group at the token.
 word __lx_arena
     LR_LET __lx_k @ __lx_enter
     __lx_rs @ da_len
@@ -1351,7 +1352,8 @@ word __lx_block
             __lx_ct @ if __lx_k @ __lx_odd! __lx_to @ __lx_k! else __lx_match end 1 ret
         end
         a n "defer" streq if __lx_defer 1 ret end
-        a n "arena-scope" streq if __lx_arena 1 ret end
+        a n "task-group-ms" streq if "ms" "int" __lx_take drop end
+        a n "arena-scope task-group task-group-ms" __lx_in? if __lx_arena 1 ret end
         a n "ifdef ifndef" __lx_in? if __lx_ifdef 1 ret end
         a n "try" streq if __lx_try 1 ret end
         a n "q" streq __lx_k @ 1 + "(" __lx_is? and if __lx_quot 1 ret end
@@ -1899,7 +1901,7 @@ word __lx_opener?
         i __lx_word? not if 0 ret end
         i __lx_text
         let a n in
-            a n "if while begin let with match defer arena-scope try" __lx_in?
+            a n "if while begin let with match defer arena-scope task-group task-group-ms try" __lx_in?
             a n "for upto range foreach foreachwith da_foreach strlist_foreach foreach_gen" __lx_in? or
         end
     end
@@ -2674,7 +2676,7 @@ word lx_name_ok
             let c in c 32 <= c 34 == or c 35 == or c 96 == or c __lx_punct? or if "a word's name has no blanks, quotes, brackets or #" str_copy ret end end
         end
         a n _ll_number? a c@ 39 == or a c@ 38 == or if "'" a n str_cat "' is not a word's name" __lx_cat ret end
-        a n "word end if else elif while do for upto range begin again break continue ret let with in defer match try catch finally import const global struct enum bits variant macro inline preserve extern callback arena-scope compile-time priority private as kind q" __lx_in? if
+        a n "word end if else elif while do for upto range begin again break continue ret let with in defer match try catch finally import const global struct enum bits variant macro inline preserve extern callback arena-scope task-group task-group-ms compile-time priority private as kind q" __lx_in? if
             "'" a n str_cat "' is a word of the language" __lx_cat ret
         end
         a n ll_find

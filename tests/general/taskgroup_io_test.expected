@@ -1,0 +1,53 @@
+-- sockets
+echoed 4
+echoed 4
+echoed 4
+listener closed
+caught 42
+connections 1
+none leaked 1
+-- write
+writer over
+Connection timed out
+none leaked 1
+-- in a scheduler
+caught 100
+caught 101
+caught 102
+caught 101
+slots kept 1
+none left 1
+-- on a loop
+Connection timed out
+watcher
+slept
+none leaked 1
+-- freed
+member 2
+member 1
+opener 0
+freed
+member 2
+member 1
+opener 0
+member 2
+member 1
+opener 1
+freed
+member 2
+member 1
+opener 1
+tries open 0
+-- generators
+got 0
+got 10
+got 20
+generator freed
+caught 5
+-- many
+groups 400
+both kinds 1
+more than 5000 tasks 1
+blocks left 0
+the last one
+caught 15

@@ -15215,11 +15215,12 @@ word ir_scratch_holds?
         L.out@ FunctionEmitter.text@
         let text:StrVec in
             scratch c-strlen slot c-strlen
+            # (c-strncmp: a line may end sooner)
             let rn sn in
                 while i 1 + i! i 16 <= i text.len@ <= and do
                     text.data@ text.len@ i - 8 * + @ a!
                     a c@ ';' == if continue end
-                    a 4 "    " s= not if 0 ret end
+                    a "    " c-strncmp if 0 ret end
                     a 4 + a!
                     a c@ ';' == if continue end
                     a " " drop c-strcspn n!
@@ -15231,14 +15232,14 @@ word ir_scratch_holds?
                     a c@ 'j' == if a n "jmp" s= if 0 ret end continue end
                     a n "cmp" s= a n "test" s= or if continue end
                     a n "mov" s= if
-                        o rn scratch rn s= if o rn + 2 ", " s= o rn + 2 + slot c-strcmp 0 == and ret end
-                        o sn slot sn s= if o sn + 2 ", " s= o sn + 2 + scratch c-strcmp 0 == and ret end
+                        o scratch rn c-strncmp 0 == if o rn + ", " c-strncmp 0 == o rn + 2 + slot c-strcmp 0 == and ret end
+                        o slot sn c-strncmp 0 == if o sn + ", " c-strncmp 0 == o sn + 2 + scratch c-strcmp 0 == and ret end
                     end
                     a n ir_plain_op? not if 0 ret end
                     # (its first operand is what it writes; imul's of one
                     # writes others)
                     a n "imul" s= if o "," drop c-strcspn o + c@ 0 == if 0 ret end end
-                    o rn scratch rn s= o 3 "rsp" s= or if 0 ret end
+                    o scratch rn c-strncmp 0 == o "rsp" c-strncmp 0 == or if 0 ret end
                     o "," drop c-strcspn n!
                     n sn >= if o n + sn - sn slot sn s= if 0 ret end end
                 end
@@ -15258,7 +15259,7 @@ word ir_plain_op?
             ["sub"] => 1 ["and"] => 1 ["or"] => 1 ["xor"] => 1 ["shl"] => 1 ["shr"] => 1 ["sar"] => 1
             ["neg"] => 1 ["not"] => 1 ["movsd"] => 1 ["movapd"] => 1 ["addsd"] => 1 ["subsd"] => 1
             ["mulsd"] => 1 ["divsd"] => 1 ["imul"] => 1
-            [_] => a 4 "cmov" s= a 3 "set" s= or
+            [_] => a "cmov" c-strncmp 0 == a "set" c-strncmp 0 == or
         end
     end
 end

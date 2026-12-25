@@ -20062,11 +20062,24 @@ word first-word 2dup 32 index_of_byte dup 0 < if drop else nip end end
 
 #word-in? [*, list, list_len, word | word_len] -> [* | flag]
 # Whether the word is one of the list's (words between spaces).
+# (nothing allocated: the colours ask it of every word of a file)
 word word-in?
-    2swap split_ws
-    let a n sl in
-        0 sl strlist_len upto sl swap strlist_get a n streq or end
-        sl strlist_free
+    0
+    let la ln a n i in
+        n 0 == if 0 ret end
+        while i ln < do
+            la i + c@ 32 <= if
+                i 1 + i!
+            else
+                i
+                while dup ln < if la over + c@ 32 > else 0 end do 1 + end
+                let e in
+                    e i - n == if la i + n a n streq if 1 ret end end
+                    e i!
+                end
+            end
+        end
+        0
     end
 end
 

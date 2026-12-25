@@ -2430,37 +2430,50 @@ word __ls_def_location
     end
 end
 
+#__ls_toplevel_before [* | i] -> [* | offset]
+# Where the last definition (or directive) that starts at or before the
+# document's token i starts (0: none does).
+word __ls_toplevel_before
+    let i in
+        while i 0 >= do
+            0 i __ll_toplevel? if 0 _ll_ftoks i 0 ll_tok ret end
+            i 1 - i!
+        end
+        0
+    end
+end
+
 #_ls_stack_at [* | i] -> [*, addr, len | found]
 # The stack after the document's token i, when it is in a word's body: its
 # text (a new string).
 word _ls_stack_at
-    let i in
-        0
-        while dup ll_ndefs < do
+    dup __ls_toplevel_before
+    let i top in
+        ll_ndefs upto
             let d in
-                d 3 ll_def 0 == d 2 ll_def LD_WORD == and if
+                # (a word named before the last definition's start ends before it)
+                d 3 ll_def 0 == if d 2 ll_def LD_WORD == d 4 ll_def top >= and else 0 end if
                     d ll_body
                     let from to in
                         i from >= i to < and if
                             d ll_stack_rows
                             let rows in
-                                0
-                                while dup rows da_len < do
-                                    rows over da_get i == if
-                                        rows swap 1 + da_get ll_stack_text rows ll_rows_free 1 ret
+                                rows da_len 2 / upto
+                                    2 *
+                                    let r in
+                                        rows r da_get i == if
+                                            rows r 1 + da_get ll_stack_text rows ll_rows_free 1 ret
+                                        end
                                     end
-                                    2 +
                                 end
-                                drop
                                 rows ll_rows_free
                             end
                         end
                     end
                 end
-                d 1 +
             end
         end
-        drop 0 0 0
+        0 0 0
     end
 end
 

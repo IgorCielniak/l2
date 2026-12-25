@@ -56,6 +56,12 @@ from task_free 6
 1
 1
   the killer goes on
+a defer throws, the task returns
+caught inside 5
+  goes on to its end
+1
+1
+  the killer goes on
 sched_free
   inner finally
 in the arena-scope 1
@@ -73,6 +79,12 @@ inner's defer 7
   second
   first
 from sched_free 6
+sched_free, the task returns
+caught inside 5
+  goes on to its end
+inner's defer 7
+  second
+  first
 one that never ran
 one that waits
   waited

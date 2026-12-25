@@ -244,6 +244,12 @@ end
 # What gen.sl throws in what it ends (its own number, as in except.sl).
 const __GEN_CLOSING -0x67656e636c6f7365
 
+#__task_over [*] -> (does not return)
+# Where the word of a task that is freed returns to, when it goes on to its
+# end (a catch part of its took what a defer threw).
+word __task_over __GEN_CLOSING _gen_unwind end
+noreturn
+
 #__task_close [* | task:ptr] -> [*, err | thrower]
 # Ends what a suspended task has open: the error that left it (or
 # __GEN_CLOSING) and throw's address, when it was thrown.  The task ends as
@@ -259,6 +265,7 @@ word __task_close
         g 80 + task 80 + @ !
         g 128 + task 96 + @ !
         g 136 + task 104 + @ !
+        task 72 + @ 8 - &__task_over !
         g 144 + task 88 + @ !               # try, arena-scope, finally part
         g 152 + task 120 + @ !
         g 208 + task 136 + @ !

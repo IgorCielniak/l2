@@ -2527,6 +2527,8 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- async.sl: `task_free` (and `sched_free`) of a waiting task ended the program with a signal
+  when the task caught what one of its own defers threw and its word then returned.
 - libl2: `eval_program` gives the program's exit status, as documented: main's value or
   `exit`'s (it gave 0), 70 after an uncaught error, 128 and the signal's number when a signal
   ended it (it gave 1), and -1, not 4294967295, without a text. The program

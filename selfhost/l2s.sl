@@ -172,7 +172,7 @@ import l2s_records.sl
 # l2s's variables: a cell each, in its bss, and the globals of its files
 # (libl2s keeps all of them for each of its contexts: from l2s_vars to
 # l2s_vars_end, and from l2s-globals to l2s-globals-end)
-word l2s-vars-decl "alignb 16\nl2s_vars: resb 0x4b08" ct-output-append-bss end
+word l2s-vars-decl "alignb 16\nl2s_vars: resb 0x4b10" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
 # (not of a session: a finished context's mapping, for the next of any, 0:

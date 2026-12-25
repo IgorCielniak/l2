@@ -63,6 +63,43 @@ test "contexts on eight threads at once, with evals that fail"
     out "wrong: 0\n" assert-str=
 end
 
+# (the last one runs compile-time code after an eval whose memory was given
+# back, 1 2 +)
+test "an error in a thread the text's compile-time code started fails the eval"
+    "cc" have? not if "needs cc" skip-test end
+    need-lib
+    "t.c" "#include \"l2.h\"
+#include <stdio.h>
+#include <string.h>
+static void ev(const char *t)
+{
+	int64_t r = 0;
+	int st = l2_eval_ex(t, (long)strlen(t), &r);
+	printf(\"[%d %ld]\\n\", st, (long)r);
+	fflush(stdout);
+}
+int main(void)
+{
+	ev(\"import stdlib.sl\\nimport threads.sl\\nimport except.sl\");
+	ev(\"word bad throw end word go &bad 7 thread_spawn dup thread_join drop thread_free end compile-time go\");
+	ev(\"1 2 +\");
+	ev(\"word sq dup * end word go2 &sq 7 thread_spawn dup thread_join puti cr thread_free end compile-time go2\");
+	return 0;
+}
+" write-scratch
+    let lib libn src srcn in
+        "cc" cmd_new "-o" cmd_arg "t" scratch-path cmd_arg src srcn cmd_arg
+        "-I" "libs" root-path str_cat cmd_arg
+        lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg run
+        code 0 assert=
+        code 0 != if err fail-test end
+    end
+    "t" scratch-path cmd_new root cmd_cwd 60000 cmd_timeout run
+    code 0 assert=
+    out "[0 0]\n[1 0]\n[0 3]\n49\n[0 0]\n" assert-str=
+    err "error[ct-uncaught-throw]" assert-contains
+end
+
 test "50 contexts used and freed leave the address space as it was"
     "cc" have? not if "needs cc" skip-test end
     need-lib

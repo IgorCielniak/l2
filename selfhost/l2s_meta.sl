@@ -2615,7 +2615,7 @@ word word-counted
                 i 0 < if m 1 s 0 1 map-put
                 else
                     m.vals@ i list-at Value.payload.addr dup @ 1 + !
-                    ct-free fr !
+                    fr ct-give-back
                 end
             end
         end

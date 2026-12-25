@@ -3325,8 +3325,8 @@ end
 test-each "SSA form: few registers" ( "1" ) ( "2" )
     need-l2s
     with n nn in
-        "ir_kept_slots.sl" "ir_flag_ops.sl" "ir_regroup.sl"
-        3 for
+        "ir_kept_slots.sl" "ir_flag_ops.sl" "ir_regroup.sl" "simd_flow.sl"
+        4 for
             with nm nmn in
                 nm @ nmn @ nm @ nmn @ "_o3" str_cat scratch-path o3-run "L2_IR_REGS" n @ nn @ cmd_env run
                 nm @ nmn @ ran-as-expected

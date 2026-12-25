@@ -102,7 +102,7 @@ struct FieldRec
     field off int
     field bytes int         # the size of one element
     field access int        # how one is read and written (see field-width; 0: only
-                            # its address)
+                            # its address, 9: by its kind's K@ and K!, two cells)
     field count int         # how many there are (-1: it is no array)
     field struct int        # the struct it is (an id + 1; 0: none)
     field type ptr          # its type as it is written

@@ -21783,6 +21783,7 @@ word ir_clone_block
             b.blocks@ nb IrBlock.[] IrBlock.params.addr q vec-push
             fr.from.addr b.blocks@ src IrBlock.[] IrBlock.params.data@ i 3 shl + @ vec-push
             fr.to_.addr q vec-push
+            b q b.blocks@ src IrBlock.[] IrBlock.params.data@ i 3 shl + @ ir_simd_same
             i 1 + i!
         end
         0 i_2!

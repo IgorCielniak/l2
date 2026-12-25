@@ -1282,7 +1282,7 @@ word kd-find-last-exact 2dup kd-find dup 0 >= if nip nip ret end drop kd-find-la
 # an offset or a count).
 word kf-field
     dup Entry.name@ swap Entry.name_len@ sw-read
-    dup SW-SIZE >= over SW-COUNT <= and swap 0 == or if 1 else 144 halloc dup kf-field-sig end
+    dup SW-SIZE >= over SW-COUNT <= and swap 0 == or if 1 else 176 halloc dup kf-field-sig end
 end
 
 #kf-field-sig [* | sig:Sig] -> [*]
@@ -1293,12 +1293,23 @@ word kf-field-sig
         [1] => 1 1 [2] => 2 0 [3] => 1 1 [7] => 2 1 [8] => 2 1 [9] => 3 0
         [_] => 2 1
     end
-    let s:Sig nin nout in
-        nin s.ins! nout s.outs!
+    sw-op @ dup SW-GET == over SW-SET == or over SW-ELEM-GET == or swap SW-ELEM-SET == or
+    if sw-f @ FieldRec.access@ 9 == else 0 end
+    let s:Sig nin nout two in
+        two if nin sw-op @ dup SW-SET == swap SW-ELEM-SET == or if 1 + end nin! end
+        nin s.ins! nout two if nout + end s.outs!
         s 0 kf-cell sw-s @ sr-kind "p" kf-put
         sw-op @ SW-ELEM >= if s 1 kf-cell K-INT "i" kf-put end
         sw-f @
         let f:FieldRec in
+            two if
+                s.ins@ s.outs@ + 1 -
+                let last in
+                    s last 1 - kf-cell f sf-kind f.name@ f.name_len@ kf-put
+                    s last kf-cell f sf-kind 1 16 shl bor f.name@ f.name_len@ kf-put
+                end
+                ret
+            end
             s nin nout + 1 - kf-cell
             sw-op @ match
                 [3] => f.struct@ if f sf-kind else K-PTR end "addr"

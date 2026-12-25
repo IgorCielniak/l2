@@ -237,6 +237,25 @@ word __tp-cut
 end
 compile-only
 
+#__tp-cut-code [*, text | names] -> [* | pieces]
+# A quotation's text (`...`) cut at the names, but for those in its strings.
+word __tp-cut-code
+    swap "\"" string-split list-new "" list-append 0 let names parts out any in
+        parts list-length for i in
+            parts i list-get let s in
+                i 0 > if "\"" s string-append s! end
+                i 2 % if nil else s names 1 __tp-cut end dup nil? if drop list-new s list-append else 1 any! end
+                let ps in
+                    out dup list-last ps 0 list-get string-append -1 swap list-set drop
+                    out ps 1 ps list-length list-slice list-extend drop
+                end
+            end
+        end
+        any if out else nil end
+    end
+end
+compile-only
+
 #__tp-fill [*, pieces | values] -> [* | text]
 word __tp-fill
     "" let ps values out in
@@ -476,7 +495,7 @@ word __tp-holes
                     raw s string-equal? not if body i body i list-get s token-with-lexeme list-set drop end
                     # (a string is as it is, and so is the template a make in it names)
                     s "\"" string-starts-with? s "'" string-starts-with? or before2 "make" string-equal? or
-                    if nil else s names 0 __tp-cut end
+                    if nil elif s "`" string-starts-with? if s names __tp-cut-code else s names 0 __tp-cut end
                     let ps in
                         ps nil? not if
                             holes i list-append ps list-append drop

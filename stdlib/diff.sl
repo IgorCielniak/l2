@@ -91,62 +91,157 @@ word diff_lines
     end
 end
 
+#__diff_id [*, sl:ptr, i:int, tab:ptr, mask:int | next:int] -> [* | id:int]
+# The number of line i in the table tab of the lines seen (mask + 1 slots:
+# a number from 1, 0 for none, and the line's list and index), next when it
+# is new.
+word __diff_id
+    let sl i tab mask next in
+        sl i strlist_get let line:str in
+            line __diff_hash
+            begin
+                mask band
+                dup 24 * tab + let slot in
+                    slot @ 0 == if
+                        drop
+                        slot next ! slot 8 + sl ! slot 16 + i !
+                        next ret
+                    end
+                    slot 8 + @ slot 16 + @ strlist_get line streq if drop slot @ ret end
+                end
+                1 +
+            again
+        end
+    end
+end
+
+#__diff_hash [*, addr:ptr | len:int] -> [* | hash:int]
+:asm __diff_hash [*, addr:ptr:rsi | len:int:rcx] -> [* | hash:int:rax] {
+    mov rax, 0x9e3779b97f4a7c15
+    mov rdx, 0xff51afd7ed558ccd
+    xor rax, rcx
+    sub rcx, 8
+    jl .rest
+.word:
+    xor rax, [rsi]
+    imul rax, rdx
+    mov rdi, rax
+    shr rdi, 32
+    xor rax, rdi
+    add rsi, 8
+    sub rcx, 8
+    jge .word
+.rest:
+    add rcx, 8
+    jz .done
+.byte:
+    movzx edi, byte [rsi]
+    xor rax, rdi
+    imul rax, rdx
+    inc rsi
+    dec rcx
+    jnz .byte
+.done:
+    mov rdx, rax
+    shr rdx, 32
+    xor rax, rdx
+}
+;
+
+#__diff_table [*, t:ptr, ia:ptr, rn:int, ib:ptr | rm:int] -> [*]
+# Fills the table t of rn + 1 rows of rm + 1 numbers of 16 bits, whose last
+# row and last number of each row are 0: t[i][j] is the length of the
+# longest common subsequence of the lines numbered ia[i..] and ib[j..].
+:asm __diff_table [*, t:ptr:rdi, ia:ptr:rsi, rn:int:r8, ib:ptr:r9 | rm:int:r10] -> [*] {
+    ; from the last row but one up: rdi the row, r11 the size of one
+    lea r11, [r10 + r10 + 2]
+    mov rax, r11
+    imul rax, r8
+    add rdi, rax
+.row:
+    dec r8
+    js .done
+    sub rdi, r11
+    test r10, r10
+    jz .row
+    mov rcx, r10
+    xor eax, eax                   ; the number on the right
+    push rbx
+    push rdi
+    push r8
+    mov r8, [rsi + r8*8]           ; the row's line
+    lea rbx, [rdi + r11]           ; the row below
+.cell:
+    movzx edx, word [rbx + rcx*2 - 2]
+    cmp eax, edx
+    cmovb eax, edx
+    movzx edx, word [rbx + rcx*2]
+    inc edx
+    cmp r8, [r9 + rcx*8 - 8]
+    cmove eax, edx
+    mov [rdi + rcx*2 - 2], ax
+    dec rcx
+    jnz .cell
+    pop r8
+    pop rdi
+    pop rbx
+    jmp .row
+.done:
+}
+;
+
 #__diff_lcs [*, edits:ptr, a:ptr, b:ptr, lo:int, rn:int | rm:int] -> [* | edits:ptr]
 # Appends the edits of lines lo .. lo + rn of a against lo .. lo + rm of
-# b, by the table of the longest common runs of their ends.
+# b (4096 at most of each), by the table of the longest common runs of
+# their ends.
 word __diff_lcs
-    with edits a b lo rn rm in
-        rn @ 1 + rm @ 1 + * cells alloc
-        let t in
-            # t[i][j]: the longest common subsequence of a[i..] and b[j..]
-            rn @ 1 + for
-                r@ 1 -
-                rm @ 1 + for
-                    r@ 1 -
-                    over rn @ == over rm @ == or if
-                        0
-                    else
-                        a @ 2 pick lo @ + b @ 3 pick lo @ + __diff_eq? if
-                            t 2 pick 1 + rm @ 1 + * 2 pick 1 + + cell@ 1 +
+    let edits a b lo rn rm in
+        rn 0 == if rm upto lo + edits DIFF_ADD rot __diff_push edits! end edits ret end
+        rm 0 == if rn upto lo + edits DIFF_DEL rot __diff_push edits! end edits ret end
+        # each line as a number, the same for the same text
+        rn rm + cells alloc
+        16 while dup rn rm + 2 * < do 2 * end
+        dup 24 * alloc
+        let ids slots tab in
+            1
+            rn upto let i in
+                a lo i + tab slots 1 - 4 pick __diff_id
+                ids i cells + over ! over == if 1 + end
+            end end
+            rm upto let j in
+                b lo j + tab slots 1 - 4 pick __diff_id
+                ids rn j + cells + over ! over == if 1 + end
+            end end
+            drop
+            tab slots 24 * free
+            rm 1 + 2 * dup rn 1 + * alloc
+            let row t in
+                t ids rn ids rn cells + rm __diff_table
+                # walk it from the start
+                0 0 let i j in
+                    while i rn < j rm < or do
+                        i rn < j rm < and if
+                            ids i cell@ ids rn j + cell@ == if
+                                0
+                            else
+                                # below, or on the right when that is more
+                                t i 1 + row * + j 2 * + u16@ t i row * + j 1 + 2 * + u16@ >= if 1 else 2 end
+                            end
                         else
-                            t 2 pick 1 + rm @ 1 + * 2 pick + cell@
-                            t 3 pick rm @ 1 + * 3 pick 1 + + cell@ max
+                            i rn < if 1 else 2 end
+                        end
+                        match
+                            [0] => edits DIFF_SAME i lo + __diff_push edits! i 1 + i! j 1 + j!
+                            [1] => edits DIFF_DEL i lo + __diff_push edits! i 1 + i!
+                            [_] => edits DIFF_ADD j lo + __diff_push edits! j 1 + j!
                         end
                     end
-                    t 3 pick rm @ 1 + * 3 pick + rot cell!
-                    drop
                 end
-                drop
+                t row rn 1 + * free
             end
-            # walk it from the start
-            0 0
-            while over rn @ < over rm @ < or do
-                over rn @ < over rm @ < and if
-                    a @ 2 pick lo @ + b @ 3 pick lo @ + __diff_eq?
-                else 0 end
-                if
-                    edits @ DIFF_SAME 3 pick lo @ + __diff_push edits swap !
-                    1 + swap 1 + swap
-                else
-                    over rn @ < if
-                        dup rm @ == if 1 else
-                            t 2 pick 1 + rm @ 1 + * 2 pick + cell@
-                            t 3 pick rm @ 1 + * 3 pick 1 + + cell@ >=
-                        end
-                    else 0 end
-                    if
-                        edits @ DIFF_DEL 3 pick lo @ + __diff_push edits swap !
-                        swap 1 + swap
-                    else
-                        edits @ DIFF_ADD 2 pick lo @ + __diff_push edits swap !
-                        1 +
-                    end
-                end
-            end
-            2drop
-            t rn @ 1 + rm @ 1 + * cells free
-            edits @
+            ids rn rm + cells free
         end
+        edits
     end
 end
 

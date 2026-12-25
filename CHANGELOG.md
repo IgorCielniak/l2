@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `csv_parse` and `diff_lines` take a fourth of the time (the diff's table also a fourth of the memory), `str_copy` and `str_cat` less.
 - `str>float` takes a third of the time, and as little for a number of 17 to 19 digits (5 us -> 0.07); `f>str`, `f>str_f` and `f>str_e` of common numbers take a tenth, `f>str_short` a fourth (0.1) to a fortieth (1/3: 17 -> 0.4 us).
 - Fixed: `f>str_short` of some powers of 2 had a digit too many (2^-44 is `5.684341886080802e-14`, as Python writes it).
 - `pq_push` and `pq_pop` take a third of the time, `sort_by`, `da_sort_by` and `sort_records` two thirds (and runs already in order are only copied), `da_find`, `arr_find`, `arr_contains?` and `da_reverse` a tenth, `br_int` a tenth (150 -> 16 ns a number), `bw_int`, `bw_uint` and `bw_hex` an eighth, `sprintf` and the words like it a half.

@@ -76717,13 +76717,16 @@ global oa-memo              # (OaMemo)
 word oa-memo-start
     oa-memo @ 0 == if
         oa-memo OaMemo.size halloc dup 0 == if "out of memory" l2s-die end !
+        oa-memo @ 0 OaMemo.tab!
     end
     64 swap 512 / 8192 min
     begin 2dup < not if drop break end swap 2 * swap again
     let n in
         oa-memo @
         let m:OaMemo in
-            n OaSeen.size * halloc dup 0 == if "out of memory" l2s-die end m.tab!
+            # (the last text's, which an eval leaves, when it is as large)
+            m.tab@ if m.mask@ 1 + n != if m.tab@ hfree 0 m.tab! end end
+            m.tab@ 0 == if n OaSeen.size * halloc dup 0 == if "out of memory" l2s-die end m.tab! end
             m.tab@ n OaSeen.size * 0 fill-bytes
             n 1 - m.mask!
             1 m.epoch!

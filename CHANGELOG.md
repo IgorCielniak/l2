@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `str>float` takes a third of the time, and as little for a number of 17 to 19 digits (5 us -> 0.07); `f>str`, `f>str_f` and `f>str_e` of common numbers take a tenth, `f>str_short` a fourth (0.1) to a fortieth (1/3: 17 -> 0.4 us).
+- Fixed: `f>str_short` of some powers of 2 had a digit too many (2^-44 is `5.684341886080802e-14`, as Python writes it).
 - `pq_push` and `pq_pop` take a third of the time, `sort_by`, `da_sort_by` and `sort_records` two thirds (and runs already in order are only copied), `da_find`, `arr_find`, `arr_contains?` and `da_reverse` a tenth, `br_int` a tenth (150 -> 16 ns a number), `bw_int`, `bw_uint` and `bw_hex` an eighth, `sprintf` and the words like it a half.
 - `base64_encode`, `base64_decode`, `from_hex`, `hex_decode`, `hex_encode`, `url_encode` and `url_decode` take a tenth to a fiftieth of the time (base64: 14 -> 0.3 ns a byte), `adler32` a fortieth, `crc32` a third, `hmac_sha256` a fourth, `sha256`, `sha512` and `sha1` three quarters to two thirds. A program that imports hash.sl is 1 KB smaller.
 - The heap keeps its free blocks in lists by size: `halloc` and `hfree` take half to a third of the time, and no longer more with many free blocks of other sizes (random sizes, 20,000 blocks: 190 -> 60 ns a pair); `hrealloc` in place half. Programs with blocks of mixed sizes need up to a fourth less memory.

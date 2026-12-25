@@ -564,6 +564,19 @@ word sw-define
     0
 end
 
+#sw-place [* | r:StructRec] -> [*, at:ptr, file | line]
+# Where a struct's words are made: its name, or the place in a file the name
+# came from when compile-time code injected the struct.
+word sw-place
+    let r:StructRec in
+        r.at@ dup if in-cimp? r.at@ addr-file or not end if
+            r.at@ addr-place
+            let f p in f if p f f p file-line-of ret end end
+        end
+        r.at@ r.file@ r.line@
+    end
+end
+
 #sw-compile [*, addr:ptr | n:int] -> [*]
 # The word sw-read read, defined.
 word sw-compile
@@ -572,10 +585,8 @@ word sw-compile
         "word " tb-append a n tb-append " " tb-append sw-text " end\n" tb-append
         s tb-take str-text
         let t tn in
-            sw-s @ sr-ent
-            let r:StructRec in
-                gen-at r.at@ GenAt.at! gen-at r.file@ GenAt.file! gen-at r.line@ GenAt.line!
-            end
+            sw-s @ sr-ent sw-place
+            let at f l in gen-at at GenAt.at! gen-at f GenAt.file! gen-at l GenAt.line! end
             gen-at t GenAt.start! gen-at t tn + GenAt.end!
             t tn compile-late
         end
@@ -586,7 +597,7 @@ end
 # The definition is a struct's own word of that name (made at the struct's
 # name).
 word sw-own?
-    dup Entry.name@ over Entry.name_len@ sw-read if lw-rec Def.shown@ sw-s @ sr-ent StructRec.at@ == else drop 0 end
+    dup Entry.name@ over Entry.name_len@ sw-read if lw-rec Def.shown@ sw-s @ sr-ent sw-place 2drop == else drop 0 end
 end
 
 global sw-lates         # the words compile-time code has run: 256 cells, each a chain of

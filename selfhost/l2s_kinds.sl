@@ -969,6 +969,7 @@ struct GivenEffect
     field text ptr
     field text_len int
     field next int          # the next of its hash chain (from 1, 0: none)
+    field file File*        # where it was given: its kinds are named as there
 end
 
 global ks-tab           # by name: GivenEffects
@@ -1002,11 +1003,12 @@ word ks-put
     c-copy-n
     let a n t tn in
         ks-buckets @ 0 == if ks-buckets 2048 halloc dup 2048 0 fill-bytes ! end
-        a n ks-find dup if let r:GivenEffect in t r.text! tn r.text_len! end ret end drop
+        a n ks-find dup if let r:GivenEffect in t r.text! tn r.text_len! file @ r.file! end ret end drop
         ks-tab ks-n ks-tabc GivenEffect.size sr-room
         ks-tab @ ks-n @ GivenEffect.[] a n ks-bucket
         let r:GivenEffect b in
             a n c-copy r.name! n r.name_len! t r.text! tn r.text_len! b @ r.next!
+            file @ r.file!
             ks-n ks-n @ 1 + !
             b ks-n @ !
         end
@@ -1020,7 +1022,7 @@ word ks-read
     let e r:GivenEffect in
         r 0 == if 0 ret end
         fx-clear
-        kd-file e lw-rec Def.file@ !
+        kd-file r.file@ dup 0 == if drop e lw-rec Def.file@ end !
         r.text@ r.text_len@ 0 fx-line-from drop
         1
     end
@@ -2666,6 +2668,23 @@ word kw-tb-message
     end
 end
 
+#kw-op-length [* | op:LogOp] -> [* | n]
+# How long the op's word is where it is written (compile-time code may have
+# given it another name).
+word kw-op-length
+    let o:LogOp in
+        xi-used @ not if o.n@ ret end
+        o.file@ file-abs-path str-text o.line@ source-line not if 2drop o.n@ ret end
+        o.n@ let a n k in
+            o.col@ 1 - dup a + a! n swap - n!
+            n k < not if a k o.a@ k s= if k ret end end
+            0 k!
+            while k n < if a k + c@ c-space? not else 0 end do k 1 + k! end
+            k 0 == if o.n@ else k end
+        end
+    end
+end
+
 #kw-place [* | warning:KindWarning] -> [*, file, line, column | length]
 # Where the warning is: its op, a name in the text, or the definition.
 word kw-place
@@ -2673,7 +2692,7 @@ word kw-place
         w.op@
         let o:LogOp in
             o if
-                o.file@ o.line@ o.col@ o.kind@ 3 == if o.n@ else 1 end ret
+                o.file@ o.line@ o.col@ o.kind@ 3 == if o kw-op-length else 1 end ret
             end
             w kw-checkpoint? w.what@ 13 != and if w cp-msg-place ret end
             w.what@ dup 0 == over 13 == or if
@@ -2739,6 +2758,7 @@ word kw-report
                                     w.what@ 6 == if
                                         w s tb-take str-text kw-float-error
                                     else
+                                        w.entry@ xi-def-notes
                                         w kw-checkpoint? if "stack-checkpoint" else "kinds" end s tb-take str-text w kw-place lint-report
                                     end
                                 end

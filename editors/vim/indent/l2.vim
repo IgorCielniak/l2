@@ -51,7 +51,7 @@ let s:asm_label = '^\s*[A-Za-z_.$?@][A-Za-z0-9_.$?@#~]*:'
 " The line that ends an :asm body: a } before any ; comment.
 let s:asm_end = '^[^;]*}'
 " A line that may open or close a block (most lines do neither).
-let s:blocky_words = 'word\|static-assert\|if\|for\|while\|begin\|with\|let\|defer\|arena-scope\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|da_foreach\|strlist_foreach\|upto\|range\|try\|enum\|bits\|variant\|private\|func\|fend\|macro\|end\|again\|else\|elif\|;\|:asm\|=>\|block-opener\|q(\|)'
+let s:blocky_words = 'word\|static-assert\|if\|for\|while\|begin\|with\|let\|defer\|arena-scope\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|da_foreach\|strlist_foreach\|upto\|range\|try\|enum\|bits\|variant\|private\|template\|[^ \t]*\.foreach\|func\|fend\|macro\|end\|again\|else\|elif\|;\|:asm\|=>\|block-opener\|q(\|)'
 let s:blocky = '\%#=1\C\%(^\|[ \t]\)\%(' . s:blocky_words . '\)\%([ \t]\|$\)\|[{}]'
 
 " The index of the character closing a string (") or quotation (`) from i
@@ -104,7 +104,8 @@ let s:extra = {}
 let s:func = 0
 
 function! s:Opener(tok) abort
-  return (has_key(s:openers, a:tok) && !has_key(s:own, a:tok)) || has_key(s:extra, a:tok)
+  " (NAME.foreach: containers.sl's loops)
+  return (has_key(s:openers, a:tok) && !has_key(s:own, a:tok)) || has_key(s:extra, a:tok) || a:tok =~# '.\.foreach$'
 endfunction
 
 function! s:Top(st) abort
@@ -203,6 +204,12 @@ function! s:Track(tok, st) abort
     " (a private block: its definitions one level in)
     if tok ==# 'private' && top ==# ''
       call s:Push(a:st, 'P')
+      return
+    endif
+    " (template.sl's block: the same)
+    if tok ==# 'template'
+      call s:Push(a:st, 'P')
+      let a:st.named = 1
       return
     endif
   endif

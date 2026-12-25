@@ -1149,11 +1149,30 @@ end
 # A count of cells, or nil (-1).
 word pm-cells dup 0 < if drop 7 0 else 0 swap end end
 
+#pm-written [* | entry] -> [* | map]
+# {file line column}: where a word ct-parser-inject-as put in the input is
+# written (0: it is no such word).
+word pm-written
+    let e in
+        e def-name-at dup xi-outer if addr-place else drop 0 0 end
+        let f a in
+            f 0 == if 0 ret end
+            map-make let m in
+                m "file" 1 f file-abs-path map-sput
+                m "line" 0 f a file-line-of map-sput
+                m "column" 0 a col-of map-sput
+                m
+            end
+        end
+    end
+end
+
 #pm-def-map [* | entry] -> [* | map]
 # A definition's map in the model: {name kind file line own? in out effect
-# made_by}, in and out the cells it takes and leaves (declared, its
+# doc written made_by}, in and out the cells it takes and leaves (declared, its
 # comment's or those the stack check found; null: not known, out also of a
-# word that does not return), effect its comment's.
+# word that does not return), effect its comment's, doc what
+# ct-definition-set-doc gave it.
 word pm-def-map
     map-make
     let e m in
@@ -1177,6 +1196,8 @@ word pm-def-map
         end
         e fx-read
         fx-ok @ if m "effect" 1 fx-txa @ fx-txn @ ct-str map-sput end
+        e dc-find let da dn in dn if m "doc" 1 da dn ct-str map-sput end end
+        e pm-written let w in w if m "written" 8 w map-sput end end
         e pm-made
         let mk in mk if m "made_by" 8 mk pm-made-by map-sput end end
         m

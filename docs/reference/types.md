@@ -1,7 +1,7 @@
 # Data types
 
-Structs, globals, enums, bit sets and variants, and the words that can be made for a
-type. (Part of the [language reference](README.md).)
+Structs, globals, enums, bit sets and variants, the words that can be made for a
+type, and templates: words and types written once for many types. (Part of the [language reference](README.md).)
 
 - [`struct`, `cstruct` and `cunion`](#struct-cstruct-and-cunion)
   - [Fields of other types](#fields-of-other-types)
@@ -10,6 +10,9 @@ type. (Part of the [language reference](README.md).)
 - [Bit sets (`bits`, `enum.sl`)](#bit-sets-bits-enumsl)
 - [Variants (`variant`, `enum.sl`)](#variants-variant-enumsl)
 - [Words made for a type (`derive.sl`)](#words-made-for-a-type-derivesl)
+- [Templates (`template.sl`)](#templates-templatesl)
+  - [Words a template needs](#words-a-template-needs)
+  - [Makes](#makes)
 
 ## `struct`, `cstruct` and `cunion`
 
@@ -460,3 +463,130 @@ derive-register fields make-fields
 struct Pair field a 8 field b 8 end derive fields
 word main Pair.fields puti cr 0 end      # 2
 ```
+
+## Templates (`template.sl`)
+
+A template is a set of definitions written once, for a type that is named later;
+`make` compiles them for one:
+
+```l2
+import stdlib.sl
+import template.sl
+
+template Stack(T)
+  struct Stack field len i64 field cap i64 field data ptr end
+
+  #Stack.new [* | cap:int] -> [* | s:Stack]
+  word Stack.new
+    Stack.size alloc as Stack let cap s in
+      0 s swap Stack.len! s cap Stack.cap! s cap 8 * alloc Stack.data! s
+    end
+  end
+
+  #Stack.push [*, s:Stack | v:T] -> [*]
+  # Puts v on top.
+  word Stack.push
+    let s:Stack v:T in
+      s.len@ s.cap@ == if
+        s s.data@ s.cap@ 8 * s.cap@ 16 * realloc Stack.data! s s.cap@ 2 * Stack.cap!
+      end
+      v s.data@ s.len@ 8 * + swap ! s s.len@ 1 + Stack.len!
+    end
+  end
+
+  #Stack.pop [* | s:Stack] -> [* | v:T]
+  word Stack.pop let s:Stack in s s.len@ 1 - Stack.len! s.data@ s.len@ 8 * + @ as T end end
+end
+
+struct Point field x i32 field y i32 end
+make Points Stack(Point)
+make Ints Stack(int)
+
+word main
+  Point.size alloc as Point let p in p 3 Point.x! p 4 Point.y!
+    2 Points.new let ps in ps p Points.push ps Points.pop Point.y@ puti cr end    # 4
+  end
+  2 Ints.new let is in 5 for i in is i Ints.push end is Ints.pop puti cr end      # 4
+  0
+end
+```
+
+`template NAME(PARAM ...) [needs PARAM.WORD ...] DEFINITIONS end` keeps the
+definitions and `make NEW NAME(ARGUMENT ...)` compiles them, both at the top level.
+In the code and in the effect comments
+
+- the template's name becomes the new one: `Stack`, `Stack.push`, `&Stack.push`,
+  `s:Stack`, `Stack*`;
+- a parameter becomes its argument: `T`, `v:T`, `T.size`, `&T.eq`, `T*`.
+
+Strings stay as they are. The comment above a word is that of each word made from it:
+its effect gives the word its kinds, so `ps 5 as Fd Points.push` is a warning, and
+its text is what the REPL's `:doc` and an editor show for `Points.push`.
+
+Everything a template defines has its name, `NAME` or `NAME.WORD`: a word called
+otherwise would be defined again by each `make`, and is an error. The other words it
+uses are those of the file the template is in, its private ones (`__x`) too, wherever
+the `make` is. In a template there are definitions, `make`s among them (`make
+Stack.Items Vec(T)`), but no `import`, `private` or `template`.
+
+An argument is the name of a kind of one cell. A struct's is the address of one: a
+`Points` holds addresses, and what they point to is the program's to keep and to free.
+A field for one is a cell, `field v 8`: `field v T` has the struct itself in it when
+`T` is one ([Fields of other types](#fields-of-other-types)), and is then no longer
+one value to read. A `str` is two cells, so it cannot be an argument. A parameter the template uses only
+as a number takes a number: `template Ring(T SIZE)`, `make Last Ring(int 16)`. An
+argument is one name or number; for a container of containers, `make` the inner one
+first and give its name.
+
+### Words a template needs
+
+`needs` names the words of its arguments a template calls:
+
+```l2
+import stdlib.sl
+import derive.sl
+import template.sl
+
+template Pair(T) needs T.eq
+  struct Pair field a 8 field b 8 end
+  #Pair.same? [* | p:Pair] -> [* | flag:flag]
+  word Pair.same? let p:Pair in p.a@ p.b@ T.eq end end
+end
+
+struct Point field x i32 field y i32 end derive eq
+make Two Pair(Point)
+make Ends Pair(int)
+
+word main
+  Ends.size alloc as Ends let e in e 5 Ends.a! e 5 Ends.b! e Ends.same? puti cr end   # 1
+  0
+end
+```
+
+An argument without one is an error at the `make`, which says what is missing and how
+to get it:
+
+```
+error[template-invalid]: template Pair needs Point.eq, which is not defined: `derive eq for Point` makes it (import derive.sl), or define it (as int.eq [*, a | b] -> [* | flag:flag])
+```
+
+A `kind`, an `enum` or a `bits` type without a word of its own takes that of what it
+is over. `template.sl` has `int.eq`, `int.less` and `int.hash` (for any number), and
+`ptr.eq` and `ptr.hash` (the same address); a program can define others, `ptr.less`
+say. A word of the type's own must be defined before the `make` that would else take
+the base's.
+
+### Makes
+
+A `make` with the same name, template and arguments as one before is accepted, in
+another module too, so two modules can each make the `Ints` they use. The same name
+for something else is an error. Words that are made and never called are not in the
+program.
+
+An error or a warning in a made word is shown where it is in the template, with a note
+for the `make`; stack traces and debuggers show the template's lines, under the made
+word's name. Errors of `template` and `make` themselves are `template-invalid`.
+Templates work in the REPL, in `eval` and with `--live`.
+
+[`containers.sl`](stdlib.md) has the usual ones: `Vec`,
+`Queue`, `Map`, `StrMap`, `Set` and `PriorityQueue`.

@@ -44,6 +44,7 @@ global __lf_try         # 1 when except.sl's `try` opens a block, `catch` and `f
                         # text names except.sl and defines no word try)
 global __lf_quot        # 1 when quot.sl's `q(` opens a block its `)` closes (the text defines no word q)
 global __lf_extra       # more words opening blocks: test.sl's, and those the text registers (a string list)
+global __lf_derive      # the line of a derive whose `for` was not read, plus 1
 global __lf_named       # 1 after a token whose next one is a name (word, block-opener): not tracked
 global __lf_lineno      # the line being formatted
 global __lf_elif        # the depths at which an elif waits for the if continuing its chain (a dyn array)
@@ -277,6 +278,8 @@ word __lf_opener?
         a n "struct" streq or a n "cstruct" streq or a n "cunion" streq or
         # (the stdlib's loops: arr.sl, gen.sl)
         a n "foreach" streq or a n "foreachwith" streq or a n "foreach_gen" streq or
+        # (containers.sl's: Points.foreach)
+        a n ".foreach" ends_with? or
         __lf_loops @ if a n "upto" streq or a n "range" streq or a n "da_foreach" streq or a n "strlist_foreach" streq or end
         __lf_try @ if a n "try" streq or end
         # (test.sl's blocks, a text's own block-opener words)
@@ -367,7 +370,10 @@ word __lf_track
         __lf_top 0 == __lf_top 'P' == or if
             a n "enum" streq a n "bits" streq or a n "variant" streq or if 'N' __lf_push 1 __lf_named! ret end
         end
-        a n "word" streq a n "block-opener" streq or if 1 __lf_named! end
+        a n "word" streq a n "block-opener" streq or a n "_block-opener" streq or if 1 __lf_named! end
+        # (derive.sl's `derive eq for Point`, at the top level: a name after it)
+        a n "derive" streq __lf_top dup 0 == swap 'P' == or and if __lf_lineno @ 1 + __lf_derive! ret end
+        a n "for" streq __lf_derive @ __lf_lineno @ 1 + == and if 0 __lf_derive! 1 __lf_named! ret end
         # (an elif: the first if after it in its block, the blocks of the
         # condition between them closed, continues its chain, opening no
         # block: the chain's end closes the first if's)
@@ -376,6 +382,8 @@ word __lf_track
         a n "match" streq if 'M' __lf_push ret end
         # (a private block, at the top level: its definitions one level in)
         a n "private" streq __lf_depth 0 == and if 'P' __lf_push ret end
+        # (template.sl's block: the same)
+        a n "template" streq __lf_top dup 0 == swap 'P' == or and if 'P' __lf_push 1 __lf_named! ret end
         # (static-assert CODE "message" end, at the top level: after a
         # condition in a definition it is a word)
         a n "static-assert" streq __lf_top dup 0 == swap 'P' == or and if 'e' __lf_push ret end
@@ -778,7 +786,7 @@ word l2fmt_format
         __lf_loops a n "word upto" __lf_defines? a n "word range" __lf_defines? or not !
         __lf_try a n "word try" __lf_defines? not a n "except.sl" contains? and !
         __lf_quot a n "word q" __lf_defines? not !
-        0 __lf_named!
+        0 __lf_named! 0 __lf_derive!
         a n __lf_extras
         __lf_stack @ dup if da_free else drop end
         16 da_new __lf_stack!

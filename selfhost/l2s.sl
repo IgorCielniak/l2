@@ -3234,7 +3234,12 @@ word lg-op
     lg-on @ ao-n @ 0 > and if tok @ ao-find else 0 end
     dup if
         dup Origin.kind@ 0 == if
-            Origin.from@ as TokenValue dup TokenValue.line@ swap TokenValue.col@ lg-at ret
+            # (in the file the token is from)
+            Origin.from@ as TokenValue let t:TokenValue in
+                file @ t.file@ dup if file over ! end drop
+                let f in t.line@ t.col@ lg-at file f ! end
+            end
+            ret
         end
     end
     drop
@@ -3449,7 +3454,10 @@ end
 word last-def-elsewhere?
     bd-read-e @ if tok @ bd-read-a @ >= tok @ bd-read-e @ <= and if 0 ret end end
     last-def @ dup 0 == if ret end
-    lw-rec Def.file@ file @ !=
+    lw-rec Def.file@
+    # (both of what ct-parser-inject-as put in the input: the file they were written in)
+    xi-used @ if dup tok @ addr-place drop == if drop 0 ret end end
+    file @ !=
 end
 
 #lw-note [* | entry] -> [*]
@@ -5871,7 +5879,7 @@ word fx-report
                     ct-tb-n @
                     let s in
                         pa pn tb-append best Entry.name@ best Entry.name_len@ tb-append "' " tb-append
-                        best fx-rec off + @ str-text tb-append "\n" tb-append
+                        best fx-rec off + @ str-text tb-append best xi-def-tb "\n" tb-append
                         ca cn ct-tb s + ct-tb-n @ s - best def-place chk-notice
                         ct-tb-n s !
                     end
@@ -6451,7 +6459,7 @@ word ct-call-sites-of
                                     "[stack-check] warning: in '" tb-append e.name@ e.name_len@ tb-append
                                     "': '" tb-append a n tb-append "' needs " tb-append ci tb-dec
                                     " value" tb-append ci plural-s tb-append ", but only " tb-append
-                                    d tb-dec " on the stack\n" tb-append
+                                    d tb-dec " on the stack" tb-append e xi-def-tb "\n" tb-append
                                     let s in
                                         "warning-stack-check" ct-tb s + ct-tb-n @ s -
                                         p.file@ p.line@ p.col@ chk-notice
@@ -6588,7 +6596,7 @@ word call-sites-of
                                                             "[stack-check] warning: in '" tb-append e.name@ e.name_len@ tb-append
                                                             "': '" tb-append a n tb-append "' needs " tb-append ci tb-dec
                                                             " value" tb-append ci plural-s tb-append ", but only " tb-append
-                                                            d tb-dec " on the stack\n" tb-append
+                                                            d tb-dec " on the stack" tb-append e xi-def-tb "\n" tb-append
                                                             let s in
                                                                 "warning-stack-check" ct-tb s + ct-tb-n @ s -
                                                                 e p cs-place chk-notice
@@ -6615,7 +6623,7 @@ word call-sites-of
             pass 1 == opt-nofx @ not and declared and dk and known 0 >= and d dout != and if
                 ct-tb-n @
                 "[stack-check] warning: '" tb-append e.name@ e.name_len@ tb-append "' declares " tb-append dout tb-dec
-                " output" tb-append dout plural-s tb-append " but leaves " tb-append d tb-dec "\n" tb-append
+                " output" tb-append dout plural-s tb-append " but leaves " tb-append d tb-dec e xi-def-tb "\n" tb-append
                 let s in
                     "warning-stack-check" ct-tb s + ct-tb-n @ s - e def-place chk-notice
                     ct-tb-n s !
@@ -6630,52 +6638,61 @@ end
 #ct-effects [*] -> [*, addr:ptr | n:int]
 # The compile-time built-ins' effects, a line "NAME IN OUT" each.
 word ct-effects
-    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-find-ops 2 1\nct-file-words 1 1\nct-lint-define 2 0\nct-lint-warn 3 0\nct-source-token 1 1\nct-def-made-by 1 1\nct-type-last 0 1\nct-program-events? 0 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-kinds 2 1\nct-definition-kinds 1 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-program-at-start 1 0\nct-program-frame-table 0 0\nct-program-point-code 2 0\nct-program-points 0 1\nct-file-write 2 1\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
+    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-find-ops 2 1\nct-file-words 1 1\nct-lint-define 2 0\nct-lint-warn 3 0\nct-source-token 1 1\nct-def-made-by 1 1\nct-type-last 0 1\nct-program-events? 0 1\nct-parser-definition 0 1\nct-parser-register-definition-form 1 0\nct-parser-collect-definitions 0 2\ntoken-comment 1 1\nct-definition-set-doc 2 0\nct-definition-doc 1 1\nct-parser-inject-as 4 0\nstring-slice 3 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-kinds 2 1\nct-definition-kinds 1 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-program-at-start 1 0\nct-program-frame-table 0 0\nct-program-point-code 2 0\nct-program-points 0 1\nct-file-write 2 1\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
 end
 # END CT EFFECTS
 
 #ct-effect [*, addr:ptr | n:int] -> [*, in, out | flag:flag]
 # A compile-time built-in's effect (flag 0: none).
 word ct-effect
-    ct-effects ct-effect-line
+    ct-effect-at
     dup 0 == if 0 0 ret end
     20 fx-num drop drop 1 + 20 fx-num drop drop drop 1
 end
 
-#ct-effect-line [*, name, name-n:int, text | text-n:int] -> [* | addr:ptr]
-# What follows the name and a space, on the text's line that starts with
-# them (0: none does).
-:asm ct-effect-line [*, name:rsi, nn:rdx, p:ptr:rdi | tn:rcx] -> [* | addr:ptr:rax] {
-    add rcx, rdi                    ; the text's end
-.line:
-    lea r8, [rdi + rdx]
-    cmp r8, rcx
-    jae .none
-    cmp byte [r8], ' '
-    jne .next
-    xor r9d, r9d
-.byte:
-    cmp r9, rdx
-    jae .found
-    mov al, [rdi + r9]
-    cmp al, [rsi + r9]
-    jne .next
-    inc r9
-    jmp .byte
-.next:
-    cmp rdi, rcx
-    jae .none
-    inc rdi
-    cmp byte [rdi - 1], 10
-    jne .next
-    jmp .line
-.found:
-    lea rax, [r8 + 1]
-    jmp .done
-.none:
-    xor eax, eax
-.done:
-} ;
+global ce-tab           # the lines of ct-effects by their names' hashes: 2048 cells, a
+                        # line's address or 0, the next cell when one is taken
+
+#ce-slot [*, addr:ptr | n:int] -> [* | slot:int]
+word ce-slot 0xcbf29ce484222325 -rot fnv-bytes dup 32 shr bxor 2047 band end
+
+#ce-fill [*] -> [*]
+# The table made, at the first name looked for.
+word ce-fill
+    2048 8 * zero-pages ce-tab!
+    ct-effects over +
+    let p e in
+        while p e < do
+            p
+            while p c@ ' ' != do p 1 + p! end
+            let line in
+                line p line - ce-slot let i in
+                    while ce-tab @ i 8 * + @ do i 1 + 2047 band i! end
+                    ce-tab @ i 8 * + line !
+                end
+            end
+            while p e < if p c@ '\n' != else 0 end do p 1 + p! end
+            p 1 + p!
+        end
+    end
+end
+
+#ct-effect-at [*, addr:ptr | n:int] -> [* | addr':ptr]
+# What follows the name and a space on its line of ct-effects (0: it has none).
+word ct-effect-at
+    ce-tab @ 0 == if ce-fill end
+    let a n in
+        a n ce-slot let i in
+            begin
+                ce-tab @ i 8 * + @ let line in
+                    line 0 == if 0 ret end
+                    line n + c@ ' ' == if line n a n s= else 0 end if line n + 1 + ret end
+                end
+                i 1 + 2047 band i!
+            again
+        end
+    end
+end
 
 #lint-must-use [*, op | next] -> [*]
 # must-use: the next op a drop or 2drop of the result of the op's call of
@@ -7800,6 +7817,15 @@ inline :asm dg-pemit [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x3518] }
 # The parser's notes: the definition and the macro being read, the block
 # open
 word context-notes
+    context-def-notes
+    xr-n @ if
+        dg-pemit @ dup 0 == if drop dg-emit @ end
+        dup if def-name-at else drop tok @ end xi-notes
+    end
+end
+
+#context-def-notes [*] -> [*]
+word context-def-notes
     ct-tb-n @
     let s in
         dg-pemit @ if
@@ -7853,6 +7879,7 @@ end
 word fail-at
     unmute
     bd-read-e @ if body-fail-place end
+    xi-used @ if xi-fail-place end
     rec-f file @ ! rec-ln tok-line @ !
     let ma mn xa xn f ln in
         # (the words compile-time code runs end: the error unwinds them)
@@ -13555,7 +13582,7 @@ word dfr-frame-linked
         3 li-with
         wdepth wdepth @ 1 + !
         wpos wdepth @ Place.[]
-        let w:Place in tok-line @ w.line! tok-column w.col! end
+        let w:Place in tok-at w.col! w.line! end
         wdepth @ s.withs!
         new-label
         let lb in
@@ -13602,7 +13629,7 @@ word dfr-frame
         end
         wdepth wdepth @ 1 + !
         wpos wdepth @ Place.[]
-        let w:Place in tok-line @ w.line! tok-column w.col! end
+        let w:Place in tok-at w.col! w.line! end
         wdepth @ s.withs!
         lk if
             new-label
@@ -13835,7 +13862,7 @@ word dfb-new
     dfb-n @ dfb-cap @ >= if dfb-cap @ 2 * dfb-cap! dfb-tab @ dfb-cap @ DeferBody.size * hrealloc dfb-tab! end
     dfb-tab @ dfb-n @ DeferBody.[]
     let b:DeferBody in
-        -1 b.first! -1 b.end! file @ b.file! tok-line @ b.line! tok-column b.col! 5 b.len!
+        -1 b.first! -1 b.end! file @ b.file! tok-at b.col! b.line! 5 b.len!
     end
     1 dfb-n+!
     dfb-n @
@@ -15589,7 +15616,7 @@ word compile-while
         done branch
         blk-type 1 !
         # (its body opens at the do)
-        open-line tok-line @ ! open-col tok-column !
+        tok-at open-col swap ! open-line swap !
         lg-fo -1 !
         top done 0 loop-body
         lg-fo ofo !
@@ -16363,7 +16390,7 @@ word compile-token
         ct-tb-n @
         let s in
             "[parser-word-pointer-invalid] missing word name after '&' at " tb-append
-            tok-line @ tb-dec ":" tb-append tok-column tb-dec
+            tb-tok-at
             s tb-take str-text fail-here
         end
     end
@@ -16605,9 +16632,9 @@ word block-body
         dup 0 BlockFrame.frame!
         dup blk-type @ BlockFrame.type!
         dup line BlockFrame.given!
-        dup open-line @ if open-line @ else tok-line @ end BlockFrame.line!
         dup wdepth @ BlockFrame.withs!
-        open-col @ if open-col @ else tok-column end BlockFrame.col!
+        open-line @ if open-line @ open-col @ else tok-at end
+        let f:BlockFrame l c in l f.line! c f.col! end
         open-line 0 ! open-col 0 !
         blk-type 0 !
         popped-n 0 !
@@ -16657,7 +16684,7 @@ end
 
 word put-list-begin
     lst-n @ 8 * lsts + ctl-n @ !
-    lstp lst-n @ Place.[] dup tok-line @ Place.line! tok-column Place.col!
+    tok-at lstp lst-n @ Place.[] let l c p:Place in l p.line! c p.col! end
     lst-n lst-n @ 1 + !
     # (its text an op of its own, marked: --dump-cfg's list_begin)
     opt-cfg @ rc-st? and if rc-flush end
@@ -17372,7 +17399,7 @@ word number-test
                     let s in
                         "[match-pattern-invalid] the range '" tb-append a n tb-append
                         "' does not fit in 64 bits (the range is -9223372036854775808 .. 18446744073709551615) at " tb-append
-                        tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                        tb-tok-at
                         s tb-take str-text fail-here
                     end
                 end
@@ -17715,7 +17742,7 @@ word compile-match-clauses
             # (the match block is open)
             ctl ctl-n @ Block.[] 2 Block.kind!
             ctl-fr ctl-n @ BlockFrame.[]
-            dup 5 BlockFrame.type! dup dsp-line @ BlockFrame.line! dsp @ col-of BlockFrame.col!
+            dup 5 BlockFrame.type! dsp-at let f:BlockFrame l c in l f.line! c f.col! end
             ctl-n ctl-n @ 1 + !
             ct-tb-n @
             let s in
@@ -17764,7 +17791,7 @@ word compile-match-clauses
                         ctl-n ctl-n @ 1 - !
                         break
                     end
-                    tok-line @ pl! tok-column pc!
+                    tok-at pc! pl!
                     "|" tok= if
                         na 1 + na! 0 nt! 0 ne! 1 ex!
                         key 2 mk-byte+ key!
@@ -18166,7 +18193,7 @@ word macro-body
                     fr 1 + fr!
                     mb-blocks fr MacroBlock.[]
                     let b:MacroBlock in
-                        tok-line @ b.line! tok-column b.col! 9 b.kind!
+                        tok-at b.col! b.line! 9 b.kind!
                     end
                 end
                 "]" tok= lists 0 > and if
@@ -18239,7 +18266,7 @@ word macro-body
                     mb-blocks fr MacroBlock.[]
                     let b:MacroBlock in
                         b.kind@ 0xff band 9 != if
-                            tok-line @ b.line! tok-column b.col!
+                            tok-at b.col! b.line!
                             b.kind@ 0xff bnot band 2 bor b.kind!
                         end
                     end
@@ -18279,7 +18306,7 @@ word macro-body
                     fr 1 + fr!
                     mb-blocks fr MacroBlock.[]
                     let b:MacroBlock in
-                        tok-line @ b.line! tok-column b.col!
+                        tok-at b.col! b.line!
                         "while" tok= if 1 elif "if" tok= if 3 elif "for" tok= if 4 else
                         "begin" tok= if 5 elif "with" tok= if 6 else mb-block-kind end end b.kind!
                     end
@@ -18381,7 +18408,7 @@ word mb-match-check
             ct-tb-n @
             let s in
                 "[match-pattern-invalid] 'match' must be followed by a '[pattern] =>' clause at " tb-append
-                tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                tb-tok-at
                 s tb-take str-text fail-here
             end
         end
@@ -22092,14 +22119,17 @@ word ns-global-words
 end
 
 #ns-enum-word? [*, addr:ptr | n:int] -> [* | flag:flag]
-# The word of one of enum.sl's forms.
+# The word of one of enum.sl's or template.sl's forms, or kind.
 word ns-enum-word?
-    let a n in a n "enum" s= a n "bits" s= or a n "variant" s= or a n "kind" s= or end
+    let a n in
+        a n "enum" s= a n "bits" s= or a n "variant" s= or a n "kind" s= or
+        a n "template" s= or a n "make" s= or
+    end
 end
 
 #ns-enum? [*, s:ptr, t, e, lo | col:int] -> [* | flag:flag]
-# The token s..t (e the text's end, lo its start) is kind, or enum, bits or
-# variant (enum.sl's forms), declaring the name after it on its line: first on its
+# The token s..t (e the text's end, lo its start) is kind, or enum, bits,
+# variant, template or make (forms of enum.sl and template.sl), declaring the name after it on its line: first on its
 # line, at most col columns in (a word's body, where bits may be a local,
 # is further in).
 word ns-enum?
@@ -26674,7 +26704,7 @@ word ctb-push
     ctb-tab @ 0 == if "ctb-tab" grow-table ctb-tab swap ! end
     ctb-tab @ ctb-n @ CtBlock.[]
     let k b:CtBlock in
-        k b.kind! tok-line @ b.line! tok-column b.col! 0 b.merged!
+        k b.kind! tok-at b.col! b.line! 0 b.merged!
     end
     ctb-n ctb-n @ 1 + !
 end
@@ -26750,7 +26780,7 @@ word ct-if
             drop
             merged if och 1 - elif pv-c? if pv-clab else -1 end
             ctb-top
-            let b:CtBlock in 2 b.kind! tok-line @ b.line! tok-column b.col! end
+            let b:CtBlock in 2 b.kind! tok-at b.col! b.line! end
             cg-n @
             let e jp in
                 "jump" 2 e pv-cop-lab "label" 1 f pv-cop-lab
@@ -26812,7 +26842,7 @@ word ct-while
     cg-cont cg-n @ !
     ct-seq 2 ct-expect
     ctb-top
-    let b:CtBlock in 4 b.kind! tok-line @ b.line! tok-column b.col! end
+    let b:CtBlock in 4 b.kind! tok-at b.col! b.line! end
     "branch_zero" 6 pv-ce @ pv-cop-lab
     cg-n @
     let jz in
@@ -26958,7 +26988,7 @@ word li-k-check
             ct-tb-n @
             let s in
                 "[parser-loop-control-outside-loop] 'loop-index' outside a loop at " tb-append
-                tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                tb-tok-at
                 s tb-take str-text fail-tok
             end
         end
@@ -27202,7 +27232,7 @@ word ct-with
         again
         # (the block opened at its `in`)
         ctb-top
-        let b:CtBlock in tok-line @ b.line! tok-column b.col! end
+        let b:CtBlock in tok-at b.col! b.line! end
         pv-c? if
             ct-tb-n @ "__with_enter_" tb-append n tb-dec pv-cop-made
             n for
@@ -27378,7 +27408,7 @@ word ct-let
             "[parser-let-invalid] 'let' without names: write 'let a b in ... end'" fail-tok
         end
         ctb-top
-        let b:CtBlock in tok-line @ b.line! tok-column b.col! end
+        let b:CtBlock in tok-at b.col! b.line! end
         pv-c? if
             ct-tb-n @ "__with_enter_" tb-append cells tb-dec pv-cop-made
             cells for
@@ -30698,7 +30728,7 @@ word pat-fail
         ct-tb-n @
         let s in
             "[match-pattern-invalid] " tb-append ma mn tb-append " at " tb-append
-            tok-line @ tb-dec ":" tb-append tok-column tb-dec
+            tb-tok-at
             s tb-take str-text fail-here
         end
     end
@@ -31008,7 +31038,7 @@ word match-header
             ct-tb-n @
             let s in
                 "[match-pattern-invalid] empty alternative in pattern at " tb-append
-                tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                tb-tok-at
                 s tb-take str-text fail-here
             end
         end
@@ -31043,7 +31073,7 @@ word match-header
                                     ct-tb-n @
                                     let s in
                                         "[match-pattern-invalid] the alternatives of a pattern must bind the same names at "
-                                        tb-append tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                                        tb-append tb-tok-at
                                         s tb-take str-text fail-here
                                     end
                                 end
@@ -31117,7 +31147,7 @@ word ct-match
                 ct-tb-n @
                 let s in
                     "[match-pattern-invalid] the default clause '[_]' must be the last clause at " tb-append
-                    tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                    tb-tok-at
                     s tb-take str-text fail-here
                 end
             end
@@ -31137,7 +31167,7 @@ word ct-match
                         ct-tb-n @
                         let s in
                             "[match-pattern-invalid] the default clause '[_]' takes no guard at " tb-append
-                            tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                            tb-tok-at
                             s tb-take str-text fail-here
                         end
                     end
@@ -31158,7 +31188,7 @@ word ct-match
                                     ct-tb-n @
                                     let s in
                                         "[match-pattern-invalid] '[_] => _' was removed; an empty default body passes input through at "
-                                        tb-append tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                                        tb-append tb-tok-at
                                         s tb-take str-text fail-here
                                     end
                                 end
@@ -42272,7 +42302,7 @@ word xr-add
     let s e ka kn na nn ta tn d t r:Region in
         s r.start! e r.end! ka r.kind! kn r.kind_len!
         na r.name! nn r.name_len! ta r.trig! tn r.trig_len!
-        d r.entry! t r.template! 0 r.parent!
+        d r.entry! t r.template! 0 r.parent! 0 r.lines!
     end
 end
 
@@ -42323,7 +42353,7 @@ end
 
 #xr-scan [*, addr:ptr, tab:ptr | n:int] -> [* | region:Region]
 # The latest of the n regions with the address in it (0: none).
-# (Region is 96 bytes, its start at 0 and end at 8)
+# (Region is 104 bytes, its start at 0 and end at 8)
 :asm xr-scan [*, addr:ptr:rsi, tab:ptr:rdi | n:int:rcx] -> [* | region:Region:rax] {
 .block:
     test rcx, rcx
@@ -42333,7 +42363,7 @@ end
     mov r8, [rdi + rdx*8]
     mov edx, ecx
     and edx, 4095
-    imul rax, rdx, 96
+    imul rax, rdx, 104
     add rax, r8
 .next:
     cmp rsi, [rax]
@@ -42343,7 +42373,7 @@ end
 .no:
     dec rcx
     jz .none
-    sub rax, 96
+    sub rax, 104
     cmp rax, r8
     jae .next
     jmp .block
@@ -42425,6 +42455,8 @@ word addr-chain
                     l t d 1 + addr-chain
                 end
             end
+            # (after those of the token it was put there for)
+            r.lines@ if l r.trig@ d 1 + addr-chain end
             r
             let p:Region in
                 while p do
@@ -49983,6 +50015,9 @@ word ct-builtin-id
         ["ct-type-last"] => 421 ["ct-program-events?"] => 422
         ["ct-program-at-start"] => 423 ["ct-program-frame-table"] => 424
         ["ct-program-point-code"] => 425 ["ct-program-points"] => 426 ["ct-file-write"] => 427
+        ["ct-parser-definition"] => 440 ["ct-parser-register-definition-form"] => 441
+        ["ct-parser-collect-definitions"] => 442 ["token-comment"] => 443
+        ["ct-definition-set-doc"] => 444 ["ct-definition-doc"] => 445 ["ct-parser-inject-as"] => 446 ["string-slice"] => 447
         ["ct-kind-define"] => 373 ["ct-kind-info"] => 374
         ["ct-definition-set-kinds"] => 375 ["ct-definition-kinds"] => 376 ["ct-struct-record"] => 377
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
@@ -50976,6 +51011,7 @@ word b-inject
         hk-name @ if
             2dup "token-hook" hk-name @ str-text hk-ta @ hk-tn @ 0 -1 xr-add
         end
+        xi-name @ if 2dup xi-region end
         push-input
         mdepth @ 0x7fffffffffff band 40 + 1 !
     end
@@ -51102,6 +51138,8 @@ word add-builtins
         "ct-lint-define ct-lint-warn ct-def-find-ops ct-file-words ct-source-token ct-def-made-by ct-type-last ct-program-events? " pa pn l add-builtin-names
         "ct-program-at-start ct-program-frame-table ct-program-point-code ct-program-points ct-file-write " pa pn l add-builtin-names
         "ct-parser-slice ct-parser-tail ct-parser-unregister-block-opener " pa pn l add-builtin-names
+        "ct-parser-definition ct-parser-register-definition-form ct-parser-collect-definitions " pa pn l add-builtin-names
+        "token-comment ct-definition-set-doc ct-definition-doc ct-parser-inject-as string-slice " pa pn l add-builtin-names
         "ct-recovery-get-restore-point ct-recovery-get-retry-limit ct-recovery-jump " pa pn l add-builtin-names
         "ct-recovery-list-restore-points ct-recovery-resume " pa pn l add-builtin-names
         "ct-recovery-set-retry-limit ct-rewrite-add-grammar " pa pn l add-builtin-names
@@ -53162,6 +53200,8 @@ word ct-builtin
         [421] => 6 b-lint [422] => 7 b-lint
         [423] => b-program-at-start [424] => b-program-frame-table
         [425] => b-program-point-code [426] => b-program-points [427] => b-file-write
+        [440] => 0 b-expand [441] => 1 b-expand [442] => 2 b-expand [443] => 3 b-expand
+        [444] => 4 b-expand [445] => 5 b-expand [446] => 6 b-expand [447] => 7 b-expand
         [370] => b-local-kind [371] => b-collect-block [372] => b-scope-on-exit
         [373] => b-kind-define [374] => b-kind-info
         [375] => b-def-set-kinds [376] => b-def-kinds [377] => b-struct-record
@@ -53653,12 +53693,17 @@ word repl-depth-word
     end
 end
 
-#repl-assert? [*, text:ptr, a:ptr | n:int] -> [* | flag:flag]
-# The word is a static-assert that starts its line: it goes on to an end
-# (after a condition it is the built-in).
-word repl-assert?
-    let t a n in
-        a n "static-assert" s= not if 0 ret end
+#repl-form? [*, text:ptr, end:ptr, a:ptr | n:int] -> [* | flag:flag]
+# The word starts its line and a form that goes on to an end: a static-assert
+# (after a condition it is the built-in), or a struct, enum or template with
+# its name after it.
+word repl-form?
+    let t e a n in
+        a n "static-assert" s= not if
+            a n "struct" s= a n "cstruct" s= or a n "cunion" s= or a n "enum" s= or
+            a n "bits" s= or a n "variant" s= or a n "template" s= or a n "private" s= or not if 0 ret end
+            a n + e < if a n + c@ dup ' ' == swap '\t' == or a n "private" s= or else 0 end not if 0 ret end
+        end
         while a t > if a 1 - c@ '\n' != else 0 end do
             a 1 - a!
             a c@ ' ' == a c@ '\t' == or not if 0 ret end
@@ -53681,7 +53726,7 @@ word repl-depth
                 c 0 == c ' ' == or c '\n' == or c '\t' == or c '\r' == or
                 c '"' == or c '\'' == or c '#' == or if
                     i ts > if a ts + i ts - depth repl-depth-word depth! end
-                    a a ts + i ts - repl-assert? if depth 1 + depth! end
+                    a a n + a ts + i ts - repl-form? if depth 1 + depth! end
                     c '"' == c '\'' == or if
                         i 1 + i!
                         while i n < if a i + c@ c != else 0 end do
@@ -54438,7 +54483,9 @@ word rp-doc
                     end
                 end
                 found if ret end
-                # (no comment: the cells ct-definition-set-effect declared)
+                # (no comment: what compile-time code gave it)
+                eff if wa wn ks-find dup if dup GivenEffect.text@ swap GivenEffect.text_len@ else 0 end else e dc-find end
+                dup if out-text "\n" out-text ret end 2drop
                 eff if e effect-of else 0 end
                 dup if
                     ct-tb-n @
@@ -59843,7 +59890,7 @@ word compile-forms
                 ct-tb-n @
                 let s in
                     "[parser-priority-invalid] invalid priority '" tb-append tok @ tok-len @ tb-append "' at " tb-append
-                    tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                    tb-tok-at
                     s tb-take str-text fail
                 end
             end
@@ -60007,17 +60054,18 @@ end
 
 #tb-tok-at [*] -> [*]
 # "LINE:COLUMN" of the token.
-word tb-tok-at tok-line @ tb-dec ":" tb-append tok-column tb-dec end
+word tb-tok-at tok-at swap tb-dec ":" tb-append tb-dec end
 
 #tb-dsp-at [*] -> [*]
 # And of the token dispatched.
-word tb-dsp-at dsp-line @ tb-dec ":" tb-append dsp @ col-of tb-dec end
+word tb-dsp-at dsp-at swap tb-dec ":" tb-append tb-dec end
 
 # A token outside a definition that is no form, an error of the emission (the
 # first, reported once the input is read)
 word top-form
     tl-file @ 0 == if
         tl-tok tok @ ! tl-len tok-len @ ! tl-line tok-line @ ! tl-file file @ ! tl-col tok-column !
+        xi-used @ if tok-place let l c f in f if tl-line l ! tl-col c 1 + ! tl-file f ! end end end
     end
 end
 
@@ -64508,6 +64556,31 @@ word rc-copy-end
     let kind op:CodeOp in kind op.kind! 0x3fffffff op.x! op rc-emit-op end
 end
 
+global rc-copy-tail   # the op being written is the last of an inline copy in tail position
+
+#rc-last-op? [*, ops:ptr, n:int | i:int] -> [* | flag:flag]
+# Nothing but labels and the return comes after op i of an inline word's ops.
+word rc-last-op?
+    let p n i in
+        begin
+            i 1 + i!
+            i n >= if 1 ret end
+            p i CodeOp.[] CodeOp.kind@ let k in
+                k 14 == if 1 ret end
+                k 10 == k 4 == or k 15 == or not if 0 ret end
+            end
+        again
+    end
+end
+
+#rc-copy-tail? [*] -> [* | flag:flag]
+# The inline word about to be copied is called in tail position (not with
+# --coverage or --annot, whose points are at the calls' returns).
+word rc-copy-tail?
+    opt-cov @ opt-annot @ or if 0 ret end
+    rc-dep @ if rc-copy-tail @ else rc-tail? end
+end
+
 #rc-expand [* | entry:Entry] -> [*]
 # An inline word's ops in place of its call, its labels its own.
 word rc-expand
@@ -64517,8 +64590,8 @@ word rc-expand
     rc-isp @ 64 >= if rc-isp @ dup 1 - band 0 == if
         rc-istk rc-istk @ rc-isp @ 2 * 8 * hrealloc !
     end end
-    rc-sfx @
-    let e ss in
+    rc-sfx @ rc-copy-tail?
+    let e ss tail in
         rc-istk @ rc-isp @ 8 * + e !
         rc-isp rc-isp @ 1 + !
         rc-inl rc-inl @ 1 + ! rc-sfx rc-inl @ !
@@ -64530,6 +64603,7 @@ word rc-expand
             0
             while i n < do
                 p i CodeOp.[]
+                tail if p n i rc-last-op? else 0 end rc-copy-tail!
                 dup CodeOp.kind@ dup 4 == swap 15 == or if
                     drop
                 elif dup CodeOp.kind@ 14 == if
@@ -64547,6 +64621,7 @@ word rc-expand
         rc-dep rc-dep @ 1 - !
         rc-sfx ss !
         rc-isp rc-isp @ 1 - !
+        tail rc-copy-tail!
     end
 end
 
@@ -64555,9 +64630,9 @@ end
 # code (what follows it, through labels and jumps, is a return): a jump
 # to it in place of the call.
 word rc-tail?
-    rc-dep @ if 0 ret end
     # (--leak-check names the words on the way: every call returns)
     opt-leak @ if 0 ret end
+    rc-dep @ if rc-copy-tail @ ret end
     rc-ei @ 1 + 0
     let j hops in
         begin
@@ -66318,8 +66393,12 @@ word rc-call
             # (the builtin syscall takes the literals before it)
             sc-act @ if e dict == sc-flush sc-forget end
             e dict == if rc-syscall ret end
-            e rc-word-kind? rc-tail? and e rc-kept-call? not and if
+            # (a word's call of itself in its own copy stays a call: one without
+            # an end overflows the stack, which is told, and does not hang)
+            e rc-word-kind? rc-tail? and e rc-kept-call? not and
+            rc-dep @ if e rc-copying? not and end if
                 "    jmp " type a n put-name nl
+                rc-dep @ if ret end
                 rc-ei @ 1 + rc-en @ < if
                     rc-ep @ rc-ei @ 1 + CodeOp.[] CodeOp.kind@ 14 == if rc-ei rc-ei @ 1 + ! end
                 end
@@ -85932,6 +86011,9 @@ import l2s_meta.sl
 
 # printf's %v
 import l2s_fmt.sl
+
+# What libraries that make definitions from others need
+import l2s_expand.sl
 
 # (the last: see l2s-vars-decl)
 global l2s-globals-end

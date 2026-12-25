@@ -13,8 +13,8 @@ rules. Each chapter can be read alone.
 - [Definitions](definitions.md): words, macros and constants, and what can be
   written next to them.
 - [Kinds](kinds.md): names for what a cell holds, and the check that uses them.
-- [Data types](types.md): structs, globals, enums, bit sets and variants, and the
-  words that can be made for a type.
+- [Data types](types.md): structs, globals, enums, bit sets and variants, the
+  words that can be made for a type, and templates.
 - [Control words](control.md): decisions, loops and `match`.
 - [Locals and scopes](locals.md): names for values (`let`, `with`), and code that
   runs when a block is left (`defer`, `arena-scope`).

@@ -1138,3 +1138,13 @@ word variant
 end
 immediate
 compile-only
+
+#__en-forms [*] -> [*]
+# ct-parser-collect-definitions takes them as they are.
+word __en-forms
+    "enum" ct-parser-register-definition-form
+    "bits" ct-parser-register-definition-form
+    "variant" ct-parser-register-definition-form
+end
+compile-only
+compile-time __en-forms

@@ -5,6 +5,7 @@
   (struct_definition)
   (static_assert)
   (private_block)
+  (template_block)
   (enum_definition)
   (variant_definition)
   (if_block)

@@ -535,6 +535,40 @@ word main 1 Point.show Point.max + end
     8 result "Point.show" assert-not-contains
 end
 
+test "a template's words: their documentation, their place in the template"
+    begin-session
+    "ws/tpl.sl" "import stdlib.sl
+import template.sl
+# One T.
+template Box(T)
+    struct Box field v T end
+    #Box.get [* | b:Box] -> [* | v:T]
+    # The T in it.
+    word Box.get Box.v@ end
+end
+make IB Box(int)
+word main 8 alloc let b:IB in b 5 IB.v! b IB.get end end
+" write-scratch 2drop
+    "tpl.sl" open-doc
+    2 "textDocument/codeAction" "{\"textDocument\":" "tpl.sl" doc str_cat
+    ",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}},\"context\":{\"diagnostics\":[]}}"
+    str_cat request
+    3 "textDocument/hover" "tpl.sl" 10 47 at request
+    4 "textDocument/definition" "tpl.sl" 10 47 at request
+    5 "textDocument/hover" "tpl.sl" 9 9 at request
+    7 "textDocument/definition" "tpl.sl" 9 9 at request
+    6 "textDocument/completion" "tpl.sl" 10 47 at request
+    end-session
+    3 result "IB.get [* | b:IB] -> [* | v:int]" assert-contains
+    3 result "The int in it." assert-contains
+    3 result "made by `make` at tpl.sl:10" assert-contains
+    # (the word in the template; the template)
+    4 result "\"line\":7,\"character\":9" assert-contains
+    5 result "One T." assert-contains
+    7 result "\"line\":3,\"character\":9" assert-contains
+    6 result "\"label\":\"IB.get\"" assert-contains
+end
+
 test "a failed compile keeps the words the last good one made"
     begin-session
     "ws/keep.sl" "import stdlib.sl\nword mk \"word made 1 end\" \"<mk>\" ct-tokenizer-run list>syntax emit end immediate compile-only\nmk\nword main made end\n" write-scratch 2drop

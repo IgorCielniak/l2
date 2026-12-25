@@ -53486,12 +53486,17 @@ word repl-depth-word
     end
 end
 
-#repl-assert? [*, text:ptr, a:ptr | n:int] -> [* | flag:flag]
-# The word is a static-assert that starts its line: it goes on to an end
-# (after a condition it is the built-in).
-word repl-assert?
-    let t a n in
-        a n "static-assert" s= not if 0 ret end
+#repl-form? [*, text:ptr, end:ptr, a:ptr | n:int] -> [* | flag:flag]
+# The word starts its line and a form that goes on to an end: a static-assert
+# (after a condition it is the built-in), or a struct, enum or template with
+# its name after it.
+word repl-form?
+    let t e a n in
+        a n "static-assert" s= not if
+            a n "struct" s= a n "cstruct" s= or a n "cunion" s= or a n "enum" s= or
+            a n "bits" s= or a n "variant" s= or a n "template" s= or a n "private" s= or not if 0 ret end
+            a n + e < if a n + c@ dup ' ' == swap '\t' == or a n "private" s= or else 0 end not if 0 ret end
+        end
         while a t > if a 1 - c@ '\n' != else 0 end do
             a 1 - a!
             a c@ ' ' == a c@ '\t' == or not if 0 ret end
@@ -53514,7 +53519,7 @@ word repl-depth
                 c 0 == c ' ' == or c '\n' == or c '\t' == or c '\r' == or
                 c '"' == or c '\'' == or c '#' == or if
                     i ts > if a ts + i ts - depth repl-depth-word depth! end
-                    a a ts + i ts - repl-assert? if depth 1 + depth! end
+                    a a n + a ts + i ts - repl-form? if depth 1 + depth! end
                     c '"' == c '\'' == or if
                         i 1 + i!
                         while i n < if a i + c@ c != else 0 end do
@@ -54271,7 +54276,9 @@ word rp-doc
                     end
                 end
                 found if ret end
-                # (no comment: the cells ct-definition-set-effect declared)
+                # (no comment: what compile-time code gave it)
+                eff if wa wn ks-find dup if dup GivenEffect.text@ swap GivenEffect.text_len@ else 0 end else e dc-find end
+                dup if out-text "\n" out-text ret end 2drop
                 eff if e effect-of else 0 end
                 dup if
                     ct-tb-n @

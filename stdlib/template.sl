@@ -292,6 +292,8 @@ word __tp-needs
             begin
                 0 ct-parser-peek let t in
                     t nil? if 1 else t token-line at token-line != end if break end
+                    # (a body on the same line)
+                    t token-lexeme "." string-contains? not out list-length 0 > and if break end
                     ct-parser-consume drop
                     t token-lexeme "." string-split let parts in
                         parts list-length 2 == if params parts 0 list-get list-contains? parts 1 list-get "" string-equal? not and else 0 end

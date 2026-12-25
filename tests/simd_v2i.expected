@@ -1,0 +1,33 @@
+v2i+
+v2i-
+v2i_neg
+v2i==
+v2i!=
+v2i<
+v2i<=
+v2i>
+v2i>=
+v2i_min
+v2i_max
+v2i_and
+v2i_or
+v2i_xor
+v2i_andnot
+v2i_not
+v2i_select
+v2i_shl
+v2i_shr
+v2i_shl by 3
+v2i_shr by 7
+v2i_mul32
+v2i_splat
+v2i_make
+v2i_set
+v2i_swap
+v2i_zip_lo
+v2i_zip_hi
+v2i_0
+v2i_1
+v2i_lane
+v2i_mask
+v2i_sum

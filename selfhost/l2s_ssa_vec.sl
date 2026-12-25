@@ -1486,7 +1486,7 @@ word ir_simd_op
                                 L x sc x ir_simd? if ir_simd_load_to else ir_fp_load end
                                 next 1 + next!
                                 g 16 - sc fr.xmm![]
-                            elif x ir_simd? if L.b@ x ir_fp_const? if L x ir_simd_plain? not else 0 end if ra.code@ g ir_simd_mem? else 0 end else 0 end if
+                            elif L ra x g ir_simd_literal? if
                                 L.b@ IrBuilder.values.data@ x IrValue.[]
                                 let c:IrValue in
                                     L c.k@ c.disp@ ir_simd_literal
@@ -1518,6 +1518,18 @@ word ir_simd_op
         ra.out_reg@ 16 >= if L v ra.out_reg@ 16 - fr.xmm@[] ir_simd_done
         else L v fr.out@ ir_store_dest end
         cstk fr !
+    end
+end
+
+#ir_simd_literal? [*, L:IrLower, ra:IrAsmRegs, x:int | g:int] -> [* | flag]
+# The operand x, in the body's register g, is a constant vector the body
+# can read from memory.
+word ir_simd_literal?
+    let L:IrLower ra:IrAsmRegs x g in
+        x ir_simd? not if 0 ret end
+        L.b@ x ir_fp_const? not if 0 ret end
+        L x ir_simd_plain? if 0 ret end
+        ra.code@ g ir_simd_mem?
     end
 end
 

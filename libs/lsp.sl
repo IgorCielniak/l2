@@ -386,6 +386,8 @@ word lsp_position
         while at @ off @ < at @ n @ < and do
             a @ at @ + c@ 10 == if
                 line line @ 1 + ! ch 0 ! at at @ 1 + !
+            elif a @ at @ + c@ 128 < if
+                ch ch @ 1 + ! at at @ 1 + !
             else
                 a @ at @ + n @ at @ - utf8_decode
                 let cp size in
@@ -404,10 +406,14 @@ word lsp_utf16_len
     0
     with a n c in
         while n @ 0 > do
-            a @ n @ utf8_decode
-            let cp size in
-                c c @ cp 65535 > if 2 else 1 end + !
-                a a @ size + ! n n @ size - !
+            a @ c@ 128 < if
+                c c @ 1 + ! a a @ 1 + ! n n @ 1 - !
+            else
+                a @ n @ utf8_decode
+                let cp size in
+                    c c @ cp 65535 > if 2 else 1 end + !
+                    a a @ size + ! n n @ size - !
+                end
             end
         end
         c @

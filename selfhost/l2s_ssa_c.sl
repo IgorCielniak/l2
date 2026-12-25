@@ -3160,7 +3160,8 @@ end
 #ir_sized_op [* | ra:IrAsmRegs] -> [* | op:int]
 # What an :asm body's code on registers is, when it is one instruction of
 # these: 1 + k of a loadb, 0x101 + k of a storeb, 0x200 + the bits a sign
-# extension drops; -1: none (kept in the record).
+# extension drops; 0x400 a rotation left, 0x401 right (by the other argument's
+# value); -1: none (kept in the record).
 word ir_sized_op
     let ra:IrAsmRegs in
         ra.sized@ dup if ret end drop
@@ -3187,6 +3188,19 @@ word ir_sized_op_read
         s sn +
         while dup c@ 10 == over c@ 32 == or do 1 + end c@ if -1 ret end
         while sn if s sn + 1 - c@ 32 == else 0 end do sn 1 - sn! end
+        m mn "rol" s= m mn "ror" s= or if
+            # rol X, cl
+            s sn "cl" s= ra.nargs@ 2 == and ra.out_reg@ 0 >= and if
+                0 1 ra.arg_reg@[] 1 == if drop 1 end
+                let c in
+                    d dn ir_name_bytes 8 == c ra.arg_reg@[] 1 == and
+                    1 1 c - ra.arg_reg@[] shl d dn ir_reg_name_bit == and
+                    1 ra.out_reg@ shl d dn ir_reg_name_bit == and
+                    if m 2 + c@ 'r' == 1 band c 2 * + 0x400 + ret end
+                end
+            end
+            -1 ret
+        end
         d c@ '[' == if
             # mov [A], X
             m mn "mov" s= not ra.nargs@ 2 != or ra.out_reg@ 0 >= or dn 4 < or if -1 ret end
@@ -3246,6 +3260,22 @@ word ir_sized_op_read
     end
 end
 
+#ir_rotate_by [*, b:IrBuilder, ra:IrAsmRegs | args] -> [* | k:int]
+# How far left a body that is a rotation (ir_sized_op) turns its value, when
+# that is known (0 to 63; -1: not known); 0 for another body.
+word ir_rotate_by
+    let b:IrBuilder ra:IrAsmRegs args in
+        ra ir_sized_op
+        let op in
+            op 0x400 < if 0 ret end
+            0 with k in
+                b args op 2 band if 8 + end @ k ir_is_const not if -1 ret end
+                op 1 band if 0 k @ - else k @ end 63 band
+            end
+        end
+    end
+end
+
 #ir_rasm [*, b:IrBuilder, ra:IrAsmRegs, in_:int | out_:int] -> [*]
 word ir_rasm
     0 0 0 0 0 0 0 0
@@ -3270,9 +3300,15 @@ word ir_rasm
         ra.fp@ 255 band if
             b ra fr.args.addr ir_fp_insn v_2!
             ra.nargs@ i_3!
-        elif ra ir_sized_op 0 > "ir_sized_ops" drop ir_pass_off not band if
+        elif ra ir_sized_op 0 > "ir_sized_ops" drop ir_pass_off not band b ra fr.args.addr ir_rotate_by 0 >= band if
             ra ir_sized_op i_3!
-            i_3 0x200 >= if
+            i_3 0x400 >= if
+                b ra fr.args.addr ir_rotate_by i_4!
+                i_3 2 band if 0 else 1 end fr.args@[] v_2!
+                i_4 if
+                    b 7 b 9 v_2 b i_4 ir_const ir_binary b 10 v_2 b 64 i_4 - ir_const ir_binary ir_binary v_2!
+                end
+            elif i_3 0x200 >= if
                 b 11 b 9 0 fr.args@[] b i_3 0x200 - ir_const ir_binary b i_3 0x200 - ir_const ir_binary v_2!
             elif i_3 0x100 >= if
                 b 20 i_3 0x141 >= if 1 else 0 end fr.args@[] i_3 0x141 >= if 0 else 1 end fr.args@[] i_3 0x3f band 1 - ir_insn v_2!
@@ -14762,6 +14798,18 @@ word ir_emit_binary
                 ret
             end
         end
+        val.kind@ 7 >= L.lea@ v 3 shl + @ 0 > and if
+            L.b@ IrBuilder.values.data@ L.lea@ v 3 shl + @ 1 - IrValue.[] mv!
+            L mv.a@ d ir_in_reg not if
+                L mv.a@ d ir_src s!
+                s d c-strcmp 0 != if L.out@ tx-begin "    mov " tx-append d tx-cstr ", " tx-append s tx-cstr tx-string c-emit_line end
+                s c-free
+            end
+            L.b@ mv.b@ k ir_is_const drop
+            L.out@ tx-begin "    rol " tx-append d tx-cstr ", " tx-append k @ tx-int tx-string c-emit_line
+            L v d ir_store_dest
+            ret
+        end
         L.lea@ v 3 shl + @ 0 > if
             L.b@ IrBuilder.values.data@ L.lea@ v 3 shl + @ 1 - IrValue.[] mv!
             m_2 0 !
@@ -17182,9 +17230,47 @@ word ir_find_rmw
     end
 end
 
+#ir_find_rol [*, L:IrLower, v:int, at:int | blk:IrBlock] -> [*]
+# The or or bxor v, the at-th of blk, a rotation left (lea of v: the shift left;
+# both shifts are only its, and nothing but constants is between the three, so
+# what they shift is where it was at the first of them).
+word ir_find_rol
+    0 0 0 0 0
+    let L:IrLower v at blk:IrBlock b:IrBuilder l r u left in 0 0 with k n in
+        L.b@ b!
+        b.values.data@ v IrValue.[] IrValue.a@ l!
+        b.values.data@ v IrValue.[] IrValue.b@ r!
+        l 0 < r 0 < or l r == or if ret end
+        L.uses@ l 3 shl + @ 1 != L.uses@ r 3 shl + @ 1 != or if ret end
+        b.values.data@ l IrValue.[] IrValue.kind@ 9 != if l r l! r! end
+        b.values.data@ l IrValue.[] IrValue.kind@ 9 != b.values.data@ r IrValue.[] IrValue.kind@ 10 != or if ret end
+        b.values.data@ l IrValue.[] IrValue.a@ left!
+        left 0 < if 1 else left b.values.data@ r IrValue.[] IrValue.a@ != end if ret end
+        b left 0 ir_is_const L left ir_has_loc not or if ret end
+        b b.values.data@ l IrValue.[] IrValue.b@ k ir_is_const not if ret end
+        b b.values.data@ r IrValue.[] IrValue.b@ n ir_is_const not if ret end
+        k @ 1 < k @ 63 > or k @ n @ + 64 != or if ret end
+        0
+        while dup 2 < do
+            at 1 - at!
+            at 0 < if drop ret end
+            blk.insns.data@ at 3 shl + @ u!
+            u l == u r == or if 1 +
+            elif b.values.data@ u IrValue.[] IrValue.kind@ 0 != if drop ret end
+        end
+        drop
+        L.lea@ l 3 shl + @ L.lea@ r 3 shl + @ bor if ret end
+        L.lea@ l 3 shl + -1 !
+        L.lea@ r 3 shl + -1 !
+        L.lea@ v 3 shl + l 1 + !
+    end end
+end
+
 #ir_find_ext [* | L:IrLower] -> [*]
 # A shift left and one back right by 32, 48 or 56, next to each other, made one
-# extension of the low part: lea holds them, as ir_find_lea's.
+# extension of the low part, and a value's two shifts whose bits an or (or a
+# bxor) puts together, by k and 64 - k, made one rotation: lea holds them, as
+# ir_find_lea's.
 word ir_find_ext
     0 0 0 0 0 0 0 0 0
     let L:IrLower b:IrBuilder oi blk:IrBlock i v a:IrValue m mv:IrValue j in 0 0 with k n in
@@ -17196,6 +17282,7 @@ word ir_find_ext
                 blk.insns.data@ i 3 shl + @ v!
                 i 1 + i!
                 b.values.data@ v IrValue.[] a!
+                a.kind@ 7 == a.kind@ 8 == or if L v i 1 - blk ir_find_rol continue end
                 a.kind@ 10 != a.kind@ 11 != and if continue end
                 a.a@ m!
                 b a.b@ k ir_is_const not if continue end

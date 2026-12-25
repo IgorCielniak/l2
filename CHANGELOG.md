@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `-O3`: a value's two shifts put together (`x 13 shl x 51 shr bor`) are one rotate instruction (a hash of 8-byte words takes 29 % less time); `rol` and `ror` work in registers and don't keep a word on the data stack.
 - `-O3`: a loop with no call and no loop in it starts at a 32-byte boundary, so its time no longer depends on where the code before it ends (a sort, a scan of text and a match in a loop were 15 to 50 % slower at the other half of the places), and code no return is reached from (an error's message and exit) is written after a word's other code.
 - Fixed: `-O3`: the call chains of `--check-memory`, the crash handler and the profiler stopped at a word whose code follows a call that does not return.
 - l2s `-O3` compiles faster and in less memory: building l2s itself takes 12 % less CPU time and about 15 % less memory.

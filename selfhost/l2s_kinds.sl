@@ -702,11 +702,11 @@ word kf-operands
     dup ad-rec
     let s:Sig e d:AsmDecl in
         s.ins@ for i in
-            s.ins@ 1 - i - d.ins[]
+            s.ins@ 1 - i - d ad-in
             let it:OperandIn in s i kf-cell it it.kind@ it.kind_len@ e kf-operand end
         end
         s.outs@ for i in
-            s.outs@ 1 - i - d.outs[]
+            s.outs@ 1 - i - d ad-out
             let it:OperandOut in s s.ins@ i + kf-cell it it.kind@ it.kind_len@ e kf-operand end
         end
     end

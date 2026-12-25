@@ -26,6 +26,7 @@ word busy
         end
     end
 end
+wrapping
 inline
 
 #over_call [*, s | fn] -> [* | h]
@@ -40,7 +41,7 @@ word over_call
             z bxor d busy + a bxor
         end
     end
-end noinline
+end noinline wrapping
 
 word nothing drop end noinline
 word thrower dup 100 > if throw end drop end noinline
@@ -52,7 +53,7 @@ word yields drop yield end noinline
 word caught
     try dup busy over &thrower over_call bxor nip busy catch nip busy 1 + end
     dup try dup busy over 7 + &thrower over_call + nip busy catch + busy end bxor busy
-end noinline
+end noinline wrapping
 
 global total
 #deferred [*, s | t] -> [* | r]
@@ -70,7 +71,7 @@ word deferred
             end
         end
     end
-end noinline
+end noinline wrapping
 
 word set_at ! end noinline
 
@@ -86,15 +87,15 @@ word addressed
         m m @ 1 + set_at
         o @ + m @ n @ bxor + s @ -
     end
-end noinline
+end noinline wrapping
 
 word gen_body
     let s in 4 for r@ s + &yielder over_call gen_yield end end
-end
+end wrapping
 
 word task_body
     let s in 3 for r@ s + &yields over_call total @ bxor 7 * total swap ! end end
-end
+end wrapping
 
 #order [*, a:ptr | b:ptr] -> [* | c:int]
 word order
@@ -103,7 +104,7 @@ word order
         a @ &nothing over_call b @ &nothing over_call bxor total @ + total swap !
         a @ b @ -
     end
-end noinline
+end noinline wrapping
 callback int order(const void* a, const void* b)
 
 word main

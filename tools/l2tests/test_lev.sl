@@ -2085,6 +2085,39 @@ end
 #kinds-prog [*] -> [*, addr | len]
 word kinds-prog "import stdlib.sl\nmacro twice2 `2 *` emit ;\n:asm nop2 {\n} ;\nword ctw 1 end compile-only\nword main\n    3 with a b in a @ twice2 nop2 end\n    3 for k in k drop end\n    ctw 0\nend\n" end
 
+#kinds-long [*] -> [*, addr | len]
+# 400 words with locals, some of them compile-time words, all used.
+word kinds-long
+    32768 strbuf_new "import stdlib.sl\n" strbuf_append
+    400 upto k in
+        "word w" strbuf_append k strbuf_append_int "\n    b1 a\n    with a b" strbuf_append k 7 % strbuf_append_int
+        " in a @ b1 w" strbuf_append k 37 * 400 % strbuf_append_int " let c in c w60 w120 end end\nend\n" strbuf_append
+        k 60 % 59 == if "immediate\n" strbuf_append end
+    end
+    strbuf_detach
+end
+
+test "an L2 file: the colours by kind after changes are those of the whole text"
+    # (kinds-check: every line's colours, as found from the ones known before
+    # the change, and from the whole text; both added to files)
+    "word kinds-dump 65536 strbuf_new line-count for l in cbuf l l line-text nip kinds-line if g_semb @ strbuf_str strbuf_append end 10 strbuf_append_char end 2 pick 2 pick 2 pick strbuf_str file_append ignore strbuf_free 2drop end\nword kinds-check \"kinds.txt\" kinds-dump kinds-forget \"whole.txt\" kinds-dump end\n" init
+    # (block ends missing and too many, a word marked and no longer, new
+    # words, names, a comment and a quote, lines gone)
+    "|:302\rA with x in with b1 in with a in\e|:9\rA end\e|:240\rA immediate\e|:240\r$dawx|:20\rO    b3 let b1 in end\e|:400\r3dd|:301\rA end end end\e|:2\rOword b1 1 end immediate\e|:500\rA # \"\e|:120\rA \"\e|:120\r$x|:7\rdd|:2\rdd" "|" split
+    let ks in
+        ":l2 kinds-check\r" "" str_cat
+        let keys keysn in
+            ks strlist_len for k in keys keysn ks k strlist_get str_cat ":l2 kinds-check\r" str_cat keysn! keys! end
+            "k.sl" kinds-long keys keysn "14x40" lev
+        end
+    end
+    "kinds.txt" read-scratch
+    let a n in
+        n 50000 assert>
+        a n "whole.txt" read-scratch assert-str=
+    end
+end
+
 #lets-prog [*] -> [*, addr | len]
 word lets-prog "import stdlib.sl\nword main\n    1 \"x\" let n s:str in s.len n + n! end 0\nend\n" end
 

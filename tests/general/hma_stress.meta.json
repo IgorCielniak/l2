@@ -1,0 +1,4 @@
+{
+  "description": "hma: blocks of many sizes taken, resized and freed at random; the heap's lists and regions stay in order",
+  "skip_flags": {"--check-memory": "it keeps freed blocks back for a while, so the last region is not given back"}
+}

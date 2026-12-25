@@ -195,6 +195,25 @@ test "--word-table emits l2_word_table"
     prog "--word-table" asm-of "l2_word_table" count-lines-with 0 assert>
 end
 
+test "--word-table with -O2: without the copies of words made for a quotation"
+    "import stdlib.sl\nimport dyn_arr.sl\nword main 4 da_new 3 da_push 1 da_push dup q( - ) da_sort_by 0 da_get puti cr drop 0 end\n"
+    let p pn in
+        # (da_sort_by has a copy, da_sort_by[quot_N]: called, its name not in the
+        # table; 93: the ])
+        p pn "-O2 --word-table" asm-of
+        let a n in
+            a n "call w_da_sort_by_5bquot_" count-lines-with 0 assert>
+            a n "l2_wtab_name_" count-lines-with 0 assert>
+            a n lines let ls in
+                ls strlist_len upto
+                    ls swap strlist_get 2dup "l2_wtab_name_" starts_with? if " 93, 0" ends_with? else 2drop 0 end
+                    if "a copy's name is in the table" fail-test end
+                end
+            end
+        end
+    end
+end
+
 test "--no-gs, and which programs find the thread's block through GS"
     "import stdlib.sl\nimport except.sl\n#may [* | n] -> [*]\nword may 0 < if 7 throw end end\nword f defer 1 puti cr end -1 may end\nword main try f catch puti cr end 0 end\n"
     let p pn in

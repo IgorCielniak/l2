@@ -3846,7 +3846,11 @@ word nm-words
             sl @ swap strlist_get split_ws
             with f in
                 f @ strlist_len if
-                    f @ dup strlist_len 1 - strlist_get 2dup "w_" starts_with? if keep @ -rot strlist_push keep swap ! else 2drop end
+                    f @ dup strlist_len 1 - strlist_get
+                    # (-O3's body with registers alone: wr_NAME; the list keeps
+                    # views, so the new string stays)
+                    2dup "wr_" starts_with? if 3 - swap 3 + swap "w_" 2swap str_cat keep @ -rot strlist_push keep swap !
+                    else 2dup "w_" starts_with? if keep @ -rot strlist_push keep swap ! else 2drop end end
                 end
                 f @ strlist_free
             end

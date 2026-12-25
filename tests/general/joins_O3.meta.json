@@ -1,0 +1,6 @@
+{
+  "description": "values where ways through a word join, at -O3",
+  "compile_args": [
+    "-O3"
+  ]
+}

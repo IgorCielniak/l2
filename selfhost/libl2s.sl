@@ -2083,7 +2083,7 @@ end
 }
 ;
 
-const HEAP_STATE 56         # h_state's bytes
+const HEAP_STATE _H_STATE_SIZE    # h_state's bytes
 const HEAP_STATIC 40        # its flag that the static region is taken
 
 #l2s-globals-size [*] -> [* | n]

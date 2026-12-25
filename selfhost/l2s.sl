@@ -14172,14 +14172,35 @@ end
 
 #line-end [*, addr:ptr | end:ptr] -> [* | eol]
 # The end of the line at addr (its newline, or end).
-word line-end
-    let p e in
-        while p e < if p c@ '\n' != else 0 end do
-            p 1 + p!
-        end
-        p
-    end
-end
+:asm line-end [*, addr:ptr:rsi | end:ptr:rdi] -> [* | eol:ptr:rsi] {
+    mov edx, 0x0a0a0a0a
+    movd xmm1, edx
+    pshufd xmm1, xmm1, 0
+.block:                     ; 16 bytes at a time while there are as many
+    lea rdx, [rsi + 16]
+    cmp rdx, rdi
+    ja .bytes
+    movdqu xmm0, [rsi]
+    pcmpeqb xmm0, xmm1
+    pmovmskb eax, xmm0
+    test eax, eax
+    jnz .found
+    mov rsi, rdx
+    jmp .block
+.found:
+    bsf eax, eax
+    add rsi, rax
+    jmp .done
+.bytes:
+    cmp rsi, rdi
+    jae .done
+    cmp byte [rsi], 10
+    je .done
+    inc rsi
+    jmp .bytes
+.done:
+}
+;
 
 #trim-span [*, start:ptr | end:ptr] -> [*, start' | end']
 # Without the white space around.
@@ -21164,11 +21185,75 @@ word pp-no-name
     end
 end noreturn
 
+#pp-skip [*, p:ptr, end:ptr, line:int | bol:flag] -> [*, p':ptr, line':int | bol':flag]
+# Past what is no directive and no string, in text that is active: white
+# space, comments, and the words of the lines (the first ones of lines too,
+# but one that starts as a directive does: ifdef, ifndef, elsedef, endif,
+# define, flags).  tok-line is the last line with something on it.
+:asm pp-skip [*, p:ptr:rsi, end:ptr:rdi, line:int:rcx | bol:flag:rax] -> [*, p2:ptr:rsi, line2:int:rcx | bol2:flag:rax] {
+.top:
+    cmp rsi, rdi
+    jae .done
+    movzx edx, byte [rsi]
+    cmp edx, 34
+    ja .other
+    je .done                ; (a string)
+    cmp edx, 33
+    je .word_at
+    inc rsi
+    cmp edx, 10
+    jne .top
+    inc rcx
+    mov eax, 1
+    jmp .top
+.other:
+    cmp edx, 39
+    je .done
+    cmp edx, 96
+    je .done
+    cmp edx, 35
+    je .comment
+.word_at:
+    test rax, rax
+    jz .word
+    lea r8d, [rdx - 100]    ; (d, e, f, i)
+    cmp r8d, 5
+    ja .plain
+    mov r9d, 0x27
+    bt r9d, r8d
+    jc .done
+.plain:
+    xor eax, eax
+    mov [rel l2s_vars + 0x30], rcx
+.word:
+    inc rsi
+    cmp rsi, rdi
+    jae .done
+    cmp byte [rsi], 32
+    ja .word
+    jmp .top
+.comment:
+    test rax, rax
+    jz .in_comment
+    xor eax, eax
+    mov [rel l2s_vars + 0x30], rcx
+.in_comment:
+    inc rsi
+    cmp rsi, rdi
+    jae .done
+    cmp byte [rsi], 10
+    jne .in_comment
+    jmp .top
+.done:
+}
+;
+
 #preprocess [*, start:ptr | end:ptr] -> [*]
 word preprocess
     0 0 1 lineno @
     let p e inactive ncond bol line in
         while p e < do
+            inactive not if p e line bol pp-skip bol! line! p! p e >= if break end end
             p c@
             let c in
                 c '\n' == if
@@ -21351,18 +21436,65 @@ end
 # The end of the name token at p: at white space, a control character, a
 # token of its own or a quote.
 word alias-word-end
-    char-classes
-    let p e cl in
-        while p e < if cl p c@ + c@ dup '0' == swap '5' >= or else 0 end do p 1 + p! end
-        # (a [] right after it is a part of it: S.tags[])
-        p dup 1 + e < if dup c@ '[' == else 0 end if dup 1 + c@ ']' == if 2 + end end
-    end
+    let p e in char-classes p e class-word-end end
 end
+
+#class-word-end [*, classes:ptr, p:ptr | e:ptr] -> [* | end:ptr]
+# alias-word-end with char-classes at classes (its '0', '5', '6' and '7' go on).
+:asm class-word-end [*, classes:ptr:rdx, p:ptr:rsi | e:ptr:rdi] -> [* | end:ptr:rsi] {
+    jmp .in
+.next:
+    inc rsi
+.in:
+    cmp rsi, rdi
+    jae .end
+    movzx eax, byte [rsi]
+    movzx eax, byte [rdx + rax]
+    cmp eax, 48
+    je .next
+    cmp eax, 53
+    jae .next
+.end:
+    lea rax, [rsi + 1]      ; (a [] right after it is a part of it: S.tags[])
+    cmp rax, rdi
+    jae .done
+    cmp word [rsi], 0x5d5b
+    jne .done
+    add rsi, 2
+.done:
+}
+;
+
+#alias-blanks-end [*, p:ptr | e:ptr] -> [* | p':ptr]
+# Past the white space, control characters and comments at p.
+:asm alias-blanks-end [*, p:ptr:rsi | e:ptr:rdi] -> [* | p2:ptr:rsi] {
+.top:
+    cmp rsi, rdi
+    jae .done
+    movzx eax, byte [rsi]
+    cmp eax, 33
+    jb .blank
+    cmp eax, 35
+    jne .done
+.comment:
+    inc rsi
+    cmp rsi, rdi
+    jae .done
+    cmp byte [rsi], 10
+    jne .comment
+    jmp .top
+.blank:
+    inc rsi
+    jmp .top
+.done:
+}
+;
 
 #alias-next [*, p:ptr | e] -> [*, start:ptr, end:ptr | name?]
 # The next token from p (start = end = e when there
 # is none).
 word alias-next
+    over over alias-blanks-end rot drop swap
     let p e in
         begin
             p e >= if
@@ -21370,16 +21502,6 @@ word alias-next
             end
             p c@
             let c in
-                c '#' == if
-                    while p e < if p c@ '\n' != else 0 end do
-                        p 1 + p!
-                    end
-                    continue
-                end
-                c 33 < if
-                    p 1 + p!
-                    continue
-                end
                 c alias-sep? if
                     p dup 1 + 0 ret
                 end
@@ -22132,7 +22254,7 @@ word ns-rename-file
         s e ns-names-nothing? if nanames 0 ! s e ret end
         s e ns-names
         file @ File.dev@ file @ File.ino@ file @ File.path@ file @ File.path_len@ ns-prefixes
-        s e ns-only-scan or
+        s e over - "only" has-text? if s e ns-only-scan else 0 end or
         if s e ns-rename-text else s e end
     end
 end
@@ -22306,12 +22428,9 @@ end
 #src-append [*, addr:ptr | n:int] -> [*]
 # At src-free.
 word src-append
-    let a n in
-        n for
-            src-free @ a n + r@ - c@ c!
-            src-free src-free @ 1 + !
-        end
-    end
+    dup src-free @ + >r
+    src-free @ swap copy-bytes
+    src-free r> !
 end
 
 # ---- C headers (cimport) ---------------------------------------------------
@@ -63316,6 +63435,8 @@ end
 word rc-end
     rc? not if ret end
     rc-flush
+    # (as many as there are: most definitions have few)
+    rc-n @ 2 * rc-cap @ <= if rc-ops rc-ops @ rc-n @ CodeOp.size * hrealloc ! end
     rc-cur @ rc-rec
     let r:CodeOps in
         r.at@ if r.at@ hfree end

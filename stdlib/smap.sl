@@ -23,9 +23,12 @@
 #              the value
 #   [sm + 24]  the number of removed slots
 #   [sm + 32]  1 when the map owns copies of its keys
+#   [sm + 40]  1 when its memory is alloc's (made in an arena-scope that
+#              takes alloc), 0 when it is blk.sl's
 
 import stdlib.sl
 import hma.sl
+import blk.sl
 import quot.sl
 
 #__smap_hash [*, addr:ptr | len:int] -> [* | hash:int]
@@ -62,16 +65,23 @@ word smap_len @ end
 # 1 when the map has no entries.
 word smap_empty? @ 0 == end
 
+#__smap_slots [*, cap:int | alloc:flag] -> [* | slots:ptr]
+# cap empty slots.
+word __smap_slots swap 32 * swap if alloc else blk_alloc0 end end
+
 #__smap_new [*, cap:int | owned:flag] -> [* | sm:ptr]
 # A new map of at least cap slots.
 word __smap_new
     swap 8 max 1 while 2dup > do 2 * end nip
-    48 alloc
-    with owned cap sm in
-        sm @ 8 + cap @ !
-        sm @ 16 + cap @ 32 * alloc !
-        sm @ 32 + owned @ !
-        sm @
+    tls 32 + @ dup if 16 + @ 0 != end
+    let owned cap scope in
+        scope if 48 alloc else 48 halloc end
+        dup 0 !
+        dup 8 + cap !
+        dup 16 + cap scope __smap_slots !
+        dup 24 + 0 !
+        dup 32 + owned !
+        dup 40 + scope !
     end
 end
 
@@ -91,56 +101,54 @@ must-use
 # The slot holding the key, and 1; else the slot it would go in (the
 # first removed one on its way, or the empty one that ends it) and 0.
 word __smap_find
-    with sm a n h in
-        sm @ 8 + @ 1 - sm @ 16 + @ 0
-        with mask slots tomb in
-            h @ mask @ band
-            begin
-                dup 32 * slots @ +
-                dup @
-                dup 0 == if
-                    drop tomb @ if drop tomb @ end nip 0 ret
+    dup 0 0
+    # (one let for all: without -O3 a name of an outer one takes longer)
+    let sm a n h i tomb slot in
+        begin
+            i sm 8 + @ 1 - band 32 * sm 16 + @ + slot!
+            slot @ h == if
+                slot 16 + @ n == if
+                    slot 8 + @ a n memeq if slot 1 ret end
                 end
-                dup 1 == if
-                    drop tomb @ 0 == if tomb over ! end drop
-                else
-                    h @ == if
-                        dup 16 + @ n @ == if
-                            dup 8 + @ a @ n @ memeq if nip 1 ret end
-                        end
-                    end
-                    drop
-                end
-                1 + mask @ band
-            again
+            elif slot @ 2 < if
+                slot @ 0 == if tomb if tomb else slot end 0 ret end
+                tomb 0 == if slot tomb! end
+            end
+            i 1 + i!
+        again
+    end
+end
+wrapping
+
+#__smap_move [*, old:ptr, ocap:int, new:ptr | cap:int] -> [*]
+# Copies the entries in ocap slots to the empty table new of cap.
+word __smap_move
+    1 - 32 * 2 pick 32 * 4 pick + 0
+    let old ocap new mask end_ to in
+        while old end_ < do
+            old @ 1 > if
+                old @ 32 * to!
+                while to mask band new + @ 0 != do to 32 + to! end
+                to mask band new + to!
+                to old @ ! to 8 + old 8 + @ ! to 16 + old 16 + @ ! to 24 + old 24 + @ !
+            end
+            old 32 + old!
         end
     end
 end
+wrapping
 
 #__smap_resize [*, sm:ptr | cap:int] -> [*]
 # Moves the entries to a new table of cap slots (removed slots dropped).
 word __smap_resize
-    with sm cap in
-        sm @ 8 + @ sm @ 16 + @
-        cap @ 32 * alloc
-        with ocap old new in
-            sm @ 8 + cap @ !
-            sm @ 16 + new @ !
-            sm @ 24 + 0 !
-            ocap @ for
-                old @ ocap @ r@ - 32 * +
-                dup @ 2 >= if
-                    dup @ cap @ 1 - band
-                    begin
-                        dup 32 * new @ + @ 0 == if break end
-                        1 + cap @ 1 - band
-                    again
-                    32 * new @ + swap 32 memcpy 2drop
-                else
-                    drop
-                end
-            end
-            old @ ocap @ 32 * free
+    let sm cap in
+        sm 16 + @ sm 8 + @ cap sm 40 + @ __smap_slots
+        let old ocap new in
+            old ocap new cap __smap_move
+            sm 8 + cap !
+            sm 16 + new !
+            sm 24 + 0 !
+            old ocap 32 * sm 40 + @ if free else blk_free end
         end
     end
 end
@@ -220,14 +228,25 @@ word smap_each
     end
 end
 
+#__smap_next [*, slot:ptr | end:ptr] -> [* | slot:ptr]
+# The first slot from slot on that holds an entry (end when none does).
+word __smap_next
+    let slot end_ in
+        while slot end_ < if slot @ 2 < else 0 end do slot 32 + slot! end
+        slot
+    end
+end
+
 #__smap_free_keys [* | sm:ptr] -> [*]
 # Frees the key copies of an owning map.
 word __smap_free_keys
     dup 32 + @ 0 == if drop ret end
-    with sm in
-        sm @ 8 + @ for
-            sm @ 16 + @ sm @ 8 + @ r@ - 32 * +
-            dup @ 2 >= if 8 + @ hfree else drop end
+    dup @ swap dup 16 + @ swap 8 + @ 32 * over +
+    let slot end_ in
+        for
+            slot end_ __smap_next slot!
+            slot 8 + @ hfree
+            slot 32 + slot!
         end
     end
 end
@@ -244,6 +263,5 @@ end
 # Frees the map (and its key copies).
 word smap_free
     dup __smap_free_keys
-    dup 16 + @ over 8 + @ 32 * free
-    48 free
+    dup 16 + @ over 8 + @ 32 * 2 pick 40 + @ if free 48 free else blk_free hfree end
 end

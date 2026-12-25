@@ -1,0 +1,3 @@
+{
+  "description": "places of a file's tokens asked for from the last to the first: each is where its token is, in code points"
+}

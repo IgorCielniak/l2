@@ -400,16 +400,22 @@ end
 #str_copy [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # A copy of the string (NUL-terminated); free it with str_free.
 word str_copy
-    dup 1 + strbuf_new -rot strbuf_append strbuf_detach
+    0 max
+    let a n in
+        n 1 + halloc a n memcpy
+        2dup + 0 c!
+    end
 end
 
 #str_cat [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, addr:ptr | len:int]
 # A new string: the first followed by the second (free it with str_free).
 word str_cat
-    with a an b bn in
-        an @ bn @ + 1 + strbuf_new
-        a @ an @ strbuf_append b @ bn @ strbuf_append
-        strbuf_detach
+    let a an b bn in
+        an 0 max an! bn 0 max bn!
+        an bn + 1 + halloc
+        dup a an memcpy 2drop
+        dup an + b bn memcpy + 0 c!
+        an bn +
     end
 end
 

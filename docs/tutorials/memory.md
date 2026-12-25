@@ -316,7 +316,7 @@ l2s --leak-check leaky.sl < examples/tutorials/tally.stdin; echo "exit $?"
    2  cherry
    1  date
 heap blocks left: 0
-[ctvm] mmap leak check failed: leaked_regions=1 leaked_bytes=65536 mmap_calls=14 munmap_calls=13 mremap_calls=0 anomalies=0
+[ctvm] mmap leak check failed: leaked_regions=1 leaked_bytes=65536 mmap_calls=12 munmap_calls=11 mremap_calls=0 anomalies=0
 [ctvm]   65536 bytes at 0x7fab8ff30000 still mapped, mapped in mmap <- try_alloc <- arena.sl:__arena_chunk <- arena.sl:__arena_new <- arena_new <- main
 [ctvm] fd leak check passed: leaked_fds=0 opened=0 closed=0 anomalies=0
 exit 1

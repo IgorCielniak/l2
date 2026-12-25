@@ -19,60 +19,98 @@ import str.sl
 import dyn_arr.sl
 import arr.sl
 
+#__csv_run [*, addr:ptr, len:int | sep:int] -> [* | n:int]
+# How many bytes there are before the first separator, newline or carriage
+# return (len when there is none).
+:asm __csv_run [*, addr:ptr:rsi, len:int:rcx | sep:int:rdx] -> [* | n:int:rax] {
+    xor eax, eax
+    jmp .check
+.byte:
+    movzx edi, byte [rsi + rax]
+    cmp rdi, rdx
+    je .done
+    cmp edi, 13
+    ja .next
+    je .done
+    cmp edi, 10
+    je .done
+.next:
+    inc rax
+.check:
+    cmp rax, rcx
+    jl .byte
+.done:
+}
+;
+
+#__csv_quoted [*, a:ptr, n:int, i:int, sep:int | sb:ptr] -> [* | i:int]
+# Reads the field whose opening quote is just before i into sb: up to the
+# closing one ("" is a quote), then what follows it as it is; the place of
+# the byte that ends the field (n at the end of the text).
+word __csv_quoted
+    let a n i sep sb in
+        begin
+            a i + n i - 34 index_of_byte let k in
+                k 0 < if sb a i + n i - 0 max strbuf_append drop n ret end
+                sb a i + k strbuf_append drop
+                i k + 1 + i!
+            end
+            i n < if a i + c@ 34 == else 0 end not if break end
+            sb 34 strbuf_append_char drop
+            i 1 + i!
+        again
+        a i + n i - sep __csv_run let k in
+            sb a i + k strbuf_append drop
+            i k +
+        end
+    end
+end
+
 #csv_parse_sep [*, addr:ptr, len:int | sep:int] -> [* | rows:ptr]
 # Parses the text with sep between fields: the rows (free them with
 # csv_free).
 word csv_parse_sep
     with a n sep in
-        16 da_new strlist_new 32 strbuf_new 0 0
-        with rows row field i quoted in
+        16 da_new strlist_new 0
+        with rows row i in
             begin
-                i @ n @ >= if
-                    # the last field, unless the text ended with its line
-                    field @ strbuf_len 0 > quoted @ or row @ strlist_len 0 > or if
-                        field @ strbuf_str str_copy row @ -rot strlist_push row swap !
-                        rows @ row @ da_push rows swap !
-                    else
-                        row @ strlist_free
+                # a field: the bytes up to its end, or a quoted one
+                i @ n @ < if a @ i @ + c@ 34 == else 0 end if
+                    32 strbuf_new let sb in
+                        a @ n @ i @ 1 + sep @ sb __csv_quoted i swap !
+                        sb strbuf_detach
                     end
-                    break
-                end
-                a @ i @ + c@
-                quoted @ 1 == if
-                    # inside quotes: "" is a quote, " ends them
-                    dup 34 == if
-                        drop
-                        i @ 1 + n @ < if a @ i @ + 1 + c@ 34 == else 0 end if
-                            field @ 34 strbuf_append_char drop i 1 +!
-                        else
-                            quoted 2 !
-                        end
-                    else
-                        field @ swap strbuf_append_char drop
-                    end
+                    1
                 else
-                    dup 34 == field @ strbuf_len 0 == and quoted @ 0 == and if
-                        drop quoted 1 !
-                    elif dup sep @ == if
+                    a @ i @ + n @ i @ - sep @ __csv_run
+                    a @ i @ + over str_copy
+                    rot dup i swap +!
+                end
+                let s:str some in
+                    i @ n @ >= if
+                        # the last field, unless the text ended with its line
+                        some row @ strlist_len or if
+                            row @ s strlist_push rows @ swap da_push rows swap !
+                        else
+                            s str_free
+                            row @ strlist_free
+                        end
+                        break
+                    end
+                    row @ s strlist_push row swap !
+                    a @ i @ + c@ dup sep @ == if
                         drop
-                        field @ strbuf_str str_copy row @ -rot strlist_push row swap !
-                        field @ strbuf_reset drop quoted 0 !
-                    elif dup 10 == over 13 == or if
-                        # \r\n or \n ends the row
+                    else
+                        # \r\n or \n (or a \r) ends the row
                         13 == if
                             i @ 1 + n @ < if a @ i @ + 1 + c@ 10 == if i 1 +! end end
                         end
-                        field @ strbuf_str str_copy row @ -rot strlist_push row swap !
                         rows @ row @ da_push rows swap !
                         strlist_new row swap !
-                        field @ strbuf_reset drop quoted 0 !
-                    else
-                        field @ swap strbuf_append_char drop
                     end
+                    i 1 +!
                 end
-                i 1 +!
             again
-            field @ strbuf_free
             rows @
         end
     end
@@ -100,16 +138,19 @@ end
 # comma, a quote, a newline or a carriage return.
 word strbuf_append_csv_field
     with sb a n in
-        0 n @ upto
-            a @ + c@ dup 44 == over 34 == or over 10 == or swap 13 == or or
+        a @ n @ 34 index_of_byte 0 < if
+            a @ n @ 44 __csv_run n @ >= if sb @ a @ n @ strbuf_append ret end
         end
-        not if sb @ a @ n @ strbuf_append ret end
         sb @ 34 strbuf_append_char drop
-        n @ upto
-            a @ + c@ dup 34 == if sb @ 34 strbuf_append_char drop end
-            sb @ swap strbuf_append_char drop
-        end
-        sb @ 34 strbuf_append_char
+        begin
+            # up to a quote and the quote, then that again
+            a @ n @ 34 index_of_byte let k in
+                k 0 < if break end
+                sb @ a @ k 1 + strbuf_append 34 strbuf_append_char drop
+                a k 1 + +! n k 1 + neg +!
+            end
+        again
+        sb @ a @ n @ strbuf_append 34 strbuf_append_char
     end
 end
 

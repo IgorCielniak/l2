@@ -770,6 +770,19 @@ test "expressions: precedence, %define from its line on, escapes in `...` consta
     "6447201\n43459\n1857\n1089\n10\n-6\n21\n26\n5\n32\n64\n8\n-6\n2\n1\n" assert-str=
 end
 
+test "a line read before: read again after a %define of a word in it, in .text only"
+    compiler-path "the compiler under test" require
+    strlist_new
+    "7" strlist_push "r11" strlist_push "7" strlist_push "r11" strlist_push "%define r11 5" strlist_push
+    "7" strlist_push "r11" strlist_push "r11" strlist_push "%define r11 6" strlist_push "r11" strlist_push "7 ; r11" strlist_push
+    "`;`" strlist_push "`;`" strlist_push
+    value-program ":asm zz {\n" ":asm zz {\n    mov r11, 9\n" replace
+    native-run "59\n59\n7\n6\n5\n5\n7\n9\n7\n9\n7\n" assert-str=
+    "import stdlib.sl\n:asm zz {\n    inc rax\n    inc rax\n    section .data\n    inc rax\n    section .text\n}\n;\nword main zz 0 end\n"
+    "--no-asm-opt" native-build
+    fell-back "instruction outside .text" contains? assert-true
+end
+
 test "a %define's value with equ in it makes its line an equ"
     compiler-path "the compiler under test" require
     "import stdlib.sl\n:asm zz {\n%define MKEQ EQU\nzk MKEQ 41\n    mov rax, zk + 1\n    sub r12, 8\n    mov [r12], rax\n}\n;\nword main zz puti cr 0 end\n"

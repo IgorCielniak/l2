@@ -1,0 +1,6 @@
+{
+  "description": "What compile-time code made before its first C call (a list of 600000 numbers, a string) is there after it",
+  "libs": [
+    "libc.so.6"
+  ]
+}

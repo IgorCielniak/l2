@@ -1202,6 +1202,14 @@ word json_error_line __json_err 8 + @ __json_err 16 + @ end
 # Appends the bytes to the strbuf as a quoted JSON string, escaping what
 # JSON requires (quotes, backslashes and control bytes).
 word json_emit_string
+    2dup _plain_len over == if
+        # nothing to escape
+        let sb p k in
+            sb k 2 + strbuf_reserve
+            34 strbuf_append_char p k strbuf_append 34 strbuf_append_char
+        end
+        ret
+    end
     with sb p k in
         sb @ 34 strbuf_append_char drop
         begin

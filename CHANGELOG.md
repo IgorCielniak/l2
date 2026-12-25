@@ -7,11 +7,16 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `-O3`: a word of a middling size called from one place in the program, in a loop, is compiled into the loop (a loop adding records to a table takes 40 % less time).
+- `-O3`: a short `if` on a number (`x 1 band if 1 + end`), not only on a compare, is a conditional move where it chooses values, so a flag that can't be guessed costs no wrong guesses (counting bits of random numbers takes 35 % less time).
+- `-O3`: what a branch on an equal value sets before the code goes on is written out of the way of the other values (counting words in text takes 35 % less time).
 - `-O3`: a match in a loop goes from the end of a case to the next one through its table at once, not by a jump back to the loop's top (a small bytecode interpreter takes 45 % less time).
+- threads.sl: `cond_signal` and `cond_broadcast` make no system call when no thread waits, so `chan_put` and `chan_get` take 25 ns where they took 700; between threads channels are 2 to 14 times as fast. `mutex_lock` looks at a held mutex for a microsecond or two before it sleeps.
+- `str_width`, `grapheme_count` and `grapheme_len` take a fifth of the time, plain ASCII text a fiftieth.
 - `inflate`, `zlib_decompress` and `gunzip` take a fifth of the time or less. bigint.sl: `big_mul`, `big_add` and `big_parse` take a third of the time, `big_divmod` 0.6, large powers a fifth.
-- `strbuf_append` and `strbuf_append_char` take 0.4 to 0.8 of the time, `str_cat` a fourth, `json_emit` 0.8.
-- String maps, string sets and sorted maps are faster: a growing `smap_set` takes 0.4 of the time, `sset_add` two thirds, `smap_get` 0.7, `sm_get` a fifth, `sm_set` half; `smap_free` no longer reads the whole table. A small map's table comes from the heap, not from a mapping of its own.
-- Regular expressions match 4 to 7 times as fast, and a search no longer takes exponential or quadratic time (`(a*)*b`, `[a-z]+@` on a long text without an @) unless the pattern has a look-around or a back-reference: choices that failed are noted and not taken again. A few searches that gave up now find their match.
+- `strbuf_append` takes 0.4 to 0.65 of the time and `strbuf_append_char` a fourth at `-O3` (about as before without it), `str_cat` a fourth, `json_emit` 0.8.
+- String maps, string sets and sorted maps are faster: a growing `smap_set` takes half the time, `sset_add` and `smap_get` 0.9, `sm_get` half, `sm_set` two thirds; `smap_free` no longer reads the whole table. A small map's table comes from the heap, not from a mapping of its own.
+- Regular expressions match 1.5 to 3 times as fast, and a search no longer takes exponential or quadratic time (`(a*)*b`, `[a-z]+@` on a long text without an @) unless the pattern has a look-around or a back-reference: choices that failed are noted and not taken again. A few searches that gave up now find their match.
 - `csv_parse` and `diff_lines` take a fourth of the time (the diff's table also a fourth of the memory), `str_copy` and `str_cat` less.
 - `str>float` takes a third of the time, and as little for a number of 17 to 19 digits (5 us -> 0.07); `f>str`, `f>str_f` and `f>str_e` of common numbers take a tenth, `f>str_short` a fourth (0.1) to a fortieth (1/3: 17 -> 0.4 us).
 - Fixed: `f>str_short` of some powers of 2 had a digit too many (2^-44 is `5.684341886080802e-14`, as Python writes it).
@@ -27,7 +32,7 @@ l2c's said `(l2c)`).
 - l2s `-O3` compiles faster and in less memory: building l2s itself takes 15 % less CPU time and 686 MB where it took 1265 MB.
 - `-O3`: a loop's jumps are placed off 32-byte boundaries (own assembler only), where Intel's processors before the 10th generation run them slowly: loops that had one there are 8 to 20 % faster, and their time no longer changes with unrelated code before them.
 - `-O3`: loads and stores of 1, 2 and 4 bytes (`i32@`, `u16!`, struct fields of those types) are optimized as cells' are (`r.b@ 1 - r.b!` is one `add dword [r], -1`), and shorter instructions are used for zeros, low-bit tests, masks and sign extensions: programs are 1.4 % smaller.
-- The heap keeps its free blocks in lists by size: `halloc` and `hfree` take half to a third of the time, and no longer more with many free blocks of other sizes (random sizes, 20,000 blocks: 190 -> 60 ns a pair); `hrealloc` in place half. Programs with blocks of mixed sizes need up to a fourth less memory.
+- The heap keeps its free blocks in lists by size: `halloc` and `hfree` take about 0.6 of the time (0.8 at `-O3`), and no longer more with many free blocks of other sizes (random sizes, 20,000 blocks at `-O3`: 145 -> 65 ns a pair); `hrealloc` in place two thirds. Programs with blocks of mixed sizes need up to a fourth less memory.
 - Fixed: a `const` whose value is another const's name was taken for a float by the kind warnings.
 - Numbers are written faster: `int>str`, `int>hex`, `uint>buf` and `strbuf_append_uint` take a sixth to a sixteenth of the time (12 ns for 5 digits), `strbuf_append_int` and `parse_int` half to a third. So do the string words: `index_of`, `contains?`, `replace`, `count_byte`, `last_index_of`, `split`, `lines`, `to_upper`, `to_lower`, `strcasecmp`, `indent`, `utf8_count`, `utf8_valid?`; `json_parse` and `json_emit` take half the time.
 - Fixed: `int>str` of a negative number wrote its `-` over the last digit of the thread's last `uint>str`.

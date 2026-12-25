@@ -1619,7 +1619,8 @@ inline :asm dsp [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x8f0] } ;    
 inline :asm dsp-len [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x8f8] } ;      # (where an error with no place
 inline :asm dsp-line [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x900] } ;     # of its own is): address, length, line,
 inline :asm dsp-file [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x908] } ;     # file
-inline :asm reached [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3360] } ;      # the words main reaches (a byte each)
+inline :asm reached [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3360] } ;      # the words main reaches (a byte each: 1 named
+                                        # once, 2 more often or not counted)
 
 #ev-jb-set [*] -> [* | flag:flag]
 # As jb-set, for an event dispatch: 0, and 1 when ev-jb-throw comes back
@@ -67285,7 +67286,9 @@ word rc-fold-key
         a n "mov rcx, [r12]\nadd r12, 8\nshr qword [r12], cl" s= if 535 ret end
         a n "mov rcx, [r12]\nadd r12, 8\nsar qword [r12], cl" s= if 536 ret end
         a n "mov rcx, [r12]\nadd r12, 8\nrol qword [r12], cl" s= if 537 ret end
+        a n "mov rcx, [r12]\nadd r12, 8\nmov rax, [r12]\nrol rax, cl\nmov [r12], rax" s= if 537 ret end
         a n "mov rcx, [r12]\nadd r12, 8\nror qword [r12], cl" s= if 538 ret end
+        a n "mov rcx, [r12]\nadd r12, 8\nmov rax, [r12]\nror rax, cl\nmov [r12], rax" s= if 538 ret end
         a n "inc qword [r12]" s= if 283 ret end
         a n "dec qword [r12]" s= if 284 ret end
         a n "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\ncmovg rbx, rax\nmov [r12], rbx" s= if 541 ret end
@@ -69480,7 +69483,7 @@ word qs-copy
         tab.count@ upto i in
             i tab.copies[]
             let q:QuotCopy in
-                q.of@ e == q.addr@ ad == and if q.name@ q.name_len@ a n s= if q.copy@ ret end end
+                q.of@ e == q.addr@ ad == and if q.name@ q.name_len@ a n s= if reached q.copy@ dict - Entry.size / + 2 c! q.copy@ ret end end
             end
         end
         tab.count@ 256 >= if 0 ret end
@@ -69996,7 +69999,7 @@ word reach-call
     let t:Entry in
         t 0 == if ret end
         t.flags@ 0x1000001 band 1 == if ret end
-        t reach-push drop
+        t reach-push not if reached t dict - Entry.size / + 2 c! end
     end
 end
 
@@ -70195,7 +70198,7 @@ word reach-start reach-push drop end
 # replaced: those only when another reaches them).
 word mark-reached
     md-stales
-    dce-on? not md-stale @ 0 == and if reached nwords @ 1 memset_bytes ret end
+    dce-on? not md-stale @ 0 == and if reached nwords @ 2 memset_bytes ret end
     reached nwords @ 0 memset_bytes
     reach-index
     rch-stk nwords @ 1 max 8 * halloc ! rch-sp 0 !

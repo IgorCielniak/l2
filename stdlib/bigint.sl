@@ -128,6 +128,8 @@ end
 # The n + 1 limbs at dst: src's n limbs times x added (dst's top one is
 # replaced).
 :asm __big_mul_row [*, dst:ptr:rdi, src:ptr:rsi, n:int:rcx | x:int:r8] -> [*] {
+    ; rcx the limbs left; dst + src * x + carry of a limb is r11, whose
+    ; quotient by 10^9 is the next carry and whose remainder is put
     xor r9d, r9d                   ; the carry
     mov r10, 0x44b82fa09b5a53      ; (a division by 10^9: >> 9, times this >> 75)
     test rcx, rcx
@@ -157,6 +159,7 @@ end
 #__big_mulsub_row [*, u:ptr, v:ptr, n:int | x:int] -> [* | more:int]
 # v's n limbs times x taken from u's: what is still to take from u's next one.
 :asm __big_mulsub_row [*, u:ptr:rdi, v:ptr:rsi, n:int:rcx | x:int:r8] -> [* | more:int:r9] {
+    ; as __big_mul_row, the product (in r11) taken from the limb at u
     xor r9d, r9d                   ; the carry (with the borrow)
     mov r10, 0x44b82fa09b5a53
     test rcx, rcx
@@ -281,6 +284,7 @@ end
 # The value of the len decimal digits at addr (9 at most), or -1 when one of
 # them is none.
 :asm __big_digits [*, addr:ptr:rsi | len:int:rcx] -> [* | n:int:rax] {
+    ; eax the value, edx the digit
     xor eax, eax
 .next:
     movzx edx, byte [rsi]

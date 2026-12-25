@@ -851,3 +851,83 @@ test "the strings of the words left out are left out"
         end
     end
 end
+
+const LOOP_JUMPS "import stdlib.sl
+word classes
+    0 0 0 let p n a b c in
+        while n 0 > do
+            n 1 - n!
+            p n + c@ let x in
+                x 32 == if a 1 + a! continue end
+                x 48 >= if x 57 <= if b x + b! continue end end
+                x 97 >= if x 122 <= if c 3 * x + 1000003 % c! else c 1 - c! end end
+            end
+            a b > if b 2 * a + b! end
+            c 500 > if a 7 bxor a! end
+        end
+        a b + c +
+    end
+end noinline
+word main \"some text 123 and More, 45\" classes puti cr 0 end
+"
+
+#line-address [*, a | n:int] -> [* | addr:int]
+# The address a line of objdump's starts with, -1 for one without.
+word line-address
+    let a n in
+        0 0
+        let v i in
+            while i n < if a i + c@ 32 == else 0 end do i 1 + i! end
+            while i n < do
+                a i + c@
+                dup ':' == if drop v ret end
+                dup '0' >= over '9' <= and if '0' - elif dup 'a' >= over 'f' <= and if 'a' - 10 + else drop -1 ret end
+                v 16 * + v!
+                i 1 + i!
+            end
+            -1
+        end
+    end
+end
+
+test "-O3: a loop's jumps are off 32-byte boundaries"
+    # (the own assembler places them; the decoders of Intel's processors up to
+    # the 9th generation are slow for one that crosses or ends at a boundary)
+    "lj.sl" LOOP_JUMPS write-scratch
+    let src srcn in
+        "lj" scratch-path
+        let exe exen in
+            src srcn exe exen "-O3" compile
+            exe exen stdout-of "359441\n" assert-str=
+            "objdump" cmd_new "-d --no-show-raw-insn" args exe exen cmd_arg run
+            code 0 != if "objdump does not run" skip-test end
+            out over over "<wr_classes>:" index_of dup 0 >= assert-true
+            let a n at in
+                a at + n at - 10 split_char
+                let sl in
+                    1 0
+                    let i jumps in
+                        while sl i strlist_get line-address 0 >= do
+                            sl i strlist_get "\tj" contains? if
+                                sl i strlist_get line-address sl i 1 + strlist_get line-address
+                                let from to in
+                                    to 0 >= if
+                                        to 32 % 0 assert!=
+                                        from 32 / to 32 / assert=
+                                    end
+                                    sl i 1 - strlist_get "\tcmp " contains? if
+                                        sl i 1 - strlist_get line-address 32 / from 32 / assert=
+                                    end
+                                end
+                                jumps 1 + jumps!
+                            end
+                            i 1 + i!
+                        end
+                        jumps 8 assert>
+                    end
+                    sl strlist_free
+                end
+            end
+        end
+    end
+end

@@ -71646,8 +71646,10 @@ end
 struct OaItem
     field kind int      # 1 bytes, 2 a jump, 3 a label, 4 an alignment, 5 space; of
                         # bytes, the instructions whose [rel LABEL] names a label read
-                        # later << 8 (one byte more in NASM's first pass)
-    field a int         # the bytes' offset in oa-tb; a jump's or label's symbol; the amount
+                        # later << 8 (one byte more in NASM's first pass); 6 the place
+                        # of a jump kept off a 32-byte boundary (oa-jump-place)
+    field a int         # the bytes' offset in oa-tb; a jump's or label's symbol; the amount;
+                        # a jump place's: how many bytes stay together
     field b int         # the bytes' count; a jump's displacement; an alignment's: 1 for NOPs
     field c int         # the bytes' fixups: the first's offset in oa-tfx | their size << 32;
                         # a jump's condition + 1 (0: jmp) | its size << 8 | long << 16 |
@@ -71674,9 +71676,10 @@ end
 struct OaLent
     field head int      # 1 a run of bytes, 2 a jump to a label of .text whose size the
                         # passes choose (its long size << 8, its size << 16, its label's
-                        # entry's number << 32), 3 a label (its id << 32), 4 an align
+                        # entry's number << 32), 3 a label (its id << 32), 4 an align,
+                        # 5 a jump's place
     field val int       # the run's count, the jump's displacement, the label's offset in
-                        # its block, the align's amount
+                        # its block, the align's amount, the place's bytes
 end
 
 # oa-lay-pass's tables (oa-lay-setup), by block of 128 entries.
@@ -75013,6 +75016,14 @@ word oa-align-data
     end
 end
 
+#oa-jump-place [*, addr:int | n:int] -> [* | addr':int]
+# Where n bytes at addr that end in a jump go: they do not cross or touch a
+# 32-byte boundary (Intel's processors before the 10th generation run such a
+# jump from the slow decoders: the erratum of jumps and the microcode's cure).
+word oa-jump-place
+    over 31 band + 32 >= if 31 + -32 band end
+end
+
 #oa-align [*, amount | fill] -> [*]
 # Align (fill: 1 NOPs, 0x100 bor a byte that byte), alignb (0x100:
 # zeros).
@@ -75227,6 +75238,7 @@ end
 # A line of the assembly read.
 word oa-stmt
     let a n in
+        n 2 == if a c@ ';' == if oa-sect @ 1 == if 6 0 0 0 oa-item 32 oa-tal @ > if oa-tal 32 ! end end ret end end
         a n oa-equ if ret end
         a n oa-wordlen
         let wl in
@@ -75448,7 +75460,9 @@ word oa-line
             p e >= if p p 0 ret end
             p e oa-next-line
             dup if ret end
-            2drop p!
+            # (";@", a jump's place)
+            drop dup 2 + e < if dup c@ ';' == over 1 + c@ '@' == and over 2 + c@ 10 == and if 2 ret end end
+            drop p!
         again
     end
 end
@@ -75590,6 +75604,10 @@ word oa-lay-ents
                 run if 1 run oa-lent 0 run! end
                 4 it.a@ oa-lent
             end
+            dup 6 == if
+                run if 1 run oa-lent 0 run! end
+                5 it.a@ oa-lent
+            end
             drop
             it OaItem.size + it!
         end
@@ -75658,6 +75676,10 @@ word oa-lay-setup
                 dup 4 == if
                     p.align@ 2 pick 7 shr 8 * +
                     dup @ 4 pick OaLent.val@ 1 - max !
+                end
+                dup 5 == if
+                    p.align@ 2 pick 7 shr 8 * +
+                    dup @ 31 max !
                 end
                 3 == if p.labs@ over 7 shr 8 * + 1 ! end
                 swap OaLent.size + swap 1 +
@@ -75879,12 +75901,24 @@ end
     jmp .ent
 .not_label:
     cmp r8b, 4
-    jne .jump
+    jne .not_align
     mov r9, [rsi + 8]
     lea rax, [rax + r9 - 1]
     neg r9
     and rax, r9
     add rsi, 16
+    jmp .ent
+.not_align:
+    cmp r8b, 5
+    jne .jump
+    mov r9d, eax
+    and r9d, 31
+    add r9, [rsi + 8]
+    add rsi, 16
+    cmp r9, 32
+    jb .ent
+    add rax, 31
+    and rax, -32
     jmp .ent
 .jump:
     mov r9, r8
@@ -75972,6 +76006,17 @@ word oa-layout
                 8 shl 1 bor it.kind!
             end
             dup 3 == if it.a@ oa-sym@ -1 OaSym.val! end
+            dup 6 == if
+                # (the bytes before the jump, and it in its short form)
+                it OaItem.size +
+                let nx:OaItem in
+                    0
+                    nx ie < if nx.kind@ 1 == if drop nx.b@ nx OaItem.size + nx! end end
+                    nx ie < if nx.kind@ 0xff band 2 == else 0 end if 2 + else drop 0 end
+                    dup 24 > if drop 0 end
+                    it.a!
+                end
+            end
             dup 2 == if
                 it.a@ oa-sym@ it.c@
                 let e:OaSym c in
@@ -76020,6 +76065,7 @@ word oa-layout
                 end
                 dup 4 == if addr it.a@ 1 - + it.a@ neg band addr! end
                 dup 5 == if addr it.a@ + addr! end
+                dup 6 == if addr it.a@ oa-jump-place addr! end
                 drop
             end
             it OaItem.size + it!
@@ -76229,6 +76275,11 @@ word oa-emit-text
                     o + o!
                 end
                 dup 5 == if o it.a@ + o! end
+                dup 6 == if
+                    o oa-taddr @ + dup it.a@ oa-jump-place swap -
+                    base o + over oa-nops-at
+                    o + o!
+                end
                 drop
                 oa-why @ if ret end
                 it OaItem.size + it!

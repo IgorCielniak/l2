@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `-O3`: a loop's jumps are placed off 32-byte boundaries (own assembler only), where Intel's processors before the 10th generation run them slowly: loops that had one there are 8 to 20 % faster, and their time no longer changes with unrelated code before them.
 - `-O3`: loads and stores of 1, 2 and 4 bytes (`i32@`, `u16!`, struct fields of those types) are optimized as cells' are (`r.b@ 1 - r.b!` is one `add dword [r], -1`), and shorter instructions are used for zeros, low-bit tests, masks and sign extensions: programs are 1.4 % smaller.
 - `-O3`: a word that calls `halloc`, `alloc`, `die`, `qcall` or anything that calls them gets its arguments in registers too (98 % of l2s's words, 82 % before): l2s and lev are 6 % smaller.
 - `-O3`: values of a word's frame that do not live at once share its cells (smaller frames, 2 % less code). Fixed: a cell changed in place (`p @ n + ... p !`) could read `n` after its register was taken by a value made between, in words with more values than registers.

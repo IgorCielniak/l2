@@ -17464,6 +17464,57 @@ word ir_stack_calls_in_a_row
     end
 end
 
+#ir_joined? [*, line:ptr | cond:ptr] -> [* | flag:flag]
+# Whether a processor runs the instruction of the line and a jump on the
+# condition after it as one operation: a compare, test, add, sub or and, not of
+# a constant and memory; a sign or parity jump after a test or an and only.
+word ir_joined?
+    let line cond in
+        line i32@ 0x20202020 != if 0 ret end
+        line 4 + i32@
+        let op in
+            op 0x74736574 == op 0x20646e61 == or not if
+                op 0x20706d63 == op 0x20646461 == or op 0x20627573 == or not if 0 ret end
+                cond c@ dup 'n' == if drop cond 1 + c@ end
+                dup 's' == over 'p' == or swap 'o' == or if 0 ret end
+            end
+        end
+        line '[' c-strchr dup if
+            ',' c-strchr dup if
+                while dup 1 + c@ 32 == do 1 + end
+                1 + c@ dup '0' >= over '9' <= and swap '-' == or not ret
+            end
+        end
+        drop 1
+    end
+end
+
+#ir_place_jumps [*, L:IrLower | from:int] -> [*]
+# The jumps of a loop's block written (its lines from the from-th on): the own
+# assembler is told (";@") to keep each, with the compare before it that a
+# processor joins to it, off a 32-byte boundary (oa-jump-place).
+word ir_place_jumps
+    0 0
+    let L:IrLower from text:StrVec at in
+        "ir_place_jumps" drop ir_pass_off if ret end
+        L.out@ FunctionEmitter.text@ text!
+        while from text.len@ < do
+            text.data@ from 3 shl + @ i32@ 0x20202020 == if text.data@ from 3 shl + @ 4 + c@ 'j' == else 0 end if
+                from at!
+                at 0 > if
+                    text.data@ at 1 - 3 shl + @ text.data@ at 3 shl + @ 5 + ir_joined? if at 1 - at! end
+                end
+                text ";@" drop str_dup vec-push
+                text.data@ at 3 shl + text.data@ text.len@ 1 - 3 shl + @
+                text.data@ at 1 + 3 shl + text.data@ at 3 shl + text.len@ 1 - at - 3 shl c-memmove drop
+                !
+                from 1 + from!
+            end
+            from 1 + from!
+        end
+    end
+end
+
 struct IrLowerFrame
     field dst int 8
     field src int 8
@@ -17474,8 +17525,8 @@ end
 word ir_lower
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0 0 0 0 0 0 0 0 0
-    let L:IrLower b:IrBuilder v unused n m k v_2 k_2 k_3 v_3 u ret_only oi blk:IrBlock oi_2 nx loop_head oi_3 blk_2:IrBlock e t oi_4 bi blk_3:IrBlock label_ fused first:IrEdge oj t_2:IrBlock n_2 dst i i_2 pos i_3 v_4 j u_2 vk cm j_2 u_3 i_4 fr:IrLowerFrame in
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    let L:IrLower b:IrBuilder v unused n m k v_2 k_2 k_3 v_3 u ret_only oi blk:IrBlock oi_2 nx loop_head oi_3 blk_2:IrBlock e t oi_4 bi blk_3:IrBlock label_ fused first:IrEdge oj t_2:IrBlock n_2 dst i i_2 pos i_3 v_4 j u_2 vk cm j_2 u_3 i_4 in_loops depth from fr:IrLowerFrame in
         g_ir_last_loc 0 ! g_ir_pend @ c-free g_ir_pend 0 !
         cstk @ fr! cstk fr IrLowerFrame.size + !
         L.b@ b!
@@ -17563,6 +17614,7 @@ word ir_lower
             oi_2 1 + oi_2!
         end
         b.nblocks@ 1 + 8 ir_calloc loop_head!
+        b.nblocks@ 1 + 8 ir_calloc in_loops!
         0 oi_3!
         while oi_3 b.order.len@ u< do
             b.blocks@ b.order.data@ oi_3 3 shl + @ IrBlock.[] blk_2!
@@ -17577,6 +17629,10 @@ word ir_lower
                 end
                 L.bstart@ t 3 shl + @ L.bstart@ b.order.data@ oi_3 3 shl + @ 3 shl + @ <= if
                     loop_head t 3 shl + 1 !
+                    # (the blocks from there to here are in it: a loop more from
+                    # its head on, one less after this one)
+                    in_loops t 3 shl + dup @ 1 + !
+                    in_loops b.order.data@ oi_3 3 shl + @ 3 shl + dup @ 0x100000000 + !
                 end
                 e 1 + e!
             end
@@ -17592,6 +17648,8 @@ word ir_lower
             bi L.cur_blk!
             # (3: written)
             ret_only bi 3 shl + 3 !
+            in_loops bi 3 shl + @ 0xffffffff band depth + depth!
+            L.out@ FunctionEmitter.text@ StrVec.len@ from!
             L bi ir_block_label label_!
             L bi ir_place_stub
             loop_head bi 3 shl + @ if
@@ -17667,6 +17725,8 @@ word ir_lower
                 L bi fused ir_emit_term
             end
             -1 L.tail_call!
+            depth if L from ir_place_jumps end
+            depth in_loops bi 3 shl + @ 32 shr - depth!
             oi_4 1 + oi_4!
         end
         0 i_4!
@@ -17676,6 +17736,7 @@ word ir_lower
         end
         g_ir_fcls @ if L ir_fp_literals end
         loop_head c-free
+        in_loops c-free
         ret_only c-free
         fr.saved_list.addr vec-free
         cstk fr !

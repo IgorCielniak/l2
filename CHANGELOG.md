@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `strbuf_append` and `strbuf_append_char` take 0.4 to 0.8 of the time, `str_cat` a fourth, `json_emit` 0.8.
 - String maps, string sets and sorted maps are faster: a growing `smap_set` takes 0.4 of the time, `sset_add` two thirds, `smap_get` 0.7, `sm_get` a fifth, `sm_set` half; `smap_free` no longer reads the whole table. A small map's table comes from the heap, not from a mapping of its own.
 - Regular expressions match 4 to 7 times as fast, and a search no longer takes exponential or quadratic time (`(a*)*b`, `[a-z]+@` on a long text without an @) unless the pattern has a look-around or a back-reference: choices that failed are noted and not taken again. A few searches that gave up now find their match.
 - `csv_parse` and `diff_lines` take a fourth of the time (the diff's table also a fourth of the memory), `str_copy` and `str_cat` less.

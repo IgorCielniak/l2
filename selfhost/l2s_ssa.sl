@@ -404,7 +404,7 @@ struct IrBlock
     field then_e IrEdge     # (a jump's too)
     field else_e IrEdge
     field ret_base i32      # ret: the data stack left
-    field pad0 i32
+    field way_mem i32       # its state's `mem` where it goes on (ir_widen)
     field ret_vals IntVec
     field ret_mem u8        # ret: after a call (the cells are no longer the word's start's)
     field loop u8           # jumped back to: all its values are parameters, and those it makes

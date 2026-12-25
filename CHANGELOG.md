@@ -2510,6 +2510,7 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- lev: `.` crashed the editor when the change it repeats had a `.` among its keys.
 - lev, text.sl: Ctrl-R after `u` goes back the way `u` came, also when another branch of the
   undo tree is newer (it took the newest one).
 - libl2: without address space for its session (`ulimit -v`) an eval fails with an error; it

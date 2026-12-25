@@ -521,6 +521,7 @@ global g_dot                    # the keys of the last change
 global g_rec                    # the keys of the command being typed
 global g_replay                 # > 0 while . plays keys
 global g_isdot                  # 1 while the command is .
+global g_indot                  # 1 while the last change's keys are played: a . in them does nothing
 global g_changes                # changes made to any text (the listeners count)
 global g_keywords               # keyword?'s words (an smap), made when first asked
 global g_changes_at             # ... when the command began
@@ -4787,6 +4788,7 @@ end
 #c-dot [*] -> [*]
 # .: the last change's keys again; a count given replaces the change's.
 word c-dot
+    g_indot @ if ret end
     1 g_isdot!
     g_dot @ da_len 0 == if ret end
     g_count @ 0 g_count!
@@ -4794,10 +4796,10 @@ word c-dot
         n if g_dot @ n dot-keys else g_dot @ da_clone end
     end
     let keys in
-        1 g_replay+!
+        1 g_replay+! 1 g_indot!
         # (at the main cursor: the others run the . again)
         keys da_len upto keys swap da_get handle-one end
-        -1 g_replay+!
+        -1 g_replay+! 0 g_indot!
         keys da_free
     end
 end

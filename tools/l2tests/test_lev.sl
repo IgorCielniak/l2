@@ -112,6 +112,10 @@ test "a count: the lines o and O open, a command after r, m and q"
     "aaa\nb\nc\n" "2\"add" "c\n" edits
 end
 
+test "a . in the keys of the change . repeats does nothing"
+    "" "^Vjjc^X.ifoo \e\n2." ".ifoofoo  \n" edits
+end
+
 test "a line past the last one is an error for a command, and the last line for a jump"
     "a\nb\n" ":2,3d\r" "a\nb\n" edits
     "a\nb\n" ":9s/b/x/\r" "a\nb\n" edits

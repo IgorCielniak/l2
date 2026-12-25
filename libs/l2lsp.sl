@@ -354,6 +354,7 @@ global ll_seen          # path -> file index (with "PREFIX\n" before it for a pr
 global ll_defs          # the definitions
 global ll_names         # name -> the newest definition's index
 global ll_made          # the names the stacks made (a|b, name.ptr)
+global ll_made_at       # each by its text (a smap)
 global ll_root          # the L2 tree (its stdlib is ROOT/stdlib)
 global ll_root_n
 global ll_doc_text      # the document's own text (its file is file 0)
@@ -421,7 +422,8 @@ end
 word __ll_real
     2dup realpath 0 ==
     let pa pn ra rn ok in
-        pa pn str_free ra rn ok
+        pa pn str_free
+        ok if ra rn 1 else ra rn str_free 0 0 0 end
     end
 end
 
@@ -431,7 +433,7 @@ end
 word __ll_resolve
     let da dn pa pn in
         pa c@ 47 == if
-            pa pn realpath 0 == ret
+            pa pn str_copy __ll_real ret
         end
         da dn pa pn path_join __ll_real dup if ret end
         drop 2drop
@@ -487,13 +489,30 @@ word __ll_next
     end
 end
 
+#__ll_cat_on [*, a, a_len, b | b_len] -> [*, addr | len]
+# str_cat that frees its first string.
+word __ll_cat_on
+    let a an b bn in
+        a an b bn str_cat a an str_free
+    end
+end
+
 #__ll_name [*, prefix, prefix_len, addr | len] -> [*, addr | len]
 # The name under the prefix ("P.name"; the name itself for none), a new
 # string.
 word __ll_name
     let pa pn a n in
         pn 0 == if a n str_copy ret end
-        pa pn "." str_cat a n str_cat
+        pa pn "." str_cat a n __ll_cat_on
+    end
+end
+
+#__ll_name_with [*, prefix, prefix_len, addr, len, suffix | suffix_len] -> [*, addr | len]
+# __ll_name of the name with the suffix.
+word __ll_name_with
+    str_cat
+    let pa pn a n in
+        pa pn a n __ll_name a n str_free
     end
 end
 
@@ -501,11 +520,7 @@ end
 # One of the words of a struct's field (base: STRUCT.FIELD).
 word __ll_field_word
     let pa pn ba bn f at kw xa xn ea en in
-        ba bn xa xn str_cat
-        let na nn in
-            pa pn na nn __ll_name LD_FIELD f at kw ea en __ll_add_def
-            na nn str_free
-        end
+        pa pn ba bn xa xn __ll_name_with LD_FIELD f at kw ea en __ll_add_def
     end
 end
 
@@ -550,7 +565,7 @@ end
 # fields of a struct in it (S.F.G@).
 word __ll_field_words
     let pa pn f s kw fl at in
-        f s __ll_tok_text "." str_cat f fl __ll_tok_text str_cat
+        f s __ll_tok_text "." str_cat f fl __ll_tok_text __ll_cat_on
         let ba bn in
             pa pn f fl __ll_field_type
             let inner scalar array in
@@ -620,13 +635,13 @@ word __ll_struct
             pa pn f s __ll_tok_text __ll_name
             let na nn in
                 na nn LD_STRUCT f f _ll_ftoks s 0 ll_tok f _ll_ftoks i 0 ll_tok 0 0 __ll_add_def
-                pa pn na nn ".size" str_cat __ll_name LD_FIELD f f _ll_ftoks s 0 ll_tok
+                pa pn na nn ".size" __ll_name_with LD_FIELD f f _ll_ftoks s 0 ll_tok
                 f _ll_ftoks i 0 ll_tok "[*] -> [* | bytes]" __ll_add_def
                 kw 0 > if
-                    pa pn na nn ".align" str_cat __ll_name LD_FIELD f f _ll_ftoks s 0 ll_tok
+                    pa pn na nn ".align" __ll_name_with LD_FIELD f f _ll_ftoks s 0 ll_tok
                     f _ll_ftoks i 0 ll_tok "[*] -> [* | bytes]" __ll_add_def
                 end
-                pa pn na nn ".[]" str_cat __ll_name LD_FIELD f f _ll_ftoks s 0 ll_tok
+                pa pn na nn ".[]" __ll_name_with LD_FIELD f f _ll_ftoks s 0 ll_tok
                 f _ll_ftoks i 0 ll_tok "[*, base | i] -> [* | ptr]" __ll_add_def
             end
             f s __ll_next
@@ -692,9 +707,9 @@ word __ll_extern_fnptr
                     nn 0 <= open 0 <= or fin open < or if ret end
                     la open + fin open - trim
                     let xa xn in
-                        "[" xa xn "void" streq xn 0 == or if "" else xa xn ", " str_cat end str_cat
-                        "ptr " str_cat na nn str_cat "] -> [" str_cat
-                        ra rn "void" streq if "" else ra rn end str_cat "]  (C function pointer)" str_cat
+                        "[" str_copy xa xn "void" streq xn 0 == or not if xa xn __ll_cat_on ", " __ll_cat_on end
+                        "ptr " __ll_cat_on na nn __ll_cat_on "] -> [" __ll_cat_on
+                        ra rn "void" streq if "" else ra rn end __ll_cat_on "]  (C function pointer)" __ll_cat_on
                         let ea en in
                             pa pn na nn __ll_name LD_EXTERN f
                             na f __ll_ftext drop - kw ea en __ll_add_def
@@ -730,8 +745,8 @@ word __ll_extern
                             la ln ")" last_index_of paren max
                             let close in
                                 la paren + 1 + close paren - 1 - trim
-                                2dup "void" streq if 2drop "" end "[" 2swap str_cat "] -> [" str_cat
-                                ra rn "void" streq if "" else ra rn end str_cat "]  (C function)" str_cat
+                                2dup "void" streq if 2drop "" end "[" 2swap str_cat "] -> [" __ll_cat_on
+                                ra rn "void" streq if "" else ra rn end __ll_cat_on "]  (C function)" __ll_cat_on
                                 let ea en in
                                     pa pn na nn __ll_name LD_EXTERN f
                                     na f __ll_ftext drop - kw ea en __ll_add_def
@@ -746,7 +761,7 @@ word __ll_extern
                 let ws in
                     ws strlist_len 0 > if
                         ws strlist_len 3 >= if
-                            ws 1 strlist_get " in -> " str_cat ws 2 strlist_get str_cat " out" str_cat
+                            ws 1 strlist_get " in -> " str_cat ws 2 strlist_get __ll_cat_on " out" __ll_cat_on
                         else
                             "" str_copy
                         end
@@ -773,7 +788,7 @@ word __ll_callback
             paren 0 > if
                 la paren trim 2dup " " last_index_of 1 +
                 let ha hn sp in
-                    pa pn ha sp + hn sp - ".cb" str_cat __ll_name LD_CALLBACK f
+                    pa pn ha sp + hn sp - ".cb" __ll_name_with LD_CALLBACK f
                     ha sp + f __ll_ftext drop - f _ll_ftoks i 0 ll_tok "[*] -> [* | addr]" __ll_add_def
                 end
             end
@@ -906,7 +921,7 @@ end
 # at.
 word __ll_tdef
     let pa pn f at kw ba bn sa sn k ea en in
-        pa pn ba bn sa sn str_cat __ll_name k f at kw ea en __ll_add_def
+        pa pn ba bn sa sn __ll_name_with k f at kw ea en __ll_add_def
     end
 end
 
@@ -936,7 +951,7 @@ end
 word __ll_case
     let pa pn f kw ta tn i in
         f _ll_ftoks i 0 ll_tok
-        ta tn "." str_cat f i __ll_tok_text str_cat
+        ta tn "." str_cat f i __ll_tok_text __ll_cat_on
         f _ll_ftoks ll_ntoks
         f i __ll_next
         "[*" str_copy 0
@@ -947,27 +962,34 @@ word __ll_case
                 let xa xn in
                     xa xn __ll_listed? if
                         en last!
-                        ea en ", " str_cat xa xn str_cat en! ea!
+                        ea en ", " __ll_cat_on xa xn __ll_cat_on en! ea!
                         xa xn 58 index_of_byte dup 0 < if drop xn end
                         let k in
-                            na nn "." str_cat xa k str_cat
+                            na nn "." str_cat xa k __ll_cat_on
                             let wa wn in
                                 pa pn f f _ll_ftoks j 0 ll_tok kw wa wn "@" LD_FIELD "[* | v] -> [* | value]" __ll_tdef
                                 pa pn f f _ll_ftoks j 0 ll_tok kw wa wn "!" LD_FIELD "[*, v | value] -> [*]" __ll_tdef
+                                wa wn str_free
                             end
                         end
                     end
                 end
                 f j __ll_next j!
             end
-            pa pn f at kw na nn ".at" LD_FIELD ea en " | ptr] -> [* | v]" str_cat __ll_tdef
+            ea en " | ptr] -> [* | v]" str_cat
+            let ca cn in
+                pa pn f at kw na nn ".at" LD_FIELD ca cn __ll_tdef
+                ca cn str_free
+            end
             pa pn f at kw na nn ".tag" LD_FIELD "[*] -> [* | tag]" __ll_tdef
             pa pn f at kw na nn ".size" LD_FIELD "[*] -> [* | bytes]" __ll_tdef
-            last if ea last " | " str_cat ea last 2 + + en last 2 + - str_cat else ea en end
-            "] -> [* | v]" str_cat
+            last if ea last " | " str_cat ea last 2 + + en last 2 + - __ll_cat_on else ea en str_copy end
+            "] -> [* | v]" __ll_cat_on
             let ca cn in
                 pa pn f at kw na nn "" LD_MEMBER ca cn __ll_tdef
+                ca cn str_free
             end
+            ea en str_free na nn str_free
         end
     end
 end
@@ -996,7 +1018,11 @@ word __ll_form
                                     pa pn f kw ta tn j __ll_case
                                 end
                             elif xa xn __ll_ident? if
-                                pa pn f f _ll_ftoks j 0 ll_tok kw ta tn "." str_cat xa xn LD_MEMBER "[*] -> [* | c]" __ll_tdef
+                                ta tn "." str_cat
+                                let da dn in
+                                    pa pn f f _ll_ftoks j 0 ll_tok kw da dn xa xn LD_MEMBER "[*] -> [* | c]" __ll_tdef
+                                    da dn str_free
+                                end
                             end
                         end
                         f j __ll_next j!
@@ -1165,7 +1191,7 @@ word __ll_free
     ll_paths @ strlist_free ll_texts @ strlist_free ll_toks @ da_free ll_defs @ da_free
     ll_names @ smap_free ll_seen @ smap_free
     ll_made @ strlist_len upto ll_made @ swap strlist_get str_free end
-    ll_made @ strlist_free
+    ll_made @ strlist_free ll_made_at @ smap_free
     0 ll_paths!
 end
 
@@ -1176,7 +1202,7 @@ word ll_analyse
     let pa pn ta tn in
         __ll_free ll_kept 0 !
         strlist_new ll_paths! strlist_new ll_texts! 16 da_new ll_toks! strlist_new ll_made!
-        16 da_new __ll_stamps! strlist_new __ll_missed!
+        16 smap_new ll_made_at! 16 da_new __ll_stamps! strlist_new __ll_missed!
         64 smap_new ll_seen! 1024 da_new ll_defs! 1024 smap_new ll_names!
         ta tn ll_doc_n! ll_doc_text!
         "\n" pa pn str_cat 2dup ll_seen @ -rot 1 smap_set ll_seen! str_free
@@ -1628,8 +1654,8 @@ word __ll_effect_in
                                             a @ s + n @ s - 93 index_of_byte
                                             let t in
                                                 t 0 >= if
-                                                    "[" a @ p @ + 1 + q 1 - trim str_cat "] -> [" str_cat
-                                                    a @ s + 1 + t 1 - trim str_cat "]" str_cat 1 ret
+                                                    "[" a @ p @ + 1 + q 1 - trim str_cat "] -> [" __ll_cat_on
+                                                    a @ s + 1 + t 1 - trim __ll_cat_on "]" __ll_cat_on 1 ret
                                                 end
                                             end
                                         end
@@ -2021,8 +2047,17 @@ word __ll_st_copy dup 0 > if da_clone end end
 word __ll_st_free dup 0 > if strlist_free else drop end end
 
 #__ll_name2 [*, a, an, b | bn] -> [*, addr | len]
-# The two texts joined, a string of the analysis's.
-word __ll_name2 str_cat 2dup ll_made @ -rot strlist_push ll_made! end
+# The two texts joined, a string of the analysis's (one for each text: the
+# stacks are followed again and again, for each hover).
+word __ll_name2
+    str_cat
+    let a n in
+        ll_made_at @ a n smap_get rot drop if a n str_free n ret end drop
+        ll_made @ a n strlist_push ll_made!
+        ll_made_at @ a n a smap_set ll_made_at!
+        a n
+    end
+end
 
 #__ll_either [*, a, an, b | bn] -> [*, addr | len]
 # A cell's name after two ways meet: a name both have, else a|b (any when
@@ -2030,8 +2065,8 @@ word __ll_name2 str_cat 2dup ll_made @ -rot strlist_push ll_made! end
 word __ll_either
     let a an b bn in
         a an b bn streq if a an ret end
-        "|" a an str_cat "|" str_cat
-        "|" b bn str_cat "|" str_cat
+        "|" a an str_cat "|" __ll_cat_on
+        "|" b bn str_cat "|" __ll_cat_on
         let wa wn va vn in
             wa wn va vn index_of 0 >= wa wn str_free va vn str_free if a an ret end
         end
@@ -2689,8 +2724,45 @@ end
 # The keywords (a new string list).
 word __ls_keywords __ls_keyword_list split_ws end
 
+# What a word is to the compiler, asked of every word of a file: bits, by
+# the word (a smap, made when first asked).
+const LW_KEYWORD 1      # a keyword (__ls_keyword_list)
+const LW_OPENER 2       # opens a block that an end closes (if aside)
+const LW_NAMES 4        # the word after it is the name it defines, no local
+global __ls_words
+
+#__ls_words_add [*, list, list_len | bit] -> [*]
+# Adds the bit to what each of the words is.
+word __ls_words_add
+    let bit in
+        split_ws
+        let sl in
+            sl strlist_len upto
+                sl swap strlist_get
+                let a n in
+                    __ls_words @ a n smap_get if swap drop else 2drop 0 end
+                    bit bor
+                    let v in __ls_words @ a n v smap_set __ls_words! end
+                end
+            end
+            sl strlist_free
+        end
+    end
+end
+
+#__ls_word_bits [*, addr | len] -> [* | bits]
+word __ls_word_bits
+    __ls_words @ 0 == if
+        256 smap_new __ls_words!
+        __ls_keyword_list LW_KEYWORD __ls_words_add
+        "word while for upto range with let match struct cstruct cunion begin private" LW_OPENER __ls_words_add
+        "const global sized_global field cfield extern callback import embed" LW_NAMES __ls_words_add
+    end
+    __ls_words @ -rot smap_get if nip else 2drop 0 end
+end
+
 #__ls_keyword? [*, addr | len] -> [* | flag]
-word __ls_keyword? __ls_keyword_list 2swap __ls_word_in? end
+word __ls_keyword? __ls_word_bits LW_KEYWORD band 0 != end
 
 #__ls_path [*, uri | uri_len] -> [*, addr | len]
 # The document's path (a new string).
@@ -2848,6 +2920,7 @@ word __ls_analyse
                 pa pn str_free
             end
             ua un __ls_add_made
+            ls_cur_uri @ if ls_cur_uri @ ls_cur_uri_n @ str_free end
             ua un str_copy ls_cur_uri_n! ls_cur_uri!
             ls_cur_ver ua un lsp_doc_version !
         end
@@ -2928,8 +3001,11 @@ end
 word __ls_def_location
     let d in
         d 3 ll_def __ls_uri_of
-        d 3 ll_def d 3 ll_def d 4 ll_def ll_tok_index __ls_tok_range
-        lsp_location
+        let ua un in
+            ua un d 3 ll_def d 3 ll_def d 4 ll_def ll_tok_index __ls_tok_range
+            lsp_location
+            ua un str_free
+        end
     end
 end
 
@@ -3249,7 +3325,8 @@ end
 word __ls_md_hover
     let sb i in
         json_new_object
-        json_new_object "kind" "markdown" json_new_str json_set "value" sb strbuf_detach json_new_str json_set
+        json_new_object "kind" "markdown" json_new_str json_set "value" sb strbuf_str json_new_str json_set
+        sb strbuf_free
         let r c in
             r "contents" c json_set "range" 0 i __ls_tok_range json_set
         end
@@ -3290,7 +3367,7 @@ word ls_hover
                             "\n```" strbuf_append drop
                         end
                         d 2 ll_def LD_MEMBER == if
-                            d __ll_member_value if sb "\n\n= " strbuf_append swap int>str strbuf_append drop else drop end
+                            d __ll_member_value if sb "\n\n= " strbuf_append swap strbuf_append_int drop else drop end
                         end
                         d ll_doc
                         let da dn in
@@ -3301,11 +3378,11 @@ word ls_hover
                             sb "\n\nmade by `" strbuf_append ls_makers @ d ls_made_from @ - strlist_get strbuf_append
                             "` at " strbuf_append ll_paths @ d 3 ll_def strlist_get path_base strbuf_append
                             ":" strbuf_append d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 +
-                            int>str strbuf_append drop
+                            strbuf_append_int drop
                         elif d 3 ll_def if
                             sb "\n\ndefined in " strbuf_append ll_paths @ d 3 ll_def strlist_get strbuf_append
                             ":" strbuf_append d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 +
-                            int>str strbuf_append drop
+                            strbuf_append_int drop
                         end
                     end
                     i _ls_stack_at if
@@ -3424,6 +3501,7 @@ word ls_completion
                 1 +
             end
             drop
+            kws @ strlist_free
             arr @ "word" "word ${1:name}\n    $0\nend" __ls_snippet
             "if" "if\n    $0\nend" __ls_snippet
             "if-else" "if\n    $1\nelse\n    $0\nend" __ls_snippet
@@ -3493,6 +3571,7 @@ word ls_completion
                         end
                         d d @ 1 + !
                     end
+                    ids @ da_free
                 end
             end
             json_new_object "isIncomplete" 0 json_new_bool json_set "items" arr @ json_set
@@ -3517,8 +3596,11 @@ word __ls_walk
                         let pa pn in
                             dl over dl_type DT_DIR == if
                                 sl @ pa pn __ls_walk sl swap !
+                                pa pn str_free
+                            elif pa pn ".sl" ends_with? if
+                                sl @ pa pn strlist_push sl swap !
                             else
-                                pa pn ".sl" ends_with? if sl @ pa pn strlist_push sl swap ! end
+                                pa pn str_free
                             end
                         end
                     end
@@ -3526,16 +3608,33 @@ word __ls_walk
                 1 +
             end
             drop
+            dl dl_free
         end
         sl @
     end
 end
 
+global __ls_nopen       # how many of __ls_texts's are open documents
+
+#__ls_texts_free [*, uris | texts] -> [*]
+# Frees what __ls_texts gave: the lists, and the strings of the files that
+# are not open.
+word __ls_texts_free
+    let uris texts in
+        uris strlist_len __ls_nopen @ - 0 max upto
+            __ls_nopen @ +
+            dup uris swap strlist_get str_free
+            texts swap strlist_get str_free
+        end
+        uris strlist_free texts strlist_free
+    end
+end
+
 #__ls_texts [*] -> [*, uris | texts]
 # The open documents and the workspace's .sl files that are not open:
-# their URIs and texts (string lists).
+# their URIs and texts (string lists: __ls_texts_free).
 word __ls_texts
-    lsp_docs strlist_new
+    lsp_docs dup strlist_len __ls_nopen! strlist_new
     with uris texts in
         0
         while dup uris @ strlist_len < do
@@ -3557,13 +3656,17 @@ word __ls_texts
                                     texts @ ta tn strlist_push texts swap !
                                 end
                             else
-                                2drop
+                                2drop ua un str_free
                             end
+                        else
+                            ua un str_free
                         end
                     end
+                    files over strlist_get str_free
                     1 +
                 end
                 drop
+                files strlist_free
             end
         end
         uris @ texts @
@@ -3619,6 +3722,7 @@ word __ls_occurrences
                 1 +
             end
             drop
+            uris @ texts @ __ls_texts_free
             arr @
         end
     end
@@ -3667,8 +3771,11 @@ word ls_rename
                         ll_paths @ d @ 3 ll_def strlist_get
                         with fa fn in
                             ls_root @ 0 == fa @ fn @ ls_root @ ls_root_n @ starts_with? not or if
-                                LSP_INVALID_PARAMS "'" na @ nn @ str_cat "' is defined outside the workspace (" str_cat
-                                fa @ fn @ str_cat ")" str_cat lsp_fail 0 ret
+                                128 strbuf_new "'" strbuf_append na @ nn @ strbuf_append
+                                "' is defined outside the workspace (" strbuf_append fa @ fn @ strbuf_append
+                                ")" strbuf_append
+                                let sb in LSP_INVALID_PARAMS sb strbuf_str lsp_fail sb strbuf_free end
+                                0 ret
                             end
                         end
                     end
@@ -3713,7 +3820,7 @@ word ls_document_symbols
             while dup ll_ndefs < do
                 let d in
                     d 3 ll_def 0 == d 2 ll_def LD_FIELD != and if
-                        0 0 d 5 ll_def ll_tok_index 0 d 4 ll_def ll_tok_index
+                        0 d 5 ll_def ll_tok_index 0 d 4 ll_def ll_tok_index
                         let kw nt in
                             0 0 _ll_ftoks kw 0 ll_tok __ls_pos16 0 0 _ll_ftoks nt 1 ll_tok __ls_pos16 lsp_range
                             0 nt __ls_tok_range
@@ -3742,7 +3849,7 @@ word __ls_shape
     let a n in
         a n "" __ll_items
         let ins outs ok in
-            ok not if 0 0 0 ret end
+            ok not if a n str_free 0 0 0 ret end
             ins strlist_len outs strlist_len
             ins strlist_free outs strlist_free
             a n str_free
@@ -3829,7 +3936,8 @@ word __ls_symbols_in
                                         mode @ if
                                             names @ shapes @ qi @ qo @ na nn __ls_shape_is?
                                         else
-                                            na nn to_lower qa @ qn @ index_of 0 >= qn @ 0 == or
+                                            na nn to_lower
+                                            let xa xn in xa xn qa @ qn @ index_of 0 >= qn @ 0 == or xa xn str_free end
                                         end
                                         if
                                             arr @ ua @ un @ ta @ tn @ toks ti 1 + na nn kind __ls_symbol_add arr swap !
@@ -3887,6 +3995,7 @@ word ls_workspace_symbols
                     1 +
                 end
                 drop
+                uris @ texts @ __ls_texts_free qa @ qn @ str_free
                 arr @
             end
         end
@@ -3947,7 +4056,8 @@ word ls_signature_help
                         d ll_effect
                         let ea en in
                             en 0 == if 0 ret end
-                            d ll_def_name " " str_cat ea en str_cat
+                            64 strbuf_new d ll_def_name strbuf_append " " strbuf_append ea en strbuf_append
+                            strbuf_detach
                             let la ln in
                                 json_new_array
                                 ea en d ll_def_name __ll_items
@@ -3960,8 +4070,10 @@ word ls_signature_help
                                             1 +
                                         end
                                         drop
+                                        ins @ strlist_free outs @ strlist_free
                                     end
                                     json_new_object "label" la ln json_new_str json_set "parameters" params @ json_set
+                                    la ln str_free
                                     let sig in
                                         json_new_object "signatures" json_new_array sig json_push json_set
                                         "activeSignature" 0 json_new_int json_set "activeParameter" 0 json_new_int json_set
@@ -4052,7 +4164,9 @@ word __ls_job_start
     2dup lsp_doc not if 2drop 2drop 0 ret end
     2over __ls_path
     let ua un ta tn pa pn in
-        pa pn path_dir ".l2lsp-" getpid int>str str_cat "-" str_cat ls_seq @ int>str str_cat ".sl" str_cat path_join
+        64 strbuf_new ".l2lsp-" strbuf_append getpid strbuf_append_int "-" strbuf_append
+        ls_seq @ strbuf_append_int ".sl" strbuf_append
+        let name in pa pn path_dir name strbuf_str path_join name strbuf_free end
         1 ls_seq+!
         2dup ls_job_copy_n! ls_job_copy! ".json" str_cat ls_job_model_n! ls_job_model!
         ua un str_copy ls_job_uri_n! ls_job_uri!
@@ -4115,8 +4229,10 @@ word __ls_job_result
         ran if
             ls_job_out @ strbuf_str ls_job_copy @ ls_job_copy_n @ pa pn replace
         else
-            "{" "\"severity\":\"error\",\"message\":\"l2lsp: the compiler did not run: " str_cat
-            ls_compiler @ ls_compiler_n @ str_cat "\",\"line\":1,\"column\":1,\"length\":1}" str_cat
+            256 strbuf_new "{" strbuf_append
+            "\"severity\":\"error\",\"message\":\"l2lsp: the compiler did not run: " strbuf_append
+            ls_compiler @ ls_compiler_n @ strbuf_append "\",\"line\":1,\"column\":1,\"length\":1}" strbuf_append
+            strbuf_detach
         end
         pa pn str_free
     end
@@ -4298,7 +4414,12 @@ word ls_code_action
                         rg "start" __ls_lc k "range" json_get "end" __ls_lc __ls_before? and if
                             json_new_object ua @ un @ k "fixes" json_get __ls_fixes_copy json_set
                             let changes in
-                                arr @ json_new_object "title" "fix: " k "message" json_get json_str str_cat json_new_str json_set
+                                "fix: " k "message" json_get json_str str_cat
+                                let ma mn in
+                                    json_new_object "title" ma mn json_new_str json_set
+                                    ma mn str_free
+                                end
+                                arr @ swap
                                 "kind" "quickfix" json_new_str json_set
                                 "edit" json_new_object "changes" changes json_set json_set json_push arr swap !
                             end
@@ -4450,7 +4571,7 @@ global __ls_sem_ct      # per definition: 0 not known yet, 1 runtime, 2 compile-
 #__ls_opener? [*, addr | len] -> [* | flag]
 # Whether the word opens a block that an end closes (if aside).
 word __ls_opener?
-    "word while for upto range with let match struct cstruct cunion begin private" 2swap __ls_word_in?
+    __ls_word_bits LW_OPENER band 0 !=
 end
 
 #__ls_word_in? [*, list, list_len, word | word_len] -> [* | flag]
@@ -4683,7 +4804,7 @@ word __ls_mark_locals
                             end
                             i j !
                         end
-                    elif "const global sized_global field cfield extern callback import embed" a @ n @ __ls_word_in? if
+                    elif a @ n @ __ls_word_bits LW_NAMES band if
                         def 1 ! i i @ 1 + !
                     else
                         def @ if
@@ -4907,7 +5028,7 @@ word ls_did_close
         "textDocument/publishDiagnostics"
         json_new_object "uri" ua un json_new_str json_set "diagnostics" json_new_array json_set
         lsp_notify
-        ls_cur_uri @ if ls_cur_uri @ ls_cur_uri_n @ ua un streq if 0 ls_cur_uri! end end
+        ls_cur_uri @ if ls_cur_uri @ ls_cur_uri_n @ ua un streq if ls_cur_uri @ ls_cur_uri_n @ str_free 0 ls_cur_uri! end end
     end
 end
 

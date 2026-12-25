@@ -3318,6 +3318,17 @@ test-each "SSA form: its switches" ( "L2_IR_OFF=ir_rotate,ir_late_saves,ir_slot_
     end
 end
 
+# With one register and with two most values are in the frame: a scratch
+# register that holds one is used again only while neither changed.
+@timeout 300000
+test-each "SSA form: few registers" ( "1" ) ( "2" )
+    need-l2s
+    with n nn in
+        "ir_kept_slots.sl" 2dup "_o3" str_cat scratch-path o3-run "L2_IR_REGS" n @ nn @ cmd_env run
+        "ir_kept_slots.sl" ran-as-expected
+    end
+end
+
 # --preview prints the recorded report: the compile-time code the parse
 # ran (a compile-time word, the immediate words a macro and the stdlib
 # run) and the transformed source; a flags pragma turns it on as

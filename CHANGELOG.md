@@ -7,6 +7,18 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `-O3`: a value kept in the frame and used several times in a row is loaded once (l2s is 0.2 % smaller).
+- `-O3`: each way through a loop ends with the loop's own test, not with a jump to it (decoding UTF-8 takes 28 % less time).
+- `-O3`: `streq` with a literal of up to 16 bytes, and `memeq` of a known length up to 16, compare the bytes in place (a chain of `streq`s that looks up keywords takes 35 % less time).
+- `-O3`: `memmove` and `memcpy` of a known length up to 32 bytes (a literal's up to 16, a small struct) are loads and stores in place of a call (moving 24-byte records about and putting short texts together takes a third of the time).
+- `-O3`: a match on strings compares their last bytes 4 or 2 at a time, not one by one (looking up keywords takes 12 % less time).
+- lev: typing in a large L2 file keeps only the undo history (0.16 KB a letter in a file of 5000 lines, 12 before).
+- The language server (`l2 lsp`) no longer grows with each change and request (14 KB a change in a file of 5000 lines before).
+- Fixed: the language server ended after some tens of outlines (documentSymbol) of a large file.
+- bigint.sl: `big_mul` of two numbers over 200 digits works by halves (Karatsuba): 0.6 of the time at 1000 digits, a fourth at 10,000, a seventh at 45,000; large `big_pow`s gain as much.
+- Entering and leaving a `try` takes half the time (28 -> 13 ns), a throw that is caught 0.5 to 0.7.
+- A task's `yield` takes 0.55 of the time (40 -> 23 ns), a generator's `gen_yield` 0.7.
+- async.sl: `sched_spawn` and `sched_spawn_arg` run a task on the stacks of a finished one when there is one (24 -> 0.15 us), and no longer look at every slot (20,000 tasks at once: quadratic before).
 - `-O3`: a word of a middling size called from one place in the program, in a loop, is compiled into the loop (a loop adding records to a table takes 40 % less time).
 - `-O3`: a short `if` on a number (`x 1 band if 1 + end`), not only on a compare, is a conditional move where it chooses values, so a flag that can't be guessed costs no wrong guesses (counting bits of random numbers takes 35 % less time).
 - `-O3`: what a branch on an equal value sets before the code goes on is written out of the way of the other values (counting words in text takes 35 % less time).
@@ -22,6 +34,7 @@ l2c's said `(l2c)`).
 - Fixed: `f>str_short` of some powers of 2 had a digit too many (2^-44 is `5.684341886080802e-14`, as Python writes it).
 - `pq_push` and `pq_pop` take a third of the time, `sort_by`, `da_sort_by` and `sort_records` two thirds (and runs already in order are only copied), `da_find`, `arr_find`, `arr_contains?` and `da_reverse` a tenth, `br_int` a tenth (150 -> 16 ns a number), `bw_int`, `bw_uint` and `bw_hex` an eighth, `sprintf` and the words like it a half.
 - `base64_encode`, `base64_decode`, `from_hex`, `hex_decode`, `hex_encode`, `url_encode` and `url_decode` take a tenth to a fiftieth of the time (base64: 14 -> 0.3 ns a byte), `adler32` a fortieth, `crc32` a third, `hmac_sha256` a fourth, `sha256`, `sha512` and `sha1` three quarters to two thirds. A program that imports hash.sl is 1 KB smaller.
+- The REPL no longer gets slower with each input or keeps a process for each: after 400 of them the next took 0.15 s, now 6 ms as at the start.
 - An eval that defines a word keeps about 2.5 KB in a program with the eval library, 30 KB before.
 - l2s compiles faster at its default level: large programs (lev, l2s itself) take 40 % less CPU time and 6 to 8 % less memory, a small one a quarter less. A program whose compile-time code asks for the places of tokens (`token-origin`) no longer takes time by the square of its file's length: lev's test suite compiles in 0.3 s for 6.4 before.
 - `-O2` and `-O3`: a call with a word's address on top (`a n &sq each-sum`) calls a copy of the word, `each-sum[&sq]`, whose `call`s of it are calls of that word, inlined or with register arguments as any (a sum of squares and halves through `call` takes 17 ms instead of 130 at `-O3`, 65 instead of 96 at `-O2`); before, only quotations had such copies.
@@ -40,7 +53,7 @@ l2c's said `(l2c)`).
 - `-O3`: a word that calls `halloc`, `alloc`, `die`, `qcall` or anything that calls them gets its arguments in registers too (98 % of l2s's words, 82 % before): l2s and lev are 6 % smaller.
 - `-O3`: values of a word's frame that do not live at once share its cells (smaller frames, 2 % less code). Fixed: a cell changed in place (`p @ n + ... p !`) could read `n` after its register was taken by a value made between, in words with more values than registers.
 - lev is fast in big files: in one of 80,000 lines (3 MB) it opens in 0.07 s of CPU time (1.05 before), a typed letter takes 2 ms (1,040 before) and a move of the cursor under 1 ms (31 before). A change reads only the lines around it again, colours are found for the lines shown, and lev, the language server and the other tools are built with `-O3`.
-- The language server is fast in big files: in one of 80,000 lines a completion after a change takes 55 ms of CPU time (1.5 s before), a hover 1 ms (11), inlay hints 7 ms (1.4 s), the semantic tokens 0.4 s and the outline 0.02 s (over a minute before).
+- The language server is fast in big files: in one of 80,000 lines a completion after a change takes 55 ms of CPU time (1.5 s before), a hover 1 ms (11), inlay hints 7 ms (1.4 s), the semantic tokens 0.2 s and the outline 0.02 s (over a minute before).
 - Fixed: lev and the language server did not come back from a file with a struct that has a field of its own type (`struct P field x P`).
 - Fixed: `--word-table` with `-O2` listed copies of words the program does not have as such, and eval failed in it.
 - `--live` works in containers: its thread is made with descriptors of its

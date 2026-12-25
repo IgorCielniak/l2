@@ -268,11 +268,9 @@ word __lsp_send
     1024 strbuf_new over json_emit
     let m sb in
         m json_free
-        "Content-Length: " sb strbuf_len int>str str_cat "\r\n\r\n" str_cat
-        let ha hn in
-            1 ha hn write_all ignore
-            ha hn str_free
-        end
+        64 strbuf_new "Content-Length: " strbuf_append sb strbuf_len strbuf_append_int "\r\n\r\n" strbuf_append
+        1 over strbuf_str write_all ignore
+        strbuf_free
         1 sb strbuf_data sb strbuf_len write_all ignore
         sb strbuf_free
     end
@@ -386,6 +384,8 @@ word lsp_position
         while at @ off @ < at @ n @ < and do
             a @ at @ + c@ 10 == if
                 line line @ 1 + ! ch 0 ! at at @ 1 + !
+            elif a @ at @ + c@ 128 < if
+                ch ch @ 1 + ! at at @ 1 + !
             else
                 a @ at @ + n @ at @ - utf8_decode
                 let cp size in
@@ -404,10 +404,14 @@ word lsp_utf16_len
     0
     with a n c in
         while n @ 0 > do
-            a @ n @ utf8_decode
-            let cp size in
-                c c @ cp 65535 > if 2 else 1 end + !
-                a a @ size + ! n n @ size - !
+            a @ c@ 128 < if
+                c c @ 1 + ! a a @ 1 + ! n n @ 1 - !
+            else
+                a @ n @ utf8_decode
+                let cp size in
+                    c c @ cp 65535 > if 2 else 1 end + !
+                    a a @ size + ! n n @ size - !
+                end
             end
         end
         c @

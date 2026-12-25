@@ -486,15 +486,14 @@ word tb_len 32 + @ end
 # The number of lines: the newlines plus one.
 word tb_line_count 40 + @ 1 + end
 
-#tb_slice [*, tb, pos | len] -> [*, addr | len]
-# The len bytes from pos, as a new string (fewer at the end of the text).
-word tb_slice
-    let tb pos n in
-        pos 0 max tb tb_len min pos!
-        n tb tb_len pos - min 0 max n!
-        n 1 + halloc 0 0
+#_tb_slice_to [*, tb, pos, len | out] -> [* | len]
+# The len bytes from pos put at out, with a NUL after them (room for them
+# there): how many they are.
+word _tb_slice_to
+    let tb pos n out in
+        0 0
         # (at: where the piece starts in the text; got: the bytes taken)
-        let out at got in
+        let at got in
             tb __tb_npieces upto
                 got n >= if drop else
                     tb swap __tb_pget
@@ -517,8 +516,19 @@ word tb_slice
                 end
             end
             out got + 0 c!
-            out got
+            got
         end
+    end
+end
+
+#tb_slice [*, tb, pos | len] -> [*, addr | len]
+# The len bytes from pos, as a new string (fewer at the end of the text).
+word tb_slice
+    let tb pos n in
+        pos 0 max tb tb_len min pos!
+        n tb tb_len pos - min 0 max n!
+        n 1 + halloc
+        let out in out tb pos n out _tb_slice_to end
     end
 end
 

@@ -399,18 +399,77 @@ word big_sub
     dup @ not __big_addsg
 end
 
+# Below this many limbs in the shorter one, a product is made row by row.
+const __BIG_HALVES 24
+
+#__big_mul_limbs [*, r:ptr, a:ptr, la:int, b:ptr | lb:int] -> [*]
+# Adds the product of the la limbs at a and the lb limbs at b (la >= lb) to
+# the limbs at r: la + lb + 1 of them, all 0 before (the last one 0 after
+# too).
+word __big_mul_limbs
+    let r a la b lb in
+        lb __BIG_HALVES < if
+            while lb 0 > do
+                b @ if r a la b @ __big_mul_row end
+                r 8 + r! b 8 + b! lb 1 - lb!
+            end
+            ret
+        end
+        la 1 + 2 / lb >= if r a la b lb __big_mul_parts ret end
+        r a la b lb __big_mul_halves
+    end
+end
+
+#__big_mul_parts [*, r:ptr, a:ptr, la:int, b:ptr | lb:int] -> [*]
+# __big_mul_limbs when a has about twice b's limbs or more: a in parts of lb
+# limbs, one product after another.
+word __big_mul_parts
+    dup 16 * 8 + halloc 0
+    let r a la b lb t n in
+        while la 0 > do
+            lb la min n!
+            t n lb + 1 + cells memzero
+            t b lb a n __big_mul_limbs
+            # (at r: the top of the part before, lb limbs, 0 above it)
+            r t n lb + r lb __big_add_row
+            r n cells + r! a n cells + a! la n - la!
+        end
+        t hfree
+    end
+end
+
+#__big_mul_halves [*, r:ptr, a:ptr, la:int, b:ptr | lb:int] -> [*]
+# __big_mul_limbs by Karatsuba's three products of half the size: with
+# a = a1 B + a0 and b = b1 B + b0, a1 b0 + a0 b1 is
+# (a0 + a1) (b0 + b1) - a0 b0 - a1 b1.
+word __big_mul_halves
+    2 pick 1 + 2 / dup 4 * 5 + cells halloc
+    let r a la b lb h sa in
+        sa h 1 + cells + dup h 1 + cells +
+        let sb mid in
+            r a h b h __big_mul_limbs
+            r h 2 * cells + a h cells + la h - b h cells + lb h - __big_mul_limbs
+            sa a h a h cells + la h - __big_add_row
+            sb b h b h cells + lb h - __big_add_row
+            mid h 2 * 3 + cells memzero
+            mid sa h 1 + sb h 1 + __big_mul_limbs
+            mid mid h 2 * 2 + r h 2 * __big_sub_row
+            mid mid h 2 * 2 + r h 2 * cells + la lb + h 2 * - __big_sub_row
+            r h cells + dup la lb + h - mid h 2 * 2 + la lb + h - min __big_add_row
+        end
+        sa hfree
+    end
+end
+
 #big_mul [*, a:ptr | b:ptr] -> [* | big:ptr]
 word big_mul
+    2dup 8 + @ swap 8 + @ > if swap end
     let a b in
         a 8 + @ b 8 + @
         let la lb in
-            la lb + a @ b @ != __big_new
+            la lb + 1 + a @ b @ != __big_new
             let r in
-                la for i in
-                    a 16 + i 8 * + @ let x in
-                        x if r 16 + i 8 * + b 16 + lb x __big_mul_row end
-                    end
-                end
+                lb if r 16 + a 16 + la b 16 + lb __big_mul_limbs end
                 r __big_norm
             end
         end

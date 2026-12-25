@@ -330,7 +330,8 @@ struct IrAsmRegs            # an :asm body read as code on registers (see ir_asm
     field code ptr          # the instructions between, a line each
     field clobbers i32      # the registers it changes: the code's, the arguments' and the result's
     field fp i32            # what it does with doubles (see ir_fp_op; 0: nothing)
-    field sized i32         # what it does as one load, store or sign extension (ir_sized_op; 0: not read)
+    field sized i32         # what it does as one load, store or sign extension, or that it copies
+                            # or compares bytes (ir_sized_op; 0: not read)
 end
 
 struct IrValue
@@ -2711,7 +2712,17 @@ word ssa-decl-call
         AsmDefinition.l2s_entry@ dup 0 == if drop 0 ret end
         ad-rec dup 0 == if drop 0 ret end
         dup ssa-decl-ra dup 0 == if 2drop 0 ret end
-        let r:AsmDecl ra in
+        let r:AsmDecl ra:IrAsmRegs in
+            # (the stdlib's memmove, memcpy and memeq: see ir_copy_len)
+            ra.sized@ 0 == ra.nargs@ 3 == and if
+                w.asm_def@ AsmDefinition.l2s_entry@
+                let e:Entry in
+                    e.name@ e.name_len@ "memmove" s= e.name@ e.name_len@ "memcpy" s= or if 0x500
+                    elif e.name@ e.name_len@ "memeq" s= if 0x501 else -1 end
+                    e lw-rec Def.file@ file-stdlib? not if drop -1 end
+                    ra.sized!
+                end
+            end
             b ra r.nins@ r.nouts@ ir_rasm
             1
         end
@@ -2956,12 +2967,13 @@ word ssa-lit-of
 end
 
 #ir_literal_load [*, b:IrBuilder, v:IrValue | out:ptr] -> [* | flag:flag]
-# The value v, a load (17: 8 bytes, 18: one), reads bytes of a string
+# The value v, a load (17: 8 bytes, 18: 1, 2 or 4), reads bytes of a string
 # literal at a constant place in it (its NUL counts): out what is there.
 word ir_literal_load
     let b:IrBuilder v:IrValue out in
         v.c@ 0 >= if 0 ret end
-        v.k@ if 0 ret end
+        # (not one that extends the sign)
+        v.k@ 1 band v.kind@ 17 == v.k@ 0 != and or if 0 ret end
         0
         v
         let at x:IrValue in
@@ -2990,7 +3002,7 @@ word ir_literal_load
                 s 0 < if 0 ret end
                 s strings entry text-of
                 let a n in
-                    v.kind@ 17 == if 8 else 1 end
+                    v ir_mem_size
                     let size in
                         at 0 < at size + n 1 + > or if 0 ret end
                         # (from the last byte)

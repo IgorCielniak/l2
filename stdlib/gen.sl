@@ -274,7 +274,8 @@ end
     mov r13, [rax + 48]
     mov rbp, [rax + 80]
     mov rsp, rsi
-    ret
+    pop rdx                     ; (a ret would be predicted to go back to the
+    jmp rdx                     ; caller: some 15 cycles lost at each switch)
 .first_run:
     mov r12, [rax + 8]
     mov r13, [rax + 48]
@@ -393,7 +394,8 @@ end
     sub r12, 16
     mov [r12 + 8], rdx
     mov qword [r12], 1
-    ret                         ; out of gen_next
+    pop rdx                     ; out of gen_next (no ret, as there)
+    jmp rdx
 } ;
 
 #__gen_closed [* | err] -> [*, err | 2]

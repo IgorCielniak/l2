@@ -130,13 +130,17 @@ noinline
 # A record for a try being entered, made the innermost.  (Not inlined, so
 # that a try's own code stays short.)
 word _try_push
-    __exc_mem @ dup if dup 64 + @ __exc_mem swap ! else drop __rec_fresh end
-    dup 64 + tls 16 + @ !
-    dup 72 + tls 24 + @ !
-    dup 80 + __exc_mem 24 + @ !
-    dup 96 + tls TLS_DSTACK + @ !
-    dup 104 + tls TLS_DSTACK + 8 + @ !
-    tls 16 + over !
+    tls 0 let t rec in
+        t TLS_EXC + @ rec!
+        rec if t TLS_EXC + rec 64 + @ ! else __rec_fresh rec! end
+        rec 64 + t 16 + @ !
+        rec 72 + t 24 + @ !
+        rec 80 + t TLS_EXC 24 + + @ !
+        rec 96 + t TLS_DSTACK + @ !
+        rec 104 + t TLS_DSTACK 8 + + @ !
+        t 16 + rec !
+        rec
+    end
 end
 noinline
 
@@ -193,9 +197,12 @@ end
 #_try_pop [*] -> [*]
 # The innermost try's body ended normally: its record goes.
 word _try_pop
-    tls 16 + @
-    dup 64 + @ tls 16 + swap !
-    __rec_free
+    tls dup 16 + @ let t rec in
+        t 16 + rec 64 + @ !
+        # (on the free list)
+        rec 64 + t TLS_EXC + @ !
+        t TLS_EXC + rec !
+    end
 end
 
 #_caught [*] -> [* | err]
@@ -445,12 +452,16 @@ endif
     while __exc_mem 24 + @ over 80 + @ != do
         __exc_mem 24 + @ dup 64 + @ __exc_mem 24 + swap ! __rec_free
     end
-    dup 96 + @ tls TLS_DSTACK + swap !
-    dup 104 + @ tls TLS_DSTACK + 8 + swap !
-    dup 112 + @ __exc_mem 8 + swap !
-    dup 64 + @ tls 16 + swap !
-    dup __rec_free
-    __try_resume
+    tls let rec t in
+        t TLS_DSTACK + rec 96 + @ !
+        t TLS_DSTACK 8 + + rec 104 + @ !
+        t TLS_EXC 8 + + rec 112 + @ !
+        t 16 + rec 64 + @ !
+        # (on the free list)
+        rec 64 + t TLS_EXC + @ !
+        t TLS_EXC + rec !
+        rec __try_resume
+    end
 end
 noreturn
 

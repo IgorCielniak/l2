@@ -245,6 +245,7 @@ test "errors"
     "word m 3 as Itn end" "unknown kind 'Itn'" fails
     "struct Point field x 8 end\nword m let a:Piont in a end end" "unknown kind 'Piont'; did you mean 'Point'?" fails
     err "bad.sl:3:14" assert-contains
+    "kind Two (int int)\nstruct S field a Two end" "the field 'a' of 'S' cannot be a 'Two': it takes 2 cells, and there are no words Two@ and Two!" fails
     "kind Z (int int int)\nword m let q:Z in end end" "a local holds one or two cells; a Z takes 3" fails
 end
 
@@ -539,6 +540,24 @@ test-each "what does not fit"
             err m mn assert-contains
             kinds-told 1 assert=
         else err "" assert-str= end
+    end
+end
+
+test-each "the vectors of simd.sl do not mix"
+    ( "v4i_zero v4f_zero v4f+ drop drop" "'v4f+' takes x:v4f (_v4f _v4f), but gets a v4i" )
+    ( "1 argc over + v2f_zero v2f+ drop drop" "'v2f+' takes x:v2f (_v2f _v2f), but gets (int int)" )
+    ( "v2f_zero argc v2f+ drop drop drop" "'v2f+' takes y:v2f (_v2f _v2f), but gets (_v2f int)" )
+    ( "v4i_zero as v4f v4f_zero v4f+ drop drop" "" )
+    ( "v4f_zero v4f_zero v4f< v4f_mask drop" "" )
+    ( "v4f_zero let v:v4f in v2f_zero v! end" "'v' is a v4f; a _v2f is stored in it" )
+    ( "0 as Ball v2f_zero Ball.at!" "'Ball.at!' takes at:v4f (_v4f _v4f), but gets a v2f" )
+    ( "0 as Ball let b:Ball in b.at@ b.at! 1 b.all@[] v4i_neg 0 let v:v4i i in b i v Ball.all![] end end" "" )
+    let b bn m mn in
+        "simd" "import simd.sl
+struct Ball field at v4f field all v4i 3 end
+word go " b bn str_cat "\nend\nword main 0 end\n" str_cat "-O0 --no-artifact" build
+        code 0 assert=
+        mn if err m mn assert-contains else err "" assert-str= end
     end
 end
 

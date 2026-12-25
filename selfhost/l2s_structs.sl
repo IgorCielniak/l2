@@ -195,7 +195,12 @@ word sf-type-error
             s "[parser-struct-invalid] the field '" tb-append fa fn tb-append "' of '" tb-append
             struct-name @ struct-name-len @ tb-append "' cannot be a '" tb-append tok @ tok-len @ tb-append
             "': it takes " tb-append k kd-cells tb-dec
-            " cells" k K-STR == if tb-append "; use a ptr and an i64" end sf-error ret
+            " cells" tb-append
+            k K-STR == if "; use a ptr and an i64" elif k kd-cells 2 == if
+                ", and there are no words " tb-append tok @ tok-len @ tb-append "@ and " tb-append
+                tok @ tok-len @ tb-append "!"
+            else "" end
+            sf-error ret
         end
         "[parser-struct-invalid] invalid type '" tb-append tok @ tok-len @ tb-append
         "' of the field '" tb-append fa fn tb-append "' in struct '" tb-append struct-name @ struct-name-len @ tb-append

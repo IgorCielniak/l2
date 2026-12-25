@@ -20,7 +20,7 @@ example is the input the test suite gives it, so it is a good first run.
 | [snake.sl](snake.sl) | the Snake game in the terminal, in real time (WASD to steer, q to quit) |
 | [serve/](serve/serve.sl) | a file server to use: directory pages, parts of files, an access log, a status page, and no way out of the directory; the language as it is now (`let`, `defer`, `arena-scope`, kinds, enums, a variant and `match`, structs in structs, a generator, quotations, `embed`), with its unit tests beside the words |
 | [http_server.sl](http_server.sl) | an HTTP/1.1 server on raw syscalls, one connection at a time (127.0.0.1:8080, `/shutdown` stops it): the shortest server, to read first |
-| [http_server_async.sl](http_server_async.sl) | the same server with a task of `async.sl` per connection: what changes when many clients come at once; `serve/` is a whole server built this way |
+| [http_server_async.sl](http_server_async.sl) | the same server with a task per connection (`async.sl`), all in one `task-group`, each with a time limit: what changes when many clients come at once; `serve/` is a whole server built this way |
 | [lsp_notes.sl](lsp_notes.sl) | a language server for plain-text notes on `libs/lsp.sl`: hover counts the word, each TODO is a warning; its `.stdin` is an editor's session |
 | [eval_runtime.sl](eval_runtime.sl) | `eval` and `eval_program` from `libl2`: L2 source compiled and run by the program itself |
 | [hma_test.sl](hma_test.sl) | the `hma.sl` heap: allocations, frees and its free list |

@@ -71,6 +71,7 @@ until it is closed (or end a line with `\`). The commands:
 | `:type`, `:doc`, `:effect`, `:asm WORD` | a word's definition, documentation comment, stack effect, assembly |
 | `:call WORD` | run a word |
 | `:show`, `:load FILE`, `:reset` | the session's source; a file added to it; a fresh session |
+| `:mark [NAME]`, `:forget [NAME]`, `:marks` | remember the session as it is; go back to that; list the marks (see below) |
 | `:edit [FILE]`, `:seteditor [CMD]` | edit the session (or FILE) in `$EDITOR` and reload it; set the editor |
 | `:attach PID`, `:detach` | definitions go to the running program of that id, built with `--live` (see below); they are the session's again |
 | `:help`, `:quit` (`:q`) | the commands; leave |
@@ -95,6 +96,39 @@ On a terminal the line is edited in place (`stdlib/linedit.sl`): the arrows, Hom
 Ctrl-C (drop the line) and Ctrl-D (at an empty line, leave). Up and Down go through
 the history, kept in `TEMP_DIR/repl_history` (`build/` by default, its last 1000
 lines), and Tab completes a word's name.
+
+`:mark` remembers the session, `:forget` goes back to it:
+
+```
+l2> word area dup * end
+l2> :mark
+[repl] mark 1 set; :forget goes back to it
+l2> word area dup * 3 * end
+l2> import json.sl
+l2> 5 area
+l2> :forget
+[repl] back at mark 1: 1 definition, 1 import forgotten
+l2> 5 area puti cr
+25
+```
+
+- Everything in the session is as it was at the mark: definitions (a word defined again
+  is the old one), imports, kinds, rules, the data stack, and the values of globals and
+  of all other memory. What the forgotten part took is given back.
+- The mark goes too: `:mark` again before the next try. A mark without a name is called
+  by its number. `:forget NAME` goes back past the newer marks, which are dropped; a name
+  is used by one mark at a time.
+- The history, `:autostack`, `:seteditor` and `:attach` stay as they are now. `:clear`
+  empties only the stack and keeps the marks. `:reset` and an edit of the session with
+  `:edit` start the session again without them. `:quit` ends it at once, whatever is marked.
+- What left the session does not come back: files written, text printed, what a program
+  got by `:attach` or through a socket, memory shared with other processes, processes
+  started. A file opened before the mark is open again, but reads on from where the
+  forgotten part had got to.
+
+At each mark a process waits with the session as it was, so a mark costs the memory that
+changes after it, half a MB or more. In a program that evals text, `l2_words_mark` and
+`l2_words_forget` (`libs/l2.h`) take back definitions only, not values.
 
 ## Changing a program while it runs
 

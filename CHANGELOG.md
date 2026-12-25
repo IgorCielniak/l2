@@ -40,7 +40,7 @@ l2c's said `(l2c)`).
 - `-O3`: a word that calls `halloc`, `alloc`, `die`, `qcall` or anything that calls them gets its arguments in registers too (98 % of l2s's words, 82 % before): l2s and lev are 6 % smaller.
 - `-O3`: values of a word's frame that do not live at once share its cells (smaller frames, 2 % less code). Fixed: a cell changed in place (`p @ n + ... p !`) could read `n` after its register was taken by a value made between, in words with more values than registers.
 - lev is fast in big files: in one of 80,000 lines (3 MB) it opens in 0.07 s of CPU time (1.05 before), a typed letter takes 2 ms (1,040 before) and a move of the cursor under 1 ms (31 before). A change reads only the lines around it again, colours are found for the lines shown, and lev, the language server and the other tools are built with `-O3`.
-- The language server is fast in big files: in one of 80,000 lines a completion after a change takes 55 ms of CPU time (1.5 s before), a hover 1 ms (11), inlay hints 7 ms (1.4 s), the semantic tokens 0.4 s and the outline 0.02 s (over a minute before).
+- The language server is fast in big files: in one of 80,000 lines a completion after a change takes 55 ms of CPU time (1.5 s before), a hover 1 ms (11), inlay hints 7 ms (1.4 s), the semantic tokens 0.2 s and the outline 0.02 s (over a minute before).
 - Fixed: lev and the language server did not come back from a file with a struct that has a field of its own type (`struct P field x P`).
 - Fixed: `--word-table` with `-O2` listed copies of words the program does not have as such, and eval failed in it.
 - `--live` works in containers: its thread is made with descriptors of its

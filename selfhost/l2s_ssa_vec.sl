@@ -56,7 +56,7 @@ word ir_simd_mnem?
         ["pshufd"] => 1 ["pshuflw"] => 1 ["pshufhw"] => 1
         ["punpcklbw"] => 1 ["punpcklwd"] => 1 ["punpckldq"] => 1 ["punpcklqdq"] => 1
         ["punpckhbw"] => 1 ["punpckhwd"] => 1 ["punpckhdq"] => 1 ["punpckhqdq"] => 1
-        ["packuswb"] => 1 ["packsswb"] => 1 ["packssdw"] => 1 ["pmovmskb"] => 1
+        ["packuswb"] => 1 ["packsswb"] => 1 ["packssdw"] => 1 ["pmovmskb"] => 1 ["movsxd"] => 1
         [_] => 0
     end
 end

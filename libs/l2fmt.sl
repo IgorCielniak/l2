@@ -34,7 +34,7 @@ import fs.sl
 import diff.sl
 
 global __lf_quote       # the closing byte of a quotation open at a line's end (0: none)
-global __lf_stack       # the open blocks: what closes each ('e' end, ';', '}', ')'; 'M' a match, 'C' its clause, 'b' a begin)
+global __lf_stack       # the open blocks: what closes each ('e' end, 'S' a struct's, ';', '}', ')'; 'M' a match, 'C' its clause, 'b' a begin)
 global __lf_from        # the line each opened on (a line opening several is one level)
 global __lf_asm         # 1 inside an :asm body (until its `}`), 2 between an :asm word's name and its `{`
 global __lf_pieces      # a line's pieces: kind (0 a token, 1 a quotation's text), offset, length
@@ -303,7 +303,7 @@ word __lf_end
             __lf_top 'M' == if __lf_pop end
             ret
         end
-        top 'M' == top 'b' == or top 'P' == or top 'e' == or if __lf_pop end
+        top 'M' == top 'b' == or top 'P' == or top 'e' == or top 'S' == or if __lf_pop end
     end
 end
 
@@ -389,6 +389,9 @@ word __lf_track
         a n "static-assert" streq __lf_top dup 0 == swap 'P' == or and if 'e' __lf_push ret end
         # (a begin's block closes with again: the compiler counts no `end` for it)
         a n "begin" streq if 'b' __lf_push ret end
+        # (in a struct a field may be called as anything)
+        a n "field" streq a n "cfield" streq or __lf_top 'S' == and if 1 __lf_named! ret end
+        a n "struct" streq a n "cstruct" streq or a n "cunion" streq or if 'S' __lf_push ret end
         a n __lf_opener? if 'e' __lf_push ret end
         a n "macro" streq if ';' __lf_push ret end
         a n "{" streq

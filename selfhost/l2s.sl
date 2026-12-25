@@ -67262,7 +67262,9 @@ word rc-fold-key
         a n "mov rcx, [r12]\nadd r12, 8\nshr qword [r12], cl" s= if 535 ret end
         a n "mov rcx, [r12]\nadd r12, 8\nsar qword [r12], cl" s= if 536 ret end
         a n "mov rcx, [r12]\nadd r12, 8\nrol qword [r12], cl" s= if 537 ret end
+        a n "mov rcx, [r12]\nadd r12, 8\nmov rax, [r12]\nrol rax, cl\nmov [r12], rax" s= if 537 ret end
         a n "mov rcx, [r12]\nadd r12, 8\nror qword [r12], cl" s= if 538 ret end
+        a n "mov rcx, [r12]\nadd r12, 8\nmov rax, [r12]\nror rax, cl\nmov [r12], rax" s= if 538 ret end
         a n "inc qword [r12]" s= if 283 ret end
         a n "dec qword [r12]" s= if 284 ret end
         a n "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\ncmovg rbx, rax\nmov [r12], rbx" s= if 541 ret end

@@ -2276,19 +2276,64 @@ end
 
 struct IrFlattenFrame
     field op Op
-    field copy OpVec
     field end_ Op
+end
+
+#ir_op_copy [*, to:Op | from:Op] -> [*]
+word ir_op_copy
+    let to from in
+        to from @ ! to 8 + from 8 + @ ! to 16 + from 16 + @ !
+        to 24 + from 24 + @ ! to 32 + from 32 + @ !
+    end
+end
+
+#ir_op_push [*, ops:OpVec | op:Op] -> [*]
+word ir_op_push
+    over as CBuf Op.size vec-room
+    let ops:OpVec op in
+        ops.data@ ops.len@ Op.[] op ir_op_copy
+        ops.len@ 1 + ops.len!
+    end
+end
+
+#ir_op_word [*, b:IrBuilder | op:Op] -> [* | word_:Word]
+# The word an op of a body names, looked up once for the program (kept in
+# data_end, which only a loop's op has a use for).
+word ir_op_word
+    dup Op.data_end@ dup if nip nip ret end drop
+    let b:IrBuilder op:Op in
+        b.ctx@ EmitContext.dictionary@ op.data@ c-dictionary_lookup
+        dup op.data_end!
+    end
+end
+
+#ir_body_facts [* | def:Definition] -> [* | facts:int]
+# What inlining asks of a definition's body, read once: 1 a return in it,
+# 2 a `jmp`.
+word ir_body_facts
+    dup Definition.body_facts@ dup if nip 3 band ret end drop
+    0 4 0
+    let def:Definition i facts op:Op in
+        while i def.body.len@ u< do
+            def.body.data@ i Op.[] op!
+            op.kind@ 11 == if facts 1 bor facts! end
+            op.kind@ 1 == if op.data@ 0 != else 0 end if op.data@ "jmp" drop c-strcmp 0 == else 0 end if facts 2 bor facts! end
+            i 1 + i!
+        end
+        facts def.body_facts!
+        facts 3 band
+    end
 end
 
 #ir_flatten [*, b:IrBuilder, body:OpVec, out_:OpVec, stack:StrVec, depth:int | suffix:ptr] -> [* | r:flag]
 word ir_flatten
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder body:OpVec out_:OpVec stack:StrVec depth suffix i sw spec:MatchSpec copy:MatchSpec c sw_2 target:Word spec_2:MatchSpec guards c_2 copy_2:MatchSpec c_3 g:OpVec k gop:Op flat:OpVec word_:Word pushed callee:Definition small copies k_2 self_once k_3 jop:Op inner has_ret k_4 inlined k_5 fr:IrFlattenFrame in 0 with ok in
+    0 0 0 0 0 0 0 0 0 0 0 0
+    let b:IrBuilder body:OpVec out_:OpVec stack:StrVec depth suffix i sw spec:MatchSpec copy:MatchSpec c sw_2 target:Word spec_2:MatchSpec guards c_2 copy_2:MatchSpec c_3 g:OpVec k gop:Op flat:OpVec word_:Word pushed callee:Definition small copies k_2 self_once inner has_ret inlined outer fr:IrFlattenFrame in 0 with ok in
         cstk @ fr! cstk fr IrFlattenFrame.size + !
         0 i!
         while i body.len@ u< do
-            fr.op.addr body.data@ i Op.[] Op.size memmove
+            fr.op.addr body.data@ i Op.[] ir_op_copy
             suffix if
                 fr.op.kind@ sw!
                 sw
@@ -2419,7 +2464,7 @@ word ir_flatten
                 goto sw_end_ir_flatten_2
             end
             sw_2 5 == if
-                fr.op.data@ if b.ctx@ EmitContext.dictionary@ fr.op.data@ c-dictionary_lookup else 0 end word_!
+                fr.op.data@ if b body.data@ i Op.[] ir_op_word else 0 end word_! word_ fr.op.data_end!
                 word_ not if 1 else word_ emit_word_undefined 0 != end if
                     b tx-begin "calls " tx-append fr.op.data@ if fr.op.data@ else "?" drop end tx-cstr tx-string ir_fail
                     0 cstk fr ! ret
@@ -2470,47 +2515,31 @@ word ir_flatten
                 small if word_.inline_def@ not else 0 end if copies not else 0 end if
                     word_ ir_pure_keep? if 0 small! end
                 end
-                0 k_3!
-                while callee if small 0 != else 0 end if word_.inline_def@ not else 0 end if k_3 callee.body.len@ u< else 0 end do
-                    callee.body.data@ k_3 Op.[] jop!
-                    jop.kind@ 1 == if jop.data@ 0 != else 0 end if jop.data@ "jmp" drop c-strcmp 0 == else 0 end if
-                        0 small!
-                    end
-                    k_3 1 + k_3!
+                callee if small 0 != else 0 end if word_.inline_def@ not else 0 end if
+                    callee ir_body_facts 2 band if 0 small! end
                 end
                 callee if word_.compile_only@ not else 0 end if word_.is_extern@ not else 0 end if word_.in_place@ not else 0 end if small 0 != else 0 end if depth 8 < if 1 else word_.inline_def@ 0 != end else 0 end if copies not if 1 else self_once 0 != end else 0 end if
                     tx-begin "__ir" tx-append b.expansions.addr dup @ swap over 1 + ! tx-int tx-string inner!
                     b.inl_names.addr word_.name@ vec-push
-                    0 has_ret!
-                    0 k_4!
-                    while k_4 callee.body.len@ u< do
-                        callee.body.data@ k_4 Op.[] Op.kind@ 11 == if
-                            1 has_ret!
-                        end
-                        k_4 1 + k_4!
-                    end
-                    fr.copy.addr vec-init
+                    callee ir_body_facts 1 band has_ret!
+                    # (its ops go on after the ops before it; those of a copy that
+                    # fails are taken back)
+                    out_.len@ outer!
                     stack word_.name@ vec-push
                     b.inlined_ops@ inlined!
                     b.inlined_ops@ callee.body.len@ sx32 + b.inlined_ops!
-                    ok b callee.body.addr fr.copy.addr stack depth 1 + inner ir_flatten !
+                    ok b callee.body.addr out_ stack depth 1 + inner ir_flatten !
                     stack.len@ 1 - stack.len!
                     ok @ if
-                        0 k_5!
-                        while k_5 fr.copy.len@ u< do
-                            out_ fr.copy.data@ k_5 Op.[] 40 vec-push-agg
-                            k_5 1 + k_5!
-                        end
-                        fr.copy.addr vec-free
                         has_ret if
                             fr.end_.addr Op.size 0 fill-bytes
                             4 fr.end_.kind!
                             tx-begin "__ir_end" tx-append inner tx-cstr tx-string fr.end_.data!
-                            out_ fr.end_.addr 40 vec-push-agg
+                            out_ fr.end_.addr ir_op_push
                         end
                         i 1 + i! continue
                     end
-                    fr.copy.addr vec-free
+                    outer out_.len!
                     inlined b.inlined_ops!
                     word_ 0 0 ir_callable not if
                         0 cstk fr ! ret
@@ -2540,7 +2569,7 @@ word ir_flatten
                 0 cstk fr ! ret
             end
             label sw_end_ir_flatten_2
-            out_ fr.op.addr 40 vec-push-agg
+            out_ fr.op.addr ir_op_push
             i 1 + i!
         end
         1 cstk fr ! ret
@@ -4083,7 +4112,7 @@ word ir_match
                 b.st.addr ir_depth before!
                 b.st.dyn@ dyn!
                 rc.guard@ g!
-                b g 0 ir_build_ops
+                b g ir_build_ops
                 b.fail@ not if b.restart@ not else 0 end if b.cur@ 0 < else 0 end if
                     b "a guard that does not end" drop str_dup ir_fail
                 end
@@ -4217,7 +4246,7 @@ word ir_match_string
                 b.st.addr ir_depth before!
                 b.st.dyn@ dyn!
                 rc.guard@ g!
-                b g 0 ir_build_ops
+                b g ir_build_ops
                 b.fail@ not if b.restart@ not else 0 end if b.cur@ 0 < else 0 end if
                     b "a guard that does not end" drop str_dup ir_fail
                 end
@@ -4340,7 +4369,7 @@ word ir_build
                 k 1 + k!
             end
         end
-        b ops b.words@ ir_build_ops
+        b ops ir_build_ops
         # (the values the passes make: no place of their own)
         g_ir_cur_loc 0 !
         b.fail@ not if b.restart@ not else 0 end if b.cur@ 0 >= else 0 end if
@@ -4470,12 +4499,12 @@ struct IrBuildOpsFrame
     field args int 6
 end
 
-#ir_build_ops [*, b:IrBuilder, ops:OpVec | words:ptr] -> [*]
+#ir_build_ops [*, b:IrBuilder | ops:OpVec] -> [*]
 word ir_build_ops
     0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0
-    let b:IrBuilder ops:OpVec words op:Op at blk sw blk_2 cond next count loop end_ cond_2 cur:IrBlock loop_2 end__2 counter next_2 cond_3 cur_2:IrBlock bss:BssList ctx:EmitContext a k_3 v count_2 items i_2 i_3 v_2 i_4 n i_5 n_2 fr:IrBuildOpsFrame in 0 0 0 with i k k_2 in
+    let b:IrBuilder ops:OpVec op:Op at blk sw blk_2 cond next count loop end_ cond_2 cur:IrBlock loop_2 end__2 counter next_2 cond_3 cur_2:IrBlock bss:BssList ctx:EmitContext a k_3 v count_2 items i_2 i_3 v_2 i_4 n i_5 n_2 fr:IrBuildOpsFrame in 0 0 0 with i k k_2 in
         cstk @ fr! cstk fr IrBuildOpsFrame.size + !
         i 0 !
         while i @ ops.len@ u< if b.fail@ not else 0 end if b.restart@ not else 0 end do
@@ -4517,7 +4546,7 @@ word ir_build_ops
                 -1 sw!
             end
             sw 1 == if
-                b words if words i @ 3 shl + @ else b.ctx@ EmitContext.dictionary@ op.data@ c-dictionary_lookup end ir_word_ends
+                b b op ir_op_word ir_word_ends
                 -1 sw!
             end
             sw 2 == if
@@ -17673,8 +17702,8 @@ end
 
 #ir_flatten_word [*, b:IrBuilder, def:Definition | ops:OpVec] -> [* | r:flag]
 word ir_flatten_word
-    0 0 0
-    let b:IrBuilder def:Definition ops:OpVec ok i fr:IrFlattenWordFrame in
+    0 0
+    let b:IrBuilder def:Definition ops:OpVec ok fr:IrFlattenWordFrame in
         cstk @ fr! cstk fr IrFlattenWordFrame.size + !
         fr.stack.addr vec-init
         fr.stack.addr def.name@ vec-push
@@ -17685,16 +17714,6 @@ word ir_flatten_word
         def.l2s_refused@ not if b def.body.addr ops fr.stack.addr 0 0 ir_flatten 0 != else 0 end ok!
         fr.stack.addr vec-free
         ops.len@ 256 u< if 2 elif ops.len@ 1024 u< if 4 elif ops.len@ 4096 u< if 8 else 16 end ops.len@ * 16 + b.values_hint!
-        ok if
-            ops.len@ 1 + 8 ir_calloc b.words!
-            0 i!
-            while i ops.len@ u< do
-                ops.data@ i Op.[] Op.kind@ 1 == if
-                    b.words@ i 3 shl + b.ctx@ EmitContext.dictionary@ ops.data@ i Op.[] Op.data@ c-dictionary_lookup !
-                end
-                i 1 + i!
-            end
-        end
         ok cstk fr ! ret
     end
 end
@@ -17763,14 +17782,10 @@ word ir_build_word_once
                 b.dynjoin.addr strmap_init
                 ops vec-free
                 ops vec-init
-                b.words@ c-free
-                0 b.words!
                 b def ops ir_flatten_word ok!
             end
             attempt 1 + attempt!
         end
-        b.words@ c-free
-        0 b.words!
         ok not if
             b.fail@ not if
                 "the stacks do not settle" drop str_dup b.fail!
@@ -20086,7 +20101,7 @@ struct IrPlanRegisterWordsFrame
     field b IrBuilder
     field ops OpVec
     field log StrMap
-    field removed StrVec
+    field removed StrMap
 end
 
 #ir_plan_register_words [*, ctx:EmitContext, parser:Parser | reach:StrMap] -> [*]
@@ -20094,8 +20109,8 @@ word ir_plan_register_words
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0
-    let ctx:EmitContext parser:Parser reach:StrMap i i_2 i_3 i_4 i_5 def:Definition word_:Word rw:IrRegWord callees:StrVec logs:StrMap logged i_6 def_2:Definition rw_2:IrRegWord self k op:Op found built_why regmode built kept:IrKept in__2 out__2 same k_2 oi t:IrBlock oi_2 t_2:IrBlock o in__3 out__3 recheck i_7 rw_3:IrRegWord same_2 k_3 was:IrRegWord now:IrRegWord changed i_8 rw_4:IrRegWord i_9 k_4 r r_2 i_10 k_5 fr:IrPlanRegisterWordsFrame in 0 0 with in_ out_ in
+    0 0
+    let ctx:EmitContext parser:Parser reach:StrMap i i_2 i_3 i_4 i_5 def:Definition word_:Word rw:IrRegWord callees:StrVec logs:StrMap logged i_6 def_2:Definition rw_2:IrRegWord self k op:Op found built_why regmode built kept:IrKept in__2 out__2 same k_2 oi t:IrBlock oi_2 t_2:IrBlock o in__3 out__3 recheck i_7 rw_3:IrRegWord same_2 k_3 was:IrRegWord now:IrRegWord changed i_8 rw_4:IrRegWord i_9 k_4 i_10 k_5 fr:IrPlanRegisterWordsFrame in 0 0 with in_ out_ in
         cstk @ fr! cstk fr IrPlanRegisterWordsFrame.size + !
         g_ir_reg strmap_init
         0 i!
@@ -20332,7 +20347,7 @@ word ir_plan_register_words
         1 changed!
         while changed do
             0 changed!
-            fr.removed.addr vec-init
+            fr.removed.addr strmap_init
             0 i_8!
             while i_8 fr.cands.len@ u< do
                 g_ir_reg fr.cands.data@ i_8 3 shl + @ @ strmap_get rw_4!
@@ -20344,7 +20359,8 @@ word ir_plan_register_words
                 ctx fr.cands.data@ i_8 3 shl + @ rw_4.in@ rw_4.out@ callees i_8 StrVec.[] 0 ir_register_body_ok not if
                     fr.cands.data@ i_8 3 shl + @ @ g_ir_reg_fail @ if g_ir_reg_fail @ else "?" drop end str_dup ir_reg_why
                     g_ir_reg fr.cands.data@ i_8 3 shl + @ @ 0 strmap_set
-                    fr.removed.addr tx-begin "wr_" tx-append ctx fr.cands.data@ i_8 3 shl + @ @ c-emit_word_label 2 + tx-cstr tx-string vec-push
+                    tx-begin "wr_" tx-append ctx fr.cands.data@ i_8 3 shl + @ @ c-emit_word_label 2 + tx-cstr tx-string
+                    fr.removed.addr over 1 strmap_set c-free
                     1 changed!
                 end
                 i_8 1 + i_8!
@@ -20356,23 +20372,14 @@ word ir_plan_register_words
                 end
                 0 k_4!
                 while k_4 callees i_9 StrVec.[] StrVec.len@ u< if recheck i_9 3 shl + @ not else 0 end do
-                    0 r!
-                    while r fr.removed.len@ u< if recheck i_9 3 shl + @ not else 0 end do
-                        callees i_9 StrVec.[] StrVec.data@ k_4 3 shl + @ fr.removed.data@ r 3 shl + @ c-strcmp 0 == if
-                            recheck i_9 3 shl + 1 !
-                        end
-                        r 1 + r!
+                    fr.removed.addr callees i_9 StrVec.[] StrVec.data@ k_4 3 shl + @ strmap_has if
+                        recheck i_9 3 shl + 1 !
                     end
                     k_4 1 + k_4!
                 end
                 i_9 1 + i_9!
             end
-            0 r_2!
-            while r_2 fr.removed.len@ u< do
-                fr.removed.data@ r_2 3 shl + @ c-free
-                r_2 1 + r_2!
-            end
-            fr.removed.addr vec-free
+            fr.removed.addr strmap_free_keys
         end
         0 i_10!
         while i_10 fr.cands.len@ u< do

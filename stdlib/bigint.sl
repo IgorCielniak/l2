@@ -15,6 +15,7 @@
 
 import stdlib.sl
 import hma.sl
+import mem.sl
 
 const __BIG_BASE 1000000000
 
@@ -70,22 +71,130 @@ word __big_cmp_mag
     end
 end
 
+#__big_add_row [*, r:ptr, a:ptr, la:int, b:ptr | lb:int] -> [*]
+# The la + 1 limbs at r: the limbs at a and at b added (la >= lb).
+:asm __big_add_row [*, r:ptr:rdi, a:ptr:rsi, la:int:rcx, b:ptr:rdx | lb:int:r8] -> [*] {
+    xor r9d, r9d                   ; the limb's number
+    xor r10d, r10d                 ; the carry
+.limb:
+    cmp r9, rcx
+    jge .top
+    mov rax, [rsi + r9*8]
+    add rax, r10
+    cmp r9, r8
+    jge .put
+    add rax, [rdx + r9*8]
+.put:
+    xor r10d, r10d
+    lea r11, [rax - 1000000000]
+    cmp rax, 1000000000
+    setae r10b
+    cmovae rax, r11
+    mov [rdi + r9*8], rax
+    inc r9
+    jmp .limb
+.top:
+    mov [rdi + r9*8], r10
+}
+;
+
+#__big_sub_row [*, r:ptr, a:ptr, la:int, b:ptr | lb:int] -> [*]
+# The la limbs at r: the limbs at b taken from those at a (not less).
+:asm __big_sub_row [*, r:ptr:rdi, a:ptr:rsi, la:int:rcx, b:ptr:rdx | lb:int:r8] -> [*] {
+    xor r9d, r9d                   ; the limb's number
+    xor r10d, r10d                 ; the borrow
+.limb:
+    cmp r9, rcx
+    jge .done
+    mov rax, [rsi + r9*8]
+    sub rax, r10
+    cmp r9, r8
+    jge .put
+    sub rax, [rdx + r9*8]
+.put:
+    xor r10d, r10d
+    lea r11, [rax + 1000000000]
+    test rax, rax
+    sets r10b
+    cmovs rax, r11
+    mov [rdi + r9*8], rax
+    inc r9
+    jmp .limb
+.done:
+}
+;
+
+#__big_mul_row [*, dst:ptr, src:ptr, n:int | x:int] -> [*]
+# The n + 1 limbs at dst: src's n limbs times x added (dst's top one is
+# replaced).
+:asm __big_mul_row [*, dst:ptr:rdi, src:ptr:rsi, n:int:rcx | x:int:r8] -> [*] {
+    xor r9d, r9d                   ; the carry
+    mov r10, 0x44b82fa09b5a53      ; (a division by 10^9: >> 9, times this >> 75)
+    test rcx, rcx
+    jle .top
+.limb:
+    mov r11, [rsi]
+    imul r11, r8
+    add r11, [rdi]
+    add r11, r9
+    mov rax, r11
+    shr rax, 9
+    mul r10
+    shr rdx, 11
+    mov r9, rdx
+    imul rdx, rdx, 1000000000
+    sub r11, rdx
+    mov [rdi], r11
+    add rsi, 8
+    add rdi, 8
+    dec rcx
+    jnz .limb
+.top:
+    mov [rdi], r9
+}
+;
+
+#__big_mulsub_row [*, u:ptr, v:ptr, n:int | x:int] -> [* | more:int]
+# v's n limbs times x taken from u's: what is still to take from u's next one.
+:asm __big_mulsub_row [*, u:ptr:rdi, v:ptr:rsi, n:int:rcx | x:int:r8] -> [* | more:int:r9] {
+    xor r9d, r9d                   ; the carry (with the borrow)
+    mov r10, 0x44b82fa09b5a53
+    test rcx, rcx
+    jle .done
+.limb:
+    mov r11, [rsi]
+    imul r11, r8
+    add r11, r9
+    mov rax, r11
+    shr rax, 9
+    mul r10
+    shr rdx, 11
+    mov r9, rdx
+    imul rdx, rdx, 1000000000
+    sub r11, rdx
+    mov rax, [rdi]
+    sub rax, r11
+    jns .put
+    add rax, 1000000000
+    inc r9
+.put:
+    mov [rdi], rax
+    add rsi, 8
+    add rdi, 8
+    dec rcx
+    jnz .limb
+.done:
+}
+;
+
 #__big_add_mag [*, a:ptr, b:ptr | neg:flag] -> [* | big:ptr]
 # |a| + |b|, with the sign given.
 word __big_add_mag
     let a b neg in
-        a 8 + @ b 8 + @ max 1 +
-        dup neg __big_new
-        0 0
-        with n r carry i in
-            while i @ n @ < do
-                a i @ __big_at b i @ __big_at + carry @ +
-                dup __BIG_BASE >= if __BIG_BASE - carry 1 ! else carry 0 ! end
-                r @ 16 + i @ 8 * + swap !
-                i i @ 1 + !
-            end
-            r @ __big_norm
-        end
+        a 8 + @ b 8 + @ < if b a neg __big_add_mag ret end
+        a 8 + @ 1 + neg __big_new
+        dup 16 + a 16 + a 8 + @ b 16 + b 8 + @ __big_add_row
+        __big_norm
     end
 end
 
@@ -93,18 +202,9 @@ end
 # |a| - |b| (|a| >= |b|), with the sign given.
 word __big_sub_mag
     let a b neg in
-        a 8 + @
-        dup neg __big_new
-        0 0
-        with n r borrow i in
-            while i @ n @ < do
-                a i @ __big_at b i @ __big_at - borrow @ -
-                dup 0 < if __BIG_BASE + borrow 1 ! else borrow 0 ! end
-                r @ 16 + i @ 8 * + swap !
-                i i @ 1 + !
-            end
-            r @ __big_norm
-        end
+        a 8 + @ neg __big_new
+        dup 16 + a 16 + a 8 + @ b 16 + b 8 + @ __big_sub_row
+        __big_norm
     end
 end
 
@@ -177,43 +277,54 @@ word big_to_int
     end
 end
 
+#__big_digits [*, addr:ptr | len:int] -> [* | n:int]
+# The value of the len decimal digits at addr (9 at most), or -1 when one of
+# them is none.
+:asm __big_digits [*, addr:ptr:rsi | len:int:rcx] -> [* | n:int:rax] {
+    xor eax, eax
+.next:
+    movzx edx, byte [rsi]
+    sub edx, 48
+    cmp edx, 10
+    jae .bad
+    lea eax, [rax + rax*4]
+    lea eax, [rdx + rax*2]
+    inc rsi
+    dec rcx
+    jnz .next
+    jmp .done
+.bad:
+    mov rax, -1
+.done:
+}
+;
+
 #big_parse [*, addr:ptr | len:int] -> [*, big:ptr | ok:flag]
 # The decimal text (a sign, then digits) as a big; 0 0 when it is not one.
 word big_parse
-    0
-    with a n neg in
-        n @ 0 > if a @ c@ dup 45 == swap 43 == or else 0 end if
-            a @ c@ 45 == neg swap !
-            a a @ 1 + ! n n @ 1 - !
+    0 let a n neg in
+        n 0 > if a c@ dup 45 == swap 43 == or else 0 end if
+            a c@ 45 == neg!
+            a 1 + a! n 1 - n!
         end
-        n @ 0 == if 0 0 ret end
-        0
-        with i in
-            while i @ n @ < do
-                a @ i @ + c@ dup 48 < swap 57 > or if 0 0 ret end
-                i i @ 1 + !
-            end
-        end
-        n @ 8 + 9 / neg @ __big_new 0 n @
-        with r k e in
+        n 0 <= if 0 0 ret end
+        n 8 + 9 / neg __big_new dup 16 +
+        let r limb in
             # (9 digits a limb, from the end)
-            while e @ 0 > do
-                e @ 9 - 0 max 0 over
-                with s v j in
-                    while j @ e @ < do
-                        v v @ 10 * a @ j @ + c@ 48 - + !
-                        j j @ 1 + !
-                    end
-                    r @ 16 + k @ 8 * + v @ !
-                    e s @ !
+            while n 0 > do
+                n 9 min
+                let k in
+                    a n + k - k __big_digits
+                    dup 0 < if drop r hfree 0 0 ret end
+                    limb swap !
+                    limb 8 + limb!
+                    n k - n!
                 end
-                k k @ 1 + !
             end
-            r @ __big_norm 1
+            r __big_norm 1
         end
     end
 end
-
 #big_to_str [* | big:ptr] -> [*, addr:ptr | len:int]
 # Its decimal text, as a new string.
 word big_to_str
@@ -289,25 +400,14 @@ word big_mul
     let a b in
         a 8 + @ b 8 + @
         let la lb in
-            la lb + a @ b @ != __big_new 0
-            with r i in
-                while i @ la < do
-                    a 16 + i @ 8 * + @ 0 0
-                    with x carry j in
-                        x @ if
-                            while j @ lb < do
-                                r @ 16 + i @ j @ + 8 * +
-                                dup @ x @ b 16 + j @ 8 * + @ * + carry @ +
-                                dup __BIG_BASE / carry swap !
-                                __BIG_BASE % !
-                                j j @ 1 + !
-                            end
-                            r @ 16 + i @ lb + 8 * + carry @ !
-                        end
+            la lb + a @ b @ != __big_new
+            let r in
+                la for i in
+                    a 16 + i 8 * + @ let x in
+                        x if r 16 + i 8 * + b 16 + lb x __big_mul_row end
                     end
-                    i i @ 1 + !
                 end
-                r @ __big_norm
+                r __big_norm
             end
         end
     end
@@ -334,15 +434,9 @@ end
 #__big_scale [*, src:ptr, n:int, dst:ptr | d:int] -> [*]
 # dst's n+1 limbs: src's n limbs times d (d < 10^9).
 word __big_scale
-    0 0
-    with src n dst d carry i in
-        while i @ n @ < do
-            src @ i @ 8 * + @ d @ * carry @ +
-            dup __BIG_BASE / carry swap !
-            __BIG_BASE % dst @ i @ 8 * + swap !
-            i i @ 1 + !
-        end
-        dst @ n @ 8 * + carry @ !
+    let src n dst d in
+        dst n 1 + 8 * memzero
+        dst src n d __big_mul_row
     end
 end
 
@@ -378,34 +472,23 @@ word __big_divmod_mag
                                     break
                                 end
                             again
-                            0 0 0
-                            with carry borrow i in
-                                while i @ n < do
-                                    qh @ v i @ 8 * + @ * carry @ +
-                                    dup __BIG_BASE / carry swap !
-                                    __BIG_BASE %
-                                    u i @ j @ + 8 * + @ swap - borrow @ -
-                                    dup 0 < if __BIG_BASE + borrow 1 ! else borrow 0 ! end
-                                    u i @ j @ + 8 * + swap !
-                                    i i @ 1 + !
-                                end
-                                u j @ n + 8 * + @ carry @ - borrow @ -
-                                dup 0 < if
-                                    # (one too many: the divisor added back)
-                                    qh qh @ 1 - !
-                                    0 0
-                                    with t c2 k in
-                                        while k @ n < do
-                                            u k @ j @ + 8 * + @ v k @ 8 * + @ + c2 @ +
-                                            dup __BIG_BASE >= if __BIG_BASE - c2 1 ! else c2 0 ! end
-                                            u k @ j @ + 8 * + swap !
-                                            k k @ 1 + !
-                                        end
-                                        u j @ n + 8 * + t @ c2 @ + !
+                            u j @ 8 * + v n qh @ __big_mulsub_row
+                            u j @ n + 8 * + @ swap -
+                            dup 0 < if
+                                # (one too many: the divisor added back)
+                                qh qh @ 1 - !
+                                0 0
+                                with t c2 k in
+                                    while k @ n < do
+                                        u k @ j @ + 8 * + @ v k @ 8 * + @ + c2 @ +
+                                        dup __BIG_BASE >= if __BIG_BASE - c2 1 ! else c2 0 ! end
+                                        u k @ j @ + 8 * + swap !
+                                        k k @ 1 + !
                                     end
-                                else
-                                    u j @ n + 8 * + swap !
+                                    u j @ n + 8 * + t @ c2 @ + !
                                 end
+                            else
+                                u j @ n + 8 * + swap !
                             end
                             q 16 + j @ 8 * + qh @ !
                         end

@@ -243,13 +243,62 @@ test "locals of the word and of its callers, and what print computes"
     ok
     out "Breakpoint 1 at 0x" assert-contains
     out ": look, p.sl:16 if i 3 ==\n" assert-contains
-    out "Breakpoint 1, look at p.sl:16\n16\t            i leaf\n(l2db) i = 3\ns = \"say \\\"hi\\\"\\n\"\nr = 2.5\nb = 0x" assert-contains
-    out " {at {x 5, y -7}, tags [0 0 0 0], next 0x" assert-contains
-    out ", w 1.5}\n(l2db) 6\n(l2db) {x 5, y -7}\n(l2db) -7\n(l2db) 3.0\n(l2db) 0\n(l2db) \"say \\\"hi\\\"\\n\"\n(l2db) 0\n(l2db) 6\n(l2db) 7\n(l2db) 165\n" assert-contains
+    out "Breakpoint 1, look at p.sl:16\n16\t            i leaf\n(l2db) i = 3\ns = \"say \\\"hi\\\"\\n\"\nr = 2.5\nb = Box(at: Pt(x: 5, y: -7), tags: [0, 0, 0, 0], next: 0x" assert-contains
+    out ", w: 1.5)\n(l2db) 6\n(l2db) Pt(x: 5, y: -7)\n(l2db) -7\n(l2db) 3.0\n(l2db) 0\n(l2db) \"say \\\"hi\\\"\\n\"\n(l2db) 0\n(l2db) 6\n(l2db) 7\n(l2db) 165\n" assert-contains
     out "(l2db) a division by 0\n(l2db) unknown word 'nothere'" assert-contains
     out "(l2db) cannot read 0x3e8\n(l2db) no field nofield\n(l2db) #1  main at p.sl:28\n28\t" assert-contains
     out "(l2db) 5\n(l2db) unknown word 'i'" assert-contains
     out "(l2db) no frame 9\n" assert-contains
+end
+
+test "enums, bits, variants, texts and bytes by their types; nil and bad addresses"
+    "shp.sl" "import stdlib.sl
+import enum.sl
+enum Kind small 3 big end
+struct Dot field k Kind end
+" write-scratch 2drop
+    "import stdlib.sl
+import enum.sl
+import ./shp.sl as S
+enum Color red green 5 blue end
+bits Perm r w x end
+struct Vec field x f64 field y f32 end
+variant Shape case dot case rect w:int c:Color v:Vec end
+struct Thing
+    field name ptr field name_len int field q char* field c Color field pos Vec field path Vec 2
+    field pm Perm field pay 5 field next Thing* field sh Shape
+end
+word look
+    let p:Thing c:Color m:Perm s:Shape z:Thing b:Thing d:S.Dot e:Shape in
+        d drop
+    end
+end
+word main
+    Thing.size alloc as Thing S.Dot.size alloc as S.Dot let p:Thing d:S.Dot in
+        p Thing.size memzero d S.Dot.size memzero 4 as S.Kind d.k!
+        \"hello\" p.name_len! p.name! \"zero\" drop p.q! Color.blue p.c! 1.5 p.pos.x!
+        Perm.r Perm.x bor as Perm p.pm! Shape.dot p.sh! -0.5 p.pos.y!
+        p Color.green 9 as Perm 2 9 as Color p.pos.addr Shape.rect 0 as Thing 16 as Thing d p.sh@ look
+    end 0
+end
+" "--debug" build
+    "p" "break p.sl:14\nrun\nlocals\nprint p.sh@\nprint p.path\nprint 1 p.path@[]\nprint p.pay\nprint p.q@\nprint p.c@\nprint p.c@ 1 +\nquit\n" l2db
+    out "e = Shape.dot
+d = S.Dot(k: S.Kind.big)
+b = Thing(<cannot read 0x10>)
+z = Thing(nil)
+s = Shape.rect(w: 2, c: Color(9), v: Vec(x: 1.5, y: -0.5))
+m = Perm.r|Perm(0x8)
+c = Color.green
+p = Thing(name: \"hello\", name_len: 5, q: \"zero\", c: Color.blue, pos: Vec(x: 1.5, y: -0.5), path: [Vec(x: 0.0, y: 0.0), Vec(x: 0.0, y: 0.0)], pm: Perm.r|Perm.x, pay: <5 bytes>, next: 0x0, sh: Shape.dot)
+(l2db) Shape.dot
+(l2db) [Vec(x: 0.0, y: 0.0), Vec(x: 0.0, y: 0.0)]
+(l2db) Vec(x: 0.0, y: 0.0)
+(l2db) <5 bytes>
+(l2db) \"zero\"
+(l2db) Color.blue
+(l2db) 7
+" assert-contains
 end
 
 test "until, watched expressions and a condition that cannot be computed"
@@ -351,7 +400,7 @@ test "--control: JSON answers, the program's text on its terminal, its end"
     "state.stack.top.0" at-json json_int 88 assert=
     "state.locals.0.name" at-json json_str "i" assert-str=
     "state.locals.0.value" at-json json_str "2" assert-str=
-    "state.watches.0.value" at-json json_str "{x 5, y -7}" assert-str=
+    "state.watches.0.value" at-json json_str "Pt(x: 5, y: -7)" assert-str=
     "state.watches.1.error" at-json json_str "unknown word 'zz'" starts_with? 1 assert=
     "5 frame 1" ctl answer
     "state.frame" at-json json_int 1 assert=

@@ -325,7 +325,8 @@ struct TypeShow
     field depth int     # structs in one another shown; one deeper is Vec(...)
     field items int     # an array's elements and a type's fields shown, then ...
     field width int     # bytes of text after which it ends in ... (0: any)
-    field text int      # 1: a char* is shown as its text
+    field text int      # 1: a char* is shown as its text, and a pointer with its length
+                        # in the field after it (name and name_len)
     field stop int      # (where width is reached)
 end
 
@@ -382,9 +383,9 @@ word _ts_value
             v 0 == if sb "(nil)" strbuf_append ret end
             ty.form@ TF_CUNION == if sb "(<" strbuf_append ty.bytes@ strbuf_append_int " bytes>)" strbuf_append ret end
             level how TypeShow.depth@ >= if sb "(...)" strbuf_append ret end
+            v 1 TM_UINT how _ts_read nip not if sb "(" strbuf_append v _ts_unread ")" strbuf_append ret end
             ty.form@ TF_VARIANT == if
-                v 8 TM_INT how _ts_read not if drop sb "(" strbuf_append v _ts_unread ")" strbuf_append ret end
-                ty swap type_member_of let m in
+                v 8 TM_INT how _ts_read drop ty swap type_member_of let m in
                     m 0 == if sb "(?)" strbuf_append ret end
                     m member_name let ma mn in sb "." strbuf_append ma mn strbuf_append sb! end
                     m member_type dup if type_len end 0 == if sb ret end
@@ -428,11 +429,29 @@ word _ts_fields
             i how.items@ >= sb how _ts_full? or if sb "..." strbuf_append sb! break end
             ty i type_member let m:MemberInfo in
                 m member_name let a n in sb a n strbuf_append ": " strbuf_append sb! end
-                m.count@ 0 < m.what@ TM_BYTES == or if sb p m.value@ + m how level _ts_member sb!
+                how.text@ m.what@ TM_PTR == and if sb p ty i how _ts_counted swap sb! else 0 end if
+                elif m.count@ 0 < m.what@ TM_BYTES == or if sb p m.value@ + m how level _ts_member sb!
                 else sb p m.value@ + m how level _ts_array sb! end
             end
         end
         sb ")" strbuf_append
+    end
+end
+
+#_ts_counted [*, sb:ptr, p:ptr, T:TypeInfo, i:int | how:TypeShow] -> [*, sb:ptr | done:flag]
+# The address in the field i as the text there, when the next field is its
+# length (name and name_len) and the text can be read.
+word _ts_counted
+    let sb p ty:TypeInfo i how in
+        ty i 1 + type_member ty i type_member let n:MemberInfo m:MemberInfo in
+            n 0 == if sb 0 ret end
+            n.what@ TM_INT == n.what@ TM_UINT == or if n member_name "_len" strip_suffix else "" 0 end not if 2drop sb 0 ret end
+            m member_name streq not if sb 0 ret end
+            p m.value@ + 8 TM_PTR how _ts_read p n.value@ + n.bytes@ n.what@ how _ts_read
+            let a k1 len k2 in
+                k1 k2 and a 0 != and len 0 >= and if sb a len how type_show_text else sb 0 end
+            end
+        end
     end
 end
 
@@ -465,7 +484,8 @@ word _ts_member
                 [TM_FLOAT] => sb x as float f>str_short strbuf_append
                 [TM_UINT] => sb x strbuf_append_uint
                 [TM_PTR] =>
-                    how.text@ if m member_kind "char*" streq x 0 != and else 0 end if sb x how _ts_text
+                    how.text@ if m member_kind "char*" streq x 0 != and else 0 end if
+                        sb x -1 how type_show_text not if x _ts_unread end
                     else sb "0x" strbuf_append x strbuf_append_hex end
                 [_] => sb x strbuf_append_int
             end
@@ -475,18 +495,17 @@ end
 
 const _TS_TEXT 60       # the bytes of a text shown
 
-#_ts_text [*, sb:ptr, addr:ptr | how:TypeShow] -> [* | sb:ptr]
-# The text there up to its NUL, in quotes.
-word _ts_text
-    _TS_TEXT 8 + strbuf_new let sb a how t in
-        _TS_TEXT 1 + for i in
-            a i + 1 TM_UINT how _ts_read not if
-                drop t strbuf_free sb a _ts_unread ret
-            end
-            dup 0 == if drop break end
+#type_show_text [*, sb:ptr, addr:ptr, len:int | how:TypeShow] -> [*, sb:ptr | ok:flag]
+# The text there in quotes (its first 60 bytes); len -1: up to its NUL.  ok 0:
+# it cannot be read, and nothing is appended.
+word type_show_text
+    _TS_TEXT 8 + strbuf_new let sb a n how t in
+        n 0 < if _TS_TEXT 1 + else n _TS_TEXT 1 + min end for i in
+            a i + 1 TM_UINT how _ts_read not if drop t strbuf_free sb 0 ret end
+            dup 0 == n 0 < and if drop break end
             t swap strbuf_append_char t!
         end
-        sb t strbuf_str strbuf_append_quoted t strbuf_free
+        sb t strbuf_str strbuf_append_quoted t strbuf_free 1
     end
 end
 

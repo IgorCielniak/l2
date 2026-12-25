@@ -146,7 +146,10 @@ main at prog.sl:15
 ```
 
 `locals` shows what the code sees by its name: `let` and `with` locals and the index of a
-named `for`, a struct with its fields; `frame N` looks at the caller N of `where`, whose
+named `for`. A value is written by its type, as `derive show` and `print_any` do: the address of
+a struct as `Point(x: 12, y: -7)` (three deep), of a variant as its case, `Color.red`,
+`Perm.r|Perm.w`, a `char*` or a pointer with its length (`name`, `name_len`) as a text;
+`Point(nil)`, `Point(<cannot read 0x10>)` for an address with nothing there. `frame N` looks at the caller N of `where`, whose
 locals they are then. `print EXPR` computes L2's words on a copy of the program's data
 stack (nothing in the program changes): locals, `p.x@` on one that has a struct's address,
 globals, numbers, texts, loads, arithmetic, comparisons and shuffles. `watch EXPR` prints
@@ -157,7 +160,8 @@ line:
 (l2db) break prog.sl:12 if i 3 == p.x@ 10 > and
 (l2db) locals
 i = 3
-p = 0x7a11c0a01000 {x 12, y -7}
+p = Point(x: 12, y: -7)
+c = Color.red
 (l2db) print p.y@ i *
 -21
 ```
@@ -358,7 +362,7 @@ it: its output and its input have a window at the bottom (`i` there types to it)
 stops at the breakpoints, or in `main` when there are none. At a stop:
 
 - the file is shown with the program's line marked (`▶`), and each local's value stands
-  beside the nearest line above that names it, a struct with its fields;
+  beside the nearest line above that names it, a struct with its fields (`p = Point(x: 1, y: 2)`);
 - a panel shows the calls, the locals, the watched expressions, the breakpoints and both
   stacks. Enter on a call goes there and shows its locals; `c n s f` continue and step,
   `w` asks for an expression to watch, `d` takes one (or a breakpoint) away;

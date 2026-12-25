@@ -8,6 +8,7 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - typeinfo.sl: types a program can read while it runs, only those asked for: `type-info Point`, or `--type-info` for all of the program's own; `print_any` prints a value of any of them (`Point(x: 1, y: 2)`), and a struct's fields, an enum's names and a variant's cases are data (`type-of Point`, `type_find`). Without either the program is the same byte for byte. The table's format is documented for other tools (typetable.sl).
+- l2db and lev's debugger write values by their types, as `derive show` does: `Point(x: 1, y: 2)`, `Color.red`, `Perm.r|Perm.x`, `Shape.rect(w: 2, h: 0.5)`, a `char*` or a pointer with its length as text. `--debug` describes enums, bits and variants, so gdb prints them by name too.
 - `ct-program-types` and `--emit-model`: `own?` of a type, whether it is one of the program's own files.
 - Fixed: a variant's field of a struct field's type (`case box h:f64`) ended the compiler with a memory fault; it is an error that names the kind to write, and an unknown kind in an effect compile-time code gives a word is the usual warning, at the word.
 - Fixed: after `import control.sl` a `for NAME in` failed (`unknown word 'in'`), also in the libraries read after it (never.sl, template.sl): a for with a name is the compiler's own, whatever replaces `for`.

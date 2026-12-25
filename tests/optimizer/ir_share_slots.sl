@@ -21,7 +21,7 @@ word mix
             i j bxor k bxor l bxor + m n - +
         end
     end
-end noinline
+end noinline wrapping
 
 # the parameters of a loop that change places, all in the frame
 #rotate [*, n | x] -> [* | r]
@@ -37,14 +37,14 @@ word rotate
             a b 2 * + c 3 * + d 4 * + e 5 * + f 6 * + g 7 * + h 8 * + i 9 * + j 10 * + k 11 * + l 12 * +
         end
     end
-end noinline
+end noinline wrapping
 
 #later [*, p, n, q | z] -> [* | r]
 word later
     let p n q z in
         p @ n +  q z * q z 7 + * bxor swap p swap !
     end
-end noinline
+end noinline wrapping
 
 #outer [*, a | b] -> [* | r]
 # Values kept over calls, some of them over the first one only.
@@ -56,7 +56,7 @@ word outer
             a b * mix over + swap bxor x - y +
         end
     end
-end noinline
+end noinline wrapping
 
 global spot
 word main

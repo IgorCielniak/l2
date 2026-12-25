@@ -76,7 +76,7 @@ struct Op
     field lit_kind int      # a literal's: 0 an integer, 1 a float, 2 a string
     field loc 8             # its place: a token of l2s's
     field data 8            # its value, name or label
-    field data_end 8        # a loop's second label
+    field data_end 8        # a loop's second label; a word's Word once looked up (ir_op_word)
 end
 
 struct OpVec
@@ -207,6 +207,7 @@ struct Definition
     field l2s_entry Entry*  # its dictionary entry
     field l2s_refused int   # not all its ops are the form's
     field l2s_share int     # its samples plus 1 (see pgo-def-share)
+    field body_facts int    # what inlining asks of its body (see ir_body_facts), + 4; 0: not read
 end
 
 struct AsmDefinition
@@ -453,7 +454,6 @@ struct IrBuilder
     field nescaped int      # such, every local (mem_all); which ones: bits of mem_local (below
     field mem_local int 4   # 256). Kept over restarts
     field nframe_locals int
-    field words ptr         # the words the ops name (0: an op that names none), looked up once
     field lists IntVec      # list literals open: the stack's depth at `[` and its block, in pairs
 end
 
@@ -628,19 +628,6 @@ word c-memcpy
     end
 end
 word c-memmove c-memcpy end
-
-#c-memcmp [*, a:ptr, b:ptr | n:int] -> [* | r:int]
-word c-memcmp
-    let a b n in
-        0
-        while dup n < do
-            a over + c@ b 2 pick + c@ -
-            dup 0 != if nip ret end
-            drop 1 +
-        end
-        drop 0
-    end
-end
 
 #c-memchr [*, p:ptr, c:int | n:int] -> [* | q:ptr]
 # (0: none).
@@ -2648,7 +2635,7 @@ word ssa-decl-ra
             0 0
             let k c in
                 while k r.nins@ < do
-                    k r.ins[]
+                    k r ad-in
                     let it:OperandIn in
                         it.reg@ 0 >= if
                             c 6 >= if ra c-free 0 ret end
@@ -2664,7 +2651,7 @@ word ssa-decl-ra
                 c ra.nargs!
                 0 k! 0 c!
                 while k r.nouts@ < do
-                    k r.outs[]
+                    k r ad-out
                     let it:OperandOut in
                         it.input@ 0 >= if
                             k it.input@ ra.out_from![]

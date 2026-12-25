@@ -47820,7 +47820,7 @@ end
 # calls that map memory or open descriptors in the ledgers), then the
 # report; the program's exit status, or 1 when something is reported.
 word lk-run
-    0 build-program
+    1 build-program
     lk-load-exe
     lk-lib-range
     216 lk-alloc lk-regs swap !

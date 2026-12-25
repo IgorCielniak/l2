@@ -641,7 +641,7 @@ test "-O3: a register an :asm word called does not write is kept across the call
     "am.sl" "import stdlib.sl
 word f
     with a n in
-        0 n @ for a @ r@ + a @ 1 + 3 memmove a @ r@ + c@ + end
+        0 n @ for a @ r@ + a @ 1 + n @ 7 - memmove a @ r@ + c@ + end
     end
 end noinline
 word main 16 alloc dup 16 0 memset dup 10 f puti cr 16 free 0 end
@@ -653,7 +653,7 @@ word main 16 alloc dup 16 0 memset dup 10 f puti cr 16 free 0 end
         src srcn "am.asm" scratch-path "-O3 --emit-asm" compile
         "am.asm" read-scratch "wr_f" "w_main:" body
         # (memmove declares its operands: called on registers)
-        "call wr_memmove\n    movzx r10, byte [r10]" assert-contains
+        "call wr_memmove\n    mov rcx, [rsp + 8]\n    movzx r10, byte [r10]" assert-contains
     end
 end
 
@@ -981,5 +981,23 @@ word main argc if \"abc\" vm puti cr end 0 end
         src srcn "vm.asm" scratch-path "-O3 --emit-asm" compile
         "vm.asm" read-scratch
         "wr_vm" "w_main:" body "jmp r11" count_of 6 assert>=
+    end
+end
+
+test "-O3: a copy of a few bytes is loads and stores, a literal's numbers"
+    "cp.sl" "import stdlib.sl
+word f let p in p \"abcd\" memmove p 4 + \"ef\" memmove p 8 + p 5 memmove end end noinline
+word main 16 alloc dup f dup 13 write_buf cr 16 free 0 end
+" write-scratch
+    let src srcn in
+        src srcn "cp" scratch-path "-O3" compile
+        "cp" scratch-path cmd_new run
+        out "abcdef\0\0abcde\n" assert-str=
+        src srcn "cp.asm" scratch-path "-O3 --emit-asm" compile
+        "cp.asm" read-scratch "wr_f" "w_main:" body
+        let a n in
+            a n "memmove" count_of 0 assert=
+            a n "1684234849" assert-contains
+        end
     end
 end

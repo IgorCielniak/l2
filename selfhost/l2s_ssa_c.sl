@@ -3371,7 +3371,8 @@ end
 # What an :asm body's code on registers is, when it is one instruction of
 # these: 1 + k of a loadb, 0x101 + k of a storeb, 0x200 + the bits a sign
 # extension drops; 0x400 a rotation left, 0x401 right (by the other argument's
-# value); -1: none (kept in the record).
+# value); 0x500 the stdlib's memmove or memcpy (ssa-decl-call); -1: none (kept
+# in the record).
 word ir_sized_op
     let ra:IrAsmRegs in
         ra.sized@ dup if ret end drop
@@ -3470,6 +3471,80 @@ word ir_sized_op_read
     end
 end
 
+#ir_copy_len [*, b:IrBuilder | args] -> [* | n:int]
+# The bytes a memmove or memcpy with these arguments copies when that is done
+# in place, by loads and stores: 0 to 16, or 32 when they are not a literal's
+# (-1: by its call).
+word ir_copy_len
+    let b:IrBuilder args in 0 with n in
+        "ir_small_copies" drop ir_pass_off if -1 ret end
+        b args @ n ir_is_const not if -1 ret end
+        b.values.data@ args 8 + @ 0 max IrValue.[] IrValue.kind@ 21 == if 16 else 32 end
+        n @ < n @ 0 < or if -1 else n @ end
+    end end
+end
+
+struct IrCopySmallFrame
+    field vals int 4
+end
+
+#ir_copy_part [*, n:int | i:int] -> [*, at:int | size:int]
+# Part i of a copy of n bytes: the largest of 8, 4, 2 and 1 bytes that fit,
+# the last one ending at the end (of 3 bytes: 2 and 1).
+word ir_copy_part
+    let n i in
+        n 8 >= if 8 elif n 4 >= if 4 elif n 2 >= if 2 else 1 end
+        let size in
+            size 2 == if i 2 * 2 i - ret end
+            i size * n size - min size
+        end
+    end
+end
+
+#ir_copy_at [*, b:IrBuilder, p:int | at:int] -> [* | a:int]
+# The address p + at, from the value p is a number of bytes past (so that
+# each part's load or store has all of it in its operand).
+word ir_copy_at
+    let b:IrBuilder p at in 0 with k in
+        at 0 == if p ret end
+        b.values.data@ p 0 max IrValue.[]
+        let x:IrValue in
+            p 0 >= x.kind@ 3 == and if b x.b@ k ir_is_const k @ ir_imm32 0 != and else 0 end if x.a@ p! at k @ + at! end
+        end
+        b 3 p b at ir_const ir_binary
+    end end
+end
+
+#ir_copy_small [*, b:IrBuilder, args | n:int] -> [*]
+# n bytes (ir_copy_len) copied: all of them loaded before the first is
+# stored, as the regions may overlap, the last ones of an odd length with
+# some before them again.
+word ir_copy_small
+    0 0
+    let b:IrBuilder args n m i in
+        cstk @ dup IrCopySmallFrame.size + cstk swap !
+        let fr:IrCopySmallFrame in
+            n 0 > if n 1 - n 8 >= if 8 elif n 4 >= if 4 elif n 2 >= if 2 else 1 end / 1 + m! end
+            while i m < do
+                n i ir_copy_part
+                let at size in
+                    i b size 8 == if 17 else 18 end b args 8 + @ at ir_copy_at -1 size 8 == if 0 else size 2 / 2 * end ir_insn fr.vals![]
+                end
+                i 1 + i!
+            end
+            0 i!
+            while i m < do
+                n i ir_copy_part
+                let at size in
+                    b size 8 == if 19 else 20 end b args 16 + @ at ir_copy_at i fr.vals@[] size 8 == if 0 else size 2 / 2 * end ir_insn drop
+                end
+                i 1 + i!
+            end
+            cstk fr !
+        end
+    end
+end
+
 #ir_rotate_by [*, b:IrBuilder, ra:IrAsmRegs | args] -> [* | k:int]
 # How far left a body that is a rotation (ir_sized_op) turns its value, when
 # that is known (0 to 63; -1: not known); 0 for another body.
@@ -3477,6 +3552,7 @@ word ir_rotate_by
     let b:IrBuilder ra:IrAsmRegs args in
         ra ir_sized_op
         let op in
+            op 0x500 == if b args ir_copy_len ret end
             op 0x400 < if 0 ret end
             0 with k in
                 b args op 2 band if 8 + end @ k ir_is_const not if -1 ret end
@@ -3512,7 +3588,10 @@ word ir_rasm
             ra.nargs@ i_3!
         elif ra ir_sized_op 0 > "ir_sized_ops" drop ir_pass_off not band b ra fr.args.addr ir_rotate_by 0 >= band if
             ra ir_sized_op i_3!
-            i_3 0x400 >= if
+            i_3 0x500 == if
+                b fr.args.addr b fr.args.addr ir_copy_len ir_copy_small
+                0 fr.args@[] v_2!
+            elif i_3 0x400 >= if
                 b ra fr.args.addr ir_rotate_by i_4!
                 i_3 2 band if 0 else 1 end fr.args@[] v_2!
                 i_4 if

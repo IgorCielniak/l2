@@ -2527,6 +2527,13 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- libl2: an eval that failed kept its memory (0.7 to 5.7 KB each time, 1.9 MB when it imported
+  str.sl); it gives everything back. What is left of one whose code ran is what the host may
+  hold an address in: a global it made, or its code when it took a word's address (about 100
+  bytes; of a module it imported, the module's code).
+- libl2: after an eval that defined a word again and then failed while it ran, later texts
+  called the failed definition. Forms, effects, documentation and rewrite rules a failed eval
+  had set, and a pack it had begun, no longer reach the next text.
 - libl2: a `match` could take the value of a failed eval's word for that of a later word of one
   literal; the kinds and modifiers a failed eval defined stayed defined.
 - libl2: an `:asm` word run by compile-time code could run the code of one that a failed eval

@@ -214,8 +214,10 @@ test "what the tables keep of a failed eval's words is not taken for the next on
     out "0 1\n1 0\n0 1\n1 0\n0 1\n1 0\n0 8\n" assert-str=
 end
 
-test "failing evals keep little memory"
-    # (the ops of the definition an error came in stayed, 2 KB each)
+#grow-host [*] -> [*, exe | exe_len]
+# A C host: grow SETUP WARM N KB TEXT...: each TEXT eval'd WARM + N times, and
+# by how much the N evals made its resident size grow when it is KB or more.
+word grow-host
     "cc" have? not if "needs cc" skip-test end
     lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
     "grow.c" "#include \"l2.h\"
@@ -230,13 +232,22 @@ static long rss(void) {
     return k;
 }
 int main(int n, char **v) {
-    for (int i = 1; i + 1 < n; i += 2) {
-        long k = 0;
-        for (int j = 0; j < 4000; j++) { if (j == 1000) k = rss(); l2_eval_cstr(v[i]); }
+    long warm = atol(v[2]), evals = atol(v[3]), most = atol(v[4]);
+    l2_eval_cstr(v[1]);
+    if (l2_eval_last_failed()) puts(\"the setup failed\");
+    for (int i = 5; i < n; i++) {
+        long k = 0, failed = 0;
+        for (long j = 0; j < warm + evals; j++) {
+            if (j == warm) k = rss();
+            l2_eval_cstr(v[i]);
+            failed += l2_eval_last_failed();
+            if (!j && !freopen(\"/dev/null\", \"w\", stderr)) return 2;
+        }
         k = rss() - k;
-        printf(\"%s: %s\\n\", v[i], k < atol(v[i + 1]) ? \"ok\" : \"grows\");
-        if (k >= atol(v[i + 1])) printf(\"%ld KB\\n\", k);
+        if (failed != warm + evals) printf(\"%s: %ld failed\\n\", v[i], failed);
+        if (k >= most) printf(\"%s: %ld KB\\n\", v[i], k);
     }
+    puts(\"done\");
     return 0;
 }
 " write-scratch 2drop
@@ -246,8 +257,193 @@ int main(int n, char **v) {
         "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-ldl" cmd_arg run
         code 0 assert=
     end
-    # (KB for 3000 evals)
-    "grow" scratch-path cmd_new "word q if end" cmd_arg "4000" cmd_arg "begin" cmd_arg "4000" cmd_arg run
+    "grow" scratch-path
+end
+
+# What a failing eval made is given back when it ends: 0 KB over 10000 of a
+# kind (the limit is for what the C library and the kernel round).
+@timeout 600000
+test "10000 failing evals of a kind keep no memory"
+    # (the assembler's memo of a text's lines, 1 MB at most, is full after
+    # the first evals)
+    grow-host cmd_new "import gvars.sl import except.sl" cmd_arg "7000" cmd_arg "10000" cmd_arg "64" cmd_arg
+    # (an unknown word; what is left open)
+    "nosuch" cmd_arg
+    "begin" cmd_arg
+    "word q if end" cmd_arg
+    "word q let a in" cmd_arg
+    "word q defer nosuch end end" cmd_arg
+    "word q for i in i nosuch end end" cmd_arg
+    "word q 5 match [1] => 2 nosuch end end" cmd_arg
+    "word q 5 match [\"a\"|\"b\"] => 2 [_] =>" cmd_arg
+    "word q try 1 drop catch nosuch end end" cmd_arg
+    "word q \"abc" cmd_arg
+    # (what a definition's tables have)
+    "word q 1.5 \"s\" [ 1 2 ] nosuch end" cmd_arg
+    "struct S field a int field b S* end nosuch" cmd_arg
+    "const K 5 K nosuch" cmd_arg
+    "global g 5 g! nosuch" cmd_arg
+    "extern strlen 1 1 strlen nosuch" cmd_arg
+    "macro m (a) `$a nosuch` emit ; m 1" cmd_arg
+    ":asm q { foo rax } ;" cmd_arg
+    "import nosuch.sl" cmd_arg
+    # (compile-time code)
+    "word a list-new 5 list-append drop end compile-time a nosuch" cmd_arg
+    "word a map-new \"x\" 5 map-set drop end immediate word b a nosuch end" cmd_arg
+    "word a 0 @ drop end compile-time a" cmd_arg
+    "word a 0 static-assert end compile-time a" cmd_arg
+    # (the code's own errors)
+    "0 @" cmd_arg
+    "1 0 /" cmd_arg
+    "drop" cmd_arg
+    "\"abc\" drop drop 1.5 drop 0 @" cmd_arg
+    "word q dup * end 5 q 0 @" cmd_arg
+    "word q q q end q" cmd_arg
+    "3 throw" cmd_arg 590000 cmd_timeout run
     code 0 assert=
-    out "word q if end: ok\nbegin: ok\n" assert-str=
+    out "done\n" assert-str=
+end
+
+@timeout 600000
+test "failing evals that import, or use compile-time libraries, keep no memory"
+    grow-host 2dup cmd_new "import stdlib.sl" cmd_arg "900" cmd_arg "300" cmd_arg "512" cmd_arg
+    "import str.sl nosuch" cmd_arg "import json.sl nosuch" cmd_arg
+    "import enum.sl enum E a b end nosuch" cmd_arg "import template.sl nosuch" cmd_arg 290000 cmd_timeout run
+    code 0 assert=
+    out "done\n" assert-str=
+    cmd_new "import enum.sl import derive.sl import modifiers.sl" cmd_arg "300" cmd_arg "2000" cmd_arg "512" cmd_arg
+    "enum E a b c end nosuch" cmd_arg "bits B x y end nosuch" cmd_arg
+    "variant V case none case some v int end nosuch" cmd_arg
+    "struct P field x int field y int end\nderive eq hash for P\nnosuch" cmd_arg
+    "word q 5 drop end timed \"x\" nosuch" cmd_arg
+    "enum E a b c end E.b 0 @" cmd_arg 290000 cmd_timeout run
+    code 0 assert=
+    out "done\n" assert-str=
+end
+
+# What stays of an eval whose code ran and failed: what the host may have an
+# address in, the code of a text that took one and a global's place, about 100
+# bytes (its text, ops and names do not stay).
+test "a failing eval that took a word's address, or made a global, keeps their place only"
+    grow-host cmd_new "import gvars.sl" cmd_arg "7000" cmd_arg "10000" cmd_arg "1500" cmd_arg
+    "word q 1 end &q 0 @" cmd_arg "global g g @ 0 @" cmd_arg 100000 cmd_timeout run
+    code 0 assert=
+    out "done\n" assert-str=
+end
+
+#l2-host-source [*] -> [*, addr | len]
+# An L2 host: each text 8000 times, then the resident size's growth in pages
+# over 10000 more when it is 16 or more.
+word l2-host-source
+    "import stdlib.sl
+import eval.sl
+import fs.sl
+import str.sl
+#pages [*] -> [* | n]
+word pages
+    \"/proc/self/statm\" file_read drop
+    let a n in a n split_ws 1 strlist_get parse_int drop end
+end
+#grows [*, text | n] -> [*]
+word grows
+    let a n in
+        8000 for a n eval drop end
+        pages 10000 for a n eval drop end
+        pages swap - 16 >= if a n puts end
+    end
+end
+word main
+    \"nosuch\" grows
+    \"word q 5 match [1] => 2 nosuch end end\" grows
+    \"word q let a in\" grows
+    \"struct S field a int end nosuch\" grows
+    \"\\\"abc\\\" drop drop 0 @\" grows
+    \"word q dup * end 5 q 1 0 /\" grows
+    \"word w 6 7 * end w\" eval drop puti cr
+    0
+end
+"
+end
+
+@timeout 600000
+test "failing evals keep no memory in an L2 host"
+    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    let la ln in
+        "l2host.sl" l2-host-source write-scratch
+        let p pn in
+            "l2host" scratch-path
+            let e en in
+                l2s p pn cmd_arg "-o" cmd_arg e en cmd_arg "--no-cache" cmd_arg
+                "-l" cmd_arg la ln cmd_arg "-l" cmd_arg "c" cmd_arg run
+                code 0 assert=
+                e en cmd_new "L2_ROOT" root cmd_env 300000 cmd_timeout run
+                code 0 assert=
+                out "42\n" assert-str=
+            end
+        end
+    end
+end
+
+# Failing evals between good ones, in a random order: what the good ones
+# defined (words, by calls and inlined; strings, matches, macros, consts,
+# globals) is theirs when it is used later, also when a failing text defined
+# the name again.
+test "evals that fail between those that do not: what is defined stays right"
+    "    static long val[64], glob[64]; static int kind[64], of[64], nwas[64]; static long was[64][400];
+    static const char *bad[] = {
+        \"nosuch\", \"word z let a b in\", \"word z 5 match [1] => 2 nosuch end end\",
+        \"struct T field a int end word t T.size end t nosuch\", \"\\\"xy\\\" drop c@ 0 @\", \"1.5 drop 0 @\",
+        \"macro z (a) `$a nosuch` emit ; z 1\", \"word z 3 for i in i drop end end z 1 0 /\",
+        \":asm z [*] -> [* | n:int:rax] { mov rax, 5 } ; compile-time z z 0 @\",
+        \"word z list-new 1 list-append drop end compile-time z nosuch\", \"import str.sl nosuch\",
+        \"import except.sl 3 throw\", \"word z &z drop 0 @ end z\", \"\\\"str7\\\" drop 5 + 0 @\" };
+    static const char *again[] = {
+        \"word w%d %ld end nosuch\", \"word w%d %ld end word y w%d end y 0 @\", \"const w%d %ld nosuch\",
+        \"macro w%d (a) $a %ld ; nosuch\", \"inline word w%d %ld end w%d 1 0 /\", \"word w%d [ %ld 2 ] drop end w%d 0 @\" };
+    unsigned long s = 7; char t[256]; long bads = 0, uses = 0;
+#define RND(n) ((s = s * 6364136223846793005UL + 1442695040888963407UL) >> 33) % (n)
+    ev(\"import gvars.sl\");
+    if (!freopen(\"/dev/null\", \"w\", stderr)) return 1;
+    for (int step = 0; step < 6000; step++) {
+        int i = RND(64); long n = RND(100000);
+        for (int k = RND(3); k > 0; k--, bads++) {
+            if (RND(3)) snprintf(t, sizeof t, \"%s\", bad[RND(14)]);
+            else snprintf(t, sizeof t, again[RND(6)], i, n + 1, i);
+            if (!ev(t)) { printf(\"did not fail: %s\\n\", t); return 1; }
+        }
+        if (RND(3) == 0) {
+            int j = RND(64); val[i] = n;
+            switch (kind[i] = 1 + RND(7)) {
+            case 1: snprintf(t, sizeof t, \"word w%d %ld end\", i, n); break;
+            case 2: snprintf(t, sizeof t, \"word w%d 3 match [1] => 2 [3] => %ld [_] => 4 end end\", i, n); break;
+            case 3: snprintf(t, sizeof t, \"word w%d \\\"str%ld\\\" let a k in a 3 + c@ k 0 * + end end\", i, n); { char d[32]; snprintf(d, 32, \"%ld\", n); val[i] = d[0]; } break;
+            case 4: snprintf(t, sizeof t, \"const w%d %ld\", i, n); break;
+            case 5: snprintf(t, sizeof t, \"inline :asm w%d [*] -> [* | n:int:rax] { mov rax, %ld } ;\", i, n); break;
+            case 6: snprintf(t, sizeof t, \"word w%d 0 %ld for i in i + end end\", i, n % 50); val[i] = (n % 50) * (n % 50 - 1) / 2; break;
+            default: if (!kind[j] || kind[j] == 7 || j == i) { kind[i] = 1; snprintf(t, sizeof t, \"word w%d %ld end\", i, n); }
+                     else { snprintf(t, sizeof t, \"word w%d w%d 1 + end\", i, j); val[i] = val[j] + 1; of[i] = j; } break;
+            }
+            if (ev(t)) { printf(\"failed: %s\\n\", t); return 1; }
+            was[i][nwas[i]++] = val[i];
+        } else if (RND(4) == 0) {
+            if (glob[i]) snprintf(t, sizeof t, \"g%d @ %ld + g%d! g%d @\", i, n, i, i);
+            else snprintf(t, sizeof t, \"global g%d g%d @ %ld + g%d! g%d @\", i, i, n, i, i);
+            glob[i] += n;
+            if (ev(t) || r != glob[i]) { printf(\"%s: %ld, not %ld\\n\", t, (long)r, glob[i]); return 1; }
+        } else if (kind[i]) {
+            uses++;
+            snprintf(t, sizeof t, \"w%d\", i);
+            if (ev(t)) { printf(\"%s failed\\n\", t); return 1; }
+            /* (a word it calls that was defined again since: one of its later values, when not inlined) */
+            if (r != val[i] && kind[i] == 7) {
+                int k = 0;
+                while (k < nwas[of[i]] && was[of[i]][k] + 1 != r) k++;
+                if (k < nwas[of[i]]) continue;
+            }
+            if (r != val[i]) { printf(\"step %d %s (%d): %ld, not %ld\\n\", step, t, kind[i], (long)r, val[i]); return 1; }
+        }
+    }
+    printf(\"%d %d\\n\", bads > 4000, uses > 1500);
+" evals
+    out "1 1\n" assert-str=
 end

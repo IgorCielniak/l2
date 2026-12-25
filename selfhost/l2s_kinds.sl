@@ -593,6 +593,7 @@ inline word KC-SMALL 0x20000000 end
 inline word KC-NONE 0x40000000 end
 inline word KC-CINT 0x80000000 end
 
+global kf-tabn          # how many there were
 global kf-tab           # by entry: 0 not made, 1 none, 2-99 an operator's rule, else its signature
 global kf-quiet         # an unknown kind is not told (it may be defined further on)
 global kf-ino           # an item's: whether a side has a kind or a name of the other's
@@ -706,6 +707,10 @@ word kf-rule
         [_] => 1
     end
 end
+
+#sig-free [* | sig] -> [*]
+# A signature, or a small number in place of one, let go of.
+word sig-free dup 100 >= if hfree else drop end end
 
 #kf-of [* | entry:Entry] -> [* | sig]
 # The word's signature (1: none has a kind or a name on both sides; 2-99:
@@ -1063,6 +1068,7 @@ word ks-const
         e kf-build
         let s:Sig in
             s if s.outs@ 1 == s.ins@ 0 == and else 0 end if e s 0 kf-cell SigCell.kind@ kc-id kc-set end
+            s sig-free
         end
     end
 end
@@ -1081,6 +1087,7 @@ word b-def-set-kinds
         a n find-name
         let e:Entry in
             e if
+                e ct-held-entry
                 # (what was known of it goes)
                 e fx-forget
                 e.flags@ 0xc00000000000 bnot band e.flags!
@@ -2461,7 +2468,12 @@ end
 # Before the definitions are gone through.
 word kw-begin
     kd-init
-    kf-tab nwords @ 8 * halloc dup nwords @ 8 * 0 fill-bytes !
+    # (the signatures found the last time, of the words there were)
+    kf-tab @ if
+        kf-tabn @ for i in kf-tab @ i 8 * + @ sig-free end
+        kf-tab @ hfree
+    end
+    kf-tab nwords @ 8 * halloc dup nwords @ 8 * 0 fill-bytes ! kf-tabn nwords @ !
     kw-wn 0 !
 end
 
@@ -3187,7 +3199,7 @@ word ft-sig
             let r:FloatSig in
                 # (an eval's entries and names give their places to the next)
                 r.key@ e.name@ e.body@ 31 * + == if r.sig@ dup if ret end drop end
-                e.name@ e.body@ 31 * + r.key!
+                e.name@ e.body@ 31 * + r.key! r.sig@ sig-free 0 r.sig!
                 kf-quiet 1 !
                 e effect-of if 1 elif e kf-build dup 0 == if drop e kf-field end
                 kf-quiet 0 !

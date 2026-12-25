@@ -671,6 +671,10 @@ word st-put
                 cp if a n ct-str str-text drop else a end s.name!
                 n s.name_len!
                 st-n st-n @ 1 + !
+            else
+                # (a word defined again: the one before it is the word when
+                # the eval fails)
+                s.at.addr ev-keep-cell
             end
             v s.at!
         end
@@ -925,7 +929,9 @@ word lib-resolve
             end
         end
         dup 0 == if 0 ret end
-        thunk dup a n rot 1 st-put
+        # (its name stays when an eval that fails gives its memory back)
+        n halloc dup a n memmove a!
+        thunk dup a n rot 0 st-put
         1
     end
 end
@@ -1315,7 +1321,7 @@ end
 # loops and locals open, the definition read, the text), and how many rows
 # the tables of what was read have; put back when an eval fails.
 
-const PARSE_CELLS 144       # room for parse-cells' cells
+const PARSE_CELLS 158       # room for parse-cells' cells
 
 #parse-cell [*, buf:ptr, cell | keep] -> [*, buf':ptr | keep]
 # The cell kept at buf, or put back from it.
@@ -1359,6 +1365,7 @@ word parse-cells
     lg-mute swap parse-cell lg-start swap parse-cell lg-npend swap parse-cell lg-lim swap parse-cell
     lg-gn swap parse-cell nctx swap parse-cell xa-n swap parse-cell ctb-n swap parse-cell
     xp-n swap parse-cell cx-n swap parse-cell eo-n swap parse-cell xm-on swap parse-cell
+    emit-src swap parse-cell ad-cur swap parse-cell xm-tkn swap parse-cell
     ns-on swap parse-cell alias swap parse-cell alias-len swap parse-cell md-pend-n swap parse-cell
     md-q-n swap parse-cell md-inl swap parse-cell
     # (rows by entry, which the next definitions take, by name or by place
@@ -1367,7 +1374,13 @@ word parse-cells
     # modifiers, imports and their modules, what a macro's text was made of)
     mlit-n swap parse-cell ds-n swap parse-cell na-n swap parse-cell sbo-n swap parse-cell
     pm-mkn swap parse-cell md-tags-n swap parse-cell md-n swap parse-cell nedges swap parse-cell
-    ns-nunits swap parse-cell ns-nskip swap parse-cell cimp-n swap parse-cell cel-n swap parse-cell
+    ns-nunits swap parse-cell ns-nskip swap parse-cell embeds swap parse-cell embeds-n swap parse-cell
+    cimp-n swap parse-cell cel-n swap parse-cell
+    # (stack effects given, handlers of events, control words overridden)
+    neffs swap parse-cell nsubs swap parse-cell ovr-pend swap parse-cell
+    ty-last swap parse-cell ty-last-n swap parse-cell ty-last-f swap parse-cell
+    md-bodies-n swap parse-cell md-redef-n swap parse-cell
+    md-tags swap parse-cell md-tags-cap swap parse-cell
     rwp-n swap parse-cell xm-n swap parse-cell xr-n swap parse-cell ft-expn swap parse-cell
     2drop
 end
@@ -1382,7 +1395,7 @@ word lib-compile
     ev-flen swap ! ev-fname swap ! ev-n swap ! ev-a swap !
     ev-mark
     ev-plain @ rc-off swap !
-    OpenMarks.size halloc CtMarks.size halloc ev-before let m cm b in
+    OpenMarks.size halloc CtMarks.size halloc ev-before ev-snap let m cm b s in
         m open-marks cm ct-marks
         lib-compiling @
         lib-compiling 1 !
@@ -1397,9 +1410,10 @@ word lib-compile
             ev-rollback
             b ev-before-back
             cm ct-back
+            s 0 ev-release
             ev-failed 1 !
         end
-        m hfree cm hfree b hfree
+        m hfree cm hfree b hfree s hfree
     end
 end
 
@@ -1430,14 +1444,16 @@ word ev-rules-free dup 1 > if hfree else drop end end
 
 #ev-before [*] -> [* | before:ptr]
 # The parser's state and the tables' rows now (halloc'd): how many kinds and
-# effects given to names, then parse-cells'.
+# effects given to names, whether compile-time code's memory is made and how
+# many labels are placed in it, the block openers named and
+# the copies of the rules, then parse-cells'.
 word ev-before
-    # (its kinds are not a text's)
-    kd-init
-    PARSE_CELLS 2 + 8 * halloc
+    # (its kinds, and what rules begin with, are not a text's)
+    kd-init rw-init
+    PARSE_CELLS 6 + 8 * halloc
     let b in
-        b kd-n @ ! b 8 + ks-n @ !
-        b 16 + 1 parse-cells
+        b kd-n @ ! b 8 + ks-n @ ! b 16 + asm-ready @ ! b 24 + nsyms @ ! b 32 + bo-count ! b 40 + rw-copies @ !
+        b 48 + 1 parse-cells
         b
     end
 end
@@ -1447,7 +1463,13 @@ end
 word ev-before-back
     let b in
         b @ kd-cut b 8 + @ ks-cut
-        b 16 + 0 parse-cells
+        # (the labels placed: the runtime's own stay)
+        b 16 + @ if nsyms b 24 + @ ! end
+        b 32 + @ bo-cut b 40 + @ rw-copies-cut
+        nsubs @
+        b 48 + 0 parse-cells
+        # (what is known of the events the handlers want)
+        nsubs @ != if 1 sub-gen+! end
         # (a definition read among another's modifiers has tables of its own)
         md-pend0 @ if md-pend md-pend0 @ ! md-q md-q0 @ ! end
     end
@@ -1477,7 +1499,7 @@ word ev-tables-rollback
     nfiles m-nfiles @ !
     # (the error may have come in a body read with the rules of its definition)
     0 rw-in
-    ev-rules @ 1 > if ev-rules @ rw-load end
+    ev-rules @ 1 > if ev-rules @ rw-back end
     ev-rules @ ev-rules-free 0 ev-rules!
     ev-cells @ ev-cells-back 0 ev-cells!
     lp-n m-npacks @ !
@@ -1826,6 +1848,8 @@ word ev-place
             end
         end
         st-harvest
+        # (where its data start: after its code)
+        oa-tend @ ev-code-end!
         ct-tb-n @
         let len s in
             "__l2s_run_" tb-append ev-seq @ tb-dec
@@ -1898,7 +1922,10 @@ word entries-clear
         # inputs' and outputs' kinds)
         kc-tab @ lo hi kc-tabc @ min lo max 8 rows-clear
         li-rfx @ lo hi li-rcap @ min lo max RstackMove.size rows-clear
+        hi ft-tabc @ min lo - 0 max for i in ft-tab @ lo i + FloatSig.[] FloatSig.sig@ sig-free end
         ft-tab @ lo hi ft-tabc @ min lo max FloatSig.size rows-clear
+        # (what an :asm word declares)
+        ad-tab @ lo hi ad-cap @ min lo max 8 rows-clear
     end
 end
 
@@ -2011,8 +2038,25 @@ struct Snap
     field npacks int
     field njit int
     field nfailed int       # ct-failed-n
+    # (what ev-release needs only)
+    field pool_free ptr
+    field lg_mtn int
+    field ct_nlocs int
+    field ains_n int
+    field ao_n int
+    field ao_lo ptr
+    field ao_hi ptr
+    field so_used int
+    field labels int
+    field pv_lab int
+    field ssa_next int
+    field ready int         # asm-ready
+    field ran int           # ct-ran-n, ct-asm-n and ct-held-n
+    field ran_asm int
+    field held int
     field rules ptr         # ev-rules and ev-cells once the text is read
     field cells ptr
+    field code_end ptr      # ev-code-end then
 end
 
 #ev-snap [*] -> [* | snap:Snap]
@@ -2027,7 +2071,10 @@ word ev-snap
         st-n @ b.st_n! syscall-put @ b.syscall_put! mt-n @ b.mt_n! ds-n @ b.ds_n! ndefs @ b.ndefs!
         data-next @ b.data_next! top-n @ b.top_n!
         tok-count @ b.tok_count! ptop-n @ b.ptop_n!
-        sr-n @ b.nstructs! sf-n @ b.nfields! lp-n @ b.npacks! njit @ b.njit! ct-failed-n @ b.nfailed! 0 b.rules! 0 b.cells!
+        sr-n @ b.nstructs! sf-n @ b.nfields! lp-n @ b.npacks! njit @ b.njit! ct-failed-n @ b.nfailed!
+        pool-free @ b.pool_free! lg-mtn @ b.lg_mtn! ct-nlocs @ b.ct_nlocs! ains-n @ b.ains_n!
+        ao-n @ b.ao_n! ao-lo @ b.ao_lo! ao-hi @ b.ao_hi! so-used @ b.so_used! labels @ b.labels! pv-lab @ b.pv_lab! ssa-next @ b.ssa_next!
+        asm-ready @ b.ready! ct-ran-n @ b.ran! ct-asm-n @ b.ran_asm! ct-held-n @ b.held! 0 b.rules! 0 b.cells!
         b
     end
 end
@@ -2091,6 +2138,244 @@ word ev-reclaim
     end
 end
 
+# ---- A failed eval's memory given back --------------------------------------
+#
+# What an eval that failed made is undone: its text, tokens, ops, compile-time
+# values, code and data are the next one's to write over, from where they
+# started.  Something made before it may point there only when compile-time
+# code ran: it is looked for then (ev-pointed?), and everything stays when
+# there is one, or when the code did what is seen nowhere (ct-held-n).  The
+# code and data of an eval that ran stay when the host may have an address
+# in them (ev-shows-code?, ev-strings-stay).
+
+#ev-between? [* | value] -> [* | flag]
+# The value is an address in what the eval made (from ev-from); not in its
+# code, whose place compile-time code does not know.
+word ev-between?
+    ev-from @ let v b:Snap in
+        # (not where its text starts, which is where one before it ends)
+        v b.src_free@ > v src-free @ < and v b.pool_free@ >= v pool-free @ < and or
+        v b.ct_free@ >= v ct-free @ < and or v b.data_next@ >= v data-next @ < and or
+    end
+end
+global ev-from
+
+#cell-within [*, from:ptr, to:ptr, lo:int | hi:int] -> [* | at:ptr]
+# The first cell from there on whose value is from lo to before hi; to:
+# none is.
+:asm cell-within [*, from:ptr:rdi, to:ptr:rsi, lo:int:rdx | hi:int:rcx] -> [* | at:ptr:rdi] {
+    sub rcx, rdx
+.next:
+    cmp rdi, rsi
+    jae .none
+    mov rax, [rdi]
+    sub rax, rdx
+    cmp rax, rcx
+    jb .found
+    add rdi, 8
+    jmp .next
+.none:
+    mov rdi, rsi
+.found:
+}
+;
+
+#cells-point? [*, from:ptr | to:ptr] -> [* | flag]
+# A cell from there on holds such an address.
+word cells-point?
+    let p e in
+        begin
+            p e l2s-base @ dup 0x800000000 + cell-within p!
+            p e >= if 0 ret end
+            p @ ev-between? if 1 ret end
+            p 8 + p!
+        again
+    end
+end
+
+#ev-pointed? [* | before:Snap] -> [* | flag]
+# Something compile-time code had before the eval (its values, its
+# variables, what it mapped) points at something of the eval's.
+word ev-pointed?
+    let b:Snap in
+        b ev-from!
+        ct-heap b.ct_free@ cells-point? if 1 ret end
+        # (from after the stacks of its :asm words, nothing of which is live)
+        asm-data-base 1056968 + b.data_next@ cells-point? if 1 ret end
+        cth-block @ if
+            # (what it mapped: looked at when it is little)
+            cth-next @ l2s-base @ 0x39f800000 + -
+            dup 0x1000000 > if drop 1 ret end
+            l2s-base @ 0x39f800000 + dup rot + cells-point? ret
+        end
+        0
+    end
+end
+
+#ev-shows-code? [* | before:Snap] -> [* | flag]
+# The text took an address in its code (&NAME, a quotation, an :asm body).
+word ev-shows-code?
+    let b:Snap in
+        lg-full @ if 1 ret end
+        nwords @ b.nwords@ - for i in
+            dict b.nwords@ i + Entry.[] Entry.flags@ 16 band if 1 ret end
+        end
+        lg-buf b.lg_n@ +
+        let o:LogOp in
+            while o lg-buf lg-n @ + < do
+                o.kind@ 12 == if 1 ret end
+                o LogOp.size + o!
+            end
+        end
+        0
+    end
+end
+
+#ev-told? [* | before:Snap] -> [* | flag]
+# A number of the text's code (or a const it defines) may be an address of
+# compile-time memory, which its compile-time code gave it: :asm code can.
+word ev-told?
+    let b:Snap in
+        b ev-from!
+        lg-full @ if 1 ret end
+        nwords @ b.nwords@ - for i in
+            dict b.nwords@ i + Entry.[] Entry.kind@ dup 1 == swap 4 == or if 1 ret end
+        end
+        lg-buf b.lg_n@ +
+        let o:LogOp in
+            while o lg-buf lg-n @ + < do
+                o.kind@ 1 == if o.a@ ev-between? if 1 ret end end
+                o LogOp.size + o!
+            end
+        end
+        0
+    end
+end
+
+#literal-place [*, kind-addr, kind-n | i:int] -> [* | addr]
+# The place of the i-th literal of the kind ("S", "flt_"; 0: it is not
+# placed).
+word literal-place
+    ct-tb-n @
+    let a n i s in
+        a n tb-append i tb-dec
+        ct-tb s + ct-tb-n @ s -
+        ct-tb-n s !
+        st-find not if drop 0 end
+    end
+end
+
+#ev-strings-stay [*, before:Snap, nstrings | nfloats] -> [* | ok]
+# The literals of an eval that ran stay (the host may have a string's
+# address), once each: the next text with one of them takes it.  The
+# strings' text is read from there; ok 0: one is not placed.
+word ev-strings-stay
+    let b:Snap ns nf in
+        ns b.nstrings@ - for i in
+            "S" b.nstrings@ i + literal-place
+            let at in
+                at 0 == if 0 ret end
+                b.nstrings@ i + strings entry at Text.at!
+            end
+        end
+        nf b.flt_n@ - for i in "flt_" b.flt_n@ i + literal-place 0 == if 0 ret end end
+        ns b.nstrings! nf b.flt_n!
+        1
+    end
+end
+
+#st-cut [*, mark:ptr | data] -> [* | kept:flag]
+# The labels whose names are at mark and after it in compile-time memory
+# gone (none before them was put past one), but those of what is at data and
+# after it (0: none), which stay with names of their own.
+word st-cut
+    0
+    let mark data kept in
+        st-cap @ for i in
+            st-tab @ i NameAt.[]
+            let s:NameAt in
+                s.name@ mark >= s.name@ ct-free @ < and if
+                    data if s.at@ data >= s.at@ code-next @ < and else 0 end if
+                        s.name_len@ halloc dup s.name@ s.name_len@ memmove s.name!
+                        1 kept!
+                    else
+                        0 s.name! 0 s.name_len! 0 s.at! st-n st-n @ 1 - !
+                    end
+                end
+            end
+        end
+        kept
+    end
+end
+
+#ev-release [*, before:Snap | ran?] -> [*]
+# What an eval that failed took given back (before: the snapshot from before
+# it; ran?: its code ran, or some of it), when it is undone.
+word ev-release
+    let b:Snap ran in
+        # (not in compile-time code: the compile of another text is going on)
+        # (nor with what compile-time code runs on, made once)
+        ct-calls @ 0 != ct-held-n @ b.held@ != or asm-ready @ b.ready@ != or if ret end
+        ran syscall-put @ b.syscall_put@ != and if ret end
+        ct-ran-n @ b.ran@ != if b ev-pointed? if ret end end
+        ran if
+            # (its variables and literals stay, the next text with one of a
+            # name or value takes it; its code when an address in it was
+            # taken.  An eval this one ran in keeps them too)
+            st-n @ b.st_n@ != if b.ct_free@ b.code_end@ st-cut else 0 end ev-code-stays @ or
+            if ct-held-n 1 +! else code-next b.code_next@ ! end
+            # (what its compile-time code has in memory, unless a number of its
+            # code is an address there)
+            data-next @ b.data_next@ != if
+                b ev-told? if
+                    ct-held-n 1 +!
+                else
+                    b.data_next@ data-next @ b.data_next@ - 0 fill-bytes data-next b.data_next@ !
+                end
+            end
+        else
+            b.data_next@ data-next @ b.data_next@ - 0 fill-bytes data-next b.data_next@ !
+            code-next b.code_next@ ! syscall-put b.syscall_put@ !
+        end
+        # (the text's places and tokens)
+        b.ao_n@ ao-cut ao-lo b.ao_lo@ ! ao-hi b.ao_hi@ !
+        so-used @ b.so_used@ != if b.ct_free@ so-cut end
+        b.ptop_n@ ptop-drop tok-count b.tok_count@ !
+        lg-n b.lg_n@ ! kd-notes-cut ft-nt kd-ntn @ ! lg-mtn b.lg_mtn@ ! ct-nlocs b.ct_nlocs@ ! ains-n b.ains_n@ !
+        # (its labels' numbers, with what is known of them)
+        labels @ b.labels@ - for i in
+            b.labels@ i +
+            let l in
+                l pv-lmc @ < if pv-lm @ l 8 * + 0 ! end
+                l li-mcap @ < if li-marks @ l + 0 c! end
+            end
+        end
+        labels b.labels@ ! pv-lab b.pv_lab@ !
+        # (the C calls written)
+        while ssa-next @ b.ssa_next@ > do
+            ssa-next ssa-next @ 1 - !
+            ssa-ext @ ssa-next @ ExtCall.[] ExtCall.text@ ca-free
+        end
+        # (its names and values)
+        ran not st-n @ b.st_n@ != and if b.ct_free@ 0 st-cut drop end
+        src-free b.src_free@ ! pool-free b.pool_free@ ! b.ct_free@ ct-give-back
+        texts-forget
+    end
+end
+global ev-code-end      # where the code of the text placed last ends, its data after it
+global ev-code-stays    # the host may have an address in the code of the eval that ran
+
+#texts-forget [*] -> [*]
+# What is remembered of a text by its address or a token's number, for the
+# next look: another is there now.
+word texts-forget
+    li-lit-tc -2 ! cli-lit-tc -2 ! fv-litc -2 ! fv-lit 0 ! pl-fr 0 ! kw-addr 0 ! mn-cur 0 ! ltok 0 !
+    npoints 0 ! rec-diag 0 !
+    dfr-clear 0 ! dfr-clear-to 0 ! dfr-clear-in 0 !
+    dfr-tab8 @ if dfr-tab8 @ DeferText.size 8 * 0 fill-bytes end
+    ow-tab @ if 64 for i in ow-tab @ i OriginWalk.[] 0 OriginWalk.text! end end
+end
+
 #ev-undo-run [*, before:Snap | state:ptr] -> [*]
 # What an eval made undone when its code ended in an error (a fault, a
 # throw it did not catch, underflow), as when its text fails to compile:
@@ -2099,7 +2384,10 @@ end
 word ev-undo-run
     # (not in compile-time code: the compile of another text is going on)
     ct-calls @ 0 != if 2drop ret end
-    swap let b:Snap in
+    over ev-shows-code? ev-code-stays!
+    over Snap.ran_asm@ ct-asm-n @ != if over ev-told? if ct-held-n 1 +! end end
+    let b:Snap state in
+        b nstrings @ flt-n @ ev-strings-stay drop
         m-nwords b.nwords@ ! m-ncalls b.ncalls@ ! m-nrefs b.nrefs@ !
         m-nstrings b.nstrings@ ! m-nbss b.nbss@ ! m-nalias b.nalias@ !
         m-nflt b.flt_n@ ! m-ctdata b.ct_data_n@ ! m-ctbss b.ct_bss_n@ !
@@ -2107,9 +2395,10 @@ word ev-undo-run
         b.nfiles@ m-nfiles! b.nstructs@ m-nstructs! b.nfields@ m-nfields! b.npacks@ m-npacks!
         b.njit@ m-njit! b.nfailed@ m-ct-failed!
         ev-rules @ ev-rules-free b.rules@ ev-rules! 0 b.rules! b.cells@ ev-cells!
+        ev-rollback
+        state ev-before-back
+        b 1 ev-release
     end
-    ev-rollback
-    ev-before-back
 end
 
 #ceval [*, a, n, target | mode] -> [* | sp]
@@ -2138,6 +2427,7 @@ word ceval
             a n pa pn lib-compile
             # (kept for ev-undo-run: an eval its code runs takes its own)
             before ev-rules @ Snap.rules! 0 ev-rules! before ev-cells @ Snap.cells!
+            before ev-code-end @ Snap.code_end!
             ev-snap
             let saved run ok read in
                 saved 0 >= if saved 1 syscall.dup2 drop saved syscall.close drop end
@@ -2167,8 +2457,12 @@ word ceval
                         # (ended: an eval its code ran that failed is not this one)
                         ev-failed 0 !
                         before read ev-reclaim
+                        # (what stays is in the way of an eval it ran in)
+                        code-next @ before Snap.code_next@ != if ct-held-n 1 +! end
                     end
                 else
+                    # (a file's text, read before the snapshot of its compile)
+                    m 2 == if before 0 ev-release end
                     t
                 end
                 before Snap.rules@ ev-rules-free before hfree read hfree state hfree
@@ -2232,7 +2526,8 @@ word libcompilefn &compile-fn in-default end
 word compile-fn
     lib-init? not if 2drop 0 ret end
     "<eval>" lib-compile
-    not if drop 0 end
+    # (the host has its address)
+    if ct-held-n 1 +! else drop 0 end
 end
 
 #libjit [*, a | n] -> [* | fnptr]
@@ -2260,6 +2555,7 @@ word jit-asm
             oa-free 0 ret
         end
         oa-free
+        ct-held-n 1 +!
         code-take
     end
 end

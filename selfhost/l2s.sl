@@ -14420,11 +14420,12 @@ word sl-find
 end
 
 #sl-grow [*] -> [*]
-# The hash of the literals twice as large (4096 slots at first), the
+# The hash of the literals twice as large (4096 slots at first; as large
+# as it is when most of the slots taken are of literals undone since), the
 # literals there are placed in it again.
 word sl-grow
     sl-tab @ if sl-tab @ hfree end
-    sl-cap @ 2 * 4096 max
+    sl-cap @ nstrings @ 4 * over < if else 2 * end 4096 max
     dup sl-cap swap !
     8 * dup halloc dup rot 0 fill-bytes sl-tab swap !
     sl-used nstrings @ !
@@ -16935,12 +16936,14 @@ word mn-begin
         dup 0 == if drop ok opt-cfg @ not and opt-cov @ not and if 2 else 0 end end
         let m in
             m 0 == if mn-cur 0 ! 0 ret end
-            MatchNote.size halloc
+            # (it stays, with its clauses and tests, in compile-time memory,
+            # which a failed eval gives back)
+            MatchNote.size ct-alloc
             let r:MatchNote in
                 r MatchNote.size 0 fill-bytes
                 d r.done!
                 64 r.room!
-                64 ClauseNote.size * halloc r.clauses!
+                64 ClauseNote.size * ct-alloc r.clauses!
                 mn-cur r !
                 m 2 >= if 1 r.jump! end
                 m 2 != if 24 r 0 rc-put end
@@ -16948,6 +16951,12 @@ word mn-begin
             end
         end
     end
+end
+
+#mn-twice [*, addr:ptr | n:int] -> [* | addr':ptr]
+# The n bytes in a place twice as large.
+word mn-twice
+    let a n in n 2 * ct-alloc dup a n memmove end
 end
 
 #mn-clause-at [*, r:MatchNote | i:int] -> [* | c:ClauseNote]
@@ -16961,12 +16970,12 @@ word mn-clause
     let h nx r:MatchNote in
         # (room for twice as many when full)
         r.count@ r.room@ >= if
+            r.clauses@ r.room@ ClauseNote.size * mn-twice r.clauses!
             r.room@ 2 * r.room!
-            r.clauses@ r.room@ ClauseNote.size * hrealloc r.clauses!
         end
         r r.count@ mn-clause-at
         let c:ClauseNote in
-            h c.hit! nx c.next! 0 c.count! 16 TestNote.size * halloc c.tests! 0 c.guarded!
+            h c.hit! nx c.next! 0 c.count! 16 TestNote.size * ct-alloc c.tests! 0 c.guarded!
             # (for the jump table: where its tests' ops begin; else none, the
             # form's cell, which a default clause leaves as it is)
             r.jump@ if rc-flush rc-n @ else 0 end c.first!
@@ -16985,7 +16994,7 @@ word mn-test
             # (room for 16, then twice as many each time it is full: at a
             # power of 2)
             c.count@ dup 16 >= swap dup 1 - band 0 == and if
-                c.tests@ c.count@ 2 * TestNote.size * hrealloc c.tests!
+                c.tests@ c.count@ TestNote.size * mn-twice c.tests!
             end
             c.tests@ c.count@ TestNote.[]
             let t:TestNote in k t.kind! a t.a! b t.b! s t.str! n t.len! end
@@ -21328,6 +21337,11 @@ struct RulesCopy
     field cells int 11      # rw-cell's
     field npacks int
     field ndefs int         # 0 without packs
+    field prev RulesCopy*   # rw-classify's copy before it (rw-copies)
+    # (rw-keep's: the lists of pipelines themselves, each's items and room)
+    field pipes ptr 2
+    field items ptr 2
+    field room int 2
 end
 struct RuleCopy
     field rule Rule*
@@ -22109,7 +22123,7 @@ word ns-global-words
         "!" "+!"
         2 for
             let sa sn in
-                n sn + halloc
+                n sn + ct-alloc
                 dup a n memcpy 2drop
                 dup n + sa sn memcpy 2drop
                 n sn + 0 add-aname
@@ -25881,7 +25895,7 @@ word so-grow
     so-tab @ so-cap @
     let old oc in
         so-cap oc 2 * !
-        so-cap @ OriginSlot.size * ct-alloc dup so-cap @ OriginSlot.size * 0 fill-bytes so-tab swap !
+        so-tab so-cap @ OriginSlot.size * zero-pages !
         0
         let i in
             while i oc < do
@@ -25899,6 +25913,22 @@ word so-grow
                     end
                 end
                 i 1 + i!
+            end
+        end
+        old oc OriginSlot.size * syscall.munmap drop
+    end
+end
+
+#so-cut [* | mark:ptr] -> [*]
+# The records of what is at mark and after it in compile-time memory, given
+# back (no record made before them was passed over for one).
+word so-cut
+    let mark in
+        so-tab @ 0 == if ret end
+        so-cap @ for i in
+            so-tab @ i OriginSlot.[]
+            let e:OriginSlot in
+                e.key@ mark >= if 0 e.key! 0 e.origins! so-used so-used @ 1 - ! end
             end
         end
     end
@@ -26062,6 +26092,29 @@ word ao-index
                     i node.origin! head @ node.next! head ax-n @ !
                 end
                 c 1 + c!
+            end
+        end
+    end
+end
+
+#ao-cut [* | n:int] -> [*]
+# The records from the n-th on gone, the newest first: each node of theirs
+# is its bucket's first.
+word ao-cut
+    let n in
+        while ao-n @ n > do
+            ao-n ao-n @ 1 - !
+            ao-tab @ ao-n @ Origin.[]
+            let q:Origin in
+                q.at@ 6 shr
+                q.kind@ if q.at@ q.len@ 1 max + 1 - 6 shr else dup end
+                let first c in
+                    while c first >= do
+                        c ax-cap @ 1 - band 8 * ax-heads @ + ax-nodes @ ax-n @ OriginNode.[] OriginNode.next@ !
+                        ax-n ax-n @ 1 - !
+                        c 1 - c!
+                    end
+                end
             end
         end
     end
@@ -29556,7 +29609,7 @@ word ct-code
             # (its compile failed, the error told: the compile ends at the
             # error, not told again)
             r ct-failed? if dg-errs @ if dg-finish end end
-            r ct-failed-add
+            r ct-failed-add ct-ran-n 1 +!
             r ct-compile r.code!
             ct-failed-n ct-failed-n @ 1 - !
         end
@@ -32702,6 +32755,20 @@ word block-opener?
     tok @ tok-len @ bo-find 0 >=
 end
 
+#bo-count [*] -> [* | n:int]
+word bo-count bo-names @ dup if as Names Names.count@ end end
+
+#bo-cut [* | n:int] -> [*]
+# The names there after the first n are no openers.
+word bo-cut
+    let n in
+        while bo-count n > do
+            bo-names @ dup Names.count@ 1 - 2dup Names.count!
+            Names.name[] Text.at@ hfree
+        end
+    end
+end
+
 word b-block-opener
     "ct-parser-register-block-opener" "name" cpop-nonempty str-text
     let a n in
@@ -32747,6 +32814,7 @@ word b-override
                 doset if ovr-pend ovr-pend @ bit bor ! end
                 ret
             end
+            e Entry.flags.addr ev-keep-cell
             doset if
                 e Entry.flags.addr dup @ 32 bor !
                 ovr-pend ovr-pend @ bit 16 shl bor !
@@ -34744,7 +34812,34 @@ end
 # text may change those in place).
 word rw-keep
     rw-save
-    2 for i in dup as RulesCopy i 3 + RulesCopy.cells[] dup @ list-copy ! end
+    let m:RulesCopy in
+        2 for i in
+            m i 3 + RulesCopy.cells[]
+            dup @ let at l:List in
+                l m i RulesCopy.pipes[] swap !
+                m i RulesCopy.items[] l.items@ ! m i RulesCopy.room[] l.room@ !
+                at l list-copy !
+            end
+        end
+        m
+    end
+end
+
+#rw-back [* | copy] -> [*]
+# The rules, hooks and packs of rw-keep's copy again, its lists of pipelines
+# the ones they were.
+word rw-back
+    dup rw-load
+    let m:RulesCopy in
+        2 for i in
+            m i RulesCopy.pipes[] @ m i RulesCopy.cells[] 24 + @
+            let l:List c:List in
+                m i RulesCopy.items[] @ l.items! m i RulesCopy.room[] @ l.room! c.count@ l.count!
+                c.items@ l.items@ c.count@ Value.size * copy-bytes
+                rw-pipes i 8 * + l !
+            end
+        end
+    end
 end
 
 #rw-cell [* | i] -> [* | addr]
@@ -34864,6 +34959,26 @@ word rw-in
     end
 end
 
+global rw-copies    # the copies bodies are read with, the last first
+
+#rw-copies-cut [* | mark:RulesCopy] -> [*]
+# The copies made after mark freed, but those of words still defined.
+word rw-copies-cut
+    let mark in
+        while rw-copies @ mark != rw-copies @ and do
+            rw-copies @ dup RulesCopy.prev@ rw-copies!
+            let m in
+                0
+                nwords @ for i in
+                    dict i Entry.[] Entry.ct@ dup if CtBody.epoch@ m == end or
+                end
+                # (a word of an earlier text's is read with it: its lists stay)
+                if ct-held-n 1 +! else m hfree end
+            end
+        end
+    end
+end
+
 # The bodies defined since the last change of the rules that may be read
 # later (inline words', and those not compiled to operations yet: any word
 # can run at compile time), classified (see Rewrites); a word's not read
@@ -34913,7 +35028,7 @@ word rw-classify
                                     dup -2 == k 2 == k 3 == or pk and or e cur-def @ == or if
                                         drop
                                         snap 0 == if
-                                            rw-keep snap!
+                                            rw-keep dup rw-copies @ RulesCopy.prev! dup rw-copies! snap!
                                         end
                                         snap
                                     end
@@ -36786,7 +36901,7 @@ word b-lang-set-meta
     cpop "ct-lang-set-meta" cpop-pack
     let k v p:Pack in
         k 7 == if
-            map-make p.meta!
+            p.meta.addr ev-keep-cell map-make p.meta!
         else
             k 8 == if
                 k v portable?
@@ -36796,7 +36911,7 @@ word b-lang-set-meta
             not if
                 "ct-lang-set-meta: metadata must be a string-keyed map of portable CT data, or nil" rw-error
             end
-            k v deep-copy nip p.meta!
+            p.meta.addr ev-keep-cell k v deep-copy nip p.meta!
         end
         1 cpush-int
     end
@@ -37932,6 +38047,7 @@ word sym-add
         nsyms @ for
             asm-syms nsyms @ r@ - AsmSym.[]
             dup AsmSym.name@ str-text a n s= if
+                dup AsmSym.at.addr ev-keep-cell
                 v AsmSym.at! ret
             end
             drop
@@ -38687,7 +38803,7 @@ end
 word asm-run
     let e:Entry in
         bc-on @ if e.asmtext@ dup if str-text asm-volatile? if bc-fx 1 ! end else drop end end
-        asm-init asm-place
+        asm-init asm-place ct-asm-n 1 +!
         e asm-code
         dup 0 == if
             "cannot run at compile time" e.name@ e.name_len@ file @ tok-line @ fail-at
@@ -40269,7 +40385,7 @@ word extern-run
     bc-on @ if dup bc-extern-note end
     dup Entry.body@
     let e sig:ExternSig in
-        helper-init asm-place
+        helper-init asm-place ct-held-n 1 +!
         0
         sig.variadic@ if
             drop cpop-int
@@ -43405,6 +43521,7 @@ word b-def-set-priority
                     0 cpush-int ret
                 end
                 wa wn e def-owned-check
+                e ct-held-entry
                 v e.prio!
                 e.name@ e.name_len@ reselect
                 1 cpush-int
@@ -43468,6 +43585,7 @@ word b-def-set-flags
                 e 0 == if
                     0 cpush-int ret
                 end
+                e ct-held-entry
                 m.keys@ List.count@ for
                     m.keys@ m.keys@ List.count@ r@ - list-at val@ nip str-text def-flag-bit
                     m.vals@ m.keys@ List.count@ r@ - list-at val@ nip
@@ -43531,6 +43649,7 @@ word b-def-set-asm
                     s tb-take str-text fail-tok
                 end
             end
+            e ct-held-entry
             t e.asmtext!
             e.asm@ if
                 t str-text
@@ -43657,6 +43776,7 @@ word b-def-set-effect
             drop effs neffs @ SetEffect.[] neffs neffs @ 1 + !
         end
         let r:SetEffect in
+            r.ins.addr ev-keep-cell r.outs.addr ev-keep-cell
             e as int r.key! i r.ins! o r.outs!
         end
         1 cpush-int
@@ -49538,7 +49658,7 @@ word ctp-report
 end
 
 word ct-call-body
-    kept-n kept-n @ 1 + !
+    kept-n kept-n @ 1 + ! ct-ran-n 1 +!
     let e:Entry in
         e.ct@ 0 == if
             e.asmtext@ if
@@ -51534,6 +51654,7 @@ word b-macro-set
         pm "body" map-lookup
         let pk pp hp bk bp hb in
             hp hb or if
+                e ct-held-entry
                 hp pk 2 != and if
                     "ct-macro-set-by-name: the parameters are not a list" fail-tok
                 end
@@ -51575,6 +51696,7 @@ word b-set-body
         e 0 == if
             0 cpush-int ret
         end
+        e ct-held-entry
         e body 0 set-body-core
         1 cpush-int
     end
@@ -52880,8 +53002,35 @@ word compile-static-assert
     end
 end
 
+# What compile-time code did, for an eval that failed (libl2s.sl's
+# ev-release): the runs of it, those of :asm words, and what may be known
+# where only the program looks (a table of l2s's, C's memory) and stays
+# when the eval ends.
+global ct-ran-n
+global ct-asm-n
+global ct-held-n
+
+#ct-held-entry [* | entry:Entry] -> [*]
+# Compile-time code changes the definition: one from before the eval whose
+# text is read stays changed when it fails.
+word ct-held-entry
+    dup if entry-no text-floor @ < if ct-held-n 1 +! end else drop end
+end
+
+#b-held? [* | id:int] -> [* | flag]
+# The built-in leaves something in a table that an eval's failure does not
+# undo (one that changes a definition: see ct-held-entry).
+word b-held?
+    match
+        [209] => 1 [212] => 1 [237..243] => 1 [256..262] => 1 [269..271] => 1 [274..277] => 1 [285] => 1
+        [314] => 1 [317..319] => 1 [335..337] => 1 [340] => 1 [343] => 1 [346] => 1 [401] => 1 [414..416] => 1
+        [423..427] => 1 [_] => 0
+    end
+end
+
 #ct-builtin [* | id:int] -> [*]
 word ct-builtin
+    dup 150 >= if dup b-held? if ct-held-n 1 +! end end
     match
         [1] => 0 cslot cpush-at
         [2] => cpop drop drop
@@ -59306,6 +59455,7 @@ word b-modifier-define
                     md-n md-n @ 1 + !
                 end
                 let m:Modifier in
+                    m.name.addr ev-keep-cell m.handler.addr ev-keep-cell m.places.addr ev-keep-cell m.kinds.addr ev-keep-cell
                     nm m.name! h m.handler! places m.places! kinds m.kinds!
                 end
             end
@@ -59542,6 +59692,7 @@ end
 # A change b-def-write reads made to the definition.
 word md-apply
     let op k1 v1 k2 v2 e in
+        op 2 == if ct-held-n 1 +! else e ct-held-entry end
         op md-op-name
         let wa wn in
             op match
@@ -64161,10 +64312,10 @@ word rc-callee
 end
 
 #rc-name [*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
-# A copy of the name, kept.
+# A copy of the name, kept (compile-time memory: a failed eval gives it back).
 word rc-name
     let a n in
-        n 1 max halloc dup a n memmove n
+        n 1 max ct-alloc dup a n memmove n
     end
 end
 
@@ -67050,7 +67201,13 @@ word file-stdlib?
                 ct-tb-n @
                 let s in
                     a n tb-append n 0 > if '/' tb-byte end
-                    ct-tb s + ct-tb-n @ s - ct-str std-cache swap !
+                    # (kept: not in compile-time memory, which an eval that fails gives back)
+                    ct-tb s + ct-tb-n @ s -
+                    let pa pn in
+                        StrRec.size pn + 1 + halloc
+                        dup pn StrRec.len! dup StrRec.size + pa pn memmove
+                        std-cache swap !
+                    end
                     ct-tb-n s !
                 end
             end
@@ -75048,7 +75205,7 @@ word oa-xreg?
             1 +
         end
         drop
-        c-world a n c-str-of x86_register 0 >=
+        c-world a n c-str-of dup x86_register 0 >= swap ca-free
     end
 end
 
@@ -76105,8 +76262,9 @@ word oa-table
     oa-xbuf @ 0 == if OaCode.size halloc dup 0 == if "out of memory" l2s-die end oa-xbuf swap ! end
     oa-xbuf @
     let a n x:OaCode in
-        a n c-str-of oa-defrel @ x x.len.addr x.fix.addr x.nfix.addr x86_l2s_encode
+        a n c-str-of dup >r oa-defrel @ x x.len.addr x.fix.addr x.nfix.addr x86_l2s_encode
         dup if
+            r> ca-free
             dup c@ 0 == if drop oa-no ret end
             ct-tb-n @
             let why s in
@@ -76116,7 +76274,7 @@ word oa-table
             end
             ret
         end
-        drop
+        rdrop drop
         oa-tb 64 oa-room
         x.len@ 0
         let len i in

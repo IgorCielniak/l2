@@ -21,13 +21,15 @@ end
 
 # ---- The tokens of a block of definitions -----------------------------------
 
-global df-names     # the forms ct-parser-register-definition-form named (a smap)
+# The forms ct-parser-register-definition-form named: a smap, a cell each
+# (0: an eval that failed registered it).
+global df-names
 
 #df-lists? [*] -> [* | flag:flag]
 # The token starts a definition that lists names up to its first `end`.
 word df-lists?
     "struct" tok= "cstruct" tok= or "cunion" tok= or if 1 ret end
-    df-names @ if df-names @ tok @ tok-len @ smap_has? nip else 0 end
+    df-names @ if df-names @ tok @ tok-len @ smap_get rot drop if @ else drop 0 end else 0 end
 end
 
 #b-definition-form [*] -> [*]
@@ -35,7 +37,13 @@ end
 word b-definition-form
     "ct-parser-register-definition-form" "name" cpop-nonempty str-text
     df-names @ 0 == if 8 smap_new df-names! end
-    let a n in df-names @ a n 1 smap_set drop end
+    let a n in
+        df-names @ a n smap_get rot drop not if
+            drop 8 halloc dup 0 !
+            df-names @ a n 3 pick smap_set drop
+        end
+        dup ev-keep-cell 1 !
+    end
 end
 
 #df-next [* | list:List] -> [* | ok:flag]
@@ -231,11 +239,16 @@ end
 word b-set-doc
     "ct-definition-set-doc" cpop-string-for str-text c-copy-n
     "ct-definition-set-doc" "name" cpop-nonempty str-text
-    Text.size ct-alloc
-    let t tn a n d:Text in
-        t d.at! tn d.len!
-        dc-tab @ 0 == if 16 smap_new dc-tab! end
-        dc-tab @ a n d smap_set drop
+    dc-tab @ 0 == if 16 smap_new dc-tab! end
+    let t tn a n in
+        dc-tab @ a n smap_get rot drop not if
+            drop Text.size halloc dup 0 Text.at! dup 0 Text.len!
+            dc-tab @ a n 3 pick smap_set drop
+        end
+        let d:Text in
+            d.at.addr ev-keep-cell d.len.addr ev-keep-cell
+            t d.at! tn d.len!
+        end
     end
 end
 

@@ -320,7 +320,7 @@ word b-inject-as
     "ct-parser-inject-as" "kind" cpop-nonempty str-text c-copy-n
     let t:TokenValue na nn ka kn in
         ka xi-kind! kn xi-kindn! na xi-name! nn xi-namen!
-        t.place@ xi-site! t.len@ xi-siten!
+        t.place@ xi-site! t.len@ xi-siten! 1 xi-used!
     end
     b-inject
     0 xi-name!
@@ -332,6 +332,46 @@ end
 word xi-region
     xi-kind @ xi-kindn @ xi-name @ xi-namen @ xi-site @ xi-siten @ 0 -1 xr-add
     xr-n @ xr-at 1 Region.lines!
+end
+
+global xi-used      # ct-parser-inject-as ran
+
+#tok-at [*] -> [*, line | col]
+# The token's line and column, where it was written (of one
+# ct-parser-inject-as put in the input).
+word tok-at
+    xi-used @ if tok-place drop 1 + else tok-line @ tok-column end
+end
+
+#dsp-at [*] -> [*, line | col]
+# And of the token dispatched last.
+word dsp-at
+    xi-used @ if dsp @ addr-place let f p in f if f p file-line-of p col-of ret end end end
+    dsp-line @ dsp @ col-of
+end
+
+#xi-fail-place [*, file | line] -> [*, file | line]
+# An error at a token of such a text: where that was written.
+word xi-fail-place
+    let f l in
+        f file @ == l tok-line @ == and if tok @
+        elif f dsp-file @ == l dsp-line @ == and if dsp @
+        else f l ret end
+        let a in
+            a addr-file if f l ret end
+            a xr-find dup if Region.lines@ end not if f l ret end
+            # (from the token's start, a kind in it being named)
+            0 let k in
+                while k 256 < if a k - ao-find 0 == else 0 end do k 1 + k! end
+                a k - addr-place over if k + dup c@ a c@ != if k - end end
+            end
+            let g p in
+                g 0 == if f l ret end
+                dg-col @ if dg-col p col-of ! dg-line g p file-line-of ! end
+                g g p file-line-of
+            end
+        end
+    end
 end
 
 #xi-outer [* | addr:ptr] -> [* | region:Region]

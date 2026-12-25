@@ -7853,6 +7853,7 @@ end
 word fail-at
     unmute
     bd-read-e @ if body-fail-place end
+    xi-used @ if xi-fail-place end
     rec-f file @ ! rec-ln tok-line @ !
     let ma mn xa xn f ln in
         # (the words compile-time code runs end: the error unwinds them)
@@ -13555,7 +13556,7 @@ word dfr-frame-linked
         3 li-with
         wdepth wdepth @ 1 + !
         wpos wdepth @ Place.[]
-        let w:Place in tok-line @ w.line! tok-column w.col! end
+        let w:Place in tok-at w.col! w.line! end
         wdepth @ s.withs!
         new-label
         let lb in
@@ -13602,7 +13603,7 @@ word dfr-frame
         end
         wdepth wdepth @ 1 + !
         wpos wdepth @ Place.[]
-        let w:Place in tok-line @ w.line! tok-column w.col! end
+        let w:Place in tok-at w.col! w.line! end
         wdepth @ s.withs!
         lk if
             new-label
@@ -13835,7 +13836,7 @@ word dfb-new
     dfb-n @ dfb-cap @ >= if dfb-cap @ 2 * dfb-cap! dfb-tab @ dfb-cap @ DeferBody.size * hrealloc dfb-tab! end
     dfb-tab @ dfb-n @ DeferBody.[]
     let b:DeferBody in
-        -1 b.first! -1 b.end! file @ b.file! tok-line @ b.line! tok-column b.col! 5 b.len!
+        -1 b.first! -1 b.end! file @ b.file! tok-at b.col! b.line! 5 b.len!
     end
     1 dfb-n+!
     dfb-n @
@@ -15589,7 +15590,7 @@ word compile-while
         done branch
         blk-type 1 !
         # (its body opens at the do)
-        open-line tok-line @ ! open-col tok-column !
+        tok-at open-col swap ! open-line swap !
         lg-fo -1 !
         top done 0 loop-body
         lg-fo ofo !
@@ -16362,7 +16363,7 @@ word compile-token
         ct-tb-n @
         let s in
             "[parser-word-pointer-invalid] missing word name after '&' at " tb-append
-            tok-line @ tb-dec ":" tb-append tok-column tb-dec
+            tb-tok-at
             s tb-take str-text fail-here
         end
     end
@@ -16604,9 +16605,9 @@ word block-body
         dup 0 BlockFrame.frame!
         dup blk-type @ BlockFrame.type!
         dup line BlockFrame.given!
-        dup open-line @ if open-line @ else tok-line @ end BlockFrame.line!
         dup wdepth @ BlockFrame.withs!
-        open-col @ if open-col @ else tok-column end BlockFrame.col!
+        open-line @ if open-line @ open-col @ else tok-at end
+        let f:BlockFrame l c in l f.line! c f.col! end
         open-line 0 ! open-col 0 !
         blk-type 0 !
         popped-n 0 !
@@ -16656,7 +16657,7 @@ end
 
 word put-list-begin
     lst-n @ 8 * lsts + ctl-n @ !
-    lstp lst-n @ Place.[] dup tok-line @ Place.line! tok-column Place.col!
+    tok-at lstp lst-n @ Place.[] let l c p:Place in l p.line! c p.col! end
     lst-n lst-n @ 1 + !
     # (its text an op of its own, marked: --dump-cfg's list_begin)
     opt-cfg @ rc-st? and if rc-flush end
@@ -17371,7 +17372,7 @@ word number-test
                     let s in
                         "[match-pattern-invalid] the range '" tb-append a n tb-append
                         "' does not fit in 64 bits (the range is -9223372036854775808 .. 18446744073709551615) at " tb-append
-                        tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                        tb-tok-at
                         s tb-take str-text fail-here
                     end
                 end
@@ -17714,7 +17715,7 @@ word compile-match-clauses
             # (the match block is open)
             ctl ctl-n @ Block.[] 2 Block.kind!
             ctl-fr ctl-n @ BlockFrame.[]
-            dup 5 BlockFrame.type! dup dsp-line @ BlockFrame.line! dsp @ col-of BlockFrame.col!
+            dup 5 BlockFrame.type! dsp-at let f:BlockFrame l c in l f.line! c f.col! end
             ctl-n ctl-n @ 1 + !
             ct-tb-n @
             let s in
@@ -17763,7 +17764,7 @@ word compile-match-clauses
                         ctl-n ctl-n @ 1 - !
                         break
                     end
-                    tok-line @ pl! tok-column pc!
+                    tok-at pc! pl!
                     "|" tok= if
                         na 1 + na! 0 nt! 0 ne! 1 ex!
                         key 2 mk-byte+ key!
@@ -18165,7 +18166,7 @@ word macro-body
                     fr 1 + fr!
                     mb-blocks fr MacroBlock.[]
                     let b:MacroBlock in
-                        tok-line @ b.line! tok-column b.col! 9 b.kind!
+                        tok-at b.col! b.line! 9 b.kind!
                     end
                 end
                 "]" tok= lists 0 > and if
@@ -18238,7 +18239,7 @@ word macro-body
                     mb-blocks fr MacroBlock.[]
                     let b:MacroBlock in
                         b.kind@ 0xff band 9 != if
-                            tok-line @ b.line! tok-column b.col!
+                            tok-at b.col! b.line!
                             b.kind@ 0xff bnot band 2 bor b.kind!
                         end
                     end
@@ -18278,7 +18279,7 @@ word macro-body
                     fr 1 + fr!
                     mb-blocks fr MacroBlock.[]
                     let b:MacroBlock in
-                        tok-line @ b.line! tok-column b.col!
+                        tok-at b.col! b.line!
                         "while" tok= if 1 elif "if" tok= if 3 elif "for" tok= if 4 else
                         "begin" tok= if 5 elif "with" tok= if 6 else mb-block-kind end end b.kind!
                     end
@@ -18380,7 +18381,7 @@ word mb-match-check
             ct-tb-n @
             let s in
                 "[match-pattern-invalid] 'match' must be followed by a '[pattern] =>' clause at " tb-append
-                tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                tb-tok-at
                 s tb-take str-text fail-here
             end
         end
@@ -26665,7 +26666,7 @@ word ctb-push
     ctb-tab @ 0 == if "ctb-tab" grow-table ctb-tab swap ! end
     ctb-tab @ ctb-n @ CtBlock.[]
     let k b:CtBlock in
-        k b.kind! tok-line @ b.line! tok-column b.col! 0 b.merged!
+        k b.kind! tok-at b.col! b.line! 0 b.merged!
     end
     ctb-n ctb-n @ 1 + !
 end
@@ -26741,7 +26742,7 @@ word ct-if
             drop
             merged if och 1 - elif pv-c? if pv-clab else -1 end
             ctb-top
-            let b:CtBlock in 2 b.kind! tok-line @ b.line! tok-column b.col! end
+            let b:CtBlock in 2 b.kind! tok-at b.col! b.line! end
             cg-n @
             let e jp in
                 "jump" 2 e pv-cop-lab "label" 1 f pv-cop-lab
@@ -26803,7 +26804,7 @@ word ct-while
     cg-cont cg-n @ !
     ct-seq 2 ct-expect
     ctb-top
-    let b:CtBlock in 4 b.kind! tok-line @ b.line! tok-column b.col! end
+    let b:CtBlock in 4 b.kind! tok-at b.col! b.line! end
     "branch_zero" 6 pv-ce @ pv-cop-lab
     cg-n @
     let jz in
@@ -26949,7 +26950,7 @@ word li-k-check
             ct-tb-n @
             let s in
                 "[parser-loop-control-outside-loop] 'loop-index' outside a loop at " tb-append
-                tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                tb-tok-at
                 s tb-take str-text fail-tok
             end
         end
@@ -27193,7 +27194,7 @@ word ct-with
         again
         # (the block opened at its `in`)
         ctb-top
-        let b:CtBlock in tok-line @ b.line! tok-column b.col! end
+        let b:CtBlock in tok-at b.col! b.line! end
         pv-c? if
             ct-tb-n @ "__with_enter_" tb-append n tb-dec pv-cop-made
             n for
@@ -27369,7 +27370,7 @@ word ct-let
             "[parser-let-invalid] 'let' without names: write 'let a b in ... end'" fail-tok
         end
         ctb-top
-        let b:CtBlock in tok-line @ b.line! tok-column b.col! end
+        let b:CtBlock in tok-at b.col! b.line! end
         pv-c? if
             ct-tb-n @ "__with_enter_" tb-append cells tb-dec pv-cop-made
             cells for
@@ -30689,7 +30690,7 @@ word pat-fail
         ct-tb-n @
         let s in
             "[match-pattern-invalid] " tb-append ma mn tb-append " at " tb-append
-            tok-line @ tb-dec ":" tb-append tok-column tb-dec
+            tb-tok-at
             s tb-take str-text fail-here
         end
     end
@@ -30999,7 +31000,7 @@ word match-header
             ct-tb-n @
             let s in
                 "[match-pattern-invalid] empty alternative in pattern at " tb-append
-                tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                tb-tok-at
                 s tb-take str-text fail-here
             end
         end
@@ -31034,7 +31035,7 @@ word match-header
                                     ct-tb-n @
                                     let s in
                                         "[match-pattern-invalid] the alternatives of a pattern must bind the same names at "
-                                        tb-append tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                                        tb-append tb-tok-at
                                         s tb-take str-text fail-here
                                     end
                                 end
@@ -31108,7 +31109,7 @@ word ct-match
                 ct-tb-n @
                 let s in
                     "[match-pattern-invalid] the default clause '[_]' must be the last clause at " tb-append
-                    tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                    tb-tok-at
                     s tb-take str-text fail-here
                 end
             end
@@ -31128,7 +31129,7 @@ word ct-match
                         ct-tb-n @
                         let s in
                             "[match-pattern-invalid] the default clause '[_]' takes no guard at " tb-append
-                            tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                            tb-tok-at
                             s tb-take str-text fail-here
                         end
                     end
@@ -31149,7 +31150,7 @@ word ct-match
                                     ct-tb-n @
                                     let s in
                                         "[match-pattern-invalid] '[_] => _' was removed; an empty default body passes input through at "
-                                        tb-append tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                                        tb-append tb-tok-at
                                         s tb-take str-text fail-here
                                     end
                                 end
@@ -59585,7 +59586,7 @@ word compile-forms
                 ct-tb-n @
                 let s in
                     "[parser-priority-invalid] invalid priority '" tb-append tok @ tok-len @ tb-append "' at " tb-append
-                    tok-line @ tb-dec ":" tb-append tok-column tb-dec
+                    tb-tok-at
                     s tb-take str-text fail
                 end
             end
@@ -59743,11 +59744,11 @@ end
 
 #tb-tok-at [*] -> [*]
 # "LINE:COLUMN" of the token.
-word tb-tok-at tok-line @ tb-dec ":" tb-append tok-column tb-dec end
+word tb-tok-at tok-at swap tb-dec ":" tb-append tb-dec end
 
 #tb-dsp-at [*] -> [*]
 # And of the token dispatched.
-word tb-dsp-at dsp-line @ tb-dec ":" tb-append dsp @ col-of tb-dec end
+word tb-dsp-at dsp-at swap tb-dec ":" tb-append tb-dec end
 
 # A token outside a definition that is no form, an error of the emission (the
 # first, reported once the input is read)

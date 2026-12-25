@@ -770,13 +770,15 @@ test "expressions: precedence, %define from its line on, escapes in `...` consta
     "6447201\n43459\n1857\n1089\n10\n-6\n21\n26\n5\n32\n64\n8\n-6\n2\n1\n" assert-str=
 end
 
+# (r15: a %define goes on past its word, and the start code after it names
+# rax, rcx, rdx, rsi, rdi and r8 to r11)
 test "a line read before: read again after a %define of a word in it, in .text only"
     compiler-path "the compiler under test" require
     strlist_new
-    "7" strlist_push "r11" strlist_push "7" strlist_push "r11" strlist_push "%define r11 5" strlist_push
-    "7" strlist_push "r11" strlist_push "r11" strlist_push "%define r11 6" strlist_push "r11" strlist_push "7 ; r11" strlist_push
+    "7" strlist_push "r15" strlist_push "7" strlist_push "r15" strlist_push "%define r15 5" strlist_push
+    "7" strlist_push "r15" strlist_push "r15" strlist_push "%define r15 6" strlist_push "r15" strlist_push "7 ; r15" strlist_push
     "`;`" strlist_push "`;`" strlist_push
-    value-program ":asm zz {\n" ":asm zz {\n    mov r11, 9\n" replace
+    value-program ":asm zz {\n" ":asm zz {\n    mov r15, 9\n" replace
     native-run "59\n59\n7\n6\n5\n5\n7\n9\n7\n9\n7\n" assert-str=
     "import stdlib.sl\n:asm zz {\n    inc rax\n    inc rax\n    section .data\n    inc rax\n    section .text\n}\n;\nword main zz 0 end\n"
     "--no-asm-opt" native-build

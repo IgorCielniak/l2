@@ -18,6 +18,9 @@ l2c's said `(l2c)`).
 - The block memory words work 16 bytes at a time: `memmove` to a higher overlapping address (an insert at the start of an array) takes a tenth of the time, `memcpy` of 64 to 500 bytes half, `index_of_byte` a fourth to a twentieth (a line's end in a text), `strlen` a fourth, `memcmp` and `memeq` two thirds.
 - `-O3`: a word that calls `halloc`, `alloc`, `die`, `qcall` or anything that calls them gets its arguments in registers too (98 % of l2s's words, 82 % before): l2s and lev are 6 % smaller.
 - `-O3`: values of a word's frame that do not live at once share its cells (smaller frames, 2 % less code). Fixed: a cell changed in place (`p @ n + ... p !`) could read `n` after its register was taken by a value made between, in words with more values than registers.
+- lev is fast in big files: in one of 80,000 lines (3 MB) it opens in 0.07 s of CPU time (1.05 before), a typed letter takes 5 ms (1,040 before) and a move of the cursor under 1 ms (31 before). A change reads only the lines around it again, colours are found for the lines shown, and lev, the language server and the other tools are built with `-O3`.
+- Fixed: lev and the language server did not come back from a file with a struct that has a field of its own type (`struct P field x P`).
+- Fixed: `--word-table` with `-O2` listed copies of words the program does not have as such, and eval failed in it.
 - `--live` works in containers: its thread is made with descriptors of its
   own, where it called unshare(2) before, which Docker's default seccomp
   profile refuses.  `bench_runtime --ab` and `tools/perf_gate.sh` leave out

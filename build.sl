@@ -441,19 +441,32 @@ word by-l2s
     "stdlib/**/*.sl" build-glob target-inputs
 end
 
-#program [*, t, name, name_len, source, source_len, output, output_len, libs | libs_len] -> [* | t]
-# A program of the repository, with the files of libs/ it imports.
-word program
-    let t na nn sa sn oa on la ln in
+#program-at [*, t, name, name_len, source, source_len, output, output_len, libs, libs_len, level | level_len] -> [* | t]
+# A program of the repository, with the files of libs/ it imports, built
+# at the level ("-O3", or "" for the compiler's default).
+word program-at
+    let t na nn sa sn oa on la ln fa fn in
         t na nn
         compilation-new compiler compilation-compiler sa sn compilation-add-file oa on compilation-output
-        "--no-cache --temp-dir build/tools" compilation-flags
+        "--no-cache --temp-dir build/tools " fa fn str_cat compilation-flags
         target-compile by-l2s
         la ln split_ws
         let l in
             l strlist_len for i in "libs/" l i strlist_get str_cat ".sl" str_cat target-input end
             l strlist_free
         end
+    end
+end
+
+#program [*, t, name, name_len, source, source_len, output, output_len, libs | libs_len] -> [* | t]
+word program "" program-at end
+
+#fast-tool [*, t, name, name_len, libs | libs_len] -> [* | t]
+# The program tools/NAME.sl as build/NAME, built with -O3: one that works on
+# whole files while its user waits.
+word fast-tool
+    let t na nn la ln in
+        t na nn "tools/" na nn str_cat ".sl" str_cat "build/" na nn str_cat la ln "-O3" program-at
     end
 end
 
@@ -516,14 +529,14 @@ word targets
 
     "tools" 0 target-add
     "l2fmt l2cov l2prof l2lsp l2docs lev l2db l2 l2migrate asm_same l2matrix gen_man" deps
-    "l2fmt" "l2fmt" tool
-    "l2cov" "l2cov" tool
-    "l2prof" "l2prof elf" tool
-    "l2lsp" "l2lsp lsp l2fmt" tool
-    "l2docs" "tui" tool
+    "l2fmt" "l2fmt" fast-tool
+    "l2cov" "l2cov" fast-tool
+    "l2prof" "l2prof elf" fast-tool
+    "l2lsp" "l2lsp lsp l2fmt" fast-tool
+    "l2docs" "tui" fast-tool
     # (its flags pragma links build/libl2.a, for its scripts)
-    "lev" "text tui tui_ev vt l2lsp lsp l2fmt" tool "libs" target-dep
-    "l2db" "elf" tool
+    "lev" "text tui tui_ev vt l2lsp lsp l2fmt" fast-tool "libs" target-dep
+    "l2db" "elf" fast-tool
     "l2" "l2editor" tool
     "l2migrate" "tools/migrate.sl" "build/l2migrate" "" program
     "asm_same" "" tool

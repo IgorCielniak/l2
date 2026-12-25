@@ -45627,7 +45627,8 @@ word live-entries
 end
 
 #coded-live [*] -> [*, arr:ptr | n:int]
-# Those of them with code.
+# Those of them with code (not -O2's copies of a word for one quotation,
+# "NAME[quot_N]": no program can name them).
 word coded-live
     live-entries
     0
@@ -45635,7 +45636,7 @@ word coded-live
         n for
             arr n r@ - 8 * + @
             let e:Entry in
-                e.label@ 0 >= if
+                e.label@ 0 >= if e.name@ e.name_len@ "[quot_" text-find 0 < else 0 end if
                     arr k 8 * + e !
                     k 1 + k!
                 end

@@ -1,0 +1,190 @@
+# libs/l2lsp.sl's analysis of a document after a change (ll_reanalyse,
+# which lev runs at each key) against the analysis of the whole text
+# (ll_analyse): after each of many random changes of small L2 texts, letters,
+# lines and the words that make definitions put in and taken out, both give
+# the same tokens and the same definitions, with the same effects.
+#
+#   selfhost/l2s tools/l2tests/test_reanalyse.sl -o build/l2tests/test_reanalyse
+#   L2_REANALYSE_SEED=7 L2_REANALYSE_COUNT=100000 build/l2tests/test_reanalyse
+
+import ./fuzz_support.sl
+import ../../libs/l2lsp.sl
+
+global seed             # the random numbers' state
+global quick            # how many changes ll_reanalyse made without a whole analysis
+
+#rnd [* | n] -> [* | x]
+# A random number from 0 up to, not including, n.
+word rnd
+    seed @ dup 13 shl bxor dup 7 shr bxor dup 17 shl bxor dup seed!
+    1 shr swap %
+end
+
+#texts [*] -> [* | sl]
+# The texts the changes start from: every kind of definition, and what
+# reads past its own line (structs, enums, strings and :asm bodies of more
+# lines, comments with effects).
+word texts
+    strlist_new
+    "import stdlib.sl
+import ./other.sl as O
+import nowhere.sl
+
+# a comment
+#twice [* | n] -> [* | m]
+# Twice the number.
+word twice
+    # (inside)
+    dup + # its end
+end
+inline
+word three \"a string
+of two lines\" puts 'x' drop let kind bits in kind bits + end end
+const LIMIT 10 end
+global here
+sized_global there 16
+struct Point
+    field x 8   # the place
+    field y 8
+    field tags 8 4
+end
+word last 1 if 2 else 3 end end
+" strlist_push
+    ":asm fast [*, a:rax | b:rbx] -> [* | c:rax] { add rax, rbx ; a comment
+} ;
+#slow [* | a] -> [*]
+:asm slow
+{ add r12, 8
+}
+;
+extern int puts(const char *s)
+extern void (*visit)(int a)
+extern raw 1 2
+callback int cmp(const void *a, const void *b)
+cstruct S cfield p struct T* cfield q int end
+enum Colour Red Green 7 Blue end
+bits Flags One Two end
+variant Shape
+    case Circle r
+    case Square a b:float
+end
+macro twin 1 $0 $0 ;
+kind Meters int
+kind Any (int ptr)
+embed DATA \"some.bin\"
+word f bits
+    variant x 2 end
+end
+word g enum end
+" strlist_push
+end
+
+#pieces [*] -> [* | sl]
+# What a change puts in (between commas).
+word pieces
+    "a,b,x, , ,\n,\n,\n    ,#,# ,\",',`,{,},(,),[,],;,:,1,end,end ,\nend\n,word ,word w ,\nword w2 1 end\n,struct ,\nstruct P2 field z 8 end\n,field k 8\n,:asm ,extern ,\nextern int q(int z)\n,callback ,import ,import ./other.sl\n,import other.sl,const ,const C 1 end,global ,enum ,\nenum E A B end\n,bits ,variant ,case ,kind ,\nkind K int\n,embed ,macro ,inline ,cfield ,as ,#e [* | a] -> [* | b]\n,[*] -> [* | n],if ,'}',\\,(*,)("
+    "," split
+end
+
+#dump [*] -> [*, addr | len]
+# The analysis: the document's tokens, and every file's definitions with
+# their effects.
+word dump
+    4096 strbuf_new
+    0 _ll_ftoks
+    let sb t in
+        t ll_ntoks upto let i in
+            5 upto t i rot ll_tok sb swap strbuf_append_int 32 strbuf_append_char drop end
+            sb 10 strbuf_append_char drop
+        end end
+        ll_ndefs upto let d in
+            sb d ll_def_name strbuf_append 32 strbuf_append_char drop
+            6 2 range d swap ll_def sb swap strbuf_append_int 32 strbuf_append_char drop end
+            sb d ll_effect strbuf_append 10 strbuf_append_char drop
+            sb d ll_def_name ll_find strbuf_append_int 10 strbuf_append_char drop
+        end end
+        ll_paths @ strlist_len upto sb ll_paths @ rot strlist_get strbuf_append 10 strbuf_append_char drop end
+        sb ll_texts @ 0 strlist_get strbuf_append strbuf_detach
+    end
+end
+
+#change [*, addr | len] -> [*, addr | len]
+# The text with a random change (a new string).
+word change
+    pieces
+    let a n ps in
+        n 1 + rnd
+        let p in
+            3 rnd 0 == if 0 else ps strlist_len rnd 1 + end
+            3 rnd 0 == if 12 rnd else 0 end n p - min
+            let k cut in
+                a p str_copy
+                k if ps k 1 - strlist_get else "" end str_cat
+                a p + cut + n p - cut - str_cat
+            end
+        end
+        ps strlist_free
+    end
+end
+
+#round [*, addr | len] -> [*]
+# Some changes of the text one after the other, the analysis kept up with
+# each: at the end it is what the whole text's is.
+word round
+    str_copy "doc.sl" scratch-path
+    let a n pa pn in
+        pa pn a n ll_analyse
+        20 rnd 1 + upto drop
+            a n change
+            let b m in
+                # (effects asked for between the changes, as the editor does)
+                ll_ndefs if ll_ndefs rnd ll_effect 2drop end
+                # (a whole analysis empties ll_made)
+                ll_made @ "x" str_copy strlist_push ll_made!
+                pa pn b m ll_reanalyse
+                ll_made @ strlist_len if quick quick @ 1 + ! end
+                a n str_free
+                b a! m n!
+            end
+        end
+        dump pa pn a n ll_analyse dump
+        let xa xn ya yn in
+            xa xn ya yn streq not if xa xn ya yn assert-str= end
+            xa xn str_free ya yn str_free
+        end
+        a n str_free pa pn str_free
+    end
+end
+
+test-each "after random changes: as the whole text's analysis" ( 0 ) ( 1 )
+    let which in
+        "other.sl" "#o [*] -> [*]\nword o end\nstruct T field a 8 end\n" write-scratch 2drop
+        "/nowhere" ll_root_n! ll_root!
+        "L2_REANALYSE_SEED" 1 env-int which 1000003 * + 88172645463325252 bxor seed!
+        "L2_REANALYSE_COUNT" 120 env-int upto
+            drop texts which strlist_get round
+            test-failed? if break end
+        end
+        # (most changes are ones it keeps up with)
+        quick @ "L2_REANALYSE_COUNT" 120 env-int 3 * assert>
+    end
+end
+
+test "an imported file that changed, or is there now, is read again"
+    "/nowhere" ll_root_n! ll_root!
+    "in.sl" "word one end\n" write-scratch 2drop
+    "doc.sl" scratch-path
+    let pa pn in
+        pa pn "import ./in.sl\nimport ./later.sl\nword f 1 end\n" str_copy ll_analyse
+        "one" ll_find 0 assert>=
+        pa pn "import ./in.sl\nimport ./later.sl\nword f 12 end\n" str_copy ll_reanalyse
+        "in.sl" "word two end\n" write-scratch
+        # (its time set, for a file system with coarse ones)
+        "touch" cmd_new "-d" cmd_arg "2001-01-01" cmd_arg -rot cmd_arg run
+        pa pn "import ./in.sl\nimport ./later.sl\nword f 123 end\n" str_copy ll_reanalyse
+        "two" ll_find 0 assert>= "one" ll_find -1 assert=
+        "later.sl" "word three end\n" write-scratch 2drop
+        pa pn "import ./in.sl\nimport ./later.sl\nword f 1234 end\n" str_copy ll_reanalyse
+        "three" ll_find 0 assert>=
+    end
+end

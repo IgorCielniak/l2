@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- lev: typing in a large L2 file keeps only the undo history (0.16 KB a letter in a file of 5000 lines, 12 before).
 - The language server (`l2 lsp`) no longer grows with each change and request (14 KB a change in a file of 5000 lines before).
 - Fixed: the language server ended after some tens of outlines (documentSymbol) of a large file.
 - bigint.sl: `big_mul` of two numbers over 200 digits works by halves (Karatsuba): 0.6 of the time at 1000 digits, a fourth at 10,000, a seventh at 45,000; large `big_pow`s gain as much.

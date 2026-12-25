@@ -544,6 +544,9 @@ global g_ana_path               # the path and text it was given (kept while it 
 global g_ana_pathn
 global g_ana_text
 global g_ana_textn
+global g_ana_cap                # ... the bytes its block has
+global g_ana_next               # the block for the next analysis's text, and its bytes
+global g_ana_nextcap
 global g_popup                  # the text K shows over the windows (a strbuf; empty: none)
 global g_owned                  # what scripts registered (maps, commands, timers): records, oldest first
 global g_owner                  # the script being sourced (a real path), whose they are; 0 for none
@@ -9570,17 +9573,36 @@ end
 # directory for a buffer with none).
 word buf-abs Buf.tb@ tb_path dup 0 == if 2drop "unnamed.sl" end path_abs end
 
+#ana-text [*] -> [*, addr | len]
+# The current buffer's text for the analysis, in the block that the one
+# before last had: a new block for each change, a byte longer than the
+# last, would not fit where the undo history's small ones are put
+# meanwhile, and the heap would grow by a text every few changes.
+word ana-text
+    ctb tb_len
+    let n in
+        n g_ana_nextcap @ >= if
+            g_ana_next @ if g_ana_next @ hfree end
+            n n 4 / + 4096 + dup g_ana_nextcap! halloc g_ana_next!
+        end
+        g_ana_next @ ctb 0 n g_ana_next @ _tb_slice_to
+    end
+end
+
 #analyse [*] -> [* | ok]
 # The current buffer analysed for its text as it is now: 1 for an L2 file.
 word analyse
     cbuf l2-file? not if 0 ret end
     g_ana_buf @ cbuf == g_ana_chg @ g_changes @ == and if 1 ret end
-    cbuf buf-abs ctb tb_text
+    cbuf buf-abs ana-text
     let pa pn ta tn in
         pa pn ta tn ll_reanalyse
-        # (the analysis keeps the path and the text: the ones before go now)
-        g_ana_path @ if g_ana_path @ g_ana_pathn @ str_free g_ana_text @ g_ana_textn @ str_free end
-        g_ana_path pa ! g_ana_pathn pn ! g_ana_text ta ! g_ana_textn tn !
+        # (the analysis keeps the path and the text: those before go now,
+        # the text's block to the next)
+        g_ana_path @ if g_ana_path @ g_ana_pathn @ str_free end
+        g_ana_path pa ! g_ana_pathn pn !
+        g_ana_text @ g_ana_cap @ g_ana_nextcap @ g_ana_cap! g_ana_nextcap! g_ana_next!
+        g_ana_text ta ! g_ana_textn tn !
         g_ana_buf cbuf ! g_changes @ g_ana_chg!
         ll_kept @ if kinds-moved else kinds-forget end
         1

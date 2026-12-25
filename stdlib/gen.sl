@@ -202,11 +202,12 @@ word gen_done? @ GEN_DONE == end
 
 #_gen_recs_free [*, rec:ptr | end:ptr] -> [*]
 # Puts except.sl's records from rec to the one before end on its free list
-# (those of this thread's block).
+# (those of this thread's block and of its pages: the others are a
+# generator's or a task's own).
 word _gen_recs_free
     while 2dup != do
         over 64 + @ rot
-        dup tls - TLS_SIZE u< if
+        dup tls - TLS_SIZE u< over -4096 band @ 0x7365697274324c == or if
             dup 64 + tls TLS_EXC + @ !
             tls TLS_EXC + over !
         end

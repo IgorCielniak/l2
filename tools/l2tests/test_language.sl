@@ -1456,6 +1456,14 @@ test-each "taskgroup.sl: wrong uses"
     end
 end
 
+test "except.sl: 256 tries can be open in each other"
+    "deep" "import stdlib.sl\nimport except.sl\nword deep dup if try 1 - deep end drop else drop end end\nword main 256 deep \"all\" puts 257 deep 0 end" "-o deep" build
+    code 0 assert=
+    "deep" exe
+    code 1 assert= out "all\n" assert-str=
+    err "error: try: more than 256 tries are open in each other" assert-contains
+end
+
 test "taskgroup.sl: --debug names the word whose error a group hands on"
     "tg" "import stdlib.sl\nimport taskgroup.sl\nword bad yield 5 throw end\nword other try yield finally try 1 throw catch drop end end end\nword main task-group q( other ) task_start q( bad ) task_start end 0 end" "--debug -o tg" build
     code 0 assert=

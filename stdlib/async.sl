@@ -412,6 +412,8 @@ word sched_free
         sched sched_task_count for i in sched i sched_task TASK_SIZE map_free end
         sched_current sched == if 0 _async_set_sched_ptr end
         sched __sched_unmap
+        # (except.sl's pages of try records, when the tasks needed any)
+        tls TLS_EXC + 30872 + @ dup if call else drop end
         err thrower __task_rethrow
     end
 end

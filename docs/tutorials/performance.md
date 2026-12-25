@@ -205,7 +205,7 @@ The compiler has a default and four levels. This is the first version at each of
 | `-O0` | 1277 ms |
 | `-O1` | 379 ms |
 | no `-O`, the default | 222 ms |
-| `-O2` | 362 ms |
+| `-O2` | 215 ms |
 | `-O3` | 211 ms |
 
 - `--fast-build` optimizes nothing. It is for the shortest compile.

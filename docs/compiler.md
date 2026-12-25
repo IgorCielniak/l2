@@ -86,12 +86,12 @@ It takes the ones with a loop of their own first, then those with more loops aro
 their calls, then the small ones called from many places, until it has 4 percent of
 the program's operations, or 10000 in a small program: there most often every word that
 qualifies. `-O2` does the same with 8 percent, or 20000. These words go through the
-SSA form that `-O3` gives every word (the next
-section), with words of up to 32 operations inlined into them; the others are compiled
-as at `-O1`, or with `-O2`'s own inlining. A program that spends its time in loops runs about as fast as at `-O3`.
-The compile takes longer than at `-O1`: up to 40 ms for a program of some hundred
+SSA form that `-O3` gives every word (the next section), with words of up to 32
+operations inlined into them; the others are compiled as at `-O1`, or with `-O2`'s own
+inlining. A program that spends its time in loops runs about as fast as at `-O3`. The
+compile takes longer than at `-O1`: up to 40 ms for a program of some hundred
 lines, less than a tenth for a large one. `-O2` takes a little longer still, and `-O3`,
-which gives every word the form, two to four times as long for a large program.
+which gives every word the form, about three to four times as long for a large program.
 
 The choice depends on the program's text alone, so the same source gives the same
 output. No word goes through the form

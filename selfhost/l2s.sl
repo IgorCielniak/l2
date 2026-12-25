@@ -4295,38 +4295,46 @@ word fx-asm-reads
     end
 end
 
-#fx-same-label [*, op | op] -> [* | flag:flag]
-# The same label (one of the compiler's, a number, or one
-# named).
-word fx-same-label
-    let o:LogOp p:LogOp in
-        o.n@ 0 == p.n@ 0 == and if o.a@ p.a@ == ret end
-        o.n@ 0 == p.n@ 0 == or if 0 ret end
-        o.a@ o.n@ p.a@ p.n@ s=
-    end
-end
-
 #fx-find [*, ops, n:int, i:int | kind] -> [* | index+1]
 # The op of that kind with the label (or loop) of
 # op i (0: none).
-word fx-find
-    let ops n i k in
-        ops i LogOp.[]
-        let o:LogOp in
-            0
-            let j in
-                while j n < do
-                    ops j LogOp.[]
-                    let p:LogOp in
-                        p.kind@ k == if o p fx-same-label else 0 end if j 1 + ret end
-                    end
-                    j 1 + j!
-                end
-            end
-            0
-        end
-    end
-end
+# (LogOp's kind at 0, a at 8, n at 16)
+:asm fx-find [*, ops:ptr:rsi, n:int:rcx, i:int:rdx | kind:int:rdi] -> [* | j:int:rax] {
+    imul rdx, rdx, 48
+    mov r8, [rsi + rdx + 8]
+    mov r9, [rsi + rdx + 16]
+    xor eax, eax
+.next:
+    cmp rax, rcx
+    jge .none
+    inc rax
+    cmp [rsi], rdi
+    jne .no
+    cmp [rsi + 16], r9
+    jne .no
+    mov r10, [rsi + 8]
+    cmp r10, r8
+    je .done
+    ; (a name: its text)
+    mov rdx, r9
+.char:
+    test rdx, rdx
+    jle .none_left
+    mov r11b, [r10 + rdx - 1]
+    cmp r11b, [r8 + rdx - 1]
+    jne .no
+    dec rdx
+    jnz .char
+    jmp .done
+.none_left:
+.no:
+    add rsi, 48
+    jmp .next
+.none:
+    xor eax, eax
+.done:
+}
+;
 
 #ct-def? [* | entry:Entry] -> [* | flag:flag]
 # An immediate or compile-only word (not one made so by what it calls).
@@ -12923,6 +12931,9 @@ global dfr-tab8     # the 8 texts dfr-ahead? read last (DeferText)
 global dfr-rr       # the one taken next
 global dfr-names    # the scan's names of with and let blocks (Text)
 global dfr-nn
+global dfr-clear    # the last scan from a scope outside any found no defer from
+global dfr-clear-to # here to here, in the text
+global dfr-clear-in # that ends here
 global dfr-sstk     # the scan's blocks, a byte each: 1 a scope
 global dfr-force    # the next scope has a defer whatever its text: 1 an arena-scope's, 2 compile-time code's
 global dfb-tab      # the defers' bodies to check (DeferBody)
@@ -12972,6 +12983,9 @@ end
 # The word `defer` is somewhere from the token on, in what is left of the
 # expansions it is in or in the source (a scope's scan is needed).
 word dfr-ahead?
+    src-end @ dfr-clear-in @ == mdepth @ 0 == and if
+        cur @ dup dfr-clear @ >= swap dfr-clear-to @ <= and if 0 ret end
+    end
     cur @ src-end @ mdepth @
     let c e d in
         while d 47 shr 0 > do
@@ -13121,12 +13135,17 @@ end
 word dfr-scan
     dfr-sstk @ 0 == if "dfr-sstk" grow-table dfr-sstk! end
     0 dfr-nn!
+    cur @ src-end @ mdepth @ 0
     lex-keep
     0 0 0 0 0 -1
-    let st depth sd has cond thr elm in
+    let c0 e0 d0 any st depth sd has cond thr elm in
         begin
             token
             tok-len @ 0 == if break end
+            scan-word? not if
+                thr 0 == if dfr-throws? if 1 thr! end end
+                continue
+            end
             "elif" tok= if depth elm! continue end
             "if" tok= if
                 elm depth == if -1 elm! continue end
@@ -13140,6 +13159,7 @@ word dfr-scan
                 continue
             end
             "defer" tok= if
+                1 any!
                 sd 0 == if 1 has! depth 0 > if 1 cond! end end
                 dfr-sstk @ depth + 0 c! depth 1 + depth!
                 continue
@@ -13160,6 +13180,10 @@ word dfr-scan
             end
             thr 0 == if dfr-throws? if 1 thr! end end
         again
+        # (nor is one in the scopes in it: they are not scanned)
+        any d0 mdepth @ bor bor 0 == src-end @ e0 == and if
+            c0 dfr-clear! cur @ dfr-clear-to! e0 dfr-clear-in!
+        end
         st lex-back
         has cond thr
     end
@@ -13357,6 +13381,7 @@ word dfr-scope-open
             dsc-word @ s.outer! dfr-text s.end.addr over ! 2drop
             kind 0 == if dsc-n @ dsc-word! end
             1 dsc-n+!
+            dsc-n @ 1 == if 0 dfr-clear-in! end
             dfr-force @ dup if
                 0 dfr-force!
                 dfr-scan
@@ -32323,12 +32348,18 @@ word bo-find
     end
 end
 
+global bo-mask     # a bit for the first byte and length of each word there
+
+#bo-bit [*, addr:ptr | n:int] -> [* | bit:int]
+word bo-bit 5 * swap c@ + 63 band 1 swap shl end
+
 #scan-word? [*] -> [* | flag:flag]
-# The token may be one the scans ahead for an end look at (with-end-check's
-# and ct-word-ahead?'s): it starts and is as long as one of their words (a
-# bit for each length), or there are words of ct-parser-register-block-opener's.
+# The token may be one the scans ahead for an end look at (with-end-check's,
+# ct-word-ahead?'s and dfr-scan's): it starts and is as long as one of their
+# words (a bit for each length), or as one of
+# ct-parser-register-block-opener's.
 word scan-word?
-    bo-names @ if 1 ret end
+    tok @ tok-len @ bo-bit bo-mask @ band if 1 ret end
     tok-len @ 12 > if 0 ret end
     tok @ c@
         match
@@ -32344,6 +32375,7 @@ word scan-word?
             ['b'] => 0x20
             ['s'] => 0x40
             ['p'] => 0x100
+            ['t'] => 0x8
             ['o'] => 0x100
             [':'] => 0x10
             ['['] => 0x2
@@ -32359,7 +32391,7 @@ end
 # block that `end` closes, as the scans ahead for an `end` count it.
 word block-opener?
     lang-block? if 1 ret end
-    bo-names @ 0 == if 0 ret end
+    tok @ tok-len @ bo-bit bo-mask @ band 0 == if 0 ret end
     tok @ tok-len @ bo-find 0 >=
 end
 
@@ -32367,6 +32399,7 @@ word b-block-opener
     "ct-parser-register-block-opener" "name" cpop-nonempty str-text
     let a n in
         a n bo-find 0 >= if ret end
+        a n bo-bit bo-mask @ bor bo-mask!
         bo-names @ 0 == if 1032 halloc dup 0 ! bo-names swap ! end
         # (as many as given: room for twice as many at 64, 128, ...)
         bo-names @ @ dup 64 >= over dup 1 - band 0 == and if
@@ -41934,21 +41967,46 @@ word xr-macro
     end
 end
 
+#xr-scan [*, addr:ptr, tab:ptr | n:int] -> [* | region:Region]
+# The latest of the n regions with the address in it (0: none).
+# (Region is 96 bytes, its start at 0 and end at 8)
+:asm xr-scan [*, addr:ptr:rsi, tab:ptr:rdi | n:int:rcx] -> [* | region:Region:rax] {
+.block:
+    test rcx, rcx
+    jle .none
+    mov rdx, rcx
+    shr rdx, 12
+    mov r8, [rdi + rdx*8]
+    mov edx, ecx
+    and edx, 4095
+    imul rax, rdx, 96
+    add rax, r8
+.next:
+    cmp rsi, [rax]
+    jb .no
+    cmp rsi, [rax + 8]
+    jb .done
+.no:
+    dec rcx
+    jz .none
+    sub rax, 96
+    cmp rax, r8
+    jae .next
+    jmp .block
+.none:
+    xor eax, eax
+.done:
+}
+;
+
 #xr-find [* | addr:ptr] -> [* | region:Region]
 # The latest region with the address in it (0: none).
 word xr-find
-    xr-n @
-    let a i in
-        while i 0 > do
-            i xr-at
-            let r:Region in
-                a r.start@ >= a r.end@ < and if r ret end
-            end
-            i 1 - i!
-        end
-        # (an escape's token: the region it was read in)
-        a esc-place dup if xr-find end
-    end
+    dup xr-tab @ xr-n @ xr-scan
+    dup if nip ret end
+    drop
+    # (an escape's token: the region it was read in)
+    esc-place dup if xr-find end
 end
 
 #ao-template [* | addr:ptr] -> [* | addr':ptr]
@@ -70174,8 +70232,8 @@ end
 
 #dce-next-name [*, addr:ptr, n:int, i:int | strip:flag] -> [*, s:int | len:int]
 # The next run of label bytes (dce-label-char?, dce-cls) from i that
-# dce-name may take (3 bytes or more, from a w or an L), skipping from a ;
-# to the end of its line when strip; s = n at the end.
+# dce-name may take (3 bytes or more, starting w_, wr or LA), skipping from a
+# ; to the end of its line when strip; s = n at the end.
 :asm dce-next-name {
     mov r10, [r12]
     mov rcx, [r12 + 8]
@@ -70183,12 +70241,68 @@ end
     mov rsi, [r12 + 24]
     add r12, 16
     mov r11, [rel l2s_vars + 0x4730]
-.top:
-    cmp rcx, rdx
-    jae .none
+    mov r8, rcx
+    lea r9, [rdx - 17]
+    mov eax, 0x77777777
+    movd xmm1, eax
+    pshufd xmm1, xmm1, 0
+    mov eax, 0x5f5f5f5f
+    movd xmm2, eax
+    pshufd xmm2, xmm2, 0
+    mov eax, 0x72727272
+    movd xmm3, eax
+    pshufd xmm3, xmm3, 0
+    mov eax, 0x3b3b3b3b
+    movd xmm4, eax
+    pshufd xmm4, xmm4, 0
+    mov eax, 0x4c4c4c4c
+    movd xmm5, eax
+    pshufd xmm5, xmm5, 0
+    mov eax, 0x41414141
+    movd xmm6, eax
+    pshufd xmm6, xmm6, 0
+.block:
+    cmp rcx, r9
+    jg .tail
+    movdqu xmm0, [rsi + rcx]
+    movdqu xmm7, [rsi + rcx + 1]
+    movdqa xmm8, xmm7
+    movdqa xmm9, xmm7
+    pcmpeqb xmm7, xmm2
+    pcmpeqb xmm8, xmm3
+    pcmpeqb xmm9, xmm6
+    por xmm7, xmm8
+    movdqa xmm8, xmm0
+    pcmpeqb xmm8, xmm1
+    pand xmm7, xmm8
+    movdqa xmm8, xmm0
+    pcmpeqb xmm8, xmm5
+    pand xmm9, xmm8
+    pcmpeqb xmm0, xmm4
+    por xmm0, xmm7
+    por xmm0, xmm9
+    pmovmskb eax, xmm0
+    test eax, eax
+    jnz .some
+    add rcx, 16
+    jmp .block
+.some:
+    bsf eax, eax
+    add rcx, rax
     movzx eax, byte [rsi + rcx]
+.at:
     cmp al, 59
-    jne .run0
+    je .comment
+    ; (the start of a run: after another byte)
+    cmp rcx, r8
+    je .run
+    movzx eax, byte [rsi + rcx - 1]
+    cmp byte [r11 + rax], 0
+    je .run
+.skip1:
+    inc rcx
+    jmp .block
+.comment:
     test r10, r10
     jz .skip1
 .line:
@@ -70197,35 +70311,34 @@ end
     jae .none
     cmp byte [rsi + rcx], 10
     jne .line
-    jmp .top
-.run0:
-    mov r8, rcx
-.run:
+    jmp .block
+.tail:
     cmp rcx, rdx
-    jae .end
+    jae .none
+    movzx eax, byte [rsi + rcx]
+    cmp al, 59
+    je .at
+    cmp al, 119
+    je .at
+    cmp al, 76
+    je .at
+    inc rcx
+    jmp .tail
+.run:
+    mov rdi, rcx
+.in:
     movzx eax, byte [rsi + rcx]
     cmp byte [r11 + rax], 0
     je .end
     inc rcx
-    jmp .run
+    cmp rcx, rdx
+    jb .in
 .end:
-    cmp rcx, r8
-    je .skip1
     mov rax, rcx
-    sub rax, r8
+    sub rax, rdi
     cmp rax, 3
-    jb .top
-    movzx r9d, byte [rsi + r8]
-    cmp r9d, 119
-    je .found
-    cmp r9d, 76
-    je .found
-    jmp .top
-.skip1:
-    inc rcx
-    jmp .top
-.found:
-    mov [r12 + 8], r8
+    jb .block
+    mov [r12 + 8], rdi
     mov [r12], rax
     jmp .out
 .none:

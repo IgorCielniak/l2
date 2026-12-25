@@ -33,7 +33,9 @@
 # text, so it is recorded again (L2_UPDATE_GOLDENS=1: the sum of 8 longer
 # runs of the program's -O3 --profile build) when the program changes.
 # L2_MUTATION_IR_PASSES names the passes to try (between
-# commas); the passes are split between four tests, which run at once.
+# commas); the passes are split between four tests, which run at once.  The
+# programs with every pass on are built once, before them; an executable that
+# is byte for byte that one is not run again: it prints what that one did.
 
 import ./support.sl
 import regex.sl
@@ -456,9 +458,15 @@ end
 # The program built with a profile of itself.
 const PROFILED "ir_profile_use"
 
-#profile-path [* | shard] -> [*, path | path_len]
-# The shard's profile of it.
-word profile-path "profile." rot int>s str_cat "/l2prof.out" str_cat scratch-path end
+global __mut_profile    # its profile's path (a string; a cell each)
+global __mut_profile_n
+
+# What the programs are with every pass on, in ir-programs' order (made by
+# before-all: each test's process has them): the assembly, the executable's
+# bytes and what it prints ("build failed" for one that does not build).
+global __mut_base_asm
+global __mut_base_exe
+global __mut_base_out
 
 #recorded-path [*] -> [*, path | path_len]
 # The recorded profile, as text: the keys of the program's lines with code,
@@ -503,11 +511,11 @@ word raw-chains
     end
 end
 
-#profile-record [* | shard] -> [*]
+#profile-record [*] -> [*]
 # PROFILED built with -O3 --profile and run 8 times with an argument (it
 # runs longer): the recorded profile.
 word profile-record
-    profile-path path_dir
+    "profile.new" scratch-path
     let dir dirn in
         dir dirn mkdir_p ignore
         l2s "tests/optimizer/" PROFILED str_cat ".sl" str_cat root-path cmd_arg
@@ -551,13 +559,13 @@ end
 # Appends the cell's 8 bytes.
 word cell+ 8 strbuf_append_le end
 
-#profile-write [* | shard] -> [*]
-# The shard's profile, made from the recorded text: a table of the lines, 16
+#profile-write [*] -> [*]
+# The profile, made from the recorded text: a table of the lines, 16
 # bytes of code each, and each chain as often as it was found.
 word profile-write
     recorded-path file_read not if "no recorded profile (record it: L2_UPDATE_GOLDENS=1)" fail-test end
     "\n" split
-    let shard rows in
+    let rows in
         rows 0 strlist_get split_ws
         let keys in
             64 strbuf_new
@@ -590,7 +598,7 @@ word profile-write
                 end
             end
             drop
-            shard profile-path
+            "profile/l2prof.out" scratch-path 2dup __mut_profile_n! __mut_profile!
             let sb p pn in
                 p pn path_dir mkdir_p ignore
                 p pn sb strbuf_str file_write 0 assert>
@@ -599,42 +607,63 @@ word profile-write
     end
 end
 
-#ir-build [*, source, source_len, pass, pass_len | key] -> [*, asm, asm_len, out, out_len | ok]
+#ir-build [*, source, source_len, pass, pass_len, key | k] -> [*, asm, asm_len, exe, exe_len, out, out_len | ok]
 # The program built at -O3 by the compiler under test (L2_IR_VERIFY=1,
 # the pass turned off: L2_IR_OFF=PASS; none for ""), in a directory of the
-# scratch directory named by the key (a hundred and the shard), and run: its assembly and what it
-# printed; ok 0 when it does not build.
+# scratch directory named by the key: its assembly, the executable's bytes
+# and what it prints (it is run unless it is the executable of program K of
+# those with every pass on; K -1: run); ok 0 when it does not build, with
+# the compiler's output.
 word ir-build
-    let s sn p pn key in
+    let s sn p pn key k in
         s sn path_stem "." str_cat key int>s str_cat scratch-path
         let dir dirn in
             l2s s sn cmd_arg "-O3" cmd_arg "--no-cache" cmd_arg "-o" cmd_arg dir dirn "/exe" str_cat cmd_arg
             "--temp-dir" cmd_arg dir dirn cmd_arg
             "L2_IR_OFF" cmd_unset_env "L2_IR_VERIFY" "1" cmd_env
             pn if "L2_IR_OFF" p pn cmd_env end
-            s sn path_stem PROFILED streq if "--profile-layout" cmd_arg "--profile-use" cmd_arg key 100 % profile-path cmd_arg end
+            s sn path_stem PROFILED streq if "--profile-layout" cmd_arg "--profile-use" cmd_arg __mut_profile @ __mut_profile_n @ cmd_arg end
             run
-            code 0 != if "" "build failed:\n" out+err str_cat 0 ret end
+            code 0 != if "" "" "build failed:\n" out+err str_cat 0 ret end
             dir dirn "/" str_cat s sn path_stem str_cat ".asm" str_cat file_read not if 2drop "" end
-            dir dirn "/exe" str_cat cmd_new 30000 cmd_timeout run out str_copy 1
+            dir dirn "/exe" str_cat file_read not if 2drop "" end
+            let e en in
+                k 0 >= if e en __mut_base_exe @ k strlist_get streq else 0 end en 0 > and if
+                    e en __mut_base_out @ k strlist_get 1 ret
+                end
+                e en dir dirn "/exe" str_cat cmd_new 30000 cmd_timeout run out str_copy 1
+            end
+        end
+    end
+end
+
+#ir-bases [*] -> [*]
+# Builds the programs with every pass on.
+word ir-bases
+    strlist_new __mut_base_asm! strlist_new __mut_base_exe! strlist_new __mut_base_out!
+    ir-programs
+    let progs in
+        progs strlist_len upto
+            progs swap strlist_get "" 100 -1 ir-build drop
+            let a an e en o on in
+                __mut_base_asm @ a an strlist_push __mut_base_asm!
+                __mut_base_exe @ e en strlist_push __mut_base_exe!
+                __mut_base_out @ o on strlist_push __mut_base_out!
+            end
         end
     end
 end
 
 # (in the runner, before the tests)
-before-all "L2_UPDATE_GOLDENS" env-set? if 0 profile-record end end
+before-all "L2_UPDATE_GOLDENS" env-set? if profile-record end profile-write ir-bases end
 
 # Each pass off: the programs print what they expect, and one's code
 # changes.  The passes are split between four tests, which run at once.
 @timeout 1200000
 test-each "every SSA pass is covered and keeps the programs' output" ( 0 ) ( 1 ) ( 2 ) ( 3 )
-    ir-pass-names ir-programs strlist_new strlist_new
-    with shard passes progs base bad in
-        shard @ profile-write
-        progs @ strlist_len upto
-            progs @ swap strlist_get "" shard @ 100 + ir-build drop 2drop
-            base @ -rot strlist_push base swap !
-        end
+    ir-pass-names ir-programs strlist_new
+    with shard passes progs bad in
+        __mut_base_asm @ strlist_len progs @ strlist_len assert=
         passes @ strlist_len upto
             dup 4 % shard @ == if
                 let i in
@@ -645,15 +674,15 @@ test-each "every SSA pass is covered and keeps the programs' output" ( 0 ) ( 1 )
                             let k in
                                 progs @ k strlist_get
                                 let s sn in
-                                    s sn p pn shard @ 200 + ir-build
-                                    let a an o on ok in
+                                    s sn p pn shard @ 200 + k ir-build
+                                    let a an e en o on ok in
                                         ok not if
                                             bad @ p pn " off: " str_cat s sn path_stem str_cat ": " str_cat o on 300 min str_cat strlist_push bad swap !
                                         else
                                             o on s sn ".expected" with-ext file_read not if 2drop "" end streq not if
                                                 bad @ p pn " off: " str_cat s sn path_stem str_cat " does not print what it expects" str_cat strlist_push bad swap !
                                             end
-                                            a an base @ k strlist_get streq not or
+                                            a an __mut_base_asm @ k strlist_get streq not or
                                         end
                                     end
                                 end

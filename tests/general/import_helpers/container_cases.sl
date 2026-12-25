@@ -42,6 +42,7 @@ word ints-show Ints.foreach puti sp end cr end
 #bad [*, what:str | flag:flag] -> [*]
 word bad not if write_buf " failed" puts else 2drop end end
 
+#vecs [*] -> [*]
 word vecs
     2 Ints.new dup Ints.empty? puti sp
     5 Ints.push 6 Ints.push 7 Ints.push 8 Ints.push let v in
@@ -73,6 +74,7 @@ word vecs
     end
 end
 
+#queues [*] -> [*]
 word queues
     2 Line.new 1 Line.push 2 Line.push 3 Line.push 0 Line.push_front let l in
         l Line.len puti sp l Line.front puti sp l Line.back puti sp l 1 Line.get puti sp
@@ -83,11 +85,12 @@ word queues
     end
 end
 
+#maps [*] -> [*]
 word maps
     8 Ages.new 1 10 Ages.set 2 20 Ages.set 1 11 Ages.set let m in
         m Ages.len puti sp m 1 Ages.get puti puti sp drop m 5 Ages.get puti puti sp drop
         m 2 -1 Ages.get_or puti sp m 3 -1 Ages.get_or puti sp
-        m 2 Ages.has? puti m 2 Ages.remove puti drop m 2 Ages.has? puti m 2 Ages.remove puti 2drop 2drop sp
+        m 2 Ages.has? puti m 2 Ages.remove puti drop m 2 Ages.has? puti m 2 Ages.remove puti 2drop drop sp
         m q( swap puti ":" write_buf puti sp ) Ages.each
         m Ages.clear Ages.empty? puti cr
         m Ages.free
@@ -139,6 +142,7 @@ word maps
     end
 end
 
+#sets [*] -> [*]
 word sets
     8 Nums.new let s in
         s 5 Nums.add puti 5 Nums.add puti 6 Nums.add puti 5 Nums.has? puti 7 Nums.has? puti drop sp
@@ -153,6 +157,7 @@ word sets
     end
 end
 
+#priorities [*] -> [*]
 word priorities
     Least.new 5 Least.push 1 Least.push 3 Least.push let p in
         p Least.len puti sp p Least.peek puti sp p Least.pop puti Least.pop puti Least.pop puti Least.empty? puti cr

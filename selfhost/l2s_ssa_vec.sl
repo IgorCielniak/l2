@@ -686,10 +686,11 @@ word ir_simd_edge
 end
 
 #ir_simd_param [*, b:IrBuilder, rep:IntVec, v:int, p:int | q:int] -> [*]
-# v, the vector of the parameters p and q: a parameter itself.
+# v, the vector of the parameters p and q (-1: it is not asked for as one):
+# a parameter itself.
 word ir_simd_param
-    0 0
-    let b:IrBuilder rep v p q oi s in
+    0 0 6 pick 0 ir_const
+    let b:IrBuilder rep v p q oi s none in
         b.values.data@ p IrValue.[] IrValue.block@
         let to in
             b.blocks@ to IrBlock.[] IrBlock.params.addr dup p ir_vec_index swap q ir_vec_index
@@ -711,6 +712,8 @@ word ir_simd_param
                                         let x y in
                                             x p == y q == and if r else b bi x y ir_simd_edge end
                                             b.blocks@ bi IrBlock.[] s ir_edge_of IrEdge.args.addr swap vec-push
+                                            # (nothing takes p and q any more)
+                                            e.args.data@ i 8 * + none ! e.args.data@ j 8 * + none !
                                         end
                                     end
                                 end
@@ -721,12 +724,226 @@ word ir_simd_param
                     end
                     rep p b to 0 r -1 1 ir_simd_new ir_simd_set_rep
                     rep q b to 1 r -1 2 ir_simd_new ir_simd_set_rep
-                    rep v r ir_simd_set_rep
-                    b v ir_kill
+                    v 0 >= if rep v r ir_simd_set_rep b v ir_kill end
                 end
             end
         end
         b rep ir_simd_apply
+    end
+end
+
+#ir_simd_all? [*, b:IrBuilder, to:int, i:int | j:int] -> [* | flag]
+# Every way into the block gives its parameters i and j the two cells of
+# a vector, or two constants.
+word ir_simd_all?
+    0 0
+    let b:IrBuilder to i j oi s in
+        while oi b.order.len@ < do
+            b.blocks@ b.order.data@ oi 8 * + @ IrBlock.[]
+            let t:IrBlock in
+                0 s!
+                while s t ir_fp_edges < do
+                    t s ir_edge_of
+                    let e:IrEdge in
+                        e.target@ to == if
+                            e.args.data@ i 8 * + @ e.args.data@ j 8 * + @
+                            let x y in
+                                b x y ir_simd_whole 0 < if
+                                    b x ir_simd_const? b y ir_simd_const? and not if 0 ret end
+                                end
+                            end
+                        end
+                    end
+                    s 1 + s!
+                end
+            end
+            oi 1 + oi!
+        end
+        1
+    end
+end
+
+#ir_simd_exits [*, b:IrBuilder | rep:IntVec] -> [* | changed]
+# Two parameters given a vector's cells on every way in: one parameter (the
+# cells are taken out after it, not on each round of a loop before it).
+word ir_simd_exits
+    0 0 0
+    let b:IrBuilder rep oi s i in
+        while oi b.order.len@ < do
+            b.blocks@ b.order.data@ oi 8 * + @ IrBlock.[]
+            let t:IrBlock in
+                0 s!
+                while s t ir_fp_edges < do
+                    t s ir_edge_of
+                    let e:IrEdge in
+                        0 i!
+                        while i e.args.len@ < do
+                            b e.args.data@ i 8 * + @ ir_simd_kind 1 == if
+                                0
+                                while dup e.args.len@ < if b e.args.data@ i 8 * + @ e.args.data@ 3 pick 8 * + @ ir_simd_whole 0 < else 0 end do 1 + end
+                                let j in
+                                    j e.args.len@ < if b e.target@ i j ir_simd_all? else 0 end if
+                                        b.blocks@ e.target@ IrBlock.[] IrBlock.params.data@
+                                        let ps in b rep -1 ps i 8 * + @ ps j 8 * + @ ir_simd_param end
+                                        1 ret
+                                    end
+                                end
+                            end
+                            i 1 + i!
+                        end
+                    end
+                    s 1 + s!
+                end
+            end
+            oi 1 + oi!
+        end
+        0
+    end
+end
+
+#ir_simd_local [*, b:IrBuilder, ws, copies:IntVec, bi:int, at:int | v:int] -> [* | w]
+# The cell of a vector v, wanted in the block bi at that place: one taken
+# out there, when v is made in another block that runs as often or more
+# (copies: those of the block, each after the value it stands for).
+word ir_simd_local
+    let b:IrBuilder ws copies:IntVec bi at v in
+        b v ir_simd_kind dup 1 != swap 2 != and if v ret end
+        b.values.data@ v IrValue.[]
+        let val:IrValue in
+            val.block@ bi == if v ret end
+            ws val.block@ 8 * + @ ws bi 8 * + @ < if v ret end
+            0
+            while dup copies.len@ < do
+                copies.data@ over 8 * + @ v == if 1 + 8 * copies.data@ + @ ret end
+                2 +
+            end
+            drop
+            b bi at val.a@ -1 val.k@ ir_simd_new
+            let w in
+                copies v vec-push copies w vec-push
+                w
+            end
+        end
+    end
+end
+
+#ir_simd_sink [* | b:IrBuilder] -> [*]
+# The cells of a vector taken out where they are used, not where it is made.
+word ir_simd_sink
+    0 0 0 3 pick ir_fp_weights ir_vec_new
+    let b:IrBuilder oi i s ws copies:IntVec in
+        while oi b.order.len@ < do
+            b.order.data@ oi 8 * + @
+            let bi in
+                0 copies.len!
+                0 i!
+                while i b.blocks@ bi IrBlock.[] IrBlock.insns.len@ < do
+                    b.blocks@ bi IrBlock.[] IrBlock.insns.data@ i 8 * + @
+                    let id in
+                        0 s!
+                        while s b.values.data@ id IrValue.[] IrValue.nargs@ 3 + < do
+                            b.values.data@ id IrValue.[] s ir_fp_operand ci32@
+                            let v in
+                                b.values.len@
+                                b ws copies bi i v ir_simd_local
+                                let n w in
+                                    b.values.len@ n > if i 1 + i! end
+                                    b.values.data@ id IrValue.[] s ir_fp_operand w ci32!
+                                end
+                            end
+                            s 1 + s!
+                        end
+                    end
+                    i 1 + i!
+                end
+                0 s!
+                while s b.blocks@ bi IrBlock.[] ir_fp_edges < do
+                    b ws copies bi b.blocks@ bi IrBlock.[] s ir_edge_of IrEdge.args.addr ir_simd_sink_to
+                    s 1 + s!
+                end
+                b.blocks@ bi IrBlock.[] IrBlock.term@ 3 == if
+                    b ws copies bi b.blocks@ bi IrBlock.[] IrBlock.ret_vals.addr ir_simd_sink_to
+                end
+            end
+            oi 1 + oi!
+        end
+        ws c-free copies ir_vec_drop
+    end
+end
+
+#ir_simd_sink_to [*, b:IrBuilder, ws, copies:IntVec, bi:int | vs:IntVec] -> [*]
+# The same for what the block's end passes on.
+word ir_simd_sink_to
+    0
+    let b:IrBuilder ws copies bi vs:IntVec i in
+        while i vs.len@ < do
+            b.blocks@ bi IrBlock.[]
+            let t:IrBlock in
+                t.insns.len@
+                dup 0 > t.term@ 2 == and if t.insns.data@ over 1 - 8 * + @ t.cond@ == else 0 end if 1 - end
+                let at in
+                    vs.data@ i 8 * + b ws copies bi at vs.data@ i 8 * + @ ir_simd_local !
+                end
+            end
+            i 1 + i!
+        end
+    end
+end
+
+#ir_simd_address [*, b:IrBuilder | val:IrValue] -> [*]
+# A vector's address x + y * scale read by its load or store itself.
+word ir_simd_address
+    let b:IrBuilder val:IrValue in
+        val.a@ 0 < val.c@ 0 >= or val.label@ 0 != or if ret end
+        b.values.data@ val.a@ IrValue.[]
+        let sum:IrValue in
+            sum.kind@ 3 != if ret end
+            b sum.a@ ir_simd_const? b sum.b@ ir_simd_const? or if ret end
+            sum.b@ val.c! sum.a@ val.a!
+            1 val.scale!
+            b.values.data@ val.c@ IrValue.[] IrValue.kind@ 9 != if
+                b.values.data@ val.a@ IrValue.[] IrValue.kind@ 9 == if sum.a@ val.c! sum.b@ val.a! end
+            end
+            b.values.data@ val.c@ IrValue.[]
+            let sh:IrValue in
+                sh.kind@ 9 == if b sh.b@ ir_simd_const? else 0 end if
+                    b.values.data@ sh.b@ IrValue.[] IrValue.k@
+                    dup 1 >= over 3 <= and if 1 swap shl val.scale! sh.a@ val.c! else drop end
+                end
+            end
+        end
+    end
+end
+
+#ir_simd_addresses [* | b:IrBuilder] -> [*]
+word ir_simd_addresses
+    0
+    let b:IrBuilder i in
+        while i b.values.len@ < do
+            b.values.data@ i IrValue.[]
+            let val:IrValue in
+                val.kind@ 41 == b i ir_simd_kind dup 3 == swap 4 == or or if b val ir_simd_address end
+            end
+            i 1 + i!
+        end
+    end
+end
+
+#ir_simd_blocks [* | b:IrBuilder] -> [*]
+# Each value's block noted again: passes that move code may leave the old.
+word ir_simd_blocks
+    0 0
+    let b:IrBuilder oi i in
+        while oi b.order.len@ < do
+            b.order.data@ oi 8 * + @ b.blocks@ over IrBlock.[]
+            let bi t:IrBlock in
+                0 i!
+                while i t.insns.len@ < do b.values.data@ t.insns.data@ i 8 * + @ IrValue.[] bi IrValue.block! i 1 + i! end
+                0 i!
+                while i t.params.len@ < do b.values.data@ t.params.data@ i 8 * + @ IrValue.[] bi IrValue.block! i 1 + i! end
+            end
+            oi 1 + oi!
+        end
     end
 end
 
@@ -848,15 +1065,18 @@ word ir_simd_form
             i 1 + i!
         end
         any not if rep ir_vec_drop ret end
+        b ir_simd_blocks
         b rep ir_simd_joins
-        while b rep ir_simd_params do b rep ir_simd_joins end
+        while b rep ir_simd_params if 1 else b rep ir_simd_exits end do b rep ir_simd_joins end
         b rep ir_simd_consts
+        b ir_simd_sink
         0 i!
         while i b.order.len@ < do
             b b.blocks@ b.order.data@ i 8 * + @ IrBlock.[] ir_simd_stores
             i 1 + i!
         end
         rep ir_vec_drop
+        b ir_simd_addresses
         b ir_drop_dead_params
         b ir_drop_unused
     end

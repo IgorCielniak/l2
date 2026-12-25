@@ -43,6 +43,7 @@ effect comment.
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
 | `derive.sl`, `derive_json.sl` | a type's text, equality, hash and JSON words made from its fields (see [Words made for a type](types.md#words-made-for-a-type-derivesl)) |
+| `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
 | `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
@@ -64,3 +65,54 @@ Import them with their directory: `import libs/tui.sl`.
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
 | `l2fmt.sl`, `l2lsp.sl`, `l2cov.sl`, `l2prof.sl`, `l2editor.sl` | the code of the tools |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
+
+## Hooks (`hook.sl`)
+
+`hook NAME` defines a word that calls its handler, a word set while the program runs
+(Forth's `DEFER`). `&WORD is NAME` sets it.
+
+```l2
+import stdlib.sl
+import hook.sl
+
+#on-error [*, code:int, msg:ptr | len:int] -> [*]
+# Called for each request that fails.
+hook on-error
+
+#log_error [*, code:int, msg:ptr | len:int] -> [*]
+word log_error puts puti cr end
+#quiet [*, code:int, msg:ptr | len:int] -> [*]
+word quiet 2drop drop end
+
+word main
+  &log_error is on-error
+  -2 "no such file" on-error
+  on-error.handler@ let old in     # another one for a while
+    &quiet is on-error
+    -13 "not shown" on-error
+    old is on-error
+  end
+  -5 "read error" on-error
+  0
+end
+```
+
+```output
+no such file
+-2
+read error
+-5
+```
+
+- A hook needs its effect: in the comment above it, or after its name,
+  `hook on-error [*, code:int] -> [*]`.
+- `hook on-error &log_error` (the effect may stand between) gives it the handler it has at
+  first. Without one, a call before the first `is` ends the program with status 1 and
+  `error: the hook on-error is called and has no handler (&WORD is on-error)`.
+- `&WORD is NAME` is checked when WORD has an effect comment: another number of cells is
+  the error `hook-effect`, a kind that does not fit the warning `hook-kinds`. An address that
+  comes from elsewhere (a local, an `if`) is not checked.
+- `NAME.handler@` leaves the handler set now, `NAME.handler!` takes one (`is` compiles to it),
+  and `NAME.default` is the first one: `&on-error.default is on-error` puts it back.
+- A call is a load and a jump. The handler is one for the whole program: a thread that sets
+  it sets it for all.

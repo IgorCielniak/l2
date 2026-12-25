@@ -4156,18 +4156,12 @@ end
 
 inline :asm lint-s [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xac8] } ;       # where the message being made starts in ct-tb
 
-#word-noret? [*, addr:ptr | n:int] -> [* | flag:flag]
-# A word marked noreturn (the stdlib's exit, die, abort, abort_msg).
-word word-noret?
-    find-name dup if Entry.flags@ 0x800000000 band 0 != end
-end
-
-#ct-noret? [*, addr:ptr | n:int] -> [* | flag:flag]
-# A compile-time built-in that does not return, one the compile-time
-# reference documents as aborting or raising (its name no definition's).
-word ct-noret?
+#ct-noret-name? [*, addr:ptr | n:int] -> [* | flag:flag]
+# The name of a compile-time built-in that does not return, one the
+# compile-time reference documents as aborting or raising.
+word ct-noret-name?
     let a n in
-        a n find-name if 0 ret end
+        n 3 > if a 2 + c@ '-' != else 1 end if 0 ret end
         a n "ct-parser-error" s= a n "ct-parser-error-at" s= or
         a n "ct-diagnostic-raise" s= or a n "ct-diagnostic-error" s= or
         a n "ct-diagnostic-error-at" s= or a n "ct-modifier-error" s= or
@@ -4312,7 +4306,8 @@ end
 # one marked noreturn.
 word fx-noret?
     let a n in
-        a n word-noret? a n ct-noret? or
+        a n find-name dup if Entry.flags@ 0x800000000 band 0 != ret end drop
+        a n ct-noret-name?
     end
 end
 
@@ -50205,7 +50200,7 @@ end
 #list-copy [* | list:List] -> [* | list']
 # A copy (the values themselves shared).
 word list-copy
-    dup List.count@ 8 max list-sized
+    dup List.count@ 1 max list-sized
     let src:List l:List in
         src.items@ l.items@ src.count@ Value.size * copy-bytes
         src.count@ l.count!
@@ -50334,6 +50329,20 @@ word map-indexed
                 x m.keys@ x.count@ list-at val@ x.count@ map-index-add
                 x.count@ 1 + x.count!
             end
+        end
+    end
+end
+
+#map-index-copy [*, from:Map | to:Map] -> [*]
+# The index of a copy of the map: the same one (it has the keys' numbers, by
+# the hash of what they are).
+word map-index-copy
+    let from:Map to:Map in
+        from.index@
+        let x:MapIndex in
+            x if x.count@ from.keys@ List.count@ != else 1 end if to map-indexed ret end
+            x.room@ 8 * MapIndex.size +
+            let n in n ct-alloc dup to.index! x swap n copy-bytes end
         end
     end
 end
@@ -50471,7 +50480,7 @@ word b-map-clone
     let m:Map o:Map in
         m.keys@ list-copy o.keys!
         m.vals@ list-copy o.vals!
-        o map-indexed
+        m o map-index-copy
         8 o cpush
     end
 end
@@ -50526,7 +50535,7 @@ word deep-copy
             map-alloc
             dup v Map.keys@ list-copy Map.keys!
             dup v Map.vals@ list-deep Map.vals!
-            dup map-indexed
+            v over map-index-copy
             8 swap ret
         end
         k v
@@ -54498,15 +54507,73 @@ word rp-edit
     end
 end
 
+global rp-top     # the session's first process, the shell's child (0: no input yet)
+global rp-head    # shared: its child the session goes on in (0: the one it made last)
+global rp-prev    # the process that made this one, as it was before the last input (0: none)
+
+#rp-drop-prev [*] -> [*]
+# The state before the last input is no longer needed: its process, which
+# only waits, is ended, and the session's first adopts this one (else each
+# input would leave a process, and the next one take longer to start).
+word rp-drop-prev
+    rp-prev @
+    let prev in
+        prev 0 == prev rp-top @ == or rp-head @ 0 == or if ret end
+        0 rp-prev!
+        # (only while it is the parent: its number may be another's now)
+        syscall.getppid prev != if ret end
+        rp-head @ syscall.getpid !
+        prev 9 syscall.kill drop
+    end
+end
+
+#rp-reap [* | pid:int] -> [* | status:int]
+# In the first process: the end of the child the session goes on in, the one
+# made or one adopted since; others' (a program an input left) are passed
+# over.
+word rp-reap
+    16 ct-alloc
+    let pid st in
+        begin
+            st 0 !
+            -1 st 0 0 syscall.wait4
+            let q in
+                q 0 < q -4 != and if 0 ret end
+                q rp-head @ @ dup 0 == if drop pid end == if st @ ret end
+            end
+        again
+    end
+end
+
 #rp-fork [*] -> [* | child:int]
 # What follows runs in a child process (1) that goes on as the prompt
 # when it succeeds; when it fails (an error ends l2s) the parent, as it
-# was before, goes on (0, its stack emptied).
+# was before, goes on (0, its stack emptied).  Three processes at most: the
+# first, the prompt before the input and the input's.
 word rp-fork
-    syscall.fork
-    dup 0 == if drop 1 ret end
-    dup 0 < if drop 1 ret end
-    rp-wait
+    syscall.getpid
+    let me in
+        rp-top @ 0 == if
+            me rp-top!
+            0 4096 3 0x21 -1 0 syscall.mmap dup 0 < if drop 0 end rp-head!
+            # (PR_SET_CHILD_SUBREAPER)
+            rp-head @ if 36 1 0 0 0 syscall.prctl 0 < if 0 rp-head! end end
+        else
+            rp-drop-prev
+        end
+        me rp-top @ == rp-head @ 0 != and
+        let first in
+            first if rp-head @ 0 ! end
+            syscall.fork
+            dup 0 == if
+                drop me rp-prev!
+                first if rp-head @ syscall.getpid ! end
+                1 ret
+            end
+            dup 0 < if drop 1 ret end
+            first if rp-reap else rp-wait end
+        end
+    end
     let st in
         st 0x7f band 0 == st 8 shr 255 band 0 == and if 0 exit end
         ct-sp ct-stack !

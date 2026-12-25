@@ -120,18 +120,22 @@ end
 # UNIT:, as import's as and only and a private block put before a name);
 # -1 when there is none or several.
 word kd-find-last
-    -1
-    let a n found in
-        kd-n @ for i in
-            i kd-name
-            let ka kn in
-                kn n > if
-                    ka kn + n - n a n s= if ka kn + n - 1 - c@ dup '.' == swap ':' == or else 0 end if
-                        found 0 >= if -1 ret end
-                        i found!
+    -1 kd-tab @ dup kd-n @ Kind.size * +
+    let a n found e:Kind stop in
+        while e stop < do
+            e.name_len@ n - 1 -
+            let k in
+                # (the byte before it first: few names have a prefix)
+                k 0 >= if
+                    e.name@ k + c@ dup '.' == swap ':' == or if
+                        e.name@ k + 1 + n a n s= if
+                            found 0 >= if -1 ret end
+                            e kd-tab @ - Kind.size / found!
+                        end
                     end
                 end
             end
+            e Kind.size + e!
         end
         found
     end

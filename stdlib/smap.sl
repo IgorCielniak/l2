@@ -23,9 +23,12 @@
 #              the value
 #   [sm + 24]  the number of removed slots
 #   [sm + 32]  1 when the map owns copies of its keys
+#   [sm + 40]  1 when its memory is alloc's (made in an arena-scope that
+#              takes alloc), 0 when it is blk.sl's
 
 import stdlib.sl
 import hma.sl
+import blk.sl
 import quot.sl
 
 #__smap_hash [*, addr:ptr | len:int] -> [* | hash:int]
@@ -62,16 +65,23 @@ word smap_len @ end
 # 1 when the map has no entries.
 word smap_empty? @ 0 == end
 
+#__smap_slots [*, cap:int | alloc:flag] -> [* | slots:ptr]
+# cap empty slots.
+word __smap_slots swap 32 * swap if alloc else blk_alloc0 end end
+
 #__smap_new [*, cap:int | owned:flag] -> [* | sm:ptr]
 # A new map of at least cap slots.
 word __smap_new
     swap 8 max 1 while 2dup > do 2 * end nip
-    48 alloc
-    with owned cap sm in
-        sm @ 8 + cap @ !
-        sm @ 16 + cap @ 32 * alloc !
-        sm @ 32 + owned @ !
-        sm @
+    tls 32 + @ dup if 16 + @ 0 != end
+    let owned cap scope in
+        scope if 48 alloc else 48 halloc end
+        dup 0 !
+        dup 8 + cap !
+        dup 16 + cap scope __smap_slots !
+        dup 24 + 0 !
+        dup 32 + owned !
+        dup 40 + scope !
     end
 end
 
@@ -90,57 +100,118 @@ must-use
 #__smap_find [*, sm:ptr, addr:ptr, len:int | hash:int] -> [*, slot:ptr | found:flag]
 # The slot holding the key, and 1; else the slot it would go in (the
 # first removed one on its way, or the empty one that ends it) and 0.
-word __smap_find
-    with sm a n h in
-        sm @ 8 + @ 1 - sm @ 16 + @ 0
-        with mask slots tomb in
-            h @ mask @ band
-            begin
-                dup 32 * slots @ +
-                dup @
-                dup 0 == if
-                    drop tomb @ if drop tomb @ end nip 0 ret
-                end
-                dup 1 == if
-                    drop tomb @ 0 == if tomb over ! end drop
-                else
-                    h @ == if
-                        dup 16 + @ n @ == if
-                            dup 8 + @ a @ n @ memeq if nip 1 ret end
-                        end
-                    end
-                    drop
-                end
-                1 + mask @ band
-            again
-        end
-    end
-end
+:asm __smap_find [*, sm:ptr:rdi, addr:ptr:rsi, len:int:rdx | hash:int:rcx] -> [*, slot:ptr:rax | found:flag:rcx] {
+    push rbx
+    push r14
+    mov r9, [rdi + 8]
+    dec r9
+    shl r9, 5                      ; the place in the table, wrapped
+    mov r10, [rdi + 16]
+    mov r8, rcx
+    shl r8, 5
+    xor r14d, r14d                 ; the first removed slot
+.probe:
+    and r8, r9
+    lea rax, [r10 + r8]
+    mov rbx, [rax]
+    cmp rbx, rcx
+    je .hash
+.next:
+    add r8, 32
+    cmp rbx, 1
+    ja .probe
+    jb .empty
+    test r14, r14
+    cmovz r14, rax
+    jmp .probe
+.empty:
+    test r14, r14
+    cmovnz rax, r14
+    xor ecx, ecx
+    jmp .done
+.hash:
+    cmp [rax + 16], rdx
+    jne .next
+    ; the same length: 8 bytes at a time, the last ones one by one
+    push rcx
+    mov r11, [rax + 8]
+    mov rcx, rdx
+    sub rcx, 8
+    jl .rest
+.cell:
+    mov rbx, [r11 + rcx]
+    cmp rbx, [rsi + rcx]
+    jne .other
+    sub rcx, 8
+    jge .cell
+.rest:
+    add rcx, 8
+    jz .same
+    ; (rcx bytes at the start are left)
+.byte:
+    movzx ebx, byte [r11 + rcx - 1]
+    cmp bl, [rsi + rcx - 1]
+    jne .other
+    dec rcx
+    jnz .byte
+.same:
+    pop rcx
+    mov ecx, 1
+    jmp .done
+.other:
+    pop rcx
+    mov rbx, rcx
+    jmp .next
+.done:
+    pop r14
+    pop rbx
+}
+;
+
+#__smap_move [*, old:ptr, ocap:int, new:ptr | cap:int] -> [*]
+# Copies the entries in ocap slots to the empty table new of cap.
+:asm __smap_move [*, old:ptr:rsi, ocap:int:rcx, new:ptr:rdi | cap:int:rdx] -> [*] {
+    dec rdx
+    shl rdx, 5
+    shl rcx, 5
+    add rcx, rsi
+.slot:
+    mov rax, [rsi]
+    cmp rax, 1
+    jbe .next
+    mov r8, rax
+    shl r8, 5
+    and r8, rdx
+    cmp qword [rdi + r8], 0
+    je .put
+.probe:
+    add r8, 32
+    and r8, rdx
+    cmp qword [rdi + r8], 0
+    jne .probe
+.put:
+    movdqu xmm0, [rsi]
+    movdqu xmm1, [rsi + 16]
+    movdqu [rdi + r8], xmm0
+    movdqu [rdi + r8 + 16], xmm1
+.next:
+    add rsi, 32
+    cmp rsi, rcx
+    jb .slot
+}
+;
 
 #__smap_resize [*, sm:ptr | cap:int] -> [*]
 # Moves the entries to a new table of cap slots (removed slots dropped).
 word __smap_resize
-    with sm cap in
-        sm @ 8 + @ sm @ 16 + @
-        cap @ 32 * alloc
-        with ocap old new in
-            sm @ 8 + cap @ !
-            sm @ 16 + new @ !
-            sm @ 24 + 0 !
-            ocap @ for
-                old @ ocap @ r@ - 32 * +
-                dup @ 2 >= if
-                    dup @ cap @ 1 - band
-                    begin
-                        dup 32 * new @ + @ 0 == if break end
-                        1 + cap @ 1 - band
-                    again
-                    32 * new @ + swap 32 memcpy 2drop
-                else
-                    drop
-                end
-            end
-            old @ ocap @ 32 * free
+    let sm cap in
+        sm 16 + @ sm 8 + @ cap sm 40 + @ __smap_slots
+        let old ocap new in
+            old ocap new cap __smap_move
+            sm 8 + cap !
+            sm 16 + new !
+            sm 24 + 0 !
+            old ocap 32 * sm 40 + @ if free else blk_free end
         end
     end
 end
@@ -220,14 +291,31 @@ word smap_each
     end
 end
 
+#__smap_next [*, slot:ptr | end:ptr] -> [* | slot:ptr]
+# The first slot from slot on that holds an entry (end when none does).
+:asm __smap_next [*, slot:ptr:rax | end:ptr:rcx] -> [* | slot:ptr:rax] {
+    cmp rax, rcx
+    jae .done
+.slot:
+    cmp qword [rax], 1
+    ja .done
+    add rax, 32
+    cmp rax, rcx
+    jb .slot
+.done:
+}
+;
+
 #__smap_free_keys [* | sm:ptr] -> [*]
 # Frees the key copies of an owning map.
 word __smap_free_keys
     dup 32 + @ 0 == if drop ret end
-    with sm in
-        sm @ 8 + @ for
-            sm @ 16 + @ sm @ 8 + @ r@ - 32 * +
-            dup @ 2 >= if 8 + @ hfree else drop end
+    dup @ swap dup 16 + @ swap 8 + @ 32 * over +
+    let slot end_ in
+        for
+            slot end_ __smap_next slot!
+            slot 8 + @ hfree
+            slot 32 + slot!
         end
     end
 end
@@ -244,6 +332,5 @@ end
 # Frees the map (and its key copies).
 word smap_free
     dup __smap_free_keys
-    dup 16 + @ over 8 + @ 32 * free
-    48 free
+    dup 16 + @ over 8 + @ 32 * 2 pick 40 + @ if free 48 free else blk_free hfree end
 end

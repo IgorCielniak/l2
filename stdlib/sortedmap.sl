@@ -103,10 +103,31 @@ word __sm_height
 end
 wrapping
 
+#__sm_search_int [*, sm:ptr | key] -> [* | node:ptr]
+# __sm_search in a map of signed integers.
+:asm __sm_search_int [*, sm:ptr:rdi | key:rsi] -> [* | node:ptr:rax] {
+    mov rdx, [rdi + 32]            ; the last node before the key
+    mov rcx, [rdi + 24]            ; the level, plus 1
+.level:
+    mov rax, [rdx + rcx*8 + 16]
+    test rax, rax
+    jz .down
+    cmp [rax], rsi
+    jge .down
+    mov rdx, rax
+    jmp .level
+.down:
+    mov [rdi + rcx*8 + 32], rdx
+    dec rcx
+    jnz .level
+}
+;
+
 #__sm_search [*, sm:ptr | key] -> [* | node:ptr]
 # Records the last node before key on each level in the map's scratch
 # cells, and leaves the first node whose key is >= key (or 0).
 word __sm_search
+    over 8 + @ 0 == if __sm_search_int ret end
     let s k in
         s 32 + @ s 24 + @ 1 - with x lvl in
             while lvl @ 0 >= do

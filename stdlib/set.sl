@@ -143,54 +143,112 @@ must-use
 #__sset_find [*, set:ptr, addr:ptr, len:int | hash:int] -> [*, slot:ptr | found:flag]
 # The slot holding the string (found = 1), or the slot to put it in: the
 # first deleted slot on its probe path, else the empty slot ending it.
-word __sset_find
-    0 0 with s p n h tomb i in
-        i h @ s @ __sset_mask band !
-        begin
-            s @ __sset_slots i @ 32 * +
-            dup 8 + @
-            dup 0 == if
-                drop
-                tomb @ 0 != if drop tomb @ end
-                0 break
-            end
-            1 == if
-                tomb @ 0 == if dup tomb swap ! end
-            else
-                dup @ h @ == if
-                    dup 16 + @ n @ == if
-                        dup 8 + @ p @ n @ memeq if 1 break end
-                    end
-                end
-            end
-            drop
-            i i @ 1 + s @ __sset_mask band !
-        again
-    end
-end
+:asm __sset_find [*, set:ptr:rdi, addr:ptr:rsi, len:int:rdx | hash:int:rcx] -> [*, slot:ptr:rax | found:flag:rcx] {
+    push rbx
+    push r14
+    mov r9, [rdi + 8]
+    dec r9
+    shl r9, 5                      ; the place in the slots, wrapped
+    mov r10, [rdi + 16]
+    mov r8, rcx
+    shl r8, 5
+    xor r14d, r14d                 ; the first deleted slot
+.probe:
+    and r8, r9
+    lea rax, [r10 + r8]
+    add r8, 32
+    cmp qword [rax + 8], 1
+    jbe .free
+    cmp [rax], rcx
+    jne .probe
+    cmp [rax + 16], rdx
+    jne .probe
+    ; the same length: 8 bytes at a time, the last ones one by one
+    push rcx
+    mov r11, [rax + 8]
+    mov rcx, rdx
+    sub rcx, 8
+    jl .rest
+.cell:
+    mov rbx, [r11 + rcx]
+    cmp rbx, [rsi + rcx]
+    jne .other
+    sub rcx, 8
+    jge .cell
+.rest:
+    add rcx, 8
+    jz .same
+    ; (rcx bytes at the start are left)
+.byte:
+    movzx ebx, byte [r11 + rcx - 1]
+    cmp bl, [rsi + rcx - 1]
+    jne .other
+    dec rcx
+    jnz .byte
+.same:
+    pop rcx
+    mov ecx, 1
+    jmp .done
+.other:
+    pop rcx
+    jmp .probe
+.free:
+    jb .empty
+    test r14, r14
+    cmovz r14, rax
+    jmp .probe
+.empty:
+    test r14, r14
+    cmovnz rax, r14
+    xor ecx, ecx
+.done:
+    pop r14
+    pop rbx
+}
+;
+
+#__sset_move [*, old:ptr, ocap:int, new:ptr | cap:int] -> [*]
+# Copies the members in ocap slots to the empty slots new, cap of them.
+:asm __sset_move [*, old:ptr:rsi, ocap:int:rcx, new:ptr:rdi | cap:int:rdx] -> [*] {
+    dec rdx
+    shl rdx, 5
+    shl rcx, 5
+    add rcx, rsi
+.slot:
+    cmp qword [rsi + 8], 1
+    jbe .next
+    mov r8, [rsi]
+    shl r8, 5
+    and r8, rdx
+    cmp qword [rdi + r8 + 8], 0
+    je .put
+.probe:
+    add r8, 32
+    and r8, rdx
+    cmp qword [rdi + r8 + 8], 0
+    jne .probe
+.put:
+    movdqu xmm0, [rsi]
+    movdqu xmm1, [rsi + 16]
+    movdqu [rdi + r8], xmm0
+    movdqu [rdi + r8 + 16], xmm1
+.next:
+    add rsi, 32
+    cmp rsi, rcx
+    jb .slot
+}
+;
 
 #__sset_resize [*, set:ptr | cap:int] -> [*]
 # Moves the members to cap new slots, dropping the deleted ones.
 word __sset_resize
     let s cap in
-        s __sset_slots s 8 + @ let old oldcap in
-            s 16 + cap __sset_alloc_slots !
+        s __sset_slots s 8 + @ cap __sset_alloc_slots
+        let old oldcap new in
+            old oldcap new cap __sset_move
+            s 16 + new !
             s 8 + cap !
             s 24 + s @ !
-            0 while dup oldcap < do
-                old over 32 * +
-                dup 8 + @ 1 u> if
-                    dup @ cap 1 - band
-                    while dup 32 * s __sset_slots + 8 + @ 0 != do
-                        1 + cap 1 - band
-                    end
-                    32 * s __sset_slots + swap 32 memcpy 2drop
-                else
-                    drop
-                end
-                1 +
-            end
-            drop
             old hfree
         end
     end
@@ -272,16 +330,31 @@ word sset_remove
     end
 end
 
+#__sset_next [*, slot:ptr | end:ptr] -> [* | slot:ptr]
+# The first slot from slot on that holds a member (end when none does).
+:asm __sset_next [*, slot:ptr:rax | end:ptr:rcx] -> [* | slot:ptr:rax] {
+    cmp rax, rcx
+    jae .done
+.slot:
+    cmp qword [rax + 8], 1
+    ja .done
+    add rax, 32
+    cmp rax, rcx
+    jb .slot
+.done:
+}
+;
+
 #__sset_free_copies [* | set:ptr] -> [*]
 # Frees the set's copies of its members; the slots still point to them.
 word __sset_free_copies
-    let s in
-        0 while dup s 8 + @ < do
-            s __sset_slots over 32 * + 8 + @
-            dup 1 u> if hfree else drop end
-            1 +
+    dup @ swap dup __sset_slots swap 8 + @ 32 * over +
+    let slot end_ in
+        for
+            slot end_ __sset_next slot!
+            slot 8 + @ hfree
+            slot 32 + slot!
         end
-        drop
     end
 end
 

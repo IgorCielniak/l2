@@ -1,7 +1,8 @@
 # elf - an x86-64 ELF program read for a debugger or a profiler: its
 # sections, its symbols and its DWARF line table (.debug_line, versions 2
 # to 4, as l2s writes it with --debug), and the macros' expansions it
-# describes in .debug_info as inlined functions
+# describes in .debug_info as inlined functions, with the locals an address
+# sees and their types
 #
 #   "a.out" elf_open                         # elf (0: not an ELF64 file)
 #   dup ".text" elf_section                  # file offset, size, address, found
@@ -10,6 +11,7 @@
 #   dup elf_lines                            # the line table (0: none)
 #   dup elf_line_count upto ... end          # elf_line_row: address, file, line
 #   2dup elf_inlines                         # the inlined functions: elf_inline_at ...
+#   ... dup address elf_block_at             # the locals: elf_local_name ... elf_type
 #   elf_inlines_free  elf_lines_free  elf_free
 #
 # The file is read whole; the names it gives are parts of it (valid until
@@ -376,9 +378,31 @@ struct ElfInlines
                                 # function it is in (-1: a word)
     field blocks 8              # 5 cells a block of locals: its code (low and high address), its
                                 # frames, its first local and how many
-    field vars 8                # 5 cells a local: its name (address, length), 1 for a str, where
-                                # it is (a DWARF expression: address, length)
+    field vars 8                # 5 cells a local: its name (address, length), its type, where it
+                                # is (a DWARF expression: address, length)
+    field units 8               # 3 cells a unit: its first byte, its end and its abbreviations
 end
+
+# A type (elf_type), or a struct's field.
+struct ElfType
+    field kind int              # ELF_T_...
+    field name ptr              # ("": it has none)
+    field name_len int
+    field size int              # in bytes (an array's 0)
+    field of int                # the type of what a pointer points to, of an array's elements
+                                # or of a field (0: none)
+    field count int             # an array's elements
+    field first int             # a struct's first field (for elf_field; 0: none)
+    field offset int            # a field's
+end
+
+const ELF_T_INT 1
+const ELF_T_UINT 2
+const ELF_T_FLOAT 3
+const ELF_T_CHAR 4
+const ELF_T_PTR 5
+const ELF_T_STRUCT 6
+const ELF_T_ARRAY 7
 
 # What was read of an entry of .debug_info.
 struct __ElfDie
@@ -396,6 +420,10 @@ struct __ElfDie
     field at 8                  # DW_AT_location: the expression (address, length)
     field at_len 8
     field frames 8              # l2s's 0x2c32: the frames open in a block
+    field size 8
+    field enc 8
+    field offset 8
+    field count 8
 end
 
 #__elf_abbrev [*, p | code] -> [* | p]
@@ -443,7 +471,7 @@ word __elf_die
                         [15] => p __elf_uleb p!
                         [19] => p u32@ p 4 + p!
                         [23] => p u32@ p 4 + p!
-                        [24] => p __elf_uleb let n in d n __ElfDie.at_len! dup n + p! end
+                        [24] => p __elf_uleb let n at_ in d n __ElfDie.at_len! at_ at_ n + p! end
                         [25] => 1
                         [_] => 0 ret
                     end
@@ -458,6 +486,10 @@ word __elf_die
                         at 0x10 == if d v __ElfDie.stmt! end
                         at 0x49 == if d v __ElfDie.type! end
                         at 0x02 == if d v __ElfDie.at! end
+                        at 0x0b == if d v __ElfDie.size! end
+                        at 0x3e == if d v __ElfDie.enc! end
+                        at 0x38 == if d v __ElfDie.offset! end
+                        at 0x37 == if d v __ElfDie.count! end
                         at 0x2c32 == if d v __ElfDie.frames! end
                     end
                 end
@@ -484,6 +516,7 @@ word __elf_inline_unit
             let p in
                 p 0 == if ret end
                 d __ElfDie.producer@ __elf_text "L2" streq not if ret end
+                t dup ElfInlines.units@ u da_push stop da_push abbrevs da_push ElfInlines.units!
                 # (its files' first in the line table's)
                 0
                 lines not if drop ret end
@@ -520,10 +553,9 @@ word __elf_inline_unit
                                     t swap ElfInlines.blocks!
                                     d __ElfDie.children@ if open in_ da_push open! end
                                 elif d __ElfDie.tag@ 0x34 == if
-                                    o u d __ElfDie.type@ + abbrevs __elf_die drop
                                     d __ElfDie.name@ __elf_text
                                     let na nn in t ElfInlines.vars@ na da_push nn da_push end
-                                    o __ElfDie.tag@ 0x13 == da_push
+                                    u d __ElfDie.type@ + da_push
                                     d __ElfDie.at@ da_push d __ElfDie.at_len@ da_push
                                     t swap ElfInlines.vars!
                                     t ElfInlines.blocks@ dup da_len 1 -
@@ -547,6 +579,7 @@ word elf_inlines
         ElfInlines.size alloc
         let t in
             t 64 da_new ElfInlines.all! t 64 da_new ElfInlines.blocks! t 64 da_new ElfInlines.vars!
+            t 8 da_new ElfInlines.units!
             e ".debug_abbrev" elf_section
             let aoff asize aaddr afound in
                 e ".debug_info" elf_section swap drop
@@ -573,6 +606,7 @@ end
 #elf_inlines_free [* | inlines] -> [*]
 word elf_inlines_free
     dup ElfInlines.all@ da_free dup ElfInlines.blocks@ da_free dup ElfInlines.vars@ da_free
+    dup ElfInlines.units@ da_free
     ElfInlines.size free
 end
 
@@ -630,13 +664,88 @@ end
 #elf_local_name [*, inlines | i] -> [*, addr | len]
 word elf_local_name let t i in t ElfInlines.vars@ i 5 * da_get t ElfInlines.vars@ i 5 * 1 + da_get end end
 
-#elf_local_str? [*, inlines | i] -> [* | flag]
-# The local is a str (its length's cell, then its address's), not a cell.
-word elf_local_str? let t i in t ElfInlines.vars@ i 5 * 2 + da_get end end
+#elf_local_type [*, inlines | i] -> [* | type]
+# Its type (for elf_type).
+word elf_local_type let t i in t ElfInlines.vars@ i 5 * 2 + da_get end end
 
 #elf_local_expr [*, inlines | i] -> [*, addr | len]
 # Where it is: a DWARF expression.
 word elf_local_expr let t i in t ElfInlines.vars@ i 5 * 3 + da_get t ElfInlines.vars@ i 5 * 4 + da_get end end
+
+#__elf_unit_die [*, inlines, die | at] -> [*, unit | next]
+# The entry at the address read: its unit and where the next one is (0 0:
+# in no unit).
+word __elf_unit_die
+    let t d at in
+        t ElfInlines.units@
+        let us in
+            us da_len 3 / for i in
+                us i 3 * da_get at <= us i 3 * 1 + da_get at > and if
+                    us i 3 * da_get d at us i 3 * 2 + da_get __elf_die ret
+                end
+            end
+        end
+        0 0
+    end
+end
+
+#elf_type [*, inlines, out:ElfType | type] -> [* | ok]
+# The type read into out: 0 when it is none this knows.  l2s's: int (a
+# number), cell (a with block's), f64, u8 ... f32, char, a pointer, an
+# array, a str (a struct of its len and ptr) and the program's structs.
+word elf_type
+    let t out:ElfType ty in
+        out ElfType.size 0 memset_bytes
+        ty 0 == if 0 ret end
+        __ElfDie.size alloc
+        let d in
+            defer d __ElfDie.size free end
+            t d ty __elf_unit_die
+            let u next in
+                next 0 == if 0 ret end
+                d __ElfDie.name@ __elf_text out.name_len! out.name!
+                d __ElfDie.size@ out.size!
+                d __ElfDie.type@ dup if u + end out.of!
+                d __ElfDie.tag@
+                match
+                    [0x24] =>
+                        d __ElfDie.enc@ match [4] => ELF_T_FLOAT [6] => ELF_T_CHAR [7] => ELF_T_UINT [_] => ELF_T_INT end
+                        out.kind!
+                    [0x0f] => ELF_T_PTR out.kind!
+                    [0x13] => ELF_T_STRUCT out.kind! d __ElfDie.children@ if next out.first! end
+                    [0x01] =>
+                        ELF_T_ARRAY out.kind!
+                        t d next __elf_unit_die 2drop d __ElfDie.count@ out.count!
+                    [_] => 0 ret
+                end
+                1
+            end
+        end
+    end
+end
+
+#elf_field [*, inlines, out:ElfType | at] -> [* | next]
+# A struct's field read into out (its name, offset and, in of, its type)
+# and the next one's place, or 0 at the end; the first is at the struct's
+# ElfType.first.
+word elf_field
+    let t out:ElfType at in
+        out ElfType.size 0 memset_bytes
+        at 0 == if 0 ret end
+        __ElfDie.size alloc
+        let d in
+            defer d __ElfDie.size free end
+            t d at __elf_unit_die
+            let u next in
+                next 0 == d __ElfDie.tag@ 0x0d != or if 0 ret end
+                d __ElfDie.name@ __elf_text out.name_len! out.name!
+                d __ElfDie.offset@ out.offset!
+                d __ElfDie.type@ dup if u + end out.of!
+                next
+            end
+        end
+    end
+end
 
 # ---------------------------------------------------------------------------
 #  L2's labels

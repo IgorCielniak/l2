@@ -118,10 +118,10 @@ which `l2 live` removes.
 ## The debugger, `l2db`
 
 `l2db` (`tools/l2db.sl`, `l2 db`) is a debugger written in L2, on ptrace and
-`libs/elf.sl` (the program's symbols and DWARF line table): breakpoints on words, macros
+`libs/elf.sl` (the program's symbols, DWARF line table, locals and types): breakpoints on words, macros
 and lines, `run`, `continue`, `step` (into macros and words that have lines), `next` (over
 the macros and the words called, and through the lines of words inlined from other files),
-`finish`, `stepi`, `where` (the words on the native stack and the macros in them), `stack` and `rstack` as the REPL shows them,
+`until`, `finish`, `stepi`, `where` (the words on the native stack and the macros in them), `stack` and `rstack` as the REPL shows them,
 `regs`, `x ADDR [N]`, `list`. An empty line repeats a step or `continue`; `help` lists
 the commands. `l2 db` builds with `--debug -O0` (`--debug` alone is the same: it
 optimizes nothing).
@@ -144,6 +144,30 @@ Run till exit
 main at prog.sl:15
 15          7 sq puti cr
 ```
+
+`locals` shows what the code sees by its name: `let` and `with` locals and the index of a
+named `for`, a struct with its fields; `frame N` looks at the caller N of `where`, whose
+locals they are then. `print EXPR` computes L2's words on a copy of the program's data
+stack (nothing in the program changes): locals, `p.x@` on one that has a struct's address,
+globals, numbers, texts, loads, arithmetic, comparisons and shuffles. `watch EXPR` prints
+it at each stop. `break PLACE if EXPR` stops only when it is not 0, `until LINE` runs to a
+line:
+
+```
+(l2db) break prog.sl:12 if i 3 == p.x@ 10 > and
+(l2db) locals
+i = 3
+p = 0x7a11c0a01000 {x 12, y -7}
+(l2db) print p.y@ i *
+-21
+```
+
+`l2db --control IN,OUT PROGRAM [ARGS...]` is for an editor (lev's debugging uses it):
+commands, a line `ID COMMAND` each, come on the descriptor IN, and each is answered on
+OUT by a line of JSON with what it says, the breakpoint it made, or where the program
+stopped: the frames, both stacks, the locals and the watched expressions. The program
+has the terminal for itself; `pause`, `kill`, `break` and `watch` work while it runs. The
+header of `tools/l2db.sl` has the whole of it.
 
 ## The documentation explorer
 

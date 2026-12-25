@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2db`: `locals`, `print EXPR`, `watch EXPR`, `frame N` (a caller's locals), `until LINE`, and `break PLACE if EXPR`; an expression is L2's words on the program's stack, `b.at.x@ 3 >`.
+- `l2db --control IN,OUT PROGRAM`: commands and JSON answers on two descriptors, for an editor.
 - `--debug`: the locals of `with` and `let` and the index of a named `for` are in the debug information, in the callers' frames too: gdb's `info locals` and `print NAME` show them, and `print *p` the struct a `p:Point` has the address of.
 - Fixed: `--debug`: the words of a struct's fields had lines of the program at random (a breakpoint at a line could stop in one); they have none now.
 - `-O3`: a sum in a loop, `row i + base +`, adds up what does not change in the loop before it, and an address is left with one register and the index (a 3x3 blur takes 35 % less time, the game of life and a 5-point stencil 13 %).

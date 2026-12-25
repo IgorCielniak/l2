@@ -59755,6 +59755,7 @@ word tb-dsp-at dsp-at swap tb-dec ":" tb-append tb-dec end
 word top-form
     tl-file @ 0 == if
         tl-tok tok @ ! tl-len tok-len @ ! tl-line tok-line @ ! tl-file file @ ! tl-col tok-column !
+        xi-used @ if tok-place let l c f in f if tl-line l ! tl-col c 1 + ! tl-file f ! end end end
     end
 end
 

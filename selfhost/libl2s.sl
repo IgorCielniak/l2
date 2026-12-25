@@ -1268,7 +1268,7 @@ word lib-compile
     ev-flen swap ! ev-fname swap ! ev-n swap ! ev-a swap !
     ev-mark
     ev-plain @ rc-off swap !
-    OpenMarks.size halloc CtMarks.size halloc ev-snap let m cm before in
+    OpenMarks.size halloc CtMarks.size halloc let m cm in
         m open-marks cm ct-marks
         lib-compiling @
         lib-compiling 1 !
@@ -1280,13 +1280,11 @@ word lib-compile
             ev-failed 0 !
         else
             m open-back
-            before ev-only-top?
             ev-rollback
-            if before ev-text-back end
             cm ct-back
             ev-failed 1 !
         end
-        m hfree cm hfree before hfree
+        m hfree cm hfree
     end
 end
 
@@ -1930,31 +1928,10 @@ word ev-reclaim
             end
         end
         nwords a.nwords@ ! lg-n a.lg_n@ ! kd-notes-cut ncalls a.ncalls@ ! nrefs a.nrefs@ !
-        code-next a.code_next@ ! nfiles a.nfiles@ ! a ev-text-back
-    end
-end
-
-#ev-text-back [* | before:Snap] -> [*]
-# The eval's text and what compile-time memory it took given back.
-word ev-text-back
-    let a:Snap in
-        src-free a.src_free@ ! ct-free a.ct_free@ !
+        code-next a.code_next@ ! nfiles a.nfiles@ ! src-free a.src_free@ ! ct-free a.ct_free@ !
         # (the literal read last and the reader's record were the eval's)
         a.ptop_n@ ptop-drop
         tok-count a.tok_count@ ! li-lit-tc -2 ! cli-lit-tc -2 ! pl-fr 0 !
-    end
-end
-
-#ev-only-top? [* | before:Snap] -> [* | flag:flag]
-# The text read (an error ended it) has nothing but top-level code that
-# may outlive it (see ev-reclaim).
-word ev-only-top?
-    let a:Snap in
-        ct-calls @ 0 != if 0 ret end
-        ev-snap
-        let b in
-            a.kept_n.addr b Snap.kept_n.addr a.top_n.addr snap-same? b hfree
-        end
     end
 end
 

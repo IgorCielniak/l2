@@ -175,8 +175,7 @@ test "compile-time code runs after a thousand evals whose compile-time code fail
 end
 
 test "failing evals keep little memory"
-    # (the ops of the definition an error came in stayed, 2 KB each, and
-    # the text and the records of one with top-level code only)
+    # (the ops of the definition an error came in stayed, 2 KB each)
     "cc" have? not if "needs cc" skip-test end
     lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
     "grow.c" "#include \"l2.h\"
@@ -208,8 +207,7 @@ int main(int n, char **v) {
         code 0 assert=
     end
     # (KB for 3000 evals)
-    "grow" scratch-path cmd_new "word q if end" cmd_arg "4000" cmd_arg "zz" cmd_arg "1200" cmd_arg
-    "begin" cmd_arg "1800" cmd_arg run
+    "grow" scratch-path cmd_new "word q if end" cmd_arg "4000" cmd_arg "begin" cmd_arg "4000" cmd_arg run
     code 0 assert=
-    out "word q if end: ok\nzz: ok\nbegin: ok\n" assert-str=
+    out "word q if end: ok\nbegin: ok\n" assert-str=
 end

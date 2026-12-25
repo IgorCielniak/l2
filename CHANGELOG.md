@@ -2527,6 +2527,8 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- libl2: an `:asm` word run by compile-time code could run the code of one that a failed eval
+  before it defined.
 - libl2: after an eval that failed with a `let`, loop or `defer` block open, the locals of that
   block were still seen: a later definition could read one in place of a word of that name and
   give a wrong value; and after 65536 such evals no definition with a block could be read.

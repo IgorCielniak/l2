@@ -189,6 +189,17 @@ test "what a failed eval left open does not reach the next one's text"
     out "0 7\n0 9\n0 3\n" assert-str=
 end
 
+test "a failed eval's :asm word is not run in place of a later one's"
+    # (the code assembled for compile-time code was found by the word's
+    # entry, which the next definition took)
+    "    run(\":asm a [*] -> [* | n:int:rax] { mov rax, 1 } ; compile-time a nosuch\");
+    run(\":asm b [*] -> [* | n:int:rax] { mov rax, 2 } ; macro m () `$( b )` emit ; m\");
+    run(\":asm a [*] -> [* | n:int:rax] { mov rax, 3 } ; compile-time a 0 @\");
+    run(\":asm c [*] -> [* | n:int:rax] { mov rax, 4 } ; macro m2 () `$( c )` emit ; m2\");
+" evals
+    out "1 0\n0 2\n1 0\n0 4\n" assert-str=
+end
+
 test "failing evals keep little memory"
     # (the ops of the definition an error came in stayed, 2 KB each)
     "cc" have? not if "needs cc" skip-test end

@@ -1389,6 +1389,8 @@ global m-nfiles         # what there was before the text: files,
 global m-nstructs       # structs and their fields,
 global m-nfields
 global m-npacks         # language packs
+global m-njit           # the :asm words assembled for compile-time code,
+global m-ct-failed      # the bodies whose compile failed
 global m-rc-cur         # and the definition being read
 
 #ev-mark [*] -> [*]
@@ -1400,6 +1402,7 @@ word ev-mark
     m-nrefs nrefs @ ! m-ncalls ncalls @ ! m-nalias nalias @ !
     rc-cur @ m-rc-cur!
     nfiles @ m-nfiles! sr-n @ m-nstructs! sf-n @ m-nfields! lp-n @ m-npacks!
+    njit @ m-njit! ct-failed-n @ m-ct-failed!
     ev-rules @ ev-rules-free 1 ev-rules! 0 ev-cells!
 end
 
@@ -1856,6 +1859,8 @@ word ev-rollback
     bss-done @ m-ctbss @ > if bss-done m-ctbss @ ! end
     nrefs m-nrefs @ ! ncalls m-ncalls @ ! nalias m-nalias @ !
     ev-tables-rollback
+    # (known by their entries and bodies, whose places the next eval's take)
+    njit m-njit @ ! ct-failed-n m-ct-failed @ !
     ev-rc-rollback
     dg-errs 0 ! dg-warns 0 ! dg-n 0 !
     mdepth 0 ! mfloor 0 ! ctl-n 0 ! ctl-base 0 !
@@ -1946,6 +1951,8 @@ struct Snap
     field nstructs int
     field nfields int
     field npacks int
+    field njit int
+    field nfailed int       # ct-failed-n
     field rules ptr         # ev-rules and ev-cells once the text is read
     field cells ptr
 end
@@ -1962,7 +1969,7 @@ word ev-snap
         st-n @ b.st_n! syscall-put @ b.syscall_put! mt-n @ b.mt_n! ds-n @ b.ds_n! ndefs @ b.ndefs!
         data-next @ b.data_next! top-n @ b.top_n!
         tok-count @ b.tok_count! ptop-n @ b.ptop_n!
-        sr-n @ b.nstructs! sf-n @ b.nfields! lp-n @ b.npacks! 0 b.rules! 0 b.cells!
+        sr-n @ b.nstructs! sf-n @ b.nfields! lp-n @ b.npacks! njit @ b.njit! ct-failed-n @ b.nfailed! 0 b.rules! 0 b.cells!
         b
     end
 end
@@ -2046,6 +2053,7 @@ word ev-undo-run
         m-nflt b.flt_n@ ! m-ctdata b.ct_data_n@ ! m-ctbss b.ct_bss_n@ !
         m-ctpre b.ct_pre_n@ ! m-on on @ !
         b.nfiles@ m-nfiles! b.nstructs@ m-nstructs! b.nfields@ m-nfields! b.npacks@ m-npacks!
+        b.njit@ m-njit! b.nfailed@ m-ct-failed!
         ev-rules @ ev-rules-free b.rules@ ev-rules! 0 b.rules! b.cells@ ev-cells!
     end
     ev-rollback

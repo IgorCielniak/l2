@@ -28,6 +28,7 @@ effect comment.
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
 | `evloop.sl`, `signalfd.sl`, `inotify.sl` | an event loop running a quotation per event: `ev_on_fd`, `ev_timer` (one-shot or repeating), `ev_signal`, `ev_watch` (inotify), `ev_child` (pidfd), `ev_cancel`, `ev_run`, `ev_run_once`, `ev_stop`, `ev_count`, `ev_free`, `ev_sched_run` (async.sl's tasks on the loop); signals as descriptors (`sig_block`, `sig_unblock`, `sig_blocked?`, `signalfd_new`, `signalfd_read`); file change events (`inotify_new`, `inotify_add`, `inotify_remove`, `inotify_read`, `inotify_next`, `inev_mask`, `inev_name`, the `IN_` bits); see [tutorials/systems.md](../tutorials/systems.md#an-event-loop) |
 | `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O and `async_sleep_ms`; generators; OS threads (the stdlib's state is each thread's own, and its heaps take a lock once a thread runs), mutexes, condition variables, semaphores, atomics, bounded channels (`chan_put`, `chan_get`), wait groups, `once` and read-write locks |
+| `taskgroup.sl` | groups of `async.sl`'s tasks that start and end together: `task-group ... end`, `task-group-ms`, `task_start`, `task_call` and `task_result`, `task_group_cancel` (see [Task groups](#task-groups-taskgroupsl)) |
 | `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing (compact or indented, `json_emit_pretty`), with doubles (`json_new_float`, `json_float`); regular expressions in Python's `re` syntax, on bytes, with `regex_escape`, `regex_split` and `regex_find_all` as Python's, and `regex_search_pieces` and `regex_search_chunks` for text held in pieces (searched without joining them); FNV-1a, CRC-32, Adler-32, SHA-1, SHA-256, HMAC-SHA-256, SipHash; xorshift64* and PCG32 generators |
 | `mt.sl`, `bigint.sl`, `bitset.sl`, `uuid.sl` | the Mersenne Twister, giving Python's `random` numbers for a seed; integers of any size with Python's arithmetic (`big_add`, `big_mul`, floored `big_divmod`, `big_pow`, decimal text); fixed-size bit sets; random UUIDs, UUID text |
 | `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`); DEFLATE decoding (`inflate`, `zlib_decompress`, `gunzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
@@ -48,6 +49,100 @@ effect comment.
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
 | `plugins/lint/*.sl` | the lints of `-W NAME` (see [Lints](compilation.md#lints)) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](compilation.md#plugins)) |
+
+## Task groups: `taskgroup.sl`
+
+```
+task-group BODY end
+MS task-group-ms BODY end
+```
+
+A group is left only when all the tasks started in it have ended. No task outlives its
+group, and no error of a task is lost.
+
+```l2
+import stdlib.sl
+import taskgroup.sl
+
+#price [* | n] -> [* | price]
+# As if a server was asked for it.
+word price dup async_sleep_ms 100 * end
+
+word main
+    task-group
+        q( 20 price ) task_call
+        q( 10 price ) task_call
+        task_result swap task_result +
+    end
+    puti cr
+
+    try
+        50 task-group-ms
+            q( defer "closed" puts end 60000 async_sleep_ms ) task_start
+        end
+    catch err_msg puts end
+    0
+end
+```
+
+```output
+3000
+closed
+Connection timed out
+```
+
+| Word | Effect | What it does |
+|---|---|---|
+| `task_start` | `[* \| q] -> [*]` | starts a task that runs the quotation |
+| `task_call` | `[* \| q] -> [* \| call]` | the same for a quotation that leaves a result |
+| `task_result` | `[* \| call] -> [* \| value]` | waits for the result; throws `-ECANCELED` when the task ended without one |
+| `task_done?` | `[* \| call] -> [* \| flag]` | 1 when its task has ended |
+| `task_cancel` | `[* \| call] -> [*]` | cancels this task alone |
+| `task_group_current` | `[*] -> [* \| group]` | the innermost group here, 0 for none: hand it to other code |
+| `task_group_start` | `[*, group \| q] -> [*]` | `task_start` in that group |
+| `task_group_cancel` | `[* \| group] -> [*]` | cancels its tasks, and its BODY |
+| `task_group_count` | `[* \| group] -> [* \| n]` | how many of its tasks have not ended |
+
+**Quotations.** `q( fd | fd @ client ) task_start` gives the task a copy of `fd`. The group
+frees the quotation. A new task first runs when the code that started it waits.
+
+**Without a scheduler.** In `main`, or anywhere outside a task, a group brings its own
+scheduler, and its BODY may wait as a task does. In a task (of `sched_run`, `ev_sched_run`
+or another group) it uses that task's scheduler.
+
+**Errors.** When a task throws an error it does not catch, or BODY does, the other tasks are
+cancelled. When all have ended, the error is thrown at the group's `end`. Only the first
+error counts. `task-group-ms` throws `-ETIMEDOUT` when the time is up. In a server, put a
+`try` in each connection's task, or one bad connection ends them all.
+
+**Cancelling.** A cancelled task is thrown out of what it waits for: `yield`, `await_fd`,
+`async_read`, `async_write_all`, `async_accept`, `async_sleep_ms`, `task_result`,
+`task_park` or the end of a group. Its open `defer`s, `finally` parts and `arena-scope`s
+run. Its `catch` parts do not, so a loop that catches every error ends too.
+
+- A task that does not wait is not stopped: it goes on until it waits or returns, and the
+  group waits for it. Give a long computation a `yield` now and then.
+- A task cancelled before it first ran still starts, and ends where it first waits. So what
+  it was given (a socket) is closed by its `defer`.
+- Clean-up code may wait, and is not cancelled again. Use `task-group-ms` around what might
+  wait for ever.
+- When a `defer` throws an error while the task ends, and a `catch` of the task takes it, the
+  task goes on from there.
+- The words of `threads.sl` (`chan_get`, `mutex_lock`) stop the whole thread, not one task:
+  no cancelling reaches them.
+
+`task_group_cancel` is no error: the code after `end` goes on. It is for the first answer
+of several, or for a server that stops. Only when BODY itself was cut off does `end` throw
+`-ECANCELED`.
+
+**What tasks share.** A `defer` or `let` in BODY ends with BODY, before the group waits.
+Make what the tasks use before the group, and free it after.
+
+`ret` and `break` out of BODY wait for the tasks too. Groups nest: an inner one ends before
+the outer one goes on. A group is not for compile-time code.
+
+`task_park` and `task_wake` (`async.sl`) make a task wait for another one: queues and locks
+between tasks can be made of them. Test the condition in a loop around `task_park`.
 
 ## The larger libraries: `libs/`
 

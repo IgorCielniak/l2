@@ -205,6 +205,41 @@ word _try_pop
     end
 end
 
+# A try's record in memory of the caller's own, not one of the 256
+# (taskgroup.sl: one per task and group): _try_enter, then _try_save, and on
+# either way out _try_leave or _try_thrown.
+
+#_try_enter [* | rec:ptr] -> [*]
+# rec (120 bytes) made the innermost try's record, its error none.
+word _try_enter
+    tls let rec t in
+        rec 64 + t 16 + @ !
+        rec 72 + t 24 + @ !
+        rec 80 + t TLS_EXC 24 + + @ !
+        rec 88 + &throw !
+        rec 96 + t TLS_DSTACK + @ !
+        rec 104 + t TLS_DSTACK 8 + + @ !
+        rec 112 + __EXC_NONE !
+        t 16 + rec !
+    end
+end
+
+#_try_leave [* | rec:ptr] -> [*]
+# The body ended normally.
+word _try_leave 64 + @ tls 16 + swap ! end
+
+#_try_threw? [* | rec:ptr] -> [* | flag:flag]
+# An error was thrown to rec: this code (a defer's, say) runs on its way.
+word _try_threw? 112 + @ __EXC_NONE != end
+
+#_try_thrown [* | rec:ptr] -> [* | err]
+# First after a throw to rec: the error (also gen_free's end of a generator,
+# __GEN_CLOSING), rec off the free list again.
+word _try_thrown
+    64 + @ tls TLS_EXC + swap !
+    __exc_mem 8 + @
+end
+
 #_caught [*] -> [* | err]
 # The error a catch part was given.  (gen_free's end of a generator, which
 # is no error, goes on: only its defers and finally parts run.)
@@ -355,6 +390,14 @@ ifdef L2_DEBUG_NAMES
 #__exc_again [*] -> [*]
 # The next throw's error was thrown before.
 word __exc_again __exc_mem 30752 + 1 ! end
+
+#_exc_place [* | addr:ptr] -> [*]
+# The place of the last throw copied to addr (96 bytes), to be put back by
+# _exc_place_back when its error is thrown again after others.
+word _exc_place __exc_mem 30760 + 96 memcpy 2drop end
+
+#_exc_place_back [* | addr:ptr] -> [*]
+word _exc_place_back __exc_mem 30760 + swap 96 memcpy 2drop end
 
 #__exc_caller [*, addr | cell] -> [*, name, name_len, addr | cell]
 # The word the address is in (--debug's table; a length of 0: none), and

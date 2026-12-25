@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- taskgroup.sl: groups of async.sl's tasks: `task-group ... end` is left when all tasks started in it have ended; when one fails the others are cancelled and its error is thrown at the `end`. `task-group-ms` has a time limit, `task_call` and `task_result` give results, `task_group_cancel` ends a group from anywhere. In `main` a group needs no scheduler.
+- async.sl: `task_park` and `task_wake`, for tasks that wait for each other; tasks that all do so end the program with a message. A task's `yield` takes 0.8 to 0.9 of the time without `-O3`.
 - Without an `-O` the words with loops are compiled through `-O3`'s SSA form, so a program that spends its time in them runs about as fast as at `-O3` (nbody takes a tenth of the time it took, sorting a fifth); the compiler itself builds 7 % slower, a program of some hundred lines up to 40 ms. `-O2` does the same with twice as many words. `-O1` compiles as the default did.
 - Fixed: `--word-table` with `-O2` or `-O3` listed the copies of words made for a word's address (`sort_by[cmp]`), and eval failed in the program.
 - lev: results as you type: `gl` on a word, a test or a selected expression (or `:live EXPR`) shows its stack, its output's first line or why it fails beside it, run again after each pause in typing, in a process with a time and a memory limit.
@@ -2527,6 +2529,8 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- evloop.sl: `ev_sched_run` ended the program with a signal when a waiting task was freed by
+  another one and a new task took its place at once.
 - async.sl: `task_free` (and `sched_free`) of a waiting task ended the program with a signal
   when the task caught what one of its own defers threw and its word then returned.
 - libl2: `eval_program` gives the program's exit status, as documented: main's value or

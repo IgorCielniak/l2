@@ -2397,7 +2397,8 @@ word __ll_walk_block
                 # (its body takes nothing and leaves nothing)
                 w BK_DEFER w __ll_walk_leave __ll_walk_open drop strlist_new w __ll_walk_st! ret
             end
-            a n "arena-scope" streq if w BK_LET -1 __ll_walk_open drop ret end
+            a n "task-group-ms" streq if w 1 __ll_walk_pop end
+            "arena-scope task-group task-group-ms" a n __ls_word_in? if w BK_LET -1 __ll_walk_open drop ret end
             a n "try" streq if w BK_TRY w.st@ __ll_st_copy __ll_walk_open drop ret end
             a n "catch" streq w BK_TRY __ll_walk_kind? and if
                 w b __ll_walk_way
@@ -2464,7 +2465,7 @@ word __ll_ends_even?
                             else open 0 da_push open! end
                         elif a n "elif" streq if
                             open da_len if open 1 open da_len 1 - da_set end
-                        elif "let with while begin match defer arena-scope try" a n __ls_word_in? a n __ll_loop? or if
+                        elif "let with while begin match defer arena-scope task-group task-group-ms try" a n __ls_word_in? a n __ll_loop? or if
                             open 0 da_push open!
                         elif a n "end" streq a n "again" streq or if
                             open da_len 0 == if open da_free 0 ret end
@@ -2756,7 +2757,7 @@ global ls_written       # where each is written, as a template's word: file, pla
 #__ls_keyword_list [*] -> [*, addr | len]
 # The keywords, a space between.
 word __ls_keyword_list
-    "word end inline :asm macro const embed kind as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure wrapping takes-format runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope in ret exit static-assert global sized_global"
+    "word end inline :asm macro const embed kind as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure wrapping takes-format runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope task-group task-group-ms in ret exit static-assert global sized_global"
 end
 
 #__ls_keywords [*] -> [* | sl]
@@ -3317,6 +3318,7 @@ word __ls_frame_names
                                 a n2 "while" streq a n2 "begin" streq or a n2 "match" streq or
                                 a n2 "for" streq or a n2 "upto" streq or a n2 "range" streq or
                                 a n2 "defer" streq or a n2 "arena-scope" streq or
+                                a n2 "task-group" streq or a n2 "task-group-ms" streq or
                                 if stk @ -1 da_push stk swap ! end
                                 a n2 "with" streq a n2 "let" streq or if stk @ k @ da_push stk swap ! end
                             end
@@ -3584,6 +3586,8 @@ word ls_completion
             "let" "let ${1:x} in\n    $0\nend" __ls_snippet
             "defer" "defer\n    $0\nend" __ls_snippet
             "arena-scope" "arena-scope\n    $0\nend" __ls_snippet
+            "task-group" "task-group\n    $0\nend" __ls_snippet
+            "task-group-ms" "${1:1000} task-group-ms\n    $0\nend" __ls_snippet
             "static-assert" "static-assert $1 \"${2:message}\" end$0" __ls_snippet
             "kind" "kind ${1:Name} ${2:int}$0" __ls_snippet
             "embed" "embed ${1:NAME} \"${2:path}\"$0" __ls_snippet

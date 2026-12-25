@@ -52,6 +52,15 @@ word known-differences
     "tests/general/no_stdlib_stack_word" strlist_push
 end
 
+#uncaught-errors [*] -> [* | sl]
+# The programs that end with an error no try catches: a failure by l2.h, so
+# the eval host exits 1 where the compiled program exits 70.  Their output
+# and message are the compiled program's (built and run to compare).
+word uncaught-errors
+    strlist_new
+    "tests/general/except_uncaught" strlist_push
+end
+
 #truthy? [* | node] -> [* | flag]
 # Whether the JSON value is true as Python takes it (0 for a missing one:
 # a 0 node): not null, false, 0, "" or empty.
@@ -201,6 +210,24 @@ word first-error
     end
 end
 
+#uncaught-parity [*, rel | rel_len] -> [*, verdict, note | note_len]
+# parity's, for one of uncaught-errors, after its eval: the compiled
+# program's stdout and message, and a failed eval.
+word uncaught-parity
+    rc out err
+    let r rn ecode eo eon ee een in
+        ecode 1 != if 2 "the eval of an uncaught error did not fail" ret end
+        l2s r rn cmd_arg "-o" cmd_arg "uncaught" scratch-path cmd_arg "--no-cache" cmd_arg
+        root cmd_cwd run
+        code 0 != if 2 "the program did not build" ret end
+        "uncaught" scratch-path cmd_new root cmd_cwd 60000 cmd_timeout run
+        rc 70 != if 2 "the compiled program did not exit with 70" ret end
+        out eo eon streq not if 2 "output differs" ret end
+        err ee een streq not if 2 "message differs" ret end
+        1 ""
+    end
+end
+
 #parity [*, rel | rel_len] -> [*, verdict, note | note_len]
 # Runs the program (a path from the root) through eval and compares:
 # verdict 0 when it is skipped (the note says why), 1 when it gives what
@@ -238,6 +265,7 @@ word parity
                     # its compile error must stop eval too
                     rc 0 != if 1 "" else 2 "eval did not fail" end ret
                 end
+                uncaught-errors r rn stem strlist_has? if r rn uncaught-parity ret end
                 m "expected_exit" json_get dup if json_int else drop 0 end rc ==
                 out normalize p pn ".expected" companion file_read ignore normalize streq and
                 if 1 "" ret end

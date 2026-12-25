@@ -57,6 +57,50 @@ word written
     end
 end
 
+#numbered [*, n, step | from] -> [*, addr | len]
+# The numbers below n as lines: with step 0 as they are; with step 1 each
+# with from before it; else line step left out, line from doubled and the
+# next one changed.
+word numbered
+    let n step from in
+        4096 strbuf_new
+        n for i in
+            step 1 > i step == and not if
+                step 1 == if from strbuf_append_int 32 strbuf_append_char end
+                i strbuf_append_int
+                step 1 > if
+                    i from == if 10 strbuf_append_char i strbuf_append_int end
+                    i from 1 + == if 120 strbuf_append_char end
+                end
+                10 strbuf_append_char
+            end
+        end
+        strbuf_detach
+    end
+end
+
+#changes [*, a_addr, a_len, b_addr | b_len] -> [*]
+# How many edits there are between two texts, and the first eight that are
+# no kept lines.
+word changes
+    lines -rot lines swap
+    let a b in
+        a b diff_lines 0
+        let e k in
+            e diff_len puti 58 putc
+            e diff_len for i in
+                e i diff_kind DIFF_SAME != if
+                    k 1 + k!
+                    k 8 <= if 32 putc e i diff_kind DIFF_DEL == if 45 else 43 end putc drop e i diff_index puti end
+                end
+            end
+            " of " write_buf k puti cr
+            e diff_free
+        end
+        a strlist_free b strlist_free
+    end
+end
+
 word main
     "a\nb\nc\n" "a\nc\nd\n" case
     "a\nb\n" "a\nb\n" case
@@ -72,5 +116,10 @@ word main
     "1\n2\n3\n4\n5\n6\n7\n8\n" "1\n2\n3\nX\n5\n6\n7\n8\n" 1 written
     # the same lines: only the kept ones, each written
     "a\nb\n" "a\nb\n" -1 written
+    # long texts with a few lines changed far apart: only those
+    10000 0 0 numbered 10000 7 9000 numbered changes
+    # nothing the same in more than 1024 lines of texts too long for the
+    # table: all of one removed, all of the other added
+    5000 1 0 numbered 5000 1 1 numbered changes
     0
 end

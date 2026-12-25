@@ -946,7 +946,7 @@ word pm-field
         end
         let sg in m "signed?" 0 sg map-sput end
         m "array?" 0 f.count@ 0 >= map-sput
-        f.access@ if "value" elif f.struct@ if "struct" else "bytes" end
+        f.access@ dup 9 == if drop 0 end if "value" elif f.struct@ if "struct" else "bytes" end
         let ha hn in m "holds" 1 ha hn ct-str map-sput end
         f sf-kind
         let k in m "kind" k 0 > if 1 k kd-name ct-str else 7 0 end map-sput end
@@ -2636,7 +2636,7 @@ word word-counted
                 i 0 < if m 1 s 0 1 map-put
                 else
                     m.vals@ i list-at Value.payload.addr dup @ 1 + !
-                    ct-free fr !
+                    fr ct-give-back
                 end
             end
         end

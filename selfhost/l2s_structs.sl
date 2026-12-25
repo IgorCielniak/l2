@@ -177,7 +177,7 @@ end
 #
 # `field NAME TYPE [COUNT]`: TYPE a number of bytes, a type (i8 ... f64), a
 # struct read before, NAME* (a pointer to a struct, which may come later)
-# or a kind of one cell.
+# or a kind of one cell, or one of two cells K with words K@ and K!.
 
 #sf-error [*, s, tail:ptr | tail_n:int] -> [*]
 # The error whose text begins at s in ct-tb, with the tail, at the token.
@@ -195,13 +195,28 @@ word sf-type-error
             s "[parser-struct-invalid] the field '" tb-append fa fn tb-append "' of '" tb-append
             struct-name @ struct-name-len @ tb-append "' cannot be a '" tb-append tok @ tok-len @ tb-append
             "': it takes " tb-append k kd-cells tb-dec
-            " cells" k K-STR == if tb-append "; use a ptr and an i64" end sf-error ret
+            " cells" tb-append
+            k K-STR == if "; use a ptr and an i64" elif k kd-cells 2 == if
+                ", and there are no words " tb-append tok @ tok-len @ tb-append "@ and " tb-append
+                tok @ tok-len @ tb-append "!"
+            else "" end
+            sf-error ret
         end
         "[parser-struct-invalid] invalid type '" tb-append tok @ tok-len @ tb-append
         "' of the field '" tb-append fa fn tb-append "' in struct '" tb-append struct-name @ struct-name-len @ tb-append
         "': a number of bytes, a type (i8 u8 i16 u16 i32 u32 i64 u64 ptr f32 f64), a struct, NAME* or a kind" tb-append
         tok @ tok-len @ kd-tb-near
         s "" sf-error
+    end
+end
+
+#sf-word? [*, addr:ptr, n:int, suffix:ptr | suffix_n:int] -> [* | flag:flag]
+# A word is named so with the suffix.
+word sf-word?
+    2swap
+    ct-tb-n @
+    let xa xn a n s in
+        a n tb-append xa xn tb-append s tb-take str-text find-name 0 !=
     end
 end
 
@@ -222,6 +237,8 @@ word sf-type
                 # (a variant's record is not in the struct: its address is)
                 k kd-ent Kind.struct@ dup if 1 - dup pm-variant? not if dup sr-ent StructRec.bytes@ 0 rot 1 1 ret end end drop
                 k kd-cells 1 == if 8 1 -1 1 1 ret end
+                # (one of two cells with words that read and write it)
+                k kd-cells 2 == if a n "@" sf-word? if a n "!" sf-word? else 0 end if 16 9 -1 1 1 ret end end
             end
         end
         # (a struct whose name is another kind's)
@@ -476,16 +493,27 @@ word sw-text
         op SW-NTH == if sw-s @ sr-ent StructRec.bytes@ sw-tb-times "+" tb-append ret end
         # (the address)
         op SW-SET == if
+            f.access@ 9 == if off if "rot " tb-append off tb-dec " + -rot " tb-append end f sw-tb-pair '!' tb-byte ret end
             off 0 == if f.access@ field-store tb-append ret end
             "swap " tb-append
         end
-        op SW-ELEM-SET == if "-rot " tb-append end
+        op SW-ELEM-SET == if f.access@ 9 == if "2swap " else "-rot " end tb-append end
         op SW-ELEM >= if f.bytes@ sw-tb-times "+ " tb-append end
         off if off tb-dec " + " tb-append end
+        f.access@ 9 == if
+            op SW-ELEM-SET == if "-rot " tb-append f sw-tb-pair '!' tb-byte end
+            op SW-GET == op SW-ELEM-GET == or if f sw-tb-pair '@' tb-byte end
+            ret
+        end
         op SW-SET == op SW-ELEM-SET == or if "swap " tb-append f.access@ field-store tb-append ret end
         op SW-GET == op SW-ELEM-GET == or if f.access@ field-load tb-append end
     end
 end
+
+#sw-tb-pair [* | f:FieldRec] -> [*]
+# The name of the kind of two cells the field has (its words are that one's
+# @ and !).
+word sw-tb-pair dup FieldRec.type@ swap FieldRec.type_len@ tb-append end
 
 #sw-tb-times [* | size:int] -> [*]
 # The index on top times the size.
@@ -708,6 +736,17 @@ word let-kind-of
     end
 end
 
+#sw-pair-args [*, call:ptr | op:int] -> [*]
+# The struct's address, pushed last, put under what a word of a field of
+# two cells takes with it (call: compiles the call of a word).
+word sw-pair-args
+    let f op in
+        op SW-SET == op SW-ELEM-SET == or if "-rot" f call end
+        op SW-ELEM-SET == if "2swap" f call "swap" f call "2swap" f call end
+        op SW-ELEM == op SW-ELEM-GET == or if "swap" f call end
+    end
+end
+
 #let-field [*] -> [* | flag:flag]
 # The token is a field's word on a let name (p.x@, v p.x!, i p.tags@[]):
 # compiled as the name and the struct's word (else 0, nothing done).
@@ -720,7 +759,8 @@ word let-field
             op 0 == if 0 ret end
             op SW-SIZE >= op SW-COUNT <= and not if
                 tok @ d locals nlocals @ find-in 0 let-access
-                op SW-ELEM-SET == if "-rot" let-call elif op SW-SET == op SW-ELEM >= or if "swap" let-call end
+                op SW-SET >= sw-f @ dup if FieldRec.access@ 9 == end and if &let-call op sw-pair-args
+                elif op SW-ELEM-SET == if "-rot" let-call elif op SW-SET == op SW-ELEM >= or if "swap" let-call end
             end
             a n find-name
             let e in
@@ -761,7 +801,8 @@ word ct-let-field
             op 0 == if 0 ret end
             op SW-SIZE >= op SW-COUNT <= and not if
                 tok-len @ tok-len d ! ct-find-local 0 ct-let-access tok-len swap !
-                op SW-ELEM-SET == if "-rot" ct-let-call elif op SW-SET == op SW-ELEM >= or if "swap" ct-let-call end
+                op SW-SET >= sw-f @ dup if FieldRec.access@ 9 == end and if &ct-let-call op sw-pair-args
+                elif op SW-ELEM-SET == if "-rot" ct-let-call elif op SW-SET == op SW-ELEM >= or if "swap" ct-let-call end
             end
             a n find-name
             let e in

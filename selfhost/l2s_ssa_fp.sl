@@ -219,13 +219,15 @@ end
 
 #ir_fp_use [*, val:IrValue | s:int] -> [* | use]
 # How the instruction takes its operand s: 0 in a general register, 1 in an
-# xmm one, 2 in either, 3 in a general one that a move puts it in, 4 in an
-# xmm one, so too.
+# xmm one, 2 in either (or a vector), 3 in a general one that a move puts it
+# in, 4 in an xmm one, so too, 5 in either, best in an xmm one.
 word ir_fp_use
     let val:IrValue s in
         val.kind@
         let k in
             k 39 == if val.k@ dup 7 == swap 9 == or if 0 else 1 end ret end
+            k 40 == if val s ir_simd_use ret end
+            k 41 == if s 1 == if 2 else 0 end ret end
             s 3 >= if
                 k 34 == if
                     val.rasm@ dup if IrAsmRegs.arg_reg.addr s 3 - 4 * + ci32@ 10 >= if 4 else 3 end else drop 3 end ret
@@ -244,7 +246,8 @@ end
 word ir_fp_def
     dup IrValue.kind@
     let val:IrValue k in
-        k 0 == if 3 ret end
+        k 0 == val.vec@ 1 == or if 3 ret end
+        k 40 == if val ir_simd_def ret end
         k 39 == if val.k@ dup 8 < swap 9 == or ret end
         k 34 == if val.rasm@ dup if IrAsmRegs.out_reg@ 10 >= end ret end
         k 1 == k 2 == or k 17 == or k 27 == or k 31 == or k 37 == or if 2 ret end
@@ -260,7 +263,7 @@ word ir_has_fp?
         while i b.values.len@ < do
             b.values.data@ i IrValue.[]
             let val:IrValue in
-                val.kind@ 39 == if 1 ret end
+                val.kind@ 39 == val.kind@ 40 == or if 1 ret end
                 val.kind@ 34 == if val.rasm@ dup if IrAsmRegs.fp@ end if 1 ret end end
             end
             i 1 + i!
@@ -386,7 +389,7 @@ word ir_fp_score
                                 let u in
                                     u 2 != if
                                         b up score val s ir_fp_operand ci32@
-                                        u 1 == u 4 == or if w else 0 w - end ir_fp_vote
+                                        u 1 == u 4 == or u 5 == or if w else 0 w - end ir_fp_vote
                                     end
                                 end
                                 s 1 + s!
@@ -653,7 +656,7 @@ word ir_fp_classes
         while i n < do
             b.values.data@ i IrValue.[] ir_fp_def
             let d in
-                g_ir_fcls @ i + d 2 == if score up i ir_fp_root 8 * + @ 0 > else d 1 == end c!
+                g_ir_fcls @ i + b.values.data@ i IrValue.[] IrValue.vec@ 1 == if 2 elif d 2 == if score up i ir_fp_root 8 * + @ 0 > else d 1 == end c!
             end
             i 1 + i!
         end
@@ -843,7 +846,9 @@ word ir_fp_hint
                 else -1 end
             elif nth 1 == if
                 drop
-                val.kind@ 39 == if L val.a@ ir_fp_place else L.ret_reg@ v 8 * + @ end
+                val.kind@ 39 == if L val.a@ ir_fp_place
+                elif val.kind@ 40 == if L val ir_simd_first ir_fp_place
+                else L.ret_reg@ v 8 * + @ end
             else
                 nth 2 - nth!
                 nth L.passes@ v IntVec.[] IntVec.len@ < if
@@ -890,7 +895,7 @@ word ir_fp_choose
         let val:IrValue in
             val.kind@ 39 == if
                 L val.b@ ir_fp_place dup 0 >= if avoid 1 rot shl ! else drop end
-            end
+            elif val.kind@ 40 == if avoid L val ir_simd_avoid ! end
         end
         free avoid @ bnot band dup 0 == if drop free end ctz64
     end end
@@ -913,7 +918,9 @@ word ir_allocate_fp
         g_ir_sort_ctx L !
         n if vs n 8 &ir_cmp_start_q c-qsort end
         every 0xfffc00 !
-        ir_stress_forbid__n @ dup 0 >= over 14 < and if every 1 rot shl 1 - 10 shl ! else drop end
+        # (xmm12 and xmm13 are what vectors are worked on in)
+        L.b@ ir_has_simd? if every 0x3ffc00 ! end
+        ir_stress_forbid__n @ dup 0 >= over 14 < and if every every @ 1 3 pick shl 1 - 10 shl band ! drop else drop end
         0 i!
         while i n < do
             vs i 8 * + @
@@ -945,9 +952,9 @@ word ir_allocate_fp
                         end
                         r 0 >= if
                             L.loc@ v 8 * + r !
-                            save if L.saved@ v 8 * + 1 L.nslots.addr dup @ swap over 1 + ! + ! end
+                            save if L.saved@ v 8 * + 1 L v ir_fp_slot + ! end
                         else
-                            L.loc@ v 8 * + 100 L.nslots.addr dup @ swap over 1 + ! + !
+                            L.loc@ v 8 * + 100 L v ir_fp_slot + !
                         end
                     end
                 end
@@ -956,6 +963,12 @@ word ir_allocate_fp
         end
         vs c-free
     end end
+end
+
+#ir_fp_slot [*, L:IrLower | v:int] -> [* | slot:int]
+# A new cell of the frame for v, two for a vector.
+word ir_fp_slot
+    let L:IrLower v in L.nslots@ dup v ir_simd? if 2 else 1 end + L.nslots! end
 end
 
 #ir_fp_evict [*, L:IrLower, v:int, vs, n:int | may] -> [* | place]
@@ -989,7 +1002,7 @@ word ir_fp_evict
         end
         best 0 < if -1 ret end
         L best ir_fp_place
-        L.loc@ best 8 * + 100 L.nslots.addr dup @ swap over 1 + ! + !
+        L.loc@ best 8 * + 100 L best ir_fp_slot + !
     end
 end
 
@@ -1323,6 +1336,7 @@ word ir_emit_fp
         L.b@ IrBuilder.values.data@ v IrValue.[] dup IrValue.kind@
         let val k in
             k 39 == if L v val ir_emit_fop 1 ret end
+            k 40 == k 41 == or if L v val ir_emit_vec 1 ret end
             k 17 == k 27 == or k 31 == or if
                 v ir_float? not if 0 ret end
                 L val k ir_fp_address L v ir_fp_dest

@@ -516,8 +516,17 @@ word kd-item-cells
         while dup n < if a over + c@ ':' != else 0 end do 1 + end
         let i in
             i n >= if 1 ret end
-            a i + 1 + n i - 1 - fx-trim kd-file @ kd-resolve
-            dup 0 < if drop 1 else kd-cells end
+            a i + 1 + n i - 1 - fx-trim
+        end
+    end
+    # (an :asm word's operand, KIND:REG: a cell, a vector two)
+    2dup ":" index_of
+    let a n j in
+        a j 0 < if n else j end kd-file @ kd-resolve
+        dup 0 < if drop 1 ret end
+        kd-cells
+        j 0 >= if
+            2 == n j - 5 >= if a j + 1 + 3 "xmm" s= else 0 end and if 2 else 1 end
         end
     end
 end
@@ -718,14 +727,15 @@ end
 
 #kf-operand [*, cell:SigCell, item, kind, kind_len | entry:Entry] -> [*]
 word kf-operand
-    let p:SigCell it ka kn e in
-        0 p.kind! -1 p.like! it Text.at@ p.item! it Text.len@ p.item_len!
+    let p:SigCell it:OperandIn ka kn e in
+        0 p.kind! -1 p.like! it.name@ p.item! it.name_len@ p.item_len!
         ka 0 == kn 0 == or if ret end
         ka kn kd-file @ kd-resolve
         let k in
             k 0 < if e ka kn kw-unknown-kind ret end
-            # (one register: a kind of one cell)
-            k kd-cells 1 == if k p.kind! kf-ino 1 ! end
+            # (one register: a kind of one cell, but for a vector's)
+            k kd-cells 1 == if k p.kind! kf-ino 1 !
+            elif it.half@ if k 2 it.half@ - 16 shl bor p.kind! kf-ino 1 ! end
         end
     end
 end
@@ -1274,7 +1284,7 @@ word kd-find-last-exact 2dup kd-find dup 0 >= if nip nip ret end drop kd-find-la
 # an offset or a count).
 word kf-field
     dup Entry.name@ swap Entry.name_len@ sw-read
-    dup SW-SIZE >= over SW-COUNT <= and swap 0 == or if 1 else 144 halloc dup kf-field-sig end
+    dup SW-SIZE >= over SW-COUNT <= and swap 0 == or if 1 else 176 halloc dup kf-field-sig end
 end
 
 #kf-field-sig [* | sig:Sig] -> [*]
@@ -1285,12 +1295,23 @@ word kf-field-sig
         [1] => 1 1 [2] => 2 0 [3] => 1 1 [7] => 2 1 [8] => 2 1 [9] => 3 0
         [_] => 2 1
     end
-    let s:Sig nin nout in
-        nin s.ins! nout s.outs!
+    sw-op @ dup SW-GET == over SW-SET == or over SW-ELEM-GET == or swap SW-ELEM-SET == or
+    if sw-f @ FieldRec.access@ 9 == else 0 end
+    let s:Sig nin nout two in
+        two if nin sw-op @ dup SW-SET == swap SW-ELEM-SET == or if 1 + end nin! end
+        nin s.ins! nout two if nout + end s.outs!
         s 0 kf-cell sw-s @ sr-kind "p" kf-put
         sw-op @ SW-ELEM >= if s 1 kf-cell K-INT "i" kf-put end
         sw-f @
         let f:FieldRec in
+            two if
+                s.ins@ s.outs@ + 1 -
+                let last in
+                    s last 1 - kf-cell f sf-kind f.name@ f.name_len@ kf-put
+                    s last kf-cell f sf-kind 1 16 shl bor f.name@ f.name_len@ kf-put
+                end
+                ret
+            end
             s nin nout + 1 - kf-cell
             sw-op @ match
                 [3] => f.struct@ if f sf-kind else K-PTR end "addr"

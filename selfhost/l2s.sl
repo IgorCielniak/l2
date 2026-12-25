@@ -2445,7 +2445,7 @@ word ws-take
             end
             ct-tb-n s !
         end
-        ct-free mark !
+        mark ct-give-back
         ws-n @
     end
 end
@@ -7591,13 +7591,28 @@ word dg-render
     nt-n 0 ! hp-n 0 !
 end
 
+#l2s-quit [* | status:int] -> [*]
+# exit, of every thread: an error in a thread compile-time code started ends
+# the compile, not that thread, and one still running does not keep it from
+# ending.  (In the library: its exit, which ends the eval.)
+ifdef L2S_LIBRARY
+word l2s-quit exit end
+elsedef
+:asm l2s-quit [* | status:rdi] -> [*] {
+    mov eax, 231
+    syscall
+}
+;
+endif
+noreturn
+
 #dg-finish [*] -> [*]
 # The diagnostics reported, their count, and exit 1.
 word dg-finish
     ecap-end
     opt-dfmt @ 2 == if
         sarif-log
-        dg-errs @ 0 > if 1 exit end
+        dg-errs @ 0 > if 1 l2s-quit end
         dg-warns 0 ! ret
     end
     2 dg-buf dg-n @ write-all
@@ -7606,7 +7621,7 @@ word dg-finish
     opt-dfmt @ if
         dg-n 0 !
         dg-errs @ 0 > if
-            sarif-log 1 exit
+            sarif-log 1 l2s-quit
         end
         dg-warns 0 ! ret
     end
@@ -7625,7 +7640,7 @@ word dg-finish
     2 errbuf on @ write-all
     dg-n 0 !
     dg-errs @ 0 > if
-        1 exit
+        1 l2s-quit
     end
     dg-warns 0 !
 end
@@ -8196,7 +8211,7 @@ word l2s-die
     obuf errbuf ! on 0 !
     "l2s: " type say
     2 errbuf on @ write-all
-    1 exit
+    1 l2s-quit
 end
 
 # After an error parsing may go on from: the input up to the next form, the
@@ -25330,6 +25345,14 @@ word fill-bytes
     # (rep stosb, through the stdlib's memset_bytes; no count, no bytes)
     over 0 > if memset_bytes else drop 2drop end
 end noinline
+
+#ct-give-back [* | addr:ptr] -> [*]
+# The compile-time memory from addr on free again, zeros as before (records
+# made in it later leave out what is 0).
+word ct-give-back
+    dup dup ct-free @ swap - 0 fill-bytes
+    ct-free swap !
+end
 
 #copy-bytes [*, src:ptr, dst:ptr | n:int] -> [*]
 # n bytes copied from src to dst (rep movsb, through the stdlib's memmove).
@@ -56328,6 +56351,22 @@ word ad-kind
     end
 end
 
+#ad-vector? [*, item:OperandIn | out:flag] -> [* | flag:flag]
+# The operand is a vector: its register an xmm one and its kind one of two
+# cells, both of them in it (the one on top the low half).
+word ad-vector?
+    let it:OperandIn o in
+        it.reg@ 16 < if 0 ret end
+        o if it as OperandOut OperandOut.kind@ it as OperandOut OperandOut.kind_len@ else it.kind@ it.kind_len@ end
+        let a n in
+            n 0 <= if 0 ret end
+            kd-init
+            a n file @ kd-resolve dup 0 < if drop 0 ret end
+            kd-cells 2 ==
+        end
+    end
+end
+
 #ad-side [*, rec:AsmDecl | out:flag] -> [*]
 # One side of the declaration, from after its [ to past its ]: the items
 # (name:KIND:REG, the kind or the register or both left out: name:X is a
@@ -56418,6 +56457,20 @@ word ad-side
                                             rn 0 == if -1 g! end
                                             g it.reg! g it.gen!
                                             g 16 >= if r.flags@ 1 bor r.flags! end
+                                            # (a vector: its high cell, then the low one)
+                                            it o ad-vector? if
+                                                r.flags@ 16 bor r.flags!
+                                                cnt 1 + ad-max >= if
+                                                    "[parser-asm-operand-count] an :asm word declares at most 16 cells on a side" ct-str
+                                                    ia ilen il ad-fail
+                                                end
+                                                o if cnt 1 + r ad-out else cnt 1 + r ad-in end
+                                                let lo:OperandIn in
+                                                    it lo o if OperandOut.size else OperandIn.size end copy-bytes
+                                                    1 lo.half! 2 it.half! -1 it.reg! -1 it.gen!
+                                                end
+                                                cnt 1 + cnt!
+                                            end
                                         end
                                     end
                                 end
@@ -56439,7 +56492,7 @@ end
 # A side's items top first.
 word ad-reverse
     let r:AsmDecl o in
-        o if r.nouts@ 64 else r.nins@ 48 end
+        o if r.nouts@ OperandOut.size else r.nins@ OperandIn.size end
         let n sz in
             0
             let i in
@@ -56465,7 +56518,8 @@ word ad-input
         0
         let k in
             while k r.nins@ < do
-                k r ad-in dup OperandIn.name@ swap OperandIn.name_len@ a n s= if k ret end
+                k r ad-in
+                let it:OperandIn in it.name@ it.name_len@ a n s= it.half@ 0 == and if k ret end end
                 k 1 + k!
             end
         end
@@ -56503,7 +56557,7 @@ word ad-check
                     k for
                         k r@ - r ad-in k r ad-in
                         let a:OperandIn b:OperandIn in
-                            a.name@ a.name_len@ b.name@ b.name_len@ s= if
+                            a.name@ a.name_len@ b.name@ b.name_len@ s= a.half@ 1 == b.half@ 2 == and not and if
                                 ct-tb-n @
                                 let s in
                                     "[parser-asm-operand-clash] two inputs of ':asm " tb-append asm-nt AsmName.name@ asm-nt AsmName.name_len@ tb-append
@@ -56534,7 +56588,7 @@ word ad-check
                                     end
                                 end
                             end
-                            it.reg@ 0 < it.cell@ 0 < and if
+                            it.reg@ 0 < it.cell@ 0 < and it.half@ 2 != and if
                                 ct-tb-n @
                                 let s in
                                     "[parser-asm-operand-register] output '" tb-append it.name@ it.name_len@ tb-append
@@ -56671,13 +56725,13 @@ word ad-cell
     "]" pool-append
 end
 
-#ad-move [*, reg:int, off:int | store:flag] -> [*]
+#ad-move [*, reg:int, off:int, half:int | store:flag] -> [*]
 # A line to the pool: reg loaded from the cell at r12 + off (store: stored
-# to it).
+# to it; half 1: from that cell and the one above it).
 word ad-move
-    let g off st in
+    let g off half st in
         "    " pool-append
-        g 16 >= if "movq " else "mov " end pool-append
+        half if "movups " elif g 16 >= if "movq " else "mov " end pool-append
         st if
             off ad-cell ", " pool-append g ad-name pool-append
         else
@@ -56936,10 +56990,10 @@ word ad-lower
         r.nins@ r.nouts@ -
         0 0
         let d base k in
-            # (one input dropped: popped once it is read; more: after all the
-            # loads, at once)
+            # (one input dropped: popped once it is read, if it is no vector;
+            # more: after all the loads, at once)
             while k r.nins@ < do
-                k r ad-in OperandIn.reg@ dup 0 >= if k base - 8 * 0 ad-move else drop end
+                k r ad-in OperandIn.reg@ dup 0 >= if k base - 8 * k r ad-in OperandIn.half@ 0 ad-move else drop end
                 k 1 + k!
                 k 1 == d 1 == and if 8 ad-r12 1 base! end
             end
@@ -56950,7 +57004,7 @@ word ad-lower
             while k r.nouts@ < do
                 k r ad-out
                 let it:OperandOut in
-                    it.cell@ 0 < if it.reg@ k 8 * 1 ad-move end
+                    it.cell@ 0 < it.half@ 2 != and if it.reg@ k 8 * it.half@ 1 ad-move end
                 end
                 k 1 + k!
             end
@@ -57019,6 +57073,8 @@ end
 # is free (0: not enough of them).
 word ad-gp
     let r:AsmDecl a n in
+        # (one with a vector keeps to the xmm registers it names)
+        r.flags@ 16 band if 1 ret end
         0
         let i in
             while i r.nins@ < do
@@ -57060,7 +57116,7 @@ word ad-mid-make
             while i r.nins@ < do
                 i r ad-in
                 let it:OperandIn in
-                    it.reg@ 16 >= if
+                    it.reg@ 16 >= r.flags@ 16 band not and if
                         "movq " pool-append it.reg@ ad-name pool-append ", " pool-append
                         it.gen@ ad-name pool-append '\n' pool-byte
                     end
@@ -57081,7 +57137,7 @@ word ad-mid-make
             while i r.nouts@ < do
                 i r ad-out
                 let it:OperandOut in
-                    it.input@ 0 < it.reg@ 16 >= and if
+                    it.input@ 0 < it.reg@ 16 >= and r.flags@ 16 band not and if
                         "movq " pool-append it.gen@ ad-name pool-append ", " pool-append
                         it.reg@ ad-name pool-append '\n' pool-byte
                     end
@@ -57184,7 +57240,7 @@ end
 # own on the native stack (ad-rsp-ok?).
 word ad-wr?
     let e:Entry r:AsmDecl in
-        ssa-on? not opt-leak @ or if 0 ret end
+        ssa-on? not opt-leak @ or r.flags@ 16 band or if 0 ret end
         r.flags@ 8 band not r.flags@ 4 band or if 0 ret end
         e.flags@ 128 band if 0 ret end
         e rc-asm-small? if 0 ret end
@@ -85501,7 +85557,7 @@ end
 
 #main [*] -> [* | status:int]
 # l2s: the compile (l2s-main), then --time-report's report.
-word main l2s-main tr-report end noinline
+word main l2s-main tr-report l2s-quit end noinline
 
 #l2s-main [*] -> [* | status:int]
 word l2s-main

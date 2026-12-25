@@ -2,6 +2,7 @@
 # (`l2 prof`, tools/l2prof.sl)
 #
 #   args l2prof_run     # -> status; args: a string list, as l2prof's command line
+#   program n samples n l2prof_load     # -> status; then l2prof_frame's words
 #
 # A program built with --profile writes, every millisecond of its CPU
 # time, a sample to l2prof.out: the address it runs at and the return
@@ -39,6 +40,8 @@ global __lp_ssym        # their names (a string list)
 global __lp_sid         # the id of each one's word name
 global __lp_slide       # where the program ran, less where nm says
 global __lp_flat        # every sample's words (ids), innermost first, one after the other
+global __lp_addrs       # and where in each of them it was (a call's last byte)
+global __lp_data        # l2prof.out's bytes
 global __lp_off         # where each sample's words start in __lp_flat
 global __lp_len         # how many words each sample has
 global __lp_end         # why each sample's chain ends
@@ -327,6 +330,7 @@ word __lp_add_chain
                 let idx in
                     k @ 0 > idx prev @ __lp_same_word? and not if
                         __lp_flat @ idx __lp_id_of da_push __lp_flat!
+                        __lp_addrs @ a k @ 8 * + @ k @ if 1 - end da_push __lp_addrs!
                         count count @ 1 + !
                     end
                     prev idx !
@@ -424,6 +428,147 @@ word __lp_base_slide
         1 +
     end
     drop
+end
+
+#__lp_read [*, program, program_len, samples | samples_len] -> [* | status]
+# The profile's samples as words: 0, or 1 when it has none, 2 when the
+# program's symbols cannot be read (said).
+word __lp_read
+    let pa pn sa sn in
+        strlist_new __lp_names! 256 smap_new_borrowed __lp_ids!
+        4096 da_new __lp_flat! 256 da_new __lp_off! 256 da_new __lp_len!
+        256 da_new __lp_end! 256 da_new __lp_first! 4096 da_new __lp_addrs!
+        sa sn file_read ignore
+        let da dn in
+            # (the symbols are read once the profile has samples: a
+            # chain's addresses are kept until then)
+            da dn __lp_peek not if da dn str_free 1 ret end
+            pa pn __lp_symbols not if da dn str_free 2 ret end
+            da dn __lp_header __lp_base_slide
+            da dn __lp_load
+            da __lp_data!
+        end
+        "(self)" __lp_intern drop "(root)" __lp_intern drop "[unknown]" __lp_intern drop
+        "[deeper]" __lp_intern drop "[other stack]" __lp_intern drop "?" __lp_intern drop
+        0
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The samples for another program (lev shows them beside the text)
+# ---------------------------------------------------------------------------
+
+#l2prof_load [*, program, program_len, samples | samples_len] -> [* | status]
+# The profile read: 0, or 1 when it has no samples, 2 when the program's
+# symbols cannot be read (said on stderr).  Its samples are asked for with
+# the words below, until l2prof_free.
+word l2prof_load
+    4096 strbuf_new __lp_out!
+    __lp_read
+end
+
+#l2prof_free [*] -> [*]
+# What l2prof_load read given back.
+word l2prof_free
+    __lp_names @ if __lp_names @ strlist_free 0 __lp_names! end
+    __lp_ids @ if __lp_ids @ smap_free 0 __lp_ids! end
+    __lp_ssym @ if __lp_ssym @ strlist_free __lp_saddr @ da_free __lp_sid @ da_free 0 __lp_ssym! end
+    __lp_flat @ if
+        __lp_flat @ da_free __lp_off @ da_free __lp_len @ da_free __lp_end @ da_free __lp_first @ da_free __lp_addrs @ da_free
+        0 __lp_flat!
+    end
+    __lp_data @ if __lp_data @ hfree 0 __lp_data! end
+    __lp_out @ if __lp_out @ strbuf_free 0 __lp_out! end
+end
+
+#l2prof_samples [*] -> [* | n]
+# How many samples there are, a millisecond of CPU time each.
+word l2prof_samples __lp_nsamples end
+
+#l2prof_frames [* | sample] -> [* | n]
+# How many words the sample was in, each in the next one's.
+word l2prof_frames __lp_len @ swap da_get end
+
+#l2prof_frame [*, sample | k] -> [*, name, name_len | key]
+# The k-th of them (0: where it ran) by its name, and the key of the source
+# line it was at (as l2prof_line_keys makes it; 0: not known, or the
+# program not an -O3 build).
+word l2prof_frame
+    let s k in
+        s k __lp_word __lp_name
+        __lp_addrs @ __lp_off @ s da_get k + da_get __lp_line_key
+    end
+end
+
+#__lp_line_key [* | address] -> [* | key]
+# The key of the line whose code the address is in, by the table before the
+# samples of an -O3 build.
+word __lp_line_key
+    __lp_data @ dup @ __LP_MAGIC_LINES != if 2drop 0 ret end
+    let x d in
+        0 d 24 + @
+        let lo hi in
+            while lo hi < do
+                lo hi + 2 /
+                let mid in d 32 + mid 16 * + @ x <= if mid 1 + lo! else mid hi! end end
+            end
+            lo if d 32 + lo 1 - 16 * + 8 + @ else 0 end
+        end
+    end
+end
+
+#__lp_fnv [*, h, addr | len] -> [* | h]
+word __lp_fnv
+    let a n in n for i in a i + c@ bxor 0x100000001b3 * end end
+end
+wrapping
+
+#__lp_mix [*, h | seen] -> [* | key]
+# The key of a line whose text is hashed, met so often.
+word __lp_mix
+    0x9e3779b97f4a7c15 * bxor
+    dup 32 shr bxor 0xd6e8feb86659fd93 * dup 32 shr bxor
+    0x3fffffffffffffff band 1 bor
+end
+wrapping
+
+#l2prof_line_keys [*, path, path_len, text | text_len] -> [* | keys]
+# The key of each line of a file (a da, the first line's first), as the
+# compiler puts it into an -O3 --profile build (l2s_ssa.sl,
+# line-keys-make): a hash of the file's name, the line's text without the
+# spaces around it, and how many lines above it have the same text.
+word l2prof_line_keys
+    let pa pn a n in
+        # (the name without its directories)
+        pn while dup 0 > if dup 1 - pa + c@ 47 != else 0 end do 1 - end
+        let b in 0xcbf29ce484222325 pa b + pn b - __lp_fnv end
+        n 40 / 64 + da_new n 40 / 64 + hm_new 0
+        let h0 keys seen i in
+            while i n < do
+                a i + n i - 10 index_of_byte dup 0 < if drop n i - end
+                let len in
+                    h0 a i + len __lp_trim __lp_fnv
+                    let h in
+                        seen h hm_get not if drop 0 end nip 1 +
+                        let k in
+                            seen h k hm_set seen!
+                            keys h k __lp_mix da_push keys!
+                        end
+                    end
+                    i len + 1 + i!
+                end
+            end
+            seen hm_free
+            keys
+        end
+    end
+end
+
+#__lp_trim [*, addr | len] -> [*, addr | len]
+# Without the bytes up to a space at both ends.
+word __lp_trim
+    while dup if over c@ 33 < else 0 end do 1 - swap 1 + swap end
+    while dup if 2dup + 1 - c@ 33 < else 0 end do 1 - end
 end
 
 #__lp_nsamples [*] -> [* | n]
@@ -1073,23 +1218,14 @@ word l2prof_run
             sa sn is_file? not if
                 "l2prof: no profile " sa sn str_cat " (run a --profile build first)" str_cat __lp_say_err 2 ret
             end
-            strlist_new __lp_names! 256 smap_new_borrowed __lp_ids!
-            4096 da_new __lp_flat! 256 da_new __lp_off! 256 da_new __lp_len!
-            256 da_new __lp_end! 256 da_new __lp_first!
-            sa sn file_read ignore
-            let da dn in
-                # (the symbols are read once the profile has samples: a
-                # chain's addresses are kept until then)
-                da dn __lp_peek not if
+            pa pn sa sn __lp_read
+            let st in
+                st 1 == if
                     "l2prof: no samples in " sa sn str_cat
                     " (did the program run for at least a millisecond of CPU time?)" str_cat __lp_put __lp_flush 1 ret
                 end
-                pa pn __lp_symbols not if 1 ret end
-                da dn __lp_header __lp_base_slide
-                da dn __lp_load
+                st if 1 ret end
             end
-            "(self)" __lp_intern drop "(root)" __lp_intern drop "[unknown]" __lp_intern drop
-            "[deeper]" __lp_intern drop "[other stack]" __lp_intern drop "?" __lp_intern drop
             __lp_tally __lp_self @ __lp_most
             __lp_nsamples 0 __lp_opt @
             let order total top in

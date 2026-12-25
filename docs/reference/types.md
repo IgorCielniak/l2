@@ -103,6 +103,9 @@ A field of a `struct` may also be
 - `NAME*`, a pointer to a struct (8 bytes); NAME may be the struct itself or one defined
   later;
 - a kind of one cell (`kind`, `enum`, `bits`, a variant's name): 8 bytes;
+- a kind of two cells K when there are words `K@` (`[* | p:ptr] -> [* | v:K]`) and `K!`
+  (`[*, p:ptr | v:K] -> [*]`): 16 bytes, read and written by these. The vectors of
+  `simd.sl` are such kinds (`field pos v4f`);
 - any of the types with a COUNT after it: that many of them, one after the other.
 
 ```l2

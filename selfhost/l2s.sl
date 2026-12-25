@@ -54497,15 +54497,73 @@ word rp-edit
     end
 end
 
+global rp-top     # the session's first process, the shell's child (0: no input yet)
+global rp-head    # shared: its child the session goes on in (0: the one it made last)
+global rp-prev    # the process that made this one, as it was before the last input (0: none)
+
+#rp-drop-prev [*] -> [*]
+# The state before the last input is no longer needed: its process, which
+# only waits, is ended, and the session's first adopts this one (else each
+# input would leave a process, and the next one take longer to start).
+word rp-drop-prev
+    rp-prev @
+    let prev in
+        prev 0 == prev rp-top @ == or rp-head @ 0 == or if ret end
+        0 rp-prev!
+        # (only while it is the parent: its number may be another's now)
+        syscall.getppid prev != if ret end
+        rp-head @ syscall.getpid !
+        prev 9 syscall.kill drop
+    end
+end
+
+#rp-reap [* | pid:int] -> [* | status:int]
+# In the first process: the end of the child the session goes on in, the one
+# made or one adopted since; others' (a program an input left) are passed
+# over.
+word rp-reap
+    16 ct-alloc
+    let pid st in
+        begin
+            st 0 !
+            -1 st 0 0 syscall.wait4
+            let q in
+                q 0 < q -4 != and if 0 ret end
+                q rp-head @ @ dup 0 == if drop pid end == if st @ ret end
+            end
+        again
+    end
+end
+
 #rp-fork [*] -> [* | child:int]
 # What follows runs in a child process (1) that goes on as the prompt
 # when it succeeds; when it fails (an error ends l2s) the parent, as it
-# was before, goes on (0, its stack emptied).
+# was before, goes on (0, its stack emptied).  Three processes at most: the
+# first, the prompt before the input and the input's.
 word rp-fork
-    syscall.fork
-    dup 0 == if drop 1 ret end
-    dup 0 < if drop 1 ret end
-    rp-wait
+    syscall.getpid
+    let me in
+        rp-top @ 0 == if
+            me rp-top!
+            0 4096 3 0x21 -1 0 syscall.mmap dup 0 < if drop 0 end rp-head!
+            # (PR_SET_CHILD_SUBREAPER)
+            rp-head @ if 36 1 0 0 0 syscall.prctl 0 < if 0 rp-head! end end
+        else
+            rp-drop-prev
+        end
+        me rp-top @ == rp-head @ 0 != and
+        let first in
+            first if rp-head @ 0 ! end
+            syscall.fork
+            dup 0 == if
+                drop me rp-prev!
+                first if rp-head @ syscall.getpid ! end
+                1 ret
+            end
+            dup 0 < if drop 1 ret end
+            first if rp-reap else rp-wait end
+        end
+    end
     let st in
         st 0x7f band 0 == st 8 shr 255 band 0 == and if 0 exit end
         ct-sp ct-stack !

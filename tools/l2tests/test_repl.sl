@@ -388,3 +388,39 @@ f9 puti cr
     err "error" assert-not-contains
     out "l2> 6\nl2> 7\nl2> l2> l2> 6\nl2> 15\nl2> " assert-contains
 end
+
+#proc-tree [* | pid] -> [* | n]
+# The process and those below it, counted.
+word proc-tree
+    1
+    let pid n in
+        "/proc/" pid int>s str_cat "/task/" str_cat pid int>s str_cat "/children" str_cat file_read not if 2drop 1 ret end
+        ' ' split_char
+        let kids in
+            kids strlist_len for i in
+                kids i strlist_get parse_int if dup 0 > if proc-tree n + n! else drop end else drop end
+            end
+        end
+        n
+    end
+end
+
+test "a long session keeps no process for each input, and an error leaves the state before it"
+    "--repl" pty-start
+    let p in
+        "word n0 0 end\r"
+        20 for i in
+            "word n" str_cat i 1 + int>s str_cat " n" str_cat i int>s str_cat " 1 + end\r" str_cat
+        end
+        let keys nkeys in p keys nkeys pty-send end
+        p 8 + @ proc-tree 3 <= assert-true
+        p "word n20 0 0 / end nosuchword\r" pty-send
+        p "n20 1000 + puti cr\r" pty-send
+        p pty-text "\n1020\n" assert-contains
+        p "0 0 /\r" pty-send
+        p "n19 2000 + puti cr\r" pty-send
+        p pty-text "\n2019\n" assert-contains
+        p 8 + @ proc-tree 3 <= assert-true
+        p pty-end 0 assert=
+    end
+end

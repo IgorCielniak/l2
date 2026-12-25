@@ -497,3 +497,23 @@ test "the two formats of l2prof.out"
         end
     end
 end
+
+test "tests run in processes of their own are sampled too"
+    "t.sl" "import test.sl
+word slow let n in 0 n for i in i 7 % + end end end
+noinline
+test \"a\" 40000000 slow 0 assert> end
+test \"b\" 40000000 slow 0 assert> end
+" write-scratch
+    let sa sn in
+        "t_prof" scratch-path
+        let ea en in
+            scratch l2s-in sa sn ea en "native" "" profile-build
+            ea en in-scratch "the tests" ok
+            ea en " l2prof.out" str_cat l2prof "l2prof" ok
+            out " slow " assert-contains
+            out "__l2t_body_0" assert-contains
+            out "__l2t_body_1" assert-contains
+        end
+    end
+end

@@ -12,6 +12,9 @@ l2c's said `(l2c)`).
 - `-O3`: `streq` with a literal of up to 16 bytes, and `memeq` of a known length up to 16, compare the bytes in place (a chain of `streq`s that looks up keywords takes 35 % less time).
 - `-O3`: `memmove` and `memcpy` of a known length up to 32 bytes (a literal's up to 16, a small struct) are loads and stores in place of a call (moving 24-byte records about and putting short texts together takes a third of the time).
 - `-O3`: a match on strings compares their last bytes 4 or 2 at a time, not one by one (looking up keywords takes 12 % less time).
+- lev: typing in a large L2 file keeps only the undo history (0.16 KB a letter in a file of 5000 lines, 12 before).
+- The language server (`l2 lsp`) no longer grows with each change and request (14 KB a change in a file of 5000 lines before).
+- Fixed: the language server ended after some tens of outlines (documentSymbol) of a large file.
 - bigint.sl: `big_mul` of two numbers over 200 digits works by halves (Karatsuba): 0.6 of the time at 1000 digits, a fourth at 10,000, a seventh at 45,000; large `big_pow`s gain as much.
 - Entering and leaving a `try` takes half the time (28 -> 13 ns), a throw that is caught 0.5 to 0.7.
 - A task's `yield` takes 0.55 of the time (40 -> 23 ns), a generator's `gen_yield` 0.7.

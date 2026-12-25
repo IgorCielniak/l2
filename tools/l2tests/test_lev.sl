@@ -8,6 +8,8 @@
 #   build/l2tests/test_lev
 
 import ./tools_support.sl
+import pty.sl
+import poll.sl
 
 global __lev_tool           # the editor this test built (a path), or 0
 global __lev_init           # the script lev runs with -u (a scratch file's name), or 0
@@ -2269,6 +2271,55 @@ echo '{\"severity\":\"warning\",\"code\":\"\",\"message\":\"fast\",\"path\":\"'$
         out "\nstart .lev-a.sl\nstart .lev-a.sl\ndone\nstart .lev-a.sl\nstart .lev-b.sl\ndone\nstart .lev-b.sl\n" assert-ends-with
         out "\n.lev-" assert-not-contains
     end
+end
+
+#rss-kb [* | pid] -> [* | kb]
+# The process's resident size.
+word rss-kb
+    "/proc/" rot int>s str_cat "/statm" str_cat file_read ignore 32 split_char 1 strlist_get parse_int drop 4 *
+end
+
+#type-keys [*, fd, key, key_len | n] -> [*]
+# The key sent n times, each once what the one before drew was read.
+word type-keys
+    let fd ka kn n in
+        65536 halloc
+        let buf in
+            n for
+                fd ka kn write_all kn assert=
+                fd POLLIN 2000 wait_fd 0 > if fd buf 65536 syscall.read drop end
+            end
+            buf hfree
+        end
+    end
+end
+
+test "on a pseudo-terminal: typing in a large L2 file keeps little more than the undo history"
+    65536 strbuf_new "import stdlib.sl\n" strbuf_append
+    900 for i in
+        "\n#word" strbuf_append i strbuf_append_int " [* | n] -> [* | m]\n# A number, and some more of it, for the length of the text.\nword word"
+        strbuf_append i strbuf_append_int "\n    dup 3 > if 1 + else 2 * end\nend\n" strbuf_append
+    end
+    "long.sl" rot strbuf_detach write-scratch 2drop
+    lev-cmd "-u" cmd_arg "NONE" cmd_arg "long.sl" cmd_arg "L2_ROOT" root cmd_env
+    "XDG_STATE_HOME" "state" scratch-path cmd_env scratch cmd_cwd
+    40 120 pty_spawn
+    let pid fd in
+        pid 0 assert>
+        400 sleep_ms
+        fd "7G4li" 1 type-keys
+        fd "x" 150 type-keys
+        pid rss-kb
+        fd "x" 600 type-keys
+        # (a letter's undo is 160 bytes; the text is 120 KB)
+        pid rss-kb swap - 500 assert<
+        fd "\e" 1 type-keys 100 sleep_ms
+        fd ":wq\r" 1 type-keys
+        fd 2000 pty_read_all 2drop
+        pid wait_code 0 assert=
+        fd close ignore
+    end
+    "long.sl" read-scratch "x" 750 str_repeat assert-contains
 end
 
 #fuzz-pieces [*] -> [* | list]

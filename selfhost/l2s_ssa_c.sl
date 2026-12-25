@@ -15164,6 +15164,9 @@ word ir_scratch_holds?
     0 0 0 0
     let L:IrLower scratch slot i a o n in
         "ir_scratch_slots" drop ir_pass_off if 0 ret end
+        # (r11 and r15 are written by no other name but one that starts as
+        # theirs; rax by eax and al too)
+        scratch 3 "rax" s= if 0 ret end
         L.out@ FunctionEmitter.text@
         let text:StrVec in
             scratch c-strlen slot c-strlen
@@ -17285,7 +17288,28 @@ word ir_emit_flags
     end end
 end
 
+#ir_defers_from? [*, L:IrLower, edge:IrEdge | loc:int] -> [* | flag:flag]
+# The edge goes to the block the frame starts at, which itself moves one of
+# the edge's arguments from that place.
+word ir_defers_from?
+    let L:IrLower edge:IrEdge loc in
+        L.frame_head@ 0 < if 0 ret end
+        L.is_head@ edge.target@ 3 shl + @ 0 == L.frame_at_head@ not or if 0 ret end
+        edge.args.len@ upto i in
+            L.frame_defer@ i 3 shl + @ if
+                edge.args.data@ i 3 shl + @
+                let a in
+                    L.b@ a 0 ir_is_const not if L a ir_has_loc not if 1 else L.loc@ a 3 shl + @ loc == end if 1 ret end end
+                end
+            end
+        end
+        0
+    end
+end
+
 #ir_moves_early_ok [*, L:IrLower, edge:IrEdge | other:IrEdge] -> [* | r:flag]
+# The edge's moves can be done before the branch: nothing the other way still
+# reads is where they write.
 word ir_moves_early_ok
     0 0 0 0 0 0 0 0 0
     let L:IrLower edge:IrEdge other:IrEdge head t:IrBlock at i p a v r:IntVec k in
@@ -17305,6 +17329,7 @@ word ir_moves_early_ok
             L.b@ a 0 ir_is_const not if L a ir_has_loc not if 1 else L.loc@ a 3 shl + @ L.loc@ p 3 shl + @ == end else 0 end if
                 i 1 + i! continue
             end
+            L other L.loc@ p 3 shl + @ ir_defers_from? if 0 ret end
             0 v!
             while v L.nvals@ < do
                 # (one in the place, or saved in it)
@@ -19498,8 +19523,24 @@ word ir_flatten_word
         def.l2s_refused@ if
             def.l2s_refused@ 1 == if "l2s: code it writes as text (a match, a { } list, a label or goto, here)" drop elif def.l2s_refused@ 6 == if "l2s: a definition inside it" drop elif def.l2s_refused@ 7 == if "l2s: an asm body inside it" drop else "l2s: ops the form does not take" drop end str_dup b.fail!
         end
-        def ir_body_facts drop
-        def.l2s_refused@ not if b def.body.addr ops fr.stack.addr 0 0 ir_flatten 0 != else 0 end ok!
+        def ir_body_facts 2 band if
+            # (a jmp ends the word's frame, and the code after a get_addr,
+            # where it may go, works in it)
+            def.body.len@ upto i in
+                def.body.data@ i Op.[]
+                let op:Op in
+                    op.kind@ 1 == op.data@ 0 != and if b op ir_op_word else 0 end
+                    let w:Word in
+                        w 0 != b.fail@ 0 == and if
+                            w ir_returns_twice if
+                                b tx-begin "calls " tx-append w.name@ tx-cstr ", which returns twice, and jumps" tx-append tx-string ir_fail
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        def.l2s_refused@ b.fail@ or not if b def.body.addr ops fr.stack.addr 0 0 ir_flatten 0 != else 0 end ok!
         fr.stack.addr vec-free
         ops.len@ 256 u< if 2 elif ops.len@ 1024 u< if 4 elif ops.len@ 4096 u< if 8 else 16 end ops.len@ * 16 + b.values_hint!
         ok cstk fr ! ret

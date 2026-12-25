@@ -984,6 +984,32 @@ word main argc if \"abc\" vm puti cr end 0 end
     end
 end
 
+# (more values in the frame, more moves between places: what few programs
+# have with all of them)
+test-each "-O3 with few registers: the corners are right" ( "0" ) ( "1" ) ( "2" ) ( "3" ) ( "4" ) ( "6" )
+    let n nn in
+        l2s "tests/optimizer/ir_corners.sl" cmd_arg "-O3 --no-cache -o" args "few" scratch-path cmd_arg
+        "L2_IR_REGS" n nn cmd_env run
+        "compiling" ok
+        "few" scratch-path stdout-of "tests/optimizer/ir_corners.expected" root-path file_read drop assert-str=
+    end
+end
+
+# (the word itself is not reached any more: only its copy would be written)
+test-each "a word with a copy for an address or a quotation: an unknown name in it is an error at its place"
+    ( "f call" "&sq" ) ( "f qcall" "q( 3 + )" )
+    let r rn a an in
+        "unk.sl" "import stdlib.sl\nimport quot.sl\nword sq dup * end\nword b let x f in x " r rn str_cat " nosuch end end\nword main 3 " str_cat
+        a an str_cat " b puti 0 end\n" str_cat write-scratch
+        let src srcn in
+            l2s src srcn cmd_arg "-O2 --no-cache -o" args "unk" scratch-path cmd_arg run
+            code 1 assert=
+            err "error[emission-unknown-word]: unknown word 'nosuch'" assert-contains
+            err "unk.sl:4:" assert-contains
+        end
+    end
+end
+
 test "-O3: a copy of a few bytes is loads and stores, a literal's numbers"
     "cp.sl" "import stdlib.sl
 word f let p in p \"abcd\" memmove p 4 + \"ef\" memmove p 8 + p 5 memmove end end noinline
@@ -1021,28 +1047,25 @@ word main \"while\" f puti \"if\" f puti \"whale\" f puti cr 0 end
     end
 end
 
-# (more values in the frame, more moves between places: what few programs
-# have with all of them)
-test-each "-O3 with few registers: the corners are right" ( "0" ) ( "1" ) ( "2" ) ( "3" ) ( "4" ) ( "6" )
-    let n nn in
-        l2s "tests/optimizer/ir_corners.sl" cmd_arg "-O3 --no-cache -o" args "few" scratch-path cmd_arg
-        "L2_IR_REGS" n nn cmd_env run
-        "compiling" ok
-        "few" scratch-path stdout-of "tests/optimizer/ir_corners.expected" root-path file_read drop assert-str=
-    end
+# (its frame, for the values more than the registers hold, ends at the jmp)
+test "-O3: a word that jumps back to a get_addr of its own is compiled as at -O2"
+    "jb.sl" "import stdlib.sl
+import gvars.sl
+sized_global g 256
+word main
+    14 for i in g i 8 * + i 7 * argc + ! end
+    5 get_addr
+    g @ g 8 + @ g 16 + @ g 24 + @ g 32 + @ g 40 + @ g 48 + @ g 56 + @ g 64 + @ g 72 + @ g 80 + @ g 88 + @ g 96 + @
+    12 for i in 2dup * g 200 + swap +! rot end
+    + + + + + + + + + + + + puti cr
+    swap 1 - dup 0 > if swap dup jmp else drop drop end
+    0
 end
-
-# (the word itself is not reached any more: only its copy would be written)
-test-each "a word with a copy for an address or a quotation: an unknown name in it is an error at its place"
-    ( "f call" "&sq" ) ( "f qcall" "q( 3 + )" )
-    let r rn a an in
-        "unk.sl" "import stdlib.sl\nimport quot.sl\nword sq dup * end\nword b let x f in x " r rn str_cat " nosuch end end\nword main 3 " str_cat
-        a an str_cat " b puti 0 end\n" str_cat write-scratch
-        let src srcn in
-            l2s src srcn cmd_arg "-O2 --no-cache -o" args "unk" scratch-path cmd_arg run
-            code 1 assert=
-            err "error[emission-unknown-word]: unknown word 'nosuch'" assert-contains
-            err "unk.sl:4:" assert-contains
-        end
+" write-scratch
+    let src srcn in
+        src srcn "jb" scratch-path "-O3" compile
+        "jb" scratch-path cmd_new run
+        "jumping back" ok
+        out "559\n559\n559\n559\n559\n" assert-str=
     end
 end

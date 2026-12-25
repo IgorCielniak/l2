@@ -924,14 +924,188 @@ word drop-commented-args
     end
 end
 
+# What mem-move reads: the region, the memfd it goes to, and PAGEMAP_SCAN's
+# request (struct pm_scan_arg) with the runs of pages it found.
+struct MemMove
+    field base ptr
+    field fd int
+    field pagemap int
+    field size int
+    field flags int
+    field start ptr
+    field end ptr
+    field walk_end ptr
+    field vec ptr
+    field vec_len int
+    field max_pages int
+    field inverted int
+    field mask int
+    field anyof int
+    field returned int
+    field runs 8 12288      # (start, end, what they are), 4096 of them
+end
+
+#mem-move [* | m:MemMove] -> [* | ok:flag]
+# The region's pages in use written to the memfd, then the memfd mapped
+# in the region's place (0: nothing done, the memfd cannot take them; 2: it
+# could not be mapped).  In one piece of assembly that writes no memory of
+# the region: the stacks of what runs may be there.  (The offsets are
+# MemMove's.)
+:asm mem-move [* | m:MemMove:rdi] -> [* | ok:rax] {
+    push rbx
+    push rbp
+    push r14
+    push r15
+    mov rbx, rdi
+.scan:
+    mov eax, 16                 ; ioctl(pagemap, PAGEMAP_SCAN, &size)
+    mov rdi, [rbx + 16]
+    mov esi, 0xC0606610
+    lea rdx, [rbx + 24]
+    syscall
+    test rax, rax
+    js .no
+    mov r14, rax
+    lea r15, [rbx + 120]
+.run:
+    test r14, r14
+    jz .scanned
+    mov rbp, [r15]
+.write:
+    mov rdx, [r15 + 8]
+    sub rdx, rbp
+    jbe .written
+    mov eax, 18                 ; pwrite64
+    mov rdi, [rbx + 8]
+    mov rsi, rbp
+    mov r10, rbp
+    sub r10, [rbx]
+    syscall
+    test rax, rax
+    jle .no
+    add rbp, rax
+    jmp .write
+.written:
+    add r15, 24
+    dec r14
+    jmp .run
+.scanned:
+    mov rax, [rbx + 56]         ; (as far as the runs had room for)
+    cmp rax, [rbx + 48]
+    jae .map
+    cmp rax, [rbx + 40]
+    jbe .no
+    mov [rbx + 40], rax
+    jmp .scan
+.map:
+    xor ebp, ebp                ; (four views, one after the other: see heap-init)
+    xor r9d, r9d
+    mov r14, 0x34f800000
+    mov edx, 3
+.view:
+    mov eax, 9                  ; mmap(MAP_SHARED | MAP_FIXED)
+    mov rdi, [rbx]
+    add rdi, r9
+    mov rsi, r14
+    mov r10d, 0x11
+    mov r8, [rbx + 8]
+    syscall
+    test rax, rax
+    js .lost
+    inc ebp
+    mov edx, 3
+    cmp ebp, 2
+    je .data
+    ja .heap
+    mov r9, 0x34f800000
+    mov r14d, 0x10000000
+    mov edx, 7
+    jmp .view
+.data:
+    mov r9, 0x35f800000
+    mov r14d, 0x40000000
+    jmp .view
+.heap:
+    cmp ebp, 3
+    ja .done
+    mov r9, 0x39f800000
+    mov r14, 0x400000000
+    jmp .view
+.done:
+    mov eax, 1
+    jmp .out
+.lost:
+    mov eax, 2
+    jmp .out
+.no:
+    xor eax, eax
+.out:
+    pop r15
+    pop r14
+    pop rbp
+    pop rbx
+}
+;
+
+#mem-share [*] -> [*]
+# The region, private so far (mem-fd -2: pages of its own cost less than a
+# memfd's, and large tables have large ones), shared through a memfd: for
+# the helper calling C functions at compile time, and before compile-time
+# code maps memory or starts a thread.
+word mem-share
+    mem-fd @ -2 != if ret end
+    mem-fd -1 !
+    0 MemMove.size 3 0x22 -1 0 syscall.mmap
+    dup 0 < if drop ret end
+    "l2s\0" drop 1 syscall.memfd_create
+    mem-pagemap
+    let m:MemMove fd pm in
+        fd 0 >= pm 0 >= and if fd 0x79f800000 syscall.ftruncate 0 == else 0 end if
+            l2s-base @ m.base! fd m.fd! pm m.pagemap!
+            96 m.size! l2s-base @ m.start! l2s-base @ 0x79f800000 + m.end!
+            m MemMove.runs.offset + m.vec! 4096 m.vec_len!
+            # (PAGE_IS_PRESENT and PAGE_IS_SWAPPED)
+            0x18 m.anyof! 0x18 m.returned!
+            m mem-move
+            dup 2 == if 2 "l2s: cannot map memory\n" syscall.write drop 1 exit end
+            if mem-fd fd ! tables-guard end
+        end
+        pm 0 >= if pm syscall.close drop end
+        fd 0 >= mem-fd @ 0 < and if fd syscall.close drop end
+        m MemMove.size syscall.munmap drop
+    end
+end
+
+#mem-pagemap [*] -> [* | fd:int]
+# This process's page map (below 0: none).
+word mem-pagemap "/proc/self/pagemap\0" drop 0x80000 0 syscall.open end
+
+#mem-shareable? [*] -> [* | flag:flag]
+# mem-share can find the pages in use: the kernel has PAGEMAP_SCAN (Linux
+# 6.7) and /proc is there.
+word mem-shareable?
+    mem-pagemap
+    dup 0 < if drop 0 ret end
+    14 8 * alloc
+    let pm q in
+        q 112 0 fill-bytes
+        q 96 ! q 16 + 0x400000 ! q 24 + 0x401000 ! q 80 + 0x18 !
+        pm 0xC0606610 q syscall.ioctl 0 >=
+        q 112 free
+        pm syscall.close drop
+    end
+end
+
 word heap-init
-    # (shared through a memfd, for the helper calling C functions at
-    # compile time; private when it cannot be)
+    # (private when it can be shared later: see mem-share; else shared
+    # through a memfd, for the helper calling C functions at compile time;
+    # private when it cannot be)
     # (--repl: private, each input's process a copy of the prompt's)
     0
     argc for argv argc r@ - 8 * + @ dup strlen "--repl" s= or end
-    argv @ 1 syscall.memfd_create
-    let repl fd in
+    dup if 0 else mem-shareable? end
+    dup if -1 else argv @ 1 syscall.memfd_create end
+    let repl later fd in
         fd 0 >= repl and if fd syscall.close drop -1 fd! end
         fd 0 >= if
             fd 0x79f800000 syscall.ftruncate 0 != if fd syscall.close drop -1 fd! end
@@ -963,11 +1137,22 @@ word heap-init
                     2 "l2s: cannot map memory\n" syscall.write drop
                     1 exit
                 end
-                mem-fd -1 !
+                mem-fd later if -2 else -1 end !
+                later if tables-huge end
             end
             tables-guard
         end
     end
+end
+
+#tables-huge [*] -> [*]
+# The tables a big program fills in large pages past their first 4 MiB
+# (a page costs as much as ten small ones, of its 512).
+word tables-huge
+    ct-heap 0x400000 + 0x7f800000 14 syscall.madvise drop
+    code 0x400000 + 0x7f800000 14 syscall.madvise drop
+    srcbuf 0x400000 + 0x3f800000 14 syscall.madvise drop
+    cl-tab 0x400000 + 0x3800000 14 syscall.madvise drop
 end
 
 inline :asm cur [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x0] } ;          # the next byte of the source
@@ -28368,6 +28553,7 @@ end
 # The heap's bounds, its list of free ranges, the trap's stacks and the
 # trap (at code-limit + 0x200).
 word cth-init
+    mem-share
     cth-block @ 0 == if
         cth-block 0x60000 zero-pages !
         cth-free "cth-free" grow-table !
@@ -39677,6 +39863,7 @@ word helper-init
     helper-in @ helper-hook @ or if
         ret
     end
+    mem-share
     mem-fd @ 0 < if
         "cannot call C functions at compile time: l2s's memory cannot be shared" fail-tok
     end

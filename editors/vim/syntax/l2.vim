@@ -99,6 +99,9 @@ syn match l2TypeName /[^ \t()\[\]{};,#"'`]\+/ contained
 " column: a program's own word may have the name)
 syn match l2Structure /^\s*\zs\%(enum\|variant\)\ze\s/ nextgroup=l2TypeName skipwhite
 syn match l2Structure /^bits\ze\s/ nextgroup=l2TypeName skipwhite
+" (template.sl's `template NAME(T)` and `make NAME TEMPLATE(ARG)`)
+syn match l2Structure /^\s*\zstemplate\ze\s\+[^ \t()]\+\s*(/ nextgroup=l2TypeName skipwhite
+syn match l2Structure /^\s*\zsmake\ze\s\+[^ \t()]\+\s\+[^ \t()]\+\s*(/ nextgroup=l2TypeName skipwhite
 syn match l2Field /\%(^\s*\%(variant\s.*\s\)\=\)\@<=case\ze\s/ nextgroup=l2ConstName skipwhite
 syn keyword l2Field field cfield nextgroup=l2FieldName skipwhite
 syn match l2FieldName /[^ \t()\[\]{};,#"'`]\+/ contained nextgroup=l2FieldType skipwhite

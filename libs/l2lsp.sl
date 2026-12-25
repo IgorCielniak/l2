@@ -624,6 +624,15 @@ word __ll_type_name?
     end
 end
 
+#__ll_template_def? [* | def] -> [* | flag]
+# Whether the definition is a template's (its keyword).
+word __ll_template_def?
+    let d in
+        d 0 < if 0 ret end
+        d 3 ll_def __ll_ftext d 5 ll_def - swap d 5 ll_def + swap "template" starts_with?
+    end
+end
+
 #__ll_struct [*, prefix, prefix_len, file, i | keyword] -> [* | j]
 # A struct's definitions, from its keyword at token i: the struct, its
 # size (and align), and its fields' words; the token after its end.
@@ -634,7 +643,11 @@ word __ll_struct
             s f _ll_ftoks ll_ntoks >= if s ret end
             pa pn f s __ll_tok_text __ll_name
             let na nn in
-                na nn LD_STRUCT f f _ll_ftoks s 0 ll_tok f _ll_ftoks i 0 ll_tok 0 0 __ll_add_def
+                na nn ll_find let was in
+                    na nn LD_STRUCT f f _ll_ftoks s 0 ll_tok f _ll_ftoks i 0 ll_tok 0 0 __ll_add_def
+                    # (in a template its name is the template)
+                    was __ll_template_def? if ll_names @ na nn was smap_set ll_names! end
+                end
                 pa pn na nn ".size" __ll_name_with LD_FIELD f f _ll_ftoks s 0 ll_tok
                 f _ll_ftoks i 0 ll_tok "[*] -> [* | bytes]" __ll_add_def
                 kw 0 > if
@@ -854,6 +867,28 @@ word __ll_kind?
                 f j __ll_tok_kind LK_WORD ==
                 f _ll_ftoks f j __ll_next 2 ll_tok line == and
             end
+        end
+    end
+end
+
+#__ll_template? [*, file | i] -> [* | flag]
+# Whether token i starts template.sl's `template NAME(T)` or `make NAME
+# TEMPLATE(ARG)`: the first of its line (a program's own word may have the
+# name).
+word __ll_template?
+    let f i in
+        f i __ll_tok_kind LK_WORD != if 0 ret end
+        f i __ll_tok_text "template" streq if 1 elif f i __ll_tok_text "make" streq if 2 else 0 end
+        let names in
+            names 0 == if 0 ret end
+            i 0 > if f _ll_ftoks i 1 - 2 ll_tok f _ll_ftoks i 2 ll_tok == if 0 ret end end
+            names for
+                f i __ll_next i!
+                i f _ll_ftoks ll_ntoks >= if 0 ret end
+                f i __ll_tok_kind LK_WORD != if 0 ret end
+            end
+            f i __ll_next i!
+            i f _ll_ftoks ll_ntoks < if f i __ll_tok_text "(" streq else 0 end
         end
     end
 end
@@ -1101,6 +1136,7 @@ word __ll_scan
                         ta tn "const" streq if pa pn f i LD_CONST __ll_simple end
                         f i __ll_embed? if pa pn f i __ll_embed end
                         f i __ll_kind? if pa pn f i LD_STRUCT __ll_simple end
+                        f i __ll_template? if pa pn f i LD_STRUCT __ll_simple end
                         ta tn "global" streq ta tn "sized_global" streq or if pa pn f i LD_GLOBAL __ll_simple end
                         ta tn "extern" streq if pa pn f i __ll_extern end
                         ta tn "callback" streq if pa pn f i __ll_callback end
@@ -1328,6 +1364,7 @@ word __ll_def_word?
         a n "kind" streq or a n "global" streq or a n "sized_global" streq or a n "extern" streq or
         a n "callback" streq or a n "struct" streq or a n "cstruct" streq or a n "cunion" streq or
         a n "import" streq or a n "enum" streq or a n "bits" streq or a n "variant" streq or
+        a n "template" streq or a n "make" streq or
     end
 end
 
@@ -1342,7 +1379,7 @@ end
 #__ll_def_reads [*, addr | len] -> [* | n]
 # How many tokens after the word (one of a name's definition) make it.
 word __ll_def_reads
-    let a n in a n "import" streq a n "embed" streq or a n "kind" streq or if 3 else 1 end end
+    let a n in a n "import" streq a n "embed" streq or a n "kind" streq or a n "make" streq or a n "template" streq or if 3 else 1 end end
 end
 
 #__ll_quiet_before? [*, i | line] -> [* | flag]
@@ -2252,7 +2289,7 @@ word __ll_walk_loop
             let named in
                 named if w.locals@ w.file@ i 1 + __ll_tok_text strlist_push w.locals! end
                 a n "upto" streq a n "range" streq or named not and if w "i" __ll_walk_push end
-                "foreach da_foreach foreach_gen" a n __ls_word_in? if w "x" __ll_walk_push end
+                "foreach da_foreach foreach_gen" a n __ls_word_in? a n ".foreach" ends_with? or if w "x" __ll_walk_push end
                 a n "strlist_foreach" streq if w "addr" __ll_walk_push w "len" __ll_walk_push end
                 a n "foreachwith" streq if i 2 + ret end
                 named if i 3 + else i 1 + end
@@ -2713,6 +2750,8 @@ global ls_text          # the text analysed last (a string; 0: none)
 global ls_text_n
 global ls_made_from     # the analysis's definitions from this one on are those (see __ls_add_made)
 global ls_makers        # and what made each (a string list)
+global ls_made_docs     # the documentation compile-time code gave each (a string list, "": none)
+global ls_written       # where each is written, as a template's word: file, place (file -1: nowhere else)
 
 #__ls_keyword_list [*] -> [*, addr | len]
 # The keywords, a space between.
@@ -2832,6 +2871,33 @@ word _ls_line_start
     end
 end
 
+#__ls_model_place [* | place] -> [*, file | at]
+# A {file line column} of the model in the analysis: the file (-1: not one of
+# its) and the offset.
+word __ls_model_place
+    let by in
+        by if by "file" json_get json_str __ls_file_index else -1 end
+        let f in
+            f 0 < if -1 0 ret end
+            f f __ll_ftext f by "line" json_get json_int 1 - 0 max _ls_line_start
+            by "column" json_get json_int 1 - 0 max __ls_chars
+        end
+    end
+end
+
+#__ls_written_at [* | def] -> [*, file | at]
+# Where the definition is written: a template's word for one a make made, else
+# its own place.
+word __ls_written_at
+    let d in
+        d ls_made_from @ >= if
+            ls_written @ d ls_made_from @ - 2 * da_get
+            let f in f 0 >= if f ls_written @ d ls_made_from @ - 2 * 1 + da_get ret end end
+        end
+        d 3 ll_def d 4 ll_def
+    end
+end
+
 #__ls_add_made [*, uri | uri_len] -> [*]
 # The definitions compile-time code made, by the last good compile of the
 # document, added to its analysis (those it has not found itself): each at
@@ -2841,8 +2907,10 @@ word __ls_add_made
     ls_makers @ if
         ls_makers @ strlist_len upto ls_makers @ swap strlist_get str_free end
         ls_makers @ strlist_free
+        ls_made_docs @ strlist_len upto ls_made_docs @ swap strlist_get str_free end
+        ls_made_docs @ strlist_free ls_written @ da_free
     end
-    strlist_new ls_makers!
+    strlist_new ls_makers! strlist_new ls_made_docs! 16 da_new ls_written!
     ls_models @ -rot smap_get rot drop not if drop ret end
     let model in
         model json_len upto
@@ -2853,8 +2921,7 @@ word __ls_add_made
                     na nn ll_find 0 < if by "file" json_get json_str __ls_file_index else -1 end
                     let f in
                         f 0 >= if
-                            f __ll_ftext f by "line" json_get json_int 1 - 0 max _ls_line_start
-                            by "column" json_get json_int 1 - 0 max __ls_chars
+                            by __ls_model_place nip
                             let at in
                                 f at ll_tok_index 0 >= if
                                     d __ls_made_effect
@@ -2864,6 +2931,9 @@ word __ls_add_made
                                         ea en str_free
                                     end
                                     ls_makers @ by "name" json_get json_str str_copy strlist_push ls_makers!
+                                    ls_made_docs @ d "doc" json_get json_str str_copy strlist_push ls_made_docs!
+                                    d "written" json_get __ls_model_place
+                                    let wf wat in ls_written @ wf da_push wat da_push ls_written! end
                                 end
                             end
                         end
@@ -2999,10 +3069,11 @@ end
 #__ls_def_location [* | def] -> [* | location]
 # Where the definition is: its name token.
 word __ls_def_location
-    let d in
-        d 3 ll_def __ls_uri_of
+    __ls_written_at
+    let f at in
+        f __ls_uri_of
         let ua un in
-            ua un d 3 ll_def d 3 ll_def d 4 ll_def ll_tok_index __ls_tok_range
+            ua un f f at ll_tok_index __ls_tok_range
             lsp_location
             ua un str_free
         end
@@ -3369,7 +3440,8 @@ word ls_hover
                         d 2 ll_def LD_MEMBER == if
                             d __ll_member_value if sb "\n\n= " strbuf_append swap strbuf_append_int drop else drop end
                         end
-                        d ll_doc
+                        d ls_made_from @ >= if ls_made_docs @ d ls_made_from @ - strlist_get else "" end
+                        dup if str_copy else 2drop d ll_doc end
                         let da dn in
                             dn if sb "\n\n" strbuf_append da dn strbuf_append drop end
                             da dn str_free
@@ -3518,7 +3590,9 @@ word ls_completion
             "match" "match\n    $0\nend" __ls_snippet
             "enum" "enum ${1:Name} $0 end" __ls_snippet
             "bits" "bits ${1:Name} $0 end" __ls_snippet
-            "variant" "variant ${1:Name}\n    case ${2:name} $0\nend" __ls_snippet arr swap !
+            "variant" "variant ${1:Name}\n    case ${2:name} $0\nend" __ls_snippet
+            "template" "template ${1:Name}(${2:T})\n    $0\nend" __ls_snippet
+            "make" "make ${1:Ints} ${2:Vec}(${3:int})$0" __ls_snippet arr swap !
             p lsp_param_uri __ls_analyse if
                 # (the loops' names the position is inside)
                 ll_doc_text @ ll_doc_n @ p lsp_param_pos lsp_offset __ls_loop_names

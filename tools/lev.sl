@@ -15738,7 +15738,7 @@ word ex-fold ex-range fold-create end command "fold"
 
 #def-head? [*, addr | len] -> [* | flag]
 # Whether an L2 line starts a definition that goes on past it: word,
-# inline word, macro, :asm, struct, enum, bits, variant (at its start, not
+# inline word, macro, :asm, struct, enum, bits, variant, template (at its start, not
 # ended on it).
 word def-head?
     rtrim
@@ -15747,6 +15747,7 @@ word def-head?
         a n "macro " starts_with? or a n "struct " starts_with? or
         a n ":asm " starts_with? or
         a n "enum " starts_with? or a n "bits " starts_with? or a n "variant " starts_with? or
+        a n "template " starts_with? or
         not if 0 ret end
         a n " end" ends_with? if 0 ret end
         a n ":asm " starts_with? a n "}" ends_with? and if 0 ret end
@@ -17531,12 +17532,12 @@ word number?
 end
 
 #form-word? [*, line, line_len, at, addr | len] -> [* | flag]
-# Whether the word at byte at of the line is one of enum.sl's: enum, bits or
-# variant starting the line (bits in the first column only: a program's own
+# Whether the word at byte at of the line is one of enum.sl's or template.sl's:
+# enum, bits, variant or template starting the line (bits in the first column only: a program's own
 # word may have the name), or a case starting it or on a variant's.
 word form-word?
     let l ln at a n in
-        a n "enum" streq a n "variant" streq or a n "case" streq or if
+        a n "enum" streq a n "variant" streq or a n "case" streq or a n "template" streq or if
             l at trim nip 0 == if 1 ret end
             a n "case" streq l ln ltrim "variant " starts_with? and ret
         end

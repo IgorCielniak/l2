@@ -104,6 +104,21 @@ variant Shape
     case dot
 end
 
+template Box(T) needs T.eq
+    struct Box field v T end
+    word Box.each
+        1
+    end
+end
+
+make Ints Box(int)
+
+word sum
+    Ints.foreach
+        puti
+    end
+end
+
 private
     enum Side front back end
     word helper

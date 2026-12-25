@@ -144,3 +144,21 @@ word two helper end
   (word_definition
     name: (word)
     (word)))
+
+================================================================================
+A template
+================================================================================
+
+template Box(T)
+word Box.one 1 end
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (template_block
+    name: (word)
+    (word)
+    (word_definition
+      name: (word)
+      (number))))

@@ -216,6 +216,13 @@
      (1 font-lock-keyword-face nil t)
      (2 font-lock-keyword-face nil t)
      (3 font-lock-type-face))
+    ;; template.sl's `template NAME(T)' and `make NAME TEMPLATE(ARG)'
+    (,(concat "^[ \t]*\\(template\\)[ \t]+\\(" l2--name-re "\\)[ \t]*(")
+     (1 font-lock-keyword-face)
+     (2 font-lock-type-face))
+    (,(concat "^[ \t]*\\(make\\)[ \t]+\\(" l2--name-re "\\)[ \t]+" l2--name-re "[ \t]*(")
+     (1 font-lock-keyword-face)
+     (2 font-lock-type-face))
     (,(concat "^[ \t]*\\(?:variant[ \t].*?[ \t]\\)?\\(case\\)[ \t]+\\(" l2--name-re "\\)")
      (1 font-lock-keyword-face)
      (2 font-lock-constant-face))
@@ -383,14 +390,16 @@ defines them, and those it registers).")
 (defun l2--opener-p (token)
   "Whether TOKEN opens a block closed by end."
   (or (and (member token l2--block-openers) (not (member token l2--own)))
-      (member token l2--extra)))
+      (member token l2--extra)
+      ;; (NAME.foreach: containers.sl's loops)
+      (string-match-p ".\\.foreach\\'" token)))
 
 (defun l2--changes-re ()
   "A line that can change the state."
   (concat "\\(?:^\\|[ \t]\\)\\(?:"
           (regexp-opt (append l2--block-openers l2--extra
-                              '("macro" "enum" "bits" "variant" "private" "end" "again" "else" "elif" ";" ":asm" "=>" "block-opener" "func" "fend")))
-          "\\)\\(?:[ \t]\\|$\\)\\|[{}\"`]"))
+                              '("macro" "enum" "bits" "variant" "private" "template" "end" "again" "else" "elif" ";" ":asm" "=>" "block-opener" "func" "fend")))
+          "\\|[^ \t]+\\.foreach\\)\\(?:[ \t]\\|$\\)\\|[{}\"`]"))
 
 (defun l2--new-state ()
   "The state at the start of a file:
@@ -514,6 +523,10 @@ taken: an if there continues its chain, an end there closes it."
    ;; (a private block: its definitions one level in)
    ((and (null (aref state 0)) (equal token "private"))
     (l2--push state ?P))
+   ;; (template.sl's block: the same)
+   ((and (memq (car (aref state 0)) '(nil ?P)) (equal token "template"))
+    (l2--push state ?P)
+    (aset state 6 t))
    (t
     (when (member token '("word" "block-opener"))
       (aset state 6 t))

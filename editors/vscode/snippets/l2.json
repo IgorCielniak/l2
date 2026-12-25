@@ -161,6 +161,22 @@
       "end"
     ]
   },
+  "template": {
+    "prefix": "template",
+    "body": [
+      "template ${1:Name}(${2:T})",
+      "    $0",
+      "end"
+    ],
+    "description": "Words for several types, made by `make` (template.sl)"
+  },
+  "make": {
+    "prefix": "make",
+    "body": [
+      "make ${1:Ints} ${2:Vec}(${3:int})"
+    ],
+    "description": "The words of a template for a type (template.sl)"
+  },
   "enum": {
     "prefix": "enum",
     "body": [

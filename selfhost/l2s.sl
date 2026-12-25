@@ -45307,7 +45307,7 @@ word long-option?
         a n "--pie" s= if opt-pie 1 ! 1 ret end
         # (and the runtime checks)
         a n "--debug" s= if
-            opt-debug 1 ! opt-sg 1 ! opt-ch 1 ! opt-ds 1 ! 1 ret
+            opt-debug 1 ! opt-sg 1 ! opt-ch 1 ! opt-ds 1 ! "__L2_CHECK_DSTACK" add-define 1 ret
         end
         a n "--coverage" s= if ":coverage" plg-add 1 ret end
         # (memcheck.sl's allocators, by the define: see l2s-main)
@@ -45337,7 +45337,7 @@ word long-option?
         # the headers in the code's page, as ld -z noseparate-code does)
         a n "--small" s= if opt-strip 2 ! 1 ret end
         a n "--check-rstack" s= if opt-rs 1 ! 1 ret end
-        a n "--check-dstack" s= if opt-ds 1 ! 1 ret end
+        a n "--check-dstack" s= if opt-ds 1 ! "__L2_CHECK_DSTACK" add-define 1 ret end
         a n "--check-overflow" s= if 1 opt-ov! 1 ret end
         a n "--stack-guard" s= if opt-sg 1 ! 1 ret end
         a n "--crash-handler" s= if opt-ch 1 ! 1 ret end

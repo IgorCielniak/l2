@@ -63,7 +63,7 @@ end
 
 test-each "the limits in a build with checks"
     ( "--debug" " in word fill" " in word main" ) ( "--check-memory" "" "" ) ( "-D L2_CHECK_STACKS" "" "" )
-    ( "-O3 -D L2_CHECK_STACKS" "" "" )
+    ( "-O3 -D L2_CHECK_STACKS" "" "" ) ( "--check-dstack" "" "" ) ( "-O3 --check-dstack" "" "" )
     let o on f fn m mn in
         "u" USES o on " -o u" str_cat compile-src
         code 0 assert=
@@ -80,7 +80,7 @@ test-each "the limits in a build with checks"
 end
 
 test-each "no check without it"
-    ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--check-dstack" )
+    ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--check-rstack" )
     let o on in
         "u" USES o on " --emit-asm -o u.asm" str_cat compile-src
         code 0 assert=

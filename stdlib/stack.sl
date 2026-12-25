@@ -24,8 +24,9 @@
 #
 # The words are a few instructions where they stand, and look at no limit: more
 # than N on it writes over other data, and taking from an empty one gives a
-# cell that is not its own.  A program built with --debug, --check-memory or
-# `-D L2_CHECK_STACKS` checks each: it ends there (SIGABRT, status 134) with
+# cell that is not its own.  A program built with --debug, --check-dstack,
+# --check-memory or `-D L2_CHECK_STACKS` checks each: it ends there (SIGABRT,
+# status 134) with
 #   error: the stack points is full (size 64) at >points
 #   error: the stack points is empty at points>
 # (--debug: "in word WORD" after it), and so does code in the REPL and in an eval.
@@ -102,10 +103,14 @@ elsedef
 ifdef __L2_CHECK_MEMORY
     1
 elsedef
+ifdef __L2_CHECK_DSTACK
+    1
+elsedef
 ifdef L2_CHECK_STACKS
     1
 elsedef
     ct-program-events? not
+endif
 endif
 endif
 endif

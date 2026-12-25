@@ -161,10 +161,10 @@ end
 | `NAME.data` | `[*] -> [* \| cells]` | where its cells are, the bottom one first |
 
 - The words are a few instructions and look at no limit. A program built with `--debug`,
-  `--check-memory` or `-D L2_CHECK_STACKS` checks each: it stops (SIGABRT, status 134) with
+  `--check-dstack`, `--check-memory` or `-D L2_CHECK_STACKS` checks each: it stops (SIGABRT, status 134) with
   `error: the stack todo is full (size 64) at >todo` or
   `error: the stack todo is empty at todo>`; with `--debug` the line also names the word
-  that did it. `--check-dstack` checks the data stack only.
+  that did it.
 - In a file imported `as m` the words of its stack `todo` are `>m.todo`, `m.todo>`, `m.todo@`
   and `m.todo.depth`. `import FILE only todo` brings them all.
 - A stack is one for the whole program, as a `global` is. Threads that share one need a

@@ -114,8 +114,8 @@ read error
   first. Without one, a call before the first `is` ends the program with status 1 and
   `error: the hook on-error is called and has no handler (&WORD is on-error)`.
 - `&WORD is NAME` is checked when WORD has an effect comment: another number of cells is
-  the error `hook-effect`, a kind that does not fit the warning `hook-kinds`. An address that
-  comes from elsewhere (a local, an `if`) is not checked.
+  the error `hook-effect`, a kind that does not fit the warning `hook-kinds` (which
+  `-W no-kinds` turns off with the others about kinds). An address that comes from elsewhere (a local, an `if`) is not checked.
 - `NAME.handler@` leaves the handler set now, `NAME.handler!` takes one (`is` compiles to it),
   and `NAME.default` is the first one: `&on-error.default is on-error` puts it back.
 - A call is a load and a jump. The handler is one for the whole program: a thread that sets

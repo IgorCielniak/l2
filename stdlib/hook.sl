@@ -188,7 +188,7 @@ word __hk-kinds
                 g w __hk-fits? not if
                     nil before g after w __hk-join
                     let msg in
-                        "warning" "hook-kinds" nil nil msg tok token-origin list-new diagnostic-new ct-diagnostic-warning
+                        "warning" "hook-kinds" "kinds" nil msg tok token-origin list-new diagnostic-new ct-diagnostic-warning
                     end
                 end
             end

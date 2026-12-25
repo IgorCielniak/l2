@@ -68,7 +68,7 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
 - Compile-time words, words whose effect varies (`...`) and those the stack check gives up
   on are not checked.
 
-`-W no-kinds` turns the warnings off, `--check` makes them errors, and they go with the
+`-W no-kinds` turns the warnings off (a library's about kinds too, as hook.sl's), `--check` makes them errors, and they go with the
 stack check (`--no-stack-check`).
 
 With `float.sl` imported, `+ - * /` and `== != < > <= >=` on two values known to be floats are

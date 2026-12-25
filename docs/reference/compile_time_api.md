@@ -1093,8 +1093,9 @@ categories, for example `lexer-unterminated-string` -> `lexer_error`,
 `ct_execution_error`, `emission-unknown-word` -> `emission_error`.
 
 - `diagnostic-new` `[*, severity, code, category, phase, message, primary | related] -> [* | diagnostic]`\
-  Build a Diagnostic. An error needs a category; a warning or note
-  needs nil. `phase` is a string or nil, `primary` a SourceOrigin, and
+  Build a Diagnostic. An error needs a category. A warning's is the
+  group it belongs to, or nil: `-W no-GROUP` turns it off, as
+  `-W no-CODE` does (`"kinds"`: `-W no-kinds`). A note needs nil. `phase` is a string or nil, `primary` a SourceOrigin, and
   `related` a list of maps with keys kind, optional message, origin.
 - `diagnostic-severity` `[* | diagnostic] -> [* | severity]`\
   `diagnostic-code` `[* | diagnostic] -> [* | code]`\

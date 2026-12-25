@@ -3163,13 +3163,43 @@ word warn-name?
     end
 end
 
+global warn-groups  # the names -W gave: 1 on, 0 off (a smap; "all": those not named)
+
+#warn-group-set [*, addr:ptr, n:int | on:flag] -> [*]
+# -W's NAME or no-NAME, for the warnings of libraries.
+word warn-group-set
+    let a n on in
+        a n "typed-effects" s= if "kinds" n! a! end
+        # (all: those named before too)
+        warn-groups @ 0 == a n "all" s= or if 8 smap_new warn-groups! end
+        warn-groups @ a n on smap_set drop
+    end
+end
+
+#warn-off? [*, code:ptr, code-n:int, group:ptr | group-n:int] -> [* | flag:flag]
+# A library's warning is off: -W no-CODE, else no-GROUP (group-n 0: it has
+# none), else no-all.
+word warn-off?
+    warn-groups @ 0 == if 2drop 2drop 0 ret end
+    let a n ga gn in
+        warn-groups @ a n smap_get rot drop not if
+            drop warn-groups @ ga gn smap_get rot drop not if
+                drop warn-groups @ "all" smap_get rot drop not if drop 1 end
+            end
+        end
+        0 ==
+    end
+end
+
 #warn-option [*, addr:ptr | n:int] -> [*]
 # -W NAME (-W no-NAME turns it off).
 word warn-option
     let a n in
         n 3 > if a 3 "no-" s= else 0 end if
+            a 3 + n 3 - 0 warn-group-set
             a 3 + n 3 - warn-option-off ret
         end
+        a n 1 warn-group-set
         a n "implicit-compile-only" s= if ico-off 0 ! ret end
         a n "kinds" s= a n "typed-effects" s= or a n "all" s= or if kd-off 0 ! end
         a n "redefine" s= a n "all" s= or if warn-redef 1 ! end
@@ -41562,6 +41592,12 @@ word diag-told?
             end
         end
         ct-reread @ if 1 ret end
+        # (a warning's category is its group: -W no-GROUP; -W no-CODE too)
+        sa sn "warning" s= if
+            d "code" map-str-field str-text
+            d "category" map-lookup drop swap 1 == if str-text else drop "" end
+            warn-off? if 1 ret end
+        end
         sa sn d "code" map-str-field str-text d "message" map-str-field str-text
         d diag-place let f l c n in
             f if f file-abs-path str-text else 0 0 end l c n dg-render
@@ -41873,6 +41909,11 @@ word b-diag-new
         sv str-text "error" s= if
             kk 1 == if kv str-text category-ok? else 0 end not if
                 "an error needs a lowercase snake_case category" dn-fail
+            end
+        elif sv str-text "warning" s= if
+            # (its group, a name of -W's)
+            kk 7 != kk 1 == if kv @ 0 == else 1 end and if
+                "a warning's category is a non-empty string (the NAME of -W no-NAME) or nil" dn-fail
             end
         else
             kk 7 != if

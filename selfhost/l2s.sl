@@ -73426,11 +73426,14 @@ word oa-rehash
 end
 wrapping
 
+global oa-looks     # how many names were looked up
+
 #oa-sym-look [*, a1, n1, a2:ptr, n2:int | create] -> [* | id:int]
 # The symbol named by the two texts one after the
 # other (a local label's scope and name, or nothing and a name); -1 when
 # there is none and create is 0.
 word oa-sym-look
+    oa-looks dup @ 1 + !
     let a1 n1 a2 n2 cr in
         5381 a1 n1 oa-strhash a2 n2 oa-strhash
         dup 0x9e3779b1 * 16 shr oa-hmask @ band
@@ -75711,7 +75714,7 @@ word oa-stmt
                 c 100 == if r e oa-section ret end
                 c 101 == if r e 2 oa-names-dir ret end
                 c 102 == if r e 4 oa-names-dir ret end
-                c 103 == if r e oa-default oa-defrel swap ! ret end
+                c 103 == if r e oa-default oa-defrel swap ! oa-memo-new ret end
                 c 104 == if r e oa-bits ret end
             end
         end
@@ -75928,6 +75931,344 @@ word oa-line
     end
 end
 
+# Instructions read before, by their line's text: code has the same lines
+# over and over, and one that names no label is the same bytes each time.
+struct OaMemo
+    field tab ptr           # its OaSeen, by the text's hash (the last one of
+                            # a slot kept)
+    field mask int          # its size - 1
+    field out ptr           # oa-run: where the bytes go
+    field end ptr           # the end of the room there
+    field count int         # how many instructions they are
+    field epoch int         # the entries that count (a %define or a default
+                            # ends the ones before)
+end
+struct OaSeen
+    field text ptr
+    field text_len u8       # and it: 0 free
+    field len u8            # the bytes, how many
+    field epoch u16
+    field hash u32
+    field bytes u8 16
+end
+global oa-memo              # (OaMemo)
+
+#oa-next-def [*, p:ptr | e:ptr] -> [* | p':ptr]
+# The next % or "equ" and a blank after it (in any case; e: none): lines
+# without them define nothing.
+:asm oa-next-def [*, p:ptr:rsi | e:ptr:rdx] -> [* | p':ptr:rsi] {
+    lea r8, [rdx - 20]
+    mov eax, 0x20202020
+    movd xmm4, eax
+    pshufd xmm4, xmm4, 0
+    mov eax, 0x25252525
+    movd xmm5, eax
+    pshufd xmm5, xmm5, 0
+    mov eax, 0x65656565
+    movd xmm6, eax
+    pshufd xmm6, xmm6, 0
+    mov eax, 0x71717171
+    movd xmm7, eax
+    pshufd xmm7, xmm7, 0
+.block:
+    cmp rsi, r8
+    ja .tail
+    movdqu xmm0, [rsi]
+    movdqu xmm1, [rsi + 1]
+    movdqa xmm2, xmm0
+    pcmpeqb xmm2, xmm5
+    por xmm0, xmm4
+    por xmm1, xmm4
+    pcmpeqb xmm0, xmm6
+    pcmpeqb xmm1, xmm7
+    pand xmm0, xmm1
+    por xmm0, xmm2
+    pmovmskb eax, xmm0
+    test eax, eax
+    jnz .some
+    add rsi, 16
+    jmp .block
+.some:
+    bsf ecx, eax
+    movzx r9d, byte [rsi + rcx]
+    cmp r9b, 37
+    je .found
+    movzx r9d, byte [rsi + rcx + 2]
+    or r9d, 32
+    cmp r9b, 117
+    jne .no
+    movzx r9d, byte [rsi + rcx + 3]
+    cmp r9b, 32
+    je .found
+    cmp r9b, 9
+    je .found
+.no:
+    lea ecx, [rax - 1]
+    and eax, ecx
+    jnz .some
+    add rsi, 16
+    jmp .block
+.found:
+    add rsi, rcx
+    jmp .done
+.tail:
+    ; (the last bytes: the line they are in is read)
+    cmp rsi, rdx
+    jb .done
+    mov rsi, rdx
+.done:
+} ;
+
+#oa-seen-hash [*, a:ptr | n:int] -> [* | h:int]
+# A line's hash (8 bytes at a time, the last ones maybe twice; 7 bytes
+# after it may be read).
+:asm oa-seen-hash [*, a:ptr:rsi | n:int:rcx] -> [* | h:rax] {
+    mov r8, 0x9e3779b97f4a7c15
+    mov rax, rcx
+    cmp ecx, 8
+    jb .short
+    lea r9, [rsi + rcx - 8]
+.cell:
+    xor rax, [rsi]
+    imul rax, r8
+    rol rax, 29
+    add rsi, 8
+    cmp rsi, r9
+    jb .cell
+    xor rax, [r9]
+    jmp .last
+.short:
+    mov rdx, [rsi]
+    neg ecx
+    lea ecx, [rcx * 8 + 64]
+    shl rdx, cl
+    xor rax, rdx
+.last:
+    imul rax, r8
+    shr rax, 32
+} ;
+
+#oa-run [*, p:ptr, e:ptr | m:OaMemo] -> [* | p':ptr]
+# The lines from p on that were seen before, their bytes put out: where the
+# first other one starts.
+:asm oa-run [*, p:ptr:rsi, e:ptr:rdx | m:OaMemo:rdi] -> [* | p':ptr:rsi] {
+    push rbx
+    push rbp
+    push r14
+    push r15
+    sub rdx, 80
+    mov r14, [rdi + 16]
+    mov r15, 0x9e3779b97f4a7c15
+    xor ebp, ebp
+    mov eax, 0x0a0a0a0a
+    movd xmm4, eax
+    pshufd xmm4, xmm4, 0
+.line:
+    cmp rsi, rdx
+    jae .done
+    cmp r14, [rdi + 24]
+    jae .done
+    mov r10, rsi
+    cmp dword [rsi], 0x20202020
+    jne .blank
+    add r10, 4
+.blank:
+    cmp byte [r10], 32
+    ja .text
+    jne .done
+    inc r10
+    cmp r10, rdx
+    jb .blank
+    jmp .done
+.text:
+    movdqu xmm0, [r10]
+    pcmpeqb xmm0, xmm4
+    pmovmskb ecx, xmm0
+    test ecx, ecx
+    jz .longer
+    bsf ecx, ecx
+    jmp .hash
+.longer:
+    movdqu xmm0, [r10 + 16]
+    pcmpeqb xmm0, xmm4
+    pmovmskb ecx, xmm0
+    test ecx, ecx
+    jz .longest
+    bsf ecx, ecx
+    add ecx, 16
+    jmp .hash
+.longest:
+    movdqu xmm0, [r10 + 32]
+    pcmpeqb xmm0, xmm4
+    pmovmskb ecx, xmm0
+    test ecx, ecx
+    jz .done
+    bsf ecx, ecx
+    add ecx, 32
+.hash:
+    ; (as oa-seen-hash)
+    mov eax, ecx
+    cmp ecx, 8
+    jb .short
+    lea r9, [r10 + rcx - 8]
+    mov r8, r10
+.cell:
+    xor rax, [r8]
+    imul rax, r15
+    rol rax, 29
+    add r8, 8
+    cmp r8, r9
+    jb .cell
+    xor rax, [r9]
+    jmp .last
+.short:
+    mov r8, [r10]
+    mov r9d, ecx
+    neg ecx
+    lea ecx, [rcx * 8 + 64]
+    shl r8, cl
+    mov ecx, r9d
+    xor rax, r8
+.last:
+    imul rax, r15
+    shr rax, 32
+    mov r11, rax
+    and r11, [rdi + 8]
+    shl r11, 5
+    add r11, [rdi]
+    cmp dword [r11 + 12], eax
+    jne .done
+    cmp byte [r11 + 8], cl
+    jne .done
+    movzx eax, word [r11 + 10]
+    cmp rax, [rdi + 40]
+    jne .done
+    ; (the text itself)
+    mov r8, [r11]
+    cmp ecx, 8
+    jb .same_short
+    lea r9, [rcx - 8]
+    xor ebx, ebx
+.same:
+    mov rax, [r8 + rbx]
+    cmp rax, [r10 + rbx]
+    jne .done
+    add rbx, 8
+    cmp rbx, r9
+    jb .same
+    mov rax, [r8 + r9]
+    cmp rax, [r10 + r9]
+    jne .done
+    jmp .hit
+.same_short:
+    mov rax, [r8]
+    xor rax, [r10]
+    mov ebx, ecx
+    neg ecx
+    lea ecx, [rcx * 8 + 64]
+    shl rax, cl
+    test rax, rax
+    mov ecx, ebx
+    jnz .done
+.hit:
+    movdqu xmm0, [r11 + 16]
+    movdqu [r14], xmm0
+    movzx eax, byte [r11 + 9]
+    add r14, rax
+    inc rbp
+    lea rsi, [r10 + rcx + 1]
+    jmp .line
+.done:
+    mov [rdi + 16], r14
+    mov [rdi + 32], rbp
+    pop r15
+    pop r14
+    pop rbp
+    pop rbx
+} ;
+
+#oa-memo-start [* | n:int] -> [*]
+# The table made for a text of n bytes, empty.
+word oa-memo-start
+    oa-memo @ 0 == if
+        oa-memo OaMemo.size halloc dup 0 == if "out of memory" l2s-die end !
+    end
+    64 swap 512 / 8192 min
+    begin 2dup < not if drop break end swap 2 * swap again
+    let n in
+        oa-memo @
+        let m:OaMemo in
+            n OaSeen.size * halloc dup 0 == if "out of memory" l2s-die end m.tab!
+            m.tab@ n OaSeen.size * 0 fill-bytes
+            n 1 - m.mask!
+            1 m.epoch!
+        end
+    end
+end
+
+#oa-memo-new [*] -> [*]
+# What was seen does not count for the lines after this one.
+word oa-memo-new
+    oa-memo @
+    let m:OaMemo in
+        m.epoch@ 1 + m.epoch!
+        m.epoch@ 65535 > if
+            m.tab@ m.mask@ 1 + OaSeen.size * 0 fill-bytes
+            1 m.epoch!
+        end
+    end
+end
+
+#oa-seen-before [*, p:ptr | e:ptr] -> [* | p':ptr]
+# The instructions from p on that were read before (oa-run), in .text.
+word oa-seen-before
+    oa-sect @ 1 != if drop ret end
+    oa-tb 1024 oa-room
+    oa-memo @ oa-tb OaBuf.n@
+    let p e m:OaMemo s0 in
+        oa-tb OaBuf.a@ s0 + m.out!
+        oa-tb OaBuf.a@ oa-tb OaBuf.cap@ + 16 - m.end!
+        p e m oa-run
+        m.count@ if
+            m.out@ oa-tb OaBuf.a@ - oa-tb swap OaBuf.n!
+            oa-seq oa-seq @ m.count@ + !
+            s0 oa-tfx OaBuf.n@ oa-blob
+        end
+    end
+end
+
+#oa-stmt-kept [*, a:ptr, n:int, next:ptr | e:ptr] -> [*]
+# A line read (oa-stmt), and kept for oa-run when it is an instruction of
+# .text that names nothing: its text is the line's to its end.
+word oa-stmt-kept
+    let a n next e in
+        oa-tb OaBuf.n@ oa-tfx OaBuf.n@ oa-items OaBuf.n@ oa-looks @ oa-seq @
+        let s0 f0 i0 l0 q0 in
+            a n oa-stmt
+            next a - 1 -
+            let k in
+                k n < k 48 >= or e next - 80 < or if ret end
+                oa-looks @ l0 != oa-seq @ q0 1 + != or oa-tfx OaBuf.n@ f0 != or if ret end
+                oa-why @ oa-sect @ 1 != or if ret end
+                oa-tb OaBuf.n@ s0 -
+                let len in
+                    len 1 < len 16 > or if ret end
+                    oa-items OaBuf.n@ i0 - OaItem.size > if ret end
+                    oa-items OaBuf.a@ oa-items OaBuf.n@ + OaItem.size - as OaItem OaItem.kind@ 0xff band 1 != if ret end
+                    oa-memo @ a k oa-seen-hash
+                    let m:OaMemo h in
+                        m.tab@ as OaSeen h m.mask@ band OaSeen.[]
+                        let r:OaSeen in
+                            a r.text! k r.text_len! len r.len! m.epoch@ r.epoch! h r.hash!
+                            r.bytes.addr oa-tb OaBuf.a@ s0 + len memmove
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 #oa-parse [*, a | n:int] -> [*]
 # The assembly read: %defines first, then equs (NASM lets code use
 # them before they are defined), then the rest.
@@ -75936,7 +76277,10 @@ word oa-parse
         a a n +
         let p e in
             begin
-                p e oa-line
+                p e oa-next-def
+                dup e >= if drop break end
+                while dup p > if dup 1 - c@ '\n' != else 0 end do 1 - end
+                e oa-line
                 dup 0 == if 2drop drop break end
                 rot p!
                 over c@ '%' == if
@@ -75977,17 +76321,23 @@ word oa-parse
                 again
             end
         end
+        n oa-memo-start
         a a n +
         let p e in
             begin
-                p e oa-line
+                p e oa-seen-before e oa-line
                 dup 0 == if 2drop drop break end
                 rot p!
                 over c@ '%' == if
-                    2drop
+                    2drop oa-memo-new
                 else
-                    oa-defs OaBuf.n@ if oa-subst end
-                    oa-stmt
+                    oa-defs OaBuf.n@ if
+                        2dup oa-subst
+                        # (with a %define's value in it: not kept)
+                        3 pick 2 pick != if oa-stmt 2drop else 2swap 2drop p e oa-stmt-kept end
+                    else
+                        p e oa-stmt-kept
+                    end
                     oa-why @ if ret end
                 end
             again
@@ -77404,6 +77754,7 @@ end
 #oa-free [*] -> [*]
 # The buffers freed (l2s may build again: --watch).
 word oa-free
+    oa-memo @ if oa-memo @ OaMemo.tab@ dup if hfree else drop end oa-memo @ 0 OaMemo.tab! end
     oa-syms oa-unbuf oa-names oa-unbuf oa-items oa-unbuf oa-tb oa-unbuf oa-db oa-unbuf
     oa-tfx oa-unbuf oa-dfx oa-unbuf oa-defs oa-unbuf oa-lbuf oa-unbuf oa-img oa-unbuf
     oa-obuf oa-unbuf oa-rt oa-unbuf oa-rd oa-unbuf oa-ids oa-unbuf oa-tmp oa-unbuf

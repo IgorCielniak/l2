@@ -56,6 +56,18 @@ word kd-put
     end
 end
 
+#kd-cut [* | n:int] -> [*]
+# The kinds from the n-th on, of an eval that failed, undone.
+word kd-cut
+    let n in
+        while kd-n @ n > do
+            kd-n @ 1 - kd-ent
+            let e:Kind in e.name@ e.name_len@ kd-bucket e.next@ ! end
+            kd-n kd-n @ 1 - !
+        end
+    end
+end
+
 #kd-init [*] -> [*]
 # The built-in kinds.
 word kd-init
@@ -1003,7 +1015,10 @@ word ks-put
     c-copy-n
     let a n t tn in
         ks-buckets @ 0 == if ks-buckets 2048 halloc dup 2048 0 fill-bytes ! end
-        a n ks-find dup if let r:GivenEffect in t r.text! tn r.text_len! file @ r.file! end ret end drop
+        a n ks-find dup if let r:GivenEffect in
+            r.text.addr ev-keep-cell r.text_len.addr ev-keep-cell r.file.addr ev-keep-cell
+            t r.text! tn r.text_len! file @ r.file!
+        end ret end drop
         ks-tab ks-n ks-tabc GivenEffect.size sr-room
         ks-tab @ ks-n @ GivenEffect.[] a n ks-bucket
         let r:GivenEffect b in
@@ -1011,6 +1026,18 @@ word ks-put
             file @ r.file!
             ks-n ks-n @ 1 + !
             b ks-n @ !
+        end
+    end
+end
+
+#ks-cut [* | n:int] -> [*]
+# The effects given from the n-th on, by an eval that failed, undone.
+word ks-cut
+    let n in
+        while ks-n @ n > do
+            ks-tab @ ks-n @ 1 - GivenEffect.[]
+            let r:GivenEffect in r.name@ r.name_len@ ks-bucket r.next@ ! end
+            ks-n ks-n @ 1 - !
         end
     end
 end

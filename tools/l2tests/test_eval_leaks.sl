@@ -200,6 +200,20 @@ test "a failed eval's :asm word is not run in place of a later one's"
     out "1 0\n0 2\n1 0\n0 4\n" assert-str=
 end
 
+test "what the tables keep of a failed eval's words is not taken for the next ones'"
+    # (their entries are the next definitions': a match took the literal of
+    # the word c for d's, and a kind stayed defined)
+    "    run(\"word a 6 end word b match [a] => 1 [_] => 0 end end 6 b\");
+    run(\"word c 9 end nosuch\");
+    run(\"word d 6 end word e match [d] => 1 [_] => 0 end end 6 e\");
+    run(\"word c 9 end 0 @\");
+    run(\"word d2 6 end word e2 match [d2] => 1 [_] => 0 end end 6 e2\");
+    run(\"kind Metre int struct Pair field x int field y int end nosuch\");
+    run(\"kind Metre float struct Pair field y int end Pair.size\");
+" evals
+    out "0 1\n1 0\n0 1\n1 0\n0 1\n1 0\n0 8\n" assert-str=
+end
+
 test "failing evals keep little memory"
     # (the ops of the definition an error came in stayed, 2 KB each)
     "cc" have? not if "needs cc" skip-test end

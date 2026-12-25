@@ -17074,7 +17074,7 @@ word word-literal-note
         mlit-n @
         let v i in
             # (room for 16, then twice as many each time it is full)
-            i 0 == if mlit 16 LitWord.size * halloc ! end
+            i 0 == if mlit mlit @ 16 LitWord.size * hrealloc ! end
             i 16 >= i dup 1 - band 0 == and if mlit mlit @ i 2 * LitWord.size * hrealloc ! end
             mlit @ i LitWord.[] e LitWord.entry!
             mlit @ i LitWord.[] v LitWord.value!
@@ -58675,7 +58675,10 @@ word md-run
         else
             md-pend-n @ 64 >= if "[definition-modifier-invalid] too many modifiers before a definition" md-ctx-fail end
             md-pend-n @ 0 == if md-q-n 0 ! md-inl 0 ! end
-            md-pend @ 0 == if md-pend 64 ModUse.size * zero-pages ! md-q 1024 ModChange.size * zero-pages ! end
+            md-pend @ 0 == if
+                md-pend 64 ModUse.size * zero-pages ! md-q 1024 ModChange.size * zero-pages !
+                md-pend0 md-pend @ ! md-q0 md-q @ !
+            end
             md-pend @ md-pend-n @ ModUse.[]
             dup m ModUse.modifier! dup tok @ ModUse.tok! dup tok-len @ ModUse.len! dup tok-line @ ModUse.line! file @ ModUse.file!
             md-pend-n md-pend-n @ 1 + !
@@ -59615,6 +59618,9 @@ end
 word compile-top
     md-pend-n @ if md-nest else compile-top-1 end
 end
+
+global md-pend0     # md-pend and md-q of the text's own definitions
+global md-q0
 
 #md-nest [*] -> [*]
 # compile-top while modifiers wait for a definition (compile-time code

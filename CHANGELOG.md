@@ -2527,6 +2527,8 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- libl2: a `match` could take the value of a failed eval's word for that of a later word of one
+  literal; the kinds and modifiers a failed eval defined stayed defined.
 - libl2: an `:asm` word run by compile-time code could run the code of one that a failed eval
   before it defined.
 - libl2: after an eval that failed with a `let`, loop or `defer` block open, the locals of that

@@ -1312,10 +1312,10 @@ word ct-back
 end
 
 # The parser's state: what an error leaves in the middle (the blocks, scopes,
-# loops and locals open, the definition read, the text); put back when a
-# compile fails.
+# loops and locals open, the definition read, the text), and how many rows
+# the tables of what was read have; put back when an eval fails.
 
-const PARSE_CELLS 72        # room for parse-cells' cells
+const PARSE_CELLS 144       # room for parse-cells' cells
 
 #parse-cell [*, buf:ptr, cell | keep] -> [*, buf':ptr | keep]
 # The cell kept at buf, or put back from it.
@@ -1351,6 +1351,24 @@ word parse-cells
     li-dead swap parse-cell li-used swap parse-cell li-kept swap parse-cell inl-on swap parse-cell
     inl-end swap parse-cell inl-wd swap parse-cell inl-dep swap parse-cell cli-n swap parse-cell
     cli-floor swap parse-cell cli-kept swap parse-cell
+    # (compile-time code being compiled, macros running, a word read again)
+    ct-target swap parse-cell cgf-n swap parse-cell cgf-floor swap parse-cell cg-loopf swap parse-cell
+    cg-labfloor swap parse-cell cg-lfixfloor swap parse-cell cg-nlab swap parse-cell cg-nlfix swap parse-cell
+    ct-cur-rec swap parse-cell ct-reread swap parse-cell ct-plain swap parse-cell ct-rtstr swap parse-cell
+    rw-off swap parse-cell rw-freezing swap parse-cell opt-mprev swap parse-cell pg-reading swap parse-cell
+    lg-mute swap parse-cell lg-start swap parse-cell lg-npend swap parse-cell lg-lim swap parse-cell
+    lg-gn swap parse-cell nctx swap parse-cell xa-n swap parse-cell ctb-n swap parse-cell
+    xp-n swap parse-cell cx-n swap parse-cell eo-n swap parse-cell xm-on swap parse-cell
+    ns-on swap parse-cell alias swap parse-cell alias-len swap parse-cell md-pend-n swap parse-cell
+    md-q-n swap parse-cell md-inl swap parse-cell
+    # (rows by entry, which the next definitions take, by name or by place
+    # in the text: a word of one literal, a const's or an :asm word's text,
+    # a word's old name, a word without its body, what made it, its tags;
+    # modifiers, imports and their modules, what a macro's text was made of)
+    mlit-n swap parse-cell ds-n swap parse-cell na-n swap parse-cell sbo-n swap parse-cell
+    pm-mkn swap parse-cell md-tags-n swap parse-cell md-n swap parse-cell nedges swap parse-cell
+    ns-nunits swap parse-cell ns-nskip swap parse-cell cimp-n swap parse-cell cel-n swap parse-cell
+    rwp-n swap parse-cell xm-n swap parse-cell xr-n swap parse-cell ft-expn swap parse-cell
     2drop
 end
 
@@ -1364,8 +1382,8 @@ word lib-compile
     ev-flen swap ! ev-fname swap ! ev-n swap ! ev-a swap !
     ev-mark
     ev-plain @ rc-off swap !
-    OpenMarks.size halloc CtMarks.size halloc PARSE_CELLS 8 * halloc let m cm pm in
-        m open-marks cm ct-marks pm 1 parse-cells
+    OpenMarks.size halloc CtMarks.size halloc ev-before let m cm b in
+        m open-marks cm ct-marks
         lib-compiling @
         lib-compiling 1 !
         1 lib-guard
@@ -1377,11 +1395,11 @@ word lib-compile
         else
             m open-back
             ev-rollback
-            pm 0 parse-cells
+            b ev-before-back
             cm ct-back
             ev-failed 1 !
         end
-        m hfree cm hfree pm hfree
+        m hfree cm hfree b hfree
     end
 end
 
@@ -1409,6 +1427,31 @@ end
 #ev-rules-free [* | rules] -> [*]
 # A copy of the rules (rw-keep's; 0 and 1: none) let go of.
 word ev-rules-free dup 1 > if hfree else drop end end
+
+#ev-before [*] -> [* | before:ptr]
+# The parser's state and the tables' rows now (halloc'd): how many kinds and
+# effects given to names, then parse-cells'.
+word ev-before
+    # (its kinds are not a text's)
+    kd-init
+    PARSE_CELLS 2 + 8 * halloc
+    let b in
+        b kd-n @ ! b 8 + ks-n @ !
+        b 16 + 1 parse-cells
+        b
+    end
+end
+
+#ev-before-back [* | before:ptr] -> [*]
+# As they were.
+word ev-before-back
+    let b in
+        b @ kd-cut b 8 + @ ks-cut
+        b 16 + 0 parse-cells
+        # (a definition read among another's modifiers has tables of its own)
+        md-pend0 @ if md-pend md-pend0 @ ! md-q md-q0 @ ! end
+    end
+end
 
 #ev-cells-back [* | cells:List] -> [*]
 # The cells of the list as they were (the latest change first).
@@ -1838,19 +1881,34 @@ word rows-clear
     let t a b size in a size * t + b a - size * 0 fill-bytes end
 end
 
+#entries-clear [*, from:int | to:int] -> [*]
+# The entries of those numbers cleared, with what the tables by entry keep
+# of them: the next words take their places (one left selected would be
+# found as its own earlier definition).
+word entries-clear
+    let lo hi in
+        dict lo hi Entry.size rows-clear
+        taints lo hi Taint.size rows-clear
+        irecs lo hi SelfCall.size rows-clear
+        lw-tab lo hi Def.size rows-clear
+        fx-tab lo hi FxRec.size rows-clear
+        own-tab lo hi 8 rows-clear
+        lo reached + hi lo - 0 fill-bytes
+        # (a const's kind, what its calls move the return stack by, its
+        # inputs' and outputs' kinds)
+        kc-tab @ lo hi kc-tabc @ min lo max 8 rows-clear
+        li-rfx @ lo hi li-rcap @ min lo max RstackMove.size rows-clear
+        ft-tab @ lo hi ft-tabc @ min lo max FloatSig.size rows-clear
+    end
+end
+
 #ev-rollback [*] -> [*]
 # What the failed eval made undone, the parser's state as before it.
 word ev-rollback
     nwords @ m-nwords @ - for
         dict m-nwords @ r@ + 1 - Entry.[] ev-unlink
     end
-    # (their entries, and their records of compile-only and recursive
-    # inline words, cleared: the next words take their places, and one
-    # left selected would be found as its own earlier definition)
-    dict m-nwords @ nwords @ Entry.size rows-clear
-    taints m-nwords @ nwords @ Taint.size rows-clear
-    irecs m-nwords @ nwords @ SelfCall.size rows-clear
-    own-tab m-nwords @ nwords @ 8 rows-clear
+    m-nwords @ nwords @ entries-clear
     nwords m-nwords @ !
     nstrings m-nstrings @ ! nbss m-nbss @ ! on m-on @ !
     flt-n m-nflt @ !
@@ -2005,13 +2063,7 @@ word ev-reclaim
         a.nwords@ b.nwords@
         let lo hi in
             hi lo - for dict lo r@ + 1 - Entry.[] ev-unlink end
-            dict lo hi Entry.size rows-clear
-            taints lo hi Taint.size rows-clear
-            irecs lo hi SelfCall.size rows-clear
-            lw-tab lo hi Def.size rows-clear
-            fx-tab lo hi FxRec.size rows-clear
-            own-tab lo hi 8 rows-clear
-            lo reached + hi lo - 0 fill-bytes
+            lo hi entries-clear
             # (the optimizer's ops of them)
             lo
             let i in
@@ -2039,15 +2091,15 @@ word ev-reclaim
     end
 end
 
-#ev-undo-run [* | before:Snap] -> [*]
+#ev-undo-run [*, before:Snap | state:ptr] -> [*]
 # What an eval made undone when its code ended in an error (a fault, a
 # throw it did not catch, underflow), as when its text fails to compile:
 # the marks are the snapshot's from before it (the evals its code ran
 # took their own since; what they made goes too).
 word ev-undo-run
     # (not in compile-time code: the compile of another text is going on)
-    ct-calls @ 0 != if drop ret end
-    let b:Snap in
+    ct-calls @ 0 != if 2drop ret end
+    swap let b:Snap in
         m-nwords b.nwords@ ! m-ncalls b.ncalls@ ! m-nrefs b.nrefs@ !
         m-nstrings b.nstrings@ ! m-nbss b.nbss@ ! m-nalias b.nalias@ !
         m-nflt b.flt_n@ ! m-ctdata b.ct_data_n@ ! m-ctbss b.ct_bss_n@ !
@@ -2057,6 +2109,7 @@ word ev-undo-run
         ev-rules @ ev-rules-free b.rules@ ev-rules! 0 b.rules! b.cells@ ev-cells!
     end
     ev-rollback
+    ev-before-back
 end
 
 #ceval [*, a, n, target | mode] -> [* | sp]
@@ -2073,12 +2126,12 @@ word ceval
         last-def 0 ! last-entry 0 !
         # (the tables as they were, and after the text was read: its
         # top-level code given back after it ran, see ev-reclaim)
-        ev-snap
-        let before in
+        ev-snap ev-before
+        let before state in
             m 2 == if
                 a pa! n pn!
                 a n read-eval-file
-                dup 0 < if 2drop before hfree ev-failed 1 ! t ret end
+                dup 0 < if 2drop before hfree state hfree ev-failed 1 ! t ret end
                 n! a!
             end
             prog-mode @ if 1 syscall.dup 2 1 syscall.dup2 drop else -1 end
@@ -2103,13 +2156,13 @@ word ceval
                     end
                     lib-fault Fault.sig@ if
                         drop t lib-fault-report
-                        before ev-undo-run
+                        before state ev-undo-run
                     elif dup t > t lib-stk-top == and if
                         # (more taken than the C host's empty stack had)
                         drop t
                         "[error] eval: stack underflow\n" 2 -rot write-all
                         ev-failed 1 !
-                        before ev-undo-run
+                        before state ev-undo-run
                     else
                         # (ended: an eval its code ran that failed is not this one)
                         ev-failed 0 !
@@ -2118,7 +2171,7 @@ word ceval
                 else
                     t
                 end
-                before Snap.rules@ ev-rules-free before hfree read hfree
+                before Snap.rules@ ev-rules-free before hfree read hfree state hfree
             end
         end
     end

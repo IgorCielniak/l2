@@ -916,16 +916,16 @@ word livepatch
         live-line req.line@ !
         ev-mark
         last-def 0 ! last-entry 0 !
-        PARSE_CELLS 8 * halloc dup 1 parse-cells
+        ev-before
         &live-body live-run
-        let pm ok in
+        let b ok in
             ok not if
                 ev-rollback
-                pm 0 parse-cells
+                b ev-before-back
                 # (the effects of the words in force, found again)
                 &live-again live-run drop
             end
-            pm hfree
+            b hfree
             0 ctx-switch
             ok if 0 else 1 end
         end

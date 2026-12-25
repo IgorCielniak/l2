@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s `-O3` compiles faster and in less memory: building l2s itself takes 12 % less CPU time and 808 MB where it took 934 MB.
 - `--live` works in containers: its thread is made with descriptors of its
   own, where it called unshare(2) before, which Docker's default seccomp
   profile refuses.  `bench_runtime --ab` and `tools/perf_gate.sh` leave out

@@ -1628,9 +1628,12 @@ struct IrBlockStateFrame
 end
 
 #ir_block_state [*, b:IrBuilder, blk:int, from:IrState | base:int] -> [*]
+# The state blk starts with, made as the first way into it is: the numbers of
+# the ways' arguments in place of its values until it starts
+# (ir_start_params).
 word ir_block_state
-    0 0 0 0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder blk from:IrState base t:IrBlock i i_2 pad nvals index i_3 p i_4 p_2 i_5 p_3 fr:IrBlockStateFrame in
+    0 0 0 0 0 0 0 0 0 0
+    let b:IrBuilder blk from:IrState base t:IrBlock i i_2 pad nvals index i_3 i_4 i_5 fr:IrBlockStateFrame in
         cstk @ fr! cstk fr IrBlockStateFrame.size + !
         b.blocks@ blk IrBlock.[] t!
         base fr.s.base!
@@ -1662,37 +1665,31 @@ word ir_block_state
         fr.s.vals.addr nvals ir_ivec_room
         fr.s.rvals.addr from.rvals.len@ ir_ivec_room
         fr.s.locals.addr from.locals.len@ ir_ivec_room
-        t.params.addr nvals from.rvals.len@ + from.locals.len@ + ir_ivec_room
         0 i_3!
         while i_3 nvals < do
             i_3 pad >= if from.vals.data@ i_3 pad - 3 shl + @ -2 <= else 0 end if
                 fr.s.vals.addr from.vals.data@ i_3 pad - 3 shl + @ vec-push
                 i_3 1 + i_3! continue
             end
-            b 2 -1 -1 index index 1 + index! ir_value p!
-            b.values.data@ p IrValue.[] blk IrValue.block!
-            fr.s.vals.addr p vec-push
-            t.params.addr p vec-push
+            fr.s.vals.addr index vec-push
+            index 1 + index!
             i_3 1 + i_3!
         end
         0 i_4!
         while i_4 from.rvals.len@ u< do
-            b 2 -1 -1 index index 1 + index! ir_value p_2!
-            b.values.data@ p_2 IrValue.[] blk IrValue.block!
-            fr.s.rvals.addr p_2 vec-push
-            t.params.addr p_2 vec-push
+            fr.s.rvals.addr index vec-push
+            index 1 + index!
             i_4 1 + i_4!
         end
         0 i_5!
         while i_5 from.locals.len@ u< do
-            b 2 -1 -1 index index 1 + index! ir_value p_3!
-            b.values.data@ p_3 IrValue.[] blk IrValue.block!
-            fr.s.locals.addr p_3 vec-push
-            t.params.addr p_3 vec-push
+            fr.s.locals.addr index vec-push
+            index 1 + index!
             i_5 1 + i_5!
         end
         t.state.addr fr.s.addr IrState.size memmove
         1 t.has_state!
+        1 t.deferred!
         cstk fr !
     end
 end
@@ -1739,6 +1736,18 @@ word ir_copy_restart
     end
 end
 
+#ir_closes? [* | from:IrBlock] -> [* | flag:flag]
+# Whether the blocks it goes to have all their values as parameters: a
+# loop's first block (ir_rotate_loops copies it, so what it makes must leave
+# it in parameters) and one that only jumps on (ir_thread_jumps goes past it
+# where no later block names its parameters).
+word ir_closes?
+    let from:IrBlock in
+        from.loop@ if 1 ret end
+        from.term@ 1 == from.insns.len@ 0 == and from.params.len@ 0 != and
+    end
+end
+
 struct IrLinkFrame
     field s IrState
     field saved IrState
@@ -1753,6 +1762,13 @@ word ir_link
     let b:IrBuilder which blk t:IrBlock made i i_2 i_3 i_4 base want d via saved_cur more mem via_2 saved_cur_2 n base_2 i_5 v from:IrBlock edge:IrEdge fr:IrLinkFrame in
         cstk @ fr! cstk fr IrLinkFrame.size + !
         b.blocks@ blk IrBlock.[] t!
+        # (a jump back to a block that did not start as a loop's: again, with
+        # it one)
+        t.started@ if t.loop@ not else 0 end if
+            t.label@ if b.loops.addr t.label@ 1 strmap_set 1 b.restart!
+            else b "a jump back to a block with no name" drop str_dup ir_fail end
+            cstk fr ! ret
+        end
         t.has_state@ not made!
         t.has_state@ not if
             t.label@ if b.flat.addr t.label@ strmap_get 0 != else 0 end if
@@ -1922,8 +1938,102 @@ word ir_link
             b tx-begin "the stacks or locals differ where code joins (" tx-append t.label@ if t.label@ else "a branch" drop end tx-cstr ": depth " tx-append b.st.addr ir_depth tx-int " and " tx-append fr.to_.addr ir_depth tx-int ", return stack " tx-append b.st.rvals.len@ tx-uint " and " tx-append fr.to_.rvals.len@ tx-uint ", locals " tx-append b.st.nlocals@ tx-int " and " tx-append fr.to_.nlocals@ tx-int ")" tx-append tx-string ir_fail
             cstk fr ! ret
         end
-        b.blocks@ blk IrBlock.[] IrBlock.preds.addr b.cur@ 2 * which + vec-push
+        b.blocks@ blk IrBlock.[] t!
+        t.preds.addr b.cur@ 2 * which + vec-push
+        b.blocks@ b.cur@ IrBlock.[] ir_closes? if 1 t.closed! end
         cstk fr !
+    end
+end
+
+#ir_way_edge [*, b:IrBuilder | way:int] -> [* | edge:IrEdge]
+# The edge a block's preds name: block * 2 + (0 then, 1 else).
+word ir_way_edge
+    let b:IrBuilder way in
+        b.blocks@ way 2 / IrBlock.[] way 1 band if IrBlock.else_e.addr else IrBlock.then_e.addr end
+    end
+end
+
+#ir_same_value? [*, b:IrBuilder, x:int | y:int] -> [* | flag:flag]
+# The same value, or equal constants.
+word ir_same_value?
+    let b:IrBuilder x y in
+        x y == if 1 ret end
+        x 0 < y 0 < or if 0 ret end
+        b.values.data@ x IrValue.[] b.values.data@ y IrValue.[]
+        let p:IrValue q:IrValue in
+            p.kind@ 0 == if q.kind@ 0 == else 0 end if p.k@ q.k@ == else 0 end
+        end
+    end
+end
+
+#ir_start_params [*, b:IrBuilder | blk:int] -> [*]
+# The block's parameters, as it starts: one for each argument its ways in
+# differ in.  One they agree in is the value itself: made in a block
+# before them all (or a constant), so before this one too.  All are
+# parameters for a loop's first block, whose ways from the loop's end are
+# not known yet, and for one entered from such a block.
+word ir_start_params
+    0 0 0 0 0 0 0 0 0 0 0 0
+    let b:IrBuilder blk t:IrBlock ids n c np all v j p edge:IrEdge vec:IntVec ways in
+        b.blocks@ blk IrBlock.[] t!
+        0 t.deferred!
+        t.loop@ t.closed@ or all!
+        t.preds.len@ ways!
+        ways not if
+            t.state.vals.len@ t.state.rvals.len@ + t.state.locals.len@ + n!
+            1 all!
+        else
+            b t.preds.data@ @ ir_way_edge IrEdge.args.len@ n!
+        end
+        n 1 + 8 * c-xmalloc ids!
+        t.params.addr all if n else 4 end ir_ivec_room
+        while c n u< do
+            ways if b t.preds.data@ @ ir_way_edge IrEdge.args.data@ c 3 shl + @ else -1 end v!
+            all if 0 else
+                1 j!
+                while j ways u< if b v b t.preds.data@ j 3 shl + @ ir_way_edge IrEdge.args.data@ c 3 shl + @ ir_same_value? else 0 end do
+                    j 1 + j!
+                end
+                j ways u>= v 0 >= and
+            end
+            if
+                ids c 3 shl + v !
+            else
+                b 2 -1 -1 np ir_value p!
+                b.values.data@ p IrValue.[] blk IrValue.block!
+                t.params.addr p vec-push
+                ids c 3 shl + p !
+                np c != if
+                    0 j!
+                    while j ways u< do
+                        b t.preds.data@ j 3 shl + @ ir_way_edge edge!
+                        edge.args.data@ np 3 shl + edge.args.data@ c 3 shl + @ !
+                        j 1 + j!
+                    end
+                end
+                np 1 + np!
+            end
+            c 1 + c!
+        end
+        0 j!
+        while j ways u< do
+            b t.preds.data@ j 3 shl + @ ir_way_edge edge!
+            np edge.args.len!
+            j 1 + j!
+        end
+        # the state: each argument's number by its value (below 0: a local's
+        # address, itself)
+        0 c!
+        while c 3 < do
+            c 0 == if t.state.vals.addr elif c 1 == if t.state.rvals.addr else t.state.locals.addr end vec!
+            0 j!
+            while j vec.len@ u< do
+                vec.data@ j 3 shl + @ dup 0 >= if 3 shl ids + @ vec.data@ j 3 shl + swap ! else drop end
+                j 1 + j!
+            end
+            c 1 + c!
+        end
+        ids c-free
     end
 end
 
@@ -1933,6 +2043,8 @@ word ir_start
     let b:IrBuilder blk t:IrBlock in
         b.blocks@ blk IrBlock.[] t!
         1 t.started!
+        b.loops.len@ if t.label@ 0 != else 0 end if b.loops.addr t.label@ strmap_get if 1 t.loop! end end
+        t.deferred@ if b blk ir_start_params end
         b.order.addr blk vec-push
         blk b.cur!
         b.st.addr ir_state_free
@@ -2306,21 +2418,36 @@ word ir_op_word
     end
 end
 
+struct IrBodyFactsFrame
+    field labels StrMap
+end
+
 #ir_body_facts [* | def:Definition] -> [* | facts:int]
 # What inlining asks of a definition's body, read once: 1 a return in it,
-# 2 a `jmp`.
+# 2 a `jmp`.  Its labels jumped back to are marked too (lit_kind), as the
+# first blocks of loops.
 word ir_body_facts
     dup Definition.body_facts@ dup if nip 3 band ret end drop
-    0 4 0
-    let def:Definition i facts op:Op in
+    0 4 0 0
+    let def:Definition i facts op:Op fr:IrBodyFactsFrame in
+        cstk @ fr! cstk fr IrBodyFactsFrame.size + !
+        fr.labels.addr strmap_init
         while i def.body.len@ u< do
             def.body.data@ i Op.[] op!
-            op.kind@ 11 == if facts 1 bor facts! end
-            op.kind@ 1 == if op.data@ 0 != else 0 end if op.data@ "jmp" drop c-strcmp 0 == else 0 end if facts 2 bor facts! end
             i 1 + i!
+            op.kind@ 11 == if facts 1 bor facts! end
+            op.data@ 0 == if continue end
+            op.kind@ 1 == if op.data@ "jmp" drop c-strcmp 0 == if facts 2 bor facts! end end
+            op.kind@ 4 == if fr.labels.addr op.data@ i strmap_set end
+            op.kind@ 2 == op.kind@ 3 == or if
+                fr.labels.addr op.data@ strmap_get
+                as int dup if def.body.data@ swap 1 - Op.[] 1 Op.lit_kind! else drop end
+            end
         end
+        fr.labels.addr strmap_free_keys
         facts def.body_facts!
         facts 3 band
+        cstk fr !
     end
 end
 
@@ -4516,6 +4643,7 @@ word ir_build_ops
                 end
                 b at ir_label_block blk!
                 b.blocks@ blk IrBlock.[] IrBlock.has_state@ if
+                    op.kind@ 4 == if op.lit_kind@ else 0 end if b.blocks@ blk IrBlock.[] 1 IrBlock.loop! end
                     b blk ir_start
                 end
                 i i @ 1 + ! continue
@@ -4556,6 +4684,7 @@ word ir_build_ops
                 end
                 b blk_2 ir_jump
                 b.fail@ not if b.restart@ not else 0 end if
+                    op.lit_kind@ if b.blocks@ blk_2 IrBlock.[] 1 IrBlock.loop! end
                     b blk_2 ir_start
                 end
                 goto sw_end_ir_build_ops_1
@@ -4609,6 +4738,7 @@ word ir_build_ops
                     -1 b.cur!
                 end
                 b.fail@ not if b.restart@ not else 0 end if
+                    b.blocks@ loop IrBlock.[] 1 IrBlock.loop!
                     b loop ir_start
                 end
                 goto sw_end_ir_build_ops_1
@@ -9020,7 +9150,9 @@ word ir_rotate_loops
             end
             latch.then_e.target@ hi!
             b.blocks@ hi IrBlock.[] head!
-            hi li == if 1 else head.term@ 2 != end if 1 else head.insns.len@ 4 u> end if 1 else fr.d.addr hi li ir_dominates not end if
+            # (one that is not a loop's as the graph was built is read past
+            # it without parameters: ir_start_params)
+            hi li == if 1 else head.loop@ not end if 1 else head.term@ 2 != end if 1 else head.insns.len@ 4 u> end if 1 else fr.d.addr hi li ir_dominates not end if
                 oi 1 + oi! continue
             end
             1 plain!
@@ -17524,6 +17656,44 @@ word ir_builder_free
     end
 end
 
+#ir_verify_loops [*, b:IrBuilder | name:ptr] -> [*]
+# L2_IR_VERIFY, as built: what a loop's first block makes is read outside it
+# through parameters alone (ir_rotate_loops relies on it).
+word ir_verify_loops
+    "L2_IR_VERIFY" drop c-getenv not if 2drop ret end
+    0 0 0 0 0 0 0 0 0
+    let b:IrBuilder name all own order n i t:IrBlock v j one in
+        b ir_use_counts all!
+        8 c-xmalloc one!
+        b.order.data@ order!
+        b.order.len@ n!
+        0 i!
+        while i n u< do
+            b.blocks@ order i 3 shl + @ IrBlock.[] t!
+            t.loop@ if
+                one order i 3 shl + @ !
+                one b.order.data! 1 b.order.len!
+                b ir_use_counts own!
+                order b.order.data! n b.order.len!
+                0 j!
+                while j t.params.len@ t.insns.len@ + u< do
+                    j t.params.len@ u< if t.params.data@ j 3 shl + @ else t.insns.data@ j t.params.len@ - 3 shl + @ end v!
+                    b.values.data@ v IrValue.[] IrValue.kind@ 0 != if all v 3 shl + @ own v 3 shl + @ != else 0 end if
+                        tx-begin "[error] [internal-emitter] -O3 form of " tx-append name tx-cstr " as built: a value of a loop's first block read past it without a parameter (v" tx-append v tx-int " of b" tx-append order i 3 shl + @ tx-int ")\n" tx-append 2 tx-write drop
+                        b name 0 ir_dump
+                        1 c-exit
+                    end
+                    j 1 + j!
+                end
+                own c-free
+            end
+            i 1 + i!
+        end
+        one c-free
+        all c-free
+    end
+end
+
 struct IrVerifyFrame
     field d IrDom
 end
@@ -17708,6 +17878,7 @@ word ir_builder_release
         b.memmode.addr strmap_free
         b.flat.addr strmap_free
         b.dynjoin.addr strmap_free
+        b.loops.addr strmap_free
         b.inl_restarts.addr strmap_free
         b.callnot.addr strmap_free
         b.inl_names.addr vec-free
@@ -17730,6 +17901,7 @@ word ir_flatten_word
         def.l2s_refused@ if
             def.l2s_refused@ 1 == if "l2s: code it writes as text (a match, a { } list, a label or goto, here)" drop elif def.l2s_refused@ 6 == if "l2s: a definition inside it" drop elif def.l2s_refused@ 7 == if "l2s: an asm body inside it" drop else "l2s: ops the form does not take" drop end str_dup b.fail!
         end
+        def ir_body_facts drop
         def.l2s_refused@ not if b def.body.addr ops fr.stack.addr 0 0 ir_flatten 0 != else 0 end ok!
         fr.stack.addr vec-free
         ops.len@ 256 u< if 2 elif ops.len@ 1024 u< if 4 elif ops.len@ 4096 u< if 8 else 16 end ops.len@ * 16 + b.values_hint!
@@ -17771,6 +17943,7 @@ word ir_build_word_once
         b.memmode.addr strmap_init
         b.flat.addr strmap_init
         b.dynjoin.addr strmap_init
+        b.loops.addr strmap_init
         b.inl_restarts.addr strmap_init
         b.callnot.addr strmap_init
         b.inl_names.addr vec-init
@@ -17795,10 +17968,12 @@ word ir_build_word_once
                 b.memmode.addr strmap_free
                 b.flat.addr strmap_free
                 b.dynjoin.addr strmap_free
+                b.loops.addr strmap_free
                 b.minbase.addr strmap_init
                 b.memmode.addr strmap_init
                 b.flat.addr strmap_init
                 b.dynjoin.addr strmap_init
+                b.loops.addr strmap_init
                 ops vec-free
                 ops vec-init
                 b def ops ir_flatten_word ok!
@@ -17816,6 +17991,7 @@ word ir_build_word_once
             0 ret
         end
         b def.name@ "as built" drop ir_verify
+        b def.name@ ir_verify_loops
         "ir_rotate_loops" drop ir_pass_off not if
             b ir_rotate_loops
         end

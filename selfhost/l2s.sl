@@ -1291,9 +1291,8 @@ end
 
 word type
     let a n in
-        n for
-            a n + r@ - c@ emit
-        end
+        obuf @ on @ + a n memmove
+        on on @ n + !
     end
 end
 
@@ -25908,14 +25907,18 @@ end
 
 # ---- Lists
 
-#list-make [*] -> [* | list:List]
-word list-make
+#list-sized [* | room:int] -> [* | list:List]
+# An empty list with room for that many values.
+word list-sized
     List.size ct-alloc
-    let l:List in
-        0 l.count! 8 l.room! 128 ct-alloc l.items!
+    let n l:List in
+        0 l.count! n l.room! n Value.size * ct-alloc l.items!
         l
     end
 end
+
+#list-make [*] -> [* | list:List]
+word list-make 8 list-sized end
 
 #list-push [*, list:List, kind:int | payload] -> [*]
 word list-push
@@ -47852,6 +47855,8 @@ word own-ct-try
     end
 end
 
+global sub-gen      # goes up when a subscription is made or ended
+
 #subscribe [*, pattern:StrRec | handler:StrRec] -> [*]
 # A subscription.
 word subscribe
@@ -47860,6 +47865,7 @@ word subscribe
         sub-id sub-id @ 1 + !
         let sb:Subscription in sub-id @ sb.id! p sb.pattern! h sb.handler! 0 sb.owner! end
         nsubs nsubs @ 1 + !
+        1 sub-gen+!
     end
 end
 
@@ -47897,7 +47903,7 @@ word b-event-unsubscribe
             nsubs @ for
                 subs nsubs @ r@ - Subscription.[]
                 dup Subscription.id@ id == over Subscription.owner@ 1 != and if
-                    1 as Entry Subscription.owner! 1 cpush-int ret
+                    1 as Entry Subscription.owner! 1 sub-gen+! 1 cpush-int ret
                 end
                 drop
             end
@@ -48720,6 +48726,9 @@ inline :asm pl-op [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1728] } ; 
 inline :asm hk-frame [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1710] } ;     # the expansion frame of a token hook
                                         # running (0: none)
 
+global ct-exec-gen      # the subscriptions ct-exec-sub is of
+global ct-exec-sub
+
 #ct-exec-wanted? [*] -> [* | flag:flag]
 # ct.execute.begin or ct.execute.end has a taker.
 word ct-exec-wanted?
@@ -48728,6 +48737,16 @@ word ct-exec-wanted?
     # ran when the parser read it)
     ct-reread @ if 0 ret end
     "ct.execute.begin" evs-takes? "ct.execute.end" evs-takes? or if 1 ret end
+    # (asked at each built-in run: looked for once for the same subscriptions)
+    nsubs @ 32 shl sub-gen @ + ct-exec-gen @ != if
+        nsubs @ 32 shl sub-gen @ + ct-exec-gen! ct-exec-sub? ct-exec-sub!
+    end
+    ct-exec-sub @
+end
+
+#ct-exec-sub? [*] -> [* | flag:flag]
+# A subscription takes ct.execute.begin or ct.execute.end.
+word ct-exec-sub?
     # (the with outside the loop: its frame, dropped at a ret, takes the
     # loop's counter with it)
     0
@@ -49910,12 +49929,10 @@ end
 #list-copy [* | list:List] -> [* | list']
 # A copy (the values themselves shared).
 word list-copy
-    list-make 0
-    let src:List l i in
-        while i src.count@ < do
-            l src i list-at val@ list-push
-            i 1 + i!
-        end
+    dup List.count@ 8 max list-sized
+    let src:List l:List in
+        src.items@ l.items@ src.count@ Value.size * copy-bytes
+        src.count@ l.count!
         l
     end
 end
@@ -50186,10 +50203,13 @@ end
 #list-deep [* | list:List] -> [* | list']
 # Lists and maps in it copied too.
 word list-deep
-    list-make 0
-    let l:List o i in
-        while i l.count@ < do
-            o l i list-at val@ deep-copy list-push
+    list-copy 0
+    let o:List i in
+        while i o.count@ < do
+            o.items@ i Value.[]
+            let v:Value in
+                v.kind@ dup 2 == swap 8 == or if v v val@ deep-copy val! end
+            end
             i 1 + i!
         end
         o

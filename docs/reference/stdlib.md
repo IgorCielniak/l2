@@ -43,6 +43,7 @@ effect comment.
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
 | `derive.sl`, `derive_json.sl` | a type's text, equality, hash and JSON words made from its fields (see [Words made for a type](types.md#words-made-for-a-type-derivesl)) |
+| `decimal.sl` | exact decimal numbers, for amounts: `dec_parse`, `dec_to_str`, `dec_add`, `dec_sub`, `dec_mul`, `dec_cmp`, and `dec_div` and `dec_round` to a number of digits by a rounding mode (see [Decimals](#decimals-decimalsl)) |
 | `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
 | `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
 | `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
@@ -164,3 +165,56 @@ end
   that did it. `--check-dstack` checks the data stack only.
 - A stack is one for the whole program, as a `global` is. Threads that share one need a
   mutex round it, and tasks and generators find on it what the others left.
+
+## Decimals (`decimal.sl`)
+
+A `Dec` is an exact decimal number, a whole number and how many of its digits stand after
+the point (its scale). Sums, differences and products are exact; a division and a rounding
+are told how many digits to leave and how to round.
+
+```l2
+import stdlib.sl
+import decimal.sl
+
+#show [* | d:Dec] -> [*]
+word show dup dec_to_str 2dup puts str_free dec_free end
+
+word main
+  "19.99" dec_parse drop let price:Dec in
+    3 dec_from_int let n:Dec in
+      price n dec_mul show
+      price n 2 ROUND_HALF_EVEN dec_div show
+      n dec_free
+    end
+    price 1 ROUND_HALF_UP dec_round show
+    price dec_free
+  end
+  0
+end
+```
+
+```output
+59.97
+6.66
+20.0
+```
+
+| Word | Effect | |
+|---|---|---|
+| `dec_parse` | `[*, addr \| len] -> [*, d \| ok]` | `12`, `-0.50`, `.5`, `1.5e3`; `0 0` for another text |
+| `dec_new` | `[*, n \| scale] -> [* \| d]` | `1999 2` is 19.99 |
+| `dec_from_int`, `dec_from_float`, `dec_from_big` | | from a cell, a double (its shortest text: 0.1 is 0.1; leaves `d ok`), a big and a scale |
+| `dec_to_str` | `[* \| d] -> [*, addr \| len]` | a new string, all digits: `1000.00` |
+| `dec_to_int` | `[*, d \| mode] -> [*, n \| ok]` | rounded to a whole number; `0 0` when no cell holds it |
+| `dec_to_float`, `dec_to_big` | | the nearest double; the number without its point |
+| `dec_add`, `dec_sub`, `dec_mul` | `[*, a \| b] -> [* \| d]` | the larger scale of the two; for a product the sum of both |
+| `dec_div` | `[*, a, b, places \| mode] -> [* \| d]` | 0, no Dec, when b is zero |
+| `dec_round` | `[*, d, places \| mode] -> [* \| d]` | exactly that many digits after the point: 2.5 to 2 is 2.50; below 0 to tens, hundreds |
+| `dec_trim` | `[* \| d] -> [* \| d]` | without the zeros at its end: 2.500 is 2.5 |
+| `dec_cmp` | `[*, a \| b] -> [* \| c]` | -1, 0, 1; 1.0 and 1.00 are equal |
+| `dec_neg`, `dec_abs`, `dec_copy`, `dec_sign`, `dec_zero?`, `dec_scale`, `dec_free` | | |
+
+- The modes: `ROUND_HALF_EVEN`, `ROUND_HALF_UP`, `ROUND_HALF_DOWN`, `ROUND_UP` (away from
+  zero), `ROUND_DOWN` (toward zero), `ROUND_CEILING`, `ROUND_FLOOR`.
+- No word changes a Dec: each returns a new one, and every one is freed with `dec_free`. A
+  Dec of up to 16 digits is held in the cell and allocates nothing; freeing it does nothing.

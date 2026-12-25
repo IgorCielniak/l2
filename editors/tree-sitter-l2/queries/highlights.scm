@@ -100,6 +100,10 @@
 
 "private" @keyword.modifier
 
+"template" @keyword.type
+
+(template_block name: (word) @type)
+
 [
   "if"
   "else"

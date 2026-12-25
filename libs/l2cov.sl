@@ -2,6 +2,7 @@
 # (`l2 cov`, tools/l2cov.sl)
 #
 #   args l2cov_run      # -> status; args: a string list, as l2cov's command line
+#   program n counts n l2cov_load       # -> ok; then l2cov_point's words
 #
 # A --coverage build records each source line its code reaches (a byte per
 # line in l2cov.out, written however the program ends; PROGRAM.covmap lists
@@ -152,6 +153,30 @@ end
 #__lc_point [*, i | k] -> [* | x]
 # Cell k of point i.
 word __lc_point swap 6 * + __lc_points @ swap da_get end
+
+#l2cov_load [*, program, program_len, counts | counts_len] -> [* | ok]
+# The points of the program's .covmap, each run or not (the counts:
+# l2cov.out), for another program (lev shows them beside the text); 0
+# when a file cannot be read.  l2cov_free gives them back.
+word l2cov_load 256 strbuf_new __lc_out! __lc_load end
+
+#l2cov_points [*] -> [* | n]
+word l2cov_points __lc_points @ da_len 6 / end
+
+#l2cov_point [* | i] -> [*, path, path_len, line | ran]
+# Point i: its file, its line (from 1) and whether it ran.
+word l2cov_point
+    let i in i 0 __lc_point i 1 __lc_point i 2 __lc_point i 5 __lc_point end
+end
+
+#l2cov_free [*] -> [*]
+word l2cov_free
+    __lc_points @ if
+        l2cov_points for i in i 0 __lc_point i 1 __lc_point str_free i 3 __lc_point i 4 __lc_point str_free end
+        __lc_points @ da_free 0 __lc_points!
+    end
+    __lc_out @ if __lc_out @ strbuf_free 0 __lc_out! end
+end
 
 #__lc_file_of [* | i] -> [* | file]
 # The file index of point i.

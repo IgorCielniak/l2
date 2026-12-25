@@ -1,7 +1,7 @@
 # libl2's contexts (l2_ctx_*) in the shared library (lib-so:
 # build/libl2s.so): separate definitions, the
 # sandbox and evals from threads (tools/c_api/ctx_threads.c, built with
-# cc), contexts freed (tools/c_api/ctx_many.c), l2_cli and l2_ks_assemble (tools/c_api/cli_asm.c), the arguments
+# cc; ctx_storm.c: with failing evals between), contexts freed (tools/c_api/ctx_many.c), l2_cli and l2_ks_assemble (tools/c_api/cli_asm.c), the arguments
 # the C API refuses and contexts kept apart (tools/c_api/api_edges.c),
 # compiles from texts in memory (tools/c_api/build.c, and stdlib's
 # l2build.sl from L2),
@@ -46,6 +46,58 @@ thread 3: 400
 " assert-str=
     err "[eval-sandboxed] 'syscall' is not allowed" assert-contains
     err "[eval-sandboxed] an :asm definition is not allowed" assert-contains
+end
+
+test "contexts on eight threads at once, with evals that fail"
+    "cc" have? not if "needs cc" skip-test end
+    need-lib
+    let lib libn in
+        "cc" cmd_new "-o" cmd_arg "ctx_storm" scratch-path cmd_arg
+        "tools/c_api/ctx_storm.c" root-path cmd_arg "-I" "libs" root-path str_cat cmd_arg
+        lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-lpthread" cmd_arg run
+        code 0 assert=
+        code 0 != if err fail-test end
+    end
+    "ctx_storm" scratch-path cmd_new root cmd_cwd 300000 cmd_timeout run
+    code 0 assert=
+    out "wrong: 0\n" assert-str=
+end
+
+# (the last one runs compile-time code after an eval whose memory was given
+# back, 1 2 +)
+test "an error in a thread the text's compile-time code started fails the eval"
+    "cc" have? not if "needs cc" skip-test end
+    need-lib
+    "t.c" "#include \"l2.h\"
+#include <stdio.h>
+#include <string.h>
+static void ev(const char *t)
+{
+	int64_t r = 0;
+	int st = l2_eval_ex(t, (long)strlen(t), &r);
+	printf(\"[%d %ld]\\n\", st, (long)r);
+	fflush(stdout);
+}
+int main(void)
+{
+	ev(\"import stdlib.sl\\nimport threads.sl\\nimport except.sl\");
+	ev(\"word bad throw end word go &bad 7 thread_spawn dup thread_join drop thread_free end compile-time go\");
+	ev(\"1 2 +\");
+	ev(\"word sq dup * end word go2 &sq 7 thread_spawn dup thread_join puti cr thread_free end compile-time go2\");
+	return 0;
+}
+" write-scratch
+    let lib libn src srcn in
+        "cc" cmd_new "-o" cmd_arg "t" scratch-path cmd_arg src srcn cmd_arg
+        "-I" "libs" root-path str_cat cmd_arg
+        lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg run
+        code 0 assert=
+        code 0 != if err fail-test end
+    end
+    "t" scratch-path cmd_new root cmd_cwd 60000 cmd_timeout run
+    code 0 assert=
+    out "[0 0]\n[1 0]\n[0 3]\n49\n[0 0]\n" assert-str=
+    err "error[ct-uncaught-throw]" assert-contains
 end
 
 test "50 contexts used and freed leave the address space as it was"

@@ -126,6 +126,19 @@ test "enum, bits and variant blocks"
     "private\n    enum C\n        r g\n    end\nend\nword g 0 end\n" assert-str=
 end
 
+# (template.sl's, and the loops it makes)
+test "template blocks"
+    "template Box(T) needs T.eq\nstruct Box field v T end\n#Box.get [*,b:Box |  x] -> [*]\nword Box.get\n1\nend\nend\nmake IB Box(int)\nword f\ntemplate x\n0\nend\n" format
+    "template Box(T) needs T.eq\n    struct Box field v T end\n    #Box.get [*, b:Box | x] -> [*]\n    word Box.get\n        1\n    end\nend\nmake IB Box(int)\nword f\n    template x\n    0\nend\n" assert-str=
+    "word f\nv Ints.foreach\nputi\nend\nend\n" format
+    "word f\n    v Ints.foreach\n        puti\n    end\nend\n" assert-str=
+end
+
+test "derive for a type is no loop"
+    "derive eq hash for Point\nword f\n1\nend\nstruct P field x 8 end derive eq\nword g\n3 for\n1\nend\nend\n" format
+    "derive eq hash for Point\nword f\n    1\nend\nstruct P field x 8 end derive eq\nword g\n    3 for\n        1\n    end\nend\n" assert-str=
+end
+
 test "let blocks"
     "word main\n1 2 let a n:int in\na n +\nn!\nend\n0\nend\n" format
     "word main\n    1 2 let a n:int in\n        a n +\n        n!\n    end\n    0\nend\n" assert-str=

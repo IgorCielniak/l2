@@ -948,11 +948,20 @@ end command "debug"
 #cmd-db [* | args] -> [* | code]
 # Builds with source line info and no optimization, and runs l2db on it.
 word cmd-db
+    "" let args ca cn in
+    # (--control IN,OUT first: l2db's, for an editor)
+    args strlist_len 1 > if args 0 strlist_get "--control" streq if
+        args 1 strlist_get cn! ca! args 0 sl-remove 0 sl-remove args!
+    end end
+    args
     dup compiler-cmd source-or-project drop-dashes
     strlist_new "--debug" strlist_push "-O0" strlist_push build-for-run not if 2drop 1 ret end
     "l2db" tool not if 2drop 2drop 1 ret end
     let ea en da dn in
-        strlist_new da dn strlist_push ea en strlist_push g_rest @ append exec-list 1
+        strlist_new da dn strlist_push
+        cn if "--control" strlist_push ca cn strlist_push end
+        ea en strlist_push g_rest @ append exec-list 1
+    end
     end
 end command "db"
 

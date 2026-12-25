@@ -670,6 +670,24 @@
           }
         },
         {
+          "comment": "template NAME(T) and make NAME TEMPLATE(ARG), starting a line",
+          "match": "^\\s*(?:(template)\\s+([^\\s()]+)\\s*(?=\\()|(make)\\s+([^\\s()]+)(?=\\s+[^\\s()]+\\s*\\())",
+          "captures": {
+            "1": {
+              "name": "storage.type.template.l2"
+            },
+            "2": {
+              "name": "entity.name.type.template.l2"
+            },
+            "3": {
+              "name": "storage.type.template.l2"
+            },
+            "4": {
+              "name": "entity.name.type.template.l2"
+            }
+          }
+        },
+        {
           "comment": "private ... end, alone on its line",
           "match": "^\\s*(private)(?=\\s*(?:#.*)?$)",
           "captures": {

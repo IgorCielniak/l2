@@ -102,7 +102,7 @@ struct FieldRec
     field off int
     field bytes int         # the size of one element
     field access int        # how one is read and written (see field-width; 0: only
-                            # its address)
+                            # its address, 9: by its kind's K@ and K!, two cells)
     field count int         # how many there are (-1: it is no array)
     field struct int        # the struct it is (an id + 1; 0: none)
     field type ptr          # its type as it is written
@@ -210,6 +210,8 @@ struct OperandIn
     field name_len int
     field reg int           # its register
     field gen int           # the general one -O3's text uses
+    field half int          # 1, 2: the low (on top) and the high cell of a vector, which
+                            # has one register, an xmm one, the low cell's here (0: a cell)
     field kind ptr          # its kind's text (0: none)
     field kind_len int
 end
@@ -219,6 +221,7 @@ struct OperandOut
     field name_len int
     field reg int
     field gen int
+    field half int
     field cell int          # the input it is kept in the cell of (-1: stored)
     field input int         # the input whose value it is (-1: a new one)
     field kind ptr
@@ -233,7 +236,8 @@ struct AsmDecl
     field outs OperandOut*
     field ssa ptr           # the text -O3's SSA form reads (a string's record; 0:
                             # the word's)
-    field flags int         # 1 an xmm register, 2 a register entry wr_NAME written
+    field flags int         # 1 an xmm register, 2 a register entry wr_NAME written, 16 a
+                            # vector in one
     field decl ptr          # the declaration's text (a string's record)
     field wrat int          # wr_NAME's place in the output (-1: none)
     field mid ptr           # the body between the loads and the stores (-O3's, with
@@ -280,6 +284,8 @@ struct Region
     field parent Region*    # the region it is a part of (a macro's output a running
                             # macro's body added to its own; 0: none)
     field copied ptr
+    field lines int         # 1: its tokens have the lines they were written at
+                            # (ct-parser-inject-as's)
 end
 
 # An op of a definition's code (rc-ops, see Runtime bodies as ops).

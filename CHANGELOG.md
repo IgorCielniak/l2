@@ -9,6 +9,29 @@ l2c's said `(l2c)`).
 
 - Without an `-O` the words with loops are compiled through `-O3`'s SSA form, so a program that spends its time in them runs about as fast as at `-O3` (nbody takes a tenth of the time it took, sorting a fifth); the compiler itself builds 8 % slower. `-O1` compiles as the default did.
 - Fixed: `--word-table` with `-O2` or `-O3` listed the copies of words made for a word's address (`sort_by[cmp]`), and eval failed in the program.
+- template.sl: templates (generics) as a library: `template Stack(T) ... end` keeps definitions, `make Points Stack(Point)` compiles them for a type, with its kinds, documentation and, by `needs T.eq`, a check that the type has the words used.
+- containers.sl: `Vec`, `Queue`, `Map`, `StrMap`, `Set` and `PriorityQueue` of one type, compiled to the same code as the `da_`, `dq_`, `hm_`, `smap_`, `iset_` and `pq_` words on cells.
+- Compile-time words for libraries that make definitions: `ct-parser-collect-definitions`, `ct-parser-register-definition-form`, `ct-parser-inject-as`, `ct-parser-definition`, `token-comment`, `ct-definition-set-doc`, `ct-definition-doc`, `string-slice`.
+- `--emit-model`: `doc` and `written` of a word compile-time code made; the language server shows that documentation and jumps to the template's word.
+- `-O2`: the last call of an `inline` word used at the end of a word is a jump, as one written there.
+- The effects of compile-time built-ins are looked up by a hash: a program with much compile-time code compiles faster (`import template.sl` 6.5 -> 3.4 ms).
+- `l2 fmt`: `derive ... for TYPE` opens no block.
+- The REPL reads `enum`, `bits`, `variant`, `struct` and `private` over several lines.
+- Fixed: a struct made by compile-time code with a pointer field (`field next Node*`) could end the compiler.
+- lev: `:profile` runs the L2 file (or its tests) and shows at each hot line and word its share of the time, `:coverage` the lines that did not run; the words are on the quickfix list.
+- lev: git's signs and the breakpoints of a file of more than 4096 lines stay right with changes far apart (`diff_lines` finds a few changes in long texts, of any length).
+- `test.sl`: a test program built with `--profile` samples its tests too, which run in processes of their own.
+- `libs/l2prof.sl`, `libs/l2cov.sl`: the samples and the points for another program (`l2prof_load`, `l2prof_line_keys`, `l2cov_load`).
+- lev: debugging in the text: breakpoints by F9 or a click in the margin (with a condition: Shift-F9), F5 runs the file; at a stop the line, the locals' values beside the text and a panel with the calls, the locals, watched expressions and the stacks; `:debug`, `:dbg`, `:breaks`, `:help debugging`.
+- lev: `:break` sets a breakpoint of lev's own (and sends it to a `:db` window, as before).
+- `l2db`: a signal that only tells something (SIGCHLD, SIGALRM, SIGWINCH ...) does not stop the program any more.
+- `l2db`: `locals`, `print EXPR`, `watch EXPR`, `frame N` (a caller's locals), `until LINE`, and `break PLACE if EXPR`; an expression is L2's words on the program's stack, `b.at.x@ 3 >`.
+- `l2db --control IN,OUT PROGRAM`: commands and JSON answers on two descriptors, for an editor.
+- `--debug`: the locals of `with` and `let` and the index of a named `for` are in the debug information, in the callers' frames too: gdb's `info locals` and `print NAME` show them, and `print *p` the struct a `p:Point` has the address of.
+- Fixed: `--debug`: the words of a struct's fields had lines of the program at random (a breakpoint at a line could stop in one); they have none now.
+- simd.sl: vectors of 128 bits as values: `v2f`, `v4f`, `v2i`, `v4i` and `v16b`, with loads, arithmetic, masks, shuffles and conversions; at `-O3` they stay in xmm registers (a dot product, a blur and a Mandelbrot set take the time of the same program in C with intrinsics).
+- An `:asm` word can declare an operand of a kind of two cells in an xmm register (`x:v4f:xmm1`): all 128 bits.
+- A struct's field can be a kind of two cells K that has words `K@` and `K!` (`field pos v4f`).
 - `-O3`: a sum in a loop, `row i + base +`, adds up what does not change in the loop before it, and an address is left with one register and the index (a 3x3 blur takes 35 % less time, the game of life and a 5-point stencil 13 %).
 - `-O3`: a compare that a branch asks is done last, flags are joined in their bytes, and a compare whose result is a value reads memory itself (l2s is 0.7 % smaller, parsing takes 3 % less time).
 - `-O3`: a value kept in the frame and used several times in a row is loaded once (l2s is 0.2 % smaller).
@@ -2502,6 +2525,23 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- libl2: a compile-time word defined after an eval of top-level code only (`1 2 +`) failed
+  with "a bad operation": its record was made in memory given back that was not zeros.
+- An error in a thread that compile-time code started ends the compile (in libl2, the
+  eval fails): the thread ended alone, and the word that joined it waited for ever or the
+  compile went on. A thread still running at the end no longer keeps the compiler running.
+- libl2: an eval that ends with an error no `try` catches fails (`L2_EVAL_STATUS_ERROR`), as
+  l2.h says: in a C host it gave the result 70.
+- libl2: a failing eval of broken control flow (`word q if end`) keeps 0.7 KB, not 2.8.
+- A suffix modifier (`immediate`, `compile-only`, `noinline`, `pure`, ...) after an `extern`,
+  `const`, `global`, `struct`, `enum`, `bits`, `variant`, `callback`, `macro` or `import` is an
+  error at its place: it did nothing, or changed the word above. `pure`, `must-use`,
+  `noreturn`, `returns-twice` and `takes-format` still go with an `extern`.
+- Every program's stacks have a guard page (`--stack-guard`'s): recursion without an end
+  stops with `error: return stack overflow (...)`, or `data stack` or `native stack`, and
+  ends by SIGSEGV as before. It wrote over the data stack, and could go on with wrong
+  values. The same on threads, in generators and tasks, and for `--crash-handler`, which
+  could not name the stack of a generator. It adds some 7 us to a program's start.
 - `regex_find_all` and `regex_split` find what Python's do after a match of nothing:
   another way to match at the same place counts (`[a-c]??` in `bb.` gives "", "b", "",
   "b", "", "", and gave only empty ones).

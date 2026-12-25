@@ -165,15 +165,23 @@ end
 }
 ;
 
+#_pq_room [* | pq:ptr] -> [*]
+# Doubles the entry array when it is full.
+inline word _pq_room
+    let q in
+        q pq_len q 16 + @ >= if
+            q q pq_allocator q @ q 16 + @ 24 * q 16 + @ 2 * 24 * a_realloc !
+            q 16 + dup @ 2 * !
+        end
+    end
+end
+
 #pq_push [*, pq:ptr, priority | value] -> [* | pq:ptr]
 # Adds value with the given priority, doubling the entry array when it
 # is full; returns pq (the same address).
 word pq_push
     let q p v in
-        q pq_len q 16 + @ >= if
-            q q pq_allocator q @ q 16 + @ 24 * q 16 + @ 2 * 24 * a_realloc !
-            q 16 + dup @ 2 * !
-        end
+        q _pq_room
         q @ q pq_len p q 24 + @ v __pq_sift_up
         q 24 + 1 +!
         q 8 + 1 +!

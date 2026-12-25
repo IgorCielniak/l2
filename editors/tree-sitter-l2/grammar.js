@@ -66,6 +66,7 @@ module.exports = grammar({
       $.compile_time,
       $.static_assert,
       $.private_block,
+      $.template_block,
       $.modifier,
       $._atom,
       ']',
@@ -241,6 +242,14 @@ module.exports = grammar({
 
     // private ... end: definitions of the file's own
     private_block: $ => seq('private', repeat($._top_level_item), $._closing_end),
+
+    // template NAME(T) needs T.eq ... end (template.sl)
+    template_block: $ => seq(
+      'template',
+      field('name', $.word),
+      repeat($._top_level_item),
+      $._closing_end,
+    ),
 
     // Written after a definition (`immediate`, `compile-only`, ...) or
     // before one (`inline word`, `preserve word`).

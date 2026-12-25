@@ -12,8 +12,9 @@
 # diff_lines finds a shortest list of edits (lines kept, removed from a,
 # added from b) turning a into b, by the longest common subsequence of the
 # lines between their common start and end (when that middle part is
-# larger than 4096 x 4096 lines, its lines are all removed and then all
-# added: still right, not shortest).  The edits are a dynamic array of
+# larger than 4096 x 4096 lines and more than 1024 of its lines were
+# changed, they are all removed and then all added: still right, not
+# shortest).  The edits are a dynamic array of
 # pairs: the kind (DIFF_SAME, DIFF_DEL, DIFF_ADD) and the line's index
 # (in a for DIFF_SAME and DIFF_DEL, in b for DIFF_ADD).
 
@@ -78,7 +79,11 @@ word diff_lines
                 let rn rm in
                     16 da_new
                     lo upto DIFF_SAME swap __diff_push end
-                    rn 4096 > rm 4096 > or if
+                    # (large: the time goes by how many lines differ, not by
+                    # the size; the edits are the same)
+                    rn rm * 65536 > if a b lo rn rm __diff_far else 0 end if
+                        # (done)
+                    elif rn 4096 > rm 4096 > or if
                         rn upto lo + DIFF_DEL swap __diff_push end
                         rm upto lo + DIFF_ADD swap __diff_push end
                     else
@@ -242,6 +247,81 @@ word __diff_lcs
                 t row rn 1 + * free
             end
             ids rn rm + cells free
+        end
+        edits
+    end
+end
+
+#__diff_far [*, edits:ptr, a:ptr, b:ptr, lo:int, rn:int | rm:int] -> [*, edits:ptr | ok:flag]
+# __diff_lcs's edits of two long texts with few differences: Myers' greedy
+# search, from both ends' last lines back, for the least number of lines
+# removed and added; 0 (nothing appended) when they are more than 1024.
+word __diff_far
+    1024 1 + dup * 8 * dup alloc
+    let edits a b lo rn rm size t in
+        # Row d of t, from cell d * d: for each diagonal k (-d .. d, at k +
+        # d) how many of a's last lines d edits reach at most (and k less
+        # of b's)
+        0
+        let d in
+            begin
+                0 d -
+                let k in
+                    while k d <= do
+                        d 0 == if 0 else
+                            t d 1 - dup * k + d 1 - + cells +
+                            let p in
+                                k 0 d - == if p 8 + @
+                                elif k d == if p 8 - @ 1 +
+                                elif p 8 - @ p 8 + @ < if p 8 + @
+                                else p 8 - @ 1 + end
+                            end
+                        end
+                        let x in
+                            while
+                                x rn < x k - rm < and if
+                                    a lo rn + 1 - x - b lo rm + 1 - x k - - __diff_eq?
+                                else 0 end
+                            do x 1 + x! end
+                            t d dup * k + d + cells + x !
+                            x rn >= x k - rm >= and if
+                                edits a b lo rn rm t d __diff_far_walk edits!
+                                t size free edits 1 ret
+                            end
+                        end
+                        k 2 + k!
+                    end
+                end
+                d 1 + d!
+                d 1024 > if t size free edits 0 ret end
+            again
+        end
+    end
+end
+
+#__diff_far_walk [*, edits:ptr, a:ptr, b:ptr, lo:int, rn:int, rm:int, t:ptr | d:int] -> [* | edits:ptr]
+# The way from the first lines on, by __diff_far's table: a line removed
+# where that is on a shortest way, else one added.
+word __diff_far_walk
+    let edits a b lo rn rm t d in
+        0 0
+        let i j in
+            while i rn < j rm < or do
+                i rn < j rm < and if a lo i + b lo j + __diff_eq? else 0 end if
+                    edits DIFF_SAME i lo + __diff_push edits! i 1 + i! j 1 + j!
+                else
+                    d 1 - d!
+                    # (a's lines left once this one is removed, and the diagonal)
+                    rn i - 1 - dup rm j - -
+                    let x k in
+                        i rn < k d <= and k 0 d - >= and if t d dup * k + d + cells + @ x >= else 0 end if
+                            edits DIFF_DEL i lo + __diff_push edits! i 1 + i!
+                        else
+                            edits DIFF_ADD j lo + __diff_push edits! j 1 + j!
+                        end
+                    end
+                end
+            end
         end
         edits
     end

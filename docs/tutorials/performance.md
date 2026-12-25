@@ -479,6 +479,111 @@ or `*` would be the one of integers: see [kinds.md](kinds.md).
 (`argc` is 1 here, but the compiler cannot know that. With a plain `50000`, it might do a part of the
 work itself, and you would measure nothing.)
 
+## Several numbers at once
+
+The CPU's `xmm` registers have room for four floats of 32 bits, and one instruction multiplies all
+four. The compiler does not do this to your loops by itself; `simd.sl` has the words for it. A `v4f`
+is a value of four floats: `v4f@` loads four that lie one after the other, `v4f*` and `v4f+` work on
+each of the four *lanes*, and `v4f_sum` adds the lanes up at the end.
+
+<!-- file: vectors.sl -->
+
+```l2
+import stdlib.sl
+import float.sl
+import simd.sl
+
+const COUNT 4000
+
+#dot-1 [*, a:ptr, b:ptr | n:int] -> [* | s:float]
+word dot-1
+  0.0 0 let a b n s i in
+    while i n < do
+      s a i 4 * + f32@ b i 4 * + f32@ f* f+ s!
+      i 1 + i!
+    end
+    s
+  end
+end
+
+#dot-4 [*, a:ptr, b:ptr | n:int] -> [* | s:float]
+# n is a multiple of 4.
+word dot-4
+  v4f_zero 0 let a b n s:v4f i in
+    while i n < do
+      s a i 4 * + v4f@ b i 4 * + v4f@ v4f* v4f+ s!
+      i 4 + i!
+    end
+    s v4f_sum
+  end
+end
+
+#largest [*, a:ptr | n:int] -> [* | m:float]
+# The largest of n floats (n is a multiple of 4).
+word largest
+  over v4f@ 0 let a n m:v4f i in
+    while i n < do
+      a i 4 * + v4f@ let v:v4f in
+        v m v4f> v m v4f_select m!
+      end
+      i 4 + i!
+    end
+    m v4f_0 m v4f_1 fmax m v4f_2 m v4f_3 fmax fmax
+  end
+end
+
+word main
+  COUNT 4 * alloc COUNT 4 * alloc let a b in
+    COUNT for r@ 1 - let i in
+      a i 4 * + i 100 % int>float f32!
+      b i 4 * + 0.5 f32!
+    end end
+    argc 100 * for
+      a b COUNT dot-1 drop
+    end
+    a b COUNT dot-1 fputln
+    a b COUNT dot-4 fputln
+    a COUNT largest fputln
+    a COUNT 4 * free b COUNT 4 * free
+  end
+  0
+end
+```
+
+```output
+99000.000000
+99000.000000
+99.000000
+```
+
+`largest` has no `if` in its loop: `v4f>` leaves a mask, all bits 1 in the lanes where it holds, and
+`v4f_select` takes each lane from the one or the other by the mask. (`v4f_max` does the same in one
+instruction.)
+
+With `argc 200000 *` rounds, 800 million products:
+
+| | default build | `-O3` |
+|---|---|---|
+| `dot-1` | 5.4 s | 2.2 s |
+| `dot-4` | 2.0 s | 0.32 s |
+
+At `-O3` a vector stays in its register, as a float does, and the code is that of a C compiler given
+the same operations: `tools/bench/runtime/simd_*.sl` and `tools/bench/c` have five programs in both
+languages to compare.
+
+Three things to know:
+
+- The order of the additions is another one, and with floats the sum's last digits may differ from
+  the plain loop's. That is why no compiler should do it unasked.
+- Write the value that is updated first: `s x v4f+ s!`, not `x s v4f+ s!`. The instruction
+  overwrites its first operand, and the other order costs a copy.
+- The loop takes four at a time. When the count may be no multiple of 4, do the last ones with the
+  plain loop.
+
+The other kinds are `v2f` (two doubles), `v4i` and `v2i` (integers of 32 and 64 bits) and `v16b`
+(bytes: `tools/bench/runtime/simd_find.sl` searches a text 16 bytes at a time). The head of
+`stdlib/simd.sl` lists the words.
+
 ## Division
 
 A division is the slowest thing an integer can do. By a number in the source it is not one: the
@@ -619,7 +724,8 @@ It does not do this:
   above were ours to make.
 - It does not keep a memory cell in a register across a loop that writes to memory.
 - It does not see through a call of an address (`call`, `qcall`) that only the running program knows.
-- It uses no vector instructions for your loops: an array is added up one element after the other.
+- It uses no vector instructions for your loops: an array is added up one element after the other,
+  unless you [write it with vectors](#several-numbers-at-once).
 - It must compile some words as at `-O2`. `--o3-fallbacks` lists them, with the reason.
 
 <!-- file: raw.sl -->

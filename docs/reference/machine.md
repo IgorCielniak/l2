@@ -23,10 +23,19 @@ A program has two stacks of its own, besides the native stack:
 | return stack | `r13` | 64 KiB (`--rstack-size`) | `>r` cells, `for` counters, `with` frames |
 | native stack | `rsp` | the process's | return addresses of word calls, C calls |
 
-Both L2 stacks grow downward and `r12`/`r13` point at their top cell. Nothing
-checks for overflow or underflow at run time unless `--stack-guard` (an
-inaccessible page below each stack, which `--crash-handler` also puts there),
-`--check-dstack` or `--debug` asks for it.
+Both L2 stacks grow downward and `r12`/`r13` point at their top cell. Below
+each is an inaccessible page: a program that runs over the end of a stack stops there,
+before it writes over anything, with a line that names the stack, and ends by the signal
+(exit status 139):
+
+    error: return stack overflow (a recursion without an end? --rstack-size makes the stack larger, --crash-handler names the words)
+
+It says so for the native stack too, for a data stack a program took far more from than
+there was, and for the stacks of threads, generators and tasks. The page costs a running
+program nothing: no call checks anything. Two cases end by the signal without the line:
+the native stack of a thread that C started, and a program with an `:asm _start` of its
+own, whose stacks have no such page. A smaller underflow goes on with wrong values:
+`--check-dstack` stops at the word.
 
 Integer arithmetic wraps around at 64 bits, unchecked. Under `--check-overflow` the
 stdlib's `+`, `-`, `*`, `neg`, `abs`, `inc`, `dec`, `shl`, `sal` and `+!` stop the
@@ -44,10 +53,10 @@ floating-point words, `for`'s counter. The option goes with every `-O` level,
 time, and each operation takes a few instructions more. Without it the code is the
 same as ever.
 
-A program that wants to handle an overflow calls `stack_guard` of `fault.sl` at its
-start (the lowest page of each stack becomes inaccessible, at no cost while it runs)
-and installs its handler with `signal_handle_fault`, which runs it on stacks with
-room; `fault_stack` names the stack that overflowed. `tui.sl` does both, so
+A program that wants to handle an overflow installs its handler with
+`signal_handle_fault` of `fault.sl`, which runs it on stacks with room (`stack_guard`
+makes the lowest page of each stack inaccessible: only a program with an `:asm _start`
+needs it); `fault_stack` names the stack that overflowed. `tui.sl` does both, so
 `tui_on_crash` words run for an overflow too.
 
 ## Memory
@@ -150,6 +159,11 @@ fused, and a NaN keeps its bits. A program that may change how doubles are round
 `:asm` body with `ldmxcsr`, or an extern `fesetround`, `fesetenv`, `feupdateenv` or
 `feholdexcept`) gets none of this, and with `--debug` every local stays in memory at
 `-O3` too, where `l2 db`'s `rstack` shows it.
+
+The vectors of 128 bits of `simd.sl`, and those of a program's own `:asm` words with operands
+of a kind of two cells in an xmm register, stay in xmm registers in the same way, and are kept
+in 16 bytes of the frame across a call. As arguments and results of a register body they
+are two cells, in general registers. In a program built with `--leak-check` every word is called.
 
 ### What an `:asm` body may use
 

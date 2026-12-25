@@ -610,3 +610,83 @@ test-each "gdb shows a macro as a frame" ( "" ) ( "--backend nasm" )
         e en "break made\nrun" gdb-out "expanded.sl:10\n" assert-contains
     end
 end
+
+const LOCALS "import stdlib.sl
+macro twice `dup +` emit ;
+word leaf
+    7 for 1 drop
+        dup drop
+    end
+end
+word g
+    let s:str n in
+        3 for i in
+            n i + leaf drop
+        end
+        with n in n @ drop
+            n @ drop
+        end
+        s puts 1 twice drop
+    end
+end
+word main
+    2 for j in
+        4 for k in
+            9 \"abc\" j k + g
+        end
+    end
+    0
+end
+"
+
+test-each "gdb's info locals: let, with and named for, in the callers too" ( "" ) ( "--backend nasm" )
+    require-gdb
+    let fl fn in
+        "locals.sl" LOCALS write-scratch 2drop
+        compiler-path "locals.sl" scratch-path "locals" scratch-path "--debug " fl fn str_cat build-in
+        # (the third turn of g's loop the fifth time, j 1 and k 0)
+        "locals" scratch-path "break 5\nrun\ncontinue 100\ninfo locals\nup\ninfo locals\nup\ninfo locals\n" gdb-out
+        let o on in
+            o on "No locals." assert-contains
+            o on "\ni = 2\nn = 1\ns = {len = 3, ptr = 0x" assert-contains
+            o on "\nk = 0\nj = 1\n" assert-contains
+        end
+        # (a with's n hides the let's)
+        "locals" scratch-path "break 14\nrun\ninfo locals\n" gdb-out
+        "\nn = 9\ns = {len = 3, ptr = 0x" assert-contains
+    end
+end
+
+const FIELDS "import stdlib.sl
+import float.sl
+struct P field x 8 field y i32 end
+struct Q field p P field tags u8 4 field next Q* field w f64 end
+word f
+    let q:Q r:float in
+        q.p.x@ drop
+    end
+end
+word main
+    Q.size alloc as Q
+    let q:Q in
+        q 5 Q.p.x! -7 q.p.y! q q.next! 1.5 q.w! q 2.5 f
+    end
+    0
+end
+"
+
+test-each "gdb prints a struct a local has the address of" ( "" ) ( "--backend nasm" )
+    require-gdb
+    let fl fn in
+        "fields.sl" FIELDS write-scratch 2drop
+        compiler-path "fields.sl" scratch-path "fields" scratch-path "--debug " fl fn str_cat build-in
+        # (one place at line 7: the words of the structs' fields have no line)
+        "fields" scratch-path "break 7\nrun\nprint *q->next\nprint r\nstep\n" gdb-out
+        let o on in
+            o on "Breakpoint 1, f () at " assert-contains
+            o on "$1 = {p = {x = 5, y = -7}, tags = " assert-contains
+            o on ", w = 1.5}\n$2 = 2.5\n" assert-contains
+            o on "\n8\t    end\n" assert-contains
+        end
+    end
+end

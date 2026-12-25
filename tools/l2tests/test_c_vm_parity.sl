@@ -125,6 +125,7 @@ word snippets-4
     "string-ends-with?" "" "\"hello\" \"lo\" string-ends-with? puti cr \"hello\" \"he\" string-ends-with? puti cr" snip
     "int>string" "" "-15 int>string puts cr" snip
     "identifier?" "" "\"a_b\" identifier? puti cr \"1a\" identifier? puti cr \"größe\" identifier? puti cr" snip
+    "string-slice" "" "\"größe\" 1 4 string-slice puts cr \"größe\" -2 10 string-slice puts cr \"abc\" 2 1 string-slice string-length puti cr" snip
 end
 
 #snippets-5 [*] -> [*]
@@ -1056,6 +1057,18 @@ word snippets-31
     "ct-definition-kinds" "#two [* | n:int] -> [*, n | p:ptr]\nword two 0 end\nword dk \"two\" ct-definition-kinds puts end\nimmediate compile-only"
         "dk" snip
     "ct-definition-set-kinds" "word two 1 2 end" "\"two\" \"[*] -> [*, a:int | b:int]\" ct-definition-set-kinds puti cr" snip
+    "ct-definition-doc" "# Two of them,\n# at once.\n#two [*] -> [*, a | b]\nword two 1 2 end\nword three 3 end\nword dd \"two\" ct-definition-doc puts \"three\" ct-definition-doc nil? puti cr end\nimmediate compile-only"
+        "dd" snip
+    "ct-definition-set-doc" "# Old.\nword two 1 2 end" "\"two\" \"New.\" ct-definition-set-doc \"two\" ct-definition-doc puts cr" snip
+    "ct-parser-definition" "word pd ct-parser-definition dup nil? if drop \"top\" end puts cr end\nimmediate compile-only\npd" "pd" snip
+    "token-comment" "word tc ct-parser-consume token-comment dup nil? if drop \"none\" end puts cr end\nimmediate compile-only\n    # One,\n      # two.\ntc a\n\ntc b" "1 puti cr" snip
+    "ct-parser-register-definition-form" "word rf \"form\" ct-parser-register-definition-form end\ncompile-only\ncompile-time rf
+word cd ct-parser-collect-definitions puti list-length puti cr end\nimmediate compile-only\ncd form a word b end end" "1 puti cr" snip
+    "ct-parser-collect-definitions" "word cd ct-parser-collect-definitions puti dup list-length for i in dup i list-get list-length puti end drop cr end\nimmediate compile-only
+cd word a 1 if 2 end end inline word b { 1 } drop end struct s field word 8 end macro m (x) `end word` emit ;
+  :asm n [*] -> [*] { nop } ; const c 5\n  extern int f(int word)\n  private word d 1 end end static-assert 1 \"end\" end end cd word a" "1 puti cr" snip
+    "ct-parser-inject-as" "word chain ct-parser-current token-expansion-chain dup list-length for i in dup i list-get dup expansion-frame-kind puts dup expansion-frame-name puts expansion-frame-call-site source-origin-start-column puti end drop cr end\nimmediate compile-only
+word copied ct-parser-current let at in list-new ct-parser-consume list-append \"copy\" \"it\" at ct-parser-inject-as end end\nimmediate compile-only" "chain copied chain copied copied chain 1 puti cr" snip
     "ct-kind-define" "word kinds \"Vm\" \"distinct\" list-new \"int\" list-append ct-kind-define end\ncompile-only\ncompile-time kinds"
         "3 as Vm let v:Vm in v puti cr end" snip
     "ct-kind-info" "word ki \"str\" ct-kind-info \"parts\" map-get drop dup list-length puti 1 list-get puts \"nokind\" ct-kind-info nil? puti cr end\nimmediate compile-only"

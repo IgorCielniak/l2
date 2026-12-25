@@ -150,7 +150,8 @@ error
 
 - `l2_ctx_eval` gives the value on top of the stack as an `int64_t`, 0 when there is none.
 - An error ends the evaluation, not your program. The message goes to stderr. The same is
-  true for a division by zero, a bad address, and `exit` in the text.
+  true for a division by zero, a bad address, and an error that no `try` catches. `exit` in
+  the text ends the evaluation too, without an error.
 - `l2_ctx_set_sandbox` refuses system calls, C functions and assembly. It protects from
   mistakes, not from an attacker: the text still runs in your process and can write to its
   memory.

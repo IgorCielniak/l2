@@ -419,6 +419,9 @@ Unicode `White_Space` code points, and case mapping is ASCII-only.
   Push the number of UTF-8 bytes.
 - `string-append` `[*, left | right] -> [* | result]`\
   Concatenate two strings.
+- `string-slice` `[*, str, start | end] -> [* | part]`\
+  Push the code points from start up to, not including, end; negative
+  bounds count from the end, and bounds past an end mean the end.
 - `try-string>int` `[* | str] -> [*, value | found]`\
   Parse a signed integer: surrounding whitespace allowed, ASCII
   digits, optional 0x/0b/0o prefix (case-insensitive) after an
@@ -503,6 +506,13 @@ bare lexeme.
 - `token-column` `[* | token] -> [* | column]`\
   1-based column (in code points, tabs count as one) of the token's
   origin.
+- `token-comment` `[* | token] -> [* | text]`\
+  The comment lines right above the token's line, where the token was
+  written, each with its `#` and without its indentation, joined by
+  newlines; lines of modifiers alone may stand between them and the
+  token. nil when there is none. (The token stream has no comments: this
+  is how a word that reads definitions gets a word's effect and
+  description.)
 
 A SourceOrigin is an immutable span: canonical path, 0-based
 half-open code-point offsets into the original file, and 1-based
@@ -723,6 +733,14 @@ are errors in compile-time code.
 - `ct-definition-kinds` `[* | name] -> [* | text]`\
   A word's effect with its kinds, from its comment, its operands, its
   C declaration or `ct-definition-set-kinds`; nil when it is not known.
+- `ct-definition-set-doc` `[*, name | text] -> [*]`\
+  Give a word a description, instead of the comment above it (generated
+  code has none): lines without `#`. The name may be defined later. The
+  REPL's `:doc` and the language server show it.
+- `ct-definition-doc` `[* | name] -> [* | text]`\
+  A word's description: that of `ct-definition-set-doc`, else the comment
+  above the word without the `#`s and without its `#NAME [...] -> [...]`
+  line. nil when it has none.
 - `ct-parser-register-block-opener` `[* | name] -> [*]`\
   `ct-parser-unregister-block-opener` `[* | name] -> [*]`\
   Edit the lexemes counted as block openers by `with` nesting and
@@ -771,6 +789,14 @@ rewrites); they are never turned back into source text.
   Insert a list of tokens at the cursor, in list order, without
   moving it. Every element must be a token. Build tokens with
   `token-with-lexeme` or `token-from-origin`.
+- `ct-parser-inject-as` `[*, tokens, kind, name | site] -> [*]`\
+  The same, the tokens being an expansion: they get an ExpansionFrame of
+  that kind and name, its call site the token site (`ct-parser-current` at
+  the start of the immediate word), added to those of an expansion the
+  site is in. Errors and warnings in what is compiled from them are shown
+  where the tokens were written, with the note "in KIND 'NAME' at
+  FILE:LINE" for the site; a debugger and `--debug` traces show the
+  written lines too.
 - `ct-parser-collect-until` `[* | delimiter] -> [*, tokens | found]`\
   Consume up to and including the delimiter and return the tokens
   before it. At end of input pushes the tokens read and 0. The
@@ -784,6 +810,22 @@ rewrites); they are never turned back into source text.
   `end` that closes it, blocks inside it included (if, for, let, ...
   and the registered block openers), and consumes that `end`. At end
   of input pushes the tokens read and 0.
+- `ct-parser-collect-definitions` `[*] -> [*, parts | found]`\
+  The same for a block of definitions: up to the `end` that closes it,
+  whatever ends a definition in it (`word ... end`, `struct ... end`,
+  `macro ... ;`, `:asm ... { } ;`, `private ... end`, an `extern`'s line),
+  and consumes that `end`. parts is a list of lists of tokens: a
+  definition or block each, or a single token that starts none (`inline`,
+  `const`, a word called at the top level). At end of input pushes the
+  parts read and 0.
+- `ct-parser-register-definition-form` `[* | name] -> [*]`\
+  name starts a definition that goes up to the first `end` after it, as
+  `struct` does; `ct-parser-collect-definitions` then takes it whole.
+  enum.sl registers `enum`, `bits` and `variant`. A form with blocks
+  inside is a block opener (`ct-parser-register-block-opener`).
+- `ct-parser-definition` `[*] -> [* | name]`\
+  The definition being compiled, nil at the top level: what an immediate
+  word that makes definitions checks first.
 - `ct-parser-expected` `[* | expected] -> [*, token-or-nil | matched]`\
   Non-consuming check of the next token against a lexeme, a token,
   or a non-empty list of them. Pushes the token and 1 on a match,

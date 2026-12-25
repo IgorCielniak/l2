@@ -1,0 +1,6 @@
+{
+  "description": "template.sl and containers.sl in texts eval.sl runs: what a make and a template define stays for the texts after them",
+  "libs": [
+    "build/libl2s.a"
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "description": "the typed containers at -O0",
+  "compile_args": [
+    "-O0"
+  ]
+}

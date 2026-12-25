@@ -234,6 +234,20 @@ test "a word replaced in the running program"
     stop
 end
 
+test "a program with templates: a word made from one, a template and a make sent"
+    "tpl.sl" app "import containers.sl\nmake Ints Vec(int)\n" str_cat write-scratch 2drop
+    "tpl.sl --live --no-cache -o app" comp ok
+    "" start
+    "tick 101" wait-line
+    13 "word step 4 Ints.new swap Ints.push Ints.pop swap Ints.free 7 + end\n" sent
+    "tick 107" wait-line
+    13 "template Two(T)\n    #Two.of [* | x:T] -> [* | y:T]\n    word Two.of 2 * end\nend\nmake TI Two(int)\nword step TI.of end\n" sent
+    "tick 200" wait-line
+    13 "make Jobs Queue(int)\nword step 4 Jobs.new swap Jobs.push Jobs.pop swap Jobs.free 9 + end\n" sent
+    "tick 109" wait-line
+    stop
+end
+
 test "where unshare is refused, as in a container"
     # (runs its arguments with a seccomp filter that answers unshare with EPERM)
     "refuse.sl" "import stdlib.sl

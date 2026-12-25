@@ -1613,6 +1613,28 @@ word __l2t_wait
     end
 end
 
+global __l2t_prof       # the profiler's timer (an itimerval), as the runner has it
+
+#__l2t_timer [*] -> [*]
+# Before a process is made: the profiler's timer read (all 0: none).
+word __l2t_timer
+    __l2t_prof @ 0 == if 32 alloc __l2t_prof! end
+    2 __l2t_prof @ syscall.getitimer drop
+end
+
+#__l2t_profiled [*] -> [*]
+# In the process made, in a program built with --profile: the profiler's
+# timer (ITIMER_PROF) set as the runner has it, for a process does not get
+# it from the one that made it.
+word __l2t_profiled
+    __l2t_prof @
+    let t in
+        t @ t 8 + @ bor 0 == if ret end
+        t 16 + t @ ! t 24 + t 8 + @ !
+        2 t 0 syscall.setitimer drop
+    end
+end
+
 #__l2t_forked [* | fn:ptr] -> [*, status:int, returned:int, out:ptr, out_len:int, err:ptr | err_len:int]
 # Runs fn in a child process on a copy of the stack (its output
 # captured): the wait status, whether fn returned, and what it wrote to
@@ -1621,9 +1643,10 @@ word __l2t_forked
     __l2t_memfd __l2t_memfd 4096 __l2t_shared
     with fn ofd efd flag in
         flag @ 0 !
+        __l2t_timer
         syscall.fork
         dup 0 == if
-            drop
+            drop __l2t_profiled
             0 __l2t_slot!
             1 __l2t_forkchild! 0 __l2t_childfail!
             ofd @ 1 syscall.dup2 drop
@@ -3249,8 +3272,9 @@ word __l2t_start
     __l2t_free_job
     let c j in
         c j __l2t_prepare
+        __l2t_timer
         syscall.fork
-        dup 0 == if drop c j __l2t_child 0 end
+        dup 0 == if drop __l2t_profiled c j __l2t_child 0 end
         dup 0 < if
             drop
             j 32 + @ syscall.close drop j 40 + @ syscall.close drop

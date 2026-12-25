@@ -1,0 +1,6 @@
+{
+  "description": "templates at -O3",
+  "compile_args": [
+    "-O3"
+  ]
+}

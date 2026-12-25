@@ -375,3 +375,35 @@ test "an async HTTP server runs under --script"
         end
     end
 end
+
+#threads-source [*, body, body_len, then | then_len] -> [*]
+# Writes threads.sl: a compile-time word starts a thread with the body
+# (its argument 7), then the text of then, with the thread's handle.
+word threads-source
+    let b bn t tn in
+        "import stdlib/stdlib.sl\nimport stdlib/threads.sl\nimport stdlib/except.sl\nword up 1 + up 1 + end\nnoinline\nword work "
+        b bn str_cat " end\nword go &work 7 thread_spawn " str_cat t tn str_cat
+        " end\ncompile-time go\nword main 0 end\n" str_cat
+        "threads.sl" 2swap write-scratch 2drop
+    end
+end
+
+test "a thread compile-time code starts: its result, an error in it, and one still running"
+    "dup *" "dup thread_join puti cr thread_free" threads-source
+    "threads.sl" "-o /dev/null --no-cache" ct-cmd 60000 cmd_timeout run
+    code 0 assert=
+    program-output "49\n" assert-str=
+    # (the compile ends with the error, though the word that waits for the
+    # thread goes on)
+    "throw" "dup thread_join puti cr thread_free" threads-source
+    "threads.sl" "-o /dev/null --no-cache" ct-cmd 60000 cmd_timeout run
+    code 1 assert=
+    err "error[ct-uncaught-throw]" assert-contains
+    "up" "dup thread_join puti cr thread_free" threads-source
+    "threads.sl" "-o /dev/null --no-cache" ct-cmd 60000 cmd_timeout run
+    code 1 assert=
+    err "error[ct-recursion-limit]" assert-contains
+    "drop begin again" "ignore" threads-source
+    "threads.sl" "-o /dev/null --no-cache" ct-cmd 60000 cmd_timeout run
+    code 0 assert=
+end

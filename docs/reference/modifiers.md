@@ -25,6 +25,12 @@ run in the order they are written. A modifier that is not followed by (prefix) o
 does not follow (suffix) a definition is `definition-modifier-invalid`, as is one
 used on a kind it does not take.
 
+A suffix changes the word or `:asm` right before it. After an `extern`, `const`,
+`global`, `struct`, `enum`, `bits`, `variant`, `callback`, `macro` or `import` the
+built-in ones are `definition-modifier-invalid`, except those that say something of
+an `extern`'s C function: `pure`, `must-use`, `noreturn`, `returns-twice` and
+`takes-format`.
+
 What the handler can do with the handle:
 
 | Word | Effect |

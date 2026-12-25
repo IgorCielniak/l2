@@ -118,10 +118,10 @@ which `l2 live` removes.
 ## The debugger, `l2db`
 
 `l2db` (`tools/l2db.sl`, `l2 db`) is a debugger written in L2, on ptrace and
-`libs/elf.sl` (the program's symbols and DWARF line table): breakpoints on words, macros
+`libs/elf.sl` (the program's symbols, DWARF line table, locals and types): breakpoints on words, macros
 and lines, `run`, `continue`, `step` (into macros and words that have lines), `next` (over
 the macros and the words called, and through the lines of words inlined from other files),
-`finish`, `stepi`, `where` (the words on the native stack and the macros in them), `stack` and `rstack` as the REPL shows them,
+`until`, `finish`, `stepi`, `where` (the words on the native stack and the macros in them), `stack` and `rstack` as the REPL shows them,
 `regs`, `x ADDR [N]`, `list`. An empty line repeats a step or `continue`; `help` lists
 the commands. `l2 db` builds with `--debug -O0` (`--debug` alone is the same: it
 optimizes nothing).
@@ -144,6 +144,30 @@ Run till exit
 main at prog.sl:15
 15          7 sq puti cr
 ```
+
+`locals` shows what the code sees by its name: `let` and `with` locals and the index of a
+named `for`, a struct with its fields; `frame N` looks at the caller N of `where`, whose
+locals they are then. `print EXPR` computes L2's words on a copy of the program's data
+stack (nothing in the program changes): locals, `p.x@` on one that has a struct's address,
+globals, numbers, texts, loads, arithmetic, comparisons and shuffles. `watch EXPR` prints
+it at each stop. `break PLACE if EXPR` stops only when it is not 0, `until LINE` runs to a
+line:
+
+```
+(l2db) break prog.sl:12 if i 3 == p.x@ 10 > and
+(l2db) locals
+i = 3
+p = 0x7a11c0a01000 {x 12, y -7}
+(l2db) print p.y@ i *
+-21
+```
+
+`l2db --control IN,OUT PROGRAM [ARGS...]` is for an editor (lev's debugging uses it):
+commands, a line `ID COMMAND` each, come on the descriptor IN, and each is answered on
+OUT by a line of JSON with what it says, the breakpoint it made, or where the program
+stopped: the frames, both stacks, the locals and the watched expressions. The program
+has the terminal for itself; `pause`, `kill`, `break` and `watch` work while it runs. The
+header of `tools/l2db.sl` has the whole of it.
 
 ## The documentation explorer
 
@@ -320,12 +344,47 @@ lines that scrolled off it:
   lev (an OSC 51 request: lev's terminals set `LEV_TERM`).
 - `:db [ARGS]` builds the L2 file with `--debug` and runs it in `l2db` (`l2 db`). Each
   stop is shown in the file's window, and the debugger keeps the keys. `:break` in the
-  file's window sets a breakpoint at the cursor's line.
+  file's window sets a breakpoint at the cursor's line. `:debug` (below) needs no prompt.
 
 In such a window, `i` (or `a I A o O`) types to the program, and Esc goes back to
 normal mode (Ctrl-\ sends an Esc to the program). Enter on a line that names a place (`FILE:LINE[:COL]`, as the compilers'
 errors do) goes there, in the file's window. `:doc [WORD]` shows a word's effect,
 place, comment and source in a window.
+
+**Debugging in the text.** F9 (or `gb`, or a click in the margin) sets a breakpoint on
+the line, or takes it away; Shift-F9 (`gB`, `:break if i 3 ==`) one that stops only when
+the expression is not 0. F5 (`:debug [ARGS]`) builds the L2 file with `--debug` and runs
+it: its output and its input have a window at the bottom (`i` there types to it), and it
+stops at the breakpoints, or in `main` when there are none. At a stop:
+
+- the file is shown with the program's line marked (`▶`), and each local's value stands
+  beside the nearest line above that names it, a struct with its fields;
+- a panel shows the calls, the locals, the watched expressions, the breakpoints and both
+  stacks. Enter on a call goes there and shows its locals; `c n s f` continue and step,
+  `w` asks for an expression to watch, `d` takes one (or a breakpoint) away;
+- F10 goes to the next line, F11 into the words called, F12 until the word returns, F8 to
+  the cursor's line, F5 on; F6 pauses a running program, Ctrl-F5 starts it again (built
+  again when the text changed), Shift-F5 ends it. `:dbg CMD` does the same and more:
+  `:dbg print p.x@ 2 *`, `:dbg watch EXPR`, `:dbg frame 1`, and `l2db`'s other commands.
+
+A fault is said with its place (`SIGSEGV in bad  prog.sl:5`), and so is the program's
+end. The marks move with the text, also while the program runs with the text it was built
+from, and `:mksession` keeps the breakpoints and the watched expressions. `:breaks` lists
+the breakpoints, `:nobreak` takes the line's away (`:nobreak!` all). `:debug! PROGRAM`
+debugs a program built already. lev talks to `l2db --control`; `:help debugging` has all
+of it.
+
+**Speed beside the code.** `:profile [ARGS]` builds the L2 file with `-O3 --profile`, runs
+it in a window (a file of tests runs its tests; one that is neither, the program measured
+last), and then shows at each hot line its share of the time and its milliseconds
+(`12.0%  39 ms, 45.1% with its calls`), at each definition's first line what the whole
+word took, and in the margin `▌`, red from 15% of the time and yellow from 4%. The
+quickfix list has the words by their own time, the standard library's too: Enter goes
+there. What is said of a word stays right while other text is edited and goes when the
+word's own text changes. `:coverage [ARGS]` does the same with `--coverage`: `✗` marks the
+lines that did not run, `never ran` and `2 of 9 lines ran` stand at the definitions, and
+the list has the words with such lines. For both, `list` shows the list again, `stop` ends
+a program that runs on (what it did so far is shown), `off` takes the marks away.
 
 lev is scripted in L2. It is built with l2s's eval (`build/libl2.a`) and its word
 table, so eval'd code calls the editor's own words natively. On a terminal it

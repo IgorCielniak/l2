@@ -201,10 +201,12 @@ whose new body is not read yet). Those of a macro of another file are at its cal
 `--emit-model FILE` writes the program model as one JSON object, `{"defs": [...], "types":
 [...], "imports": [...]}`, once the checks are done (`--check --emit-model FILE`
 writes nothing else). A definition there is `{name kind file line own? in out
-effect made_by}`: `in` and `out` the cells it takes and leaves (null when they are
-not known), `effect` its effect comment, and `made_by` `{name file line column}`,
+effect doc written made_by}`: `in` and `out` the cells it takes and leaves (null when they are
+not known), `effect` its effect comment, `doc` the documentation compile-time code
+gave it (`ct-definition-set-doc`), and `made_by` `{name file line column}`,
 the word, macro or struct in the source that made it, for one that is not written
-in a file.
+in a file; `written` `{file line column}` is then its place in what was expanded
+(`ct-parser-inject-as`), as a template.
 
 Handlers run in the order they were subscribed. An error in one ends the compile
 with exit status 1 and names the handler and its event; nothing is built, except in

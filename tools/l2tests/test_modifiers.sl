@@ -186,6 +186,51 @@ test "a suffix modifier needs a definition in its own file"
     err "error[definition-modifier-invalid]: 'noreturn' must follow a definition in this file" assert-contains
 end
 
+# A suffix modifier after a declaration changed the word above it, or the last
+# one the declaration made, or nothing.
+test-each "a suffix modifier cannot follow" (
+    "extern" "extern long labs(long n)" )
+    ( "const" "const K 5" )
+    ( "global" "global gg" )
+    ( "sized_global" "sized_global sg 16" )
+    ( "struct" "struct P field x 8 end" )
+    ( "enum" "enum E\n A\n B\nend" )
+    ( "bits" "bits F\n A\n B\nend" )
+    ( "callback" "callback void up(int a)" )
+    ( "import" "import mem.sl" )
+    ( "macro" "macro m ` 1 ` emit ;" )
+    ( "variant" "variant V\n case A\n case B\nend" )
+    let k kn d dn in
+        "immediate" "compile-only" "runtime" "noinline" "wrapping" "pure" "must-use" 7 for
+            let m mn in
+                k kn "extern" streq m mn "pure" streq m mn "must-use" streq or and not if
+                    "bad" "import stdlib.sl\nimport enum.sl\nimport gvars.sl\n#up [* | a:int] -> [*]\nword up drop end\n"
+                    d dn str_cat "\n  " str_cat m mn str_cat "\nword main 0 end\n" str_cat "-o bad" build
+                    code 1 assert=
+                    err "error[definition-modifier-invalid]: '" m mn str_cat "' cannot follow '" str_cat k kn str_cat
+                    "': it changes the word or :asm defined right before it" str_cat assert-contains
+                    err "bad.sl:" assert-contains
+                    err "  " m mn str_cat "\n" str_cat assert-contains
+                end
+            end
+        end
+    end
+end
+
+test "a suffix modifier with something between it and its word"
+    # (it did nothing)
+    "bad" "import stdlib.sl\nword a end\ncompile-time a\nnoinline\nword main 0 end\n" "-o bad" build
+    code 1 assert=
+    err "error[definition-modifier-invalid]: 'noinline' must follow a definition directly" assert-contains
+    # (those that say something of an extern's C function, and more than one)
+    "good" "import stdlib.sl\nextern long labs(long n)\npure\nmust-use\nextern void exit(int c)\nnoreturn\nword main -3 labs exit end\n"
+    "-l libc.so.6 -o good" build
+    code 0 assert=
+    # (a declaration, then a word)
+    "good" "import stdlib.sl\nconst K 5\nword a K end\nimmediate\nnoinline\nword main a 5 - end\n" "-o good" build
+    code 0 assert=
+end
+
 test "the comment of a definition is not the next one's, on a modifier's line too"
     "c" "import stdlib.sl\nimport modifiers_builtin.sl\ncompile-time _mbi-defs\n\n#aa [*, r:int | i:int] -> [* | p:int]\ninline word aa 8 * + end\ninline word bb 1808 + end\n\n# (the modifier on a line of its own)\n#cc [*, r:int | i:int] -> [* | p:int]\ninline\nword cc drop end\n\nword main 1 2 aa bb 1 cc drop 0 end\n" "-o c" build
     code 0 assert=

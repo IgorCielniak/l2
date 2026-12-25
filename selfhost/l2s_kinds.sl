@@ -516,8 +516,17 @@ word kd-item-cells
         while dup n < if a over + c@ ':' != else 0 end do 1 + end
         let i in
             i n >= if 1 ret end
-            a i + 1 + n i - 1 - fx-trim kd-file @ kd-resolve
-            dup 0 < if drop 1 else kd-cells end
+            a i + 1 + n i - 1 - fx-trim
+        end
+    end
+    # (an :asm word's operand, KIND:REG: a cell, a vector two)
+    2dup ":" index_of
+    let a n j in
+        a j 0 < if n else j end kd-file @ kd-resolve
+        dup 0 < if drop 1 ret end
+        kd-cells
+        j 0 >= if
+            2 == n j - 5 >= if a j + 1 + 3 "xmm" s= else 0 end and if 2 else 1 end
         end
     end
 end
@@ -718,14 +727,15 @@ end
 
 #kf-operand [*, cell:SigCell, item, kind, kind_len | entry:Entry] -> [*]
 word kf-operand
-    let p:SigCell it ka kn e in
-        0 p.kind! -1 p.like! it Text.at@ p.item! it Text.len@ p.item_len!
+    let p:SigCell it:OperandIn ka kn e in
+        0 p.kind! -1 p.like! it.name@ p.item! it.name_len@ p.item_len!
         ka 0 == kn 0 == or if ret end
         ka kn kd-file @ kd-resolve
         let k in
             k 0 < if e ka kn kw-unknown-kind ret end
-            # (one register: a kind of one cell)
-            k kd-cells 1 == if k p.kind! kf-ino 1 ! end
+            # (one register: a kind of one cell, but for a vector's)
+            k kd-cells 1 == if k p.kind! kf-ino 1 !
+            elif it.half@ if k 2 it.half@ - 16 shl bor p.kind! kf-ino 1 ! end
         end
     end
 end
@@ -959,6 +969,7 @@ struct GivenEffect
     field text ptr
     field text_len int
     field next int          # the next of its hash chain (from 1, 0: none)
+    field file File*        # where it was given: its kinds are named as there
 end
 
 global ks-tab           # by name: GivenEffects
@@ -992,11 +1003,12 @@ word ks-put
     c-copy-n
     let a n t tn in
         ks-buckets @ 0 == if ks-buckets 2048 halloc dup 2048 0 fill-bytes ! end
-        a n ks-find dup if let r:GivenEffect in t r.text! tn r.text_len! end ret end drop
+        a n ks-find dup if let r:GivenEffect in t r.text! tn r.text_len! file @ r.file! end ret end drop
         ks-tab ks-n ks-tabc GivenEffect.size sr-room
         ks-tab @ ks-n @ GivenEffect.[] a n ks-bucket
         let r:GivenEffect b in
             a n c-copy r.name! n r.name_len! t r.text! tn r.text_len! b @ r.next!
+            file @ r.file!
             ks-n ks-n @ 1 + !
             b ks-n @ !
         end
@@ -1010,7 +1022,7 @@ word ks-read
     let e r:GivenEffect in
         r 0 == if 0 ret end
         fx-clear
-        kd-file e lw-rec Def.file@ !
+        kd-file r.file@ dup 0 == if drop e lw-rec Def.file@ end !
         r.text@ r.text_len@ 0 fx-line-from drop
         1
     end
@@ -1272,7 +1284,7 @@ word kd-find-last-exact 2dup kd-find dup 0 >= if nip nip ret end drop kd-find-la
 # an offset or a count).
 word kf-field
     dup Entry.name@ swap Entry.name_len@ sw-read
-    dup SW-SIZE >= over SW-COUNT <= and swap 0 == or if 1 else 144 halloc dup kf-field-sig end
+    dup SW-SIZE >= over SW-COUNT <= and swap 0 == or if 1 else 176 halloc dup kf-field-sig end
 end
 
 #kf-field-sig [* | sig:Sig] -> [*]
@@ -1283,12 +1295,23 @@ word kf-field-sig
         [1] => 1 1 [2] => 2 0 [3] => 1 1 [7] => 2 1 [8] => 2 1 [9] => 3 0
         [_] => 2 1
     end
-    let s:Sig nin nout in
-        nin s.ins! nout s.outs!
+    sw-op @ dup SW-GET == over SW-SET == or over SW-ELEM-GET == or swap SW-ELEM-SET == or
+    if sw-f @ FieldRec.access@ 9 == else 0 end
+    let s:Sig nin nout two in
+        two if nin sw-op @ dup SW-SET == swap SW-ELEM-SET == or if 1 + end nin! end
+        nin s.ins! nout two if nout + end s.outs!
         s 0 kf-cell sw-s @ sr-kind "p" kf-put
         sw-op @ SW-ELEM >= if s 1 kf-cell K-INT "i" kf-put end
         sw-f @
         let f:FieldRec in
+            two if
+                s.ins@ s.outs@ + 1 -
+                let last in
+                    s last 1 - kf-cell f sf-kind f.name@ f.name_len@ kf-put
+                    s last kf-cell f sf-kind 1 16 shl bor f.name@ f.name_len@ kf-put
+                end
+                ret
+            end
             s nin nout + 1 - kf-cell
             sw-op @ match
                 [3] => f.struct@ if f sf-kind else K-PTR end "addr"
@@ -2645,6 +2668,23 @@ word kw-tb-message
     end
 end
 
+#kw-op-length [* | op:LogOp] -> [* | n]
+# How long the op's word is where it is written (compile-time code may have
+# given it another name).
+word kw-op-length
+    let o:LogOp in
+        xi-used @ not if o.n@ ret end
+        o.file@ file-abs-path str-text o.line@ source-line not if 2drop o.n@ ret end
+        o.n@ let a n k in
+            o.col@ 1 - dup a + a! n swap - n!
+            n k < not if a k o.a@ k s= if k ret end end
+            0 k!
+            while k n < if a k + c@ c-space? not else 0 end do k 1 + k! end
+            k 0 == if o.n@ else k end
+        end
+    end
+end
+
 #kw-place [* | warning:KindWarning] -> [*, file, line, column | length]
 # Where the warning is: its op, a name in the text, or the definition.
 word kw-place
@@ -2652,7 +2692,7 @@ word kw-place
         w.op@
         let o:LogOp in
             o if
-                o.file@ o.line@ o.col@ o.kind@ 3 == if o.n@ else 1 end ret
+                o.file@ o.line@ o.col@ o.kind@ 3 == if o kw-op-length else 1 end ret
             end
             w kw-checkpoint? w.what@ 13 != and if w cp-msg-place ret end
             w.what@ dup 0 == over 13 == or if
@@ -2718,6 +2758,7 @@ word kw-report
                                     w.what@ 6 == if
                                         w s tb-take str-text kw-float-error
                                     else
+                                        w.entry@ xi-def-notes
                                         w kw-checkpoint? if "stack-checkpoint" else "kinds" end s tb-take str-text w kw-place lint-report
                                     end
                                 end

@@ -7,6 +7,15 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- template.sl: templates (generics) as a library: `template Stack(T) ... end` keeps definitions, `make Points Stack(Point)` compiles them for a type, with its kinds, documentation and, by `needs T.eq`, a check that the type has the words used.
+- containers.sl: `Vec`, `Queue`, `Map`, `StrMap`, `Set` and `PriorityQueue` of one type, compiled to the same code as the `da_`, `dq_`, `hm_`, `smap_`, `iset_` and `pq_` words on cells.
+- Compile-time words for libraries that make definitions: `ct-parser-collect-definitions`, `ct-parser-register-definition-form`, `ct-parser-inject-as`, `ct-parser-definition`, `token-comment`, `ct-definition-set-doc`, `ct-definition-doc`, `string-slice`.
+- `--emit-model`: `doc` and `written` of a word compile-time code made; the language server shows that documentation and jumps to the template's word.
+- `-O2`: the last call of an `inline` word used at the end of a word is a jump, as one written there.
+- The effects of compile-time built-ins are looked up by a hash: a program with much compile-time code compiles faster (`import template.sl` 6.5 -> 3.4 ms).
+- `l2 fmt`: `derive ... for TYPE` opens no block.
+- The REPL reads `enum`, `bits`, `variant`, `struct` and `private` over several lines.
+- Fixed: a struct made by compile-time code with a pointer field (`field next Node*`) could end the compiler.
 - lev: debugging in the text: breakpoints by F9 or a click in the margin (with a condition: Shift-F9), F5 runs the file; at a stop the line, the locals' values beside the text and a panel with the calls, the locals, watched expressions and the stacks; `:debug`, `:dbg`, `:breaks`, `:help debugging`.
 - lev: `:break` sets a breakpoint of lev's own (and sends it to a `:db` window, as before).
 - `l2db`: a signal that only tells something (SIGCHLD, SIGALRM, SIGWINCH ...) does not stop the program any more.

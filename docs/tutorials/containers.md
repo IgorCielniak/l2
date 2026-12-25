@@ -433,6 +433,55 @@ end
 1 2 3 
 ```
 
+## Containers of one type
+
+A `da_` array takes any cell, so a number pushed on an array of records is found when
+the program runs, if at all. `containers.sl` has the containers as templates: `make`
+gives one a name and the type it holds, and the compiler then knows what goes in and
+what comes out.
+
+```l2
+import stdlib.sl
+import containers.sl
+import derive.sl
+
+struct Point field x i32 field y i32 end derive eq hash
+
+make Points Vec(Point)
+make Labels Map(Point int)
+
+#point [*, x | y] -> [* | p:Point]
+word point let x y in Point.size alloc as Point let p in p x Point.x! p y Point.y! p end end end
+
+word main
+  2 Points.new 3 4 point Points.push 5 6 point Points.push
+  8 Labels.new 3 4 point 40 Labels.set
+  let ps names in
+    ps Points.foreach Point.y@ puti 32 putc end cr
+    names ps 0 Points.get Labels.get if puti else drop "none" write_buf end cr drop
+  end
+  0
+end
+```
+
+```output
+4 6 
+40
+```
+
+`Points.push`, `Points.get`, `Points.pop` ... take what `da_push`, `da_get` and
+`da_pop` take, in the same order, and cost the same. `Labels` finds a point by what is
+in it, not by its address: that is what `derive eq hash` is for. With
+
+```l2
+# docs:skip-check (it has a mistake on purpose)
+    ps 7 as Labels Points.push drop
+```
+
+the compiler says ``'Points.push' takes x:Point, but gets a Labels``. The others are
+`Queue`, `StrMap`, `Set` and `PriorityQueue`. [structs.md](structs.md#templates-one-text-for-many-types)
+shows how to write a template of your own.
+
 ## Exercises
 
 1. Find the first number that comes twice in a list. Write `first-twice`

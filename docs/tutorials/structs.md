@@ -525,6 +525,66 @@ A field's map has `type`, `kind`, `size` and `offset` too, so a better `csv-of` 
 around strings and leave out what it does not know. `csv-of` runs in the compiler, where text is
 one value and not an address and a length: [macros.md](macros.md) tells more about such code.
 
+## Templates: one text for many types
+
+`derive` makes a few known words for a type. For words of your own that are the same
+for every type, write a template. This one keeps the largest value it was given:
+
+```l2
+import stdlib.sl
+import template.sl
+
+template Best(T) needs T.less
+  struct Best field any i64 field v 8 end
+
+  #Best.new [*] -> [* | b:Best]
+  word Best.new Best.size alloc as Best dup 0 Best.any! end
+
+  #Best.see [*, b:Best | v:T] -> [*]
+  # Keeps v when it is the largest so far.
+  word Best.see
+    let b:Best v:T in
+      b.any@ if b.v@ as T v T.less else 1 end if b v Best.v! b 1 Best.any! end
+    end
+  end
+
+  #Best.get [* | b:Best] -> [* | v:T]
+  word Best.get Best.v@ as T end
+end
+
+struct Player field name 16 field score i64 end
+
+#Player.less [*, a:Player | b:Player] -> [* | flag:flag]
+word Player.less let a:Player b:Player in a.score@ b.score@ < end end
+
+make Highest Best(int)
+make Winner Best(Player)
+
+#player [* | score] -> [* | p:Player]
+word player let n in Player.size alloc as Player let p in p n Player.score! p end end end
+
+word main
+  Highest.new let h in h 3 Highest.see h 9 Highest.see h 5 Highest.see h Highest.get puti cr end
+  Winner.new let w in
+    w 20 player Winner.see w 70 player Winner.see w 10 player Winner.see
+    w Winner.get Player.score@ puti cr
+  end
+  0
+end
+```
+
+```output
+9
+70
+```
+
+`make Winner Best(Player)` compiles the template's definitions with `Winner` for `Best`
+and `Player` for `T`: `Winner.see` calls `Player.less`. `int.less` comes with
+`template.sl`. The value is a cell, `field v 8`, as a `Player` is the address of one;
+`as T` says what it is when it is read. A mistake in the template is shown at its line,
+with the `make` that made the word. [The reference](../reference/types.md#templates-templatesl)
+has the rules.
+
 ## Common mistakes
 
 - **`v x v.x!`**. On a `let` name the value alone comes before the store: `x v.x!`. The long form

@@ -52974,20 +52974,25 @@ struct AsmMem
     field kind int          # 0 none, 1 not a cell of the data stack, 2 a cell
 end
 
-# A line of the region read (ao-pc).
+# What a line of the code is (ao-line-rec), its text before it.
 struct AsmLine
-    field class int         # 0 not read, 1 a label alone, 2 an instruction, 3
-                            # other code, 4 blank or a comment
+    field class int         # 1 a label alone, 2 an instruction, 3 other code, 4
+                            # blank or a comment
     field len int           # the mnemonic's length and it, in lower case
     field mnem u8 32
-    field nops int          # its operands
-    field ops Text 8
     field facts int         # (see ao-facts)
     field fam0 int          # the first operand's register, and 64-bit register
     field g0 int
     field g1 int            # the second's 64-bit register
     field mems AsmMem 2     # the memory the two name
     field imm1 int          # the second's value
+    field more int          # of an instruction 1 when it goes (A), 2 when an
+                            # operand may name a definition's own label; 1 for a
+                            # line with nothing on it
+    field text ptr          # the line
+    field text_len int
+    field nops int          # its operands (as many as there are; of a label its name)
+    field ops Text 8
 end
 
 #out-text [*, a:ptr | n:int] -> [*]
@@ -70488,14 +70493,13 @@ end
 # L2_OPT_DISABLE names the rules to leave out ("asm nop", ...). Only a
 # definition's own labels (L_..., .name) may go: a word's label stays.
 
-inline :asm ao-l [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2180] } ;  # the lines, how many, the room
+inline :asm ao-l [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2180] } ;  # the lines' records (a cell each), how many, the room
 inline :asm ao-ln [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2188] } ;
 inline :asm ao-lcap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2190] } ;
-inline :asm ao-a [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2198] } ;  # the lines rewritten: their text, its
-inline :asm ao-an [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x21a0] } ;  # length and room
-inline :asm ao-acap [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x21a8] } ;
+inline :asm ao-mem [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2198] } ;  # the records, how much of the room for them is used
+inline :asm ao-mn-used [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x21a0] } ;
+inline :asm ao-mcount [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x21a8] } ;  # how many are in the table at its start (AO_MEMO)
 inline :asm ao-cur [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x21b0] } ;  # the record of the line read (ao-rec)
-inline :asm ao-pc [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x21b8] } ;  # the lines' records
 inline :asm ao-cell-k [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x21c0] } ;  # a data stack cell's offset read
 inline :asm ao-chg [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2260] } ;  # a rule changed the code
 inline :asm ao-labs [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2268] } ;  # the labels, how many, the room
@@ -70505,25 +70509,10 @@ inline :asm ao-cells [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2280] }
 inline :asm ao-celln [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2288] } ;  # (F) or that were stored to (G)
 inline :asm ao-offs [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2290] } ;  # the rules off (bits; 1 << 62: read)
 inline :asm ao-off [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2298] } ;  # r12's offset from where the run began
-# (in the line's record: the mnemonic's length, the mnemonic in lower
-# case, the operands' count and each's address and length, 8 at most)
-inline :asm ao-mn [*] -> [* | p:ptr:rax] {
-    mov rax, [rel l2s_vars + 0x21b0]
-    add rax, 8
-} ;
-inline :asm ao-mb [*] -> [* | p:ptr:rax] {
-    mov rax, [rel l2s_vars + 0x21b0]
-    add rax, 16
-} ;
-inline :asm ao-nops [*] -> [* | p:ptr:rax] {
-    mov rax, [rel l2s_vars + 0x21b0]
-    add rax, 48
-} ;
-inline :asm ao-ops [*] -> [* | p:ptr:rax] {
-    mov rax, [rel l2s_vars + 0x21b0]
-    add rax, 56
-} ;
-
+inline word ao-mn ao-cur @ AsmLine.len.addr end
+inline word ao-mb ao-cur @ AsmLine.mnem.addr end
+inline word ao-nops ao-cur @ AsmLine.nops.addr end
+inline word ao-ops ao-cur @ AsmLine.ops.addr end
 
 #ao-on? [* | bit:int] -> [* | flag:flag]
 # The rule is on (1 nop, 2 self-move, 4 trivial-arith, 8
@@ -70593,9 +70582,17 @@ word ao-label-only
     end
 end
 
+#ao-rec [* | i:int] -> [* | rec:AsmLine]
+# Line i's record.
+inline word ao-rec ao-l @ swap 8 * + @ as AsmLine end
+
 #ao-line [* | i:int] -> [*, addr:ptr | n:int]
 # Line i.
-word ao-line ao-l @ swap Text.[] dup Text.at@ swap Text.len@ end
+word ao-line ao-rec dup AsmLine.text@ swap AsmLine.text_len@ end
+
+#ao-class [* | i:int] -> [* | k:int]
+# What line i is.
+inline word ao-class ao-rec AsmLine.class@ end
 
 #ao-label? [* | i:int] -> [* | flag:flag]
 # Line i is a label alone.
@@ -70605,27 +70602,138 @@ word ao-label? ao-class 1 == end
 # Line i is code (not blank, not a comment).
 word ao-code-line? ao-class 4 != end
 
-#ao-rec [* | i:int] -> [* | rec:AsmLine]
-# Line i's record (what is known of it: 0 not read, 1 a label
-# alone, 2 an instruction, 3 other code, 4 blank or a comment; the
-# instruction's mnemonic and operands and what the rules ask of them).
-word ao-rec ao-pc @ swap AsmLine.[] end
+inline word AO_MEMO 8192 end       # the table's slots (4 bytes each: a record's place, 0 none)
 
-#ao-class [* | i:int] -> [* | k:int]
-# What line i is (as its record has it, read when it was not).
-word ao-class
-    dup ao-rec dup AsmLine.class@ dup if nip nip ret end
-    drop
-    ao-cur @ over ao-cur swap !
-    rot ao-line
-    let r:AsmLine cur a n in
-        a n ao-label-only nip nip if 1 else
-            a n ao-parse if ao-facts 2 else
-                a n ao-code? if 3 else 4 end
+#line-hash [*, addr:ptr | n:int] -> [* | h:int]
+# The text's hash, 8 bytes at a time (the last ones may be read twice).
+:asm line-hash [*, addr:ptr:rsi | n:int:rcx] -> [* | h:rax] {
+    mov rax, rcx
+    mov r8, 0x9e3779b97f4a7c15
+    cmp rcx, 8
+    jl .short
+    lea r9, [rsi + rcx - 8]
+.cell:
+    xor rax, [rsi]
+    imul rax, r8
+    mov rdx, rax
+    shr rdx, 29
+    xor rax, rdx
+    add rsi, 8
+    cmp rsi, r9
+    jb .cell
+    xor rax, [r9]
+    jmp .last
+.short:
+    xor edx, edx
+.byte:
+    test rcx, rcx
+    jle .in
+    shl rdx, 8
+    movzx r9d, byte [rsi]
+    or rdx, r9
+    inc rsi
+    dec rcx
+    jmp .byte
+.in:
+    xor rax, rdx
+.last:
+    imul rax, r8
+    mov rdx, rax
+    shr rdx, 32
+    xor rax, rdx
+}
+;
+
+#ao-line-rec [*, addr:ptr | n:int] -> [* | rec:AsmLine]
+# The record of a line with that text.  Code has the same lines over and
+# over: one that starts with a blank (not a label) is found in a table by
+# its text, read once; ao-memo-trim empties it.
+word ao-line-rec
+    let a n in
+        n 0 > if a c@ 33 < else 1 end not if a n ao-line-new ret end
+        a n line-hash
+        let h in
+            begin
+                h AO_MEMO 1 - band h!
+                ao-mem @ h 4 * + u32@
+                dup 0 == if drop break end
+                ao-mem @ + as AsmLine
+                dup AsmLine.text@ over AsmLine.text_len@ a n s= if ret end
+                drop
+                h 1 + h!
+            again
+            a n ao-line-new
+            # (a full table finds what it has)
+            ao-mcount @ AO_MEMO 3 * 4 / < if
+                ao-mcount ao-mcount @ 1 + !
+                dup ao-mem @ - ao-mem @ h 4 * + swap u32!
             end
         end
-        dup r.class!
-        ao-cur cur !
+    end
+end
+
+#ao-memo-trim [*] -> [*]
+# The records forgotten when they take more than 1 MiB (a definition's code
+# is done: none is used).
+word ao-memo-trim
+    ao-mem @ 0 == if
+        ao-mem "ao-mem" grow-table !
+        ao-mn-used AO_MEMO 4 * !
+        ret
+    end
+    ao-mn-used @ 0x100000 < if ret end
+    ao-mem @ AO_MEMO 4 * 0 fill-bytes
+    ao-mn-used AO_MEMO 4 * ! ao-mcount 0 !
+end
+
+#ao-line-new [*, addr:ptr | n:int] -> [* | rec:AsmLine]
+# A new record for the text, copied before it: what the line is, its
+# mnemonic and operands and what the rules ask of them.
+word ao-line-new
+    ao-mem @ ao-mn-used @ +
+    let a0 n a in
+        a0 a n copy-bytes
+        a n + 7 + -8 band as AsmLine
+        ao-cur @
+        let r:AsmLine cur in
+            ao-cur r !
+            a r.text! n r.text_len! 0 r.more! 0 r.nops!
+            a n ao-label-only
+            let la ln ok in
+                ok if
+                    1 r.nops! 0 r.ops[] dup la Text.at! ln Text.len!
+                    1
+                else
+                    a n ao-parse if
+                        ao-facts
+                        ao-a-drop? if 1 r.more! end
+                        r.nops@ for
+                            r@ 1 - ao-op ao-own-named? if r.more@ 2 bor r.more! end
+                        end
+                        2
+                    else
+                        0 r.nops!
+                        a n ao-code? if 3 else a n ao-trim nip 0 == r.more! 4 end
+                    end
+                end
+            end
+            r.class!
+            r.nops@ r.ops[] ao-mem @ - ao-mn-used swap !
+            ao-cur cur !
+            r
+        end
+    end
+end
+
+#ao-own-named? [*, addr:ptr | n:int] -> [* | flag:flag]
+# The operand may name a label of the definition's own (see ao-own-label?).
+word ao-own-named?
+    let a n in
+        n for
+            a r@ 1 - + c@ dup '.' == if drop 1 ret end
+            'L' == if r@ n < if a r@ + c@ '_' == if 1 ret end end end
+        end
+        0
     end
 end
 
@@ -70641,11 +70749,8 @@ end
 #ao-set [*, i:int, addr:ptr | n:int] -> [*]
 # Line i's text.
 word ao-set
-    let i a n in
-        ao-l @ i Text.[] dup a Text.at! n Text.len!
-        i ao-rec 0 AsmLine.class!
-        ao-chg 1 !
-    end
+    ao-line-rec ao-l @ rot 8 * + swap !
+    ao-chg 1 !
 end
 
 #ao-blank [* | i:int] -> [*]
@@ -70666,17 +70771,6 @@ end
 word tb-qword
     ct-tb ct-tb-n @ + swap !
     ct-tb-n ct-tb-n @ 8 + !
-end
-
-#ao-keep [*, addr:ptr | n:int] -> [*, addr':ptr, n':int | flag:flag]
-# Text kept for a rewritten line (0: no room).
-word ao-keep
-    let a n in
-        ao-an @ n + ao-acap @ > if 0 0 0 ret end
-        ao-a @ ao-an @ + dup a n memmove
-        ao-an ao-an @ n + !
-        n 1
-    end
 end
 
 #ao-op [* | i:int] -> [*, addr:ptr | n:int]
@@ -70757,11 +70851,10 @@ end
 
 #ao-parse-line [* | i:int] -> [* | flag:flag]
 # Line i is an instruction (the current one).
-word ao-parse-line dup ao-class 2 == swap ao-rec ao-cur swap ! end
+inline word ao-parse-line ao-rec dup ao-cur swap ! AsmLine.class@ 2 == end
 
-#ao-render [*, ma:ptr, mn:int, oa:ptr, on:flag | i:int] -> [* | flag:flag]
-# Line i as `mnemonic operand`, its indent kept (0:
-# no room for it).
+#ao-render [*, ma:ptr, mn:int, oa:ptr, on:flag | i:int] -> [*]
+# Line i as `mnemonic operand`, its indent kept.
 word ao-render
     let ma mn oa on i in
         i ao-line drop 0
@@ -70771,12 +70864,8 @@ word ao-render
             let s in
                 ind 0 == if "    " ao-hold else la ind ao-hold end
                 ma mn ao-hold " " ao-hold oa on ao-hold
-                ct-tb s + ct-tb-n @ s - ao-keep
+                i ct-tb s + ct-tb-n @ s - ao-set
                 ct-tb-n s !
-                let ra rn ok in
-                    ok if i ra rn ao-set end
-                    ok
-                end
             end
         end
     end
@@ -71052,23 +71141,25 @@ word ao-r12-move?
     1
 end
 
+#ao-label-name [* | i:int] -> [*, la:ptr | ln:int]
+# The label alone on line i.
+inline word ao-label-name ao-rec 0 AsmLine.ops[] dup Text.at@ swap Text.len@ end
+
 # The labels of the lines (for B).
 word ao-label-table
     ao-labn 0 !
     0
     let i in
         while i ao-ln @ < do
-            i ao-line ao-label-only if
+            i ao-label? if
                 ao-labn @ ao-labcap @ >= if
                     ao-labcap ao-labcap @ 2 * 64 max !
                     ao-labs @ if ao-labs @ ao-labcap @ AsmLabel.size * hrealloc else ao-labcap @ AsmLabel.size * halloc end
                     ao-labs swap !
                 end
-                ao-labs @ ao-labn @ AsmLabel.[]
+                i ao-label-name ao-labs @ ao-labn @ AsmLabel.[]
                 let na nn r:AsmLabel in na r.name! nn r.name_len! i r.line! end
                 ao-labn ao-labn @ 1 + !
-            else
-                2drop
             end
             i 1 + i!
         end
@@ -71245,7 +71336,7 @@ word ao-rule-a
     0 0
     let i k in
         while i ao-ln @ < do
-            i ao-parse-line if ao-a-drop? else 0 end
+            i ao-parse-line if ao-cur @ AsmLine.more@ 1 band else 0 end
             if
                 ao-chg 1 !
                 # (-v's count: a nop, a self move or trivial arithmetic)
@@ -71258,8 +71349,7 @@ word ao-rule-a
                 end
             else
                 k i != if
-                    ao-l @ k Text.[] ao-l @ i Text.[] Text.size memmove
-                    k ao-rec i ao-rec 256 memmove
+                    ao-l @ k 8 * + i ao-rec !
                 end
                 k 1 + k!
             end
@@ -71288,7 +71378,7 @@ word ao-rule-b
                         8 ao-on? if oa on ao-resolve else oa on end
                         let ta tn in
                             ta tn oa on s= not if
-                                ma mn ta tn i ao-render drop
+                                ma mn ta tn i ao-render
                                 10 vb-ao+
                             end
                             isj if 16 ao-on? else 0 end if
@@ -71376,11 +71466,10 @@ word ao-rule-d
                                     let k2 in
                                         k2 0 >= if k2 ao-line ao-label-only if la ln s= else 2drop 0 end else 0 end
                                         if
-                                            va vn 0 ao-op i ao-render if
-                                                j ao-blank
-                                                2 vb-ao+
-                                                k2 i!
-                                            end
+                                            va vn 0 ao-op i ao-render
+                                            j ao-blank
+                                            2 vb-ao+
+                                            k2 i!
                                         end
                                     end
                                 end
@@ -71490,8 +71579,9 @@ word ao-rule-e
     0 0 0
     let i adj pend in
         while i ao-ln @ < adj 0 == and do
+            # (the first one a label of the definition's own)
             i ao-label? if
-                pend if 1 adj! end 1 pend!
+                pend if 1 adj! end i ao-label-name ao-own-label? pend!
             else
                 i ao-code-line? if 0 pend! end
             end
@@ -71505,7 +71595,7 @@ word ao-rule-e
         0
         let i in
             while i ao-ln @ < do
-                i ao-parse-line if
+                i ao-parse-line if ao-cur @ AsmLine.more@ 2 band else 0 end if
                     ao-nops @ for
                         ao-nops @ r@ - ao-op ao-refs-of nref + nref!
                     end
@@ -71569,7 +71659,7 @@ word ao-rule-e
                                         ct-tb-n @
                                         let s2 in
                                             ao-mb ao-mn @ ao-hold
-                                            ct-tb s2 + ao-mn @ ma mn i ao-render drop
+                                            ct-tb s2 + ao-mn @ ma mn i ao-render
                                             10 vb-ao+
                                             ct-tb-n s2 !
                                         end
@@ -71678,7 +71768,7 @@ word ao-forward
         ct-tb-n @
         let cell s in
             dst ao-reg-name ao-hold ", " ao-hold 0 rec.regs@[] ao-reg-name ao-hold
-            "mov" ct-tb s + ct-tb-n @ s - i ao-render drop
+            "mov" ct-tb s + ct-tb-n @ s - i ao-render
             ct-tb-n s !
             dst ao-forget
             cell ao-cell-find
@@ -71853,11 +71943,8 @@ end
 #ao-push-line [*, addr:ptr | n:int] -> [*]
 # A line read (ao-l has room for it).
 word ao-push-line
-    let a n in
-        ao-l @ ao-ln @ Text.[] dup a Text.at! n Text.len!
-        ao-ln @ ao-rec 0 AsmLine.class!
-        ao-ln ao-ln @ 1 + !
-    end
+    ao-line-rec ao-l @ ao-ln @ 8 * + swap !
+    ao-ln ao-ln @ 1 + !
 end
 
 #ao-split-line [*, addr:ptr | n:int] -> [* | flag:flag]
@@ -71884,14 +71971,10 @@ word ao-split-line
                         ct-tb-n @
                         let s in
                             "    " ao-hold a r + t r - ao-hold
-                            ct-tb s + ct-tb-n @ s - ao-keep
+                            a e 1 + ao-push-line
+                            ct-tb s + ct-tb-n @ s - ao-push-line
                             ct-tb-n s !
-                            let xa xn ok in
-                                ok not if 0 ret end
-                                a e 1 + ao-push-line
-                                xa xn ao-push-line
-                                1
-                            end
+                            1
                         end
                     end
                 end
@@ -71905,10 +71988,8 @@ end
 word ao-add-line
     ao-ln @ 2 + ao-lcap @ > if
         ao-lcap ao-lcap @ 2 * 1024 max !
-        ao-l @ if ao-l @ ao-lcap @ Text.size * hrealloc else ao-lcap @ Text.size * halloc end
+        ao-l @ if ao-l @ ao-lcap @ 8 * hrealloc else ao-lcap @ 8 * halloc end
         ao-l swap !
-        ao-pc @ if ao-pc @ ao-lcap @ AsmLine.size * hrealloc else ao-lcap @ AsmLine.size * halloc end
-        ao-pc swap !
     end
     over over ao-split-line if 2drop else ao-push-line end
 end
@@ -71935,13 +72016,7 @@ word ao-region-run
         let p e in
             p e >= if ret end
             ao-ln 0 !
-            e p - 2 * 65536 +
-            dup ao-acap @ > if
-                ao-a @ if ao-a @ hfree end
-                ao-acap over ! dup halloc ao-a swap !
-            end
-            drop
-            ao-an 0 !
+            ao-memo-trim
             ao-cells @ 0 == if ao-cells 256 AsmCell.size * halloc ! end
             p
             let q in
@@ -71975,27 +72050,28 @@ word ao-region-run
             let dst in
                 0 0
                 let i blank in
-                    ct-tb-n @
+                    # (the lines are the records', none in the output)
                     ao-ln @ nx if 1 - end
-                    let s ln in
+                    let ln in
                         while i ln < do
-                            i ao-line
-                            let a n in
-                                a n ao-code? not if a n ao-trim nip 0 == else 0 end if
+                            i ao-rec
+                            let r:AsmLine in
+                                r.class@ 4 == if r.more@ else 0 end if
                                     blank 1 + blank!
                                     blank 1 > if 1024 ao-on? else 0 end
                                     dup if 0 vb-ao+ -1 0 1 vb-ao-log end
-                                    not if a n ao-hold "\n" ao-hold end
                                 else
-                                    0 blank!
-                                    a n ao-hold "\n" ao-hold
+                                    0 blank! 0
+                                end
+                                not if
+                                    r.text@ obuf @ dst + r.text_len@ copy-bytes
+                                    dst r.text_len@ + dst!
+                                    obuf @ dst + '\n' c! dst 1 + dst!
                                 end
                             end
                             i 1 + i!
                         end
-                        obuf @ dst + ct-tb s + ct-tb-n @ s - memmove
-                        on dst ct-tb-n @ s - + !
-                        ct-tb-n s !
+                        on dst !
                     end
                 end
             end

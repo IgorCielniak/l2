@@ -105,23 +105,22 @@ wrapping
 
 #__sm_search_int [*, sm:ptr | key] -> [* | node:ptr]
 # __sm_search in a map of signed integers.
-:asm __sm_search_int [*, sm:ptr:rdi | key:rsi] -> [* | node:ptr:rax] {
-    mov rdx, [rdi + 32]            ; the last node before the key
-    mov rcx, [rdi + 24]            ; the level, plus 1
-.level:
-    mov rax, [rdx + rcx*8 + 16]
-    test rax, rax
-    jz .down
-    cmp [rax], rsi
-    jge .down
-    mov rdx, rax
-    jmp .level
-.down:
-    mov [rdi + rcx*8 + 32], rdx
-    dec rcx
-    jnz .level
-}
-;
+word __sm_search_int
+    over 32 + @ 2 pick 24 + @ 8 * 0
+    # (x: the last node before the key; lvl: 8 times the level plus 1)
+    let s k x lvl nx in
+        while lvl 0 > do
+            x lvl + 16 + @ nx!
+            nx if nx @ k < else 0 end if
+                nx x!
+            else
+                s lvl + 32 + x !
+                lvl 8 - lvl!
+            end
+        end
+        nx
+    end
+end
 
 #__sm_search [*, sm:ptr | key] -> [* | node:ptr]
 # Records the last node before key on each level in the map's scratch

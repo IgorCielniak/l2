@@ -2406,6 +2406,52 @@ word file-read
     end
 end
 
+#np-msort [*, recs, n:int, size:int | le] -> [*]
+# The n records of size bytes at recs sorted, stably (a merge sort; le
+# [*, x | y] -> [* | flag] the records' order, by address).
+word np-msort
+    let recs n size le in
+        n 2 < if ret end
+        n size * halloc
+        recs 1
+        let tmp src w in
+            while w n < do
+                0
+                let lo in
+                    while lo n < do
+                        lo w + n min lo w 2 * + n min
+                        let mid hi in
+                            lo mid lo
+                            let i j k in
+                                while k hi < do
+                                    j hi >= if
+                                        1
+                                    else
+                                        i mid < if
+                                            src i size * + src j size * + le call
+                                        else 0 end
+                                    end
+                                    if
+                                        tmp k size * + src i size * + size memcpy 2drop i 1 + i!
+                                    else
+                                        tmp k size * + src j size * + size memcpy 2drop j 1 + j!
+                                    end
+                                    k 1 + k!
+                                end
+                            end
+                        end
+                        lo w 2 * + lo!
+                    end
+                end
+                # (the merged run back where the next merge reads it)
+                src tmp n size * memcpy 2drop
+                w 2 * w!
+            end
+            tmp hfree
+        end
+    end
+end
+
 #sort-strings [* | list] -> [*]
 # The strings sorted (byte order).
 word sort-strings
@@ -45626,6 +45672,12 @@ end
 
 inline :asm le-start [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1e38] } ;    # live-entries takes _start too (--source-embed's catalog)
 
+#entry-name<= [*, x:ptr | y:ptr] -> [* | flag:flag]
+# The name of the entry at x before that of the one at y or the same.
+word entry-name<=
+    @ dup Entry.name@ swap Entry.name_len@ rot @ dup Entry.name@ swap Entry.name_len@ text< not
+end
+
 #live-entries [*] -> [*, arr:ptr | n:int]
 # The definitions in force (one of each name, not _start unless
 # le-start), by name.
@@ -45641,27 +45693,7 @@ word live-entries
                 end
             end
         end
-        1
-        let j in
-            while j n < do
-                j
-                let m in
-                    while m 0 > if
-                        arr m 8 * + @ dup Entry.name@ swap Entry.name_len@
-                        arr m 1 - 8 * + @ dup Entry.name@ swap Entry.name_len@
-                        text<
-                    else
-                        0
-                    end
-                    do
-                        arr m 1 - 8 * + @ arr m 8 * + @
-                        arr m 1 - 8 * + swap ! arr m 8 * + swap !
-                        m 1 - m!
-                    end
-                end
-                j 1 + j!
-            end
-        end
+        arr n 8 &entry-name<= np-msort
         # (one of each name)
         0 0
         let i k in
@@ -82950,52 +82982,6 @@ end
 
 #np-cell<= [*, x | y] -> [* | flag:flag]
 word np-cell<= swap @ swap @ <= end
-
-#np-msort [*, recs, n:int, size:int | le] -> [*]
-# The n records of size bytes at recs sorted, stably (a merge sort; le
-# [*, x | y] -> [* | flag] the records' order, by address).
-word np-msort
-    let recs n size le in
-        n 2 < if ret end
-        n size * halloc
-        recs 1
-        let tmp src w in
-            while w n < do
-                0
-                let lo in
-                    while lo n < do
-                        lo w + n min lo w 2 * + n min
-                        let mid hi in
-                            lo mid lo
-                            let i j k in
-                                while k hi < do
-                                    j hi >= if
-                                        1
-                                    else
-                                        i mid < if
-                                            src i size * + src j size * + le call
-                                        else 0 end
-                                    end
-                                    if
-                                        tmp k size * + src i size * + size memcpy 2drop i 1 + i!
-                                    else
-                                        tmp k size * + src j size * + size memcpy 2drop j 1 + j!
-                                    end
-                                    k 1 + k!
-                                end
-                            end
-                        end
-                        lo w 2 * + lo!
-                    end
-                end
-                # (the merged run back where the next merge reads it)
-                src tmp n size * memcpy 2drop
-                w 2 * w!
-            end
-            tmp hfree
-        end
-    end
-end
 
 #np-rec [*, buf:NpBuf, a:ptr | n:int] -> [*]
 # A Text put.

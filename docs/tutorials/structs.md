@@ -550,6 +550,9 @@ template Best(T) needs T.less
 
   #Best.get [* | b:Best] -> [* | v:T]
   word Best.get Best.v@ as T end
+
+  #Best.free [* | b:Best] -> [*]
+  word Best.free Best.size free end
 end
 
 struct Player field name 16 field score i64 end
@@ -564,10 +567,11 @@ make Winner Best(Player)
 word player let n in Player.size alloc as Player let p in p n Player.score! p end end end
 
 word main
-  Highest.new let h in h 3 Highest.see h 9 Highest.see h 5 Highest.see h Highest.get puti cr end
-  Winner.new let w in
-    w 20 player Winner.see w 70 player Winner.see w 10 player Winner.see
+  Highest.new let h in h 3 Highest.see h 9 Highest.see h 5 Highest.see h Highest.get puti cr h Highest.free end
+  Winner.new 20 player 70 player let w ann bob in
+    w ann Winner.see w bob Winner.see
     w Winner.get Player.score@ puti cr
+    w Winner.free ann Player.size free bob Player.size free
   end
   0
 end

@@ -458,7 +458,12 @@ word main
   8 Labels.new 3 4 point 40 Labels.set
   let ps names in
     ps Points.foreach Point.y@ puti 32 putc end cr
-    names ps 0 Points.get Labels.get if puti else drop "none" write_buf end cr drop
+    names 3 4 point let key in
+      key Labels.get if puti else drop "none" write_buf end cr drop
+      key Point.size free
+    end
+    names q( drop Point.size free ) Labels.each names Labels.free
+    ps Points.foreach Point.size free end ps Points.free
   end
   0
 end

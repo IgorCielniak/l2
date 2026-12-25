@@ -13065,6 +13065,745 @@ word ir_scaled
     end end
 end
 
+# ---- Sums in loops: the part that does not change made before the loop ------
+#
+
+struct IrSum                # c * v + the sum of ic[i] * inv[i] + k: a value made in a loop
+    field v int             # the one part that changes in the loop, -1: none
+    field c int
+    field k int
+    field n int             # its parts made before the loop
+    field inv int 4
+    field ic int 4
+    field nsub int          # the values made in the loop it was put together from
+    field sub int 2
+    field value int
+    field block int
+    field whole flag        # taken as it is: v itself
+    field step flag         # a sum with a number, kept as it is when it is read
+    field fixed flag        # all it is made from is made before the loop
+    field gone int          # the reads that go with their readers
+    field addr int          # the reads as an address
+    field state int         # 0 stays, 1 not needed any more, 2 made anew
+    field base int          # from which of the loop's bases
+end
+
+struct IrSumLoop            # a loop looked at
+    field b IrBuilder*
+    field uses ptr
+    field at ptr            # value -> its IrSum's number + 1, -1: a parameter, 0: made before
+    field sums IrSum*
+    field n int
+    field bases IrSum*      # the sums made before the loop (inv, ic, n and k) ...
+    field nbases int
+    field made IntVec       # block, v, c, base (-1: v * c alone), the value: made in the loop
+end
+
+#ir_sum_before? [*, r:IrSumLoop | v:int] -> [* | flag:flag]
+# v is made before the loop, or could be.
+word ir_sum_before?
+    let r:IrSumLoop v in
+        r.at@ v 8 * + @
+        dup 0 > if 1 - r.sums@ swap IrSum.[] IrSum.fixed@ else 0 == end
+    end
+end
+
+#ir_sum_of [*, r:IrSumLoop, o:int | out:IrSum] -> [*]
+# What the operand o is a sum of.
+word ir_sum_of
+    let r:IrSumLoop o out:IrSum in 0 with k in
+        out IrSum.size 0 fill-bytes
+        -1 out.v!
+        r.b@ o k ir_is_const if k @ out.k! ret end
+        r o ir_sum_before? if 1 out.n! 0 o out.inv![] 0 1 out.ic![] ret end
+        r.at@ o 8 * + @ dup 0 > if
+            1 - r.sums@ swap IrSum.[]
+            let m:IrSum in
+                m.whole@ not if out m IrSum.size memmove ret end
+            end
+        else drop end
+        o out.v! 1 out.c!
+    end end
+end
+
+#ir_sum_plus [*, x:IrSum, y:IrSum | sign:int] -> [* | ok:flag]
+# y, or -y, added to x: not when both have a part that changes, or that of y
+# is taken off, or there are more than four parts.
+word ir_sum_plus
+    0 0
+    let x:IrSum y:IrSum sign i j in
+        y.v@ 0 >= if
+            x.v@ 0 >= sign 0 < or if 0 ret end
+            y.v@ x.v! y.c@ x.c!
+        end
+        x.k@ y.k@ sign * + x.k!
+        while i y.n@ < do
+            0 j!
+            while j x.n@ < do
+                j x.inv@[] i y.inv@[] == if break end
+                j 1 + j!
+            end
+            j x.n@ == if
+                j 4 == if 0 ret end
+                j i y.inv@[] x.inv![] j 0 x.ic![] j 1 + x.n!
+            end
+            j j x.ic@[] i y.ic@[] sign * + x.ic![]
+            i 1 + i!
+        end
+        1
+    end
+end
+wrapping
+
+#ir_sum_times [*, x:IrSum | k:int] -> [*]
+word ir_sum_times
+    let x:IrSum k in
+        x.c@ k * x.c! x.k@ k * x.k!
+        x.n@ for r@ 1 - dup x.ic@[] k * x.ic![] end
+    end
+end
+wrapping
+
+#ir_index_scale? [* | c:int] -> [* | flag:flag]
+# An address may have its index times c.
+word ir_index_scale?
+    dup 1 == over 2 == or over 4 == or swap 8 == or
+end
+
+struct IrSumMakeFrame
+    field y IrSum
+end
+
+#ir_sum_make [*, r:IrSumLoop | m:IrSum] -> [*]
+# m's value as a sum, from those of its operands: of additions, subtractions
+# and products with a number.  Regrouping these is exact, as their arithmetic
+# wraps (one that --check-overflow checks is none of these kinds).
+word ir_sum_make
+    0 0
+    let r:IrSumLoop m:IrSum k fr:IrSumMakeFrame in 0 with num in
+        cstk @ fr! cstk fr IrSumMakeFrame.size + !
+        r.b@ IrBuilder.values.data@ m.value@ IrValue.[]
+        let v:IrValue in
+            0 m.gone! 0 m.state! 0 m.nsub!
+            m.whole@ m.fixed@ or v.kind@ 3 == v.kind@ 4 == or v.kind@ 5 == or v.kind@ 9 == or not or if
+                1 m.whole! cstk fr ! ret
+            end
+            m.value@ m.block@ m.addr@
+            let value block addr in
+                v.kind@ 5 >= if
+                    # (a product with a number, or a shift by one)
+                    r.b@ v.b@ num ir_is_const if v.a@
+                    elif v.kind@ 5 == if r.b@ v.a@ num ir_is_const if v.b@ else -1 end
+                    else -1 end
+                    let x in
+                        num @ k!
+                        v.kind@ 9 == if k 0 < k 62 > or if -1 x! else 1 k shl k! end end
+                        x 0 >= if r x m ir_sum_of m k ir_sum_times end
+                        # (what is all v is better left in one piece; the
+                        # number may have wrapped to 0)
+                        x 0 < m.v@ 0 < m.n@ 0 == and or if m IrSum.size 0 fill-bytes 1 m.whole!
+                        elif m.c@ 0 == m.n@ 0 == m.c@ ir_index_scale? not and or if 1 m.whole! end
+                        x r ir_sum_in? if 0 x m.sub![] 1 m.nsub! else 0 m.nsub! end
+                    end
+                else
+                    r v.a@ m ir_sum_of
+                    r v.b@ fr.y.addr ir_sum_of
+                    m fr.y.addr v.kind@ 3 == if 1 else -1 end ir_sum_plus not m.whole!
+                    0 m.nsub!
+                    v.a@ r ir_sum_in? if 0 v.a@ m.sub![] 1 m.nsub! end
+                    v.b@ r ir_sum_in? if m.nsub@ v.b@ m.sub![] m.nsub@ 1 + m.nsub! end
+                    r.b@ v.a@ 0 ir_is_const r.b@ v.b@ 0 ir_is_const or m.step!
+                end
+                value m.value! block m.block! addr m.addr!
+                0 m.gone! 0 m.state!
+                m.whole@ if 0 m.nsub! end
+            end
+        end
+        cstk fr !
+    end end
+end
+
+#ir_sum_in? [*, v:int | r:IrSumLoop] -> [* | flag:flag]
+# The value is an instruction of the loop, to stay there.
+word ir_sum_in?
+    let v r:IrSumLoop in
+        v 0 < if 0 ret end
+        r.at@ v 8 * + @ 0 > r v ir_sum_before? not and
+    end
+end
+
+#ir_sums_decide [* | r:IrSumLoop] -> [* | again:flag]
+# Which values are made anew (state 2: of two parts or more made before the
+# loop) and which are read by none but such (1).  Again: a value that is read
+# elsewhere too is now taken as it is, and all are to be made up once more.
+word ir_sums_decide
+    0 0 0
+    let r:IrSumLoop j i more in
+        r.n@ j!
+        while j 0 > do
+            j 1 - j!
+            r.sums@ j IrSum.[]
+            let m:IrSum in
+                m.whole@ if continue end
+                r.uses@ m.value@ 8 * + @ m.gone@ - 0 == if 1 m.state!
+                elif m.step@ m.n@ 2 < or m.v@ 0 < or if 0 m.state!
+                else 2 m.state! end
+                m.state@ if
+                    m.nsub@ for
+                        r.sums@ r.at@ r@ 1 - m.sub@[] 8 * + @ 1 - IrSum.[] IrSum.gone.addr 1 +!
+                    end
+                end
+            end
+        end
+        r.n@ for
+            r.sums@ r@ 1 - IrSum.[]
+            let m:IrSum in
+                m.state@ if
+                    0 i!
+                    while i m.nsub@ < do
+                        r.sums@ r.at@ i m.sub@[] 8 * + @ 1 - IrSum.[]
+                        let x:IrSum in
+                            x.whole@ x.state@ 0 != or not if 1 x.whole! 1 more! end
+                            # (v times a number no address has takes an
+                            # operation: only for one that goes)
+                            m.c@ dup 1 == swap ir_index_scale? m r ir_sum_address? and or not if
+                                x.whole@ not r.uses@ x.value@ 8 * + @ 1 != and if 1 x.whole! 1 more! end
+                            end
+                        end
+                        i 1 + i!
+                    end
+                end
+            end
+        end
+        more
+    end
+end
+
+#ir_sum_address? [*, m:IrSum | r:IrSumLoop] -> [* | flag:flag]
+# It is read as an address alone.
+word ir_sum_address?
+    let m:IrSum r:IrSumLoop in
+        m.addr@ r.uses@ m.value@ 8 * + @ ==
+    end
+end
+
+#ir_sum_same? [*, x:IrSum | y:IrSum] -> [* | flag:flag]
+# The same parts made before the loop, as often each, and the same number.
+word ir_sum_same?
+    0 0
+    let x:IrSum y:IrSum i j in
+        x.n@ y.n@ != x.k@ y.k@ != or if 0 ret end
+        while i x.n@ < do
+            0 j!
+            while j y.n@ < do
+                i x.inv@[] j y.inv@[] == i x.ic@[] j y.ic@[] == and if break end
+                j 1 + j!
+            end
+            j y.n@ == if 0 ret end
+            i 1 + i!
+        end
+        1
+    end
+end
+
+#ir_sums_bases [* | r:IrSumLoop] -> [* | ok:flag]
+# The sums to make before the loop, for the values made anew: the number of a
+# sum read as an address stays with the address.  Not more than eight.
+word ir_sums_bases
+    0 0
+    let r:IrSumLoop j i in
+        while j r.n@ < do
+            r.sums@ j IrSum.[]
+            let m:IrSum in
+                m.state@ 2 == if
+                    r.nbases@ 8 == if 0 ret end
+                    r.bases@ r.nbases@ IrSum.[]
+                    let x:IrSum in
+                        x m IrSum.size memmove
+                        m r ir_sum_address? m.k@ sc_imm32 0 != and if 0 x.k! end
+                        0 i!
+                        while r.bases@ i IrSum.[] x ir_sum_same? not do i 1 + i! end
+                        i m.base!
+                        i r.nbases@ == if i 1 + r.nbases! end
+                    end
+                end
+            end
+            j 1 + j!
+        end
+        1
+    end
+end
+
+#ir_sums_mark [*, r:IrSumLoop, seen:ptr, v:int | how:int] -> [*]
+word ir_sums_mark
+    let r:IrSumLoop seen v how in
+        v 0 < if ret end
+        r v ir_sum_before? r.b@ v 0 ir_is_const not and if seen v + dup c@ how bor c! end
+    end
+end
+
+#ir_sums_fit? [*, r:IrSumLoop, d:IrDom, in_loop:ptr | h:int] -> [* | flag:flag]
+# The values made before the loop that it reads, which have a register each
+# all through it, are no more than now, or few.
+word ir_sums_fit?
+    0 0 0 0 0 0 0
+    let r:IrSumLoop d:IrDom in_loop h seen oi i how was is e in
+        r.b@
+        let b:IrBuilder in
+            b.values.len@ 1 + 1 ir_calloc seen!
+            while oi d.order.len@ u< do
+                d.order.data@ oi 8 * + @
+                let bi in
+                    in_loop bi 8 * + @ if
+                        b.blocks@ bi IrBlock.[]
+                        let t:IrBlock in
+                            0 i!
+                            while i t.insns.len@ u< do
+                                t.insns.data@ i 8 * + @
+                                let v in
+                                    3 how!
+                                    r.sums@ r.at@ v 8 * + @ 1 - IrSum.[]
+                                    let m:IrSum in m.state@ if 1 how! end m.fixed@ if 0 how! end end
+                                    b.values.data@ v IrValue.[]
+                                    let x:IrValue in
+                                        r seen x.a@ how ir_sums_mark r seen x.b@ how ir_sums_mark r seen x.c@ how ir_sums_mark
+                                        0 e!
+                                        while e x.nargs@ < do r seen e x.args@[] how ir_sums_mark e 1 + e! end
+                                    end
+                                end
+                                i 1 + i!
+                            end
+                            t.term@ 2 == if r seen t.cond@ 3 ir_sums_mark end
+                            0 e!
+                            while e t.term@ < e 2 < and t.term@ 3 != and do
+                                t.then_e.addr e IrEdge.[]
+                                let g:IrEdge in
+                                    0 i!
+                                    while i g.args.len@ u< do r seen g.args.data@ i 8 * + @ 3 ir_sums_mark i 1 + i! end
+                                end
+                                e 1 + e!
+                            end
+                        end
+                    end
+                end
+                oi 1 + oi!
+            end
+            b.values.len@ for
+                seen r@ 1 - + c@ dup 1 band was + was! 2 band 1 shr is + is!
+            end
+            seen c-free
+            r.nbases@ is + is!
+            is was <= is b.blocks@ h IrBlock.[] IrBlock.params.len@ + 8 <= or
+        end
+    end
+end
+
+#ir_sum_emit [*, b:IrBuilder, at:int, pos:int, kind:int, x:int | y:int] -> [* | v:int]
+# A new value put before the pos-th of block at.
+word ir_sum_emit
+    let b:IrBuilder at pos kind x y in
+        b kind x y 0 ir_value
+        let v in
+            b.values.data@ v IrValue.[] at IrValue.block!
+            b.blocks@ at IrBlock.[]
+            let t:IrBlock in
+                t.insns.addr v vec-push
+                t.insns.data@ pos 8 * + dup 8 + swap t.insns.len@ pos - 1 - 8 * memmove
+                t.insns.data@ pos 8 * + v !
+            end
+            v
+        end
+    end
+end
+
+#ir_sum_product [*, b:IrBuilder, at:int, pos:ptr, x:int | k:int] -> [* | v:int]
+# x * k (k: not 0) there; pos moved past what that takes.
+word ir_sum_product
+    0
+    let b:IrBuilder at pos x k s in
+        k 1 == if x ret end
+        while k s shr 1 band not do s 1 + s! end
+        pos @
+        pos dup @ 1 + !
+        let p in
+            1 s shl k == if b at p 9 x b s ir_const ir_sum_emit
+            else b at p 5 x b k ir_const ir_sum_emit end
+        end
+    end
+end
+wrapping
+
+#ir_sum_base [*, b:IrBuilder, at:int | m:IrSum] -> [* | v:int]
+# The sum m, made at the end of block at.
+word ir_sum_base
+    -1 0 0
+    let b:IrBuilder at m:IrSum v round i in 0 with pos in
+        pos b.blocks@ at IrBlock.[] IrBlock.insns.len@ !
+        # (what is added first, then what is taken off)
+        while round 2 < do
+            0 i!
+            while i m.n@ < do
+                i m.ic@[]
+                let k in
+                    k 0 != k 0 < round == and if
+                        b at pos i m.inv@[] round if k neg else k end ir_sum_product
+                        let x in
+                            v 0 < if
+                                round if b at pos @ 12 x -1 ir_sum_emit v! pos dup @ 1 + ! else x v! end
+                            else
+                                b at pos @ round if 4 else 3 end v x ir_sum_emit v! pos dup @ 1 + !
+                            end
+                        end
+                    end
+                end
+                i 1 + i!
+            end
+            round 1 + round!
+        end
+        v 0 < if b m.k@ ir_const v!
+        elif m.k@ if b at pos @ 3 v b m.k@ ir_const ir_sum_emit v! end
+        v
+    end end
+end
+wrapping
+
+#ir_sums_part [*, r:IrSumLoop, block:int, pos:ptr, v:int, c:int | base:int] -> [* | u:int]
+# v * c, and the base (its value; -1: none) added: the one made in this block
+# already, or a new one.
+word ir_sums_part
+    0
+    let r:IrSumLoop block pos v c base i in
+        base 0 < c 1 == and if v ret end
+        while i r.made.len@ u< do
+            r.made.data@ i 8 * +
+            let p in
+                p @ block == p 8 + @ v == and p 16 + @ c == and p 24 + @ base == and if p 32 + @ ret end
+            end
+            i 5 + i!
+        end
+        base 0 < if r.b@ block pos v c ir_sum_product
+        else
+            r block pos v c -1 ir_sums_part
+            let t in r.b@ block pos @ 3 t base ir_sum_emit pos dup @ 1 + ! end
+        end
+        let u in
+            r.made.addr block vec-push r.made.addr v vec-push r.made.addr c vec-push r.made.addr base vec-push r.made.addr u vec-push
+            u
+        end
+    end
+end
+
+#ir_sums_rewrite [*, r:IrSumLoop | at:int] -> [*]
+# The bases made at the end of block at, the values made anew from them, those
+# not needed any more dropped.
+word ir_sums_rewrite
+    0 0
+    let r:IrSumLoop at j u in 0 with pos in
+        r.b@
+        let b:IrBuilder in
+            r at ir_sums_hoist
+            while j r.nbases@ < do
+                r.bases@ j IrSum.[]
+                let m:IrSum in b at m ir_sum_base m.value! end
+                j 1 + j!
+            end
+            0 j!
+            while j r.n@ < do
+                r.sums@ j IrSum.[]
+                let m:IrSum in
+                    m.state@ 2 == if
+                        pos 0 !
+                        while b.blocks@ m.block@ IrBlock.[] IrBlock.insns.data@ pos @ 8 * + @ m.value@ != do pos dup @ 1 + ! end
+                        r.bases@ m.base@ IrSum.[]
+                        let s:IrSum in
+                            m.k@ s.k@ - if
+                                r m.block@ pos m.v@ m.c@ s.value@ ir_sums_part u!
+                                b m.k@ s.k@ - ir_const
+                                let k in b m.value@ u k ir_sum_becomes end
+                            else
+                                r m.block@ pos m.v@ m.c@ -1 ir_sums_part u!
+                                b m.value@ u s.value@ ir_sum_becomes
+                                # (one like it is this)
+                                r.made.addr m.block@ vec-push r.made.addr m.v@ vec-push r.made.addr m.c@ vec-push
+                                r.made.addr s.value@ vec-push r.made.addr m.value@ vec-push
+                            end
+                        end
+                    end
+                end
+                j 1 + j!
+            end
+            0 j!
+            while j r.n@ < do
+                r.sums@ j IrSum.[]
+                let m:IrSum in m.state@ 1 == if b m.value@ ir_kill end end
+                j 1 + j!
+            end
+        end
+    end end
+end
+wrapping
+
+#ir_sum_becomes [*, b:IrBuilder, v:int, x:int | y:int] -> [*]
+word ir_sum_becomes
+    let b:IrBuilder v x y in
+        b.values.data@ v IrValue.[]
+        let m:IrValue in 3 m.kind! x m.a! y m.b! 0 m.k! end
+    end
+end
+
+struct IrRegroupFrame
+    field d IrDom
+    field r IrSumLoop
+    field done IntVec
+end
+
+#ir_regroup_sums [* | b:IrBuilder] -> [*]
+# A sum of values made before a loop and one that changes in it, (row + i) +
+# base: row + base made before the loop, one addition in it.  An inner loop's
+# first; what is made before it may go out of the loops around it too.
+word ir_regroup_sums
+    0 0
+    let b:IrBuilder round fr:IrRegroupFrame in
+        b.order.len@ 2 < b.nblocks@ 400 > or if ret end
+        cstk @ fr! cstk fr IrRegroupFrame.size + !
+        fr.done.addr vec-init
+        while round 64 < if b fr ir_regroup_one else 0 end do round 1 + round! end
+        fr.done.addr vec-free
+        cstk fr !
+    end
+end
+
+#ir_regroup_one [*, b:IrBuilder | fr:IrRegroupFrame] -> [* | changed:flag]
+# The loops not done yet up to the first one changed.
+word ir_regroup_one
+    0 0 0 0
+    let b:IrBuilder fr:IrRegroupFrame in_loop ri changed i in
+        b fr.d.addr ir_dominators
+        fr.r.addr
+        let r:IrSumLoop in
+            b r.b!
+            0 r.uses! 0 r.at!
+            b.nblocks@ 1 + 8 ir_calloc in_loop!
+            fr.d.order.len@ ri!
+            while ri 0 > changed not and do
+                ri 1 - ri!
+                fr.d.order.data@ ri 8 * + @
+                let h in
+                    0 i!
+                    while i fr.done.len@ u< if fr.done.data@ i 8 * + @ h != else 0 end do i 1 + i! end
+                    i fr.done.len@ == h b.order.data@ @ != and if
+                        fr.d.preds@ h IntVec.[] IntVec.len@ 1 > if b fr.d.addr h in_loop ir_loop_blocks else 0 end if
+                            fr.done.addr h vec-push
+                            b fr.d.addr h in_loop ir_loop_pre
+                            let pre in
+                                pre 0 >= if r fr.d.addr in_loop h pre ir_regroup_loop changed! end
+                            end
+                        end
+                    end
+                end
+            end
+            r.uses@ if r.uses@ c-free r.at@ c-free end
+        end
+        in_loop c-free
+        b fr.d.addr ir_dom_free
+        changed
+    end
+end
+
+#ir_regroup_loop [*, r:IrSumLoop, d:IrDom, in_loop:ptr, h:int | pre:int] -> [* | changed:flag]
+word ir_regroup_loop
+    0 0 0 0 0 0
+    let r:IrSumLoop d:IrDom in_loop h pre oi i n adds ok tries in
+        r.b@
+        let b:IrBuilder in
+            # (a loop with a call keeps few values in registers)
+            while oi d.order.len@ u< do
+                d.order.data@ oi 8 * + @
+                let bi in
+                    in_loop bi 8 * + @ if
+                        b.blocks@ bi IrBlock.[]
+                        let t:IrBlock in
+                            0 i!
+                            while i t.insns.len@ u< do
+                                b.values.data@ t.insns.data@ i 8 * + @ IrValue.[] IrValue.kind@
+                                dup 3 == if adds 1 + adds! end
+                                dup 30 == over 34 == or swap 36 == or if 0 ret end
+                                i 1 + i!
+                            end
+                            t.insns.len@ n + n!
+                        end
+                    end
+                end
+                oi 1 + oi!
+            end
+            adds 2 < n 4000 > or if 0 ret end
+            r.uses@ not if
+                b ir_use_counts r.uses!
+                b.values.len@ 1 + 8 ir_calloc r.at!
+            end
+            n IrSum.size ir_calloc r.sums!
+            8 IrSum.size ir_calloc r.bases!
+            0 r.n! 0 r.nbases!
+            r.made.addr vec-init
+            r d in_loop ir_sums_gather
+            begin
+                0 i!
+                while i r.n@ < do r r.sums@ i IrSum.[] ir_sum_make i 1 + i! end
+                r ir_sums_decide not if 1 ok! break end
+                tries 1 + tries!
+                tries 8 == if break end
+            again
+            ok if
+                0 n! 0 adds!
+                0 i!
+                while i r.n@ < do
+                    r.sums@ i IrSum.[] IrSum.state@
+                    dup 1 == if n 1 + n! end
+                    2 == if adds 1 + adds! end
+                    i 1 + i!
+                end
+                n 0 > adds 0 > and if r ir_sums_bases if r d in_loop h ir_sums_fit? else 0 end else 0 end ok!
+            end
+            ok if r b h pre ir_loop_entry ir_sums_rewrite end
+            # (the numbers of this loop's values are no other's)
+            r d in_loop ir_sums_forget
+            r.sums@ c-free r.bases@ c-free
+            r.made.addr vec-free
+        end
+        ok
+    end
+end
+
+#ir_sum_fixed? [*, r:IrSumLoop | v:int] -> [* | flag:flag]
+# An operation on values made before the loop (not a division, which can
+# fault): it can be made there too.
+word ir_sum_fixed?
+    let r:IrSumLoop v in
+        r.b@ IrBuilder.values.data@ v IrValue.[]
+        let x:IrValue in
+            x.kind@ 0 == if 1 ret end
+            x.kind@ 3 < x.kind@ 13 > or if 0 ret end
+            r x.a@ ir_sum_before? x.b@ 0 < if 1 else r x.b@ ir_sum_before? end and
+        end
+    end
+end
+
+#ir_sums_hoist [*, r:IrSumLoop | at:int] -> [*]
+# What the bases are made from and could be made before the loop, moved to the
+# end of block at.
+word ir_sums_hoist
+    0 0
+    let r:IrSumLoop at j i in
+        while j r.nbases@ < do
+            r.bases@ j IrSum.[]
+            let m:IrSum in m.n@ for r r@ 1 - m.inv@[] ir_sum_wanted end end
+            j 1 + j!
+        end
+        r.n@ j!
+        while j 0 > do
+            j 1 - j!
+            r.sums@ j IrSum.[]
+            let m:IrSum in
+                m.state@ 3 == if
+                    r.b@ IrBuilder.values.data@ m.value@ IrValue.[]
+                    let x:IrValue in r x.a@ ir_sum_wanted r x.b@ ir_sum_wanted end
+                end
+            end
+        end
+        while j r.n@ < do
+            r.sums@ j IrSum.[]
+            let m:IrSum in
+                m.state@ 3 == if
+                    0 i!
+                    while r.b@ IrBuilder.blocks@ m.block@ IrBlock.[] IrBlock.insns.data@ i 8 * + @ m.value@ != do i 1 + i! end
+                    r.b@ m.block@ i at ir_move_call
+                end
+            end
+            j 1 + j!
+        end
+    end
+end
+
+#ir_sum_wanted [*, r:IrSumLoop | v:int] -> [*]
+word ir_sum_wanted
+    let r:IrSumLoop v in
+        v 0 < if ret end
+        r.at@ v 8 * + @
+        dup 0 > if r.sums@ swap 1 - IrSum.[] let m:IrSum in m.fixed@ if 3 m.state! end end else drop end
+    end
+end
+
+#ir_sums_gather [*, r:IrSumLoop, d:IrDom | in_loop:ptr] -> [*]
+# The loop's values, and how often each is read as an address, numbers added
+# on the way.
+word ir_sums_gather
+    0 0 0
+    let r:IrSumLoop d:IrDom in_loop oi i v in
+        r.b@
+        let b:IrBuilder in
+            while oi d.order.len@ u< do
+                d.order.data@ oi 8 * + @
+                let bi in
+                    in_loop bi 8 * + @ if
+                        b.blocks@ bi IrBlock.[]
+                        let t:IrBlock in
+                            0 i!
+                            while i t.params.len@ u< do r.at@ t.params.data@ i 8 * + @ 8 * + -1 ! i 1 + i! end
+                            0 i!
+                            while i t.insns.len@ u< do
+                                t.insns.data@ i 8 * + @ v!
+                                r.sums@ r.n@ IrSum.[]
+                                let m:IrSum in v m.value! bi m.block! r v ir_sum_fixed? m.fixed! end
+                                r.n@ 1 + r.n!
+                                r.at@ v 8 * + r.n@ !
+                                i 1 + i!
+                            end
+                        end
+                    end
+                end
+                oi 1 + oi!
+            end
+            r.n@ i!
+            while i 0 > do
+                i 1 - i!
+                r.sums@ i IrSum.[]
+                let m:IrSum in
+                    b.values.data@ m.value@ IrValue.[]
+                    let x:IrValue in
+                        x.kind@ 17 >= x.kind@ 20 <= and if x.a@
+                        elif x.kind@ 3 == m r ir_sum_address? and if b x.b@ 0 ir_is_const if x.a@ else -1 end
+                        else -1 end v!
+                        v r ir_sum_in? if
+                            r.sums@ r.at@ v 8 * + @ 1 - IrSum.[] IrSum.addr.addr 1 +!
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#ir_sums_forget [*, r:IrSumLoop, d:IrDom | in_loop:ptr] -> [*]
+word ir_sums_forget
+    0 0
+    let r:IrSumLoop d:IrDom in_loop oi i in
+        while oi d.order.len@ u< do
+            d.order.data@ oi 8 * + @
+            let bi in
+                in_loop bi 8 * + @ if
+                    r.b@ IrBuilder.blocks@ bi IrBlock.[]
+                    let t:IrBlock in
+                        0 i!
+                        while i t.params.len@ u< do r.at@ t.params.data@ i 8 * + @ 8 * + 0 ! i 1 + i! end
+                    end
+                end
+            end
+            oi 1 + oi!
+        end
+        r.n@ for r.at@ r.sums@ r@ 1 - IrSum.[] IrSum.value@ 8 * + 0 ! end
+    end
+end
+
 #ir_fold_addresses [* | b:IrBuilder] -> [*]
 word ir_fold_addresses
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -20092,6 +20831,9 @@ word ir_build_word_once
         end
         "ir_dup_returns" drop ir_pass_off not if
             b ir_dup_returns
+        end
+        "ir_regroup_sums" drop ir_pass_off not if
+            b ir_regroup_sums
         end
         "ir_fold_addresses" drop ir_pass_off not if
             b ir_fold_addresses

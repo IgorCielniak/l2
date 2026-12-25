@@ -1065,6 +1065,25 @@ word main 1 5 5 f puti 1 5 3 f puti 4 5 6 f puti \"az\" drop dup 98 g puti 97 g 
     end
 end
 
+test "-O3: a sum in a loop: what does not change in it is made before it"
+    "rg.sl" "import stdlib.sl
+word f 0 0 let p w y n s i in while i n < do y w * i + p + c@ s + s! i 1 + i! end s end end noinline
+word main 64 alloc let a in 64 for r@ a r@ 1 - + swap c! end a 8 3 8 f puti cr a 64 free end 0 end
+" write-scratch
+    let src srcn in
+        src srcn "rg" scratch-path "-O3" compile
+        "rg" scratch-path cmd_new run
+        out "228\n" assert-str=
+        src srcn "rg.asm" scratch-path "-O3 --emit-asm" compile
+        # (row + p, the byte and the step: no address is made in the loop)
+        "rg.asm" read-scratch "wr_f" "w_main:" body
+        let a n in
+            a n "lea" count_of 0 assert=
+            a n "    add" count_of 3 assert=
+        end
+    end
+end
+
 # (its frame, for the values more than the registers hold, ends at the jmp)
 test "-O3: a word that jumps back to a get_addr of its own is compiled as at -O2"
     "jb.sl" "import stdlib.sl

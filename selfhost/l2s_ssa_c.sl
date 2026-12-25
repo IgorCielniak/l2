@@ -17016,6 +17016,27 @@ word ir_way_back
     end
 end
 
+#ir_switches? [*, L:IrLower | bi:int] -> [* | flag:flag]
+# Block bi starts a jump table's tests (as ir_emit_switch finds them).
+word ir_switches?
+    0
+    let L:IrLower bi n in
+        L.b@
+        let b:IrBuilder in
+            "ir_jump_tables" drop ir_pass_off if 0 ret end
+            L b.blocks@ bi IrBlock.[] -1 ir_jt_test not if 2drop drop 0 ret end
+            let k reg els in
+                while n 1 + n! n g_ir_jt_min @ < do
+                    b.blocks@ bi IrBlock.[] els not ir_edge_of IrEdge.target@ bi!
+                    L b.blocks@ bi IrBlock.[] reg ir_jt_next? not if 2drop 0 ret end
+                    els! drop
+                end
+            end
+        end
+        1
+    end
+end
+
 #ir_latch_ok [*, L:IrLower, bi:int | h:int] -> [* | r:flag]
 # The jump from block bi on to block h, the short test at the end of the loop
 # both are in, can be that test itself (ir_emit_again): the next round starts
@@ -17032,7 +17053,12 @@ word ir_latch_ok
                 L.frame_head@ 0 >= if
                     L.is_head@ h 8 * + @ L.in_frame@ h 8 * + @ 0 != L.in_frame@ bi 8 * + @ 0 != != or if 0 ret end
                 end
-                L h bi ir_way_back 0 < if 0 ret end
+                L h bi ir_way_back
+                let way in
+                    way 0 < if 0 ret end
+                    # (a match's cases go on through its table: ir_spread_match)
+                    L hb.then_e.addr way IrEdge.[] IrEdge.target@ ir_switches? if 0 ret end
+                end
                 while i hb.insns.len@ < do
                     b.values.data@ hb.insns.data@ i 8 * + @ IrValue.[] IrValue.kind@
                     let k in

@@ -138,3 +138,24 @@ end
     ":profile stop\r" keys "no program is measured now" wait-screen
     lev-quit
 end
+
+test "git's signs in a long file: right while text is typed far apart, and after the pause"
+    200000 strbuf_new 30000 for i in "line " strbuf_append i strbuf_append_int 10 strbuf_append_char end strbuf_detach
+    let a n in "p.txt" a n write-scratch 2drop a n str_free end
+    "git init -q . && git add p.txt" sh ok
+    "p.txt" 20 80 lev-start
+    " line 0" wait-screen
+    "AX\e" keys "~    1 line 0X" wait-screen
+    "25000G" keys "AY" keys "~25000 line 24999Y" wait-screen
+    "\rnew\rmore" keys "+25001 new" wait-screen
+    "+25002 more" wait-screen
+    400 sleep_ms
+    "\ezz" keys " 25003 line 25000" wait-screen
+    screen "~25000 line 24999Y" assert-contains
+    "kdd" keys "+25001 more" wait-screen
+    # undone (all that was typed at once): the sign is gone after the pause
+    "u" keys "+25002 more" wait-screen
+    "u" keys " 25000 line 24999\n" wait-screen
+    screen " 25001 line 25000\n" assert-contains
+    lev-quit
+end

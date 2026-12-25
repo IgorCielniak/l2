@@ -89,7 +89,7 @@ test "a stop: the line, the values, the panel; next, step, finish, the callers, 
     "/  p.sl:8\rd" keys "● 8" wait-gone
     "f" keys "DATA STACK  1" wait-screen
     "c" keys "the program ended with exit code 5" wait-screen
-    screen "42" assert-contains
+    "42" wait-screen
     screen "▶" assert-not-contains
     screen "ended  (r runs it again)" assert-contains
     # run again: stopped in main, there is no breakpoint
@@ -103,6 +103,9 @@ test "run to the cursor, the text edited while the program is stopped, built aga
     PROG 40 130 debugged
     # (F8 without a debugger: started, to the line)
     "13G\e[19~" keys "▶13         p.x@" wait-screen
+    # (undone at once, however it was shown meanwhile)
+    "1GOone" keys settle " more" keys settle "\e" keys "▶14         p.x@" wait-screen
+    "u" keys "▶13         p.x@" wait-screen
     "1GOone\rtwo\e" keys "▶15         p.x@" wait-screen
     screen "> look  p.sl:15" assert-contains
     screen "p.sl is not what was built" assert-contains

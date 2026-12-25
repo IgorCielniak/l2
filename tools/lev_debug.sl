@@ -314,7 +314,7 @@ word dsrc-of
         let pa pn in pa pn file_read not if 2drop "" str_copy end pa pn str_free end
         dsrc-new
         let s:Dsrc in
-            b Buf.tb@ tb_modified? not if b buf-seq s.seq! end
+            b Buf.tb@ tb_modified? not if b buf-chgs s.seq! end
             g_dbg_srcs s push
             s
         end
@@ -347,7 +347,7 @@ end
 # that differ are compared: a letter typed into a long file costs little.
 word dsrc-map
     let s:Dsrc in
-        s.buf@ buf-seq s.seq@ == if 1 ret end
+        s.buf@ buf-chgs s.seq@ == if 1 ret end
         s.chg@ g_changes @ == s.b2c@ 0 != and if 0 ret end
         s.b2c@ if s.b2c@ da_free s.c2b@ da_free end
         g_changes @ s.chg!
@@ -427,7 +427,7 @@ end
 # Whether the buffer has another text than the program was built from.
 word dsrc-changed?
     let s:Dsrc in
-        s.buf@ buf-seq s.seq@ == if 0 ret end
+        s.buf@ buf-chgs s.seq@ == if 0 ret end
         s.buf@ Buf.tb@ tb_text
         let ta tn in ta tn s.text@ s.textn@ streq not ta tn str_free end
     end

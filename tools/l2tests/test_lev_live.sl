@@ -1,0 +1,129 @@
+# test_lev_live - results as you type (tools/lev_live.sl: gl, :live), on a
+# pseudo-terminal.
+
+import ./lev_screen.sl
+
+const PROG "import stdlib.sl
+import str.sl
+import test.sl
+
+#add3 [*, a, b | c] -> [* | n]
+word add3 + + end
+
+word seven 3 4 + end
+
+word greet
+    \"hello\" puts \"x\" puts
+    \"bob\" 1.5 -3
+end
+
+word bad 0 @ end
+
+word spin begin again end
+
+test \"adds\"
+    1 2 3 add3 7 assert=
+end
+
+test \"good [x]\" 1 1 assert= end
+
+# 10 20 add3x
+word main greet 2drop 2drop 4 end
+"
+
+#opened [*, source, source_len, rows | cols] -> [*]
+word opened
+    let s sn rows cols in
+        "p.sl" s sn write-scratch 2drop
+        "p.sl" rows cols lev-start
+        "p.sl" wait-screen
+    end
+end
+
+test "a word's, a test's and an expression's result, and again as the text changes"
+    PROG 34 100 opened
+    "8Ggl" keys "word seven 3 4 + end  => 7" wait-screen
+    # (typed: the old result until the pause, then the new one)
+    "f4r9" keys "word seven 3 9 + end  => 12" wait-screen
+    "11Ggl" keys "word greet  => \"bob\" 1.5 -3  prints hello ..." wait-screen
+    "19Ggl" keys "assert= failed, expected: 7, actual: 6" wait-screen
+    "f\"" keys "20G" keys "f7r6" keys "test \"adds\"  => passed" wait-screen
+    "23Ggl" keys "assert= end  => passed" wait-screen
+    # (main: under another name in the program built)
+    "26Ggl" keys "4 end  => 4  prints hello ..." wait-screen
+    # what is typed over its runs is undone at once
+    "8GA 1 +" keys settle 400 sleep_ms " 2 +" keys "\e" keys "3 9 + end 1 + 2 +" wait-screen
+    "u" keys "word seven 3 9 + end  => 12" wait-screen
+    # the text above moves the marks
+    "ggOone\e" keys "!! line 1: " wait-screen
+    "u" keys "word seven 3 9 + end  => 12" wait-screen
+    # nothing any more
+    "word greet  => " wait-screen "8Ggl" keys "=> 12" wait-gone
+    ":live list\r" keys "p.sl:10:1: \"bob\" 1.5 -3" wait-screen
+    ":cclose\r:live off\r" keys "=>" wait-gone
+    lev-quit
+end
+
+test "an expression selected, one given, a word that takes values, two on a line"
+    PROG 34 100 opened
+    "25Gwv2egl" keys "# 10 20 add3x  => 10 20" wait-screen
+    # (typed inside it; the line after it is not of it)
+    "25G2wi5\eo# 77\e" keys "# 10 520 add3x  => 10 520" wait-screen
+    "uu" keys "=> 10 20" wait-screen
+    # one that takes values: the command line asks for them
+    "6Ggl" keys ":live  add3" wait-screen
+    "1 2 3\r" keys "word add3 + + end  => 6" wait-screen
+    ":live 4 5 *\r" keys "word add3 + + end  => 6  => 20" wait-screen
+    ":live 1 2 +\r:live + +\r" keys "takes " wait-screen
+    ":live off\r1G" keys
+    ":live \"a\" zork\r" keys "!! unknown word 'zork'" wait-screen
+    # (one with an error does not stop the others)
+    "8Ggl" keys "word seven 3 4 + end  => 7" wait-screen
+    screen "!! unknown word 'zork'" assert-contains
+    # its text gone: the mark too
+    ":live off\r25Gwv2egl" keys "=> 10 20" wait-screen
+    "25GD" keys "=>" wait-gone
+    ":live list\r" keys "nothing is marked" wait-screen
+    lev-quit
+end
+
+test "a fault, a run that does not end, the limits, a file that does not build"
+    PROG 34 100 opened
+    "15Ggl" keys "word bad 0 @ end  !! segmentation fault" wait-screen
+    ":live limit 200 256\r" keys "live: 200 ms, 256 MB" wait-screen
+    "17Ggl" keys "!! stopped after 200 ms" wait-screen
+    ":live limit 2000\r:live 1000000000 alloc\r" keys "!! out of memory" wait-screen
+    ":live off\r8Ggl" keys "=> 7" wait-screen
+    # typing goes on while a run does not end
+    ":live limit 60000\r17Ggl" keys settle
+    "Goword more 1 end\e" keys "word more 1 end" wait-screen
+    ":live off\r" keys settle
+    "8Ggl" keys "word seven 3 4 + end  => 7" wait-screen
+    "2GA zork\e" keys "!! " wait-screen
+    ":q!\r" keys lev-quit
+end
+
+test "nothing runs unmarked, nothing is left, a session keeps no marks, another file written"
+    "import stdlib.sl
+import fs.sl
+import ./lib.sl
+word touch \"ran\" \"x\" file_write drop end
+word lib two end
+" 30 100 opened
+    "lib.sl" "word two 2 end\n" write-scratch 2drop
+    "GoX\e:w\r" keys settle "u:w\r" keys settle
+    "ran" scratch-path exists? assert-false
+    "4Ggl" keys "=> done" wait-screen
+    "ran" scratch-path exists? assert-true
+    ":live off\r5Ggl" keys "word lib two end  => 2" wait-screen
+    ":mksession\r" keys "session written" wait-screen
+    "Session.sl" read-scratch "live" assert-not-contains
+    # the file it imports, written: run again
+    ":sp lib.sl\r" keys ":s/2/22/\r:w\r" keys "word lib two end  => 22" wait-screen
+    ":q\r:e! \r" keys settle
+    "5Go1\e" keys settle
+    "u" keys "word lib two end  => 22" wait-screen
+    ":e t.txt\rgl" keys "live: not an L2 file" wait-screen
+    lev-quit
+    "ls -A" sh out ".lev-" assert-not-contains
+end

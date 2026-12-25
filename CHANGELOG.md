@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- lev: results as you type: `gl` on a word, a test or a selected expression (or `:live EXPR`) shows its stack, its output's first line or why it fails beside it, run again after each pause in typing, in a process with a time and a memory limit.
+- lev: a letter typed into a long file that git has takes 1.2 ms, not 7 (22000 lines): git's signs are found anew in the pause.
 - lev: `:profile` runs the L2 file (or its tests) and shows at each hot line and word its share of the time, `:coverage` the lines that did not run; the words are on the quickfix list.
 - lev: git's signs and the breakpoints of a file of more than 4096 lines stay right with changes far apart (`diff_lines` finds a few changes in long texts, of any length).
 - `test.sl`: a test program built with `--profile` samples its tests too, which run in processes of their own.

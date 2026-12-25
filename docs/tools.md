@@ -386,6 +386,16 @@ lines that did not run, `never ran` and `2 of 9 lines ran` stand at the definiti
 the list has the words with such lines. For both, `list` shows the list again, `stop` ends
 a program that runs on (what it did so far is shown), `off` takes the marks away.
 
+**Results as you type.** `gl` on a word or a test, or on an expression selected in visual
+mode, marks it: after each pause in typing it runs, and its result stands at the line's
+end: the stack it leaves (`=> 7 "abc" 1.5`) and its output's first line, `passed` or what a
+test expected and got, or a short error (`!! unknown word 'x'`). A word that takes values
+asks for them; `:live 3 4 add` sets any expression at the cursor's line. The text is as it
+is in the window, written or not. Only what is marked runs (a word that writes files
+writes them at every pause), each run in a process of its own with 2 seconds and 1 GB at
+most (`:live limit MS MB`), ended when the text changes; no mark is kept when lev ends.
+`:live list` shows the marks, `:live off` takes them away.
+
 lev is scripted in L2. It is built with l2s's eval (`build/libl2.a`) and its word
 table, so eval'd code calls the editor's own words natively. On a terminal it
 evaluates `~/.config/lev/init.sl` (or `$LEV_INIT`, or under `$XDG_CONFIG_HOME`) at start,

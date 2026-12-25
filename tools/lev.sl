@@ -138,6 +138,10 @@
 # with -O3 --profile and runs it, and each hot line and word has its share
 # of the time beside it; :coverage marks the lines that did not run.
 #
+# Results as you type (lev_live.sl): gl marks a word, a test or the
+# expression selected, :live EXPR an expression; each is run after a pause
+# in typing, in a process of its own, its result at the line's end.
+#
 # Scripting, in L2: lev is built with libl2s's eval and its word table, so
 # eval'd code calls the editor's own words.  At start (on a terminal) lev
 # evaluates ~/.config/lev/init.sl ($LEV_INIT, or $XDG_CONFIG_HOME/lev/),
@@ -280,6 +284,7 @@ const WIN_MIN_W 1
 
 struct Buf
     field tb 8                  # the text (text.sl)
+    field chgs 8                # how many changes it had (undone ones too; buf-chgs)
     field last 8                # where its last change was: undo puts the cursor there
     field hl_line 8             # the highlighting state cached: a line (-1: none) and its state
     field hl_state 8
@@ -306,6 +311,7 @@ struct Buf
     field git_state 8           # 0: git not asked yet; 1: asked
     field git_signs 8           # each line's sign (GS_...; a dyn_arr, 0: none) and the
     field git_chg 8             # ... changes the text had when they were made (-1: none)
+    field git_seq 8             # and the change it was at itself
     field lsp 8                 # its document in a language server (an Ldoc; 0: none)
 end
 
@@ -589,6 +595,8 @@ global g_hooks                  # the scripts' hooks (on): records of an event's
 global g_stk_timer              # the redraw after a pause, for the stack line of a big text
 global g_autocheck              # 1: L2 files are checked as they change (:set check)
 global g_eval_ready             # 1 once the eval session has the libraries scripts use
+global g_git_took               # how long the signs of the file asked last took (nanoseconds)
+global g_git_timer              # the timer that finds guessed ones anew (0: none)
 global g_run_out                # where :run builds programs (a path; 0: not yet)
 global g_run_out_n
 global g_init                   # -u's file (a path; 0: the default; "NONE": none)
@@ -955,7 +963,7 @@ end
 # highlighting told, the changes counted.
 word buf-listen
     with b in
-        b @ Buf.tb@ q( b | b @ Buf.lsp@ if b @ 4 pick 4 pick 4 pick 4 pick lsp-changed end 2drop drop dup b @ swap Buf.last! b @ swap hl-touch 1 g_changes+! g_changed_at monotonic_ns ! ) tb_listen
+        b @ Buf.tb@ q( b | b @ Buf.lsp@ if b @ 4 pick 4 pick 4 pick 4 pick lsp-changed end 2drop drop dup b @ swap Buf.last! b @ swap hl-touch 1 g_changes+! b @ dup Buf.chgs@ 1 + Buf.chgs! g_changed_at monotonic_ns ! ) tb_listen
     end
 end
 
@@ -988,14 +996,15 @@ word buf-retext
         # (a selection in the old text: let go)
         g_vanchor @ cbuf b == and if 0 g_vanchor! visual? if g_mode M_NORMAL ! end end
         b folds-clear
-        b bps-lines
+        b bps-lines b lv-lines
         b.tb@ tb_free
         tb b.tb!
+        b swap lv-relist
         b swap bps-relist
         1 b.hl_dirty!
         b buf-listen
         b lsp-retext
-        1 g_changes+!
+        1 g_changes+! 1 b.chgs@ + b.chgs!
         all-wins
         let ws in
             ws da_len upto
@@ -6054,7 +6063,7 @@ word buf-delete
     let b:Buf in
         b lsp-detach
         b g_asm_src @ == if 0 g_asm_src! end
-        b bps-drop-buf b ms-drop-buf
+        b bps-drop-buf b ms-drop-buf b lv-drop-buf
         b check-forget
         b g_live_buf @ == if 0 g_live_buf! end
         b buf-other
@@ -6155,8 +6164,14 @@ word ex-bdelete
 end command "bd" command "bdelete" command "bw" command "bwipeout"
 
 #buf-seq [* | buf] -> [* | n]
-# The change its text is at (the same number: the same text).
+# The change of the undo history its text is at (the same number: the same
+# text), which ends the undo step an insertion is making (else buf-chgs).
 word buf-seq Buf.tb@ tb_undo_seq end
+
+#buf-chgs [* | buf] -> [* | n]
+# How many changes it had: the same number, the same text.  To be asked
+# while text is typed, where buf-seq would end the insertion's undo step.
+word buf-chgs Buf.chgs@ end
 
 #rec-path [* | buf] -> [*, addr | len]
 # Where its recovery copy goes: the state directory's recover/, the
@@ -8934,6 +8949,7 @@ word define-command-docs
     "db" ":db [ARGS]" "the L2 file built with --debug and run in l2db, in a window that takes the keys; its stops shown in the file's window" doc-cmd
     dbg-cmd-docs
     ms-cmd-docs
+    lv-cmd-docs
     "SCRIPTS" doc-cmd-head
     "source so" ":source FILE" "evaluate the file as a script (:so FILE too)" doc-cmd
     "l2" ":l2 CODE" "evaluate a line of L2; what it prints, and what it leaves on the stack, is shown" doc-cmd
@@ -9139,7 +9155,7 @@ word define-keys
     KM_NORMAL "<C-g>" &file-info quot key-map
     KM_NORMAL "<C-l>" q( g_headless @ not if g_scr @ tui_invalidate end ) key-map
     KM_NORMAL "<F1>" q( "" help-open ) key-map
-    dbg-keys
+    dbg-keys lv-keys
     # visual mode
     KM_VISUAL "<Esc>" q( visual-end clamp-normal ) key-map
     KM_VISUAL "v" q( M_VISUAL c-visual ) key-map
@@ -9313,7 +9329,7 @@ word define-key-docs
     KM_NORMAL "ZZ" "write when it changed, then close (:x)" doc-key
     KM_NORMAL "ZQ" "close without writing (:q!)" doc-key
     KM_NORMAL "<F1>" "this help" doc-key
-    dbg-key-docs
+    dbg-key-docs lv-key-docs
     # visual mode
     KM_VISUAL "THE SELECTION" doc-key-head
     KM_VISUAL "<Esc>" "back to normal mode" doc-key
@@ -11216,6 +11232,7 @@ end
 word check-written
     cbuf lsp-saved
     g_asm_buf @ if cbuf g_asm_src @ == if asm-build end end
+    cbuf l2-file? if lv-stale end
     # (a file with a server: its diagnostics the server's)
     cbuf lsp-of if ret end
     g_autocheck @ not if ret end
@@ -15878,6 +15895,8 @@ word git-signs
         b git-fetch
         b.git_base@ 0 == if 0 ret end
         b.git_chg@ g_changes @ == b.git_signs@ 0 != and if b.git_signs@ ret end
+        b git-signs-guess if b.git_signs@ ret end
+        monotonic_ns g_git_took!
         b.git_signs@ if b.git_signs@ da_free end
         b.tb@ tb_text
         let ta tn in
@@ -15928,9 +15947,46 @@ word git-signs
             end
             ta tn str_free
         end
-        b g_changes @ Buf.git_chg!
+        b g_changes @ Buf.git_chg! b b buf-chgs Buf.git_seq!
+        monotonic_ns g_git_took @ - g_git_took!
         b.git_signs@
     end
+end
+
+#git-signs-guess [* | buf] -> [* | done]
+# While text is typed into a long file: its signs moved with the lines, the
+# line changed marked as such, and found anew after a pause.
+word git-signs-guess
+    let b:Buf in
+        b.git_signs@ 0 == g_headless @ or g_git_took @ 500000 < or if 0 ret end
+        # (another buffer's text changed)
+        b.git_seq@ b buf-chgs == b.git_chg@ 0 >= and if b g_changes @ Buf.git_chg! 1 ret end
+        monotonic_ns g_changed_at @ - 200000000 > b.git_chg@ 0 < or if 0 ret end
+        b.tb@ b.last@ b.tb@ tb_len min tb_line_of b.tb@ tb_line_count 1 max b.git_signs@ da_len -
+        let l more in
+            more abs 100 > if 0 ret end
+            b.git_signs@
+            more 0 max for l 1 + over da_len min GS_ADD da_insert end
+            more neg 0 max for l 1 + over da_len 1 - min da_remove drop end
+            more 0 == l 2 pick da_len < and if dup l da_get 0 == if dup GS_CHANGE l da_set end end
+            b.git_signs!
+        end
+        b g_changes @ Buf.git_chg! b b buf-chgs Buf.git_seq!
+        g_git_timer @ 0 == if git-signs-later end
+        1
+    end
+end
+
+#git-signs-later [*] -> [*]
+# The signs guessed found anew once nothing was typed for a while.
+word git-signs-later
+    g_loop @ 250 0 q(
+        0 g_git_timer!
+        monotonic_ns g_changed_at @ - 200000000 < if git-signs-later else
+            g_bufs @ da_len for i in g_bufs @ i da_get -1 Buf.git_chg! end
+            draw g_scr @ tui_render
+        end
+    ) ev_timer g_git_timer!
 end
 
 #git-sign-at [*, buf | line] -> [* | sign]
@@ -17914,11 +17970,12 @@ end
 
 #draw-notes [*, buf, line, row, x | xe] -> [* | x]
 # What is known of the line, after its end, dim: the debugger's values, its
-# share of the time.  The column after it.
+# share of the time, the results of what is marked.  The column after it.
 word draw-notes
     let b l r x xe in
         r x xe b l dbg-note TUI_BRIGHT TUI_BLACK + tui_color TUI_ITALIC bor draw-note x!
-        r x xe b l ms-note dup if tui_color else drop TUI_BRIGHT TUI_BLACK + tui_color end TUI_ITALIC bor draw-note
+        r x xe b l ms-note dup if tui_color else drop TUI_BRIGHT TUI_BLACK + tui_color end TUI_ITALIC bor draw-note x!
+        r x xe b l lv-note dup if tui_color else drop TUI_BRIGHT TUI_BLACK + tui_color end TUI_ITALIC bor draw-note
     end
 end
 
@@ -20568,6 +20625,7 @@ word define-help-topics
     "terminals" "programs in windows: :term, :repl, :run, :test, :db" &help-terminals help-topic-add
     "debugging" "breakpoints, stepping, the values beside the text: F9, F5, :debug" &help-debugging help-topic-add
     "profiling" "the time each line and word took, the lines that did not run: :profile, :coverage" &help-profiling help-topic-add
+    "live" "a word's, a test's or an expression's result beside it as you type: gl, :live" &help-live help-topic-add
     "scripting" "init.sl, :source, :l2, maps, commands, hooks, modes" &help-scripting help-topic-add
     "api" "the words a script calls" &help-api help-topic-add
 end
@@ -21633,6 +21691,12 @@ import lev_debug.sl
 import lev_prof.sl
 
 # ---------------------------------------------------------------------------
+#  Results as you type: lev_live.sl
+# ---------------------------------------------------------------------------
+
+import lev_live.sl
+
+# ---------------------------------------------------------------------------
 #  Running
 # ---------------------------------------------------------------------------
 
@@ -21640,7 +21704,7 @@ import lev_prof.sl
 # The editor's state, before any file.
 word lev-init
     8 da_new g_bufs!
-    5000 g_term_wait! dbg-init
+    5000 g_term_wait! dbg-init lv-init
     8 da_new g_wins!
     64 strbuf_new g_msg! 64 strbuf_new g_argx!
     tui_input_new g_cmd!
@@ -21785,11 +21849,11 @@ word run-headless
                 parts swap strlist_get tui_feed
                 begin
                     tui_next_key dup TUI_KEY_NONE == if drop break end
-                    handle help-guard asm-sync
+                    handle help-guard asm-sync lv-tick
                     lsp-pump
                     g_quit @ if break end
                 again
-                dbg-pump
+                dbg-pump lv-pump
                 pump-terms
                 g_quit @ if break end
             end
@@ -21808,7 +21872,7 @@ word on-key
     # (the terminal gone, maybe before its SIGHUP: as for that)
     dup TUI_KEY_EOF == if drop rec-all 1 g_rec_keep! g_loop @ ev_stop ret end
     dup 26 == g_mode @ M_NORMAL == and if drop tui_suspend g_scr @ tui_invalidate draw g_scr @ tui_render ret end
-    handle help-guard asm-sync
+    handle help-guard asm-sync lv-tick
     g_quit @ if g_loop @ ev_stop ret end
     arm-recover
     # (more keys waiting: drawn after them)
@@ -21921,6 +21985,7 @@ word main
         files @ strlist_free
         rows @ if rows @ cols @ ka @ kn @ run-headless else run-tui end
     end
+    lv-end
     g_run_out @ if g_run_out @ g_run_out_n @ unlink drop end
     # (ended as asked: no recovery copy wanted)
     g_rec_keep @ not if rec-drop-all end

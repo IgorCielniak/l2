@@ -440,6 +440,7 @@ word live-compile-text
             let s2 in
                 src-free @ rec.end! s2 rec.start!
                 cur s2 ! src-end src-free @ ! lineno 1 ! mfloor mdepth @ !
+                s2 ow-forget
                 rec s2 compile-source-nested
             end
             file 0 !

@@ -416,10 +416,12 @@ compile-only
 # Finds the tokens that change, and the parameters that are kinds.
 word __tp-holes
     list-new over drop let t body holes in
-        t __tp-names "" let names before in
+        t __tp-names "" "" let names before before2 in
             body list-length for i in
                 body i list-get token-lexeme let s in
-                    s "\"" string-starts-with? s "'" string-starts-with? or if nil else s names 0 __tp-cut end
+                    # (a string is as it is, and so is the template a make in it names)
+                    s "\"" string-starts-with? s "'" string-starts-with? or before2 "make" string-equal? or
+                    if nil else s names 0 __tp-cut end
                     let ps in
                         ps nil? not if
                             holes i list-append ps list-append drop
@@ -432,7 +434,7 @@ word __tp-holes
                             end
                         end
                     end
-                    s before!
+                    before before2! s before!
                 end
             end
         end
@@ -449,7 +451,7 @@ compile-only
 #template [*] -> [*]
 # template NAME(PARAM ...) [needs PARAM.WORD ...] DEFINITIONS end: see the top.
 word template
-    ct-parser-current "a template" __tp-top
+    ct-parser-current "template" __tp-top
     "template needs a name after it" __tp-next let at name in
         name token-lexeme __tp-name? not if
             "template needs a name after it, not '" name token-lexeme string-append "'" string-append name __tp-fail
@@ -576,8 +578,8 @@ word __tp-no-need
             "show eq hash json" " " string-split w list-contains? arg "" string-equal? not and if
                 "`derive " string-append w string-append " for " string-append shown string-append "` makes it (import derive.sl), or define it" string-append
             else "define it" string-append end
-            "int." w string-append ct-definition-kinds dup nil? if drop else
-                " as int." swap string-append " " string-append "int." w string-append ct-definition-kinds string-append string-append
+            "int." w string-append dup ct-definition-kinds dup nil? if 2drop else
+                " " swap string-append string-append " (as " swap string-append string-append ")" string-append
             end
             tok __tp-fail
         end
@@ -659,13 +661,13 @@ word __tp-values
 end
 compile-only
 
-#__tp-deep [*, name | at] -> [*]
+#__tp-deep [* | at] -> [*]
 # An error when the make is in too many others.
 word __tp-deep
-    dup token-expansion-chain 0 let name at frames n in
+    dup token-expansion-chain 0 let at frames n in
         frames list-length for i in frames i list-get expansion-frame-kind "template" string-equal? if n 1 + n! end end
         n 32 > if
-            "make " name string-append ": the templates make one another without end (32 deep): " string-append
+            "make: the templates make one another without end (32 deep): " string-append
             frames list-length 3 min for i in frames i list-get expansion-frame-name string-append " -> " string-append end
             "..." string-append at __tp-fail
         end
@@ -726,7 +728,7 @@ compile-only
 #make [*] -> [*]
 # make NEW NAME(ARGUMENT ...): the template's definitions for the arguments.
 word make
-    ct-parser-current "a make" __tp-top
+    ct-parser-current "make" __tp-top
     "make needs a name and a template: make Points Stack(Point)" let at usage in
         usage __tp-next usage __tp-next let new of in
             new token-lexeme of token-lexeme let name tname in
@@ -744,7 +746,7 @@ word make
                     toks list-length for i in t i toks i list-get __tp-argument end
                     toks __tp-lexemes let args in
                         name tname "(" string-append args " " string-join string-append ")" string-append new __tp-again? if ret end
-                        name at __tp-deep
+                        at __tp-deep
                         t args at __tp-values 0 name list-set let values in
                             t values __tp-give
                             t values __tp-tokens "template" t "name" __tp-get __tp-shown at ct-parser-inject-as

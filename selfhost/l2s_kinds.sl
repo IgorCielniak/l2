@@ -2718,6 +2718,7 @@ word kw-report
                                     w.what@ 6 == if
                                         w s tb-take str-text kw-float-error
                                     else
+                                        w.entry@ xi-def-notes
                                         w kw-checkpoint? if "stack-checkpoint" else "kinds" end s tb-take str-text w kw-place lint-report
                                     end
                                 end

@@ -373,20 +373,21 @@ word dbg-built-line
     end
 end
 
+#dsrc-changed? [* | src] -> [* | flag]
+# Whether the buffer has another text than the program was built from.
+word dsrc-changed?
+    let s:Dsrc in
+        s.buf@ buf-seq s.seq@ == if 0 ret end
+        s.buf@ Buf.tb@ tb_text
+        let ta tn in ta tn s.text@ s.textn@ streq not ta tn str_free end
+    end
+end
+
 #dbg-changed? [*] -> [* | flag]
 # Whether an L2 file open has another text than the program was built from.
 word dbg-changed?
     g_dbg_built @ if 0 ret end
-    g_dbg_srcs @ da_len for i in
-        g_dbg_srcs @ i da_get
-        let s:Dsrc in
-            s.buf@ buf-seq s.seq@ != if
-                s.buf@ Buf.tb@ tb_text
-                let ta tn in ta tn s.text@ s.textn@ streq ta tn str_free end
-                not if 1 ret end
-            end
-        end
-    end
+    g_dbg_srcs @ da_len for i in g_dbg_srcs @ i da_get dsrc-changed? if 1 ret end end
     0
 end
 
@@ -932,6 +933,14 @@ word dbg-panel-text
     end
     strbuf_append DR_NONE 0 dbg-row
     g_dbg_state @ DS_STOP == if "c continue  n next  s step  f finish" strbuf_append DR_NONE 0 dbg-row end
+    dbg-live? g_dbg_built @ not and if
+        g_dbg_srcs @ da_len for i in
+            g_dbg_srcs @ i da_get
+            let s:Dsrc in
+                s dsrc-changed? if s.buf@ buf-name rel-path strbuf_append " is not what was built (r builds it again)" strbuf_append DR_NONE 0 dbg-row end
+            end
+        end
+    end
     let sb in
         g_dbg_st @
         let s in

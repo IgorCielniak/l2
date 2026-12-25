@@ -105,6 +105,7 @@ test "run to the cursor, the text edited while the program is stopped, built aga
     "13G\e[19~" keys "▶13         p.x@" wait-screen
     "1GOone\rtwo\e" keys "▶15         p.x@" wait-screen
     screen "> look  p.sl:15" assert-contains
+    screen "p.sl is not what was built" assert-contains
     # (a line the program has not)
     "1Ggb" keys "the program has not this line" wait-screen
     screen "○ 1" assert-contains

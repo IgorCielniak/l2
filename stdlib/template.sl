@@ -69,9 +69,12 @@ word ptr.hash int.hash end
 #  Shared helpers
 # ---------------------------------------------------------------------------
 # A template is a map in ct_store.sl's store, at "template:NAME":
-#   name, shown (as the source has it), params (names), needs ("K.hash"),
-#   kinds (a flag a parameter: it is used as a kind), where (its token)
+#   name, written (as the source has it), label, params (names), needs
+#   ("K.hash"), where (its token)
 #   body   its tokens
+#   made   its words, each a list of its tokens
+# and from its first make on
+#   kinds  a flag a parameter: it is used as a kind
 #   holes  [i, pieces, i, pieces ...]: the tokens that change
 #   words  [name pieces, effect pieces, doc pieces ...], from the comments
 # Pieces are a text cut at the names in it: strings, and for a name its
@@ -440,7 +443,7 @@ end
 compile-only
 
 #__tp-body [*, t | parts] -> [*]
-# The template's body, words, holes and kinds, from its definitions.
+# The template's body, from its definitions, whose names are checked.
 word __tp-body
     list-new let t parts body in
         parts list-length for i in
@@ -452,7 +455,7 @@ word __tp-body
                     end
                     "word :asm macro struct cstruct cunion enum bits variant" " " string-split kw list-contains? if
                         t part __tp-own
-                        kw "word" string-equal? kw ":asm" string-equal? or if t part __tp-comment end
+                        kw "word" string-equal? kw ":asm" string-equal? or if t "made" __tp-get part list-append drop end
                     end
                     # (these define the name after them, a part of its own)
                     "const global sized_global kind make embed" " " string-split kw list-contains? i 1 + parts list-length < and if
@@ -463,7 +466,6 @@ word __tp-body
             end
         end
         t "body" body map-set drop
-        t body __tp-holes
     end
 end
 compile-only
@@ -485,31 +487,49 @@ word __tp-kind-at
 end
 compile-only
 
+#__tp-seen [*, t, lexeme | names] -> [*, lexeme | pieces]
+# The token's text with its kind's full name, and that cut at the names (nil:
+# none is in it).
+word __tp-seen
+    -rot __tp-full swap let s names in
+        s
+        # (a string is as it is)
+        s "\"" string-starts-with? s "'" string-starts-with? or if nil
+        elif s "`" string-starts-with? if s names __tp-cut-code
+        else s names 0 __tp-cut end
+    end
+end
+compile-only
+
 #__tp-holes [*, t | body] -> [*]
 # Finds the tokens that change, and the parameters that are kinds.
 word __tp-holes
-    list-new let t body holes in
-        t __tp-names "" "" let names before before2 in
+    list-new map-new let t body holes seen in
+        t __tp-names let names in
             body list-length for i in
-                body i list-get token-lexeme let raw in t raw __tp-full let s in
-                    raw s string-equal? not if body i body i list-get s token-with-lexeme list-set drop end
-                    # (a string is as it is, and so is the template a make in it names)
-                    s "\"" string-starts-with? s "'" string-starts-with? or before2 "make" string-equal? or
-                    if nil elif s "`" string-starts-with? if s names __tp-cut-code else s names 0 __tp-cut end
-                    let ps in
-                        ps nil? not if
+                body i list-get token-lexeme let raw in
+                    # (most tokens are there many times)
+                    seen raw map-get not if
+                        drop list-new t raw names __tp-seen let s ps in s list-append ps list-append end
+                        seen raw 2 pick map-set drop
+                    end
+                    dup 0 list-get swap 1 list-get let s ps in
+                        raw s string-equal? not if body i body i list-get s token-with-lexeme list-set drop end
+                        # (the template a make in this one names is as it is)
+                        ps nil? if 1 else i 1 > if body i 2 - list-get "make" __tp-is? else 0 end end not if
                             holes i list-append ps list-append drop
                             t ps __tp-kind-at
                             # (`as T`)
-                            before "as" string-equal? ps list-length 3 == and if
+                            ps list-length 3 == i 0 > and if
                                 ps 1 list-get let n in
-                                    n 0 > n t "kinds" __tp-get list-length <= and if t "kinds" __tp-get n 1 - 1 list-set drop end
+                                    n 0 > n t "kinds" __tp-get list-length <= and if
+                                        body i 1 - list-get "as" __tp-is? if t "kinds" __tp-get n 1 - 1 list-set drop end
+                                    end
                                 end
                             end
                         end
                     end
-                    before before2! s before!
-                end end
+                end
             end
         end
         t "holes" holes map-set drop
@@ -518,6 +538,20 @@ word __tp-holes
                 i 3 % 1 == if ws i list-get dup nil? if drop else t swap __tp-kind-at end end
             end
         end
+    end
+end
+compile-only
+
+#__tp-ready [*, key | t] -> [* | t]
+# The template with its words, holes and kinds, found at its first make.
+word __tp-ready
+    let key t in
+        t "holes" map-has? not if
+            t "made" __tp-get let parts in parts list-length for i in t parts i list-get __tp-comment end end
+            t t "body" __tp-get __tp-holes
+            key t ct-store-set
+        end
+        t
     end
 end
 compile-only
@@ -539,7 +573,7 @@ word template
             label __tp-params map-new let params t in
                 t "name" name token-lexeme map-set "label" label map-set "where" name map-set
                 "written" name token-lexeme __tp-shown "." string-split list-last map-set
-                "params" params map-set "needs" label params __tp-needs map-set "words" list-new map-set
+                "params" params map-set "needs" label params __tp-needs map-set "words" list-new map-set "made" list-new map-set
                 "kinds" list-new params list-length for 0 list-append end map-set drop
                 ct-parser-collect-definitions not if label " has no end" string-append at __tp-fail end
                 t swap __tp-body
@@ -812,6 +846,7 @@ word make
                 "template:" tname string-append ct-store-get not if
                     "make: there is no template '" tname __tp-shown string-append "' before it" string-append of __tp-fail
                 end
+                "template:" tname string-append swap __tp-ready
                 "make: " tname __tp-shown string-append __tp-list let t toks in
                     toks list-length t "params" __tp-get list-length == not if
                         t "label" __tp-get " takes (" string-append t "params" __tp-get " " string-join string-append "), not " string-append

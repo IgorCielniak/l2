@@ -1145,6 +1145,20 @@ word heap-init
     end
 end
 
+#tables-warm [*] -> [*]
+# The pages of the tables every program that imports the standard library
+# fills, given at once (half the cost of a fault for each).
+word tables-warm
+    mem-fd @ -2 != if ret end
+    srcbuf 184320 23 syscall.madvise drop
+    ct-heap 184320 23 syscall.madvise drop
+    dict -4096 band 180224 23 syscall.madvise drop
+    lw-tab 90112 23 syscall.madvise drop
+    fx-tab 90112 23 syscall.madvise drop
+    taints 81920 23 syscall.madvise drop
+    irecs 69632 23 syscall.madvise drop
+end
+
 #tables-huge [*] -> [*]
 # The tables a big program fills in large pages past their first 4 MiB
 # (a page costs as much as ten small ones, of its 512).
@@ -1605,7 +1619,8 @@ inline :asm dsp [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x8f0] } ;    
 inline :asm dsp-len [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x8f8] } ;      # (where an error with no place
 inline :asm dsp-line [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x900] } ;     # of its own is): address, length, line,
 inline :asm dsp-file [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x908] } ;     # file
-inline :asm reached [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3360] } ;      # the words main reaches (a byte each)
+inline :asm reached [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3360] } ;      # the words main reaches (a byte each: 1 named
+                                        # once, 2 more often or not counted)
 
 #ev-jb-set [*] -> [* | flag:flag]
 # As jb-set, for an event dispatch: 0, and 1 when ev-jb-throw comes back
@@ -9179,6 +9194,20 @@ word zero-pages
     end
 end
 
+#huge-pages [* | n:int] -> [* | addr:ptr]
+# As zero-pages, given pages of 2 MiB as they are used, where the kernel
+# has them: a mapping of whole ones, told so before its first use.
+word huge-pages
+    Mapping.size + 0x1fffff + -0x200000 band
+    let n in
+        0 n 3 0x4022 -1 0 syscall.mmap
+        dup 0 < if "out of memory" l2s-die end
+        dup n 14 syscall.madvise drop
+        dup n Mapping.bytes! dup zp-last @ Mapping.prev! dup zp-last swap !
+        Mapping.size +
+    end
+end
+
 inline :asm gt-last [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b00] } ;   # grow-table's last mapping (0: none)
 
 #grow-table [*, name | name-len] -> [* | addr:ptr]
@@ -9228,20 +9257,14 @@ end
 #log-at [* | pos:int] -> [* | e:ReadToken]
 # The entry of the position.
 word log-at
-    let q in
-        tok-log @ 0 == if
-            tok-log 8192 8 * zero-pages !
-        end
-        q 16 shr 8192 >= if
-            "l2s reads at most 536870912 tokens" l2s-die
-        end
-        tok-log @ q 16 shr 8 * +
-        dup @ 0 == if
-            # (no state in any yet)
-            65536 ReadToken.size * zero-pages over swap !
-        end
-        @ q 65535 band ReadToken.[]
+    tok-log @ 0 == if
+        # (all of it at once, its pages given as they are used: large ones
+        # for a program, not for the few tokens of an eval or a prompt)
+        536870912 ReadToken.size * mem-fd @ -2 == if huge-pages else zero-pages end
+        tok-log swap !
     end
+    dup 29 shr if "l2s reads at most 536870912 tokens" l2s-die end
+    tok-log @ swap ReadToken.[]
 end
 
 #ptop-at [* | n:int] -> [* | state:InjectedAt]
@@ -63253,9 +63276,10 @@ word epilogue
     "dstack: resb " type opt-dsz @ dup 0 == if drop 65536 end put-dec nl
     "dstack_top:" say
     opt-hdr @ if "l2_ch_dtop:" say end
-    # (--stack-guard: a cache line between the top and the next guard page,
-    # as -O1 code loads the cell at r12 ahead, an empty stack's too)
-    opt-sg @ if "resb 64" say end
+    # (--stack-guard: some room between the top and the next guard page: -O1
+    # code loads the cell at r12 ahead, an empty stack's too, and `10 dump`
+    # shows cells past the live ones)
+    opt-sg @ if "resb 512" say end
     "alignb 64" say
     opt-sg @ if
         "rstack_guard: resb 8192" say
@@ -67262,7 +67286,9 @@ word rc-fold-key
         a n "mov rcx, [r12]\nadd r12, 8\nshr qword [r12], cl" s= if 535 ret end
         a n "mov rcx, [r12]\nadd r12, 8\nsar qword [r12], cl" s= if 536 ret end
         a n "mov rcx, [r12]\nadd r12, 8\nrol qword [r12], cl" s= if 537 ret end
+        a n "mov rcx, [r12]\nadd r12, 8\nmov rax, [r12]\nrol rax, cl\nmov [r12], rax" s= if 537 ret end
         a n "mov rcx, [r12]\nadd r12, 8\nror qword [r12], cl" s= if 538 ret end
+        a n "mov rcx, [r12]\nadd r12, 8\nmov rax, [r12]\nror rax, cl\nmov [r12], rax" s= if 538 ret end
         a n "inc qword [r12]" s= if 283 ret end
         a n "dec qword [r12]" s= if 284 ret end
         a n "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\ncmovg rbx, rax\nmov [r12], rbx" s= if 541 ret end
@@ -69457,7 +69483,7 @@ word qs-copy
         tab.count@ upto i in
             i tab.copies[]
             let q:QuotCopy in
-                q.of@ e == q.addr@ ad == and if q.name@ q.name_len@ a n s= if q.copy@ ret end end
+                q.of@ e == q.addr@ ad == and if q.name@ q.name_len@ a n s= if reached q.copy@ dict - Entry.size / + 2 c! q.copy@ ret end end
             end
         end
         tab.count@ 256 >= if 0 ret end
@@ -69973,7 +69999,7 @@ word reach-call
     let t:Entry in
         t 0 == if ret end
         t.flags@ 0x1000001 band 1 == if ret end
-        t reach-push drop
+        t reach-push not if reached t dict - Entry.size / + 2 c! end
     end
 end
 
@@ -70172,7 +70198,7 @@ word reach-start reach-push drop end
 # replaced: those only when another reaches them).
 word mark-reached
     md-stales
-    dce-on? not md-stale @ 0 == and if reached nwords @ 1 memset_bytes ret end
+    dce-on? not md-stale @ 0 == and if reached nwords @ 2 memset_bytes ret end
     reached nwords @ 0 memset_bytes
     reach-index
     rch-stk nwords @ 1 max 8 * halloc ! rch-sp 0 !
@@ -70237,15 +70263,25 @@ end
 
 inline :asm dce-rb [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1e08] } ;      # each definition's -O3 register body's block (its number + 1; 0: in the word's)
 
+#dce-room [* | n:int] -> [* | room:int]
+# The entries dce-eb and dce-rb have room for, for n: by the thousand, as
+# each eval that defines a word has more of them (arrays of just their size
+# would each time be too large for the place of the last ones).
+inline word dce-room 1023 + -1024 band end
+
 #dce-reset [*] -> [*]
 # No blocks yet, no entry's block.
 word dce-reset
     dce-nb 0 ! dce-cur 0 ! dce-xcap 0 !
-    dce-eb @ if dce-eb @ hfree end
-    dce-eb nwords @ 1 + 8 * halloc !
+    nwords @ 1 + dce-room
+    let n in
+        dce-eb @ 0 == dce-ebn @ dce-room n != or if
+            dce-eb @ if dce-eb @ hfree dce-rb @ hfree end
+            dce-eb n 8 * halloc !
+            dce-rb n 8 * halloc !
+        end
+    end
     dce-eb @ nwords @ 1 + 8 * 0 memset_bytes
-    dce-rb @ if dce-rb @ hfree end
-    dce-rb nwords @ 1 + 8 * halloc !
     dce-rb @ nwords @ 1 + 8 * 0 memset_bytes
     dce-ebn nwords @ 1 + !
 end
@@ -76712,25 +76748,6 @@ global oa-memo              # (OaMemo)
     pop rbx
 } ;
 
-#oa-memo-start [* | n:int] -> [*]
-# The table made for a text of n bytes, empty.
-word oa-memo-start
-    oa-memo @ 0 == if
-        oa-memo OaMemo.size halloc dup 0 == if "out of memory" l2s-die end !
-    end
-    64 swap 512 / 8192 min
-    begin 2dup < not if drop break end swap 2 * swap again
-    let n in
-        oa-memo @
-        let m:OaMemo in
-            n OaSeen.size * halloc dup 0 == if "out of memory" l2s-die end m.tab!
-            m.tab@ n OaSeen.size * 0 fill-bytes
-            n 1 - m.mask!
-            1 m.epoch!
-        end
-    end
-end
-
 #oa-memo-new [*] -> [*]
 # What was seen does not count for the lines after this one.
 word oa-memo-new
@@ -76739,6 +76756,31 @@ word oa-memo-new
         m.epoch@ 1 + m.epoch!
         m.epoch@ 65535 > if
             m.tab@ m.mask@ 1 + OaSeen.size * 0 fill-bytes
+            1 m.epoch!
+        end
+    end
+end
+
+#oa-memo-start [* | n:int] -> [*]
+# The table made for a text of n bytes, empty.
+word oa-memo-start
+    oa-memo @ 0 == if
+        oa-memo OaMemo.size halloc dup 0 == if "out of memory" l2s-die end !
+        oa-memo @ 0 OaMemo.tab!
+    end
+    64 swap 512 / 8192 min
+    begin 2dup < not if drop break end swap 2 * swap again
+    let n in
+        oa-memo @
+        let m:OaMemo in
+            # (the table of the text before: an eval's assembly frees nothing)
+            m.tab@ if
+                m.mask@ n 1 - == if oa-memo-new ret end
+                m.tab@ hfree
+            end
+            n OaSeen.size * halloc dup 0 == if "out of memory" l2s-die end m.tab!
+            m.tab@ n OaSeen.size * 0 fill-bytes
+            n 1 - m.mask!
             1 m.epoch!
         end
     end
@@ -85243,6 +85285,7 @@ word l2s-main
         rstack-env
         ct-limits-begin
         bc-begin
+        tables-warm
         "parse" tr-in
         pg-comes 1 !
         plg-list @ lint-want @ or if

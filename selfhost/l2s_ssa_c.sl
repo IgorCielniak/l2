@@ -2550,6 +2550,43 @@ word ir_inline_room?
     ir_small_leaf?
 end
 
+#ir_called_once? [* | word_:Word] -> [* | flag:flag]
+# Whether the program names the word in one place only (and leaves its code out
+# once that call has a copy of it).
+word ir_called_once?
+    Word.l2s_entry@ dup if dict - Entry.size / reached + c@ 1 == end
+end
+
+#ir_once_in_loop? [*, word_:Word, body:OpVec | i:int] -> [* | flag:flag]
+# Whether op i of a definition's body, a call of the word, is the only one and
+# in a loop of it (by its fors, or a jump from after it to a label before it).
+word ir_once_in_loop?
+    0 0
+    let w:Word body:OpVec i j k in
+        w ir_called_once? not if 0 ret end
+        w.definition@ if w.definition@ Definition.body.len@ 160 > else 1 end if 0 ret end
+        "ir_inline_once" drop ir_pass_off if 0 ret end
+        while j i < do
+            body.data@ j Op.[] Op.kind@ dup 5 == if k 1 + k! end 6 == if k 1 - k! end
+            j 1 + j!
+        end
+        k 0 > if 1 ret end
+        while j body.len@ < do
+            body.data@ j Op.[]
+            let o:Op in
+                o.kind@ 2 == o.kind@ 3 == or if o.data@ 0 != else 0 end if
+                    i for
+                        body.data@ r@ 1 - Op.[]
+                        dup Op.kind@ 4 == if Op.data@ o.data@ c-strcmp 0 == if 1 ret end else drop end
+                    end
+                end
+            end
+            j 1 + j!
+        end
+        0
+    end
+end
+
 #ir_inline_limit [*, place | def:Definition] -> [* | ops:int]
 # The most ops of a word copied into a caller at the place: more when
 # --profile-use's profile found the program both there and in the word.
@@ -2805,7 +2842,7 @@ word ir_flatten
                     goto sw_end_ir_flatten_2
                 end
                 word_.definition@ callee!
-                callee if word_.inline_def@ if 1 else emit_inline_ops @ if word_.noinline@ not else 0 end if b.callnot.addr word_.name@ strmap_get not else 0 end if callee.body.len@ sx32 fr.op.addr Op.loc@ callee ir_inline_limit <= else 0 end if b callee ir_inline_room? else 0 end end else 0 end small!
+                callee if word_.inline_def@ if 1 else emit_inline_ops @ if word_.noinline@ not else 0 end if b.callnot.addr word_.name@ strmap_get not else 0 end if callee.body.len@ sx32 fr.op.addr Op.loc@ callee ir_inline_limit depth 0 == if word_ body i ir_once_in_loop? else 0 end if 160 max end <= else 0 end if b callee ir_inline_room? else 0 end end else 0 end small!
                 0 copies!
                 0 k_2!
                 while k_2 stack.len@ u< do
@@ -5730,8 +5767,8 @@ end
 #ir_if_convert [* | b:IrBuilder] -> [*]
 word ir_if_convert
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0
-    let b:IrBuilder round changed preds oi bi blk:IrBlock cond:IrValue join s t:IrBlock i s_2 e:IrEdge t_2:IrBlock i_2 i_3 x y sel fr:IrIfConvertFrame in
+    0 0 0 0 0 0 0
+    let b:IrBuilder round changed preds oi bi blk:IrBlock cond:IrValue join s t:IrBlock i s_2 e:IrEdge t_2:IrBlock i_2 i_3 x y sel ca cb ck fr:IrIfConvertFrame in
         cstk @ fr! cstk fr IrIfConvertFrame.size + !
         0 round!
         while round 4 < do
@@ -5745,7 +5782,9 @@ word ir_if_convert
                     oi 1 + oi! continue
                 end
                 b.values.data@ blk.cond@ IrValue.[] cond!
-                cond.kind@ 16 != if
+                # (a number tested: not one a float compare would first have
+                # to be made)
+                cond.kind@ 0 == cond.kind@ 39 == or if
                     oi 1 + oi! continue
                 end
                 fr.side.addr 16 0 fill-bytes
@@ -5803,6 +5842,8 @@ word ir_if_convert
                 b.blocks@ bi IrBlock.[] blk!
                 b.values.data@ blk.cond@ IrValue.[] cond!
                 fr.args.addr vec-init
+                cond.kind@ 16 == if cond.k@ ck! cond.b@ cb! cond.a@ ca!
+                else 1 ck! blk.cond@ ca! -1 cb! end
                 0 i_3!
                 while i_3 0 fr.ways@[] IrEdge.args.len@ u< do
                     0 fr.ways@[] IrEdge.args.data@ i_3 3 shl + @ x!
@@ -5811,7 +5852,8 @@ word ir_if_convert
                         fr.args.addr x vec-push
                         i_3 1 + i_3! continue
                     end
-                    b 35 cond.a@ cond.b@ cond.k@ ir_value sel!
+                    cb 0 < if b 0 ir_const cb! end
+                    b 35 ca cb ck ir_value sel!
                     b.values.data@ sel IrValue.[] bi IrValue.block!
                     b.values.data@ sel IrValue.[] 2 IrValue.nargs!
                     b.values.data@ sel IrValue.[] IrValue.args.addr x ci32!
@@ -17059,7 +17101,15 @@ word ir_emit_term
             el_label c-free
             ret
         end
-        th.target@ next == if 1 else el.target@ next == if th_moves 0 != else 0 end if el_moves not else 0 end end if 1 elif el_back if th.target@ next != else 0 end if 1 elif el.target@ next != if th.target@ ir_cold? el.target@ ir_cold? not and else 0 end if
+        # (one way is the code after it, the other has moves: these after the
+        # branch, or in a stub away from it when it is the way of an equal
+        # value, the rarer one, and goes on; a loop's way back is not rare)
+        L.bstart@ th.target@ 3 shl + @ L.bstart@ bi 3 shl + @ >
+        let on in
+            th.target@ next == if cc 0 == el_moves 0 != and th_moves not and el_ret not and not
+            else el.target@ next == th_moves 0 != and el_moves not and cc 0 != on not or th_ret or and end
+        end
+        if 1 elif el_back if th.target@ next != else 0 end if 1 elif el.target@ next != if th.target@ ir_cold? el.target@ ir_cold? not and else 0 end if
             el_moves if L el bi 1 ir_edge_stub else el_label str_dup end to!
             L.out@ tx-begin "    j" tx-append ir_cc ir_invert cc 3 shl + @ 3 shl + @ tx-cstr " " tx-append to tx-cstr tx-string c-emit_line
             to c-free

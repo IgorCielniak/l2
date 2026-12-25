@@ -78,6 +78,8 @@ const GCB_LVT 13
 # 2 extend, 3 linker), 7-8 the width.  A value that is no code point has
 # those of an unassigned one.
 word uc_props
+    # (printable ASCII: no class, one column)
+    dup 32 - 95 u< if drop 128 ret end
     dup 0 < over 1114111 > or if drop 0x10FFFF end
     16 shl 0xFFFF bor _uc_props _UC_PROPS_N rot __uc_find 0xFFFF band
 end
@@ -192,34 +194,36 @@ end
 # The bytes of the string's first grapheme cluster (0 for "").
 word grapheme_len
     dup 0 == if nip ret end
-    0 0 0 0 0 with s n pos prev ri conj pict in
-        # the first code point
-        s @ n @ utf8_decode pos swap ! uc_props
-        dup 15 band prev swap !
-        prev @ GCB_RI == if ri 1 ! end
-        dup 5 shr 3 band 1 == if conj 1 ! end
-        4 shr 1 band if pict 1 ! end
-        while pos @ n @ < do
-            s @ pos @ + n @ pos @ - utf8_decode
-            let cp size in
-                cp uc_props
-                let props in
-                    props 15 band
-                    let cur in
-                        prev @ cur props conj @ pict @ __gb_join?
-                        prev @ GCB_RI == cur GCB_RI == and if drop ri @ 1 band end
-                        not if pos @ ret end
-                        # the states after this code point
-                        cur GCB_RI == if ri ri @ 1 + ! else ri 0 ! end
-                        conj conj @ props __gb_conj !
-                        pict pict @ props __gb_pict !
-                        prev cur !
-                        pos pos @ size + !
-                    end
+    over c@ 32 - 95 u< if
+        # printable ASCII is a cluster before any other ASCII
+        dup 1 == if nip ret end
+        over 1 + c@ 128 < if 2drop 1 ret end
+    end
+    # the first code point
+    2dup utf8_decode swap uc_props 0 0 0 0
+    let s n pos props prev ri conj pict in
+        props 15 band prev!
+        prev GCB_RI == ri!
+        props 5 shr 3 band 1 == conj!
+        props 4 shr 1 band pict!
+        while pos n < do
+            s pos + n pos - utf8_decode swap uc_props props!
+            let size in
+                props 15 band
+                let cur in
+                    prev cur props conj pict __gb_join?
+                    prev GCB_RI == cur GCB_RI == and if drop ri 1 band end
+                    not if pos ret end
+                    # the states after this code point
+                    cur GCB_RI == if ri 1 + ri! else 0 ri! end
+                    conj props __gb_conj conj!
+                    pict props __gb_pict pict!
+                    cur prev!
                 end
+                pos size + pos!
             end
         end
-        pos @
+        pos
     end
 end
 
@@ -236,26 +240,28 @@ end
 #grapheme_count [*, addr:ptr | len:int] -> [* | n:int]
 # The number of grapheme clusters.
 word grapheme_count
-    0 -rot
-    while dup 0 > do
-        2dup grapheme_len tuck - -rot + swap rot 1 + -rot
+    0 let s n count in
+        while n 0 > do
+            s n grapheme_len dup s + s! n swap - n!
+            count 1 + count!
+        end
+        count
     end
-    2drop
 end
 
 #grapheme_width [*, addr:ptr | len:int] -> [* | n:int]
 # The columns a grapheme cluster takes: its widest code point's width, 2
 # with U+FE0F or for a flag.
 word grapheme_width
-    0 0 with w ris in
-        while dup 0 > do
-            utf8_next
-            dup 0xFE0F == if w 2 ! end
-            dup uc_gcb GCB_RI == if ris ris @ 1 + ! end
-            uc_width dup w @ > if w swap ! else drop end
+    0 0 0 let s n w ris props in
+        while n 0 > do
+            s n utf8_decode dup s + s! n swap - n!
+            dup 0xFE0F == if 2 w! end
+            uc_props props!
+            props 15 band GCB_RI == if ris 1 + ris! end
+            props 7 shr 3 band w max w!
         end
-        2drop
-        ris @ 2 >= if 2 else w @ end
+        ris 2 >= if 2 else w end
     end
 end
 
@@ -263,12 +269,22 @@ end
 # The columns the string takes in a terminal: the sum of its grapheme
 # clusters' widths.
 word str_width
-    0 -rot
-    while dup 0 > do
-        grapheme_next grapheme_width
-        >r rot r> + -rot
+    0 let s n w in
+        while n 0 > do
+            # printable ASCII before ASCII: a cluster of one column
+            s c@ 32 - 95 u< if n 1 == if 1 else s 1 + c@ 128 < end else 0 end if
+                s 1 + s! n 1 - n!
+                w 1 + w!
+                continue
+            end
+            s n grapheme_len
+            let g in
+                w s g grapheme_width + w!
+                s g + s! n g - n!
+            end
+        end
+        w
     end
-    2drop
 end
 
 # ---------------------------------------------------------------------------

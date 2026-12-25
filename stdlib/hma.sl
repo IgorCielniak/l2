@@ -241,607 +241,252 @@ end
 # ---- Free lists ----
 
 # (Two cells of a free block link it: the one before it in its list, 0 for
-# the first, and the one after, 0 for the last.  Its list goes by its size
-# / 8 up to 536 bytes, then by its highest bit and the two after it.  The
-# registers in these bodies: r11 the state, rsi the block, rdi the size
-# wanted, r10 a block beside it, r9 a size, rcx a list.)
+# the first, and the one after, 0 for the last.)
 
-# __h_free_list_insert [* | block] -> [*]
+#__h_high_bit [* | x:int] -> [* | n:int]
+# The number of x's highest bit that is set (x is not 0).
+:asm __h_high_bit [* | x:rax] -> [* | n:int:rax] { bsr rax, rax } ;
+
+#__h_low_bit [* | x:int] -> [* | n:int]
+# The number of x's lowest bit that is set (x is not 0).
+:asm __h_low_bit [* | x:rax] -> [* | n:int:rax] { bsf rax, rax } ;
+
+#__h_list_of [* | size:int] -> [* | list:int]
+# The list for free blocks of the size: by size / 8 up to 536 bytes, then by
+# its highest bit and the two after it.
+word __h_list_of
+    dup 544 < if 32 - 3 shr ret end
+    dup __h_high_bit 2 -
+    let size shift in
+        size shift shr shift 4 * + 32 + 127 min
+    end
+end
+
+#__h_free_list_insert [* | block:ptr] -> [*]
 # Puts the free block (its header and footer written) first in its list.
-:asm __h_free_list_insert [* | block:rsi] -> [*] {
-    lea r11, [rel h_state_global]
-    mov r9, [rsi]
-    cmp r9, 544
-    jae .large
-    lea ecx, [r9 - 32]
-    shr ecx, 3
-    jmp .list
-.large:
-    bsr rcx, r9
-    sub ecx, 2
-    mov rdx, r9
-    shr rdx, cl
-    lea ecx, [rdx + rcx*4 + 32]
-    cmp ecx, 127
-    jbe .list
-    mov ecx, 127
-.list:
-    mov edx, ecx
-    shr edx, 6
-    lea r8, [r11 + rdx*8 + 56]
-    lea rdx, [r11 + rcx*8 + 72]
-    mov qword [rsi + 8], 0
-    mov qword [rsi + 16], 0
-    mov rax, [r8]
-    bts rax, rcx
-    mov [r8], rax
-    jnc .first
-    mov rax, [rdx]                 ; the block that was first
-    mov [rsi + 16], rax
-    mov [rax + 8], rsi
-.first:
-    mov [rdx], rsi
-}
-;
+word __h_free_list_insert
+    dup @ dup 544 < if 32 - 3 shr else __h_list_of end
+    h_state 0
+    let block list state was in
+        state list 6 shr 8 * + 56 + dup @ 1 list 63 band shl
+        # (the list's cell means nothing while its bit is 0)
+        2dup band if state list 8 * + 72 + @ was! end
+        bor !
+        block 8 + 0 !
+        block 16 + was !
+        was if was 8 + block ! end
+        state list 8 * + 72 + block !
+    end
+end
+
+#__h_unlink [* | block:ptr] -> [*]
+# Takes a free block out of its list.
+word __h_unlink
+    dup 16 + @
+    let block next in
+        next if next 8 + block 8 + @ ! end
+        block 8 + @ if block 8 + @ 16 + next ! ret end
+        # (it was the first)
+        block @ dup 544 < if 32 - 3 shr else __h_list_of end
+        next if 8 * h_state + 72 + next ! ret end
+        dup 6 shr 8 * h_state + 56 + dup @ rot 63 band 1 swap shl bxor !
+    end
+end
+
+#__h_free_block [*, block:ptr | size:int] -> [*]
+# Writes the header and the footer of a free block.
+inline word __h_free_block 2dup ! dup rot + 8 - swap ! end
+
+#__h_rest [*, block:ptr, size:int | rest:int] -> [* | size:int]
+# A block of size bytes with rest more after it: those are a free block of
+# their own when they can be one; the size left for the block.
+word __h_rest
+    let block size rest in
+        rest 32 < if size rest + ret end
+        block size + rest __h_free_block
+        block size + __h_free_list_insert
+        size
+    end
+end
 
 #__h_take [* | size:int] -> [* | ptr:ptr]
-# A block for size bytes, counted as a live one: from the lists of its size
-# up to 536 bytes, or of about its size, then off the top's start; 0 when
-# there is none (or the heap is not initialized), or the size is 0 or less
-# or too large.
-:asm __h_take [* | size:int:rdi] -> [* | ptr:ptr:rax] {
-    xor eax, eax
-    lea rdx, [rdi - 1]
-    mov rcx, 4611686018427387904
-    cmp rdx, rcx
-    jae .done
-    ; the block: its header and footer, 32 bytes at least
-    add rdi, 23
-    and rdi, -8
-    cmp rdi, 32
-    jae .size
-    mov edi, 32
-.size:
-    lea r11, [rel h_state_global]
-    cmp rdi, 544
-    jae .big
-    ; the first list of this size or a larger one that has a block
-    lea ecx, [rdi - 32]
-    shr ecx, 3
-    mov rdx, [r11 + 56]
-    shr rdx, cl
-    test rdx, rdx
-    jz .top
-    bsf rdx, rdx
-    add ecx, edx
-    mov rsi, [r11 + rcx*8 + 72]
-    jmp .take
-.big:
-    ; its list has blocks a little too small too: sixteen are looked at
-    mov rdx, [r11 + 64]
-    test rdx, rdx
-    jz .top
-    bsr rcx, rdi
-    sub ecx, 2
-    mov r8, rdi
-    shr r8, cl
-    lea ecx, [r8 + rcx*4 - 32]     ; (without the 64)
-    cmp ecx, 63
-    jbe .big_list
-    mov ecx, 63
-.big_list:
-    bt rdx, rcx
-    jnc .top
-    add ecx, 64
-    mov rsi, [r11 + rcx*8 + 72]
-    mov r8d, 16
-.look:
-    cmp [rsi], rdi
-    jae .take
-    mov rsi, [rsi + 16]
-    test rsi, rsi
-    jz .top
-    dec r8d
-    jnz .look
-.top:
-    mov rsi, [r11 + 8]
-    test rsi, rsi
-    jz .done
-    mov r9, [rsi]
-    sub r9, rdi
-    jl .done
-    cmp r9, 32
-    jb .top_whole
-    lea r10, [rsi + rdi]
-    mov [r10], r9
-    mov [r10 + r9 - 8], r9
-    mov [r11 + 8], r10
-    jmp .whole
-.top_whole:
-    add rdi, r9                    ; the rest is too small for a block
-    mov [r11 + 8], rax
-    jmp .whole
-.take:
-    mov rdx, [rsi + 8]
-    mov rax, [rsi + 16]
-    test rax, rax
-    jz .t_last
-    mov [rax + 8], rdx
-.t_last:
-    test rdx, rdx
-    jz .t_head
-    mov [rdx + 16], rax
-    jmp .t_out
-.t_head:
-    mov [r11 + rcx*8 + 72], rax
-    test rax, rax
-    jnz .t_out
-    mov edx, ecx
-    shr edx, 6
-    mov rax, [r11 + rdx*8 + 56]
-    btr rax, rcx
-    mov [r11 + rdx*8 + 56], rax
-.t_out:
-    mov r9, [rsi]
-    sub r9, rdi
-    cmp r9, 32
-    jae .split
-    add rdi, r9
-    jmp .whole
-.split:
-    lea r10, [rsi + rdi]
-    mov [r10], r9
-    mov [r10 + r9 - 8], r9
-    cmp r9, 544
-    jae .r_large
-    lea ecx, [r9 - 32]
-    shr ecx, 3
-    jmp .r_list
-.r_large:
-    bsr rcx, r9
-    sub ecx, 2
-    mov rdx, r9
-    shr rdx, cl
-    lea ecx, [rdx + rcx*4 + 32]
-    cmp ecx, 127
-    jbe .r_list
-    mov ecx, 127
-.r_list:
-    mov edx, ecx
-    shr edx, 6
-    lea r8, [r11 + rdx*8 + 56]
-    lea rdx, [r11 + rcx*8 + 72]
-    mov qword [r10 + 8], 0
-    mov qword [r10 + 16], 0
-    mov rax, [r8]
-    bts rax, rcx
-    mov [r8], rax
-    jnc .r_first
-    mov rax, [rdx]                 ; the block that was first
-    mov [r10 + 16], rax
-    mov [rax + 8], r10
-.r_first:
-    mov [rdx], r10
-.whole:
-    lea rax, [rdi + 1]
-    mov [rsi], rax
-    mov [rsi + rdi - 8], rax
-    inc qword [r11 + 32]
-    lea rax, [rsi + 8]
-.done:
-}
-;
+# A block for size bytes, counted as a live one: from the lists, then off
+# the top's start; 0 when there is none (or the heap is not initialized), or
+# the size is 0 or less or too large.  Up to 536 bytes the first block of the
+# first list of its size or a larger one that has a block, above one of its
+# list (whose blocks are mostly large enough).
+word __h_take
+    dup 1 - 4611686018427387904 u>= if drop 0 ret end
+    # the block: its header and footer too, 32 bytes at least
+    23 + 7 bnot band dup 32 < if drop 32 end
+    h_state 0 0
+    let need state block rest in
+        need 544 < if
+            state 56 + @ need 32 - 3 shr shr rest!
+            rest if state 40 + need + rest __h_low_bit 8 * + @ block! end
+        elif state 64 + @ if
+            need __h_find_large block!
+        end
+        block if
+            block __h_unlink
+            block @ need - rest!
+            rest 32 < if
+                need rest + need!
+            else
+                block need + rest __h_free_block
+                block need + __h_free_list_insert
+            end
+        else
+            state 8 + @ block!
+            block 0 == if 0 ret end
+            block @ need - rest!
+            rest 32 >= if
+                block need + rest __h_free_block
+                state 8 + block need + !
+            else
+                rest 0 < if 0 ret end
+                need rest + need!
+                state 8 + 0 !
+            end
+        end
+        block need 1 + !
+        block need + 8 - need 1 + !
+        state 32 + 1 +!
+        block 8 +
+    end
+end
 
-#__h_new_top [* | size:int] -> [* | found:flag]
-# When the top is too small for a block of size bytes (its header and
-# footer in it): a block of a list of large ones that is not is the top
-# instead, and the old top goes to its list.  0 when there is none.
-:asm __h_new_top [* | size:int:rdi] -> [* | found:flag:rax] {
-    lea r11, [rel h_state_global]
-    cmp rdi, 544
-    jae .large
-    lea ecx, [rdi - 32]
-    shr ecx, 3
-    jmp .list
-.large:
-    bsr rcx, rdi
-    sub ecx, 2
-    mov rdx, rdi
-    shr rdx, cl
-    lea ecx, [rdx + rcx*4 + 32]
-    cmp ecx, 127
-    jbe .list
-    mov ecx, 127
-.list:
-    cmp ecx, 64
-    jae .own
-    mov ecx, 64
-.own:
-    ; the lists from its own on: in the later ones every block will do
-    mov r8, [r11 + 64]
-    mov rdx, r8
-    shr rdx, cl                    ; (by the list less 64: the count is mod 64)
-    test rdx, rdx
-    jz .none
-    bsf rdx, rdx
-    add ecx, edx
-    mov rsi, [r11 + rcx*8 + 72]
-.look:
-    cmp [rsi], rdi
-    jae .found
-    mov rsi, [rsi + 16]
-    test rsi, rsi
-    jnz .look
-    inc ecx
-    cmp ecx, 128
-    jb .own
-.none:
-    xor eax, eax
-    jmp .done
-.found:
-    mov rdx, [rsi + 8]
-    mov rax, [rsi + 16]
-    test rax, rax
-    jz .t_last
-    mov [rax + 8], rdx
-.t_last:
-    test rdx, rdx
-    jz .t_head
-    mov [rdx + 16], rax
-    jmp .t_out
-.t_head:
-    mov [r11 + rcx*8 + 72], rax
-    test rax, rax
-    jnz .t_out
-    mov edx, ecx
-    shr edx, 6
-    mov rax, [r11 + rdx*8 + 56]
-    btr rax, rcx
-    mov [r11 + rdx*8 + 56], rax
-.t_out:
-    mov r10, [r11 + 8]
-    mov [r11 + 8], rsi
-    test r10, r10
-    jz .ok
-    mov r9, [r10]
-    cmp r9, 544
-    jae .r_large
-    lea ecx, [r9 - 32]
-    shr ecx, 3
-    jmp .r_list
-.r_large:
-    bsr rcx, r9
-    sub ecx, 2
-    mov rdx, r9
-    shr rdx, cl
-    lea ecx, [rdx + rcx*4 + 32]
-    cmp ecx, 127
-    jbe .r_list
-    mov ecx, 127
-.r_list:
-    mov edx, ecx
-    shr edx, 6
-    lea r8, [r11 + rdx*8 + 56]
-    lea rdx, [r11 + rcx*8 + 72]
-    mov qword [r10 + 8], 0
-    mov qword [r10 + 16], 0
-    mov rax, [r8]
-    bts rax, rcx
-    mov [r8], rax
-    jnc .r_first
-    mov rax, [rdx]                 ; the block that was first
-    mov [r10 + 16], rax
-    mov [rax + 8], r10
-.r_first:
-    mov [rdx], r10
-.ok:
-    mov eax, 1
-.done:
-}
-;
+#__h_find_large [* | need:int] -> [* | block:ptr]
+# A free block of need bytes or more, over 536, from the list for them
+# (sixteen are looked at, as some are too small); 0 when there is none.
+word __h_find_large
+    dup __h_list_of 16
+    let need list n in
+        h_state 64 + @ list 64 - shr 1 band 0 == if 0 ret end
+        h_state list 8 * + 72 + @
+        while n 0 > do
+            dup 0 == if ret end
+            dup @ need >= if ret end
+            16 + @
+            n 1 - n!
+        end
+        drop 0
+    end
+end
 
-#__h_put [* | ptr:ptr] -> [* | todo:int]
+#__h_new_top [* | need:int] -> [* | found:flag]
+# When the top is too small for a block of need bytes: a block of a list of
+# large ones that is not is the top instead, and the old top goes to its
+# list.  0 when there is none.
+word __h_new_top
+    h_state 64 + @ 0 == if drop 0 ret end
+    dup __h_list_of 64 max h_state 0 0
+    let need list state lists block in
+        # (the lists from its own on: in the later ones every block will do)
+        begin
+            state 64 + @ list 64 - shr lists!
+            lists 0 == if 0 ret end
+            lists __h_low_bit list + list!
+            state list 8 * + 72 + @ block!
+            while block if block @ need < else 0 end do block 16 + @ block! end
+            block if break end
+            list 1 + list!
+            list 127 > if 0 ret end
+        again
+        block __h_unlink
+        state 8 + @ state 8 + block !
+        dup if __h_free_list_insert else drop end
+        1
+    end
+end
+
+#__h_put [* | ptr:ptr] -> [* | todo]
 # Frees the block, merged with the free ones beside it.  todo is 0, or what
 # is left to do: the region the block was the last one of (not in a list
 # then), plus 1 when no live allocation is left.
-:asm __h_put [* | ptr:ptr:rsi] -> [* | todo:int:rax] {
-    xor eax, eax
-    lea r11, [rel h_state_global]
-    cmp qword [r11], 0
-    je .done
-    test rsi, rsi
-    jz .done
-    sub rsi, 8
-    mov r9, [rsi]
-    and r9, -2
-    mov r8, [r11 + 8]              ; the top: in no list
-    ; the block before it, by its footer
-    mov rdi, [rsi - 8]
-    test dil, 1
-    jnz .next
-    sub rsi, rdi
-    add r9, rdi
-    cmp rsi, r8
-    je .next
-    mov rdx, [rsi + 8]
-    mov rax, [rsi + 16]
-    test rax, rax
-    jz .p_last
-    mov [rax + 8], rdx
-.p_last:
-    test rdx, rdx
-    jz .p_head
-    mov [rdx + 16], rax
-    jmp .p_out
-.p_head:
-    cmp rdi, 544
-    jae .p_large
-    lea ecx, [rdi - 32]
-    shr ecx, 3
-    jmp .p_list
-.p_large:
-    bsr rcx, rdi
-    sub ecx, 2
-    mov rdx, rdi
-    shr rdx, cl
-    lea ecx, [rdx + rcx*4 + 32]
-    cmp ecx, 127
-    jbe .p_list
-    mov ecx, 127
-.p_list:
-    mov [r11 + rcx*8 + 72], rax
-    test rax, rax
-    jnz .p_out
-    mov edx, ecx
-    shr edx, 6
-    mov rax, [r11 + rdx*8 + 56]
-    btr rax, rcx
-    mov [r11 + rdx*8 + 56], rax
-.p_out:
-.next:
-    lea r10, [rsi + r9]
-    mov rdi, [r10]
-    test dil, 1
-    jnz .merged
-    add r9, rdi
-    cmp r10, r8
-    jne .next_listed
-    mov r8, rsi                    ; the top starts here now
-    jmp .merged
-.next_listed:
-    mov rdx, [r10 + 8]
-    mov rax, [r10 + 16]
-    test rax, rax
-    jz .n_last
-    mov [rax + 8], rdx
-.n_last:
-    test rdx, rdx
-    jz .n_head
-    mov [rdx + 16], rax
-    jmp .n_out
-.n_head:
-    cmp rdi, 544
-    jae .n_large
-    lea ecx, [rdi - 32]
-    shr ecx, 3
-    jmp .n_list
-.n_large:
-    bsr rcx, rdi
-    sub ecx, 2
-    mov rdx, rdi
-    shr rdx, cl
-    lea ecx, [rdx + rcx*4 + 32]
-    cmp ecx, 127
-    jbe .n_list
-    mov ecx, 127
-.n_list:
-    mov [r11 + rcx*8 + 72], rax
-    test rax, rax
-    jnz .n_out
-    mov edx, ecx
-    shr edx, 6
-    mov rax, [r11 + rdx*8 + 56]
-    btr rax, rcx
-    mov [r11 + rdx*8 + 56], rax
-.n_out:
-.merged:
-    mov [rsi], r9
-    mov [rsi + r9 - 8], r9
-    ; between its region's prologue and epilogue (the only blocks of 16
-    ; bytes): the region is empty
-    cmp qword [rsi - 8], 17
-    je .first
-.keep:
-    cmp rsi, r8
-    jne .list
-    mov [r11 + 8], rsi
-    xor eax, eax
-    jmp .count
-.first:
-    cmp qword [rsi + r9], 17
-    jne .keep
-    lea rax, [rsi - 40]
-    cmp rsi, r8
-    jne .count
-    mov qword [r11 + 8], 0
-    jmp .count
-.list:
-    cmp r9, 544
-    jae .k_large
-    lea ecx, [r9 - 32]
-    shr ecx, 3
-    jmp .k_list
-.k_large:
-    bsr rcx, r9
-    sub ecx, 2
-    mov rdx, r9
-    shr rdx, cl
-    lea ecx, [rdx + rcx*4 + 32]
-    cmp ecx, 127
-    jbe .k_list
-    mov ecx, 127
-.k_list:
-    mov edx, ecx
-    shr edx, 6
-    lea r8, [r11 + rdx*8 + 56]
-    lea rdx, [r11 + rcx*8 + 72]
-    mov qword [rsi + 8], 0
-    mov qword [rsi + 16], 0
-    mov rax, [r8]
-    bts rax, rcx
-    mov [r8], rax
-    jnc .k_first
-    mov rax, [rdx]                 ; the block that was first
-    mov [rsi + 16], rax
-    mov [rax + 8], rsi
-.k_first:
-    mov [rdx], rsi
-    xor eax, eax
-.count:
-    mov rcx, [r11 + 32]
-    test rcx, rcx
-    jle .done
-    dec rcx
-    mov [r11 + 32], rcx
-    jnz .done
-    inc rax
-.done:
-}
-;
+word __h_put
+    dup 0 == if ret end
+    h_state @ 0 == if drop 0 ret end
+    8 - dup @ 1 - 0 h_state dup 8 + @
+    let block size beside state top in
+        # the block before it, by its footer
+        block 8 - @ beside!
+        beside 1 band not if
+            block beside - block!
+            size beside + size!
+            block top != if block __h_unlink end
+        end
+        block size + @ beside!
+        beside 1 band not if
+            block size + top == if
+                block top!
+            else
+                block size + __h_unlink
+            end
+            size beside + size!
+        end
+        block size __h_free_block
+        block 8 - @ 17 == if
+            # between its region's prologue and epilogue (the only blocks of
+            # 16 bytes) the region is empty
+            block size + @ 17 == if
+                block top == if state 8 + 0 ! end
+                state 32 + @ dup 0 > if
+                    1 - dup state 32 + swap ! 0 == block + 40 - ret
+                end
+                drop block 40 - ret
+            end
+        end
+        block top == if
+            state 8 + top !
+        elif top 0 == size 544 >= and if
+            # (a large block does for a top when there is none)
+            state 8 + block !
+        else
+            block __h_free_list_insert
+        end
+        state 32 + @ dup 0 <= if drop 0 ret end
+        1 - dup state 32 + swap !
+        0 ==
+    end
+end
 
 #__h_resize [*, ptr:ptr | size:int] -> [* | done:flag]
 # The block made one for size bytes (a size __h_req_block_size takes) where
 # it is, giving to or taking from the free block after it; 0 when there is
 # no room.
-:asm __h_resize [*, ptr:ptr:rsi | size:int:rdi] -> [* | done:flag:rax] {
-    add rdi, 23
-    and rdi, -8
-    cmp rdi, 32
-    jae .size
-    mov edi, 32
-.size:
-    sub rsi, 8
-    mov r9, [rsi]
-    and r9, -2
-    mov rax, r9
-    sub rax, rdi
-    jl .other
-    cmp rax, 32
-    jl .same                       ; too little to give away
-.other:
-    lea r11, [rel h_state_global]
-    lea r10, [rsi + r9]
-    mov r8, [r10]
-    test r8b, 1
-    jz .next_free
-    sub r9, rdi
-    jl .no
-    jmp .rest
-.next_free:
-    add r9, r8
-    sub r9, rdi                    ; what is left of the two
-    jl .no
-    cmp r10, [r11 + 8]
-    jne .listed
-    ; the top's start moves
-    xor r10d, r10d
-    cmp r9, 32
-    jb .top
-    lea r10, [rsi + rdi]
-    mov [r10], r9
-    mov [r10 + r9 - 8], r9
-    xor r9d, r9d
-.top:
-    mov [r11 + 8], r10
-    add rdi, r9
-    jmp .set
-.listed:
-    mov rdx, [r10 + 8]
-    mov rax, [r10 + 16]
-    test rax, rax
-    jz .n_last
-    mov [rax + 8], rdx
-.n_last:
-    test rdx, rdx
-    jz .n_head
-    mov [rdx + 16], rax
-    jmp .n_out
-.n_head:
-    cmp r8, 544
-    jae .n_large
-    lea ecx, [r8 - 32]
-    shr ecx, 3
-    jmp .n_list
-.n_large:
-    bsr rcx, r8
-    sub ecx, 2
-    mov rdx, r8
-    shr rdx, cl
-    lea ecx, [rdx + rcx*4 + 32]
-    cmp ecx, 127
-    jbe .n_list
-    mov ecx, 127
-.n_list:
-    mov [r11 + rcx*8 + 72], rax
-    test rax, rax
-    jnz .n_out
-    mov edx, ecx
-    shr edx, 6
-    mov rax, [r11 + rdx*8 + 56]
-    btr rax, rcx
-    mov [r11 + rdx*8 + 56], rax
-.n_out:
-.rest:
-    cmp r9, 32
-    jae .list
-    add rdi, r9                    ; too small for a block
-    jmp .set
-.list:
-    lea r10, [rsi + rdi]
-    mov [r10], r9
-    mov [r10 + r9 - 8], r9
-    cmp r9, 544
-    jae .r_large
-    lea ecx, [r9 - 32]
-    shr ecx, 3
-    jmp .r_list
-.r_large:
-    bsr rcx, r9
-    sub ecx, 2
-    mov rdx, r9
-    shr rdx, cl
-    lea ecx, [rdx + rcx*4 + 32]
-    cmp ecx, 127
-    jbe .r_list
-    mov ecx, 127
-.r_list:
-    mov edx, ecx
-    shr edx, 6
-    lea r8, [r11 + rdx*8 + 56]
-    lea rdx, [r11 + rcx*8 + 72]
-    mov qword [r10 + 8], 0
-    mov qword [r10 + 16], 0
-    mov rax, [r8]
-    bts rax, rcx
-    mov [r8], rax
-    jnc .r_first
-    mov rax, [rdx]                 ; the block that was first
-    mov [r10 + 16], rax
-    mov [rax + 8], r10
-.r_first:
-    mov [rdx], r10
-.set:
-    lea rax, [rdi + 1]
-    mov [rsi], rax
-    mov [rsi + rdi - 8], rax
-.same:
-    mov eax, 1
-    jmp .done
-.no:
-    xor eax, eax
-.done:
-}
-;
+word __h_resize
+    23 + 7 bnot band 32 max swap 8 - dup @ 1 - 0
+    let need block rest beside in
+        # (rest: what is over, first of the block alone)
+        block rest + beside!
+        rest need - rest!
+        rest 0 >= rest 32 < and if 1 ret end
+        beside @ 1 band if
+            rest 0 < if 0 ret end
+            block need rest __h_rest need!
+        else
+            rest beside @ + rest!
+            rest 0 < if 0 ret end
+            beside h_state 8 + @ == if
+                # the top's start moves
+                rest 32 < if
+                    need rest + need!
+                    h_state 8 + 0 !
+                else
+                    block need + rest __h_free_block
+                    h_state 8 + block need + !
+                end
+            else
+                beside __h_unlink
+                block need rest __h_rest need!
+            end
+        end
+        block need 1 + !
+        block need + 8 - need 1 + !
+        1
+    end
+end
 
 # ---- Regions ----
 
@@ -966,32 +611,18 @@ endif
 #__h_static_start [*] -> [*]
 # What hinit does for the default heap, whose region is the static one (not
 # in use).
-:asm __h_static_start [*] -> [*] {
-    lea rdx, [rel h_state_global]
-    lea rdi, [rel hma_static_region]
-    mov ecx, 1048576
-    xor eax, eax
-    mov [rdi], rax
-    mov [rdi + 8], rax
-    mov [rdi + 16], rcx
-    mov qword [rdi + 24], 17       ; the prologue
-    mov qword [rdi + 32], 17
-    mov qword [rdi + 40], 1048520  ; the free block (the size less 56)
-    mov qword [rdi + 1048552], 1048520
-    mov qword [rdi + 1048560], 17  ; the epilogue
-    mov qword [rdi + 1048568], 17
-    lea rsi, [rdi + 40]
-    mov [rdx + 8], rsi
-    mov [rdx + 16], rdi
-    mov [rdx + 24], rcx
-    mov [rdx + 32], rax
-    mov [rdx + 56], rax
-    mov [rdx + 64], rax
-    inc rax
-    mov [rdx], rax
-    mov [rdx + 40], rax
-}
-;
+word __h_static_start
+    h_state _hma_static let state base in
+        base 0 ! base 8 + 0 ! base 16 + 1048576 !
+        base 24 + 17 ! base 32 + 17 !                    # the prologue
+        base 40 + 1048520 __h_free_block                 # (the size less 56)
+        base 1048560 + 17 ! base 1048568 + 17 !          # the epilogue
+        state 1 ! state 8 + base 40 + !
+        state 16 + base ! state 24 + 1048576 !
+        state 32 + 0 ! state 40 + 1 !
+        state 56 + 0 ! state 64 + 0 !
+    end
+end
 
 # __h_ensure_init [*] -> [*]
 # (hinit of the default size)

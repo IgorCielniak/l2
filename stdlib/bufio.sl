@@ -365,6 +365,7 @@ end
 # after its last digit; 0 0 when it has no digit, or does not end before
 # end.
 :asm __br_int_at [*, p:ptr:rsi | end_:ptr:rdi] -> [*, n:int:rax | next:ptr:rsi] {
+    ; rax the number, edx the byte (rsi is after it), r8 -1 after a '-', else 0
     xor eax, eax
 .space:
     cmp rsi, rdi

@@ -16,6 +16,8 @@ import strbuf.sl
 # Writes the len bytes at src as 2*len lowercase hexadecimal digits at dst
 # and leaves that string.
 :asm hex_encode [*, src:ptr:rsi, len:int:rcx | dst:ptr:rdi] -> [*, dst2:r9 | hex_len:int:r8] {
+    ; rsi and rdi the places, rcx the bytes left (less 16 in the loop): 16
+    ; bytes at a time, split into nibbles; xmm4 '0', xmm5 15, xmm6 9, xmm7 39
     mov r9, rdi
     lea r8, [rcx + rcx]
     sub rcx, 16
@@ -674,6 +676,7 @@ end
 # Writes the text at dst with each %XX read as its byte; the address after
 # it, and ok 0 for a % without two hex digits after it (the end then).
 :asm __url_get [*, dst:ptr:rdi, src:ptr:rsi | len:int:rcx] -> [*, end:ptr:rdi | ok:flag:rax] {
+    ; rsi and rdi the places, eax the byte (r8d its high digit after a '%')
     add rcx, rsi                   ; the end of the text
 .byte:
     cmp rsi, rcx

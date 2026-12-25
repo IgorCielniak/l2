@@ -4,9 +4,8 @@
 # so that the compiler's and the suites' nasm runs come here.
 #
 # L2_NASM_CACHE_DIR names the store (without it nasm just runs).  An object
-# is stored under the SHA-256 of all it is made from: the real nasm's file
-# (its path, inode, size, and the times of its last changes, and those of
-# any nasm after it in the PATH), the arguments
+# is stored under the SHA-256 of all it is made from: the real nasm's path
+# and contents (and those of any nasm after it in the PATH), the arguments
 # but the output's name, the input's name (for a format other than bin: an
 # object holds it) and the input's text.  Only a run that exits with 0 and
 # prints nothing is stored.  nasm runs without the store for arguments not
@@ -18,7 +17,10 @@
 # and one that does not match them is not used.  The store is kept under
 # L2_NASM_CACHE_MB (256): about one store in 64 removes the entries used
 # longest ago until three quarters are left (each store does with
-# L2_NASM_CACHE_TRIM set).
+# L2_NASM_CACHE_TRIM set).  The store may be copied to another machine (CI
+# keeps it between its runs, .forgejo/workflows/test.yml): a nasm's contents
+# are its SHA-256, kept in a file .nasm-ID of the store for the inode, size
+# and times ID is of.
 
 import stdlib.sl
 import str.sl
@@ -29,7 +31,7 @@ import hash.sl
 import process.sl
 
 # Changes when what an entry holds or its key does.
-const VERSION "l2 nasm cache 2"
+const VERSION "l2 nasm cache 3"
 
 # An entry's first bytes: this mark, the object's length, its CRC-32C (a
 # cell each).
@@ -38,7 +40,9 @@ const MAGIC 0x31434e324c
 
 global real                 # the real nasm's path (a string)
 global real_n
-global nasms                # which file each nasm of the PATH after this one is
+global nasms                # the contents (contents-id) of each nasm of the PATH after this one
+global store_dir            # the store, "" for none
+global store_dirn
 global rest                 # the PATH from the real nasm's directory on
 global rest_n
 global source               # the input's path, 0 when none was given
@@ -71,6 +75,30 @@ word file-id
     end
 end
 
+#contents-id [*, id, id_len, path | len] -> [*, addr | len]
+# The SHA-256 of the file's contents, as the store has it for the file in
+# this state (ID: file-id's), else read and kept there.
+word contents-id
+    let id idn p pn in
+        store_dirn @ 0 == if id idn ret end
+        store_dir @ store_dirn @ "/.nasm-" str_cat id idn 80 alloc sha256_hex str_cat
+        let f fn in
+            f fn file_read if dup 64 == if ret end end 2drop
+            p pn file_read not if 2drop id idn ret end
+            80 alloc sha256_hex
+            let h hn in
+                store_dir @ store_dirn @ mkdir_p drop
+                f fn "." str_cat getpid int>str str_cat
+                let t tn in
+                    t tn h hn file_write 0 < if t tn unlink ignore
+                    elif t tn f fn rename 0 < if t tn unlink ignore end
+                end
+                h hn
+            end
+        end
+    end
+end
+
 #find-real [*] -> [*]
 # The first nasm in PATH that is not this program, and what comes with it:
 # the nasms after it, and the PATH it gets (it may be another worktree's
@@ -92,7 +120,7 @@ word find-real
                             64 strbuf_new p pn file-id strbuf_str
                             let id idn in
                                 id idn self selfn streq not if
-                                    nasms @ id idn strbuf_append drop
+                                    nasms @ id idn p pn contents-id strbuf_append drop
                                     real @ 0 == if
                                         p real! pn real_n!
                                         path at + rest! pathn at - rest_n!
@@ -306,6 +334,7 @@ word trim-store
 end
 
 word main
+    "L2_NASM_CACHE_DIR" getenv drop store_dirn! store_dir!
     find-real
     "L2_NASM_CACHE_DIR" getenv
     let dir dirn known in

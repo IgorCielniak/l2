@@ -44,6 +44,20 @@ jobs:
           gcc --version | head -1
           gdb --version | head -1
 
+      - name: Keep nasm's objects between the runs
+        # What nasm made of an input it had before (tools/l2tests/nasm_cache.sl,
+        # which finds an entry by nasm's contents, its arguments and the whole
+        # input, and checks it): for a push that leaves the generated code as
+        # it was, a fifth of the matrix's CPU time.  The key names what the
+        # code comes from, so a run with nothing new saves nothing; without
+        # an entry, or without a cache server, nasm runs for all.
+        uses: https://code.forgejo.org/actions/cache@v4
+        continue-on-error: true
+        with:
+          path: .git/l2-nasm-cache
+          key: nasm-${{ hashFiles('selfhost/**', 'stdlib/**', 'tests/**', 'examples/**') }}
+          restore-keys: nasm-
+
       - name: Run the full test matrix
         # All suites, through l2s (tools/matrix.sl), built from the seed
         # (selfhost/seed/l2s) to its fixed point: runtime, compile-time

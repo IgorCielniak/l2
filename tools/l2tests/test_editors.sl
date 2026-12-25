@@ -1993,10 +1993,10 @@ test-each "every keyword of the language server is known" ( "vim/syntax/l2.vim" 
         fa fn "module.exports" contains? if fa fn qa qn str_cat else fa fn end
     end
     text-words
-    # (the keywords: the string in __ls_keywords)
+    # (the keywords: the string in __ls_keyword_list)
     "libs/l2lsp.sl" root-path read-file
-    2dup "word __ls_keywords\n    \"" index_of dup 0 < if "no __ls_keywords in libs/l2lsp.sl" fail-test end
-    "word __ls_keywords\n    \"" nip + /rest
+    2dup "word __ls_keyword_list\n    \"" index_of dup 0 < if "no __ls_keyword_list in libs/l2lsp.sl" fail-test end
+    "word __ls_keyword_list\n    \"" nip + /rest
     2dup "\"" index_of nip
     let known ka kn in
         # (global and sized_global are gvars.sl's words, not keywords)

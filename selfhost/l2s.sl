@@ -69481,6 +69481,20 @@ word qs-slot
     end
 end
 
+#qs-named? [* | entry:Entry] -> [* | flag:flag]
+# Each name the word calls has a definition.
+word qs-named?
+    let d in
+        nrefs @ upto i in
+            i refs entry
+            let e:Ref in
+                e.by@ d == if e.name@ e.name_len@ find-name 0 == if 0 ret end end
+            end
+        end
+        1
+    end
+end
+
 #qs-copy [*, tab:QuotCopies, entry:Entry, a:ptr, n:int | addr:flag] -> [* | copy:Entry]
 # The word's copy for a quotation of the word named a n, made when there is
 # none yet (0: it has none).
@@ -69494,6 +69508,8 @@ word qs-copy
         end
         tab.count@ 256 >= if 0 ret end
         e ad 0 qs-takes? not if 0 ret end
+        # (the error of a name no word has is at its place in the word)
+        e qs-named? not if 0 ret end
         # (a slot of its own, or it is read inside another definition)
         0 rc-ns @ upto i in rc-slots @ i CodeSlot.[] CodeSlot.entry@ e == or end not if 0 ret end
         e a n ad qs-define

@@ -994,3 +994,18 @@ test-each "-O3 with few registers: the corners are right" ( "0" ) ( "1" ) ( "2" 
         "few" scratch-path stdout-of "tests/optimizer/ir_corners.expected" root-path file_read drop assert-str=
     end
 end
+
+# (the word itself is not reached any more: only its copy would be written)
+test-each "a word with a copy for an address or a quotation: an unknown name in it is an error at its place"
+    ( "f call" "&sq" ) ( "f qcall" "q( 3 + )" )
+    let r rn a an in
+        "unk.sl" "import stdlib.sl\nimport quot.sl\nword sq dup * end\nword b let x f in x " r rn str_cat " nosuch end end\nword main 3 " str_cat
+        a an str_cat " b puti 0 end\n" str_cat write-scratch
+        let src srcn in
+            l2s src srcn cmd_arg "-O2 --no-cache -o" args "unk" scratch-path cmd_arg run
+            code 1 assert=
+            err "error[emission-unknown-word]: unknown word 'nosuch'" assert-contains
+            err "unk.sl:4:" assert-contains
+        end
+    end
+end

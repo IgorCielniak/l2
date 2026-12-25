@@ -1072,7 +1072,7 @@ word lib-init?
 end
 
 #lib-begin [*] -> [*]
-# The session's state, no text read yet.
+# The session's state, no text read yet (its region is mapped: lib-heap-init).
 word lib-begin
     lib-ready 1 !
     lib-stk-guards 4096 0 syscall.mprotect drop 4096 0 syscall.mprotect drop

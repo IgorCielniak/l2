@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- secret.sl: `secret_eq?` compares tokens and passwords in a time that does not show where they differ, `secret_wipe` clears memory and is never optimized away; `hmac_sha256` uses it.
 - decimal.sl: exact decimal numbers for amounts: `dec_parse`, `dec_add`, `dec_mul`, ...; `dec_div` and `dec_round` take the number of digits and one of seven rounding modes. Up to 16 digits need no allocation.
 - stack.sl: stacks of the program's own: `stack points 64` gives `>points`, `points>`, `points@`, `points.depth` and `points.clear`, `stack points:Point 64` with a kind; `--debug`, `--check-memory` and `-D L2_CHECK_STACKS` check for full and empty.
 - hook.sl: words whose meaning is set while the program runs: `hook on-error` and `&log_error is on-error`; the handler's effect is checked against the hook's.

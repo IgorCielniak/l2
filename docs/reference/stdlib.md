@@ -44,6 +44,7 @@ effect comment.
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
 | `derive.sl`, `derive_json.sl` | a type's text, equality, hash and JSON words made from its fields (see [Words made for a type](types.md#words-made-for-a-type-derivesl)) |
 | `decimal.sl` | exact decimal numbers, for amounts: `dec_parse`, `dec_to_str`, `dec_add`, `dec_sub`, `dec_mul`, `dec_cmp`, and `dec_div` and `dec_round` to a number of digits by a rounding mode (see [Decimals](#decimals-decimalsl)) |
+| `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out (see [Secrets](#secrets-secretsl)) |
 | `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
 | `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
 | `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
@@ -218,3 +219,44 @@ end
   zero), `ROUND_DOWN` (toward zero), `ROUND_CEILING`, `ROUND_FLOOR`.
 - No word changes a Dec: each returns a new one, and every one is freed with `dec_free`. A
   Dec of up to 16 digits is held in the cell and allocates nothing; freeing it does nothing.
+
+## Secrets (`secret.sl`)
+
+`streq` stops at the first byte that differs, so the time it takes tells someone who sends
+guesses how much of one is right. For passwords, tokens and keys:
+
+```l2
+import stdlib.sl
+import hma.sl
+import hash.sl
+import secret.sl
+
+#signed? [*, msg:ptr, msg_len:int, mac:ptr | mac_len:int] -> [* | flag:flag]
+# Whether the mac is the message's.
+word signed?
+  let msg:str mac:str in
+    32 halloc let buf in
+      "the server's key" msg buf hmac_sha256
+      buf 32 mac secret_eq?
+      buf 32 secret_wipe buf hfree
+    end
+  end
+end
+
+word main
+  "hello" "no such mac" signed? puti cr
+  0
+end
+```
+
+```output
+0
+```
+
+- `secret_eq?` `[*, a, a_len, b | b_len] -> [* | flag]` reads every byte of two strings of
+  the same length and jumps on none: the time depends on the length alone. Of two lengths
+  it is 0 at once, so whether the lengths are equal shows. When that must not show, compare
+  digests, which all have the same.
+- `secret_wipe` `[*, addr | len] -> [*]` sets the bytes to 0 at every optimization level,
+  also when the memory is freed or left right after. Copies made before stay where they are.
+- `hmac_sha256` wipes the key's copy with it.

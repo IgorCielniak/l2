@@ -21,6 +21,7 @@ word api-run
 import gvars.sl
 extern int l2_eval_ex(const char* src, long n, long* out)
 extern int l2_eval(const char* src, long n)
+extern eval_program 2 1
 global res
 word ev
     res 77 !
@@ -91,4 +92,62 @@ test "the legacy API keeps its int width"
     "\"4294967297\" l2_eval puti cr" api-run
     code 0 assert=
     out "1\n" assert-str=
+end
+
+# eval_program's status is what a shell gives for the program l2s builds from
+# the text: each of these is run both ways.
+test "eval_program: the status of each way a program ends"
+    "word main end
+     word main 7 end
+     word main 1 300 end
+     word main -1 end
+     word main 4 exit end
+     word main 5 0 exit end
+     word q 6 exit end word main 1 2 q 3 end
+     import threads.sl word main 1 9 exit_process end
+     import except.sl word main 3 throw end
+     import except.sl word main try 3 throw catch drop 8 end end
+     word main 0 @ end
+     word main 1 0 / end
+     word main syscall.getpid 15 syscall.kill end"
+    lines
+    let texts in
+        4096 strbuf_new
+        texts strlist_len for i in
+            "\"import stdlib.sl\n" strbuf_append
+            texts i strlist_get strbuf_append
+            "\" eval_program puti cr\n" strbuf_append
+        end
+        let sb in
+            sb strbuf_str api-run
+        end
+        code 0 assert=
+        out "0\n7\n44\n255\n4\n0\n6\n9\n70\n8\n139\n136\n143\n" assert-str=
+        out lines
+        let got in
+            texts strlist_len for i in
+                "p.sl" "import stdlib.sl\n" texts i strlist_get str_cat write-scratch
+                let p pn in l2s p pn cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg "--no-cache" cmd_arg run end
+                code 0 assert=
+                "sh" cmd_new "-c" cmd_arg "\"$1\"; echo $?" cmd_arg "sh" cmd_arg "p" scratch-path cmd_arg run
+                out trim got i strlist_get assert-str=
+            end
+        end
+    end
+end
+
+test "eval_program: a text that is no program, an empty stack's value, compile-time mains, evals before it and around it"
+    "\"word main nosuch end\" eval_program puti cr
+    \"word q 1 end\" eval_program puti cr
+    \"\" eval_program puti cr
+    0 5 eval_program puti cr
+    \"import stdlib.sl word main drop drop end\" eval_program puti cr
+    \"import stdlib.sl word main list-new 1 list-append list-length 8 + end\" eval_program puti cr
+    \"import stdlib.sl word main list-new 0 list-get end\" eval_program puti cr
+    \"import except.sl 3 throw\" ev
+    \"word main 5 end\" eval_program puti cr
+    \"extern eval_program 2 1 \\\"word main 0 @ end\\\" eval_program\" ev
+    \"extern eval_program 2 1 \\\"word main 3 exit end\\\" eval_program\" ev" api-run
+    code 0 assert=
+    out "1\n1\n1\n-1\n139\n9\n1\n1\n77\n5\n0\n139\n0\n3\n" assert-str=
 end

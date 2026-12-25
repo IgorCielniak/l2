@@ -1320,8 +1320,17 @@ sources you trust.
   ```
 - `eval_program` `[*, addr | len] -> [* | status]`\
   Compile the L2 program whose source is the len bytes at addr
-  and run its main as a program of its own; status is its exit
-  status. It is libl2's function, declared `extern eval_program 2 1`.
+  and run its main as a program of its own (in a child process);
+  status is its exit status, as a shell gives it for the program
+  l2s builds from that source: the value main leaves on top (0
+  when it leaves none) or the one given to `exit` or
+  `exit_process`, its low byte (0 to 255); 70 after an error
+  nothing caught; 128 and the signal's number when a signal ended
+  it (139: a bad address, or a value taken from an empty stack;
+  136: a division by zero). 1 is also the status of a source that
+  cannot be built (its errors are on stderr) or has no main, -1
+  that of an addr of 0 or a len below 0. It is libl2's function,
+  declared `extern eval_program 2 1`.
 - `syscall` `[*, arg0 ... argN, count | nr] -> [* | result]`\
   Make Linux system call nr with count (0 to 6) arguments, the
   first deepest; at compile time the compiler's own process makes

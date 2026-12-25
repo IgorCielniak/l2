@@ -2632,14 +2632,15 @@ end
 ;
 
 #lib-ct-main [* | entry] -> [* | status]
-# The word run at compile time, on a stack of its own (status 0).
+# The word run at compile time, on a stack of its own: the value it left on
+# top (0: none).
 word lib-ct-main
     ct-floor ct-stack !
     ct-sp ct-stack !
     ct-args 0 ! emit-direct 0 !
     ct-eb-base ct-eb-n @ !
     ct-call
-    0
+    ct-sp @ ct-stack > if ct-sp @ 8 - @ else 0 end
 end
 
 #lock-adopt [*] -> [*]
@@ -2655,9 +2656,30 @@ end
 }
 ;
 
+#signals-default [*] -> [*]
+# In a child about to be a program of its own: the signals the host (or an
+# eval running) has handlers for do what they do in a program just started.
+word signals-default
+    32 ct-alloc
+    let act in
+        64 for i in
+            i 1 +
+            let sig in
+                sig 0 act 8 syscall.rt_sigaction 0 == if act @ 1 > else 0 end if
+                    act 32 0 fill-bytes
+                    sig act 0 8 syscall.rt_sigaction drop
+                end
+            end
+        end
+    end
+end
+
 #libprogram [*, a | n] -> [*, a, n | status]
 # eval_program's: the text a program, run in a child
-# process (its main, on stacks of its own); 0 when it built and ran
+# process (its main, on stacks of its own).  The status a shell gives for
+# the program l2s builds from it: the value main left on top (0: none) or
+# exit's, a byte of it; 70 after an error nothing caught; 128 and the
+# signal's number when one ended it; 1 when it cannot be built
 # (a and n left below it: the C entry takes the top).
 word libprogram
     lib-init? not if 1 ret end
@@ -2680,31 +2702,40 @@ word libprogram
             lib-stk-top -4096 band
             dup 4096 0 syscall.mprotect drop
             ev-args
-            swap lib-run drop
+            signals-default lib-fault 0 Fault.sig!
+            dup rot lib-run
             # (an error nothing caught: as the program built by l2s ends)
-            lib-fault Fault.sig@ -2 == if 70 else 0 end exit
+            lib-fault Fault.sig@ -2 == if 70 exit end
+            2dup == if 0 else dup @ end exit
         end
         drop
         # (a main that uses compile-time words has no native code: it runs
         # at compile time)
         "main" find-name
         dup 0 == if drop "[error] eval_program: missing 'main' definition\n" 2 -rot write-all 1 exit end
+        signals-default
         &lib-ct-main lib-try not if 1 exit end
-        drop
-        0 exit
+        exit
     end
-    16 ct-alloc
-    let pid st in
-        pid 0 < if 1 ret end
+    dup 0 < if drop 1 ret end
+    ct-free @ 16 ct-alloc
+    let pid mark st in
         st 0 !
-        pid st 0 0 syscall.wait4 drop
-        st @ 0x7f band 0 != if
-            st @ 0x7f band 11 == if
+        # (again when a signal of the host's interrupts it; the status is
+        # unknown, 1, when the host ignores SIGCHLD)
+        0 while drop pid st 0 0 syscall.wait4 dup -4 == do end
+        0 < if 256 else st @ end
+        mark ct-give-back
+    end
+    let st in
+        st 0x7f band
+        let sig in
+            sig 11 == if
                 "error: eval_program: main ended on a fault (a stack underflow, or a bad address)\n" 2 -rot write-all
             end
-            1 ret
+            sig if 128 sig + ret end
         end
-        st @ 8 shr 255 band
+        st 8 shr 255 band
     end
 end
 
@@ -3386,7 +3417,7 @@ l2_eval_program:
     mov r8d, 2
     jmp l2s_cword
 .bad:
-    mov eax, -1
+    mov rax, -1
     ret
 
 global eval_program_cstr:function

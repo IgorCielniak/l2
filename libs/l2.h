@@ -212,6 +212,17 @@ void eval_file(const char *path, long path_len);
 void l2_eval_program_mode(long on);
 
 /*
+ * Compile the program in `source` and run its main in a child process, with
+ * the default action for the signals the host handles.  Returns the exit
+ * status a shell gives for that program built by l2s: the value main leaves
+ * on top (0: none) or exit's, its low byte; 70 after an error nothing
+ * caught; 128 and the signal's number when a signal ended it.  1 also when
+ * the source cannot be built or has no main, -1 when it is NULL or its
+ * length is below 0.
+ */
+long l2_eval_program(const char *source, long source_len);
+
+/*
  * Compile a self-contained L2 snippet at runtime into an executable
  * function.  The returned pointer refers to native code that follows the
  * standard L2 calling convention:

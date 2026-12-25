@@ -658,6 +658,94 @@ echo '{\"severity\":\"warning\",\"code\":\"\",\"message\":\"checked\",\"path\":\
     end
 end
 
+#leak-text [*] -> [*, addr | len]
+# Every kind of definition, and a word that uses some (line 17).
+word leak-text
+    "import lib.sl
+import nowhere.sl
+struct P field x 8 field y 8 end
+struct Q field p P field n u32 field arr u8 16 end
+cstruct R cfield a int cfield b ptr end
+extern int puts2(const char *s, int n)
+extern long (*fp)(int a, void *b)
+callback int cb(int a, int b)
+enum Color red green blue end
+bits Flags one two end
+variant Shape case circle r case box w, h case none end
+const K 5
+:asm add2 [*, a:rax | b:rbx] -> [* | c:rax] { add rax, rbx } ;
+macro m 0 1 + ;
+#f [*, a | b] -> [* | c]
+# Doc of f.
+word f
+    let a b:P in a 3 > if a else b end dup if 1 + else 2 + end b.x@ + K + sq end
+end
+word main 1 2 f puti 7 zork 0 end
+"
+end
+
+#change-line [*, line, from, to, text | text_len] -> [*]
+# didChange of leak.sl: the characters of the line replaced.
+word change-line
+    let l from to_ a n in
+        "textDocument/didChange" "{\"textDocument\":{\"uri\":" "leak.sl" uri-of quoted str_cat
+        ",\"version\":2},\"contentChanges\":[{\"range\":{\"start\":{\"line\":" str_cat l int>s str_cat
+        ",\"character\":" str_cat from int>s str_cat "},\"end\":{\"line\":" str_cat l int>s str_cat
+        ",\"character\":" str_cat to_ int>s str_cat "}},\"text\":" str_cat a n quoted str_cat "}]}" str_cat
+        notify
+    end
+end
+
+test "changes and requests leave nothing in the heap or on the stack"
+    # (the server with one more request: its blocks in the heap, its stack)
+    "heapd.sl" "import \"" "libs/l2lsp.sl" root-path str_cat "\"
+word heap drop json_new_array halloc_count json_new_int json_push depth json_new_int json_push end
+word main \"test/heap\" &heap lsp_on_request ls_serve 0 end
+" str_cat write-scratch
+    l2s -rot cmd_arg "-o" cmd_arg "heapd" scratch-path cmd_arg "--temp-dir" cmd_arg "heapd-build" scratch-path cmd_arg 60000 cmd_timeout run
+    code 0 assert=
+    code 0 != if err fail-test end
+    begin-session
+    "ws/leak.sl" leak-text write-scratch 2drop
+    "leak.sl" open-doc
+    120 for round in
+        # (a letter in a body; every fourth time a definition's name)
+        17 4 4 "x " change-line 17 4 6 "" change-line
+        round 3 band 0 == if 18 0 3 "end word g 1 end" change-line 18 0 16 "end" change-line end
+        10 "textDocument/hover" "leak.sl" 17 74 at request
+        11 "textDocument/completion" "leak.sl" 17 9 at request
+        12 "textDocument/definition" "leak.sl" 17 74 at request
+        13 "textDocument/references" "leak.sl" 17 74 at request
+        14 "textDocument/signatureHelp" "leak.sl" 19 12 at request
+        "{\"textDocument\":" "leak.sl" doc str_cat "}" str_cat
+        let da dn in
+            15 "textDocument/documentSymbol" da dn request
+            16 "textDocument/semanticTokens/full" da dn request
+            17 "textDocument/foldingRange" da dn request
+        end
+        18 "workspace/symbol" "{\"query\":\"s\"}" request
+        19 "textDocument/inlayHint" "{\"textDocument\":" "leak.sl" doc str_cat
+        ",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":20,\"character\":0}}}" str_cat request
+        # (the first rounds fill what is kept for good)
+        round 20 == if 2 "test/heap" "null" request end
+    end
+    3 "test/heap" "null" request
+    999 "shutdown" "null" request
+    "exit" "null" notify
+    root "heapd" scratch-path _sup_command "L2_ROOT" root cmd_env
+    __lt_in @ strbuf_data __lt_in @ strbuf_len cmd_stdin 60000 cmd_timeout run
+    code 0 assert=
+    code 0 != if err fail-test end
+    out messages __lt_msgs!
+    # (the requests did find something)
+    10 result "The square of n." assert-contains 13 result "lib.sl" assert-contains
+    2 reply "result" json_get 3 reply "result" json_get
+    let a b in
+        b 0 json_at json_int a 0 json_at json_int - 10 assert<
+        b 1 json_at json_int a 1 json_at json_int assert=
+    end
+end
+
 test "the protocol's errors and exit status"
     1024 strbuf_new __lt_in!
     1 "textDocument/hover" "{}" request

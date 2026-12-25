@@ -268,11 +268,9 @@ word __lsp_send
     1024 strbuf_new over json_emit
     let m sb in
         m json_free
-        "Content-Length: " sb strbuf_len int>str str_cat "\r\n\r\n" str_cat
-        let ha hn in
-            1 ha hn write_all ignore
-            ha hn str_free
-        end
+        64 strbuf_new "Content-Length: " strbuf_append sb strbuf_len strbuf_append_int "\r\n\r\n" strbuf_append
+        1 over strbuf_str write_all ignore
+        strbuf_free
         1 sb strbuf_data sb strbuf_len write_all ignore
         sb strbuf_free
     end

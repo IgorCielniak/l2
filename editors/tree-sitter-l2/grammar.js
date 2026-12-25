@@ -282,6 +282,7 @@ module.exports = grammar({
       $.let_block,
       $.defer_block,
       $.arena_scope_block,
+      $.task_group_block,
       $.match_block,
       $.loop_block,
       $.try_block,
@@ -370,6 +371,9 @@ module.exports = grammar({
 
     // arena-scope ... end: a block with an arena of its own (arena.sl)
     arena_scope_block: $ => seq('arena-scope', repeat($._item), $._end),
+
+    // task-group ... end: tasks that all have ended at its end (taskgroup.sl)
+    task_group_block: $ => seq(choice('task-group', 'task-group-ms'), repeat($._item), $._end),
 
     // match [pattern] [when guard] => body ... end
     match_block: $ => seq(

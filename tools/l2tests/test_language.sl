@@ -1443,6 +1443,35 @@ field U.e 0 80 2 struct C
 " assert-str=
 end
 
+test-each "taskgroup.sl: wrong uses"
+    ( "word main q( ) task_start 0 end" 1 "error: taskgroup.sl: a task is started outside a task-group" )
+    ( "global c\nword main task-group q( c @ task_result ) task_call c! end 0 end" 1 "error: async.sl: every task left waits for another one: none of them can go on" )
+    ( "word main task-group q( \"no\" throw_msg ) task_start end 0 end" 70 "uncaught error: no" )
+    let b bn status msg mn in
+        "tg" "import stdlib.sl\nimport taskgroup.sl\n" b bn str_cat "\n" str_cat "-o tg" build
+        code 0 assert=
+        "tg" exe
+        code status assert=
+        err msg mn assert-contains
+    end
+end
+
+test "except.sl: 256 tries can be open in each other"
+    "deep" "import stdlib.sl\nimport except.sl\nword deep dup if try 1 - deep end drop else drop end end\nword main 256 deep \"all\" puts 257 deep 0 end" "-o deep" build
+    code 0 assert=
+    "deep" exe
+    code 1 assert= out "all\n" assert-str=
+    err "error: try: more than 256 tries are open in each other" assert-contains
+end
+
+test "taskgroup.sl: --debug names the word whose error a group hands on"
+    "tg" "import stdlib.sl\nimport taskgroup.sl\nword bad yield 5 throw end\nword other try yield finally try 1 throw catch drop end end end\nword main task-group q( other ) task_start q( bad ) task_start end 0 end" "--debug -o tg" build
+    code 0 assert=
+    "tg" exe
+    code 70 assert=
+    err "  thrown in word bad\n" assert-contains
+end
+
 test-each "async.sl: what ends the program when a task is freed"
     ( "defer \"d\" puts yield end yield" "error: yield: no scheduler runs this code (nor can a task that is freed wait)" )
     ( "defer \"d\" puts 5 async_sleep_ms end yield" "error: async.sl: no scheduler runs this code (nor can a task that is freed wait)" )

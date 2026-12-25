@@ -143,6 +143,14 @@ word bad-defer
     "goes on" say
 end
 
+#to-its-end [*] -> [*]
+# The same, and its word returns.
+word to-its-end
+    try 5 throws
+    catch "caught inside " write_buf err_code puti cr end
+    "goes on to its end" say
+end
+
 # ---- Another task ends them ----
 
 #killer [*] -> [*]
@@ -191,8 +199,10 @@ word main
     "tries in both" &two-tries ended
     "only a try" &only-try ended
     "a defer throws" &bad-defer ended
+    "a defer throws, the task returns" &to-its-end ended
     "sched_free" &mixed stopped
     "sched_free, a defer throws" &bad-defer stopped
+    "sched_free, the task returns" &to-its-end stopped
     "one that never ran" puts
     &defers task_new task_free
     "one that waits" puts

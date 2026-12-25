@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- taskgroup.sl: groups of async.sl's tasks: `task-group ... end` is left when all tasks started in it have ended; when one fails the others are cancelled and its error is thrown at the `end`. `task-group-ms` has a time limit, `task_call` and `task_result` give results, `task_group_cancel` ends a group from anywhere. In `main` a group needs no scheduler.
+- except.sl: any number of tasks and generators can each have a `try` open (the 257th ended the program). In each other 256 can be open, as before.
+- async.sl: `task_park` and `task_wake`, for tasks that wait for each other; tasks that all do so end the program with a message. A task's `yield` takes 0.8 to 0.9 of the time without `-O3`.
 - The REPL: `:mark [NAME]` remembers the session, `:forget [NAME]` goes back to it: definitions, imports, kinds, the stack and the values of globals are as they were; `:marks` lists the marks.
 - The REPL: `global`, `enum`, `bits`, `variant`, `kind`, `derive` and `priority` lines are in `:show` and `:edit`'s source, and go to the program after `:attach`, as other definitions; they were left out.
 - secret.sl: `secret_eq?` compares tokens and passwords in a time that does not show where they differ, `secret_wipe` clears memory and is never optimized away; `hmac_sha256` uses it.
@@ -2537,6 +2540,10 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- evloop.sl: `ev_sched_run` ended the program with a signal when a waiting task was freed by
+  another one and a new task took its place at once.
+- async.sl: `task_free` (and `sched_free`) of a waiting task ended the program with a signal
+  when the task caught what one of its own defers threw and its word then returned.
 - libl2: `eval_program` gives the program's exit status, as documented: main's value or
   `exit`'s (it gave 0), 70 after an uncaught error, 128 and the signal's number when a signal
   ended it (it gave 1), and -1, not 4294967295, without a text. The program

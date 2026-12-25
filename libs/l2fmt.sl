@@ -41,7 +41,8 @@ global __lf_pieces      # a line's pieces: kind (0 a token, 1 a quotation's text
 global __lf_out         # the formatted text
 global __lf_loops       # 1 when `upto` and `range` open blocks (the text defines no word of the name)
 global __lf_try         # 1 when except.sl's `try` opens a block, `catch` and `finally` sit as else (the
-                        # text names except.sl and defines no word try)
+                        # text names except.sl, or taskgroup.sl, which imports it, and
+                        # defines no word try)
 global __lf_quot        # 1 when quot.sl's `q(` opens a block its `)` closes (the text defines no word q)
 global __lf_extra       # more words opening blocks: test.sl's, and those the text registers (a string list)
 global __lf_derive      # the line of a derive whose `for` was not read, plus 1
@@ -274,7 +275,7 @@ end
 word __lf_opener?
     let a n in
         a n "word" streq a n "if" streq or a n "for" streq or a n "while" streq or
-        a n "begin" streq or a n "with" streq or a n "let" streq or a n "defer" streq or a n "arena-scope" streq or a n "match" streq or
+        a n "begin" streq or a n "with" streq or a n "let" streq or a n "defer" streq or a n "arena-scope" streq or a n "task-group" streq or a n "task-group-ms" streq or a n "match" streq or
         a n "struct" streq or a n "cstruct" streq or a n "cunion" streq or
         # (the stdlib's loops: arr.sl, gen.sl)
         a n "foreach" streq or a n "foreachwith" streq or a n "foreach_gen" streq or
@@ -784,7 +785,7 @@ word l2fmt_format
     let a n in
         0 __lf_quote! 0 __lf_asm!
         __lf_loops a n "word upto" __lf_defines? a n "word range" __lf_defines? or not !
-        __lf_try a n "word try" __lf_defines? not a n "except.sl" contains? and !
+        __lf_try a n "word try" __lf_defines? not a n "except.sl" contains? a n "taskgroup.sl" contains? or and !
         __lf_quot a n "word q" __lf_defines? not !
         0 __lf_named! 0 __lf_derive!
         a n __lf_extras

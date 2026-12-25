@@ -162,7 +162,7 @@
 
 (defconst l2-keywords
   '("if" "else" "elif" "for" "while" "do" "begin" "again" "break" "continue" "end"
-    "with" "let" "defer" "arena-scope" "in" "match" "when" "=>" "ret" "exit" "foreach" "foreachwith" "foreach_gen" "da_foreach" "strlist_foreach"
+    "with" "let" "defer" "arena-scope" "task-group" "task-group-ms" "in" "match" "when" "=>" "ret" "exit" "foreach" "foreachwith" "foreach_gen" "da_foreach" "strlist_foreach"
     "upto" "range" "try" "catch" "finally" "throw" "rethrow")
   "Control words.")
 
@@ -316,7 +316,7 @@
 ;; token is a name.
 
 (defconst l2--block-openers
-  '("word" "if" "for" "while" "begin" "with" "let" "defer" "arena-scope" "match" "struct" "cstruct" "cunion"
+  '("word" "if" "for" "while" "begin" "with" "let" "defer" "arena-scope" "task-group" "task-group-ms" "match" "struct" "cstruct" "cunion"
     "foreach" "foreachwith" "foreach_gen" "da_foreach" "strlist_foreach" "upto" "range" "try")
   "Words that open a block closed by end (or again).")
 
@@ -361,10 +361,11 @@ defines them, and those it registers).")
   (dolist (w '("upto" "range" "try" "q"))
     (when (l2--defines-p w)
       (push w l2--own)))
-  ;; (try is except.sl's: a block only in a buffer that imports it)
+  ;; (try is except.sl's: a block only in a buffer that imports it, or
+  ;; taskgroup.sl, which does)
   (unless (save-excursion
             (goto-char (point-min))
-            (let ((case-fold-search nil)) (search-forward "except.sl" nil t)))
+            (let ((case-fold-search nil)) (re-search-forward "\\(?:except\\|taskgroup\\)\\.sl" nil t)))
     (push "try" l2--own))
   (setq l2--func (and (save-excursion
                         (goto-char (point-min))

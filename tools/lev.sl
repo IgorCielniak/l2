@@ -9795,7 +9795,7 @@ end
 #block-opener? [*, addr | len] -> [* | flag]
 # Whether the word opens a block that an end closes (if aside).
 word block-opener?
-    let a n in "word while for upto range with let defer arena-scope match struct cstruct cunion begin private" a n word-in? end
+    let a n in "word while for upto range with let defer arena-scope task-group task-group-ms match struct cstruct cunion begin private" a n word-in? end
 end
 
 #def-end-tok [*, toks, text, text_len | i] -> [* | e]
@@ -17570,7 +17570,7 @@ word keyword?
         n 0 == n 13 > or if 0 ret end
         g_keywords @ 0 == if
             64 smap_new
-            "word end if else elif while do for with let defer arena-scope in begin again ret break continue import const embed global struct field macro inline :asm try catch finally upto range q( ) priority extern cstruct test until repeat static-assert"
+            "word end if else elif while do for with let defer arena-scope task-group task-group-ms in begin again ret break continue import const embed global struct field macro inline :asm try catch finally upto range q( ) priority extern cstruct test until repeat static-assert"
             split_ws
             let sl in
                 sl strlist_len upto sl swap strlist_get 1 smap_set end

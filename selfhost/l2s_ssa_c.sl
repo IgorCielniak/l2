@@ -5111,6 +5111,29 @@ word ir_use_counts
     end
 end
 
+#ir_changed [* | b:IrBuilder] -> [*]
+# A pass of the rounds (ir_due?) changed the form.
+word ir_changed
+    IrBuilder.changes.addr 1 +!
+end
+
+#ir_due? [*, b:IrBuilder | pass:int] -> [* | flag:flag]
+# Whether the pass can change anything: not when it changed nothing the last
+# time and no other has since.  ir_ran after it.
+word ir_due?
+    let b:IrBuilder pass in
+        b.changes@ b.ran_at!
+        pass b.clean@[] b.changes@ 1 + !=
+    end
+end
+
+#ir_ran [*, b:IrBuilder | pass:int] -> [*]
+word ir_ran
+    let b:IrBuilder pass in
+        b.changes@ b.ran_at@ == if pass b.changes@ 1 + b.clean![] end
+    end
+end
+
 #ir_kill [*, b:IrBuilder | v:int] -> [*]
 word ir_kill
     0
@@ -6242,6 +6265,7 @@ word ir_fold_known
                 r 0 !
                 v.kind@ 17 == if 1 else v.kind@ 18 == end if "ir_fold_literals" drop ir_pass_off not else 0 end if b v r ir_literal_load else 0 end if
                     0 v.kind!
+                    b ir_changed
                     r @ v.k!
                     0 v.label!
                     0 v.disp!
@@ -6254,6 +6278,7 @@ word ir_fold_known
                     ca v.a@ !
                     cb v.b@ !
                     b ca cb v.k@ sx32 ir_cmp_floor
+                    ca @ v.a@ != cb @ v.b@ != or if b ir_changed end
                     ca @ v.a!
                     cb @ v.b!
                 end
@@ -6273,6 +6298,7 @@ word ir_fold_known
                         neg_first if 0 v.args@[] else 1 v.args@[] end nv!
                         neg_first if 1 v.args@[] else 0 v.args@[] end same!
                         same x == if nv 0 >= else 0 end if b.values.data@ nv IrValue.[] IrValue.kind@ 12 == else 0 end if b.values.data@ nv IrValue.[] IrValue.a@ x == else 0 end if
+                            b ir_changed
                             26 v.kind!
                             x v.a!
                             -1 dup v.c! v.b!
@@ -6287,6 +6313,7 @@ word ir_fold_known
                         -1 dup v.c! dup v.b! v.a!
                         0 v.nargs!
                         b id pick ir_substitute
+                        b ir_changed
                         b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] t!
                     end
                     i 1 + i! continue
@@ -6300,6 +6327,7 @@ word ir_fold_known
                         x_2 0 < if 1 else b side if v.a@ else v.b@ end k ir_is_const not end if 1 else k @ 0 < end if 1 else k @ 1 64 sh @ - shl u>= end if
                             side 1 + side! continue
                         end
+                        b ir_changed
                         side if
                             x_2 v.b!
                         else
@@ -6315,6 +6343,7 @@ word ir_fold_known
                     b v.a@ sa ir_sext_of xa!
                     b v.b@ sb ir_sext_of xb!
                     xa 0 >= if xb 0 >= else 0 end if sa @ sb @ == else 0 end if b xa 64 sa @ - ir_fits_bits 0 != else 0 end if b xb 64 sb @ - ir_fits_bits 0 != else 0 end if
+                        b ir_changed
                         xa v.a!
                         xb v.b!
                     end
@@ -6332,6 +6361,7 @@ word ir_fold_known
                         z_2 @ 1 64 sh_2 @ - shl 1 - band bits!
                         bits z_2 @ == if side_2 if v.a@ else v.b@ end else b bits ir_const end kc!
                         b.values.data@ id IrValue.[] v!
+                        b ir_changed
                         side_2 if
                             x_3 v.b!
                             kc v.a!
@@ -6367,6 +6397,7 @@ word ir_fold_known
                         y 0 < if
                             side_3 1 + side_3! continue
                         end
+                        b ir_changed
                         side_3 if
                             y v.b!
                         else
@@ -6397,6 +6428,7 @@ word ir_fold_known
                     0 v.kind!
                     -1 dup v.c! dup v.b! v.a!
                     b id same_2 ir_substitute
+                    b ir_changed
                     b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] t!
                     i 1 + i! continue
                 end
@@ -6407,6 +6439,7 @@ word ir_fold_known
                     i 1 + i! continue
                 end
                 0 v.kind!
+                b ir_changed
                 r @ v.k!
                 -1 dup v.c! dup v.b! v.a!
                 i 1 + i!
@@ -6414,10 +6447,12 @@ word ir_fold_known
             sh_3 0 !
             0 sx!
             t.term@ 2 == if b t.cond@ sh_3 ir_sext_of dup sx! 0 >= else 0 end if b sx 64 sh_3 @ - ir_fits_bits 0 != else 0 end if
+                b ir_changed
                 sx t.cond!
             end
             t.term@ 2 == if b t.cond@ 0 ir_is_const 0 != else 0 end if
                 b.values.data@ t.cond@ IrValue.[] IrValue.k@ k_3!
+                b ir_changed
                 k_3 not if
                     t.then_e.args.addr vec-free
                     t.then_e.addr t.else_e.addr IrEdge.size memmove
@@ -7325,6 +7360,7 @@ word ir_simplify_params
                 end
                 k_2 t.params.len!
                 1 changed!
+                b ir_changed
                 oi 1 + oi!
             end
             changed not if
@@ -7332,7 +7368,7 @@ word ir_simplify_params
             end
             round 1 + round!
         end
-        b repl ir_apply_repl
+        round if b repl ir_apply_repl end
         0 i_6!
         while i_6 b.nblocks@ u< do
             edges i_6 IntVec.[] vec-free
@@ -8067,6 +8103,7 @@ word ir_known_branches
         fr.facts.addr vec-free
         b fr.d.addr ir_dom_free
         changed if
+            b ir_changed
             b repl ir_apply_repl
             b ir_prune_unreachable
         end
@@ -8706,6 +8743,7 @@ word ir_hoist_join_ops
                     pos if b.values.data@ dt.insns.data@ pos 1 - 3 shl + @ IrValue.[] IrValue.kind@ 36 == else 0 end if
                         break
                     end
+                    b ir_changed
                     dt.insns.addr 0 vec-push
                     dt.insns.data@ pos 1 + 3 shl + dt.insns.data@ pos 3 shl + dt.insns.len@ 1 - pos - 8 * c-memmove drop
                     dt.insns.data@ pos 3 shl + x_2 !
@@ -8819,6 +8857,7 @@ word ir_hoist_join_ops
                     pj_2 1 + pj_2!
                 end
                 b x_2 np ir_substitute
+                b ir_changed
                 b.blocks@ ji IrBlock.[] j!
                 j.insns.data@ at 3 shl + j.insns.data@ at 1 + 3 shl + j.insns.len@ at - 1 - 8 * c-memmove drop
                 j.insns.len@ 1 - j.insns.len!
@@ -9099,6 +9138,7 @@ word ir_thread_known
                     to.target@ e.target!
                     e.args.addr fr.args.addr IntVec.size memmove
                     1 done!
+                    b ir_changed
                     fr.past.len@ if
                         uses c-free
                         0 uses!
@@ -9473,6 +9513,7 @@ word ir_merge_blocks
         end
         preds c-free
         merges if
+            b ir_changed
             0 k!
             0 j!
             while j b.order.len@ u< do
@@ -9660,6 +9701,7 @@ word ir_prune_unreachable
             end
             oi 1 + oi!
         end
+        k b.order.len@ != if b ir_changed end
         k b.order.len!
         fr.work.addr vec-free
         reached c-free
@@ -9738,6 +9780,7 @@ word ir_thread_jumps
                     edge.args.addr fr.args.addr IntVec.size memmove
                     mid.then_e.target@ edge.target!
                     1 changed!
+                    b ir_changed
                     e 1 + e!
                 end
                 oi 1 + oi!
@@ -18433,6 +18476,157 @@ word ir_build_word
     end
 end
 
+#ir_renumber [*, map:ptr, renamed:flag | v:ptr] -> [*]
+# A value's number at v (32 bits): marked in the map, or replaced by the
+# map's.
+inline word ir_renumber
+    let map renamed v in
+        v ci32@ 0 >= if
+            renamed if v map v ci32@ 3 shl + @ ci32! else map v ci32@ 3 shl + 1 ! end
+        end
+    end
+end
+
+#ir_renumber_list [*, map:ptr, renamed:flag | l:IntVec] -> [*]
+word ir_renumber_list
+    0
+    let map renamed l:IntVec i in
+        while i l.len@ u< do
+            l.data@ i 3 shl + @ dup 0 >= if
+                3 shl map + renamed if @ l.data@ i 3 shl + swap ! else 1 ! end
+            else drop end
+            i 1 + i!
+        end
+    end
+end
+
+#ir_renumber_all [*, b:IrBuilder, map:ptr | renamed:flag] -> [*]
+# Each number of a value in the form (marked, or renamed).
+word ir_renumber_all
+    0 0 0 0 0
+    let b:IrBuilder map renamed oi t:IrBlock i v:IrValue x in
+        map renamed b.entry.addr ir_renumber_list
+        while oi b.order.len@ u< do
+            b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] t!
+            0 i!
+            while i t.insns.len@ u< do
+                b.values.data@ t.insns.data@ i 3 shl + @ IrValue.[] v!
+                map renamed v.a.addr ir_renumber
+                map renamed v.b.addr ir_renumber
+                map renamed v.c.addr ir_renumber
+                # (a call's result names its call)
+                v.kind@ 37 == if map v.disp@ 3 shl + renamed if @ v.disp! else 1 ! end end
+                0 x!
+                while x v.nargs@ < do
+                    map renamed v.args.addr x 2 shl + ir_renumber
+                    x 1 + x!
+                end
+                i 1 + i!
+            end
+            map renamed t.params.addr ir_renumber_list
+            map renamed t.insns.addr ir_renumber_list
+            t.term@ 2 == if map renamed t.cond.addr ir_renumber end
+            map renamed t.then_e.args.addr ir_renumber_list
+            map renamed t.else_e.args.addr ir_renumber_list
+            map renamed t.ret_vals.addr ir_renumber_list
+            oi 1 + oi!
+        end
+    end
+end
+
+#ir_blocks_trim [* | b:IrBuilder] -> [*]
+# The blocks in an array of their size, the lists of those not reached freed.
+word ir_blocks_trim
+    0 0 0 0
+    let b:IrBuilder live i t:IrBlock to in
+        b.nblocks@ 1 + 8 ir_calloc live!
+        while i b.order.len@ u< do
+            live b.order.data@ i 3 shl + @ 3 shl + 1 !
+            i 1 + i!
+        end
+        0 i!
+        while i b.nblocks@ u< do
+            live i 3 shl + @ not if
+                b.blocks@ i IrBlock.[] t!
+                t.params.addr vec-free
+                t.insns.addr vec-free
+                t.then_e.args.addr vec-free
+                t.else_e.args.addr vec-free
+                t.ret_vals.addr vec-free
+            end
+            i 1 + i!
+        end
+        live c-free
+        b.nblocks@ b.capblocks@ < if
+            b.nblocks@ IrBlock.size * c-xmalloc to!
+            to b.blocks@ b.nblocks@ IrBlock.size * memmove
+            b.blocks@ c-free
+            to b.blocks!
+            b.nblocks@ b.capblocks!
+        end
+    end
+end
+
+#ir_compact [* | b:IrBuilder] -> [*]
+# The values the form no longer names dropped, the others in the order they
+# were made, in an array of their size: writing the code takes room for
+# each, and the forms of the program are kept until then.  The array they
+# were in is the next word's (g_ir_spare_values).
+word ir_compact
+    0 0 0 0 0
+    let b:IrBuilder n map i m to in
+        b ir_dom_cache_free
+        b.values.len@ n!
+        n b.nmade!
+        n 1 + 8 ir_calloc map!
+        b map 0 ir_renumber_all
+        while i n u< do
+            map i 3 shl + dup @ if m m 1 + m! else -1 end !
+            i 1 + i!
+        end
+        m n == if map c-free ret end
+        b map 1 ir_renumber_all
+        m 1 max IrValue.size * c-xmalloc to!
+        0 i!
+        while i n u< do
+            map i 3 shl + @ dup 0 >= if to swap IrValue.[] b.values.data@ i IrValue.[] IrValue.size memmove else drop end
+            i 1 + i!
+        end
+        map c-free
+        b.values.cap@ g_ir_spare_cap @ u> if
+            g_ir_spare_values @ c-free
+            g_ir_spare_values b.values.data@ !
+            g_ir_spare_cap b.values.cap@ !
+        else b.values.data@ c-free end
+        to b.values.data!
+        m b.values.len!
+        m 1 max b.values.cap!
+    end
+end
+
+#ir_build_done [*, b:IrBuilder | ops:OpVec] -> [*]
+# The graph is made: what only making it reads is freed (the form is kept
+# until its code is written, the program's all at once).
+word ir_build_done
+    0 0
+    let b:IrBuilder ops:OpVec i blk:IrBlock in
+        ops vec-free
+        while i b.nblocks@ u< do
+            b.blocks@ i IrBlock.[] blk!
+            blk.has_state@ if blk.state.addr ir_state_free end
+            blk.preds.addr vec-free
+            i 1 + i!
+        end
+        b.st.addr ir_state_free
+        b.labels.addr strmap_free
+        b.minbase.addr strmap_free
+        b.memmode.addr strmap_free
+        b.flat.addr strmap_free
+        b.dynjoin.addr strmap_free
+        b.loops.addr strmap_free
+    end
+end
+
 #ir_build_word_once [*, ctx:EmitContext, def:Definition, b:IrBuilder | ops:OpVec] -> [* | r:flag]
 word ir_build_word_once
     0 0 0 0 0
@@ -18490,6 +18684,7 @@ word ir_build_word_once
             keep_2 b.fail!
             0 ret
         end
+        b ops ir_build_done
         b def.name@ "as built" drop ir_verify
         b def.name@ ir_verify_loops
         "ir_rotate_loops" drop ir_pass_off not if
@@ -18548,31 +18743,39 @@ word ir_build_word_once
         end
         0 round!
         while round 3 < do
-            "ir_known_branches" drop ir_pass_off not if
+            "ir_known_branches" drop ir_pass_off not if b 0 ir_due? else 0 end if
                 b ir_known_branches
+                b 0 ir_ran
             end
-            "ir_hoist_join_ops" drop ir_pass_off not if
+            "ir_hoist_join_ops" drop ir_pass_off not if b 1 ir_due? else 0 end if
                 b ir_hoist_join_ops
+                b 1 ir_ran
             end
-            "ir_thread_known" drop ir_pass_off not if
+            "ir_thread_known" drop ir_pass_off not if b 2 ir_due? else 0 end if
                 b ir_thread_known
+                b 2 ir_ran
             end
-            "ir_thread_jumps" drop ir_pass_off not if
+            "ir_thread_jumps" drop ir_pass_off not if b 3 ir_due? else 0 end if
                 b ir_thread_jumps
+                b 3 ir_ran
             end
-            "ir_merge_blocks" drop ir_pass_off not if
+            "ir_merge_blocks" drop ir_pass_off not if b 4 ir_due? else 0 end if
                 b ir_merge_blocks
+                b 4 ir_ran
             end
-            "ir_simplify_params" drop ir_pass_off not if
+            "ir_simplify_params" drop ir_pass_off not if b 5 ir_due? else 0 end if
                 b ir_simplify_params
+                b 5 ir_ran
             end
-            "ir_fold_known" drop ir_pass_off not if
+            "ir_fold_known" drop ir_pass_off not if b 6 ir_due? else 0 end if
                 b ir_fold_known
+                b 6 ir_ran
             end
             round 1 + round!
         end
-        "ir_merge_blocks" drop ir_pass_off not if
+        "ir_merge_blocks" drop ir_pass_off not if b 4 ir_due? else 0 end if
             b ir_merge_blocks
+            b 4 ir_ran
         end
         "ir_prune_unreachable" drop ir_pass_off not if
             b ir_prune_unreachable
@@ -18661,6 +18864,8 @@ word ir_build_word_once
             b "a value kept in a register across a call that returns twice" drop str_dup ir_fail
             0 ret
         end
+        b ir_blocks_trim
+        g_ir_dump @ not if b ir_compact else b.values.len@ b.nmade! end
         1 ret
     end
 end
@@ -20513,7 +20718,7 @@ word ir_lower_word
         end
         g_ir_report @ if
             regmode if 0 else g_ir_reg_why name strmap_get end why!
-            tx-begin "[ir] " tx-append name tx-cstr ": compiled" tx-append regmode if " with its arguments in registers" drop else "" drop end tx-cstr " (" tx-append b.order.len@ tx-uint " blocks, " tx-append b.values.len@ tx-uint " values, " tx-append fr.L.nslots@ b.mem_locals@ if b.nframe_locals@ else 0 end - tx-int " spilled)" tx-append why if "; on the stack: " drop else "" drop end tx-cstr why if why else "" drop end tx-cstr "\n" tx-append 2 tx-write drop
+            tx-begin "[ir] " tx-append name tx-cstr ": compiled" tx-append regmode if " with its arguments in registers" drop else "" drop end tx-cstr " (" tx-append b.order.len@ tx-uint " blocks, " tx-append b.nmade@ tx-uint " values, " tx-append fr.L.nslots@ b.mem_locals@ if b.nframe_locals@ else 0 end - tx-int " spilled)" tx-append why if "; on the stack: " drop else "" drop end tx-cstr why if why else "" drop end tx-cstr "\n" tx-append 2 tx-write drop
         end
         "ir_cold_last" drop ir_pass_off not if
             b ir_cold_last

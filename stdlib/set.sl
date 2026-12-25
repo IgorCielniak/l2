@@ -143,101 +143,43 @@ must-use
 #__sset_find [*, set:ptr, addr:ptr, len:int | hash:int] -> [*, slot:ptr | found:flag]
 # The slot holding the string (found = 1), or the slot to put it in: the
 # first deleted slot on its probe path, else the empty slot ending it.
-:asm __sset_find [*, set:ptr:rdi, addr:ptr:rsi, len:int:rdx | hash:int:rcx] -> [*, slot:ptr:rax | found:flag:rcx] {
-    push rbx
-    push r14
-    mov r9, [rdi + 8]
-    dec r9
-    shl r9, 5                      ; the place in the slots, wrapped
-    mov r10, [rdi + 16]
-    mov r8, rcx
-    shl r8, 5
-    xor r14d, r14d                 ; the first deleted slot
-.probe:
-    and r8, r9
-    lea rax, [r10 + r8]
-    add r8, 32
-    cmp qword [rax + 8], 1
-    jbe .free
-    cmp [rax], rcx
-    jne .probe
-    cmp [rax + 16], rdx
-    jne .probe
-    ; the same length: 8 bytes at a time, the last ones one by one
-    push rcx
-    mov r11, [rax + 8]
-    mov rcx, rdx
-    sub rcx, 8
-    jl .rest
-.cell:
-    mov rbx, [r11 + rcx]
-    cmp rbx, [rsi + rcx]
-    jne .other
-    sub rcx, 8
-    jge .cell
-.rest:
-    add rcx, 8
-    jz .same
-    ; (rcx bytes at the start are left)
-.byte:
-    movzx ebx, byte [r11 + rcx - 1]
-    cmp bl, [rsi + rcx - 1]
-    jne .other
-    dec rcx
-    jnz .byte
-.same:
-    pop rcx
-    mov ecx, 1
-    jmp .done
-.other:
-    pop rcx
-    jmp .probe
-.free:
-    jb .empty
-    test r14, r14
-    cmovz r14, rax
-    jmp .probe
-.empty:
-    test r14, r14
-    cmovnz rax, r14
-    xor ecx, ecx
-.done:
-    pop r14
-    pop rbx
-}
-;
+word __sset_find
+    dup 0 0
+    # (one let for all: without -O3 a name of an outer one takes longer)
+    let s p n h i tomb slot in
+        begin
+            i s 8 + @ 1 - band 32 * s 16 + @ + slot!
+            slot 8 + @ 2 u< if
+                slot 8 + @ 0 == if tomb if tomb else slot end 0 ret end
+                tomb 0 == if slot tomb! end
+            elif slot @ h == if
+                slot 16 + @ n == if
+                    slot 8 + @ p n memeq if slot 1 ret end
+                end
+            end
+            i 1 + i!
+        again
+    end
+end
+wrapping
 
 #__sset_move [*, old:ptr, ocap:int, new:ptr | cap:int] -> [*]
 # Copies the members in ocap slots to the empty slots new, cap of them.
-:asm __sset_move [*, old:ptr:rsi, ocap:int:rcx, new:ptr:rdi | cap:int:rdx] -> [*] {
-    dec rdx
-    shl rdx, 5
-    shl rcx, 5
-    add rcx, rsi
-.slot:
-    cmp qword [rsi + 8], 1
-    jbe .next
-    mov r8, [rsi]
-    shl r8, 5
-    and r8, rdx
-    cmp qword [rdi + r8 + 8], 0
-    je .put
-.probe:
-    add r8, 32
-    and r8, rdx
-    cmp qword [rdi + r8 + 8], 0
-    jne .probe
-.put:
-    movdqu xmm0, [rsi]
-    movdqu xmm1, [rsi + 16]
-    movdqu [rdi + r8], xmm0
-    movdqu [rdi + r8 + 16], xmm1
-.next:
-    add rsi, 32
-    cmp rsi, rcx
-    jb .slot
-}
-;
+word __sset_move
+    1 - 32 * 2 pick 32 * 4 pick + 0
+    let old ocap new mask end_ to in
+        while old end_ < do
+            old 8 + @ 1 u> if
+                old @ 32 * to!
+                while to mask band new + 8 + @ 0 != do to 32 + to! end
+                to mask band new + to!
+                to old @ ! to 8 + old 8 + @ ! to 16 + old 16 + @ ! to 24 + old 24 + @ !
+            end
+            old 32 + old!
+        end
+    end
+end
+wrapping
 
 #__sset_resize [*, set:ptr | cap:int] -> [*]
 # Moves the members to cap new slots, dropping the deleted ones.
@@ -302,17 +244,14 @@ end
 #sset_find [*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | slot:ptr]
 # The slot holding the string, or 0 when it is not a member.
 word sset_find
-    let s p n in
-        s p n p n fnv1a64 __sset_find
-        not if drop 0 end
-        s swap
-    end
+    2 pick -rot 2dup fnv1a64 __sset_find
+    not if drop 0 end
 end
 
 #sset_has? [*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | flag:flag]
 # 1 when the string is a member, else 0.
 word sset_has?
-    sset_find 0 !=
+    2 pick -rot 2dup fnv1a64 __sset_find nip
 end
 
 #sset_remove [*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | removed:flag]
@@ -332,18 +271,12 @@ end
 
 #__sset_next [*, slot:ptr | end:ptr] -> [* | slot:ptr]
 # The first slot from slot on that holds a member (end when none does).
-:asm __sset_next [*, slot:ptr:rax | end:ptr:rcx] -> [* | slot:ptr:rax] {
-    cmp rax, rcx
-    jae .done
-.slot:
-    cmp qword [rax + 8], 1
-    ja .done
-    add rax, 32
-    cmp rax, rcx
-    jb .slot
-.done:
-}
-;
+word __sset_next
+    let slot end_ in
+        while slot end_ < if slot 8 + @ 2 u< else 0 end do slot 32 + slot! end
+        slot
+    end
+end
 
 #__sset_free_copies [* | set:ptr] -> [*]
 # Frees the set's copies of its members; the slots still point to them.

@@ -56,5 +56,7 @@ word main
     "1234567890123456789" parse
     "999999999999999999e-5" parse
     "0.00012345678901234567890123" parse
+    # (40 significant digits of a number below 1: up to 43 after the point)
+    0xbf754eb13dfb0d52 40 f>str_g puts 0x3f40000000000001 40 f>str_g puts
     0
 end

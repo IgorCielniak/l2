@@ -2500,6 +2500,8 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- libl2: a failing eval of broken control flow (`word q if end`) keeps 0.7 KB, not 2.8, and
+  one with top-level code only (an unknown word) 0.1 KB, not 0.7.
 - A suffix modifier (`immediate`, `compile-only`, `noinline`, `pure`, ...) after an `extern`,
   `const`, `global`, `struct`, `enum`, `bits`, `variant`, `callback`, `macro` or `import` is an
   error at its place: it did nothing, or changed the word above. `pure`, `must-use`,

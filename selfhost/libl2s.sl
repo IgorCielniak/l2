@@ -1268,7 +1268,7 @@ word lib-compile
     ev-flen swap ! ev-fname swap ! ev-n swap ! ev-a swap !
     ev-mark
     ev-plain @ rc-off swap !
-    OpenMarks.size halloc CtMarks.size halloc let m cm in
+    OpenMarks.size halloc CtMarks.size halloc ev-snap let m cm before in
         m open-marks cm ct-marks
         lib-compiling @
         lib-compiling 1 !
@@ -1280,11 +1280,13 @@ word lib-compile
             ev-failed 0 !
         else
             m open-back
+            before ev-only-top?
             ev-rollback
+            if before ev-text-back end
             cm ct-back
             ev-failed 1 !
         end
-        m hfree cm hfree
+        m hfree cm hfree before hfree
     end
 end
 
@@ -1292,6 +1294,7 @@ global m-nfiles         # what there was before the text: files,
 global m-nstructs       # structs and their fields,
 global m-nfields
 global m-npacks         # language packs
+global m-rc-cur         # and the definition being read
 
 #ev-mark [*] -> [*]
 # What there is before the text, kept.
@@ -1300,6 +1303,7 @@ word ev-mark
     m-nflt flt-n @ !
     m-ctdata ct-data-n @ ! m-ctbss ct-bss-n @ ! m-ctpre ct-pre-n @ !
     m-nrefs nrefs @ ! m-ncalls ncalls @ ! m-nalias nalias @ !
+    rc-cur @ m-rc-cur!
     nfiles @ m-nfiles! sr-n @ m-nstructs! sf-n @ m-nfields! lp-n @ m-npacks!
     ev-rules @ ev-rules-free 1 ev-rules! 0 ev-cells!
 end
@@ -1773,6 +1777,12 @@ end
 # The ops of the definitions the failed eval made dropped (their
 # entries are the next eval's), the definition being read none.
 word ev-rc-rollback
+    # (the ops of the definition the error came in, and of those it is in,
+    # when none was being read before the text)
+    m-rc-cur @ 0 == rc-cur @ 0 != and if
+        rc-ops @ hfree
+        rc-sp @ for rc-stk @ r@ 1 - OpenCode.[] OpenCode.ops@ hfree end
+    end
     rc-off 0 ! rc-ns 0 ! rc-cur 0 ! rc-sp 0 ! rc-mute 0 ! obuf code !
     rc-isp 0 ! rc-sfx 0 ! rc-dep 0 !
     m-nwords @
@@ -1920,10 +1930,31 @@ word ev-reclaim
             end
         end
         nwords a.nwords@ ! lg-n a.lg_n@ ! kd-notes-cut ncalls a.ncalls@ ! nrefs a.nrefs@ !
-        code-next a.code_next@ ! nfiles a.nfiles@ ! src-free a.src_free@ ! ct-free a.ct_free@ !
+        code-next a.code_next@ ! nfiles a.nfiles@ ! a ev-text-back
+    end
+end
+
+#ev-text-back [* | before:Snap] -> [*]
+# The eval's text and what compile-time memory it took given back.
+word ev-text-back
+    let a:Snap in
+        src-free a.src_free@ ! ct-free a.ct_free@ !
         # (the literal read last and the reader's record were the eval's)
         a.ptop_n@ ptop-drop
         tok-count a.tok_count@ ! li-lit-tc -2 ! cli-lit-tc -2 ! pl-fr 0 !
+    end
+end
+
+#ev-only-top? [* | before:Snap] -> [* | flag:flag]
+# The text read (an error ended it) has nothing but top-level code that
+# may outlive it (see ev-reclaim).
+word ev-only-top?
+    let a:Snap in
+        ct-calls @ 0 != if 0 ret end
+        ev-snap
+        let b in
+            a.kept_n.addr b Snap.kept_n.addr a.top_n.addr snap-same? b hfree
+        end
     end
 end
 

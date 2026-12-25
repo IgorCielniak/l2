@@ -732,7 +732,7 @@ test "l2docs: the detail view (the stack columns, references, links)"
     out "Stack         takes (top first)  leaves" assert-contains
     out "\n                len2:int           len:int\n" assert-contains
     out "\n                addr:ptr\n" assert-contains
-    out "Calls (3)\n  strbuf_new  strbuf_append  strbuf_detach\n" assert-contains
+    out "Calls (6)\n  max  halloc  dup  memcpy  2drop  c!\n" assert-contains
     out "Called by (" assert-contains out "In the same file (" assert-contains
     out "│ word str_cat" assert-contains
     # (Tab selects a link, Enter follows it, Backspace goes back; the
@@ -740,7 +740,7 @@ test "l2docs: the detail view (the stack columns, references, links)"
     "/str_cat\r\r\t\r" "12x100" screen
     out "\nstr_free " assert-contains
     "/str_cat\r\r\t\t\r" "12x100" screen
-    out "\nstrbuf_new " assert-contains
+    out "\nmax " assert-contains
     "/str_cat\r\r\t\r" +backspace "12x100" screen
     out "\nstr_cat " assert-contains
     # (Backspace with nothing before: the list)

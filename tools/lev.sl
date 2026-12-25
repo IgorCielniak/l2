@@ -9577,11 +9577,12 @@ word analyse
     g_ana_buf @ cbuf == g_ana_chg @ g_changes @ == and if 1 ret end
     cbuf buf-abs ctb tb_text
     let pa pn ta tn in
-        pa pn ta tn ll_analyse
+        pa pn ta tn ll_reanalyse
         # (the analysis keeps the path and the text: the ones before go now)
         g_ana_path @ if g_ana_path @ g_ana_pathn @ str_free g_ana_text @ g_ana_textn @ str_free end
         g_ana_path pa ! g_ana_pathn pn ! g_ana_text ta ! g_ana_textn tn !
         g_ana_buf cbuf ! g_changes @ g_ana_chg!
+        ll_kept @ if kinds-moved else kinds-forget end
         1
     end
 end
@@ -9689,10 +9690,15 @@ end
 
 # (the words' kinds: macros, compile-time words, :asm words, locals)
 
-global g_kinds                  # the current L2 buffer's coloured word tokens: start, end,
-global g_kinds_buf              # ... class (3 cells each, in order), for that buffer
-global g_kinds_chg              # ... at that change
-global g_kinds_ct               # per definition: 0 not known yet, 1 runtime, 2 compile-time
+global g_kinds                  # the analysed text's coloured word tokens: start, end, class
+global g_kinds_from             # ... (3 cells each, in order), of its bytes from here
+global g_kinds_to               # ... up to here (0: none yet)
+global g_kinds_show             # (kinds-run's: those that end after this are kept)
+global g_kinds_safe             # offsets of tokens outside of every definition, in order from
+                                # 0: the colours can be found from each on
+global g_kinds_ct               # per definition 2 cells: 0 not known yet, 1 runtime, 2
+global g_ct_known               # ... compile-time, and where the text that says so ends; how
+                                # many definitions it has
 global g_wordkinds              # :set wordkinds: the words coloured by kind
 
 #local-name [*, addr | len] -> [*, addr | len]
@@ -9760,13 +9766,13 @@ end
 
 #def-ct? [* | def] -> [* | flag]
 # Whether the definition is a word marked immediate or compile-only (after
-# its end; found once an analysis).
+# its end; found once, until its text changes).
 word def-ct?
     let d in
-        while g_kinds_ct @ da_len d <= do g_kinds_ct @ 0 da_push g_kinds_ct! end
-        g_kinds_ct @ d da_get
+        while g_kinds_ct @ da_len d 2 * <= do g_kinds_ct @ 0 da_push 0 da_push g_kinds_ct! end
+        g_kinds_ct @ d 2 * da_get
         dup 0 == if
-            drop 1
+            drop 1 0
             d 2 ll_def LD_WORD == if
                 d 3 ll_def
                 let f in
@@ -9774,22 +9780,53 @@ word def-ct?
                     let toks ta tn in
                         toks ta tn f d 4 ll_def ll_tok_index def-end-tok
                         let e in
+                            # (without an end: the whole text says so)
+                            drop 1 62 shl
                             e 0 >= if
-                                toks ta tn e 1 + ct-mark? toks ta tn e 2 + ct-mark? or if drop 2 end
+                                toks ta tn e 1 + ct-mark? toks ta tn e 2 + ct-mark? or if nip 2 swap end
+                                e 2 + toks ll_ntoks < if drop toks e 2 + 1 ll_tok end
                             end
                         end
                     end
                 end
             end
-            dup g_kinds_ct @ swap d da_set
+            g_kinds_ct @ swap d 2 * 1 + da_set
+            dup g_kinds_ct @ swap d 2 * da_set
         end
         2 ==
     end
 end
 
+#cts-moved [*] -> [*]
+# The compile-time flags after a change the analysis was moved by: those of
+# the document's words with the change in what says them are forgotten.
+word cts-moved
+    g_kinds_ct @ da_data
+    g_kinds_ct @ da_len 2 / upto
+        let ct d in
+            ct d 16 * + @ if
+                d 3 ll_def 0 == d 2 ll_def LD_WORD == and if
+                    ct d 16 * + 8 +
+                    let to in
+                        # (its place is the new one already)
+                        d 4 ll_def ll_kept_from @ >= if
+                            to @ 1 61 shl < if to to @ ll_kept_off @ + ! end
+                        elif to @ ll_kept_from @ 16 - >= if
+                            ct d 16 * + 0 !
+                        end
+                    end
+                end
+            end
+            ct
+        end
+    end
+    drop
+end
+
 #kinds-add [*, start, end | class] -> [*]
+# A coloured word, when it is to be kept.
 word kinds-add
-    let s e c in g_kinds @ s da_push e da_push c da_push g_kinds! end
+    let s e c in e g_kinds_show @ > if g_kinds @ s da_push e da_push c da_push g_kinds! end end
 end
 
 #word-kind [*, addr | len] -> [* | class]
@@ -9809,86 +9846,169 @@ word word-kind
     end
 end
 
-#kinds-of [*] -> [* | kinds]
-# The current L2 buffer's words coloured by kind (made once a change):
-# locals (with's names, a named for, upto or range's, where they are
-# seen, the operands an :asm word declares), and the words naming macros,
-# :asm words and compile-time words.
-word kinds-of
-    g_kinds_buf @ cbuf == g_kinds_chg @ g_changes @ == and g_kinds @ 0 != and if g_kinds @ ret end
-    g_kinds @ 0 == if 64 da_new g_kinds! 64 da_new g_kinds_ct! end
-    g_kinds @ da_clear g_kinds! g_kinds_ct @ da_clear g_kinds_ct!
-    cbuf g_kinds_buf! g_changes @ g_kinds_chg!
-    analyse not if g_kinds @ ret end
-    0 _ll_ftoks g_ana_text @ g_ana_textn @ strlist_new 16 da_new 0 0
-    with toks ta tn locs blk i def in
-        while i @ toks @ ll_ntoks < do
-            toks @ i @ 4 ll_tok LK_WORD == if
-                ta @ tn @ toks @ i @ ll_text
-                with xa xn in
-                    xa @ xn @ "with" streq xa @ xn @ "let" streq or if
-                        blk @ locs @ strlist_len da_push blk swap !
-                        i i @ 1 + !
-                        while i @ toks @ ll_ntoks < if toks @ i @ 4 ll_tok LK_WORD == if ta @ tn @ toks @ i @ ll_text "in" streq not else 0 end else 0 end do
-                            locs @ ta @ tn @ toks @ i @ ll_text local-name strlist_push locs swap !
-                            toks @ i @ 0 ll_tok toks @ i @ 1 ll_tok HL_LOCAL kinds-add
-                            i i @ 1 + !
-                        end
-                        i i @ 1 + !
-                    elif "for upto range" xa @ xn @ word-in? if
-                        blk @ locs @ strlist_len da_push blk swap !
-                        i @ 2 + toks @ ll_ntoks < if toks @ i @ 1 + 4 ll_tok LK_WORD == ta @ tn @ toks @ i @ 2 + ll_text "in" streq and else 0 end
-                        if
-                            locs @ ta @ tn @ toks @ i @ 1 + ll_text strlist_push locs swap !
-                            toks @ i @ 1 + 0 ll_tok toks @ i @ 1 + 1 ll_tok HL_LOCAL kinds-add
-                            i i @ 3 + !
-                        else
-                            i i @ 1 + !
-                        end
-                    elif xa @ xn @ "macro" streq if
-                        # (its body: to the ;)
-                        while i @ toks @ ll_ntoks < if toks @ i @ 4 ll_tok LK_PUNCT == if ta @ tn @ toks @ i @ ll_text ";" streq not else 1 end else 0 end do i i @ 1 + ! end
-                        i i @ 1 + !
-                    elif "end again elif" xa @ xn @ word-in? if
-                        blk @ da_len if blk @ da_pop let b2 v in locs @ v 2 * da_truncate locs swap ! blk b2 ! end end
-                        i i @ 1 + !
-                    elif xa @ xn @ block-opener? xa @ xn @ "if" streq or if
-                        blk @ locs @ strlist_len da_push blk swap !
-                        "word struct cstruct cunion" xa @ xn @ word-in? def swap !
-                        i i @ 1 + !
-                    elif xa @ xn @ ":asm" streq if
-                        # (the operands it declares)
-                        toks @ i @ ll_asm_decl_end
-                        let j in
-                            j i @ - 2 - 0 max upto k in
-                                i @ 2 + k +
-                                let o in
-                                    ta @ tn @ toks @ o ll_asm_operand? if toks @ o 0 ll_tok toks @ o 1 ll_tok HL_LOCAL kinds-add end
-                                end
-                            end
-                            i j !
-                        end
-                    elif "const global sized_global field cfield extern callback import embed" xa @ xn @ word-in? if
-                        def 1 ! i i @ 1 + !
-                    else
-                        def @ if
-                            def 0 !
-                        elif locs @ xa @ xn @ local-use strlist_index_of 0 >= if
-                            toks @ i @ 0 ll_tok toks @ i @ 1 ll_tok HL_LOCAL kinds-add
-                        else
-                            xa @ xn @ word-kind
-                            let c in c if toks @ i @ 0 ll_tok toks @ i @ 1 ll_tok c kinds-add end end
-                        end
-                        i i @ 1 + !
+#kinds-run [*, from, to | show] -> [*, at | outside]
+# Goes through the words of the current L2 buffer from the offset FROM,
+# outside of every definition, up to TO: those that end after SHOW are put
+# in g_kinds, coloured by kind: locals (with's names, a named for, upto or
+# range's, where they are seen, the operands an :asm word declares), and the
+# words naming macros, :asm words and compile-time words.  Where it
+# stopped (a token's start, or the text's end), and whether that is outside
+# of every definition.
+word kinds-run
+    dup g_kinds_show!
+    let from to show in
+        0 _ll_ftoks g_ana_text @ g_ana_textn @ strlist_new 16 da_new 0 from ll_tok_index 0 max 0
+        g_kinds_safe @ da_last
+        with toks ta tn locs blk i def safe in
+            while i @ toks @ ll_ntoks < if toks @ i @ 0 ll_tok to < else 0 end do
+                # (a place to begin at, every 2000 bytes or so)
+                blk @ da_len locs @ strlist_len or def @ or not if
+                    toks @ i @ 0 ll_tok
+                    let at in
+                        at safe @ 2000 + >= if safe at ! g_kinds_safe @ at da_push g_kinds_safe! end
                     end
                 end
-            else
-                i i @ 1 + !
+                toks @ i @ 4 ll_tok LK_WORD == if
+                    ta @ tn @ toks @ i @ ll_text
+                    with xa xn in
+                        xa @ xn @ "with" streq xa @ xn @ "let" streq or if
+                            blk @ locs @ strlist_len da_push blk swap !
+                            i i @ 1 + !
+                            while i @ toks @ ll_ntoks < if toks @ i @ 4 ll_tok LK_WORD == if ta @ tn @ toks @ i @ ll_text "in" streq not else 0 end else 0 end do
+                                locs @ ta @ tn @ toks @ i @ ll_text local-name strlist_push locs swap !
+                                toks @ i @ 0 ll_tok toks @ i @ 1 ll_tok HL_LOCAL kinds-add
+                                i i @ 1 + !
+                            end
+                            i i @ 1 + !
+                        elif "for upto range" xa @ xn @ word-in? if
+                            blk @ locs @ strlist_len da_push blk swap !
+                            i @ 2 + toks @ ll_ntoks < if toks @ i @ 1 + 4 ll_tok LK_WORD == ta @ tn @ toks @ i @ 2 + ll_text "in" streq and else 0 end
+                            if
+                                locs @ ta @ tn @ toks @ i @ 1 + ll_text strlist_push locs swap !
+                                toks @ i @ 1 + 0 ll_tok toks @ i @ 1 + 1 ll_tok HL_LOCAL kinds-add
+                                i i @ 3 + !
+                            else
+                                i i @ 1 + !
+                            end
+                        elif xa @ xn @ "macro" streq if
+                            # (its body: to the ;)
+                            while i @ toks @ ll_ntoks < if toks @ i @ 4 ll_tok LK_PUNCT == if ta @ tn @ toks @ i @ ll_text ";" streq not else 1 end else 0 end do i i @ 1 + ! end
+                            i i @ 1 + !
+                        elif "end again elif" xa @ xn @ word-in? if
+                            blk @ da_len if blk @ da_pop let b2 v in locs @ v 2 * da_truncate locs swap ! blk b2 ! end end
+                            i i @ 1 + !
+                        elif xa @ xn @ block-opener? xa @ xn @ "if" streq or if
+                            blk @ locs @ strlist_len da_push blk swap !
+                            "word struct cstruct cunion" xa @ xn @ word-in? def swap !
+                            i i @ 1 + !
+                        elif xa @ xn @ ":asm" streq if
+                            # (the operands it declares)
+                            toks @ i @ ll_asm_decl_end
+                            let j in
+                                j i @ - 2 - 0 max upto k in
+                                    i @ 2 + k +
+                                    let o in
+                                        ta @ tn @ toks @ o ll_asm_operand? if toks @ o 0 ll_tok toks @ o 1 ll_tok HL_LOCAL kinds-add end
+                                    end
+                                end
+                                i j !
+                            end
+                        elif "const global sized_global field cfield extern callback import embed" xa @ xn @ word-in? if
+                            def 1 ! i i @ 1 + !
+                        else
+                            def @ if
+                                def 0 !
+                            elif locs @ xa @ xn @ local-use strlist_index_of 0 >= if
+                                toks @ i @ 0 ll_tok toks @ i @ 1 ll_tok HL_LOCAL kinds-add
+                            elif toks @ i @ 1 ll_tok show > if
+                                xa @ xn @ word-kind
+                                let c in c if toks @ i @ 0 ll_tok toks @ i @ 1 ll_tok c kinds-add end end
+                            end
+                            i i @ 1 + !
+                        end
+                    end
+                else
+                    i i @ 1 + !
+                end
             end
+            i @ toks @ ll_ntoks < if toks @ i @ 0 ll_tok else tn @ end
+            blk @ da_len locs @ strlist_len or def @ or not
+            locs @ strlist_free blk @ da_free
         end
-        locs @ strlist_free blk @ da_free
     end
-    g_kinds @
+end
+
+#kinds-forget [*] -> [*]
+# Nothing is known of the kinds of the words: another text is analysed.
+word kinds-forget
+    g_kinds @ 0 == if 64 da_new g_kinds! 1024 da_new g_kinds_ct! 64 da_new g_kinds_safe! end
+    g_kinds @ da_clear g_kinds! g_kinds_ct @ da_clear g_kinds_ct! g_kinds_safe @ da_clear 0 da_push g_kinds_safe!
+    g_kinds_from 0 ! g_kinds_to 0 !
+end
+
+#safe-index [* | offset] -> [* | i]
+# How many of the places in g_kinds_safe are at the offset or before it.
+word safe-index
+    0 g_kinds_safe @ da_len
+    let at lo hi in
+        while lo hi < do
+            lo hi + 2 /
+            let m in g_kinds_safe @ m da_get at <= if m 1 + lo! else m hi! end end
+        end
+        lo
+    end
+end
+
+#kinds-moved [*] -> [*]
+# After a change the analysis was moved by: the colours are to be found
+# again (those shown), but not where they can be found from, when the
+# definitions end where they did.
+word kinds-moved
+    g_kinds @ 0 == if ret end
+    cts-moved
+    g_kinds @ da_clear g_kinds! g_kinds_from 0 ! g_kinds_to 0 !
+    # (the places before the change, and those after it, moved)
+    ll_kept_from @ 16 - safe-index 1 max ll_kept_to @ 1 - safe-index
+    g_kinds_safe @ da_len
+    let before after n in
+        n after - 0 max da_new
+        let rest in
+            n after - 0 max upto after + g_kinds_safe @ swap da_get ll_kept_off @ + rest swap da_push drop end
+            g_kinds_safe @ before da_truncate g_kinds_safe!
+            rest da_len if
+                g_kinds_safe @ da_last rest 0 da_get 1 62 shl kinds-run
+                let at outside in
+                    outside at rest 0 da_get == and if
+                        # (it may have put the first there itself)
+                        rest da_len upto
+                            rest swap da_get
+                            dup g_kinds_safe @ da_last > if g_kinds_safe @ swap da_push g_kinds_safe! else drop end
+                        end
+                    end
+                end
+            end
+            rest da_free
+        end
+    end
+end
+
+#kinds-of [*, from | to] -> [* | kinds]
+# The coloured words of the current L2 buffer between the two offsets, and
+# more (found once a change).
+word kinds-of
+    let from to in
+        analyse not if g_kinds @ 0 == if kinds-forget end g_kinds @ ret end
+        g_kinds @ 0 == if kinds-forget end
+        from g_kinds_from @ >= to g_kinds_to @ <= and if g_kinds @ ret end
+        # (the lines around too: they are asked for next)
+        g_kinds @ da_clear g_kinds!
+        from 4000 - 0 max to 8000 +
+        let a b in
+            g_kinds_safe @ a safe-index 1 - da_get b a kinds-run drop
+            b max g_kinds_to! a g_kinds_from!
+        end
+        g_kinds @
+    end
 end
 
 #kinds-line [*, buf, line | len] -> [* | flag]
@@ -9897,8 +10017,8 @@ end
 word kinds-line
     let b l n in
         g_wordkinds @ b cbuf == and b l2-file? and not if 0 ret end
-        kinds-of l lstart
-        let ks ls in
+        l lstart dup dup n + kinds-of
+        let ls ks in
             # (the first that ends past the line's start)
             0 ks da_len 3 /
             with lo hi in
@@ -20062,11 +20182,24 @@ word first-word 2dup 32 index_of_byte dup 0 < if drop else nip end end
 
 #word-in? [*, list, list_len, word | word_len] -> [* | flag]
 # Whether the word is one of the list's (words between spaces).
+# (nothing allocated: the colours ask it of every word of a file)
 word word-in?
-    2swap split_ws
-    let a n sl in
-        0 sl strlist_len upto sl swap strlist_get a n streq or end
-        sl strlist_free
+    0
+    let la ln a n i in
+        n 0 == if 0 ret end
+        while i ln < do
+            la i + c@ 32 <= if
+                i 1 + i!
+            else
+                i
+                while dup ln < if la over + c@ 32 > else 0 end do 1 + end
+                let e in
+                    e i - n == if la i + n a n streq if 1 ret end end
+                    e i!
+                end
+            end
+        end
+        0
     end
 end
 

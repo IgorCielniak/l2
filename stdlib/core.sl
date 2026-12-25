@@ -1016,21 +1016,21 @@ pure
 pure
 
 #rol [*, x1 | x2] -> [* | x3]
-# x1 rotated left by x2 bits (mod 64).
-:asm rol {
-    mov rcx, [r12]         ; shift count
-    add r12, 8             ; pop
-    rol qword [r12], cl    ; rotate left
+# x1 rotated left by x2 bits (mod 64): the bits shifted out at the top come
+# back in at the bottom.
+# 0xf000000000000001 4 rol is 0x1f.
+:asm rol [*, x1:int:rax | x2:int:rcx] -> [* | x3:int:rax] {
+    rol rax, cl
 }
 ;
 pure
 
 #ror [*, x1 | x2] -> [* | x3]
-# x1 rotated right by x2 bits (mod 64).
-:asm ror {
-    mov rcx, [r12]         ; shift count
-    add r12, 8             ; pop
-    ror qword [r12], cl    ; rotate right
+# x1 rotated right by x2 bits (mod 64): the bits shifted out at the bottom
+# come back in at the top.
+# 0x1f 4 ror is 0xf000000000000001.
+:asm ror [*, x1:int:rax | x2:int:rcx] -> [* | x3:int:rax] {
+    ror rax, cl
 }
 ;
 pure

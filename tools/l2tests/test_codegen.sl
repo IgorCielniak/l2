@@ -276,7 +276,7 @@ word main 5 check puti cr -1 check puti cr 0 end
         out "10\n" assert-str= code 3 assert=
         src srcn "nr.asm" scratch-path "-O3 --emit-asm" compile
         "nr.asm" read-scratch "wr_check" "wr_main:" body
-        "syscall\nL_ir" assert-contains
+        "syscall\nw_main:" assert-contains
     end
 end
 
@@ -890,7 +890,18 @@ word line-address
     end
 end
 
-test "-O3: a loop's jumps are off 32-byte boundaries"
+#jump-target [*, a | n:int] -> [* | addr:int]
+# The hex number after the spaces a starts with ("  4004c0 <wr_NAME+0x2>").
+word jump-target
+    let a n in
+        0
+        while dup n < if a over + c@ 32 == else 0 end do 1 + end
+        a over + n rot - 2dup " " index_of dup 0 < if drop else nip end
+        "0x" 2swap str_cat parse_int drop
+    end
+end
+
+test "-O3: a tight loop starts at 32 bytes, its jumps are off 32-byte boundaries"
     # (the own assembler places them; the decoders of Intel's processors up to
     # the 9th generation are slow for one that crosses or ends at a boundary)
     "lj.sl" LOOP_JUMPS write-scratch
@@ -905,10 +916,17 @@ test "-O3: a loop's jumps are off 32-byte boundaries"
             let a n at in
                 a at + n at - 10 split_char
                 let sl in
-                    1 0
-                    let i jumps in
+                    1 0 1 62 shl
+                    let i jumps head in
                         while sl i strlist_get line-address 0 >= do
                             sl i strlist_get "\tj" contains? if
+                                # (its target: NAME's hex number after the mnemonic's column)
+                                sl i strlist_get 2dup "\tj" index_of
+                                let l ln at in
+                                    l at + ln at - 2dup " " index_of
+                                    let m mn sp in m sp + mn sp - jump-target end
+                                    dup sl i strlist_get line-address < if head min head! else drop end
+                                end
                                 sl i strlist_get line-address sl i 1 + strlist_get line-address
                                 let from to in
                                     to 0 >= if
@@ -924,10 +942,44 @@ test "-O3: a loop's jumps are off 32-byte boundaries"
                             i 1 + i!
                         end
                         jumps 8 assert>
+                        # (its head: a loop with no call and no loop in it)
+                        head 32 % 0 assert=
                     end
                     sl strlist_free
                 end
             end
         end
+    end
+end
+
+# (each given &sq: a copy, sq's code in its loop)
+test "-O3: a word that runs another by its address has no call of it in its loop"
+    "each.sl" "import stdlib.sl
+word sq dup * end
+word each let a n f in 0 0 while dup n < do dup 8 * a + @ f call rot + swap 1 + end drop end end noinline
+word main 800 alloc let a in a 100 &sq each puti cr a 800 free end 0 end
+" write-scratch
+    let src srcn in
+        src srcn "each.asm" scratch-path "-O3 --emit-asm" compile
+        "each.asm" read-scratch
+        let a n in
+            a n "wr_each_5b_26sq_5d" "w_main:" body 2dup "imul" assert-contains
+            "call" count_of 0 assert=
+        end
+    end
+end
+
+# (its table's jump at the end of each case that has no call)
+test "-O3: the cases of a match in a loop go on through its table"
+    "vm.sl" "import stdlib.sl
+word vm let p n in 0 0 while dup n < do dup p + c@ match
+    [0] => swap 1 + swap [1] => swap 2 * swap [2] => swap 3 - swap [3] => swap 7 bxor swap
+    [4] => over puti [5] => swap neg swap [_] => 1 + end 1 + end drop end end noinline
+word main argc if \"abc\" vm puti cr end 0 end
+" write-scratch
+    let src srcn in
+        src srcn "vm.asm" scratch-path "-O3 --emit-asm" compile
+        "vm.asm" read-scratch
+        "wr_vm" "w_main:" body "jmp r11" count_of 6 assert>=
     end
 end

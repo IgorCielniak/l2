@@ -60,82 +60,124 @@ import float.sl
 #  Parsing a placeholder
 # ---------------------------------------------------------------------------
 
-#__fmt_at [*, fa:ptr, fl:int | i:int] -> [* | byte:byte]
-# The byte at index i of the format, or -1 past its end.
-word __fmt_at
-    dup rot >= if 2drop -1 else + c@ end
-end
-
-#__fmt_flag_bit [* | byte:byte] -> [* | bit:int]
-# The bit a flag character stands for: 1 '-', 2 '0', 4 '+', 8 ' ', 16 '#';
-# 0 for any other byte.
-word __fmt_flag_bit
-    match
-        ['-'] => 1
-        ['0'] => 2
-        ['+'] => 4
-        [' '] => 8
-        ['#'] => 16
-        [_] => 0
-    end
-end
-
-#__fmt_digit? [* | byte:byte] -> [* | flag:flag]
-# 1 when byte is an ASCII digit, else 0.
-word __fmt_digit? dup 48 >= swap 57 <= and end
-
-#__fmt_modifier? [* | byte:byte] -> [* | flag:flag]
-# The C length modifiers: h l L q j z t.
-word __fmt_modifier?
-    match
-        ['h' | 'l' | 'L' | 'q' | 'j' | 'z' | 't'] => 1
-        [_] => 0
-    end
-end
-
 #__fmt_parse [*, fa:ptr, fl:int | i:int] -> [*, next:int, conv:int, opts:int, width:int | prec:int]
 # Reads the placeholder whose text starts at index i, just after its '%':
 # the flags (a bit set: 1 '-', 2 '0', 4 '+', 8 ' ', 16 '#'), the width (0
-# when absent, -2 for '*'), the precision (-1 when absent, -2 for '*') and
-# the conversion letter (0 when the format ends first); next is the index
-# after the placeholder.
-word __fmt_parse
-    0 0 -1 with fa fl i opts width prec in
-        begin
-            fa @ fl @ i @ __fmt_at __fmt_flag_bit
-            dup 0 == if drop break end
-            opts @ bor opts swap !
-            i i @ 1 + !
-        again
-        fa @ fl @ i @ __fmt_at 42 == if
-            width -2 ! i i @ 1 + !
-        else
-            while fa @ fl @ i @ __fmt_at __fmt_digit? do
-                width @ 10 * fa @ fl @ i @ __fmt_at 48 - + 16777216 min width swap !
-                i i @ 1 + !
-            end
-        end
-        fa @ fl @ i @ __fmt_at 46 == if
-            i i @ 1 + !
-            fa @ fl @ i @ __fmt_at 42 == if
-                prec -2 ! i i @ 1 + !
-            else
-                prec 0 !
-                while fa @ fl @ i @ __fmt_at __fmt_digit? do
-                    prec @ 10 * fa @ fl @ i @ __fmt_at 48 - + 16777216 min prec swap !
-                    i i @ 1 + !
-                end
-            end
-        end
-        while fa @ fl @ i @ __fmt_at __fmt_modifier? do i i @ 1 + ! end
-        i @ fl @ < if
-            i @ 1 + fa @ i @ + c@
-        else
-            i @ 0
-        end
-        opts @ width @ prec @
-    end
-end
+# when absent, -2 for '*'), the precision (-1 when absent, -2 for '*'), C's
+# length modifiers (h l L q j z t: passed over) and the conversion letter
+# (0 when the format ends first); next is the index after the placeholder.
+# (A width or a precision is 16777216 at most.)
+:asm __fmt_parse [*, fa:ptr:rdi, fl:int:rcx | i:int:rsi] -> [*, next:int:rsi, conv:int:rax, opts:int:r8, width:int:r9 | prec:int:r10] {
+    xor r8d, r8d
+    xor r9d, r9d
+    mov r10, -1
+    xor eax, eax
+.flags:
+    cmp rsi, rcx
+    jge .ended
+    movzx eax, byte [rdi + rsi]
+    cmp eax, '0'
+    ja .number                     ; most: no flag, no width
+    mov edx, 1
+    cmp eax, '-'
+    je .flag
+    mov edx, 2
+    cmp eax, '0'
+    je .flag
+    mov edx, 4
+    cmp eax, '+'
+    je .flag
+    mov edx, 8
+    cmp eax, ' '
+    je .flag
+    mov edx, 16
+    cmp eax, '#'
+    jne .number
+.flag:
+    or r8d, edx
+    inc rsi
+    jmp .flags
+.number:
+    cmp eax, '*'
+    jne .width
+    mov r9, -2
+    jmp .next
+.width:
+    lea edx, [rax - 48]
+    cmp edx, 10
+    jae .point
+    lea r9, [r9 + r9*4]
+    lea r9, [rdx + r9*2]
+    cmp r9, 16777216
+    jbe .next_digit
+    mov r9d, 16777216
+.next_digit:
+    inc rsi
+    cmp rsi, rcx
+    jge .ended
+    movzx eax, byte [rdi + rsi]
+    jmp .width
+.next:
+    inc rsi
+    cmp rsi, rcx
+    jge .ended
+    movzx eax, byte [rdi + rsi]
+.point:
+    cmp eax, '.'
+    jne .modifiers
+    xor r10d, r10d
+    inc rsi
+    cmp rsi, rcx
+    jge .ended
+    movzx eax, byte [rdi + rsi]
+    cmp eax, '*'
+    jne .precision
+    mov r10, -2
+    jmp .modifier
+.precision:
+    lea edx, [rax - 48]
+    cmp edx, 10
+    jae .modifiers
+    lea r10, [r10 + r10*4]
+    lea r10, [rdx + r10*2]
+    cmp r10, 16777216
+    jbe .precision_digit
+    mov r10d, 16777216
+.precision_digit:
+    inc rsi
+    cmp rsi, rcx
+    jge .ended
+    movzx eax, byte [rdi + rsi]
+    jmp .precision
+.modifiers:
+    cmp eax, 'h'
+    je .modifier
+    cmp eax, 'l'
+    je .modifier
+    cmp eax, 'L'
+    je .modifier
+    cmp eax, 'q'
+    je .modifier
+    cmp eax, 'j'
+    je .modifier
+    cmp eax, 'z'
+    je .modifier
+    cmp eax, 't'
+    jne .letter
+.modifier:
+    inc rsi
+    cmp rsi, rcx
+    jge .ended
+    movzx eax, byte [rdi + rsi]
+    jmp .modifiers
+.letter:
+    inc rsi
+    jmp .done
+.ended:
+    xor eax, eax
+.done:
+}
+;
 
 #__fmt_conv_cells [* | conv:int] -> [* | cells:int]
 # The argument cells a conversion letter takes.
@@ -202,16 +244,6 @@ word __fmt_padded
     end
 end
 
-#__fmt_ndigits [*, n | base:int] -> [* | count:int]
-# The number of digits of the unsigned n in base.
-word __fmt_ndigits
-    1 -rot
-    let base in
-        while dup base u>= do base u/ swap 1 + swap end
-        drop
-    end
-end
-
 #__fmt_put_digits [*, sb:ptr, n, base:int | upper:flag] -> [* | sb:ptr]
 # Appends the digits of the unsigned n in base, in upper case when upper
 # is nonzero.
@@ -221,7 +253,7 @@ word __fmt_put_digits
     # value, not an address)
     if 55 else 87 end
     let sb n base letter in
-        n base __fmt_ndigits
+        n base _digits_len
         let count in
             sb count strbuf_reserve drop
             sb strbuf_data sb strbuf_len + dup n base 0 uint>buf drop
@@ -292,7 +324,7 @@ word __fmt_number
         conv @ opts @ n @ __fmt_prefix
         conv @ __fmt_base
         let sign pa pl base in
-            width @ n @ base __fmt_ndigits - pl - sign 0 != - 0 max
+            width @ n @ base _digits_len - pl - sign 0 != - 0 max
             let pad in
                 opts @ 1 band not opts @ 2 band not and if
                     sb @ 32 pad __fmt_repeat drop
@@ -417,6 +449,20 @@ word _fmt_into
             dup 0 > if sb @ fa @ i @ + 2 pick strbuf_append drop end
             i @ + i swap !
             i @ fl @ < if
+                # (a plain %d or %s, as most are, at once)
+                i @ 1 + fl @ < if fa @ i @ 1 + + c@ else 0 end
+                dup 'd' == if
+                    drop
+                    sb @ n @ k @ 1 __fmt_arg strbuf_append_int drop
+                    k 1 +! i 2 +!
+                    continue
+                end
+                's' == if
+                    n @ k @ 0 __fmt_arg n @ k @ 1 + 1 __fmt_arg
+                    sb @ -rot strbuf_append drop
+                    k 2 +! i 2 +!
+                    continue
+                end
                 i @
                 fa @ fl @ i @ 1 + __fmt_parse
                 with start next conv opts width prec in

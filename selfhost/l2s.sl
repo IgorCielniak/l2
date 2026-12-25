@@ -924,14 +924,188 @@ word drop-commented-args
     end
 end
 
+# What mem-move reads: the region, the memfd it goes to, and PAGEMAP_SCAN's
+# request (struct pm_scan_arg) with the runs of pages it found.
+struct MemMove
+    field base ptr
+    field fd int
+    field pagemap int
+    field size int
+    field flags int
+    field start ptr
+    field end ptr
+    field walk_end ptr
+    field vec ptr
+    field vec_len int
+    field max_pages int
+    field inverted int
+    field mask int
+    field anyof int
+    field returned int
+    field runs 8 12288      # (start, end, what they are), 4096 of them
+end
+
+#mem-move [* | m:MemMove] -> [* | ok:flag]
+# The region's pages in use written to the memfd, then the memfd mapped
+# in the region's place (0: nothing done, the memfd cannot take them; 2: it
+# could not be mapped).  In one piece of assembly that writes no memory of
+# the region: the stacks of what runs may be there.  (The offsets are
+# MemMove's.)
+:asm mem-move [* | m:MemMove:rdi] -> [* | ok:rax] {
+    push rbx
+    push rbp
+    push r14
+    push r15
+    mov rbx, rdi
+.scan:
+    mov eax, 16                 ; ioctl(pagemap, PAGEMAP_SCAN, &size)
+    mov rdi, [rbx + 16]
+    mov esi, 0xC0606610
+    lea rdx, [rbx + 24]
+    syscall
+    test rax, rax
+    js .no
+    mov r14, rax
+    lea r15, [rbx + 120]
+.run:
+    test r14, r14
+    jz .scanned
+    mov rbp, [r15]
+.write:
+    mov rdx, [r15 + 8]
+    sub rdx, rbp
+    jbe .written
+    mov eax, 18                 ; pwrite64
+    mov rdi, [rbx + 8]
+    mov rsi, rbp
+    mov r10, rbp
+    sub r10, [rbx]
+    syscall
+    test rax, rax
+    jle .no
+    add rbp, rax
+    jmp .write
+.written:
+    add r15, 24
+    dec r14
+    jmp .run
+.scanned:
+    mov rax, [rbx + 56]         ; (as far as the runs had room for)
+    cmp rax, [rbx + 48]
+    jae .map
+    cmp rax, [rbx + 40]
+    jbe .no
+    mov [rbx + 40], rax
+    jmp .scan
+.map:
+    xor ebp, ebp                ; (four views, one after the other: see heap-init)
+    xor r9d, r9d
+    mov r14, 0x34f800000
+    mov edx, 3
+.view:
+    mov eax, 9                  ; mmap(MAP_SHARED | MAP_FIXED)
+    mov rdi, [rbx]
+    add rdi, r9
+    mov rsi, r14
+    mov r10d, 0x11
+    mov r8, [rbx + 8]
+    syscall
+    test rax, rax
+    js .lost
+    inc ebp
+    mov edx, 3
+    cmp ebp, 2
+    je .data
+    ja .heap
+    mov r9, 0x34f800000
+    mov r14d, 0x10000000
+    mov edx, 7
+    jmp .view
+.data:
+    mov r9, 0x35f800000
+    mov r14d, 0x40000000
+    jmp .view
+.heap:
+    cmp ebp, 3
+    ja .done
+    mov r9, 0x39f800000
+    mov r14, 0x400000000
+    jmp .view
+.done:
+    mov eax, 1
+    jmp .out
+.lost:
+    mov eax, 2
+    jmp .out
+.no:
+    xor eax, eax
+.out:
+    pop r15
+    pop r14
+    pop rbp
+    pop rbx
+}
+;
+
+#mem-share [*] -> [*]
+# The region, private so far (mem-fd -2: pages of its own cost less than a
+# memfd's, and large tables have large ones), shared through a memfd: for
+# the helper calling C functions at compile time, and before compile-time
+# code maps memory or starts a thread.
+word mem-share
+    mem-fd @ -2 != if ret end
+    mem-fd -1 !
+    0 MemMove.size 3 0x22 -1 0 syscall.mmap
+    dup 0 < if drop ret end
+    "l2s\0" drop 1 syscall.memfd_create
+    mem-pagemap
+    let m:MemMove fd pm in
+        fd 0 >= pm 0 >= and if fd 0x79f800000 syscall.ftruncate 0 == else 0 end if
+            l2s-base @ m.base! fd m.fd! pm m.pagemap!
+            96 m.size! l2s-base @ m.start! l2s-base @ 0x79f800000 + m.end!
+            m MemMove.runs.offset + m.vec! 4096 m.vec_len!
+            # (PAGE_IS_PRESENT and PAGE_IS_SWAPPED)
+            0x18 m.anyof! 0x18 m.returned!
+            m mem-move
+            dup 2 == if 2 "l2s: cannot map memory\n" syscall.write drop 1 exit end
+            if mem-fd fd ! tables-guard end
+        end
+        pm 0 >= if pm syscall.close drop end
+        fd 0 >= mem-fd @ 0 < and if fd syscall.close drop end
+        m MemMove.size syscall.munmap drop
+    end
+end
+
+#mem-pagemap [*] -> [* | fd:int]
+# This process's page map (below 0: none).
+word mem-pagemap "/proc/self/pagemap\0" drop 0x80000 0 syscall.open end
+
+#mem-shareable? [*] -> [* | flag:flag]
+# mem-share can find the pages in use: the kernel has PAGEMAP_SCAN (Linux
+# 6.7) and /proc is there.
+word mem-shareable?
+    mem-pagemap
+    dup 0 < if drop 0 ret end
+    14 8 * alloc
+    let pm q in
+        q 112 0 fill-bytes
+        q 96 ! q 16 + 0x400000 ! q 24 + 0x401000 ! q 80 + 0x18 !
+        pm 0xC0606610 q syscall.ioctl 0 >=
+        q 112 free
+        pm syscall.close drop
+    end
+end
+
 word heap-init
-    # (shared through a memfd, for the helper calling C functions at
-    # compile time; private when it cannot be)
+    # (private when it can be shared later: see mem-share; else shared
+    # through a memfd, for the helper calling C functions at compile time;
+    # private when it cannot be)
     # (--repl: private, each input's process a copy of the prompt's)
     0
     argc for argv argc r@ - 8 * + @ dup strlen "--repl" s= or end
-    argv @ 1 syscall.memfd_create
-    let repl fd in
+    dup if 0 else mem-shareable? end
+    dup if -1 else argv @ 1 syscall.memfd_create end
+    let repl later fd in
         fd 0 >= repl and if fd syscall.close drop -1 fd! end
         fd 0 >= if
             fd 0x79f800000 syscall.ftruncate 0 != if fd syscall.close drop -1 fd! end
@@ -963,11 +1137,22 @@ word heap-init
                     2 "l2s: cannot map memory\n" syscall.write drop
                     1 exit
                 end
-                mem-fd -1 !
+                mem-fd later if -2 else -1 end !
+                later if tables-huge end
             end
             tables-guard
         end
     end
+end
+
+#tables-huge [*] -> [*]
+# The tables a big program fills in large pages past their first 4 MiB
+# (a page costs as much as ten small ones, of its 512).
+word tables-huge
+    ct-heap 0x400000 + 0x7f800000 14 syscall.madvise drop
+    code 0x400000 + 0x7f800000 14 syscall.madvise drop
+    srcbuf 0x400000 + 0x3f800000 14 syscall.madvise drop
+    cl-tab 0x400000 + 0x3800000 14 syscall.madvise drop
 end
 
 inline :asm cur [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x0] } ;          # the next byte of the source
@@ -1291,9 +1476,8 @@ end
 
 word type
     let a n in
-        n for
-            a n + r@ - c@ emit
-        end
+        obuf @ on @ + a n memmove
+        on on @ n + !
     end
 end
 
@@ -2402,6 +2586,52 @@ word file-read
             end
             fd syscall.close drop
             buf got
+        end
+    end
+end
+
+#np-msort [*, recs, n:int, size:int | le] -> [*]
+# The n records of size bytes at recs sorted, stably (a merge sort; le
+# [*, x | y] -> [* | flag] the records' order, by address).
+word np-msort
+    let recs n size le in
+        n 2 < if ret end
+        n size * halloc
+        recs 1
+        let tmp src w in
+            while w n < do
+                0
+                let lo in
+                    while lo n < do
+                        lo w + n min lo w 2 * + n min
+                        let mid hi in
+                            lo mid lo
+                            let i j k in
+                                while k hi < do
+                                    j hi >= if
+                                        1
+                                    else
+                                        i mid < if
+                                            src i size * + src j size * + le call
+                                        else 0 end
+                                    end
+                                    if
+                                        tmp k size * + src i size * + size memcpy 2drop i 1 + i!
+                                    else
+                                        tmp k size * + src j size * + size memcpy 2drop j 1 + j!
+                                    end
+                                    k 1 + k!
+                                end
+                            end
+                        end
+                        lo w 2 * + lo!
+                    end
+                end
+                # (the merged run back where the next merge reads it)
+                src tmp n size * memcpy 2drop
+                w 2 * w!
+            end
+            tmp hfree
         end
     end
 end
@@ -4297,38 +4527,46 @@ word fx-asm-reads
     end
 end
 
-#fx-same-label [*, op | op] -> [* | flag:flag]
-# The same label (one of the compiler's, a number, or one
-# named).
-word fx-same-label
-    let o:LogOp p:LogOp in
-        o.n@ 0 == p.n@ 0 == and if o.a@ p.a@ == ret end
-        o.n@ 0 == p.n@ 0 == or if 0 ret end
-        o.a@ o.n@ p.a@ p.n@ s=
-    end
-end
-
 #fx-find [*, ops, n:int, i:int | kind] -> [* | index+1]
 # The op of that kind with the label (or loop) of
 # op i (0: none).
-word fx-find
-    let ops n i k in
-        ops i LogOp.[]
-        let o:LogOp in
-            0
-            let j in
-                while j n < do
-                    ops j LogOp.[]
-                    let p:LogOp in
-                        p.kind@ k == if o p fx-same-label else 0 end if j 1 + ret end
-                    end
-                    j 1 + j!
-                end
-            end
-            0
-        end
-    end
-end
+# (LogOp's kind at 0, a at 8, n at 16)
+:asm fx-find [*, ops:ptr:rsi, n:int:rcx, i:int:rdx | kind:int:rdi] -> [* | j:int:rax] {
+    imul rdx, rdx, 48
+    mov r8, [rsi + rdx + 8]
+    mov r9, [rsi + rdx + 16]
+    xor eax, eax
+.next:
+    cmp rax, rcx
+    jge .none
+    inc rax
+    cmp [rsi], rdi
+    jne .no
+    cmp [rsi + 16], r9
+    jne .no
+    mov r10, [rsi + 8]
+    cmp r10, r8
+    je .done
+    ; (a name: its text)
+    mov rdx, r9
+.char:
+    test rdx, rdx
+    jle .none_left
+    mov r11b, [r10 + rdx - 1]
+    cmp r11b, [r8 + rdx - 1]
+    jne .no
+    dec rdx
+    jnz .char
+    jmp .done
+.none_left:
+.no:
+    add rsi, 48
+    jmp .next
+.none:
+    xor eax, eax
+.done:
+}
+;
 
 #ct-def? [* | entry:Entry] -> [* | flag:flag]
 # An immediate or compile-only word (not one made so by what it calls).
@@ -7756,16 +7994,6 @@ word dg-split
 end
 
 inline :asm pend-on [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44d8] } ;     # pend-make's report (1: being made)
-# The place text-origin's walk of the parser's file reached (text, file,
-# prefixes put, offset, code points, line, column)
-inline :asm to-t [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44a0] } ;
-inline :asm to-f [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44a8] } ;
-inline :asm to-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44b0] } ;
-inline :asm to-i [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44b8] } ;
-inline :asm to-off [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44c0] } ;
-inline :asm to-ln [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44c8] } ;
-inline :asm to-col [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44d0] } ;
-
 #retry-note [*] -> [*]
 # The note of a chain of recovery attempts that reached its limit, once.
 word retry-note
@@ -11652,8 +11880,6 @@ word root-cimport-size
             e i > if e i - 1 + + end
         end
         src-free osrc ! pool-free opool ! ains-n oains !
-        # (the texts after it gone: text-origin's place too)
-        to-t 0 !
     end
 end
 
@@ -12143,10 +12369,7 @@ word drop-unused-macros
                             p.next@ p!
                         end
                         k 1 == if
-                            # (its file the parser's meanwhile: text-origin
-                            # goes on from the macro before it)
-                            file @ file e def-name-at addr-file !
-                            e def-record file rot !
+                            e def-record
                             let rec in
                                 0 e.seen!
                                 map-make
@@ -12925,6 +13148,9 @@ global dfr-tab8     # the 8 texts dfr-ahead? read last (DeferText)
 global dfr-rr       # the one taken next
 global dfr-names    # the scan's names of with and let blocks (Text)
 global dfr-nn
+global dfr-clear    # the last scan from a scope outside any found no defer from
+global dfr-clear-to # here to here, in the text
+global dfr-clear-in # that ends here
 global dfr-sstk     # the scan's blocks, a byte each: 1 a scope
 global dfr-force    # the next scope has a defer whatever its text: 1 an arena-scope's, 2 compile-time code's
 global dfb-tab      # the defers' bodies to check (DeferBody)
@@ -12974,6 +13200,9 @@ end
 # The word `defer` is somewhere from the token on, in what is left of the
 # expansions it is in or in the source (a scope's scan is needed).
 word dfr-ahead?
+    src-end @ dfr-clear-in @ == mdepth @ 0 == and if
+        cur @ dup dfr-clear @ >= swap dfr-clear-to @ <= and if 0 ret end
+    end
     cur @ src-end @ mdepth @
     let c e d in
         while d 47 shr 0 > do
@@ -13123,12 +13352,17 @@ end
 word dfr-scan
     dfr-sstk @ 0 == if "dfr-sstk" grow-table dfr-sstk! end
     0 dfr-nn!
+    cur @ src-end @ mdepth @ 0
     lex-keep
     0 0 0 0 0 -1
-    let st depth sd has cond thr elm in
+    let c0 e0 d0 any st depth sd has cond thr elm in
         begin
             token
             tok-len @ 0 == if break end
+            scan-word? not if
+                thr 0 == if dfr-throws? if 1 thr! end end
+                continue
+            end
             "elif" tok= if depth elm! continue end
             "if" tok= if
                 elm depth == if -1 elm! continue end
@@ -13142,6 +13376,7 @@ word dfr-scan
                 continue
             end
             "defer" tok= if
+                1 any!
                 sd 0 == if 1 has! depth 0 > if 1 cond! end end
                 dfr-sstk @ depth + 0 c! depth 1 + depth!
                 continue
@@ -13162,6 +13397,10 @@ word dfr-scan
             end
             thr 0 == if dfr-throws? if 1 thr! end end
         again
+        # (nor is one in the scopes in it: they are not scanned)
+        any d0 mdepth @ bor bor 0 == src-end @ e0 == and if
+            c0 dfr-clear! cur @ dfr-clear-to! e0 dfr-clear-in!
+        end
         st lex-back
         has cond thr
     end
@@ -13359,6 +13598,7 @@ word dfr-scope-open
             dsc-word @ s.outer! dfr-text s.end.addr over ! 2drop
             kind 0 == if dsc-n @ dsc-word! end
             1 dsc-n+!
+            dsc-n @ 1 == if 0 dfr-clear-in! end
             dfr-force @ dup if
                 0 dfr-force!
                 dfr-scan
@@ -25839,14 +26079,18 @@ end
 
 # ---- Lists
 
-#list-make [*] -> [* | list:List]
-word list-make
+#list-sized [* | room:int] -> [* | list:List]
+# An empty list with room for that many values.
+word list-sized
     List.size ct-alloc
-    let l:List in
-        0 l.count! 8 l.room! 128 ct-alloc l.items!
+    let n l:List in
+        0 l.count! n l.room! n Value.size * ct-alloc l.items!
         l
     end
 end
+
+#list-make [*] -> [* | list:List]
+word list-make 8 list-sized end
 
 #list-push [*, list:List, kind:int | payload] -> [*]
 word list-push
@@ -28296,6 +28540,7 @@ end
 # The heap's bounds, its list of free ranges, the trap's stacks and the
 # trap (at code-limit + 0x200).
 word cth-init
+    mem-share
     cth-block @ 0 == if
         cth-block 0x60000 zero-pages !
         cth-free "cth-free" grow-table !
@@ -32325,12 +32570,18 @@ word bo-find
     end
 end
 
+global bo-mask     # a bit for the first byte and length of each word there
+
+#bo-bit [*, addr:ptr | n:int] -> [* | bit:int]
+word bo-bit 5 * swap c@ + 63 band 1 swap shl end
+
 #scan-word? [*] -> [* | flag:flag]
-# The token may be one the scans ahead for an end look at (with-end-check's
-# and ct-word-ahead?'s): it starts and is as long as one of their words (a
-# bit for each length), or there are words of ct-parser-register-block-opener's.
+# The token may be one the scans ahead for an end look at (with-end-check's,
+# ct-word-ahead?'s and dfr-scan's): it starts and is as long as one of their
+# words (a bit for each length), or as one of
+# ct-parser-register-block-opener's.
 word scan-word?
-    bo-names @ if 1 ret end
+    tok @ tok-len @ bo-bit bo-mask @ band if 1 ret end
     tok-len @ 12 > if 0 ret end
     tok @ c@
         match
@@ -32346,6 +32597,7 @@ word scan-word?
             ['b'] => 0x20
             ['s'] => 0x40
             ['p'] => 0x100
+            ['t'] => 0x8
             ['o'] => 0x100
             [':'] => 0x10
             ['['] => 0x2
@@ -32361,7 +32613,7 @@ end
 # block that `end` closes, as the scans ahead for an `end` count it.
 word block-opener?
     lang-block? if 1 ret end
-    bo-names @ 0 == if 0 ret end
+    tok @ tok-len @ bo-bit bo-mask @ band 0 == if 0 ret end
     tok @ tok-len @ bo-find 0 >=
 end
 
@@ -32369,6 +32621,7 @@ word b-block-opener
     "ct-parser-register-block-opener" "name" cpop-nonempty str-text
     let a n in
         a n bo-find 0 >= if ret end
+        a n bo-bit bo-mask @ bor bo-mask!
         bo-names @ 0 == if 1032 halloc dup 0 ! bo-names swap ! end
         # (as many as given: room for twice as many at 64, 128, ...)
         bo-names @ @ dup 64 >= over dup 1 - band 0 == and if
@@ -34803,10 +35056,18 @@ struct RecPoint
     field col int
 end
 
-# Where an origin's walk of a text is (ow-tab).
+# The marks of a file's text (ow-tab): a place for each 256 bytes of it
+# the walks of text-origin passed.
 struct OriginWalk
     field text ptr
     field prefixes int      # the prefixes put in the texts then (ains-n)
+    field count int
+    field room int
+    field marks ptr
+end
+
+# A place of a text: the byte, its code points, line and column.
+struct OriginMark
     field at int
     field off int
     field line int
@@ -39597,6 +39858,7 @@ word helper-init
     helper-in @ helper-hook @ or if
         ret
     end
+    mem-share
     mem-fd @ 0 < if
         "cannot call C functions at compile time: l2s's memory cannot be shared" fail-tok
     end
@@ -41537,7 +41799,7 @@ word ains-at
     dup ains-n @ < if ains-tab @ swap Text.[] Text.at@ else drop -1 end
 end
 
-global ow-tab   # where text-origin's walks of the texts are, by the text's address (64 OriginWalk)
+global ow-tab   # the marks of the files' texts, by the text's address (64 OriginWalk)
 
 #ow-slot [* | text] -> [* | slot:OriginWalk]
 word ow-slot
@@ -41545,28 +41807,113 @@ word ow-slot
     0x9e3779b97f4a7c15 * 58 shr ow-tab @ swap OriginWalk.[]
 end
 
-#origin-walk [*, text, i:int, off:int, ln:int | col:int] -> [*]
-# The walk of the text is there.
-word origin-walk
-    let t i off ln col in
-        t ow-slot let q:OriginWalk in
-            t q.text! ains-n @ q.prefixes! i q.at! off q.off! ln q.line! col q.col!
+#ow-forget [* | text:ptr] -> [*]
+# A file's text put at that address: the marks of one there before gone.
+word ow-forget
+    dup ow-slot
+    let t q:OriginWalk in
+        q.text@ t == if 0 q.text! end
+    end
+end
+
+#ow-marks [* | text:ptr] -> [* | walk:OriginWalk]
+# The marks of a file's text: the one of its start at least (0: the text
+# is no file's).
+word ow-marks
+    dup srcbuf >= over src-free @ < and not if drop 0 ret end
+    dup ow-slot
+    let t q:OriginWalk in
+        q.text@ t != q.prefixes@ ains-n @ != or if
+            t q.text! ains-n @ q.prefixes!
+            q 0 0 1 1 ow-mark-first
+        end
+        q
+    end
+end
+
+#ow-mark-first [*, walk:OriginWalk, at:int, off:int, line:int | col:int] -> [*]
+# The walk's one mark: its text's start.
+word ow-mark-first
+    let q:OriginWalk at off ln col in
+        0 q.count!
+        q at off ln col ow-mark
+    end
+end
+
+#ow-mark [*, walk:OriginWalk, at:int, off:int, line:int | col:int] -> [*]
+# The place the walk of the text reached: the mark of each 256 bytes up to
+# it that has none.
+word ow-mark
+    let q:OriginWalk at off ln col in
+        while q.count@ 8 shl at <= do
+            q.count@ q.room@ == if
+                q.room@ 2 * 64 max q.room!
+                q.marks@ q.room@ OriginMark.size * hrealloc q.marks!
+            end
+            q.marks@ q.count@ OriginMark.[]
+            let m:OriginMark in
+                at m.at! off m.off! ln m.line! col m.col!
+            end
+            q.count@ 1 + q.count!
         end
     end
 end
 
-#origin-walked [*, text | start:int] -> [*, col:int, ln:int, off:int | i:int]
-# Where the walk to the place starts: where the last one was, when it is
-# before it.
-word origin-walked
-    let t s in
-        t ow-slot let q:OriginWalk in
-            q.text@ t == q.prefixes@ ains-n @ == and q.at@ s <= and if
-                q.col@ q.line@ q.off@ q.at@
-            else 1 1 0 0 end
+#ow-near [*, walk:OriginWalk | at:int] -> [* | mark:OriginMark]
+# The last mark at or before the byte.
+word ow-near
+    0 max
+    let q:OriginWalk at in
+        q.marks@ at 8 shr q.count@ 1 - min OriginMark.[]
+        let m:OriginMark in
+            # (one after the byte: past a prefix the byte is in)
+            while m.at@ at > do m OriginMark.size - m! end
+            m
         end
     end
 end
+
+#text-walk [*, addr:ptr, end:ptr, off:int, line:int | col:int] -> [*, addr:ptr, off:int, line:int | col:int]
+# The code points, line and column at the end address, from those at
+# addr (it stops at a NUL): LF, CRLF and a lone CR each end a line; a CR
+# is no column.
+:asm text-walk [*, addr:ptr:rdi, end:ptr:rsi, off:int:rdx, line:int:rcx | col:int:r8] -> [*, addr:ptr:rdi, off:int:rdx, line:int:rcx | col:int:r8] {
+    cmp rdi, rsi
+    jae .done
+.next:
+    movzx eax, byte [rdi]
+    cmp eax, 13
+    jbe .low
+    mov r9d, eax
+    and r9d, 0xc0
+    cmp r9d, 0x80
+    je .step
+    inc r8
+.count:
+    inc rdx
+.step:
+    inc rdi
+    cmp rdi, rsi
+    jb .next
+    jmp .done
+.low:
+    je .cr
+    cmp eax, 10
+    je .line
+    test eax, eax
+    jz .done
+    inc r8
+    jmp .count
+.cr:
+    cmp byte [rdi + 1], 10
+    je .count
+.line:
+    inc rcx
+    mov r8d, 1
+    jmp .count
+.done:
+}
+;
 
 #text-origin [*, text-addr:ptr, path:ptr, start:int | end:int] -> [* | map:Map]
 # The origin of bytes start to end of
@@ -41575,34 +41922,24 @@ end
 word text-origin
     0 0 1 1 1 1 0 1 1 0 0
     let t path sb eb so eo sl sc el ec off ln col i done in
-        # (the parser's file: the walk goes on from the furthest place an
-        # origin of it was asked for, as each expansion asks for its call
-        # site's, not from the start: else a compile is quadratic in them)
-        file @ dup if File.start@ t == else drop 0 end
-        to-t @ t == and to-f @ file @ == and to-n @ ains-n @ == and
-        to-i @ sb <= and to-i @ eb <= and if
-            to-i @ i! to-off @ off! to-ln @ ln! to-col @ col!
+        # (from the mark before them, not from the text's start: a compile
+        # asks for the place of each expansion)
+        t ow-marks
+        let q:OriginWalk in
+        q if
+            q sb eb min ow-near
+            let m:OriginMark in m.at@ i! m.off@ off! m.line@ ln! m.col@ col! end
         end
-        # (a handler run after the parse asks for all files' places)
-        pg-phase @ if t sb eb min origin-walked i! off! ln! col! end
         eb sb > if eb else sb end
         # (the next prefix put in the text, as the walk reaches it: the
         # table is by address)
         t i + ains-index dup ains-at
         let lim aj anext in
             while done not if i lim <= else 0 end do
-                i sb == if
-                    pg-phase @ if t i off ln col origin-walk end
-                    off so! ln sl! col sc!
-                end
+                q if q i off ln col ow-mark end
+                i sb == if off so! ln sl! col sc! end
                 i eb == if
                     off eo! ln el! col ec! 1 done!
-                    file @ dup if File.start@ t == else drop 0 end if
-                        to-t @ t != to-f @ file @ != or to-n @ ains-n @ != or i to-i @ > or if
-                            to-t t ! to-f file @ ! to-n ains-n @ !
-                            to-i i ! to-off off ! to-ln ln ! to-col col !
-                        end
-                    end
                 else t i + anext == if
                     ains-tab @ aj Text.[] Text.len@
                     aj 1 + aj! aj ains-at anext!
@@ -41614,28 +41951,22 @@ word text-origin
                     end
                 else
                     drop
-                    t i + c@
-                    let c in
-                        c 0 == if
-                            1 done!
-                        else
-                            c 0xc0 band 0x80 != if
-                                off 1 + off!
-                            end
-                            # (LF, CRLF and a lone CR each end a line; a CR is
-                            # no column)
-                            c '\n' == c '\r' == t i + 1 + c@ '\n' != and or if
-                                ln 1 + ln! 1 col!
-                            else
-                                c 0xc0 band 0x80 != c '\r' != and if
-                                    col 1 + col!
-                                end
-                            end
-                        end
+                    # (to the next of: the two places, a prefix, a place
+                    # with no mark)
+                    lim 1 +
+                    sb i > if sb min end
+                    eb i > if eb min end
+                    q if q.count@ 8 shl min end
+                    t +
+                    anext 0 >= if anext min end
+                    let to in
+                        t i + to off ln col text-walk col! ln! off!
+                        dup to != if 1 done! end
+                        t - i!
                     end
-                    i 1 + i!
                 end end
             end
+        end
         end
         map-make
         let m in
@@ -41936,21 +42267,46 @@ word xr-macro
     end
 end
 
+#xr-scan [*, addr:ptr, tab:ptr | n:int] -> [* | region:Region]
+# The latest of the n regions with the address in it (0: none).
+# (Region is 96 bytes, its start at 0 and end at 8)
+:asm xr-scan [*, addr:ptr:rsi, tab:ptr:rdi | n:int:rcx] -> [* | region:Region:rax] {
+.block:
+    test rcx, rcx
+    jle .none
+    mov rdx, rcx
+    shr rdx, 12
+    mov r8, [rdi + rdx*8]
+    mov edx, ecx
+    and edx, 4095
+    imul rax, rdx, 96
+    add rax, r8
+.next:
+    cmp rsi, [rax]
+    jb .no
+    cmp rsi, [rax + 8]
+    jb .done
+.no:
+    dec rcx
+    jz .none
+    sub rax, 96
+    cmp rax, r8
+    jae .next
+    jmp .block
+.none:
+    xor eax, eax
+.done:
+}
+;
+
 #xr-find [* | addr:ptr] -> [* | region:Region]
 # The latest region with the address in it (0: none).
 word xr-find
-    xr-n @
-    let a i in
-        while i 0 > do
-            i xr-at
-            let r:Region in
-                a r.start@ >= a r.end@ < and if r ret end
-            end
-            i 1 - i!
-        end
-        # (an escape's token: the region it was read in)
-        a esc-place dup if xr-find end
-    end
+    dup xr-tab @ xr-n @ xr-scan
+    dup if nip ret end
+    drop
+    # (an escape's token: the region it was read in)
+    esc-place dup if xr-find end
 end
 
 #ao-template [* | addr:ptr] -> [* | addr':ptr]
@@ -42454,6 +42810,7 @@ word rs-region-add
     rs-regs @ rs-nregs @ ReadText.[]
     let a n q:ReadText in
         a q.at! n q.len! emit-src @ q.by!
+        a ow-forget
     end
     rs-nregs rs-nregs @ 1 + !
 end
@@ -45570,6 +45927,12 @@ end
 
 inline :asm le-start [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1e38] } ;    # live-entries takes _start too (--source-embed's catalog)
 
+#entry-name<= [*, x:ptr | y:ptr] -> [* | flag:flag]
+# The name of the entry at x before that of the one at y or the same.
+word entry-name<=
+    @ dup Entry.name@ swap Entry.name_len@ rot @ dup Entry.name@ swap Entry.name_len@ text< not
+end
+
 #live-entries [*] -> [*, arr:ptr | n:int]
 # The definitions in force (one of each name, not _start unless
 # le-start), by name.
@@ -45585,27 +45948,7 @@ word live-entries
                 end
             end
         end
-        1
-        let j in
-            while j n < do
-                j
-                let m in
-                    while m 0 > if
-                        arr m 8 * + @ dup Entry.name@ swap Entry.name_len@
-                        arr m 1 - 8 * + @ dup Entry.name@ swap Entry.name_len@
-                        text<
-                    else
-                        0
-                    end
-                    do
-                        arr m 1 - 8 * + @ arr m 8 * + @
-                        arr m 1 - 8 * + swap ! arr m 8 * + swap !
-                        m 1 - m!
-                    end
-                end
-                j 1 + j!
-            end
-        end
+        arr n 8 &entry-name<= np-msort
         # (one of each name)
         0 0
         let i k in
@@ -45627,7 +45970,8 @@ word live-entries
 end
 
 #coded-live [*] -> [*, arr:ptr | n:int]
-# Those of them with code.
+# Those of them with code (not -O2's copies of a word for one quotation,
+# "NAME[quot_N]": no program can name them).
 word coded-live
     live-entries
     0
@@ -45635,7 +45979,7 @@ word coded-live
         n for
             arr n r@ - 8 * + @
             let e:Entry in
-                e.label@ 0 >= if
+                e.label@ 0 >= if e.name@ e.name_len@ "[quot_" text-find 0 < else 0 end if
                     arr k 8 * + e !
                     k 1 + k!
                 end
@@ -47476,7 +47820,7 @@ end
 # calls that map memory or open descriptors in the ledgers), then the
 # report; the program's exit status, or 1 when something is reported.
 word lk-run
-    0 build-program
+    1 build-program
     lk-load-exe
     lk-lib-range
     216 lk-alloc lk-regs swap !
@@ -47764,6 +48108,8 @@ word own-ct-try
     end
 end
 
+global sub-gen      # goes up when a subscription is made or ended
+
 #subscribe [*, pattern:StrRec | handler:StrRec] -> [*]
 # A subscription.
 word subscribe
@@ -47772,6 +48118,7 @@ word subscribe
         sub-id sub-id @ 1 + !
         let sb:Subscription in sub-id @ sb.id! p sb.pattern! h sb.handler! 0 sb.owner! end
         nsubs nsubs @ 1 + !
+        1 sub-gen+!
     end
 end
 
@@ -47809,7 +48156,7 @@ word b-event-unsubscribe
             nsubs @ for
                 subs nsubs @ r@ - Subscription.[]
                 dup Subscription.id@ id == over Subscription.owner@ 1 != and if
-                    1 as Entry Subscription.owner! 1 cpush-int ret
+                    1 as Entry Subscription.owner! 1 sub-gen+! 1 cpush-int ret
                 end
                 drop
             end
@@ -48632,6 +48979,9 @@ inline :asm pl-op [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1728] } ; 
 inline :asm hk-frame [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1710] } ;     # the expansion frame of a token hook
                                         # running (0: none)
 
+global ct-exec-gen      # the subscriptions ct-exec-sub is of
+global ct-exec-sub
+
 #ct-exec-wanted? [*] -> [* | flag:flag]
 # ct.execute.begin or ct.execute.end has a taker.
 word ct-exec-wanted?
@@ -48640,6 +48990,16 @@ word ct-exec-wanted?
     # ran when the parser read it)
     ct-reread @ if 0 ret end
     "ct.execute.begin" evs-takes? "ct.execute.end" evs-takes? or if 1 ret end
+    # (asked at each built-in run: looked for once for the same subscriptions)
+    nsubs @ 32 shl sub-gen @ + ct-exec-gen @ != if
+        nsubs @ 32 shl sub-gen @ + ct-exec-gen! ct-exec-sub? ct-exec-sub!
+    end
+    ct-exec-sub @
+end
+
+#ct-exec-sub? [*] -> [* | flag:flag]
+# A subscription takes ct.execute.begin or ct.execute.end.
+word ct-exec-sub?
     # (the with outside the loop: its frame, dropped at a ret, takes the
     # loop's counter with it)
     0
@@ -49822,12 +50182,10 @@ end
 #list-copy [* | list:List] -> [* | list']
 # A copy (the values themselves shared).
 word list-copy
-    list-make 0
-    let src:List l i in
-        while i src.count@ < do
-            l src i list-at val@ list-push
-            i 1 + i!
-        end
+    dup List.count@ 8 max list-sized
+    let src:List l:List in
+        src.items@ l.items@ src.count@ Value.size * copy-bytes
+        src.count@ l.count!
         l
     end
 end
@@ -50098,10 +50456,13 @@ end
 #list-deep [* | list:List] -> [* | list']
 # Lists and maps in it copied too.
 word list-deep
-    list-make 0
-    let l:List o i in
-        while i l.count@ < do
-            o l i list-at val@ deep-copy list-push
+    list-copy 0
+    let o:List i in
+        while i o.count@ < do
+            o.items@ i Value.[]
+            let v:Value in
+                v.kind@ dup 2 == swap 8 == or if v v val@ deep-copy val! end
+            end
             i 1 + i!
         end
         o
@@ -52892,6 +53253,7 @@ struct QuotCopy
     field of Entry*         # the word it is a copy of
     field name ptr          # the quotation's word
     field name_len int
+    field addr int          # given its address, which it runs with `call`
 end
 
 # The copies made.
@@ -53032,6 +53394,7 @@ word compile-text
                 src-free @ rec.end!
                 start rec.start!
                 cur start ! src-end src-free @ ! lineno 1 ! file rec ! mfloor mdepth @ !
+                start ow-forget
                 rec start compile-source-nested
                 cur oc ! src-end oe ! lineno ol ! file of ! mfloor omf !
                 pl-base
@@ -62475,6 +62838,7 @@ word compile-file
                 src-free @ rec.end!
                 start rec.start!
                 cur start ! src-end src-free @ ! lineno 1 ! file rec ! mfloor mdepth @ !
+                start ow-forget
                 rec start compile-source-nested
                 cur oc ! src-end oe ! lineno ol ! file of ! mfloor omf !
                 # (the importer's state after it: where a reader put back
@@ -66351,10 +66715,12 @@ word rc-ni
     end
 end
 
+global rc-kept      # the ops read from here on are not copied yet (rc-skip)
+
 #rc-out-reset [*] -> [*]
 # No ops made yet.
 word rc-out-reset
-    rc-on 0 !
+    rc-on 0 ! rc-kept 0 !
     opt-cfg @ if rc-lln 0 ! rc-cpl -1 ! rc-ohw 0 ! end
 end
 
@@ -66399,6 +66765,41 @@ word rc-out
     end
     dup CodeOp.kind@ over CodeOp.x@ 2 pick CodeOp.y@ 3 pick CodeOp.z@ rc-out4 drop
     opt-cfg @ if rc-cpl -1 ! end
+end
+
+#rc-skip [*, i:int | j:int] -> [*]
+# The ops read before i that are not copied yet are (they are as they
+# were), those from i to j are left out: a pass that changes little copies
+# little.
+word rc-skip
+    rc-kept @
+    let i j k in
+        rc-kept j !
+        i k - 0 max
+        let n in
+            n 0 == if ret end
+            while rc-on @ n + rc-ocap @ > do
+                rc-ocap rc-ocap @ 2 * 256 max !
+                rc-ob rc-ob @ rc-ocap @ CodeOp.size * hrealloc !
+                opt-cfg @ if rc-ol rc-ol @ rc-ocap @ 8 * hrealloc ! end
+            end
+            rc-ob @ rc-on @ CodeOp.[] k rc-op n CodeOp.size * memmove
+            opt-cfg @ if
+                rc-ol @ rc-on @ 8 * + rc-wl @ k 8 * + n 8 * memmove
+                rc-lln i !
+                rc-ohw rc-ohw @ rc-on @ n + max !
+            end
+            rc-on rc-on @ n + !
+        end
+    end
+end
+
+#rc-turn-kept [*] -> [*]
+# The rest copied, and rc-turn; nothing when all ops were kept.
+word rc-turn-kept
+    rc-kept @ 0 == if rc-on @ 0 == if ret end end
+    rc-wn @ dup rc-skip
+    rc-turn
 end
 
 #rc-at [* | i:int] -> [*]
@@ -66447,16 +66848,17 @@ word rc-pp-words
         while changed do
             0 changed!
             rc-out-reset
-            0
-            let i in
+            0 0 rc-ni
+            let i b in
                 while i rc-wn @ < do
-                    i rc-ni
+                    b i 1 + rc-ni b!
                     let a in
-                        a 9 == if 1 rc-on3? if i 1 + rc-ni 9 == i 2 + rc-ni 9 == and else 0 end else 0 end if
-                            i 3 + i! 1 changed! continue
+                        a 9 == b 9 == and if 1 rc-on3? if i 2 + rc-ni 9 == else 0 end else 0 end if
+                            i i 3 + rc-skip
+                            i 3 + i! 1 changed! i rc-ni b! continue
                         end
                         a if
-                            a 64 * i 1 + rc-ni + rc-pp @ + c@
+                            a 64 * b + rc-pp @ + c@
                             dup if
                                 rc-rules @ swap 1 - PairRule.[]
                                 let r:PairRule in
@@ -66464,25 +66866,25 @@ word rc-pp-words
                                         r.whole@ if r.out1@ r.out2@ rc-usable? else 1 end
                                     else 0 end
                                     if
+                                        i i 2 + rc-skip
                                         r.whole@ if
                                             i rc-at
                                             r.out1@ rc-out-item r.out2@ rc-out-item
                                             rc-at-end
                                         end
-                                        i 2 + i! 1 changed! continue
+                                        i 2 + i! 1 changed! i rc-ni b! continue
                                     end
                                 end
                             else
                                 drop
                             end
                         end
-                        i rc-op rc-out
                         i 1 + i!
                     end
                 end
             end
             changed if rc-chg 1 ! end
-            rc-turn
+            rc-turn-kept
         end
     end
 end
@@ -66525,26 +66927,28 @@ word rc-pp-lits
                                 i 1 + rc-ni
                                 let bn in
                                     bn 1 == 2 rc-on3? and if
-                                        o rc-out o rc-out i 2 + i! 1 changed! continue
+                                        i i 2 + rc-skip o rc-out o rc-out i 2 + i! 1 changed! continue
                                     end
                                     bn 2 == 4 rc-on3? and if
+                                        i i 2 + rc-skip
                                         i 2 + i! 1 changed! continue
                                     end
                                     b.kind@ 3 == i 2 + rc-wn @ < and if
                                         i 2 + rc-ni
                                         let cn in
                                             cn 7 == 8 rc-on3? and if
+                                                i i 3 + rc-skip
                                                 i 3 + i! 1 changed! continue
                                             end
                                             cn 3 == 16 rc-on3? and if
-                                                b rc-out o rc-out i 3 + i! 1 changed! continue
+                                                i i 3 + rc-skip b rc-out o rc-out i 3 + i! 1 changed! continue
                                             end
                                         end
                                     end
                                     o.z@ 2 != b.kind@ 7 == and bn and if
                                         o.x@ bn rc-lrule-of
                                         dup if
-                                            i rc-at
+                                            i i 2 + rc-skip i rc-at
                                             dup PairRule.out1@ rc-out-item PairRule.out2@ rc-out-item
                                             rc-at-end
                                             i 2 + i! 1 changed! continue
@@ -66558,7 +66962,7 @@ word rc-pp-lits
                                                 0
                                                 let bits in
                                                     while 1 bits 1 + shl k <= bits 62 < and do bits 1 + bits! end
-                                                    i rc-at
+                                                    i i 2 + rc-skip i rc-at
                                                     3 bits 0 0 rc-out4 32 rc-out-item
                                                     rc-at-end
                                                 end
@@ -66569,13 +66973,12 @@ word rc-pp-lits
                                 end
                             end
                         end
-                        o rc-out
                         i 1 + i!
                     end
                 end
             end
             changed if rc-chg 1 ! end
-            rc-turn
+            rc-turn-kept
         end
     end
 end
@@ -66668,12 +67071,12 @@ word rc-dead
                 let k in
                     dead if
                         k 10 == k 11 == or k 12 == or k 15 == or k 7 < k 3 != and or if
-                            0 dead! o rc-out
+                            0 dead!
                         else
+                            i i 1 + rc-skip
                             rc-chg 1 !
                         end
                     else
-                        o rc-out
                         k 9 == if 1 dead! end
                     end
                 end
@@ -66681,7 +67084,7 @@ word rc-dead
             i 1 + i!
         end
     end
-    rc-turn
+    rc-turn-kept
 end
 
 #rc-std-call? [*, i:int, addr:ptr | n:int] -> [* | flag:flag]
@@ -66734,6 +67137,23 @@ word rc-qfold-word?
     end
 end
 
+#rc-addr-at [* | i:int] -> [*, addr:ptr, n:int | count:int]
+# The word whose address op i pushes (its name), and the ops that do (0: none).
+word rc-addr-at
+    dup rc-op
+    let i o:CodeOp in
+        o.kind@ 22 != if 0 0 0 ret end
+        o.x@ 1 != o.y@ 0 == or if 0 0 0 ret end
+        o.y@ str-text i 1 +
+        let a n j in
+            while j rc-wn @ < if j rc-op CodeOp.kind@ 23 != else 0 end do j 1 + j! end
+            j rc-wn @ >= if 0 0 0 ret end
+            a n rc-qfold-word? not if 0 0 0 ret end
+            a n j 1 + i -
+        end
+    end
+end
+
 #rc-quot-at [* | i:int] -> [*, addr:ptr, n:int | count:int]
 # The word the quotation made from op i on runs (its name), and the ops
 # that make it (0: none): `&NAME quot`, or a q( ... )'s
@@ -66779,15 +67199,16 @@ word rc-qfold
             i rc-qfold-at
             let a n c in
                 c if
+                    i i c + rc-skip
                     i rc-at 7 a n 0 rc-out4 rc-at-end
                     i c + i! rc-chg 1 !
                 else
-                    i rc-op rc-out i 1 + i!
+                    i 1 + i!
                 end
             end
         end
     end
-    rc-turn
+    rc-turn-kept
 end
 
 #rc-peephole [*] -> [*]
@@ -67344,6 +67765,25 @@ word rc-fold-pure
     end
 end
 
+#rc-may-fold? [* | i:int] -> [* | flag:flag]
+# Op i calls a word, after an integer or a pure one.
+word rc-may-fold?
+    let i in
+        i rc-op CodeOp.kind@ 7 != if 0 ret end
+        i rc-kept @ > if
+            i 1 - rc-op
+        elif rc-on @ 0 > if
+            rc-ob @ rc-on @ 1 - CodeOp.[]
+        else
+            0 as CodeOp
+        end
+        dup if
+            dup CodeOp.kind@ 3 == swap CodeOp.z@ 2 != and if 1 ret end
+        else drop end
+        i rc-op rc-res dup if Entry.flags@ 0x200000000000 band 0 != end
+    end
+end
+
 #rc-fold [*] -> [*]
 # Integers folded through the stdlib's :asm operations.
 word rc-fold
@@ -67351,6 +67791,8 @@ word rc-fold
     0
     let i in
         while i rc-wn @ < do
+            i rc-may-fold? not if i 1 + i! continue end
+            i i 1 + rc-skip
             i rc-op rc-out
             rc-fold-pure
             begin
@@ -67389,7 +67831,7 @@ word rc-fold
             i 1 + i!
         end
     end
-    rc-turn
+    rc-turn-kept
 end
 
 #rc-rstack-ops [*, p:ptr, n:int | depth:int] -> [* | flag:flag]
@@ -68761,8 +69203,13 @@ end
 # top cell it takes, bound at once by a `with` or `let` whose local is only
 # read (`f @`, or a let's f), and some read of it is run (`f @ qcall`) or
 # given to a word that has one itself (sort_by's __sort_merge); the copy
-# takes the quotation as the word does.  L2_OPT_DISABLE=quotation-copies
-# turns it off.
+# takes the quotation as the word does.  So does a word given a word's
+# address, `a n &square each`, which it runs with `call`: `each[&square]`.
+# L2_OPT_DISABLE=quotation-copies turns it off.
+
+#qs-runs? [*, i:int | addr:flag] -> [* | flag:flag]
+# Op i runs the quotation on top (addr: the word whose address is).
+word qs-runs? if "call" else "qcall" end rc-std-call? end
 
 #qs-refs [* | out:ptr] -> [* | n:int]
 # The ops read (rc-load) that push the address of the local the body binds
@@ -68836,28 +69283,28 @@ word qs-plain?
     end
 end
 
-#qs-takes? [*, entry:Entry | depth:int] -> [* | flag:flag]
+#qs-takes? [*, entry:Entry, addr:flag | depth:int] -> [* | flag:flag]
 # A copy of the word for a quotation it is given runs it by name: its own
 # qcalls, or a word's it passes it on to (depth of these on the way).
 word qs-takes?
-    over 0 == over 3 > or if 2drop 0 ret end
-    over qs-plain? not if 2drop 0 ret end
-    over rc-load
+    2 pick 0 == over 3 > or if 2drop drop 0 ret end
+    2 pick qs-plain? not if 2drop drop 0 ret end
+    2 pick rc-load
     rc-wn @ 8 * halloc
-    let e d refs in
+    let e ad d refs in
         refs qs-refs 0
         let n i in
             n 0 <= if refs hfree 0 ret end
             while i n < do
                 refs i 8 * + dup @ 2 +
-                dup "qcall" rc-std-call? if 2drop refs hfree 1 ret end
+                dup ad qs-runs? if 2drop refs hfree 1 ret end
                 dup rc-wn @ < if rc-op dup CodeOp.kind@ 7 == if rc-res else drop 0 end else drop 0 end
                 dup e == if drop 0 end
                 !
                 i 1 + i!
             end
             0
-            n for refs r@ 1 - 8 * + @ over if drop elif d 1 + qs-takes? if drop 1 end end
+            n for refs r@ 1 - 8 * + @ over if drop elif ad d 1 + qs-takes? if drop 1 end end
             refs hfree
         end
     end
@@ -68892,11 +69339,11 @@ word qs-label-op
     end
 end
 
-#qs-copy-ops [*, entry:Entry, copy:Entry, a:ptr | n:int] -> [*]
+#qs-copy-ops [*, entry:Entry, copy:Entry, a:ptr, n:int | addr:flag] -> [*]
 # The word's ops, the copy's: its labels its own, a qcall of the quotation
 # a call of the word named a n.
 word qs-copy-ops
-    let e c a n in
+    let e c a n ad in
         e rc-load
         rc-wn @ 8 * halloc rc-wn @ 2 * LabelPair.size * LabelMap.size + halloc
         let refs map:LabelMap in
@@ -68907,7 +69354,7 @@ word qs-copy-ops
                 while i rc-wn @ < do
                     r nr < if refs r 8 * + @ i == else 0 end
                     dup if r 1 + r! end
-                    if i 2 + "qcall" rc-std-call? else 0 end if
+                    if i 2 + ad qs-runs? else 0 end if
                         i rc-at 7 a n 0 rc-out4 rc-at-end
                         i 3 + i!
                     else
@@ -68945,21 +69392,22 @@ word qs-calls
     end
 end
 
-#qs-define [*, entry:Entry, a:ptr | n:int] -> [* | copy:Entry]
-# A definition of the word's name and [a n], in the program after it (flag
+#qs-define [*, entry:Entry, a:ptr, n:int | addr:flag] -> [* | copy:Entry]
+# A definition of the word's name and [a n] (or [&a n]), in the program after it (flag
 # 0x400000000000: no definition of the program's to those that read it).
 word qs-define
     dict nwords @ Entry.[]
-    let e:Entry a n cp:Entry in
+    let e:Entry a n ad cp:Entry in
         e cp 128 copy-bytes
         e lw-rec cp lw-rec 64 copy-bytes
-        e.name@ e.name_len@ n + 2 +
+        e.name@ e.name_len@ n + 2 + ad +
         let w wn in
             wn halloc
             let t in
                 w t e.name_len@ copy-bytes
                 t e.name_len@ + '[' c!
-                a t e.name_len@ + 1 + n copy-bytes
+                ad if t e.name_len@ + 1 + '&' c! end
+                a t e.name_len@ + 1 + ad + n copy-bytes
                 t wn + 1 - ']' c!
                 nwords nwords @ 1 + !
                 cp t wn link-entry
@@ -69001,44 +69449,44 @@ word qs-slot
     end
 end
 
-#qs-copy [*, tab:QuotCopies, entry:Entry, a:ptr | n:int] -> [* | copy:Entry]
+#qs-copy [*, tab:QuotCopies, entry:Entry, a:ptr, n:int | addr:flag] -> [* | copy:Entry]
 # The word's copy for a quotation of the word named a n, made when there is
 # none yet (0: it has none).
 word qs-copy
-    let tab:QuotCopies e a n in
+    let tab:QuotCopies e a n ad in
         tab.count@ upto i in
             i tab.copies[]
             let q:QuotCopy in
-                q.of@ e == if q.name@ q.name_len@ a n s= if q.copy@ ret end end
+                q.of@ e == q.addr@ ad == and if q.name@ q.name_len@ a n s= if q.copy@ ret end end
             end
         end
         tab.count@ 256 >= if 0 ret end
-        e 0 qs-takes? not if 0 ret end
+        e ad 0 qs-takes? not if 0 ret end
         # (a slot of its own, or it is read inside another definition)
         0 rc-ns @ upto i in rc-slots @ i CodeSlot.[] CodeSlot.entry@ e == or end not if 0 ret end
-        e a n qs-define
+        e a n ad qs-define
         let c in
             e c qs-slot drop
             tab.count@ tab.copies[]
-            let q:QuotCopy in c q.copy! e q.of! a q.name! n q.name_len! end
+            let q:QuotCopy in c q.copy! e q.of! a q.name! n q.name_len! ad q.addr! end
             tab.count@ 1 + tab.count!
-            e c a n qs-copy-ops
+            e c a n ad qs-copy-ops
             c
         end
     end
 end
 
-#qs-call [*, tab:QuotCopies, entry:Entry, j:int, a:ptr | n:int] -> [*]
+#qs-call [*, tab:QuotCopies, entry:Entry, j:int, a:ptr, n:int | addr:flag] -> [*]
 # Op j of the entry's (those read) calls a word with the quotation of a n
-# on top: a call of its copy, when it has one.
+# (addr: its address) on top: a call of its copy, when it has one.
 word qs-call
-    let tab e j a n in
+    let tab e j a n ad in
         j rc-wn @ >= if ret end
         j rc-op CodeOp.kind@ 7 != if ret end
         j rc-op rc-res
         let w in
             w 0 == if ret end
-            tab w a n qs-copy
+            tab w a n ad qs-copy
             let c in
                 e rc-load
                 c if
@@ -69062,7 +69510,13 @@ word qs-word
             while j rc-wn @ < do
                 j rc-op CodeOp.kind@ 22 == if
                     j rc-quot-at
-                    let a n c in c if tab e j c + a n qs-call end end
+                    let a n c in
+                        c if tab e j c + a n 0 qs-call
+                        else
+                            j rc-addr-at
+                            let b m k in k if tab e j k + b m 1 qs-call end end
+                        end
+                    end
                 end
                 j 1 + j!
             end
@@ -69074,7 +69528,7 @@ word qs-word
                     rc-wn @ 8 * halloc
                     let refs in
                         refs qs-refs upto r in
-                            tab e refs r 8 * + @ 2 + q.name@ q.name_len@ qs-call
+                            tab e refs r 8 * + @ 2 + q.name@ q.name_len@ q.addr@ qs-call
                         end
                         refs hfree
                     end
@@ -70115,8 +70569,8 @@ end
 
 #dce-next-name [*, addr:ptr, n:int, i:int | strip:flag] -> [*, s:int | len:int]
 # The next run of label bytes (dce-label-char?, dce-cls) from i that
-# dce-name may take (3 bytes or more, from a w or an L), skipping from a ;
-# to the end of its line when strip; s = n at the end.
+# dce-name may take (3 bytes or more, starting w_, wr or LA), skipping from a
+# ; to the end of its line when strip; s = n at the end.
 :asm dce-next-name {
     mov r10, [r12]
     mov rcx, [r12 + 8]
@@ -70124,12 +70578,68 @@ end
     mov rsi, [r12 + 24]
     add r12, 16
     mov r11, [rel l2s_vars + 0x4730]
-.top:
-    cmp rcx, rdx
-    jae .none
+    mov r8, rcx
+    lea r9, [rdx - 17]
+    mov eax, 0x77777777
+    movd xmm1, eax
+    pshufd xmm1, xmm1, 0
+    mov eax, 0x5f5f5f5f
+    movd xmm2, eax
+    pshufd xmm2, xmm2, 0
+    mov eax, 0x72727272
+    movd xmm3, eax
+    pshufd xmm3, xmm3, 0
+    mov eax, 0x3b3b3b3b
+    movd xmm4, eax
+    pshufd xmm4, xmm4, 0
+    mov eax, 0x4c4c4c4c
+    movd xmm5, eax
+    pshufd xmm5, xmm5, 0
+    mov eax, 0x41414141
+    movd xmm6, eax
+    pshufd xmm6, xmm6, 0
+.block:
+    cmp rcx, r9
+    jg .tail
+    movdqu xmm0, [rsi + rcx]
+    movdqu xmm7, [rsi + rcx + 1]
+    movdqa xmm8, xmm7
+    movdqa xmm9, xmm7
+    pcmpeqb xmm7, xmm2
+    pcmpeqb xmm8, xmm3
+    pcmpeqb xmm9, xmm6
+    por xmm7, xmm8
+    movdqa xmm8, xmm0
+    pcmpeqb xmm8, xmm1
+    pand xmm7, xmm8
+    movdqa xmm8, xmm0
+    pcmpeqb xmm8, xmm5
+    pand xmm9, xmm8
+    pcmpeqb xmm0, xmm4
+    por xmm0, xmm7
+    por xmm0, xmm9
+    pmovmskb eax, xmm0
+    test eax, eax
+    jnz .some
+    add rcx, 16
+    jmp .block
+.some:
+    bsf eax, eax
+    add rcx, rax
     movzx eax, byte [rsi + rcx]
+.at:
     cmp al, 59
-    jne .run0
+    je .comment
+    ; (the start of a run: after another byte)
+    cmp rcx, r8
+    je .run
+    movzx eax, byte [rsi + rcx - 1]
+    cmp byte [r11 + rax], 0
+    je .run
+.skip1:
+    inc rcx
+    jmp .block
+.comment:
     test r10, r10
     jz .skip1
 .line:
@@ -70138,35 +70648,34 @@ end
     jae .none
     cmp byte [rsi + rcx], 10
     jne .line
-    jmp .top
-.run0:
-    mov r8, rcx
-.run:
+    jmp .block
+.tail:
     cmp rcx, rdx
-    jae .end
+    jae .none
+    movzx eax, byte [rsi + rcx]
+    cmp al, 59
+    je .at
+    cmp al, 119
+    je .at
+    cmp al, 76
+    je .at
+    inc rcx
+    jmp .tail
+.run:
+    mov rdi, rcx
+.in:
     movzx eax, byte [rsi + rcx]
     cmp byte [r11 + rax], 0
     je .end
     inc rcx
-    jmp .run
+    cmp rcx, rdx
+    jb .in
 .end:
-    cmp rcx, r8
-    je .skip1
     mov rax, rcx
-    sub rax, r8
+    sub rax, rdi
     cmp rax, 3
-    jb .top
-    movzx r9d, byte [rsi + r8]
-    cmp r9d, 119
-    je .found
-    cmp r9d, 76
-    je .found
-    jmp .top
-.skip1:
-    inc rcx
-    jmp .top
-.found:
-    mov [r12 + 8], r8
+    jb .block
+    mov [r12 + 8], rdi
     mov [r12], rax
     jmp .out
 .none:
@@ -73431,11 +73940,14 @@ word oa-rehash
 end
 wrapping
 
+global oa-looks     # how many names were looked up
+
 #oa-sym-look [*, a1, n1, a2:ptr, n2:int | create] -> [* | id:int]
 # The symbol named by the two texts one after the
 # other (a local label's scope and name, or nothing and a name); -1 when
 # there is none and create is 0.
 word oa-sym-look
+    oa-looks dup @ 1 + !
     let a1 n1 a2 n2 cr in
         5381 a1 n1 oa-strhash a2 n2 oa-strhash
         dup 0x9e3779b1 * 16 shr oa-hmask @ band
@@ -75725,7 +76237,7 @@ word oa-stmt
                 c 100 == if r e oa-section ret end
                 c 101 == if r e 2 oa-names-dir ret end
                 c 102 == if r e 4 oa-names-dir ret end
-                c 103 == if r e oa-default oa-defrel swap ! ret end
+                c 103 == if r e oa-default oa-defrel swap ! oa-memo-new ret end
                 c 104 == if r e oa-bits ret end
             end
         end
@@ -75944,6 +76456,344 @@ word oa-line
     end
 end
 
+# Instructions read before, by their line's text: code has the same lines
+# over and over, and one that names no label is the same bytes each time.
+struct OaMemo
+    field tab ptr           # its OaSeen, by the text's hash (the last one of
+                            # a slot kept)
+    field mask int          # its size - 1
+    field out ptr           # oa-run: where the bytes go
+    field end ptr           # the end of the room there
+    field count int         # how many instructions they are
+    field epoch int         # the entries that count (a %define or a default
+                            # ends the ones before)
+end
+struct OaSeen
+    field text ptr
+    field text_len u8       # and it: 0 free
+    field len u8            # the bytes, how many
+    field epoch u16
+    field hash u32
+    field bytes u8 16
+end
+global oa-memo              # (OaMemo)
+
+#oa-next-def [*, p:ptr | e:ptr] -> [* | p':ptr]
+# The next % or "equ" and a blank after it (in any case; e: none): lines
+# without them define nothing.
+:asm oa-next-def [*, p:ptr:rsi | e:ptr:rdx] -> [* | p':ptr:rsi] {
+    lea r8, [rdx - 20]
+    mov eax, 0x20202020
+    movd xmm4, eax
+    pshufd xmm4, xmm4, 0
+    mov eax, 0x25252525
+    movd xmm5, eax
+    pshufd xmm5, xmm5, 0
+    mov eax, 0x65656565
+    movd xmm6, eax
+    pshufd xmm6, xmm6, 0
+    mov eax, 0x71717171
+    movd xmm7, eax
+    pshufd xmm7, xmm7, 0
+.block:
+    cmp rsi, r8
+    ja .tail
+    movdqu xmm0, [rsi]
+    movdqu xmm1, [rsi + 1]
+    movdqa xmm2, xmm0
+    pcmpeqb xmm2, xmm5
+    por xmm0, xmm4
+    por xmm1, xmm4
+    pcmpeqb xmm0, xmm6
+    pcmpeqb xmm1, xmm7
+    pand xmm0, xmm1
+    por xmm0, xmm2
+    pmovmskb eax, xmm0
+    test eax, eax
+    jnz .some
+    add rsi, 16
+    jmp .block
+.some:
+    bsf ecx, eax
+    movzx r9d, byte [rsi + rcx]
+    cmp r9b, 37
+    je .found
+    movzx r9d, byte [rsi + rcx + 2]
+    or r9d, 32
+    cmp r9b, 117
+    jne .no
+    movzx r9d, byte [rsi + rcx + 3]
+    cmp r9b, 32
+    je .found
+    cmp r9b, 9
+    je .found
+.no:
+    lea ecx, [rax - 1]
+    and eax, ecx
+    jnz .some
+    add rsi, 16
+    jmp .block
+.found:
+    add rsi, rcx
+    jmp .done
+.tail:
+    ; (the last bytes: the line they are in is read)
+    cmp rsi, rdx
+    jb .done
+    mov rsi, rdx
+.done:
+} ;
+
+#oa-seen-hash [*, a:ptr | n:int] -> [* | h:int]
+# A line's hash (8 bytes at a time, the last ones maybe twice; 7 bytes
+# after it may be read).
+:asm oa-seen-hash [*, a:ptr:rsi | n:int:rcx] -> [* | h:rax] {
+    mov r8, 0x9e3779b97f4a7c15
+    mov rax, rcx
+    cmp ecx, 8
+    jb .short
+    lea r9, [rsi + rcx - 8]
+.cell:
+    xor rax, [rsi]
+    imul rax, r8
+    rol rax, 29
+    add rsi, 8
+    cmp rsi, r9
+    jb .cell
+    xor rax, [r9]
+    jmp .last
+.short:
+    mov rdx, [rsi]
+    neg ecx
+    lea ecx, [rcx * 8 + 64]
+    shl rdx, cl
+    xor rax, rdx
+.last:
+    imul rax, r8
+    shr rax, 32
+} ;
+
+#oa-run [*, p:ptr, e:ptr | m:OaMemo] -> [* | p':ptr]
+# The lines from p on that were seen before, their bytes put out: where the
+# first other one starts.
+:asm oa-run [*, p:ptr:rsi, e:ptr:rdx | m:OaMemo:rdi] -> [* | p':ptr:rsi] {
+    push rbx
+    push rbp
+    push r14
+    push r15
+    sub rdx, 80
+    mov r14, [rdi + 16]
+    mov r15, 0x9e3779b97f4a7c15
+    xor ebp, ebp
+    mov eax, 0x0a0a0a0a
+    movd xmm4, eax
+    pshufd xmm4, xmm4, 0
+.line:
+    cmp rsi, rdx
+    jae .done
+    cmp r14, [rdi + 24]
+    jae .done
+    mov r10, rsi
+    cmp dword [rsi], 0x20202020
+    jne .blank
+    add r10, 4
+.blank:
+    cmp byte [r10], 32
+    ja .text
+    jne .done
+    inc r10
+    cmp r10, rdx
+    jb .blank
+    jmp .done
+.text:
+    movdqu xmm0, [r10]
+    pcmpeqb xmm0, xmm4
+    pmovmskb ecx, xmm0
+    test ecx, ecx
+    jz .longer
+    bsf ecx, ecx
+    jmp .hash
+.longer:
+    movdqu xmm0, [r10 + 16]
+    pcmpeqb xmm0, xmm4
+    pmovmskb ecx, xmm0
+    test ecx, ecx
+    jz .longest
+    bsf ecx, ecx
+    add ecx, 16
+    jmp .hash
+.longest:
+    movdqu xmm0, [r10 + 32]
+    pcmpeqb xmm0, xmm4
+    pmovmskb ecx, xmm0
+    test ecx, ecx
+    jz .done
+    bsf ecx, ecx
+    add ecx, 32
+.hash:
+    ; (as oa-seen-hash)
+    mov eax, ecx
+    cmp ecx, 8
+    jb .short
+    lea r9, [r10 + rcx - 8]
+    mov r8, r10
+.cell:
+    xor rax, [r8]
+    imul rax, r15
+    rol rax, 29
+    add r8, 8
+    cmp r8, r9
+    jb .cell
+    xor rax, [r9]
+    jmp .last
+.short:
+    mov r8, [r10]
+    mov r9d, ecx
+    neg ecx
+    lea ecx, [rcx * 8 + 64]
+    shl r8, cl
+    mov ecx, r9d
+    xor rax, r8
+.last:
+    imul rax, r15
+    shr rax, 32
+    mov r11, rax
+    and r11, [rdi + 8]
+    shl r11, 5
+    add r11, [rdi]
+    cmp dword [r11 + 12], eax
+    jne .done
+    cmp byte [r11 + 8], cl
+    jne .done
+    movzx eax, word [r11 + 10]
+    cmp rax, [rdi + 40]
+    jne .done
+    ; (the text itself)
+    mov r8, [r11]
+    cmp ecx, 8
+    jb .same_short
+    lea r9, [rcx - 8]
+    xor ebx, ebx
+.same:
+    mov rax, [r8 + rbx]
+    cmp rax, [r10 + rbx]
+    jne .done
+    add rbx, 8
+    cmp rbx, r9
+    jb .same
+    mov rax, [r8 + r9]
+    cmp rax, [r10 + r9]
+    jne .done
+    jmp .hit
+.same_short:
+    mov rax, [r8]
+    xor rax, [r10]
+    mov ebx, ecx
+    neg ecx
+    lea ecx, [rcx * 8 + 64]
+    shl rax, cl
+    test rax, rax
+    mov ecx, ebx
+    jnz .done
+.hit:
+    movdqu xmm0, [r11 + 16]
+    movdqu [r14], xmm0
+    movzx eax, byte [r11 + 9]
+    add r14, rax
+    inc rbp
+    lea rsi, [r10 + rcx + 1]
+    jmp .line
+.done:
+    mov [rdi + 16], r14
+    mov [rdi + 32], rbp
+    pop r15
+    pop r14
+    pop rbp
+    pop rbx
+} ;
+
+#oa-memo-start [* | n:int] -> [*]
+# The table made for a text of n bytes, empty.
+word oa-memo-start
+    oa-memo @ 0 == if
+        oa-memo OaMemo.size halloc dup 0 == if "out of memory" l2s-die end !
+    end
+    64 swap 512 / 8192 min
+    begin 2dup < not if drop break end swap 2 * swap again
+    let n in
+        oa-memo @
+        let m:OaMemo in
+            n OaSeen.size * halloc dup 0 == if "out of memory" l2s-die end m.tab!
+            m.tab@ n OaSeen.size * 0 fill-bytes
+            n 1 - m.mask!
+            1 m.epoch!
+        end
+    end
+end
+
+#oa-memo-new [*] -> [*]
+# What was seen does not count for the lines after this one.
+word oa-memo-new
+    oa-memo @
+    let m:OaMemo in
+        m.epoch@ 1 + m.epoch!
+        m.epoch@ 65535 > if
+            m.tab@ m.mask@ 1 + OaSeen.size * 0 fill-bytes
+            1 m.epoch!
+        end
+    end
+end
+
+#oa-seen-before [*, p:ptr | e:ptr] -> [* | p':ptr]
+# The instructions from p on that were read before (oa-run), in .text.
+word oa-seen-before
+    oa-sect @ 1 != if drop ret end
+    oa-tb 1024 oa-room
+    oa-memo @ oa-tb OaBuf.n@
+    let p e m:OaMemo s0 in
+        oa-tb OaBuf.a@ s0 + m.out!
+        oa-tb OaBuf.a@ oa-tb OaBuf.cap@ + 16 - m.end!
+        p e m oa-run
+        m.count@ if
+            m.out@ oa-tb OaBuf.a@ - oa-tb swap OaBuf.n!
+            oa-seq oa-seq @ m.count@ + !
+            s0 oa-tfx OaBuf.n@ oa-blob
+        end
+    end
+end
+
+#oa-stmt-kept [*, a:ptr, n:int, next:ptr | e:ptr] -> [*]
+# A line read (oa-stmt), and kept for oa-run when it is an instruction of
+# .text that names nothing: its text is the line's to its end.
+word oa-stmt-kept
+    let a n next e in
+        oa-tb OaBuf.n@ oa-tfx OaBuf.n@ oa-items OaBuf.n@ oa-looks @ oa-seq @
+        let s0 f0 i0 l0 q0 in
+            a n oa-stmt
+            next a - 1 -
+            let k in
+                k n < k 48 >= or e next - 80 < or if ret end
+                oa-looks @ l0 != oa-seq @ q0 1 + != or oa-tfx OaBuf.n@ f0 != or if ret end
+                oa-why @ oa-sect @ 1 != or if ret end
+                oa-tb OaBuf.n@ s0 -
+                let len in
+                    len 1 < len 16 > or if ret end
+                    oa-items OaBuf.n@ i0 - OaItem.size > if ret end
+                    oa-items OaBuf.a@ oa-items OaBuf.n@ + OaItem.size - as OaItem OaItem.kind@ 0xff band 1 != if ret end
+                    oa-memo @ a k oa-seen-hash
+                    let m:OaMemo h in
+                        m.tab@ as OaSeen h m.mask@ band OaSeen.[]
+                        let r:OaSeen in
+                            a r.text! k r.text_len! len r.len! m.epoch@ r.epoch! h r.hash!
+                            r.bytes.addr oa-tb OaBuf.a@ s0 + len memmove
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 #oa-parse [*, a | n:int] -> [*]
 # The assembly read: %defines first, then equs (NASM lets code use
 # them before they are defined), then the rest.
@@ -75952,7 +76802,10 @@ word oa-parse
         a a n +
         let p e in
             begin
-                p e oa-line
+                p e oa-next-def
+                dup e >= if drop break end
+                while dup p > if dup 1 - c@ '\n' != else 0 end do 1 - end
+                e oa-line
                 dup 0 == if 2drop drop break end
                 rot p!
                 over c@ '%' == if
@@ -75993,17 +76846,23 @@ word oa-parse
                 again
             end
         end
+        n oa-memo-start
         a a n +
         let p e in
             begin
-                p e oa-line
+                p e oa-seen-before e oa-line
                 dup 0 == if 2drop drop break end
                 rot p!
                 over c@ '%' == if
-                    2drop
+                    2drop oa-memo-new
                 else
-                    oa-defs OaBuf.n@ if oa-subst end
-                    oa-stmt
+                    oa-defs OaBuf.n@ if
+                        2dup oa-subst
+                        # (with a %define's value in it: not kept)
+                        3 pick 2 pick != if oa-stmt 2drop else 2swap 2drop p e oa-stmt-kept end
+                    else
+                        p e oa-stmt-kept
+                    end
                     oa-why @ if ret end
                 end
             again
@@ -77457,6 +78316,7 @@ end
 #oa-free [*] -> [*]
 # The buffers freed (l2s may build again: --watch).
 word oa-free
+    oa-memo @ if oa-memo @ OaMemo.tab@ dup if hfree else drop end oa-memo @ 0 OaMemo.tab! end
     oa-syms oa-unbuf oa-names oa-unbuf oa-items oa-unbuf oa-tb oa-unbuf oa-db oa-unbuf
     oa-tfx oa-unbuf oa-dfx oa-unbuf oa-defs oa-unbuf oa-lbuf oa-unbuf oa-img oa-unbuf
     oa-obuf oa-unbuf oa-rt oa-unbuf oa-rd oa-unbuf oa-ids oa-unbuf oa-tmp oa-unbuf
@@ -79108,11 +79968,12 @@ word pf-pass
                                 entry nm 8 * + @ 2 == if
                                     at nm 8 * + @ -2 != if 1 changed! end
                                     at nm 8 * + -2 !
+                                elif entry nm 8 * + @ 1 == if
+                                    # (a word's start: the code before it ends in a
+                                    # call that does not return, or as it is called)
+                                    at nm 0 pf-reach if 1 changed! end
                                 else
                                     at nm cur pf-reach if 1 changed! end
-                                    entry nm 8 * + @ 1 == if
-                                        at nm 0 pf-reach if 1 changed! end
-                                    end
                                 end
                                 at nm 8 * + @ cur!
                             end
@@ -82478,52 +83339,6 @@ end
 
 #np-cell<= [*, x | y] -> [* | flag:flag]
 word np-cell<= swap @ swap @ <= end
-
-#np-msort [*, recs, n:int, size:int | le] -> [*]
-# The n records of size bytes at recs sorted, stably (a merge sort; le
-# [*, x | y] -> [* | flag] the records' order, by address).
-word np-msort
-    let recs n size le in
-        n 2 < if ret end
-        n size * halloc
-        recs 1
-        let tmp src w in
-            while w n < do
-                0
-                let lo in
-                    while lo n < do
-                        lo w + n min lo w 2 * + n min
-                        let mid hi in
-                            lo mid lo
-                            let i j k in
-                                while k hi < do
-                                    j hi >= if
-                                        1
-                                    else
-                                        i mid < if
-                                            src i size * + src j size * + le call
-                                        else 0 end
-                                    end
-                                    if
-                                        tmp k size * + src i size * + size memcpy 2drop i 1 + i!
-                                    else
-                                        tmp k size * + src j size * + size memcpy 2drop j 1 + j!
-                                    end
-                                    k 1 + k!
-                                end
-                            end
-                        end
-                        lo w 2 * + lo!
-                    end
-                end
-                # (the merged run back where the next merge reads it)
-                src tmp n size * memcpy 2drop
-                w 2 * w!
-            end
-            tmp hfree
-        end
-    end
-end
 
 #np-rec [*, buf:NpBuf, a:ptr | n:int] -> [*]
 # A Text put.

@@ -60,7 +60,7 @@ in a long command. `argparse.sl` and the tools read their options in the same wa
 2. Macros and rewrites change them, and compile-time code runs, while the parser reads.
 3. The stack effects and kinds are checked.
 4. The words are optimized, and assembly is made of them; at `-O3` each word goes through
-   an SSA form first.
+   an SSA form first, by default the words with loops.
 5. The compiler's own assembler makes machine code of it, and writes the executable.
 6. The compiler's own linker adds C libraries, or makes a library.
 
@@ -71,11 +71,38 @@ in a long command. `argparse.sl` and the tools read their options in the same wa
 
 | Level | What it does |
 |---|---|
-| `-O1` (the default) | constant folding, the peephole rules, unrolling of short constant loops, the stack cache (values kept in registers within a word), inlining of small `:asm` words and of words of up to 6 operations at their calls, and the pass over the assembly |
+| no `-O` (the default) | as `-O1`, with the words the program is likely to spend its time in, those with loops, compiled through the SSA form of `-O3` ([below](#what-the-default-level-does)) |
+| `-O1` | constant folding, the peephole rules, unrolling of short constant loops, the stack cache (values kept in registers within a word), inlining of small `:asm` words and of words of up to 6 operations at their calls, and the pass over the assembly |
 | `-O2` | as `-O1`, but words of up to 16 operations are inlined, and a call with a constant on top inlines a word of up to 32 operations, where the constant folds into its code; a call with a known quotation on top (`&cmp quot sort_by`, `q( ... ) sort_by`) calls a copy of the word that calls the quotation's word directly, and so does a call with a word's address on top (`&cmp each_pair`) of a word that runs it with `call` |
 | `-O3` | as `-O2`, with each word compiled through an SSA form: values in registers across the whole word, register calls between such words (below) |
 | `-O0` | none of `-O1`'s optimizations, except that small `:asm` words are still inlined (`--no-auto-inline` stops that too); the stack-effect and extern checks stay on |
 | `--fast-build` | the quickest compile: no optimization at all, not even inlining of `:asm` words, and no stack-effect or extern argument checks |
+
+### What the default level does
+
+Without an `-O` the compiler looks for the words that matter: those with a loop, and
+those called in one (a word that runs a word's address counts as a loop around it).
+It takes the ones with a loop of their own first, then those with more loops around
+their calls, then the small ones called from many places, until it has 4 percent of
+the program's operations, or 10000 in a small program: there most often every word that
+qualifies. These words go through the SSA form that `-O3` gives every word (the next
+section), with words of up to 32 operations inlined into them; the others are compiled
+as at `-O1`. A program that spends its time in loops runs about as fast as at `-O3`,
+and the compile takes as long as before to within a tenth.
+
+The choice depends on the program's text alone, so the same source gives the same
+output. All words are compiled as at `-O1`
+
+- when an `-O` is given, on the command line or in a `flags` line: `-O1` is the way
+  to turn this off;
+- with an option that checks, traces or measures the words as they are written:
+  `--debug`, `--check-dstack`, `--check-rstack`, `--check-overflow`, `--stack-guard`,
+  `--crash-handler`, `--no-stack-check`, `--coverage`, `--profile`, `--leak-check`,
+  `--live`, `--annotate-asm`, `--fast-build`, and with one that turns an optimization off
+  (`--no-peephole`, `--no-auto-inline`, ...);
+- in the code of an `eval`.
+
+`--ir-report` and `--dump-ir` tell of the words that went through the form.
 
 ### What `-O3` does
 

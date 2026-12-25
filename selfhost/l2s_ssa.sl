@@ -1608,6 +1608,8 @@ word ssa-match-spec
                     r c mn-clause-at
                     let q:ClauseNote in
                         q.count@ 0 == if 0 ret end
+                        # (a plain build's jump table kept its place there)
+                        0 q.first!
                         # (_: the default, alone and the last clause)
                         0 q.count@ for q.tests@ r@ 1 - TestNote.[] TestNote.kind@ 4 == or end if
                             q.count@ 1 != c nc 1 - != or if 0 ret end
@@ -2538,6 +2540,8 @@ word ssa-def-make
             n 0 == if 1 else p.kind@ 4 != end if
                 100 d.l2s_refused!
             end
+            # (the default level: a large word it does not write is only called)
+            n 400 > if e hot-only? if 101 d.l2s_refused! d ret end end
             p n ssa-aliases
             ssa-mn 0 ! ssa-mskip 0 ! ssa-mdrop 0 ! ssa-mguard 0 ! ssa-mgcopy 0 !
             # (--coverage: the points made first, pushed before their ops, a
@@ -2710,6 +2714,7 @@ word ssa-decl-call
     let b w:Word in
         w.asm_def@ dup 0 == if drop 0 ret end
         AsmDefinition.l2s_entry@ dup 0 == if drop 0 ret end
+        dup hot-wr
         ad-rec dup 0 == if drop 0 ret end
         dup ssa-decl-ra dup 0 == if 2drop 0 ret end
         let r:AsmDecl ra:IrAsmRegs in
@@ -3139,12 +3144,312 @@ end
 
 # ---- The form at work: each definition's code -----------------------------
 
+# ---- The default level's words with loops --------------------------------------
+#
+# Without an -O the form writes the words the program is likely to spend its
+# time in, the stack cache the rest (hot-plan, once the optimizer's passes are
+# done).  A word's heat is the most loops around a call of it, over the ways
+# from main; the words with a loop, of their own or around their calls, are
+# taken until their ops reach the budget: HOT_SHARE percent of the program's,
+# HOT_OPS at least.  Of a word of the default level the form copies up to
+# HOT_COPY ops into another.  L2_LOOP_WORDS=OPS is a budget to test with (0:
+# no word).
+
+global hot-tab          # by entry number: 1 a word the form writes, 2 one another
+                        # of them calls (0: none chosen)
+global hot-off          # a flags line gives a level
+
+struct HotCall          # a call the program's words make
+    field to int            # the entry number of the word called
+    field depth int         # in how many loops
+end
+
+struct HotWord          # by entry number
+    field calls int         # its first HotCall, how many
+    field ncalls int
+    field heat int          # the loops it is called in
+    field loops int         # the most loops around an op of it
+    field ops int           # 0: no word the optimizer reads
+    field queued int
+    field called int        # from how many places
+end
+
+struct HotPlan
+    field words HotWord*
+    field calls HotCall*
+    field ncalls int
+    field at ptr            # each label's place in its word, plus 1
+    field ends ptr          # and the place of the last jump back to it, plus 1
+    field queue ptr
+    field nqueue int
+    field nops int
+end
+
+const HOT_MAX 6         # the most loops counted
+const HOT_OPS 10000
+const HOT_SHARE 4
+const HOT_COPY 32
+
+#hot-build? [*] -> [* | flag:flag]
+# The default level (no -O given) of a program's plain build: not with an
+# option that checks, traces or measures the words as they are written, nor
+# the library's eval.
+word hot-build?
+    opt-olev @ hot-off @ or opt-o3 @ or opt-nopass @ or opt-noai @ or opt-debug @ or if 0 ret end
+    opt-cov @ opt-prof @ or opt-leak @ or opt-annot @ or opt-rs @ or opt-ds @ or if 0 ret end
+    opt-ch @ opt-sg @ or opt-ov @ or opt-nofx @ or opt-ir @ or opt-cfg @ or if 0 ret end
+    rc-from @ text-floor @ or if 0 ret end
+    rc-plain?
+end
+
+#hot-loops [*, p:HotPlan, o:CodeOp | n] -> [*]
+# Where the last jump back to each label of a word's n ops is.
+word hot-loops
+    let p:HotPlan o:CodeOp n in
+        n for i in
+            o i CodeOp.[]
+            let q:CodeOp in
+                q.kind@ 10 == if
+                    p.at@ q.x@ 8 * + i 1 + ! p.ends@ q.x@ 8 * + 0 !
+                elif q.kind@ 8 == q.kind@ 9 == or if
+                    p.at@ q.x@ 8 * + @ if p.ends@ q.x@ 8 * + i 1 + ! end
+                end
+            end
+        end
+    end
+end
+
+#hot-call [*, p:HotPlan, w:HotWord, to:Entry | depth] -> [*]
+# A call the word makes, in depth loops.
+word hot-call
+    let p:HotPlan w:HotWord to depth in
+        to dict - Entry.size / p.words@ over HotWord.[]
+        let n t:HotWord in
+            p.calls@ p.ncalls@ HotCall.[]
+            let h:HotCall in n h.to! depth h.depth! end
+            p.ncalls@ 1 + p.ncalls!
+            w.ncalls@ 1 + w.ncalls!
+            t.called@ 1 + t.called!
+            # (one that calls itself is a loop)
+            t w == if w.loops@ 1 max w.loops! end
+        end
+    end
+end
+
+#hot-scan [*, p:HotPlan | e:Entry] -> [*]
+# A word's loops and the calls it makes; a word whose address is taken is as
+# one called in one more loop.
+word hot-scan
+    let p:HotPlan e:Entry in
+        p.words@ e dict - Entry.size / HotWord.[] e rc-rec dup CodeOps.at@ swap CodeOps.count@ 0
+        let w:HotWord o:CodeOp n d in
+            n w.ops! p.ncalls@ w.calls! p.nops@ n + p.nops!
+            p o n hot-loops
+            n for i in
+                o i CodeOp.[]
+                let q:CodeOp in
+                    q.kind@ match
+                        [11] => d 1 + d!
+                        [12] => d 1 - d!
+                        [10] => p.ends@ q.x@ 8 * + @ i 1 + > if d 1 + d! end
+                        [8 | 9] =>
+                            p.at@ q.x@ 8 * + @ if p.ends@ q.x@ 8 * + @ i 1 + == if d 1 - d! end end
+                        [7] => q rc-res dup if p w rot d hot-call else drop end
+                        [5] => p w q.x@ d hot-call
+                        # (its first op is its own label)
+                        [4] => q.x@ e != if p w q.x@ d 1 + hot-call end
+                        [_] =>
+                    end
+                end
+                d w.loops@ max w.loops!
+            end
+        end
+    end
+end
+
+#hot-queue [*, p:HotPlan | i:int] -> [*]
+# Word i's calls are to be followed (again).
+word hot-queue
+    let p:HotPlan i in
+        p.words@ i HotWord.[]
+        let w:HotWord in
+            w.queued@ w.ops@ 0 == or if ret end
+            1 w.queued!
+        end
+        p.queue@ p.nqueue@ 8 * + i ! p.nqueue@ 1 + p.nqueue!
+    end
+end
+
+#hot-spread [* | p:HotPlan] -> [*]
+# Each word's heat: its caller's and the loops around the call, the most.
+word hot-spread
+    let p:HotPlan in
+        while p.nqueue@ do
+            p.nqueue@ 1 - p.nqueue!
+            p.words@ p.queue@ p.nqueue@ 8 * + @ HotWord.[]
+            let w:HotWord in
+                0 w.queued!
+                w.ncalls@ for i in
+                    p.calls@ w.calls@ i + HotCall.[]
+                    let h:HotCall in
+                        p.words@ h.to@ HotWord.[]
+                        let t:HotWord in
+                            w.heat@ h.depth@ + HOT_MAX min
+                            dup t.heat@ > if t.heat! p h.to@ hot-queue else drop end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#hot-rank [*, w:HotWord | i:int] -> [* | key:int]
+# The words to take first have the least: those with a loop of their own,
+# then those in more loops, then the small ones called from many places; the
+# word's number last, so that one program has one order.
+word hot-rank
+    let w:HotWord i in
+        w.loops@ if 0 else 16 end HOT_MAX w.heat@ - w.loops@ - 0 max bor
+        20 shl w.ops@ 16 * w.called@ 1 max / 0xfffff min bor
+        24 shl i bor
+    end
+end
+
+#hot-budget [* | nops:int] -> [* | n:int]
+# The most ops of the words taken, of a program of nops.
+word hot-budget
+    "L2_LOOP_WORDS" drop c-getenv dup if nip c-atoi else drop HOT_SHARE * 100 / HOT_OPS max end
+end
+
+#hot-pick [* | p:HotPlan] -> [* | n:int]
+# The words taken, into hot-tab, how many.
+word hot-pick
+    let p:HotPlan in
+        0
+        nwords @ for i in
+            p.words@ i HotWord.[]
+            let w:HotWord in
+                w.ops@ 0 > w.heat@ w.loops@ + 0 > and dict i Entry.[] Entry.kind@ 0 == and if
+                    dup 8 * p.queue@ + w i hot-rank ! 1 +
+                end
+            end
+        end
+        p.nops@ hot-budget 0
+        let n room taken in
+            p.queue@ n sort
+            n for k in
+                p.queue@ k 8 * + @ 0xffffff band
+                let i in
+                    p.words@ i HotWord.[] HotWord.ops@
+                    dup room <= if room swap - room! taken 1 + taken! hot-tab @ i + 1 c! else drop end
+                end
+            end
+            taken
+        end
+    end
+end
+
+#hot-plan [*] -> [*]
+# The default level's words for the form chosen.
+word hot-plan
+    0 hot-tab!
+    hot-build? not if ret end
+    HotPlan.size zero-pages 0
+    let p:HotPlan n in
+        nwords @ for i in dict i Entry.[] dup rc-opt? if rc-rec CodeOps.count@ n + n! else drop end end
+        nwords @ HotWord.size * zero-pages p.words!
+        n 1 + HotCall.size * zero-pages p.calls!
+        labels @ 1 + 8 * zero-pages p.at!
+        labels @ 1 + 8 * zero-pages p.ends!
+        nwords @ 1 + 8 * zero-pages p.queue!
+        nwords @ for i in dict i Entry.[] dup rc-opt? if p swap hot-scan p i hot-queue else drop end end
+        p hot-spread
+        nwords @ zero-pages hot-tab!
+        p hot-pick 0 == if 0 hot-tab! ret end
+        # (those another one calls: with their arguments in registers)
+        nwords @ for i in
+            hot-tab @ i + c@ if
+                p.words@ i HotWord.[]
+                let w:HotWord in
+                    w.ncalls@ for k in
+                        hot-tab @ p.calls@ w.calls@ k + HotCall.[] HotCall.to@ + dup c@ if 2 c! else drop end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#hot-called? [* | entry:Entry] -> [* | flag:flag]
+# One of the words chosen that another of them calls.
+word hot-called? dict - Entry.size / hot-tab @ + c@ 2 == end
+
+global hot-wrs          # the :asm words whose register entries they call,
+global hot-nwr          # how many
+
+#hot-wr [* | entry:Entry] -> [*]
+# One of them calls the :asm word: its register entry (ad-wr-emit) is to be
+# written (hot-wr-end), called by its name from now on.
+word hot-wr
+    hot-tab @ not if drop ret end
+    dup ad-rec
+    let e:Entry r:AsmDecl in
+        r 0 == if ret end
+        r.flags@ 6 band r.ra@ or if ret end
+        e r ad-wr? not if ret end
+        hot-wrs @ 0 == if nwords @ 8 * zero-pages hot-wrs! end
+        hot-wrs @ hot-nwr @ 8 * + e ! hot-nwr @ 1 + hot-nwr!
+        # (its name mangled in the output, then taken back)
+        on @ ct-tb-n @
+        let o s in
+            "call wr_" type e.name@ e.name_len@ put-mangled
+            obuf @ o + on @ o - tb-append on o !
+            s tb-take r.wrl!
+        end
+        r.flags@ 2 bor r.flags!
+    end
+end
+
+#hot-wr-end [* | blocks] -> [*]
+# After the program's words: the register entries called.
+word hot-wr-end
+    let blocks in
+        hot-nwr @ for i in
+            hot-wrs @ i 8 * + @
+            let e in
+                e on @ crash-rpos!
+                blocks e dce-blocked? if e on @ dce-rblock-new e ad-wr-emit dce-block-end else e ad-wr-emit end
+            end
+        end
+        0 hot-nwr!
+    end
+end
+
+#hot-only? [* | entry:Entry] -> [* | flag:flag]
+# The form writes the words chosen alone, and the word is none.
+word hot-only? hot-tab @ if dict - Entry.size / hot-tab @ + c@ not else drop 0 end end
+
+#hot-inside? [* | entry:Entry] -> [* | flag:flag]
+# A word of code known to leave its caller's return stack alone (rc-rs-pre).
+word hot-inside?
+    dup Entry.kind@ 0 == over Entry.flags@ 16 band 0 == and if rc-irec @ 0x3000000000000 band 0x1000000000000 == else drop 0 end
+end
+
+#ssa-word? [* | entry:Entry] -> [* | flag:flag]
+# The SSA form may write the word's code.
+word ssa-word?
+    ssa-on? not if drop 0 ret end
+    opt-o3 @ if drop 1 ret end
+    dict - Entry.size / hot-tab @ + c@
+end
+
 #ssa-on? [*] -> [* | flag:flag]
-# The SSA form writes the definitions' code: -O3 of an optimized
-# plain build (not -O0, --no-peephole, --no-auto-inline or the debug
-# build).
+# The SSA form writes definitions' code: at -O3 of an optimized plain
+# build (not -O0, --no-peephole, --no-auto-inline or the debug build)
+# each, without an -O those hot-plan chose.
 word ssa-on?
-    opt-o3 @ not if 0 ret end
+    opt-o3 @ not if hot-tab @ 0 != ret end
     opt-o0 @ opt-noai @ or if 0 ret end
     opt-nopass @ 2 band if 0 ret end
     opt-debug @ if 0 ret end
@@ -3228,7 +3533,7 @@ word ssa-setup
         while i nwords @ < do
             i 128 * dict +
             let e:Entry in
-                e.seen@ e.label@ 0 >= and e extern? not and if
+                e.seen@ e.label@ 0 >= and e extern? not and if opt-o3 @ if 1 else e hot-called? end if
                     ssa-dict @ e ssa-name c-dictionary_lookup
                     let w:Word in
                         w.l2s_entry@ e == if
@@ -3247,7 +3552,7 @@ word ssa-setup
                             end
                         end
                     end
-                end
+                end end
             end
             i 1 + i!
         end
@@ -3394,7 +3699,7 @@ word rc-slot
     # (the label after it: the last region's, not the SSA form's first)
     ao-next @ ao-next 0 !
     let nx in
-        ssa-on? if dup ssa-emit if drop ret end end
+        dup ssa-word? if dup ssa-emit if drop ret end end
         ao-next nx !
         on @ swap rc-emit ao-region
     end

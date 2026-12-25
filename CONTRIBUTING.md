@@ -326,7 +326,7 @@ way (`test_c_leak_check`); one with stack-effect warnings needs them recorded
 | `test_c_ct_scenarios` | the compile-time scenarios taken once from the Python compiler's `tools/test_ct_*.py` (`tools/goldens/ct_scenarios.json`): accepted or rejected, as recorded |
 | `test_c_vm_parity` | every compile-time word of the library's VM, snippet by snippet |
 | `test_c_flags`, `test_c_previews`, `test_c_events`, `test_lints`, `test_modules` | the flags, previews, the program's own events, lints and `.l2i` interfaces |
-| `test_diff_fuzz` | random programs: the same behaviour at `-O0`, `-O1`, `-O2` and `-O3`, with every fourth one's output recorded for the default seed; random token soup and block nests: the diagnostics recorded |
+| `test_diff_fuzz` | random programs: the same behaviour with no `-O` and at `-O0`, `-O1`, `-O2` and `-O3`, with every fourth one's output recorded for the default seed; random token soup and block nests: the diagnostics recorded |
 | `test_feature_fuzz` | random programs that combine defer, let, with, match, try, arena-scope, generators, quotations, enums, variants and the loops (`feature_fuzz.sl`): they print what the generator worked out, at every level and under the stack checks; a failing one is made small; `L2_FUZZ_SECONDS=N` runs new seeds for N seconds in each shard |
 
 l2s's diagnostic tables (codes, help, `--explain`), the compile-time built-ins'
@@ -374,6 +374,12 @@ how).
 that its hand-written cases do not cover) are in `selfhost/l2s_ssa_c.sl`,
 translated once from the C compiler and edited by hand since.
 
+Without an `-O` the words with loops go through the form too, as many as a budget of
+operations allows (`hot-plan` in `selfhost/l2s_ssa.sl`: 4 percent of the program's, 10000
+at least). `L2_LOOP_WORDS=OPS` in the environment sets another budget to test with: 0 for
+none, a small one so that words of both kinds call each other, a large one for every
+word with a loop or called in one.
+
 The encoder's instruction table comes from NASM's `x86/insns.dat`
 (`build/gen_x86_table --nasm-src DIR`, a NASM 2.16.03 source tree; build it
 with `selfhost/l2s tools/gen_x86_table.sl -o build/gen_x86_table`; it rewrites the
@@ -400,8 +406,9 @@ with a 2.x nasm only and are skipped, saying why, with another
 A test with a `NAME.asm.golden` file has the assembly of the words it defines
 compared with that file, branch and data labels renumbered
 (`build/l2tests/l2test --golden-asm PROGRAM.asm SOURCE.sl` prints it), in
-the plain build (not in `--ct-run-main`, `--script`, `--leak-check`, `--flags`
-or `L2_CHECK_RSTACK` runs). To add one, create the file empty and run
+an `-O1` build (not in `--ct-run-main`, `--script`, `--leak-check`, `--flags`
+or `L2_CHECK_RSTACK` runs; without an `-O` its words with loops would go through
+the SSA form). To add one, create the file empty and run
 `build/l2tests/l2test --update NAME`. `tests/optimizer/` pins the peephole rules this
 way. After a deliberate change to the generated code, update the golden files
 with `--update` and read their diff.

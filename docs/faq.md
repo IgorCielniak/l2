@@ -178,8 +178,9 @@ dot -Tpng build/prog.cfg.dot -o cfg.png
 ## What does the optimizer do?
 
 At the default level it folds constants, joins instructions, copies short words into
-their callers, unrolls short loops, and leaves out words nothing calls. `-O2` copies
-longer words too, and `-O3` keeps values in registers instead of on the stack. `-O0`
+their callers, unrolls short loops, leaves out words nothing calls, and keeps the values
+of words with loops in registers instead of on the stack (`-O1` does not). `-O2` copies
+longer words too, and `-O3` keeps every word's values in registers. `-O0`
 turns it off, and `--no-folding`, `--no-peephole`, `--no-auto-inline`,
 `--no-loop-unroll`, `--no-string-dedup` and `--no-dce` turn off a part.
 `l2 --release` builds with `-O3`.

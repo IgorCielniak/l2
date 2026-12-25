@@ -197,22 +197,25 @@ prints it for each call of a word: see [modifiers_and_plugins.md](modifiers_and_
 
 ## The first step is free: -O3
 
-The compiler has four levels. This is the first version at each of them:
+The compiler has a default and four levels. This is the first version at each of them:
 
 | Build | Time |
 |---|---|
-| `--fast-build` | 3920 ms |
-| `-O0` | 1698 ms |
-| `-O1`, the default | 738 ms |
-| `-O2` | 695 ms |
-| `-O3` | 383 ms |
+| `--fast-build` | 2976 ms |
+| `-O0` | 1277 ms |
+| `-O1` | 379 ms |
+| no `-O`, the default | 222 ms |
+| `-O2` | 362 ms |
+| `-O3` | 211 ms |
 
 - `--fast-build` optimizes nothing. It is for the shortest compile.
 - `-O0` puts small `:asm` words in the place of their calls, and checks the stack effects.
 - `-O1` keeps values in registers inside a piece of a word, computes constants, and puts other small
   words in the place of their calls.
-- `-O2` does that with larger words too.
-- `-O3` looks at each word as a whole. Values stay in registers through its loops, and are handed
+- The default is `-O1`, but the words with loops, and those they call there, are compiled as at `-O3`:
+  a program spends its time in them, and few words are of this kind.
+- `-O2` does what `-O1` does with larger words too.
+- `-O3` looks at every word as a whole. Values stay in registers through its loops, and are handed
   over in registers from word to word. The compile takes longer.
 
 `l2 build --release` and `l2 run --release` build with `-O3`.
@@ -321,10 +324,10 @@ other from it:
     end
 ```
 
-| | `-O1` | `-O3` |
+| | default | `-O3` |
 |---|---|---|
-| first version | 738 ms | 383 ms |
-| no lists | 502 ms | 262 ms |
+| first version | 222 ms | 211 ms |
+| no lists | 138 ms | 130 ms |
 
 This is the most common gain in L2 programs, and in most others: the fastest allocation is the one you
 do not make. `smap_get` takes the name as a view too. Only a new station's name is copied, once.
@@ -353,13 +356,13 @@ end
 The record's fields are `i64` now, and `print-station` divides by ten at the end. There is a second
 gain: a sum of integers has no rounding error.
 
-| | `-O1` | `-O3` |
+| | default | `-O3` |
 |---|---|---|
-| first version | 738 ms | 383 ms |
-| no lists | 502 ms | 262 ms |
-| whole tenths | 323 ms | 198 ms |
+| first version | 222 ms | 211 ms |
+| no lists | 138 ms | 130 ms |
+| whole tenths | 100 ms | 93 ms |
 
-That is 198 ms for 2 million lines, a tenth of a microsecond for a line. Is it still right?
+That is 93 ms for 2 million lines, a twentieth of a microsecond for a line. Is it still right?
 
 ```bash
 l2s -O3 examples/tutorials/stations.sl -o stations
@@ -429,23 +432,23 @@ end
 99999000000
 ```
 
-| | `-O1` | `-O3` |
+| | default | `-O3` |
 |---|---|---|
-| `halloc` and `hfree` for each node | 117 ms | 62 ms |
-| an arena | 53 ms | 32 ms |
+| `halloc` and `hfree` for each node | 49 ms | 47 ms |
+| an arena | 26 ms | 27 ms |
 
 An arena only moves a pointer, and gives everything back at once. For a buffer that is used again and
 again, `strbuf_reset`, `da_clear` and `smap_clear` empty it and keep its memory.
 
 Reuse helps with the input too. `stations` reads the whole text first, 25 MB. With a reader of
-`bufio.sl` ([files.md](files.md)) it reuses one buffer of 64 KB, and takes 182 ms in the place of
-198.
+`bufio.sl` ([files.md](files.md)) it reuses one buffer of 64 KB, and takes some 8% less
+time.
 
 ## Floats
 
 A float lives in an `xmm` register while the CPU computes with it, but on the stack it is a cell like any
-other. The default build moves it to and fro. `-O3` keeps it in the register through the whole
-loop:
+other. `-O1` moves it to and fro. The default build, in a word with a loop, and `-O3`, in every word,
+keep it in the register through the whole loop:
 
 <!-- file: floats.sl -->
 
@@ -469,8 +472,8 @@ end
 41665416687500.000000
 ```
 
-With 50 million rounds in the place of 50,000: 475 ms at `-O1`, and 64 ms at `-O3`. When a program computes
-with floats, `-O3` is the first thing to try. The kinds must be known (`x:float` in the effect comment),
+With 50 million rounds in the place of 50,000: 475 ms at `-O1`, and 64 ms by default and at `-O3`.
+The kinds must be known (`x:float` in the effect comment),
 or `*` would be the one of integers: see [kinds.md](kinds.md).
 
 (`argc` is 1 here, but the compiler cannot know that. With a plain `50000`, it might do a part of the
@@ -491,7 +494,7 @@ So a `const` is better than a global that never changes.
 ## inline and pure
 
 `inline word` copies a word to each of its calls. l2s does this by itself for small words. With
-`inline` before `tenths`, `stations` takes 198 ms at `-O3`, as without it. It is worth a try for a small word in a hot loop, but keep it only when the numbers
+`inline` before `tenths`, `stations` takes 94 ms at `-O3`, as without it. It is worth a try for a small word in a hot loop, but keep it only when the numbers
 say so. Copies make the program larger.
 
 `pure` is for a word that computes the same result from the same inputs, always. With numbers from
@@ -686,7 +689,7 @@ flame graph tool.
    more.
 
 For a program that will run for years there is one more switch. `-O3 --profile-use l2prof.out`
-lets the compiler read the profile. For `stations` it made no difference worth the name: 195 ms and 198.
+lets the compiler read the profile. For `stations` it made no difference worth the name: 92 ms and 93.
 It inlines more in the words the program was found in, and unrolls their short loops. Our hot words
 have little left to inline. Try it last, and measure.
 

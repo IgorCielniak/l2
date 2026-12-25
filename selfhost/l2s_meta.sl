@@ -226,7 +226,7 @@ word pg-def?
     let e:Entry in
         e.name@ e.name_len@ "__l2s_top_" starts? if 0 ret end
         fv-nv @ if e.name@ e.name_len@ "_fmt_call_" starts? if 0 ret end end
-        e.flags@ 0x400000000000 band if 0 ret end
+        e.flags@ 0x20000000000000 band if 0 ret end
         e.name@ e.name_len@ find-name e ==
     end
 end

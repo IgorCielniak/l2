@@ -2592,6 +2592,7 @@ end
 # The most ops of a word copied into a caller at the place: more when
 # --profile-use's profile found the program both there and in the word.
 word ir_inline_limit
+    hot-tab @ if 2drop HOT_COPY ret end
     opt-pgo @ 0 == if 2drop 64 ret end
     dup Definition.body.len@ 64 <= if 2drop 64 ret end
     "ir_inline_hot" drop ir_pass_off if 2drop 64 ret end
@@ -3747,6 +3748,11 @@ word ir_rs_reach
             ir_rs_reach__ret fr.unknown.addr IrRsReach.size memmove cstk fr ! ir_rs_reach__ret ret
         end
         w.is_extern@ if
+            ir_rs_reach__ret fr.none.addr IrRsReach.size memmove cstk fr ! ir_rs_reach__ret ret
+        end
+        # (the default level: what the optimizer found, no form of a word only
+        # called here made for it)
+        hot-tab @ if w.l2s_entry@ dup if hot-inside? end else 0 end if
             ir_rs_reach__ret fr.none.addr IrRsReach.size memmove cstk fr ! ir_rs_reach__ret ret
         end
         g_ir_rs_reach_init @ not if

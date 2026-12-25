@@ -870,11 +870,12 @@ __fw-register
 # in place from within the callback
 #map [*, list_ptr:ptr | callback:ptr] -> [*]
 word map
-    swap dup @
-    for
-        8 + dup
-        2 pick qcall
-    end 2drop
+    let p:ptr f:ptr in
+        p @ for
+            p 8 + p!
+            p f qcall
+        end
+    end
 end
 
 #bsearch [*, addr:ptr, len:int | x] -> [* | index:int]

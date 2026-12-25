@@ -552,6 +552,24 @@ test "a failed compile keeps the words the last good one made"
     4 result "made by `mk` at keep.sl:3" assert-contains
 end
 
+test "the words the last good compile made are the document's after a change in a body too"
+    begin-session
+    "ws/still.sl" "import stdlib.sl\nword mk \"word made 1 end\" \"<mk>\" ct-tokenizer-run list>syntax emit end immediate compile-only\nmk\nword main made end\n" write-scratch 2drop
+    "still.sl" open-doc
+    2 "textDocument/codeAction" "{\"textDocument\":" "still.sl" doc str_cat
+    ",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}},\"context\":{\"diagnostics\":[]}}"
+    str_cat request
+    3 "textDocument/hover" "still.sl" 3 12 at request
+    "textDocument/didChange" "{\"textDocument\":{\"uri\":" "still.sl" uri-of quoted str_cat
+    ",\"version\":2},\"contentChanges\":[{\"range\":{\"start\":{\"line\":3,\"character\":9},\"end\":{\"line\":3,\"character\":9}},\"text\":\"\\n 1 drop\"}]}" str_cat notify
+    4 "textDocument/hover" "still.sl" 4 10 at request
+    5 "textDocument/completion" "still.sl" 4 10 at request
+    end-session
+    3 result "made by `mk` at still.sl:3" assert-contains
+    4 result "made by `mk` at still.sl:3" assert-contains
+    5 result "\"label\":\"made\"" assert-contains
+end
+
 test "ranged changes"
     begin-session
     "main.sl" open-doc

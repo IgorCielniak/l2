@@ -951,3 +951,35 @@ test "-O3: a tight loop starts at 32 bytes, its jumps are off 32-byte boundaries
         end
     end
 end
+
+# (each given &sq: a copy, sq's code in its loop)
+test "-O3: a word that runs another by its address has no call of it in its loop"
+    "each.sl" "import stdlib.sl
+word sq dup * end
+word each let a n f in 0 0 while dup n < do dup 8 * a + @ f call rot + swap 1 + end drop end end noinline
+word main 800 alloc let a in a 100 &sq each puti cr a 800 free end 0 end
+" write-scratch
+    let src srcn in
+        src srcn "each.asm" scratch-path "-O3 --emit-asm" compile
+        "each.asm" read-scratch
+        let a n in
+            a n "wr_each_5b_26sq_5d" "w_main:" body 2dup "imul" assert-contains
+            "call" count_of 0 assert=
+        end
+    end
+end
+
+# (its table's jump at the end of each case that has no call)
+test "-O3: the cases of a match in a loop go on through its table"
+    "vm.sl" "import stdlib.sl
+word vm let p n in 0 0 while dup n < do dup p + c@ match
+    [0] => swap 1 + swap [1] => swap 2 * swap [2] => swap 3 - swap [3] => swap 7 bxor swap
+    [4] => over puti [5] => swap neg swap [_] => 1 + end 1 + end drop end end noinline
+word main argc if \"abc\" vm puti cr end 0 end
+" write-scratch
+    let src srcn in
+        src srcn "vm.asm" scratch-path "-O3 --emit-asm" compile
+        "vm.asm" read-scratch
+        "wr_vm" "w_main:" body "jmp r11" count_of 6 assert>=
+    end
+end

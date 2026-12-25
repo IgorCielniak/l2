@@ -79,3 +79,35 @@ int main(int n, char **v) {
     out "0 3\n1 -1\n0 7\n" assert-str=
     err "[error] eval: bad memory access" assert-contains
 end
+
+test "what l2_compile and l2_jit_from_asm made stays when a context used before is freed"
+    "cc" have? not if "needs cc" skip-test end
+    lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
+    "ctx.c" "#include \"l2.h\"
+#include <stdio.h>
+int main(void) {
+    int64_t cells[64] = {0}, r = 0;
+    l2_ctx *c = l2_ctx_new();
+    l2_ctx_eval(c, \"word w 1 end w\", 14, &r);
+    void *f = l2_compile_cstr(\"dup 3 * +\");
+    l2_ctx_eval(c, \"w 1 +\", 5, &r);
+    printf(\"%ld\\n\", (long)r);
+    void *g = l2_jit_from_asm_cstr(\"add qword [r12], 5\\nret\");
+    l2_ctx_free(c);
+    cells[32] = 10;
+    l2_invoke_trampoline(f, (uint64_t)&cells[32]);
+    l2_invoke_trampoline(g, (uint64_t)&cells[32]);
+    printf(\"%ld\\n\", (long)cells[32]);
+    return 0;
+}
+" write-scratch 2drop
+    let lib libn in
+        "cc" cmd_new "-o" cmd_arg "ctx" scratch-path cmd_arg "ctx.c" scratch-path cmd_arg
+        "-I" "libs" root-path str_cat cmd_arg lib libn cmd_arg
+        "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-ldl" cmd_arg run
+        code 0 assert=
+    end
+    "ctx" scratch-path cmd_new run
+    code 0 assert=
+    out "2\n45\n" assert-str=
+end

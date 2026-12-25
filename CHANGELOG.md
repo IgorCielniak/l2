@@ -2509,6 +2509,9 @@ l2c's said `(l2c)`).
   and a word with a `get_addr` (`setjmp`) and a `jmp` lost its frame at the `jmp`: it is
   compiled as at `-O2`.
 - l2s runs without `/proc` (it ended in a memory fault).
+- The functions `l2_compile` and `l2_jit_from_asm` return stay when an `l2_ctx` used
+  before is freed: they were made in the context used last, not in the default one, and
+  went with it.
 - l2s's nasm (`--backend nasm`, or where its own assembler declines) pads an `align` in
   code with long nops, as l2c's: it ran without smartalign (`alignmode p6`), so the code
   of an `-O3` program had runs of one-byte nops where l2c's has one long one.

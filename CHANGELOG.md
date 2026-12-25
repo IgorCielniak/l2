@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- threads.sl: `cond_signal` and `cond_broadcast` make no system call when no thread waits, so `chan_put` and `chan_get` take 25 ns where they took 700; between threads channels are 2 to 14 times as fast. `mutex_lock` looks at a held mutex for a microsecond or two before it sleeps.
 - `str_width`, `grapheme_count` and `grapheme_len` take a fifth of the time, plain ASCII text a fiftieth.
 - `inflate`, `zlib_decompress` and `gunzip` take a fifth of the time or less. bigint.sl: `big_mul`, `big_add` and `big_parse` take a third of the time, `big_divmod` 0.6, large powers a fifth.
 - `strbuf_append` takes 0.4 to 0.65 of the time and `strbuf_append_char` a fourth at `-O3` (about as before without it), `str_cat` a fourth, `json_emit` 0.8.

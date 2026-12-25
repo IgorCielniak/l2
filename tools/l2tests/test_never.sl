@@ -94,7 +94,7 @@ test "what does not"
 end
 
 test "never syscall"
-    "word w try 1 throw catch drop end end never syscall no-alloc" keeps
+    "word w try 1 drop catch drop end end never syscall" "-> __uncaught -> " breaks
     "word w \"x\" say end never syscall" "'w' promises never syscall, but calls it: w -> say -> puts -> " breaks
     "word w [ 1 ] drop end never syscall" "w -> [ ... ] (at " breaks
     "word w 3 4 + drop end never syscall never puts" keeps

@@ -663,7 +663,7 @@ word __nv-visit-call
         c w "goal" __nv-get string-equal? if w n c line file __nv-broken! ret end
         w "from" __nv-get c map-has? w "fine" __nv-get c map-has? or if ret end
         # (a page for the records of more than 256 tries open at once: a try
-        # would break every promise for it)
+        # would break no-alloc for it)
         c "except.sl:__rec_page" string-equal? if ret end
         w "trust" __nv-get c map-get if w "goal" __nv-get list-contains? else drop 0 end if ret end
         c __nv-def let r in

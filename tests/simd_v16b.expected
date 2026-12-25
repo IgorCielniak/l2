@@ -27,4 +27,6 @@ v16b_lane
 v16b_mask
 v16b_sum
 v16b_diff
+v16b_diffs
+v16b_diffs v2i_1
 v16b>v4i

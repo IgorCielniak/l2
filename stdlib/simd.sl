@@ -41,8 +41,6 @@
 # --check-memory=full checks the loads and stores as it does @ and !.
 
 import stdlib.sl
-import stdlib.sl
-import stdlib.sl
 import float.sl
 
 # (a half of each: loose cells and other vectors are no such pair)
@@ -1011,6 +1009,11 @@ inline word v16b_not -1 -1 as v16b v16b_xor end
     paddd xmm0, xmm1
     movd eax, xmm0
 } ;
+
+#v16b_diffs [*, x:v16b | y:v16b] -> [* | z:v2i]
+# The same of the low 8 lanes and of the high 8, to be added up in a loop
+# (with v16b_zero as y, the sums of the lanes themselves).
+:asm v16b_diffs [*, x:v16b:xmm1 | y:v16b:xmm0] -> [* | z:v2i:xmm1] { psadbw xmm1, xmm0 } ;
 
 #v16b_sum [* | v:v16b] -> [* | n:int]
 # The lanes added up.

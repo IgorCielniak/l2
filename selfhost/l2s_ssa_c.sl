@@ -18418,6 +18418,157 @@ word ir_build_word
     end
 end
 
+#ir_renumber [*, map:ptr, renamed:flag | v:ptr] -> [*]
+# A value's number at v (32 bits): marked in the map, or replaced by the
+# map's.
+inline word ir_renumber
+    let map renamed v in
+        v ci32@ 0 >= if
+            renamed if v map v ci32@ 3 shl + @ ci32! else map v ci32@ 3 shl + 1 ! end
+        end
+    end
+end
+
+#ir_renumber_list [*, map:ptr, renamed:flag | l:IntVec] -> [*]
+word ir_renumber_list
+    0
+    let map renamed l:IntVec i in
+        while i l.len@ u< do
+            l.data@ i 3 shl + @ dup 0 >= if
+                3 shl map + renamed if @ l.data@ i 3 shl + swap ! else 1 ! end
+            else drop end
+            i 1 + i!
+        end
+    end
+end
+
+#ir_renumber_all [*, b:IrBuilder, map:ptr | renamed:flag] -> [*]
+# Each number of a value in the form (marked, or renamed).
+word ir_renumber_all
+    0 0 0 0 0
+    let b:IrBuilder map renamed oi t:IrBlock i v:IrValue x in
+        map renamed b.entry.addr ir_renumber_list
+        while oi b.order.len@ u< do
+            b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] t!
+            0 i!
+            while i t.insns.len@ u< do
+                b.values.data@ t.insns.data@ i 3 shl + @ IrValue.[] v!
+                map renamed v.a.addr ir_renumber
+                map renamed v.b.addr ir_renumber
+                map renamed v.c.addr ir_renumber
+                # (a call's result names its call)
+                v.kind@ 37 == if map v.disp@ 3 shl + renamed if @ v.disp! else 1 ! end end
+                0 x!
+                while x v.nargs@ < do
+                    map renamed v.args.addr x 2 shl + ir_renumber
+                    x 1 + x!
+                end
+                i 1 + i!
+            end
+            map renamed t.params.addr ir_renumber_list
+            map renamed t.insns.addr ir_renumber_list
+            t.term@ 2 == if map renamed t.cond.addr ir_renumber end
+            map renamed t.then_e.args.addr ir_renumber_list
+            map renamed t.else_e.args.addr ir_renumber_list
+            map renamed t.ret_vals.addr ir_renumber_list
+            oi 1 + oi!
+        end
+    end
+end
+
+#ir_blocks_trim [* | b:IrBuilder] -> [*]
+# The blocks in an array of their size, the lists of those not reached freed.
+word ir_blocks_trim
+    0 0 0 0
+    let b:IrBuilder live i t:IrBlock to in
+        b.nblocks@ 1 + 8 ir_calloc live!
+        while i b.order.len@ u< do
+            live b.order.data@ i 3 shl + @ 3 shl + 1 !
+            i 1 + i!
+        end
+        0 i!
+        while i b.nblocks@ u< do
+            live i 3 shl + @ not if
+                b.blocks@ i IrBlock.[] t!
+                t.params.addr vec-free
+                t.insns.addr vec-free
+                t.then_e.args.addr vec-free
+                t.else_e.args.addr vec-free
+                t.ret_vals.addr vec-free
+            end
+            i 1 + i!
+        end
+        live c-free
+        b.nblocks@ b.capblocks@ < if
+            b.nblocks@ IrBlock.size * c-xmalloc to!
+            to b.blocks@ b.nblocks@ IrBlock.size * memmove
+            b.blocks@ c-free
+            to b.blocks!
+            b.nblocks@ b.capblocks!
+        end
+    end
+end
+
+#ir_compact [* | b:IrBuilder] -> [*]
+# The values the form no longer names dropped, the others in the order they
+# were made, in an array of their size: writing the code takes room for
+# each, and the forms of the program are kept until then.  The array they
+# were in is the next word's (g_ir_spare_values).
+word ir_compact
+    0 0 0 0 0
+    let b:IrBuilder n map i m to in
+        b ir_dom_cache_free
+        b.values.len@ n!
+        n b.nmade!
+        n 1 + 8 ir_calloc map!
+        b map 0 ir_renumber_all
+        while i n u< do
+            map i 3 shl + dup @ if m m 1 + m! else -1 end !
+            i 1 + i!
+        end
+        m n == if map c-free ret end
+        b map 1 ir_renumber_all
+        m 1 max IrValue.size * c-xmalloc to!
+        0 i!
+        while i n u< do
+            map i 3 shl + @ dup 0 >= if to swap IrValue.[] b.values.data@ i IrValue.[] IrValue.size memmove else drop end
+            i 1 + i!
+        end
+        map c-free
+        b.values.cap@ g_ir_spare_cap @ u> if
+            g_ir_spare_values @ c-free
+            g_ir_spare_values b.values.data@ !
+            g_ir_spare_cap b.values.cap@ !
+        else b.values.data@ c-free end
+        to b.values.data!
+        m b.values.len!
+        m 1 max b.values.cap!
+    end
+end
+
+#ir_build_done [*, b:IrBuilder | ops:OpVec] -> [*]
+# The graph is made: what only making it reads is freed (the form is kept
+# until its code is written, the program's all at once).
+word ir_build_done
+    0 0
+    let b:IrBuilder ops:OpVec i blk:IrBlock in
+        ops vec-free
+        while i b.nblocks@ u< do
+            b.blocks@ i IrBlock.[] blk!
+            blk.has_state@ if blk.state.addr ir_state_free end
+            blk.preds.addr vec-free
+            i 1 + i!
+        end
+        b.st.addr ir_state_free
+        b.labels.addr strmap_free
+        b.minbase.addr strmap_free
+        b.memmode.addr strmap_free
+        b.flat.addr strmap_free
+        b.dynjoin.addr strmap_free
+        b.loops.addr strmap_free
+    end
+end
+
 #ir_build_word_once [*, ctx:EmitContext, def:Definition, b:IrBuilder | ops:OpVec] -> [* | r:flag]
 word ir_build_word_once
     0 0 0 0 0
@@ -18475,6 +18626,7 @@ word ir_build_word_once
             keep_2 b.fail!
             0 ret
         end
+        b ops ir_build_done
         b def.name@ "as built" drop ir_verify
         b def.name@ ir_verify_loops
         "ir_rotate_loops" drop ir_pass_off not if
@@ -18654,6 +18806,8 @@ word ir_build_word_once
             b "a value kept in a register across a call that returns twice" drop str_dup ir_fail
             0 ret
         end
+        b ir_blocks_trim
+        g_ir_dump @ not if b ir_compact else b.values.len@ b.nmade! end
         1 ret
     end
 end
@@ -20452,7 +20606,7 @@ word ir_lower_word
         end
         g_ir_report @ if
             regmode if 0 else g_ir_reg_why name strmap_get end why!
-            tx-begin "[ir] " tx-append name tx-cstr ": compiled" tx-append regmode if " with its arguments in registers" drop else "" drop end tx-cstr " (" tx-append b.order.len@ tx-uint " blocks, " tx-append b.values.len@ tx-uint " values, " tx-append fr.L.nslots@ b.mem_locals@ if b.nframe_locals@ else 0 end - tx-int " spilled)" tx-append why if "; on the stack: " drop else "" drop end tx-cstr why if why else "" drop end tx-cstr "\n" tx-append 2 tx-write drop
+            tx-begin "[ir] " tx-append name tx-cstr ": compiled" tx-append regmode if " with its arguments in registers" drop else "" drop end tx-cstr " (" tx-append b.order.len@ tx-uint " blocks, " tx-append b.nmade@ tx-uint " values, " tx-append fr.L.nslots@ b.mem_locals@ if b.nframe_locals@ else 0 end - tx-int " spilled)" tx-append why if "; on the stack: " drop else "" drop end tx-cstr why if why else "" drop end tx-cstr "\n" tx-append 2 tx-write drop
         end
         "ir_cold_last" drop ir_pass_off not if
             b ir_cold_last

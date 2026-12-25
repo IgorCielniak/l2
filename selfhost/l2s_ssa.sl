@@ -457,6 +457,7 @@ struct IrBuilder
     field dynamic int       # how many so far; whether there is one (the word's effect is then
                             # not known either)
     field values_hint int   # the values its array starts with room for (from the word's size)
+    field nmade int         # the values made, before ir_compact dropped those not read
     field mem_locals int    # some `with` locals' addresses are taken as values: these locals are
     field mem_all int       # in the frame, read and written through their addresses; after a few
     field nescaped int      # such, every local (mem_all); which ones: bits of mem_local (below

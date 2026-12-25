@@ -294,14 +294,18 @@ end
 #__utf8_map [*, addr:ptr, len:int | fn:ptr] -> [*, addr:ptr | len:int]
 # A new string of each code point mapped by the quotation ([* | cp] -> [* | cp]).
 word __utf8_map
-    let s n f in
-        n 8 + strbuf_new
-        s n
-        while dup 0 > do
-            utf8_next f qcall
-            >r rot r> strbuf_append_utf8 -rot
+    over 8 + strbuf_new
+    let s n f sb in
+        while n 0 > do
+            s c@ 128 < if
+                s c@ f qcall
+                s 1 + s! n 1 - n!
+            else
+                s n utf8_next -rot n! s! f qcall
+            end
+            sb swap dup 128 < if strbuf_append_char else strbuf_append_utf8 end drop
         end
-        2drop strbuf_detach
+        sb strbuf_detach
     end
 end
 
@@ -322,13 +326,18 @@ word utf8_fold q( uc_fold ) __utf8_map end
 #utf8_eq_ci [*, a:ptr, alen:int, b:ptr | blen:int] -> [* | flag:flag]
 # 1 when the strings are equal after simple case folding.
 word utf8_eq_ci
-    with a an b bn in
+    let a an b bn in
         begin
-            an @ 0 == bn @ 0 == and if 1 ret end
-            an @ 0 == bn @ 0 == or if 0 ret end
-            a @ an @ utf8_next uc_fold >r an swap ! a swap !
-            b @ bn @ utf8_next uc_fold r> != if 2drop 0 ret end
-            bn swap ! b swap !
+            an 0 == bn 0 == or if an bn == ret end
+            a c@ 128 < if a c@ b c@ == else 0 end if
+                # (the same ASCII byte)
+                a 1 + a! an 1 - an!
+                b 1 + b! bn 1 - bn!
+            else
+                a an utf8_next uc_fold -rot an! a!
+                b bn utf8_next uc_fold -rot bn! b!
+                != if 0 ret end
+            end
         again
     end
 end

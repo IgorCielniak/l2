@@ -2689,8 +2689,45 @@ end
 # The keywords (a new string list).
 word __ls_keywords __ls_keyword_list split_ws end
 
+# What a word is to the compiler, asked of every word of a file: bits, by
+# the word (a smap, made when first asked).
+const LW_KEYWORD 1      # a keyword (__ls_keyword_list)
+const LW_OPENER 2       # opens a block that an end closes (if aside)
+const LW_NAMES 4        # the word after it is the name it defines, no local
+global __ls_words
+
+#__ls_words_add [*, list, list_len | bit] -> [*]
+# Adds the bit to what each of the words is.
+word __ls_words_add
+    let bit in
+        split_ws
+        let sl in
+            sl strlist_len upto
+                sl swap strlist_get
+                let a n in
+                    __ls_words @ a n smap_get if swap drop else 2drop 0 end
+                    bit bor
+                    let v in __ls_words @ a n v smap_set __ls_words! end
+                end
+            end
+            sl strlist_free
+        end
+    end
+end
+
+#__ls_word_bits [*, addr | len] -> [* | bits]
+word __ls_word_bits
+    __ls_words @ 0 == if
+        256 smap_new __ls_words!
+        __ls_keyword_list LW_KEYWORD __ls_words_add
+        "word while for upto range with let match struct cstruct cunion begin private" LW_OPENER __ls_words_add
+        "const global sized_global field cfield extern callback import embed" LW_NAMES __ls_words_add
+    end
+    __ls_words @ -rot smap_get if nip else 2drop 0 end
+end
+
 #__ls_keyword? [*, addr | len] -> [* | flag]
-word __ls_keyword? __ls_keyword_list 2swap __ls_word_in? end
+word __ls_keyword? __ls_word_bits LW_KEYWORD band 0 != end
 
 #__ls_path [*, uri | uri_len] -> [*, addr | len]
 # The document's path (a new string).
@@ -4450,7 +4487,7 @@ global __ls_sem_ct      # per definition: 0 not known yet, 1 runtime, 2 compile-
 #__ls_opener? [*, addr | len] -> [* | flag]
 # Whether the word opens a block that an end closes (if aside).
 word __ls_opener?
-    "word while for upto range with let match struct cstruct cunion begin private" 2swap __ls_word_in?
+    __ls_word_bits LW_OPENER band 0 !=
 end
 
 #__ls_word_in? [*, list, list_len, word | word_len] -> [* | flag]
@@ -4683,7 +4720,7 @@ word __ls_mark_locals
                             end
                             i j !
                         end
-                    elif "const global sized_global field cfield extern callback import embed" a @ n @ __ls_word_in? if
+                    elif a @ n @ __ls_word_bits LW_NAMES band if
                         def 1 ! i i @ 1 + !
                     else
                         def @ if

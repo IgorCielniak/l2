@@ -47,13 +47,14 @@
 #   [task + 136] its innermost finally part (except.sl's), the same way
 #   [task + 144] the scheduler it was added to, 0 before
 #
-# Scheduler layout (80 bytes):
+# Scheduler layout (88 bytes):
 #   [sched +  0]  task_count    [sched +  8]  current_idx
 #   [sched + 16]  tasks_ptr     [sched + 24]  main data sp
 #   [sched + 32]  main native sp
 #   [sched + 40]  max_tasks     [sched + 48]  main return stack sp
 #   [sched + 56]  pollfds       [sched + 64]  task index of each pollfd
 #   [sched + 72]  main `with` frame pointer (rbp)
+#   [sched + 80]  no slot below this one is of a finished task
 
 import mem.sl
 import linux.sl
@@ -84,6 +85,8 @@ const TASK_DONE 2
 const TASK_WAITING 3
 # A task's record's size.
 const TASK_SIZE 152
+# A scheduler's.
+const __SCHED_SIZE 88
 
 # poll()'s events (POLLIN, POLLOUT) and fcntl's F_GETFL, F_SETFL are in
 # linux.sl.
@@ -97,7 +100,11 @@ word task_status @ end
 #task_set_status [*, task:ptr | status:int] -> [*]
 # Sets the task's status (TASK_READY, TASK_RUNNING, TASK_DONE or
 # TASK_WAITING).
-word task_set_status ! end
+word task_set_status
+    2dup !
+    # (its scheduler looks for finished tasks from the first slot on again)
+    TASK_DONE == if 144 + @ dup if 80 + 0 ! else drop end else drop end
+end
 
 #task_data_sp [* | task:ptr] -> [* | sp:ptr]
 # The task's saved data stack pointer.
@@ -193,25 +200,35 @@ end
 
 # ── Task creation ─────────────────────────────────────────────
 
+#__task_init [*, task:ptr, fn:ptr | base:ptr] -> [*]
+# Fills in the zeroed record of a task that will run fn on the stacks at
+# base.
+word __task_init
+    let task fn base in
+        task 24 + base !
+        task 32 + ASYNC_STACK_SIZE !
+        task 40 + fn !
+        # (64 bytes kept free above the stack: -O3 code may read a cell or
+        # two past an empty one)
+        base ASYNC_GUARD_SIZE + ASYNC_STACK_SIZE + 64 -
+        task 8 + over !
+        task 104 + swap !
+        task 96 + base ASYNC_GUARD_SIZE + !
+        task 48 + base ASYNC_GUARD_SIZE 2 * + ASYNC_STACK_SIZE + ASYNC_RSTACK_SIZE + !
+        task 72 + base ASYNC_BLOCK_SIZE + !
+    end
+end
+
 #task_new [* | fn_ptr:ptr] -> [* | task:ptr]
 # A ready task that will run the given word.
 word task_new
     TASK_SIZE map_alloc ASYNC_BLOCK_SIZE map_alloc
-    with fn task base in
-        base @ __async_guard
-        base @ ASYNC_GUARD_SIZE + ASYNC_STACK_SIZE + __async_guard
-        base @ ASYNC_GUARD_SIZE 2 * + ASYNC_STACK_SIZE + ASYNC_RSTACK_SIZE + __async_guard
-        task @ 24 + base @ !
-        task @ 32 + ASYNC_STACK_SIZE !
-        task @ 40 + fn @ !
-        # (64 bytes kept free above the stack: -O3 code may read a cell or
-        # two past an empty one)
-        task @ 8 + base @ ASYNC_GUARD_SIZE + ASYNC_STACK_SIZE + 64 - !
-        task @ 96 + base @ ASYNC_GUARD_SIZE + !
-        task @ 104 + task @ 8 + @ !
-        task @ 48 + base @ ASYNC_GUARD_SIZE 2 * + ASYNC_STACK_SIZE + ASYNC_RSTACK_SIZE + !
-        task @ 72 + base @ ASYNC_BLOCK_SIZE + !
-        task @
+    let fn task base in
+        base __async_guard
+        base ASYNC_GUARD_SIZE + ASYNC_STACK_SIZE + __async_guard
+        base ASYNC_GUARD_SIZE 2 * + ASYNC_STACK_SIZE + ASYNC_RSTACK_SIZE + __async_guard
+        task fn base __task_init
+        task
     end
 end
 must-use
@@ -292,7 +309,7 @@ word __task_end
         end
         task task_stack_base if task task_stack_base ASYNC_BLOCK_SIZE map_free end
         task 24 + 0 !
-        task TASK_DONE !
+        task TASK_DONE task_set_status
     end
 end
 
@@ -323,7 +340,7 @@ end
 # A scheduler with room for max_tasks tasks to begin with.
 word sched_new
     1 max
-    80 map_alloc
+    __SCHED_SIZE map_alloc
     let cap sched in
         sched 40 + cap !
         sched 16 + cap 8 * map_alloc !
@@ -340,7 +357,7 @@ word __sched_unmap
     dup sched_tasks_ptr over sched_max_tasks 8 * map_free
     dup 56 + @ over sched_max_tasks 8 * map_free
     dup 64 + @ over sched_max_tasks 8 * map_free
-    80 map_free
+    __SCHED_SIZE map_free
 end
 
 #sched_free [* | sched:ptr] -> [*]
@@ -384,47 +401,75 @@ word __sched_grow
     end
 end
 
+#__sched_done_slot [* | sched:ptr] -> [* | i:int]
+# The first slot of a finished task, or -1.  (No slot below the one at
+# sched + 80 is: spawning many tasks looks at each slot once.)
+word __sched_done_slot
+    dup 80 + @
+    let sched i in
+        while i sched sched_task_count < do
+            sched i sched_task task_status TASK_DONE == if sched 80 + i ! i ret end
+            i 1 + i!
+        end
+        sched 80 + i !
+        -1
+    end
+end
+
 #sched_add [*, sched:ptr | task:ptr] -> [* | sched:ptr]
 # Adds a task, in the slot of a finished one when there is one.
 word sched_add
-    let sched task in
-        -1
-        0 while dup sched sched_task_count < do
-            sched over sched_task task_status TASK_DONE == if
-                nip sched sched_task_count        # found = i; ends the loop
-            else
-                1 +
-            end
-        end
-        drop
+    over __sched_done_slot
+    let sched task i in
         task 144 + sched !
-        dup 0 >= if
-            sched over sched_task dup __task_end 2drop TASK_SIZE map_free
-            8 * sched sched_tasks_ptr + task !
+        i 0 >= if
+            sched i sched_task dup __task_end 2drop TASK_SIZE map_free
+            i 8 * sched sched_tasks_ptr + task !
+            sched 80 + i !
         else
-            drop
-            sched dup sched_task_count swap sched_max_tasks >= if
+            sched sched_task_count sched sched_max_tasks >= if
                 sched __sched_grow drop
             end
             sched sched_tasks_ptr sched sched_task_count 8 * + task !
-            sched dup @ 1 + !
+            sched 1 +!
         end
         sched
+    end
+end
+
+#__sched_task [*, sched:ptr | fn_ptr:ptr] -> [* | task:ptr]
+# A new task in the scheduler that will run the given word: on the stacks
+# and in the record of a finished one when there is one.
+word __sched_task
+    over __sched_done_slot
+    let sched fn i in
+        i 0 >= if
+            sched i sched_task dup task_stack_base
+            let task base in
+                base if
+                    task TASK_SIZE memzero
+                    task fn base __task_init
+                    task 144 + sched !
+                    task ret
+                end
+            end
+        end
+        fn task_new
+        sched over sched_add drop
     end
 end
 
 #sched_spawn [*, sched:ptr | fn_ptr:ptr] -> [* | sched:ptr]
 # Spawns a task running the given word.
 word sched_spawn
-    task_new sched_add
+    over swap __sched_task drop
 end
 
 #sched_spawn_arg [*, sched:ptr, fn_ptr:ptr | arg] -> [* | sched:ptr]
 # Spawns a task running the given word with `arg` on its data stack.
 word sched_spawn_arg
-    swap task_new
-    dup rot task_push_arg
-    sched_add
+    -rot over swap __sched_task
+    rot task_push_arg
 end
 
 # ── Context switch ───────────────────────────────────────────
@@ -486,7 +531,8 @@ end
     mov r13, [rax + 48]
     mov rbp, [rax + 80]
     mov rsp, rsi
-    ret
+    pop rdx                     ; (a ret would be predicted to go back to the
+    jmp rdx                     ; caller: some 15 cycles lost at each switch)
 .first_run:
     mov r12, [rax + 8]
     mov r13, [rax + 48]
@@ -505,6 +551,10 @@ end
     mov rax, [rcx + 16]
     mov rax, [rax + rdx*8]
     mov qword [rax], 2          ; done
+    cmp rdx, [rcx + 80]         ; the first slot that may be of a done one
+    jge .slot_kept
+    mov [rcx + 80], rdx
+.slot_kept:
     lea rdx, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
     je .tls4
@@ -591,7 +641,8 @@ end
     mov r13, [rcx + 48]
     mov rbp, [rcx + 72]
     mov rsp, [rcx + 32]
-    ret                         ; out of __async_resume, into the scheduler
+    pop rdx                     ; out of __async_resume, into the scheduler
+    jmp rdx                     ; (no ret, as there)
 .none:
     mov edi, 2
     lea rsi, [rel .text]
@@ -610,24 +661,25 @@ end
 #_sched_any [*, sched:ptr | status:int] -> [* | bool:flag]
 # 1 when some task has the given status.
 word _sched_any
-    let sched status in
-        0
-        0 while dup sched sched_task_count < do
-            sched over sched_task task_status status == if
-                nip 1 swap
-            end
-            1 +
+    0 let sched status i in
+        while i sched sched_task_count < do
+            sched i sched_task task_status status == if 1 ret end
+            i 1 + i!
         end
-        drop
+        0
     end
 end
 
 #_sched_live [* | sched:ptr] -> [* | bool:flag]
 # 1 while some task has not finished.
 word _sched_live
-    dup TASK_READY _sched_any
-    over TASK_WAITING _sched_any or
-    swap TASK_RUNNING _sched_any or
+    0 let sched i in
+        while i sched sched_task_count < do
+            sched i sched_task task_status TASK_DONE != if 1 ret end
+            i 1 + i!
+        end
+        0
+    end
 end
 
 #__sched_poll [* | sched:ptr] -> [*]

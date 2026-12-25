@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `-O3`: a match in a loop goes from the end of a case to the next one through its table at once, not by a jump back to the loop's top (a small bytecode interpreter takes 45 % less time).
 - `-O2` and `-O3`: a call with a word's address on top (`a n &sq each-sum`) calls a copy of the word, `each-sum[&sq]`, whose `call`s of it are calls of that word, inlined or with register arguments as any (a sum of squares and halves through `call` takes 17 ms instead of 130 at `-O3`, 65 instead of 96 at `-O2`); before, only quotations had such copies.
 - `-O3`: a value's two shifts put together (`x 13 shl x 51 shr bor`) are one rotate instruction (a hash of 8-byte words takes 29 % less time); `rol` and `ror` work in registers and don't keep a word on the data stack.
 - `-O3`: a loop with no call and no loop in it starts at a 32-byte boundary, so its time no longer depends on where the code before it ends (a sort, a scan of text and a match in a loop were 15 to 50 % slower at the other half of the places), and code no return is reached from (an error's message and exit) is written after a word's other code.

@@ -968,3 +968,18 @@ word main 800 alloc let a in a 100 &sq each puti cr a 800 free end 0 end
         end
     end
 end
+
+# (its table's jump at the end of each case that has no call)
+test "-O3: the cases of a match in a loop go on through its table"
+    "vm.sl" "import stdlib.sl
+word vm let p n in 0 0 while dup n < do dup p + c@ match
+    [0] => swap 1 + swap [1] => swap 2 * swap [2] => swap 3 - swap [3] => swap 7 bxor swap
+    [4] => over puti [5] => swap neg swap [_] => 1 + end 1 + end drop end end noinline
+word main argc if \"abc\" vm puti cr end 0 end
+" write-scratch
+    let src srcn in
+        src srcn "vm.asm" scratch-path "-O3 --emit-asm" compile
+        "vm.asm" read-scratch
+        "wr_vm" "w_main:" body "jmp r11" count_of 6 assert>=
+    end
+end

@@ -17850,18 +17850,305 @@ word ir_place_jumps
     end
 end
 
+# ---- A match in a loop: its jump at each case's end ------------------------
+#
+# The cases of a match in a loop (a jump table) end in a jump to the code that
+# takes the next value to match, up to the jump through the table again.  That
+# code is written in place of the jump: one jump taken for each value, and each
+# case's next one guessed by itself (a small interpreter took 40 % less time).
+# A copy of straight code is right wherever a jump to it is: the registers and
+# the frame are the same there.
+
+struct IrSpread
+    field text StrVec*      # the word's lines, from its first
+    field from int
+    field word_ int         # the word's number, for labels
+    field head int          # the line of the label of the match's block
+    field ways IntVec       # the lines of the labels whose code comes to it
+    field needs IntVec      # the lines after which a label is missing
+    field out_ StrVec       # the code copied last
+end
+
+#ir_label_at? [*, line:ptr, label:ptr | n:int] -> [* | flag:flag]
+# Whether the line from there on is the label of n characters, and no more.
+word ir_label_at?
+    let s l n in
+        s l n c-strncmp 0 == if s n + c@ 0 == else 0 end
+    end
+end
+
+#ir_starts? [*, line:ptr, part:ptr | n:int] -> [* | flag:flag]
+word ir_starts? c-strncmp 0 == end
+
+#ir_straight? [* | line:ptr] -> [* | flag:flag]
+# An instruction the code after it always goes on from, and right anywhere (no
+# call, return, table, or line of an :asm word that is none or jumps to a label
+# of its own).
+word ir_straight?
+    let s in
+        s "    " ir_starts? if s 4 + c@ dup 'a' >= swap 'z' <= and else 0 end not if 0 ret end
+        s "    call" ir_starts? s "    ret" ir_starts? or s "    syscall" ir_starts? or
+        s "    rep" ir_starts? or s "    times" ir_starts? or
+        s 4 + c@ 'd' == s 5 + c@ 'a' >= and s 6 + c@ 32 == and or
+        s 4 + c@ 'j' == if s '.' c-strchr 0 != or end
+        not
+    end
+end
+
+#ir_spread_code [*, sp:IrSpread | at:int] -> [* | n:int]
+# The code from the label on line at up to the match's jump through its table,
+# copied to out_: its instructions, 0 when it is not straight code of a few.
+# A jump back to the match on a condition is there one past that jump on the
+# other: to a label, and needs has the line when there is none.
+word ir_spread_code
+    0 0 0 0 0 0 0
+    let sp:IrSpread i text:StrVec n s:ptr hl hn c k in
+        sp.text@ text!
+        text.data@ sp.head@ 3 shl + @ dup hl! c-strlen 1 - hn!
+        i 1 + i!
+        while i text.len@ < n 16 < and do
+            text.data@ i 3 shl + @ s!
+            s c@ c!
+            c ';' == if sp.out_.addr s str_dup vec-push i 1 + i! continue end
+            c 32 != if
+                # (a label: gone on past)
+                s s c-strlen + 1 - c@ ':' != if 0 ret end
+                i 1 + i! continue
+            end
+            s 4 + c@ c!
+            c ';' == s "    align " ir_starts? or if i 1 + i! continue end
+            n 1 + n!
+            s ir_straight? not if 0 ret end
+            s "    jmp " ir_starts? if
+                s "    jmp r11" drop c-strcmp 0 == if sp.out_.addr s str_dup vec-push n ret end
+                s 8 + hl hn ir_label_at? not if 0 ret end
+                sp.head@ 1 + i! continue
+            end
+            c 'j' == if
+                s 5 + " " drop c-strcspn k!
+                s 6 + k + hl hn ir_label_at? if
+                    0
+                    let q in
+                        while q 12 < do
+                            ir_cc q 3 shl + @ c-strlen k == if s 5 + ir_cc q 3 shl + @ k c-strncmp 0 == if break end end
+                            q 1 + q!
+                        end
+                        q 12 == i 1 + text.len@ >= or if 0 ret end
+                        text.data@ i 1 + 3 shl + @ s!
+                        tx-begin "    j" tx-append ir_cc ir_invert q 3 shl + @ 3 shl + @ tx-cstr " " tx-append
+                        s c@ 'L' == if s s c-strlen 1 - tx-append
+                        else
+                            "L_ir" tx-append sp.word_@ tx-int "_x" tx-append i tx-int
+                            sp.needs.addr i ir_ivec_add
+                        end
+                        tx-string sp.out_.addr swap vec-push
+                    end
+                    sp.head@ 1 + i! continue
+                end
+            end
+            sp.out_.addr s str_dup vec-push
+            i 1 + i!
+        end
+        0
+    end
+end
+
+#ir_ivec_add [*, v:IntVec | x:int] -> [*]
+# x put in v, when it is not there.
+word ir_ivec_add
+    let v:IntVec x in
+        v.len@ for v.data@ r@ 1 - 3 shl + @ x == if ret end end
+        v x vec-push
+    end
+end
+
+#ir_spread_ways [* | sp:IrSpread] -> [*]
+# The labels whose code may come straight to the match: its own, and the ones
+# the lines before a jump to it, or before its own label, follow.
+word ir_spread_ways
+    0 0 0 0 0 0
+    let sp:IrSpread text:StrVec i j s:ptr hl hn in
+        sp.text@ text!
+        text.data@ sp.head@ 3 shl + @ dup hl! c-strlen 1 - hn!
+        sp.ways.addr sp.head@ vec-push
+        sp.from@ i!
+        while i text.len@ < do
+            text.data@ i 3 shl + @ s!
+            i sp.head@ == if 1
+            elif s "    j" ir_starts? if
+                s 5 + " " drop c-strcspn s + 6 + hl hn ir_label_at?
+            else 0 end
+            if
+                i 1 - j!
+                while j sp.from@ >= i j - 16 < and do
+                    text.data@ j 3 shl + @ s!
+                    s c@ 'L' == if sp.ways.addr j ir_ivec_add
+                    elif s c@ ';' == s "    align " ir_starts? or if
+                    elif s ir_straight? not s "    jmp " ir_starts? or if break end
+                    j 1 - j!
+                end
+            end
+            i 1 + i!
+        end
+    end
+end
+
+#ir_spread_way [*, sp:IrSpread, codes:StrVec | i:int] -> [* | code:StrVec]
+# The code to write for line i (0: the line), one of codes, each way's: for a
+# jump to a way at the end of code with no call (one with a call has more to
+# do than the jump).
+word ir_spread_way
+    0 0 0 0 0
+    let sp:IrSpread codes i text:StrVec s:ptr k l:ptr j in
+        sp.text@ text!
+        text.data@ i 3 shl + @ s!
+        s "    jmp " ir_starts? not if 0 ret end
+        while k sp.ways.len@ < do
+            text.data@ sp.ways.data@ k 3 shl + @ 3 shl + @ l!
+            codes k StrVec.[] StrVec.len@ if s 8 + l l c-strlen 1 - ir_label_at? else 0 end if
+                i 1 - j!
+                while j sp.from@ >= i j - 24 < and do
+                    text.data@ j 3 shl + @ s!
+                    s c@ 'L' == if break end
+                    s "    call" ir_starts? if 0 ret end
+                    j 1 - j!
+                end
+                codes k StrVec.[] ret
+            end
+            k 1 + k!
+        end
+        0
+    end
+end
+
+#ir_spread_free [* | v:StrVec] -> [*]
+word ir_spread_free
+    let v:StrVec in
+        v.len@ for v.data@ r@ 1 - 3 shl + @ c-free end
+        v vec-free
+    end
+end
+
+#ir_drop_mark [*, text:StrVec | from:int] -> [*]
+# The jump's mark (";@") at the end of the lines, or before the last one, left
+# out.
+word ir_drop_mark
+    let text:StrVec from in
+        2 for
+            text.len@ 3 r@ - -
+            let i in
+                i from >= if text.data@ i 3 shl + @ ";@" drop c-strcmp 0 == else 0 end if
+                    text.data@ i 3 shl + @ c-free
+                    i 1 + text.len@ < if text.data@ i 3 shl + text.data@ i 1 + 3 shl + @ ! end
+                    text.len@ 1 - text.len!
+                    ret
+                end
+            end
+        end
+    end
+end
+
+#ir_spread_lines [*, sp:IrSpread | codes:StrVec] -> [*]
+# The word's lines again, with the code in place of the jumps to it.
+word ir_spread_lines
+    0 0 0 0 0 0
+    let sp:IrSpread codes text:StrVec code:StrVec i k old n in
+        sp.text@ text!
+        text.len@ sp.from@ - n!
+        n 8 * c-xmalloc old!
+        old text.data@ sp.from@ 3 shl + n 8 * memmove
+        sp.from@ text.len!
+        # (sp's lines are the old ones: read by ir_spread_way before)
+        n 8 * c-xmalloc
+        let by in
+            sp.from@ n + text.len!
+            0 i!
+            while i n < do by i 3 shl + sp codes sp.from@ i + ir_spread_way ! i 1 + i! end
+            sp.from@ text.len!
+            0 i!
+            while i n < do
+                by i 3 shl + @ code!
+                code if
+                    # (its place's mark is for no jump now)
+                    text sp.from@ ir_drop_mark
+                    old i 3 shl + @ c-free
+                    0 k!
+                    while k code.len@ < do text code.data@ k 3 shl + @ str_dup vec-push k 1 + k! end
+                else
+                    text old i 3 shl + @ vec-push
+                end
+                sp.needs.len@ for
+                    sp.needs.data@ r@ 1 - 3 shl + @ sp.from@ i + == if
+                        text tx-begin "L_ir" tx-append sp.word_@ tx-int "_x" tx-append sp.from@ i + tx-int ":" tx-append tx-string vec-push
+                    end
+                end
+                i 1 + i!
+            end
+            by c-free
+        end
+        old c-free
+    end
+end
+
+#ir_spread_match [*, L:IrLower, from:int | bi:int] -> [*]
+# The match of the block bi, in a loop: what comes to its jump written at the
+# end of each case, for 3 to 32 such jumps (the word's lines from the from-th
+# on).
+word ir_spread_match
+    0 0 0 0 0 0 0
+    let L:IrLower from bi sp:IrSpread text:StrVec label_ i n codes m in
+        L.out@ FunctionEmitter.text@ text!
+        1 IrSpread.size ir_calloc sp!
+        text sp.text! from sp.from! L.word@ sp.word_!
+        L bi ir_block_label label_!
+        label_ c-strlen m!
+        -1 sp.head!
+        from i!
+        while i text.len@ < do
+            text.data@ i 3 shl + @ label_ m c-strncmp 0 == if text.data@ i 3 shl + @ m + c@ ':' == else 0 end if i sp.head! break end
+            i 1 + i!
+        end
+        label_ c-free
+        sp.head@ 0 >= if
+            sp ir_spread_ways
+            sp.ways.len@ StrVec.size ir_calloc codes!
+            0 i!
+            while i sp.ways.len@ < do
+                sp sp.ways.data@ i 3 shl + @ ir_spread_code if
+                    codes i StrVec.[] sp.out_.addr StrVec.size memmove
+                    sp.out_.addr 0 StrVec.size c-memset drop
+                else
+                    sp.out_.addr ir_spread_free
+                end
+                i 1 + i!
+            end
+            from i!
+            while i text.len@ < do
+                sp codes i ir_spread_way if n 1 + n! end
+                i 1 + i!
+            end
+            n 2 > n 32 <= and if sp codes ir_spread_lines end
+            sp.ways.len@ for codes r@ 1 - StrVec.[] ir_spread_free end
+            codes c-free
+        end
+        sp.ways.addr vec-free sp.needs.addr vec-free
+        sp c-free
+    end
+end
+
 struct IrLowerFrame
     field dst int 8
     field src int 8
     field saved_list IntVec
+    field matches IntVec    # the blocks of the matches in loops, through a table
 end
 
 #ir_lower [* | L:IrLower] -> [*]
 word ir_lower
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    let L:IrLower b:IrBuilder v unused n m k v_2 k_2 k_3 v_3 u ret_only oi blk:IrBlock oi_2 nx loop_head oi_3 blk_2:IrBlock e t oi_4 bi blk_3:IrBlock label_ fused first:IrEdge oj t_2:IrBlock n_2 dst i i_2 pos i_3 v_4 j u_2 vk cm j_2 u_3 i_4 in_loops depth from fr:IrLowerFrame in
+    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    let L:IrLower b:IrBuilder v unused n m k v_2 k_2 k_3 v_3 u ret_only oi blk:IrBlock oi_2 nx loop_head oi_3 blk_2:IrBlock e t oi_4 bi blk_3:IrBlock label_ fused first:IrEdge oj t_2:IrBlock n_2 dst i i_2 pos i_3 v_4 j u_2 vk cm j_2 u_3 i_4 in_loops depth from lines0 fr:IrLowerFrame in
         g_ir_last_loc 0 ! g_ir_pend @ c-free g_ir_pend 0 !
         cstk @ fr! cstk fr IrLowerFrame.size + !
         L.b@ b!
@@ -17924,6 +18211,8 @@ word ir_lower
             k_3 1 + k_3!
         end
         fr.saved_list.addr vec-init
+        fr.matches.addr vec-init
+        L.out@ FunctionEmitter.text@ StrVec.len@ lines0!
         0 u!
         while u L.nvals@ < do
             L.saved@ u 3 shl + @ if L u ir_has_loc 0 != else 0 end if L.loc@ u 3 shl + @ 100 < else 0 end if
@@ -18059,6 +18348,8 @@ word ir_lower
             end
             L.tail_call@ 0 < if
                 L bi fused ir_emit_term
+                # (2: a match, through a table)
+                depth ret_only bi 3 shl + @ 2 == and bi ir_cold? not and if fr.matches.addr bi vec-push end
             end
             -1 L.tail_call!
             depth bi ir_cold? not and if L from ir_place_jumps end
@@ -18070,6 +18361,11 @@ word ir_lower
             L.out@ FunctionEmitter.text@ L.stubs.data@ i_4 3 shl + @ vec-push
             i_4 1 + i_4!
         end
+        "ir_spread_match" drop ir_pass_off not if
+            0 i_4!
+            while i_4 fr.matches.len@ < do L lines0 fr.matches.data@ i_4 3 shl + @ ir_spread_match i_4 1 + i_4! end
+        end
+        fr.matches.addr vec-free
         g_ir_fcls @ if L ir_fp_literals end
         loop_head c-free
         in_loops c-free

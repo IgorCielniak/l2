@@ -516,8 +516,17 @@ word kd-item-cells
         while dup n < if a over + c@ ':' != else 0 end do 1 + end
         let i in
             i n >= if 1 ret end
-            a i + 1 + n i - 1 - fx-trim kd-file @ kd-resolve
-            dup 0 < if drop 1 else kd-cells end
+            a i + 1 + n i - 1 - fx-trim
+        end
+    end
+    # (an :asm word's operand, KIND:REG: a cell, a vector two)
+    2dup ":" index_of
+    let a n j in
+        a j 0 < if n else j end kd-file @ kd-resolve
+        dup 0 < if drop 1 ret end
+        kd-cells
+        j 0 >= if
+            2 == n j - 5 >= if a j + 1 + 3 "xmm" s= else 0 end and if 2 else 1 end
         end
     end
 end
@@ -718,14 +727,15 @@ end
 
 #kf-operand [*, cell:SigCell, item, kind, kind_len | entry:Entry] -> [*]
 word kf-operand
-    let p:SigCell it ka kn e in
-        0 p.kind! -1 p.like! it Text.at@ p.item! it Text.len@ p.item_len!
+    let p:SigCell it:OperandIn ka kn e in
+        0 p.kind! -1 p.like! it.name@ p.item! it.name_len@ p.item_len!
         ka 0 == kn 0 == or if ret end
         ka kn kd-file @ kd-resolve
         let k in
             k 0 < if e ka kn kw-unknown-kind ret end
-            # (one register: a kind of one cell)
-            k kd-cells 1 == if k p.kind! kf-ino 1 ! end
+            # (one register: a kind of one cell, but for a vector's)
+            k kd-cells 1 == if k p.kind! kf-ino 1 !
+            elif it.half@ if k 2 it.half@ - 16 shl bor p.kind! kf-ino 1 ! end
         end
     end
 end

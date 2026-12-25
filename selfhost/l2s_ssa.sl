@@ -328,6 +328,7 @@ struct IrAsmRegs            # an :asm body read as code on registers (see ir_asm
     field code ptr          # the instructions between, a line each
     field clobbers i32      # the registers it changes: the code's, the arguments' and the result's
     field fp i32            # what it does with doubles (see ir_fp_op; 0: nothing)
+    field sized i32         # what it does as one load, store or sign extension (ir_sized_op; 0: not read)
 end
 
 struct IrValue
@@ -336,7 +337,9 @@ struct IrValue
     field a i32             # operands (value numbers), -1 for none
     field b i32
     field k int             # const: the value; entry: the cell; param: its index; cmp: the
-                            # condition (see ir_cc)
+                            # condition (see ir_cc); loadb, storeb: twice the size's logarithm
+                            # (bytes; a cell's load and store have kinds of their own), + 1
+                            # for a load that extends the sign
     field label ptr         # addr: the label
     field c i32             # load, store: the address is a (or none: -1) + c * scale + disp
     field scale i32         # rcall, rres: twice the mask of xmm arguments and results, + 1
@@ -2962,7 +2965,8 @@ end
 word ir_literal_load
     let b:IrBuilder v:IrValue out in
         v.c@ 0 >= if 0 ret end
-        v.k@
+        v.k@ if 0 ret end
+        0
         v
         let at x:IrValue in
             # (the address: a literal's label, or constants added to one)

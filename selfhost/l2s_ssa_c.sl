@@ -15164,6 +15164,9 @@ word ir_scratch_holds?
     0 0 0 0
     let L:IrLower scratch slot i a o n in
         "ir_scratch_slots" drop ir_pass_off if 0 ret end
+        # (r11 and r15 are written by no other name but one that starts as
+        # theirs; rax by eax and al too)
+        scratch 3 "rax" s= if 0 ret end
         L.out@ FunctionEmitter.text@
         let text:StrVec in
             scratch c-strlen slot c-strlen
@@ -17285,7 +17288,28 @@ word ir_emit_flags
     end end
 end
 
+#ir_defers_from? [*, L:IrLower, edge:IrEdge | loc:int] -> [* | flag:flag]
+# The edge goes to the block the frame starts at, which itself moves one of
+# the edge's arguments from that place.
+word ir_defers_from?
+    let L:IrLower edge:IrEdge loc in
+        L.frame_head@ 0 < if 0 ret end
+        L.is_head@ edge.target@ 3 shl + @ 0 == L.frame_at_head@ not or if 0 ret end
+        edge.args.len@ upto i in
+            L.frame_defer@ i 3 shl + @ if
+                edge.args.data@ i 3 shl + @
+                let a in
+                    L.b@ a 0 ir_is_const not if L a ir_has_loc not if 1 else L.loc@ a 3 shl + @ loc == end if 1 ret end end
+                end
+            end
+        end
+        0
+    end
+end
+
 #ir_moves_early_ok [*, L:IrLower, edge:IrEdge | other:IrEdge] -> [* | r:flag]
+# The edge's moves can be done before the branch: nothing the other way still
+# reads is where they write.
 word ir_moves_early_ok
     0 0 0 0 0 0 0 0 0
     let L:IrLower edge:IrEdge other:IrEdge head t:IrBlock at i p a v r:IntVec k in
@@ -17305,6 +17329,7 @@ word ir_moves_early_ok
             L.b@ a 0 ir_is_const not if L a ir_has_loc not if 1 else L.loc@ a 3 shl + @ L.loc@ p 3 shl + @ == end else 0 end if
                 i 1 + i! continue
             end
+            L other L.loc@ p 3 shl + @ ir_defers_from? if 0 ret end
             0 v!
             while v L.nvals@ < do
                 # (one in the place, or saved in it)

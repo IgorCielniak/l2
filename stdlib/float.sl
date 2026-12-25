@@ -896,6 +896,8 @@ end
 #__f_digits [*, state:ptr, d:int | frac:int] -> [*]
 # __f_render for the number d.
 :asm __f_digits [*, state:ptr:rdi, d:int:rax | frac:int:rcx] -> [*] {
+    ; rsi the place, from the last digit on toward the front, rax what is left
+    ; of d, r9 the factor that divides by 10 (the product's high half >> 3)
     mov rsi, [rdi]
     xor r8d, r8d                   ; the digits put
     mov r9, 0xcccccccccccccccd

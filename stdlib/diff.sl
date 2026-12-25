@@ -117,6 +117,8 @@ end
 
 #__diff_hash [*, addr:ptr | len:int] -> [* | hash:int]
 :asm __diff_hash [*, addr:ptr:rsi | len:int:rcx] -> [* | hash:int:rax] {
+    ; rax the hash, rdx the factor: 8 bytes at a time, then one by one, each
+    ; mixed in by a product, its high half brought down
     mov rax, 0x9e3779b97f4a7c15
     mov rdx, 0xff51afd7ed558ccd
     xor rax, rcx

@@ -423,6 +423,7 @@ end
 # Turns the letters first to first + 25 ('A' or 'a') to the other case, in
 # place.
 :asm __ascii_flip [*, addr:ptr:rdi, len:int:rcx | first:byte:rax] -> [*] {
+    ; 16 bytes at a time, then one by one (rdi the place, rcx the bytes left)
     cmp rcx, 16
     jl .bytes
     ; a byte moved so that first is the least signed one is a letter when it
@@ -530,6 +531,7 @@ end
 # digits past 9).  ok is 0 (and value 0) when the string is empty, holds
 # anything but digits, or the number does not fit in 64 bits.
 :asm parse_base [*, addr:ptr:rsi, len:int:rcx | base:int:r8] -> [*, value:int:rax | ok:flag:rdi] {
+    ; rax the value, r9d the digit; edi stays 0 up to .ok
     xor eax, eax
     xor edi, edi
     test rcx, rcx
@@ -934,6 +936,7 @@ end
 #strcasecmp [*, a:ptr, alen:int, b:ptr | blen:int] -> [* | n:int]
 # strcmp ignoring the case of ASCII letters: negative, 0 or positive.
 :asm strcasecmp [*, a:ptr:rsi, alen:int:rcx, b:ptr:rdi | blen:int:rdx] -> [* | n:int:rax] {
+    ; r9 the place, eax and r10d the two bytes, as small letters when they differ
     mov r8, rcx
     cmp rdx, rcx
     cmovl r8, rdx          ; the shorter length
@@ -977,6 +980,7 @@ end
 # The first byte at p or after it that is white space (is_space?), for a
 # space of 1, or is not, for 0; end when there is none.
 :asm __str_ws [*, p:ptr:rsi, end:ptr:rdx | space:flag:rdi] -> [* | q:ptr:rsi] {
+    ; eax the byte, ecx whether it is white space (9 to 13, or 32)
 .next:
     cmp rsi, rdx
     jae .done

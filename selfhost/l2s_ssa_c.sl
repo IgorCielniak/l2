@@ -172,7 +172,6 @@ inline word ir_edge_of if IrBlock.else_e.addr else IrBlock.then_e.addr end end
 struct IrDomShared          # dominators made for one set of edges, shared while they stay so
     field refs int          # by the cache and each IrDom
     field preds IntVec*
-    field pred_slab ptr
     field rpo ptr
     field idom ptr
     field order IntVec
@@ -186,8 +185,8 @@ struct IrDomCache
 end
 
 struct IrDom                # the predecessors, their reverse postorder, the immediate dominators
-    field preds IntVec*     # block -> its predecessors (in pred_slab: not grown, not freed one by one)
-    field pred_slab ptr
+    field preds IntVec*     # block -> its predecessors (one block of memory with the arrays
+                            # below: none is grown, or freed alone)
     field rpo ptr           # block -> its place in reverse postorder, -1
     field idom ptr          # block -> its immediate dominator (the entry: itself)
     field order IntVec      # the blocks in reverse postorder
@@ -195,7 +194,7 @@ struct IrDom                # the predecessors, their reverse postorder, the imm
     field npnz int          # not asked: 0
     field repl ptr          # (ir_known_branches: the values settled selections stand for, -1)
     field nb int            # the blocks there were (those made since are in none of the above)
-    field shared IrDomShared*       # preds, pred_slab, rpo, idom and order's data: shared with
+    field shared IrDomShared*       # preds, rpo, idom and order's data: shared with
 end                         # the builder's cache (0: this one's own)
 
 struct IrKey                # what two values that are the same have in common
@@ -6154,36 +6153,49 @@ word ir_dom_shared_drop
         sh not if 1 else sh dup IrDomShared.refs@ 1 - dup rot swap IrDomShared.refs! 0 > end if
             ret
         end
-        sh.pred_slab@ c-free
+        # (the arrays are one block: ir_dominators_make)
         sh.preds@ c-free
-        sh.rpo@ c-free
-        sh.idom@ c-free
-        sh.order.addr vec-free
         sh c-free
     end
 end
 
 #ir_dom_shape [*, b:IrBuilder | shape:IntVec] -> [*]
+# What dominators are made of: how many blocks and how many in the order,
+# the order, each block's end and targets (a cell each).
 word ir_dom_shape
-    0 0 0
-    let b:IrBuilder shape:IntVec oi i t:IrBlock in
+    0 0 0 0
+    let b:IrBuilder shape:IntVec i t:IrBlock out_ n in
+        b.order.len@ n!
         0 shape.len!
-        shape 2 b.order.len@ + 3 b.nblocks@ * + ir_ivec_room
-        shape.data@ shape.len.addr dup @ swap over 1 + ! 3 shl + b.nblocks@ sx32 !
-        shape.data@ shape.len.addr dup @ swap over 1 + ! 3 shl + b.order.len@ sx32 !
-        0 oi!
-        while oi b.order.len@ u< do
-            shape.data@ shape.len.addr dup @ swap over 1 + ! 3 shl + b.order.data@ oi 3 shl + @ !
-            oi 1 + oi!
-        end
-        0 i!
-        while i b.nblocks@ u< do
-            b.blocks@ i IrBlock.[] t!
-            shape.data@ shape.len.addr dup @ swap over 1 + ! 3 shl + t.term@ !
-            shape.data@ shape.len.addr dup @ swap over 1 + ! 3 shl + t.then_e.target@ !
-            shape.data@ shape.len.addr dup @ swap over 1 + ! 3 shl + t.else_e.target@ !
+        shape 2 n + b.nblocks@ + ir_ivec_room
+        shape.data@ out_!
+        2 n + b.nblocks@ + shape.len!
+        out_ b.nblocks@ ! out_ 8 + n ! out_ 16 + out_!
+        while i n u< do
+            out_ b.order.data@ i 3 shl + @ !
+            out_ 8 + out_!
             i 1 + i!
         end
+        0 i!
+        b.blocks@ t!
+        while i b.nblocks@ u< do
+            out_ t.term@ t.then_e.target@ 1 + 2 shl + t.else_e.target@ 1 + 33 shl + !
+            out_ 8 + out_!
+            t IrBlock.size + t!
+            i 1 + i!
+        end
+    end
+end
+
+#ir_cells_same? [*, a:ptr, b:ptr | n:int] -> [* | flag:flag]
+word ir_cells_same?
+    0
+    let p q n i in
+        while i n u< do
+            p i 3 shl + @ q i 3 shl + @ != if 0 ret end
+            i 1 + i!
+        end
+        1
     end
 end
 
@@ -6203,36 +6215,6 @@ word ir_dom_cache_free
     end
 end
 
-struct IrDomDfsFrame
-    field succ int 2
-end
-
-#ir_dom_dfs [*, b:IrBuilder, blk:int, seen:ptr | post:IntVec] -> [*]
-word ir_dom_dfs
-    0 0 0 0
-    let b:IrBuilder blk seen post:IntVec t:IrBlock n i fr:IrDomDfsFrame in
-        cstk @ fr! cstk fr IrDomDfsFrame.size + !
-        seen blk 3 shl + 1 !
-        b.blocks@ blk IrBlock.[] t!
-        0 n!
-        t.term@ 1 == if 1 else t.term@ 2 == end if
-            fr.succ.addr n n 1 + n! 3 shl + t.then_e.target@ !
-        end
-        t.term@ 2 == if
-            fr.succ.addr n n 1 + n! 3 shl + t.else_e.target@ !
-        end
-        n 1 - i!
-        while i 0 >= do
-            seen fr.succ.addr i 3 shl + @ 3 shl + @ not if
-                b fr.succ.addr i 3 shl + @ seen post ir_dom_dfs
-            end
-            i 1 - i!
-        end
-        post blk vec-push
-        cstk fr !
-    end
-end
-
 struct IrDominatorsFrame
     field t IntVec
 end
@@ -6249,12 +6231,11 @@ word ir_dominators
             c.probe.addr vec-init
         end
         b c.probe.addr ir_dom_shape
-        c.shared@ if c.probe.len@ c.shape.len@ == else 0 end if c.probe.data@ c.shape.data@ c.shape.len@ 8 * c-memcmp 0 == else 0 end if
+        c.shared@ if c.probe.len@ c.shape.len@ == else 0 end if c.probe.data@ c.shape.data@ c.shape.len@ ir_cells_same? else 0 end if
             c.shared@ sh!
             sh dup IrDomShared.refs@ 1 + IrDomShared.refs!
             sh d.shared!
             sh.preds@ d.preds!
-            sh.pred_slab@ d.pred_slab!
             sh.rpo@ d.rpo!
             sh.idom@ d.idom!
             d.order.addr sh.order.addr IntVec.size memmove
@@ -6268,7 +6249,6 @@ word ir_dominators
         1 IrDomShared.size ir_calloc sh_2!
         2 sh_2.refs!
         d.preds@ sh_2.preds!
-        d.pred_slab@ sh_2.pred_slab!
         d.rpo@ sh_2.rpo!
         d.idom@ sh_2.idom!
         sh_2.order.addr d.order.addr IntVec.size memmove
@@ -6283,116 +6263,159 @@ word ir_dominators
     end
 end
 
-struct IrDominatorsMakeFrame
-    field post IntVec
-end
-
 #ir_dominators_make [*, b:IrBuilder | d:IrDom] -> [*]
+# The predecessors, the reverse postorder (each block's else before its
+# then) and the immediate dominators.  All in one block of memory: preds,
+# rpo, idom, order, then the predecessors' lists.
 word ir_dominators_make
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0 0 0
-    let b:IrBuilder d:IrDom nb i nedges oi t:IrBlock at i_2 oi_2 bi t_2:IrBlock seen entry i_3 changed i_4 blk best k pr x y fr:IrDominatorsMakeFrame in
-        cstk @ fr! cstk fr IrDominatorsMakeFrame.size + !
+    0 0 0 0 0 0 0
+    let b:IrBuilder d:IrDom nb i t:IrBlock at bi seq edges preds rpo idom order n top stack dm late nlate k best pr changed full v:IntVec in
         b.nblocks@ nb!
         nb d.nb!
         0 d.shared!
-        nb 1 + 24 ir_calloc d.preds!
-        nb 1 + 8 ir_calloc d.rpo!
-        nb 1 + 8 ir_calloc d.idom!
         b.values.len@ d.npnz!
         0 d.pnz!
         0 d.repl!
-        0 i!
-        while i nb u< do
-            d.rpo@ i 3 shl + -1 !
-            d.idom@ i 3 shl + -1 !
+        b.order.data@ seq!
+        nb 1 + 48 * b.order.len@ 16 * + c-xmalloc preds!
+        preds nb 1 + 24 * + rpo!
+        rpo nb 1 + 3 shl + idom!
+        idom nb 1 + 3 shl + order!
+        order nb 1 + 3 shl + edges!
+        preds nb 1 + 24 * 0 fill-bytes
+        rpo nb 1 + 16 * 255 fill-bytes
+        preds d.preds!
+        rpo d.rpo!
+        idom d.idom!
+        # each list's length, its place, then the lists
+        while i b.order.len@ u< do
+            b.blocks@ seq i 3 shl + @ IrBlock.[] t!
+            t.term@ 1 == t.term@ 2 == or if preds t.then_e.target@ IntVec.[] IntVec.cap.addr 1 +! end
+            t.term@ 2 == if preds t.else_e.target@ IntVec.[] IntVec.cap.addr 1 +! end
             i 1 + i!
         end
-        0 nedges!
-        0 oi!
-        while oi b.order.len@ u< do
-            b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] t!
-            t.term@ 1 == if 1 else t.term@ 2 == end if
-                d.preds@ t.then_e.target@ IntVec.[] IntVec.cap.addr dup @ 1 + !
-                nedges 1 + nedges!
+        0 i!
+        preds v!
+        while i nb u< do
+            edges at 3 shl + v.data!
+            at v.cap@ + at!
+            v IntVec.size + v!
+            i 1 + i!
+        end
+        0 i!
+        while i b.order.len@ u< do
+            seq i 3 shl + @ bi!
+            b.blocks@ bi IrBlock.[] t!
+            t.term@ 1 == t.term@ 2 == or if
+                preds t.then_e.target@ IntVec.[] v!
+                v.data@ v.len@ 3 shl + bi !
+                v.len@ 1 + v.len!
             end
             t.term@ 2 == if
-                d.preds@ t.else_e.target@ IntVec.[] IntVec.cap.addr dup @ 1 + !
-                nedges 1 + nedges!
+                preds t.else_e.target@ IntVec.[] v!
+                v.data@ v.len@ 3 shl + bi !
+                v.len@ 1 + v.len!
             end
-            oi 1 + oi!
+            i 1 + i!
         end
-        nedges 1 + 8 ir_calloc d.pred_slab!
-        0 at!
-        0 i_2!
-        while i_2 nb u< do
-            d.preds@ i_2 IntVec.[] d.pred_slab@ at 3 shl + IntVec.data!
-            at d.preds@ i_2 IntVec.[] IntVec.cap@ + at!
-            i_2 1 + i_2!
-        end
-        0 oi_2!
-        while oi_2 b.order.len@ u< do
-            b.order.data@ oi_2 3 shl + @ bi!
-            b.blocks@ bi IrBlock.[] t_2!
-            t_2.term@ 1 == if 1 else t_2.term@ 2 == end if
-                d.preds@ t_2.then_e.target@ IntVec.[] IntVec.data@ d.preds@ t_2.then_e.target@ IntVec.[] IntVec.len.addr dup @ swap over 1 + ! 3 shl + bi !
+        # the postorder, written from order's end: a stack of blocks, each
+        # twice 2 + the targets of it still to look at (rpo 0: met)
+        nb 1 + 48 * c-xmalloc stack!
+        stack nb 1 + 3 shl + dm!
+        dm nb 1 + 3 shl + late!
+        nb n!
+        seq @ bi!
+        rpo bi 3 shl + 0 !
+        b.blocks@ bi IrBlock.[] IrBlock.term@ dup 2 > if drop 0 end
+        stack bi 2 shl 2 pick + ! drop
+        1 top!
+        while top do
+            stack top 1 - 3 shl + @
+            let e in
+                e 2 shr bi!
+                e 3 band 0 == if
+                    top 1 - top!
+                    n 1 - n!
+                    order n 3 shl + bi !
+                    continue
+                end
+                stack top 1 - 3 shl + e 1 - !
+                b.blocks@ bi IrBlock.[] t!
+                e 3 band 2 == if t.else_e.target@ else t.then_e.target@ end bi!
             end
-            t_2.term@ 2 == if
-                d.preds@ t_2.else_e.target@ IntVec.[] IntVec.data@ d.preds@ t_2.else_e.target@ IntVec.[] IntVec.len.addr dup @ swap over 1 + ! 3 shl + bi !
+            rpo bi 3 shl + @ 0 < if
+                rpo bi 3 shl + 0 !
+                b.blocks@ bi IrBlock.[] IrBlock.term@ dup 2 > if drop 0 end
+                stack top 3 shl + bi 2 shl 2 pick + ! drop
+                top 1 + top!
             end
-            oi_2 1 + oi_2!
         end
-        nb 1 + 8 ir_calloc seen!
-        fr.post.addr vec-init
-        b.order.data@ @ entry!
-        b entry seen fr.post.addr ir_dom_dfs
-        seen c-free
-        d.order.addr vec-init
-        fr.post.len@ i_3!
-        while i_3 i_3 1 - i_3! 0 u> do
-            d.rpo@ fr.post.data@ i_3 3 shl + @ 3 shl + d.order.len@ sx32 !
-            d.order.addr fr.post.data@ i_3 3 shl + @ vec-push
+        order n 3 shl + order!
+        nb n - n!
+        order d.order.data!
+        n d.order.len!
+        n d.order.cap!
+        0 i!
+        while i n u< do
+            rpo order i 3 shl + @ 3 shl + i !
+            dm i 3 shl + -1 !
+            i 1 + i!
         end
-        fr.post.addr vec-free
-        d.idom@ entry 3 shl + entry !
+        # the immediate dominators, by places in the order.  One pass is
+        # enough when each edge from a block later in the order goes to one
+        # that dominates it (its walk up meets the target, so it changes
+        # nothing there): checked after it.
+        dm 0 !
         1 changed!
         while changed do
             0 changed!
-            1 i_4!
-            while i_4 d.order.len@ u< do
-                d.order.data@ i_4 3 shl + @ blk!
+            1 i!
+            while i n u< do
+                preds order i 3 shl + @ IntVec.[] v!
                 -1 best!
                 0 k!
-                while k d.preds@ blk IntVec.[] IntVec.len@ u< do
-                    d.preds@ blk IntVec.[] IntVec.data@ k 3 shl + @ pr!
-                    d.idom@ pr 3 shl + @ 0 < if
-                        k 1 + k! continue
-                    end
-                    best 0 < if
-                        pr best!
-                        k 1 + k! continue
-                    end
-                    pr x!
-                    best y!
-                    while x y != do
-                        while d.rpo@ x 3 shl + @ d.rpo@ y 3 shl + @ > do
-                            d.idom@ x 3 shl + @ x!
-                        end
-                        while d.rpo@ y 3 shl + @ d.rpo@ x 3 shl + @ > do
-                            d.idom@ y 3 shl + @ y!
-                        end
-                    end
-                    x best!
+                while k v.len@ u< do
+                    rpo v.data@ k 3 shl + @ 3 shl + @ pr!
                     k 1 + k!
+                    pr 0 < if continue end
+                    full not if pr i > if
+                        late nlate 4 shl + pr !
+                        late nlate 4 shl + 8 + i !
+                        nlate 1 + nlate!
+                    end end
+                    dm pr 3 shl + @ 0 < if continue end
+                    best 0 < if pr best! continue end
+                    while pr best != do
+                        while pr best > do dm pr 3 shl + @ pr! end
+                        while best pr > do dm best 3 shl + @ best! end
+                    end
                 end
-                best 0 >= if d.idom@ blk 3 shl + @ best != else 0 end if
-                    d.idom@ blk 3 shl + best !
+                best 0 >= if dm i 3 shl + @ best != else 0 end if
+                    dm i 3 shl + best !
                     1 changed!
                 end
-                i_4 1 + i_4!
+                i 1 + i!
+            end
+            full not if
+                1 full!
+                0 changed!
+                0 k!
+                while k nlate u< if changed not else 0 end do
+                    late k 4 shl + @ pr!
+                    late k 4 shl + 8 + @ i!
+                    while pr i > do dm pr 3 shl + @ pr! end
+                    pr i != changed!
+                    k 1 + k!
+                end
             end
         end
-        cstk fr !
+        0 i!
+        while i n u< do
+            idom order i 3 shl + @ 3 shl + order dm i 3 shl + @ 3 shl + @ !
+            i 1 + i!
+        end
+        stack c-free
     end
 end
 
@@ -6407,11 +6430,7 @@ word ir_dom_free
             0 d.shared!
             ret
         end
-        d.pred_slab@ c-free
         d.preds@ c-free
-        d.rpo@ c-free
-        d.idom@ c-free
-        d.order.addr vec-free
     end
 end
 

@@ -2748,7 +2748,12 @@ word kw-place
             end
             let a n in
                 a addr-place
-                let f at in f f at file-line-of at col-of n end
+                let f at in
+                    f if f f at file-line-of at col-of n ret end
+                end
+                # (a text of compile-time code, in no file: the definition)
+                w.entry@ lw-rec
+                let r:Def in r.file@ r.line@ r lw-col 4 end
             end
         end
     end

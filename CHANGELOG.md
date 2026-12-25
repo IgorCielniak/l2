@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: a variant's field of a struct field's type (`case box h:f64`) ended the compiler with a memory fault; it is an error that names the kind to write, and an unknown kind in an effect compile-time code gives a word is the usual warning, at the word.
 - Fixed: after `import control.sl` a `for NAME in` failed (`unknown word 'in'`), also in the libraries read after it (never.sl, template.sl): a for with a name is the compiler's own, whatever replaces `for`.
 - never.sl: promises about what a word calls, checked at compile time at no cost in the program: `word mix ... end no-alloc`, `never WORD`, `never syscall`; an error shows the way (`mix -> push_sample -> da_push -> ...`), and `trust NAME no-alloc` vouches for what cannot be followed (a call of an address, a C function).
 - Without an `-O` the words with loops are compiled through `-O3`'s SSA form, so a program that spends its time in them runs about as fast as at `-O3` (nbody takes a tenth of the time it took, sorting a fifth); the compiler itself builds 7 % slower, a program of some hundred lines up to 40 ms. `-O2` does the same with twice as many words. `-O1` compiles as the default did.

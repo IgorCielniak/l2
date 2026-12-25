@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- lev is fast in big files: in one of 80,000 lines (3 MB) it opens in 0.07 s of CPU time (1.05 before), a typed letter takes 5 ms (1,040 before) and a move of the cursor under 1 ms (31 before). A change reads only the lines around it again, colours are found for the lines shown, and lev, the language server and the other tools are built with `-O3`.
+- Fixed: lev and the language server did not come back from a file with a struct that has a field of its own type (`struct P field x P`).
+- Fixed: `--word-table` with `-O2` listed copies of words the program does not have as such, and eval failed in it.
 - `--live` works in containers: its thread is made with descriptors of its
   own, where it called unshare(2) before, which Docker's default seccomp
   profile refuses.  `bench_runtime --ab` and `tools/perf_gate.sh` leave out

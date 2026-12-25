@@ -343,6 +343,55 @@ word hm_remove
     end
 end
 
+# ── For a map with a hash and an equality of its own (containers.sl) ─────
+
+#_hm_want [* | hm:ptr] -> [* | cap:int]
+# The capacity the map is to be rebuilt with before one more entry (as hm_set
+# does), 0 when there is room.
+word _hm_want
+    let hm in
+        hm hm_cap 7 * let most in
+            hm @ 10 * most >= if hm hm_cap 2 * ret end
+            hm @ hm 40 + @ + 10 * most < if 0 ret end
+        end
+        hm hm_cap hm @ 2 * over >= if 2 * end
+    end
+end
+
+#_hm_renew [*, hm:ptr | cap:int] -> [*]
+# Gives the map cap empty slots; the arrays it had are the caller's
+# (_hm_drop frees them).
+word _hm_renew
+    let hm cap in
+        hm cap hm hm_allocator __hm_arrays cap __hm_set_arrays
+        dup 0 ! 40 + 0 !
+    end
+end
+
+#_hm_drop [*, hm:ptr, keys:ptr | cap:int] -> [*]
+# Frees the arrays _hm_renew replaced (hm_keys and hm_cap before it).
+word _hm_drop 17 * rot hm_allocator -rot a_free end
+
+#_hm_put [*, hm:ptr, key, val, slot:int | found:flag] -> [*]
+# Puts the entry in the slot: one that has the key (found), or a free one.
+word _hm_put
+    let hm key val slot found in
+        hm hm_keys slot 8 * + key !
+        hm hm_vals slot 8 * + val !
+        found not if
+            hm hm_flags slot + dup c@ 2 == if hm 40 + -1 +! end
+            1 c!
+            hm 1 +!
+        end
+    end
+end
+
+#_hm_take [*, hm:ptr | slot:int] -> [*]
+# Removes the entry in the slot.
+word _hm_take
+    let hm slot in hm hm_flags slot + 2 c! hm 40 + 1 +! hm -1 +! end
+end
+
 #__hm_bzero [*, len:int | addr:ptr] -> [*]
 # Zero len bytes at addr
 word __hm_bzero

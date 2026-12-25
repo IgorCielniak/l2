@@ -3455,7 +3455,10 @@ end
 word last-def-elsewhere?
     bd-read-e @ if tok @ bd-read-a @ >= tok @ bd-read-e @ <= and if 0 ret end end
     last-def @ dup 0 == if ret end
-    lw-rec Def.file@ file @ !=
+    lw-rec Def.file@
+    # (both of what ct-parser-inject-as put in the input: the file they were written in)
+    xi-used @ if dup tok @ addr-place drop == if drop 0 ret end end
+    file @ !=
 end
 
 #lw-note [* | entry] -> [*]

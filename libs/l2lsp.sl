@@ -10,7 +10,8 @@
 # It answers hover, definition, completion, signature help, references,
 # rename (of words defined in the workspace), document and workspace
 # symbols, formatting (libs/l2fmt.sl), folding ranges, semantic tokens,
-# inlay hints (the stack after each line of a word) and code actions, and
+# inlay hints (the stack after each line of a word) and code actions (the
+# compiler's fixes; the selection made a word of its own, l2extract.sl), and
 # publishes diagnostics when the client is quiet.  A workspace/symbol
 # query that starts with `effect:` and holds a stack effect
 # (`effect:[* | ptr, int] -> [* | int]`) finds the documented words whose
@@ -541,14 +542,14 @@ word __ll_field_type
                     # (a kind has no .size)
                     na nn ".size" str_cat 2dup ll_find 0 >= rot rot str_free if na nn ll_find else -1 end
                     na nn str_free
-                    ta tn __ll_number? if ta tn "1" streq ta tn "2" streq or ta tn "4" streq or ta tn "8" streq or else 1 end
+                    ta tn _ll_number? if ta tn "1" streq ta tn "2" streq or ta tn "4" streq or ta tn "8" streq or else 1 end
                     # (a count: the last token before the next field or end)
                     t f t @ __ll_next !
                     while t @ f _ll_ftoks ll_ntoks < do
                         f t @ __ll_tok_text
                         let xa xn in
                             xa xn "field" streq xa xn "cfield" streq or xa xn "end" streq or if 0 ret end
-                            xa xn __ll_number? if 1 ret end
+                            xa xn _ll_number? if 1 ret end
                         end
                         t f t @ __ll_next !
                     end
@@ -618,7 +619,7 @@ word __ll_type_name?
     let f i in
         i 0 > if f i 1 - __ll_tok_text else "" end
         let a n in
-            a n "extern" streq a n "callback" streq or a n "(" streq or a n "," streq or a n "const" streq or if 1 ret end
+            a n "extern" streq a n "callback" streq or a n "(" streq or a n "," streq or a n "const" streq or a n "field" streq or a n "cfield" streq or if 1 ret end
         end
         i 1 > if f i 2 - __ll_tok_text "cfield" streq else 0 end
     end
@@ -863,9 +864,16 @@ word __ll_kind?
             i 0 > if f _ll_ftoks i 1 - 2 ll_tok line == if 0 ret end end
             f i __ll_next
             let j in
-                f j __ll_next f _ll_ftoks ll_ntoks >= if 0 ret end
-                f j __ll_tok_kind LK_WORD ==
-                f _ll_ftoks f j __ll_next 2 ll_tok line == and
+                f j __ll_next
+                let b in
+                    b f _ll_ftoks ll_ntoks >= if 0 ret end
+                    f j __ll_tok_kind LK_WORD == f _ll_ftoks b 2 ll_tok line == and not if 0 ret end
+                    # (`kind LK_CHAR == if`, in a word whose local is named kind:
+                    # nothing follows a base)
+                    f b __ll_tok_text "(" streq if 1 ret end
+                    f b __ll_tok_text drop c@ dup is_alpha? swap 95 == or not if 0 ret end
+                    f b __ll_next f _ll_ftoks ll_ntoks < if f _ll_ftoks f b __ll_next 2 ll_tok line != else 1 end
+                end
             end
         end
     end
@@ -910,7 +918,7 @@ end
 # number, or a variant's name:kind.
 word __ll_listed?
     let a n in
-        a n __ll_number? if 1 ret end
+        a n _ll_number? if 1 ret end
         a n 58 index_of_byte
         dup 0 < if drop a n __ll_ident? ret end
         let k in
@@ -1448,7 +1456,7 @@ end
 # comments around it may give looked for again.
 word __ll_shift_defs
     let p from off a n in
-        a n p __ll_line_at drop n ll_defs @ da_data ll_ndefs 64 * over +
+        a n p _ll_line_at drop n ll_defs @ da_data ll_ndefs 64 * over +
         0
         let lo hi d fin last in
             # (from the last definition before the change, whose head it may be
@@ -1466,7 +1474,7 @@ word __ll_shift_defs
             end
             drop
             last lo min lo!
-            a n hi __ll_line_at hi! drop
+            a n hi _ll_line_at hi! drop
             d
             while dup fin < do
                 let e in
@@ -1615,9 +1623,9 @@ word __ll_starts?
     0 > if c@ 35 == else drop 0 end
 end
 
-#__ll_line_at [*, text, text_len | at] -> [*, start | end]
+#_ll_line_at [*, text, text_len | at] -> [*, start | end]
 # The line the offset is on (its start, and its end before the newline).
-word __ll_line_at
+word _ll_line_at
     let a n at in
         at
         while dup 0 > if a over + 1 - c@ 10 != else 0 end do 1 - end
@@ -1626,9 +1634,9 @@ word __ll_line_at
     end
 end
 
-#__ll_modifier_line? [*, addr | len] -> [* | flag]
+#_ll_modifier_line? [*, addr | len] -> [* | flag]
 # A line of modifiers only (inline, preserve, runtime, priority N).
-word __ll_modifier_line?
+word _ll_modifier_line?
     split_ws 0 0
     with ws i ok in
         ws @ strlist_len 0 == if ws @ strlist_free 0 ret end
@@ -1769,18 +1777,18 @@ word __ll_effect_find
     let d in
         d 3 ll_def __ll_ftext d 5 ll_def
         let a n at in
-            a n at __ll_line_at
+            a n at _ll_line_at
             let ls le in
                 # (its own line, then the comment block above it, nearest first)
                 16 da_new ls da_push le da_push ls
                 with lines cursor in
                     while cursor @ 0 > lines @ da_len 80 < and do
-                        a n cursor @ 1 - __ll_line_at
+                        a n cursor @ 1 - _ll_line_at
                         let ps pe in
                             a ps + pe ps - ltrim
                             let ta tn in
                                 ta tn __ll_starts? not if
-                                    lines @ da_len 2 == a ps + pe ps - __ll_modifier_line? and if
+                                    lines @ da_len 2 == a ps + pe ps - _ll_modifier_line? and if
                                         lines @ ps da_push pe da_push lines swap ! cursor ps !
                                     else
                                         cursor 0 !
@@ -1834,11 +1842,11 @@ word ll_doc
     let d in
         d 3 ll_def __ll_ftext d 5 ll_def
         let a n at in
-            a n at __ll_line_at drop
+            a n at _ll_line_at drop
             strlist_new
             with cursor sl in
                 while cursor @ 0 > do
-                    a n cursor @ 1 - __ll_line_at
+                    a n cursor @ 1 - _ll_line_at
                     let ps pe in
                         a ps + pe ps - ltrim
                         let ta tn in
@@ -1888,10 +1896,10 @@ word ll_tok_index
     end
 end
 
-#__ll_toplevel? [*, file | i] -> [* | flag]
+#_ll_toplevel? [*, file | i] -> [* | flag]
 # Whether token i starts a definition (or a directive) in the first column,
 # or first on its line (one in a private block, indented).
-word __ll_toplevel?
+word _ll_toplevel?
     let f i in
         f _ll_ftoks i 3 ll_tok 0 != if
             i 0 > if f _ll_ftoks i 1 - 2 ll_tok f _ll_ftoks i 2 ll_tok == else 0 end
@@ -1921,7 +1929,7 @@ word ll_body
         let f from n in
             from from
             with k last in
-                while k @ n < dup if drop f k @ __ll_toplevel? not end do
+                while k @ n < dup if drop f k @ _ll_toplevel? not end do
                     f k @ __ll_tok_kind LK_WORD == if
                         f k @ __ll_tok_text "end" streq if last k @ ! end
                     end
@@ -1933,10 +1941,10 @@ word ll_body
     end
 end
 
-#__ll_items [*, effect, effect_len, name | name_len] -> [*, ins, outs | ok]
+#_ll_items [*, effect, effect_len, name | name_len] -> [*, ins, outs | ok]
 # The items (string lists) of an effect's sides, the `*`s left out; 0 0 0
 # when a side is not known (`...`) or there is no effect.
-word __ll_items
+word _ll_items
     let a n na nn in
         a n " in -> " index_of
         dup 0 > if
@@ -1988,13 +1996,14 @@ word __ll_no_register
     let a n k in
         k 1 < if a n ret end
         "rax rbx rcx rdx rsi rdi r8 r9 r10 r11 r14 r15 xmm0 xmm1 xmm2 xmm3 xmm4 xmm5 xmm6 xmm7 xmm8 xmm9 xmm10 xmm11 xmm12 xmm13 xmm14 xmm15"
-        a k + 1 + n k - 1 - __ls_word_in? if a k else a n end
+        a k + 1 + n k - 1 - _ls_word_in? if a k else a n end
     end
 end
 
 #__ll_side [*, addr | len] -> [* | sl]
 # An effect side's items: its parts between , and |, trimmed, without
-# the empty ones and `*`, and without their registers.
+# the empty ones and `*`, and without their registers; a str (NAME:str) is
+# its two cells, NAME.ptr and NAME.len.
 word __ll_side
     strlist_new 0 0
     with a n sl s i in
@@ -2002,7 +2011,11 @@ word __ll_side
             i @ n @ == a @ i @ n @ __ll_sep? or if
                 a @ s @ + i @ s @ - trim __ll_no_register
                 let ta tn in
-                    tn 0 > ta tn "*" streq not and if sl @ ta tn strlist_push sl swap ! end
+                    ta tn ":str" ends_with? if
+                        sl @ ta tn 4 - ".ptr" __ll_name2 strlist_push ta tn 4 - ".len" __ll_name2 strlist_push sl swap !
+                    elif tn 0 > ta tn "*" streq not and if
+                        sl @ ta tn strlist_push sl swap !
+                    end
                 end
                 s i @ 1 + !
             end
@@ -2012,9 +2025,9 @@ word __ll_side
     end
 end
 
-#__ll_number? [*, addr | len] -> [* | flag]
+#_ll_number? [*, addr | len] -> [* | flag]
 # Whether the token is a number literal (an integer or a double).
-word __ll_number?
+word _ll_number?
     let a n in
         n 0 == if 0 ret end
         a n parse_int nip if 1 ret end
@@ -2074,7 +2087,7 @@ const BK_TRY 8
 # Whether the word is a loop that runs its body once for each number or
 # element.
 word __ll_loop?
-    "for upto range foreach foreachwith da_foreach strlist_foreach foreach_gen" 2swap __ls_word_in?
+    "for upto range foreach foreachwith da_foreach strlist_foreach foreach_gen" 2swap _ls_word_in?
 end
 
 #__ll_st_copy [* | st] -> [* | st]
@@ -2253,7 +2266,7 @@ word __ll_walk_header
                     w.file@ k __ll_tok_text
                     let ta tn in
                         ta tn "in" streq if break end
-                        ta tn 58 __ls_cut
+                        ta tn 58 _ls_cut
                         let na nn in
                             w.locals@ na nn strlist_push cells 1 + cells!
                             # (a str: two cells, its parts named too)
@@ -2284,12 +2297,12 @@ word __ll_walk_loop
             # (foreach_gen's generator stays below the values)
             w a n "range" streq if 2 else a n "foreach_gen" streq not end __ll_walk_pop
             w BK_FOR w.st@ __ll_st_copy __ll_walk_open drop
-            i 2 + to < if w.file@ i 2 + "in" __ls_tok_is? else 0 end
+            i 2 + to < if w.file@ i 2 + "in" _ls_tok_is? else 0 end
             a n "foreachwith" streq or i 1 + to < and
             let named in
                 named if w.locals@ w.file@ i 1 + __ll_tok_text strlist_push w.locals! end
                 a n "upto" streq a n "range" streq or named not and if w "i" __ll_walk_push end
-                "foreach da_foreach foreach_gen" a n __ls_word_in? a n ".foreach" ends_with? or if w "x" __ll_walk_push end
+                "foreach da_foreach foreach_gen" a n _ls_word_in? a n ".foreach" ends_with? or if w "x" __ll_walk_push end
                 a n "strlist_foreach" streq if w "addr" __ll_walk_push w "len" __ll_walk_push end
                 a n "foreachwith" streq if i 2 + ret end
                 named if i 3 + else i 1 + end
@@ -2298,16 +2311,16 @@ word __ll_walk_loop
     end
 end
 
-#__ll_clause_end [*, file, i | to] -> [* | j]
+#_ll_clause_end [*, file, i | to] -> [* | j]
 # The ] of the match clause whose [ is token i (`[...] =>` or `[...]
 # when`), or -1: no clause.
-word __ll_clause_end
+word _ll_clause_end
     let f i to in
         f i __ll_tok_text "[" streq not if -1 ret end
         i 1 +
         while dup to < if dup f swap __ll_tok_text "]" streq not else 0 end do 1 + end
         dup 1 + to >= if drop -1 ret end
-        f over 1 + "=>" __ls_tok_is? f 2 pick 1 + "when" __ls_tok_is? or not if drop -1 end
+        f over 1 + "=>" _ls_tok_is? f 2 pick 1 + "when" _ls_tok_is? or not if drop -1 end
     end
 end
 
@@ -2341,7 +2354,7 @@ word __ll_walk_clause
                     w.locals@ w.file@ i 2 + k + __ll_tok_text strlist_push w.locals!
                 end
             end
-            w.file@ j 1 + "when" __ls_tok_is? if b.before@ else b.saved@ end __ll_st_copy w __ll_walk_st!
+            w.file@ j 1 + "when" _ls_tok_is? if b.before@ else b.saved@ end __ll_st_copy w __ll_walk_st!
         end
         j 2 +
     end
@@ -2355,7 +2368,7 @@ word __ll_walk_block
         w.file@ i __ll_tok_text w.block@
         let a n b:StackBlock in
             a n "[" streq w BK_MATCH __ll_walk_kind? and if
-                w.file@ i to __ll_clause_end
+                w.file@ i to _ll_clause_end
                 dup 0 < if drop i 1 + else w i rot __ll_walk_clause end ret
             end
             w.file@ i __ll_tok_kind LK_WORD != if 0 ret end
@@ -2428,13 +2441,13 @@ end
 # Whether `l2 stack` has a line for the word of a block: one that changes
 # the stack where it stands.
 word __ll_walk_shown?
-    __ll_tok_text 2dup __ll_loop? -rot "if do loop-index" 2swap __ls_word_in? or
+    __ll_tok_text 2dup __ll_loop? -rot "if do loop-index" 2swap _ls_word_in? or
 end
 
-#__ll_leaves? [*, file | i] -> [* | flag]
+#_ll_leaves? [*, file | i] -> [* | flag]
 # Whether token i calls a word that does not come back: exit, or a word
 # marked noreturn.
-word __ll_leaves?
+word _ll_leaves?
     let f i in
         f i __ll_tok_kind LK_WORD != if 0 ret end
         f i __ll_tok_text 2dup "exit" streq if 2drop 1 ret end
@@ -2442,7 +2455,7 @@ word __ll_leaves?
         let d in
             d 0 < if 0 ret end
             d 2 ll_def LD_WORD != if 0 ret end
-            d 3 ll_def d ll_body nip 1 + "noreturn" __ls_tok_is?
+            d 3 ll_def d ll_body nip 1 + "noreturn" _ls_tok_is?
         end
     end
 end
@@ -2464,7 +2477,7 @@ word __ll_ends_even?
                             else open 0 da_push open! end
                         elif a n "elif" streq if
                             open da_len if open 1 open da_len 1 - da_set end
-                        elif "let with while begin match defer arena-scope try" a n __ls_word_in? a n __ll_loop? or if
+                        elif "let with while begin match defer arena-scope try" a n _ls_word_in? a n __ll_loop? or if
                             open 0 da_push open!
                         elif a n "end" streq a n "again" streq or if
                             open da_len 0 == if open da_free 0 ret end
@@ -2490,7 +2503,7 @@ word ll_stack_rows
         let rows w:StackWalk k to in
             d 3 ll_def w.file! strlist_new w.locals! 0 w.block! 0 w.lost!
             w.file@ k to __ll_ends_even? w.even!
-            d ll_effect d ll_def_name __ll_items
+            d ll_effect d ll_def_name _ll_items
             let ins outs ok in
                 ok if ins outs strlist_free else strlist_new end w.st!
             end
@@ -2510,7 +2523,7 @@ word ll_stack_rows
                         end
                         show if rows k da_push w.st@ __ll_st_copy da_push rows! end
                         next k 1 + == show and if
-                            w.file@ k __ll_leaves? if w __ll_walk_leave __ll_st_free end
+                            w.file@ k _ll_leaves? if w __ll_walk_leave __ll_st_free end
                         end
                         next k!
                     end
@@ -2573,7 +2586,7 @@ word ll_field_def
     let f i in
         f i __ll_tok_text
         let a n in
-            a n 46 __ls_cut nip
+            a n 46 _ls_cut nip
             let d in
                 d 0 <= d n >= or if -1 ret end
                 f i a d __ll_local_kind
@@ -2619,7 +2632,7 @@ word __ll_step
     with f i kind ta tn st locals in
         kind @ LK_STRING == if st @ "addr" strlist_push "len" strlist_push ret end
         kind @ LK_CHAR == if st @ ta @ tn @ strlist_push ret end
-        ta @ tn @ __ll_number? if st @ ta @ tn @ strlist_push ret end
+        ta @ tn @ _ll_number? if st @ ta @ tn @ strlist_push ret end
         locals @ ta @ tn @ strlist_has? if
             # (a str local: its two cells)
             locals @ ta @ tn @ __ll_str_local? if
@@ -2643,7 +2656,7 @@ word __ll_step
                 ta @ tn @ __ll_global_set? if st @ 1 __ll_pop if st @ else 0 end else 0 end ret
             end
             d 2 ll_def dup LD_CONST == swap LD_GLOBAL == or if st @ ta @ tn @ strlist_push ret end
-            d ll_effect d ll_def_name __ll_items
+            d ll_effect d ll_def_name _ll_items
             let ins outs ok in
                 ok not if 0 ret end
                 # (p.x@: the struct's address is p's)
@@ -2731,6 +2744,12 @@ word ll_print_stack
 end
 
 # ---------------------------------------------------------------------------
+#  A part of a word as a word of its own: l2extract.sl
+# ---------------------------------------------------------------------------
+
+import ./l2extract.sl
+
+# ---------------------------------------------------------------------------
 #  The server
 # ---------------------------------------------------------------------------
 
@@ -2748,6 +2767,7 @@ global ls_models        # uri -> what compile-time code made in the document's p
                         # good compile told it (a JSON array of --emit-model's definitions)
 global ls_text          # the text analysed last (a string; 0: none)
 global ls_text_n
+global ls_disabled      # the client shows code actions that cannot be done
 global ls_made_from     # the analysis's definitions from this one on are those (see __ls_add_made)
 global ls_makers        # and what made each (a string list)
 global ls_made_docs     # the documentation compile-time code gave each (a string list, "": none)
@@ -3086,7 +3106,7 @@ end
 word __ls_toplevel_before
     let i in
         while i 0 >= do
-            0 i __ll_toplevel? if 0 _ll_ftoks i 0 ll_tok ret end
+            0 i _ll_toplevel? if 0 _ll_ftoks i 0 ll_tok ret end
             i 1 - i!
         end
         0
@@ -3168,7 +3188,7 @@ end
 word __ls_scope_from
     let off in
         0 off 1 - ll_tok_index
-        while dup 0 > if 0 over "word" __ls_tok_is? not else 0 end do 1 - end
+        while dup 0 > if 0 over "word" _ls_tok_is? not else 0 end do 1 - end
         0 max
     end
 end
@@ -3258,7 +3278,7 @@ end
 # literal: nothing to free); a str's two parts too.
 word __ls_frame_add
     let sl k a n in
-        a n 58 __ls_cut
+        a n 58 _ls_cut
         let na nn in
             nn n < if a nn + 1 + n nn - 1 - else "" end
             let ka kn in
@@ -3921,7 +3941,7 @@ end
 word __ls_shape
     __ll_effect_in not if 2drop 0 0 0 ret end
     let a n in
-        a n "" __ll_items
+        a n "" _ll_items
         let ins outs ok in
             ok not if a n str_free 0 0 0 ret end
             ins strlist_len outs strlist_len
@@ -4134,7 +4154,7 @@ word ls_signature_help
                             strbuf_detach
                             let la ln in
                                 json_new_array
-                                ea en d ll_def_name __ll_items
+                                ea en d ll_def_name _ll_items
                                 with params ins outs ok in
                                     ok @ if
                                         0
@@ -4468,9 +4488,127 @@ word __ls_lc
     json_get dup "line" json_get json_int swap "character" json_get json_int
 end
 
+#__ls_only? [*, params, kind | kind_len] -> [* | flag]
+# Whether code actions of the kind are asked for: context.only names the
+# kinds, `refactor` for `refactor.extract` too; without it all are.
+word __ls_only?
+    let p ka kn in
+        p "context" json_get "only" json_get
+        let o in
+            o json_type JSON_ARRAY != if 1 ret end
+            o json_len for i in
+                o i json_at json_str
+                let a n in
+                    n 0 == if 1 ret end
+                    ka kn a n streq if 1 ret end
+                    ka kn a n starts_with? if ka n + c@ '.' == if 1 ret end end
+                end
+            end
+        end
+        0
+    end
+end
+
 #ls_code_action [* | params] -> [* | result]
-# The compiler's fixes of the diagnostics in the range: a quick fix each.
+# The compiler's fixes of the diagnostics in the range, a quick fix each,
+# and the selection made a word of its own.
 word ls_code_action
+    let p in
+        p "quickfix" __ls_only? if p __ls_fix_actions else json_new_array end
+        p "refactor.extract" __ls_only? if p __ls_extract_actions end
+    end
+end
+
+#__ls_extract_name [*] -> [*, name | name_len]
+# A name for a new word that nothing has yet: extracted, extracted2, ...
+# (a new string).
+word __ls_extract_name
+    "extracted" str_copy
+    2
+    let a n k in
+        begin
+            a n lx_name_ok
+            let wa wn in wa if wa wn str_free else a n ret end end
+            a n str_free
+            16 strbuf_new "extracted" strbuf_append k strbuf_append_int strbuf_detach n! a!
+            k 1 + k!
+        again
+    end
+end
+
+#__ls_extract_actions [*, actions | params] -> [* | actions]
+# The selection as a word of its own (l2extract.sl), before the one it is
+# in; when the same code is elsewhere in the document, another action that
+# replaces it there too.  When it cannot be done, an action that says why,
+# for a client that asks for refactorings only and shows such ones.
+word __ls_extract_actions
+    let arr p in
+        p lsp_param_uri __ls_analyse not if arr ret end
+        p "range" json_get
+        let rg in
+            ls_text @ ls_text_n @ rg "start" __ls_lc lsp_offset
+            ls_text @ ls_text_n @ rg "end" __ls_lc lsp_offset
+        end
+        let from to in
+            to from <= if arr ret end
+            __ls_extract_name
+            let na nn in
+                from to na nn lx_plan
+                let x:LxPlan in
+                    x.why@ if
+                        ls_disabled @ p "context" json_get "only" json_get json_type JSON_ARRAY == and if
+                            arr json_new_object "title" "extract to a new word" json_new_str json_set
+                            "kind" "refactor.extract" json_new_str json_set
+                            "disabled" json_new_object "reason" x.why@ x.whyn@ json_new_str json_set json_set
+                            json_push arr!
+                        end
+                    else
+                        arr p x 0 __ls_extract_action arr!
+                        x lx_repeats if arr p x 1 __ls_extract_action arr! end
+                    end
+                    x lx_free
+                end
+                na nn str_free
+            end
+        end
+        arr
+    end
+end
+
+#__ls_extract_action [*, actions, params, plan | all] -> [* | actions]
+# The action with a plan's edits (all: in the other places too).
+word __ls_extract_action
+    let arr p x:LxPlan all in
+        json_new_array x all lx_edits
+        let edits changes in
+            changes da_len for i in
+                changes i da_get
+                let c:LxSpot in
+                    edits json_new_object
+                    "range"
+                    ls_text @ ls_text_n @ c.from@ lsp_position ls_text @ ls_text_n @ c.to@ lsp_position lsp_range
+                    json_set
+                    "newText" c.call@ c.calln@ json_new_str json_set
+                    json_push edits!
+                end
+            end
+            changes da_free
+            32 strbuf_new "extract to a new word '" strbuf_append x.name@ x.namen@ strbuf_append "'" strbuf_append
+            all if ", in " strbuf_append x.spots@ da_len 1 + strbuf_append_int " places" strbuf_append end
+            strbuf_detach
+            let ta tn in
+                arr json_new_object "title" ta tn json_new_str json_set ta tn str_free
+            end
+            "kind" "refactor.extract" json_new_str json_set
+            "edit" json_new_object "changes" json_new_object p lsp_param_uri edits json_set json_set json_set
+            json_push
+        end
+    end
+end
+
+#__ls_fix_actions [* | params] -> [* | result]
+# A quick fix for each diagnostic in the range that has the compiler's fix.
+word __ls_fix_actions
     let p in
         json_new_array
         p lsp_param_uri
@@ -4648,10 +4786,10 @@ word __ls_opener?
     __ls_word_bits LW_OPENER band 0 !=
 end
 
-#__ls_word_in? [*, list, list_len, word | word_len] -> [* | flag]
+#_ls_word_in? [*, list, list_len, word | word_len] -> [* | flag]
 # Whether the word is one of the list's (split at whitespace; nothing
 # allocated: it is asked of every word of a file).
-word __ls_word_in?
+word _ls_word_in?
     0
     let la ln a n i in
         n 0 == if 0 ret end
@@ -4671,9 +4809,9 @@ word __ls_word_in?
     end
 end
 
-#__ls_tok_is? [*, file, i, word | word_len] -> [* | flag]
+#_ls_tok_is? [*, file, i, word | word_len] -> [* | flag]
 # Whether token i of the file is that word.
-word __ls_tok_is?
+word _ls_tok_is?
     let f i a n in
         i f _ll_ftoks ll_ntoks >= if 0 ret end
         f i __ll_tok_kind LK_WORD != if 0 ret end
@@ -4722,8 +4860,8 @@ word __ls_def_ct?
                     f f d 4 ll_def ll_tok_index __ls_def_end
                     let e in
                         e 0 >= if
-                            f e 1 + "immediate" __ls_tok_is? f e 1 + "compile-only" __ls_tok_is? or
-                            f e 2 + "immediate" __ls_tok_is? or f e 2 + "compile-only" __ls_tok_is? or
+                            f e 1 + "immediate" _ls_tok_is? f e 1 + "compile-only" _ls_tok_is? or
+                            f e 2 + "immediate" _ls_tok_is? or f e 2 + "compile-only" _ls_tok_is? or
                             if drop 2 end
                         end
                     end
@@ -4744,9 +4882,9 @@ word __ls_word_at?
     end
 end
 
-#__ls_cut [*, addr, len | ch] -> [*, addr | len]
+#_ls_cut [*, addr, len | ch] -> [*, addr | len]
 # The text up to its first ch (all of it without one).
-word __ls_cut
+word _ls_cut
     let a n ch in
         0
         with j in
@@ -4762,7 +4900,7 @@ end
 word __ls_local?
     let sl a n in
         sl a n strlist_index_of 0 >= if 1 ret end
-        sl a n 46 __ls_cut strlist_index_of 0 >= if 1 ret end
+        sl a n 46 _ls_cut strlist_index_of 0 >= if 1 ret end
         n 1 > if a n 1 - + c@ 33 == if sl a n 1 - strlist_index_of 0 >= ret end end
         0
     end
@@ -4774,13 +4912,13 @@ end
 word __ls_clause?
     let i in
         i 0 == if 0 ret end
-        0 i 1 - "[" __ls_tok_is? not if 0 ret end
-        0 i 1 + "|" __ls_tok_is? if 0 ret end
+        0 i 1 - "[" _ls_tok_is? not if 0 ret end
+        0 i 1 + "|" _ls_tok_is? if 0 ret end
         i __ls_lookup dup 0 < if drop 0 ret end
         2 ll_def LD_MEMBER != if 0 ret end
         i 1 +
         while 0 over __ls_word_at? do 1 + end
-        dup i 1 + > swap 0 swap "]" __ls_tok_is? and
+        dup i 1 + > swap 0 swap "]" _ls_tok_is? and
     end
 end
 
@@ -4789,18 +4927,18 @@ end
 # token its end is at + 1.
 word __ls_mark_form
     let flags i in
-        0 i "variant" __ls_tok_is? 0 _ll_ftoks ll_ntoks 0 i __ll_next
+        0 i "variant" _ls_tok_is? 0 _ll_ftoks ll_ntoks 0 i __ll_next
         let var nt j in
             flags i 8 * + ST_KEYWORD 2 + !
             flags j 8 * + ST_TYPE 2 + !
             0 j __ll_next j!
-            while j nt < if 0 j "end" __ls_tok_is? not else 0 end do
+            while j nt < if 0 j "end" _ls_tok_is? not else 0 end do
                 0 j __ls_word_at? if
-                    var 0 j "case" __ls_tok_is? and if
+                    var 0 j "case" _ls_tok_is? and if
                         flags j 8 * + ST_KEYWORD 2 + !
                         0 j __ll_next j!
                         j nt < if flags j 8 * + ST_VARIABLE 2 + ! end
-                    elif 0 j __ll_tok_text __ll_number? if
+                    elif 0 j __ll_tok_text _ll_number? if
                     else
                         flags j 8 * + var if ST_PROPERTY else ST_VARIABLE end 2 + !
                     end
@@ -4839,15 +4977,15 @@ word __ls_mark_locals
                     elif a @ n @ "with" streq a @ n @ "let" streq or if
                         blk @ locs @ strlist_len da_push blk swap !
                         i i @ 1 + !
-                        while 0 i @ __ls_word_at? if 0 i @ "in" __ls_tok_is? not else 0 end do
-                            locs @ 0 i @ __ll_tok_text 58 __ls_cut strlist_push locs swap !
+                        while 0 i @ __ls_word_at? if 0 i @ "in" _ls_tok_is? not else 0 end do
+                            locs @ 0 i @ __ll_tok_text 58 _ls_cut strlist_push locs swap !
                             flags @ i @ 8 * + 1 !
                             i i @ 1 + !
                         end
                         i i @ 1 + !
                     elif a @ n @ "for" streq a @ n @ "upto" streq or a @ n @ "range" streq or if
                         blk @ locs @ strlist_len da_push blk swap !
-                        0 i @ 1 + __ls_word_at? 0 i @ 2 + "in" __ls_tok_is? and if
+                        0 i @ 1 + __ls_word_at? 0 i @ 2 + "in" _ls_tok_is? and if
                             locs @ 0 i @ 1 + __ll_tok_text strlist_push locs swap !
                             flags @ i @ 1 + 8 * + 1 !
                             i i @ 3 + !
@@ -4916,7 +5054,7 @@ word __ls_token_type
             kind LK_WORD != if -1 ret end
             0 i __ll_tok_text
             let a n in
-                a n __ll_number? if ST_NUMBER ret end
+                a n _ll_number? if ST_NUMBER ret end
                 a n __ls_keyword? if ST_KEYWORD ret end
                 i __ls_lookup
                 let d in
@@ -5048,9 +5186,10 @@ word ls_inlay_hints
 end
 
 #ls_initialize [* | params] -> [* | result]
-# The workspace's directory.
+# The workspace's directory, and what the client can show.
 word ls_initialize
     let p in
+        p "capabilities" json_get "textDocument" json_get "codeAction" json_get "disabledSupport" json_get json_bool ls_disabled!
         p "rootUri" json_get json_str
         dup 0 == if 2drop p "workspaceFolders" json_get 0 json_at "uri" json_get json_str end
         let ra rn in
@@ -5204,7 +5343,7 @@ word ls_serve
     "workspaceSymbolProvider" 1 json_new_bool json_set
     "documentFormattingProvider" 1 json_new_bool json_set
     "signatureHelpProvider" json_new_object "triggerCharacters" json_new_array " " json_new_str json_push json_set json_set
-    "codeActionProvider" 1 json_new_bool json_set
+    "codeActionProvider" json_new_object "codeActionKinds" json_new_array "quickfix" json_new_str json_push "refactor.extract" json_new_str json_push json_set json_set
     "foldingRangeProvider" 1 json_new_bool json_set
     "inlayHintProvider" 1 json_new_bool json_set
     "semanticTokensProvider" json_new_object "legend" __ls_legend json_set "full" 1 json_new_bool json_set json_set

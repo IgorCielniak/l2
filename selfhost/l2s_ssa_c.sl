@@ -4739,15 +4739,15 @@ word ir_match_string
                 end
                 0 at_2!
                 while at_2 t.len@ u< if b.fail@ not else 0 end if b.restart@ not else 0 end do
-                    t.len@ at_2 - 8 u>= if 8 else 1 end step!
+                    # (the most bytes that are left; the last 1 to 3 of 4 or
+                    # more with the one to three before them again)
+                    t.len@ at_2 -
+                    dup 8 u>= if drop 8 elif 4 u>= t.len@ 4 u>= or if t.len@ 4 - at_2 min at_2! 4
+                    elif t.len@ at_2 - 2 u>= if 2 else 1 end step!
                     want 0 !
-                    step 8 == if
-                        want t.str@ at_2 + 8 c-memcpy drop
-                    else
-                        want t.str@ at_2 + c@ sx8 255 band !
-                    end
+                    want t.str@ at_2 + step c-memcpy drop
                     b 3 b.st.vals.data@ b.st.vals.len@ 2 - 3 shl + @ b at_2 ir_const ir_binary where!
-                    b step 8 == if 17 else 18 end where -1 0 ir_insn got!
+                    b step 8 == if 17 else 18 end where -1 step 8 == if 0 else step 2 / 2 * end ir_insn got!
                     b 0 got b want @ ir_const ir_compare same!
                     at_2 step + at_2!
                     at_2 t.len@ u>= if

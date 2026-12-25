@@ -4,6 +4,6 @@ error[ct-parser-error-raised]: rstack-effect needs a number
   4 | rstack-effect f 0 two
     | ^^^^^^^^^^^^^
     | = note: compile-time stack: rstack-effect -> _effect-count -> ct-parser-error
-    | = note: raised by compile-time code at: stdlib/core.sl:1248:46
+    | = note: raised by compile-time code at: stdlib/core.sl:1254:46
 
 1 error(s) emitted

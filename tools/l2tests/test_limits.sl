@@ -89,3 +89,18 @@ test-each "a runaway or big compile"
         end
     end
 end
+
+# (its own directory comes from the name it was started by then)
+test "without /proc"
+    "unshare" have? not if "needs unshare" skip-test end
+    "unshare" cmd_new "-rm true" args run
+    code 0 != if "no namespaces for this user" skip-test end
+    "np.sl" "import stdlib.sl\nword main 7 puti 0 end\n" write-scratch
+    let src srcn in
+        "unshare" cmd_new "-rm sh -c" args "mount -t tmpfs none /proc; exec \"$@\"" cmd_arg "x" cmd_arg
+        compiler-path cmd_arg src srcn cmd_arg "--no-cache -o" args "np" scratch-path cmd_arg run
+        code 0 assert=
+        "np" scratch-path cmd_new run
+        out "7" assert-str=
+    end
+end

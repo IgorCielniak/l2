@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- l2s compiles faster at its default level: large programs (lev, l2s itself) take 40 % less CPU time and 6 to 8 % less memory, a small one a quarter less. A program whose compile-time code asks for the places of tokens (`token-origin`) no longer takes time by the square of its file's length: lev's test suite compiles in 0.3 s for 6.4 before.
 - `-O3`: a loop with no call and no loop in it starts at a 32-byte boundary, so its time no longer depends on where the code before it ends (a sort, a scan of text and a match in a loop were 15 to 50 % slower at the other half of the places), and code no return is reached from (an error's message and exit) is written after a word's other code.
 - Fixed: `-O3`: the call chains of `--check-memory`, the crash handler and the profiler stopped at a word whose code follows a call that does not return.
 - l2s `-O3` compiles faster and in less memory: building l2s itself takes 12 % less CPU time and about 15 % less memory.

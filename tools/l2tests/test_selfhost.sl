@@ -300,7 +300,10 @@ end
 # programs; from that assembly with nasm and ld for l2s_min).  Stage 0 and
 # l2s's stage 1 are built at -O3, as the compiler shipped is: the tests run
 # them on thousands of programs ("stage 0 builds agree" has the other
-# levels).  "" when it went well, else what failed.
+# levels).  A stage 0 that is the compiler which built it, byte for byte (it
+# is l2s at its fixed point), is stage 1 too: it would build itself again,
+# as "native backend: l2s itself" checks.  "" when it went well, else what
+# failed.
 word bootstrap
     with s sn d dn bp in
         d @ dn @ mkdir_p drop
@@ -314,6 +317,11 @@ word bootstrap
             code if "stage 0 failed on " s @ sn @ str_cat ":\n" str_cat err str_cat ret end
             d @ dn @ "stage1.asm" path_join out file_write ignore
             bp @ if
+                d @ dn @ "stage0" path_join read-at compiler-path read-at streq if
+                    root "cp" cmd-in d @ dn @ "stage0" path_join cmd_arg d @ dn @ "stage1" path_join cmd_arg run
+                    code if "stage 1 was not copied:\n" err str_cat ret end
+                    "" ret
+                end
                 src @ srcn @ path_dir d @ dn @ "stage0" path_join cmd-in
                 src @ srcn @ path_base cmd_arg "--backend" cmd_arg "native" cmd_arg "-O3" cmd_arg
                 "-o" cmd_arg d @ dn @ "stage1" path_join cmd_arg
@@ -1340,13 +1348,14 @@ end
 @timeout 900000
 test-each "stage 0 builds agree" ( "-O0" ) ( "-O1" ) ( "-O2" ) ( "-O3" )
     need-l2s
+    # (at -O3 it is the bootstrap's own stage 0, built by the same command,
+    # whose text stage1.asm is)
+    2dup "-O3" streq if 2drop ret end
     with lv lvn in
         "selfhost/l2s.sl" root-path
         "stage0" lv @ lvn @ "-" "_" replace str_cat scratch-path
         with s sn o on in
             s @ sn @ o @ on @ lv @ lvn @ " --backend native" str_cat build-with
-            # (the bootstrap's own stage 0, whose text is there already)
-            o @ on @ read-at g_l2s_dir @ g_l2s_dirn @ "stage0" path_join read-at streq if ret end
             o @ on @ s @ sn @ 1 compile-file ran-ok
             out g_l2s_dir @ g_l2s_dirn @ boot-asm assert-str=
         end

@@ -509,6 +509,8 @@ end
 # 1 when the len bytes at a and b are the same.
 # (a cell at a time, the last one ending at the end; under 8 bytes, bytes)
 :asm memeq [*, a:rsi, b:rdi | len:int:rcx] -> [* | same:rax] {
+    ; 16 bytes at a time (r8 the offset), the last block over some of the one
+    ; before it; under 16 two cells, two halves or single bytes
     cmp rcx, 16
     jl .under16
     lea rdx, [rcx - 16]    ; the last block's offset

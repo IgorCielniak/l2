@@ -352,8 +352,8 @@ word lsp_offset
     with a n line ch at k in
         # (the line's start)
         while k @ line @ < at @ n @ < and do
-            a @ at @ + c@ 10 == if k k @ 1 + ! end
-            at at @ 1 + !
+            a @ at @ + n @ at @ - 10 index_of_byte
+            dup 0 < if drop at n @ ! else at at @ rot + 1 + ! k k @ 1 + ! end
         end
         0
         while dup ch @ < at @ n @ < and do
@@ -374,6 +374,15 @@ end
 word lsp_position
     0 0 0
     with a n off line ch at in
+        # (the lines before it)
+        off @ n @ min
+        let e in
+            begin
+                e at @ > if a @ at @ + e at @ - 10 index_of_byte else -1 end
+                dup 0 < if drop break end
+                at at @ rot + 1 + ! line line @ 1 + !
+            again
+        end
         while at @ off @ < at @ n @ < and do
             a @ at @ + c@ 10 == if
                 line line @ 1 + ! ch 0 ! at at @ 1 + !

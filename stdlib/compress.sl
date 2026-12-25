@@ -37,41 +37,19 @@ const __INF_OFFS 5424
 #__inf_bits [*, s:ptr | n:int] -> [* | value:int]
 # The next n bits (n <= 32), the first one lowest; 0 and the error set
 # when the input runs out.
-:asm __inf_bits [*, s:ptr:rdi | n:int:r8] -> [* | value:int:rax] {
-    mov rax, [rdi + 24]
-    mov rcx, [rdi + 32]
-    mov rsi, [rdi + 16]
-.byte:
-    cmp rcx, r8
-    jge .take
-    cmp rsi, [rdi + 8]
-    jge .out
-    mov rdx, [rdi]
-    movzx edx, byte [rdx + rsi]
-    shl rdx, cl
-    or rax, rdx
-    inc rsi
-    add rcx, 8
-    jmp .byte
-.out:
-    mov qword [rdi + 48], 1
-    mov [rdi + 24], rax
-    xor eax, eax
-    jmp .done
-.take:
-    sub rcx, r8
-    mov rdx, rax
-    xchg rcx, r8
-    shr rdx, cl
-    mov [rdi + 24], rdx
-    shl rdx, cl
-    xor rax, rdx
-    mov rcx, r8
-.done:
-    mov [rdi + 32], rcx
-    mov [rdi + 16], rsi
-}
-;
+word __inf_bits
+    let s n in
+        while s 32 + @ n < do
+            s 16 + @ s 8 + @ >= if s 48 + 1 ! 0 ret end
+            s @ s 16 + @ + c@ s 32 + @ shl s 24 + @ bor s 24 + swap !
+            s 16 + 1 +!
+            s 32 + 8 +!
+        end
+        s 32 + n neg +!
+        s 24 + @ dup n shr s 24 + swap !
+        1 n shl 1 - band
+    end
+end
 
 #__inf_build [*, s:ptr, counts:ptr, syms:ptr, lens:ptr | n:int] -> [* | left:int]
 # Builds a canonical Huffman code from n code lengths: 0 for a complete
@@ -106,381 +84,194 @@ word __inf_build
     end
 end
 
-#__inf_table [*, counts:ptr, syms:ptr | table:ptr] -> [*]
-# Fills the table of 1024 for a code.
-:asm __inf_table [*, counts:ptr:rsi, syms:ptr:rdx | table:ptr:rdi] -> [*] {
-    push rbx
-    push r14
-    xor eax, eax
-    xor ecx, ecx
-.zero:
-    mov [rdi + rcx], rax
-    add ecx, 8
-    cmp ecx, 2048
-    jb .zero
-    mov ecx, 1                     ; the length
-    xor r8d, r8d                   ; the code
-.length:
-    add r8d, r8d
-    mov r9, [rsi + rcx*8]          ; how many codes have it
-.code:
-    test r9, r9
-    jz .longer
-    dec r9
-    ; the code's bits turned round, as the input has the first one lowest
-    mov eax, r8d
-    xor r10d, r10d
-    mov r11d, ecx
-.bit:
-    shr eax, 1
-    adc r10d, r10d
-    dec r11d
-    jnz .bit
-    mov rbx, [rdx]
-    add rdx, 8
-    shl ebx, 4
-    or ebx, ecx
-    mov r14d, 1
-    shl r14d, cl
-.put:
-    cmp r10d, 1024                 ; (a code of too many would go past it)
-    jae .put_on
-    mov [rdi + r10*2], bx
-    add r10d, r14d
-    jmp .put
-.put_on:
-    inc r8d
-    jmp .code
-.longer:
-    inc ecx
-    cmp ecx, 10
-    jbe .length
-    pop r14
-    pop rbx
-}
-;
+#__inf_turned [*, x:int | n:int] -> [* | y:int]
+# The low n bits of x in the opposite order.
+word __inf_turned
+    0 let x n y in
+        while n 0 > do
+            y 2 * x 1 band bor y!
+            x 1 shr x!
+            n 1 - n!
+        end
+        y
+    end
+end
 
-#__inf_decode [*, s:ptr, counts:ptr | syms:ptr] -> [* | symbol:int]
-# The next symbol of a code, read bit by bit; -1 for a code that is not
-# in it (or input that ran out).
-:asm __inf_decode [*, s:ptr:rdi, counts:ptr:rsi | syms:ptr:rdx] -> [* | symbol:int:rax] {
-    push rbx
-    push rbp
-    push r14
-    push r15
-    xor r8d, r8d                   ; the code so far
-    xor r9d, r9d                   ; the first code of the length
-    xor r10d, r10d                 ; its symbol's index
-    mov r11d, 1                    ; the length
-    mov rbx, [rdi + 24]
-    mov r14, [rdi + 32]
-    mov r15, [rdi + 16]
-.bit:
-    test r14, r14
-    jnz .have
-    cmp r15, [rdi + 8]
-    jge .out
-    mov rbp, [rdi]
-    movzx ebx, byte [rbp + r15]
-    inc r15
-    mov r14d, 8
-.have:
-    mov eax, ebx
-    and eax, 1
-    or r8, rax
-    shr rbx, 1
-    dec r14
-    mov rcx, [rsi + r11*8]
-    mov rax, r8
-    sub rax, r9
-    cmp rax, rcx
-    jl .found
-    add r10, rcx
-    add r9, rcx
-    add r9, r9
-    add r8, r8
-    inc r11d
-    cmp r11d, 16
-    jb .bit
-    jmp .none
-.out:
-    mov qword [rdi + 48], 1
-.none:
-    mov rax, -1
-    jmp .done
-.found:
-    add rax, r10
-    mov rax, [rdx + rax*8]
-.done:
-    mov [rdi + 24], rbx
-    mov [rdi + 32], r14
-    mov [rdi + 16], r15
-    pop r15
-    pop r14
-    pop rbp
-    pop rbx
-}
-;
+#__inf_table [*, counts:ptr, syms:ptr | table:ptr] -> [*]
+# Fills the table of 1024 for a code: by the next ten bits of the input
+# symbol * 16 + length, 0 for a code longer than ten bits.
+word __inf_table
+    dup 2048 memzero
+    0 1 0 0 0 let counts syms table code len count at step in
+        while len 10 <= do
+            code 2 * code!
+            counts len 8 * + @ count!
+            while count 0 > do
+                # the code's bits turned round, as the input has the first
+                # one lowest; whatever follows them
+                code len __inf_turned at!
+                1 len shl step!
+                while at 1024 < do
+                    table at 2 * + syms @ 16 * len + u16!
+                    at step + at!
+                end
+                syms 8 + syms!
+                code 1 + code!
+                count 1 - count!
+            end
+            len 1 + len!
+        end
+    end
+end
+
+#__inf_long [*, counts:ptr, bits:int | n:int] -> [*, symbol:int | len:int]
+# The symbol whose code the bits start with (n of them are there), and the
+# code's length: length by length, as the codes of one are numbers in a row,
+# their symbols after the counts.  -1 and 0 when there is none.
+word __inf_long
+    0 0 0 1 0 let counts bits n code first index len count in
+        while len n <= len 15 <= and do
+            code bits 1 band bor code!
+            bits 1 shr bits!
+            counts len 8 * + @ count!
+            code first - count < if
+                counts 128 + index code + first - 8 * + @ len ret
+            end
+            index count + index!
+            first count + 2 * first!
+            code 2 * code!
+            len 1 + len!
+        end
+        -1 0
+    end
+end
+
+#__inf_decode [*, s:ptr | counts:ptr] -> [* | symbol:int]
+# The next symbol of a code; -1 for a code that is not in it (or input that
+# ran out).
+word __inf_decode
+    let s counts in
+        while s 32 + @ 15 < if s 16 + @ s 8 + @ < else 0 end do
+            s @ s 16 + @ + c@ s 32 + @ shl s 24 + @ bor s 24 + swap !
+            s 16 + 1 +!
+            s 32 + 8 +!
+        end
+        counts s 24 + @ s 32 + @ __inf_long
+        s 32 + over neg +!
+        s 24 + dup @ rot shr !
+    end
+end
 
 #__inf_run [* | s:ptr] -> [* | r:int]
 # Decodes a block's symbols with the codes in s: 1 at its end, 0 for an error,
 # 2 when the output needs more room (at least 300 bytes).
-:asm __inf_run [* | s:ptr:rdx] -> [* | r:int:rax] {
-    push rbx
-    push rbp
-    push r12
-    push r13
-    push r14
-    push r15
-    ; rbx the bits read, r9 how many, rsi and r8 the input, rdi and r10 the
-    ; output's place and the last one a symbol may start at, r12 its start
-    mov rbx, [rdx + 24]
-    mov r9, [rdx + 32]
-    mov r8, [rdx]
-    mov rsi, r8
-    add rsi, [rdx + 16]
-    add r8, [rdx + 8]
-    mov rax, [rdx + 40]
-    mov r12, [rax]
-    mov rdi, r12
-    add rdi, [rax + 8]
-    mov r10, r12
-    add r10, [rax + 16]
-    sub r10, 300
-.symbol:
-    cmp rdi, r10
-    ja .room
-    cmp r9d, 48                    ; (a symbol with its distance takes 48 bits)
-    jae .literal
-    lea rax, [rsi + 8]
-    cmp rax, r8
-    ja .last_bytes
-    mov rax, [rsi]
-    mov ecx, r9d
-    shl rax, cl
-    or rbx, rax
-    mov eax, 63
-    sub eax, r9d
-    shr eax, 3
-    add rsi, rax
-    lea r9d, [r9 + rax*8]
-    ; (the bits past them are not counted)
-    mov ecx, r9d
-    mov rax, -1
-    shl rax, cl
-    not rax
-    and rbx, rax
-    jmp .literal
-.last_bytes:
-    cmp rsi, r8
-    jae .literal
-    movzx eax, byte [rsi]
-    mov ecx, r9d
-    shl rax, cl
-    or rbx, rax
-    inc rsi
-    add r9d, 8
-    cmp r9d, 48
-    jb .last_bytes
-.literal:
-    mov eax, ebx
-    and eax, 1023
-    movzx eax, word [rdx + rax*2 + 5560]
-    test eax, eax
-    jz .long_literal
-    mov ecx, eax
-    and ecx, 15
-    cmp ecx, r9d
-    ja .bad
-    shr rbx, cl
-    sub r9d, ecx
-    shr eax, 4
-.got_literal:
-    cmp eax, 256
-    jae .length
-    mov [rdi], al
-    inc rdi
-    jmp .symbol
-.length:
-    je .end
-    sub eax, 257
-    cmp eax, 28
-    ja .bad
-    je .longest
-    cmp eax, 8
-    jae .length_bits
-    lea r14d, [rax + 3]
-    jmp .distance
-.longest:
-    mov r14d, 258
-    jmp .distance
-.length_bits:
-    lea ecx, [rax - 4]
-    shr ecx, 2
-    and eax, 3
-    add eax, 4
-    shl eax, cl
-    add eax, 3
-    cmp ecx, r9d
-    ja .bad
-    mov r14, -1
-    shl r14, cl
-    not r14
-    and r14d, ebx
-    shr rbx, cl
-    sub r9d, ecx
-    add r14d, eax
-.distance:
-    mov eax, ebx
-    and eax, 1023
-    movzx eax, word [rdx + rax*2 + 7608]
-    test eax, eax
-    jz .long_distance
-    mov ecx, eax
-    and ecx, 15
-    cmp ecx, r9d
-    ja .bad
-    shr rbx, cl
-    sub r9d, ecx
-    shr eax, 4
-.got_distance:
-    cmp eax, 29
-    ja .bad
-    cmp eax, 4
-    jae .distance_bits
-    lea r15d, [rax + 1]
-    jmp .copy
-.distance_bits:
-    lea ecx, [rax - 2]
-    shr ecx, 1
-    and eax, 1
-    add eax, 2
-    shl eax, cl
-    inc eax
-    cmp ecx, r9d
-    ja .bad
-    mov r15, -1
-    shl r15, cl
-    not r15
-    and r15d, ebx
-    shr rbx, cl
-    sub r9d, ecx
-    add r15d, eax
-.copy:
-    mov rax, rdi
-    sub rax, r12
-    cmp r15, rax
-    ja .bad
-    mov rax, rdi
-    sub rax, r15                   ; from there
-    add r14, rdi                   ; to here
-    cmp r15d, 8
-    jb .copy_byte
-    ; 8 bytes at a time (up to 7 too many: there is room)
-.copy_cell:
-    mov rcx, [rax]
-    mov [rdi], rcx
-    add rax, 8
-    add rdi, 8
-    cmp rdi, r14
-    jb .copy_cell
-    mov rdi, r14
-    jmp .symbol
-.copy_byte:
-    movzx ecx, byte [rax]
-    mov [rdi], cl
-    inc rax
-    inc rdi
-    cmp rdi, r14
-    jb .copy_byte
-    jmp .symbol
-.long_literal:
-    xor r15d, r15d                 ; its counts and symbols
-    lea rbp, [rdx + 64]
-    jmp .long
-.long_distance:
-    mov r15d, 1
-    lea rbp, [rdx + 2496]
-.long:
-    ; a code not in the table, by the counts of the lengths as in __inf_decode
-    push rsi
-    push rdi
-    push r8
-    push r10
-    xor r8d, r8d                   ; the code so far
-    xor edi, edi                   ; the first code of the length
-    xor r10d, r10d                 ; its symbol's index
-    xor esi, esi                   ; the length
-.long_bit:
-    inc esi
-    cmp esi, 15
-    ja .long_bad
-    test r9d, r9d
-    jz .long_bad
-    dec r9d
-    mov eax, ebx
-    and eax, 1
-    or r8, rax
-    shr rbx, 1
-    mov rcx, [rbp + rsi*8]
-    mov rax, r8
-    sub rax, rdi
-    cmp rax, rcx
-    jl .long_found
-    add r10, rcx
-    add rdi, rcx
-    add rdi, rdi
-    add r8, r8
-    jmp .long_bit
-.long_found:
-    add rax, r10
-    mov rax, [rbp + rax*8 + 128]   ; (the symbols follow the counts)
-    pop r10
-    pop r8
-    pop rdi
-    pop rsi
-    test r15d, r15d
-    jz .got_literal
-    jmp .got_distance
-.long_bad:
-    pop r10
-    pop r8
-    pop rdi
-    pop rsi
-.bad:
-    xor eax, eax
-    jmp .out
-.room:
-    mov eax, 2
-    jmp .out
-.end:
-    mov eax, 1
-.out:
-    ; the whole bytes not used go back
-    mov ecx, r9d
-    shr ecx, 3
-    sub rsi, rcx
-    and r9d, 7
-    mov ecx, r9d
-    mov r14, -1
-    shl r14, cl
-    not r14
-    and rbx, r14
-    mov [rdx + 24], rbx
-    mov [rdx + 32], r9
-    sub rsi, [rdx]
-    mov [rdx + 16], rsi
-    mov rcx, [rdx + 40]
-    sub rdi, r12
-    mov [rcx + 8], rdi
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbp
-    pop rbx
-}
-;
+# (bits holds the n bits read, the first one lowest, and maybe some of the
+# input after them, which are read again; p and end_ are the input's place
+# and end, out the output's, limit the last one a symbol may start at.)
+word __inf_run
+    dup 24 + @ over 32 + @
+    2 pick @ 3 pick 16 + @ +
+    3 pick @ 4 pick 8 + @ +
+    4 pick 40 + @ dup @ over 8 + @ + swap dup @ swap 16 + @ + 300 -
+    0 0 0 0 0
+    let s bits n p end_ out limit sym k len from r in
+        begin
+            out limit > if 2 r! break end
+            n 48 < if
+                # (a symbol with its distance takes 48 bits)
+                p 8 + end_ <= if
+                    p @ n shl bits bor bits!
+                    63 n - 3 shr k!
+                    p k + p!
+                    n k 8 * + n!
+                else
+                    while n 48 < p end_ < and do
+                        p c@ n shl bits bor bits!
+                        p 1 + p!
+                        n 8 + n!
+                    end
+                end
+            end
+            # a literal or a length
+            s 5560 + bits 1023 band 2 * + u16@ sym!
+            sym 15 band k!
+            sym 4 shr sym!
+            k 0 == if
+                s 64 + bits n __inf_long k! sym!
+                k 0 == if break end
+            end
+            n k - n!
+            n 0 < if break end
+            bits k shr bits!
+            sym 256 < if
+                out sym c!
+                out 1 + out!
+                continue
+            end
+            sym 256 == if 1 r! break end
+            sym 257 - sym!
+            sym 28 > if break end
+            sym 8 < if
+                sym 3 + len!
+            elif sym 28 == if
+                258 len!
+            else
+                sym 4 - 2 shr k!
+                sym 3 band 4 + k shl 3 + bits 1 k shl 1 - band + len!
+                n k - n!
+                bits k shr bits!
+            end
+            # its distance
+            s 7608 + bits 1023 band 2 * + u16@ sym!
+            sym 15 band k!
+            sym 4 shr sym!
+            k 0 == if
+                s 2496 + bits n 0 max __inf_long k! sym!
+                k 0 == if break end
+            end
+            n k - n!
+            bits k shr bits!
+            sym 29 > if break end
+            sym 4 < if
+                sym 1 + sym!
+            else
+                sym 2 - 1 shr k!
+                sym 1 band 2 + k shl 1 + bits 1 k shl 1 - band + sym!
+                n k - n!
+                bits k shr bits!
+            end
+            out sym - from!
+            n 0 < from s 40 + @ @ < or if break end
+            len out + len!
+            sym 8 >= if
+                # 8 bytes at a time (up to 7 too many: there is room)
+                begin
+                    out from @ !
+                    from 8 + from!
+                    out 8 + out!
+                    out len >= if break end
+                again
+                len out!
+            else
+                begin
+                    out from c@ c!
+                    from 1 + from!
+                    out 1 + out!
+                    out len >= if break end
+                again
+            end
+        again
+        # the whole bytes not used go back
+        n 0 max n!
+        s 16 + p n 3 shr - s @ - !
+        n 7 band n!
+        s 32 + n !
+        s 24 + bits 1 n shl 1 - band !
+        s 40 + @ dup 8 + swap @ out swap - !
+        r
+    end
+end
+wrapping
 
 #__inf_codes [* | s:ptr] -> [* | ok:flag]
 # Decodes a block's symbols up to its end, with the codes built in s.
@@ -555,7 +346,7 @@ word __inf_dynamic
             with index in
                 while index @ nlen ndist + < do
                     s 48 + @ if 0 ret end
-                    s s __INF_LCOUNT + s __INF_LSYM + __inf_decode
+                    s s __INF_LCOUNT + __inf_decode
                     dup 0 < if drop 0 ret end
                     dup 16 < if
                         index @ cells lens + swap ! index 1 +!

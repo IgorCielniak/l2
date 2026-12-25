@@ -97,6 +97,20 @@ word check
             t tn model @ model_n @ streq not if "text" fail end
             t tn str_free
         end
+        # (a part from every position, past the end too)
+        model_n @ 1 + upto
+            let from in
+                from 7 * 13 %
+                let len in
+                    tb from len tb_slice
+                    let t tn in
+                        t tn model @ from + model_n @ from - len min streq not if "slice" fail end
+                        t tn + c@ 0 != if "a slice's end" fail end
+                        t tn str_free
+                    end
+                end
+            end
+        end
         copy @ copy_n @ model @ model_n @ streq not if "listener's text" fail end
         tb tb_len model_n @ != if "length" fail end
         model @ model_n @ 10 count_byte 1 + tb tb_line_count != if "line count" fail end

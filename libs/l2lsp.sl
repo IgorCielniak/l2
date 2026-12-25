@@ -399,6 +399,23 @@ word ll_find
     ll_names @ -rot smap_get if nip else 2drop -1 end
 end
 
+#ll_drop_defs [* | from] -> [*]
+# Takes back the definitions from this index on, whose names no definition
+# before them has.
+word ll_drop_defs
+    let from in
+        ll_ndefs from - 0 max upto
+            from + dup ll_def_name
+            let d na nn in
+                ll_names @ na nn smap_remove drop ll_names!
+                d 7 ll_def 0 > if d 6 ll_def d 7 ll_def str_free end
+                na nn str_free
+            end
+        end
+        ll_defs @ from ll_ndefs min 8 * da_truncate ll_defs!
+    end
+end
+
 #__ll_real [*, path | path_len] -> [*, addr, len | ok]
 # realpath of a new string, which it frees.
 word __ll_real
@@ -2657,20 +2674,23 @@ global ls_diags         # uri -> the last diagnostics' records (a JSON array, th
 global ls_seq           # the temporary copies' count
 global ls_models        # uri -> what compile-time code made in the document's program, as its last
                         # good compile told it (a JSON array of --emit-model's definitions)
+global ls_text          # the text analysed last (a string; 0: none)
+global ls_text_n
 global ls_made_from     # the analysis's definitions from this one on are those (see __ls_add_made)
 global ls_makers        # and what made each (a string list)
 
-#__ls_keywords [*] -> [* | sl]
-# The keywords (a new string list).
-word __ls_keywords
+#__ls_keyword_list [*] -> [*, addr | len]
+# The keywords, a space between.
+word __ls_keyword_list
     "word end inline :asm macro const embed kind as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure wrapping takes-format runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope in ret exit static-assert global sized_global"
-    split_ws
 end
 
+#__ls_keywords [*] -> [* | sl]
+# The keywords (a new string list).
+word __ls_keywords __ls_keyword_list split_ws end
+
 #__ls_keyword? [*, addr | len] -> [* | flag]
-word __ls_keyword?
-    __ls_keywords -rot strlist_has?
-end
+word __ls_keyword? __ls_keyword_list 2swap __ls_word_in? end
 
 #__ls_path [*, uri | uri_len] -> [*, addr | len]
 # The document's path (a new string).
@@ -2716,6 +2736,30 @@ word __ls_file_index
     end
 end
 
+#_ls_line_start [*, file | line] -> [* | offset]
+# Where the line (from 0) of a file of the analysis starts, as
+# lsp_offset gives it: from the last token on it or before it.
+word _ls_line_start
+    let f line in
+        f _ll_ftoks f __ll_ftext
+        let toks ta tn in
+            0 toks ll_ntoks
+            let lo hi in
+                while lo hi < do
+                    lo hi + 2 /
+                    let mid in toks mid 2 ll_tok line > if mid hi! else mid 1 + lo! end end
+                end
+                lo 0 == if ta tn line 0 lsp_offset ret end
+                lo 1 -
+                let i in
+                    toks i 0 ll_tok toks i 3 ll_tok -
+                    let at in ta at + tn at - line toks i 2 ll_tok - 0 lsp_offset at + end
+                end
+            end
+        end
+    end
+end
+
 #__ls_add_made [*, uri | uri_len] -> [*]
 # The definitions compile-time code made, by the last good compile of the
 # document, added to its analysis (those it has not found itself): each at
@@ -2737,7 +2781,8 @@ word __ls_add_made
                     na nn ll_find 0 < if by "file" json_get json_str __ls_file_index else -1 end
                     let f in
                         f 0 >= if
-                            f __ll_ftext by "line" json_get json_int by "column" json_get json_int __ls_place
+                            f __ll_ftext f by "line" json_get json_int 1 - 0 max _ls_line_start
+                            by "column" json_get json_int 1 - 0 max __ls_chars
                             let at in
                                 f at ll_tok_index 0 >= if
                                     d __ls_made_effect
@@ -2793,7 +2838,15 @@ word __ls_analyse
         end
         ua un lsp_doc not if 2drop 0 ret end
         let ta tn in
-            ua un __ls_path ta tn ll_analyse
+            # (the text's copy: the document's own goes with its next change, and
+            # the analysis after that starts from this one's)
+            ua un __ls_path ta tn str_copy
+            let pa pn ca cn in
+                ls_text @ if ls_made_from @ ll_drop_defs pa pn ca cn ll_reanalyse ls_text @ ls_text_n @ str_free
+                else pa pn ca cn ll_analyse end
+                ca ls_text! cn ls_text_n!
+                pa pn str_free
+            end
             ua un __ls_add_made
             ua un str_copy ls_cur_uri_n! ls_cur_uri!
             ls_cur_ver ua un lsp_doc_version !
@@ -2802,11 +2855,27 @@ word __ls_analyse
     end
 end
 
+#_ls_place [*, text, text_len, toks, i | offset] -> [*, line | character]
+# A byte offset of the text as LSP's position, as lsp_position gives it, from
+# the line of its token i, which starts at the offset or before it.
+word _ls_place
+    let ta tn toks i off in
+        toks i 0 ll_tok toks i 3 ll_tok -
+        let at in
+            ta at + tn at - off at - lsp_position swap toks i 2 ll_tok + swap
+        end
+    end
+end
+
 #__ls_pos16 [*, file | offset] -> [*, line | character]
 # A byte offset of a file of the analysis as LSP's position.
 word __ls_pos16
     let f off in
-        f __ll_ftext off lsp_position
+        f off ll_tok_index
+        let i in
+            i 0 < if f __ll_ftext off lsp_position ret end
+            f __ll_ftext f _ll_ftoks i off _ls_place
+        end
     end
 end
 
@@ -2946,13 +3015,24 @@ word __ls_loop_name
     end
 end
 
+#__ls_scope_from [* | offset] -> [* | i]
+# The open document's token from which the blocks open at the offset are
+# counted: the last `word` before it (the blocks start anew there), or 0.
+word __ls_scope_from
+    let off in
+        0 off 1 - ll_tok_index
+        while dup 0 > if 0 over "word" __ls_tok_is? not else 0 end do 1 - end
+        0 max
+    end
+end
+
 #__ls_loop_names [* | offset] -> [* | names]
 # The names of the loops (`N for NAME in`, `N upto NAME in`, `A B range
 # NAME in`) whose bodies the offset of the open document is in, as a new
 # string list (pointing into the document's text).
 word __ls_loop_names
     let off in
-        strlist_new 0 0 0
+        strlist_new off __ls_scope_from 0 0
         with stk k pend done in
             0 _ll_ftoks ll_ntoks
             let n in
@@ -3070,7 +3150,7 @@ end
 # __ls_frame_add), as a new string list.
 word __ls_frame_names
     let off in
-        16 da_new 0 0 0
+        16 da_new off __ls_scope_from 0 0
         with stk k pend done in
             0 _ll_ftoks ll_ntoks
             let n in
@@ -3518,13 +3598,13 @@ word __ls_occurrences
                         0
                         while dup toks ll_ntoks < do
                             toks over 4 ll_tok LK_WORD == if
-                                ta tn toks 3 pick ll_text
+                                dup ta tn toks 3 pick ll_text
                                 na nn _ls_name_skip
-                                let skip in
+                                let i skip in
                                     skip 0 >= if
-                                        toks over 0 ll_tok skip +
+                                        toks i 0 ll_tok skip +
                                         let at in
-                                            ta tn at lsp_position ta tn at nn + lsp_position lsp_range
+                                            ta tn toks i at _ls_place ta tn toks i at nn + _ls_place lsp_range
                                             ua un rot lsp_location arr @ swap json_push arr swap !
                                         end
                                     end
@@ -3776,7 +3856,7 @@ word __ls_symbol_add
     let arr ua un ta tn toks i na nn kind in
         toks i 0 ll_tok
         let at in
-            ta tn at lsp_position ta tn at nn + lsp_position lsp_range
+            ta tn toks i at _ls_place ta tn toks i at nn + _ls_place lsp_range
             ua un rot lsp_location
             let loc in
                 arr json_new_object "name" na nn json_new_str json_set
@@ -4293,8 +4373,8 @@ word ls_folding
                             toks i 4 ll_tok
                             let kind in
                                 kind LK_ASM == kind LK_QUOTE == or if
-                                    0 __ll_ftext toks i 0 ll_tok lsp_position drop
-                                    0 __ll_ftext toks i 1 ll_tok lsp_position drop
+                                    toks i 2 ll_tok
+                                    0 __ll_ftext toks i toks i 1 ll_tok _ls_place drop
                                     let l1 l2 in
                                         l2 l1 > if
                                             arr @ json_new_object "startLine" l1 json_new_int json_set
@@ -4374,11 +4454,25 @@ word __ls_opener?
 end
 
 #__ls_word_in? [*, list, list_len, word | word_len] -> [* | flag]
-# Whether the word is one of the list's (split at whitespace).
+# Whether the word is one of the list's (split at whitespace; nothing
+# allocated: it is asked of every word of a file).
 word __ls_word_in?
-    2swap split_ws
-    let a n sl in
-        sl a n strlist_index_of 0 >= sl strlist_free
+    0
+    let la ln a n i in
+        n 0 == if 0 ret end
+        while i ln < do
+            la i + c@ 32 <= if
+                i 1 + i!
+            else
+                i
+                while dup ln < if la over + c@ 32 > else 0 end do 1 + end
+                let e in
+                    e i - n == if la i + n a n streq if 1 ret end end
+                    e i!
+                end
+            end
+        end
+        0
     end
 end
 
@@ -4664,8 +4758,8 @@ word ls_semantic_tokens
                     i @ __ls_token_type
                     let t in
                         t 0 >= if
-                            0 __ll_ftext toks @ i @ 0 ll_tok lsp_position
-                            0 __ll_ftext toks @ i @ 1 ll_tok lsp_position
+                            0 __ll_ftext toks @ i @ toks @ i @ 0 ll_tok _ls_place
+                            0 __ll_ftext toks @ i @ toks @ i @ 1 ll_tok _ls_place
                             let l1 c1 l2 c2 in
                                 l1 l2 == if
                                     arr @ l1 pl @ - json_new_int json_push
@@ -4688,6 +4782,24 @@ word ls_semantic_tokens
     end
 end
 
+#__ls_body_in? [*, def, line1 | line2] -> [* | flag]
+# Whether the body of the document's definition has tokens on the lines
+# from line1 to line2.
+word __ls_body_in?
+    let d l1 l2 in
+        0 _ll_ftoks
+        let toks in
+            # (its name's line first, as the end is looked for)
+            toks 0 d 4 ll_def ll_tok_index 2 ll_tok l2 > if 0 ret end
+            d ll_body
+            let from to in
+                from to >= if 0 ret end
+                toks from 2 ll_tok l2 <= toks to 1 - 2 ll_tok l1 >= and
+            end
+        end
+    end
+end
+
 #ls_inlay_hints [* | params] -> [* | result]
 # In the words of the range: the stack after the last token of each line
 # of their bodies that changes it (as `l2 stack` follows it).
@@ -4700,7 +4812,7 @@ word ls_inlay_hints
             0 _ll_ftoks 0
             with arr l1 l2 toks d in
                 while d @ ll_ndefs < do
-                    d @ 3 ll_def 0 == d @ 2 ll_def LD_WORD == and if
+                    d @ 3 ll_def 0 == d @ 2 ll_def LD_WORD == and if d @ l1 @ l2 @ __ls_body_in? else 0 end if
                         d @ ll_stack_rows
                         let rows in
                             0
@@ -4715,7 +4827,7 @@ word ls_inlay_hints
                                             0
                                         end
                                         not line l1 @ >= and line l2 @ <= and if
-                                            0 __ll_ftext toks @ k 1 ll_tok lsp_position
+                                            0 __ll_ftext toks @ k toks @ k 1 ll_tok _ls_place
                                             rows r 1 + da_get ll_stack_text
                                             let hl hc sa sn in
                                                 arr @ json_new_object "position" hl hc lsp_pos json_set

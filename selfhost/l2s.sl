@@ -63342,9 +63342,10 @@ word epilogue
     "dstack: resb " type opt-dsz @ dup 0 == if drop 65536 end put-dec nl
     "dstack_top:" say
     opt-hdr @ if "l2_ch_dtop:" say end
-    # (--stack-guard: a cache line between the top and the next guard page,
-    # as -O1 code loads the cell at r12 ahead, an empty stack's too)
-    opt-sg @ if "resb 64" say end
+    # (--stack-guard: some room between the top and the next guard page: -O1
+    # code loads the cell at r12 ahead, an empty stack's too, and `10 dump`
+    # shows cells past the live ones)
+    opt-sg @ if "resb 512" say end
     "alignb 64" say
     opt-sg @ if
         "rstack_guard: resb 8192" say
@@ -67351,7 +67352,9 @@ word rc-fold-key
         a n "mov rcx, [r12]\nadd r12, 8\nshr qword [r12], cl" s= if 535 ret end
         a n "mov rcx, [r12]\nadd r12, 8\nsar qword [r12], cl" s= if 536 ret end
         a n "mov rcx, [r12]\nadd r12, 8\nrol qword [r12], cl" s= if 537 ret end
+        a n "mov rcx, [r12]\nadd r12, 8\nmov rax, [r12]\nrol rax, cl\nmov [r12], rax" s= if 537 ret end
         a n "mov rcx, [r12]\nadd r12, 8\nror qword [r12], cl" s= if 538 ret end
+        a n "mov rcx, [r12]\nadd r12, 8\nmov rax, [r12]\nror rax, cl\nmov [r12], rax" s= if 538 ret end
         a n "inc qword [r12]" s= if 283 ret end
         a n "dec qword [r12]" s= if 284 ret end
         a n "mov rax, [r12]\nadd r12, 8\nmov rbx, [r12]\ncmp rbx, rax\ncmovg rbx, rax\nmov [r12], rbx" s= if 541 ret end

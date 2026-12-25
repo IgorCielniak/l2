@@ -3179,6 +3179,8 @@ struct HotWord          # by entry number
     field ops int           # 0: no word the optimizer reads
     field queued int
     field called int        # from how many places
+    field branches int      # it jumps or returns before the op read
+    field endless int       # it calls itself before any way out
 end
 
 struct HotPlan
@@ -3238,7 +3240,10 @@ word hot-call
             w.ncalls@ 1 + w.ncalls!
             t.called@ 1 + t.called!
             # (one that calls itself is a loop)
-            t w == if w.loops@ 1 max w.loops! end
+            t w == if
+                w.loops@ 1 max w.loops!
+                w.branches@ not if 1 w.endless! end
+            end
         end
     end
 end
@@ -3255,6 +3260,7 @@ word hot-scan
             n for i in
                 o i CodeOp.[]
                 let q:CodeOp in
+                    q.kind@ dup 8 == over 9 == or over 11 == or swap 14 == or if 1 w.branches! end
                     q.kind@ match
                         [11] => d 1 + d!
                         [12] => d 1 - d!
@@ -3337,7 +3343,9 @@ word hot-pick
         nwords @ for i in
             p.words@ i HotWord.[]
             let w:HotWord in
-                w.ops@ 0 > w.heat@ w.loops@ + 0 > and dict i Entry.[] Entry.kind@ 0 == and if
+                # (one that only calls itself stays a call, which overflows the
+                # stack and is told, not a loop without an end)
+                w.ops@ 0 > w.heat@ w.loops@ + 0 > and w.endless@ not and dict i Entry.[] Entry.kind@ 0 == and if
                     dup 8 * p.queue@ + w i hot-rank ! 1 +
                 end
             end

@@ -188,6 +188,9 @@ test "a word that only calls itself overflows the stack"
     "self.sl" "import stdlib.sl\nword ff ff end\nword main ff 0 end\n" write-scratch "self" scratch-path "" compile
     "self" scratch-path cmd_new 20000 cmd_timeout run
     signal 11 assert=
+    "self2.sl" "import stdlib.sl\nword ff 1 + ff end\nword main 0 ff 0 end\n" write-scratch "self2" scratch-path "" compile
+    "self2" scratch-path cmd_new 20000 cmd_timeout run
+    signal 11 assert=
 end
 
 #has-symtab? [*, exe | exe_len] -> [* | flag]

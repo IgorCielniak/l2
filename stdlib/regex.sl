@@ -138,6 +138,7 @@ global __re_set
 #   [re + 184]  the steps after which a search gives up
 #   [re + 192]  the size of the bits in bytes
 #   [re + 200]  where the match being tried starts (-1: in a look-around)
+#   [re + 208]  where a match of nothing does not count (-1: nowhere)
 global __rx
 inline word __rx_sp __rx @ 80 + end
 inline word __rx_pc __rx @ 88 + end
@@ -155,7 +156,8 @@ inline word __rx_caps __rx @ 32 + end
 inline word __rx_limit __rx @ 184 + end
 inline word __rx_seen_size __rx @ 192 + end
 inline word __rx_start __rx @ 200 + end
-const __RX_SIZE 208
+inline word __rx_must __rx @ 208 + end
+const __RX_SIZE 216
 # The text in chunks (0 for contiguous text): 3 cells a chunk (where it starts in
 # the text, its address, its length), their number, the one found last.
 global __rx_ch
@@ -924,6 +926,7 @@ word __regex_compile
     dup 48 + 256 !
     dup 40 + 256 16 * halloc !
     dup 72 + 0 !
+    dup 208 + -1 !
     dup __re_start_kind
     __re_note_ways
 end
@@ -1336,8 +1339,10 @@ word __rx_go
         begin
             __rx @ __rx_run let r in
                 r 0 == if 0 ret end
-                r 2 == if 1 ret end
-                r 3 == if
+                r 2 == if
+                    __rx_sp @ __rx_must @ != if 1 ret end
+                    __rx_backtrack
+                elif r 3 == if
                     target 0 < __rx_sp @ target == or if 1 ret end
                     __rx_backtrack
                 elif r 5 == if
@@ -1780,16 +1785,15 @@ end
 #__re_next_match [*, re:ptr, text:ptr, text_len:int, start:int | must:int] -> [*, ms:int, me:int | found:flag]
 # The next match from start, as Python's engine finds it: when must is
 # nonzero (the last match was empty and ended at start) an empty match at
-# start does not count, and the search goes on from the next byte.
+# start does not count: another way to match there does, or the search goes
+# on from the next byte.
 word __re_next_match
     let re t n st must in
         st n > if 0 0 0 ret end
-        re t n st regex_search_from not if 0 0 0 ret end
-        re 0 regex_group
-        2dup == 2 pick st == and must and if
-            2drop re t n st 1 + 0 __re_next_match ret
-        end
-        1
+        must if re 208 + st ! end
+        re t n st regex_search_from
+        re 208 + -1 !
+        if re 0 regex_group 1 else 0 0 0 end
     end
 end
 

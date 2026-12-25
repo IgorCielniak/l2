@@ -2499,6 +2499,11 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- `regex_find_all` and `regex_split` find what Python's do after a match of nothing:
+  another way to match at the same place counts (`[a-c]??` in `bb.` gives "", "b", "",
+  "b", "", "", and gave only empty ones).
+- An `arena-scope` in a `defer` of a block given to a macro builds when a `ret` in
+  another expansion (a `range` loop's body) runs the defer.
 - l2s's nasm (`--backend nasm`, or where its own assembler declines) pads an `align` in
   code with long nops, as l2c's: it ran without smartalign (`alignmode p6`), so the code
   of an `-O3` program had runs of one-byte nops where l2c's has one long one.

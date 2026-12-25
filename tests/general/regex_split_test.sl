@@ -14,5 +14,9 @@ word main
   "" "abc" sp2
   "z" "abc" sp2
   "a" "" sp2
+  # (after a match of nothing, another one at the same place)
+  "[a-c]??" "bb." sp2
+  "|b" "abc" sp2
+  "(?:$|b*|x)" "abbx\n" sp2
   0
 end

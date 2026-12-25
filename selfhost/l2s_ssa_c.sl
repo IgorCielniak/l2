@@ -16732,7 +16732,15 @@ word ir_emit_term
             el_label c-free
             ret
         end
-        th.target@ next == if 1 else el.target@ next == if th_moves 0 != else 0 end if el_moves not else 0 end end if 1 elif el_back if th.target@ next != else 0 end if 1 elif el.target@ next != if th.target@ ir_cold? el.target@ ir_cold? not and else 0 end if
+        # (one way is the code after it, the other has moves: these after the
+        # branch, or in a stub away from it when it is the way of an equal
+        # value, the rarer one, and goes on; a loop's way back is not rare)
+        L.bstart@ th.target@ 3 shl + @ L.bstart@ bi 3 shl + @ >
+        let on in
+            th.target@ next == if cc 0 == el_moves 0 != and th_moves not and el_ret not and not
+            else el.target@ next == th_moves 0 != and el_moves not and cc 0 != on not or th_ret or and end
+        end
+        if 1 elif el_back if th.target@ next != else 0 end if 1 elif el.target@ next != if th.target@ ir_cold? el.target@ ir_cold? not and else 0 end if
             el_moves if L el bi 1 ir_edge_stub else el_label str_dup end to!
             L.out@ tx-begin "    j" tx-append ir_cc ir_invert cc 3 shl + @ 3 shl + @ tx-cstr " " tx-append to tx-cstr tx-string c-emit_line
             to c-free

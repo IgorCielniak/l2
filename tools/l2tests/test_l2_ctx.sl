@@ -1,7 +1,7 @@
 # libl2's contexts (l2_ctx_*) in the shared library (lib-so:
 # build/libl2s.so): separate definitions, the
 # sandbox and evals from threads (tools/c_api/ctx_threads.c, built with
-# cc), contexts freed (tools/c_api/ctx_many.c), l2_cli and l2_ks_assemble (tools/c_api/cli_asm.c), the arguments
+# cc; ctx_storm.c: with failing evals between), contexts freed (tools/c_api/ctx_many.c), l2_cli and l2_ks_assemble (tools/c_api/cli_asm.c), the arguments
 # the C API refuses and contexts kept apart (tools/c_api/api_edges.c),
 # compiles from texts in memory (tools/c_api/build.c, and stdlib's
 # l2build.sl from L2),
@@ -46,6 +46,21 @@ thread 3: 400
 " assert-str=
     err "[eval-sandboxed] 'syscall' is not allowed" assert-contains
     err "[eval-sandboxed] an :asm definition is not allowed" assert-contains
+end
+
+test "contexts on eight threads at once, with evals that fail"
+    "cc" have? not if "needs cc" skip-test end
+    need-lib
+    let lib libn in
+        "cc" cmd_new "-o" cmd_arg "ctx_storm" scratch-path cmd_arg
+        "tools/c_api/ctx_storm.c" root-path cmd_arg "-I" "libs" root-path str_cat cmd_arg
+        lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-lpthread" cmd_arg run
+        code 0 assert=
+        code 0 != if err fail-test end
+    end
+    "ctx_storm" scratch-path cmd_new root cmd_cwd 300000 cmd_timeout run
+    code 0 assert=
+    out "wrong: 0\n" assert-str=
 end
 
 test "50 contexts used and freed leave the address space as it was"

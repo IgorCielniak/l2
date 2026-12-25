@@ -522,6 +522,8 @@ end
 # The error of eval'd code ended by a fault (lib-guard), on stderr.
 word lib-fault-report
     lib-fault Fault.sig@ -1 == if lib-thrown-report ret end
+    # (an error it did not catch, told by its __uncaught)
+    lib-fault Fault.sig@ -2 == if lib-fault 0 Fault.sig! ev-failed 1 ! ret end
     ct-tb-n @
     let s in
         lib-fault Fault.sig@
@@ -577,6 +579,32 @@ end
     syscall
     cmp rax, [rel lib_vars + 64]
     jne .real
+    mov rsp, [rel lib_vars + 32]
+    jmp [rel lib_vars + 40]
+.real:
+    mov rdi, [r12]
+    mov rax, 60
+    syscall
+}
+;
+
+#uncaught-entry [*] -> [* | addr]
+# Where the exit of an error eval'd code did not catch goes (except.sl's
+# _exit_uncaught): exit-entry, the eval failed (lib-fault -2).
+:asm uncaught-entry {
+    lea rax, [rel .go]
+    sub r12, 8
+    mov [r12], rax
+    ret
+.go:
+    mov rax, [rel lib_vars + 32]
+    test rax, rax
+    jz .real
+    mov eax, 186
+    syscall
+    cmp rax, [rel lib_vars + 64]
+    jne .real
+    mov qword [rel lib_vars + 136], -2
     mov rsp, [rel lib_vars + 32]
     jmp [rel lib_vars + 40]
 .real:
@@ -1075,7 +1103,7 @@ end
 
 #lib-prelude [*] -> [*]
 # What the session starts with: exit as an eval's (its code left on the
-# stack, the eval ended), the stdlib (an eval has its words without an
+# stack, the eval ended), that of an error nothing caught, the stdlib (an eval has its words without an
 # import), the program's text read for its definitions (stderr quiet, and
 # dropped when it fails), and the program's own words as native code
 # (l2_word_table: a call of each the session does not have).
@@ -1094,7 +1122,8 @@ word lib-prelude-text
     ct-tb-n @
     let s in
         "priority 100 :asm exit {\n    mov rax, " tb-append exit-entry tb-dec
-        "\n    jmp rax\n} ;\nimport stdlib.sl\n" tb-append
+        "\n    jmp rax\n} ;\npriority 100 :asm _exit_uncaught {\n    mov rax, " tb-append uncaught-entry tb-dec
+        "\n    jmp rax\n} ;\nnoreturn\nimport stdlib.sl\n" tb-append
         # (quiet: the stdlib's exit under the session's is no news)
         tail-quiet 1 !
         ct-tb s + ct-tb-n @ s - "<eval>" lib-compile 2drop

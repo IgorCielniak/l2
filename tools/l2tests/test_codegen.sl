@@ -983,3 +983,14 @@ word main argc if \"abc\" vm puti cr end 0 end
         "wr_vm" "w_main:" body "jmp r11" count_of 6 assert>=
     end
 end
+
+# (more values in the frame, more moves between places: what few programs
+# have with all of them)
+test-each "-O3 with few registers: the corners are right" ( "0" ) ( "1" ) ( "2" ) ( "3" ) ( "4" ) ( "6" )
+    let n nn in
+        l2s "tests/optimizer/ir_corners.sl" cmd_arg "-O3 --no-cache -o" args "few" scratch-path cmd_arg
+        "L2_IR_REGS" n nn cmd_env run
+        "compiling" ok
+        "few" scratch-path stdout-of "tests/optimizer/ir_corners.expected" root-path file_read drop assert-str=
+    end
+end

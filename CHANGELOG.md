@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `-O3`: `streq` with a literal of up to 16 bytes, and `memeq` of a known length up to 16, compare the bytes in place (a chain of `streq`s that looks up keywords takes 35 % less time).
 - `-O3`: `memmove` and `memcpy` of a known length up to 32 bytes (a literal's up to 16, a small struct) are loads and stores in place of a call (moving 24-byte records about and putting short texts together takes a third of the time).
 - `-O3`: a match on strings compares their last bytes 4 or 2 at a time, not one by one (looking up keywords takes 12 % less time).
 - `-O3`: a word of a middling size called from one place in the program, in a loop, is compiled into the loop (a loop adding records to a table takes 40 % less time).

@@ -331,7 +331,7 @@ struct IrAsmRegs            # an :asm body read as code on registers (see ir_asm
     field clobbers i32      # the registers it changes: the code's, the arguments' and the result's
     field fp i32            # what it does with doubles (see ir_fp_op; 0: nothing)
     field sized i32         # what it does as one load, store or sign extension, or that it copies
-                            # bytes (ir_sized_op; 0: not read)
+                            # or compares bytes (ir_sized_op; 0: not read)
 end
 
 struct IrValue
@@ -2713,13 +2713,14 @@ word ssa-decl-call
         ad-rec dup 0 == if drop 0 ret end
         dup ssa-decl-ra dup 0 == if 2drop 0 ret end
         let r:AsmDecl ra:IrAsmRegs in
-            # (the stdlib's memmove and memcpy: see ir_copy_op?)
+            # (the stdlib's memmove, memcpy and memeq: see ir_copy_len)
             ra.sized@ 0 == ra.nargs@ 3 == and if
                 w.asm_def@ AsmDefinition.l2s_entry@
                 let e:Entry in
-                    e.name@ e.name_len@ "memmove" s= e.name@ e.name_len@ "memcpy" s= or
-                    if e lw-rec Def.file@ file-stdlib? else 0 end
-                    if 0x500 else -1 end ra.sized!
+                    e.name@ e.name_len@ "memmove" s= e.name@ e.name_len@ "memcpy" s= or if 0x500
+                    elif e.name@ e.name_len@ "memeq" s= if 0x501 else -1 end
+                    e lw-rec Def.file@ file-stdlib? not if drop -1 end
+                    ra.sized!
                 end
             end
             b ra r.nins@ r.nouts@ ir_rasm

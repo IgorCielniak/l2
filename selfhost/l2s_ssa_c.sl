@@ -3371,8 +3371,8 @@ end
 # What an :asm body's code on registers is, when it is one instruction of
 # these: 1 + k of a loadb, 0x101 + k of a storeb, 0x200 + the bits a sign
 # extension drops; 0x400 a rotation left, 0x401 right (by the other argument's
-# value); 0x500 the stdlib's memmove or memcpy (ssa-decl-call); -1: none (kept
-# in the record).
+# value); 0x500 the stdlib's memmove or memcpy, 0x501 its memeq
+# (ssa-decl-call); -1: none (kept in the record).
 word ir_sized_op
     let ra:IrAsmRegs in
         ra.sized@ dup if ret end drop
@@ -3472,8 +3472,8 @@ word ir_sized_op_read
 end
 
 #ir_copy_len [*, b:IrBuilder | args] -> [* | n:int]
-# The bytes a memmove or memcpy with these arguments copies when that is done
-# in place, by loads and stores: 0 to 16, or 32 when they are not a literal's
+# The bytes a memmove or memcpy with these arguments copies (a memeq compares)
+# when that is done in place, by loads and stores: 0 to 16, or 32 when they are not a literal's
 # (-1: by its call).
 word ir_copy_len
     let b:IrBuilder args in 0 with n in
@@ -3545,6 +3545,37 @@ word ir_copy_small
     end
 end
 
+#ir_equal_small [*, b:IrBuilder, args | n:int] -> [* | v:int]
+# 1 when the n (1 to 16) bytes at a memeq's two addresses are the same, else
+# 0: one or two parts of them compared (all of them may be read).
+word ir_equal_small
+    0
+    let b:IrBuilder args n two in
+        n 0 ir_copy_part nip n != two!
+        b args n 0 ir_equal_part
+        two if b args n 1 ir_equal_part else -1 -1 end
+        let x y x1 y1 in
+            b 0 x y ir_compare
+            two if
+                let r in b 6 r b 0 x1 y1 ir_compare ir_binary end
+            end
+        end
+    end
+end
+
+#ir_equal_part [*, b:IrBuilder, args, n:int | i:int] -> [*, x:int | y:int]
+# Part i of each loaded.
+word ir_equal_part
+    ir_copy_part
+    let b args at size in
+        size 8 == if 17 0 else 18 size 2 / 2 * end
+        let kind k in
+            b kind b args 16 + @ at ir_copy_at -1 k ir_insn
+            b kind b args 8 + @ at ir_copy_at -1 k ir_insn
+        end
+    end
+end
+
 #ir_rotate_by [*, b:IrBuilder, ra:IrAsmRegs | args] -> [* | k:int]
 # How far left a body that is a rotation (ir_sized_op) turns its value, when
 # that is known (0 to 63; -1: not known); 0 for another body.
@@ -3553,6 +3584,7 @@ word ir_rotate_by
         ra ir_sized_op
         let op in
             op 0x500 == if b args ir_copy_len ret end
+            op 0x501 == if b args ir_copy_len dup 16 > if drop -1 end ret end
             op 0x400 < if 0 ret end
             0 with k in
                 b args op 2 band if 8 + end @ k ir_is_const not if -1 ret end
@@ -3591,6 +3623,9 @@ word ir_rasm
             i_3 0x500 == if
                 b fr.args.addr b fr.args.addr ir_copy_len ir_copy_small
                 0 fr.args@[] v_2!
+            elif i_3 0x501 == if
+                b fr.args.addr ir_copy_len i_4!
+                i_4 if b fr.args.addr i_4 ir_equal_small else b 1 ir_const end v_2!
             elif i_3 0x400 >= if
                 b ra fr.args.addr ir_rotate_by i_4!
                 i_3 2 band if 0 else 1 end fr.args@[] v_2!

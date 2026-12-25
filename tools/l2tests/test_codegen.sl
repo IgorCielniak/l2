@@ -1001,3 +1001,22 @@ word main 16 alloc dup f dup 13 write_buf cr 16 free 0 end
         end
     end
 end
+
+test "-O3: streq with a short literal compares its bytes in place"
+    "se.sl" "import stdlib.sl
+word f 2dup \"while\" streq if 2drop 1 ret end \"if\" streq 2 * end noinline
+word main \"while\" f puti \"if\" f puti \"whale\" f puti cr 0 end
+" write-scratch
+    let src srcn in
+        src srcn "se" scratch-path "-O3" compile
+        "se" scratch-path cmd_new run
+        out "120\n" assert-str=
+        src srcn "se.asm" scratch-path "-O3 --emit-asm" compile
+        "se.asm" read-scratch "wr_f" "w_main:" body
+        let a n in
+            a n "memeq" count_of 0 assert=
+            # (\"whil\" and \"hile\")
+            a n "1818847351" assert-contains
+        end
+    end
+end

@@ -2276,7 +2276,8 @@ word libprogram
             dup 4096 0 syscall.mprotect drop
             ev-args
             swap lib-run drop
-            0 exit
+            # (an error nothing caught: as the program built by l2s ends)
+            lib-fault Fault.sig@ -2 == if 70 else 0 end exit
         end
         drop
         # (a main that uses compile-time words has no native code: it runs

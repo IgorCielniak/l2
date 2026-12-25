@@ -63275,9 +63275,10 @@ word epilogue
     "dstack: resb " type opt-dsz @ dup 0 == if drop 65536 end put-dec nl
     "dstack_top:" say
     opt-hdr @ if "l2_ch_dtop:" say end
-    # (--stack-guard: a cache line between the top and the next guard page,
-    # as -O1 code loads the cell at r12 ahead, an empty stack's too)
-    opt-sg @ if "resb 64" say end
+    # (--stack-guard: some room between the top and the next guard page: -O1
+    # code loads the cell at r12 ahead, an empty stack's too, and `10 dump`
+    # shows cells past the live ones)
+    opt-sg @ if "resb 512" say end
     "alignb 64" say
     opt-sg @ if
         "rstack_guard: resb 8192" say

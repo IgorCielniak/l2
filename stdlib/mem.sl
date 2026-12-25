@@ -98,9 +98,10 @@ must-use
 
 #_oom_call [*] -> [*]
 # Calls the out-of-memory handler, when one is set.
+# (noinline: the words that use it keep to registers at -O3 around its call of an address)
 word _oom_call
     oom_handler @ dup if call else drop end
-end
+end noinline
 
 #__alloc_failed [*, size:int | result] -> [* | addr]
 word __alloc_failed
@@ -140,11 +141,20 @@ end
 # cell 32 is the innermost arena-scope's record, whose cells 16, 24 and 32 are then the
 # words that do (0: not taken).
 
+#__redirect_alloc [*, size:int | w:ptr] -> [* | addr:ptr]
+# An arena-scope's word called (each a word of its own, not inlined: alloc, free and realloc
+# keep to registers at -O3, which a call of an address inside them would not let them).
+word __redirect_alloc call end noinline
+#__redirect_free [*, addr:ptr, size:int | w:ptr] -> [*]
+word __redirect_free call end noinline
+#__redirect_realloc [*, addr:ptr, old_len:int, new_len:int | w:ptr] -> [* | new_addr:ptr]
+word __redirect_realloc call end noinline
+
 #alloc [* | size:int] -> [* | addr:ptr]
 # size bytes of zeroed memory, freed with size free: map_alloc's, or the current arena's in
 # an arena-scope that takes alloc (then 8-byte aligned, and gone at the scope's end).
 word alloc
-    tls 32 + @ dup if 16 + @ dup if call ret end end drop
+    tls 32 + @ dup if 16 + @ dup if __redirect_alloc ret end end drop
     dup
     0      # addr hint (NULL)
     swap   # size
@@ -160,7 +170,7 @@ must-use
 #free [*, addr:ptr | size:int] -> [*]
 # Releases memory alloc gave (the same size): nothing for memory of an arena-scope's arena.
 word free
-    tls 32 + @ dup if 24 + @ dup if call ret end end drop
+    tls 32 + @ dup if 24 + @ dup if __redirect_free ret end end drop
     munmap drop
 end
 
@@ -693,7 +703,7 @@ must-use
 # map_realloc for alloc's memory; in an arena-scope that takes alloc, a block of the arena
 # (the old one's bytes copied, the new ones 0) when the old one is the arena's or new.
 word realloc
-    tls 32 + @ dup if 32 + @ dup if call ret end end drop
+    tls 32 + @ dup if 32 + @ dup if __redirect_realloc ret end end drop
     with addr old new in
         addr @ 0 > old @ 0 > and new @ 0 > and if
             addr @ old @ new @ 1 _mremap     # MREMAP_MAYMOVE

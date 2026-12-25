@@ -224,6 +224,8 @@ struct IrRepair             # the reads of a join's parameter rewritten after a 
     field value int
     field memo ptr          # block -> the value at its start, -1
     field lost int          # the entry reached (cannot be)
+    field readers ptr       # the blocks to look at for reads (ir_past_readers): one given a new
+                            # argument is one
 end
 
 struct IrHoistKey
@@ -2548,6 +2550,43 @@ word ir_inline_room?
     ir_small_leaf?
 end
 
+#ir_called_once? [* | word_:Word] -> [* | flag:flag]
+# Whether the program names the word in one place only (and leaves its code out
+# once that call has a copy of it).
+word ir_called_once?
+    Word.l2s_entry@ dup if dict - Entry.size / reached + c@ 1 == end
+end
+
+#ir_once_in_loop? [*, word_:Word, body:OpVec | i:int] -> [* | flag:flag]
+# Whether op i of a definition's body, a call of the word, is the only one and
+# in a loop of it (by its fors, or a jump from after it to a label before it).
+word ir_once_in_loop?
+    0 0
+    let w:Word body:OpVec i j k in
+        w ir_called_once? not if 0 ret end
+        w.definition@ if w.definition@ Definition.body.len@ 160 > else 1 end if 0 ret end
+        "ir_inline_once" drop ir_pass_off if 0 ret end
+        while j i < do
+            body.data@ j Op.[] Op.kind@ dup 5 == if k 1 + k! end 6 == if k 1 - k! end
+            j 1 + j!
+        end
+        k 0 > if 1 ret end
+        while j body.len@ < do
+            body.data@ j Op.[]
+            let o:Op in
+                o.kind@ 2 == o.kind@ 3 == or if o.data@ 0 != else 0 end if
+                    i for
+                        body.data@ r@ 1 - Op.[]
+                        dup Op.kind@ 4 == if Op.data@ o.data@ c-strcmp 0 == if 1 ret end else drop end
+                    end
+                end
+            end
+            j 1 + j!
+        end
+        0
+    end
+end
+
 #ir_inline_limit [*, place | def:Definition] -> [* | ops:int]
 # The most ops of a word copied into a caller at the place: more when
 # --profile-use's profile found the program both there and in the word.
@@ -2803,7 +2842,7 @@ word ir_flatten
                     goto sw_end_ir_flatten_2
                 end
                 word_.definition@ callee!
-                callee if word_.inline_def@ if 1 else emit_inline_ops @ if word_.noinline@ not else 0 end if b.callnot.addr word_.name@ strmap_get not else 0 end if callee.body.len@ sx32 fr.op.addr Op.loc@ callee ir_inline_limit <= else 0 end if b callee ir_inline_room? else 0 end end else 0 end small!
+                callee if word_.inline_def@ if 1 else emit_inline_ops @ if word_.noinline@ not else 0 end if b.callnot.addr word_.name@ strmap_get not else 0 end if callee.body.len@ sx32 fr.op.addr Op.loc@ callee ir_inline_limit depth 0 == if word_ body i ir_once_in_loop? else 0 end if 160 max end <= else 0 end if b callee ir_inline_room? else 0 end end else 0 end small!
                 0 copies!
                 0 k_2!
                 while k_2 stack.len@ u< do
@@ -8399,6 +8438,7 @@ word ir_repair_start
             r code 2 / code 2 % ir_repair_edge v_2!
             b.blocks@ code 2 / IrBlock.[] pb!
             code 2 % if pb.else_e.args.addr else pb.then_e.args.addr end v_2 vec-push
+            r.readers@ if r.readers@ code 2 / 3 shl + -1 ! end
             e 1 + e!
         end
         q ret
@@ -9191,6 +9231,49 @@ word ir_block_uses_add
     end
 end
 
+#ir_unreached [*, b:IrBuilder, uses:ptr, preds:ptr | blk:int] -> [*]
+# blk, whose last way in is gone, leaves the order (not its first), and what
+# only it led to; uses and preds (how many ways into each) count without them.
+word ir_unreached
+    0 0 0 0
+    let b:IrBuilder uses preds blk t:IrBlock i which to in
+        while b.order.data@ i 3 shl + @ blk != do i 1 + i! end
+        while i 1 + b.order.len@ u< do
+            b.order.data@ i 3 shl + b.order.data@ i 1 + 3 shl + @ !
+            i 1 + i!
+        end
+        b.order.len@ 1 - b.order.len!
+        b.blocks@ blk IrBlock.[] t!
+        b uses t -1 ir_block_uses_add
+        while which t.term@ 1 == if 1 elif t.term@ 2 == if 2 else 0 end < do
+            which if t.else_e.target@ else t.then_e.target@ end to!
+            preds to 3 shl + -1 +!
+            preds to 3 shl + @ not if to b.order.data@ @ != else 0 end if
+                b uses preds to ir_unreached
+            end
+            which 1 + which!
+        end
+    end
+end
+
+#ir_way_added [*, b:IrBuilder, d:IrDom | blk:int] -> [*]
+# blk has a way in that d does not have: what its parameters are is not
+# asked of the others (ir_param_nonzero), if it was not yet.
+word ir_way_added
+    0 0 0
+    let b:IrBuilder d:IrDom blk t:IrBlock i p in
+        b.blocks@ blk IrBlock.[] t!
+        t.params.len@ if d.pnz@ not else 0 end if
+            d.npnz@ 1 + 1 ir_calloc d.pnz!
+        end
+        while i t.params.len@ u< do
+            t.params.data@ i 3 shl + @ p!
+            p d.npnz@ u< if d.pnz@ p + c@ not else 0 end if d.pnz@ p + 2 c! end
+            i 1 + i!
+        end
+    end
+end
+
 struct IrThreadKnownFrame
     field facts IntVec
     field d IrDom
@@ -9201,14 +9284,95 @@ struct IrThreadKnownFrame
     field before IntVec
 end
 
+#ir_leads_to_join? [*, b:IrBuilder, preds:ptr | blk:int] -> [* | r:flag]
+# Whether a block blk goes on to is a join that branches.
+word ir_leads_to_join?
+    0 0 0
+    let b:IrBuilder preds blk t:IrBlock which to in
+        b.blocks@ blk IrBlock.[] t!
+        while which t.term@ 1 == if 1 elif t.term@ 2 == if 2 else 0 end < do
+            which if t.else_e.target@ else t.then_e.target@ end to!
+            preds to 3 shl + @ 1 > if b.blocks@ to IrBlock.[] IrBlock.term@ 2 == else 0 end if 1 ret end
+            which 1 + which!
+        end
+        0
+    end
+end
+
+#ir_past_reader [*, marks:ptr, bits:ptr | v:int] -> [*]
+word ir_past_reader
+    let marks bits v in
+        v 0 >= if marks v + c@ if bits @ 1 marks v + c@ 1 - shl bor bits swap ! end end
+    end
+end
+
+#ir_past_reader_list [*, marks:ptr, bits:ptr | l:IntVec] -> [*]
+word ir_past_reader_list
+    0
+    let marks bits l:IntVec i in
+        while i l.len@ u< do
+            marks bits l.data@ i 3 shl + @ ir_past_reader
+            i 1 + i!
+        end
+    end
+end
+
+#ir_past_readers [*, b:IrBuilder, past:IntVec, under:ptr | join:int] -> [* | r:ptr]
+# Which of `past` each block reads, a bit each by its index (63: that or a
+# later one). Only blocks under the join are asked, not itself.
+word ir_past_readers
+    0 0 0 0 0 0 0 0 0
+    let b:IrBuilder past:IntVec under join r marks i ui u:IrBlock bits k x v:IrValue in
+        b.nblocks@ 1 + 8 ir_calloc r!
+        b.values.len@ 1 + 1 ir_calloc marks!
+        while i past.len@ u< do
+            marks past.data@ i 3 shl + @ + i 63 min 1 + c!
+            i 1 + i!
+        end
+        0 i!
+        while i b.order.len@ u< do
+            b.order.data@ i 3 shl + @ ui!
+            i 1 + i!
+            ui join == if 1 else under ui + c@ not end if continue end
+            b.blocks@ ui IrBlock.[] u!
+            r ui 3 shl + bits!
+            0 k!
+            while k u.insns.len@ u< do
+                b.values.data@ u.insns.data@ k 3 shl + @ IrValue.[] v!
+                marks bits v.a@ ir_past_reader
+                marks bits v.b@ ir_past_reader
+                marks bits v.c@ ir_past_reader
+                0 x!
+                while x v.nargs@ < do
+                    marks bits x v.args@[] ir_past_reader
+                    x 1 + x!
+                end
+                k 1 + k!
+            end
+            marks bits u.cond@ ir_past_reader
+            marks bits u.then_e.args.addr ir_past_reader_list
+            marks bits u.else_e.args.addr ir_past_reader_list
+            marks bits u.ret_vals.addr ir_past_reader_list
+        end
+        marks c-free
+        r
+    end
+end
+
+# A way into a join whose branch is known on it goes on to where that leads.
+# One scan does all it finds: the dominators it began with still say what
+# is true where, as the join only decided what was known. Values of the join
+# read past it (`past`) are repaired by dominators just made, so such a way
+# ends the scan. (64 ways at most.)
 #ir_thread_known [* | b:IrBuilder] -> [*]
 word ir_thread_known
+    0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0
-    let b:IrBuilder uses uses_n round entry done oi ai a:IrBlock which e:IrEdge ji j:IrBlock made only i x ch:IrValue in_join known ca cb v cv:IrValue i_2 to:IrEdge i_3 k p own x_2 x_3 i_4 i_5 preds:IntVec pj bi pb:IrBlock under x_4 x_5 y k_2 i_6 p_2 nvals pj_2 ui u:IrBlock i_7 v_2:IrValue arg x_6 now x_7 v_ i_8 v__2 i_9 v__3 i_10 v__4 i_11 i_12 kept i_13 i_14 fr:IrThreadKnownFrame in 0 0 0 with x1 x2 r in
+    let b:IrBuilder uses uses_n round entry done oi ai a:IrBlock which e:IrEdge ji j:IrBlock made only i x ch:IrValue in_join known ca cb v cv:IrValue i_2 to:IrEdge i_3 k p own x_2 x_3 i_4 i_5 preds:IntVec pj bi pb:IrBlock under x_4 x_5 y k_2 i_6 p_2 nvals pj_2 ui u:IrBlock i_7 v_2:IrValue arg x_6 now x_7 v_ i_8 v__2 i_9 v__3 i_10 v__4 i_11 i_12 kept i_13 i_14 ways dirty readers bit fr:IrThreadKnownFrame in 0 0 0 with x1 x2 r in
         cstk @ fr! cstk fr IrThreadKnownFrame.size + !
         fr.facts.addr vec-init
         0 uses!
@@ -9225,6 +9389,9 @@ word ir_thread_known
                 b.values.len@ uses_n!
             end
             b.order.data@ @ entry!
+            ways c-free
+            b ir_pred_counts ways!
+            0 dirty!
             0 done!
             0 oi!
             while oi b.order.len@ u< if done not else 0 end do
@@ -9238,7 +9405,7 @@ word ir_thread_known
                     which if a.else_e.addr else a.then_e.addr end e!
                     e.target@ ji!
                     b.blocks@ ji IrBlock.[] j!
-                    ji entry == if 1 else ji ai == end if 1 else fr.d.preds@ ji IntVec.[] IntVec.len@ 2 u< end if 1 else j.term@ 2 != end if 1 else j.cond@ 0 < end if 1 else j.then_e.target@ ji == end if 1 else j.else_e.target@ ji == end if
+                    ji entry == if 1 else ji ai == end if 1 else ways ji 3 shl + @ 2 < end if 1 else j.term@ 2 != end if 1 else j.cond@ 0 < end if 1 else j.then_e.target@ ji == end if 1 else j.else_e.target@ ji == end if
                         which 1 + which! continue
                     end
                     0 made!
@@ -9334,6 +9501,12 @@ word ir_thread_known
                         end
                         k 1 + k!
                     end
+                    fr.past.len@ if dirty else 0 end if
+                        fr.args.addr vec-free
+                        fr.past.addr vec-free
+                        fr.values.addr vec-free
+                        1 done! continue
+                    end
                     0 i_4!
                     while i_4 e.args.len@ u< do
                         e.args.data@ i_4 3 shl + @ 0 >= if
@@ -9351,9 +9524,10 @@ word ir_thread_known
                     e.args.addr vec-free
                     to.target@ e.target!
                     e.args.addr fr.args.addr IntVec.size memmove
-                    1 done!
                     b ir_changed
+                    round 1 + round!
                     fr.past.len@ if
+                        1 done!
                         uses c-free
                         0 uses!
                         b.nblocks@ 1 + 24 ir_calloc preds!
@@ -9381,9 +9555,12 @@ word ir_thread_known
                             under y + y ji == if 1 else y entry != if fr.d.idom@ y 3 shl + @ 0 >= else 0 end if fr.d.idom@ y 3 shl + @ y != else 0 end if under fr.d.idom@ y 3 shl + @ + c@ 0 != else 0 end end 255 band c!
                             x_5 1 + x_5!
                         end
+                        b fr.past.addr under ji ir_past_readers readers!
                         0 k_2!
                         while k_2 fr.past.len@ u< do
+                            1 k_2 63 min shl bit!
                             fr.r.addr IrRepair.size 0 fill-bytes
+                            readers fr.r.readers!
                             b fr.r.b! preds fr.r.preds! ji fr.r.join! fr.past.data@ k_2 3 shl + @ fr.r.param! ai fr.r.from! which fr.r.which! fr.values.data@ k_2 3 shl + @ fr.r.value!
                             b.nblocks@ 1 + 8 ir_calloc fr.r.memo!
                             0 i_6!
@@ -9396,7 +9573,7 @@ word ir_thread_known
                             0 pj_2!
                             while pj_2 b.order.len@ u< do
                                 b.order.data@ pj_2 3 shl + @ ui!
-                                ui ji == if 1 elif ui b.nblocks@ u< if under ui + c@ not else 0 end if
+                                readers ui 3 shl + @ bit band not if 1 elif ui ji == if 1 else under ui + c@ not end if
                                     pj_2 1 + pj_2! continue
                                 end
                                 b.blocks@ ui IrBlock.[] u!
@@ -9488,15 +9665,29 @@ word ir_thread_known
                         end
                         preds c-free
                         under c-free
+                        readers c-free
+                    else
+                        1 dirty!
+                        round 64 >= done!
+                        ways e.target@ 3 shl + 1 +!
+                        b fr.d.addr e.target@ ir_way_added
+                        ways ji 3 shl + -1 +!
+                        ways ji 3 shl + @ 1 == if
+                            b ways ji ir_leads_to_join? if 1 done! end
+                        end
+                        ways ji 3 shl + @ not if
+                            b uses ways ji ir_unreached
+                            ways ai 3 shl + @ if 0 else ai entry != end if 1 done! end
+                            while oi if oi b.order.len@ u>= if 1 else b.order.data@ oi 3 shl + @ ai != end else 0 end do oi 1 - oi! end
+                        end
                     end
                     fr.past.addr vec-free
                     fr.values.addr vec-free
-                    which 1 + which!
                 end
                 oi 1 + oi!
             end
             b fr.d.addr ir_dom_free
-            done not if
+            done if 0 else dirty not end if
                 break
             end
             uses if
@@ -9528,8 +9719,8 @@ word ir_thread_known
             else
                 b ir_prune_unreachable
             end
-            round 1 + round!
         end
+        ways c-free
         uses c-free
         fr.facts.addr vec-free
         cstk fr !

@@ -4155,18 +4155,12 @@ end
 
 inline :asm lint-s [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xac8] } ;       # where the message being made starts in ct-tb
 
-#word-noret? [*, addr:ptr | n:int] -> [* | flag:flag]
-# A word marked noreturn (the stdlib's exit, die, abort, abort_msg).
-word word-noret?
-    find-name dup if Entry.flags@ 0x800000000 band 0 != end
-end
-
-#ct-noret? [*, addr:ptr | n:int] -> [* | flag:flag]
-# A compile-time built-in that does not return, one the compile-time
-# reference documents as aborting or raising (its name no definition's).
-word ct-noret?
+#ct-noret-name? [*, addr:ptr | n:int] -> [* | flag:flag]
+# The name of a compile-time built-in that does not return, one the
+# compile-time reference documents as aborting or raising.
+word ct-noret-name?
     let a n in
-        a n find-name if 0 ret end
+        n 3 > if a 2 + c@ '-' != else 1 end if 0 ret end
         a n "ct-parser-error" s= a n "ct-parser-error-at" s= or
         a n "ct-diagnostic-raise" s= or a n "ct-diagnostic-error" s= or
         a n "ct-diagnostic-error-at" s= or a n "ct-modifier-error" s= or
@@ -4311,7 +4305,8 @@ end
 # one marked noreturn.
 word fx-noret?
     let a n in
-        a n word-noret? a n ct-noret? or
+        a n find-name dup if Entry.flags@ 0x800000000 band 0 != ret end drop
+        a n ct-noret-name?
     end
 end
 
@@ -50204,7 +50199,7 @@ end
 #list-copy [* | list:List] -> [* | list']
 # A copy (the values themselves shared).
 word list-copy
-    dup List.count@ 8 max list-sized
+    dup List.count@ 1 max list-sized
     let src:List l:List in
         src.items@ l.items@ src.count@ Value.size * copy-bytes
         src.count@ l.count!
@@ -50333,6 +50328,20 @@ word map-indexed
                 x m.keys@ x.count@ list-at val@ x.count@ map-index-add
                 x.count@ 1 + x.count!
             end
+        end
+    end
+end
+
+#map-index-copy [*, from:Map | to:Map] -> [*]
+# The index of a copy of the map: the same one (it has the keys' numbers, by
+# the hash of what they are).
+word map-index-copy
+    let from:Map to:Map in
+        from.index@
+        let x:MapIndex in
+            x if x.count@ from.keys@ List.count@ != else 1 end if to map-indexed ret end
+            x.room@ 8 * MapIndex.size +
+            let n in n ct-alloc dup to.index! x swap n copy-bytes end
         end
     end
 end
@@ -50470,7 +50479,7 @@ word b-map-clone
     let m:Map o:Map in
         m.keys@ list-copy o.keys!
         m.vals@ list-copy o.vals!
-        o map-indexed
+        m o map-index-copy
         8 o cpush
     end
 end
@@ -50525,7 +50534,7 @@ word deep-copy
             map-alloc
             dup v Map.keys@ list-copy Map.keys!
             dup v Map.vals@ list-deep Map.vals!
-            dup map-indexed
+            v over map-index-copy
             8 swap ret
         end
         k v

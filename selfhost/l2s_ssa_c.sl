@@ -16842,7 +16842,60 @@ word ir_rotate_ok
     end
 end
 
+#ir_way_back [*, L:IrLower, h:int | from:int] -> [* | way]
+# Which way of block h's branch goes to a block at or before the block from
+# (0: then, 1: else, -1: none or both), with nothing to move.
+word ir_way_back
+    let L:IrLower h from in
+        L.b@ IrBuilder.blocks@ h IrBlock.[]
+        let hb:IrBlock in
+            L.bstart@ hb.then_e.target@ 8 * + @ L.bstart@ from 8 * + @ <=
+            L.bstart@ hb.else_e.target@ 8 * + @ L.bstart@ from 8 * + @ <=
+            2dup == if 2drop -1 ret end
+            nip
+            dup hb.then_e.addr swap IrEdge.[]
+            let way e in
+                L e ir_edge_returns if -1 ret end
+                L e ir_edge_moves if -1 else way end
+            end
+        end
+    end
+end
+
+#ir_latch_ok [*, L:IrLower, bi:int | h:int] -> [* | r:flag]
+# The jump from block bi on to block h, the short test at the end of the loop
+# both are in, can be that test itself (ir_emit_again): the next round starts
+# with one jump, not two.
+word ir_latch_ok
+    0 0
+    let L:IrLower bi h n i in
+        L.b@
+        let b:IrBuilder in
+            b.blocks@ h IrBlock.[]
+            let hb:IrBlock in
+                hb.term@ 2 != L.bstart@ h 8 * + @ L.bstart@ bi 8 * + @ <= or if 0 ret end
+                "ir_latches" drop ir_pass_off g_ir_ronly @ h 8 * + @ 2 == or if 0 ret end
+                L.frame_head@ 0 >= if
+                    L.is_head@ h 8 * + @ L.in_frame@ h 8 * + @ 0 != L.in_frame@ bi 8 * + @ 0 != != or if 0 ret end
+                end
+                L h bi ir_way_back 0 < if 0 ret end
+                while i hb.insns.len@ < do
+                    b.values.data@ hb.insns.data@ i 8 * + @ IrValue.[] IrValue.kind@
+                    let k in
+                        k 30 == k 36 == or k 34 == or if 0 ret end
+                        k if n 1 + n! n 2 > if 0 ret end end
+                    end
+                    i 1 + i!
+                end
+            end
+        end
+        1
+    end
+end
+
 #ir_emit_again [*, L:IrLower, h:int | next:int] -> [*]
+# The code of block h, a loop's head or its last test, at the end of a block
+# that goes there.
 word ir_emit_again
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     let L:IrLower h next hb:IrBlock cur fl tc fused i i_2 v th:IrEdge el:IrEdge body:IrEdge other:IrEdge cc label_ in
@@ -16873,7 +16926,11 @@ word ir_emit_again
         end
         hb.then_e.addr th!
         hb.else_e.addr el!
-        th.target@ L.next@ h 3 shl + @ == if th else el end body!
+        L.bstart@ h 3 shl + @ L.bstart@ cur 3 shl + @ > if
+            L h cur ir_way_back if el else th end body!
+        else
+            th.target@ L.next@ h 3 shl + @ == if th else el end body!
+        end
         body th == if el else th end other!
         L hb fused ir_emit_flags cc!
         L body.target@ ir_block_label label_!
@@ -17033,7 +17090,7 @@ word ir_emit_term
                 ret
             end
             L blk.then_e.addr ir_emit_moves
-            blk.then_e.target@ next != if L bi blk.then_e.target@ ir_rotate_ok 0 != else 0 end if
+            blk.then_e.target@ next != if L bi blk.then_e.target@ ir_rotate_ok if 1 else L bi blk.then_e.target@ ir_latch_ok end else 0 end if
                 L blk.then_e.target@ next ir_emit_again
                 ret
             end

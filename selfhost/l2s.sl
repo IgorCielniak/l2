@@ -22083,14 +22083,17 @@ word ns-global-words
 end
 
 #ns-enum-word? [*, addr:ptr | n:int] -> [* | flag:flag]
-# The word of one of enum.sl's forms.
+# The word of one of enum.sl's or template.sl's forms, or kind.
 word ns-enum-word?
-    let a n in a n "enum" s= a n "bits" s= or a n "variant" s= or a n "kind" s= or end
+    let a n in
+        a n "enum" s= a n "bits" s= or a n "variant" s= or a n "kind" s= or
+        a n "template" s= or a n "make" s= or
+    end
 end
 
 #ns-enum? [*, s:ptr, t, e, lo | col:int] -> [* | flag:flag]
-# The token s..t (e the text's end, lo its start) is kind, or enum, bits or
-# variant (enum.sl's forms), declaring the name after it on its line: first on its
+# The token s..t (e the text's end, lo its start) is kind, or enum, bits,
+# variant, template or make (forms of enum.sl and template.sl), declaring the name after it on its line: first on its
 # line, at most col columns in (a word's body, where bits may be a local,
 # is further in).
 word ns-enum?

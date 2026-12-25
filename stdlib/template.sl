@@ -310,6 +310,58 @@ word __tp-needs
 end
 compile-only
 
+#__tp-kind [*, t | kind] -> [* | kind]
+# The full name of a kind NAME:KIND, `NAME*` or a comment has as it is written:
+# the compiler puts ALIAS. and UNIT: before the other names only, and where the
+# template is made the name may mean another kind.
+word __tp-kind
+    let t k in
+        k t "written" __tp-get string-equal? if t "name" __tp-get ret end
+        t "params" __tp-get k list-contains? if k ret end
+        k ct-kind-info dup nil? if drop k else "name" __tp-get end
+    end
+end
+compile-only
+
+#__tp-full [*, t | lexeme] -> [* | lexeme]
+# The token's text with its kind's full name.
+word __tp-full
+    let t s in
+        s "*" string-ends-with? if
+            s 0 -1 string-slice dup identifier? if t swap __tp-kind "*" string-append ret end drop s ret
+        end
+        s ":" string-contains? not if s ret end
+        s ":" string-split let ps in
+            ps list-length 1 > if ps 0 list-get identifier? ps 1 list-get identifier? and else 0 end if
+                ps 1 t ps 1 list-get __tp-kind list-set ":" string-join
+            else s end
+        end
+    end
+end
+compile-only
+
+#__tp-full-effect [*, t | text] -> [* | text]
+# An effect with its kinds' full names.
+word __tp-full-effect
+    ":" string-split let t ps in
+        ps list-length for i in
+            i 0 > if
+                ps i list-get let p in
+                    p " " string-split 0 list-get "," string-split 0 list-get "]" string-split 0 list-get "|" string-split 0 list-get let k in
+                        k identifier? if
+                            t "written" __tp-get k string-equal? not if
+                                ps i t k __tp-kind p k string-length p string-length string-slice string-append list-set drop
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        ps ":" string-join
+    end
+end
+compile-only
+
 #__tp-comment [*, t | part] -> [*]
 # The effect and the documentation of the word a part defines, from the
 # comment above it, added to the template's words.
@@ -333,7 +385,7 @@ word __tp-comment
                     end
                 end
             end
-            effect nil? if nil else effect names 1 __tp-pieces end list-append
+            effect nil? if nil else t effect __tp-full-effect names 1 __tp-pieces end list-append
             doc list-length 0 == if nil else doc "\n" string-join names 1 __tp-pieces end list-append
             drop
         end
@@ -415,10 +467,11 @@ compile-only
 #__tp-holes [*, t | body] -> [*]
 # Finds the tokens that change, and the parameters that are kinds.
 word __tp-holes
-    list-new over drop let t body holes in
+    list-new let t body holes in
         t __tp-names "" "" let names before before2 in
             body list-length for i in
-                body i list-get token-lexeme let s in
+                body i list-get token-lexeme let raw in t raw __tp-full let s in
+                    raw s string-equal? not if body i body i list-get s token-with-lexeme list-set drop end
                     # (a string is as it is, and so is the template a make in it names)
                     s "\"" string-starts-with? s "'" string-starts-with? or before2 "make" string-equal? or
                     if nil else s names 0 __tp-cut end
@@ -435,7 +488,7 @@ word __tp-holes
                         end
                     end
                     before before2! s before!
-                end
+                end end
             end
         end
         t "holes" holes map-set drop

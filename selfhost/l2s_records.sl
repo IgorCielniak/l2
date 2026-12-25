@@ -280,6 +280,8 @@ struct Region
     field parent Region*    # the region it is a part of (a macro's output a running
                             # macro's body added to its own; 0: none)
     field copied ptr
+    field lines int         # 1: its tokens have the lines they were written at
+                            # (ct-parser-inject-as's)
 end
 
 # An op of a definition's code (rc-ops, see Runtime bodies as ops).

@@ -220,6 +220,13 @@ word dw-of
                         t 0 == t a == or if 0 0 ret end
                         t a!
                     end
+                # (an expansion whose tokens keep the lines they were written at)
+                elif r.lines@ if
+                    a ao-template
+                    let t in
+                        t 0 == t a == or if 0 0 ret end
+                        t a! 1 any!
+                    end
                 # (a macro that makes the definition itself is not called in it)
                 elif dw-def-at r dw-in? if a 0 ret
                 elif r dw-rewrite? if r.trig@ a! 1 any!

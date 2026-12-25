@@ -7,7 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
-- `--debug`: the locals of `with` and `let` and the index of a named `for` are in the debug information, in the callers' frames too: gdb's `info locals` and `print NAME` show them.
+- `--debug`: the locals of `with` and `let` and the index of a named `for` are in the debug information, in the callers' frames too: gdb's `info locals` and `print NAME` show them, and `print *p` the struct a `p:Point` has the address of.
+- Fixed: `--debug`: the words of a struct's fields had lines of the program at random (a breakpoint at a line could stop in one); they have none now.
 - `-O3`: a sum in a loop, `row i + base +`, adds up what does not change in the loop before it, and an address is left with one register and the index (a 3x3 blur takes 35 % less time, the game of life and a 5-point stencil 13 %).
 - `-O3`: a compare that a branch asks is done last, flags are joined in their bytes, and a compare whose result is a value reads memory itself (l2s is 0.7 % smaller, parsing takes 3 % less time).
 - `-O3`: a value kept in the frame and used several times in a row is loaded once (l2s is 0.2 % smaller).

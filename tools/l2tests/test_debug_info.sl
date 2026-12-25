@@ -656,3 +656,37 @@ test-each "gdb's info locals: let, with and named for, in the callers too" ( "" 
         "\nn = 9\ns = {len = 3, ptr = 0x" assert-contains
     end
 end
+
+const FIELDS "import stdlib.sl
+import float.sl
+struct P field x 8 field y i32 end
+struct Q field p P field tags u8 4 field next Q* field w f64 end
+word f
+    let q:Q r:float in
+        q.p.x@ drop
+    end
+end
+word main
+    Q.size alloc as Q
+    let q:Q in
+        q 5 Q.p.x! -7 q.p.y! q q.next! 1.5 q.w! q 2.5 f
+    end
+    0
+end
+"
+
+test-each "gdb prints a struct a local has the address of" ( "" ) ( "--backend nasm" )
+    require-gdb
+    let fl fn in
+        "fields.sl" FIELDS write-scratch 2drop
+        compiler-path "fields.sl" scratch-path "fields" scratch-path "--debug " fl fn str_cat build-in
+        # (one place at line 7: the words of the structs' fields have no line)
+        "fields" scratch-path "break 7\nrun\nprint *q->next\nprint r\nstep\n" gdb-out
+        let o on in
+            o on "Breakpoint 1, f () at " assert-contains
+            o on "$1 = {p = {x = 5, y = -7}, tags = " assert-contains
+            o on ", w = 1.5}\n$2 = 2.5\n" assert-contains
+            o on "\n8\t    end\n" assert-contains
+        end
+    end
+end

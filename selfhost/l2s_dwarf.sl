@@ -63,7 +63,19 @@ struct DwVar
     field out int           # the frames between the code and its own (a loop's:
                             # the cells between r13 and its counter)
     field cell int          # its cell of the frame
+    field type int          # its type (see dw-type-label)
 end
+
+# The types of locals and of structs' fields.
+const DW_T_CELL 0       # a number
+const DW_T_WITH 1       # a with block's cell: a number (its name reads as its address)
+const DW_T_STR 2
+const DW_T_PTR 3
+const DW_T_FLOAT 4
+const DW_T_CHARS 5      # an address of characters
+const DW_T_CHAR 6
+const DW_T_SMALL 7      # and on: u8 i8 u16 i16 u32 i32 f32
+const DW_T_STRUCT 16    # and 2 for each struct: it, and an address of it
 
 # What the code at a place sees: its locals, the innermost first.
 struct DwSet
@@ -187,11 +199,11 @@ word dw-set-has?
     end
 end
 
-#dw-see [*, first:int, name:ptr, n:int, kind:int, out:int | cell:int] -> [*]
+#dw-see [*, first:int, name:ptr, n:int, kind:int, type:int, out:int | cell:int] -> [*]
 # A local added to the set begun (its first in dw-vars), but one of a name
 # seen already (it is hidden).
 word dw-see
-    let first a n k d c in
+    let first a n k t d c in
         dw-vars-len @ DwVar.size / first - for i in
             first i + dw-var
             let v:DwVar in v.name@ v.len@ a n s= if ret end end
@@ -203,7 +215,7 @@ word dw-see
             dw-vars @ dw-vars-len @ +
             let v:DwVar in
                 old if old.name@ else n halloc dup a n memmove end v.name!
-                n v.len! k v.kind! d v.out! c v.cell!
+                n v.len! k v.kind! d v.out! c v.cell! t v.type!
             end
         end
         DwVar.size dw-vars-len+!
@@ -221,7 +233,25 @@ word dw-see-loop
             r.kept@ r.label@ li-marked? or not if ret end
             li-rd @ r.depth@ -
             li-n @ i 1 + - for j in i 1 + j + li-rec Loop.label@ li-marked? if 1 + end end
-            let off in first r.name@ r.name_len@ 2 off 0 dw-see end
+            let off in first r.name@ r.name_len@ 2 DW_T_CELL off 0 dw-see end
+        end
+    end
+end
+
+#dw-kind-type [* | kind:int] -> [* | type:int]
+# The type of a cell of the kind (-1: none).
+word dw-kind-type
+    let k in
+        k 0 < if DW_T_CELL ret end
+        while k kd-form dup 4 == swap 9 == or if k kd-base k != else 0 end do k kd-base k! end
+        k kd-form
+        let f in
+            f 3 == if DW_T_FLOAT ret end
+            f 5 == if
+                k kd-ent Kind.struct@
+                let s in s if s 1 - 2 * DW_T_STRUCT + 1 + else DW_T_PTR end ret end
+            end
+            f 2 == if DW_T_PTR else DW_T_CELL end
         end
     end
 end
@@ -234,7 +264,9 @@ word dw-see-local
         i locals entry
         let e:Local in
             e.name@ e.name_len@ '.' oa-chr 0 >= if ret end
-            first e.name@ e.name_len@ e.flags@ 2 band 0 != wdepth @ e.depth@ - e.cell@ dw-see
+            first e.name@ e.name_len@ e.flags@ 2 band 0 !=
+            e.flags@ 2 band if DW_T_STR elif e.flags@ 1 band if e.kind_id@ dw-kind-type else DW_T_WITH end
+            wdepth @ e.depth@ - e.cell@ dw-see
         end
     end
 end
@@ -246,7 +278,7 @@ word dw-same?
         a.count@ for i in
             a.first@ i + dw-var b.first@ i + dw-var
             let v:DwVar w:DwVar in
-                v.name@ w.name@ != v.kind@ w.kind@ != or v.out@ w.out@ != or v.cell@ w.cell@ != or if 0 ret end
+                v.name@ w.name@ != v.kind@ w.kind@ != or v.out@ w.out@ != or v.cell@ w.cell@ != or v.type@ w.type@ != or if 0 ret end
             end
         end
         1
@@ -499,6 +531,8 @@ word dw-start
             dw-place
             let pa pn l in pa if pa pn l 0 0 dw-line ret end end
         else drop end
+        # (a word of text the compiler made, a struct's: no line)
+        "%line 1+1 \"<generated>\"" say 0 dw-line-a! ret
     end
     file @ dw-path tok-line @ 0 0 dw-line
 end
@@ -638,6 +672,119 @@ word dw-cfa-frames
     end
 end
 
+global dw-structs       # a byte for each struct: 1 its type is named, 2 written
+global dw-structs-n
+
+#dw-struct-named [* | struct:int] -> [*]
+# The struct's type is to be written.
+word dw-struct-named
+    let i in
+        i dw-structs-n @ >= if
+            sr-n @ i 1 + max
+            let n in
+                dw-structs @ 0 == if n halloc else dw-structs @ n hrealloc end dw-structs!
+                dw-structs @ dw-structs-n @ + n dw-structs-n @ - 0 fill-bytes
+                n dw-structs-n!
+            end
+        end
+        dw-structs @ i + dup c@ 0 == if 1 c! else drop end
+    end
+end
+
+#dw-type-label [* | type:int] -> [*]
+word dw-type-label
+    "..@l2dw_" type
+    let t in
+        t DW_T_STRUCT < if "t" type t put-dec ret end
+        t DW_T_STRUCT - 1 band if "p" else "s" end type
+        t DW_T_STRUCT - 2 / dup dw-struct-named put-dec
+    end
+end
+
+#dw-type-ref [* | type:int] -> [*]
+word dw-type-ref "    dd " type dw-type-label " - ..@l2dw_info" say end
+
+#dw-type-out [* | type:int] -> [*]
+# A type of no struct.
+word dw-type-out
+    match
+        [0] => "    db 10, 'int', 0, 5, 8" say
+        [1] => "    db 10, 'cell', 0, 5, 8" say
+        [2] =>
+            "    db 11, 'str', 0, 16" say
+            "    db 12, 'len', 0" say DW_T_CELL dw-type-ref
+            "    db 0" say
+            "    db 12, 'ptr', 0" say DW_T_CHARS dw-type-ref
+            "    db 8, 0" say
+        [3] => "    db 14, 8" say
+        [4] => "    db 10, 'f64', 0, 4, 8" say
+        [5] => "    db 13, 8" say DW_T_CHAR dw-type-ref
+        [6] => "    db 10, 'char', 0, 6, 1" say
+        [7] => "    db 10, 'u8', 0, 7, 1" say
+        [8] => "    db 10, 'i8', 0, 5, 1" say
+        [9] => "    db 10, 'u16', 0, 7, 2" say
+        [10] => "    db 10, 'i16', 0, 5, 2" say
+        [11] => "    db 10, 'u32', 0, 7, 4" say
+        [12] => "    db 10, 'i32', 0, 5, 4" say
+        [13] => "    db 10, 'f32', 0, 4, 4" say
+        [_] => "    db 14, 8" say
+    end
+end
+
+#dw-field-type [* | field:FieldRec] -> [* | type:int]
+# The type of a field, or of an array's element.
+word dw-field-type
+    let f:FieldRec in
+        f.struct@ if f.struct@ 1 - 2 * DW_T_STRUCT + ret end
+        f.access@ 1 > if f.access@ 2 - DW_T_SMALL + ret end
+        f sf-kind dw-kind-type
+        dup DW_T_CELL == f.type@ f.type_len@ "f64" s= and if drop DW_T_FLOAT end
+    end
+end
+
+#dw-name-out [*, a:ptr | n:int] -> [*]
+# A name, NUL-ended.
+word dw-name-out let a n in n for k in a k + c@ pf-cfi-byte end 0 pf-cfi-byte end end
+
+#dw-struct-out [* | struct:int] -> [*]
+# A struct's type, its arrays' types before it, and an address of it.
+word dw-struct-out
+    let i in
+        i sr-ent
+        let r:StructRec in
+            r.count@ for k in
+                r.first@ k + sf-ent
+                let f:FieldRec in
+                    f.count@ 0 > if
+                        "..@l2dw_a" type r.first@ k + put-dec ":" say
+                        "    db 15" say
+                        f dw-field-type dw-type-ref
+                        pf-cfi-out 1 ! pf-cfi-pend 0 !
+                        16 pf-cfi-byte f.count@ pf-cfi-uleb 0 pf-cfi-byte pf-cfi-flush pf-cfi-out 0 !
+                    end
+                end
+            end
+            i 2 * DW_T_STRUCT + dw-type-label ":" say
+            pf-cfi-out 1 ! pf-cfi-pend 0 !
+            17 pf-cfi-byte r.name@ r.name_len@ dw-name-out r.bytes@ pf-cfi-uleb pf-cfi-flush
+            r.count@ for k in
+                r.first@ k + sf-ent
+                let f:FieldRec in
+                    18 pf-cfi-byte f.name@ f.name_len@ dw-name-out pf-cfi-flush
+                    f.count@ 0 > if
+                        "    dd ..@l2dw_a" type r.first@ k + put-dec " - ..@l2dw_info" say
+                    else f dw-field-type dw-type-ref end
+                    f.off@ pf-cfi-uleb pf-cfi-flush
+                end
+            end
+            0 pf-cfi-byte pf-cfi-flush pf-cfi-out 0 !
+            i 2 * DW_T_STRUCT + 1 + dw-type-label ":" say
+            "    db 13, 8" say
+            i 2 * DW_T_STRUCT + dw-type-ref
+        end
+    end
+end
+
 #dw-var-out [* | v:DwVar] -> [*]
 # A local's entry: its name, type and place.
 word dw-var-out
@@ -646,7 +793,7 @@ word dw-var-out
         9 pf-cfi-byte
         v.len@ for k in v.name@ k + c@ pf-cfi-byte end
         0 pf-cfi-byte pf-cfi-flush
-        "    dd ..@l2dw_" type v.kind@ 1 == if "str" else "cell" end type " - ..@l2dw_info" say
+        v.type@ dw-type-ref
         v dw-var-at
         pf-cfi-flush pf-cfi-out 0 !
     end
@@ -872,25 +1019,21 @@ word dw-functions
 end
 
 #dw-types [*] -> [*]
-# The locals' types: a cell (a signed number) and a str (its length and
-# its address).
+# The types the locals use.
 word dw-types
     dw-nspans 0 == if ret end
-    "..@l2dw_cell:" say
-    "    db 10, 'int', 0, 5, 8" say
-    "..@l2dw_char:" say
-    "    db 10, 'char', 0, 6, 1" say
-    "..@l2dw_ptr:" say
-    "    db 13, 8" say
-    "    dd ..@l2dw_char - ..@l2dw_info" say
-    "..@l2dw_str:" say
-    "    db 11, 'str', 0, 16" say
-    "    db 12, 'len', 0" say
-    "    dd ..@l2dw_cell - ..@l2dw_info" say
-    "    db 0" say
-    "    db 12, 'ptr', 0" say
-    "    dd ..@l2dw_ptr - ..@l2dw_info" say
-    "    db 8, 0" say
+    DW_T_STRUCT for i in i dw-type-label ":" say i dw-type-out end
+    # (the structs named by the ones written too)
+    begin
+        0
+        dw-structs-n @ for i in
+            dw-structs @ i + c@ 1 == if
+                dw-structs @ i + 2 c! drop 1
+                i dw-struct-out
+            end
+        end
+        0 == if break end
+    again
 end
 
 #dw-advance [*, file:int | line:int] -> [*]
@@ -914,7 +1057,9 @@ end
 # 8 a block (low_pc, high_pc, and as 0x2c32 DwSet's frames; with children), 9 a local (name, type, location); 10 a
 # base type (name, encoding, byte_size), 11 a str (name, byte_size; with
 # children), 12 its member (name, type, data_member_location), 13 a pointer
-# (byte_size, type).
+# (byte_size, type), 14 one to no type (byte_size), 15 an array (type; with
+# children), 16 its length (count), 17 a struct (name, byte_size; with
+# children), 18 its field (name, type, data_member_location).
 word dw-abbrevs
     "    db 4, 46, 0, 3, 8, 32, 11, 58, 15, 59, 15, 0, 0" say
     "    db 6, 46, 1, 3, 8, 17, 1, 18, 7, 63, 25, 0, 0" say
@@ -925,12 +1070,18 @@ word dw-abbrevs
     "    db 11, 19, 1, 3, 8, 11, 11, 0, 0" say
     "    db 12, 13, 0, 3, 8, 73, 19, 56, 11, 0, 0" say
     "    db 13, 15, 0, 11, 11, 73, 19, 0, 0" say
+    "    db 14, 15, 0, 11, 11, 0, 0" say
+    "    db 15, 1, 1, 73, 19, 0, 0" say
+    "    db 16, 33, 0, 55, 15, 0, 0" say
+    "    db 17, 19, 1, 3, 8, 11, 15, 0, 0" say
+    "    db 18, 13, 0, 3, 8, 73, 19, 56, 15, 0, 0" say
 end
 
 #dw-done [*] -> [*]
 word dw-done
     dw-ptr oa-unbuf dw-rows oa-unbuf
     dw-vars oa-unbuf dw-sets oa-unbuf dw-spans oa-unbuf
+    dw-structs @ if dw-structs @ hfree end 0 dw-structs! 0 dw-structs-n!
     0 dw-set! 0 dw-see-at! 0 dw-see-last! 0 dw-span! 0 dw-span-new! 0 dw-row-at!
     0 dw-now! 0 dw-at! 0 dw-last! 0 dw-fns! dw-paths oa-unbuf 0 dw-path-at!
 end

@@ -11,12 +11,12 @@
 
 import ./support.sl
 
-#rss-growth [*, exe, exe_len | rounds] -> [* | kb]
-# Runs the leak program for ROUNDS evals: how many KB its resident size
-# grew between the warm-up and the end.
+#rss-growth [*, exe, exe_len, src, src_len | rounds] -> [* | kb]
+# Runs the leak program for ROUNDS evals of the source: how many KB its
+# resident size grew between the warm-up and the end.
 word rss-growth
-    let e en n in
-        e en cmd_new n int>s cmd_arg 600000 cmd_timeout run
+    let e en s sn n in
+        e en cmd_new n int>s cmd_arg s sn cmd_arg 600000 cmd_timeout run
         code 0 assert=
         code 0 != if err fail-test end
         # "rss_before_kb=N rss_after_kb=M rounds=R"
@@ -30,7 +30,13 @@ word rss-growth
     end
 end
 
-test "the memory kept per eval"
+test-each "the memory kept per eval"
+    # (top-level code alone keeps none)
+    ( "top-level" "1 2 + 3 * drop" 256 )
+    # (a definition is kept, its record, text, ops and code; the arrays of
+    # the size of the dictionary are not made again larger each time)
+    ( "definition" "word leak-w dup * end 5 leak-w drop" 8192 )
+    let name nn src srcn most in
     "cc" have? not if "needs cc" skip-test end
     lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
     let lib libn in
@@ -39,15 +45,16 @@ test "the memory kept per eval"
         "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-ldl" cmd_arg run
         code 0 assert=
         code 0 != if err fail-test end
-        "leak" scratch-path 2dup 500 rss-growth -rot 3000 rss-growth
-        # (bytes per eval over the 2500 more: below 256, as an eval of
-        # top-level code alone keeps none)
+        "leak" scratch-path src srcn 500 rss-growth
+        "leak" scratch-path src srcn 3000 rss-growth
+        # (bytes per eval over the 2500 more)
         swap - 1024 *
         let kept in
-            kept 256 2500 * < not if
-                kept 2500 / int>s " bytes kept per eval" str_cat fail-test
+            kept most 2500 * < not if
+                name nn ": " str_cat kept 2500 / int>s str_cat " bytes kept per eval" str_cat fail-test
             end
         end
+    end
     end
 end
 

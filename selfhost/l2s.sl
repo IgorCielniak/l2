@@ -6645,45 +6645,54 @@ end
 #ct-effect [*, addr:ptr | n:int] -> [*, in, out | flag:flag]
 # A compile-time built-in's effect (flag 0: none).
 word ct-effect
-    ct-effects ct-effect-line
+    ct-effect-at
     dup 0 == if 0 0 ret end
     20 fx-num drop drop 1 + 20 fx-num drop drop drop 1
 end
 
-#ct-effect-line [*, name, name-n:int, text | text-n:int] -> [* | addr:ptr]
-# What follows the name and a space, on the text's line that starts with
-# them (0: none does).
-:asm ct-effect-line [*, name:rsi, nn:rdx, p:ptr:rdi | tn:rcx] -> [* | addr:ptr:rax] {
-    add rcx, rdi                    ; the text's end
-.line:
-    lea r8, [rdi + rdx]
-    cmp r8, rcx
-    jae .none
-    cmp byte [r8], ' '
-    jne .next
-    xor r9d, r9d
-.byte:
-    cmp r9, rdx
-    jae .found
-    mov al, [rdi + r9]
-    cmp al, [rsi + r9]
-    jne .next
-    inc r9
-    jmp .byte
-.next:
-    cmp rdi, rcx
-    jae .none
-    inc rdi
-    cmp byte [rdi - 1], 10
-    jne .next
-    jmp .line
-.found:
-    lea rax, [r8 + 1]
-    jmp .done
-.none:
-    xor eax, eax
-.done:
-} ;
+global ce-tab           # the lines of ct-effects by their names' hashes: 2048 cells, a
+                        # line's address or 0, the next cell when one is taken
+
+#ce-slot [*, addr:ptr | n:int] -> [* | slot:int]
+word ce-slot 0xcbf29ce484222325 -rot fnv-bytes dup 32 shr bxor 2047 band end
+
+#ce-fill [*] -> [*]
+# The table made, at the first name looked for.
+word ce-fill
+    2048 8 * zero-pages ce-tab!
+    ct-effects over +
+    let p e in
+        while p e < do
+            p
+            while p c@ ' ' != do p 1 + p! end
+            let line in
+                line p line - ce-slot let i in
+                    while ce-tab @ i 8 * + @ do i 1 + 2047 band i! end
+                    ce-tab @ i 8 * + line !
+                end
+            end
+            while p e < if p c@ '\n' != else 0 end do p 1 + p! end
+            p 1 + p!
+        end
+    end
+end
+
+#ct-effect-at [*, addr:ptr | n:int] -> [* | addr':ptr]
+# What follows the name and a space on its line of ct-effects (0: it has none).
+word ct-effect-at
+    ce-tab @ 0 == if ce-fill end
+    let a n in
+        a n ce-slot let i in
+            begin
+                ce-tab @ i 8 * + @ let line in
+                    line 0 == if 0 ret end
+                    line n + c@ ' ' == if line n a n s= else 0 end if line n + 1 + ret end
+                end
+                i 1 + 2047 band i!
+            again
+        end
+    end
+end
 
 #lint-must-use [*, op | next] -> [*]
 # must-use: the next op a drop or 2drop of the result of the op's call of

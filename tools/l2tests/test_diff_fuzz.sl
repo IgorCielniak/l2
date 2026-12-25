@@ -313,7 +313,7 @@ word o3-run
 end
 
 @timeout 600000
-test-each "random programs behave alike at -O2, at -O3 (its SSA form verified) and with no -O" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
+test-each "random programs behave alike at -O1, at -O3 (its SSA form verified), at -O2 and with no -O" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
     let shard in
         seed 2 + mt_new dup py-use
         iterations 2 * for
@@ -322,18 +322,19 @@ test-each "random programs behave alike at -O2, at -O3 (its SSA form verified) a
                 "o" i named sc-program
                 i shard 8 take-shard? if
                     write-program
-                    "o" i named "-O2" o3-run
+                    "o" i named "-O1" o3-run
                     let a an in
-                        # (no -O: with the words of a small budget, so that
-                        # they and the others call each other, then all)
-                        4 for k in
-                            k 2 == if i 53 * 300 % 20 + elif k 3 == if 100000 else 0 end
-                            dup if int>s else 0 end __loop_words_n! __loop_words!
-                            an k 0 > and if "o" i named k 1 == if "-O3" else "--no-gs" end o3-run else a an end
+                        # (no -O and -O2: with the words of a small budget, so
+                        # that they and the others call each other, then all;
+                        # -O2 with none too)
+                        7 for k in
+                            k 2 == k 4 == or if i 53 * k 40 * + 300 % 20 + elif k 6 == if 0 else 100000 end
+                            int>s __loop_words_n! __loop_words!
+                            an k 0 > and if "o" i named k 1 == if "-O3" elif k 4 < if "--no-gs" else "-O2" end o3-run else a an end
                             let b bn in
                                 a an b bn streq not bn and if
-                                    b bn a an "o" i named ".sl: build " str_cat k int>s str_cat " vs -O2" str_cat
-                                    "the same status and output as at -O2" _l2t_streq
+                                    b bn a an "o" i named ".sl: build " str_cat k int>s str_cat " vs -O1" str_cat
+                                    "the same status and output as at -O1" _l2t_streq
                                 end
                             end
                         end

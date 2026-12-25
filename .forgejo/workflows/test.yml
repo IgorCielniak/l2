@@ -170,7 +170,7 @@ jobs:
 
   o3-bench:
     # The programs of tools/bench/runtime built by l2s with -O3 (the SSA
-    # form) against the same built with -O2, runs interleaved: a program
+    # form) against the same built with -O1 (no word through it), runs interleaved: a program
     # more than 10% slower with -O3 fails the job.
     runs-on: docker
     container:
@@ -190,6 +190,6 @@ jobs:
       - name: Build l2s (from the seed) and the benchmark
         run: ./build.sh bench_runtime
 
-      - name: Compare -O3 with -O2
-        run: build/bench_runtime --flags=-O3 --vs-flags=-O2 -n 5 --max-regression 10
+      - name: Compare -O3 with -O1
+        run: build/bench_runtime --flags=-O3 --vs-flags=-O1 -n 5 --max-regression 10
         timeout-minutes: 20

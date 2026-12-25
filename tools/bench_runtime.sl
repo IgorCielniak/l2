@@ -10,8 +10,8 @@
 #       # built by each checkout's selfhost/l2s, runs interleaved); exits 1
 #       # when a program is more than 10% slower here; one the other
 #       # checkout's l2s cannot build (it uses something newer) is only timed
-#   build/bench_runtime --flags=-O3 --vs-flags=-O2 --max-regression 10
-#       # the same compiler with other flags as the base: -O3 against -O2
+#   build/bench_runtime --flags=-O3 --vs-flags=-O1 --max-regression 10
+#       # the same compiler with other flags as the base: -O3 against -O1
 #   build/bench_runtime --compiler build/session/l2s ...
 #       # another compiler (with --ab, the other checkout's own is the base's)
 #

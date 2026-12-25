@@ -3751,7 +3751,7 @@ word ir_rs_reach
         w.is_extern@ if
             ir_rs_reach__ret fr.none.addr IrRsReach.size memmove cstk fr ! ir_rs_reach__ret ret
         end
-        # (the default level: what the optimizer found, no form of a word only
+        # (the default level, -O2: what the optimizer found, no form of a word only
         # called here made for it)
         hot-tab @ if w.l2s_entry@ dup if hot-inside? end else 0 end if
             ir_rs_reach__ret fr.none.addr IrRsReach.size memmove cstk fr ! ir_rs_reach__ret ret

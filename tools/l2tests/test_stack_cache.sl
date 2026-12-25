@@ -21,10 +21,11 @@ import ./fuzz_support.sl
 # Builds the program NAME of the scratch directory into EXE with the flags
 # (split at spaces) and runs it: Python's repr of ("build failed", the
 # last 2000 characters of stderr), or of what the program did (repr-run).
+# No word goes through the SSA form (L2_LOOP_WORDS=0): the cache writes all.
 word sc-build
     with nm nmn e en f fn in
         l2s nm @ nmn @ scratch-path cmd_arg "-o" cmd_arg e @ en @ scratch-path cmd_arg "--no-cache" cmd_arg
-        f @ fn @ args run
+        f @ fn @ args "L2_LOOP_WORDS" "0" cmd_env run
         code if 2000 build-failed ret end
         e @ en @ scratch-path run-exe
     end

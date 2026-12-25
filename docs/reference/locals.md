@@ -164,7 +164,7 @@ program that sets GS for something of its own, or that loads (dlopen) an L2 libr
 that starts threads. Other scopes cost nothing
 beyond their defers' code. `r@` in a loop body with such a
 frame reads the frame, not the counter: name the index (`for i in`). An -O3 build
-compiles a word with a linked scope as -O2 does (the default one, a word with loops). Compile-time code has no defer.
+keeps a word with a linked scope out of its SSA form (so do the default and an -O2 one). Compile-time code has no defer.
 `gen_free` of a generator suspended in a scope runs the scope's defers too, and so does
 `task_free` of an async.sl task that waits or has yielded, so a call of `gen_yield` or
 `yield` counts as one that may throw.

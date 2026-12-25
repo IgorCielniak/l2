@@ -214,7 +214,8 @@ The compiler has a default and four levels. This is the first version at each of
   words in the place of their calls.
 - The default is `-O1`, but the words with loops, and those they call there, are compiled as at `-O3`:
   a program spends its time in them, and few words are of this kind.
-- `-O2` does what `-O1` does with larger words too.
+- `-O2` is the default with larger words put in the place of their calls, and more words with loops
+  compiled as at `-O3`.
 - `-O3` looks at every word as a whole. Values stay in registers through its loops, and are handed
   over in registers from word to word. The compile takes longer.
 
@@ -768,7 +769,7 @@ its arguments in registers, and how many values had to go to memory ("spilled").
 - A difference below a few percent is noise.
 
 The compiler's own benchmarks do it this way. `./build.sh bench_runtime` makes a tool that builds the
-programs in `tools/bench/runtime/` and compares two sets of options, `--flags=-O3 --vs-flags=-O2`, or
+programs in `tools/bench/runtime/` and compares two sets of options, `--flags=-O3 --vs-flags=-O1`, or
 two checkouts, `--ab ../other`.
 
 ## When the compile is slow

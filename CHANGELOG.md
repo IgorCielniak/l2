@@ -7,7 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
-- Without an `-O` the words with loops are compiled through `-O3`'s SSA form, so a program that spends its time in them runs about as fast as at `-O3` (nbody takes a tenth of the time it took, sorting a fifth); the compiler itself builds 7 % slower, a program of some hundred lines up to 40 ms. `-O1` compiles as the default did.
+- Without an `-O` the words with loops are compiled through `-O3`'s SSA form, so a program that spends its time in them runs about as fast as at `-O3` (nbody takes a tenth of the time it took, sorting a fifth); the compiler itself builds 7 % slower, a program of some hundred lines up to 40 ms. `-O2` does the same with twice as many words. `-O1` compiles as the default did.
 - Fixed: `--word-table` with `-O2` or `-O3` listed the copies of words made for a word's address (`sort_by[cmp]`), and eval failed in the program.
 - lev: results as you type: `gl` on a word, a test or a selected expression (or `:live EXPR`) shows its stack, its output's first line or why it fails beside it, run again after each pause in typing, in a process with a time and a memory limit.
 - lev: a letter typed into a long file that git has takes 1.2 ms, not 7 (22000 lines): git's signs are found anew in the pause.

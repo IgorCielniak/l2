@@ -60,7 +60,7 @@ in a long command. `argparse.sl` and the tools read their options in the same wa
 2. Macros and rewrites change them, and compile-time code runs, while the parser reads.
 3. The stack effects and kinds are checked.
 4. The words are optimized, and assembly is made of them; at `-O3` each word goes through
-   an SSA form first, by default the words with loops.
+   an SSA form first, by default and at `-O2` the words with loops.
 5. The compiler's own assembler makes machine code of it, and writes the executable.
 6. The compiler's own linker adds C libraries, or makes a library.
 
@@ -73,7 +73,7 @@ in a long command. `argparse.sl` and the tools read their options in the same wa
 |---|---|
 | no `-O` (the default) | as `-O1`, with the words the program is likely to spend its time in, those with loops, compiled through the SSA form of `-O3` ([below](#what-the-default-level-does)) |
 | `-O1` | constant folding, the peephole rules, unrolling of short constant loops, the stack cache (values kept in registers within a word), inlining of small `:asm` words and of words of up to 6 operations at their calls, and the pass over the assembly |
-| `-O2` | as `-O1`, but words of up to 16 operations are inlined, and a call with a constant on top inlines a word of up to 32 operations, where the constant folds into its code; a call with a known quotation on top (`&cmp quot sort_by`, `q( ... ) sort_by`) calls a copy of the word that calls the quotation's word directly, and so does a call with a word's address on top (`&cmp each_pair`) of a word that runs it with `call` |
+| `-O2` | as `-O1`, but words of up to 16 operations are inlined, and a call with a constant on top inlines a word of up to 32 operations, where the constant folds into its code; a call with a known quotation on top (`&cmp quot sort_by`, `q( ... ) sort_by`) calls a copy of the word that calls the quotation's word directly, and so does a call with a word's address on top (`&cmp each_pair`) of a word that runs it with `call`; the words with loops go through the SSA form as by default, about twice as many of them |
 | `-O3` | as `-O2`, with each word compiled through an SSA form: values in registers across the whole word, register calls between such words (below) |
 | `-O0` | none of `-O1`'s optimizations, except that small `:asm` words are still inlined (`--no-auto-inline` stops that too); the stack-effect and extern checks stay on |
 | `--fast-build` | the quickest compile: no optimization at all, not even inlining of `:asm` words, and no stack-effect or extern argument checks |
@@ -85,17 +85,19 @@ those called in one (a word that runs a word's address counts as a loop around i
 It takes the ones with a loop of their own first, then those with more loops around
 their calls, then the small ones called from many places, until it has 4 percent of
 the program's operations, or 10000 in a small program: there most often every word that
-qualifies. These words go through the SSA form that `-O3` gives every word (the next
+qualifies. `-O2` does the same with 8 percent, or 20000. These words go through the
+SSA form that `-O3` gives every word (the next
 section), with words of up to 32 operations inlined into them; the others are compiled
-as at `-O1`. A program that spends its time in loops runs about as fast as at `-O3`.
+as at `-O1`, or with `-O2`'s own inlining. A program that spends its time in loops runs about as fast as at `-O3`.
 The compile takes longer than at `-O1`: up to 40 ms for a program of some hundred
-lines, less than a tenth for a large one.
+lines, less than a tenth for a large one. `-O2` takes a little longer still, and `-O3`,
+which gives every word the form, two to four times as long for a large program.
 
 The choice depends on the program's text alone, so the same source gives the same
-output. All words are compiled as at `-O1`
+output. No word goes through the form
 
-- when an `-O` is given, on the command line or in a `flags` line: `-O1` is the way
-  to turn this off;
+- at `-O1` or `-O0`, on the command line or in a `flags` line: `-O1` is the way to turn
+  this off;
 - with an option that checks, traces or measures the words as they are written:
   `--debug`, `--check-dstack`, `--check-rstack`, `--check-overflow`,
   `--crash-handler`, `--no-stack-check`, `--coverage`, `--profile`, `--leak-check`,
@@ -133,7 +135,7 @@ many cells it takes and leaves), or for the C function it calls (an `extern`; a
 variadic one with its count of extra arguments a constant). A call of a word whose
 effect is not known (`call` of an address, a word whose code leaves a number of cells
 not known, `pick` or `rpick` at a depth not known) writes them back too, and the code
-after it works where the call left `r12`, as at `-O2`; so does the code after a join
+after it works where the call left `r12`; so does the code after a join
 where the ways in leave the stack at different depths (a loop that leaves a cell each
 round). `jmp` writes the stacks back and jumps (a word ending in one is not inlined);
 `r>`, `r@` and `rpick` reach the caller's return stack cells where `r13` is, and a
@@ -151,7 +153,7 @@ and no such call is in a loop), and its call in tail position is a jump. A word 
 (one that takes the address of its own code with `get_addr`, ways into a join with
 return stacks or `with` blocks that differ, a guard that returns, a list literal of
 a number of values not known, a syscall whose number or count is not known) is
-compiled as at `-O2` (and under `--debug` every word is compiled as at `-O0`); `--o3-fallbacks` lists
+compiled as `-O2` compiles a word without a loop (and under `--debug` every word is compiled as at `-O0`); `--o3-fallbacks` lists
 those words, with file, line and reason, `--ir-report` says what came of every word, and `--dump-ir` prints the form with the registers
 given out.
 

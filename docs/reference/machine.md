@@ -146,8 +146,8 @@ xmm n, result n in xmm n). Its usual
 entry, which everything else calls, follows the rules above and moves the cells in
 and out. `--ir-report` says which words have one.
 
-What is said here of `-O3` holds without an `-O` too for the words with loops, which the
-default level compiles through the same form
+What is said here of `-O3` holds without an `-O` and at `-O2` too for the words with
+loops, which those levels compile through the same form
 ([compiler.md](../compiler.md#what-the-default-level-does)); `-O1` keeps every word on the stacks.
 
 At `-O3` doubles stay in xmm registers from one operation to the next: the results of

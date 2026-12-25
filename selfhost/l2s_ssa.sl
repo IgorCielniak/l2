@@ -2546,7 +2546,7 @@ word ssa-def-make
             n 0 == if 1 else p.kind@ 4 != end if
                 100 d.l2s_refused!
             end
-            # (the default level: a large word it does not write is only called)
+            # (the default level, -O2: a large word it does not write is only called)
             n 400 > if e hot-only? if 101 d.l2s_refused! d ret end end
             p n ssa-aliases
             ssa-mn 0 ! ssa-mskip 0 ! ssa-mdrop 0 ! ssa-mguard 0 ! ssa-mgcopy 0 !
@@ -3151,15 +3151,15 @@ end
 
 # ---- The form at work: each definition's code -----------------------------
 
-# ---- The default level's words with loops --------------------------------------
+# ---- Words with loops: the default level and -O2 --------------------------------
 #
-# Without an -O the form writes the words the program is likely to spend its
+# Without an -O, and at -O2, the form writes the words the program is likely to spend its
 # time in, the stack cache the rest (hot-plan, once the optimizer's passes are
 # done).  A word's heat is the most loops around a call of it, over the ways
 # from main; the words with a loop, of their own or around their calls, are
 # taken until their ops reach the budget: HOT_SHARE percent of the program's,
-# HOT_OPS at least.  Of a word of the default level the form copies up to
-# HOT_COPY ops into another.  L2_LOOP_WORDS=OPS is a budget to test with (0:
+# HOT_OPS at least (at -O2 HOT_SHARE2 and HOT_OPS2).  Of a word the form copies
+# up to HOT_COPY ops into another.  L2_LOOP_WORDS=OPS is a budget to test with (0:
 # no word).
 
 global hot-tab          # by entry number: 1 a word the form writes, 2 one another
@@ -3197,14 +3197,17 @@ end
 const HOT_MAX 6         # the most loops counted
 const HOT_OPS 10000
 const HOT_SHARE 4
+const HOT_OPS2 20000
+const HOT_SHARE2 8
 const HOT_COPY 32
 
 #hot-build? [*] -> [* | flag:flag]
-# The default level (no -O given) of a program's plain build: not with an
+# The default level (no -O given) or -O2 of a program's plain build: not with an
 # option that checks, traces or measures the words as they are written, nor
 # the library's eval.
 word hot-build?
-    opt-olev @ hot-off @ or opt-o3 @ or opt-nopass @ or opt-noai @ or opt-debug @ or if 0 ret end
+    opt-o2 @ not if opt-olev @ hot-off @ or if 0 ret end end
+    opt-o3 @ opt-nopass @ or opt-noai @ or opt-debug @ or if 0 ret end
     opt-cov @ opt-prof @ or opt-leak @ or opt-annot @ or opt-rs @ or opt-ds @ or if 0 ret end
     opt-ch @ opt-ov @ or opt-nofx @ or opt-ir @ or opt-cfg @ or if 0 ret end
     rc-from @ text-floor @ or if 0 ret end
@@ -3332,7 +3335,9 @@ end
 #hot-budget [* | nops:int] -> [* | n:int]
 # The most ops of the words taken, of a program of nops.
 word hot-budget
-    "L2_LOOP_WORDS" drop c-getenv dup if nip c-atoi else drop HOT_SHARE * 100 / HOT_OPS max end
+    "L2_LOOP_WORDS" drop c-getenv dup if nip c-atoi else
+        drop opt-o2 @ if HOT_SHARE2 * 100 / HOT_OPS2 max else HOT_SHARE * 100 / HOT_OPS max end
+    end
 end
 
 #hot-pick [* | p:HotPlan] -> [* | n:int]
@@ -3366,7 +3371,7 @@ word hot-pick
 end
 
 #hot-plan [*] -> [*]
-# The default level's words for the form chosen.
+# The words for the form chosen, at the default level and -O2.
 word hot-plan
     0 hot-tab!
     hot-build? not if ret end
@@ -3462,7 +3467,7 @@ end
 #ssa-on? [*] -> [* | flag:flag]
 # The SSA form writes definitions' code: at -O3 of an optimized plain
 # build (not -O0, --no-peephole, --no-auto-inline or the debug build)
-# each, without an -O those hot-plan chose.
+# each, without an -O and at -O2 those hot-plan chose.
 word ssa-on?
     opt-o3 @ not if hot-tab @ 0 != ret end
     opt-o0 @ opt-noai @ or if 0 ret end

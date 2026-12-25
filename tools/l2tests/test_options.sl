@@ -332,9 +332,10 @@ test "without a loop the default is -O1 (and -O2)"
     straight-prog "" asm-of straight-prog "-O2" asm-of assert-str=
 end
 
-test "words with loops go through the SSA form at the default level: not at -O1, nor with an option that checks, traces or measures"
+test "words with loops go through the SSA form at the default level and -O2: not at -O1, nor with an option that checks, traces or measures"
     opt-prog "" asm-of opt-prog "-O1" asm-of assert-str!=
     opt-prog "" asm-of opt-prog "" asm-of assert-str=
+    opt-prog "-O2" asm-of "L_ir" count-lines-with 0 assert>
     "--crash-handler\n--check-overflow\n--check-dstack\n--check-rstack\n--no-stack-check\n--coverage\n--profile\n--annotate-asm\n--no-peephole\n--no-auto-inline"
     '\n' split_char
     let opts in
@@ -343,6 +344,7 @@ test "words with loops go through the SSA form at the default level: not at -O1,
             let a an in
                 opt-prog a an asm-of opt-prog a an " -O1" str_cat asm-of
                 let x xn y yn in x xn y yn streq not if a an "" assert-str= end end
+                opt-prog a an " -O2" str_cat asm-of "L_ir" count-lines-with 0 assert=
             end
         end
     end
@@ -350,6 +352,7 @@ end
 
 test "a flags line's level is the program's"
     opt-prog "flags -O1\n" 2swap str_cat "" asm-of opt-prog "-O1" asm-of assert-str=
+    opt-prog "flags -O2\n" 2swap str_cat "" asm-of opt-prog "-O2" asm-of assert-str=
 end
 
 #dbg-prog [*] -> [*, addr | len]

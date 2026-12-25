@@ -374,9 +374,9 @@ how).
 that its hand-written cases do not cover) are in `selfhost/l2s_ssa_c.sl`,
 translated once from the C compiler and edited by hand since.
 
-Without an `-O` the words with loops go through the form too, as many as a budget of
+Without an `-O`, and at `-O2`, the words with loops go through the form too, as many as a budget of
 operations allows (`hot-plan` in `selfhost/l2s_ssa.sl`: 4 percent of the program's, 10000
-at least). `L2_LOOP_WORDS=OPS` in the environment sets another budget to test with: 0 for
+at least; at `-O2` 8 percent and 20000). `L2_LOOP_WORDS=OPS` in the environment sets another budget to test with: 0 for
 none, a small one so that words of both kinds call each other, a large one for every
 word with a loop or called in one.
 
@@ -445,8 +445,8 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
   another checkout, each timed with its own `selfhost/l2s`
   (`./build.sh bench`; CI runs both on a pull request,
   against its base).
-- `build/bench_runtime --flags=-O3 --vs-flags=-O2`: the run time
-  of the programs `l2s -O3` builds against `-O2` (CI fails a program more than
+- `build/bench_runtime --flags=-O3 --vs-flags=-O1`: the run time
+  of the programs `l2s -O3` builds against `-O1` (CI fails a program more than
   10% slower with `-O3`).
 - `build/bench_history record` and `build/bench_history trend`
   (`./build.sh bench_history`, `tools/bench_history.sl`): one run of the compile

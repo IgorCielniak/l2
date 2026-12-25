@@ -1963,17 +1963,19 @@ end
 #flags-push [*, sl | c] -> [* | sl]
 # Adds --flags for the case: without an -O1, -O2 or -O3 for a
 # --fast-build case (it compiles without optimizations; the compiler
-# refuses both).  A case whose assembly is compared is built with -O1,
+# refuses both), and without --pie for one that builds an object or a
+# library (--pie is a program's).  A case whose assembly is compared is built with -O1,
 # whose code its files hold.
 word flags-push
     with sl c in
         g_flags @ strlist_len 0 == if c @ asm-case? if sl @ "-O1" strlist_push sl swap ! end end
         c @ Case.cargs@ "--fast-build" strlist_index_of 0 >=
-        let fast in
+        c @ Case.cargs@ "--artifact" strlist_index_of 0 >=
+        let fast lib in
             g_flags @ strlist_len for
                 g_flags @ g_flags @ strlist_len r@ - strlist_get
                 let a n in
-                    fast a n "-O" starts_with? and a n "-O0" streq not and not if
+                    fast a n "-O" starts_with? and a n "-O0" streq not and lib a n "--pie" streq and or not if
                         sl @ a n strlist_push sl swap !
                     end
                 end

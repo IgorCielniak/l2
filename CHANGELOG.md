@@ -2510,6 +2510,10 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- lev, text.sl: Ctrl-R after `u` goes back the way `u` came, also when another branch of the
+  undo tree is newer (it took the newest one).
+- libl2: without address space for its session (`ulimit -v`) an eval fails with an error; it
+  crashed.
 - lev: `J` in visual mode joined the file's first lines, not the selected ones; a count before
   `r`, `m` or `q` stayed for the next command (`2rx` then `d$` took a line too many); a count
   before `o` or `O` repeats all the lines typed, not the last; a command on lines past the last

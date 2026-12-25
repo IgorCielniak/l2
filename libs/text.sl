@@ -835,7 +835,10 @@ word tb_delete let tb pos n in tb pos n "" tb_replace end end
 word tb_group_begin
     let tb in
         tb 72 + @ if ret end
-        tb 56 + @ __tb_node
+        # (while it is open its redo child is the one its parent had, for a
+        # group that ends with no change)
+        tb 56 + @ dup 24 + @ swap __tb_node
+        dup 24 + rot !
         __tb_counter dup @ 1 + ! __tb_counter @ over 32 + swap !
         dup tb 56 + swap ! tb 72 + swap !
     end
@@ -854,10 +857,12 @@ word tb_group_end
                 g @
                 let parent in
                     parent 8 + @ da_pop 2drop
-                    parent 8 + @ dup da_len 0 > if da_last else drop 0 end parent 24 + swap !
+                    parent 24 + g 24 + @ !
                     tb 56 + parent !
                 end
                 g __tb_free_edits g 8 + @ da_free g hfree
+            else
+                g 24 + 0 !
             end
         end
     end

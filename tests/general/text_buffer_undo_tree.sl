@@ -45,6 +45,10 @@ word main
             ls da_free
         end
         tb base @ 3 + tb_undo_time 0 > puti cr
+        # (undone, a group with no change, redone: the branch it was on)
+        tb base @ 2 + tb_undo_goto drop tb tb_undo drop
+        tb tb_group_begin tb tb_group_end
+        tb tb_redo drop tb show
         tb tb_free
     end
     0

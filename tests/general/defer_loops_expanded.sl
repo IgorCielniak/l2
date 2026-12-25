@@ -11,6 +11,7 @@ import gen.sl
 
 macro thrice () `3 for` emit ;
 macro five () `5 let v in` emit ;
+macro told (n body) `$n let told in defer told puti end $body end` emit ;
 
 #two [*] -> [*]
 word two 1 gen_yield 2 gen_yield end
@@ -29,6 +30,15 @@ word leaves
         end
         -1
     end
+end
+
+#clears [*] -> [*]
+# The defer's arena-scope read again at the ret, in the range's own macro.
+word clears
+    told 0 `
+        defer arena-scope arena_current 0 != puti end end
+        2 9 range i in i puti i 3 == if ret end end
+    `
 end
 
 word main
@@ -53,5 +63,6 @@ word main
         arena-scope arena_current 0 != puti i 1 == if break end end
     end
     arena_current puti cr
+    clears arena_current puti cr
     0
 end

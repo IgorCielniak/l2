@@ -115,9 +115,11 @@ end
 
 #check-seed [* | seed] -> [*, addr | len]
 # Makes the seed's program and tries it at each level: "" or how it fails.
+# (Its cases end soon enough one by one, but not always after each other.)
 word check-seed
     let seed in
         seed CASES ff-program
+        ff-ok? not if "" ret end
         levels ';' split_char let sl in
             sl strlist_len for i in
                 sl i strlist_get 2dup try-level

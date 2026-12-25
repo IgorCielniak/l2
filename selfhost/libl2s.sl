@@ -1868,10 +1868,22 @@ word read-eval-file
     end
 end
 
+#in-default [*, a, n | q] -> [* | fnptr]
+# The word q run in the default context: what l2_compile and
+# l2_jit_from_asm make there stays when an l2_ctx used before is freed.
+word in-default
+    cur-ctx @ let q c in
+        0 ctx-switch
+        q call
+        c ctx-switch
+    end
+end
+
 #libcompilefn [*, a | n] -> [* | fnptr]
 # l2_compile's: the text compiled, its code's address (0:
 # an error); the code runs on the stack of the one who calls it.
-word libcompilefn
+word libcompilefn &compile-fn in-default end
+word compile-fn
     lib-init
     "<eval>" lib-compile
     not if drop 0 end
@@ -1880,7 +1892,8 @@ end
 #libjit [*, a | n] -> [* | fnptr]
 # l2_jit_from_asm's: the assembly placed in the code region
 # (0: it cannot be assembled).
-word libjit
+word libjit &jit-asm in-default end
+word jit-asm
     lib-init
     code-next @ code-end code-next @ -
     oa-resolver @

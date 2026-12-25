@@ -13175,6 +13175,7 @@ global dfb-tab      # the defers' bodies to check (DeferBody)
 global dfb-n
 global dfb-cap
 global dfr-rep      # the text read is ct-scope-on-exit's tokens
+global dfr-end      # the end of the text the defer's body read now is in
 
 #dfr-find [*, from:ptr, to | end:ptr] -> [* | at:ptr]
 # Where the word `defer` (white space around it) is first from..to-1 in
@@ -13648,10 +13649,11 @@ end
 
 #dfr-seen? [* | scope:Scope] -> [* | flag:flag]
 # The token is in the source, or in the expansion the scope's code is in:
-# read by the scope's scan, and there as long as the scope is open.
+# read by the scope's scan, and there as long as the scope is open; or in
+# the text of a defer's body, read again where another expansion leaves.
 word dfr-seen?
     mdepth @ 0 == sb-text? or if drop 1 ret end
-    Scope.end@ src-end @ ==
+    Scope.end@ src-end @ == src-end @ dfr-end @ == or
 end
 
 #dfr-site [*] -> [*]
@@ -13857,8 +13859,8 @@ end
 word dfr-expand
     dfr-rec
     dup Defer.close@ 1 == if drop "arena_scope_close" dfr-call ret end
-    LexState.size halloc tok-count @ blk-type @ nlocals @ sb-pa @ sb-pe @ dfr-rep @
-    let r:Defer sv otc obt onl opa ope orp in
+    LexState.size halloc tok-count @ blk-type @ nlocals @ sb-pa @ sb-pe @ dfr-rep @ dfr-end @
+    let r:Defer sv otc obt onl opa ope orp oen in
         sv lex-save
         r.close@ if
             # (read as the source's text: a scope in it is scanned as one)
@@ -13867,6 +13869,7 @@ word dfr-expand
         else
             r.at.addr lex-load
         end
+        src-end @ dfr-end!
         tok-count r.tokens@ !
         r.locals@ onl dfr-hide
         blk-type 8 !
@@ -13882,7 +13885,7 @@ word dfr-expand
         # (what its immediate words injected is not there the next time)
         r.tokens@ tok-count @ pl-forget
         sv lex-load sv hfree
-        sb-pa opa ! sb-pe ope ! orp dfr-rep!
+        sb-pa opa ! sb-pe ope ! orp dfr-rep! oen dfr-end!
         tok-count otc ! blk-type obt !
     end
 end

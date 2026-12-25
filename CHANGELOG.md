@@ -2499,6 +2499,19 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- `regex_find_all` and `regex_split` find what Python's do after a match of nothing:
+  another way to match at the same place counts (`[a-c]??` in `bb.` gives "", "b", "",
+  "b", "", "", and gave only empty ones).
+- An `arena-scope` in a `defer` of a block given to a macro builds when a `ret` in
+  another expansion (a `range` loop's body) runs the defer.
+- `f>str_g` gives all of up to 40 digits of a number below 1 (it cut the last three).
+- `-O3`: a loop's value could be wrong after a branch in it when many values were in use;
+  and a word with a `get_addr` (`setjmp`) and a `jmp` lost its frame at the `jmp`: it is
+  compiled as at `-O2`.
+- l2s runs without `/proc` (it ended in a memory fault).
+- The functions `l2_compile` and `l2_jit_from_asm` return stay when an `l2_ctx` used
+  before is freed: they were made in the context used last, not in the default one, and
+  went with it.
 - l2s's nasm (`--backend nasm`, or where its own assembler declines) pads an `align` in
   code with long nops, as l2c's: it ran without smartalign (`alignmode p6`), so the code
   of an `-O3` program had runs of one-byte nops where l2c's has one long one.

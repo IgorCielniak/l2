@@ -1604,9 +1604,11 @@ word run-gen
                 use r-use! ufb r-use-fb! up r-use-up!
                 ar r-arena! top r-top! closing r-closing!
                 r-st @ R_CLOSE == if 0 r-st! end
-                r-st @ R_GONE == if
+                # (a generator further out may be the one given up)
+                r-st @ R_GONE == r-gone-rec @ rec == and if
                     nd0 r-nd!
                     r-gone @ r-st!
+                    r-st @ R_CLOSE == if 1 r-closing! end
                     loop-end? drop
                 end
                 rec hfree
@@ -1616,6 +1618,7 @@ word run-gen
 end
 
 global r-gone                           # how the loop's body ended that gave its generator up
+global r-gone-rec                       # and which loop's that is
 
 #run-yield [* | v] -> [*]
 word run-yield
@@ -1631,8 +1634,11 @@ word run-yield
         fb r-fb!
         0 r-closing!
         r-st @ R_CONT == if 0 r-st! end
+        # (R_CLOSE: the body is in a generator that is ended)
+        r-st @ dup 0 != swap R_BREAK != and r-st @ R_CLOSE <= and if
+            r-st @ r-gone! up r-gone-rec! R_GONE r-st!
+        end
         r-st @ R_BREAK == if R_CLOSE r-st! 1 r-closing! end
-        r-st @ dup 0 != swap R_CLOSE < and if r-st @ r-gone! R_GONE r-st! end
     end
 end
 

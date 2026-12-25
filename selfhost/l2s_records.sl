@@ -229,8 +229,8 @@ end
 struct AsmDecl
     field nins int
     field nouts int
-    field ins OperandIn 16
-    field outs OperandOut 16
+    field ins OperandIn*    # its operands (ad-in and ad-out)
+    field outs OperandOut*
     field ssa ptr           # the text -O3's SSA form reads (a string's record; 0:
                             # the word's)
     field flags int         # 1 an xmm register, 2 a register entry wr_NAME written
@@ -242,6 +242,14 @@ struct AsmDecl
     field ra int            # -O3's record of a call (ssa-decl-ra; 0: not made, -1:
                             # none)
 end
+
+#ad-in [*, k:int | rec:AsmDecl] -> [* | operand:OperandIn]
+# Its input k.
+inline word ad-in AsmDecl.ins@ swap OperandIn.[] end
+
+#ad-out [*, k:int | rec:AsmDecl] -> [* | operand:OperandOut]
+# Its output k.
+inline word ad-out AsmDecl.outs@ swap OperandOut.[] end
 
 # A local of a with or let block being read (locals).
 struct Local
@@ -375,6 +383,7 @@ struct AliasName
     field private int
     field prefix ptr        # what is put before it (length 0: nothing)
     field prefix_len int
+    field next AliasName*   # the next with a prefix in its chain (ns-chains)
 end
 
 # A definition's body for compile-time code (its entry's ct).

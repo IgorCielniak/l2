@@ -174,6 +174,21 @@ test "compile-time code runs after a thousand evals whose compile-time code fail
     out "0 6\n" assert-str=
 end
 
+test "what a failed eval left open does not reach the next one's text"
+    # (the locals of a let not closed were seen by the next definitions: b
+    # took a's cell for the word a; and each block left open counted, until
+    # no definition with one more could be read)
+    "    ev(\"import except.sl\");
+    if (!freopen(\"/dev/null\", \"w\", stderr)) return 1;
+    if (!ev(\"word q let a in\")) return 2;
+    run(\"word a 7 end word b a end b\");
+    for (int i = 0; i < 70000; i++) if (!ev(\"word q 3 for with x in x defer\")) return 3;
+    run(\"word c let x in defer x end x 1 + end end 4 c +\");
+    run(\"word d 0 5 for i in i 3 == if break end i + end end d\");
+" evals
+    out "0 7\n0 9\n0 3\n" assert-str=
+end
+
 test "failing evals keep little memory"
     # (the ops of the definition an error came in stayed, 2 KB each)
     "cc" have? not if "needs cc" skip-test end

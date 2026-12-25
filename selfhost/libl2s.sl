@@ -1311,6 +1311,49 @@ word ct-back
     end
 end
 
+# The parser's state: what an error leaves in the middle (the blocks, scopes,
+# loops and locals open, the definition read, the text); put back when a
+# compile fails.
+
+const PARSE_CELLS 72        # room for parse-cells' cells
+
+#parse-cell [*, buf:ptr, cell | keep] -> [*, buf':ptr | keep]
+# The cell kept at buf, or put back from it.
+word parse-cell
+    let buf cell keep in
+        keep if buf cell @ ! else cell buf @ ! end
+        buf 8 + keep
+    end
+end
+
+#parse-cells [*, buf:ptr | keep] -> [*]
+# Each cell of the state kept in buf (keep 1), or put back from it (0).
+word parse-cells
+    # (where it reads)
+    cur swap parse-cell src-end swap parse-cell lineno swap parse-cell file swap parse-cell
+    tok swap parse-cell tok-len swap parse-cell tok-line swap parse-cell tok-pc swap parse-cell
+    mdepth swap parse-cell mfloor swap parse-cell lexscan swap parse-cell chain-line swap parse-cell
+    # (the definition and its locals, labels and macros)
+    cur-def swap parse-cell in-rword swap parse-cell defining swap parse-cell cur-mac-n swap parse-cell
+    mb-live swap parse-cell nlocals swap parse-cell floor swap parse-cell lab-n swap parse-cell
+    lab-floor swap parse-cell lab-x swap parse-cell lst-n swap parse-cell tail-n swap parse-cell
+    prio swap parse-cell prio-set swap parse-cell last-entry swap parse-cell pres swap parse-cell
+    # (its blocks, loops and scopes)
+    ctl-n swap parse-cell ctl-base swap parse-cell blk-type swap parse-cell wdepth swap parse-cell
+    loop-ctl swap parse-cell loop-depth swap parse-cell cont swap parse-cell brk swap parse-cell
+    dfr-n swap parse-cell dsc-n swap parse-cell dsc-word swap parse-cell loop-dsc swap parse-cell
+    dfb-n swap parse-cell dfr-rep swap parse-cell dfr-end swap parse-cell top-ctl swap parse-cell
+    top-eval swap parse-cell top-cnt swap parse-cell
+    # (its loops as the code's reader knows them, and the copies of inline
+    # words)
+    li-n swap parse-cell li-floor swap parse-cell li-dflr swap parse-cell li-svn swap parse-cell
+    li-nlab swap parse-cell li-lflr swap parse-cell li-rd swap parse-cell li-unk swap parse-cell
+    li-dead swap parse-cell li-used swap parse-cell li-kept swap parse-cell inl-on swap parse-cell
+    inl-end swap parse-cell inl-wd swap parse-cell inl-dep swap parse-cell cli-n swap parse-cell
+    cli-floor swap parse-cell cli-kept swap parse-cell
+    2drop
+end
+
 # ---- An eval ---------------------------------------------------------------
 
 #lib-compile [*, a, n, name-a | name-n] -> [*, run | flag]
@@ -1321,8 +1364,8 @@ word lib-compile
     ev-flen swap ! ev-fname swap ! ev-n swap ! ev-a swap !
     ev-mark
     ev-plain @ rc-off swap !
-    OpenMarks.size halloc CtMarks.size halloc let m cm in
-        m open-marks cm ct-marks
+    OpenMarks.size halloc CtMarks.size halloc PARSE_CELLS 8 * halloc let m cm pm in
+        m open-marks cm ct-marks pm 1 parse-cells
         lib-compiling @
         lib-compiling 1 !
         1 lib-guard
@@ -1334,10 +1377,11 @@ word lib-compile
         else
             m open-back
             ev-rollback
+            pm 0 parse-cells
             cm ct-back
             ev-failed 1 !
         end
-        m hfree cm hfree
+        m hfree cm hfree pm hfree
     end
 end
 

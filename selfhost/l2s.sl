@@ -55313,8 +55313,8 @@ word repl-run
                     qa qn rp-send
                     0 qn! continue
                 end
-                qn ct-alloc
-                let ba in
+                ct-free @ qn ct-alloc
+                let mark ba in
                     qa ba qn copy-bytes
                     qn
                     let bn in
@@ -55323,6 +55323,9 @@ word repl-run
                             ba bn repl-eval
                             ba bn rp-record
                             ba bn rp-autostack
+                        else
+                            # (it failed, in its process: nothing of it stays)
+                            mark ct-give-back
                         end
                     end
                 end

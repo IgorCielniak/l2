@@ -2527,6 +2527,9 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- libl2: after an eval that failed with a `let`, loop or `defer` block open, the locals of that
+  block were still seen: a later definition could read one in place of a word of that name and
+  give a wrong value; and after 65536 such evals no definition with a block could be read.
 - regex: a pattern of some thousand bytes (lev's `*` on a very long word) overran the return
   stack; now only nesting counts, and over 200 deep it is refused with an error. A turn of a
   bounded repetition (`{,2}`) that matched nothing is the last one, as in Python.

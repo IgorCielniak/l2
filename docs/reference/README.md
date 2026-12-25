@@ -41,6 +41,7 @@ rules. Each chapter can be read alone.
 - [Core runtime words](core_words.md): the words every program has.
 - [Standard library modules](stdlib.md): what each module of `stdlib/` is for.
 - [Build scripts](build.md): `l2 build` and the words of `build.sl`.
+- [Fuzzing](fuzz.md): `l2 fuzz` finds inputs that make a word fail.
 
 ## Finding a word
 

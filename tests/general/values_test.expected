@@ -1,0 +1,16 @@
+every kind was drawn
+1001 "aaaaz" find_z
+Point.size alloc as Point let p in
+        p 12 Point.pos.y!
+        p "" let _s:str in p _s.ptr Point.name! p _s.len Point.name_len! end
+        p 1.5 Point.w!
+        p -7 move
+    end
+p = Point, p.pos.x = 0, p.pos.y = 99, p.name = "", p.next = 0, p.w = 1.5, k = -7
+-1
+0
+abc
+0
+0
+"a \"q\" \\ \n"
+"\\xff\\x00z" str_unescape drop

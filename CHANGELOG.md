@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 fuzz FILE WORD`: finds inputs that make a word crash, leave the wrong number of cells, use memory wrongly, hang or end the program, from the kinds in its effect comment, thousands a second and led by the code they reach; the failure is made small and printed as a call, `--save` makes a test of it. `l2 fuzz --same OLD NEW FILE` finds inputs for which two words differ.
+- values.sl: values of any kinds as a library: drawn, changed, built in memory whose end is guarded, made smaller while something still fails, and written as L2 source.
+- test.sl: in a program built with `--check-memory` a test fails when that reports an error.
 - `ct-program-point-blocks`: a plugin's points (`ct-program-point-code`) also at the start of each block of the code, so the ways through one line are told apart.
 - `token-comment` also takes a token of `token-from-origin`: the comment above any definition is `NAME handle ct-def-place token-from-origin token-comment`.
 - Fixed: `flags "--check-memory"` in a file did not link (`__l2_crash_word not defined`), and `=full` there did not check the accesses.

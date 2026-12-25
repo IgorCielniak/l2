@@ -4,6 +4,7 @@ Modifiers of your own, such as `inline` and `must-use` are. (Part of the [langua
 reference](README.md).)
 
 - [`modifiers.sl`](#modifierssl)
+- [Promises: `never.sl`](#promises-neversl)
 - [Worked examples](#worked-examples)
 
 A modifier of your own is a name written next to a definition, as `inline` or
@@ -132,6 +133,99 @@ modifiers (`inline`, `preserve`, `priority`, `noinline`, `noreturn`,
 written with the API, as `control.sl` writes `if` and the loops: a program builds
 to the same code with the same messages either way
 (`tools/l2tests/test_modifiers_builtin.sl` builds the corpus so).
+
+## Promises: `never.sl`
+
+`import never.sl` gives modifiers that promise what a word does not do, at any depth of
+its calls. A broken promise is a compile error.
+
+| Written | Promise |
+|---|---|
+| `no-alloc` | the word takes no memory |
+| `never WORD` | it does not call WORD (a word, not a macro), nor take its address |
+| `never syscall` | it makes no system call |
+| `trust NAME PROMISE ...` | a line outside the words: NAME (a word or a C function) keeps these promises, on your word; it is not looked into |
+
+They stand before a definition or after its end, several on one, next to `inline`,
+`pure` or `must-use`:
+
+```l2
+import stdlib.sl
+import math.sl
+import never.sl
+
+extern long labs(long n)
+trust labs no-alloc
+trust each_sample no-alloc
+
+no-alloc inline word clamp16 -32768 max 32767 min end
+
+#each_sample [*, buf:ptr, n:int | f:ptr] -> [*]
+# Calls f [* | sample] -> [* | sample] on each.
+word each_sample
+  let buf n f in
+    n for i in buf i 8 * + dup @ f call ! end
+  end
+end
+
+word loud 20000 * clamp16 end no-alloc never syscall
+word level labs end must-use no-alloc
+word render { 1 -2 3 } 8 + dup 3 &loud each_sample @ level end no-alloc
+
+word main render puti cr 0 end
+```
+
+```output
+20000
+```
+
+A broken promise is told at the promise, with the shortest way to the call and the place
+of the last call:
+
+```text
+error[promise-broken]: 'mix_audio' is no-alloc, but takes memory: mix_audio -> push_sample
+-> da_push -> da_reserve -> a_realloc (called at stdlib/dyn_arr.sl:95)
+```
+
+(For `no-alloc` the way ends at the first word known to be an allocator.) A word that
+makes the same promise itself is not looked into from outside: its own promise is.
+One error is told in a compile, with the number of the others.
+
+**What counts.** The source is read, not the program: every branch counts, also one that
+never runs, and `-O0` and `-O3` say the same. The program is the same, byte for byte,
+with the promises and without them.
+
+**What takes memory.** The system calls `mmap`, `mremap`, `brk` (not `0 syscall.brk`, which
+only asks) and `shmat`, a list literal `[ ... ]`, and the allocators of C (`malloc`, `strdup`,
+...). `halloc`, `alloc`, arenas, pools and slabs are found by the system call they
+come to, so an arena's `arena_alloc` counts: it maps a chunk when one is full. If yours never
+fills, say `trust arena_alloc no-alloc`. Giving memory back (`hfree`, `free`) is no
+allocation. The list is at the top of `stdlib/never.sl`.
+
+**Errors and `throw`.** A branch that handles an error is a branch: an allocation there
+breaks the promise. `throw` of a code takes no memory; `throw_msg` and `err_new` make a record with
+`halloc`, so they do. When you accept that, put the failing part in a word of its own (`word no-room "no room" throw_msg end`) and write `trust no-room no-alloc`.
+
+**What cannot be followed** is an error too, `promise-unproved`, which names each such
+word and what to write to vouch for it:
+
+- a call of an address (`call`, `qcall`). An address counts as a call where it is taken:
+  `&f call`, `&f da_each` and `q( ... )` are looked into, so `trust da_each no-alloc` does not
+  hide what `da_each` is given there. An address that comes from elsewhere is yours to know.
+- a C function;
+- an `:asm` body that calls or jumps to an address. Its calls of words, by name or as
+  `w_NAME`, are followed;
+- for `no-alloc`, a system call whose number is not written right before it.
+
+`trust` cannot be said of `call` itself, nor of a word that makes the same promise: give
+the call a word of its own, and trust that.
+
+**What a promise does not say.** It is about calls. A signal handler or another thread
+runs beside the word, the kernel gives a page when it is first written, options such as
+`--check-overflow` add code of their own, and bytes an `:asm` body has with `db` are not read.
+
+In an eval and in the REPL a promise is looked at when its definition is read, so what
+it calls must be there already (`trust` lines too).
 
 ## Worked examples
 

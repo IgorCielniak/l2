@@ -7,7 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
-- Without an `-O` the words with loops are compiled through `-O3`'s SSA form, so a program that spends its time in them runs about as fast as at `-O3` (nbody takes a tenth of the time it took, sorting a fifth); the compiler itself builds 8 % slower. `-O1` compiles as the default did.
+- Without an `-O` the words with loops are compiled through `-O3`'s SSA form, so a program that spends its time in them runs about as fast as at `-O3` (nbody takes a tenth of the time it took, sorting a fifth); the compiler itself builds 7 % slower, a program of some hundred lines up to 40 ms. `-O1` compiles as the default did.
 - Fixed: `--word-table` with `-O2` or `-O3` listed the copies of words made for a word's address (`sort_by[cmp]`), and eval failed in the program.
 - template.sl: templates (generics) as a library: `template Stack(T) ... end` keeps definitions, `make Points Stack(Point)` compiles them for a type, with its kinds, documentation and, by `needs T.eq`, a check that the type has the words used.
 - containers.sl: `Vec`, `Queue`, `Map`, `StrMap`, `Set` and `PriorityQueue` of one type, compiled to the same code as the `da_`, `dq_`, `hm_`, `smap_`, `iset_` and `pq_` words on cells.

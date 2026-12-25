@@ -87,8 +87,9 @@ their calls, then the small ones called from many places, until it has 4 percent
 the program's operations, or 10000 in a small program: there most often every word that
 qualifies. These words go through the SSA form that `-O3` gives every word (the next
 section), with words of up to 32 operations inlined into them; the others are compiled
-as at `-O1`. A program that spends its time in loops runs about as fast as at `-O3`,
-and the compile takes as long as before to within a tenth.
+as at `-O1`. A program that spends its time in loops runs about as fast as at `-O3`.
+The compile takes longer than at `-O1`: up to 40 ms for a program of some hundred
+lines, less than a tenth for a large one.
 
 The choice depends on the program's text alone, so the same source gives the same
 output. All words are compiled as at `-O1`

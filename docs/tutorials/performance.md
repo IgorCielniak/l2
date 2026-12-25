@@ -562,12 +562,12 @@ instruction.)
 
 With `argc 200000 *` rounds, 800 million products:
 
-| | default build | `-O3` |
+| | `-O1` | default, and `-O3` |
 |---|---|---|
-| `dot-1` | 5.4 s | 2.2 s |
-| `dot-4` | 2.0 s | 0.32 s |
+| `dot-1` | 5.3 s | 2.0 s |
+| `dot-4` | 1.8 s | 0.23 s |
 
-At `-O3` a vector stays in its register, as a float does, and the code is that of a C compiler given
+By default in a word with a loop, and at `-O3` everywhere, a vector stays in its register, as a float does, and the code is that of a C compiler given
 the same operations: `tools/bench/runtime/simd_*.sl` and `tools/bench/c` have five programs in both
 languages to compare.
 

@@ -2364,7 +2364,7 @@ word kw-op
         match
             [3] => o pc d nd kw-named
             [1] => d o.a@ kc-literal kw! 1
-            [16] => d o.a@ if K-FLOAT KC-LIT bor else K-PTR end kw! 1
+            [16] => d o.a@ if o.n@ if 0 else K-FLOAT KC-LIT bor end else K-PTR end kw! 1
             [2] => d K-STR KC-LIT bor kw! d 1 + K-STR KC-LIT bor 1 16 shl bor kw! 1
             [12] =>
                 o.a@ o.n@ fx-entry

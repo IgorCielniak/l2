@@ -277,6 +277,8 @@ word same swap end
 word seq 2drop end
 #untold [* | x] -> [* | y]
 word untold 1 + end
+const Eleven 11
+const Same_eleven Eleven
 word main 0 end
 word w " b bn str_cat "\nend\n" str_cat a an build
     end
@@ -293,6 +295,7 @@ test-each "what fits" ( "1 \"hi\" fd_w drop" ) ( "3 let n in n \"hi\" fd_w drop 
     ( "1.5 2.5 f+ 0.0 f< num" ) ( "mk Point.r@ let r in r r f* f>s 2drop end" ) ( "5 untold point" )
     ( "&main addr 'a' num" ) ( "1.5 2.5 * 0.5 < num" ) ( "\"abc\" for dup c@ num 1 + end drop" )
     ( "mk 4 shr 7 % num mk 16 % num mk -16 band addr mk 15 band num 15 mk band num mk 1 bor addr" )
+    ( "Same_eleven 1 + num Eleven num" )
     ( "3 as Fd dup 3 == swap dup == 2drop" ) ( "mk as int num mk as Other other" )
     ( "0 let p in 8 for p if p 8 + @ p! else mk p! end end end" )
     ( "mk let a in a a! 3 let a in a num end end" ) ( "0 0 with a b in a mk ! b a ! b @ @ point end" )

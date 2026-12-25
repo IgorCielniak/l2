@@ -15069,7 +15069,8 @@ word ir_share_slots
             end
             L.loc@ v 3 shl + @ 100 >= if slots v 3 shl + s 1 + ! end
             s n == if n 1 + n! end
-            ends s 3 shl + L.end@ v 3 shl + @ !
+            # (a parameter nothing reads is written all the same, with its block's others)
+            ends s 3 shl + L.end@ v 3 shl + @ L.start@ v 3 shl + @ 1 + max !
             weight s 3 shl + dup @ L.uses@ v 3 shl + @ + 1 + !
             L.loc@ v 3 shl + @ 100 >= if L.loc@ v 3 shl + 100 s + ! else L.saved@ v 3 shl + 1 s + ! end
             i 1 + i!
@@ -17306,7 +17307,9 @@ word ir_moves_early_ok
             end
             0 v!
             while v L.nvals@ < do
-                L v ir_has_loc not if 1 else L.loc@ v 3 shl + @ L.loc@ p 3 shl + @ != end if
+                # (one in the place, or saved in it)
+                L v ir_has_loc not if 1
+                else L.loc@ v 3 shl + @ L.loc@ p 3 shl + @ != L.saved@ v 3 shl + @ 99 + L.loc@ p 3 shl + @ != and end if
                     v 1 + v! continue
                 end
                 L.ranges@ v IntVec.[] r!
@@ -17539,7 +17542,8 @@ word ir_emit_switch
         end
         hi lo - 1 +
         let span in
-            n g_ir_jt_min @ < span 4096 > or span n 4 * > or 0 lo - ir_imm32 not or if
+            # (a span past 2^63 - 1 wrapped: none)
+            n g_ir_jt_min @ < span 1 < or span 4096 > or span n 4 * > or 0 lo - ir_imm32 not or if
                 keys c-free 0 ret
             end
             span 8 * c-xmalloc

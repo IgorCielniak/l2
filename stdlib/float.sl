@@ -1020,22 +1020,23 @@ word __f_text_of
     __f_state @ __f_state 32 + @ over -
 end
 
+#__f_fixed [*, xf:float | prec] -> [*, addr | len]
+# f>str_f's text, prec from 0 to 40 (to 43 for one of f>str_g's, below 1).
+word __f_fixed
+    let x p in
+        __f_begin
+        x __f_special not if x p p __f_put_scaled end
+        x __f_text_of
+    end
+end
+
 #f>str_f [*, xf:float | prec] -> [*, addr | len]
 # The double as C's printf("%.*f") writes it: prec digits after the point
 # (0 to 40; none and no point for 0), rounded to the nearest from the exact
 # binary value (a tie to even), every digit of a large number, and inf or
 # nan (a - before any of them when the sign bit is set).  The text is in a
 # static buffer that the next of these words overwrites.
-word f>str_f
-    0 max 40 min
-    with x p in
-        __f_begin
-        x @ __f_special not if
-            x @ p @ p @ __f_put_scaled
-        end
-        x @ __f_text_of
-    end
-end
+word f>str_f 0 max 40 min __f_fixed end
 
 #f>str [* | xf:float] -> [*, addr | len]
 # f>str_f with 6 digits after the point, as C's printf("%f").
@@ -1127,7 +1128,7 @@ word f>str_g
         __f_state 40 + @
         with e in
             e @ -4 >= e @ p @ < and if
-                2drop x @ p @ 1 - e @ - f>str_f dup
+                2drop x @ p @ 1 - e @ - __f_fixed dup
             else
                 2dup 101 last_index_of_byte
             end

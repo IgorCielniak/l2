@@ -14131,7 +14131,7 @@ end
 # `?ret`, [* | r] -> [* | r]: the word returns r at once when it is
 # negative (`dup 0 < if ret end`, its for loops' counters dropped).
 word compile-qret
-    qx-test 1 compile-ret qx-end
+    qx-test li-rd @ 1 compile-ret li-rd swap ! qx-end
 end
 
 #compile-qfail [*] -> [*]
@@ -16171,6 +16171,36 @@ word control-word?
     end
 end
 
+#compile-break [*] -> [*]
+word compile-break
+    brk @ 0 >= if loop-dsc @ dfr-leave end
+    brk @ 0 >= if
+        wdepth @ loop-depth @ - lg-leaves
+        brk @ lg-fo @ == if lg-fb @ not if brk @ 10 pv-name end 15 lg-op0 lg-fb 1 ! end
+        5 brk @ lg-lab
+    end
+    1 asm-frame-exit not if
+        # (out of a for loop: its counter dropped, then the jump past
+        # its end)
+        rc-st? if brk @ 0 >= if brk @ lg-fo @ == else 0 end else 0 end if
+            wdepth @ loop-depth @ - unwind 13 0 0 rc-put li-rd li-rd @ 1 - ! brk @ jump
+        else
+            brk @ loop-jump
+        end
+    end
+end
+
+#compile-continue [*] -> [*]
+word compile-continue
+    brk @ 0 >= if loop-dsc @ dfr-leave end
+    brk @ 0 >= if
+        wdepth @ loop-depth @ - lg-leaves
+        brk @ lg-fo @ == if lg-fc @ not if cont @ 11 pv-name end lg-fc 1 ! end
+        5 cont @ lg-lab
+    end
+    0 asm-frame-exit not if cont @ loop-jump end
+end
+
 #closed? [* | c:int] -> [* | flag:flag]
 # The token ends as it started, with c (a rewrite's or compile-time code's
 # may not: such a one is a word).
@@ -16236,35 +16266,11 @@ word compile-token
     "defer" tok= if dfr-site ret end
     "arena-scope" tok= if compile-arena-scope ret end
     "match" tok= if compile-match ret end
-    "break" tok= if
-        brk @ 0 >= if loop-dsc @ dfr-leave end
-        brk @ 0 >= if
-            wdepth @ loop-depth @ - lg-leaves
-            brk @ lg-fo @ == if lg-fb @ not if brk @ 10 pv-name end 15 lg-op0 lg-fb 1 ! end
-            5 brk @ lg-lab
-        end
-        1 asm-frame-exit not if
-            # (out of a for loop: its counter dropped, then the jump past
-            # its end)
-            rc-st? if brk @ 0 >= if brk @ lg-fo @ == else 0 end else 0 end if
-                wdepth @ loop-depth @ - unwind 13 0 0 rc-put li-rd li-rd @ 1 - ! brk @ jump
-            else
-                brk @ loop-jump
-            end
-        end
-        ret
-    end
-    "continue" tok= if
-        brk @ 0 >= if loop-dsc @ dfr-leave end
-        brk @ 0 >= if
-            wdepth @ loop-depth @ - lg-leaves
-            brk @ lg-fo @ == if lg-fc @ not if cont @ 11 pv-name end lg-fc 1 ! end
-            5 cont @ lg-lab
-        end
-        0 asm-frame-exit not if cont @ loop-jump end
-        ret
-    end
-    "ret" tok= if 0 compile-ret ret end
+    # (what is written after a break, a continue or a ret is at the depth
+    # before it)
+    "break" tok= if li-rd @ compile-break li-rd swap ! ret end
+    "continue" tok= if li-rd @ compile-continue li-rd swap ! ret end
+    "ret" tok= if li-rd @ 0 compile-ret li-rd swap ! ret end
     "?ret" tok= if compile-qret ret end
     "?fail" tok= if compile-qfail ret end
     "loop-index" tok= if compile-loop-index ret end
@@ -69542,6 +69548,20 @@ word qs-slot
     end
 end
 
+#qs-named? [* | entry:Entry] -> [* | flag:flag]
+# Each name the word calls has a definition.
+word qs-named?
+    let d in
+        nrefs @ upto i in
+            i refs entry
+            let e:Ref in
+                e.by@ d == if e.name@ e.name_len@ find-name 0 == if 0 ret end end
+            end
+        end
+        1
+    end
+end
+
 #qs-copy [*, tab:QuotCopies, entry:Entry, a:ptr, n:int | addr:flag] -> [* | copy:Entry]
 # The word's copy for a quotation of the word named a n, made when there is
 # none yet (0: it has none).
@@ -69555,6 +69575,8 @@ word qs-copy
         end
         tab.count@ 256 >= if 0 ret end
         e ad 0 qs-takes? not if 0 ret end
+        # (the error of a name no word has is at its place in the word)
+        e qs-named? not if 0 ret end
         # (a slot of its own, or it is read inside another definition)
         0 rc-ns @ upto i in rc-slots @ i CodeSlot.[] CodeSlot.entry@ e == or end not if 0 ret end
         e a n ad qs-define

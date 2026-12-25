@@ -1251,11 +1251,20 @@ again
 end
 compile-only
 
+# An identifier, also with what the compiler puts before it: ALIAS. in a file
+# imported `as` ALIAS, FILE: before a private one.
+word fn-name?                      # fn-name? [* | name] -> [* | flag]
+	":" string-split list-last "." string-split
+	dup list-length for i in dup i list-get identifier? 0 == if drop 0 ret end end
+	drop 1
+end
+compile-only
+
 #fn [*] -> [*]
 word fn
 	ct-parser-eof? if "missing function name after 'fn'" fn-error end
 	ct-parser-consume                 # nameTok
-	dup token-lexeme identifier? 0 == if "invalid function name for 'fn'" fn-error end
+	dup token-lexeme fn-name? 0 == if "invalid function name for 'fn'" fn-error end
 	>r                                # (r: nameTok)
 	"(" fn-expect                     # consume '('
 	fn-params                         # params
@@ -1277,6 +1286,15 @@ compile-only
 macro defn `fn` emit ;
 
 macro function `fn` emit ;
+
+# Each defines the name after it.
+word fn-forms                      # fn-forms [*] -> [*]
+	"fn NAME" ct-parser-register-definition-form
+	"defn NAME" ct-parser-register-definition-form
+	"function NAME" ct-parser-register-definition-form
+end
+compile-only
+compile-time fn-forms
 
 # The macro's metadata map (empty when it has none or is not a macro).
 word fn-dsl-macro-metadata         # fn-dsl-macro-metadata [* | name] -> [* | metadata]

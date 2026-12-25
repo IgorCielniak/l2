@@ -91,6 +91,29 @@ test-each "no check without it"
     end
 end
 
+test "a private stack, and one of a file imported as something"
+    "lib.sl" "import stack.sl\nstack __own 1\nstack open 1\nword own 1 >__own 2 >__own end\n" write-scratch 2drop
+    "p" "import lib.sl as m\nword main argc 1 == if m.own else 1 >m.open 2 >m.open end 0 end\n" "-D L2_CHECK_STACKS -o p" compile-src
+    code 0 assert=
+    "p" scratch-path cmd_new run
+    err "error: the stack __own is full (size 1) at >__own\n" assert-str=
+    "p" scratch-path cmd_new "a" cmd_arg run
+    err "error: the stack m.open is full (size 1) at >m.open\n" assert-str=
+end
+
+test-each "names of an import ... only"
+    ( "import lib2.sl only open\nword >open drop end" "p.sl:8: import ... only >open: this file defines >open too" )
+    ( "import lib2.sl only open\nstack open 2" "p.sl:8: import ... only open: this file defines open too" )
+    ( "import lib2.sl only open\nstack __open 2\nword w 1 >__open 1 >open 1 >hid end" "unknown word '>hid'" )
+    ( "import lib2.sl only >hid" "lib2.sl defines no public >hid" )
+    let s sn m mn in
+        "lib2.sl" "import stack.sl\nstack open 1\nprivate\n    stack hid 1\nend\n" write-scratch 2drop
+        "p" s sn "\nword main 0 end\n" str_cat "--check" compile-src
+        code 1 assert=
+        err m mn assert-contains
+    end
+end
+
 test "the checks of the REPL"
     l2s "--repl" cmd_arg "import stack.sl
 stack p 2

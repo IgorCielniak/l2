@@ -390,6 +390,8 @@ struct AliasName
     field prefix ptr        # what is put before it (length 0: nothing)
     field prefix_len int
     field next AliasName*   # the next with a prefix in its chain (ns-chains)
+    field derived int       # a name made from the one before it (NAME!, >NAME):
+                            # 1 and the bytes of it before the prefix; else 0
 end
 
 # A definition's body for compile-time code (its entry's ct).

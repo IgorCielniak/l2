@@ -385,6 +385,14 @@ test "the model outside a phase is an error"
     end
 end
 
+test-each "a defining word's declaration" ( "form NME" 1 ) ( "form name NAMES" 0 ) ( "form a x NAME-of" 0 ) ( " NAME" 1 ) ( "form" 0 )
+    let form fl bad in
+        "declared" "word f \"" form fl str_cat "\" ct-parser-register-definition-form end compile-only\ncompile-time f\nword main 0 end\n" str_cat "--check" build
+        code bad assert=
+        bad if err "error[ct-argument-invalid]: ct-parser-register-definition-form: a form is its word alone or its word, NAME and the names it makes" assert-contains end
+    end
+end
+
 test "the types read so far, the last one, and whether the events come"
     "sofar" "import enum.sl\nword h ct-type-last dup nil? if drop \"none\" end puts ct-program-types list-length puti ct-program-events? puti cr end immediate compile-only
 h struct A field x 8 end h enum E a b end h kind K int h\nword main 0 end\n" "--check" build

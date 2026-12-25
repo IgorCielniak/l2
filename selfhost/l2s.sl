@@ -21878,7 +21878,7 @@ word add-aname
         a e.name!
         n e.name_len!
         st e.struct!
-        0 e.private! 0 e.prefix! 0 e.prefix_len!
+        0 e.private! 0 e.prefix! 0 e.prefix_len! 0 e.derived!
     end
     nanames nanames @ 1 + !
 end
@@ -22095,6 +22095,11 @@ word ns-mark
     end
 end
 
+#ns-derived [* | at:int] -> [*]
+# The name added last is made from the one before it, at bytes of it before
+# its prefix.
+word ns-derived nanames @ 1 - anames entry swap 1 + AliasName.derived! end
+
 #ns-before-paren [*, p:ptr | e] -> [*, a | n:int]
 # The name token just before the first ( from p on its line (n 0: none).
 word ns-before-paren
@@ -22127,35 +22132,23 @@ word ns-global-words
                 dup a n memcpy 2drop
                 dup n + sa sn memcpy 2drop
                 n sn + 0 add-aname
-                pr ns-mark
+                pr ns-mark 0 ns-derived
             end
         end
     end
 end
 
-#ns-enum-word? [*, addr:ptr | n:int] -> [* | flag:flag]
-# The word of one of enum.sl's or template.sl's forms, or kind.
-word ns-enum-word?
-    let a n in
-        a n "enum" s= a n "bits" s= or a n "variant" s= or a n "kind" s= or
-        a n "template" s= or a n "make" s= or
-    end
-end
-
-#ns-enum? [*, s:ptr, t, e, lo | col:int] -> [* | flag:flag]
-# The token s..t (e the text's end, lo its start) is kind, or enum, bits,
-# variant, template or make (forms of enum.sl and template.sl), declaring the name after it on its line: first on its
-# line, at most col columns in (a word's body, where bits may be a local,
-# is further in).
-word ns-enum?
-    let s t e lo col in
-        s t over -
-        ns-enum-word? not if 0 ret end
-        s lo ns-col not if drop 0 ret end
-        col > if 0 ret end
-        t e alias-next
-        let s2 t2 nm in
-            nm t s2 e ns-same-line? and if s2 t2 over - "end" s= not else 0 end
+#ns-form-place? [*, s:ptr, lo | col:int] -> [* | flag:flag]
+# The token at s (lo the text's start) is where a library's form that defines
+# names stands: first on its line, at most col columns in (a word's body, where
+# its word may be a local, is further in).
+word ns-form-place?
+    let s lo col in
+        s
+        let q in
+            while q lo > if q 1 - c@ dup ' ' == swap '\t' == or else 0 end do q 1 - q! end
+            s q - col > if 0 ret end
+            q lo == if 1 else q 1 - c@ '\n' == end
         end
     end
 end
@@ -22184,7 +22177,6 @@ word ns-keyword?
             ['p'] => a n "private" s=
             [_] => 0
         end
-        dup if ret end drop a n ns-enum-word?
     end
 end
 
@@ -22193,9 +22185,13 @@ end
 # private block is a `private` alone on its line, its end the first `end`
 # starting a line at or left of its column (the parser checks the end it
 # closes the block with is that one); an extern's name is its C
-# function's, never private.
-word ns-names
-    nanames 0 !
+# function's, never private.  The names a library's forms define are
+# form-names'.
+word ns-names nanames 0 ! ns-names-more end
+
+# (added to those there)
+word ns-names-more
+    0 form-text!
     over 0 0 0
     let p e lo open ocol icol in
         begin
@@ -22218,11 +22214,6 @@ word ns-names
                                 0 open! 0 icol! continue
                             end
                         end
-                    end
-                    s t e lo icol ns-enum? if
-                        # (its words are NAME.MEMBER, as a struct's)
-                        p e alias-next drop over -
-                        2dup "__" starts? open or >r 1 add-aname r> ns-mark
                     end
                     s t over - alias-definer? if
                         p e alias-next
@@ -22282,6 +22273,8 @@ word ns-names
                         end
                         p e ns-decl-end p!
                     end
+                elif nm if
+                    s lo icol ns-form-place? if lo e s t open form-names end
                 end
             end
         again
@@ -22394,6 +22387,32 @@ word ns-only-fail
     end
 end noreturn
 
+#ns-only-add [*, s, own, a, n, at, aa, an, xa | xn] -> [*]
+# A name the import ... only at s lists, or one made from it, added: its
+# alias (an 0: none) at bytes into it, the prefix xa before that; an error when
+# it is one of the file's own (the first own).
+word ns-only-add
+    let s own a n at aa an xa xn in
+        an if a at aa an ns-prefix-str "." ns-prefix-str a at + n at - ns-prefix-str else a n end
+        let na nn in
+            own for
+                own r@ - anames entry
+                let g:AliasName in
+                    g.name@ g.name_len@ na nn s= if
+                        s a n ": this file defines " ns-prefix-str
+                        na nn " too" ns-prefix-str ns-only-fail
+                    end
+                end
+            end
+            na nn 1 add-aname 0 ns-mark
+            nanames @ 1 - anames entry
+            let g:AliasName in
+                xa g.prefix! xn g.prefix_len!
+            end
+        end
+    end
+end
+
 #ns-only-line [*, s:ptr, t | e] -> [* | added?]
 # The import at s (t after it): with `only` on its line, the names it
 # lists (ALIAS.NAME with an alias) renamed in this file, the target's unit
@@ -22429,31 +22448,14 @@ word ns-only-line
         pa pn ns-target-unit
         dup 0 == if 2drop 0 ret end
         "." ns-prefix-str
-        nanames @
-        let xa xn own in
+        nanames @ pa pn form-target
+        let xa xn own theirs in
             begin
                 t e alias-next drop
                 let s5 t5 in
                     t s5 e ns-same-line? not if break end
                     t5 t!
-                    an if aa an "." ns-prefix-str s5 t5 over - ns-prefix-str else s5 t5 over - end
-                    let na nn in
-                        # (a name of the file's own: an error)
-                        own for
-                            own r@ - anames entry
-                            let g:AliasName in
-                                g.name@ g.name_len@ na nn s= if
-                                    s s5 t5 over - ": this file defines " ns-prefix-str
-                                    na nn " too" ns-prefix-str ns-only-fail
-                                end
-                            end
-                        end
-                        na nn 1 add-aname 0 ns-mark
-                        nanames @ 1 - anames entry
-                        let g:AliasName in
-                            xa g.prefix! xn g.prefix_len!
-                        end
-                    end
+                    s own s5 t5 over - aa an xa xn theirs form-only
                 end
             again
         end
@@ -22584,9 +22586,10 @@ word ns-rename-file
     let s e in
         ns-nskip 0 !
         s e ns-names-nothing? if nanames 0 ! s e ret end
+        s e over - "only" has-text? form-all!
         s e ns-names
         file @ File.dev@ file @ File.ino@ file @ File.path@ file @ File.path_len@ ns-prefixes
-        s e over - "only" has-text? if s e ns-only-scan else 0 end or
+        form-all @ if s e ns-only-scan else 0 end or
         if s e ns-rename-text else s e end
     end
 end
@@ -22735,13 +22738,17 @@ word ns-rename-text
                             dup if a n effect-star? if drop 0 end end
                             dup if
                                 let h:AliasName in
-                                    last a over - src-append
-                                    # (not in the file: its origins skip it)
-                                    ains-tab @ 0 == if "ains-tab" grow-table ains-tab swap ! end
-                                    ains-tab @ ains-n @ Text.[] dup src-free @ Text.at! h.prefix_len@ Text.len!
-                                    ains-n ains-n @ 1 + !
-                                    h.prefix@ h.prefix_len@ src-append
-                                    a n src-append
+                                    # (>NAME's is after the >)
+                                    h.derived@ dup if 1 - end
+                                    let at in
+                                        last a at + over - src-append
+                                        # (not in the file: its origins skip it)
+                                        ains-tab @ 0 == if "ains-tab" grow-table ains-tab swap ! end
+                                        ains-tab @ ains-n @ Text.[] dup src-free @ Text.at! h.prefix_len@ Text.len!
+                                        ains-n ains-n @ 1 + !
+                                        h.prefix@ h.prefix_len@ src-append
+                                        a at + n at - src-append
+                                    end
                                     a n + last!
                                 end
                             else
@@ -25066,6 +25073,8 @@ end
 # directory's file of that name, another, is hidden by it, told once for
 # each file and name.
 word shadow-check
+    # (a look ahead: told when the import is read)
+    form-looks @ if drop ret end
     tok-at-path? if drop ret end
     file @ 0 == if drop ret end
     file @ File.path@ c@ '<' == if drop ret end

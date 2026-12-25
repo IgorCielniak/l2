@@ -43,9 +43,6 @@
 # The handler is one cell for the whole program: every thread calls the same,
 # and one that sets it sets it for all (a load or a store of the cell is
 # whole, so a call finds the old handler or the new one).
-#
-# A hook's name is as it is written, also in a file imported `as` something
-# and when it starts with __: the compiler puts no prefix before it.
 
 import stdlib.sl
 import gvars.sl
@@ -68,6 +65,11 @@ word __hk-join
         swap string-append
     again
 end
+compile-only
+
+#__hk-shown [* | name] -> [* | name]
+# A name as its file has it: the compiler puts FILE: before a private one.
+word __hk-shown ":" string-split list-last end
 compile-only
 
 #__hk-side [* | text] -> [* | items]
@@ -278,6 +280,20 @@ word __hk-written
 end
 compile-only
 
+#__hk-about? [*, line | name] -> [* | flag]
+# The line of a comment is `#NAME [...`, NAME as its file has it: without the
+# prefix the compiler puts before it (ALIAS. or FILE:).
+word __hk-about?
+    let line name in
+        line "#" string-starts-with? line " [" string-contains? and not if 0 ret end
+        line 1 line string-length string-slice " " string-split 0 list-get let s in
+            name s string-equal? name "." s string-append string-ends-with? or name ":" s string-append string-ends-with? or
+            line nil "#" s " [" __hk-join string-starts-with? and
+        end
+    end
+end
+compile-only
+
 #__hk-comment [*, token | name] -> [*, effect | doc]
 # The effect the comment above the token gives the name (nil: none), and the
 # comment's other lines.
@@ -287,8 +303,8 @@ word __hk-comment
             tok token-comment dup nil? if drop "" end "\n" string-split let lines in
                 lines list-length for i in
                     lines i list-get let line in
-                        effect nil? line nil "#" name " [" __hk-join string-starts-with? and if
-                            line name string-length 1 + line string-length string-slice string-strip effect!
+                        effect nil? if line name __hk-about? else 0 end if
+                            line dup " " string-split 0 list-get string-length line string-length string-slice string-strip effect!
                         else
                             doc line "# " string-starts-with? if 2 else 1 end line string-length min line swap line string-length string-slice list-append drop
                         end
@@ -343,7 +359,7 @@ word __hk-define
                 end
                 name default token-with-lexeme name "&" default string-append token-with-lexeme let its_default its_addr in
                     first nil? if
-                        nil "\"error: the hook " n " is called and has no handler (&WORD is " n ")\"" __hk-join let text in
+                        nil "\"error: the hook " n __hk-shown " is called and has no handler (&WORD is " n __hk-shown ")\"" __hk-join let text in
                             `preserve word $(its_default) $(name text token-with-lexeme) eputs 1 exit end`
                         end
                     else
@@ -451,3 +467,9 @@ word is
 end
 immediate
 compile-only
+
+#__hk-forms [*] -> [*]
+# `hook` defines the name after it.
+word __hk-forms "hook NAME" ct-parser-register-definition-form end
+compile-only
+compile-time __hk-forms

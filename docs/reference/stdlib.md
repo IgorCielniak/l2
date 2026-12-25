@@ -165,6 +165,8 @@ end
   `error: the stack todo is full (size 64) at >todo` or
   `error: the stack todo is empty at todo>`; with `--debug` the line also names the word
   that did it. `--check-dstack` checks the data stack only.
+- In a file imported `as m` the words of its stack `todo` are `>m.todo`, `m.todo>`, `m.todo@`
+  and `m.todo.depth`. `import FILE only todo` brings them all.
 - A stack is one for the whole program, as a `global` is. Threads that share one need a
   mutex round it, and tasks and generators find on it what the others left.
 

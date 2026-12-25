@@ -14092,6 +14092,119 @@ word ir_allocate
     end end
 end
 
+#ir_slot_hint [*, L:IrLower, v:int | slots] -> [* | s:int]
+# The slot that saves a move for v, one of the frame's: the one of a value it is
+# passed as, of one passed as it, or of an operand (slots: each value's, + 1;
+# -1: none).
+word ir_slot_hint
+    0 0 0
+    let L:IrLower v slots val:IrValue t:IrBlock i in
+        L.loc@ v 3 shl + @ 100 < if -1 ret end
+        while i L.passes@ v IntVec.[] IntVec.len@ < do
+            slots L.passes@ v IntVec.[] IntVec.data@ i 3 shl + @ 3 shl + @ dup if 1 - ret end drop
+            i 1 + i!
+        end
+        L.b@ IrBuilder.values.data@ v IrValue.[] val!
+        val.kind@ 2 == if
+            L.b@ IrBuilder.blocks@ val.block@ IrBlock.[] t!
+            0 i!
+            while i t.preds.len@ < do
+                L.b@ IrBuilder.blocks@ t.preds.data@ i 3 shl + @ dup 1 band swap 1 sar
+                rot swap IrBlock.[] swap ir_edge_of 8 + as IntVec
+                let args:IntVec in
+                    val.k@ args.len@ < if
+                        args.data@ val.k@ 3 shl + @
+                        dup 0 >= if slots swap 3 shl + @ else drop 0 end
+                        dup if 1 - ret end drop
+                    end
+                end
+                i 1 + i!
+            end
+        else
+            val.kind@ 3 >= val.kind@ 8 <= and if
+                val.a@ 0 >= if slots val.a@ 3 shl + @ dup if 1 - ret end drop end
+                val.b@ 0 >= val.kind@ 4 != and if slots val.b@ 3 shl + @ dup if 1 - ret end drop end
+            end
+        end
+        -1
+    end
+end
+
+#ir_share_slots [* | L:IrLower] -> [*]
+# The frame's slots given out again, after the registers: values that do not
+# live at once share one (each has its own from the allocation; one lives from
+# its start to its end here, the holes between counted), the most used ones
+# within [rsp + 127].  The cells of locals with an address stay the first ones.
+word ir_share_slots
+    0 0 0 0 0 0 0 0 0 0 0 0 0
+    let L:IrLower base n v i s best ends weight place slots vals:IntVec t fr:IrAllocateFrame in
+        L.b@ IrBuilder.mem_locals@ if L.b@ IrBuilder.nframe_locals@ else 0 end base!
+        L.nslots@ base - 2 < if ret end
+        cstk @ fr! cstk fr IrAllocateFrame.size + !
+        fr.order.addr vals!
+        vals vec-init
+        while v L.nvals@ < do
+            L v ir_has_loc if L.loc@ v 3 shl + @ else -1 end t!
+            # (one with a slot to be saved in that went to the frame later)
+            t 0 < t 100 >= or if L.saved@ v 3 shl + 0 ! end
+            t 100 >= if 1 else L.saved@ v 3 shl + @ end if vals v vec-push end
+            v 1 + v!
+        end
+        g_ir_sort_ctx L !
+        vals.len@ if vals.data@ vals.len@ 8 &ir_cmp_start_q c-qsort end
+        vals.len@ 1 + 8 ir_calloc ends!
+        vals.len@ 1 + 8 ir_calloc weight!
+        vals.len@ 1 + 8 ir_calloc place!
+        L.nvals@ 1 + 8 ir_calloc slots!
+        while i vals.len@ < do
+            vals.data@ i 3 shl + @ v!
+            # (the slot of a value it is made of or passed as, when that one is over)
+            L v slots ir_slot_hint s!
+            s 0 >= if ends s 3 shl + @ L.start@ v 3 shl + @ > if -1 s! end end
+            s 0 < if
+                0 s!
+                while s n < if ends s 3 shl + @ L.start@ v 3 shl + @ > else 0 end do s 1 + s! end
+            end
+            L.loc@ v 3 shl + @ 100 >= if slots v 3 shl + s 1 + ! end
+            s n == if n 1 + n! end
+            ends s 3 shl + L.end@ v 3 shl + @ !
+            weight s 3 shl + dup @ L.uses@ v 3 shl + @ + 1 + !
+            L.loc@ v 3 shl + @ 100 >= if L.loc@ v 3 shl + 100 s + ! else L.saved@ v 3 shl + 1 s + ! end
+            i 1 + i!
+        end
+        0 i!
+        while i n < do
+            n base + 16 <= if
+                i best!
+            else
+                -1 best!
+                0 s!
+                while s n < do
+                    weight s 3 shl + @ dup best 0 < if -1 else weight best 3 shl + @ end > swap 0 >= band if s best! end
+                    s 1 + s!
+                end
+            end
+            place best 3 shl + base i + !
+            weight best 3 shl + -1 !
+            i 1 + i!
+        end
+        0 i!
+        while i vals.len@ < do
+            vals.data@ i 3 shl + @ v!
+            L.loc@ v 3 shl + @ 100 >= if
+                L.loc@ v 3 shl + place L.loc@ v 3 shl + @ 100 - 3 shl + @ 100 + !
+            else
+                L.saved@ v 3 shl + place L.saved@ v 3 shl + @ 1 - 3 shl + @ 1 + !
+            end
+            i 1 + i!
+        end
+        base n + L.nslots!
+        ends c-free weight c-free place c-free slots c-free
+        vals vec-free
+        cstk fr !
+    end
+end
+
 struct ByteName             # a register and its low byte
     field reg ptr
     field byte ptr
@@ -16650,6 +16763,18 @@ word ir_find_rmw
                     end
                     b.values.data@ u IrValue.[] IrValue.kind@ ir_writes_memory if
                         break
+                    end
+                end
+                # (the other operand is read at the store then: nothing between
+                # its operation and the store takes its register)
+                wv.a@ ld == if wv.b@ else wv.a@ end x!
+                clear if L x ir_has_loc else 0 end if
+                    i j!
+                    while j 0 u> if clear else 0 end do
+                        blk.insns.data@ j 1 - j! j 3 shl + @ u!
+                        u w == if break end
+                        L u ir_has_loc if L.loc@ u 3 shl + @ dup L.loc@ x 3 shl + @ == swap 100 < L.saved@ u 3 shl + @ 99 + L.loc@ x 3 shl + @ == band or else 0 end if 0 clear! end
+                        L.loc@ x 3 shl + @ 10 < if b.values.data@ u IrValue.[] ir_clobbers 1 L.loc@ x 3 shl + @ shl band if 0 clear! end end
                     end
                 end
                 clear not if
@@ -19727,6 +19852,7 @@ word ir_lower_word
         fr.L.addr ir_intervals
         fr.L.addr ir_allocate
         g_ir_fcls @ if fr.L.addr ir_allocate_fp end
+        "ir_share_slots" drop ir_pass_off not if fr.L.addr ir_share_slots end
         fr.L.frame_head@ 0 >= if fr.L.addr ir_frame_split_ok not else 0 end if
             -1 fr.L.frame_head!
         end

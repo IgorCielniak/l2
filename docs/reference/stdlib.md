@@ -44,6 +44,7 @@ effect comment.
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
 | `derive.sl`, `derive_json.sl` | a type's text, equality, hash and JSON words made from its fields (see [Words made for a type](types.md#words-made-for-a-type-derivesl)) |
 | `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
+| `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
 | `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
@@ -116,3 +117,50 @@ read error
   and `NAME.default` is the first one: `&on-error.default is on-error` puts it back.
 - A call is a load and a jump. The handler is one for the whole program: a thread that sets
   it sets it for all.
+
+## Stacks of your own (`stack.sl`)
+
+`stack NAME N`, at the top level, defines a stack of N cells beside the data stack. N is a
+number or a `const`. `stack NAME:KIND N` gives its cells a kind of one cell: another kind
+put on it is a warning.
+
+```l2
+import stdlib.sl
+import stack.sl
+
+stack todo 64
+
+#count_down [* | n:int] -> [*]
+word count_down for i in i >todo end end
+
+word main
+  5 count_down
+  todo.depth puti cr
+  todo@ puti cr                    # the top one, left there
+  0 while todo.depth do todo> + end puti cr
+  0
+end
+```
+
+```output
+5
+4
+10
+```
+
+| Word | Effect | |
+|---|---|---|
+| `>NAME` | `[* \| x] -> [*]` | puts x on it |
+| `NAME>` | `[*] -> [* \| x]` | takes the top one off |
+| `NAME@` | `[*] -> [* \| x]` | the top one, left there |
+| `NAME.depth` | `[*] -> [* \| n]` | how many are on it |
+| `NAME.clear` | `[*] -> [*]` | takes them all off |
+| `NAME.data` | `[*] -> [* \| cells]` | where its cells are, the bottom one first |
+
+- The words are a few instructions and look at no limit. A program built with `--debug`,
+  `--check-memory` or `-D L2_CHECK_STACKS` checks each: it stops (SIGABRT, status 134) with
+  `error: the stack todo is full (size 64) at >todo` or
+  `error: the stack todo is empty at todo>`; with `--debug` the line also names the word
+  that did it. `--check-dstack` checks the data stack only.
+- A stack is one for the whole program, as a `global` is. Threads that share one need a
+  mutex round it, and tasks and generators find on it what the others left.

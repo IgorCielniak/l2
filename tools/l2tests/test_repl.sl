@@ -424,3 +424,288 @@ test "a long session keeps no process for each input, and an error leaves the st
         p pty-end 0 assert=
     end
 end
+
+#piped [*, input | input_len] -> [*]
+# A REPL that reads the input from a pipe (its output is `out`).
+word piped
+    let s sn in l2s "--repl" cmd_arg s sn cmd_stdin "NO_COLOR" "1" cmd_env 120000 cmd_timeout run end
+    code 0 assert=
+end
+
+test ":mark and :forget: definitions, values, the stack, imports, kinds"
+    "import gvars.sl
+global g
+word sq dup * end
+word twice sq 2 * end
+5 g!
+1 2
+:mark a
+word sq 0 end
+word cube dup dup * * end
+import enum.sl
+enum C x y end
+kind Meter int
+priority 9 word sq 77 end
+&cube g!
+7 8 &cube
+:mark
+:marks
+drop drop drop drop drop
+:forget
+:stack
+:forget a
+:stack
+g @ puti cr
+4 sq puti cr
+4 twice puti cr
+:words cube
+3 cube
+C.y
+enum
+3 as Meter
+import enum.sl
+enum C z y x end
+C.x puti cr
+:show
+" piped
+    out "[repl] mark a set; :forget goes back to it\n" assert-contains
+    out "l2>   2\n  a  5 definitions, 1 import since\n" assert-contains
+    out "[repl] back at mark 2: nothing was defined since\nl2> <5> 1 2 7 8 " assert-contains
+    out "[repl] back at mark a: 5 definitions, 1 import forgotten\nl2> <2> 1 2\nl2> 5\nl2> 16\nl2> 32\nl2> no matching words\n" assert-contains
+    err "unknown word 'cube'" assert-contains
+    err "unknown word 'C.y'" assert-contains
+    out "l2> 2\nl2> import stdlib.sl\nimport gvars.sl\nimport enum.sl\nglobal g\nword sq dup * end\nword twice sq 2 * end\nenum C z y x end\n" assert-contains
+end
+
+test ":forget NAME drops the newer marks; wrong names"
+    ":forget
+:marks
+:mark one
+word a 1 end
+:mark two
+word b 2 end
+:mark
+:mark two
+:forget three
+:forget one
+:marks
+:words zz
+a
+:mark 1
+:mark
+:marks
+nosuch
+:forget
+:forget
+:marks
+" piped
+    out "l2> [repl] no mark to go back to (:mark sets one)\nl2> [repl] no marks (:mark sets one)\n" assert-contains
+    out "[repl] mark 3 set" assert-contains
+    out "[repl] there is a mark 'two' already" assert-contains
+    out "[repl] no mark 'three' (:marks lists them)\nl2> [repl] back at mark one: 2 definitions forgotten\nl2> [repl] no marks" assert-contains
+    err "unknown word 'a'" assert-contains
+    # (no name twice: 1 is taken)
+    out "l2> [repl] mark 1 set; :forget goes back to it\nl2> [repl] mark 2 set; :forget goes back to it\nl2>   2\n  1\n" assert-contains
+    out "[repl] back at mark 2: nothing was defined since\nl2> [repl] back at mark 1: nothing was defined since\nl2> [repl] no marks" assert-contains
+end
+
+test ":reset, :edit, an exit and the end with marks: no process stays"
+    "ed.sh" "printf 'word tw 2 * end\\n' >> \"$1\"\n" write-scratch 2drop
+    ":seteditor sh ed.sh\n:mark\nword a 1 end\n:mark\n:edit\n:marks\na 4 tw puti cr\n:mark\n:mark\n:reset\n:marks\n:words tw\n:mark\n:mark\n:quit\n5 puti cr\n"
+    let s sn in compiler-path cmd_new scratch cmd_cwd "L2_ROOT" root cmd_env "--repl" cmd_arg s sn cmd_stdin "NO_COLOR" "1" cmd_env 60000 cmd_timeout run end
+    code 0 assert=
+    out "[repl] no marks (:mark sets one)\nl2> 8\n" assert-contains
+    out "[repl] session reset" assert-contains
+    out "l2> [repl] no marks (:mark sets one)\nl2> no matching words\n" assert-contains
+    out "5\n" assert-not-contains
+end
+
+test "the history and :autostack stay when the session goes back; no process is left"
+    "--repl" pty-start
+    let p in
+        p "word n0 0 end\r" pty-send
+        p 8 + @ proc-tree
+        let before in
+            p ":mark\r" pty-send
+            p "40 2 +\r" pty-send
+            p ":autostack on\r" pty-send
+            p ":mark\r" pty-send
+            p "word up 1 end\r" pty-send
+            p ":forget 1\r" pty-send
+            p 8 + @ proc-tree before <= assert-true
+        end
+        # (Up: :forget, the word, :mark, :autostack, the sum)
+        p "\e[A\e[A\e[A\e[A\e[A\r" pty-send
+        p pty-text "<1> 42\n" assert-contains
+        p pty-end 0 assert=
+    end
+    "build/repl_history" read-scratch "40 2 +\n:autostack on\n:mark\nword up 1 end\n:forget 1\n40 2 +\n" assert-contains
+end
+
+#last-process [* | pid] -> [* | pid]
+# The last child's last child, and so on: the prompt.
+word last-process
+    let pid in
+        begin
+            "/proc/" pid int>s str_cat "/task/" str_cat pid int>s str_cat "/children" str_cat file_read not if 2drop pid ret end
+            ' ' split_char
+            0
+            let kids next in
+                kids strlist_len for i in kids i strlist_get parse_int if next! else drop end end
+                next 0 == if pid ret end
+                next pid!
+            end
+        again
+    end
+end
+
+test "the session's process killed: back at the mark"
+    "--repl" pty-start
+    let p in
+        p "word n0 7 end\r" pty-send
+        p ":mark k\r" pty-send
+        p 8 + @ last-process 9 syscall.kill 0 assert=
+        p 400 pty-wait-quiet
+        p pty-text "[repl] the session ended; back at mark k (its process: signal 9)\n" assert-contains
+        # (a key typed at once might have gone to the one killed)
+        p "\r" pty-send
+        p "n0 1000 + puti cr\r" pty-send
+        p pty-text "\n1007\n" assert-contains
+        p pty-end 0 assert=
+    end
+end
+
+#out-after [*, mark | mark_len] -> [*, addr | len]
+# The output after the first such text in it.
+word out-after
+    let m mn in
+        out
+        let a n in
+            a n m mn index_of let at in at 0 < if 0 0 else a at + mn + n at - mn - end end
+        end
+    end
+end
+
+#kb-after [*, mark | mark_len] -> [* | n]
+# The number in the line after the one of "l2> " and the mark.
+word kb-after
+    "l2> " 2swap str_cat "\n" str_cat out-after lines 0 strlist_get parse_int not if drop -1 end
+end
+
+global rand-state
+
+#rand-of [* | n] -> [* | k]
+# A number from 1 to n.
+word rand-of rand-state @ 6364136223846793005 * 1442695040888963407 + dup rand-state! 33 shr swap % 1 + end
+
+#rand-line [*] -> [*, addr | len]
+# An input of a random session: a definition of one of a few names, code that
+# uses them (or fails, when they are not there), a global written.
+word rand-line
+    6 rand-of 6 rand-of 9 rand-of
+    let a b n in
+        17 rand-of match
+            [1] => "word w" a int>s str_cat " " str_cat n int>s str_cat " end" str_cat
+            [2] => "word w" a int>s str_cat " w" str_cat b int>s str_cat " 1 + end" str_cat
+            [3] => "word w" a int>s str_cat " 3 match [3] => " str_cat n int>s str_cat " [_] => 1 end end" str_cat
+            [4] => "const w" a int>s str_cat " " str_cat n int>s str_cat
+            [5] => "w" b int>s str_cat " g +!" str_cat
+            [6] => "w" b int>s str_cat
+            [7] => "&w" b int>s str_cat " h !" str_cat
+            [8] => "h @ if h @ call end"
+            [9] => n int>s " g @ + g !" str_cat
+            [10] => "drop"
+            [11] => "struct S field a" n int>s str_cat " int field b int end S.size" str_cat
+            [12] => "macro w" a int>s str_cat " " str_cat n int>s str_cat " " str_cat n int>s str_cat " + ;" str_cat
+            [13] => "import enum.sl"
+            [14] => "enum E e" n int>s str_cat " f end E.f" str_cat
+            [15] => "word rule list-new \"zz\" list-append list-new \"" n int>s str_cat "\" list-append ct-rewrite-add-grammar drop end compile-time rule" str_cat
+            [16] => "zz"
+            [_] => "word w" a int>s str_cat " nosuch end w" str_cat a int>s str_cat
+        end
+    end
+end
+
+#rand-session [*, seed | n:int] -> [*, all, all_len, kept | kept_len]
+# n random inputs with marks between them, and those that a session has that
+# never ran what is forgotten.
+word rand-session
+    swap rand-state!
+    "import gvars.sl\nglobal g\nglobal h\n"
+    4096 strbuf_new 4096 strbuf_new 0
+    let n s sn all kept marks in
+        # (at each mark, how long the kept text was)
+        64 8 * alloc
+        let at in
+            all s sn strbuf_append all! kept s sn strbuf_append kept!
+            n for
+                8 rand-of match
+                    [1] => marks 20 < if
+                        at marks 8 * + kept strbuf_len ! marks 1 + marks!
+                        all ":mark m" strbuf_append marks int>s strbuf_append "\n" strbuf_append all!
+                    end
+                    [2] => marks if
+                        # (one of the newest three)
+                        3 marks min rand-of marks swap - marks!
+                        all ":forget m" strbuf_append marks 1 + int>s strbuf_append "\n" strbuf_append all!
+                        kept at marks 8 * + @ strbuf_truncate kept!
+                    end
+                    [_] => rand-line
+                        let l ln in
+                            all l ln strbuf_append "\n" strbuf_append all!
+                            kept l ln strbuf_append "\n" strbuf_append kept!
+                        end
+                end
+            end
+            at 64 8 * free
+        end
+        all strbuf_str kept strbuf_str
+    end
+end
+
+@timeout 300000
+test "random sessions with marks are, at the end, those that never ran the forgotten part"
+    40 for seed in
+        seed 1 + 60 rand-session
+        let a an k kn in
+            "\"@@\" puts cr\n:stack\ng @ puti cr\nh @ 0 != puti cr\nw1 puti cr\nw2 puti cr\nw3 puti cr\nw4 puti cr\nw5 puti cr\nw6 puti cr\nzz puti cr\nh @ if h @ call puti cr end\nE.f puti cr\nS.size puti cr\nword w1 5 end\nw1 w2 + puti cr\n:stack\n:show\n:words w\n"
+            let q qn in
+                a an q qn str_cat piped "@@\n" out-after str_copy
+                let x xn in
+                    k kn q qn str_cat piped "@@\n" out-after
+                    let y yn in
+                        x xn y yn streq not if "seed " seed 1 + int>s str_cat "\n" str_cat a an str_cat fail-test end
+                    end
+                end
+            end
+        end
+    end
+end
+
+test "marks set and gone back to over and over keep no memory and no process"
+    "import fs.sl
+import str.sl
+word field-of let key kn in \"/proc/self/status\" file_read drop lines let sl in sl strlist_len for i in sl i strlist_get key kn starts_with? if sl i strlist_get split_ws 1 strlist_get parse_int drop ret end end end 0 end end
+\"RssAnon:\" field-of puti cr
+"
+    ":mark
+word b \"xyz\" 2drop 2 end
+:mark q
+word b 3 end 1 2
+:forget 1
+"
+    let s sn r rn in
+        65536 strbuf_new s sn strbuf_append
+        200 for r rn strbuf_append end
+        "\"a\" puts \"RssAnon:\" field-of puti cr\n" strbuf_append
+        2000 for r rn strbuf_append end
+        "\"b\" puts \"RssAnon:\" field-of puti cr\n:stack\n" strbuf_append
+        strbuf_str piped
+    end
+    "a" kb-after "b" kb-after
+    let a b in
+        a 0 > assert-true
+        b a - 200 < assert-true
+    end
+    out "<empty stack>" assert-contains
+end

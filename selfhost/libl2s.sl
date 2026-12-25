@@ -508,10 +508,22 @@ word lib-thrown-report
     ev-failed 1 !
 end
 
+#lib-own-stack [* | addr] -> [*, name:ptr | n:int]
+# Which of the library's stacks the guard page the address is in belongs
+# to ("data", "return"; "": none).
+word lib-own-stack
+    -4096 band lib-stk-guards
+    let page d r in
+        page d == if "data" elif page r == if "return" else "" end
+    end
+end
+
 #lib-fault-report [*] -> [*]
 # The error of eval'd code ended by a fault (lib-guard), on stderr.
 word lib-fault-report
     lib-fault Fault.sig@ -1 == if lib-thrown-report ret end
+    # (an error it did not catch, told by its __uncaught)
+    lib-fault Fault.sig@ -2 == if lib-fault 0 Fault.sig! ev-failed 1 ! ret end
     ct-tb-n @
     let s in
         lib-fault Fault.sig@
@@ -522,7 +534,11 @@ word lib-fault-report
         elif lib-fault Fault.addr@ lib-fault Fault.sp@ - abs 65536 < if
             # (at the native stack's end: calls too deep)
             "[error] eval: stack overflow (calls too deep)" tb-append
+        elif lib-fault Fault.addr@ lib-own-stack dup if
+            # (at the guard page of one of the library's stacks)
+            "[error] eval: " tb-append tb-append " stack overflow (calls too deep)" tb-append
         else
+            2drop
             "[error] eval: bad memory access at 0x" tb-append
             lib-fault Fault.addr@ tb-hex
             dup 7 == if " (SIGBUS)" else " (SIGSEGV)" end tb-append
@@ -563,6 +579,32 @@ end
     syscall
     cmp rax, [rel lib_vars + 64]
     jne .real
+    mov rsp, [rel lib_vars + 32]
+    jmp [rel lib_vars + 40]
+.real:
+    mov rdi, [r12]
+    mov rax, 60
+    syscall
+}
+;
+
+#uncaught-entry [*] -> [* | addr]
+# Where the exit of an error eval'd code did not catch goes (except.sl's
+# _exit_uncaught): exit-entry, the eval failed (lib-fault -2).
+:asm uncaught-entry {
+    lea rax, [rel .go]
+    sub r12, 8
+    mov [r12], rax
+    ret
+.go:
+    mov rax, [rel lib_vars + 32]
+    test rax, rax
+    jz .real
+    mov eax, 186
+    syscall
+    cmp rax, [rel lib_vars + 64]
+    jne .real
+    mov qword [rel lib_vars + 136], -2
     mov rsp, [rel lib_vars + 32]
     jmp [rel lib_vars + 40]
 .real:
@@ -1061,7 +1103,7 @@ end
 
 #lib-prelude [*] -> [*]
 # What the session starts with: exit as an eval's (its code left on the
-# stack, the eval ended), the stdlib (an eval has its words without an
+# stack, the eval ended), that of an error nothing caught, the stdlib (an eval has its words without an
 # import), the program's text read for its definitions (stderr quiet, and
 # dropped when it fails), and the program's own words as native code
 # (l2_word_table: a call of each the session does not have).
@@ -1080,7 +1122,8 @@ word lib-prelude-text
     ct-tb-n @
     let s in
         "priority 100 :asm exit {\n    mov rax, " tb-append exit-entry tb-dec
-        "\n    jmp rax\n} ;\nimport stdlib.sl\n" tb-append
+        "\n    jmp rax\n} ;\npriority 100 :asm _exit_uncaught {\n    mov rax, " tb-append uncaught-entry tb-dec
+        "\n    jmp rax\n} ;\nnoreturn\nimport stdlib.sl\n" tb-append
         # (quiet: the stdlib's exit under the session's is no news)
         tail-quiet 1 !
         ct-tb s + ct-tb-n @ s - "<eval>" lib-compile 2drop
@@ -1278,6 +1321,7 @@ global m-nfiles         # what there was before the text: files,
 global m-nstructs       # structs and their fields,
 global m-nfields
 global m-npacks         # language packs
+global m-rc-cur         # and the definition being read
 
 #ev-mark [*] -> [*]
 # What there is before the text, kept.
@@ -1286,6 +1330,7 @@ word ev-mark
     m-nflt flt-n @ !
     m-ctdata ct-data-n @ ! m-ctbss ct-bss-n @ ! m-ctpre ct-pre-n @ !
     m-nrefs nrefs @ ! m-ncalls ncalls @ ! m-nalias nalias @ !
+    rc-cur @ m-rc-cur!
     nfiles @ m-nfiles! sr-n @ m-nstructs! sf-n @ m-nfields! lp-n @ m-npacks!
     ev-rules @ ev-rules-free 1 ev-rules! 0 ev-cells!
 end
@@ -1759,6 +1804,12 @@ end
 # The ops of the definitions the failed eval made dropped (their
 # entries are the next eval's), the definition being read none.
 word ev-rc-rollback
+    # (the ops of the definition the error came in, and of those it is in,
+    # when none was being read before the text)
+    m-rc-cur @ 0 == rc-cur @ 0 != and if
+        rc-ops @ hfree
+        rc-sp @ for rc-stk @ r@ 1 - OpenCode.[] OpenCode.ops@ hfree end
+    end
     rc-off 0 ! rc-ns 0 ! rc-cur 0 ! rc-sp 0 ! rc-mute 0 ! obuf code !
     rc-isp 0 ! rc-sfx 0 ! rc-dep 0 !
     m-nwords @

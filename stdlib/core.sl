@@ -809,6 +809,12 @@ elsedef
 endif
 noreturn
 
+#_exit_uncaught [* | code:int] -> [*]
+# exit, for an error nothing caught, except.sl's (libl2's
+# session has one of its own, with which the eval fails).
+word _exit_uncaught exit end
+noreturn
+
 #and [*, x1 | x2] -> [* | flag:flag]
 # Logical and: 1 if both are nonzero, else 0.
 :asm and [*, x1:rbx | x2:rax] -> [* | flag:flag:rcx] {

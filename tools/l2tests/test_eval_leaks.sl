@@ -74,10 +74,13 @@ int main(int n, char **v) {
         "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-ldl" cmd_arg run
         code 0 assert=
     end
-    "host" scratch-path cmd_new "1 2 +" cmd_arg "word f begin 1 again end f" cmd_arg "3 4 +" cmd_arg run
+    "host" scratch-path cmd_new "1 2 +" cmd_arg "word f begin 1 again end f" cmd_arg "3 4 +" cmd_arg
+    "word g 3 for r@ drop g end end noinline g" cmd_arg "5 6 +" cmd_arg run
     code 0 assert=
-    out "0 3\n1 -1\n0 7\n" assert-str=
-    err "[error] eval: bad memory access" assert-contains
+    out "0 3\n1 -1\n0 7\n1 -1\n0 11\n" assert-str=
+    err "[error] eval: data stack overflow (calls too deep)
+[error] eval: return stack overflow (calls too deep)
+" assert-str=
 end
 
 test "what l2_compile and l2_jit_from_asm made stays when a context used before is freed"
@@ -169,4 +172,42 @@ test "compile-time code runs after a thousand evals whose compile-time code fail
     run(\"compile-time f 6\");
 " evals
     out "0 6\n" assert-str=
+end
+
+test "failing evals keep little memory"
+    # (the ops of the definition an error came in stayed, 2 KB each)
+    "cc" have? not if "needs cc" skip-test end
+    lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
+    "grow.c" "#include \"l2.h\"
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+static long rss(void) {
+    char l[256]; long k = 0;
+    FILE *f = fopen(\"/proc/self/status\", \"r\");
+    while (fgets(l, sizeof l, f)) if (!strncmp(l, \"VmRSS:\", 6)) k = atol(l + 6);
+    fclose(f);
+    return k;
+}
+int main(int n, char **v) {
+    for (int i = 1; i + 1 < n; i += 2) {
+        long k = 0;
+        for (int j = 0; j < 4000; j++) { if (j == 1000) k = rss(); l2_eval_cstr(v[i]); }
+        k = rss() - k;
+        printf(\"%s: %s\\n\", v[i], k < atol(v[i + 1]) ? \"ok\" : \"grows\");
+        if (k >= atol(v[i + 1])) printf(\"%ld KB\\n\", k);
+    }
+    return 0;
+}
+" write-scratch 2drop
+    let lib libn in
+        "cc" cmd_new "-o" cmd_arg "grow" scratch-path cmd_arg "grow.c" scratch-path cmd_arg
+        "-I" "libs" root-path str_cat cmd_arg lib libn cmd_arg
+        "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-ldl" cmd_arg run
+        code 0 assert=
+    end
+    # (KB for 3000 evals)
+    "grow" scratch-path cmd_new "word q if end" cmd_arg "4000" cmd_arg "begin" cmd_arg "4000" cmd_arg run
+    code 0 assert=
+    out "word q if end: ok\nbegin: ok\n" assert-str=
 end

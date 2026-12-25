@@ -259,6 +259,7 @@ word live-first-body
     # (the region's code and compile-time memory, its last 1.25 GB, in reach
     # of the program's code and data: right below it)
     -0x200000 band 0x10000000 - 0x39f800000 - heap-hint swap !
+    lib-heap-init
     lib-begin
     l2s-base @ heap-hint @ != heap-hint 0 !
     if "[error] live: no memory near the program for the new code" l2s-die end

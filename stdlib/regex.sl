@@ -135,10 +135,9 @@ global __re_set
 #   [re + 160]  the bits of the choices taken (see __rx_memo; 0: none)
 #   [re + 168]  the position of the first of them
 #   [re + 176]  how many repetitions check their progress
-#   [re + 184]  two cells of __rx_run's
-#   [re + 200]  the steps after which a search gives up
-#   [re + 208]  the size of the bits in bytes
-#   [re + 216]  where the match being tried starts (-1: in a look-around)
+#   [re + 184]  the steps after which a search gives up
+#   [re + 192]  the size of the bits in bytes
+#   [re + 200]  where the match being tried starts (-1: in a look-around)
 global __rx
 inline word __rx_sp __rx @ 80 + end
 inline word __rx_pc __rx @ 88 + end
@@ -153,10 +152,10 @@ inline word __rx_event __rx @ 152 + end
 inline word __rx_seen __rx @ 160 + end
 inline word __rx_prog __rx @ end
 inline word __rx_caps __rx @ 32 + end
-inline word __rx_limit __rx @ 200 + end
-inline word __rx_seen_size __rx @ 208 + end
-inline word __rx_start __rx @ 216 + end
-const __RX_SIZE 224
+inline word __rx_limit __rx @ 184 + end
+inline word __rx_seen_size __rx @ 192 + end
+inline word __rx_start __rx @ 200 + end
+const __RX_SIZE 208
 # The text in chunks (0 for contiguous text): 3 cells a chunk (where it starts in
 # the text, its address, its length), their number, the one found last.
 global __rx_ch
@@ -869,6 +868,16 @@ word __re_note_ways
             end
         end
     end
+    # (a loop's jump back to its choice is that choice)
+    __re_nprog @ upto
+        __re_ins let ins in
+            ins @ __RE_JMP == if
+                ins 8 + @ __re_ins let to in
+                    to u32@ __RE_SPLIT == if ins to 24 memcpy 2drop end
+                end
+            end
+        end
+    end
 end
 
 #regex_compile [*, pattern:ptr, pattern_len:int | flags:int] -> [* | re:ptr]
@@ -1090,352 +1099,175 @@ word __rx_step
     end
 end
 
+#__rx_leave [*, re:ptr, sp:int, ins:ptr, top:ptr, steps:int | r:int] -> [* | r:int]
+# Puts __rx_run's state back in the regex and leaves r.
+word __rx_leave
+    let re sp ins top steps r in
+        re 80 + sp !
+        re 88 + ins re @ - 24 / !
+        re 96 + top re 40 + @ - 16 / !
+        re 144 + steps !
+        r
+    end
+end
+
+#__rx_seen? [*, re:ptr, sp:int | ins:ptr] -> [* | flag:flag]
+# Notes the choice at ins with the position sp in the bits of __rx_memo: 1 when
+# it was noted before.
+word __rx_seen?
+    let re sp ins in
+        sp re 168 + @ - re 8 + @ * ins re @ - 24 / +
+        # a bit more for each repetition that checks its progress: whether it
+        # has taken something
+        re 176 + @ let regs in
+            regs if
+                re 32 + @ re 16 + @ 16 * + let cells_ in
+                    begin
+                        2 * cells_ @ sp != if 1 + end
+                        cells_ 8 + cells_!
+                        regs 1 - regs!
+                        regs 0 == if break end
+                    again
+                end
+            end
+        end
+        let bit in
+            re 160 + @ bit 6 shr 8 * + 1 bit 63 band shl let cell mask in
+                cell @ mask band if 1 ret end
+                cell cell @ mask bor !
+                0
+            end
+        end
+    end
+end
+wrapping
+
 #__rx_run [* | re:ptr] -> [* | r:int]
 # Runs the instructions from the state's, going back to the last choice when
 # one fails, until: 0 no choice is left, 2 the regex matched, 3 a look-around's
 # end, 4 an instruction for __rx_step (a look-around, a back-reference, or
 # bytes outside the window), 5 the stack is full, 6 __rx_event's steps are
 # done.
-:asm __rx_run [* | re:ptr:rax] -> [* | r:int:rax] {
-    push rbx
-    push rbp
-    push r14
-    push r15
-    mov rbx, rax
-    mov r11, [rbx]                 ; the instructions
-    mov r15, [rbx + 32]            ; the captures
-    mov rsi, [rbx + 112]
-    mov rdx, [rbx + 80]            ; the position
-    mov r8, [rbx + 120]
-    mov r9, [rbx + 128]
-    mov rbp, [rbx + 144]
-    mov rax, [rbx + 88]
-    lea rax, [rax + rax*2]
-    lea rdi, [r11 + rax*8]         ; the instruction
-    mov rcx, [rbx + 40]            ; the stack: its end, floor and top
-    mov rax, [rbx + 48]
-    shl rax, 4
-    add rax, rcx
-    mov [rbx + 184], rax
-    mov rax, [rbx + 104]
-    shl rax, 4
-    add rax, rcx
-    mov [rbx + 192], rax
-    mov r10, [rbx + 96]
-    shl r10, 4
-    add r10, rcx
-.next:
-    mov rax, [rdi]
-    cmp eax, 3
-    ja .no_byte
-    ; an instruction that takes a byte
-    mov rcx, rdx
-    sub rcx, r8
-    cmp rcx, r9
-    jae .far
-    movzx ecx, byte [rsi + rdx]
-    test eax, eax
-    jnz .not_char
-    cmp rcx, [rdi + 8]
-    jne .fail
-.took:
-    inc rdx
-    add rdi, 24
-    jmp .next
-.not_char:
-    cmp eax, 2
-    je .took
-    ja .class
-    cmp ecx, 10
-    jne .took
-    jmp .fail
-.class:
-    mov rax, [rdi + 8]
-    cmp byte [rax + rcx], 0
-    jne .took
-.fail:
-    cmp r10, [rbx + 192]
-    jbe .none
-    sub r10, 16
-    mov rax, [r10]
-    mov rcx, [r10 + 8]
-    test rax, rax
-    js .undo
-    mov rdx, rcx
-    lea rax, [rax + rax*2]
-    lea rdi, [r11 + rax*8]
-    jmp .next
-.undo:
-    not rax
-    mov [r15 + rax*8], rcx
-    jmp .fail
-.far:
-    ; outside the window: the end, or another chunk
-    cmp rdx, [rbx + 136]
-    jge .fail
-.leave4:
-    mov eax, 4
-    jmp .out
-.no_byte:
-    cmp eax, 5
-    je .jump
-    ja .rest
-    ; a choice
-    cmp r10, [rbx + 184]
-    jae .full
-    cmp rbp, [rbx + 152]
-    jge .event
-    inc rbp
-    cmp qword [rbx + 160], 0
-    jne .memo
-.choose:
-    mov r14d, [rdi + 4]
-    test r14d, r14d
-    jz .push
-    mov rcx, rdx
-    sub rcx, r8
-    cmp rcx, r9
-    jae .push
-    ; a way that starts with another byte than the one here is none
-    movzx ecx, byte [rsi + rdx]
-    inc ecx
-    movzx eax, r14w
-    test eax, eax
-    jz .second
-    cmp eax, ecx
-    jne .other
-.second:
-    shr r14d, 16
-    jz .push
-    cmp r14d, ecx
-    je .push
-.jump:
-    mov rax, [rdi + 8]
-    lea rax, [rax + rax*2]
-    lea rdi, [r11 + rax*8]
-    jmp .next
-.push:
-    mov rax, [rdi + 16]
-    mov [r10], rax
-    mov [r10 + 8], rdx
-    add r10, 16
-    jmp .jump
-.other:
-    mov rax, [rdi + 16]
-    lea rax, [rax + rax*2]
-    lea rdi, [r11 + rax*8]
-    jmp .next
-.memo:
-    ; the bit of this choice, position and which repetitions have taken
-    ; something: when it is set it has failed before
-    mov rax, rdi
-    sub rax, r11
-    shr rax, 3
-    mov rcx, 0xaaaaaaaaaaaaaaab    ; (a division by 3)
-    imul rax, rcx
-    mov rcx, rdx
-    sub rcx, [rbx + 168]
-    imul rcx, [rbx + 8]
-    add rcx, rax
-    mov r14, [rbx + 176]
-    test r14, r14
-    jz .bit
-    mov rax, [rbx + 16]
-    shl rax, 4
-    add rax, r15                   ; the first repetition's capture cell
-.reg:
-    cmp [rax + r14*8 - 8], rdx
-    je .same
-    lea rcx, [rcx + rcx + 1]
-    dec r14
-    jnz .reg
-    jmp .bit
-.same:
-    add rcx, rcx
-    dec r14
-    jnz .reg
-.bit:
-    mov rax, rcx
-    shr rax, 6
-    shl rax, 3
-    add rax, [rbx + 160]
-    mov r14, [rax]
-    bts r14, rcx
-    jc .fail
-    mov [rax], r14
-    jmp .choose
-.rest:
-    cmp eax, 6
-    jne .not_save
-    cmp r10, [rbx + 184]
-    jae .full
-    mov rax, [rdi + 8]
-    mov rcx, [r15 + rax*8]
-    mov [r15 + rax*8], rdx
-    not rax
-    mov [r10], rax
-    mov [r10 + 8], rcx
-    add r10, 16
-.on:
-    add rdi, 24
-    jmp .next
-.not_save:
-    cmp eax, 7
-    je .matched
-    cmp eax, 14
-    je .progress
-    cmp eax, 15
-    je .leave4
-    ja .look_end
-    cmp eax, 12
-    je .text_start
-    ja .text_end
-    cmp eax, 9
-    jb .line_start
-    je .line_end
-    ; a word boundary, or none (what the bytes on both sides are)
-    mov rcx, rdx
-    sub rcx, r8
-    cmp rcx, r9
-    jae .leave4
-    dec rcx
-    js .leave4
-    movzx ecx, byte [rsi + rdx]
-    lea r14d, [rcx - '0']
-    cmp r14d, 10
-    jb .here
-    cmp ecx, '_'
-    je .here
-    or ecx, 32
-    lea r14d, [rcx - 'a']
-    cmp r14d, 26
-    jb .here
-    xor eax, 1
-.here:
-    movzx ecx, byte [rsi + rdx - 1]
-    lea r14d, [rcx - '0']
-    cmp r14d, 10
-    jb .before
-    cmp ecx, '_'
-    je .before
-    or ecx, 32
-    lea r14d, [rcx - 'a']
-    cmp r14d, 26
-    jb .before
-    xor eax, 1
-.before:
-    ; (10, a boundary, or 11, turned once for each side that is no word byte)
-    test eax, 1
-    jnz .on
-    jmp .fail
-.line_start:
-    test rdx, rdx
-    jz .on
-    cmp qword [rdi + 8], 0
-    je .fail
-    mov rcx, rdx
-    sub rcx, r8
-    dec rcx
-    cmp rcx, r9
-    jae .leave4
-    cmp byte [rsi + rdx - 1], 10
-    je .on
-    jmp .fail
-.line_end:
-    mov rax, [rbx + 136]
-    sub rax, rdx
-    jz .on
-    cmp qword [rdi + 8], 0
-    jne .newline
-    cmp rax, 1
-    jne .fail
-.newline:
-    mov rcx, rdx
-    sub rcx, r8
-    cmp rcx, r9
-    jae .leave4
-    cmp byte [rsi + rdx], 10
-    je .on
-    jmp .fail
-.text_start:
-    test rdx, rdx
-    jz .on
-    jmp .fail
-.text_end:
-    cmp rdx, [rbx + 136]
-    je .on
-    jmp .fail
-.progress:
-    mov rax, [rdi + 8]
-    cmp [r15 + rax*8], rdx
-    jne .on
-    jmp .other
-.look_end:
-    cmp eax, 16
-    jne .leave4
-    mov eax, 3
-    jmp .out
-.matched:
-    mov eax, 2
-    jmp .out
-.full:
-    mov eax, 5
-    jmp .out
-.event:
-    mov eax, 6
-    jmp .out
-.none:
-    ; no match from this start: on to the next one, when a match can start
-    ; anywhere or with a byte of a set (the captures are all undone)
-    mov rax, [rbx + 216]
-    test rax, rax
-    js .nothing
-    mov rcx, [rbx + 56]
-    test ecx, 3
-    jnz .nothing
-.start:
-    inc rax
-    mov r14, rax
-    sub r14, r8
-    cmp r14, r9
-    jae .nothing                   ; (the end, or another chunk)
-    test ecx, ecx
-    jz .started
-    movzx edx, byte [rsi + rax]
-    mov r14d, edx
-    shr r14d, 3
-    add r14, [rbx + 72]
-    movzx r14d, byte [r14]
-    and edx, 7
-    bt r14d, edx
-    jnc .start_on
-.started:
-    mov [rbx + 216], rax
-    mov rdx, rax
-    mov rdi, r11
-    jmp .next
-.start_on:
-    mov [rbx + 216], rax
-    jmp .start
-.nothing:
-    xor eax, eax
-.out:
-    mov [rbx + 80], rdx
-    mov [rbx + 144], rbp
-    sub r10, [rbx + 40]
-    shr r10, 4
-    mov [rbx + 96], r10
-    sub rdi, r11
-    shr rdi, 3
-    mov rcx, 0xaaaaaaaaaaaaaaab
-    imul rdi, rcx
-    mov [rbx + 88], rdi
-    pop r15
-    pop r14
-    pop rbp
-    pop rbx
-}
-;
+word __rx_run
+    dup @ over 32 + @ 2 pick 112 + @ 3 pick 120 + @ 4 pick 128 + @
+    5 pick 40 + @ 6 pick 80 + @ 7 pick 144 + @ 0 0 0 0 0 0
+    # (one let for all: without -O3 a name of an outer one takes longer)
+    let re prog caps text lo size stk sp steps ins top floor_ full op c in
+        prog re 88 + @ 24 * + ins!
+        stk re 96 + @ 16 * + top!
+        stk re 104 + @ 16 * + floor_!
+        stk re 48 + @ 16 * + full!
+        begin
+            ins u32@ op!
+            op __RE_CLASS <= if
+                # an instruction that takes a byte
+                sp lo - size u< if
+                    text sp + c@ c!
+                    op __RE_CHAR == if c ins 8 + @ ==
+                    elif op __RE_CLASS == if ins 8 + @ c + c@
+                    elif op __RE_ANY == if c 10 !=
+                    else 1 end
+                    if sp 1 + sp! ins 24 + ins! continue end
+                elif sp re 136 + @ < if
+                    re sp ins top steps 4 __rx_leave ret
+                end
+            elif op __RE_SPLIT == if
+                top full u>= if re sp ins top steps 5 __rx_leave ret end
+                steps re 152 + @ >= if re sp ins top steps 6 __rx_leave ret end
+                steps 1 + steps!
+                re 160 + @ if re sp ins __rx_seen? else 0 end not if
+                    # a way that starts with another byte than the one here is
+                    # none
+                    ins 4 + u32@ op!
+                    op if
+                        sp lo - size u< if
+                            text sp + c@ 1 + c!
+                            op 65535 band if
+                                op 65535 band c != if prog ins 16 + @ 24 * + ins! continue end
+                            end
+                            op 16 shr if
+                                op 16 shr c != if prog ins 8 + @ 24 * + ins! continue end
+                            end
+                        end
+                    end
+                    top ins 16 + @ ! top 8 + sp ! top 16 + top!
+                    prog ins 8 + @ 24 * + ins!
+                    continue
+                end
+            elif op __RE_SAVE == if
+                top full u>= if re sp ins top steps 5 __rx_leave ret end
+                ins 8 + @ op!
+                top op 1 + neg ! top 8 + op 8 * caps + @ ! top 16 + top!
+                op 8 * caps + sp !
+                ins 24 + ins! continue
+            elif op __RE_JMP == if
+                prog ins 8 + @ 24 * + ins! continue
+            elif op __RE_MATCH == if
+                re sp ins top steps 2 __rx_leave ret
+            elif op __RE_LOOKEND == if
+                re sp ins top steps 3 __rx_leave ret
+            elif op __RE_PROGRESS == if
+                caps ins 8 + @ 8 * + @ sp != if ins 24 + else prog ins 16 + @ 24 * + end
+                ins! continue
+            elif op __RE_STRBEG == if
+                sp 0 == if ins 24 + ins! continue end
+            elif op __RE_STREND == if
+                sp re 136 + @ == if ins 24 + ins! continue end
+            elif op __RE_BOL == if
+                sp 0 == if ins 24 + ins! continue end
+                ins 8 + @ if
+                    sp 1 - lo - size u>= if re sp ins top steps 4 __rx_leave ret end
+                    text sp + 1 - c@ 10 == if ins 24 + ins! continue end
+                end
+            elif op __RE_WORDB == op __RE_NWORDB == or if
+                sp lo <= sp lo - size >= or if re sp ins top steps 4 __rx_leave ret end
+                text sp + c@ __re_isword text sp + 1 - c@ __re_isword == op __RE_WORDB == != if
+                    ins 24 + ins! continue
+                end
+            elif op __RE_EOL == if
+                sp re 136 + @ == if ins 24 + ins! continue end
+                ins 8 + @ sp 1 + re 136 + @ == or if
+                    sp lo - size u>= if re sp ins top steps 4 __rx_leave ret end
+                    text sp + c@ 10 == if ins 24 + ins! continue end
+                end
+            else
+                re sp ins top steps 4 __rx_leave ret
+            end
+            # it failed: back to the last choice, the captures made since undone
+            begin
+                top floor_ u<= if
+                    # none is left: on to the next start, when a match can start
+                    # anywhere or with a byte of a set
+                    re __rx_next_start sp!
+                    sp 0 < if re sp ins top steps 0 __rx_leave ret end
+                    prog ins! break
+                end
+                top 16 - top!
+                top @ op!
+                op 0 >= if prog op 24 * + ins! top 8 + @ sp! break end
+                caps op 1 + neg 8 * + top 8 + @ !
+            again
+        again
+    end
+end
+
+#__rx_next_start [* | re:ptr] -> [* | start:int]
+# The next position of the window where a match can start, noted as the one
+# tried, for a regex that can start anywhere or with a byte of its set; -1
+# when there is none in the window, or in a look-around.
+word __rx_next_start
+    let re in
+        re 200 + @ re 56 + @ re 120 + @ re 128 + @ +
+        let p kind end_ in
+            p 0 < kind 3 band or if -1 ret end
+            p 1 +
+            kind if re 112 + @ end_ re 72 + @ 3 pick __re_set_skip nip end
+            dup end_ < if dup re 200 + swap ! ret end
+            # (the ones up to the window's end are no starts)
+            drop re 200 + p end_ 1 - max ! -1
+        end
+    end
+end
 
 #__rx_unwind [* | top:int] -> [*]
 # Takes the backtracking stack down to top, undoing the captures made

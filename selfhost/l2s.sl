@@ -53253,6 +53253,7 @@ struct QuotCopy
     field of Entry*         # the word it is a copy of
     field name ptr          # the quotation's word
     field name_len int
+    field addr int          # given its address, which it runs with `call`
 end
 
 # The copies made.
@@ -67136,6 +67137,23 @@ word rc-qfold-word?
     end
 end
 
+#rc-addr-at [* | i:int] -> [*, addr:ptr, n:int | count:int]
+# The word whose address op i pushes (its name), and the ops that do (0: none).
+word rc-addr-at
+    dup rc-op
+    let i o:CodeOp in
+        o.kind@ 22 != if 0 0 0 ret end
+        o.x@ 1 != o.y@ 0 == or if 0 0 0 ret end
+        o.y@ str-text i 1 +
+        let a n j in
+            while j rc-wn @ < if j rc-op CodeOp.kind@ 23 != else 0 end do j 1 + j! end
+            j rc-wn @ >= if 0 0 0 ret end
+            a n rc-qfold-word? not if 0 0 0 ret end
+            a n j 1 + i -
+        end
+    end
+end
+
 #rc-quot-at [* | i:int] -> [*, addr:ptr, n:int | count:int]
 # The word the quotation made from op i on runs (its name), and the ops
 # that make it (0: none): `&NAME quot`, or a q( ... )'s
@@ -69185,8 +69203,13 @@ end
 # top cell it takes, bound at once by a `with` or `let` whose local is only
 # read (`f @`, or a let's f), and some read of it is run (`f @ qcall`) or
 # given to a word that has one itself (sort_by's __sort_merge); the copy
-# takes the quotation as the word does.  L2_OPT_DISABLE=quotation-copies
-# turns it off.
+# takes the quotation as the word does.  So does a word given a word's
+# address, `a n &square each`, which it runs with `call`: `each[&square]`.
+# L2_OPT_DISABLE=quotation-copies turns it off.
+
+#qs-runs? [*, i:int | addr:flag] -> [* | flag:flag]
+# Op i runs the quotation on top (addr: the word whose address is).
+word qs-runs? if "call" else "qcall" end rc-std-call? end
 
 #qs-refs [* | out:ptr] -> [* | n:int]
 # The ops read (rc-load) that push the address of the local the body binds
@@ -69260,28 +69283,28 @@ word qs-plain?
     end
 end
 
-#qs-takes? [*, entry:Entry | depth:int] -> [* | flag:flag]
+#qs-takes? [*, entry:Entry, addr:flag | depth:int] -> [* | flag:flag]
 # A copy of the word for a quotation it is given runs it by name: its own
 # qcalls, or a word's it passes it on to (depth of these on the way).
 word qs-takes?
-    over 0 == over 3 > or if 2drop 0 ret end
-    over qs-plain? not if 2drop 0 ret end
-    over rc-load
+    2 pick 0 == over 3 > or if 2drop drop 0 ret end
+    2 pick qs-plain? not if 2drop drop 0 ret end
+    2 pick rc-load
     rc-wn @ 8 * halloc
-    let e d refs in
+    let e ad d refs in
         refs qs-refs 0
         let n i in
             n 0 <= if refs hfree 0 ret end
             while i n < do
                 refs i 8 * + dup @ 2 +
-                dup "qcall" rc-std-call? if 2drop refs hfree 1 ret end
+                dup ad qs-runs? if 2drop refs hfree 1 ret end
                 dup rc-wn @ < if rc-op dup CodeOp.kind@ 7 == if rc-res else drop 0 end else drop 0 end
                 dup e == if drop 0 end
                 !
                 i 1 + i!
             end
             0
-            n for refs r@ 1 - 8 * + @ over if drop elif d 1 + qs-takes? if drop 1 end end
+            n for refs r@ 1 - 8 * + @ over if drop elif ad d 1 + qs-takes? if drop 1 end end
             refs hfree
         end
     end
@@ -69316,11 +69339,11 @@ word qs-label-op
     end
 end
 
-#qs-copy-ops [*, entry:Entry, copy:Entry, a:ptr | n:int] -> [*]
+#qs-copy-ops [*, entry:Entry, copy:Entry, a:ptr, n:int | addr:flag] -> [*]
 # The word's ops, the copy's: its labels its own, a qcall of the quotation
 # a call of the word named a n.
 word qs-copy-ops
-    let e c a n in
+    let e c a n ad in
         e rc-load
         rc-wn @ 8 * halloc rc-wn @ 2 * LabelPair.size * LabelMap.size + halloc
         let refs map:LabelMap in
@@ -69331,7 +69354,7 @@ word qs-copy-ops
                 while i rc-wn @ < do
                     r nr < if refs r 8 * + @ i == else 0 end
                     dup if r 1 + r! end
-                    if i 2 + "qcall" rc-std-call? else 0 end if
+                    if i 2 + ad qs-runs? else 0 end if
                         i rc-at 7 a n 0 rc-out4 rc-at-end
                         i 3 + i!
                     else
@@ -69369,21 +69392,22 @@ word qs-calls
     end
 end
 
-#qs-define [*, entry:Entry, a:ptr | n:int] -> [* | copy:Entry]
-# A definition of the word's name and [a n], in the program after it (flag
+#qs-define [*, entry:Entry, a:ptr, n:int | addr:flag] -> [* | copy:Entry]
+# A definition of the word's name and [a n] (or [&a n]), in the program after it (flag
 # 0x400000000000: no definition of the program's to those that read it).
 word qs-define
     dict nwords @ Entry.[]
-    let e:Entry a n cp:Entry in
+    let e:Entry a n ad cp:Entry in
         e cp 128 copy-bytes
         e lw-rec cp lw-rec 64 copy-bytes
-        e.name@ e.name_len@ n + 2 +
+        e.name@ e.name_len@ n + 2 + ad +
         let w wn in
             wn halloc
             let t in
                 w t e.name_len@ copy-bytes
                 t e.name_len@ + '[' c!
-                a t e.name_len@ + 1 + n copy-bytes
+                ad if t e.name_len@ + 1 + '&' c! end
+                a t e.name_len@ + 1 + ad + n copy-bytes
                 t wn + 1 - ']' c!
                 nwords nwords @ 1 + !
                 cp t wn link-entry
@@ -69425,44 +69449,44 @@ word qs-slot
     end
 end
 
-#qs-copy [*, tab:QuotCopies, entry:Entry, a:ptr | n:int] -> [* | copy:Entry]
+#qs-copy [*, tab:QuotCopies, entry:Entry, a:ptr, n:int | addr:flag] -> [* | copy:Entry]
 # The word's copy for a quotation of the word named a n, made when there is
 # none yet (0: it has none).
 word qs-copy
-    let tab:QuotCopies e a n in
+    let tab:QuotCopies e a n ad in
         tab.count@ upto i in
             i tab.copies[]
             let q:QuotCopy in
-                q.of@ e == if q.name@ q.name_len@ a n s= if q.copy@ ret end end
+                q.of@ e == q.addr@ ad == and if q.name@ q.name_len@ a n s= if q.copy@ ret end end
             end
         end
         tab.count@ 256 >= if 0 ret end
-        e 0 qs-takes? not if 0 ret end
+        e ad 0 qs-takes? not if 0 ret end
         # (a slot of its own, or it is read inside another definition)
         0 rc-ns @ upto i in rc-slots @ i CodeSlot.[] CodeSlot.entry@ e == or end not if 0 ret end
-        e a n qs-define
+        e a n ad qs-define
         let c in
             e c qs-slot drop
             tab.count@ tab.copies[]
-            let q:QuotCopy in c q.copy! e q.of! a q.name! n q.name_len! end
+            let q:QuotCopy in c q.copy! e q.of! a q.name! n q.name_len! ad q.addr! end
             tab.count@ 1 + tab.count!
-            e c a n qs-copy-ops
+            e c a n ad qs-copy-ops
             c
         end
     end
 end
 
-#qs-call [*, tab:QuotCopies, entry:Entry, j:int, a:ptr | n:int] -> [*]
+#qs-call [*, tab:QuotCopies, entry:Entry, j:int, a:ptr, n:int | addr:flag] -> [*]
 # Op j of the entry's (those read) calls a word with the quotation of a n
-# on top: a call of its copy, when it has one.
+# (addr: its address) on top: a call of its copy, when it has one.
 word qs-call
-    let tab e j a n in
+    let tab e j a n ad in
         j rc-wn @ >= if ret end
         j rc-op CodeOp.kind@ 7 != if ret end
         j rc-op rc-res
         let w in
             w 0 == if ret end
-            tab w a n qs-copy
+            tab w a n ad qs-copy
             let c in
                 e rc-load
                 c if
@@ -69486,7 +69510,13 @@ word qs-word
             while j rc-wn @ < do
                 j rc-op CodeOp.kind@ 22 == if
                     j rc-quot-at
-                    let a n c in c if tab e j c + a n qs-call end end
+                    let a n c in
+                        c if tab e j c + a n 0 qs-call
+                        else
+                            j rc-addr-at
+                            let b m k in k if tab e j k + b m 1 qs-call end end
+                        end
+                    end
                 end
                 j 1 + j!
             end
@@ -69498,7 +69528,7 @@ word qs-word
                     rc-wn @ 8 * halloc
                     let refs in
                         refs qs-refs upto r in
-                            tab e refs r 8 * + @ 2 + q.name@ q.name_len@ qs-call
+                            tab e refs r 8 * + @ 2 + q.name@ q.name_len@ q.addr@ qs-call
                         end
                         refs hfree
                     end

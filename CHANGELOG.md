@@ -2500,6 +2500,10 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- A suffix modifier (`immediate`, `compile-only`, `noinline`, `pure`, ...) after an `extern`,
+  `const`, `global`, `struct`, `enum`, `bits`, `variant`, `callback`, `macro` or `import` is an
+  error at its place: it did nothing, or changed the word above. `pure`, `must-use`,
+  `noreturn`, `returns-twice` and `takes-format` still go with an `extern`.
 - Every program's stacks have a guard page (`--stack-guard`'s): recursion without an end
   stops with `error: return stack overflow (...)`, or `data stack` or `native stack`, and
   ends by SIGSEGV as before. It wrote over the data stack, and could go on with wrong

@@ -32624,7 +32624,8 @@ word scan-word?
             ['d'] => 0x20
             ['m'] => 0x20
             ['a'] => 0x820
-            ['b'] => 0x20
+            ['b'] => 0x30
+            ['v'] => 0x80
             ['s'] => 0x40
             ['p'] => 0x100
             ['t'] => 0x8
@@ -49782,6 +49783,8 @@ word ct-word-ahead-scan
                     st lex-drop
                     1 ret
                 end
+                # (declarations with an end of their own: none of the body's)
+                "enum" tok= "bits" tok= or "variant" tok= or if break end
             end
             # (the end of the body: one that closes no block opened in it; the
             # if an elif waits for opens none; the blocks immediate words open
@@ -58436,6 +58439,60 @@ word md-flush
     md-eb @ 1 - 0 md-eb! ct-flush
 end
 
+# The declaration read last (its keyword; 0: none, or the text goes on
+# after it) and the depth of its text: what a suffix modifier follows then is
+# not a word it may change.
+global decl-last
+global decl-last-n
+global decl-depth
+# the same for the token dispatched now
+global decl-at
+global decl-at-n
+
+#decl-note [*, keyword:ptr | n:int] -> [*]
+# The declaration just read (or, for one that emits its words, about to be).
+word decl-note
+    decl-last @ mdepth @ decl-depth @ > and if 2drop ret end
+    decl-last-n swap ! decl-last swap ! decl-depth mdepth @ !
+end
+
+#decl-turn [*] -> [*]
+# The next form's token read: the declaration before it, if there is one (the
+# text a declaration emitted is part of it).
+word decl-turn
+    decl-at 0 !
+    decl-last @ if
+        mdepth @ decl-depth @ <= if
+            decl-at decl-last @ ! decl-at-n decl-last-n @ ! decl-last 0 !
+        end
+    end
+end
+
+#decl-check [* | how:int] -> [*]
+# The suffix modifier (the token) follows a word's or an :asm's definition:
+# else an error.  With how 1 an extern will do too; with 0 nothing at all
+# may be between the two.
+word decl-check
+    let how in
+        decl-at @ if
+            how 1 == if decl-at @ decl-at-n @ "extern" s= if ret end end
+        elif how if ret
+        elif last-entry @ if ret
+        end
+    end
+    ct-tb-n @
+    let s in
+        "[definition-modifier-invalid] '" tb-append tok @ tok-len @ tb-append "' " tb-append
+        decl-at @ if
+            "cannot follow '" tb-append decl-at @ decl-at-n @ tb-append "': it" tb-append
+        else
+            "must follow a definition directly: it" tb-append
+        end
+        " changes the word or :asm defined right before it" tb-append
+        s tb-take str-text tok-fail
+    end
+end
+
 #md-top? [*] -> [* | flag:flag]
 # At the top level: the token names a modifier, which is run (after a
 # definition: when it may only follow one, or on the line of its end;
@@ -58492,6 +58549,11 @@ word md-run
                     " must follow a definition in this file" tb-append
                     s tb-take str-text md-ctx-fail
                 end
+            end
+            "immediate" tok= "compile-only" tok= or "runtime" tok= or "runtime-only" tok= or "noinline" tok= or if
+                0 decl-check
+            elif "wrapping" tok= if 2 decl-check
+            elif decl-at @ if 1 decl-check
             end
             m last-def @ md-kind-check
             last-def @
@@ -59494,6 +59556,7 @@ word compile-forms
         end
         token
         disp-set
+        decl-turn
         md-pend-n @ if md-pend-check end
         tok-len @ 0 == if
             ns-eof-check
@@ -59533,40 +59596,40 @@ word compile-forms
             body-form? drop continue
         end
         "import" tok= if
-            compile-import continue
+            compile-import "import" decl-note continue
         end
         "const" tok= if
-            compile-const continue
+            "const" decl-note compile-const continue
         end
         # (a definition of the name keeps it)
         "embed" tok= if find-word 0 == else 0 end if
-            compile-embed continue
+            "embed" decl-note compile-embed continue
         end
         "kind" tok= if find-word 0 == else 0 end if
-            compile-kind continue
+            "kind" decl-note compile-kind continue
         end
         "extern" tok= if
-            compile-extern continue
+            compile-extern "extern" decl-note continue
         end
         # (a flags line's: one in a line, after other text, is a word as
         # any other)
         "flags" tok= tok @ first-on-line? and if
-            compile-flags continue
+            "flags" decl-note compile-flags continue
         end
         "callback" tok= if
-            cb-only 0 ! compile-callback continue
+            "callback" decl-note cb-only 0 ! compile-callback continue
         end
         "cimport" tok= if
-            compile-cimport continue
+            "cimport" decl-note compile-cimport continue
         end
         "struct" tok= if
-            compile-struct continue
+            "struct" decl-note compile-struct continue
         end
         "cstruct" tok= if
-            0 compile-cstruct continue
+            "cstruct" decl-note 0 compile-cstruct continue
         end
         "cunion" tok= if
-            1 compile-cstruct continue
+            "cunion" decl-note 1 compile-cstruct continue
         end
         md-n @ if md-top? if continue end end
         "immediate" tok= "compile-only" tok= or if
@@ -59587,9 +59650,8 @@ word compile-forms
                 end
                 tok-fail
             end
-            last-entry @ 0 != if
-                last-entry @ "immediate" tok= mod-ct-flag
-            end
+            0 decl-check
+            last-entry @ "immediate" tok= mod-ct-flag
             continue
         end
         "on-event" tok= if
@@ -59613,7 +59675,8 @@ word compile-forms
             # (not copied into its callers by the optimizer)
             last-def @ 0 == if "[definition-modifier-invalid] 'noinline' must follow a definition" tok-fail end
             last-def-elsewhere? if "[definition-modifier-invalid] 'noinline' must follow a definition in this file" tok-fail end
-            last-entry @ if last-entry @ Entry.flags.addr dup @ 0x40000000 bor ! end
+            0 decl-check
+            last-entry @ Entry.flags.addr dup @ 0x40000000 bor !
             continue
         end
         "noreturn" tok= if
@@ -59621,6 +59684,7 @@ word compile-forms
             # lints read it)
             last-def @ 0 == if "[definition-modifier-invalid] 'noreturn' must follow a definition" tok-fail end
             last-def-elsewhere? if "[definition-modifier-invalid] 'noreturn' must follow a definition in this file" tok-fail end
+            1 decl-check
             last-def @ Entry.flags.addr dup @ 0x800000000 bor !
             continue
         end
@@ -59629,6 +59693,7 @@ word compile-forms
             # a call with literal arguments is folded, rc-fold-pure)
             last-def @ 0 == if "[definition-modifier-invalid] 'pure' must follow a definition" tok-fail end
             last-def-elsewhere? if "[definition-modifier-invalid] 'pure' must follow a definition in this file" tok-fail end
+            1 decl-check
             last-def @ Entry.flags.addr dup @ 0x200000000000 bor !
             continue
         end
@@ -59636,6 +59701,7 @@ word compile-forms
             # (its arithmetic may overflow: --check-overflow leaves it)
             last-def @ 0 == if "[definition-modifier-invalid] 'wrapping' must follow a definition" tok-fail end
             last-def-elsewhere? if "[definition-modifier-invalid] 'wrapping' must follow a definition in this file" tok-fail end
+            2 decl-check
             last-def @ Entry.flags.addr dup @ 0x2000000000000 bor !
             continue
         end
@@ -59643,6 +59709,7 @@ word compile-forms
             # (its result is to be used: a drop of it is the must-use lint's)
             last-def @ 0 == if "[definition-modifier-invalid] 'must-use' must follow a definition" tok-fail end
             last-def-elsewhere? if "[definition-modifier-invalid] 'must-use' must follow a definition in this file" tok-fail end
+            1 decl-check
             last-def @ Entry.flags.addr dup @ 0x100000000000 bor !
             continue
         end
@@ -59650,6 +59717,7 @@ word compile-forms
             # (its last input is a printf format: see l2s_fmt.sl)
             last-def @ 0 == if "[definition-modifier-invalid] 'takes-format' must follow a definition" tok-fail end
             last-def-elsewhere? if "[definition-modifier-invalid] 'takes-format' must follow a definition in this file" tok-fail end
+            1 decl-check
             last-def @ Entry.flags.addr dup @ 0x1000000000000 bor !
             continue
         end
@@ -59658,6 +59726,7 @@ word compile-forms
             # does not take a word calling it)
             last-def @ 0 == if "[definition-modifier-invalid] 'returns-twice' must follow a definition" tok-fail end
             last-def-elsewhere? if "[definition-modifier-invalid] 'returns-twice' must follow a definition in this file" tok-fail end
+            1 decl-check
             last-def @ Entry.flags.addr dup @ 0x1000000000 bor !
             continue
         end
@@ -59673,14 +59742,13 @@ word compile-forms
             last-def-elsewhere? if
                 "[definition-modifier-invalid] runtime must follow a definition in this file" tok-fail
             end
-            last-entry @ 0 != if
-                last-entry @ mod-runtime-only
-            end
+            0 decl-check
+            last-entry @ mod-runtime-only
             continue
         end
         last-entry 0 !
         "macro" tok= if
-            compile-macro continue
+            "macro" decl-note compile-macro continue
         end
         "inline" tok= if
             # (the next token looked at, not read)
@@ -59737,6 +59805,12 @@ word compile-forms
                 # (in the library's eval, in a run word: what it emits is
                 # top-level code's)
                 top-code? if drop top-run continue end
+                "enum" tok= if "enum" decl-note
+                elif "bits" tok= if "bits" decl-note
+                elif "variant" tok= if "variant" decl-note
+                elif "global" tok= if "global" decl-note
+                elif "sized_global" tok= if "sized_global" decl-note
+                end
                 ct-use continue
             end
         end

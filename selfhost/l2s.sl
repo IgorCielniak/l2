@@ -2446,7 +2446,7 @@ word ws-take
             end
             ct-tb-n s !
         end
-        ct-free mark !
+        mark ct-give-back
         ws-n @
     end
 end
@@ -25315,6 +25315,14 @@ word fill-bytes
     # (rep stosb, through the stdlib's memset_bytes; no count, no bytes)
     over 0 > if memset_bytes else drop 2drop end
 end noinline
+
+#ct-give-back [* | addr:ptr] -> [*]
+# The compile-time memory from addr on free again, zeros as before (records
+# made in it later leave out what is 0).
+word ct-give-back
+    dup dup ct-free @ swap - 0 fill-bytes
+    ct-free swap !
+end
 
 #copy-bytes [*, src:ptr, dst:ptr | n:int] -> [*]
 # n bytes copied from src to dst (rep movsb, through the stdlib's memmove).

@@ -2500,6 +2500,8 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- libl2: a compile-time word defined after an eval of top-level code only (`1 2 +`) failed
+  with "a bad operation": its record was made in memory given back that was not zeros.
 - An error in a thread that compile-time code started ends the compile (in libl2, the
   eval fails): the thread ended alone, and the word that joined it waited for ever or the
   compile went on. A thread still running at the end no longer keeps the compiler running.

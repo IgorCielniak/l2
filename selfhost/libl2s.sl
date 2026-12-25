@@ -1977,7 +1977,7 @@ word ev-reclaim
             end
         end
         nwords a.nwords@ ! lg-n a.lg_n@ ! kd-notes-cut ncalls a.ncalls@ ! nrefs a.nrefs@ !
-        code-next a.code_next@ ! nfiles a.nfiles@ ! src-free a.src_free@ ! ct-free a.ct_free@ !
+        code-next a.code_next@ ! nfiles a.nfiles@ ! src-free a.src_free@ ! a.ct_free@ ct-give-back
         # (the literal read last and the reader's record were the eval's)
         a.ptop_n@ ptop-drop
         tok-count a.tok_count@ ! li-lit-tc -2 ! cli-lit-tc -2 ! pl-fr 0 !

@@ -63,6 +63,8 @@ test "contexts on eight threads at once, with evals that fail"
     out "wrong: 0\n" assert-str=
 end
 
+# (the last one runs compile-time code after an eval whose memory was given
+# back, 1 2 +)
 test "an error in a thread the text's compile-time code started fails the eval"
     "cc" have? not if "needs cc" skip-test end
     need-lib

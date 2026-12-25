@@ -7992,16 +7992,6 @@ word dg-split
 end
 
 inline :asm pend-on [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44d8] } ;     # pend-make's report (1: being made)
-# The place text-origin's walk of the parser's file reached (text, file,
-# prefixes put, offset, code points, line, column)
-inline :asm to-t [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44a0] } ;
-inline :asm to-f [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44a8] } ;
-inline :asm to-n [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44b0] } ;
-inline :asm to-i [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44b8] } ;
-inline :asm to-off [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44c0] } ;
-inline :asm to-ln [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44c8] } ;
-inline :asm to-col [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x44d0] } ;
-
 #retry-note [*] -> [*]
 # The note of a chain of recovery attempts that reached its limit, once.
 word retry-note
@@ -11888,8 +11878,6 @@ word root-cimport-size
             e i > if e i - 1 + + end
         end
         src-free osrc ! pool-free opool ! ains-n oains !
-        # (the texts after it gone: text-origin's place too)
-        to-t 0 !
     end
 end
 
@@ -12379,10 +12367,7 @@ word drop-unused-macros
                             p.next@ p!
                         end
                         k 1 == if
-                            # (its file the parser's meanwhile: text-origin
-                            # goes on from the macro before it)
-                            file @ file e def-name-at addr-file !
-                            e def-record file rot !
+                            e def-record
                             let rec in
                                 0 e.seen!
                                 map-make
@@ -35069,10 +35054,18 @@ struct RecPoint
     field col int
 end
 
-# Where an origin's walk of a text is (ow-tab).
+# The marks of a file's text (ow-tab): a place for each 256 bytes of it
+# the walks of text-origin passed.
 struct OriginWalk
     field text ptr
     field prefixes int      # the prefixes put in the texts then (ains-n)
+    field count int
+    field room int
+    field marks ptr
+end
+
+# A place of a text: the byte, its code points, line and column.
+struct OriginMark
     field at int
     field off int
     field line int
@@ -41804,7 +41797,7 @@ word ains-at
     dup ains-n @ < if ains-tab @ swap Text.[] Text.at@ else drop -1 end
 end
 
-global ow-tab   # where text-origin's walks of the texts are, by the text's address (64 OriginWalk)
+global ow-tab   # the marks of the files' texts, by the text's address (64 OriginWalk)
 
 #ow-slot [* | text] -> [* | slot:OriginWalk]
 word ow-slot
@@ -41812,28 +41805,113 @@ word ow-slot
     0x9e3779b97f4a7c15 * 58 shr ow-tab @ swap OriginWalk.[]
 end
 
-#origin-walk [*, text, i:int, off:int, ln:int | col:int] -> [*]
-# The walk of the text is there.
-word origin-walk
-    let t i off ln col in
-        t ow-slot let q:OriginWalk in
-            t q.text! ains-n @ q.prefixes! i q.at! off q.off! ln q.line! col q.col!
+#ow-forget [* | text:ptr] -> [*]
+# A file's text put at that address: the marks of one there before gone.
+word ow-forget
+    dup ow-slot
+    let t q:OriginWalk in
+        q.text@ t == if 0 q.text! end
+    end
+end
+
+#ow-marks [* | text:ptr] -> [* | walk:OriginWalk]
+# The marks of a file's text: the one of its start at least (0: the text
+# is no file's).
+word ow-marks
+    dup srcbuf >= over src-free @ < and not if drop 0 ret end
+    dup ow-slot
+    let t q:OriginWalk in
+        q.text@ t != q.prefixes@ ains-n @ != or if
+            t q.text! ains-n @ q.prefixes!
+            q 0 0 1 1 ow-mark-first
+        end
+        q
+    end
+end
+
+#ow-mark-first [*, walk:OriginWalk, at:int, off:int, line:int | col:int] -> [*]
+# The walk's one mark: its text's start.
+word ow-mark-first
+    let q:OriginWalk at off ln col in
+        0 q.count!
+        q at off ln col ow-mark
+    end
+end
+
+#ow-mark [*, walk:OriginWalk, at:int, off:int, line:int | col:int] -> [*]
+# The place the walk of the text reached: the mark of each 256 bytes up to
+# it that has none.
+word ow-mark
+    let q:OriginWalk at off ln col in
+        while q.count@ 8 shl at <= do
+            q.count@ q.room@ == if
+                q.room@ 2 * 64 max q.room!
+                q.marks@ q.room@ OriginMark.size * hrealloc q.marks!
+            end
+            q.marks@ q.count@ OriginMark.[]
+            let m:OriginMark in
+                at m.at! off m.off! ln m.line! col m.col!
+            end
+            q.count@ 1 + q.count!
         end
     end
 end
 
-#origin-walked [*, text | start:int] -> [*, col:int, ln:int, off:int | i:int]
-# Where the walk to the place starts: where the last one was, when it is
-# before it.
-word origin-walked
-    let t s in
-        t ow-slot let q:OriginWalk in
-            q.text@ t == q.prefixes@ ains-n @ == and q.at@ s <= and if
-                q.col@ q.line@ q.off@ q.at@
-            else 1 1 0 0 end
+#ow-near [*, walk:OriginWalk | at:int] -> [* | mark:OriginMark]
+# The last mark at or before the byte.
+word ow-near
+    0 max
+    let q:OriginWalk at in
+        q.marks@ at 8 shr q.count@ 1 - min OriginMark.[]
+        let m:OriginMark in
+            # (one after the byte: past a prefix the byte is in)
+            while m.at@ at > do m OriginMark.size - m! end
+            m
         end
     end
 end
+
+#text-walk [*, addr:ptr, end:ptr, off:int, line:int | col:int] -> [*, addr:ptr, off:int, line:int | col:int]
+# The code points, line and column at the end address, from those at
+# addr (it stops at a NUL): LF, CRLF and a lone CR each end a line; a CR
+# is no column.
+:asm text-walk [*, addr:ptr:rdi, end:ptr:rsi, off:int:rdx, line:int:rcx | col:int:r8] -> [*, addr:ptr:rdi, off:int:rdx, line:int:rcx | col:int:r8] {
+    cmp rdi, rsi
+    jae .done
+.next:
+    movzx eax, byte [rdi]
+    cmp eax, 13
+    jbe .low
+    mov r9d, eax
+    and r9d, 0xc0
+    cmp r9d, 0x80
+    je .step
+    inc r8
+.count:
+    inc rdx
+.step:
+    inc rdi
+    cmp rdi, rsi
+    jb .next
+    jmp .done
+.low:
+    je .cr
+    cmp eax, 10
+    je .line
+    test eax, eax
+    jz .done
+    inc r8
+    jmp .count
+.cr:
+    cmp byte [rdi + 1], 10
+    je .count
+.line:
+    inc rcx
+    mov r8d, 1
+    jmp .count
+.done:
+}
+;
 
 #text-origin [*, text-addr:ptr, path:ptr, start:int | end:int] -> [* | map:Map]
 # The origin of bytes start to end of
@@ -41842,34 +41920,24 @@ end
 word text-origin
     0 0 1 1 1 1 0 1 1 0 0
     let t path sb eb so eo sl sc el ec off ln col i done in
-        # (the parser's file: the walk goes on from the furthest place an
-        # origin of it was asked for, as each expansion asks for its call
-        # site's, not from the start: else a compile is quadratic in them)
-        file @ dup if File.start@ t == else drop 0 end
-        to-t @ t == and to-f @ file @ == and to-n @ ains-n @ == and
-        to-i @ sb <= and to-i @ eb <= and if
-            to-i @ i! to-off @ off! to-ln @ ln! to-col @ col!
+        # (from the mark before them, not from the text's start: a compile
+        # asks for the place of each expansion)
+        t ow-marks
+        let q:OriginWalk in
+        q if
+            q sb eb min ow-near
+            let m:OriginMark in m.at@ i! m.off@ off! m.line@ ln! m.col@ col! end
         end
-        # (a handler run after the parse asks for all files' places)
-        pg-phase @ if t sb eb min origin-walked i! off! ln! col! end
         eb sb > if eb else sb end
         # (the next prefix put in the text, as the walk reaches it: the
         # table is by address)
         t i + ains-index dup ains-at
         let lim aj anext in
             while done not if i lim <= else 0 end do
-                i sb == if
-                    pg-phase @ if t i off ln col origin-walk end
-                    off so! ln sl! col sc!
-                end
+                q if q i off ln col ow-mark end
+                i sb == if off so! ln sl! col sc! end
                 i eb == if
                     off eo! ln el! col ec! 1 done!
-                    file @ dup if File.start@ t == else drop 0 end if
-                        to-t @ t != to-f @ file @ != or to-n @ ains-n @ != or i to-i @ > or if
-                            to-t t ! to-f file @ ! to-n ains-n @ !
-                            to-i i ! to-off off ! to-ln ln ! to-col col !
-                        end
-                    end
                 else t i + anext == if
                     ains-tab @ aj Text.[] Text.len@
                     aj 1 + aj! aj ains-at anext!
@@ -41881,28 +41949,22 @@ word text-origin
                     end
                 else
                     drop
-                    t i + c@
-                    let c in
-                        c 0 == if
-                            1 done!
-                        else
-                            c 0xc0 band 0x80 != if
-                                off 1 + off!
-                            end
-                            # (LF, CRLF and a lone CR each end a line; a CR is
-                            # no column)
-                            c '\n' == c '\r' == t i + 1 + c@ '\n' != and or if
-                                ln 1 + ln! 1 col!
-                            else
-                                c 0xc0 band 0x80 != c '\r' != and if
-                                    col 1 + col!
-                                end
-                            end
-                        end
+                    # (to the next of: the two places, a prefix, a place
+                    # with no mark)
+                    lim 1 +
+                    sb i > if sb min end
+                    eb i > if eb min end
+                    q if q.count@ 8 shl min end
+                    t +
+                    anext 0 >= if anext min end
+                    let to in
+                        t i + to off ln col text-walk col! ln! off!
+                        dup to != if 1 done! end
+                        t - i!
                     end
-                    i 1 + i!
                 end end
             end
+        end
         end
         map-make
         let m in
@@ -42746,6 +42808,7 @@ word rs-region-add
     rs-regs @ rs-nregs @ ReadText.[]
     let a n q:ReadText in
         a q.at! n q.len! emit-src @ q.by!
+        a ow-forget
     end
     rs-nregs rs-nregs @ 1 + !
 end
@@ -53327,6 +53390,7 @@ word compile-text
                 src-free @ rec.end!
                 start rec.start!
                 cur start ! src-end src-free @ ! lineno 1 ! file rec ! mfloor mdepth @ !
+                start ow-forget
                 rec start compile-source-nested
                 cur oc ! src-end oe ! lineno ol ! file of ! mfloor omf !
                 pl-base
@@ -62770,6 +62834,7 @@ word compile-file
                 src-free @ rec.end!
                 start rec.start!
                 cur start ! src-end src-free @ ! lineno 1 ! file rec ! mfloor mdepth @ !
+                start ow-forget
                 rec start compile-source-nested
                 cur oc ! src-end oe ! lineno ol ! file of ! mfloor omf !
                 # (the importer's state after it: where a reader put back

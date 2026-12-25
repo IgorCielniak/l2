@@ -205,18 +205,12 @@ end
 
 #__sb_put_char [*, sb:ptr | byte:byte] -> [* | done:flag]
 # Appends the byte when the buffer has room for it.
-:asm __sb_put_char [*, sb:ptr:rdi | byte:byte:rsi] -> [* | done:flag:rax] {
-    mov rdx, [rdi + 8]
-    xor eax, eax
-    cmp rdx, [rdi + 16]
-    jge .done
-    mov rcx, [rdi]
-    mov [rcx + rdx], sil
-    inc qword [rdi + 8]
-    inc eax
-.done:
-}
-;
+word __sb_put_char
+    over 8 + @ 2 pick 16 + @ >= if 2drop 0 ret end
+    over dup @ swap 8 + @ + swap c!
+    8 + 1 +!
+    1
+end
 
 #strbuf_append [*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 # Appends the len bytes at addr (which may be inside the buffer), growing

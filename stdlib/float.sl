@@ -1576,6 +1576,14 @@ end
 # The double nearest to w * 10^e, or -1 when e is not from -27 to 27.
 word __fp_near
     over 0 == if 2drop 0 ret end
+    dup abs 22 <= if over 53 shr 0 == else 0 end if
+        # w and 5^|e| are doubles, so one division or product rounds right;
+        # 2^e is added to the exponent
+        dup 4503599627370496 * -rot
+        dup abs __f_pow5 int>float
+        swap 0 < if swap int>float swap f/ else swap int>float f* end
+        as int + ret
+    end
     dup 27 + 54 u> if 2drop -1 ret end
     dup abs __f_pow5 __fp_scaled
 end
@@ -1584,105 +1592,51 @@ end
 # Reads a decimal number of up to 19 digits (zeros before them aside): its
 # digits as an integer, the power of ten and whether it has a '-'; minus is
 # -1 for any other text.
-:asm __fp_scan [*, p:ptr:rsi | n:int:rcx] -> [*, w:int:rax, e:int:r8 | minus:int:r9] {
-    xor eax, eax
-    xor r8d, r8d
-    xor r9d, r9d
-    test rcx, rcx
-    jle .other
-    add rcx, rsi                   ; the end
-    movzx edx, byte [rsi]
-    cmp edx, '-'
-    je .minus
-    cmp edx, '+'
-    jne .start
-    jmp .signed
-.minus:
-    inc r9d
-.signed:
-    inc rsi
-.start:
-    xor edi, edi                   ; the digits from the first that is not 0
-    xor r11d, r11d                 ; 1 after the point
-    mov r10, rsi
-.byte:
-    cmp rsi, rcx
-    jae .number
-    movzx edx, byte [rsi]
-    inc rsi
-    sub edx, 48
-    cmp edx, 10
-    jae .no_digit
-    sub r8, r11
-    lea rax, [rax + rax*4]
-    lea rax, [rdx + rax*2]
-    cmp rax, 1
-    sbb edi, -1                    ; one more, unless all are 0 so far
-    cmp edi, 19
-    jbe .byte
-    jmp .other
-.no_digit:
-    cmp edx, '.' - 48
-    jne .exponent
-    test r11d, r11d
-    jnz .other
-    inc r11d
-    jmp .byte
-.exponent:
-    or edx, 32                     ; ('e' - 48 is 53, 'E' - 48 is 21)
-    cmp edx, 53
-    jne .other
-    dec rsi
-    mov rdx, rsi
-    sub rdx, r10
-    cmp rdx, r11
-    jle .other                     ; no digit before it
-    inc rsi
-    cmp rsi, rcx
-    jae .other
-    xor edi, edi                   ; the exponent
-    xor r11d, r11d
-    movzx edx, byte [rsi]
-    cmp edx, '-'
-    je .below
-    cmp edx, '+'
-    jne .power
-    inc rsi
-    jmp .power
-.below:
-    inc r11d
-    inc rsi
-.power:
-    cmp rsi, rcx
-    jae .other
-.power_digit:
-    movzx edx, byte [rsi]
-    inc rsi
-    sub edx, 48
-    cmp edx, 10
-    jae .other
-    lea edi, [rdi + rdi*4]
-    lea edi, [rdx + rdi*2]
-    cmp edi, 100000
-    jae .other
-    cmp rsi, rcx
-    jb .power_digit
-    neg r11
-    xor rdi, r11
-    sub rdi, r11
-    add r8, rdi
-    jmp .done
-.number:
-    ; at least one digit
-    mov rdx, rsi
-    sub rdx, r10
-    cmp rdx, r11
-    jg .done
-.other:
-    mov r9, -1
-.done:
-}
-;
+word __fp_scan
+    dup 0 <= if 2drop 0 0 -1 ret end
+    over + 0 0 0 0 0 0 0
+    # (nsig: the digits from the first that is not 0 on; at an exponent, its
+    # value.  start: where the digits start.  point: whether there was one;
+    # at an exponent, whether it has a '-'.)
+    let p end_ w e minus nsig point start c in
+        p c@ '-' == if 1 minus! end
+        p c@ dup '-' == swap '+' == or if p 1 + p! end
+        p start!
+        while p end_ < do
+            p c@ '0' - c!
+            p 1 + p!
+            c 10 u< if
+                e point - e!
+                w 10 * c + w!
+                w if nsig 1 + nsig! end
+                nsig 19 > if 0 0 -1 ret end
+            elif c '.' '0' - == point 0 == and if
+                1 point!
+            elif c 32 bor 'e' '0' - == if
+                # an exponent, after a digit
+                p 1 - start - point <= p end_ >= or if 0 0 -1 ret end
+                0 nsig!
+                p c@ '-' == point!
+                p c@ dup '-' == swap '+' == or if p 1 + p! end
+                p end_ >= if 0 0 -1 ret end
+                while p end_ < do
+                    p c@ '0' - c!
+                    p 1 + p!
+                    c 10 u>= if 0 0 -1 ret end
+                    nsig 10 * c + nsig!
+                    nsig 100000 >= if 0 0 -1 ret end
+                end
+                point if nsig neg nsig! end
+                w e nsig + minus ret
+            else
+                0 0 -1 ret
+            end
+        end
+        p start - point <= if 0 0 -1 ret end
+        w e minus
+    end
+end
+wrapping
 
 #str>float [*, addr | len] -> [*, xf:float | ok]
 # The double nearest to the decimal number in the string (strtod's form:

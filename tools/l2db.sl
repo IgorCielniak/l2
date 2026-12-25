@@ -6,7 +6,8 @@
 # next, stepi, finish or continue):
 #   break WORD | FILE:LINE | LINE [b]   a breakpoint (LINE: in the file stopped in,
 #                                       or the one main is in; a macro's name or line:
-#                                       at each of its expansions)
+#                                       at each of its expansions); `if EXPR` after it: only
+#                                       when that is not 0
 #   delete [N] [d]                      remove breakpoint N, or all of them
 #   info [i]                            the breakpoints
 #   run [r]                             start the program (again)
@@ -23,9 +24,40 @@
 #   regs                                the registers
 #   x ADDR [N]                          N cells (8 bytes) from ADDR
 #   list [LINE] [l]                     the source around the line
+#   until LINE [u]                      run to the line
+#   locals [lo]                         the locals the code sees (with, let, for NAME)
+#   print EXPR [p]                      a value (see "Expressions" below)
+#   watch EXPR [w], unwatch [N] [uw]    print it at each stop
+#   frame N [fr]                        the caller N of where: locals and print are its own
 #   kill [k]                            end the program
 #   quit [q]                            end the program and l2db
 #   help [h]
+#
+# Expressions (print, watch, a breakpoint's if) are L2's words, on a copy of
+# the program's data stack: a local's name (a let's, a for's value; a with's
+# needs its @ as in the source, but alone is its value too), p.x@ on one that
+# has a struct's address, a global's name (its address; alone its value),
+# numbers, 'c', "text", @ c@ u8@ ... f64@, + - * / %, == != < > <= >=,
+# and or not band bor bxor shl shr, f+ f- f* f/ f< f>, dup drop swap over nip
+# rot, streq.  `print n 3 > s "x" streq and`.  Nothing is written.
+#
+# l2db --control IN,OUT PROGRAM [ARGS...] is for an editor: the commands come
+# on the descriptor IN, a line "ID COMMAND" each (ID a number), and each has
+# an answer on OUT, a line of JSON (the program has the terminal, l2db writes
+# nothing there):
+#   {"id": ID, "text": what the command says,
+#    "breakpoint": {"n","word","file","line"}   for break, when it found code
+#    "state": {...}                             the program is stopped
+#    "end": {"code": N} or {"signal": "SIGSEGV"}   it ended }
+# A command that runs the program is answered when it stops; {"running": PID}
+# comes when it starts.  state: reason (breakpoint, step, finish, until,
+# signal, pause; none when the command did not run it), breakpoint, signal,
+# frame (the one looked at), frames [{word, file, line}], stack and rstack
+# {count, top: the first 64 cells from the top}, locals [{name, value}],
+# watches [{expr, value} or {expr, error}].  While the program runs, pause and
+# kill act at once, break, delete, watch and unwatch as soon as it can be
+# stopped for them (it goes on then); others are refused.  OUT's or IN's
+# end ends l2db and the program.
 #
 # In a window of lev (LEV_TERM set: its :db) each stop is shown in lev's
 # file window too, by an OSC 51 request.
@@ -39,7 +71,12 @@
 # says how many of the macros starting there are not entered yet.
 
 import stdlib.sl
+import gvars.sl
 import str.sl
+import float.sl
+import json.sl
+import poll.sl
+import signalfd.sl
 import strbuf.sl
 import dyn_arr.sl
 import arr.sl
@@ -77,7 +114,10 @@ const R_RSP 152
 enum Stop
     ended       # it exited or a signal ended it (g_pid is 0)
     trap        # a breakpoint or a step
-    signal      # another signal (g_sig, given to it when it goes on)
+    signal      # another signal (g_sig, given to it when it goes on), or
+                # --control's pause
+    asked       # --control has commands that came while it ran
+    quiet       # a signal that is only passed on
 end
 
 global g_prog                   # the program and its arguments (a cmd)
@@ -92,6 +132,7 @@ global g_text_hi
 global g_dtop                   # dstack_top, rstack_top
 global g_rtop
 global g_pid                    # the program, or 0
+global g_resumed                # how it was made to go on last (PT_CONT, PT_SINGLESTEP; 0: not yet)
 global g_sig                    # the signal it gets when it goes on
 global g_regs                   # its registers at the stop
 global g_cell                   # PEEKDATA's cell
@@ -107,19 +148,51 @@ global g_cur_line
 global g_cwd                    # the working directory, and its length
 global g_cwdn
 global g_lev                    # run in a lev window (LEV_TERM): the stops shown in its file window
+global g_conds                  # the breakpoints' conditions: 3 cells each, the breakpoint's number and
+                                # the expression (address, length)
+global g_frames                 # the frames where the program stopped: 4 cells each, the address, what
+                                # g_hide is there, rbp and r13 (empty: not looked for yet)
+global g_frame                  # the one looked at (0: the innermost)
+global g_watches                # the expressions shown at each stop (a strlist)
+global g_shown                  # a place was shown since the last command
+# --control: commands on a descriptor, a line of JSON for each on another
+global g_ctl                    # it is on
+global g_in                     # the descriptors
+global g_out
+global g_text                   # what the command said (a strbuf)
+global g_inbuf                  # the input read and not yet used (a strbuf)
+global g_later                  # the commands that wait for the program to stop (a strlist)
+global g_poll                   # a poller of the input and SIGCHLD's descriptor, and room for its events
+global g_events
+global g_sigfd
+global g_steps                  # instructions stepped (the input is looked at now and then)
+global g_ctl_stop               # a SIGSTOP was sent to the program,
+global g_ctl_pause              # to stop it (not only for the commands that wait)
+global g_ran                    # the command ran the program
+global g_why                    # why it stopped (address, length)
+global g_whyn
+global g_hit                    # the breakpoint it stopped at (0: none)
+global g_new_bp                 # the breakpoint the command made (0: none)
+global g_end_code               # how the program ended: its exit code, or the signal (0: none)
+global g_end_sig
 
 # ---------------------------------------------------------------------------
 #  Output
 # ---------------------------------------------------------------------------
 
+#put [*, addr | len] -> [*]
+# Text said: written, or with --control kept for the reply (g_text).
+word put g_ctl @ if g_text @ rot rot strbuf_append g_text! else write_buf end end
+
 #say [*, addr | len] -> [*]
-word say puts end
+# A line said.
+word say put "\n" put end
 
 #say-int [* | n] -> [*]
-word say-int int>str write_buf end
+word say-int int>str put end
 
 #say-hex [* | n] -> [*]
-word say-hex "0x" write_buf int>hex write_buf end
+word say-hex "0x" put int>hex put end
 
 # ---------------------------------------------------------------------------
 #  The process
@@ -159,25 +232,54 @@ word rip R_RIP reg end
 #rsp [*] -> [* | address]
 word rsp R_RSP reg end
 
+#resume [* | request] -> [*]
+# The program goes on (PT_CONT, or an instruction), with the signal it
+# stopped at.
+word resume dup g_resumed! g_pid @ 0 g_sig @ pt drop 0 g_sig! end
+
+#quiet-signal? [* | sig] -> [* | flag]
+# A signal that says nothing is wrong (SIGALRM, SIGCHLD, SIGURG, SIGVTALRM,
+# SIGPROF, SIGWINCH, SIGIO): given to the program without a stop, as gdb does.
+word quiet-signal?
+    let s in s 14 == s 17 == or s 23 == or s 26 == or s 27 == or s 28 == or s 29 == or end
+end
+
 #wait-stop [*] -> [* | why]
-# Waits for the program to stop or end (ST_*); an end and a signal are
-# said.
+# Waits for the program to stop or end; an end and a signal are said (but
+# for the quiet ones, which do not stop it).
 word wait-stop
-    g_pid @ 0 waitpid nip
+    begin wait-any dup Stop.quiet != if ret end drop g_resumed @ resume again
+end
+
+#wait-any [*] -> [* | why]
+# wait-stop, a quiet signal a stop too.
+word wait-any
+    g_ctl @ if ctl-wait else g_pid @ 0 waitpid nip end
     let s in
         s wifexited if
-            "[exited with code " write_buf s wexitstatus say-int "]" say
+            "[exited with code " put s wexitstatus say-int "]" say
+            0 g_end_sig! s wexitstatus g_end_code!
             0 g_pid! Stop.ended ret
         end
         s wifsignaled if
-            "[ended by " write_buf s 127 band signal_name write_buf "]" say
-            0 g_pid! Stop.ended ret
+            "[ended by " put s 127 band signal_name put "]" say
+            s 127 band g_end_sig! 0 g_pid! Stop.ended ret
         end
         get-regs
         s 8 shr 255 band
         dup 5 == if drop Stop.trap ret end
+        dup 19 == g_ctl_stop @ and if
+            # (the SIGSTOP --control sent)
+            drop 0 g_ctl_stop!
+            g_ctl_pause @ if 0 g_ctl_pause! "pause" reason Stop.signal else Stop.asked end
+            ret
+        end
         g_sig over !
-        "Program received " write_buf signal_name say
+        dup quiet-signal? g_resumed @ 0 != and if drop Stop.quiet ret end
+        # (a fault's report made: the crash handler gives the signal again)
+        rip 0 frame-name "__l2_crash" streq if drop Stop.quiet ret end
+        "Program received " put signal_name say
+        "signal" reason
         Stop.signal
     end
 end
@@ -203,13 +305,17 @@ word start
     kill-it
     fork
     dup 0 == if
-        drop PT_TRACEME 0 0 0 pt drop
+        drop
+        # (what --control blocks and ignores is l2db's own)
+        g_ctl @ if SIGCHLD sig_unblock ignore SIGINT signal_default ignore SIGPIPE signal_default ignore end
+        PT_TRACEME 0 0 0 pt drop
         g_prog @ cmd_exec ignore
         "l2db: cannot run the program" eputs 127 exit
     end
     dup 0 < if drop "l2db: fork failed" say 0 ret end
     g_pid!
-    0 g_sig!
+    0 g_sig! 0 g_resumed! 0 g_ctl_stop! 0 g_ctl_pause! frames-old
+    g_ctl @ if ctl-started end
     wait-stop Stop.trap != if 0 ret end
     PT_SETOPTIONS g_pid @ 0 PT_O_EXITKILL pt drop
     g_base_rsp rsp !
@@ -254,6 +360,58 @@ word bp-add let a n h in g_bps @ a da_push n da_push -1 da_push h da_push g_bps!
 #bp-remove [* | i] -> [*]
 word bp-remove
     4 * let k in g_bps @ k da_remove drop k da_remove drop k da_remove drop k da_remove 2drop end
+end
+
+#cond-of [* | number] -> [*, addr | len]
+# The breakpoint's condition ("": none).
+word cond-of
+    let n in
+        g_conds @ da_len 3 / for i in
+            g_conds @ i 3 * da_get n == if g_conds @ i 3 * 1 + da_get g_conds @ i 3 * 2 + da_get ret end
+        end
+        ""
+    end
+end
+
+#cond-holds? [* | i] -> [* | flag]
+# The program, at breakpoint i, is to stop: its condition is not 0 (one
+# that cannot be computed stops, and it is said why).
+word cond-holds?
+    let i in
+        i bp-num cond-of
+        let a n in
+            n 0 == if 1 ret end
+            i bp-hide g_hide! frames-old
+            a n eval-cell
+            let v ok in
+                ok if v 0 != ret end
+                "the condition of breakpoint " put i bp-num say-int ": " put g_why_not @ strbuf_str say
+                1
+            end
+        end
+    end
+end
+
+#bp-hit [* | address] -> [* | i]
+# The numbered breakpoint at the address whose condition holds, or -1.
+word bp-hit
+    let a in
+        bp-count for i in
+            i bp-addr a == i bp-num 0 != and if i cond-holds? if i ret end end
+        end
+        -1
+    end
+end
+
+#stops-at? [* | address] -> [* | flag]
+# A temporary breakpoint is at the address, or a numbered one stops there.
+word stops-at?
+    let a in
+        bp-count for i in
+            i bp-addr a == i bp-num 0 == and if 1 ret end
+        end
+        a bp-hit 0 >=
+    end
 end
 
 #bps-insert [*] -> [*]
@@ -312,6 +470,7 @@ word keep-symbol?
         a n 46 index_of_byte 0 >= if 0 ret end
         a n "L_" starts_with? if 0 ret end
         a n "L2DS" starts_with? if 0 ret end
+        a n "syscall_" starts_with? a n "_skip_r" index_of 0 >= and if 0 ret end
         a n "l2cb_" starts_with? not
     end
 end
@@ -473,7 +632,7 @@ end
 # "LINE<tab>text".
 word show-line
     let f l in
-        l say-int "\t" write_buf
+        l say-int "\t" put
         f l source-line if say else 2drop "" say end
     end
 end
@@ -492,11 +651,12 @@ end
 #show-place [* | address] -> [*]
 # "WORD at FILE:LINE" and the line (list's place from then on).
 word show-place
-    dup g_hide @ frame-name write_buf
+    1 g_shown!
+    dup g_hide @ frame-name put
     g_hide @ frame-line
     let f l in
         l 0 == if "" say ret end
-        " at " write_buf f file-shown write_buf ":" write_buf l say-int "" say
+        " at " put f file-shown put ":" put l say-int "" say
         f l show-line
         g_cur_file f ! g_cur_line l !
         g_lev @ if f l lev-show end
@@ -510,35 +670,48 @@ end
 #step-insn [*] -> [* | why]
 # One instruction.
 word step-insn
-    0 g_hide!
-    PT_SINGLESTEP g_pid @ 0 g_sig @ pt drop 0 g_sig!
-    wait-stop
+    0 g_hide! frames-old
+    begin
+        g_ctl @ if 1 g_steps+! g_steps @ 1023 band 0 == if ctl-look end end
+        PT_SINGLESTEP resume
+        wait-stop
+        dup Stop.asked != if ret end
+        drop ctl-later
+    again
 end
 
 #go [*] -> [* | why]
 # Runs until a breakpoint, a signal or the end; at a breakpoint the
 # program is back at its address.
 word go
-    0 g_hide!
-    # (off a breakpoint's address: its instruction run first, without the int3)
-    rip bp-at 0 >= if step-insn dup Stop.trap != if ret end drop end
-    bps-insert
-    PT_CONT g_pid @ 0 g_sig @ pt drop 0 g_sig!
-    wait-stop
-    g_pid @ if bps-remove end
-    dup Stop.trap == if
+    begin
+        0 g_hide! frames-old
+        # (off a breakpoint's address: its instruction run first, without the int3)
+        rip bp-at 0 >= if step-insn dup Stop.trap != if ret end drop end
+        bps-insert
+        PT_CONT resume
+        wait-stop
+        g_pid @ if bps-remove end
+        dup Stop.asked == if drop ctl-later continue end
+        dup Stop.trap != if ret end
         rip 1 - bp-at
-        let b in b 0 >= if R_RIP rip 1 - reg! b bp-hide g_hide! end end
-    end
+        let b in
+            b 0 < if ret end
+            R_RIP rip 1 - reg! b bp-hide g_hide!
+        end
+        rip stops-at? if frames-old ret end
+        drop
+    again
 end
 
 #report-bp [*] -> [*]
 # "Breakpoint N, " when the program is at a numbered breakpoint.
 word report-bp
-    rip bp-at
+    rip bp-hit
     dup 0 < if drop ret end
-    bp-num dup 0 == if drop ret end
-    "Breakpoint " write_buf say-int ", " write_buf
+    dup bp-hide g_hide!
+    bp-num dup g_hit! "breakpoint" reason
+    "Breakpoint " put say-int ", " put
 end
 
 #run-until [*, address | rsp] -> [* | done]
@@ -554,8 +727,7 @@ word run-until
                 go Stop.trap != if break end
                 rip a == rsp s >= and if done 1 ! 0 g_hide! break end
                 # (a numbered breakpoint stops it; the temporary one deeper down does not)
-                rip bp-at dup 0 >= if bp-num 0 != else drop 0 end
-                if break end
+                rip bp-hit 0 >= if break end
             again
             bp-count upto
                 let i in i bp-addr a == i bp-num 0 == and if i bp-remove break end end
@@ -617,6 +789,7 @@ end
 # step, next or finish.
 word stepper
     let mode in
+        mode Mode.finish == if "finish" else "step" end reason
         g_lines @ not mode Mode.finish != and if
             "no line table (built without --debug): stepi goes an instruction" say ret
         end
@@ -647,10 +820,7 @@ word stepper
                     mode i0 f0 l0 arrived? if rip show-place ret end
                 end
                 # (a breakpoint in a macro stepped over)
-                rip bp-at
-                let b in
-                    b 0 >= if b bp-num else 0 end if b bp-hide g_hide! report-bp rip show-place ret end
-                end
+                rip bp-hit 0 >= if report-bp rip show-place ret end
             again
         end
     end
@@ -660,14 +830,775 @@ end
 #  Commands
 # ---------------------------------------------------------------------------
 
+global g_places                 # where a breakpoint goes: 2 cells each, the address and its g_hide
+
+# ---------------------------------------------------------------------------
+#  Frames
+# ---------------------------------------------------------------------------
+
+#frames-old [*] -> [*]
+# The program goes on: its frames are to be looked for again.
+word frames-old g_frames @ da_clear g_frames! 0 g_frame! end
+
+#frame-count [*] -> [* | n]
+word frame-count g_frames @ da_len 4 / end
+
+#frame-addr [* | i] -> [* | address]
+word frame-addr g_frames @ swap 4 * da_get end
+
+#frame-hide [* | i] -> [* | n]
+word frame-hide g_frames @ swap 4 * 1 + da_get end
+
+#frame-rbp [* | i] -> [* | x]
+word frame-rbp g_frames @ swap 4 * 2 + da_get end
+
+#frame-r13 [* | i] -> [* | x]
+word frame-r13 g_frames @ swap 4 * 3 + da_get end
+
+#frames-add [*, address, hide, rbp | r13] -> [*]
+# The frames of the code at the address: the macros it is in, without the
+# first hide, and the word.
+word frames-add
+    let a h bp rp in
+        begin
+            g_frames @ a da_push h da_push bp da_push rp da_push g_frames!
+            a h inl-nth 0 < if ret end
+            h 1 + h!
+        again
+    end
+end
+
+#caller-regs [*, address, rbp | r13] -> [*, rbp | r13]
+# What the word the code at the address is of was called with: its first
+# with or let frame has the rbp and ends where r13 was; with none, what its
+# loops keep there is under it.
+word caller-regs
+    let a bp rp in
+        g_inl @ a elf_block_at nip nip
+        let n in
+            n 0xffff band 0 == if bp rp n 16 shr 8 * + ret end
+            n 0xffff band 1 - for bp peek bp! end
+            bp peek bp 8 +
+        end
+    end
+end
+
+#frames-find [*] -> [*]
+# The frames, found once at each stop: the code's, then those of each
+# return address on the native stack (L2 words keep only those there) that is
+# in the program's code.
+word frames-find
+    g_pid @ not frame-count or if ret end
+    rip g_hide @ R_RBP reg R_R13 reg frames-add
+    rip R_RBP reg R_R13 reg rsp
+    let a bp rp p in
+        while p g_base_rsp @ < frame-count 64 < and p rsp - 0x100000 < and do
+            p peek
+            let v in
+                v g_text_lo @ >= v g_text_hi @ < and if
+                    a bp rp caller-regs rp! bp!
+                    v 1 - a!
+                    a 0 bp rp frames-add
+                end
+            end
+            p 8 + p!
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Values
+# ---------------------------------------------------------------------------
+
+# Text of an expression ("...") has addresses from here on
+const LITERALS 0x4000000000000000
+
+global g_lits                   # that text (a strbuf)
+global g_why_not                # why an expression has no value (a strbuf; empty: it has)
+global g_ev                     # its stack (a dyn_arr), and how many of the program's cells are under it
+global g_ev_base
+global g_ev_type                # the type of the value on top (0: a number),
+global g_ev_mem                 # which is at the address on top
+
+#cannot [*, addr | len] -> [*]
+# The expression has no value: why (the first reason stays).
+word cannot
+    g_why_not @ strbuf_len if 2drop else g_why_not @ rot rot strbuf_append g_why_not! end
+end
+
+#cell-at [* | address] -> [*, cell | ok]
+# The cell there (ok 0: it cannot be read).
+word cell-at
+    let a in
+        a LITERALS >= a LITERALS g_lits @ strbuf_len + <= and if
+            a LITERALS - g_lits @ strbuf_len 8 - > if 0 0 ret end
+            g_lits @ strbuf_data a LITERALS - + @ 1 ret
+        end
+        g_cell @ 0 !
+        PT_PEEKDATA g_pid @ a g_cell @ pt 0 == g_cell @ @ swap
+    end
+end
+
+#mem-load [*, address | size] -> [*, cell | ok]
+# The size bytes there (8 at most), as a number without a sign.
+word mem-load
+    let a n in
+        # (one at the end of a page: from the cell it ends in)
+        a 4095 band 4088 > n 8 < and if a n + 8 - else a end
+        let c in
+            c cell-at not if 0 ret end
+            a c - 8 * shr
+            n 8 < if 1 n 8 * shl 1 - band end 1
+        end
+    end
+end
+
+#sign [*, x | size] -> [* | x]
+# The number of that many bytes with its sign.
+word sign
+    let x n in
+        n 8 >= if x ret end
+        x 64 n 8 * - shl 64 n 8 * - sar
+    end
+end
+
+#read-text [*, address | len] -> [*, addr | len]
+# The program's bytes there (4096 at most, fewer when they cannot be read):
+# a new string.
+word read-text
+    let a n in
+        n 0 max 4096 min n!
+        n strbuf_new
+        n for i in
+            a i + 1 mem-load not if drop break end
+            strbuf_append_char
+        end
+        strbuf_detach
+    end
+end
+
+#quoted-to [*, sb, addr | len] -> [* | sb]
+# The text as L2 writes it (another byte as \xNN), 60 bytes at most (then ...).
+word quoted-to
+    let sb a n in
+        sb 34 strbuf_append_char sb!
+        0
+        let i in
+            while i n 60 min < do
+                a i + c@
+                let c in
+                    c 128 >= if a i + n i - utf8_decode nip else 1 end
+                    let k in
+                        k 1 > if sb a i + k strbuf_append
+                        elif c 10 == if sb "\\n" strbuf_append
+                        elif c 9 == if sb "\\t" strbuf_append
+                        elif c 34 == c 92 == or if sb 92 strbuf_append_char c strbuf_append_char
+                        elif c 32 < c 126 > or if
+                            sb "\\x" strbuf_append c 4 shr hex_char strbuf_append_char c 15 band hex_char strbuf_append_char
+                        else sb c strbuf_append_char end
+                        sb! i k + i!
+                    end
+                end
+            end
+        end
+        sb 34 strbuf_append_char
+        n 60 > if "..." strbuf_append end
+    end
+end
+
+#hex-to [*, sb | x] -> [* | sb]
+word hex-to swap "0x" strbuf_append swap int>hex strbuf_append end
+
+#text-at-to [*, sb, address | len] -> [* | sb]
+# The program's text there, quoted.
+word text-at-to
+    let sb a n in
+        n 0 < n 0x7fffffff > or if sb "<" strbuf_append n strbuf_append_int " bytes at " strbuf_append a hex-to ">" strbuf_append ret end
+        a n 64 min read-text
+        let ta tn in
+            tn n 64 min < if sb "<cannot read " strbuf_append a hex-to ">" strbuf_append ta tn str_free ret end
+            sb ta tn quoted-to
+            ta tn str_free
+        end
+    end
+end
+
+#cell-to [*, sb, x, type | deep] -> [* | sb]
+# A value as text: a number, an address (deep: with what a struct has that
+# is there), a float.
+word cell-to
+    let sb x ty deep in
+        ElfType.size alloc
+        let t:ElfType in
+            defer t ElfType.size free end
+            g_inl @ t ty elf_type not if sb x strbuf_append_int ret end
+            t.kind@ ELF_T_FLOAT == if sb x f>str_short strbuf_append ret end
+            t.kind@ ELF_T_CHAR == if sb x strbuf_append_int ret end
+            t.kind@ ELF_T_PTR != if sb x strbuf_append_int ret end
+            sb x hex-to
+            t.of@
+            let of in
+                of 0 == x 0 == or deep not or if ret end
+                g_inl @ t of elf_type t.kind@ ELF_T_STRUCT == and not if ret end
+                x 1 mem-load nip not if ret end
+                " " strbuf_append x of 1 value-at-to
+            end
+        end
+    end
+end
+
+#field-to [*, sb, address | type] -> [* | sb]
+# A value of the type at the address, as text.
+word field-to 2 value-at-to end
+
+#value-at-to [*, sb, address, type | level] -> [* | sb]
+# field-to; level: how many structs it is in.
+word value-at-to
+    let sb a ty level in
+        ElfType.size alloc ElfType.size alloc
+        let t:ElfType f:ElfType in
+            defer t ElfType.size free f ElfType.size free end
+            g_inl @ t ty elf_type not if sb "?" strbuf_append ret end
+            t.kind@ ELF_T_STRUCT == t.name@ t.name_len@ "str" streq and if
+                a 8 mem-load a 8 + 8 mem-load
+                let n k1 p k2 in k1 k2 and if sb p n text-at-to else sb "?" strbuf_append end end ret
+            end
+            t.kind@ ELF_T_STRUCT == if
+                level 3 > if sb "{...}" strbuf_append ret end
+                sb "{" strbuf_append t.first@ 0
+                let at n in
+                    begin
+                        g_inl @ f at elf_field at!
+                        at 0 == if break end
+                        n if ", " strbuf_append end
+                        n 1 + n!
+                        n 12 > if "..." strbuf_append break end
+                        f.name@ f.name_len@ strbuf_append " " strbuf_append
+                        f.of@ f.offset@
+                        let of off in a off + of level 1 + value-at-to end
+                    again
+                end
+                "}" strbuf_append ret
+            end
+            t.kind@ ELF_T_ARRAY == if
+                t.count@ t.of@ g_inl @ f t.of@ elf_type drop f.size@ f.kind@ ELF_T_STRUCT ==
+                let n of size st in
+                    sb "[" strbuf_append
+                    n 8 min for i in
+                        i if " " strbuf_append end
+                        a i size * + of level 1 + value-at-to
+                    end
+                    n 8 > if " ..." strbuf_append end
+                    "]" strbuf_append ret
+                end
+            end
+            a t.size@ 1 max 8 min mem-load not if drop sb "<cannot read " strbuf_append a hex-to ">" strbuf_append ret end
+            t.kind@ ELF_T_INT == if t.size@ sign end
+            t.kind@ ELF_T_FLOAT == t.size@ 4 == and if g_cell @ swap over u32! f32@ end
+            let x in sb x ty 0 cell-to end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Locals
+# ---------------------------------------------------------------------------
+
+#expr-value [*, addr, len, rbp | r13] -> [*, x | kind]
+# A DWARF expression as l2s writes them, computed: kind 1 x is an address,
+# 2 the value, 0 none.
+word expr-value
+    let p n bp rp in
+        p n + 16 da_new 1
+        let stop st kind in
+            while p stop < do
+                p c@ p 1 + p!
+                let op in
+                    op 0x76 == op 0x7d == or if
+                        p 16 sleb_decode p + p!
+                        op 0x76 == if bp else rp end + st swap da_push st!
+                    elif op 0x11 == if p 16 sleb_decode p + p! st swap da_push st!
+                    elif op 0x06 == if st da_pop peek da_push st!
+                    elif op 0x22 == op 0x1c == or if
+                        st da_pop let b in da_pop b op 0x22 == if + else - end da_push st! end
+                    elif op 0x9f == if 2 kind!
+                    else st da_free 0 0 ret end
+                end
+            end
+            st da_len if st da_last kind else 0 0 end
+            st da_free
+        end
+    end
+end
+
+#frame-locals [*] -> [*, first | count]
+# The locals that the frame looked at sees (elf_local's numbers).
+word frame-locals
+    frames-find
+    g_frame @ frame-count >= if 0 0 ret end
+    g_inl @ g_frame @ frame-addr elf_block_at drop
+end
+
+#local-place [* | i] -> [*, x | kind]
+# A local's address (kind 1) or value (2; a loop's index), in the frame
+# looked at; 0 when it is not known.
+word local-place
+    let i in
+        g_inl @ i elf_local_expr g_frame @ frame-rbp g_frame @ frame-r13 expr-value
+        let x k in
+            # (an index is less than its count)
+            k 2 == x 0 < x 0x10000000000 > or and if 0 0 else x k end
+        end
+    end
+end
+
+#local-to [*, sb | i] -> [* | sb]
+# A local's value as text.
+word local-to
+    let sb i in
+        i local-place
+        let x k in
+            k 0 == if sb "?" strbuf_append ret end
+            k 2 == if sb x strbuf_append_int ret end
+            ElfType.size alloc
+            let t:ElfType in
+                defer t ElfType.size free end
+                g_inl @ i elf_local_type
+                let ty in
+                    g_inl @ t ty elf_type drop
+                    t.kind@ ELF_T_PTR == if
+                        x 8 mem-load not if drop sb "?" strbuf_append ret end
+                        let v in sb v ty 1 cell-to end ret
+                    end
+                    sb x ty field-to
+                end
+            end
+        end
+    end
+end
+
+#cmd-locals [*] -> [*]
+word cmd-locals
+    frame-locals
+    let first n in
+        n 0 == if "no locals here" say ret end
+        n for i in
+            g_inl @ first i + elf_local_name put " = " put
+            64 strbuf_new first i + local-to dup strbuf_str say strbuf_free
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Expressions
+# ---------------------------------------------------------------------------
+
+#ev-push [* | x] -> [*]
+word ev-push g_ev @ swap da_push g_ev! 0 g_ev_type! 0 g_ev_mem! end
+
+#ev-pop [*] -> [* | x]
+word ev-pop
+    g_ev @ da_len 0 == if "the data stack has no more cells" cannot 0 ret end
+    g_ev @ da_pop swap g_ev!
+end
+
+#ev-load [*, address, size | signed] -> [*]
+# What is there pushed.
+word ev-load
+    let a n s in
+        a n mem-load
+        let x ok in
+            ok not if "cannot read 0x" a int>hex str_cat 2dup cannot str_free end
+            s if x n sign else x end ev-push
+        end
+    end
+end
+
+const BINARIES "+ - * / % == != < > <= >= and or band bor bxor shl shr sar f+ f- f* f/ f< f>"
+const SHUFFLES "dup drop swap over nip rot not neg 2dup 2drop"
+const LOADS "@ c@ u8@ i8@ u16@ i16@ u32@ i32@ f64@ f32@"
+
+#word-index [*, words, words_len, addr | len] -> [* | i]
+# Where the word is in the list (-1: it is not).
+word word-index
+    let wa wn a n in
+        wa wn split_ws
+        let sl in sl a n strlist_index_of sl strlist_free end
+    end
+end
+
+#ev-binary [* | i] -> [*]
+# The i-th of BINARIES.
+word ev-binary
+    ev-pop ev-pop swap
+    let i a b in
+        i 3 == i 4 == or b 0 == and if "a division by 0" cannot 0 ev-push ret end
+        a b i
+        match
+            [0] => + [1] => - [2] => * [3] => / [4] => % [5] => == [6] => != [7] => < [8] => > [9] => <= [10] => >=
+            [11] => and [12] => or [13] => band [14] => bor [15] => bxor [16] => shl [17] => shr [18] => sar
+            [19] => f+ [20] => f- [21] => f* [22] => f/ [23] => f< [_] => f>
+        end
+        ev-push
+        i 19 >= i 22 <= and if -1 g_ev_type! end
+    end
+end
+wrapping
+
+#ev-shuffle [* | i] -> [*]
+# The i-th of SHUFFLES.
+word ev-shuffle
+    match
+        [0] => ev-pop dup ev-push ev-push
+        [1] => ev-pop drop
+        [2] => ev-pop ev-pop swap ev-push ev-push
+        [3] => ev-pop ev-pop dup ev-push swap ev-push ev-push
+        [4] => ev-pop ev-pop drop ev-push
+        [5] => ev-pop ev-pop ev-pop swap ev-push swap ev-push ev-push
+        [6] => ev-pop not ev-push
+        [7] => ev-pop 0 swap - ev-push
+        [8] => ev-pop ev-pop let b a in a ev-push b ev-push a ev-push b ev-push end
+        [_] => ev-pop ev-pop 2drop
+    end
+end
+
+#ev-read [* | i] -> [*]
+# The i-th of LOADS.
+word ev-read
+    let i in
+        i 8 == if ev-pop 8 0 ev-load -1 g_ev_type! ret end
+        i 9 == if ev-pop 4 0 ev-load ev-pop g_cell @ over u32! drop g_cell @ f32@ ev-push -1 g_ev_type! ret end
+        i 0 == if ev-pop 8 0 ev-load ret end
+        i 1 == if ev-pop 1 0 ev-load ret end
+        ev-pop i 2 / 1 - 1 swap shl i 1 band ev-load
+    end
+end
+
+#local-named [*, addr | len] -> [* | i]
+# The local of that name that the frame sees, or -1.
+word local-named
+    let a n in
+        frame-locals
+        let first c in
+            c for i in g_inl @ first i + elf_local_name a n streq if first i + ret end end
+        end
+        -1
+    end
+end
+
+#ev-local [*, i | alone] -> [*]
+# A local's value; the address of a with's (alone: its value).
+word ev-local
+    let i alone in
+        i local-place
+        let x k in
+            k 0 == if "the value of " g_inl @ i elf_local_name str_cat " is not known here" str_cat cannot 0 ev-push ret end
+            k 2 == if x ev-push ret end
+            ElfType.size alloc
+            let t:ElfType in
+                defer t ElfType.size free end
+                g_inl @ i elf_local_type
+                let ty in
+                    g_inl @ t ty elf_type drop
+                    t.name@ t.name_len@ "cell" streq alone not and if x ev-push ret end
+                    t.kind@ ELF_T_STRUCT == if x 8 + 8 0 ev-load x 8 0 ev-load ty g_ev_type! ret end
+                    x 8 0 ev-load ty g_ev_type!
+                end
+            end
+        end
+    end
+end
+
+#ev-field [*, i, addr | len] -> [*]
+# NAME.FIELD... on local i, a struct's address: the path after the name's
+# dot, with an @ or @[] (the index under it) at its end or without: the
+# field's value.
+word ev-field
+    let i a n in
+        ElfType.size alloc ElfType.size alloc
+        let t:ElfType f:ElfType in
+            defer t ElfType.size free f ElfType.size free end
+            i 1 ev-local ev-pop
+            let at in
+                g_inl @ t g_inl @ i elf_local_type elf_type drop
+                g_inl @ t t.of@ elf_type drop
+                a n "@[]" strip_suffix
+                let elem in
+                    n! a!
+                    a n "@" strip_suffix drop n! a!
+                    a n 46 split_char
+                    let path in
+                        defer path strlist_free end
+                        path strlist_len for k in
+                            t.kind@ ELF_T_STRUCT != if "no struct has the field " path k strlist_get str_cat cannot 0 ev-push ret end
+                            t.first@ 0
+                            let next found in
+                                while next found not and do
+                                    g_inl @ f next elf_field next!
+                                    next if f.name@ f.name_len@ path k strlist_get streq found! end
+                                end
+                                found not if "no field " path k strlist_get str_cat cannot 0 ev-push ret end
+                            end
+                            at f.offset@ + at!
+                            f.of@
+                            let of in g_inl @ t of elf_type drop of f.of! end
+                        end
+                    end
+                    f.of@
+                    let ty in
+                        elem t.kind@ ELF_T_ARRAY == and if
+                            t.of@ ty! g_inl @ t ty elf_type drop
+                            ev-pop t.size@ * at + at!
+                        end
+                        t.kind@ ELF_T_STRUCT == t.kind@ ELF_T_ARRAY == or if
+                            at ev-push ty g_ev_type! 1 g_ev_mem! ret
+                        end
+                        at t.size@ t.kind@ ELF_T_INT == ev-load
+                        t.kind@ ELF_T_FLOAT == if
+                            t.size@ 4 == if ev-pop g_cell @ over u32! drop g_cell @ f32@ ev-push end
+                            -1 g_ev_type!
+                        else ty g_ev_type! end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#global-named [*, addr | len] -> [*, address | found]
+# The program's global (NAME_global is its label).
+word global-named
+    "_global" str_cat
+    let a n in
+        defer a n str_free end
+        g_elf @ a n elf_sym_find dup if ret end 2drop
+        "w_" a n str_cat
+        let wa wn in
+            g_elf @ elf_sym_count for i in
+                g_elf @ i elf_sym_name
+                let sa sn in
+                    sa sn "_global" ends_with? sa sn 95 index_of_byte sn 7 - < and if
+                        "w_" sa sn str_cat 2dup elf_word_name
+                        let ea en in
+                            str_free ea en a n streq ea en str_free
+                        end
+                        if wa wn str_free g_elf @ i elf_sym_value 1 ret end
+                    end
+                end
+            end
+            wa wn str_free
+        end
+        0 0
+    end
+end
+
+#ev-word [*, addr, len | alone] -> [*]
+# A word of an expression (alone: nothing takes what it leaves).
+word ev-word
+    let a n alone in
+        a n parse_int if ev-push ret end drop
+        n 3 == if a c@ 39 == a 2 + c@ 39 == and else 0 end if a 1 + c@ ev-push ret end
+        a c@ 34 == n 1 > and if
+            g_lits @ strbuf_len LITERALS +
+            let at in
+                g_lits @ a 1 + n 2 - strbuf_append 0 strbuf_append_char g_lits!
+                at ev-push n 2 - ev-push -2 g_ev_type!
+            end
+            ret
+        end
+        a n local-named dup 0 >= if alone ev-local ret end drop
+        a n 46 index_of_byte
+        let d in
+            d 0 > if
+                a d local-named
+                let i in i 0 >= if i a d + 1 + n d - 1 - ev-field ret end end
+            end
+        end
+        BINARIES a n word-index dup 0 >= if ev-binary ret end drop
+        SHUFFLES a n word-index dup 0 >= if ev-shuffle ret end drop
+        LOADS a n word-index dup 0 >= if ev-read ret end drop
+        a n "streq" streq if
+            ev-pop ev-pop ev-pop ev-pop
+            let bn b an_ a_ in
+                an_ bn != if 0 ev-push ret end
+                a_ an_ read-text b bn read-text
+                let xa xn ya yn in
+                    xa xn ya yn streq xn an_ 4096 min == and ev-push
+                    xa xn str_free ya yn str_free
+                end
+            end
+            ret
+        end
+        a n global-named if alone if 8 0 ev-load else ev-push end ret end drop
+        a c@ 48 >= a c@ 57 <= and a c@ 45 == or if a n str>float if ev-push -1 g_ev_type! ret end drop end
+        "unknown word '" a n str_cat "' (print has some of L2's words: see help)" str_cat 2dup cannot str_free
+    end
+end
+
+#expr-words [*, addr | len] -> [* | sl]
+# Its words, a "text" one of them with its quotes.
+word expr-words
+    let a n in
+        strlist_new 0
+        let sl i in
+            begin
+                while i n < if a i + c@ 33 < else 0 end do i 1 + i! end
+                i n >= if break end
+                i a i + c@ 34 ==
+                let from text in
+                    i 1 + i!
+                    text if
+                        while i n < if a i + c@ 34 != else 0 end do i 1 + i! end
+                        i 1 + n min i!
+                    else
+                        while i n < if a i + c@ 32 > else 0 end do i 1 + i! end
+                    end
+                    sl a from + i from - strlist_push sl!
+                end
+            again
+            sl
+        end
+    end
+end
+
+#eval [*, addr | len] -> [* | ok]
+# The expression run on a copy of the program's data stack (g_ev; its top
+# 64 cells), in the frame looked at.  0: why not is in g_why_not.
+word eval
+    frames-find
+    g_why_not @ strbuf_reset drop g_lits @ strbuf_reset drop g_ev @ da_clear g_ev!
+    R_R12 reg g_dtop @
+    let t b in
+        b t - 8 / 0 max 64 min
+        let k in k for i in k i - 1 - 8 * t + peek ev-push end end
+    end
+    g_ev @ da_len g_ev_base!
+    expr-words
+    let sl in
+        sl strlist_len for i in
+            g_why_not @ strbuf_len 0 == if sl i strlist_get i 1 + sl strlist_len == ev-word end
+        end
+        sl strlist_len 0 == if "nothing to compute" cannot end
+        sl strlist_free
+    end
+    g_why_not @ strbuf_len 0 ==
+end
+
+#eval-cell [*, addr | len] -> [*, x | ok]
+# The cell the expression leaves on top.
+word eval-cell
+    eval not if 0 0 ret end
+    g_ev @ da_len 0 == if "it leaves nothing" cannot 0 0 ret end
+    g_ev @ da_last 1
+end
+
+#top-to [* | sb] -> [* | sb]
+# The value on top of the expression's stack.
+word top-to
+    g_ev @ da_last g_ev_type @
+    let sb x ty in
+        ty -1 == if sb x f>str_short strbuf_append ret end
+        g_ev_mem @ if sb x ty field-to ret end
+        sb x ty 1 cell-to
+    end
+end
+
+#eval-to [*, sb, addr | len] -> [*, sb | ok]
+# The expression's value as text: the cells it leaves over the program's (or
+# the top one).
+word eval-to
+    eval
+    let sb ok in
+        ok not if sb 0 ret end
+        g_ev @ da_len g_ev_base @ -
+        let n in
+            n 0 <= if g_ev @ da_len if sb top-to 1 else sb "it leaves nothing" cannot 0 end ret end
+            # (a str: its text)
+            n 2 >= g_ev_type @ 0 != and if g_ev_type @ -2 == if 1 else
+                ElfType.size alloc
+                let t:ElfType in g_inl @ t g_ev_type @ elf_type drop t.kind@ ELF_T_STRUCT == g_ev_mem @ not and t ElfType.size free end
+            end else 0 end
+            let str in
+                n str if 2 else 1 end - for i in
+                    sb g_ev @ g_ev_base @ i + da_get strbuf_append_int " " strbuf_append sb!
+                end
+                str if sb g_ev @ dup da_len 2 - da_get g_ev @ da_last text-at-to 1 ret end
+                sb top-to 1
+            end
+        end
+    end
+end
+
+#print-expr [*, addr | len] -> [*]
+# Its value, or why it has none, said.
+word print-expr
+    64 strbuf_new rot rot eval-to
+    let sb ok in
+        ok if sb strbuf_str say else g_why_not @ strbuf_str say end
+        sb strbuf_free
+    end
+end
+
+#cmd-print [*, addr | len] -> [*]
+word cmd-print trim dup if print-expr else 2drop "print EXPR: a local's name, `p.x@`, `n 3 >` ..." say end end
+
+#show-watches [*] -> [*]
+word show-watches
+    g_watches @ strlist_len for i in
+        g_watches @ i strlist_get 2dup put " = " put print-expr
+    end
+end
+
+#cmd-watch [*, addr | len] -> [*]
+# One more expression shown at each stop (none given: they are shown now).
+word cmd-watch
+    trim
+    dup 0 == if 2drop g_pid @ if show-watches end ret end
+    str_copy
+    let a n in
+        g_watches @ a n strlist_push g_watches!
+        g_ctl @ not if
+            g_pid @ if a n put " = " put a n print-expr else "watch " put g_watches @ strlist_len say-int ": " put a n say end
+        end
+    end
+end
+
+#cmd-unwatch [*, addr | len] -> [*]
+# Expression N (from 1) no longer shown, or none of them.
+word cmd-unwatch
+    trim
+    dup 0 == if 2drop g_watches @ strlist_free strlist_new g_watches! ret end
+    parse_int not if drop "unwatch N" say ret end
+    let n in
+        n 1 < n g_watches @ strlist_len > or if "no watch " put n say-int "" say ret end
+        strlist_new
+        g_watches @ strlist_len for i in
+            i 1 + n != if g_watches @ i strlist_get strlist_push end
+        end
+        g_watches @ strlist_free g_watches!
+    end
+end
+
+#cmd-frame [*, addr | len] -> [*]
+# The frame N of where looked at.
+word cmd-frame
+    trim parse_int not if drop "frame N (where lists them)" say ret end
+    frames-find
+    let n in
+        n 0 < n frame-count >= or if "no frame " put n say-int "" say ret end
+        n g_frame!
+        "#" put n say-int "  " put n frame-addr n frame-hide show-frame
+        n frame-addr n frame-hide frame-line
+        let f l in l if g_ctl @ not if f l show-line end g_cur_file f ! g_cur_line l ! end end
+    end
+end
+
 #main-file [*] -> [* | file]
 # The file main is in (0: none known).
 word main-file
     g_elf @ "w_main" elf_sym_find not if drop 0 ret end
     line-of drop
 end
-
-global g_places                 # where a breakpoint goes: 2 cells each, the address and its g_hide
 
 #place-add [*, address | hide] -> [*]
 word place-add let a h in g_places @ a da_push h da_push g_places! end end
@@ -809,24 +1740,31 @@ end
 
 #cmd-break [*, addr | len] -> [*]
 word cmd-break
-    2dup trim nip 0 == if 2drop "break WORD, break FILE:LINE or break LINE" say ret end
-    trim 2dup spec-places
-    let a n in
-        g_places @ da_len 0 == if "no code for " write_buf a n say ret end
-        1 g_bpn+!
+    2dup trim nip 0 == if 2drop "break WORD, break FILE:LINE or break LINE, and if CONDITION" say ret end
+    trim "" 2swap 2dup " if " index_of
+    let ca cn a n at in
+        at 0 > if a at + 4 + n at - 4 - trim cn! ca! at n! end
+        a n trim 2dup spec-places
+        ca cn
+    end
+    let a n ca cn in
+        g_places @ da_len 0 == if "no code for " put a n say ret end
+        1 g_bpn+! g_bpn @ g_new_bp!
+        cn if g_conds @ g_bpn @ da_push ca cn str_copy let xa xn in xa da_push xn da_push end g_conds! end
         g_places @ da_len 2 / upto
             2 * let k in g_places @ k da_get g_bpn @ g_places @ k 1 + da_get bp-add end
         end
         g_places @ 0 da_get g_places @ 1 da_get
         let addr h in
-            "Breakpoint " write_buf g_bpn @ say-int " at " write_buf addr say-hex ": " write_buf
-            addr h frame-name write_buf
+            "Breakpoint " put g_bpn @ say-int " at " put addr say-hex ": " put
+            addr h frame-name put
             addr h frame-line
             let f l in
-                l if ", " write_buf f file-shown write_buf ":" write_buf l say-int end
+                l if ", " put f file-shown put ":" put l say-int end
             end
         end
-        g_places @ da_len 2 / dup 1 > if " (" write_buf say-int " places)" write_buf else drop end
+        cn if " if " put ca cn put end
+        g_places @ da_len 2 / dup 1 > if " (" put say-int " places)" put else drop end
         "" say
     end
 end
@@ -844,7 +1782,7 @@ word cmd-delete
         end
         drop
         if ret end
-        "no breakpoint " write_buf n say-int "" say
+        "no breakpoint " put n say-int "" say
     end
 end
 
@@ -855,12 +1793,13 @@ word cmd-info
         let i in
             i bp-num if
                 1 +
-                i bp-num say-int "  " write_buf i bp-addr say-hex "  " write_buf
-                i bp-addr i bp-hide frame-name write_buf
+                i bp-num say-int "  " put i bp-addr say-hex "  " put
+                i bp-addr i bp-hide frame-name put
                 i bp-addr i bp-hide frame-line
                 let f l in
-                    l if " at " write_buf f file-shown write_buf ":" write_buf l say-int end
+                    l if " at " put f file-shown put ":" put l say-int end
                 end
+                i bp-num cond-of dup if " if " put put else 2drop end
                 "" say
             end
         end
@@ -874,13 +1813,13 @@ word show-cells
     let t b in
         b t - 8 /
         let n in
-            n 0 < if "<underflow: " write_buf n say-int " cells>" say ret end
-            "<" write_buf n say-int ">" write_buf
-            n 64 > if " ..." write_buf end
+            n 0 < if "<underflow: " put n say-int " cells>" say ret end
+            "<" put n say-int ">" put
+            n 64 > if " ..." put end
             n 64 min
             while dup 0 > do
                 1 -
-                " " write_buf
+                " " put
                 dup 8 * t + peek say-int
             end
             drop
@@ -892,50 +1831,26 @@ end
 #show-frame [*, address | hide] -> [*]
 word show-frame
     let a h in
-        a h frame-name write_buf
+        a h frame-name put
         a h frame-line
         let f l in
-            l if " at " write_buf f file-shown write_buf ":" write_buf l say-int end
+            l if " at " put f file-shown put ":" put l say-int end
         end
         "" say
     end
 end
 
-#show-frames [*, n, address | hide] -> [* | n]
-# The frames of the code at the address, from number n on: the macros it is
-# in, without the first hide, and the word.
-word show-frames
-    let k a h in
-        begin
-            "#" write_buf k say-int "  " write_buf a h show-frame
-            k 1 + k!
-            a h inl-nth 0 < if break end
-            h 1 + h!
-        again
-        k
-    end
-end
-
 #cmd-where [*] -> [*]
-# The program's place, then each return address on the native stack (L2
-# words keep only those there) that is in its code.
+# The program's place and the words that called it.
 word cmd-where
-    0 rip g_hide @ show-frames rsp
-    with k p in
-        while p @ g_base_rsp @ < k @ 64 < and do
-            p @ peek
-            let v in
-                v g_text_lo @ >= v g_text_hi @ < and if k @ v 1 - 0 show-frames k swap ! end
-            end
-            p p @ 8 + !
-        end
-    end
+    frames-find
+    frame-count for i in "#" put i say-int "  " put i frame-addr i frame-hide show-frame end
 end
 
 #reg-line [*, name, name_len | offset] -> [*]
 word reg-line
     let na nn o in
-        na nn write_buf "  " write_buf o reg dup say-hex "  " write_buf say-int "" say
+        na nn put "  " put o reg dup say-hex "  " put say-int "" say
     end
 end
 
@@ -958,7 +1873,7 @@ word cmd-x
         let a n in
             n upto
                 let i in
-                    a i 8 * + dup say-hex ": " write_buf peek dup say-hex "  " write_buf say-int "" say
+                    a i 8 * + dup say-hex ": " put peek dup say-hex "  " put say-int "" say
                 end
             end
         end
@@ -979,7 +1894,7 @@ word cmd-list
                 let l in
                     g_cur_file @ l source-line not if 2drop ret end
                     2drop
-                    l g_cur_line @ == g_pid @ and if "=> " else "   " end write_buf
+                    l g_cur_line @ == g_pid @ and if "=> " else "   " end put
                     g_cur_file @ l show-line
                 end
             end
@@ -989,7 +1904,8 @@ end
 
 #help-text [*] -> [*, addr | len]
 word help-text
-    "break WORD | FILE:LINE | LINE (b)  a breakpoint (a macro's too)
+    "break WORD | FILE:LINE | LINE (b)  a breakpoint (a macro's too); with
+                      if EXPR (see print) one that stops when it is not 0
 delete [N] (d)        remove one breakpoint, or all
 info (i)              the breakpoints
 run (r)               start the program (again)
@@ -1004,6 +1920,12 @@ rstack (.r)           the return stack
 regs                  the registers
 x ADDR [N]            N cells from ADDR
 list [LINE] (l)       the source around the line
+until LINE (u)        run to the line (a breakpoint's place for one stop)
+locals (lo)           the locals the code sees
+print EXPR (p)        a value: L2's words on the locals, the globals and the
+                      data stack (`s`  `p.x@`  `n 3 >`  `dup 5 ==`)
+watch EXPR (w)        print it at each stop; unwatch [N] (uw) takes it back
+frame N (fr)          the caller N of where: locals and print are its own
 kill (k)              end the program
 quit (q)              end the program and l2db
 An empty line repeats step, next, stepi, finish or continue."
@@ -1018,6 +1940,7 @@ end
 
 #cmd-run [*] -> [*]
 word cmd-run
+    1 g_ran!
     start not if ret end
     go
     dup Stop.ended == if drop ret end
@@ -1027,6 +1950,7 @@ end
 #cmd-go [*] -> [*]
 word cmd-go
     running? not if ret end
+    1 g_ran!
     go
     dup Stop.ended == if drop ret end
     drop report-bp rip show-place
@@ -1035,8 +1959,9 @@ end
 #cmd-stepi [*] -> [*]
 word cmd-stepi
     running? not if ret end
+    1 g_ran! "step" reason
     step-insn Stop.ended == if ret end
-    rip say-hex " " write_buf rip show-place
+    rip say-hex " " put rip show-place
 end
 
 #command [*, addr | len] -> [* | quit]
@@ -1055,9 +1980,9 @@ word command
             ca cn "info" "i" is? if cmd-info 0 ret end
             ca cn "run" "r" is? if cmd-run 0 ret end
             ca cn "continue" "c" is? if cmd-go 0 ret end
-            ca cn "step" "s" is? if running? if Mode.step stepper end 0 ret end
-            ca cn "next" "n" is? if running? if Mode.next stepper end 0 ret end
-            ca cn "finish" "f" is? if running? if Mode.finish stepper end 0 ret end
+            ca cn "step" "s" is? if running? if 1 g_ran! Mode.step stepper end 0 ret end
+            ca cn "next" "n" is? if running? if 1 g_ran! Mode.next stepper end 0 ret end
+            ca cn "finish" "f" is? if running? if 1 g_ran! Mode.finish stepper end 0 ret end
             ca cn "stepi" "si" is? if cmd-stepi 0 ret end
             ca cn "where" "bt" is? if running? if cmd-where end 0 ret end
             ca cn "stack" ".s" is? if running? if R_R12 reg g_dtop @ show-cells end 0 ret end
@@ -1065,13 +1990,324 @@ word command
             ca cn "regs" "regs" is? if running? if cmd-regs end 0 ret end
             ca cn "x" "x" is? if running? if aa an cmd-x end 0 ret end
             ca cn "list" "l" is? if aa an cmd-list 0 ret end
+            ca cn "until" "u" is? if running? if aa an cmd-until end 0 ret end
+            ca cn "frame" "fr" is? if running? if aa an cmd-frame end 0 ret end
+            ca cn "locals" "lo" is? if running? if cmd-locals end 0 ret end
+            ca cn "print" "p" is? if running? if aa an cmd-print end 0 ret end
+            ca cn "watch" "w" is? if aa an cmd-watch 0 ret end
+            ca cn "unwatch" "uw" is? if aa an cmd-unwatch 0 ret end
             ca cn "kill" "k" is? if kill-it 0 ret end
             ca cn "quit" "q" is? if 1 ret end
             ca cn "help" "h" is? if help-text say 0 ret end
-            "unknown command '" write_buf ca cn write_buf "' (help lists them)" say
+            "unknown command '" put ca cn put "' (help lists them)" say
             0
         end
     end
+end
+
+# ---------------------------------------------------------------------------
+#  Commands from an editor (--control)
+# ---------------------------------------------------------------------------
+
+#reason [*, addr | len] -> [*]
+# Why the program stopped, for state.
+word reason g_whyn! g_why! end
+
+#ctl-open [*, addr | len] -> [* | ok]
+# The descriptors "IN,OUT": --control is on.
+word ctl-open
+    let a n in
+        a n 44 index_of_byte
+        let c in
+            c 0 <= if 0 ret end
+            a c parse_int not if drop 0 ret end g_in!
+            a c + 1 + n c - 1 - parse_int not if drop 0 ret end g_out!
+        end
+    end
+    256 strbuf_new g_inbuf! strlist_new g_later!
+    # (the program does not get them)
+    g_in @ F_SETFD FD_CLOEXEC syscall.fcntl drop g_out @ F_SETFD FD_CLOEXEC syscall.fcntl drop
+    # (Ctrl-C in the terminal is for the program)
+    SIGINT signal_ignore ignore SIGPIPE signal_ignore ignore
+    SIGCHLD signalfd_new g_sigfd! poller_new g_poll! POLL_EVENT_SIZE 2 * alloc g_events!
+    g_poll @ g_in @ POLLIN 0 poller_add ignore
+    g_poll @ g_sigfd @ POLLIN 1 poller_add ignore
+    1 g_ctl!
+    1
+end
+
+#ctl-gone [*] -> [*]
+# The editor is gone: the program and l2db end.
+word ctl-gone kill-it 0 exit end
+
+#ctl-send [* | node] -> [*]
+# A line of JSON written.
+word ctl-send
+    256 strbuf_new over json_emit 10 strbuf_append_char
+    let node sb in
+        node json_free
+        g_out @ sb strbuf_str write_all sb strbuf_len sb strbuf_free
+        != if ctl-gone end
+    end
+end
+
+#ctl-started [*] -> [*]
+word ctl-started json_new_object "running" g_pid @ json_new_int json_set ctl-send end
+
+#place-json [*, address | hide] -> [* | node]
+# {word, file, line} (no file and line where there is no line).
+word place-json
+    let a h in
+        json_new_object "word" a h frame-name json_new_str json_set
+        a h frame-line
+        let f l in
+            l if "file" f file-name json_new_str json_set "line" l json_new_int json_set end
+        end
+    end
+end
+
+#cells-json [*, top | base] -> [* | node]
+# A stack's cells: how many, and the first 64 from the top.
+word cells-json
+    let t b in
+        # (a signal handler's stack may be another)
+        b t - 8 / 0 max
+        let n in
+            json_new_object "count" n json_new_int json_set
+            "top" json_new_array n 0 max 64 min for i in i 8 * t + peek json_new_int json_push end json_set
+        end
+    end
+end
+
+#text-json [* | sb] -> [* | node]
+# Its text (sb freed).
+word text-json dup strbuf_str json_new_str swap strbuf_free end
+
+#locals-json [*] -> [* | node]
+word locals-json
+    json_new_array frame-locals
+    for i in
+        let first in
+            json_new_object
+            "name" g_inl @ first i + elf_local_name json_new_str json_set
+            "value" 64 strbuf_new first i + local-to text-json json_set
+            json_push first
+        end
+    end
+    drop
+end
+
+#watches-json [*] -> [* | node]
+word watches-json
+    json_new_array
+    g_watches @ strlist_len for i in
+        json_new_object "expr" g_watches @ i strlist_get json_new_str json_set
+        64 strbuf_new g_watches @ i strlist_get eval-to
+        let sb ok in
+            ok if "value" sb text-json json_set
+            else sb strbuf_free "error" g_why_not @ strbuf_str json_new_str json_set end
+        end
+        json_push
+    end
+end
+
+#state-json [*] -> [* | node]
+# The program where it is stopped.
+word state-json
+    frames-find
+    json_new_object
+    g_ran @ if
+        "reason" g_why @ g_whyn @ json_new_str json_set
+        g_hit @ if "breakpoint" g_hit @ json_new_int json_set end
+        g_sig @ if "signal" g_sig @ signal_name json_new_str json_set end
+    end
+    "frame" g_frame @ json_new_int json_set
+    "frames" json_new_array frame-count for i in i frame-addr i frame-hide place-json json_push end json_set
+    "stack" R_R12 reg g_dtop @ cells-json json_set
+    "rstack" R_R13 reg g_rtop @ cells-json json_set
+    "locals" locals-json json_set
+    "watches" watches-json json_set
+end
+
+#ctl-answer [*, id, looks | later] -> [*]
+# The answer to a command: what it said and what it made; with the state when
+# it ran the program or looks at it (not when it came while it ran).
+word ctl-answer
+    let id looks later in
+        json_new_object "id" id json_new_int json_set
+        g_text @ strbuf_len if "text" g_text @ strbuf_str json_new_str json_set end
+        g_new_bp @ if
+            bp-count for i in
+                i bp-num g_new_bp @ == if
+                    i bp-addr i bp-hide place-json "n" g_new_bp @ json_new_int json_set
+                    "breakpoint" rot json_set
+                    break
+                end
+            end
+        end
+        later not if
+            g_ran @ g_pid @ not and if
+                "end" json_new_object
+                g_end_sig @ if "signal" g_end_sig @ signal_name json_new_str json_set
+                else "code" g_end_code @ json_new_int json_set end
+                json_set
+            end
+            g_ran @ looks or g_pid @ and if "state" state-json json_set end
+        end
+        ctl-send
+    end
+end
+
+#ctl-run [*, addr, len | later] -> [* | quit]
+# A line "ID COMMAND" run and answered (later: one that waited, in a command
+# that runs the program, whose answer is still to come).
+word ctl-run
+    g_text @ g_ran @ g_why @ g_whyn @ g_hit @ g_new_bp @
+    let a n later text ran why whyn hit new in
+        256 strbuf_new g_text! 0 g_ran! 0 g_hit! 0 g_new_bp! "" reason
+        a n 32 index_of_byte dup 0 < if drop n end
+        let c in
+            a c parse_int drop
+            a c + n c - trim
+            let id ca cn in
+                ca cn split_ws dup strlist_len if dup 0 strlist_get str_copy else "" str_copy end rot strlist_free
+                let wa wn in
+                    ca cn "pause" streq if "the program is not running" say 0 else ca cn command end
+                    id "state frame fr watch w unwatch uw locals lo" wa wn word-index 0 >= later ctl-answer
+                    wa wn str_free
+                end
+            end
+        end
+        g_text @ strbuf_free
+        text g_text! later if new g_new_bp! ran g_ran! why g_why! whyn g_whyn! hit g_hit! end
+    end
+end
+
+#ctl-line [*] -> [*, addr, len | found]
+# The next whole line of the input read, a new string.
+word ctl-line
+    g_inbuf @ strbuf_str 10 index_of_byte
+    let k in
+        k 0 < if 0 0 0 ret end
+        g_inbuf @ strbuf_str drop k str_copy
+        g_inbuf @ strbuf_str k 1 + - swap k 1 + + swap str_copy
+        let ra rn in
+            g_inbuf @ strbuf_reset ra rn strbuf_append g_inbuf! ra rn str_free
+        end
+        1
+    end
+end
+
+#ctl-read [*] -> [*]
+# More input (the program ends with it).
+word ctl-read
+    g_inbuf @ 4096 strbuf_reserve g_inbuf!
+    g_in @ g_inbuf @ strbuf_data g_inbuf @ strbuf_len + 4096 syscall.read
+    dup 0 <= if drop ctl-gone end
+    g_inbuf @ 8 + swap +!
+end
+
+#ctl-ask-stop [*] -> [*]
+# The program is to stop, wherever it is.
+word ctl-ask-stop g_ctl_stop @ not if 1 g_ctl_stop! g_pid @ SIGSTOP kill ignore end end
+
+#ctl-note [*, line, addr | len] -> [*]
+# A command that came while the program runs answered (nothing more is to
+# come for it): its words, and a text or none.
+word ctl-note
+    let f a n in
+        json_new_object "id" f 0 strlist_get parse_int drop json_new_int json_set
+        n if "text" a n json_new_str json_set end
+        ctl-send
+    end
+end
+
+#ctl-while [*] -> [*]
+# The commands that came while the program runs.
+word ctl-while
+    begin
+        ctl-line not if 2drop ret end
+        let a n in
+            a n split_ws
+            let f in
+                f strlist_len 1 > if f 1 strlist_get else "" end
+                let ca cn in
+                    ca cn "pause" streq if 1 g_ctl_pause! ctl-ask-stop f "" ctl-note
+                    elif "kill k" ca cn word-index 0 >= if g_pid @ 9 kill ignore f "" ctl-note
+                    elif "quit q" ca cn word-index 0 >= if ctl-gone
+                    elif "break b delete d watch w unwatch uw info i" ca cn word-index 0 >= if
+                        g_later @ a n str_copy strlist_push g_later! ctl-ask-stop
+                    elif f strlist_len if f "the program is running\n" ctl-note end
+                end
+                f strlist_free
+            end
+            a n str_free
+        end
+    again
+end
+
+#ctl-look [*] -> [*]
+# The input looked at, not waited for.
+word ctl-look g_in @ POLLIN 0 wait_fd 0 > if ctl-read ctl-while end end
+
+#ctl-later [*] -> [*]
+# The commands that waited for the program to stop.
+word ctl-later
+    begin
+        g_later @ strlist_len 0 == if ret end
+        g_later @ 0 strlist_get str_copy
+        strlist_new g_later @ strlist_len 1 - for i in g_later @ i 1 + strlist_get strlist_push end
+        g_later @ strlist_free g_later!
+        let a n in a n 1 ctl-run drop a n str_free end
+    again
+end
+
+#ctl-wait [*] -> [* | status]
+# waitpid for the program, the commands that come meanwhile taken.
+word ctl-wait
+    ctl-while
+    begin
+        g_pid @ WNOHANG waitpid
+        let pid status in pid g_pid @ == if status ret end end
+        g_poll @ g_events @ 2 -1 poller_wait
+        for i in
+            g_events @ i poll_event nip if
+                begin g_sigfd @ signalfd_read 0 <= if break end again
+            else ctl-read ctl-while end
+        end
+    again
+end
+
+#ctl-loop [*] -> [*]
+# The commands taken one after the other, until quit.
+word ctl-loop
+    begin
+        ctl-later
+        ctl-line if
+            let a n in a n 0 ctl-run a n str_free end
+            if ret end
+        else
+            2drop ctl-read
+        end
+    again
+end
+
+#cmd-until [*, addr | len] -> [*]
+# Runs to a line (or another breakpoint, a signal, the end).
+word cmd-until
+    trim 2dup spec-places
+    let a n in
+        g_places @ da_len 0 == if "no code for " put a n say ret end
+    end
+    1 g_ran! "until" reason
+    g_places @ da_len 2 / for i in g_places @ i 2 * da_get 0 g_places @ i 2 * 1 + da_get bp-add end
+    go
+    bp-count for i in
+        # (from the last: those before stay where they are)
+        bp-count 1 - i - dup 0 >= if dup bp-num 0 == if bp-remove else drop end else drop end
+    end
+    Stop.ended == if ret end
+    report-bp rip show-place
 end
 
 #repeats? [*, addr | len] -> [* | flag]
@@ -1091,7 +2327,7 @@ end
 
 #usage [*] -> [*, addr | len]
 word usage
-    "usage: l2db PROGRAM [ARGS...]
+    "usage: l2db [--control IN,OUT] PROGRAM [ARGS...]
 A debugger for L2 programs (built with --debug for source lines); help at
 its prompt lists the commands."
 end
@@ -1100,7 +2336,7 @@ end
 # The program's symbols and lines.
 word load
     2dup elf_open
-    dup 0 == if drop "l2db: not an x86-64 ELF program: " write_buf say 0 ret end
+    dup 0 == if drop "l2db: not an x86-64 ELF program: " put say 0 ret end
     g_elf!
     2drop
     g_elf @ ".text" elf_section drop
@@ -1121,7 +2357,16 @@ end
 
 word main
     argc 2 < if usage eputs 2 ret end
-    1 arg
+    16 da_new g_conds! 64 da_new g_frames! strlist_new g_watches! 256 strbuf_new g_text! 64 strbuf_new g_why_not!
+    64 strbuf_new g_lits! 64 da_new g_ev!
+    # (first: how many arguments are before the program)
+    1
+    1 arg "--control" streq argc 3 > and if
+        drop 2 arg ctl-open not if usage eputs 2 ret end
+        3
+    end
+    let first in
+    first arg
     let a n in
         a n "--help" streq a n "-h" streq or if usage say 0 ret end
         a n load not if 1 ret end
@@ -1129,12 +2374,14 @@ word main
         a n "/" index_of 0 < if "./" a n str_cat else a n str_copy end
         2dup cmd_new -rot str_free
     end
-    argc 2 - upto 2 + arg cmd_arg end
+    argc first - 1 - upto first + 1 + arg cmd_arg end
     g_prog!
+    end
     216 alloc g_regs! 8 alloc g_cell!
     getcwd g_cwdn! g_cwd!
-    "LEV_TERM" getenv nip nip g_lev!
+    "LEV_TERM" getenv nip nip g_ctl @ not and g_lev!
     64 da_new g_bps! 16 da_new g_places!
+    g_ctl @ if ctl-loop kill-it 0 ret end
     le_new
     "" str_copy
     with le la ln in
@@ -1145,6 +2392,7 @@ word main
                 la @ ln @ str_free 2dup str_copy ln swap ! la swap !
             end
             command if break end
+            g_shown @ g_pid @ and if show-watches end 0 g_shown!
         again
         la @ ln @ str_free
         le @ le_free

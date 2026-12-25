@@ -64,6 +64,22 @@ word run-with
     2swap cmd_new -rot args 30000 cmd_timeout run
 end
 
+#over-line [*, how, how_len, want, want_len, opts | opts_len] -> [*]
+# "over" run with how ends by SIGSEGV with a line starting with the name
+# ("": no line).
+word over-line
+    let h hn w wn o on in
+        "over" scratch-path cmd_new h 1 cmd_arg h 1 + 1 cmd_arg 30000 cmd_timeout run
+        o on " " str_cat h hn str_cat rc int>s str_cat o on " " str_cat h hn str_cat "-11" str_cat assert-str=
+        out "" assert-str=
+        wn if
+            err "error: " w wn str_cat " (" str_cat assert-starts-with
+        else
+            err "" assert-str=
+        end
+    end
+end
+
 test-each "the checks" ( "nasm" "--debug" ) ( "native" "--stack-guard" )
     with b bn f fn in
         "checked" f @ fn @ " --crash-handler --check-dstack --backend " str_cat b @ bn @ str_cat build
@@ -79,7 +95,7 @@ test-each "the checks" ( "nasm" "--debug" ) ( "native" "--stack-guard" )
             err "segmentation fault (data stack overflow) in word grow" assert-contains
             e en "a b c" run-with
             rc -11 assert=
-            err "(return stack overflow or data stack underflow) in word rgrow" assert-contains
+            err "(return stack overflow) in word rgrow" assert-contains
             e en "a b c d" run-with
             rc 134 assert= err "error: data stack underflow in word: takes3\n" assert-str=
         end
@@ -116,7 +132,64 @@ test "--crash-handler alone guards the stacks"
         err "error: segmentation fault (data stack overflow) in word grow\n  called from grow\n" assert-contains
         e en "a b c" run-with
         rc -11 assert=
-        err "(return stack overflow or data stack underflow) in word rgrow" assert-contains
+        err "(return stack overflow) in word rgrow" assert-contains
+    end
+end
+
+# Every program's stacks have a guard page, and a line names the one that
+# ran over (or under), whatever runs on it: main, a thread, a generator, a
+# task, a callback on a thread the program did not start.
+test-each "a stack that runs over ends the program with its name" ( "-O0" ) ( "" ) ( "-O2" ) ( "-O3" ) ( "--pie" )
+    let o on in
+        "over.sl" "import stdlib.sl
+import threads.sl
+import gen.sl
+import async.sl
+extern int pthread_create(void* t, void* attr, void* fn, void* arg)
+extern int pthread_join(long t, void* res)
+:asm deeper [*] -> [*] { sub r13, 8
+    mov qword [r13], 1 } ;
+word over-r begin deeper again end
+word over-d begin 1 again end
+word nat 1 + nat 1 + end noinline
+:asm under { add r12, 8256
+    mov rax, [r12] } ;
+word go
+    argv 16 + @ c@
+    match
+        ['r'] => over-r
+        ['d'] => over-d
+        ['n'] => 0 nat drop
+        ['u'] => under
+        ['b'] => 8 @ drop
+        [_] =>
+    end
+end
+word th drop go 0 end
+word body go 1 gen_yield end
+callback void* th(void* arg)
+word main
+    argv 8 + @ c@
+    match
+        ['m'] => go
+        ['t'] => &th 0 thread_spawn thread_join drop
+        ['g'] => &body gen_new gen_next 2drop
+        ['a'] => 16 sched_new dup &go sched_spawn drop dup sched_run sched_free
+        ['c'] => 8 alloc with t in t @ 0 th.cb 0 pthread_create drop t @ @ 0 pthread_join drop end
+        [_] =>
+    end
+    \"done\" puts 0
+end
+" write-scratch 2drop
+        l2s "over.sl" scratch-path cmd_arg o on args "--no-cache -l libc.so.6 -o" args "over" scratch-path cmd_arg run
+        "over" ok
+        "over" scratch-path "x x" run-with rc 0 assert= out "done\n" assert-str= err "" assert-str=
+        "mr" "tr" "gr" "ar" "cr" 5 for "return stack overflow" o on over-line end
+        "md" "td" "gd" "ad" "cd" 5 for "data stack overflow" o on over-line end
+        "mn" "tn" "gn" "an" 4 for "native stack overflow" o on over-line end
+        "mu" "gu" "au" 3 for "data stack underflow" o on over-line end
+        # (another fault: as without the guard)
+        "mb" "tb" "gb" "cb" 4 for "" o on over-line end
     end
 end
 
@@ -163,10 +236,10 @@ word main argc 1 - &worker swap thread_spawn thread_join drop 0 end
             err "data stack: 8184 cells" assert-contains
             e en "a b c" run-with
             rc -11 assert=
-            err "(return stack overflow or data stack underflow) in word rgrow" assert-contains
+            err "(return stack overflow) in word rgrow" assert-contains
             e en "a b c d" run-with
             rc -11 assert=
-            err "error: segmentation fault in word ngrow" assert-contains
+            err "error: segmentation fault (native stack overflow) in word ngrow" assert-contains
         end
     end
 end

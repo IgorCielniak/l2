@@ -216,7 +216,8 @@ Segmentation fault
 exit 139
 ```
 
-The data stack has room for 8192 cells (`--stack-size` changes it).
+The data stack has room for 8192 cells (`--stack-size` changes it). A normal build stops
+there too, with `error: data stack overflow` and no words.
 
 A `--debug` build is slow, since nothing is optimized. Use it while you look for a bug. When
 the bug shows only in the optimized program, add single checks to a normal build:
@@ -225,7 +226,6 @@ the bug shows only in the optimized program, add single checks to a normal build
 |---|---|
 | `--crash-handler` | the word where a crash happened, and its callers |
 | `--check-dstack` | a word called with too few cells |
-| `--stack-guard` | a stack that runs over |
 | `--check-rstack` | a word that leaves something on the return stack, or takes it (`>r`, `r>`) |
 | `--check-overflow` | `+`, `-` and `*` whose result does not fit into 64 bits |
 | `--check-memory` | writing past a block, or using it after its end ([memory.md](memory.md#overruns-and-use-after-free)) |

@@ -425,7 +425,7 @@ ifdef L2_DEBUG_NAMES
     CT not if __exc_thrower else 0 0 end
     dup if "  thrown in word " ewrite_buf ewrite_buf ecr else 2drop end
 endif
-    70 exit
+    70 _exit_uncaught
 end
 noreturn
 

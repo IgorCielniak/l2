@@ -2,9 +2,13 @@
 # compiler under test builds with --debug: breakpoints on words and lines,
 # run, continue, step, next, finish, stepi, the stacks, where, list, x,
 # regs, a signal, the end, the arguments, and a program without a line
-# table.
+# table; locals, expressions, conditions, until; and --control, an editor's
+# commands and the JSON answers, with the program on a terminal of its own.
 
 import ./tools_support.sl
+import pty.sl
+import poll.sl
+import json.sl
 
 global __db_tool            # the debugger this test built (a path), or 0
 
@@ -196,5 +200,232 @@ test "not a program"
     out "l2db: not an x86-64 ELF program: p.sl" assert-contains
     "" "" l2db
     code 2 assert=
-    err "usage: l2db PROGRAM" assert-contains
+    err "usage: l2db [--control IN,OUT] PROGRAM" assert-contains
+end
+
+const LOCALS "import stdlib.sl
+import gvars.sl
+import float.sl
+struct Pt field x 8 field y i32 end
+struct Box field at Pt field tags u8 4 field next Box* field w f64 end
+global counter
+word leaf
+    let k in
+        k 1 + counter @ + counter!
+    end
+end
+noinline
+word look
+    let b:Box r:float s:str in
+        5 for i in
+            i leaf
+            i with u in u @ drop end
+        end
+        b.at.x@ s nip +
+    end
+end
+noinline
+word main
+    Box.size alloc as Box
+    let b:Box in
+        b 5 Box.at.x! -7 b.at.y! b b.next! 1.5 b.w!
+        77 88
+        b 2.5 \"say \\\"hi\\\"\\n\" look puti cr
+        2drop
+    end
+    3
+end
+"
+
+test "locals of the word and of its callers, and what print computes"
+    LOCALS "--debug" build
+    "p" "b p.sl:16 if i 3 ==\nr\nlo\np i 2 *\np b.at\np b.at.y@\np b.w@ 2.0 f*\np 1 b.tags@[]\np s\np s \"say\" streq\np counter\np counter @ 1 +\np + \np 1 0 /\np nothere\np 1000 @\np b.nofield@\nframe 1\np b.at.x@\np i\nframe 9\nq\n" l2db
+    ok
+    out "Breakpoint 1 at 0x" assert-contains
+    out ": look, p.sl:16 if i 3 ==\n" assert-contains
+    out "Breakpoint 1, look at p.sl:16\n16\t            i leaf\n(l2db) i = 3\ns = \"say \\\"hi\\\"\\n\"\nr = 2.5\nb = 0x" assert-contains
+    out " {at {x 5, y -7}, tags [0 0 0 0], next 0x" assert-contains
+    out ", w 1.5}\n(l2db) 6\n(l2db) {x 5, y -7}\n(l2db) -7\n(l2db) 3.0\n(l2db) 0\n(l2db) \"say \\\"hi\\\"\\n\"\n(l2db) 0\n(l2db) 6\n(l2db) 7\n(l2db) 165\n" assert-contains
+    out "(l2db) a division by 0\n(l2db) unknown word 'nothere'" assert-contains
+    out "(l2db) cannot read 0x3e8\n(l2db) no field nofield\n(l2db) #1  main at p.sl:28\n28\t" assert-contains
+    out "(l2db) 5\n(l2db) unknown word 'i'" assert-contains
+    out "(l2db) no frame 9\n" assert-contains
+end
+
+test "until, watched expressions and a condition that cannot be computed"
+    LOCALS "--debug" build
+    "p" "w counter\nb leaf if zz\nr\nd\nuntil 19\nw b.at.x@\nn\nunwatch 1\nuntil 999\nw 1 2 +\nuw\nc\nq\n" l2db
+    ok
+    out "(l2db) watch 1: counter\n" assert-contains
+    out "the condition of breakpoint 1: unknown word 'zz'" assert-contains
+    out "Breakpoint 1, leaf at p.sl:8\n" assert-contains
+    out "(l2db) look at p.sl:19\n19\t        b.at.x@ s nip +\ncounter = 15\n" assert-contains
+    out "(l2db) b.at.x@ = 5\n" assert-contains
+    out "counter = 15\nb.at.x@ = " assert-contains
+    out "(l2db) no code for 999\n" assert-contains
+    out "(l2db) 1 2 + = 3\n" assert-contains
+    out "[exited with code 3]\n" assert-contains
+end
+
+# --control: the pipes, the debugger and its terminal
+
+global g_cmds
+global g_answers
+global g_term
+global g_db
+global g_line               # the answer read last (a new string)
+global g_linen
+
+#ctl-start [*] -> [*]
+# l2db --control on the scratch directory's p, on a terminal.
+word ctl-start
+    open_pipe open_pipe
+    let r1 w1 r2 w2 in
+        r1 F_SETFD 0 syscall.fcntl drop w2 F_SETFD 0 syscall.fcntl drop
+        __db_tool "l2db" _sup_tool dup strlen cmd_new
+        "--control" cmd_arg r1 int>str "," str_cat w2 int>str str_cat cmd_arg "p" cmd_arg "one" cmd_arg
+        scratch cmd_cwd 60000 cmd_timeout
+        20 80 pty_spawn g_term! g_db!
+        r1 syscall.close drop w2 syscall.close drop
+        w1 g_cmds! r2 g_answers!
+    end
+end
+
+#ctl [*, addr | len] -> [*]
+# A command's line sent.
+word ctl g_cmds @ -rot "\n" str_cat write_all ignore end
+
+#answer [*] -> [*]
+# The next answer read ("" at the end, or after 20 seconds without one).
+word answer
+    256 strbuf_new
+    begin
+        g_answers @ POLLIN 20000 wait_fd 0 <= if break end
+        g_answers @ g_line 1 syscall.read 1 != if break end
+        g_line @ 255 band dup 10 == if drop break end
+        strbuf_append_char
+    again
+    strbuf_detach g_linen! g_line!
+end
+
+word got g_line @ g_linen @ end
+
+#at-json [*, path | path_len] -> [* | node]
+# The answer's member at the path (names and numbers with dots; 0: none).
+word at-json
+    46 split_char got json_parse
+    let sl node in
+        sl strlist_len for i in
+            sl i strlist_get 2dup parse_int
+            if nip nip node swap json_at else drop node -rot json_get end node!
+        end
+        node
+    end
+end
+
+word ctl-end
+    g_cmds @ syscall.close drop
+    g_term @ 2000 pty_read_all 2drop
+    g_db @ wait_code ignore
+    g_answers @ syscall.close drop g_term @ syscall.close drop
+end
+
+test "--control: JSON answers, the program's text on its terminal, its end"
+    LOCALS "--debug" build
+    ctl-start
+    "1 break p.sl:16 if i 2 ==" ctl answer
+    got "{\"id\":1,\"text\":\"Breakpoint 1 at 0x" starts_with? 1 assert=
+    "breakpoint.word" at-json json_str "look" assert-str=
+    "breakpoint.line" at-json json_int 16 assert=
+    "breakpoint.file" at-json json_str "/p.sl" ends_with? 1 assert=
+    "2 watch b.at" ctl answer got "{\"id\":2}" assert-str=
+    "3 watch zz" ctl answer
+    "4 run" ctl answer got "{\"running\":" starts_with? 1 assert=
+    answer
+    "id" at-json json_int 4 assert=
+    "state.reason" at-json json_str "breakpoint" assert-str=
+    "state.breakpoint" at-json json_int 1 assert=
+    "state.frames.0.line" at-json json_int 16 assert=
+    "state.frames.1.word" at-json json_str "main" assert-str=
+    "state.stack.count" at-json json_int 2 assert=
+    "state.stack.top.0" at-json json_int 88 assert=
+    "state.locals.0.name" at-json json_str "i" assert-str=
+    "state.locals.0.value" at-json json_str "2" assert-str=
+    "state.watches.0.value" at-json json_str "{x 5, y -7}" assert-str=
+    "state.watches.1.error" at-json json_str "unknown word 'zz'" starts_with? 1 assert=
+    "5 frame 1" ctl answer
+    "state.frame" at-json json_int 1 assert=
+    "state.locals.0.name" at-json json_str "b" assert-str=
+    "6 print b.at.x@" ctl answer got "{\"id\":6,\"text\":\"5\\n\"}" assert-str=
+    "7 nonsense" ctl answer got "{\"id\":7,\"text\":\"unknown command 'nonsense' (help lists them)\\n\"}" assert-str=
+    "8 continue" ctl answer
+    "end.code" at-json json_int 3 assert=
+    g_term @ 500 pty_read_all "14\r\n" assert-str=
+    "9 pause" ctl answer got "the program is not running" assert-contains
+    "10 quit" ctl
+    g_db @ wait_code 0 assert=
+    ctl-end
+end
+
+const WAITS "import stdlib.sl
+import time.sl
+word tick
+    drop
+    5 sleep_ms
+end
+noinline
+word main
+    16 alloc let b in 0 b 16 syscall.read puti cr end
+    begin
+        7 tick
+    again
+end
+"
+
+test "--control: commands while the program runs or waits for input"
+    WAITS "--debug" build
+    ctl-start
+    "1 run" ctl answer
+    # (it waits in a read of its terminal: pause stops it there)
+    100 sleep_ms
+    "2 print 1" ctl answer got "{\"id\":2,\"text\":\"the program is running\\n\"}" assert-str=
+    "3 pause" ctl answer got "{\"id\":3}" assert-str=
+    answer
+    "id" at-json json_int 1 assert=
+    "state.reason" at-json json_str "pause" assert-str=
+    "state.frames" at-json json_len 1 > 1 assert=
+    "4 continue" ctl
+    # (the read goes on and gets what is typed)
+    g_term @ "abc\n" write_all ignore
+    100 sleep_ms
+    "5 break p.sl:5" ctl answer
+    "breakpoint.word" at-json json_str "tick" assert-str=
+    answer
+    "id" at-json json_int 4 assert=
+    "state.breakpoint" at-json json_int 1 assert=
+    "breakpoint" at-json 0 assert=
+    "6 delete 1" ctl answer
+    "7 continue" ctl "8 kill" ctl
+    answer got "{\"id\":8}" assert-str=
+    answer
+    "end.signal" at-json json_str "SIGKILL" assert-str=
+    g_term @ 500 pty_read_all "4\r\n" assert-contains
+    # (the editor gone: the program and the debugger end)
+    "9 run" ctl answer
+    "running" at-json json_int
+    ctl-end
+    0 syscall.kill 0 < 1 assert=
+end
+
+test "--control: a fault, and what is wrong with the descriptors"
+    CRASH "--debug -O0" build
+    ctl-start
+    "1 run" ctl answer answer
+    "state.signal" at-json json_str "SIGSEGV" assert-str=
+    "state.frames.0.word" at-json json_str "bad" assert-str=
+    "state.frames.0.line" at-json json_int 5 assert=
+    ctl-end
+    "--control x p" "" l2db
+    code 2 assert=
+    err "usage: l2db [--control IN,OUT] PROGRAM" assert-contains
 end

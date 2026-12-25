@@ -196,14 +196,15 @@ echo $?                              # 1 when something leaked
 | Option | The program stops, or reports, when |
 |---|---|
 | `--check-dstack` | a word is called with fewer cells than its comment names |
-| `--stack-guard` | a stack runs over its end |
 | `--check-rstack` | a word leaves the return stack otherwise than its comment says |
 | `--check-overflow` | `+ - * neg abs inc dec shl +!` give a number that does not fit into 64 bits, but not in a word marked `wrapping` |
 | `--check-memory` | a block is written past its end, or used after its `free` ([memory.md](tutorials/memory.md#overruns-and-use-after-free)) |
 | `--crash-handler` | it crashes: the word and its callers are printed |
-| `--debug` | the same as with `--check-dstack`, `--stack-guard` or `--crash-handler` |
+| `--debug` | the same as with `--check-dstack` or `--crash-handler` |
 
-A program without these options has no such code in it.
+A program without these options has no such code in it. A stack that runs over its end
+stops every program, with a line that names the stack ([machine.md](reference/machine.md#cells-and-stacks));
+`--stack-guard`, the option for it, is on always.
 
 `--check-rstack` (or `L2_CHECK_RSTACK=1`) checks that every word leaves the return stack
 as its comment says (as it found it, unless an `R:` effect says otherwise; see
@@ -297,7 +298,10 @@ made (the runtime, `_start`) has no line, so `step` goes past it. A macro's code
 the lines of the macro's body, in a function of the macro's name inlined where it is
 called: `bt` shows it as a frame, `step` goes into it, `next` and `finish` over it,
 and `break MACRO` or a line of its body stops in each of its expansions. An argument's
-code is the caller's, at the caller's line. The compiler writes
+code is the caller's, at the caller's line. The locals of `with` and `let` and a named
+`for`'s index are its variables, in the callers' frames too (`info locals`, `print s`;
+a `str` is a struct of its length and
+address, a `p:Point` the address of its struct: `print *p`). The compiler writes
 all of it as data in the assembly, so the own assembler writes the program with it and
 nasm needs no `-g`; an object's or a library's `--debug` build has it too (its words
 named, its relocations in `.rela.debug_*`), for the program that links it. gdb stops `bt` at `main`; `set backtrace past-main on` shows `_start` too.

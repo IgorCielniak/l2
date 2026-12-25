@@ -16,6 +16,13 @@
 # Where a macro is called on a line with no code of its own before it, a nop
 # is the call's: a breakpoint at the line has a place, and a debugger comes
 # to the call before it goes into the macro.
+#
+# The locals (with, let and a named for's index) are variables: a %line is
+# followed by `;%l2at N SET` too, SET what the code after it sees (dw-see,
+# an id into dw-sets).  Where that changes a span starts, and each span is a
+# block of the word's (dw-children) with its locals, each one's place found
+# from rbp's chain of frames or r13.  The frames open there also give the
+# caller's rbp and r13 (dw-cfa-frames), so its locals are known in a callee.
 
 # A macro's expansion.
 struct DwExp
@@ -44,8 +51,61 @@ end
 struct DwRow
     field id int            # its expansion
     field sub int           # how many words' code started before it
+    field spans int         # how many spans did, and whether the last one
+    field span int          # starts where the row does
 end
 
+# A local the code at a place sees (DwSet).
+struct DwVar
+    field name ptr          # its name (a copy)
+    field len int
+    field kind int          # 0 a cell, 1 a str's two cells, 2 a for loop's index
+    field out int           # the frames between the code and its own (a loop's:
+                            # the cells between r13 and its counter)
+    field cell int          # its cell of the frame
+    field type int          # its type (see dw-type-label)
+end
+
+# The types of locals and of structs' fields.
+const DW_T_CELL 0       # a number
+const DW_T_WITH 1       # a with block's cell: a number (its name reads as its address)
+const DW_T_STR 2
+const DW_T_PTR 3
+const DW_T_FLOAT 4
+const DW_T_CHARS 5      # an address of characters
+const DW_T_CHAR 6
+const DW_T_SMALL 7      # and on: u8 i8 u16 i16 u32 i32 f32
+const DW_T_STRUCT 16    # and 2 for each struct: it, and an address of it
+
+# What the code at a place sees: its locals, the innermost first.
+struct DwSet
+    field first int         # the first one (in dw-vars), and how many
+    field count int
+    field frames int        # the frames the word has open there, or the cells
+end                         # its loops have on the return stack * 65536
+
+# Where what the code sees changes.
+struct DwSpan
+    field set int           # what it sees from here on (an id into dw-sets, 0: nothing)
+    field sub int           # how many words' code started before it
+end
+
+global dw-row-at        # the output's first row not written
+global dw-vars          # the locals (a buffer of DwVar)
+global dw-vars-len
+global dw-vars-cap
+global dw-sets          # the sets of them (a buffer of DwSet)
+global dw-sets-len
+global dw-sets-cap
+global dw-set           # the last %line's (an id, from 1; 0: none)
+global dw-spans         # the frame pass: the spans (a buffer of DwSpan),
+global dw-spans-len
+global dw-spans-cap
+global dw-see-at        # the set the code is in, and the last span's
+global dw-see-last
+global dw-span          # the output's first span not written
+sized_global dw-cfas 96  # two frames of the CFI (PfCfa)
+global dw-span-new      # a span starts at the code read
 global dw-ptr           # the expansions (a buffer of DwExp)
 global dw-len
 global dw-cap
@@ -115,15 +175,194 @@ word dw-place
     end
 end
 
-#dw-line [*, path:ptr, path-n:int | line:int] -> [*]
-# A %line: the code after it is that line's.
+# ---- The locals the code sees
+
+#dw-var [* | i:int] -> [* | v:DwVar]
+word dw-var dw-vars @ as DwVar swap DwVar.[] end
+
+#dw-set-rec [* | id:int] -> [* | s:DwSet]
+word dw-set-rec 1 - dw-sets @ as DwSet swap DwSet.[] end
+
+#dw-set-has? [*, id:int, name:ptr | n:int] -> [* | v:DwVar]
+# The set's local of that name (0: none).
+word dw-set-has?
+    let id a n in
+        id 0 == if 0 ret end
+        id dw-set-rec
+        let q:DwSet in
+            q.count@ for i in
+                q.first@ i + dw-var
+                let v:DwVar in v.name@ v.len@ a n s= if v ret end end
+            end
+        end
+        0
+    end
+end
+
+#dw-see [*, first:int, name:ptr, n:int, kind:int, type:int, out:int | cell:int] -> [*]
+# A local added to the set begun (its first in dw-vars), but one of a name
+# seen already (it is hidden).
+word dw-see
+    let first a n k t d c in
+        dw-vars-len @ DwVar.size / first - for i in
+            first i + dw-var
+            let v:DwVar in v.name@ v.len@ a n s= if ret end end
+        end
+        # (the last set's copy of the name)
+        dw-set @ a n dw-set-has?
+        let old:DwVar in
+            dw-vars DwVar.size oa-room
+            dw-vars @ dw-vars-len @ +
+            let v:DwVar in
+                old if old.name@ else n halloc dup a n memmove end v.name!
+                n v.len! k v.kind! d v.out! c v.cell! t v.type!
+            end
+        end
+        DwVar.size dw-vars-len+!
+    end
+end
+
+#dw-see-loop [*, first:int | i:int] -> [*]
+# The index of the open for loop i (none for one with no name, or one whose
+# counter's place is not known).
+word dw-see-loop
+    let first i in
+        i li-rec
+        let r:Loop in
+            r.name_len@ 0 == r.label@ 0 < or r.lost@ li-unk @ != or if ret end
+            r.kept@ r.label@ li-marked? or not if ret end
+            li-rd @ r.depth@ -
+            li-n @ i 1 + - for j in i 1 + j + li-rec Loop.label@ li-marked? if 1 + end end
+            let off in first r.name@ r.name_len@ 2 DW_T_CELL off 0 dw-see end
+        end
+    end
+end
+
+#dw-kind-type [* | kind:int] -> [* | type:int]
+# The type of a cell of the kind (-1: none).
+word dw-kind-type
+    let k in
+        k 0 < if DW_T_CELL ret end
+        while k kd-form dup 4 == swap 9 == or if k kd-base k != else 0 end do k kd-base k! end
+        k kd-form
+        let f in
+            f 3 == if DW_T_FLOAT ret end
+            f 5 == if
+                k kd-ent Kind.struct@
+                let s in s if s 1 - 2 * DW_T_STRUCT + 1 + else DW_T_PTR end ret end
+            end
+            f 2 == if DW_T_PTR else DW_T_CELL end
+        end
+    end
+end
+
+#dw-see-local [*, first:int | i:int] -> [*]
+# The local i of a with or let block (a str's parts, NAME.ptr and NAME.len,
+# are its own cells).
+word dw-see-local
+    let first i in
+        i locals entry
+        let e:Local in
+            e.name@ e.name_len@ '.' oa-chr 0 >= if ret end
+            first e.name@ e.name_len@ e.flags@ 2 band 0 !=
+            e.flags@ 2 band if DW_T_STR elif e.flags@ 1 band if e.kind_id@ dw-kind-type else DW_T_WITH end
+            wdepth @ e.depth@ - e.cell@ dw-see
+        end
+    end
+end
+
+#dw-same? [*, a:DwSet | b:DwSet] -> [* | flag:flag]
+word dw-same?
+    let a:DwSet b:DwSet in
+        a.count@ b.count@ != a.frames@ b.frames@ != or if 0 ret end
+        a.count@ for i in
+            a.first@ i + dw-var b.first@ i + dw-var
+            let v:DwVar w:DwVar in
+                v.name@ w.name@ != v.kind@ w.kind@ != or v.out@ w.out@ != or v.cell@ w.cell@ != or v.type@ w.type@ != or if 0 ret end
+            end
+        end
+        1
+    end
+end
+
+#dw-open-frames [*] -> [* | n:int]
+# The frames open in the word, or with none the cells of its loops (as
+# DwSet has them; what the word put there before its first loop is not
+# known).
+word dw-open-frames
+    wdepth @ if wdepth @ ret end
+    li-n @ li-floor @ > not if 0 ret end
+    li-floor @ li-rec
+    let r:Loop in
+        r.lost@ li-unk @ != if 0 ret end
+        li-rd @ r.depth@ - 1 + r.kept@ +
+        li-n @ li-floor @ - for i in li-floor @ i + li-rec Loop.label@ li-marked? if 1 + end end
+        0 max 0xffff min 16 shl
+    end
+end
+
+#dw-seen [*] -> [* | id:int]
+# The set of the locals the code written here sees (0: none).
+word dw-seen
+    nlocals @ floor @ - wdepth @ or li-n @ li-floor @ - or 0 == if 0 ret end
+    dw-vars-len @ DwVar.size /
+    let first in
+        nlocals @ 1 - li-n @ 1 -
+        # (the innermost first, the loops between the blocks)
+        let i j in
+            begin
+                # (the names of a block not entered yet)
+                while i floor @ >= if i locals entry Local.depth@ wdepth @ > else 0 end do i 1 - i! end
+                i floor @ < j li-floor @ < and if break end
+                j li-floor @ < if 0 elif i floor @ < if 1 else
+                    j li-rec Loop.withs@ i locals entry Local.depth@ >=
+                end
+                if first j dw-see-loop j 1 - j! else first i dw-see-local i 1 - i! end
+            again
+        end
+        dw-sets DwSet.size oa-room
+        dw-sets @ dw-sets-len @ +
+        let q:DwSet in
+            first q.first! dw-vars-len @ DwVar.size / first - q.count! dw-open-frames q.frames!
+            q.count@ q.frames@ or 0 == if 0 ret end
+            dw-set @ if q dw-set @ dw-set-rec dw-same? else 0 end if
+                first DwVar.size * dw-vars-len! dw-set @ ret
+            end
+        end
+        DwSet.size dw-sets-len+!
+        dw-sets-len @ DwSet.size /
+    end
+end
+
+#dw-loop-named [* | r:Loop] -> [*]
+# A named loop keeps what its index is read from, read or not.
+word dw-loop-named
+    let r:Loop in
+        opt-debug @ r.name_len@ 0 != and r.label@ 0 >= and r.kept@ not and if
+            r.label@ li-mark li-used 1 !
+        end
+    end
+end
+
+# ---- The lines
+
+#dw-line [*, path:ptr, path-n:int, line:int, id:int | set:int] -> [*]
+# A %line: the code after it is that line's, of the expansion (0: of no
+# macro's), and sees the set's locals.
 word dw-line
     ct-tb-n @
-    let a n l s in
+    let a n l id set s in
         "%line " tb-append l tb-dec "+0 \"" tb-append a n tb-append '"' tb-byte
         ct-tb s + ct-tb-n @ s - say
         s ct-tb-n swap !
-        a dw-line-a! l dw-line-l! on @ dw-line-on!
+        a dw-line-a! l dw-line-l! id dw-now! set dw-set!
+        id set or if
+            ";%l2at " tb-append id tb-dec
+            set if ' ' tb-byte set tb-dec end
+            ct-tb s + ct-tb-n @ s - say
+            s ct-tb-n swap !
+        end
+        on @ dw-line-on!
     end
 end
 
@@ -132,16 +371,10 @@ end
 # at already.
 word dw-line-of
     let a n l id in
-        id id dw-now @ == and l dw-line-l @ == and a dw-line-a @ == and if ret end
-        a n l dw-line
-        id dw-now!
-        id 0 == if ret end
-        ct-tb-n @
-        let s in
-            ";%l2at " tb-append id tb-dec
-            ct-tb s + ct-tb-n @ s - say
-            s ct-tb-n swap !
-            on @ dw-line-on!
+        dw-set @ dw-seen
+        let old set in
+            id id dw-now @ == and l dw-line-l @ == and a dw-line-a @ == and old set == and if ret end
+            a n l id set dw-line
         end
     end
 end
@@ -297,16 +530,18 @@ end
 #dw-start [*] -> [*]
 # The %line of the code a word starts with, the token its first.
 word dw-start
-    0 dw-now!
+    0 dw-now! 0 dw-set!
     tok @ addr-file not if
         # (a word a macro makes)
         tok @ 0 dw-of drop
         dup if
             dw-place
-            let pa pn l in pa if pa pn l dw-line ret end end
+            let pa pn l in pa if pa pn l 0 0 dw-line ret end end
         else drop end
+        # (a word of text the compiler made, a struct's: no line)
+        "%line 1+1 \"<generated>\"" say 0 dw-line-a! ret
     end
-    file @ dw-path tok-line @ dw-line
+    file @ dw-path tok-line @ 0 0 dw-line
 end
 
 #dw-leave [*] -> [*]
@@ -314,22 +549,289 @@ end
 word dw-leave
     dw-now @ dup 0 == if drop ret end
     while dup dw-rec DwExp.up@ do dw-rec DwExp.up@ end
-    0 dw-now!
     dw-rec
     let q:DwExp in
+        0 dw-now!
         q.cpath@ 0 == if ret end
-        q.cpath@ q.cpath_len@ q.cline@ dw-line
+        q.cpath@ q.cpath_len@ q.cline@ 0 0 dw-line
     end
 end
 
 # ---- The frame pass
 
 #dw-at-line [*, p:ptr | end:ptr] -> [*]
-# A line `;%l2at N`: the code after it is of that expansion.
+# A line `;%l2at N` or `;%l2at N SET`: the code after it is of that
+# expansion and sees the set's locals.
 word dw-at-line
-    dw-len @ 0 == if 2drop ret end
+    dw-len @ dw-sets-len @ or 0 == if 2drop ret end
     over - dup 7 > if over 7 ";%l2at " s= else 0 end not if 2drop ret end
-    drop 7 + 20 pf-dw-num drop dw-at!
+    drop 7 + dup 20 pf-dw-num
+    let p id k in
+        id dw-at!
+        p k + c@ ' ' == if p k + 1 + 20 pf-dw-num drop else 0 end dw-see-at!
+    end
+end
+
+#dw-span? [*] -> [* | flag:flag]
+# The code here sees other locals than the code before it.
+word dw-span? pf-dw @ if dw-see-at @ dw-see-last @ != else 0 end end
+
+#dw-span-here [*] -> [*]
+# A span starts here: its label, and what it sees.
+word dw-span-here
+    "..@l2see_" type dw-spans-len @ DwSpan.size / put-dec ":" say
+    dw-spans DwSpan.size oa-room
+    dw-spans @ dw-spans-len @ +
+    let p:DwSpan in dw-see-at @ p.set! pf-subs OaBuf.n@ PfSub.size / p.sub! end
+    DwSpan.size dw-spans-len+!
+    dw-see-at @ dw-see-last!
+end
+
+#dw-nspans [*] -> [* | n:int]
+word dw-nspans dw-spans-len @ DwSpan.size / end
+
+#dw-span-rec [* | i:int] -> [* | p:DwSpan]
+word dw-span-rec dw-spans @ as DwSpan swap DwSpan.[] end
+
+#dw-sees? [* | sub:int] -> [* | flag:flag]
+# The word (the sub-th, from 1, those before it written) has locals.
+word dw-sees?
+    let s in
+        begin
+            dw-span @ dw-nspans >= if 0 ret end
+            dw-span @ dw-span-rec
+            let p:DwSpan in
+                p.sub@ s > if 0 ret end
+                p.sub@ s == p.set@ 0 != and if 1 ret end
+            end
+            1 dw-span+!
+        again
+    end
+end
+
+#dw-deref [* | n:int] -> [*]
+# The frame n out from rbp's, or with it the register's cell read n times
+# (DW_OP_breg6 0, DW_OP_deref ...).
+word dw-deref 0x76 pf-cfi-byte 0 pf-cfi-byte for 6 pf-cfi-byte end end
+
+#dw-var-ops [* | v:DwVar] -> [*]
+# Where a local is, a DWARF expression.
+word dw-var-ops
+    let v:DwVar in
+        v.kind@ 2 == if
+            # (the cell over the counter less the counter: DW_OP_breg13 and
+            # DW_OP_deref twice, DW_OP_minus, DW_OP_stack_value)
+            0x7d pf-cfi-byte v.out@ 1 + 8 * pf-dw-sleb 6 pf-cfi-byte
+            0x7d pf-cfi-byte v.out@ 8 * pf-dw-sleb 6 pf-cfi-byte
+            0x1c pf-cfi-byte 0x9f pf-cfi-byte ret
+        end
+        # (a str's length is in the cell under its address's)
+        v.cell@ 1 + v.kind@ + -8 *
+        let at in
+            v.out@ 0 == if 0x76 pf-cfi-byte at pf-dw-sleb ret end
+            v.out@ dw-deref
+            # (DW_OP_consts, DW_OP_plus)
+            0x11 pf-cfi-byte at pf-dw-sleb 0x22 pf-cfi-byte
+        end
+    end
+end
+
+#dw-var-at [* | v:DwVar] -> [*]
+# dw-var-ops, its length before it.
+word dw-var-at
+    let v:DwVar in
+        pf-cfi-size @ pf-cfi-out 0 !
+        v dw-var-ops
+        pf-cfi-size @ over - pf-cfi-size rot ! pf-cfi-out 1 !
+        pf-cfi-uleb v dw-var-ops
+    end
+end
+
+#dw-frames [*] -> [* | n:int]
+# The frames the word has open at the code read (as DwSet has them).
+word dw-frames dw-see-at @ dup if dw-set-rec DwSet.frames@ end end
+
+#dw-cfa-frames [*, from:int | to:int] -> [*]
+# The caller's rbp and r13, when the frames open change.  The word's first
+# frame has rbp (DW_CFA_expression r6) and ends where r13 was
+# (DW_CFA_val_expression r13); with none rbp is the caller's
+# (DW_CFA_same_value) and the loops' cells are under what r13 was.
+word dw-cfa-frames
+    let from to_ in
+        from to_ == if ret end
+        to_ 0xffff band
+        let n in
+            n 0 == if
+                from 0xffff band if 8 pf-cfi-byte 6 pf-cfi-byte end
+                to_ 0 == if 8 pf-cfi-byte 13 pf-cfi-byte ret end
+                pf-cfi-size @ pf-cfi-out @
+                pf-cfi-out 0 ! to_ 16 shr 8 * pf-dw-sleb pf-cfi-out swap !
+                pf-cfi-size @ over - pf-cfi-size rot !
+                let k in
+                    22 pf-cfi-byte 13 pf-cfi-byte k 1 + pf-cfi-uleb 0x7d pf-cfi-byte to_ 16 shr 8 * pf-dw-sleb
+                end
+                ret
+            end
+            16 pf-cfi-byte 6 pf-cfi-byte n 1 + pf-cfi-uleb n 1 - dw-deref
+            # (DW_OP_plus_uconst 8)
+            22 pf-cfi-byte 13 pf-cfi-byte n 3 + pf-cfi-uleb n 1 - dw-deref 0x23 pf-cfi-byte 8 pf-cfi-byte
+        end
+    end
+end
+
+global dw-structs       # a byte for each struct: 1 its type is named, 2 written
+global dw-structs-n
+
+#dw-struct-named [* | struct:int] -> [*]
+# The struct's type is to be written.
+word dw-struct-named
+    let i in
+        i dw-structs-n @ >= if
+            sr-n @ i 1 + max
+            let n in
+                dw-structs @ 0 == if n halloc else dw-structs @ n hrealloc end dw-structs!
+                dw-structs @ dw-structs-n @ + n dw-structs-n @ - 0 fill-bytes
+                n dw-structs-n!
+            end
+        end
+        dw-structs @ i + dup c@ 0 == if 1 c! else drop end
+    end
+end
+
+#dw-type-label [* | type:int] -> [*]
+word dw-type-label
+    "..@l2dw_" type
+    let t in
+        t DW_T_STRUCT < if "t" type t put-dec ret end
+        t DW_T_STRUCT - 1 band if "p" else "s" end type
+        t DW_T_STRUCT - 2 / dup dw-struct-named put-dec
+    end
+end
+
+#dw-type-ref [* | type:int] -> [*]
+word dw-type-ref "    dd " type dw-type-label " - ..@l2dw_info" say end
+
+#dw-type-out [* | type:int] -> [*]
+# A type of no struct.
+word dw-type-out
+    match
+        [0] => "    db 10, 'int', 0, 5, 8" say
+        [1] => "    db 10, 'cell', 0, 5, 8" say
+        [2] =>
+            "    db 11, 'str', 0, 16" say
+            "    db 12, 'len', 0" say DW_T_CELL dw-type-ref
+            "    db 0" say
+            "    db 12, 'ptr', 0" say DW_T_CHARS dw-type-ref
+            "    db 8, 0" say
+        [3] => "    db 14, 8" say
+        [4] => "    db 10, 'f64', 0, 4, 8" say
+        [5] => "    db 13, 8" say DW_T_CHAR dw-type-ref
+        [6] => "    db 10, 'char', 0, 6, 1" say
+        [7] => "    db 10, 'u8', 0, 7, 1" say
+        [8] => "    db 10, 'i8', 0, 5, 1" say
+        [9] => "    db 10, 'u16', 0, 7, 2" say
+        [10] => "    db 10, 'i16', 0, 5, 2" say
+        [11] => "    db 10, 'u32', 0, 7, 4" say
+        [12] => "    db 10, 'i32', 0, 5, 4" say
+        [13] => "    db 10, 'f32', 0, 4, 4" say
+        [_] => "    db 14, 8" say
+    end
+end
+
+#dw-field-type [* | field:FieldRec] -> [* | type:int]
+# The type of a field, or of an array's element.
+word dw-field-type
+    let f:FieldRec in
+        f.struct@ if f.struct@ 1 - 2 * DW_T_STRUCT + ret end
+        f.access@ 1 > if f.access@ 2 - DW_T_SMALL + ret end
+        f sf-kind dw-kind-type
+        dup DW_T_CELL == f.type@ f.type_len@ "f64" s= and if drop DW_T_FLOAT end
+    end
+end
+
+#dw-name-out [*, a:ptr | n:int] -> [*]
+# A name, NUL-ended.
+word dw-name-out let a n in n for k in a k + c@ pf-cfi-byte end 0 pf-cfi-byte end end
+
+#dw-struct-out [* | struct:int] -> [*]
+# A struct's type, its arrays' types before it, and an address of it.
+word dw-struct-out
+    let i in
+        i sr-ent
+        let r:StructRec in
+            r.count@ for k in
+                r.first@ k + sf-ent
+                let f:FieldRec in
+                    f.count@ 0 > if
+                        "..@l2dw_a" type r.first@ k + put-dec ":" say
+                        "    db 15" say
+                        f dw-field-type dw-type-ref
+                        pf-cfi-out 1 ! pf-cfi-pend 0 !
+                        16 pf-cfi-byte f.count@ pf-cfi-uleb 0 pf-cfi-byte pf-cfi-flush pf-cfi-out 0 !
+                    end
+                end
+            end
+            i 2 * DW_T_STRUCT + dw-type-label ":" say
+            pf-cfi-out 1 ! pf-cfi-pend 0 !
+            17 pf-cfi-byte r.name@ r.name_len@ dw-name-out r.bytes@ pf-cfi-uleb pf-cfi-flush
+            r.count@ for k in
+                r.first@ k + sf-ent
+                let f:FieldRec in
+                    18 pf-cfi-byte f.name@ f.name_len@ dw-name-out pf-cfi-flush
+                    f.count@ 0 > if
+                        "    dd ..@l2dw_a" type r.first@ k + put-dec " - ..@l2dw_info" say
+                    else f dw-field-type dw-type-ref end
+                    f.off@ pf-cfi-uleb pf-cfi-flush
+                end
+            end
+            0 pf-cfi-byte pf-cfi-flush pf-cfi-out 0 !
+            i 2 * DW_T_STRUCT + 1 + dw-type-label ":" say
+            "    db 13, 8" say
+            i 2 * DW_T_STRUCT + dw-type-ref
+        end
+    end
+end
+
+#dw-var-out [* | v:DwVar] -> [*]
+# A local's entry: its name, type and place.
+word dw-var-out
+    let v:DwVar in
+        pf-cfi-out 1 ! pf-cfi-pend 0 !
+        9 pf-cfi-byte
+        v.len@ for k in v.name@ k + c@ pf-cfi-byte end
+        0 pf-cfi-byte pf-cfi-flush
+        v.type@ dw-type-ref
+        v dw-var-at
+        pf-cfi-flush pf-cfi-out 0 !
+    end
+end
+
+#dw-mark [* | m:int] -> [*]
+# A place's label: a row's (its number twice), a span's (that and 1) or the
+# code's end (one past the last span).
+word dw-mark
+    dup 1 band if
+        1 shr dup dw-nspans < if "..@l2see_" type put-dec else drop "..@l2pf_end" type end
+    else
+        "..@l2ln_" type 1 shr put-dec
+    end
+end
+
+#dw-block [*, set:int, from:int | to:int] -> [*]
+# The block of a span's code between the places: how many frames are open
+# in it, and its locals.
+word dw-block
+    let set from to_ in
+        set 0 == if ret end
+        set dw-set-rec
+        let q:DwSet in
+            "    db 8" say
+            "    dq " type from dw-mark ", " type to_ dw-mark " - " type from dw-mark nl
+            pf-cfi-out 1 ! pf-cfi-pend 0 ! q.frames@ pf-cfi-uleb pf-cfi-flush pf-cfi-out 0 !
+            q.count@ for i in q.first@ i + dw-var dw-var-out end
+            "    db 0" say
+        end
+    end
 end
 
 #dw-row [*] -> [*]
@@ -337,7 +839,10 @@ end
 word dw-row
     dw-rows DwRow.size oa-room
     dw-rows @ dw-rows-len @ +
-    let r:DwRow in dw-at @ r.id! pf-subs OaBuf.n@ PfSub.size / r.sub! end
+    let r:DwRow in
+        dw-at @ r.id! pf-subs OaBuf.n@ PfSub.size / r.sub!
+        dw-spans-len @ DwSpan.size / r.spans! dw-span-new @ r.span!
+    end
     DwRow.size dw-rows-len+!
     dw-at @ dw-last!
 end
@@ -431,36 +936,67 @@ word dw-open
 end
 
 #dw-inlines? [* | sub:int] -> [* | flag:flag]
-# The word (the sub-th, from 1) has code of expansions.
+# The word (the sub-th, from 1, those before it written) has code of
+# expansions.
 word dw-inlines?
     let s in
-        dw-nrows for i in
-            i dw-row-sub s == if i dw-row-id if 1 ret end end
+        while dw-row-at @ dw-nrows < if dw-row-at @ dw-row-sub s < else 0 end do 1 dw-row-at+! end
+        dw-row-at @
+        while dup dw-nrows < if dup dw-row-sub s == else 0 end do
+            dup dw-row-id if drop 1 ret end
+            1 +
         end
-        0
+        drop 0
     end
 end
 
-#dw-inlined [* | sub:int] -> [*]
-# The functions inlined in the word (the sub-th, from 1), and the end of
-# its children.
-word dw-inlined
+#dw-children [* | sub:int] -> [*]
+# What the word (the sub-th, from 1) has: the functions inlined in it and
+# the blocks of its spans, one ended where an inlined function starts or
+# ends; and the end of the list.
+word dw-children
     let s in
-        0
-        let open in
-            dw-nrows for i in
-                i dw-row-sub s == if
-                    i dw-row-id
-                    let id in
-                        while id open dw-inside? not do
-                            "    db 0" say
-                            open dw-rec DwExp.up@ open!
+        # (the inlined function the list is in; the open span's set and where
+        # its block starts)
+        0 0 0 dw-row-at @ dw-span @
+        let open set from r p in
+            begin
+                r dw-nrows < if r dw-row-sub s == else 0 end
+                p dw-nspans < if p dw-span-rec DwSpan.sub@ s == else 0 end
+                let inrow inspan in
+                    inrow inspan or not if break end
+                    inrow inspan and if
+                        # (the spans up to the row's first)
+                        p dw-rows @ as DwRow r DwRow.[] DwRow.spans@ <
+                    else inspan end
+                    if
+                        set from p 2 * 1 + dw-block
+                        p dw-span-rec DwSpan.set@ set! p 2 * 1 + from!
+                        p 1 + p!
+                    else
+                        r dw-row-id
+                        let id in
+                            id open != if
+                                dw-rows @ as DwRow r DwRow.[]
+                                let q:DwRow in
+                                    # (a span that starts there: in the list to come)
+                                    q.span@ from q.spans@ 1 - 2 * 1 + == and not if
+                                        set from r 2 * dw-block r 2 * from!
+                                    end
+                                end
+                                while id open dw-inside? not do
+                                    "    db 0" say
+                                    open dw-rec DwExp.up@ open!
+                                end
+                                id open r dw-open
+                                id open!
+                            end
                         end
-                        id open i dw-open
-                        id open!
+                        r 1 + r!
                     end
                 end
-            end
+            again
+            set from p 2 * 1 + dw-block
             while open do "    db 0" say open dw-rec DwExp.up@ open! end
         end
         "    db 0" say
@@ -489,6 +1025,24 @@ word dw-functions
     end
 end
 
+#dw-types [*] -> [*]
+# The types the locals use.
+word dw-types
+    dw-nspans 0 == if ret end
+    DW_T_STRUCT for i in i dw-type-label ":" say i dw-type-out end
+    # (the structs named by the ones written too)
+    begin
+        0
+        dw-structs-n @ for i in
+            dw-structs @ i + c@ 1 == if
+                dw-structs @ i + 2 c! drop 1
+                i dw-struct-out
+            end
+        end
+        0 == if break end
+    again
+end
+
 #dw-advance [*, file:int | line:int] -> [*]
 # A row of the line program where it is: its file and line
 # (DW_LNS_set_file, DW_LNS_advance_line) if not those of the row before,
@@ -505,18 +1059,36 @@ end
 
 #dw-abbrevs [*] -> [*]
 # Their abbreviations: 4 a macro's function (name, inline, decl_file,
-# decl_line), 6 a word's with inlined ones (as 3, with children), 7 an
-# inlined one (abstract_origin, low_pc, high_pc, call_file, call_line; with
-# children).
+# decl_line), 6 a word's with children (as 3), 7 an inlined one
+# (abstract_origin, low_pc, high_pc, call_file, call_line; with children),
+# 8 a block (low_pc, high_pc, and as 0x2c32 DwSet's frames; with children), 9 a local (name, type, location); 10 a
+# base type (name, encoding, byte_size), 11 a str (name, byte_size; with
+# children), 12 its member (name, type, data_member_location), 13 a pointer
+# (byte_size, type), 14 one to no type (byte_size), 15 an array (type; with
+# children), 16 its length (count), 17 a struct (name, byte_size; with
+# children), 18 its field (name, type, data_member_location).
 word dw-abbrevs
-    dw-fns @ 0 == if ret end
     "    db 4, 46, 0, 3, 8, 32, 11, 58, 15, 59, 15, 0, 0" say
     "    db 6, 46, 1, 3, 8, 17, 1, 18, 7, 63, 25, 0, 0" say
     "    db 7, 29, 1, 49, 19, 17, 1, 18, 7, 88, 15, 89, 15, 0, 0" say
+    "    db 8, 11, 1, 17, 1, 18, 7, 178, 88, 15, 0, 0" say
+    "    db 9, 52, 0, 3, 8, 73, 19, 2, 24, 0, 0" say
+    "    db 10, 36, 0, 3, 8, 62, 11, 11, 11, 0, 0" say
+    "    db 11, 19, 1, 3, 8, 11, 11, 0, 0" say
+    "    db 12, 13, 0, 3, 8, 73, 19, 56, 11, 0, 0" say
+    "    db 13, 15, 0, 11, 11, 73, 19, 0, 0" say
+    "    db 14, 15, 0, 11, 11, 0, 0" say
+    "    db 15, 1, 1, 73, 19, 0, 0" say
+    "    db 16, 33, 0, 55, 15, 0, 0" say
+    "    db 17, 19, 1, 3, 8, 11, 15, 0, 0" say
+    "    db 18, 13, 0, 3, 8, 73, 19, 56, 15, 0, 0" say
 end
 
 #dw-done [*] -> [*]
 word dw-done
     dw-ptr oa-unbuf dw-rows oa-unbuf
+    dw-vars oa-unbuf dw-sets oa-unbuf dw-spans oa-unbuf
+    dw-structs @ if dw-structs @ hfree end 0 dw-structs! 0 dw-structs-n!
+    0 dw-set! 0 dw-see-at! 0 dw-see-last! 0 dw-span! 0 dw-span-new! 0 dw-row-at!
     0 dw-now! 0 dw-at! 0 dw-last! 0 dw-fns! dw-paths oa-unbuf 0 dw-path-at!
 end

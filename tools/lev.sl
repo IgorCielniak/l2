@@ -126,6 +126,14 @@
 # place (FILE:LINE[:COL], as the compiler's errors do) goes there.  :doc
 # [WORD] shows a word's effect, place, comment and source in a window.
 #
+# Debugging (lev_debug.sl): F9 or a click in the margin sets a breakpoint
+# (Shift-F9, :break if EXPR: one with a condition), F5 or :debug [ARGS]
+# builds the L2 file and runs it under l2db in a window of its own; at a
+# stop the program's line is marked, the locals' values are beside the
+# text and a panel has the calls, the locals, the watched expressions and
+# the stacks.  F10 F11 F12 next, step, finish, F8 to the cursor, F6 pause;
+# :dbg CMD, :breaks, :nobreak.
+#
 # Scripting, in L2: lev is built with libl2s's eval and its word table, so
 # eval'd code calls the editor's own words.  At start (on a terminal) lev
 # evaluates ~/.config/lev/init.sl ($LEV_INIT, or $XDG_CONFIG_HOME/lev/),
@@ -670,6 +678,7 @@ global g_ipend                  # the keys insert mode or the command line holds
 global g_map_timer              # ... typed as they are after a second (a watcher; 0: none)
 global g_oldcwd                 # the working directory before :cd (a string; 0: none)
 global g_oldcwd_n
+global g_term_wait              # without a terminal: how long a program's first output is waited for (ms)
 global g_addr0                  # 1: a : command's last line was given as 0 (:0put: above the first)
 
 #push [*, cell | x] -> [*]
@@ -975,8 +984,10 @@ word buf-retext
         # (a selection in the old text: let go)
         g_vanchor @ cbuf b == and if 0 g_vanchor! visual? if g_mode M_NORMAL ! end end
         b folds-clear
+        b bps-lines
         b.tb@ tb_free
         tb b.tb!
+        b swap bps-relist
         1 b.hl_dirty!
         b buf-listen
         b lsp-retext
@@ -6039,6 +6050,7 @@ word buf-delete
     let b:Buf in
         b lsp-detach
         b g_asm_src @ == if 0 g_asm_src! end
+        b bps-drop-buf
         b check-forget
         b g_live_buf @ == if 0 g_live_buf! end
         b buf-other
@@ -8354,7 +8366,7 @@ end
 # Whether the buffer may be a file's: not a terminal's, the help, the
 # quickfix list or a directory's listing.
 word file-buf?
-    let b in b term? b help? or b qf? or b dir? or b asm? or not end
+    let b in b term? b help? or b qf? or b dir? or b asm? or b dbg-panel? or not end
 end
 
 #ex-file [*] -> [*]
@@ -8916,7 +8928,7 @@ word define-command-docs
     "patch" ":[range]patch" "the definition at the cursor (or the lines) compiled and put into the attached program while it runs; its errors shown in place (]d [d)" doc-cmd
     "docs" ":docs [QUERY]" "the documentation explorer, l2docs, in a window; its E opens the entry's file here" doc-cmd
     "db" ":db [ARGS]" "the L2 file built with --debug and run in l2db, in a window that takes the keys; its stops shown in the file's window" doc-cmd
-    "break" ":break" "a breakpoint at the cursor's line, in the debugger's window" doc-cmd
+    dbg-cmd-docs
     "SCRIPTS" doc-cmd-head
     "source so" ":source FILE" "evaluate the file as a script (:so FILE too)" doc-cmd
     "l2" ":l2 CODE" "evaluate a line of L2; what it prints, and what it leaves on the stack, is shown" doc-cmd
@@ -9122,6 +9134,7 @@ word define-keys
     KM_NORMAL "<C-g>" &file-info quot key-map
     KM_NORMAL "<C-l>" q( g_headless @ not if g_scr @ tui_invalidate end ) key-map
     KM_NORMAL "<F1>" q( "" help-open ) key-map
+    dbg-keys
     # visual mode
     KM_VISUAL "<Esc>" q( visual-end clamp-normal ) key-map
     KM_VISUAL "v" q( M_VISUAL c-visual ) key-map
@@ -9295,6 +9308,7 @@ word define-key-docs
     KM_NORMAL "ZZ" "write when it changed, then close (:x)" doc-key
     KM_NORMAL "ZQ" "close without writing (:q!)" doc-key
     KM_NORMAL "<F1>" "this help" doc-key
+    dbg-key-docs
     # visual mode
     KM_VISUAL "THE SELECTION" doc-key-head
     KM_VISUAL "<Esc>" "back to normal mode" doc-key
@@ -9418,9 +9432,9 @@ word handle
 end
 
 #read-only? [* | buf] -> [* | flag]
-# Whether the buffer is the quickfix list's or a directory's listing (the
-# help keeps itself as it is).
-word read-only? dup qf? over dir? or swap asm? or end
+# Whether the buffer is the quickfix list's, a directory's listing, :asm's
+# or the debugger's panel (the help keeps itself as it is).
+word read-only? dup qf? over dir? or over asm? or swap dbg-panel? or end
 
 #ro-keep [*] -> [*]
 # A read-only buffer's changes undone, insert mode left.
@@ -9541,6 +9555,10 @@ word handle-one
         # (in a directory's listing: Enter opens, - goes up)
         g_mode @ M_NORMAL == cbuf dir? and idle? and if
             k dir-key if ret end
+        end
+        # (in the debugger's panel: Enter goes to the call, c n s f ...)
+        g_mode @ M_NORMAL == cbuf dbg-panel? and idle? and if
+            k dbg-key if ret end
         end
         # (in the help: q closes it, Enter follows a link)
         g_mode @ M_NORMAL == cbuf help? and idle? and if
@@ -15933,6 +15951,8 @@ end
 # The line's sign in the gutter's first column.
 word draw-sign
     let w:Win r l in
+        cbuf l dbg-sign
+        let a n co in n if g_scr @ r w.col@ a n co tui_color TUI_BOLD bor tui_put drop ret end end
         cbuf l git-sign-at
         let sg in
             sg 0 == if ret end
@@ -16343,6 +16363,7 @@ word ses-text
                 b.tb@ tb_path ses-path
                 let pa pn in
                     pa pn l2-string " ses-buffer\n" strbuf_append
+                    b ses-breaks-text
                     # (its folds)
                     b.folds@ if
                         b.folds@ da_len upto
@@ -16361,6 +16382,7 @@ word ses-text
         end
     end
     tabs? if tab-save end
+    ses-watches-text
     # (tab pages of no file's window left out; the current one's number
     # among those made)
     0 0
@@ -16494,6 +16516,7 @@ word mouse-click
             g_win w !
             cbuf term? if ret end
             visual? if visual-end end
+            c w Win.col@ w gutter + < if r margin-click if 0 g_mdrag! ret end end
             r c mouse-pos cpos!
             g_mode @ M_NORMAL == if clamp-normal end
             set-want
@@ -17716,12 +17739,14 @@ word digits 1 swap while dup 9 > do 10 / swap 1 + swap end drop end
 #gutter [* | win] -> [* | cols]
 # The columns of the line numbers (0 without them).
 word gutter
-    g_number @ not if drop 0 ret end
+    # (without numbers: the breakpoints' column alone, when there is one)
+    g_number @ not if Win.buf@ dbg-signs? if 2 else 0 end ret end
     # (a terminal's window: the program's columns, none for numbers; the
     # help's and a directory's listing's: none either)
-    Win.buf@ dup dup term? swap help? or over dir? or if drop 0 ret end
-    # (a column for git's signs, when the file is in git's index)
-    git-signs 0 != if 1 else 0 end
+    Win.buf@ dup dup term? swap help? or over dir? or over dbg-panel? or if drop 0 ret end
+    # (a column for git's signs, when the file is in git's index, and for
+    # the breakpoints)
+    dup git-signs 0 != swap dbg-signs? or if 1 else 0 end
     nlines digits 1 + 3 max +
 end
 
@@ -17868,6 +17893,27 @@ word in-match?
     end
 end
 
+#draw-note [*, row, x, xe, addr, len | attr] -> [* | x]
+# A text after a line's end, two columns on, as far as the window goes; the
+# column after it ("": x again).
+word draw-note
+    let r x xe a n at in
+        n 0 == x 2 + xe >= or if x ret end
+        x 2 + x!
+        a n tui_width xe x - min
+        let w in g_scr @ r x a n at w tui_put_pad x w + end
+    end
+end
+
+#draw-notes [*, buf, line, row, x | xe] -> [* | x]
+# What is known of the line, after its end, dim: the debugger's values.  The
+# column after it.
+word draw-notes
+    let b l r x xe in
+        r x xe b l dbg-note TUI_BRIGHT TUI_BLACK + tui_color TUI_ITALIC bor draw-note
+    end
+end
+
 #draw-line [*, win, row, line, sel_s | sel_e] -> [*]
 # A line of text in the window's row: highlighted, the selection reversed.
 word draw-line
@@ -17932,7 +17978,7 @@ word draw-line
                         col @ left - x0 + dup xe < if g_scr @ r rot 32 0 TUI_BLACK tui_fg TUI_CYAN tui_bg tui_set else drop end
                     end
                     # (a language server's inlay hints after the end)
-                    w.buf@ l r col @ left - x0 + x0 max xe draw-hints
+                    w.buf@ l r w.buf@ l r col @ left - x0 + x0 max xe draw-notes xe draw-hints
                 end
             end
             a n str_free
@@ -18044,8 +18090,10 @@ word draw-win
                                         # (int>str's buffer is static: not freed)
                                         l 1 + int>str
                                         l diag-at-line dup if Diag.sev@ diag-color tui_color TUI_BOLD bor else drop TUI_BRIGHT TUI_BLACK + tui_color end
+                                        # (the program's line stands out)
+                                        cbuf l dbg-line? if drop TUI_REVERSE TUI_BOLD bor end
                                         let na nn at in
-                                            g_scr @ r w.col@ gw @ nn - 1 - + na nn at tui_put drop
+                                            g_number @ if g_scr @ r w.col@ gw @ nn - 1 - + na nn at tui_put drop end
                                         end
                                         w r l draw-sign
                                     end
@@ -18223,6 +18271,7 @@ word draw
         layout-all
         # (a terminal's program told its window's size)
         g_wins @ da_len upto g_wins @ swap da_get dup Win.buf@ term? if term-resize else drop end end
+        dbg-panel-sync
         g_wins @ da_len upto g_wins @ swap da_get draw-win end
         g_root @ draw-seps
         tabs? if cols draw-tabline end
@@ -18537,7 +18586,7 @@ word term-start
                 with b t in
                     t @ pid Term.pid! t @ fd Term.fd! t @ rows Term.rows! t @ cols Term.cols!
                     t @ rows cols vt_new dup 1 vt_split_rows Term.vt!
-                    t @ 0 Term.w! t @ 0 Term.cw! t @ 5000 Term.wait!
+                    t @ 0 Term.w! t @ 0 Term.cw! t @ g_term_wait @ Term.wait!
                     b @ t @ Buf.term!
                     na nn str_copy b @ swap Buf.namen! b @ swap Buf.name!
                     NK_ROWS b @ win-split
@@ -18790,21 +18839,6 @@ word ex-db
     end
     cbuf term? if g_mode M_INSERT ! cbuf term-cursor cpos! end
 end command "db"
-
-#ex-break [*] -> [*]
-# :break: a breakpoint at the cursor's line, in the debugger's window
-# (:db).
-word ex-break
-    "[db]" running-term
-    dup 0 == if drop "break: no debugger running (:db starts one)" say-err ret end
-    64 strbuf_new "break " strbuf_append ctb tb_path strbuf_append 58 strbuf_append_char
-    cline 1 + strbuf_append_int 10 strbuf_append_char
-    let b sb in
-        b sb strbuf_str term-send
-        sb strbuf_free
-    end
-    "breakpoint sent to the debugger" say
-end command "break"
 
 #indented? [* | line] -> [* | flag]
 # Whether the line is blank or starts with a space or a tab.
@@ -20523,6 +20557,7 @@ word define-help-topics
     "l2" "L2 files: the stack, K, gd, the checks, :rename, :fmt" &help-l2 help-topic-add
     "lsp" "language servers: diagnostics, K, gd, completion, :rename, :action, :fmt, hints" &help-lsp help-topic-add
     "terminals" "programs in windows: :term, :repl, :run, :test, :db" &help-terminals help-topic-add
+    "debugging" "breakpoints, stepping, the values beside the text: F9, F5, :debug" &help-debugging help-topic-add
     "scripting" "init.sl, :source, :l2, maps, commands, hooks, modes" &help-scripting help-topic-add
     "api" "the words a script calls" &help-api help-topic-add
 end
@@ -21093,7 +21128,7 @@ lines through it instead.
 
 COMMANDS
 " strbuf_append
-    "term ! repl run test send docs db break" help-cmds-of
+    "term ! repl run test send docs db" help-cmds-of
 end
 
 #help-scripting [* | sb] -> [* | sb]
@@ -21576,6 +21611,12 @@ word help-hl
 end
 
 # ---------------------------------------------------------------------------
+#  Debugging: lev_debug.sl
+# ---------------------------------------------------------------------------
+
+import lev_debug.sl
+
+# ---------------------------------------------------------------------------
 #  Running
 # ---------------------------------------------------------------------------
 
@@ -21583,6 +21624,7 @@ end
 # The editor's state, before any file.
 word lev-init
     8 da_new g_bufs!
+    5000 g_term_wait! dbg-init
     8 da_new g_wins!
     64 strbuf_new g_msg! 64 strbuf_new g_argx!
     tui_input_new g_cmd!
@@ -21731,6 +21773,7 @@ word run-headless
                     lsp-pump
                     g_quit @ if break end
                 again
+                dbg-pump
                 pump-terms
                 g_quit @ if break end
             end

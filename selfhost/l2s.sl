@@ -66337,7 +66337,10 @@ word rc-call
             # (the builtin syscall takes the literals before it)
             sc-act @ if e dict == sc-flush sc-forget end
             e dict == if rc-syscall ret end
-            e rc-word-kind? rc-tail? and e rc-kept-call? not and if
+            # (a word's call of itself in its own copy stays a call: one without
+            # an end overflows the stack, which is told, and does not hang)
+            e rc-word-kind? rc-tail? and e rc-kept-call? not and
+            rc-dep @ if e rc-copying? not and end if
                 "    jmp " type a n put-name nl
                 rc-dep @ if ret end
                 rc-ei @ 1 + rc-en @ < if

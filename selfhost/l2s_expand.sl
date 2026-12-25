@@ -159,7 +159,10 @@ word cm-above
                         while t e < if t c@ c-space? else 0 end do t 1 + t! end
                         t e < if t c@ '#' == else 0 end if
                             stop 0 == if e stop! end
-                        elif stop 0 == if s e s - fx-modifiers? else 0 end not if break end
+                        else
+                            stop if break end
+                            s e s - fx-modifiers? not if break end
+                        end
                         s ls!
                     end
                 end

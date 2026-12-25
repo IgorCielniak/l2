@@ -184,6 +184,12 @@ word main argc a puti argc b puti argc 1 - c puti argc d puti cr 0 end
     "ti.asm" read-scratch "w_d" "w_main:" body "call w_g" assert-contains
 end
 
+test "a word that only calls itself overflows the stack"
+    "self.sl" "import stdlib.sl\nword ff ff end\nword main ff 0 end\n" write-scratch "self" scratch-path "" compile
+    "self" scratch-path cmd_new 20000 cmd_timeout run
+    signal 11 assert=
+end
+
 #has-symtab? [*, exe | exe_len] -> [* | flag]
 # Whether readelf -S lists a .symtab section in the file.
 word has-symtab?

@@ -318,6 +318,14 @@ word ir_simd_avoid
     end
 end
 
+#ir_simd_same [*, b:IrBuilder, to:int | from:int] -> [*]
+# The parameter `to` stands for the value from: a vector when that is one.
+word ir_simd_same
+    let b:IrBuilder to from in
+        b.values.data@ from IrValue.[] IrValue.vec@ 1 == if b.values.data@ to IrValue.[] 1 IrValue.vec! end
+    end
+end
+
 #ir_has_simd? [* | b:IrBuilder] -> [* | flag]
 # The word has an instruction on vectors.
 word ir_has_simd?

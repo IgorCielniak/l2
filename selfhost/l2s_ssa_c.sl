@@ -22131,6 +22131,7 @@ word ir_split_frame
                         b.blocks@ h_3 IrBlock.[] hb!
                         b 2 -1 -1 hb.params.len@ ir_value q_!
                         b.values.data@ q_ IrValue.[] h_3 IrValue.block!
+                        b q_ x_ ir_simd_same
                         hb.params.addr q_ vec-push
                         copy x_ 3 shl + q_ !
                         0 pj!
@@ -22153,6 +22154,7 @@ word ir_split_frame
                         b.blocks@ h_3 IrBlock.[] hb_2!
                         b 2 -1 -1 hb_2.params.len@ ir_value q__2!
                         b.values.data@ q__2 IrValue.[] h_3 IrValue.block!
+                        b q__2 x__2 ir_simd_same
                         hb_2.params.addr q__2 vec-push
                         copy x__2 3 shl + q__2 !
                         0 pj_2!
@@ -22175,6 +22177,7 @@ word ir_split_frame
                         b.blocks@ h_3 IrBlock.[] hb_3!
                         b 2 -1 -1 hb_3.params.len@ ir_value q__3!
                         b.values.data@ q__3 IrValue.[] h_3 IrValue.block!
+                        b q__3 x__3 ir_simd_same
                         hb_3.params.addr q__3 vec-push
                         copy x__3 3 shl + q__3 !
                         0 pj_3!
@@ -22199,6 +22202,7 @@ word ir_split_frame
                             b.blocks@ h_3 IrBlock.[] hb_4!
                             b 2 -1 -1 hb_4.params.len@ ir_value q__4!
                             b.values.data@ q__4 IrValue.[] h_3 IrValue.block!
+                            b q__4 x__4 ir_simd_same
                             hb_4.params.addr q__4 vec-push
                             copy x__4 3 shl + q__4 !
                             0 pj_4!
@@ -22236,6 +22240,7 @@ word ir_split_frame
                         b.blocks@ h_3 IrBlock.[] hb_5!
                         b 2 -1 -1 hb_5.params.len@ ir_value q__5!
                         b.values.data@ q__5 IrValue.[] h_3 IrValue.block!
+                        b q__5 x__5 ir_simd_same
                         hb_5.params.addr q__5 vec-push
                         copy x__5 3 shl + q__5 !
                         0 pj_5!
@@ -22262,6 +22267,7 @@ word ir_split_frame
                             b.blocks@ h_3 IrBlock.[] hb_6!
                             b 2 -1 -1 hb_6.params.len@ ir_value q__6!
                             b.values.data@ q__6 IrValue.[] h_3 IrValue.block!
+                            b q__6 x__6 ir_simd_same
                             hb_6.params.addr q__6 vec-push
                             copy x__6 3 shl + q__6 !
                             0 pj_6!
@@ -22290,6 +22296,7 @@ word ir_split_frame
                             b.blocks@ h_3 IrBlock.[] hb_7!
                             b 2 -1 -1 hb_7.params.len@ ir_value q__7!
                             b.values.data@ q__7 IrValue.[] h_3 IrValue.block!
+                            b q__7 x__7 ir_simd_same
                             hb_7.params.addr q__7 vec-push
                             copy x__7 3 shl + q__7 !
                             0 pj_7!
@@ -22318,6 +22325,7 @@ word ir_split_frame
                             b.blocks@ h_3 IrBlock.[] hb_8!
                             b 2 -1 -1 hb_8.params.len@ ir_value q__8!
                             b.values.data@ q__8 IrValue.[] h_3 IrValue.block!
+                            b q__8 x__8 ir_simd_same
                             hb_8.params.addr q__8 vec-push
                             copy x__8 3 shl + q__8 !
                             0 pj_8!

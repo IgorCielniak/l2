@@ -722,7 +722,7 @@ word __tp-deep
     dup token-expansion-chain 0 let at frames n in
         frames list-length for i in frames i list-get expansion-frame-kind "template" string-equal? if n 1 + n! end end
         n 32 > if
-            "make: the templates make one another without end (32 deep): " string-append
+            "make: the templates make one another without end (32 deep): "
             frames list-length 3 min for i in frames i list-get expansion-frame-name string-append " -> " string-append end
             "..." string-append at __tp-fail
         end

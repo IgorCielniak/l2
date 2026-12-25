@@ -66349,10 +66349,12 @@ word rc-ni
     end
 end
 
+global rc-kept      # the ops read from here on are not copied yet (rc-skip)
+
 #rc-out-reset [*] -> [*]
 # No ops made yet.
 word rc-out-reset
-    rc-on 0 !
+    rc-on 0 ! rc-kept 0 !
     opt-cfg @ if rc-lln 0 ! rc-cpl -1 ! rc-ohw 0 ! end
 end
 
@@ -66397,6 +66399,41 @@ word rc-out
     end
     dup CodeOp.kind@ over CodeOp.x@ 2 pick CodeOp.y@ 3 pick CodeOp.z@ rc-out4 drop
     opt-cfg @ if rc-cpl -1 ! end
+end
+
+#rc-skip [*, i:int | j:int] -> [*]
+# The ops read before i that are not copied yet are (they are as they
+# were), those from i to j are left out: a pass that changes little copies
+# little.
+word rc-skip
+    rc-kept @
+    let i j k in
+        rc-kept j !
+        i k - 0 max
+        let n in
+            n 0 == if ret end
+            while rc-on @ n + rc-ocap @ > do
+                rc-ocap rc-ocap @ 2 * 256 max !
+                rc-ob rc-ob @ rc-ocap @ CodeOp.size * hrealloc !
+                opt-cfg @ if rc-ol rc-ol @ rc-ocap @ 8 * hrealloc ! end
+            end
+            rc-ob @ rc-on @ CodeOp.[] k rc-op n CodeOp.size * memmove
+            opt-cfg @ if
+                rc-ol @ rc-on @ 8 * + rc-wl @ k 8 * + n 8 * memmove
+                rc-lln i !
+                rc-ohw rc-ohw @ rc-on @ n + max !
+            end
+            rc-on rc-on @ n + !
+        end
+    end
+end
+
+#rc-turn-kept [*] -> [*]
+# The rest copied, and rc-turn; nothing when all ops were kept.
+word rc-turn-kept
+    rc-kept @ 0 == if rc-on @ 0 == if ret end end
+    rc-wn @ dup rc-skip
+    rc-turn
 end
 
 #rc-at [* | i:int] -> [*]
@@ -66445,16 +66482,17 @@ word rc-pp-words
         while changed do
             0 changed!
             rc-out-reset
-            0
-            let i in
+            0 0 rc-ni
+            let i b in
                 while i rc-wn @ < do
-                    i rc-ni
+                    b i 1 + rc-ni b!
                     let a in
-                        a 9 == if 1 rc-on3? if i 1 + rc-ni 9 == i 2 + rc-ni 9 == and else 0 end else 0 end if
-                            i 3 + i! 1 changed! continue
+                        a 9 == b 9 == and if 1 rc-on3? if i 2 + rc-ni 9 == else 0 end else 0 end if
+                            i i 3 + rc-skip
+                            i 3 + i! 1 changed! i rc-ni b! continue
                         end
                         a if
-                            a 64 * i 1 + rc-ni + rc-pp @ + c@
+                            a 64 * b + rc-pp @ + c@
                             dup if
                                 rc-rules @ swap 1 - PairRule.[]
                                 let r:PairRule in
@@ -66462,25 +66500,25 @@ word rc-pp-words
                                         r.whole@ if r.out1@ r.out2@ rc-usable? else 1 end
                                     else 0 end
                                     if
+                                        i i 2 + rc-skip
                                         r.whole@ if
                                             i rc-at
                                             r.out1@ rc-out-item r.out2@ rc-out-item
                                             rc-at-end
                                         end
-                                        i 2 + i! 1 changed! continue
+                                        i 2 + i! 1 changed! i rc-ni b! continue
                                     end
                                 end
                             else
                                 drop
                             end
                         end
-                        i rc-op rc-out
                         i 1 + i!
                     end
                 end
             end
             changed if rc-chg 1 ! end
-            rc-turn
+            rc-turn-kept
         end
     end
 end
@@ -66523,26 +66561,28 @@ word rc-pp-lits
                                 i 1 + rc-ni
                                 let bn in
                                     bn 1 == 2 rc-on3? and if
-                                        o rc-out o rc-out i 2 + i! 1 changed! continue
+                                        i i 2 + rc-skip o rc-out o rc-out i 2 + i! 1 changed! continue
                                     end
                                     bn 2 == 4 rc-on3? and if
+                                        i i 2 + rc-skip
                                         i 2 + i! 1 changed! continue
                                     end
                                     b.kind@ 3 == i 2 + rc-wn @ < and if
                                         i 2 + rc-ni
                                         let cn in
                                             cn 7 == 8 rc-on3? and if
+                                                i i 3 + rc-skip
                                                 i 3 + i! 1 changed! continue
                                             end
                                             cn 3 == 16 rc-on3? and if
-                                                b rc-out o rc-out i 3 + i! 1 changed! continue
+                                                i i 3 + rc-skip b rc-out o rc-out i 3 + i! 1 changed! continue
                                             end
                                         end
                                     end
                                     o.z@ 2 != b.kind@ 7 == and bn and if
                                         o.x@ bn rc-lrule-of
                                         dup if
-                                            i rc-at
+                                            i i 2 + rc-skip i rc-at
                                             dup PairRule.out1@ rc-out-item PairRule.out2@ rc-out-item
                                             rc-at-end
                                             i 2 + i! 1 changed! continue
@@ -66556,7 +66596,7 @@ word rc-pp-lits
                                                 0
                                                 let bits in
                                                     while 1 bits 1 + shl k <= bits 62 < and do bits 1 + bits! end
-                                                    i rc-at
+                                                    i i 2 + rc-skip i rc-at
                                                     3 bits 0 0 rc-out4 32 rc-out-item
                                                     rc-at-end
                                                 end
@@ -66567,13 +66607,12 @@ word rc-pp-lits
                                 end
                             end
                         end
-                        o rc-out
                         i 1 + i!
                     end
                 end
             end
             changed if rc-chg 1 ! end
-            rc-turn
+            rc-turn-kept
         end
     end
 end
@@ -66666,12 +66705,12 @@ word rc-dead
                 let k in
                     dead if
                         k 10 == k 11 == or k 12 == or k 15 == or k 7 < k 3 != and or if
-                            0 dead! o rc-out
+                            0 dead!
                         else
+                            i i 1 + rc-skip
                             rc-chg 1 !
                         end
                     else
-                        o rc-out
                         k 9 == if 1 dead! end
                     end
                 end
@@ -66679,7 +66718,7 @@ word rc-dead
             i 1 + i!
         end
     end
-    rc-turn
+    rc-turn-kept
 end
 
 #rc-std-call? [*, i:int, addr:ptr | n:int] -> [* | flag:flag]
@@ -66777,15 +66816,16 @@ word rc-qfold
             i rc-qfold-at
             let a n c in
                 c if
+                    i i c + rc-skip
                     i rc-at 7 a n 0 rc-out4 rc-at-end
                     i c + i! rc-chg 1 !
                 else
-                    i rc-op rc-out i 1 + i!
+                    i 1 + i!
                 end
             end
         end
     end
-    rc-turn
+    rc-turn-kept
 end
 
 #rc-peephole [*] -> [*]
@@ -67342,6 +67382,25 @@ word rc-fold-pure
     end
 end
 
+#rc-may-fold? [* | i:int] -> [* | flag:flag]
+# Op i calls a word, after an integer or a pure one.
+word rc-may-fold?
+    let i in
+        i rc-op CodeOp.kind@ 7 != if 0 ret end
+        i rc-kept @ > if
+            i 1 - rc-op
+        elif rc-on @ 0 > if
+            rc-ob @ rc-on @ 1 - CodeOp.[]
+        else
+            0 as CodeOp
+        end
+        dup if
+            dup CodeOp.kind@ 3 == swap CodeOp.z@ 2 != and if 1 ret end
+        else drop end
+        i rc-op rc-res dup if Entry.flags@ 0x200000000000 band 0 != end
+    end
+end
+
 #rc-fold [*] -> [*]
 # Integers folded through the stdlib's :asm operations.
 word rc-fold
@@ -67349,6 +67408,8 @@ word rc-fold
     0
     let i in
         while i rc-wn @ < do
+            i rc-may-fold? not if i 1 + i! continue end
+            i i 1 + rc-skip
             i rc-op rc-out
             rc-fold-pure
             begin
@@ -67387,7 +67448,7 @@ word rc-fold
             i 1 + i!
         end
     end
-    rc-turn
+    rc-turn-kept
 end
 
 #rc-rstack-ops [*, p:ptr, n:int | depth:int] -> [* | flag:flag]

@@ -435,6 +435,9 @@ struct IrBuilder
     field dynjoin StrMap    # label -> the ways into its block leave the stack at depths that
                             # differ: all in memory, r12 where each way leaves it (a start for `off`)
     field loops StrMap      # label -> it is jumped back to (after a restart)
+    field changes int       # counts the changes of the passes ir_due? knows
+    field ran_at int        # `changes` as the pass now running began
+    field clean int 7       # `changes` + 1 as each last ran and changed nothing
     field cur int           # the block being built, -1: unreachable code
     field st IrState
     field entry IntVec      # entry cell -> its value, -1

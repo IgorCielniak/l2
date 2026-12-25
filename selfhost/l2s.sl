@@ -58028,9 +58028,8 @@ word add-own-dirs
     else
         drop
         "/proc/self/exe" drop pool-free @ 4096 syscall.readlink
-        dup 0 <= if
-            drop ret
-        end
+        # (without /proc: the name it was started by)
+        dup 0 <= if drop 0 argv@ pool-free @ over strlen 4096 min dup >r copy-bytes r> end
         pool-free @ swap dir-of
         let a n in
             pool-free a n + !

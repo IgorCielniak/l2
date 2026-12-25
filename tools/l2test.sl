@@ -1951,12 +1951,23 @@ word strs-push
     end
 end
 
+#asm-case? [* | c] -> [* | flag]
+# The case has a file its assembly is compared with, and no -O of its own.
+word asm-case?
+    let c:Case in
+        c.cargs@ strlist_len upto i in c.cargs@ i strlist_get "-O" starts_with? if 0 ret end end
+        c ".asm.golden" c-file exists c ".asm.require" c-file exists or c ".asm.forbid" c-file exists or
+    end
+end
+
 #flags-push [*, sl | c] -> [* | sl]
 # Adds --flags for the case: without an -O1, -O2 or -O3 for a
 # --fast-build case (it compiles without optimizations; the compiler
-# refuses both).
+# refuses both).  A case whose assembly is compared is built with -O1,
+# whose code its files hold.
 word flags-push
     with sl c in
+        g_flags @ strlist_len 0 == if c @ asm-case? if sl @ "-O1" strlist_push sl swap ! end end
         c @ Case.cargs@ "--fast-build" strlist_index_of 0 >=
         let fast in
             g_flags @ strlist_len for

@@ -29,7 +29,7 @@ const MOST_FAILURES 3                   # a shard stops after so many
 # (the default level) also finds what does not build.  The last runs the
 # program at compile time, its throws and generators too.
 word levels
-    "-O1;-O0;-O2;-O3;-O2 --check-dstack --check-rstack;-O3 --check-dstack --check-rstack;--ct-run-main --no-artifact"
+    "--no-gs;-O1;-O0;-O2;-O3;-O2 --check-dstack --check-rstack;-O3 --check-dstack --check-rstack;--ct-run-main --no-artifact"
 end
 
 const BAD_BUILD 1       # it does not build

@@ -1139,7 +1139,7 @@ test ":asm words that declare their operands: loads and stores written"
 end
 
 test ":asm words that declare their operands: the code is the hand-written one's"
-    "ops" ops-prog "--emit-asm --no-dce -o ops.asm" build
+    "ops" ops-prog "-O1 --emit-asm --no-dce -o ops.asm" build
     code 0 assert=
     "ops.asm" read-scratch
     let a n in

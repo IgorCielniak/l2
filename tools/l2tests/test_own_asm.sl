@@ -112,13 +112,18 @@ word rel root "/" str_cat strip_prefix drop end
 #  Builds
 # ---------------------------------------------------------------------------
 
+#unplaced [* | cmd] -> [* | cmd]
+# The jumps of the loops where they fall: the own assembler keeps them off
+# 32-byte boundaries, which NASM is not told.
+word unplaced "L2_IR_OFF" "ir_place_jumps" cmd_env end
+
 #build [*, source, source_len, flags, flags_len, out, out_len, temp | temp_len] -> [*]
 # Runs the compiler under test, with the target's settings, as
 # `SOURCE --no-cache FLAGS -o OUT --temp-dir TEMP` (FLAGS split at spaces):
 # code, out and err give what it did.
 word build
     with s sn f fn o on t tn in
-        l2s target-env s @ sn @ cmd_arg "--no-cache" cmd_arg f @ fn @ args
+        l2s target-env unplaced s @ sn @ cmd_arg "--no-cache" cmd_arg f @ fn @ args
         "-o" cmd_arg o @ on @ cmd_arg "--temp-dir" cmd_arg t @ tn @ cmd_arg run
     end
 end
@@ -361,7 +366,7 @@ end
 # The program's assembly (--emit-asm), or "" when it does not compile.
 word emit-asm
     let s sn t tn in
-        l2s target-env s sn cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg
+        l2s target-env unplaced s sn cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg
         t tn "p.asm" path_join cmd_arg run
         code 0 != if "" ret end
         t tn "p.asm" path_join file_read not if 2drop "" end

@@ -48,7 +48,7 @@ end
 # MODE (unset when empty); it must succeed.
 word build
     let a an m mn in
-        "p.sl --backend nasm --no-cache --temp-dir t -o x " a an str_cat comp-cmd
+        "p.sl -O1 --backend nasm --no-cache --temp-dir t -o x " a an str_cat comp-cmd
         mn if "L2_NASM_PARALLEL" m mn cmd_env else "L2_NASM_PARALLEL" cmd_unset_env end
         run ok
     end

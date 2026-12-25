@@ -1454,7 +1454,8 @@ test "asm required"
             with r rn in
                 r @ rn @ ".asm.require" strip_suffix drop ".sl" str_cat
                 with s sn in
-                    root s1-in "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg
+                    # (without an -O the words with loops go through the SSA form)
+                    root s1-in "-O1" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg
                     s @ sn @ ".sl" strip_suffix drop ".meta.json" str_cat read-json "compile_args" json_get
                     with f in
                         f @ if
@@ -1907,6 +1908,9 @@ word native-build
         end
         s @ sn @ cmd_arg f @ fn @ args "-o" cmd_arg o @ on @ cmd_arg
         "L2_BACKEND" cmd_unset_env
+        # (an object, compared with nasm's: the own assembler keeps a loop's jumps
+        # off 32-byte boundaries, which nasm is not told)
+        f @ fn @ "--artifact obj" contains? if "L2_IR_OFF" "ir_place_jumps" cmd_env end
         en @ if e @ en @ 61 str_cut drop cmd_env end
         120000 cmd_timeout run ran-ok
         out
@@ -2209,11 +2213,11 @@ test-each "verbose levels"
 end
 
 #ao-report [*, prog, prog_len, file, file_len, level | level_len] -> [*, addr | len]
-# PROG's -v LEVEL asm post-opt lines of the file's compile, without its
-# time.
+# PROG's -v LEVEL asm post-opt lines of the file's compile at -O1 (the SSA
+# form's code is not the pass's), without its time.
 word ao-report
     with p pn f fn l ln in
-        scratch p @ pn @ cmd-in f @ fn @ root-path cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg
+        scratch p @ pn @ cmd-in f @ fn @ root-path cmd_arg "-O1 --no-cache" args "--emit-asm" cmd_arg
         "-o" cmd_arg "ao.asm" scratch-path cmd_arg "-v" cmd_arg l @ ln @ cmd_arg 300000 cmd_timeout run
         err line-list
         with sl in
@@ -3102,7 +3106,8 @@ test-each "dce: the words of test programs" ( "tests" "hashmap.sl" ) ( "tests/ge
     need-l2s
     with d dn nm nmn in
         "dce: " d @ dn @ str_cat "/" str_cat nm @ nmn @ str_cat
-        d @ dn @ root-path nm @ nmn @ "" dce-words but-syscall gold
+        # (at -O1: without an -O more are copied into the words with loops)
+        d @ dn @ root-path nm @ nmn @ "-O1" dce-words but-syscall gold
     end
 end
 
@@ -3165,14 +3170,14 @@ test "stack cache: the builtin syscall"
     root "sys" scratch-path cmd-in run out "1\n1\n1\n1\n0\n" assert-str=
 end
 
-# A plain build's stack cache (values in registers and constants, loop
+# An -O1 build's stack cache (values in registers and constants, loop
 # heads, the builtin syscall in place, else-chains to their first if's
 # end, lists, floats from their data), and the options that turn the cache
 # off (-O0, --no-peephole, --no-auto-inline) and the others: each program
 # builds with its words written, and codegen.sl's count-in-range keeps a
 # value in r10 with the cache on, not with it off.
 @timeout 300000
-test-each "stack cache" ( "" ) ( "-O0" ) ( "-O2" ) ( "--no-peephole" ) ( "--no-auto-inline" ) ( "--no-asm-opt" )
+test-each "stack cache" ( "-O1" ) ( "-O0" ) ( "-O2" ) ( "--no-peephole" ) ( "--no-auto-inline" ) ( "--no-asm-opt" )
     need-l2s
     with o on in
         "sys.sl" sys-source write-scratch 2drop
@@ -3187,11 +3192,11 @@ test-each "stack cache" ( "" ) ( "-O0" ) ( "-O2" ) ( "--no-peephole" ) ( "--no-a
                 p @ pn @ path_dir p @ pn @ path_base o @ on @ asm-of p @ pn @ read-at golden-word-asm
                 with w wn in
                     wn @ 0 == if p @ pn @ rel " " str_cat o @ on @ str_cat ": none of its words written" str_cat fail-test end
-                    # (the cache's registers in a plain build: not with it off)
+                    # (the cache's registers at -O1: not with it off)
                     p @ pn @ "/codegen.sl" ends_with? if
                         "\n" w @ wn @ str_cat "count_2din_2drange" body
                         dup 0 > assert-true
-                        o @ on @ "" streq if
+                        o @ on @ "-O1" streq if
                             "r10" assert-contains
                         else
                             o @ on @ "-O0 --no-peephole --no-auto-inline" one-of? if

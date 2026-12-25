@@ -3,18 +3,20 @@
 # compiler under test (support.sl's compiler-path):
 #
 # * random valid programs (fuzz_support.sl's sc-program, the stack cache's
-#   generator), built at -O0, -O1 and -O2, print the same and exit the
+#   generator), built at -O0, -O1, -O2 and with no -O, print the same and exit the
 #   same, and every fourth one prints what is recorded;
 # * random token soup inside definitions: the recorded errors (codes,
 #   messages, places), or a compile;
 # * random nests of blocks (else-chains on one line or several: elif
 #   chains closed by one `end`, else-ifs nested with one per block; `with`
 #   blocks, loops, `match`): the compiler takes the recorded ones, and
-#   those built at -O0 and -O2 run alike;
+#   those built at -O0, -O2 and with no -O run alike;
 # * random valid programs built at -O2 and at -O3 (its SSA form, checked
-#   after each pass by L2_IR_VERIFY) print the same and exit the same;
+#   after each pass by L2_IR_VERIFY) print the same and exit the same, and so
+#   do those built with no -O, all or some of their words through that form
+#   (L2_LOOP_WORDS);
 # * random programs on doubles (float_fuzz.sl) print the same bits at -O0,
-#   -O2 and -O3;
+#   -O2, -O3 and with no -O;
 # * C functions of random signatures get the same arguments, and give the
 #   same result, from C, from L2 by their name and from L2 by their address.
 #
@@ -264,7 +266,7 @@ test "the draws are Python's (random.Random(20261201))"
 end
 
 @timeout 600000
-test-each "random programs behave alike at -O0, -O1 and -O2" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 )
+test-each "random programs behave alike at -O0, -O1, -O2 and with no -O" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 )
     let shard in
         seed mt_new dup py-use
         iterations for
@@ -273,7 +275,7 @@ test-each "random programs behave alike at -O0, -O1 and -O2" ( 0 ) ( 1 ) ( 2 ) (
                 "g" i named sc-program
                 i shard 5 take-shard? if
                     write-program
-                    "g" i named "-O0 -O1 -O2" behaviour
+                    "g" i named "-O0 -O1 -O2 --no-cache" behaviour
                     i 4 % 0 == i 1 recorded? and if
                         "run g" i named 2swap fuzz-golden
                     else 2drop end
@@ -283,6 +285,9 @@ test-each "random programs behave alike at -O0, -O1 and -O2" ( 0 ) ( 1 ) ( 2 ) (
         mt_free
     end
 end
+
+global __loop_words      # L2_LOOP_WORDS of the next o3-run (a new string), 0 none
+global __loop_words_n
 
 #o3-run [*, name, name_len, level | level_len] -> [*, addr | len]
 # NAME.sl built at LEVEL with L2_IR_VERIFY=1 and run: repr-run, or "" after
@@ -295,6 +300,7 @@ word o3-run
             scratch l2s-in p pn cmd_arg "--no-cache" cmd_arg l ln cmd_arg "-o" cmd_arg e en cmd_arg
             "--temp-dir" cmd_arg p pn l ln str_cat ".t" str_cat cmd_arg
             "L2_IR_VERIFY" "1" cmd_env
+            __loop_words @ if "L2_LOOP_WORDS" __loop_words @ __loop_words_n @ cmd_env end
             120000 cmd_timeout run
             code if
                 err 300 char-tail "" nm nmn " " str_cat l ln str_cat ": did not build" str_cat
@@ -307,7 +313,7 @@ word o3-run
 end
 
 @timeout 600000
-test-each "random programs behave alike at -O2 and -O3 (its SSA form verified)" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
+test-each "random programs behave alike at -O2, at -O3 (its SSA form verified) and with no -O" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
     let shard in
         seed 2 + mt_new dup py-use
         iterations 2 * for
@@ -317,12 +323,21 @@ test-each "random programs behave alike at -O2 and -O3 (its SSA form verified)" 
                 i shard 8 take-shard? if
                     write-program
                     "o" i named "-O2" o3-run
-                    dup if "o" i named "-O3" o3-run else "" end
-                    let a an b bn in
-                        a an b bn streq not an bn and and if
-                            b bn a an "o" i named ".sl: -O3 vs -O2" str_cat
-                            "the same status and output at -O2 and -O3" _l2t_streq
+                    let a an in
+                        # (no -O: with the words of a small budget, so that
+                        # they and the others call each other, then all)
+                        4 for k in
+                            k 2 == if i 53 * 300 % 20 + elif k 3 == if 100000 else 0 end
+                            dup if int>s else 0 end __loop_words_n! __loop_words!
+                            an k 0 > and if "o" i named k 1 == if "-O3" else "--no-gs" end o3-run else a an end
+                            let b bn in
+                                a an b bn streq not bn and if
+                                    b bn a an "o" i named ".sl: build " str_cat k int>s str_cat " vs -O2" str_cat
+                                    "the same status and output as at -O2" _l2t_streq
+                                end
+                            end
                         end
+                        0 __loop_words!
                     end
                 else str_free 2drop end
             end
@@ -332,7 +347,7 @@ test-each "random programs behave alike at -O2 and -O3 (its SSA form verified)" 
 end
 
 @timeout 600000
-test-each "random programs on doubles print the same bits at -O0, -O2 and -O3" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 )
+test-each "random programs on doubles print the same bits at -O0, -O2, -O3 and with no -O" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 )
     let shard in
         seed 4 + mt_new dup py-use
         iterations 3 * for
@@ -346,6 +361,7 @@ test-each "random programs on doubles print the same bits at -O0, -O2 and -O3" (
                         a an "(0, '" starts_with? "f" i named ".sl: runs" str_cat "true" _l2t_true
                         "f" i named "-O2" o3-run a an "f" i named ".sl: -O2 vs -O0" str_cat "the same bits" _l2t_streq
                         "f" i named "-O3" o3-run a an "f" i named ".sl: -O3 vs -O0" str_cat "the same bits" _l2t_streq
+                        "f" i named "--no-gs" o3-run a an "f" i named ".sl: no -O vs -O0" str_cat "the same bits" _l2t_streq
                     end
                 else str_free 2drop end
             end
@@ -428,7 +444,7 @@ test-each "random token soup gets the recorded diagnostics" ( 0 ) ( 1 ) ( 2 ) ( 
 end
 
 @timeout 600000
-test-each "random nests of blocks: the recorded ones taken, and alike at -O0 and -O2" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 )
+test-each "random nests of blocks: the recorded ones taken, and alike at -O0, -O2 and with no -O" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 )
     let shard in
         seed 3 + mt_new dup py-use
         iterations 3 * for
@@ -447,7 +463,7 @@ test-each "random nests of blocks: the recorded ones taken, and alike at -O0 and
                     rc if
                         "exit " rc int>s str_cat
                     else
-                        "b" i named "-O0 -O2" behaviour str_free
+                        "b" i named "-O0 -O2 --no-cache" behaviour str_free
                         "takes"
                     end
                     i 3 recorded? if "blocks b" i named 2swap fuzz-golden else 2drop end
@@ -596,7 +612,7 @@ test-each "C functions of random signatures, called by name and by address" ( 0 
         end
         "cc" cmd_new "-w -O1 -c sig.c -o sig.o" args scratch cmd_cwd run
         code if err fail-test end
-        "-O0;-O1;-O2;-O3;-O2 --check-dstack --check-rstack;-O3 --backend nasm" ';' split_char
+        "-O0;-O1;-O2;-O3;--no-gs;-O2 --check-dstack --check-rstack;-O3 --backend nasm" ';' split_char
         let levels in
             levels strlist_len for i in
                 scratch l2s-in "sig.sl sig.o -o sig --no-cache" args levels i strlist_get args run

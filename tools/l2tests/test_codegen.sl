@@ -986,12 +986,25 @@ end
 
 # (more values in the frame, more moves between places: what few programs
 # have with all of them)
-test-each "-O3 with few registers: the corners are right" ( "0" ) ( "1" ) ( "2" ) ( "3" ) ( "4" ) ( "6" )
-    let n nn in
-        l2s "tests/optimizer/ir_corners.sl" cmd_arg "-O3 --no-cache -o" args "few" scratch-path cmd_arg
+# (without an -O: the words with loops alone)
+test-each "-O3 with few registers: the corners are right"
+    ( "0" "-O3" ) ( "1" "-O3" ) ( "2" "-O3" ) ( "3" "-O3" ) ( "4" "-O3" ) ( "6" "-O3" ) ( "0" "" ) ( "2" "" ) ( "5" "" )
+    let n nn o on in
+        l2s "tests/optimizer/ir_corners.sl" cmd_arg o on args "--no-cache -o" args "few" scratch-path cmd_arg
         "L2_IR_REGS" n nn cmd_env run
         "compiling" ok
         "few" scratch-path stdout-of "tests/optimizer/ir_corners.expected" root-path file_read drop assert-str=
+    end
+end
+
+# (without an -O: the words with loops go through the form while their ops
+# fit L2_LOOP_WORDS, the rest are called from them and call them)
+test "no -O: any part of a program's words through the SSA form behaves the same"
+    16 for i in
+        l2s "tests/optimizer/loop_words.sl" cmd_arg "-l c --no-cache -o" args "part" scratch-path cmd_arg
+        "L2_LOOP_WORDS" i i * 3 * i 10 * + int>s cmd_env "L2_IR_VERIFY" "1" cmd_env run
+        "compiling" ok
+        "part" scratch-path stdout-of "tests/optimizer/loop_words.expected" root-path file_read drop assert-str=
     end
 end
 

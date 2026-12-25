@@ -155,10 +155,10 @@ test-each "profile and hot words" ( "nasm" ) ( "native" )
                 "l2prof.out" scratch-path unlink drop
             end
             # --hot-words inlines the hot word
-            scratch l2s-in src @ srcn @ cmd_arg "--no-cache --emit-asm -o -" args 300000 cmd_timeout run
+            scratch l2s-in src @ srcn @ cmd_arg "--no-cache -O1 --emit-asm -o -" args 300000 cmd_timeout run
             "--emit-asm" ok
             out "call w_slow" assert-contains
-            scratch l2s-in src @ srcn @ cmd_arg "--no-cache --emit-asm -o - --hot-words" args
+            scratch l2s-in src @ srcn @ cmd_arg "--no-cache -O1 --emit-asm -o - --hot-words" args
             "hot.txt" scratch-path cmd_arg 300000 cmd_timeout run
             "--emit-asm --hot-words" ok
             out "call w_slow" assert-not-contains

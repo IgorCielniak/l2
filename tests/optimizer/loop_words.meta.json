@@ -1,0 +1,6 @@
+{
+  "description": "words with loops (compiled through the SSA form without an -O) and words without call each other",
+  "libs": [
+    "libc.so.6"
+  ]
+}

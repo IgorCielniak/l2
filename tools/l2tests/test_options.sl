@@ -214,6 +214,34 @@ test "--word-table with -O2: without the copies of words made for a quotation"
     end
 end
 
+test-each "eval in a program with copies of words made for a quotation or a word" ( "" ) ( "-O2" ) ( "-O3" )
+    let o on in
+        "copies" "import stdlib.sl
+import arr.sl
+import float.sl
+import eval.sl
+#by [*, a | b] -> [* | n]
+word by - end
+#each2 [*, a, b | fn] -> [*]
+word each2 let a b fn in a fn call b fn call end end
+#show [* | n] -> [*]
+word show puti cr end
+#half [* | x:float] -> [* | y:float]
+word half 2.0 f/ end
+word main
+    [ 3 1 2 ] let l in l 8 + l @ &by quot sort_by l 8 + @ puti cr end
+    5 6 &show each2 1.0 half fputln
+    \"7 show 3.0 half fputln\" eval drop
+    0
+end
+" "--word-table --no-dce -o copies " o on str_cat build
+        code 0 assert=
+        "copies" exe code 0 assert=
+        out "1\n5\n6\n0.500000\n7\n1.500000\n" assert-str=
+        err "" assert-str=
+    end
+end
+
 test "--no-gs, and which programs find the thread's block through GS"
     "import stdlib.sl\nimport except.sl\n#may [* | n] -> [*]\nword may 0 < if 7 throw end end\nword f defer 1 puti cr end -1 may end\nword main try f catch puti cr end 0 end\n"
     let p pn in
@@ -282,7 +310,7 @@ end
 test-each "an optimizer switch" ( "--no-folding" ) ( "--no-peephole" ) ( "--no-loop-unroll" )
     ( "--no-auto-inline" ) ( "--no-asm-opt" ) ( "-O0" ) ( "-O3" ) ( "--fast-build" )
     let a an in
-        opt-prog "" asm-of opt-prog a an asm-of assert-str!=
+        opt-prog "-O1" asm-of opt-prog a an asm-of assert-str!=
         "opt" opt-prog "-o opt " a an str_cat build
         code 0 assert=
         "opt" exe code 0 assert=
@@ -290,10 +318,37 @@ test-each "an optimizer switch" ( "--no-folding" ) ( "--no-peephole" ) ( "--no-l
     end
 end
 
-test-each "an optimization level the same as the default" ( "-O1" ) ( "-O2" )
-    let a an in
-        opt-prog "" asm-of opt-prog a an asm-of assert-str=
+#straight-prog [*] -> [*, addr | len]
+# A program without a loop.
+word straight-prog
+    "import stdlib.sl
+word main 2 3 + puti cr 7 2 max puti cr 0 end
+"
+end
+
+test "without a loop the default is -O1 (and -O2)"
+    straight-prog "" asm-of straight-prog "-O1" asm-of assert-str=
+    straight-prog "" asm-of straight-prog "-O2" asm-of assert-str=
+end
+
+test "words with loops go through the SSA form at the default level: not at -O1, nor with an option that checks, traces or measures"
+    opt-prog "" asm-of opt-prog "-O1" asm-of assert-str!=
+    opt-prog "" asm-of opt-prog "" asm-of assert-str=
+    "--stack-guard\n--crash-handler\n--check-overflow\n--check-dstack\n--check-rstack\n--no-stack-check\n--coverage\n--profile\n--annotate-asm\n--no-peephole\n--no-auto-inline"
+    '\n' split_char
+    let opts in
+        opts strlist_len upto i in
+            opts i strlist_get
+            let a an in
+                opt-prog a an asm-of opt-prog a an " -O1" str_cat asm-of
+                let x xn y yn in x xn y yn streq not if a an "" assert-str= end end
+            end
+        end
     end
+end
+
+test "a flags line's level is the program's"
+    opt-prog "flags -O1\n" 2swap str_cat "" asm-of opt-prog "-O1" asm-of assert-str=
 end
 
 #dbg-prog [*] -> [*, addr | len]

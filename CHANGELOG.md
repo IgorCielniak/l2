@@ -2527,6 +2527,18 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- regex: a pattern of some thousand bytes (lev's `*` on a very long word) overran the return
+  stack; now only nesting counts, and over 200 deep it is refused with an error. A turn of a
+  bounded repetition (`{,2}`) that matched nothing is the last one, as in Python.
+- lev: `.` crashed the editor when the change it repeats had a `.` among its keys.
+- lev, text.sl: Ctrl-R after `u` goes back the way `u` came, also when another branch of the
+  undo tree is newer (it took the newest one).
+- libl2: without address space for its session (`ulimit -v`) an eval fails with an error; it
+  crashed.
+- lev: `J` in visual mode joined the file's first lines, not the selected ones; a count before
+  `r`, `m` or `q` stayed for the next command (`2rx` then `d$` took a line too many); a count
+  before `o` or `O` repeats all the lines typed, not the last; a command on lines past the last
+  one (`:2,5d` in three lines) is an error, not one on the last line.
 - libl2: a compile-time word defined after an eval of top-level code only (`1 2 +`) failed
   with "a bad operation": its record was made in memory given back that was not zeros.
 - An error in a thread that compile-time code started ends the compile (in libl2, the

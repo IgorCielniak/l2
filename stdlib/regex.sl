@@ -41,8 +41,8 @@
 # the text is long; with a look-around or a back-reference it cannot, and
 # gives up (finds nothing) after 50 million choices and 64 more for each
 # byte of the text.  A pattern that
-# would make over 100000 instructions (repetitions of repetitions) is
-# refused.  A compiled regex is not for two threads at once.
+# would make over 100000 instructions (repetitions of repetitions), or one
+# with groups over 200 deep, is refused.  A compiled regex is not for two threads at once.
 
 import stdlib.sl
 import hma.sl
@@ -111,6 +111,7 @@ global __re_i
 global __re_flags
 global __re_ng
 global __re_nreg
+global __re_deep                # the groups the cursor is in, and the repetitions of repetitions so far
 #__re_err [*] -> [* | addr:ptr]
 inline word __re_err tls TLS_REGEX 48 + + end
 #__re_errlen [*] -> [* | addr:ptr]
@@ -196,7 +197,10 @@ word __re_isspace dup 32 == swap dup 9 >= swap 13 <= and or end
 # ---------------------------------------------------------------------------
 
 #__re_node [*, kind:int, a | b] -> [* | node:ptr]
-# A node of the parsed pattern (5 cells: kind a b c d).
+# A node of the parsed pattern (5 cells: kind a b c d).  A sequence or
+# alternatives are a node of the first and the rest, a chain as long as the
+# pattern that is walked in a loop; what is inside a group or a repetition
+# is a call deeper, and __re_deeper bounds that.
 word __re_node
     let k a b in
         40 halloc
@@ -210,13 +214,20 @@ word __re_empty __RE_EMPTY 0 0 __re_node end
 #__re_free_node [* | node:ptr] -> [*]
 # Frees a parsed pattern (each instruction has a copy of its set).
 word __re_free_node
-    dup 0 == if drop ret end
-    dup @ dup __RE_CAT == swap __RE_ALT == or if
-        dup 8 + @ __re_free_node dup 16 + @ __re_free_node
-    end
-    dup @ dup __RE_REP == over __RE_GROUP == or swap __RE_LOOK == or if dup 8 + @ __re_free_node end
-    dup @ __RE_CLASS == if dup 8 + @ hfree end
-    hfree
+    begin
+        dup 0 == if drop ret end
+        let nd in
+            nd @ nd 8 + @ nd 16 + @ nd hfree
+            let k a b in
+                k __RE_CLASS == if a hfree end
+                k __RE_REP == k __RE_GROUP == or k __RE_LOOK == or k __RE_CAT == or k __RE_ALT == or if
+                    a __re_free_node
+                end
+                k __RE_CAT == k __RE_ALT == or not if ret end
+                b
+            end
+        end
+    again
 end
 
 #__re_peek [*] -> [* | c:int]
@@ -421,12 +432,21 @@ word __re_width
     let nd k in
         k __RE_CHAR == k __RE_ANY == or k __RE_ANYNL == or k __RE_CLASS == or if 1 ret end
         k __RE_BREF == if -1 ret end
-        k __RE_CAT == k __RE_ALT == or if
-            nd 8 + @ __re_width nd 16 + @ __re_width
-            let x y in
-                x 0 < y 0 < or if -1 ret end
-                k __RE_CAT == if x y + ret end
-                x y == if x else -1 end
+        k __RE_CAT == if
+            0
+            while nd @ __RE_CAT == do
+                nd 8 + @ __re_width dup 0 < if nip ret end
+                + nd 16 + @ nd!
+            end
+            nd __re_width dup 0 < if nip else + end
+            ret
+        end
+        k __RE_ALT == if
+            nd 8 + @ __re_width
+            while nd @ __RE_ALT == do
+                nd 16 + @ nd!
+                nd @ __RE_ALT == if nd 8 + @ else nd end __re_width
+                over != if drop -1 ret end
             end
             ret
         end
@@ -439,6 +459,14 @@ word __re_width
         end
         0
     end
+end
+
+#__re_deeper [*] -> [*]
+# One more level of groups, or one more repetition of a repetition in the
+# pattern: 200 at most.
+word __re_deeper
+    __re_deep @ 1 + dup __re_deep!
+    200 > if "pattern nested too deep (over 200)" __re_fail end
 end
 
 #__re_look [* | kind:int] -> [* | node:ptr]
@@ -500,7 +528,7 @@ end
 # A byte, a set, a group, an anchor or an escape.
 word __re_atom
     __re_next
-    dup '(' == if drop __re_group ret end
+    dup '(' == if drop __re_deeper __re_group __re_deep dup @ 1 - ! ret end
     dup '[' == if drop __re_class ret end
     dup '.' == if
         drop __re_flags @ REGEX_DOTALL band if __RE_ANYNL else __RE_ANY end 0 0 __re_node ret
@@ -575,34 +603,57 @@ end
 #__re_quant [*] -> [* | node:ptr]
 # An atom and its repetitions.
 word __re_quant
-    __re_atom
-    begin
-        __re_quantifier
-        not if 2drop ret end
-        __re_rep
-    again
+    __re_atom 0
+    let nd n in
+        begin
+            __re_quantifier
+            not if 2drop nd ret end
+            n if __re_deeper end
+            n 1 + n!
+            nd -rot __re_rep nd!
+        again
+    end
 end
 
 #__re_cat [*] -> [* | node:ptr]
 # Atoms one after another, up to a "|" or ")".
 word __re_cat
-    __re_empty
-    begin
-        __re_peek dup -1 == over '|' == or swap ')' == or if ret end
-        __re_quant
-        over @ __RE_EMPTY == if swap hfree else __RE_CAT -rot __re_node end
-    again
+    0 0
+    let first last in
+        # (last: the chain's last node, 0: none yet)
+        begin
+            __re_peek dup -1 == over '|' == or swap ')' == or if
+                first if first else __re_empty end ret
+            end
+            __re_quant
+            let nd in
+                first 0 == if
+                    nd first!
+                elif last if
+                    __RE_CAT last 16 + @ nd __re_node
+                    dup last 16 + swap ! last!
+                elif first @ __RE_EMPTY == if
+                    first hfree nd first!
+                else
+                    __RE_CAT first nd __re_node dup first! last!
+                end
+            end
+        again
+    end
 end
 
 #__re_alt [*] -> [* | node:ptr]
 # Alternatives.
 word __re_alt
-    __re_cat
-    begin
-        __re_peek '|' != if ret end
-        __re_adv
-        __re_cat __RE_ALT -rot __re_node
-    again
+    __re_cat 0
+    let first last in
+        begin
+            __re_peek '|' != if first ret end
+            __re_adv
+            __RE_ALT last if last 16 + @ else first end __re_cat __re_node
+            last if dup last 16 + swap ! else dup first! end last!
+        again
+    end
 end
 
 # ---------------------------------------------------------------------------
@@ -650,32 +701,50 @@ end
 #__re_nullable [* | node:ptr] -> [* | flag:flag]
 # Whether the node can match nothing.
 word __re_nullable
-    dup @
-    let nd k in
-        k __RE_CHAR == k __RE_ANY == or k __RE_ANYNL == or k __RE_CLASS == or if 0 ret end
-        k __RE_CAT == if nd 8 + @ __re_nullable nd 16 + @ __re_nullable and ret end
-        k __RE_ALT == if nd 8 + @ __re_nullable nd 16 + @ __re_nullable or ret end
-        k __RE_REP == if
-            nd 16 + @ 0 == if 1 ret end
-            nd 8 + @ __re_nullable ret
+    begin
+        dup @
+        let nd k in
+            k __RE_CHAR == k __RE_ANY == or k __RE_ANYNL == or k __RE_CLASS == or if 0 ret end
+            k __RE_CAT == if
+                nd 8 + @ __re_nullable not if 0 ret end
+                nd 16 + @
+            elif k __RE_ALT == if
+                nd 8 + @ __re_nullable if 1 ret end
+                nd 16 + @
+            elif k __RE_REP == if
+                nd 16 + @ 0 == if 1 ret end
+                nd 8 + @
+            elif k __RE_GROUP == if
+                nd 8 + @
+            else
+                1 ret
+            end
         end
-        k __RE_GROUP == if nd 8 + @ __re_nullable ret end
-        1
+    again
+end
+
+#__re_rep_reg [* | node:ptr] -> [* | reg:int]
+# The capture cell where the repetition's turns start, one for all its
+# copies (kept in the node's d above the lazy flag); -1 when a turn cannot
+# match nothing.
+word __re_rep_reg
+    let nd in
+        nd 32 + @ 1 shr dup if 1 - ret end drop
+        nd 8 + @ __re_nullable not if -1 ret end
+        __re_ng @ 2 * __re_nreg @ +
+        __re_nreg dup @ 1 + !
+        dup 1 + 2 * nd 32 + @ + nd 32 + swap !
     end
 end
 
 #__re_gen_rep [* | node:ptr] -> [*]
 # A repetition's instructions.
 word __re_gen_rep
-    dup 8 + @ over 16 + @ 2 pick 24 + @ 3 pick 32 + @
+    dup 8 + @ over 16 + @ 2 pick 24 + @ 3 pick 32 + @ 1 band
     let nd child lo hi lazy in
         lo for __re_errlen @ 0 == if child __re_gen end end
         hi -1 == if
-            child __re_nullable if
-                __re_ng @ 2 * __re_nreg @ + __re_nreg dup @ 1 + !
-            else
-                -1
-            end
+            nd __re_rep_reg
             __RE_SPLIT 0 0 __re_emit
             let reg s in
                 reg 0 >= if __RE_SAVE reg 0 __re_emit drop end
@@ -689,16 +758,22 @@ word __re_gen_rep
             ret
         end
         hi lo - dup 0 > if
-            dup 8 * halloc
-            let cnt arr in
+            dup 16 * halloc over 1 > if nd __re_rep_reg else -1 end
+            let cnt arr reg in
+                # (a turn that matched nothing is the last: on after them all)
                 0 while dup cnt < do
                     __RE_SPLIT 0 0 __re_emit
-                    arr 2 pick 8 * + swap !
+                    arr 2 pick 16 * + swap !
+                    dup cnt 1 - == if -1 reg! end
+                    reg 0 >= if __RE_SAVE reg 0 __re_emit drop end
                     __re_errlen @ 0 == if child __re_gen end
+                    reg 0 >= if __RE_PROGRESS reg 0 __re_emit else -1 end
+                    arr 2 pick 16 * + 8 + swap !
                     1 +
                 end drop
                 0 while dup cnt < do
-                    arr over 8 * + @ __re_nprog @ lazy __re_patch_split
+                    arr over 16 * + dup @ __re_nprog @ lazy __re_patch_split
+                    8 + @ dup 0 >= if __re_ins 16 + __re_nprog @ ! else drop end
                     1 +
                 end drop
                 arr hfree
@@ -720,19 +795,25 @@ word __re_gen
         end
         k __RE_BREF == if __RE_BREF nd 8 + @ nd 16 + @ __re_emit drop ret end
         k __RE_CAT < if k nd 8 + @ 0 __re_emit drop ret end
-        k __RE_CAT == if nd 8 + @ __re_gen nd 16 + @ __re_gen ret end
+        k __RE_CAT == if
+            while nd @ __RE_CAT == do nd 8 + @ __re_gen nd 16 + @ nd! end
+            nd __re_gen ret
+        end
         k __RE_ALT == if
-            __RE_SPLIT 0 0 __re_emit
-            let s in
-                s __re_ins 8 + __re_nprog @ !
+            -1      # (the last way's jump to the end; each names the one before)
+            while nd @ __RE_ALT == do
+                __RE_SPLIT 0 0 __re_emit
+                dup __re_ins 8 + __re_nprog @ !
                 nd 8 + @ __re_gen
-                __RE_JMP 0 0 __re_emit
-                let j in
-                    s __re_ins 16 + __re_nprog @ !
-                    nd 16 + @ __re_gen
-                    j __re_ins 8 + __re_nprog @ !
-                end
+                swap __RE_JMP swap 0 __re_emit
+                swap __re_ins 16 + __re_nprog @ !
+                nd 16 + @ nd!
             end
+            nd __re_gen
+            __re_errlen @ if drop ret end
+            while dup 0 >= do
+                __re_ins 8 + dup @ swap __re_nprog @ !
+            end drop
             ret
         end
         k __RE_GROUP == if
@@ -900,7 +981,7 @@ word __regex_compile_locked __re_lock _tls_lock __regex_compile __re_lock _tls_u
 # regex_compile without the lock.
 word __regex_compile
     __re_flags! __re_n! __re_p!
-    0 __re_i! 1 __re_ng! 0 __re_nreg! 0 __re_errlen swap ! 0 __re_err swap !
+    0 __re_i! 1 __re_ng! 0 __re_nreg! 0 __re_deep! 0 __re_errlen swap ! 0 __re_err swap !
     __re_alt
     __re_i @ __re_n @ < __re_errlen @ 0 == and if "unbalanced parenthesis" __re_fail end
     __re_errlen @ if __re_free_node 0 ret end

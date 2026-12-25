@@ -104,6 +104,25 @@ test "moving, inserting, writing"
     "" "ihello\e" "hello\n" edits
 end
 
+test "a count: the lines o and O open, a command after r, m and q"
+    "a\nb\n" "2o1\r2\e" "a\n1\n2\n1\n2\nb\n" edits
+    "  a\nb\n" "3Ox\e\niy\e" "  x\n  x\n  yx\n  a\nb\n" edits
+    "aaa\nb\nc\n" "2rxhd$" "\nb\nc\n" edits
+    "aaa\nb\nc\n" "2maD" "\nb\nc\n" edits
+    "aaa\nb\nc\n" "2\"add" "c\n" edits
+end
+
+test "a . in the keys of the change . repeats does nothing"
+    "" "^Vjjc^X.ifoo \e\n2." ".ifoofoo  \n" edits
+end
+
+test "a line past the last one is an error for a command, and the last line for a jump"
+    "a\nb\n" ":2,3d\r" "a\nb\n" edits
+    "a\nb\n" ":9s/b/x/\r" "a\nb\n" edits
+    "a\nb\n" ":9\rx" "a\n\n" edits
+    "a\nb\n" ":1,$d\r" "" edits
+end
+
 test "operators and motions"
     text3 "dd" "second line\n  third\n" edits
     text3 "2dd" "  third\n" edits
@@ -151,6 +170,8 @@ test "visual mode"
     text3 "Vj>" "    hello world\n    second line\n  third\n" edits
     text3 "lvlohd" "lo world\nsecond line\n  third\n" edits
     text3 "VjJ" "hello world second line\n  third\n" edits
+    text3 "jVjJ" "hello world\nsecond line third\n" edits
+    text3 "GVJ" "hello world\nsecond line\n  third\n" edits
     text3 "yiwwviwp" "hello hello\nsecond line\n  third\n" edits
     text3 "yiwjviwp" "hello world\nhello line\n  third\n" edits
     text3 "yyjVp" "hello world\nhello world\n  third\n" edits

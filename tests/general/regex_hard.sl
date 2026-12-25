@@ -2,6 +2,7 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 import regex.sl
+import hma.sl
 import arr.sl
 
 # Patterns a backtracking matcher takes exponential or quadratic time for:
@@ -47,6 +48,40 @@ word many
     end
 end
 
+# "NAME: " and where the pattern matches the text first (its first groups
+# too), or the error.
+word first
+    let what:str p:str t:str in
+        what write_buf ": " write_buf
+        p 0 regex_compile let re in
+            re 0 == if regex_error puts ret end
+            re t regex_search not if "none" puts re regex_free ret end
+            re regex_groups 4 min upto
+                let g in re g regex_group swap puti "-" write_buf puti " " write_buf end
+            end cr
+            re regex_free
+        end
+    end
+end
+
+# s n times.
+word times
+    let s:str n in
+        n s nip * 1 + strbuf_new n for s strbuf_append end strbuf_detach
+    end
+end
+
+# A pattern of pre, open n times, "a", close n times; matched with the text.
+word nested
+    let what:str pre:str open:str close:str n text:str in
+        open n times close n times
+        let o:str c:str in
+            pre o str_cat "a" str_cat c str_cat o str_free c str_free
+        end
+        let p:str in what p text first p str_free end
+    end
+end
+
 word main
     "a" 5000 "" "(a*)*b" many
     "a" 5000 "b" "(a*)*b" many
@@ -68,5 +103,18 @@ word main
     "a" 200 "b" "(?:(?=a*b)a)*b" many
     "ab" 200 "" "(ab)(?:\\1)*$" many
     "word " 2000 "x9" "\\b\\w\\d\\b" many
+    # patterns that are long, and nested
+    "20000 atoms" "" "x?" "" 20000 "xxa" nested
+    "20000 ways" "" "b|" "" 20000 "xa" nested
+    "200 groups deep" "" "(" ")" 200 "a" nested
+    "201 groups deep" "" "(" ")" 201 "a" nested
+    "200 loops deep" "" "(?:" ")*" 200 "aaa" nested
+    "200 look-behinds deep" "" "(?<=" ")" 200 "ab" nested
+    "201 more repetitions" "" "" "{1}" 202 "a" nested
+    # a turn of a bounded repetition that matched nothing is the last one
+    "nothing, then x" "((((?:abc)?|(?<=ab))|x)){,2}" "abx" first
+    "nothing, then x, with a rest" "(a?|x){0,3}y" "axxy" first
+    "lazy" "(a?|b){0,3}?c" "abc" first
+    hshutdown
     0
 end

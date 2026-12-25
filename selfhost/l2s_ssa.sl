@@ -332,6 +332,12 @@ struct IrAsmRegs            # an :asm body read as code on registers (see ir_asm
     field fp i32            # what it does with doubles (see ir_fp_op; 0: nothing)
     field sized i32         # what it does as one load, store or sign extension, or that it copies
                             # or compares bytes (ir_sized_op; 0: not read)
+    field vec i32           # with vectors (l2s_ssa_vec.sl): 1 an operation, 2 a load, 3 a store,
+                            # 4, 5 those of a multiple of 16 (the registers: 0-15 general,
+                            # 16-31 xmm)
+    field vmask i32         # ... the arguments that are vectors (bit 15: the result)
+    field mods i32          # ... the xmm registers the code writes
+    field lines i32         # ... and its lines
 end
 
 struct IrValue
@@ -350,7 +356,7 @@ struct IrValue
     field asm_def AsmDefinition*    # call: the :asm word put in place (else `label` is called)
     field args i32 6        # syscall: its arguments (first to rdi), k its number
     field nargs i32
-    field pad0 i32
+    field vec i32           # 1 a vector; a load, a store: 2 a cell of one at a multiple of 16
     field ext Word*         # call: the C function called (an extern), else 0
     field reads i32         # call: :asm code keeping to its cells: the cells it reads + 1 (0:
                             # any), and r12's move after it; a variadic C function's call
@@ -2634,6 +2640,7 @@ word ssa-decl-ra
     let r:AsmDecl in
         -1 r.ra!
         opt-leak @ if 0 ret end
+        r.flags@ 16 band if r ir_simd_decl dup if dup as int r.ra! end ret end
         r.flags@
         let f in
             f 8 band not if 0 ret end
@@ -2723,7 +2730,7 @@ word ssa-decl-call
                     ra.sized!
                 end
             end
-            b ra r.nins@ r.nouts@ ir_rasm
+            b ra r.nins@ r.nouts@ ra.vec@ if ir_simd_call else ir_rasm end
             1
         end
     end
@@ -3402,3 +3409,4 @@ end
 
 import l2s_ssa_c.sl
 import l2s_ssa_fp.sl
+import l2s_ssa_vec.sl

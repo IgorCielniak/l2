@@ -44,7 +44,7 @@ echo \"[info] built $out\"
     "mkdir -p t/selfhost/seed t/stdlib/meta t/libs t/tools && mv seed t/selfhost/seed/l2s && cd t && cp '" root str_cat
     "'/build.sh . && cp '" str_cat root str_cat "'/tools/build_*.sh '" str_cat root str_cat
     "'/tools/bootstrap_l2s.sh tools/ && touch selfhost/l2s.sl selfhost/libl2s.sl selfhost/libl2s_live.sl stdlib/core.sl stdlib/meta/default.sl" str_cat
-    " && for f in l2fmt l2cov l2prof l2lsp l2docs lev l2db l2 migrate asm_same matrix gen_man testsuite bench_compile bench_runtime bench_history; do touch tools/$f.sl; done" str_cat
+    " && for f in l2fmt l2cov l2prof l2lsp l2docs lev lev_debug l2db l2 migrate asm_same matrix gen_man testsuite bench_compile bench_runtime bench_history; do touch tools/$f.sl; done" str_cat
     " && for f in l2fmt l2cov l2prof elf l2lsp lsp tui text tui_ev vt l2editor; do touch libs/$f.sl; done" str_cat
     " && find . -exec touch -h -d @1000 {} + && touch build.sl -d @1000" str_cat
     sh-ok

@@ -7,6 +7,16 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- lev: debugging in the text: breakpoints by F9 or a click in the margin (with a condition: Shift-F9), F5 runs the file; at a stop the line, the locals' values beside the text and a panel with the calls, the locals, watched expressions and the stacks; `:debug`, `:dbg`, `:breaks`, `:help debugging`.
+- lev: `:break` sets a breakpoint of lev's own (and sends it to a `:db` window, as before).
+- `l2db`: a signal that only tells something (SIGCHLD, SIGALRM, SIGWINCH ...) does not stop the program any more.
+- `l2db`: `locals`, `print EXPR`, `watch EXPR`, `frame N` (a caller's locals), `until LINE`, and `break PLACE if EXPR`; an expression is L2's words on the program's stack, `b.at.x@ 3 >`.
+- `l2db --control IN,OUT PROGRAM`: commands and JSON answers on two descriptors, for an editor.
+- `--debug`: the locals of `with` and `let` and the index of a named `for` are in the debug information, in the callers' frames too: gdb's `info locals` and `print NAME` show them, and `print *p` the struct a `p:Point` has the address of.
+- Fixed: `--debug`: the words of a struct's fields had lines of the program at random (a breakpoint at a line could stop in one); they have none now.
+- simd.sl: vectors of 128 bits as values: `v2f`, `v4f`, `v2i`, `v4i` and `v16b`, with loads, arithmetic, masks, shuffles and conversions; at `-O3` they stay in xmm registers (a dot product, a blur and a Mandelbrot set take the time of the same program in C with intrinsics).
+- An `:asm` word can declare an operand of a kind of two cells in an xmm register (`x:v4f:xmm1`): all 128 bits.
+- A struct's field can be a kind of two cells K that has words `K@` and `K!` (`field pos v4f`).
 - `-O3`: a sum in a loop, `row i + base +`, adds up what does not change in the loop before it, and an address is left with one register and the index (a 3x3 blur takes 35 % less time, the game of life and a 5-point stencil 13 %).
 - `-O3`: a compare that a branch asks is done last, flags are joined in their bytes, and a compare whose result is a value reads memory itself (l2s is 0.7 % smaller, parsing takes 3 % less time).
 - `-O3`: a value kept in the frame and used several times in a row is loaded once (l2s is 0.2 % smaller).

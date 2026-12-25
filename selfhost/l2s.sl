@@ -2067,8 +2067,7 @@ word annotate-here
             # expansion, whose lines tok-line has)
             f dw-path
             cur @ f.start@ >= cur @ f.end@ <= and if tok-line @ else f tok @ file-line-of end
-            dw-line
-            0 dw-now!
+            0 dw-seen dw-line
         end
         # (a plain build's from its ops' places)
         # (2: --profile's, whose code outside words has no lines)
@@ -15641,6 +15640,7 @@ word compile-for
             -1
         end
         na nn li-push
+        li-n @ 1 - li-rec dw-loop-named
         opt-align @ if "    align 16" say end
         top def-label
         blk-type 2 !
@@ -56304,6 +56304,22 @@ word ad-kind
     end
 end
 
+#ad-vector? [*, item:OperandIn | out:flag] -> [* | flag:flag]
+# The operand is a vector: its register an xmm one and its kind one of two
+# cells, both of them in it (the one on top the low half).
+word ad-vector?
+    let it:OperandIn o in
+        it.reg@ 16 < if 0 ret end
+        o if it as OperandOut OperandOut.kind@ it as OperandOut OperandOut.kind_len@ else it.kind@ it.kind_len@ end
+        let a n in
+            n 0 <= if 0 ret end
+            kd-init
+            a n file @ kd-resolve dup 0 < if drop 0 ret end
+            kd-cells 2 ==
+        end
+    end
+end
+
 #ad-side [*, rec:AsmDecl | out:flag] -> [*]
 # One side of the declaration, from after its [ to past its ]: the items
 # (name:KIND:REG, the kind or the register or both left out: name:X is a
@@ -56394,6 +56410,20 @@ word ad-side
                                             rn 0 == if -1 g! end
                                             g it.reg! g it.gen!
                                             g 16 >= if r.flags@ 1 bor r.flags! end
+                                            # (a vector: its high cell, then the low one)
+                                            it o ad-vector? if
+                                                r.flags@ 16 bor r.flags!
+                                                cnt 1 + ad-max >= if
+                                                    "[parser-asm-operand-count] an :asm word declares at most 16 cells on a side" ct-str
+                                                    ia ilen il ad-fail
+                                                end
+                                                o if cnt 1 + r ad-out else cnt 1 + r ad-in end
+                                                let lo:OperandIn in
+                                                    it lo o if OperandOut.size else OperandIn.size end copy-bytes
+                                                    1 lo.half! 2 it.half! -1 it.reg! -1 it.gen!
+                                                end
+                                                cnt 1 + cnt!
+                                            end
                                         end
                                     end
                                 end
@@ -56415,7 +56445,7 @@ end
 # A side's items top first.
 word ad-reverse
     let r:AsmDecl o in
-        o if r.nouts@ 64 else r.nins@ 48 end
+        o if r.nouts@ OperandOut.size else r.nins@ OperandIn.size end
         let n sz in
             0
             let i in
@@ -56441,7 +56471,8 @@ word ad-input
         0
         let k in
             while k r.nins@ < do
-                k r ad-in dup OperandIn.name@ swap OperandIn.name_len@ a n s= if k ret end
+                k r ad-in
+                let it:OperandIn in it.name@ it.name_len@ a n s= it.half@ 0 == and if k ret end end
                 k 1 + k!
             end
         end
@@ -56479,7 +56510,7 @@ word ad-check
                     k for
                         k r@ - r ad-in k r ad-in
                         let a:OperandIn b:OperandIn in
-                            a.name@ a.name_len@ b.name@ b.name_len@ s= if
+                            a.name@ a.name_len@ b.name@ b.name_len@ s= a.half@ 1 == b.half@ 2 == and not and if
                                 ct-tb-n @
                                 let s in
                                     "[parser-asm-operand-clash] two inputs of ':asm " tb-append asm-nt AsmName.name@ asm-nt AsmName.name_len@ tb-append
@@ -56510,7 +56541,7 @@ word ad-check
                                     end
                                 end
                             end
-                            it.reg@ 0 < it.cell@ 0 < and if
+                            it.reg@ 0 < it.cell@ 0 < and it.half@ 2 != and if
                                 ct-tb-n @
                                 let s in
                                     "[parser-asm-operand-register] output '" tb-append it.name@ it.name_len@ tb-append
@@ -56647,13 +56678,13 @@ word ad-cell
     "]" pool-append
 end
 
-#ad-move [*, reg:int, off:int | store:flag] -> [*]
+#ad-move [*, reg:int, off:int, half:int | store:flag] -> [*]
 # A line to the pool: reg loaded from the cell at r12 + off (store: stored
-# to it).
+# to it; half 1: from that cell and the one above it).
 word ad-move
-    let g off st in
+    let g off half st in
         "    " pool-append
-        g 16 >= if "movq " else "mov " end pool-append
+        half if "movups " elif g 16 >= if "movq " else "mov " end pool-append
         st if
             off ad-cell ", " pool-append g ad-name pool-append
         else
@@ -56912,10 +56943,10 @@ word ad-lower
         r.nins@ r.nouts@ -
         0 0
         let d base k in
-            # (one input dropped: popped once it is read; more: after all the
-            # loads, at once)
+            # (one input dropped: popped once it is read, if it is no vector;
+            # more: after all the loads, at once)
             while k r.nins@ < do
-                k r ad-in OperandIn.reg@ dup 0 >= if k base - 8 * 0 ad-move else drop end
+                k r ad-in OperandIn.reg@ dup 0 >= if k base - 8 * k r ad-in OperandIn.half@ 0 ad-move else drop end
                 k 1 + k!
                 k 1 == d 1 == and if 8 ad-r12 1 base! end
             end
@@ -56926,7 +56957,7 @@ word ad-lower
             while k r.nouts@ < do
                 k r ad-out
                 let it:OperandOut in
-                    it.cell@ 0 < if it.reg@ k 8 * 1 ad-move end
+                    it.cell@ 0 < it.half@ 2 != and if it.reg@ k 8 * it.half@ 1 ad-move end
                 end
                 k 1 + k!
             end
@@ -56995,6 +57026,8 @@ end
 # is free (0: not enough of them).
 word ad-gp
     let r:AsmDecl a n in
+        # (one with a vector keeps to the xmm registers it names)
+        r.flags@ 16 band if 1 ret end
         0
         let i in
             while i r.nins@ < do
@@ -57036,7 +57069,7 @@ word ad-mid-make
             while i r.nins@ < do
                 i r ad-in
                 let it:OperandIn in
-                    it.reg@ 16 >= if
+                    it.reg@ 16 >= r.flags@ 16 band not and if
                         "movq " pool-append it.reg@ ad-name pool-append ", " pool-append
                         it.gen@ ad-name pool-append '\n' pool-byte
                     end
@@ -57057,7 +57090,7 @@ word ad-mid-make
             while i r.nouts@ < do
                 i r ad-out
                 let it:OperandOut in
-                    it.input@ 0 < it.reg@ 16 >= and if
+                    it.input@ 0 < it.reg@ 16 >= and r.flags@ 16 band not and if
                         "movq " pool-append it.gen@ ad-name pool-append ", " pool-append
                         it.reg@ ad-name pool-append '\n' pool-byte
                     end
@@ -57160,7 +57193,7 @@ end
 # own on the native stack (ad-rsp-ok?).
 word ad-wr?
     let e:Entry r:AsmDecl in
-        ssa-on? not opt-leak @ or if 0 ret end
+        ssa-on? not opt-leak @ or r.flags@ 16 band or if 0 ret end
         r.flags@ 8 band not r.flags@ 4 band or if 0 ret end
         e.flags@ 128 band if 0 ret end
         e rc-asm-small? if 0 ret end
@@ -79773,6 +79806,7 @@ struct PfRow
                         # + the register (else -1)
     field pro int       # its word's prologue (the item of its label, -1: none)
     field pushed int    # how many of the prologue's registers are pushed
+    field frames int    # how many with and let frames are open (--debug)
 end
 
 # A frame of the CFI (pf-cfi-change).
@@ -79782,6 +79816,7 @@ struct PfCfa
     field undef int     # the return address is undefined (the walk ends)
     field pro int       # the prologue (pf-pro-reg)
     field pushed int    # how many of its registers are on the stack
+    field frames int    # how many with and let frames are open (--debug)
 end
 
 # A word's code.
@@ -79814,7 +79849,6 @@ inline :asm pf-cfi-out [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4008]
 inline :asm pf-cfi-size [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4010] } ;       # the bytes of the FDE's instructions so far
 inline :asm pf-cfi-pend [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4018] } ;       # the bytes on the db line being written
 inline :asm pf-rows [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4020] } ;       # the rows (PfRow)
-inline :asm pf-cfa [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4028] } ;       # two frames (PfCfa)
 inline :asm pf-dwn [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4100] } ;       # the crash handler's names of the words, by number: their
                                         # bytes as a db gives them (a buffer of Text)
 inline :asm pf-subs [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4118] } ;       # the words' code (a buffer of PfSub)
@@ -80538,6 +80572,7 @@ word pf-cfi-change
                 k 1 + k!
             end
         end
+        fr.frames@ to.frames@ dw-cfa-frames
     end
 end
 
@@ -80546,9 +80581,9 @@ end
 # each row's change after a DW_CFA_advance_loc4 from the last one that
 # changed the frame.
 word pf-cfi-rows
-    pf-cfa as PfCfa dup 1 PfCfa.[]
+    dw-cfas as PfCfa dup 1 PfCfa.[]
     let first last cur:PfCfa to:PfCfa in
-        7 cur.reg! 8 cur.off! 0 cur.undef! -1 cur.pro! 0 cur.pushed!
+        7 cur.reg! 8 cur.off! 0 cur.undef! -1 cur.pro! 0 cur.pushed! 0 cur.frames!
         first first
         let r loc in
             while r last < do
@@ -80569,6 +80604,7 @@ word pf-cfi-rows
                         else
                             row.pro@ to.pro! row.pushed@ to.pushed!
                         end
+                        row.frames@ to.frames!
                     end
                     # (the change counted first: a row that changes nothing
                     # is left out)
@@ -80729,7 +80765,7 @@ word pf-dw-line
     let a n in
         pf-dw @ 0 == if ret end
         a n "%line " starts? not if ret end
-        0 dw-at!
+        0 dw-at! 0 dw-see-at!
         a n '"' oa-chr
         let q in
             q 0 < if ret end
@@ -80794,7 +80830,7 @@ word pf-dw-label
                     pf-subs dup OaBuf.n@ PfSub.size + OaBuf.n!
                 end
             end
-            pf-cfile -1 ! 0 dw-at!
+            pf-cfile -1 ! 0 dw-at! 0 dw-see-at!
         end
     end
 end
@@ -80865,19 +80901,19 @@ word pf-dw-out
             while s pf-subs OaBuf.n@ < do
                 pf-subs OaBuf.a@ s +
                 let e:PfSub in
-                    lines if s PfSub.size / 1 + dw-inlines? else 0 end
+                    lines if s PfSub.size / 1 + dup dw-inlines? swap dw-sees? or else 0 end
                     let inl in
                     "    db " type inl if 6 else 3 end put-dec ", " type pf-dwn OaBuf.a@ as Text e.word@ Text.[] text-of type ", 0" say
                     "    dq " type e.label@ pf-id-name type ", " type
                     e.end@ dup 0 < if drop "..@l2pf_end" else pf-id-name end type
                     " - " type e.label@ pf-id-name say
-                    inl if s PfSub.size / 1 + dw-inlined end
+                    inl if s PfSub.size / 1 + dw-children end
                     end
                 end
                 s PfSub.size + s!
             end
         end
-        dw-functions
+        lines if dw-functions dw-types end
         "    db 0" say
         "..@l2dw_info_end:" say
         # (1: the unit with lines, 2: without (producer, language, low_pc,
@@ -80889,7 +80925,7 @@ word pf-dw-out
         "    db 2, 17, 1, 37, 8, 19, 5, 17, 1, 18, 7, 0, 0" say
         "    db 3, 46, 0, 3, 8, 17, 1, 18, 7, 63, 25, 0, 0" type
         # (then the inlined macros', see dw-abbrevs)
-        dw-fns @ if nl dw-abbrevs "    db 0" say else ", 0" say end
+        dw-fns @ dw-nspans or if nl dw-abbrevs "    db 0" say else ", 0" say end
         lines not if ret end
         "section .debug_line progbits noalloc noexec nowrite align=1" say
         "..@l2dw_line:" say
@@ -81051,8 +81087,8 @@ word frame-table
                     on 0 !
                     ni 1 + PfRow.size * halloc pf-rows swap !
                     ni if ni 1 - pf-item PfItem.line@ 1 + else 0 end
-                    0 0 -3 -1 -1 0 src src
-                    let tend nx count last lalt lpro lpushed from p in
+                    0 0 -3 -1 -1 0 0 src src
+                    let tend nx count last lalt lpro lpushed lframes from p in
                         0
                         let i in
                             while p src size + < do
@@ -81086,6 +81122,7 @@ word frame-table
                                     end
                                     code if
                                         state last != alt lalt != or lp lpro != or lpu lpushed != or
+                                        dw-frames lframes != or
                                     else 0 end
                                     if
                                         from p from - pf-emit
@@ -81094,15 +81131,22 @@ word frame-table
                                         pf-rows @ as PfRow count PfRow.[]
                                         let row:PfRow in
                                             state row.dist! alt row.alt! lp row.pro! lpu row.pushed!
+                                            dw-frames dup row.frames! lframes!
                                         end
                                         count 1 + count!
                                         state last! alt lalt! lp lpro! lpu lpushed!
+                                    end
+                                    code if dw-span? else 0 end if
+                                        from p from - pf-emit
+                                        p from!
+                                        dw-span-here 1 dw-span-new!
                                     end
                                     code if pf-dw-row? else 0 end if
                                         from p from - pf-emit
                                         p from!
                                         pf-dw-row
                                     end
+                                    0 dw-span-new!
                                     next p!
                                     i 1 + tend == if
                                         from p from - pf-emit

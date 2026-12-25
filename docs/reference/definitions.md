@@ -159,6 +159,11 @@ register is moved with `movq`); `rsp`, `rbp`, `r12` and `r13` are the compiler's
 An operand may name its kind before the register, `a:float:xmm0`; either may be
 left out: `a:X` is a register when X names one and a kind otherwise (`x:ptr`: a
 cell not loaded, of kind ptr). A kind here is kept and not checked.
+An operand of a kind of two cells in an xmm register is both of them, a vector of 128 bits
+(`:asm v4f+ [*, x:v4f:xmm1 | y:v4f:xmm0] -> [* | z:v4f:xmm1] { addps xmm1, xmm0 } ;`):
+the cell on top is the register's low half, and it is moved with `movups`. It counts as
+two inputs or outputs, and as an output it is written with a register, not by an input's
+name alone.
 The compiler writes the loads and the stores, and the declaration is the word's
 stack effect (an effect comment above it must agree with it, as `#f+` does; it
 may follow with an `R:` effect, but has no `...` and no `||` alternatives).
@@ -194,7 +199,8 @@ after `w_NAME`: the body without the loads and the stores. The registers the
 body changes are read from its code. An xmm operand
 stays in an xmm register when it is a double the compiler keeps in one (below);
 else it travels in a general register the compiler picks (one the body does not
-name) and is moved to and from its xmm register around the body. A call is made this way when the word
+name) and is moved to and from its xmm register around the body. A vector stays in
+an xmm register too. A call is made this way when the word
 loads at most 6 inputs, leaves at most one new value, and its body leaves `rbx`
 and `r14` alone; otherwise it is called as any `:asm` word. The body may use the
 native stack for room of its own (`sub rsp, 32`, `[rsp + 8]` in it, `lea` or `mov`

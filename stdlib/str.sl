@@ -114,6 +114,101 @@ word trim
     ltrim rtrim
 end
 
+#__str_find [*, s:ptr, n:int, sub:ptr, m:int | start:int] -> [* | index:int]
+# The index of the first occurrence of the m bytes at sub (two at least) at
+# start or after it, or -1; start is 0 to n - m.  Sixteen places at a time:
+# those whose first and last bytes are sub's are compared whole.
+:asm __str_find [*, s:ptr:rdi, n:int:rcx, sub:ptr:rsi, m:int:rdx | start:int:rax] -> [* | index:int:rax] {
+    mov r8, rdi
+    mov r10, rdi
+    add r10, rcx
+    sub r10, rdx           ; the last place
+    add rdi, rax           ; the places looked at
+    movzx eax, byte [rsi]
+    lea rcx, [rdi + 15]
+    cmp rcx, r10
+    ja .few
+    movzx ecx, byte [rsi + rdx - 1]
+    movd xmm1, eax
+    movd xmm2, ecx
+    punpcklbw xmm1, xmm1
+    punpcklbw xmm2, xmm2
+    punpcklwd xmm1, xmm1
+    punpcklwd xmm2, xmm2
+    pshufd xmm1, xmm1, 0
+    pshufd xmm2, xmm2, 0
+.block:
+    movdqu xmm0, [rdi]
+    movdqu xmm3, [rdi + rdx - 1]
+    pcmpeqb xmm0, xmm1
+    pcmpeqb xmm3, xmm2
+    pand xmm0, xmm3
+    pmovmskb r9d, xmm0
+    test r9d, r9d
+    jnz .places
+.next:
+    add rdi, 16
+    lea rax, [rdi + 15]
+    cmp rax, r10
+    jbe .block
+    cmp rdi, r10
+    ja .none
+    lea rdi, [r10 - 15]    ; the last sixteen, some of them seen before
+    jmp .block
+.few:
+    ; fewer than sixteen places: those with the first byte, one by one
+    mov rcx, r10
+    sub rcx, rdi
+    xor r9d, r9d
+.few_next:
+    cmp byte [rdi + rcx], al
+    jne .few_not
+    bts r9d, ecx
+.few_not:
+    dec rcx
+    jns .few_next
+    test r9d, r9d
+    jz .none
+.places:
+    bsf r11d, r9d
+    add r11, rdi
+    mov ecx, 8
+    cmp rdx, 8
+    jb .bytes
+.cells:
+    mov rax, [r11 + rcx - 8]
+    cmp rax, [rsi + rcx - 8]
+    jne .not
+    add rcx, 8
+    cmp rcx, rdx
+    jb .cells
+    mov rax, [r11 + rdx - 8]
+    cmp rax, [rsi + rdx - 8]
+    jne .not
+.found:
+    mov rax, r11
+    sub rax, r8
+    jmp .done
+.bytes:
+    mov rcx, rdx
+.byte:
+    movzx eax, byte [r11 + rcx - 1]
+    cmp al, [rsi + rcx - 1]
+    jne .not
+    dec rcx
+    jnz .byte
+    jmp .found
+.not:
+    lea eax, [r9 - 1]
+    and r9d, eax           ; the next place
+    jnz .places
+    jmp .next
+.none:
+    mov rax, -1
+.done:
+}
+;
+
 #index_of_from [*, addr:ptr, len:int, sub_addr:ptr, sub_len:int | start:int] -> [* | index:int]
 # The index of the first occurrence of sub at or after start, or -1.  An
 # empty sub is found at start itself (when start is within the string).
@@ -121,16 +216,12 @@ word index_of_from
     with s n sub m start in
         start @ 0 < start @ n @ > or if -1 ret end
         m @ 0 == if start @ ret end
-        start @
-        begin
-            # the next place where sub's first byte occurs
-            s @ over + n @ 2 pick - sub @ c@ index_of_byte
-            dup 0 < if 2drop -1 ret end
-            +
-            dup n @ m @ - > if drop -1 ret end
-            s @ over + sub @ m @ memeq if ret end
-            1 +
-        again
+        n @ m @ - start @ < if -1 ret end
+        m @ 1 == if
+            s @ start @ + n @ start @ - sub @ c@ index_of_byte
+            dup 0 >= if start @ + end ret
+        end
+        s @ n @ sub @ m @ start @ __str_find
     end
 end
 
@@ -143,11 +234,13 @@ word index_of 0 index_of_from end
 word last_index_of
     with s n sub m in
         m @ n @ > if -1 ret end
-        n @ m @ -
+        m @ 0 == if n @ ret end
+        # the places from the last on: those of sub's first byte
+        n @ m @ - 1 +
         begin
+            s @ swap sub @ c@ last_index_of_byte
             ?ret
             s @ over + sub @ m @ memeq if ret end
-            1 -
         again
     end
 end
@@ -158,16 +251,46 @@ word contains? index_of 0 >= end
 
 #count_byte [*, addr:ptr, len:int | byte:byte] -> [* | n:int]
 # The number of occurrences of the byte in the string.
-word count_byte
-    0 with s n c count in
-        begin
-            s @ n @ c @ index_of_byte
-            dup 0 < if drop count @ ret end
-            1 + dup s @ + s swap ! n @ swap - n swap !
-            count count @ 1 + !
-        again
-    end
-end
+:asm count_byte [*, addr:ptr:rsi, len:int:rcx | byte:byte:rax] -> [* | n:int:rdx] {
+    xor edx, edx
+    cmp rax, 255
+    ja .done               ; not a byte value: none
+    cmp rcx, 16
+    jl .bytes
+    movd xmm1, eax         ; the byte, sixteen times
+    punpcklbw xmm1, xmm1
+    punpcklwd xmm1, xmm1
+    pshufd xmm1, xmm1, 0
+    pxor xmm2, xmm2        ; the two halves' counts
+    pxor xmm3, xmm3
+.blocks:
+    movdqu xmm0, [rsi]
+    pcmpeqb xmm0, xmm1     ; -1 for each
+    pxor xmm4, xmm4
+    psubb xmm4, xmm0
+    psadbw xmm4, xmm3
+    paddq xmm2, xmm4
+    add rsi, 16
+    sub rcx, 16
+    cmp rcx, 16
+    jge .blocks
+    movhlps xmm3, xmm2
+    paddq xmm2, xmm3
+    movq rdx, xmm2
+.bytes:
+    test rcx, rcx
+    jle .done
+.byte:
+    xor edi, edi
+    cmp al, [rsi]
+    sete dil
+    add rdx, rdi
+    inc rsi
+    dec rcx
+    jnz .byte
+.done:
+}
+;
 
 #count_of [*, addr:ptr, len:int, sub_addr:ptr | sub_len:int] -> [* | n:int]
 # The number of non-overlapping occurrences of sub (0 for an empty sub).
@@ -290,17 +413,63 @@ word str_cat
     end
 end
 
+#__ascii_flip [*, addr:ptr, len:int | first:byte] -> [*]
+# Turns the letters first to first + 25 ('A' or 'a') to the other case, in
+# place.
+:asm __ascii_flip [*, addr:ptr:rdi, len:int:rcx | first:byte:rax] -> [*] {
+    cmp rcx, 16
+    jl .bytes
+    ; a byte moved so that first is the least signed one is a letter when it
+    ; is one of the 26 least
+    mov edx, 128
+    sub edx, eax
+    movd xmm1, edx
+    punpcklbw xmm1, xmm1
+    punpcklwd xmm1, xmm1
+    pshufd xmm1, xmm1, 0
+    mov edx, 0x9a9a9a9a    ; -128 + 26
+    movd xmm2, edx
+    pshufd xmm2, xmm2, 0
+    mov edx, 0x20202020
+    movd xmm3, edx
+    pshufd xmm3, xmm3, 0
+.blocks:
+    movdqu xmm0, [rdi]
+    movdqa xmm4, xmm0
+    paddb xmm4, xmm1
+    movdqa xmm5, xmm2
+    pcmpgtb xmm5, xmm4
+    pand xmm5, xmm3
+    pxor xmm0, xmm5
+    movdqu [rdi], xmm0
+    add rdi, 16
+    sub rcx, 16
+    cmp rcx, 16
+    jge .blocks
+.bytes:
+    test rcx, rcx
+    jle .done
+.byte:
+    movzx edx, byte [rdi]
+    sub edx, eax
+    cmp edx, 26
+    jae .next
+    xor byte [rdi], 32
+.next:
+    inc rdi
+    dec rcx
+    jnz .byte
+.done:
+}
+;
+
 #to_upper! [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # Turns the ASCII letters of the string to upper case, in place.
-word to_upper!
-    2dup for dup c@ char_upper over swap c! 1 + end drop
-end
+word to_upper! 2dup 'a' __ascii_flip end
 
 #to_lower! [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # Turns the ASCII letters of the string to lower case, in place.
-word to_lower!
-    2dup for dup c@ char_lower over swap c! 1 + end drop
-end
+word to_lower! 2dup 'A' __ascii_flip end
 
 #to_upper [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # A copy of the string with its ASCII letters in upper case.
@@ -354,22 +523,44 @@ end
 # An unsigned number written in base 2 to 36 (letters in either case for
 # digits past 9).  ok is 0 (and value 0) when the string is empty, holds
 # anything but digits, or the number does not fit in 64 bits.
-word parse_base
-    0 with s n base v in
-        n @ 0 == base @ 2 < or base @ 36 > or if 0 0 ret end
-        n @ for
-            s @ n @ r@ - + c@ __digit_value
-            dup base @ >= if drop 0 0 ret end
-            # v * base + digit must fit in 64 bits
-            v @ base @ um* nip 0 != if drop 0 0 ret end
-            v @ base @ *
-            2dup + over u< if 2drop 0 0 ret end
-            + v swap !
-        end
-        v @ 1
-    end
-end
-wrapping
+:asm parse_base [*, addr:ptr:rsi, len:int:rcx | base:int:r8] -> [*, value:int:rax | ok:flag:rdi] {
+    xor eax, eax
+    xor edi, edi
+    test rcx, rcx
+    jz .done
+    lea rdx, [r8 - 2]
+    cmp rdx, 34            ; base 2 to 36
+    ja .done
+    test rcx, rcx
+    jl .ok
+.next:
+    movzx edx, byte [rsi]
+    lea r9d, [rdx - 48]
+    cmp r9d, 10
+    jb .digit
+    or edx, 32
+    lea r9d, [rdx - 97]
+    cmp r9d, 26
+    jae .bad
+    add r9d, 10
+.digit:
+    cmp r9, r8
+    jae .bad
+    mul r8                 ; value * base + digit must fit in 64 bits
+    jc .bad
+    add rax, r9
+    jc .bad
+    inc rsi
+    dec rcx
+    jnz .next
+.ok:
+    mov edi, 1
+    jmp .done
+.bad:
+    xor eax, eax
+.done:
+}
+;
 
 #__base_prefix [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | base:int]
 # Reads a 0x, 0b or 0o prefix (either case) followed by at least one more
@@ -471,13 +662,13 @@ word int>hex 16 int>base end
 #int>str [* | n] -> [*, addr:ptr | len:int]
 # n in signed decimal, as int>base.
 word int>str
+    __str_num_buf swap                  # buf n
     dup 0 < if
-        neg 10 int>base
-        swap 1 - swap 1 +
-        over 45 c!
+        over 45 c! neg over 1 +
     else
-        10 int>base
+        over
     end
+    swap 10 0 uint>buf over -
 end
 wrapping
 
@@ -490,34 +681,91 @@ wrapping
 # A byte that does not start a well-formed sequence (a continuation byte,
 # an overlong form, a surrogate, a value past U+10FFFF, a sequence cut
 # short) gives U+FFFD (65533) and size 1; no bytes give -1 and 0.
-word utf8_decode
-    with s n in
-        n @ 0 == if -1 0 ret end
-        s @ c@
-        dup 128 < if 1 ret end
-        # the bits of the first byte, the length, the smallest value allowed
-        dup 224 band 192 == if
-            31 band 2 128
-        elif dup 240 band 224 == if
-            15 band 3 2048
-        elif dup 248 band 240 == if
-            7 band 4 65536
-        else
-            drop 65533 1 ret
-        end
-        with cp size least in
-            size @ n @ > if 65533 1 ret end
-            size @ 1 - for
-                s @ size @ r@ - + c@
-                dup 192 band 128 != if drop 65533 1 ret end
-                63 band cp @ 6 shl bor cp swap !
-            end
-            cp @ least @ < cp @ 1114111 > or
-            cp @ 55296 >= cp @ 57343 <= and or if 65533 1 ret end
-            cp @ size @
-        end
-    end
-end
+:asm utf8_decode [*, addr:ptr:rsi | len:int:rcx] -> [*, cp:int:rax | size:int:rdx] {
+    test rcx, rcx
+    jz .none
+    movzx eax, byte [rsi]
+    mov edx, 1
+    cmp eax, 128
+    jb .done
+    cmp eax, 0xc2          ; a continuation byte, or a start only of overlong forms
+    jb .bad
+    cmp eax, 0xe0
+    jae .three
+    cmp rcx, 2
+    jl .bad
+    movzx r8d, byte [rsi + 1]
+    and eax, 31
+    xor r8d, 128           ; (a continuation byte: its six bits)
+    cmp r8d, 64
+    jae .bad
+    shl eax, 6
+    or eax, r8d
+    mov edx, 2
+    jmp .done
+.three:
+    cmp eax, 0xf0
+    jae .four
+    cmp rcx, 3
+    jl .bad
+    movzx r8d, byte [rsi + 1]
+    movzx r9d, byte [rsi + 2]
+    and eax, 15
+    xor r8d, 128
+    xor r9d, 128
+    mov edi, r8d
+    or edi, r9d
+    cmp edi, 64
+    jae .bad
+    shl eax, 6
+    or eax, r8d
+    shl eax, 6
+    or eax, r9d
+    cmp eax, 0x800
+    jb .bad
+    lea edi, [rax - 0xd800]
+    cmp edi, 0x800         ; a surrogate
+    jb .bad
+    mov edx, 3
+    jmp .done
+.four:
+    cmp eax, 0xf8
+    jae .bad
+    cmp rcx, 4
+    jl .bad
+    movzx r8d, byte [rsi + 1]
+    movzx r9d, byte [rsi + 2]
+    movzx r10d, byte [rsi + 3]
+    and eax, 7
+    xor r8d, 128
+    xor r9d, 128
+    xor r10d, 128
+    mov edi, r8d
+    or edi, r9d
+    or edi, r10d
+    cmp edi, 64
+    jae .bad
+    shl eax, 6
+    or eax, r8d
+    shl eax, 6
+    or eax, r9d
+    shl eax, 6
+    or eax, r10d
+    lea edi, [rax - 0x10000]
+    cmp edi, 0x100000      ; an overlong form, or past U+10FFFF
+    jae .bad
+    mov edx, 4
+    jmp .done
+.none:
+    mov rax, -1
+    xor edx, edx
+    jmp .done
+.bad:
+    mov eax, 65533
+    mov edx, 1
+.done:
+}
+;
 
 #utf8_next [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | cp:int]
 # Decodes the first code point (see utf8_decode) and steps past it: the
@@ -534,7 +782,14 @@ end
 # The number of code points (each malformed byte counts as one).
 word utf8_count
     0 -rot
-    while dup 0 > do utf8_next drop rot 1 + -rot end
+    while dup 0 > do
+        # eight ASCII bytes are eight code points
+        dup 8 >= if over @ 0x8080808080808080 band 0 == else 0 end if
+            8 - swap 8 + swap rot 8 + -rot
+        else
+            utf8_next drop rot 1 + -rot
+        end
+    end
     2drop
 end
 
@@ -542,10 +797,14 @@ end
 # 1 when the bytes are well-formed UTF-8.
 word utf8_valid?
     while dup 0 > do
-        2dup utf8_decode
-        with cp size in
-            cp @ 65533 == size @ 1 == and if 2drop 0 ret end
-            swap size @ + swap size @ -
+        dup 8 >= if over @ 0x8080808080808080 band 0 == else 0 end if
+            8 - swap 8 + swap
+        else
+            2dup utf8_decode
+            with cp size in
+                cp @ 65533 == size @ 1 == and if 2drop 0 ret end
+                swap size @ + swap size @ -
+            end
         end
     end
     2drop 1
@@ -726,17 +985,38 @@ end
 
 #strcasecmp [*, a:ptr, alen:int, b:ptr | blen:int] -> [* | n:int]
 # strcmp ignoring the case of ASCII letters: negative, 0 or positive.
-word strcasecmp
-    with a an b bn in
-        an @ bn @ min 0
-        while 2dup > do
-            a @ over + c@ char_lower b @ 2 pick + c@ char_lower -
-            dup if nip nip ret end
-            drop 1 +
-        end
-        2drop an @ bn @ -
-    end
-end
+:asm strcasecmp [*, a:ptr:rsi, alen:int:rcx, b:ptr:rdi | blen:int:rdx] -> [* | n:int:rax] {
+    mov r8, rcx
+    cmp rdx, rcx
+    cmovl r8, rdx          ; the shorter length
+    test r8, r8
+    jle .lengths
+    xor r9d, r9d
+.next:
+    movzx eax, byte [rsi + r9]
+    movzx r10d, byte [rdi + r9]
+    cmp eax, r10d
+    je .same
+    lea r11d, [rax - 65]
+    cmp r11d, 26
+    lea r11d, [rax + 32]
+    cmovb eax, r11d
+    lea r11d, [r10 - 65]
+    cmp r11d, 26
+    lea r11d, [r10 + 32]
+    cmovb r10d, r11d
+    sub rax, r10
+    jnz .done
+.same:
+    inc r9
+    cmp r9, r8
+    jb .next
+.lengths:
+    mov rax, rcx
+    sub rax, rdx
+.done:
+}
+;
 
 #streq_ci [*, a:ptr, alen:int, b:ptr | blen:int] -> [* | flag:flag]
 # 1 when the strings are equal ignoring the case of ASCII letters.
@@ -745,25 +1025,43 @@ word streq_ci
     strcasecmp 0 ==
 end
 
+#__str_ws [*, p:ptr, end:ptr | space:flag] -> [* | p:ptr]
+# The first byte at p or after it that is white space (is_space?), for a
+# space of 1, or is not, for 0; end when there is none.
+:asm __str_ws [*, p:ptr:rsi, end:ptr:rdx | space:flag:rdi] -> [* | q:ptr:rsi] {
+.next:
+    cmp rsi, rdx
+    jae .done
+    movzx eax, byte [rsi]
+    xor ecx, ecx
+    lea r8d, [rax - 9]
+    cmp r8d, 5
+    setb cl
+    cmp eax, 32
+    sete al
+    or cl, al
+    cmp ecx, edi
+    je .done
+    inc rsi
+    jmp .next
+.done:
+}
+;
+
 #split_ws [*, addr:ptr | len:int] -> [* | sl:ptr]
 # The fields of the string between runs of white space (is_space?), none
 # empty, as a string list of parts of it (free it with strlist_free).
 word split_ws
-    with a n in
-        strlist_new 0
-        while dup n @ < do
-            a @ over + c@ is_space? if
-                1 +
-            else
-                dup
-                while dup n @ < if a @ over + c@ is_space? not else 0 end do 1 + end
-                with start stop in
-                    a @ start @ + stop @ start @ - strlist_push
-                    stop @
-                end
-            end
-        end
-        drop
+    over +                              # a end
+    strlist_new
+    with a end_ sl in
+        begin
+            a @ end_ @ 0 __str_ws dup end_ @ >= if drop break end
+            dup end_ @ 1 __str_ws       # a field's start and end
+            dup a swap !
+            over - sl @ -rot strlist_push sl swap !
+        again
+        sl @
     end
 end
 
@@ -835,7 +1133,7 @@ end
 word pad_left
     with a n w c in
         w @ n @ max 1 + strbuf_new
-        w @ n @ - 0 max for c @ strbuf_append_char end
+        w @ n @ - c @ _strbuf_fill
         a @ n @ strbuf_append strbuf_detach
     end
 end
@@ -847,15 +1145,9 @@ word pad_right
     with a n w c in
         w @ n @ max 1 + strbuf_new
         a @ n @ strbuf_append
-        w @ n @ - 0 max for c @ strbuf_append_char end
+        w @ n @ - c @ _strbuf_fill
         strbuf_detach
     end
-end
-
-#__str_spaces [*, sb:ptr, byte:byte | n:int] -> [* | sb:ptr]
-# Appends n copies of the byte.
-word __str_spaces
-    with c n in n @ for c @ strbuf_append_char end end
 end
 
 #__str_line [*, addr:ptr, len:int | i:int] -> [* | n:int]
@@ -869,10 +1161,11 @@ end
 #__str_blank? [*, addr:ptr | len:int] -> [* | flag:flag]
 # 1 when the bytes are only spaces, tabs and carriage returns (or none).
 word __str_blank?
-    1 swap upto
-        2 pick + c@ dup 32 == over 9 == or swap 13 == or and
+    for
+        dup c@ dup 32 == over 9 == or swap 13 == or not if drop 0 ret end
+        1 +
     end
-    nip
+    drop 1
 end
 
 #indent [*, addr:ptr, len:int | n:int] -> [*, addr:ptr | len:int]
@@ -886,7 +1179,7 @@ word indent
             while i @ len @ < do
                 a @ len @ i @ __str_line
                 with ln in
-                    a @ i @ + ln @ __str_blank? not if sb @ 32 k @ 0 max __str_spaces drop end
+                    a @ i @ + ln @ __str_blank? not if sb @ k @ 32 _strbuf_fill drop end
                     # the line and its newline (when it has one)
                     sb @ a @ i @ + ln @ i @ + 1 + len @ min i @ - strbuf_append drop
                     i i @ ln @ + 1 + !
@@ -978,7 +1271,21 @@ end
 word str_escape
     with a n in
         n @ 2 * 1 + strbuf_new
-        n @ upto a @ swap + c@ __str_esc_byte end
+        # the bytes that stay, a run at a time
+        0
+        while dup n @ < do
+            # (of 64 at most: 127 is a control byte here too, and looked for
+            # in the run)
+            a @ over + n @ 2 pick - 64 min 2dup _plain_len
+            nip 2dup 127 index_of_byte dup 0 >= if nip else drop end
+            nip over +
+            with i j in
+                a @ i @ + j @ i @ - strbuf_append
+                j @ n @ < if a @ j @ + c@ __str_esc_byte end
+                j @ 1 +
+            end
+        end
+        drop
         strbuf_detach
     end
 end
@@ -993,11 +1300,13 @@ word str_unescape
         n @ 1 + strbuf_new 0 1
         with sb i ok in
             while i @ n @ < ok @ and do
-                a @ i @ + c@
-                dup 92 != if
-                    sb @ swap strbuf_append_char drop i 1 +!
+                # the bytes before the next backslash, a run at a time
+                a @ i @ + n @ i @ - 2dup 92 index_of_byte
+                dup if
+                    dup 0 < if drop else nip end
+                    dup i swap +! sb @ -rot strbuf_append drop
                 else
-                    drop i @ 1 + n @ >= if
+                    2drop drop i @ 1 + n @ >= if
                         ok 0 !
                     else
                         a @ i @ + 1 + c@ match

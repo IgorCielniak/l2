@@ -563,8 +563,11 @@ word env_lookup
         begin
             e @ @ dup 0 == if drop 0 0 0 ret end
             with s in
-                # "NAME=value": the name, then '='
-                s @ na @ nl @ memeq if
+                # "NAME=value": the name, then '=' (a byte at a time: the
+                # variable may be shorter than the name)
+                0
+                while dup nl @ < if s @ over + c@ na @ 2 pick + c@ == else 0 end do 1 + end
+                nl @ >= if
                     s @ nl @ + c@ 61 == if
                         s @ nl @ + 1 + dup strlen 1 ret
                     end

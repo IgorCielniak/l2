@@ -7,6 +7,12 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- The heap keeps its free blocks in lists by size: `halloc` and `hfree` take half to a third of the time, and no longer more with many free blocks of other sizes (random sizes, 20,000 blocks: 190 -> 60 ns a pair); `hrealloc` in place half. Programs with blocks of mixed sizes need up to a fourth less memory.
+- Fixed: a `const` whose value is another const's name was taken for a float by the kind warnings.
+- Numbers are written faster: `int>str`, `int>hex`, `uint>buf` and `strbuf_append_uint` take a sixth to a sixteenth of the time (12 ns for 5 digits), `strbuf_append_int` and `parse_int` half to a third. So do the string words: `index_of`, `contains?`, `replace`, `count_byte`, `last_index_of`, `split`, `lines`, `to_upper`, `to_lower`, `strcasecmp`, `indent`, `utf8_count`, `utf8_valid?`; `json_parse` and `json_emit` take half the time.
+- Fixed: `int>str` of a negative number wrote its `-` over the last digit of the thread's last `uint>str`.
+- Fixed: `getenv` and `env_lookup` could read past the end of the environment for a name of 8 bytes or more.
+- The block memory words work 16 bytes at a time: `memmove` to a higher overlapping address (an insert at the start of an array) takes a tenth of the time, `memcpy` of 64 to 500 bytes half, `index_of_byte` a fourth to a twentieth (a line's end in a text), `strlen` a fourth, `memcmp` and `memeq` two thirds.
 - `-O3`: a word that calls `halloc`, `alloc`, `die`, `qcall` or anything that calls them gets its arguments in registers too (98 % of l2s's words, 82 % before): l2s and lev are 6 % smaller.
 - `-O3`: values of a word's frame that do not live at once share its cells (smaller frames, 2 % less code). Fixed: a cell changed in place (`p @ n + ... p !`) could read `n` after its register was taken by a value made between, in words with more values than registers.
 - `--live` works in containers: its thread is made with descriptors of its

@@ -3166,7 +3166,9 @@ word lg-const
             elif tok @ c@ '\'' == if
                 1 char-value 0
             else
-                parse-number if 1 swap else drop pv-const-text ft-ev 2 ! 16 tok @ c@ dup '&' != swap '{' != and end 0
+                parse-number if 1 swap 0 else drop pv-const-text ft-ev 2 ! 16 tok @ c@ dup '&' != swap '{' != and
+                    # (n: 1 for a word, whose value's kind is not known here)
+                    parse-float nip 0 == end
             end
             e.body_x@ 47 shr tok-column file @
             let k v n l c f in

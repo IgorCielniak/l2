@@ -12606,6 +12606,17 @@ word ir_sse_mnem?
         ["cvtsi2ss"] => 1 ["cvttsd2si"] => 1 ["cvttss2si"] => 1 ["cvtsd2si"] => 1 ["cvtss2si"] => 1
         ["cvtsd2ss"] => 1 ["cvtss2sd"] => 1 ["roundsd"] => 1 ["roundss"] => 1 ["pxor"] => 1
         ["unpcklpd"] => 1 ["movmskpd"] => 1
+        # the integer ones (SSE2)
+        ["movdqu"] => 1 ["movdqa"] => 1 ["movhlps"] => 1 ["movlhps"] => 1 ["pmovmskb"] => 1
+        ["pshufd"] => 1 ["pshuflw"] => 1 ["pshufhw"] => 1 ["punpcklbw"] => 1 ["punpcklwd"] => 1
+        ["punpckldq"] => 1 ["punpcklqdq"] => 1 ["punpckhbw"] => 1 ["punpckhwd"] => 1
+        ["punpckhdq"] => 1 ["punpckhqdq"] => 1 ["pcmpeqb"] => 1 ["pcmpeqw"] => 1 ["pcmpeqd"] => 1
+        ["pcmpgtb"] => 1 ["pcmpgtw"] => 1 ["pcmpgtd"] => 1 ["pand"] => 1 ["pandn"] => 1 ["por"] => 1
+        ["paddb"] => 1 ["paddw"] => 1 ["paddd"] => 1 ["paddq"] => 1 ["psubb"] => 1 ["psubw"] => 1
+        ["psubd"] => 1 ["psubq"] => 1 ["psadbw"] => 1 ["pmuludq"] => 1 ["pmullw"] => 1
+        ["pmaddwd"] => 1 ["pminub"] => 1 ["pmaxub"] => 1 ["packuswb"] => 1 ["packsswb"] => 1
+        ["pslldq"] => 1 ["psrldq"] => 1 ["psllw"] => 1 ["pslld"] => 1 ["psllq"] => 1 ["psrlw"] => 1
+        ["psrld"] => 1 ["psrlq"] => 1 ["psraw"] => 1 ["psrad"] => 1
         [_] => 0
     end
 end

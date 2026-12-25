@@ -177,44 +177,25 @@ end
 # Appends a non-negative n in decimal.
 #strbuf_append_digits [*, sb:ptr | n] -> [* | sb:ptr]
 word strbuf_append_digits
-    # the number of digits (powers of 10 up to n: 19 at most), room for
-    # them all at once, then the digits from the last
-    1 10
-    while 2 pick over >= 2 pick 19 < and do
-        10 * swap 1 + swap
-    end
-    drop
-    with sb n d in
-        sb @ d @ strbuf_reserve
-        dup strbuf_data over strbuf_len + d @ +
-        n @ swap
-        d @ for
-            1 - swap dup 10 / tuck 10 * - 48 +
-            2 pick swap c! swap
-        end
-        2drop
+    # room for the digits all at once, then written in their place
+    dup _dec_len
+    with n d in
+        d @ strbuf_reserve
+        dup strbuf_data over strbuf_len + n @ 10 0 uint>buf drop
         dup 8 + over strbuf_len d @ + !
     end
 end
-wrapping
 
 #strbuf_append_int [*, sb:ptr | n] -> [* | sb:ptr]
 # Appends n in decimal.
 word strbuf_append_int
-    dup 0 < if
-        swap 45 strbuf_append_char swap
-        # Negate the quotient and the last digit separately, so the most
-        # negative number works too.
-        dup 10 / neg dup 0 > if
-            rot swap strbuf_append_digits swap
-        else
-            drop
-        end
-        10 % neg 48 + strbuf_append_char
-    else
-        strbuf_append_digits
-    end
+    # (the most negative number is its own negation: its digits as an
+    # unsigned one)
+    dup 0 < if swap 45 strbuf_append_char swap neg end
+    strbuf_append_digits
 end
+wrapping
+
 #strbuf_append_uint [*, sb:ptr | n] -> [* | sb:ptr]
 # Appends the unsigned n in decimal.
 word strbuf_append_uint
@@ -266,6 +247,73 @@ word strbuf_append_le
     end
 end
 
+#_plain_len [*, addr:ptr | len:int] -> [* | n:int]
+# How many of the len bytes at addr come before the first one a quoted
+# string escapes: a double quote, a backslash or a control byte (below 32).
+:asm _plain_len [*, addr:ptr:rdi | len:int:rcx] -> [* | n:int:rax] {
+    xor eax, eax           ; the bytes looked at
+    test rcx, rcx
+    jle .done
+    mov edx, 0x1f1f1f1f
+    movd xmm1, edx
+    pshufd xmm1, xmm1, 0
+    mov edx, 0x22222222
+    movd xmm2, edx
+    pshufd xmm2, xmm2, 0
+    mov edx, 0x5c5c5c5c
+    movd xmm3, edx
+    pshufd xmm3, xmm3, 0
+.block:
+    lea r8, [rdi + rax]
+    mov rdx, rcx
+    sub rdx, rax
+    cmp rdx, 16
+    jae .load
+    ; fewer than sixteen left: the block may go past them, but not into
+    ; the next page
+    mov r9d, r8d
+    and r9d, 4095
+    cmp r9d, 4080
+    ja .byte
+.load:
+    movdqu xmm0, [r8]
+    movdqa xmm4, xmm0
+    pminub xmm4, xmm1
+    pcmpeqb xmm4, xmm0     ; at most 31
+    movdqa xmm5, xmm0
+    pcmpeqb xmm5, xmm2
+    por xmm4, xmm5
+    pcmpeqb xmm0, xmm3
+    por xmm4, xmm0
+    pmovmskb r9d, xmm4
+    test r9d, r9d
+    jnz .found
+    add rax, 16
+    cmp rax, rcx
+    jb .block
+    mov rax, rcx
+    jmp .done
+.found:
+    bsf r9d, r9d
+    add rax, r9
+    cmp rax, rcx
+    cmova rax, rcx
+    jmp .done
+.byte:
+    movzx edx, byte [rdi + rax]
+    cmp edx, 32
+    jb .done
+    cmp edx, 34
+    je .done
+    cmp edx, 92
+    je .done
+    inc rax
+    cmp rax, rcx
+    jb .byte
+.done:
+}
+;
+
 #strbuf_append_be [*, sb:ptr, x | nbytes:int] -> [* | sb:ptr]
 # Appends the low nbytes (1 to 8) bytes of x, the highest first.
 word strbuf_append_be
@@ -284,13 +332,22 @@ word strbuf_append_zeros
     end
 end
 
+#_strbuf_fill [*, sb:ptr, n:int | byte:byte] -> [* | sb:ptr]
+# Appends n copies of the byte (none for an n of 0 or less).
+word _strbuf_fill
+    with n c in
+        n @ 0 <= if ret end
+        n @ strbuf_reserve
+        dup strbuf_data over strbuf_len + n @ c @ memset_bytes
+        dup 8 + over strbuf_len n @ + !
+    end
+end
+
 #strbuf_pad_to [*, sb:ptr, len:int | byte:byte] -> [* | sb:ptr]
 # Appends copies of the byte until the buffer holds len bytes (nothing
 # when it holds that many already).
 word strbuf_pad_to
-    with sb n c in
-        sb @ n @ sb @ strbuf_len - 0 max for c @ strbuf_append_char end
-    end
+    with n c in dup strbuf_len n @ swap - c @ _strbuf_fill end
 end
 
 #strbuf_truncate [*, sb:ptr | len:int] -> [* | sb:ptr]

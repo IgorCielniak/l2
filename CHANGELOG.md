@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `-O3`: a loop with no call and no loop in it starts at a 32-byte boundary, so its time no longer depends on where the code before it ends (a sort, a scan of text and a match in a loop were 15 to 50 % slower at the other half of the places), and code no return is reached from (an error's message and exit) is written after a word's other code.
+- Fixed: `-O3`: the call chains of `--check-memory`, the crash handler and the profiler stopped at a word whose code follows a call that does not return.
 - `-O3`: a loop's jumps are placed off 32-byte boundaries (own assembler only), where Intel's processors before the 10th generation run them slowly: loops that had one there are 8 to 20 % faster, and their time no longer changes with unrelated code before them.
 - `-O3`: loads and stores of 1, 2 and 4 bytes (`i32@`, `u16!`, struct fields of those types) are optimized as cells' are (`r.b@ 1 - r.b!` is one `add dword [r], -1`), and shorter instructions are used for zeros, low-bit tests, masks and sign extensions: programs are 1.4 % smaller.
 - The heap keeps its free blocks in lists by size: `halloc` and `hfree` take half to a third of the time, and no longer more with many free blocks of other sizes (random sizes, 20,000 blocks: 190 -> 60 ns a pair); `hrealloc` in place half. Programs with blocks of mixed sizes need up to a fourth less memory.

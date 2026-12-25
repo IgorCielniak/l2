@@ -17523,6 +17523,63 @@ word ir_stack_calls_in_a_row
     end
 end
 
+#ir_loops_in? [*, b:IrBuilder, at:int, end:int | h:int] -> [* | flag:flag]
+# Whether the block h, in the loop written from the at-th block to before the
+# end-th, comes round to itself without passing that one's first block (a jump
+# back to a place where branches join does not make it a loop).  In a loop of
+# more than 64 blocks: 1.
+word ir_loops_in?
+    0 0 0 0
+    let b:IrBuilder at end_ h seen work:ptr n blk:IrBlock in
+        end_ at - 64 > if 1 ret end
+        b.nblocks@ 1 + 8 ir_calloc seen!
+        b.nblocks@ 1 + 8 ir_calloc work!
+        # (1: a block of the loop not reached yet)
+        end_ at 1 + - for seen b.order.data@ at r@ + 3 shl + @ 3 shl + 1 ! end
+        work h ! 1 n!
+        while n do
+            n 1 - n!
+            b.blocks@ work n 3 shl + @ IrBlock.[] blk!
+            2 for
+                blk.term@ 3 == r@ 2 == blk.term@ 2 != and or if continue end
+                r@ 2 == if blk.else_e.target@ else blk.then_e.target@ end
+                let t in
+                    t h == if seen c-free work c-free 1 ret end
+                    t 0 >= if seen t 3 shl + @ 1 == else 0 end if
+                        seen t 3 shl + 0 !
+                        work n 3 shl + t ! n 1 + n!
+                    end
+                end
+            end
+        end
+        seen c-free work c-free
+        0
+    end
+end
+
+#ir_tight_loop? [*, b:IrBuilder, heads, at:int | end:int] -> [* | flag:flag]
+# Whether the loop written from the at-th block to before the end-th has no loop
+# in it and no call: its head is placed at 32 bytes, as a processor takes its
+# instructions from windows of 32 (such a loop ran up to half slower 16 bytes
+# into one: a sort, a scan of text, a match in a loop).
+word ir_tight_loop?
+    0 0 0
+    let b:IrBuilder heads at end_ blk:IrBlock i k in
+        at i!
+        while i end_ < do
+            i at > if heads b.order.data@ i 3 shl + @ 3 shl + @ if b at end_ b.order.data@ i 3 shl + @ ir_loops_in? if 0 ret end end end
+            b.blocks@ b.order.data@ i 3 shl + @ IrBlock.[] blk!
+            0 k!
+            while k blk.insns.len@ < do
+                b.values.data@ blk.insns.data@ k 3 shl + @ IrValue.[] IrValue.kind@ dup 30 == swap 36 == or if 0 ret end
+                k 1 + k!
+            end
+            i 1 + i!
+        end
+        1
+    end
+end
+
 #ir_joined? [*, line:ptr | cond:ptr] -> [* | flag:flag]
 # Whether a processor runs the instruction of the line and a jump on the
 # condition after it as one operation: a compare, test, add, sub or and, not of
@@ -17687,7 +17744,8 @@ word ir_lower
                     e 1 + e! continue
                 end
                 L.bstart@ t 3 shl + @ L.bstart@ b.order.data@ oi_3 3 shl + @ 3 shl + @ <= if
-                    loop_head t 3 shl + 1 !
+                    # (the place of its last block, + 1)
+                    loop_head t 3 shl + oi_3 1 + !
                     # (the blocks from there to here are in it: a loop more from
                     # its head on, one less after this one)
                     in_loops t 3 shl + dup @ 1 + !
@@ -17711,8 +17769,8 @@ word ir_lower
             L.out@ FunctionEmitter.text@ StrVec.len@ from!
             L bi ir_block_label label_!
             L bi ir_place_stub
-            loop_head bi 3 shl + @ if
-                L.out@ tx-begin "    align 16" tx-append tx-string c-emit_line
+            bi ir_cold? if 0 else loop_head bi 3 shl + @ end if
+                L.out@ b loop_head oi_4 loop_head bi 3 shl + @ ir_tight_loop? if "    align 32" else "    align 16" end drop str_dup c-emit_line
             end
             L.out@ tx-begin label_ tx-cstr ":" tx-append tx-string c-emit_line
             label_ c-free
@@ -17784,7 +17842,7 @@ word ir_lower
                 L bi fused ir_emit_term
             end
             -1 L.tail_call!
-            depth if L from ir_place_jumps end
+            depth bi ir_cold? not and if L from ir_place_jumps end
             depth in_loops bi 3 shl + @ 32 shr - depth!
             oi_4 1 + oi_4!
         end
@@ -19185,8 +19243,8 @@ end
 # one of them doesn't raise). So is one without samples that only such
 # blocks go to, or that goes to such blocks only.
 word ir_cold_last
-    0 0 0 0 0 0 0 0
-    let b:IrBuilder i nb n sum bi keep heat round in
+    0 0 0 0 0 0 0
+    let b:IrBuilder i nb n sum bi heat round in
         opt-pgo @ dup 0 == if drop ret end
         16 + @ 0 == if ret end
         b.order.len@ nb!
@@ -19227,8 +19285,18 @@ word ir_cold_last
             round 1 + round!
         end
         heat ca-free
-        # (the others in their order, then these)
-        ir_vec_new keep!
+        b ir_cold_order
+    end
+end
+
+#ir_cold_order [* | b:IrBuilder] -> [*]
+# The blocks that are not cold in their order, then the cold ones.
+word ir_cold_order
+    0 0 0
+    let b:IrBuilder nb i bi in
+        b.order.len@ nb!
+        ir_vec_new
+        let keep in
         0
         while dup 2 < do
             0 i!
@@ -19242,6 +19310,50 @@ word ir_cold_last
         drop
         b.order.data@ keep @ nb 8 * memmove
         keep ir_vec_drop
+        end
+    end
+end
+
+#ir_never_return [* | b:IrBuilder] -> [*]
+# The blocks from which no return is reached (an error's message and exit) made
+# cold, and written after the others, in a word that has a return.
+word ir_never_return
+    0 0 0 0 0
+    let b:IrBuilder i nb t:IrBlock more n in
+        b.order.len@ nb!
+        nb 3 < if ret end
+        while i nb < do
+            b.blocks@ b.order.data@ i 3 shl + @ IrBlock.[] t!
+            t.term@ 3 == t.ret_mem@ 2 == and if n 1 + n! end
+            i 1 + i!
+        end
+        n 0 == if ret end
+        # (1 until a return is seen from there)
+        g_ir_cold b.nblocks@ 8 * 8 + c-zalloc !
+        0 i!
+        while i nb < do g_ir_cold @ b.order.data@ i 3 shl + @ 3 shl + 1 ! i 1 + i! end
+        1 more!
+        while more do
+            0 more!
+            nb i!
+            while i do
+                i 1 - i!
+                b.order.data@ i 3 shl + @
+                let bi in
+                    bi ir_cold? if
+                        b.blocks@ bi IrBlock.[] t!
+                        t.term@ 3 == if t.ret_mem@ 2 !=
+                        elif t.term@ 1 == if t.then_e.target@ ir_cold? not
+                        elif t.term@ 2 == if t.then_e.target@ ir_cold? t.else_e.target@ ir_cold? and not
+                        else 1 end
+                        if g_ir_cold @ bi 3 shl + 0 ! 1 more! end
+                    end
+                end
+            end
+        end
+        # (a word that never returns: its code as it is)
+        b.order.data@ @ ir_cold? if g_ir_cold @ ca-free g_ir_cold 0 ! ret end
+        b ir_cold_order
     end
 end
 
@@ -20230,6 +20342,7 @@ word ir_lower_word
         "ir_cold_last" drop ir_pass_off not if
             b ir_cold_last
         end
+        g_ir_cold @ 0 == if "ir_never_return" drop ir_pass_off not if b ir_never_return end end
         fr.L.addr ir_lower
         g_ir_fcls @ if g_ir_fcls @ c-free g_ir_fcls 0 ! end
         g_ir_cold @ if g_ir_cold @ ca-free g_ir_cold 0 ! end

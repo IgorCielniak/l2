@@ -79108,11 +79108,12 @@ word pf-pass
                                 entry nm 8 * + @ 2 == if
                                     at nm 8 * + @ -2 != if 1 changed! end
                                     at nm 8 * + -2 !
+                                elif entry nm 8 * + @ 1 == if
+                                    # (a word's start: the code before it ends in a
+                                    # call that does not return, or as it is called)
+                                    at nm 0 pf-reach if 1 changed! end
                                 else
                                     at nm cur pf-reach if 1 changed! end
-                                    entry nm 8 * + @ 1 == if
-                                        at nm 0 pf-reach if 1 changed! end
-                                    end
                                 end
                                 at nm 8 * + @ cur!
                             end

@@ -1020,3 +1020,21 @@ word main \"while\" f puti \"if\" f puti \"whale\" f puti cr 0 end
         end
     end
 end
+
+test "-O3: flags are joined in their bytes, a branch's compare is its last work"
+    "fl.sl" "import stdlib.sl
+word f let a b c in a 1 == b 2 == bor c 3 == bor end end noinline
+word g let p n in p c@ n < p 1 + c@ let less c in less if c else c 5 + end end end end noinline
+word main 1 5 5 f puti 1 5 3 f puti 4 5 6 f puti \"az\" drop dup 98 g puti 97 g puti cr 0 end
+" write-scratch
+    let src srcn in
+        src srcn "fl" scratch-path "-O3" compile
+        "fl" scratch-path cmd_new run
+        out "110122127\n" assert-str=
+        src srcn "fl.asm" scratch-path "-O3 --emit-asm" compile
+        "fl.asm" read-scratch 2dup "wr_f" "wr_g" body
+        # (three flags, one of them widened: the first)
+        "movzx" count_of 1 assert=
+        "wr_g" "w_main:" body "set" count_of 0 assert=
+    end
+end

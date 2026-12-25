@@ -3319,13 +3319,19 @@ test-each "SSA form: its switches" ( "L2_IR_OFF=ir_rotate,ir_late_saves,ir_slot_
 end
 
 # With one register and with two most values are in the frame: a scratch
-# register that holds one is used again only while neither changed.
+# register that holds one is used again only while neither changed, and a
+# flag made in one is not lost to a value that passes through it.
 @timeout 300000
 test-each "SSA form: few registers" ( "1" ) ( "2" )
     need-l2s
     with n nn in
-        "ir_kept_slots.sl" 2dup "_o3" str_cat scratch-path o3-run "L2_IR_REGS" n @ nn @ cmd_env run
-        "ir_kept_slots.sl" ran-as-expected
+        "ir_kept_slots.sl" "ir_flag_ops.sl"
+        2 for
+            with nm nmn in
+                nm @ nmn @ nm @ nmn @ "_o3" str_cat scratch-path o3-run "L2_IR_REGS" n @ nn @ cmd_env run
+                nm @ nmn @ ran-as-expected
+            end
+        end
     end
 end
 

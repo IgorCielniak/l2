@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `-O3`: a compare that a branch asks is done last, flags are joined in their bytes, and a compare whose result is a value reads memory itself (l2s is 0.7 % smaller, parsing takes 3 % less time).
 - `-O3`: a value kept in the frame and used several times in a row is loaded once (l2s is 0.2 % smaller).
 - `-O3`: each way through a loop ends with the loop's own test, not with a jump to it (decoding UTF-8 takes 28 % less time).
 - `-O3`: `streq` with a literal of up to 16 bytes, and `memeq` of a known length up to 16, compare the bytes in place (a chain of `streq`s that looks up keywords takes 35 % less time).

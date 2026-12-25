@@ -306,6 +306,7 @@ struct IrLower              # a word's allocation of registers, and its code bei
     field in_frame ptr      # block -> in a part of the body with the frame (the blocks a head dominates)
     field frame_at_head int # ... made at frame_head's start (every way in agrees on what goes in
                             # rbx/r14/slots)
+    field flag_line ptr     # the line ir_emit_flag_op wrote last
     field frame_defer ptr   # frame_head's parameter -> moved in there, after the frame (not on
                             # the ways in)
     field cur_blk int       # the block being emitted
@@ -5704,14 +5705,58 @@ word ir_drop_unused
     end
 end
 
+#ir_sink_test [*, b:IrBuilder, uses:ptr | blk:IrBlock] -> [*]
+# The compare the block's branch alone asks, moved to the block's end, where
+# the branch reads the processor's flags.  It reads no memory and writes
+# nothing, so what is between does not matter to it; it stays where that is an
+# operation on one of its operands (which may take over the register) or, with
+# two values compared, a call (two to keep across it, not one).
+word ir_sink_test
+    0 0 0
+    let b:IrBuilder uses blk:IrBlock n i two in
+        blk.term@ 2 != blk.cond@ 0 < or if ret end
+        uses blk.cond@ 8 * + @ 1 != if ret end
+        b.values.data@ blk.cond@ IrValue.[]
+        let c:IrValue in 0 with k in
+            c.a@ 0 < c.b@ 0 < or if ret end
+            b c.a@ k ir_is_const b c.b@ k ir_is_const or not two!
+            c.kind@ 6 == if two k @ ir_imm32 not or if ret end
+            elif c.kind@ 39 == if c.k@ 11 < if ret end
+            elif c.kind@ 16 != if ret end
+            blk.insns.len@ n!
+            n i!
+            begin
+                i 0 == if ret end
+                i 1 - i!
+                blk.insns.data@ i 8 * + @
+                let v in
+                    v blk.cond@ == if break end
+                    b.values.data@ v IrValue.[]
+                    let x:IrValue in
+                        x.kind@ 3 >= x.kind@ 15 <= and x.kind@ 22 >= x.kind@ 26 <= and or if
+                            x c.a@ ir_value_reads x c.b@ ir_value_reads or if ret end
+                        end
+                        x.kind@ 27 >= x.kind@ 37 <= and x.kind@ 35 != and two and if ret end
+                    end
+                end
+            again
+            i 1 + n == if ret end
+            blk.insns.data@ i 8 * + dup 8 + n i - 1 - 8 * memmove
+            blk.insns.data@ n 1 - 8 * + blk.cond@ !
+        end end
+    end
+end
+
 #ir_sink_loads [* | b:IrBuilder] -> [*]
 word ir_sink_loads
-    0 0 0 0 0 0 0 0
-    let b:IrBuilder uses oi blk:IrBlock i v val:IrValue j u:IrValue in
+    0 0 0 0 0 0 0 0 0
+    let b:IrBuilder uses oi blk:IrBlock i v val:IrValue j u:IrValue sinks in
+        "ir_sink_tests" drop ir_pass_off not sinks!
         b ir_use_counts uses!
         0 oi!
         while oi b.order.len@ u< do
             b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] blk!
+            sinks if b uses blk ir_sink_test end
             blk.insns.len@ i!
             while i i 1 - i! 0 u> do
                 blk.insns.data@ i 3 shl + @ v!
@@ -15335,6 +15380,49 @@ word ir_emit_ext
     end
 end
 
+#ir_emit_flag_op [*, L:IrLower, val:IrValue, a:int, c:int | d:ptr] -> [* | done:flag]
+# The and, or or xor of two flags, a in the register d or moved there and c
+# just made (its last lines: set.. r11b, movzx of that to its register) and
+# used by nothing else: done with r11b itself.  Both are 0 or 1, so the bytes
+# tell all and the processor's flags are those of the whole registers.
+word ir_emit_flag_op
+    0
+    let L:IrLower val:IrValue a c d n in
+        val.kind@ dup 6 < swap 8 > or L.uses@ c 8 * + @ 1 != or if 0 ret end
+        L c ir_has_loc not if 0 ret end
+        L.loc@ c 8 * + @ dup 0 < swap 100 >= or if 0 ret end
+        "ir_flag_ops" drop ir_pass_off if 0 ret end
+        # (a result for a slot is made in r11: over the flag)
+        d "r11" drop c-strcmp not if 0 ret end
+        L.b@ a ir_is_flag not if 0 ret end
+        L.out@ FunctionEmitter.text@
+        let text:StrVec in
+            text.len@ n!
+            n 2 < if 0 ret end
+            text.data@ n 2 - 8 * + @ "    set" ir_starts? not if 0 ret end
+            tx-begin "    movzx " tx-append ir_regs L.loc@ c 8 * + @ 8 * + @ tx-cstr ", r11b" tx-append tx-string
+            let line in
+                text.data@ n 1 - 8 * + @ line c-strcmp 0 ==
+                line c-free
+                not if 0 ret end
+            end
+            text.data@ n 1 - 8 * + @ c-free
+            n 1 - text.len!
+        end
+        L a d ir_in_reg not if
+            L a "r15" drop ir_src
+            let s in
+                L.out@ tx-begin "    mov " tx-append d tx-cstr ", " tx-append s tx-cstr tx-string c-emit_line
+                s c-free
+            end
+        end
+        L.out@ tx-begin "    " tx-append ir_emit_binary__ops val.kind@ 8 * + @ tx-cstr " " tx-append d ir_byte_of tx-cstr ", r11b" tx-append tx-string c-emit_line
+        L.out@ FunctionEmitter.text@
+        let text:StrVec in text.data@ text.len@ 1 - 8 * + @ L.flag_line! end
+        1
+    end
+end
+
 #ir_emit_binary [*, L:IrLower | v:int] -> [*]
 word ir_emit_binary
     0 0 0 0 0 0 0 0 0 0 0
@@ -15457,12 +15545,14 @@ word ir_emit_binary
                                 L.out@ tx-begin "    lea " tx-append d tx-cstr ", [" tx-append ir_regs L.loc@ a 3 shl + @ 3 shl + @ tx-cstr " + " tx-append ir_regs L.loc@ c 3 shl + @ 3 shl + @ tx-cstr "]" tx-append tx-string c-emit_line
                             else
                                 L a d ir_in_reg if
+                                    L val a c d ir_emit_flag_op if L v d ir_store_dest ret end
                                     L c "r15" drop ir_src s_3!
                                     L.out@ tx-begin "    " tx-append op tx-cstr " " tx-append d tx-cstr ", " tx-append s_3 tx-cstr tx-string c-emit_line
                                     s_3 c-free
                                 else
                                     L c d ir_in_reg if
                                         commutative if
+                                            L val c a d ir_emit_flag_op if L v d ir_store_dest ret end
                                             L a "r15" drop ir_src s_4!
                                             L.out@ tx-begin "    " tx-append op tx-cstr " " tx-append d tx-cstr ", " tx-append s_4 tx-cstr tx-string c-emit_line
                                             s_4 c-free
@@ -15481,6 +15571,7 @@ word ir_emit_binary
                                             end
                                         end
                                     else
+                                        L val a c d ir_emit_flag_op if 1 else L val c a d ir_emit_flag_op end if L v d ir_store_dest ret end
                                         L a "r15" drop ir_src s_7!
                                         L.out@ tx-begin "    mov " tx-append d tx-cstr ", " tx-append s_7 tx-cstr tx-string c-emit_line
                                         s_7 c-free
@@ -15569,6 +15660,11 @@ word ir_flags_hold
         n not if 1 elif all not if cc 1 > else 0 end if
             0 cstk fr ! ret
         end
+        # (two flags' bytes: ir_emit_flag_op)
+        all line 4 - L.flag_line@ == and if
+            line n + reg ir_byte_of dup c-strlen c-strncmp 0 ==
+            cstk fr ! ret
+        end
         reg c-strlen r!
         line n + reg r c-strncmp 0 != if 1 elif line n r + + c@ sx8 44 != if line n r + + c@ sx8 0 != else 0 end if
             0 cstk fr ! ret
@@ -15586,10 +15682,37 @@ word ir_flags_hold
     end
 end
 
+#ir_emit_mem_cmp [*, L:IrLower, ld:int, a:int, c:int | cc:int] -> [* | cc]
+# The compare of a and c, one of them the load ld, which it reads itself.
+word ir_emit_mem_cmp
+    let L:IrLower ld a c cc in 0 with k in
+        L.b@ IrBuilder.values.data@ ld IrValue.[] ir_mem_size
+        L L.b@ IrBuilder.values.data@ ld IrValue.[] "r15" drop "r11" drop ir_address
+        let bytes mem in
+            c ld == if
+                a c! ir_mirror cc 3 shl + @ cc!
+            end
+            # (the bytes of less than a cell are compared as unsigned)
+            bytes 8 < cc 2 >= cc 5 <= and and if cc 4 + cc! end
+            L.b@ c k ir_is_const if k @ ir_imm32 0 != else 0 end if
+                L.out@ tx-begin "    cmp " tx-append bytes ir_size_text tx-cstr " " tx-append mem tx-cstr ", " tx-append k @ tx-int tx-string c-emit_line
+            else
+                L c "r11" drop ir_get c!
+                L.out@ tx-begin "    cmp " tx-append mem tx-cstr ", " tx-append c tx-cstr tx-string c-emit_line
+            end
+            mem c-free
+        end
+        cc
+    end end
+end
+
 #ir_emit_cmp [*, L:IrLower, a:int, c:int | cc:int] -> [* | r:int]
 word ir_emit_cmp
     0 0 0
     let L:IrLower a c cc t x y in 0 with k in
+        # (a load marked so is read by its one use, this one: ir_cmp_ldop)
+        a 0 >= if L.ldop@ a 3 shl + @ -1 == if L a a c cc ir_emit_mem_cmp ret end end
+        c 0 >= if L.ldop@ c 3 shl + @ -1 == if L c a c cc ir_emit_mem_cmp ret end end
         L.b@ a 0 ir_is_const if
             a t!
             c a!
@@ -15965,7 +16088,13 @@ word ir_emit_div
                         L.out@ tx-begin "    sar " tx-append t tx-cstr ", 63" tx-append tx-string c-emit_line
                     end
                     L.out@ tx-begin "    shr " tx-append t tx-cstr ", " tx-append 64 s - tx-int tx-string c-emit_line
-                    L.out@ tx-begin "    add " tx-append t tx-cstr ", " tx-append x tx-cstr tx-string c-emit_line
+                    # (x / 2^s with x dead after it: summed up in its register)
+                    mod if 0 else d x c-strcmp 0 == end if
+                        L.out@ tx-begin "    add " tx-append d tx-cstr ", " tx-append t tx-cstr tx-string c-emit_line
+                        d t!
+                    else
+                        L.out@ tx-begin "    add " tx-append t tx-cstr ", " tx-append x tx-cstr tx-string c-emit_line
+                    end
                     mod if
                         L.out@ tx-begin "    and " tx-append t tx-cstr ", " tx-append k @ neg tx-int tx-string c-emit_line
                     else
@@ -17205,35 +17334,24 @@ end
 
 #ir_emit_flags [*, L:IrLower, blk:IrBlock | fused_cmp:flag] -> [* | r:int]
 word ir_emit_flags
-    0 0 0 0 0 0 0 0 0 0 0 0 0
-    let L:IrLower blk:IrBlock fused_cmp cc c:IrValue ld mem other x c_2:IrValue kb x_2 ld_2:IrValue mem_2 r bytes in 0 0 0 with k k_2 k_3 in
+    0 0 0 0 0 0 0 0 0 0 0 0
+    let L:IrLower blk:IrBlock fused_cmp cc c:IrValue ld mem other c_2:IrValue kb x_2 ld_2:IrValue mem_2 r bytes in 0 0 0 with k k_2 k_3 in
         0 cc!
         fused_cmp if L.fused_load@ 0 >= else 0 end if
             L.b@ IrBuilder.values.data@ blk.cond@ IrValue.[] c!
             L.fused_load@ ld!
-            L L.b@ IrBuilder.values.data@ ld IrValue.[] "r15" drop "r11" drop ir_address mem!
-            c.a@ ld == if c.b@ else c.a@ end other!
-            k 0 !
-            L.b@ IrBuilder.values.data@ ld IrValue.[] ir_mem_size bytes!
             c.kind@ 6 == if
+                L L.b@ IrBuilder.values.data@ ld IrValue.[] "r15" drop "r11" drop ir_address mem!
+                c.a@ ld == if c.b@ else c.a@ end other!
+                k 0 !
+                L.b@ IrBuilder.values.data@ ld IrValue.[] ir_mem_size bytes!
                 L.b@ other k ir_is_const drop
                 L.out@ tx-begin "    test " tx-append bytes ir_size_text tx-cstr " " tx-append mem tx-cstr ", " tx-append k @ tx-int tx-string c-emit_line
+                mem c-free
                 1 cc!
             else
-                c.k@ sx32 cc!
-                c.b@ ld == if
-                    ir_mirror cc 3 shl + @ cc!
-                end
-                # (the bytes of less than a cell are compared as unsigned)
-                bytes 8 < cc 2 >= cc 5 <= and and if cc 4 + cc! end
-                L.b@ other k ir_is_const if k @ ir_imm32 0 != else 0 end if
-                    L.out@ tx-begin "    cmp " tx-append bytes ir_size_text tx-cstr " " tx-append mem tx-cstr ", " tx-append k @ tx-int tx-string c-emit_line
-                else
-                    L other "r11" drop ir_get x!
-                    L.out@ tx-begin "    cmp " tx-append mem tx-cstr ", " tx-append x tx-cstr tx-string c-emit_line
-                end
+                L ld c.a@ c.b@ c.k@ sx32 ir_emit_mem_cmp cc!
             end
-            mem c-free
         else
             fused_cmp if
                 L.b@ IrBuilder.values.data@ blk.cond@ IrValue.[] c_2!
@@ -18057,6 +18175,60 @@ word ir_find_lea
     end end
 end
 
+#ir_cmp_ldop [*, L:IrLower, blk:IrBlock | i:int] -> [*]
+# The i-th instruction of the block, a compare whose result is a value: one of
+# its operands is loaded just before it, for it alone, by registers: it reads
+# the memory itself.
+word ir_cmp_ldop
+    let L:IrLower blk:IrBlock i in
+        blk.insns.data@ i 8 * + @
+        let v in
+            # (a branch on it alone: ir_fused_load)
+            v blk.cond@ == L v ir_has_loc not or if ret end
+            L.b@ IrBuilder.values.data@
+            let vals in
+                vals v IrValue.[]
+                let c:IrValue in
+                    c.kind@ 16 != c.a@ c.b@ == or if ret end
+                    begin
+                        i 0 == if ret end
+                        i 1 - i!
+                        vals blk.insns.data@ i 8 * + @ IrValue.[] IrValue.kind@ 0 != if break end
+                    again
+                    blk.insns.data@ i 8 * + @
+                    let u in
+                        u c.a@ == u c.b@ == or L.uses@ u 8 * + @ 1 == and L u ir_has_loc and not if ret end
+                        L.loc@ u 8 * + @ dup 0 < swap 100 >= or if ret end
+                        L.rmw@ u 8 * + @ L.lea@ u 8 * + @ bor L.ldop@ u 8 * + @ bor if ret end
+                        u c.a@ == if c.b@ else c.a@ end
+                        let other in
+                            vals u IrValue.[]
+                            let ld:IrValue in
+                                ld.kind@ 18 == if L u c other ir_fuses_part? not if ret end
+                                elif ld.kind@ 17 != if ret end
+                                L ld.a@ ir_reg_or_none? L ld.c@ ir_reg_or_none? and not if ret end
+                                L.b@ other 0 ir_is_const not if L other ir_has_loc not if ret end end
+                            end
+                        end
+                        L.ldop@ v 8 * + u 1 + !
+                        L.ldop@ u 8 * + -1 !
+                    end
+                end
+            end
+        end
+    end
+end
+
+#ir_reg_or_none? [*, L:IrLower | v:int] -> [* | flag:flag]
+# No value (-1), or one in a register.
+word ir_reg_or_none?
+    let L:IrLower v in
+        v 0 < if 1 ret end
+        L v ir_has_loc not if 0 ret end
+        L.loc@ v 8 * + @ dup 0 >= swap 100 < and
+    end
+end
+
 #ir_find_ldop [* | L:IrLower] -> [*]
 word ir_find_ldop
     0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -18069,6 +18241,7 @@ word ir_find_ldop
             while i blk.insns.len@ u< do
                 blk.insns.data@ i 3 shl + @ v!
                 b.values.data@ v IrValue.[] op!
+                op.kind@ 16 == if "ir_cmp_loads" drop ir_pass_off not if L blk i ir_cmp_ldop end end
                 op.kind@ 3 != if op.kind@ 4 != else 0 end if op.kind@ 6 != else 0 end if op.kind@ 7 != else 0 end if op.kind@ 8 != else 0 end if op.kind@ 5 != else 0 end if
                     i 1 + i! continue
                 end

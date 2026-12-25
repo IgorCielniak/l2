@@ -1046,3 +1046,26 @@ word main \"while\" f puti \"if\" f puti \"whale\" f puti cr 0 end
         end
     end
 end
+
+# (its frame, for the values more than the registers hold, ends at the jmp)
+test "-O3: a word that jumps back to a get_addr of its own is compiled as at -O2"
+    "jb.sl" "import stdlib.sl
+import gvars.sl
+sized_global g 256
+word main
+    14 for i in g i 8 * + i 7 * argc + ! end
+    5 get_addr
+    g @ g 8 + @ g 16 + @ g 24 + @ g 32 + @ g 40 + @ g 48 + @ g 56 + @ g 64 + @ g 72 + @ g 80 + @ g 88 + @ g 96 + @
+    12 for i in 2dup * g 200 + swap +! rot end
+    + + + + + + + + + + + + puti cr
+    swap 1 - dup 0 > if swap dup jmp else drop drop end
+    0
+end
+" write-scratch
+    let src srcn in
+        src srcn "jb" scratch-path "-O3" compile
+        "jb" scratch-path cmd_new run
+        "jumping back" ok
+        out "559\n559\n559\n559\n559\n" assert-str=
+    end
+end

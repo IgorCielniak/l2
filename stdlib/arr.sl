@@ -20,6 +20,8 @@ end
 #_index_of_cell [*, addr:ptr, n:int | x] -> [* | index:int]
 # The index of the first of the n cells at addr that is x, or -1.
 :asm _index_of_cell [*, addr:ptr:rdi, n:int:rcx | x:rdx] -> [* | index:int:rax] {
+    ; rsi the place, rcx the cells left (less 4 in the loop), xmm3 x twice:
+    ; four cells at a time, then one by one
     mov rsi, rdi
     movq xmm3, rdx
     punpcklqdq xmm3, xmm3
@@ -66,6 +68,7 @@ end
 #_reverse_cells [*, addr:ptr | n:int] -> [*]
 # Reverses the n cells at addr in place.
 :asm _reverse_cells [*, addr:ptr:rdi | n:int:rcx] -> [*] {
+    ; rdi from the front and rsi from the back until they meet
     lea rsi, [rdi + rcx*8 - 8]
     jmp .check
 .pair:

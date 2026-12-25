@@ -423,6 +423,7 @@ end
 # Turns the letters first to first + 25 ('A' or 'a') to the other case, in
 # place.
 :asm __ascii_flip [*, addr:ptr:rdi, len:int:rcx | first:byte:rax] -> [*] {
+    ; 16 bytes at a time, then one by one (rdi the place, rcx the bytes left)
     cmp rcx, 16
     jl .bytes
     ; a byte moved so that first is the least signed one is a letter when it
@@ -530,6 +531,7 @@ end
 # digits past 9).  ok is 0 (and value 0) when the string is empty, holds
 # anything but digits, or the number does not fit in 64 bits.
 :asm parse_base [*, addr:ptr:rsi, len:int:rcx | base:int:r8] -> [*, value:int:rax | ok:flag:rdi] {
+    ; rax the value, r9d the digit; edi stays 0 up to .ok
     xor eax, eax
     xor edi, edi
     test rcx, rcx
@@ -687,91 +689,33 @@ wrapping
 # A byte that does not start a well-formed sequence (a continuation byte,
 # an overlong form, a surrogate, a value past U+10FFFF, a sequence cut
 # short) gives U+FFFD (65533) and size 1; no bytes give -1 and 0.
-:asm utf8_decode [*, addr:ptr:rsi | len:int:rcx] -> [*, cp:int:rax | size:int:rdx] {
-    test rcx, rcx
-    jz .none
-    movzx eax, byte [rsi]
-    mov edx, 1
-    cmp eax, 128
-    jb .done
-    cmp eax, 0xc2          ; a continuation byte, or a start only of overlong forms
-    jb .bad
-    cmp eax, 0xe0
-    jae .three
-    cmp rcx, 2
-    jl .bad
-    movzx r8d, byte [rsi + 1]
-    and eax, 31
-    xor r8d, 128           ; (a continuation byte: its six bits)
-    cmp r8d, 64
-    jae .bad
-    shl eax, 6
-    or eax, r8d
-    mov edx, 2
-    jmp .done
-.three:
-    cmp eax, 0xf0
-    jae .four
-    cmp rcx, 3
-    jl .bad
-    movzx r8d, byte [rsi + 1]
-    movzx r9d, byte [rsi + 2]
-    and eax, 15
-    xor r8d, 128
-    xor r9d, 128
-    mov edi, r8d
-    or edi, r9d
-    cmp edi, 64
-    jae .bad
-    shl eax, 6
-    or eax, r8d
-    shl eax, 6
-    or eax, r9d
-    cmp eax, 0x800
-    jb .bad
-    lea edi, [rax - 0xd800]
-    cmp edi, 0x800         ; a surrogate
-    jb .bad
-    mov edx, 3
-    jmp .done
-.four:
-    cmp eax, 0xf8
-    jae .bad
-    cmp rcx, 4
-    jl .bad
-    movzx r8d, byte [rsi + 1]
-    movzx r9d, byte [rsi + 2]
-    movzx r10d, byte [rsi + 3]
-    and eax, 7
-    xor r8d, 128
-    xor r9d, 128
-    xor r10d, 128
-    mov edi, r8d
-    or edi, r9d
-    or edi, r10d
-    cmp edi, 64
-    jae .bad
-    shl eax, 6
-    or eax, r8d
-    shl eax, 6
-    or eax, r9d
-    shl eax, 6
-    or eax, r10d
-    lea edi, [rax - 0x10000]
-    cmp edi, 0x100000      ; an overlong form, or past U+10FFFF
-    jae .bad
-    mov edx, 4
-    jmp .done
-.none:
-    mov rax, -1
-    xor edx, edx
-    jmp .done
-.bad:
-    mov eax, 65533
-    mov edx, 1
-.done:
-}
-;
+word utf8_decode
+    dup 0 == if drop drop -1 0 ret end
+    over c@ dup 128 < if nip nip 1 ret end
+    let a n c in
+        # (a continuation byte, or a start only of overlong forms)
+        c 0xc2 < if 65533 1 ret end
+        c 0xe0 < if
+            n 2 < if 65533 1 ret end
+            a 1 + c@ 0xc0 band 0x80 != if 65533 1 ret end
+            c 31 band 6 shl a 1 + c@ 63 band bor 2 ret
+        end
+        c 0xf0 < if
+            n 3 < if 65533 1 ret end
+            a 1 + c@ 0xc0 band 0x80 != a 2 + c@ 0xc0 band 0x80 != or if 65533 1 ret end
+            c 15 band 12 shl a 1 + c@ 63 band 6 shl bor a 2 + c@ 63 band bor c!
+            # an overlong form or a surrogate
+            c 0x800 < c 0xd800 - 0x800 u< or if 65533 1 ret end
+            c 3 ret
+        end
+        c 0xf8 >= n 4 < or if 65533 1 ret end
+        a 1 + c@ 0xc0 band 0x80 != a 2 + c@ 0xc0 band 0x80 != or a 3 + c@ 0xc0 band 0x80 != or if 65533 1 ret end
+        c 7 band 18 shl a 1 + c@ 63 band 12 shl bor a 2 + c@ 63 band 6 shl bor a 3 + c@ 63 band bor c!
+        # an overlong form, or past U+10FFFF
+        c 0x10000 - 0x100000 u>= if 65533 1 ret end
+        c 4
+    end
+end
 
 #utf8_next [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | cp:int]
 # Decodes the first code point (see utf8_decode) and steps past it: the
@@ -992,6 +936,7 @@ end
 #strcasecmp [*, a:ptr, alen:int, b:ptr | blen:int] -> [* | n:int]
 # strcmp ignoring the case of ASCII letters: negative, 0 or positive.
 :asm strcasecmp [*, a:ptr:rsi, alen:int:rcx, b:ptr:rdi | blen:int:rdx] -> [* | n:int:rax] {
+    ; r9 the place, eax and r10d the two bytes, as small letters when they differ
     mov r8, rcx
     cmp rdx, rcx
     cmovl r8, rdx          ; the shorter length
@@ -1035,6 +980,7 @@ end
 # The first byte at p or after it that is white space (is_space?), for a
 # space of 1, or is not, for 0; end when there is none.
 :asm __str_ws [*, p:ptr:rsi, end:ptr:rdx | space:flag:rdi] -> [* | q:ptr:rsi] {
+    ; eax the byte, ecx whether it is white space (9 to 13, or 32)
 .next:
     cmp rsi, rdx
     jae .done

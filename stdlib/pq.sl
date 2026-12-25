@@ -85,6 +85,7 @@ end
 # Puts the entry at i or, while it comes out before the parent of its
 # place, further toward the root (each parent passed moves down).
 :asm __pq_sift_up [*, entries:ptr:rdi, i:int:rcx, prio:rsi, seq:int:r8 | value:r9] -> [*] {
+    ; rdx the place (rcx its index), rax its parent, rsi r8 r9 the entry
     lea rdx, [rcx + rcx*2]
     lea rdx, [rdi + rdx*8]         ; the entry's place
 .up:

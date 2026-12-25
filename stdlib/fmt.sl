@@ -60,6 +60,32 @@ import float.sl
 #  Parsing a placeholder
 # ---------------------------------------------------------------------------
 
+#__fmt_flag_bit [* | c:byte] -> [* | bit:int]
+# The bit of a flag character, 0 for any other.
+word __fmt_flag_bit
+    match
+        ['-'] => 1
+        ['0'] => 2
+        ['+'] => 4
+        [' '] => 8
+        ['#'] => 16
+        [_] => 0
+    end
+end
+
+#__fmt_size [*, fa:ptr, fl:int | i:int] -> [*, next:int | n:int]
+# The number the digits from index i on are (0 when there are none), at most
+# 16777216, and the index after them.
+word __fmt_size
+    0 let fa fl i n in
+        while i fl < if fa i + c@ '0' - 10 u< else 0 end do
+            n 10 * fa i + c@ '0' - + 16777216 min n!
+            i 1 + i!
+        end
+        i n
+    end
+end
+
 #__fmt_parse [*, fa:ptr, fl:int | i:int] -> [*, next:int, conv:int, opts:int, width:int | prec:int]
 # Reads the placeholder whose text starts at index i, just after its '%':
 # the flags (a bit set: 1 '-', 2 '0', 4 '+', 8 ' ', 16 '#'), the width (0
@@ -67,117 +93,41 @@ import float.sl
 # length modifiers (h l L q j z t: passed over) and the conversion letter
 # (0 when the format ends first); next is the index after the placeholder.
 # (A width or a precision is 16777216 at most.)
-:asm __fmt_parse [*, fa:ptr:rdi, fl:int:rcx | i:int:rsi] -> [*, next:int:rsi, conv:int:rax, opts:int:r8, width:int:r9 | prec:int:r10] {
-    xor r8d, r8d
-    xor r9d, r9d
-    mov r10, -1
-    xor eax, eax
-.flags:
-    cmp rsi, rcx
-    jge .ended
-    movzx eax, byte [rdi + rsi]
-    cmp eax, '0'
-    ja .number                     ; most: no flag, no width
-    mov edx, 1
-    cmp eax, '-'
-    je .flag
-    mov edx, 2
-    cmp eax, '0'
-    je .flag
-    mov edx, 4
-    cmp eax, '+'
-    je .flag
-    mov edx, 8
-    cmp eax, ' '
-    je .flag
-    mov edx, 16
-    cmp eax, '#'
-    jne .number
-.flag:
-    or r8d, edx
-    inc rsi
-    jmp .flags
-.number:
-    cmp eax, '*'
-    jne .width
-    mov r9, -2
-    jmp .next
-.width:
-    lea edx, [rax - 48]
-    cmp edx, 10
-    jae .point
-    lea r9, [r9 + r9*4]
-    lea r9, [rdx + r9*2]
-    cmp r9, 16777216
-    jbe .next_digit
-    mov r9d, 16777216
-.next_digit:
-    inc rsi
-    cmp rsi, rcx
-    jge .ended
-    movzx eax, byte [rdi + rsi]
-    jmp .width
-.next:
-    inc rsi
-    cmp rsi, rcx
-    jge .ended
-    movzx eax, byte [rdi + rsi]
-.point:
-    cmp eax, '.'
-    jne .modifiers
-    xor r10d, r10d
-    inc rsi
-    cmp rsi, rcx
-    jge .ended
-    movzx eax, byte [rdi + rsi]
-    cmp eax, '*'
-    jne .precision
-    mov r10, -2
-    jmp .modifier
-.precision:
-    lea edx, [rax - 48]
-    cmp edx, 10
-    jae .modifiers
-    lea r10, [r10 + r10*4]
-    lea r10, [rdx + r10*2]
-    cmp r10, 16777216
-    jbe .precision_digit
-    mov r10d, 16777216
-.precision_digit:
-    inc rsi
-    cmp rsi, rcx
-    jge .ended
-    movzx eax, byte [rdi + rsi]
-    jmp .precision
-.modifiers:
-    cmp eax, 'h'
-    je .modifier
-    cmp eax, 'l'
-    je .modifier
-    cmp eax, 'L'
-    je .modifier
-    cmp eax, 'q'
-    je .modifier
-    cmp eax, 'j'
-    je .modifier
-    cmp eax, 'z'
-    je .modifier
-    cmp eax, 't'
-    jne .letter
-.modifier:
-    inc rsi
-    cmp rsi, rcx
-    jge .ended
-    movzx eax, byte [rdi + rsi]
-    jmp .modifiers
-.letter:
-    inc rsi
-    jmp .done
-.ended:
-    xor eax, eax
-.done:
-}
-;
+word __fmt_parse
+    0 0 -1 0 let fa fl i opts width prec c in
+        begin
+            i fl >= if i 0 opts width prec ret end
+            fa i + c@ c!
+            # (most: no flag, no width)
+            c '0' > if break end
+            c __fmt_flag_bit dup 0 == if drop break end
+            opts bor opts!
+            i 1 + i!
+        again
+        c '*' == if
+            -2 width! i 1 + i!
+        elif c '0' - 10 u< if
+            fa fl i __fmt_size width! i!
+        end
+        i fl < if fa i + c@ '.' == else 0 end if
+            i 1 + i!
+            i fl < if fa i + c@ '*' == else 0 end if
+                -2 prec! i 1 + i!
+            else
+                fa fl i __fmt_size prec! i!
+            end
+        end
+        begin
+            i fl >= if i 0 opts width prec ret end
+            fa i + c@ c!
+            i 1 + i!
+            c match
+                ['h' | 'l' | 'L' | 'q' | 'j' | 'z' | 't'] => continue
+                [_] => i c opts width prec ret
+            end
+        again
+    end
+end
 
 #__fmt_conv_cells [* | conv:int] -> [* | cells:int]
 # The argument cells a conversion letter takes.

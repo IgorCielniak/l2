@@ -3235,7 +3235,12 @@ word lg-op
     lg-on @ ao-n @ 0 > and if tok @ ao-find else 0 end
     dup if
         dup Origin.kind@ 0 == if
-            Origin.from@ as TokenValue dup TokenValue.line@ swap TokenValue.col@ lg-at ret
+            # (in the file the token is from)
+            Origin.from@ as TokenValue let t:TokenValue in
+                file @ t.file@ dup if file over ! end drop
+                let f in t.line@ t.col@ lg-at file f ! end
+            end
+            ret
         end
     end
     drop

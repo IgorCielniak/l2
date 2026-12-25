@@ -74,10 +74,13 @@ int main(int n, char **v) {
         "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-ldl" cmd_arg run
         code 0 assert=
     end
-    "host" scratch-path cmd_new "1 2 +" cmd_arg "word f begin 1 again end f" cmd_arg "3 4 +" cmd_arg run
+    "host" scratch-path cmd_new "1 2 +" cmd_arg "word f begin 1 again end f" cmd_arg "3 4 +" cmd_arg
+    "word g 3 for r@ drop g end end noinline g" cmd_arg "5 6 +" cmd_arg run
     code 0 assert=
-    out "0 3\n1 -1\n0 7\n" assert-str=
-    err "[error] eval: bad memory access" assert-contains
+    out "0 3\n1 -1\n0 7\n1 -1\n0 11\n" assert-str=
+    err "[error] eval: data stack overflow (calls too deep)
+[error] eval: return stack overflow (calls too deep)
+" assert-str=
 end
 
 test "what l2_compile and l2_jit_from_asm made stays when a context used before is freed"

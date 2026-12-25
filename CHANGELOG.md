@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `-O3`: a match in a loop goes from the end of a case to the next one through its table at once, not by a jump back to the loop's top (a small bytecode interpreter takes 45 % less time).
 - `inflate`, `zlib_decompress` and `gunzip` take a fifth of the time or less. bigint.sl: `big_mul`, `big_add` and `big_parse` take a third of the time, `big_divmod` 0.6, large powers a fifth.
 - `strbuf_append` and `strbuf_append_char` take 0.4 to 0.8 of the time, `str_cat` a fourth, `json_emit` 0.8.
 - String maps, string sets and sorted maps are faster: a growing `smap_set` takes 0.4 of the time, `sset_add` two thirds, `smap_get` 0.7, `sm_get` a fifth, `sm_set` half; `smap_free` no longer reads the whole table. A small map's table comes from the heap, not from a mapping of its own.

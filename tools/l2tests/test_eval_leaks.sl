@@ -146,10 +146,11 @@ test "a failed eval's tries, finally parts and arenas are closed"
     run(\"word b try 3 throw finally 1000 @ drop end end b\");
     run(\"word c arena-scope try 1000 @ drop finally 5 drop end end end c\");
     run(\"word d try drop drop catch drop end end compile-time d\");
+    run(\"arena-scope try 3 exit catch drop end end 5\");
     run(\"exc_depth arena_current +\");
     run(\"try 7 throw catch 1 + end\");
 " evals
-    out "0 0\n1 0\n1 0\n1 0\n1 0\n0 0\n0 8\n" assert-str=
+    out "0 0\n1 0\n1 0\n1 0\n1 0\n0 3\n0 0\n0 8\n" assert-str=
 end
 
 test "a fault of compile-time code ends that eval, not the host"

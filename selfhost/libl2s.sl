@@ -1191,16 +1191,14 @@ word recs-back
     end
 end
 
-#open-back [*, marks:OpenMarks | failed] -> [*]
-# (An eval that ended well may leave another arena: it has no scope open.)
+#open-back [* | marks:OpenMarks] -> [*]
 word open-back
     ct-tries-at
-    let m:OpenMarks failed t in
+    let m:OpenMarks t in
         t 0 == if ret end
-        failed t 24 + @ m.defers@ != or if t 32 + m.arena@ ! end
         t t 16 + m.tries@ recs-back
         t t EXC_FINALLY + m.finally@ recs-back
-        t 24 + m.defers@ ! t 56 + m.gen@ !
+        t 24 + m.defers@ ! t 32 + m.arena@ ! t 56 + m.gen@ !
         t DSTACK_BOUNDS + dup m.low@ ! 8 + m.top@ !
     end
 end
@@ -1267,7 +1265,7 @@ word lib-compile
         dup if
             ev-failed 0 !
         else
-            m 1 open-back
+            m open-back
             ev-rollback
             cm ct-back
             ev-failed 1 !
@@ -1973,7 +1971,7 @@ word ceval
                         t run lib-run-caught
                         0 lib-guard
                         swap lib-compiling swap !
-                        m lib-fault Fault.sig@ open-back
+                        m open-back
                         m hfree
                     end
                     lib-fault Fault.sig@ if

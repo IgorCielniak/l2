@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- bigint.sl: `big_mul` of two numbers over 200 digits works by halves (Karatsuba): 0.6 of the time at 1000 digits, a fourth at 10,000, a seventh at 45,000; large `big_pow`s gain as much.
 - Entering and leaving a `try` takes half the time (28 -> 13 ns), a throw that is caught 0.5 to 0.7.
 - A task's `yield` takes 0.55 of the time (40 -> 23 ns), a generator's `gen_yield` 0.7.
 - async.sl: `sched_spawn` and `sched_spawn_arg` run a task on the stacks of a finished one when there is one (24 -> 0.15 us), and no longer look at every slot (20,000 tasks at once: quadratic before).

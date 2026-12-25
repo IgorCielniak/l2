@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- lev: `gx` on a selection (or `:extract NAME`) makes it a word of its own before the one it is in, with its stack effect and the locals it needs; other places with the same code can be replaced too, and what cannot be a word says why.
+- `l2 lsp`: the code action `refactor.extract` does the same in other editors (`libs/l2extract.sl`).
+- Fixed: `l2 lsp`, `l2 stack` and lev: an effect's `NAME:str` is two cells, a local named `kind` compared at a line's start and a field named `struct` start no definition.
+- Fixed: `l2 fmt`: a struct's field may be called `word`, `if` or as any other word that opens a block.
 - secret.sl: `secret_eq?` compares tokens and passwords in a time that does not show where they differ, `secret_wipe` clears memory and is never optimized away; `hmac_sha256` uses it.
 - decimal.sl: exact decimal numbers for amounts: `dec_parse`, `dec_add`, `dec_mul`, ...; `dec_div` and `dec_round` take the number of digits and one of seven rounding modes. Up to 16 digits need no allocation.
 - stack.sl: stacks of the program's own: `stack points 64` gives `>points`, `points>`, `points@`, `points.depth` and `points.clear`, `stack points:Point 64` with a kind; `--debug`, `--check-memory` and `-D L2_CHECK_STACKS` check for full and empty.

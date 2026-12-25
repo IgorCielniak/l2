@@ -396,6 +396,38 @@ writes them at every pause), each run in a process of its own with 2 seconds and
 most (`:live limit MS MB`), ended when the text changes; no mark is kept when lev ends.
 `:live list` shows the marks, `:live off` takes them away.
 
+**A part of a word as a word of its own.** Select code in a word and type `gx`, then a
+name (or `:extract NAME`): the code becomes a word of that name before the one it was in,
+with its stack effect, and the name stands in its place. The program means the same as
+before, and `u` takes all of it back. With `p i 8 * + @    # the cell` and `dup *` selected
+in
+
+```
+        n for i in
+            p i 8 * + @    # the cell
+            dup *
+            +
+        end
+```
+
+and the name `cell-sq`, that is
+
+```
+#cell-sq [*, p:ptr | i:int] -> [* | x]
+word cell-sq
+    8 * + @    # the cell
+    dup *
+end
+```
+
+and `p i cell-sq` in the loop. A local the code reads is pushed before the call; one it
+sets that is read later comes back and is stored after it (`n m part n! m!`). A selection
+that starts or ends within a word takes it whole. When the same code is in other places of
+the file, their number and lines are shown: `y` replaces them too, `n` does not, Esc
+changes nothing. What cannot be a word of its own is not changed, and the message says why:
+a part of a block, a `break` or `ret` out of the selection's middle, `r@` of a loop outside
+it, a `defer`.
+
 lev is scripted in L2. It is built with l2s's eval (`build/libl2.a`) and its word
 table, so eval'd code calls the editor's own words natively. On a terminal it
 evaluates `~/.config/lev/init.sl` (or `$LEV_INIT`, or under `$XDG_CONFIG_HOME`) at start,

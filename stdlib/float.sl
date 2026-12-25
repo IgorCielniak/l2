@@ -1167,7 +1167,7 @@ end
 # after the first, and the decimal exponent; p is -1 when __f_short_at
 # cannot tell.
 word __f_shortest
-    dup 1 shl 0 == if drop 0 0 0 ret end
+    dup 0x7fffffffffffffff band 0 == if drop 0 0 0 ret end
     dup __f_log10_est 0 0 0 16
     let x e d de lo hi in
         # (more digits are never worse, and 16 after the first do)

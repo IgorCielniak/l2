@@ -247,7 +247,7 @@ word strbuf_append_fixed
             sb @
         end
     end
-end
+end wrapping
 
 #strbuf_append_le [*, sb:ptr, x | nbytes:int] -> [* | sb:ptr]
 # Appends the low nbytes (1 to 8) bytes of x, the lowest first.

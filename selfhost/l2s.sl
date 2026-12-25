@@ -1145,6 +1145,20 @@ word heap-init
     end
 end
 
+#tables-warm [*] -> [*]
+# The pages of the tables every program that imports the standard library
+# fills, given at once (half the cost of a fault for each).
+word tables-warm
+    mem-fd @ -2 != if ret end
+    srcbuf 184320 23 syscall.madvise drop
+    ct-heap 184320 23 syscall.madvise drop
+    dict -4096 band 180224 23 syscall.madvise drop
+    lw-tab 90112 23 syscall.madvise drop
+    fx-tab 90112 23 syscall.madvise drop
+    taints 81920 23 syscall.madvise drop
+    irecs 69632 23 syscall.madvise drop
+end
+
 #tables-huge [*] -> [*]
 # The tables a big program fills in large pages past their first 4 MiB
 # (a page costs as much as ten small ones, of its 512).
@@ -9179,6 +9193,20 @@ word zero-pages
     end
 end
 
+#huge-pages [* | n:int] -> [* | addr:ptr]
+# As zero-pages, given pages of 2 MiB as they are used, where the kernel
+# has them: a mapping of whole ones, told so before its first use.
+word huge-pages
+    Mapping.size + 0x1fffff + -0x200000 band
+    let n in
+        0 n 3 0x4022 -1 0 syscall.mmap
+        dup 0 < if "out of memory" l2s-die end
+        dup n 14 syscall.madvise drop
+        dup n Mapping.bytes! dup zp-last @ Mapping.prev! dup zp-last swap !
+        Mapping.size +
+    end
+end
+
 inline :asm gt-last [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b00] } ;   # grow-table's last mapping (0: none)
 
 #grow-table [*, name | name-len] -> [* | addr:ptr]
@@ -9228,20 +9256,14 @@ end
 #log-at [* | pos:int] -> [* | e:ReadToken]
 # The entry of the position.
 word log-at
-    let q in
-        tok-log @ 0 == if
-            tok-log 8192 8 * zero-pages !
-        end
-        q 16 shr 8192 >= if
-            "l2s reads at most 536870912 tokens" l2s-die
-        end
-        tok-log @ q 16 shr 8 * +
-        dup @ 0 == if
-            # (no state in any yet)
-            65536 ReadToken.size * zero-pages over swap !
-        end
-        @ q 65535 band ReadToken.[]
+    tok-log @ 0 == if
+        # (all of it at once, its pages given as they are used: large ones
+        # for a program, not for the few tokens of an eval or a prompt)
+        536870912 ReadToken.size * mem-fd @ -2 == if huge-pages else zero-pages end
+        tok-log swap !
     end
+    dup 29 shr if "l2s reads at most 536870912 tokens" l2s-die end
+    tok-log @ swap ReadToken.[]
 end
 
 #ptop-at [* | n:int] -> [* | state:InjectedAt]
@@ -70237,15 +70259,25 @@ end
 
 inline :asm dce-rb [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x1e08] } ;      # each definition's -O3 register body's block (its number + 1; 0: in the word's)
 
+#dce-room [* | n:int] -> [* | room:int]
+# The entries dce-eb and dce-rb have room for, for n: by the thousand, as
+# each eval that defines a word has more of them (arrays of just their size
+# would each time be too large for the place of the last ones).
+inline word dce-room 1023 + -1024 band end
+
 #dce-reset [*] -> [*]
 # No blocks yet, no entry's block.
 word dce-reset
     dce-nb 0 ! dce-cur 0 ! dce-xcap 0 !
-    dce-eb @ if dce-eb @ hfree end
-    dce-eb nwords @ 1 + 8 * halloc !
+    nwords @ 1 + dce-room
+    let n in
+        dce-eb @ 0 == dce-ebn @ dce-room n != or if
+            dce-eb @ if dce-eb @ hfree dce-rb @ hfree end
+            dce-eb n 8 * halloc !
+            dce-rb n 8 * halloc !
+        end
+    end
     dce-eb @ nwords @ 1 + 8 * 0 memset_bytes
-    dce-rb @ if dce-rb @ hfree end
-    dce-rb nwords @ 1 + 8 * halloc !
     dce-rb @ nwords @ 1 + 8 * 0 memset_bytes
     dce-ebn nwords @ 1 + !
 end
@@ -76712,6 +76744,19 @@ global oa-memo              # (OaMemo)
     pop rbx
 } ;
 
+#oa-memo-new [*] -> [*]
+# What was seen does not count for the lines after this one.
+word oa-memo-new
+    oa-memo @
+    let m:OaMemo in
+        m.epoch@ 1 + m.epoch!
+        m.epoch@ 65535 > if
+            m.tab@ m.mask@ 1 + OaSeen.size * 0 fill-bytes
+            1 m.epoch!
+        end
+    end
+end
+
 #oa-memo-start [* | n:int] -> [*]
 # The table made for a text of n bytes, empty.
 word oa-memo-start
@@ -76724,24 +76769,14 @@ word oa-memo-start
     let n in
         oa-memo @
         let m:OaMemo in
-            # (the last text's, which an eval leaves, when it is as large)
-            m.tab@ if m.mask@ 1 + n != if m.tab@ hfree 0 m.tab! end end
-            m.tab@ 0 == if n OaSeen.size * halloc dup 0 == if "out of memory" l2s-die end m.tab! end
+            # (the table of the text before: an eval's assembly frees nothing)
+            m.tab@ if
+                m.mask@ n 1 - == if oa-memo-new ret end
+                m.tab@ hfree
+            end
+            n OaSeen.size * halloc dup 0 == if "out of memory" l2s-die end m.tab!
             m.tab@ n OaSeen.size * 0 fill-bytes
             n 1 - m.mask!
-            1 m.epoch!
-        end
-    end
-end
-
-#oa-memo-new [*] -> [*]
-# What was seen does not count for the lines after this one.
-word oa-memo-new
-    oa-memo @
-    let m:OaMemo in
-        m.epoch@ 1 + m.epoch!
-        m.epoch@ 65535 > if
-            m.tab@ m.mask@ 1 + OaSeen.size * 0 fill-bytes
             1 m.epoch!
         end
     end
@@ -85246,6 +85281,7 @@ word l2s-main
         rstack-env
         ct-limits-begin
         bc-begin
+        tables-warm
         "parse" tr-in
         pg-comes 1 !
         plg-list @ lint-want @ or if

@@ -934,13 +934,17 @@ end
 
 global heap-hint        # where the next region is mapped (0: anywhere)
 
+#lib-no-map [*] -> [*]
+# No room for the region (a limit of the address space): no buffer of
+# l2s's to write in yet, and lib-init? says so.
+word lib-no-map 2 "[error] eval: cannot map memory\n" write-all 1 exit end
+noreturn
+
 #lib-heap-init [*] -> [*]
 # l2s's region mapped (private: no helper shares it).
 word lib-heap-init
     heap-hint @ dup 0 == if drop 0x20000000 end 0x39f800000 0 0x4022 -1 0 syscall.mmap
-    dup 0 < if
-        "[error] eval: cannot map memory" l2s-die
-    end
+    dup 0 < if lib-no-map end
     let r in
         l2s-base r !
         tables-place
@@ -948,9 +952,7 @@ word lib-heap-init
         r 0x34f800000 3 0x4032 -1 0 syscall.mmap r ==
         r 0x34f800000 + 0x10000000 7 0x4032 -1 0 syscall.mmap r 0x34f800000 + == and
         r 0x35f800000 + 0x40000000 3 0x4032 -1 0 syscall.mmap r 0x35f800000 + == and
-        not if
-            "[error] eval: cannot map memory" l2s-die
-        end
+        not if lib-no-map end
         mem-fd -1 !
         helper-hook &lib-helper !
         tables-guard
@@ -1055,15 +1057,18 @@ end
 priority 1
 word add-own-dirs lib-dirs end
 
-#lib-init [*] -> [*]
+#lib-init? [*] -> [* | ok:flag]
 # The session made (once): l2s's state as its main sets it up, the
 # labels of compile-time memory placed, the session's exit and the
 # program's words (l2_word_table) defined, the program's text
-# (l2_source_embed) read for its definitions.
-word lib-init
-    lib-ready @ if ret end
+# (l2_source_embed) read for its definitions.  0: no room for it (the next
+# call tries again).
+word lib-init?
+    lib-ready @ if 1 ret end
+    &lib-heap-init lib-try nip not if 0 ret end
     lib-begin
     lib-prelude
+    1
 end
 
 #lib-begin [*] -> [*]
@@ -1071,7 +1076,6 @@ end
 word lib-begin
     lib-ready 1 !
     lib-stk-guards 4096 0 syscall.mprotect drop 4096 0 syscall.mprotect drop
-    lib-heap-init
     lg-log-init
     # (the words of every eval stay for the evals after it: none left out)
     no-dce 1 !
@@ -2011,7 +2015,7 @@ end
 word ceval
     "<eval>"
     let a n t m pa pn in
-        lib-init
+        lib-init? not if ev-failed 1 ! t ret end
         # (a modifier names a definition of this text, not one an earlier
         # eval or the prelude made)
         last-def 0 ! last-entry 0 !
@@ -2121,7 +2125,7 @@ end
 # an error); the code runs on the stack of the one who calls it.
 word libcompilefn &compile-fn in-default end
 word compile-fn
-    lib-init
+    lib-init? not if 2drop 0 ret end
     "<eval>" lib-compile
     not if drop 0 end
 end
@@ -2131,7 +2135,7 @@ end
 # (0: it cannot be assembled).
 word libjit &jit-asm in-default end
 word jit-asm
-    lib-init
+    lib-init? not if 2drop 0 ret end
     code-next @ code-end code-next @ -
     oa-resolver @
     let a n org room ores in
@@ -2164,7 +2168,7 @@ word libksasm
     let src ob ol in
         src 0 == ob 0 == or ol 0 == or if -1 ret end
         ob 0 ! ol 0 !
-        lib-init
+        lib-init? not if -1 ret end
         "malloc" c-sym
         dup 0 == if
             drop 2 "[error] l2_ks_assemble: no malloc (the host has no libc)\n" write-all -1 ret
@@ -2255,7 +2259,7 @@ end
 # process (its main, on stacks of its own); 0 when it built and ran
 # (a and n left below it: the C entry takes the top).
 word libprogram
-    lib-init
+    lib-init? not if 1 ret end
     syscall.fork
     dup 0 == if
         drop

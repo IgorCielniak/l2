@@ -100,6 +100,44 @@ int main(void)
     err "error[ct-uncaught-throw]" assert-contains
 end
 
+test "no address space for the session: a failed eval, and a good one once there is"
+    "cc" have? not if "needs cc" skip-test end
+    need-lib
+    "t.c" "#include \"l2.h\"
+#include <stdio.h>
+#include <sys/resource.h>
+static void ev(void)
+{
+	int64_t r = 0;
+	int st = l2_eval_ex(\"1 2 +\", 5, &r);
+	printf(\"[%d %ld]\\n\", st, (long)r);
+}
+int main(void)
+{
+	struct rlimit all, l;
+	getrlimit(RLIMIT_AS, &all);
+	l = all;
+	l.rlim_cur = 3L << 30;
+	setrlimit(RLIMIT_AS, &l);
+	ev();
+	setrlimit(RLIMIT_AS, &all);
+	ev();
+	return 0;
+}
+" write-scratch
+    let lib libn src srcn in
+        "cc" cmd_new "-o" cmd_arg "t" scratch-path cmd_arg src srcn cmd_arg
+        "-I" "libs" root-path str_cat cmd_arg
+        lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg run
+        code 0 assert=
+        code 0 != if err fail-test end
+    end
+    "t" scratch-path cmd_new root cmd_cwd 60000 cmd_timeout run
+    code 0 assert=
+    out "[1 0]\n[0 3]\n" assert-str=
+    err "[error] eval: cannot map memory\n" assert-str=
+end
+
 test "50 contexts used and freed leave the address space as it was"
     "cc" have? not if "needs cc" skip-test end
     need-lib

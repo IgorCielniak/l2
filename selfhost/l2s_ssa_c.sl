@@ -16783,8 +16783,8 @@ end
 
 #ir_emit_flags [*, L:IrLower, blk:IrBlock | fused_cmp:flag] -> [* | r:int]
 word ir_emit_flags
-    0 0 0 0 0 0 0 0 0 0 0 0
-    let L:IrLower blk:IrBlock fused_cmp cc c:IrValue ld mem other x c_2:IrValue kb x_2 ld_2:IrValue mem_2 r in 0 0 0 with k k_2 k_3 in
+    0 0 0 0 0 0 0 0 0 0 0 0 0
+    let L:IrLower blk:IrBlock fused_cmp cc c:IrValue ld mem other x c_2:IrValue kb x_2 ld_2:IrValue mem_2 r bytes in 0 0 0 with k k_2 k_3 in
         0 cc!
         fused_cmp if L.fused_load@ 0 >= else 0 end if
             L.b@ IrBuilder.values.data@ blk.cond@ IrValue.[] c!
@@ -16792,17 +16792,20 @@ word ir_emit_flags
             L L.b@ IrBuilder.values.data@ ld IrValue.[] "r15" drop "r11" drop ir_address mem!
             c.a@ ld == if c.b@ else c.a@ end other!
             k 0 !
+            L.b@ IrBuilder.values.data@ ld IrValue.[] ir_mem_size bytes!
             c.kind@ 6 == if
                 L.b@ other k ir_is_const drop
-                L.out@ tx-begin "    test qword " tx-append mem tx-cstr ", " tx-append k @ tx-int tx-string c-emit_line
+                L.out@ tx-begin "    test " tx-append bytes ir_size_text tx-cstr " " tx-append mem tx-cstr ", " tx-append k @ tx-int tx-string c-emit_line
                 1 cc!
             else
                 c.k@ sx32 cc!
                 c.b@ ld == if
                     ir_mirror cc 3 shl + @ cc!
                 end
+                # (the bytes of less than a cell are compared as unsigned)
+                bytes 8 < cc 2 >= cc 5 <= and and if cc 4 + cc! end
                 L.b@ other k ir_is_const if k @ ir_imm32 0 != else 0 end if
-                    L.out@ tx-begin "    cmp qword " tx-append mem tx-cstr ", " tx-append k @ tx-int tx-string c-emit_line
+                    L.out@ tx-begin "    cmp " tx-append bytes ir_size_text tx-cstr " " tx-append mem tx-cstr ", " tx-append k @ tx-int tx-string c-emit_line
                 else
                     L other "r11" drop ir_get x!
                     L.out@ tx-begin "    cmp " tx-append mem tx-cstr ", " tx-append x tx-cstr tx-string c-emit_line
@@ -17688,6 +17691,24 @@ word ir_find_ldop
     end end
 end
 
+#ir_fuses_part? [*, L:IrLower, v:int, c:IrValue | other:int] -> [* | flag:flag]
+# The load v of 1, 2 or 4 bytes with zeros above them can be read by its
+# test c itself: the other operand is a number those bytes can hold.  (A
+# word's only when it is a byte long: an immediate word is slow to decode.)
+word ir_fuses_part?
+    let L:IrLower v c:IrValue other in 0 with k in
+        L.b@ IrBuilder.values.data@ v IrValue.[]
+        let ld:IrValue in
+            ld.k@ 1 band ld.label@ 0 != or if 0 ret end
+            L.rmw@ v 8 * + @ L.lea@ v 8 * + @ bor L.ldop@ v 8 * + @ bor if 0 ret end
+            L.b@ other k ir_is_const not if 0 ret end
+            c.kind@ 6 == c.k@ 10 < or not if 0 ret end
+            k @ 0 >= k @ ld ir_mem_size
+            dup 1 == if drop 255 elif 2 == if 127 else 0x7fffffff end <= and
+        end
+    end end
+end
+
 #ir_fused_load [*, L:IrLower | blk:IrBlock] -> [* | r:int]
 word ir_fused_load
     0 0 0 0 0
@@ -17706,9 +17727,10 @@ word ir_fused_load
         end
         blk.insns.data@ i 1 - 3 shl + @ v!
         b.values.data@ v IrValue.[] ld!
-        ld.kind@ 17 != if 1 else L.uses@ v 3 shl + @ 1 != end if 1 elif c.a@ v != if c.b@ v != else 0 end if 1 else c.a@ c.b@ == end if
+        ld.kind@ 17 != ld.kind@ 18 != and if 1 else L.uses@ v 3 shl + @ 1 != end if 1 elif c.a@ v != if c.b@ v != else 0 end if 1 else c.a@ c.b@ == end if
             -1 ret
         end
+        ld.kind@ 18 == if L v c c.a@ v == if c.b@ else c.a@ end ir_fuses_part? not if -1 ret end end
         c.kind@ 6 == if c.a@ v != else 0 end if b c.a@ 0 ir_is_const not else 0 end if
             -1 ret
         end

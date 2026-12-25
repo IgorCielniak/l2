@@ -72,7 +72,7 @@ word lows
         x 56 shl dup 56 sar bxor +
         x 40 shl 40 sar + x 48 shl 32 sar bxor
     end
-end noinline
+end noinline wrapping
 
 #shifts [*, x | n] -> [* | r]
 # The count in the shifted value's place, in the result's, and used again.
@@ -82,7 +82,7 @@ word shifts
         n 3 + let m in x m shl m + x n shl m shr bxor + m n shl + end
         n 40 > if x + end
     end
-end noinline
+end noinline wrapping
 
 #many [*, x | n] -> [* | r]
 # The same with more values than registers.
@@ -98,7 +98,7 @@ word many
             a b bxor c + d bxor e + f bxor g + h bxor i + j bxor k +
         end
     end
-end noinline
+end noinline wrapping
 
 word main
     16 alloc

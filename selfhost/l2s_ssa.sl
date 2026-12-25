@@ -73,7 +73,8 @@ struct Op
                             # 5 a `for`'s start, 6 its end, 7 its count dropped, 8 a list of
                             # numbers, 11 a return, 14 a word's address, 15 and 16 a match's
                             # choice and its end, 17 another
-    field lit_kind int      # a literal's: 0 an integer, 1 a float, 2 a string
+    field lit_kind int      # a literal's: 0 an integer, 1 a float, 2 a string; a label's: 1 one
+                            # jumped back to (ir_body_facts)
     field loc 8             # its place: a token of l2s's
     field data 8            # its value, name or label
     field data_end 8        # a loop's second label; a word's Word once looked up (ir_op_word)
@@ -406,7 +407,10 @@ struct IrBlock
     field pad0 i32
     field ret_vals IntVec
     field ret_mem u8        # ret: after a call (the cells are no longer the word's start's)
-    field pad1 3
+    field loop u8           # jumped back to: all its values are parameters, and those it makes
+                            # leave it in parameters (`closed`: the blocks it goes to)
+    field closed u8
+    field deferred u8       # its parameters are not made yet (ir_start_params)
     field ret_adj i32       # ret of a register body: cells r12 goes back up
     field ret_off i32       # ret: r12's offset in cells there (calls moved it)
     field has_state u8
@@ -430,6 +434,7 @@ struct IrBuilder
     field flat StrMap       # label -> its block has the data stack all in memory (after a restart)
     field dynjoin StrMap    # label -> the ways into its block leave the stack at depths that
                             # differ: all in memory, r12 where each way leaves it (a start for `off`)
+    field loops StrMap      # label -> it is jumped back to (after a restart)
     field cur int           # the block being built, -1: unreachable code
     field st IrState
     field entry IntVec      # entry cell -> its value, -1

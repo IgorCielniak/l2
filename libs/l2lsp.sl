@@ -49,7 +49,12 @@ import ./l2fmt.sl
 #
 # A token is 5 cells in a token list: its start and end (byte offsets in
 # the text), its line and column (from 0, the column in bytes) and its
-# kind.
+# kind | how far into an :asm word's head it is << 8 (0, 1 after :asm, 2
+# after the name: a { there starts the body).
+#
+# The document's token list can have a hole (__ll_splice): room for more
+# tokens, the ones after it with offsets and lines that lack what the
+# changes before them added.  ll_tok and ll_ntoks see to it.
 
 const LK_WORD 0
 const LK_STRING 1
@@ -86,6 +91,12 @@ word __ll_punct?
     end
 end
 
+global __ll_hole_t      # the token list with a hole (0: none)
+global __ll_hole_at     # the tokens before it
+global __ll_hole_n      # how many tokens it has room for
+global __ll_hole_off    # what the offsets after it lack,
+global __ll_hole_line   # and the lines
+
 #__ll_push_tok [*, toks, start, end, line, col | kind] -> [* | toks]
 word __ll_push_tok
     let t s e l c k in
@@ -97,23 +108,44 @@ end
 # Field 0 (start) .. 4 (kind) of token i.
 word ll_tok
     let t i f in
+        t __ll_hole_t @ == if
+            i __ll_hole_at @ >= if
+                t i __ll_hole_n @ + 5 * f + da_get
+                f 2 < if __ll_hole_off @ + ret end
+                f 2 == if __ll_hole_line @ + ret end
+                f 4 == if 255 band end
+                ret
+            end
+        end
         t i 5 * f + da_get
+        f 4 == if 255 band end
     end
 end
 
 #ll_ntoks [* | toks] -> [* | n]
-word ll_ntoks da_len 5 / end
+word ll_ntoks
+    dup da_len 5 / swap __ll_hole_t @ == if __ll_hole_n @ - end
+end
+
+#__ll_tok_state [*, toks | i] -> [* | state]
+# How far into an :asm word's head the text is before token i.
+word __ll_tok_state
+    let t i in
+        t __ll_hole_t @ == if i __ll_hole_at @ >= if i __ll_hole_n @ + i! end end
+        t i 5 * 4 + da_get 8 shr
+    end
+end
 
 #__ll_skip_to [*, addr, len, at | byte] -> [* | at]
 # Where the byte next occurs from AT on (escaped ones, after a
-# backslash, skipped), or the text's end.
+# backslash, skipped, but for a comment's newline), or the text's end.
 word __ll_skip_to
     with a n at b in
         while at @ n @ < do
             a @ at @ + c@
             let c in
                 c b @ == if at @ ret end
-                c 92 == b @ 96 != and if at at @ 1 + ! end
+                c 92 == b @ 96 != and b @ 10 != and if at at @ 1 + ! end
             end
             at at @ 1 + !
         end
@@ -138,9 +170,16 @@ end
 
 #ll_tokens [*, addr | len] -> [* | toks]
 # The text's tokens (comments included), in order.
-word ll_tokens
-    256 da_new 0 0 0 0
-    with a n toks at line lstart asm in
+word ll_tokens 256 da_new 0 0 0 0 0 -1 0 0 __ll_lex drop end
+
+#__ll_lex [*, addr, len, toks, at, line, lstart, asm, old, i, from | delta] -> [*, toks | i]
+# The text's tokens from the offset AT on added to TOKS (its line, where
+# the line starts, and an :asm head's state there).  With an OLD token
+# list (not 0) it stops at the first token on a line that starts after
+# FROM that is one of OLD's, from its token I on, DELTA bytes further, in the
+# same state: I is that token, or how many OLD has.
+word __ll_lex
+    with a n toks at line lstart asm old oi from delta in
         while at @ n @ < do
             a @ n @ at @ __ll_space?
             let sp in
@@ -148,13 +187,24 @@ word ll_tokens
                     a @ at @ + c@ 10 == if line line @ 1 + ! lstart at @ 1 + ! end
                     at at @ sp + !
                 else
+                    old @ if
+                        lstart @ from @ > if
+                            old @ ll_ntoks at @ delta @ -
+                            let on want in
+                                while oi @ on < if old @ oi @ 0 ll_tok want < else 0 end do oi oi @ 1 + ! end
+                                oi @ on < if
+                                    old @ oi @ 0 ll_tok want == if old @ oi @ __ll_tok_state asm @ == if toks @ oi @ ret end end
+                                end
+                            end
+                        end
+                    end
                     a @ at @ + c@ at @ line @ at @ lstart @ -
                     let b s l c in
                         b 35 == if
                             # (a comment, to the end of the line)
                             a @ n @ at @ 10 __ll_skip_to
                             let e in
-                                toks @ s e l c LK_COMMENT __ll_push_tok toks swap !
+                                toks @ s e l c LK_COMMENT asm @ 8 shl bor __ll_push_tok toks swap !
                                 at e !
                             end
                         else
@@ -162,7 +212,7 @@ word ll_tokens
                                 # (an :asm body, raw to its })
                                 a @ n @ at @ 125 __ll_skip_to 1 + n @ min
                                 let e in
-                                    toks @ s e l c LK_ASM __ll_push_tok toks swap !
+                                    toks @ s e l c LK_ASM asm @ 8 shl bor __ll_push_tok toks swap !
                                     s
                                     while dup e < do
                                         a @ over + c@ 10 == if line line @ 1 + ! dup 1 + lstart swap ! end
@@ -176,7 +226,7 @@ word ll_tokens
                                     # (a string or a backtick's text, to its closing quote)
                                     a @ n @ at @ 1 + b __ll_skip_to 1 + n @ min
                                     let e in
-                                        toks @ s e l c b 34 == if LK_STRING else LK_QUOTE end __ll_push_tok
+                                        toks @ s e l c b 34 == if LK_STRING else LK_QUOTE end asm @ 8 shl bor __ll_push_tok
                                         toks swap !
                                         s
                                         while dup e < do
@@ -188,13 +238,17 @@ word ll_tokens
                                     end
                                 else
                                     b __ll_punct? if 1 else a @ n @ s __ll_pointer_star? end if
-                                        toks @ s s 1 + l c LK_PUNCT __ll_push_tok toks swap !
+                                        toks @ s s 1 + l c LK_PUNCT asm @ 8 shl bor __ll_push_tok toks swap !
                                         at at @ 1 + !
                                     else
                                         a @ n @ at @ __ll_word_end
                                         let e kind in
-                                            toks @ s e l c kind __ll_push_tok toks swap !
+                                            toks @ s e l c kind asm @ 8 shl bor __ll_push_tok toks swap !
                                             at e !
+                                            # (a newline between quotes)
+                                            kind LK_CHAR == if
+                                                e s 1 + range a @ over + c@ 10 == if line line @ 1 + ! 1 + lstart swap ! else drop end end
+                                            end
                                             # (`:asm NAME ... {`: the body after it)
                                             a @ s + e s - ":asm" streq if asm 1 ! else
                                                 asm @ 1 == if asm 2 ! end
@@ -208,7 +262,7 @@ word ll_tokens
                 end
             end
         end
-        toks @
+        toks @ old @ if old @ ll_ntoks else 0 end
     end
 end
 
@@ -304,6 +358,12 @@ global ll_root          # the L2 tree (its stdlib is ROOT/stdlib)
 global ll_root_n
 global ll_doc_text      # the document's own text (its file is file 0)
 global ll_doc_n
+global ll_kept          # 1 when ll_reanalyse kept the last analysis and only moved it:
+global ll_kept_from     # ... the text before this offset is as it was,
+global ll_kept_to       # ... and so is the old one's from here on,
+global ll_kept_off      # ... now this many bytes further
+global __ll_stamps      # when each file was changed last, as it was read (the document: 0)
+global __ll_missed      # the imports that named no file: a directory, a path each (a string list)
 
 #ll_def [*, i | field] -> [* | x]
 # Field 0 (name) .. 7 of definition i.
@@ -374,6 +434,7 @@ word __ll_file
         ll_paths @ pa pn str_copy strlist_push ll_paths!
         ll_texts @ ta tn strlist_push ll_texts!
         ll_toks @ ta tn ll_tokens da_push ll_toks!
+        __ll_stamps @ 0 da_push __ll_stamps!
     end
 end
 
@@ -499,10 +560,12 @@ end
 # The words of the fields of the struct def, in the field `base` of another.
 word __ll_inner_words
     let pa pn ba bn f at kw d in
+        # (a field of the struct's own type adds to its words while they are
+        # read: only those there now)
         d ll_def_name nip
-        d 1 +
-        with sn i in
-            while i @ ll_ndefs < if i @ 2 ll_def LD_FIELD == i @ ll_def_name d ll_def_name starts_with? and else 0 end do
+        d 1 + ll_ndefs
+        with sn i nd in
+            while i @ nd @ < if i @ 2 ll_def LD_FIELD == i @ ll_def_name d ll_def_name starts_with? and else 0 end do
                 i @ ll_def_name sn @ - swap sn @ + swap
                 let xa xn in
                     # (the struct's own .size and .align and its .[] are at its name)
@@ -1027,7 +1090,11 @@ word __ll_import
                     end
                 end
                 let xa xn in
-                    ll_paths @ f strlist_get path_dir f j __ll_tok_text __ll_resolve not if 2drop ret end
+                    ll_paths @ f strlist_get path_dir f j __ll_tok_text __ll_resolve not if
+                        2drop
+                        __ll_missed @ ll_paths @ f strlist_get path_dir str_copy strlist_push
+                        f j __ll_tok_text str_copy strlist_push __ll_missed! ret
+                    end
                     let ra rn in
                         xa xn "\n" str_cat 2dup ra rn str_cat 2swap str_free
                         let ka kn in
@@ -1036,9 +1103,14 @@ word __ll_import
                             ka kn str_free
                             if ra rn str_free ret end
                         end
-                        ra rn file_read not if 2drop ra rn str_free ret end
-                        let ta tn in
+                        ra rn file_mtime_ns
+                        ra rn file_read not if
+                            # (a file that cannot be read now may be later)
+                            2drop drop __ll_missed @ "" str_copy strlist_push ra rn strlist_push __ll_missed! ret
+                        end
+                        let ns ta tn in
                             ra rn ta tn __ll_file
+                            __ll_stamps @ ns 2 pick da_set
                             ra rn str_free
                             xa xn rot __ll_scan
                         end
@@ -1054,6 +1126,10 @@ end
 # not the analysis's).
 word __ll_free
     ll_paths @ 0 == if ret end
+    __ll_hole_t 0 !
+    __ll_stamps @ da_free
+    __ll_missed @ strlist_len upto __ll_missed @ swap strlist_get str_free end
+    __ll_missed @ strlist_free
     0
     while dup ll_paths @ strlist_len < do
         ll_paths @ over strlist_get str_free
@@ -1081,13 +1157,371 @@ end
 # files and definitions, the document file 0.
 word ll_analyse
     let pa pn ta tn in
-        __ll_free
+        __ll_free ll_kept 0 !
         strlist_new ll_paths! strlist_new ll_texts! 16 da_new ll_toks! strlist_new ll_made!
+        16 da_new __ll_stamps! strlist_new __ll_missed!
         64 smap_new ll_seen! 1024 da_new ll_defs! 1024 smap_new ll_names!
         ta tn ll_doc_n! ll_doc_text!
         "\n" pa pn str_cat 2dup ll_seen @ -rot 1 smap_set ll_seen! str_free
         pa pn ta tn __ll_file
         "" rot __ll_scan
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The analysis after a change
+# ---------------------------------------------------------------------------
+#
+# A change of a document (a letter typed in a word's body) mostly leaves its
+# definitions as they were.  ll_reanalyse then reads only the changed lines
+# again: their tokens take the old ones' places, and the definitions after
+# them move by the change's size.  It analyses the whole document when the
+# change might make, rename or end a definition (__ll_quiet?), or when an
+# imported file is another one than was read.
+
+#__ll_hole_move [*, toks | i] -> [*]
+# The hole of the list before its token i.
+word __ll_hole_move
+    let t i in
+        __ll_hole_n @ __ll_hole_off @ bor __ll_hole_line @ bor 0 == if __ll_hole_at i ! ret end
+        t da_data __ll_hole_n @ 40 * __ll_hole_off @ __ll_hole_line @ __ll_hole_at @
+        let d gap off line k in
+            while k i > do
+                k 1 - k!
+                d k 40 * +
+                let p in
+                    p @ off - p 8 + @ off - p 16 + @ line - p 24 + @ p 32 + @
+                    let s e l c x in
+                        p gap + let q in q s ! q 8 + e ! q 16 + l ! q 24 + c ! q 32 + x ! end
+                    end
+                end
+            end
+            while k i < do
+                d k 40 * +
+                let p in
+                    p gap +
+                    let q in
+                        p q @ off + ! p 8 + q 8 + @ off + ! p 16 + q 16 + @ line + !
+                        p 24 + q 24 + @ ! p 32 + q 32 + @ !
+                    end
+                end
+                k 1 + k!
+            end
+            __ll_hole_at i !
+        end
+    end
+end
+
+#__ll_splice [*, toks, i, j, new, off | line] -> [* | toks]
+# The tokens i up to j of the list replaced by NEW's; those after them OFF
+# bytes and LINE lines further.
+word __ll_splice
+    let t i j new off line in
+        t __ll_hole_t @ != if
+            t ll_ntoks __ll_hole_at! __ll_hole_n 0 ! __ll_hole_off 0 ! __ll_hole_line 0 ! t __ll_hole_t!
+        end
+        new da_len 5 /
+        let m in
+            t j __ll_hole_move
+            __ll_hole_n @ j i - + m < if
+                # (a bigger hole: the tokens after it to the end of a longer list)
+                t da_len 5 / m 4096 + t ll_ntoks 16 / +
+                let all more in
+                    t all more + 5 * da_reserve t! t __ll_hole_t!
+                    j __ll_hole_n @ +
+                    let k in
+                        t da_data k more + 40 * + t da_data k 40 * + all k - 40 * memmove
+                    end
+                    t all more + 5 * !
+                    __ll_hole_n __ll_hole_n @ more + !
+                end
+            end
+            __ll_hole_n __ll_hole_n @ j i - + m - !
+            __ll_hole_off __ll_hole_off @ off + ! __ll_hole_line __ll_hole_line @ line + !
+            t da_data i 40 * + new da_data m 40 * memcpy 2drop
+            i m + __ll_hole_at!
+        end
+        t
+    end
+end
+
+#__ll_same_start [*, a, b | n] -> [* | k]
+# How many of the first n bytes of the two texts are the same.
+word __ll_same_start
+    let a b n in
+        0
+        let i in
+            while i 8 + n <= if a i + @ b i + @ == else 0 end do i 8 + i! end
+            while i n < if a i + c@ b i + c@ == else 0 end do i 1 + i! end
+            i
+        end
+    end
+end
+
+#__ll_same_end [*, a, b | n] -> [* | k]
+# How many of the n bytes before a and before b are the same, from the end.
+word __ll_same_end
+    let a b n in
+        0
+        let i in
+            while i 8 + n <= if a i 8 + - @ b i 8 + - @ == else 0 end do i 8 + i! end
+            while i n < if a i 1 + - c@ b i 1 + - c@ == else 0 end do i 1 + i! end
+            i
+        end
+    end
+end
+
+#__ll_newlines [*, addr | len] -> [* | n]
+word __ll_newlines
+    let a n in 0 n upto a + c@ 10 == if 1 + end end end
+end
+
+#__ll_def_word? [*, addr | len] -> [* | flag]
+# Whether __ll_scan makes definitions of the word.
+word __ll_def_word?
+    let a n in
+        n 4 < n 12 > or if 0 ret end
+        a n "word" streq a n ":asm" streq or a n "macro" streq or a n "const" streq or a n "embed" streq or
+        a n "kind" streq or a n "global" streq or a n "sized_global" streq or a n "extern" streq or
+        a n "callback" streq or a n "struct" streq or a n "cstruct" streq or a n "cunion" streq or
+        a n "import" streq or a n "enum" streq or a n "bits" streq or a n "variant" streq or
+    end
+end
+
+#__ll_def_token? [*, addr, len, toks | i] -> [* | flag]
+# Whether token i is such a word.
+word __ll_def_token?
+    let a n t i in
+        t i 4 ll_tok LK_WORD == if a n t i ll_text __ll_def_word? else 0 end
+    end
+end
+
+#__ll_def_reads [*, addr | len] -> [* | n]
+# How many tokens after the word (one of a name's definition) make it.
+word __ll_def_reads
+    let a n in a n "import" streq a n "embed" streq or a n "kind" streq or if 3 else 1 end end
+end
+
+#__ll_quiet_before? [*, i | line] -> [* | flag]
+# Whether no definition before the document's token i reads that token or
+# one after it: a change from there on, on the line LINE, leaves them as
+# they are.
+word __ll_quiet_before?
+    let i line in
+        0 __ll_ftext 0 _ll_ftoks 0 0 0 i i 20000 - 0 max
+        # (n: the tokens that are no comments between j and i; ended: whether
+        # an end is one, not right after j, where it is a name; at: n when the
+        # nearest was found)
+        let a tn t n ended at j low in
+            while j low > do
+                j 1 - j!
+                t j 4 ll_tok
+                let k in
+                    k LK_WORD == if
+                        a tn t j ll_text
+                        let wa wn in
+                            wa wn "end" streq if
+                                1 ended! n 1 + at!
+                            elif wa wn __ll_def_word? if
+                                wa wn "extern" streq wa wn "callback" streq or if
+                                    t j 2 ll_tok line == if 0 ret end
+                                elif wa wn "struct" streq wa wn "cstruct" streq or wa wn "cunion" streq or if
+                                    ended n at > and not if 0 ret end
+                                elif wa wn "enum" streq wa wn "bits" streq or wa wn "variant" streq or if
+                                    ended n at > and not if
+                                        # (the first of its line, as __ll_form? has it)
+                                        j 0 > if t j 1 - 2 ll_tok t j 2 ll_tok != else 1 end if 0 ret end
+                                    end
+                                elif n wa wn __ll_def_reads < if
+                                    0 ret
+                                end
+                            end
+                        end
+                    end
+                    k LK_COMMENT != if n 1 + n! end
+                end
+                # (what is before an end on a line before ended there)
+                ended n at > and if t j 2 ll_tok line != if 1 ret end end
+            end
+            j 0 ==
+        end
+    end
+end
+
+#__ll_files_same? [*] -> [* | flag]
+# Whether the imported files are as they were read, and the imports that
+# named none still do.
+word __ll_files_same?
+    ll_paths @ strlist_len 1 - upto
+        1 + dup ll_paths @ swap strlist_get file_mtime_ns swap __ll_stamps @ swap da_get != if 0 ret end
+    end
+    __ll_missed @ strlist_len 2 / upto
+        2 * dup __ll_missed @ swap strlist_get rot 1 + __ll_missed @ swap strlist_get
+        __ll_resolve if str_free 0 ret end 2drop
+    end
+    1
+end
+
+#__ll_shift_defs [*, p, from, off, text | text_len] -> [*]
+# The document's definitions after a change of the bytes from p up to FROM
+# of the text it had: those after it OFF bytes further, and the effects the
+# comments around it may give looked for again.
+word __ll_shift_defs
+    let p from off a n in
+        a n p __ll_line_at drop n ll_defs @ da_data ll_ndefs 64 * over +
+        0
+        let lo hi d fin last in
+            # (from the last definition before the change, whose head it may be
+            # in, or its line, to the end of the first one's line after it)
+            d
+            while dup fin < do
+                dup 24 + @ 0 == if
+                    dup 40 + @
+                    let kw in
+                        kw p >= kw hi < and if kw hi! end
+                        kw p < kw last > and if kw last! end
+                    end
+                end
+                64 +
+            end
+            drop
+            last lo min lo!
+            a n hi __ll_line_at hi! drop
+            d
+            while dup fin < do
+                let e in
+                    e 24 + @ 0 == if
+                        e 40 + @
+                        let kw in
+                            kw lo >= kw hi <= and if
+                                e 16 + @
+                                let k in
+                                    k LD_FIELD != k LD_MEMBER != and k LD_EXTERN != and k LD_CALLBACK != and
+                                    if a kw + n kw - "embed" starts_with? not else 0 end if
+                                        e 56 + @ 0 > if e 48 + @ e 56 + @ str_free end
+                                        e 48 + 0 ! e 56 + 0 !
+                                    end
+                                end
+                            end
+                            kw from >= if e 40 + kw off + ! end
+                        end
+                        e 32 + @ from >= if e 32 + e 32 + @ off + ! end
+                    end
+                    e 64 +
+                end
+            end
+            drop
+        end
+    end
+end
+
+#__ll_update [*, text | text_len] -> [* | ok]
+# The analysis made that of the document's new text, from what changed: 0,
+# the analysis no longer to be used, when that cannot be done.
+word __ll_update
+    ll_doc_text @ ll_doc_n @ 0 _ll_ftoks
+    let b m a n t in
+        a b n m min __ll_same_start
+        let p in
+            a n + b m + n m min p - __ll_same_end
+            let s in
+                n s - m s -
+                # (the change: a's bytes p up to aq are b's p up to bq)
+                let aq bq in
+                    0 p 16 - 0 max ll_tok_index 0 max
+                    let i in
+                        while i 0 > if t i 1 - 2 ll_tok t i 2 ll_tok == else 0 end do i 1 - i! end
+                        0 0 0 0
+                        let at line start state in
+                            t ll_ntoks 0 > if
+                                t i 0 ll_tok p <= if
+                                    t i 0 ll_tok at! t i 2 ll_tok line! at t i 3 ll_tok - start! t i __ll_tok_state state!
+                                end
+                            end
+                            line a at + p at - __ll_newlines +
+                            b m 64 da_new at line start state t i
+                            # (a line that starts right after the change does in both
+                            # when the byte before it in a is a newline too)
+                            bq aq 0 > if a aq + 1 - c@ 10 == if 1 - end end
+                            m n - __ll_lex
+                            let pline new j in
+                                i j p aq a n b m new pline __ll_quiet? not if new da_free 0 ret end
+                                p ll_kept_from! m n - ll_kept_off!
+                                j t ll_ntoks < if t j 0 ll_tok else n end ll_kept_to!
+                                j __ll_structs_at
+                                ll_toks @ t i j new m n - b p + bq p - __ll_newlines a p + aq p - __ll_newlines - __ll_splice 0 da_set
+                                i new da_len 5 / +
+                                let k in
+                                    new da_free
+                                    p aq m n - a n __ll_shift_defs
+                                    b m ll_doc_n! ll_doc_text!
+                                    ll_texts @ b 0 da_set ll_texts @ m 1 da_set
+                                    # (a struct after it may be a type's name now, or no more)
+                                    k __ll_structs_at ==
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#__ll_quiet? [*, i, j, p, aq, a, n, b, m, new | line] -> [* | flag]
+# Whether replacing the document's tokens i up to j by the NEW ones, after a
+# change of its text's (a) bytes from p up to aq to the text b, leaves its
+# definitions as they are but for where they are.
+word __ll_quiet?
+    let i j p aq a n b m new line in
+        0 _ll_ftoks new da_len 5 / m n -
+        let t cnt off in
+            # (the tokens before the change that are the same)
+            0
+            let x in
+                while i x + j < x cnt < and if
+                    t i x + 1 ll_tok p <= t i x + 0 ll_tok new x 0 ll_tok == and
+                    t i x + 1 ll_tok new x 1 ll_tok == and t i x + 4 ll_tok new x 4 ll_tok == and
+                else 0 end do x 1 + x! end
+                i x + line __ll_quiet_before? not if 0 ret end
+                # (none that makes a definition among the others: those the
+                # change made or took, and those after it on its lines)
+                i x + while dup j < do a n t 3 pick __ll_def_token? if drop 0 ret end 1 + end drop
+                x while dup cnt < do b m new 3 pick __ll_def_token? if drop 0 ret end 1 + end drop
+            end
+        end
+        1
+    end
+end
+
+#__ll_structs_at [* | i] -> [* | bits]
+# Which of the document's tokens i and i + 1 are a struct that is a part of
+# a C type: that depends on the two tokens before (__ll_type_name?).
+word __ll_structs_at
+    let i in
+        0 2 upto
+            let k in
+                i k + 0 _ll_ftoks ll_ntoks < if
+                    0 i k + __ll_tok_text "struct" streq if
+                        0 i k + __ll_type_name? if k 1 + bor end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#ll_reanalyse [*, path, path_len, text | text_len] -> [*]
+# ll_analyse for the document's text after a change (the last analysis's
+# text still there; it may go after this).
+word ll_reanalyse
+    let pa pn ta tn in
+        ll_paths @ if
+            ll_paths @ 0 strlist_get pa pn streq if __ll_files_same? else 0 end if
+                ta tn __ll_update if ll_kept 1 ! ret end
+            end
+        end
+        pa pn ta tn ll_analyse
     end
 end
 
@@ -2430,37 +2864,50 @@ word __ls_def_location
     end
 end
 
+#__ls_toplevel_before [* | i] -> [* | offset]
+# Where the last definition (or directive) that starts at or before the
+# document's token i starts (0: none does).
+word __ls_toplevel_before
+    let i in
+        while i 0 >= do
+            0 i __ll_toplevel? if 0 _ll_ftoks i 0 ll_tok ret end
+            i 1 - i!
+        end
+        0
+    end
+end
+
 #_ls_stack_at [* | i] -> [*, addr, len | found]
 # The stack after the document's token i, when it is in a word's body: its
 # text (a new string).
 word _ls_stack_at
-    let i in
-        0
-        while dup ll_ndefs < do
+    dup __ls_toplevel_before 0 _ll_ftoks 2 pick 0 ll_tok
+    let i top at in
+        ll_ndefs upto
             let d in
-                d 3 ll_def 0 == d 2 ll_def LD_WORD == and if
+                # (a word named before the last definition's start ends before it)
+                d 3 ll_def 0 == if d 2 ll_def LD_WORD == d 4 ll_def top >= and d 4 ll_def at < and else 0 end if
                     d ll_body
                     let from to in
                         i from >= i to < and if
                             d ll_stack_rows
                             let rows in
-                                0
-                                while dup rows da_len < do
-                                    rows over da_get i == if
-                                        rows swap 1 + da_get ll_stack_text rows ll_rows_free 1 ret
+                                rows da_len 2 / upto
+                                    2 *
+                                    let r in
+                                        rows r da_get i == if
+                                            rows r 1 + da_get ll_stack_text rows ll_rows_free 1 ret
+                                        end
                                     end
-                                    2 +
                                 end
-                                drop
                                 rows ll_rows_free
                             end
                         end
                     end
                 end
-                d 1 +
             end
         end
-        drop 0 0 0
+        0 0 0
     end
 end
 

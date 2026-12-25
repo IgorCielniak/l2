@@ -373,12 +373,13 @@ end
 word _hm_drop 17 * rot hm_allocator -rot a_free end
 
 #_hm_put [*, hm:ptr, key, val, slot:int | found:flag] -> [*]
-# Puts the entry in the slot: one that has the key (found), or a free one.
+# Puts the entry in the slot: a free one, or one that has the key (found), which
+# stays the one it was.
 word _hm_put
     let hm key val slot found in
-        hm hm_keys slot 8 * + key !
         hm hm_vals slot 8 * + val !
         found not if
+            hm hm_keys slot 8 * + key !
             hm hm_flags slot + dup c@ 2 == if hm 40 + -1 +! end
             1 c!
             hm 1 +!

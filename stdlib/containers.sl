@@ -264,7 +264,7 @@ template Map(K V) needs K.hash K.eq
     inline word Map.empty? hm_len 0 == end
 
     #Map.set [*, m:Map, k:K | v:V] -> [* | m:Map]
-    # Makes v the value of k.
+    # Makes v the value of k. (The key put in first stays the Map's.)
     inline word Map.set _if-plain K.hash K.eq | hm_set Map.__set as Map end
 
     #Map.get [*, m:Map | k:K] -> [*, m:Map, v:V | found:flag]

@@ -15,3 +15,13 @@ a.*b.*c: none | none
 (?:(?=a*b)a)*b: 0-201 | 0-201
 (ab)(?:\1)*$: 0-400 0-2 | 0-400 0-2
 \b\w\d\b: 10000-10002 | 10000-10002
+20000 atoms: 0-3 
+20000 ways: 1-2 
+200 groups deep: 0-1 0-1 0-1 0-1 
+201 groups deep: pattern nested too deep (over 200)
+200 loops deep: 0-3 
+200 look-behinds deep: 1-1 
+201 more repetitions: pattern nested too deep (over 200)
+nothing, then x: 0-0 0-0 0-0 0-0 
+nothing, then x, with a rest: 0-4 2-3 
+lazy: 0-3 1-2 

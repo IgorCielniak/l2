@@ -2510,6 +2510,9 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- regex: a pattern of some thousand bytes (lev's `*` on a very long word) overran the return
+  stack; now only nesting counts, and over 200 deep it is refused with an error. A turn of a
+  bounded repetition (`{,2}`) that matched nothing is the last one, as in Python.
 - lev: `.` crashed the editor when the change it repeats had a `.` among its keys.
 - lev, text.sl: Ctrl-R after `u` goes back the way `u` came, also when another branch of the
   undo tree is newer (it took the newest one).

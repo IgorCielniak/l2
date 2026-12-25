@@ -56,6 +56,7 @@ word kd-put
     end
 end
 
+ifdef L2S_LIBRARY
 #kd-cut [* | n:int] -> [*]
 # The kinds from the n-th on, of an eval that failed, undone.
 word kd-cut
@@ -67,6 +68,7 @@ word kd-cut
         end
     end
 end
+endif
 
 #kd-init [*] -> [*]
 # The built-in kinds.
@@ -1035,6 +1037,7 @@ word ks-put
     end
 end
 
+ifdef L2S_LIBRARY
 #ks-cut [* | n:int] -> [*]
 # The effects given from the n-th on, by an eval that failed, undone.
 word ks-cut
@@ -1046,6 +1049,7 @@ word ks-cut
         end
     end
 end
+endif
 
 #ks-read [* | entry:Entry] -> [* | flag]
 # fx-read for a word whose effect compile-time code gave (0: it did not).

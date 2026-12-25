@@ -25919,6 +25919,7 @@ word so-grow
     end
 end
 
+ifdef L2S_LIBRARY
 #so-cut [* | mark:ptr] -> [*]
 # The records of what is at mark and after it in compile-time memory, given
 # back (no record made before them was passed over for one).
@@ -25933,6 +25934,7 @@ word so-cut
         end
     end
 end
+endif
 
 #so-put [*, key:Entry | value] -> [*]
 # Kept by so-get (keys: a Syntax, a callback's entry).
@@ -26097,6 +26099,7 @@ word ao-index
     end
 end
 
+ifdef L2S_LIBRARY
 #ao-cut [* | n:int] -> [*]
 # The records from the n-th on gone, the newest first: each node of theirs
 # is its bucket's first.
@@ -26119,6 +26122,7 @@ word ao-cut
         end
     end
 end
+endif
 
 #ao-buckets [* | n] -> [*]
 # n empty buckets, no nodes.
@@ -32755,6 +32759,7 @@ word block-opener?
     tok @ tok-len @ bo-find 0 >=
 end
 
+ifdef L2S_LIBRARY
 #bo-count [*] -> [* | n:int]
 word bo-count bo-names @ dup if as Names Names.count@ end end
 
@@ -32768,6 +32773,7 @@ word bo-cut
         end
     end
 end
+endif
 
 word b-block-opener
     "ct-parser-register-block-opener" "name" cpop-nonempty str-text
@@ -34825,6 +34831,7 @@ word rw-keep
     end
 end
 
+ifdef L2S_LIBRARY
 #rw-back [* | copy] -> [*]
 # The rules, hooks and packs of rw-keep's copy again, its lists of pipelines
 # the ones they were.
@@ -34841,6 +34848,7 @@ word rw-back
         end
     end
 end
+endif
 
 #rw-cell [* | i] -> [* | addr]
 # The i-th cell of what a copy of the rules, hooks and packs keeps.
@@ -34961,6 +34969,7 @@ end
 
 global rw-copies    # the copies bodies are read with, the last first
 
+ifdef L2S_LIBRARY
 #rw-copies-cut [* | mark:RulesCopy] -> [*]
 # The copies made after mark freed, but those of words still defined.
 word rw-copies-cut
@@ -34978,6 +34987,7 @@ word rw-copies-cut
         end
     end
 end
+endif
 
 # The bodies defined since the last change of the rules that may be read
 # later (inline words', and those not compiled to operations yet: any word

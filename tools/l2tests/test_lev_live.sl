@@ -127,3 +127,36 @@ word lib two end
     lev-quit
     "ls -A" sh out ".lev-" assert-not-contains
 end
+
+test "two windows on one file, a program that reads, a narrow screen, the file read again"
+    "import stdlib.sl
+import fs.sl
+
+word seven 3 4 + end
+
+word asks read_stdin drop nip end
+
+word main 0 end
+" 24 80 opened
+    "4Ggl" keys "word seven 3 4 + end  => 7" wait-screen
+    # (what reads finds the end of its input, not the keys)
+    "6Ggl" keys "nip end  => 0" wait-screen
+    ":sp\r" keys settle
+    screen "end  => 7" count_of 2 assert=
+    "4Gf4r5" keys "3 5 + end  => 8" wait-screen
+    screen "end  => 8" count_of 2 assert=
+    # one window closed: the marks stay; the file read again too
+    ":q\r:e!\r" keys "word seven 3 4 + end  => 7" wait-screen
+    # the buffer gone, its marks with it
+    ":e other.sl\r:bd! p.sl\r:live list\r" keys "nothing is marked" wait-screen
+    lev-quit
+end
+
+test "a narrow screen"
+    "import stdlib.sl\nword seven 3 4 + end\nword main 0 end\n" 8 24 opened
+    "2Ggl" keys "seven 3 4 + end" wait-screen settle
+    screen "main 0 end" assert-contains
+    ":live 100 for 1 end\r" keys settle
+    screen "main 0 end" assert-contains
+    lev-quit
+end

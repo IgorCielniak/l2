@@ -610,3 +610,49 @@ test-each "gdb shows a macro as a frame" ( "" ) ( "--backend nasm" )
         e en "break made\nrun" gdb-out "expanded.sl:10\n" assert-contains
     end
 end
+
+const LOCALS "import stdlib.sl
+macro twice `dup +` emit ;
+word leaf
+    7 for 1 drop
+        dup drop
+    end
+end
+word g
+    let s:str n in
+        3 for i in
+            n i + leaf drop
+        end
+        with n in n @ drop
+            n @ drop
+        end
+        s puts 1 twice drop
+    end
+end
+word main
+    2 for j in
+        4 for k in
+            9 \"abc\" j k + g
+        end
+    end
+    0
+end
+"
+
+test-each "gdb's info locals: let, with and named for, in the callers too" ( "" ) ( "--backend nasm" )
+    require-gdb
+    let fl fn in
+        "locals.sl" LOCALS write-scratch 2drop
+        compiler-path "locals.sl" scratch-path "locals" scratch-path "--debug " fl fn str_cat build-in
+        # (the third turn of g's loop the fifth time, j 1 and k 0)
+        "locals" scratch-path "break 5\nrun\ncontinue 100\ninfo locals\nup\ninfo locals\nup\ninfo locals\n" gdb-out
+        let o on in
+            o on "No locals." assert-contains
+            o on "\ni = 2\nn = 1\ns = {len = 3, ptr = 0x" assert-contains
+            o on "\nk = 0\nj = 1\n" assert-contains
+        end
+        # (a with's n hides the let's)
+        "locals" scratch-path "break 14\nrun\ninfo locals\n" gdb-out
+        "\nn = 9\ns = {len = 3, ptr = 0x" assert-contains
+    end
+end

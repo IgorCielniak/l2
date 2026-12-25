@@ -374,6 +374,10 @@ struct ElfInlines
     field all 8                 # 7 cells a function: its code (low and high address), its name
                                 # (address, length), the file and line of its call, and the
                                 # function it is in (-1: a word)
+    field blocks 8              # 5 cells a block of locals: its code (low and high address), its
+                                # frames, its first local and how many
+    field vars 8                # 5 cells a local: its name (address, length), 1 for a str, where
+                                # it is (a DWARF expression: address, length)
 end
 
 # What was read of an entry of .debug_info.
@@ -388,6 +392,10 @@ struct __ElfDie
     field file 8
     field line 8
     field stmt 8
+    field type 8                # (its place in the unit)
+    field at 8                  # DW_AT_location: the expression (address, length)
+    field at_len 8
+    field frames 8              # l2s's 0x2c32: the frames open in a block
 end
 
 #__elf_abbrev [*, p | code] -> [* | p]
@@ -435,6 +443,7 @@ word __elf_die
                         [15] => p __elf_uleb p!
                         [19] => p u32@ p 4 + p!
                         [23] => p u32@ p 4 + p!
+                        [24] => p __elf_uleb let n in d n __ElfDie.at_len! dup n + p! end
                         [25] => 1
                         [_] => 0 ret
                     end
@@ -447,6 +456,9 @@ word __elf_die
                         at 0x58 == if d v __ElfDie.file! end
                         at 0x59 == if d v __ElfDie.line! end
                         at 0x10 == if d v __ElfDie.stmt! end
+                        at 0x49 == if d v __ElfDie.type! end
+                        at 0x02 == if d v __ElfDie.at! end
+                        at 0x2c32 == if d v __ElfDie.frames! end
                     end
                 end
             again
@@ -501,6 +513,21 @@ word __elf_inline_unit
                                         open in_ da_push open!
                                         t ElfInlines.all@ da_len 7 / 1 - in_!
                                     end
+                                elif d __ElfDie.tag@ 0x0b == if
+                                    t ElfInlines.blocks@
+                                    d __ElfDie.low@ da_push d __ElfDie.low@ d __ElfDie.high@ + da_push
+                                    d __ElfDie.frames@ da_push t ElfInlines.vars@ da_len 5 / da_push 0 da_push
+                                    t swap ElfInlines.blocks!
+                                    d __ElfDie.children@ if open in_ da_push open! end
+                                elif d __ElfDie.tag@ 0x34 == if
+                                    o u d __ElfDie.type@ + abbrevs __elf_die drop
+                                    d __ElfDie.name@ __elf_text
+                                    let na nn in t ElfInlines.vars@ na da_push nn da_push end
+                                    o __ElfDie.tag@ 0x13 == da_push
+                                    d __ElfDie.at@ da_push d __ElfDie.at_len@ da_push
+                                    t swap ElfInlines.vars!
+                                    t ElfInlines.blocks@ dup da_len 1 -
+                                    let bs k in bs dup k da_get 1 + k da_set end
                                 elif d __ElfDie.children@ if open in_ da_push open! end
                             end
                         end
@@ -513,12 +540,13 @@ end
 
 #elf_inlines [*, elf | lines] -> [* | inlines]
 # The macros' expansions of an l2s --debug build, as inlined functions (their
-# files are the line table's), each after the one it is in.
+# files are the line table's), each after the one it is in; and its words'
+# locals (elf_block_at).
 word elf_inlines
     let e lines in
         ElfInlines.size alloc
         let t in
-            t 64 da_new ElfInlines.all!
+            t 64 da_new ElfInlines.all! t 64 da_new ElfInlines.blocks! t 64 da_new ElfInlines.vars!
             e ".debug_abbrev" elf_section
             let aoff asize aaddr afound in
                 e ".debug_info" elf_section swap drop
@@ -543,7 +571,10 @@ word elf_inlines
 end
 
 #elf_inlines_free [* | inlines] -> [*]
-word elf_inlines_free dup ElfInlines.all@ da_free ElfInlines.size free end
+word elf_inlines_free
+    dup ElfInlines.all@ da_free dup ElfInlines.blocks@ da_free dup ElfInlines.vars@ da_free
+    ElfInlines.size free
+end
 
 #elf_inline_count [* | inlines] -> [* | n]
 word elf_inline_count ElfInlines.all@ da_len 7 / end
@@ -576,6 +607,36 @@ word elf_inline_at
         end
     end
 end
+
+#elf_block_at [*, inlines | address] -> [*, first, count | frames]
+# The locals the code at the address sees (elf_local's numbers, the
+# innermost first) and the frames its word has open there: the with and let
+# frames of rbp's chain, or with none the cells its loops keep on the
+# return stack * 65536.
+word elf_block_at
+    let t a in
+        t ElfInlines.blocks@
+        let bs in
+            bs da_len 5 / for i in
+                bs i 5 * da_get a <= bs i 5 * 1 + da_get a > and if
+                    bs i 5 * 3 + da_get bs i 5 * 4 + da_get bs i 5 * 2 + da_get ret
+                end
+            end
+        end
+        0 0 0
+    end
+end
+
+#elf_local_name [*, inlines | i] -> [*, addr | len]
+word elf_local_name let t i in t ElfInlines.vars@ i 5 * da_get t ElfInlines.vars@ i 5 * 1 + da_get end end
+
+#elf_local_str? [*, inlines | i] -> [* | flag]
+# The local is a str (its length's cell, then its address's), not a cell.
+word elf_local_str? let t i in t ElfInlines.vars@ i 5 * 2 + da_get end end
+
+#elf_local_expr [*, inlines | i] -> [*, addr | len]
+# Where it is: a DWARF expression.
+word elf_local_expr let t i in t ElfInlines.vars@ i 5 * 3 + da_get t ElfInlines.vars@ i 5 * 4 + da_get end end
 
 # ---------------------------------------------------------------------------
 #  L2's labels

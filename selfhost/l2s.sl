@@ -2067,8 +2067,7 @@ word annotate-here
             # expansion, whose lines tok-line has)
             f dw-path
             cur @ f.start@ >= cur @ f.end@ <= and if tok-line @ else f tok @ file-line-of end
-            dw-line
-            0 dw-now!
+            0 dw-seen dw-line
         end
         # (a plain build's from its ops' places)
         # (2: --profile's, whose code outside words has no lines)
@@ -15626,6 +15625,7 @@ word compile-for
             -1
         end
         na nn li-push
+        li-n @ 1 - li-rec dw-loop-named
         opt-align @ if "    align 16" say end
         top def-label
         blk-type 2 !
@@ -79504,6 +79504,7 @@ struct PfRow
                         # + the register (else -1)
     field pro int       # its word's prologue (the item of its label, -1: none)
     field pushed int    # how many of the prologue's registers are pushed
+    field frames int    # how many with and let frames are open (--debug)
 end
 
 # A frame of the CFI (pf-cfi-change).
@@ -79513,6 +79514,7 @@ struct PfCfa
     field undef int     # the return address is undefined (the walk ends)
     field pro int       # the prologue (pf-pro-reg)
     field pushed int    # how many of its registers are on the stack
+    field frames int    # how many with and let frames are open (--debug)
 end
 
 # A word's code.
@@ -79545,7 +79547,6 @@ inline :asm pf-cfi-out [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4008]
 inline :asm pf-cfi-size [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4010] } ;       # the bytes of the FDE's instructions so far
 inline :asm pf-cfi-pend [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4018] } ;       # the bytes on the db line being written
 inline :asm pf-rows [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4020] } ;       # the rows (PfRow)
-inline :asm pf-cfa [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4028] } ;       # two frames (PfCfa)
 inline :asm pf-dwn [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4100] } ;       # the crash handler's names of the words, by number: their
                                         # bytes as a db gives them (a buffer of Text)
 inline :asm pf-subs [*] -> [* | b:OaBuf:rax] { lea rax, [rel l2s_vars + 0x4118] } ;       # the words' code (a buffer of PfSub)
@@ -80269,6 +80270,7 @@ word pf-cfi-change
                 k 1 + k!
             end
         end
+        fr.frames@ to.frames@ dw-cfa-frames
     end
 end
 
@@ -80277,9 +80279,9 @@ end
 # each row's change after a DW_CFA_advance_loc4 from the last one that
 # changed the frame.
 word pf-cfi-rows
-    pf-cfa as PfCfa dup 1 PfCfa.[]
+    dw-cfas as PfCfa dup 1 PfCfa.[]
     let first last cur:PfCfa to:PfCfa in
-        7 cur.reg! 8 cur.off! 0 cur.undef! -1 cur.pro! 0 cur.pushed!
+        7 cur.reg! 8 cur.off! 0 cur.undef! -1 cur.pro! 0 cur.pushed! 0 cur.frames!
         first first
         let r loc in
             while r last < do
@@ -80300,6 +80302,7 @@ word pf-cfi-rows
                         else
                             row.pro@ to.pro! row.pushed@ to.pushed!
                         end
+                        row.frames@ to.frames!
                     end
                     # (the change counted first: a row that changes nothing
                     # is left out)
@@ -80460,7 +80463,7 @@ word pf-dw-line
     let a n in
         pf-dw @ 0 == if ret end
         a n "%line " starts? not if ret end
-        0 dw-at!
+        0 dw-at! 0 dw-see-at!
         a n '"' oa-chr
         let q in
             q 0 < if ret end
@@ -80525,7 +80528,7 @@ word pf-dw-label
                     pf-subs dup OaBuf.n@ PfSub.size + OaBuf.n!
                 end
             end
-            pf-cfile -1 ! 0 dw-at!
+            pf-cfile -1 ! 0 dw-at! 0 dw-see-at!
         end
     end
 end
@@ -80596,19 +80599,19 @@ word pf-dw-out
             while s pf-subs OaBuf.n@ < do
                 pf-subs OaBuf.a@ s +
                 let e:PfSub in
-                    lines if s PfSub.size / 1 + dw-inlines? else 0 end
+                    lines if s PfSub.size / 1 + dup dw-inlines? swap dw-sees? or else 0 end
                     let inl in
                     "    db " type inl if 6 else 3 end put-dec ", " type pf-dwn OaBuf.a@ as Text e.word@ Text.[] text-of type ", 0" say
                     "    dq " type e.label@ pf-id-name type ", " type
                     e.end@ dup 0 < if drop "..@l2pf_end" else pf-id-name end type
                     " - " type e.label@ pf-id-name say
-                    inl if s PfSub.size / 1 + dw-inlined end
+                    inl if s PfSub.size / 1 + dw-children end
                     end
                 end
                 s PfSub.size + s!
             end
         end
-        dw-functions
+        lines if dw-functions dw-types end
         "    db 0" say
         "..@l2dw_info_end:" say
         # (1: the unit with lines, 2: without (producer, language, low_pc,
@@ -80620,7 +80623,7 @@ word pf-dw-out
         "    db 2, 17, 1, 37, 8, 19, 5, 17, 1, 18, 7, 0, 0" say
         "    db 3, 46, 0, 3, 8, 17, 1, 18, 7, 63, 25, 0, 0" type
         # (then the inlined macros', see dw-abbrevs)
-        dw-fns @ if nl dw-abbrevs "    db 0" say else ", 0" say end
+        dw-fns @ dw-nspans or if nl dw-abbrevs "    db 0" say else ", 0" say end
         lines not if ret end
         "section .debug_line progbits noalloc noexec nowrite align=1" say
         "..@l2dw_line:" say
@@ -80782,8 +80785,8 @@ word frame-table
                     on 0 !
                     ni 1 + PfRow.size * halloc pf-rows swap !
                     ni if ni 1 - pf-item PfItem.line@ 1 + else 0 end
-                    0 0 -3 -1 -1 0 src src
-                    let tend nx count last lalt lpro lpushed from p in
+                    0 0 -3 -1 -1 0 0 src src
+                    let tend nx count last lalt lpro lpushed lframes from p in
                         0
                         let i in
                             while p src size + < do
@@ -80817,6 +80820,7 @@ word frame-table
                                     end
                                     code if
                                         state last != alt lalt != or lp lpro != or lpu lpushed != or
+                                        dw-frames lframes != or
                                     else 0 end
                                     if
                                         from p from - pf-emit
@@ -80825,15 +80829,22 @@ word frame-table
                                         pf-rows @ as PfRow count PfRow.[]
                                         let row:PfRow in
                                             state row.dist! alt row.alt! lp row.pro! lpu row.pushed!
+                                            dw-frames dup row.frames! lframes!
                                         end
                                         count 1 + count!
                                         state last! alt lalt! lp lpro! lpu lpushed!
+                                    end
+                                    code if dw-span? else 0 end if
+                                        from p from - pf-emit
+                                        p from!
+                                        dw-span-here 1 dw-span-new!
                                     end
                                     code if pf-dw-row? else 0 end if
                                         from p from - pf-emit
                                         p from!
                                         pf-dw-row
                                     end
+                                    0 dw-span-new!
                                     next p!
                                     i 1 + tend == if
                                         from p from - pf-emit

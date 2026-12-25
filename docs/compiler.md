@@ -297,7 +297,9 @@ made (the runtime, `_start`) has no line, so `step` goes past it. A macro's code
 the lines of the macro's body, in a function of the macro's name inlined where it is
 called: `bt` shows it as a frame, `step` goes into it, `next` and `finish` over it,
 and `break MACRO` or a line of its body stops in each of its expansions. An argument's
-code is the caller's, at the caller's line. The compiler writes
+code is the caller's, at the caller's line. The locals of `with` and `let` and a named
+`for`'s index are its variables, in the callers' frames too (`info locals`, `print s`;
+a `str` is a struct of its length and address). The compiler writes
 all of it as data in the assembly, so the own assembler writes the program with it and
 nasm needs no `-g`; an object's or a library's `--debug` build has it too (its words
 named, its relocations in `.rela.debug_*`), for the program that links it. gdb stops `bt` at `main`; `set backtrace past-main on` shows `_start` too.

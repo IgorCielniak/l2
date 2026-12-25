@@ -13135,6 +13135,18 @@ word for-name
     end
 end
 
+#for-named? [*] -> [* | flag:flag]
+# The for just read has a name (`for NAME in`); nothing is read.
+word for-named?
+    lex-keep
+    let st in
+        token
+        tok-len @ 0 >
+        if token "in" tok= else 0 end
+        st lex-back
+    end
+end
+
 #compile-loop-index [*] -> [*]
 # `K loop-index`: the literal just compiled taken back, the index of the
 # for loop K out pushed.
@@ -31457,6 +31469,8 @@ word control-override?
     dup 0 < if drop 0 ret end
     # (compile-time code has the compiler's own let, and no defer)
     dup 5 > ct-target @ and if drop 0 ret end
+    # (`for NAME in` is the compiler's: a definition of for takes no name)
+    dup 2 == if for-named? if drop 0 ret end end
     find-word over 1 swap shl
     dup ovr-pend @ band swap 16 shl ovr-pend @ band
     let ix e pend named in

@@ -752,7 +752,8 @@ are errors in compile-time code.
   (only these) to the immediate word of that name; compile-time code
   keeps the compiler's own let. While registered, a missing, runtime-only, or
   non-immediate handler is an error; it never falls back to the
-  built-in.
+  built-in. A `for` with a name, `for NAME in`, is always the
+  compiler's own.
 
 ## Parser stream
 

@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `str_width`, `grapheme_count` and `grapheme_len` take a fifth of the time, plain ASCII text a fiftieth.
 - `inflate`, `zlib_decompress` and `gunzip` take a fifth of the time or less. bigint.sl: `big_mul`, `big_add` and `big_parse` take a third of the time, `big_divmod` 0.6, large powers a fifth.
 - `strbuf_append` takes 0.4 to 0.65 of the time and `strbuf_append_char` a fourth at `-O3` (about as before without it), `str_cat` a fourth, `json_emit` 0.8.
 - String maps, string sets and sorted maps are faster: a growing `smap_set` takes half the time, `sset_add` and `smap_get` 0.9, `sm_get` half, `sm_set` two thirds; `smap_free` no longer reads the whole table. A small map's table comes from the heap, not from a mapping of its own.

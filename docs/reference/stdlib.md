@@ -22,6 +22,7 @@ effect comment.
 | `gvars.sl` | `global` and `sized_global` (see [Globals](types.md#globals)) |
 | `enum.sl` | `enum` (see [Enums](types.md#enums-enumsl)), with a check of the matches on one, `bits` (see [Bit sets](types.md#bit-sets-bits-enumsl)) and `variant` (see [Variants](types.md#variants-variant-enumsl)) |
 | `modifiers.sl`, `modifiers_builtin.sl` | modifiers of your own made easy: `tag`, `hot`, `traced`, `timed`, `leaf`, `nosys`, `flags-modifier`, `wrap-modifier`, `check-modifier` (see [modifiers.sl](modifiers.md#modifierssl)); the built-in modifiers written with the API (opt-in) |
+| `never.sl` | promises about what a word calls, checked at compile time: `no-alloc`, `never WORD`, `never syscall`, and `trust` for what cannot be followed (see [Promises](modifiers.md#promises-neversl)) |
 | `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks, sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
@@ -44,6 +45,10 @@ effect comment.
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
 | `derive.sl`, `derive_json.sl` | a type's text, equality, hash and JSON words made from its fields (see [Words made for a type](types.md#words-made-for-a-type-derivesl)) |
+| `decimal.sl` | exact decimal numbers, for amounts: `dec_parse`, `dec_to_str`, `dec_add`, `dec_sub`, `dec_mul`, `dec_cmp`, and `dec_div` and `dec_round` to a number of digits by a rounding mode (see [Decimals](#decimals-decimalsl)) |
+| `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out (see [Secrets](#secrets-secretsl)) |
+| `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
+| `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
 | `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
@@ -159,3 +164,195 @@ Import them with their directory: `import libs/tui.sl`.
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
 | `l2fmt.sl`, `l2lsp.sl`, `l2cov.sl`, `l2prof.sl`, `l2editor.sl` | the code of the tools |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
+
+## Hooks (`hook.sl`)
+
+`hook NAME` defines a word that calls its handler, a word set while the program runs
+(Forth's `DEFER`). `&WORD is NAME` sets it.
+
+```l2
+import stdlib.sl
+import hook.sl
+
+#on-error [*, code:int, msg:ptr | len:int] -> [*]
+# Called for each request that fails.
+hook on-error
+
+#log_error [*, code:int, msg:ptr | len:int] -> [*]
+word log_error puts puti cr end
+#quiet [*, code:int, msg:ptr | len:int] -> [*]
+word quiet 2drop drop end
+
+word main
+  &log_error is on-error
+  -2 "no such file" on-error
+  on-error.handler@ let old in     # another one for a while
+    &quiet is on-error
+    -13 "not shown" on-error
+    old is on-error
+  end
+  -5 "read error" on-error
+  0
+end
+```
+
+```output
+no such file
+-2
+read error
+-5
+```
+
+- A hook needs its effect: in the comment above it, or after its name,
+  `hook on-error [*, code:int] -> [*]`.
+- `hook on-error &log_error` (the effect may stand between) gives it the handler it has at
+  first. Without one, a call before the first `is` ends the program with status 1 and
+  `error: the hook on-error is called and has no handler (&WORD is on-error)`.
+- `&WORD is NAME` is checked when WORD has an effect comment: another number of cells is
+  the error `hook-effect`, a kind that does not fit the warning `hook-kinds`. An address that
+  comes from elsewhere (a local, an `if`) is not checked.
+- `NAME.handler@` leaves the handler set now, `NAME.handler!` takes one (`is` compiles to it),
+  and `NAME.default` is the first one: `&on-error.default is on-error` puts it back.
+- A call is a load and a jump. The handler is one for the whole program: a thread that sets
+  it sets it for all.
+
+## Stacks of your own (`stack.sl`)
+
+`stack NAME N`, at the top level, defines a stack of N cells beside the data stack. N is a
+number or a `const`. `stack NAME:KIND N` gives its cells a kind of one cell: another kind
+put on it is a warning.
+
+```l2
+import stdlib.sl
+import stack.sl
+
+stack todo 64
+
+#count_down [* | n:int] -> [*]
+word count_down for i in i >todo end end
+
+word main
+  5 count_down
+  todo.depth puti cr
+  todo@ puti cr                    # the top one, left there
+  0 while todo.depth do todo> + end puti cr
+  0
+end
+```
+
+```output
+5
+4
+10
+```
+
+| Word | Effect | |
+|---|---|---|
+| `>NAME` | `[* \| x] -> [*]` | puts x on it |
+| `NAME>` | `[*] -> [* \| x]` | takes the top one off |
+| `NAME@` | `[*] -> [* \| x]` | the top one, left there |
+| `NAME.depth` | `[*] -> [* \| n]` | how many are on it |
+| `NAME.clear` | `[*] -> [*]` | takes them all off |
+| `NAME.data` | `[*] -> [* \| cells]` | where its cells are, the bottom one first |
+
+- The words are a few instructions and look at no limit. A program built with `--debug`,
+  `--check-memory` or `-D L2_CHECK_STACKS` checks each: it stops (SIGABRT, status 134) with
+  `error: the stack todo is full (size 64) at >todo` or
+  `error: the stack todo is empty at todo>`; with `--debug` the line also names the word
+  that did it. `--check-dstack` checks the data stack only.
+- A stack is one for the whole program, as a `global` is. Threads that share one need a
+  mutex round it, and tasks and generators find on it what the others left.
+
+## Decimals (`decimal.sl`)
+
+A `Dec` is an exact decimal number, a whole number and how many of its digits stand after
+the point (its scale). Sums, differences and products are exact; a division and a rounding
+are told how many digits to leave and how to round.
+
+```l2
+import stdlib.sl
+import decimal.sl
+
+#show [* | d:Dec] -> [*]
+word show dup dec_to_str 2dup puts str_free dec_free end
+
+word main
+  "19.99" dec_parse drop let price:Dec in
+    3 dec_from_int let n:Dec in
+      price n dec_mul show
+      price n 2 ROUND_HALF_EVEN dec_div show
+      n dec_free
+    end
+    price 1 ROUND_HALF_UP dec_round show
+    price dec_free
+  end
+  0
+end
+```
+
+```output
+59.97
+6.66
+20.0
+```
+
+| Word | Effect | |
+|---|---|---|
+| `dec_parse` | `[*, addr \| len] -> [*, d \| ok]` | `12`, `-0.50`, `.5`, `1.5e3`; `0 0` for another text |
+| `dec_new` | `[*, n \| scale] -> [* \| d]` | `1999 2` is 19.99 |
+| `dec_from_int`, `dec_from_float`, `dec_from_big` | | from a cell, a double (its shortest text: 0.1 is 0.1; leaves `d ok`), a big and a scale |
+| `dec_to_str` | `[* \| d] -> [*, addr \| len]` | a new string, all digits: `1000.00` |
+| `dec_to_int` | `[*, d \| mode] -> [*, n \| ok]` | rounded to a whole number; `0 0` when no cell holds it |
+| `dec_to_float`, `dec_to_big` | | the nearest double; the number without its point |
+| `dec_add`, `dec_sub`, `dec_mul` | `[*, a \| b] -> [* \| d]` | the larger scale of the two; for a product the sum of both |
+| `dec_div` | `[*, a, b, places \| mode] -> [* \| d]` | 0, no Dec, when b is zero |
+| `dec_round` | `[*, d, places \| mode] -> [* \| d]` | exactly that many digits after the point: 2.5 to 2 is 2.50; below 0 to tens, hundreds |
+| `dec_trim` | `[* \| d] -> [* \| d]` | without the zeros at its end: 2.500 is 2.5 |
+| `dec_cmp` | `[*, a \| b] -> [* \| c]` | -1, 0, 1; 1.0 and 1.00 are equal |
+| `dec_neg`, `dec_abs`, `dec_copy`, `dec_sign`, `dec_zero?`, `dec_scale`, `dec_free` | | |
+
+- The modes: `ROUND_HALF_EVEN`, `ROUND_HALF_UP`, `ROUND_HALF_DOWN`, `ROUND_UP` (away from
+  zero), `ROUND_DOWN` (toward zero), `ROUND_CEILING`, `ROUND_FLOOR`.
+- No word changes a Dec: each returns a new one, and every one is freed with `dec_free`. A
+  Dec of up to 16 digits is held in the cell and allocates nothing; freeing it does nothing.
+
+## Secrets (`secret.sl`)
+
+`streq` stops at the first byte that differs, so the time it takes tells someone who sends
+guesses how much of one is right. For passwords, tokens and keys:
+
+```l2
+import stdlib.sl
+import hma.sl
+import hash.sl
+import secret.sl
+
+#signed? [*, msg:ptr, msg_len:int, mac:ptr | mac_len:int] -> [* | flag:flag]
+# Whether the mac is the message's.
+word signed?
+  let msg:str mac:str in
+    32 halloc let buf in
+      "the server's key" msg buf hmac_sha256
+      buf 32 mac secret_eq?
+      buf 32 secret_wipe buf hfree
+    end
+  end
+end
+
+word main
+  "hello" "no such mac" signed? puti cr
+  0
+end
+```
+
+```output
+0
+```
+
+- `secret_eq?` `[*, a, a_len, b | b_len] -> [* | flag]` reads every byte of two strings of
+  the same length and jumps on none: the time depends on the length alone. Of two lengths
+  it is 0 at once, so whether the lengths are equal shows. When that must not show, compare
+  digests, which all have the same.
+- `secret_wipe` `[*, addr | len] -> [*]` sets the bytes to 0 at every optimization level,
+  also when the memory is freed or left right after. Copies made before stay where they are.
+- `hmac_sha256` wipes the key's copy with it.

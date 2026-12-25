@@ -31,7 +31,7 @@ rules. Each chapter can be read alone.
 - [Quotations and macros](macros.md): code as a value at compile time, and macros
   that make code.
 - [User-defined modifiers](modifiers.md): modifiers of your own, such as `inline`
-  and `must-use` are.
+  and `must-use` are; promises about what a word calls (`no-alloc`, `never WORD`).
 - [Programs that watch their own compilation](compilation.md): events, the program
   as data, lints, plugins and metaprograms.
 - [The compile-time API](compile_time_api.md): the words compile-time code can call.

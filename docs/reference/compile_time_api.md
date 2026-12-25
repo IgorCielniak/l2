@@ -205,8 +205,8 @@ directive's SourceOrigin at key `source-origin`.
   `ct-def-own?` `[* | handle] -> [* | flag]`\
   The program as a handler of a `program.*` event finds it: its
   definitions (handles), types (maps `{name form size align file line
-  fields}`), imports (`{path resolved file line column own?}`) and files
-  (paths);
+  own? fields}`), imports (`{path resolved file line column own?}`) and
+  files (paths);
   the definitions one calls and those that call it, whether the program
   gets to it, and whether it is in one of the program's own files. An
   error while the program is still being read (but `ct-program-types`:

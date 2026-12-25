@@ -970,6 +970,7 @@ word pm-struct-map
         m "align" 0 s.align@ map-sput
         m "file" s.file@ if 1 s.file@ file-abs-path else 7 0 end map-sput
         m "line" 0 s.line@ map-sput
+        m "own?" 0 s.file@ own-file? 0 != map-sput
         s.count@ for i in l 8 s.first@ i + sf-ent pm-field list-push end
         m "fields" 2 l map-sput
         m
@@ -1010,7 +1011,7 @@ word pm-enum-map
                 m "size" 0 8 map-sput
             end
             m "align" 0 8 map-sput
-            m "file" 7 0 map-sput m "line" 7 0 map-sput
+            m "file" 7 0 map-sput m "line" 7 0 map-sput m "own?" 0 0 map-sput
             ms if
                 ms @ for i in
                     ms i list-at Value.payload@ map-make
@@ -1026,7 +1027,7 @@ word pm-enum-map
                             dup if
                                 pm-made-place
                                 let f ln in
-                                    f if m "file" 1 f file-abs-path map-sput m "line" 0 ln map-sput end
+                                    f if m "file" 1 f file-abs-path map-sput m "line" 0 ln map-sput m "own?" 0 f own-file? 0 != map-sput end
                                 end
                             else drop end
                         end
@@ -1055,7 +1056,7 @@ word pm-variant?
 end
 
 #pm-types [*] -> [* | list]
-# The program's types: maps {name form size align file line fields}, the
+# The program's types: maps {name form size align file line own? fields}, the
 # structs, then enum.sl's.
 word pm-types
     list-make

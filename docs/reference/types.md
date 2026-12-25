@@ -10,6 +10,8 @@ type, and templates: words and types written once for many types. (Part of the [
 - [Bit sets (`bits`, `enum.sl`)](#bit-sets-bits-enumsl)
 - [Variants (`variant`, `enum.sl`)](#variants-variant-enumsl)
 - [Words made for a type (`derive.sl`)](#words-made-for-a-type-derivesl)
+- [Types while the program runs (`typeinfo.sl`)](#types-while-the-program-runs-typeinfosl)
+  - [The table's format](#the-tables-format)
 - [Templates (`template.sl`)](#templates-templatesl)
   - [Words a template needs](#words-a-template-needs)
   - [Makes](#makes)
@@ -463,6 +465,97 @@ derive-register fields make-fields
 struct Pair field a 8 field b 8 end derive fields
 word main Pair.fields puti cr 0 end      # 2
 ```
+
+## Types while the program runs (`typeinfo.sl`)
+
+A program knows nothing of its types once it is compiled. `type-info` keeps what you
+ask for, as data the program (and other tools) can read:
+
+```l2
+import stdlib.sl
+import enum.sl
+import typeinfo.sl
+
+enum Color red green blue end
+struct Point field x i32 field y i32 field c Color end type-info
+
+#fields [* | T:TypeInfo] -> [*]
+# A type's fields, a line each.
+word fields
+  let t in
+    t type_len for i in
+      t i type_member let m in
+        m member_name write_buf " " write_buf m member_kind write_buf " at " write_buf m member_offset puti cr
+      end
+    end
+  end
+end
+
+word main
+  Point.size alloc as Point let p in
+    p 3 Point.x! p -4 Point.y! p Color.blue Point.c!
+    p type-of Point print_any
+    Color.green type-of Color print_any
+    type-of Point fields
+    "Point" type_find "y" type_member_find p swap 0 member_load puti cr
+    p Point.size free
+  end
+  0
+end
+```
+
+```output
+Point(x: 3, y: -4, c: Color.blue)
+Color.green
+x i32 at 0
+y i32 at 4
+c Color at 8
+-4
+```
+
+| Form or word | What it does |
+|---|---|
+| `type-info [NAME ...]` | the types named up to the line's end, or without a name the type read last, have type info, and so have the types their fields hold (`Color` above). A pointer (`Node*`) asks for nothing |
+| `--type-info` | l2s's option: all types of the program's own files have it, without a line in the program |
+| `type-of NAME` | the type's record, a `TypeInfo` |
+| `type_find` | `[*, name \| len] -> [* \| T]`: the type of a name known only now; 0 when it has no type info |
+| `type_count`, `type_at` | all of them, by number |
+| `print_any` | `[*, v \| T] -> [*]`: the value (the address of a struct or a variant) as a line, written as `derive show` does |
+| `show_any` | `[*, sb:ptr, v \| T] -> [* \| sb:ptr]`: the same into a `strbuf.sl` buffer |
+| `type_name`, `type_form`, `type_size`, `type_align`, `type_len` | of a type: its name, its form (`TF_STRUCT`, `TF_CSTRUCT`, `TF_CUNION`, `TF_ENUM`, `TF_BITS`, `TF_VARIANT`, `TF_CASE`), its bytes and alignment, how many members it has |
+| `type_member`, `type_member_find`, `type_member_of` | a member (0: none) by number, by name, or by value (an enum's name, a variant's case by its tag) |
+| `member_name`, `member_kind`, `member_type`, `member_what` | of a member: its name, its type as the source has it (`i32`, `Node*`), that type's record or 0, and what it holds (`TM_INT`, `TM_UINT`, `TM_FLOAT`, `TM_PTR`, `TM_TYPE`, `TM_STRUCT`, `TM_BYTES`) |
+| `member_offset`, `member_size`, `member_count`, `member_value` | where a field is, its bytes (an element's), an array's length (-1: no array); an enum's value, a case's tag |
+| `member_addr`, `member_load` | `[*, p, m \| i]`: the address or the value of a field of the struct at `p`; `i` is an array's element, else 0 |
+
+A variant's members are its cases, and a case's fields are the members of its
+`member_type`. A type is a struct, a cstruct, a cunion, an enum, a bits type or a
+variant.
+
+What is not asked for is not there. Without `type-info` and `--type-info` the program
+is the same, byte for byte, as without the import (only `--debug` names the file). To use the table then is an error
+(`type-info-invalid`), and so is `type-of` of a type that has no type info. The table takes about
+30 bytes for each field and name, and the names' texts: 1.3 KB for five types with 23
+members, 13 KB for the 31 types of the editor lev. In an `eval` and in the REPL the
+table is made anew at each `type-info`.
+
+### The table's format
+
+The table is in the program's data, at the symbol `l2_type_info`. Its numbers are
+little-endian. A *link* is an `i32`: the distance to what it names, from the start of the
+record it is in; 0 is none. So the table needs no relocation and can be read from the file.
+A name is its bytes and a NUL, with their count as a `u16` before them.
+
+| Record | Fields |
+|---|---|
+| the table | `u32` magic `0x4954324c` (the bytes `L2TI`), `u32` version (1), `u32` the table's bytes, `u32` how many types, link to the list: a `u32` for each type, its distance from the table's start |
+| a type, 24 bytes | `u32` form (1 struct, 2 cstruct, 3 cunion, 4 enum, 5 bits, 6 variant, 7 a variant's case), link to its name, `u32` size, `u32` alignment, `u32` how many members, `u32` 0; the members follow |
+| a member, 32 bytes | link to its name, link to its kind's name, link to its type, `u32` what it holds (0 nothing, 1 a signed integer, 2 an unsigned one, 3 a float, 4 an address, 5 a value of its type, 6 a struct in place, 7 bytes), `i32` how many elements (-1: no array), `u32` the bytes of one, `i64` its offset, or its value |
+
+`typetable.sl` has the words that read a table at any address (`tt_count`, `tt_at`,
+`tt_find`), those that build one while a program runs (`tt_new`, `tt_add`, `tt_member!`,
+`tt_done`) and `type_show`, which shows a value with limits and with a word of yours that
+reads the memory; `l2db` and the REPL use it.
 
 ## Templates (`template.sl`)
 

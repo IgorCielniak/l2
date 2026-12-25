@@ -65,7 +65,7 @@ In a handler of these events the program can be read. A definition is the handle
 | Word | Effect | Gives |
 |---|---|---|
 | `ct-program-defs` | `[*] -> [* \| list]` | the program's definitions, one for each name: by file, in the order the files were read, then by line |
-| `ct-program-types` | `[*] -> [* \| list]` | the types: maps `{name form size align file line fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type kind holds array? signed?}` (`holds`: `value`, `struct` for a record in place, `bytes` for untyped ones; `kind`: what the word that reads it leaves), an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
+| `ct-program-types` | `[*] -> [* \| list]` | the types: maps `{name form size align file line own? fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type kind holds array? signed?}` (`holds`: `value`, `struct` for a record in place, `bytes` for untyped ones; `kind`: what the word that reads it leaves), an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
 | `ct-program-imports` | `[*] -> [* \| list]` | the imports: maps `{path resolved file line column own?}` |
 | `ct-program-files` | `[*] -> [* \| list]` | the paths of the files read, the program's own first |
 | `ct-def-callees` | `[* \| h] -> [* \| list]` | the definitions it calls, each once, by their first call |
@@ -356,6 +356,8 @@ These come with the stdlib:
 
 - `profile` and `coverage` are what `--profile` and `--coverage` load (see "What a
   plugin adds to the program's code").
+- `typeinfo` is what `--type-info` loads: the types of the program's own files are data in
+  it (see [Types while the program runs](types.md#types-while-the-program-runs-typeinfosl)).
 - `test` runs the program's tests, whatever its `main`: those of `test.sl`'s forms, and
   every word with `test` after its end (on that line), which another build leaves a
   word nothing calls. `l2s -p test app.sl --run -- --format tap` (or `json`, `junit`).

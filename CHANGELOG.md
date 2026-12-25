@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- typeinfo.sl: types a program can read while it runs, only those asked for: `type-info Point`, or `--type-info` for all of the program's own; `print_any` prints a value of any of them (`Point(x: 1, y: 2)`), and a struct's fields, an enum's names and a variant's cases are data (`type-of Point`, `type_find`). Without either the program is the same byte for byte. The table's format is documented for other tools (typetable.sl).
+- `ct-program-types` and `--emit-model`: `own?` of a type, whether it is one of the program's own files.
 - Fixed: a variant's field of a struct field's type (`case box h:f64`) ended the compiler with a memory fault; it is an error that names the kind to write, and an unknown kind in an effect compile-time code gives a word is the usual warning, at the word.
 - Fixed: after `import control.sl` a `for NAME in` failed (`unknown word 'in'`), also in the libraries read after it (never.sl, template.sl): a for with a name is the compiler's own, whatever replaces `for`.
 - never.sl: promises about what a word calls, checked at compile time at no cost in the program: `word mix ... end no-alloc`, `never WORD`, `never syscall`; an error shows the way (`mix -> push_sample -> da_push -> ...`), and `trust NAME no-alloc` vouches for what cannot be followed (a call of an address, a C function).

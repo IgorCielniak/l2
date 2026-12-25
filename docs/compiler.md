@@ -43,6 +43,7 @@ l2s app.sl --emit-asm -o app.asm  # the assembly instead
 | `--artifact KIND` | builds a `shared` or `static` library, an `obj` or a `module` ([below](#libraries)) |
 | `--debug`, `--crash-handler`, `--check-memory`, ... | [checks](#checks-in-the-program) and [debug information](#debug-information) |
 | `--profile`, `--coverage` | [where the time goes, and what runs](#profiles-and-coverage) |
+| `--type-info` | the program's types [as data in it](reference/types.md#types-while-the-program-runs-typeinfosl) |
 | `--live` | a program that [takes new words while it runs](tools.md#changing-a-program-while-it-runs) |
 | `--build`, `--metaprogram FILE` | runs a [build script](reference/build.md), or a [program that decides what is compiled](reference/compilation.md#a-metaprogram-the-command-line-itself) |
 | `--explain CODE` | explains a message |

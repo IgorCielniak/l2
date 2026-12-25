@@ -2500,6 +2500,11 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- Every program's stacks have a guard page (`--stack-guard`'s): recursion without an end
+  stops with `error: return stack overflow (...)`, or `data stack` or `native stack`, and
+  ends by SIGSEGV as before. It wrote over the data stack, and could go on with wrong
+  values. The same on threads, in generators and tasks, and for `--crash-handler`, which
+  could not name the stack of a generator. It adds some 7 us to a program's start.
 - `regex_find_all` and `regex_split` find what Python's do after a match of nothing:
   another way to match at the same place counts (`[a-c]??` in `bb.` gives "", "b", "",
   "b", "", "", and gave only empty ones).

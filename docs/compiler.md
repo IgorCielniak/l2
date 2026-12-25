@@ -196,14 +196,15 @@ echo $?                              # 1 when something leaked
 | Option | The program stops, or reports, when |
 |---|---|
 | `--check-dstack` | a word is called with fewer cells than its comment names |
-| `--stack-guard` | a stack runs over its end |
 | `--check-rstack` | a word leaves the return stack otherwise than its comment says |
 | `--check-overflow` | `+ - * neg abs inc dec shl +!` give a number that does not fit into 64 bits, but not in a word marked `wrapping` |
 | `--check-memory` | a block is written past its end, or used after its `free` ([memory.md](tutorials/memory.md#overruns-and-use-after-free)) |
 | `--crash-handler` | it crashes: the word and its callers are printed |
-| `--debug` | the same as with `--check-dstack`, `--stack-guard` or `--crash-handler` |
+| `--debug` | the same as with `--check-dstack` or `--crash-handler` |
 
-A program without these options has no such code in it.
+A program without these options has no such code in it. A stack that runs over its end
+stops every program, with a line that names the stack ([machine.md](reference/machine.md#cells-and-stacks));
+`--stack-guard`, the option for it, is on always.
 
 `--check-rstack` (or `L2_CHECK_RSTACK=1`) checks that every word leaves the return stack
 as its comment says (as it found it, unless an `R:` effect says otherwise; see

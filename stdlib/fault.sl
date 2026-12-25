@@ -9,9 +9,10 @@
 #       stack_guard ignore                               # an overflow faults
 #       SIGSEGV on-fault.cb signal_handle_fault ignore   # and comes here
 #
-# Without this a data stack overflow writes over the program's data and the
-# program goes on with it, or ends at some later fault.  stack_guard makes
-# the lowest page of each stack inaccessible; signal_handle_fault runs the
+# Without this an overflow ends the program with a line that names the
+# stack (the compiler's guard page below each).  stack_guard makes the
+# lowest page of each stack inaccessible too, for a program whose start is
+# its own (:asm _start); signal_handle_fault runs the
 # handler on stacks that have room (process.sl's signal_handle_onstack
 # gives it a native stack of its own, but the L2 stacks of the code it
 # interrupted, which are full).  Neither costs the program anything while it
@@ -158,8 +159,8 @@ end
 #stack_guard [*] -> [* | res:int]
 # Makes the lowest whole page of the main thread's data stack and of its
 # return stack inaccessible, so an overflow faults there and overwrites
-# nothing (threads.sl's threads have such a page below each stack, as has a
-# program built with --stack-guard).  Of the default 64 KiB each keeps at
+# nothing (threads.sl's threads have such a page below each stack, as have
+# the stacks of a program with the compiler's start).  Of the default 64 KiB each keeps at
 # least 56.  Call it early in main, once or again: 0 or a negative errno
 # (-22 when a stack is too small, or in use down there now).
 word stack_guard

@@ -508,6 +508,16 @@ word lib-thrown-report
     ev-failed 1 !
 end
 
+#lib-own-stack [* | addr] -> [*, name:ptr | n:int]
+# Which of the library's stacks the guard page the address is in belongs
+# to ("data", "return"; "": none).
+word lib-own-stack
+    -4096 band lib-stk-guards
+    let page d r in
+        page d == if "data" elif page r == if "return" else "" end
+    end
+end
+
 #lib-fault-report [*] -> [*]
 # The error of eval'd code ended by a fault (lib-guard), on stderr.
 word lib-fault-report
@@ -522,7 +532,11 @@ word lib-fault-report
         elif lib-fault Fault.addr@ lib-fault Fault.sp@ - abs 65536 < if
             # (at the native stack's end: calls too deep)
             "[error] eval: stack overflow (calls too deep)" tb-append
+        elif lib-fault Fault.addr@ lib-own-stack dup if
+            # (at the guard page of one of the library's stacks)
+            "[error] eval: " tb-append tb-append " stack overflow (calls too deep)" tb-append
         else
+            2drop
             "[error] eval: bad memory access at 0x" tb-append
             lib-fault Fault.addr@ tb-hex
             dup 7 == if " (SIGBUS)" else " (SIGSEGV)" end tb-append

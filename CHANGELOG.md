@@ -2510,6 +2510,10 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- lev: `J` in visual mode joined the file's first lines, not the selected ones; a count before
+  `r`, `m` or `q` stayed for the next command (`2rx` then `d$` took a line too many); a count
+  before `o` or `O` repeats all the lines typed, not the last; a command on lines past the last
+  one (`:2,5d` in three lines) is an error, not one on the last line.
 - libl2: a compile-time word defined after an eval of top-level code only (`1 2 +`) failed
   with "a bad operation": its record was made in memory given back that was not zeros.
 - An error in a thread that compile-time code started ends the compile (in libl2, the

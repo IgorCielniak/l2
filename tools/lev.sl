@@ -680,6 +680,7 @@ global g_oldcwd                 # the working directory before :cd (a string; 0:
 global g_oldcwd_n
 global g_term_wait              # without a terminal: how long a program's first output is waited for (ms)
 global g_addr0                  # 1: a : command's last line was given as 0 (:0put: above the first)
+global g_addrbad                # 1: a : command's line was past the last one
 
 #push [*, cell | x] -> [*]
 # Pushes x onto the dyn_arr the cell holds (the cell gets the array back:
@@ -3989,11 +3990,10 @@ word ins-count-end
     let st k in
         cpos st < g_ins_kind @ not and if ret end
         g_ins_kind @ if
-            # (o and O: the line typed, as many times below it)
-            ctb cline lstart cline lend over - tb_slice
+            # (o and O: the lines typed, as many times below them)
+            ctb st cline lstart min line-of lstart cline lend over - tb_slice
             let ta tn in
-                k upto drop cline lend dup "\n" ins 1 + ta tn ins end
-                cline k + lend cpos!
+                k upto drop cline lend dup "\n" ins 1 + dup ta tn ins tn + cpos! end
                 ta tn str_free
             end
         else
@@ -4037,7 +4037,6 @@ end
 # o (1) and O (0): a new line below or above, indented as this one (on a
 # closed fold: below or above the fold).
 word c-open
-    cpos 1 ins-count-begin
     cline indent-of
     let b ia in_ in
         cline b fold-end-line lstart cpos!
@@ -4046,6 +4045,7 @@ word c-open
             let p in
                 p "\n" ins
                 g_autoindent @ if p 1 + ia in_ ins end
+                p 1 + 1 ins-count-begin
                 p 1 + in_ g_autoindent @ * + enter-insert
                 in_ ai-set
             end
@@ -4054,6 +4054,7 @@ word c-open
             let p in
                 p "\n" ins
                 g_autoindent @ if p ia in_ ins end
+                p 1 ins-count-begin
                 p in_ g_autoindent @ * + enter-insert
                 in_ ai-set
             end
@@ -5706,6 +5707,7 @@ word parse-line-addr
                 dup 0 == if drop 1 end * l @ + l swap !
             again
             l @ -1 < if 0 else l @ end
+            dup nlines >= if 1 g_addrbad! end
             dup 0 >= if nlines 1 - min end
             i @
         end
@@ -5775,7 +5777,7 @@ end
 word ex-run
     0 with a n i in
         while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
-        -1 g_ra! -1 g_rb! 0 g_addr0!
+        -1 g_ra! -1 g_rb! 0 g_addr0! 0 g_addrbad!
         i @ n @ < if a @ i @ + c@ 37 == else 0 end if
             0 g_ra! g_rb nlines 1 - ! i i @ 1 + !
         else
@@ -5816,6 +5818,8 @@ word ex-run
                     i @ n @ < if "not a command: " a @ i @ + n @ i @ - str_cat say-err-str end
                     ret
                 end
+                # (not the last line in its place, which :2,5d would take)
+                g_addrbad @ g_cmds @ na nn smap_has? nip and if "past the last line" say-err ret end
                 0 g_bang!
                 i @ n @ < if a @ i @ + c@ 33 == else 0 end if 1 g_bang! i i @ 1 + ! end
                 while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
@@ -9157,7 +9161,7 @@ word define-keys
     KM_VISUAL "U" q( 85 v-op ) key-map
     KM_VISUAL "u" q( 117 v-op ) key-map
     KM_VISUAL "J" q( g_vanchor @ tb_mark_pos line-of cline
-        let a b in visual-end a b min cpos! a b - abs 1 + g_count! c-join end ) key-map
+        let a b in visual-end a b min lstart cpos! a b - abs 1 + g_count! c-join end ) key-map
     KM_VISUAL "p" q( v-paste ) key-map
     KM_VISUAL ":" q( visual-end c-cmdline g_cmd @ "'<,'>" tui_input_set ) key-map
     KM_VISUAL "<F1>" q( visual-end clamp-normal "" help-open ) key-map
@@ -9343,7 +9347,10 @@ word normal-key
             g_charq @ 0 g_charq!
             # (a key that is no character: what was half typed forgotten)
             k @ 1114111 > k @ 32 < k @ 9 != and k @ 13 != and k @ 27 != and or if drop reset-op ret end
-            k @ swap call
+            # (a count was this command's; the motions, " and @ see to theirs)
+            dup &c-replace-char == over &mark-set-char == or over &macro-char == or
+            k @ rot call
+            if 0 g_count! end
             ret
         end
         k @ 3 == if k TUI_KEY_ESC ! end

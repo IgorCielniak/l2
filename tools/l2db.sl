@@ -117,6 +117,7 @@ enum Stop
     signal      # another signal (g_sig, given to it when it goes on), or
                 # --control's pause
     asked       # --control has commands that came while it ran
+    quiet       # a signal that is only passed on
 end
 
 global g_prog                   # the program and its arguments (a cmd)
@@ -131,6 +132,7 @@ global g_text_hi
 global g_dtop                   # dstack_top, rstack_top
 global g_rtop
 global g_pid                    # the program, or 0
+global g_resumed                # how it was made to go on last (PT_CONT, PT_SINGLESTEP; 0: not yet)
 global g_sig                    # the signal it gets when it goes on
 global g_regs                   # its registers at the stop
 global g_cell                   # PEEKDATA's cell
@@ -230,9 +232,28 @@ word rip R_RIP reg end
 #rsp [*] -> [* | address]
 word rsp R_RSP reg end
 
+#resume [* | request] -> [*]
+# The program goes on (PT_CONT, or an instruction), with the signal it
+# stopped at.
+word resume dup g_resumed! g_pid @ 0 g_sig @ pt drop 0 g_sig! end
+
+#quiet-signal? [* | sig] -> [* | flag]
+# A signal that says nothing is wrong (SIGALRM, SIGCHLD, SIGURG, SIGVTALRM,
+# SIGPROF, SIGWINCH, SIGIO): given to the program without a stop, as gdb does.
+word quiet-signal?
+    let s in s 14 == s 17 == or s 23 == or s 26 == or s 27 == or s 28 == or s 29 == or end
+end
+
 #wait-stop [*] -> [* | why]
-# Waits for the program to stop or end; an end and a signal are said.
+# Waits for the program to stop or end; an end and a signal are said (but
+# for the quiet ones, which do not stop it).
 word wait-stop
+    begin wait-any dup Stop.quiet != if ret end drop g_resumed @ resume again
+end
+
+#wait-any [*] -> [* | why]
+# wait-stop, a quiet signal a stop too.
+word wait-any
     g_ctl @ if ctl-wait else g_pid @ 0 waitpid nip end
     let s in
         s wifexited if
@@ -254,6 +275,9 @@ word wait-stop
             ret
         end
         g_sig over !
+        dup quiet-signal? g_resumed @ 0 != and if drop Stop.quiet ret end
+        # (a fault's report made: the crash handler gives the signal again)
+        rip 0 frame-name "__l2_crash" streq if drop Stop.quiet ret end
         "Program received " put signal_name say
         "signal" reason
         Stop.signal
@@ -290,7 +314,7 @@ word start
     end
     dup 0 < if drop "l2db: fork failed" say 0 ret end
     g_pid!
-    0 g_sig! 0 g_ctl_stop! 0 g_ctl_pause! frames-old
+    0 g_sig! 0 g_resumed! 0 g_ctl_stop! 0 g_ctl_pause! frames-old
     g_ctl @ if ctl-started end
     wait-stop Stop.trap != if 0 ret end
     PT_SETOPTIONS g_pid @ 0 PT_O_EXITKILL pt drop
@@ -446,6 +470,7 @@ word keep-symbol?
         a n 46 index_of_byte 0 >= if 0 ret end
         a n "L_" starts_with? if 0 ret end
         a n "L2DS" starts_with? if 0 ret end
+        a n "syscall_" starts_with? a n "_skip_r" index_of 0 >= and if 0 ret end
         a n "l2cb_" starts_with? not
     end
 end
@@ -648,7 +673,7 @@ word step-insn
     0 g_hide! frames-old
     begin
         g_ctl @ if 1 g_steps+! g_steps @ 1023 band 0 == if ctl-look end end
-        PT_SINGLESTEP g_pid @ 0 g_sig @ pt drop 0 g_sig!
+        PT_SINGLESTEP resume
         wait-stop
         dup Stop.asked != if ret end
         drop ctl-later
@@ -664,7 +689,7 @@ word go
         # (off a breakpoint's address: its instruction run first, without the int3)
         rip bp-at 0 >= if step-insn dup Stop.trap != if ret end drop end
         bps-insert
-        PT_CONT g_pid @ 0 g_sig @ pt drop 0 g_sig!
+        PT_CONT resume
         wait-stop
         g_pid @ if bps-remove end
         dup Stop.asked == if drop ctl-later continue end
@@ -2045,7 +2070,8 @@ end
 # A stack's cells: how many, and the first 64 from the top.
 word cells-json
     let t b in
-        b t - 8 /
+        # (a signal handler's stack may be another)
+        b t - 8 / 0 max
         let n in
             json_new_object "count" n json_new_int json_set
             "top" json_new_array n 0 max 64 min for i in i 8 * t + peek json_new_int json_push end json_set

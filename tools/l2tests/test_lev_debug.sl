@@ -1,0 +1,223 @@
+# test_lev_debug - debugging in lev (tools/lev_debug.sl): on a
+# pseudo-terminal the editor, the debugger and the program run together, and
+# each test waits for what the screen shows.
+
+import ./lev_screen.sl
+
+const PROG "import stdlib.sl
+
+struct Pt field x 8 field y 8 end
+
+word look
+    let p:Pt n in
+        3 for i in
+            i n +
+            let sum in
+                sum p.x!
+            end
+        end
+        p.x@
+    end
+end
+noinline
+
+word main
+    Pt.size alloc as Pt
+    let p:Pt in
+        p 40 look puti cr
+        p.x@ puti cr
+    end
+    5
+end
+"
+
+#debugged [*, source, source_len, rows | cols] -> [*]
+# lev on the source, as p.sl.
+word debugged
+    let s sn rows cols in
+        "p.sl" s sn write-scratch 2drop
+        "p.sl" rows cols lev-start
+        "p.sl" wait-screen
+    end
+end
+
+test "breakpoints by key and by a click, marks that move with the text"
+    PROG 34 120 debugged
+    "8G\e[20~" keys "● 8             i n +" wait-screen
+    "gb" keys "● 8" wait-gone
+    # (a click in the margin sets it, another takes it away)
+    7 1 click "● 8             i n +" wait-screen
+    # (lines above: the mark goes with its line)
+    "1GOnew\rnew\e" keys "●10             i n +" wait-screen
+    "uu" keys "● 8             i n +" wait-screen
+    7 0 click "● 8" wait-gone
+    # (a condition, shown at the line's end)
+    "8G:break if i 1 ==\r" keys "◆ 8             i n +  if i 1 ==" wait-screen
+    # (without line numbers the marks keep a column)
+    ":set nonu\r" keys "◆             i n +" wait-screen
+    ":set nu\r" keys
+    ":nobreak\r" keys "◆" wait-gone
+    ":nobreak\r" keys "no breakpoint on this line" wait-screen
+    lev-quit
+end
+
+test "a stop: the line, the values, the panel; next, step, finish, the callers, the end"
+    PROG 40 130 debugged
+    "8Ggb:debug\r" keys
+    "breakpoint: look  p.sl:8" wait-screen
+    screen "▶ 8             i n +" assert-contains
+    screen "i n +  i = 0  n = 40" assert-contains
+    screen "let p:Pt n in  p = {x 0, y 0}" assert-contains
+    screen "> look  p.sl:8" assert-contains
+    screen "  main  p.sl:21" assert-contains
+    screen "BREAKPOINTS" assert-contains
+    screen "  n = 40" assert-contains
+    # F10, F11
+    "\e[21~" keys "▶ 9" wait-screen
+    "\e[21~" keys "▶10                 sum p.x!  sum = 40" wait-screen
+    # F5: the next stop
+    "\e[15~" keys "i n +  i = 1  n = 40" wait-screen
+    screen "p = {x 40, y 0}" assert-contains
+    # an expression watched, and one printed
+    ":dbg watch p.x@ i +\r" keys "p.x@ i + = 41" wait-screen
+    ":dbg print n 2 *\r" keys "80" wait-screen
+    # the caller, from the panel
+    "^Wl" ctl keys "/  main\r\r" keys "▶21         p 40 look puti cr" wait-screen
+    screen "> main  p.sl:21" assert-contains
+    screen "n = 40" assert-not-contains
+    # the panel's keys: d on the breakpoint, f
+    "/  p.sl:8\rd" keys "● 8" wait-gone
+    "f" keys "DATA STACK  1" wait-screen
+    "c" keys "the program ended with exit code 5" wait-screen
+    screen "42" assert-contains
+    screen "▶" assert-not-contains
+    screen "ended  (r runs it again)" assert-contains
+    # run again: stopped in main, there is no breakpoint
+    "r" keys "▶19" wait-screen
+    ":dbg stop\r" keys "debugging ended" wait-screen
+    screen "CALLS" assert-not-contains
+    lev-quit
+end
+
+test "run to the cursor, the text edited while the program is stopped, built again"
+    PROG 40 130 debugged
+    # (F8 without a debugger: started, to the line)
+    "13G\e[19~" keys "▶13         p.x@" wait-screen
+    "1GOone\rtwo\e" keys "▶15         p.x@" wait-screen
+    screen "> look  p.sl:15" assert-contains
+    # (a line the program has not)
+    "1Ggb" keys "the program has not this line" wait-screen
+    screen "○ 1" assert-contains
+    "gb" keys "○" wait-gone
+    "uu" keys "▶13" wait-screen
+    # (F8 to a line below, the program stopped)
+    "15G" keys "22G\e[19~" keys "▶22" wait-screen
+    # (another text: Ctrl-F5 builds it again)
+    "21G:s/40/50/\r9Ggb\e[15;5~" keys "● 9" wait-screen
+    "n = 50" wait-screen
+    "p.sl" read-scratch "p 50 look" assert-contains
+    lev-quit
+end
+
+test "typing to the program, pausing it, typing in the text while it runs"
+    "import stdlib.sl
+import time.sl
+word tick
+    drop
+    5 sleep_ms
+end
+noinline
+word main
+    16 alloc
+    let b in
+        0 b 16 syscall.read puti cr
+    end
+    begin
+        7 tick
+    again
+end
+" 34 130 debugged
+    "8Ggb\e[15~" keys "▶9" wait-gone
+    "breakpoint: main" wait-screen
+    ":nobreak!\r\e[15~" keys "running  (p pauses)" wait-screen
+    # (the program waits for a line: its window has the keys)
+    "^Wjiabc\r" ctl keys "\n4 " wait-screen
+    "\e" keys "^Wk" ctl keys
+    # (text typed while it runs goes in; the stop does not move the cursor)
+    "1GOtyped" keys "typed" wait-screen
+    "\e" keys
+    "\e[17~" keys "paused: " wait-screen
+    screen "stopped" assert-contains
+    ":dbg stop\r" keys "debugging ended" wait-screen
+    lev-quit
+end
+
+const FAULT "import stdlib.sl
+
+word bad
+    5 >r
+    0 @
+    rdrop
+end
+noinline
+
+word main
+    bad
+    0
+end
+"
+
+test "a fault, a build error, a file not L2, a program without line information"
+    FAULT 34 120 debugged
+    ":debug\r" keys "breakpoint: main  p.sl:11" wait-screen
+    "\e[15~" keys "SIGSEGV in bad  p.sl:5" wait-screen
+    screen "▶ 5     0 @" assert-contains
+    screen "  5" assert-contains
+    "\e[15~" keys "the program ended by SIGSEGV  (SIGSEGV in bad  p.sl:5)" wait-screen
+    # a build error: said, the errors in the window and at their line
+    "11G:s/bad/zork/\r:debug\r" keys "the build failed: see the program's window" wait-screen
+    "unknown word 'zork'" wait-screen
+    "u:w\r" keys settle
+    ":dbg next\r" keys "the program is not stopped" wait-screen
+    ":dbg stack\r" keys "no debugger running (:debug starts one)" wait-screen
+    ":e t.txt\r:debug\r" keys "debug: not an L2 file" wait-screen
+    "gb" keys "breakpoints are for L2 files" wait-screen
+    # (a program built without --debug)
+    "p.sl -o plain" comp ok
+    ":debug! ./nothere\r" keys "debug!: no program ./nothere" wait-screen
+    ":debug! ./plain\r" keys "breakpoint: main" wait-screen
+    screen "> main" assert-contains
+    ":dbg continue\r" keys "SIGSEGV in bad" wait-screen
+    lev-quit
+end
+
+test "two windows on one file, a narrow screen, the session's breakpoints"
+    PROG 40 80 debugged
+    ":vs\r8Ggb" keys settle
+    7 screen-row "● 8" count-in 2 assert=
+    ":debug\r" keys "breakpoint: look  p.sl:8" wait-screen
+    "▶" screen-count 2 assert=
+    # (the panel beside the program's window)
+    screen "stopped" assert-contains
+    screen "[debugged] p.sl" assert-contains
+    ":dbg watch n\r:break if n 3 >\r:mksession\r" keys "session written" wait-screen
+    lev-quit
+    "Session.sl" read-scratch "\"p.sl\" 7 \"n 3 >\" ses-break\n" assert-contains
+    "Session.sl" read-scratch "\"n\" ses-watch\n" assert-contains
+    "-S Session.sl" 40 80 lev-start
+    "◆ 8             i n +" wait-screen
+    ":breaks\r" keys "if n 3 >  i n +" wait-screen
+    ":nobreak!\r" keys "◆" wait-gone
+    lev-quit
+end
+
+test "the file read again and a buffer deleted keep and drop the breakpoints; :help debugging"
+    PROG 30 90 debugged
+    "8Ggb:s/i n/n i/\r:e!\r" keys "● 8             i n +" wait-screen
+    ":help debugging\r" keys "IN THE MARGIN" wait-screen
+    "q:new\r" keys settle
+    ":b p.sl\r:only\r:bd\r" keys settle
+    ":e p.sl\r" keys "word look" wait-screen
+    "●" screen-count 0 assert=
+    lev-quit
+end

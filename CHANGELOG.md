@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- lev: debugging in the text: breakpoints by F9 or a click in the margin (with a condition: Shift-F9), F5 runs the file; at a stop the line, the locals' values beside the text and a panel with the calls, the locals, watched expressions and the stacks; `:debug`, `:dbg`, `:breaks`, `:help debugging`.
+- lev: `:break` sets a breakpoint of lev's own (and sends it to a `:db` window, as before).
+- `l2db`: a signal that only tells something (SIGCHLD, SIGALRM, SIGWINCH ...) does not stop the program any more.
 - `l2db`: `locals`, `print EXPR`, `watch EXPR`, `frame N` (a caller's locals), `until LINE`, and `break PLACE if EXPR`; an expression is L2's words on the program's stack, `b.at.x@ 3 >`.
 - `l2db --control IN,OUT PROGRAM`: commands and JSON answers on two descriptors, for an editor.
 - `--debug`: the locals of `with` and `let` and the index of a named `for` are in the debug information, in the callers' frames too: gdb's `info locals` and `print NAME` show them, and `print *p` the struct a `p:Point` has the address of.

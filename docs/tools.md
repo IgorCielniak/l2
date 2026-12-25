@@ -344,12 +344,35 @@ lines that scrolled off it:
   lev (an OSC 51 request: lev's terminals set `LEV_TERM`).
 - `:db [ARGS]` builds the L2 file with `--debug` and runs it in `l2db` (`l2 db`). Each
   stop is shown in the file's window, and the debugger keeps the keys. `:break` in the
-  file's window sets a breakpoint at the cursor's line.
+  file's window sets a breakpoint at the cursor's line. `:debug` (below) needs no prompt.
 
 In such a window, `i` (or `a I A o O`) types to the program, and Esc goes back to
 normal mode (Ctrl-\ sends an Esc to the program). Enter on a line that names a place (`FILE:LINE[:COL]`, as the compilers'
 errors do) goes there, in the file's window. `:doc [WORD]` shows a word's effect,
 place, comment and source in a window.
+
+**Debugging in the text.** F9 (or `gb`, or a click in the margin) sets a breakpoint on
+the line, or takes it away; Shift-F9 (`gB`, `:break if i 3 ==`) one that stops only when
+the expression is not 0. F5 (`:debug [ARGS]`) builds the L2 file with `--debug` and runs
+it: its output and its input have a window at the bottom (`i` there types to it), and it
+stops at the breakpoints, or in `main` when there are none. At a stop:
+
+- the file is shown with the program's line marked (`▶`), and each local's value stands
+  beside the nearest line above that names it, a struct with its fields;
+- a panel shows the calls, the locals, the watched expressions, the breakpoints and both
+  stacks. Enter on a call goes there and shows its locals; `c n s f` continue and step,
+  `w` asks for an expression to watch, `d` takes one (or a breakpoint) away;
+- F10 goes to the next line, F11 into the words called, F12 until the word returns, F8 to
+  the cursor's line, F5 on; F6 pauses a running program, Ctrl-F5 starts it again (built
+  again when the text changed), Shift-F5 ends it. `:dbg CMD` does the same and more:
+  `:dbg print p.x@ 2 *`, `:dbg watch EXPR`, `:dbg frame 1`, and `l2db`'s other commands.
+
+A fault is said with its place (`SIGSEGV in bad  prog.sl:5`), and so is the program's
+end. The marks move with the text, also while the program runs with the text it was built
+from, and `:mksession` keeps the breakpoints and the watched expressions. `:breaks` lists
+the breakpoints, `:nobreak` takes the line's away (`:nobreak!` all). `:debug! PROGRAM`
+debugs a program built already. lev talks to `l2db --control`; `:help debugging` has all
+of it.
 
 lev is scripted in L2. It is built with l2s's eval (`build/libl2.a`) and its word
 table, so eval'd code calls the editor's own words natively. On a terminal it

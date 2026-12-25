@@ -1729,8 +1729,9 @@ test "programs in windows: :term, :run, :repl, a place's line, :doc"
     "d.sl" "import stdlib.sl\n\nword sq\n    dup *\nend\n\nword main\n    7 sq puti cr\n    0\nend\n" ":db\r\n\e\n^Ww8G:break\r\n^Wwirun\r" "24x60" lev
     out "(l2db) break d.sl:8\nBreakpoint 1 at 0x" assert-contains
     out "Breakpoint 1, main at d.sl:8\n" assert-contains
+    # (without one a breakpoint of lev's own: test_lev_debug.sl)
     "d.sl" "x\n" ":break\r" "6x60" lev
-    last-row "break: no debugger running (:db starts one)" assert-contains
+    out "● 1 x" assert-contains
     # :doc WORD
     "r.sl" "import stdlib.sl\nword main\n    \"hi from run\" puts\n    0\nend\n" ":doc puts\r" "20x70" lev
     out " 1 puts  [*, addr:ptr | len:int] -> [*]\n 2 stdlib/io.sl:" assert-contains

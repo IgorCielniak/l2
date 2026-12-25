@@ -843,6 +843,7 @@ word lib-heap-init
     let r in
         l2s-base r !
         tables-place
+        bk-mask 2047 !
         r 0x34f800000 3 0x4032 -1 0 syscall.mmap r ==
         r 0x34f800000 + 0x10000000 7 0x4032 -1 0 syscall.mmap r 0x34f800000 + == and
         r 0x35f800000 + 0x40000000 3 0x4032 -1 0 syscall.mmap r 0x35f800000 + == and
@@ -2082,7 +2083,7 @@ end
 }
 ;
 
-const HEAP_STATE 56         # h_state's bytes
+const HEAP_STATE _H_STATE_SIZE    # h_state's bytes
 const HEAP_STATIC 40        # its flag that the static region is taken
 
 #l2s-globals-size [*] -> [* | n]

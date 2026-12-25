@@ -330,6 +330,7 @@ struct IrAsmRegs            # an :asm body read as code on registers (see ir_asm
     field code ptr          # the instructions between, a line each
     field clobbers i32      # the registers it changes: the code's, the arguments' and the result's
     field fp i32            # what it does with doubles (see ir_fp_op; 0: nothing)
+    field sized i32         # what it does as one load, store or sign extension (ir_sized_op; 0: not read)
 end
 
 struct IrValue
@@ -338,7 +339,9 @@ struct IrValue
     field a i32             # operands (value numbers), -1 for none
     field b i32
     field k int             # const: the value; entry: the cell; param: its index; cmp: the
-                            # condition (see ir_cc)
+                            # condition (see ir_cc); loadb, storeb: twice the size's logarithm
+                            # (bytes; a cell's load and store have kinds of their own), + 1
+                            # for a load that extends the sign
     field label ptr         # addr: the label
     field c i32             # load, store: the address is a (or none: -1) + c * scale + disp
     field scale i32         # rcall, rres: twice the mask of xmm arguments and results, + 1
@@ -630,19 +633,6 @@ word c-memcpy
     end
 end
 word c-memmove c-memcpy end
-
-#c-memcmp [*, a:ptr, b:ptr | n:int] -> [* | r:int]
-word c-memcmp
-    let a b n in
-        0
-        while dup n < do
-            a over + c@ b 2 pick + c@ -
-            dup 0 != if nip ret end
-            drop 1 +
-        end
-        drop 0
-    end
-end
 
 #c-memchr [*, p:ptr, c:int | n:int] -> [* | q:ptr]
 # (0: none).
@@ -2650,7 +2640,7 @@ word ssa-decl-ra
             0 0
             let k c in
                 while k r.nins@ < do
-                    k r.ins[]
+                    k r ad-in
                     let it:OperandIn in
                         it.reg@ 0 >= if
                             c 6 >= if ra c-free 0 ret end
@@ -2666,7 +2656,7 @@ word ssa-decl-ra
                 c ra.nargs!
                 0 k! 0 c!
                 while k r.nouts@ < do
-                    k r.outs[]
+                    k r ad-out
                     let it:OperandOut in
                         it.input@ 0 >= if
                             k it.input@ ra.out_from![]
@@ -2967,7 +2957,8 @@ end
 word ir_literal_load
     let b:IrBuilder v:IrValue out in
         v.c@ 0 >= if 0 ret end
-        v.k@
+        v.k@ if 0 ret end
+        0
         v
         let at x:IrValue in
             # (the address: a literal's label, or constants added to one)

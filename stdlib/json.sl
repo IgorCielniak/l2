@@ -588,15 +588,24 @@ end
 
 #__json_skip_ws [* | ps:ptr] -> [*]
 # Moves the position past spaces, tabs, newlines and carriage returns.
-word __json_skip_ws
-    begin
-        dup __json_peek
-        dup 32 == over 9 == or over 10 == or swap 13 == or
-        not if break end
-        dup __json_advance
-    again
-    drop
-end
+:asm __json_skip_ws [* | ps:ptr:rdi] -> [*] {
+    mov rsi, [rdi + 16]
+    mov rdx, [rdi + 8]
+    mov rcx, 0x100002600   ; the bits 9, 10, 13 and 32
+.next:
+    cmp rsi, rdx
+    jae .done
+    movzx eax, byte [rsi]
+    cmp eax, 32
+    ja .done
+    bt rcx, rax
+    jnc .done
+    inc rsi
+    jmp .next
+.done:
+    mov [rdi + 16], rsi
+}
+;
 
 #__json_digit? [* | c:int] -> [* | flag:flag]
 # 1 when c is an ASCII digit, else 0.
@@ -604,13 +613,22 @@ word __json_digit? dup 48 >= swap 57 <= and end
 
 #__json_skip_digits [* | ps:ptr] -> [*]
 # Moves the position past a run of ASCII digits.
-word __json_skip_digits
-    begin
-        dup __json_peek __json_digit? not if break end
-        dup __json_advance
-    again
-    drop
-end
+:asm __json_skip_digits [* | ps:ptr:rdi] -> [*] {
+    mov rsi, [rdi + 16]
+    mov rdx, [rdi + 8]
+.next:
+    cmp rsi, rdx
+    jae .done
+    movzx eax, byte [rsi]
+    sub eax, 48
+    cmp eax, 10
+    jae .done
+    inc rsi
+    jmp .next
+.done:
+    mov [rdi + 16], rsi
+}
+;
 
 #__json_literal [*, ps:ptr, addr:ptr, len:int, type:int | value] -> [* | node:ptr]
 # The keyword at the position (true, false or null) as a node.
@@ -726,29 +744,13 @@ word __json_number
     end
 end
 
-#__json_plain? [* | c:int] -> [* | flag:flag]
-# 1 for a byte a string can hold as it is.
-word __json_plain? dup 32 >= over 34 != and swap 92 != and end
-
-#__json_plain_len [*, addr:ptr | len:int] -> [* | n:int]
-# The number of bytes from addr (len at most) before a quote, a backslash
-# or a control character.
-word __json_plain_len
-    let a n in
-        a n + a let e p in
-            while p e < if p c@ __json_plain? else 0 end do p 1 + p! end
-            p a -
-        end
-    end
-end
-
 #__json_string_end [* | ps:ptr] -> [* | addr:ptr]
 # The address of the quote closing the string that starts at the position,
 # or 0 when it is not closed.
 word __json_string_end
     dup 16 + @ swap 8 + @ with q e in
         begin
-            q @ e @ q @ - __json_plain_len q @ + q swap !
+            q @ e @ q @ - _plain_len q @ + q swap !
             q @ e @ >= if 0 break end
             q @ c@ dup 34 == if drop q @ break end
             92 == if q q @ 1 + ! end
@@ -868,7 +870,7 @@ word __json_decode
         buf with d in
             begin
                 # a run of bytes as they are
-                ps 16 + @ dup e over - __json_plain_len
+                ps 16 + @ dup e over - _plain_len
                 d @ rot 2 pick memcpy 2drop
                 dup d @ + d swap !
                 ps 16 + dup @ rot + !
@@ -1204,7 +1206,7 @@ word json_emit_string
         sb @ 34 strbuf_append_char drop
         begin
             # a run of bytes that need no escape
-            p @ k @ __json_plain_len
+            p @ k @ _plain_len
             dup 0 > if sb @ p @ 2 pick strbuf_append drop end
             dup p @ + p swap !
             k @ swap - k swap !
@@ -1316,8 +1318,7 @@ end
 #__json_newline [*, sb:ptr, indent:int | depth:int] -> [* | sb:ptr]
 # Appends a newline and indent * depth spaces.
 word __json_newline
-    * swap 10 strbuf_append_char swap
-    for 32 strbuf_append_char end
+    * swap 10 strbuf_append_char swap 32 _strbuf_fill
 end
 
 #__json_pretty [*, sb:ptr, node:ptr, indent:int | depth:int] -> [* | sb:ptr]

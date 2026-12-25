@@ -6,7 +6,7 @@ endif
 
 # hma - heap memory allocator
 
-# Heap allocator (explicit free list) with split/coalesce + realloc.
+# Heap allocator (free lists by size) with split/coalesce + realloc.
 #
 # Block layout (all sizes in bytes, qword aligned):
 #   [block + 0]  size|flag (qword)   flag=1 => allocated
@@ -44,7 +44,33 @@ endif
 # The prologue and epilogue are the only blocks of 16 bytes, so a free block
 # between the two is its whole region.
 
-sized_global h_state 56
+# One free block is the top, which a block is cut off the start of when no
+# list has one of about its size.  The others are in 128 lists by size: 64
+# for the sizes 32, 40, ... 536 each, then four for each power of 2 from 512
+# (512, 640, 768 and 896 and up, 1024, ...), the last one for all from 28
+# MiB on.  Two cells of bits say which lists have a block (a list's cell
+# means nothing while its bit is 0).
+#
+# State (_H_STATE_SIZE bytes):
+#   [0]   1 once the heap is initialized    [8]  the top, or 0
+#   [16]  the newest region          [24]  the smallest region mapped
+#   [32]  live allocations           [40]  1 while the static region is used
+#   [48]  the spare region           [56]  the lists' bits (two cells)
+#   [72]  the lists: their first blocks (128 cells)
+const _H_STATE_SIZE 1096
+
+#__h_state_reserve [*] -> [*]
+word __h_state_reserve
+    "alignb 16" ct-output-append-bss
+    "h_state_global: resb 1096" ct-output-append-bss
+end
+immediate compile-only
+__h_state_reserve
+
+#h_state [*] -> [* | addr:ptr]
+# The heap's state.
+:asm h_state [*] -> [* | addr:ptr:rax] { lea rax, [rel h_state_global] }
+;
 
 #__hma_reserve [*] -> [*]
 # The static region: 1 MiB in .bss (16-byte aligned, as its first block's
@@ -73,19 +99,13 @@ end
 #__h_init_flag! [* | flag:flag] -> [*]
 # Sets the initialized flag; nothing else changes.
 word __h_init_flag!
-    h_state!
+    h_state swap !
 end
 
-#__h_free_head@ [*] -> [* | block:ptr]
-# The first block of the free list, or 0 when the list is empty.
-word __h_free_head@
-    h_state 8 + @
-end
-
-#__h_free_head! [* | block:ptr] -> [*]
-# Sets the first block of the free list.
-word __h_free_head!
-    h_state 8 + swap !
+#__h_no_free [*] -> [*]
+# No free block.
+word __h_no_free
+    h_state 8 + 0 ! h_state 56 + 0 ! h_state 64 + 0 !
 end
 
 #_h_regions@ [*] -> [* | region:ptr]
@@ -197,26 +217,6 @@ word __h_block_alloc?
     @ 1 band
 end
 
-# __h_free_prev@ [* | block] -> [* | prev]
-word __h_free_prev@
-    8 + @
-end
-
-# __h_free_next@ [* | block] -> [* | next]
-word __h_free_next@
-    16 + @
-end
-
-# __h_free_prev! [*, block | prev] -> [*]
-word __h_free_prev!
-    swap 8 + swap !
-end
-
-# __h_free_next! [*, block | next] -> [*]
-word __h_free_next!
-    swap 16 + swap !
-end
-
 # __h_block_set [*, block, size | flag] -> [* | block]
 # Writes header/footer with size|flag. Size includes header+footer.
 word __h_block_set
@@ -238,66 +238,610 @@ word __h_req_block_size
     dup 32 < if drop 32 end
 end
 
-# ---- Free list ----
+# ---- Free lists ----
+
+# (Two cells of a free block link it: the one before it in its list, 0 for
+# the first, and the one after, 0 for the last.  Its list goes by its size
+# / 8 up to 536 bytes, then by its highest bit and the two after it.  The
+# registers in these bodies: r11 the state, rsi the block, rdi the size
+# wanted, r10 a block beside it, r9 a size, rcx a list.)
 
 # __h_free_list_insert [* | block] -> [*]
-word __h_free_list_insert
-    __h_free_head@ >r
-    dup 0 __h_free_prev!
-    dup r@ __h_free_next!
-    r@ 0 != if
-        dup r@ swap __h_free_prev!
-    end
-    rdrop
-    __h_free_head!
-end
+# Puts the free block (its header and footer written) first in its list.
+:asm __h_free_list_insert [* | block:rsi] -> [*] {
+    lea r11, [rel h_state_global]
+    mov r9, [rsi]
+    cmp r9, 544
+    jae .large
+    lea ecx, [r9 - 32]
+    shr ecx, 3
+    jmp .list
+.large:
+    bsr rcx, r9
+    sub ecx, 2
+    mov rdx, r9
+    shr rdx, cl
+    lea ecx, [rdx + rcx*4 + 32]
+    cmp ecx, 127
+    jbe .list
+    mov ecx, 127
+.list:
+    mov edx, ecx
+    shr edx, 6
+    lea r8, [r11 + rdx*8 + 56]
+    lea rdx, [r11 + rcx*8 + 72]
+    mov qword [rsi + 8], 0
+    mov qword [rsi + 16], 0
+    mov rax, [r8]
+    bts rax, rcx
+    mov [r8], rax
+    jnc .first
+    mov rax, [rdx]                 ; the block that was first
+    mov [rsi + 16], rax
+    mov [rax + 8], rsi
+.first:
+    mov [rdx], rsi
+}
+;
 
-# __h_free_list_remove [* | block] -> [*]
-word __h_free_list_remove
-    dup __h_free_prev@ >r
-    dup __h_free_next@ >r
-    drop
+#__h_take [* | size:int] -> [* | ptr:ptr]
+# A block for size bytes, counted as a live one: from the lists of its size
+# up to 536 bytes, or of about its size, then off the top's start; 0 when
+# there is none (or the heap is not initialized), or the size is 0 or less
+# or too large.
+:asm __h_take [* | size:int:rdi] -> [* | ptr:ptr:rax] {
+    xor eax, eax
+    lea rdx, [rdi - 1]
+    mov rcx, 4611686018427387904
+    cmp rdx, rcx
+    jae .done
+    ; the block: its header and footer, 32 bytes at least
+    add rdi, 23
+    and rdi, -8
+    cmp rdi, 32
+    jae .size
+    mov edi, 32
+.size:
+    lea r11, [rel h_state_global]
+    cmp rdi, 544
+    jae .big
+    ; the first list of this size or a larger one that has a block
+    lea ecx, [rdi - 32]
+    shr ecx, 3
+    mov rdx, [r11 + 56]
+    shr rdx, cl
+    test rdx, rdx
+    jz .top
+    bsf rdx, rdx
+    add ecx, edx
+    mov rsi, [r11 + rcx*8 + 72]
+    jmp .take
+.big:
+    ; its list has blocks a little too small too: sixteen are looked at
+    mov rdx, [r11 + 64]
+    test rdx, rdx
+    jz .top
+    bsr rcx, rdi
+    sub ecx, 2
+    mov r8, rdi
+    shr r8, cl
+    lea ecx, [r8 + rcx*4 - 32]     ; (without the 64)
+    cmp ecx, 63
+    jbe .big_list
+    mov ecx, 63
+.big_list:
+    bt rdx, rcx
+    jnc .top
+    add ecx, 64
+    mov rsi, [r11 + rcx*8 + 72]
+    mov r8d, 16
+.look:
+    cmp [rsi], rdi
+    jae .take
+    mov rsi, [rsi + 16]
+    test rsi, rsi
+    jz .top
+    dec r8d
+    jnz .look
+.top:
+    mov rsi, [r11 + 8]
+    test rsi, rsi
+    jz .done
+    mov r9, [rsi]
+    sub r9, rdi
+    jl .done
+    cmp r9, 32
+    jb .top_whole
+    lea r10, [rsi + rdi]
+    mov [r10], r9
+    mov [r10 + r9 - 8], r9
+    mov [r11 + 8], r10
+    jmp .whole
+.top_whole:
+    add rdi, r9                    ; the rest is too small for a block
+    mov [r11 + 8], rax
+    jmp .whole
+.take:
+    mov rdx, [rsi + 8]
+    mov rax, [rsi + 16]
+    test rax, rax
+    jz .t_last
+    mov [rax + 8], rdx
+.t_last:
+    test rdx, rdx
+    jz .t_head
+    mov [rdx + 16], rax
+    jmp .t_out
+.t_head:
+    mov [r11 + rcx*8 + 72], rax
+    test rax, rax
+    jnz .t_out
+    mov edx, ecx
+    shr edx, 6
+    mov rax, [r11 + rdx*8 + 56]
+    btr rax, rcx
+    mov [r11 + rdx*8 + 56], rax
+.t_out:
+    mov r9, [rsi]
+    sub r9, rdi
+    cmp r9, 32
+    jae .split
+    add rdi, r9
+    jmp .whole
+.split:
+    lea r10, [rsi + rdi]
+    mov [r10], r9
+    mov [r10 + r9 - 8], r9
+    cmp r9, 544
+    jae .r_large
+    lea ecx, [r9 - 32]
+    shr ecx, 3
+    jmp .r_list
+.r_large:
+    bsr rcx, r9
+    sub ecx, 2
+    mov rdx, r9
+    shr rdx, cl
+    lea ecx, [rdx + rcx*4 + 32]
+    cmp ecx, 127
+    jbe .r_list
+    mov ecx, 127
+.r_list:
+    mov edx, ecx
+    shr edx, 6
+    lea r8, [r11 + rdx*8 + 56]
+    lea rdx, [r11 + rcx*8 + 72]
+    mov qword [r10 + 8], 0
+    mov qword [r10 + 16], 0
+    mov rax, [r8]
+    bts rax, rcx
+    mov [r8], rax
+    jnc .r_first
+    mov rax, [rdx]                 ; the block that was first
+    mov [r10 + 16], rax
+    mov [rax + 8], r10
+.r_first:
+    mov [rdx], r10
+.whole:
+    lea rax, [rdi + 1]
+    mov [rsi], rax
+    mov [rsi + rdi - 8], rax
+    inc qword [r11 + 32]
+    lea rax, [rsi + 8]
+.done:
+}
+;
 
-    1 rpick 0 == if
-        r@ __h_free_head!
-    else
-        1 rpick r@ __h_free_next!
-    end
+#__h_new_top [* | size:int] -> [* | found:flag]
+# When the top is too small for a block of size bytes (its header and
+# footer in it): a block of a list of large ones that is not is the top
+# instead, and the old top goes to its list.  0 when there is none.
+:asm __h_new_top [* | size:int:rdi] -> [* | found:flag:rax] {
+    lea r11, [rel h_state_global]
+    cmp rdi, 544
+    jae .large
+    lea ecx, [rdi - 32]
+    shr ecx, 3
+    jmp .list
+.large:
+    bsr rcx, rdi
+    sub ecx, 2
+    mov rdx, rdi
+    shr rdx, cl
+    lea ecx, [rdx + rcx*4 + 32]
+    cmp ecx, 127
+    jbe .list
+    mov ecx, 127
+.list:
+    cmp ecx, 64
+    jae .own
+    mov ecx, 64
+.own:
+    ; the lists from its own on: in the later ones every block will do
+    mov r8, [r11 + 64]
+    mov rdx, r8
+    shr rdx, cl                    ; (by the list less 64: the count is mod 64)
+    test rdx, rdx
+    jz .none
+    bsf rdx, rdx
+    add ecx, edx
+    mov rsi, [r11 + rcx*8 + 72]
+.look:
+    cmp [rsi], rdi
+    jae .found
+    mov rsi, [rsi + 16]
+    test rsi, rsi
+    jnz .look
+    inc ecx
+    cmp ecx, 128
+    jb .own
+.none:
+    xor eax, eax
+    jmp .done
+.found:
+    mov rdx, [rsi + 8]
+    mov rax, [rsi + 16]
+    test rax, rax
+    jz .t_last
+    mov [rax + 8], rdx
+.t_last:
+    test rdx, rdx
+    jz .t_head
+    mov [rdx + 16], rax
+    jmp .t_out
+.t_head:
+    mov [r11 + rcx*8 + 72], rax
+    test rax, rax
+    jnz .t_out
+    mov edx, ecx
+    shr edx, 6
+    mov rax, [r11 + rdx*8 + 56]
+    btr rax, rcx
+    mov [r11 + rdx*8 + 56], rax
+.t_out:
+    mov r10, [r11 + 8]
+    mov [r11 + 8], rsi
+    test r10, r10
+    jz .ok
+    mov r9, [r10]
+    cmp r9, 544
+    jae .r_large
+    lea ecx, [r9 - 32]
+    shr ecx, 3
+    jmp .r_list
+.r_large:
+    bsr rcx, r9
+    sub ecx, 2
+    mov rdx, r9
+    shr rdx, cl
+    lea ecx, [rdx + rcx*4 + 32]
+    cmp ecx, 127
+    jbe .r_list
+    mov ecx, 127
+.r_list:
+    mov edx, ecx
+    shr edx, 6
+    lea r8, [r11 + rdx*8 + 56]
+    lea rdx, [r11 + rcx*8 + 72]
+    mov qword [r10 + 8], 0
+    mov qword [r10 + 16], 0
+    mov rax, [r8]
+    bts rax, rcx
+    mov [r8], rax
+    jnc .r_first
+    mov rax, [rdx]                 ; the block that was first
+    mov [r10 + 16], rax
+    mov [rax + 8], r10
+.r_first:
+    mov [rdx], r10
+.ok:
+    mov eax, 1
+.done:
+}
+;
 
-    r@ 0 != if
-        r@ 1 rpick __h_free_prev!
-    end
+#__h_put [* | ptr:ptr] -> [* | todo:int]
+# Frees the block, merged with the free ones beside it.  todo is 0, or what
+# is left to do: the region the block was the last one of (not in a list
+# then), plus 1 when no live allocation is left.
+:asm __h_put [* | ptr:ptr:rsi] -> [* | todo:int:rax] {
+    xor eax, eax
+    lea r11, [rel h_state_global]
+    cmp qword [r11], 0
+    je .done
+    test rsi, rsi
+    jz .done
+    sub rsi, 8
+    mov r9, [rsi]
+    and r9, -2
+    mov r8, [r11 + 8]              ; the top: in no list
+    ; the block before it, by its footer
+    mov rdi, [rsi - 8]
+    test dil, 1
+    jnz .next
+    sub rsi, rdi
+    add r9, rdi
+    cmp rsi, r8
+    je .next
+    mov rdx, [rsi + 8]
+    mov rax, [rsi + 16]
+    test rax, rax
+    jz .p_last
+    mov [rax + 8], rdx
+.p_last:
+    test rdx, rdx
+    jz .p_head
+    mov [rdx + 16], rax
+    jmp .p_out
+.p_head:
+    cmp rdi, 544
+    jae .p_large
+    lea ecx, [rdi - 32]
+    shr ecx, 3
+    jmp .p_list
+.p_large:
+    bsr rcx, rdi
+    sub ecx, 2
+    mov rdx, rdi
+    shr rdx, cl
+    lea ecx, [rdx + rcx*4 + 32]
+    cmp ecx, 127
+    jbe .p_list
+    mov ecx, 127
+.p_list:
+    mov [r11 + rcx*8 + 72], rax
+    test rax, rax
+    jnz .p_out
+    mov edx, ecx
+    shr edx, 6
+    mov rax, [r11 + rdx*8 + 56]
+    btr rax, rcx
+    mov [r11 + rdx*8 + 56], rax
+.p_out:
+.next:
+    lea r10, [rsi + r9]
+    mov rdi, [r10]
+    test dil, 1
+    jnz .merged
+    add r9, rdi
+    cmp r10, r8
+    jne .next_listed
+    mov r8, rsi                    ; the top starts here now
+    jmp .merged
+.next_listed:
+    mov rdx, [r10 + 8]
+    mov rax, [r10 + 16]
+    test rax, rax
+    jz .n_last
+    mov [rax + 8], rdx
+.n_last:
+    test rdx, rdx
+    jz .n_head
+    mov [rdx + 16], rax
+    jmp .n_out
+.n_head:
+    cmp rdi, 544
+    jae .n_large
+    lea ecx, [rdi - 32]
+    shr ecx, 3
+    jmp .n_list
+.n_large:
+    bsr rcx, rdi
+    sub ecx, 2
+    mov rdx, rdi
+    shr rdx, cl
+    lea ecx, [rdx + rcx*4 + 32]
+    cmp ecx, 127
+    jbe .n_list
+    mov ecx, 127
+.n_list:
+    mov [r11 + rcx*8 + 72], rax
+    test rax, rax
+    jnz .n_out
+    mov edx, ecx
+    shr edx, 6
+    mov rax, [r11 + rdx*8 + 56]
+    btr rax, rcx
+    mov [r11 + rdx*8 + 56], rax
+.n_out:
+.merged:
+    mov [rsi], r9
+    mov [rsi + r9 - 8], r9
+    ; between its region's prologue and epilogue (the only blocks of 16
+    ; bytes): the region is empty
+    cmp qword [rsi - 8], 17
+    je .first
+.keep:
+    cmp rsi, r8
+    jne .list
+    mov [r11 + 8], rsi
+    xor eax, eax
+    jmp .count
+.first:
+    cmp qword [rsi + r9], 17
+    jne .keep
+    lea rax, [rsi - 40]
+    cmp rsi, r8
+    jne .count
+    mov qword [r11 + 8], 0
+    jmp .count
+.list:
+    cmp r9, 544
+    jae .k_large
+    lea ecx, [r9 - 32]
+    shr ecx, 3
+    jmp .k_list
+.k_large:
+    bsr rcx, r9
+    sub ecx, 2
+    mov rdx, r9
+    shr rdx, cl
+    lea ecx, [rdx + rcx*4 + 32]
+    cmp ecx, 127
+    jbe .k_list
+    mov ecx, 127
+.k_list:
+    mov edx, ecx
+    shr edx, 6
+    lea r8, [r11 + rdx*8 + 56]
+    lea rdx, [r11 + rcx*8 + 72]
+    mov qword [rsi + 8], 0
+    mov qword [rsi + 16], 0
+    mov rax, [r8]
+    bts rax, rcx
+    mov [r8], rax
+    jnc .k_first
+    mov rax, [rdx]                 ; the block that was first
+    mov [rsi + 16], rax
+    mov [rax + 8], rsi
+.k_first:
+    mov [rdx], rsi
+    xor eax, eax
+.count:
+    mov rcx, [r11 + 32]
+    test rcx, rcx
+    jle .done
+    dec rcx
+    mov [r11 + 32], rcx
+    jnz .done
+    inc rax
+.done:
+}
+;
 
-    rdrop rdrop
-end
-
-# __h_insert_merging [* | block] -> [*]
-# Puts a free block on the free list, merged with the block after it when
-# that one is free too (as the rest of a block shrunk in place may be).
-word __h_insert_merging
-    dup dup __h_block_size + dup __h_block_alloc? 0 == if
-        dup __h_free_list_remove
-        __h_block_size over __h_block_size +
-        0 __h_block_set
-    else
-        drop
-    end
-    __h_free_list_insert
-end
-
-# __h_find_fit [* | size] -> [* | block_or_0]
-word __h_find_fit
-    >r
-    __h_free_head@
-    while dup 0 != do
-        dup __h_block_size r@ >= if
-            rdrop
-            ret
-        end
-        __h_free_next@
-    end
-    rdrop
-end
+#__h_resize [*, ptr:ptr | size:int] -> [* | done:flag]
+# The block made one for size bytes (a size __h_req_block_size takes) where
+# it is, giving to or taking from the free block after it; 0 when there is
+# no room.
+:asm __h_resize [*, ptr:ptr:rsi | size:int:rdi] -> [* | done:flag:rax] {
+    add rdi, 23
+    and rdi, -8
+    cmp rdi, 32
+    jae .size
+    mov edi, 32
+.size:
+    sub rsi, 8
+    mov r9, [rsi]
+    and r9, -2
+    mov rax, r9
+    sub rax, rdi
+    jl .other
+    cmp rax, 32
+    jl .same                       ; too little to give away
+.other:
+    lea r11, [rel h_state_global]
+    lea r10, [rsi + r9]
+    mov r8, [r10]
+    test r8b, 1
+    jz .next_free
+    sub r9, rdi
+    jl .no
+    jmp .rest
+.next_free:
+    add r9, r8
+    sub r9, rdi                    ; what is left of the two
+    jl .no
+    cmp r10, [r11 + 8]
+    jne .listed
+    ; the top's start moves
+    xor r10d, r10d
+    cmp r9, 32
+    jb .top
+    lea r10, [rsi + rdi]
+    mov [r10], r9
+    mov [r10 + r9 - 8], r9
+    xor r9d, r9d
+.top:
+    mov [r11 + 8], r10
+    add rdi, r9
+    jmp .set
+.listed:
+    mov rdx, [r10 + 8]
+    mov rax, [r10 + 16]
+    test rax, rax
+    jz .n_last
+    mov [rax + 8], rdx
+.n_last:
+    test rdx, rdx
+    jz .n_head
+    mov [rdx + 16], rax
+    jmp .n_out
+.n_head:
+    cmp r8, 544
+    jae .n_large
+    lea ecx, [r8 - 32]
+    shr ecx, 3
+    jmp .n_list
+.n_large:
+    bsr rcx, r8
+    sub ecx, 2
+    mov rdx, r8
+    shr rdx, cl
+    lea ecx, [rdx + rcx*4 + 32]
+    cmp ecx, 127
+    jbe .n_list
+    mov ecx, 127
+.n_list:
+    mov [r11 + rcx*8 + 72], rax
+    test rax, rax
+    jnz .n_out
+    mov edx, ecx
+    shr edx, 6
+    mov rax, [r11 + rdx*8 + 56]
+    btr rax, rcx
+    mov [r11 + rdx*8 + 56], rax
+.n_out:
+.rest:
+    cmp r9, 32
+    jae .list
+    add rdi, r9                    ; too small for a block
+    jmp .set
+.list:
+    lea r10, [rsi + rdi]
+    mov [r10], r9
+    mov [r10 + r9 - 8], r9
+    cmp r9, 544
+    jae .r_large
+    lea ecx, [r9 - 32]
+    shr ecx, 3
+    jmp .r_list
+.r_large:
+    bsr rcx, r9
+    sub ecx, 2
+    mov rdx, r9
+    shr rdx, cl
+    lea ecx, [rdx + rcx*4 + 32]
+    cmp ecx, 127
+    jbe .r_list
+    mov ecx, 127
+.r_list:
+    mov edx, ecx
+    shr edx, 6
+    lea r8, [r11 + rdx*8 + 56]
+    lea rdx, [r11 + rcx*8 + 72]
+    mov qword [r10 + 8], 0
+    mov qword [r10 + 16], 0
+    mov rax, [r8]
+    bts rax, rcx
+    mov [r8], rax
+    jnc .r_first
+    mov rax, [rdx]                 ; the block that was first
+    mov [r10 + 16], rax
+    mov [rax + 8], r10
+.r_first:
+    mov [rdx], r10
+.set:
+    lea rax, [rdi + 1]
+    mov [rsi], rax
+    mov [rsi + rdi - 8], rax
+.same:
+    mov eax, 1
+    jmp .done
+.no:
+    xor eax, eax
+.done:
+}
+;
 
 # ---- Regions ----
 
@@ -327,7 +871,9 @@ word __h_region_add
         _h_regions@ dup 0 != if base @ ! else drop end
         base @ __h_regions!
         base @ 24 + 16 1 __h_block_set drop
-        base @ 40 + size @ 56 - 0 __h_block_set __h_free_list_insert
+        # its free block is the top now, the top before in a list
+        h_state 8 + @ dup if __h_free_list_insert else drop end
+        h_state 8 + base @ 40 + size @ 56 - 0 __h_block_set !
         base @ size @ + 16 - 16 1 __h_block_set drop
     end
 end
@@ -363,22 +909,6 @@ word __h_unmap_region
     end
 end
 
-# ---- Automatic Region Cleanup ----
-
-# __h_should_unmap_region [*, block | block_size] -> [* | flag]
-# Whether the free block is its region's only block (between its prologue
-# and its epilogue): then the region is unmapped and the result 1.
-word __h_should_unmap_region
-    over + @ 17 == if
-        dup 8 - @ 17 == if
-            40 - __h_unmap_region
-            1
-            ret
-        end
-    end
-    drop 0
-end
-
 # ---- Init / Shutdown ----
 
 # A heap of its own: one in use before is let go of, its blocks left as
@@ -389,7 +919,7 @@ word hinit
 ifdef __L2_CHECK_MEMORY
     1 _mc_forget_kind
 endif
-    0 __h_free_head!
+    __h_no_free
     0 __h_regions!
     0 __h_grow_size!
     0 __h_alloc_count!
@@ -421,7 +951,7 @@ endif
     _h_spare@ dup 0 != if __h_region_release else drop end
     0 __h_spare!
     0 __h_regions!
-    0 __h_free_head!
+    __h_no_free
     0 __h_grow_size!
     0 __h_alloc_count!
     0 __h_init_flag!
@@ -433,10 +963,49 @@ ifdef __L2_CHECK_MEMORY
 word hshutdown 1 _mc_forget_kind __hshutdown_heap end
 endif
 
+#__h_static_start [*] -> [*]
+# What hinit does for the default heap, whose region is the static one (not
+# in use).
+:asm __h_static_start [*] -> [*] {
+    lea rdx, [rel h_state_global]
+    lea rdi, [rel hma_static_region]
+    mov ecx, 1048576
+    xor eax, eax
+    mov [rdi], rax
+    mov [rdi + 8], rax
+    mov [rdi + 16], rcx
+    mov qword [rdi + 24], 17       ; the prologue
+    mov qword [rdi + 32], 17
+    mov qword [rdi + 40], 1048520  ; the free block (the size less 56)
+    mov qword [rdi + 1048552], 1048520
+    mov qword [rdi + 1048560], 17  ; the epilogue
+    mov qword [rdi + 1048568], 17
+    lea rsi, [rdi + 40]
+    mov [rdx + 8], rsi
+    mov [rdx + 16], rdi
+    mov [rdx + 24], rcx
+    mov [rdx + 32], rax
+    mov [rdx + 56], rax
+    mov [rdx + 64], rax
+    inc rax
+    mov [rdx], rax
+    mov [rdx + 40], rax
+}
+;
+
 # __h_ensure_init [*] -> [*]
+# (hinit of the default size)
 word __h_ensure_init
     _h_init_flag@ 0 == if
+ifdef __L2_CHECK_MEMORY
         1048576 hinit
+elsedef
+        _h_static_used@ if
+            1048576 hinit
+        else
+            __h_static_start
+        end
+endif
     end
 end
 
@@ -452,195 +1021,60 @@ end
 #__halloc [* | size:int] -> [* | ptr:ptr]
 # halloc without the lock.
 word __halloc
-    __h_ensure_init
-    __h_req_block_size
-    dup 0 == if drop 0 ret end
-    >r
-
-    r@ __h_find_fit
-    dup 0 == if
-        drop r@ __h_grow
-        r@ __h_find_fit
-    end
-
-    dup 0 == if
-        rdrop
-        ret                 # the 0 is the result
-    end
-
-    dup __h_free_list_remove
-    dup __h_block_size r@ -
-    dup 32 >= if
-        over r@ +
-        -rot swap >r
-        0 __h_block_set
-        __h_free_list_insert
-        r>
-        dup 8 + swap
-        r@ 1 __h_block_set
-        drop
-    else
-        drop
-        dup __h_block_size
-        over 8 +
-        -rot
-        1 __h_block_set
-        drop
-    end
-ifdef __L2_CHECK_MEMORY
-    h_state 32 + @ 1 + __h_alloc_count!
-elsedef
-    halloc_count 1 + __h_alloc_count!
-endif
-    rdrop
+    dup __h_take dup if nip ret end
+    drop __halloc_slow
 end
+
+#__halloc_slow [* | size:int] -> [* | ptr:ptr]
+# __halloc when the free lists have no block for the size.
+word __halloc_slow
+    dup __h_req_block_size
+    with size need in
+        _h_init_flag@ 0 == if
+            __h_ensure_init
+            need @ 0 == if 0 ret end
+            size @ __h_take dup if ret end drop
+        end
+        need @ 0 == if 0 ret end
+        need @ __h_new_top not if need @ __h_grow end
+        size @ __h_take
+    end
+end noinline
 
 #__hfree [* | ptr:ptr] -> [*]
 # hfree without the lock.
 word __hfree
-    _h_init_flag@ 0 == if drop ret end
-    dup 0 == if drop ret end
-    8 -
-    dup __h_block_size >r
+    __h_put dup if __hfree_rest else drop end
+end
 
-    # merge with previous block if free
-    dup 8 - @ __h_mask_size
-    over swap -
-    dup __h_block_alloc? 0 == if
-        dup __h_free_list_remove
-        dup __h_block_size r@ +
-        r> drop >r
-        swap drop
-    else
+#__hfree_rest [* | todo:int] -> [*]
+# What __h_put left: the heap shut down after its last live block (which
+# lets go of the emptied region too), or the emptied region let go of.
+word __hfree_rest
+    dup 1 band if
         drop
-    end
-
-    # merge with next block if free
-    dup r@ +
-    dup __h_block_alloc? 0 == if
-        dup __h_free_list_remove
-        dup __h_block_size r@ +
-        r> drop >r
-        drop
-    else
-        drop
-    end
-
-    r@ 0 __h_block_set
-    dup r@ __h_should_unmap_region
-    0 == if
-        __h_free_list_insert
-    else
-        drop
-    end
-
 ifdef __L2_CHECK_MEMORY
-    h_state 32 + @ dup 0 > if
-        1 - dup __h_alloc_count!
-        0 == if
-            __hshutdown_heap
-        end
+        __hshutdown_heap
 elsedef
-    halloc_count dup 0 > if
-        1 - dup __h_alloc_count!
-        0 == if
-            hshutdown
-        end
+        hshutdown
 endif
     else
-        drop
+        __h_unmap_region
     end
-
-    rdrop
-end
+end noinline
 
 #__hrealloc [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
 # hrealloc without the lock.
 word __hrealloc
-    over 0 == if
-        swap drop
-        __halloc
-        ret
-    end
-    dup 0 == if
-        drop
-        __hfree
-        0
-        ret
-    end
+    over 0 == if nip __halloc ret end
+    dup 0 == if drop __hfree 0 ret end
     # a size below 0, or too large: no block (the old one stays)
     dup __h_req_block_size 0 == if 2drop 0 ret end
-
-    dup __h_req_block_size >r
-    over 8 -
-    dup __h_block_size dup 16 - >r drop
-
-    # shrink in place
-    over r@ <= if
-        swap drop
-        dup __h_block_size 1 rpick -
-        dup 32 >= if
-            over 1 rpick +
-            -rot swap >r
-            0 __h_block_set
-            __h_insert_merging
-            r>
-            1 rpick 1 __h_block_set drop
-        else
-            drop drop
-        end
-        rdrop rdrop
-        ret
-    end
-
-    # try to expand in place
-    dup __h_block_size over +
-    dup __h_block_alloc? 0 == if
-        over __h_block_size
-        over __h_block_size
-        +
-        dup 1 rpick >= if
-            1 pick __h_free_list_remove
-            dup 1 rpick -
-            dup 32 >= if
-                3 pick 1 rpick +
-                swap 0 __h_block_set
-                __h_free_list_insert
-                drop
-                drop
-                swap drop
-                1 rpick 1 __h_block_set drop
-            else
-                drop
-                swap drop
-                rot drop
-                1 __h_block_set drop
-            end
-            rdrop rdrop
-            ret
-        else
-            drop
-            drop
-        end
-    else
-        drop
-    end
-
-    # fallback: allocate new, copy, free old
-    over __halloc dup 0 == if
-        drop drop drop      # ptr is left: it is replaced by the 0 result
-        rdrop rdrop
-        drop 0 ret
-    end
-
-    2 pick r@ min
-    rot drop
-    3 pick >r
-    rot drop
-    rot swap
-    memcpy drop
-    r> __hfree
-    rdrop rdrop
+    2dup __h_resize if drop ret end
+    # a new block, larger: the old one's bytes copied, the old one freed
+    __halloc dup 0 == if nip ret end
+    2dup swap dup 8 - __h_block_size 16 - memcpy 2drop
+    swap __hfree
 end
 
 # The lock the entry points take once threads run (core.sl's _tls_lock):
@@ -770,14 +1204,21 @@ word __halloc_failed
     dup 0 < if drop "halloc" _oom_die else nip end
 end
 
+#__halloc_any [* | size:int] -> [* | ptr:ptr]
+word __halloc_any
+    dup _threads_on? if __halloc_locked else __halloc_slow end
+    dup 0 == if drop __halloc_failed else nip end
+end noinline
+
 #halloc [* | size:int] -> [* | ptr:ptr]
 # A block of at least size bytes; on success the allocation count goes up.  When none can be
 # had the out-of-memory handler (oom_handler) is called, if one is set, and the allocation is
 # tried again; then the program ends with a message on standard error (try_halloc returns -12
 # instead).  Safe from any number of threads.
 word halloc
-    dup try_halloc
-    dup 0 < if drop __halloc_failed else nip end
+    # (one thread, and a block in the free lists: at once)
+    _threads_on? not if dup __h_take dup if nip ret end drop end
+    __halloc_any
 end noinline
 must-use
 
@@ -785,7 +1226,8 @@ must-use
 # Frees a block from halloc or hrealloc (0: nothing); the count goes down,
 # and at 0 the heap's regions are let go of (hshutdown).
 word hfree
-    _threads_on? if __hfree_locked else __hfree end
+    _threads_on? if __hfree_locked ret end
+    __h_put dup if __hfree_rest else drop end
 end noinline
 
 #__hrealloc_any [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
@@ -820,16 +1262,25 @@ end noinline
 must-use
 endif
 
+#__h_dump_block [* | block] -> [*]
+word __h_dump_block
+    "block addr: " write_buf dup puti cr
+    "block size: " write_buf __h_block_size puti cr
+end
+
 # Debug helper: print free list blocks and sizes.
 #halloc_dump [*] -> [*]
 word halloc_dump
     "free list:" puts
-    __h_free_head@
-    while dup 0 != do
-        "block addr: " write_buf dup puti cr
-        "block size: " write_buf dup __h_block_size puti cr
-        __h_free_next@
+    0
+    while dup 128 < do
+        dup 64 / cells h_state 56 + + @ over 63 band shr 1 band if
+            dup cells h_state 72 + + @
+            while dup 0 != do dup __h_dump_block 16 + @ end
+            drop
+        end
+        1 +
     end
     drop
+    h_state 8 + @ dup if __h_dump_block else drop end
 end
-

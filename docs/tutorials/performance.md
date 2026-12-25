@@ -586,6 +586,8 @@ l2s -O3 --emit-asm --annotate-asm -o look.asm look.sl
 sed -n '/^wr_twice:/,/ret/p' look.asm
 ```
 
+<!-- varies: L_ir -->
+
 ```text
 [info] wrote look.asm
 wr_twice:

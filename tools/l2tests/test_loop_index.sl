@@ -366,6 +366,53 @@ end
 " "0123\n0123\n3456\n3300311 4400411 5500511 \n-2-10\n012\n" same-in-modes
 end
 
+test "a read after a block whose last way leaves the loop or the word"
+    "import stdlib.sl
+#leaving [*, how | x] -> [* | s]
+word leaving
+    0 let how x s in
+        4 for i in
+            0 let j in
+                while j 3 < do
+                    j 1 + j!
+                    x j + match
+                        [1] => s 1 + s!
+                        [2] => s i + s!
+                        [_] => how 1 == if s 1000 + ret end how 2 == if break end how 3 == if continue end
+                    end
+                    j x > if s 100 + s! else how 4 == if s ret end end
+                    s i + s!
+                end
+                2 for k in
+                    k 0 == if s i + s! else break end
+                    s k + i + s!
+                end
+                s i + s!
+            end
+        end
+        s
+    end
+end
+#last [* | x] -> [* | s]
+word last
+    0 let x s in
+        3 for i in
+            1 let j in x i + match [1] => s 1 + s! [_] => s ret end s i + 10 * s! end
+            2 for k in x match [1] => s 1 + s! [_] => break end s i + k + s! end
+            1 let j in x match [0] => s 1 + s! [_] => continue end s i + s! end
+        end
+        s
+    end
+end
+#main [*] -> [* | code]
+word main
+    5 for i in i 0 leaving puti 32 putc end cr
+    2 for i in i last puti 32 putc end cr
+    0
+end
+" "1246 1201 840 840 1246 \n0 13 \n" same-in-modes
+end
+
 test "a read in an inline word reaches the word's own loops"
     "import stdlib.sl
 #show [*] -> [*]

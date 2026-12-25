@@ -626,19 +626,6 @@ word c-memcpy
 end
 word c-memmove c-memcpy end
 
-#c-memcmp [*, a:ptr, b:ptr | n:int] -> [* | r:int]
-word c-memcmp
-    let a b n in
-        0
-        while dup n < do
-            a over + c@ b 2 pick + c@ -
-            dup 0 != if nip ret end
-            drop 1 +
-        end
-        drop 0
-    end
-end
-
 #c-memchr [*, p:ptr, c:int | n:int] -> [* | q:ptr]
 # (0: none).
 word c-memchr

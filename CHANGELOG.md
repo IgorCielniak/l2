@@ -2512,6 +2512,11 @@ l2c's said `(l2c)`).
 - The functions `l2_compile` and `l2_jit_from_asm` return stay when an `l2_ctx` used
   before is freed: they were made in the context used last, not in the default one, and
   went with it.
+- An eval that fails or ends by `exit` inside a `try`, a `finally` or an `arena-scope`
+  closes them: the next `throw` went on in the ended eval's code (often without end).
+- A bad memory access in an eval's compile-time code ends that eval, not the host, and
+  evals whose compile-time code failed no longer count towards `--ct-max-depth` (after a
+  thousand of them every compile-time word was refused).
 - l2s's nasm (`--backend nasm`, or where its own assembler declines) pads an `align` in
   code with long nops, as l2c's: it ran without smartalign (`alignmode p6`), so the code
   of an `-O3` program had runs of one-byte nops where l2c's has one long one.

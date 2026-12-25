@@ -256,8 +256,10 @@ inline :asm thunk-lo [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x28e8] } ;  
 #lib-guard [* | on] -> [*]
 # A fault in eval'd code (SIGSEGV, SIGBUS, SIGFPE, SIGILL) ends the eval
 # running it, not the host: on (1) before the code runs, off (0) after;
-# the host's handlers are back when the outermost eval ends.  A fault of
-# another thread goes to the host's handler.
+# the host's handlers are back when the outermost eval ends.  One while a
+# text is compiled (lib-compiling), its compile-time code's, ends that eval
+# with l2s's error (compilefault).  A fault of another thread goes to the
+# host's handler.
 :asm lib-guard [* | on:rax] -> [*] {
     test rax, rax
     jz .off
@@ -340,6 +342,8 @@ inline :asm thunk-lo [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x28e8] } ;  
     syscall
     cmp rax, [rel lib_vars + 168]
     jne .notours
+    cmp qword [rel lib_vars + 448], 0
+    jne .compiling
     mov rax, [rel lib_vars + 32]
     test rax, rax
     jz .notours
@@ -352,6 +356,29 @@ inline :asm thunk-lo [*] -> [* | p:rax] { lea rax, [rel l2s_vars + 0x28e8] } ;  
     mov rcx, [rel lib_vars + 40]
     mov [r10 + 168], rcx
     ret
+.compiling:
+    ; (compilefault runs on the stacks as they were at lib-try; a fault of
+    ; its own is the host's)
+    mov qword [rel lib_vars + 448], 0
+    mov [rel lib_vars + 136], r8
+    mov rcx, [r9 + 16]
+    mov [rel lib_vars + 144], rcx
+    mov [rel l2s_vars + 0x37f0], rcx
+    mov rcx, [r10 + 160]
+    mov [rel lib_vars + 152], rcx
+    lea rcx, [rel .report]
+    mov [r10 + 168], rcx
+    mov rcx, [rel lib_vars + 0]
+    and rcx, -16
+    mov [r10 + 160], rcx
+    mov rcx, [rel lib_vars + 8]
+    mov [r10 + 72], rcx
+    mov rcx, [rel lib_vars + 16]
+    mov [r10 + 80], rcx
+    ret
+.report:
+    call w_compilefault
+    ud2
 .notours:
     ; (the host's action back: the fault comes again, to it)
     mov rdi, r8
@@ -386,6 +413,9 @@ struct Fault
 end
 
 inline :asm lib-fault [*] -> [* | p:Fault:rax] { lea rax, [rel lib_vars + 136] } ;
+
+# whether a text is being compiled: a fault is its compile-time code's
+inline :asm lib-compiling [*] -> [* | p:rax] { lea rax, [rel lib_vars + 448] } ;
 
 # The host's words for exceptions.
 struct HostExc
@@ -504,6 +534,15 @@ word lib-fault-report
     end
     lib-fault 0 Fault.sig!
     ev-failed 1 !
+end
+
+#compilefault [*] -> [*]
+# A fault while a text was compiled (lib-guard): its error, l2s's for a bad
+# address, and the compile's end.
+word compilefault
+    lib-fault Fault.sig@ dup 8 == swap 4 == or if lib-fault-report 2 exit end
+    lib-fault 0 Fault.sig!
+    on-fault
 end
 
 #exit-entry [*] -> [* | addr]
@@ -1096,6 +1135,117 @@ word lib-prelude-text
     ev-failed 0 !
 end
 
+# ---- What eval'd code has open ---------------------------------------------
+#
+# A failed eval, and one that ended by exit, leaves its tries, finally parts,
+# defers, arena-scopes and the generator it was in open: a throw of the next
+# eval would go on in the ended one's code.  The cells of the session's thread
+# block that hold them (core.sl's header; except.sl's block at TLS_EXC) are
+# kept before an eval and put back after it.
+
+const EXC_BLOCK 12288       # TLS_EXC
+const EXC_FINALLY 12312     # TLS_EXC + 24
+const EXC_RECS_END 43040    # past the last record
+const DSTACK_BOUNDS 49408   # TLS_DSTACK
+
+struct OpenMarks
+    field tries ptr
+    field defers ptr
+    field arena ptr
+    field gen ptr
+    field finally ptr
+    field low ptr           # the data stack's bounds
+    field top ptr
+end
+
+#open-marks [* | marks:OpenMarks] -> [*]
+word open-marks
+    ct-tries-at
+    let m:OpenMarks t in
+        t 0 == if m OpenMarks.size 0 memset_bytes ret end
+        t 16 + @ m.tries! t 24 + @ m.defers! t 32 + @ m.arena! t 56 + @ m.gen!
+        t EXC_FINALLY + @ m.finally!
+        t DSTACK_BOUNDS + dup @ m.low! 8 + @ m.top!
+    end
+end
+
+#recs-back [*, t, cell | to] -> [*]
+# The list of except.sl's records in the cell cut back to the one at to, the
+# others put on the free list.
+word recs-back
+    let t cell to in
+        while
+            cell @
+            dup to != if
+                dup t EXC_BLOCK + > swap t EXC_RECS_END + < and
+            else
+                drop 0
+            end
+        do
+            cell @
+            dup 64 + @ cell swap !
+            dup 64 + t EXC_BLOCK + @ !
+            t EXC_BLOCK + swap !
+        end
+        cell to !
+    end
+end
+
+#open-back [*, marks:OpenMarks | failed] -> [*]
+# (An eval that ended well may leave another arena: it has no scope open.)
+word open-back
+    ct-tries-at
+    let m:OpenMarks failed t in
+        t 0 == if ret end
+        failed t 24 + @ m.defers@ != or if t 32 + m.arena@ ! end
+        t t 16 + m.tries@ recs-back
+        t t EXC_FINALLY + m.finally@ recs-back
+        t 24 + m.defers@ ! t 56 + m.gen@ !
+        t DSTACK_BOUNDS + dup m.low@ ! 8 + m.top@ !
+    end
+end
+
+# What compile-time code running keeps count of (an error leaves it in the
+# middle: the words running, their arguments, bindings and handlers); put
+# back when a compile fails.
+struct CtMarks
+    field calls int
+    field frames int
+    field floor int
+    field binds int
+    field saves int
+    field args int
+    field emitted int
+    field direct int
+    field handlers int
+    field left_out int
+    field caught int
+    field off int
+    field event ptr
+end
+
+#ct-marks [* | marks:CtMarks] -> [*]
+word ct-marks
+    let m:CtMarks in
+        ct-calls @ m.calls! cs-n @ m.frames! ct-cfloor @ m.floor!
+        ct-bind-n @ m.binds! ct-save-n @ m.saves! ct-args @ m.args!
+        ct-eb-base @ m.emitted! emit-direct @ m.direct!
+        ev-run-n @ m.handlers! ev-excl-n @ m.left_out! ev-jb-on @ m.caught!
+        events-off @ m.off! ev-map @ m.event!
+    end
+end
+
+#ct-back [* | marks:CtMarks] -> [*]
+word ct-back
+    let m:CtMarks in
+        ct-calls m.calls@ ! cs-n m.frames@ ! ct-cfloor m.floor@ !
+        ct-bind-n m.binds@ ! ct-save-n m.saves@ ! ct-args m.args@ !
+        ct-eb-base m.emitted@ ! emit-direct m.direct@ !
+        ev-run-n m.handlers@ ! ev-excl-n m.left_out@ ! ev-jb-on m.caught@ !
+        events-off m.off@ ! m.event@ ev-map!
+    end
+end
+
 # ---- An eval ---------------------------------------------------------------
 
 #lib-compile [*, a, n, name-a | name-n] -> [*, run | flag]
@@ -1106,12 +1256,23 @@ word lib-compile
     ev-flen swap ! ev-fname swap ! ev-n swap ! ev-a swap !
     ev-mark
     ev-plain @ rc-off swap !
-    &lib-compile-body lib-try
-    dup if
-        ev-failed 0 !
-    else
-        ev-rollback
-        ev-failed 1 !
+    OpenMarks.size halloc CtMarks.size halloc let m cm in
+        m open-marks cm ct-marks
+        lib-compiling @
+        lib-compiling 1 !
+        1 lib-guard
+        &lib-compile-body lib-try
+        0 lib-guard
+        rot lib-compiling swap !
+        dup if
+            ev-failed 0 !
+        else
+            m 1 open-back
+            ev-rollback
+            cm ct-back
+            ev-failed 1 !
+        end
+        m hfree cm hfree
     end
 end
 
@@ -1805,9 +1966,16 @@ word ceval
                 ok if
                     lib-flush
                     ev-args
-                    1 lib-guard
-                    t run lib-run-caught
-                    0 lib-guard
+                    OpenMarks.size halloc let m in
+                        m open-marks
+                        lib-compiling @ lib-compiling 0 !
+                        1 lib-guard
+                        t run lib-run-caught
+                        0 lib-guard
+                        swap lib-compiling swap !
+                        m lib-fault Fault.sig@ open-back
+                        m hfree
+                    end
                     lib-fault Fault.sig@ if
                         drop t lib-fault-report
                         before ev-undo-run

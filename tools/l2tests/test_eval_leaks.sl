@@ -111,3 +111,61 @@ int main(void) {
     code 0 assert=
     out "2\n45\n" assert-str=
 end
+
+#evals [*, src | src_len] -> [*]
+# The C host src (its main calls run(TEXT), which prints the eval's status
+# and result) built and run; its output is `out`.
+word evals
+    let s sn in
+        "cc" have? not if "needs cc" skip-test end
+        lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
+        "h.c" "#include \"l2.h\"
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+static int64_t r;
+static int ev(const char *s) { r = 0; return l2_eval_ex(s, strlen(s), &r); }
+static void run(const char *s) { int f = ev(s); printf(\"%d %ld\\n\", f, f ? 0L : (long)r); fflush(stdout); }
+int main(void) {
+    alarm(60);
+" s sn str_cat "    return 0;\n}\n" str_cat write-scratch 2drop
+        let lib libn in
+            "cc" cmd_new "-o" cmd_arg "h" scratch-path cmd_arg "h.c" scratch-path cmd_arg
+            "-I" "libs" root-path str_cat cmd_arg lib libn cmd_arg
+            "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-ldl" cmd_arg run
+            code 0 assert=
+        end
+        "h" scratch-path cmd_new run
+        code 0 assert=
+    end
+end
+
+test "a failed eval's tries, finally parts and arenas are closed"
+    "    run(\"import except.sl import arena.sl\");
+    run(\"word a try 1000 @ drop catch drop end end a\");
+    run(\"word b try 3 throw finally 1000 @ drop end end b\");
+    run(\"word c arena-scope try 1000 @ drop finally 5 drop end end end c\");
+    run(\"word d try drop drop catch drop end end compile-time d\");
+    run(\"exc_depth arena_current +\");
+    run(\"try 7 throw catch 1 + end\");
+" evals
+    out "0 0\n1 0\n1 0\n1 0\n1 0\n0 0\n0 8\n" assert-str=
+end
+
+test "a fault of compile-time code ends that eval, not the host"
+    "    run(\"word z 0 @ drop end compile-time z\");
+    run(\":asm i [*] -> [*] { ud2 } ; compile-time i\");
+    run(\"3 4 +\");
+" evals
+    out "1 0\n1 0\n0 7\n" assert-str=
+    err "error[ct-memory-fault]" assert-contains
+end
+
+test "compile-time code runs after a thousand evals whose compile-time code failed"
+    "    ev(\"word a drop end word f 5 0 swap for i in i + end drop end\");
+    if (!freopen(\"/dev/null\", \"w\", stderr)) return 1;
+    for (int i = 0; i < 1500; i++) if (!ev(\"compile-time a\")) return 2;
+    run(\"compile-time f 6\");
+" evals
+    out "0 6\n" assert-str=
+end

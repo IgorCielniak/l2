@@ -2529,8 +2529,8 @@ l2c's said `(l2c)`).
 
 - libl2: `eval_program` gives the program's exit status, as documented: main's value or
   `exit`'s (it gave 0), 70 after an uncaught error, 128 and the signal's number when a signal
-  ended it (it gave 1; 0 inside eval'd code), and -1, not 4294967295, without a text. The
-  program no longer has the host's signal handlers. `l2.h` declares it (`l2_eval_program`).
+  ended it (it gave 1), and -1, not 4294967295, without a text. The program
+  no longer has the host's signal handlers. `l2.h` declares it (`l2_eval_program`).
 - libl2: an eval that failed kept its memory (0.7 to 5.7 KB each time, 1.9 MB when it imported
   str.sl); it gives everything back. What is left of one whose code ran is what the host may
   hold an address in: a global it made, or its code when it took a word's address (about 100

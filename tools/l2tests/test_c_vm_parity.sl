@@ -1281,7 +1281,7 @@ end
 # Runs each snippet through eval_program, in one host program built in the
 # scratch directory (linked with the target's shared library): what each
 # printed is kept for output-of ("@@NAME" lines separate them; "<error>"
-# when eval_program failed).
+# when it failed: main leaves 0 on top, its status).
 word c-outputs
     let names pres bodies in
         lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
@@ -1290,7 +1290,7 @@ word c-outputs
             names strlist_len upto
                 let sb i in
                     "import stdlib.sl\n" pres i strlist_get str_cat "\nword main " str_cat
-                    bodies i strlist_get str_cat " end\n" str_cat
+                    bodies i strlist_get str_cat " 0 end\n" str_cat
                     let src srcn in
                         sb "  \"@@" strbuf_append names i strlist_get strbuf_append
                         "\" puts\n  " strbuf_append src srcn l2-string strbuf_append

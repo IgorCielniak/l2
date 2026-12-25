@@ -160,7 +160,7 @@
  "ct-parser-clear-token-hook": "6\n",
  "ct-parser-collect-balanced": "1\n5\n",
  "ct-parser-collect-block": "1\n5\n",
- "ct-parser-collect-definitions": "17176812111171414\n08\n<error>\n",
+ "ct-parser-collect-definitions": "17176812111171414\n09\n<error>\n",
  "ct-parser-collect-until": "1\n3\n7\n",
  "ct-parser-consume": "a\n\nb\n\n",
  "ct-parser-current": "current\n\n",

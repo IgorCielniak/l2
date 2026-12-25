@@ -172,7 +172,6 @@ inline word ir_edge_of if IrBlock.else_e.addr else IrBlock.then_e.addr end end
 struct IrDomShared          # dominators made for one set of edges, shared while they stay so
     field refs int          # by the cache and each IrDom
     field preds IntVec*
-    field pred_slab ptr
     field rpo ptr
     field idom ptr
     field order IntVec
@@ -186,8 +185,8 @@ struct IrDomCache
 end
 
 struct IrDom                # the predecessors, their reverse postorder, the immediate dominators
-    field preds IntVec*     # block -> its predecessors (in pred_slab: not grown, not freed one by one)
-    field pred_slab ptr
+    field preds IntVec*     # block -> its predecessors (one block of memory with the arrays
+                            # below: none is grown, or freed alone)
     field rpo ptr           # block -> its place in reverse postorder, -1
     field idom ptr          # block -> its immediate dominator (the entry: itself)
     field order IntVec      # the blocks in reverse postorder
@@ -195,7 +194,7 @@ struct IrDom                # the predecessors, their reverse postorder, the imm
     field npnz int          # not asked: 0
     field repl ptr          # (ir_known_branches: the values settled selections stand for, -1)
     field nb int            # the blocks there were (those made since are in none of the above)
-    field shared IrDomShared*       # preds, pred_slab, rpo, idom and order's data: shared with
+    field shared IrDomShared*       # preds, rpo, idom and order's data: shared with
 end                         # the builder's cache (0: this one's own)
 
 struct IrKey                # what two values that are the same have in common
@@ -2276,19 +2275,64 @@ end
 
 struct IrFlattenFrame
     field op Op
-    field copy OpVec
     field end_ Op
+end
+
+#ir_op_copy [*, to:Op | from:Op] -> [*]
+word ir_op_copy
+    let to from in
+        to from @ ! to 8 + from 8 + @ ! to 16 + from 16 + @ !
+        to 24 + from 24 + @ ! to 32 + from 32 + @ !
+    end
+end
+
+#ir_op_push [*, ops:OpVec | op:Op] -> [*]
+word ir_op_push
+    over as CBuf Op.size vec-room
+    let ops:OpVec op in
+        ops.data@ ops.len@ Op.[] op ir_op_copy
+        ops.len@ 1 + ops.len!
+    end
+end
+
+#ir_op_word [*, b:IrBuilder | op:Op] -> [* | word_:Word]
+# The word an op of a body names, looked up once for the program (kept in
+# data_end, which only a loop's op has a use for).
+word ir_op_word
+    dup Op.data_end@ dup if nip nip ret end drop
+    let b:IrBuilder op:Op in
+        b.ctx@ EmitContext.dictionary@ op.data@ c-dictionary_lookup
+        dup op.data_end!
+    end
+end
+
+#ir_body_facts [* | def:Definition] -> [* | facts:int]
+# What inlining asks of a definition's body, read once: 1 a return in it,
+# 2 a `jmp`.
+word ir_body_facts
+    dup Definition.body_facts@ dup if nip 3 band ret end drop
+    0 4 0
+    let def:Definition i facts op:Op in
+        while i def.body.len@ u< do
+            def.body.data@ i Op.[] op!
+            op.kind@ 11 == if facts 1 bor facts! end
+            op.kind@ 1 == if op.data@ 0 != else 0 end if op.data@ "jmp" drop c-strcmp 0 == else 0 end if facts 2 bor facts! end
+            i 1 + i!
+        end
+        facts def.body_facts!
+        facts 3 band
+    end
 end
 
 #ir_flatten [*, b:IrBuilder, body:OpVec, out_:OpVec, stack:StrVec, depth:int | suffix:ptr] -> [* | r:flag]
 word ir_flatten
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder body:OpVec out_:OpVec stack:StrVec depth suffix i sw spec:MatchSpec copy:MatchSpec c sw_2 target:Word spec_2:MatchSpec guards c_2 copy_2:MatchSpec c_3 g:OpVec k gop:Op flat:OpVec word_:Word pushed callee:Definition small copies k_2 self_once k_3 jop:Op inner has_ret k_4 inlined k_5 fr:IrFlattenFrame in 0 with ok in
+    0 0 0 0 0 0 0 0 0 0 0 0
+    let b:IrBuilder body:OpVec out_:OpVec stack:StrVec depth suffix i sw spec:MatchSpec copy:MatchSpec c sw_2 target:Word spec_2:MatchSpec guards c_2 copy_2:MatchSpec c_3 g:OpVec k gop:Op flat:OpVec word_:Word pushed callee:Definition small copies k_2 self_once inner has_ret inlined outer fr:IrFlattenFrame in 0 with ok in
         cstk @ fr! cstk fr IrFlattenFrame.size + !
         0 i!
         while i body.len@ u< do
-            fr.op.addr body.data@ i Op.[] Op.size memmove
+            fr.op.addr body.data@ i Op.[] ir_op_copy
             suffix if
                 fr.op.kind@ sw!
                 sw
@@ -2419,7 +2463,7 @@ word ir_flatten
                 goto sw_end_ir_flatten_2
             end
             sw_2 5 == if
-                fr.op.data@ if b.ctx@ EmitContext.dictionary@ fr.op.data@ c-dictionary_lookup else 0 end word_!
+                fr.op.data@ if b body.data@ i Op.[] ir_op_word else 0 end word_! word_ fr.op.data_end!
                 word_ not if 1 else word_ emit_word_undefined 0 != end if
                     b tx-begin "calls " tx-append fr.op.data@ if fr.op.data@ else "?" drop end tx-cstr tx-string ir_fail
                     0 cstk fr ! ret
@@ -2470,47 +2514,31 @@ word ir_flatten
                 small if word_.inline_def@ not else 0 end if copies not else 0 end if
                     word_ ir_pure_keep? if 0 small! end
                 end
-                0 k_3!
-                while callee if small 0 != else 0 end if word_.inline_def@ not else 0 end if k_3 callee.body.len@ u< else 0 end do
-                    callee.body.data@ k_3 Op.[] jop!
-                    jop.kind@ 1 == if jop.data@ 0 != else 0 end if jop.data@ "jmp" drop c-strcmp 0 == else 0 end if
-                        0 small!
-                    end
-                    k_3 1 + k_3!
+                callee if small 0 != else 0 end if word_.inline_def@ not else 0 end if
+                    callee ir_body_facts 2 band if 0 small! end
                 end
                 callee if word_.compile_only@ not else 0 end if word_.is_extern@ not else 0 end if word_.in_place@ not else 0 end if small 0 != else 0 end if depth 8 < if 1 else word_.inline_def@ 0 != end else 0 end if copies not if 1 else self_once 0 != end else 0 end if
                     tx-begin "__ir" tx-append b.expansions.addr dup @ swap over 1 + ! tx-int tx-string inner!
                     b.inl_names.addr word_.name@ vec-push
-                    0 has_ret!
-                    0 k_4!
-                    while k_4 callee.body.len@ u< do
-                        callee.body.data@ k_4 Op.[] Op.kind@ 11 == if
-                            1 has_ret!
-                        end
-                        k_4 1 + k_4!
-                    end
-                    fr.copy.addr vec-init
+                    callee ir_body_facts 1 band has_ret!
+                    # (its ops go on after the ops before it; those of a copy that
+                    # fails are taken back)
+                    out_.len@ outer!
                     stack word_.name@ vec-push
                     b.inlined_ops@ inlined!
                     b.inlined_ops@ callee.body.len@ sx32 + b.inlined_ops!
-                    ok b callee.body.addr fr.copy.addr stack depth 1 + inner ir_flatten !
+                    ok b callee.body.addr out_ stack depth 1 + inner ir_flatten !
                     stack.len@ 1 - stack.len!
                     ok @ if
-                        0 k_5!
-                        while k_5 fr.copy.len@ u< do
-                            out_ fr.copy.data@ k_5 Op.[] 40 vec-push-agg
-                            k_5 1 + k_5!
-                        end
-                        fr.copy.addr vec-free
                         has_ret if
                             fr.end_.addr Op.size 0 fill-bytes
                             4 fr.end_.kind!
                             tx-begin "__ir_end" tx-append inner tx-cstr tx-string fr.end_.data!
-                            out_ fr.end_.addr 40 vec-push-agg
+                            out_ fr.end_.addr ir_op_push
                         end
                         i 1 + i! continue
                     end
-                    fr.copy.addr vec-free
+                    outer out_.len!
                     inlined b.inlined_ops!
                     word_ 0 0 ir_callable not if
                         0 cstk fr ! ret
@@ -2540,7 +2568,7 @@ word ir_flatten
                 0 cstk fr ! ret
             end
             label sw_end_ir_flatten_2
-            out_ fr.op.addr 40 vec-push-agg
+            out_ fr.op.addr ir_op_push
             i 1 + i!
         end
         1 cstk fr ! ret
@@ -4092,7 +4120,7 @@ word ir_match
                 b.st.addr ir_depth before!
                 b.st.dyn@ dyn!
                 rc.guard@ g!
-                b g 0 ir_build_ops
+                b g ir_build_ops
                 b.fail@ not if b.restart@ not else 0 end if b.cur@ 0 < else 0 end if
                     b "a guard that does not end" drop str_dup ir_fail
                 end
@@ -4226,7 +4254,7 @@ word ir_match_string
                 b.st.addr ir_depth before!
                 b.st.dyn@ dyn!
                 rc.guard@ g!
-                b g 0 ir_build_ops
+                b g ir_build_ops
                 b.fail@ not if b.restart@ not else 0 end if b.cur@ 0 < else 0 end if
                     b "a guard that does not end" drop str_dup ir_fail
                 end
@@ -4349,7 +4377,7 @@ word ir_build
                 k 1 + k!
             end
         end
-        b ops b.words@ ir_build_ops
+        b ops ir_build_ops
         # (the values the passes make: no place of their own)
         g_ir_cur_loc 0 !
         b.fail@ not if b.restart@ not else 0 end if b.cur@ 0 >= else 0 end if
@@ -4479,12 +4507,12 @@ struct IrBuildOpsFrame
     field args int 6
 end
 
-#ir_build_ops [*, b:IrBuilder, ops:OpVec | words:ptr] -> [*]
+#ir_build_ops [*, b:IrBuilder | ops:OpVec] -> [*]
 word ir_build_ops
     0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0
-    let b:IrBuilder ops:OpVec words op:Op at blk sw blk_2 cond next count loop end_ cond_2 cur:IrBlock loop_2 end__2 counter next_2 cond_3 cur_2:IrBlock bss:BssList ctx:EmitContext a k_3 v count_2 items i_2 i_3 v_2 i_4 n i_5 n_2 fr:IrBuildOpsFrame in 0 0 0 with i k k_2 in
+    let b:IrBuilder ops:OpVec op:Op at blk sw blk_2 cond next count loop end_ cond_2 cur:IrBlock loop_2 end__2 counter next_2 cond_3 cur_2:IrBlock bss:BssList ctx:EmitContext a k_3 v count_2 items i_2 i_3 v_2 i_4 n i_5 n_2 fr:IrBuildOpsFrame in 0 0 0 with i k k_2 in
         cstk @ fr! cstk fr IrBuildOpsFrame.size + !
         i 0 !
         while i @ ops.len@ u< if b.fail@ not else 0 end if b.restart@ not else 0 end do
@@ -4526,7 +4554,7 @@ word ir_build_ops
                 -1 sw!
             end
             sw 1 == if
-                b words if words i @ 3 shl + @ else b.ctx@ EmitContext.dictionary@ op.data@ c-dictionary_lookup end ir_word_ends
+                b b op ir_op_word ir_word_ends
                 -1 sw!
             end
             sw 2 == if
@@ -6134,36 +6162,49 @@ word ir_dom_shared_drop
         sh not if 1 else sh dup IrDomShared.refs@ 1 - dup rot swap IrDomShared.refs! 0 > end if
             ret
         end
-        sh.pred_slab@ c-free
+        # (the arrays are one block: ir_dominators_make)
         sh.preds@ c-free
-        sh.rpo@ c-free
-        sh.idom@ c-free
-        sh.order.addr vec-free
         sh c-free
     end
 end
 
 #ir_dom_shape [*, b:IrBuilder | shape:IntVec] -> [*]
+# What dominators are made of: how many blocks and how many in the order,
+# the order, each block's end and targets (a cell each).
 word ir_dom_shape
-    0 0 0
-    let b:IrBuilder shape:IntVec oi i t:IrBlock in
+    0 0 0 0
+    let b:IrBuilder shape:IntVec i t:IrBlock out_ n in
+        b.order.len@ n!
         0 shape.len!
-        shape 2 b.order.len@ + 3 b.nblocks@ * + ir_ivec_room
-        shape.data@ shape.len.addr dup @ swap over 1 + ! 3 shl + b.nblocks@ sx32 !
-        shape.data@ shape.len.addr dup @ swap over 1 + ! 3 shl + b.order.len@ sx32 !
-        0 oi!
-        while oi b.order.len@ u< do
-            shape.data@ shape.len.addr dup @ swap over 1 + ! 3 shl + b.order.data@ oi 3 shl + @ !
-            oi 1 + oi!
-        end
-        0 i!
-        while i b.nblocks@ u< do
-            b.blocks@ i IrBlock.[] t!
-            shape.data@ shape.len.addr dup @ swap over 1 + ! 3 shl + t.term@ !
-            shape.data@ shape.len.addr dup @ swap over 1 + ! 3 shl + t.then_e.target@ !
-            shape.data@ shape.len.addr dup @ swap over 1 + ! 3 shl + t.else_e.target@ !
+        shape 2 n + b.nblocks@ + ir_ivec_room
+        shape.data@ out_!
+        2 n + b.nblocks@ + shape.len!
+        out_ b.nblocks@ ! out_ 8 + n ! out_ 16 + out_!
+        while i n u< do
+            out_ b.order.data@ i 3 shl + @ !
+            out_ 8 + out_!
             i 1 + i!
         end
+        0 i!
+        b.blocks@ t!
+        while i b.nblocks@ u< do
+            out_ t.term@ t.then_e.target@ 1 + 2 shl + t.else_e.target@ 1 + 33 shl + !
+            out_ 8 + out_!
+            t IrBlock.size + t!
+            i 1 + i!
+        end
+    end
+end
+
+#ir_cells_same? [*, a:ptr, b:ptr | n:int] -> [* | flag:flag]
+word ir_cells_same?
+    0
+    let p q n i in
+        while i n u< do
+            p i 3 shl + @ q i 3 shl + @ != if 0 ret end
+            i 1 + i!
+        end
+        1
     end
 end
 
@@ -6183,36 +6224,6 @@ word ir_dom_cache_free
     end
 end
 
-struct IrDomDfsFrame
-    field succ int 2
-end
-
-#ir_dom_dfs [*, b:IrBuilder, blk:int, seen:ptr | post:IntVec] -> [*]
-word ir_dom_dfs
-    0 0 0 0
-    let b:IrBuilder blk seen post:IntVec t:IrBlock n i fr:IrDomDfsFrame in
-        cstk @ fr! cstk fr IrDomDfsFrame.size + !
-        seen blk 3 shl + 1 !
-        b.blocks@ blk IrBlock.[] t!
-        0 n!
-        t.term@ 1 == if 1 else t.term@ 2 == end if
-            fr.succ.addr n n 1 + n! 3 shl + t.then_e.target@ !
-        end
-        t.term@ 2 == if
-            fr.succ.addr n n 1 + n! 3 shl + t.else_e.target@ !
-        end
-        n 1 - i!
-        while i 0 >= do
-            seen fr.succ.addr i 3 shl + @ 3 shl + @ not if
-                b fr.succ.addr i 3 shl + @ seen post ir_dom_dfs
-            end
-            i 1 - i!
-        end
-        post blk vec-push
-        cstk fr !
-    end
-end
-
 struct IrDominatorsFrame
     field t IntVec
 end
@@ -6229,12 +6240,11 @@ word ir_dominators
             c.probe.addr vec-init
         end
         b c.probe.addr ir_dom_shape
-        c.shared@ if c.probe.len@ c.shape.len@ == else 0 end if c.probe.data@ c.shape.data@ c.shape.len@ 8 * c-memcmp 0 == else 0 end if
+        c.shared@ if c.probe.len@ c.shape.len@ == else 0 end if c.probe.data@ c.shape.data@ c.shape.len@ ir_cells_same? else 0 end if
             c.shared@ sh!
             sh dup IrDomShared.refs@ 1 + IrDomShared.refs!
             sh d.shared!
             sh.preds@ d.preds!
-            sh.pred_slab@ d.pred_slab!
             sh.rpo@ d.rpo!
             sh.idom@ d.idom!
             d.order.addr sh.order.addr IntVec.size memmove
@@ -6248,7 +6258,6 @@ word ir_dominators
         1 IrDomShared.size ir_calloc sh_2!
         2 sh_2.refs!
         d.preds@ sh_2.preds!
-        d.pred_slab@ sh_2.pred_slab!
         d.rpo@ sh_2.rpo!
         d.idom@ sh_2.idom!
         sh_2.order.addr d.order.addr IntVec.size memmove
@@ -6263,116 +6272,159 @@ word ir_dominators
     end
 end
 
-struct IrDominatorsMakeFrame
-    field post IntVec
-end
-
 #ir_dominators_make [*, b:IrBuilder | d:IrDom] -> [*]
+# The predecessors, the reverse postorder (each block's else before its
+# then) and the immediate dominators.  All in one block of memory: preds,
+# rpo, idom, order, then the predecessors' lists.
 word ir_dominators_make
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0 0 0
-    let b:IrBuilder d:IrDom nb i nedges oi t:IrBlock at i_2 oi_2 bi t_2:IrBlock seen entry i_3 changed i_4 blk best k pr x y fr:IrDominatorsMakeFrame in
-        cstk @ fr! cstk fr IrDominatorsMakeFrame.size + !
+    0 0 0 0 0 0 0
+    let b:IrBuilder d:IrDom nb i t:IrBlock at bi seq edges preds rpo idom order n top stack dm late nlate k best pr changed full v:IntVec in
         b.nblocks@ nb!
         nb d.nb!
         0 d.shared!
-        nb 1 + 24 ir_calloc d.preds!
-        nb 1 + 8 ir_calloc d.rpo!
-        nb 1 + 8 ir_calloc d.idom!
         b.values.len@ d.npnz!
         0 d.pnz!
         0 d.repl!
-        0 i!
-        while i nb u< do
-            d.rpo@ i 3 shl + -1 !
-            d.idom@ i 3 shl + -1 !
+        b.order.data@ seq!
+        nb 1 + 48 * b.order.len@ 16 * + c-xmalloc preds!
+        preds nb 1 + 24 * + rpo!
+        rpo nb 1 + 3 shl + idom!
+        idom nb 1 + 3 shl + order!
+        order nb 1 + 3 shl + edges!
+        preds nb 1 + 24 * 0 fill-bytes
+        rpo nb 1 + 16 * 255 fill-bytes
+        preds d.preds!
+        rpo d.rpo!
+        idom d.idom!
+        # each list's length, its place, then the lists
+        while i b.order.len@ u< do
+            b.blocks@ seq i 3 shl + @ IrBlock.[] t!
+            t.term@ 1 == t.term@ 2 == or if preds t.then_e.target@ IntVec.[] IntVec.cap.addr 1 +! end
+            t.term@ 2 == if preds t.else_e.target@ IntVec.[] IntVec.cap.addr 1 +! end
             i 1 + i!
         end
-        0 nedges!
-        0 oi!
-        while oi b.order.len@ u< do
-            b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] t!
-            t.term@ 1 == if 1 else t.term@ 2 == end if
-                d.preds@ t.then_e.target@ IntVec.[] IntVec.cap.addr dup @ 1 + !
-                nedges 1 + nedges!
+        0 i!
+        preds v!
+        while i nb u< do
+            edges at 3 shl + v.data!
+            at v.cap@ + at!
+            v IntVec.size + v!
+            i 1 + i!
+        end
+        0 i!
+        while i b.order.len@ u< do
+            seq i 3 shl + @ bi!
+            b.blocks@ bi IrBlock.[] t!
+            t.term@ 1 == t.term@ 2 == or if
+                preds t.then_e.target@ IntVec.[] v!
+                v.data@ v.len@ 3 shl + bi !
+                v.len@ 1 + v.len!
             end
             t.term@ 2 == if
-                d.preds@ t.else_e.target@ IntVec.[] IntVec.cap.addr dup @ 1 + !
-                nedges 1 + nedges!
+                preds t.else_e.target@ IntVec.[] v!
+                v.data@ v.len@ 3 shl + bi !
+                v.len@ 1 + v.len!
             end
-            oi 1 + oi!
+            i 1 + i!
         end
-        nedges 1 + 8 ir_calloc d.pred_slab!
-        0 at!
-        0 i_2!
-        while i_2 nb u< do
-            d.preds@ i_2 IntVec.[] d.pred_slab@ at 3 shl + IntVec.data!
-            at d.preds@ i_2 IntVec.[] IntVec.cap@ + at!
-            i_2 1 + i_2!
-        end
-        0 oi_2!
-        while oi_2 b.order.len@ u< do
-            b.order.data@ oi_2 3 shl + @ bi!
-            b.blocks@ bi IrBlock.[] t_2!
-            t_2.term@ 1 == if 1 else t_2.term@ 2 == end if
-                d.preds@ t_2.then_e.target@ IntVec.[] IntVec.data@ d.preds@ t_2.then_e.target@ IntVec.[] IntVec.len.addr dup @ swap over 1 + ! 3 shl + bi !
+        # the postorder, written from order's end: a stack of blocks, each
+        # twice 2 + the targets of it still to look at (rpo 0: met)
+        nb 1 + 48 * c-xmalloc stack!
+        stack nb 1 + 3 shl + dm!
+        dm nb 1 + 3 shl + late!
+        nb n!
+        seq @ bi!
+        rpo bi 3 shl + 0 !
+        b.blocks@ bi IrBlock.[] IrBlock.term@ dup 2 > if drop 0 end
+        stack bi 2 shl 2 pick + ! drop
+        1 top!
+        while top do
+            stack top 1 - 3 shl + @
+            let e in
+                e 2 shr bi!
+                e 3 band 0 == if
+                    top 1 - top!
+                    n 1 - n!
+                    order n 3 shl + bi !
+                    continue
+                end
+                stack top 1 - 3 shl + e 1 - !
+                b.blocks@ bi IrBlock.[] t!
+                e 3 band 2 == if t.else_e.target@ else t.then_e.target@ end bi!
             end
-            t_2.term@ 2 == if
-                d.preds@ t_2.else_e.target@ IntVec.[] IntVec.data@ d.preds@ t_2.else_e.target@ IntVec.[] IntVec.len.addr dup @ swap over 1 + ! 3 shl + bi !
+            rpo bi 3 shl + @ 0 < if
+                rpo bi 3 shl + 0 !
+                b.blocks@ bi IrBlock.[] IrBlock.term@ dup 2 > if drop 0 end
+                stack top 3 shl + bi 2 shl 2 pick + ! drop
+                top 1 + top!
             end
-            oi_2 1 + oi_2!
         end
-        nb 1 + 8 ir_calloc seen!
-        fr.post.addr vec-init
-        b.order.data@ @ entry!
-        b entry seen fr.post.addr ir_dom_dfs
-        seen c-free
-        d.order.addr vec-init
-        fr.post.len@ i_3!
-        while i_3 i_3 1 - i_3! 0 u> do
-            d.rpo@ fr.post.data@ i_3 3 shl + @ 3 shl + d.order.len@ sx32 !
-            d.order.addr fr.post.data@ i_3 3 shl + @ vec-push
+        order n 3 shl + order!
+        nb n - n!
+        order d.order.data!
+        n d.order.len!
+        n d.order.cap!
+        0 i!
+        while i n u< do
+            rpo order i 3 shl + @ 3 shl + i !
+            dm i 3 shl + -1 !
+            i 1 + i!
         end
-        fr.post.addr vec-free
-        d.idom@ entry 3 shl + entry !
+        # the immediate dominators, by places in the order.  One pass is
+        # enough when each edge from a block later in the order goes to one
+        # that dominates it (its walk up meets the target, so it changes
+        # nothing there): checked after it.
+        dm 0 !
         1 changed!
         while changed do
             0 changed!
-            1 i_4!
-            while i_4 d.order.len@ u< do
-                d.order.data@ i_4 3 shl + @ blk!
+            1 i!
+            while i n u< do
+                preds order i 3 shl + @ IntVec.[] v!
                 -1 best!
                 0 k!
-                while k d.preds@ blk IntVec.[] IntVec.len@ u< do
-                    d.preds@ blk IntVec.[] IntVec.data@ k 3 shl + @ pr!
-                    d.idom@ pr 3 shl + @ 0 < if
-                        k 1 + k! continue
-                    end
-                    best 0 < if
-                        pr best!
-                        k 1 + k! continue
-                    end
-                    pr x!
-                    best y!
-                    while x y != do
-                        while d.rpo@ x 3 shl + @ d.rpo@ y 3 shl + @ > do
-                            d.idom@ x 3 shl + @ x!
-                        end
-                        while d.rpo@ y 3 shl + @ d.rpo@ x 3 shl + @ > do
-                            d.idom@ y 3 shl + @ y!
-                        end
-                    end
-                    x best!
+                while k v.len@ u< do
+                    rpo v.data@ k 3 shl + @ 3 shl + @ pr!
                     k 1 + k!
+                    pr 0 < if continue end
+                    full not if pr i > if
+                        late nlate 4 shl + pr !
+                        late nlate 4 shl + 8 + i !
+                        nlate 1 + nlate!
+                    end end
+                    dm pr 3 shl + @ 0 < if continue end
+                    best 0 < if pr best! continue end
+                    while pr best != do
+                        while pr best > do dm pr 3 shl + @ pr! end
+                        while best pr > do dm best 3 shl + @ best! end
+                    end
                 end
-                best 0 >= if d.idom@ blk 3 shl + @ best != else 0 end if
-                    d.idom@ blk 3 shl + best !
+                best 0 >= if dm i 3 shl + @ best != else 0 end if
+                    dm i 3 shl + best !
                     1 changed!
                 end
-                i_4 1 + i_4!
+                i 1 + i!
+            end
+            full not if
+                1 full!
+                0 changed!
+                0 k!
+                while k nlate u< if changed not else 0 end do
+                    late k 4 shl + @ pr!
+                    late k 4 shl + 8 + @ i!
+                    while pr i > do dm pr 3 shl + @ pr! end
+                    pr i != changed!
+                    k 1 + k!
+                end
             end
         end
-        cstk fr !
+        0 i!
+        while i n u< do
+            idom order i 3 shl + @ 3 shl + order dm i 3 shl + @ 3 shl + @ !
+            i 1 + i!
+        end
+        stack c-free
     end
 end
 
@@ -6387,11 +6439,7 @@ word ir_dom_free
             0 d.shared!
             ret
         end
-        d.pred_slab@ c-free
         d.preds@ c-free
-        d.rpo@ c-free
-        d.idom@ c-free
-        d.order.addr vec-free
     end
 end
 
@@ -17807,8 +17855,8 @@ end
 
 #ir_flatten_word [*, b:IrBuilder, def:Definition | ops:OpVec] -> [* | r:flag]
 word ir_flatten_word
-    0 0 0
-    let b:IrBuilder def:Definition ops:OpVec ok i fr:IrFlattenWordFrame in
+    0 0
+    let b:IrBuilder def:Definition ops:OpVec ok fr:IrFlattenWordFrame in
         cstk @ fr! cstk fr IrFlattenWordFrame.size + !
         fr.stack.addr vec-init
         fr.stack.addr def.name@ vec-push
@@ -17819,16 +17867,6 @@ word ir_flatten_word
         def.l2s_refused@ not if b def.body.addr ops fr.stack.addr 0 0 ir_flatten 0 != else 0 end ok!
         fr.stack.addr vec-free
         ops.len@ 256 u< if 2 elif ops.len@ 1024 u< if 4 elif ops.len@ 4096 u< if 8 else 16 end ops.len@ * 16 + b.values_hint!
-        ok if
-            ops.len@ 1 + 8 ir_calloc b.words!
-            0 i!
-            while i ops.len@ u< do
-                ops.data@ i Op.[] Op.kind@ 1 == if
-                    b.words@ i 3 shl + b.ctx@ EmitContext.dictionary@ ops.data@ i Op.[] Op.data@ c-dictionary_lookup !
-                end
-                i 1 + i!
-            end
-        end
         ok cstk fr ! ret
     end
 end
@@ -17897,14 +17935,10 @@ word ir_build_word_once
                 b.dynjoin.addr strmap_init
                 ops vec-free
                 ops vec-init
-                b.words@ c-free
-                0 b.words!
                 b def ops ir_flatten_word ok!
             end
             attempt 1 + attempt!
         end
-        b.words@ c-free
-        0 b.words!
         ok not if
             b.fail@ not if
                 "the stacks do not settle" drop str_dup b.fail!
@@ -20221,7 +20255,7 @@ struct IrPlanRegisterWordsFrame
     field b IrBuilder
     field ops OpVec
     field log StrMap
-    field removed StrVec
+    field removed StrMap
 end
 
 #ir_plan_register_words [*, ctx:EmitContext, parser:Parser | reach:StrMap] -> [*]
@@ -20229,8 +20263,8 @@ word ir_plan_register_words
     0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0 0 0
-    let ctx:EmitContext parser:Parser reach:StrMap i i_2 i_3 i_4 i_5 def:Definition word_:Word rw:IrRegWord callees:StrVec logs:StrMap logged i_6 def_2:Definition rw_2:IrRegWord self k op:Op found built_why regmode built kept:IrKept in__2 out__2 same k_2 oi t:IrBlock oi_2 t_2:IrBlock o in__3 out__3 recheck i_7 rw_3:IrRegWord same_2 k_3 was:IrRegWord now:IrRegWord changed i_8 rw_4:IrRegWord i_9 k_4 r r_2 i_10 k_5 fr:IrPlanRegisterWordsFrame in 0 0 with in_ out_ in
+    0 0
+    let ctx:EmitContext parser:Parser reach:StrMap i i_2 i_3 i_4 i_5 def:Definition word_:Word rw:IrRegWord callees:StrVec logs:StrMap logged i_6 def_2:Definition rw_2:IrRegWord self k op:Op found built_why regmode built kept:IrKept in__2 out__2 same k_2 oi t:IrBlock oi_2 t_2:IrBlock o in__3 out__3 recheck i_7 rw_3:IrRegWord same_2 k_3 was:IrRegWord now:IrRegWord changed i_8 rw_4:IrRegWord i_9 k_4 i_10 k_5 fr:IrPlanRegisterWordsFrame in 0 0 with in_ out_ in
         cstk @ fr! cstk fr IrPlanRegisterWordsFrame.size + !
         g_ir_reg strmap_init
         0 i!
@@ -20467,7 +20501,7 @@ word ir_plan_register_words
         1 changed!
         while changed do
             0 changed!
-            fr.removed.addr vec-init
+            fr.removed.addr strmap_init
             0 i_8!
             while i_8 fr.cands.len@ u< do
                 g_ir_reg fr.cands.data@ i_8 3 shl + @ @ strmap_get rw_4!
@@ -20479,7 +20513,8 @@ word ir_plan_register_words
                 ctx fr.cands.data@ i_8 3 shl + @ rw_4.in@ rw_4.out@ callees i_8 StrVec.[] 0 ir_register_body_ok not if
                     fr.cands.data@ i_8 3 shl + @ @ g_ir_reg_fail @ if g_ir_reg_fail @ else "?" drop end str_dup ir_reg_why
                     g_ir_reg fr.cands.data@ i_8 3 shl + @ @ 0 strmap_set
-                    fr.removed.addr tx-begin "wr_" tx-append ctx fr.cands.data@ i_8 3 shl + @ @ c-emit_word_label 2 + tx-cstr tx-string vec-push
+                    tx-begin "wr_" tx-append ctx fr.cands.data@ i_8 3 shl + @ @ c-emit_word_label 2 + tx-cstr tx-string
+                    fr.removed.addr over 1 strmap_set c-free
                     1 changed!
                 end
                 i_8 1 + i_8!
@@ -20491,23 +20526,14 @@ word ir_plan_register_words
                 end
                 0 k_4!
                 while k_4 callees i_9 StrVec.[] StrVec.len@ u< if recheck i_9 3 shl + @ not else 0 end do
-                    0 r!
-                    while r fr.removed.len@ u< if recheck i_9 3 shl + @ not else 0 end do
-                        callees i_9 StrVec.[] StrVec.data@ k_4 3 shl + @ fr.removed.data@ r 3 shl + @ c-strcmp 0 == if
-                            recheck i_9 3 shl + 1 !
-                        end
-                        r 1 + r!
+                    fr.removed.addr callees i_9 StrVec.[] StrVec.data@ k_4 3 shl + @ strmap_has if
+                        recheck i_9 3 shl + 1 !
                     end
                     k_4 1 + k_4!
                 end
                 i_9 1 + i_9!
             end
-            0 r_2!
-            while r_2 fr.removed.len@ u< do
-                fr.removed.data@ r_2 3 shl + @ c-free
-                r_2 1 + r_2!
-            end
-            fr.removed.addr vec-free
+            fr.removed.addr strmap_free_keys
         end
         0 i_10!
         while i_10 fr.cands.len@ u< do

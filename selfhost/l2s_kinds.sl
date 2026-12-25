@@ -2652,6 +2652,7 @@ end
 # given it another name).
 word kw-op-length
     let o:LogOp in
+        xi-used @ not if o.n@ ret end
         o.file@ file-abs-path str-text o.line@ source-line not if 2drop o.n@ ret end
         o.n@ let a n k in
             o.col@ 1 - dup a + a! n swap - n!

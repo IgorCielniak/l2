@@ -2500,6 +2500,9 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- An error in a thread that compile-time code started ends the compile (in libl2, the
+  eval fails): the thread ended alone, and the word that joined it waited for ever or the
+  compile went on. A thread still running at the end no longer keeps the compiler running.
 - libl2: an eval that ends with an error no `try` catches fails (`L2_EVAL_STATUS_ERROR`), as
   l2.h says: in a C host it gave the result 70.
 - libl2: a failing eval of broken control flow (`word q if end`) keeps 0.7 KB, not 2.8.

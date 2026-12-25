@@ -21,13 +21,32 @@
 # its caller either way.
 priority 100
 :asm exit {
-    mov rax, [rel lib_vars + 0]
-    test rax, rax
+    cmp qword [rel lib_vars + 0], 0
     jz .real
-    mov rsp, rax
+    ; (an error in a thread the text's compile-time code started ends that
+    ; thread: the eval fails once its own thread goes on)
+    mov eax, 186
+    syscall
+    cmp rax, [rel lib_vars + 64]
+    jne .thread
+    mov rsp, [rel lib_vars + 0]
     mov r12, [rel lib_vars + 8]
     mov r13, [rel lib_vars + 16]
     jmp [rel lib_vars + 24]
+.thread:
+    ; (no context in the VM, and its lock let go, as when the thread's word
+    ; returns: see ct-native-stub)
+    mov qword [rel l2s_vars + 0x4310], 1
+    mov qword [rel l2s_vars + 0x4300], 0
+    xor eax, eax
+    xchg rax, [rel l2s_vars + 0x4318]
+    cmp rax, 2
+    jne .real
+    lea rdi, [rel l2s_vars + 0x4318]
+    mov esi, 129
+    mov edx, 1
+    mov eax, 202
+    syscall
 .real:
     mov rdi, [r12]
     mov rax, 60
@@ -36,6 +55,7 @@ priority 100
 ;
 noreturn
 
+define L2S_LIBRARY
 import l2s.sl
 import l2s_root.sl
 

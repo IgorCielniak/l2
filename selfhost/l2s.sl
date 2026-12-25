@@ -7575,13 +7575,28 @@ word dg-render
     nt-n 0 ! hp-n 0 !
 end
 
+#l2s-quit [* | status:int] -> [*]
+# exit, of every thread: an error in a thread compile-time code started ends
+# the compile, not that thread, and one still running does not keep it from
+# ending.  (In the library: its exit, which ends the eval.)
+ifdef L2S_LIBRARY
+word l2s-quit exit end
+elsedef
+:asm l2s-quit [* | status:rdi] -> [*] {
+    mov eax, 231
+    syscall
+}
+;
+endif
+noreturn
+
 #dg-finish [*] -> [*]
 # The diagnostics reported, their count, and exit 1.
 word dg-finish
     ecap-end
     opt-dfmt @ 2 == if
         sarif-log
-        dg-errs @ 0 > if 1 exit end
+        dg-errs @ 0 > if 1 l2s-quit end
         dg-warns 0 ! ret
     end
     2 dg-buf dg-n @ write-all
@@ -7590,7 +7605,7 @@ word dg-finish
     opt-dfmt @ if
         dg-n 0 !
         dg-errs @ 0 > if
-            sarif-log 1 exit
+            sarif-log 1 l2s-quit
         end
         dg-warns 0 ! ret
     end
@@ -7609,7 +7624,7 @@ word dg-finish
     2 errbuf on @ write-all
     dg-n 0 !
     dg-errs @ 0 > if
-        1 exit
+        1 l2s-quit
     end
     dg-warns 0 !
 end
@@ -8170,7 +8185,7 @@ word l2s-die
     obuf errbuf ! on 0 !
     "l2s: " type say
     2 errbuf on @ write-all
-    1 exit
+    1 l2s-quit
 end
 
 # After an error parsing may go on from: the input up to the next form, the
@@ -85411,7 +85426,7 @@ end
 
 #main [*] -> [* | status:int]
 # l2s: the compile (l2s-main), then --time-report's report.
-word main l2s-main tr-report end noinline
+word main l2s-main tr-report l2s-quit end noinline
 
 #l2s-main [*] -> [* | status:int]
 word l2s-main

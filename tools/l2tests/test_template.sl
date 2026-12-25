@@ -4,6 +4,7 @@
 #   tools/l2tests/run.sh tools/l2tests/test_template.sl
 
 import ./support.sl
+import smap.sl
 
 const HEAD "import stdlib.sl
 import derive.sl
@@ -152,6 +153,190 @@ word main 8 alloc let q:A in q q A.set q A.get drop q A.more 2drop end 0 end
     err "in template 'Q' at " assert-contains
     err "word 'A.more' has the comment [1 in] -> [0 out] (net -1) but its net effect is +1 (template 'Q' at " assert-contains
     err "'A.set' takes v:Metres, but gets an A" assert-contains
+end
+
+test "warnings of the containers"
+    "w" "import containers.sl
+kind Fd int
+make Points Vec(Point)
+make Ages Map(int int)
+make Names StrMap(int)
+word main
+    4 Points.new 5 as Fd Points.push drop
+    8 Ages.new 5 Ages.get drop Point.x@ drop drop
+    8 Ages.new \"k\" 6 Names.set drop
+    0
+end
+" "" compile-src
+    code 0 assert=
+    err "'Points.push' takes x:Point, but gets a Fd" assert-contains
+    err "'Point.x@' takes p:Point, but gets an int" assert-contains
+    err "'Names.set' takes m:Names, but gets an Ages" assert-contains
+end
+
+# ---- What the containers cost
+
+# A typed word and the word of the module it stands on, a pair a line.
+const PAIRS "Ints.new|da_new
+Ints.free|da_free
+Ints.len|da_len
+Ints.empty?|da_len 0 ==
+Ints.data|da_data
+Ints.push|da_push
+Ints.pop|da_pop
+Ints.get|da_get
+Ints.get_or|da_get_or
+Ints.set|da_set
+Ints.last|da_last
+Ints.insert|da_insert
+Ints.remove|da_remove
+Ints.swap_remove|da_swap_remove
+Ints.reserve|da_reserve
+Ints.truncate|da_truncate
+Ints.clear|da_clear
+Ints.reverse|da_reverse
+Ints.clone|da_clone
+Ints.slice|da_slice
+Ints.sort_by|da_sort_by
+Ints.filter|da_filter
+Ints.each|da_each
+Ints.foreach puti end|da_foreach puti end
+Jobs.new|dq_new
+Jobs.free|dq_free
+Jobs.len|dq_len
+Jobs.empty?|dq_len 0 ==
+Jobs.push|dq_push_back
+Jobs.pop|dq_pop_front
+Jobs.push_front|dq_push_front
+Jobs.pop_back|dq_pop_back
+Jobs.front|dq_front
+Jobs.back|dq_back
+Jobs.get|dq_get
+Jobs.set|dq_set
+Jobs.clear|dq_clear
+Jobs.each|dq_each
+Ages.new|hm_new
+Ages.free|hm_free
+Ages.len|hm_len
+Ages.empty?|hm_len 0 ==
+Ages.set|hm_set
+Ages.get|hm_get
+Ages.has?|hm_has?
+Ages.remove|hm_remove
+Ages.clear|hm_clear
+Ages.each|hm_each
+Names.new|smap_new
+Names.free|smap_free
+Names.len|smap_len
+Names.empty?|smap_len 0 ==
+Names.set|smap_set
+Names.get|smap_get
+Names.has?|smap_has?
+Names.remove|smap_remove
+Names.clear|smap_clear
+Names.each|smap_each
+Nums.new|iset_new
+Nums.free|iset_free
+Nums.len|iset_len
+Nums.empty?|iset_len 0 ==
+Nums.add|iset_add
+Nums.has?|iset_has?
+Nums.remove|iset_remove
+Nums.clear|iset_clear
+Nums.each|iset_each
+Least.new|pq_new
+Least.free|pq_free
+Least.len|pq_len
+Least.empty?|pq_empty?
+Least.push|dup pq_push
+Least.peek|pq_peek nip
+Least.pop|pq_pop nip
+Least.clear|pq_clear"
+
+const MAKES "import stdlib.sl
+import containers.sl
+make Ints Vec(int)
+make Jobs Queue(int)
+make Ages Map(int int)
+make Names StrMap(int)
+make Nums Set(int)
+make Least PriorityQueue(int)
+"
+
+#pair-side [*, line, line_len | side:int] -> [*, addr | len]
+# The pair's typed word (0) or the plain one (1).
+word pair-side
+    let a n side in
+        a n "|" index_of let at in
+            side if a at + 1 + n at - 1 - else a at end
+        end
+    end
+end
+
+#pairs-src [* | side:int] -> [*]
+# Writes pairs.sl: a program with a word tN for each pair's side, all kept.
+word pairs-src
+    let side in
+        PAIRS lines let sl in
+            256 strbuf_new MAKES strbuf_append
+            sl strlist_len for i in
+                "word t" strbuf_append i strbuf_append_int " " strbuf_append
+                sl i strlist_get side pair-side strbuf_append " end\nnoinline\n" strbuf_append
+            end
+            "word main" strbuf_append
+            sl strlist_len for i in " &t" strbuf_append i strbuf_append_int " puti" strbuf_append end
+            " 0 end\n" strbuf_append
+            let sb in "pairs.sl" sb strbuf_data sb strbuf_len write-scratch 2drop end
+        end
+    end
+end
+
+#label-end [*, text, len | at] -> [* | end]
+# The end of the name at at.
+word label-end
+    let a n i in
+        while i n < if a i + c@ dup is_alnum? swap '_' == or else 0 end do i 1 + i! end
+        i
+    end
+end
+
+#labels-numbered [*, asm | len] -> [*, addr | len]
+# The assembly, each label of the compiler's (L_ir12_3) as the number of its
+# first use: what is left is the code and its constants.
+word labels-numbered
+    64 smap_new 256 strbuf_new 0 let a n seen sb i in
+        while i n < do
+            i 0 > if a i 1 - + c@ dup is_alnum? swap '_' == or not else 1 end
+            a i + n i - "L_" starts_with? and if
+                a n i label-end let e in
+                    seen a i + e i - smap_has? nip not if
+                        seen a i + e i - seen smap_len smap_set seen!
+                    end
+                    seen a i + e i - smap_get drop nip sb "L#" strbuf_append swap strbuf_append_int drop
+                    e i!
+                end
+            else
+                sb a i + c@ strbuf_append_char drop
+                i 1 + i!
+            end
+        end
+        seen smap_free
+        sb strbuf_data sb strbuf_len
+    end
+end
+
+test-each "a container's word is the code of the word it stands on"
+    ( "-O2" ) ( "-O3" )
+    let o on in
+        2 for side in
+            side pairs-src
+            scratch l2s-in "pairs.sl" cmd_arg o on cmd_arg "--no-cache --emit-asm -o -" args run
+            code 0 assert=
+            out "w_t74:" assert-contains
+            out labels-numbered
+        end
+        assert-str=
+    end
 end
 
 test "in the REPL"

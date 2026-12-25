@@ -45,9 +45,9 @@ import pq.sl
 import template.sl
 
 #_if-plain [*] -> [*]
-# `_if-plain WORD PLAIN OTHER`: the word PLAIN when WORD is one of template.sl's
-# for numbers and addresses, which are what hashmap.sl and pq.sl do
-# themselves, else OTHER; `_if-plain WORD1 WORD2 | PLAIN OTHER` when both are.
+# `_if-plain WORD .. | PLAIN OTHER`: the word PLAIN when each WORD is one of
+# template.sl's for numbers and addresses, which are what hashmap.sl and pq.sl
+# do themselves, else OTHER.
 word _if-plain
     1 let plain in
         begin

@@ -160,6 +160,30 @@ word main argc f puti cr 0 end
     "call w_" assert-not-contains
 end
 
+test "the last call of an inline word copied at a body's end is a jump"
+    "ti.sl" "import stdlib.sl
+word g 1 + dup 3 * swap 7 % + end noinline
+inline word last g end
+inline word deep last end
+inline word framed with x in x @ g end end
+inline word early dup 0 > if ret end g end
+word a 2 * deep end noinline
+word b framed end noinline
+word c early end noinline
+word d deep 1 + end noinline
+word main argc a puti argc b puti argc 1 - c puti argc d puti cr 0 end
+" write-scratch
+    2dup "ti" scratch-path "" compile
+    "ti" scratch-path stdout-of "12849\n" assert-str=
+    "ti.asm" scratch-path "--emit-asm" compile
+    "ti.asm" read-scratch "w_a" "w_b:" body
+    2dup "jmp w_g" assert-contains
+    "call w_" assert-not-contains
+    # (its frame is taken down after the call, its result is used after it)
+    "ti.asm" read-scratch "w_b" "w_c:" body "call w_g" assert-contains
+    "ti.asm" read-scratch "w_d" "w_main:" body "call w_g" assert-contains
+end
+
 #has-symtab? [*, exe | exe_len] -> [* | flag]
 # Whether readelf -S lists a .symtab section in the file.
 word has-symtab?

@@ -64500,6 +64500,31 @@ word rc-copy-end
     let kind op:CodeOp in kind op.kind! 0x3fffffff op.x! op rc-emit-op end
 end
 
+global rc-copy-tail   # the op being written is the last of an inline copy in tail position
+
+#rc-last-op? [*, ops:ptr, n:int | i:int] -> [* | flag:flag]
+# Nothing but labels and the return comes after op i of an inline word's ops.
+word rc-last-op?
+    let p n i in
+        begin
+            i 1 + i!
+            i n >= if 1 ret end
+            p i CodeOp.[] CodeOp.kind@ let k in
+                k 14 == if 1 ret end
+                k 10 == k 4 == or k 15 == or not if 0 ret end
+            end
+        again
+    end
+end
+
+#rc-copy-tail? [*] -> [* | flag:flag]
+# The inline word about to be copied is called in tail position (not with
+# --coverage or --annot, whose points are at the calls' returns).
+word rc-copy-tail?
+    opt-cov @ opt-annot @ or if 0 ret end
+    rc-dep @ if rc-copy-tail @ else rc-tail? end
+end
+
 #rc-expand [* | entry:Entry] -> [*]
 # An inline word's ops in place of its call, its labels its own.
 word rc-expand
@@ -64509,8 +64534,8 @@ word rc-expand
     rc-isp @ 64 >= if rc-isp @ dup 1 - band 0 == if
         rc-istk rc-istk @ rc-isp @ 2 * 8 * hrealloc !
     end end
-    rc-sfx @
-    let e ss in
+    rc-sfx @ rc-copy-tail?
+    let e ss tail in
         rc-istk @ rc-isp @ 8 * + e !
         rc-isp rc-isp @ 1 + !
         rc-inl rc-inl @ 1 + ! rc-sfx rc-inl @ !
@@ -64522,6 +64547,7 @@ word rc-expand
             0
             while i n < do
                 p i CodeOp.[]
+                tail if p n i rc-last-op? else 0 end rc-copy-tail!
                 dup CodeOp.kind@ dup 4 == swap 15 == or if
                     drop
                 elif dup CodeOp.kind@ 14 == if
@@ -64539,6 +64565,7 @@ word rc-expand
         rc-dep rc-dep @ 1 - !
         rc-sfx ss !
         rc-isp rc-isp @ 1 - !
+        tail rc-copy-tail!
     end
 end
 
@@ -64547,9 +64574,9 @@ end
 # code (what follows it, through labels and jumps, is a return): a jump
 # to it in place of the call.
 word rc-tail?
-    rc-dep @ if 0 ret end
     # (--leak-check names the words on the way: every call returns)
     opt-leak @ if 0 ret end
+    rc-dep @ if rc-copy-tail @ ret end
     rc-ei @ 1 + 0
     let j hops in
         begin
@@ -66312,6 +66339,7 @@ word rc-call
             e dict == if rc-syscall ret end
             e rc-word-kind? rc-tail? and e rc-kept-call? not and if
                 "    jmp " type a n put-name nl
+                rc-dep @ if ret end
                 rc-ei @ 1 + rc-en @ < if
                     rc-ep @ rc-ei @ 1 + CodeOp.[] CodeOp.kind@ 14 == if rc-ei rc-ei @ 1 + ! end
                 end

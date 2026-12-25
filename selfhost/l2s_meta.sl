@@ -1560,6 +1560,21 @@ end
 # -O3), and __l2_text_end after its code.
 word b-program-frame-table "ct-program-frame-table" code-hook-check opt-prof 1 ! end
 
+#b-program-call-lines [*] -> [*]
+# ct-program-call-lines [*] -> [*]: ct-program-frame-table, and a return
+# address tells the word and the line of its call: the program has its
+# code's lines (.debug_line), no word is copied into its callers, and no
+# last call is a jump.
+word b-program-call-lines
+    "ct-program-call-lines" code-hook-check
+    plg-on @ not if
+        "[ct-argument-invalid] ct-program-call-lines: the program is being read: it is for a plugin's plugin-init" fail-tok
+    end
+    opt-prof 3 !
+    # (--debug has the lines)
+    opt-debug @ not if opt-annot dup @ 4 bor ! end
+end
+
 global pt-code      # the points' code (ct-program-point-code): lines of four spaces
                     # and an instruction, % the point's number (a string; 0: none)
 global pt-numbered  # 1: the points have their numbers (cov-number)

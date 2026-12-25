@@ -19,7 +19,7 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
 | `l2 build [DIR\|FILE] [-- ARGS]` | compile and run a build script (`DIR/build.sl`, a file named `build.sl`, else `./build.sl`) in its directory with ARGS; see [the build tutorial](tutorials/build.md) |
 | `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
-| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`); build with `--profile` or `--coverage`, run and report |
+| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
 | `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
@@ -383,7 +383,10 @@ quickfix list has the words by their own time, the standard library's too: Enter
 there. What is said of a word stays right while other text is edited and goes when the
 word's own text changes. `:coverage [ARGS]` does the same with `--coverage`: `✗` marks the
 lines that did not run, `never ran` and `2 of 9 lines ran` stand at the definitions, and
-the list has the words with such lines. For both, `list` shows the list again, `stop` ends
+the list has the words with such lines. `:heap [ARGS]` does it with `--heap-profile`: each
+line has the bytes it allocated and what of them was never freed (`4.8%  300 B in 3 blocks,
+300 B in 3 never freed`), the list has the lines by their bytes, and `:heap leaks` only
+those with blocks never freed. For all, `list` shows the list again, `stop` ends
 a program that runs on (what it did so far is shown), `off` takes the marks away.
 
 **Results as you type.** `gl` on a word or a test, or on an expression selected in visual

@@ -139,7 +139,7 @@ end
 test-each "a body read later has its definition's rules, hooks and packs"
     ( "" ) ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--debug" ) ( "--check-rstack" ) ( "--check-dstack --stack-guard" )
     ( "--check-memory" ) ( "--check-overflow" ) ( "-O3 --check-rstack --check-overflow" )
-    ( "--profile" ) ( "--coverage" ) ( "--annotate-asm" ) ( "--no-dce" ) ( "--script" )
+    ( "--profile" ) ( "--heap-profile" ) ( "--coverage" ) ( "--annotate-asm" ) ( "--no-dce" ) ( "--script" )
     let f fn in
         # (what a plain build of it prints is in its .expected)
         "tests/ct/ct_rules_of_definition.sl" root-path " --no-cache -o rules " str_cat f fn str_cat comp

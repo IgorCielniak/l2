@@ -1075,6 +1075,12 @@ test "ct-program-at-start: what cannot be called is an error"
     err "ct-program-at-start: the program's code is made" assert-contains
 end
 
+test "an error keeps its notes in a build that listens to events"
+    "ev" "word h drop end on-event \"program.emitted\"\nword main 0 end\nglobal seed\n" "-o ev" build
+    code 1 assert=
+    err "'global' is defined in gvars.sl: add `import gvars.sl`" assert-contains
+end
+
 test "ct-program-frame-table: the tables are there"
     "walk.sl" "import stdlib.sl
 #frames [*] -> [*, frames, lines | end]

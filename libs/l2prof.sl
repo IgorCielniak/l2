@@ -22,6 +22,7 @@ import float.sl
 import dyn_arr.sl
 import process.sl
 import elf.sl
+import l2heap.sl
 
 # The first cell of a profile with call chains ("L2PROF\0\2").
 const __LP_MAGIC 0x0200464f5250324c
@@ -83,6 +84,8 @@ word __lp_usage
       --hot FILE                      write the words with at least --min percent of
                                       the samples to FILE, for --hot-words (profile-guided
                                       inlining)
+    l2prof --heap PROGRAM [FILE]      what each line of a --heap-profile build
+                                      allocated and did not free (l2prof --heap --help)
 
 A program built with --profile writes, every millisecond of its CPU time, a
 sample to l2prof.out in its working directory: the address it runs at and
@@ -1147,6 +1150,7 @@ end
 # the options in the usage text): the report on stdout, and its exit
 # status.
 word l2prof_run
+    dup "--heap" strlist_has? if l2heap_run ret end
     # (the options: 0 top, 1 hot, 2 hot's length, 3 minimum, 4 minimum
     # given, 5 lines, 6 chains, 7 depth, 8 tree, 9 collapsed, 10 its
     # length, 11 callers, 12 callees, 13 positionals)

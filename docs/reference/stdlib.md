@@ -63,5 +63,5 @@ Import them with their directory: `import libs/tui.sl`.
 | `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
 | `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
-| `l2fmt.sl`, `l2lsp.sl`, `l2cov.sl`, `l2prof.sl`, `l2editor.sl` | the code of the tools |
+| `l2fmt.sl`, `l2lsp.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl` | the code of the tools |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |

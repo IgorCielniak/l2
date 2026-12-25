@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `--heap-profile`: the program counts what it allocates by the calls that led there, in `l2heap.out`; `l2 prof --heap` (`l2prof --heap PROGRAM`) shows for each source line the bytes and blocks, the peak and what was never freed, `--paths` the ways there, `--leaks` only what stayed. `l2 prof --heap --attach PID` shows what has grown in a program that runs since the last look.
+- lev: `:heap` shows what each line allocated and did not free beside it, `:heap leaks` lists the lines with blocks never freed.
+- `ct-program-call-lines`: for a plugin, the frame table with return addresses that tell the word and line of their calls at every `-O`.
+- Fixed: a plugin that listens to events (`--coverage`) took the notes and hints from the compiler's error messages.
 - never.sl: promises about what a word calls, checked at compile time at no cost in the program: `word mix ... end no-alloc`, `never WORD`, `never syscall`; an error shows the way (`mix -> push_sample -> da_push -> ...`), and `trust NAME no-alloc` vouches for what cannot be followed (a call of an address, a C function).
 - Without an `-O` the words with loops are compiled through `-O3`'s SSA form, so a program that spends its time in them runs about as fast as at `-O3` (nbody takes a tenth of the time it took, sorting a fifth); the compiler itself builds 7 % slower, a program of some hundred lines up to 40 ms. `-O2` does the same with twice as many words. `-O1` compiles as the default did.
 - Fixed: `--word-table` with `-O2` or `-O3` listed the copies of words made for a word's address (`sort_by[cmp]`), and eval failed in the program.

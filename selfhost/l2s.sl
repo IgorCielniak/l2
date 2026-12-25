@@ -53512,6 +53512,36 @@ struct ReplSession
     field pid int           # the program the definitions go to (:attach; 0: none)
 end
 
+# What a process of the session leaves to the one that goes on at a mark, or
+# starts the session again (rp-back; shared, 0: no mark was made yet).
+struct ReplBack
+    field act int           # 0 nothing, 1 the session goes on at the mark, 2 it starts again
+    field level int         # the mark's, from 1
+    field defs int          # how many definitions, imports and files are forgotten,
+    field imports int
+    field loads int
+    field sent int          # and texts that went to running programs, which stay
+    field autostack int     # the settings, which stay: ReplSession's
+    field pid int
+    field editor_len int    # then the texts' lengths: the editor, for 2 the variable
+    field var_len int       # and its value (rp-restart), the lines typed since the mark
+    field value_len int     # (each with a newline)
+    field lines_len int
+end
+
+# A mark (:mark), known to the processes made after it; the one that made it
+# waits there, with the session as it was.
+struct ReplMark
+    field prev ReplMark*    # the one before it (0: none)
+    field level int
+    field name StrRec*
+    field defs int          # the session's counts then: rp-defs-n and the others,
+    field imports int
+    field loads int
+    field sent int
+    field lines int         # and the history's lines
+end
+
 # An extern's declaration, read by the REPL (rp-extern).
 struct ExternLine
     field kind int          # 0 not one, 1 a C declaration, 2 counts
@@ -54082,7 +54112,8 @@ word rp-def-keyword?
         a n "word" s= a n "inline" s= or a n ":asm" s= or a n ":py" s= or
         a n "macro" s= or a n "const" s= or a n "extern" s= or a n "struct" s= or
         a n "cstruct" s= or a n "cunion" s= or a n "variable" s= or a n "flags" s= or
-        a n "callback" s= or
+        a n "callback" s= or a n "global" s= or a n "sized_global" s= or a n "enum" s= or
+        a n "variant" s= or a n "bits" s= or a n "kind" s= or a n "derive" s= or a n "priority" s= or
     end
 end
 
@@ -54821,9 +54852,17 @@ end
 #rp-restart [*, var:ptr, vn:int, value:ptr | valn:int] -> [*]
 # The REPL started again in this process (execve), the variable set in
 # its environment: L2_REPL_RESET for a fresh session, L2_REPL_RELOAD the
-# edited source's path; the editor in L2_REPL_EDITOR.
+# edited source's path; the editor in L2_REPL_EDITOR.  With marks, in the
+# process waiting at the first one, so that none waits on.
 word rp-restart
     let va vn xa xn in
+        rp-mark @
+        let m:ReplMark in
+            m if
+                while m.prev@ do m.prev@ m! end
+                m 2 va vn xa xn rp-go-back
+            end
+        end
         rp @ ReplSession.line@ le_history_save
         0
         let n in
@@ -54919,7 +54958,18 @@ end
 
 global rp-top     # the session's first process, the shell's child (0: no input yet)
 global rp-head    # shared: its child the session goes on in (0: the one it made last)
+global rp-dying   # the one of them ended last (0: none)
 global rp-prev    # the process that made this one, as it was before the last input (0: none)
+
+inline word RP-BACK-SIZE 0x100000 end
+inline word RP-BACK-EXIT 90 end    # the status of a process that ends for another to go on
+
+global rp-back              # (a ReplBack)
+global rp-mark              # the newest mark
+global rp-defs-n            # how many definitions, imports and files the inputs made or
+global rp-imports-n         # loaded, and texts went to running programs
+global rp-loads-n
+global rp-sent-n
 
 #rp-drop-prev [*] -> [*]
 # The state before the last input is no longer needed: its process, which
@@ -54934,8 +54984,18 @@ word rp-drop-prev
         syscall.getppid prev != if ret end
         rp-head @ syscall.getpid !
         prev 9 syscall.kill drop
+        prev rp-dying!
     end
 end
+
+#rp-end [* | status:int] -> [*]
+# This process's end.  The one it ended in rp-drop-prev may not be gone yet,
+# and would take the status with it: it is waited for.
+word rp-end
+    while rp-dying @ if syscall.getppid rp-dying @ == else 0 end do syscall.sched_yield drop end
+    exit
+end
+noreturn
 
 #rp-reap [* | pid:int] -> [* | status:int]
 # In the first process: the end of the child the session goes on in, the one
@@ -54976,7 +55036,7 @@ word rp-fork
             first if rp-head @ 0 ! end
             syscall.fork
             dup 0 == if
-                drop me rp-prev!
+                drop me rp-prev! 0 rp-dying!
                 first if rp-head @ syscall.getpid ! end
                 1 ret
             end
@@ -54985,9 +55045,223 @@ word rp-fork
         end
     end
     let st in
-        st 0x7f band 0 == st 8 shr 255 band 0 == and if 0 exit end
+        st 0xffff band 0 == if 0 rp-end end
+        st rp-going-back? if RP-BACK-EXIT rp-end end
         ct-sp ct-stack !
         0
+    end
+end
+
+#rp-going-back? [* | st:int] -> [* | flag:flag]
+# A child's wait status: it ended for the session to go on at a mark, or to
+# start again.
+word rp-going-back?
+    0xffff band RP-BACK-EXIT 8 shl == rp-back @ and if rp-back @ ReplBack.act@ 0 != else 0 end
+end
+
+# ---- :mark and :forget: a process waits at each mark -----------------------
+
+#rp-go-back [*, mark:ReplMark, act:int, var:ptr, vn:int, value:ptr | valn:int] -> [*]
+# This process ended, for the one waiting at the mark to go on (act 1), or to
+# start the session again with the variable set (2).
+word rp-go-back
+    rp-back @ ReplBack.size +
+    let m:ReplMark act va vn xa xn to in
+        rp-back @ rp @ ReplSession.line@ m.lines@
+        let b:ReplBack le i in
+            rp-defs-n @ m.defs@ - b.defs! rp-imports-n @ m.imports@ - b.imports!
+            rp-loads-n @ m.loads@ - b.loads! rp-sent-n @ m.sent@ - b.sent!
+            rp @ ReplSession.autostack@ b.autostack! rp @ ReplSession.pid@ b.pid!
+            rp @ ReplSession.editor@ str-text
+            let ea en in ea to en copy-bytes to en + to! en b.editor_len! end
+            va to vn copy-bytes to vn + to! vn b.var_len!
+            xa to xn copy-bytes to xn + to! xn b.value_len!
+            # (the oldest lines go when there is no room)
+            0
+            le le_history_count
+            let len k in
+                while k i > if le k 1 - le_history_get nip 1 + len + to + rp-back @ RP-BACK-SIZE + < else 0 end do
+                    k 1 - k!
+                    len le k le_history_get nip 1 + + len!
+                end
+                len b.lines_len!
+                le le_history_count k - for
+                    le dup le_history_count r@ - le_history_get
+                    let la ln in
+                        la to ln copy-bytes to ln + '\n' c! to ln 1 + + to!
+                    end
+                end
+            end
+            m.level@ b.level! act b.act!
+        end
+    end
+    RP-BACK-EXIT rp-end
+end
+
+#rp-take-back [*] -> [*]
+# In the process that goes on at a mark: the settings and the lines typed
+# since are the session's.
+word rp-take-back
+    rp-back @ dup ReplBack.size +
+    let b:ReplBack at in
+        b.act@
+        let act in
+            0 b.act! rp-sent-n b.sent@ +!
+            rp @ b.autostack@ ReplSession.autostack! rp @ b.pid@ ReplSession.pid!
+            rp @ ReplSession.editor@ str-text at b.editor_len@ s= not if
+                rp @ at b.editor_len@ ct-str ReplSession.editor!
+            end
+            at b.editor_len@ + b.var_len@ + b.value_len@ +
+            dup b.lines_len@ +
+            let i e in
+                while i e < do
+                    i
+                    while dup c@ '\n' != do 1 + end
+                    let z in rp @ ReplSession.line@ i z i - le_history_add z 1 + i! end
+                end
+            end
+            act 2 == if
+                at b.editor_len@ +
+                let va in va b.var_len@ va b.var_len@ + b.value_len@ rp-restart end
+            end
+        end
+    end
+end
+
+#tb-rp-count [*, s:int, n:int, what:ptr | len:int] -> [*]
+# "3 imports", after a comma when the text from s on is not empty; nothing
+# for 0.
+word tb-rp-count
+    let s n wa wn in
+        n 0 <= if ret end
+        ct-tb-n @ s > if ", " tb-append end
+        n tb-udec ' ' tb-byte wa wn tb-append n 1 != if 's' tb-byte end
+    end
+end
+
+#rp-counts [*, defs:int, imports:int | loads:int] -> [*, a:ptr | n:int]
+# "2 definitions, 1 import" (none: "").
+word rp-counts
+    ct-tb-n @
+    let d i l s in
+        s d "definition" tb-rp-count s i "import" tb-rp-count s l "loaded file" tb-rp-count
+        s tb-take str-text
+    end
+end
+
+#rp-find-mark [*, a:ptr | n:int] -> [* | mark:ReplMark]
+# The mark of that name (0: none).
+word rp-find-mark
+    rp-mark @
+    let a n m:ReplMark in
+        while m if m.name@ str-text a n s= not else 0 end do m.prev@ m! end
+        m
+    end
+end
+
+#rp-set-mark [*, a:ptr | n:int] -> [*]
+# :mark [NAME]: this process waits, with the session as it is now, and the
+# session goes on in a child; :forget ends that, and the process goes on.
+# Without a name the mark's is its number.
+word rp-set-mark
+    rp-mark @ dup if ReplMark.level@ end 1 +
+    ct-free @ rp @ ReplSession.editor@
+    let a n level from ed in
+        n 0 == if
+            level
+            let k in
+                begin
+                    ct-tb-n @ let s in k tb-udec s tb-take str-text end n! a!
+                    a n rp-find-mark 0 == if break end
+                    k 1 + k!
+                again
+            end
+        elif a n rp-find-mark if
+            "\e[31m" "[repl] there is a mark '" a n "' already (:forget goes back to it)" rp-say-word ret
+        end
+        rp-back @ 0 == if
+            0 RP-BACK-SIZE 3 0x21 -1 0 syscall.mmap dup 0 < if drop 0 end rp-back!
+            rp-back @ 0 == if "\e[31m" "[repl] no memory for a mark" rp-say ret end
+        end
+        # (the state before the last input is not needed any more)
+        rp-top @ if rp-drop-prev end
+        syscall.fork
+        let pid in
+            pid 0 < if "\e[31m" "[repl] no process for a mark" rp-say ret end
+            pid 0 == if
+                ReplMark.size halloc
+                let m:ReplMark in
+                    rp-mark @ m.prev! level m.level! a n ct-str m.name!
+                    rp-defs-n @ m.defs! rp-imports-n @ m.imports! rp-loads-n @ m.loads! rp-sent-n @ m.sent!
+                    rp @ ReplSession.line@ le_history_count m.lines!
+                    rp-mark m !
+                end
+                # (the first process of a session of its own)
+                0 rp-top! 0 rp-head! 0 rp-prev! 0 rp-dying!
+                "\e[2m" "[repl] mark " a n " set; :forget goes back to it" rp-say-word
+                ret
+            end
+            pid rp-wait
+            let st in
+                st 0xffff band 0 == if 0 rp-end end
+                st rp-going-back? if
+                    rp-back @ dup ReplBack.level@ level != if RP-BACK-EXIT rp-end end
+                    let b:ReplBack in
+                        b.defs@ b.imports@ b.loads@ rp-counts b.sent@
+                        let ca cn sent in
+                            rp-take-back
+                            ct-tb-n @
+                            let s in
+                                a n tb-append ": " tb-append
+                                cn if ca cn tb-append " forgotten" else "nothing was defined since" end tb-append
+                                "\e[2m" "[repl] back at mark " s tb-take str-text "" rp-say-word
+                            end
+                            sent if "\e[2m" "[repl] what went to a running program (:attach) stays there" rp-say end
+                        end
+                    end
+                else
+                    ct-tb-n @
+                    let s in
+                        a n tb-append " (its process: " tb-append
+                        st 0x7f band dup if "signal " else drop st 8 shr 255 band "exit " end tb-append tb-udec ')' tb-byte
+                        "\e[31m" "[repl] the session ended; back at mark " s tb-take str-text "" rp-say-word
+                    end
+                end
+            end
+            # (what the messages took)
+            rp @ ReplSession.editor@ ed == if from ct-give-back end
+        end
+    end
+end
+
+#rp-forget [*, a:ptr | n:int] -> [*]
+# :forget [NAME]: back to the mark (the newest one), which goes too.
+word rp-forget
+    rp-mark @ 0 == if 2drop "\e[31m" "[repl] no mark to go back to (:mark sets one)" rp-say ret end
+    let a n in
+        n if a n rp-find-mark else rp-mark @ end
+        let m in
+            m 0 == if "\e[31m" "[repl] no mark '" a n "' (:marks lists them)" rp-say-word ret end
+            m 1 0 0 0 0 rp-go-back
+        end
+    end
+end
+
+#rp-show-marks [*] -> [*]
+# :marks: the marks, the newest first, and what was made since each.
+word rp-show-marks
+    rp-mark @
+    let m:ReplMark in
+        m 0 == if "\e[2m" "[repl] no marks (:mark sets one)" rp-say ret end
+        while m do
+            rp-defs-n @ m.defs@ - rp-imports-n @ m.imports@ - rp-loads-n @ m.loads@ - rp-counts
+            let ca cn in
+                "  " out-text m.name@ str-text out-text
+                cn if "  " out-text ca cn out-text " since" out-text end
+                "\n" out-text
+            end
+            m.prev@ m!
+        end
     end
 end
 
@@ -55007,7 +55281,7 @@ word rp-load
                 p file-read
                 let ta tn in
                     ta tn pa pn compile-text
-                    rp @ ReplSession.loads@ ta tn rp-push
+                    rp @ ReplSession.loads@ ta tn rp-push rp-loads-n 1 +!
                 end
                 "\e[2m" "[repl] loaded " pa pn "" rp-say-word
             else
@@ -55097,6 +55371,9 @@ word rp-help
     ":asm <word>" "the assembly the word compiles to" rp-help-line
     ":show" "display current session source" rp-help-line
     ":reset" "clear everything — fresh VM and dictionary" rp-help-line
+    ":mark [name]" "remember the session as it is now" rp-help-line
+    ":forget [name]" "go back to that mark (the newest one): definitions, values, stack" rp-help-line
+    ":marks" "list the marks" rp-help-line
     ":load <file>" "load a source file into the session" rp-help-line
     ":call <word>" "execute a word" rp-help-line
     ":edit [file]" "open session file or given file in editor" rp-help-line
@@ -55138,7 +55415,7 @@ end
 word rp-complete
     let le pa pn in
         pn 0 > if pa c@ ':' == else 0 end if
-            ":help:show:reset:load :call :edit :seteditor :quit:q:stack:words :type :doc :effect :asm :clear:autostack:attach :detach"
+            ":help:show:reset:load :call :edit :seteditor :quit:q:stack:words :type :doc :effect :asm :clear:autostack:attach :detach:mark:forget:marks"
             let ca cn in
                 0
                 let i in
@@ -55253,7 +55530,7 @@ end
 # The REPL's end: its history kept.
 word rp-quit
     rp @ ReplSession.line@ le_history_save
-    0 exit
+    0 rp-end
 end
 
 #rp-attach [*, a:ptr | n:int] -> [*]
@@ -55286,6 +55563,7 @@ word rp-send
                 rp @ 0 ReplSession.pid!
                 "\e[31m" "[repl] the program has ended: definitions are the session's again" rp-say ret
             end
+            rp-sent-n 1 +!
             rn if r rn out-text r rn free end
         end
     end
@@ -55339,6 +55617,9 @@ word rp-command
                     end
                     c n ":reset" s= if "L2_REPL_RESET" "1" rp-restart ret end
                     c n ":load" s= if aa an rp-load ret end
+                    c n ":mark" s= if aa an rp-set-mark ret end
+                    c n ":forget" s= if aa an rp-forget ret end
+                    c n ":marks" s= if rp-show-marks ret end
                     c n ":call" s= if
                         aa an find-name 0 == if
                             aa an "main" s= if
@@ -55380,15 +55661,40 @@ word rp-autostack
     rp-show-stack
 end
 
-#rp-record [*, a:ptr | n:int] -> [*]
-# An input that ran: an import kept in the session's imports, a
-# definition in its definitions (a main replacing the one before).
+#rp-made [* | from:int] -> [* | n:int]
+# How many definitions the input made, whose words are those from that one
+# on: the names it has, 1 when all are made from others (an enum's).
+word rp-made
+    0 0
+    let from typed all in
+        nwords @ from - for i in
+            dict from i + Entry.[]
+            let e:Entry in
+                e.name_len@ 0 > if e.name_len@ 2 < if 1 else e.name@ 2 "__" s= not end else 0 end if
+                    1 all!
+                    e def-name-at addr-file dup if
+                        dup File.path@ swap File.path_len@ "<repl>" s= if typed 1 + typed! end
+                    else
+                        drop
+                    end
+                end
+            end
+        end
+        typed all max
+    end
+end
+
+#rp-record [*, a:ptr, n:int | from:int] -> [*]
+# An input that ran, whose words are those from that one on: an import kept
+# in the session's imports, a definition in its definitions (a main
+# replacing the one before).
 word rp-record
-    rp-trim
-    let a n in
+    let from in rp-trim from end
+    let a n from in
         a n rp-first-token
         let fa fn in
-            fa fn "import" s= if rp @ ReplSession.imports@ a n rp-push ret end
+            fa fn "import" s= if rp @ ReplSession.imports@ a n rp-push rp-imports-n 1 +! ret end
+            rp-defs-n from rp-made fa fn rp-def-keyword? max +!
             fa fn rp-def-keyword? not if ret end
         end
         a n rp-defines-main? if
@@ -55479,8 +55785,8 @@ word repl-run
                     let bn in
                         0 qn!
                         rp-fork if
-                            ba bn repl-eval
-                            ba bn rp-record
+                            nwords @ ba bn repl-eval
+                            let from in ba bn from rp-record end
                             ba bn rp-autostack
                         else
                             # (it failed, in its process: nothing of it stays)

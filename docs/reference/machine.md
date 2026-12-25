@@ -147,6 +147,11 @@ fused, and a NaN keeps its bits. A program that may change how doubles are round
 `feholdexcept`) gets none of this, and with `--debug` every local stays in memory at
 `-O3` too, where `l2 db`'s `rstack` shows it.
 
+The vectors of 128 bits of `simd.sl`, and those of a program's own `:asm` words with operands
+of a kind of two cells in an xmm register, stay in xmm registers in the same way, and are kept
+in 16 bytes of the frame across a call. As arguments and results of a register body they
+are two cells, in general registers. In a program built with `--leak-check` every word is called.
+
 ### What an `:asm` body may use
 
 An `:asm` body may change `rax`, `rbx`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`-`r11`,

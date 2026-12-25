@@ -96,7 +96,7 @@ output. All words are compiled as at `-O1`
 - when an `-O` is given, on the command line or in a `flags` line: `-O1` is the way
   to turn this off;
 - with an option that checks, traces or measures the words as they are written:
-  `--debug`, `--check-dstack`, `--check-rstack`, `--check-overflow`, `--stack-guard`,
+  `--debug`, `--check-dstack`, `--check-rstack`, `--check-overflow`,
   `--crash-handler`, `--no-stack-check`, `--coverage`, `--profile`, `--leak-check`,
   `--live`, `--annotate-asm`, `--fast-build`, and with one that turns an optimization off
   (`--no-peephole`, `--no-auto-inline`, ...);

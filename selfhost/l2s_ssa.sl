@@ -3204,7 +3204,7 @@ const HOT_COPY 32
 word hot-build?
     opt-olev @ hot-off @ or opt-o3 @ or opt-nopass @ or opt-noai @ or opt-debug @ or if 0 ret end
     opt-cov @ opt-prof @ or opt-leak @ or opt-annot @ or opt-rs @ or opt-ds @ or if 0 ret end
-    opt-ch @ opt-sg @ or opt-ov @ or opt-nofx @ or opt-ir @ or opt-cfg @ or if 0 ret end
+    opt-ch @ opt-ov @ or opt-nofx @ or opt-ir @ or opt-cfg @ or if 0 ret end
     rc-from @ text-floor @ or if 0 ret end
     rc-plain?
 end

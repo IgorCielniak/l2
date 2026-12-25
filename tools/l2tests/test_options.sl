@@ -142,7 +142,8 @@ end
 
 test-each "--rstack-size" ( "--rstack-size 8192" 139 ) ( "--rstack-size 1048576" 0 ) ( "" 0 )
     let a an want in
-        "rs" deep-rstack "-o rs --stack-guard " a an str_cat build
+        # (-O1: else the word that calls itself keeps the value on the native stack)
+        "rs" deep-rstack "-O1 -o rs --stack-guard " a an str_cat build
         code 0 assert=
         "rs" exe code want assert=
         want 0 == if out "4501500\n" assert-str= end
@@ -334,7 +335,7 @@ end
 test "words with loops go through the SSA form at the default level: not at -O1, nor with an option that checks, traces or measures"
     opt-prog "" asm-of opt-prog "-O1" asm-of assert-str!=
     opt-prog "" asm-of opt-prog "" asm-of assert-str=
-    "--stack-guard\n--crash-handler\n--check-overflow\n--check-dstack\n--check-rstack\n--no-stack-check\n--coverage\n--profile\n--annotate-asm\n--no-peephole\n--no-auto-inline"
+    "--crash-handler\n--check-overflow\n--check-dstack\n--check-rstack\n--no-stack-check\n--coverage\n--profile\n--annotate-asm\n--no-peephole\n--no-auto-inline"
     '\n' split_char
     let opts in
         opts strlist_len upto i in

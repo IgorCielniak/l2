@@ -374,6 +374,18 @@ the breakpoints, `:nobreak` takes the line's away (`:nobreak!` all). `:debug! PR
 debugs a program built already. lev talks to `l2db --control`; `:help debugging` has all
 of it.
 
+**Speed beside the code.** `:profile [ARGS]` builds the L2 file with `-O3 --profile`, runs
+it in a window (a file of tests runs its tests; one that is neither, the program measured
+last), and then shows at each hot line its share of the time and its milliseconds
+(`12.0%  39 ms, 45.1% with its calls`), at each definition's first line what the whole
+word took, and in the margin `▌`, red from 15% of the time and yellow from 4%. The
+quickfix list has the words by their own time, the standard library's too: Enter goes
+there. What is said of a word stays right while other text is edited and goes when the
+word's own text changes. `:coverage [ARGS]` does the same with `--coverage`: `✗` marks the
+lines that did not run, `never ran` and `2 of 9 lines ran` stand at the definitions, and
+the list has the words with such lines. For both, `list` shows the list again, `stop` ends
+a program that runs on (what it did so far is shown), `off` takes the marks away.
+
 lev is scripted in L2. It is built with l2s's eval (`build/libl2.a`) and its word
 table, so eval'd code calls the editor's own words natively. On a terminal it
 evaluates `~/.config/lev/init.sl` (or `$LEV_INIT`, or under `$XDG_CONFIG_HOME`) at start,

@@ -15154,6 +15154,66 @@ word ir_src
     end
 end
 
+#ir_scratch_holds? [*, L:IrLower, scratch:ptr | slot:ptr] -> [* | flag:flag]
+# The last lines written loaded that slot of the frame into the scratch
+# register, or stored it there from it, and nothing since may have changed
+# either (a value's slot has no address: only an instruction that names it
+# writes it): no label, no call or other instruction not known here.
+word ir_scratch_holds?
+    0 0 0 0
+    let L:IrLower scratch slot i a o n in
+        "ir_scratch_slots" drop ir_pass_off if 0 ret end
+        L.out@ FunctionEmitter.text@
+        let text:StrVec in
+            scratch c-strlen slot c-strlen
+            let rn sn in
+                while i 1 + i! i 16 <= i text.len@ <= and do
+                    text.data@ text.len@ i - 8 * + @ a!
+                    a c@ ';' == if continue end
+                    a 4 "    " s= not if 0 ret end
+                    a 4 + a!
+                    a c@ ';' == if continue end
+                    a " " drop c-strcspn n!
+                    a n + dup c@ if 1 + end o!
+                    # (one line, written as the compiler writes: no body of
+                    # an asm word)
+                    a 10 c-strchr o c@ ' ' == or o c@ 'A' >= o c@ 'Z' <= and or if 0 ret end
+                    # (a jump on, not taken)
+                    a c@ 'j' == if a n "jmp" s= if 0 ret end continue end
+                    a n "cmp" s= a n "test" s= or if continue end
+                    a n "mov" s= if
+                        o rn scratch rn s= if o rn + 2 ", " s= o rn + 2 + slot c-strcmp 0 == and ret end
+                        o sn slot sn s= if o sn + 2 ", " s= o sn + 2 + scratch c-strcmp 0 == and ret end
+                    end
+                    a n ir_plain_op? not if 0 ret end
+                    # (its first operand is what it writes; imul's of one
+                    # writes others)
+                    a n "imul" s= if o "," drop c-strcspn o + c@ 0 == if 0 ret end end
+                    o rn scratch rn s= o 3 "rsp" s= or if 0 ret end
+                    o "," drop c-strcspn n!
+                    n sn >= if o n + sn - sn slot sn s= if 0 ret end end
+                end
+            end
+        end
+        0
+    end
+end
+
+#ir_plain_op? [*, name:ptr | n:int] -> [* | flag:flag]
+# An instruction that writes its first operand and flags, no more.
+word ir_plain_op?
+    let a n in
+        a n
+        match
+            ["mov"] => 1 ["movzx"] => 1 ["movsx"] => 1 ["movsxd"] => 1 ["lea"] => 1 ["add"] => 1
+            ["sub"] => 1 ["and"] => 1 ["or"] => 1 ["xor"] => 1 ["shl"] => 1 ["shr"] => 1 ["sar"] => 1
+            ["neg"] => 1 ["not"] => 1 ["movsd"] => 1 ["movapd"] => 1 ["addsd"] => 1 ["subsd"] => 1
+            ["mulsd"] => 1 ["divsd"] => 1 ["imul"] => 1
+            [_] => a 4 "cmov" s= a 3 "set" s= or
+        end
+    end
+end
+
 #ir_get [*, L:IrLower, v:int | scratch:ptr] -> [* | r:ptr]
 word ir_get
     0 0
@@ -15165,7 +15225,13 @@ word ir_get
         end
         L.loc@ v 3 shl + @ loc!
         loc 100 >= if
-            L.out@ tx-begin "    mov " tx-append scratch tx-cstr ", [rsp + " tx-append 8 loc 100 - * tx-int "]" tx-append tx-string c-emit_line
+            tx-begin "[rsp + " tx-append 8 loc 100 - * tx-int "]" tx-append tx-string
+            let slot in
+                L scratch slot ir_scratch_holds? not if
+                    L.out@ tx-begin "    mov " tx-append scratch tx-cstr ", " tx-append slot tx-cstr tx-string c-emit_line
+                end
+                slot c-free
+            end
             scratch ret
         end
         ir_regs loc 3 shl + @ ret
@@ -16863,8 +16929,8 @@ end
 
 #ir_edge_stub [*, L:IrLower, edge:IrEdge, from:int | which:int] -> [* | r:ptr]
 word ir_edge_stub
-    0 0 0 0 0 0 0 0
-    let L:IrLower edge:IrEdge from which label_ ln i i_2 text:StrVec before target i_3 in
+    0 0 0 0 0 0 0 0 0
+    let L:IrLower edge:IrEdge from which label_ ln i i_2 text:StrVec before target i_3 label_line in
         tx-begin "L_ir" tx-append L.word@ tx-int "_" tx-append from tx-int "_" tx-append which tx-int tx-string label_!
         label_ c-strlen ln!
         0 i!
@@ -16883,6 +16949,10 @@ word ir_edge_stub
         end
         L.out@ FunctionEmitter.text@ text!
         L.stubs.addr tx-begin label_ tx-cstr ":" tx-append tx-string vec-push
+        # (the label in the text too: a jump written later may use this stub,
+        # so nothing the code before it left in a scratch register holds)
+        L.stubs.data@ L.stubs.len@ 1 - 3 shl + @ str_dup label_line!
+        text label_line vec-push
         text.len@ before!
         L edge ir_edge_returns if
             L edge ir_emit_edge_ret
@@ -16897,7 +16967,8 @@ word ir_edge_stub
             L.stubs.addr text.data@ i_3 3 shl + @ vec-push
             i_3 1 + i_3!
         end
-        before text.len!
+        before 1 - text.len!
+        label_line c-free
         label_ ret
     end
 end

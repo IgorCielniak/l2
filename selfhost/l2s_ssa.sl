@@ -1913,6 +1913,7 @@ word ssa-cov-point
                 o.x@ pl cov-guard-point 0 ret
             end
         end
+        k 10 == if pt-blocks @ pt-block! end
         cv-n @
         let n0 in
             k 4 == k 5 == or k 15 == or k 20 == or k 21 == or k 23 == or not if
@@ -1920,6 +1921,7 @@ word ssa-cov-point
             end
             pl 7 band 2 == if n0 cov-match-begin end
         end
+        k 8 == if pt-blocks @ pt-block! end
         k 10 ==
     end
 end
@@ -1953,7 +1955,7 @@ word ssa-cov-plan
         # code copies them with the caller's)
         e.kind@ dup 0 == swap 2 == or
         e.flags@ 0x200010 band 0 == and if e else 0 end
-        cv-emw swap ! cv-def 0 !
+        cv-emw swap ! cv-def 0 ! 0 pt-block!
         rc-ep @ rc-en @ rc-ei @ rc-dep @
         e rc-dl-slot @ n 1 max CovText.size * c-zalloc 0
         let sp sn si sd pl t:CovText i in

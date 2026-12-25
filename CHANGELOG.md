@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `ct-program-point-blocks`: a plugin's points (`ct-program-point-code`) also at the start of each block of the code, so the ways through one line are told apart.
+- `token-comment` also takes a token of `token-from-origin`: the comment above any definition is `NAME handle ct-def-place token-from-origin token-comment`.
+- Fixed: `flags "--check-memory"` in a file did not link (`__l2_crash_word not defined`), and `=full` there did not check the accesses.
 - secret.sl: `secret_eq?` compares tokens and passwords in a time that does not show where they differ, `secret_wipe` clears memory and is never optimized away; `hmac_sha256` uses it.
 - decimal.sl: exact decimal numbers for amounts: `dec_parse`, `dec_add`, `dec_mul`, ...; `dec_div` and `dec_round` take the number of digits and one of seven rounding modes. Up to 16 digits need no allocation.
 - stack.sl: stacks of the program's own: `stack points 64` gives `>points`, `points>`, `points@`, `points.depth` and `points.clear`, `stack points:Point 64` with a kind; `--debug`, `--check-memory` and `-D L2_CHECK_STACKS` check for full and empty.

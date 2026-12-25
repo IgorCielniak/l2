@@ -329,6 +329,41 @@ end
     end
 end
 
+# A line with several branches: with ct-program-point-blocks each block is a
+# point, at every level, and the ones that ran are counted.
+test-each "ct-program-point-blocks" ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--check-dstack" )
+    let f fn in
+        "blocks.sl" "import stdlib.sl
+import plugins/coverage.sl
+word plugin-init
+    \"mov byte [rel __l2_points + %], 1\" 1 ct-program-point-code
+    ct-program-point-blocks
+    \"_begin\" ct-program-at-start
+    \"program.emitted\" \"_map\" nil ct-event-subscribe drop
+end
+compile-only
+" write-scratch 2drop
+        "b.sl" "import stdlib.sl
+#kind [* | n:int] -> [* | k:int]
+word kind dup 0 < if drop 1 elif dup 10 < if drop 2 elif 100 < if 3 else 4 end end noinline
+word main
+    argc 1 - kind puti cr
+    0
+end
+" write-scratch 2drop
+        0 let plain in
+            scratch l2s-in "b.sl --no-cache --coverage -o b" args f fn args run
+            "the --coverage build" ok
+            "b.covmap" read-scratch "\tkind\n" count_of plain!
+            scratch l2s-in "b.sl --no-cache -p ./blocks.sl -o b" args f fn args run
+            "the build" ok
+            plain 1 >= assert-true
+            "b.covmap" read-scratch "\tkind\n" count_of plain 3 + > assert-true
+            "b" scratch-path in-scratch out "2\n" assert-str=
+        end
+    end
+end
+
 test "ct-program-point-code: errors"
     "two.sl" "word plugin-init \"nop\" 0 ct-program-point-code end compile-only\n" write-scratch 2drop
     "p.sl" "import stdlib.sl\nword s \"nop\" 0 ct-program-point-code end compile-only\ncompile-time s\nword main 0 end\n" write-scratch 2drop

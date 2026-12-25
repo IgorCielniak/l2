@@ -1564,6 +1564,8 @@ global pt-code      # the points' code (ct-program-point-code): lines of four sp
                     # and an instruction, % the point's number (a string; 0: none)
 global pt-numbered  # 1: the points have their numbers (cov-number)
 global pt-size      # the bytes of room each has at __l2_points
+global pt-blocks    # 1: a point at each block's start too (ct-program-point-blocks)
+global pt-block     # a block starts here: the next place gets a point of its own
 
 #b-program-point-code [*] -> [*]
 # ct-program-point-code [*, code | size] -> [*]: the code is written at each
@@ -1596,6 +1598,11 @@ word b-program-point-code
         pt-code s tb-take ! pt-size size ! opt-cov 1 !
     end
 end
+
+#b-program-point-blocks [*] -> [*]
+# ct-program-point-blocks [*] -> [*]: the points are also at the start of
+# each block: after a branch, and where one goes to.
+word b-program-point-blocks "ct-program-point-blocks" code-hook-check 1 pt-blocks! end
 
 #b-program-points [*] -> [*]
 # ct-program-points [*] -> [* | text]: the points of the words the program

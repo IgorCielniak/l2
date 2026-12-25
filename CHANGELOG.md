@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `-W repeated`: a lint for code that is there several times and could be a word (or is one): the places, the stack effect the word would have and the tokens it saves. Asked for by name, not in `-W all`.
+- `ct-lint-warn`'s place may say where it ends and what other places are related (`end_line`, `end_column`, `related`): a note, and keys of `--diagnostics-format json` and `sarif`. `ct-def-repeats` finds what bodies have more than once, `ct-def-tokens-effect` the stack effect of a part of one.
+- Fixed: a `const` in a plugin or lint with a dash in its name was an error, and in a file imported `as` a name a struct's field could not have the name of a word of the file.
 - Without an `-O` the words with loops are compiled through `-O3`'s SSA form, so a program that spends its time in them runs about as fast as at `-O3` (nbody takes a tenth of the time it took, sorting a fifth); the compiler itself builds 7 % slower, a program of some hundred lines up to 40 ms. `-O2` does the same with twice as many words. `-O1` compiles as the default did.
 - Fixed: `--word-table` with `-O2` or `-O3` listed the copies of words made for a word's address (`sort_by[cmp]`), and eval failed in the program.
 - lev: results as you type: `gl` on a word, a test or a selected expression (or `:live EXPR`) shows its stack, its output's first line or why it fails beside it, run again after each pause in typing, in a process with a time and a memory limit.

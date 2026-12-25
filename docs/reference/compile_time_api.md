@@ -233,12 +233,16 @@ directive's SourceOrigin at key `source-origin`.
   `ct-file-words` `[* | path] -> [* | map]`\
   `ct-source-token` `[* | place] -> [* | str]`\
   `ct-def-made-by` `[* | handle] -> [* | map]`\
+  `ct-def-repeats` `[*, handles | n] -> [* | list]`\
+  `ct-def-tokens-effect` `[*, handle, first | last] -> [*, in | out]`\
   What the lints (`-W NAME`: `plugins/lint/NAME.sl`) are written with: the
   word (a string) given the program's own definitions when the lint is
   on, a warning at a place (a definition, token, node, operation or
   map with file, line and column), the operations matching a pattern
   (`"%int exit"`), how often each word is in a file, the token at a
-  place, and what made a definition not written in a file (else nil).
+  place, what made a definition not written in a file (else nil), the code
+  the definitions have more than once (n tokens or more), and the cells a
+  part of a body takes and leaves.
   See [Lints](compilation.md#lints).
 
 Every compiler error is published twice with the same payload:

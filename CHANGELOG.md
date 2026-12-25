@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Numbers are written faster: `int>str`, `int>hex`, `uint>buf` and `strbuf_append_uint` take a sixth to a sixteenth of the time (12 ns for 5 digits), `strbuf_append_int` and `parse_int` half to a third. So do the string words: `index_of`, `contains?`, `replace`, `count_byte`, `last_index_of`, `split`, `lines`, `to_upper`, `to_lower`, `strcasecmp`, `indent`, `utf8_count`, `utf8_valid?`; `json_parse` and `json_emit` take half the time.
+- Fixed: `int>str` of a negative number wrote its `-` over the last digit of the thread's last `uint>str`.
+- Fixed: `getenv` and `env_lookup` could read past the end of the environment for a name of 8 bytes or more.
 - The block memory words work 16 bytes at a time: `memmove` to a higher overlapping address (an insert at the start of an array) takes a tenth of the time, `memcpy` of 64 to 500 bytes half, `index_of_byte` a fourth to a twentieth (a line's end in a text), `strlen` a fourth, `memcmp` and `memeq` two thirds.
 - `--live` works in containers: its thread is made with descriptors of its
   own, where it called unshare(2) before, which Docker's default seccomp

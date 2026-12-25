@@ -1273,20 +1273,145 @@ end
 # Writes the unsigned n in base (2 to 36, lowercase letters) at buf, with
 # zeros before it up to width digits (64 at most), and gives the address
 # after the last digit.
-word uint>buf
-    with buf n base width in
-        1 n @ while dup base @ u>= do base @ u/ swap 1 + swap end drop
-        width @ 64 min max
-        with count in
-            buf @ count @ + n @
-            count @ for
-                swap 1 - swap
-                dup base @ u% dup 10 < if 48 + else 87 + end
-                2 pick swap c!
-                base @ u/
-            end
-            2drop
-            buf @ count @ +
-        end
-    end
-end
+:asm uint>buf [*, buf:ptr:rdi, n:rax, base:int:rcx | width:int:r8] -> [* | end:ptr:rax] {
+    ; the digits backward into 64 bytes of the native stack, then the zeros
+    ; and the digits to buf
+    sub rsp, 64
+    lea r9, [rsp + 64]
+    cmp rcx, 10
+    je .decimal
+    test rcx, rcx
+    jz .divide             ; (no base: the division's fault)
+    lea rdx, [rcx - 1]
+    test rdx, rcx
+    jnz .divide
+    ; a power of 2: shifts by its bit
+    mov r10, rdx
+    bsf rcx, rcx
+.shift:
+    mov rdx, rax
+    and edx, r10d
+    lea esi, [rdx + 48]
+    lea r11d, [rdx + 87]
+    cmp edx, 10
+    cmovae esi, r11d
+    dec r9
+    mov [r9], sil
+    shr rax, cl
+    jnz .shift
+    jmp .copy
+.divide:
+    xor edx, edx
+    div rcx
+    lea esi, [rdx + 48]
+    lea r11d, [rdx + 87]
+    cmp edx, 10
+    cmovae esi, r11d
+    dec r9
+    mov [r9], sil
+    test rax, rax
+    jnz .divide
+    jmp .copy
+.decimal:
+    ; two digits a turn: n / 100 is the high half of (n >> 2) * r10 >> 2
+    mov r11, rax
+    mov r10, 0x28F5C28F5C28F5C3
+.pair:
+    cmp r11, 100
+    jb .last
+    mov rax, r11
+    shr rax, 2
+    mul r10
+    shr rdx, 2
+    imul rax, rdx, 100
+    sub r11, rax           ; the two digits, 0 to 99
+    imul eax, r11d, 103
+    shr eax, 10            ; the first of them
+    lea esi, [rax + rax*4]
+    add esi, esi
+    sub r11d, esi
+    shl r11d, 8
+    lea eax, [r11 + rax + 0x3030]
+    sub r9, 2
+    mov [r9], ax
+    mov r11, rdx
+    jmp .pair
+.last:
+    imul eax, r11d, 103
+    shr eax, 10
+    lea esi, [rax + rax*4]
+    add esi, esi
+    sub r11d, esi
+    add r11d, 48
+    dec r9
+    mov [r9], r11b
+    test eax, eax
+    jz .copy
+    add eax, 48
+    dec r9
+    mov [r9], al
+.copy:
+    lea rcx, [rsp + 64]
+    sub rcx, r9            ; the number of digits
+    cmp r8, 64
+    jle .width
+    mov r8d, 64
+.width:
+    sub r8, rcx
+    jle .digits
+.zero:
+    mov byte [rdi], 48
+    inc rdi
+    dec r8
+    jnz .zero
+.digits:
+    lea rax, [rdi + rcx]
+    cmp rcx, 16
+    jae .blocks
+    cmp rcx, 8
+    jb .bytes
+    mov rdx, [r9]
+    mov rsi, [r9 + rcx - 8]
+    mov [rdi], rdx
+    mov [rdi + rcx - 8], rsi
+    jmp .done
+.bytes:
+    movzx edx, byte [r9 + rcx - 1]
+    mov [rdi + rcx - 1], dl
+    dec rcx
+    jnz .bytes
+    jmp .done
+.blocks:
+    ; sixteen at a time, the last ones ending at the end
+    movdqu xmm0, [r9 + rcx - 16]
+    movdqu [rdi + rcx - 16], xmm0
+    sub rcx, 16
+.block:
+    movdqu xmm0, [r9]
+    movdqu [rdi], xmm0
+    add r9, 16
+    add rdi, 16
+    sub rcx, 16
+    ja .block
+.done:
+    add rsp, 64
+}
+;
+
+#_dec_len [* | n] -> [* | digits:int]
+# How many decimal digits the unsigned n has (0 has one).
+:asm _dec_len [* | n:rax] -> [* | digits:int:rcx] {
+    mov ecx, 1
+    mov edx, 10
+.next:
+    cmp rax, rdx
+    jb .done
+    inc ecx
+    cmp ecx, 20            ; (10^20 is no cell)
+    je .done
+    lea rdx, [rdx + rdx*4]
+    add rdx, rdx
+    jmp .next
+.done:
+}
+;

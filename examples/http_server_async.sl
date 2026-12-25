@@ -1,6 +1,6 @@
-# An asynchronous HTTP/1.1 server: every connection is a task of
-# stdlib/async.sl, so a slow or idle client does not hold up the others.
-# It shows only that; serve/ is a file server built the same way.
+# An asynchronous HTTP/1.1 server: every connection is a task (stdlib/async.sl,
+# stdlib/taskgroup.sl), so a slow or idle client does not hold up the others.
+# It shows only that; serve/ is a whole file server built on tasks.
 #
 #   l2s examples/http_server_async.sl -o http_server_async
 #   ./http_server_async            # listens on 127.0.0.1:8080
@@ -11,28 +11,32 @@
 #   GET /hello     plain text greeting
 #   GET /stats     requests served so far, and connections open right now
 #   GET /echo      sends the raw request back
-#   GET /shutdown  stops the server once the open connections are answered
+#   GET /shutdown  stops the server once the open connections have ended
 #   anything else  404 Not Found
 # HEAD gets the same headers as GET without the body; other methods get 405.
 #
-# One task accepts connections and spawns a task per client; the scheduler
-# runs whichever tasks can make progress and sleeps in poll() when none can.
+# One task accepts connections and starts a task per client, all in one
+# task-group: main goes on when every one of them has ended.  A client has
+# CLIENT_MS for its request and its answer; then its task is cancelled, and
+# its defers close what it had open.
 
 import stdlib.sl
 import gvars.sl
 import str.sl
 import strbuf.sl
 import net.sl
+import except.sl
 import async.sl
+import taskgroup.sl
 import http.sl
 import http_async.sl
 
 const DEFAULT_PORT 8080
 const BACKLOG 64
 const REQ_CAP 8192
+const CLIENT_MS 30000
 
-global server_fd
-global running
+global acceptor
 global served
 global open_conns
 
@@ -118,11 +122,7 @@ end
 #shutdown_page [* | conn] -> [*]
 # Stops accepting; HEAD changes nothing.
 word shutdown_page
-    dup conn_body? if
-        0 running!
-        # Wakes the accepting task: accept() on the socket now fails.
-        server_fd @ SHUT_RD syscall.shutdown drop
-    end
+    dup conn_body? if acceptor @ task_cancel end
     "200 OK" "text/plain" "bye\n" respond
 end
 
@@ -163,40 +163,58 @@ word handle_request
     end
 end
 
-#client_task [* | fd] -> [*]
+#serve_client [* | fd] -> [*]
 # Serves one connection: reads its request, answers it, closes it.
-word client_task
-    open_conns 1 +!
-    24 alloc dup rot !                      # conn, with conn_fd set
-    REQ_CAP http_request_new over 8 + swap !
-    dup conn_req over conn_fd http_read_async if
-        dup handle_request
-    else
-        # Something that is not a request line gets 400; a client that
-        # sent nothing just goes away.
-        dup conn_req http_raw nip 0 > if
-            dup 1 conn_set_body
-            dup "400 Bad Request" "text/plain" "bad request\n" respond
+word serve_client
+    24 alloc REQ_CAP http_request_new
+    let fd conn req in
+        defer
+            fd sock_close
+            req http_request_free
+            conn 24 free
+            -1 open_conns+!
+        end
+        1 open_conns+!
+        conn fd !
+        conn 8 + req !
+        req fd http_read_async if
+            conn handle_request
+        elif req http_raw nip 0 > if
+            # Something that is not a request line; a client that sent
+            # nothing just goes away.
+            conn 1 conn_set_body
+            conn "400 Bad Request" "text/plain" "bad request\n" respond
         end
     end
-    dup conn_fd sock_close
-    dup conn_req http_request_free
-    24 free
-    -1 open_conns+!
 end
 
-#acceptor_task [* | server_fd] -> [*]
-# Spawns a task for each new connection until the server shuts down.
-word acceptor_task
-    while running @ do
-        dup async_accept
-        dup 0 >= if
-            sched_current &client_task rot sched_spawn_arg drop
-        else
-            drop
+#client_task [* | fd] -> [*]
+# A connection's task.  What goes wrong in it is reported and stays there:
+# an error that left the task would end the whole group.
+word client_task
+    let fd in
+        try
+            CLIENT_MS task-group-ms fd serve_client end
+        catch
+            dup err_msg eputs err_free
         end
     end
-    sock_close
+end
+
+#acceptor_task [* | listener] -> [*]
+# Starts a task for each new connection, until it is cancelled.
+word acceptor_task
+    let listener in
+        defer listener sock_close end
+        begin
+            listener async_accept
+            let fd in
+                # (out of descriptors: some will be back soon)
+                fd 0 < if 100 async_sleep_ms continue end
+                q( fd | fd @ client_task ) task_start
+            end
+        again
+    end
 end
 
 # ---------------------------------------------------------------------------
@@ -217,15 +235,13 @@ word main
     parse_port
     dup INADDR_LOOPBACK swap BACKLOG tcp_listen
     dup 0 < if drop "could not listen (port already in use?)" die end
-    dup set_nonblocking drop
-    dup server_fd!
-    swap "listening on http://127.0.0.1:" write_buf puti cr
-    1 running!
-    16 sched_new
-    &acceptor_task server_fd @ sched_spawn_arg
-    sched_run
-    sched_free
-    drop
+    let port listener in
+        listener set_nonblocking drop
+        "listening on http://127.0.0.1:" write_buf port puti cr
+        task-group
+            q( listener | listener @ acceptor_task ) task_call acceptor!
+        end
+    end
     "served " write_buf served @ putu " requests, shutting down\n" write_buf
     0
 end

@@ -424,3 +424,36 @@ test "a long session keeps no process for each input, and an error leaves the st
         p pty-end 0 assert=
     end
 end
+
+test "the stack has structs, enums, bits, variants, floats and texts by their kinds"
+    "import enum.sl
+import float.sl
+enum Color red green 5 blue end
+bits Perm r w x end
+struct Vec field x f64 field y f32 end
+variant Shape case dot case rect w:int c:Color v:Vec end
+struct Thing field name ptr field name_len int field c Color field tags u8 3 field sh Shape field pay 5 end
+Color.green 7 1.5 \"a\\n\" Perm.r Perm.x bor as Perm
+:stack
+2drop 2drop drop drop
+Thing.size alloc as Thing dup Thing.size memzero
+dup \"bob\" let t a n in t a Thing.name! t n Thing.name_len! end
+2 Color.red Vec.size alloc as Vec dup 0.5 Vec.x! Shape.rect over swap Thing.sh!
+:stack
+drop 0 as Thing 16 as Vec 9 as Color
+:stack
+swap drop
+:stack
+word pick if Color.blue else Color.red end end
+word picks dup pick swap not pick end
+drop drop 1 picks 3
+:stack
+"
+    let s sn in l2s "--repl" cmd_arg s sn cmd_stdin run end
+    err "" assert-str=
+    out "<6> Color.green 7 1.5 \"a\\n\" Perm.r|Perm.x\n" assert-contains
+    out "<1> Thing(name: \"bob\", name_len: 3, c: Color.red, tags: [0, 0, 0], sh: Shape.rect(w: 2, c: Color.red, v: Vec(x: 0.5, y: 0.0)), pay: <5 bytes>)\n" assert-contains
+    out "<3> Thing(nil) Vec(<cannot read 0x10>) Color(9)\n" assert-contains
+    out "<2> Thing(nil) Color(9)\n" assert-contains
+    out "<3> Color.blue Color.red 3\n" assert-contains
+end

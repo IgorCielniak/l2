@@ -1173,7 +1173,7 @@ end
 # doc written made_by}, in and out the cells it takes and leaves (declared, its
 # comment's or those the stack check found; null: not known, out also of a
 # word that does not return), effect its comment's, doc what
-# ct-definition-set-doc gave it.
+# ct-definition-set-doc gave it.  (leaves is added after: ko-leaves.)
 word pm-def-map
     map-make
     let e m in
@@ -1247,6 +1247,7 @@ word pm-emit
     ct-tb-n @ pm-defs list-make
     let ph s ds l in
         ds @ for i in l 8 ds i list-at Value.payload@ pm-def-map list-push end
+        ds l ko-leaves
         "{" tb-append "defs" l pm-write-list
         ",\n" tb-append "types" pm-types pm-write-list
         ",\n" tb-append "imports" pm-imports pm-write-list

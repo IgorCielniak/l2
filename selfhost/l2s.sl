@@ -101,6 +101,7 @@ import linedit.sl
 import smap.sl
 import errno.sl only strerror
 import live_client.sl only live_send
+import typetable.sl
 import l2s_records.sl
 
 # ---- Running machine code ---------------------------------------------------------
@@ -54374,6 +54375,8 @@ word rp-show-stack
         let s in
             "\e[2m" tb-rp-c '<' tb-byte nv tb-dec '>' tb-byte "\e[0m" tb-rp-c
             nv for
+                # (a struct, a name, a text by the cell's kind)
+                nv r@ - ko-show if continue end
                 ct-stack nv r@ - Value.[]
                 let v:Value in
                     ' ' tb-byte
@@ -55540,7 +55543,7 @@ word repl-eval
                         let rr:CtBody in
                             rr if rr.until@ rr.end! 4 rr.ends! end
                         end
-                        repl-call
+                        dup ko-before dup repl-call ko-after
                     end
                     i 1 + i!
                 end
@@ -86213,6 +86216,9 @@ import l2s_meta.sl
 
 # printf's %v
 import l2s_fmt.sl
+
+# What definitions leave, and values shown by their types
+import l2s_show.sl
 
 # What libraries that make definitions from others need
 import l2s_expand.sl

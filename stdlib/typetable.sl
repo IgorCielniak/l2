@@ -91,6 +91,24 @@ word _tt_text
     + dup 2 - u16@
 end
 
+#tt_in_bytes [*, addr:ptr | len:int] -> [* | table:TypeTable]
+# The table somewhere in the bytes, which a program's file or an object may
+# be; 0 when there is none.
+word tt_in_bytes
+    let a n in
+        begin
+            a n "L2TI" index_of let k in
+                k 0 < k TypeTable.size + n > or if 0 as TypeTable ret end
+                k a + a! n k - n!
+            end
+            a as TypeTable let t:TypeTable in
+                t.version@ TT_VERSION == t.bytes@ TypeTable.size >= and t.bytes@ n <= and if t ret end
+            end
+            a 4 + a! n 4 - n!
+        again
+    end
+end
+
 #tt_count [* | table:TypeTable] -> [* | n:int]
 # How many types the table has.
 word tt_count TypeTable.count@ end

@@ -2222,7 +2222,7 @@ word kw-named
                 fv-nv @ if o kw-e @ fv-op dup if a n d nd fv-called 1 ret end drop end
                 e kf-of
                 let sig in
-                    sig 1 == if e d nd kw-unknown
+                    sig 1 == if e d nd kw-unknown e d nd ko-called
                     elif sig 15 < if o sig d kw-known
                     elif sig 15 == if
                         # (`&W quot`: W's; `&W &BODY _quot_static`)
@@ -2271,6 +2271,7 @@ end
 # A return at that depth: the outputs the definition's signature gives.
 word kw-returns
     let o d in
+        d ko-note
         kw-e @ kf-of
         let s:Sig in
             s 100 < if ret end
@@ -2531,6 +2532,7 @@ word kw-ops-round
     let s in
         s 100 >= if s @ for i in i s @ - s i kf-cell SigCell.kind@ kw! end end
     end
+    ko-start
     kw-ops @ lg-buf - kw-note-from
     1
     let nt live in

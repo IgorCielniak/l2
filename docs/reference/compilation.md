@@ -201,8 +201,10 @@ whose new body is not read yet). Those of a macro of another file are at its cal
 `--emit-model FILE` writes the program model as one JSON object, `{"defs": [...], "types":
 [...], "imports": [...]}`, once the checks are done (`--check --emit-model FILE`
 writes nothing else). A definition there is `{name kind file line own? in out
-effect doc written made_by}`: `in` and `out` the cells it takes and leaves (null when they are
-not known), `effect` its effect comment, `doc` the documentation compile-time code
+effect doc written made_by leaves}`: `in` and `out` the cells it takes and leaves (null when they are
+not known), `leaves` the kind of each cell a word of the program's own leaves, found in its
+code or said by its comment (`["Color", "str", "", "int"]`: `""` is not known, and a
+`str`'s second cell), `effect` its effect comment, `doc` the documentation compile-time code
 gave it (`ct-definition-set-doc`), and `made_by` `{name file line column}`,
 the word, macro or struct in the source that made it, for one that is not written
 in a file; `written` `{file line column}` is then its place in what was expanded

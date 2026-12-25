@@ -553,7 +553,7 @@ A name is its bytes and a NUL, with their count as a `u16` before them.
 | a member, 32 bytes | link to its name, link to its kind's name, link to its type, `u32` what it holds (0 nothing, 1 a signed integer, 2 an unsigned one, 3 a float, 4 an address, 5 a value of its type, 6 a struct in place, 7 bytes), `i32` how many elements (-1: no array), `u32` the bytes of one, `i64` its offset, or its value |
 
 `typetable.sl` has the words that read a table at any address (`tt_count`, `tt_at`,
-`tt_find`), those that build one while a program runs (`tt_new`, `tt_add`, `tt_member!`,
+`tt_find`) or find it in a file's bytes (`tt_in_bytes`), those that build one while a program runs (`tt_new`, `tt_add`, `tt_member!`,
 `tt_done`) and `type_show`, which shows a value with limits and with a word of yours that
 reads the memory; `l2db` and the REPL use it.
 

@@ -48,10 +48,7 @@ end
 #table-of [*, name | name_len] -> [* | table:TypeTable]
 # The table in the program's file.
 word table-of
-    read-scratch
-    let a n in
-        a n "L2TI" index_of let at in at 0 >= 1 assert= a at + as TypeTable end
-    end
+    read-scratch tt_in_bytes dup 0 != 1 assert=
 end
 
 #names-of [* | table:TypeTable] -> [*, addr | len]

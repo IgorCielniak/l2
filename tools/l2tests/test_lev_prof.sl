@@ -1,0 +1,140 @@
+# test_lev_prof - what a run cost beside the text (tools/lev_prof.sl:
+# :profile, :coverage), on a pseudo-terminal.
+
+import ./lev_screen.sl
+
+const PROG "import stdlib.sl
+
+word hot
+    let n in
+        0
+        n for i in
+            i 7 % +
+        end
+    end
+end
+
+word cold
+    dup 0 < if
+        1 +
+        2 *
+    end
+end
+
+word unused
+    1 +
+end
+
+word main
+    40000000 hot cold drop
+    \"done\" puts
+    0
+end
+"
+
+#measured [*, source, source_len, rows | cols] -> [*]
+word measured
+    let s sn rows cols in
+        "p.sl" s sn write-scratch 2drop
+        "p.sl" rows cols lev-start
+        "p.sl" wait-screen
+    end
+end
+
+test "a profile: the hot line and word, the list, gone with the word's text, back with u, :profile off"
+    PROG 44 110 measured
+    ":profile\r" keys
+    "profile: " wait-screen
+    " in hot" wait-screen
+    screen "word hot  word " assert-contains
+    screen "▌ 7             i 7 % +  " assert-contains
+    screen "word main  word 100.0% with its calls" assert-contains
+    screen "done" assert-contains
+    "l2prof.out" scratch-path exists? assert-false
+    # another word's text changes, lines come before it
+    "Oone\eGo#\e" keys
+    "▌ 8             i 7 % +  " wait-screen
+    "8G$a 1 +\e" keys "▌" wait-gone
+    screen "word hot  word" assert-not-contains
+    "u" keys "▌ 8             i 7 % +  " wait-screen
+    # the list: Enter goes there
+    "gg" keys ":profile list\r" keys "^Wj^Wj" ctl keys "/ hot\r\r" keys "4:1 " wait-screen
+    ":profile off\r" keys "▌" wait-gone
+    ":profile list\r" keys "nothing measured" wait-screen
+    lev-quit
+end
+
+test "coverage: the lines not run marked, the words on the list"
+    PROG 44 110 measured
+    # (no changes lost: written first)
+    ":set nonu\r" keys
+    ":%s/unused/unusual/\r:coverage\r" keys
+    "lines ran (" wait-screen
+    screen "✗         1 +" assert-contains
+    screen "word cold  2 of 4 lines ran" assert-contains
+    screen "word unusual  never ran" assert-contains
+    screen "2 of 4 lines did not run  cold" assert-contains
+    screen "never ran  unusual" assert-contains
+    "l2cov.out" scratch-path exists? assert-false
+    ":coverage off\r" keys "✗" wait-gone
+    lev-quit
+end
+
+test "a file of tests, a library measured with the program before, a build error, no samples"
+    "import test.sl
+import ./lib.sl
+test \"spins\"
+    30000000 spin 0 assert>
+end
+" 40 110 measured
+    "lib.sl" "word spin
+    let n in
+        0
+        n for i in i 7 % + end
+    end
+end
+" write-scratch 2drop
+    ":profile\r" keys " in spin" wait-screen
+    screen "test \"spins\"  test 100.0% with its calls" assert-contains
+    # (the library: the tests again)
+    ":e lib.sl\r" keys "word spin  word " wait-screen
+    ":%s/7/9/\r" keys "word spin  word " wait-gone
+    ":profile\r" keys "profile: building" wait-screen
+    "word spin  word " wait-screen
+    screen "i 9 %" assert-contains
+    # an error: what was measured before stays
+    ":%s/9/zork/\r:profile\r" keys "the build failed: see the program's window" wait-screen
+    ":e! q.sl\riimport stdlib.sl\rword main 0 end\e:w\r:profile\r" keys "profile: no samples" wait-screen
+    ":e r.sl\r:profile\r" keys settle
+    lev-quit
+end
+
+test "a program that reads, one that runs on, a file that is none"
+    "import stdlib.sl
+word spin
+    0 100000000 for i in i 7 % + end drop
+end
+word main
+    16 alloc let b in 0 b 16 syscall.read drop end
+    begin spin again
+end
+" 40 110 measured
+    # (a file of that name of one's own stays)
+    "l2prof.out" "mine" write-scratch 2drop
+    ":profile\r" keys "[info] built" wait-screen
+    ":profile stop\r" keys "no samples" wait-screen
+    ":profile\r" keys "[info] built" wait-screen settle
+    "^Wji\r\e" ctl keys
+    150 sleep_ms
+    ":profile\r" keys "a program is measured already" wait-screen
+    "^Wk" ctl keys ":profile stop\r" keys " in spin" wait-screen
+    "l2prof.out" scratch-path exists? assert-true
+    ":e t.txt\r:profile\r" keys "profile: not an L2 file" wait-screen
+    ":profile stop\r" keys "no program is measured now" wait-screen
+    # (its window closed while it runs)
+    ":e lib.sl\riword a end\e:w\r" keys settle
+    ":cclose\r:b p.sl\r:profile\r" keys "profile: building" wait-screen "[info] built" wait-screen
+    "^Wj" ctl keys ":q!\r" keys settle
+    ":profile stop\r" keys "no program is measured now" wait-screen
+    lev-quit
+end

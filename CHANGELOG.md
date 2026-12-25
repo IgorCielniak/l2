@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- lev: `:profile` runs the L2 file (or its tests) and shows at each hot line and word its share of the time, `:coverage` the lines that did not run; the words are on the quickfix list.
+- lev: git's signs and the breakpoints of a file of more than 4096 lines stay right with changes far apart (`diff_lines` finds a few changes in long texts, of any length).
+- `test.sl`: a test program built with `--profile` samples its tests too, which run in processes of their own.
+- `libs/l2prof.sl`, `libs/l2cov.sl`: the samples and the points for another program (`l2prof_load`, `l2prof_line_keys`, `l2cov_load`).
 - lev: debugging in the text: breakpoints by F9 or a click in the margin (with a condition: Shift-F9), F5 runs the file; at a stop the line, the locals' values beside the text and a panel with the calls, the locals, watched expressions and the stacks; `:debug`, `:dbg`, `:breaks`, `:help debugging`.
 - lev: `:break` sets a breakpoint of lev's own (and sends it to a `:db` window, as before).
 - `l2db`: a signal that only tells something (SIGCHLD, SIGALRM, SIGWINCH ...) does not stop the program any more.

@@ -36,8 +36,9 @@ struct Dsrc
     field seq 8                 # the change the buffer was at when it had this text (-1: not known)
     field text 8
     field textn 8
-    field b2c 8
-    field c2b 8
+    field head 8                # how many lines both start with; for those after them, up
+    field b2c 8                 # to the lines both end with, where each is now, and
+    field c2b 8                 # which one each is of (-1: a new one), counted from there
     field chg 8
 end
 
@@ -280,6 +281,21 @@ end
 #  The text built and the text now
 # ---------------------------------------------------------------------------
 
+#dsrcs-free [*] -> [*]
+word dsrcs-free g_dbg_srcs @ da_len for i in g_dbg_srcs @ i da_get dsrc-free end g_dbg_srcs @ da_clear drop end
+
+#dsrc-new [*, buf, text | text_len] -> [* | src]
+# A text (taken) the buffer's was or may be another of.
+word dsrc-new
+    Dsrc.size halloc
+    let b a n s:Dsrc in
+        s Dsrc.size 0 memset
+        b s.buf! a s.text! n s.textn! -1 s.chg! -1 s.seq!
+        s
+    end
+end
+
+#dsrc-free [* | src] -> [*]
 word dsrc-free
     let s:Dsrc in
         s.text@ s.textn@ str_free
@@ -288,20 +304,16 @@ word dsrc-free
     end
 end
 
-word dsrcs-free g_dbg_srcs @ da_len for i in g_dbg_srcs @ i da_get dsrc-free end g_dbg_srcs @ da_clear drop end
-
 #dsrc-of [* | buf] -> [* | src]
 # The buffer's file's text as the program was built from it: what the file
 # has when it is first asked for (at :debug, for the buffers open then).
 word dsrc-of
     let b in
         g_dbg_srcs @ da_len for i in g_dbg_srcs @ i da_get dup Dsrc.buf@ b == if ret end drop end
-        Dsrc.size halloc
+        b dup buf-abs
+        let pa pn in pa pn file_read not if 2drop "" str_copy end pa pn str_free end
+        dsrc-new
         let s:Dsrc in
-            s Dsrc.size 0 memset
-            b s.buf! -1 s.chg! -1 s.seq!
-            b buf-abs
-            let pa pn in pa pn file_read not if 2drop "" str_copy end s.textn! s.text! pa pn str_free end
             b Buf.tb@ tb_modified? not if b buf-seq s.seq! end
             g_dbg_srcs s push
             s
@@ -309,36 +321,67 @@ word dsrc-of
     end
 end
 
+#same-start [*, a, b | n] -> [* | k]
+# How many bytes the two texts (n at least) have the same from the start.
+word same-start
+    let a b n in
+        0
+        while dup 8 + n <= if a over + @ b 2 pick + @ == else 0 end do 8 + end
+        while dup n < if a over + c@ b 2 pick + c@ == else 0 end do 1 + end
+    end
+end
+
+#same-end [*, a_end, b_end | n] -> [* | k]
+# How many bytes before the two ends (n at most) are the same.
+word same-end
+    let a b n in
+        0
+        while dup 8 + n <= if a over - 8 - @ b 2 pick - 8 - @ == else 0 end do 8 + end
+        while dup n < if a over - 1 - c@ b 2 pick - 1 - c@ == else 0 end do 1 + end
+    end
+end
+
 #dsrc-map [* | src] -> [* | same]
 # The lines' maps made for the text as it is now (same 1: the texts are the
-# same, there are none).
+# same, there are none).  Only the lines between the first and the last
+# that differ are compared: a letter typed into a long file costs little.
 word dsrc-map
     let s:Dsrc in
         s.buf@ buf-seq s.seq@ == if 1 ret end
         s.chg@ g_changes @ == s.b2c@ 0 != and if 0 ret end
         s.b2c@ if s.b2c@ da_free s.c2b@ da_free end
         g_changes @ s.chg!
-        s.buf@ Buf.tb@ tb_text
-        let ta tn in
-            s.text@ s.textn@ lines ta tn lines
-            let la lb in
-                la lb diff_lines 64 da_new 64 da_new
-                let ed b2c c2b in
-                    0
-                    let bi in
-                        ed diff_len for i in
-                            ed i diff_kind
-                            let k in
-                                k DIFF_ADD == if c2b -1 da_push c2b! bi 1 + bi!
-                                elif k DIFF_DEL == if b2c bi da_push b2c!
-                                else b2c bi da_push b2c! c2b b2c da_len 1 - da_push c2b! bi 1 + bi! end
+        s.buf@ Buf.tb@ tb_text s.text@ s.textn@
+        let ta tn sa sn in
+            ta sa tn sn min same-start
+            # (from a line's start; at both ends a whole number of lines)
+            let p in
+                while p 0 > if ta p + 1 - c@ 10 != else 0 end do p 1 - p! end
+                ta tn + sa sn + tn sn min p - same-end
+                let q in
+                    ta tn + q - q 10 index_of_byte dup 0 < if drop 0 q! else 1 + q swap - q! end
+                    sa p 10 count_byte s.head!
+                    sa p + sn p - q - lines ta p + tn p - q - lines
+                    let la lb in
+                        la lb diff_lines la strlist_len 1 + da_new lb strlist_len 1 + da_new
+                        let ed b2c c2b in
+                            0
+                            let bi in
+                                ed diff_len for i in
+                                    ed i diff_kind
+                                    let k in
+                                        k DIFF_ADD == if c2b -1 da_push c2b! bi 1 + bi!
+                                        elif k DIFF_DEL == if b2c bi da_push b2c!
+                                        else b2c bi da_push b2c! c2b b2c da_len 1 - da_push c2b! bi 1 + bi! end
+                                    end
+                                end
                             end
+                            b2c s.b2c! c2b s.c2b!
+                            ed diff_free
                         end
+                        la strlist_free lb strlist_free
                     end
-                    b2c s.b2c! c2b s.c2b!
-                    ed diff_free
                 end
-                la strlist_free lb strlist_free
             end
             ta tn str_free
         end
@@ -346,31 +389,38 @@ word dsrc-map
     end
 end
 
-#dbg-now-line [*, buf | line] -> [* | line]
+#dsrc-now [*, src | line] -> [* | line]
 # Where a line of the text built is now (one gone: the line after it).
-word dbg-now-line
-    let b l in
-        b dsrc-of
-        let s:Dsrc in
-            s dsrc-map if l else
-                l s.b2c@ da_len < l 0 >= and if s.b2c@ l da_get else l end
-            end
-            b Buf.tb@ tb_line_count 1 - min 0 max
-        end
+word dsrc-now
+    let s:Dsrc l in
+        s dsrc-map if l ret end
+        l s.head@ < if l ret end
+        l s.head@ - s.b2c@ da_len >= if l s.b2c@ da_len - s.c2b@ da_len + ret end
+        s.b2c@ l s.head@ - da_get s.head@ +
     end
+end
+
+#dsrc-built [*, src | line] -> [* | line]
+# The line of the text built that the line is, or -1.
+word dsrc-built
+    let s:Dsrc l in
+        s dsrc-map if l ret end
+        l s.head@ < if l ret end
+        l s.head@ - s.c2b@ da_len >= if l s.c2b@ da_len - s.b2c@ da_len + ret end
+        s.c2b@ l s.head@ - da_get dup 0 >= if s.head@ + end
+    end
+end
+
+#dbg-now-line [*, buf | line] -> [* | line]
+# Where a line of the text built is now, a line the text has.
+word dbg-now-line
+    let b l in b dsrc-of l dsrc-now b Buf.tb@ tb_line_count 1 - min 0 max end
 end
 
 #dbg-built-line [*, buf | line] -> [* | line]
 # The line of the text built that the line is, or -1.
 word dbg-built-line
-    let b l in
-        g_dbg_built @ if l ret end
-        b dsrc-of
-        let s:Dsrc in
-            s dsrc-map if l ret end
-            l s.c2b@ da_len < if s.c2b@ l da_get else -1 end
-        end
-    end
+    let b l in g_dbg_built @ if l ret end b dsrc-of l dsrc-built end
 end
 
 #dsrc-changed? [* | src] -> [* | flag]

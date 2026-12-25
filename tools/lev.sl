@@ -134,6 +134,10 @@
 # the stacks.  F10 F11 F12 next, step, finish, F8 to the cursor, F6 pause;
 # :dbg CMD, :breaks, :nobreak.
 #
+# Speed beside the code (lev_prof.sl): :profile [ARGS] builds the L2 file
+# with -O3 --profile and runs it, and each hot line and word has its share
+# of the time beside it; :coverage marks the lines that did not run.
+#
 # Scripting, in L2: lev is built with libl2s's eval and its word table, so
 # eval'd code calls the editor's own words.  At start (on a terminal) lev
 # evaluates ~/.config/lev/init.sl ($LEV_INIT, or $XDG_CONFIG_HOME/lev/),
@@ -6050,7 +6054,7 @@ word buf-delete
     let b:Buf in
         b lsp-detach
         b g_asm_src @ == if 0 g_asm_src! end
-        b bps-drop-buf
+        b bps-drop-buf b ms-drop-buf
         b check-forget
         b g_live_buf @ == if 0 g_live_buf! end
         b buf-other
@@ -8929,6 +8933,7 @@ word define-command-docs
     "docs" ":docs [QUERY]" "the documentation explorer, l2docs, in a window; its E opens the entry's file here" doc-cmd
     "db" ":db [ARGS]" "the L2 file built with --debug and run in l2db, in a window that takes the keys; its stops shown in the file's window" doc-cmd
     dbg-cmd-docs
+    ms-cmd-docs
     "SCRIPTS" doc-cmd-head
     "source so" ":source FILE" "evaluate the file as a script (:so FILE too)" doc-cmd
     "l2" ":l2 CODE" "evaluate a line of L2; what it prints, and what it leaves on the stack, is shown" doc-cmd
@@ -15953,6 +15958,8 @@ word draw-sign
     let w:Win r l in
         cbuf l dbg-sign
         let a n co in n if g_scr @ r w.col@ a n co tui_color TUI_BOLD bor tui_put drop ret end end
+        cbuf l ms-sign
+        let a n co in n if g_scr @ r w.col@ a n co tui_color tui_put drop ret end end
         cbuf l git-sign-at
         let sg in
             sg 0 == if ret end
@@ -17740,13 +17747,13 @@ word digits 1 swap while dup 9 > do 10 / swap 1 + swap end drop end
 # The columns of the line numbers (0 without them).
 word gutter
     # (without numbers: the breakpoints' column alone, when there is one)
-    g_number @ not if Win.buf@ dbg-signs? if 2 else 0 end ret end
+    g_number @ not if Win.buf@ dup dbg-signs? swap ms-signs? or if 2 else 0 end ret end
     # (a terminal's window: the program's columns, none for numbers; the
     # help's and a directory's listing's: none either)
     Win.buf@ dup dup term? swap help? or over dir? or over dbg-panel? or if drop 0 ret end
     # (a column for git's signs, when the file is in git's index, and for
     # the breakpoints)
-    dup git-signs 0 != swap dbg-signs? or if 1 else 0 end
+    dup git-signs 0 != over dbg-signs? or swap ms-signs? or if 1 else 0 end
     nlines digits 1 + 3 max +
 end
 
@@ -17906,11 +17913,12 @@ word draw-note
 end
 
 #draw-notes [*, buf, line, row, x | xe] -> [* | x]
-# What is known of the line, after its end, dim: the debugger's values.  The
-# column after it.
+# What is known of the line, after its end, dim: the debugger's values, its
+# share of the time.  The column after it.
 word draw-notes
     let b l r x xe in
-        r x xe b l dbg-note TUI_BRIGHT TUI_BLACK + tui_color TUI_ITALIC bor draw-note
+        r x xe b l dbg-note TUI_BRIGHT TUI_BLACK + tui_color TUI_ITALIC bor draw-note x!
+        r x xe b l ms-note dup if tui_color else drop TUI_BRIGHT TUI_BLACK + tui_color end TUI_ITALIC bor draw-note
     end
 end
 
@@ -18525,6 +18533,7 @@ word term-ended
             # (typing to it ends)
             cbuf b == g_mode @ M_INSERT == and if g_mode M_NORMAL ! end
         end
+        b ms-ended
     end
 end
 
@@ -20558,6 +20567,7 @@ word define-help-topics
     "lsp" "language servers: diagnostics, K, gd, completion, :rename, :action, :fmt, hints" &help-lsp help-topic-add
     "terminals" "programs in windows: :term, :repl, :run, :test, :db" &help-terminals help-topic-add
     "debugging" "breakpoints, stepping, the values beside the text: F9, F5, :debug" &help-debugging help-topic-add
+    "profiling" "the time each line and word took, the lines that did not run: :profile, :coverage" &help-profiling help-topic-add
     "scripting" "init.sl, :source, :l2, maps, commands, hooks, modes" &help-scripting help-topic-add
     "api" "the words a script calls" &help-api help-topic-add
 end
@@ -21615,6 +21625,12 @@ end
 # ---------------------------------------------------------------------------
 
 import lev_debug.sl
+
+# ---------------------------------------------------------------------------
+#  What a run cost, beside the text: lev_prof.sl
+# ---------------------------------------------------------------------------
+
+import lev_prof.sl
 
 # ---------------------------------------------------------------------------
 #  Running

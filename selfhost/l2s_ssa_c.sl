@@ -2375,6 +2375,43 @@ word ir_inline_room?
     ir_small_leaf?
 end
 
+#ir_called_once? [* | word_:Word] -> [* | flag:flag]
+# Whether the program names the word in one place only (and leaves its code out
+# once that call has a copy of it).
+word ir_called_once?
+    Word.l2s_entry@ dup if dict - Entry.size / reached + c@ 1 == end
+end
+
+#ir_once_in_loop? [*, word_:Word, body:OpVec | i:int] -> [* | flag:flag]
+# Whether op i of a definition's body, a call of the word, is the only one and
+# in a loop of it (by its fors, or a jump from after it to a label before it).
+word ir_once_in_loop?
+    0 0
+    let w:Word body:OpVec i j k in
+        w ir_called_once? not if 0 ret end
+        w.definition@ if w.definition@ Definition.body.len@ 160 > else 1 end if 0 ret end
+        "ir_inline_once" drop ir_pass_off if 0 ret end
+        while j i < do
+            body.data@ j Op.[] Op.kind@ dup 5 == if k 1 + k! end 6 == if k 1 - k! end
+            j 1 + j!
+        end
+        k 0 > if 1 ret end
+        while j body.len@ < do
+            body.data@ j Op.[]
+            let o:Op in
+                o.kind@ 2 == o.kind@ 3 == or if o.data@ 0 != else 0 end if
+                    i for
+                        body.data@ r@ 1 - Op.[]
+                        dup Op.kind@ 4 == if Op.data@ o.data@ c-strcmp 0 == if 1 ret end else drop end
+                    end
+                end
+            end
+            j 1 + j!
+        end
+        0
+    end
+end
+
 #ir_inline_limit [*, place | def:Definition] -> [* | ops:int]
 # The most ops of a word copied into a caller at the place: more when
 # --profile-use's profile found the program both there and in the word.
@@ -2630,7 +2667,7 @@ word ir_flatten
                     goto sw_end_ir_flatten_2
                 end
                 word_.definition@ callee!
-                callee if word_.inline_def@ if 1 else emit_inline_ops @ if word_.noinline@ not else 0 end if b.callnot.addr word_.name@ strmap_get not else 0 end if callee.body.len@ sx32 fr.op.addr Op.loc@ callee ir_inline_limit <= else 0 end if b callee ir_inline_room? else 0 end end else 0 end small!
+                callee if word_.inline_def@ if 1 else emit_inline_ops @ if word_.noinline@ not else 0 end if b.callnot.addr word_.name@ strmap_get not else 0 end if callee.body.len@ sx32 fr.op.addr Op.loc@ callee ir_inline_limit depth 0 == if word_ body i ir_once_in_loop? else 0 end if 160 max end <= else 0 end if b callee ir_inline_room? else 0 end end else 0 end small!
                 0 copies!
                 0 k_2!
                 while k_2 stack.len@ u< do

@@ -144,53 +144,53 @@ must-use
 # The slot holding the string (found = 1), or the slot to put it in: the
 # first deleted slot on its probe path, else the empty slot ending it.
 word __sset_find
-    0 0 with s p n h tomb i in
-        i h @ s @ __sset_mask band !
+    dup 0 0
+    # (one let for all: without -O3 a name of an outer one takes longer)
+    let s p n h i tomb slot in
         begin
-            s @ __sset_slots i @ 32 * +
-            dup 8 + @
-            dup 0 == if
-                drop
-                tomb @ 0 != if drop tomb @ end
-                0 break
-            end
-            1 == if
-                tomb @ 0 == if dup tomb swap ! end
-            else
-                dup @ h @ == if
-                    dup 16 + @ n @ == if
-                        dup 8 + @ p @ n @ memeq if 1 break end
-                    end
+            i s 8 + @ 1 - band 32 * s 16 + @ + slot!
+            slot 8 + @ 2 u< if
+                slot 8 + @ 0 == if tomb if tomb else slot end 0 ret end
+                tomb 0 == if slot tomb! end
+            elif slot @ h == if
+                slot 16 + @ n == if
+                    slot 8 + @ p n memeq if slot 1 ret end
                 end
             end
-            drop
-            i i @ 1 + s @ __sset_mask band !
+            i 1 + i!
         again
     end
 end
+wrapping
+
+#__sset_move [*, old:ptr, ocap:int, new:ptr | cap:int] -> [*]
+# Copies the members in ocap slots to the empty slots new, cap of them.
+word __sset_move
+    1 - 32 * 2 pick 32 * 4 pick + 0
+    let old ocap new mask end_ to in
+        while old end_ < do
+            old 8 + @ 1 u> if
+                old @ 32 * to!
+                while to mask band new + 8 + @ 0 != do to 32 + to! end
+                to mask band new + to!
+                to old @ ! to 8 + old 8 + @ ! to 16 + old 16 + @ ! to 24 + old 24 + @ !
+            end
+            old 32 + old!
+        end
+    end
+end
+wrapping
 
 #__sset_resize [*, set:ptr | cap:int] -> [*]
 # Moves the members to cap new slots, dropping the deleted ones.
 word __sset_resize
     let s cap in
-        s __sset_slots s 8 + @ let old oldcap in
-            s 16 + cap __sset_alloc_slots !
+        s __sset_slots s 8 + @ cap __sset_alloc_slots
+        let old oldcap new in
+            old oldcap new cap __sset_move
+            s 16 + new !
             s 8 + cap !
             s 24 + s @ !
-            0 while dup oldcap < do
-                old over 32 * +
-                dup 8 + @ 1 u> if
-                    dup @ cap 1 - band
-                    while dup 32 * s __sset_slots + 8 + @ 0 != do
-                        1 + cap 1 - band
-                    end
-                    32 * s __sset_slots + swap 32 memcpy 2drop
-                else
-                    drop
-                end
-                1 +
-            end
-            drop
             old hfree
         end
     end
@@ -244,17 +244,14 @@ end
 #sset_find [*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | slot:ptr]
 # The slot holding the string, or 0 when it is not a member.
 word sset_find
-    let s p n in
-        s p n p n fnv1a64 __sset_find
-        not if drop 0 end
-        s swap
-    end
+    2 pick -rot 2dup fnv1a64 __sset_find
+    not if drop 0 end
 end
 
 #sset_has? [*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | flag:flag]
 # 1 when the string is a member, else 0.
 word sset_has?
-    sset_find 0 !=
+    2 pick -rot 2dup fnv1a64 __sset_find nip
 end
 
 #sset_remove [*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | removed:flag]
@@ -272,16 +269,25 @@ word sset_remove
     end
 end
 
+#__sset_next [*, slot:ptr | end:ptr] -> [* | slot:ptr]
+# The first slot from slot on that holds a member (end when none does).
+word __sset_next
+    let slot end_ in
+        while slot end_ < if slot 8 + @ 2 u< else 0 end do slot 32 + slot! end
+        slot
+    end
+end
+
 #__sset_free_copies [* | set:ptr] -> [*]
 # Frees the set's copies of its members; the slots still point to them.
 word __sset_free_copies
-    let s in
-        0 while dup s 8 + @ < do
-            s __sset_slots over 32 * + 8 + @
-            dup 1 u> if hfree else drop end
-            1 +
+    dup @ swap dup __sset_slots swap 8 + @ 32 * over +
+    let slot end_ in
+        for
+            slot end_ __sset_next slot!
+            slot 8 + @ hfree
+            slot 32 + slot!
         end
-        drop
     end
 end
 

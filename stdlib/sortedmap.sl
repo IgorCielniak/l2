@@ -103,10 +103,30 @@ word __sm_height
 end
 wrapping
 
+#__sm_search_int [*, sm:ptr | key] -> [* | node:ptr]
+# __sm_search in a map of signed integers.
+word __sm_search_int
+    over 32 + @ 2 pick 24 + @ 8 * 0
+    # (x: the last node before the key; lvl: 8 times the level plus 1)
+    let s k x lvl nx in
+        while lvl 0 > do
+            x lvl + 16 + @ nx!
+            nx if nx @ k < else 0 end if
+                nx x!
+            else
+                s lvl + 32 + x !
+                lvl 8 - lvl!
+            end
+        end
+        nx
+    end
+end
+
 #__sm_search [*, sm:ptr | key] -> [* | node:ptr]
 # Records the last node before key on each level in the map's scratch
 # cells, and leaves the first node whose key is >= key (or 0).
 word __sm_search
+    over 8 + @ 0 == if __sm_search_int ret end
     let s k in
         s 32 + @ s 24 + @ 1 - with x lvl in
             while lvl @ 0 >= do

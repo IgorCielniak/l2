@@ -161,8 +161,7 @@ word bw_line bw_write bw_cr end
 # Appends the unsigned number n in base (2 to 16), lowercase digits.
 word __bw_digits
     let bw n base in
-        # count the digits
-        1 n while dup base u>= do base u/ swap 1 + swap end drop
+        n base _digits_len
         let count in
             bw 24 + @ bw bw_buffered - count < if bw bw_flush drop end
             bw 8 + @ bw bw_buffered + n base 0 uint>buf drop
@@ -357,15 +356,72 @@ word br_skip_space
         dup br_peek
         dup 32 == over 9 == or over 10 == or swap 13 == or
         not if ret end
-        dup br_getc drop
+        dup 16 + 1 +!
     again
 end
+
+#__br_int_at [*, p:ptr | end:ptr] -> [*, n:int | next:ptr]
+# The integer at p after white space, as br_int reads it, and the address
+# after its last digit; 0 0 when it has no digit, or does not end before
+# end.
+:asm __br_int_at [*, p:ptr:rsi | end_:ptr:rdi] -> [*, n:int:rax | next:ptr:rsi] {
+    xor eax, eax
+.space:
+    cmp rsi, rdi
+    jae .none
+    movzx edx, byte [rsi]
+    inc rsi
+    cmp edx, 32
+    je .space
+    lea ecx, [rdx - 9]
+    cmp ecx, 2                     ; a tab or a newline
+    jb .space
+    cmp edx, 13
+    je .space
+    xor r8d, r8d
+    cmp edx, '-'
+    jne .first
+    dec r8
+    cmp rsi, rdi
+    jae .none
+    movzx edx, byte [rsi]
+    inc rsi
+.first:
+    sub edx, 48
+    cmp edx, 10
+    jae .none
+.digit:
+    lea rax, [rax + rax*4]
+    lea rax, [rdx + rax*2]
+    cmp rsi, rdi
+    jae .none
+    movzx edx, byte [rsi]
+    inc rsi
+    sub edx, 48
+    cmp edx, 10
+    jb .digit
+    dec rsi
+    xor rax, r8                    ; negated after a '-'
+    sub rax, r8
+    jmp .done
+.none:
+    xor eax, eax
+    xor esi, esi
+.done:
+}
+;
 
 #br_int [* | br:ptr] -> [*, n:int | ok:flag]
 # Skips white space, then reads a decimal integer with an optional '-'.
 # ok is 0 (and n 0) when the input ends or no digit follows; the byte after
 # the number is not consumed.  Numbers outside the 64-bit range wrap.
 word br_int
+    # (one that is all in the buffer, at once)
+    dup 8 + @ over 16 + @ + over dup 8 + @ swap 24 + @ + __br_int_at
+    dup if
+        rot dup 8 + @ rot swap - swap 16 + swap ! 1 ret
+    end
+    2drop
     br_skip_space
     0 0 0 with br negative n digits in
         br @ br_peek 45 == if br @ br_getc drop negative 1 ! end

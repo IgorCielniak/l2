@@ -147,31 +147,104 @@ word strbuf_reserve
     end
 end
 
+#__sb_put [*, sb:ptr, addr:ptr | len:int] -> [* | done:flag]
+# Appends the bytes when the buffer has room for them.
+:asm __sb_put [*, sb:ptr:rdi, addr:ptr:rsi | len:int:rcx] -> [* | done:flag:rax] {
+    mov rdx, [rdi + 8]
+    lea r8, [rdx + rcx]
+    xor eax, eax
+    test rcx, rcx
+    js .done
+    cmp r8, [rdi + 16]
+    jg .done
+    mov [rdi + 8], r8
+    add rdx, [rdi]
+    inc eax
+    cmp rcx, 16
+    jb .short
+    ; 16 bytes at a time, the last ones again with some before them
+    movdqu xmm1, [rsi + rcx - 16]
+    lea r9, [rdx + rcx - 16]
+.block:
+    movdqu xmm0, [rsi]
+    movdqu [rdx], xmm0
+    add rsi, 16
+    add rdx, 16
+    cmp rdx, r9
+    jb .block
+    movdqu [r9], xmm1
+    jmp .done
+.short:
+    cmp ecx, 8
+    jb .few
+    mov r8, [rsi]
+    mov r9, [rsi + rcx - 8]
+    mov [rdx], r8
+    mov [rdx + rcx - 8], r9
+    jmp .done
+.few:
+    test ecx, ecx
+    jz .done
+    cmp ecx, 4
+    jb .byte
+    mov r8d, [rsi]
+    mov r9d, [rsi + rcx - 4]
+    mov [rdx], r8d
+    mov [rdx + rcx - 4], r9d
+    jmp .done
+.byte:
+    movzx r8d, byte [rsi]
+    mov [rdx], r8b
+    inc rsi
+    inc rdx
+    dec ecx
+    jnz .byte
+.done:
+}
+;
+
+#__sb_put_char [*, sb:ptr | byte:byte] -> [* | done:flag]
+# Appends the byte when the buffer has room for it.
+:asm __sb_put_char [*, sb:ptr:rdi | byte:byte:rsi] -> [* | done:flag:rax] {
+    mov rdx, [rdi + 8]
+    xor eax, eax
+    cmp rdx, [rdi + 16]
+    jge .done
+    mov rcx, [rdi]
+    mov [rcx + rdx], sil
+    inc qword [rdi + 8]
+    inc eax
+.done:
+}
+;
+
 #strbuf_append [*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
 # Appends the len bytes at addr (which may be inside the buffer), growing
 # the buffer as needed.
 word strbuf_append
-    with sb src n in
-        sb @ strbuf_data
-        sb @ n @ strbuf_reserve
+    let sb src n in
+ifndef __L2_CHECK_MEMORY
+        # (else memcpy below checks the source)
+        sb src n __sb_put if sb ret end
+endif
+        sb strbuf_data
+        sb n strbuf_reserve
         # a source inside the buffer follows it when it moved
-        over sb @ strbuf_data != if
-            src @ 2 pick - dup sb @ strbuf_len u< if sb @ strbuf_data + src swap ! else drop end
+        over sb strbuf_data != if
+            src 2 pick - dup sb strbuf_len u< if sb strbuf_data + src! else drop end
         end
         nip
-        dup strbuf_data over strbuf_len + src @ n @ memcpy 2drop
-        dup 8 + over strbuf_len n @ + !
+        dup strbuf_data over strbuf_len + src n memcpy 2drop
+        dup 8 + over strbuf_len n + !
     end
 end
 
 #strbuf_append_char [*, sb:ptr | byte:byte] -> [* | sb:ptr]
 # Appends one byte, growing the buffer as needed.
 word strbuf_append_char
-    with sb c in
-        sb @ 1 strbuf_reserve
-        dup strbuf_data over strbuf_len + c @ c!
-        dup 8 + over strbuf_len 1 + !
-    end
+    2dup __sb_put_char if drop ret end
+    swap 1 strbuf_reserve
+    dup rot __sb_put_char drop
 end
 
 # Appends a non-negative n in decimal.

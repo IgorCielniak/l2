@@ -719,6 +719,231 @@ word __f_scaled
     end
 end
 
+#__f_pow5 [* | n:int] -> [* | p:int]
+# 5^n for an n from 0 to 27 (the powers one cell holds).
+:asm __f_pow5 [* | n:int:rcx] -> [* | p:int:rax] {
+    lea rax, [rel .powers]
+    mov rax, [rax + rcx*8]
+    jmp .end
+.powers:
+    dq 1, 5, 25, 125
+    dq 625, 3125, 15625, 78125
+    dq 390625, 1953125, 9765625, 48828125
+    dq 244140625, 1220703125, 6103515625, 30517578125
+    dq 152587890625, 762939453125, 3814697265625, 19073486328125
+    dq 95367431640625, 476837158203125, 2384185791015625, 11920928955078125
+    dq 59604644775390625, 298023223876953125, 1490116119384765625, 7450580596923828125
+.end:
+}
+;
+
+#__f_dec [*, x, s:int | pow5:int] -> [*, d:int | rest:int]
+# |x| * 10^s for an s from -27 to 27 (pow5 is 5^|s|), exactly: d is it
+# rounded down, rest what is cut off: 0 nothing, 1 below a half, 2 a half,
+# 3 more; -1 when d would not be below 2^63.
+:asm __f_dec [*, x:rax, s:int:r8 | pow5:int:r9] -> [*, d:int:rax | rest:int:r10] {
+    ; |x| = r11 * 2^rcx
+    mov rcx, rax
+    shr rcx, 52
+    mov r11, 4503599627370495
+    and r11, rax
+    and ecx, 2047
+    jz .small
+    bts r11, 52
+    dec ecx
+.small:
+    sub rcx, 1074
+    add rcx, r8                    ; (10^s is 5^s * 2^s)
+    test r8, r8
+    js .divided
+    ; the mantissa times 5^s, then the shift
+    mov rax, r11
+    mul r9
+    test rcx, rcx
+    js .down
+    ; up: an integer
+    test rdx, rdx
+    jnz .large
+    test rax, rax
+    jz .exact
+    bsr r9, rax
+    add r9, rcx
+    cmp r9, 62
+    ja .large
+    shl rax, cl
+.exact:
+    xor r10d, r10d
+    jmp .done
+.down:
+    neg rcx
+    cmp rcx, 127
+    ja .tiny
+    ; the bit under the cut, and those below it
+    xor r10d, r10d
+    cmp ecx, 64
+    ja .high
+    je .word
+    mov r8, rax
+    shrd rax, rdx, cl
+    shr rdx, cl
+    jnz .large
+    neg ecx
+    shl r8, cl                     ; what is cut off, at the top of a cell
+    jmp .rest
+.word:
+    mov r8, rax
+    mov rax, rdx
+    jmp .rest
+.high:
+    mov r8, rdx
+    neg ecx
+    shl r8, cl
+    neg ecx
+    test rax, rax
+    setnz r10b
+    or r8, r10                     ; (its last bit is free: not 64 are cut)
+    mov rax, rdx
+    shr rax, cl
+.rest:
+    ; r8 against a half
+    test rax, rax
+    js .large
+    xor r10d, r10d
+    test r8, r8
+    jz .done
+    mov r10d, 1
+    jns .done
+    add r8, r8
+    mov r10d, 2
+    jz .done
+    mov r10d, 3
+    jmp .done
+.tiny:
+    ; below 2^-10 (the product is below 2^117)
+    or rdx, rax
+    xor eax, eax
+    xor r10d, r10d
+    test rdx, rdx
+    setnz r10b
+    jmp .done
+.divided:
+    ; the mantissa, shifted up or not, by 5^-s, then a shift down
+    xor edx, edx
+    mov rax, r11
+    xor r8d, r8d
+    test rcx, rcx
+    js .by
+    cmp rcx, 63
+    ja .large
+    mov r10, rcx
+    shld rdx, rax, cl
+    shl rax, cl
+.by:
+    cmp rdx, r9
+    jae .large
+    div r9
+    test rax, rax
+    js .large
+    test rcx, rcx
+    js .and_down
+    ; the remainder against a half of 5^-s (which is odd: no tie)
+    xor r10d, r10d
+    test rdx, rdx
+    jz .done
+    add rdx, rdx
+    mov r10d, 1
+    cmp rdx, r9
+    jb .done
+    mov r10d, 3
+    jmp .done
+.and_down:
+    neg rcx
+    cmp rcx, 63
+    ja .under
+    mov r8, rax
+    shr rax, cl
+    neg ecx
+    shl r8, cl
+    test rdx, rdx
+    setnz dl
+    movzx edx, dl
+    or r8, rdx                     ; (its last bit is free)
+    jmp .rest
+.under:
+    ; below a half: the quotient is below 2^53
+    or rdx, rax
+    xor eax, eax
+    xor r10d, r10d
+    test rdx, rdx
+    setnz r10b
+    jmp .done
+.large:
+    mov r10, -1
+.done:
+}
+;
+
+#__f_near [*, x | s:int] -> [* | d:int]
+# |x| * 10^s rounded to an integer (to the nearest, a tie to the even
+# one), or -1 when s or the integer is too large for __f_dec.
+word __f_near
+    dup 27 + 54 u> if 2drop -1 ret end
+    dup abs __f_pow5 __f_dec
+    dup 2 < if 0 < if drop -1 end ret end
+    2 == if dup 1 band + else 1 + end
+end
+
+#__f_digits [*, state:ptr, d:int | frac:int] -> [*]
+# __f_render for the number d.
+:asm __f_digits [*, state:ptr:rdi, d:int:rax | frac:int:rcx] -> [*] {
+    mov rsi, [rdi]
+    xor r8d, r8d                   ; the digits put
+    mov r9, 0xcccccccccccccccd
+.digit:
+    cmp r8, rcx
+    jne .no_point
+    test rcx, rcx
+    jz .no_point
+    dec rsi
+    mov byte [rsi], '.'
+.no_point:
+    mov r10, rax
+    mul r9
+    shr rdx, 3                     ; divided by 10
+    lea r11, [rdx + rdx*4]
+    add r11, r11
+    sub r10, r11
+    add r10d, 48
+    dec rsi
+    mov [rsi], r10b
+    inc r8
+    mov rax, rdx
+    test rax, rax
+    jnz .digit
+    cmp r8, rcx
+    jle .digit
+    mov [rdi], rsi
+    mov [rdi + 16], r8
+    mov [rdi + 24], rcx
+}
+;
+
+#__f_put_scaled [*, x, s:int | frac:int] -> [*]
+# Puts |x| * 10^s, rounded to an integer, as the text, with a point before
+# the last frac digits.
+word __f_put_scaled
+    let x s frac in
+        x s __f_near let d in
+            d 0 < if
+                x s __f_scaled
+                frac __f_render
+            else
+                __f_state d frac __f_digits
+            end
+        end
+    end
+end
+
 #__f_put [* | byte] -> [*]
 # Puts a byte before the text.
 word __f_put
@@ -804,8 +1029,7 @@ word f>str_f
     with x p in
         __f_begin
         x @ __f_special not if
-            x @ p @ __f_scaled
-            p @ __f_render
+            x @ p @ p @ __f_put_scaled
         end
         x @ __f_text_of
     end
@@ -831,6 +1055,16 @@ word __f_log10_est
     78913 * 18 sar
 end
 
+#__f_append_exp [* | e:int] -> [*]
+# Puts the exponent after the text: e, a sign and at least two digits.
+word __f_append_exp
+    101 __f_append
+    dup 0 < if 45 else 43 end __f_append
+    abs
+    dup 100 >= if dup 100 / 48 + __f_append 100 % end
+    dup 10 / 48 + __f_append 10 % 48 + __f_append
+end
+
 #f>str_e [*, xf:float | prec] -> [*, addr | len]
 # The double as C's printf("%.*e") writes it: one digit, then prec (0 to
 # 40) after the point, then e and the exponent (a sign and at least two
@@ -844,8 +1078,7 @@ word f>str_e
             with e in
                 begin
                     __f_begin
-                    x @ p @ e @ - __f_scaled
-                    p @ __f_render
+                    x @ p @ e @ - p @ __f_put_scaled
                     __f_state 16 + @ p @ 1 + > if
                         e e @ 1 + ! continue
                     end
@@ -855,11 +1088,7 @@ word f>str_e
                     break
                 again
                 __f_state 40 + e @ !
-                101 __f_append
-                e @ 0 < if 45 else 43 end __f_append
-                e @ abs
-                dup 100 >= if dup 100 / 48 + __f_append 100 % end
-                dup 10 / 48 + __f_append 10 % 48 + __f_append
+                e @ __f_append_exp
             end
         end
         x @ __f_text_of
@@ -905,6 +1134,89 @@ word f>str_g
     end
 end
 
+#__f_short_at [*, x, p:int | e:int] -> [*, d:int, e:int | flag:flag]
+# |x|, not 0, rounded to p digits after the first as f>str_e does it: the
+# digits as an integer, the decimal exponent (e: that or a smaller one near
+# it), and whether they read back as |x|; -1 for one that __f_near or __fp_near does not
+# take.
+word __f_short_at
+    let x p e in
+        10 p for 10 * end let above in
+            begin
+                x p e - __f_near let d in
+                    d 0 < if 0 e -1 ret end
+                    d above >= if e 1 + e! continue end
+                    d 10 * above < if e 1 - e! continue end
+                    x 0x7fffffffffffffff band x!
+                    d e p - __fp_near let bits in
+                        bits 0 < if 0 e -1 ret end
+                        bits x == if d e 1 ret end
+                    end
+                    # (a power of 2 has a nearer neighbour below than above:
+                    # the next number up may do)
+                    x 4503599627370495 band if 0 e 0 ret end
+                    d 1 + e d 1 + e p - __fp_near x == ret
+                end
+            again
+        end
+    end
+end
+
+#__f_shortest [* | x] -> [*, d:int, p:int | e:int]
+# The fewest digits with which x reads back, as an integer, how many come
+# after the first, and the decimal exponent; p is -1 when __f_short_at
+# cannot tell.
+word __f_shortest
+    dup 0x7fffffffffffffff band 0 == if drop 0 0 0 ret end
+    dup __f_log10_est 0 0 0 16
+    let x e d de lo hi in
+        # (more digits are never worse, and 16 after the first do)
+        while lo hi <= do
+            lo hi + 2 / let p in
+                x p e __f_short_at let dp ep ok in
+                    ok 0 < if 0 -1 0 ret end
+                    ok if dp d! ep de! p 1 - hi! else p 1 + lo! end
+                end
+            end
+        end
+        d lo de
+    end
+end
+
+#__f_short_slow [* | x:float] -> [*]
+# The text of f>str_short for a number above 0 that __f_shortest does not
+# take (whose exponent is past the ones written without it).
+word __f_short_slow
+    let x in
+        x as int 4503599627370495 band if
+            # (as in __f_shortest)
+            0 16 let lo hi in
+                while lo hi < do
+                    lo hi + 2 / let p in
+                        x p f>str_e str>float drop x f== if p hi! else p 1 + lo! end
+                    end
+                end
+                x lo f>str_e 2drop
+            end
+            ret
+        end
+        0
+        begin
+            x over f>str_e str>float drop x f== if break end
+            # (the next number up, as in __f_short_at)
+            __f_state 40 + @ let e in
+                __f_begin
+                x over e - __f_scaled __f_inc
+                dup __f_render
+                e __f_append_exp
+            end
+            x __f_text_of str>float drop x f== if break end
+            1 +
+        again
+        drop
+    end
+end
+
 #f>str_short [* | xf:float] -> [*, addr | len]
 # The shortest text that reads back as the same double, as Python's repr
 # writes it: fixed, with at least one digit after the point, for a
@@ -913,23 +1225,24 @@ end
 # buffer of f>str_f.
 word f>str_short
     dup fnan? over finf? or if 6 f>str_g ret end
-    with x in
-        # the fewest digits after the first that read back as x
-        0
-        begin
-            x @ over f>str_e
-            str>float drop x @ f== if break end
-            1 +
-        again
-        __f_state 40 + @
-        with p e in
-            e @ -4 < e @ 15 > or if
-                x @ p @ f>str_e
+    dup __f_shortest
+    let x d p e in
+        p 0 < if
+            x fabs __f_short_slow
+        else
+            __f_begin
+            e -4 < e 15 > or if
+                __f_state d p __f_digits
+                e __f_append_exp
+            elif p e > if
+                __f_state d p e - __f_digits
             else
-                x @ p @ e @ - 0 max f>str_f
-                p @ e @ - 0 <= if 46 __f_append 48 __f_append 2 + end
+                e p - for d 10 * d! end
+                __f_state d 0 __f_digits
+                46 __f_append 48 __f_append
             end
         end
+        x __f_text_of
     end
 end
 
@@ -1199,15 +1512,177 @@ word __fp_load
     __fp_m 1000000000 rot 1000000000 % __fp_mul_add
 end
 
-#__fp_exact [*, n | exp10] -> [* | xf:float]
-# n * 10^exp10 for an n below 2^53 and an exp10 from -22 to 22: both are
-# doubles without rounding, so one operation rounds correctly.
-word __fp_exact
-    dup abs 1.0 swap for 10.0 f* end
-    let n x p:float in
-        n int>float p x 0 < if f/ else f* end
-    end
+#__fp_scaled [*, w:int, e:int | pow5:int] -> [* | bits:int]
+# The double nearest to w * 10^e (a tie to the even one) for a w that is
+# not 0 and an e from -27 to 27 (pow5 is 5^|e|): exactly, as w * 5^e fits
+# two cells, and a quotient by 5^-e has 63 bits and its remainder.
+:asm __fp_scaled [*, w:int:rax, e:int:r8 | pow5:int:r9] -> [* | bits:int:rax] {
+    test r8, r8
+    js .divided
+    mul r9
+    xor r10d, r10d                 ; nonzero: something below the bits kept
+    test rdx, rdx
+    jz .bits
+    bsr rcx, rdx
+    inc ecx                        ; the bits above one cell
+    mov r10, rax
+    shrd rax, rdx, cl
+    add r8, rcx
+    neg ecx
+    test ecx, 63
+    jz .bits                       ; (64: all of the low cell)
+    shl r10, cl
+    jmp .bits
+.divided:
+    bsr rcx, rax
+    xor ecx, 63
+    shl rax, cl
+    sub r8, rcx
+    bsr rcx, r9
+    xor ecx, 63
+    shl r9, cl
+    lea r8, [r8 + rcx - 63]
+    mov rdx, rax
+    shr rdx, 1
+    shl rax, 63
+    div r9
+    mov r10, rdx
+.bits:
+    ; rax * 2^r8: its highest bit to the top, 53 bits kept
+    bsr rcx, rax
+    xor ecx, 63
+    shl rax, cl
+    sub r8, rcx
+    mov rdx, rax
+    shr rax, 11
+    and edx, 2047
+    cmp edx, 1024
+    jb .kept
+    ja .up
+    test r10, r10
+    jnz .up
+    test al, 1
+    jz .kept
+.up:
+    inc rax                        ; (2^53: the next exponent, below)
+.kept:
+    add r8, 1085                   ; the exponent's field, less one
+    shl r8, 52
+    add rax, r8
+}
+;
+
+#__fp_near [*, w:int | e:int] -> [* | bits:int]
+# The double nearest to w * 10^e, or -1 when e is not from -27 to 27.
+word __fp_near
+    over 0 == if 2drop 0 ret end
+    dup 27 + 54 u> if 2drop -1 ret end
+    dup abs __f_pow5 __fp_scaled
 end
+
+#__fp_scan [*, p:ptr | n:int] -> [*, w:int, e:int | minus:int]
+# Reads a decimal number of up to 19 digits (zeros before them aside): its
+# digits as an integer, the power of ten and whether it has a '-'; minus is
+# -1 for any other text.
+:asm __fp_scan [*, p:ptr:rsi | n:int:rcx] -> [*, w:int:rax, e:int:r8 | minus:int:r9] {
+    xor eax, eax
+    xor r8d, r8d
+    xor r9d, r9d
+    test rcx, rcx
+    jle .other
+    add rcx, rsi                   ; the end
+    movzx edx, byte [rsi]
+    cmp edx, '-'
+    je .minus
+    cmp edx, '+'
+    jne .start
+    jmp .signed
+.minus:
+    inc r9d
+.signed:
+    inc rsi
+.start:
+    xor edi, edi                   ; the digits from the first that is not 0
+    xor r11d, r11d                 ; 1 after the point
+    mov r10, rsi
+.byte:
+    cmp rsi, rcx
+    jae .number
+    movzx edx, byte [rsi]
+    inc rsi
+    sub edx, 48
+    cmp edx, 10
+    jae .no_digit
+    sub r8, r11
+    lea rax, [rax + rax*4]
+    lea rax, [rdx + rax*2]
+    cmp rax, 1
+    sbb edi, -1                    ; one more, unless all are 0 so far
+    cmp edi, 19
+    jbe .byte
+    jmp .other
+.no_digit:
+    cmp edx, '.' - 48
+    jne .exponent
+    test r11d, r11d
+    jnz .other
+    inc r11d
+    jmp .byte
+.exponent:
+    or edx, 32                     ; ('e' - 48 is 53, 'E' - 48 is 21)
+    cmp edx, 53
+    jne .other
+    dec rsi
+    mov rdx, rsi
+    sub rdx, r10
+    cmp rdx, r11
+    jle .other                     ; no digit before it
+    inc rsi
+    cmp rsi, rcx
+    jae .other
+    xor edi, edi                   ; the exponent
+    xor r11d, r11d
+    movzx edx, byte [rsi]
+    cmp edx, '-'
+    je .below
+    cmp edx, '+'
+    jne .power
+    inc rsi
+    jmp .power
+.below:
+    inc r11d
+    inc rsi
+.power:
+    cmp rsi, rcx
+    jae .other
+.power_digit:
+    movzx edx, byte [rsi]
+    inc rsi
+    sub edx, 48
+    cmp edx, 10
+    jae .other
+    lea edi, [rdi + rdi*4]
+    lea edi, [rdx + rdi*2]
+    cmp edi, 100000
+    jae .other
+    cmp rsi, rcx
+    jb .power_digit
+    neg r11
+    xor rdi, r11
+    sub rdi, r11
+    add r8, rdi
+    jmp .done
+.number:
+    ; at least one digit
+    mov rdx, rsi
+    sub rdx, r10
+    cmp rdx, r11
+    jg .done
+.other:
+    mov r9, -1
+.done:
+}
+;
 
 #str>float [*, addr | len] -> [*, xf:float | ok]
 # The double nearest to the decimal number in the string (strtod's form:
@@ -1216,6 +1691,14 @@ end
 # rounded correctly, half to even; ok is 1.  Anything else, a space
 # included, leaves 0 0.  Past 800 significant digits the rest only round.
 word str>float
+    # most: up to 19 digits, and a power of ten from -27 to 27
+    2dup __fp_scan let w e minus in
+        minus 0 >= if
+            w e __fp_near let bits in
+                bits 0 >= if nip drop bits minus if 1 63 shl bor end as float 1 ret end
+            end
+        end
+    end
     0 0
     with p n i minus in
         n @ 0 == if 0 0 ret end
@@ -1284,10 +1767,6 @@ word str>float
             end
             scale @ eneg @ if ev @ neg else ev @ end +
             nsig @ 18 <= if
-                small @ 53 shr 0 == over abs 22 <= and if
-                    small @ swap __fp_exact
-                    minus @ if as int 1 63 shl bor as float end 1 ret
-                end
                 small @ __fp_load
             end
             minus @ nsig @ rot __fp_double

@@ -1425,3 +1425,39 @@ end
 .done:
 }
 ;
+
+#_digits_len [*, n | base:int] -> [* | digits:int]
+# How many digits the unsigned n has in the base (2 to 36; 0 has one).
+:asm _digits_len [*, n:rax | base:int:rsi] -> [* | digits:int:rcx] {
+    mov ecx, 1
+    cmp esi, 10
+    je .ten
+    cmp esi, 16
+    jne .divide
+    ; hexadecimal: by the highest bit
+    or rax, 1
+    bsr rcx, rax
+    shr ecx, 2
+    inc ecx
+    jmp .done
+.ten:
+    mov edx, 10
+.next:
+    cmp rax, rdx
+    jb .done
+    inc ecx
+    cmp ecx, 20            ; (10^20 is no cell)
+    je .done
+    lea rdx, [rdx + rdx*4]
+    add rdx, rdx
+    jmp .next
+.divide:
+    cmp rax, rsi
+    jb .done
+    xor edx, edx
+    div rsi
+    inc ecx
+    jmp .divide
+.done:
+}
+;

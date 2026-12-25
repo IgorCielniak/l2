@@ -36,8 +36,11 @@
 #   * + ? {n} {n,} {,m} {n,m}   repetition, greedy; followed by ? lazy
 #
 # Matching backtracks, as Python's does; a repetition whose part matches
-# nothing stops repeating.  A search gives up (finds nothing) after 50
-# million steps and 64 more for each byte of the text.  A pattern that
+# nothing stops repeating.  A search that takes long for its text notes the
+# choices that failed and takes none twice, so (a*)*b is no slower than
+# the text is long; with a look-around or a back-reference it cannot, and
+# gives up (finds nothing) after 50 million choices and 64 more for each
+# byte of the text.  A pattern that
 # would make over 100000 instructions (repetitions of repetitions) is
 # refused.  A compiled regex is not for two threads at once.
 
@@ -56,6 +59,7 @@ const REGEX_DOTALL 4
 # Instructions (3 cells: the operation and its two operands) and the nodes
 # of a parsed pattern share the numbers of the operations that match a byte
 # or a position.
+# (a choice's cell holds more: __re_note_ways)
 const __RE_CHAR 0
 const __RE_ANY 1
 const __RE_ANYNL 2
@@ -81,7 +85,7 @@ const __RE_GROUP 23
 const __RE_EMPTY 24
 const __RE_LOOK 25
 
-# A compiled regex (heap allocated, 10 cells):
+# A compiled regex (heap allocated, 10 cells and the matcher's):
 #   [re +  0]  the instructions
 #   [re +  8]  their number
 #   [re + 16]  the number of groups, the whole match (group 0) included
@@ -93,8 +97,8 @@ const __RE_LOOK 25
 #   [re + 56]  how a match can start: 0 anywhere, 1 with the byte at
 #              [re + 64], 2 at the start of a line, 3 at the start only
 #
-# The compiler's and the matcher's state are the program's cells (the
-# matcher's static: -O3 keeps them in place), so once threads run,
+# The compiler's state are the program's cells, and so are a few of the
+# matcher's, so once threads run,
 # regex_compile and regex_search_from take a lock: threads compile and
 # search one at a time (each with regexes of its own: a regex keeps its
 # captures).  The last error (regex_error) is each thread's.
@@ -116,29 +120,47 @@ global __re_nprog
 global __re_cap
 global __re_set
 
-global __rx_prog
-global __rx_caps
-global __rx_ncaps
-global __rx_stk
-global __rx_scap
-global __rx_top
-global __rx_t
+# The matcher's state is in the cells after a regex's own (its instructions,
+# captures and stack are the cells above; __rx is the regex):
+#   [re +  80]  the position in the text
+#   [re +  88]  the next instruction's number
+#   [re +  96]  the entries on the backtracking stack
+#   [re + 104]  where a look-around's entries start
+#   [re + 112]  the window: a byte at p, 0 <= p - lo < size, is at this + p
+#   [re + 120]  lo
+#   [re + 128]  size
+#   [re + 136]  the length of the text
+#   [re + 144]  the steps taken (choices), and when to stop for them
+#   [re + 152]    (see __rx_memo)
+#   [re + 160]  the bits of the choices taken (see __rx_memo; 0: none)
+#   [re + 168]  the position of the first of them
+#   [re + 176]  how many repetitions check their progress
+#   [re + 184]  the steps after which a search gives up
+#   [re + 192]  the size of the bits in bytes
+#   [re + 200]  where the match being tried starts (-1: in a look-around)
+global __rx
+inline word __rx_sp __rx @ 80 + end
+inline word __rx_pc __rx @ 88 + end
+inline word __rx_top __rx @ 96 + end
+inline word __rx_floor __rx @ 104 + end
+inline word __rx_t __rx @ 112 + end
+inline word __rx_lo __rx @ 120 + end
+inline word __rx_size __rx @ 128 + end
+inline word __rx_n __rx @ 136 + end
+inline word __rx_steps __rx @ 144 + end
+inline word __rx_event __rx @ 152 + end
+inline word __rx_seen __rx @ 160 + end
+inline word __rx_prog __rx @ end
+inline word __rx_caps __rx @ 32 + end
+inline word __rx_limit __rx @ 184 + end
+inline word __rx_seen_size __rx @ 192 + end
+inline word __rx_start __rx @ 200 + end
+const __RX_SIZE 208
 # The text in chunks (0 for contiguous text): 3 cells a chunk (where it starts in
 # the text, its address, its length), their number, the one found last.
-# The matcher reads a byte straight (the bytes of contiguous text) when the
-# position is under __rx_nf (ahead) or over __rx_pf (behind); with chunks
-# neither holds, and __rx_slow looks the chunk up.
-global __rx_nf
-global __rx_pf
 global __rx_ch
 global __rx_cn
 global __rx_ci
-global __rx_n
-global __rx_pc
-global __rx_sp
-global __rx_steps
-global __rx_limit
-global __rx_floor
 
 #regex_error [*] -> [*, addr:ptr | len:int]
 # Why the last regex_compile failed (an empty string when it did not).
@@ -822,6 +844,42 @@ word __re_start_kind
     end
 end
 
+#__re_way [* | pc:int] -> [* | b:int]
+# The one byte the instructions from pc on can start with, plus 1, or 0.
+word __re_way
+    begin
+        dup __re_ins dup @ match
+            [__RE_SAVE] => drop 1 +
+            [__RE_JMP] => nip 8 + @
+            [__RE_CHAR] => nip 8 + @ 1 + ret
+            [_] => 2drop 0 ret
+        end
+    again
+end
+
+#__re_note_ways [*] -> [*]
+# Notes at each choice the bytes its two ways start with, in the upper half
+# of the operation's cell (16 bits each).
+word __re_note_ways
+    __re_nprog @ upto
+        dup __re_ins let i ins in
+            ins @ __RE_SPLIT == if
+                ins 4 + ins 8 + @ __re_way ins 16 + @ __re_way 16 shl bor u32!
+            end
+        end
+    end
+    # (a loop's jump back to its choice is that choice)
+    __re_nprog @ upto
+        __re_ins let ins in
+            ins @ __RE_JMP == if
+                ins 8 + @ __re_ins let to in
+                    to u32@ __RE_SPLIT == if ins to 24 memcpy 2drop end
+                end
+            end
+        end
+    end
+end
+
 #regex_compile [*, pattern:ptr, pattern_len:int | flags:int] -> [* | re:ptr]
 # Compiles a pattern; flags: REGEX_ICASE, REGEX_MULTILINE, REGEX_DOTALL
 # (or 0).  The result is 0 when the pattern is wrong (regex_error says
@@ -857,7 +915,7 @@ word __regex_compile
         end drop
         __re_prog @ hfree 0 ret
     end
-    80 halloc
+    __RX_SIZE halloc
     dup __re_prog @ !
     dup 8 + __re_nprog @ !
     dup 16 + __re_ng @ !
@@ -867,6 +925,7 @@ word __regex_compile
     dup 40 + 256 16 * halloc !
     dup 72 + 0 !
     dup __re_start_kind
+    __re_note_ways
 end
 
 #regex_free [* | re:ptr] -> [*]
@@ -900,19 +959,27 @@ end
 #  Matching
 # ---------------------------------------------------------------------------
 
+#__rx_grow [*] -> [* | ok:flag]
+# Makes room on the backtracking stack (0: no memory).
+word __rx_grow
+    __rx @ 40 + @ __rx @ 48 + @ 32 * hrealloc
+    dup 0 == if ret end
+    __rx @ 40 + swap !
+    __rx @ 48 + dup @ 2 * !
+    1
+end
+
 #__rx_push [*, x:int | y:int] -> [*]
 # Pushes an entry on the backtracking stack.
 word __rx_push
-    __rx_top @ __rx_scap @ >= if
-        __rx_stk @ __rx_scap @ 2 * 16 * hrealloc
-        # (no memory: the search ends, as when out of steps)
-        dup 0 == if drop 2drop __rx_limit @ __rx_steps! ret end
-        __rx_stk!
-        __rx_scap dup @ 2 * !
+    let x y in
+        __rx_top @ __rx @ 48 + @ >= if
+            # (no memory: the search ends, as when out of steps)
+            __rx_grow not if __rx_steps __rx_limit ! ret end
+        end
+        __rx @ 40 + @ __rx_top @ 16 * + dup x ! 8 + y !
+        __rx_top 1 +!
     end
-    __rx_top @ 16 * __rx_stk @ +
-    tuck 8 + swap ! swap !
-    __rx_top dup @ 1 + !
 end
 
 #__rx_cent [* | pos:int] -> [* | entry:ptr]
@@ -956,15 +1023,11 @@ end
 
 #__rx_cur [*] -> [* | c:int]
 # The byte at the position, -1 at the end.
-word __rx_cur
-    __rx_sp @ dup __rx_nf @ < if __rx_t @ + c@ else __rx_slow end
-end
+word __rx_cur __rx_sp @ __rx_slow end
 
 #__rx_prev [*] -> [* | c:int]
 # The byte before the position, -1 at the start.
-word __rx_prev
-    __rx_sp @ dup __rx_pf @ > if 1 - __rx_t @ + c@ else 1 - __rx_slow end
-end
+word __rx_prev __rx_sp @ 1 - __rx_slow end
 
 #__rx_adv [* | ok:flag] -> [* | r:int]
 # A byte matched (1, on to the next instruction and byte) or not (0).
@@ -1009,7 +1072,7 @@ word __rx_bref
 end
 
 #__rx_step [*] -> [* | r:int]
-# Runs an instruction: 0 it failed, 1 go on, 2 the regex matched.
+# Runs an instruction that __rx_run left: 0 it failed, 1 go on.
 word __rx_step
     __rx_prog @ __rx_pc @ 24 * +
     dup 8 + @ over 16 + @ rot @
@@ -1019,13 +1082,6 @@ word __rx_step
             [__RE_ANY] => __rx_cur dup 0 >= swap 10 != and __rx_adv
             [__RE_ANYNL] => __rx_cur 0 >= __rx_adv
             [__RE_CLASS] => __rx_cur dup 0 >= if a + c@ else drop 0 end __rx_adv
-            [__RE_SPLIT] => b __rx_sp @ __rx_push a __rx_pc! 1
-            [__RE_JMP] => a __rx_pc! 1
-            [__RE_SAVE] =>
-                a 1 + neg __rx_caps @ a 8 * + @ __rx_push
-                __rx_caps @ a 8 * + __rx_sp @ !
-                1 __rx_zw
-            [__RE_MATCH] => 2
             [__RE_BOL] => __rx_sp @ 0 == a if __rx_prev 10 == or end __rx_zw
             [__RE_EOL] =>
                 __rx_sp @ __rx_n @ == if
@@ -1036,19 +1092,179 @@ word __rx_step
                 __rx_zw
             [__RE_WORDB] => __rx_prev __re_isword __rx_cur __re_isword != __rx_zw
             [__RE_NWORDB] => __rx_prev __re_isword __rx_cur __re_isword == __rx_zw
-            [__RE_STRBEG] => __rx_sp @ 0 == __rx_zw
-            [__RE_STREND] => __rx_sp @ __rx_n @ == __rx_zw
             [__RE_LOOKI] => a b __rx_look
-            [__RE_LOOKEND] => 3
             [__RE_BREF] => a b __rx_bref
-            [__RE_PROGRESS] =>
-                __rx_caps @ a 8 * + @ __rx_sp @ != if
-                    __rx_pc dup @ 1 + !
-                else
-                    b __rx_pc!
-                end
-                1
             [_] => 0
+        end
+    end
+end
+
+#__rx_leave [*, re:ptr, sp:int, ins:ptr, top:ptr, steps:int | r:int] -> [* | r:int]
+# Puts __rx_run's state back in the regex and leaves r.
+word __rx_leave
+    let re sp ins top steps r in
+        re 80 + sp !
+        re 88 + ins re @ - 24 / !
+        re 96 + top re 40 + @ - 16 / !
+        re 144 + steps !
+        r
+    end
+end
+
+#__rx_seen? [*, re:ptr, sp:int | ins:ptr] -> [* | flag:flag]
+# Notes the choice at ins with the position sp in the bits of __rx_memo: 1 when
+# it was noted before.
+word __rx_seen?
+    let re sp ins in
+        sp re 168 + @ - re 8 + @ * ins re @ - 24 / +
+        # a bit more for each repetition that checks its progress: whether it
+        # has taken something
+        re 176 + @ let regs in
+            regs if
+                re 32 + @ re 16 + @ 16 * + let cells_ in
+                    begin
+                        2 * cells_ @ sp != if 1 + end
+                        cells_ 8 + cells_!
+                        regs 1 - regs!
+                        regs 0 == if break end
+                    again
+                end
+            end
+        end
+        let bit in
+            re 160 + @ bit 6 shr 8 * + 1 bit 63 band shl let cell mask in
+                cell @ mask band if 1 ret end
+                cell cell @ mask bor !
+                0
+            end
+        end
+    end
+end
+wrapping
+
+#__rx_run [* | re:ptr] -> [* | r:int]
+# Runs the instructions from the state's, going back to the last choice when
+# one fails, until: 0 no choice is left, 2 the regex matched, 3 a look-around's
+# end, 4 an instruction for __rx_step (a look-around, a back-reference, or
+# bytes outside the window), 5 the stack is full, 6 __rx_event's steps are
+# done.
+word __rx_run
+    dup @ over 32 + @ 2 pick 112 + @ 3 pick 120 + @ 4 pick 128 + @
+    5 pick 40 + @ 6 pick 80 + @ 7 pick 144 + @ 0 0 0 0 0 0
+    # (one let for all: without -O3 a name of an outer one takes longer)
+    let re prog caps text lo size stk sp steps ins top floor_ full op c in
+        prog re 88 + @ 24 * + ins!
+        stk re 96 + @ 16 * + top!
+        stk re 104 + @ 16 * + floor_!
+        stk re 48 + @ 16 * + full!
+        begin
+            ins u32@ op!
+            op __RE_CLASS <= if
+                # an instruction that takes a byte
+                sp lo - size u< if
+                    text sp + c@ c!
+                    op __RE_CHAR == if c ins 8 + @ ==
+                    elif op __RE_CLASS == if ins 8 + @ c + c@
+                    elif op __RE_ANY == if c 10 !=
+                    else 1 end
+                    if sp 1 + sp! ins 24 + ins! continue end
+                elif sp re 136 + @ < if
+                    re sp ins top steps 4 __rx_leave ret
+                end
+            elif op __RE_SPLIT == if
+                top full u>= if re sp ins top steps 5 __rx_leave ret end
+                steps re 152 + @ >= if re sp ins top steps 6 __rx_leave ret end
+                steps 1 + steps!
+                re 160 + @ if re sp ins __rx_seen? else 0 end not if
+                    # a way that starts with another byte than the one here is
+                    # none
+                    ins 4 + u32@ op!
+                    op if
+                        sp lo - size u< if
+                            text sp + c@ 1 + c!
+                            op 65535 band if
+                                op 65535 band c != if prog ins 16 + @ 24 * + ins! continue end
+                            end
+                            op 16 shr if
+                                op 16 shr c != if prog ins 8 + @ 24 * + ins! continue end
+                            end
+                        end
+                    end
+                    top ins 16 + @ ! top 8 + sp ! top 16 + top!
+                    prog ins 8 + @ 24 * + ins!
+                    continue
+                end
+            elif op __RE_SAVE == if
+                top full u>= if re sp ins top steps 5 __rx_leave ret end
+                ins 8 + @ op!
+                top op 1 + neg ! top 8 + op 8 * caps + @ ! top 16 + top!
+                op 8 * caps + sp !
+                ins 24 + ins! continue
+            elif op __RE_JMP == if
+                prog ins 8 + @ 24 * + ins! continue
+            elif op __RE_MATCH == if
+                re sp ins top steps 2 __rx_leave ret
+            elif op __RE_LOOKEND == if
+                re sp ins top steps 3 __rx_leave ret
+            elif op __RE_PROGRESS == if
+                caps ins 8 + @ 8 * + @ sp != if ins 24 + else prog ins 16 + @ 24 * + end
+                ins! continue
+            elif op __RE_STRBEG == if
+                sp 0 == if ins 24 + ins! continue end
+            elif op __RE_STREND == if
+                sp re 136 + @ == if ins 24 + ins! continue end
+            elif op __RE_BOL == if
+                sp 0 == if ins 24 + ins! continue end
+                ins 8 + @ if
+                    sp 1 - lo - size u>= if re sp ins top steps 4 __rx_leave ret end
+                    text sp + 1 - c@ 10 == if ins 24 + ins! continue end
+                end
+            elif op __RE_WORDB == op __RE_NWORDB == or if
+                sp lo <= sp lo - size >= or if re sp ins top steps 4 __rx_leave ret end
+                text sp + c@ __re_isword text sp + 1 - c@ __re_isword == op __RE_WORDB == != if
+                    ins 24 + ins! continue
+                end
+            elif op __RE_EOL == if
+                sp re 136 + @ == if ins 24 + ins! continue end
+                ins 8 + @ sp 1 + re 136 + @ == or if
+                    sp lo - size u>= if re sp ins top steps 4 __rx_leave ret end
+                    text sp + c@ 10 == if ins 24 + ins! continue end
+                end
+            else
+                re sp ins top steps 4 __rx_leave ret
+            end
+            # it failed: back to the last choice, the captures made since undone
+            begin
+                top floor_ u<= if
+                    # none is left: on to the next start, when a match can start
+                    # anywhere or with a byte of a set
+                    re __rx_next_start sp!
+                    sp 0 < if re sp ins top steps 0 __rx_leave ret end
+                    prog ins! break
+                end
+                top 16 - top!
+                top @ op!
+                op 0 >= if prog op 24 * + ins! top 8 + @ sp! break end
+                caps op 1 + neg 8 * + top 8 + @ !
+            again
+        again
+    end
+end
+
+#__rx_next_start [* | re:ptr] -> [* | start:int]
+# The next position of the window where a match can start, noted as the one
+# tried, for a regex that can start anywhere or with a byte of its set; -1
+# when there is none in the window, or in a look-around.
+word __rx_next_start
+    let re in
+        re 200 + @ re 56 + @ re 120 + @ re 128 + @ +
+        let p kind end_ in
+            p 0 < kind 3 band or if -1 ret end
+            p 1 +
+            kind if re 112 + @ end_ re 72 + @ 3 pick __re_set_skip nip end
+            dup end_ < if dup re 200 + swap ! ret end
+            # (the ones up to the window's end are no starts)
+            drop re 200 + p end_ 1 - max ! -1
         end
     end
 end
@@ -1059,8 +1275,8 @@ end
 word __rx_unwind
     let t0 in
         while __rx_top @ t0 > do
-            __rx_top dup @ 1 - !
-            __rx_top @ 16 * __rx_stk @ + dup @ swap 8 + @
+            __rx_top -1 +!
+            __rx_top @ 16 * __rx @ 40 + @ + dup @ swap 8 + @
             over 0 < if
                 swap neg 1 - 8 * __rx_caps @ + swap !
             else
@@ -1070,22 +1286,69 @@ word __rx_unwind
     end
 end
 
-#__rx_sub [* | target:int] -> [* | found:flag]
-# Runs a look-around's instructions to its end (at the position target,
-# when that is not -1).
-word __rx_sub
+#__rx_memo [*] -> [* | ok:flag]
+# The search has taken many steps for its text: from here on it keeps a bit
+# for each choice (an instruction at a position) it takes, as one taken again
+# only fails again, so the steps are at most the instructions times the text.
+# Not for a regex with look-arounds or back-references, whose choices can
+# end in another way the next time; a repetition that checks its progress has
+# a bit more for whether it took something.  0 when the search is out of
+# steps.
+word __rx_memo
+    __rx_steps @ __rx_limit @ >= if 0 ret end
+    __rx_event __rx_limit @ !
+    __rx @ 24 + @ __rx @ 16 + @ 2 * - __rx @ 8 + @
+    let regs np in
+        regs 4 > if 1 ret end
+        0 while dup np < do
+            dup 24 * __rx_prog @ + @
+            dup __RE_LOOKI == swap __RE_BREF == or if drop 1 ret end
+            1 +
+        end drop
+        __rx_n @ __rx @ 168 + @ - 1 + np * regs shl 64 / 1 + 8 *
+        let size in
+            size 0 <= size 67108864 > or if 1 ret end
+            size alloc __rx_seen swap !
+            __rx @ 176 + regs !
+            __rx_seen_size size !
+        end
+        1
+    end
+end
+
+#__rx_window [*] -> [*]
+# Puts the window over the chunk of the position.
+word __rx_window
+    __rx_ch @ 0 == if ret end
+    __rx_sp @ dup 0 < over __rx_n @ >= or if drop ret end
+    __rx_cent let e in
+        __rx_t e 8 + @ e @ - !
+        __rx_lo e @ !
+        __rx_size e 16 + @ !
+    end
+end
+
+#__rx_go [* | target:int] -> [* | found:flag]
+# Runs instructions to a match, or to the end of a look-around's (at the
+# position target, when that is not -1).
+word __rx_go
     let target in
         begin
-            __rx_steps dup @ 1 + !
-            __rx_steps @ __rx_limit @ > if 0 ret end
-            __rx_step
-            dup 1 == if
-                drop
-            else
-                3 == if
+            __rx @ __rx_run let r in
+                r 0 == if 0 ret end
+                r 2 == if 1 ret end
+                r 3 == if
                     target 0 < __rx_sp @ target == or if 1 ret end
+                    __rx_backtrack
+                elif r 5 == if
+                    __rx_grow
+                elif r 6 == if
+                    __rx_memo
+                else
+                    __rx_window
+                    __rx_step dup 0 == if drop __rx_backtrack end
                 end
-                __rx_backtrack not if 0 ret end
+                not if 0 ret end
             end
         again
     end
@@ -1097,20 +1360,21 @@ end
 word __rx_look
     dup 3 band swap 4 /
     let after kind w in
-        __rx_pc @ __rx_sp @ __rx_floor @ __rx_top @
-        let pc0 sp0 floor0 top0 in
+        __rx_pc @ __rx_sp @ __rx_floor @ __rx_top @ __rx_start @
+        let pc0 sp0 floor0 top0 start0 in
+            __rx_start -1 !
             sp0 kind 2 >= if w - end
             dup 0 < if
                 drop 0
             else
-                __rx_sp! pc0 1 + __rx_pc! top0 __rx_floor!
-                kind 2 >= if sp0 else -1 end __rx_sub
+                __rx_sp swap ! pc0 1 + __rx_pc swap ! top0 __rx_floor swap !
+                kind 2 >= if sp0 else -1 end __rx_go
             end
             top0 __rx_unwind
-            floor0 __rx_floor! sp0 __rx_sp!
+            start0 __rx_start swap ! floor0 __rx_floor swap ! sp0 __rx_sp swap !
             kind 1 band if not end
             if
-                after __rx_pc! 1
+                after __rx_pc swap ! 1
             else
                 0
             end
@@ -1124,32 +1388,25 @@ end
 word __rx_backtrack
     begin
         __rx_top @ __rx_floor @ <= if 0 ret end
-        __rx_top dup @ 1 - !
-        __rx_top @ 16 * __rx_stk @ + dup @ swap 8 + @
+        __rx_top -1 +!
+        __rx_top @ 16 * __rx @ 40 + @ + dup @ swap 8 + @
         over 0 < if
             swap neg 1 - 8 * __rx_caps @ + swap !
         else
-            __rx_sp! __rx_pc! 1 ret
+            __rx_sp swap ! __rx_pc swap ! 1 ret
         end
     again
 end
 
 #__rx_exec [* | start:int] -> [* | matched:flag]
-# Tries a match at the position.
+# Tries a match at the position (and maybe at some after it: __rx_start is
+# the last one tried).
 word __rx_exec
-    __rx_sp! 0 __rx_pc! 0 __rx_top! 0 __rx_floor!
-    __rx_ncaps @ for __rx_caps @ r@ 1 - 8 * + -1 ! end
-    begin
-        __rx_steps dup @ 1 + !
-        __rx_steps @ __rx_limit @ > if 0 ret end
-        __rx_step
-        dup 1 == if
-            drop
-        else
-            2 == if 1 ret end
-            __rx_backtrack not if 0 ret end
-        end
-    again
+    dup __rx_start swap !
+    __rx_sp swap ! __rx_pc 0 ! __rx_top 0 ! __rx_floor 0 !
+    __rx @ 24 + @ for __rx_caps @ r@ 1 - 8 * + -1 ! end
+    __rx_window
+    -1 __rx_go
 end
 
 #__re_set_skip [*, text:ptr, len:int, set:ptr | pos:int] -> [* | pos:int]
@@ -1256,25 +1513,23 @@ end
 # The search itself, over the text (or the chunks in __rx_ch).
 word __regex_search_run
     let re t n st in
-        re @ __rx_prog!
-        re 32 + @ __rx_caps!
-        re 24 + @ __rx_ncaps!
-        re 40 + @ __rx_stk!
-        re 48 + @ __rx_scap!
-        t __rx_t! n __rx_n!
-        __rx_ch @ if 0 __rx_nf! 9223372036854775807 __rx_pf! else n __rx_nf! 0 __rx_pf! end
-        0 __rx_steps!
-        n 64 * 50000000 + __rx_limit!
+        re __rx!
+        __rx_t t ! __rx_n n ! __rx_lo 0 !
+        __rx_size __rx_ch @ if 0 else n end !
+        __rx_steps 0 ! __rx_seen 0 !
+        re 168 + st !
+        __rx_event n 4 * 2000 + !
+        __rx_limit n 64 * 50000000 + !
         0
         st
         begin
             re swap __rx_skip
             dup n > if drop break end
             dup __rx_exec if drop drop 1 break end
-            1 +
+            __rx_steps @ __rx_limit @ >= if drop break end
+            drop __rx_start @ 1 +
         again
-        re 40 + __rx_stk @ !
-        re 48 + __rx_scap @ !
+        __rx_seen @ if __rx_seen @ __rx_seen_size @ free end
     end
 end
 

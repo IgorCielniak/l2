@@ -45,13 +45,14 @@ const SHA256_DIGEST_SIZE 32
 
 #__hash_emit_data [*] -> [*]
 # Static data of this module: the SHA-256 round constants, and room for the
-# CRC-32 table (filled on first use) and the one-shot SHA-256 context.
+# CRC-32 tables (filled on first use).
 word __hash_emit_data
     "align 16" ct-output-append-data
     # the label and all its values on one line
     "l2_sha256_k: dd 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2" ct-output-append-data
-    "align 16" ct-output-append-data
-    "l2_crc32_table: times 256 dd 0" ct-output-append-data
+    # the CRC-32 tables and the mark that they are filled
+    "alignb 16" ct-output-append-bss
+    "l2_crc32_table: resb 8196" ct-output-append-bss
 end
 immediate compile-only
 
@@ -91,13 +92,13 @@ end
 # from 0, and the result of each call goes into the next.
 :asm crc32_update [*, crc:int:r9, addr:ptr:rsi | len:int:r8] -> [* | crc2:rax] {
     lea rdi, [rel l2_crc32_table]
-    mov eax, [rdi + 4]     ; entry 1 is nonzero once the table is built
-    test eax, eax
-    jnz .ready
-    ; (from entry 255 down: entry 1, which says it is built, is written
-    ; last, so another thread reading it sees the rest; two threads building
-    ; it at once write the same values)
-    mov ecx, 255
+    cmp dword [rdi + 8192], 0
+    jne .ready
+    ; the tables, eight of 256 words: what a byte does to the CRC with 0 to
+    ; 7 bytes after it (the mark that they are built is written last, so
+    ; another thread that sees it sees them; two threads building them at
+    ; once write the same values)
+    xor ecx, ecx
 .build:
     mov eax, ecx
     mov edx, 8
@@ -109,22 +110,62 @@ end
     dec edx
     jnz .bit
     mov [rdi + rcx*4], eax
-    dec ecx
-    jns .build
+    inc ecx
+    cmp ecx, 256
+    jb .build
+.further:
+    mov eax, [rdi + rcx*4 - 1024]
+    movzx edx, al
+    shr eax, 8
+    xor eax, [rdi + rdx*4]
+    mov [rdi + rcx*4], eax
+    inc ecx
+    cmp ecx, 2048
+    jb .further
+    mov dword [rdi + 8192], 1
 .ready:
-    mov rcx, r8
     mov eax, r9d
+    mov r9, rdi
     not eax
-    test rcx, rcx
-    jz .done
-.loop:
+    sub r8, 8
+    jl .rest
+.words:
+    ; 8 bytes a turn
+    mov ecx, [rsi + 4]
+    xor eax, [rsi]
+    movzx edx, al
+    movzx edi, ah
+    mov r10d, [r9 + rdx*4 + 7168]
+    shr eax, 16
+    xor r10d, [r9 + rdi*4 + 6144]
+    movzx edx, al
+    movzx edi, ah
+    xor r10d, [r9 + rdx*4 + 5120]
+    movzx edx, cl
+    xor r10d, [r9 + rdi*4 + 4096]
+    movzx edi, ch
+    xor r10d, [r9 + rdx*4 + 3072]
+    shr ecx, 16
+    xor r10d, [r9 + rdi*4 + 2048]
+    movzx edx, cl
+    movzx edi, ch
+    xor r10d, [r9 + rdx*4 + 1024]
+    mov eax, r10d
+    xor eax, [r9 + rdi*4]
+    add rsi, 8
+    sub r8, 8
+    jge .words
+.rest:
+    add r8, 8
+    jle .done
+.byte:
     movzx edx, byte [rsi]
     xor dl, al
     shr eax, 8
-    xor eax, [rdi + rdx*4]
+    xor eax, [r9 + rdx*4]
     inc rsi
-    dec rcx
-    jnz .loop
+    dec r8
+    jnz .byte
 .done:
     not eax
 }
@@ -238,112 +279,300 @@ end
 #sha256_compress [*, state:ptr | block:ptr] -> [*]
 # The SHA-256 compression function: mixes one 64-byte block into the eight
 # 32-bit words of state.
-:asm sha256_compress {
+:asm sha256_compress [*, state:ptr:rdi | block:ptr:rsi] -> [*] {
+    push rbx
     push rbp
     push r14
     push r15
-    sub rsp, 256           ; the message schedule W[0..63]
-    mov rdx, [r12]         ; block
-    xor esi, esi
+    push rdi
+    sub rsp, 256            ; the message schedule
+    xor edx, edx
 .load:
-    mov eax, [rdx + rsi*4]
+    mov eax, [rsi + rdx*4]
     bswap eax
-    mov [rsp + rsi*4], eax
-    inc esi
-    cmp esi, 16
+    mov [rsp + rdx*4], eax
+    inc edx
+    cmp edx, 16
     jb .load
 .extend:
-    mov eax, [rsp + rsi*4 - 60]    ; W[i-15]
-    mov ecx, eax
-    ror ecx, 7
-    mov edx, eax
-    ror edx, 18
-    xor ecx, edx
-    shr eax, 3
-    xor ecx, eax                   ; s0
-    mov eax, [rsp + rsi*4 - 8]     ; W[i-2]
-    mov edx, eax
-    ror edx, 17
+    mov eax, [rsp + rdx*4 - 60]
     mov edi, eax
-    ror edi, 19
-    xor edx, edi
-    shr eax, 10
-    xor edx, eax                   ; s1
-    add ecx, edx
-    add ecx, [rsp + rsi*4 - 64]    ; W[i-16]
-    add ecx, [rsp + rsi*4 - 28]    ; W[i-7]
-    mov [rsp + rsi*4], ecx
-    inc esi
-    cmp esi, 64
+    mov ebp, eax
+    ror edi, 11
+    shr ebp, 3
+    xor edi, eax
+    ror edi, 7
+    xor edi, ebp
+    mov ecx, [rsp + rdx*4 - 8]
+    add edi, [rsp + rdx*4 - 64]
+    mov eax, ecx
+    mov ebp, ecx
+    ror eax, 2
+    shr ebp, 10
+    xor eax, ecx
+    ror eax, 17
+    xor eax, ebp
+    add edi, [rsp + rdx*4 - 28]
+    add eax, edi
+    mov [rsp + rdx*4], eax
+    inc edx
+    cmp edx, 64
     jb .extend
-    mov rdi, [r12 + 8]     ; state
-    mov r8d, [rdi]         ; a
-    mov r9d, [rdi + 4]     ; b
-    mov r10d, [rdi + 8]    ; c
-    mov r11d, [rdi + 12]   ; d
-    mov r14d, [rdi + 16]   ; e
-    mov r15d, [rdi + 20]   ; f
-    mov ebx, [rdi + 24]    ; g
-    mov ebp, [rdi + 28]    ; h
-    lea rdi, [rel l2_sha256_k]
+    mov rdi, [rsp + 256]     ; the state
+    mov eax, [rdi]
+    mov ebx, [rdi + 4]
+    mov ecx, [rdi + 8]
+    mov edx, [rdi + 12]
+    mov r8d, [rdi + 16]
+    mov r9d, [rdi + 20]
+    mov r10d, [rdi + 24]
+    mov r11d, [rdi + 28]
+    lea r15, [rel l2_sha256_k]
     xor esi, esi
-.round:
-    mov ecx, r8d
-    ror ecx, 2
-    mov edx, r8d
-    ror edx, 13
-    xor ecx, edx
-    mov edx, r8d
-    ror edx, 22
-    xor ecx, edx           ; S0(a)
-    mov edx, r8d
-    xor edx, r9d
-    mov eax, r9d
-    xor eax, r10d
-    and edx, eax
-    xor edx, r9d           ; maj(a, b, c) = b ^ ((a ^ b) & (b ^ c))
-    add ecx, edx           ; T2
-    mov eax, r14d
-    ror eax, 6
-    mov edx, r14d
-    ror edx, 11
-    xor eax, edx
-    mov edx, r14d
-    ror edx, 25
-    xor eax, edx           ; S1(e)
-    mov edx, r15d
-    xor edx, ebx
-    and edx, r14d
-    xor edx, ebx           ; ch(e, f, g) = g ^ (e & (f ^ g))
-    add eax, edx
+    mov ebp, ebx             ; b ^ c, then each round's a ^ b
+    xor ebp, ecx
+.rounds:                   ; eight rounds, the registers' roles moved on by one after each
+    mov edi, r8d
+    mov r14d, r9d
+    ror edi, 14
+    xor r14d, r10d
+    xor edi, r8d
+    and r14d, r8d
+    ror edi, 5
+    xor r14d, r10d
+    xor edi, r8d
+    add r11d, r14d
+    ror edi, 6
+    add r11d, [rsp + rsi]
+    add r11d, [r15 + rsi]
+    add r11d, edi
+    mov edi, eax
+    mov r14d, eax
+    ror edi, 9
+    xor r14d, ebx
+    xor edi, eax
+    and ebp, r14d
+    ror edi, 11
+    xor ebp, ebx
+    xor edi, eax
+    add edx, r11d
+    ror edi, 2
+    add r11d, ebp
+    mov ebp, r14d
+    add r11d, edi
+    mov edi, edx
+    mov r14d, r8d
+    ror edi, 14
+    xor r14d, r9d
+    xor edi, edx
+    and r14d, edx
+    ror edi, 5
+    xor r14d, r9d
+    xor edi, edx
+    add r10d, r14d
+    ror edi, 6
+    add r10d, [rsp + rsi + 4]
+    add r10d, [r15 + rsi + 4]
+    add r10d, edi
+    mov edi, r11d
+    mov r14d, r11d
+    ror edi, 9
+    xor r14d, eax
+    xor edi, r11d
+    and ebp, r14d
+    ror edi, 11
+    xor ebp, eax
+    xor edi, r11d
+    add ecx, r10d
+    ror edi, 2
+    add r10d, ebp
+    mov ebp, r14d
+    add r10d, edi
+    mov edi, ecx
+    mov r14d, edx
+    ror edi, 14
+    xor r14d, r8d
+    xor edi, ecx
+    and r14d, ecx
+    ror edi, 5
+    xor r14d, r8d
+    xor edi, ecx
+    add r9d, r14d
+    ror edi, 6
+    add r9d, [rsp + rsi + 8]
+    add r9d, [r15 + rsi + 8]
+    add r9d, edi
+    mov edi, r10d
+    mov r14d, r10d
+    ror edi, 9
+    xor r14d, r11d
+    xor edi, r10d
+    and ebp, r14d
+    ror edi, 11
+    xor ebp, r11d
+    xor edi, r10d
+    add ebx, r9d
+    ror edi, 2
+    add r9d, ebp
+    mov ebp, r14d
+    add r9d, edi
+    mov edi, ebx
+    mov r14d, ecx
+    ror edi, 14
+    xor r14d, edx
+    xor edi, ebx
+    and r14d, ebx
+    ror edi, 5
+    xor r14d, edx
+    xor edi, ebx
+    add r8d, r14d
+    ror edi, 6
+    add r8d, [rsp + rsi + 12]
+    add r8d, [r15 + rsi + 12]
+    add r8d, edi
+    mov edi, r9d
+    mov r14d, r9d
+    ror edi, 9
+    xor r14d, r10d
+    xor edi, r9d
+    and ebp, r14d
+    ror edi, 11
+    xor ebp, r10d
+    xor edi, r9d
+    add eax, r8d
+    ror edi, 2
+    add r8d, ebp
+    mov ebp, r14d
+    add r8d, edi
+    mov edi, eax
+    mov r14d, ebx
+    ror edi, 14
+    xor r14d, ecx
+    xor edi, eax
+    and r14d, eax
+    ror edi, 5
+    xor r14d, ecx
+    xor edi, eax
+    add edx, r14d
+    ror edi, 6
+    add edx, [rsp + rsi + 16]
+    add edx, [r15 + rsi + 16]
+    add edx, edi
+    mov edi, r8d
+    mov r14d, r8d
+    ror edi, 9
+    xor r14d, r9d
+    xor edi, r8d
+    and ebp, r14d
+    ror edi, 11
+    xor ebp, r9d
+    xor edi, r8d
+    add r11d, edx
+    ror edi, 2
+    add edx, ebp
+    mov ebp, r14d
+    add edx, edi
+    mov edi, r11d
+    mov r14d, eax
+    ror edi, 14
+    xor r14d, ebx
+    xor edi, r11d
+    and r14d, r11d
+    ror edi, 5
+    xor r14d, ebx
+    xor edi, r11d
+    add ecx, r14d
+    ror edi, 6
+    add ecx, [rsp + rsi + 20]
+    add ecx, [r15 + rsi + 20]
+    add ecx, edi
+    mov edi, edx
+    mov r14d, edx
+    ror edi, 9
+    xor r14d, r8d
+    xor edi, edx
+    and ebp, r14d
+    ror edi, 11
+    xor ebp, r8d
+    xor edi, edx
+    add r10d, ecx
+    ror edi, 2
+    add ecx, ebp
+    mov ebp, r14d
+    add ecx, edi
+    mov edi, r10d
+    mov r14d, r11d
+    ror edi, 14
+    xor r14d, eax
+    xor edi, r10d
+    and r14d, r10d
+    ror edi, 5
+    xor r14d, eax
+    xor edi, r10d
+    add ebx, r14d
+    ror edi, 6
+    add ebx, [rsp + rsi + 24]
+    add ebx, [r15 + rsi + 24]
+    add ebx, edi
+    mov edi, ecx
+    mov r14d, ecx
+    ror edi, 9
+    xor r14d, edx
+    xor edi, ecx
+    and ebp, r14d
+    ror edi, 11
+    xor ebp, edx
+    xor edi, ecx
+    add r9d, ebx
+    ror edi, 2
+    add ebx, ebp
+    mov ebp, r14d
+    add ebx, edi
+    mov edi, r9d
+    mov r14d, r10d
+    ror edi, 14
+    xor r14d, r11d
+    xor edi, r9d
+    and r14d, r9d
+    ror edi, 5
+    xor r14d, r11d
+    xor edi, r9d
+    add eax, r14d
+    ror edi, 6
+    add eax, [rsp + rsi + 28]
+    add eax, [r15 + rsi + 28]
+    add eax, edi
+    mov edi, ebx
+    mov r14d, ebx
+    ror edi, 9
+    xor r14d, ecx
+    xor edi, ebx
+    and ebp, r14d
+    ror edi, 11
+    xor ebp, ecx
+    xor edi, ebx
+    add r8d, eax
+    ror edi, 2
     add eax, ebp
-    add eax, [rdi + rsi*4] ; K[i]
-    add eax, [rsp + rsi*4] ; W[i]: eax = T1
-    mov ebp, ebx           ; h = g
-    mov ebx, r15d          ; g = f
-    mov r15d, r14d         ; f = e
-    lea r14d, [r11 + rax]  ; e = d + T1
-    mov r11d, r10d         ; d = c
-    mov r10d, r9d          ; c = b
-    mov r9d, r8d           ; b = a
-    lea r8d, [rax + rcx]   ; a = T1 + T2
-    inc esi
-    cmp esi, 64
-    jb .round
-    mov rdi, [r12 + 8]
-    add [rdi], r8d
-    add [rdi + 4], r9d
-    add [rdi + 8], r10d
-    add [rdi + 12], r11d
-    add [rdi + 16], r14d
-    add [rdi + 20], r15d
-    add [rdi + 24], ebx
-    add [rdi + 28], ebp
-    add rsp, 256
+    mov ebp, r14d
+    add eax, edi
+    add esi, 32
+    cmp esi, 256
+    jb .rounds
+    mov rdi, [rsp + 256]
+    add [rdi], eax
+    add [rdi + 4], ebx
+    add [rdi + 8], ecx
+    add [rdi + 12], edx
+    add [rdi + 16], r8d
+    add [rdi + 20], r9d
+    add [rdi + 24], r10d
+    add [rdi + 28], r11d
+    add rsp, 264
     pop r15
     pop r14
     pop rbp
-    add r12, 16
+    pop rbx
 }
 ;
 
@@ -459,11 +688,9 @@ end
 #sha1_compress [*, state:ptr | block:ptr] -> [*]
 # The SHA-1 compression function: mixes one 64-byte block into the five
 # 32-bit words of state.
-:asm sha1_compress {
+:asm sha1_compress [*, state:ptr:rdi | block:ptr:rsi] -> [*] {
     push rbx
-    mov rsi, [r12]          ; block
-    mov rdi, [r12 + 8]      ; state
-    add r12, 16
+    push rbp
     sub rsp, 320            ; the message schedule, 80 words
     xor ecx, ecx
 .load:
@@ -483,71 +710,255 @@ end
     inc ecx
     cmp ecx, 80
     jb .expand
-    mov r8d, [rdi]          ; a
-    mov r9d, [rdi + 4]      ; b
-    mov r10d, [rdi + 8]     ; c
-    mov r11d, [rdi + 12]    ; d
-    mov ebx, [rdi + 16]     ; e
-    xor ecx, ecx
-.round:
-    cmp ecx, 20
-    jb .choose
-    cmp ecx, 40
-    jb .parity
-    cmp ecx, 60
-    jb .majority
-    mov eax, r9d
-    xor eax, r10d
-    xor eax, r11d
-    mov edx, 0xca62c1d6
-    jmp .mix
-.choose:
-    mov eax, r9d
-    and eax, r10d
-    mov edx, r9d
-    not edx
-    and edx, r11d
-    or eax, edx
-    mov edx, 0x5a827999
-    jmp .mix
-.parity:
-    mov eax, r9d
-    xor eax, r10d
-    xor eax, r11d
-    mov edx, 0x6ed9eba1
-    jmp .mix
-.majority:
-    mov eax, r9d
-    and eax, r10d
-    mov edx, r9d
-    and edx, r11d
-    or eax, edx
-    mov edx, r10d
-    and edx, r11d
-    or eax, edx
-    mov edx, 0x8f1bbcdc
-.mix:
-    add eax, edx
-    add eax, ebx
-    add eax, [rsp + rcx*4]
-    mov edx, r8d
-    rol edx, 5
-    add eax, edx
-    mov ebx, r11d
-    mov r11d, r10d
-    mov r10d, r9d
-    rol r10d, 30
-    mov r9d, r8d
+    mov eax, [rdi]          ; a, b, c, d, e
+    mov ebx, [rdi + 4]
+    mov ecx, [rdi + 8]
+    mov edx, [rdi + 12]
+    mov ebp, [rdi + 16]
+    xor esi, esi
+.choose:                   ; five rounds with d ^ (b & (c ^ d))
+    add ebp, [rsp + rsi]
+    mov r8d, ecx
+    xor r8d, edx
+    add ebp, 0x5a827999
+    and r8d, ebx
+    mov r9d, eax
+    xor r8d, edx
+    rol r9d, 5
+    add ebp, r8d
+    ror ebx, 2
+    add ebp, r9d
+    add edx, [rsp + rsi + 4]
+    mov r8d, ebx
+    xor r8d, ecx
+    add edx, 0x5a827999
+    and r8d, eax
+    mov r9d, ebp
+    xor r8d, ecx
+    rol r9d, 5
+    add edx, r8d
+    ror eax, 2
+    add edx, r9d
+    add ecx, [rsp + rsi + 8]
     mov r8d, eax
-    inc ecx
-    cmp ecx, 80
-    jb .round
-    add [rdi], r8d
-    add [rdi + 4], r9d
-    add [rdi + 8], r10d
-    add [rdi + 12], r11d
-    add [rdi + 16], ebx
+    xor r8d, ebx
+    add ecx, 0x5a827999
+    and r8d, ebp
+    mov r9d, edx
+    xor r8d, ebx
+    rol r9d, 5
+    add ecx, r8d
+    ror ebp, 2
+    add ecx, r9d
+    add ebx, [rsp + rsi + 12]
+    mov r8d, ebp
+    xor r8d, eax
+    add ebx, 0x5a827999
+    and r8d, edx
+    mov r9d, ecx
+    xor r8d, eax
+    rol r9d, 5
+    add ebx, r8d
+    ror edx, 2
+    add ebx, r9d
+    add eax, [rsp + rsi + 16]
+    mov r8d, edx
+    xor r8d, ebp
+    add eax, 0x5a827999
+    and r8d, ecx
+    mov r9d, ebx
+    xor r8d, ebp
+    rol r9d, 5
+    add eax, r8d
+    ror ecx, 2
+    add eax, r9d
+    add esi, 20
+    cmp esi, 80
+    jb .choose
+.parity:                   ; five rounds with b ^ c ^ d
+    add ebp, [rsp + rsi]
+    mov r8d, ecx
+    xor r8d, edx
+    add ebp, 0x6ed9eba1
+    mov r9d, eax
+    xor r8d, ebx
+    rol r9d, 5
+    add ebp, r8d
+    ror ebx, 2
+    add ebp, r9d
+    add edx, [rsp + rsi + 4]
+    mov r8d, ebx
+    xor r8d, ecx
+    add edx, 0x6ed9eba1
+    mov r9d, ebp
+    xor r8d, eax
+    rol r9d, 5
+    add edx, r8d
+    ror eax, 2
+    add edx, r9d
+    add ecx, [rsp + rsi + 8]
+    mov r8d, eax
+    xor r8d, ebx
+    add ecx, 0x6ed9eba1
+    mov r9d, edx
+    xor r8d, ebp
+    rol r9d, 5
+    add ecx, r8d
+    ror ebp, 2
+    add ecx, r9d
+    add ebx, [rsp + rsi + 12]
+    mov r8d, ebp
+    xor r8d, eax
+    add ebx, 0x6ed9eba1
+    mov r9d, ecx
+    xor r8d, edx
+    rol r9d, 5
+    add ebx, r8d
+    ror edx, 2
+    add ebx, r9d
+    add eax, [rsp + rsi + 16]
+    mov r8d, edx
+    xor r8d, ebp
+    add eax, 0x6ed9eba1
+    mov r9d, ebx
+    xor r8d, ecx
+    rol r9d, 5
+    add eax, r8d
+    ror ecx, 2
+    add eax, r9d
+    add esi, 20
+    cmp esi, 160
+    jb .parity
+.majority:                 ; five rounds with (b & c) + ((b ^ c) & d)
+    add ebp, [rsp + rsi]
+    mov r8d, ecx
+    mov r10d, ecx
+    xor r8d, ebx
+    and r10d, ebx
+    and r8d, edx
+    add ebp, 0x8f1bbcdc
+    mov r9d, eax
+    add ebp, r10d
+    rol r9d, 5
+    add ebp, r8d
+    ror ebx, 2
+    add ebp, r9d
+    add edx, [rsp + rsi + 4]
+    mov r8d, ebx
+    mov r10d, ebx
+    xor r8d, eax
+    and r10d, eax
+    and r8d, ecx
+    add edx, 0x8f1bbcdc
+    mov r9d, ebp
+    add edx, r10d
+    rol r9d, 5
+    add edx, r8d
+    ror eax, 2
+    add edx, r9d
+    add ecx, [rsp + rsi + 8]
+    mov r8d, eax
+    mov r10d, eax
+    xor r8d, ebp
+    and r10d, ebp
+    and r8d, ebx
+    add ecx, 0x8f1bbcdc
+    mov r9d, edx
+    add ecx, r10d
+    rol r9d, 5
+    add ecx, r8d
+    ror ebp, 2
+    add ecx, r9d
+    add ebx, [rsp + rsi + 12]
+    mov r8d, ebp
+    mov r10d, ebp
+    xor r8d, edx
+    and r10d, edx
+    and r8d, eax
+    add ebx, 0x8f1bbcdc
+    mov r9d, ecx
+    add ebx, r10d
+    rol r9d, 5
+    add ebx, r8d
+    ror edx, 2
+    add ebx, r9d
+    add eax, [rsp + rsi + 16]
+    mov r8d, edx
+    mov r10d, edx
+    xor r8d, ecx
+    and r10d, ecx
+    and r8d, ebp
+    add eax, 0x8f1bbcdc
+    mov r9d, ebx
+    add eax, r10d
+    rol r9d, 5
+    add eax, r8d
+    ror ecx, 2
+    add eax, r9d
+    add esi, 20
+    cmp esi, 240
+    jb .majority
+.last:                     ; five rounds with b ^ c ^ d
+    add ebp, [rsp + rsi]
+    mov r8d, ecx
+    xor r8d, edx
+    add ebp, 0xca62c1d6
+    mov r9d, eax
+    xor r8d, ebx
+    rol r9d, 5
+    add ebp, r8d
+    ror ebx, 2
+    add ebp, r9d
+    add edx, [rsp + rsi + 4]
+    mov r8d, ebx
+    xor r8d, ecx
+    add edx, 0xca62c1d6
+    mov r9d, ebp
+    xor r8d, eax
+    rol r9d, 5
+    add edx, r8d
+    ror eax, 2
+    add edx, r9d
+    add ecx, [rsp + rsi + 8]
+    mov r8d, eax
+    xor r8d, ebx
+    add ecx, 0xca62c1d6
+    mov r9d, edx
+    xor r8d, ebp
+    rol r9d, 5
+    add ecx, r8d
+    ror ebp, 2
+    add ecx, r9d
+    add ebx, [rsp + rsi + 12]
+    mov r8d, ebp
+    xor r8d, eax
+    add ebx, 0xca62c1d6
+    mov r9d, ecx
+    xor r8d, edx
+    rol r9d, 5
+    add ebx, r8d
+    ror edx, 2
+    add ebx, r9d
+    add eax, [rsp + rsi + 16]
+    mov r8d, edx
+    xor r8d, ebp
+    add eax, 0xca62c1d6
+    mov r9d, ebx
+    xor r8d, ecx
+    rol r9d, 5
+    add eax, r8d
+    ror ecx, 2
+    add eax, r9d
+    add esi, 20
+    cmp esi, 320
+    jb .last
+    add [rdi], eax
+    add [rdi + 4], ebx
+    add [rdi + 8], ecx
+    add [rdi + 12], edx
+    add [rdi + 16], ebp
     add rsp, 320
+    pop rbp
     pop rbx
 }
 ;
@@ -635,7 +1046,7 @@ end
 # (RFC 2104; a key longer than 64 bytes is hashed first).
 word hmac_sha256
     let ka kn ma mn out in
-        256 alloc
+        256 halloc
         let buf in
             # buf: the context (112 bytes), the padded key (64), the inner
             # digest (32)
@@ -651,35 +1062,95 @@ word hmac_sha256
             64 upto buf 112 + + dup c@ 0x6a bxor c! end
             buf sha256_init buf 112 + 64 sha256_update buf 176 + 32 sha256_update
             out sha256_final
-            buf 256 free
+            # (nothing of the key stays in the heap)
+            buf 256 memzero buf hfree
         end
     end
 end
 
 #adler32_update [*, adler:int, addr:ptr | len:int] -> [* | adler:int]
 # Adds the bytes to an Adler-32 checksum (start from 1).
-word adler32_update
-    let adler a n in
-        adler 65535 band adler 16 shr 65535 band
-        with s1 s2 in
-            0
-            while dup n < do
-                # 5552 bytes at most between two reductions keep s2 in 64 bits
-                dup 5552 + n min
-                let e in
-                    while dup e < do
-                        a over + c@ s1 swap +!
-                        s2 s1 @ +!
-                        1 +
-                    end
-                    s1 s1 @ 65521 % ! s2 s2 @ 65521 % !
-                end
-            end
-            drop
-            s2 @ 16 shl s1 @ bor
-        end
-    end
-end
+:asm adler32_update [*, adler:int:rax, addr:ptr:rsi | len:int:rcx] -> [* | adler2:rax] {
+    movzx r8d, ax                  ; the sum of the bytes
+    shr eax, 16
+    mov r9d, eax                   ; the sum of those sums
+    mov r11d, 65521
+    pxor xmm7, xmm7
+    mov rax, 0x000d000e000f0010    ; how often each of 16 bytes is in the
+    movq xmm5, rax                 ; second sum: 16 times to once
+    mov rax, 0x0009000a000b000c
+    movq xmm4, rax
+    punpcklqdq xmm5, xmm4
+    mov rax, 0x0005000600070008
+    movq xmm6, rax
+    mov rax, 0x0001000200030004
+    movq xmm4, rax
+    punpcklqdq xmm6, xmm4
+.piece:
+    ; 5552 bytes at most between two divisions, for sums of 32 bits
+    test rcx, rcx
+    jle .done
+    mov r10d, 5552
+    cmp rcx, r10
+    cmovl r10, rcx
+    sub rcx, r10
+    sub r10, 16
+    jl .rest
+    movd xmm0, r8d                 ; the first sum
+    movd xmm1, r9d                 ; the second one
+    pxor xmm2, xmm2                ; the first sums before each block
+.block:
+    movdqu xmm3, [rsi]
+    paddd xmm2, xmm0
+    movdqa xmm4, xmm3
+    psadbw xmm4, xmm7
+    paddd xmm0, xmm4
+    movdqa xmm4, xmm3
+    punpcklbw xmm3, xmm7
+    punpckhbw xmm4, xmm7
+    pmaddwd xmm3, xmm5
+    pmaddwd xmm4, xmm6
+    paddd xmm1, xmm3
+    paddd xmm1, xmm4
+    add rsi, 16
+    sub r10, 16
+    jge .block
+    pslld xmm2, 4
+    paddd xmm1, xmm2
+    pshufd xmm3, xmm0, 0x4e
+    paddd xmm0, xmm3
+    movd r8d, xmm0
+    pshufd xmm3, xmm1, 0x4e
+    paddd xmm1, xmm3
+    pshufd xmm3, xmm1, 0xb1
+    paddd xmm1, xmm3
+    movd r9d, xmm1
+.rest:
+    add r10, 16
+    jz .reduce
+.byte:
+    movzx eax, byte [rsi]
+    add r8d, eax
+    add r9d, r8d
+    inc rsi
+    dec r10
+    jnz .byte
+.reduce:
+    mov eax, r8d
+    xor edx, edx
+    div r11d
+    mov r8d, edx
+    mov eax, r9d
+    xor edx, edx
+    div r11d
+    mov r9d, edx
+    jmp .piece
+.done:
+    mov eax, r9d
+    shl eax, 16
+    or eax, r8d
+}
+;
 
 #adler32 [*, addr:ptr | len:int] -> [* | adler:int]
 # The Adler-32 checksum of the bytes (as zlib's).
@@ -912,115 +1383,300 @@ end
 #sha512_compress [*, state:ptr | block:ptr] -> [*]
 # The SHA-512 compression function: mixes one 128-byte block into the
 # eight 64-bit words of state.
-:asm sha512_compress {
+:asm sha512_compress [*, state:ptr:rdi | block:ptr:rsi] -> [*] {
     push rbx
     push rbp
-    sub rsp, 656           ; W[0..79] and the round counter
-    mov rdx, [r12]
-    xor ecx, ecx
+    push r14
+    push r15
+    push rdi
+    sub rsp, 640            ; the message schedule
+    xor edx, edx
 .load:
-    mov rax, [rdx + rcx*8]
+    mov rax, [rsi + rdx*8]
     bswap rax
-    mov [rsp + rcx*8], rax
-    inc ecx
-    cmp ecx, 16
+    mov [rsp + rdx*8], rax
+    inc edx
+    cmp edx, 16
     jb .load
-.sched:
-    mov rax, [rsp + rcx*8 - 16]
-    mov rdx, rax
-    ror rdx, 19
-    mov rsi, rax
-    ror rsi, 61
-    xor rdx, rsi
-    shr rax, 6
-    xor rax, rdx
-    add rax, [rsp + rcx*8 - 56]
-    mov rdx, [rsp + rcx*8 - 120]
-    mov rsi, rdx
-    ror rsi, 1
-    mov rdi, rdx
-    ror rdi, 8
-    xor rsi, rdi
-    shr rdx, 7
-    xor rdx, rsi
-    add rax, rdx
-    add rax, [rsp + rcx*8 - 128]
-    mov [rsp + rcx*8], rax
-    inc ecx
-    cmp ecx, 80
-    jb .sched
-    mov rdx, [r12 + 8]
-    mov r8, [rdx]
-    mov r9, [rdx + 8]
-    mov r10, [rdx + 16]
-    mov r11, [rdx + 24]
-    mov rbx, [rdx + 32]
-    mov rbp, [rdx + 40]
-    mov rsi, [rdx + 48]
-    mov rdi, [rdx + 56]
-    mov qword [rsp + 640], 0
-.round:
-    mov rax, rbx
-    ror rax, 14
-    mov rcx, rbx
-    ror rcx, 18
+.extend:
+    mov rax, [rsp + rdx*8 - 120]
+    mov rdi, rax
+    mov rbp, rax
+    ror rdi, 7
+    shr rbp, 7
+    xor rdi, rax
+    ror rdi, 1
+    xor rdi, rbp
+    mov rcx, [rsp + rdx*8 - 16]
+    add rdi, [rsp + rdx*8 - 128]
+    mov rax, rcx
+    mov rbp, rcx
+    ror rax, 42
+    shr rbp, 6
     xor rax, rcx
-    mov rcx, rbx
-    ror rcx, 41
-    xor rax, rcx
+    ror rax, 19
+    xor rax, rbp
+    add rdi, [rsp + rdx*8 - 56]
     add rax, rdi
-    mov rcx, rbx
-    and rcx, rbp
-    mov rdx, rbx
-    not rdx
-    and rdx, rsi
-    xor rcx, rdx
-    add rax, rcx
-    mov rdx, [rsp + 640]
-    add rax, [rsp + rdx*8]
-    lea rcx, [rel .k]
-    add rax, [rcx + rdx*8]
-    mov rcx, r8
-    ror rcx, 28
-    mov rdx, r8
-    ror rdx, 34
-    xor rcx, rdx
-    mov rdx, r8
-    ror rdx, 39
-    xor rcx, rdx
-    push rcx
-    mov rdx, r8
-    and rdx, r9
-    mov rcx, r8
-    or rcx, r9
-    and rcx, r10
-    or rdx, rcx
-    pop rcx
-    add rcx, rdx
-    mov rdi, rsi
-    mov rsi, rbp
-    mov rbp, rbx
-    lea rbx, [r11 + rax]
-    mov r11, r10
-    mov r10, r9
-    mov r9, r8
-    lea r8, [rax + rcx]
-    inc qword [rsp + 640]
-    cmp qword [rsp + 640], 80
-    jb .round
-    mov rdx, [r12 + 8]
-    add [rdx], r8
-    add [rdx + 8], r9
-    add [rdx + 16], r10
-    add [rdx + 24], r11
-    add [rdx + 32], rbx
-    add [rdx + 40], rbp
-    add [rdx + 48], rsi
-    add [rdx + 56], rdi
-    add rsp, 656
+    mov [rsp + rdx*8], rax
+    inc edx
+    cmp edx, 80
+    jb .extend
+    mov rdi, [rsp + 640]     ; the state
+    mov rax, [rdi]
+    mov rbx, [rdi + 8]
+    mov rcx, [rdi + 16]
+    mov rdx, [rdi + 24]
+    mov r8, [rdi + 32]
+    mov r9, [rdi + 40]
+    mov r10, [rdi + 48]
+    mov r11, [rdi + 56]
+    lea r15, [rel .k]
+    xor esi, esi
+    mov rbp, rbx             ; b ^ c, then each round's a ^ b
+    xor rbp, rcx
+.rounds:                   ; eight rounds, the registers' roles moved on by one after each
+    mov rdi, r8
+    mov r14, r9
+    ror rdi, 23
+    xor r14, r10
+    xor rdi, r8
+    and r14, r8
+    ror rdi, 4
+    xor r14, r10
+    xor rdi, r8
+    add r11, r14
+    ror rdi, 14
+    add r11, [rsp + rsi]
+    add r11, [r15 + rsi]
+    add r11, rdi
+    mov rdi, rax
+    mov r14, rax
+    ror rdi, 5
+    xor r14, rbx
+    xor rdi, rax
+    and rbp, r14
+    ror rdi, 6
+    xor rbp, rbx
+    xor rdi, rax
+    add rdx, r11
+    ror rdi, 28
+    add r11, rbp
+    mov rbp, r14
+    add r11, rdi
+    mov rdi, rdx
+    mov r14, r8
+    ror rdi, 23
+    xor r14, r9
+    xor rdi, rdx
+    and r14, rdx
+    ror rdi, 4
+    xor r14, r9
+    xor rdi, rdx
+    add r10, r14
+    ror rdi, 14
+    add r10, [rsp + rsi + 8]
+    add r10, [r15 + rsi + 8]
+    add r10, rdi
+    mov rdi, r11
+    mov r14, r11
+    ror rdi, 5
+    xor r14, rax
+    xor rdi, r11
+    and rbp, r14
+    ror rdi, 6
+    xor rbp, rax
+    xor rdi, r11
+    add rcx, r10
+    ror rdi, 28
+    add r10, rbp
+    mov rbp, r14
+    add r10, rdi
+    mov rdi, rcx
+    mov r14, rdx
+    ror rdi, 23
+    xor r14, r8
+    xor rdi, rcx
+    and r14, rcx
+    ror rdi, 4
+    xor r14, r8
+    xor rdi, rcx
+    add r9, r14
+    ror rdi, 14
+    add r9, [rsp + rsi + 16]
+    add r9, [r15 + rsi + 16]
+    add r9, rdi
+    mov rdi, r10
+    mov r14, r10
+    ror rdi, 5
+    xor r14, r11
+    xor rdi, r10
+    and rbp, r14
+    ror rdi, 6
+    xor rbp, r11
+    xor rdi, r10
+    add rbx, r9
+    ror rdi, 28
+    add r9, rbp
+    mov rbp, r14
+    add r9, rdi
+    mov rdi, rbx
+    mov r14, rcx
+    ror rdi, 23
+    xor r14, rdx
+    xor rdi, rbx
+    and r14, rbx
+    ror rdi, 4
+    xor r14, rdx
+    xor rdi, rbx
+    add r8, r14
+    ror rdi, 14
+    add r8, [rsp + rsi + 24]
+    add r8, [r15 + rsi + 24]
+    add r8, rdi
+    mov rdi, r9
+    mov r14, r9
+    ror rdi, 5
+    xor r14, r10
+    xor rdi, r9
+    and rbp, r14
+    ror rdi, 6
+    xor rbp, r10
+    xor rdi, r9
+    add rax, r8
+    ror rdi, 28
+    add r8, rbp
+    mov rbp, r14
+    add r8, rdi
+    mov rdi, rax
+    mov r14, rbx
+    ror rdi, 23
+    xor r14, rcx
+    xor rdi, rax
+    and r14, rax
+    ror rdi, 4
+    xor r14, rcx
+    xor rdi, rax
+    add rdx, r14
+    ror rdi, 14
+    add rdx, [rsp + rsi + 32]
+    add rdx, [r15 + rsi + 32]
+    add rdx, rdi
+    mov rdi, r8
+    mov r14, r8
+    ror rdi, 5
+    xor r14, r9
+    xor rdi, r8
+    and rbp, r14
+    ror rdi, 6
+    xor rbp, r9
+    xor rdi, r8
+    add r11, rdx
+    ror rdi, 28
+    add rdx, rbp
+    mov rbp, r14
+    add rdx, rdi
+    mov rdi, r11
+    mov r14, rax
+    ror rdi, 23
+    xor r14, rbx
+    xor rdi, r11
+    and r14, r11
+    ror rdi, 4
+    xor r14, rbx
+    xor rdi, r11
+    add rcx, r14
+    ror rdi, 14
+    add rcx, [rsp + rsi + 40]
+    add rcx, [r15 + rsi + 40]
+    add rcx, rdi
+    mov rdi, rdx
+    mov r14, rdx
+    ror rdi, 5
+    xor r14, r8
+    xor rdi, rdx
+    and rbp, r14
+    ror rdi, 6
+    xor rbp, r8
+    xor rdi, rdx
+    add r10, rcx
+    ror rdi, 28
+    add rcx, rbp
+    mov rbp, r14
+    add rcx, rdi
+    mov rdi, r10
+    mov r14, r11
+    ror rdi, 23
+    xor r14, rax
+    xor rdi, r10
+    and r14, r10
+    ror rdi, 4
+    xor r14, rax
+    xor rdi, r10
+    add rbx, r14
+    ror rdi, 14
+    add rbx, [rsp + rsi + 48]
+    add rbx, [r15 + rsi + 48]
+    add rbx, rdi
+    mov rdi, rcx
+    mov r14, rcx
+    ror rdi, 5
+    xor r14, rdx
+    xor rdi, rcx
+    and rbp, r14
+    ror rdi, 6
+    xor rbp, rdx
+    xor rdi, rcx
+    add r9, rbx
+    ror rdi, 28
+    add rbx, rbp
+    mov rbp, r14
+    add rbx, rdi
+    mov rdi, r9
+    mov r14, r10
+    ror rdi, 23
+    xor r14, r11
+    xor rdi, r9
+    and r14, r9
+    ror rdi, 4
+    xor r14, r11
+    xor rdi, r9
+    add rax, r14
+    ror rdi, 14
+    add rax, [rsp + rsi + 56]
+    add rax, [r15 + rsi + 56]
+    add rax, rdi
+    mov rdi, rbx
+    mov r14, rbx
+    ror rdi, 5
+    xor r14, rcx
+    xor rdi, rbx
+    and rbp, r14
+    ror rdi, 6
+    xor rbp, rcx
+    xor rdi, rbx
+    add r8, rax
+    ror rdi, 28
+    add rax, rbp
+    mov rbp, r14
+    add rax, rdi
+    add esi, 64
+    cmp esi, 640
+    jb .rounds
+    mov rdi, [rsp + 640]
+    add [rdi], rax
+    add [rdi + 8], rbx
+    add [rdi + 16], rcx
+    add [rdi + 24], rdx
+    add [rdi + 32], r8
+    add [rdi + 40], r9
+    add [rdi + 48], r10
+    add [rdi + 56], r11
+    add rsp, 648
+    pop r15
+    pop r14
     pop rbp
     pop rbx
-    add r12, 16
     jmp .end
 .k:
     dq 0x428a2f98d728ae22, 0x7137449123ef65cd, 0xb5c0fbcfec4d3b2f, 0xe9b5dba58189dbbc
@@ -1101,12 +1757,12 @@ end
 # Writes the 64-byte SHA-512 digest of len bytes at out.
 word sha512
     let p n out in
-        SHA512_CTX_SIZE alloc
+        SHA512_CTX_SIZE halloc
         let ctx in
             ctx sha512_init drop
             ctx p n sha512_update drop
             ctx out sha512_final
-            ctx SHA512_CTX_SIZE free
+            ctx SHA512_CTX_SIZE memzero ctx hfree
         end
     end
 end
@@ -1116,11 +1772,11 @@ end
 # digits, and leaves that string.
 word sha512_hex
     let p n out in
-        64 alloc
+        64 halloc
         let dg in
             p n dg sha512
             dg SHA512_DIGEST_SIZE out hex_encode
-            dg 64 free
+            dg hfree
         end
     end
 end

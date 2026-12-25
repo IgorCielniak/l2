@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A task's `yield` takes 0.55 of the time (40 -> 23 ns), a generator's `gen_yield` 0.7.
 - async.sl: `sched_spawn` and `sched_spawn_arg` run a task on the stacks of a finished one when there is one (24 -> 0.15 us), and no longer look at every slot (20,000 tasks at once: quadratic before).
 - threads.sl: `cond_signal` and `cond_broadcast` make no system call when no thread waits, so `chan_put` and `chan_get` take 25 ns where they took 700; between threads channels are 2 to 14 times as fast. `mutex_lock` looks at a held mutex for a microsecond or two before it sleeps.
 - `str_width`, `grapheme_count` and `grapheme_len` take a fifth of the time, plain ASCII text a fiftieth.

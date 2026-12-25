@@ -531,7 +531,8 @@ end
     mov r13, [rax + 48]
     mov rbp, [rax + 80]
     mov rsp, rsi
-    ret
+    pop rdx                     ; (a ret would be predicted to go back to the
+    jmp rdx                     ; caller: some 15 cycles lost at each switch)
 .first_run:
     mov r12, [rax + 8]
     mov r13, [rax + 48]
@@ -640,7 +641,8 @@ end
     mov r13, [rcx + 48]
     mov rbp, [rcx + 72]
     mov rsp, [rcx + 32]
-    ret                         ; out of __async_resume, into the scheduler
+    pop rdx                     ; out of __async_resume, into the scheduler
+    jmp rdx                     ; (no ret, as there)
 .none:
     mov edi, 2
     lea rsi, [rel .text]

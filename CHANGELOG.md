@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `-O3`: a short `if` on a number (`x 1 band if 1 + end`), not only on a compare, is a conditional move where it chooses values, so a flag that can't be guessed costs no wrong guesses (counting bits of random numbers takes 35 % less time).
+- `-O3`: what a branch on an equal value sets before the code goes on is written out of the way of the other values (counting words in text takes 35 % less time).
 - `-O3`: a match in a loop goes from the end of a case to the next one through its table at once, not by a jump back to the loop's top (a small bytecode interpreter takes 45 % less time).
 - `inflate`, `zlib_decompress` and `gunzip` take a fifth of the time or less. bigint.sl: `big_mul`, `big_add` and `big_parse` take a third of the time, `big_divmod` 0.6, large powers a fifth.
 - `strbuf_append` and `strbuf_append_char` take 0.4 to 0.8 of the time, `str_cat` a fourth, `json_emit` 0.8.

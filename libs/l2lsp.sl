@@ -2911,7 +2911,7 @@ word ll_print_stack
                             f k _ll_tok_text let ta tn in
                                 ta tn write_buf width ta tn lsp_utf16_len - 0 max for " " write_buf end
                             end
-                            "  " write_buf st ll_stack_text puts
+                            "  " write_buf st ll_stack_text 2dup puts str_free
                         end
                         2 +
                     end

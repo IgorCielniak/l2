@@ -832,15 +832,16 @@ word doc-cases
                                         s sn doc-output if
                                             base basen ".expected" str_cat 2swap spit
                                             "{\n  \"description\": " strbuf_append
-                                            "documentation example (" l ln "), with its output" s+3 json-esc
+                                            "documentation example (" l ln "), with its output" s+3 let ta tn in ta tn json-esc ta tn str_free end
                                             ",\n  \"run_example\": true,\n  \"tags\": [\n    \"docs\",\n    \"generated\"\n  ]\n}\n" strbuf_append
                                         else
                                             2drop
                                             "{\n  \"compile_args\": [\n    \"--artifact\",\n    \"obj\",\n    \"--check\"\n  ],\n  \"compile_only\": true,\n  \"description\": " strbuf_append
-                                            "documentation example (" l ln ")" s+3 json-esc
+                                            "documentation example (" l ln ")" s+3 let ta tn in ta tn json-esc ta tn str_free end
                                             ",\n  \"tags\": [\n    \"docs\",\n    \"generated\"\n  ]\n}\n" strbuf_append
                                         end
                                         base basen ".meta.json" str_cat rot strbuf_detach spit
+                                        base basen str_free
                                     end
                                 end
                             end

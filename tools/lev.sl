@@ -3744,7 +3744,7 @@ word vre-compile
     with a n f in
         a @ n @ vre
         let ra rn ic in
-            g_vre_err @ if 0 ret end
+            g_vre_err @ if ra rn str_free 0 ret end
             ic 1 == if f f @ REGEX_ICASE bor ! end
             ic 2 == if f f @ REGEX_ICASE bnot band ! end
             ra rn f @ regex_compile

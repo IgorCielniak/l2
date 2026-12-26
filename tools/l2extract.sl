@@ -886,7 +886,7 @@ word list-findings
         l da_len for i in
             l i da_get
             let f:RpFind in
-                i 1 + puti ". " write_buf f g_path @ g_path_len @ rp_what puts
+                i 1 + puti ". " write_buf f g_path @ g_path_len @ rp_what 2dup puts str_free
                 0
                 let told in
                     f.places@ da_len for k in

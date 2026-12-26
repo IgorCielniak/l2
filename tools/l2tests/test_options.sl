@@ -267,7 +267,7 @@ test "--dump-ir prints the SSA form of -O3"
     out+err "[ir] word" assert-not-contains
 end
 
-test-each "-O3 with an option it works with: no note, the SSA form" ( "--profile" ) ( "--crash-handler" ) ( "--leak-check" ) ( "--coverage" ) ( "--annotate-asm" ) ( "--check-rstack" ) ( "--check-dstack" )
+test-each "-O3 with an option it works with: no note, the SSA form" ( "--profile" ) ( "--heap-profile" ) ( "--crash-handler" ) ( "--leak-check" ) ( "--coverage" ) ( "--annotate-asm" ) ( "--check-rstack" ) ( "--check-dstack" )
     let a an in
         "o3w" prog "-O3 --ir-report --no-artifact " a an str_cat build
         code 0 assert=
@@ -336,7 +336,7 @@ test "words with loops go through the SSA form at the default level and -O2: not
     opt-prog "" asm-of opt-prog "-O1" asm-of assert-str!=
     opt-prog "" asm-of opt-prog "" asm-of assert-str=
     opt-prog "-O2" asm-of "L_ir" count-lines-with 0 assert>
-    "--crash-handler\n--check-overflow\n--check-dstack\n--check-rstack\n--no-stack-check\n--coverage\n--profile\n--annotate-asm\n--no-peephole\n--no-auto-inline"
+    "--crash-handler\n--check-overflow\n--check-dstack\n--check-rstack\n--no-stack-check\n--coverage\n--profile\n--heap-profile\n--annotate-asm\n--no-peephole\n--no-auto-inline"
     '\n' split_char
     let opts in
         opts strlist_len upto i in

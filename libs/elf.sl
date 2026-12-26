@@ -152,6 +152,18 @@ word elf_sym_code?
     end
 end
 
+#elf_word_symbol? [*, name | name_len] -> [* | flag]
+# A code symbol of this name is a word's or a routine's: no local label, no
+# branch's, string's, check's, callback's or system call's.
+word elf_word_symbol?
+    let a n in
+        n 0 == if 0 ret end
+        a n 46 index_of_byte 0 >= if 0 ret end
+        a n "L_" starts_with? a n "L2DS" starts_with? or a n "l2cb_" starts_with? or if 0 ret end
+        a n "syscall_" starts_with? a n "_skip_r" contains? a n "_count_" contains? or and not
+    end
+end
+
 #elf_sym_find [*, elf, name | name_len] -> [*, address | found]
 # The symbol of that name's value.
 word elf_sym_find
@@ -609,6 +621,27 @@ word elf_inlines
                 end
             end
             t
+        end
+    end
+end
+
+#elf_move [*, elf, lines, inlines | by] -> [*]
+# Every address known (the symbols', the lines', the functions' and the
+# blocks') moved by so many bytes: a position independent program is
+# somewhere else when it runs.  lines and inlines may be 0.
+word elf_move
+    let e:Elf t inl by in
+        e elf_sym_count for i in
+            e i __elf_sym e.data@ +
+            let s in
+                # (not one that is elsewhere, a number, or in a thread's own block)
+                s 6 + u16@ let x in x 0 != x 0xff00 < and s 4 + c@ 15 band 6 != and end if s 8 + by +! end
+            end
+        end
+        t if t elf_line_count for i in t ElfLines.rows@ da_data i 32 * + by +! end end
+        inl if
+            inl ElfInlines.all@ dup da_len 7 / let a n in n for i in a da_data i 56 * + dup by +! 8 + by +! end end
+            inl ElfInlines.blocks@ dup da_len 5 / let a n in n for i in a da_data i 40 * + dup by +! 8 + by +! end end
         end
     end
 end

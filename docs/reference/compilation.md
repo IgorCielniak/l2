@@ -356,8 +356,8 @@ that is not found is `plugin-not-found`; `-p` in a `flags` line is `plugin-inval
 
 These come with the stdlib:
 
-- `profile` and `coverage` are what `--profile` and `--coverage` load (see "What a
-  plugin adds to the program's code").
+- `profile`, `coverage` and `heap` are what `--profile`, `--coverage` and
+  `--heap-profile` load (see "What a plugin adds to the program's code").
 - `typeinfo` is what `--type-info` loads: the types of the program's own files are data in
   it (see [Types while the program runs](types.md#types-while-the-program-runs-typeinfosl)).
 - `test` runs the program's tests, whatever its `main`: those of `test.sl`'s forms, and
@@ -413,10 +413,19 @@ code to read:
 - `__l2_prof_lines`: a count, then for each line's code its address and the line's key
   (see `--profile-use`); the count is 0 but at `-O3`, when a plugin's `plugin-init` asks.
 
-Both can be called up to `program.checked`, for a program only (`--artifact exe`).
+`ct-program-call-lines [*]` is the same, and a return address found with them tells the
+word and the source line of its call, at every level of optimization: the executable has
+its lines (`.debug_line`), no word is copied into its callers, no last call is a jump, and
+the code of an `inline` word or a macro has the line of its call. It is for a plugin's
+`plugin-init`. The code is a little larger and slower for it.
+
+They can be called up to `program.checked`, for a program only (`--artifact exe`).
 `--profile` is `stdlib/plugins/profile.sl`, which has these two calls and an `:asm` word
 that starts a timer whose signal handler walks the frames; a profiler of another event
-is written the same way.
+is written the same way. `--heap-profile` is `stdlib/plugins/heap.sl`: with
+`ct-program-call-lines`, and an `:asm` word that the allocators of the stdlib call at each
+block (`ifdef __L2_HEAP_PROFILE`), which walks the frames and counts the path; the file it
+writes is described at its start.
 
 `ct-program-point-code [*, code | size]` writes assembly at each source line of the
 program's words. The compiler places these points as it writes the optimized code, so

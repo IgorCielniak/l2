@@ -83,9 +83,60 @@ __oom_data
 ;
 noreturn
 
+ifdef __L2_HEAP_PROFILE
+# (--heap-profile: the allocators tell plugins/heap.sl of each block; the hook
+# is 0 before the program's start, and in code run at compile time)
+word __hp_reserve "alignb 8\n__l2_hp_hook: resq 1\n__l2_hp_lock: resq 1" ct-output-append-bss end
+immediate compile-only
+__hp_reserve
+
+#__hp_hook [*] -> [* | hook:ptr]
+:asm __hp_hook [*] -> [* | hook:ptr:rax] { mov rax, [rel __l2_hp_hook] }
+;
+
+#_hp_busy? [*] -> [* | flag:flag]
+# Whether a thread is in the hook.
+:asm _hp_busy? [*] -> [* | flag:flag:rax] { mov eax, [rel __l2_hp_lock] }
+;
+
+#__hp_call [*, a, b, c, what | hook:ptr] -> [*]
+word __hp_call call end noinline
+
+#_hp_tell [*, a, b, c | what:int] -> [*]
+word _hp_tell __hp_hook dup if __hp_call else drop 2drop 2drop end end noinline
+
+#_hp_new [*, addr:ptr, size:int | kind:int] -> [*]
+# A block allocated: 1 the heap's, 2 a mapping (none for an addr of 0 or below).
+word _hp_new 1 _hp_tell end noinline
+
+#_hp_gone [*, addr:ptr | size:int] -> [*]
+# The block about to be freed, or the first size bytes of a mapping (0: all).
+word _hp_gone 0 2 _hp_tell end noinline
+
+#_hp_count [*, size:int | kind:int] -> [*]
+# A piece handed out: 3 an arena's, 4 a pool's, 5 slab's.
+word _hp_count 0 -rot 3 _hp_tell end noinline
+
+#_hp_clear [*] -> [*]
+# Every block of the heap is freed.
+word _hp_clear 0 0 0 4 _hp_tell end noinline
+
 #try_alloc [* | size:int] -> [* | addr]
 # size bytes of fresh zeroed memory (an anonymous mapping), or -errno; never ends the program.
 word try_alloc
+    dup _try_map
+    dup rot 2 _hp_new
+end noinline
+must-use
+
+#_try_map [* | size:int] -> [* | addr]
+# try_alloc, not told of.
+word _try_map
+elsedef
+#try_alloc [* | size:int] -> [* | addr]
+# size bytes of fresh zeroed memory (an anonymous mapping), or -errno; never ends the program.
+word try_alloc
+endif
     0      # addr hint (NULL)
     swap   # size
     3      # prot (PROT_READ | PROT_WRITE)
@@ -118,6 +169,9 @@ end
 # again; then the program ends with a message on standard error (try_alloc returns -errno
 # instead).
 word map_alloc
+ifdef __L2_HEAP_PROFILE
+    dup try_alloc
+elsedef
     dup
     0      # addr hint (NULL)
     swap   # size
@@ -126,6 +180,7 @@ word map_alloc
     -1     # fd
     0      # offset
     mmap
+endif
     dup 0 < if __alloc_failed else nip end
 end
 must-use
@@ -133,6 +188,9 @@ must-use
 #map_free [*, addr:ptr | size:int] -> [*]
 # Releases memory map_alloc gave (the same size).
 word map_free
+ifdef __L2_HEAP_PROFILE
+    2dup _hp_gone
+endif
     munmap drop
 end
 
@@ -155,6 +213,9 @@ word __redirect_realloc call end noinline
 # an arena-scope that takes alloc (then 8-byte aligned, and gone at the scope's end).
 word alloc
     tls 32 + @ dup if 16 + @ dup if __redirect_alloc ret end end drop
+ifdef __L2_HEAP_PROFILE
+    dup try_alloc
+elsedef
     dup
     0      # addr hint (NULL)
     swap   # size
@@ -163,6 +224,7 @@ word alloc
     -1     # fd
     0      # offset
     mmap
+endif
     dup 0 < if __alloc_failed else nip end
 end
 must-use
@@ -171,6 +233,9 @@ must-use
 # Releases memory alloc gave (the same size): nothing for memory of an arena-scope's arena.
 word free
     tls 32 + @ dup if 24 + @ dup if __redirect_free ret end end drop
+ifdef __L2_HEAP_PROFILE
+    2dup _hp_gone
+endif
     munmap drop
 end
 
@@ -688,8 +753,14 @@ end
 word map_realloc
     with addr old new in
         addr @ 0 > old @ 0 > and new @ 0 > and if
+ifdef __L2_HEAP_PROFILE
+            addr @ 0 _hp_gone
+endif
             addr @ old @ new @ 1 _mremap     # MREMAP_MAYMOVE
             dup 0 < if drop addr @ old @ new @ __realloc_failed end
+ifdef __L2_HEAP_PROFILE
+            dup new @ 2 _hp_new
+endif
             # a shrink keeps the rest of its last page: zeroed, for a later growth
             new @ old @ < if dup new @ + new @ neg 4095 band memzero end
         else
@@ -706,6 +777,9 @@ must-use
 # (the old one's bytes copied, the new ones 0) when the old one is the arena's or new.
 word realloc
     tls 32 + @ dup if 32 + @ dup if __redirect_realloc ret end end drop
+ifdef __L2_HEAP_PROFILE
+    map_realloc
+elsedef
     with addr old new in
         addr @ 0 > old @ 0 > and new @ 0 > and if
             addr @ old @ new @ 1 _mremap     # MREMAP_MAYMOVE
@@ -718,6 +792,7 @@ word realloc
             addr @ old @ free
         end
     end
+endif
 end
 must-use
 

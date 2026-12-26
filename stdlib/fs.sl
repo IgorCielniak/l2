@@ -155,7 +155,7 @@ word path_stem
     path_base 2dup path_ext nip -
 end
 
-#path_join [*, a_addr:ptr, a_len:int, b_addr:ptr | b_len:int] -> [*, addr:ptr | len:int]
+#path_join [*, a_addr:ptr, a_len:int, b_addr:ptr | b_len:int] -> [*, own addr:ptr | len:int]
 # The path b relative to a, as a new string (free it with str_free): a and
 # b with one '/' between them; b alone when it is absolute or a is empty.
 word path_join
@@ -294,7 +294,7 @@ word open_file
 end
 must-use
 
-#file_read [*, path_addr:ptr | path_len:int] -> [*, addr:ptr, len:int | ok:flag]
+#file_read [*, path_addr:ptr | path_len:int] -> [*, own addr:ptr, len:int | ok:flag]
 # The whole file as a new string (NUL-terminated; free it with str_free).
 # On failure ok is 0, addr 0 and len the negative errno.
 word file_read
@@ -347,7 +347,7 @@ word file_read_into
 end
 must-use
 
-#fd_read_all [* | fd:Fd] -> [*, addr:ptr, len:int | res:int]
+#fd_read_all [* | fd:Fd] -> [*, own addr:ptr, len:int | res:int]
 # Everything that can be read from fd until the end of its input, as a new
 # string (free it with str_free).  res is 0 when the input ended, or the
 # negative errno of a read that failed; the string holds what was read
@@ -368,7 +368,7 @@ word fd_read_all
 end
 must-use
 
-#read_stdin [*] -> [*, addr:ptr, len:int | res:int]
+#read_stdin [*] -> [*, own addr:ptr, len:int | res:int]
 # fd_read_all of standard input.
 word read_stdin 0 fd_read_all end
 
@@ -484,7 +484,7 @@ word __dl_put
     end
 end
 
-#listdir [*, addr:ptr | len:int] -> [* | dl:ptr]
+#listdir [*, addr:ptr | len:int] -> [* | own dl:ptr]
 # The entries of a directory (without . and ..), sorted by name, or a
 # negative errno.  Free the listing with dl_free.
 word listdir
@@ -538,7 +538,7 @@ must-use
 #  The working directory and absolute paths
 # ---------------------------------------------------------------------------
 
-#getcwd [*] -> [*, addr:ptr | len:int]
+#getcwd [*] -> [*, own addr:ptr | len:int]
 # The working directory, as a new string (free it with str_free); empty
 # when the system cannot tell it.
 word getcwd
@@ -560,7 +560,7 @@ must-use
 # 1 when the path starts with '/'.
 word is_absolute? 0 > if c@ 47 == else drop 0 end end
 
-#path_normalize [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+#path_normalize [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The path with no empty, "." or "dir/.." parts, as a new string (free it
 # with str_free), from the text alone (symbolic links are not followed):
 # "a//b/./c/../d/" is "a/b/d"; a relative path keeps the ".." parts it
@@ -601,7 +601,7 @@ word path_normalize
     end
 end
 
-#path_abs [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+#path_abs [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The path made absolute (from the working directory) and normalized, as
 # a new string.
 word path_abs
@@ -614,7 +614,7 @@ word path_abs
     end
 end
 
-#realpath [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | res:int]
+#realpath [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | res:int]
 # The path with every symbolic link, "." and ".." resolved, as a new
 # string, and 0; or an empty string and a negative errno (the path must
 # exist).
@@ -650,7 +650,7 @@ word __fs_parts
     end
 end
 
-#path_relative [*, path_addr:ptr, path_len:int, base_addr:ptr | base_len:int] -> [*, addr:ptr | len:int]
+#path_relative [*, path_addr:ptr, path_len:int, base_addr:ptr | base_len:int] -> [*, own addr:ptr | len:int]
 # The path as seen from the directory base (both made absolute and
 # normalized first, from their text): "../c" for /a/c from /a/b; "." for
 # the base itself.  A new string.
@@ -840,7 +840,7 @@ word __fs_tmp_name
     end
 end
 
-#mkdtemp [*, prefix_addr:ptr | prefix_len:int] -> [*, addr:ptr, len:int | res:int]
+#mkdtemp [*, prefix_addr:ptr | prefix_len:int] -> [*, own addr:ptr, len:int | res:int]
 # Creates a new directory (permissions 0700) named the prefix and random
 # characters, in $TMPDIR or /tmp when the prefix has no '/': its path as a
 # new string (free it with str_free, also on failure), and 0 or a negative
@@ -858,7 +858,7 @@ word mkdtemp
 end
 must-use
 
-#temp_file [*, prefix_addr:ptr | prefix_len:int] -> [*, addr:ptr, len:int | fd:Fd]
+#temp_file [*, prefix_addr:ptr | prefix_len:int] -> [*, own addr:ptr, len:int | fd:Fd]
 # Creates and opens (read and write, permissions 0600) a new file named
 # the prefix and random characters, as mkdtemp names directories: its path
 # as a new string (free it with str_free, also on failure) and the

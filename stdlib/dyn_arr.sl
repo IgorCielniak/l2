@@ -17,7 +17,7 @@ import blk.sl
 import arr.sl
 import quot.sl
 
-#arr>da [* | std_arr:ptr] -> [* | dyn_arr:ptr]
+#arr>da [* | std_arr:ptr] -> [* | own dyn_arr:ptr]
 # A new dynamic array holding a copy of the elements of the list std_arr,
 # with room for twice as many; std_arr is unchanged.  Free it with
 # da_free.
@@ -29,7 +29,7 @@ word arr>da
     end
 end
 
-#da_new_in [*, cap:int | A:ptr] -> [* | arr:ptr]
+#da_new_in [*, cap:int | A:ptr] -> [* | own arr:ptr]
 # As da_new, its memory from the allocator A (blk.sl; 0 is da_new's own): the
 # array keeps it for its growth and da_free, and da_clone's copy takes it too.
 word da_new_in
@@ -44,7 +44,7 @@ word da_new_in
 end
 must-use
 
-#da_new [* | cap:int] -> [* | arr:ptr]
+#da_new [* | cap:int] -> [* | own arr:ptr]
 # Create a new array with given initial capacity (minimum 1)
 word da_new
     dup 1 < if drop 1 end
@@ -82,7 +82,7 @@ end
 # The allocator the array's memory comes from (0: blk.sl's).
 word da_allocator 24 + @ end
 
-#da_reserve [*, arr:ptr | cap:int] -> [* | arr:ptr]
+#da_reserve [*, own arr:ptr | cap:int] -> [* | own arr:ptr]
 # Ensures capacity >= cap; returns (possibly moved) arr pointer.
 word da_reserve
     dup 1 < if drop 1 end
@@ -99,7 +99,7 @@ word da_reserve
     end
 end
 
-#da_push [*, arr:ptr | x] -> [* | arr:ptr]
+#da_push [*, own arr:ptr | x] -> [* | own arr:ptr]
 # Push element onto array, growing if needed
 word da_push
     swap
@@ -149,7 +149,7 @@ word da_set
     rot da_data swap 8 * + swap !
 end
 
-#da_clone [* | dyn_arr:ptr] -> [* | dyn_arr_copy:ptr]
+#da_clone [* | dyn_arr:ptr] -> [* | own dyn_arr_copy:ptr]
 # A new array with the same elements, its capacity the length (at least
 # 1); the original is unchanged.  Free it with da_free.
 word da_clone
@@ -178,7 +178,7 @@ word da_sort
     r>
 end
 
-#da_sorted [* | dyn_arr:ptr] -> [* | da_sorted:ptr]
+#da_sorted [* | dyn_arr:ptr] -> [* | own da_sorted:ptr]
 # A sorted copy (see da_clone); the original is unchanged.
 word da_sorted
     da_clone
@@ -201,7 +201,7 @@ word da_truncate
     over da_len min 0 max over swap !
 end
 
-#da_insert [*, arr:ptr, i:int | x] -> [* | arr:ptr]
+#da_insert [*, own arr:ptr, i:int | x] -> [* | own arr:ptr]
 # Inserts x at index i (0 to the length; past it, at the end), moving
 # the later elements up.
 word da_insert
@@ -242,7 +242,7 @@ word da_swap_remove
     end
 end
 
-#da_extend [*, arr:ptr, src:ptr | n:int] -> [* | arr:ptr]
+#da_extend [*, own arr:ptr, src:ptr | n:int] -> [* | own arr:ptr]
 # Appends the n cells at src.
 word da_extend
     with src n in
@@ -302,7 +302,7 @@ word da_sort_by
     with arr f in arr @ da_data arr @ da_len f @ sort_by arr @ end
 end
 
-#da_slice [*, arr:ptr, from:int | to:int] -> [* | arr:ptr]
+#da_slice [*, arr:ptr, from:int | to:int] -> [* | own arr:ptr]
 # A new array of the elements from index from up to, not including, index
 # to.  Both are clamped to 0 .. the length, and a to before from gives an
 # empty array; arr is unchanged.  Free it with da_free.
@@ -321,7 +321,7 @@ word da_slice
     end
 end
 
-#da_map [*, arr:ptr | fn:Quot] -> [* | arr:ptr]
+#da_map [*, arr:ptr | fn:Quot] -> [* | own arr:ptr]
 # A new array of what the quotation fn gives for each element, first to
 # last; fn is [* | x] -> [* | y], called with the element on top of the
 # caller's stack.  arr is unchanged.  Free the result with da_free.
@@ -338,7 +338,7 @@ word da_map
     end
 end
 
-#da_filter [*, arr:ptr | fn:Quot] -> [* | arr:ptr]
+#da_filter [*, arr:ptr | fn:Quot] -> [* | own arr:ptr]
 # A new array of the elements for which the quotation fn gives a nonzero
 # flag, in their order; fn is [* | x] -> [* | flag], called with the
 # element on top of the caller's stack.  arr is unchanged.  Free the result

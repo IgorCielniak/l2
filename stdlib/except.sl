@@ -350,13 +350,13 @@ end
 }
 ;
 
-#err_new [*, code:int, addr:ptr | len:int] -> [* | err:ptr]
+#err_new [*, code:int, addr:ptr | len:int] -> [* | own err:ptr]
 # An error record with the code and the message (the text is kept, not
 # copied: a literal, or memory that outlives the error).
 word err_new 32 halloc __err_fill end
 must-use
 
-#err_copy [*, code:int, addr:ptr | len:int] -> [* | err:ptr]
+#err_copy [*, code:int, addr:ptr | len:int] -> [* | own err:ptr]
 # An error record with the code and a copy of the message, which err_free
 # frees with it.
 word err_copy

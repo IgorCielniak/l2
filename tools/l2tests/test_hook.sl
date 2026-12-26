@@ -77,11 +77,20 @@ test-each "a kind that does not fit is a warning"
     ( "#w [*, p:any, fd:Fd | n:byte] -> [* | r]" "" )
     ( "# (no effect)" "" )
     let s sn m mn in
-        "w" s sn "\nword w drop nip as Fd end\nword main &w is h 0 end\n" str_cat "-W no-kinds -o w" compile-src
+        "w" s sn "\nword w drop nip as Fd end\nword main &w is h 0 end\n" str_cat "-o w" compile-src
         code 0 assert=
         mn 0 == if err "hook-kinds" assert-not-contains ret end
         err "warning[hook-kinds]: " m mn str_cat "\n" str_cat assert-contains
         err "w.sl:12:11\n" assert-contains
+    end
+end
+
+test-each "-W and the warning of a kind"
+    ( "" 1 ) ( "-W no-kinds" 0 ) ( "-W no-typed-effects" 0 ) ( "-W no-hook-kinds" 0 ) ( "-W no-all" 0 )
+    ( "-W no-all -W kinds" 1 ) ( "-W no-kinds -W all" 1 ) ( "-W no-redefine" 1 )
+    let o on told in
+        "g" "#w [*, p:Q, fd:Fd | n:int] -> [* | r:Fd]\nword w 2drop drop 1 as Fd end\nword main &w is h 0 end\n" "--check " o on str_cat compile-src
+        err "warning[hook-kinds]" contains? told assert=
     end
 end
 

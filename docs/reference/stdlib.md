@@ -38,7 +38,7 @@ effect comment.
 | `live.sl`, `live_client.sl` | `--live` (a program that takes new definitions while it runs): the program's side, which `--live` imports itself, and the client's: `live_send` sends a text to the program of a PID, `live_connect` and `live_answer` do so without waiting |
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `target-compile`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](../tutorials/build.md)) |
 | `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](../tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
-| `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); see [tutorials/data.md](../tutorials/data.md#code-as-a-value-quotations) |
+| `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); a quotation's kind is `Quot` ([kinds](kinds.md)); see [tutorials/data.md](../tutorials/data.md#code-as-a-value-quotations) |
 | `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/errors.md](../tutorials/errors.md#throwing) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `l2build.sl` | programs compiled while the program runs, from texts in memory or files (`l2_build_new`, `l2_build_source`, `l2_build_option`, `l2_build_run`), with their diagnostics as structs (`l2_build_diag`, `BuildDiag`); needs l2s's shared library (see [embedding](../tutorials/embedding.md)) |
@@ -212,8 +212,8 @@ read error
   first. Without one, a call before the first `is` ends the program with status 1 and
   `error: the hook on-error is called and has no handler (&WORD is on-error)`.
 - `&WORD is NAME` is checked when WORD has an effect comment: another number of cells is
-  the error `hook-effect`, a kind that does not fit the warning `hook-kinds`. An address that
-  comes from elsewhere (a local, an `if`) is not checked.
+  the error `hook-effect`, a kind that does not fit the warning `hook-kinds` (which
+  `-W no-kinds` turns off with the others about kinds). An address that comes from elsewhere (a local, an `if`) is not checked.
 - `NAME.handler@` leaves the handler set now, `NAME.handler!` takes one (`is` compiles to it),
   and `NAME.default` is the first one: `&on-error.default is on-error` puts it back.
 - A call is a load and a jump. The handler is one for the whole program: a thread that sets
@@ -259,10 +259,12 @@ end
 | `NAME.data` | `[*] -> [* \| cells]` | where its cells are, the bottom one first |
 
 - The words are a few instructions and look at no limit. A program built with `--debug`,
-  `--check-memory` or `-D L2_CHECK_STACKS` checks each: it stops (SIGABRT, status 134) with
+  `--check-dstack`, `--check-memory` or `-D L2_CHECK_STACKS` checks each: it stops (SIGABRT, status 134) with
   `error: the stack todo is full (size 64) at >todo` or
   `error: the stack todo is empty at todo>`; with `--debug` the line also names the word
-  that did it. `--check-dstack` checks the data stack only.
+  that did it.
+- In a file imported `as m` the words of its stack `todo` are `>m.todo`, `m.todo>`, `m.todo@`
+  and `m.todo.depth`. `import FILE only todo` brings them all.
 - A stack is one for the whole program, as a `global` is. Threads that share one need a
   mutex round it, and tasks and generators find on it what the others left.
 

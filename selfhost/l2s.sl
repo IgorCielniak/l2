@@ -3164,13 +3164,43 @@ word warn-name?
     end
 end
 
+global warn-groups  # the names -W gave: 1 on, 0 off (a smap; "all": those not named)
+
+#warn-group-set [*, addr:ptr, n:int | on:flag] -> [*]
+# -W's NAME or no-NAME, for the warnings of libraries.
+word warn-group-set
+    let a n on in
+        a n "typed-effects" s= if "kinds" n! a! end
+        # (all: those named before too)
+        warn-groups @ 0 == a n "all" s= or if 8 smap_new warn-groups! end
+        warn-groups @ a n on smap_set drop
+    end
+end
+
+#warn-off? [*, code:ptr, code-n:int, group:ptr | group-n:int] -> [* | flag:flag]
+# A library's warning is off: -W no-CODE, else no-GROUP (group-n 0: it has
+# none), else no-all.
+word warn-off?
+    warn-groups @ 0 == if 2drop 2drop 0 ret end
+    let a n ga gn in
+        warn-groups @ a n smap_get rot drop not if
+            drop warn-groups @ ga gn smap_get rot drop not if
+                drop warn-groups @ "all" smap_get rot drop not if drop 1 end
+            end
+        end
+        0 ==
+    end
+end
+
 #warn-option [*, addr:ptr | n:int] -> [*]
 # -W NAME (-W no-NAME turns it off).
 word warn-option
     let a n in
         n 3 > if a 3 "no-" s= else 0 end if
+            a 3 + n 3 - 0 warn-group-set
             a 3 + n 3 - warn-option-off ret
         end
+        a n 1 warn-group-set
         a n "implicit-compile-only" s= if ico-off 0 ! ret end
         a n "kinds" s= a n "typed-effects" s= or a n "all" s= or if kd-off 0 ! end
         a n "redefine" s= a n "all" s= or if warn-redef 1 ! end
@@ -5078,6 +5108,8 @@ word fx-follow-ops
                             gave note or ct or nex @ 1 > or e 0 == or kd-off @ cp-n @ 0 == and or
                         end not if
                             e ops n sdep seen tgt heads nex @ if ex @ else 0 end mind 0 need @ - min kd-walk
+                        elif gave ct not and e 0 != and kd-off @ fv-seeing @ or not and if
+                            e ops n kw-beside
                         end
                         base fx-room-to
                         e if e fx-rec 0 mind - FxRec.drops! end
@@ -21916,7 +21948,7 @@ word add-aname
         a e.name!
         n e.name_len!
         st e.struct!
-        0 e.private! 0 e.prefix! 0 e.prefix_len!
+        0 e.private! 0 e.prefix! 0 e.prefix_len! 0 e.derived!
     end
     nanames nanames @ 1 + !
 end
@@ -22133,6 +22165,11 @@ word ns-mark
     end
 end
 
+#ns-derived [* | at:int] -> [*]
+# The name added last is made from the one before it, at bytes of it before
+# its prefix.
+word ns-derived nanames @ 1 - anames entry swap 1 + AliasName.derived! end
+
 #ns-before-paren [*, p:ptr | e] -> [*, a | n:int]
 # The name token just before the first ( from p on its line (n 0: none).
 word ns-before-paren
@@ -22165,35 +22202,23 @@ word ns-global-words
                 dup a n memcpy 2drop
                 dup n + sa sn memcpy 2drop
                 n sn + 0 add-aname
-                pr ns-mark
+                pr ns-mark 0 ns-derived
             end
         end
     end
 end
 
-#ns-enum-word? [*, addr:ptr | n:int] -> [* | flag:flag]
-# The word of one of enum.sl's or template.sl's forms, or kind.
-word ns-enum-word?
-    let a n in
-        a n "enum" s= a n "bits" s= or a n "variant" s= or a n "kind" s= or
-        a n "template" s= or a n "make" s= or
-    end
-end
-
-#ns-enum? [*, s:ptr, t, e, lo | col:int] -> [* | flag:flag]
-# The token s..t (e the text's end, lo its start) is kind, or enum, bits,
-# variant, template or make (forms of enum.sl and template.sl), declaring the name after it on its line: first on its
-# line, at most col columns in (a word's body, where bits may be a local,
-# is further in).
-word ns-enum?
-    let s t e lo col in
-        s t over -
-        ns-enum-word? not if 0 ret end
-        s lo ns-col not if drop 0 ret end
-        col > if 0 ret end
-        t e alias-next
-        let s2 t2 nm in
-            nm t s2 e ns-same-line? and if s2 t2 over - "end" s= not else 0 end
+#ns-form-place? [*, s:ptr, lo | col:int] -> [* | flag:flag]
+# The token at s (lo the text's start) is where a library's form that defines
+# names stands: first on its line, at most col columns in (a word's body, where
+# its word may be a local, is further in).
+word ns-form-place?
+    let s lo col in
+        s
+        let q in
+            while q lo > if q 1 - c@ dup ' ' == swap '\t' == or else 0 end do q 1 - q! end
+            s q - col > if 0 ret end
+            q lo == if 1 else q 1 - c@ '\n' == end
         end
     end
 end
@@ -22222,7 +22247,6 @@ word ns-keyword?
             ['p'] => a n "private" s=
             [_] => 0
         end
-        dup if ret end drop a n ns-enum-word?
     end
 end
 
@@ -22231,9 +22255,13 @@ end
 # private block is a `private` alone on its line, its end the first `end`
 # starting a line at or left of its column (the parser checks the end it
 # closes the block with is that one); an extern's name is its C
-# function's, never private.
-word ns-names
-    nanames 0 !
+# function's, never private.  The names a library's forms define are
+# form-names'.
+word ns-names nanames 0 ! ns-names-more end
+
+# (added to those there)
+word ns-names-more
+    0 form-text!
     over 0 0 0
     let p e lo open ocol icol in
         begin
@@ -22256,11 +22284,6 @@ word ns-names
                                 0 open! 0 icol! continue
                             end
                         end
-                    end
-                    s t e lo icol ns-enum? if
-                        # (its words are NAME.MEMBER, as a struct's)
-                        p e alias-next drop over -
-                        2dup "__" starts? open or >r 1 add-aname r> ns-mark
                     end
                     s t over - alias-definer? if
                         p e alias-next
@@ -22320,6 +22343,8 @@ word ns-names
                         end
                         p e ns-decl-end p!
                     end
+                elif nm if
+                    s lo icol ns-form-place? if lo e s t open form-names end
                 end
             end
         again
@@ -22432,6 +22457,32 @@ word ns-only-fail
     end
 end noreturn
 
+#ns-only-add [*, s, own, a, n, at, aa, an, xa | xn] -> [*]
+# A name the import ... only at s lists, or one made from it, added: its
+# alias (an 0: none) at bytes into it, the prefix xa before that; an error when
+# it is one of the file's own (the first own).
+word ns-only-add
+    let s own a n at aa an xa xn in
+        an if a at aa an ns-prefix-str "." ns-prefix-str a at + n at - ns-prefix-str else a n end
+        let na nn in
+            own for
+                own r@ - anames entry
+                let g:AliasName in
+                    g.name@ g.name_len@ na nn s= if
+                        s a n ": this file defines " ns-prefix-str
+                        na nn " too" ns-prefix-str ns-only-fail
+                    end
+                end
+            end
+            na nn 1 add-aname 0 ns-mark
+            nanames @ 1 - anames entry
+            let g:AliasName in
+                xa g.prefix! xn g.prefix_len!
+            end
+        end
+    end
+end
+
 #ns-only-line [*, s:ptr, t | e] -> [* | added?]
 # The import at s (t after it): with `only` on its line, the names it
 # lists (ALIAS.NAME with an alias) renamed in this file, the target's unit
@@ -22467,31 +22518,14 @@ word ns-only-line
         pa pn ns-target-unit
         dup 0 == if 2drop 0 ret end
         "." ns-prefix-str
-        nanames @
-        let xa xn own in
+        nanames @ pa pn form-target
+        let xa xn own theirs in
             begin
                 t e alias-next drop
                 let s5 t5 in
                     t s5 e ns-same-line? not if break end
                     t5 t!
-                    an if aa an "." ns-prefix-str s5 t5 over - ns-prefix-str else s5 t5 over - end
-                    let na nn in
-                        # (a name of the file's own: an error)
-                        own for
-                            own r@ - anames entry
-                            let g:AliasName in
-                                g.name@ g.name_len@ na nn s= if
-                                    s s5 t5 over - ": this file defines " ns-prefix-str
-                                    na nn " too" ns-prefix-str ns-only-fail
-                                end
-                            end
-                        end
-                        na nn 1 add-aname 0 ns-mark
-                        nanames @ 1 - anames entry
-                        let g:AliasName in
-                            xa g.prefix! xn g.prefix_len!
-                        end
-                    end
+                    s own s5 t5 over - aa an xa xn theirs form-only
                 end
             again
         end
@@ -22622,9 +22656,10 @@ word ns-rename-file
     let s e in
         ns-nskip 0 !
         s e ns-names-nothing? if nanames 0 ! s e ret end
+        s e over - "only" has-text? form-all!
         s e ns-names
         file @ File.dev@ file @ File.ino@ file @ File.path@ file @ File.path_len@ ns-prefixes
-        s e over - "only" has-text? if s e ns-only-scan else 0 end or
+        form-all @ if s e ns-only-scan else 0 end or
         if s e ns-rename-text else s e end
     end
 end
@@ -22786,13 +22821,17 @@ word ns-rename-text
                             dup if a n effect-star? if drop 0 end end
                             dup if
                                 let h:AliasName in
-                                    last a over - src-append
-                                    # (not in the file: its origins skip it)
-                                    ains-tab @ 0 == if "ains-tab" grow-table ains-tab swap ! end
-                                    ains-tab @ ains-n @ Text.[] dup src-free @ Text.at! h.prefix_len@ Text.len!
-                                    ains-n ains-n @ 1 + !
-                                    h.prefix@ h.prefix_len@ src-append
-                                    a n src-append
+                                    # (>NAME's is after the >)
+                                    h.derived@ dup if 1 - end
+                                    let at in
+                                        last a at + over - src-append
+                                        # (not in the file: its origins skip it)
+                                        ains-tab @ 0 == if "ains-tab" grow-table ains-tab swap ! end
+                                        ains-tab @ ains-n @ Text.[] dup src-free @ Text.at! h.prefix_len@ Text.len!
+                                        ains-n ains-n @ 1 + !
+                                        h.prefix@ h.prefix_len@ src-append
+                                        a at + n at - src-append
+                                    end
                                     a n + last!
                                 end
                             else
@@ -25117,6 +25156,8 @@ end
 # directory's file of that name, another, is hidden by it, told once for
 # each file and name.
 word shadow-check
+    # (a look ahead: told when the import is read)
+    form-looks @ if drop ret end
     tok-at-path? if drop ret end
     file @ 0 == if drop ret end
     file @ File.path@ c@ '<' == if drop ret end
@@ -27935,6 +27976,7 @@ ifdef L2S_FULL_EVAL
         nm str-text fe-bound dup if asm-run ret end drop
 endif
         e 0 == if nm str-text sw-late dup if ct-call ret end drop end
+        e 0 == if nm str-text tail-late if nm ct-late ret end end
         nm ct-unknown
     end
 end
@@ -28822,6 +28864,38 @@ word ctx-stub
     end
 end
 
+#tail-late [*, addr:ptr | n:int] -> [* | flag:flag]
+# A word compile-time code runs or names is in the text put at the input's
+# end (a q( ... )'s word or its block, made as the code around it was read),
+# which is compiled now, where no definition is being read.
+word tail-late
+    let a n in
+        tail-n @ 0 == cur-def @ 0 != or wdepth @ 0 != or in-rword @ or if 0 ret end
+        tail tail-n @ a n index_of 0 < if 0 ret end
+        tail-n @ ct-alloc tail-n @
+        let t tn in
+            tail t tn copy-bytes
+            tail t tn rs-moved
+            tail-n 0 !
+            lex-state tok-count @ file @ at-end @
+            let c e l d mf t0 n0 tl otc of oa in
+                ct-floor @ ct-args @ ct-eb-base @ emit-direct @ ct-rtstr @
+                let ofl oargs oeb odir ort in
+                    # (the stack below is the code's that runs)
+                    ct-floor ct-sp @ ! ct-args 0 ! ct-eb-base ct-eb-n @ ! emit-direct 0 ! ct-rtstr 0 !
+                    at-end 0 !
+                    t tn "<quotations>" compile-text
+                    ct-floor ofl ! ct-args oargs ! ct-eb-base oeb ! emit-direct odir ! ct-rtstr ort !
+                end
+                at-end oa !
+                c e l d mf t0 n0 tl lex-leave
+                tok-count otc ! file of !
+            end
+        end
+        a n find-name 0 !=
+    end
+end
+
 #ct-word-ptr [*, addr:ptr | n:int] -> [*]
 # &name in compile-time code: the word's entry, an integer that call and
 # jmp run the word of.
@@ -28829,6 +28903,7 @@ word ct-word-ptr
     2dup find-name
     let a n e in
         e 0 == if a n sw-late e! end
+        e 0 == if a n tail-late if a n find-name e! end end
         e 0 == if
             ct-tb-n @
             let s in
@@ -32052,6 +32127,16 @@ word cg-emit-op
                         end
                     end
                     tok sa ! tok-len sn !
+                end
+                ret
+            end
+            a n "word_ptr" s= k 1 == and if
+                # (found when it runs)
+                ct-tb-n @
+                let s0 in
+                    '&' tb-byte v str-text tb-append
+                    26 ct-tb s0 + ct-tb-n @ s0 - ct-str cg-op
+                    ct-tb-n s0 !
                 end
                 ret
             end
@@ -41613,6 +41698,12 @@ word diag-told?
             end
         end
         ct-reread @ if 1 ret end
+        # (a warning's category is its group: -W no-GROUP; -W no-CODE too)
+        sa sn "warning" s= if
+            d "code" map-str-field str-text
+            d "category" map-lookup drop swap 1 == if str-text else drop "" end
+            warn-off? if 1 ret end
+        end
         sa sn d "code" map-str-field str-text d "message" map-str-field str-text
         d diag-place let f l c n in
             f if f file-abs-path str-text else 0 0 end l c n dg-render
@@ -41924,6 +42015,11 @@ word b-diag-new
         sv str-text "error" s= if
             kk 1 == if kv str-text category-ok? else 0 end not if
                 "an error needs a lowercase snake_case category" dn-fail
+            end
+        elif sv str-text "warning" s= if
+            # (its group, a name of -W's)
+            kk 7 != kk 1 == if kv @ 0 == else 1 end and if
+                "a warning's category is a non-empty string (the NAME of -W no-NAME) or nil" dn-fail
             end
         else
             kk 7 != if
@@ -44031,7 +44127,8 @@ word pos-move
     tok-count @
     let wa wn q old in
         q old == if
-            at-end 0 ! ret
+            # (the input's end when nothing is left of it)
+            at-end remaining-count 0 == ! ret
         end
         q old < if
             q pos-state if
@@ -45372,7 +45469,7 @@ word long-option?
         a n "--pie" s= if opt-pie 1 ! 1 ret end
         # (and the runtime checks)
         a n "--debug" s= if
-            opt-debug 1 ! opt-sg 1 ! opt-ch 1 ! opt-ds 1 ! 1 ret
+            opt-debug 1 ! opt-sg 1 ! opt-ch 1 ! opt-ds 1 ! "__L2_CHECK_DSTACK" add-define 1 ret
         end
         a n "--coverage" s= if ":coverage" plg-add 1 ret end
         # (memcheck.sl's allocators, by the define: see l2s-main)
@@ -45405,7 +45502,7 @@ word long-option?
         # the headers in the code's page, as ld -z noseparate-code does)
         a n "--small" s= if opt-strip 2 ! 1 ret end
         a n "--check-rstack" s= if opt-rs 1 ! 1 ret end
-        a n "--check-dstack" s= if opt-ds 1 ! 1 ret end
+        a n "--check-dstack" s= if opt-ds 1 ! "__L2_CHECK_DSTACK" add-define 1 ret end
         a n "--check-overflow" s= if 1 opt-ov! 1 ret end
         a n "--stack-guard" s= if opt-sg 1 ! 1 ret end
         a n "--crash-handler" s= if opt-ch 1 ! 1 ret end
@@ -55897,8 +55994,12 @@ word repl-eval
         top-cnt 0 !
         top-eval 2 !
         fv-done fv-n @ !
+        # (the file of what is put at its end)
+        plg-files nfiles @ ! at-end 0 !
         a n "<repl>" compile-text
         top-eval 0 !
+        # (what compile-time code put at its end: a q( ... )'s word and block)
+        tail-n @ if compile-tail end
         fv-nv @ if fv-define dg-errs @ 0 > if dg-finish end end
         eval-read
         top-cnt @

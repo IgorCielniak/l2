@@ -5,14 +5,14 @@ returns-twice
 
 # Jumps to addr, the word there deciding the effect (R: ?: past it, unknown).
 # Always inlined: the word that uses it ends there, a tail jump, at any -O.
-#jmp [*, args ... | addr:ptr] -> [*, results ... | r]  R: ?
+#jmp [*, args ... | addr:WordAddr] -> [*, results ... | r]  R: ?
 inline :asm jmp {
     mov rax, [r12]
     add r12, 8
     jmp rax
 };
 
-#call [*, args ... | addr:ptr] -> [*, results ...]
+#call [*, args ... | addr:WordAddr] -> [*, results ...]
 # Calls the word at addr: its effect is the call's.
 :asm call {
     mov rax, [r12]

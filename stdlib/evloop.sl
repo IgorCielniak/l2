@@ -136,7 +136,7 @@ word ev_free
     end
 end
 
-#__ev_add [*, loop:ptr, kind:int, fd:Fd, events:int, q:ptr | extra:int] -> [* | w]
+#__ev_add [*, loop:ptr, kind:int, fd:Fd, events:int, q:Quot | extra:int] -> [* | w]
 # A watcher of the descriptor, added to the loop.
 word __ev_add
     let loop kind fd ev q extra in
@@ -160,7 +160,7 @@ word __ev_add
     end
 end
 
-#ev_on_fd [*, loop:ptr, fd:Fd, events:int | q:ptr] -> [* | w]
+#ev_on_fd [*, loop:ptr, fd:Fd, events:int | q:Quot] -> [* | w]
 # Calls q with the events each time fd has some of them (EPOLLIN,
 # EPOLLOUT, ... or'd; EPOLLERR and EPOLLHUP always count).  The loop does
 # not close fd.
@@ -168,7 +168,7 @@ word ev_on_fd
     let loop fd ev q in loop EV_FD fd ev q 0 __ev_add end
 end
 
-#ev_timer [*, loop:ptr, ms:int, every_ms:int | q:ptr] -> [* | w]
+#ev_timer [*, loop:ptr, ms:int, every_ms:int | q:Quot] -> [* | w]
 # Calls q ms milliseconds from now, then every every_ms (0: once, and the
 # watcher ends).
 word ev_timer
@@ -183,7 +183,7 @@ word ev_timer
     end
 end
 
-#ev_signal [*, loop:ptr, sig:int | q:ptr] -> [* | w]
+#ev_signal [*, loop:ptr, sig:int | q:Quot] -> [* | w]
 # Blocks the signal and calls q with it each time it comes.
 word ev_signal
     let loop sig q in
@@ -192,7 +192,7 @@ word ev_signal
     end
 end
 
-#ev_watch [*, loop:ptr, path_addr:ptr, path_len:int, mask:int | q:ptr] -> [* | w]
+#ev_watch [*, loop:ptr, path_addr:ptr, path_len:int, mask:int | q:Quot] -> [* | w]
 # Calls q for each inotify event on the file or directory: its mask and
 # the name of the file in the directory ("" for the watched one).
 word ev_watch
@@ -207,7 +207,7 @@ word ev_watch
     end
 end
 
-#ev_child [*, loop:ptr, pid:int | q:ptr] -> [* | w]
+#ev_child [*, loop:ptr, pid:int | q:Quot] -> [* | w]
 # Calls q with the child's exit code when it ends (the child is reaped);
 # then the watcher ends.
 word ev_child

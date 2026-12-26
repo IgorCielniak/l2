@@ -445,7 +445,7 @@ word arena_redirect
     end
 end
 
-#arena_quot [*, ... | q:ptr] -> [*, ...]
+#arena_quot [*, ... | q:Quot] -> [*, ...]
 # Calls q in an arena-scope (with except.sl imported before this file, a
 # throw out of q ends it too).
 word arena_quot

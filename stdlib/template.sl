@@ -868,3 +868,12 @@ word make
 end
 immediate
 compile-only
+
+#__tp-forms [*] -> [*]
+# Both define the name after them.
+word __tp-forms
+    "template NAME" ct-parser-register-definition-form
+    "make NAME" ct-parser-register-definition-form
+end
+compile-only
+compile-time __tp-forms

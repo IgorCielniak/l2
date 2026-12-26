@@ -833,11 +833,27 @@ rewrites); they are never turned back into source text.
   definition or block each, or a single token that starts none (`inline`,
   `const`, a word called at the top level). At end of input pushes the
   parts read and 0.
-- `ct-parser-register-definition-form` `[* | name] -> [*]`\
-  name starts a definition that goes up to the first `end` after it, as
-  `struct` does; `ct-parser-collect-definitions` then takes it whole.
-  enum.sl registers `enum`, `bits` and `variant`. A form with blocks
-  inside is a block opener (`ct-parser-register-block-opener`).
+- `ct-parser-register-definition-form` `[* | form] -> [*]`\
+  Tells the compiler of a defining word of the library's own: how it is
+  written, and which names it defines. form is the word, then `NAME` where
+  the name stands, then the names made from it:\
+  `"hook NAME"`\
+  `"stack NAME:KIND >NAME NAME> NAME@"`\
+  `"enum NAME end"`\
+  Those names then have what the compiler's own definitions have: `ALIAS.`
+  in a file imported `as ALIAS`, `import ... only`, `private` blocks and
+  `__NAME`. The prefix is put in the text before the library's word reads
+  it, right before NAME (`>m.points`), so the word gets `m.points` or
+  `FILE:__points` as its name's token. `NAME.anything` needs no mention.
+  `NAME:KIND` says that a kind may follow the name; a word of form before
+  `NAME` stands for a token before it.\
+  With `end` last, or with the word alone (`"enum"`), the definition goes up
+  to the first `end` after it, as a `struct`, and
+  `ct-parser-collect-definitions` takes it whole. A form with blocks inside
+  is a block opener (`ct-parser-register-block-opener`).\
+  Call it in a word the library runs (`compile-time my-forms`), the string
+  written right before it: a file's names are looked at before its imports
+  are read, and the compiler finds the call in the library's text.
 - `ct-parser-definition` `[*] -> [* | name]`\
   The definition being compiled, nil at the top level: what an immediate
   word that makes definitions checks first.
@@ -1092,8 +1108,9 @@ categories, for example `lexer-unterminated-string` -> `lexer_error`,
 `ct_execution_error`, `emission-unknown-word` -> `emission_error`.
 
 - `diagnostic-new` `[*, severity, code, category, phase, message, primary | related] -> [* | diagnostic]`\
-  Build a Diagnostic. An error needs a category; a warning or note
-  needs nil. `phase` is a string or nil, `primary` a SourceOrigin, and
+  Build a Diagnostic. An error needs a category. A warning's is the
+  group it belongs to, or nil: `-W no-GROUP` turns it off, as
+  `-W no-CODE` does (`"kinds"`: `-W no-kinds`). A note needs nil. `phase` is a string or nil, `primary` a SourceOrigin, and
   `related` a list of maps with keys kind, optional message, origin.
 - `diagnostic-severity` `[* | diagnostic] -> [* | severity]`\
   `diagnostic-code` `[* | diagnostic] -> [* | code]`\

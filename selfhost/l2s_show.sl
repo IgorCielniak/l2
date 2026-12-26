@@ -7,6 +7,7 @@
 # kept (ko-note).
 
 global ko-tab           # a cell for each definition: its KoLeft (0: not known)
+global ko-tabn         # how many (the code that ran may have made more definitions)
 global ko-one           # the one asked for (0: all of the program's own)
 global ko-kinds         # the REPL's: the kinds of the stack's cells from the bottom (a
 global ko-n             # cell each, as kw-st has them), and how many
@@ -135,7 +136,8 @@ word ko-effect dup Entry.name@ swap Entry.name_len@ fx-effect-of 2drop 2drop end
 # leave, until ko-done.
 word ko-follow
     ko-one!
-    nwords @ 8 * halloc dup nwords @ 8 * 0 fill-bytes ko-tab!
+    nwords @ dup ko-tabn!
+    8 * halloc dup nwords @ 8 * 0 fill-bytes ko-tab!
     fv-seeing 1 !
     kw-begin
     fx-sp fx-scr ! fx-td 0 !
@@ -152,7 +154,7 @@ end
 
 #ko-done [*] -> [*]
 word ko-done
-    nwords @ for i in ko-tab @ i 8 * + @ dup if dup KoLeft.kinds@ hfree hfree else drop end end
+    ko-tabn @ for i in ko-tab @ i 8 * + @ dup if dup KoLeft.kinds@ hfree hfree else drop end end
     ko-tab @ hfree 0 ko-tab! 0 ko-one!
 end
 

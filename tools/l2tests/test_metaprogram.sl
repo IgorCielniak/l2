@@ -385,6 +385,14 @@ test "the model outside a phase is an error"
     end
 end
 
+test-each "a defining word's declaration" ( "form NME" 1 ) ( "form name NAMES" 0 ) ( "form a x NAME-of" 0 ) ( " NAME" 1 ) ( "form" 0 )
+    let form fl bad in
+        "declared" "word f \"" form fl str_cat "\" ct-parser-register-definition-form end compile-only\ncompile-time f\nword main 0 end\n" str_cat "--check" build
+        code bad assert=
+        bad if err "error[ct-argument-invalid]: ct-parser-register-definition-form: a form is its word alone or its word, NAME and the names it makes" assert-contains end
+    end
+end
+
 test "the types read so far, the last one, and whether the events come"
     "sofar" "import enum.sl\nword h ct-type-last dup nil? if drop \"none\" end puts ct-program-types list-length puti ct-program-events? puti cr end immediate compile-only
 h struct A field x 8 end h enum E a b end h kind K int h\nword main 0 end\n" "--check" build
@@ -1097,4 +1105,20 @@ word plugin-init ct-program-frame-table \"show\" ct-program-at-start end compile
     code 0 assert=
     "walked" exe
     out "tables\n" assert-str=
+end
+
+test "a quotation in a word compile-time code runs"
+    "ctquot" "import stdlib.sl
+import quot.sl
+word helper q( 1 2 + ) qcall end
+word now helper puti cr 5 let x in q( x | x @ 1 + ) end dup qcall puti cr qfree end
+immediate compile-only
+now
+word main helper puti cr 0 end
+now
+" "-o ctquot" build
+    code 0 assert=
+    out "3\n6\n3\n6\n" assert-contains
+    "ctquot" exe
+    out "3\n" assert-str=
 end

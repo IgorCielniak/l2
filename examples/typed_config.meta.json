@@ -1,0 +1,4 @@
+{
+  "description": "import_data.sl: a JSON configuration file whose structs the compiler makes from a sample; read with errors that name the field and the line, changed and written back",
+  "run_example": true
+}

@@ -9,6 +9,7 @@ example is the input the test suite gives it, so it is a good first run.
 |---|---|
 | [wordfreq.sl](wordfreq.sl) | the most frequent words of a text: `intern.sl` word ids, counts in a `dyn_arr.sl` array, a `sortedmap.sl` ranking with a comparison word of its own |
 | [json_query.sl](json_query.sl) | `json.sl`: pretty-prints a JSON document by walking its tree through a `bufio.sl` writer, then looks up paths such as `servers.1.host` |
+| [typed_config.sl](typed_config.sl) | `import_data.sl`: a JSON configuration file whose structs the compiler makes from a sample; a file that does not fit is refused with the field and the line, a changed one written back |
 | [calc.sl](calc.sl) | an infix calculator with variables: a recursive descent parser, precedence, errors marked with a caret |
 | [bf.sl](bf.sl) | a Brainfuck interpreter: the program compiled into folded operations with resolved jumps, then run |
 | [mandelbrot.sl](mandelbrot.sl) | the Mandelbrot set in ASCII, with the double arithmetic of `float.sl` |

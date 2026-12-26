@@ -51,6 +51,7 @@ effect comment.
 | `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out (see [Secrets](#secrets-secretsl)) |
 | `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
 | `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
+| `import_data.sl` | `import-json "config.json" as Config`: struct types made from a JSON, CSV or INI file while compiling, and the words that read such files and write them (see [Types from data files](#types-from-data-files-import_datasl)) |
 | `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
 | `soa.sl` | `make Points Soa(Point)`: an array of structs kept a field at a time, for loops over few fields and for `simd.sl` (see [Structs of arrays](#structs-of-arrays-soasl)) |
@@ -325,6 +326,102 @@ end
   and `m.todo.depth`. `import FILE only todo` brings them all.
 - A stack is one for the whole program, as a `global` is. Threads that share one need a
   mutex round it, and tasks and generators find on it what the others left.
+
+## Types from data files (`import_data.sl`)
+
+`import-json "FILE" as NAME`, at the top level, reads FILE when the program is compiled and
+makes the struct `NAME` from it, with a struct for each object inside; `import-csv` and
+`import-ini` do it for the other formats. A misspelt field is then an error of the compiler. The
+program is built again when FILE changes.
+
+```l2
+import stdlib.sl
+import import_data.sl
+
+# {"name": "shop", "server": {"host": "localhost", "port": 8080}, ...
+#  "users": [{"id": 1}, {"id": 2, "mail": "bo@example.org"}]}
+import-json "examples/typed_config.json" as Config with
+    server.port u16
+end
+
+word main
+    "config.json" Config.load exit_if_error let c:Config in
+        c.name@ puts
+        c.server.port@ puti cr
+        c.users.count@ for i in
+            i c.users[] let u:Config.Users in
+                u.id@ puti cr
+                u.mail?@ if u.mail@ puts end
+            end
+        end
+        9000 c.server.port!
+        c "config.json" Config.save ignore
+        c Config.free
+    end
+    0
+end
+```
+
+A file that does not fit is refused, with the place, the field and what was expected:
+
+```text
+error: config.json:2:47: server.port: expected an int from 0 to 65535, got 80800
+error: config.json:4:3: users[1]: the field 'id' is missing: expected an int
+```
+
+| Word | Effect | |
+|---|---|---|
+| `NAME.load` | `[*, path \| len] -> [*, v:NAME, err \| err_len]` | reads a file: err is empty, or v is 0 and err (a new string) says what is wrong |
+| `NAME.parse` | `[*, text \| len] -> [*, v:NAME, err \| err_len]` | the same for a text |
+| `NAME.save` | `[*, v:NAME, path \| len] -> [* \| res]` | writes it to a file: 0 or a negative errno |
+| `NAME.text` | `[*, sb:ptr \| v:NAME] -> [* \| sb:ptr]` | appends it to a `strbuf.sl` buffer |
+| `NAME.free` | `[* \| v:NAME] -> [*]` | frees it with all its strings and arrays |
+| `NAME.sample` | `[*] -> [*, addr \| len]` | FILE's text, in the program only when it is used |
+| `S.F[]`, `S.F@[]` | `[*, v:S \| i] -> [* \| e]` | the address of element i of the array F, and its value (not of structs); on a local, `i v.users[]`. No index is checked |
+| `exit_if_error` | `[*, v, err \| err_len] -> [* \| v]` | prints err and ends the program with status 1 when there is one |
+
+FILE is a sample, not a schema. This is made of its values:
+
+| In the file | The field |
+|---|---|
+| `true`, `false` | `flag` |
+| `12` | `int`, when all of them are |
+| `1.5`, `1e3` | `float`, also when only some of them are |
+| `"text"` | `str` |
+| `{...}` | a struct inside the struct; its type is `NAME.Server` for the field `server` |
+| `[...]` | `IntList`, `FloatList`, `FlagList` or `StrList` (`count` and `data`); of objects, `NAME.Users.List` of `NAME.Users`, with the fields of all elements |
+| several of these, only `null`, `{}`, the elements of `[]` | `JsonNode`, a `json.sl` node (0: none) |
+
+- A field that some of the objects do not have, or that is `null` in one, may be missing: beside
+  `mail` the struct has the flag `mail?`.
+- A file whose value is an array, and an array in an array, is a struct with one field, `items`.
+- What a field's name cannot have is written `_`: `"max size"` is `max_size`, `"2nd"` is `_2nd`.
+- CSV: the header names the fields; `NAME` has the array `items` of `NAME.Items`. A column is
+  `int`, `float` or `flag` when all its fields are (`007` is a `str`); empty ones may be missing.
+- INI: a section is a struct, the keys before the first section are NAME's own. A flag may also
+  be `yes`, `on`, `1`, `no`, `off` or `0`, here and in CSV.
+
+What the sample cannot say stands after it, in `with ... end`:
+
+| Option | |
+|---|---|
+| `server.port u16` | another type: `i8` to `u64`, `f32`, an enum (by its names), a kind, `JsonNode`; in CSV the column's name alone |
+| `server.host ?` | may be missing (`server.host str?` too) |
+| `users.mail str` | must be there |
+| `+server.timeout int?` | a field the sample does not have |
+| `strict` | a field the type does not have is an error; else it is passed over |
+| `show` | prints the structs when the program is compiled (`-D IMPORT_DATA_SHOW`: for every import) |
+
+What `show` prints is source: put it in the program in place of the import when the types are to
+be the program's own. Its last line makes the same words for any struct written by hand:
+`data-words NAME json` (or `csv`, `ini`), with the options `strict`, `key S.F "text"` (the field's
+name in the file), `null S.F` (written as `null` when missing) and `array S` (the struct is
+written as the array it holds).
+
+The strings and arrays belong to the struct until `NAME.free`; a field may be set to a string or
+an array of the program's own. Reading takes about as long as `json_parse` or `csv_parse` alone,
+without a tree. The sample is read by compile-time code, about 2 s for each MB: a few records say
+as much as a million.
 
 ## Decimals (`decimal.sl`)
 

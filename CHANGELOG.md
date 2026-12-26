@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `import_data.sl`: `import-json "config.json" as Config` (and `import-csv`, `import-ini`) makes struct types from a data file while compiling, and `Config.load`, `Config.parse`, `Config.save`, `Config.text`: files read into them, with errors that name the field, the line and what was expected, and written back. `with` corrects what the sample cannot say, `show` prints the structs, `data-words` makes the words for structs written by hand. See `docs/reference/stdlib.md`.
 - Fixed: `immediate`, `compile-only`, `runtime-only` and `noinline` after an `:asm` word changed the word defined before it.
 - Fixed: a modifier after a word that a library's compile-time code emits (`` `word $(n) ... end immediate` emit ``) was refused in a program that imports it.
 - Fixed: a library that defines names (`stack`, `hook`) could not be used through `import ... as ALIAS` in a file that is itself imported as something: the names `ALIAS.stack` defines were not known.

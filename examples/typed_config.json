@@ -1,0 +1,10 @@
+{
+  "name": "shop",
+  "log level": "info",
+  "server": {"host": "localhost", "port": 8080, "timeout": 2.5},
+  "features": ["search", "cart"],
+  "users": [
+    {"id": 1, "name": "Ada", "admin": true},
+    {"id": 2, "name": "Bo", "mail": "bo@example.org"}
+  ]
+}

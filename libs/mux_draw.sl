@@ -74,7 +74,7 @@ word mux_style
                     one trim one!
                     one "fg=" starts_with? if one.ptr 3 + one.len 3 - __color_named let v in v 0 < if 0 ok! else v style.fg! end end
                     elif one "bg=" starts_with? if one.ptr 3 + one.len 3 - __color_named let v in v 0 < if 0 ok! else v style.bg! end end
-                    elif one.len
+                    elif one.len if
                         1 let on in
                             one "no" starts_with? if 0 on! one.ptr 2 + one.len 2 - one! end
                             one match
@@ -96,7 +96,7 @@ word mux_style
                                 else style.attr@ bits bnot band style.attr! end
                             end
                         end
-                    if end
+                    end
                 end
             again
             ok

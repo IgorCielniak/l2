@@ -51,6 +51,14 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
 - A field's words have its type's: `Point.x@` takes a `Point` and leaves an `int`, a `float`
   (`f32`, `f64`), a `ptr` or a `byte` (`u8`); one given by a width (`field x 8`) has none.
 - A `let` or `with` name without a kind has that of what is stored in it.
+- An address that is certainly 0 (a literal, a const, a local that holds nothing else, a pointer in the branch where it was
+  found to be 0) is told where a word surely reads or writes there: `@`, `!`, `c@`, `c!` and the like, `+!`, `cell@`, `memcpy`,
+  `memset`, a struct's field (`warning-address-zero`). A 0 that is passed on is not: `0 free`. Dividing by such a 0 is
+  `warning-divide-by-zero`. Where it is meant, `0 as ptr @` and `0 as int /` are not checked.
+- `!` takes [addr value]. An address stored at a number is told as swapped, with what to write: `0 total !` is `total 0 !` or
+  `0 total!`.
+- A text is two cells, so `"abc" puti` prints its length and leaves its address, and `"a" "b" ==` compares an address with a
+  length: both are told.
 - `+ - *` and the other integer operators warn on a float, on two addresses (their
   difference is an `int`) and on two different kinds; an address and an offset make a `ptr`, and `%` and
   `shr` of an address an `int`.
@@ -138,7 +146,8 @@ warning[warning-stack-effect]: the quotation takes 2 cells and leaves 0, but 'so
 - `...` on both sides, `fn [*, ... | x] -> [*, ...]`, is for code that may work with what
   lies below, as with a sum (`0 xs q( + ) da_each`): only the difference in cells is checked.
 - The kinds in it are the kinds of what the code is given: in a `q( ... )` they are known as
-  a word's inputs are, and a word's own comment must fit them.
+  a word's inputs are, and a word's own comment must fit them. An `int` there also fits the program's own enum
+  or kind over `int`: a library cannot name them.
 - The cells a quotation takes along (`curry`, `q( n | ... )`) are counted.
 - Where nothing is written, nothing is checked. A name that no effect follows is prose, but one with a
   `[` after it that begins no effect is told, at the comment.

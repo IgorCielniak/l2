@@ -56,6 +56,16 @@ l2c's said `(l2c)`).
 - Fixed: `-O3 --check-rstack` unrolled a loop whose body calls a word that reads the loop's counter with `r@`: the word read 0.
 - `test.sl`: a failed check on a line with a macro shows the line as it is written, not what the macro made too.
 - Fixed: `import core.sl as c` did not compile since `fail-ret`.
+- An address that is certainly 0 is told where a word reads or writes there (`0 @`, `0 let p:Point in p.x@ end`, `memcpy`): `warning-address-zero`.
+  `7 0 /` is told too: `warning-divide-by-zero`. `0 as ptr` and `0 as int` are not checked, for where it is meant.
+- `0 total !` says that address and value are swapped, and what to write: `total 0 !` or `0 total!`. The same for `c!`, `+!` and the like.
+- `"text" puti` says that the word takes a number and the text's address stays on the stack; `"a" "b" ==` says to use `streq`.
+- A `main` that takes a cell nobody has put there is told also where a `let`, a `with`, a `for` or an `if` takes it.
+- A word or a quotation that should leave nothing and leaves a cell, or a loop that leaves one a round: the message says which line leaves it, where that is certain.
+- `q( ... )` is the quotation also where a local is called `q` (it was the error "unknown word '('"); the language server and lev colour it so.
+- `-W elif-condition` also tells an elif whose `if` stands at the very end (`elif A B if end`), so that its body is part of the condition.
+- Fixed: with `scopes_builtin.sl`, an `if` in a `let` in an elif's condition was taken for the elif's own.
+- Fixed: `l2 mux`: a style with an empty item (`fg=red,,bold`) was refused.
 - `-W elif-condition` (and `--lint`): an `if` that was meant to be in an elif's condition, `elif A if B else C end if`, where the elif takes the first `if` and the last one stands after the chain. `--explain warning-elif-condition` shows how to write it.
 - `ENOENT fail-ret` (`core.sl`): leaves the word with the error -ENOENT, so that a `defer on-failure` runs, and the stack check knows that no code follows. `res fail-ret` returns a negative result.
 - `l2 db --dap`: the debugger in an editor, by the Debug Adapter Protocol: VS Code (F5 in a `.sl` file, after `l2 editor vscode`), Neovim (nvim-dap), Emacs (dape, dap-mode). Breakpoints with conditions, hit counts and log points, values that open and can be changed, threads, errors, attaching, core files, and going back. See "In an editor" in `docs/tools.md`.

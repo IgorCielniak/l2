@@ -1603,7 +1603,7 @@ struct Narrowed
     field slot FrameCell*
     field from int          # the ops it holds in
     field end int
-    field way int           # see kw-none
+    field way int           # see kw-none; 0: it is not 0 there
 end
 
 # A frame the code enters.
@@ -1884,6 +1884,9 @@ word kw-op-kind
     kc-one swap kc-one swap 0
     let o:LogOp a b rule in
         o.a@ o.n@ kf-rule rule!
+        b KC-ZERO band if
+            o.n@ 1 == a kc-id K-FLOAT != and if o.a@ c@ dup '/' == swap '%' == or if o 22 0 0 0 kw-warn end end
+        end
         a kc-id b kc-id
         let i j in
             i K-FLOAT == j K-FLOAT == or if
@@ -1945,8 +1948,12 @@ end
 #kw-compare [*, op:LogOp, a | b] -> [*]
 # A comparison's operands: of one family, or one a literal.
 word kw-compare
-    kc-one swap kc-one swap
-    let o a b in
+    let o:LogOp a b in
+        # (a text's address and its length)
+        a 0xffffff band K-STR == b 0xffffff band K-STR 1 16 shl bor == and if
+            o.a@ o.n@ "==" s= o.a@ o.n@ "!=" s= or if o 24 0 0 0 kw-warn ret end
+        end
+        a kc-one a! b kc-one b!
         a kc-id dup kd-loose? if drop K-INT end b kc-id dup kd-loose? if drop K-INT end
         let i j in
             i 0 == j 0 == or if
@@ -2007,7 +2014,11 @@ word kw-known
             [14] =>
                 d 2 - kw@
                 let a in
-                    a KC-CELL band if a kw-slot kw-lims-drop o a d 1 - kw@ kw-store else o a kw-address d 1 - kw@ kw-widen end
+                    a KC-CELL band if a kw-slot kw-lims-drop o a d 1 - kw@ kw-store
+                    else
+                        o a d 1 - kw@ kw-store-at
+                        d 1 - kw@ kw-widen
+                    end
                 end
             [_] => 0 drop
         end
@@ -2021,7 +2032,157 @@ word kw-truth kc-part-id K-FLOAT == if 8 0 0 0 kw-warn else drop end end
 #kw-address [*, op:LogOp | c] -> [*]
 # What @ and ! are given: an address.
 word kw-address
-    let o c in c K-PTR kc-fits? not if o 9 c 0 0 kw-warn end end
+    let o c in
+        c KC-ZERO band if o 20 0 0 0 kw-warn elif c K-PTR kc-fits? not if o 9 c 0 0 kw-warn end
+    end
+end
+
+#gv-global? [*, addr:ptr | n:int] -> [* | flag:flag]
+# A global of gvars.sl: an :asm word NAME with a NAME+! beside it.
+word gv-global?
+    let a n in
+        n 1 < if 0 ret end
+        a n find-name let e:Entry in
+            e 0 == if 0 ret end
+            e.flags@ 16 band 0 == if 0 ret end
+        end
+        a n "+!" sf-word? 0 !=
+    end
+end
+
+#kc-address? [* | c] -> [* | flag]
+# A value that is known to be an address.
+word kc-address?
+    kc-one
+    let c in c KC-ZERO band if 0 else c kc-id kd-form dup 2 == swap 5 == or c KC-WORD band 0 != or end end
+end
+
+#kw-value-kind [*, op:LogOp | v] -> [* | v']
+# The kind of the value a store is given: a global's name puts its address.
+word kw-value-kind
+    let o:LogOp v in
+        o LogOp.size - o!
+        v 0 == if o lg-buf >= if o.kind@ 3 == else 0 end else 0 end if o.a@ o.n@ gv-global? if K-PTR ret end end
+        v
+    end
+end
+
+#kw-store-at [*, op:LogOp, c | v] -> [*]
+# What ! is given: an address, and the value, which one that is swapped
+# with the address is.
+word kw-store-at
+    let o:LogOp c v in
+        c K-PTR kc-fits? not c KC-ZERO band or if o v kw-value-kind v! end
+        c K-PTR kc-fits? not c KC-ZERO band or v kc-address? and if o 21 c v 0 kw-warn else o c kw-address end
+    end
+end
+
+#kw-memory [*, addr | n] -> [* | class]
+# A word of the stdlib that reads or writes at its first input (1), stores
+# its second there (2), or goes over as many bytes at the first two inputs
+# as the third says (3), or at the first as the second says (4).
+word kw-memory
+    match
+        ["c@" | "u8@" | "i8@" | "u16@" | "i16@" | "u32@" | "i32@"] => 1
+        ["be16@" | "be32@" | "be64@" | "cell@" | "cell!" | "strlen"] => 1
+        ["c!" | "u8!" | "u16!" | "u32!" | "be16!" | "be32!" | "be64!" | "+!"] => 2
+        ["memcpy" | "memmove" | "memcmp" | "memeq"] => 3
+        ["memset" | "memset_bytes"] => 4
+        [_] => 0
+    end
+end
+
+#kw-callee-memory [*] -> [* | class]
+# The called word's kw-memory: a word of the stdlib's only.
+word kw-callee-memory
+    kw-callee @ dup 0 == if ret end
+    let e:Entry in
+        e.name@ e.name_len@ kw-memory dup if e lw-rec Def.file@ file-stdlib? not if drop 0 end end
+    end
+end
+
+#kw-zero-given [*, op:LogOp, i:int, at:int | n:int] -> [*]
+# The literal 0 given as input i, a pointer, of a word with n of them: a
+# word that surely reads or writes there. (Others may take a 0 for none.)
+word kw-zero-given
+    let o i at n in
+        kw-callee-memory
+        match
+            [0] =>
+                # (a struct's field at 0)
+                i 0 == if
+                    kw-callee @ let e:Entry in
+                        e 0 == if ret end
+                        e.name@ e.name_len@ sw-read
+                    end
+                    dup SW-GET == over SW-SET == or over SW-ELEM-GET == or swap SW-ELEM-SET == or if o 20 0 0 0 kw-warn end
+                end
+            [1] => i 0 == if o 20 0 0 0 kw-warn end
+            [2] => i 0 == if o 0 kc-literal at 1 + kw@ kw-store-at end
+            [3] => i 2 < at 2 + kw@ KC-ZERO band 0 == and if o 20 0 0 0 kw-warn end
+            [_] => i 0 == at 1 + kw@ KC-ZERO band 0 == and if o 20 0 0 0 kw-warn end
+        end
+    end
+end
+
+# The words given a string literal's length alone, and how deep its address
+# lies: 8 at most of a definition.
+global kw-texts
+global kw-textn
+
+#kw-text-given [*, op:LogOp | d:int] -> [*]
+# A word of one input, a number, given the length of the string literal before it.
+word kw-text-given
+    let o d in
+        kw-textn @ let n in
+            n 8 >= o lg-buf <= or if ret end
+            o LogOp.size - LogOp.kind@ 2 != if ret end
+            kw-texts @ 0 == if 128 halloc kw-texts! end
+            kw-texts @ n 16 * + dup o ! 8 + d 2 - !
+            n 1 + kw-textn!
+        end
+    end
+end
+
+#kw-texts-left [* | d:int] -> [*]
+# Where the definition ends, d cells deep: such a text's address that is
+# still there and that its comment does not name, or that main leaves.
+word kw-texts-left
+    kw-textn @ 0 == if drop ret end
+    let d in
+        kw-e @ let e:Entry in
+            e fx-decl
+            fd-hi @ fd-ho @ and if fd-out @ fd-in @ - d == else e.name@ e.name_len@ "main" s= not end if ret end
+        end
+        kw-textn @ for i in
+            kw-texts @ i 16 * + dup @ swap 8 + @ let o at in
+                at d < if at kw@ else 0 end KC-LIT 0xffffff bor band K-STR KC-LIT bor == if o 23 0 0 0 kw-warn end
+            end
+        end
+        kw-textn 0 !
+    end
+end
+
+#kw-plain [*, op:LogOp, d:int | v] -> [*]
+# A word given v on top, the literal 0 or a string literal's length: one
+# that divides by it, or prints it as a number.
+word kw-plain
+    let o:LogOp d v in
+        o.a@ o.n@
+        match
+            ["u/" | "u%" | "*/"] => v KC-ZERO band if 22 else 0 end
+            ["puti" | "putu" | "putiln" | "putuln" | "putc"] =>
+                v KC-ZERO band if 0 else 23 end
+            [_] => 0
+        end
+        let what in
+            what if
+                o.a@ o.n@ fx-entry dup if lw-rec Def.file@ file-stdlib? end if
+                    what 23 == if o d kw-text-given else o what 0 0 0 kw-warn end
+                end
+            end
+        end
+    end
 end
 
 #kw-unary [*, op:LogOp | c] -> [* | c']
@@ -2142,7 +2303,21 @@ word kw-args
                         w 1 == if
                             at i + kw@
                             let v in
-                                v c kw-arg-fits? not if o 1 c v 0 kw-warn elif v KC-WORD band if o c v kw-code end
+                                v c kw-arg-fits? not if
+                                    i 0 == n 2 == and if o at 1 + kw@ kw-value-kind kc-address? kw-callee-memory 2 == and else 0 end if
+                                        o v at 1 + kw@ kw-store-at
+                                        # (the second is told too)
+                                        n i!
+                                    else o 1 c v 0 kw-warn end
+                                elif v KC-ZERO band if c.kind@ kc-id kd-form dup 2 == swap 5 == or if
+                                        o i at n kw-zero-given
+                                        # (a store's value is told with it)
+                                        i n 2 - == if kw-callee-memory 2 == if n i! end end
+                                    end
+                                elif v KC-WORD band if o c v kw-code
+                                elif n 1 == if
+                                    v KC-LIT 0xffffff bor band K-STR KC-LIT bor 1 16 shl bor == c.kind@ kc-id K-INT == and if o at 1 + kw-text-given end
+                                end
                             end
                         else
                             at i + c.kind@ kc-id kw-tuple-fits? not if o 1 c at i + kw@ at i 1 + + kw@ kw-warn end
@@ -2341,6 +2516,9 @@ word kw-named
                     a n fx-noret? not ret
                 end
                 kw-callee e !
+                d 1 - kw@ let v in
+                    v KC-ZERO band v 0xffffff band K-STR 1 16 shl bor == v KC-LIT band 0 != and or if o d v kw-plain end
+                end
                 fv-nv @ if o kw-e @ fv-op dup if a n d nd fv-called 1 ret end drop end
                 e kf-of
                 let sig in
@@ -2408,6 +2586,7 @@ end
 word kw-returns
     let o d in
         d ko-note
+        d kw-texts-left
         kw-e @ kf-of
         let s:Sig in
             s 100 < if ret end
@@ -2770,7 +2949,8 @@ word kw-tested
             elif o 48 - "<" kw-named? o 48 - "<=" kw-named? or if 2
             elif o 48 - ">=" kw-named? o 48 - ">" kw-named? or if -2
             else 0 end
-            3 ret
+            # (else the 0 is another's: `0 dup if`)
+            dup if 3 ret end drop
         end
         -1 1
     end
@@ -2786,6 +2966,21 @@ word kw-tested-at
         o "dup" kw-named? if d 2 - kw-at ret end
         o "over" kw-named? if d 3 - kw-at ret end
         0
+    end
+end
+
+#kw-not-zero-in [*, slot:FrameCell, from:int | end:int] -> [*]
+# The local is not 0 in the ops from..end, where it is a literal 0 or was
+# found to be 0 around them.
+word kw-not-zero-in
+    let slot:FrameCell from end_ in
+        end_ from <= kw-limn @ 14 > or if ret end
+        slot.kind@ dup -1 != swap KC-ZERO band 0 != and
+        kw-limn @ for i in kw-lims i Narrowed.[] Narrowed.slot@ slot == if drop 1 end end
+        not if ret end
+        kw-lims kw-limn @ Narrowed.[]
+        let e:Narrowed in slot e.slot! from e.from! end_ e.end! 0 e.way! end
+        kw-limn dup @ 1 + !
     end
 end
 
@@ -2807,6 +3002,11 @@ word kw-tested-local
             to 0 == if ret end
             pc 1 + to 1 -
             let from end_ in
+                # (where it is not 0: the `if`'s own part, or the `else`)
+                way -1 == if slot from end_ kw-not-zero-in
+                elif way 1 == if
+                    kw-ops @ to 2 - LogOp.[] LogOp.kind@ 5 == if slot to 1 - to 2 - kw-target 1 - kw-not-zero-in end
+                end
                 way 0 < if
                     # (the `else`: after the jump over it)
                     kw-ops @ to 2 - LogOp.[] LogOp.kind@ 5 != if ret end
@@ -2825,15 +3025,22 @@ word kw-tested-local
     end
 end
 
+#kc-not-zero [* | c] -> [* | c']
+# The kind of a value a test found not to be 0: a literal 0 is not there at all.
+word kc-not-zero dup -1 != over KC-ZERO band 0 != and if drop 0 end end
+
 #kw-local-kind [* | slot:FrameCell] -> [* | c]
 # The kind of the local's value here: its cell's, or what a test left of it.
 word kw-local-kind
     let slot:FrameCell in
         slot.kind@ dup -1 == if drop 0 end
+        # (the innermost test's)
         kw-limn @ for i in
-            kw-lims i Narrowed.[]
+            kw-lims kw-limn @ 1 - i - Narrowed.[]
             let e:Narrowed in
-                e.slot@ slot == e.from@ kw-pc @ <= and e.end@ kw-pc @ > and if e.way@ kw-none ret end
+                e.slot@ slot == e.from@ kw-pc @ <= and e.end@ kw-pc @ > and if
+                    e.way@ if e.way@ kw-none else kc-not-zero end ret
+                end
             end
         end
     end
@@ -2895,8 +3102,9 @@ word kw-op
                         dup if dup @ else 0 end
                         let at was in
                             at way 0 < and if at was way neg kw-none ! end
+                            at way 1 == and if at was kc-not-zero ! end
                             pc kw-target dup if pc swap 1 - kw-jump else drop end
-                            at way 0 < and if at was ! end
+                            at way 0 < and if at was way -1 == if kc-not-zero end ! end
                             at way 0 > and if at was way kw-none ! end
                         end
                     end
@@ -2965,7 +3173,7 @@ word kd-walk
     kw-round 0 !
     begin
         kw-round kw-round @ 1 + !
-        kw-again 0 ! kw-wn kw-wn0 @ !
+        kw-again 0 ! kw-wn kw-wn0 @ ! kw-textn 0 !
         kw-ops-round
         kw-again @ 0 == if break end
         # (not settled: nothing is told)
@@ -3268,6 +3476,12 @@ word kq-tb-cells
             w.y@ kc-quote? if given takes max net neg max else takes net neg max end takes!
             " takes " tb-append takes kq-tb-count
             " and leaves " tb-append takes net + tb-dec
+            # (one that nobody asks for: where it is from)
+            w.y@ kc-quote? takes net + 1 == and w.z@ as CodeEffect CodeEffect.sig@ Sig.outs@ 0 == and if
+                w.y@ kc-word fx-rec let r:FxRec in
+                    r.note@ 0 == r.line@ 0 > and if " (from line " tb-append r.line@ tb-dec ')' tb-byte end
+                end
+            end
         end
         ", but " tb-append w.z@ as CodeEffect kq-tb-asked
     end
@@ -3403,6 +3617,90 @@ word kw-tb-got
     end
 end
 
+#kw-word-before [*, line:ptr, end:int | op:LogOp] -> [*, start:int, len:int | op:LogOp]
+# The word of a line that ends before `end`, when op (or the two that read a
+# local) is what it was read as and it only puts one cell on the stack: a
+# number, a local, a global. Then the op before it (0: it is not).
+word kw-word-before
+    let line end_ o:LogOp in
+        while end_ 0 > if line end_ + 1 - c@ c-space? else 0 end do end_ 1 - end_! end
+        end_
+        let from in
+            while from 0 > if line from + 1 - c@ c-space? not else 0 end do from 1 - from! end
+            o lg-buf <= from end_ == or if 0 0 0 ret end
+            o.kind@ 3 == if o.a@ o.n@ "@" s= else 0 end if o LogOp.size - o! end
+            o.col@ from 1 + != if 0 0 0 ret end
+            o.kind@ 3 == if
+                o.n@ 5 > if o.a@ 5 "__wl_" s= else 0 end
+                line from + end_ from - gv-global? or
+            else o.kind@ 1 == end not if 0 0 0 ret end
+            from end_ from - o LogOp.size -
+        end
+    end
+end
+
+#kw-swapped [* | op:LogOp] -> [*, line:ptr, value:int, vlen:int, addr:int, alen:int | ok:flag]
+# The value and the address given to a store the wrong way round, where they
+# are single words on the store's line.
+word kw-swapped
+    let o:LogOp in
+        o.file@ file-abs-path str-text o.line@ source-line not if 2drop 0 0 0 0 0 0 ret end
+        let line n in
+            o.col@ 1 - n >= if 0 0 0 0 0 0 ret end
+            line o.col@ 1 - o LogOp.size - kw-word-before
+            let v vn p:LogOp in
+                p 0 == if 0 0 0 0 0 0 ret end
+                line v p kw-word-before
+                let a an q in line v vn a an q 0 != end
+            end
+        end
+    end
+end
+
+#kw-tb-swapped [* | op:LogOp] -> [*]
+# ": write `gh 0 !` or `0 gh!`", when both are single words on the store's line.
+word kw-tb-swapped
+    let o:LogOp in
+        o kw-swapped let line v vn a an ok in
+            ok not if ret end
+            ": write `" tb-append line v + vn tb-append ' ' tb-byte line a + an tb-append ' ' tb-byte o.a@ o.n@ tb-append '`' tb-byte
+            o.n@ 1 == if line v + vn gv-global? else 0 end if
+                " or `" tb-append line a + an tb-append ' ' tb-byte line v + vn tb-append "!`" tb-append
+            end
+        end
+    end
+end
+
+#kw-fix [* | w:KindWarning] -> [*]
+# What is to be written instead, where that is known.
+word kw-fix
+    let w:KindWarning in
+        w.op@ let o:LogOp in
+            w.what@
+            match
+                [21] =>
+                    o kw-swapped let line v vn a an ok in
+                        ok not if ret end
+                        ct-tb-n @ let s in
+                            line v + vn tb-append ' ' tb-byte line a + an tb-append ' ' tb-byte o.a@ o.n@ tb-append
+                            o.line@ line a cp-count 1 + line a + o.col@ 1 - o.n@ + a - cp-count s tb-take str-text fix+
+                        end
+                    end
+                [23] =>
+                    o.a@ o.n@
+                    match
+                        ["puti" | "putu" | "putc"] => "puts"
+                        ["putiln" | "putuln"] => "putsln"
+                        [_] => ret
+                    end
+                    let a n in o.line@ o.col@ o.n@ a n fix+ fix-guess! end
+                [24] => o.line@ o.col@ o.n@ o.a@ c@ '!' == if "streq not" else "streq" end fix+
+                [_] =>
+            end
+        end
+    end
+end
+
 #kw-tb-message [* | warning:KindWarning] -> [*]
 word kw-tb-message
     let w:KindWarning in
@@ -3449,6 +3747,24 @@ word kw-tb-message
                     "the comment names '" tb-append z as SigCell kf-name tb-append
                     "' and then no effect: after the name of what is called stand its cells, `" tb-append
                     z as SigCell kf-name tb-append " [*, a | b] -> [* | c]`" tb-append
+                [20] =>
+                    o kw-tb-op " at address 0, where nothing is: the program stops there (`0 as ptr` is not checked)" tb-append
+                [21] =>
+                    "address and value look swapped: " tb-append o kw-tb-op " takes [addr value], but gets " tb-append
+                    x kw-tb-kind " and " tb-append y kw-tb-kind
+                    o kw-tb-swapped
+                [22] => o kw-tb-op " divides by 0: the program stops there (`0 as int` is not checked)" tb-append
+                [23] =>
+                    o kw-tb-op " takes a number, and this is a text: its length is taken, its address stays on the stack" tb-append
+                    o.a@ o.n@
+                    match
+                        ["puti" | "putu" | "putc"] => ": use `puts`" tb-append
+                        ["putiln" | "putuln"] => ": use `putsln`" tb-append
+                        [_] =>
+                    end
+                [24] =>
+                    o kw-tb-op " has the address and the length of one text: to compare texts use `" tb-append
+                    o.a@ c@ '!' == if "streq not" else "streq" end tb-append '`' tb-byte
                 [12] => w cp-tb-message
                 [13] => w cp-tb-message
                 [14] => w cp-tb-message
@@ -3565,9 +3881,10 @@ word kw-report
                                     w.what@ 6 == if
                                         w s tb-take str-text kw-float-error
                                     else
+                                        w kw-fix
                                         w.entry@ xi-def-notes
                                         w.what@ 0 == if w.x@ w.y@ std-type-hint end
-                                        w kw-checkpoint? if "stack-checkpoint" elif w.what@ 16 == if "stack-effect" else "kinds" end s tb-take str-text w kw-place lint-report
+                                        w kw-checkpoint? if "stack-checkpoint" else w.what@ match [16] => "stack-effect" [20] => "address-zero" [22] => "divide-by-zero" [_] => "kinds" end end s tb-take str-text w kw-place lint-report
                                     end
                                 end
                             end

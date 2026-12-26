@@ -783,6 +783,30 @@ test "random changes hold together, and sqlite3 comes to the same rows"
     end
 end
 
+test "writing to damaged files gives errors, never a crash (--check-memory)"
+    l2s "tools/l2tests/sqlite_fuzz.sl" root-path cmd_arg "--no-cache" cmd_arg "--check-memory" cmd_arg
+    "--temp-dir" cmd_arg "tmp" scratch-path cmd_arg "-o" cmd_arg "damage" scratch-path cmd_arg run
+    code 0 assert=
+    "a.db" made let db:Sqlite in
+        512 db.page_size!
+        db "CREATE TABLE t(id INTEGER PRIMARY KEY, a, b)" sq_define drop
+        db "CREATE INDEX ta ON t(a)" sq_define drop
+        db "CREATE TABLE w(k, a TEXT, b INT, PRIMARY KEY(a, b)) WITHOUT ROWID" sq_define drop
+        db "CREATE TABLE u(x UNIQUE, y)" sq_define drop
+        db sq-transaction
+            60 for i in
+                db "t" sq-insert a:int b:str in i 7 * 60 % "some text of a row" end drop
+                db "w" sq-insert k:int a:str b:int in i "text" i 11 * 60 % end drop
+                db "u" sq-insert x:int in i end drop
+            end
+            30 for i in db "u" i sq_delete drop end
+        end
+        db sq_close
+    end
+    "damage" scratch-path cmd_new "a.db" scratch-path cmd_arg "3000" cmd_arg "60" cmd_arg "write" cmd_arg run
+    code 0 assert=  err "" assert-str=  out "1\n" assert-str=
+end
+
 test "sqlite3 and this library take turns on one file"
     require-sqlite3
     "a.db" made "a.db" scratch-path let db:Sqlite path:str in

@@ -1748,6 +1748,7 @@ word __sq_journal_write
         end
     end
 end
+wrapping
 
 #__sq_lock_all [* | db:Sqlite] -> [* | err:int]
 # Waits until nobody reads the file, and keeps others from it.

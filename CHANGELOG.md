@@ -23,6 +23,10 @@ l2c's said `(l2c)`).
 - lev: `:repeated` lists that code, `gR` its places, `gX` makes it a word everywhere in the file, and the words are compared in the background (`:same` tells more, also after `:extract`).
 - `l2 lsp -W NAME` turns a lint on; a diagnostic's other places are its `relatedInformation`, and repeated code has a quick fix that makes it a word.
 - Fixed: a private `callback` (`callback void __on_exit(int sig)`) in a file whose name begins with a dot or a digit (an editor's or a tool's copy, `.part.sl`) was refused with "callback expects a C signature".
+- Fixed: `str>float`, `dec_to_float` and float literals read 20 digits that are a multiple of 2^64 (`18446744073709551616`) as 0.
+- Fixed: `immediate`, `compile-only`, `runtime-only` and `noinline` on a line after an `:asm` changed the word before it, not the `:asm`; with a plugin (`-p`, `l2 fuzz`) `noinline` there was an error.
+- Fixed: chart.sl wrote numbers above 10^15 with all their digits (300 for a double), which made rows wider than the chart; they have an exponent now. A line chart of numbers far outside its axis took seconds.
+- decimal.sl: a 0 in place of a Dec (what `dec_parse` leaves for another text, and `dec_div` by zero) ends the program with a message, not a memory fault.
 - Fixed: lev's quickfix window did not follow the entry `:cn` went to when that was below its last line.
 - metrics.sl: counters, gauges and histograms with labels, counted by any thread at once without a lock (about 2 ns), percentiles within 3.2 %, `q( ... ) timed`; `metrics_text` for Prometheus, `metrics_report` for a terminal. metrics_http.sl answers a server's `/metrics`. examples/serve shows its own at `/_metrics`.
 - chart.sl: charts made of text: bars, columns, lines (braille, blocks or ASCII), histograms, heat maps, and small lines of bars inside a text; round axes, units for times and bytes, colours only on a terminal. `l2 prof --time` shows with it when the busiest words ran, and on a terminal `l2 prof` and `l2 prof --heap` have a bar on each line.

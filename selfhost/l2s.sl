@@ -32426,7 +32426,7 @@ word frame-push
         ct-target @ if
             # ("scope" says nothing here: no defer is in compile-time code)
             m frame-locals m frame-scope? 2 == or if
-                "[parser-control-frame-invalid] a block with locals or exits in compile-time code" fail-tok
+                "[parser-control-frame-invalid] a block with locals or exits (as task-group) cannot be in code that runs in the compiler: a compile-time word, an eval, the REPL" fail-tok
             end
             cgf cgf-n @ CtFrame.[]
             dup m CtFrame.map!

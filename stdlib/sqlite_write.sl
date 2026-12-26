@@ -647,6 +647,37 @@ word __sq_spread_plan
     end
 end
 
+#__sq_spread_evenly [*, s:_SqSpread, ps:_SqPieces, n:int, cap:int | between:flag] -> [* | fits:flag]
+# The cells over n pages, one more or two when those would be more than nine
+# tenths full (the next rows would make them overflow again at once), as
+# equally as whole cells allow.  0: they do not fit like this.
+word __sq_spread_evenly
+    let s:_SqSpread ps:_SqPieces n cap between in
+        0 let all in
+            ps.count@ for j in ps j __sq_piece nip 2 + all + all! end
+            all 10 * cap 9 * 1 - + cap 9 * / let need in
+                need n > if need n! end
+                n 8 > ps.count@ n 3 * < or if 0 ret end
+                0 0 0 0 let q size first done in
+                    ps.count@ for j in
+                        ps j __sq_piece nip 2 + let k in
+                            q 1 + n < if done k 2 / + n * all q 1 + * > else 0 end size k + cap > or size 0 > and if
+                                q first s.first![]  q j s.end![]  q size s.size![]
+                                q 1 + q!  q n >= if 0 ret end
+                                between if j 1 + first! 0 size! else j first! k size! end
+                            else size k + size! end
+                            done k + done!
+                        end
+                    end
+                    q first s.first![]  q ps.count@ s.end![]  q size s.size![]
+                    q 1 + s.count!
+                    size 0 >
+                end
+            end
+        end
+    end
+end
+
 #__sq_spread [*, w:_SqWriter, c:SqRows, level:int, i:int, del:int | ins:_SqPieces] -> [*, i:int, del:int | ins:_SqPieces]
 # Makes the change in the page of that level and spreads the cells over it
 # and the pages beside it.  Gives the change of the page above.
@@ -661,7 +692,14 @@ word __sq_spread
                 c d __sq_last? i p.cells@ == and ins.count@ 0 != and
                 kind 13 != 0 n
                 let from s:_SqSpread ps:_SqPieces parts:_SqPieces none:_SqPieces append between right were in
-                    w parts above 0 0 none __sq_gather
+                    # (the cells between them, copied: the page above is changed later)
+                    n 1 - for j in
+                        db above from j + _sq_cell let a in
+                            db.usable@ kind 2 == kind 10 == or if 2 else 5 end a __sq_cell_size let m in
+                                w.arena@ m 8 + arena_alloc a m memcpy drop let copy in parts copy m __sq_piece_add end
+                            end
+                        end
+                    end
                     n for j in
                         from j + k == if p else
                             db c above from j + _sq_child _sq_page dup db swap c.keyed@ _sq_tree_page
@@ -672,7 +710,7 @@ word __sq_spread
                             from j + k == if w ps q i del ins __sq_gather else w ps q 0 0 none __sq_gather end
                             q.right@ right!
                             j n 1 - < between and if
-                                parts from j + __sq_piece let a m in
+                                parts j __sq_piece let a m in
                                     kind 8 < if a right be32!  ps a m __sq_piece_add
                                     else ps a 4 + m 4 - 4 max __sq_piece_add end
                                 end
@@ -680,7 +718,8 @@ word __sq_spread
                         end
                     end
                     d 1 - c.depth!
-                    s ps db.usable@ kind 8 < if 12 else 8 end - between append __sq_spread_plan not if
+                    ins.count@ 0 > append not and if s ps n db.usable@ kind 8 < if 12 else 8 end - between __sq_spread_evenly else 0 end
+                    not if s ps db.usable@ kind 8 < if 12 else 8 end - between append __sq_spread_plan else 1 end not if
                         db above.number@ "its pages have more cells than there can be" _sq_page_damaged
                     end
                     s.count@ let m in
@@ -782,17 +821,27 @@ end
 # The change of a page that has room for it.
 word __sq_apply
     let w:_SqWriter p:SqPage i del ins:_SqPieces in
-        w.db@ let db:Sqlite in
-            del ins.count@ let m n in
-                m 0 == n 0 == and if ret end
-                m 0 == n 1 == and if db p i ins 0 __sq_piece __sq_put_in if ret end end
-                m 1 == n 0 == and if db p i __sq_take_out if ret end end
-                m 1 == n 1 == and if
-                    db p i _sq_cell ins 0 __sq_piece let old a size in
-                        db.usable@ p.kind@ old __sq_cell_room size == if old a size memcpy 2drop ret end
-                        # (what is free is in one piece then: there is room)
-                        db p i __sq_take_out if db p i a size __sq_put_in drop ret end
+        w.db@ ins.count@ let db:Sqlite n in
+            del n + 0 == if ret end
+            del 0 == n 1 == and if db p i ins 0 __sq_piece __sq_put_in if ret end end
+            p __sq_top_of let h in
+                # what is free is in one piece?  Then cell by cell: there is room
+                h 1 + be16@ h 7 + c@ bor 0 == del n + 8 < and if
+                    0 let j in
+                        while j del < j n < and do
+                            db p i j + _sq_cell ins j __sq_piece let old a size in
+                                db.usable@ p.kind@ old __sq_cell_room size != if break end
+                                old a size memcpy 2drop
+                            end
+                            j 1 + j!
+                        end
+                        del j - for db p i j + __sq_take_out drop end
+                        while j n < do
+                            db p i j + ins j __sq_piece __sq_put_in not if db p.number@ "it has less room than it says" _sq_page_damaged end
+                            j 1 + j!
+                        end
                     end
+                    ret
                 end
             end
             w __sq_pieces let ps:_SqPieces in
@@ -946,7 +995,7 @@ end
 word __sq_refuse
     let db:Sqlite name:str what:str in db.path@ SQ_UNSUPPORTED name what "the table %s %s: it is not written to" sprintf _sq_fail end
 end
-noreturn
+noreturn noinline
 
 #__sq_writable [*, db:Sqlite | t:SqTable] -> [*]
 # An error when the table has something that a writer would have to do and
@@ -1193,7 +1242,7 @@ word __sq_not_allowed
         w.db@ Sqlite.path@ SQ_CONSTRAINT t.name@ col.name@ what "%s.%s %s" sprintf _sq_fail
     end
 end
-noreturn
+noreturn noinline
 
 #__sq_twice [*, w:_SqWriter | tree:_SqTree] -> [*]
 # The error for a second row with the values of an index's key.
@@ -1209,7 +1258,7 @@ word __sq_twice
         end
     end
 end
-noreturn
+noreturn noinline
 
 #__sq_row_put [*, w:_SqWriter, to:SqValues | v:SqValue] -> [*]
 # Adds a value to a row: a text (UTF-8) in the file's encoding.

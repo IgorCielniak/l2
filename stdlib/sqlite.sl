@@ -211,26 +211,26 @@ word _sq_fail
     end
     throw
 end
-noreturn
+noreturn noinline
 
 #_sq_damaged [*, db:Sqlite | msg:str] -> [*]
 word _sq_damaged
     let db:Sqlite msg:str in db.path@ SQ_DAMAGED msg "damaged: %s" sprintf msg str_free _sq_fail end
 end
-noreturn
+noreturn noinline
 
 #_sq_page_damaged [*, db:Sqlite, number | what:str] -> [*]
 word _sq_page_damaged
     let db:Sqlite n what:str in db n what "page %d: %s" sprintf _sq_damaged end
 end
-noreturn
+noreturn noinline
 
 #_sq_io [*, db:Sqlite, code:int | what:str] -> [*]
 # Throws a system call's error.
 word _sq_io
     let db:Sqlite code what:str in db.path@ code what code strerror "%s: %s" sprintf _sq_fail end
 end
-noreturn
+noreturn noinline
 
 # ---------------------------------------------------------------------------
 #  Numbers
@@ -342,7 +342,7 @@ word _sq_locked_out
         db err "cannot lock it" _sq_io
     end
 end
-noreturn
+noreturn noinline
 
 #_sq_unlock [* | db:Sqlite] -> [*]
 # Gives the read lock back.
@@ -1270,7 +1270,7 @@ end
 word _sq_row_damaged
     let c:SqRows what:str in c.db@ c _sq_top SqPage.number@ what _sq_page_damaged end
 end
-noreturn
+noreturn noinline
 
 #_sq_size_of [* | type:int] -> [* | bytes:int]
 # How long a value of the serial type is.

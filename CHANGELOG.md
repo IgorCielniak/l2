@@ -10,6 +10,8 @@ l2c's said `(l2c)`).
 - A program or shared library built with `--debug` has a build id (`NT_GNU_BUILD_ID`), computed from its contents, so that gdb, `coredumpctl` and `l2 db --core` know whether a core file is its own. Programs without `--debug` are as they were.
 - `elf_build_id` in `libs/elf.sl`.
 - Fixed: `--debug --pie` programs that call C functions could not be linked ("relocation R_X86_64_32 against .debug_frame"): an object without strings in `.rodata` got a copy of `.debug_frame` there, `--debug` programs that are no PIE too.
+- `l2 find '3 4 -> 7'`: the words that do what an example says, of the library and of your program: `'"hello" -> "HELLO"'`, `'[3 1 2] -> [1 2 3]'`; short programs when no word does it (`3 4 -> 14` is `+ 2 *`); several examples with `;` between them. Words that touch files, processes or anything else outside are not tried, and the tries run where the kernel lets them do nothing. Also `:find` in the REPL, and in `l2 docs`. See `docs/reference/find.md`.
+- The REPL: a line of comment belongs to the definition typed after it, so `:doc` and `:effect` show it.
 - `l2 db --dap`: the debugger in an editor, by the Debug Adapter Protocol: VS Code (F5 in a `.sl` file, after `l2 editor vscode`), Neovim (nvim-dap), Emacs (dape, dap-mode). Breakpoints with conditions, hit counts and log points, values that open and can be changed, threads, errors, attaching, core files, and going back. See "In an editor" in `docs/tools.md`.
 - `lsp_frame_find`, `lsp_frame` in `libs/lsp.sl`: the framing of messages (`Content-Length`) for other protocols that have it.
 - Fixed: `rnext` in l2db, from the first line of a word, went into the call before it and not back to the caller's line.

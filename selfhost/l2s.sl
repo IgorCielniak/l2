@@ -54535,6 +54535,7 @@ struct ReplSession
     field path ptr          # file (C strings)
     field autostack int     # the stack is shown after each line
     field pid int           # the program the definitions go to (:attach; 0: none)
+    field note StrRec*      # comment lines just typed, for the definition after them (0: none)
 end
 
 # What a process of the session leaves to the one that goes on at a mark, or
@@ -55778,11 +55779,35 @@ word rp-wait
     end
 end
 
-#rp-compile [* | opts:List] -> [* | ok:flag]
+#rp-exec [*, file:ptr, args:ptr | quiet:int] -> [* | status:int]
+# The program run to its end: its wait status (-1: no process).  quiet: 1 its output to
+# /dev/null, 3 its messages too.
+word rp-exec
+    let file av quiet in
+        syscall.fork
+        dup 0 == if
+            drop
+            quiet if
+                "/dev/null" c-copy 1 0 syscall.open
+                dup 0 >= if
+                    dup 1 syscall.dup2 drop
+                    quiet 2 band if dup 2 syscall.dup2 drop end
+                end
+                drop
+            end
+            file av envp syscall.execve drop
+            127 exit
+        end
+        dup 0 < if drop -1 ret end
+        rp-wait 0xffff band
+    end
+end
+
+#rp-compile [*, opts:List | quiet:int] -> [* | ok:flag]
 # l2s (this one) run on the session's source with the options (a list),
-# its output to /dev/null.
+# its output, and its messages when quiet is 3, to /dev/null.
 word rp-compile
-    let opts:List in
+    let opts:List quiet in
         opts.count@ nincs @ 2 * + 4 + 8 * ct-alloc
         let av in
             av "l2s" c-copy !
@@ -55805,19 +55830,56 @@ word rp-compile
                 end
                 av k 8 * + 0 !
             end
-            syscall.fork
-            dup 0 == if
-                drop
-                "/dev/null" c-copy 1 0 syscall.open
-                dup 0 >= if 1 syscall.dup2 drop else drop end
-                l2s-exe av envp syscall.execve drop
-                127 exit
-            end
-            dup 0 < if drop 0 ret end
-            rp-wait 0xffff band 0 ==
+            l2s-exe av quiet rp-exec 0 ==
         end
     end
 end
+
+#rp-find [*, a:ptr | n:int] -> [*]
+# :find EXAMPLE: the words, the library's and the session's, that do what it
+# says (stdlib/plugins/find.sl, in a program built of them all).
+word rp-find
+    let ea en in
+        en 0 == if "\e[31m" "[repl] usage: :find 3 4 -> 7" rp-say ret end
+        rp-source ct-tb-n @
+        let a n s in
+            "import find_all.sl\n" tb-append a n tb-append
+            a n rp-defines-main? not if "\nword main 0 end\n" tb-append end
+            ct-tb s + ct-tb-n @ s -
+            let ta tn in
+                rp @ ReplSession.dir@ dup strlen tb-append "/session.sl" tb-append 0 tb-byte
+                ct-tb-n @
+                let t in
+                    rp @ ReplSession.dir@ dup strlen tb-append "/find" tb-append 0 tb-byte
+                    s tn + tb-text-at t tb-text-at
+                    let src prog in
+                        src oa-mkdirs
+                        src ta tn rp-write drop
+                        ct-tb-n s !
+                        list-make rp @ ReplSession.path@
+                        let opts was in
+                            opts "-p" rp-push opts "find" rp-push opts "-o" rp-push opts prog dup strlen rp-push
+                            opts "--temp-dir" rp-push opts rp @ ReplSession.dir@ dup strlen rp-push
+                            rp @ src ReplSession.path!
+                            opts 3 rp-compile
+                            rp @ was ReplSession.path!
+                            not if "\e[31m" "[repl] cannot compile the session" rp-say ret end
+                        end
+                        32 ct-alloc
+                        let av in
+                            av prog ! av 8 + "--" c-copy ! av 16 + ea en c-copy ! av 24 + 0 !
+                            prog av 0 rp-exec drop
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#tb-text-at [* | at:int] -> [* | text:ptr]
+# A copy of the C string at a place in the text buffer.
+word tb-text-at ct-tb + dup strlen c-copy end
 
 #rp-asm [*, a:ptr | n:int] -> [*]
 # :asm: the code the word compiles to, from its label to the next word's
@@ -55835,7 +55897,7 @@ word rp-asm
         let ap opts in
             opts "--emit-asm" rp-push opts "--no-dce" rp-push opts "--no-cache" rp-push
             opts "-o" rp-push opts ap dup strlen rp-push
-            opts rp-compile not if "\e[31m" "[repl] cannot compile the session" rp-say ret end
+            opts 1 rp-compile not if "\e[31m" "[repl] cannot compile the session" rp-say ret end
             ap file-read
             ct-tb-n @
             let ta tn s in
@@ -56406,6 +56468,7 @@ word rp-help
     ":doc <word>" "the documentation comment above the word's definition" rp-help-line
     ":effect <word>" "the word's stack effect" rp-help-line
     ":asm <word>" "the assembly the word compiles to" rp-help-line
+    ":find <example>" "the words that do what it says: :find 3 4 -> 7" rp-help-line
     ":show" "display current session source" rp-help-line
     ":reset" "clear everything — fresh VM and dictionary" rp-help-line
     ":mark [name]" "remember the session as it is now" rp-help-line
@@ -56455,7 +56518,7 @@ end
 word rp-complete
     let le pa pn in
         pn 0 > if pa c@ ':' == else 0 end if
-            ":help:show:reset:load :call :edit :seteditor :quit:q:stack:words :type :doc :effect :asm :clear:autostack:attach :detach:mark:forget:marks:save :open :build "
+            ":help:show:reset:load :call :edit :seteditor :quit:q:stack:words :type :doc :effect :asm :find :clear:autostack:attach :detach:mark:forget:marks:save :open :build "
             let ca cn in
                 0
                 let i in
@@ -56536,7 +56599,7 @@ end
 #rp-init [*] -> [*]
 # The session's record (see rp).
 word rp-init
-    80 ct-alloc
+    ReplSession.size ct-alloc
     let r:ReplSession in
         rp r !
         list-make r.imports! list-make r.loads! list-make r.defs!
@@ -56547,7 +56610,7 @@ word rp-init
         ct-str r.editor!
         1 color-on? r.colors!
         "L2_REPL_STACK" rp-env-flag 1 == r.autostack!
-        0 r.pid!
+        0 r.pid! 0 r.note!
         le_new r.line!
         opt-tmp @ dup 0 == if drop "build" c-string drop end
         dup r.dir!
@@ -56652,6 +56715,7 @@ word rp-command
                     c n ":doc" s= if aa an 0 rp-doc ret end
                     c n ":effect" s= if aa an 1 rp-doc ret end
                     c n ":asm" s= if aa an rp-asm ret end
+                    c n ":find" s= if aa an rp-find ret end
                     c n ":show" s= if
                         rp-source
                         let sa sn in
@@ -56759,7 +56823,41 @@ word rp-record
                 rp @ new ReplSession.defs!
             end
         end
-        rp @ ReplSession.defs@ a n rp-push
+        ct-tb-n @
+        let s in
+            rp @ ReplSession.note@ dup if str-text tb-append else drop end
+            a n tb-append
+            rp @ ReplSession.defs@ ct-tb s + ct-tb-n @ s - rp-push
+            ct-tb-n s !
+        end
+    end
+end
+
+#rp-note-gone [*] -> [*]
+# The comment kept is used: nothing of its text stays (:build).
+word rp-note-gone
+    rp @ ReplSession.note@ dup if str-text 0 fill-bytes else drop end
+    rp @ 0 ReplSession.note!
+end
+
+#rp-note? [*, a:ptr | n:int] -> [* | flag:flag]
+# An input that is one line of comment: kept for the definition after it, as
+# its documentation.
+word rp-note?
+    rp-trim
+    let a n in
+        n 0 == if 0 ret end
+        a c@ '#' != if 0 ret end
+        n for i in a i + c@ '\n' == if 0 ret end end
+        ct-tb-n @
+        let s in
+            rp @ ReplSession.note@ dup if str-text tb-append else drop end
+            a n tb-append '\n' tb-byte
+            rp-note-gone
+            rp @ ct-tb s + ct-tb-n @ s - ct-str ReplSession.note!
+            ct-tb-n s !
+        end
+        1
     end
 end
 
@@ -56832,6 +56930,7 @@ word repl-loop
                     more if continue end
                 end
                 qa qn repl-depth 0 > if continue end
+                qa qn rp-note? if 0 qn! continue end
                 rp @ ReplSession.pid@ if qa qn rp-trim rp-first-token rp-def-keyword? else 0 end if
                     qa qn rp-send
                     0 qn! continue
@@ -56845,6 +56944,7 @@ word repl-loop
                         rp-fork if
                             nwords @ ba bn repl-eval
                             let from in ba bn from rp-record end
+                            rp-note-gone
                             ba bn rp-autostack
                             # (nothing points to it)
                             ba bn 0 fill-bytes

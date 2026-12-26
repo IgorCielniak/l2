@@ -889,6 +889,23 @@ l2 docs str_cat
 str_cat                  [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, addr:ptr | len:int]  [/usr/local/share/l2/stdlib/str.sl:285]
 ```
 
+When you know what a word should do, but not its name, write an example of it. `l2 find` runs
+the words and shows those that do it:
+
+```bash
+l2 find '"hello" -> "HELLO"'
+```
+
+```text
+to_upper!  [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]  import str.sl
+    Turns the ASCII letters of the string to upper case, in place.
+to_upper  [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]  import str.sl
+    A copy of the string with its ASCII letters in upper case.
+```
+
+Before the arrow is what the word is given, after it what it leaves. In the REPL it is `:find`;
+[Finding a word by an example](../reference/find.md) has more.
+
 For a program with more than one file, `l2 new NAME` makes a directory with a
 `project.sl`, a source file and a test. In it `l2 run` and `l2 test` need no file name.
 

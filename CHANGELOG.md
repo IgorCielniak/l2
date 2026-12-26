@@ -16,6 +16,7 @@ l2c's said `(l2c)`).
 - Fixed: an installed `lev` had the path of the directory it was built in, and an install took Python's `__pycache__` along.
 - Fixed: the Arch package had no static library (makepkg takes `.a` files out), so programs with `eval.sl` could not be linked.
 - Fixed: `l2s --script` and `--ct-run-main` could not link a program that uses `eval.sl` (`undefined reference to l2s_eval`).
+- `sqlite.sl`: `sq_start` gives the first bytes of a value without reading the rest of it, `sq_skip` goes many rows on at once; a row's long values are read only as far as they are asked for.
 - `sqlite.sl`: reads SQLite database files without SQLite: tables in order, a row by its rowid, rows by an index, in all page sizes and encodings, with WAL files and SQLite's locks. `db "users" sq_rows sq-each name:str age:int in ... end` runs its body for each row. A damaged file gives an error that says where. See [SQLite files](docs/reference/stdlib.md#sqlite-files-sqlitesl) and `examples/dbview.sl`.
 - `err_copy` (`except.sl`): an error record with a copy of its text.
 - `peg.sl`: `~"select"` in a token is the text in either case (ASCII), for languages such as SQL.

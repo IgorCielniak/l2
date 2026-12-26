@@ -811,8 +811,8 @@ A group that took no part in the match is "" at address 0.
   in it. A pattern takes about 1 KB of code. A counted repetition is written out: `\w{1,300}`
   takes 70 KB.
 - Compiling takes about 10 ms for the library and 3 ms for a pattern.
-- Searching takes a half to a hundredth of the time `regex.sl` takes, and about as long as a loop
-  written by hand. A pattern that begins with bytes, or with a set of few of them, is looked for
+- Searching is about 2 to 60 times faster than with `regex.sl`, by the pattern, and takes about as
+  long as a loop written by hand. A pattern that begins with bytes, or with a set of few of them, is looked for
   16 places at a time, and so is the end of `[^"]*` or `.*`.
 - A search takes time in proportion to the text. A choice that can go only one way, as in
   `\w+=` or `"[^"]*"`, is not gone back to. Of the others a long search notes which failed, and

@@ -2278,12 +2278,21 @@ end
 
 sized_global kw-out 256
 
+#kw-holds? [*, c | id] -> [* | flag]
+# The address of a local that holds a struct of that kind, itself an
+# address: `&p` where `p` is meant.
+word kw-holds?
+    let c id in
+        c KC-CELL band if id kd-form 5 == else 0 end if c kw-slot FrameCell.kind@ dup -1 != swap kc-id id == and else 0 end
+    end
+end
+
 #kw-arg-fits? [*, c | cell:SigCell] -> [* | flag]
 # An argument of kind c fits a signature's cell.  A C function's integer
 # parameter takes a kind over int too: C has none of its own.
 word kw-arg-fits?
     let c p:SigCell in
-        c p.kind@ kc-id kc-fits? if 1 ret end
+        c p.kind@ kc-id kc-fits? if c p.kind@ kc-id kw-holds? not ret end
         p.like@ -2 == p.kind@ kc-id kd-form 1 == and if c kc-one kc-id kc-root kd-form 1 == ret end
         0
     end
@@ -2465,6 +2474,23 @@ word kw-number
     end
 end
 
+#kw-outlives [*, op:LogOp | d] -> [*]
+# The addresses of the innermost frame's cells that are left on the stack,
+# of depth d, where the frame ends (a `ret` and a `break` end it too).
+word kw-outlives
+    let o d in
+        d kw-cells for i in
+            d 1 - i - kw@
+            let c in
+                c KC-CELL band if c 32 shr 0xffff band kw-fr @ == else 0 end if
+                    o 25 0 0 0 kw-warn
+                    d 1 - i - K-PTR kw!
+                end
+            end
+        end
+    end
+end
+
 #kw-target [* | pc] -> [* | target]
 inline word kw-target 8 * kw-tgt @ + @ end
 
@@ -2504,7 +2530,10 @@ word kw-named
                 c '`' == if d 0 kw! 1 ret end
                 c '_' == if
                     n 5 > if a 5 "__wl_" s= else 0 end if d a n kw-cell kw! 1 ret end
-                    a n "__with_leave" s= if kw-fr @ if kw-fr dup @ kw-frame KindFrame.outer@ ! end 1 ret end
+                    a n "__with_leave" s= if
+                        kw-fr @ if o d kw-outlives kw-fr dup @ kw-frame KindFrame.outer@ ! end
+                        1 ret
+                    end
                     n 13 > if a 13 "__with_enter_" s= else 0 end if
                         a 13 + n 13 - kw-number nip nip kw-enter 1 ret
                     end
@@ -3571,6 +3600,9 @@ word kw-tb-value
     let k c in
         k kd-form 5 == c kc-word? and if
             "the address of the word '" tb-append c kc-tb-word tb-append '\'' tb-byte
+        elif k kd-form 5 == c KC-CELL band 0 != and if
+            # (see kw-holds?: another address fits)
+            "the address of a local that holds one (write its name without the '&')" tb-append
         else c kw-tb-kind end
     end
 end
@@ -3773,6 +3805,8 @@ word kw-tb-message
                 [13] => w cp-tb-message
                 [14] => w cp-tb-message
                 [15] => w cp-tb-message
+                [25] =>
+                    "the address of a local is left on the stack where its block ends: the local's cell is used for something else after that" tb-append
                 [_] =>
                     w.entry@ kf-of dup 100 >= if @ SIG-QUOTE band else drop 0 end if "the quotation"
                     else '\'' tb-byte w.entry@ Entry.name@ w.entry@ Entry.name_len@ fx-source-name tb-append "'" end tb-append
@@ -3812,7 +3846,7 @@ word kw-place
             o if
                 # (a quotation's op is its `q`, a word's address its `&`)
                 o.file@ o.line@ o.col@
-                o.kind@ 3 == if o kw-op-length elif o.kind@ 12 == if w.y@ kc-quote? if 2 else o.n@ 1 + end else 1 end
+                o.kind@ 3 == w.what@ 25 != and if o kw-op-length elif o.kind@ 12 == if w.y@ kc-quote? if 2 else o.n@ 1 + end else 1 end
                 ret
             end
             w kw-checkpoint? w.what@ 13 != and if w cp-msg-place ret end
@@ -3888,7 +3922,7 @@ word kw-report
                                         w kw-fix
                                         w.entry@ xi-def-notes
                                         w.what@ 0 == if w.x@ w.y@ std-type-hint end
-                                        w kw-checkpoint? if "stack-checkpoint" else w.what@ match [16] => "stack-effect" [20] => "address-zero" [22] => "divide-by-zero" [_] => "kinds" end end s tb-take str-text w kw-place lint-report
+                                        w kw-checkpoint? if "stack-checkpoint" else w.what@ match [16] => "stack-effect" [20] => "address-zero" [22] => "divide-by-zero" [25] => "local-address" [_] => "kinds" end end s tb-take str-text w kw-place lint-report
                                     end
                                 end
                             end

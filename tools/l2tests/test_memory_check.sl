@@ -132,6 +132,15 @@ test "a cell left behind is no use of it"
     scratch l2s-in "memory3.sl --no-cache --check -W memory" args run err "" assert-str=
 end
 
+test "a local's address"
+    # (a word given it may put other memory there)
+    "word fill let p in 8 halloc p ! end end\nword f 8 halloc let x in x hfree &x fill x hfree end end" silent
+    "word f 8 halloc 0 let x y in x &y ! y hfree end end" silent
+    "word f 8 halloc let x in &x @ hfree end end" silent
+    "memory" "word f 8 halloc let x in &x drop x hfree\n x hfree end end" told
+    "3 the memory `halloc` makes (line 2) is freed twice: it was freed on line 2\n" assert-str=
+end
+
 test "silent where it is not certain"
     # (freed under a condition and then used; in each round of a loop)
     "word f let k in 64 halloc let p in k if p hfree end p 1 ! end end end" silent

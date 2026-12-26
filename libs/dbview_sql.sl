@@ -200,8 +200,10 @@ struct DbqTerm
 end
 
 struct DbqSort
-    field items ptr
-    field room ptr
+    field items ptr             # a da of the rows
+    field from ptr              # each with its key: two numbers,
+    field to ptr                # and where they are merged to
+    field made i64              # so many have one
     field n i64
     field width i64
     field lo i64
@@ -1206,6 +1208,59 @@ word __dbq_set
     end
 end
 
+#__dbq_same_low? [*, a:ptr, b:ptr | n:int] -> [* | flag:flag]
+# Whether n bytes are the same but for the case of ASCII letters.
+word __dbq_same_low?
+    let a b n in
+        n for i in
+            a i + c@ b i + c@ let x y in x y != if x __dbq_low y __dbq_low != if 0 ret end end end
+        end
+        1
+    end
+end
+
+#__dbq_plain? [* | p:str] -> [* | flag:flag]
+# Whether the pattern of a LIKE has ASCII characters and % only.
+word __dbq_plain?
+    let p:str in
+        p.len for i in p.ptr i + c@ let b in b 127 > b '_' == or if 0 ret end end end
+        1
+    end
+end
+
+#__dbq_like_plain? [*, s:str | p:str] -> [* | flag:flag]
+# The same as __dbq_matches? for such a pattern, byte by byte: what is between
+# two % has to be there, in this order.
+word __dbq_like_plain?
+    0 0 let s:str p:str i first in
+        p '%' index_of_byte let k in
+            k 0 < if s.len p.len == if s.ptr p.ptr p.len __dbq_same_low? else 0 end ret end
+            s.len k < if 0 ret end
+            s.ptr p.ptr k __dbq_same_low? not if 0 ret end
+            k i!
+            p.ptr k 1 + + p.len k 1 + - p!
+        end
+        begin
+            p '%' index_of_byte let k in
+                k 0 < if
+                    s.len i - p.len < if 0 ret end
+                    s.ptr s.len + p.len - p.ptr p.len __dbq_same_low? ret
+                end
+                k if
+                    p.ptr c@ __dbq_low first!
+                    begin
+                        i k + s.len > if 0 ret end
+                        s.ptr i + c@ __dbq_low first == if s.ptr i + p.ptr k __dbq_same_low? else 0 end if break end
+                        i 1 + i!
+                    again
+                    i k + i!
+                end
+                p.ptr k 1 + + p.len k 1 + - p!
+            end
+        again
+    end
+end
+
 #__dbq_matches? [*, s:str, p:str, glob:flag | escape:int] -> [* | flag:flag]
 # Whether the text is as the pattern says: LIKE's % and _, or GLOB's *, ? and
 # [...]; escape: LIKE's ESCAPE, -1 for none.
@@ -1629,7 +1684,10 @@ word __dbq_like
                     end
                 end
                 a.kind@ SqKind.null == b.kind@ SqKind.null == or if 2 ret end
-                q a q.t1@ __dbq_str __dbq_c q b q.t2@ __dbq_str __dbq_c n.op@ DbqOp.glob == escape __dbq_matches?
+                q a q.t1@ __dbq_str __dbq_c q b q.t2@ __dbq_str __dbq_c let s:str p:str in
+                    n.op@ DbqOp.like == escape 0 < and if p __dbq_plain? else 0 end if s p __dbq_like_plain?
+                    else s p n.op@ DbqOp.glob == escape __dbq_matches? end
+                end
             end
         end
     end
@@ -1759,7 +1817,11 @@ word __dbq_keep
 end
 
 #__dbq_mix [*, h:int | x:int] -> [* | h:int]
-word __dbq_mix let h x in h x bxor 0x9e3779b97f4a7c15 * let y in y y 32 shr bxor end end end
+# (twice: a small number is a double whose low bits are all 0)
+word __dbq_mix
+    bxor 0x9e3779b97f4a7c15 * dup 32 shr bxor
+    0xd6e8feb86659fd93 * dup 32 shr bxor
+end
 wrapping
 
 #__dbq_hash [*, h:int, v:SqValue | how:int] -> [* | h:int]
@@ -1871,27 +1933,102 @@ word __dbq_sort
     let items terms count in
         DbqSort.size halloc as DbqSort let s:DbqSort in
             s DbqSort.size memzero
-            items s.items!  items da_len s.n!  s.n@ 1 + 8 * halloc s.room!  1 s.width!  1 s.j!  terms s.terms!  count s.count!
+            items s.items!  items da_len s.n!  terms s.terms!  count s.count!
+            1 s.width!  1 s.j!
+            s.n@ 16 * 16 + blk_alloc s.from!  s.n@ 16 * 16 + blk_alloc s.to!
             s
         end
     end
 end
 
 #__dbq_sort_free [* | s:DbqSort] -> [*]
-word __dbq_sort_free let s:DbqSort in s if s.room@ hfree s hfree end end end
+word __dbq_sort_free
+    let s:DbqSort in
+        s if s.from@ s.n@ 16 * 16 + blk_free  s.to@ s.n@ 16 * 16 + blk_free  s hfree end
+    end
+end
 
-#__dbq_before [*, q:DbQuery, s:DbqSort, a:DbqRow | b:DbqRow] -> [* | order:int]
+#__dbq_number_key [*, x:float | exact:flag] -> [* | key:int]
+# 62 bits in the order of the numbers.  The lowest says whether another number
+# can have the same: it is the opposite of the highest when none has.
+word __dbq_number_key
+    let x:float exact in
+        x 0.0 f== if 0 else x as int end let b in
+            b 0 < if b bnot else b 0x8000000000000000 bor end let m in
+                m 3 shr 1 shl
+                b 0 < if exact m 7 band 7 == and else exact m 7 band 0 == and not end bor
+            end
+        end
+    end
+end
+
+#__dbq_text_key [*, s:str, how:int | known:flag] -> [* | key:int]
+# 62 bits in the order of the texts: seven bytes, and how many there are, 8:
+# more.  (known 0: nothing is known of the order)
+word __dbq_text_key
+    0 0 let s:str how known key i in
+        known not if 8 ret end
+        how SqCollation.rtrim as int == if while s.len if s.ptr s.len + 1 - c@ ' ' == else 0 end do s.ptr s.len 1 - s! end end
+        s.len 7 min let n in
+            while i n < do
+                s.ptr i + c@ let b in
+                    how SqCollation.nocase as int == if b 0 == if break end b __dbq_low b! end
+                    b 48 i 8 * - shl key bor key!
+                end
+                i 1 + i!
+            end
+        end
+        key 6 shl s.len 8 min bor
+    end
+end
+
+#__dbq_sort_key [*, q:DbQuery, t:DbqTerm | v:SqValue] -> [* | key:int]
+# Rows whose keys differ (without a sign) are in the order of their keys.
+word __dbq_sort_key
+    let q:DbQuery t:DbqTerm v:SqValue in
+        v.kind@ SqKind.null == if t.last@ if -1 else 0 end ret end
+        v.kind@ match
+            [SqKind.int] => v.v@ int>float v.v@ 9007199254740992 + 18014398509481984 u<= __dbq_number_key 1 62 shl bor
+            [SqKind.real] => v.v@ as float dup as float fabs 9007199254740992.0 f<= __dbq_number_key 1 62 shl bor
+            [SqKind.text] =>
+                v.v@ as ptr v.n@ t.how@ q.file@ DbvFile.db@ Sqlite.encoding@ 1 <= t.how@ SqCollation.binary as int != or __dbq_text_key 2 62 shl bor
+            [_] => v.v@ as ptr v.n@ SqCollation.binary as int 1 __dbq_text_key 3 62 shl bor
+        end
+        t.desc@ if bnot end
+    end
+end
+
+#__dbq_key_whole? [*, key:int | desc:int] -> [* | flag:flag]
+# Whether values with this key are equal.
+word __dbq_key_whole?
+    let key desc in
+        key 1 + 1 u<= if 1 ret end
+        desc if key bnot key! end
+        key 62 shr 1 == if key 61 shr key bxor 1 band else key 63 band 8 < end
+    end
+end
+
+#__dbq_before [*, q:DbQuery, s:DbqSort, a:ptr | b:ptr] -> [* | order:int]
+# Two rows with their keys.
 word __dbq_before
-    let q:DbQuery s:DbqSort a:DbqRow b:DbqRow in
-        s.count@ for i in
-            s.terms@ i DbqTerm.size * + as DbqTerm let t:DbqTerm in
-                a __dbq_cells t.cell@ __dbq_cell b __dbq_cells t.cell@ __dbq_cell let v:SqValue w:SqValue in
-                    v.kind@ SqKind.null == w.kind@ SqKind.null == let j k in
-                        j k or if
-                            j k != if j t.last@ != if -1 else 1 end ret end
-                        else
-                            q v w t.how@ __dbq_order let d in d if t.desc@ if d neg else d end ret end end
+    let q:DbQuery s:DbqSort a b in
+        a @ b @ let x y in
+            x y != if x y u< if -1 else 1 end ret end
+            s.count@ if x s.terms@ as DbqTerm DbqTerm.desc@ __dbq_key_whole? else 0 end let from in
+                a 8 + @ as DbqRow __dbq_cells b 8 + @ as DbqRow __dbq_cells let c d in
+                    while from s.count@ < do
+                        s.terms@ from DbqTerm.size * + as DbqTerm let t:DbqTerm in
+                            c t.cell@ __dbq_cell d t.cell@ __dbq_cell let v:SqValue w:SqValue in
+                                v.kind@ SqKind.null == w.kind@ SqKind.null == let j k in
+                                    j k or if
+                                        j k != if j t.last@ != if -1 else 1 end ret end
+                                    else
+                                        q v w t.how@ __dbq_order let o in o if t.desc@ if o neg else o end ret end end
+                                    end
+                                end
+                            end
                         end
+                        from 1 + from!
                     end
                 end
             end
@@ -1906,30 +2043,57 @@ word __dbq_late? let until in until DBV_ALL != if monotonic_ns until >= else 0 e
 #__dbq_sort_step [*, q:DbQuery, s:DbqSort | until:int] -> [* | done:flag]
 # Merges runs until the time; equal rows stay in their order.
 word __dbq_sort_step
-    let q:DbQuery s:DbqSort until in
-        s.items@ da_data s.room@ 0 let from to steps in
-            begin
-                s.width@ s.n@ >= if 1 ret end
+    0 let q:DbQuery s:DbqSort until steps in
+        s.items@ da_data let items in
+            while s.made@ s.n@ < do
+                s.from@ s.made@ 16 * + items s.made@ 8 * + @ as DbqRow let at row:DbqRow in
+                    at s.count@ if q s.terms@ as DbqTerm row __dbq_cells s.terms@ as DbqTerm DbqTerm.cell@ __dbq_cell __dbq_sort_key else 0 end !
+                    at 8 + row !
+                end
+                s.made@ 1 + s.made!
+                steps 1 + steps!
+                steps 1023 band 0 == if until __dbq_late? if 0 ret end end
+            end
+        end
+        begin
+            s.from@ s.to@ let from to in
+                s.width@ s.n@ >= if
+                    s.items@ da_data let items in s.n@ for i in items i 8 * + from i 16 * + 8 + @ ! end end
+                    1 ret
+                end
                 s.lo@ s.width@ + s.n@ min s.lo@ s.width@ 2 * + s.n@ min let mid end_ in
-                    while s.k@ end_ < do
-                        s.i@ mid >= if 0
-                        elif s.j@ end_ >= if 1
-                        else q s from s.i@ 8 * + @ as DbqRow from s.j@ 8 * + @ as DbqRow __dbq_before 0 <= end
-                        if to s.k@ 8 * + from s.i@ 8 * + @ ! s.i@ 1 + s.i!
-                        else to s.k@ 8 * + from s.j@ 8 * + @ ! s.j@ 1 + s.j! end
-                        s.k@ 1 + s.k!
-                        steps 1 + steps!
-                        steps 1023 band 0 == if until __dbq_late? if 0 ret end end
+                    s.k@ s.lo@ == if
+                        mid end_ >= if 1 else q s from mid 16 * + 16 - from mid 16 * + __dbq_before 0 <= end if
+                            # (they are in order already)
+                            to s.lo@ 16 * + from s.lo@ 16 * + end_ s.lo@ - 16 * memcpy 2drop
+                            end_ s.k!
+                        end
+                    end
+                    s.i@ s.j@ s.k@ let i j k in
+                        while k end_ < do
+                            i mid >= if 0
+                            elif j end_ >= if 1
+                            else
+                                from i 16 * + from j 16 * + let a b in
+                                    a @ b @ let x y in x y != if x y u< else q s a b __dbq_before 0 <= end end
+                                end
+                            end
+                            if from i 16 * + i 1 + i! else from j 16 * + j 1 + j! end
+                            to k 16 * + let a b in b a @ ! b 8 + a 8 + @ ! end
+                            k 1 + k!
+                            steps 1 + steps!
+                            steps 1023 band 0 == if until __dbq_late? if i s.i! j s.j! k s.k! 0 ret end end
+                        end
                     end
                     end_ s.lo!
                 end
                 s.lo@ s.n@ >= if
-                    from to s.n@ 8 * memcpy 2drop
+                    to s.from!  from s.to!
                     0 s.lo!  s.width@ 2 * s.width!
                 end
-                s.lo@ dup s.i! dup s.k! s.width@ + s.n@ min s.j!
-            again
-        end
+            end
+            s.lo@ dup s.i! dup s.k! s.width@ + s.n@ min s.j!
+        again
     end
 end
 

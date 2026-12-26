@@ -311,7 +311,7 @@ comments too.
 |---|---|
 | `label NAME` | a jump target inside the current definition (NAME is letters, digits and `_`, not starting with a digit) |
 | `goto NAME` | jump to the label of that name in the same definition |
-| `&NAME` | push the address of the word NAME (a word pointer) |
+| `&NAME` | push the address of the word NAME (a word pointer); of a `let` name in scope, the [address of its cell](locals.md#the-address-of-a-local-x) |
 | `call` | `[*, args ... \| ptr] -> [*, results ...]`: call the word at the address |
 | `jmp` | `[*, args ... \| ptr] -> [*, results ...]`: jump to the address (see below) |
 | `ret` | return from the current word now (dropping its `with` frames) |

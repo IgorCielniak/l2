@@ -32,6 +32,7 @@ import argparse.sl
 import json.sl
 import float.sl
 import time.sl
+import ../libs/l2leftovers.sl
 
 global br_root
 global br_root_n
@@ -160,7 +161,7 @@ word main
             vs if va vn split_ws else 0 end
             json_new_object 0 abn if aba abn realpath ignore else 0 0 end
             with vflags results failed bra brn in
-                "l2-bench-run-" mkdtemp ignore br_tmp_n! br_tmp!
+                "l2-bench-run-" scratch_dir ignore br_tmp_n! br_tmp!
                 "tools/bench/runtime" br_root @ br_root_n @ 2swap path_join
                 let da dn in
                     da dn listdir

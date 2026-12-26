@@ -1045,8 +1045,9 @@ word cannot-attach
         let scope in
             scope 1 == if
                 "the kernel lets a program be debugged only by the one that started it
-(kernel.yama.ptrace_scope is 1).  Either run l2db as root, or allow it until the next boot:
-    sudo sysctl kernel.yama.ptrace_scope=0" say
+(kernel.yama.ptrace_scope is 1).  Start it under l2 db, or run l2db as root.  (This lets every
+program read the others of its user, until the next boot, and weakens the whole machine:
+    sudo sysctl kernel.yama.ptrace_scope=0)" say
             elif scope 2 == if "only root may (kernel.yama.ptrace_scope is 2): run l2db as root" say
             elif scope 3 == if "the kernel allows it to no one until the next boot (kernel.yama.ptrace_scope is 3)" say
             else "the kernel does not allow it (it may be a setuid program, or in a container without CAP_SYS_PTRACE)" say end
@@ -2558,6 +2559,16 @@ word ev-word
             ret
         end
         a n local-named dup 0 >= if alone ev-local ret end drop
+        # (&NAME: the address of the local's cell)
+        n 1 > if a c@ '&' == else 0 end if
+            a 1 + n 1 - local-named
+            let i in
+                i 0 >= i TR_LOCAL < and if
+                    i local-place let x k in k 1 == if x ev-push ret end end
+                    "no address here for " a n str_cat cannot 0 ev-push ret
+                end
+            end
+        end
         a n 46 index_of_byte
         let d in
             d 0 > if

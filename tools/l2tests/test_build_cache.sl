@@ -465,3 +465,10 @@ test "--check is kept, with what it found"
         err e en assert-str=
     end
 end
+
+test "where no folder can be made for the cache, nothing is kept"
+    "w.sl" "import stdlib.sl\nword main 1 puti cr end\n" write-scratch 2drop
+    # (refused to root too)
+    "w.sl --check --temp-dir /proc/none" comp-cmd "L2_CACHE_DIR" cmd_unset_env "L2_CACHE_MAX_MB" cmd_unset_env run ok
+    err "" assert-str=
+end

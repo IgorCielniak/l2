@@ -141,21 +141,38 @@ test "a failed compilation and its records"
     end
 end
 
+#open-files [*] -> [* | n]
+# How many descriptors the test has open.
+word open-files "/proc/self/fd" listdir dup dl_len swap dl_free end
+
 test "files and source text compiled together"
     "lib.sl" "word helper 42 end\n" write-scratch 2drop
     "m.sl" "import stdlib.sl\nword main helper puti cr extra puti cr 0 end\n" write-scratch 2drop
+    open-files
     "m.sl" comp-in "lib.sl" compilation-add-file
     "word extra 5 end\n" compilation-add-source
     "two" compilation-output 2 compilation-opt "-D X" compilation-flags
-    let c in
-        c Compilation.temps@ 0 strlist_get str_copy
-        let ta tn in
-            ta tn exists? assert-true
+    let n c in
+        # (run again: the text is still there)
+        2 for
             c compilation-run 0 assert=
             "two" exe-out "42\n5\n" assert-str=
-            c compilation-free
-            ta tn exists? assert-false
+            open-files n assert=
         end
+        c compilation-free
+    end
+end
+
+test "source texts alone: named in messages, each its own"
+    compilation-new compiler-path compilation-compiler scratch compilation-cwd "import stdlib.sl\nword main other 0 end\n" compilation-add-source
+    let c in
+        c compilation-name "source text" assert-str=
+        c compilation-run 1 assert=
+        c 0 compilation-diagnostic diagnostic-message "unknown word 'other'" assert-contains
+        "word other 7 puti cr end\n" let a n in c a n compilation-add-source drop end
+        c "both" compilation-output compilation-run 0 assert=
+        "both" exe-out "7\n" assert-str=
+        c compilation-free
     end
 end
 
@@ -296,6 +313,14 @@ test "compilation-run-all: as many at once as the memory has room for"
     end
 end
 
+#tmp-env [* | cmd] -> [* | cmd]
+# The command's directory for temporary files: tmp in the scratch directory.
+word tmp-env "TMPDIR" "tmp" mkdir-scratch cmd_env end
+
+#tmp-empty [*] -> [*]
+# Nothing is left there.
+word tmp-empty "tmp" scratch-path listdir dup dl_len 0 assert= dl_free end
+
 #gone? [*, file | file_len] -> [* | flag]
 # The process whose id the scratch file holds has ended (or is a zombie).
 word gone?
@@ -347,7 +372,7 @@ test-each "compilation-run-all: a signal ends all it started" ( SIGINT ) ( SIGTE
     let sig in
         # (a run started with & ignores SIGINT, and its children with it)
         sig signal_default 0 assert=
-        "jobs" prog "-j2 a b c" args cmd_spawn
+        "jobs" prog "-j2 a b c" args tmp-env cmd_spawn
         let pid in
             "a.pid b.pid" wait-for assert-true
             pid sig kill 0 assert=
@@ -360,14 +385,14 @@ test-each "compilation-run-all: a signal ends all it started" ( SIGINT ) ( SIGTE
     end
     "a.pid a.child b.pid b.child" wait-gone
     "c.pid" scratch-path exists? assert-false
-    "a.src" read-scratch trim exists? assert-false
+    tmp-empty
 end
 
 test "compilation-run-all: a second signal kills what the first did not end"
     "trap '' INT; echo $$ > $out.pid; while :; do sleep 0.05; done" wait-compiler
     jobs-prog
     SIGINT signal_default 0 assert=
-    "jobs" prog "-j2 a b" args cmd_spawn
+    "jobs" prog "-j2 a b" args tmp-env cmd_spawn
     let pid in
         "a.pid b.pid" wait-for assert-true
         pid SIGINT kill 0 assert=
@@ -377,18 +402,52 @@ test "compilation-run-all: a second signal kills what the first did not end"
         pid 0 waitpid nip wtermsig SIGINT assert=
     end
     "a.pid b.pid" wait-gone
+    tmp-empty
 end
 
 test "the compilers end with a script that is killed"
     "echo $$ > $out.pid; while :; do sleep 0.05; done" wait-compiler
     jobs-prog
-    "jobs" prog "-j2 a b" args cmd_spawn
+    "jobs" prog "-j2 a b" args tmp-env cmd_spawn
     let pid in
         "a.pid b.pid" wait-for assert-true
         pid SIGKILL kill 0 assert=
         pid 0 waitpid 2drop
     end
     "a.pid b.pid" wait-gone
+    tmp-empty
+end
+
+test-each "a script that ends in the middle leaves no file" ( "exit" ) ( "run" ) ( "exec" )
+    # (it never comes to compilation-free: 3 exit after a run; killed by a
+    # signal in compilation-run; in compilation-exec)
+    let how:str in
+        "echo $$ > $out.pid; [ $out = quick ] || while :; do sleep 0.05; done" wait-compiler
+        "way.sl" "import stdlib.sl
+import build.sl
+word main
+    compilation-new \"./waitc\" compilation-compiler
+    \"word x 1 end\" compilation-add-source \"word y 2 end\" compilation-add-source
+    1 arg \"exit\" streq if \"quick\" compilation-output compilation-run drop 3 exit end
+    \"slow\" compilation-output
+    1 arg \"exec\" streq if compilation-exec else compilation-run end
+end
+" write-scratch 2drop
+        "way.sl --no-cache -o way" comp ok
+        "way" prog how cmd_arg tmp-env
+        how "exit" streq if
+            run code 3 assert=
+        else
+            SIGTERM signal_default 0 assert=
+            cmd_spawn let pid in
+                "slow.pid" wait-for assert-true
+                pid SIGTERM kill 0 assert=
+                pid 0 waitpid nip wtermsig SIGTERM assert=
+            end
+            "slow.pid" wait-gone
+        end
+        tmp-empty
+    end
 end
 
 #sl-of [*, text | text_len] -> [* | sl]

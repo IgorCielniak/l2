@@ -26,7 +26,7 @@ compiler):
 | `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
 | `l2 build [DIR\|FILE] [-- ARGS]` | compile and run a build script (`DIR/build.sl`, a file named `build.sl`, else `./build.sl`) in its directory with ARGS; see [the build tutorial](tutorials/build.md) |
 | `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
-| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --core FILE` looks at [one that crashed](#a-program-that-crashed), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
+| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --core FILE` looks at [one that crashed](#a-program-that-crashed), `l2 db --dap` is the debugger [in an editor](#in-an-editor), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 trace WORD... [-- FILE]` | every call of the words while the program runs: inputs, results, times ([below](#every-call-of-a-word-l2-trace)) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
@@ -44,6 +44,7 @@ compiler):
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
 | `l2 learn [LESSON]` | the tutorials with exercises, in the editor, results as you type ([below](#learning-l2-step-by-step)) |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
+| `l2 top [--once] [--json]` | what the machine does: processor, memory, disks, network, processes ([below](#what-the-machine-does-l2-top)) |
 | `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
 | `l2 upgrade [--check] [--rollback]` | a newer version of the installation ([below](#installing-and-upgrading)) |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
@@ -838,7 +839,95 @@ code is slower than the optimized program's.
 
 `traced` of `modifiers.sl` and `print_any` do the like from inside the source, for a word you can change.
 
-### For editors
+### In an editor
+
+`l2 db --dap` is l2db for editors that speak the Debug Adapter Protocol: VS Code, Neovim with
+nvim-dap, Emacs with dape or dap-mode, and others. You set breakpoints in the margin and see the
+stacks and the locals beside the source.
+
+**VS Code.** `l2 editor vscode` installs the extension. F5 in a `.sl` file builds it and runs it to
+the first breakpoint. For arguments and the rest make a `launch.json`; its "Add Configuration" list
+has entries for L2:
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    { "type": "l2", "request": "launch", "name": "server", "program": "${workspaceFolder}/server.sl",
+      "args": ["8080"], "record": true },
+    { "type": "l2", "request": "attach", "name": "running", "pid": "${command:pickProcess}" }
+  ]
+}
+```
+
+**Neovim** with [nvim-dap](https://github.com/mfussenegger/nvim-dap), in your `init.lua`:
+
+```lua
+local dap = require('dap')
+dap.adapters.l2 = { type = 'executable', command = 'l2', args = { 'db', '--dap' } }
+dap.configurations.l2 = {
+  { type = 'l2', request = 'launch', name = 'This file', program = '${file}', cwd = '${workspaceFolder}' },
+  { type = 'l2', request = 'launch', name = 'This file, recorded', program = '${file}', cwd = '${workspaceFolder}', record = true },
+  { type = 'l2', request = 'attach', name = 'A running program', pid = require('dap.utils').pick_process },
+}
+```
+
+`:DapContinue` starts it. `require('dap').step_back()` and `reverse_continue()` go backwards.
+
+**Emacs** with [dape](https://github.com/svaante/dape), then `M-x dape` and `l2`:
+
+```elisp
+(with-eval-after-load 'dape
+  (add-to-list 'dape-configs
+               '(l2 modes (l2-mode) command "l2" command-args ("db" "--dap") command-cwd dape-command-cwd
+                    :type "l2" :request "launch" :program dape-buffer-default :cwd dape-cwd)))
+```
+
+or with [dap-mode](https://github.com/emacs-lsp/dap-mode), then `M-x dap-debug`:
+
+```elisp
+(with-eval-after-load 'dap-mode
+  (dap-register-debug-provider
+   "l2" (lambda (conf) (append (list :dap-server-path '("l2" "db" "--dap")) conf)))
+  (dap-register-debug-template
+   "L2: this file" (list :type "l2" :request "launch" :name "L2: this file" :program "${file}")))
+```
+
+What `launch` takes:
+
+| Name | What it is |
+|------|------------|
+| `program` | the file to debug: a `.sl` file, which is built first; a program built with `--debug`; or a project's directory |
+| `args`, `cwd`, `env` | its arguments, its working directory, variables of its environment (`null` takes one away) |
+| `buildArgs` | more options for the compiler |
+| `stopOnEntry` | stop at the start of `main` |
+| `record` | [record](#going-back) from the start, so that you can go back |
+| `console` | `internalConsole`: the output comes to the editor and the input is empty. `integratedTerminal`, `externalTerminal`: it runs in a terminal, for programs that read or draw |
+
+`attach` takes `pid`, or `core` with a [core file](#a-program-that-crashed) (and `program`, when the core
+file does not name it). When you stop debugging, a program you attached to goes on, and one that was
+launched ends.
+
+**Breakpoints** are on lines and on words. A condition is an expression, as after `if` in l2db. A
+hit count is `3` (from the third time on), or `== 3`, `< 3`, `% 3` (every third). A log point
+prints its text and goes on; `{ }` in it holds an expression: `x is {x}`. You can stop at errors
+too: those nobody catches, signals and failed checks always or by default, and each `throw` when you
+turn that on, also with a condition (`dup 2 ==`: the error is on the stack).
+
+**Values.** The scopes of a frame are its locals, the data stack, the return stack and the registers.
+Structs, arrays and pointers to structs open, texts show as texts, and values can be changed (with
+an enum's names too). Hovering a name and the watch list take l2db's expressions. The debug console
+takes those and l2db's commands by their long names: `where`, `until 40`, `last-write g_limit`,
+`gcore`.
+
+**Going back.** With `record`, or after `record` in the console, "Step Back" and "Reverse" work; an editor
+without them has `rstep`, `rnext` and `rcontinue` in the console. In the past values can be looked at
+and not changed.
+
+The disassembly view needs `objdump`. Restarting is the editor's: it launches the program again, so
+a changed file is built again.
+
+### For tools of your own
 
 `l2db --control IN,OUT PROGRAM [ARGS...]` is for an editor (lev's debugging uses it):
 commands, a line `ID COMMAND` each, come on the descriptor IN, and each is answered on
@@ -938,6 +1027,49 @@ the query finds instead, a line each (`--tab lang`, `--tab ct` and `--tab all`
 for the others'); `--help` lists its options. `l2s --docs` lists the stdlib's words
 with their effect comments.
 
+## What the machine does, `l2 top`
+
+`l2 top` (`build/l2top`, `tools/l2top.sl`) shows the processor (each core), the memory and
+swap, the disks, the network and the processes in the terminal, read once a second from `/proc`
+and `/sys`; it starts no other program. There are four views: `1` the processes, `2` charts of
+the last minutes, `3` the disks, `4` the network (Tab goes on to the next one).
+
+| Key | |
+|---|---|
+| arrows, PgUp, PgDn, Home, End, the wheel, a click | select a process; Left and Right show the columns that do not fit |
+| `/` | only the processes with all these words in what is shown of them; Esc: all again |
+| Enter | everything about the process: program, directory, parent, memory, what it read and wrote |
+| `k`, F9 | send it a signal: a list of them, then a question that only `y` answers with yes |
+| `t`, Space | as a tree of who started whom; Space folds a branch |
+| `<` `>`, a click on a title | sort by another column; `r` or a second click: the other way round |
+| `P` `M` `T` `N` | sort by processor, memory, time, number |
+| `u`, `K` | only your own processes; the kernel's own too, or not |
+| `p`, `+` `-` | pause; read more often, less often |
+| `?`, Ctrl-Z, `q` | help, suspend, quit |
+
+A signal goes to the process that was selected and to no other: when it has ended and its number
+belongs to another process by now, nothing is sent. 100 in the column CPU% is one core at work.
+
+`--sort`, `--reverse`, `--filter`, `--tree`, `--mine` and `--interval SECONDS` set it as the keys
+do. For scripts, `l2 top --once` prints the machine and the first 20 processes (`--count N`) and
+ends, `l2 top --json` prints everything as JSON: sizes in bytes, rates in bytes a second,
+shares in percent.
+
+```sh
+l2 top --once --sort memory --count 5
+l2 top --json | jq '.processes[] | select(.cpu > 50) | .command'
+```
+
+In a container the numbers of the processor and the memory can be those of the machine around
+it; the title then says so, and a memory limit of the container counts as its memory. The rates of
+a disk are always those of the whole device. Linux keeps no rates of its own: the first look
+shows none.
+
+`--root DIR` reads `DIR/proc` and `DIR/sys` instead (recorded files), and `--screen ROWSxCOLS
+--keys TEXT` draws one screen as text without a terminal; the tests use both.
+`libs/proc.sl` reads and takes the files apart, `libs/l2top.sl` makes the numbers of them, and
+each source of numbers is one entry in a list there (`top_source`).
+
 ## lev, the editor
 
 `l2 lev [FILE|DIR|-...]` (`build/lev`, `tools/lev.sl`) is a modal editor written in L2,
@@ -948,9 +1080,23 @@ the editor's keymaps and command table, so a script's maps and commands are ther
 too, with what `key-doc` and `command-doc` say of them), files and recovery,
 registers and the clipboard, L2 files, language servers, programs in windows,
 scripting and the words a script calls. Enter follows a `|link|`, Tab goes
-to the next one, Ctrl-O back, `/` searches, and q or Esc puts back what the window
-showed. `:help KEYS` goes to a key's line (`:help gU`, `:help <C-w>`), `:help :NAME`
-to a command's. Its keys are vi's:
+to the next one, Ctrl-O back, and q or Esc puts back what the window
+showed. `:help KEYS` goes to a key's line (`:help gU`, `:help <C-w>`, `:help ctrl-w`),
+`:help :NAME` to a command's.
+
+`/` in the help searches all of it, and so does `:help` with words that are no name
+(`:help replace in all files`). A list shows the hits as you type, the best first: the
+page, the heading and the line, what matched in bold. The words may be in any order, and
+the beginning of a word will do; `copy` finds yank too, `split` finds divide. A key is
+found as you write it: `ctrl-w`, `C-w`, `^W`, `<C-w>`, `shift f7`. A typing mistake is
+taken for the nearest word, and the list says so. Enter goes to the line, `n` and `N` to
+the next hit and the one before, on whatever page they are, and Ctrl-O comes back to the
+list. When the help does not have a word but the L2 documentation does, the list offers
+`:docs WORD` (Ctrl-D). `?` searches the page alone. A script adds words for the same
+thing with `"greet hello" help-same`; what it says with `key-doc` and `command-doc` is
+found as well.
+
+lev's keys are vi's:
 
 - **Normal mode** moves and edits, a count before a command repeating it: the
   motions (`h j k l`, `w b e`, `0 ^ $`, `gg G`, `f t F T` with `; ,`, `%`, `{ }`,
@@ -1264,7 +1410,8 @@ screen: tools/l2tests/test_lev.sl tests it so.
 ## Other editors
 
 `l2 editor vim` (or `nvim`, `emacs`, `vscode`, `helix`) installs L2 support in that
-editor, with the language server; nothing is downloaded. For an unknown word that a library
+editor, with the language server; nothing is downloaded. For debugging see
+[In an editor](#in-an-editor). For an unknown word that a library
 defines a quick fix adds the import. The server takes `-W NAME` to turn
 a lint on: with `l2 lsp -W repeated` code that is there several times is a warning with its
 other places, and a quick fix makes it a word. The files are in

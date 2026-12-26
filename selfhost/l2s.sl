@@ -4972,8 +4972,8 @@ word fx-follow-ops
                 end
                 0 1 0
                 with nex nk need in
-                    0 0 0 0 0 0 0
-                    let nw note gave nn result nq mind in
+                    0 0 0 0 0 0 0 0
+                    let nw note gave nn result nq mind strs in
                         work 0 PathLeft.pc! work 0 PathLeft.depth! work 0 PathLeft.open! 1 nw!
                         while nw 0 > gave not and do
                             nw 1 - nw!
@@ -5006,7 +5006,10 @@ word fx-follow-ops
                                     let o:LogOp in
                                         o.kind@
                                         let k in
-                                            k 1 == k 12 == or k 16 == or if qs depth 0 fxq! depth 1 + depth! pc 1 + pc! continue end
+                                            k 1 == k 12 == or k 16 == or if
+                                                k 1 == ct and if o.n@ strs bor strs! end
+                                                qs depth 0 fxq! depth 1 + depth! pc 1 + pc! continue
+                                            end
                                             k 3 != if qs fxq-clear end
                                             # (a $( )'s code in a quotation: its value taken
                                             # at its end, for the quotation)
@@ -5099,6 +5102,9 @@ word fx-follow-ops
                                                         pc 1 + pc! continue
                                                     end
                                                     drop
+                                                    # (a string given to a word that works on its
+                                                    # cells counts as two there: not followed)
+                                                    strs if a an ct-takes-str? if 1 gave! break end end
                                                     ops pc a an fxq-made
                                                     qs a an depth fxq-step
                                                     a an fx-effect-of
@@ -17430,12 +17436,19 @@ word put-late-matches
 end
 
 #pattern-fail [*, line:int | column:int] -> [*]
-# The token is no value a match can test (an error at the match).
+# The token is no value a match can test (an error at the match, a range's
+# at the range).
 word pattern-fail
     ct-tb-n @
     let l c s in
         "[match-pattern-invalid] '" tb-append tok @ tok-len @ tb-append
-        "' is not a value a match in runtime code can test: an integer, a character, a string, a range (lo..hi) or a constant" tb-append
+        tok @ tok-len @ ".." has-text? if
+            "' is no range a match can test: each end of lo..hi is an integer or a character, not a name" tb-append
+            # (at its place, not the match's)
+            s tok-line @ tok-column tok-len @ pattern-error-at
+        else
+            "' is not a value a match in runtime code can test: an integer, a character, a string, a range (lo..hi) or a constant" tb-append
+        end
         s tb-take str-text l c match-emit-fail
     end
 end noreturn
@@ -17507,11 +17520,64 @@ word default-pattern?
     end
 end
 
+#range-more [*, start:ptr | len:int] -> [*]
+# The token added to the text before it of the same range (start, len),
+# which becomes the token: in its place in the source, else a new text.
+word range-more
+    let a n in
+        tok @ a n + - let gap in
+            gap 0 >= gap 64 < and if gap for a n + r@ 1 - + c@ is_space? not if -1 gap! end end else -1 gap! end
+            gap 0 >= if tok-len n gap + tok-len @ + ! tok a ! ret end
+        end
+        ct-tb-n @ let s in a n tb-append tok @ tok-len @ tb-append s tb-take str-text end
+        tok-len swap ! tok swap !
+    end
+end
+
+#range-dots? [*, addr:ptr | n:int] -> [* | flag:flag]
+# The text starts with "..".
+word range-dots? 1 > if dup c@ '.' == swap 1 + c@ '.' == and else drop 0 end end
+
+#range-join [*] -> [*]
+# A range with a character at an end is more than one token (a quote ends
+# a token): `'0'`, `..`, `'9'`, or `0..`, `' '`: they are made one, the token.
+word range-join
+    tok @ tok-len @
+    let a n in
+        a c@ '\'' == if
+            peek-token range-dots? not if ret end
+            token a n range-more
+            tok @ a! tok-len @ n!
+        end
+        # (its other end)
+        n 2 > a n range-dots? not and if a n + 2 - 2 range-dots? else 0 end not if ret end
+        peek-token let b m in
+            m 0 == b m "]" s= or b m "|" s= or b m "," s= or if ret end
+            a c@ '\'' == b c@ '\'' == or not if ret end
+        end
+        token a n range-more
+    end
+end
+
+#range-char? [*, addr:ptr | n:int] -> [* | flag:flag]
+# The end of a range is a character.
+word range-char? 2 > if c@ '\'' == else drop 0 end end
+
+#range-ends [*, addr:ptr, n:int | k:int] -> [*, a, an, b | bn]
+# The two ends' texts of a range whose ".." is at k, without spaces.
+word range-ends
+    let a n k in
+        a k while dup 0 > if 2dup + 1 - c@ is_space? else 0 end do 1 - end
+        a k + 2 + n k - 2 - while dup 0 > if over c@ is_space? else 0 end do 1 - swap 1 + swap end
+    end
+end
+
 #pattern-range-end [*, addr:ptr | n:int] -> [*, value | ok:flag]
-# One end of a pattern's lo..hi: decimal, or hex after 0x, after an
+# One end of a pattern's lo..hi: a character, or decimal, or hex after 0x, after an
 # optional '-'; ok 2 when it does not fit in 64 bits (as an integer literal's
 # range).
 word pattern-range-end
+    2dup range-char? if text-value ret end
     0 0 0 0
     let a n i v hex big in
         n 0 > if
@@ -17616,9 +17682,11 @@ word number-test
         k!
         k n 1 - < if
             k 0 > k 2 + n < and if a k + 2 + n k - 2 - ".." has-text? not else 0 end
-            if a k pattern-range-end dup 2 == if 1 rbig! end swap rlo! else 0 end
             if
-                a k + 2 + n k - 2 - pattern-range-end dup 2 == if 1 rbig! end swap rhi!
+                a n k range-ends let la ln ha hn in
+                    la ln pattern-range-end dup 2 == if 1 rbig! end swap rlo!
+                    if ha hn pattern-range-end dup 2 == if 1 rbig! end swap rhi! else 0 end
+                end
             else 0 end
             not if n k! end
         end
@@ -18051,6 +18119,7 @@ word compile-match-clauses
                             tok tok @ 1 + ! tok-len tok-len @ 1 - !
                         else
                             pattern-form-check
+                            range-join
                         end
                     end
                     # (one value an alternative in runtime code: an error when
@@ -30667,9 +30736,13 @@ word fits-constraint?
 end
 
 #range-fits? [*, addr:ptr, n:int | el:MatchElem] -> [* | flag:flag]
-# An integer in the range.
+# An integer in the range, a character in one of characters.
 word range-fits?
     let a n el:MatchElem in
+        el.constraint@ 7 == if
+            a c@ '\'' == if a n text-value else 0 0 end not if drop 0 ret end
+            dup el.lo@ >= swap el.hi@ <= and ret
+        end
         a n text-int not if
             drop 0 ret
         end
@@ -31049,9 +31122,10 @@ word elem-set
 end
 
 #range-end [*, addr:ptr | n:int] -> [*, value | flag:flag]
-# One end of lo..hi (hex with 0x, else decimal); flag 2 when it does not
+# One end of lo..hi (a character, hex with 0x, else decimal); flag 2 when it does not
 # fit in 64 bits (as an integer literal's range).
 word range-end
+    2dup range-char? if text-value ret end
     0 0 10 0
     let a n neg v base big in
         n 0 > if
@@ -31087,7 +31161,7 @@ word range-end
 end
 
 #parse-range [*, addr:ptr, n:int, el:MatchElem | i:int] -> [* | flag:flag]
-# lo..hi, el made of it.
+# lo..hi, el made of it (its constraint 7: of characters).
 word parse-range
     0 -1
     let a n el:MatchElem ti i d in
@@ -31107,13 +31181,17 @@ word parse-range
         d 2 + n >= if
             0 ret
         end
-        a d range-end dup not if
-            drop drop 0 ret
+        a n d range-ends
+        let la ln ha hn in
+            la ln range-end dup not if
+                drop drop 0 ret
+            end
+            ha hn range-end dup not if
+                drop drop drop drop 0 ret
+            end
+            la ln range-char? ha hn range-char? or
         end
-        a d + 2 + n d - 2 - range-end dup not if
-            drop drop drop drop 0 ret
-        end
-        let lo lf hi hf in
+        let lo lf hi hf ch in
             lf 2 == hf 2 == or if
                 ct-tb-n @
                 let s in
@@ -31130,6 +31208,8 @@ word parse-range
                 end
             end
             el 4 0 elem-set
+            # (it fits characters)
+            ch if 7 el.constraint! end
             lo el.lo!
             hi el.hi!
             1
@@ -31333,6 +31413,31 @@ word pat-forms-check
     end
 end
 
+#range-tokens [*, i:int | last] -> [*, addr:ptr, n:int | i']
+# The range with a character at an end that starts at token i, as one text,
+# and the token after it (n 0: none starts there).
+word range-tokens
+    let i last in
+        i 1 + last >= if 0 0 i ret end
+        i pat-tok i 1 + pat-tok
+        let a n b m in
+            a c@ '\'' == if
+                b m range-dots? not if 0 0 i ret end
+                m 2 > i 2 + last >= or if 0 else i 2 + pat-tok "," s= not end
+            else
+                n 2 > if a n + 2 - 2 range-dots? b c@ '\'' == and else 0 end not if 0 0 i ret end
+                0
+            end
+            let more in
+                ct-tb-n @ let s in
+                    a n tb-append b m tb-append more if i 2 + pat-tok tb-append end
+                    s tb-take str-text i 2 + more +
+                end
+            end
+        end
+    end
+end
+
 #parse-elem [*, i:int, last | el:MatchElem] -> [* | i']
 # The element at token i.
 word parse-elem
@@ -31365,6 +31470,16 @@ word parse-elem
                 i 1 + ret
             end
             i last pat-forms-check
+            i last range-tokens let ra rn next in
+                rn if
+                    ra rn el i parse-range if next ret end
+                    ct-tb-n @ let s in
+                        "'" tb-append ra rn tb-append
+                        "' is no range: each end of lo..hi is an integer or a character, not a name" tb-append
+                        i s tb-take str-text pat-fail
+                    end
+                end
+            end
             a n el i parse-range if
                 i 1 + ret
             end
@@ -50390,6 +50505,124 @@ word ctp-report
     end
 end
 
+#ct-str-kind? [*, item-addr:ptr, item-n:int, kind-addr:ptr | kind-n:int] -> [* | flag:flag]
+# An input of an effect comment ("addr:ptr") is of that kind.
+word ct-str-kind?
+    let a n ka kn in
+        a n fx-trim
+        let b m in
+            b m ':' index_of_byte
+            let c in
+                c 0 < if 0 else b c + 1 + m c - 1 - fx-trim ka kn s= end
+            end
+        end
+    end
+end
+
+#ct-str-pairs [* | entry:Entry] -> [* | pairs:int]
+# The inputs its comment gives as a string's two cells (addr:ptr, len:int):
+# bit i + 1 for the length being the i-th cell from the top; bit 0 is always
+# set (0 is: not read yet).
+word ct-str-pairs
+    # (a word of a struct's field made for it, no definition: none)
+    dup dict >= over nwords @ Entry.size * dict + < and not if drop 1 ret end
+    fx-read
+    fx-ok @ fx-ina @ 0 != and not if 1 ret end
+    fx-ina @ fx-inn @
+    # (from the last one back: the end of the item, whether the one above
+    # it is an int, its number)
+    let a n in
+        n n 0 0 1
+        let i e above k pairs in
+            while i 0 >= k 60 < and do
+                i 0 == if 1 else a i + 1 - c@ dup ',' == swap '|' == or end if
+                    a i + e i -
+                    let b m in
+                        above b m "ptr" ct-str-kind? and if pairs 1 k shl bor pairs! end
+                        b m "int" ct-str-kind? above!
+                    end
+                    i 1 - e! k 1 + k!
+                end
+                i 1 - i!
+            end
+            pairs
+        end
+    end
+end
+
+#ct-takes-str? [*, addr:ptr | n:int] -> [* | flag:flag]
+# The word named, one of the program's or the library's, gets a string from
+# compile-time code as its two cells.
+word ct-takes-str?
+    fx-entry
+    let e:Entry in
+        e 0 == if 0 ret end
+        e.flags@ 5 band if 0 ret end
+        e ct-str-pairs 1 !=
+    end
+end
+
+#ct-asks-ct? [* | code:CgCode] -> [* | flag:flag]
+# The code has the word CT in it: it tells compile-time code from a program
+# itself (as meta.sl's meta-runtime-get-source, whose name is one value here).
+word ct-asks-ct?
+    let cd:CgCode in
+        cd.count@ for i in
+            i cd.ops[] CgOp.op@ 28 == if 1 ret end
+        end
+        0
+    end
+end
+
+#ct-str-args [*, entry:Entry | code:CgCode] -> [*]
+# A word of the program or the library is called from compile-time code:
+# a string where its comment has an address and a length is given as the two
+# (the word works on cells, as in a program).  The compiler's own words and
+# those for compile-time code only take values as they are, and so does one
+# that asks CT.
+word ct-str-args
+    let e:Entry cd in
+        e.flags@ 7 band e.kind@ 5 == or ct-rtstr @ or if ret end
+        e.ct@ CtBody.strs@ 1 == if ret end
+        ct-sp @ Value.size - 0
+        let v:Value k in
+            # (no string near the top: nothing to do)
+            while v ct-floor @ >= k 8 < and if v.kind@ 1 != else 0 end do
+                v Value.size - v! k 1 + k!
+            end
+            v ct-floor @ < k 8 == or if ret end
+        end
+        e.ct@ CtBody.strs@ 0 == if e.ct@ cd ct-asks-ct? if 1 else e ct-str-pairs end CtBody.strs! end
+        e.ct@ CtBody.strs@ 1 shr ct-sp @ Value.size -
+        let pairs v:Value in
+            while pairs v ct-floor @ >= and do
+                pairs 1 band v.kind@ 1 == and if
+                    v ct-str-spread
+                    pairs 2 shr pairs!
+                else
+                    pairs 1 shr pairs!
+                end
+                v Value.size - v!
+            end
+        end
+    end
+end
+
+#ct-str-spread [* | v:Value] -> [*]
+# The string at that place of the stack made its address and, above it,
+# its length.
+word ct-str-spread
+    0 0 cpush
+    let v:Value in
+        v Value.size + v Value.size 2 * + swap ct-sp @ v - Value.size 2 * - memmove
+        v.payload@ str-text
+        let a n in
+            v 0 a val!
+            v Value.size + 0 n val!
+        end
+    end
+end
+
 word ct-call-body
     kept-n kept-n @ 1 + ! ct-ran-n 1 +!
     let e:Entry in
@@ -50428,6 +50661,7 @@ word ct-call-body
         e ct-code-of -rot ct-reread swap ! ct-rtstr swap !
         ct-lp @ ct-rp @ ct-bind-n @ ct-save-n @
         let cd fp rp bn sn in
+            e cd ct-str-args
             ct-lp fp cd CgCode.cells@ Value.size * + !
             cd fp 0 ct-run
             # (--check-rstack, a word run at compile time returns with the
@@ -50631,7 +50865,7 @@ word ct-record-at
     CtBody.size ct-alloc
     let e:Entry s l r:CtBody in
         rw-epoch @ r.epoch!
-        0 r.until!
+        0 r.until! 0 r.strs!
         s r.start!
         src-end @ r.end!
         l r.line!
@@ -61872,7 +62106,8 @@ word pv-line-log
             a n unquote-mark if 0 a n lg-put-text else 0 0 0 lg-put end
             ret
         end
-        a c@ '"' == a c@ '\'' == or if 1 0 0 lg-put ret end
+        # (a string: one value, marked by its n)
+        a c@ '"' == a c@ '\'' == or if 1 0 1 lg-put ret end
         # (an integer's value in the record, as the parse logs it: the
         # stack checks read a constant branch's and a syscall's count)
         a n num-line? if

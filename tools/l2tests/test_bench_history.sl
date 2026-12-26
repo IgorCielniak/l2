@@ -1,7 +1,8 @@
 # The speed history's trend (tools/bench_history.sl, built by selfhost/l2s)
 # on histories written by the tests: a slow drift that no single step shows
 # is found and fails, noise and too few runs do not, instructions are
-# compared when every run has them, and CPU models are kept apart.
+# compared when every run has them, and CPU models are kept apart.  And
+# tools/bench_runtime.sl's comparison of two checkouts (stand-ins).
 #
 #   tools/l2tests/run.sh tools/l2tests/test_bench_history.sl
 
@@ -80,4 +81,47 @@ test "instructions count when every run has them; CPU models are apart"
         code 0 assert=
         out "CPU: n" assert-contains
     end
+end
+
+#checkout [*, name, name_len, program, program_len, seconds | seconds_len] -> [*]
+# A checkout with the benchmark p.sl of that text, whose l2s makes programs
+# that wait so long and print the text of their source.
+word checkout
+    let n:str p:str w:str in
+        n "/tools/bench/runtime" str_cat scratch-path mkdir_p ignore
+        n "/selfhost" str_cat scratch-path mkdir_p ignore
+        n "/tools/bench/runtime/p.sl" str_cat p write-scratch 2drop
+        n "/selfhost/l2s" str_cat
+        "#!/bin/sh\nprintf '#!/bin/sh\\nsleep " w str_cat "\\ncat %s\\n' \"$1\" > \"$3\"\nchmod +x \"$3\"\n" str_cat
+        write-scratch 493 chmod ignore
+    end
+end
+
+#compare [*, args | args_len] -> [*]
+# The benchmark of the checkout new against old, one run each.
+word compare
+    "new/build/br" scratch-path cmd_new "--ab" cmd_arg "old" scratch-path cmd_arg "-n1" cmd_arg "--max-regression" cmd_arg "10" cmd_arg
+    -rot args run
+end
+
+test "bench_runtime --ab: one tree's programs by both compilers, and one too short is not judged"
+    "new/build" scratch-path mkdir_p ignore
+    root "selfhost/l2s" root-path _sup_command "tools/bench_runtime.sl" root-path cmd_arg
+    "--no-cache" cmd_arg "--temp-dir" cmd_arg "br-build" scratch-path cmd_arg
+    "-o" cmd_arg "new/build/br" scratch-path cmd_arg 300000 cmd_timeout run
+    code 0 != if err fail-test end
+    "new" "new text" "1" checkout
+    "old" "old text" "0" checkout
+    # (both print the new tree's program; 1 s against nearly none)
+    "--min-ms 0" compare
+    code 1 assert=
+    out "REGRESSION   new text" assert-contains
+    out "differs" assert-not-contains
+    "--min-ms 100000" compare
+    code 0 assert=
+    out "too short to be judged   new text" assert-contains
+    # (long with one of the two: judged)
+    "--min-ms 500" compare
+    code 1 assert=
+    out "REGRESSION" assert-contains
 end

@@ -441,6 +441,9 @@ test "search goes to the next text and back"
     "shop.db user" "/line two 59\rn" "from the first row again" shows
     "shop.db user" "jj/er 3\rnnnnnnnnnn" "row 3 of 60" shows
     "shop.db user" "/nobody\r" "no row has it" shows
+    # numbers are searched as they are shown
+    "shop.db user" "/35.5\r" "row 5 of 60" shows
+    "shop.db user" "/98.5\r" " score real  98.5" shows
     # in the order that is shown
     "shop.db user" "ls/user 9\r" "row 60 of 60" shows
     "shop.db user" "lllls/user 9\r" "user, by score (sorted)" shows

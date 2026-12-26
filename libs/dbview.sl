@@ -87,6 +87,7 @@ struct DbvIf
     field col i64
     field value SqValues*
     field text str
+    field number i64            # 1: a number can have the text in it
     field how SqCollation
     field name str              # the column's
 end
@@ -511,12 +512,21 @@ word dbv_set_free
     end
 end
 
+#__dbv_in_number? [* | text:str] -> [* | flag:flag]
+# Whether a number's text can have this in it (1.5e-07, -Inf).
+word __dbv_in_number?
+    let text:str in
+        text.len for i in "0123456789.+-eEinfINF" text.ptr i + c@ index_of_byte 0 < if 0 ret end end
+        1
+    end
+end
+
 #__dbv_if [*, s:DbvSet, col:int, value:SqValues | text:str] -> [*]
 # Adds a condition, which takes the value.
 word __dbv_if
     let s:DbvSet col value:SqValues text:str in
         DbvIf.size halloc as DbvIf let q:DbvIf in
-            col q.col!  value q.value!  text str_copy q.text!  SqCollation.binary q.how!  "" str_copy q.name!
+            col q.col!  value q.value!  text str_copy q.text!  text __dbv_in_number? q.number!  SqCollation.binary q.how!  "" str_copy q.name!
             col 0 >= if
                 s.file@ DbvFile.db@ s.table@ sq_table col sq_column_at let c:SqColumn in
                     q.name@ str_free c.name@ str_copy q.name!  c.collation@ q.how!
@@ -653,7 +663,7 @@ word __dbv_fits?
                             c.table@ sq_column_count for k in
                                 c.table@ k sq_column_at SqColumn.slot@ 0 >= if
                                     c k sq_kind let j:SqKind in
-                                        j SqKind.null != j SqKind.blob != and if
+                                        j SqKind.text == if 1 else q.number@ j SqKind.null != and j SqKind.blob != and end if
                                             c k sq_text q.text@ contains_ci? if 1 has! break end
                                         end
                                     end

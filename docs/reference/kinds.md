@@ -73,6 +73,10 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
   `&fetch task_start` warns and says to write `q( fetch )` or `&fetch quot`. A word of your own says
   it the same way: `[*, list | f:Quot]`.
 - A call of a word whose effect varies (`[*, ... | q:Quot]`) has the inputs after its `...` checked.
+- `&x` of a local is a `ptr`, and what is read through it (`&x @`) has the local's kind. `&p`
+  where `p` holds a `Point` does not fit a `Point`: write `p`. An address of a local that is
+  still on the stack at its block's `end` is told as `warning[warning-local-address]`
+  ([locals](locals.md#the-address-of-a-local-x)).
 - Compile-time words and those the stack check gives up on are not checked, but for a number,
   a word's address or a quotation given right before a word that asks for a `Quot` or a `WordAddr`
   (`&w qcall`).

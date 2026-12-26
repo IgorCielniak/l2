@@ -2462,6 +2462,16 @@ word ev-word
             ret
         end
         a n local-named dup 0 >= if alone ev-local ret end drop
+        # (&NAME: the address of the local's cell)
+        n 1 > if a c@ '&' == else 0 end if
+            a 1 + n 1 - local-named
+            let i in
+                i 0 >= i TR_LOCAL < and if
+                    i local-place let x k in k 1 == if x ev-push ret end end
+                    "no address here for " a n str_cat cannot 0 ev-push ret
+                end
+            end
+        end
         a n 46 index_of_byte
         let d in
             d 0 > if

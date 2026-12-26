@@ -640,8 +640,8 @@ a struct as `Point(x: 12, y: -7)` (three deep), of a variant as its case, `Color
 its name: `len`, `n`, `name_len` or `name_n` beside `name`. The text is shown when there is one, and
 `print name 0 +` is the address. `frame N` looks at the caller N of `where`, whose
 locals they are then. `print EXPR` computes L2's words on a copy of the program's data
-stack (nothing in the program changes): locals, `p.x@` on one that has a struct's address,
-globals, numbers, texts, loads, arithmetic, comparisons and shuffles. `watch EXPR` prints
+stack (nothing in the program changes): locals, `&x` (the address of the local `x`'s cell),
+`p.x@` on one that has a struct's address, globals, numbers, texts, loads, arithmetic, comparisons and shuffles. `watch EXPR` prints
 it at each stop. `break PLACE if EXPR` stops only when it is not 0, `until LINE` runs to a
 line:
 

@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `&x`, where `x` is a `let` name, is the address of the local's cell, for system calls, C functions and words that write a result: `17 5 &q &r divmod`. It works in the program, in compile-time code, in eval and in the REPL, and l2db's `print` knows it. A local whose address is not taken compiles as before. `&s` of a `str` local is an error (`&s.ptr` and `&s.len` are the addresses of its cells), and so is `&i` of a `for` loop's index. Before, `&x` in the scope of a local `x` was the address of the word `x`.
+- `warning-local-address`: the address of a local is still on the stack where its block ends. It goes with the kind warnings (`-W no-kinds`). `&p` where the struct in `p` is asked is a kind warning.
 - `l2 find` tries what it found with other values too: words that do not agree on them are shown in groups, each with an example of what only it does, and the line to type for one more example. What is probably an accident comes last and says why; a word whose result depends on addresses or on the room of a list is left out (`[1 2 3] -> 6` gave `da_cap`).
 - Fixed: `l2 find` said nothing when it could not run the compiler.
 - String and character literals have the escapes `\xHH` (any byte), `\u{H...}` (a character by its code point), `\a`, `\b`, `\f` and `\v`; the error for another one lists them. The patterns of `regex_words.sl`, `peg.sl` and `format.sl` read them too, `str_unescape` has `\u{H...}`, and `vals_quote` writes any text as one literal.

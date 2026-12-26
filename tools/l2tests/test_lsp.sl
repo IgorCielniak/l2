@@ -356,7 +356,7 @@ end
 
 test "with and let names in hover and completion"
     begin-session
-    "ws/lets.sl" "import stdlib.sl\nword lets\n    1 2 let a n:int in\n        a n +\n        \"x\" let s:str in s.len n! end\n        7 with w in w @ drop end\n    end\nend\n" write-scratch 2drop
+    "ws/lets.sl" "import stdlib.sl\nword lets\n    1 2 let a n:int in\n        a n +\n        \"x\" let s:str in s.len n! end &n drop\n        7 with w in w @ drop end\n    end\nend\n" write-scratch 2drop
     "lets.sl" open-doc
     2 "textDocument/hover" "lets.sl" 3 8 at request
     3 "textDocument/hover" "lets.sl" 3 10 at request
@@ -365,8 +365,10 @@ test "with and let names in hover and completion"
     6 "textDocument/hover" "lets.sl" 5 21 at request
     7 "textDocument/completion" "lets.sl" 4 23 at request
     8 "textDocument/completion" "lets.sl" 7 4 at request
+    9 "textDocument/hover" "lets.sl" 4 39 at request
     end-session
     2 result "`a`: let local (its value)" assert-contains
+    9 result "`&n`: the address of the cell of let local (its value), kind int" assert-contains
     3 result "`n`: let local (its value), kind int" assert-contains
     4 result "`s.len`: the length of the str local" assert-contains
     5 result "`n!`: sets let local (its value), kind int" assert-contains

@@ -106,6 +106,24 @@ test "step into a word and finish it, the callers' locals, conditions, expressio
     out "all breakpoints deleted\n(l2db) no breakpoints\n(l2db) [the compile ended, exit status 0]\n" assert-contains
 end
 
+test "an expression changes nothing in the compile, also after compile-time code mapped memory"
+    "import stdlib.sl
+word make-list
+    0 4096 3 0x22 -1 0 syscall.mmap drop
+    list-new 1 list-append let l in
+        l list-length drop
+        list-new ct-parser-current \"7\" token-with-lexeme list-append ct-parser-inject
+    end
+end
+immediate compile-only
+word main make-list puti cr 0 end
+"
+    "b 5\nr\np l 5 list-append list-length\np l 5 list-append list-length\np l nothere\nd\nn\np l\nc\n" stepped
+    out "(l2db) 2\n(l2db) 2\n(l2db) unknown word 'nothere'" assert-contains
+    out "(l2db) [1]\n" assert-contains
+    out "[the compile ended, exit status 0]\n" assert-contains
+end
+
 test "a macro of text: its expansion token by token, another in it, over it, out of it"
     WORDS "b cube\nr\nsi\ns\nsi\nwhere\nfinish\nr\nn\n\nn\nq\n" stepped
     out "Breakpoint 1, cube at p.sl:6\n6\t    $x sq $x\nexpands to  4 sq 4 * \nreading `4`, from `cube` at p.sl:36\n36\t    cube 4 puti cr\n" assert-contains

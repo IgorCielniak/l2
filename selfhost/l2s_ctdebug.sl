@@ -1139,6 +1139,9 @@ word cd-eval
                 pid 0 == if
                     # (its end if it has none: SIGALRM)
                     10 syscall.alarm drop
+                    # (compile-time code that mapped memory or called C made l2s's
+                    # memory one a fork shares: what it does here is its own)
+                    mem-fd @ 0 >= if cth-private end
                     w 2 syscall.dup2 drop
                     "/dev/null" drop 1 0 syscall.open 1 syscall.dup2 drop
                     a n k w cd-eval-child

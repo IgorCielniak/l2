@@ -1,0 +1,9 @@
+error[ct-parser-error-raised]: variant Shape: case rect has the field 'int' twice (a field's kind is written after a colon: h:int)
+  --> variant_struct_fields.sl:5:23
+    |
+  5 |     case rect w int h int
+    |                       ^^^
+    | = note: compile-time stack: variant -> enum.sl:__en-cases -> enum.sl:__en-field -> enum.sl:__en-verr -> enum.sl:__en-err -> ct-parser-error-at
+    | = note: raised by compile-time code at: stdlib/enum.sl:56:38
+
+1 error(s) emitted

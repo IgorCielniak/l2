@@ -446,7 +446,10 @@ word _soa-field
             # (a word of a field, not the Soa's `len` or `push`)
             soa "." string-append rest "." string-split 1 list-get "@" "" string-replace "!" "" string-replace "[]" "" string-replace string-append
             ".data" string-append ct-definition-exists? w ct-definition-exists? and not if
-                "'" name string-append "' is a " string-append soa string-append ": it has no field word '" string-append w string-append "'" string-append at __sa-fail
+                "'" name string-append "' is a " string-append soa string-append ": it has no field word '" string-append w string-append "'" string-append
+                # (its own words are not the name's)
+                w ct-definition-exists? if " (write `" string-append name string-append " " string-append w string-append "`)" string-append end
+                at __sa-fail
             end
             name " " string-append rest "soa-pair:" w string-append ct-store-has? __sa-under string-append " " string-append w string-append
             " " string-split list-new let ts new in

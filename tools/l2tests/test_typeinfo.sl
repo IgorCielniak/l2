@@ -123,10 +123,10 @@ test-each "the table read by a program that asked for none"
     end
 end
 
-test-each "imported and not used: every word is kept, the table has no types" ( "--no-dce -o t" ) ( "--artifact obj -o t.o" ) ( "--artifact shared -o t.so" )
+test-each "imported and not used: a table of no types where the words that read it are kept" ( "--no-dce" ) ( "--artifact obj" ) ( "--artifact shared" )
     let o on in
-        "t" "import stdlib.sl\nimport typeinfo.sl\nword main 0 end\n" o on build
-        code 0 assert= err "" assert-str=
+        "t" "import typeinfo.sl\n" MAIN str_cat o on compile-ok
+        "t" table-of names-of "" assert-str=
     end
 end
 

@@ -578,6 +578,12 @@ word main
         o_find @ if 1 else 2 end
         let k in
             names strlist_len k < if usage eputs 2 exit end
+            # (the replacement forgotten: the file's name would be it)
+            o_find @ not names strlist_len 2 == and if
+                names 1 strlist_get 2dup ".sl" ends_with? if exists? else 2drop 0 end if
+                    names 1 strlist_get "the replacement is missing (%s is a file): l2 rewrite PATTERN REPLACEMENT [FILE|DIR]..., or l2 find PATTERN" sprintf give-up
+                end
+            end
             names 0 strlist_get o_find @ if "" 0 else names 1 strlist_get 1 end lrw_compile g_rule!
             g_rule @
             let r:Lrw in r.why@ if r.why@ r.whyn@ give-up end end

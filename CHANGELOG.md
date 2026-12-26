@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- lev: `/` in the help searches all of it, with a list as you type: any words in any order, their beginnings, words for the same thing (`copy` finds yank), keys as people write them (`ctrl-w`, `^W`, `shift f7`), typing mistakes. Enter goes to the line, `n` and `N` go on across the pages, Ctrl-O comes back to the list. `:help SOME WORDS` opens the same list in place of the error "no help for"; `?` searches the page alone. Scripts add words with `help-same`. Several help texts say more (`:grep`, `gr`, `G`, `:mksession`, ...), and a long command's description is no longer squeezed at the right edge.
+- `libs/search.sl`: the index under it, for any program's help: names, headings and texts, ranked, with what matched to highlight. See `docs/reference/stdlib.md`.
 - `defer on-failure ... end` (`import on_failure.sl`): cleaning up only when the scope fails, by a throw, a `?fail` or a `?ret` of a negative value, in one order with the other defers. A plain `ret` is no failure: return an error with `ENOENT neg ?ret`. See `examples/on_failure.sl`.
 - `ct-scope-exit`: an immediate word in a defer's body is told which way out of the scope the body is compiled for: `"end"`, `"ret"`, `"?ret"`, `"break"`, `"continue"`, `"throw"`.
 - `libs/tui_table.sl`: a table for `libs/tui.sl`'s programs: columns with titles, widths that are fixed, fitted or what is left, sorted by a click on a title (numbers as numbers), filtered, scrolled both ways; the selection stays on its row when the rows change. The program gives a cell's text when it is drawn, so 100,000 rows cost nothing until they are shown, and rows can be read a part at a time. See `docs/reference/stdlib.md`.

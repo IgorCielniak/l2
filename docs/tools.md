@@ -461,7 +461,7 @@ l2> import json.sl
 l2> word area dup * end
 l2> 5 area
 l2> :save work.l2i
-[repl] saved to work.l2i (6.2 MB): 1 definition, 1 import, 1 value on the stack
+[repl] saved to work.l2i (6.3 MB): 1 definition, 1 import, 1 value on the stack
 l2> :quit
 $ l2 repl work.l2i
 [repl] the saved session goes on: 1 definition, 1 import, 1 value on the stack
@@ -504,7 +504,7 @@ l2> 1000 8 * alloc table!
 l2> 1000 for i in table @ i 8 * + i i * ! end
 l2> word main argv 8 + @ dup strlen parse_int drop 8 * table @ + @ puti cr 0 end
 l2> :build squares
-[repl] built squares (7.8 MB): it starts at main
+[repl] built squares (10.5 MB): it starts at main
 $ ./squares 12
 144
 ```

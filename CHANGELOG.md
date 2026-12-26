@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: compile-time code that gives a string to a library word written in L2 (`"q.txt" exists?`, `"a" "b" path_join`): the word gets the address and the length its comment names. Before, only words that began with an `:asm` word worked, others stopped with `ct-stack-underflow`. The stack check no longer warns about such calls in a compile-only word.
 - `build/bench_runtime` does not judge a program that runs less than 5 ms with both compilers (`--min-ms N`); it says so. The benchmarks `calls` and `loop_sum`, which had become constants, are `word_calls` and `counted_loop` now and do work the optimizer cannot remove.
 - `match`: ranges of characters, `['0'..'9'] => ...`, in the program and in compile-time code. A range with a name at an end has a message of its own, at the range. The check that a match on an enum has all members counts numbers, characters and ranges.
 - Fixed: a build script (`build.sl`) that was stopped or ended before `compilation-free` left `l2build-*` and `l2build-time-*` in the directory for temporary files. Source text, the file importing several sources and the time report are files in memory now; messages name them `/proc/PID/fd/N`.

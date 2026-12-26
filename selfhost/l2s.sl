@@ -6917,7 +6917,7 @@ end
 #ct-effects [*] -> [*, addr:ptr | n:int]
 # The compile-time built-ins' effects, a line "NAME IN OUT" each.
 word ct-effects
-    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-find-ops 2 1\nct-file-words 1 1\nct-lint-define 2 0\nct-lint-warn 3 0\nct-source-token 1 1\nct-def-made-by 1 1\nct-type-last 0 1\nct-program-events? 0 1\nct-parser-definition 0 1\nct-parser-register-definition-form 1 0\nct-parser-collect-definitions 0 2\ntoken-comment 1 1\nct-definition-set-doc 2 0\nct-definition-doc 1 1\nct-parser-inject-as 4 0\nct-parser-inject-end 1 0\nstring-slice 3 1\ncells>string 2 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-kinds 2 1\nct-definition-kinds 1 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-metadata 2 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-fields 2 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-program-at-start 1 0\nct-program-call-lines 0 0\nct-program-code 0 2\nct-program-frame-table 0 0\nct-program-point-blocks 0 0\nct-program-point-code 2 0\nct-program-points 0 1\nct-file-write 2 1\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-def-repeats 2 1\nct-def-tokens-effect 3 2\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-exit 0 1\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
+    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-find-ops 2 1\nct-file-words 1 1\nct-lint-define 2 0\nct-lint-warn 3 0\nct-source-token 1 1\nct-def-made-by 1 1\nct-type-last 0 1\nct-program-events? 0 1\nct-parser-definition 0 1\nct-parser-register-definition-form 1 0\nct-parser-collect-definitions 0 2\ntoken-comment 1 1\nct-definition-set-doc 2 0\nct-definition-doc 1 1\nct-parser-inject-as 4 0\nct-parser-inject-end 1 0\nstring-slice 3 1\ncells>string 2 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-kinds 2 1\nct-definition-kinds 1 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-set-token-hook-words 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-metadata 2 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-fields 2 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-program-at-start 1 0\nct-program-call-lines 0 0\nct-program-code 0 2\nct-program-frame-table 0 0\nct-program-point-blocks 0 0\nct-program-point-code 2 0\nct-program-points 0 1\nct-file-write 2 1\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-def-repeats 2 1\nct-def-tokens-effect 3 2\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-exit 0 1\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
 end
 # END CT EFFECTS
 
@@ -22089,13 +22089,13 @@ word preprocess
                         let kind a n in
                             tok-line line !
                             kind 0 != if
-                                kind 6 != if 1 pi-lines! end
+                                kind a n pi-directive
                                 kept-n kept-n @ 1 + !
                                 kind 1 == kind 2 == or kind 5 == or kind 6 == or n 0 == and if
                                     kind line pp-no-name
                                 end
                                 kind 5 == if
-                                    a n add-define
+                                    a n pi-define
                                 end
                                 kind 6 == if
                                     a c@ '-' == if
@@ -22124,7 +22124,7 @@ word preprocess
                                     end
                                 end
                                 kind 1 == kind 2 == or if
-                                    inactive not a n defined? kind 2 == if not end and
+                                    inactive not a n pi-defined? kind 2 == if not end and
                                     ncond 8 * conds + over !
                                     ncond 1 + ncond!
                                     not if
@@ -37264,7 +37264,7 @@ word b-hook-add
         rw-hook-changed
         hk-n hk-n @ 1 + !
         hk-next hk-next @ 1 + !
-        hk-next @ k.id! p k.pack! h k.handler! 0 k.priority! 1 k.enabled! 0 k.removed!
+        hk-next @ k.id! p k.pack! h k.handler! 0 k.priority! 1 k.enabled! 0 k.removed! 0 k.words! 0 k.mask!
         10 hk-next @ cpush
     end
 end
@@ -37344,6 +37344,52 @@ word b-hook-set
             end
             k 0 != cpush-int
         end
+    end
+end
+
+#hook-bit [*, addr:ptr | n:int] -> [* | mask:int]
+# The bit of a text in a hook's mask: most tokens have none of its words'.
+word hook-bit over c@ + 63 band swap drop 1 swap shl end
+
+#b-hook-words [*] -> [*]
+# ct-lang-set-token-hook-words: the tokens the hook runs on (popped: a list of
+# strings, or nil for all).
+word b-hook-words
+    rw-init
+    cpop
+    "ct-lang-set-token-hook-words" cpop-hook
+    let vk v k:Hook in
+        vk 7 == if 0 v! 1 else vk 2 == end
+        dup if drop 1
+            v if
+                v as List let l:List in
+                    l.count@ for i in l i list-at Value.kind@ 1 != if drop 0 end end
+                end
+            end
+        end
+        not if vk v "[language-pack-invalid] ct-lang-set-token-hook-words: words must be a list of strings, or nil" 1 type-fail end
+        k if
+            rw-hook-changed
+            v if 2 v deep-copy nip v! end
+            v k.words!
+            0
+            v if v as List let l:List in l.count@ for i in l i list-at Value.payload@ str-text dup if hook-bit bor else 2drop end end end end
+            k.mask!
+        end
+        k 0 != cpush-int
+    end
+end
+
+#hook-wants? [*, k:Hook, a:ptr | n:int] -> [* | flag:flag]
+# Whether the hook runs on that token.
+word hook-wants?
+    let k:Hook a n in
+        k.words@ 0 == if 1 ret end
+        a n hook-bit k.mask@ band 0 == if 0 ret end
+        k.words@ let l:List in
+            l.count@ for i in l i list-at Value.payload@ str-text a n s= if 1 ret end end
+        end
+        0
     end
 end
 
@@ -37578,8 +37624,9 @@ end
 # The active packs' hooks run on the parser's token; true: one
 # took it.
 word run-hooks
-    hk-sp @ 0
-    let base n in
+    # (a quotation is its backtick for them)
+    hk-sp @ 0 tok @ quote-tok? if 1 else tok-len @ end
+    let base n ta tn in
         base 0 == if
             hk-run base!
         end
@@ -37589,7 +37636,7 @@ word run-hooks
                 hk-tab i Hook.[]
                 let k:Hook in
                     k.removed@ 0 == k.enabled@ and if
-                        k.pack@ pack-active? if
+                        k ta tn hook-wants? if k.pack@ pack-active? else 0 end if
                             n
                             let j in
                                 while j 0 > if k base j 1 - 8 * + @ hook-before? else 0 end do
@@ -37608,7 +37655,7 @@ word run-hooks
         # (the ct-parser-set-token-hook one: in the chain by its
         # registration)
         tok-hook @ if
-            tg-ent @ 0 == if 48 zero-pages tg-ent swap ! end
+            tg-ent @ 0 == if Hook.size zero-pages tg-ent swap ! end
             tg-ent @
             let k:Hook in
                 tg-id @ k.id! tok-hook @ k.handler! 0 k.priority!
@@ -37800,6 +37847,7 @@ word b-lang-status
                     h "priority" 0 k.priority@ map-sput
                     h "enabled?" 0 k.enabled@ map-sput
                     h "active?" 0 k.enabled@ p.active@ and 0 != map-sput
+                    k.words@ if h "words" 2 k.words@ deep-copy map-sput end
                     hl 8 h list-push
                 end
                 i 1 + i!
@@ -51364,7 +51412,7 @@ word ct-builtin-id
         ["ct-parser-definition"] => 440 ["ct-parser-register-definition-form"] => 441
         ["ct-parser-collect-definitions"] => 442 ["token-comment"] => 443
         ["ct-definition-set-doc"] => 444 ["ct-definition-doc"] => 445 ["ct-parser-inject-as"] => 446 ["string-slice"] => 447 ["cells>string"] => 448
-        ["ct-parser-inject-end"] => 449
+        ["ct-parser-inject-end"] => 449 ["ct-lang-set-token-hook-words"] => 450
         ["ct-kind-define"] => 373 ["ct-kind-info"] => 374
         ["ct-definition-set-kinds"] => 375 ["ct-definition-kinds"] => 376 ["ct-struct-record"] => 377
         ["ct-kind-fields"] => 378 ["ct-macro-metadata"] => 379
@@ -52491,7 +52539,7 @@ word add-builtins
         "ct-lang-list-active ct-lang-register-macro ct-lang-register-word " pa pn l add-builtin-names
         "ct-lang-remove ct-lang-remove-token-hook ct-lang-set-meta " pa pn l add-builtin-names
         "ct-lang-set-resource-priority ct-lang-set-token-hook-enabled " pa pn l add-builtin-names
-        "ct-lang-set-token-hook-priority ct-lang-status ct-lang-unregister-resource " pa pn l add-builtin-names
+        "ct-lang-set-token-hook-priority ct-lang-set-token-hook-words ct-lang-status ct-lang-unregister-resource " pa pn l add-builtin-names
         "ct-macro-context ct-macro-get ct-macro-get-by-name ct-macro-metadata ct-macro-set " pa pn l add-builtin-names
         "ct-macro-set-by-name ct-op-emit ct-output-append-bss ct-output-append-data " pa pn l add-builtin-names
         "ct-output-append-text-preamble ct-output-clear-bss ct-output-clear-data " pa pn l add-builtin-names
@@ -54620,7 +54668,7 @@ word ct-builtin
         [425] => b-program-point-code [436] => b-program-point-blocks [426] => b-program-points [427] => b-file-write
         [428] => b-program-call-lines [429] => 8 b-lint [430] => 9 b-lint [431] => 10 b-lint
         [440] => 0 b-expand [441] => 1 b-expand [442] => 2 b-expand [443] => 3 b-expand
-        [444] => 4 b-expand [445] => 5 b-expand [446] => 6 b-expand [447] => 7 b-expand [448] => b-cells-string [449] => b-inject-end
+        [444] => 4 b-expand [445] => 5 b-expand [446] => 6 b-expand [447] => 7 b-expand [448] => b-cells-string [449] => b-inject-end [450] => b-hook-words
         [370] => b-local-kind [371] => b-collect-block [372] => b-scope-on-exit [380] => b-scope-exit
         [373] => b-kind-define [374] => b-kind-info
         [375] => b-def-set-kinds [376] => b-def-kinds [377] => b-struct-record

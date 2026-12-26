@@ -1,4 +1,5 @@
-# sqlite - SQLite database files (version 3), read without SQLite's library
+# sqlite - SQLite database files (version 3), read without SQLite's library;
+# sqlite_write.sl writes them
 #
 #   import sqlite.sl
 #
@@ -37,7 +38,9 @@
 # does not change: SQLite and this library can read it too, but a program
 # that writes waits at its commit, or gets "database is locked" when it does
 # not want to wait.  So free a walk when it is done.  A file in WAL mode is
-# written on meanwhile; the walk shows it as it was at the start.
+# written on meanwhile; the walk shows it as it was at the start.  A program
+# can change a table (sqlite_write.sl) that it walks over: the next sq_next
+# looks for the row after this one in what is there then.
 #
 # What it reads: all page sizes, encodings (texts are always UTF-8 here),
 # tables WITHOUT ROWID, columns added later, a WAL file beside the database.
@@ -53,8 +56,6 @@ import linux.sl
 import errno.sl
 import except.sl
 import fmt.sl
-import fs.sl
-import time.sl
 import hashmap.sl
 import arr.sl
 import blk.sl
@@ -68,6 +69,8 @@ const SQ_HOT_JOURNAL -1004      # a program was stopped while it wrote
 const SQ_UNSUPPORTED -1005      # something this library does not do
 const SQ_NOT_FOUND -1006        # no table, index or column of that name
 const SQ_MISUSE -1007           # a word used where it cannot be
+const SQ_CONSTRAINT -1008       # a row that the table does not allow (sqlite_write.sl)
+const SQ_FULL -1009             # no rowid is left
 
 const _SQ_PENDING 0x40000000    # the bytes that are locked
 const _SQ_RESERVED 0x40000001
@@ -88,8 +91,10 @@ struct SqPage
     field cells i64             # how many it has
     field table ptr             # where their offsets are
     field right i64             # the last child of an inner page
-    field dirty i64             # (sqlite_write.sl's: not in the file yet)
-    field next SqPage*          # (and its list of those)
+    # (sqlite_write.sl's)
+    field dirty i64             # 1: it is changed, and not in the file yet
+    field before ptr            # what the file has, once it is changed
+    field orphan i64            # 1: a walk's, of a page that was changed since
 end
 
 struct Sqlite
@@ -129,7 +134,11 @@ struct Sqlite
     field frames ptr            # a map: page -> frame of the WAL
     field wal_head u8 136
     field wal_seen u8 48
-    field writer ptr            # sqlite_write.sl's
+    # (sqlite_write.sl's)
+    field writer ptr
+    field undo WordAddr         # [* | db:Sqlite] -> [*]: undoes the change of a journal
+    field finish WordAddr       # the same shape: before the file is closed
+    field writes i64            # counts the changes: a walk looks for its place anew
 end
 
 # A list of values: a key to look for, or a new row.
@@ -157,6 +166,7 @@ struct SqRows
     field page SqPage* 20
     field at i64 20
     field visits i64            # the pages it went down to
+    field writes i64            # db.writes when it did
     # the row it is on
     field rowid i64
     field rec ptr               # its record,
@@ -180,6 +190,7 @@ struct SqRows
     field value SqValue
     field raw i64               # 1: its text is in the file's encoding
     field other SqValue         # (what it is compared with)
+    field first SqValue         # (the first of a key it looks for)
     field bytes ptr             # (a strbuf, for texts made of others)
 end
 
@@ -295,22 +306,35 @@ word _sq_lock_taken?
     end
 end
 
+#_sq_now [*] -> [* | ms:int]
+# Milliseconds of a clock that nobody sets.
+word _sq_now 1 clock_read 1000000 / swap 1000 * + end
+
+#_sq_sleep [* | ms:int] -> [*]
+word _sq_sleep
+    16 halloc let ms t in
+        t ms 1000 / !  t 8 + ms 1000 % 1000000 * !
+        t 0 syscall.nanosleep drop
+        t hfree
+    end
+end
+
 #_sq_lock_wait [*, db:Sqlite, fd:Fd, type:int, start:int | len:int] -> [* | err:int]
 # The same, trying again for as long as db.wait says.
 word _sq_lock_wait
-    1 monotonic_ns let db:Sqlite fd type start len pause begun in
+    1 _sq_now let db:Sqlite fd type start len pause begun in
         begin
             db fd type start len _sq_lock let r in
                 r EAGAIN neg != if r ret end
-                monotonic_ns begun - 1000000 / db.wait@ >= if r ret end
+                _sq_now begun - db.wait@ >= if r ret end
             end
-            pause sleep_ms  pause 2 * 25 min pause!
+            pause _sq_sleep  pause 2 * 25 min pause!
         again
     end
 end
 
-#__sq_locked_out [*, db:Sqlite | err:int] -> [*]
-word __sq_locked_out
+#_sq_locked_out [*, db:Sqlite | err:int] -> [*]
+word _sq_locked_out
     let db:Sqlite err in
         err EAGAIN neg == if db.path@ SQ_LOCKED "locked by another program that writes" str_copy _sq_fail end
         db err "cannot lock it" _sq_io
@@ -332,10 +356,10 @@ end
 word _sq_lock_shared
     let db:Sqlite in
         db.locked@ if ret end
-        db db.fd@ 0 _SQ_PENDING 1 _sq_lock_wait let r in r 0 < if db r __sq_locked_out end end
+        db db.fd@ 0 _SQ_PENDING 1 _sq_lock_wait let r in r 0 < if db r _sq_locked_out end end
         db db.fd@ 0 _SQ_SHARED 510 _sq_lock_wait let r in
             db db.fd@ 2 _SQ_PENDING 1 _sq_lock drop
-            r 0 < if db r __sq_locked_out end
+            r 0 < if db r _sq_locked_out end
         end
         1 db.locked!
     end
@@ -345,12 +369,12 @@ end
 #  Pages in memory
 # ---------------------------------------------------------------------------
 
-#__sq_page_room [* | db:Sqlite] -> [* | bytes:int]
-word __sq_page_room Sqlite.page_size@ SqPage.size + 32 + end
+#_sq_page_room [* | db:Sqlite] -> [* | bytes:int]
+word _sq_page_room Sqlite.page_size@ SqPage.size + 32 + end
 
-#__sq_age_in [*, db:Sqlite | p:SqPage] -> [*]
+#_sq_age_in [*, db:Sqlite | p:SqPage] -> [*]
 # Nobody uses the page now: it is the newest of those.
-word __sq_age_in
+word _sq_age_in
     let db:Sqlite p:SqPage in
         0 p.newer!  db.newest@ p.older!
         db.newest@ if db.newest@ p SqPage.newer! else p db.oldest! end
@@ -366,9 +390,9 @@ word __sq_age_out
     end
 end
 
-#__sq_unchain [*, db:Sqlite | p:SqPage] -> [*]
+#_sq_unchain [*, db:Sqlite | p:SqPage] -> [*]
 # Takes the page out of the table of pages.
-word __sq_unchain
+word _sq_unchain
     let db:Sqlite p:SqPage in
         db.buckets@ p.number@ db.bucket_count@ 1 - band 8 * + let at in
             at @ p == if at p.chain@ ! ret end
@@ -384,9 +408,9 @@ end
 # Frees a page that nobody uses.
 word _sq_page_forget
     let db:Sqlite p:SqPage in
-        db p __sq_age_out  db p __sq_unchain
+        db p __sq_age_out  db p _sq_unchain
         db.kept@ 1 - db.kept!
-        p db __sq_page_room blk_free
+        p db _sq_page_room blk_free
     end
 end
 
@@ -425,7 +449,7 @@ word _sq_page_new
             db.oldest@ if db db.oldest@ _sq_page_forget end
         end
         db.kept@ db.bucket_count@ > if db __sq_chains_grow end
-        db __sq_page_room blk_alloc as SqPage let p:SqPage in
+        db _sq_page_room blk_alloc as SqPage let p:SqPage in
             p SqPage.size memzero
             p SqPage.size + p.data!  n p.number!  1 p.refs!
             p.data@ db.page_size@ + 32 memzero
@@ -441,7 +465,9 @@ end
 word _sq_page_drop
     let db:Sqlite p:SqPage in
         p.refs@ 1 - p.refs!
-        p.refs@ 0 == p.dirty@ 0 == and if db p __sq_age_in end
+        p.refs@ 0 == p.dirty@ 0 == and if
+            p.orphan@ if p db _sq_page_room blk_free else db p _sq_age_in end
+        end
     end
 end
 
@@ -551,24 +577,41 @@ const _SQ_WAL_HEAD 136
 const _SQ_WAL_READ 123          # the byte of the first read lock
 const _SQ_WAL_ALIVE 128         # locked by everyone who has the file open
 
-#__sq_beside [*, db:Sqlite | suffix:str] -> [*, path:str]
+#_sq_open_file [*, path:str, flags:int | mode:int] -> [* | fd:int]
+word _sq_open_file
+    let path:str flags mode in
+        path 0 index_of_byte 0 >= if EINVAL neg ret end
+        path str_copy drop let p in p flags mode syscall.open p hfree end
+    end
+end
+
+#_sq_mode [* | fd:Fd] -> [* | mode:int]
+# Who may read and write the file: what files beside it get.
+word _sq_mode
+    144 halloc let fd st in
+        fd st syscall.fstat 0 < if 0x180 else st 24 + u32@ 0x1b6 band end
+        st hfree
+    end
+end
+
+#_sq_beside [*, db:Sqlite | suffix:str] -> [*, path:str]
 # A new string: the path of a file beside the database.
-word __sq_beside let db:Sqlite s:str in db.path@ s str_cat end end
+word _sq_beside let db:Sqlite s:str in db.path@ s str_cat end end
 
 #__sq_shm_open [* | db:Sqlite] -> [*]
 # Opens the -shm file, and makes it when there is none.
 word __sq_shm_open
     let db:Sqlite in
         db.shm_fd@ 0 >= if ret end
-        db "-shm" __sq_beside let path:str in
+        db "-shm" _sq_beside let path:str in
             defer path str_free end
-            path O_RDWR O_CLOEXEC bor 0 open_file let fd in
+            path O_RDWR O_CLOEXEC bor 0 _sq_open_file let fd in
                 1 let writes in
                     fd ENOENT neg == if
-                        path O_RDWR O_CREAT bor O_CLOEXEC bor db.path@ file_mode 0x1b6 band open_file fd!
+                        path O_RDWR O_CREAT bor O_CLOEXEC bor db.fd@ _sq_mode _sq_open_file fd!
                         fd 0 >= if 1 db.shm_made! end
                     elif fd 0 < if
-                        path O_RDONLY O_CLOEXEC bor 0 open_file fd!  0 writes!
+                        path O_RDONLY O_CLOEXEC bor 0 _sq_open_file fd!  0 writes!
                     end
                     # (nobody can write to a file system that is read only)
                     fd EROFS neg == if ret end
@@ -578,7 +621,7 @@ word __sq_shm_open
                     writes if db db.shm_fd@ _SQ_WAL_ALIVE _sq_lock_taken? 2 == else 0 end if
                         db db.shm_fd@ 1 _SQ_WAL_ALIVE 1 _sq_lock 0 == if db.shm_fd@ 3 syscall.ftruncate drop end
                     end
-                    db db.shm_fd@ 0 _SQ_WAL_ALIVE 1 _sq_lock_wait let r in r 0 < if db r __sq_locked_out end end
+                    db db.shm_fd@ 0 _SQ_WAL_ALIVE 1 _sq_lock_wait let r in r 0 < if db r _sq_locked_out end end
                 end
             end
         end
@@ -611,8 +654,8 @@ end
 word __sq_wal_open
     let db:Sqlite in
         db.wal_fd@ 0 >= if 1 ret end
-        db "-wal" __sq_beside let path:str in
-            path O_RDONLY O_CLOEXEC bor 0 open_file let fd in
+        db "-wal" _sq_beside let path:str in
+            path O_RDONLY O_CLOEXEC bor 0 _sq_open_file let fd in
                 path str_free
                 fd ENOENT neg == if 0 ret end
                 fd 0 < if db fd "cannot open its WAL file" _sq_io end
@@ -725,7 +768,7 @@ word __sq_wal_begin
         db __sq_shm_open
         db.frames@ 0 == if 64 hm_new db.frames! end
         db.shm_fd@ 0 >= if
-            db db.shm_fd@ 0 _SQ_WAL_READ 1 _sq_lock_wait let r in r 0 < if db r __sq_locked_out end end
+            db db.shm_fd@ 0 _SQ_WAL_READ 1 _sq_lock_wait let r in r 0 < if db r _sq_locked_out end end
             db __sq_wal_listed if ret end
         end
         db __sq_wal_scan
@@ -745,8 +788,8 @@ end
 # Whether there is a journal of a change that was not finished.
 word _sq_hot?
     let db:Sqlite in
-        db "-journal" __sq_beside let path:str in
-            path O_RDONLY O_CLOEXEC bor 0 open_file let fd in
+        db "-journal" _sq_beside let path:str in
+            path O_RDONLY O_CLOEXEC bor 0 _sq_open_file let fd in
                 path str_free
                 fd ENOENT neg == if 0 ret end
                 fd 0 < if db fd "it has a journal that cannot be opened" _sq_io end
@@ -754,7 +797,10 @@ word _sq_hot?
                     defer head hfree fd as Fd close ignore end
                     begin
                         fd as Fd head 28 0 _sq_pread 28 < if 0 ret end
-                        head be64@ 0xd9d505f920a163d7 != head 8 + be32@ 0 == or if 0 ret end
+                        head be64@ 0xd9d505f920a163d7 != if 0 ret end
+                        # one without records is of a change that did not come to the
+                        # database, but for a file that grew
+                        head 8 + be32@ 0 == if db.fd@ 0 2 seek head 16 + be32@ head 24 + be32@ * <= if 0 ret end end
                         # one that writes just now has a lock
                         db db.fd@ _SQ_RESERVED _sq_lock_taken? 2 != if 0 ret end
                         fd as Fd head 32 + 28 0 _sq_pread 28 == if head head 32 + 28 memeq else 0 end if break end
@@ -767,7 +813,7 @@ word _sq_hot?
                         head be32@ let n in
                             n 0 == n 1000 > or n 16 + size > or if 1 ret end
                             fd as Fd head n size 16 - n - _sq_pread n < if 1 ret end
-                            head n exists?
+                            head n + 0 c!  head 0 syscall.access 0 ==
                         end
                     end
                 end
@@ -816,7 +862,10 @@ word __sq_begin
         db _sq_lock_shared
         db.wal@ not if
             db _sq_hot? if
-                db.path@ SQ_HOT_JOURNAL "a program was stopped while it wrote to it: open it for writing once (or with sqlite3), which undoes the half change" str_copy _sq_fail
+                db.undo@ 0 == if
+                    db.path@ SQ_HOT_JOURNAL "a program was stopped while it wrote to it: open it for writing once (sq_open_write, or sqlite3), which undoes the half change" str_copy _sq_fail
+                end
+                db db.undo@ call
             end
         end
         db.fd@ 0 2 seek 104 halloc let size h in
@@ -889,8 +938,8 @@ end
 #sq_values_count [* | vs:SqValues] -> [* | n:int]
 word sq_values_count SqValues.count@ end
 
-#__sq_add [*, vs:SqValues, kind:SqKind, v | n:int] -> [*]
-word __sq_add
+#_sq_add [*, vs:SqValues, kind:SqKind, v | n:int] -> [*]
+word _sq_add
     let vs:SqValues kind:SqKind v n in
         vs.count@ vs.room@ == if
             vs.room@ 2 * vs.room!
@@ -902,41 +951,41 @@ word __sq_add
 end
 
 #sq_add_int [*, vs:SqValues | n:int] -> [*]
-word sq_add_int let vs:SqValues n in vs SqKind.int n 0 __sq_add end end
+word sq_add_int let vs:SqValues n in vs SqKind.int n 0 _sq_add end end
 
 #sq_add_real [*, vs:SqValues | x:float] -> [*]
 # (NaN is stored as NULL.)
 word sq_add_real
     let vs:SqValues x:float in
-        vs x fnan? if SqKind.null 0 else SqKind.real x end 0 __sq_add
+        vs x fnan? if SqKind.null 0 else SqKind.real x end 0 _sq_add
     end
 end
 
 #sq_add_null [* | vs:SqValues] -> [*]
-word sq_add_null SqKind.null 0 0 __sq_add end
+word sq_add_null SqKind.null 0 0 _sq_add end
 
-#__sq_add_bytes [*, vs:SqValues, kind:SqKind | s:str] -> [*]
-word __sq_add_bytes
+#_sq_add_bytes [*, vs:SqValues, kind:SqKind | s:str] -> [*]
+word _sq_add_bytes
     let vs:SqValues kind:SqKind s:str in
-        vs kind vs.bytes@ strbuf_len s.len __sq_add
+        vs kind vs.bytes@ strbuf_len s.len _sq_add
         vs.bytes@ s strbuf_append drop
     end
 end
 
 #sq_add_text [*, vs:SqValues | s:str] -> [*]
 # Adds a text (UTF-8); it is copied.
-word sq_add_text let vs:SqValues s:str in vs SqKind.text s __sq_add_bytes end end
+word sq_add_text let vs:SqValues s:str in vs SqKind.text s _sq_add_bytes end end
 
 #sq_add_blob [*, vs:SqValues | s:str] -> [*]
 # Adds bytes; they are copied.
-word sq_add_blob let vs:SqValues s:str in vs SqKind.blob s __sq_add_bytes end end
+word sq_add_blob let vs:SqValues s:str in vs SqKind.blob s _sq_add_bytes end end
 
 #_sq_add_value [*, vs:SqValues | v:SqValue] -> [*]
 # Adds a value whose text is at v.v.
 word _sq_add_value
     let vs:SqValues v:SqValue in
-        v.kind@ SqKind.text >= if vs v.kind@ v.v@ as ptr v.n@ __sq_add_bytes
-        else vs v.kind@ v.v@ 0 __sq_add end
+        v.kind@ SqKind.text >= if vs v.kind@ v.v@ as ptr v.n@ _sq_add_bytes
+        else vs v.kind@ v.v@ 0 _sq_add end
     end
 end
 
@@ -999,28 +1048,28 @@ end
 #  Walking a tree
 # ---------------------------------------------------------------------------
 
-#__sq_top [* | c:SqRows] -> [* | p:SqPage]
-word __sq_top let c:SqRows in c.depth@ c.page@[] as SqPage end end
+#_sq_top [* | c:SqRows] -> [* | p:SqPage]
+word _sq_top let c:SqRows in c.depth@ c.page@[] as SqPage end end
 
-#__sq_leave [* | c:SqRows] -> [*]
+#_sq_leave [* | c:SqRows] -> [*]
 # Gives the pages back that it is on.
-word __sq_leave
+word _sq_leave
     let c:SqRows in
         while c.depth@ 0 >= do
-            c.db@ c __sq_top _sq_page_drop
+            c.db@ c _sq_top _sq_page_drop
             c.depth@ 1 - c.depth!
         end
     end
 end
 
 #__sq_up [* | c:SqRows] -> [*]
-word __sq_up let c:SqRows in c.db@ c __sq_top _sq_page_drop c.depth@ 1 - c.depth! end end
+word __sq_up let c:SqRows in c.db@ c _sq_top _sq_page_drop c.depth@ 1 - c.depth! end end
 
-#__sq_down [*, c:SqRows | n:int] -> [*]
+#_sq_down [*, c:SqRows | n:int] -> [*]
 # Goes to page n, a level deeper, before its first cell.  A tree has each
 # page once, so a walk that has been on more pages than there are goes round
 # in circles.
-word __sq_down
+word _sq_down
     let c:SqRows n in
         c.depth@ _SQ_DEEP 1 - >= if c.db@ n "the tree is too deep" _sq_page_damaged end
         c.visits@ 1 + c.visits!
@@ -1033,52 +1082,52 @@ word __sq_down
     end
 end
 
-#__sq_child [*, c:SqRows, p:SqPage | i:int] -> [* | n:int]
+#_sq_child [*, c:SqRows, p:SqPage | i:int] -> [* | n:int]
 # The page before cell i of an inner page; after the last, its last child.
-word __sq_child
+word _sq_child
     let c:SqRows p:SqPage i in
         i p.cells@ < if c.db@ p i _sq_cell be32@ else p.right@ end
     end
 end
 
-#__sq_leftmost [* | c:SqRows] -> [*]
+#_sq_leftmost [* | c:SqRows] -> [*]
 # Down to the first leaf under the page and cell it is at.
-word __sq_leftmost
+word _sq_leftmost
     let c:SqRows in
         begin
-            c __sq_top let p:SqPage in
+            c _sq_top let p:SqPage in
                 p.kind@ 8 >= if ret end
-                c c p c.depth@ c.at@[] __sq_child __sq_down
+                c c p c.depth@ c.at@[] _sq_child _sq_down
             end
         again
     end
 end
 
-#__sq_rightmost [* | c:SqRows] -> [*]
+#_sq_rightmost [* | c:SqRows] -> [*]
 # Down to the last leaf under it, after its last cell.
-word __sq_rightmost
+word _sq_rightmost
     let c:SqRows in
         begin
-            c __sq_top let p:SqPage in
+            c _sq_top let p:SqPage in
                 p.kind@ 8 >= if c.depth@ p.cells@ c.at![] ret end
-                c c p c.depth@ c.at@[] __sq_child __sq_down
-                c __sq_top let q:SqPage in q.kind@ 8 < if c.depth@ q.cells@ c.at![] end end
+                c c p c.depth@ c.at@[] _sq_child _sq_down
+                c _sq_top let q:SqPage in q.kind@ 8 < if c.depth@ q.cells@ c.at![] end end
             end
         again
     end
 end
 
-#__sq_settle [* | c:SqRows] -> [* | flag:flag]
+#_sq_settle [* | c:SqRows] -> [* | flag:flag]
 # From a place between two cells of a leaf to the cell after it, which may be
 # on another page; 0 at the tree's end.
-word __sq_settle
+word _sq_settle
     let c:SqRows in
         begin
-            c __sq_top c.depth@ let p:SqPage d in
+            c _sq_top c.depth@ let p:SqPage d in
                 d c.at@[] let i in
                     p.kind@ 5 == if
                         # (a table's inner page: i is the child it was in last)
-                        i p.cells@ <= if c __sq_leftmost continue end
+                        i p.cells@ <= if c _sq_leftmost continue end
                     elif i p.cells@ < if 1 ret end
                 end
                 d 0 == if 0 ret end
@@ -1089,33 +1138,33 @@ word __sq_settle
     end
 end
 
-#__sq_step [* | c:SqRows] -> [* | flag:flag]
+#_sq_step [* | c:SqRows] -> [* | flag:flag]
 # To the next cell; 0 when it was the last.
-word __sq_step
+word _sq_step
     let c:SqRows in
         c.depth@ let d in
             d d c.at@[] 1 + c.at![]
-            c __sq_top let p:SqPage in
+            c _sq_top let p:SqPage in
                 p.kind@ 8 >= if
                     d c.at@[] p.cells@ < if 1 ret end
-                else c __sq_leftmost end
+                else c _sq_leftmost end
             end
         end
-        c __sq_settle
+        c _sq_settle
     end
 end
 
-#__sq_step_back [* | c:SqRows] -> [* | flag:flag]
+#_sq_step_back [* | c:SqRows] -> [* | flag:flag]
 # To the cell before this place; 0 when there is none.
-word __sq_step_back
+word _sq_step_back
     let c:SqRows in
         # (from an index's inner cell: the last one under its child)
-        c __sq_top SqPage.kind@ 2 == if c __sq_rightmost end
+        c _sq_top SqPage.kind@ 2 == if c _sq_rightmost end
         begin
             c.depth@ let d in
                 d c.at@[] 0 > if
                     d d c.at@[] 1 - c.at![]
-                    c __sq_top SqPage.kind@ 5 == if c __sq_rightmost continue end
+                    c _sq_top SqPage.kind@ 5 == if c _sq_rightmost continue end
                     1 ret
                 end
                 d 0 == if 0 ret end
@@ -1139,13 +1188,13 @@ word __sq_texts_drop
     end
 end
 
-#__sq_here [* | c:SqRows] -> [*]
+#_sq_here [* | c:SqRows] -> [*]
 # Reads the cell it is at: where its record is.
-word __sq_here
+word _sq_here
     let c:SqRows in
         c.texts@ da_len if c __sq_texts_drop end
         0 c.own_on!
-        c.db@ c __sq_top let db:Sqlite p:SqPage in
+        c.db@ c _sq_top let db:Sqlite p:SqPage in
             db p c.depth@ c.at@[] _sq_cell let a in
                 p.kind@ 2 == if a 4 + a! end
                 a _sq_varint a! let total in
@@ -1171,13 +1220,25 @@ word __sq_here
     end
 end
 
-#__sq_load [* | c:SqRows] -> [*]
+#__sq_not_changed [* | c:SqRows] -> [*]
+# What a walk has not read of its row yet can be gone when the file was
+# changed since.
+word __sq_not_changed
+    let c:SqRows in
+        c.writes@ c.db@ Sqlite.writes@ != if
+            c.db@ Sqlite.path@ SQ_MISUSE "a value of a walk's row is read after a change: read it before, or after the next sq_next" str_copy _sq_fail
+        end
+    end
+end
+
+#_sq_load [* | c:SqRows] -> [*]
 # Gets the rest of a record that goes on on other pages.
-word __sq_load
+word _sq_load
     let c:SqRows in
         c.have@ c.total@ == if ret end
+        c __sq_not_changed
         c.db@ let db:Sqlite in
-            c.total@ db.pages@ db.usable@ * > if db c __sq_top SqPage.number@ "a row is longer than the file" _sq_page_damaged end
+            c.total@ db.pages@ db.usable@ * > if db c _sq_top SqPage.number@ "a row is longer than the file" _sq_page_damaged end
             c.total@ 16 + let room in
                 room c.big_room@ > if
                     c.big@ if c.big@ c.big_room@ blk_free end
@@ -1203,9 +1264,9 @@ word __sq_load
     end
 end
 
-#__sq_row_damaged [*, c:SqRows | what:str] -> [*]
-word __sq_row_damaged
-    let c:SqRows what:str in c.db@ c __sq_top SqPage.number@ what _sq_page_damaged end
+#_sq_row_damaged [*, c:SqRows | what:str] -> [*]
+word _sq_row_damaged
+    let c:SqRows what:str in c.db@ c _sq_top SqPage.number@ what _sq_page_damaged end
 end
 noreturn
 
@@ -1226,9 +1287,9 @@ word _sq_field
     let c:SqRows slot in
         c.head_end@ 0 == if
             c.rec@ _sq_varint c.rec@ - c.head_at! let n in
-                n c.total@ u> n c.head_at@ < or if c "a row's header is longer than the row" __sq_row_damaged end
+                n c.total@ u> n c.head_at@ < or if c "a row's header is longer than the row" _sq_row_damaged end
                 n c.head_end!  n c.body_at!
-                n c.have@ > if c __sq_load end
+                n c.have@ > if c _sq_load end
             end
         end
         c.parsed@ slot <= if
@@ -1236,21 +1297,21 @@ word _sq_field
                 while k slot <= if p end_ u< else 0 end do
                     p _sq_varint p! let t in
                         c.types@ k 8 * + t !  c.places@ k 8 * + at !
-                        t 10 u>= t 12 u< and if c "a value is of no known type" __sq_row_damaged end
+                        t 10 u>= t 12 u< and if c "a value is of no known type" _sq_row_damaged end
                         at t _sq_size_of + at!
                         # (t may be negative, a number of 64 bits)
-                        at c.total@ > t 0 < or if c "a row's values are longer than the row" __sq_row_damaged end
+                        at c.total@ > t 0 < or if c "a row's values are longer than the row" _sq_row_damaged end
                     end
                     k 1 + k!
                 end
-                p end_ u> if c "a row's header ends in a number" __sq_row_damaged end
+                p end_ u> if c "a row's header ends in a number" _sq_row_damaged end
                 k c.parsed!  p c.rec@ - c.head_at!  at c.body_at!
             end
             c.parsed@ slot <= if 0 ret end
         end
         c.types@ slot 8 * + @ c.places@ slot 8 * + @ let t at in
             t _sq_size_of let n in
-                at n + c.have@ > if c __sq_load end
+                at n + c.have@ > if c _sq_load end
                 c.value.addr as SqValue c.rec@ at + let v:SqValue p in
                     t 12 >= if
                         t 1 band if SqKind.text else SqKind.blob end v.kind!  p v.v!  n v.n!
@@ -1285,8 +1346,8 @@ end
 #  Comparing
 # ---------------------------------------------------------------------------
 
-#__sq_sign [* | x:int] -> [* | s:int]
-word __sq_sign let x in x 0 > x 0 < - end end
+#_sq_sign [* | x:int] -> [* | s:int]
+word _sq_sign let x in x 0 > x 0 < - end end
 
 #_sq_int_real [*, n:int | x:float] -> [* | order:int]
 # An integer and a double, compared exactly.
@@ -1312,14 +1373,14 @@ word _sq_text_order
                     a.ptr i + c@ b.ptr i + c@ let x y in
                         x 'A' - 26 u< if x 32 + x! end
                         y 'A' - 26 u< if y 32 + y! end
-                        x y != if x y - __sq_sign ret end
+                        x y != if x y - _sq_sign ret end
                         # (SQLite looks no further than a NUL in both)
                         x 0 == if break end
                     end
                     i 1 + i!
                 end
             end
-            a.len b.len - __sq_sign ret
+            a.len b.len - _sq_sign ret
         end
         how SqCollation.rtrim == if
             a.ptr a.len b.ptr b.len let p n q m in
@@ -1329,7 +1390,7 @@ word _sq_text_order
             end
         end
         a.ptr b.ptr a.len b.len min memcmp let d in
-            d if d else a.len b.len - end __sq_sign
+            d if d else a.len b.len - end _sq_sign
         end
     end
 end
@@ -1371,7 +1432,7 @@ word _sq_key_order
     let c:SqRows ix:SqIndex key:SqValues in
         c.other.addr as SqValue let e:SqValue in
         key.count@ for i in
-            c i _sq_field not if c "an index's entry has too few values" __sq_row_damaged end
+            c i _sq_field not if c "an index's entry has too few values" _sq_row_damaged end
             key i e _sq_value_at
             ix i sq_key_at let k:SqKey in
                 c.value.addr as SqValue let v:SqValue in
@@ -1393,19 +1454,28 @@ end
 #  Finding a place
 # ---------------------------------------------------------------------------
 
-#__sq_start [* | c:SqRows] -> [*]
+#_sq_start [* | c:SqRows] -> [*]
 # To the root of its tree.
-word __sq_start
-    let c:SqRows in c __sq_leave  0 c.visits!  0 c.own_on!  c c.root@ __sq_down end
+word _sq_start
+    let c:SqRows in
+        c _sq_leave  0 c.visits!  0 c.own_on!
+        c.db@ Sqlite.writes@ c.writes!
+        c c.root@ _sq_down
+    end
 end
 
-#__sq_seek_rowid [*, c:SqRows | rowid:int] -> [* | flag:flag]
+#_sq_seek_rowid [*, c:SqRows | rowid:int] -> [* | flag:flag]
 # To the first row with that rowid or a greater one; 0: the end.
-word __sq_seek_rowid
+word _sq_seek_rowid over swap _sq_go_rowid _sq_settle end
+
+#_sq_go_rowid [*, c:SqRows | rowid:int] -> [*]
+# To the place in a leaf where that rowid is or would be, which may be after
+# the leaf's last cell.
+word _sq_go_rowid
     let c:SqRows r in
-        c __sq_start
+        c _sq_start
         begin
-            c __sq_top let p:SqPage in
+            c _sq_top let p:SqPage in
                 p.kind@ 5 == let inner in
                     0 p.cells@ let lo hi in
                         while lo hi < do
@@ -1414,8 +1484,8 @@ word __sq_seek_rowid
                             end
                         end
                         c.depth@ lo c.at![]
-                        inner not if c __sq_settle ret end
-                        c c p lo __sq_child __sq_down
+                        inner not if ret end
+                        c c p lo _sq_child _sq_down
                     end
                 end
             end
@@ -1423,42 +1493,95 @@ word __sq_seek_rowid
     end
 end
 
-#__sq_index_of [* | c:SqRows] -> [* | ix:SqIndex]
+#_sq_index_of [* | c:SqRows] -> [* | ix:SqIndex]
 # The index whose order its tree has.
-word __sq_index_of
+word _sq_index_of
     let c:SqRows in c.index@ if c.index@ else c.table@ SqTable.key@ end end
 end
 
-#__sq_seek_key [*, c:SqRows, key:SqValues | past:flag] -> [* | flag:flag]
-# To the first entry that is not before the key, or (past) the first that
-# is after it; 0: the end.
-word __sq_seek_key
-    let c:SqRows key:SqValues past in
-        c __sq_index_of let ix:SqIndex in
-            c __sq_start
-            begin
-                c __sq_top let p:SqPage in
-                    0 p.cells@ let lo hi in
-                        while lo hi < do
-                            lo hi + 2 / let m in
-                                c.depth@ m c.at![]
-                                c __sq_here
-                                c ix key _sq_key_order past < if m 1 + lo! else m hi! end
+#__sq_quick_order [*, db:Sqlite, p:SqPage, i:int | e:SqValue] -> [* | order:int]
+# Cell i of an index's page compared with a text or an integer by its first
+# value, in one look at the page; 0 when that does not decide it (or is not
+# done here).
+word __sq_quick_order
+    let db:Sqlite p:SqPage i e:SqValue in
+        db p i _sq_cell p.kind@ 2 == if 4 + end _sq_varint let total rec in
+            rec c@ rec 1 + _sq_varint drop let h t in
+                # (a whole record in the page, with a header that is not long)
+                total db.usable@ 2 sar 26 - u> rec total + p.data@ db.usable@ + > or h 128 >= or h 2 < or h total > or if 0 ret end
+                rec h + let v in
+                    e.kind@ SqKind.text == if
+                        t 13 < t 1 band 0 == or if 0 ret end
+                        t 13 - 1 shr let n in
+                            h n + total > if 0 ret end
+                            v e.v@ as ptr n e.n@ min memcmp let d in
+                                d if d else n e.n@ - end _sq_sign ret
                             end
                         end
-                        c.depth@ lo c.at![]
-                        p.kind@ 8 >= if c __sq_settle ret end
-                        c c p lo __sq_child __sq_down
                     end
+                    h 8 + total > if 0 ret end
+                    t match
+                        [1] => v i8@
+                        [2] => v be16@ sext16
+                        [3] => v be32@ sext32 8 sar
+                        [4] => v be32@ sext32
+                        [6] => v be64@
+                        [_] => 0 ret
+                    end
+                    e.v@ let x y in x y > x y < - end
                 end
-            again
+            end
         end
     end
 end
 
-#__sq_key_order_known [*, db:Sqlite, ix:SqIndex | n:int] -> [*]
+#_sq_seek_key [*, c:SqRows, key:SqValues | past:flag] -> [* | flag:flag]
+# To the first entry that is not before the key, or (past) the first that
+# is after it; 0: the end.
+word _sq_seek_key 2 pick -rot _sq_go_key _sq_settle end
+
+#_sq_go_key [*, c:SqRows, key:SqValues | past:flag] -> [*]
+# To that place in a leaf, which may be after the leaf's last cell.
+word _sq_go_key
+    let c:SqRows key:SqValues past in
+        c _sq_index_of let ix:SqIndex in
+            c _sq_start
+            # the first value decides most steps
+            key 0 c.first.addr as SqValue _sq_value_at
+            ix 0 sq_key_at let k:SqKey in
+                c.first.kind@ dup SqKind.int == swap SqKind.text == k.collation@ SqCollation.binary == and or
+                k.desc@ if -1 else 1 end
+            end
+            let quick way in
+            begin
+                c _sq_top let p:SqPage in
+                    0 p.cells@ let lo hi in
+                        while lo hi < do
+                            lo hi + 1 shr let m in
+                                quick if c.db@ p m c.first.addr as SqValue __sq_quick_order else 0 end let r in
+                                    r if r way * else
+                                        c.depth@ m c.at![]
+                                        c _sq_here
+                                        c ix key _sq_key_order
+                                    end
+                                    past < if m 1 + lo! else m hi! end
+                                end
+                            end
+                        end
+                        c.depth@ lo c.at![]
+                        p.kind@ 8 >= if ret end
+                        c c p lo _sq_child _sq_down
+                    end
+                end
+            again
+            end
+        end
+    end
+end
+
+#_sq_key_order_known [*, db:Sqlite, ix:SqIndex | n:int] -> [*]
 # An error when the order of the index's first n columns is not known here.
-word __sq_key_order_known
+word _sq_key_order_known
     let db:Sqlite ix:SqIndex n in
         n ix.keys@ da_len > if db.path@ SQ_MISUSE n ix.name@ ix.keys@ da_len "a key of %d values, and the index %s has %d columns" sprintf _sq_fail end
         n for i in
@@ -1481,7 +1604,7 @@ word _sq_key_add
             k.collation@ SqCollation.binary == raw != if
                 32 strbuf_new let sb in
                     raw if db v sb _sq_as_utf8 to v _sq_add_value
-                    else to SqKind.text sb v.v@ as ptr v.n@ db.encoding@ 3 == _sq_utf8>utf16 strbuf_str __sq_add_bytes end
+                    else to SqKind.text sb v.v@ as ptr v.n@ db.encoding@ 3 == _sq_utf8>utf16 strbuf_str _sq_add_bytes end
                     sb strbuf_free
                 end
                 ret
@@ -1495,7 +1618,7 @@ end
 # The values as a key of the index: each as its column would keep it.
 word _sq_key
     let db:Sqlite t:SqTable ix:SqIndex from:SqValues in
-        db ix from.count@ __sq_key_order_known
+        db ix from.count@ _sq_key_order_known
         sq_values_new 32 strbuf_new SqValue.size halloc as SqValue let key:SqValues sb v:SqValue in
             from.count@ for i in
                 ix i sq_key_at let k:SqKey in
@@ -1560,9 +1683,9 @@ word sq_release
     end
 end
 
-#__sq_rows_make [*, db:Sqlite, t:SqTable | ix:SqIndex] -> [* | c:SqRows]
+#_sq_rows_make [*, db:Sqlite, t:SqTable | ix:SqIndex] -> [* | c:SqRows]
 # A walk, in a state of the file that the caller holds.
-word __sq_rows_make
+word _sq_rows_make
     SqRows.size halloc as SqRows let db:Sqlite t:SqTable ix:SqIndex c:SqRows in
         c SqRows.size memzero
         db c.db!  t c.table!  ix c.index!
@@ -1578,10 +1701,10 @@ word __sq_rows_make
     end
 end
 
-#__sq_rows_end [* | c:SqRows] -> [*]
-word __sq_rows_end
+#_sq_rows_end [* | c:SqRows] -> [*]
+word _sq_rows_end
     let c:SqRows in
-        c __sq_leave
+        c _sq_leave
         c __sq_texts_drop c.texts@ da_free
         c.big@ if c.big@ c.big_room@ blk_free end
         c.bytes@ if c.bytes@ strbuf_free end
@@ -1598,8 +1721,8 @@ end
 # Ends the walk.  When it was the last, the file is free for writers.
 word sq_rows_free
     let c:SqRows in
-        c.own@ if c.own@ __sq_rows_end end
-        c.db@ c __sq_rows_end sq_release
+        c.own@ if c.own@ _sq_rows_end end
+        c.db@ c _sq_rows_end sq_release
     end
 end
 
@@ -1614,21 +1737,21 @@ word __sq_first
         c.none@ if 0 ret end
         c.backwards@ if
             c.keyed@ if
-                c.to@ if c c.to@ 1 __sq_seek_key drop c __sq_step_back ret end
+                c.to@ if c c.to@ 1 _sq_seek_key drop c _sq_step_back ret end
             elif c.high@ 0x7fffffffffffffff != if
-                c c.high@ 1 + __sq_seek_rowid drop c __sq_step_back ret
+                c c.high@ 1 + _sq_seek_rowid drop c _sq_step_back ret
             end
-            c __sq_start
-            c.depth@ c __sq_top SqPage.cells@ c.at![]
-            c __sq_top SqPage.kind@ 8 < if c __sq_rightmost end
-            c __sq_step_back ret
+            c _sq_start
+            c.depth@ c _sq_top SqPage.cells@ c.at![]
+            c _sq_top SqPage.kind@ 8 < if c _sq_rightmost end
+            c _sq_step_back ret
         end
         c.keyed@ if
-            c.from@ if c c.from@ 0 __sq_seek_key ret end
-        elif c.low@ 0x8000000000000000 != if c c.low@ __sq_seek_rowid ret end
-        c __sq_start
-        c __sq_leftmost
-        c __sq_settle
+            c.from@ if c c.from@ 0 _sq_seek_key ret end
+        elif c.low@ 0x8000000000000000 != if c c.low@ _sq_seek_rowid ret end
+        c _sq_start
+        c _sq_leftmost
+        c _sq_settle
     end
 end
 
@@ -1638,11 +1761,36 @@ word __sq_inside?
     let c:SqRows in
         c.keyed@ if
             c.backwards@ if
-                c.from@ if c c __sq_index_of c.from@ _sq_key_order 0 >= ret end
-            elif c.to@ if c c __sq_index_of c.to@ _sq_key_order 0 <= ret end
+                c.from@ if c c _sq_index_of c.from@ _sq_key_order 0 >= ret end
+            elif c.to@ if c c _sq_index_of c.to@ _sq_key_order 0 <= ret end
             1 ret
         end
         c.backwards@ if c.rowid@ c.low@ >= else c.rowid@ c.high@ <= end
+    end
+end
+
+#__sq_again [* | c:SqRows] -> [* | flag:flag]
+# The next row, after the file was changed by this program: looked for by
+# what the row it is on has.  (Its pages are kept as they were.)
+word __sq_again
+    let c:SqRows in
+        c.keyed@ not if
+            c.rowid@ let r in
+                c.backwards@ if c r _sq_seek_rowid drop c _sq_step_back ret end
+                r 0x7fffffffffffffff == if 0 ret end
+                c r 1 + _sq_seek_rowid ret
+            end
+        end
+        c _sq_index_of sq_values_new let ix:SqIndex key:SqValues in
+            defer key sq_values_free end
+            c.db@ ix ix.keys@ da_len _sq_key_order_known
+            ix.keys@ da_len for i in
+                c i _sq_field not if break end
+                c.db@ key ix i sq_key_at c.value.addr as SqValue 1 _sq_key_add
+            end
+            c.backwards@ if c key 0 _sq_seek_key drop c _sq_step_back
+            else c key 1 _sq_seek_key end
+        end
     end
 end
 
@@ -1652,12 +1800,15 @@ word sq_next
     let c:SqRows in
         c.state@ match
             [0] => c __sq_first
-            [1] => c.backwards@ if c __sq_step_back else c __sq_step end
+            [1] =>
+                c.writes@ c.db@ Sqlite.writes@ != if c __sq_again
+                elif c.backwards@ if c _sq_step_back
+                else c _sq_step end
             [_] => 0
         end
-        if c __sq_here c __sq_inside? if 1 c.state! 1 ret end end
+        if c _sq_here c __sq_inside? if 1 c.state! 1 ret end end
         2 c.state!
-        c __sq_leave  c __sq_texts_drop
+        c _sq_leave  c __sq_texts_drop
         0
     end
 end
@@ -1665,7 +1816,7 @@ end
 #sq_rewind [* | c:SqRows] -> [* | c:SqRows]
 # Before the first row again.
 word sq_rewind
-    let c:SqRows in c __sq_leave c __sq_texts_drop 0 c.state! c end
+    let c:SqRows in c _sq_leave c __sq_texts_drop 0 c.state! c end
 end
 
 #__sq_not_begun [* | c:SqRows] -> [*]
@@ -1687,7 +1838,7 @@ word __sq_limit
         c __sq_not_begun
         key.count@ 0 == if c ret end
         c.keyed@ if
-            c.db@ c.table@ c __sq_index_of let db:Sqlite t:SqTable ix:SqIndex in
+            c.db@ c.table@ c _sq_index_of let db:Sqlite t:SqTable ix:SqIndex in
                 first if
                     c.from@ if c.from@ sq_values_free 0 c.from! end
                     db t ix key _sq_key c.from!
@@ -1731,11 +1882,11 @@ word sq_to 0 1 __sq_limit end
 word sq_find
     let c:SqRows r in
         c.keyed@ if c.db@ Sqlite.path@ SQ_MISUSE c.table@ SqTable.name@ "sq_find is for a walk of a table by its rowids (%s)" sprintf _sq_fail end
-        c r __sq_seek_rowid if
-            c __sq_here
+        c r _sq_seek_rowid if
+            c _sq_here
             c.rowid@ r == if 1 c.state! 1 ret end
         end
-        2 c.state!  c __sq_leave c __sq_texts_drop
+        2 c.state!  c _sq_leave c __sq_texts_drop
         0
     end
 end
@@ -1749,15 +1900,15 @@ word sq_count
         c.from@ 0 == c.to@ 0 == and c.none@ 0 == and c.low@ 0x8000000000000000 == and c.high@ 0x7fffffffffffffff == and not if
             while c sq_next do n 1 + n! end
         else
-            c __sq_start c __sq_leftmost
-            c __sq_settle let on in
+            c _sq_start c _sq_leftmost
+            c _sq_settle let on in
                 while on do
-                    c __sq_top c.depth@ let p:SqPage d in
+                    c _sq_top c.depth@ let p:SqPage d in
                         p.kind@ 8 >= if
                             n p.cells@ d c.at@[] - + n!
                             d p.cells@ c.at![]
-                            c __sq_settle on!
-                        else n 1 + n! c __sq_step on! end
+                            c _sq_settle on!
+                        else n 1 + n! c _sq_step on! end
                     end
                 end
             end
@@ -1773,12 +1924,13 @@ end
 
 const SQ_ROWID -2               # as a column: the rowid
 
-#__sq_own [* | c:SqRows] -> [* | own:SqRows]
+#_sq_own [* | c:SqRows] -> [* | own:SqRows]
 # The row of the table that an index's walk is on.
-word __sq_own
+word _sq_own
     let c:SqRows in
-        c.own@ 0 == if c.db@ c.table@ 0 as SqIndex __sq_rows_make c.own! end
+        c.own@ 0 == if c.db@ c.table@ 0 as SqIndex _sq_rows_make c.own! end
         c.own_on@ if c.own@ ret end
+        c __sq_not_changed
         c.own@ c.table@ let own:SqRows t:SqTable in
             own __sq_texts_drop
             t.keyed@ if
@@ -1791,7 +1943,7 @@ word __sq_own
                                 ix.keys@ da_len for j in
                                     ix j sq_key_at let l:SqKey in
                                         l.column@ k.column@ == if l.collation_name@ k.collation_name@ streq_ci else 0 end if
-                                            c j _sq_field not if c "an index's entry has too few values" __sq_row_damaged end
+                                            c j _sq_field not if c "an index's entry has too few values" _sq_row_damaged end
                                             c.db@ c.own_key@ k c.value.addr as SqValue 1 _sq_key_add
                                             break
                                         end
@@ -1800,11 +1952,11 @@ word __sq_own
                             end
                         end
                     end
-                    c.db@ key key.count@ __sq_key_order_known
-                    own c.own_key@ 0 __sq_seek_key if own __sq_here own key c.own_key@ _sq_key_order 0 == else 0 end
+                    c.db@ key key.count@ _sq_key_order_known
+                    own c.own_key@ 0 _sq_seek_key if own _sq_here own key c.own_key@ _sq_key_order 0 == else 0 end
                 end
-            else own c sq_rowid __sq_seek_rowid if own __sq_here own.rowid@ c sq_rowid == else 0 end end
-            not if c "an index has an entry for a row that its table does not have" __sq_row_damaged end
+            else own c sq_rowid _sq_seek_rowid if own _sq_here own.rowid@ c sq_rowid == else 0 end end
+            not if c "an index has an entry for a row that its table does not have" _sq_row_damaged end
             1 c.own_on!
             own
         end
@@ -1819,7 +1971,7 @@ word sq_rowid
         c.keyed@ not if c.rowid@ ret end
         c.table@ SqTable.keyed@ if c.db@ Sqlite.path@ SQ_MISUSE c.table@ SqTable.name@ "%s is a table WITHOUT ROWID" sprintf _sq_fail end
         c c.index@ SqIndex.keys@ da_len 1 - _sq_field
-        if c.value.kind@ SqKind.int == else 0 end not if c "an index's entry has no rowid" __sq_row_damaged end
+        if c.value.kind@ SqKind.int == else 0 end not if c "an index's entry has no rowid" _sq_row_damaged end
         c.value.v@
     end
 end
@@ -1830,9 +1982,9 @@ word __sq_took
     let c:SqRows from:SqRows in c.value.addr from.value.addr SqValue.size memcpy 2drop 1 c.raw! end
 end
 
-#__sq_get [*, c:SqRows | col:int] -> [*]
+#_sq_get [*, c:SqRows | col:int] -> [*]
 # Reads the column's value of this row into c.value.
-word __sq_get
+word _sq_get
     let c:SqRows col in
         col SQ_ROWID == col c.table@ SqTable.rowid@ == col 0 >= and or if
             c sq_rowid let r in SqKind.int c.value.kind! r c.value.v! end
@@ -1850,12 +2002,12 @@ word __sq_get
                         ix.keys@ da_len for i in ix i sq_key_at SqKey.column@ col == if i slot! break end end
                     end
                     slot 0 >= if
-                        c slot _sq_field not if c "an index's entry has too few values" __sq_row_damaged end
+                        c slot _sq_field not if c "an index's entry has too few values" _sq_row_damaged end
                         1 c.raw!
                     end
                 end
                 slot 0 < if
-                    c.index@ if c __sq_own else c end let from:SqRows in
+                    c.index@ if c _sq_own else c end let from:SqRows in
                         from cd.slot@ _sq_field if
                             from c != if c from __sq_took else 1 c.raw! end
                         else
@@ -1879,7 +2031,7 @@ end
 
 #sq_kind [*, c:SqRows | col:int] -> [* | kind:SqKind]
 # What the value in the column is: SqKind.null, int, real, text or blob.
-word sq_kind over swap __sq_get SqRows.value.addr as SqValue SqValue.kind@ end
+word sq_kind over swap _sq_get SqRows.value.addr as SqValue SqValue.kind@ end
 
 #sq_null? [*, c:SqRows | col:int] -> [* | flag:flag]
 word sq_null? sq_kind SqKind.null == end
@@ -1893,9 +2045,9 @@ word __sq_own_text
     end
 end
 
-#__sq_utf8 [* | c:SqRows] -> [*, addr:ptr | len:int]
+#_sq_utf8 [* | c:SqRows] -> [*, addr:ptr | len:int]
 # The text or blob in c.value; a text as UTF-8.
-word __sq_utf8
+word _sq_utf8
     let c:SqRows in
         c.value.addr as SqValue let v:SqValue in
             v.kind@ SqKind.text == c.raw@ and c.db@ Sqlite.encoding@ 1 != and if
@@ -1910,7 +2062,7 @@ end
 # for NULL.
 word sq_int
     let c:SqRows col in
-        c col __sq_get
+        c col _sq_get
         c.value.v@ let v in
             c.value.kind@ match
                 [SqKind.int] => v
@@ -1921,7 +2073,7 @@ word sq_int
                         elif x 9223372036854775807.0 f>= if 0x7fffffffffffffff
                         else x float>int end
                     end
-                [_] => c __sq_utf8 _sq_text_int drop
+                [_] => c _sq_utf8 _sq_text_int drop
             end
         end
     end
@@ -1931,12 +2083,12 @@ end
 # The value as a double, 0.0 for NULL.
 word sq_real
     let c:SqRows col in
-        c col __sq_get
+        c col _sq_get
         c.value.kind@ match
             [SqKind.int] => c.value.v@ int>float
             [SqKind.null] => 0.0 as float
             [SqKind.real] => c.value.v@ as float
-            [_] => c __sq_utf8 _sq_text_real
+            [_] => c _sq_utf8 _sq_text_real
         end
     end
 end
@@ -1946,12 +2098,12 @@ end
 # good until the walk goes to another row.
 word sq_text
     let c:SqRows col in
-        c col __sq_get
+        c col _sq_get
         c.value.kind@ match
             [SqKind.null] => ""
             [SqKind.int] => c 24 strbuf_new c.value.v@ strbuf_append_int __sq_own_text
             [SqKind.real] => c 32 strbuf_new c.value.v@ as float _sq_real_text __sq_own_text
-            [_] => c __sq_utf8
+            [_] => c _sq_utf8
         end
     end
 end
@@ -1971,9 +2123,9 @@ word sq_values_row
     SqValue.size halloc as SqValue let vs:SqValues c:SqRows v:SqValue in
         defer v hfree end
         c.table@ sq_column_count for i in
-            c i __sq_get
+            c i _sq_get
             v c.value.addr SqValue.size memcpy 2drop
-            v.kind@ SqKind.text == if c __sq_utf8 v.n! v.v! end
+            v.kind@ SqKind.text == if c _sq_utf8 v.n! v.v! end
             vs v _sq_add_value
         end
     end
@@ -1983,9 +2135,9 @@ end
 #  The tables of the file
 # ---------------------------------------------------------------------------
 
-#__sq_named [*, db:Sqlite | name:str] -> [* | t:SqTable]
+#_sq_named [*, db:Sqlite | name:str] -> [* | t:SqTable]
 # The table with that name, or 0.
-word __sq_named
+word _sq_named
     let db:Sqlite name:str in
         db.tables@ da_len for i in
             db.tables@ i da_get as SqTable let t:SqTable in t.name@ name streq_ci if t ret end end
@@ -1994,8 +2146,8 @@ word __sq_named
     end
 end
 
-#__sq_index_named [*, db:Sqlite | name:str] -> [* | ix:SqIndex]
-word __sq_index_named
+#_sq_index_named [*, db:Sqlite | name:str] -> [* | ix:SqIndex]
+word _sq_index_named
     let db:Sqlite name:str in
         db.tables@ da_len for i in
             db.tables@ i da_get as SqTable let t:SqTable in
@@ -2030,7 +2182,7 @@ end
 # The index of a row of the schema.
 word __sq_add_index
     let db:Sqlite c:SqRows in
-        db c 2 sq_text __sq_named let t:SqTable in
+        db c 2 sq_text _sq_named let t:SqTable in
             t 0 == t db.schema@ == or if ret end
             c 4 sq_text c 1 sq_text 0 as SqIndex let sql:str name:str ix:SqIndex in
                 sql.len if
@@ -2065,10 +2217,10 @@ word __sq_tables_end
     end
 end
 
-#__sq_tables_read [* | db:Sqlite] -> [*]
+#_sq_tables_read [* | db:Sqlite] -> [*]
 # Reads which tables there are.  Those from before a change are kept, for
 # who still has one: stale says so.
-word __sq_tables_read
+word _sq_tables_read
     let db:Sqlite in
         db.tables@ if
             db.tables@ da_len for i in
@@ -2082,15 +2234,15 @@ word __sq_tables_read
         16 da_new db.tables!  8192 arena_new_heap db.arena!  0 db.cookie!
         db.pages@ 0 == if ret end
         2 for pass in
-            db db.schema@ 0 as SqIndex __sq_rows_make let c:SqRows in
-                defer c __sq_rows_end end
+            db db.schema@ 0 as SqIndex _sq_rows_make let c:SqRows in
+                defer c _sq_rows_end end
                 while c sq_next do
                     c 0 sq_text let what:str in
                         what "index" streq if pass 1 == if db c __sq_add_index end
                         elif what "table" streq if pass 0 == if db c SqForm.table __sq_add_table end
                         elif what "view" streq if pass 0 == if db c SqForm.view __sq_add_table end
                         elif what "trigger" streq if
-                            pass 1 == if db c 2 sq_text __sq_named let t:SqTable in t if t.triggers@ 1 + t.triggers! end end end
+                            pass 1 == if db c 2 sq_text _sq_named let t:SqTable in t if t.triggers@ 1 + t.triggers! end end end
                         end
                     end
                 end
@@ -2109,7 +2261,7 @@ word sq_hold
         db.holds@ 1 > if ret end
         defer on-failure db sq_release end
         db __sq_begin
-        db.tables@ if db.head.addr 40 + be32@ db.cookie@ != else 1 end if db __sq_tables_read end
+        db.tables@ if db.head.addr 40 + be32@ db.cookie@ != else 1 end if db _sq_tables_read end
     end
 end
 
@@ -2118,7 +2270,7 @@ end
 # tables.
 word sq_open
     let path:str in
-        path O_RDONLY O_CLOEXEC bor 0 open_file let fd in
+        path O_RDONLY O_CLOEXEC bor 0 _sq_open_file let fd in
             fd 0 < if path fd fd strerror "cannot open it: %s" sprintf _sq_fail end
             fd as Fd path _sq_new let db:Sqlite in
                 defer on-failure db sq_close end
@@ -2155,10 +2307,10 @@ end
 # database open.
 word __sq_shm_remove
     let db:Sqlite in
-        db.path@ O_RDWR O_CLOEXEC bor 0 open_file let fd in
+        db.path@ O_RDWR O_CLOEXEC bor 0 _sq_open_file let fd in
             fd 0 < if ret end
             db fd as Fd 1 _SQ_SHARED 510 _sq_lock 0 == if
-                db "-shm" __sq_beside let path:str in path unlink drop path str_free end
+                db "-shm" _sq_beside let path:str in path.ptr syscall.unlink drop path str_free end
             end
             fd as Fd close ignore
         end
@@ -2170,6 +2322,7 @@ end
 # before.
 word sq_close
     let db:Sqlite in
+        db.finish@ if db db.finish@ call end
         db.walks@ if db.path@ SQ_MISUSE "sq_close, but a walk is not freed yet" str_copy _sq_fail end
         db _sq_cache_drop
         db _sq_unlock
@@ -2189,11 +2342,11 @@ word sq_close
     end
 end
 
-#__sq_find_table [*, db:Sqlite | name:str] -> [* | t:SqTable]
+#_sq_find_table [*, db:Sqlite | name:str] -> [* | t:SqTable]
 # The table, or an error.
-word __sq_find_table
+word _sq_find_table
     let db:Sqlite name:str in
-        db name __sq_named let t:SqTable in
+        db name _sq_named let t:SqTable in
             t 0 == if db.path@ SQ_NOT_FOUND name "there is no table %s" sprintf _sq_fail end
             t
         end
@@ -2219,14 +2372,14 @@ end
 #sq_has_table? [*, db:Sqlite | name:str] -> [* | flag:flag]
 # Whether there is a table (or view) of that name.
 word sq_has_table?
-    let db:Sqlite name:str in db sq_hold db sq_release db name __sq_named 0 != end
+    let db:Sqlite name:str in db sq_hold db sq_release db name _sq_named 0 != end
 end
 
 #sq_table [*, db:Sqlite | name:str] -> [* | t:SqTable]
 # The table with that name (in either case); none is an error.  It is good
 # until sq_close; when the tables change it is what the table was.
 word sq_table
-    let db:Sqlite name:str in db sq_hold db sq_release db name __sq_find_table end
+    let db:Sqlite name:str in db sq_hold db sq_release db name _sq_find_table end
 end
 
 #sq_index [*, db:Sqlite | name:str] -> [* | ix:SqIndex]
@@ -2234,7 +2387,7 @@ end
 word sq_index
     let db:Sqlite name:str in
         db sq_hold db sq_release
-        db name __sq_index_named let ix:SqIndex in
+        db name _sq_index_named let ix:SqIndex in
             ix 0 == if db.path@ SQ_NOT_FOUND name "there is no index %s" sprintf _sq_fail end
             ix
         end
@@ -2245,9 +2398,9 @@ end
 #  Making a walk
 # ---------------------------------------------------------------------------
 
-#__sq_readable [*, db:Sqlite, t:SqTable | ix:SqIndex] -> [*]
+#_sq_readable [*, db:Sqlite, t:SqTable | ix:SqIndex] -> [*]
 # An error when the rows are not in the file, or not known how.
-word __sq_readable
+word _sq_readable
     let db:Sqlite t:SqTable ix:SqIndex in
         t.form@ SqForm.view == if db.path@ SQ_UNSUPPORTED t.name@ "%s is a view: its rows are not in the file" sprintf _sq_fail end
         t.form@ SqForm.virtual == if db.path@ SQ_UNSUPPORTED t.name@ "%s is a virtual table: its rows are not in the file as those of others" sprintf _sq_fail end
@@ -2264,9 +2417,9 @@ word sq_rows
     let db:Sqlite name:str in
         db sq_hold
         defer on-failure db sq_release end
-        db name __sq_find_table let t:SqTable in
-            db t 0 as SqIndex __sq_readable
-            db t 0 as SqIndex __sq_rows_make
+        db name _sq_find_table let t:SqTable in
+            db t 0 as SqIndex _sq_readable
+            db t 0 as SqIndex _sq_rows_make
         end
     end
 end
@@ -2286,16 +2439,16 @@ word sq_rows_by
     let db:Sqlite name:str in
         db sq_hold
         defer on-failure db sq_release end
-        db name __sq_index_named let ix:SqIndex in
+        db name _sq_index_named let ix:SqIndex in
             ix 0 == if
                 # (the primary key of a table WITHOUT ROWID is the table)
-                db name __sq_named let t:SqTable in
-                    t if t.keyed@ else 0 end if db t 0 as SqIndex __sq_readable db t 0 as SqIndex __sq_rows_make ret end
+                db name _sq_named let t:SqTable in
+                    t if t.keyed@ else 0 end if db t 0 as SqIndex _sq_readable db t 0 as SqIndex _sq_rows_make ret end
                 end
                 db.path@ SQ_NOT_FOUND name "there is no index %s" sprintf _sq_fail
             end
-            db ix.table@ ix __sq_readable
-            db ix.table@ ix __sq_rows_make
+            db ix.table@ ix _sq_readable
+            db ix.table@ ix _sq_rows_make
         end
     end
 end

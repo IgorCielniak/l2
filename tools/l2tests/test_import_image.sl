@@ -109,12 +109,15 @@ word age "c" scratch-path q( age-image ) walk ignore end
 word used images drop image-new @ end
 
 #start [*] -> [*]
-# Two compiles: the images are there.
+# Three compiles: the images are there (the one before an edit is made at the
+# second edit of the place).
 word start
     write-files
     middle-text "" write-source "" compile
     code 0 assert=
     images 0 assert=
+    middle-text "word a0 1 end\n" write-source "" same-as-new
+    images 1 assert=
     middle-text "word a1 1 end\n" write-source "" same-as-new
     images 2 assert=
     age
@@ -132,6 +135,7 @@ test "an edit in the middle goes on from the first imports, and the other image 
     "\nconst K 7\nword early K 2 * end\n" "word a1 1 end\n" write-source "" same-as-new
     used 1 assert=
     "x" exe-out "15\n" assert-str=
+    "\nconst K 7\nword early K 2 * end\n" "word a2 3 end\n" write-source "" same-as-new
     "\nconst K 7\nword early K 2 * end\n" "word a3 3 end\n" write-source "" same-as-new
     used 2 assert=
     age
@@ -143,8 +147,11 @@ test "an edit of a file imported first goes on from before its import"
     start
     "part.sl" "word part 2 end\n" write-scratch 2drop
     "" same-as-new
-    used 1 assert=
+    used 0 assert=
     "x" exe-out "12\n" assert-str=
+    "part.sl" "word part 4 end\n" write-scratch 2drop
+    "" same-as-new
+    used 1 assert=
     "part.sl" "word part 3 end\n" write-scratch 2drop
     age
     "" same-as-new
@@ -193,6 +200,7 @@ test "flags lines: their options are taken once, and others are another program"
     let f fn in
         f fn middle-text str_cat "word a1 1 end\n" write-source "" same-as-new
         f fn middle-text str_cat "word a2 1 end\n" write-source "" same-as-new
+        f fn middle-text str_cat "word a0 1 end\n" write-source "" same-as-new
         images 2 assert=
         age
         f fn middle-text str_cat "word a3 1 end\n" write-source "" same-as-new
@@ -207,6 +215,59 @@ test "flags lines: their options are taken once, and others are another program"
     end
 end
 
+# (lib.sl defines what the program asks for before it imports it: the answer stays
+# no when the compile goes on from after the import)
+test "ifdef and define: answered as the program is read first, and others are another program"
+    write-files
+    "lib.sl" "define LATER\nword lib 7 end\n" write-scratch 2drop
+    "define MINE\nifdef MINE\nimport lib.sl\nendif\nifdef LATER\nword asked 1 end\nelsedef\nword asked 2 end\nendif\n" middle-text str_cat
+    let m mn in
+        m mn "word a1 asked end\n" write-source "" same-as-new
+        m mn "word a2 asked end\n" write-source "" same-as-new
+        m mn "word a3 asked end\n" write-source "" same-as-new
+        images 2 assert=
+        age
+        m mn "word a4 asked end\nifdef LATER\nword b4 1 end\nendif\n" write-source "" same-as-new
+        m mn "word a5 asked end\nifdef LATER\nword b4 1 end\nendif\n" write-source "" same-as-new
+        m mn "word a6 asked end\nifdef LATER\nword b4 1 end\nendif\n" write-source "" same-as-new
+        m mn "word a8 asked end\nifdef LATER\nword b4 1 end\nendif\n" write-source "" same-as-new
+        age
+        m mn "word a7 asked end\nifdef LATER\nword b4 1 end\nendif\n" write-source "" same-as-new
+        used 1 assert=
+        m mn "word a7 asked end\nifndef LATER\nword b4 1 end\nendif\n" write-source "" same-as-new
+        m mn "word a7 asked end\ndefine MORE\nifdef MORE\nword c4 b4 end\nword b4 1 end\nendif\n" write-source "" same-as-new
+        "x" exe-out "11\n" assert-str=
+    end
+end
+
+#why-told [*, options, options_len, text | text_len] -> [*]
+# The compile tells that about its images.
+word why-told
+    let o on t tn in
+        "p.sl --temp-dir t -o x " o on str_cat comp-cmd
+        "L2_CACHE_DIR" "c" scratch-path cmd_env "L2_PREFIX_IMAGE" "why" cmd_env run ok
+        out+err t tn index_of 0 < if t tn out+err assert-str= end
+    end
+end
+
+test "L2_PREFIX_IMAGE=why and -v 1 tell of the images, and why there is none"
+    write-files
+    middle-text "word a1 1 end\n" write-source
+    "" "[v1] image: none used: none is written yet\n" why-told
+    middle-text "word a2 1 end\n" write-source
+    "-v 1" "[v1] image: none written before line 5: -v (a compile without it writes one)\n" why-told
+    middle-text "word a3 1 end\n" write-source "" compile ok
+    middle-text "word a4 1 end\n" write-source
+    "-v 1" "[v1] image: none used: -v (a compile without it goes on from an image)\n" why-told
+    middle-text "word a5 1 end\n" write-source
+    "" "[v1] image: used: goes on from line 13\n" why-told
+    "part.sl" "word part 5 end\n" write-scratch 2drop
+    "" "part.sl changed\n" why-told
+    "part.sl" "word part 1 end\n" write-scratch 2drop
+    "import enum.sl\nword early 9 end\n" "" write-source
+    "" "[v1] image: none used: the program's text before its place is another\n" why-told
+end
+
 # What is put at the program's end is there after what follows the place too.
 test "quotations before the place"
     start
@@ -214,6 +275,7 @@ test "quotations before the place"
     let m mn in
         m mn "word a1 q( 1 ) qcall end\n" write-source "" same-as-new
         m mn "word a2 q( 2 ) qcall end\n" write-source "" same-as-new
+        m mn "word a0 q( 2 ) qcall end\n" write-source "" same-as-new
         images 2 assert=
         age
         m mn "word a3 q( 3 ) qcall end\nword a4 q( q( 4 ) qcall ) qcall end\n" write-source "" same-as-new
@@ -226,8 +288,10 @@ test "a file that comes first on the import path now"
     start
     "process.sl" "word mine 1 end\n" write-scratch 2drop
     middle-text "word a6 6 end\n" write-source "" same-as-new
-    # (the one made before its import)
-    used 1 assert=
+    used 0 assert=
+    middle-text "word a7 6 end\n" write-source "" same-as-new
+    # (it is warned of, and a compile that warns is not kept)
+    used 0 assert=
 end
 
 test-each "errors and warnings are those of a compile from nothing" (
@@ -286,6 +350,7 @@ test "other options, other images"
     start
     middle-text "word c1 1 end\n" write-source "-O3" same-as-new
     used 0 assert=
+    middle-text "word c0 1 end\n" write-source "-O3" same-as-new
     middle-text "word c2 1 end\n" write-source "-O3" same-as-new
     images 4 assert=
     age

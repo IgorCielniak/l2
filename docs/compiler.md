@@ -553,8 +553,9 @@ library then brings.
 - **Image of the program's start**: when a file of the program was edited, what comes
   before the edit is not read again. `l2s` goes on from its memory at one of two places:
   after the imports the program's file starts with, or just before the form that was edited
-  last (a definition, or the `import` that reads the edited file). So the second edit at a
-  place is compiled faster than the first. The program and the messages are those of a
+  last (a definition, or the `import` that reads the edited file). The image for the second
+  place is written when it was edited twice, so the third edit there is the first fast one.
+  The program and the messages are those of a
   full compile
 - **Incremental steps**: the `.asm` is rewritten only when its text changes, and the
   assembler and the linker run only when their inputs changed
@@ -570,9 +571,12 @@ large as lev; all images together take at most half of what the cache may hold
 (`L2_CACHE_MAX_MB`, 512 when not set, 0 for no limit), and those used longest ago go first. There is none
 for a compile that reports warnings before the place, nor when compile-time code there
 looks at the text that follows (`ct-parser-remaining`, say; `ct-parser-inject-end` does
-not), nor for a file with `define`, `ifdef` and the like. The variable `L2_PREFIX_IMAGE` changes it: `off` uses
+not). After an edit of a line for the preprocessor (`flags`, `define`, `ifdef`...) the
+program is compiled from nothing. The variable `L2_PREFIX_IMAGE` changes it: `off` uses
 and writes no images, `check` compiles from nothing too and stops with an error if the
-assembly is another, `wait` has `l2s` end after the image is written.
+assembly is another, `wait` has `l2s` end after the image is written, `why` tells on
+standard error which image is used or written, or why there is none. `-v 1` tells that
+too, but uses and writes none itself.
 
 `--clean [SOURCE]` removes the compiler's files from its directory for temporary files. A
 compile that reports warnings is not kept, nor one whose compile-time code reads or changes

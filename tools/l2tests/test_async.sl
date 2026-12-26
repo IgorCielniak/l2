@@ -354,6 +354,22 @@ test-async "tasks write, a watcher reads"
     end
 end
 
+test "ev_events: what a watcher waits for, changed"
+    ev_new mem_pair let loop a:Fd b:Fd in
+        0 started! 0 ended!
+        loop a EPOLLIN q( EPOLLOUT band if 1 started! else 1 ended! end ) ev_on_fd let w in
+            loop 0 ev_run_once 0 assert=
+            w EPOLLIN EPOLLOUT bor ev_events
+            loop 0 ev_run_once drop started @ 1 assert= ended @ 0 assert=
+            0 started! w EPOLLIN ev_events
+            b "x" write_all 1 assert=
+            loop 0 ev_run_once drop started @ 0 assert= ended @ 1 assert=
+            w ev_cancel
+        end
+        loop ev_free a close ignore b close ignore
+    end
+end
+
 # ---- With hours in place of milliseconds ----
 
 global order

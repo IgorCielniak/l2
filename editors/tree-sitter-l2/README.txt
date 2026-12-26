@@ -35,7 +35,8 @@ What the tree looks like
   const_declaration, embed_declaration, kind_declaration, import_statement, cimport_statement,
   extern_declaration, callback_declaration (c_parameters),
   preprocessor_directive (ifdef ifndef elsedef endif define), private_block,
-  template_block,
+  template_block, format_definition (name),
+  grammar_definition (name),
   flags_directive, priority_directive, compile_time, modifier (immediate,
   compile-only, inline, preserve, noinline, noreturn, returns-twice,
   must-use, pure, wrapping, takes-format, runtime, runtime-only).

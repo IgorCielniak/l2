@@ -1,10 +1,11 @@
-# l2extract.sl: part of a word's body made a word of its own (a part of
-# libs/l2lsp.sl, which imports it: it stands on that file's analysis)
+# l2extract.sl: part of a word's body made a word of its own (it stands on
+# libs/l2source.sl's analysis)
 #
 #   from to "name" lx_plan          # -> plan: what to change in the document
 #   plan lx_repeats                 # -> n: the other places with the same tokens
 #   plan 1 lx_edits                 # -> the changes, in them too (0: here only)
 #   plan lx_free
+#   from to "name" lx_call_plan     # -> plan: a word there is called there
 #
 # The document is file 0 of the analysis (ll_analyse, ll_reanalyse), FROM and
 # TO byte offsets in its text.  The plan says what the new word is, where it
@@ -34,6 +35,7 @@
 # after the call.
 
 import arena.sl
+import ./l2source.sl
 
 const LX_LET 0          # a let's name, or a match case's field
 const LX_WITH 1
@@ -145,9 +147,6 @@ struct LxPlan
     field to_at int
 end
 
-# (after the structs, which that file uses)
-import ./l2lsp.sl
-
 global __lx_ar              # the arena of the walk
 global __lx_f               # the file walked through (the document: 0),
 global __lx_a               # its text
@@ -243,7 +242,7 @@ word __lx_line __lx_toks @ swap 2 ll_tok 1 + end
 
 #__lx_in? [*, addr:ptr, len:int, list:ptr | list_len:int] -> [* | flag:flag]
 # Whether the word is one of the list's (between spaces).
-word __lx_in? 2swap _ls_word_in? end
+word __lx_in? 2swap _ll_word_in? end
 
 #__lx_name? [*, addr:ptr | len:int] -> [* | flag:flag]
 # Whether the text can name a local.
@@ -500,7 +499,7 @@ end
 # A name declared (NAME or NAME:KIND), in scope from the token on.
 word __lx_local
     let a n how from in
-        a n 58 _ls_cut
+        a n 58 _ll_cut
         let na nn in
             LxLocal.size __lx_new
             let l:LxLocal in
@@ -1603,7 +1602,7 @@ word __lx_name
             end
         end
         a n ll_find 0 >= if 0 ret end
-        a n 46 _ls_cut
+        a n 46 _ll_cut
         let ba bn in
             bn n == bn 0 == or if 0 ret end
             ba bn __lx_find
@@ -1633,7 +1632,7 @@ word __lx_leaves?
         d 2 ll_def LD_WORD == d 2 ll_def LD_ASM == or not if 0 ret end
         d ll_def_name "exit die abort abort_msg dief throw" __lx_in? if 1 ret end
         d 2 ll_def LD_WORD != if 0 ret end
-        d 3 ll_def d ll_body nip 1 + "noreturn" _ls_tok_is?
+        d 3 ll_def d ll_body nip 1 + "noreturn" _ll_tok_is?
     end
 end
 
@@ -2963,7 +2962,9 @@ word lx_edits
             LxSpot.size halloc
             let w:LxSpot in p.at@ w.from! p.at@ w.to! p.def@ w.call! p.defn@ w.calln! 0 w.name_at! w p.added! end
         end
-        out p.spot@ da_push p.added@ da_push out!
+        out p.spot@ da_push out!
+        # (lx_call_plan's has no new word)
+        p.def@ if out p.added@ da_push out! end
         all if p.spots@ da_len for i in out p.spots@ i da_get da_push out! end end
         out q( __lx_later ) da_sort_by
     end
@@ -2974,3 +2975,111 @@ end
 word __lx_later
     let a:LxSpot b:LxSpot in b.from@ a.from@ - end
 end
+
+#lx_apply [*, p:LxPlan | all:flag] -> [*, text:ptr | len:int]
+# The document's text with the plan's changes made (lx_edits), a new string.
+word lx_apply
+    lx_edits ll_doc_text @ ll_doc_n @ str_copy
+    let edits a n in
+        edits da_len for i in
+            edits i da_get
+            let s:LxSpot in
+                n s.calln@ + strbuf_new a s.from@ strbuf_append s.call@ s.calln@ strbuf_append
+                a s.to@ + n s.to@ - strbuf_append strbuf_detach
+                a n str_free n! a!
+            end
+        end
+        edits da_free
+        a n
+    end
+end
+
+#lx_inline [* | p:LxPlan] -> [*]
+# The new word is to be `inline`: the program stays as fast as it was.
+word lx_inline
+    let p:LxPlan in
+        p.def@ 0 == if ret end
+        # (after its comment, whose first line is the only one before `word`)
+        p.def@ p.defn@ 10 index_of_byte 1 +
+        let at in
+            while p.def@ at + c@ 32 == p.def@ at + c@ 9 == or do at 1 + at! end
+            p.def@ at + p.defn@ at - "word " starts_with? if
+                p.defn@ 8 + strbuf_new p.def@ at strbuf_append "inline " strbuf_append p.def@ at + p.defn@ at - strbuf_append
+                strbuf_detach p.def@ p.defn@ str_free p.defn! p.def!
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  A word that is there already
+# ---------------------------------------------------------------------------
+
+#__lx_call_spot [*, p:LxPlan, i:int | e:int] -> [* | s:LxSpot]
+# The tokens i to e replaced by the plan's word.
+word __lx_call_spot
+    LxSpot.size halloc
+    let p:LxPlan i e s:LxSpot in
+        i __lx_start s.from! e __lx_end s.to! 0 s.name_at!
+        p.name@ p.namen@ str_copy s.calln! s.call!
+        s
+    end
+end
+
+#lx_call_plan [*, from:int, to:int, name:ptr | name_len:int] -> [* | p:LxPlan]
+# The plan to call a word there is where the document's code between two
+# places is all of that word's body; the same tokens elsewhere are its `spots`
+# already.  The word itself is left alone.
+word lx_call_plan
+    LxPlan.size halloc
+    let from to na nn p:LxPlan in
+        p LxPlan.size 0 memset_bytes
+        na nn str_copy p.namen! p.name!
+        8 da_new p.spots!
+        0 __lx_file!
+        from p.from_at! to p.to_at!
+        na nn ll_find
+        let w in
+            w 0 < if p "there is no word '" na nn str_cat "' here: its file is not imported" __lx_cat __lx_no p ret end
+            p from to __lx_pick_tokens p.why@ if p ret end
+            p.s0@ __lx_word_at dup p.def_no!
+            let d in
+                d 0 < if p "the code is not in a word's body" __lx_say_no p ret end
+                d ll_def_name na nn streq if p "the code is the word itself" __lx_say_no p ret end
+            end
+            p p.s0@ p.s1@ __lx_call_spot p.spot!
+            0
+            let i in
+                while i __lx_toks @ ll_ntoks < do
+                    i p.s0@ == if p.s1@ 1 + i! continue end
+                    i p.s0@ p.s1@ __lx_same_tokens
+                    let e in
+                        e 0 < i p.s0@ < e p.s0@ >= and or if i 1 + i! continue end
+                        i __lx_word_at dup 0 >= if ll_def_name na nn streq not else drop 0 end if
+                            p.spots@ p i e __lx_call_spot da_push p.spots!
+                        end
+                        e 1 + i!
+                    end
+                end
+            end
+        end
+        p
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The words of the document, for who compares two texts of it
+# ---------------------------------------------------------------------------
+
+#lx_word_places [* | d:int] -> [*, at:int, word:int, name:int | end:int]
+# Where the document's word d is: its comment and modifiers from AT, its
+# `word`, its name, and after its `end`.
+word lx_word_places
+    let d in
+        0 __lx_file!
+        d __lx_place d __lx_def_tok __lx_start d 4 ll_def d ll_body nip __lx_end
+    end
+end
+
+#lx_word_inline? [* | d:int] -> [* | flag:flag]
+word lx_word_inline? 0 __lx_file! __lx_mods 1 band end

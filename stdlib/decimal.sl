@@ -64,6 +64,14 @@ inline word __dec_small? as int 1 band end
 # The number of a small one.
 inline word __dec_val as int 8 sar end
 
+#__dec_big [* | d:Dec] -> [* | block:ptr]
+# The block of one that is not small.  (Only here is a 0 seen, dec_parse's and
+# dec_div's for none: ended with a message, not a fault.)
+word __dec_big
+    dup 0 == if "error: decimal.sl: 0 is no Dec (dec_parse of another text, or dec_div by zero, gives it)" eputs 1 exit end
+    as ptr
+end
+
 #__dec_wrap [*, big:ptr | scale:int] -> [* | d:Dec]
 # The Dec of a big, which it takes over, and a scale (0 or more).
 word __dec_wrap
@@ -114,7 +122,7 @@ end
 word dec_copy
     let d:Dec in
         d __dec_small? if d ret end
-        d 8 + @ big_copy d @ __dec_wrap
+        d __dec_big 8 + @ big_copy d @ __dec_wrap
     end
 end
 must-use
@@ -122,20 +130,20 @@ must-use
 #dec_scale [* | d:Dec] -> [* | scale:int]
 # How many digits it has after the point.
 word dec_scale
-    dup __dec_small? if as int 1 shr 127 band else @ end
+    dup __dec_small? if as int 1 shr 127 band else __dec_big @ end
 end
 
 #dec_to_big [* | d:Dec] -> [* | big:ptr]
 # The number without its point (19.90 is 1990), a new big.
 word dec_to_big
-    dup __dec_small? if __dec_val big_from_int else 8 + @ big_copy end
+    dup __dec_small? if __dec_val big_from_int else __dec_big 8 + @ big_copy end
 end
 must-use
 
 #dec_sign [* | d:Dec] -> [* | sign:int]
 # -1, 0 or 1.
 word dec_sign
-    dup __dec_small? if __dec_val dup 0 > swap 0 < - else 8 + @ big_sign end
+    dup __dec_small? if __dec_val dup 0 > swap 0 < - else __dec_big 8 + @ big_sign end
 end
 
 #dec_zero? [* | d:Dec] -> [* | flag:flag]
@@ -276,7 +284,7 @@ must-use
 word dec_neg
     let d in
         d __dec_small? if d __dec_val neg d dec_scale dec_new ret end
-        d 8 + @ big_neg d dec_scale __dec_wrap
+        d __dec_big 8 + @ big_neg d dec_scale __dec_wrap
     end
 end
 must-use
@@ -458,7 +466,7 @@ end
 # the scale after the point, no exponent: -0.50, 12, 1000.00.
 word dec_to_str
     let d in
-        d __dec_small? if d __dec_val abs uint>str else d 8 + @ big_abs dup big_to_str rot big_free end
+        d __dec_small? if d __dec_val abs uint>str else d __dec_big 8 + @ big_abs dup big_to_str rot big_free end
         d dec_scale d dec_sign 0 < let a n s minus in
             n s + 4 + strbuf_new
             minus if '-' strbuf_append_char end

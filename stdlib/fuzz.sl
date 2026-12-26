@@ -36,6 +36,7 @@ import rand.sl
 import process.sl
 import time.sl
 import values.sl
+import fuzz_state.sl
 import fs.sl
 import termios.sl
 
@@ -91,6 +92,7 @@ end
 struct Fuzz
     field sh FuzzShared*
     field words ptr         # name, its length, address: of each word
+    field calls ptr         # the code of each word's call, when it is not its name (dyn_arr.sl)
     field vs Vals*          # the inputs
     field shown_vs Vals*    # the same, to read them after the word
     field results ptr       # what it may leave: values, how many cells (dyn_arr.sl)
@@ -143,6 +145,7 @@ struct Fuzz
     field rdiff i64
     field err i64
     field threw i64
+    field list i64          # --same: where the changes of the program's cells are noted (fuzz_state.sl)
     field began i64
     field deadline i64      # of making a case smaller
     field failures i64
@@ -446,6 +449,7 @@ endif
                 end
                 0 0 stack_bounds_set
                 FUZZ_IDLE sh.state!
+                f.same@ if f.list@ _fs_take end
             end
         end
     end
@@ -519,11 +523,38 @@ word _fz_leaked
                     end
                 end
             end
+            # (what it put into the program's globals)
+            f.same@ if f.list@ let k in k _fs_count for i in sb k i _fs_note nip 8 strbuf_append_le drop end end end
             sb strbuf_data sb strbuf_len 8 / _mc_run_leaks
         end
     end
 end
 endif
+
+#_fz_owners [*, f:Fuzz, vs:Vals | cells:ptr] -> [*]
+# A law: which texts left are a part of an input.  One side's may be new
+# memory, which its caller frees, only when the other's is too.
+word _fz_owners
+    let f:Fuzz vs:Vals cells in
+        vs vals_len for i in
+            vs i vals_part let t:ValPart in
+                t.owner@ 0 >= if continue end
+                cells @ let a in
+                    t.kind@ VAL_TEXT == if
+                        cells 8 + @ 0 > if f.vs@ a vals_owner else -1 end let o in
+                            o 0 >= if
+                                f.sb@ "\n" strbuf_append t.name@ t.name_len@ strbuf_append " is a part of the input " strbuf_append
+                                f.vs@ o vals_part let p:ValPart in p.name@ p.name_len@ strbuf_append drop end
+                            end
+                        end
+                        cells 8 + cells!
+                    end
+                end
+                cells 8 + cells!
+            end
+        end
+    end
+end
 
 #_fz_told [*, f:Fuzz | w:int] -> [*]
 # --same: what the word did, as text.
@@ -534,11 +565,14 @@ word _fz_told
                 sb "throws " strbuf_append f.err@ err_msg strbuf_append drop
             else
                 f _fz_result let vs in
-                    vs if
+                    vs if f _fz_cells 0 == else 0 end if
+                        sb "nothing" strbuf_append drop
+                    elif vs if
                         f _fz_cells 1 + 8 * halloc let cells in
                             f cells _fz_ordered
                             f.sh@ FUZZ_READING FuzzShared.state!
                             sb vs as Vals cells f.vs@ vals_show drop
+                            f.calls@ da_len 0 != if f vs as Vals cells _fz_owners end
                             f.sh@ FUZZ_IDLE FuzzShared.state!
                             cells hfree
                         end
@@ -547,7 +581,7 @@ word _fz_told
                     end
                 end
             end
-            sb "\ninputs after it: " strbuf_append f.shown_vs@ f.vs@ Vals.args@ f.vs@ vals_show drop
+            f.vs@ vals_memory? if sb "\ninputs after it: " strbuf_append f.shown_vs@ f.vs@ Vals.args@ f.vs@ vals_show drop end
             f.out@ as Fd 0 1 seek let n in
                 n 0 > if
                     n FUZZ_TEXT min let k in
@@ -593,13 +627,71 @@ endif
     end
 end
 
+#_fz_loses [*, f:Fuzz | c:ptr] -> [* | leaks:int]
+# How many blocks a law's right side has just left that nothing leads to, when the left one
+# leaves fewer (else 0).
+word _fz_loses
+ifdef __L2_CHECK_MEMORY
+    let f:Fuzz c in
+        f _fz_leaked let n in
+            n 0 == if 0 ret end
+            2 0 syscall.ftruncate ignore 2 as Fd 0 0 seek ignore
+            f 0 c _fz_call f _fz_leaked n >= if 0 ret end
+            f 1 c _fz_call
+            f 1 c _fz_leaks
+        end
+    end
+elsedef
+    2drop 0
+endif
+end
+
+#_fz_quiet_call [*, f:Fuzz, w:int, c:ptr | list:int] -> [*]
+# Side w once more, for the changes it makes: nobody looks at the rest.
+word _fz_quiet_call
+    let f:Fuzz w c k in
+        f.vs@ vals_close
+        k f.list! f w c _fz_call
+        f.threw@ if f.err@ err_free end
+        f.out@ 0 syscall.ftruncate ignore f.out@ as Fd 0 0 seek ignore
+    end
+end
+
+#_fz_state_differs [*, f:Fuzz | c:ptr] -> [* | flag:flag]
+# Whether the sides leave the program's globals differently (their changes are in the
+# lists 0 and 1), each time they run; then the texts the watcher tells say how.
+word _fz_state_differs
+    let f:Fuzz c in
+        begin
+            0 1 _fs_diff let n in
+                n 0 == if 0 ret end
+                # (three times: a clock goes on between two runs only now and then)
+                3 for i in
+                    f 0 c 2 _fz_quiet_call f 1 c 3 _fz_quiet_call
+                    n _fs_sure n!
+                    n 0 == if break end
+                end
+                n 0 == if continue end
+                f.sh@ let sh:FuzzShared in
+                    2 for i in
+                        i if sh.text2.addr sh.text2_len@ else sh.text.addr sh.text_len@ end let a k in
+                            f.sb@ strbuf_reset a k strbuf_append n i _fs_tell strbuf_str i _fz_keep_text
+                        end
+                    end
+                end
+                1 ret
+            end
+        again
+    end
+end
+
 #_fz_run [*, f:Fuzz | c:ptr] -> [* | kind:int]
 # The case run, by both words when there are two (0: nothing wrong).
 word _fz_run
     let f:Fuzz c in
         f.sh@ let sh:FuzzShared in
             f.map@ f.map_len@ _fz_clear
-            f 0 c _fz_call
+            0 f.list! f 0 c _fz_call
             f.same@ if f 0 _fz_told end
             f 0 c _fz_check let kind in
                 f.threw@ if f.err@ err_free end
@@ -607,13 +699,16 @@ word _fz_run
             end
             f.same@ if
                 f.vs@ vals_close
-                f 1 c _fz_call
+                1 f.list! f 1 c _fz_call
                 f 1 _fz_told
                 f 1 c _fz_check let kind in
                     f.threw@ if f.err@ err_free end
                     kind if kind ret end
                 end
                 sh.text.addr sh.text_len@ sh.text2.addr sh.text2_len@ streq not if FUZZ_DIFFER 0 _fz_fail ret end
+                f c _fz_state_differs if FUZZ_DIFFER 0 _fz_fail ret end
+                # (a law: its right side may not lose more memory than the left one)
+                f.calls@ da_len 0 != f.threw@ not and if f c _fz_loses let n in n if FUZZ_LEAK n _fz_fail ret end end end
             end
             f.vs@ vals_close
             0
@@ -682,6 +777,7 @@ word _fz_child
             f.errs@ 2 syscall.dup2 ignore
             f.out@ dup 0 < if drop f.null@ end 1 syscall.dup2 ignore
             f.null@ 0 syscall.dup2 ignore
+            _fs_begin
             # (SIGXFSZ, SIGPIPE, SIGINT)
             25 signal_ignore ignore 13 signal_ignore ignore
             _fz_faults
@@ -893,6 +989,15 @@ end
 #_fz_name [*, f:Fuzz | w:int] -> [* | s:str]
 word _fz_name let f:Fuzz w in f.words@ da_data w 24 * + dup @ swap 8 + @ end end
 
+#_fz_code [*, f:Fuzz | w:int] -> [* | s:str]
+# What calls the word, in source: its name, or a law's side.
+word _fz_code
+    let f:Fuzz w in
+        f.calls@ da_len 0 == if f w _fz_name ret end
+        f.calls@ w 2 * da_get f.calls@ w 2 * 1 + da_get
+    end
+end
+
 #_fz_count [*, sb:ptr, n:int, one:str | more:str] -> [* | sb:ptr]
 # "1 cell", "3 cells".
 word _fz_count
@@ -990,7 +1095,8 @@ word _fz_source
         256 strbuf_new let sb in
             # (built: a text the word changed is told)
             f.vs@ f.found@ vals_place
-            sb f.vs@ f.found@ f f.sh@ FuzzShared.which@ _fz_name vals_source strbuf_str
+            # (a law's: the side that is replaced, unless the other one fails by itself)
+            sb f.vs@ f.found@ f f.sh@ FuzzShared.kind@ FUZZ_DIFFER == f.calls@ da_len 0 != and if 0 else f.sh@ FuzzShared.which@ end _fz_code vals_source strbuf_str
         end
     end
 end
@@ -1078,6 +1184,9 @@ word _fz_report
                     f 1 _fz_name write_buf ": " write_buf sh.text2.addr sh.text2_len@ _fz_indented
                 end
                 "\n    " write_buf ca cn puts "" puts
+                f.calls@ da_len 0 != if
+                    "  found after " write_buf f.sb@ strbuf_reset sh.runs@ 1 max "run" "runs" _fz_count strbuf_str write_buf "; seed " write_buf f.seed@ puti "" puts ret
+                end
                 "  found after " write_buf f.sb@ strbuf_reset sh.runs@ 1 max "run" "runs" _fz_count strbuf_str write_buf
                 tries 0 > if ", made smaller in " write_buf f.sb@ strbuf_reset tries "try" "tries" _fz_count strbuf_str write_buf end
                 f.seeded@ if else "; --seed " write_buf f.seed@ puti " finds it again" write_buf end
@@ -1221,7 +1330,7 @@ word fuzz_start
             map f.map! n 7 + -8 band f.map_len!
             f.map_len@ _fz_shared f.seen!
             FuzzShared.size _fz_shared dup _fz_sh! as FuzzShared f.sh!
-            8 da_new f.words! 8 da_new f.results! 8 da_new f.known!
+            8 da_new f.words! 8 da_new f.calls! 8 da_new f.results! 8 da_new f.known!
             1024 strbuf_new f.sb! 0x20000 strbuf_new f.roots! FUZZ_TEXT halloc f.err_text! 8 halloc f.pollfd!
             rng_entropy 0x7fffffff band f.seed!
             10 f.seconds! 0x7fffffffffffffff f.max_runs! 1000 f.limit! 1024 f.memory! 256 f.max_text!
@@ -1245,6 +1354,16 @@ word fuzz_word
     _fz_f let a n fn f:Fuzz in
         f.words@ da_len 3 / f.same!
         f.words@ a da_push n da_push fn da_push f.words!
+    end
+end
+
+#fuzz_side [*, code:str | fn:ptr] -> [*]
+# The two sides of a law (law.sl), the left one first; code is what the side is in
+# source.
+word fuzz_side
+    _fz_f let a n fn f:Fuzz in
+        f.words@ da_len 0 == if "the left side" else "the right side" end fn fuzz_word
+        f.calls@ a da_push n da_push f.calls!
     end
 end
 
@@ -1349,12 +1468,14 @@ end
 #_fz_summary [*, f:Fuzz | ns:int] -> [*]
 word _fz_summary
     let f:Fuzz ns in
+        f.calls@ da_len 0 != f.failures@ 0 != and if ret end
         f.sh@ let sh:FuzzShared in
             f.tty@ if "\r\e[K" ewrite_buf end
             f.failures@ 0 == if
                 f 0 _fz_name write_buf
                 f.same@ if " and " write_buf f 1 _fz_name write_buf ": no difference found" else ": nothing found" end puts
             end
+            f.same@ if _fs_summary end
             "  " write_buf sh.runs@ puti " runs in " write_buf ns 1000000000 / puti "." write_buf ns 100000000 / 10 % puti " s" write_buf
             # (too few say nothing about the speed)
             ns 100000000 > if " (" write_buf sh.runs@ 1000 * ns 1000000 / / puti " a second)" write_buf end
@@ -1405,6 +1526,7 @@ word fuzz_main
             f.vs@ vals_len 0 == if f.max_runs@ 3 min f.max_runs! end
             "l2fuzz\0" drop 0 syscall.memfd_create f.errs!
             f.same@ if "l2fuzz\0" drop 0 syscall.memfd_create else -1 end f.out!
+            f.same@ if _fs_all @ _fz_shared _fs_keep end
             "/dev/null" 2 0 open_file as int f.null!
             2 as Fd isatty f.tty!
             monotonic_ns let t0 in
@@ -1427,3 +1549,101 @@ word fuzz_main
         end
     end
 end
+
+# ---------------------------------------------------------------------------
+#  Laws (`l2 fuzz --laws`)
+# ---------------------------------------------------------------------------
+
+global _fz_laws_map         # the counters of the program's places, for each law
+global _fz_laws_len
+global _fz_laws_bad         # one did not hold
+
+#fuzz_laws_start [*, map:ptr | n:int] -> [*]
+word fuzz_laws_start _fz_fixed _fz_laws_len! _fz_laws_map! end
+
+#_fz_law_says [*, what:str, law:str | place:str] -> [*]
+# "FAIL law swap swap =>  (app.sl:3)"
+word _fz_law_says
+    let w wn a n p pn in
+        w wn write_buf " law " write_buf a n write_buf "  (" write_buf p pn write_buf
+    end
+end
+
+#fuzz_law [*, law:str, place:str | fn:ptr] -> [*]
+# Runs the law's sides with many inputs; fn says what they are, as main does
+# for a word.  In a process of its own, since each has other inputs.
+word fuzz_law
+    "l2fuzz\0" drop 0 syscall.memfd_create let a n p pn fn out in
+        fork let pid in
+            pid 0 == if
+                out 1 syscall.dup2 ignore
+                _fz_laws_map @ _fz_laws_len @ fuzz_start fn call fuzz_main exit
+            end
+            pid 0 waitpid let got status in
+                FUZZ_TEXT 4 * halloc let b in
+                    out b FUZZ_TEXT 4 * 0 syscall.pread64 0 max let k in
+                        status wifexited if status wexitstatus else 2 end 0 == if
+                            "PASS" a n p pn _fz_law_says
+                            # (its last lines: `N runs in ...`)
+                            b k " runs in" index_of let e in
+                                e 0 > if
+                                    e while dup 0 > if dup 1 - b + c@ ' ' != else 0 end do 1 - end
+                                    let s in ", " write_buf b s + e s - write_buf " runs" write_buf end
+                                end
+                            end
+                            ")" puts
+                            b k _fz_left_out
+                        else
+                            1 _fz_laws_bad!
+                            "FAIL" a n p pn _fz_law_says ")" puts
+                            b k _fz_shifted
+                        end
+                    end
+                    b hfree
+                end
+            end
+            out as Fd close ignore
+        end
+    end
+end
+
+#_fz_left_out [* | s:str] -> [*]
+# The lines of a summary that say which globals were not compared.
+word _fz_left_out
+    "\n" split let ls in
+        ls strlist_len for i in
+            ls i strlist_get let a n in
+                a n "  left out: " starts_with? a n "  compared in part: " starts_with? or if a n puts end
+            end
+        end
+        ls strlist_free
+    end
+end
+
+#_fz_shifted [* | s:str] -> [*]
+# The lines two columns further in.
+word _fz_shifted
+    let a n in
+        1 let start in
+            n for i in
+                a i + c@ let b in
+                    start b '\n' != and if "  " write_buf end
+                    a i + 1 write_buf
+                    b '\n' == start!
+                end
+            end
+        end
+    end
+end
+
+#fuzz_law_untested [*, law:str, place:str, why:str | trusted:flag] -> [*]
+# A law no values can be made for: a failure, but for a trusted one.
+word fuzz_law_untested
+    let a n p pn w wn trusted in
+        trusted if "SKIP" else 1 _fz_laws_bad! "FAIL" end a n p pn _fz_law_says ")" puts
+        trusted if "  trusted, not tested: " else "  not tested: " end write_buf w wn puts
+    end
+end
+
+#fuzz_laws_end [*] -> [* | status:int]
+word fuzz_laws_end _fz_laws_bad @ if 1 else 0 end end

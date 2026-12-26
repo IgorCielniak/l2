@@ -64,7 +64,7 @@ inline :asm jmp {
 #   40 getc's byte   48 catch_runtime_error's wait status   56 the generator
 #   running; the buffers from 64 (the TLS_ constants); at TLS_DSTACK the
 #   bounds of the data stack the code runs on (lowest address, top), 0 0
-#   for the thread's own: see stack_bounds_set.  49440: threadcheck.sl's, 49448: metrics.sl's.
+#   for the thread's own: see stack_bounds_set.  49440: threadcheck.sl's, 49448: metrics.sl's, 49456: clock_read's.
 # The shared state (hma.sl's heap, slab.sl's) is under a lock once threads
 # run: _tls_lock and _tls_unlock, which do nothing before.
 const TLS_SIZE 65536
@@ -87,6 +87,7 @@ const TLS_PTY_BUF 49664
 const TLS_SIGINFO 44032
 const TLS_SIGINFO2 44160
 const TLS_SLEEP 44288
+const TLS_FORMAT 44544
 const TLS_BW_STDOUT 45056
 const TLS_DSTACK 49408
 const TLS_HDR_SELF 0
@@ -231,7 +232,7 @@ __mc_reserve
 
 #c@ [* | addr:ptr] -> [* | byte:byte]
 # The byte at addr, zero-extended.
-
+# (--check-memory=full: as @)
 :asm c@ {
     mov rax, [r12]
     mov rcx, [rel __l2_mc_hook]
@@ -273,7 +274,7 @@ __mc_reserve
 
 #c! [*, addr:ptr | byte:byte] -> [*]
 # Stores the low byte of byte at addr.
-
+# (--check-memory=full: as @)
 :asm c! {
     mov rax, [r12 + 8]
     mov rcx, [rel __l2_mc_hook]
@@ -1186,13 +1187,13 @@ pure
 pure
 
 #time [*] -> [* | t:int]
-# Seconds since the Unix epoch (the time system call).
-:asm time [*] -> [* | t:int:rax] {
-    mov rax, 201           ; syscall: time
-    xor rdi, rdi
-    syscall
-}
-;
+# Seconds since the Unix epoch.
+word time
+    # (CLOCK_REALTIME; the word that
+    # reads it is at the end of this
+    # file)
+    0 clock_read drop
+end
 
 #rand [*] -> [* | n:int]
 # A pseudo-random number in 0..32767 (a linear congruential generator seeded from the time,
@@ -1319,5 +1320,145 @@ returns-twice
     mov rcx, [gs:8]
 .tls1:
     mov [rcx + 24], rax
+}
+;
+
+#clock_read [* | clock:int] -> [*, seconds:int | nanoseconds:int]
+# The time of a clock: 0 the real time (since 1970), 1 the monotonic one, or
+# another of clock_gettime(2)'s (2 this process' CPU time, 3 this thread's).
+# A negative errno and 0 for one there is not.
+#
+# The kernel puts a clock_gettime that needs no system call into every
+# program's memory (the vDSO, a small ELF file whose address is in the
+# auxiliary vector, after the environment).  The first call looks for it:
+# the cell at 49456 of the main thread's block (all threads') is then its
+# address, or 1 when there is none (compile-time code; a program whose
+# start kept no argv): then it is the system call.  For a clock it does not
+# serve itself the vDSO makes the call.
+:asm clock_read [* | clock:int:rdi] -> [*, seconds:int:rax | nanoseconds:int:rcx] {
+    extern sys_argc
+    extern sys_argv
+    push rbp
+    mov rbp, rsp
+    sub rsp, 32
+    and rsp, -16                ; (C code: an aligned stack)
+.read:
+    mov rsi, rsp
+    mov r11, [rel __tls_main + 49456]
+    cmp r11, 1
+    jb .find
+    je .system
+    call r11
+    jmp .done
+.system:
+    mov eax, 228                ; clock_gettime
+    syscall
+.done:
+    xor ecx, ecx
+    cdqe
+    test rax, rax
+    js .out
+    mov rax, [rsp]
+    mov rcx, [rsp + 8]
+.out:
+    mov rsp, rbp
+    pop rbp
+    jmp .end
+.find:
+    mov r10d, 1
+    mov rax, [rel sys_argv]
+    test rax, rax
+    jz .found
+    mov rcx, [rel sys_argc]
+    lea rax, [rax + rcx*8 + 8]
+.env:
+    add rax, 8
+    cmp qword [rax - 8], 0
+    jne .env
+.gap:                           ; (more zeros where unsetenv took some out)
+    cmp qword [rax], 0
+    jne .aux
+    add rax, 8
+    jmp .gap
+.aux:
+    mov rcx, [rax]
+    cmp rcx, 33                 ; AT_SYSINFO_EHDR
+    je .image
+    add rax, 16
+    test rcx, rcx
+    jnz .aux
+    jmp .found
+.image:
+    mov rsi, [rax + 8]
+    cmp dword [rsi], 0x464c457f
+    jne .found
+    movzx ecx, word [rsi + 56]  ; its program headers
+    mov rdx, [rsi + 32]
+    add rdx, rsi
+    xor r8d, r8d                ; where it is, less where it says
+    xor r9d, r9d                ; its dynamic section
+.part:
+    dec ecx
+    js .parts
+    cmp dword [rdx], 1          ; PT_LOAD
+    jne .dynamic
+    mov r8, rsi
+    add r8, [rdx + 8]
+    sub r8, [rdx + 16]
+.dynamic:
+    cmp dword [rdx], 2          ; PT_DYNAMIC
+    jne .next
+    mov r9, [rdx + 8]
+    add r9, rsi
+.next:
+    add rdx, 56
+    jmp .part
+.parts:
+    test r9, r9
+    jz .found
+    xor eax, eax                ; its symbols' names
+    xor edx, edx                ; its symbols (up to the names)
+.entry:
+    mov rcx, [r9]
+    cmp rcx, 5                  ; DT_STRTAB
+    cmove rax, [r9 + 8]
+    cmp rcx, 6                  ; DT_SYMTAB
+    cmove rdx, [r9 + 8]
+    add r9, 16
+    test rcx, rcx
+    jnz .entry
+    test rax, rax
+    jz .found
+    test rdx, rdx
+    jz .found
+    add rax, r8
+    add rdx, r8
+.symbol:
+    cmp rdx, rax
+    jae .found
+    mov ecx, [rdx]
+    add rcx, rax
+    mov r9, 0x635f6f7364765f5f  ; __vdso_clock_gettime
+    cmp [rcx], r9
+    jne .other
+    mov r9, 0x7465675f6b636f6c
+    cmp [rcx + 8], r9
+    jne .other
+    cmp dword [rcx + 16], 0x656d6974
+    jne .other
+    cmp byte [rcx + 20], 0
+    jne .other
+    mov r9, [rdx + 8]
+    test r9, r9
+    jz .other
+    lea r10, [r9 + r8]
+    jmp .found
+.other:
+    add rdx, 24
+    jmp .symbol
+.found:
+    mov [rel __tls_main + 49456], r10
+    jmp .read
+.end:
 }
 ;

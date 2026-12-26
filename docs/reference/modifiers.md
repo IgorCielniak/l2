@@ -5,6 +5,7 @@ reference](README.md).)
 
 - [`modifiers.sl`](#modifierssl)
 - [Promises: `never.sl`](#promises-neversl)
+- [Promises about the stacks: `max_stack.sl`](#promises-about-the-stacks-max_stacksl)
 - [Worked examples](#worked-examples)
 
 A modifier of your own is a name written next to a definition, as `inline` or
@@ -209,6 +210,10 @@ breaks the promise. `throw` of a code takes no memory; `throw_msg` and `err_new`
 once in a thread (as in hundreds of tasks), the next one takes a page of memory. It does not
 keep `never syscall`: an error that nothing catches prints a message.
 
+**Clocks.** `monotonic_ns`, `time` and the others keep `no-alloc`. They do not keep
+`never syscall`: they read the clock without a system call where the kernel offers that, and
+with one where it does not. When you know the machine, write `trust clock_read never syscall`.
+
 **What cannot be followed** is an error too, `promise-unproved`, which names each such
 word and what to write to vouch for it:
 
@@ -234,6 +239,79 @@ REPL does so after each input, and a program built with `--live` for each text s
 (only the promises in that text). What a word calls, and what a `trust` line names, may come
 later in the same text, but not in a later one. With `--no-events` a promise is looked at
 when its definition is read, so all of that must stand before it.
+
+## Promises about the stacks: `max_stack.sl`
+
+`import max_stack.sl` gives the modifier `max-stack N`: the word, with all it calls, takes at
+most N bytes of each of the three stacks. When it can take more, the compile fails. So a
+thread or a task can have small stacks, and never runs over one.
+
+| Written | Meaning |
+|---|---|
+| `max-stack 2048` | at most 2048 bytes of the data stack, as many of the return stack, as many of the native stack |
+| `max-stack data 256 native 1024` | the stacks named (`data`, `return`, `native`), the others as they come |
+| `stack-need WORD` | in a word's body: pushes `[*, data, return \| native]`, the bytes a thread that runs WORD needs, for `thread_spawn_sized` |
+| `trust NAME max-stack N` | a line outside the words: NAME (a word or a C function) takes at most N bytes of each stack (or all three by name), on your word; it is not looked into |
+| `trust NAME max-nested N` | at most N calls of NAME, a word that calls itself, are open at once |
+
+```l2
+import stdlib.sl
+import threads.sl
+import max_stack.sl
+
+# (fib calls itself with a smaller number: at most 25 deep from 25)
+trust fib max-nested 25
+
+word fib dup 2 < if ret end dup 1 - fib swap 2 - fib + end
+word work fib end max-stack 4096
+
+word main
+  &work 25 stack-need work thread_spawn_sized
+  dup thread_join puti cr thread_free
+  0
+end
+```
+
+```output
+75025
+```
+
+The error is at the promise, with the way that goes deepest and what each word on it adds:
+
+```text
+error[max-stack-broken]: 'handler' promises max-stack 40, but can take 88 bytes of the native stack:
+  handler 16 -> deep 8 -> puti 64
+```
+
+`l2 stack-depth FILE` prints the same for a whole program (see [the tools](../tools.md#how-deep-the-stacks-go)).
+
+**What is counted.** How far each stack goes below where it was when the word was called:
+a cell of the data stack is 8 bytes, a local (`let`, `with`) and a `for` are on the return stack,
+return addresses and what `:asm` code pushes on the native stack (the word's own return address too). The
+code the optimizer left is read, so a number is that of the build: `-O0` often takes more of the data
+stack, `-O3` more of the native one. Each build checks its own. Every branch counts, also
+one that never runs. The promise adds nothing to the program, but the word is not inlined.
+
+**What cannot be followed** is an error too, `max-stack-unproved`, which names the way to it
+and what to write:
+
+- a word that calls itself: `trust NAME max-nested N`;
+- a call of an address that is not known. One given as `&f` or `q( ... )` in the same way is
+  followed. A trusted word that calls an address needs its effect comment, for how many cells it
+  leaves;
+- a C function (the kernel's clock, which `clock_read` calls, counts as 4096 bytes): `trust cbrt max-stack 16384`. Be generous: the first call of one goes through the
+  dynamic linker, which takes about 2 KB itself;
+- a loop that leaves more on a stack in each round;
+- `:asm` code that sets a stack's pointer to something else.
+
+**Threads and tasks.** `stack-need` gives a little more than the word takes, for the thread's start; it is an
+error when the need cannot be proved. `thread_spawn_sized` rounds up to pages. The stacks of
+a task (async.sl) have a fixed size, which `max-stack data 8192 return 4096 native 32768` covers.
+
+**What is not counted.** A signal handler that runs on the same stack, and the defers of the words outside of the promise
+that a `throw` runs. Nothing is looked at with `--check` or `--no-events`, in an eval and in the REPL,
+nor with `--check-memory`, `--heap-profile` and `--live`, which add code of their own (`stack-need` gives
+256 KB more there).
 
 ## Worked examples
 

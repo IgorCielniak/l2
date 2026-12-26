@@ -63,6 +63,69 @@ leaves the path, a new string, and the open file, which is closed here at once.
 `changed` writes its snapshot with `file_write_atomic`. If the program is stopped in the
 middle, the old snapshot is still whole.
 
+### Try it: a file or a default
+
+<!-- exercise: settings -->
+
+`settings` shall leave the text of the file, as a new string. When the file cannot be read,
+it shall leave a copy of the text "none". So who calls it can always free the result.
+
+```l2 start
+import stdlib.sl
+import fs.sl
+import str.sl
+
+#settings [* | path:str] -> [* | text:str]
+word settings
+  # your code goes here
+end
+```
+
+```l2 tests
+import test.sl
+
+test "a file that is there"
+  "/tmp/learn-" temp_file close ignore let path:str in
+    path "blue\n" file_write ignore
+    path settings let s:str in s "blue\n" assert-str= s str_free end
+    path unlink ignore path str_free
+  end
+end
+
+test "one that is not"
+  "/no/such/file" settings let s:str in s "none" assert-str= s str_free end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `file_read` leaves an address, a length and a flag. With the flag 1 the first two are the
+   string you want, and nothing is left to do.
+2. With the flag 0 two cells are left that are of no use. Drop them, and copy "none" with
+   `str_copy`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import fs.sl
+import str.sl
+
+#settings [* | path:str] -> [* | text:str]
+word settings
+  file_read not if 2drop "none" str_copy end
+end
+```
+
+Worth keeping: a result that is sometimes a new string and sometimes not cannot be freed safely. Copy
+the other one too.
+
+</details>
+
 ## Line by line
 
 A file that is large, or that never ends, is better read in pieces. Open it with
@@ -111,6 +174,217 @@ end
 `O_WRONLY O_CREAT bor O_TRUNC bor` and the mode is the new file's permissions, such as
 `0o644`. Descriptor 0 is standard input: `0 4096 br_new` reads it.
 
+### Try it: the longest line
+
+<!-- exercise: longest -->
+
+`longest` shall leave how many bytes the longest line of a file has. The file is open, the
+reader is there, and both are closed at the end.
+
+```l2 start
+import stdlib.sl
+import fs.sl
+import bufio.sl
+import errno.sl
+
+#longest [* | path:str] -> [* | n:int]
+word longest
+  O_RDONLY 0 open_file ?ret
+  dup 4096 br_new 0
+  let fd reader best in
+    defer reader br_free fd close ignore end
+    # your code goes here
+    best
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "of one, three and fifteen"
+  "/tmp/learn-" temp_file close ignore let path:str in
+    path "one\nthree\nfifteen\nsix\n" file_write ignore
+    path longest 7 assert=
+    path unlink ignore path str_free
+  end
+end
+
+test "of an empty file"
+  "/tmp/learn-" temp_file close ignore let path:str in
+    path longest 0 assert=
+    path unlink ignore path str_free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The loop is the one of `count-lines`: `while reader br_line do ... end 2drop`. In it the
+   line is on the stack, an address and a length.
+2. Only the length counts: `nip`. Then keep the larger one: `best max best!`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import fs.sl
+import bufio.sl
+import errno.sl
+
+#longest [* | path:str] -> [* | n:int]
+word longest
+  O_RDONLY 0 open_file ?ret
+  dup 4096 br_new 0
+  let fd reader best in
+    defer reader br_free fd close ignore end
+    while reader br_line do nip best max best! end 2drop
+    best
+  end
+end
+```
+
+Worth keeping: after `while reader br_line do ... end` two cells are left of the line that did not come.
+`2drop` takes them.
+
+</details>
+
+## Files that are not text
+
+A picture, an archive or a saved game is bytes at fixed places. `format.sl` lets you write down
+what is where, like a struct. From that come the words that write it and read it:
+
+```l2
+import stdlib.sl
+import strbuf.sl
+import format.sl
+
+format Score big                    # its numbers begin with the highest byte
+    field magic bytes 4 = "SCOR"    # always these four
+    field level u8
+    field points u32
+    field name str8                 # a byte with the length, then the text
+end
+
+word main
+    64 strbuf_new let sb in
+        Score.new let s:Score in
+            3 s.level!  12500 s.points!  "Ada" s.name!
+            sb s Score.write 2drop
+            s Score.free
+        end
+        sb strbuf_str let data:str in       # (or what file_read gave)
+            data Score.parse let s:Score in
+                s.name@ write_buf " " write_buf s.points@ puti cr
+                s Score.free
+            end
+            data.ptr data.len 2 - Score.parse 0 == if format_error puts end
+        end
+        sb strbuf_free
+    end
+    0
+end
+```
+
+```output
+Ada 12500
+Score.name: needs 3 bytes at 10, 1 are left
+```
+
+`Score.parse` leaves 0 when the bytes are something else or not all there, and `format_error` says
+where. It never reads past the end, whatever a damaged file says about its lengths.
+[The reference](../reference/stdlib.md#binary-formats-formatsl) has the types: bits, arrays, check
+sums, parts that are there only sometimes.
+
+### Try it: how large is the picture
+
+<!-- exercise: box -->
+
+A `.box` file begins with the text `BOX1`. Then come the width and the height, 16 bits each, the
+highest byte first, and a title. `area` gets the bytes and shall leave width times height, or -1 when it is no
+such file.
+
+```l2 start
+import stdlib.sl
+import format.sl
+
+format Box big
+  field magic bytes 4 = "BOX1"
+  field title str8
+end
+
+#area [*, data:ptr | len:int] -> [* | n:int]
+word area
+  Box.parse let b:Box in
+    0
+    b Box.free
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+# (a blank is the byte 32, "!" is 33, "\n" is 10)
+test "32 times 33"
+  "BOX1\0 \0!\0" area 1056 assert=
+end
+
+test "more than a byte holds"
+  "BOX1\n\0\0a\0 and the picture" area 2560 97 * assert=
+end
+
+test "another file"
+  "PNG1\0 \0!\0" area -1 assert=
+end
+
+test "too short"
+  "BOX1\0 " area -1 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Two more lines in the format, before the title: `field width u16`, and the same for the height.
+2. `b.width@ b.height@ *` is the area.
+3. `b` is 0 when it is no such file. Ask for that first: `b 0 == if -1 ret end`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import format.sl
+
+format Box big
+  field magic bytes 4 = "BOX1"
+  field width u16
+  field height u16
+  field title str8
+end
+
+#area [*, data:ptr | len:int] -> [* | n:int]
+word area
+  Box.parse let b:Box in
+    b 0 == if -1 ret end
+    b.width@ b.height@ *
+    b Box.free
+  end
+end
+```
+
+Worth keeping: describe the bytes, and let the description do the checks. What `parse` left is 0
+or whole.
+
+</details>
+
 ## Paths
 
 These words work on the text of a path and do not touch the disk. `path_join` makes a new
@@ -144,6 +418,76 @@ site/img
 logo
 /a/c/d
 ```
+
+### Try it: another ending
+
+<!-- exercise: with-ext -->
+
+`"site/img/logo.svg" ".png" with-ext` shall leave `site/img/logo.png`, as a new string. There
+is only the comment yet. Write the whole word, and leave nothing else on the heap.
+
+```l2 start
+import stdlib.sl
+import fs.sl
+import str.sl
+
+#with-ext [*, path:str | ext:str] -> [* | new:str]
+```
+
+```l2 tests
+import test.sl
+
+test "svg to png"
+  "site/img/logo.svg" ".png" with-ext let s:str in
+    s "site/img/logo.png" assert-str= s str_free
+  end
+end
+
+test "none to txt"
+  "doc/README" ".txt" with-ext let s:str in
+    s "doc/README.txt" assert-str= s str_free
+  end
+end
+
+test "one new string, no more"
+  halloc_count
+  "a/b.c" ".d" with-ext str_free
+  halloc_count swap - 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `path_dir` and `path_stem` give the parts you want to keep. `path_join` makes a path of
+   them, and `str_cat` puts the ending on.
+2. `path_join` and `str_cat` each make a new string, and you want only the last one. Give the
+   first a name, and free it: `let p:str in p ext str_cat p str_free end`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import fs.sl
+import str.sl
+
+#with-ext [*, path:str | ext:str] -> [* | new:str]
+word with-ext
+  let path:str ext:str in
+    path path_dir path path_stem path_join let p:str in
+      p ext str_cat
+      p str_free
+    end
+  end
+end
+```
+
+Worth keeping: the parts of a path are views. `path_join` makes a new string, and you free it.
+
+</details>
 
 ## Walking a tree
 
@@ -216,6 +560,84 @@ end
 
 Each file that is found is taken out of the map. What is left in the map at the end are
 the deleted files.
+
+### Try it: how many files
+
+<!-- exercise: count-files -->
+
+`count-files` shall leave how many plain files are in a directory and everything below it.
+Directories do not count. The 0 for the sum is on the stack when `walk` begins, and the
+quotation finds it below its own three cells.
+
+```l2 start
+import stdlib.sl
+import fs.sl
+
+#count-files [* | dir:str] -> [* | n:int]
+word count-files
+  let dir:str in
+    0 dir q( drop 2drop ) walk ignore
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "two files and a directory"
+  "l2-learn" mkdtemp ignore let dir:str in
+    dir "sub" path_join let sub:str in
+      sub mkdir_p ignore
+      sub "a" path_join let p:str in p "x" file_write ignore p str_free end
+      sub str_free
+    end
+    dir "b" path_join let p:str in p "x" file_write ignore p str_free end
+    dir count-files 2 assert=
+    dir rm_tree ignore dir str_free
+  end
+end
+
+test "an empty directory"
+  "l2-learn" mkdtemp ignore let dir:str in
+    dir count-files 0 assert=
+    dir rm_tree ignore dir str_free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. In the quotation the stack is: sum, path, length, type. `DT_REG ==` makes a 1 or a 0 of
+   the type. That is what you want to add to the sum.
+2. The path is between them:
+
+   ```
+   DT_REG ==    [*, sum, path, length | 1]
+   nip nip      [*, sum | 1]
+   +            [* | sum]
+   ```
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import fs.sl
+
+#count-files [* | dir:str] -> [* | n:int]
+word count-files
+  let dir:str in
+    0 dir q( DT_REG == nip nip + ) walk ignore
+  end
+end
+```
+
+Worth keeping: what a quotation is to collect can wait on the stack, below what it is given.
+
+</details>
 
 ## The command line
 
@@ -367,6 +789,88 @@ word run-command
   end
 end
 ```
+
+### Try it: what it says
+
+<!-- exercise: said -->
+
+`said` shall run a program with one argument and leave the first line of what it prints, as
+a new string: `"echo" "hello" said` leaves "hello". When the program fails, it shall leave an
+empty one (`"" str_copy`).
+
+```l2 start
+import stdlib.sl
+import str.sl
+import process.sl
+
+#said [*, program:str | arg:str] -> [* | line:str]
+word said
+  let program:str arg:str in
+    program cmd_new arg cmd_arg let cmd in
+      defer cmd cmd_free end
+      cmd cmd_output let out:str code in
+        defer out str_free end
+        # your code goes here
+        "" str_copy
+      end
+    end
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "echo"
+  "echo" "hello" said let s:str in s "hello" assert-str= s str_free end
+end
+
+test "only the first line"
+  "printf" "one\\ntwo\\n" said let s:str in s "one" assert-str= s str_free end
+end
+
+test "a program that fails"
+  "cat" "/no/such/file" said let s:str in s "" assert-str= s str_free end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `code` is 0 when all went well. In the other case the empty string is right already, so an
+   `if ... else ... end` around it is what you need.
+2. `out '\n' str_cut` leaves what is before the line's end, what is after it, and a flag.
+   Drop three cells, and copy the rest with `str_copy`: `out` is freed when the word ends.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import process.sl
+
+#said [*, program:str | arg:str] -> [* | line:str]
+word said
+  let program:str arg:str in
+    program cmd_new arg cmd_arg let cmd in
+      defer cmd cmd_free end
+      cmd cmd_output let out:str code in
+        defer out str_free end
+        code 0 == if out '\n' str_cut drop 2drop str_copy
+        else "" str_copy
+        end
+      end
+    end
+  end
+end
+```
+
+Worth keeping: look at a program's exit code before you believe what it printed.
+
+</details>
 
 ## The whole program at work
 

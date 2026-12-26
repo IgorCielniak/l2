@@ -5,6 +5,7 @@
 - [What is a failure](#what-is-a-failure)
 - [How it searches](#how-it-searches)
 - [Two words that must do the same](#two-words-that-must-do-the-same)
+  - [The globals](#the-globals)
 - [Keeping a failure as a test](#keeping-a-failure-as-a-test)
 - [Words that change files or start programs](#words-that-change-files-or-start-programs)
 - [Options](#options)
@@ -159,6 +160,48 @@ blanks: n = 1
 An address of a block the words made is compared as "an address" when its kind does not
 say what is there.
 
+A pair that must always do the same can be written into the source as a
+[law](laws.md): `law OLD => NEW`. The compiler then uses it too, and
+`l2 fuzz --laws FILE.sl` and `l2 test` test it.
+
+### The globals
+
+What the words leave in the program's globals (`global`, `sized_global`, the other data
+and bss its files and modules reserve) is compared too, and what the program can read again
+of its thread's cells: `rand`'s state, the last error of json.sl and regex.sl, `bw_stdout`'s
+buffer. Every run of either word starts from the same state, the one the program has before
+`main`.
+
+```console
+two: does not do what one does
+one: n = 0
+    global hits = 1
+two: n = 0
+    global hits = 2
+```
+
+A global with the address of a block from the heap is the same when the blocks are: as
+big, and with the same bytes, addresses in them followed the same way. Two literals are
+the same when their text is.
+
+Some globals change by themselves: one that holds the time, say. When a global differs, both
+words run three times more, and it counts only when the first word leaves the same each
+time. Else it is left out from then on, and the end of the output says so:
+
+```console
+keep and keep2: no difference found
+  globals written and compared: `last`, `last_n`, `tab`
+  left out: `when` (not the same after two runs of the first word)
+```
+
+A global that leads to more than 1 MB of memory is `compared in part`. A global with the
+address of memory from the kernel (`mmap`, `alloc`) is left out: its size is not known.
+
+Not compared, and not told: other scratch memory of the standard library's words, data
+in an `:asm` word's own section, the working directory, signal handlers, open files, and
+how much memory is allocated (but a leak, with `--leaks`). `main` has not run: a word that
+needs what it sets up fails with every input or does little, for both words.
+
 ## Keeping a failure as a test
 
 With `--save` the failure is written to `tests/fuzz_WORD.sl` (beside the nearest
@@ -193,6 +236,7 @@ away.
 | `--runs N` | at most N runs |
 | `--seed N` | the inputs of the run that printed N |
 | `--save` | the failure as a test |
+| `--laws` | instead of `WORD`: test the [laws](laws.md) of the file, `--time` seconds each (2) |
 | `--all` | go on after a failure; each different one is told once |
 | `--throws-fail` | a throw is a failure |
 | `--leaks` | a leak is a failure |

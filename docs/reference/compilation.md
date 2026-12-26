@@ -258,7 +258,8 @@ warning[warning-repeated]: 19 tokens that are here 3 times: a word `[*, n | a] -
 
 Only code that can be cut out is told: whole blocks, without a `ret`, a `break` of a loop
 around it, a macro, the return stack or a local that is set; of 12 tokens or more, when 14
-or more are saved.
+or more are saved. [`l2 extract --repeated`](../tools.md#repeated-code-made-a-word) and lev's
+`:repeated` make it a word.
 
 A lint of your own is a file `plugins/lint/NAME.sl` in the working directory or an `-I`
 directory. Its `plugin-init` names a word that is given the program's own definitions once
@@ -463,7 +464,9 @@ ways through a word were taken: `stdlib/plugins/fuzz.sl`). In a
 gives the points of the words the program reaches, by number: a line
 `PATH<tab>LINE<tab>WORD` each. `--coverage` is `stdlib/plugins/coverage.sl`: its point
 sets a byte, its start maps `l2cov.out` over the room, and a handler writes the
-`.covmap`. This one counts how often each line runs:
+`.covmap`. (The code itself a `program.emitted` handler reads with `ct-program-code
+[*] -> [*, addr | len]`, as `stdlib/plugins/stack-depth.sl` does.) This one counts how often each
+line runs:
 
 ```sl
 # lines.sl: l2s -p ./lines.sl program.sl -o program; the counts are in lines.out,

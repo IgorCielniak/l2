@@ -170,6 +170,26 @@
       "end"
     ]
   },
+  "grammar": {
+    "prefix": "grammar",
+    "body": [
+      "grammar ${1:Name}",
+      "    skip [' '\\t\\n]*",
+      "    rule ${2:start} -> ${3:int} = $0",
+      "end"
+    ],
+    "description": "A parser made from a grammar (peg.sl)"
+  },
+  "format": {
+    "prefix": "format",
+    "body": [
+      "format ${1:Name} ${2|big,little|}",
+      "    field ${3:size} ${4:u32}",
+      "    $0",
+      "end"
+    ],
+    "description": "A binary format, and the words that read and write it (format.sl)"
+  },
   "template": {
     "prefix": "template",
     "body": [

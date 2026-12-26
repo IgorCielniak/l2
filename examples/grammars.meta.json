@@ -1,0 +1,4 @@
+{
+  "description": "peg.sl: parsers made from grammars in the source: arithmetic with operator precedence, INI with an action for each entry, a subset of JSON as a tree; errors with line, column and what was expected",
+  "run_example": true
+}

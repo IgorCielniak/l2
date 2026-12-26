@@ -292,11 +292,10 @@ inline word v4f_make _v4f_two -rot _v4f_two as v4f end
 # The 32 bits of lane i, and whatever is above them.
 inline word _v4f_bits dup 2 band if nip else rot drop end 1 band 32 * swap as int swap shr end
 
-#_v4f_put [*, v:v4f, bits:int | i:int] -> [* | w:v4f]
-# v with lane i those 32 bits.
-word _v4f_put
-    let v:v4f bits i in
-        v as _cells
+#__lane_put [*, hi:int, lo:int, bits:int | i:int] -> [*, hi2:int | lo2:int]
+# A vector's two cells with lane i (of four) those 32 bits.
+inline word __lane_put
+    let bits i in
         let hi lo in
             i 2 band if hi else lo end
             let c in
@@ -305,6 +304,15 @@ word _v4f_put
             end
             let n in i 2 band if n lo else hi n end end
         end
+    end
+end
+
+#_v4f_put [*, v:v4f, bits:int | i:int] -> [* | w:v4f]
+# v with lane i those 32 bits.
+word _v4f_put
+    let v:v4f bits i in
+        v as _cells
+        bits i __lane_put
         as v4f
     end
 end
@@ -506,14 +514,7 @@ inline word _v4i_bits dup 2 band if nip else rot drop end 1 band 32 * swap as in
 word _v4i_put
     let v:v4i bits i in
         v as _cells
-        let hi lo in
-            i 2 band if hi else lo end
-            let c in
-                i 1 band if c 0xffffffff band bits 32 shl bor
-                else c 0xffffffff bnot band bits 0xffffffff band bor end
-            end
-            let n in i 2 band if n lo else hi n end end
-        end
+        bits i __lane_put
         as v4i
     end
 end

@@ -1,0 +1,28 @@
+shop on localhost:8080, log level info
+  feature search
+  feature cart
+  user 1. Ada (admin)
+  user 2. Bo <bo@example.org>
+{
+  "name": "shop",
+  "log level": "info",
+  "server": {
+    "host": "localhost",
+    "port": 9000,
+    "timeout": 2.5,
+    "workers": 4
+  },
+  "features": ["search", "cart"],
+  "users": [
+    {
+      "id": 1,
+      "name": "Ada",
+      "admin": true
+    },
+    {
+      "id": 2,
+      "name": "Bo",
+      "mail": "bo@example.org"
+    }
+  ]
+}

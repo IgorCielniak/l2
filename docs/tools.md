@@ -1,8 +1,10 @@
 # The tools
 
 - [The `l2` command](#the-l2-command)
+- [Learning L2, step by step](#learning-l2-step-by-step)
 - [Dependencies](#dependencies)
 - [Merging by definitions](#merging-by-definitions)
+- [Repeated code made a word](#repeated-code-made-a-word)
 - [The REPL](#the-repl)
 - [Changing a program while it runs](#changing-a-program-while-it-runs)
 - [The debugger, `l2db`](#the-debugger-l2db)
@@ -13,8 +15,10 @@
 
 ## The `l2` command
 
-`l2` is one command for all the tools (`l2 --help`). In the repository it is `./l2`. It
-builds and runs with `l2s` (`--compiler PATH` names another compiler):
+`l2` is one command for all the tools (`l2 --help` lists them; `l2 help COMMAND` or
+`l2 COMMAND --help` tells more about one, `l2 help options` about the compiler's options). In
+the repository it is `./l2`. It builds and runs with `l2s` (`--compiler PATH` names another
+compiler):
 
 | Command | Does |
 |---|---|
@@ -24,19 +28,131 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
+| `l2 stack-depth [OPTIONS] [FILE [WORD]]` | how much of its three stacks a program takes ([below](#how-deep-the-stacks-go)) |
 | `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
+| `l2 bisect GOOD [BAD] -- COMMAND` | the commit that broke a command or made a program slower ([below](#the-commit-that-broke-it)) |
+| `l2 extract --repeated FILE [N NAME]` | the code that is in FILE several times; number N of it made a word, and the program shown to do the same (below) |
 | `l2 find PATTERN [FILE\|DIR]...`, `l2 rewrite PATTERN REPLACEMENT [FILE\|DIR]...` | search, and search and replace, by structure ([below](#search-and-replace-by-structure)) |
 | `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
-| `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
+| `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`) and test its [laws](reference/laws.md); create a project |
 | `l2 fuzz [FILE] WORD`, `l2 fuzz --same OLD NEW [FILE]` | inputs that make a word fail, from the kinds in its effect comment; inputs for which two words differ; see [Fuzzing](reference/fuzz.md) |
+| `l2 fuzz --laws [FILE]` | test the rewrite rules (`law LEFT => RIGHT`) of a program; see [Laws](reference/laws.md) |
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
 | `l2 live [PID FILE]` | the running programs built with `--live`; FILE's words into one ([below](#changing-a-program-while-it-runs)) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
+| `l2 learn [LESSON]` | the tutorials with exercises, in the editor, results as you type ([below](#learning-l2-step-by-step)) |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
 | `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
+| `l2 upgrade [--check] [--rollback]` | a newer version of the installation ([below](#installing-and-upgrading)) |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
 
 A file that begins with `#!/usr/bin/env -S l2 run` can be run like a shell script.
+
+## Learning L2, step by step
+
+`l2 learn` teaches L2 with exercises. Its lessons are the [tutorials](README.md#learning-l2),
+in their order, and it goes on where you stopped. `l2 learn strings` opens a lesson,
+`l2 learn strings/tail` one exercise.
+
+It runs in [lev](#lev-the-editor). On one side is a part of the tutorial and the task, on the
+other a small program with something missing or wrong, and its tests below it. Write. After
+each pause the tests run, and each says at its line what it got. When all are green, the
+exercise is done, and Enter opens the next one. The page then shows a line worth keeping,
+and how one usually writes it, when you wrote it in another way. A program that crashes or
+never ends is stopped after 2 seconds of work (a slow or busy computer does not count), and
+the page says in plain words what happened.
+
+| Key | Command | Does |
+|---|---|---|
+| `gh` | `:learn hint` | a hint, one more each time; after the last one a solution |
+| `]e`, `[e` | `:learn next`, `:learn prev` | the next exercise (this one is left out for now), the one before |
+| | `:learn reset` | the program as it was at the start (`u` takes that back) |
+| | `:learn solution` | the hints and a solution at once |
+| | `:learn page` | the whole tutorial, at the exercise |
+| | `:learn try` | an empty program to try things in, with its results |
+| | `:learn`, `:learn list` | the list of the lessons and what is done |
+
+What you write stays in `~/.local/share/l2-learn` (`$XDG_DATA_HOME/l2-learn`), a file for each
+exercise, and so does what is done, in the file `progress`. Nothing is sent anywhere.
+
+`l2 learn --plain` does without lev. It prints the task and names the file. Edit it in any
+editor; each time you save it, the tests run and you see which are green. Enter goes on, `h`
+gives a hint, `s` a solution, `n` and `b` go to the next exercise and the one before, `r`
+resets, `t` shows the task again, `l` the list, and `q` ends it. `l2 learn --list` prints the
+lessons, `l2 learn --check` checks what you wrote so far, `l2 learn --reset LESSON/EXERCISE`
+puts an exercise back.
+
+A tutorial and its lesson are the same file. An exercise is a `### Try it:` section of the
+page; the head of `libs/l2learn.sl` shows how one is written. `l2 learn --verify` checks that
+each has its hints, that its start fails and that its solution passes. With `--docs DIR` (or
+`$L2_LEARN_DOCS`) the lessons are your own: `DIR/README.md` links to `(tutorials/NAME.md)`
+in their order.
+
+## How deep the stacks go
+
+`l2 stack-depth FILE` compiles the program and reads its code: how many bytes main, and each word
+started as a thread or a task, can take of each stack, the words that add the most, and the
+deepest way:
+
+```
+$ l2 stack-depth app.sl
+main:
+  data    64 bytes: main 48, map_alloc 48
+          main 48 -> _thread_spawn_flags -32 -> map_alloc 48
+  return  104 bytes: _thread_spawn_flags 104
+          main -> _thread_spawn_flags 104
+  native  216 bytes: _oom_die 192, main 8, _thread_spawn_flags 8
+          main 16 -> _thread_spawn_flags 8 -> map_alloc -> mem.sl:__alloc_failed -> _oom_die 192
+work (started as a thread or a task):
+  data    0 bytes
+  return  16 bytes: work 16
+          work 16
+  native  80 bytes: puti 64, work 8
+          work 16 -> puti 64
+```
+
+A number below 0: the word takes cells before it goes on. `l2 stack-depth FILE WORD` is for one word.
+What cannot be followed (a call of an address, a C function, a word that calls itself) is listed below
+the numbers, which then are of the rest. The numbers are those of the build, so give the options the program is
+built with (`l2 stack-depth -O3 app.sl`). `trust` lines of
+[max_stack.sl](reference/modifiers.md#promises-about-the-stacks-max_stacksl), which makes such a
+number a promise, count. The command is a plugin: `l2s -p stack-depth=WORD app.sl --no-artifact`.
+
+## Installing and upgrading
+
+`./build.sh install PREFIX=DIR` (`/usr/local` without one) puts `l2` and `l2s` in `DIR/bin`, the
+library in `DIR/lib`, the manual in `DIR/share/man`, and the rest (the stdlib, the tools, these
+texts) in `DIR/share/l2`; `./build.sh uninstall PREFIX=DIR` removes all of it. `SHARE=DIR/lib/l2`
+is another place for the rest, two directories below the prefix.
+
+`l2 upgrade` gets a newer version from the git repository the installation was built from:
+
+```
+$ l2 upgrade
+asking https://example.org/l2.git ...
+installed: ca58491  2026-12-26  first
+newest:    9885b60  2026-12-28  second
+
+What is new (CHANGELOG.md):
+  - two: a new word
+
+Build and install it? [y/N] y
+...
+l2 9885b60c02de is installed; the version before is kept (l2 upgrade --rollback)
+```
+
+It builds the new version in `~/.cache/l2/upgrade`, compiles and runs a program with it, and only
+then exchanges it with the old one, each part by one rename. When the build or the program fails the
+old version stays. `l2 upgrade --rollback` puts the version before back (and once more: the newer
+one). `--check` only shows what would change, `--to REV` takes a certain commit or tag, `--from URL`
+another repository. Nothing asks the repository unless you run the command, and only git talks to it.
+
+`./build.sh deb` writes a Debian package, `build/pkg/l2_VERSION_amd64.deb`, and `./build.sh arch` a
+`PKGBUILD` with its source file in `build/pkg/arch` (`makepkg -si` there builds and installs it;
+with `URL=GIT_URL` it takes the source from there). `MAINTAINER='NAME <MAIL>'` is who they name. No
+tool of the system they are for is needed, and the same commit gives the same `.deb` byte for byte.
+A package keeps the tree in `/usr/lib/l2`; `apt remove l2` or `pacman -R l2` removes it, and
+`l2 upgrade` leaves it to them. The version is `0.r` with the number of commits, and the commit.
 
 ## Dependencies
 
@@ -93,6 +209,102 @@ git's. A name defined twice after the merge is told and is a conflict.
 
 The driver can be used alone: `l2 merge -p BASE OURS THEIRS` prints the merge; without `-p` it
 is written into OURS. The exit status is 1 with conflicts, more than 128 when it failed.
+
+## The commit that broke it
+
+`l2 bisect GOOD [BAD] -- COMMAND` finds the first commit after GOOD at which COMMAND fails (BAD
+is `HEAD` when it is left out). It is `git bisect` in a worktree of its own in `~/.cache/l2/bisect`:
+your files, your index and your branch stay as they are, and the worktree is taken away at the
+end, also after Ctrl-C.
+
+```
+$ l2 bisect v1 -- build/app --selftest
+11 commits to look at, about 4 steps
+good  3e6e565460  change 1
+bad   5a9c357326  change 12
+      exit status 1
+skip  4e670600fe  change 6
+      does not build: error[emission-unknown-word]: unknown word 'half'
+...
+7e35500194c1 is the first bad commit
+```
+
+Each commit is built first: with `l2 build` where there is a `project.sl` or a `build.sl`, with
+`--build 'LINE'`, or not at all (`--no-build`). A commit that does not build, or where the command
+exits with 125, is skipped. A COMMAND of one argument with spaces is a shell's line.
+
+What decides can also be the speed:
+
+| Option | Bad is |
+|---|---|
+| `--time GOOD [BAD] -- COMMAND` | COMMAND slower than at GOOD |
+| `--bench FILE.sl GOOD [BAD]` | FILE, as it is now, slower when it is built at that commit (with the libraries it imports from there); `--flags=-O3` for the compiler |
+| `--test PATTERN GOOD [BAD]` | in the L2 repository: a test of the corpus, or a suite (`test_NAME:PATTERN`), that fails |
+
+GOOD and BAD are compared first. Runs of the two take turns, and the CPU times of each pair are
+compared until the error is small; a commit is bad when it is slower by more than half of what BAD
+is. When BAD is less than 3 % slower (`--threshold`), or the runs vary too much to tell, it says so
+and stops. Where the kernel lets a program count its instructions (`kernel.perf_event_paranoid`
+at 2 or less), those decide when they show the difference too. A `--bench` program that is byte for
+byte one it has measured is not run again. At the end it says how much of the difference the
+commit found is.
+
+In the L2 repository a step is built with `./build.sh`; `--bench` builds only the compiler, from
+its seed.
+
+## Repeated code made a word
+
+`l2 extract --repeated FILE` lists the code that is in FILE several times and would make
+the program shorter as a word (the lint [`repeated`](reference/compilation.md)). With a
+number and a name it shows the change, and says whether the words it touches do what they
+did:
+
+```
+$ l2 extract --repeated shop.sl
+1. 21 tokens that are here 3 times: a word `[*, x | y] -> [* | y]` saves 25
+     shop.sl:6:18  x y > if x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end else 0 end
+     shop.sl:13:9
+     shop.sl:24:9
+$ l2 extract --repeated shop.sl 1 cost
+3 places in shop.sl
+
++ #cost [*, x:int | y:int] -> [* | x2:int]
++ word cost
+...
+-         x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end 7 +
++         x y cost 7 +
+...
+
+same code: area, price, third compile to what they were, with cost inlined
+```
+
+Nothing is written without `--write`. Code that is all of the body of a word there is
+becomes a call of that word, without a name. `l2 extract FILE LINES NAME` does the same for
+any code of FILE (`12`, `12-15`, or `12:5-14:20` with columns). Only FILE is changed: what
+is alike in the files it imports is counted, since a word can be used only where its file
+is imported.
+
+The answers, for each word that changed:
+
+- **same code**: both texts were compiled with `-O3` (then `-O1`), the new word inlined, and
+  the word's assembly is the same. So is what it does, for every input.
+- **no difference found**: the code is another, and [`l2 fuzz --same`](reference/fuzz.md)
+  gave the word and its old text the same inputs for a few seconds (`--time S`, all words
+  together). They left the same values, memory, output and globals. A global that cannot be
+  compared, since it changes by itself, is named.
+- **different**: they do not do the same; an input that shows it is printed, and `--write`
+  writes nothing.
+- **not checked**, and why: a plain `ptr` among the inputs, a word that writes files or
+  starts programs, one that fails with every input the fuzzer can make, or a file that
+  does not compile by itself (`--program FILE` names the program that imports it).
+
+A call takes a little time where the code was before. `--inline` makes the new word
+`inline`, and the program is as fast as it was.
+
+`l2 extract --check OLD NEW` gives the answers for any two texts of a file, however they
+came to differ (`--at FILE`: what they import is found from there). The exit status is 0
+when all is as before, 1 when a word does something else, 2 when that could not be checked
+for each word.
 
 ## Search and replace by structure
 
@@ -435,6 +647,64 @@ nothing, and a program can allow it for itself with
 
 A process the program forks runs on without the debugger.
 
+### Going back
+
+`record` keeps what the program does from here on, so that one can go back in it; before
+`run` it is each run from its start, and `record at PLACE` begins when the program comes to
+a word or a line, so what is before runs at full speed. The program goes on as usual, to a
+breakpoint, its end or a crash, and from there:
+
+| Command | |
+|---|---|
+| `rstep`, `rnext` | the line before, into the words called or over them; `rstepi` an instruction |
+| `rfinish` | where the word was called |
+| `rcontinue` | the last breakpoint (its condition holds then), or the recording's start |
+| `last-write EXPR` | where it was written last: a local, a global, `p.x`, an address |
+| `goto N`, `goto start`, `goto end` | a place shown before (`history` lists them), the start, the present |
+
+```
+$ l2 db crash.sl
+(l2db) record
+Recording starts when the program does
+(l2db) run
+Program received SIGSEGV
+Node.val@
+(l2db) last-write g_head
+g_head is written here
+(past 2) drop-last at crash.sl:18
+18              0 g_head!
+(l2db) locals
+n = Node(next: 0, val: 0)
+```
+
+`(past N)` marks each stop in the past. Everything shown there, locals, stacks, memory,
+`where`, is what it was then, and nothing can be changed. `step`, `next`, `continue` and the
+others go forward in the recording, to the present at most; the next `continue` there runs
+the program on. A value written, or a breakpoint met, millions of times is looked for from
+the end, in some seconds; Ctrl-C ends a search.
+
+It works by copies of the program (a forked process each, made now and then) and a log of
+what each system call gave: a place is come to by running a copy up to it. So system calls
+are not made again: files, the network, the clock, random numbers and memory maps are in the
+past what they were, and nothing is written or printed a second time. That has its limits:
+
+- One thread. The program is held where it starts a second one, takes another program's
+  place (`exec`) or shares memory it can write with others (`MAP_SHARED`): the recording ends
+  there. One can go back from that place; `continue` then runs the program on without it.
+  Children it starts are not recorded, what they write into its pipes is.
+- Each system call takes some 30 to 80 µs more; calculations run at full speed.
+- The copies and the log take up to 512 MB (`record limit MB`). Over that copies are
+  given up, which makes going back slower, and at last the oldest part of the recording,
+  which is said. With little memory left in the machine no more copies are made.
+- A program stopped by a signal or by Ctrl-C in a long calculation without system calls: the
+  part between the last system call and there may have to be left out, which is said too.
+- Code that reads the processor itself (`cpuid`, `rdrand`) must get the same answer again;
+  `rdtsc` and the C library's clocks, which make no system call, are taken care of.
+- Not a program attached to: start it with l2db.
+- When a replay does not come out as it was, l2db says so instead of showing something else.
+
+### For editors
+
 `l2db --control IN,OUT PROGRAM [ARGS...]` is for an editor (lev's debugging uses it):
 commands, a line `ID COMMAND` each, come on the descriptor IN, and each is answered on
 OUT by a line of JSON with what it says, the breakpoint it made, or where the program
@@ -588,7 +858,7 @@ to a command's. Its keys are vi's:
   terminal is given back however lev ends.
 
 L2 files are highlighted (comments, strings, numbers, keywords, the names being
-defined, effect comments), and lev knows them as `l2 lsp` does (`libs/l2lsp.sl`'s
+defined, effect comments), and lev knows them as `l2 lsp` does (`libs/l2source.sl`'s
 analysis of the file and its imports):
 
 - under the windows, the stack after the token at the cursor, as `l2 stack`
@@ -694,6 +964,13 @@ stops at the breakpoints, or in `main` when there are none. At a stop:
   again when the text changed), Shift-F5 ends it. `:dbg CMD` does the same and more:
   `:dbg print p.x@ 2 *`, `:dbg watch EXPR`, `:dbg frame 1`, and `l2db`'s other commands.
 
+To [go back](#going-back), Shift-F7 records the program from where it is stopped. Then
+Ctrl-F10, Ctrl-F11 and Ctrl-F12 go to the line before, into the words called and to where
+the word was called, F7 to the breakpoint before, and Shift-F8 to the line that last wrote
+the name under the cursor (`p.x` too). In the panel `N S F C` do the same, `W` on a local
+or a watched expression goes to who wrote it, and `R` records. The line is marked `◀` in
+the past and the panel says `IN THE PAST`; the usual keys go forward again.
+
 A fault is said with its place (`SIGSEGV in bad  prog.sl:5`), and so is the program's
 end. The marks move with the text, also while the program runs with the text it was built
 from, and `:mksession` keeps the breakpoints and the watched expressions. `:breaks` lists
@@ -728,8 +1005,39 @@ test expected and got, or a short error (`!! unknown word 'x'`). A word that tak
 asks for them; `:live 3 4 add` sets any expression at the cursor's line. The text is as it
 is in the window, written or not. Only what is marked runs (a word that writes files
 writes them at every pause), each run in a process of its own with 2 seconds and 1 GB at
-most (`:live limit MS MB`), ended when the text changes; no mark is kept when lev ends.
+most (`:live limit MS MB`), ended when the text changes; no mark is kept when lev ends. The
+seconds are CPU time, so a busy machine stops nothing; a run that waits has five times as
+long, and a test with `@timeout` its own limit. Compiling has 20 seconds of CPU time. What
+takes more than a second says so at the line (`.. still compiling ...`).
 `:live list` shows the marks, `:live off` takes them away.
+
+**Lessons.** `:learn` lists the [lessons with exercises](#learning-l2-step-by-step) and opens
+them.
+
+**Binary files.** `:hex FILE` shows a file's bytes in hex and as text, whatever its size: only
+what is shown is read, and nothing is changed. `h j k l`, `Ctrl-F`, `gg` and `G` move as in a
+text, `:hex +0x1f0` goes to a byte, and the line below the text says what numbers the bytes
+there are. `:hex FILE FORMAT` reads the file as a format described with
+[format.sl](reference/stdlib.md#binary-formats-formatsl): each field has a colour, and a line
+in a listing beside the bytes with its value. The cursor in one takes the other along; `w` and
+`b` go to the next field and the one before, `q` closes it.
+
+```
+00000000  89 50 4e 47 0d 0a 1a 0a  00 00 00 0d 49 48 44 52  |.PNG........IHDR| │magic: <89504e470d0a1a0a>
+00000010  00 00 00 02 00 00 00 01  08 02 00 00 00 7b 40 e8  |.............{@.| │chunks [3]
+00000020  dd 00 00 00 02 74 45 58  74 61 62 33 79 84 1e 00  |.....tEXtab3y...| │  [0] PngChunk
+00000030  00 00 00 49 45 4e 44 ae  42 60 82                 |...IEND.B`.|      │    size: 13
+ [hex] a.png                                                         2:11  All │ [PngFile]
+0x10  width: 2  (4 bytes at 0x10)
+```
+
+lev has `ElfFile`, `PngFile`, `GzipHead`, `ZipFile`, `DnsMessage` and their parts (`:hex FILE`
+says when a file begins like one). Any other format comes from an L2 file that is open, or
+from the one named: `:hex FILE FORMAT SOURCE.sl`; a small program is built from it to read the
+file. A damaged file is shown as far as it can be read, with what is wrong and where. At most
+20000 fields are listed. No `:w` writes from this view, as its text is not the file's bytes.
+Of lev's other views (the help, lists, a directory, a diff, the debugger's panel, a terminal)
+`:w FILE` writes a copy of the text, but never over a file that is open in lev.
 
 **Search and replace by structure.** `:rewrite 'dup 0 ==' '0=?'` looks for a pattern of tokens
 in the project's files, as [`l2 rewrite`](#search-and-replace-by-structure) does (or in the
@@ -769,6 +1077,16 @@ the file, their number and lines are shown: `y` replaces them too, `n` does not,
 changes nothing. What cannot be a word of its own is not changed, and the message says why:
 a part of a block, a `break` or `ret` out of the selection's middle, `r@` of a loop outside
 it, a `defer`.
+
+**Repeated code.** `:repeated` puts the code that is in the file several times on the
+quickfix list (`:cn` `:cp` `:copen`; `:repeated!`: that of the files it imports too), and
+`gR` at one of them lists its places. `gX` makes it a word: the name is asked for
+(`:repeated NAME`; with `!` the word is `inline`), and all places in the file are
+replaced, one step for `u`. Code that is the body of a word there is becomes a call of it.
+Places in other files are counted and left alone. Then the changed words are compared with
+what they were, [as `l2 extract` does](#repeated-code-made-a-word), while you go on: the
+answer is the message, and `:same` shows it for each word. After an `:extract`, `:same`
+starts that comparison.
 
 lev is scripted in L2. It is built with l2s's eval (`build/libl2.a`) and its word
 table, so eval'd code calls the editor's own words natively. On a terminal it
@@ -810,5 +1128,7 @@ screen: tools/l2tests/test_lev.sl tests it so.
 ## Other editors
 
 `l2 editor vim` (or `nvim`, `emacs`, `vscode`, `helix`) installs L2 support in that
-editor, with the language server; nothing is downloaded. The files are in
+editor, with the language server; nothing is downloaded. The server takes `-W NAME` to turn
+a lint on: with `l2 lsp -W repeated` code that is there several times is a warning with its
+other places, and a quick fix makes it a word. The files are in
 [editors/](../editors/), and all of them indent as `l2 fmt`.

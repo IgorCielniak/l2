@@ -86,6 +86,10 @@ test "a stop: the line, the values, the panel; next, step, finish, the callers, 
     "^Wl" ctl keys "/  main\r\r" keys "▶21         p 40 look puti cr" wait-screen
     screen "> main  p.sl:21" assert-contains
     screen "n = 40" assert-not-contains
+    # (the panel is no file's: the program's text is not written over)
+    ":w\r" keys "not a file's buffer" wait-screen
+    ":w! p.sl\r" keys "p.sl is open here" wait-screen
+    ":wq! p.sl\r" keys settle "p.sl" read-scratch PROG assert-str=
     # the panel's keys: d on the breakpoint, f
     "/  p.sl:8\rd" keys "● 8" wait-gone
     "f" keys "DATA STACK  1" wait-screen
@@ -97,6 +101,43 @@ test "a stop: the line, the values, the panel; next, step, finish, the callers, 
     "r" keys "▶19" wait-screen
     ":dbg stop\r" keys "debugging ended" wait-screen
     screen "CALLS" assert-not-contains
+    lev-quit
+end
+
+test "recorded: back by key, who wrote the value, the past shown as such, forward to the present"
+    PROG 44 130 debugged
+    "8Ggb:debug\r" keys "breakpoint: look  p.sl:8" wait-screen
+    # (nothing recorded yet)
+    "\e[18~" keys "nothing is recorded" wait-screen
+    # Shift-F7
+    "\e[18;2~" keys "recorded: C N S F back" wait-screen
+    "\e[15~" keys "i n +  i = 1  n = 40" wait-screen
+    "\e[15~" keys "i n +  i = 2  n = 40" wait-screen
+    screen "◀" assert-not-contains
+    # F7: the breakpoint before
+    "\e[18~" keys "◀ 8             i n +  i = 1  n = 40" wait-screen
+    screen "IN THE PAST" assert-contains
+    screen "p = Pt(x: 40, y: 0)" assert-contains
+    # Ctrl-F10: a line back
+    "\e[21;5~" keys "◀12" wait-screen
+    "\e[21;5~" keys "◀11" wait-screen
+    "\e[21;5~" keys "◀10" wait-screen
+    screen "sum = 40" assert-contains
+    # Shift-F8 on p.x@: who wrote it
+    "\e[15~" keys "◀ 8             i n +  i = 1" wait-screen
+    "13G$\e[19;2~" keys "p.x is written here: look  p.sl:10" wait-screen
+    screen "p = Pt(x: 0, y: 0)" assert-contains
+    # the panel's keys: C to the breakpoint before, c forward, to the present
+    "^Wl" ctl keys "C" keys "◀ 8             i n +  i = 0" wait-screen
+    ":nobreak!\rc" keys "The present" wait-screen
+    "IN THE PAST" wait-gone
+    screen "▶ 8             i n +  i = 2" assert-contains
+    # a watched expression's
+    ":dbg watch p.x@\r" keys "p.x@ = 41" wait-screen
+    "/  p.x@ =\rW" keys "◀10                 sum p.x!  sum = 41" wait-screen
+    ":dbg goto end\r" keys "▶ 8" wait-screen
+    ":dbg record off\r" keys "recorded: C N S F" wait-gone
+    ":dbg stop\r" keys "debugging ended" wait-screen
     lev-quit
 end
 

@@ -188,6 +188,10 @@ directive's SourceOrigin at key `source-origin`.
   The same, and a return address tells the word and the source line of its
   call: the program has its lines, no word is copied into its callers and
   no last call is a jump. In a plugin's plugin-init.
+- `ct-program-code` `[*] -> [*, addr | len]`\
+  The assembly of the program's words, as the optimizer left it and without
+  those nothing uses; `_start` and the data are not in it. In a handler of
+  `program.emitted`; the text is good until the handler returns.
 - `ct-program-point-code` `[*, code | size] -> [*]`\
   CODE, assembly in which `%` is the point's number, is written at each
   source line of the program's words, with SIZE bytes of room a point
@@ -561,7 +565,9 @@ A rewrite rule replaces a token sequence matched by a pattern list
 with a replacement list. Reader rules run first on each Token, then
 the token hooks, then grammar rules. (The source stays as it is: to
 change the source itself, once, see
-[`l2 rewrite`](../tools.md#search-and-replace-by-structure).) Eligible rules (enabled, on an
+[`l2 rewrite`](../tools.md#search-and-replace-by-structure); for a
+rule that says two pieces of code do the same, and is tested, see
+[laws](laws.md).) Eligible rules (enabled, on an
 active pipeline, owning pack active) are tried in one fixed order:
 priority descending, then earlier registration. After a rewrite the
 parser retries at the replacement start; consumed input is never

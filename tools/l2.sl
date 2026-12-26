@@ -46,9 +46,11 @@ word usage
     l2 asm [OPTIONS] [FILE]            print the assembly, with source lines (--annotate-asm)
     l2 ir [OPTIONS] [FILE]             print the program's op lists (--emit-ir)
     l2 tokens FILE                     print the file's tokens (--emit-tokens)
-    l2 test [PATH...]                  run the project's tests (tests/*.sl against NAME.expected)
+    l2 test [PATH...]                  run the project's tests (tests/*.sl against NAME.expected),
+                                       and test its laws (law.sl)
     l2 fuzz [FILE] WORD [OPTIONS]      inputs that make WORD fail, from the kinds in its effect
-                                       comment; --same OLD NEW compares two words (--help)
+                                       comment; --same OLD NEW compares two words, --laws tests the
+                                       program's laws (--help)
     l2 new NAME                        create a project in the directory NAME
     l2 add URL [NAME] [--ref REF]      a dependency: a git repository cloned into deps/NAME
                                        (import NAME/FILE.sl), its commit kept in l2.lock
@@ -60,12 +62,20 @@ word usage
                                        inferred effects (l2s --emit-effects); --write adds them
     l2 merge BASE OURS THEIRS          two changed copies of a file merged by their definitions;
                                        --install makes it git's merge of *.sl in this repository
+    l2 bisect GOOD [BAD] -- COMMAND    the commit that broke COMMAND, or made it slower (--time,
+                                       --bench FILE.sl), looked for in a worktree of its own (--help)
+    l2 extract --repeated FILE [N NAME]  the code that is in FILE several times; N of it made a
+                                       word NAME: the diff, and whether the program does the
+                                       same (--write changes FILE; l2 extract --help)
     l2 find PATTERN [FILE|DIR...]      the places a pattern of tokens matches: 'dup 0 ==',
                                        'if $$body end', '$x:int +' (l2 rewrite --help)
     l2 rewrite PATTERN REPLACEMENT [FILE|DIR...]
                                        what replacing them would change, as a diff; --write does it,
                                        -i asks for each place, --check compiles the files
     l2 stack FILE WORD                 the stack after each token of WORD (names from effect comments)
+    l2 stack-depth [OPTIONS] [FILE [WORD]]
+                                       how many bytes of the three stacks the program takes: main,
+                                       each thread's and task's word (or WORD), and what adds the most
     l2 lsp                             the language server (LSP on stdin/stdout) for editors
     l2 editor NAME                     L2 support installed in an editor, with the language
                                        server: vim, nvim, emacs, vscode or helix
@@ -73,6 +83,8 @@ word usage
                                        language and compile-time references (a listing
                                        when not on a terminal; --help lists its options)
     l2 lev [FILE...]                   the editor (modal, as vi; lev --help)
+    l2 learn [LESSON[/EXERCISE]]       lessons with exercises, in lev: the tests run as you type;
+                                       --plain: in any editor, --list: what is done (--help)
     l2 repl [FILE]                     the interactive prompt, with FILE loaded: a source, or a
                                        session :save wrote
     l2 live                            the running programs built with --live
@@ -80,6 +92,10 @@ word usage
     l2 explain CODE                    what a diagnostic code means
     l2 clean                           remove the build directory's artifacts
     l2 version                         print the version
+    l2 upgrade [--check] [--rollback]  a newer version from the git repository this installation
+                                       came from, the one before kept (--help)
+    l2 help COMMAND                    more about a command (as l2 COMMAND --help)
+    l2 help options [OPTION]           the compiler's options: those of build, run, check, db ...
 
 The project is the nearest project.sl in the current directory or a parent:
 an L2 file whose `flags` pragmas hold the build settings (`flags \"-o
@@ -93,6 +109,8 @@ what deps/ lacks.  A file starting with `#!/usr/bin/env -S l2 run` runs as
 a script."
 end
 
+global g_name           # the command given (a string)
+global g_namen
 global g_root           # the tree (a path)
 global g_rootn
 global g_compiler       # the compiler's command line (a string list: the program, then -O3)
@@ -131,9 +149,11 @@ word installed
 end
 
 #l2s-path [*] -> [*, addr | len]
-# selfhost/l2s of the tree, an installed l2s, or one in the PATH.
+# The tree's selfhost/l2s, or an install's l2s beside its stdlib (not the
+# one of another version PREFIX/bin leads to), else one in the PATH.
 word l2s-path
     "selfhost/l2s" root-path 2dup is_file? if ret end
+    2drop "l2s" root-path 2dup is_file? if ret end
     2drop "l2s" installed if ret end
     2drop "selfhost/l2s" root-path
 end
@@ -273,10 +293,18 @@ end
 # Runs the command (stdin, stdout and stderr the driver's): its exit code.
 word run-list command dup cmd_run swap cmd_free end
 
+#compiling [* | sl] -> [* | cmd]
+# The compiler's command: what it says of its options names the driver's.
+word compiling command "L2_COMMAND" g_name @ g_namen @ cmd_env end
+
 #exec-list [* | sl] -> [*]
 # Replaces the driver with the command.
-word exec-list
-    dup command cmd_exec
+word exec-list dup command exec-cmd end
+
+#exec-cmd [*, sl | cmd] -> [*]
+# The same, of a command made from the list.
+word exec-cmd
+    cmd_exec
     swap 0 strlist_get "l2: cannot run " 2swap str_cat ": " str_cat rot neg strerror str_cat fail
 end
 
@@ -371,6 +399,22 @@ global g_rest           # the arguments after it (a string list)
 global g_cwd            # the directory to compile in (the project's), or 0
 global g_cwdn
 
+#options-known [* | args] -> [*]
+# The driver ends when the compiler has not one of the options: it says so.
+# (It reads them in order and stops at the first it has not: after them come
+# two of those, the first of which may be the value of the last option.)
+word options-known
+    let args in
+        args strlist_len 0 == if ret end
+        g_compiler @ da_clone args append "--no-such-option" strlist_push "--no-such-option" strlist_push compiling cmd_capture
+        let oa on ea en code in
+            code 2 == ea en "unknown option" contains? and ea en "--no-such-option" contains? not and if
+                ea en ewrite_buf 2 exit
+            end
+        end
+    end
+end
+
 #source-or-project [* | args] -> [*]
 # The file to compile (the project file when the arguments name none),
 # the options, what follows the file, and the directory to compile in.
@@ -381,7 +425,10 @@ word source-or-project
         let at in
             at 0 < if
                 find-project not if
-                    2drop "l2: no FILE given and no project.sl in this directory or a parent (l2 new NAME makes one)" fail
+                    2drop sl options-known
+                    "l2 " g_name @ g_namen @ str_cat
+                    2dup ": no FILE given and no project.sl in this directory or a parent (" str_cat 2swap str_cat
+                    " --help tells more, l2 new NAME makes a project)" str_cat fail
                 end
                 let pa pn in
                     pa pn g_filen! g_file!
@@ -443,7 +490,7 @@ word build-for-run
                     end
                 end
             end
-            sl @ command g_cwd @ if g_cwd @ g_cwdn @ cmd_cwd end
+            sl @ compiling g_cwd @ if g_cwd @ g_cwdn @ cmd_cwd end
             dup cmd_capture
             let cmd oa on ea en code in
                 cmd cmd_free
@@ -1016,7 +1063,7 @@ word db-ct
             g_compiler @ append g_opts @ append g_rest @ append g_file @ g_filen @ strlist_push
         end
         g_cwd @ if g_cwd @ g_cwdn @ chdir ignore end
-        exec-list 1
+        dup compiling exec-cmd 1
     end
 end
 
@@ -1043,7 +1090,7 @@ word prof-heap
     let args in
         "l2prof" tool not if 2drop 1 ret end
         strlist_new -rot strlist_push
-        args "--attach" strlist_has? args "--help" strlist_has? or if args append run-list ret end
+        args "--attach" strlist_has? if args append run-list ret end
         "--heap" strlist_push strlist_new
         let report rest in
             0
@@ -1101,7 +1148,7 @@ word cmd-compile
     let args extra in
         args compiler-cmd args source-or-project
         g_compiler @ da_clone g_file @ g_filen @ strlist_push extra append g_opts @ append g_rest @ append
-        command g_cwd @ if g_cwd @ g_cwdn @ cmd_cwd end
+        compiling g_cwd @ if g_cwd @ g_cwdn @ cmd_cwd end
         dup cmd_run swap cmd_free
     end
 end
@@ -1155,7 +1202,7 @@ word cmd-build-script
     let args sa sn at in
         at 0 >= if args at sl-remove drop end
         args compiler-cmd
-        g_compiler @ "--build" strlist_push sa sn strlist_push args append command
+        g_compiler @ "--build" strlist_push sa sn strlist_push args append compiling
         dup cmd_exec
         swap cmd_free
         "l2: cannot run " g_compiler @ 0 strlist_get str_cat ": " str_cat
@@ -1188,13 +1235,72 @@ word cmd-fuzz
     end
 end command "fuzz"
 
+#cmd-extract [* | args] -> [* | code]
+# Code made a word (tools/l2extract.sl), with the compiler this driver would
+# take and this driver, whose `fuzz` it uses.
+word cmd-extract
+    let args in
+        args strlist_len 0 == if args "--help" strlist_push args! end
+        args compiler-cmd
+        g_compiler @ 0 strlist_get path_abs let ca cn in
+            strlist_new "--compiler" strlist_push ca cn strlist_push "--l2" strlist_push "/proc/self/exe" realpath ignore strlist_push
+            args append "l2extract" cmd-tool
+        end
+    end
+end command "extract"
+
 #words [*, addr | len] -> [* | sl]
 # The text's words (split at spaces), a new list.
 word words split_ws end
 
+#laws? [* | file:str] -> [* | flag]
+# Whether a file has a law (law.sl) of its own.
+word laws?
+    file_read let a n res in
+        res 0 < if 0 ret end
+        a n "law " starts_with? a n "trusted-law " starts_with? or a n "\nlaw " contains? or a n "\ntrusted-law " contains? or
+        a n str_free
+    end
+end
+
+global g_laws_found
+
+#laws-below [* | dir:str] -> [*]
+# g_laws_found is 1 when a source file in the directory has a law.
+word laws-below
+    let da dn in
+        da dn listdir let dl in
+            dl 0 < if ret end
+            dl dl_len for i in
+                g_laws_found @ if break end
+                dl i dl_name let a n in
+                    a n "." starts_with? a n "build" streq or if continue end
+                    da dn a n path_join let pa pn in
+                        a n ".sl" ends_with? if pa pn laws? if 1 g_laws_found! end
+                        elif pa pn is_dir? if pa pn laws-below end
+                        pa pn str_free
+                    end
+                end
+            end
+            dl dl_free
+        end
+    end
+end
+
+#test-laws [* | file:str] -> [* | failed]
+# Tests the laws of a program: `l2 fuzz --laws`, for a short time.
+word test-laws
+    let pa pn in
+        strlist_new "--laws" strlist_push pa pn strlist_push "--time" strlist_push "1" strlist_push "--runs" strlist_push "3000" strlist_push
+        "--compiler" strlist_push g_compiler @ 0 strlist_get path_abs strlist_push
+        "l2fuzz" cmd-tool 0 !=
+    end
+end
+
 #cmd-test [* | args] -> [* | code]
 # Builds and runs each test (tests/*.sl of the project, or the paths
 # given): its output must be NAME.expected's, else it must exit with 0.
+# The laws of the project, and those of a test file, are tested too.
 # In the L2 repository itself (no arguments, no project), its own suite
 # (./build.sh test's).
 word cmd-test
@@ -1208,32 +1314,33 @@ word cmd-test
         end
         strlist_new
         with files in
-            args @ strlist_len 0 == if
-                find-project if path_dir "tests" path_join else 2drop "tests" str_copy end
-                args @ -rot strlist_push args swap !
-            end
-            0
-            while dup args @ strlist_len < do
-                args @ over strlist_get
-                2dup is_dir? if
-                    files @ -rot test-files files swap !
-                else
-                    files @ -rot str_copy strlist_push files swap !
+            # (without paths: the project's tests, and its laws)
+            "" let ra rn in
+                args @ strlist_len 0 == if
+                    find-project if 2dup rn! ra! path_dir "tests" path_join else 2drop "tests" str_copy end
+                    args @ -rot strlist_push args swap !
+                    rn if ra rn path_dir laws-below end
                 end
-                1 +
-            end
-            drop
-            files @ strlist_len 0 == if "l2 test: no tests found" puts 1 ret end
-            0
-            with failed in
-                0
-                while dup files @ strlist_len < do
-                    files @ over strlist_get run-test if failed failed @ 1 + ! end
-                    1 +
+                args @ strlist_len for i in
+                    args @ i strlist_get
+                    2dup is_dir? if
+                        files @ -rot test-files files swap !
+                    else
+                        files @ -rot str_copy strlist_push files swap !
+                    end
                 end
-                drop
-                files @ strlist_len failed @ - int>str " passed, " str_cat failed @ int>str str_cat " failed" str_cat puts
-                failed @ 0 != if 1 else 0 end
+                files @ strlist_len g_laws_found @ + 0 == if "l2 test: no tests found" puts 1 ret end
+                files @ strlist_len 0 let all failed in
+                    files @ strlist_len for i in
+                        files @ i strlist_get let fa fn in
+                            failed fa fn run-test + failed!
+                            fa fn laws? if all 1 + all! failed fa fn test-laws + failed! end
+                        end
+                    end
+                    g_laws_found @ if all 1 + all! failed ra rn test-laws + failed! end
+                    all failed - int>str " passed, " str_cat failed int>str str_cat " failed" str_cat puts
+                    failed 0 != if 1 else 0 end
+                end
             end
         end
     end
@@ -1377,7 +1484,7 @@ word cmd-flag
     with args fa fn in
         args @ compiler-cmd
         g_compiler @ da_clone fa @ fn @ strlist_push args @ append
-        run-list
+        compiling dup cmd_run swap cmd_free
     end
 end
 
@@ -1716,6 +1823,8 @@ word cmd-tokens "--emit-tokens" words cmd-compile end command "tokens"
 word cmd-fmt "l2fmt" cmd-tool end command "fmt"
 word cmd-docs "l2docs" cmd-tool end command "docs"
 word cmd-merge "l2merge" cmd-tool end command "merge"
+word cmd-bisect "l2bisect" cmd-tool end command "bisect"
+word cmd-upgrade "l2upgrade" cmd-tool end command "upgrade"
 word cmd-find strlist_new "--find" strlist_push swap append "l2rewrite" cmd-tool end command "find"
 
 #cmd-rewrite [* | args] -> [* | code]
@@ -1732,6 +1841,23 @@ word cmd-rewrite
 end command "rewrite"
 
 word cmd-lev "lev" cmd-tool end command "lev"
+#cmd-learn [* | args] -> [* | code]
+# The lessons: in lev, or with an option in the terminal (tools/l2learn.sl).
+word cmd-learn
+    let args in
+        args compiler-cmd
+        g_compiler @ 0 strlist_get path_abs let comp:str in
+            args strlist_foreach
+                "-" starts_with? if strlist_new "--compiler" strlist_push comp strlist_push args append "l2learn" cmd-tool ret end
+            end
+            args " " join let what:str in
+                strlist_new "--compiler" strlist_push comp strlist_push "-c" strlist_push "learn " what str_cat strlist_push
+            end
+            "lev" cmd-tool
+        end
+    end
+end command "learn"
+
 word cmd-editor root l2editor_run end command "editor"
 word cmd-repl "--repl" cmd-flag end command "repl"
 word cmd-explain "--explain" cmd-flag end command "explain"
@@ -1813,6 +1939,21 @@ word cmd-stack
     end
 end command "stack"
 
+#cmd-stack-depth [* | args] -> [* | code]
+# l2 stack-depth [OPTIONS] FILE [WORD]: the build's code looked at, by the
+# plugin stack-depth.sl.
+word cmd-stack-depth
+    let args in
+        args compiler-cmd args source-or-project
+        g_rest @ strlist_len 1 > if "usage: l2 stack-depth [OPTIONS] [FILE [WORD]]" fail end
+        g_compiler @ da_clone g_file @ g_filen @ strlist_push g_opts @ append
+        "--no-artifact" strlist_push "-p" strlist_push
+        g_rest @ strlist_len if "stack-depth=" g_rest @ 0 strlist_get str_cat else "stack-depth" end strlist_push
+        compiling g_cwd @ if g_cwd @ g_cwdn @ cmd_cwd end
+        dup cmd_run swap cmd_free
+    end
+end command "stack-depth"
+
 #cmd-lsp [* | args] -> [* | code]
 word cmd-lsp
     let args in
@@ -1827,10 +1968,127 @@ word cmd-lsp
     end
 end command "lsp"
 
+# ---------------------------------------------------------------------------
+#  Help
+# ---------------------------------------------------------------------------
+
+#help? [*, addr | len] -> [* | flag]
+word help? let a n in a n "--help" streq a n "-h" streq or end end
+
+#one-of? [*, list, list_len, name | name_len] -> [* | flag]
+# Whether the name is one of the list's (names between spaces).
+word one-of? let la ln na nn in " " la ln str_cat " " str_cat " " na nn str_cat " " str_cat contains? end end
+
+#entries [*, cmd | cmd_len] -> [*]
+# What the usage text says of a command.
+word entries
+    "l2 " 2swap str_cat usage lines
+    let ca cn ls in
+        0
+        let of in
+            ls strlist_len for i in
+                ls i strlist_get
+                let a n in
+                    n 0 == if 0 of! end
+                    a n "    l2 " starts_with? if
+                        a 4 + n 4 - ca cn starts_with? n 4 cn + == if 1 else a 4 cn + + c@ 32 == end and of!
+                    end
+                    of if a 4 + n 4 - puts end
+                end
+            end
+        end
+    end
+end
+
+#say-help [*, args, cmd | cmd_len] -> [* | code]
+# l2 help COMMAND, l2 COMMAND --help: the tool's own text where the command is
+# one with options of its own, else what the usage text says of it, and where
+# its options come from.
+word say-help
+    let args ca cn in
+        ca cn "options" streq if strlist_new "--help" strlist_push args append "" cmd-help-flag ret end
+        ca cn command-find
+        let fn found in
+            found not if "l2 help: there is no command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2 ret end
+            "fmt docs merge bisect upgrade find rewrite fuzz extract lev lsp editor" ca cn one-of? if
+                strlist_new "--help" strlist_push fn call ret
+            end
+        end
+        ca cn entries
+        "build run debug db cov prof check lint asm ir tokens stack-depth" ca cn one-of? if
+            "
+Without a FILE it is the project: the nearest project.sl here or in a parent.
+OPTIONS are the compiler's (l2 help options lists them, l2 help options -O3
+explains one), and --compiler PATH, or --release for -O3." puts
+        end
+        ca cn "test" streq if "
+A PATH is a test or a directory of them.  --compiler PATH chooses the compiler." puts end
+        "repl explain clean" ca cn one-of? if "" puts strlist_new "--help" strlist_push "--" ca cn str_cat cmd-help-flag ret end
+        "db cov prof" ca cn one-of? if
+            "" puts
+            strlist_new args "--heap" strlist_has? if "--heap" strlist_push end "--help" strlist_push
+            "l2" ca cn str_cat cmd-tool ret
+        end
+        0
+    end
+end
+
+#cmd-help-flag [*, args, option | option_len] -> [* | code]
+# The compiler's help about the option ("": all of it).
+word cmd-help-flag
+    let args oa on in
+        strlist_new compiler-cmd
+        g_compiler @ da_clone args append on if oa on strlist_push end run-list
+    end
+end
+
+#simple-options [*, cmd | cmd_len] -> [*, list, list_len | simple]
+# The options of a command that takes few (0: it, its tool or the compiler reads them).
+word simple-options
+    let ca cn in
+        "deps update remove new stack live version explain" ca cn one-of? if "--compiler --l2s --python --release" 1
+        elif ca cn "add" streq if "--ref" 1
+        elif ca cn "effects" streq if "--write --compiler --l2s --python --release" 1
+        elif ca cn "test" streq if "--compiler --l2s --python --release" 1
+        elif ca cn "clean" streq if "--temp-dir --compiler --l2s --python --release" 1
+        else "" 0 end
+    end
+end
+
+#check-args [*, args, cmd | cmd_len] -> [* | code]
+# Before a command runs: --help or -h among the options before its other
+# arguments (what follows a FILE is the program's) is asked for its help, and
+# an option it has not ends it (l2 stack FILE WORD: a word may begin with a
+# dash).  -1: it runs.
+word check-args
+    let args ca cn in
+        ca cn simple-options
+        let ka kn simple in
+            args strlist_len for i in
+                args i strlist_get
+                let a n in
+                    a n "--" streq if break end
+                    a n help? if args ca cn say-help ret end
+                    a n "-" starts_with? n 1 > and if
+                        simple ka kn a n one-of? not and if
+                            "l2 " ca cn str_cat ": unknown option " str_cat a n str_cat " (l2 " str_cat ca cn str_cat " --help)" str_cat eputs 2 ret
+                        end
+                    elif simple not ca cn "stack" streq or if break end
+                end
+            end
+        end
+        -1
+    end
+end
+
 #dispatch [*, args, cmd | cmd_len] -> [* | code]
 word dispatch
     let args ca cn in
-        ca cn command-find if args swap call ret end
+        cn g_namen! ca g_name!
+        ca cn command-find if
+            args ca cn check-args
+            let fn code in code 0 >= if code ret end args fn call ret end
+        end
         drop
         "l2: unknown command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2
     end
@@ -1841,7 +2099,14 @@ word main
     argc 2 < if usage puts 0 ret end
     1 arg
     let ca cn in
-        ca cn "-h" streq ca cn "--help" streq or ca cn "help" streq or if usage puts 0 ret end
+        ca cn help? ca cn "help" streq or if
+            argc 2 > if 2 arg help? else 1 end if usage puts 0 ret end
+            strlist_new
+            let args in
+                argc 3 - for i in args i 3 + arg strlist_push args! end
+                args 2 arg say-help ret
+            end
+        end
         strlist_new 2
         with args i in
             while i @ argc < do

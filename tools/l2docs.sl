@@ -73,14 +73,14 @@ const NTABS 9
 
 #usage [*] -> [*, addr | len]
 word usage
-    "usage: l2docs [OPTIONS] [QUERY...]
+    "usage: l2 docs [OPTIONS] [QUERY...]
 
 The L2 documentation explorer: the library's words, the language and
 compile-time references, the Q&A, philosophy and license texts, the
 library's files and the examples.
 
     --root DIR        the L2 tree (its stdlib/, libs/ and docs/; default: the
-                      one l2docs belongs to, or L2_ROOT)
+                      one it belongs to, or L2_ROOT)
     --path PATH       document the .sl files of PATH too (a file or a
                       directory, searched recursively; can be repeated)
     --tab NAME        start on a tab: library, lang, ct, faq, philosophy, license,
@@ -4405,7 +4405,7 @@ word main
                 a n "--all" streq if 1 g_all! i i @ 1 + ! continue end
                 a n "--mouse" streq if 1 g_mouse! i i @ 1 + ! continue end
                 a n "--list" streq if list 1 ! i i @ 1 + ! continue end
-                a n "--" starts_with? if "l2docs: unknown option " a n str_cat " (--help lists them)" str_cat die end
+                a n "--" starts_with? if "l2 docs: unknown option " a n str_cat " (l2 docs --help lists them)" str_cat die end
                 query @ strbuf_len 0 > if query @ 32 strbuf_append_char drop end
                 query @ a n strbuf_append drop
                 i i @ 1 + !

@@ -2,6 +2,7 @@
 # pseudo-terminal.
 
 import ./lev_screen.sl
+import fmt.sl
 
 const PROG "import stdlib.sl
 import str.sl
@@ -46,7 +47,7 @@ test "a word's, a test's and an expression's result, and again as the text chang
     # (typed: the old result until the pause, then the new one)
     "f4r9" keys "word seven 3 9 + end  => 12" wait-screen
     "11Ggl" keys "word greet  => \"bob\" 1.5 -3  prints hello ..." wait-screen
-    "19Ggl" keys "assert= failed, expected: 7, actual: 6" wait-screen
+    "19Ggl" keys "=> expected: 7, actual: 6" wait-screen
     "f\"" keys "20G" keys "f7r6" keys "test \"adds\"  => passed" wait-screen
     "23Ggl" keys "assert= end  => passed" wait-screen
     # (main: under another name in the program built)
@@ -61,6 +62,13 @@ test "a word's, a test's and an expression's result, and again as the text chang
     "word greet  => " wait-screen "8Ggl" keys "=> 12" wait-gone
     ":live list\r" keys "p.sl:10:1: \"bob\" 1.5 -3" wait-screen
     ":cclose\r:live off\r" keys "=>" wait-gone
+    lev-quit
+end
+
+test "a test-each: all its rows passed, or the first that did not"
+    "import test.sl\n\ntest-each \"twice\" ( 1 2 ) ( 3 5 ) ( 4 9 ) swap 2 * swap assert= end\n" 20 120 opened
+    "3Ggl" keys "assert= end  => (3 5) expected: 5, actual: 6" wait-screen
+    ":s/5/6/|s/9/8/\r" keys "assert= end  => passed" wait-screen
     lev-quit
 end
 
@@ -179,5 +187,46 @@ word main 0 end
     "=> Thing(id: 7, name: \"bob\", name_len: 3, q: 0x0, sh: Shape.rect(w: 2, v: Vec(x: 0.5, y: 0.0)), v: Vec(x: 0.5, y: 0.0))" wait-screen
     ":2\r:live 0 as Thing 16 as Vec 2.0 \"abc\" Shape.dot\r" keys
     "=> Thing(nil) Vec(<cannot read 0x10>) 2.0 \"abc\" Shape.dot" wait-screen
+    lev-quit
+end
+
+const WAITS "import stdlib.sl
+import test.sl
+import process.sl
+
+#work [* | ms] -> [*]
+word work let ms in while getpid process_cpu_ns ms 1000000 * < do end end end
+
+word naps 700 sleep_ms 5 end
+
+word waits begin 20 sleep_ms again end
+
+@timeout 1000
+test \"works\"
+    300 work
+end
+
+test \"works too long\"
+    300 work
+end
+"
+
+test "what a run works counts, not what it waits, and a test's @timeout"
+    WAITS 30 120 opened
+    ":live limit 200 256\r" keys "live: 200 ms, 256 MB" wait-screen
+    "8Ggl" keys "5 end  => 5" wait-screen
+    "10Ggl" keys "!! it had not ended after 1000 ms, most of them spent waiting" wait-screen
+    "13Ggl" keys "\"works\"  => passed" wait-screen
+    "17Ggl" keys "past its time limit of 200 ms" wait-screen
+    lev-quit
+end
+
+test "a slow compiler: a mark says that it still compiles"
+    "slow.sh" compiler-path "#!/bin/sh\nsleep 2.5\nexec '%s' \"$@\"\n" sprintf write-scratch 2drop
+    "chmod +x slow.sh" sh-ok
+    "p.sl" PROG write-scratch 2drop
+    "p.sl --compiler ./slow.sh" 34 100 lev-start "p.sl" wait-screen
+    "8Ggl" keys "word seven 3 4 + end  .. still compiling ..." wait-screen
+    "word seven 3 4 + end  => 7" wait-screen
     lev-quit
 end

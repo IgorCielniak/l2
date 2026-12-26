@@ -1,10 +1,13 @@
 # compress.sl: inflate, zlib_decompress and gunzip on stored, fixed and
-# dynamic blocks, several gzip members, and broken data (cut, bad checks).
+# dynamic blocks, several gzip members, and broken data (cut, bad checks);
+# deflate, zlib_compress and gzip, what they write read back.
 import stdlib.sl
 import strbuf.sl
 import encoding.sl
 import hash.sl
 import compress.sl
+import mt.sl
+import quot.sl
 
 #t [*, name_addr, name_len, hex_addr, hex_len | xt] -> [*]
 word t
@@ -20,6 +23,40 @@ word t
     end
 end
 
+global g_mt
+
+#below [* | n:int] -> [* | r:int]
+word below g_mt @ swap mt_randbelow end
+
+#back [*, name_addr, name_len, addr | len] -> [*]
+# The bytes compressed in the three formats are read back as they were;
+# prints how many deflate made of them.
+word back
+    let na nn a n in
+        na nn write_buf 32 putc n puti 58 putc
+        a n deflate let c cn in 32 putc cn puti c cn inflate a n same c cn str_free end
+        a n zlib_compress let c cn in c cn zlib_decompress a n same c cn str_free end
+        a n gzip let c cn in c cn gunzip a n same c cn str_free end
+        cr
+    end
+end
+
+#same [*, addr, len, ok, addr2 | len2] -> [*]
+word same
+    let a n ok b bn in
+        ok if a n b bn streq if " ok" else " DIFFERENT" end write_buf a n str_free else " does not decode" write_buf end
+    end
+end
+
+#filled [*, name_addr, name_len, len | xt:Quot] -> [*]
+# back for len bytes that the word makes from their index.
+word filled
+    let na nn n xt in
+        n 1 + halloc
+        let b in n for i in b i + i xt qcall c! end na nn b n back b hfree end
+    end
+end
+
 word main
     "raw stored" "010e00f1ff68656c6c6f2c2073746f7265640a" &inflate t
     "raw fixed" "4b4c4a4e44425c00" &inflate t
@@ -32,5 +69,19 @@ word main
     "gzip bad crc" "1f8b08000000000002ff0bc94855282ccd4cce56482aca2fcf5348cbaf50c82acd2d2856c82f4b2d5228014ae72456552aa4e4a7eb29848c2a1e553caa7854f1a8e251c5c34b716a5e0a17005994a4a80c070000" &gunzip t
     "raw cut" "0bc94855282ccd4cce56482aca2fcf5348cbaf50c82acd2d2856c82f4b2d5228014ae72456552aa4e4a7eb29848c2a1e553caa7854f1a8e251c5c34b71" &inflate t
     "raw btype 3" "0700" &inflate t
+    "empty" "" back
+    "one" "a" back
+    "fixed" "abcabcabcabcabc" back
+    "text" "to be or not to be, that is the question: whether to be the be-all or not to be the end-all of it, that is not the question to be asked" back
+    "run" 100000 q( drop 7 ) filled
+    "longest match and one" 259 q( drop 7 ) filled
+    "every byte" 256 q( 0 + ) filled
+    "far" 70000 q( dup 32768 % 251 % swap 32768 / + 255 band ) filled
+    12345 mt_new g_mt!
+    "random, stored in several blocks" 200000 q( drop 256 below ) filled
+    "few values" 100000 q( drop 5 below dup * ) filled
+    # (code lengths that would be longer than 15 bits)
+    "skewed" 150000 q( drop 0 while 2 below 0 == over 40 < and do 1 + end ) filled
+    g_mt @ mt_free
     0
 end

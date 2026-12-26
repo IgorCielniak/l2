@@ -71,6 +71,138 @@ the index is outside.
 `da_foreach BODY end` runs the body with each element on the stack. A name before
 `in` is the index: `list da_foreach i in ... end`.
 
+### Try it: the squares
+
+<!-- exercise: squares -->
+
+`squares` shall leave a new array with the first n squares: 0, 1, 4, 9 and so on. The array
+is there, but empty.
+
+```l2 start
+import stdlib.sl
+import dyn_arr.sl
+
+#squares [* | n:int] -> [* | arr]
+word squares
+  4 da_new
+  let n arr in
+    n for i in
+      # your code goes here
+    end
+    arr
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "there are five of them"
+  5 squares dup da_len 5 assert= da_free
+end
+
+test "the last one of five is 16"
+  5 squares dup 4 0 da_get_or 16 assert= da_free
+end
+
+test "a hundred have room too"
+  100 squares dup 99 0 da_get_or 9801 assert= da_free
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `da_push` adds a value at the end of the array. The value is `i i *`.
+2. The array may move when it grows, so keep the address that `da_push` leaves:
+   `arr VALUE da_push arr!`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import dyn_arr.sl
+
+#squares [* | n:int] -> [* | arr]
+word squares
+  4 da_new
+  let n arr in
+    n for i in
+      arr i i * da_push arr!
+    end
+    arr
+  end
+end
+```
+
+Worth keeping: `arr x da_push` may move the array, so keep what it leaves: `arr!`.
+
+</details>
+
+### Try it: the largest
+
+<!-- exercise: largest -->
+
+`largest` shall leave the largest number of an array that is not empty.
+There is only the comment yet. Write the whole word.
+
+```l2 start
+import stdlib.sl
+import dyn_arr.sl
+
+#largest [* | arr] -> [* | x:int]
+```
+
+```l2 tests
+import test.sl
+
+test "of 3 9 4 it is 9"
+  2 da_new 3 da_push 9 da_push 4 da_push
+  dup largest 9 assert= da_free
+end
+
+test "numbers below zero"
+  2 da_new -7 da_push -2 da_push -5 da_push
+  dup largest -2 assert= da_free
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Keep the best number so far in a local. It begins with the first element,
+   `arr 0 da_get`. Then go over all of them.
+2. In the body of `da_foreach` the element is on the stack. `max` leaves the larger of two
+   numbers: `best max best!`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import dyn_arr.sl
+
+#largest [* | arr] -> [* | x:int]
+word largest
+  dup 0 da_get
+  let arr best in
+    arr da_foreach
+      best max best!
+    end
+    best
+  end
+end
+```
+
+Worth keeping: Begin with the first element, not with 0: all numbers may be below 0.
+
+</details>
+
 ## Records in an array
 
 A task is more than one cell. The array holds pointers to records:
@@ -184,6 +316,70 @@ end
 0 sevens
 ```
 
+### Try it: what does it cost
+
+<!-- exercise: cost -->
+
+`cost` looks up a name in a map from names to prices. It shall leave the price, and -1 for
+a name the map does not have.
+
+```l2 start
+import stdlib.sl
+import smap.sl
+
+#cost [*, prices | name:str] -> [* | n:int]
+word cost
+  smap_get
+  # now the stack is: prices, price, found
+  drop nip
+end
+```
+
+```l2 tests
+import test.sl
+
+#shop [*] -> [* | prices]
+word shop 8 smap_new "tea" 3 smap_set "coffee" 5 smap_set end
+
+test "coffee costs 5"
+  shop dup "coffee" cost 5 assert= smap_free
+end
+
+test "there is no milk"
+  shop dup "milk" cost -1 assert= smap_free
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The flag on top says whether the name was there. The `drop` throws it away.
+2. Take the map out from under the two others first: `rot drop`. Then the flag is on top
+   again, for `not if drop -1 end`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import smap.sl
+
+#cost [*, prices | name:str] -> [* | n:int]
+word cost
+  smap_get
+  # now the stack is: prices, price, found
+  rot drop
+  not if drop -1 end
+end
+```
+
+Worth keeping: A lookup leaves a value and whether it was found. Ask before you use the
+value.
+
+</details>
+
 ## Seen it before: sets
 
 A line may name the same need twice: `test 2 : build build`. It must count once,
@@ -215,6 +411,77 @@ end
 2
 1 0
 ```
+
+### Try it: how many different ones
+
+<!-- exercise: different -->
+
+`different` shall leave how many different numbers an array has. A set knows each number
+only once.
+
+```l2 start
+import stdlib.sl
+import dyn_arr.sl
+import set.sl
+
+#different [* | arr] -> [* | n:int]
+word different
+  8 iset_new
+  let arr seen in
+    # put each element into the set
+    seen iset_len
+    seen iset_free
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "3 5 3 3 5 has two"
+  4 da_new 3 da_push 5 da_push 3 da_push 3 da_push 5 da_push
+  dup different 2 assert= da_free
+end
+
+test "an empty array has none"
+  4 da_new dup different 0 assert= da_free
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `arr da_foreach ... end` runs once for each element, with the element on the stack. The
+   set has to be below it for `iset_add`.
+2. `seen swap iset_add` puts it in. It leaves two cells, the set and whether the number was
+   new. The loop needs neither: `2drop`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import dyn_arr.sl
+import set.sl
+
+#different [* | arr] -> [* | n:int]
+word different
+  8 iset_new
+  let arr seen in
+    arr da_foreach
+      seen swap iset_add 2drop
+    end
+    seen iset_len
+    seen iset_free
+  end
+end
+```
+
+Worth keeping: A set answers "how many different ones" without a loop inside a loop.
+
+</details>
 
 ## What is next: a priority queue
 
@@ -315,6 +582,85 @@ word free-tasks
 end
 ```
 
+### Try it: the most urgent first
+
+<!-- exercise: urgent -->
+
+A hospital treats the most urgent patient first, 1 before 5. But this queue has the two
+numbers of each patient the wrong way round. Look up what `pq_push` takes, and mend `arrive`.
+
+```l2 start
+import stdlib.sl
+import pq.sl
+
+#arrive [*, queue, patient:int | urgency:int] -> [* | queue]
+word arrive
+  pq_push
+end
+
+#treat [* | queue] -> [* | queue]
+# Prints the next patient's number.
+word treat pq_pop puti cr drop end
+
+word main
+  pq_new
+  101 3 arrive
+  102 1 arrive
+  103 5 arrive
+  treat treat treat
+  pq_free
+  0
+end
+```
+
+It shall print:
+
+```output
+102
+101
+103
+```
+
+<details>
+<summary>Hints</summary>
+
+1. In the example, `5 100 pq_push` puts in the value 100 with the priority 5. Which one of
+   the two is on top?
+2. The priority has to be below, and the value on top. One stack word turns them round.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import pq.sl
+
+#arrive [*, queue, patient:int | urgency:int] -> [* | queue]
+word arrive
+  swap pq_push
+end
+
+#treat [* | queue] -> [* | queue]
+# Prints the next patient's number.
+word treat pq_pop puti cr drop end
+
+word main
+  pq_new
+  101 3 arrive
+  102 1 arrive
+  103 5 arrive
+  treat treat treat
+  pq_free
+  0
+end
+```
+
+Worth keeping: `pq_pop` gives the entry with the smallest number first.
+
+</details>
+
 ## Run it
 
 ```bash
@@ -411,6 +757,99 @@ end
 20
 ```
 
+### Try it: the shortest first
+
+<!-- exercise: shortest -->
+
+The songs shall be printed by length, the shortest first. `da_sort_by` is there, but its
+word `shorter-first` says that all songs are equal.
+
+```l2 start
+import stdlib.sl
+import dyn_arr.sl
+import math.sl
+
+struct Song
+  field id 8
+  field seconds 8
+end
+
+#song [*, id:int | seconds:int] -> [* | s:Song]
+word song Song.size alloc let id seconds s:Song in id s.id! seconds s.seconds! s end end
+
+#shorter-first [*, a:Song | b:Song] -> [* | n:int]
+# Below 0 when a comes first, above 0 when b does.
+word shorter-first
+  let a:Song b:Song in
+    0
+  end
+end
+
+word main
+  4 da_new 1 240 song da_push 2 95 song da_push 3 180 song da_push
+  q( shorter-first ) da_sort_by
+  dup da_foreach let s:Song in s.id@ puti ": " write_buf s.seconds@ puti cr end end
+  dup da_foreach Song.size free end
+  da_free
+  0
+end
+```
+
+It shall print:
+
+```output
+2: 95
+3: 180
+1: 240
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Compare the two lengths, not the songs. `cmp` leaves a number of the right sign for two
+   numbers.
+2. `x y cmp` is below 0 when x is the smaller one. So the length of `a` comes first.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import dyn_arr.sl
+import math.sl
+
+struct Song
+  field id 8
+  field seconds 8
+end
+
+#song [*, id:int | seconds:int] -> [* | s:Song]
+word song Song.size alloc let id seconds s:Song in id s.id! seconds s.seconds! s end end
+
+#shorter-first [*, a:Song | b:Song] -> [* | n:int]
+# Below 0 when a comes first, above 0 when b does.
+word shorter-first
+  let a:Song b:Song in
+    a.seconds@ b.seconds@ cmp
+  end
+end
+
+word main
+  4 da_new 1 240 song da_push 2 95 song da_push 3 180 song da_push
+  q( shorter-first ) da_sort_by
+  dup da_foreach let s:Song in s.id@ puti ": " write_buf s.seconds@ puti cr end end
+  dup da_foreach Song.size free end
+  da_free
+  0
+end
+```
+
+Worth keeping: A comparison is a subtraction: `a - b` below 0 puts a first.
+
+</details>
+
 ## Queues
 
 A `deque.sl` queue takes and gives at both ends. Use `dq_push_back` with
@@ -432,6 +871,202 @@ end
 ```output
 1 2 3 
 ```
+
+### Try it: back to the end of the line
+
+<!-- exercise: again -->
+
+Players take turns: who has played goes to the back of the line. `turn` shall take the
+player at the front, print the number, and put the player back at the end.
+
+```l2 start
+import stdlib.sl
+import deque.sl
+
+#turn [* | line] -> [* | line]
+word turn
+  dq_pop_front
+  puti cr
+end
+
+word main
+  4 dq_new 1 dq_push_back 2 dq_push_back 3 dq_push_back
+  turn turn turn turn
+  dq_free
+  0
+end
+```
+
+It shall print:
+
+```output
+1
+2
+3
+1
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `puti` takes the number off the stack, but you need it once more.
+2. After `dq_pop_front dup puti cr` the stack is the line and the number. That is just what
+   `dq_push_back` takes.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import deque.sl
+
+#turn [* | line] -> [* | line]
+word turn
+  dq_pop_front
+  dup puti cr
+  dq_push_back
+end
+
+word main
+  4 dq_new 1 dq_push_back 2 dq_push_back 3 dq_push_back
+  turn turn turn turn
+  dq_free
+  0
+end
+```
+
+Worth keeping: Take from the front, push at the back: that is a queue.
+
+</details>
+
+## A stack of your own
+
+Last in, first out is a stack. For small ones with a known size `stack.sl` has something
+simpler than an array: `stack NAME N` makes room for N cells, and words named after it.
+`>NAME` puts a cell on it, `NAME>` takes the top one off, `NAME@` reads it, and `NAME.depth`
+says how many there are:
+
+```l2
+import stdlib.sl
+import stack.sl
+
+stack undo 100
+
+word main
+  1 >undo 2 >undo 3 >undo
+  undo> puti cr
+  undo@ puti cr
+  undo.depth puti cr
+  0
+end
+```
+
+```output
+3
+2
+2
+```
+
+It takes nothing from the heap, and each word is a few instructions. Its size is not looked at in a
+normal build. With `--debug` the program stops and says so when the stack is full or empty.
+
+### Try it: the brackets
+
+<!-- exercise: balanced -->
+
+`balanced?` shall tell whether each bracket of a text is closed by its own kind, in the right
+order: "f(a[1])" is, "(]" and "((" are not. Every opening bracket goes on the stack `open`.
+What a closing one has to do is missing.
+
+```l2 start
+import stdlib.sl
+import stack.sl
+
+stack open 100
+
+#opener [* | c:int] -> [* | c:int]
+# The bracket that opens for a closing one, 0 for any other byte.
+word opener match [')'] => '(' [']'] => '[' ['}'] => '{' [_] => 0 end end
+
+#balanced? [* | text:str] -> [* | flag:flag]
+word balanced?
+  open.clear
+  let text:str in
+    text.len for i in
+      text.ptr i + c@ let c in
+        c '(' == c '[' == or c '{' == or if c >open end
+        c opener let want in
+          # when want is not 0: it must be on top. Take it off, or leave 0.
+        end
+      end
+    end
+  end
+  open.depth 0 ==
+end
+```
+
+```l2 tests
+import test.sl
+
+test-each "balanced?" ( "f(a[1])" 1 ) ( "" 1 ) ( "{()[]}" 1 ) ( "(]" 0 ) ( "((" 0 ) ( ")" 0 ) ( "([)]" 0 )
+  let text:str want in text balanced? want assert= end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Two things can be wrong: the stack is empty, or another bracket is on top. Ask for the first
+   one first. In both cases `0 ret`.
+2. In code:
+
+   ```
+   want if
+     open.depth 0 == if 0 ret end
+     open> want != if 0 ret end
+   end
+   ```
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import stack.sl
+
+stack open 100
+
+#opener [* | c:int] -> [* | c:int]
+# The bracket that opens for a closing one, 0 for any other byte.
+word opener match [')'] => '(' [']'] => '[' ['}'] => '{' [_] => 0 end end
+
+#balanced? [* | text:str] -> [* | flag:flag]
+word balanced?
+  open.clear
+  let text:str in
+    text.len for i in
+      text.ptr i + c@ let c in
+        c '(' == c '[' == or c '{' == or if c >open end
+        c opener let want in
+          want if
+            open.depth 0 == if 0 ret end
+            open> want != if 0 ret end
+          end
+        end
+      end
+    end
+  end
+  open.depth 0 ==
+end
+```
+
+Worth keeping: what was opened last is closed first: that asks for a stack.
+
+</details>
 
 ## Containers of one type
 

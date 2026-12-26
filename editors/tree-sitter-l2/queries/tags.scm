@@ -19,6 +19,12 @@
 (struct_definition
   name: (word) @name) @definition.class
 
+(format_definition
+  name: (word) @name) @definition.class
+
+(grammar_definition
+  name: (word) @name) @definition.class
+
 (enum_definition
   name: (word) @name) @definition.enum
 

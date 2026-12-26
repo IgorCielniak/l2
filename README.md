@@ -49,6 +49,10 @@ You need Linux on x86-64, and nothing else:
 ./build.sh install PREFIX=~/.local  # or no PREFIX, for /usr/local
 ```
 
+`l2 upgrade` later installs the newest version from the repository the checkout was cloned from,
+and `l2 upgrade --rollback` goes back. `./build.sh deb` and `./build.sh arch` make a package for
+Debian and Arch instead ([docs/tools.md](docs/tools.md#installing-and-upgrading)).
+
 The first build takes a few minutes. The programs are `l2s`, the compiler, and `l2`, one
 command for all the tools. Without the install they are `selfhost/l2s` and `./l2` in the
 repository.
@@ -63,7 +67,8 @@ Some things need more: `cimport` reads C headers with a C compiler, and
 `libs/l2.py` needs Python 3.
 
 **[Getting started](docs/tutorials/getting_started.md)** goes on from here. It teaches the
-stack from the beginning.
+stack from the beginning. `./l2 learn` teaches the same with exercises, in the editor, with
+results as you type.
 
 ## A look at the language
 

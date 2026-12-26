@@ -268,7 +268,8 @@ word _rel_open
                 else 0 len PROT_READ MAP_PRIVATE fd 0 mmap as int end
                 fd syscall.close drop
                 let m in
-                    m 0 < if m ret end
+                    # (a directory's length is some number)
+                    m 0 < if path is_dir? if -21 else m end ret end
                     m as ptr len version layout size _rel_at
                     dup 0 < if m as ptr len munmap drop end
                 end

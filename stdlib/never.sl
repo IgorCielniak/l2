@@ -101,8 +101,13 @@ compile-only
 # without the option.
 
 #__nv-own-label? [* | operand] -> [* | flag]
-# One of the compiler's labels, or the cell at one ([rel __l2_mc_hook]).
-word __nv-own-label? dup "__l2_" string-starts-with? swap "[rel __l2_" string-starts-with? or end
+# One of the compiler's labels, or the cell at one ([rel __l2_mc_hook]); or
+# clock_read's, where the kernel's own code is (its system call is in the
+# body too, so a clock is never without one).
+word __nv-own-label?
+    dup "__l2_" string-starts-with? over "[rel __l2_" string-starts-with? or
+    swap "[rel __tls_main + 49456]" string-equal? or
+end
 compile-only
 
 #__nv-own-word? [* | record] -> [* | flag]
@@ -981,6 +986,18 @@ compile-only
 word _nv-no-alloc "no-alloc" ct-parser-current __nv-promise end
 compile-only
 
+#trust-kind [*, promise | word] -> [*]
+# What another file lets a trust say (max_stack.sl's max-stack): `trust NAME
+# PROMISE` publishes the event trust:PROMISE, for which WORD is subscribed; its
+# payload has the tokens "name" and "promise".  WORD reads what stands after it.
+word trust-kind
+    let promise w in
+        "never:kinds" "never:kinds" map-new ct-store-get-or promise 1 map-set ct-store-set
+        ct-event-enabled? if "trust:" promise string-append w nil ct-event-subscribe drop end
+    end
+end
+compile-only
+
 #trust [*] -> [*]
 # trust NAME PROMISE ...
 word trust
@@ -991,6 +1008,11 @@ word trust
             begin
                 tok __nv-line-ends? if break end
                 ct-parser-consume dup token-lexeme let t s in
+                    # (another file's: see trust-kind)
+                    "never:kinds" map-new ct-store-get-or s map-has? if
+                        "trust:" s string-append map-new "name" name map-set "promise" t map-set ct-event-emit drop
+                        n 1 + n! continue
+                    end
                     s "no-alloc" string-equal? if "no-alloc"
                     elif s "never" string-equal? if t __nv-goal
                     else "trust: " s __nv-quoted string-append " is no promise (no-alloc, never WORD)" string-append "promise-invalid" t __nv-fail "" end

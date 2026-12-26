@@ -99,6 +99,10 @@ syn match l2TypeName /[^ \t()\[\]{};,#"'`]\+/ contained
 " column: a program's own word may have the name)
 syn match l2Structure /^\s*\zs\%(enum\|variant\)\ze\s/ nextgroup=l2TypeName skipwhite
 syn match l2Structure /^bits\ze\s/ nextgroup=l2TypeName skipwhite
+" (format.sl's `format NAME`, in the first column)
+syn match l2Structure /^format\ze\s\+[A-Za-z_]/ nextgroup=l2TypeName skipwhite
+" (peg.sl's `grammar NAME`, too)
+syn match l2Structure /^grammar\ze\s\+[A-Za-z_]/ nextgroup=l2TypeName skipwhite
 " (template.sl's `template NAME(T)` and `make NAME TEMPLATE(ARG)`)
 syn match l2Structure /^\s*\zstemplate\ze\s\+[^ \t()]\+\s*(/ nextgroup=l2TypeName skipwhite
 syn match l2Structure /^\s*\zsmake\ze\s\+[^ \t()]\+\s\+[^ \t()]\+\s*(/ nextgroup=l2TypeName skipwhite

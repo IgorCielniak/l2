@@ -1080,11 +1080,15 @@ word __l2t_pass
     __l2t_slot @ dup if 8 + dup @ 1 + ! else drop end
 end
 
+#__l2t_count_failed [*] -> [*]
+# One more failed check of the running test.
+inline word __l2t_count_failed __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end end
+
 #__l2t_failhead [*, loc:ptr, loc_len:int, expr:ptr, expr_len:int, kind:ptr | kind_len:int] -> [*]
 # Counts a failed check and adds "LOC: KIND failed" and the check's source.
 word __l2t_failhead
     let la ll ea el ka kl in
-        __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end
+        __l2t_count_failed
         la ll __l2t_rel __l2t_out ": " __l2t_out
         ka kl __l2t_out " failed\n" __l2t_out
         el 0 > if "    " __l2t_out ea el __l2t_out "\n" __l2t_out end
@@ -1136,7 +1140,7 @@ end
 # fail-test: a failed check with the message, then the test ends.
 word _l2t_fail_test
     let ma ml la ll ea el in
-        __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end
+        __l2t_count_failed
         1 __l2t_childfail!
         la ll __l2t_rel __l2t_out ": " __l2t_out ma ml __l2t_out "\n" __l2t_out
     end
@@ -1888,7 +1892,7 @@ end
 # Counts a failure of the running test itself and starts its message with
 # "FILE:LINE: " of the test.
 word __l2t_casefail
-    __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end
+    __l2t_count_failed
     __l2t_cur @ dup L2tCase.file@ swap L2tCase.file_len@ __l2t_rel __l2t_out
     ":" __l2t_out __l2t_cur @ L2tCase.line@ __l2t_outi ": " __l2t_out
 end
@@ -2220,6 +2224,7 @@ global __l2t_verbosity
 global __l2t_format
 global __l2t_outfd
 global __l2t_timeout
+global __l2t_cputime
 global __l2t_nofork
 global __l2t_timing
 global __l2t_color
@@ -2456,6 +2461,9 @@ options:
   -o, --output FILE    write the report to FILE
   --timeout MS         a test's time limit in milliseconds (default 60000,
                        0: none; @timeout gives one test its own)
+  --cpu-time           the time limits count the CPU time a test uses, so a
+                       busy machine fails none; one that waits has five
+                       times as long
   --seed N             the seed of the properties' random inputs
   --no-fork            run the tests in this process, one at a time (a
                        crash ends the run; no time limits)
@@ -2565,6 +2573,7 @@ word __l2t_opt
     "-o" __l2t_is "--output" __l2t_is or if __l2t_value __l2t_set_output ret end
     "-j" __l2t_is "--jobs" __l2t_is or if __l2t_value __l2t_int __l2t_jobs! ret end
     "--timeout" __l2t_is if __l2t_value __l2t_int __l2t_timeout! ret end
+    "--cpu-time" __l2t_is if 1 __l2t_cputime! ret end
     "--seed" __l2t_is if __l2t_value __l2t_int __l2t_seed! 1 __l2t_seed_given! ret end
     "--no-fork" __l2t_is if 1 __l2t_nofork! ret end
     "--no-timing" __l2t_is if 0 __l2t_timing! ret end
@@ -3255,6 +3264,13 @@ endif
     end
 end
 
+# (with --cpu-time: how many times its limit a test may take that waits)
+const __L2T_WAITS 5
+
+#__l2t_limit [* | case:ptr] -> [* | ms:int]
+# A test's time limit (0 or less: none).
+word __l2t_limit L2tCase.timeout@ dup 0 == if drop __l2t_timeout @ end end
+
 #__l2t_prepare [*, case:ptr | job:ptr] -> [*]
 # Gets a job ready for a test.
 word __l2t_prepare
@@ -3266,7 +3282,7 @@ word __l2t_prepare
         j 8 + c !
         j 56 + 0 !
         monotonic_ns j 16 + swap !
-        c L2tCase.timeout@ dup 0 == if drop __l2t_timeout @ end
+        c __l2t_limit
         dup 0 > if 1000000 * j 16 + @ + else drop 9223372036854775807 end
         j 24 + swap !
     end
@@ -3383,9 +3399,17 @@ word __l2t_complete
             L2T_FAIL
             with sb s in
                 j 56 + @ if
-                    sb @ c __l2t_sbloc "the test ran past its time limit of " strbuf_append
-                    c L2tCase.timeout@ dup 0 == if drop __l2t_timeout @ end
-                    strbuf_append_int " ms\n" strbuf_append drop
+                    c __l2t_limit
+                    let ms in
+                        sb @ c __l2t_sbloc
+                        j 56 + @ 2 == if
+                            "the test had not ended after " strbuf_append ms __L2T_WAITS * strbuf_append_int
+                            " ms, most of them spent waiting (its time limit is " strbuf_append ms strbuf_append_int " ms)\n" strbuf_append
+                        else
+                            "the test ran past its time limit of " strbuf_append ms strbuf_append_int " ms\n" strbuf_append
+                        end
+                        drop
+                    end
                 else
                     shm @ 1 == if
                         # (skip-test after a failed check: a failure)
@@ -3449,6 +3473,27 @@ word __l2t_reap
     again
 end
 
+#__l2t_past [*, job:ptr | now:int] -> [* | why:int]
+# A test's time is up: 1.  With --cpu-time it is up when the test has worked
+# that long (1) or waited five times as long (2); else 0, and the time to look
+# again is set.
+word __l2t_past
+    __l2t_cputime @ not if 2drop 1 ret end
+    let jb now in
+        jb 8 + @ __l2t_limit 1000000 *
+        let limit in
+            limit jb @ process_cpu_ns -
+            limit __L2T_WAITS * jb 16 + @ + now -
+            let work wait in
+                work 0 <= if 1 ret end
+                wait 0 <= if 2 ret end
+                jb 24 + work wait min now + !
+                0
+            end
+        end
+    end
+end
+
 #__l2t_wait_some [*] -> [*]
 # Waits until a test's process ends or one runs past its time, which is
 # then killed (with the processes it started).
@@ -3474,8 +3519,10 @@ word __l2t_wait_some
             dup __l2t_job
             let jb in
                 jb @ 0 != jb 56 + @ 0 == and jb 24 + @ now <= and if
-                    jb @ neg 9 syscall.kill drop
-                    jb 56 + 1 !
+                    jb now __l2t_past
+                    let why in
+                        why if jb @ neg 9 syscall.kill drop jb 56 + why ! end
+                    end
                 end
             end
             1 +

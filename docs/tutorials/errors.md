@@ -46,6 +46,65 @@ Words that return more than one cell have their own way to say it. `file_read` i
 negative errno. The comment above a word says what it does on failure:
 `l2 docs file_read` prints it.
 
+### Try it: say what went wrong
+
+<!-- exercise: explain -->
+
+`explain` gets the result of a word such as `open_file`. It shall leave "ok" for a result
+that is not negative, and the text of the error for one that is. There is only the comment yet. Write
+the whole word.
+
+```l2 start
+import stdlib.sl
+import errno.sl
+
+#explain [* | res:int] -> [* | s:str]
+```
+
+```l2 tests
+import test.sl
+
+test "3 is ok"
+  3 explain "ok" assert-str=
+end
+
+test "0 is ok too"
+  0 explain "ok" assert-str=
+end
+
+test "-2 is a missing file"
+  -2 explain "No such file or directory" assert-str=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Failure is a number below 0. Test a copy of it, and make two branches.
+2. `strerror` takes the number and leaves the text. The other branch drops the number and
+   leaves "ok".
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import errno.sl
+
+#explain [* | res:int] -> [* | s:str]
+word explain
+  dup 0 < if strerror
+  else drop "ok"
+  end
+end
+```
+
+Worth keeping: A negative result is an errno, and `strerror` has its text.
+
+</details>
+
 ## Results you must not forget
 
 It is easy to write to a file and never look at the result. The stdlib marks its
@@ -119,6 +178,74 @@ not saved: No such file or directory
 
 This is the usual style for small words: return the number, and let the caller
 decide. The defers of the word run at a `?ret` as at any other way out.
+
+### Try it: pass it on
+
+<!-- exercise: after -->
+
+`number` leaves the number in a text, or `EINVAL neg` when there is none. `after` shall
+leave the number that comes after it. When the text is no number, it shall leave the
+negative result as it is, and not add to it.
+
+```l2 start
+import stdlib.sl
+import str.sl
+import errno.sl
+
+#number [* | s:str] -> [* | n:int]
+# The number (not below 0), or a negative errno.
+word number parse_int not if drop EINVAL neg end end
+
+#after [* | s:str] -> [* | n:int]
+word after
+  # your code goes here
+end
+```
+
+```l2 tests
+import test.sl
+
+test "after 41 comes 42"
+  "41" after 42 assert=
+end
+
+test "no number: the error is passed on"
+  "forty" after EINVAL neg assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. A call that can fail needs a check right after it, before its result is used. There is
+   one word for it.
+2. `?ret` leaves the word when the number on top is negative. Else it does nothing, and the
+   `1 +` is next.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import errno.sl
+
+#number [* | s:str] -> [* | n:int]
+# The number (not below 0), or a negative errno.
+word number parse_int not if drop EINVAL neg end end
+
+#after [* | s:str] -> [* | n:int]
+word after
+  number ?ret
+  1 +
+end
+```
+
+Worth keeping: `?ret` leaves the word with a negative result, and goes on with any other.
+
+</details>
 
 ## Throwing
 
@@ -209,6 +336,220 @@ cannot save the settings
 -2
 ```
 
+### Try it: throw it
+
+<!-- exercise: divide -->
+
+Dividing by zero ends a program at once. `divide` shall throw an error with the message
+"division by zero" before that happens, so that a caller can catch it.
+
+```l2 start
+import stdlib.sl
+import except.sl
+
+#divide [*, a:int | b:int] -> [* | n:int]
+word divide
+  /
+end
+```
+
+```l2 tests
+import test.sl
+
+test "12 by 4 is 3"
+  12 4 divide 3 assert=
+end
+
+test "12 by 0 is an error with a message"
+  try
+    12 0 divide drop
+    "nothing was thrown" fail-test
+  catch
+    dup err_msg "division by zero" assert-str= err_free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Look at the number on top before the `/`. It is still needed when it is not 0.
+2. `dup 0 == if ... end`, and in the `if` a message and `throw_msg`. What is left on the
+   stack does not matter then: the `try` puts it in order.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import except.sl
+
+#divide [*, a:int | b:int] -> [* | n:int]
+word divide
+  dup 0 == if "division by zero" throw_msg end
+  /
+end
+```
+
+Worth keeping: Look at the values before the work begins, and say what is wrong with them.
+
+</details>
+
+### Try it: catch it
+
+<!-- exercise: catch -->
+
+`port-or` gets a text and a number to use when the text is no port. `port` throws in that
+case. Catch the error, and leave the other number.
+
+```l2 start
+import stdlib.sl
+import str.sl
+import except.sl
+
+#port [* | s:str] -> [* | n:int]
+word port
+  parse_int not if "not a number" throw_msg end
+end
+
+#port-or [*, s:str | other:int] -> [* | n:int]
+word port-or
+  let s:str other in
+    s port
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "8080 is a port"
+  "8080" 99 port-or 8080 assert=
+end
+
+test "http is none, so it is 99"
+  "http" 99 port-or 99 assert=
+end
+
+test "the error is freed"
+  halloc_count
+  "http" 99 port-or drop
+  halloc_count swap - 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Put `s port` between `try` and `catch`. What stands between `catch` and `end` runs only
+   after a throw, with the error on the stack.
+2. Both parts have to leave one number. The second one frees the error with `err_free` and
+   pushes `other`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import except.sl
+
+#port [* | s:str] -> [* | n:int]
+word port
+  parse_int not if "not a number" throw_msg end
+end
+
+#port-or [*, s:str | other:int] -> [* | n:int]
+word port-or
+  let s:str other in
+    try s port
+    catch err_free other
+    end
+  end
+end
+```
+
+Worth keeping: After `catch` the error is on the stack. Free it with `err_free` when you
+are done with it.
+
+</details>
+
+### Try it: from one style to the other
+
+<!-- exercise: save -->
+
+`save` calls `store`, which leaves a negative number when it fails. Let `save` print
+"saved" when it went well, and else throw an error with the message "cannot save".
+
+```l2 start
+import stdlib.sl
+import except.sl
+
+#store [* | n:int] -> [* | res:int]
+# Only numbers below 100 have room.
+word store 100 < if 0 else -28 end end
+
+#save [* | n:int] -> [*]
+word save
+  store drop
+  # your code goes here
+end
+
+word main
+  try 7 save 700 save catch dup err_msg puts err_free end
+  0
+end
+```
+
+It shall print:
+
+```output
+saved
+cannot save
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `?fail` joins the two styles, as the last example shows. It looks at the result on top of
+   the stack, so it stands right after `store`.
+2. `store ?fail "cannot save"` throws when the result is negative. Else the result is still
+   there, to be dropped.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import except.sl
+
+#store [* | n:int] -> [* | res:int]
+# Only numbers below 100 have room.
+word store 100 < if 0 else -28 end end
+
+#save [* | n:int] -> [*]
+word save
+  store ?fail "cannot save" drop
+  "saved" puts
+end
+
+word main
+  try 7 save 700 save catch dup err_msg puts err_free end
+  0
+end
+```
+
+Worth keeping: `throw` when the caller cannot go on, a negative result when it is an
+answer like any other.
+
+</details>
+
 ## Cleaning up on the way out
 
 A throw jumps over the code between it and the `try`. A file that code would have
@@ -270,6 +611,81 @@ end
 
 `except.sl` also has `try ... finally ... end`. Its second part runs in both cases, and
 an error goes on afterwards. A `defer` does the same job and needs no nesting.
+
+### Try it: close it anyway
+
+<!-- exercise: close -->
+
+`work` opens a door and closes it again. When something is thrown in between, the door
+stays open. Mend it, so that it is closed in both cases.
+
+```l2 start
+import stdlib.sl
+import except.sl
+
+#work [* | n:int] -> [*]
+word work
+  let n in
+    "open" puts
+    n 0 < if "a bad number" throw_msg end
+    n puti cr
+    "close" puts
+  end
+end
+
+word main
+  5 work
+  try -1 work catch dup err_msg puts err_free end
+  0
+end
+```
+
+It shall print:
+
+```output
+open
+5
+close
+open
+close
+a bad number
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The throw jumps over the last line of `work`. Which block runs on every way out?
+2. `defer "close" puts end`, right after the door was opened. Then the last line can go.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import except.sl
+
+#work [* | n:int] -> [*]
+word work
+  let n in
+    "open" puts
+    defer "close" puts end
+    n 0 < if "a bad number" throw_msg end
+    n puti cr
+  end
+end
+
+word main
+  5 work
+  try -1 work catch dup err_msg puts err_free end
+  0
+end
+```
+
+Worth keeping: `defer` runs on every way out, also when something is thrown.
+
+</details>
 
 ## A message that helps
 

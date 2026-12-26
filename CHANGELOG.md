@@ -12,6 +12,53 @@ l2c's said `(l2c)`).
 - Fixed: the REPL: `getenv`, `envp` and `argc` read address 0; now they give l2s's environment and the arguments after `--`.
 - Fixed: the REPL and eval: a line starting with a macro that emits code (`syscall.getpid`) stopped with "its table 'pool' is full".
 - Fixed: the REPL: an `:asm` definition typed at the prompt was taken for the `:asm` command.
+- lev's results as you type and `l2 learn` count the CPU time of a program, not the time on the clock: a right solution on a slow or busy machine is not stopped any more. Compiling has a limit of its own, a test's `@timeout` counts, a run that waits is told from one that works, and after a second the line says `still compiling ...` or `still running ...`.
+- `test.sl`: `--cpu-time`, the time limits count the CPU time a test uses. `process.sl`: `process_cpu_ns`.
+- Fixed: `l2 learn` and lev's `:learn` said path and reason in the wrong order when a file could not be written.
+- `peg.sl`: `grammar Calc ... end` makes a parser from a grammar in the source: ordered choice, repetition, looks ahead, captures without copies, actions in L2, operators with precedence, values or a tree, errors such as `line 1:10: expected '-' or a number, got the end of the text`. Left recursion and ways that are never taken are errors of the compiler. See `docs/reference/stdlib.md` and `examples/grammars.sl`.
+- `errors.sl`: `exit_if_error`, from `import_data.sl`; `str@` and `str!`, a string kept in memory, in `strbuf.sl`.
+- The REPL waits for the `end` of a library's blocks (`grammar`, `format`, `foreach`).
+- `import_data.sl`: `import-json "config.json" as Config` (and `import-csv`, `import-ini`) makes struct types from a data file while compiling, and `Config.load`, `Config.parse`, `Config.save`, `Config.text`: files read into them, with errors that name the field, the line and what was expected, and written back. `with` corrects what the sample cannot say, `show` prints the structs, `data-words` makes the words for structs written by hand. See `docs/reference/stdlib.md`.
+- Fixed: a modifier after a word that a library's compile-time code emits (`` `word $(n) ... end immediate` emit ``) was refused in a program that imports it.
+- Fixed: a library that defines names (`stack`, `hook`) could not be used through `import ... as ALIAS` in a file that is itself imported as something: the names `ALIAS.stack` defines were not known.
+- Fixed: `--ct-profile` ended with a memory fault when only compile-time code used a struct's fields.
+- `l2 learn`: the 24 tutorials as lessons with 135 exercises, in lev, with the tests' results as you type, hints, solutions, what went wrong in plain words, and what is done kept; `l2 learn --plain` does the same with any other editor. Page and lesson are one file: an exercise is a "Try it" section of the tutorial.
+- lev: `:learn` lists and opens the lessons; `gh` a hint, `]e` and `[e` the next exercise and the one before.
+- lev: `:live` on a `test-each` shows the first row that failed, and a failed test only what was expected and what came.
+- Fixed: once a program had an `enum` or `bits`, each `const` without a kind lost what a literal may be: `x F_INF ==` on a float was a warning, also inside float.sl.
+- `l2 COMMAND --help`, `-h` and `l2 help COMMAND` print the help of every command, also without a project (`l2 new --help` made a directory `--help`), and `l2 help options` the compiler's options. An option a command has not is an error that names the command.
+- `l2db`: `help` lists the commands in groups: running, looking, going back.
+- `l2 fuzz --same` and the laws compare what is left in the globals too, with the memory they lead to; each run starts from the same state. A global that changes by itself (the time) is left out, and named. `l2 extract` says so too.
+- `l2db` goes back: `record` (or `record at WORD|FILE:LINE`), and then `rstep`, `rnext`, `rfinish`, `rcontinue` and `goto N` to where the program was, with the memory, the stacks and the locals of then; `last-write EXPR` goes to the line that last wrote a local, a global, a field or an address. After a crash as well. One thread, 512 MB at most (`record limit MB`). See docs/tools.md.
+- lev: the same with Shift-F7 (record), F7, Ctrl-F10 to Ctrl-F12 and Shift-F8 (who wrote the name under the cursor); the line is marked `◀` in the past.
+- Fixed: format.sl: `T.fields` of a fixed format that ends in a short array read up to 15 bytes past the input; a length like `( n 4 * )` whose product is over 64 bits was taken for the small number it wraps to; one divided by a 0 of the input ended the program. All are errors of the input now, also with `--check-overflow`.
+- law.sl: rewrite rules that test themselves. `law $x 0 + => $x`: the compiler puts the right side in place of the left one in the program's own words, and `l2 test` and `l2 fuzz --laws` run both sides with the same random inputs. A law nothing can test is told and not used (`trusted-law` is), one that never ends is told and switched off. `-p law=show`, `-p law=cost`, `-p law=off`. See docs/reference/laws.md.
+- str_laws.sl: 21 laws for the words of texts (`strcmp 0 ==` is `streq`, `split strlist_len` makes no list), opt-in: `import str_laws.sl` or `-p ./stdlib/str_laws.sl`.
+- Fixed: `c@` and `c!` had no effect comment under `--check-memory=full`.
+- lev: `:hex FILE` shows a binary file of any size, `:hex FILE FORMAT` with the fields of a format described with format.sl in colours, listed beside with their values.
+- lev: a view (the help, the quickfix list, a directory, `:expand`, the debugger's panel, a terminal, ...) is never a file's buffer: `:w FILE` writes a copy of its text and refuses a file that is open, also with `!`; `:hex` refuses every `:w`.
+- Fixed: lev's `:w! OTHER` took a file's permissions away (0600 after it); a new file by `:w OTHER` had 0600 too.
+- Fixed: `compile-only`, `immediate`, `runtime-only` and `noinline` after an `:asm` definition changed the word before it instead (or were an error when a `compile-time` line stood before).
+- format.sl: binary formats described once, in a block that reads like a struct: byte order, bit fields, magic values, lengths and counts from other fields, optional parts, variants by a tag, offsets, check sums. From it come `T.parse` (every length checked, no copies), `T.write` (lengths, offsets and sums filled in), the field words, `T.show` and errors that name the field and its place. A fixed format costs what a struct does.
+- `libs/formats.sl`: ELF files, PNG, gzip's header, ZIP and DNS messages described with format.sl.
+- Fixed: `-O3` programs that store an `f32` made each 0 with `mov` instead of `xor`: a flag of the compiler shared its place with a table's length.
+- Reading a clock (`monotonic_ns`, `realtime`, `time`, `elapsed_ms`, ...) takes some 45 ns, not a system call's 1600 to 2400 (measured here): the kernel's vDSO is used, where there is one. `clock_read` reads any clock. `l2 prof` calls code outside the program (a C library's, the vDSO's) `[outside]`.
+- `l2 extract --repeated FILE`: the code that is in a file several times, and number N of it made a word NAME: the diff, written with `--write`. The words it touches are compared with what they were: the same code with the new word inlined, else no difference found by `l2 fuzz --same`, else why it was not checked. `l2 extract FILE LINES NAME` does it for any code, `l2 extract --check OLD NEW` compares two texts of a file.
+- lev: `:repeated` lists that code, `gR` its places, `gX` makes it a word everywhere in the file, and the words are compared in the background (`:same` tells more, also after `:extract`).
+- `l2 lsp -W NAME` turns a lint on; a diagnostic's other places are its `relatedInformation`, and repeated code has a quick fix that makes it a word.
+- Fixed: a private `callback` (`callback void __on_exit(int sig)`) in a file whose name begins with a dot or a digit (an editor's or a tool's copy, `.part.sl`) was refused with "callback expects a C signature".
+- Fixed: `str>float`, `dec_to_float` and float literals read 20 digits that are a multiple of 2^64 (`18446744073709551616`) as 0.
+- Fixed: chart.sl wrote numbers above 10^15 with all their digits (300 for a double), which made rows wider than the chart; they have an exponent now. A line chart of numbers far outside its axis took seconds.
+- Fixed: with modifiers_builtin.sl a new body given at the input's end (`ct-def-set-body`, a law) was the error "'priority' must be followed by a definition".
+- Fixed: `S.open` of relptr.sl says "Is a directory" for one, and `print_any` of a value of no type (`"Nope" type_find`) prints that instead of a memory fault.
+- format.sl: a number that does not fit in its field (`field k u8 = 256`) and a value a `match` has twice are errors.
+- taskgroup.sl: a task that takes values it was not given (`5 q( puti ) task_start`) ends the program with a message; it read a 0.
+- Fixed: an unknown word outside a definition, in a file with a law or a plugin that asks for `ct-def-callers`, was told as a memory fault of compile-time code.
+- Fixed: `l2 stack-depth` and max-stack's messages never ended for a program where words call each other on the deepest way (any task-group).
+- Fixed: a program that imports typeinfo.sl and has type info of no type did not assemble with `--no-dce`, `--artifact obj` and `--artifact shared` ("symbol `l2_type_info' not defined").
+- `--leak-check` with `--profile` or `--coverage` is refused; it told their own file and memory as the program's leaks.
+- decimal.sl: a 0 in place of a Dec (what `dec_parse` leaves for another text, and `dec_div` by zero) ends the program with a message, not a memory fault.
+- Fixed: lev's quickfix window did not follow the entry `:cn` went to when that was below its last line.
 - metrics.sl: counters, gauges and histograms with labels, counted by any thread at once without a lock (about 2 ns), percentiles within 3.2 %, `q( ... ) timed`; `metrics_text` for Prometheus, `metrics_report` for a terminal. metrics_http.sl answers a server's `/metrics`. examples/serve shows its own at `/_metrics`.
 - chart.sl: charts made of text: bars, columns, lines (braille, blocks or ASCII), histograms, heat maps, and small lines of bars inside a text; round axes, units for times and bytes, colours only on a terminal. `l2 prof --time` shows with it when the busiest words ran, and on a terminal `l2 prof` and `l2 prof --heap` have a bar on each line.
 - `l2 rewrite PATTERN REPLACEMENT [FILE|DIR]...`: search and replace by structure over a project: `l2 rewrite 'dup 0 ==' '0=?'`. Holes: `$x` one token, `$x:int` one of a kind, `$$body` whole nodes. It shows a diff; `--write` changes the files, `-i` asks for each place, `--check` compiles them and compares stack effects. Comments, line breaks and formatting stay. `l2 find PATTERN` only searches.
@@ -36,6 +83,9 @@ l2c's said `(l2c)`).
 - `ct-lint-warn`'s place may say where it ends and what other places are related (`end_line`, `end_column`, `related`): a note, and keys of `--diagnostics-format json` and `sarif`. `ct-def-repeats` finds what bodies have more than once, `ct-def-tokens-effect` the stack effect of a part of one.
 - Fixed: a `const` in a plugin or lint with a dash in its name was an error, and in a file imported `as` a name a struct's field could not have the name of a word of the file.
 - `l2 db --ct FILE.sl` and lev's `:debug --ct`: macros, compile-time words, event handlers and rewrites debugged like a program: breakpoints with conditions, `step`, `next`, `finish`, the stacks, locals and callers, expressions, and at each stop the line of the source the compiler is reading, a text macro's expansion and the text emitted. An error in compile-time code stops there, before it is reported.
+- max_stack.sl: `word handler ... end max-stack 512` proves at compile time how many bytes of its stacks a word can take, with all it calls; `stack-need WORD` gives the sizes to `thread_spawn_sized`. `trust` vouches for what cannot be followed.
+- `l2 stack-depth FILE [WORD]`: how much of each stack main, the threads' and the tasks' words can take, and what adds the most.
+- `ct-program-code`: a `program.emitted` handler reads the program's assembly.
 - never.sl: a promise holds or breaks the same with every option (`--check-memory=full` could not prove one that reads memory). In an eval and the REPL, `trust` and the words called may come later in the same text.
 - The event `eval.checked`: an eval's text or an input of the REPL is read, and its code has not run.
 - Fixed: after `import control.sl` in an eval, a word using an immediate word whose body has an `if` failed (`is compile-time only and cannot be used at runtime`).
@@ -48,6 +98,11 @@ l2c's said `(l2c)`).
 - `l2 db --attach PID`: the debugger on a program that runs: where it is, breakpoints, steps, and `detach` leaves it running unharmed; without `--debug` by its words' names. It says why when it cannot (another user's, `ptrace_scope`, not an L2 program) and when the file was built again since.
 - `l2db`: programs with threads: a stop is of the whole program, `threads` lists them, `thread N` looks at one, a step moves only one. `--pie` programs can be debugged.
 - lev: `:debug --attach PID` debugs a program that runs; the panel lists the threads, Shift-F5 leaves it running.
+- compress.sl: `deflate`, `zlib_compress` and `gzip` compress, about as small as gzip does; the same data always gives the same bytes.
+- `l2 bisect GOOD [BAD] -- COMMAND`: finds the commit that broke a command, or with `--time` and `--bench FILE.sl` the one that made it slower, in a worktree of its own; it says so when the difference is too small to tell.
+- `./build.sh deb` and `./build.sh arch`: a Debian package and a PKGBUILD, made without tools of theirs. `SHARE=DIR` for `install` puts the stdlib and tools elsewhere than `PREFIX/share/l2`.
+- `l2 version` of an installation inside some other git repository named that repository's commit; `l2` beside an install's `l2s` runs that one, not the one `PREFIX/bin` leads to.
+- `l2 upgrade`: a newer version from the git repository the installation came from, with what is new; it is built and tried beside the old one, which is kept for `l2 upgrade --rollback`.
 - `ct-program-call-lines`: for a plugin, the frame table with return addresses that tell the word and line of their calls at every `-O`.
 - Fixed: a plugin that listens to events (`--coverage`) took the notes and hints from the compiler's error messages.
 - lev: `gx` on a selection (or `:extract NAME`) makes it a word of its own before the one it is in, with its stack effect and the locals it needs; other places with the same code can be replaced too, and what cannot be a word says why.

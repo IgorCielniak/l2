@@ -117,8 +117,19 @@ test "upto and range blocks"
     "word upto 0 end\nword main\n    3 upto\n    drop 0\nend\n" assert-str=
 end
 
+# (format.sl's at the top level: lines of fields, which may be called anything)
+test "a format block"
+    "format A big\nfield if u8\nmatch x\n[1] => field   word u16\n[_] =>\nfield b u8\nif b\nfield c u8\nend\nend\nend\nword f\n0\nend\n" format
+    "format A big\n    field if u8\n    match x\n        [1] => field word u16\n        [_] =>\n            field b u8\n            if b\n                field c u8\n            end\n    end\nend\nword f\n    0\nend\n" assert-str=
+end
+
 # (enum.sl's forms at the top level: what they list opens nothing, a word
 # of their name neither)
+test "a grammar block"
+    "private\ngrammar G\nrule a = \"x\"   { 1 if 2 drop end }\nrule b -> int = \"y\" {\n1 }\nend\nend\nword f\n0\nend\n" format
+    "private\n    grammar G\n        rule a = \"x\" { 1 if 2 drop end }\n        rule b -> int = \"y\" {\n            1 }\n    end\nend\nword f\n    0\nend\n" assert-str=
+end
+
 test "tokens end where the compiler ends them"
     # (a vertical tab and a form feed are whitespace, \x1c is not)
     "word main\n5 upto\\x0b\nputi\nend\\x0c\n0 a\\x1c\nend\n" str_unescape drop format

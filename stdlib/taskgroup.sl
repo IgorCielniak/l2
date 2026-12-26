@@ -275,6 +275,7 @@ word __member
     let t:__Member in
         t.rec.addr dup _try_enter _try_save if
             t.work@ qcall
+            depth 0 < if "taskgroup.sl: a task took a value from its stack, which is its own and empty at the start: give it what it needs as q( x | x @ ... )" die end
             depth 0 > if else 0 end
             t.rec.addr _try_leave
             t.call@ if t.call@ 1 rot __call_over else drop end

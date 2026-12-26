@@ -265,6 +265,13 @@ word __lf_pop_if
     __lf_stack @ __lf_depth 1 - da_get == if __lf_pop end
 end
 
+#__lf_in_fields? [*] -> [* | flag]
+# In a struct or a format.
+word __lf_in_fields?
+    __lf_depth for i in __lf_stack @ i da_get 'S' == if 1 ret end end
+    0
+end
+
 #__lf_opener? [*, addr | len] -> [* | flag]
 # A token opening a block that `end` (or `again`) closes.
 word __lf_opener?
@@ -378,6 +385,10 @@ word __lf_track
         a n "match" streq if 'M' __lf_push ret end
         # (a private block, at the top level: its definitions one level in)
         a n "private" streq __lf_depth 0 == and if 'P' __lf_push ret end
+        # (format.sl's block: lines of fields)
+        a n "format" streq __lf_top dup 0 == swap 'P' == or and if 'S' __lf_push 1 __lf_named! ret end
+        # (peg.sl's: definitions, the L2 code in { } has blocks)
+        a n "grammar" streq __lf_top dup 0 == swap 'P' == or and if 'e' __lf_push 1 __lf_named! ret end
         # (template.sl's block: the same)
         a n "template" streq __lf_top dup 0 == swap 'P' == or and if 'P' __lf_push 1 __lf_named! ret end
         # (static-assert CODE "message" end, at the top level: after a
@@ -385,8 +396,9 @@ word __lf_track
         a n "static-assert" streq __lf_top dup 0 == swap 'P' == or and if 'e' __lf_push ret end
         # (a begin's block closes with again: the compiler counts no `end` for it)
         a n "begin" streq if 'b' __lf_push ret end
-        # (in a struct a field may be called as anything)
-        a n "field" streq a n "cfield" streq or __lf_top 'S' == and if 1 __lf_named! ret end
+        # (in a struct a field may be called as anything, and in a format, its
+        # clauses and ifs too)
+        a n "field" streq a n "cfield" streq or if __lf_in_fields? else 0 end if 1 __lf_named! ret end
         a n "struct" streq a n "cstruct" streq or a n "cunion" streq or if 'S' __lf_push ret end
         a n __lf_opener? if 'e' __lf_push ret end
         a n "macro" streq if ';' __lf_push ret end
@@ -950,12 +962,12 @@ end
 
 #__lf_usage [*] -> [*, addr | len]
 word __lf_usage
-    "l2fmt: format L2 source files.
+    "l2 fmt: format L2 source files.
 
-    l2fmt FILE...            rewrite the files in place
-    l2fmt --check FILE...    list the files that are not formatted (exit 1 if any)
-    l2fmt --diff FILE...     print what would change, as a unified diff
-    l2fmt -                  format standard input to standard output
+    l2 fmt FILE...            rewrite the files in place
+    l2 fmt --check FILE...    list the files that are not formatted (exit 1 if any)
+    l2 fmt --diff FILE...     print what would change, as a unified diff
+    l2 fmt -                  format standard input to standard output
 
 What it changes, and nothing else:
 - indentation: 4 spaces for each line whose blocks are still open (the blocks
@@ -980,22 +992,26 @@ end
 #l2fmt_run [* | args] -> [* | status]
 # The formatter's command line (a string list: FILE..., --check, --diff,
 # or - for stdin to stdout): its exit status (1 when --check or --diff
-# found a file to change, 2 without files).
+# found a file to change, 2 without files or for an option there is not).
 word l2fmt_run
     0 0 strlist_new 0 0
     with args check diff files i changed in
         while i @ args @ strlist_len < do
             args @ i @ strlist_get
             let t tn in
+                t tn "-h" streq t tn "--help" streq or if __lf_usage puts 0 ret end
                 t tn "--check" streq if check 1 ! end
                 t tn "--diff" streq if diff 1 ! end
                 t tn "--check" streq t tn "--diff" streq or not if
+                    t tn "-" starts_with? tn 1 > and if
+                        "l2 fmt: unknown option " t tn str_cat " (l2 fmt --help lists them; ./" str_cat t tn str_cat " is a file)" str_cat eputs 2 ret
+                    end
                     files @ t tn strlist_push files swap !
                 end
             end
             i i @ 1 + !
         end
-        files @ strlist_len 0 == if __lf_usage puts 2 ret end
+        files @ strlist_len 0 == if __lf_usage eputs 2 ret end
         files @ strlist_len 1 == dup if drop files @ 0 strlist_get "-" streq end
         if
             0 fd_read_all ignore

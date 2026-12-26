@@ -1,0 +1,93 @@
+1
+18446744073709551615
+-3
+1.0
+tab	, é😀 "q"
+0
+3a
+0
+10
+0.0025
+1 2 
+
+3 
+1.0 1
+2.5 -
+1x29
+0
+{
+  "id": 1,
+  "big": 18446744073709551615,
+  "small": -3,
+  "ratio": 1.0,
+  "text": "new",
+  "none": null,
+  "mixed": [1, "a", {"k":null}],
+  "empty": [],
+  "flags": [true, false],
+  "floats": [1.0, 0.0025],
+  "matrix": [
+    [1, 2],
+    [],
+    [3]
+  ],
+  "tree": {
+    "leaves": [
+      {
+        "n": 1.0,
+        "deep": {
+          "on": true
+        }
+      },
+      {
+        "n": 2.5
+      }
+    ]
+  },
+  "a b": 1,
+  "2nd": "x",
+  "end": 2,
+  "Tree": 9,
+  "mode": "fast"
+}
+north 120.0 0 [first, and best]
+south 75.5 1 []
+north 30.0 ? [two
+lines]
+region,amount,returned,note
+"say ""hi""",120.0,false,"first, and best"
+south,75.5,true,
+north,30.0,,"two
+lines"
+1Main window
+007
+verbose = true
+
+[window]
+title = a
+	b
+width = 640
+height = 480
+
+[max size]
+2nd = 007
+a
+b
+480
+{
+  "name": "a",
+  "size in kB": 3,
+  "kids": [
+    {
+      "name": "b",
+      "size in kB": -1
+    },
+    {
+      "name": "",
+      "size in kB": 0,
+      "kids": []
+    }
+  ]
+}
+line 1:82: kids[0].kids[0]: expected an object, got 1
+line 2:2: there is no field 'size'; the fields are name, size in kB, kids

@@ -101,6 +101,14 @@ test "a private stack, and one of a file imported as something"
     err "error: the stack m.open is full (size 1) at >m.open\n" assert-str=
 end
 
+test "stack.sl itself imported as something"
+    "lib.sl" "import stdlib.sl\nimport stack.sl as D\nD.stack pp 4\nprivate\nD.stack own 2\nend\nword both 5 >own own> >pp end\n" write-scratch 2drop
+    "p" "import ./lib.sl as m\nword main m.both 3 >m.pp m.pp> puti m.pp@ puti cr 0 end\n" "-o p" compile-src
+    code 0 assert=
+    "p" scratch-path cmd_new run
+    out "35\n" assert-str=
+end
+
 test-each "names of an import ... only"
     ( "import lib2.sl only open\nword >open drop end" "p.sl:8: import ... only >open: this file defines >open too" )
     ( "import lib2.sl only open\nstack open 2" "p.sl:8: import ... only open: this file defines open too" )

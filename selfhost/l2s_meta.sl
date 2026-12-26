@@ -661,6 +661,8 @@ word pm-index
                 i pm-to pm-cell c.name@ c.name_len@ find-name dup if pm-num else drop -1 end !
             end
         end
+        # (a name looked up may define a struct's words, whose calls are more)
+        pm-calls @ ncalls @ != pm-words @ nwords @ != or if from hfree pm-index ret end
         from ncalls @ nwords @ pm-coff pm-cidx pm-group
         pm-to @ ncalls @ nwords @ pm-boff pm-bidx pm-group
         from hfree
@@ -2947,6 +2949,19 @@ end
 # ct-program-events? [*] -> [* | flag]: program.* events are to come.
 word b-program-events? pg-comes @ events-off @ 0 == and cpush-int end
 
+# ---- ct-program-code
+
+#b-program-code [*] -> [*]
+# ct-program-code [*] -> [*, addr | len]: the assembly of the program's words
+# as the optimizer left it, those it does not reach dropped; what the compiler
+# puts around it (_start, the data) is not there yet.
+word b-program-code
+    pg-phase @ 3 != if
+        "[ct-argument-invalid] ct-program-code: the code is made: it can be read in a program.emitted handler" fail-tok
+    end
+    obuf @ cpush-int on @ cpush-int
+end
+
 # ---- ct-def-repeats
 #
 # Every run of n tokens in the bodies has a hash, made from the one before it;
@@ -3368,6 +3383,6 @@ end
 word b-lint
     match
         [0] => b-lint-define [1] => b-lint-warn [2] => b-find-ops [3] => b-file-words [4] => b-source-token [5] => b-made-by
-        [6] => b-type-last [7] => b-program-events? [8] => b-def-repeats [_] => b-tokens-effect
+        [6] => b-type-last [7] => b-program-events? [8] => b-def-repeats [9] => b-tokens-effect [_] => b-program-code
     end
 end

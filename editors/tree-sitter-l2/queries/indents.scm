@@ -9,6 +9,8 @@
   (static_assert)
   (private_block)
   (template_block)
+  (format_definition)
+  (grammar_definition)
   (enum_definition)
   (variant_definition)
   (if_block)

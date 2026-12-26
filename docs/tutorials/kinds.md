@@ -103,6 +103,70 @@ status 1
 
 Kinds cost nothing. They make no code, and the program is the same one as without them.
 
+### Try it: the right order
+
+<!-- exercise: order --Werror -->
+
+This program would charge user 1250 a sum of 7. In this lesson a warning counts as an
+error, so it does not even build. Read what the compiler says, and mend `main`.
+
+```l2 start
+import stdlib.sl
+
+kind User int
+kind Cents int
+
+#charge [*, user:User | amount:Cents] -> [*]
+word charge
+  let user amount in "user " write_buf user puti " pays " write_buf amount puti cr end
+end
+
+word main
+  1250 as Cents 7 as User charge
+  0
+end
+```
+
+It shall print:
+
+```output
+user 7 pays 1250
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The kinds are right: 1250 are cents, and 7 is a user. `charge` wants them the other way
+   round.
+2. The effect comment of `charge` reads from left to right as you write the values: first
+   the user, then the amount.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+kind User int
+kind Cents int
+
+#charge [*, user:User | amount:Cents] -> [*]
+word charge
+  let user amount in "user " write_buf user puti " pays " write_buf amount puti cr end
+end
+
+word main
+  7 as User 1250 as Cents charge
+  0
+end
+```
+
+Worth keeping: two warnings at one call mostly mean two values in the wrong order.
+
+</details>
+
 ## What fits where
 
 You do not have to write a kind everywhere. A cell of which the compiler does not know the
@@ -194,6 +258,62 @@ warning[warning-stack-checkpoint]: the stack has 2 cells here, not 1: [*, int | 
 
 The first checkpoint holds. The second one forgot `area`.
 
+### Try it: a change of units
+
+<!-- exercise: total --Werror -->
+
+`total` shall leave the price of n cups. The compiler does not let you multiply a `Count`
+and a `Cents`, and it is right: only you know that the result is a price. Tell it. There is
+only the comment yet. Write the whole word.
+
+```l2 start
+import stdlib.sl
+
+kind Count int
+kind Cents int
+
+#total [*, n:Count | each:Cents] -> [* | c:Cents]
+```
+
+```l2 tests
+import test.sl
+
+test "3 cups for 250"
+  3 as Count 250 as Cents total as int 750 assert=
+end
+
+test "no cup"
+  0 as Count 250 as Cents total as int 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Take both as plain numbers with `as int`, multiply, and give the result its kind.
+2. `as` looks at the top of the stack only. To reach the count, `swap` first.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+kind Count int
+kind Cents int
+
+#total [*, n:Count | each:Cents] -> [* | c:Cents]
+word total
+  as int swap as int * as Cents
+end
+```
+
+Worth keeping: `as` belongs where one unit becomes another, in a word of its own.
+
+</details>
+
 ## Enums: one of a few
 
 `enum` of `enum.sl` names a few values. The enum's name is a kind too:
@@ -269,6 +389,73 @@ warning[ct-warning-raised]: match on Item (line 9) has no clause for juice and n
 [info] built menu
 ```
 
+### Try it: something new on the menu
+
+<!-- exercise: juice --Werror -->
+
+The cafe sells juice now, for 280. The enum has it already. The compiler tells you which
+word does not know it yet.
+
+```l2 start
+import stdlib.sl
+import enum.sl
+
+enum Item coffee tea cake juice end
+
+#price [* | item:Item] -> [* | cents:int]
+word price
+  match
+    [Item.coffee] => 250
+    [Item.tea] => 200
+    [Item.cake] => 320
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "coffee costs 250"
+  Item.coffee price 250 assert=
+end
+
+test "juice costs 280"
+  Item.juice price 280 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `price` has a clause for each item but one.
+2. Add a line like the others: `[Item.juice] => 280`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import enum.sl
+
+enum Item coffee tea cake juice end
+
+#price [* | item:Item] -> [* | cents:int]
+word price
+  match
+    [Item.coffee] => 250
+    [Item.tea] => 200
+    [Item.cake] => 320
+    [Item.juice] => 280
+  end
+end
+```
+
+Worth keeping: leave out `[_]` in a `match` over an enum. Then the compiler finds the clause you forgot.
+
+</details>
+
 ## Bits: any of a few
 
 `bits` is an enum for things that go together. Its members are 1, 2, 4 and so on. `bor` puts
@@ -309,6 +496,72 @@ no sugar
 What `bor` and `band` of two `Extra` leave is an `Extra` again. To compare an `Item` with an
 `Extra` is a warning, as it is to pass one where the other is asked.
 
+### Try it: neither milk nor sugar
+
+<!-- exercise: plain -->
+
+`plain?` shall leave 1 when an order has neither milk nor sugar, and 0 when it has one of
+them or both. Whether it is a takeaway does not matter.
+
+```l2 start
+import stdlib.sl
+import enum.sl
+
+bits Extra milk sugar takeaway end
+
+#plain? [* | e:Extra] -> [* | yes:flag]
+word plain?
+  # your code goes here
+end
+```
+
+```l2 tests
+import test.sl
+
+test "a takeaway is plain"
+  Extra.takeaway plain? 1 assert=
+end
+
+test "one with milk is not"
+  Extra.milk plain? 0 assert=
+end
+
+test "one with sugar to take away is not"
+  Extra.sugar Extra.takeaway bor plain? 0 assert=
+end
+
+test "one with both is not"
+  Extra.milk Extra.sugar bor plain? 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `bor` puts milk and sugar together. `band` with that keeps only these two of the order.
+2. When nothing is left, the order is plain. `0 ==` leaves 1 for that.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import enum.sl
+
+bits Extra milk sugar takeaway end
+
+#plain? [* | e:Extra] -> [* | yes:flag]
+word plain?
+  Extra.milk Extra.sugar bor band 0 ==
+end
+```
+
+Worth keeping: `a b bor band` asks for a and b at once: what is left is 0 when neither is there.
+
+</details>
+
 ## Data from outside
 
 The orders are text. Somewhere a word must turn a text into an `Item`, and this is the place
@@ -330,6 +583,80 @@ end
 `str` is a kind of two cells, an address and a length. `name:str` in the comment counts as two
 inputs, and `let name:str` is one local for both. The word cannot leave a wrong item without
 saying so: `ok` is 0 for a name that is not on the menu.
+
+### Try it: from a text
+
+<!-- exercise: season --Werror -->
+
+`season-named` gets a text. It shall leave the season of that name and 1, or
+`Season.spring` and 0 when there is none. The loop over all seasons is there.
+
+```l2 start
+import stdlib.sl
+import str.sl
+import enum.sl
+
+enum Season spring summer autumn winter end
+
+#season-named [* | name:str] -> [*, s:Season | ok:flag]
+word season-named
+  let name:str in
+    Season.count for i in
+      # your code goes here
+    end
+  end
+  Season.spring 0
+end
+```
+
+```l2 tests
+import test.sl
+
+test "autumn is one"
+  "autumn" season-named 1 assert=
+  Season.name "autumn" assert-str=
+end
+
+test "monday is none"
+  "monday" season-named 0 assert=
+  drop
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `i` is a plain number. `i as Season` is a season, and `Season.name` leaves its name.
+2. `streq` compares it with `name`. When they are the same, leave the season and 1, and go
+   with `ret`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import enum.sl
+
+enum Season spring summer autumn winter end
+
+#season-named [* | name:str] -> [*, s:Season | ok:flag]
+word season-named
+  let name:str in
+    Season.count for i in
+      i as Season Season.name name streq if i as Season 1 ret end
+    end
+  end
+  Season.spring 0
+end
+```
+
+Worth keeping: one word turns text into the kind, and says whether it could. After it, all is of the
+right kind.
+
+</details>
 
 ## Handles: the Fd
 

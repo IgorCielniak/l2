@@ -145,10 +145,19 @@
 # in typing, in a process of its own, its result at the line's end.
 #
 # A part of a word as a word of its own (lev_extract.sl): gx in visual mode
-# or :extract NAME, with the effect it has and the locals it needs.
+# or :extract NAME, with the effect it has and the locals it needs.  Code
+# that is there several times (lev_repeat.sl): :repeated lists it, gX makes it
+# a word everywhere, and the words are compared with what they were (:same).
+#
+# Binary files (lev_hex.sl): :hex FILE shows a file's bytes, of any size, and
+# :hex FILE FORMAT the fields of a format described with format.sl, in colours
+# and listed beside with their values.
 #
 # Search and replace by structure (lev_rewrite.sl): :rewrite 'PATTERN'
 # 'REPLACEMENT' over the project's files, as l2 rewrite.
+#
+# Lessons (lev_learn.sl): :learn shows the tutorials' exercises and what is
+# done; an exercise's tests run as you type.  `l2 learn` starts lev so.
 #
 # Scripting, in L2: lev is built with libl2s's eval and its word table, so
 # eval'd code calls the editor's own words.  At start (on a terminal) lev
@@ -243,6 +252,7 @@ const HL_MACRO 7
 const HL_CT 8
 const HL_ASM 9
 const HL_LOCAL 10
+const HL_HERE 11                # (where the cursor is, in a binary file's fields)
 
 # A language server's state.
 const LS_OFF 0                  # not running (not started yet, or stopped)
@@ -2803,16 +2813,7 @@ end
 # Deletes the range, put in the register first.
 word op-delete
     let s e l in
-        s e s - slice
-        with a n in
-            l if
-                n @ 0 > a @ n @ + 1 - c@ 10 != and if
-                    a @ n @ "\n" str_cat a @ n @ str_free n swap ! a swap !
-                end
-            end
-            a @ n @ l reg-set
-            a @ n @ str_free
-        end
+        s e s - slice l reg-set_lines
         s e s - del
         s cpos!
         l if cline first-nonblank cpos! end
@@ -2822,14 +2823,7 @@ end
 #op-yank [*, start, end | lines] -> [*]
 word op-yank
     let s e l in
-        s e s - slice
-        with a n in
-            l n @ 0 > and if
-                a @ n @ + 1 - c@ 10 != if a @ n @ "\n" str_cat a @ n @ str_free n swap ! a swap ! end
-            end
-            1 g_yanking! a @ n @ l reg-set 0 g_yanking!
-            a @ n @ str_free
-        end
+        1 g_yanking! s e s - slice l reg-set_lines 0 g_yanking!
         # (lines yanked from the cursor's line on: the cursor stays)
         l s line-of cline == and not if s cpos! end
     end
@@ -2864,8 +2858,8 @@ end
 # reg-set for a string to free (a newline ended when it holds lines).
 word reg-set_lines
     with a n l in
-        l @ n @ 0 > and a @ n @ + 1 - c@ 10 != and if
-            a @ n @ "\n" str_cat a @ n @ str_free n swap ! a swap !
+        l @ n @ 0 > and if
+            a @ n @ + 1 - c@ 10 != if a @ n @ "\n" str_cat a @ n @ str_free n swap ! a swap ! end
         end
         a @ n @ l @ reg-set
         a @ n @ str_free
@@ -4944,12 +4938,10 @@ word ctrlw-char
                 g_wins @ g_win @ da_find 1 + g_wins @ da_len % g_wins @ swap da_get g_win! ret
             end
             k 99 == k 113 == or if
-                g_wins @ da_len 1 > if g_win @ win-close else "the last window" say-err end ret
+                cmd-close ret
             end
             k 111 == if
-                while g_wins @ da_len 1 > do
-                    g_wins @ 0 da_get dup g_win @ == if drop g_wins @ 1 da_get end win-close
-                end
+                cmd-only
                 ret
             end
             0 0
@@ -5474,7 +5466,7 @@ end
 # topics, 4 options, 0 nothing.
 word cc-kind
     let a n in
-        " e edit open sp split vs vsplit tabe tabedit tabnew r read w write wq x source so mksession mks "
+        " e edit open sp split vs vsplit tabe tabedit tabnew r read w write wq x source so mksession mks hex "
         let la ln in
             32 strbuf_new 32 strbuf_append_char a n strbuf_append 32 strbuf_append_char
             dup strbuf_str la ln 2swap contains? swap strbuf_free if 1 ret end
@@ -5680,6 +5672,17 @@ word cmd-define
     end
 end
 
+#read-digits [*, a, n | i:ptr] -> [* | x:int]
+# The number at the text's place i @, which moves after it (0: no digit).
+word read-digits
+    let a n i in
+        0
+        while i @ n < if a i @ + c@ dup 48 >= swap 57 <= and else 0 end do
+            10 * a i @ + c@ 48 - + i i @ 1 + !
+        end
+    end
+end
+
 #addr-base [*, addr, len | i] -> [*, line | i]
 # A range's line before its offsets: N . $ 'x ('< '> the last
 # selection's); -1 and i for none.
@@ -5696,10 +5699,7 @@ word addr-base
                 line-of i @ 2 + ret
             end
             c 48 >= c 57 <= and if
-                0
-                while i @ n @ < if a @ i @ + c@ dup 48 >= swap 57 <= and else 0 end do
-                    10 * a @ i @ + c@ 48 - + i i @ 1 + !
-                end
+                a @ n @ i read-digits
                 dup 0 == g_addr0!
                 1 - 0 max i @ ret
             end
@@ -5708,25 +5708,30 @@ word addr-base
     end
 end
 
+#skip-blanks [*, a, n | i:ptr] -> [*]
+# The place i @ in the text after the spaces there.
+word skip-blanks
+    let a n i in
+        while i @ n < if a i @ + c@ 32 == else 0 end do i i @ 1 + ! end
+    end
+end
+
 #parse-line-addr [*, addr, len | i] -> [*, line | i]
 # A line in a range at i: N . $ 'x, then +N -N + - (none: the cursor's
 # line with them); -1 and i for none, -2 for a mark not set.
 word parse-line-addr
     with a n i in
-        while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
+        a @ n @ i skip-blanks
         a @ n @ i @ addr-base i swap !
         with l in
             l @ -2 == if -2 i @ ret end
             begin
-                while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
+                a @ n @ i skip-blanks
                 i @ n @ < if a @ i @ + c@ dup 43 == swap 45 == or else 0 end not if break end
                 a @ i @ + c@ 45 == if -1 else 1 end
                 i i @ 1 + !
                 l @ 0 < if l cline ! end
-                0
-                while i @ n @ < if a @ i @ + c@ dup 48 >= swap 57 <= and else 0 end do
-                    10 * a @ i @ + c@ 48 - + i i @ 1 + !
-                end
+                a @ n @ i read-digits
                 dup 0 == if drop 1 end * l @ + l swap !
             again
             l @ -1 < if 0 else l @ end
@@ -5799,7 +5804,7 @@ end
 # Runs a : command line (commands between | one after another).
 word ex-run
     0 with a n i in
-        while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
+        a @ n @ i skip-blanks
         -1 g_ra! -1 g_rb! 0 g_addr0! 0 g_addrbad!
         i @ n @ < if a @ i @ + c@ 37 == else 0 end if
             0 g_ra! g_rb nlines 1 - ! i i @ 1 + !
@@ -5817,7 +5822,7 @@ word ex-run
                 end
             end
         end
-        while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
+        a @ n @ i skip-blanks
         i @
         # (a name: letters, then letters, digits, - and _)
         while i @ n @ < if a @ i @ + c@ over i @ < name-byte? else 0 end do i i @ 1 + ! end
@@ -5845,7 +5850,7 @@ word ex-run
                 g_addrbad @ g_cmds @ na nn smap_has? nip and if "past the last line" say-err ret end
                 0 g_bang!
                 i @ n @ < if a @ i @ + c@ 33 == else 0 end if 1 g_bang! i i @ 1 + ! end
-                while i @ n @ < if a @ i @ + c@ 32 == else 0 end do i i @ 1 + ! end
+                a @ n @ i skip-blanks
                 # (| ends the command, another after it: not for those that
                 # take a command or keys, nor for an argument of !CMD)
                 na nn bar-arg? not if
@@ -5932,9 +5937,50 @@ word text-ended
     end
 end
 
+#view? [* | buf] -> [* | flag]
+# Whether the buffer is something lev shows (the help, a terminal, a list, a
+# directory, bytes, a diff, an expansion, ...) and never a file's.
+word view? let b:Buf in b.name@ if b.name@ b.namen@ "[stdin]" streq not else b term? end end end
+
+#file-id [*, path | path_len] -> [*, device | inode]
+# What file the path leads to; -1 -1 for none.
+word file-id file_mode 0 < if -1 -1 else _fs_stat_buf @ _fs_stat_buf 8 + @ end end
+
+#file-open? [*, path | path_len] -> [* | flag]
+# Whether a buffer, or the bytes :hex shows, are of that file, by any name.
+word file-open?
+    file-id let dev ino in
+        ino -1 == if 0 ret end
+        g_bufs @ da_len for i in
+            g_bufs @ i da_get let b:Buf in
+                b hex? if b hx-path else b.tb@ tb_path end
+                file-id ino == swap dev == and if 1 ret end
+            end
+        end
+        0
+    end
+end
+
+#view-write? [*] -> [* | ok]
+# Whether :w may do what its argument says in a view: a copy of its text to
+# another file, or its lines to a command.  Never to a file that is open here
+# (with ! neither), and a binary file's bytes, of which the text is only what
+# is shown, not at all; both said.
+word view-write?
+    cbuf hex? if "a binary file is only shown: nothing is written (:!cp copies the file)" say-err 0 ret end
+    ex-arg dup if over c@ 33 == if 2drop 1 ret end end
+    2dup ">>" starts_with? if 2 - swap 2 + swap ltrim end
+    let a n in
+        n 0 == if "not a file's buffer (:w FILE writes a copy of the text)" say-err 0 ret end
+        a n file-open? if a n " is open here: this view is not written over it" str_cat say-err-str 0 ret end
+    end
+    1
+end
+
 #buf-write [* | buf] -> [* | ok]
 # The buffer to its file: 1 when written (an error said when not).
 word buf-write
+    dup view? if drop "not a file's buffer" say-err 0 ret end
     dup Buf.ro@ swap Buf.tb@
     let ro tb in
         tb tb_path nip 0 == if "no file name" say-err 0 ret end
@@ -5960,16 +6006,30 @@ word write-said
     strbuf_detach say-str
 end
 
+#other-write [*, path, path_len, text | text_len] -> [* | res]
+# The text to a file that is not the buffer's, which keeps its permissions (a
+# new one: 0644): 0 or a negative errno.
+word other-write
+    let pa pn ta tn in
+        pa pn file_mode let mode in
+            pa pn ta tn file_write_atomic ?ret drop
+            pa pn mode 0 < if 420 else mode 4095 band end chmod ignore
+        end
+        0
+    end
+end
+
 #ex-write [*] -> [* | ok]
 # :w's work: the buffer to its file: 1 when written.  :w FILE writes it to
 # that file (one there already only with !): the buffer's file from then on
-# when it had none, else a copy.
+# when it had none, else a copy (always one of a view's text).
 word ex-write
+    cbuf view? if view-write? not if 0 ret end end
     # (:w !CMD, :w >> FILE, :[range]w FILE)
     ex-arg nip if ex-arg drop c@ 33 == if ex-write-cmd 0 ret end end
     ex-arg ">>" starts_with? if ex-write-lines ret end
     g_ra @ 0 >= if g_ra @ g_rb @ min 0 > g_ra @ g_rb @ max nlines 1 - < or if ex-write-lines ret end end
-    cbuf Buf.name@ ex-arg nip 0 == and if "not a file's buffer (:w FILE writes it to one)" say-err 0 ret end
+    cbuf Buf.name@ ex-arg nip 0 == and if "no file name (:w FILE)" say-err 0 ret end
     ex-arg nip 0 > if
         ex-arg str_copy
         let pa pn in
@@ -5977,11 +6037,11 @@ word ex-write
                 g_bang @ not pa pn exists? and if
                     pa pn str_free "the file exists (add ! to write over it)" say-err 0 ret
                 end
-                ctb tb_path nip 0 > cbuf Buf.name@ 0 == and if
-                    # (a copy: the buffer keeps its file)
-                    ctb text-ended
+                ctb tb_path nip 0 > cbuf view? or if
+                    # (a copy: the buffer keeps its file, and a view is not changed)
+                    cbuf view? ctb tb_modified? not and ctb text-ended if ctb tb_mark_saved end
                     ctb tb_text
-                    let ta tn in pa pn ta tn file_write_atomic ta tn str_free end
+                    let ta tn in pa pn ta tn other-write ta tn str_free end
                     dup 0 < if pa pn rot write-err pa pn str_free 0 ret end
                     drop
                     64 strbuf_new 34 strbuf_append_char pa pn strbuf_append "\" " strbuf_append
@@ -6077,7 +6137,7 @@ word buf-delete
     let b:Buf in
         b lsp-detach
         b g_asm_src @ == if 0 g_asm_src! end
-        b bps-drop-buf b ms-drop-buf b lv-drop-buf
+        b bps-drop-buf b ms-drop-buf b lv-drop-buf b hx-drop-buf
         b check-forget
         b g_live_buf @ == if 0 g_live_buf! end
         b buf-other
@@ -8396,11 +8456,8 @@ word rec-forget
 end
 
 #file-buf? [* | buf] -> [* | flag]
-# Whether the buffer may be a file's: not a terminal's, the help, the
-# quickfix list or a directory's listing.
-word file-buf?
-    let b in b term? b help? or b qf? or b dir? or b asm? or b dbg-panel? or not end
-end
+# Whether the buffer may be a file's.
+word file-buf? view? not end
 
 #ex-file [*] -> [*]
 # :f[ile]: what Ctrl-G says; :f NAME: the buffer's file NAME from then on
@@ -8433,13 +8490,19 @@ word ex-saveas
     write-said "write" hooks-run check-written
 end command "sav" command "saveas"
 
+#path-under? [*, path, path_len, dir | dir_len] -> [* | flag]
+# Whether the path is of something in the directory.
+word path-under?
+    let a n ca cn in n cn > if a n ca cn starts_with? a cn + c@ 47 == and else 0 end end
+end
+
 #path-from-cwd [*, addr | len] -> [*, addr | len]
 # An absolute path as seen from the working directory: the part under it,
 # else the path itself (a new string).
 word path-from-cwd
     getcwd
     let a n ca cn in
-        n cn > if a n ca cn starts_with? a cn + c@ 47 == and else 0 end
+        a n ca cn path-under?
         ca cn str_free
         if a cn + 1 + n cn - 1 - str_copy ret end
         a n str_copy
@@ -8592,7 +8655,7 @@ word ex-write-lines
                     ta @ tn @ str_free "the file exists (add ! to write over it)" say-err 0 ret
                 end
             end
-            a @ n @ ta @ tn @ app if file_append else file_write_atomic end
+            a @ n @ ta @ tn @ app if file_append else other-write end
             dup 0 < if a @ n @ rot write-err ta @ tn @ str_free 0 ret end
             drop
             64 strbuf_new 34 strbuf_append_char a @ n @ strbuf_append "\" " strbuf_append
@@ -8638,7 +8701,7 @@ end command "sv" command "sview"
 word ex-hide
     ex-arg dup if str_copy 2dup ex-run str_free ret end
     2drop
-    g_wins @ da_len 1 > if g_win @ win-close else "the last window" say-err end
+    cmd-close
 end command "hid" command "hide"
 
 #ex-wincmd [*] -> [*]
@@ -8816,7 +8879,7 @@ word doc-cmd-head let ta tn in "" "" ta tn doc-cmd end end
 word define-command-docs
     16 da_new g_cmddocs!
     "FILES AND QUITTING" doc-cmd-head
-    "w write" ":w [FILE]" "write the buffer to its file (to FILE, which it is the buffer of from then on).  A file something else wrote since it was read, or one opened with -R, is written over only with :w!.  :[range]w FILE writes the lines (over the buffer's own file only with !), :w >> FILE appends them, :w !CMD gives them to the command and shows its output" doc-cmd
+    "w write" ":w [FILE]" "write the buffer to its file (to FILE, which it is the buffer of from then on).  A file something else wrote since it was read, or one opened with -R, is written over only with :w!.  :[range]w FILE writes the lines (over the buffer's own file only with !), :w >> FILE appends them, :w !CMD gives them to the command and shows its output.  In what is no file's (a list, the help, a diff) :w FILE writes a copy of the text, never over a file open here; the bytes of :hex are not written" doc-cmd
     "up update" ":up" "write the buffer when it has changes" doc-cmd
     "sav saveas" ":sav[!] FILE" "write the buffer to FILE (one there already only with !), its file from then on" doc-cmd
     "f file" ":f [NAME]" "the buffer's name, whether it changed, its lines (as Ctrl-G); with NAME its file from then on" doc-cmd
@@ -8942,8 +9005,7 @@ word define-command-docs
     "expand" ":expand" "what the macros on the cursor's line expand to (the compiler's --macro-preview)" doc-cmd
     "fix" ":fix" "the compiler's fix for the diagnostic on the cursor's line (the name it suggests) applied" doc-cmd
     "rename" ":rename NEW" "the word at the cursor renamed: by its language server (in the buffers and the files on the disk), else in the L2 buffers open (its uses, &NAME, its definition, its effect comment), when the file defining it is one of them" doc-cmd
-    lx-cmd-docs
-    lw-cmd-docs
+    lx-cmd-docs rp-cmd-docs lw-cmd-docs le-cmd-docs hx-cmd-docs
     "asm" ":asm [-ON] [WORD]" "the machine code of the word at the cursor (or WORD) in a pane at the right, built with -ON (-O2 at first): its size, each line's source line; the cursors there and in the source kept together, built again at :w" doc-cmd
     "effect" ":effect EFFECT" "the words whose stack effect has EFFECT's shape ([* | ptr, int] -> [* | int]: as many inputs and outputs, names ignored) in a picker: those the analysis read, or the L2 server's" doc-cmd
     "fmt" ":fmt" "format the buffer: by its language server (:'<,'>fmt the lines, when it can), else as l2 fmt does (one change, for u)" doc-cmd
@@ -9171,7 +9233,7 @@ word define-keys
     KM_NORMAL "<C-g>" &file-info quot key-map
     KM_NORMAL "<C-l>" q( g_headless @ not if g_scr @ tui_invalidate end ) key-map
     KM_NORMAL "<F1>" q( "" help-open ) key-map
-    dbg-keys lv-keys lx-keys
+    dbg-keys lv-keys lx-keys rp-keys le-keys
     # visual mode
     KM_VISUAL "<Esc>" q( visual-end clamp-normal ) key-map
     KM_VISUAL "v" q( M_VISUAL c-visual ) key-map
@@ -9345,7 +9407,7 @@ word define-key-docs
     KM_NORMAL "ZZ" "write when it changed, then close (:x)" doc-key
     KM_NORMAL "ZQ" "close without writing (:q!)" doc-key
     KM_NORMAL "<F1>" "this help" doc-key
-    dbg-key-docs lv-key-docs lx-key-docs
+    dbg-key-docs lv-key-docs lx-key-docs rp-key-docs le-key-docs
     # visual mode
     KM_VISUAL "THE SELECTION" doc-key-head
     KM_VISUAL "<Esc>" "back to normal mode" doc-key
@@ -9472,9 +9534,9 @@ word handle
 end
 
 #read-only? [* | buf] -> [* | flag]
-# Whether the buffer is the quickfix list's, a directory's listing, :asm's
-# or the debugger's panel (the help keeps itself as it is).
-word read-only? dup qf? over dir? or over asm? or swap dbg-panel? or end
+# Whether the buffer is the quickfix list's, a directory's listing, :asm's,
+# the debugger's panel or :hex's (the help keeps itself as it is).
+word read-only? dup qf? over dir? or over asm? or over dbg-panel? or swap hex? or end
 
 #ro-keep [*] -> [*]
 # A read-only buffer's changes undone, insert mode left.
@@ -9486,13 +9548,16 @@ word ro-keep
     "the buffer cannot be changed" say-err
 end
 
+#show-file [*, path | path_len] -> [*]
+# The file's buffer in the window.
+word show-file buf-open dup cbuf != if g_win @ swap win-show else drop end end
+
 #dir-show [*, addr | len] -> [*]
 # The directory's (or the file's) buffer in the window, a jump to come
 # back to; the cursor on the line of NAME when the buffer lists it.
 word dir-show
     jump-push
-    buf-open
-    dup cbuf != if g_win @ swap win-show else drop end
+    show-file
 end
 
 #dir-find-line [*, addr | len] -> [*]
@@ -9582,6 +9647,8 @@ word handle-one
         g_sc_re @ if k sc-key ret end
         g_lx @ if k lx-key ret end
         g_lw @ if k lw-key ret end
+        # (in the lessons' windows, and Enter in an exercise that is done)
+        g_mode @ M_NORMAL == g_le @ 0 != and if idle? if k le-key if ret end end end
         g_mode @ M_INSERT == cbuf term? and if k term-key ret end
         g_mode @ M_INSERT == if k rec-key k typed-key g_incmd @ idle? and if command-end end ret end
         # (in a terminal's buffer: i a I A o O type to its program, Enter
@@ -9601,6 +9668,10 @@ word handle-one
         # (in the debugger's panel: Enter goes to the call, c n s f ...)
         g_mode @ M_NORMAL == cbuf dbg-panel? and idle? and if
             k dbg-key if ret end
+        end
+        # (in a binary file's bytes: they are more than its text has)
+        g_mode @ M_NORMAL == cbuf hex? and idle? and if
+            k hx-key if ret end
         end
         # (in the help: q closes it, Enter follows a link)
         g_mode @ M_NORMAL == cbuf help? and idle? and if
@@ -10172,7 +10243,7 @@ word c-hover
             let ea en in en if "  " strbuf_append ea en strbuf_append end ea en str_free end
             10 strbuf_append_char
             ll_paths @ d 3 ll_def strlist_get short-path strbuf_append 58 strbuf_append_char
-            d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 + strbuf_append_int
+            d ll_def_line strbuf_append_int
             d ll_doc
             let da dn in
                 # (without the header line, which the first line shows)
@@ -10839,8 +10910,7 @@ word effect-chosen
             g_eff_defs @ i da_get
             let d in
                 jump-push
-                ll_paths @ d 3 ll_def strlist_get buf-open
-                dup cbuf != if g_win @ swap win-show else drop end
+                ll_paths @ d 3 ll_def strlist_get show-file
                 d 4 ll_def tlen min cpos! clamp-normal set-want
             end
         end
@@ -13426,8 +13496,7 @@ word lsp-jump
         ua un lsp_uri_to_path
         let pa pn in
             jump-push
-            pa pn buf-open
-            dup cbuf != if g_win @ swap win-show else drop end
+            pa pn show-file
             s.enc@ ctb r "start" json_get lsp-jpos lsp-byte cpos! clamp-normal set-want
             pa pn str_free
         end
@@ -14711,8 +14780,7 @@ word lsp-sym-chosen
                 g_lsp_syms_uri @ i strlist_get lsp_uri_to_path
                 let pa pn in
                     jump-push
-                    pa pn buf-open
-                    dup cbuf != if g_win @ swap win-show else drop end
+                    pa pn show-file
                     g_lsp_syms_ls @ Ls.enc@ ctb g_lsp_syms_pos @ i 2 * da_get g_lsp_syms_pos @ i 2 * 1 + da_get lsp-byte
                     cpos! clamp-normal set-want
                     pa pn str_free
@@ -14802,7 +14870,7 @@ word qf? dup 0 != swap g_qf_buf @ == and end
 word rel-path
     getcwd
     let a n ca cn in
-        n cn > if a n ca cn starts_with? a cn + c@ 47 == and else 0 end
+        a n ca cn path-under?
         ca cn str_free
         if a cn + 1 + n cn - 1 - ret end
         a n short-path
@@ -14892,8 +14960,7 @@ word qf-go
             # goes back in it, not to the list)
             qf-target g_win!
             jump-push
-            e.path@ e.pathn@ buf-open
-            dup cbuf != if g_win @ swap win-show else drop end
+            e.path@ e.pathn@ show-file
             e.line@ 1 - 0 max nlines 1 - min
             let l in l lstart e.col@ 1 max 1 - + l lend min cpos! end
             clamp-normal set-want
@@ -16240,9 +16307,7 @@ end
 # A session's start: the current window the only one.
 word ses-start
     ex-tabonly
-    while g_wins @ da_len 1 > do
-        g_wins @ 0 da_get dup g_win @ == if drop g_wins @ 1 da_get end win-close
-    end
+    cmd-only
     g_ses @ da_clear drop
 end
 
@@ -16329,7 +16394,7 @@ word ses-done g_ses @ da_pop da_free drop end
 # it (from 0), its first line shown top.
 word ses-edit
     let pa pn l c t in
-        pa pn buf-open dup cbuf != if g_win @ swap win-show else drop end
+        pa pn show-file
         l 0 max nlines 1 - min
         let ln in ln lstart c 0 max + ln lend min cpos! end
         clamp-normal set-want
@@ -16429,7 +16494,7 @@ end
 word ses-path
     path_abs getcwd
     let a n ca cn in
-        n cn > if a n ca cn starts_with? a cn + c@ 47 == and else 0 end
+        a n ca cn path-under?
         ca cn str_free
         if a cn + 1 + n cn - 1 - str_copy a n str_free ret end
         a n
@@ -16643,6 +16708,7 @@ word mouse-wheel
     tui_mouse_row tui_mouse_col win-under drop
     let d w in
         w 0 == if ret end
+        w Win.buf@ hx-bytes? if w Win.buf@ hx-of d hx-scroll ret end
         g_win @ g_win w !
         let saved in
             d 0 > if
@@ -17637,6 +17703,14 @@ word hl-set
     end
 end
 
+#skip-word [*, a, n | i:ptr] -> [*]
+# To the next space or tab.
+word skip-word
+    let a n i in
+        while i @ n < if a i @ + c@ dup 32 != swap 9 != and else 0 end do i i @ 1 + ! end
+    end
+end
+
 #hl-line [*, addr, len | state] -> [* | state]
 # Classes the line's bytes into g_hl (its length set): the state is 1
 # when the line starts inside a string, and the result the state the next
@@ -17679,7 +17753,7 @@ word hl-line
                     prev 0 !
                     continue
                 end
-                while i @ n @ < if a @ i @ + c@ dup 32 != swap 9 != and else 0 end do i i @ 1 + ! end
+                a @ n @ i skip-word
                 a @ t + i @ t -
                 let ta tn in
                     prev @ if t i @ HL_NAME hl-set prev 0 ! continue end
@@ -17694,6 +17768,18 @@ word hl-line
     end
 end
 
+#skip-string [*, a, n | i:ptr] -> [* | flag:flag]
+# To the closing " (a \ takes the character after it along); whether there is
+# none.
+word skip-string
+    let a n i in
+        while i @ n < if a i @ + c@ 34 != else 0 end do
+            a i @ + c@ 92 == if i i @ 2 + ! else i i @ 1 + ! end
+        end
+        i @ n >=
+    end
+end
+
 #hl-next-state [*, addr, len | state] -> [* | state]
 # The state the next line starts in, as hl-line gives it, without classing
 # the bytes (a string open at the line's end: 1).
@@ -17701,10 +17787,7 @@ word hl-next-state
     0
     with a n st i in
         st @ if
-            while i @ n @ < if a @ i @ + c@ 34 != else 0 end do
-                a @ i @ + c@ 92 == if i i @ 2 + ! else i i @ 1 + ! end
-            end
-            i @ n @ >= if 1 ret end
+            a @ n @ i skip-string if 1 ret end
             i i @ 1 + !
         end
         while i @ n @ < do
@@ -17716,13 +17799,10 @@ word hl-next-state
                     c 35 == if 0 ret end
                     c 34 == if
                         i i @ 1 + !
-                        while i @ n @ < if a @ i @ + c@ 34 != else 0 end do
-                            a @ i @ + c@ 92 == if i i @ 2 + ! else i i @ 1 + ! end
-                        end
-                        i @ n @ >= if 1 ret end
+                        a @ n @ i skip-string if 1 ret end
                         i i @ 1 + !
                     else
-                        while i @ n @ < if a @ i @ + c@ dup 32 != swap 9 != and else 0 end do i i @ 1 + ! end
+                        a @ n @ i skip-word
                     end
                 end
             end
@@ -17744,6 +17824,7 @@ word hl-attr
         c HL_CT == if TUI_RED TUI_BRIGHT + tui_color ret end
         c HL_ASM == if TUI_GREEN TUI_BRIGHT + tui_color ret end
         c HL_LOCAL == if TUI_CYAN TUI_BRIGHT + tui_color TUI_ITALIC bor ret end
+        c HL_HERE == if TUI_REVERSE ret end
         0
     end
 end
@@ -17827,8 +17908,8 @@ word gutter
     # (without numbers: the breakpoints' column alone, when there is one)
     g_number @ not if Win.buf@ dup dbg-signs? swap ms-signs? or if 2 else 0 end ret end
     # (a terminal's window: the program's columns, none for numbers; the
-    # help's and a directory's listing's: none either)
-    Win.buf@ dup dup term? swap help? or over dir? or over dbg-panel? or if drop 0 ret end
+    # help's, a directory's listing's, :hex's and the lessons': none either)
+    Win.buf@ dup dup term? swap help? or over dir? or over dbg-panel? or over hex? or over le? or if drop 0 ret end
     # (a column for git's signs, when the file is in git's index, and for
     # the breakpoints)
     dup git-signs 0 != over dbg-signs? or swap ms-signs? or if 1 else 0 end
@@ -18012,6 +18093,8 @@ word draw-line
             w.buf@ l2-file?
             dup if l hl-state-at a n rot hl-line drop end
             w.buf@ help? if drop a n help-hl 1 end
+            w.buf@ hex? if drop w.buf@ l n hx-hl 1 end
+            w.buf@ le? if drop a n l w.buf@ g_le_list @ == le-hl 1 end
             w.buf@ l term-row
             w.buf@ l n lsp-sem-line
             let hl tr sm in
@@ -18156,7 +18239,8 @@ word draw-win
         g_win @
         w g_win!
         let saved in
-            w saved == if scroll-to-cursor mc-draw-prep else 0 g_mc_draw! end
+            # (the quickfix list's window follows the entry it is at)
+            w saved == if scroll-to-cursor mc-draw-prep else 0 g_mc_draw! cbuf qf? if scroll-to-cursor end end
             w gutter sel-range w saved != if 2drop -1 -1 end
             w saved == g_mode @ M_VBLOCK == and if blk-rect else -1 -1 0 0 end
             cbuf folds-fix
@@ -18358,7 +18442,7 @@ word draw
         layout-all
         # (a terminal's program told its window's size)
         g_wins @ da_len upto g_wins @ swap da_get dup Win.buf@ term? if term-resize else drop end end
-        dbg-panel-sync
+        dbg-panel-sync hx-sync
         g_wins @ da_len upto g_wins @ swap da_get draw-win end
         g_root @ draw-seps
         tabs? if cols draw-tabline end
@@ -18545,6 +18629,23 @@ word term-requests
     end
 end
 
+#show-at [*, path, path_len, line | col] -> [*]
+# The file in a window that shows files, the cursor at the line and the column
+# (from 1).
+word show-at
+    let pa pn l c in
+        # (a copy: the text it is a part of may go)
+        pa pn str_copy
+        let fa fn in
+            file-window g_win!
+            g_win @ fa fn buf-open win-show
+            fa fn str_free
+        end
+        jump-push
+        l 1 - 0 max nlines 1 - min dup lstart c 1 max 1 - + swap lend min cpos! clamp-normal set-want
+    end
+end
+
 #open-place [*, addr | len] -> [*]
 # FILE:LINE[:COL] opened, in the window that shows a file (the place in
 # the jump list).
@@ -18554,14 +18655,7 @@ word open-place
         found @ not if ret end
         # (typing to a terminal stops: the keys go to the file's window)
         g_mode @ M_INSERT == if g_mode M_NORMAL ! end
-        pa @ pn @ str_copy
-        with fa fn in
-            file-window g_win!
-            g_win @ fa @ fn @ buf-open win-show
-            fa @ fn @ str_free
-        end
-        jump-push
-        l @ 1 - 0 max nlines 1 - min dup lstart c @ 1 max 1 - + swap lend min cpos! clamp-normal set-want
+        pa @ pn @ l @ c @ show-at
     end
 end
 
@@ -19313,14 +19407,7 @@ word c-goto-place
         a @ n @ place-in
         with pa pn l c found in
             found @ not if "no FILE:LINE on this line" say-err a @ n @ str_free ret end
-            pa @ pn @ str_copy
-            with fa fn in
-                file-window g_win!
-                g_win @ fa @ fn @ buf-open win-show
-                fa @ fn @ str_free
-            end
-            jump-push
-            l @ 1 - 0 max nlines 1 - min dup lstart c @ 1 max 1 - + swap lend min cpos! clamp-normal set-want
+            pa @ pn @ l @ c @ show-at
         end
         a @ n @ str_free
     end
@@ -19484,7 +19571,7 @@ word ex-doc
             d ll_hover_effect let ea en in en if "  " strbuf_append ea en strbuf_append end ea en str_free end
             10 strbuf_append_char
             ll_paths @ d 3 ll_def strlist_get short-path strbuf_append 58 strbuf_append_char
-            d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 + strbuf_append_int
+            d ll_def_line strbuf_append_int
             "\n\n" strbuf_append
             d ll_doc let da dn in dn if da dn strbuf_append "\n\n" strbuf_append end da dn str_free end
             d def-source let sa sn in sa sn strbuf_append 10 strbuf_append_char sa sn str_free end
@@ -20648,8 +20735,11 @@ word define-help-topics
     "debugging" "breakpoints, stepping, the values beside the text: F9, F5, :debug" &help-debugging help-topic-add
     "profiling" "the time each line and word took, the lines that did not run, what they allocated: :profile, :coverage, :heap" &help-profiling help-topic-add
     "live" "a word's, a test's or an expression's result beside it as you type: gl, :live" &help-live help-topic-add
+    "hex" "a binary file's bytes, and the fields of its format: :hex" &help-hex help-topic-add
     "extract" "the code selected made a word of its own: gx, :extract" &help-extract help-topic-add
+    "repeated" "code that is there several times made a word, and shown to do the same: :repeated, gX" &help-repeated help-topic-add
     "rewrite" "search and replace by structure over the project: :rewrite" &help-rewrite help-topic-add
+    "learn" "the lessons with exercises: :learn" &help-learn help-topic-add
     "scripting" "init.sl, :source, :l2, maps, commands, hooks, modes" &help-scripting help-topic-add
     "api" "the words a script calls" &help-api help-topic-add
 end
@@ -21244,7 +21334,7 @@ that does not compile, is reported, and the editor goes on; so is a
 fault in its code (a bad address, a division by 0, calls too deep), and
 Ctrl-C stops a script that runs too long (or a :expand that hangs).  The
 scripts' imports come from the L2 tree lev is in (or $L2_ROOT, or one in
-~/.local/share/l2, /usr/local/share/l2 or /usr/share/l2).  The maps,
+~/.local/share/l2, /usr/local/share/l2, /usr/share/l2 or /usr/lib/l2).  The maps,
 commands, hooks, timers and words a script makes are its own: sourced
 again, it replaces them; :unload, or an error at its top level, takes
 them away, and the ones they replaced come back.
@@ -21728,10 +21818,28 @@ import lev_live.sl
 import lev_extract.sl
 
 # ---------------------------------------------------------------------------
+#  A binary file's bytes and fields: lev_hex.sl
+# ---------------------------------------------------------------------------
+
+import lev_hex.sl
+
+# ---------------------------------------------------------------------------
+#  Repeated code made a word, and the words compared: lev_repeat.sl
+# ---------------------------------------------------------------------------
+
+import lev_repeat.sl
+
+# ---------------------------------------------------------------------------
 #  Search and replace by structure: lev_rewrite.sl
 # ---------------------------------------------------------------------------
 
 import lev_rewrite.sl
+
+# ---------------------------------------------------------------------------
+#  Lessons with exercises: lev_learn.sl
+# ---------------------------------------------------------------------------
+
+import lev_learn.sl
 
 # ---------------------------------------------------------------------------
 #  Running
@@ -22022,7 +22130,7 @@ word main
         files @ strlist_free
         rows @ if rows @ cols @ ka @ kn @ run-headless else run-tui end
     end
-    lv-end
+    lv-end rj-stop
     g_run_out @ if g_run_out @ g_run_out_n @ unlink drop end
     # (ended as asked: no recovery copy wanted)
     g_rec_keep @ not if rec-drop-all end

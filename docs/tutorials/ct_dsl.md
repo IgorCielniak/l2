@@ -72,6 +72,144 @@ makes code from a list of tokens. The tokens still know where they were written,
 `token-line` gives the line for the message, and the compiler shows the right place when the
 expression is wrong.
 
+### Try it: read one token
+
+<!-- exercise: ratio -->
+
+`3 : 4` is not one number but three tokens: `3`, `:` and `4`. `ratio` shall read them, and
+the program gets the two numbers. The first one is read.
+
+```l2 start
+import stdlib.sl
+
+# ratio A : B: the two numbers
+word ratio
+  ct-parser-consume let a in
+    # read the colon and the second number here
+    `$( a ) 0` emit
+  end
+end
+immediate compile-only
+```
+
+```l2 tests
+import test.sl
+
+test "3 : 4"
+  ratio 3 : 4 let a b in a 3 assert= b 4 assert= end
+end
+
+test "after it the program goes on"
+  ratio 10 : 5 / 2 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Each `ct-parser-consume` takes the next token. The colon is not needed: `drop`.
+2. `ct-parser-consume drop ct-parser-consume let b in ... end`, and the quotation is
+   `` `$( a ) $( b )` ``.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+# ratio A : B: the two numbers
+word ratio
+  ct-parser-consume let a in
+    ct-parser-consume drop
+    ct-parser-consume let b in
+      `$( a ) $( b )` emit
+    end
+  end
+end
+immediate compile-only
+```
+
+Worth keeping: what your word has read is gone from the program, and what it emits stands in its place.
+
+</details>
+
+### Try it: up to the end
+
+<!-- exercise: total -->
+
+`total 3 5 7 end` shall leave 15, for any number of numbers. The loop reads the tokens up to the
+`end`. Emit what each of them needs.
+
+```l2 start
+import stdlib.sl
+
+# total N ... end: the sum of the numbers
+word total
+  `0` emit
+  begin
+    ct-parser-eof? if "total: missing end" ct-parser-error end
+    ct-parser-consume let token in
+      token token-lexeme "end" string-equal? if break end
+      # your code goes here
+    end
+  again
+end
+immediate compile-only
+```
+
+```l2 tests
+import test.sl
+
+test "three numbers"
+  total 3 5 7 end 15 assert=
+end
+
+test "none and one"
+  total end 0 assert=
+  total 9 end 9 assert=
+end
+
+test "names too"
+  4 let n in total n n 1 end 9 assert= end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The program shall read `0 3 + 5 + 7 +`. The 0 is there. So each token brings itself and a
+   `+`.
+2. `` `$( token ) +` emit ``
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+# total N ... end: the sum of the numbers
+word total
+  `0` emit
+  begin
+    ct-parser-eof? if "total: missing end" ct-parser-error end
+    ct-parser-consume let token in
+      token token-lexeme "end" string-equal? if break end
+      `$( token ) +` emit
+    end
+  again
+end
+immediate compile-only
+```
+
+Worth keeping: read, check, build, emit. And always ask `ct-parser-eof?`, or a forgotten `end` reads the
+whole file.
+
+</details>
+
 ## Reading lines
 
 Now the commands. First a word that takes the next token, and complains when there is none:
@@ -104,6 +242,95 @@ word rest-of-line
 end
 compile-only
 ```
+
+### Try it: to the end of the line
+
+<!-- exercise: note -->
+
+`note` shall leave the rest of its line as a string: `note buy milk today` is "buy milk today".
+There is only the comment yet, and two words from above that you can use. Write the whole
+word.
+
+```l2 start
+import stdlib.sl
+
+#rest-of-line [* | line] -> [* | text]
+word rest-of-line list-new let line words in
+    while ct-parser-eof? not do
+      0 ct-parser-peek token-line line == not if break end
+      words ct-parser-consume token-lexeme list-append words!
+    end
+    words " " string-join
+  end
+end
+compile-only
+
+#text-literal [*, text | token] -> [* | token]
+word text-literal swap "\"" swap string-append "\"" string-append token-with-lexeme end
+compile-only
+
+# note WORDS...: the words up to the end of the line, as a string
+```
+
+```l2 tests
+import test.sl
+
+test "three words"
+  note buy milk today
+  "buy milk today" assert-str=
+end
+
+test "one"
+  note tea
+  "tea" assert-str=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `0 ct-parser-peek` is the first token, not taken yet. Its `token-line` is the line, and the
+   token is what `text-literal` needs for the place in the source.
+2. `0 ct-parser-peek let first in first token-line rest-of-line first text-literal ... end`,
+   and then emit it: `` `$( literal )` emit ``. The word ends with `immediate compile-only`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#rest-of-line [* | line] -> [* | text]
+word rest-of-line list-new let line words in
+    while ct-parser-eof? not do
+      0 ct-parser-peek token-line line == not if break end
+      words ct-parser-consume token-lexeme list-append words!
+    end
+    words " " string-join
+  end
+end
+compile-only
+
+#text-literal [*, text | token] -> [* | token]
+word text-literal swap "\"" swap string-append "\"" string-append token-with-lexeme end
+compile-only
+
+# note WORDS...: the words up to the end of the line, as a string
+word note
+  0 ct-parser-peek let first in
+    first token-line rest-of-line first text-literal let literal in
+      `$( literal )` emit
+    end
+  end
+end
+immediate compile-only
+```
+
+Worth keeping: a token knows its line and its column. That is enough for a language where lines matter.
+
+</details>
 
 ## Checking, with the error in the right place
 
@@ -204,6 +431,100 @@ immediate compile-only
 Only `commands` is `immediate`. The others are ordinary words that only the compiler can
 call.
 
+### Try it: numbers for names
+
+<!-- exercise: rooms -->
+
+`rooms kitchen hall attic end` shall make a const for each name, 0, 1 and 2, and `rooms.count`,
+which is 3. The names are in a list already. Emit the definitions.
+
+```l2 start
+import stdlib.sl
+
+#names-to-end [*] -> [* | names]
+word names-to-end
+  list-new begin
+    ct-parser-eof? if "rooms: missing end" ct-parser-error end
+    ct-parser-consume token-lexeme
+    dup "end" string-equal? if drop break end
+    list-append
+  again
+end
+compile-only
+
+# rooms NAME ... end
+word rooms
+  names-to-end let names in
+    names list-length for i in
+      names i list-get let name in
+        # your code goes here
+      end
+    end
+  end
+end
+immediate compile-only
+```
+
+```l2 tests
+import test.sl
+
+rooms kitchen hall attic end
+
+test "three numbers"
+  kitchen 0 assert=
+  hall 1 assert=
+  attic 2 assert=
+end
+
+test "how many"
+  rooms.count 3 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. In the loop: `` `const $( name ) $( i )` emit ``.
+2. After the loop, once: `` `const rooms.count $( names list-length )` emit ``.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#names-to-end [*] -> [* | names]
+word names-to-end
+  list-new begin
+    ct-parser-eof? if "rooms: missing end" ct-parser-error end
+    ct-parser-consume token-lexeme
+    dup "end" string-equal? if drop break end
+    list-append
+  again
+end
+compile-only
+
+# rooms NAME ... end
+word rooms
+  names-to-end let names in
+    names list-length for i in
+      names i list-get let name in
+        `const $( name ) $( i )` emit
+      end
+    end
+    `const rooms.count $( names list-length )` emit
+  end
+end
+immediate compile-only
+```
+
+Worth keeping: read everything first, then write the definitions. Then the code you emit can depend on
+all of it.
+
+</details>
+
 ## The program
 
 What is left is the part that is not the same in every program:
@@ -286,6 +607,108 @@ l2s examples/tutorials/commands.sl --emit-ir 2> /dev/null |
   `ct-store-set`, `ct-store-get`, `ct-store-remove`.
 - **Many definitions at once.** When you want to look at every word of the program, write a
   [modifier](../reference/modifiers.md) instead.
+
+## When the text comes at run time
+
+All of this reads the *program*. A user's input, or a file in a format of your own, is read while
+the program runs, and there `peg.sl` does the reading for you. You write down the grammar, and
+the compiler makes the parser of it:
+
+```l2
+import stdlib.sl
+import str.sl
+import peg.sl
+
+grammar Time
+    skip [' ']*
+    rule time -> int = h:num "h" m:num "m" { h 60 * m + } / h:num "h" { h 60 * } / num "m"
+    rule num "a number" -> int = <[0-9]+> { parse_int drop }
+end
+
+word main
+    "2h 30m" Time.parse exit_if_error puti cr
+    "2h" Time.parse exit_if_error puti cr
+    "5m" Time.parse exit_if_error puti cr
+    "2 x" Time.parse let v err:str in err puts err str_free end
+    0
+end
+```
+
+```output
+150
+120
+5
+line 1:3: expected 'h' or 'm', got 'x'
+```
+
+The first rule is the start. `<...>` is the text that matched, `h:num` gives a rule's value a name,
+and `{ ... }` is L2 code that makes the value. `/` tries the next form when one does not match. The
+message about a mistake comes for nothing, with its place. `grammar` itself is a word like
+`commands` above: it reads up to its `end` and writes code.
+[The reference](../reference/stdlib.md#parsers-from-a-grammar-pegsl) also has operators like `+` and
+`*` with their order, and trees.
+
+### Try it: a sum as text
+
+<!-- exercise: sum -->
+
+`Sum.parse` can read one number. It shall read sums too: `"1 + 2 + 3"` is 6. A `+` with nothing
+after it stays an error.
+
+```l2 start
+import stdlib.sl
+import str.sl
+import peg.sl
+
+grammar Sum
+  skip [' ']*
+  rule sum -> int = num
+  rule num "a number" -> int = <[0-9]+> { parse_int drop }
+end
+```
+
+```l2 tests
+import test.sl
+
+#sum-of [* | text:str] -> [*, n:int | ok:flag]
+word sum-of Sum.parse let n err:str in n err.len if err str_free 0 else 1 end end end
+
+test-each "sums" ( "7" 7 ) ( "1 + 2" 3 ) ( "1 + 2 + 3" 6 ) ( "10+20+30+40" 100 )
+  let text:str n in text sum-of assert-true n assert= end
+end
+
+test-each "not a sum" ( "" ) ( "1 +" ) ( "+ 1" ) ( "1 2" )
+  sum-of assert-false drop
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. After the first number come any number of `"+"` and a number: `( "+" num )*`.
+2. Give the values names: `a:num`, and in the group `b:num`.
+3. In the group `{ a b + a! }` adds to `a`. At the end `{ a }` leaves it.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import peg.sl
+
+grammar Sum
+  skip [' ']*
+  rule sum -> int = a:num ( "+" b:num { a b + a! } )* { a }
+  rule num "a number" -> int = <[0-9]+> { parse_int drop }
+end
+```
+
+Worth keeping: a grammar says what is right, and so it knows what to say of the rest.
+
+</details>
 
 ## Common mistakes
 

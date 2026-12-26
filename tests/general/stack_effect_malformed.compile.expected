@@ -4,6 +4,6 @@ error[ct-parser-error-raised]: stack-effect needs a number
   6 | stack-effect f 1x 1
     | ^^^^^^^^^^^^
     | = note: compile-time stack: stack-effect -> _effect-count -> ct-parser-error
-    | = note: raised by compile-time code at: stdlib/core.sl:1254:46
+    | = note: raised by compile-time code at: stdlib/core.sl:1255:46
 
 1 error(s) emitted

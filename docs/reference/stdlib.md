@@ -23,7 +23,8 @@ effect comment.
 | `enum.sl` | `enum` (see [Enums](types.md#enums-enumsl)), with a check of the matches on one, `bits` (see [Bit sets](types.md#bit-sets-bits-enumsl)) and `variant` (see [Variants](types.md#variants-variant-enumsl)) |
 | `modifiers.sl`, `modifiers_builtin.sl` | modifiers of your own made easy: `tag`, `hot`, `traced`, `timed`, `leaf`, `nosys`, `flags-modifier`, `wrap-modifier`, `check-modifier` (see [modifiers.sl](modifiers.md#modifierssl)); the built-in modifiers written with the API (opt-in) |
 | `never.sl` | promises about what a word calls, checked at compile time: `no-alloc`, `never WORD`, `never syscall`, and `trust` for what cannot be followed (see [Promises](modifiers.md#promises-neversl)) |
-| `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks, sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
+| `max_stack.sl`, `stackdepth.sl` | promises about how much of the stacks a word takes: `max-stack N`, and `stack-need WORD` for a thread with stacks of that size (see [Promises about the stacks](modifiers.md#promises-about-the-stacks-max_stacksl)); what proves them, a reader of the assembly the compiler makes (`sd_new`, `sd_need`), for tools |
+| `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks (tens of nanoseconds a reading, without a system call where the kernel has a vDSO; `clock_read` for any of them), sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
@@ -32,7 +33,7 @@ effect comment.
 | `taskgroup.sl` | groups of `async.sl`'s tasks that start and end together: `task-group ... end`, `task-group-ms`, `task_start`, `task_call` and `task_result`, `task_group_cancel` (see [Task groups](#task-groups-taskgroupsl)) |
 | `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing (compact or indented, `json_emit_pretty`), with doubles (`json_new_float`, `json_float`); regular expressions in Python's `re` syntax, on bytes, with `regex_escape`, `regex_split` and `regex_find_all` as Python's, and `regex_search_pieces` and `regex_search_chunks` for text held in pieces (searched without joining them); FNV-1a, CRC-32, Adler-32, SHA-1, SHA-256, HMAC-SHA-256, SipHash; xorshift64* and PCG32 generators |
 | `mt.sl`, `bigint.sl`, `bitset.sl`, `uuid.sl` | the Mersenne Twister, giving Python's `random` numbers for a seed; integers of any size with Python's arithmetic (`big_add`, `big_mul`, floored `big_divmod`, `big_pow`, decimal text); fixed-size bit sets; random UUIDs, UUID text |
-| `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`; `diff_unified` as `diff -u`); DEFLATE decoding (`inflate`, `zlib_decompress`, `gunzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
+| `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`; `diff_unified` as `diff -u`); DEFLATE data read (`inflate`, `zlib_decompress`, `gunzip`) and written (`deflate`, `zlib_compress`, `gzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
 | `term.sl`, `termios.sl` | ANSI terminal sequences, colours and styles (`term_sgr`, `SGR_RED`, ...), the terminal's size and whether to use colour (`term_size`, `term_color?`); raw terminal input and `isatty` |
 | `chart.sl` | charts made of text: bars, columns, lines, histograms, heat maps, a small line of bars inside a text (see [Charts in the terminal](#charts-in-the-terminal-chartsl)) |
 | `metrics.sl`, `metrics_http.sl` | what a program does in numbers: counters, gauges, histograms with percentiles, timers, labels; for Prometheus, for a terminal, and a server's `/metrics` (see [Metrics](#metrics-metricssl)) |
@@ -40,7 +41,8 @@ effect comment.
 | `live.sl`, `live_client.sl` | `--live` (a program that takes new definitions while it runs): the program's side, which `--live` imports itself, and the client's: `live_send` sends a text to the program of a PID, `live_connect` and `live_answer` do so without waiting |
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `target-compile`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](../tutorials/build.md)) |
 | `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](../tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
-| `values.sl`, `fuzz.sl`, `plugins/fuzz.sl` | values of the kinds, made at random, changed, made smaller and written as source (`values ( n:int s:str p:Point )`), and what `l2 fuzz` puts into the program it runs (see [Fuzzing](fuzz.md)) |
+| `values.sl`, `fuzz.sl`, `fuzz_state.sl`, `plugins/fuzz.sl` | values of the kinds, made at random, changed, made smaller and written as source (`values ( n:int s:str p:Point )`), and what `l2 fuzz` puts into the program it runs (see [Fuzzing](fuzz.md)) |
+| `law.sl`, `str_laws.sl` | rewrite rules that test themselves: `law $x 0 + => $x` is used in the program's code and tested by `l2 test` and `l2 fuzz --laws`; laws for the words of texts, opt-in (see [Laws](laws.md)) |
 | `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); a quotation's kind is `Quot` ([kinds](kinds.md)); see [tutorials/data.md](../tutorials/data.md#code-as-a-value-quotations) |
 | `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/errors.md](../tutorials/errors.md#throwing) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
@@ -53,10 +55,14 @@ effect comment.
 | `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out (see [Secrets](#secrets-secretsl)) |
 | `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
 | `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
+| `import_data.sl` | `import-json "config.json" as Config`: struct types made from a JSON, CSV or INI file while compiling, and the words that read such files and write them (see [Types from data files](#types-from-data-files-import_datasl)) |
+| `peg.sl` | `grammar NAME ... end`: parsers made from a grammar in the source, with values or a tree, operator precedence and errors that say what was expected (see [Parsers from a grammar](#parsers-from-a-grammar-pegsl)) |
+| `errors.sl` | `exit_if_error`: what a `load` or `parse` of `import_data.sl` and `peg.sl` leaves, printed, and the end of the program (they import it) |
 | `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
 | `soa.sl` | `make Points Soa(Point)`: an array of structs kept a field at a time, for loops over few fields and for `simd.sl` (see [Structs of arrays](#structs-of-arrays-soasl)) |
 | `relptr.sl` | `relative struct`: pointers kept as distances, so that a tree or a table is saved as it is and mapped from a file without loading (see [Relative pointers](#relative-pointers-relptrsl)) |
+| `format.sl` | `format Header ... end`: a binary format described once (byte order, bit fields, lengths, optional parts, check sums), and the words that read, check, write and show it (see [Binary formats](#binary-formats-formatsl)) |
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
 | `plugins/lint/*.sl` | the lints of `-W NAME` (see [Lints](compilation.md#lints)) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](compilation.md#plugins)) |
@@ -224,8 +230,9 @@ Import them with their directory: `import libs/tui.sl`.
 | `vt.sl` | the screen of a terminal emulator, for a program inside a program |
 | `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
 | `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
+| `formats.sl` | ELF, PNG, gzip, ZIP and DNS described with `format.sl` |
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
-| `l2fmt.sl`, `l2lsp.sl`, `l2extract.sl`, `l2rewrite.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl` | the code of the tools |
+| `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl` | the code of the tools |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
 
 ## Hooks (`hook.sl`)
@@ -327,6 +334,197 @@ end
   and `m.todo.depth`. `import FILE only todo` brings them all.
 - A stack is one for the whole program, as a `global` is. Threads that share one need a
   mutex round it, and tasks and generators find on it what the others left.
+
+## Types from data files (`import_data.sl`)
+
+`import-json "FILE" as NAME`, at the top level, reads FILE when the program is compiled and
+makes the struct `NAME` from it, with a struct for each object inside; `import-csv` and
+`import-ini` do it for the other formats. A misspelt field is then an error of the compiler. The
+program is built again when FILE changes.
+
+```l2
+import stdlib.sl
+import import_data.sl
+
+# {"name": "shop", "server": {"host": "localhost", "port": 8080}, ...
+#  "users": [{"id": 1}, {"id": 2, "mail": "bo@example.org"}]}
+import-json "examples/typed_config.json" as Config with
+    server.port u16
+end
+
+word main
+    "config.json" Config.load exit_if_error let c:Config in
+        c.name@ puts
+        c.server.port@ puti cr
+        c.users.count@ for i in
+            i c.users[] let u:Config.Users in
+                u.id@ puti cr
+                u.mail?@ if u.mail@ puts end
+            end
+        end
+        9000 c.server.port!
+        c "config.json" Config.save ignore
+        c Config.free
+    end
+    0
+end
+```
+
+A file that does not fit is refused, with the place, the field and what was expected:
+
+```text
+error: config.json:2:47: server.port: expected an int from 0 to 65535, got 80800
+error: config.json:4:3: users[1]: the field 'id' is missing: expected an int
+```
+
+| Word | Effect | |
+|---|---|---|
+| `NAME.load` | `[*, path \| len] -> [*, v:NAME, err \| err_len]` | reads a file: err is empty, or v is 0 and err (a new string) says what is wrong |
+| `NAME.parse` | `[*, text \| len] -> [*, v:NAME, err \| err_len]` | the same for a text |
+| `NAME.save` | `[*, v:NAME, path \| len] -> [* \| res]` | writes it to a file: 0 or a negative errno |
+| `NAME.text` | `[*, sb:ptr \| v:NAME] -> [* \| sb:ptr]` | appends it to a `strbuf.sl` buffer |
+| `NAME.free` | `[* \| v:NAME] -> [*]` | frees it with all its strings and arrays |
+| `NAME.sample` | `[*] -> [*, addr \| len]` | FILE's text, in the program only when it is used |
+| `S.F[]`, `S.F@[]` | `[*, v:S \| i] -> [* \| e]` | the address of element i of the array F, and its value (not of structs); on a local, `i v.users[]`. No index is checked |
+| `exit_if_error` | `[*, v, err \| err_len] -> [* \| v]` | prints err and ends the program with status 1 when there is one |
+
+FILE is a sample, not a schema. This is made of its values:
+
+| In the file | The field |
+|---|---|
+| `true`, `false` | `flag` |
+| `12` | `int`, when all of them are |
+| `1.5`, `1e3` | `float`, also when only some of them are |
+| `"text"` | `str` |
+| `{...}` | a struct inside the struct; its type is `NAME.Server` for the field `server` |
+| `[...]` | `IntList`, `FloatList`, `FlagList` or `StrList` (`count` and `data`); of objects, `NAME.Users.List` of `NAME.Users`, with the fields of all elements |
+| several of these, only `null`, `{}`, the elements of `[]` | `JsonNode`, a `json.sl` node (0: none) |
+
+- A field that some of the objects do not have, or that is `null` in one, may be missing: beside
+  `mail` the struct has the flag `mail?`.
+- A file whose value is an array, and an array in an array, is a struct with one field, `items`.
+- What a field's name cannot have is written `_`: `"max size"` is `max_size`, `"2nd"` is `_2nd`.
+- CSV: the header names the fields; `NAME` has the array `items` of `NAME.Items`. A column is
+  `int`, `float` or `flag` when all its fields are (`007` is a `str`); empty ones may be missing.
+- INI: a section is a struct, the keys before the first section are NAME's own. A flag may also
+  be `yes`, `on`, `1`, `no`, `off` or `0`, here and in CSV.
+
+What the sample cannot say stands after it, in `with ... end`:
+
+| Option | |
+|---|---|
+| `server.port u16` | another type: `i8` to `u64`, `f32`, an enum (by its names), a kind, `JsonNode`; in CSV the column's name alone |
+| `server.host ?` | may be missing (`server.host str?` too) |
+| `users.mail str` | must be there |
+| `+server.timeout int?` | a field the sample does not have |
+| `strict` | a field the type does not have is an error; else it is passed over |
+| `show` | prints the structs when the program is compiled (`-D IMPORT_DATA_SHOW`: for every import) |
+
+What `show` prints is source: put it in the program in place of the import when the types are to
+be the program's own. Its last line makes the same words for any struct written by hand:
+`data-words NAME json` (or `csv`, `ini`), with the options `strict`, `key S.F "text"` (the field's
+name in the file), `null S.F` (written as `null` when missing) and `array S` (the struct is
+written as the array it holds).
+
+The strings and arrays belong to the struct until `NAME.free`; a field may be set to a string or
+an array of the program's own. Reading takes about as long as `json_parse` or `csv_parse` alone,
+without a tree. The sample is read by compile-time code, about 2 s for each MB: a few records say
+as much as a million.
+
+## Parsers from a grammar (`peg.sl`)
+
+`grammar NAME ... end`, at the top level, makes a parser from its rules while compiling: a word
+`NAME.parse` that takes a text and leaves a value, or a tree, and an error.
+
+```l2
+import stdlib.sl
+import str.sl
+import peg.sl
+
+grammar Calc
+    skip [' '\t\n]*
+    operators expr -> int = atom
+        left "+" { + } "-" { - }
+        left "*" { * } "/" { / }
+        prefix "-" { neg }
+    rule atom "a number" -> int = "(" expr ")" / <[0-9]+> { parse_int drop }
+end
+
+#neg [* | x:int] -> [* | y:int]
+word neg 0 swap - end
+
+word main
+    "2 * (3 + 4) - 1" Calc.parse exit_if_error puti cr
+    "2 * (3 + " Calc.parse let v err:str in err puts err str_free end
+    0
+end
+```
+
+```output
+13
+line 1:10: expected '-' or a number, got the end of the text
+```
+
+A grammar has definitions; the first rule, node or operators is the start, and the whole text has
+to match it.
+
+| Form | |
+|---|---|
+| `skip E` | what may stand between tokens: blanks, comments |
+| `token NAME ["what"] = E` | a piece of text, nothing skipped inside |
+| `rule NAME ["what"] [-> KIND] = E` | text may be skipped before each part; with a KIND it leaves a value of it |
+| `node NAME ["what"] = E` | a rule that makes a node of a tree |
+| `operators NAME ["what"] [-> KIND] = OPERAND LEVEL ...` | operators; the levels are `left`, `right`, `prefix` and `postfix`, the weakest first, each with `"text" { ACTION }` for its operators |
+
+`"what"` is what an error calls it. In an expression E:
+
+| | |
+|---|---|
+| `"text"`, `'c'` | these bytes |
+| `[a-z0-9_]`, `[^...]`, `.` | a byte of the class, one not in it, any. `\n \t \r \\ \- \xNN` as in a string; a blank, a quote and `#` stand in quotes: `[' '\t'#']`, `["\"#"]` |
+| `NAME` | a token or a rule |
+| `( E )`, `E E`, `E / E` | a group; one after the other; the first that matches |
+| `E*`, `E+`, `E?` | any number, one or more, one or none: always as many as there are |
+| `&E`, `!E` | E follows, does not follow; nothing is taken |
+| `< E >` | the text E matched, a `str` that points into the text parsed |
+| `{ CODE }`, `&{ CODE }` | L2 code; code that leaves a flag, and the parser goes on when it is not 0 |
+| `NAME:E`, `NAME:KIND:E` | E's value as a local of the rule, for the code after it (`x`, `x!`) |
+
+- An action finds the values before it that have no name on the stack; what it leaves is the
+  rule's value when it is the last part: `rule sum -> int = a:num ( "+" b:num { a b + a! } )* { a }`.
+  A rule that ends with no action has the value of its only part with one: `"(" sum ")"`.
+- An action runs when the parser comes to it, also when what follows does not match and another
+  way is tried. What must not happen twice belongs at the end of a rule, or after the parse, on
+  a tree.
+- `"a month is 1 to 12" peg peg_fail` in an action ends the parse with that error, at the token read
+  last.
+- `grammar Ini with t:Table` makes `Ini.parse` take one value of the program's on top of the text;
+  actions use it as `t`.
+- `/` takes the first way that matches: `"<" / "<="` never comes to `"<="`, which is an error of
+  the compiler. So are left recursion (told with the way it goes: `a -> b -> a`), a repetition of
+  what may be empty, an action in a token and a rule without its value.
+- In a rule, `[0-9]+` is one token; `![a-z]` looks at the very next byte: `"if" ![a-z]` is the word
+  `if`.
+- Rules inside each other nest up to 1024 deep (`PEG_MAX_DEPTH`; at `-O0` and `--debug` less: 48 KB of
+  the return stack), then the text is refused.
+
+| Word | Effect | |
+|---|---|---|
+| `NAME.parse` | `[*, text \| len] -> [*, v, err \| err_len]` | err is empty, or v is 0 and err (a new string) says what is wrong; without a value `[*, err \| err_len]`. `exit_if_error` prints it and ends the program |
+| `NAME.show` | `[*, sb:ptr \| node:PegNode] -> [* \| sb:ptr]` | a tree as text: `(sum (num "1") (num "2"))` |
+| `NAME.kind_name` | `[* \| kind] -> [*, addr \| len]` | the name of a node's kind |
+| `peg_free` | `[* \| root:PegNode] -> [*]` | frees a tree at once |
+
+With `node` definitions `NAME.parse` leaves the root of a tree of `PegNode`s: `node.kind@` (a const
+for each: `NAME.sum`; the root's is 0), `node.text@` (addr len), `node.first@`, the first child, and
+`node.next@`, the next of its parent (0: none). A `rule` between makes none. `operators` without a
+KIND make a node for each operator, its text the operator, its children the operands. The nodes of
+a way that is given up are given up too, and nothing else is allocated.
+
+`examples/grammars.sl` has arithmetic, INI and a subset of JSON. On 36 MB of JSON a grammar that makes
+a tree takes 1.1 times as long as `json_parse` (which also decodes the strings), one that only checks
+0.8 times; on 29 MB of CSV, with a node for each field, 0.8 times `csv_parse`. A grammar of ten rules
+adds about 15 ms to a compilation, the import 30 ms.
 
 ## Decimals (`decimal.sl`)
 
@@ -531,7 +729,7 @@ end
 | `histogram_new` | `[*, name, len, help, len \| unit] -> [* \| h]` | unit: `METRIC_COUNT`, `METRIC_NS`, `METRIC_BYTES` |
 | `histogram_observe` | `[*, h \| x] -> [*]` | one more number |
 | `timed` | `[*, h \| q] -> [*]` | calls the quotation and counts how long it took |
-| `histogram_since` | `[*, h \| start] -> [*]` | the time since `start` (a `metric_now`) |
+| `histogram_since` | `[*, h \| start] -> [*]` | the time since `start` (a `monotonic_ns`) |
 | `counter_with`, `gauge_with`, `histogram_with` | `[*, m, label, len, value \| len] -> [* \| m]` | the metric with that label |
 | `counter_value`, `gauge_value` | `[* \| m] -> [* \| n]` | |
 | `histogram_count`, `histogram_sum` | `[* \| h] -> [* \| n]` | |
@@ -656,6 +854,133 @@ one field), on an i5-8600T:
 So a Soa is the slower one where the data fits the cache and a loop uses many fields one
 value at a time, and takes twice the time where elements are picked in no order. For that
 keep structs in a row (`S.[]`).
+
+## Binary formats (`format.sl`)
+
+A file's header, a network packet or a record is described once, in a block that reads like
+a `struct`. The words that read, check, write and show it come from the description.
+
+```l2
+import stdlib.sl
+import strbuf.sl
+import hash.sl
+import format.sl
+
+format Chunk big                    # its numbers are big-endian
+    field size u32
+    field kind text 4
+    field data bytes size           # as many bytes as size says
+    field crc  u32 sum crc32 kind .. data
+end
+
+word main
+    64 strbuf_new let sb in
+        Chunk.new let c:Chunk in
+            "tEXt" c.kind!  "Sunset" c.data!
+            sb c Chunk.write 2drop            # size and crc are filled in
+            c Chunk.free
+        end
+        sb strbuf_str Chunk.parse let c:Chunk in
+            c.kind@ puts  c.data@ puts  c.size@ puti cr
+            c Chunk.free
+        end
+        sb strbuf_data 9 + 'a' c!             # a byte damaged, and one missing
+        sb strbuf_str Chunk.parse 0 == if format_error puts end
+        sb strbuf_str 5 - Chunk.parse 0 == if format_error puts end
+        sb strbuf_free
+    end
+    0
+end
+```
+
+```output
+tEXt
+Sunset
+6
+Chunk.crc at 14: the check sum is 0x6f4d7e8f, the data's 0xfa2d4fcd
+Chunk.data: needs 6 bytes at 8, 5 are left
+```
+
+Everything read is checked first: a parse never looks outside of its input, whatever the
+bytes say. An N is compared with the bytes left before anything is multiplied by it, and one
+whose own arithmetic (`+ - * / % shl`) is over 64 bits or divides by 0 is refused. The E of `if`,
+`match` and `check` is plain L2: compare before you multiply there. `format_error` says what was wrong last in the thread, in which field and where
+(`PngFile.chunks[3].data: needs 1024 bytes at 97, 12 are left`), `format_error_at` where alone.
+
+`format NAME [big|little]` sets the byte order of the numbers (little when it is not given).
+The lines are
+
+| Line | |
+|---|---|
+| `field NAME TYPE ...` | a value, see below |
+| `pad N`, `align N` | bytes nobody reads, written as 0: N of them, or up to a multiple of N |
+| `if E ... else ... end` | fields that are there when E is not 0 |
+| `match E [1] => ... [2 3] => ... [_] => ... end` | the fields of the clause with E's value; E may be a text (`["IHDR"] =>`). Clauses may have a field of the same name and type |
+| `check E "message"` | E must not be 0 |
+
+| Type | |
+|---|---|
+| `u8` `u16` `u24` `u32` `u64`, `i8` ... `i64`, `f32`, `f64` | a number; `u16be` and `u16le` have their own byte order, `u16:Color` a kind |
+| `u16 ( ack 1 kind:Color 3 count 12 )` | its bits by names, all of them (`_` for unused ones): `NAME.ack`. The first is the highest in a big-endian number and the lowest in a little-endian one, as such formats are drawn |
+| `bytes N`, `text N`, `cstr`, `str8`, `str16`, `str32` | bytes; a text of N bytes that ends at its first 0; a text with a 0 after it; a text after its length |
+| `FORMAT` | another format, described before |
+| `TYPE N` | N numbers or formats, one after the other |
+
+| After the type | |
+|---|---|
+| `= VALUE` | always this: a number, a `const`, a text, or bytes as one number in hex (`bytes 4 = 0x7f454c46`) |
+| `sum WORD A .. B` | a check sum, `WORD [*, addr \| len] -> [* \| x]` over the bytes from the field A to B; `A ..` ends before the sum, `self` is the whole with the sum's own bytes as 0 |
+| `at N` | it is N bytes from the format's start, not here |
+| `within N` | it has N bytes, however many of them it uses |
+
+N and E are a number, the name of a field before (`flags.ack` too), `rest` for all that is
+left, or code in parentheses with those names: `bytes ( size 4 - )`. An N may also ask the
+input: `here` is its address and `left` how many bytes there are, as in
+`bytes ( here left my_length )`.
+
+**A fixed format**, whose fields all have a constant place, is used where it is: a `T` is
+the address of its bytes, and a field costs the instructions of a struct's.
+
+| Word | Effect | |
+|---|---|---|
+| `T.at` | `[*, addr \| len] -> [* \| v]` | the bytes there, checked; 0 when they are none |
+| `T.size`, `T.f.offset`, `T.f.addr`, `T.[]` | | as a struct's |
+| `T.seal` | `[* \| v] -> [*]` | its sums computed, in place |
+
+**Any other format** is read into a record. Its texts, bytes and arrays are parts of the
+input, not copied, so the input must stay as long as the record is used.
+
+| Word | Effect | |
+|---|---|---|
+| `T.parse` | `[*, addr \| len] -> [* \| v]` | 0 when they are none |
+| `T.used` | `[* \| v] -> [* \| bytes]` | how many bytes it took |
+| `T.free` | `[* \| v] -> [*]` | what `T.parse` or `T.new` made |
+
+Both have
+
+| Word | Effect | |
+|---|---|---|
+| `T.new` | `[*] -> [* \| v]` | all 0 but for the `=` fields |
+| `T.f@`, `T.f!`, `T.f.ack@`, `T.f.ack!` | `[* \| v] -> [* \| x]`, `[*, v \| x] -> [*]` | a field and a part of one; a text or bytes are an address and a length |
+| `T.f@`, `T.f.len`, `T.f[]`, `T.f@[]` | | an array: its address and count, the count, element i's address and its value |
+| `T.write` | `[*, sb \| v] -> [*, sb \| ok]` | appended to a strbuf: lengths, counts, offsets and sums are filled in; 0 when a length does not fit its field |
+| `T.len` | `[* \| v] -> [* \| bytes]` | how many bytes that is |
+| `T.show` | `[*, sb \| v] -> [* \| sb]` | `Chunk(size: 6, kind: "tEXt", ...)` |
+| `T.fields` | `[*, addr, len, fn \| ctx] -> [* \| ok]` | calls `fn [* \| f:FormatField] -> [* \| in]` for each field, of damaged bytes too as far as they can be read; 0 from fn skips what is in the field |
+
+On a `let v:T` they are the name's: `v.f@`, `x v.f!`, `i v.f[]`. A field that is not there (in an
+`if`) is 0. No index is checked.
+
+- A length that another field gives is set from the value when it is written; `size 4 -` is
+  turned around for that. Code that cannot be is computed from the fields, and must agree.
+- Arrays of formats that are not fixed are records too, each with its place in the input.
+- With `at`, elements may point at the same bytes, so hostile input can make a parse larger
+  than itself. Give the count a `check` where that matters.
+- Reading the 45 bytes of a DNS answer into its record takes 0.4 microseconds, a PNG chunk
+  as above 120 ns; by hand the chunk takes 12 ns, without a record.
+
+`libs/formats.sl` has ELF files, PNG, gzip's header, ZIP and DNS messages, and lev shows a file
+by any format ([`:hex`](../tools.md)).
 
 ## Relative pointers (`relptr.sl`)
 

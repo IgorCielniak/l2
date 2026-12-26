@@ -45,6 +45,78 @@ end
 `thread_spawn` gives a negative errno when the kernel cannot start a thread. A real program
 checks that. `cpu_count` (`[*] -> [* | n]`) says how many threads can run at the same time.
 
+### Try it: two at once
+
+<!-- exercise: both -->
+
+`both` shall run `slow-square` for a and for b at the same time, in a thread each, and leave
+the sum of the two results. One after the other takes too long for the last test.
+
+```l2 start
+import stdlib.sl
+import threads.sl
+import time.sl
+
+#slow-square [* | n:int] -> [* | r:int]
+word slow-square 200 sleep_ms dup * end
+
+#both [*, a:int | b:int] -> [* | sum:int]
+word both
+  let a b in
+    a slow-square b slow-square +
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "9 + 16 is 25"
+  3 4 both 25 assert=
+end
+
+test "in the time of one"
+  timer_start 1 2 both drop elapsed_ms 390 assert<
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `&slow-square a thread_spawn` starts one and leaves the thread. Start both before you
+   wait for the first.
+2. Name the two threads: `let t u in`. `thread_join` leaves a thread's result. Free both
+   threads at the end.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import threads.sl
+import time.sl
+
+#slow-square [* | n:int] -> [* | r:int]
+word slow-square 200 sleep_ms dup * end
+
+#both [*, a:int | b:int] -> [* | sum:int]
+word both
+  let a b in
+    &slow-square a thread_spawn &slow-square b thread_spawn let t u in
+      t thread_join u thread_join +
+      t thread_free u thread_free
+    end
+  end
+end
+```
+
+Worth keeping: start all threads first, then join them. A join right after each start runs them one
+after the other.
+
+</details>
+
 ## Two threads, one number
 
 Suppose two threads add 1 to the same global with `1 counter+!`. The processor reads the
@@ -118,6 +190,88 @@ end
 Every use of the shared cells must be inside the lock, the reads too. Hold it for a short
 time only.
 
+### Try it: lost money
+
+<!-- exercise: deposit -->
+
+Two threads pay into one account, 1 at a time. But money gets lost: between reading the
+balance and writing it back, the other thread did the same. Mend `deposit` with the mutex
+`door`.
+
+```l2 start
+import stdlib.sl
+import gvars.sl
+import threads.sl
+import time.sl
+
+global balance
+global door
+
+#deposit [* | n:int] -> [* | zero:int]
+word deposit
+  for
+    balance @ 1 sleep_ms 1 + balance!
+  end
+  0
+end
+```
+
+```l2 tests
+import test.sl
+
+test "20 and 20 are 40"
+  mutex_new door!
+  &deposit 20 thread_spawn &deposit 20 thread_spawn
+  2 for dup thread_join drop thread_free end
+  balance @ 40 assert=
+end
+
+test "the door is open again"
+  mutex_new door!
+  1 deposit drop
+  1 deposit drop
+  balance @ 2 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. While one thread is between `balance @` and `balance!`, the other must wait. So the lock
+   begins before the reading and ends after the writing.
+2. `door @ mutex_lock` stands at the beginning of the loop's body, and `door @ mutex_unlock`
+   at its end.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import gvars.sl
+import threads.sl
+import time.sl
+
+global balance
+global door
+
+#deposit [* | n:int] -> [* | zero:int]
+word deposit
+  for
+    door @ mutex_lock
+    balance @ 1 sleep_ms 1 + balance!
+    door @ mutex_unlock
+  end
+  0
+end
+```
+
+Worth keeping: read, change and write are one step only inside a lock. For a plain sum `atomic_add` is
+enough.
+
+</details>
+
 ## Channels: hand over, do not share
 
 The easiest way to avoid races is to share nothing. A *channel* is a queue between threads.
@@ -165,6 +319,67 @@ end
 The channel has room for two cells only. The thread fills it, waits, and goes on when `main`
 has taken one. So a fast producer cannot fill the memory. The loop ends when the channel is
 closed and empty: `chan_get` leaves `0 0`, `do` takes the flag, and `drop` the other cell.
+
+### Try it: count down into a channel
+
+<!-- exercise: send-down -->
+
+`send-down` runs in a thread. It shall put 5, 4, 3, 2 and 1 into the channel it gets, close
+it, and leave 0. There is only the comment yet. Write the whole word. (Without the
+`chan_close` the test waits for ever, and is stopped.)
+
+```l2 start
+import stdlib.sl
+import threads.sl
+
+#send-down [* | ch] -> [* | zero:int]
+```
+
+```l2 tests
+import test.sl
+
+test "five numbers, then the end"
+  2 chan_new let ch in
+    &send-down ch thread_spawn let t in
+      0 while ch chan_get do swap 10 * + end drop
+      54321 assert=
+      t thread_join 0 assert=
+      t thread_free
+    end
+    ch chan_free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `chan_put` takes the channel and the cell, and leaves a flag that you can drop. The
+   channel is needed six times, so give it a name.
+2. `5 for i in ... end` counts 0 to 4. `5 i -` is what you want to put.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import threads.sl
+
+#send-down [* | ch] -> [* | zero:int]
+word send-down
+  let ch in
+    5 for i in ch 5 i - chan_put drop end
+    ch chan_close
+  end
+  0
+end
+```
+
+Worth keeping: who puts into a channel closes it. That is how the others learn that nothing more comes.
+
+</details>
 
 ## The word count
 
@@ -248,6 +463,75 @@ exit 1
 
 Is it faster? Try `time ./pwc -j 1 FILES` and `time ./pwc FILES` with some large files. Do not
 expect much for small ones: starting a thread has its own cost.
+
+### Try it: a worker
+
+<!-- exercise: worker -->
+
+The channel `queue` holds numbers. `worker` shall take numbers until the channel is closed
+and empty, add each to the global `total`, and leave 0. Three of them run at once, so the
+adding must be safe.
+
+```l2 start
+import stdlib.sl
+import gvars.sl
+import threads.sl
+
+global queue
+global total
+
+#worker [* | arg] -> [* | zero:int]
+word worker
+  drop
+  # your code goes here
+  0
+end
+```
+
+```l2 tests
+import test.sl
+
+test "three workers, 100 numbers"
+  8 chan_new queue!
+  3 for &worker 0 thread_spawn end
+  100 for i in queue @ i 1 + chan_put drop end
+  queue @ chan_close
+  3 for dup thread_join drop thread_free end
+  total @ 5050 assert=
+  queue @ chan_free
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The loop is `while queue @ chan_get do ... end drop`. In it the number is on the stack.
+2. `atomic_add` takes the address first: `total swap atomic_add drop`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import gvars.sl
+import threads.sl
+
+global queue
+global total
+
+#worker [* | arg] -> [* | zero:int]
+word worker
+  drop
+  while queue @ chan_get do total swap atomic_add drop end drop
+  0
+end
+```
+
+Worth keeping: any number of threads may take from one channel. Each cell goes to exactly one of them.
+
+</details>
 
 ## What is safe in threads
 

@@ -831,6 +831,20 @@ end
 word kill syscall.kill end
 must-use
 
+#process_cpu_ns [* | pid:int] -> [* | ns:int]
+# The CPU time a process has used, in nanoseconds: its threads', not that of
+# the processes it started.  What waits, or waits for its turn on a busy
+# machine, uses none.  -1 for a process that is gone.
+word process_cpu_ns
+    16 halloc
+    let pid ts in
+        # (the kernel's clock id of another process's CPU time)
+        -1 pid - 3 shl CLOCK_PROCESS_CPUTIME_ID bor ts syscall.clock_gettime
+        0 < if -1 else ts @ 1000000000 * ts 8 + @ + end
+        ts hfree
+    end
+end
+
 #kill_tree [*, pid:int | sig:int] -> [* | res:int]
 # Sends a signal to the process group whose id is pid (the pid of a
 # command started with cmd_group): every process of its tree, unless some

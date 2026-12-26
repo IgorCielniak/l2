@@ -88,6 +88,65 @@ where the stack is not known.
 warnings, such as words nobody uses. `l2 explain CODE` explains a message, with the code
 that stands in its brackets.
 
+### Try it: what the compiler says
+
+<!-- exercise: to-byte --Werror -->
+
+This is `to-byte` from above. It shall keep a number between 0 and 255. The compiler has a
+complaint about it, and the tests cannot run before that is gone. Read it, and mend the word.
+
+```l2 start
+import stdlib.sl
+
+#to-byte [* | x:int] -> [* | y:int]
+word to-byte
+  dup 255 > if drop 255 end
+  dup 0 < if 0 end
+end
+```
+
+```l2 tests
+import test.sl
+
+test-each "to-byte" ( 100 100 ) ( 300 255 ) ( -5 0 ) ( 0 0 ) ( 255 255 )
+  let x want in x to-byte want assert= end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The two ways through an `if` must leave the same number of cells. Follow the stack for -5:
+
+   ```
+   [* | -5]      dup 0 <
+   [*, -5 | 1]   if
+   [* | -5]      0
+   [*, -5 | 0]   end
+   ```
+
+2. The first `if` does it right: it drops the old number before it puts the new one there.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#to-byte [* | x:int] -> [* | y:int]
+word to-byte
+  dup 255 > if drop 255 end
+  dup 0 < if drop 0 end
+end
+```
+
+Worth keeping: a warning about the stack is almost always a bug. Look at it before you look at anything
+else.
+
+</details>
+
 ## Build with `--debug`
 
 What the compiler cannot see, the program can check while it runs. Here a list is missing:
@@ -233,6 +292,137 @@ the bug shows only in the optimized program, add single checks to a normal build
 All but `--check-rstack`, `--check-overflow` and `--check-memory` are part of `--debug`. In an
 optimized build a small word may be part of its caller. Then the report names the caller.
 
+### Try it: an answer, not a crash
+
+<!-- exercise: item -->
+
+`item` shall leave a list's cell number i and 1. When there is no such cell, it shall leave 0
+and 0, and not crash. When the list is 0, there is no cell at all. There is only the comment
+yet. Write the whole word. (A list begins with its count, so cell i is 8 * (i + 1) bytes after
+its start.)
+
+```l2 start
+import stdlib.sl
+
+#item [*, list:ptr | i:int] -> [*, value:int | there:flag]
+```
+
+```l2 tests
+import test.sl
+
+test-each "item" ( 0 10 1 ) ( 2 30 1 ) ( 3 0 0 ) ( -1 0 0 ) ( 1000000000 0 0 )
+  let i value there in
+    [ 10 20 30 ] i item there assert= value assert=
+  end
+end
+
+test "0 is no list"
+  0 0 item 0 assert= 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Say no first: `if 0 0 ret end`, once for the list that is 0, and once for an i below 0 or
+   not below `list @`.
+2. The two conditions cannot be one with `or`: it computes both sides, and `list @` of 0
+   crashes. So two lines, the one for 0 first.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#item [*, list:ptr | i:int] -> [*, value:int | there:flag]
+word item
+  let list i in
+    list 0 == if 0 0 ret end
+    i 0 < i list @ >= or if 0 0 ret end
+    list i 1 + 8 * + @ 1
+  end
+end
+```
+
+Worth keeping: `and` and `or` compute both sides. What makes the second one safe has to be an `if`
+before it.
+
+</details>
+
+### Try it: out in the middle
+
+<!-- exercise: first-even --check-rstack -->
+
+`first-even` shall leave the first even number of a list, or 0. It counts on the return stack:
+`>r` puts the counter there, `r@` reads it. The word may end in the middle of the loop. Fill in
+that line. The tests run with `--check-rstack`, which finds a counter that stays behind.
+
+```l2 start
+import stdlib.sl
+
+#first-even [* | list:ptr] -> [* | n:int]
+word first-even
+  dup @ >r
+  while r@ 0 > do
+    8 +
+    # when the cell here is even: leave it, and end the word
+    r> 1 - >r
+  end
+  rdrop drop 0
+end
+```
+
+```l2 tests
+import test.sl
+
+test "in the middle"
+  [ 3 7 8 9 10 ] first-even 8 assert=
+end
+
+test "the first one"
+  [ 2 4 ] first-even 2 assert=
+end
+
+test "none"
+  [ 3 5 ] first-even 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The address of the cell is on the stack: `dup @ 2 % 0 ==` asks whether it is even. Then
+   `@` puts the number in its place.
+2. Before `ret` the counter must go: `rdrop`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#first-even [* | list:ptr] -> [* | n:int]
+word first-even
+  dup @ >r
+  while r@ 0 > do
+    8 +
+    dup @ 2 % 0 == if @ rdrop ret end
+    r> 1 - >r
+  end
+  rdrop drop 0
+end
+```
+
+Worth keeping: a way out in the middle must tidy up as the end does. With a `let` name for the counter
+there is nothing to tidy.
+
+</details>
+
 ## Step through the program
 
 `l2 db` builds a program with `--debug` and starts L2's debugger. It stops at a word or a
@@ -284,6 +474,82 @@ commands.
 
 `gdb` works too: `l2 debug crash.sl` starts it. Words are functions there, with their lines.
 
+### Going back
+
+The place of a crash is often not the place of the mistake. This program divides by a limit that
+is 0. It was 50 at first, so who made it 0?
+
+<!-- file: limit.sl -->
+
+```l2
+import stdlib.sl
+import gvars.sl
+
+global g_limit
+global g_sum
+
+#take [* | price:int] -> [*]
+word take
+    dup 100 > if drop 0 g_limit! ret end
+    g_sum @ + g_sum!
+end
+
+word main
+    50 g_limit!
+    20 take 5 take 250 take 15 take
+    g_sum @ 100 * g_limit @ / puti cr
+    0
+end
+```
+
+Told to `record`, the debugger can go back in what the program did. `last-write` goes to where a
+variable was written last, and `rcontinue` runs backwards to the breakpoint before:
+
+<!-- file: back.txt -->
+
+```text
+record
+run
+last-write g_limit
+break take
+rcontinue
+stack
+where
+quit
+```
+
+```bash
+l2 db limit.sl < back.txt; echo
+```
+
+<!-- varies: Breakpoint 1 at -->
+
+```text
+(l2db) Recording starts when the program does
+(l2db) Program received SIGFPE
+main at limit.sl:16
+16	    g_sum @ 100 * g_limit @ / puti cr
+(l2db) g_limit is written here
+(past 2) take at limit.sl:9
+9	    dup 100 > if drop 0 g_limit! ret end
+(l2db) Breakpoint 1 at 0x40025d: take, limit.sl:9
+(l2db) (past 3) Breakpoint 1, take at limit.sl:9
+9	    dup 100 > if drop 0 g_limit! ret end
+(l2db) <1> 250
+(l2db) #0  take at limit.sl:9
+#1  main at limit.sl:15
+#2  _start
+(l2db) 
+```
+
+It was `take`, and it was called with 250. No second run was needed, and no guess where to stop
+it. `rstep`, `rnext` and `rfinish` go back by a line, over a call and to the caller.
+
+The same in lev, the editor: F5 starts the program, and Shift-F7 records from where it stands.
+Later, with the cursor on `g_limit`, Shift-F8 goes to the line that wrote it last. F7 goes to the
+breakpoint before. The line is marked `◀` while you are in the past, and the usual keys go
+forward again. [The tools](../tools.md#going-back) lists all of it, and its limits.
+
 ## Print something
 
 Often a line of output is the quickest way. `debug.sl` prints the stack and leaves it as it
@@ -315,12 +581,130 @@ is on the stack, and the compiler checks it ([kinds.md](kinds.md)).
 When you want to look at a program that runs for a long time, use `log.sl`. Its messages have
 levels that you can turn off.
 
+### Try it: look at the stack
+
+<!-- exercise: looking -->
+
+What is on the stack after `-rot`? Do not think, look: let the program print the top three
+cells there, and go on with them.
+
+```l2 start
+import stdlib.sl
+import debug.sl
+
+word main
+  2 10 3
+  -rot
+  swap - *
+  puti cr
+  0
+end
+```
+
+It shall print:
+
+```output
+[*, 3, 2 | 10]
+24
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `N fdump` prints the top N cells, the top one last, in the form of an effect comment.
+2. `-rot 3 fdump`: the next line then goes on with the same three cells.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import debug.sl
+
+word main
+  2 10 3
+  -rot 3 fdump
+  swap - *
+  puti cr
+  0
+end
+```
+
+Worth keeping: when a line of stack words is hard to follow, print the stack after each step, or give
+the cells names with `let`.
+
+</details>
+
 ## For editors and scripts
 
 `l2 lsp` is a language server: an editor shows the errors while you type (`l2 editor NAME`
 sets it up for vim, nvim, emacs, vscode or helix). `--diagnostics-format json` gives each
 error as a line of JSON, with its place and, where there is one, the correction. `sarif` is a
 format that code review tools read.
+
+### Try it: the input that breaks it
+
+<!-- exercise: breaks-it -->
+
+`middle` shall leave the one of three numbers that lies between the other two, and it has a
+mistake. Do not mend it. Find three numbers that show it: `breaks-it` shall leave three for
+which `middle` is wrong.
+
+```l2 start
+import stdlib.sl
+
+#middle [*, a:int, b:int | c:int] -> [* | m:int]
+word middle
+  let a b c in a b max c min end
+end
+
+#breaks-it [*] -> [*, a:int, b:int | c:int]
+word breaks-it
+  1 3 2
+end
+```
+
+```l2 tests
+import test.sl
+
+test "middle is wrong for them"
+  breaks-it middle
+  breaks-it let a b c in a b min a b max c min max end
+  assert!=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Read `middle` aloud: the larger of a and b, but not more than c. When is that c, although c
+   is not in the middle?
+2. Try a c that is the smallest of the three.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#middle [*, a:int, b:int | c:int] -> [* | m:int]
+word middle
+  let a b c in a b max c min end
+end
+
+#breaks-it [*] -> [*, a:int, b:int | c:int]
+word breaks-it
+  5 3 1
+end
+```
+
+Worth keeping: first an input that shows the mistake, then the mending. The input becomes the test.
+
+</details>
 
 ## Exercises
 

@@ -120,7 +120,7 @@ inline word g_chk_cap cglob @ 9152 + end
 inline word g_ir_ronly cglob @ 9160 + end
 inline word g_ir_jt_min cglob @ 9168 + end
 # (the moves being written are between a compare and its jump: they keep the flags)
-inline word g_ir_keep_flags cglob @ 9592 + end
+inline word g_ir_keep_flags cglob @ 9624 + end
 inline word g_ir_vconsts cglob @ 9600 + as IntVec end
 # (the calls of pure words with a loop: 1 kept as calls, 2 those of the
 # words in g_ir_pure_won, 0 put in place as any; the words kept, and those

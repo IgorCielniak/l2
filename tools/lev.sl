@@ -11335,7 +11335,7 @@ word check-buf
                 g_chk_path xa ! g_chk_pathn xn !
             end
             g_compiler @ g_compiler_n @ cmd_new g_chk_path @ g_chk_pathn @ cmd_arg "--check" cmd_arg
-            "--artifact" cmd_arg "obj" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg
+            "--diagnostics-format" cmd_arg "json" cmd_arg
             pa pn path_dir cmd_cwd
             open_pipe
             let cmd r w in

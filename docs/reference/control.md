@@ -273,8 +273,9 @@ hello!
 
 ## `match` in compile-time code
 
-In a macro body and in code run at compile time (immediate, compile-only and
-`compile-time` words), `match` tests the *input tokens that follow* instead: the
+In a macro body and in compile-time code (immediate and compile-only words),
+`match` tests the *input tokens that follow* instead. A word of the program tests
+its value also when compile-time code or `compile-time` runs it. The
 first clause whose pattern fits the upcoming values is consumed, and its `$name`
 bindings can be used in its body and spliced into quotations. A value is one token
 or a whole backtick quotation. Pattern elements, separated by commas:

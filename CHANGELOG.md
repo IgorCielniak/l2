@@ -13,6 +13,9 @@ l2c's said `(l2c)`).
 - Fixed: when the build cache had an assembly that was not written to its end (a full disk, a crash), each build used it, and the program crashed or did not link. Now its size is checked, and the source is compiled again.
 - Fixed: l2db waited for ever when a SIGCONT came to a program it records (`timeout` sends one with its SIGTERM), and a recorded program with a timer faster than the debugger never got on. A second signal that came while a copy was made is no longer lost.
 - l2db ends with SIGTERM and SIGHUP in every wait, and the program it started and its copies end with it; a program attached to goes on without the breakpoints, also when it cannot stop. A SIGINT sent to l2db alone stops the program that runs, as Ctrl-C does.
+- `--check` (and `l2 check`) checks a file without `main` as a library, all its words, and says so in one line; it stopped with "missing 'main' definition". A `main` written wrongly (`Main`, `mian`) is named, in the error of the other modes too.
+- Warnings are told in every file of a program, imported ones too, but no longer in the installed `stdlib/` and `libs/`, unless the program is itself below that install. A directory of your own called `stdlib` counts as yours for the lints.
+- `match` in a word of the program tests its value also when compile-time code runs the word (it tested the input's tokens there, and took the `[_]` clause without a word); a match on a variant works there too. `ct-control-depth` and `ct-control-peek` count the compiler's own blocks in compile-time code as in a program's words.
 - `l2 find` tries what it found with other values too: words that do not agree on them are shown in groups, each with an example of what only it does, and the line to type for one more example. What is probably an accident comes last and says why; a word whose result depends on addresses or on the room of a list is left out (`[1 2 3] -> 6` gave `da_cap`).
 - Fixed: `l2 find` said nothing when it could not run the compiler.
 - String and character literals have the escapes `\xHH` (any byte), `\u{H...}` (a character by its code point), `\a`, `\b`, `\f` and `\v`; the error for another one lists them. The patterns of `regex_words.sl`, `peg.sl` and `format.sl` read them too, `str_unescape` has `\u{H...}`, and `vals_quote` writes any text as one literal.
@@ -47,6 +50,7 @@ l2c's said `(l2c)`).
   one of its own files, takes 950 ms of processor time instead of 1180. A program of 366 lines with `process.sl`, `json.sl` and `libs/tui.sl` takes 26 ms of processor time
   instead of 69, `l2db` 231 instead of 313. `L2_PREFIX_IMAGE=off` does without, `L2_PREFIX_IMAGE=check` compares with a compile from
   nothing, `L2_PREFIX_IMAGE=why` (and `-v 1`) tells why an image is used or not. See "The cache" in docs/compiler.md.
+- Fixed: with `async_uring.sl`, `--debug` or `--check-rstack`, a read given up just as its bytes came lost them; `--check-threads` reported the rings of two threads as a race.
 - Fixed: a test that hung stayed for ever when the runner was killed (`test.sl`).
 - Fixed: a program did not assemble at `-O3` when compile-time code cloned or renamed an `:asm` word of the library (`symbol ... not defined`).
 - `import async_uring.sl`: the tasks of `async.sl` run on the kernel's io_uring. Their words stay the same; a server with 100 connections takes a third less processor time for a request, one with 5000 of which few are busy an eighth. Where the kernel forbids it they run as before.

@@ -84,6 +84,18 @@ test-each "a program with tasks, where the ring is refused"
     let name:str in name "1 refuse_ring" on-ring end
 end
 
+# (async.sl's words are replaced by the ring's in the builds that are written in
+# one go too, which copy an inline word where it is read)
+test-each "a read given up as its bytes come loses nothing" ( "" ) ( "-O3" ) ( "--debug" ) ( "-O1 --check-rstack" )
+    let flags:str in
+        need-ring
+        flags comp-cmd "--no-cache" cmd_arg "tests/general/async_uring_cancel_test.sl" root-path cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg run
+        ok
+        "p" scratch-path prog run ok
+        out "tests/general/async_uring_cancel_test.expected" root-path file_read assert-true assert-str=
+    end
+end
+
 # (the ring kept for the next loop and what the tasks had are given back; how many
 # descriptors it opens depends on the load, so test_c_leak_check has no recording)
 test "nothing is left at the end: --leak-check"

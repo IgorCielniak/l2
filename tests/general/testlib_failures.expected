@@ -89,4 +89,14 @@ FAIL a part that should not be there (tests/general/testlib_failures.sl:78)
           text: "hello world"
           part: "lo wo"
 
-1 passed, 14 failed, 1 xpassed (seed 3)
+FAIL a macro on the line (tests/general/testlib_failures.sl:83)
+  tests/general/testlib_failures.sl:84: assert= failed
+      2 bump 5 assert=
+      expected: 5
+        actual: 3
+  tests/general/testlib_failures.sl:84: assert= failed
+      2 bump bump 5 assert=
+      expected: 5
+        actual: 4
+
+1 passed, 15 failed, 1 xpassed (seed 3)

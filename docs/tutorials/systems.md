@@ -731,6 +731,132 @@ every way out.
 
 </details>
 
+### Files that hold nobody up
+
+A connection that has nothing to say lets the other tasks run. A file does not: the program
+stands still until the disk has answered. With `async_uring.sl` the kernel reads the file while
+the other tasks go on:
+
+```l2
+import stdlib.sl
+import str.sl
+import fs.sl
+import taskgroup.sl
+import async_uring.sl
+
+word main
+    "greeting.txt" "good morning" file_write drop
+    task-group
+        q( "greeting.txt" async_file_read if 2dup puts str_free else 2drop end ) task_start
+        q( "meanwhile" puts ) task_start
+    end
+    "greeting.txt" unlink drop
+    0
+end
+```
+
+```output
+meanwhile
+good morning
+```
+
+The import does more than add words: it puts all tasks of the program on *io_uring*, Linux's
+queue of system calls. A server with many connections takes less processor time, and you change
+nothing in it. Where a kernel does not allow it, the program runs as before.
+[The reference](../reference/stdlib.md#tasks-on-io_uring-async_uringsl) has the numbers, and what to know.
+
+### Try it: many files at once
+
+<!-- exercise: sizes -->
+
+`all-bytes` shall read the files whose names are in a string list, all at the same time, and leave
+how many bytes they have together. A file that is not there counts nothing.
+
+```l2 start
+import stdlib.sl
+import str.sl
+import taskgroup.sl
+import async_uring.sl
+
+global total
+
+#all-bytes [* | names:ptr] -> [* | bytes:int]
+word all-bytes
+  0 total!
+  let names in
+    task-group
+      names strlist_len for i in
+        # your code goes here: a task for name i
+      end
+    end
+  end
+  total @
+end
+```
+
+```l2 tests
+import test.sl
+import fs.sl
+
+test "two files"
+  "a.txt" "12345" file_write drop
+  "b.txt" "123" file_write drop
+  "a.txt b.txt" split_ws all-bytes 8 assert=
+end
+
+test "one is not there"
+  "a.txt" "12345" file_write drop
+  "none.txt a.txt" split_ws all-bytes 5 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `q( names i | ... ) task_start` starts a task with both values. In it, `names @ i @ strlist_get`
+   is the name.
+2. `async_file_read` leaves `addr len ok`. When `ok` is 1, add the length to `total` and free the
+   string. When it is 0, drop the two others.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import taskgroup.sl
+import async_uring.sl
+
+global total
+
+#all-bytes [* | names:ptr] -> [* | bytes:int]
+word all-bytes
+  0 total!
+  let names in
+    task-group
+      names strlist_len for i in
+        q( names i |
+          names @ i @ strlist_get async_file_read if
+            dup total @ + total!
+            str_free
+          else
+            2drop
+          end
+        ) task_start
+      end
+    end
+  end
+  total @
+end
+```
+
+Worth keeping: tasks can share a global without a lock. Only one runs at a time, and it changes only
+where it waits.
+
+</details>
+
 ### Generators: one value at a time
 
 A *generator* is a word that gives its values one at a time. `gen_yield` hands one over, and

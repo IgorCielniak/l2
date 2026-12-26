@@ -654,7 +654,8 @@ word __sq_spread
     let w:_SqWriter c:SqRows d i del ins:_SqPieces in
         w.db@ d c.page@[] as SqPage c d 1 - __sq_own_page let db:Sqlite p:SqPage above:SqPage in
             p.kind@ d 1 - c.at@[] above.cells@ 1 + 3 min let kind k n in
-                k 1 - above.cells@ 1 + n - min 0 max
+                # (rows after the last go on from its page alone)
+                c d __sq_last? i p.cells@ == and ins.count@ 0 != and if 1 n! k else k 1 - above.cells@ 1 + n - min 0 max end
                 w.arena@ _SqSpread.size arena_zalloc as _SqSpread
                 w __sq_pieces w __sq_pieces w __sq_pieces
                 c d __sq_last? i p.cells@ == and ins.count@ 0 != and
@@ -1286,17 +1287,23 @@ word __sq_row_fill
     end
 end
 
+#__sq_column_old [*, w:_SqWriter, c:SqRows | i:int] -> [*]
+# Adds the column of the row that the walk of the table is on to w.old.
+word __sq_column_old
+    let w:_SqWriter c:SqRows i in
+        c i _sq_get
+        c.value.addr as SqValue let v:SqValue in
+            c.raw@ if w.old@ v _sq_add_value else w w.old@ v __sq_row_put end
+        end
+    end
+end
+
 #__sq_row_old [*, w:_SqWriter | c:SqRows] -> [*]
 # Makes w.old of the row that the walk of the table is on.
 word __sq_row_old
     let w:_SqWriter c:SqRows in
         w.old@ sq_values_clear
-        c.table@ sq_column_count for i in
-            c i _sq_get
-            c.value.addr as SqValue let v:SqValue in
-                c.raw@ if w.old@ v _sq_add_value else w w.old@ v __sq_row_put end
-            end
-        end
+        c.table@ sq_column_count for i in w c i __sq_column_old end
     end
 end
 
@@ -2090,23 +2097,406 @@ word __sq_define_table
     end
 end
 
+# ---------------------------------------------------------------------------
+#  An index of rows that are there
+# ---------------------------------------------------------------------------
+#
+# Its entries are sorted, and put after one another in the tree: each page is
+# written once, and full.  When they need more than db.sort_room bytes they are
+# sorted in parts, which wait in a file without a name and are merged.
+#
+# An entry to sort: a number that orders most of them (__sq_first_order), the
+# length of its record, and the record.
+
+struct _SqSort
+    field w _SqWriter*
+    field tree _SqTree*
+    field arena ptr             # the entries of a part
+    field used i64              # their bytes
+    field items ptr             # a da: for each the number, and where it is
+    field fd i64                # the file of the parts, or -1
+    field parts ptr             # a da: where in it each ends
+    field size i64              # and all of them
+    field buf ptr               # a strbuf: what is written next
+    field a SqValue
+    field b SqValue
+    field text_a ptr            # strbufs: texts made UTF-8
+    field text_b ptr
+    # what goes to the tree
+    field batch _SqPieces*
+    field bytes i64
+    field mark ptr
+    field last ptr              # a strbuf: the record before, where no two may be alike
+end
+
+# A part that is read again.
+struct _SqPart
+    field number i64            # the entry it is at, as in _SqSort.items
+    field entry ptr
+    field buf ptr
+    field room i64
+    field from i64              # what of buf is not used yet
+    field to i64
+    field at i64                # where the file goes on,
+    field end_at i64            # and where the part ends
+end
+
+#__sq_sort_value [*, s:_SqSort, v:SqValue, k:SqKey | sb:ptr] -> [*]
+# Makes a text as its collation compares it.
+word __sq_sort_value
+    let s:_SqSort v:SqValue k:SqKey sb in
+        v.kind@ SqKind.text == k.collation@ SqCollation.binary != and if s.w@ _SqWriter.db@ v sb _sq_as_utf8 end
+    end
+end
+
+#__sq_first_order [*, s:_SqSort | rec:ptr] -> [* | x:int]
+# A number of a record's first value: when those of two are different, they
+# are in the order of the numbers.
+word __sq_first_order
+    let s:_SqSort rec in
+        s.tree@ let tree:_SqTree in
+            tree.index@ 0 sq_key_at s.a.addr as SqValue let k:SqKey v:SqValue in
+                rec _sq_varint _sq_varint drop let head type in v rec head + type _sq_value_read end
+                s v k s.text_a@ __sq_sort_value
+                v.kind@ match
+                    [SqKind.null] => 0
+                    [SqKind.int | SqKind.real] =>
+                        v.v@ v.kind@ SqKind.int == if int>float else as float end let x:float in
+                            x 0.0 f== if 0.0 x! end
+                            # (the bits of doubles are in their order, below 0 the other way round)
+                            x as int dup 0 < if bnot else 1 63 shl bor end 3 shr 1 61 shl bor
+                        end
+                    [SqKind.text | SqKind.blob] =>
+                        v.kind@ SqKind.text == if k.collation@ else SqCollation.binary end v.v@ as ptr v.n@ 0 let how:SqCollation p n x in
+                            how SqCollation.rtrim == if while n if p n + 1 - c@ ' ' == else 0 end do n 1 - n! end end
+                            8 for i in
+                                i n < if p i + c@ else 0 end let c in
+                                    how SqCollation.nocase == if
+                                        c 'A' - 26 u< if c 32 + c! end
+                                        c 0 == if 0 n! end
+                                    end
+                                    x 8 shl c bor x!
+                                end
+                            end
+                            x 3 shr v.kind@ SqKind.text == if 2 else 3 end 61 shl bor
+                        end
+                end
+                k.desc@ if 0x7fffffffffffffff swap - end
+            end
+        end
+    end
+end
+wrapping
+
+#__sq_records_order [*, s:_SqSort, x:ptr, y:ptr | n:int] -> [* | order:int]
+# Two records of the index, compared by their first n values.
+word __sq_records_order
+    let s:_SqSort x y n in
+        x _sq_varint y _sq_varint s.tree@ _SqTree.index@ let hx tx hy ty ix:SqIndex in
+            x hx + x!  y hy + y!
+            n for i in
+                tx _sq_varint tx! ty _sq_varint ty! ix i sq_key_at let t u k:SqKey in
+                    s.a.addr as SqValue s.b.addr as SqValue let v:SqValue o:SqValue in
+                        v x t _sq_value_read  o y u _sq_value_read
+                        s v k s.text_a@ __sq_sort_value  s o k s.text_b@ __sq_sort_value
+                        v o k.collation@ _sq_order let r in r if k.desc@ if r neg else r end ret end end
+                    end
+                    x t _sq_size_of + x!  y u _sq_size_of + y!
+                end
+            end
+        end
+        0
+    end
+end
+
+#__sq_before? [*, s:_SqSort, i:ptr | j:ptr] -> [* | flag:flag]
+# Whether the entry of item i goes before that of j.
+word __sq_before?
+    let s:_SqSort i j in
+        i @ j @ let x y in x y != if x y < ret end end
+        s i 8 + @ 16 + j 8 + @ 16 + s.tree@ _SqTree.count@ __sq_records_order 0 <
+    end
+end
+
+#__sq_sort_merge [*, s:_SqSort, to:ptr, i:ptr, mid:ptr | end:ptr] -> [*]
+# Merges the items from i to mid and from mid to end into those at `to`.
+word __sq_sort_merge
+    let s:_SqSort k i mid end_ in
+        mid end_ < if s mid mid 16 - __sq_before? else 0 end not if k i end_ i - memcpy 2drop ret end
+        mid let j in
+            while i mid < j end_ < and do
+                s j i __sq_before? if k j 16 memcpy 2drop j 16 + j! else k i 16 memcpy 2drop i 16 + i! end
+                k 16 + k!
+            end
+            k i mid i - memcpy 2drop
+            k mid i - + j end_ j - memcpy 2drop
+        end
+    end
+end
+
+#__sq_sort_items [* | s:_SqSort] -> [*]
+word __sq_sort_items
+    let s:_SqSort in
+        s.items@ da_len 8 * let size in
+            size 32 < if ret end
+            s.items@ da_data size blk_alloc let src tmp in
+                tmp src 16 let a b w in
+                    while w size < do
+                        0 let at in
+                            while at size < do
+                                s a at + b at + b at w + size min + b at w 2 * + size min + __sq_sort_merge
+                                at w 2 * + at!
+                            end
+                        end
+                        a b a! b!
+                        w 2 * w!
+                    end
+                    b src != if src b size memcpy 2drop end
+                end
+                tmp size blk_free
+            end
+        end
+    end
+end
+
+#__sq_sort_write [* | s:_SqSort] -> [*]
+# Writes the buffer to the file of the parts.
+word __sq_sort_write
+    let s:_SqSort in
+        s.buf@ strbuf_str let p n in
+            while n do
+                s.fd@ as Fd p n s.size@ syscall.pwrite64 let k in
+                    k EINTR neg == if continue end
+                    k 1 < if s.w@ _SqWriter.db@ k 0 == if EIO neg else k end "cannot write the parts of an index to sort" _sq_io end
+                    p k + p!  n k - n!  s.size@ k + s.size!
+                end
+            end
+        end
+        s.buf@ strbuf_reset drop
+    end
+end
+
+#__sq_sort_file [* | db:Sqlite] -> [* | fd:int]
+# A file without a name beside the database.
+word __sq_sort_file
+    let db:Sqlite in
+        db.path@ let s:str in
+            while s.len if s.ptr s.len 1 - + c@ '/' != else 0 end do s.ptr s.len 1 - s! end
+            s.len if s else "." end str_copy let dir:str in
+                dir 0x410000 O_RDWR bor O_CLOEXEC bor 0x180 _sq_open_file let fd in
+                    dir str_free
+                    fd 0 < if
+                        # (a file system that has none: one that loses its name)
+                        db.path@ "-sort" str_cat let name:str in
+                            name O_RDWR O_CREAT bor O_EXCL bor O_CLOEXEC bor 0x180 _sq_open_file fd!
+                            fd 0 >= if name drop syscall.unlink drop end
+                            name str_free
+                        end
+                    end
+                    fd 0 < if db fd "cannot make a file for the parts of an index to sort" _sq_io end
+                    fd
+                end
+            end
+        end
+    end
+end
+
+#__sq_part_out [* | s:_SqSort] -> [*]
+# Sorts what there is and writes it as a part.
+word __sq_part_out
+    let s:_SqSort in
+        s __sq_sort_items
+        s.fd@ 0 < if s.w@ _SqWriter.db@ __sq_sort_file s.fd! end
+        s.items@ da_len 2 / for i in
+            s.items@ i 2 * 1 + da_get let e in s.buf@ e dup 8 + @ 16 + strbuf_append drop end
+            s.buf@ strbuf_len 262144 > if s __sq_sort_write end
+        end
+        s __sq_sort_write
+        s.parts@ s.size@ da_push s.parts!
+        s.items@ da_clear drop  s.arena@ arena_reset drop  0 s.used!
+    end
+end
+
+#__sq_part_has [*, s:_SqSort, p:_SqPart | n:int] -> [*]
+# Reads on until n bytes are in the part's buffer.
+word __sq_part_has
+    let s:_SqSort p:_SqPart n in
+        p.to@ p.from@ - let have in
+            have n >= if ret end
+            n p.room@ > if
+                n blk_alloc let new in
+                    new p.buf@ p.from@ + have memcpy 2drop
+                    p.buf@ p.room@ blk_free  new p.buf!  n p.room!
+                end
+            else p.buf@ p.buf@ p.from@ + have memmove end
+            0 p.from!
+            p.room@ have - p.end_at@ p.at@ - min let k in
+                s.fd@ as Fd p.buf@ have + k p.at@ _sq_pread let got in
+                    got k != if s.w@ _SqWriter.db@ got 0 >= if EIO neg else got end "cannot read the parts of an index again" _sq_io end
+                end
+                p.at@ k + p.at!  have k + p.to!
+            end
+        end
+    end
+end
+
+#__sq_part_next [*, s:_SqSort | p:_SqPart] -> [* | there:flag]
+# To the part's next entry; its first one the first time.
+word __sq_part_next
+    let s:_SqSort p:_SqPart in
+        p.entry@ if p.from@ 16 + p.entry@ 8 + @ + p.from! end
+        p.from@ p.to@ == p.at@ p.end_at@ == and if 0 ret end
+        s p 16 __sq_part_has
+        s p p.buf@ p.from@ + 8 + @ 16 + __sq_part_has
+        p.buf@ p.from@ + p.entry!  p.entry@ @ p.number!
+        1
+    end
+end
+
+#__sq_batch_out [* | s:_SqSort] -> [*]
+# Puts the cells of the batch at the tree's end.
+word __sq_batch_out
+    let s:_SqSort in
+        s.w@ let w:_SqWriter in
+            s.batch@ if s.batch@ _SqPieces.count@ else 0 end if
+                s.tree@ _SqTree.walk@ let c:SqRows in
+                    c _sq_start  0 c _sq_top SqPage.cells@ c.at![]  c _sq_rightmost
+                    w c c.depth@ c.depth@ c.at@[] 0 s.batch@ _sq_edit
+                    c _sq_leave
+                end
+            end
+            w.arena@ s.mark@ arena_release
+            w __sq_pieces s.batch!  0 s.bytes!
+        end
+    end
+end
+
+#__sq_null_in? [*, rec:ptr | n:int] -> [* | flag:flag]
+# Whether one of a record's first n values is NULL.
+word __sq_null_in?
+    let rec n in
+        rec _sq_varint nip let p in n for i in p _sq_varint p! 0 == if 1 ret end end end
+        0
+    end
+end
+
+#__sq_sorted_add [*, s:_SqSort, rec:ptr | n:int] -> [*]
+# The next entry in order: it goes to the end of the tree.
+word __sq_sorted_add
+    let s:_SqSort rec n in
+        s.w@ s.tree@ let w:_SqWriter tree:_SqTree in
+            tree.unique@ if
+                s.last@ strbuf_len if
+                    s s.last@ strbuf_data rec tree.unique@ __sq_records_order 0 == if
+                        rec tree.unique@ __sq_null_in? not if w tree __sq_twice end
+                    end
+                end
+                s.last@ strbuf_reset rec n strbuf_append drop
+            end
+            s.bytes@ w.db@ Sqlite.usable@ 4 * > if s __sq_batch_out end
+            w 1 0 rec n __sq_cell_make 0 __sq_piece let a m in
+                s.batch@ a m __sq_piece_add
+                s.bytes@ m 2 + + s.bytes!
+            end
+        end
+    end
+end
+
+#__sq_parts_merge [* | s:_SqSort] -> [*]
+word __sq_parts_merge
+    let s:_SqSort in
+        s.parts@ da_len _SqPart.size over * blk_alloc0 let n all in
+            defer
+                n for i in all i _SqPart.size * + as _SqPart let p:_SqPart in p.buf@ if p.buf@ p.room@ blk_free end end end
+                all n _SqPart.size * blk_free
+            end
+            0 let left in
+                n for i in
+                    all left _SqPart.size * + as _SqPart let p:_SqPart in
+                        i if s.parts@ i 1 - da_get else 0 end p.at!  s.parts@ i da_get p.end_at!
+                        s.w@ _SqWriter.db@ Sqlite.sort_room@ n / 65536 max p.room!  p.room@ blk_alloc p.buf!
+                        s p __sq_part_next drop
+                        left 1 + left!
+                    end
+                end
+                while left do
+                    all let best in
+                        left 1 - for i in all i 1 + _SqPart.size * + let q in s q best __sq_before? if q best! end end end
+                        best as _SqPart let p:_SqPart in
+                            s p.entry@ 16 + p.entry@ 8 + @ __sq_sorted_add
+                            s p __sq_part_next not if
+                                # the last one comes in its place
+                                p.buf@ p.room@ blk_free  0 p.buf!
+                                left 1 - left!
+                                all left _SqPart.size * + let q in
+                                    q best != if best q _SqPart.size memcpy 2drop q _SqPart.size memzero end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#__sq_sort_free [* | s:_SqSort] -> [*]
+word __sq_sort_free
+    let s:_SqSort in
+        s.fd@ 0 >= if s.fd@ syscall.close drop end
+        s.arena@ arena_free  s.items@ da_free  s.parts@ da_free  s.buf@ strbuf_free
+        s.text_a@ strbuf_free  s.text_b@ strbuf_free  s.last@ strbuf_free
+        s.tree@ let tree:_SqTree in tree.walk@ _sq_rows_end tree.key@ sq_values_free tree.from@ hfree tree hfree end
+        s hfree
+    end
+end
+
 #__sq_fill [*, w:_SqWriter, t:SqTable | ix:SqIndex] -> [*]
 # Puts the table's rows in a new index.
 word __sq_fill
     let w:_SqWriter t:SqTable ix:SqIndex in
-        w.db@ w t ix __sq_tree_new let db:Sqlite tree:_SqTree in
-            defer tree.walk@ _sq_rows_end tree.key@ sq_values_free tree.from@ hfree tree hfree end
-            db t 0 as SqIndex _sq_rows_make w.arena@ arena_mark let c:SqRows mark in
+        w.db@ _SqSort.size halloc as _SqSort let db:Sqlite s:_SqSort in
+            s _SqSort.size memzero
+            w s.w!  w t ix __sq_tree_new s.tree!
+            65536 arena_new_heap s.arena!  1024 da_new s.items!  8 da_new s.parts!  -1 s.fd!
+            64 strbuf_new s.buf!  64 strbuf_new s.text_a!  64 strbuf_new s.text_b!  64 strbuf_new s.last!
+            defer s __sq_sort_free end
+            db t 0 as SqIndex _sq_rows_make s.tree@ w.arena@ arena_mark let c:SqRows tree:_SqTree mark in
+                mark s.mark!
                 defer c _sq_rows_end end
                 while c sq_next do
-                    w c __sq_row_old
-                    t.keyed@ if 0 else c.rowid@ end let rowid in
-                        w tree w.old@ rowid __sq_entry_place not if w tree __sq_twice end
-                        w tree w.old@ rowid __sq_entry_add
+                    # (only the columns that it has)
+                    w.old@ sq_values_clear
+                    t sq_column_count for i in
+                        0 tree.count@ for j in tree.from@ j 8 * + @ i == if drop 1 end end if
+                            w c i __sq_column_old
+                        else w.old@ sq_add_null end
+                    end
+                    w tree w.old@ t.keyed@ if 0 else c.rowid@ end __sq_record let rec n in
+                        s.arena@ n 16 + arena_alloc let e in
+                            e 16 + rec n memcpy 2drop  e 8 + n !
+                            s rec __sq_first_order let x in
+                                e x !
+                                s.items@ x da_push e da_push s.items!
+                            end
+                        end
+                        s.used@ n 48 + + s.used!
                     end
                     w.arena@ mark arena_release
+                    s.used@ db.sort_room@ > if s __sq_part_out end
                 end
             end
+            s __sq_batch_out
+            s.parts@ da_len if
+                s.items@ da_len if s __sq_part_out end
+                s __sq_parts_merge
+            else
+                s __sq_sort_items
+                s.items@ da_len 2 / for i in
+                    s.items@ i 2 * 1 + da_get let e in s e 16 + e 8 + @ __sq_sorted_add end
+                end
+            end
+            s __sq_batch_out
         end
     end
 end

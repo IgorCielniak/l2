@@ -547,7 +547,7 @@ word first
 end
 #framed [* | x] -> [* | r]
 word framed
-    5 with a in 2 for 9 >r dup ?ret r> drop end a @ + end
+    5 with a in 2 for 9 >r ?ret r> drop end a @ + end
 end
 
 #main [*] -> [* | code]

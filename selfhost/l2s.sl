@@ -1069,6 +1069,7 @@ end
 # code maps memory or starts a thread.
 word mem-share
     mem-fd @ -2 != if ret end
+    pi-touch
     mem-fd -1 !
     0 MemMove.size 3 0x22 -1 0 syscall.mmap
     dup 0 < if drop ret end
@@ -3391,7 +3392,7 @@ end
 # its last page a guard: 0 when it cannot be mapped.
 word lg-map-try
     let n in
-        0 n 3 0x4022 -1 0 syscall.mmap
+        n own-map
         let a in
             a 0 < if 0 ret end
             # (left out of a core dump: a crash's dump walks none of it)
@@ -3401,7 +3402,7 @@ word lg-map-try
             lg-guard-page @ 4096 0 syscall.mprotect drop
             lg-lim n 0x10000 - !
             # (and the texts beside the ops, a cell each: pv-ensure's else)
-            0 n 6 / 3 0x4022 -1 0 syscall.mmap
+            n 6 / own-map
             dup 0 < if drop else
                 dup n 6 / 16 syscall.madvise drop
                 pv-side swap ! pv-sidec n 48 / !
@@ -9376,7 +9377,7 @@ inline :asm zp-last [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4ad0] } 
 word zero-pages
     Mapping.size +
     let n in
-        0 n 3 0x4022 -1 0 syscall.mmap
+        n own-map
         dup 0 < if "out of memory" l2s-die end
         dup n Mapping.bytes! dup zp-last @ Mapping.prev! dup zp-last swap !
         Mapping.size +
@@ -9389,7 +9390,7 @@ end
 word huge-pages
     Mapping.size + 0x1fffff + -0x200000 band
     let n in
-        0 n 3 0x4022 -1 0 syscall.mmap
+        n own-map
         dup 0 < if "out of memory" l2s-die end
         dup n 14 syscall.madvise drop
         dup n Mapping.bytes! dup zp-last @ Mapping.prev! dup zp-last swap !
@@ -9418,7 +9419,7 @@ end
 word gt-map-try
     let a n size in
         a n
-        0 size 3 0x4022 -1 0 syscall.mmap
+        size own-map
         dup 0 < if drop 0 ret end
         dup size + 4096 - 4096 0 syscall.mprotect drop
         # (left out of a core dump: a crash's dump walks none of it)
@@ -21891,6 +21892,7 @@ word preprocess
                         let kind a n in
                             tok-line line !
                             kind 0 != if
+                                1 pi-lines!
                                 kept-n kept-n @ 1 + !
                                 kind 1 == kind 2 == or kind 5 == or kind 6 == or n 0 == and if
                                     kind line pp-no-name
@@ -22397,6 +22399,7 @@ end
 word ns-unit
     ns-units @ 0 == if "ns-units" grow-table ns-units swap ! end
     let dev ino pa pn aa an in
+        pa pn pi-unit aa an pi-unit
         ns-nunits @ for
             ns-units @ ns-nunits @ r@ - Unit.[]
             let e:Unit in
@@ -30383,6 +30386,7 @@ word lex-save
 end
 
 word lex-load
+    pi-look
     let m:LexState in
         cur m.cur@ ! src-end m.end@ ! lineno m.line@ ! mdepth m.depth@ !
         tok m.tok@ ! tok-len m.tok_len@ ! tok-line m.tok_line@ !
@@ -37204,6 +37208,7 @@ word hook-leave
     let c l tc pc took in
         tok @ c@ '`' == tok-len @ 1 > and if bq-tok? else 0 end took not and if
             cur @ tok @ 1 + == tok-count @ pc 1 + == and if
+                pi-look
                 cur c ! lineno l ! tok-count tc ! tok-pc pc !
             else
                 quote-rest
@@ -44670,6 +44675,7 @@ end
 #pos-state [* | pos:int] -> [* | flag:flag]
 # The reader put back in its state at the position (0: none is known).
 word pos-state
+    pi-look
     let q in
         q 0 < if
             0 ret
@@ -52347,6 +52353,7 @@ end
 #lex-leave [*, cur, src-end, lineno, mdepth, mfloor, tok, tok-len | tok-line] -> [*]
 # The input's state saved (lex-state's) put back.
 word lex-leave
+    pi-look
     let c e l d mf t n tl in
         cur c ! src-end e ! lineno l ! mdepth d ! mfloor mf !
         tok t ! tok-len n ! tok-line tl !
@@ -59310,6 +59317,7 @@ word compile-import
         tok-len tok-len @ 2 - !
     end
     imp-ta tok @ ! imp-tn tok-len @ !
+    pi-looked @ pi-looked0!
     find-import
     dup 0 < if
         import-unresolved
@@ -59320,6 +59328,8 @@ word compile-import
     end
     # only NAME..., on the line
     tok-line @ ns-only-read
+    # (a token on another line, whatever it is, changes nothing)
+    pi-looked0 @ pi-looked!
     tok-count imp-pc @ !
     let a n fd in
         ns-on @ if
@@ -61099,7 +61109,9 @@ word compile-forms
     # (the parser's input, after an error in a text read on its own too;
     # no expansion running, no immediate word)
     pl-off 0 ! pl-floor 0 ! hk-name 0 ! xr-ct 0 ! xr-pend 0 ! xp-n 0 ! pv-lg 0 ! pl-fr 0 ! emit-src 0 ! md-eb 0 !
+    pi-on @ if pi-continue end
     begin
+        pi-at @ if cur @ pi-at @ - pi-end @ pi-at @ - u<= if pi-here end end
         rec-mark
         md-eb @ if md-flush end
         ct-pend-n @ 0 > if
@@ -64641,7 +64653,7 @@ word compile-source
     fe-unit @ fe-raw @ fe-force @
     let f:File start ou oraw forced in
         fe-force 0 !
-        f start src-free @ forced fe-unit-of
+        f start src-end @ forced fe-unit-of
         dup if
             # (a frontend's: its tokens read, as text after the file's)
             dup fe-tokens fe-render
@@ -64666,11 +64678,12 @@ word compile-source
         else
             drop
             fe-unit 0 ! fe-raw 0 !
-            start src-free @ preprocess
+            start src-end @ preprocess
         end
         src-plain? not if lex-prescan end
         # (the position is the text's start, then the input's after it)
-        pl-base
+        f pi-source? if pi-parsed end
+        pi-on @ not if pl-base end
         compile-top
         fe-unit ou ! fe-raw oraw !
     end
@@ -64743,63 +64756,74 @@ word compile-file
         dup alias @ File.alias!
         dup alias-len @ File.alias_len!
         nfiles nfiles @ 1 + !
-        src-free @
-        let rec:File start in
-            begin
-                fd src-free @ 1048576 syscall.read
-                # (a file that cannot be read, a directory, is an empty
-                # text)
-                dup 0 > if
-                    src-free @ + src-free swap !
-                else
-                    drop break
-                end
-            again
-            fd syscall.close drop
-            src-free @ rec.end!
-            start rec.start!
-            alias-len @ 0 > if
-                rec start src-free @ fe-header if
-                    ct-tb-n @
-                    let s in
-                        "[import-malformed] import ... as " tb-append alias @ alias-len @ tb-append ": " tb-append
-                        a n tb-append " has a custom frontend" tb-append
-                        s tb-take str-text 0 0 0 0 fe-die
-                    end
-                end
+        fd swap file-text
+        tr-out
+    end
+end
+
+#file-text [*, fd:int | file:File] -> [*]
+# The file's text read, and compiled.
+word file-text
+    src-free @ 0
+    let fd rec:File start stop in
+        begin
+            fd src-free @ 1048576 syscall.read
+            # (a file that cannot be read, a directory, is an empty
+            # text)
+            dup 0 > if
+                src-free @ + src-free swap !
+            else
+                drop break
             end
-            cur @ src-end @ lineno @ file @ mfloor @
-            let oc oe ol of omf in
-                # (--emit-tokens: the file's own tokens, before its names
-                # are renamed)
-                opt-tokens @ of 0 == and if
-                    start src-free @ emit-tokens
+        again
+        fd syscall.close drop
+        src-free @ stop!
+        stop rec.end!
+        start rec.start!
+        rec pi-source? if start stop pi-read end
+        alias-len @ 0 > if
+            rec start stop fe-header if
+                ct-tb-n @
+                let s in
+                    "[import-malformed] import ... as " tb-append alias @ alias-len @ tb-append ": " tb-append
+                    rec.path@ rec.path_len@ tb-append " has a custom frontend" tb-append
+                    s tb-take str-text 0 0 0 0 fe-die
                 end
-                # (its private names, an alias's, an only's: see ns-names)
-                file rec !
-                rec start src-free @ fe-header not if
-                    start src-free @ ns-rename-file
-                    drop start!
-                end
-                alias-len 0 !
-                src-free @ rec.end!
-                start rec.start!
-                cur start ! src-end src-free @ ! lineno 1 ! file rec ! mfloor mdepth @ !
-                start ow-forget
-                rec start compile-source-nested
-                cur oc ! src-end oe ! lineno ol ! file of ! mfloor omf !
-                # (the importer's state after it: where a reader put back
-                # in its text goes on, see import-resume)
-                48 ct-alloc
-                let k:ReaderPlace in
-                    cur @ k.cur! src-end @ k.end! lineno @ k.line! file @ k.file!
-                    mdepth @ k.depth! mfloor @ k.floor!
-                    rec imp-cont-at k !
-                end
-                pl-base
             end
         end
-        tr-out
+        cur @ src-end @ lineno @ file @ mfloor @
+        let oc oe ol of omf in
+            # (--emit-tokens: the file's own tokens, before its names
+            # are renamed)
+            opt-tokens @ of 0 == and if
+                start stop emit-tokens
+            end
+            # (its private names, an alias's, an only's: see ns-names)
+            file rec !
+            rec start stop fe-header not if
+                start stop ns-rename-file
+                stop! start!
+            else
+                1 pi-lines!
+            end
+            alias-len 0 !
+            rec pi-source? if start stop pi-named end
+            stop rec.end!
+            start rec.start!
+            cur start ! src-end stop ! lineno 1 ! file rec ! mfloor mdepth @ !
+            start ow-forget
+            rec start compile-source-nested
+            cur oc ! src-end oe ! lineno ol ! file of ! mfloor omf !
+            # (the importer's state after it: where a reader put back
+            # in its text goes on, see import-resume)
+            48 ct-alloc
+            let k:ReaderPlace in
+                cur @ k.cur! src-end @ k.end! lineno @ k.line! file @ k.file!
+                mdepth @ k.depth! mfloor @ k.floor!
+                rec imp-cont-at k !
+            end
+            pl-base
+        end
     end
 end
 
@@ -84692,7 +84716,7 @@ end
 # --emit-model's file)
 # a cached assembly cannot give.
 word bc-wanted?
-    bc-off @ if 0 ret end
+    bc-off @ pi-out @ or if 0 ret end
     in-path @ 0 == if 0 ret end
     opt-leak @ opt-ctmain @ or opt-script @ or evs-pa @ 0 != or opt-mprev @ or opt-prev @ or opt-prev-asked @ or
     mprof-to @ 0 != or opt-se @ or opt-cfg @ 0 != or opt-chkref @ or ct-breaks @ 0 != or cd-on @ or
@@ -84896,6 +84920,8 @@ word bc-line-ok?
             end
             ret
         end
+        # (for the images of the source's start, see pi-settled?)
+        n 6 > if a 6 "start " s= else 0 end if 1 ret end
         n 0 == if 1 ret end
         0
     end
@@ -84921,6 +84947,34 @@ word tb-same-file
             p tb-file-hash
         end
     end
+end
+
+#tb-dep-lines [* | from:int] -> [* | flag:flag]
+# What the compile read so far, a line each (see bc-line-ok?), but for the first
+# from; 0: a file of it is not as it was read.
+word tb-dep-lines
+    bc-deps @ 0 == if drop 1 ret end
+    let i in
+        while i bc-deps @ List.count@ < do
+            bc-deps @ i list-text
+            let a n in
+                a c@ 'a' == if
+                    "absent " tb-append a 1 + n 1 - tb-append '\n' tb-byte
+                elif a c@ 'e' == if
+                    "env " tb-append a 1 + n 1 - tb-env ' ' tb-byte a 1 + n 1 - tb-append '\n' tb-byte
+                else
+                    pool-free @ a 1 + n 1 - pool-append 0 pool-byte
+                    let path in
+                        "file " tb-append
+                        path bc-ids @ i list-text tb-same-file not if 0 ret end
+                        ' ' tb-byte a 1 + n 1 - tb-append '\n' tb-byte
+                    end
+                end
+            end
+            i 1 + i!
+        end
+    end
+    1
 end
 
 #bc-save [*] -> [*]
@@ -84963,29 +85017,8 @@ word bc-save
                 end
             end
         end
-        bc-deps @ if
-            0
-            let i in
-                while i bc-deps @ List.count@ < do
-                    bc-deps @ i list-text
-                    let a n in
-                        a c@ 'a' == if
-                            "absent " tb-append a 1 + n 1 - tb-append '\n' tb-byte
-                        elif a c@ 'e' == if
-                            "env " tb-append a 1 + n 1 - tb-env ' ' tb-byte a 1 + n 1 - tb-append '\n' tb-byte
-                        else
-                            pool-free @ a 1 + n 1 - pool-append 0 pool-byte
-                            let path in
-                                "file " tb-append
-                                path bc-ids @ i list-text tb-same-file not if ct-tb-n s ! ret end
-                                ' ' tb-byte a 1 + n 1 - tb-append '\n' tb-byte
-                            end
-                        end
-                    end
-                    i 1 + i!
-                end
-            end
-        end
+        tb-start-line
+        0 tb-dep-lines not if ct-tb-n s ! ret end
         ct-tb s + ct-tb-n @ s -
         let ma mn in
             bc-man @ ma mn bc-same? not if bc-man @ ma mn bc-write end
@@ -85001,10 +85034,9 @@ struct BcFile
     field mtime int
 end
 
-#bc-prune [*] -> [*]
-# L2_CACHE_MAX_MB (512 when not set; 0: no limit): when the cache holds
-# more, its least recently used files go until it holds 80% of it.
-word bc-prune
+#bc-max-mb [*] -> [* | n:int]
+# How many MB the cache may hold: $L2_CACHE_MAX_MB, else 512 (0: any).
+word bc-max-mb
     512
     "L2_CACHE_MAX_MB" oa-getenv
     dup if dup c@ 0 != else 0 end if
@@ -85016,6 +85048,13 @@ word bc-prune
     else
         drop
     end
+end
+
+#bc-prune [*] -> [*]
+# L2_CACHE_MAX_MB (512 when not set; 0: no limit): when the cache holds
+# more, its least recently used files go until it holds 80% of it.
+word bc-prune
+    bc-max-mb
     dup 0 <= if drop ret end
     1024 * 1024 *
     bc-dir @ dir-names 0 0
@@ -87570,10 +87609,50 @@ end
 # l2s: the compile (l2s-main), then --time-report's report.
 word main l2s-main tr-report l2s-quit end noinline
 
+#read-source [* | input:ptr] -> [*]
+# The program read: the plugins, then the source at the path (0: stdin's).
+word read-source
+    let input in
+        tables-warm
+        "parse" tr-in
+        pg-comes 1 !
+        plg-list @ lint-want @ or if
+            plg-load
+            # (ct-program-frame-table at -O3: the code's lines noted too)
+            opt-prof @ opt-annot @ 4 band 0 == and if ssa-plain? if opt-annot dup @ 2 bor ! end end
+            ops-places
+        end
+        live-begin
+        input 0 != if
+            input dup strlen
+            let a n in
+                a n src-open
+                dup 0 < if
+                    # (an error of no place)
+                    drop ct-tb-n @
+                    let s in
+                        "failed to read " tb-append a n tb-append
+                        ct-tb s + ct-tb-n @ s - fail
+                    end
+                end
+                main-file nfiles @ files entry !
+                pi-opens
+                input-dirless a n "/" has-text? not !
+                a n import-events
+                a n 2 pick compile-begin-event
+                a n rot compile-file
+            end
+        else
+            "<stdin>" 0 compile-file
+        end
+    end
+end
+
 #l2s-main [*] -> [* | status:int]
 word l2s-main
     drop-commented-args
     im-begin
+    pi-begin
     heap-init
     t-start now-ns !
     lg-log-init
@@ -87768,37 +87847,7 @@ word l2s-main
         cd-on @ if cd-wait end
         ct-limits-begin
         bc-begin
-        tables-warm
-        "parse" tr-in
-        pg-comes 1 !
-        plg-list @ lint-want @ or if
-            plg-load
-            # (ct-program-frame-table at -O3: the code's lines noted too)
-            opt-prof @ opt-annot @ 4 band 0 == and if ssa-plain? if opt-annot dup @ 2 bor ! end end
-            ops-places
-        end
-        live-begin
-        input 0 != if
-            input dup strlen
-            let a n in
-                a n src-open
-                dup 0 < if
-                    # (an error of no place)
-                    drop ct-tb-n @
-                    let s in
-                        "failed to read " tb-append a n tb-append
-                        ct-tb s + ct-tb-n @ s - fail
-                    end
-                end
-                main-file nfiles @ files entry !
-                input-dirless a n "/" has-text? not !
-                a n import-events
-                a n 2 pick compile-begin-event
-                a n rot compile-file
-            end
-        else
-            "<stdin>" 0 compile-file
-        end
+        input if input pi-load else 0 end if pi-head @ pi-enter else input read-source end
     end
     compile-tail
     program-parsed
@@ -87951,6 +88000,7 @@ word l2s-main
         lk-issues @ not if info-skipped end
         ret
     end
+    pi-check
     bc-save
     # (--emit-asm writes the assembly with --no-artifact too)
     opt-asm @ if opt-noart 0 ! end
@@ -88033,6 +88083,9 @@ import l2s_hints.sl
 
 # The REPL's session in a file
 import l2s_image.sl
+
+# The memory after a program's imports, for the next compile
+import l2s_prefix.sl
 
 # (the last: see l2s-vars-decl)
 global l2s-globals-end

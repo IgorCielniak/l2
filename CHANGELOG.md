@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A program whose own file was edited is compiled without reading its imports again: l2s goes on from an image of its memory after
+  them, kept in the build cache. A program of 366 lines with `process.sl`, `json.sl` and `libs/tui.sl` takes 26 ms of processor time
+  instead of 69, `l2db` 231 instead of 313. `L2_PREFIX_IMAGE=off` does without, `L2_PREFIX_IMAGE=check` compares with a compile from
+  nothing. See "The cache" in docs/compiler.md.
 - `test-async` (`import async_test.sl`): a test of a program with tasks. Its body runs in 100 orders, on a clock that stands still while a task can run and then jumps to the next timer, so an hour of waiting takes no time. A failing test shows the shortest failing run with the steps of its tasks and a seed that repeats it; a deadlock says what each task waits for. `mem_pair`, `mem_listener` and `mem_connect` stand in for the network. See [Tests of tasks](docs/reference/stdlib.md#tests-of-tasks-async_testsl).
 - Fixed: `q( a b | ... )` with two captures or more leaked memory: `qfree` freed only the last of the blocks it was made of. It is one block now, and made faster.
 - Fixed: `http_send_async` and `http_respond_async` leaked the answer when their task was cancelled while the client was slow.

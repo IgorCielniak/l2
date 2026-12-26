@@ -7,7 +7,10 @@
 #   build/bench_sqlite --json out.json      # also write the results
 #
 # Both have the same page size, 64 MB of page cache, a DELETE journal and
-# synchronous FULL; the files are in the kernel's memory.  The runs take
+# synchronous FULL (insert-each-extra: EXTRA.  A commit of L2's syncs as many
+# times as SQLite's does with that: once more than with FULL, for the
+# directory that the journal is gone from.  Else a power cut could undo a
+# change that was committed.)  The files are in the kernel's memory.  The runs take
 # turns.  Time is the processor's, the program's own and the kernel's for it
 # together (how it is split between the two is sampled, so neither alone can
 # be compared), and the wall's, which a busy machine and the disk make
@@ -32,7 +35,7 @@ import float.sl
 import fmt.sl
 
 const DIR "build/bench_sqlite.d"
-const CASES "open scan-int scan-text scan-all scan-last scan-long scan-million order find-rowid find-int find-text range count insert-each insert insert-1-index insert-3-indexes insert-random insert-million insert-long update update-index delete index-int index-real index-text index-mixed index-unique index-million"
+const CASES "open scan-int scan-text scan-all scan-last scan-long scan-million order find-rowid find-int find-text range count insert-each insert-each-extra insert insert-1-index insert-3-indexes insert-random insert-million insert-long update update-index delete index-int index-real index-text index-mixed index-unique index-million"
 
 struct Times
     field cpu i64

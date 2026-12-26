@@ -25,6 +25,12 @@
 #                   "Insert header" (the command fake.cmd: the server asks
 #                   lev to apply an edit, "header\n" at the top), "Lazy"
 #                   (codeAction/resolve gives its edit: "lazy " at the top)
+#                   Quick fixes (kind quickfix), when their words are in the
+#                   lines: "teh" (an error) preferred, "the" for it, the
+#                   edit with the character before and after it; "lzy" (an
+#                   error) preferred, "lazy" given by codeAction/resolve;
+#                   "huh" (a warning) two, "hum" and "hah".  Asked for quick
+#                   fixes only, nothing else is given
 #   formatting      the spaces at the lines' ends taken away
 #   inlayHint       ": int" after X of each "let X"
 #   semanticTokens  each "fn" a keyword, each number a number
@@ -144,6 +150,14 @@ word each-word
     end
 end
 
+#word-diags [*, diags, text, text_len, word, word_len, severity, message | message_len] -> [* | diags]
+# A diagnostic at each occurrence of the word (of three letters).
+word word-diags
+    with a n wa wn sev ma mn in
+        a @ n @ wa @ wn @ q( a n sev ma mn | let arr at in arr json_new_object "range" a @ n @ at dup 3 + range-of json_set "severity" sev @ json_new_int json_set "message" ma @ mn @ json_new_str json_set json_push end ) each-word
+    end
+end
+
 #diags [*, uri, uri_len, text | text_len] -> [*]
 # textDocument/publishDiagnostics: "bad" an error, "meh" a warning.
 word diags
@@ -151,6 +165,7 @@ word diags
         json_new_array
         a @ n @ "bad" q( a n | let arr at in arr json_new_object "range" a @ n @ at dup 3 + range-of json_set "severity" 1 json_new_int json_set "message" "bad word" json_new_str json_set "source" "fake" json_new_str json_set json_push end ) each-word
         a @ n @ "meh" q( a n | let arr at in arr json_new_object "range" a @ n @ at dup 3 + range-of json_set "severity" 2 json_new_int json_set "message" "meh word" json_new_str json_set json_push end ) each-word
+        a @ n @ "teh" 1 "teh word" word-diags a @ n @ "lzy" 1 "lzy word" word-diags a @ n @ "huh" 2 "huh word" word-diags
         let arr in
             "textDocument/publishDiagnostics"
             json_new_object "uri" ua @ un @ json_new_str json_set "diagnostics" arr json_set
@@ -375,6 +390,48 @@ word do-rename
     end
 end
 
+#edit-action [*, title, title_len, uri, uri_len, range, text, text_len | preferred] -> [* | action]
+# A quick fix of one edit.
+word edit-action
+    let ta tn ua un rg xa xn pf in
+        json_new_object "title" ta tn json_new_str json_set "kind" "quickfix" json_new_str json_set
+        pf if "isPreferred" 1 json_new_bool json_set end
+        "edit" json_new_object "changes" json_new_object ua un
+        json_new_array json_new_object "range" rg json_set "newText" xa xn json_new_str json_set json_push
+        json_set json_set json_set
+    end
+end
+
+#word-fixes [*, actions, uri, uri_len, text, text_len, start | end] -> [* | actions]
+# The quick fixes of "teh", "lzy" and "huh" between the offsets.
+word word-fixes
+    let arr ua un a n s e in
+        e s - 2 - 0 max for i in
+            s i + let at in at 3 + n <= if a n at 3 whole? if
+                a at + 3 let wa wn in
+                    wa wn "teh" streq if
+                        # (what is around it goes with it: two beside each other touch)
+                        at 0 > if at 1 - else at end at 4 + n min let f t in
+                            a f + at f - "the" str_cat a at 3 + + t at 3 + - str_cat let xa xn in
+                                arr "write `the`" ua un a n f t range-of xa xn 1 edit-action json_push arr!
+                            end
+                        end
+                    elif wa wn "huh" streq if
+                        arr "write `hum`" ua un a n at at 3 + range-of "hum" 0 edit-action json_push arr!
+                        arr "write `hah`" ua un a n at at 3 + range-of "hah" 0 edit-action json_push arr!
+                    elif wa wn "lzy" streq if
+                        arr json_new_object "title" "write `lazy`" json_new_str json_set "kind" "quickfix" json_new_str json_set
+                        "isPreferred" 1 json_new_bool json_set
+                        "data" json_new_object "uri" ua un json_new_str json_set "range" a n at at 3 + range-of json_set json_set
+                        json_push arr!
+                    end
+                end
+            end end end
+        end
+        arr
+    end
+end
+
 #code-action [* | params] -> [* | result]
 word code-action
     "codeAction" log
@@ -386,7 +443,8 @@ word code-action
             let l1 l2 in
                 a @ n @ l1 0 lsp_offset a @ n @ l2 1 + 0 lsp_offset
                 with s e in
-                    json_new_array
+                    json_new_array p lsp_param_uri a @ n @ s @ e @ word-fixes
+                    p "context" json_get "only" json_get if ret end
                     json_new_object "title" "Replace bad with good" json_new_str json_set "kind" "quickfix" json_new_str json_set
                     "edit" json_new_object "changes" json_new_object p lsp_param_uri
                     json_new_array a @ n @ "bad" q( a n s e | let arr at in at s @ >= at e @ < and if arr json_new_object "range" a @ n @ at dup 3 + range-of json_set "newText" "good" json_new_str json_set json_push else arr end end ) each-word
@@ -406,6 +464,16 @@ end
 # Lazy resolved: "lazy " put at the top of the document its data names.
 word resolve-action
     "resolve" log
+    dup "data" json_get "range" json_get if
+        "data" json_get let d in
+            "write `lazy`" d "uri" json_get json_str
+            d "range" json_get let r in
+                r "start" json_get dup "line" json_get json_int swap "character" json_get json_int
+                r "end" json_get dup "line" json_get json_int swap "character" json_get json_int lsp_range
+            end
+            "lazy" 1 edit-action ret
+        end
+    end
     "data" json_get json_str
     let ua un in
         json_new_object "title" "Lazy" json_new_str json_set

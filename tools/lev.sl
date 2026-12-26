@@ -297,6 +297,9 @@ const LQ_SEM 15
 const LQ_DSYM 16
 const LQ_WSYM 17
 const LQ_SHUTDOWN 18
+const LQ_FIX 19                 # the quick fixes (lev_fix.sl), their edits, how many a line has
+const LQ_FIXRES 20
+const LQ_FIXLOOK 21
 
 # The modes a map of the : commands (:nmap :inoremap ...) is in: normal,
 # visual, after an operator, insert, the command line.
@@ -411,11 +414,7 @@ struct Diag
     field sev 8
     field msg 8
     field msgn 8
-    field fline 8               # the compiler's fix: where (line, column, length) and
-    field fcol 8                # what goes there (a string; 0: none)
-    field flen 8
-    field frep 8
-    field frepn 8
+    field rec 8                 # the compiler's record when it has fixes (a JSON root; else 0)
 end
 
 # An entry of the quickfix list: a place (the file, line and column from
@@ -9059,7 +9058,8 @@ word define-command-docs
     "stack" ":stack" "the stack after the token at the cursor, as a message" doc-cmd
     "doc" ":doc [WORD]" "the word's effect, place, comment and source (the word at the cursor's without WORD), in a window" doc-cmd
     "expand" ":expand" "what the macros on the cursor's line expand to (the compiler's --macro-preview)" doc-cmd
-    "fix" ":fix" "the compiler's fix for the diagnostic on the cursor's line (the name it suggests) applied" doc-cmd
+    "fix" ":[range]fix" "the fix of the message on the cursor's line made (g. too), a list when there are several: the compiler's, or the language server's quick fixes" doc-cmd
+    "fixall" ":fixall" "every certain fix in the file made, as one change for u; those to choose from are left" doc-cmd
     "rename" ":rename NEW" "the word at the cursor renamed: by its language server (in the buffers and the files on the disk), else in the L2 buffers open (its uses, &NAME, its definition, its effect comment), when the file defining it is one of them" doc-cmd
     lx-cmd-docs cm-cmd-docs rp-cmd-docs lw-cmd-docs le-cmd-docs hx-cmd-docs
     "asm" ":asm [-ON] [WORD]" "the machine code of the word at the cursor (or WORD) in a pane at the right, built with -ON (-O2 at first): its size, each line's source line; the cursors there and in the source kept together, built again at :w" doc-cmd
@@ -9190,6 +9190,8 @@ word define-keys
     # commands
     KM_NORMAL "K" &c-hover quot key-map
     KM_NORMAL "gd" &c-definition quot key-map
+    KM_NORMAL "g." &c-fix quot key-map
+    KM_VISUAL "g." &c-fix quot key-map
     KM_NORMAL "gD" &c-declaration quot key-map
     KM_NORMAL "gv" &c-gv quot key-map
     KM_NORMAL "gr" &c-references quot key-map
@@ -9455,6 +9457,7 @@ word define-key-docs
     KM_NORMAL "gr" "where the word is used, who calls it: the places that name it on the quickfix list (a language server's references; an L2 file: its tokens in the files the analysis read and the L2 buffers; else its whole-word matches in the buffers)" doc-key
     KM_NORMAL "g- g+" "to the change made before, after this one, on whichever branch of the undo tree" doc-key
     KM_NORMAL "]d [d" "the next diagnostic, the one before" doc-key
+    KM_NORMAL "g." "the quick fix of the message on the line made (a missing import, the word meant, ...), a list when there are several; :fixall makes the certain ones of the file" doc-key
     KM_NORMAL "MODES, WINDOWS, FILES" doc-key-head
     KM_NORMAL "v V <C-v>" "visual mode: characters, lines, a block (|visual|)" doc-key
     KM_NORMAL "gv" "the last selection again" doc-key
@@ -9479,6 +9482,7 @@ word define-key-docs
     KM_VISUAL "c s" "change it" doc-key
     KM_VISUAL "> <lt>" "indent, unindent its lines" doc-key
     KM_VISUAL "~ U u" "swap its case, upper case, lower case" doc-key
+    KM_VISUAL "g." "the quick fix of the messages on its lines, a list when there are several" doc-key
     KM_VISUAL "gc" "comment its lines out, or back when all of them are comments" doc-key
     KM_VISUAL "J" "join its lines" doc-key
     KM_VISUAL "p" "replace it by the register (which gets the text replaced)" doc-key
@@ -10977,28 +10981,6 @@ word effect-chosen
     end
 end
 
-#ex-fix [*] -> [*]
-# :fix: the compiler's fix for the diagnostic on the cursor's line (the
-# name it suggests for an unknown one, or the import that has it), while the
-# text is as it checked it.
-word ex-fix
-    cline diag-at-line
-    dup 0 == if drop "fix: no diagnostic on this line" say-err ret end
-    dup Diag.frep@ 0 == if drop "fix: the compiler has none for it" say-err ret end
-    cbuf Buf.diag_chg@ cbuf buf-seq != if drop "fix: the text changed since the check (:check)" say-err ret end
-    let d:Diag in
-        d.fline@ lstart d.fcol@ + cpos
-        let p c in
-            p d.flen@ del
-            p d.frep@ d.frepn@ ins
-            # (an import goes in above: the cursor stays where it is)
-            d.flen@ 0 == p c <= and if c d.frepn@ + else p end cpos! set-want
-        end
-        d.frepn@ 0 == if "fix: deleted" say ret end
-        "fix: " d.frep@ d.frepn@ trim str_cat say-str
-    end
-end command "fix"
-
 #rename-in [*, buf, name, name_len, new | new_len] -> [* | count]
 # Each token NAME (and &NAME) of the buffer's text renamed: one change for
 # u.  How many.
@@ -11158,7 +11140,7 @@ word diags-clear
         ds da_len upto
             ds swap da_get
             dup Diag.msg@ over Diag.msgn@ str_free
-            dup Diag.frep@ if dup Diag.frep@ over Diag.frepn@ str_free end
+            dup Diag.rec@ if dup Diag.rec@ json_free end
             hfree
         end
         ds da_clear drop
@@ -11211,19 +11193,11 @@ word diags-parse
                             r "severity" jstr
                             sev-code d swap Diag.sev!
                             r "message" jstr str_copy d swap Diag.msgn! d swap Diag.msg!
-                            0 d.frep! 0 d.frepn!
-                            r "fixes" json_get dup if dup json_len 0 > if 0 json_at else drop 0 end end
-                            let f in
-                                f if
-                                    d f "line" jint 1 - 0 max Diag.fline!
-                                    d f "column" jint 1 - 0 max Diag.fcol!
-                                    d f "length" jint 0 max Diag.flen!
-                                    f "replacement" jstr str_copy d swap Diag.frepn! d swap Diag.frep!
-                                end
-                            end
+                            r "fixes" json_get json_len if r lsp-clone else 0 end d.rec!
                             # (a place in another file: at the first line)
                             r "path" jstr g_chk_path @ g_chk_pathn @ streq not if
                                 0 d.line! 0 d.col! 1 d.len!
+                                d.rec@ if d.rec@ json_free 0 d.rec! end
                             end
                             b.diags@ d da_push b swap Buf.diags!
                         end
@@ -11257,6 +11231,7 @@ word check-done
     end
     g_chk_path @ g_chk_pathn @ str_free
     0 g_chk_pid! 0 g_chk_cw!
+    fix-checked
     g_headless @ not if draw g_scr @ tui_render end
     check-next
 end
@@ -12532,6 +12507,8 @@ word lsp-answer
                                 s e lsp-err-text lsp-say-err
                             end
                         end
+                        r.kind@ LQ_FIX == if fix-stop end
+                        r.kind@ LQ_FIXRES == if r 0 fix-on-resolved end
                     end
                 else
                     s r m "result" json_get dup json_type JSON_NULL == if drop 0 end lsp-answered
@@ -12881,6 +12858,7 @@ word lsp-pump
     lsp-flush-all
     g_lsp_servers @ da_len upto g_lsp_servers @ swap da_get lsp-sync end
     lsp-refresh-all
+    fix-look
 end
 
 #lsp-state-name [* | ls] -> [*, addr | len]
@@ -13353,7 +13331,7 @@ word lsp-on-diags
                             end
                             dj "severity" json_get json_int dup 0 == if drop 1 end 3 min dg swap Diag.sev!
                             dj "message" json_get json_str lsp-one-line dg swap Diag.msgn! dg swap Diag.msg!
-                            0 dg.frep! 0 dg.frepn! 0 dg.fline! 0 dg.fcol! 0 dg.flen!
+                            0 dg.rec!
                             b.diags@ dg da_push b swap Buf.diags!
                         end
                     end
@@ -13361,6 +13339,7 @@ word lsp-on-diags
                 b lsp-doc Ldoc.djs@ strbuf_reset ds json_emit drop
             end
             b b buf-seq Buf.diag_chg!
+            b p fix-on-diags
         end
     end
 end
@@ -14883,6 +14862,9 @@ word lsp-answered-more
         elif dup LQ_FORMAT == if drop s r res lsp-on-format
         elif dup LQ_ACTION == if drop s r res lsp-on-actions
         elif dup LQ_RESOLVE == if drop s res 0 lsp-act-run
+        elif dup LQ_FIX == if drop r res fix-on-actions
+        elif dup LQ_FIXRES == if drop r res fix-on-resolved
+        elif dup LQ_FIXLOOK == if drop r res fix-on-look
         elif dup LQ_HINTS == if drop s r res lsp-on-hints
         elif dup LQ_SEM == if drop s r res lsp-on-sem
         elif dup LQ_DSYM == over LQ_WSYM == or if drop s r res lsp-on-syms
@@ -18425,7 +18407,13 @@ word draw-info
         cline diag-at-line
         dup if
             let d:Diag in
-                g_scr @ rows 1 - 0 d.msg@ d.msgn@ d.sev@ diag-color tui_color cols 14 - 0 max tui_put_pad
+                # (that there is a fix always seen, the message cut before it)
+                d fix-mark let fa fn in
+                    cols 14 - 0 max fn if d.msg@ d.msgn@ tui_width swap fn - 0 max min end let mw in
+                        g_scr @ rows 1 - 0 d.msg@ d.msgn@ d.sev@ diag-color tui_color mw tui_put_pad
+                        fn if g_scr @ rows 1 - mw fa fn TUI_BRIGHT TUI_BLACK + tui_color cols 14 - mw - 0 max tui_put_pad end
+                    end
+                end
             end
             ret
         end
@@ -19244,7 +19232,7 @@ word live-diag
         d line Diag.line! d col Diag.col! d 1 Diag.len!
         d m mn "warning" index_of 0 >= if 2 else 1 end Diag.sev!
         d m mn str_copy d swap Diag.msgn! Diag.msg!
-        d 0 Diag.frep! d 0 Diag.frepn!
+        d 0 Diag.rec!
         g_live_buf @ Buf.diags@ d da_push g_live_buf @ swap Buf.diags!
     end
 end
@@ -21959,6 +21947,12 @@ import lev_comment.sl
 import lev_space.sl
 
 # ---------------------------------------------------------------------------
+#  The fixes the messages know: lev_fix.sl
+# ---------------------------------------------------------------------------
+
+import lev_fix.sl
+
+# ---------------------------------------------------------------------------
 #  A binary file's bytes and fields: lev_hex.sl
 # ---------------------------------------------------------------------------
 
@@ -22160,7 +22154,7 @@ word on-key
     dup 26 == g_mode @ M_NORMAL == and if drop tui_suspend g_scr @ tui_invalidate draw g_scr @ tui_render ret end
     handle help-guard asm-sync lv-tick
     g_quit @ if g_loop @ ev_stop ret end
-    arm-recover
+    arm-recover fix-look-soon
     # (more keys waiting: drawn after them)
     tui_pending 0 == if draw g_scr @ tui_render end
 end

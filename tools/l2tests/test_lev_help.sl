@@ -299,6 +299,11 @@ show trailing spaces|list
 how can I see invisible characters|list  
 hide whitespace|list  
 show line endings|lcs=
+quick fix|g.  
+fix all errors|:fixall
+auto fix|:fix
+apply the suggested fix|g.  
+how do I add a missing import|g.  
 uncomment|gc  comment
 toggle comment|gc  comment
 comment a block of code|gc  comment

@@ -51,5 +51,20 @@ word main
         tb tb_redo drop tb show
         tb tb_free
     end
+    # (two changes joined: undone and redone as one, with the last one's number)
+    "a" tb_from
+    let tb in
+        tb tb_undo_join puti cr
+        tb 1 "b" tb_insert tb tb_undo_join puti cr
+        tb 2 "c" tb_insert tb tb_undo_seq
+        let k in tb tb_undo_join puti cr tb tb_undo_seq k == puti cr end
+        tb 3 "d" tb_insert tb tb_undo_join puti cr
+        tb tb_undo drop tb show tb tb_redo drop tb show
+        # (one more after it, undone alone)
+        tb 0 "x" tb_insert tb tb_undo drop tb show
+        # (another branch from the one before: not joined)
+        tb 0 "y" tb_insert tb tb_undo_join puti cr tb show
+        tb tb_free
+    end
     0
 end

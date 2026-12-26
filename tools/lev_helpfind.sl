@@ -121,6 +121,7 @@ normal .
 normal v
 normal K
 normal gc
+normal g.
 normal gd
 normal <C-p>
 motions gg
@@ -406,7 +407,9 @@ files -S restore reopen load last session
 : :stack show stack effect contents here types
 : :doc what does function do show documentation hover source
 : :expand expand macro expansion preprocess
-: :fix quick fix auto correct error lightbulb suggestion repair
+: :[range]fix quick fix quickfix auto correct error lightbulb suggestion repair
+: :fixall fix all quick fixes auto fix every error correct whole file automatically
+normal g. quick fix quickfix auto fix error apply suggestion lightbulb code action correct import missing
 : :rename rename symbol variable function everywhere refactor f2 change name
 : :[range]extract extract function method refactor selection move code
 : :repeated find duplicate duplicated code clones copy paste refactor

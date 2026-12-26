@@ -1164,6 +1164,14 @@ lev's keys are vi's:
   sessions (`:mksession`, `lev -S`), `:set` (`:set ts=4 sw=2 noet ic scs`,
   `:set nu?`, `:set` alone lists them). Ranges are vi's (`'<,'>`, `'a`, `.,+3`, `%`);
   Tab completes the command line.
+- **Fixes**: `g.` (`:fix`) makes the fix that the message on the line knows: the
+  word meant, a missing import, ... "g. fixes it" after the message says that there is
+  one. A certain fix is made at once, several are shown in a list; in visual mode
+  and with `:[range]fix` for all the lines. `:fixall` makes every certain fix in the
+  file, checks the file again and goes on until none is left: one change for `u`.
+  They are the compiler's in L2 files and the quick fixes of the language server
+  (those it calls preferred are the certain ones) in others; a text not checked yet
+  is checked first.
 - **Files**: `lev -o/-O/-p FILES` (windows or tab pages), `+N`, `+/PAT`, `-c CMD`,
   `-R`, `-` (stdin), a directory's listing. A file something else wrote is read
   again when the buffer has no changes, and `:w` refuses to write over it (`:w!`);
@@ -1189,7 +1197,7 @@ analysis of the file and its imports):
   to its definition (in its file), Ctrl-O back;
 - `:expand` shows what the macros on the cursor's line expand to (the
   compiler's `--macro-preview`);
-- `:fix` applies the compiler's fix for the diagnostic on the cursor's line (the
+- `g.` (or `:fix`) applies the compiler's fix for the diagnostic on the cursor's line (the
   name a did-you-mean suggests, or the import of the library an unknown word is
   in);
 - `:rename NEW` renames the word at the cursor in every L2 buffer open (its uses,

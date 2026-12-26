@@ -212,7 +212,7 @@ reload file from disk|:e [FILE];CHANGES ON DISK;When something else
 indent selection|> <;:[range]>
 fold function|:folddefs;zf
 run current file|:run
-show whitespace|:[range]ret[!] [N]  
+show whitespace|list  
 hover docs|K
 syntax highlighting off|wordkinds;semantic
 rename|:rename NEW  
@@ -294,6 +294,11 @@ tab width|ts=8  ;sw=4  ;:[range]ret[!] [N]
 sort lines|:[range]sort[!] [n] [i] [u]  ;:!CMD, :{range}!CMD  
 git diff|:gdiff  ;:git ARGS  ;git  
 minimap|-
+show tabs|list  
+show trailing spaces|list  
+how can I see invisible characters|list  
+hide whitespace|list  
+show line endings|lcs=
 uncomment|gc  comment
 toggle comment|gc  comment
 comment a block of code|gc  comment

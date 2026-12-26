@@ -1343,6 +1343,12 @@ is the file type's: `#` for L2 (`;` in an `:asm` body), `//`, `--`, `/* */`, `<!
 on. `:set cms=//` or `:set cms=/*%s*/` sets it for files with the current one's extension;
 a script does it with `".zig .foo" "//" comment-sign`.
 
+**Spaces and tabs.** `:set list` shows tabs, spaces at a line's end and no-break spaces, dim;
+the columns stay as they are. `:set listchars=` (`lcs`) sets the signs as in vim:
+`tab:<->` (two or three), `trail:`, `nbsp:`, `space:`, `lead:`, `eol:`, `extends:`,
+`precedes:`, with commas between and `\ ` for a space (`:set lcs=tab:>\ ,trail:-,eol:$`). The
+default is `tab:→\ ,trail:·,nbsp:␣`. The help, terminals and `:hex` never show them.
+
 **A part of a word as a word of its own.** Select code in a word and type `gx`, then a
 name (or `:extract NAME`): the code becomes a word of that name before the one it was in,
 with its stack effect, and the name stands in its place. The program means the same as

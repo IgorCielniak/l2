@@ -449,6 +449,8 @@ files -S restore reopen load last session
 : et spaces instead of tabs soft convert insert indentation
 : :[range]comment comment out uncomment lines toggle comment
 : cms comment sign symbol character marker for language file type
+: list tabs whitespace show trailing spaces invisible hidden characters see blanks non-breaking
+: lcs show whitespace symbols characters for tabs spaces line endings end of line
 : nu show hide line numbers gutter numbering
 : ai auto indentation automatic smart new line
 : hls highlight search results matches

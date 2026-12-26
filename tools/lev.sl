@@ -153,6 +153,9 @@
 # Comments (lev_comment.sl): gcc, gc with a motion, gc in visual mode and
 # :[range]comment comment lines out and back, with the file type's sign.
 #
+# Spaces and tabs (lev_space.sl): :set list shows them, :set listchars says
+# with what.
+#
 # Binary files (lev_hex.sl): :hex FILE shows a file's bytes, of any size, and
 # :hex FILE FORMAT the fields of a format described with format.sl, in colours
 # and listed beside with their values.
@@ -245,7 +248,7 @@ const KM_COUNT 3
 const CM_OP 1000
 
 # How many options :set has.
-const OPT_COUNT 22
+const OPT_COUNT 24
 
 # The highlighting's classes (L2's lexical ones, a language server's tokens).
 const HL_TEXT 0
@@ -6833,6 +6836,8 @@ word opt-id
         a n "stackline" streq if 20 ret end
         a n "wordkinds" streq if 21 ret end
         a n "commentstring" streq a n "cms" streq or if 22 ret end
+        a n "list" streq if 23 ret end
+        a n "listchars" streq a n "lcs" streq or if 24 ret end
         0
     end
 end
@@ -6861,6 +6866,8 @@ word opt-name
     dup 20 == if drop "stackline" ret end
     dup 21 == if drop "wordkinds" ret end
     dup 22 == if drop "commentstring" ret end
+    dup 23 == if drop "list" ret end
+    dup 24 == if drop "listchars" ret end
     drop ""
 end
 
@@ -6888,6 +6895,7 @@ word opt-var
     dup 19 == if drop g_stackhints ret end
     dup 20 == if drop g_stackline ret end
     dup 21 == if drop g_wordkinds ret end
+    dup 23 == if drop g_list ret end
     drop 0
 end
 
@@ -6915,6 +6923,7 @@ word opt-short
     dup 13 == if drop "sw" ret end
     dup 14 == if drop "cb" ret end
     dup 22 == if drop "cms" ret end
+    dup 24 == if drop "lcs" ret end
     opt-name
 end
 
@@ -6943,16 +6952,17 @@ word opt-kind
     dup 13 == if drop 1 ret end
     dup 14 == if drop 2 ret end
     dup 22 == if drop 3 ret end
+    dup 24 == if drop 3 ret end
     drop 0
 end
 
 #opt-text-show [*, sb | id] -> [* | sb]
 # The value of an option that is a text.
-word opt-text-show drop cm-shown end
+word opt-text-show 22 == if cm-shown else ws-shown end end
 
 #opt-text-set [*, addr, len | id] -> [*]
 # It set to the text.
-word opt-text-set drop cm-set end
+word opt-text-set 22 == if cm-set else ws-set end end
 
 #opt-changed [* | id] -> [*]
 # What an option changed sets off.
@@ -7054,10 +7064,17 @@ word ex-set
         OPT_COUNT upto 1 + opt-show 10 strbuf_append_char end
         strbuf_detach 2dup popup str_free ret
     end
-    ex-arg split_ws
-    let parts in
-        parts strlist_len upto
-            parts swap strlist_get dup if opt-set1 drop else 2drop end
+    0 ex-arg split_ws let i parts in
+        while i parts strlist_len < do
+            parts i strlist_get str_copy i 1 + i! let a n in
+                # (`\ ` is a space of the value's)
+                while a n "\\" ends_with? do
+                    a n 1 - " " str_cat i parts strlist_len < if 2dup parts i strlist_get str_cat 2swap str_free i 1 + i! end
+                    a n str_free n! a!
+                end
+                n if a n opt-set1 drop end
+                a n str_free
+            end
         end
         parts strlist_free
     end
@@ -12684,6 +12701,7 @@ word lsp-init
     1 g_lsp_on! 0 g_lsp_l2! 1 g_lsp_hints! 1 g_lsp_sem! 1 g_wordkinds!
     lsp-conf-defaults
     cm-defaults
+    ws-default
 end
 
 # ---------------------------------------------------------------------------
@@ -18135,14 +18153,17 @@ word draw-line
             w.buf@ le? if drop a n l w.buf@ g_le_list @ == le-hl 1 end
             w.buf@ l term-row
             w.buf@ l n lsp-sem-line
-            let hl tr sm in
+            w.buf@ ws-here? dup if a n ws-line end
+            let hl tr sm ws in
                 0 0
                 with p col in
                     while p @ n < do
                         a n p @ col @ g-width
                         a n p @ g-next
                         let cw np in
-                            col @ left >= col @ cw + left - x0 + xe <= and if
+                            col @ left >= col @ cw + left - x0 + xe <= and
+                            # (of a tab with its signs also a part)
+                            ws if a p @ + c@ 9 == if drop col @ cw + left > col @ left - x0 + xe < and end end if
                                 sm if g_semb @ strbuf_data p @ + c@ else 0 end
                                 dup if hl-attr else drop
                                     hl if g_hl @ strbuf_data p @ + c@ hl-attr else
@@ -18154,11 +18175,13 @@ word draw-line
                                 ls p @ + mc-cell
                                 l p @ rot diag-attr
                                 let at in
-                                    col @ left - x0 +
-                                    let x in
+                                    col @ left - x0 + ws if a n p @ ws-char else 0 end
+                                    let x sign in
                                         a p @ + c@
                                         dup 9 == if
-                                            drop g_scr @ r x 1 cw 32 at tui_fill
+                                            drop ws if r x cw x0 xe at ws-attr ws-tab else g_scr @ r x 1 cw 32 at tui_fill end
+                                        elif sign if
+                                            drop g_scr @ r x sign at ws-attr tui_set
                                         else
                                             dup 32 < over 127 == or if
                                                 g_scr @ r x 94 at tui_set
@@ -18184,6 +18207,10 @@ word draw-line
                     # (another cursor at the line's end)
                     g_mc_draw @ if g_mc_dpos @ ls n + sorted-has? col @ left >= and else 0 end if
                         col @ left - x0 + dup xe < if g_scr @ r rot 32 0 TUI_BLACK tui_fg TUI_CYAN tui_bg tui_set else drop end
+                    end
+                    ws if
+                        r x0 xe col @ left - x0 + left ls n + ss >= ls n + se < and if TUI_REVERSE else TUI_BRIGHT TUI_BLACK + tui_color end ws-ends
+                        col @ + col swap !
                     end
                     # (a language server's inlay hints after the end)
                     w.buf@ l r w.buf@ l r col @ left - x0 + x0 max xe draw-notes xe draw-hints
@@ -21237,6 +21264,8 @@ word opt-doc
     dup 20 == if drop "stackhints only on the cursor's line" ret end
     dup 21 == if drop "in an L2 file, the words that name macros, compile-time and :asm words, and the locals, coloured" ret end
     dup 22 == if drop "commentstring: the sign gc comments out with in the files of this one's type (:set cms=//, :set cms=/*%s*/: %s is the text; :set cms= for none)" ret end
+    dup 23 == if drop "list: spaces at a line's end, tabs and no-break spaces shown, dim" ret end
+    dup 24 == if drop "listchars: what list shows for them: tab: (two signs, or three with its last column's), trail: (spaces after the text), nbsp:, space:, lead: (before the text), eol: (the line's end), extends: and precedes: (a line longer than the window), with commas between; a space is written \\ and a space (:set lcs=tab:>\\ ,trail:-,eol:$)" ret end
     drop ""
 end
 
@@ -21908,6 +21937,12 @@ import lev_extract.sl
 # ---------------------------------------------------------------------------
 
 import lev_comment.sl
+
+# ---------------------------------------------------------------------------
+#  Spaces and tabs shown: lev_space.sl
+# ---------------------------------------------------------------------------
+
+import lev_space.sl
 
 # ---------------------------------------------------------------------------
 #  A binary file's bytes and fields: lev_hex.sl

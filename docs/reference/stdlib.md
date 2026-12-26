@@ -34,6 +34,7 @@ effect comment.
 | `mt.sl`, `bigint.sl`, `bitset.sl`, `uuid.sl` | the Mersenne Twister, giving Python's `random` numbers for a seed; integers of any size with Python's arithmetic (`big_add`, `big_mul`, floored `big_divmod`, `big_pow`, decimal text); fixed-size bit sets; random UUIDs, UUID text |
 | `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`); DEFLATE decoding (`inflate`, `zlib_decompress`, `gunzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
 | `term.sl`, `termios.sl` | ANSI terminal sequences, colours and styles (`term_sgr`, `SGR_RED`, ...), the terminal's size and whether to use colour (`term_size`, `term_color?`); raw terminal input and `isatty` |
+| `chart.sl` | charts made of text: bars, columns, lines, histograms, heat maps, a small line of bars inside a text (see [Charts in the terminal](#charts-in-the-terminal-chartsl)) |
 | `linedit.sl` | reading a line from a terminal, edited in place (`le_new`, `le_read`): the usual Emacs keys, a history kept in a file (`le_history_file`, `le_history_save`) and Tab completion from a word the program gives (`le_set_completer`); a plain read when not on a terminal |
 | `live.sl`, `live_client.sl` | `--live` (a program that takes new definitions while it runs): the program's side, which `--live` imports itself, and the client's: `live_send` sends a text to the program of a PID, `live_connect` and `live_answer` do so without waiting |
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `target-compile`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](../tutorials/build.md)) |
@@ -418,6 +419,75 @@ end
 - `secret_wipe` `[*, addr | len] -> [*]` sets the bytes to 0 at every optimization level,
   also when the memory is freed or left right after. Copies made before stay where they are.
 - `hmac_sha256` wipes the key's copy with it.
+
+## Charts in the terminal (`chart.sl`)
+
+A `Chart` holds numbers and how they are to look. The words that draw it append to a string
+buffer, so a chart can go into a page or an editor's window too; `chart_print` writes one to
+stdout.
+
+```l2
+import stdlib.sl
+import chart.sl
+
+word main
+  chart_new let c:Chart in
+    defer c chart_free end
+    60 c.width!  0 c.ascii!          # (left out: as wide as the terminal, as its locale says)
+    c "requests by status" chart_title
+    c "200" 9120 chart_bar
+    c "304" 2210 chart_bar
+    c "404" 310 chart_bar
+    c q( chart_bars ) chart_print
+  end
+  0
+end
+```
+
+```output
+requests by status
+200 │██████████████████████████████████████████████████ 9120
+304 │████████████▏ 2210
+404 │█▊ 310
+```
+
+The numbers:
+
+| Word | Effect | |
+|---|---|---|
+| `chart_bar`, `chart_bar_f` | `[*, c, label, len \| value] -> [*]` | one more bar, of a whole number or a float |
+| `chart_series`, `chart_series_f` | `[*, c, name, len, vals \| n] -> [*]` | one more series: a copy of n cells, whole numbers or floats |
+| `chart_clear` | `[* \| c] -> [*]` | takes them all off |
+
+The pictures, each `[*, sb | c] -> [* | sb]`:
+
+| Word | |
+|---|---|
+| `chart_bars` | the bars, one a row; numbers below 0 go to the left of a line |
+| `chart_columns` | the bars side by side, with an axis |
+| `chart_lines` | the series as lines over an x axis, each with its name at its end |
+| `chart_histogram` | how many numbers of the first series are in each range |
+| `chart_heat` | a row a series, darker for more, and a key |
+| `chart_spark` | `[*, sb, c, vals \| n] -> [* \| sb]`: n numbers as a line like `▁▂▄▇█▆▃` (`chart_spark_f`: floats) |
+| `chart_gauge` | `[*, sb, c, part, whole \| width] -> [* \| sb]`: one bar, filled up with spaces: a column of a table |
+
+`chart_new` looks at standard output: the terminal's width (80 when it is none), colours only
+on a terminal (`term_color?`), and plain ASCII when `LC_ALL`, `LC_CTYPE` or `LANG` do not name
+a UTF-8 locale. `chart_fit` does it for another descriptor. Each is a field to set:
+
+| Field | |
+|---|---|
+| `width`, `height` | columns of the chart, and rows of columns and lines (10), at most |
+| `ascii`, `color` | only ASCII characters; 0 (none), 8 or 256 colours |
+| `cells` | what lines are made of: `CHART_BRAILLE` or `CHART_BLOCKS` |
+| `unit`, `x_unit` | what the numbers are: `CHART_PLAIN`, `CHART_NS` (`1.2 ms`), `CHART_BYTES` (`20 MiB`), `CHART_PERCENT` |
+| `low`, `high` | floats the axis reaches at least |
+| `x_low`, `x_high` | floats: where a series' first and last number stand on the x axis |
+
+`c "09:00" "now" chart_ends` puts two texts below the x axis instead of numbers. Axes have
+round ends and steps. Long labels are cut, control characters in them are written `?`, and no
+row is wider than the chart (from about 20 columns on). A float that is no number is a gap.
+`strbuf_append_amount` (`[*, sb, x | unit]`) writes one float the same way: `1.18 MiB`.
 
 ## Structs of arrays (`soa.sl`)
 

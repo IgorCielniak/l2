@@ -375,13 +375,12 @@ __time_tz_reserve
 # The local UTC offset (seconds east) at a Unix time, from tz_local's zone,
 # read at the first call.
 word local_offset
-    __time_tz @ 0 == if
-        # (one thread reads the zone; another waits for it)
-        __time_tz 8 + _tls_lock
-        __time_tz @ 0 == if __time_tz tz_local ! end
-        __time_tz 8 + _tls_unlock
-    end
-    __time_tz @ swap tz_offset
+    # (one thread reads the zone; another waits for it)
+    __time_tz 8 + _tls_lock
+    __time_tz @ 0 == if __time_tz tz_local ! end
+    __time_tz @
+    __time_tz 8 + _tls_unlock
+    swap tz_offset
 end
 
 #unix>local [* | seconds:int] -> [*, year:int, month:int, day:int, hour:int, minute:int | second:int]

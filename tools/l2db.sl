@@ -3,6 +3,9 @@
 #   l2db PROGRAM [ARGS...]        (l2 db FILE.sl builds with --debug and runs it)
 #   l2db --ct COMPILER FILE.sl    its compile-time code (l2 db --ct; l2db_ct.sl)
 #   l2db --attach PID             a program that runs already: stopped where it is
+#   l2db --core FILE [PROGRAM]    a program that crashed, from its core file (l2db_core.sl)
+#   l2db --trace WORD... -- PROGRAM [ARGS]
+#                                 every call of a word, without a stop (l2 trace; l2db_trace.sl)
 #
 # Every thread stops when one does, and all go on together; step, next and
 # finish follow one thread.  A program attached to goes on when l2db ends,
@@ -52,6 +55,8 @@
 #   goto N | start | end [g]            to place N of history, the recording's start, the present
 #   history [hist]                      the places shown since the recording started
 #   attach PID [at]                     a program that runs already
+#   core FILE [PROGRAM]                 a program that crashed, from its core file (l2db_core.sl)
+#   gcore [FILE]                        write a core file of the program as it is
 #   detach [de]                         leave the program running
 #   kill [k]                            end the program
 #   quit [q]                            end the program and l2db; one attached to is left running
@@ -247,8 +252,9 @@ global g_end_sig
 # ---------------------------------------------------------------------------
 
 #put [*, addr | len] -> [*]
-# Text said: written, or with --control kept for the reply (g_text).
-word put g_ctl @ if g_text @ rot rot strbuf_append g_text! else write_buf end end
+# Text said: written, or with --control kept for the reply (g_text; l2 trace
+# keeps it too, for when it cannot start).
+word put g_ctl @ g_tr @ or if g_text @ rot rot strbuf_append g_text! else write_buf end end
 
 #say [*, addr | len] -> [*]
 # A line said.
@@ -265,7 +271,7 @@ word say-hex "0x" put int>hex put end
 # ---------------------------------------------------------------------------
 
 #pt [*, request, pid, addr | data] -> [* | result]
-word pt syscall.ptrace end
+word pt g_core @ if core-pt else syscall.ptrace end end
 
 #peek [* | addr] -> [* | cell]
 # The cell at the address in the program (0 when it cannot be read).
@@ -323,6 +329,8 @@ struct Thr
 end
 
 import ./l2db_record.sl
+import ./l2db_trace.sl
+import ./l2db_core.sl
 
 #thr-count [*] -> [* | n]
 word thr-count g_thrs @ da_len end
@@ -653,7 +661,7 @@ end
 #it-is-gone [*] -> [*]
 # No program is there any more.
 word it-is-gone
-    0 g_pid! 0 g_tid! 0 g_said! 0 g_attached! thrs-clear bps-forget
+    core-forget 0 g_pid! 0 g_tid! 0 g_said! 0 g_attached! thrs-clear bps-forget
 end
 
 #thr-report [* | thr] -> [* | why]
@@ -774,6 +782,7 @@ end
 word kill-it
     rc-gone
     g_pid @ not if ret end
+    g_core @ if it-is-gone ret end
     g_pid @ 9 kill ignore
     begin
         -1 WAIT_ALL waitpid
@@ -788,6 +797,7 @@ end
 word leave-it
     rc-off
     g_pid @ not if ret end
+    g_core @ if it-is-gone ret end
     thrs-stop bps-remove
     thr-count for i in
         i thr-at
@@ -839,8 +849,13 @@ end
 word place-program
     g_elf @ Elf.data@ 16 + u16@ 3 != if ret end
     g_pid @ base-of g_bias @ -
+    dup if program-moved else drop end
+end
+
+#program-moved [* | by] -> [*]
+# Every address known moved.
+word program-moved
     let d in
-        d 0 == if ret end
         g_elf @ g_lines @ g_inl @ d elf_move
         d g_bias+! d g_text_lo+! d g_text_hi+! d g_main_dtop+! d g_main_rtop+!
         bp-count for i in g_bps @ i bp-addr d + i 4 * da_set end
@@ -997,8 +1012,13 @@ word said-changes
             else put " is there no more: the program is debugged as it was" say end
         end
     end
-    g_lines @ not if ret end
-    g_pid @ "exe" proc-path file_mtime_ns
+    g_pid @ "exe" proc-path file_mtime_ns said-sources
+end
+
+#said-sources [* | built] -> [*]
+# Says so when a source is newer than the program.
+word said-sources
+    g_lines @ not if drop ret end
     let built in
         g_lines @ elf_line_files for i in
             g_lines @ i 1 + elf_line_file
@@ -1057,6 +1077,7 @@ end
 #cmd-detach [*] -> [*]
 word cmd-detach
     running? not if ret end
+    g_core @ if it-is-gone "The core file is closed" say ret end
     g_pid @ leave-it
     "Detached from " put say-int ": it runs on" say
     1 g_left!
@@ -1971,6 +1992,46 @@ word text-at-to
     end
 end
 
+#text-names? [*, name, name_len, next | next_len] -> [* | flag]
+# The names say that the first is a text's address and the one after it its
+# length: ptr len, ptr n, name name_len, name name_n, name_addr name_len, addr2 len2.
+word text-names?
+    let xa xn ya yn in
+        ya yn "len" streq ya yn "n" streq or if 1 ret end
+        # (addr2 len2)
+        xn 5 == yn 4 == and if
+            xa 4 "addr" streq ya 3 "len" streq and xa 4 + c@ ya 3 + c@ == and if 1 ret end
+        end
+        ya yn "_len" strip_suffix dup not if drop "_n" strip_suffix end
+        let ba bn found in
+            found ba bn xa xn streq xa xn "_addr" strip_suffix drop ba bn streq or and
+        end
+    end
+end
+
+#text-there? [*, address | len] -> [* | flag]
+# The bytes there are a text's: they can be read and printed (the first 128 looked at).
+word text-there?
+    let a n in
+        n 1 < n 0x7fffffff > or if 0 ret end
+        # (how many bytes of a character are still to come)
+        0 let more in
+            n 128 min for i in
+                a i + 1 mem-load not if drop 0 ret end
+                let c in
+                    more if c 0xc0 band 0x80 != if 0 ret end more 1 - more!
+                    elif c 128 < if c 32 < c 9 != and c 10 != and c 13 != and c 27 != and c 127 == or if 0 ret end
+                    elif c 0xc2 < c 0xf4 > or if 0 ret
+                    elif c 0xe0 < if 1 more!
+                    elif c 0xf0 < if 2 more!
+                    else 3 more! end
+                end
+            end
+            more 0 == n 128 > or
+        end
+    end
+end
+
 #cell-to [*, sb, x | type] -> [* | sb]
 # A value as text: a number, an address, a float, what the address of a
 # struct or a variant has, an enum's name.
@@ -2028,7 +2089,7 @@ word field-to
             end
             a t.size@ 1 max 8 min mem-load not if drop sb "<cannot read " strbuf_append a hex-to ">" strbuf_append ret end
             t.kind@ ELF_T_INT == if t.size@ sign end
-            t.kind@ ELF_T_FLOAT == t.size@ 4 == and if g_cell @ swap over u32! f32@ end
+            t.kind@ ELF_T_FLOAT == t.size@ 4 == and if g_cell @ swap over over u32! drop f32@ end
             let x in sb x ty cell-to end
         end
     end
@@ -2086,10 +2147,36 @@ word local-place
     end
 end
 
+#local-cell [* | i] -> [*, x | ok]
+# The cell a local has.
+word local-cell
+    local-place let x k in k 1 == if x 8 mem-load else x k end end
+end
+
+#local-text [*, sb | i] -> [*, sb | done]
+# A local that has a text's address, the local beside it its length: the text.
+word local-text
+    let sb i in
+        frame-locals let first c in
+            2 for k in
+                i k if 1 - else 1 + end let j in
+                    j first < j first c + >= or if continue end
+                    g_inl @ i elf_local_name g_inl @ j elf_local_name text-names? not if continue end
+                    i local-cell j local-cell let a ka n kn in
+                        ka kn and if a n text-there? else 0 end if sb a n text-at-to 1 ret end
+                    end
+                end
+            end
+        end
+        sb 0
+    end
+end
+
 #local-to [*, sb | i] -> [* | sb]
 # A local's value as text.
 word local-to
     let sb i in
+        sb i local-text if ret end drop
         i local-place
         let x k in
             k 0 == if sb "?" strbuf_append ret end
@@ -2213,6 +2300,10 @@ end
 # The local of that name that the frame sees, or -1.
 word local-named
     let a n in
+        g_tr_items @ if
+            g_tr_items @ da_len for i in g_tr_items @ i da_get let it:TrItem in it.name@ it.name_len@ a n streq if TR_LOCAL i + ret end end end
+            -1 ret
+        end
         frame-locals
         let first c in
             c for i in g_inl @ first i + elf_local_name a n streq if first i + ret end end
@@ -2225,6 +2316,7 @@ end
 # A local's value; the address of a with's (alone: its value).
 word ev-local
     let i alone in
+        i TR_LOCAL >= if i tr-ev-item ret end
         i local-place
         let x k in
             k 0 == if "the value of " g_inl @ i elf_local_name str_cat " is not known here" str_cat cannot 0 ev-push ret end
@@ -2255,8 +2347,12 @@ word ev-field
             defer t ElfType.size free f ElfType.size free end
             i 1 ev-local ev-pop
             let at in
-                g_inl @ t g_inl @ i elf_local_type elf_type drop
-                g_inl @ t t.of@ elf_type drop
+                i TR_LOCAL >= if
+                    g_inl @ t g_tr_items @ i TR_LOCAL - da_get TrItem.type@ elf_type drop
+                else
+                    g_inl @ t g_inl @ i elf_local_type elf_type drop
+                    g_inl @ t t.of@ elf_type drop
+                end
                 a n "@[]" strip_suffix
                 let elem in
                     n! a!
@@ -2336,7 +2432,8 @@ word ev-word
         a c@ 34 == n 1 > and if
             g_lits @ strbuf_len LITERALS +
             let at in
-                g_lits @ a 1 + n 2 - strbuf_append 0 strbuf_append_char g_lits!
+                # (and zeros: cells are read from it)
+                g_lits @ a 1 + n 2 - strbuf_append 8 strbuf_append_zeros g_lits!
                 at ev-push n 2 - ev-push -2 g_ev_type!
             end
             ret
@@ -2400,9 +2497,10 @@ end
 # The expression run on a copy of the program's data stack (g_ev; its top
 # 64 cells), in the frame looked at.  0: why not is in g_why_not.
 word eval
-    frames-find
+    g_tr_items @ not if frames-find end
     g_why_not @ strbuf_reset drop g_lits @ strbuf_reset drop g_ev @ da_clear g_ev!
-    R_R12 reg g_dtop @
+    # (l2 trace's: the names of a word's effect, nothing under them)
+    R_R12 reg g_tr_items @ if dup else g_dtop @ end
     let t b in
         b t - 8 / 0 max 64 min
         let k in k for i in k i - 1 - 8 * t + peek ev-push end end
@@ -2442,6 +2540,10 @@ end
 # The expression's value as text: the cells it leaves over the program's (or
 # the top one).
 word eval-to
+    # (a name alone that is a text's address: the text)
+    2dup trim local-named dup 0 >= if
+        let sb a n i in sb i local-text if 1 ret end a n end
+    else drop end
     eval
     let sb ok in
         ok not if sb 0 ret end
@@ -2809,7 +2911,7 @@ word cmd-x
         let a n in
             n upto
                 let i in
-                    a i 8 * + dup say-hex ": " put peek dup say-hex "  " put say-int "" say
+                    a i 8 * + dup say-hex ": " put cell-at if dup say-hex "  " put say-int "" say else drop "cannot be read" say end
                 end
             end
         end
@@ -2853,6 +2955,8 @@ word help-text
   finish (f)            until the word returns, or the macro's code ends
   stepi (si)            one instruction
   attach PID (at)       debug a program that runs already
+  core FILE [PROGRAM]   look at a program that crashed, from its core file
+  gcore [FILE]          write a core file of the program as it is now
   detach (de)           leave the program running
   kill (k)              end the program
   quit (q)              end the program and l2db
@@ -2933,8 +3037,9 @@ word command
         let ca cn aa an in
             # (no program yet: only what needs none)
             g_elf @ not if
-                "attach at quit q help h run r watch w unwatch uw info i kill k" ca cn word-index 0 < if running? drop 0 ret end
+                "attach at core quit q help h run r watch w unwatch uw info i kill k" ca cn word-index 0 < if running? drop 0 ret end
             end
+            ca cn core-refuses? if 0 ret end
             ca cn "break" "b" is? if aa an cmd-break 0 ret end
             ca cn "delete" "d" is? if aa an cmd-delete 0 ret end
             ca cn "info" "i" is? if cmd-info 0 ret end
@@ -2959,6 +3064,8 @@ word command
             ca cn "threads" "th" is? if running? if cmd-threads end 0 ret end
             ca cn "thread" "t" is? if running? if aa an cmd-thread end 0 ret end
             ca cn "attach" "at" is? if aa an cmd-attach 0 ret end
+            ca cn "core" "core" is? if aa an cmd-core 0 ret end
+            ca cn "gcore" "gcore" is? if running? if aa an cmd-gcore end 0 ret end
             ca cn "detach" "de" is? if cmd-detach 0 ret end
             ca cn "record" "rec" is? if aa an cmd-record 0 ret end
             ca cn "history" "hist" is? if rc-any? if cmd-history look-end end 0 ret end
@@ -3354,6 +3461,8 @@ word usage
     "usage: l2db [--control IN,OUT] PROGRAM [ARGS...]
        l2db --ct [--control IN,OUT] COMPILER [OPTIONS] FILE.sl
        l2db --attach PID
+       l2db --core FILE [PROGRAM]
+       l2db --trace [OPTIONS] WORD... [--attach PID | -- PROGRAM [ARGS]]
 A debugger for L2 programs (built with --debug for source lines); help at
 its prompt lists the commands.  --ct: the compile-time code the compiler
 runs for FILE.sl (l2 db --ct FILE.sl)."
@@ -3391,6 +3500,7 @@ word main
     64 da_new g_bps! 16 da_new g_places! 16 da_new g_thrs! 16 da_new g_kids!
     216 alloc g_regs! 216 alloc g_regs2! 8 alloc g_cell! 1040 alloc g_sigs!
     getcwd g_cwdn! g_cwd!
+    1 arg "--trace" streq if 2 tr-main ret end
     1
     1 arg "--control" streq argc 2 > and if
         drop 2 arg ctl-open not if usage eputs 2 ret end
@@ -3406,6 +3516,9 @@ word main
             n 0 == g_ctl @ not and if usage eputs 2 ret end
             n if a n cmd-attach g_pid @ not if 1 ret end end
         end
+    elif first arg "--core" streq if
+        argc first 2 + < if core-help say 2 ret end
+        first 1 + arg first 2 + argc < if first 2 + arg else "" end core-open not if g_ctl @ not if 1 ret end end
     else
     first arg
     let a n in

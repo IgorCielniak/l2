@@ -621,6 +621,34 @@ test "l2 effects"
     code 0 assert= out "" assert-str=
 end
 
+# l2 trace: what is before the -- is its own, what follows is the compiler's and
+# the program's.
+test "l2 trace"
+    require-l2s
+    "tr" mkdir-scratch 2drop
+    "tr/t.sl" "import stdlib.sl\n#twice [* | n:int] -> [* | m:int]\ninline word twice 2 * end\nword main argc twice puti cr argc 3 == if 4 else 0 end end\n" write-scratch 2drop
+    "tr" "trace twice --no-times -- t.sl -v x" l2-in
+    code 4 assert= out "6\n" assert-str= err "twice(n: 3) -> m: 6\n" assert-str=
+    "tr" "trace twice --no-times -o t.txt -- -O3 t.sl -x" l2-in
+    code 0 assert= out "4\n" assert-str= err "" assert-str=
+    "tr/t.txt" read-scratch "twice(n: 2) -> m: 4\n" assert-str=
+    "tr" "build t.sl --debug -p trace=twice -o t" l2-in
+    code 0 assert=
+    "tr" "trace tw* --if n_1_== --no-times -- ./t -y" l2-in
+    code 2 assert= err "unknown word 'n_1_=='" assert-contains
+    "tr" "trace tw* --no-times -- ./t -y" l2-in
+    code 0 assert= err "twice(n: 2) -> m: 4\n" assert-str=
+    # (the -- left out: a file at the end is the program)
+    "tr" "trace twice --no-times t.sl" l2-in
+    code 0 assert= err "twice(n: 1) -> m: 2\n" assert-str=
+    "tr" "trace twice t.sl x" l2-in
+    code 2 assert= err "l2 trace: write -- before t.sl" assert-contains
+    "tr" "trace twice" l2-in
+    code 1 assert= err "l2 trace: no FILE given and no project.sl" assert-contains
+    "tr" "trace" l2-in
+    code 2 assert= err "usage: l2 trace [OPTIONS] WORD..." assert-contains
+end
+
 # l2 stack-depth: main (and what it starts), or the word named after the file.
 test "l2 stack-depth"
     require-l2s

@@ -31,8 +31,14 @@ word usage
     l2 db [OPTIONS] [FILE [ARGS]]      build with --debug and run it in l2db, the L2 debugger
     l2 db --attach PID                 ... or debug a program that runs
                                        (breakpoints, step, next, the stacks; help at its prompt)
+    l2 db --core FILE [PROGRAM]        ... or look at a program that crashed, from its core file
     l2 db --ct [OPTIONS] [FILE]        the same for its compile-time code: macros, compile-time
                                        words, event handlers, as the compiler runs them
+    l2 trace [OPTIONS] WORD... [-- [OPTIONS] [FILE [ARGS]]]
+                                       run it and show every call of the words: what each was
+                                       given, gave back or threw, and its time (--help)
+    l2 trace [OPTIONS] WORD... --attach PID
+                                       ... in a program that runs
     l2 cov [OPTIONS] [FILE [ARGS]]     build with --coverage, run, and report the lines and words that ran
     l2 prof [OPTIONS] [FILE [ARGS]]    build with --profile, run, and report the busiest words
                                        (l2prof.out stays; l2prof --hot writes --hot-words input)
@@ -1021,7 +1027,7 @@ end
 
 #cmd-db [* | args] -> [* | code]
 # Builds with source line info and no optimization, and runs l2db on it; or
-# l2db on a program that runs (--attach PID), or on the compile of the file
+# l2db on a program that runs (--attach PID), on one that crashed (--core FILE), or on the compile of the file
 # (--ct first).
 word cmd-db
     "" let args ca cn in
@@ -1033,7 +1039,7 @@ word cmd-db
         end end
         args first-ct? ct or if args ca cn db-ct ret end
     end
-    args strlist_len if args 0 strlist_get "--attach" streq if
+    args strlist_len if args 0 strlist_get 2dup "--attach" streq -rot "--core" streq or if
         "l2db" tool not if 2drop 1 ret end
         strlist_new -rot strlist_push
         cn if "--control" strlist_push ca cn strlist_push end
@@ -1066,6 +1072,88 @@ word db-ct
         dup compiling exec-cmd 1
     end
 end
+
+#trace-words [* | args] -> [*, words | words_len]
+# The words l2 trace is asked for, with a comma between.
+word trace-words
+    64 strbuf_new 0
+    let args sb skip in
+        args strlist_len for i in
+            args i strlist_get let a n in
+                skip if 0 skip!
+                elif a n "-" starts_with? n 1 > and if
+                    "--if --first -o --attach" a n one-of? skip!
+                else
+                    sb strbuf_len if sb "," strbuf_append sb! end
+                    sb a n strbuf_append sb!
+                end
+            end
+        end
+        sb strbuf_detach
+    end
+end
+
+#elf-file? [*, path | path_len] -> [* | flag]
+# A program built already.
+word elf-file?
+    2dup is_file? not if 2drop 0 ret end
+    file_read if 2dup 4 < if drop 0 else u32@ 0x464c457f == end -rot str_free else 2drop 0 end
+end
+
+#trace-file [* | args] -> [*, args | rest]
+# Without a --: a last word that is a program's name (it ends in .sl, or is the
+# path of a built one) is the program.
+word trace-file
+    strlist_new let args rest in
+        args "--attach" strlist_has? if args rest ret end
+        args strlist_len for i in
+            args i strlist_get let a n in
+                a n ".sl" ends_with? a n "/" contains? if a n elf-file? or end not if continue end
+                i 0 > if args i 1 - strlist_get "--if --first -o" 2swap one-of? if continue end end
+                i args strlist_len 1 - != if
+                    "l2 trace: write -- before " a n str_cat ": what follows it is the program and its arguments" str_cat eputs 2 exit
+                end
+                rest a n strlist_push rest! args i sl-remove args!
+            end
+        end
+        args rest
+    end
+end
+
+#cmd-trace [* | args] -> [* | code]
+# The words before the --, the program after it: built with source line info and
+# those words kept whole (-p trace=...), and run by l2db --trace.
+word cmd-trace
+    strlist_new strlist_new 0
+    let args mine rest after in
+        args strlist_len for i in
+            args i strlist_get let a n in
+                after if rest a n strlist_push rest!
+                elif a n "--" streq if 1 after!
+                else mine a n strlist_push mine! end
+            end
+        end
+        rest strlist_len 0 == if mine trace-file rest! mine! end
+        "l2db" tool not if 2drop 1 ret end
+        strlist_new -rot strlist_push "--trace" strlist_push mine append
+        let cmd in
+            mine trace-words let wa wn in
+                # (help, a program that runs, a mistake: l2db's own)
+                wn 0 == mine "--help" strlist_has? or mine "-h" strlist_has? or mine "--attach" strlist_has? or if cmd exec-list 1 ret end
+                rest strlist_len if rest 0 strlist_get elf-file? else 0 end if cmd "--" strlist_push rest append exec-list 1 ret end
+                rest dup compiler-cmd source-or-project drop-dashes
+                strlist_new
+                # (an -O given: the optimized program)
+                g_opts @ "-O1" strlist_has? g_opts @ "-O2" strlist_has? or g_opts @ "-O3" strlist_has? or not if
+                    "--debug" strlist_push "-O0" strlist_push
+                end
+                "-p" strlist_push "trace=" wa wn str_cat strlist_push
+                build-for-run not if 2drop 1 ret end
+                let ea en in cmd "--" strlist_push ea en strlist_push g_rest @ append exec-list 1 end
+            end
+        end
+    end
+end command "trace"
 
 #cmd-cov [* | args] -> [* | code]
 # Builds with --coverage, runs the program (it writes l2cov.out here), and
@@ -2010,7 +2098,7 @@ word say-help
         ca cn command-find
         let fn found in
             found not if "l2 help: there is no command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2 ret end
-            "fmt docs merge bisect upgrade find rewrite fuzz extract lev lsp editor" ca cn one-of? if
+            "fmt docs merge bisect upgrade find rewrite fuzz extract lev lsp editor trace" ca cn one-of? if
                 strlist_new "--help" strlist_push fn call ret
             end
         end

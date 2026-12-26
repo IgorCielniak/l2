@@ -177,7 +177,7 @@ test "a signal, stepi, regs and x"
     out "(l2db) 0x" assert-contains
     out "rip  0x" assert-contains
     out "r12  0x" assert-contains
-    out "0x0: 0x0  0\n" assert-contains
+    out "0x0: cannot be read\n" assert-contains
     out "Program received SIGSEGV\nbad at p.sl:5\n5\t    0 @\n" assert-contains
     out "#0  bad at p.sl:5\n#1  main at p.sl:12\n" assert-contains
     # (the crash handler's report, then the signal again)
@@ -251,6 +251,20 @@ test "locals of the word and of its callers, and what print computes"
     out "(l2db) cannot read 0x3e8\n(l2db) no field nofield\n(l2db) #1  main at p.sl:28\n28\t" assert-contains
     out "(l2db) 5\n(l2db) unknown word 'i'" assert-contains
     out "(l2db) no frame 9\n" assert-contains
+end
+
+test "a local with its length beside it is a text where there is one"
+    "import stdlib.sl
+word show
+    let name name_len k at n in
+        k drop
+    end
+end noinline
+word main \"bob\" 7 \"zażółć\" show 1 2 3 [ 1 2 ] 2 show 0 end
+" "--debug" build
+    "p" "break p.sl:4\nrun\nlocals\nprint name\nprint name_len\nprint name c@\nprint at 1 +\nc\nlocals\nq\n" l2db
+    out "n = 10\nat = \"zażółć\"\nk = 7\nname_len = 3\nname = \"bob\"\n(l2db) \"bob\"\n(l2db) 3\n(l2db) 98\n(l2db) 4" assert-contains
+    out "n = 2\nat = 1" assert-contains out "name_len = 2\nname = 1\n" assert-contains
 end
 
 test "enums, bits, variants, texts and bytes by their types; nil and bad addresses"

@@ -510,12 +510,21 @@ word _mc_rec_new
     dup _MC_REC memzero
 end
 
+#_mc_rec_unlink [* | rec:ptr] -> [*]
+# Out of the list.
+word _mc_rec_unlink
+    let r in
+        r 224 + @ dup if 232 + r 232 + @ ! else drop _mc_st 176 + r 232 + @ ! end
+        r 232 + @ dup if 224 + r 224 + @ ! else drop _mc_st 184 + r 224 + @ ! end
+        r 232 + 0 !
+    end
+end
+
 #_mc_rec_free [* | rec:ptr] -> [*]
 # Out of the list, and free.
 word _mc_rec_free
     let r in
-        r 224 + @ dup if 232 + r 232 + @ ! else drop _mc_st 176 + r 232 + @ ! end
-        r 232 + @ dup if 224 + r 224 + @ ! else drop _mc_st 184 + r 224 + @ ! end
+        r _mc_rec_unlink
         r 184 + _mc_st 72 + @ !
         _mc_st 72 + r !
     end
@@ -1403,6 +1412,103 @@ word _mc_c_end
             r @ 16 - _MC_C_ENDED !
             r @ 8 - r 8 + @ !
         end
+    end
+end
+
+# ---- For a program that runs a word many times (fuzz.sl)
+
+global _mc_run_mark         # a record of no block: those after it are the run's
+
+#_mc_run_begin [*] -> [*]
+# A run starts: the blocks made from here on are its.
+word _mc_run_begin
+    _mc_enter _mc_init
+    _mc_run_mark @ dup if
+        dup _mc_rec_unlink
+    else
+        # (as one reported: nothing checks it)
+        drop _mc_rec_new dup 200 + 1 ! dup _mc_run_mark!
+    end
+    _mc_rec_link
+    _mc_leave
+end
+
+#_mc_run_end [*] -> [* | errors:int]
+# The run's blocks checked: the live ones' guards, the freed ones' bytes;
+# the errors reported since the program's start.
+word _mc_run_end
+    _mc_enter
+    _mc_cur 0 !
+    0 0 _mc_called
+    _mc_st 184 + @
+    while dup _mc_run_mark @ != do
+        dup dup 40 + @ 2 == if "found after the word" _mc_poisoned else "found after the word" _mc_guards end
+        224 + @
+    end
+    drop
+    _mc_leave
+    _mc_st 64 + @
+end
+
+#_mc_run_held? [*, rec:ptr, p:ptr | n:int] -> [* | flag:flag]
+# Whether one of the n cells at p is an address in the block.
+word _mc_run_held?
+    let r p n in
+        r @ r 8 + @ + r @
+        let hi lo in
+            n for i in p i 8 * + @ dup lo >= swap hi < and if 1 ret end end
+        end
+        0
+    end
+end
+
+#_mc_run_leaks [*, p:ptr | n:int] -> [* | leaks:int]
+# The run's live blocks that neither the n cells at p nor a block they lead
+# to has an address of: each reported, and how many.
+word _mc_run_leaks
+    let p n in
+        _mc_enter
+        # (bit 2 of the flags: led to)
+        begin
+            0
+            _mc_st 184 + @
+            while dup _mc_run_mark @ != do
+                let r in
+                    r 40 + @ 1 == r 200 + @ 4 band 0 == and if
+                        r p n _mc_run_held?
+                        _mc_st 184 + @
+                        while over if 0 else dup _mc_run_mark @ != end do
+                            let q in
+                                q 40 + @ 1 == q 200 + @ 4 band and if drop r q @ q 8 + @ 8 / _mc_run_held? end
+                                q 224 + @
+                            end
+                        end
+                        drop
+                        if r 200 + dup @ 4 bor ! 1 + end
+                    end
+                    r 224 + @
+                end
+            end
+            drop
+            0 == if break end
+        again
+        0
+        _mc_st 184 + @
+        while dup _mc_run_mark @ != do
+            let r in
+                r 40 + @ 1 == if
+                    r 200 + @ 4 band 0 == if
+                        1 +
+                        "memcheck: leak: " _mc_s r _mc_what " is not freed, and nothing the word leaves leads to it\n" _mc_s
+                        r _mc_aline _mc_flush
+                    end
+                    r 200 + dup @ -5 band !
+                end
+                r 224 + @
+            end
+        end
+        drop
+        _mc_leave
     end
 end
 

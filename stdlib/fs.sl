@@ -98,7 +98,7 @@ end
 #__fs_strip_slashes [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 # Drops trailing slashes, keeping at least one byte.
 word __fs_strip_slashes
-    while dup 1 > 2 pick 2 pick + 1 - c@ 47 == and do 1 - end
+    while dup 1 > if 2dup + 1 - c@ 47 == else 0 end do 1 - end
 end
 
 #path_base [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
@@ -107,7 +107,9 @@ end
 word path_base
     __fs_strip_slashes
     let a n in
-        n 1 == a c@ 47 == and if
+        n 0 == if
+            a 0
+        elif n 1 == a c@ 47 == and if
             a 1
         else
             a n 47 last_index_of_byte 1 +
@@ -126,7 +128,7 @@ word path_dir
         dup 0 < if
             drop "."
         else
-            while dup 0 > a 2 pick + 1 - c@ 47 == and do 1 - end
+            while dup 0 > if a over + 1 - c@ 47 == else 0 end do 1 - end
             dup 0 == if drop a 1 else a swap end
         end
     end

@@ -11,6 +11,18 @@ l2c's said `(l2c)`).
 - `-W repeated`: a lint for code that is there several times and could be a word (or is one): the places, the stack effect the word would have and the tokens it saves. Asked for by name, not in `-W all`.
 - `ct-lint-warn`'s place may say where it ends and what other places are related (`end_line`, `end_column`, `related`): a note, and keys of `--diagnostics-format json` and `sarif`. `ct-def-repeats` finds what bodies have more than once, `ct-def-tokens-effect` the stack effect of a part of one.
 - Fixed: a `const` in a plugin or lint with a dash in its name was an error, and in a file imported `as` a name a struct's field could not have the name of a word of the file.
+- Fixed: `l2 fmt` took a vertical tab or form feed for part of a token (a block opener before one did not indent), and the bytes 0x1c to 0x1f for whitespace.
+- Fixed: `iso8601>unix` read up to 6 bytes past the end of a text shorter than a time.
+- Fixed: `pad_left` and `pad_right` with the smallest width ended the program for lack of memory.
+- Fixed: `diff_write` and `diff_text` read outside the edits with a context of 2^62 or more.
+- Fixed: `path_base`, `path_dir`, `path_ext` and `path_stem` read a byte before or after an empty path.
+- Fixed: `tz_from_tzif` read outside a damaged zone file whose header has a count below 0.
+- `l2 fuzz FILE WORD`: finds inputs that make a word crash, leave the wrong number of cells, use memory wrongly, hang or end the program, from the kinds in its effect comment, thousands a second and led by the code they reach; the failure is made small and printed as a call, `--save` makes a test of it. `l2 fuzz --same OLD NEW FILE` finds inputs for which two words differ.
+- values.sl: values of any kinds as a library: drawn, changed, built in memory whose end is guarded, made smaller while something still fails, and written as L2 source.
+- test.sl: in a program built with `--check-memory` a test fails when that reports an error.
+- `ct-program-point-blocks`: a plugin's points (`ct-program-point-code`) also at the start of each block of the code, so the ways through one line are told apart.
+- `token-comment` also takes a token of `token-from-origin`: the comment above any definition is `NAME handle ct-def-place token-from-origin token-comment`.
+- Fixed: `flags "--check-memory"` in a file did not link (`__l2_crash_word not defined`), and `=full` there did not check the accesses.
 - `l2 db --ct FILE.sl` and lev's `:debug --ct`: macros, compile-time words, event handlers and rewrites debugged like a program: breakpoints with conditions, `step`, `next`, `finish`, the stacks, locals and callers, expressions, and at each stop the line of the source the compiler is reading, a text macro's expansion and the text emitted. An error in compile-time code stops there, before it is reported.
 - never.sl: a promise holds or breaks the same with every option (`--check-memory=full` could not prove one that reads memory). In an eval and the REPL, `trust` and the words called may come later in the same text.
 - The event `eval.checked`: an eval's text or an input of the REPL is read, and its code has not run.

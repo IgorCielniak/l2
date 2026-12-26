@@ -1,0 +1,342 @@
+# `l2 fuzz` in the compiler under test: bugs of every kind planted in small
+# words are found within seconds and made as small as they get; what cannot
+# be fuzzed is refused with what to write instead; --same, --save, --seed and
+# the other options.
+#
+#   tools/l2tests/run.sh tools/l2tests/test_fuzz.sl
+
+import ./support.sl
+
+global g_fuzz           # the fuzzer this suite built, or 0
+
+#fuzz [*, options:str] -> [*]
+# Runs tools/l2fuzz.sl on bugs.sl in the scratch directory: `WORD OPTIONS`.
+word fuzz
+    let a n in
+        scratch g_fuzz "l2fuzz" _sup_tool dup strlen _sup_command
+        "bugs.sl" cmd_arg a n args "--compiler" cmd_arg compiler-path cmd_arg
+        60000 cmd_timeout run
+    end
+end
+
+#finds [*, options:str, what:str | call:str] -> [*]
+# The run finds a failure, said so, and prints that call.
+word finds
+    let o on w wn c cn in
+        o on " --time 60" str_cat fuzz
+        code 1 == if else o on " finds nothing:\n" str_cat out+err str_cat fail-test end
+        out w wn assert-contains
+        out "\n    " c cn str_cat "\n" str_cat assert-contains
+    end
+end
+
+#bugs [*] -> [*]
+# The program with the planted bugs.
+word bugs
+    "bugs.sl" "import stdlib.sl
+import str.sl
+import strbuf.sl
+import hma.sl
+import except.sl
+import enum.sl
+import fs.sl
+import process.sl
+struct Point field x i32 field y i32 field name ptr field name_len i64 end
+enum Color red green blue end
+
+#port [* | s:str] -> [*, port:int | ok:flag]
+word port
+    let a n in
+        a n \":\" starts_with? not if 0 0 ret end
+        a 1 + n 1 - parse_int not if 0 ret end
+        dup 8080 == if 0 @ drop end 1
+    end
+end
+
+#last_plus [* | s:str] -> [* | b:int]
+word last_plus let a n in n 3 > if a n + c@ else 0 end end end
+
+#fill [*, buf:ptr | len:int] -> [*]
+word fill let a n in n 9 == if a n + 0 c! end end end
+
+#before [* | s:str] -> [* | n:int]
+word before let a n in n 4 == if a 1 - 65 c! end n end end
+
+#heap_over [* | s:str] -> [* | n:int]
+word heap_over let a n in n 1 + halloc let p in p a n memcpy 2drop n 7 == if p n 1 + + 1 c! end p hfree n end end end
+
+#after_free [* | n:int] -> [* | n:int]
+word after_free let n in 16 halloc let p in p n ! n 42 == if p hfree p @ else p @ p hfree end end end end
+
+#effect [* | n:int] -> [* | n:int]
+word effect dup 1000000007 == if dup end end
+
+#below [* | n:int] -> [* | n:int]
+word below dup 77 == if drop drop drop 5 end end
+
+#rstack [* | n:int] -> [* | n:int]
+word rstack dup 7 == if dup >r end end
+
+#hang [* | s:str] -> [* | n:int]
+word hang let a n in 0 let i in while i n < do a i + c@ '%' != if i 1 + i! end end i end end end
+
+#slow [* | n:int] -> [* | n:int]
+word slow dup 0 max for i in i 1000000 * for end end end
+
+#quits [* | c:Color] -> [* | n:int]
+word quits Color.blue == if \"bad colour\" eputs 3 exit end 1 end
+
+#deep [* | p:Point] -> [* | n:int]
+word deep let p:Point in p.x@ 100 > p.y@ -5 == and p.name_len@ 2 == and if 0 @ else p.x@ end end end
+
+#throws [* | n:int] -> [* | n:int]
+word throws dup 0 < if \"negative\" throw_msg end end
+
+#leaks [* | s:str] -> [* | n:int]
+word leaks let a n in n 5 > if 10 halloc ignore end n end end
+
+#magic [* | s:str] -> [* | n:int]
+word magic let a n in a n \"GET /\" starts_with? if a n \" HTTP/1.\" contains? if a n + 1 - c@ '1' == if 0 @ drop end end end n end end
+
+#real [* | x:float] -> [* | n:int]
+word real dup dup f== if 0 else 0 @ end swap drop end
+
+#bad_text [* | s:str] -> [* | t:str]
+word bad_text let a n in n 4 == if a n 5000 + else a n end end end
+
+#from [* | fd:Fd] -> [* | n:int]
+word from let fd in 64 halloc let b in fd b 64 read 0 max let n in n 3 == if b c@ 'a' > if 0 @ drop end end n end b hfree end end end
+
+#removes [* | s:str] -> [* | n:int]
+word removes let a n in n 3 == if \"keep.txt\" unlink else 0 end end end
+
+#writes [* | s:str] -> [* | n:int]
+word writes let a n in n 3 == if \"keep.txt\" \"gone\" file_write else 0 end end end
+
+#starts [* | s:str] -> [* | n:int]
+word starts let a n in n 3 == if \"rm keep.txt\" run_shell else 0 end end end
+
+#reads [* | s:str] -> [* | n:int]
+word reads 2drop \"keep.txt\" file_read ignore nip end
+
+#fine [*, s:str | n:int] -> [* | m:int]
+word fine nip + end
+
+#either [*, a:int | b:int] -> [* | v:int] || [*]
+word either let a b in a b > if a end end end
+
+#blind [* | p:ptr] -> [* | n:int]
+word blind @ end
+
+#untyped [*, buf | n] -> [* | n]
+word untyped nip end
+
+#varies [*, args ... | n:int] -> [*]
+word varies drop end
+
+word bare drop end
+
+#__hidden [* | n:int] -> [* | n:int]
+word __hidden dup 7 == if 0 @ drop end end
+
+#room [* | n:int] -> [*]
+word room halloc hfree end
+
+#spaces [* | s:str] -> [* | n:int]
+word spaces let a n in 0 n for i in a i + c@ ' ' == if 1 + end end end end
+
+#blanks [* | s:str] -> [* | n:int]
+word blanks let a n in 0 n for i in a i + c@ dup ' ' == swap 9 == or if 1 + end end end end
+
+#spaces2 [* | s:str] -> [* | n:int]
+word spaces2 let a n in 0 n 0 > if n for i in a i + c@ ' ' - 0 == if 1 + end end end end end
+
+#move [*, p:Point | dx:int] -> [*]
+word move let p:Point dx in p.x@ dx + p.x! end end
+
+#move2 [*, p:Point | dx:int] -> [*]
+word move2 let p:Point dx in p.x@ dx + p.x! dx 1000 > if p.y@ 1 + p.y! end end end
+
+#five [* | n:int] -> [* | n:int]
+word five dup 5 == if \"five\" throw_msg end end
+
+#cinque [* | n:int] -> [* | n:int]
+word cinque dup 5 == if \"cinque\" throw_msg end end
+
+word main 0 end
+" write-scratch 2drop
+    "keep.txt" "kept" write-scratch 2drop
+end
+
+test-each "finds a planted bug"
+    ( "port" "port: segmentation fault in word @\n  called from port\n" "\":8080\" port" )
+    ( "last_plus" "it reads 1 byte past the end of s" "\"aaaa\" edge_copy last_plus" )
+    ( "fill" "it writes 1 byte past the end of buf" "\"aaaaaaaaa\" edge_copy fill" )
+    ( "before" "before: writes just before the start of s\n" "\"aaaa\" before" )
+    ( "heap_over" "heap_over: overrun: a write of 1 byte to a block of 8 bytes from halloc, at byte 8\n" "\"aaaaaaa\" heap_over" )
+    ( "heap_over --fast" "heap_over: overrun: a block of 8 bytes from halloc written past its end, at byte 8\n" "\"aaaaaaa\" heap_over" )
+    ( "after_free" "after_free: use after free: a read of 8 bytes from a block of 16 bytes from halloc, freed, at bytes 0 to 7\n" "42 after_free" )
+    ( "effect" "effect: leaves 2 cells, and its comment says 1\n" "1000000007 effect" )
+    ( "below" "below: takes 1 cell more than its inputs\n" "77 below" )
+    ( "rstack" "rstack: leaves 1 cell on the return stack\n" "7 rstack" )
+    ( "hang --limit 200" "hang: still runs after 200 ms\n  in " "\"%\" hang" )
+    ( "quits" "quits: ends the program (exit 3)\n  bad colour\n" "Color.blue quits" )
+    ( "throws --throws-fail" "throws: throws: negative\n" "-1 throws" )
+    ( "leaks --leaks" "leaks: leak: a block of 10 bytes from halloc is not freed" "\"aaaaaa\" leaks" )
+    ( "magic" "magic: segmentation fault" "\"GET / HTTP/1.1\" magic" )
+    ( "real" "real: segmentation fault" "0x7ff8000000000000 real" )
+    ( "bad_text" "bad_text: leaves a text that cannot be read\n" "\"aaaa\" bad_text" )
+    bugs finds
+end
+
+test "a struct is made smaller field by field"
+    bugs "deep --time 60" fuzz
+    code 1 assert=
+    out "    Point.size alloc as Point let p in
+        p 101 Point.x!
+        p -5 Point.y!
+        p \"aa\" let _s:str in p _s.ptr Point.name! p _s.len Point.name_len! end
+        p deep
+    end
+" assert-contains
+end
+
+test "a run that takes too long, but ends"
+    # (the input told is one that takes longer than the limit)
+    bugs "slow --limit 300" fuzz
+    code 1 assert=
+    out "slow: still runs after 300 ms\n" assert-contains
+end
+
+test "a descriptor is a pipe"
+    bugs "from" fuzz
+    code 1 assert=
+    out "aa\" vals_pipe from\n" assert-contains
+end
+
+test-each "nothing is found where nothing is" ( "fine" ) ( "either" ) ( "throws" ) ( "leaks" ) ( "reads" ) ( "spaces2" )
+    let w wn in
+        bugs w wn " --runs 2000 --time 20" str_cat fuzz
+        code 0 assert=
+        out w wn ": nothing found\n  2000 runs in " str_cat assert-contains
+    end
+end
+
+# The word is stopped before it does anything outside the process.
+test-each "a word that would change files or start programs"
+    ( "removes" "unlink" ) ( "writes" "open, for writing" ) ( "starts" "" )
+    let w wn c cn in
+        bugs w wn fuzz
+        code 1 assert=
+        out w wn ": makes a system call that is not allowed here: " str_cat c cn str_cat assert-contains
+        "keep.txt" read-scratch "kept" assert-str=
+    end
+end
+
+test "--allow-system"
+    bugs "removes --allow-system --runs 2000 --time 20" fuzz
+    code 0 assert=
+    "keep.txt" scratch-path exists? assert-false
+end
+
+test-each "what cannot be fuzzed"
+    ( "blind" "cannot make values for `p` of blind: it is a plain ptr, and nobody knows how many bytes are there. Write `p:str` for a text or a buffer with its length, a struct's name (`p:Point`)" )
+    ( "untyped" "cannot make values for `buf` of untyped: it is a cell without a kind that is named as an address" )
+    ( "varies" "`varies` takes no fixed number of values: [*, args ... | n:int] -> [*]" )
+    ( "bare" "`bare` has no effect comment, so nothing tells what it takes: #bare [* | s:str] -> [* | n:int]" )
+    ( "nowhere" "the program has no word `nowhere`" )
+    ( "--same spaces move" "`spaces` takes str, and `move` takes Point, int: they must take the same" )
+    ( "fine --range m=1..2" "--range: no input is named m" )
+    ( "fine --time soon" "--time needs a number" )
+    ( "fine more" "more is one word too many" )
+    let w wn m mn in
+        bugs w wn fuzz
+        code 2 assert=
+        err m mn assert-contains
+    end
+end
+
+test "a private word"
+    bugs "__hidden" fuzz
+    code 1 assert=
+    out "bugs.sl:__hidden: segmentation fault" assert-contains
+    out "\n    7 " assert-contains
+    "__hidden --save" fuzz
+    code 2 assert=
+    err "__hidden is private to its file, so a test cannot call it" assert-contains
+end
+
+test "more memory than there may be"
+    bugs "room --memory 30" fuzz
+    code 1 assert=
+    out "room: ends the program (exit 1)\n  out of memory: " assert-contains
+    out "--range NAME=0..1000 keeps a number small" assert-contains
+    "room --range n=0..1000 --runs 2000 --time 20" fuzz
+    code 0 assert=
+end
+
+test "--same"
+    bugs "--same spaces spaces2 --runs 2000 --time 20" fuzz
+    code 0 assert=
+    out "spaces and spaces2: no difference found\n" assert-contains
+    "--same spaces blanks" fuzz
+    code 1 assert=
+    out "blanks: does not do what spaces does\n" assert-contains
+    out "\n    \"\\t\" blanks\n" assert-contains
+    "--same move move2" fuzz
+    code 1 assert=
+    out "p.y = 0" assert-contains
+    out "p.y = 1" assert-contains
+    out "        p 1001 move2\n" assert-contains
+    "--same five cinque" fuzz
+    code 1 assert=
+    out "five: throws five\n" assert-contains
+    out "cinque: throws cinque\n" assert-contains
+end
+
+test "--seed repeats a run, --range and --max-text keep the values in"
+    bugs "magic --seed 5" fuzz
+    code 1 assert=
+    out str_copy let a n in
+        "magic --seed 5" fuzz
+        # (all but the time it took)
+        out a n let b bn c cn in
+            b b bn " runs in " index_of c c cn " runs in " index_of assert-str=
+        end
+        a n " finds it again" assert-not-contains
+    end
+    "after_free --range n=43..1000 --runs 3000 --time 20" fuzz
+    code 0 assert=
+    "heap_over --max-text 6 --runs 3000 --time 20" fuzz
+    code 0 assert=
+end
+
+test "--save writes a test that fails until the bug is gone"
+    bugs "after_free --save" fuzz
+    code 1 assert=
+    "tests/fuzz_after_free.sl" read-scratch "# What `l2 fuzz` found: after_free: use after free: a read of 8 bytes from a block of 16 bytes from halloc, freed, at bytes 0 to 7
+flags \"--check-memory=full\"
+
+import test.sl
+import values.sl
+import ../bugs.sl
+
+test \"after_free: an input l2 fuzz found\"
+    42 after_free drop
+end
+
+# (in place of the program's)
+word main run-tests end
+" assert-str=
+    "after_free --save" fuzz
+    "tests/fuzz_after_free_2.sl" scratch-path exists? assert-true
+    scratch l2s-in "tests/fuzz_after_free.sl --no-cache -o t" args run
+    code 0 assert=
+    "t" scratch-path cmd_new 60000 cmd_timeout run
+    code 1 assert=
+    "bugs.sl" "import stdlib.sl\n#after_free [* | n:int] -> [* | n:int]\nword after_free 1 + end\nword main 0 end\n" write-scratch 2drop
+    scratch l2s-in "tests/fuzz_after_free.sl --no-cache -o t" args run
+    code 0 assert=
+    "t" scratch-path cmd_new 60000 cmd_timeout run
+    code 0 assert=
+end

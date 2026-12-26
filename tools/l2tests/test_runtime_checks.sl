@@ -425,6 +425,16 @@ memcheck: 1 error
     end
 end
 
+test-each "--check-memory in a flags pragma" ( "--check-memory" ) ( "--check-memory=full" )
+    let f fn in
+        "flags \"" f fn str_cat "\"\nimport stdlib.sl\nimport hma.sl\nword main 16 halloc dup hfree hfree 0 end\n" str_cat "mcflags" "" build-mc
+        cmd_new 60000 cmd_timeout run
+        code 1 assert=
+        err "memcheck: double free: a block of 16 bytes from halloc freed again" assert-contains
+        err "freed again by hfree in main" assert-contains
+    end
+end
+
 test "--check-memory in a library does nothing"
     MC_SOURCE "mc.so" "--check-memory --artifact shared" build-mc 2drop
     l2s "mc.sl" scratch-path cmd_arg "--artifact shared --check-memory --no-cache --emit-asm -o" args "mc.asm" scratch-path cmd_arg run

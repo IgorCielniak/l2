@@ -95,6 +95,7 @@ struct SqPage
     field table ptr             # where their offsets are
     field right i64             # the last child of an inner page
     # (sqlite_write.sl's)
+    field free i64              # the bytes that are free in it and 1; 0: not counted yet
     field dirty i64             # 1: it is changed, and not in the file yet
     field before ptr            # what the file has, once it is changed
     field orphan i64            # 1: a walk's, of a page that was changed since
@@ -1653,13 +1654,17 @@ word __sq_quick_order
                             end
                         end
                     end
-                    h 8 + total > if 2 ret end
+                    # (what is after the page's end is zeros, up to 32)
+                    t 9 u> h t _sq_size_of + total > or if 2 ret end
                     t match
                         [1] => v i8@
                         [2] => v be16@ sext16
                         [3] => v be32@ sext32 8 sar
                         [4] => v be32@ sext32
+                        [5] => v be16@ sext16 32 shl v 2 + be32@ bor
                         [6] => v be64@
+                        [8] => 0
+                        [9] => 1
                         [_] => 2 ret
                     end
                     e.v@ let x y in x y > x y < - end

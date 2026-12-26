@@ -2472,7 +2472,7 @@ end
 #__ls_mark_locals [*] -> [* | flags]
 # Per token of the document (8 bytes each), 1 where it names a local:
 # a with's or let's names (to its in), a named for, upto or range's (NAME
-# in), a variant's fields' a match clause names, and their uses in the
+# in), a variant's fields' or the value's a match clause names, and their uses in the
 # block, the operands an :asm word declares (-1: its declaration's * and
 # ->). Macro bodies are skipped. The tokens of enum.sl's forms have
 # their semantic type, 2 added.
@@ -2547,6 +2547,13 @@ word __ls_mark_locals
                     end
                 end
             else
+                0 i @ nt @ _ll_clause_name
+                let k in
+                    k 0 > if
+                        locs @ 0 k _ll_tok_text 58 _ll_cut strlist_push locs swap !
+                        flags @ k 8 * + 1 !
+                    end
+                end
                 i i @ 1 + !
             end
         end

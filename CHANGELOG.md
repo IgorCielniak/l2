@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A token hook made while another one is active (two libraries with hooks in one program) no longer compiles every word read so far for compile time: a `defer` or an `arena-scope` in one was an error. A hook may go back (`ct-parser-restore`) in such a body, an import's too.
+- `match_name.sl`: a `match` clause can name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= => ...`, `[_ s] => s.len`. The name is a local in the body and the guard; the code is that of a `let` around the match.
 - `short_circuit.sl`: `A and-if B end` and `A or-if B end`, conditions whose second half runs only when it matters. The compiler's code is that of `A if B else 0 end` and `A if 1 else B end`.
 - `ct-parser-restore` works in an immediate word that runs in a body read for compile time (an immediate or compile-only word's).
 - Fixed: with `--debug`, `--check-rstack`, `--check-dstack` or `--annotate-asm`, code before a later definition of an inline or

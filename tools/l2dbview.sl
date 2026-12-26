@@ -14,6 +14,7 @@
 
 flags "--no-ct-run-main"
 import stdlib.sl
+import match_name.sl
 import argparse.sl
 import errno.sl
 import except.sl
@@ -2100,15 +2101,13 @@ end
 #vi-key [* | key:int] -> [* | key:int]
 # h j k l and G as the keys they stand for.
 word vi-key
-    let key in
-        key match
-            ['j'] => TUI_KEY_DOWN
-            ['k'] => TUI_KEY_UP
-            ['h'] => TUI_KEY_LEFT
-            ['l'] => TUI_KEY_RIGHT
-            ['G'] => TUI_KEY_END
-            [_] => key
-        end
+    match
+        ['j'] => TUI_KEY_DOWN
+        ['k'] => TUI_KEY_UP
+        ['h'] => TUI_KEY_LEFT
+        ['l'] => TUI_KEY_RIGHT
+        ['G'] => TUI_KEY_END
+        [_ key] => key
     end
 end
 

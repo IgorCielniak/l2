@@ -1,0 +1,4 @@
+{
+  "description": "a match clause with two names for the value",
+  "expect_compile_error": true
+}

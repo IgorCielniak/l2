@@ -1,14 +1,15 @@
 # grammars - three parsers made by the compiler from their grammars (peg.sl)
 #
-#   l2s examples/grammars.sl -o grammars
-#   ./grammars                       # the samples below
-#   ./grammars calc '2 * (3 + 4)'    # a text of your own: calc, ini or json
-#   ./grammars json "$(cat x.json)"
+#   l2 run examples/grammars.sl                       # the samples below
+#   l2 run examples/grammars.sl calc '2 * (3 + 4)'    # a text of your own: calc, ini or json
+#   l2 run examples/grammars.sl json "$(cat x.json)"
 #
 # A grammar stands in the source like a struct does, and becomes words: Calc
 # computes while it reads, Ini calls code for each entry and keeps nothing, Json
 # makes a tree.  What is wrong in a text is told with its line, its column and
 # what could have stood there.
+#
+# docs/projects/grammars.md builds this program step by step.
 
 import stdlib.sl
 import str.sl
@@ -60,8 +61,8 @@ grammar Json
     node word = "true" / "false" / "null"
 end
 
-# The sum of all numbers in the tree.
 #sum_numbers [* | n:PegNode] -> [* | sum:float]
+# The sum of all numbers in the tree.
 word sum_numbers
     0.0 let n:PegNode sum:float in
         n.kind@ Json.number == if n.text@ str>float drop ret end
@@ -76,6 +77,7 @@ word sum_numbers
 end
 
 #calc [* | text:str] -> [*]
+# Prints the value of the text, or what is wrong in it.
 word calc
     Calc.parse let v:float err:str in
         err nip if err puts err str_free else v f>str_short puts end
@@ -83,6 +85,7 @@ word calc
 end
 
 #ini [* | text:str] -> [*]
+# Prints the sections and entries of the text, and how many there are.
 word ini
     Counts.size halloc let text:str seen:Counts in
         0 seen.sections! 0 seen.keys!
@@ -96,6 +99,7 @@ word ini
 end
 
 #json [* | text:str] -> [*]
+# Prints the text's tree and the sum of its numbers, or what is wrong in it.
 word json
     Json.parse let tree:PegNode err:str in
         err nip if err puts err str_free ret end
@@ -105,16 +109,8 @@ word json
     end
 end
 
-word main
-    argc 3 == if
-        2 argv@ dup strlen 1 argv@ dup strlen match
-            ["calc"] => calc
-            ["ini"] => ini
-            ["json"] => json
-            [_] => 2drop "calc, ini or json" eputs 1 ret
-        end
-        0 ret
-    end
+#samples [*] -> [*]
+word samples
     "2 * (3 + 4) - -1.5" calc
     "2 ^ 3 ^ 2 - 10 - 2" calc
     "2 * (3 + " calc
@@ -125,5 +121,17 @@ word main
 
     "{\"a\": [1, 2.5, {\"b\": null}], \"c\": \"x \\\" y\"}" json
     "{\"a\": [1, 2,]}" json
+end
+
+word main
+    argc 1 == if samples 0 ret end
+    argc 3 != if "usage: grammars [calc|ini|json TEXT]" eputs 1 ret end
+    2 arg 1 arg
+    match
+        ["calc"] => calc
+        ["ini"] => ini
+        ["json"] => json
+        [_] => 2drop "calc, ini or json" eputs 1 ret
+    end
     0
 end

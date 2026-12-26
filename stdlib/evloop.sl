@@ -38,13 +38,14 @@
 #   ev_new 8 sched_new &task sched_spawn
 #   over swap ev_sched_run sched_free           # until the tasks finish
 #
-# Loop layout (48 bytes):
+# Loop layout (56 bytes):
 #   [loop +  0]  the epoll descriptor
 #   [loop +  8]  1 while it runs, until ev_stop
 #   [loop + 16]  the live watchers (a dyn_arr)
 #   [loop + 24]  watchers ended since the last round (freed after it)
 #   [loop + 32]  the event buffer (EV_BATCH events)
 #   [loop + 40]  the buffer inotify events are read into (4096 bytes)
+#   [loop + 48]  how many ev_run_once are running (a quotation may call it)
 # Watcher layout (48 bytes):
 #   [w +  0]  kind (EV_FD, EV_TIMER, EV_SIGNAL, EV_WATCH, EV_CHILD)
 #   [w +  8]  the descriptor watched
@@ -75,8 +76,9 @@ const EV_BATCH 64
 # A new loop with no watchers (or a negative errno).
 word ev_new
     poller_new ?ret
-    48 halloc
+    56 halloc
     tuck swap !
+    dup 48 + 0 !
     dup 8 + 0 !
     dup 16 + 8 da_new !
     dup 24 + 8 da_new !
@@ -221,6 +223,16 @@ end
 # Runs the watcher's quotation on what is below it.
 word __ev_call 16 + @ qcall end
 
+#__ev_call_last [*, ... | w:ptr] -> [*, ...]
+# Runs it for the only time: the watcher ends, with a throw out of the
+# quotation too (it would never be called again and keep the loop waiting).
+word __ev_call_last
+    let w in
+        defer w ev_cancel end
+        w __ev_call
+    end
+end
+
 #__ev_inotify [* | w:ptr] -> [*]
 # Reads the waiting inotify events and calls q for each.
 word __ev_inotify
@@ -250,8 +262,7 @@ word __ev_dispatch
         dup EV_TIMER == if
             drop
             w 8 + @ timerfd_read dup 0 <= if drop ret end
-            w __ev_call
-            w 40 + @ 0 == if w ev_cancel end
+            w w 40 + @ if __ev_call else __ev_call_last end
             ret
         end
         dup EV_SIGNAL == if
@@ -264,23 +275,45 @@ word __ev_dispatch
         end
         dup EV_WATCH == if drop w __ev_inotify ret end
         EV_CHILD == if
-            w 8 + @ pidfd_reap w __ev_call
-            w ev_cancel
+            w 8 + @ pidfd_reap w __ev_call_last
         end
+    end
+end
+
+#__ev_round [*, loop:ptr, events:ptr | timeout_ms:int] -> [* | n:int]
+word __ev_round
+    let loop events ms in
+        loop @ events EV_BATCH ms poller_wait
+        dup 0 > if
+            dup upto
+                events swap poll_event swap __ev_dispatch
+            end
+        end
+    end
+end
+
+#__ev_nested [*, loop:ptr | timeout_ms:int] -> [* | n:int]
+# ev_run_once called by a quotation of the loop: the events of the round
+# that runs it are still to be read, and their watchers not to be freed.
+word __ev_nested
+    EV_BATCH POLL_EVENT_SIZE * halloc
+    let loop ms events in
+        loop 48 + 1 +!
+        defer loop 48 + -1 +! events hfree end
+        loop events ms __ev_round
     end
 end
 
 #ev_run_once [*, loop:ptr | timeout_ms:int] -> [* | n:int]
 # Waits for events (timeout_ms at most, -1: no limit) and runs the
-# watchers they are for: how many events, or a negative errno.
+# watchers they are for: how many events, or a negative errno.  A quotation
+# of the loop may call it too, to wait for another watcher.
 word ev_run_once
     let loop ms in
-        loop @ loop 32 + @ EV_BATCH ms poller_wait
-        dup 0 > if
-            dup upto
-                loop 32 + @ swap poll_event swap __ev_dispatch
-            end
-        end
+        loop 48 + @ if loop ms __ev_nested ret end
+        loop 48 + 1 !
+        defer loop 48 + 0 ! end
+        loop loop 32 + @ ms __ev_round
         loop __ev_free_dead
     end
 end

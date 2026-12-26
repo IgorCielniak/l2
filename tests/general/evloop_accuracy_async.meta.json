@@ -1,3 +1,3 @@
 {
-  "description": "evloop.sl's timers on time (with room for a loaded machine), and async.sl tasks sleeping on timers at once."
+  "description": "evloop.sl's timers on time by the real clock (with room for a loaded machine)."
 }

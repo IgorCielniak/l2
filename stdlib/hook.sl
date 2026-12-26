@@ -421,7 +421,7 @@ compile-only
 # The tokens end with code that leaves a quotation of quot.sl's.
 word __hk-quotation?
     dup list-length 1 - 0 let ts i depth in
-        "curry compose quot" " " string-split ts i list-get token-lexeme list-contains? if 1 ret end
+        "curry compose quot _quot_put" " " string-split ts i list-get token-lexeme list-contains? if 1 ret end
         begin
             i 1 < if 0 ret end
             ts i list-get token-lexeme let s in

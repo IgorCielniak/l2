@@ -7,6 +7,11 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `test-async` (`import async_test.sl`): a test of a program with tasks. Its body runs in 100 orders, on a clock that stands still while a task can run and then jumps to the next timer, so an hour of waiting takes no time. A failing test shows the shortest failing run with the steps of its tasks and a seed that repeats it; a deadlock says what each task waits for. `mem_pair`, `mem_listener` and `mem_connect` stand in for the network. See [Tests of tasks](docs/reference/stdlib.md#tests-of-tasks-async_testsl).
+- Fixed: `q( a b | ... )` with two captures or more leaked memory: `qfree` freed only the last of the blocks it was made of. It is one block now, and made faster.
+- Fixed: `http_send_async` and `http_respond_async` leaked the answer when their task was cancelled while the client was slow.
+- Fixed: `evloop.sl`: a one-shot timer or a child's watcher whose quotation threw stayed in the loop, which then never ended; `ev_run_once` called by a quotation of the loop read freed memory.
+- Fixed: a word that compile-time code renamed or cloned: with `-O3` a call of the old `:asm` word ran the new word of its name, and a clone whose original was not used stopped the build ("symbol not defined").
 - `l2 db --core FILE [PROGRAM]`: a program that crashed, from its core file: the signal and the address, the place, the stacks, locals, memory and all threads; `run` starts it anew with the arguments it had. `gcore [FILE]` in l2db writes a core file of a stopped program. See `docs/tools.md`.
 - `l2db`: `x` says that an address cannot be read; it showed 0.
 - `l2 trace WORD... [-- FILE [ARGS]]`: every call of a word while the program runs, with its inputs and results by the names and kinds of its effect comment, calls inside others indented, throws, and the time each took. `--if EXPR`, `--failed`, `--first N`, `--summary`, and `--attach PID` for a program that runs. The plugin `-p trace=WORD,...` keeps the words out of line. See `docs/tools.md`.

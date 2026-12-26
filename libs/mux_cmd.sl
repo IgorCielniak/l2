@@ -614,15 +614,17 @@ end
 #mux_run [*, m:Mux, c:MuxClient | text:str] -> [*]
 # Runs commands for a client: what they answer is shown as a message, or as a
 # page when it has several lines.
-word mux_run
-    let m:Mux c_:MuxClient text:str in
-        m c_ mux_call_new let k:MuxCall in
-            k text mux_run_in
-            k.wait@ if k.wait@ k.out@ strbuf_str k.failed@ mux_wait_end
-            # (the client may have gone)
-            elif c_ 0 != m.clients@ c_ da_find 0 >= and if c_ k.out@ strbuf_str mux_show_answer end
-            k mux_call_free
-        end
+word mux_run let m:Mux c_:MuxClient text:str in m c_ m c_ mux_call_new text __run_call end end
+
+#__run_call [*, m:Mux, c:MuxClient, k:MuxCall | text:str] -> [*]
+# The same in that call, which ends.
+word __run_call
+    let m:Mux c_:MuxClient k:MuxCall text:str in
+        k text mux_run_in
+        k.wait@ if k.wait@ k.out@ strbuf_str k.failed@ mux_wait_end
+        # (the client may have gone)
+        elif c_ 0 != m.clients@ c_ da_find 0 >= and if c_ k.out@ strbuf_str mux_show_answer end
+        k mux_call_free
     end
 end
 
@@ -640,6 +642,7 @@ end
 # What lay over the window is gone.
 word mux_over_end
     let c_:MuxClient in
+        c_.over@ MuxOver.menu == if -1 c_.menu_row! end
         MuxOver.nothing c_.over! 0 c_.until!
         c_.m@ mux_changed
     end
@@ -1156,6 +1159,69 @@ word __tree_key
     end
 end
 
+#__menu_step [*, c:MuxClient | by:int] -> [*]
+# To the next one that is not a line, round the end.
+word __menu_step
+    let c_:MuxClient by in
+        c_.list@ strlist_len 3 / let n in
+            n for
+                c_.at@ by + n + n % c_.at!
+                c_.list@ c_.at@ 3 * strlist_get nip if break end
+            end
+        end
+        c_.m@ mux_changed
+    end
+end
+
+#__menu_do [*, c:MuxClient | i:int] -> [*]
+# The menu is gone, and that of it runs.
+word __menu_do
+    let c_:MuxClient i in
+        c_.list@ i 3 * 2 + strlist_get str_copy let text:str in
+            c_ mux_over_end c_.m@ c_ text mux_run text str_free
+        end
+    end
+end
+
+#__menu_key [*, c:MuxClient | key:int] -> [*]
+word __menu_key
+    let c_:MuxClient key in
+        c_.list@ strlist_len 3 / for i in
+            c_.list@ i 3 * 1 + strlist_get let name:str in
+                name.len if name mux_key_parse key == if c_ i __menu_do ret end end
+            end
+        end
+        key match
+            [TUI_KEY_UP | 'k' | 16 | TUI_KEY_BACKTAB] => c_ -1 __menu_step
+            [TUI_KEY_DOWN | 'j' | 14 | TUI_KEY_TAB] => c_ 1 __menu_step
+            [TUI_KEY_ENTER] => c_ c_.at@ __menu_do
+            ['q' | TUI_KEY_ESC | 3] => c_ mux_over_end
+            [_] =>
+        end
+    end
+end
+
+#__menu_mouse [*, c:MuxClient, row:int, col:int, button:int | press:flag] -> [*]
+# The mouse on a menu: it is taken with a click, or by letting go there the
+# button that opened it; a click beside it ends it.
+word __menu_mouse
+    let c_:MuxClient row col button press in
+        c_ mux_menu_place let top left rows cols in
+            row top - 1 - col left - let i k in
+                i rows 2 - u< k cols u< and not if
+                    press if
+                        button VT_MOUSE_WHEEL_UP == if c_ -1 __menu_step elif button VT_MOUSE_WHEEL_DOWN == if c_ 1 __menu_step
+                        elif i -1 != i rows 2 - != and k cols u< not or if c_ mux_over_end end
+                    end
+                    ret
+                end
+                button VT_MOUSE_WHEEL_UP band if c_ button 1 band if 1 else -1 end __menu_step ret end
+                c_.list@ i 3 * strlist_get nip if c_ i __menu_do end
+            end
+        end
+    end
+end
+
 #__help_key [*, c:MuxClient | key:int] -> [*]
 word __help_key
     let c_:MuxClient key in
@@ -1200,6 +1266,7 @@ word mux_key
                     ret
                 [MuxOver.tree] => c_ key __tree_key ret
                 [MuxOver.help] => c_ key __help_key ret
+                [MuxOver.menu] => c_ key __menu_key ret
                 [MuxOver.numbers] =>
                     c_ mux_over_end
                     key '0' >= key '9' <= and if
@@ -1462,6 +1529,7 @@ const __DRAG_BORDER 1
 const __DRAG_PANE 2             # a program gets all of it until the button is let go
 const __DRAG_WAIT 3             # pressed in a pane: a selection when the mouse moves
 const __DRAG_SELECT 4
+const __DRAG_BOUND 5            # what a binding was for
 const __DRAG_NS 40000000        # outside the pane the view moves a line each time
 const __WHEEL_LINES 5
 const __CLICK_NS 400000000      # clicks closer than this are one double click
@@ -1622,8 +1690,82 @@ word mux_mouse
     end
 end
 
+#__mouse_bound [*, c:MuxClient, row:int, col:int, button:int | event:int] -> [* | done:flag]
+# What a key's binding has for it runs, about the pane or the window that the
+# mouse is on.
+word __mouse_bound
+    let c_:MuxClient row col button event in
+        c_.s@ c_ mux_window_of let s:MuxSession w:MuxWindow in
+            w 0 == if 0 ret end
+            button 3 band button VT_MOUSE_WHEEL_UP band if 1 band MUX_MOUSE_WHEEL + elif event VT_MOUSE_RELEASE == if MUX_MOUSE_UP + end let kind in
+                kind 8 >= button 3 band 3 == or if 0 ret end
+                w.active@ as MuxPane MUX_ON_PANE let p:MuxPane where in
+                    c_ mux_status_rows row c_ mux_status_row == and if
+                        MUX_ON_STATUS where!
+                        c_.tabs@ da_len 3 / for i in
+                            col c_.tabs@ i 3 * 1 + da_get >= col c_.tabs@ i 3 * 2 + da_get < and if
+                                s.windows@ da_len for j in
+                                    s j mux_window_at let one:MuxWindow in one.id@ c_.tabs@ i 3 * da_get == if one w! w.active@ as MuxPane p! end end
+                                end
+                            end
+                        end
+                    else
+                        w.zoom@ not if
+                            w.root@ row c_ mux_view_row - c_.top@ + col c_.side@ + mux_at let n:MuxNode border in
+                                n 0 == if 0 ret end
+                                border 0 >= if MUX_ON_BORDER where! else n.pane@ as MuxPane p! end
+                            end
+                        end
+                    end
+                    kind 3 * where + MUX_KEY_MOUSE +
+                    button VT_MOUSE_SHIFT band if TUI_MOD_SHIFT bor end button VT_MOUSE_ALT band if TUI_MOD_ALT bor end button VT_MOUSE_CTRL band if TUI_MOD_CTRL bor end
+                    c_.m@ let key m:Mux in
+                        0 as MuxBinding let b:MuxBinding in
+                            p.copy@ if m w __copy_table key mux_binding b! end
+                            b 0 == if m "root" key mux_binding b! end
+                            b 0 == if 0 ret end
+                            # (nothing of the press is anybody else's)
+                            event VT_MOUSE_PRESS == kind MUX_MOUSE_WHEEL < and if __DRAG_BOUND c_.drag! end
+                            row c_.menu_row! col c_.menu_col!
+                            b.command@ str_copy let text:str in
+                                m c_ mux_call_new let k:MuxCall in k s w p __point_at m c_ k text __run_call end
+                                text str_free
+                            end
+                            # (for those that keys open)
+                            m.clients@ c_ da_find 0 >= if c_.over@ MuxOver.menu != if -1 c_.menu_row! end end
+                        end
+                    end
+                end
+            end
+        end
+        1
+    end
+end
+
 #__mouse_at [*, c:MuxClient, row:int, col:int, button:int | event:int] -> [*]
 word __mouse_at
+    let c_:MuxClient row col button event in
+        c_.over@ MuxOver.menu == if
+            # (the button that opened it may be let go where it was pressed)
+            event VT_MOUSE_RELEASE == if
+                c_.drag@ __DRAG_BOUND == row c_.menu_row@ != col c_.menu_col@ != or and if c_ row col button 0 __menu_mouse end
+                0 c_.drag!
+            elif event VT_MOUSE_PRESS == if c_ row col button 1 __menu_mouse end
+            ret
+        end
+        event VT_MOUSE_MOVE == if c_.drag@ __DRAG_BOUND != if c_ row col button event __mouse_plain end ret end
+        event VT_MOUSE_PRESS == if
+            c_.drag@ 0 == c_.over@ MuxOver.nothing == and if c_ row col button event __mouse_bound if ret end end
+            c_ row col button event __mouse_plain ret
+        end
+        c_.drag@ __DRAG_BOUND == if 0 c_.drag! else c_ row col button event __mouse_plain end
+        c_.over@ MuxOver.nothing == if c_ row col button event __mouse_bound drop end
+    end
+end
+
+#__mouse_plain [*, c:MuxClient, row:int, col:int, button:int | event:int] -> [*]
+# What the mouse does by itself.
+word __mouse_plain
     let c_:MuxClient row col button event in
         c_ mux_window_of c_.m@ let w:MuxWindow m:Mux in
             w 0 == if ret end
@@ -2508,7 +2650,11 @@ word __do_select_layout
             k 'p' mux_opt? if w -1 __other_layout ret end
             k mux_words 0 == if w w.layout@ 0 max as MuxLayout mux_window_layout ret end
             k 0 mux_word __layout_named let layout in
-                layout as int 0 < if "there is no layout " k 0 mux_word str_cat let t:str in k t mux_fail t str_free end
+                layout as int 0 < if
+                    w k 0 mux_word mux_window_as let count in
+                        count 0 < if "there is no layout " k 0 mux_word str_cat let t:str in k t mux_fail t str_free end
+                        elif count 0 > if count w.panes@ da_len "the layout is for %d panes, there are %d" sprintf let t:str in k t mux_fail t str_free end end
+                    end
                 else w layout mux_window_layout end
             end
         end
@@ -2779,6 +2925,39 @@ word __do_confirm_before
                 end
                 command str_free
             end
+        end
+    end
+end
+
+#__do_display_menu [* | k:MuxCall] -> [*]
+# NAME KEY COMMAND for each thing of it; a name that is "" is a line.
+word __do_display_menu
+    let k:MuxCall in
+        k __someone let c_:MuxClient in
+            c_ 0 == if k "needs a client" mux_fail ret end
+            c_ __tree_clear
+            0 let i in
+                while i k mux_words < do
+                    k i mux_word nip 0 == if
+                        "" "" ""
+                        i 1 + i!
+                    else
+                        i 3 + k mux_words > if c_ __tree_clear k "each thing of a menu has a name, a key and a command" mux_fail ret end
+                        k i 1 + mux_word let key:str in
+                            key.len key mux_key_parse 0 == and if c_ __tree_clear "there is no key " key str_cat let t:str in k t mux_fail t str_free end ret end
+                        end
+                        k i mux_word k i 1 + mux_word k i 2 + mux_word
+                        i 3 + i!
+                    end let name:str key:str command:str in
+                        k name mux_format_for k command mux_format_for let shown:str text:str in
+                            c_.list@ shown strlist_push key str_copy strlist_push text strlist_push c_.list!
+                        end
+                    end
+                end
+            end
+            k k 'T' mux_opt mux_format_for let title:str in c_.text.addr title mux_reset_str title str_free end
+            MuxOver.menu c_.over! -1 c_.at!
+            c_ 1 __menu_step
         end
     end
 end
@@ -3160,6 +3339,7 @@ word mux_commands
             "display-message" "display" "pd:t:" "[-p] [-d ms] [-t pane] [format]" 0 -1 &__do_display_message mux_command
             "command-prompt" "" "1iI:p:" "[-1i] [-I text] [-p question] [command with %%]" 0 1 &__do_command_prompt mux_command
             "confirm-before" "confirm" "p:" "[-p question] command" 1 -1 &__do_confirm_before mux_command
+            "display-menu" "menu" "T:" "[-T title] name key command ..." 1 -1 &__do_display_menu mux_command
             "choose-tree" "" "sw" "[-sw]" 0 0 &__do_choose_tree mux_command
             "set-option" "set" "agopqsuwt:" "[-agou] [-t target] option [value]" 1 2 &__do_set_option mux_command
             "set-window-option" "setw" "agopqsuwt:" "[-agou] [-t window] option [value]" 1 2 &__do_set_option mux_command

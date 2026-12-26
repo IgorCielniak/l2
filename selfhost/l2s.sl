@@ -17313,6 +17313,8 @@ word effect-ahead?
     end
 end
 
+inline :asm top-line [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b88] } ;      # the line a run word began on
+
 #top-stop? [*] -> [* | flag:flag]
 # The token ends a run word's body: a form (macros and immediate
 # words run in the run word).
@@ -17326,7 +17328,14 @@ word top-stop?
     "wrapping" tok= or "takes-format" tok= or "priority" tok= or
     "embed" tok= if find-word 0 == else 0 end or
     "kind" tok= if find-word 0 == else 0 end or
-    top-eval @ 3 == if "private" tok= tok @ first-on-line? and or cur-def @ top-entry @ != if effect-ahead? or end end
+    top-eval @ 3 == if
+        "private" tok= tok @ first-on-line? and or
+        cur-def @ top-entry @ != if
+            effect-ahead? or
+            # (each line is a word of its own, with the blocks that it opens)
+            tok-line @ top-line @ != lst-n @ 0 == and mdepth @ mfloor @ > not and if tok @ first-on-line? or end
+        end
+    end
     # (in --repl's code `cond static-assert` is the built-in's call)
     top-eval @ 2 != "static-assert" tok= and or
     md-n @ if md-here 0 != or end
@@ -23714,6 +23723,54 @@ word ns-in-struct
     end
 end
 
+#ns-asm-op? [*, start:ptr, a:ptr | n:int] -> [* | flag:flag]
+# The name at a (start: the text's) is an instruction of an :asm body, not a
+# word (math.sl has a word cmp): it is the first on its line there, or after
+# the { or a label, and no label itself.
+word ns-asm-op?
+    let from a n in
+        a n + c@ ':' == if 0 ret end
+        a
+        let p in
+            while p from > if p 1 - c@ dup ' ' == swap '\t' == or else 0 end do p 1 - p! end
+            p from > if p 1 - c@ dup '\n' == over '{' == or swap ':' == or else 0 end not if 0 ret end
+            # (back to the body's {; a word's end or a } before it: in none)
+            while p from > do
+                p 1 - p!
+                p c@
+                let c in
+                    c '}' == if 0 ret end
+                    c '\n' == if p 4 "\nend" s= p 6 "\nword " s= or if 0 ret end end
+                    c '{' == if
+                        # (the line it ends is an :asm's; `[` and `{` of its
+                        # effect may be on more than one)
+                        p
+                        let q in
+                            while q from > if q 1 - c@ dup '}' != swap '{' != and q 4 "\nend" s= not and else 0 end do
+                                q 1 - q!
+                                q 5 ":asm " s= if
+                                    # (only `inline` and such before it on its line)
+                                    begin
+                                        q from <= if 1 ret end
+                                        q 1 - c@
+                                        let b in
+                                            b '\n' == if 1 ret end
+                                            b is_alpha? b '-' == or b ' ' == or not if 0 ret end
+                                        end
+                                        q 1 - q!
+                                    again
+                                end
+                            end
+                        end
+                        0 ret
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
 #ns-rename-text [*, start:ptr | end:ptr] -> [*, start' | end']
 # The text with each name that has a prefix (anames') and its references
 # (&NAME too, a struct's words NAME.FIELD...) after the prefix, written
@@ -23722,8 +23779,8 @@ word ns-rename-text
     src-free @ ns-firsts 0
     2 pick 2 pick alias-stops-set
     let p e out lo hi rec stops in
-        p
-        let last in
+        p p
+        let last from in
             begin
                 rec 0 == if stops char-classes p e 0 alias-dull-end p! end
                 p e alias-next
@@ -23743,6 +23800,7 @@ word ns-rename-text
                             n 1 > if a c@ '&' == else 0 end if a 1 + a! n 1 - n! end
                             n 0 > if a n lo hi ns-hit else 0 end
                             dup if a n effect-star? if drop 0 end end
+                            dup if from a n ns-asm-op? if drop 0 end end
                             dup if
                                 let h:AliasName in
                                     # (>NAME's is after the >)
@@ -44472,6 +44530,10 @@ end
 #def-origin [* | entry:Entry] -> [*, kind | payload]
 # The origin of the definition's name (nil: none).
 word def-origin
+    # (code outside of definitions: where it begins)
+    dup dup Entry.name@ swap Entry.name_len@ "__l2s_top_" starts? if
+        dup def-places drop src-place dup if nip src-word-origin ret end drop
+    end
     dup Entry.flags@ 0x200000 band if
         so-get dup addr-file 1 rot rot
     else
@@ -62526,6 +62588,7 @@ word top-run
     end
     tok-line @ mdepth @ src-end @ cur @
     let na nn tl depth send from in
+        top-line tl !
         tok na ! tok-len nn !
         kw-addr tok @ !
         wordno nwords @ !

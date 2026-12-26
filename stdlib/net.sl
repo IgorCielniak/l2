@@ -151,7 +151,7 @@ must-use
 #sock_close [* | fd:Fd] -> [*]
 # Closes the socket fd, ignoring errors.
 word sock_close
-    syscall.close drop
+    close ignore
 end
 
 # ---------------------------------------------------------------------------

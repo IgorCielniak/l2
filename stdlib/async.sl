@@ -53,7 +53,7 @@
 #   [task + 160] taskgroup.sl's (its __Member), 0 while the task has no part
 #                in a group
 #
-# Scheduler layout (112 bytes):
+# Scheduler layout (120 bytes):
 #   [sched +  0]  task_count    [sched +  8]  current_idx
 #   [sched + 16]  tasks_ptr     [sched + 24]  main data sp
 #   [sched + 32]  main native sp
@@ -65,6 +65,7 @@
 #                 (taskgroup.sl's)
 #   [sched + 96]  1 once a task was parked
 #   [sched + 104] ev_sched_run's: the word that ends a task's wait in the loop
+#   [sched + 112] async_uring.sl's: its ring, 0 before, 1 when it has none
 
 import mem.sl
 import linux.sl
@@ -98,7 +99,7 @@ const TASK_PARKED 4
 const TASK_SIZE 360
 const __TASK_STATE 168
 # A scheduler's.
-const __SCHED_SIZE 112
+const __SCHED_SIZE 120
 
 # poll()'s events (POLLIN, POLLOUT) and fcntl's F_GETFL, F_SETFL are in
 # linux.sl.
@@ -330,6 +331,16 @@ word _task_rouse
     TASK_READY !
 end
 
+#_async_faked? [*] -> [* | flag:flag]
+# Whether async_test.sl's clock and order run the tasks (it has its own).
+inline word _async_faked? 0 end
+
+#_task_settled? [* | task:ptr] -> [* | flag:flag]
+# Whether what a task waits for has been done for it already, so that it has to
+# go on with the result before it can be cancelled.  Never here, where a task
+# reads by itself once it can; async_uring.sl has its own.
+inline word _task_settled? drop 0 end
+
 #__task_end [* | task:ptr] -> [*, err | thrower]
 # A task's stacks freed, after what it has open has ended (__task_close's
 # results; __GEN_CLOSING 0 when nothing was).
@@ -385,9 +396,9 @@ word sched_new
 end
 must-use
 
-#__sched_unmap [* | sched:ptr] -> [*]
+#_sched_unmap [* | sched:ptr] -> [*]
 # The scheduler's own memory freed.
-word __sched_unmap
+word _sched_unmap
     dup sched_tasks_ptr over sched_max_tasks 8 * map_free
     dup 56 + @ over sched_max_tasks 8 * map_free
     dup 64 + @ over sched_max_tasks 8 * map_free
@@ -411,7 +422,7 @@ word sched_free
         # (the records last: what ends in one task may look at another)
         sched sched_task_count for i in sched i sched_task TASK_SIZE map_free end
         sched_current sched == if 0 _async_set_sched_ptr end
-        sched __sched_unmap
+        sched _sched_unmap
         # (except.sl's pages of try records, when the tasks needed any)
         tls TLS_EXC + 30872 + @ dup if call else drop end
         err thrower __task_rethrow
@@ -946,5 +957,24 @@ word async_accept
             nip break
         end
     again
+end
+must-use
+
+#async_connect [*, fd:Fd, sa:ptr | sa_len:int] -> [* | res:int]
+# Connects a non-blocking socket to the address (net.sl's sockaddr_ip! and
+# sockaddr_len), waiting without holding up the other tasks: 0, or a negative
+# errno.
+word async_connect
+    let fd sa n in
+        fd sa n syscall.connect
+        # (EINPROGRESS; a signal does not stop it either)
+        dup -115 != over EINTR neg != and if ret end
+        drop
+        fd await_writable
+        0 4 with err len in
+            fd 1 4 err len syscall.getsockopt       # SOL_SOCKET, SO_ERROR
+            dup 0 == if drop err u32@ neg end
+        end
+    end
 end
 must-use

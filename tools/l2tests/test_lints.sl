@@ -300,14 +300,14 @@ test "columns and lengths count characters"
         scratch "--check --diagnostics-format json " pa pn str_cat lint-in
         err
         2dup "\"line\":3,\"column\":14,\"length\":1," assert-contains
-        "\"fixes\":[{\"line\":3,\"column\":14,\"length\":5,\"replacement\":\"puti\"}]" assert-contains
+        "\"fixes\":[{\"line\":3,\"column\":14,\"length\":5,\"replacement\":\"puti\",\"certain\":true}]" assert-contains
         scratch "--check " pa pn str_cat lint-in
         err "chars.sl:3:14\n" assert-contains
     end
     "idiom.sl" "import stdlib.sl\nword main\n    \"ñ\" drop 1 2 swap swap drop drop 0\nend\n" write-scratch
     let pa pn in
         scratch "--check --lint --diagnostics-format json " pa pn str_cat lint-in
-        out err str_cat "\"line\":3,\"column\":18,\"length\":4,\"notes\":[],\"helps\":[],\"fixes\":[{\"line\":3,\"column\":18,\"length\":9,\"replacement\":\"\"}]" assert-contains
+        out err str_cat "\"line\":3,\"column\":18,\"length\":4,\"notes\":[],\"helps\":[],\"fixes\":[{\"line\":3,\"column\":18,\"length\":9,\"replacement\":\"\",\"certain\":true}]" assert-contains
     end
 end
 

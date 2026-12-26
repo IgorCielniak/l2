@@ -30,6 +30,8 @@ import ./mux.sl
 import ./mux_format.sl
 import ./mux_copy.sl
 
+# What gives a terminal back.
+const MUX_TERM_END "\e[r\e]8;;\e\\\e[m\e[?1003l\e[?1002l\e[?1000l\e[?1006l\e[?1004l\e[?2004l\e[?2026l\e[0 q\e[?25h\e[?1049l"
 const MUX_FRAME_NS 16000000     # at least so long between two pictures
 const MUX_HELD_NS 1000000000    # a picture held back (synchronized output) is shown after that
 
@@ -170,7 +172,7 @@ word mux_client_free
         end
         c_.front@ hfree c_.back@ hfree
         c_.out@ strbuf_free c_.in@ strbuf_free c_.input@ tui_input_free c_.tabs@ da_free
-        c_.list@ if c_.list@ da_free end
+        c_.list@ if c_.list@ strlist_len for i in c_.list@ i strlist_get str_free end c_.list@ da_free end
         c_.name@ str_free c_.left@ str_free c_.text@ str_free c_.command@ str_free c_.title@ str_free
         c_ hfree
     end
@@ -199,7 +201,7 @@ end
 # And last: as it was.
 word mux_client_end
     let c_:MuxClient in
-        c_.out@ "\e[r\e]8;;\e\\\e[m\e[?1003l\e[?1002l\e[?1000l\e[?1006l\e[?1004l\e[?2004l\e[?2026l\e[0 q\e[?25h\e[?1049l" strbuf_append c_.out!
+        c_.out@ MUX_TERM_END strbuf_append c_.out!
     end
 end
 

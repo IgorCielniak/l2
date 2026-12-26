@@ -1405,13 +1405,12 @@ noreturn
 # it is.  As at a `?ret`, the stack holds what the word returns, the error on top.
 #fail-ret [*] -> [*]
 word fail-ret
-    ct-parser-current let at in
-        list-new
-        at "_fail_code" token-with-lexeme list-append
-        at "?ret" token-with-lexeme list-append
-        at "_fail-ret" token-with-lexeme list-append
-        ct-parser-inject
-    end
+    # (without `let`: core.sl under a name has none)
+    ct-parser-current list-new
+    over "_fail_code" token-with-lexeme list-append
+    over "?ret" token-with-lexeme list-append
+    swap "_fail-ret" token-with-lexeme list-append
+    ct-parser-inject
 end
 immediate
 compile-only

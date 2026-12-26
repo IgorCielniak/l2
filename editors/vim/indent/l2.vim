@@ -51,7 +51,7 @@ let s:asm_label = '^\s*[A-Za-z_.$?@][A-Za-z0-9_.$?@#~]*:'
 " The line that ends an :asm body: a } before any ; comment.
 let s:asm_end = '^[^;]*}'
 " A line that may open or close a block (most lines do neither).
-let s:blocky_words = 'word\|static-assert\|if\|for\|while\|begin\|with\|let\|defer\|arena-scope\|task-group\|task-group-ms\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|da_foreach\|strlist_foreach\|upto\|range\|try\|enum\|bits\|variant\|private\|template\|[^ \t]*\.foreach\|func\|fend\|macro\|end\|again\|else\|elif\|;\|:asm\|=>\|block-opener\|q(\|)'
+let s:blocky_words = 'word\|static-assert\|if\|for\|while\|begin\|with\|let\|defer\|arena-scope\|task-group\|task-group-ms\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|da_foreach\|strlist_foreach\|upto\|range\|try\|enum\|bits\|variant\|format\|private\|template\|[^ \t]*\.foreach\|func\|fend\|macro\|end\|again\|else\|elif\|;\|:asm\|=>\|block-opener\|q(\|)'
 let s:blocky = '\%#=1\C\%(^\|[ \t]\)\%(' . s:blocky_words . '\)\%([ \t]\|$\)\|[{}]'
 
 " The index of the character closing a string (") or quotation (`) from i
@@ -204,6 +204,12 @@ function! s:Track(tok, st) abort
     " (a private block: its definitions one level in)
     if tok ==# 'private' && top ==# ''
       call s:Push(a:st, 'P')
+      return
+    endif
+    " (format.sl's block: lines of fields)
+    if tok ==# 'format'
+      call s:Push(a:st, 'e')
+      let a:st.named = 1
       return
     endif
     " (template.sl's block: the same)

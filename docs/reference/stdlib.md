@@ -58,6 +58,7 @@ effect comment.
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
 | `soa.sl` | `make Points Soa(Point)`: an array of structs kept a field at a time, for loops over few fields and for `simd.sl` (see [Structs of arrays](#structs-of-arrays-soasl)) |
 | `relptr.sl` | `relative struct`: pointers kept as distances, so that a tree or a table is saved as it is and mapped from a file without loading (see [Relative pointers](#relative-pointers-relptrsl)) |
+| `format.sl` | `format Header ... end`: a binary format described once (byte order, bit fields, lengths, optional parts, check sums), and the words that read, check, write and show it (see [Binary formats](#binary-formats-formatsl)) |
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
 | `plugins/lint/*.sl` | the lints of `-W NAME` (see [Lints](compilation.md#lints)) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](compilation.md#plugins)) |
@@ -225,6 +226,7 @@ Import them with their directory: `import libs/tui.sl`.
 | `vt.sl` | the screen of a terminal emulator, for a program inside a program |
 | `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
 | `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
+| `formats.sl` | ELF, PNG, gzip, ZIP and DNS described with `format.sl` |
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
 | `l2fmt.sl`, `l2lsp.sl`, `l2extract.sl`, `l2rewrite.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl` | the code of the tools |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
@@ -657,6 +659,131 @@ one field), on an i5-8600T:
 So a Soa is the slower one where the data fits the cache and a loop uses many fields one
 value at a time, and takes twice the time where elements are picked in no order. For that
 keep structs in a row (`S.[]`).
+
+## Binary formats (`format.sl`)
+
+A file's header, a network packet or a record is described once, in a block that reads like
+a `struct`. The words that read, check, write and show it come from the description.
+
+```l2
+import stdlib.sl
+import strbuf.sl
+import hash.sl
+import format.sl
+
+format Chunk big                    # its numbers are big-endian
+    field size u32
+    field kind text 4
+    field data bytes size           # as many bytes as size says
+    field crc  u32 sum crc32 kind .. data
+end
+
+word main
+    64 strbuf_new let sb in
+        Chunk.new let c:Chunk in
+            "tEXt" c.kind!  "Sunset" c.data!
+            sb c Chunk.write 2drop            # size and crc are filled in
+            c Chunk.free
+        end
+        sb strbuf_str Chunk.parse let c:Chunk in
+            c.kind@ puts  c.data@ puts  c.size@ puti cr
+            c Chunk.free
+        end
+        sb strbuf_data 9 + 'a' c!             # a byte damaged, and one missing
+        sb strbuf_str Chunk.parse 0 == if format_error puts end
+        sb strbuf_str 5 - Chunk.parse 0 == if format_error puts end
+        sb strbuf_free
+    end
+    0
+end
+```
+
+```output
+tEXt
+Sunset
+6
+Chunk.crc at 14: the check sum is 0x6f4d7e8f, the data's 0xfa2d4fcd
+Chunk.data: needs 6 bytes at 8, 5 are left
+```
+
+Everything read is checked first: a parse never looks outside of its input, whatever the
+bytes say. `format_error` says what was wrong last in the thread, in which field and where
+(`PngFile.chunks[3].data: needs 1024 bytes at 97, 12 are left`), `format_error_at` where alone.
+
+`format NAME [big|little]` sets the byte order of the numbers (little when it is not given).
+The lines are
+
+| Line | |
+|---|---|
+| `field NAME TYPE ...` | a value, see below |
+| `pad N`, `align N` | bytes nobody reads, written as 0: N of them, or up to a multiple of N |
+| `if E ... else ... end` | fields that are there when E is not 0 |
+| `match E [1] => ... [2 3] => ... [_] => ... end` | the fields of the clause with E's value; E may be a text (`["IHDR"] =>`). Clauses may have a field of the same name and type |
+| `check E "message"` | E must not be 0 |
+
+| Type | |
+|---|---|
+| `u8` `u16` `u24` `u32` `u64`, `i8` ... `i64`, `f32`, `f64` | a number; `u16be` and `u16le` have their own byte order, `u16:Color` a kind |
+| `u16 ( ack 1 kind:Color 3 count 12 )` | its bits by names, all of them (`_` for unused ones): `NAME.ack`. The first is the highest in a big-endian number and the lowest in a little-endian one, as such formats are drawn |
+| `bytes N`, `text N`, `cstr`, `str8`, `str16`, `str32` | bytes; a text of N bytes that ends at its first 0; a text with a 0 after it; a text after its length |
+| `FORMAT` | another format, described before |
+| `TYPE N` | N numbers or formats, one after the other |
+
+| After the type | |
+|---|---|
+| `= VALUE` | always this: a number, a `const`, a text, or bytes as one number in hex (`bytes 4 = 0x7f454c46`) |
+| `sum WORD A .. B` | a check sum, `WORD [*, addr \| len] -> [* \| x]` over the bytes from the field A to B; `A ..` ends before the sum, `self` is the whole with the sum's own bytes as 0 |
+| `at N` | it is N bytes from the format's start, not here |
+| `within N` | it has N bytes, however many of them it uses |
+
+N and E are a number, the name of a field before (`flags.ack` too), `rest` for all that is
+left, or code in parentheses with those names: `bytes ( size 4 - )`. An N may also ask the
+input: `here` is its address and `left` how many bytes there are, as in
+`bytes ( here left my_length )`.
+
+**A fixed format**, whose fields all have a constant place, is used where it is: a `T` is
+the address of its bytes, and a field costs the instructions of a struct's.
+
+| Word | Effect | |
+|---|---|---|
+| `T.at` | `[*, addr \| len] -> [* \| v]` | the bytes there, checked; 0 when they are none |
+| `T.size`, `T.f.offset`, `T.f.addr`, `T.[]` | | as a struct's |
+| `T.seal` | `[* \| v] -> [*]` | its sums computed, in place |
+
+**Any other format** is read into a record. Its texts, bytes and arrays are parts of the
+input, not copied, so the input must stay as long as the record is used.
+
+| Word | Effect | |
+|---|---|---|
+| `T.parse` | `[*, addr \| len] -> [* \| v]` | 0 when they are none |
+| `T.used` | `[* \| v] -> [* \| bytes]` | how many bytes it took |
+| `T.free` | `[* \| v] -> [*]` | what `T.parse` or `T.new` made |
+
+Both have
+
+| Word | Effect | |
+|---|---|---|
+| `T.new` | `[*] -> [* \| v]` | all 0 but for the `=` fields |
+| `T.f@`, `T.f!`, `T.f.ack@`, `T.f.ack!` | `[* \| v] -> [* \| x]`, `[*, v \| x] -> [*]` | a field and a part of one; a text or bytes are an address and a length |
+| `T.f@`, `T.f.len`, `T.f[]`, `T.f@[]` | | an array: its address and count, the count, element i's address and its value |
+| `T.write` | `[*, sb \| v] -> [*, sb \| ok]` | appended to a strbuf: lengths, counts, offsets and sums are filled in; 0 when a length does not fit its field |
+| `T.len` | `[* \| v] -> [* \| bytes]` | how many bytes that is |
+| `T.show` | `[*, sb \| v] -> [* \| sb]` | `Chunk(size: 6, kind: "tEXt", ...)` |
+| `T.fields` | `[*, addr, len, fn \| ctx] -> [* \| ok]` | calls `fn [* \| f:FormatField] -> [* \| in]` for each field, of damaged bytes too as far as they can be read; 0 from fn skips what is in the field |
+
+On a `let v:T` they are the name's: `v.f@`, `x v.f!`, `i v.f[]`. A field that is not there (in an
+`if`) is 0. No index is checked.
+
+- A length that another field gives is set from the value when it is written; `size 4 -` is
+  turned around for that. Code that cannot be is computed from the fields, and must agree.
+- Arrays of formats that are not fixed are records too, each with its place in the input.
+- With `at`, elements may point at the same bytes, so hostile input can make a parse larger
+  than itself. Give the count a `check` where that matters.
+- Reading the 45 bytes of a DNS answer into its record takes 0.4 microseconds, a PNG chunk
+  as above 120 ns; by hand the chunk takes 12 ns, without a record.
+
+`libs/formats.sl` has ELF files, PNG, gzip's header, ZIP and DNS messages, and lev shows a file
+by any format ([`:hex`](../tools.md)).
 
 ## Relative pointers (`relptr.sl`)
 

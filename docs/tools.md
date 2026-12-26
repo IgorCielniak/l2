@@ -716,6 +716,29 @@ writes them at every pause), each run in a process of its own with 2 seconds and
 most (`:live limit MS MB`), ended when the text changes; no mark is kept when lev ends.
 `:live list` shows the marks, `:live off` takes them away.
 
+**Binary files.** `:hex FILE` shows a file's bytes in hex and as text, whatever its size: only
+what is shown is read, and nothing is changed. `h j k l`, `Ctrl-F`, `gg` and `G` move as in a
+text, `:hex +0x1f0` goes to a byte, and the line below the text says what numbers the bytes
+there are. `:hex FILE FORMAT` reads the file as a format described with
+[format.sl](reference/stdlib.md#binary-formats-formatsl): each field has a colour, and a line
+in a listing beside the bytes with its value. The cursor in one takes the other along; `w` and
+`b` go to the next field and the one before, `q` closes it.
+
+```
+00000000  89 50 4e 47 0d 0a 1a 0a  00 00 00 0d 49 48 44 52  |.PNG........IHDR| │magic: <89504e470d0a1a0a>
+00000010  00 00 00 02 00 00 00 01  08 02 00 00 00 7b 40 e8  |.............{@.| │chunks [3]
+00000020  dd 00 00 00 02 74 45 58  74 61 62 33 79 84 1e 00  |.....tEXtab3y...| │  [0] PngChunk
+00000030  00 00 00 49 45 4e 44 ae  42 60 82                 |...IEND.B`.|      │    size: 13
+ [hex] a.png                                                         2:11  All │ [PngFile]
+0x10  width: 2  (4 bytes at 0x10)
+```
+
+lev has `ElfFile`, `PngFile`, `GzipHead`, `ZipFile`, `DnsMessage` and their parts (`:hex FILE`
+says when a file begins like one). Any other format comes from an L2 file that is open, or
+from the one named: `:hex FILE FORMAT SOURCE.sl`; a small program is built from it to read the
+file. A damaged file is shown as far as it can be read, with what is wrong and where. At most
+20000 fields are listed.
+
 **Search and replace by structure.** `:rewrite 'dup 0 ==' '0=?'` looks for a pattern of tokens
 in the project's files, as [`l2 rewrite`](#search-and-replace-by-structure) does (or in the
 files named after it, `%` this one, or the lines of a range). The places are listed in the

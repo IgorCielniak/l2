@@ -908,3 +908,116 @@ test "defer.sl's funcs become words with defer blocks"
         "df2.sl" read-scratch t tn assert-str=
     end
 end
+
+suite "bytes"
+
+#bytes-migrated [*, name, name_len, text | text_len] -> [*, addr | len]
+# The fixture written to the scratch directory as NAME, the rule bytes run
+# on it (--write): its text then.
+word bytes-migrated
+    let na nn t tn in
+        na nn t tn write-scratch 2drop
+        scratch "--rule bytes --write " na nn str_cat gv-tool-in
+        na nn read-scratch
+    end
+end
+
+# (each line is a definition: before and after)
+test-each "c@ and c! by what they are where they stand"
+    ( "the bytes" "word f let p in p c@ 1 + p swap c! end end" "word f let p in p u8@ 1 + p swap u8! end end" )
+    ( "a let name c is set by c!, c@ is the byte" "word f let p c in p c@ c! c p c@ + end end" "word f let p c in p u8@ c! c p u8@ + end end" )
+    ( "with a kind" "word f let c:byte in 5 c! c end 5 c! end" "word f let c:byte in 5 c! c end 5 u8! end" )
+    ( "after its block it is the byte again" "word f let c in c if 1 c! end end 5 c! end" "word f let c in c if 1 c! end end 5 u8! end" )
+    ( "in a chain's condition" "word f let c in c 1 == if 2 c! elif c if 1 else 0 end if 3 c! end end 5 c! end" "word f let c in c 1 == if 2 c! elif c if 1 else 0 end if 3 c! end end 5 u8! end" )
+    ( "a with name has no c!" "word f with c in c @ 5 c! end end" "word f with c in c @ 5 u8! end end" )
+    ( "a with name in a let block" "word f let c in 1 with c in c @ 5 c! end 6 c! end end" "word f let c in 1 with c in c @ 5 u8! end 6 c! end end" )
+    ( "a loop's index has none" "word f 3 for c in c 5 c! end end" "word f 3 for c in c 5 u8! end end" )
+    ( "a loop's index in a let block" "word f let c in 3 for c in 5 c! end end end" "word f let c in 3 for c in 5 c! end end end" )
+    ( "a library's block" "word f 1 sq-each a:str c:int in 5 c! end 5 c! end" "word f 1 sq-each a:str c:int in 5 c! end 5 u8! end" )
+    ( "a pattern's name" "word f match [Circle c] => 5 c! [Square d] => d 5 c! end end" "word f match [Circle c] => 5 c! [Square d] => d 5 u8! end end" )
+    ( "a quotation sees no local" "word f let c in q( 5 c! ) q( c | c @ 5 c! ) 5 c! end end" "word f let c in q( 5 u8! ) q( c | c @ 5 u8! ) 5 c! end end" )
+    ( "a template" "word f let c in `dup c@ swap c!` emit 5 c! end end" "word f let c in `dup u8@ swap u8!` emit 5 c! end end" )
+    ( "addresses" "word f let c in &c@ &c! end end" "word f let c in &u8@ &u8! end end" )
+    ( "fields and parts of names" "word f let p in p.c@ p.c! p S.c@ abc@ c@@ $c! end end" "word f let p in p.c@ p.c! p S.c@ abc@ c@@ $c! end end" )
+    ( "an :asm body" ":asm f [* | p:rax] -> [*] { mov al, 1 ; c@ it's c!\n} ;\nword g c@ end" ":asm f [* | p:rax] -> [*] { mov al, 1 ; c@ it's c!\n} ;\nword g u8@ end" )
+    ( "a string with code" "word f \"word g let c in 5 c! end 5 c! end\\nc@\" end" "word f \"word g let c in 5 c! end 5 u8! end\\nu8@\" end" )
+    ( "a string in a string" "word f \"a \\\"c@\\\"\\nc!\" end" "word f \"a \\\"u8@\\\"\\nu8!\" end" )
+    ( "comments" "# `c@`, c! and abc@: don't.\nword f c@ end" "# `u8@`, u8! and abc@: don't.\nword f u8@ end" )
+    ( "comments stay in their column" "word f\n    c@          # one\n    c@ c@ c@    # two\n    1           # three\nend" "word f\n    u8@         # one\n    u8@ u8@ u8@ # two\n    1           # three\nend" )
+    ( "names that are block words elsewhere" "word f let test c in test if 1 c! end end 5 c! end" "word f let test c in test if 1 c! end end 5 u8! end" )
+    let what whatn t tn want wantn in
+        t tn "\n" str_cat let t tn in
+            "b.sl" t tn bytes-migrated want wantn "\n" str_cat assert-str=
+            code 0 assert=
+            # (a second run changes nothing)
+            scratch "--rule bytes --write b.sl" gv-tool-in
+            code 0 assert=
+            out "l2migrate: nothing to change in 1 file\n" assert-str=
+        end
+    end
+end
+
+test-each "what the rule bytes leaves"
+    ( "a c! of the file's own" ":asm c! { ret } ;\nword f 5 c! \"c!\" drop end\n" 0 "" )
+    ( "a c@ of the file's own" "# c@ is this\nword c@ @ 255 band end\nword f c@ end\n" 0 "" )
+    ( "a global c" "import gvars.sl\nglobal c\nword f 5 c! end\n" 0 "" )
+    ( "a piece of code whose c is named elsewhere" "word f \"c 1 + c!\" end\n" 2 "b.sl:1:15: bytes: undecided: `c!` left as it is: a c is used here that is named elsewhere" )
+    ( "blocks that do not add up" "word f let c in 5 c! end\n\nword g 1 end\n" 2 "b.sl:1:19: bytes: undecided: `c!` left as it is: the blocks of this definition do not add up" )
+    ( "a comment where c is a local" "word f let c in # see c!\nc end end\n" 2 "b.sl:1:23: bytes: undecided: `c!` in a comment left as it is" )
+    let what whatn t tn status said saidn in
+        "b.sl" t tn bytes-migrated t tn assert-str=
+        code status assert=
+        out said saidn assert-contains
+    end
+end
+
+test "a c! that sets a local where a byte store was meant is said"
+    "import stdlib.sl
+
+#fill [*, to:ptr | n:int] -> [*]
+word fill
+    let to n in
+        n for i in
+            i 2 % let c in
+                to i + 'a' c + c!
+            end
+        end
+    end
+end
+
+#count [* | n:int] -> [* | n:int]
+word count let c in c 1 + c! c end end
+
+word main 8 alloc 8 fill 1 count puti cr 0 end
+" let t tn in
+        "b.sl" t tn write-scratch 2drop
+        scratch "--rule bytes --write b.sl --l2s " l2s-path str_cat gv-tool-in
+        "b.sl" read-scratch t tn assert-str=
+        code 2 assert=
+        out "b.sl:8:32: bytes: undecided: `c!` sets the local c here, and the stack adds up only with a byte store" assert-contains
+        out "b.sl:15" assert-not-contains
+        # (the file it asked with is gone)
+        scratch listdir let dl in
+            dl dl_len upto dl swap dl_name ".l2migrate-" starts_with? assert-false end
+            dl dl_free
+        end
+    end
+end
+
+test "Markdown and other files"
+    "m.md" "`c!` writes, c@ reads.\n\n```l2\nword f let c in 5 c! p c@ end 5 c! end   # c@\n```\n\n```c\nl2_eval(\"p c@\");\n```\n" bytes-migrated
+    "`u8!` writes, u8@ reads.\n\n```l2\nword f let c in 5 c! p u8@ end 5 u8! end # u8@\n```\n\n```c\nl2_eval(\"p u8@\");\n```\n" assert-str=
+    code 0 assert=
+    "e.c" "l2_eval(\"word w let c in 1 c! end end p c@ 5 swap c!\"); /* a c@d */\n" bytes-migrated
+    "l2_eval(\"word w let c in 1 c! end end p u8@ 5 swap u8!\"); /* a c@d */\n" assert-str=
+    # (a directory: its .sl and .md files)
+    "d" scratch-path mkdir_p drop
+    "d/a.sl" "word f c@ end\n" write-scratch 2drop
+    "d/a.md" "`c@`\n" write-scratch 2drop
+    "d/a.c" "\"c@\"\n" write-scratch 2drop
+    scratch "--rule bytes d" gv-tool-in
+    code 1 assert=
+    out "d/a.md:1:2: bytes: c@ -> u8@" assert-contains
+    out "d/a.sl:1:8: bytes: c@ -> u8@" assert-contains
+    out "d/a.c" assert-not-contains
+end

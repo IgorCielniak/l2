@@ -33,6 +33,7 @@ compiler):
 | `l2 stack-depth [OPTIONS] [FILE [WORD]]` | how much of its three stacks a program takes ([below](#how-deep-the-stacks-go)) |
 | `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
 | `l2 bisect GOOD [BAD] -- COMMAND` | the commit that broke a command or made a program slower ([below](#the-commit-that-broke-it)) |
+| `l2 migrate --rule NAME PATH...` | source written anew for a change of the language (below) |
 | `l2 extract --repeated FILE [N NAME]` | the code that is in FILE several times; number N of it made a word, and the program shown to do the same (below) |
 | `l2 find EXAMPLE [FILE]` | the words that do what an example says: `l2 find '3 4 -> 7'`; see [Finding a word by an example](reference/find.md) |
 | `l2 find PATTERN [FILE\|DIR]...`, `l2 rewrite PATTERN REPLACEMENT [FILE\|DIR]...` | search, and search and replace, by structure ([below](#search-and-replace-by-structure)) |
@@ -385,8 +386,34 @@ there are places, 1 when there are none, 2 for an error, as `grep` does. In lev 
 Two others change code by its tokens. The [rewrite rules](reference/compile_time_api.md#rewrites)
 of compile-time code work while a program compiles, each time, and leave its source as it is;
 their patterns are lists of tokens with the same kinds of holes (`$x:int`; `$*x` for several
-tokens, which need not be whole nodes). `build/l2migrate` (`tools/migrate.sl`) has the changes the
+tokens, which need not be whole nodes). `l2 migrate` (`tools/migrate.sl`) has the changes the
 language itself made necessary, each a rule written in L2, for what a pattern cannot decide.
+
+### `c@` and `c!` are `u8@` and `u8!`
+
+The words that read and write a byte are called `u8@` and `u8!`, as `u16@` and `u32@` are. The old
+names were a trap: in a block with a local `c`, `c!` sets the local and writes no byte.
+
+```sh
+l2 migrate --rule bytes .            # each change, FILE:LINE:COLUMN; nothing is written
+l2 migrate --rule bytes --diff .     # as a diff
+l2 migrate --rule bytes --write .    # written
+```
+
+A directory stands for its `.sl` and `.md` files; any other file with L2 in it (a C program that
+calls `l2_eval`, an editor's file) is named itself.
+
+- `c@` is always the byte. `c!` stays where a local `c` is in scope: a `let` block's, one before a
+  library block's `in` (`sq-each name:str c:int in`), one in a pattern (`[Circle c] =>`). A `with`
+  block's `c` and a `for` loop's index have no `c!`, so there it is the byte too.
+- Strings with L2 code are read as code, and comments, Markdown text and code blocks change too.
+  The text of an `:asm` body stays. So do the names in a file that defines `c@` or `c!` itself.
+- The layout stays, and comments below each other stay in their column.
+- A `c!` that sets a local, where the compiler has fewer warnings with a byte store in its place, is
+  listed: it is a mistake that was there before.
+- What cannot be decided is listed and left: a `c!` in a piece of code whose `c` is named elsewhere.
+- A second run changes nothing. The exit status is 0 when there is nothing to do, 1 when something
+  would change, 2 when something is listed for you to decide.
 
 ## The REPL
 

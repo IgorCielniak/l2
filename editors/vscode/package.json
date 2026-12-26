@@ -1,7 +1,7 @@
 {
   "name": "l2",
   "displayName": "L2",
-  "description": "L2 language support: highlighting, indentation, snippets and the L2 language server (l2 lsp)",
+  "description": "L2 language support: highlighting, indentation, snippets, the L2 language server (l2 lsp) and debugger (l2 db)",
   "version": "0.1.0",
   "publisher": "l2-lang",
   "license": "Apache-2.0",
@@ -15,12 +15,14 @@
   },
   "categories": [
     "Programming Languages",
+    "Debuggers",
     "Snippets",
     "Formatters"
   ],
   "main": "./extension.js",
   "activationEvents": [
-    "onLanguage:l2"
+    "onLanguage:l2",
+    "onDebug"
   ],
   "contributes": {
     "languages": [
@@ -53,13 +55,173 @@
         "path": "./snippets/l2.json"
       }
     ],
+    "breakpoints": [
+      {
+        "language": "l2"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "l2",
+        "label": "L2",
+        "languages": [
+          "l2"
+        ],
+        "variables": {
+          "pickProcess": "l2.pickProcess"
+        },
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The file to debug, a .sl one (it is built first) or a program built with --debug; or a project's directory."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "Arguments of the program."
+              },
+              "cwd": {
+                "type": "string",
+                "description": "The program's working directory.",
+                "default": "${workspaceFolder}"
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": "Environment variables of the program (null: without it)."
+              },
+              "buildArgs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "More options for the compiler, when it is built."
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "default": false,
+                "description": "Stop at the start of main."
+              },
+              "record": {
+                "type": "boolean",
+                "default": false,
+                "description": "Record the program from its start, so that it can go backwards."
+              },
+              "console": {
+                "type": "string",
+                "enum": [
+                  "internalConsole",
+                  "integratedTerminal",
+                  "externalTerminal"
+                ],
+                "default": "internalConsole",
+                "description": "Where the program's input and output are. The debug console has no input: use a terminal for a program that reads or draws."
+              }
+            }
+          },
+          "attach": {
+            "properties": {
+              "pid": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "default": "${command:pickProcess}",
+                "description": "The running program's process id."
+              },
+              "core": {
+                "type": "string",
+                "description": "A core file to open, in place of a running program."
+              },
+              "program": {
+                "type": "string",
+                "description": "The program (with core: when the core file does not say it)."
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "default": false,
+                "description": "Stop the program when attached to."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "l2",
+            "request": "launch",
+            "name": "L2: this file",
+            "program": "${file}",
+            "cwd": "${workspaceFolder}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "L2: Launch",
+            "description": "Build and debug a file",
+            "body": {
+              "type": "l2",
+              "request": "launch",
+              "name": "${1:L2: this file}",
+              "program": "^\"\\${file}\"",
+              "cwd": "^\"\\${workspaceFolder}\""
+            }
+          },
+          {
+            "label": "L2: Launch, recorded",
+            "description": "Debug a file, backwards too",
+            "body": {
+              "type": "l2",
+              "request": "launch",
+              "name": "${1:L2: this file, recorded}",
+              "program": "^\"\\${file}\"",
+              "cwd": "^\"\\${workspaceFolder}\"",
+              "record": true
+            }
+          },
+          {
+            "label": "L2: Attach",
+            "description": "Debug a program that runs",
+            "body": {
+              "type": "l2",
+              "request": "attach",
+              "name": "${1:L2: attach}",
+              "pid": "^\"\\${command:pickProcess}\""
+            }
+          },
+          {
+            "label": "L2: Core file",
+            "description": "Look at a program that crashed",
+            "body": {
+              "type": "l2",
+              "request": "attach",
+              "name": "${1:L2: core file}",
+              "core": "^\"\\${workspaceFolder}/${2:core}\""
+            }
+          }
+        ]
+      }
+    ],
     "configuration": {
       "title": "L2",
       "properties": {
         "l2.serverCommand": {
           "type": "string",
           "default": "l2",
-          "description": "The l2 command (a path, or a name on the PATH); the extension runs it with l2.serverArgs as the language server."
+          "description": "The l2 command (a path, or a name on the PATH); the extension runs it with l2.serverArgs as the language server, and with db --dap as the debugger."
         },
         "l2.serverArgs": {
           "type": "array",

@@ -6,6 +6,8 @@
 #   l2db --core FILE [PROGRAM]    a program that crashed, from its core file (l2db_core.sl)
 #   l2db --trace WORD... -- PROGRAM [ARGS]
 #                                 every call of a word, without a stop (l2 trace; l2db_trace.sl)
+#   l2db --dap [L2]               for an editor: the Debug Adapter Protocol on stdin and stdout
+#                                 (l2 db --dap; l2db_dap.sl)
 #
 # Every thread stops when one does, and all go on together; step, next and
 # finish follow one thread.  A program attached to goes on when l2db ends,
@@ -237,6 +239,7 @@ global g_events
 global g_sigfd                  # SIGCHLD's, and with attach SIGINT's
 global g_intfd
 global g_steps                  # instructions stepped (the input is looked at now and then)
+global g_moves                  # another number each time the program went on
 global g_ctl_stop               # the program was asked to stop,
 global g_ctl_pause              # to stop it (not only for the commands that wait)
 global g_ran                    # the command ran the program
@@ -331,6 +334,7 @@ end
 import ./l2db_record.sl
 import ./l2db_trace.sl
 import ./l2db_core.sl
+import ./l2db_dap.sl
 
 #thr-count [*] -> [* | n]
 word thr-count g_thrs @ da_len end
@@ -355,6 +359,7 @@ word thr-new
         id t.tid! 1 g_thr_n+! g_thr_n @ t.num!
         0 t.run! 0 t.sig! -1 t.pend! 0 t.at! 0 t.held!
         g_thrs @ t da_push g_thrs!
+        g_dap @ if "started" t.num@ dap-thread-event end
         t
     end
 end
@@ -364,6 +369,7 @@ end
 word thr-drop
     let t in
         thr-count for i in i thr-at t == if g_thrs @ i da_remove 2drop break end end
+        g_dap @ if "exited" t Thr.num@ dap-thread-event end
         t hfree
     end
 end
@@ -862,23 +868,35 @@ word program-moved
     end
 end
 
-#start [*] -> [* | ok]
-# Starts the program, stopped at its first instruction.
-word start
-    end-it
+#forked [*] -> [*, w | pid]
+# A process that is to be the program: it goes on once a byte is written to w
+# (it is traced by then).  A pid below 0: none could be made, said.
+word forked
     open_pipe fork
     let r w pid in
         pid 0 == if
             # (what --control blocks and ignores is l2db's own)
             g_ctl @ if SIGCHLD sig_unblock ignore SIGPIPE signal_default ignore end SIGINT signal_default ignore
-            # (once it is traced)
+            g_dap @ if dap-child end
             w close ignore
             r g_cell @ 1 read 1 != if 127 exit end
             g_prog @ cmd_exec ignore
             "l2db: cannot run the program" eputs 127 exit
         end
         r close ignore
-        pid 0 < if w close ignore "l2db: fork failed" say 0 ret end
+        g_dap @ if dap-parent end
+        pid 0 < if "l2db: fork failed" say end
+        w pid
+    end
+end
+
+#start [*] -> [* | ok]
+# Starts the program, stopped at its first instruction.
+word start
+    end-it
+    g_dap_term @ if dap-terminal else forked end
+    let w pid in
+        pid 0 < if w close ignore 0 ret end
         pid g_pid! pid g_tid! pid g_said!
         PT_SEIZE pid 0 PT_OPTIONS PT_O_EXITKILL bor pt
         0 < if "l2db: the program cannot be traced" say w close ignore pid 0 waitpid ignore drop it-is-gone 0 ret end
@@ -1177,9 +1195,13 @@ word cond-of
 end
 
 #cond-holds? [* | i] -> [* | flag]
-# The program, at breakpoint i, is to stop: its condition is not 0 (one
-# that cannot be computed stops, and it is said why).
-word cond-holds?
+# The program, at breakpoint i, is to stop.
+word cond-holds? dup cond-true? if g_dap @ if dap-stops? else drop 1 end else drop 0 end end
+
+#cond-true? [* | i] -> [* | flag]
+# The breakpoint's condition is not 0 (one that cannot be computed stops the
+# program too, and it is said why).
+word cond-true?
     let i in
         i bp-num cond-of
         let a n in
@@ -1188,6 +1210,7 @@ word cond-holds?
             a n eval-cell
             let v ok in
                 ok if v 0 != ret end
+                g_dap @ if dap-bad-condition 1 ret end
                 "the condition of breakpoint " put i bp-num say-int ": " put g_why_not @ strbuf_str say
                 1
             end
@@ -1473,7 +1496,7 @@ end
 # One instruction, of the thread looked at.  Where it may wait the others
 # go on meanwhile.
 word step-insn
-    0 g_hide! frames-old
+    0 g_hide! frames-old 1 g_moves+!
     rc-on? if rc-step-insn ret end
     g_tid @
     let id in
@@ -1537,7 +1560,7 @@ end
 word go
     rc-on? if rc-go ret end
     begin
-        0 g_hide! frames-old
+        0 g_hide! frames-old 1 g_moves+!
         g_ctl @ if ctl-later end
         # (asked to stop as a breakpoint not for it was come to)
         g_ctl_pause @ if 0 g_ctl_pause! "pause" reason Stop.signal ret end
@@ -2775,6 +2798,32 @@ word spec-places
     end
 end
 
+#bps-make [*, cond | cond_len] -> [* | number]
+# A breakpoint at the places in g_places ("": without a condition).
+word bps-make
+    let ca cn in
+        1 g_bpn+!
+        cn if g_conds @ g_bpn @ da_push ca cn str_copy let xa xn in xa da_push xn da_push end g_conds! end
+        g_places @ da_len 2 / upto
+            2 * let k in g_places @ k da_get g_bpn @ g_places @ k 1 + da_get bp-add end
+        end
+        g_bpn @
+    end
+end
+
+#bps-drop [* | number] -> [* | dropped]
+# The breakpoint of that number removed, wherever it is.
+word bps-drop
+    let n in
+        0
+        bp-count
+        while dup 0 > do
+            1 - dup bp-num n == if dup bp-remove nip 1 swap end
+        end
+        drop
+    end
+end
+
 #cmd-break [*, addr | len] -> [*]
 word cmd-break
     2dup trim nip 0 == if 2drop "break WORD, break FILE:LINE or break LINE, and if CONDITION" say ret end
@@ -2786,11 +2835,7 @@ word cmd-break
     end
     let a n ca cn in
         g_places @ da_len 0 == if "no code for " put a n say ret end
-        1 g_bpn+! g_bpn @ g_new_bp!
-        cn if g_conds @ g_bpn @ da_push ca cn str_copy let xa xn in xa da_push xn da_push end g_conds! end
-        g_places @ da_len 2 / upto
-            2 * let k in g_places @ k da_get g_bpn @ g_places @ k 1 + da_get bp-add end
-        end
+        ca cn bps-make g_new_bp!
         g_places @ 0 da_get g_places @ 1 da_get
         let addr h in
             "Breakpoint " put g_bpn @ say-int " at " put addr say-hex ": " put
@@ -2812,13 +2857,7 @@ word cmd-delete
     dup 0 == if 2drop g_bps @ da_clear g_bps! "all breakpoints deleted" say ret end
     parse_int not if drop "delete N (info lists them)" say ret end
     let n in
-        0
-        bp-count
-        while dup 0 > do
-            1 - dup bp-num n == if dup bp-remove nip 1 swap end
-        end
-        drop
-        if ret end
+        n bps-drop if ret end
         "no breakpoint " put n say-int "" say
     end
 end
@@ -3104,6 +3143,12 @@ word ctl-open
             a c + 1 + n c - 1 - parse_int not if drop 0 ret end g_out!
         end
     end
+    ctl-start 1
+end
+
+#ctl-start [*] -> [*]
+# The commands come on g_in, the answers go to g_out.
+word ctl-start
     256 strbuf_new g_inbuf! strlist_new g_later!
     # (the program does not get them)
     g_in @ F_SETFD FD_CLOEXEC syscall.fcntl drop g_out @ F_SETFD FD_CLOEXEC syscall.fcntl drop
@@ -3113,7 +3158,6 @@ word ctl-open
     g_poll @ g_in @ POLLIN 0 poller_add ignore
     g_poll @ g_sigfd @ POLLIN 1 poller_add ignore
     1 g_ctl!
-    1
 end
 
 #ctl-gone [*] -> [*]
@@ -3132,7 +3176,7 @@ word ctl-send
 end
 
 #ctl-started [*] -> [*]
-word ctl-started json_new_object "running" g_pid @ json_new_int json_set ctl-send end
+word ctl-started g_dap @ if dap-started ret end json_new_object "running" g_pid @ json_new_int json_set ctl-send end
 
 #place-json [*, address | hide] -> [* | node]
 # {word, file, line} (no file and line where there is no line).
@@ -3333,6 +3377,7 @@ end
 #ctl-while [*] -> [*]
 # The commands that came while the program runs.
 word ctl-while
+    g_dap @ if dap-while ret end
     begin
         ctl-line not if 2drop ret end
         let a n in
@@ -3356,11 +3401,12 @@ end
 
 #ctl-look [*] -> [*]
 # The input looked at, not waited for.
-word ctl-look g_in @ POLLIN 0 wait_fd 0 > if ctl-read ctl-while end end
+word ctl-look g_dap @ if dap-while end g_in @ POLLIN 0 wait_fd 0 > if ctl-read ctl-while end end
 
 #ctl-later [*] -> [*]
 # The commands that waited for the program to stop.
 word ctl-later
+    g_dap @ if dap-later ret end
     begin
         g_later @ strlist_len 0 == if ret end
         g_later @ 0 strlist_get str_copy
@@ -3383,6 +3429,8 @@ word wait-polled
             g_events @ i poll_event nip match
                 [0] => ctl-read ctl-while
                 [1] => begin g_sigfd @ signalfd_read 0 <= if break end again
+                [4] => 0 dap-output
+                [5] => 1 dap-output
                 [_] =>
                     # (SIGINT is taken; the others end l2db once the int3s are out)
                     begin g_intfd @ signalfd_read 0 <= if break end again
@@ -3462,6 +3510,7 @@ word usage
        l2db --ct [--control IN,OUT] COMPILER [OPTIONS] FILE.sl
        l2db --attach PID
        l2db --core FILE [PROGRAM]
+       l2db --dap [L2]
        l2db --trace [OPTIONS] WORD... [--attach PID | -- PROGRAM [ARGS]]
 A debugger for L2 programs (built with --debug for source lines); help at
 its prompt lists the commands.  --ct: the compile-time code the compiler
@@ -3494,6 +3543,7 @@ end
 word main
     argc 2 < if usage eputs 2 ret end
     1 arg "--ct" streq if 2 c-main ret end
+    1 arg "--dap-run" streq if dap-run-here ret end
     16 da_new g_conds! 64 da_new g_frames! strlist_new g_watches! 256 strbuf_new g_text! 64 strbuf_new g_why_not!
     64 strbuf_new g_lits! 64 da_new g_ev! show-start
     # (first: how many arguments are before the program)
@@ -3501,6 +3551,7 @@ word main
     216 alloc g_regs! 216 alloc g_regs2! 8 alloc g_cell! 1040 alloc g_sigs!
     getcwd g_cwdn! g_cwd!
     1 arg "--trace" streq if 2 tr-main ret end
+    1 arg "--dap" streq if dap-main ret end
     1
     1 arg "--control" streq argc 2 > and if
         drop 2 arg ctl-open not if usage eputs 2 ret end

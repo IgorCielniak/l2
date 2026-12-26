@@ -1085,8 +1085,49 @@ test "VS Code: the manifest"
             contributes "commands" json_get
             dup 0 == if drop 0 else "command" "l2.restartServer" find-by end
             0 assert!=
+            contributes "breakpoints" jget "language" "l2" find-by 0 assert!=
+            manifest "activationEvents" jget "onDebug" array-has? assert-true
+            contributes "debuggers" jget "type" "l2" find-by
+            let d in
+                d "configurationAttributes" jget "launch" jget "properties" jget "program" jget drop
+                d "initialConfigurations" jget "request" "launch" find-by "program" jstr "${file}" assert-str=
+            end
         end
     end
+end
+
+# The extension with a stand-in for VS Code: what F5 gives without a
+# launch.json, what is started for it, and the list of processes.
+test "VS Code: the debugger"
+    "node" need
+    "node" cmd_new "-e" cmd_arg "
+const Module = require('module'), load = Module._load, got = {};
+class Client { constructor() {} async start() {} async stop() {} dispose() {} }
+const settings = { get: (k, d) => k === 'serverCommand' ? '/opt/l2' : d };
+const any = () => ({ dispose() {} });
+const vscode = {
+  workspace: { getConfiguration: () => settings, onDidChangeConfiguration: any },
+  window: {
+    createOutputChannel: any, activeTextEditor: { document: { languageId: 'l2', fileName: '/w/a.sl' } },
+    showQuickPick: async (l) => l.find((i) => i.description === String(process.pid)),
+  },
+  commands: { registerCommand: (n, f) => { got[n] = f; } },
+  debug: {
+    registerDebugConfigurationProvider: (t, p) => { got.provider = p; },
+    registerDebugAdapterDescriptorFactory: (t, f) => { got.factory = f; },
+  },
+  DebugAdapterExecutable: class { constructor(c, a) { this.line = [c, ...a].join(' '); } },
+};
+Module._load = (n, ...r) => n === 'vscode' ? vscode : n === './client' ? { Client } : load(n, ...r);
+require(process.argv[1]).activate({ subscriptions: [] }).then(async () => {
+  const c = got.provider.resolveDebugConfiguration(undefined, {});
+  console.log(c.type, c.request, c.program, c.cwd);
+  console.log(got.provider.resolveDebugConfiguration({ uri: { fsPath: '/w' } }, { type: 'l2', request: 'launch', program: 'b' }).cwd);
+  console.log(got.factory.createDebugAdapterDescriptor().line);
+  console.log(await got['l2.pickProcess']() === String(process.pid));
+});
+" cmd_arg "extension.js" vscode-path cmd_arg run ok
+    out "l2 launch /w/a.sl /w\n/w\n/opt/l2 db --dap\ntrue\n" assert-str=
 end
 
 test "VS Code: no node_modules in the tree"
@@ -1386,6 +1427,7 @@ const vscode = {
   CompletionItem: made('label', 'kind'), CompletionList: made('items', 'isIncomplete'), SnippetString: made('value'),
   Uri: { parse: (s) => ({ scheme: s.split(':')[0], toString: () => s }) },
   commands: { registerCommand: (name, run) => { commands[name] = run; return { dispose() {} }; } },
+  debug: { registerDebugConfigurationProvider: () => ({ dispose() {} }), registerDebugAdapterDescriptorFactory: () => ({ dispose() {} }) },
   window: {
     createOutputChannel: () => ({ append() {}, appendLine() {}, dispose() {} }),
     showErrorMessage: (text) => console.log('error: ' + text),

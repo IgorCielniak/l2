@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 db --dap`: the debugger in an editor, by the Debug Adapter Protocol: VS Code (F5 in a `.sl` file, after `l2 editor vscode`), Neovim (nvim-dap), Emacs (dape, dap-mode). Breakpoints with conditions, hit counts and log points, values that open and can be changed, threads, errors, attaching, core files, and going back. See "In an editor" in `docs/tools.md`.
+- `lsp_frame_find`, `lsp_frame` in `libs/lsp.sl`: the framing of messages (`Content-Length`) for other protocols that have it.
+- Fixed: `rnext` in l2db, from the first line of a word, went into the call before it and not back to the caller's line.
 - `l2 db --core FILE [PROGRAM]`: a program that crashed, from its core file: the signal and the address, the place, the stacks, locals, memory and all threads; `run` starts it anew with the arguments it had. `gcore [FILE]` in l2db writes a core file of a stopped program. See `docs/tools.md`.
 - `l2db`: `x` says that an address cannot be read; it showed 0.
 - `l2 trace WORD... [-- FILE [ARGS]]`: every call of a word while the program runs, with its inputs and results by the names and kinds of its effect comment, calls inside others indented, throws, and the time each took. `--if EXPR`, `--failed`, `--first N`, `--summary`, and `--attach PID` for a program that runs. The plugin `-p trace=WORD,...` keeps the words out of line. See `docs/tools.md`.

@@ -33,6 +33,36 @@ word sh-in-root
     end
 end
 
+#with-dpkg [*] -> [*]
+# The Debian package installed by dpkg itself, upgraded to a newer one and
+# removed, in a root of its own in the scratch directory.  (As root of a user
+# namespace, which needs no right; tools/try_packages.sh tries it, and Arch's, in
+# a whole system.)
+word with-dpkg
+    "dpkg" have? not if ret end
+    "test $(id -u) = 0 || unshare -Ur true" sh code 0 != if ret end
+    "dpkg.sh" "export PATH=$PATH:/usr/sbin:/sbin LC_ALL=C
+mkdir -p r/var/lib/dpkg/updates r/var/lib/dpkg/info && touch -a r/var/lib/dpkg/status
+as=; [ $(id -u) = 0 ] || as='unshare -Ur'
+$as dpkg --root=$PWD/r --log=/dev/null --force-depends \"$@\"
+" write-scratch 2drop
+    "sh dpkg.sh -i pkg/l2_*.deb && sh dpkg.sh -V l2 && r/usr/lib/l2/l2 version && r/usr/bin/../lib/l2/l2s --version" sh-ok
+    out "Setting up l2 (0.r" assert-contains out "unknown" assert-not-contains
+    # (no directory of the machine it was made on)
+    "! grep -rlF '" "" root-path str_cat "' r/usr" str_cat sh-ok
+    "test -f r/usr/lib/l2/docs/philosophy.md && test -f r/usr/share/man/man1/l2.1.gz && test -L r/usr/bin/l2" sh-ok
+    # (a commit later, with a file more and one less)
+    "dpkg -x pkg/l2_*.deb newer && rm newer/usr/lib/l2/docs/philosophy.md && rm -r newer/usr/share/doc/l2 && echo new > newer/usr/lib/l2/docs/new-file
+old=$(dpkg-deb -f pkg/l2_*.deb Version); n=${old#0.r}; new=0.r$((${n%%.*} + 1)).g000000000000
+dpkg --compare-versions $new gt $old && '" "build/l2package" root-path str_cat
+    "' deb newer $new 0000000000000000000000000000000000000000 1800000000 'A Tester <a@b.example>' newer.deb
+sh dpkg.sh -i newer.deb && sh dpkg.sh -V l2 && test -f r/usr/lib/l2/docs/new-file && test ! -e r/usr/lib/l2/docs/philosophy.md" str_cat sh-ok
+    out "Unpacking l2 (0.r" assert-contains out ".g000000000000) over (0.r" assert-contains
+    # (nothing is left but dpkg's own)
+    "sh dpkg.sh -P l2 && find r -mindepth 1 ! -path 'r/var*'" sh-ok
+    out "Removing l2 (" assert-contains out "\nr/" assert-not-contains
+end
+
 #packages [*] -> [*]
 # deb and arch (in the one test of this file: they use build/install too).
 word packages
@@ -55,10 +85,13 @@ word packages
             "dpkg-deb -f pkg/l2_*.deb Package Architecture && dpkg-deb -c pkg/l2_*.deb | wc -l" sh-ok
             out "Package: l2\nArchitecture: amd64\n" assert-starts-with
         end
+        with-dpkg
     end
     "bash" have? "tar" have? and if
         "bash -c 'cd pkg/arch && . ./PKGBUILD && echo \"${sha256sums[0]}  ${source[0]}\" | sha256sum -c && echo $pkgname $arch && tar tzf \"${source[0]}\" | grep -c \"^l2-$pkgver/build.sh$\" && declare -F build package'" sh-ok
         out ": OK\nl2 x86_64\n1\nbuild\npackage\n" assert-ends-with
+        # (makepkg takes the static libraries out unless told not to)
+        "bash -c '. pkg/arch/PKGBUILD && echo \"${options[*]}\"'" sh-ok out " staticlibs" assert-contains
         "L2_TEST_MAKEPKG" getenv nip nip if
             "bash -ec 'export HOME=$PWD; cd pkg/arch; . ./PKGBUILD; srcdir=$PWD/src pkgdir=$PWD/pkg; mkdir src; tar xzf \"${source[0]}\" -C src; (cd src; build); (cd src; package); cd ../..; unset L2_COMPILER; export L2_ROOT=$PWD/pkg/arch/pkg/usr/lib/l2; pkg/arch/pkg/usr/lib/l2/l2 run ev.sl; cat pkg/arch/pkg/usr/lib/l2/INSTALL; ls pkg/arch/pkg/usr/share/licenses/l2; pkg/arch/pkg/usr/lib/l2/l2 version'" sh-ok
             out "42\nby pacman\n" assert-contains out "LICENSE\nl2 " assert-contains out "unknown" assert-not-contains

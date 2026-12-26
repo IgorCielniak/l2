@@ -42,7 +42,7 @@ compile-only
 word frontend-parse
   ct-tokenizer-run calc-strip-header
   list-new swap
-  dup list-length for
+  dup list-length for i in
     dup i list-get rot swap calc-emit swap
   end
   drop

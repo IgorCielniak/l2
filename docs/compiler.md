@@ -550,22 +550,27 @@ library then brings.
   (`$L2_CACHE_DIR/l2s` when that is set), valid while the options, the compiler and
   every file the compile read are the same, and the environment variables its compile-time
   code asked `getenv` for (`-v 1` reports a hit)
-- **Image of the imports**: when only the program's own file changed, its imports are not
-  read again. `l2s` goes on from its memory after the last `import`, or after the last
-  `import` before the first definition when something between them was edited. The program
-  and the messages are those of a full compile
+- **Image of the program's start**: when a file of the program was edited, what comes
+  before the edit is not read again. `l2s` goes on from its memory at one of two places:
+  after the imports the program's file starts with, or just before the form that was edited
+  last (a definition, or the `import` that reads the edited file). So the second edit at a
+  place is compiled faster than the first. The program and the messages are those of a
+  full compile
 - **Incremental steps**: the `.asm` is rewritten only when its text changes, and the
   assembler and the linker run only when their inputs changed
 
 Use `--no-cache` to skip the build cache (but keep the incremental steps). Use `--force`
 to rebuild from scratch.
 
-An image is written by a process of its own, after the second compile with the same
-imports, when these are 200 KB of text or more. It takes 15 to 30 MB in the cache's
-directory; all images together take at most half of what the cache may hold
+An image is written by a process of its own, after the second compile of a program, when
+200 KB of text or more come before the place, and 100 KB more than before the other one.
+Only the contents of the files count: one that is written again with the text it had
+changes nothing. An image takes 15 to 30 MB in the cache's directory, 110 for a program as
+large as lev; all images together take at most half of what the cache may hold
 (`L2_CACHE_MAX_MB`, 512 when not set, 0 for no limit), and those used longest ago go first. There is none
-for a compile that reports warnings before its last `import`, nor when compile-time code
-there looks at the text that follows. The variable `L2_PREFIX_IMAGE` changes it: `off` uses
+for a compile that reports warnings before the place, nor when compile-time code there
+looks at the text that follows (`ct-parser-remaining`, say; `ct-parser-inject-end` does
+not), nor for a file with `define`, `ifdef` and the like. The variable `L2_PREFIX_IMAGE` changes it: `off` uses
 and writes no images, `check` compiles from nothing too and stops with an error if the
 assembly is another, `wait` has `l2s` end after the image is written.
 

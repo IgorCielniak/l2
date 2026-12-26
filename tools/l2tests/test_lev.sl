@@ -1306,6 +1306,13 @@ test "scripting: a script's modes, keys"
     0 __lev_init!
 end
 
+test "an L2 file: :rename of a global from its NAME@"
+    "g.sl" "import stdlib.sl\nimport gvars.sl\nglobal total\nword main 1 total! total@ puti total @ drop 0 end\n"
+    "4Gf@:rename sum@\r:w\r" "16x80" lev
+    last-row "\"g.sl\"" assert-contains
+    "g.sl" read-scratch "global sum\nword main 1 sum! sum@ puti sum @ drop 0 end" assert-contains
+end
+
 test "an L2 file: :rename"
     # (the word at the cursor, in the L2 buffers open: its uses, &NAME, its
     # definition and its effect comment; one change for u)

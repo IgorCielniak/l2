@@ -809,7 +809,7 @@ const SLOTS 4
 global calls
 
 #bump [*] -> [*]
-word bump calls @ 1 + calls! end
+word bump calls@ 1 + calls! end
 
 word main
     SLOTS cells alloc let a in
@@ -819,7 +819,7 @@ word main
         a SLOTS cells free
     end
     bump bump
-    calls @ puti cr
+    calls@ puti cr
     0
 end
 ```
@@ -830,8 +830,8 @@ end
 ```
 
 `cells` turns a count of cells into bytes, 8 each. `const` gives a number a name.
-`global` makes a variable for the whole program; its name pushes its address, so
-`calls @` reads it, and `calls!` writes it. Names of constants and globals follow the
+`global` makes a variable for the whole program: `calls@` reads it, and `calls!` writes
+it. Its name alone pushes its address, so `calls @` reads it too. Names of constants and globals follow the
 rule for locals: letters, digits and `_`.
 
 `!` takes the address first and the value on top. The other way round is the most

@@ -911,8 +911,8 @@ end
 ```
 
 `balance`, `history` and `bad-lines` are globals (`import gvars.sl`).
-`global balance` defines `balance` (its address), `balance!` (store) and
-`balance+!` (add). The `continue` inside the `let` leaves the block and starts
+`global balance` defines `balance` (its address), `balance@` (its value, the same as
+`balance @`), `balance!` (store) and `balance+!` (add). The `continue` inside the `let` leaves the block and starts
 the next line; the two defers still run at the end of `main`.
 
 Run it on the sample input:

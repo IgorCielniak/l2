@@ -7,14 +7,25 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `global total` and `sized_global` (`import gvars.sl`) also give `total@`, the value: the same code as `total @`, in the program, in compile-time code, in eval and in the REPL. A word `total@` of your own is the one that is called. It is made only when it is used, so a global costs no more to compile.
+- The language server and lev know a global's `total@`, `total!` and `total+!`: hover, definition, references and completion, and renaming the global renames them (it left them as they were).
+- `libs/vt.sl`, the terminal emulation under lev's `:term`, is written anew and does what programs expect of an xterm: 24-bit colours, all kinds of underline, combining marks and joined emoji, links (OSC 8), the clipboard (OSC 52), tab stops, origin mode, `CSI b`, the mouse in all its encodings, focus events, cursor shapes, synchronized output, colour and mode queries. `vt_resize` wraps long lines again at the new width, `vt_history_limit` keeps a history with its colours, and screens can share a pool of styles (`vt_new_in`). What a program sends has limits everywhere, and no answer has text of the program's in it. It reads about 180 MB of text a second.
+- lev: `:term` shows crossed-out text, wavy and double underlines, and wraps long lines again when the window's width changes.
+- Removed: the compile-time word `i`, which gave the index of the innermost `for`. To port: write `N for i in ... end` where the loop was `N for ... i ... end`; it is the same in the program and in compile-time code, and an outer loop's name is seen in the inner one.
+- `tools/try_packages.sh` installs, uses, upgrades and removes the Debian and the Arch package with `apt-get` and `pacman`, in roots that are thrown away.
+- Fixed: an installed `lev` had the path of the directory it was built in, and an install took Python's `__pycache__` along.
+- Fixed: the Arch package had no static library (makepkg takes `.a` files out), so programs with `eval.sl` could not be linked.
+- Fixed: `l2s --script` and `--ct-run-main` could not link a program that uses `eval.sl` (`undefined reference to l2s_eval`).
 - `sqlite.sl`: reads SQLite database files without SQLite: tables in order, a row by its rowid, rows by an index, in all page sizes and encodings, with WAL files and SQLite's locks. `db "users" sq_rows sq-each name:str age:int in ... end` runs its body for each row. A damaged file gives an error that says where. See [SQLite files](docs/reference/stdlib.md#sqlite-files-sqlitesl) and `examples/dbview.sl`.
 - `err_copy` (`except.sl`): an error record with a copy of its text.
 - `peg.sl`: `~"select"` in a token is the text in either case (ASCII), for languages such as SQL.
 - Fixed: `peg.sl`: a value with a name in a group (`("as" n:name)?`) was also given to the action after the group, on the stack; an unknown escape in a class (`\f`) was taken for the letter and is an error now.
-- A program whose own file was edited is compiled without reading its imports again: l2s goes on from an image of its memory after
-  them, kept in the build cache. A program of 366 lines with `process.sl`, `json.sl` and `libs/tui.sl` takes 26 ms of processor time
+- An edited program is compiled without reading again what comes before the edit: l2s goes on from an image of its memory there or
+  after the program's first imports, kept in the build cache. This holds for an edit in an imported file too: lev, after an edit in
+  one of its own files, takes 950 ms of processor time instead of 1180. A program of 366 lines with `process.sl`, `json.sl` and `libs/tui.sl` takes 26 ms of processor time
   instead of 69, `l2db` 231 instead of 313. `L2_PREFIX_IMAGE=off` does without, `L2_PREFIX_IMAGE=check` compares with a compile from
   nothing. See "The cache" in docs/compiler.md.
+- `ct-parser-inject-end` for compile-time code: tokens put at the end of the program, as `q( )` does with its words.
 - `regex NAME "PATTERN"` (`import regex_words.sl`): a regular expression that is known when the program is compiled becomes words with code of its own: `NAME.matches?`, `.search`, `.next`, `.count`, `.find_all`, `.split`, `.replace`. The groups are the fields of a struct (`m.year@` for `(?P<year>...)`). A wrong pattern is an error at its place in the string. The matches are `regex.sl`'s, found about 2 to 60 times faster.
 - `regex.sl`: a pattern with a look-around that has no choice and no group in it, as `(?=a)`, no longer gives up on a long text; `\d`, `\w` and `\s` compile faster.
 - A program or shared library built with `--debug` has a build id (`NT_GNU_BUILD_ID`), computed from its contents, so that gdb, `coredumpctl` and `l2 db --core` know whether a core file is its own. Programs without `--debug` are as they were.

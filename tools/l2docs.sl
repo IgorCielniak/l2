@@ -4456,7 +4456,7 @@ word main
                 a n "--all" streq if 1 g_all! i i @ 1 + ! continue end
                 a n "--mouse" streq if 1 g_mouse! i i @ 1 + ! continue end
                 a n "--list" streq if list 1 ! i i @ 1 + ! continue end
-                a n "--" starts_with? if "l2 docs: unknown option " a n str_cat " (l2 docs --help lists them)" str_cat die end
+                a n "--" starts_with? if "l2 docs: unknown option " a n str_cat a n usage did_you_mean dup 0 == if 2drop " (l2 docs --help lists them)" end str_cat die end
                 query @ strbuf_len 0 > if query @ 32 strbuf_append_char drop end
                 query @ a n strbuf_append drop
                 i i @ 1 + !

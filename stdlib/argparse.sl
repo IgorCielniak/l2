@@ -311,6 +311,24 @@ word __ap_fail
     end
 end
 
+#__ap_unknown [*, ap:ptr, name:ptr | name_len:int] -> [* | status:int]
+# An option (--NAME) that is none: the error, with the one it is near to.
+word __ap_unknown
+    128 strbuf_new
+    let ap a n sb in
+        ap 40 + @ for i in
+            ap i __ap_decl let d in
+                d 24 + @ 2 != if sb "--" strbuf_append d @ d 8 + @ strbuf_append 32 strbuf_append_char drop end
+            end
+        end
+        a n sb strbuf_str did_you_mean let b m in
+            a n b m str_cat let t tn in ap "unknown option " t tn __ap_fail t tn str_free end
+            b m str_free
+        end
+        sb strbuf_free
+    end
+end
+
 #__ap_set [*, d:ptr, addr:ptr | len:int] -> [*]
 # Gives the declaration a value (and counts it).
 word __ap_set
@@ -393,7 +411,7 @@ word ap_parse_args
                         ap @ a 2 + nl __ap_find
                         dup if dup 24 + @ 2 == if drop 0 end end
                         dup 0 == if
-                            drop ap @ "unknown option " a nl 2 + __ap_fail ret
+                            drop ap @ a nl 2 + __ap_unknown ret
                         end
                         let d in
                             d 24 + @ 0 == if

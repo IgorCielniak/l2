@@ -7,9 +7,14 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Messages say what to write where a word of Forth or C is unknown here: `=` (`==`), `<>`, `&&`, `||`, `>>`, `<<`, `&`, `|`, `^`, `~`, `0=`, `1+`, `mod`, `return`, `.`, `emit`, `type`, `." text"`, `: NAME ... ;`, `variable`, `5 constant five`, `begin ... while ... repeat`, `do ... loop`. `then` for `end` is told at the `then`, not at the end of the file. A program's own words of these names are called as before.
+- `3 for i ... end` without `in`: "the `for` at 2:13 has no counter: write `for i in`". `NAME@` and `NAME!` of a local, a const or a word that has none say what to write.
+- An `import` that is not found is shown where it stands, with the file whose name is nearest (`import jsn.sl`: "did you mean 'json.sl'?"). Mistyped options and commands are answered the same way by l2s, `l2`, its tools, lev and programs that use `argparse.sl`.
+- The messages that know the right text carry it as a fix (`--diagnostics-format json` and `sarif`, the language server's quick fixes, `g.` in lev). `"certain":true` marks the ones that can be made without asking; the language server calls these preferred. A name and its import are one fix now, and its title says what it does ("write `puti`").
+- `nearest_in` and `did_you_mean` (`str.sl`): the name nearest to a mistyped one, for messages.
 - `global total` and `sized_global` (`import gvars.sl`) also give `total@`, the value: the same code as `total @`, in the program, in compile-time code, in eval and in the REPL. A word `total@` of your own is the one that is called. It is made only when it is used, so a global costs no more to compile.
 - The language server and lev know a global's `total@`, `total!` and `total+!`: hover, definition, references and completion, and renaming the global renames them (it left them as they were).
-- `l2 mux`: several terminals in one, with the keys and commands of tmux: panes, windows, layouts, zoom, a status line, a history for each pane, the mouse. See "Several terminals in one" in `docs/tools.md`.
+- `l2 mux`: several terminals in one, with the keys and commands of tmux: panes, windows, layouts, zoom, a status line, a history for each pane, the mouse. A server keeps the shells when the terminal is closed (`l2 mux attach`); several terminals can show one session. See "Several terminals in one" in `docs/tools.md`.
 - `ev_events` (`evloop.sl`): what a descriptor's watcher waits for, changed.
 - `libs/vt.sl`, the terminal emulation under lev's `:term`, is written anew and does what programs expect of an xterm: 24-bit colours, all kinds of underline, combining marks and joined emoji, links (OSC 8), the clipboard (OSC 52), tab stops, origin mode, `CSI b`, the mouse in all its encodings, focus events, cursor shapes, synchronized output, colour and mode queries. `vt_resize` wraps long lines again at the new width, `vt_history_limit` keeps a history with its colours, and screens can share a pool of styles (`vt_new_in`). What a program sends has limits everywhere, and no answer has text of the program's in it. It reads about 180 MB of text a second.
 - lev: `:term` shows crossed-out text, wavy and double underlines, and wraps long lines again when the window's width changes.
@@ -28,7 +33,7 @@ l2c's said `(l2c)`).
   after the program's first imports, kept in the build cache. This holds for an edit in an imported file too: lev, after an edit in
   one of its own files, takes 950 ms of processor time instead of 1180. A program of 366 lines with `process.sl`, `json.sl` and `libs/tui.sl` takes 26 ms of processor time
   instead of 69, `l2db` 231 instead of 313. `L2_PREFIX_IMAGE=off` does without, `L2_PREFIX_IMAGE=check` compares with a compile from
-  nothing. See "The cache" in docs/compiler.md.
+  nothing, `L2_PREFIX_IMAGE=why` (and `-v 1`) tells why an image is used or not. See "The cache" in docs/compiler.md.
 - `ct-parser-inject-end` for compile-time code: tokens put at the end of the program, as `q( )` does with its words.
 - `regex NAME "PATTERN"` (`import regex_words.sl`): a regular expression that is known when the program is compiled becomes words with code of its own: `NAME.matches?`, `.search`, `.next`, `.count`, `.find_all`, `.split`, `.replace`. The groups are the fields of a struct (`m.year@` for `(?P<year>...)`). A wrong pattern is an error at its place in the string. The matches are `regex.sl`'s, found about 2 to 60 times faster.
 - `regex.sl`: a pattern with a look-around that has no choice and no group in it, as `(?=a)`, no longer gives up on a long text; `\d`, `\w` and `\s` compile faster.
@@ -40,6 +45,9 @@ l2c's said `(l2c)`).
 - The stack effect check sees a loop whose body takes or leaves cells (`n for let x in ... end`, where `for` pushes nothing): it says at the loop how many cells a round takes or leaves. It was silent about the whole word before. The rounds of a `for` after a literal are counted, so `3 for i in i end` leaves three cells. A word that takes or leaves as many cells as a count says has `...` in its comment, and nothing is told.
 - Fixed, found by it: the fix of a missing import was put after the first import, not the last; lev's Ctrl-W r left cells on the stack; `skip-test`, `abort-test` and `fail-test` are `noreturn` for the checks.
 - A word whose code does not do what its comment says is told of once: its callers are checked with the comment, and are not told of too.
+- Fixed: `-O3 --check-rstack` unrolled a loop whose body calls a word that reads the loop's counter with `r@`: the word read 0.
+- `test.sl`: a failed check on a line with a macro shows the line as it is written, not what the macro made too.
+- Fixed: `import core.sl as c` did not compile since `fail-ret`.
 - `-W elif-condition` (and `--lint`): an `if` that was meant to be in an elif's condition, `elif A if B else C end if`, where the elif takes the first `if` and the last one stands after the chain. `--explain warning-elif-condition` shows how to write it.
 - `ENOENT fail-ret` (`core.sl`): leaves the word with the error -ENOENT, so that a `defer on-failure` runs, and the stack check knows that no code follows. `res fail-ret` returns a negative result.
 - `l2 db --dap`: the debugger in an editor, by the Debug Adapter Protocol: VS Code (F5 in a `.sl` file, after `l2 editor vscode`), Neovim (nvim-dap), Emacs (dape, dap-mode). Breakpoints with conditions, hit counts and log points, values that open and can be changed, threads, errors, attaching, core files, and going back. See "In an editor" in `docs/tools.md`.

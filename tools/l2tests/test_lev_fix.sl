@@ -6,7 +6,7 @@ import ./lev_screen.sl
 
 const TWO "import stdlib.sl\nword main\n    3 putti cr\n    3 halloc free\n    0\nend\n"
 const FIXED "import stdlib.sl\nimport hma.sl\nword main\n    3 puti cr\n    3 halloc free\n    0\nend\n"
-const SEVERAL "import stdlib.sl\nword main\n    1 contains\n    0\nend\n"
+const SEVERAL "import stdlib.sl\nword main\n    1 wait_fd\n    0\nend\n"
 
 #lev-on [*, text, text_len, keys | keys_len] -> [*]
 # The editor run on f.sl (the text in it) with the keys; `out` is the screen.
@@ -33,10 +33,18 @@ test "g.: the line's fix, the text checked first; the message says that there is
 end
 
 test "g.: a menu when there are several"
-    SEVERAL "3Gg." lev-on out "fixes 2/2" assert-contains out "import str.sl" assert-contains
-    SEVERAL "3Gg.import\r:w\r" lev-on "import stdlib.sl\nimport str.sl\nword main\n    1 contains\n    0\nend\n" file=
+    SEVERAL "3Gg." lev-on out "fixes 2/2" assert-contains out "add import poll.sl" assert-contains
+    SEVERAL "3Gg.poll\r:w\r" lev-on "import stdlib.sl\nimport poll.sl\nword main\n    1 wait_fd\n    0\nend\n" file=
     # (left: nothing is changed)
     SEVERAL "3Gg.\e:w\r" lev-on SEVERAL file=
+end
+
+test "g.: words of Forth and C, a variable with its import"
+    "import stdlib.sl\nword main\n    3 4 = if 5 . then 0\nend\n" "3Gg.:fixall\r" lev-on out "2 fixes made" assert-contains
+    "import stdlib.sl\nword main\n    3 4 = if 5 . then 0\nend\n" "3Gg.:fixall\r:w\r" lev-on
+    "import stdlib.sl\nword main\n    3 4 == if 5 puti end 0\nend\n" file=
+    "import stdlib.sl\nvariable x\nword main\n    3 for i x +! end 0\nend\n" "2Gg.5Gg.:w\r" lev-on
+    "import stdlib.sl\nimport gvars.sl\nglobal x\nword main\n    3 for i in i x +! end 0\nend\n" file=
 end
 
 test ":fixall: checked again until nothing certain is left, one change for u"

@@ -76,7 +76,10 @@ global pi-far               # the end of the second place's line (0: none),
 global pi-looked            # and whether the parser looked past it
 global pi-looked0
 global pi-line              # the second place's line,
+global pi-place             # the hash of that line's text (0: no such place),
+global pi-twice             # and whether the compile before chose it too
 global pi-raw-len           # the source's text up to that line's end,
+global pi-first?            # the cache has nothing of a compile before
 global pi-raw-len1          # and up to the first place,
 global pi-copy              # as it was read (the preprocessor changes it)
 global pi-changed           # how many of the things read are as they were (-1: all)
@@ -88,8 +91,14 @@ global pi-form              # the line of the source's form that is read,
 global pi-shared            # and of the one that had the memory shared (0: none)
 global pi-blocks            # the hashes of the text's 4096 byte blocks
 global pi-nblocks
-global pi-flags             # the hash of its flags lines,
+global pi-flags             # the hash of its preprocessor's lines,
 global pi-flags0            # and the image's
+sized_global pi-conds 512   # for each ifdef and ifndef of it whether the name was
+global pi-condn             # defined, and how many were read
+global pi-tells             # the reasons are told (see pi-tell)
+global pi-dry               # -v: no image is used or written, only told of
+global pi-why               # why the last image tried does not hold (a C string)
+global pi-why-of            # and the file it names (0: none)
 global pi-file              # the source's File
 global pi-raw               # its text's place as it was read,
 global pi-raw-end           # and its end,
@@ -100,7 +109,7 @@ global pi-room
 global pi-ains              # how many prefixes are in it (ains-tab)
 global pi-units             # the units its names asked for, as a hash,
 global pi-units0            # and the image's
-global pi-lines             # it has a preprocessor's line, or a frontend
+global pi-lines             # it has too many ifdef, or a frontend
 global pi-asked             # its names are being read
 global pi-first             # the cells' values when the source was opened,
 global pi-kept              # and when the image was made
@@ -250,8 +259,16 @@ end
 
 # ---- The source's start --------------------------------------------------------
 
+#pi-directive-line? [*, a:ptr | n:int] -> [* | flag:flag]
+word pi-directive-line?
+    let a n in
+        a n "flags " starts_with? a n "ifdef " starts_with? or a n "ifndef " starts_with? or
+        a n "define " starts_with? or a n "elsedef" starts_with? or a n "endif" starts_with? or
+    end
+end
+
 #pi-scan [*, a:ptr | n:int] -> [*, len:int | code:int]
-# The text's start that is imports, flags lines, empty lines and comments (up to
+# The text's start that is imports, preprocessor's lines, empty lines and comments (up to
 # the end of the last import's line), and where the last import ends in it (0 0:
 # none).
 word pi-scan
@@ -264,8 +281,8 @@ word pi-scan
                 p e over - 10 index_of_byte dup 0 < if drop e else p + end
                 let q in
                     c '#' == if q p! continue end
+                    p q over - pi-directive-line? if q p! continue end
                     q p - 8 < if break end
-                    p 7 "flags \"" s= if q p! continue end
                     p 6 "import" s= not if break end
                     p 6 + c@ dup ' ' == swap '\t' == or not if break end
                     # (a comment after it; a # in a word is not followed)
@@ -377,7 +394,7 @@ word pi-set-cell pi-to @ @ ! pi-to @ 8 + pi-to! end
 # program is read, and l2s's memory is at its places.
 word pi-want?
     pi-off @ bc-on @ 0 == or map-next @ 0 == or mem-fd @ -2 != or if 0 ret end
-    tr @ 0 != opt-verbose @ or opt-live @ or live-open @ or opt-force @ or opt-tokens @ or if 0 ret end
+    tr @ 0 != opt-live @ or live-open @ or opt-force @ or opt-tokens @ or if 0 ret end
     in-path @ c@ '-' == if 0 ret end
     "L2_PREFIX_IMAGE" env-value dup if dup strlen "off" s= end not
 end
@@ -494,7 +511,17 @@ word pi-deps-same?
             p e over - 10 index_of_byte
             let n in
                 n 0 < if 0 ret end
-                p n bc-line-ok? 1 == not if 0 ret end
+                p n bc-line-ok? 1 == not if
+                    # (file IDENTITY HASH PATH, env HASH NAME, absent PATH)
+                    pi-tells @ if
+                        0 p c@ 'f' == if 3 elif p c@ 'e' == if 2 else 1 end
+                        let k left in
+                            while left 0 > k n < and do p k + c@ ' ' == if left 1 - left! end k 1 + k! end
+                            p k + n k - ct-str pi-why-of!
+                        end
+                    end
+                    0 ret
+                end
                 p n + 1 + p!
             end
         end
@@ -522,6 +549,119 @@ word pi-maps
     end
 end
 
+#pi-set-tells [*] -> [*]
+word pi-set-tells
+    opt-verbose @ 0 != dup pi-dry! "L2_PREFIX_IMAGE" env-value dup if dup strlen "why" s= end or pi-tells!
+end
+
+#pi-tell [*, a:ptr | n:int] -> [*]
+# A line about the images on stderr, for L2_PREFIX_IMAGE=why and -v 1.  (As all that
+# start with [v1] it is not counted as a message of the compile, which the cache
+# would not keep then.)
+word pi-tell
+    pi-tells @ not if 2drop ret end
+    ct-tb-n @
+    let a n s in
+        "[v1] image: " tb-append a n tb-append '\n' tb-byte
+        2 ct-tb s + ct-tb-n @ s - write-all
+        ct-tb-n s !
+    end
+end
+
+#pi-tell-at [*, a:ptr, n:int | line:int] -> [*]
+# The same, "LINE" after it.
+word pi-tell-at
+    pi-tells @ not if drop 2drop ret end
+    ct-tb-n @
+    let a n line s in
+        a n tb-append line tb-dec
+        ct-tb s + ct-tb-n @ s - pi-tell
+        ct-tb-n s !
+    end
+end
+
+#pi-no [*, a:ptr | n:int] -> [*]
+# The next image is not written, for that reason.
+word pi-no
+    pi-tells @ not if 2drop ret end
+    ct-tb-n @
+    let a n s in
+        "none written before line " tb-append lineno @ tb-dec ": " tb-append a n tb-append
+        ct-tb s + ct-tb-n @ s - pi-tell
+        ct-tb-n s !
+    end
+end
+
+#pi-tell-why [*] -> [*]
+# Why no image is gone on from.
+word pi-tell-why
+    pi-tells @ not if ret end
+    ct-tb-n @
+    let s in
+        "none used: " tb-append pi-why-of @ if pi-why-of @ str-text tb-append ' ' tb-byte end
+        pi-why @ dup strlen tb-append
+        ct-tb s + ct-tb-n @ s - pi-tell
+        ct-tb-n s !
+    end
+end
+
+#pi-arg [*, p:ptr | e:ptr] -> [* | p:ptr]
+# The next argument from p on that is not -v or its number.
+word pi-arg
+    let p e in
+        while p e < do
+            p p strlen
+            let a n in
+                a n "-v" s= a n "--verbose" s= or not if p ret end
+                p n + 1 + p!
+                p e < if p c@ is_digit? if p p strlen + 1 + p! end end
+            end
+        end
+        e
+    end
+end
+
+#pi-args-same? [* | h:PrefixHead] -> [* | flag:flag]
+# The image's arguments are this compile's.
+word pi-args-same?
+    dup PrefixHead.args@ over + swap PrefixHead.args_len@ over +
+    PI-AT 0x100000 + dup pi-argn @ +
+    let p e q f in
+        begin
+            p e pi-arg p! q f pi-arg q!
+            p e >= q f >= or if p e >= q f >= and ret end
+            p p strlen q q strlen s= not if 0 ret end
+            p p strlen + 1 + p! q q strlen + 1 + q!
+        again
+    end
+end
+
+#pi-holds? [*, h:PrefixHead, n:int, a:ptr, an:int | len:int] -> [* | flag:flag]
+# The image (a file of n bytes) is one for the text a (see pi-try): else pi-why
+# says why not.
+word pi-holds?
+    0 pi-why-of!
+    let h:PrefixHead n a an len in
+        "is damaged, or of another l2s\0" drop pi-why!
+        h n pi-head? not if 0 ret end
+        "the program's text before its place is another\0" drop pi-why!
+        len h.text_len@ == len 0 < h.text_len@ an <= and or if h h.text@ + h.text_len@ a h.text_len@ s= else 0 end not if 0 ret end
+        "it was made with other arguments (options, or another path to l2s)\0" drop pi-why!
+        h pi-args-same? not if 0 ret end
+        "it was made with other stack sizes\0" drop pi-why!
+        h.rsp12@ pi-s12 @ == h.rsp13@ pi-s13 @ == and h.zone@ map-next @ >= and not if 0 ret end
+        "changed\0" drop pi-why!
+        h pi-deps-same? not if 0 ret end
+        # (MADV_POPULATE_READ: all of it is read now)
+        0 pi-why-of!
+        "is damaged\0" drop pi-why!
+        h n 22 syscall.madvise drop h pi-whole? not if 0 ret end
+        pi-dry @ if "-v (a compile without it goes on from an image)\0" drop pi-why! 0 ret end
+        "its places in memory are taken\0" drop pi-why!
+        h pi-maps
+    end
+end
+
 #pi-try [*, path:ptr, a:ptr, n:int | len:int] -> [* | flag:flag]
 # The image there is one of the text's start (of that length; -1: of any), and
 # holds: it is in memory to be gone on from.
@@ -535,17 +675,7 @@ word pi-try
             let n in
                 n 0 > if 0 n 1 2 fd 0 syscall.mmap else -1 end h!
                 h 0 < if fd syscall.close drop 0 ret end
-                h n pi-head? if
-                    len h.text_len@ == len 0 < h.text_len@ an <= and or if h h.text@ + h.text_len@ a h.text_len@ s= else 0 end
-                    h h.args@ + h.args_len@ PI-AT 0x100000 + pi-argn @ s= and
-                    h.rsp12@ pi-s12 @ == and h.rsp13@ pi-s13 @ == and h.zone@ map-next @ >= and
-                    if h pi-deps-same? else 0 end
-                    # (MADV_POPULATE_READ: all of it is read now)
-                    if h n 22 syscall.madvise drop h pi-whole? else 0 end if h pi-maps else 0 end
-                else
-                    0
-                end
-                if h pi-head! fd pi-fd! -100 path 0 0 syscall.utimensat drop 1 ret end
+                h n a an len pi-holds? if h pi-head! fd pi-fd! -100 path 0 0 syscall.utimensat drop 1 ret end
                 h n syscall.munmap drop fd syscall.close drop
                 0
             end
@@ -566,12 +696,14 @@ end
 # Else what an image of this compile needs is noted.
 word pi-load
     0 pi-path!
-    pi-want? not if drop 0 ret end
+    pi-set-tells
+    pi-want? not if "none: these options, or L2_PREFIX_IMAGE=off, do without" pi-tell drop 0 ret end
     pi-stacks pi-s13! pi-s12!
     pi-name
     pi-note-fds
     # (none was written: the source is not read for it)
-    pi-path @ 0 syscall.access 0 != pi-path1 @ 0 syscall.access 0 != and if drop 0 ret end
+    pi-path @ 0 syscall.access 0 != pi-path1 @ 0 syscall.access 0 != and if "none used: none is written yet" pi-tell drop 0 ret end
+    "none is written for the place\0" drop pi-why! 0 pi-why-of!
     bc-read
     let a an in
         a 0 == if 0 ret end
@@ -580,6 +712,7 @@ word pi-load
             drop a an pi-scan drop
             let first in first if pi-path1 @ a an first pi-try else 0 end end
         end
+        dup not if pi-tell-why end
         a hfree
     end
 end noinline
@@ -746,8 +879,9 @@ word pi-enter PI-ZONE map-next @ over - pi-fd @ pi-restore pi-resume end noinlin
 # process's.)
 word pi-resume
     pi-head! 0 pi-writes!
+    pi-set-tells
     pi-note-fds
-    1 pi-on! pi-units @ pi-units0! 0 pi-units! 0 pi-lines! pi-flags @ pi-flags0! 0 pi-flags!
+    1 pi-on! pi-units @ pi-units0! 0 pi-units! 0 pi-lines! pi-flags @ pi-flags0! 0 pi-flags! 0 pi-condn!
     t-start now-ns !
     cth-pid @ if syscall.getpid cth-pid swap ! end
     pi-file @ dup File.path@ over File.path_len@ src-open
@@ -793,6 +927,35 @@ word pi-import
     pi-imps @ pi-nimps @ 16 * +
     dup tok-line @ ! 8 + bc-deps @ if bc-deps @ List.count@ else 0 end !
     pi-nimps 1 +!
+end
+
+#pi-directive [*, kind:int, a:ptr | n:int] -> [*]
+# A preprocessor's line of the source noted: an image holds for those it was made
+# with only, since what they do is in its memory and is not done again.  (A flags
+# line: pi-flags-line.)
+word pi-directive
+    file @ pi-source? if 2 pick 6 != else 0 end if
+        let k a n in pi-flags @ k + a n fnv-bytes 1 + pi-flags! end
+    else
+        drop 2drop
+    end
+end
+
+#pi-define [*, a:ptr | n:int] -> [*]
+# add-define, once.
+word pi-define file @ pi-source? pi-on @ and if 2drop else add-define end end
+
+#pi-defined? [*, a:ptr | n:int] -> [* | flag:flag]
+# defined?; when an image is gone on from the answer the source's line had, as
+# other files may have defined the name since.
+word pi-defined?
+    file @ pi-source? not if defined? ret end
+    pi-condn @ dup 1 + pi-condn!
+    let k in
+        k 512 >= if 1 pi-lines! defined? ret end
+        pi-on @ if 2drop pi-conds k + c@ ret end
+        defined? dup pi-conds k + swap c!
+    end
 end
 
 #pi-flags-line [*, a:ptr | n:int] -> [*]
@@ -844,12 +1007,12 @@ end
 
 #tb-start-line [*] -> [*]
 # The line of the manifest for the next compile's pi-choose: how much text was
-# read, pi-shared, the imports (how many, each its two numbers) and the blocks'
+# read, pi-place, pi-shared, the imports (how many, each its two numbers) and the blocks'
 # hashes.  (None when no images are used.)
 word tb-start-line
     pi-path @ 0 == pi-file @ 0 == or pi-blocks @ 0 == or if ret end
     "start " tb-append src-free @ pi-start @ pi-room @ + - 0 max pi-end @ pi-start @ - + tb-dec ' ' tb-byte
-    pi-shared @ tb-dec ' ' tb-byte pi-nimps @ tb-dec ' ' tb-byte
+    pi-place @ tb-hex ' ' tb-byte pi-shared @ tb-dec ' ' tb-byte pi-nimps @ tb-dec ' ' tb-byte
     pi-nimps @ 2 * for i in pi-imps @ i 8 * + @ tb-dec ' ' tb-byte end
     pi-nblocks @ for i in pi-blocks @ i 8 * + @ tb-hex ' ' tb-byte end
     '\n' tb-byte
@@ -877,7 +1040,7 @@ end
 # compile before left.  Only the choice is made so: that an image holds is seen
 # when it is read.
 word pi-choose
-    0 pi-line! 0 pi-raw-len! 0 pi-raw-len1! -1 pi-changed!
+    0 pi-place! 0 pi-twice! 0 pi-line! 0 pi-raw-len! 0 pi-raw-len1! -1 pi-changed!
     let a n in
         n 4095 + 12 shr dup pi-nblocks! 1 max 8 * halloc pi-blocks!
         pi-nblocks @ for i in
@@ -885,7 +1048,7 @@ word pi-choose
         end
         ct-tb-n @ bc-man @ bc-read
         let s m mn in
-            m 0 == if ret end
+            m 0 == dup pi-first?! if ret end
             m mn "\nstart " text-find
             let k in
                 k 0 >= if a n m k + 7 + m mn + pi-choose-by end
@@ -908,10 +1071,13 @@ word pi-choose-by
         p pi-num p!
         PI-LEAST < if ret end
         a n pi-scan drop pi-raw-len1!
+        p
+        while p e < if p c@ ' ' > else 0 end do p 1 + p! end
+        p over - p 1 + p!
         p pi-num p!
         p pi-num p!
         p 0 0
-        let shared nimps imps same line in
+        let was wasn shared nimps imps same line in
             nimps 2 * for p pi-num p! drop end
             # (the first block that is another)
             while p e < if p c@ '\n' != same pi-nblocks @ < and else 0 end do
@@ -953,6 +1119,12 @@ word pi-choose-by
                         q l over - pi-form-at? if q a pi-after-form? else 0 end if
                             l a - pi-raw-len!
                             a q a - count-lines 1 + pi-line!
+                            q l over - pi-text-hash pi-place!
+                            ct-tb-n @ pi-place @ tb-hex
+                            let s in
+                                was wasn ct-tb s + ct-tb-n @ s - s= pi-twice!
+                                ct-tb-n s !
+                            end
                             ret
                         end
                         q l!
@@ -1048,7 +1220,11 @@ word pi-parsed
     else
         0 pi-base!
     end
-    pi-lines @ nseps @ 0 >= or if ret end
+    pi-lines @ nseps @ 0 >= or if "none written: a frontend, a separator, or more than 512 ifdef lines" pi-tell ret end
+    pi-line @ pi-raw-len1 @ or not if
+        pi-first? @ if "none written: nothing was kept of a compile before this one (there was none, or it told something)"
+        else "none written: the program has less than 200 KB of text" end pi-tell
+    end
     cur @ src-end @ over -
     let a n in
         pi-line @ if
@@ -1092,7 +1268,10 @@ word pi-here
     cur @ pi-end @ pi-skip pi-target @ pi-end @ pi-skip
     let at to in
         at to < if ret end
-        at to == pi-last @ if pi-looked @ not and end if pi-save end
+        at to == not if "the code before it does not end there" pi-no
+        elif pi-last @ pi-twice @ not and if "the last edit is the first one there" pi-no
+        elif pi-last @ pi-looked @ and if "compile-time code there looked at the text after it" pi-no
+        else pi-save end
         pi-last @ if 0 pi-at! 0 pi-far! else pi-next end
     end
 end
@@ -1109,15 +1288,20 @@ end
 # The parser is at the source's start's end: the image made.
 word pi-save
     # (enough to be worth it, and what was read is what the compile before read)
-    pi-amount PI-LEAST < pi-amount pi-base @ - PI-MORE < or if ret end
-    pi-changed @ 0 >= if bc-deps @ List.count@ pi-changed @ > if ret end end
+    pi-amount PI-LEAST < if "less than 200 KB of text is before it" pi-no ret end
+    pi-amount pi-base @ == if ret end
+    pi-amount pi-base @ - PI-MORE < if "less than 100 KB of text is between it and the last image" pi-no ret end
+    pi-changed @ 0 >= if bc-deps @ List.count@ pi-changed @ > if "a file that is read before it changed" pi-no ret end end
     # (nothing told, no effects, nothing half read, nothing of this process
     # alone)
-    bc-fx @ 0 == bc-notes @ 0 == and dg-warns @ dg-errs @ or dg-n @ or 0 == and
-    nseps @ 0 < and mdepth @ 0 == and ct-pend-n @ 0 == and prio-set @ 0 == and md-pend-n @ 0 == and ctl-n @ 0 == and
+    bc-notes @ dg-warns @ or dg-errs @ or dg-n @ or if "a warning or another message was told before it" pi-no ret end
+    bc-fx @ if "compile-time code before it did what an image does not have (files, the clock, processes)" pi-no ret end
+    nseps @ 0 < mdepth @ 0 == and ct-pend-n @ 0 == and prio-set @ 0 == and md-pend-n @ 0 == and ctl-n @ 0 == and
     ns-popen @ 0 == and mem-fd @ -2 == and helper-in @ 0 == and map-next @ 0 != and
-    not if ret end
-    61 for i in pi-fds @ i shr 1 band 0 == if i 3 + 1 0 syscall.fcntl 0 >= if ret end end end
+    not if "something is half read there, or compile-time code's memory is shared by then" pi-no ret end
+    61 for i in pi-fds @ i shr 1 band 0 == if i 3 + 1 0 syscall.fcntl 0 >= if "a file is open there" pi-no ret end end end
+    pi-dry @ if "-v (a compile without it writes one)" pi-no ret end
+    "written: the program before line " lineno @ pi-tell-at
     pi-kept @ pi-to! &pi-note-cell pi-cells
     tok-count @ log-at pi-log @ ReadToken.size copy-bytes
     pi-last @ if pi-far @ else cur @ end pi-sum-end!
@@ -1137,7 +1321,7 @@ end
 word pi-child
     # (close_range: nobody waits for what this process has open)
     0 0xffffffff 0 syscall.close_range drop
-    0 0 19 syscall.setpriority drop
+    0 0 10 syscall.setpriority drop
     map-next @ pi-zone!
     # (l2s's own memory is not its executable's any more)
     pi-head @ if pi-head @ pi-image dup ImageHead.own@ im-own! ImageHead.own_end@ im-own-end! end
@@ -1364,6 +1548,7 @@ word pi-continue
     end
     pi-kept @ pi-to! &pi-set-cell pi-cells
     pi-log @ tok-count @ log-at ReadToken.size copy-bytes
+    "used: goes on from line " lineno @ pi-tell-at
     # (the names before it as they were)
     pi-start @ pi-sum-end @ over - pi-text-hash pi-textsum @ != if pi-again end
     pi-amount pi-base!

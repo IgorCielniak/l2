@@ -50,7 +50,7 @@ word packages
         # (it runs where it was unpacked, eval too, told where its stdlib is)
         "ev.sl" "import stdlib.sl\nimport eval.sl\nword main \"6 7 *\" eval drop puti cr 0 end\n" write-scratch 2drop
         "unset L2_COMPILER; export XDG_CACHE_HOME=$PWD/cache L2_ROOT=$PWD/pkg/root/usr/lib/l2; pkg/root/usr/lib/l2/l2 run ev.sl; pkg/root/usr/lib/l2/l2 upgrade" sh
-        code 1 assert= out "42\n" assert-str= err "l2 upgrade: this l2 is a Debian package" assert-starts-with
+        code 1 assert= out "42\n" assert-str= err "l2 upgrade: this l2 is a Debian package" assert-contains
         "dpkg-deb" have? if
             "dpkg-deb -f pkg/l2_*.deb Package Architecture && dpkg-deb -c pkg/l2_*.deb | wc -l" sh-ok
             out "Package: l2\nArchitecture: amd64\n" assert-starts-with

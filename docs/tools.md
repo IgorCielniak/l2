@@ -1105,7 +1105,7 @@ lev's keys are vi's:
 
 - **Normal mode** moves and edits, a count before a command repeating it: the
   motions (`h j k l`, `w b e`, `0 ^ $`, `gg G`, `f t F T` with `; ,`, `%`, `{ }`,
-  `H M L`, `/ ? n N * #`, marks), the operators `d c y > < g~ gu gU` on a motion,
+  `H M L`, `/ ? n N * #`, marks), the operators `d c y > < g~ gu gU gc` on a motion,
   a text object (`iw aw i( a( i" a" ip ap` ...) or twice for lines, `x X D C s S
   Y p P J r ~`, `u` and Ctrl-R on an undo tree, `.` (the last change again),
   registers (`"a`, `"A` appends, `"0` the last yank, `"_` none, `"+` the system's
@@ -1332,6 +1332,16 @@ files named after it, `%` this one, or the lines of a range). The places are lis
 quickfix window with what would be there; `y` replaces all of them, `c` asks for each, `n`
 changes nothing. The files are changed in their buffers: `u` takes one file's change back,
 `:wa` saves them. Without a replacement `:rewrite` only lists the places.
+
+**Comments.** `gcc` comments the line out (`3gcc` three), `gc` with a motion or a text object
+its lines (`gcip` the paragraph), `gc` in visual mode the selection's, `:[range]comment` a
+range's; `.` does it again and `u` takes it back in one step. Lines that are all comments get
+their text back; when some are not, each gets a sign, so the next `gc` gives back what was
+there. The signs stand at the least indentation of the lines, and empty lines stay empty.
+`gcgc` takes the signs of the comment around the cursor away, and `dgc` deletes it. The sign
+is the file type's: `#` for L2 (`;` in an `:asm` body), `//`, `--`, `/* */`, `<!-- -->` and so
+on. `:set cms=//` or `:set cms=/*%s*/` sets it for files with the current one's extension;
+a script does it with `".zig .foo" "//" comment-sign`.
 
 **A part of a word as a word of its own.** Select code in a word and type `gx`, then a
 name (or `:extract NAME`): the code becomes a word of that name before the one it was in,

@@ -150,6 +150,9 @@
 # that is there several times (lev_repeat.sl): :repeated lists it, gX makes it
 # a word everywhere, and the words are compared with what they were (:same).
 #
+# Comments (lev_comment.sl): gcc, gc with a motion, gc in visual mode and
+# :[range]comment comment lines out and back, with the file type's sign.
+#
 # Binary files (lev_hex.sl): :hex FILE shows a file's bytes, of any size, and
 # :hex FILE FORMAT the fields of a format described with format.sl, in colours
 # and listed beside with their values.
@@ -238,8 +241,11 @@ const KM_MOTION 1
 const KM_VISUAL 2
 const KM_COUNT 3
 
+# The operator gc's number (d's and the others' are their keys).
+const CM_OP 1000
+
 # How many options :set has.
-const OPT_COUNT 21
+const OPT_COUNT 22
 
 # The highlighting's classes (L2's lexical ones, a language server's tokens).
 const HL_TEXT 0
@@ -2930,6 +2936,7 @@ word apply-op
                     op 85 == if s @ e @ 1 op-case end
                     op 117 == if s @ e @ 2 op-case end
                     op 122 == if s @ line-of e @ 1 - s @ max line-of fold-create end
+                    op CM_OP == if s @ line-of e @ 1 - s @ max line-of cm-op end
                 end
             end
         end
@@ -4401,6 +4408,9 @@ end
 word v-op
     dup 122 == g_mode @ M_VBLOCK == and if
         drop g_vanchor @ tb_mark_pos line-of cline visual-end fold-create ret
+    end
+    dup CM_OP == g_mode @ M_VBLOCK == and if
+        drop g_vanchor @ tb_mark_pos line-of cline visual-end 2dup min -rot max cm-op ret
     end
     g_mode @ M_VBLOCK == if blk-op ret end
     g_mode @ M_VLINE == if MK_LINE else MK_INCL end
@@ -6822,6 +6832,7 @@ word opt-id
         a n "stackhints" streq if 19 ret end
         a n "stackline" streq if 20 ret end
         a n "wordkinds" streq if 21 ret end
+        a n "commentstring" streq a n "cms" streq or if 22 ret end
         0
     end
 end
@@ -6849,6 +6860,7 @@ word opt-name
     dup 19 == if drop "stackhints" ret end
     dup 20 == if drop "stackline" ret end
     dup 21 == if drop "wordkinds" ret end
+    dup 22 == if drop "commentstring" ret end
     drop ""
 end
 
@@ -6902,6 +6914,7 @@ word opt-short
     dup 12 == if drop "ts" ret end
     dup 13 == if drop "sw" ret end
     dup 14 == if drop "cb" ret end
+    dup 22 == if drop "cms" ret end
     opt-name
 end
 
@@ -6916,19 +6929,30 @@ word opt-show-short
             end
             sb i opt-short strbuf_append 61 strbuf_append_char
             k 1 == if i opt-var @ strbuf_append_int ret end
+            k 3 == if i opt-text-show ret end
             i opt-var @ if "unnamed" strbuf_append end
         end
     end
 end
 
 #opt-kind [* | id] -> [* | kind]
-# 0 on or off, 1 a number, 2 a word.
+# 0 on or off, 1 a number, 2 a word (unnamed or nothing), 3 a text of its
+# own (opt-text-show, opt-text-set).
 word opt-kind
     dup 12 == if drop 1 ret end
     dup 13 == if drop 1 ret end
     dup 14 == if drop 2 ret end
+    dup 22 == if drop 3 ret end
     drop 0
 end
+
+#opt-text-show [*, sb | id] -> [* | sb]
+# The value of an option that is a text.
+word opt-text-show drop cm-shown end
+
+#opt-text-set [*, addr, len | id] -> [*]
+# It set to the text.
+word opt-text-set drop cm-set end
 
 #opt-changed [* | id] -> [*]
 # What an option changed sets off.
@@ -6953,6 +6977,7 @@ word opt-show
             end
             sb i opt-name strbuf_append 61 strbuf_append_char
             k 1 == if i opt-var @ strbuf_append_int ret end
+            k 3 == if i opt-text-show ret end
             i opt-var @ if "unnamed" strbuf_append end
         end
     end
@@ -6976,6 +7001,8 @@ word opt-set1
                         i opt-kind 1 == if
                             va vn parse_int not if drop "a number: " a n str_cat say-err-str 0 ret end
                             1 max 32 min i opt-var swap !
+                        elif i opt-kind 3 == if
+                            va vn i opt-text-set
                         else
                             va vn "unnamed" streq va vn "unnamedplus" streq or i opt-var swap !
                         end
@@ -9010,7 +9037,7 @@ word define-command-docs
     "expand" ":expand" "what the macros on the cursor's line expand to (the compiler's --macro-preview)" doc-cmd
     "fix" ":fix" "the compiler's fix for the diagnostic on the cursor's line (the name it suggests) applied" doc-cmd
     "rename" ":rename NEW" "the word at the cursor renamed: by its language server (in the buffers and the files on the disk), else in the L2 buffers open (its uses, &NAME, its definition, its effect comment), when the file defining it is one of them" doc-cmd
-    lx-cmd-docs rp-cmd-docs lw-cmd-docs le-cmd-docs hx-cmd-docs
+    lx-cmd-docs cm-cmd-docs rp-cmd-docs lw-cmd-docs le-cmd-docs hx-cmd-docs
     "asm" ":asm [-ON] [WORD]" "the machine code of the word at the cursor (or WORD) in a pane at the right, built with -ON (-O2 at first): its size, each line's source line; the cursors there and in the source kept together, built again at :w" doc-cmd
     "effect" ":effect EFFECT" "the words whose stack effect has EFFECT's shape ([* | ptr, int] -> [* | int]: as many inputs and outputs, names ignored) in a picker: those the analysis read, or the L2 server's" doc-cmd
     "fmt" ":fmt" "format the buffer: by its language server (:'<,'>fmt the lines, when it can), else as l2 fmt does (one change, for u)" doc-cmd
@@ -9238,7 +9265,7 @@ word define-keys
     KM_NORMAL "<C-g>" &file-info quot key-map
     KM_NORMAL "<C-l>" q( g_headless @ not if g_scr @ tui_invalidate end ) key-map
     KM_NORMAL "<F1>" q( "" help-open ) key-map
-    dbg-keys lv-keys lx-keys rp-keys le-keys
+    dbg-keys lv-keys lx-keys rp-keys le-keys cm-keys
     # visual mode
     KM_VISUAL "<Esc>" q( visual-end clamp-normal ) key-map
     KM_VISUAL "v" q( M_VISUAL c-visual ) key-map
@@ -9331,6 +9358,7 @@ word define-key-docs
     KM_MOTION "i<lt> a<lt> i> a>" "inside the < >, with them" doc-key
     KM_MOTION "i\" a\" i' a' i` a`" "inside the quotes around the cursor on its line, with them" doc-key
     KM_MOTION "ip ap" "the paragraph's lines; ap with the blank lines after it" doc-key
+    KM_MOTION "gc" "after an operator: the comment lines around the cursor (dgc deletes them)" doc-key
     # normal mode
     KM_NORMAL "INSERTING" doc-key-head
     KM_NORMAL "i <Insert>" "insert before the cursor (with a count, what is typed goes in count times: 3ix<Esc>; a I A o O too)" doc-key
@@ -9347,6 +9375,7 @@ word define-key-docs
     KM_NORMAL "> <lt>" "indent, unindent the lines by sw columns" doc-key
     KM_NORMAL "g~" "swap the case" doc-key
     KM_NORMAL "gU gu" "upper case, lower case" doc-key
+    KM_NORMAL "gc" "comment the lines out, or back when all of them are comments (gcc: the line, gcip: the paragraph, gcgc: the comment around the cursor); the sign is the file type's (:set cms=//)" doc-key
     KM_NORMAL "EDITING" doc-key-head
     KM_NORMAL "x <Del>" "delete the character at the cursor (dl)" doc-key
     KM_NORMAL "X" "delete the one before it (dh)" doc-key
@@ -9426,11 +9455,12 @@ word define-key-docs
     KM_VISUAL "c s" "change it" doc-key
     KM_VISUAL "> <lt>" "indent, unindent its lines" doc-key
     KM_VISUAL "~ U u" "swap its case, upper case, lower case" doc-key
+    KM_VISUAL "gc" "comment its lines out, or back when all of them are comments" doc-key
     KM_VISUAL "J" "join its lines" doc-key
     KM_VISUAL "p" "replace it by the register (which gets the text replaced)" doc-key
     KM_VISUAL "r" "r{c}: each of its characters replaced by c" doc-key
     KM_VISUAL "zf" "a fold over its lines, closed" doc-key
-    KM_VISUAL "I A" "insert on each of its lines: before the block, after it (at each line's end after $); for lines and characters at each line's first non-blank, its end (V, then I and # makes comments of L2 lines)" doc-key
+    KM_VISUAL "I A" "insert on each of its lines: before the block, after it (at each line's end after $); for lines and characters at each line's first non-blank, its end" doc-key
     KM_VISUAL ":" "the command line, on the selection's lines ('<,'>)" doc-key
     KM_VISUAL "<F1>" "this help" doc-key
 end
@@ -9470,7 +9500,7 @@ word normal-key
         end
         g_pend k @ push
         # the operator again: lines
-        g_op @ if g_pend @ da_len 1 == k @ g_op @ == and if g_pend @ da_clear drop op-lines ret end end
+        g_op @ if g_pend @ da_len 1 == k @ g_op @ dup CM_OP == if drop 99 end == and if g_pend @ da_clear drop op-lines ret end end
         # (the maps :nmap :vmap :omap made, first: their keys, or held for one)
         g_xskip @ 0 g_xskip! not g_noremap @ 0 == and if
             g_op @ if XM_O elif g_mode @ M_NORMAL == if XM_N else XM_V end g_pend @ xmap-find
@@ -12653,6 +12683,7 @@ word lsp-init
     30000 g_lsp_wait_ms!
     1 g_lsp_on! 0 g_lsp_l2! 1 g_lsp_hints! 1 g_lsp_sem! 1 g_wordkinds!
     lsp-conf-defaults
+    cm-defaults
 end
 
 # ---------------------------------------------------------------------------
@@ -21205,6 +21236,7 @@ word opt-doc
     dup 19 == if drop "in an L2 file, the stack after each line of a word shown after the line" ret end
     dup 20 == if drop "stackhints only on the cursor's line" ret end
     dup 21 == if drop "in an L2 file, the words that name macros, compile-time and :asm words, and the locals, coloured" ret end
+    dup 22 == if drop "commentstring: the sign gc comments out with in the files of this one's type (:set cms=//, :set cms=/*%s*/: %s is the text; :set cms= for none)" ret end
     drop ""
 end
 
@@ -21388,6 +21420,10 @@ A script maps keys and defines commands with quotations:
     \"win\" mode-define                        # a mode of the script's: its
     \"win\" \"h\" q( \"<C-w>h\" keys ) mode-map    # keys, then normal mode's
     \"<C-w>m\" q( \"win\" mode-enter ) nmap      # (<Esc> leaves it)
+
+and sets the comment sign of files by their extension or name:
+
+    \".zig .foo\" \"//\" comment-sign           # \"/* %s */\": %s is the text
 
 and describes them for this help (the mode: normal, visual, motion, or a
 script's mode's name):
@@ -21866,6 +21902,12 @@ import lev_live.sl
 # ---------------------------------------------------------------------------
 
 import lev_extract.sl
+
+# ---------------------------------------------------------------------------
+#  Lines commented out and back: lev_comment.sl
+# ---------------------------------------------------------------------------
+
+import lev_comment.sl
 
 # ---------------------------------------------------------------------------
 #  A binary file's bytes and fields: lev_hex.sl

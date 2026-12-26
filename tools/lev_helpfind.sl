@@ -120,6 +120,7 @@ normal <C-r>
 normal .
 normal v
 normal K
+normal gc
 normal gd
 normal <C-p>
 motions gg
@@ -163,6 +164,7 @@ normal d delete line cut line delete word remove cut
 normal c word line overwrite rewrite text
 normal > indent tab indentation block shift right left outdent dedent
 normal g~ toggle case letters
+normal gc comment out uncomment lines toggle comment code ctrl-/ line comment block disable code several multiple lines at once
 normal gU uppercase upper case lowercase lower case capitals capitalize all caps
 normal x single character letter
 normal D remove rest of line kill
@@ -268,11 +270,12 @@ visual d remove cut selected text selection
 visual y copy selected text clipboard selection
 visual c overwrite selected text replace
 visual > indent tab block shift right left outdent dedent selected
+visual gc comment out uncomment selected lines selection toggle comment ctrl-/
 visual ~ uppercase lowercase capitals selected text toggle case
 visual J merge selected lines
 visual p overwrite selection with copied text
 visual r fill
-visual I column edit block insert same text on several multiple lines at once prefix append comment out lines
+visual I column edit block insert same text on several multiple lines at once prefix append
 insert <Esc> stop typing leave exit stop insert mode get out finish typing
 insert <CR> new line break enter
 insert <BS> erase previous letter
@@ -386,7 +389,7 @@ files -S restore reopen load last session
 : :[range]g/RE/CMD delete remove all lines containing matching pattern empty blank run command
 : :[range]v/RE/CMD delete keep lines not containing matching without pattern
 : :[range]sort alphabetically alphabetical order remove duplicate unique lines reverse numerically
-: :[range]normal run keys macro on every all lines comment out lines repeat
+: :[range]normal run keys macro on every all lines repeat
 : :[range]> tab shift right selection block
 : :[range]< tab shift left outdent dedent selection block
 : :set change turn on off enable disable setting preference configure permanently
@@ -444,6 +447,8 @@ files -S restore reopen load last session
 : ts tab size width spaces indentation
 : sw indentation size width indent spaces tab
 : et spaces instead of tabs soft convert insert indentation
+: :[range]comment comment out uncomment lines toggle comment
+: cms comment sign symbol character marker for language file type
 : nu show hide line numbers gutter numbering
 : ai auto indentation automatic smart new line
 : hls highlight search results matches

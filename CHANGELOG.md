@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `match`: ranges of characters, `['0'..'9'] => ...`, in the program and in compile-time code. A range with a name at an end has a message of its own, at the range. The check that a match on an enum has all members counts numbers, characters and ranges.
 - Fixed: a build script (`build.sl`) that was stopped or ended before `compilation-free` left `l2build-*` and `l2build-time-*` in the directory for temporary files. Source text, the file importing several sources and the time report are files in memory now; messages name them `/proc/PID/fd/N`.
 - `defer on-failure ... end` (`import on_failure.sl`): cleaning up only when the scope fails, by a throw, a `?fail` or a `?ret` of a negative value, in one order with the other defers. A plain `ret` is no failure: return an error with `ENOENT neg ?ret`. See `examples/on_failure.sl`.
 - `ct-scope-exit`: an immediate word in a defer's body is told which way out of the scope the body is compiled for: `"end"`, `"ret"`, `"?ret"`, `"break"`, `"continue"`, `"throw"`.

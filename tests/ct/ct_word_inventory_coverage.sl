@@ -260,6 +260,7 @@ word verify_ct_word_inventory_coverage
   "emit-definition" ct-definition-exists? 0 == static-assert
   "identifier?" ct-definition-exists? static-assert
   "ct-parser-inject" ct-definition-exists? static-assert
+  "ct-parser-inject-end" ct-definition-exists? static-assert
   "int>string" ct-definition-exists? static-assert
   "lexer-collect-brace" ct-definition-exists? 0 == static-assert
   "lexer-expect" ct-definition-exists? 0 == static-assert

@@ -20,10 +20,7 @@ word lambda-append-generated-definition
     >r swap r> swap token-with-lexeme           # body nameTok
     `word $(dup) $(over) end` syntax>list       # body nameTok tokens
     nip nip
-    ct-parser-get-pos ct-parser-remaining + ct-parser-set-pos
-    >r
-    ct-parser-inject
-    r> ct-parser-set-pos drop
+    ct-parser-inject-end
 end
 compile-only
 
